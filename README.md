@@ -14,9 +14,13 @@ HTTP 서버가 `/health`(인증 밖), 토큰으로 닫힌 MCP 끝점(`/mcp`, 읽
 uv sync
 uv run pre-commit install
 uv run rag-engine serve          # http://127.0.0.1:8000/health, MCP 는 http://127.0.0.1:8000/mcp (토큰 필요)
+pnpm -C web install              # 처음 한 번. Node 24 와 pnpm 11 이 필요하다(pnpm 은 `corepack enable pnpm` 으로 켠다)
+pnpm -C web --filter @rag-engine/admin dev   # 관리자 페이지 http://127.0.0.1:3000 (http://localhost:3000 도 된다)
 ```
 
 `serve`는 환경 변수 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_ALLOWED_HOSTS` 셋이 없으면 종료 코드 1로 끝난다(`.env`에 적어도 된다). 처음에는 `rag-engine migrate`로 스키마를 올리고 `rag-engine bootstrap-token`으로 첫 admin 토큰을 받는다. 서버 없이 파일이나 폴더를 넣으려면 `rag-engine ingest <경로> [--group 이름] [--wait] [--timeout 초]`를 쓴다(`--wait`는 작업자가 따로 떠 있어야 끝난다).
+
+관리자 페이지(`web/apps/admin`)는 `/api/` 아래로 온 요청을 서버로 그대로 넘긴다(중계). 넘기는 서버 주소는 환경 변수 `RAG_SERVER_URL`(기본 `http://127.0.0.1:8000`)이고, 앱을 지을 때 정해지므로(`next build`) 주소를 바꾸려면 다시 짓는다. 개발 서버(`dev`)는 빌드가 없어 띄울 때 준 값을 쓴다. 화면 코드의 검사(린트, 서식, 타입 검사, 단위 시험, tsconfig 검사)는 `pnpm -C web verify` 하나로 돈다.
 
 검증 명령은 `CLAUDE.md`의 검증 명령 칸이 원천이다. 테스트는 Docker로 띄운 PostgreSQL(`compose.test.yml`)이 필요하다. 커밋 훅의 검사 러너(`uv run python tools/run_checks.py`)가 없으면 띄우고, 손으로 `uv run pytest`를 칠 때는 먼저 띄운다.
 
@@ -75,6 +79,7 @@ tests/
   standalone/  단독 compose 시험. 묶음의 compose를 Docker로 실제로 띄워 본다(느리고 Docker와 모델 폴더가 필요하다. 모델 폴더의 경로는 환경 변수로 준다)
 deploy/images/ 검색 서버와 작업자의 이미지. Dockerfile 하나(단계 `server`, `worker`)와 그 무시 파일, 둘을 한 번에 짓는 bake 설정(docker-bake.hcl)
 deploy/standalone/ 배포 파일 묶음의 원천. 단독 compose(compose.yaml), 프록시 설정(proxy/), 환경 변수 틀(.env.example), 인증서와 모델 폴더의 설명(tls/README.txt, models/README.txt), 운영자의 설치 안내(README.md)
+web/           관리자 페이지의 pnpm 워크스페이스(ADR 0026). `apps/admin`이 Next 앱(`@rag-engine/admin`)이고 `packages/ui`가 agent-os에서 복사한 화면 부품(`@rag-engine/ui`, 출처는 `COPIED_FROM.md`)이다. 검사는 `pnpm -C web verify`
 compose.test.yml  테스트용 PostgreSQL(pgvector, 운영과 같은 이미지 판). 검사 러너가 없으면 띄운다
 compose.eval.yml  검색 평가 전용 PostgreSQL(데이터베이스 이름 rag_eval)과 임베딩 TEI. 머리 주석이 평가 전용 환경 변수 넷과 `judge`의 판정기 설정 셋의 값을 적는다
 evals/         검색 평가 재료. `public-docs/`가 공공 문서 묶음(문서 파일 `documents/`, 문서 목록 `documents.json`, 머리 `eval-set.json`, 구성 `config.json`, 기대 근거 `evidence.jsonl`, 질의 목록 `queries-human.jsonl`과 `queries-keyword.jsonl`, 임베딩과 리랭크 점수의 기록 `records/`)이다. 문서마다 출처와 이용 조건을 목록에 적는다

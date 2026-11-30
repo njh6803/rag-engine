@@ -6,7 +6,7 @@ rag-engine은 MCP를 쓰는 어떤 클라이언트에서도 쓸 수 있는 설�
 구현 전에 실패하는 테스트를 쓴다. 테스트가 실패하면 테스트를 고치지 않고 멈춰 보고한다. 환경 부재로 skip된 테스트는 초록이 아니다.
 
 ## II. 타입 우회 금지
-`Any`, `cast`, `type: ignore`, `pyright: ignore`를 쓰지 않는다. 테스트 코드도 대상이다. 판정자는 `tools/check_type_escapes.py` 하나다. pyright strict는 이 넷을 잡지 않는다.
+파이썬에서는 `Any`, `cast`, `type: ignore`, `pyright: ignore`를, 화면 코드(TypeScript)에서는 `any`, 타입 단언(`as`와 꺾쇠 꼴. `as const`는 된다), 값이 있다고 우기는 `!`, `@ts-ignore`, `@ts-nocheck`를 쓰지 않는다. `@ts-expect-error`는 타입을 시험하는 파일(`*.test-d.ts`)에서만 까닭을 적은 설명과 함께 쓴다. `tsconfig`의 `strict`를 끄는 것도 우회다. 테스트 코드도 대상이다. 파이썬의 판정자는 `tools/check_type_escapes.py`이고, 화면 코드의 판정자는 typescript-eslint(`web/eslint.config.mjs`)와 `web/tools/check-tsconfig.ts`다. pyright strict와 TypeScript의 strict는 이 우회들을 잡지 않는다.
 
 ## III. 클라이언트를 모른다
 어떤 클라이언트가 이 서버를 쓰는지, 답을 어떻게 만드는지 모른다. MCP 표준과 MCP `_meta`에 실린 요청자의 범용 형식, 그리고 이 저장소가 버전을 붙여 내는 계약으로만 연다. 특정 클라이언트의 코드, 이름, 계획에 기대지 않는다.

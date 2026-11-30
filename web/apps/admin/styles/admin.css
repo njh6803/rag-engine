@@ -1,0 +1,7 @@
+/*
+ * 관리자 페이지의 CSS. 부품 패키지의 디자인 토큰 CSS 를 들이고 앱의 소스를 덮는다. 디자인 토큰 CSS 는
+ * `source(none)` 이고 패키지의 소스만 덮으므로, 앱의 소스에만 있는 클래스는 아래 `@source` 가 없으면 CSS 를
+ * 만들지 않는다. 글꼴 CSS 는 여기 들이지 않는다. 글꼴을 쓰는 화면의 틀(admin 10)이 따로 싣는다.
+ */
+@import "@rag-engine/ui/theme.css";
+@source "../app";

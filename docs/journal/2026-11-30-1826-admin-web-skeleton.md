@@ -1,0 +1,70 @@
+# admin 01: 화면 코드를 짓는 web 워크스페이스와 그 검사를 세운다 · 2026-11-30
+
+`admin-tickets`를 병합한 뒤 `next-session`이 낸 지시문으로 연 세션의 기록이다(Sonnet 5.5 / high). 시작 프롬프트는 `/implement .scratch/admin/issues/01-web-workspace-skeleton.md`이고, 브랜치는 `feature/01-web-workspace-skeleton`, 작업은 워크트리 `01-web-workspace-skeleton`에서 했다.
+
+## 준비
+
+- 주 체크아웃(dev)에서 시작해 지시문대로 `tidy-checkouts`를 먼저 돌린 뒤 `EnterWorktree`로 들어가 브랜치를 `feature/01-web-workspace-skeleton`으로 옮겼다.
+- 원격 브랜치 `docs/admin-tickets`는 남아 있다(자동 판정이 원격 브랜치 지우기를 거절했다). 주 체크아웃은 갱신하지 않았다(루트는 dev).
+- 근거 문서: 티켓 01, 명세 "웹 워크스페이스"와 "CI와 커밋 훅", ADR 0026·0027, agent-os의 `web/` 잠금 파일과 부품 패키지.
+
+## 한 것
+
+- `web/` pnpm 워크스페이스(앱 `@rag-engine/admin`, 부품 `@rag-engine/ui`)를 세웠다. 부품 패키지는 agent-os 커밋 `1632fb2b…`에서 복사했고 원본을 풀어 `diff -r`로 대 본 결과 달라진 줄은 패키지 이름이 든 줄과 `cite.ts`의 두 줄(일지 이름을 코드 스팬으로 감쌌다)뿐이었다. 고친 곳과 정답 사진을 복사하지 않은 까닭은 `web/packages/ui/COPIED_FROM.md`에 있다.
+- 중계 `rewrites`, 응답 머리 셋, 타입 우회 금지 린트(`web/eslint.config.mjs`와 변이 시험 `eslint.config.test.ts`), tsconfig 검사를 세웠다.
+- 검사 러너에 조건부 검사 `WEB_CHECK`를 더하고(`needs_web`), 릴리스의 제품 변경 경로에 `web`을 더했다. CI에 `web` 잡을 더하고 `verify`의 `needs`에 넣었다.
+- 원칙 II를 TypeScript까지 넓혀 헌법을 2.0.0으로 올리고 `tech.md` 행 셋, `plan-head.md`, README, `CLAUDE.md`를 고쳤다.
+
+## 잰 것
+
+프로브 `.scratch/admin/probes/web_skeleton/relay.mjs`가 `next build`와 `next start`로 지은 앱을 서버 대역 둘과 Playwright의 Chromium으로 쟀다(출력 `run_out.txt`).
+
+- 서버 주소는 지을 때 굳는다. 지을 때 대역 A, 띄울 때 대역 B의 주소를 주었더니 요청이 A에만 닿았다. 명세의 "빌드할 때"는 맞았다.
+- 중계는 `Authorization` 머리를 그대로 넘긴다.
+- 머리 셋은 앱이 직접 내는 응답(화면, 404, 정적 파일)에는 붙고 `/api/`로 중계한 응답에는 붙지 않는다(서버가 낸 머리가 그대로 나간다). 명세의 "모든 응답"을 "직접 내는 모든 응답"으로 고쳤다.
+- 화면에 `script-src 'self'`를 더하면 Next가 화면에 심는 인라인 스크립트 둘이 정책 위반으로 막혀 하이드레이션이 끝나지 않는다(React 오류 #412). 그래서 붙이지 않는다.
+- 프로브를 처음 돌릴 때 "인라인 스크립트가 돌았다"를 재는 지표(`self.__next_f`)를 넣었는데, 막힌 회차에서도 참이라 두 회차를 가르지 못했다. 그 지표를 빼고 정책 위반 건수로 바꿔 다시 돌렸고, 커밋한 출력은 다시 돈 것이다.
+
+손으로 본 것(커밋한 프로브가 아니다): 개발 서버(`pnpm -C web --filter @rag-engine/admin dev`)를 `RAG_SERVER_URL`을 주고 띄우면 `http://127.0.0.1:3000`과 `http://localhost:3000`이 모두 200이고, `/api/v1/ping`이 접두사를 떼지 않고 서버 대역에 닿으며 `Authorization`도 닿는다. 규칙마다 위반 파일 하나씩으로 린트가 빨개지는 것도 손으로 봤다(티켓 Comments).
+
+## 셀프 리뷰: 명세 축(`/code-review origin/dev`)
+
+받는 본 세션에게: 일지를 쓰는 세션이면 이 보고를 받은 이 턴에 일지로 옮긴다. 고친 것과 남긴 것은 지적마다 판정한 턴에 옮긴다(code-review 6단계 끝).
+
+고친 것(근거를 직접 열어 맞다고 본 것):
+
+- 명세 140행이 중계가 `Authorization`을 넘기는지 재지 않았고 web 뼈대 티켓이 본다고 적은 채 남아 있었다. 프로브 R이 쟀으므로 쟀다고 고쳤다.
+- `ui-design` 스킬 4단계의 "`.claude/rules/web-design.md`는 web 뼈대 티켓이 `web/`을 세울 때 생긴다"가 사실이 아니었다(그 파일은 티켓 01의 체크박스에 없고 만들지 않았다). "이 저장소에는 아직 없다"로 고쳤다. 닫힌 티켓 `ui-design-skill-port.md`의 같은 문장은 그때의 기록이라 두었다.
+- `tools/release.py` 독스트링의 "넷은 …"을 다섯으로 고치고 `web/`은 시험과 견본과 정답 사진까지 통째로 센다고 적었다. 시험 이름 `test_제품_경로_넷이_…` 둘을 다섯으로 고치고 `test_check_notes.py`의 인자에 `web/x`를 더했다(웹만 고친 `feat!:` PR이 제품 변경으로 세어지는 것을 고정한다).
+- `.claude/agents/coderabbit-review.md`가 원칙 II를 파이썬 넷으로만 적었다. 화면 코드의 판정자(typescript-eslint)를 같은 줄에 더했다.
+- `COPIED_FROM.md`와 이 일지의 문장이 틀렸다. 달라진 줄은 패키지 이름이 든 줄만이 아니라 `cite.ts`의 두 줄도 있었다. agent-os를 가리키는 글이 열세 곳이라던 문장은 세어 보니 서른세 파일에 쉰한 군데였다(`Agent OS`, `agent-os`, `.scratch/design-system`, `ADR <번호>`로 찾았다). 닫힌 수를 빼고 센 방법과 값을 적었다. "이 저장소에는 그 ADR도 없다"도 틀렸다. `0024`, `0026`은 이 저장소에도 있는 번호이고 내용이 다른 ADR이며 `0053`은 없다. 그렇게 고쳤다.
+- 확정 할당 단언(`let 값!: T`, 클래스 필드 `값!: T`)이 린트를 지나갔다. 손으로 쳐서 확인했고(종료 코드 0), `no-restricted-syntax`로 잡게 했다. 시험 둘을 먼저 빨갛게 보고 규칙을 더했으며, `<const>[...]`가 통과하는 것도 시험으로 고정했다. 머리 주석에 적었다.
+- 깨끗한 체크아웃에서 `next-env.d.ts`가 없을 때 타입 검사가 통과하는지(미확인이던 것): 파일을 잠깐 치우고 `pnpm -C web run typecheck`를 쳐서 통과를 확인했고 파일을 되돌렸다.
+
+남긴 것과 이유:
+
+- `docs/constitution/operations.md` 13행의 검사 러너 목록에 웹 검사(조건부)가 없다. 헌법 문서라 승인 뒤에만 고치는데(`CLAUDE.md` 지도표) 사용자가 승인한 초안에 이 줄이 없었다. 고쳤다가 되돌렸다. 그 줄은 목록과 등록의 원천을 `.pre-commit-config.yaml`과 `ci.yml`로 돌려 두므로 낡아도 거짓은 아니다. 사용자에게 따로 묻는다.
+- `admin/design/README.md` 10행의 "구현이 따를지는 명세나 web 뼈대 티켓이 정한다"는 정하는 주체를 말하는 문장이라 두었다.
+- 명세 513행 등 "web 뼈대 티켓이 한다"로 책임을 적은 문장은 계획을 적은 문장이라 두었다.
+
+## 셀프 리뷰: 표준 축
+
+받는 본 세션에게는 위 명세 축 절의 줄이 이 보고에도 같다. 하드 위반 다섯, 작은 어긋남 넷, 판단 항목 셋이 나왔다.
+
+고친 것:
+
+- A1. `ci.yml`의 `web` 잡 주석에 든 글자 `verify:`가 파일의 첫 `verify:`가 되어, `test_PR_제목_워크플로는_…`가 `split("verify:", 1)`로 자른 자리가 앞으로 당겨져 빨갰다. 이 세션의 시험 실행에서도 같은 빨강을 봤다. 주석을 "pnpm verify 는"으로 고쳤다.
+- A2. `test_run_checks_database.py`의 `test_CLI_는_pytest_를_건너뛰면_…`가 `CHECKS`만 건너뛰어, `PATH`가 빈 곳에서 git을 못 찾아 `staged`가 `None`이 되고 웹 검사가 `pnpm`을 못 찾아 빨갰다. 건너뛰는 목록을 `(*CHECKS, WEB_CHECK)`로 고쳤다. 같은 모양의 `test_run_checks.py` 시험은 앞서 고쳤다.
+- A3~A5는 명세 축과 같은 지적이라 위에서 고쳤다(수는 센 방법과 함께 적었다. 이 보고는 37개 파일 61줄로 세었고 찾는 낱말이 달라 수가 다르다).
+- B. `tools/run_checks.py` 주석이 `openapi.json`과 그 시험을 현재형으로 적었다. 둘 다 admin 02가 만든다고 고쳤다. `next.config.ts`의 "개발 서버는 띄울 때 준 값을 쓴다"에 손으로 본 것이라고 달았다.
+- C. `test_main_…전체_검사를_돌리고…`의 `ran == checks_for(staged)`는 구현을 복제하는 단언이라, 사례마다 기대값을 인자로 받게 했다(`None`은 `(*CHECKS, WEB_CHECK)`, 코드는 `CHECKS`). 문서만 고친 커밋의 시험은 원래 `checks_for`로 좁힌 목록을 견주던 것이라 그대로 뒀다.
+
+남긴 것과 이유:
+
+- `.claude/skills/next-session/merge.md` 91행의 출시 PR 검사 목록에 `web`이 없다. 이미 `eval-fast`, `standalone`도 빠져 있던 목록이라 이번 변경이 새로 만든 어긋남이 아니다. 목록을 완전하게 고치는 일은 이 티켓 밖이다.
+- `web/eslint.config.test.ts`가 같은 예시 코드를 되풀이하는 것(Duplicated Code)은 경미한 판단 항목이라 두었다. 사례마다 파일 이름이 달라야 해서 합치면 읽기가 나빠진다.
+- 일지의 사용자 답 인용 "승인합니다"는 대화에서 글자 그대로 옮긴 것이다.
+
+## 승인
+
+헌법 원칙 II의 새 문장, 버전 2.0.0, `tech.md` 행 셋, `plan-head.md`의 `web/` 줄, README, `CLAUDE.md`의 초안을 보이고 멈췄다. 사용자의 답은 "승인합니다"다.
