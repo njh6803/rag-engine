@@ -1,6 +1,6 @@
 # client-name-in-spec-body: 명세 본문에 특정 MCP 클라이언트(agent-os)의 이름과 그 가짜 서버의 계획을 적어 셀프 리뷰가 원칙 III로 잡았다
 
-**상태:** 열림
+**상태:** 만료 2026-11-30
 **어디로:** `tools/check_glossary_avoid.py`(대기열 glossary-avoid-check가 처방한 검사. 다섯 번째면 그 낱말 목록에 `agent-os`를 더해 `.scratch/*/spec.md`와 `docs/adr/`의 산문에서 경고한다. 코드 스팬과 `>` 인용 줄은 뺀다. 지침은 `docs/constitution/principles.md` 원칙 III가 이미 있다)
 **승인:** 자체 승인 2026-11-11, 3회차(이미 있는 지침을 어긴 사건이라 회차를 센다. 더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-11-1534-doc-permission-list-filter.md, 2026-11-14-2150-release-image-after-agent-os.md(3회차), ADR 불필요
 

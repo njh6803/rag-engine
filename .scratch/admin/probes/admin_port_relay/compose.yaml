@@ -1,0 +1,152 @@
+# admin_port_relay 프로브의 묶음. 배포 파일(deploy/standalone/compose.yaml)이 아니다. run.py 가 띄우고 내린다.
+#
+#   호스트의 날 HTTPS · 컨테이너 안의 Chromium
+#     → proxy :9443 (관리 포트의 후보)   → admin :3000 (최소 Next 앱의 중계) → server :8000 (대역)
+#     → proxy :9444 (관리 포트의 대조)   → admin :3000                       → server :8000
+#     → proxy :8443 (443 자리의 후보)    ─────────────────────────────────→ server :8000
+#     → proxy :8444 (443 자리의 대조)    ─────────────────────────────────→ server :8000
+#     → proxy :9445 (후보 "한도 올림")   → admin_big :3000 (본문 한도를 올린 같은 앱) → server :8000
+#     → proxy :9446 (후보 "프록시 직행") → 수집 API 경로는 server :8000 으로 바로, 나머지는 admin :3000
+#     → admin :3000 을 직접(프록시가 없는 개발과 e2e 의 길)                  → server :8000
+#   admin 의 네트워크를 함께 쓰는 Chromium(browser_local)
+#     → http://127.0.0.1:3000 (프록시도 TLS 도 없는 길)                     → server :8000
+#   후보 "전용 처리기"는 같은 앱의 경로 하나(/api/v1/ingest/stream)라 :9443 과 직접 길로 잰다.
+#
+# 값은 run.py 가 환경 변수로 준다. 없으면 compose 가 멈춘다(`:?`). 바깥 이미지는 내려받지 않는다(pull_policy: never).
+# 프록시의 모양(이미지 digest, uid 101, 읽기 전용, cap_drop, /tmp tmpfs, 설정 폴더를 얹는 길)은 배포 파일을 따랐다.
+
+name: admin-port-relay
+
+x-health: &health
+  interval: 2s
+  timeout: 5s
+  retries: 60
+  start_period: 120s
+  start_interval: 1s
+
+services:
+  # 검색 서버 자리의 대역. 8001 은 측정 스크립트가 기록을 읽는 길이고 호스트의 127.0.0.1 에만 발행한다.
+  server:
+    image: python:3.12-slim-trixie
+    pull_policy: never
+    user: "65534:65534"
+    read_only: true
+    command: ["python", "-I", "/probe/server_stub.py"]
+    volumes:
+      - ./server_stub.py:/probe/server_stub.py:ro
+    ports:
+      - "127.0.0.1:${PROBE_STUB_PORT:?}:8001"
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=4).status == 200 else 1)
+
+  # 관리자 페이지 자리. /api/ 요청을 server:8000 으로 넘기는 rewrites 하나와 페이지 하나만 든 Next 앱이다.
+  # 3000 은 프록시를 거치지 않는 길의 대조로 호스트의 127.0.0.1 에만 발행한다.
+  admin:
+    build:
+      context: ./relay
+    image: rag-admin-probe/relay:next-16.3.6
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PROBE_DIRECT_PORT:?}:3000"
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+
+  # 후보 "한도 올림". admin 과 같은 이미지이고 넘기는 요청 본문의 한도만 1GB 로 올렸다(next.config.mjs 가 읽는다).
+  admin_big:
+    image: rag-admin-probe/relay:next-16.3.6
+    pull_policy: never
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      RAG_PROBE_BODY_LIMIT: 1gb
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+
+  proxy:
+    image: nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311
+    pull_policy: never
+    user: "101:101"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+    command: ["nginx", "-c", "/etc/rag-engine/proxy/nginx.conf", "-g", "daemon off;"]
+    ports:
+      - "127.0.0.1:${PROBE_ADMIN_PORT:?}:9443"
+      - "127.0.0.1:${PROBE_ADMIN_NOTEMP_PORT:?}:9444"
+      - "127.0.0.1:${PROBE_API_PORT:?}:8443"
+      - "127.0.0.1:${PROBE_API_CONTROL_PORT:?}:8444"
+      - "127.0.0.1:${PROBE_ADMIN_BIG_PORT:?}:9445"
+      - "127.0.0.1:${PROBE_ADMIN_SPLIT_PORT:?}:9446"
+    volumes:
+      - ./nginx:/etc/rag-engine/proxy:ro
+      - ${PROBE_TLS_DIR:?}:/etc/nginx/tls:ro
+    depends_on:
+      admin:
+        condition: service_healthy
+      admin_big:
+        condition: service_healthy
+    # 브라우저 컨테이너가 두 이름으로 이 프록시에 닿는다. evil.test 는 같은 주소로 풀리는 다른 이름이다.
+    networks:
+      default:
+        aliases: [admin.test, evil.test]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "curl -sk -o /dev/null https://127.0.0.1:8443/ || exit 1"]
+
+  # 실제 Chromium 으로 재는 회차. run.py 가 `docker compose run --rm browser` 로 한 번 돌린다.
+  browser:
+    profiles: [browser]
+    build:
+      context: ./browser
+    image: rag-admin-probe/browser:playwright-1.63.0
+    shm_size: 1gb
+    environment:
+      PROBE_NONCE: ${PROBE_NONCE:?}
+    command: ["node", "/probe/src/probe.mjs"]
+    volumes:
+      - ./browser/probe.mjs:/probe/src/probe.mjs:ro
+
+  # 프록시가 없는 길의 브라우저 회차. 관리자 페이지 자리(admin)의 네트워크를 함께 써서 Chromium 이 치는
+  # http://127.0.0.1:3000 이 곧 Next 다. run.py 가 `docker compose run --rm browser_local` 로 한 번 돌린다.
+  browser_local:
+    profiles: [browser]
+    image: rag-admin-probe/browser:playwright-1.63.0
+    pull_policy: never
+    network_mode: "service:admin"
+    shm_size: 1gb
+    environment:
+      PROBE_NONCE: ${PROBE_NONCE:?}
+    command: ["node", "/probe/src/local.mjs"]
+    volumes:
+      - ./browser/local.mjs:/probe/src/local.mjs:ro
+
+networks:
+  default:
+    enable_ipv6: false

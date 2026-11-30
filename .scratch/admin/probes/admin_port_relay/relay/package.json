@@ -1,0 +1,10 @@
+{
+  "name": "rag-admin-relay-probe",
+  "private": true,
+  "description": "admin_port_relay 프로브가 관리자 페이지 자리에 세우는 최소 Next 앱. 제품 코드가 아니다.",
+  "dependencies": {
+    "next": "16.3.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

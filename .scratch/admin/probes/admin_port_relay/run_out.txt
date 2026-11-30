@@ -1,0 +1,2075 @@
+판 docker: 29.9.2
+판 compose: 5.6.1
+판 nginx: nginx version: nginx/1.30.6
+판 next: 16.3.6 react 19.3.0
+판 node(관리자 페이지 자리): v24.22.3
+판 python(호스트): 3.12.10
+판 openssl: OpenSSL 1.1.1k  25 Mar 2021
+[H1-관리포트] 측정: XFF=<안쪽 게이트웨이> XFH=admin.test
+    {
+      "보낸 머리": "지어 보낸 머리 없음",
+      "상태": 200,
+      "nginx 가 받은 것": {
+        "port": "9443",
+        "uri": "/api/v1/admin/echo/H1-<N>",
+        "remote": "<안쪽 게이트웨이>",
+        "xff": "-",
+        "xfh": "-",
+        "xfp": "-",
+        "cookie": "-"
+      },
+      "대역이 받은 것": {
+        "peer": "<admin 컨테이너>",
+        "host": "server:8000",
+        "x-forwarded-for": "<안쪽 게이트웨이>",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "admin.test"
+      }
+    }
+[H2-관리포트-지어보냄] 측정: XFF=<안쪽 게이트웨이> XFH=admin.test
+    {
+      "보낸 머리": {
+        "X-Forwarded-For": "203.0.113.7",
+        "X-Forwarded-Host": "evil.test",
+        "X-Forwarded-Proto": "gopher",
+        "X-Real-IP": "203.0.113.8"
+      },
+      "상태": 200,
+      "nginx 가 받은 것": {
+        "port": "9443",
+        "uri": "/api/v1/admin/echo/H2-<N>",
+        "remote": "<안쪽 게이트웨이>",
+        "xff": "203.0.113.7",
+        "xfh": "evil.test",
+        "xfp": "gopher",
+        "cookie": "-"
+      },
+      "대역이 받은 것": {
+        "peer": "<admin 컨테이너>",
+        "host": "server:8000",
+        "x-forwarded-for": "<안쪽 게이트웨이>",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "admin.test",
+        "x-real-ip": "203.0.113.8"
+      }
+    }
+[H3-직접] 측정: XFF=None XFH=127.0.0.1:<direct 포트>
+    {
+      "보낸 머리": "지어 보낸 머리 없음",
+      "상태": 200,
+      "nginx 가 받은 것": null,
+      "대역이 받은 것": {
+        "peer": "<admin 컨테이너>",
+        "host": "server:8000",
+        "x-forwarded-host": "127.0.0.1:<direct 포트>"
+      }
+    }
+[H4-직접-지어보냄] 측정: XFF=203.0.113.7 XFH=127.0.0.1:<direct 포트>
+    {
+      "보낸 머리": {
+        "X-Forwarded-For": "203.0.113.7",
+        "X-Forwarded-Host": "evil.test",
+        "X-Forwarded-Proto": "gopher",
+        "X-Real-IP": "203.0.113.8"
+      },
+      "상태": 200,
+      "nginx 가 받은 것": null,
+      "대역이 받은 것": {
+        "peer": "<admin 컨테이너>",
+        "host": "server:8000",
+        "x-forwarded-for": "203.0.113.7",
+        "x-forwarded-proto": "gopher",
+        "x-forwarded-host": "127.0.0.1:<direct 포트>",
+        "x-real-ip": "203.0.113.8"
+      }
+    }
+[H5-443자리] 측정: XFF=<안쪽 게이트웨이> XFH=None
+    {
+      "보낸 머리": "지어 보낸 머리 없음",
+      "상태": 200,
+      "nginx 가 받은 것": {
+        "port": "8443",
+        "uri": "/api/v1/admin/echo/H5-443-<N>",
+        "remote": "<안쪽 게이트웨이>",
+        "xff": "-",
+        "xfh": "-",
+        "xfp": "-",
+        "cookie": "-"
+      },
+      "대역이 받은 것": {
+        "peer": "<proxy 컨테이너>",
+        "host": "admin.test",
+        "x-forwarded-for": "<안쪽 게이트웨이>",
+        "x-forwarded-proto": "https"
+      }
+    }
+[H6-443자리-지어보냄] 측정: XFF=<안쪽 게이트웨이> XFH=evil.test
+    {
+      "보낸 머리": {
+        "X-Forwarded-For": "203.0.113.7",
+        "X-Forwarded-Host": "evil.test",
+        "X-Forwarded-Proto": "gopher",
+        "X-Real-IP": "203.0.113.8"
+      },
+      "상태": 200,
+      "nginx 가 받은 것": {
+        "port": "8443",
+        "uri": "/api/v1/admin/echo/H6-443-<N>",
+        "remote": "<안쪽 게이트웨이>",
+        "xff": "203.0.113.7",
+        "xfh": "evil.test",
+        "xfp": "gopher",
+        "cookie": "-"
+      },
+      "대역이 받은 것": {
+        "peer": "<proxy 컨테이너>",
+        "host": "admin.test",
+        "x-forwarded-for": "<안쪽 게이트웨이>",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "evil.test",
+        "x-real-ip": "203.0.113.8"
+      }
+    }
+[H7-프록시직행-지어보냄] 측정: XFF=<안쪽 게이트웨이> XFH=evil.test
+    {
+      "보낸 머리": {
+        "X-Forwarded-For": "203.0.113.7",
+        "X-Forwarded-Host": "evil.test",
+        "X-Forwarded-Proto": "gopher",
+        "X-Real-IP": "203.0.113.8"
+      },
+      "상태": 200,
+      "nginx 가 받은 것": {
+        "port": "9446",
+        "uri": "/api/v1/ingest/echo/H7-<N>",
+        "remote": "<안쪽 게이트웨이>",
+        "xff": "203.0.113.7",
+        "xfh": "evil.test",
+        "xfp": "gopher",
+        "cookie": "-"
+      },
+      "대역이 받은 것": {
+        "peer": "<proxy 컨테이너>",
+        "host": "admin.test",
+        "x-forwarded-for": "<안쪽 게이트웨이>",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "evil.test",
+        "x-real-ip": "203.0.113.8"
+      }
+    }
+[C1-로그인-쿠키줄] 측정: 2줄, 줄마다 같다
+    {
+      "상태": 204,
+      "대역이 낸 줄": [
+        "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+        "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+      ],
+      "클라이언트가 받은 줄": [
+        "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+        "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+      ]
+    }
+[C2-로그아웃-지우는줄] 측정: 2줄, 줄마다 같다
+    {
+      "상태": 204,
+      "대역이 낸 줄": [
+        "__Host-rag_at=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+        "__Host-rag_rt=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+      ],
+      "클라이언트가 받은 줄": [
+        "__Host-rag_at=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+        "__Host-rag_rt=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+      ]
+    }
+[X1-443자리-후보-쿠키] 측정: 대역의 Cookie=None
+    {
+      "상태": 200,
+      "nginx 가 받은 Cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+      "대역이 받은 Cookie": null
+    }
+[X2-443자리-대조-쿠키] 측정: 대역의 Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value
+    {
+      "상태": 200,
+      "nginx 가 받은 Cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+      "대역이 받은 Cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value"
+    }
+[X3-443자리-로그인경로] 측정: 상태 404, 대역에 닿은 요청 0개
+    {
+      "리스너": "api",
+      "요청": "POST /api/v1/auth/login/x-api-login-<N>",
+      "상태": 404,
+      "대역에 닿은 요청": 0,
+      "응답의 첫머리": "<html> <head><title>404 Not Found</title></head> <body> <center><h1>404 Not Foun"
+    }
+[X4-관리포트-mcp] 측정: 상태 404, 대역에 닿은 요청 0개
+    {
+      "리스너": "admin",
+      "요청": "POST /mcp",
+      "상태": 404,
+      "대역에 닿은 요청": 0,
+      "응답의 첫머리": "<!DOCTYPE html><html lang=\"ko\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport"
+    }
+[X4-443자리-mcp(대조)] 측정: 상태 200, 대역에 닿았다
+    {
+      "리스너": "api",
+      "요청": "POST /mcp",
+      "상태": 200
+    }
+[X5-관리포트-/health] 측정: 상태 404, 대역에 닿은 요청 0개
+    {
+      "리스너": "admin",
+      "요청": "GET /health",
+      "상태": 404,
+      "대역에 닿은 요청": 0,
+      "응답의 첫머리": "<!DOCTYPE html><html lang=\"ko\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport"
+    }
+[X5-관리포트-/openapi.json] 측정: 상태 404, 대역에 닿은 요청 0개
+    {
+      "리스너": "admin",
+      "요청": "GET /openapi.json",
+      "상태": 404,
+      "대역에 닿은 요청": 0,
+      "응답의 첫머리": "<!DOCTYPE html><html lang=\"ko\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport"
+    }
+[X5-관리포트-/docs] 측정: 상태 404, 대역에 닿은 요청 0개
+    {
+      "리스너": "admin",
+      "요청": "GET /docs",
+      "상태": 404,
+      "대역에 닿은 요청": 0,
+      "응답의 첫머리": "<!DOCTYPE html><html lang=\"ko\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport"
+    }
+[X6-관리포트-수집경로] 측정: 상태 200, 대역에 닿았다
+    {
+      "리스너": "admin",
+      "요청": "POST /api/v1/ingest/echo/x-ingest-<N>",
+      "상태": 200
+    }
+[X7-프록시직행-수집경로-쿠키] 측정: 대역의 Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value
+    {
+      "상태": 200,
+      "nginx 가 받은 Cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+      "대역이 받은 Cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value"
+    }
+[B1-관리포트-올리기] 측정: 상태 500, 받은 10477692 바이트, 해시 False
+    {
+      "요청": "POST /api/v1/ingest/documents/B1-<N>",
+      "클라이언트가 받은 것": "상태 500",
+      "응답의 Content-Type": [],
+      "응답의 첫머리": "Internal Server Error",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 10477692,
+      "해시가 같다": false,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 1.0,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 30.1,
+      "응답까지 걸린 초": 30.2,
+      "메모리(올리기 전)": {
+        "admin": "58MiB",
+        "admin_big": "57MiB",
+        "proxy": "23MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "146MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 567
+        },
+        "admin_big": {
+          "메모리": "80MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 568
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 580
+        }
+      }
+    }
+[B2-관리포트-올리기-느리게] 측정: 상태 500, 받은 10420348 바이트, 해시 False
+    {
+      "요청": "POST /api/v1/ingest/documents/B2-<N>",
+      "클라이언트가 받은 것": "상태 500",
+      "응답의 Content-Type": [],
+      "응답의 첫머리": "Internal Server Error",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 10420348,
+      "해시가 같다": false,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 5.4,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 30.5,
+      "응답까지 걸린 초": 30.5,
+      "메모리(올리기 전)": {
+        "admin": "110MiB",
+        "admin_big": "48MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "146MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 579
+        },
+        "admin_big": {
+          "메모리": "81MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 581
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 592
+        }
+      }
+    }
+[B3-443자리-올리기] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B3-443-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B3-443-<N>\", \"headers\": [[\"Host\", \"admin.test\"], [\"X-Forwarded-For",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.7,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 0.8,
+      "응답까지 걸린 초": 0.8,
+      "메모리(올리기 전)": {
+        "admin": "114MiB",
+        "admin_big": "47MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "113MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 30
+        },
+        "admin_big": {
+          "메모리": "70MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 35
+        },
+        "proxy": {
+          "메모리": "26MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 39
+        }
+      }
+    }
+[B4-443자리-올리기-느리게] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B4-443-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B4-443-<N>\", \"headers\": [[\"Host\", \"admin.test\"], [\"X-Forwarded-For",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 5.5,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 5.5,
+      "응답까지 걸린 초": 5.5,
+      "메모리(올리기 전)": {
+        "admin": "112MiB",
+        "admin_big": "47MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "140MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 117
+        },
+        "admin_big": {
+          "메모리": "77MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 119
+        },
+        "proxy": {
+          "메모리": "26MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 122
+        }
+      }
+    }
+[B5-직접-올리기] 측정: 상태 500, 받은 10453116 바이트, 해시 False
+    {
+      "요청": "POST /api/v1/ingest/documents/B5-<N>",
+      "클라이언트가 받은 것": "상태 500",
+      "응답의 Content-Type": [],
+      "응답의 첫머리": "Internal Server Error",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 10453116,
+      "해시가 같다": false,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 1.0,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 30.1,
+      "응답까지 걸린 초": 30.1,
+      "메모리(올리기 전)": {
+        "admin": "112MiB",
+        "admin_big": "48MiB",
+        "proxy": "28MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "145MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 570
+        },
+        "admin_big": {
+          "메모리": "81MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 571
+        },
+        "proxy": {
+          "메모리": "28MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 582
+        }
+      }
+    }
+[B6-관리포트-413] 측정: 상태 500, 받은 10469500 바이트, 해시 False
+    {
+      "요청": "POST /api/v1/ingest/toolarge/B6-413-<N>",
+      "클라이언트가 받은 것": "상태 500",
+      "응답의 Content-Type": [],
+      "응답의 첫머리": "Internal Server Error",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 10469500,
+      "해시가 같다": false,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.7,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 30.1,
+      "응답까지 걸린 초": 30.1,
+      "메모리(올리기 전)": {
+        "admin": "113MiB",
+        "admin_big": "48MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "135MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 571
+        },
+        "admin_big": {
+          "메모리": "83MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 573
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 583
+        }
+      }
+    }
+[B7-관리포트-올리기-8MiB] 측정: 상태 200, 받은 8388847 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B7-8MiB-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B7-8MiB-<N>\", \"headers\": [[\"host\", \"server:8000\"], [\"x-forwarded-f",
+      "보낸 바이트": 8388847,
+      "대역이 받은 바이트": 8388847,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "8388847",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.1,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 0.1,
+      "응답까지 걸린 초": 0.1,
+      "메모리(올리기 전)": {
+        "admin": "113MiB",
+        "admin_big": "49MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "113MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 17
+        },
+        "admin_big": {
+          "메모리": "74MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 20
+        },
+        "proxy": {
+          "메모리": "25MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 22
+        }
+      }
+    }
+[B8-관리포트-413-8MiB] 측정: 상태 413, 받은 8388847 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/toolarge/B8-413-8MiB-<N>",
+      "클라이언트가 받은 것": "상태 413",
+      "응답의 Content-Type": [
+        "application/problem+json"
+      ],
+      "응답의 첫머리": "{\"code\": \"upload_too_large\", \"status\": 413}",
+      "보낸 바이트": 8388847,
+      "대역이 받은 바이트": 8388847,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "8388847",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.0,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 0.0,
+      "응답까지 걸린 초": 0.1,
+      "메모리(올리기 전)": {
+        "admin": "116MiB",
+        "admin_big": "48MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "113MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 17
+        },
+        "admin_big": {
+          "메모리": "59MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 19
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 21
+        }
+      }
+    }
+[B9-한도올림-올리기] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B9-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B9-<N>\", \"headers\": [[\"host\", \"server:8000\"], [\"x-forwarded-for\", ",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.7,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 0.7,
+      "응답까지 걸린 초": 0.7,
+      "메모리(올리기 전)": {
+        "admin": "113MiB",
+        "admin_big": "49MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "134MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 28
+        },
+        "admin_big": {
+          "메모리": "149MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 30
+        },
+        "proxy": {
+          "메모리": "26MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 33
+        }
+      }
+    }
+[B10-한도올림-올리기-느리게] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B10-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B10-<N>\", \"headers\": [[\"host\", \"server:8000\"], [\"x-forwarded-for\",",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 5.4,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 5.4,
+      "응답까지 걸린 초": 5.4,
+      "메모리(올리기 전)": {
+        "admin": "113MiB",
+        "admin_big": "149MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "141MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 114
+        },
+        "admin_big": {
+          "메모리": "178MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 116
+        },
+        "proxy": {
+          "메모리": "28MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 120
+        }
+      }
+    }
+[B11-한도올림-413] 측정: 상태 413, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/toolarge/B11-413-<N>",
+      "클라이언트가 받은 것": "상태 413",
+      "응답의 Content-Type": [
+        "application/problem+json"
+      ],
+      "응답의 첫머리": "{\"code\": \"upload_too_large\", \"status\": 413}",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 1.1,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 1.2,
+      "응답까지 걸린 초": 1.2,
+      "메모리(올리기 전)": {
+        "admin": "113MiB",
+        "admin_big": "157MiB",
+        "proxy": "26MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "134MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 36
+        },
+        "admin_big": {
+          "메모리": "186MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 39
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 43
+        }
+      }
+    }
+[B12-전용처리기-올리기] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/stream?action=documents&tag=B12-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B12-<N>\", \"headers\": [[\"host\", \"server:8000\"], [\"connection\", \"kee",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.7,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 0.7,
+      "응답까지 걸린 초": 0.8,
+      "메모리(올리기 전)": {
+        "admin": "113MiB",
+        "admin_big": "165MiB",
+        "proxy": "26MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "183MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 29
+        },
+        "admin_big": {
+          "메모리": "194MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 32
+        },
+        "proxy": {
+          "메모리": "25MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 34
+        }
+      }
+    }
+[B13-전용처리기-올리기-느리게] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/stream?action=documents&tag=B13-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B13-<N>\", \"headers\": [[\"host\", \"server:8000\"], [\"connection\", \"kee",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 5.5,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 5.4,
+      "응답까지 걸린 초": 5.5,
+      "메모리(올리기 전)": {
+        "admin": "180MiB",
+        "admin_big": "164MiB",
+        "proxy": "26MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "232MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 116
+        },
+        "admin_big": {
+          "메모리": "186MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 118
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 122
+        }
+      }
+    }
+[B14-전용처리기-413] 측정: 상태 413, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/stream?action=toolarge&tag=B14-413-<N>",
+      "클라이언트가 받은 것": "상태 413",
+      "응답의 Content-Type": [
+        "application/problem+json"
+      ],
+      "응답의 첫머리": "{\"code\": \"upload_too_large\", \"status\": 413}",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.7,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 0.7,
+      "응답까지 걸린 초": 0.8,
+      "메모리(올리기 전)": {
+        "admin": "209MiB",
+        "admin_big": "165MiB",
+        "proxy": "26MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "239MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 30
+        },
+        "admin_big": {
+          "메모리": "197MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 32
+        },
+        "proxy": {
+          "메모리": "26MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 34
+        }
+      }
+    }
+[B15-전용처리기-직접-올리기] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/stream?action=documents&tag=B15-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B15-<N>\", \"headers\": [[\"host\", \"server:8000\"], [\"connection\", \"kee",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.8,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 0.8,
+      "응답까지 걸린 초": 0.8,
+      "메모리(올리기 전)": {
+        "admin": "221MiB",
+        "admin_big": "164MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "287MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 30
+        },
+        "admin_big": {
+          "메모리": "185MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 32
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 34
+        }
+      }
+    }
+[B16-프록시직행-올리기] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B16-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B16-<N>\", \"headers\": [[\"Host\", \"admin.test\"], [\"X-Forwarded-For\", ",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 0.8,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 0.9,
+      "응답까지 걸린 초": 0.9,
+      "메모리(올리기 전)": {
+        "admin": "253MiB",
+        "admin_big": "164MiB",
+        "proxy": "26MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "276MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 32
+        },
+        "admin_big": {
+          "메모리": "184MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 34
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 37
+        }
+      }
+    }
+[B17-프록시직행-올리기-느리게] 측정: 상태 200, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B17-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B17-<N>\", \"headers\": [[\"Host\", \"admin.test\"], [\"X-Forwarded-For\", ",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 6.3,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 6.2,
+      "응답까지 걸린 초": 6.3,
+      "메모리(올리기 전)": {
+        "admin": "254MiB",
+        "admin_big": "201MiB",
+        "proxy": "26MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "276MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 128
+        },
+        "admin_big": {
+          "메모리": "199MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 132
+        },
+        "proxy": {
+          "메모리": "28MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 140
+        }
+      }
+    }
+[B18-프록시직행-413] 측정: 상태 413, 받은 104857839 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/toolarge/B18-413-<N>",
+      "클라이언트가 받은 것": "상태 413",
+      "응답의 Content-Type": [
+        "application/problem+json"
+      ],
+      "응답의 첫머리": "{\"code\": \"upload_too_large\", \"status\": 413}",
+      "보낸 바이트": 104857839,
+      "대역이 받은 바이트": 104857839,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "104857839",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 2.9,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 3.0,
+      "응답까지 걸린 초": 3.1,
+      "메모리(올리기 전)": {
+        "admin": "254MiB",
+        "admin_big": "164MiB",
+        "proxy": "26MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "276MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 69
+        },
+        "admin_big": {
+          "메모리": "190MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 77
+        },
+        "proxy": {
+          "메모리": "28MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 84
+        }
+      }
+    }
+[B19-한도올림-올리기-400MiB] 측정: 상태 200, 받은 419430639 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B19-400MiB-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B19-400MiB-<N>\", \"headers\": [[\"host\", \"server:8000\"], [\"x-forwarde",
+      "보낸 바이트": 419430639,
+      "대역이 받은 바이트": 419430639,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "419430639",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 6.7,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 6.8,
+      "응답까지 걸린 초": 6.8,
+      "메모리(올리기 전)": {
+        "admin": "254MiB",
+        "admin_big": "164MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "276MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 127
+        },
+        "admin_big": {
+          "메모리": "455MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 133
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 138
+        }
+      }
+    }
+[B20-전용처리기-올리기-400MiB] 측정: 상태 200, 받은 419430639 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/stream?action=documents&tag=B20-400MiB-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B20-400MiB-<N>\", \"headers\": [[\"host\", \"server:8000\"], [\"connection",
+      "보낸 바이트": 419430639,
+      "대역이 받은 바이트": 419430639,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "419430639",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 6.2,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 6.2,
+      "응답까지 걸린 초": 6.3,
+      "메모리(올리기 전)": {
+        "admin": "254MiB",
+        "admin_big": "458MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "527MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 124
+        },
+        "admin_big": {
+          "메모리": "486MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 128
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 132
+        }
+      }
+    }
+[B21-프록시직행-올리기-400MiB] 측정: 상태 200, 받은 419430639 바이트, 해시 True
+    {
+      "요청": "POST /api/v1/ingest/documents/B21-400MiB-<N>",
+      "클라이언트가 받은 것": "상태 200",
+      "응답의 Content-Type": [
+        "application/json"
+      ],
+      "응답의 첫머리": "{\"tag\": \"B21-400MiB-<N>\", \"headers\": [[\"Host\", \"admin.test\"], [\"X-Forwarded",
+      "보낸 바이트": 419430639,
+      "대역이 받은 바이트": 419430639,
+      "해시가 같다": true,
+      "대역이 받은 Content-Length": "419430639",
+      "대역이 받은 Transfer-Encoding": null,
+      "보내는 데 걸린 초": 7.0,
+      "대역이 본문의 첫 바이트부터 끝까지 받은 초": 7.2,
+      "응답까지 걸린 초": 7.2,
+      "메모리(올리기 전)": {
+        "admin": "526MiB",
+        "admin_big": "459MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "561MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 141
+        },
+        "admin_big": {
+          "메모리": "481MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 143
+        },
+        "proxy": {
+          "메모리": "28MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 151
+        }
+      }
+    }
+[D1-관리포트-내려받기] 측정: 상태 200, 104857600 바이트, 해시 True
+    {
+      "상태": 200,
+      "받은 바이트": 104857600,
+      "해시가 같다": true,
+      "걸린 초": 1.0,
+      "응답 머리": [
+        "Server: nginx",
+        "Date: Mon, 30 Nov 2026 00:17:51 GMT",
+        "Content-Type: application/pdf",
+        "Content-Length: 104857600",
+        "Connection: keep-alive",
+        "content-disposition: inline; filename=\"probe.pdf\"; filename*=UTF-8''%EC%8B%9C%ED%97%98.pdf",
+        "x-content-type-options: nosniff",
+        "content-security-policy: sandbox; default-src 'none'",
+        "cross-origin-resource-policy: same-origin",
+        "cache-control: private, no-store",
+        "accept-ranges: bytes",
+        "Strict-Transport-Security: max-age=31536000"
+      ],
+      "메모리(받기 전)": {
+        "admin": "530MiB",
+        "admin_big": "458MiB",
+        "proxy": "26MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "528MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 26
+        },
+        "admin_big": {
+          "메모리": "488MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 28
+        },
+        "proxy": {
+          "메모리": "113MiB",
+          "/tmp": "89356KiB",
+          "읽은 횟수": 32
+        }
+      }
+    }
+[D2-관리포트-Range] 측정: 상태 206, 본문 True
+    {
+      "보낸 Range": "bytes=1048570-1048589",
+      "대역이 받은 Range": "bytes=1048570-1048589",
+      "상태": 206,
+      "Content-Range": [
+        "bytes 1048570-1048589/104857600"
+      ],
+      "Content-Length": [
+        "20"
+      ],
+      "본문이 같다": true
+    }
+[D3-관리포트-느린수신] 측정: 상태 200, 104857600 바이트, 해시 True
+    {
+      "상태": 200,
+      "받은 바이트": 104857600,
+      "해시가 같다": true,
+      "걸린 초": 8.5,
+      "응답 머리": [
+        "Server: nginx",
+        "Date: Mon, 30 Nov 2026 00:17:54 GMT",
+        "Content-Type: application/pdf",
+        "Content-Length: 104857600",
+        "Connection: keep-alive",
+        "content-disposition: inline; filename=\"probe.pdf\"; filename*=UTF-8''%EC%8B%9C%ED%97%98.pdf",
+        "x-content-type-options: nosniff",
+        "content-security-policy: sandbox; default-src 'none'",
+        "cross-origin-resource-policy: same-origin",
+        "cache-control: private, no-store",
+        "accept-ranges: bytes",
+        "Strict-Transport-Security: max-age=31536000"
+      ],
+      "메모리(받기 전)": {
+        "admin": "438MiB",
+        "admin_big": "458MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "470MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 162
+        },
+        "admin_big": {
+          "메모리": "482MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 165
+        },
+        "proxy": {
+          "메모리": "124MiB",
+          "/tmp": "96620KiB",
+          "읽은 횟수": 171
+        }
+      }
+    }
+[D4-관리포트대조-느린수신] 측정: 상태 200, 104857600 바이트, 해시 True
+    {
+      "상태": 200,
+      "받은 바이트": 104857600,
+      "해시가 같다": true,
+      "걸린 초": 8.8,
+      "응답 머리": [
+        "Server: nginx",
+        "Date: Mon, 30 Nov 2026 00:18:05 GMT",
+        "Content-Type: application/pdf",
+        "Content-Length: 104857600",
+        "Connection: keep-alive",
+        "content-disposition: inline; filename=\"probe.pdf\"; filename*=UTF-8''%EC%8B%9C%ED%97%98.pdf",
+        "x-content-type-options: nosniff",
+        "content-security-policy: sandbox; default-src 'none'",
+        "cross-origin-resource-policy: same-origin",
+        "cache-control: private, no-store",
+        "accept-ranges: bytes",
+        "Strict-Transport-Security: max-age=31536000"
+      ],
+      "메모리(받기 전)": {
+        "admin": "438MiB",
+        "admin_big": "458MiB",
+        "proxy": "25MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "467MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 165
+        },
+        "admin_big": {
+          "메모리": "491MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 159
+        },
+        "proxy": {
+          "메모리": "35MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 175
+        }
+      }
+    }
+[D5-직접-내려받기] 측정: 상태 200, 104857600 바이트, 해시 True
+    {
+      "상태": 200,
+      "받은 바이트": 104857600,
+      "해시가 같다": true,
+      "걸린 초": 3.2,
+      "응답 머리": [
+        "server: BaseHTTP/0.6 Python/3.12.16",
+        "date: Mon, 30 Nov 2026 00:18:16 GMT",
+        "content-type: application/pdf",
+        "content-disposition: inline; filename=\"probe.pdf\"; filename*=UTF-8''%EC%8B%9C%ED%97%98.pdf",
+        "x-content-type-options: nosniff",
+        "content-security-policy: sandbox; default-src 'none'",
+        "cross-origin-resource-policy: same-origin",
+        "cache-control: private, no-store",
+        "accept-ranges: bytes",
+        "content-length: 104857600",
+        "connection: keep-alive"
+      ],
+      "메모리(받기 전)": {
+        "admin": "438MiB",
+        "admin_big": "458MiB",
+        "proxy": "22MiB"
+      },
+      "회차 동안의 가장 큰 값": {
+        "admin": {
+          "메모리": "477MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 75
+        },
+        "admin_big": {
+          "메모리": "489MiB",
+          "/tmp": "0KiB",
+          "읽은 횟수": 79
+        },
+        "proxy": {
+          "메모리": "27MiB",
+          "/tmp": "4KiB",
+          "읽은 횟수": 84
+        }
+      }
+    }
+[S1-관리포트-25초] 측정: 상태 200 본문 {"tag": "S1-25-<N>", "sle (25.1초)
+    {
+      "요청": "GET /api/v1/admin/slow/S1-25-<N>?seconds=25",
+      "대역이 답을 늦춘 초": 25,
+      "클라이언트가 받은 것": "상태 200 본문 {\"tag\": \"S1-25-<N>\", \"slept\": true}",
+      "걸린 초": 25.1
+    }
+[S2-관리포트-35초] 측정: 상태 500 본문 Internal Server Error (30.1초)
+    {
+      "요청": "GET /api/v1/admin/slow/S2-35-<N>?seconds=35",
+      "대역이 답을 늦춘 초": 35,
+      "클라이언트가 받은 것": "상태 500 본문 Internal Server Error",
+      "걸린 초": 30.1
+    }
+[S3-직접-35초] 측정: 상태 500 본문 Internal Server Error (30.0초)
+    {
+      "요청": "GET /api/v1/admin/slow/S3-35-<N>?seconds=35",
+      "대역이 답을 늦춘 초": 35,
+      "클라이언트가 받은 것": "상태 500 본문 Internal Server Error",
+      "걸린 초": 30.0
+    }
+[S4-443자리-35초] 측정: 상태 200 본문 {"tag": "S4-443-35-<N>",  (35.0초)
+    {
+      "요청": "GET /api/v1/admin/slow/S4-443-35-<N>?seconds=35",
+      "대역이 답을 늦춘 초": 35,
+      "클라이언트가 받은 것": "상태 200 본문 {\"tag\": \"S4-443-35-<N>\", \"slept\": true}",
+      "걸린 초": 35.0
+    }
+[S5-한도올림-35초] 측정: 상태 500 본문 Internal Server Error (30.0초)
+    {
+      "요청": "GET /api/v1/admin/slow/S5-35-<N>?seconds=35",
+      "대역이 답을 늦춘 초": 35,
+      "클라이언트가 받은 것": "상태 500 본문 Internal Server Error",
+      "걸린 초": 30.0
+    }
+[S6-전용처리기-35초] 측정: 상태 200 본문 {"tag": "S6-35-<N>", "sle (35.1초)
+    {
+      "요청": "POST /api/v1/ingest/stream?action=slow&tag=S6-35-<N>&seconds=35",
+      "대역이 답을 늦춘 초": 35,
+      "클라이언트가 받은 것": "상태 200 본문 {\"tag\": \"S6-35-<N>\", \"slept\": true}",
+      "걸린 초": 35.1
+    }
+[S7-프록시직행-35초] 측정: 상태 200 본문 {"tag": "S7-35-<N>", "sle (35.0초)
+    {
+      "요청": "GET /api/v1/ingest/slow/S7-35-<N>?seconds=35",
+      "대역이 답을 늦춘 초": 35,
+      "클라이언트가 받은 것": "상태 200 본문 {\"tag\": \"S7-35-<N>\", \"slept\": true}",
+      "걸린 초": 35.0
+    }
+판 W-브라우저: {"chromium": "153.0.8010.12", "node": "v24.20.0"}
+[W1-로그인-쿠키줄] 측정: 줄마다 같다, 거절 0줄, 저장소 2개
+[W2-같은출처-GET] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=same-origin Origin=없음
+[W2-같은출처-POST] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=same-origin Origin=https://admin.test:9443
+[W3-443자리-후보-이동] 측정: Cookie=없음 SFS=none Origin=없음 브라우저가 실은 쿠키 2개
+[W3-443자리-대조-이동] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=none Origin=없음 브라우저가 실은 쿠키 2개
+[W3-443자리-후보-fetch] 측정: Cookie=없음 SFS=same-site Origin=없음 브라우저가 실은 쿠키 2개
+[W3-443자리-대조-fetch] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=same-site Origin=없음 브라우저가 실은 쿠키 2개
+[W4-다른이름-같은출처-로그인POST] 측정: Cookie=없음 SFS=same-origin Origin=https://evil.test:9443 XFH=evil.test
+[W4-다른이름에서-진짜이름으로] 측정: Cookie=없음 SFS=cross-site Origin=없음 뺀 쿠키 2개
+[W4-다른이름-뒤-진짜이름] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=same-origin Origin=없음
+[W5-올리기-100MiB] 측정: 상태 500, 대역이 받은 10452992 바이트, 해시 다르다
+[W5-올리기-전용처리기] 측정: 상태 200, 대역이 받은 104857839 바이트, 해시 같다
+[W5-올리기-한도올림] 측정: 상태 200, 대역이 받은 104857839 바이트, 해시 같다
+[W5-올리기-프록시직행] 측정: 상태 200, 대역이 받은 104857839 바이트, 해시 같다
+[W5-내려받기-100MiB] 측정: 상태 200, 104857600 바이트, 해시 같다
+[W5-Range] 측정: 상태 206, Content-Range bytes 1048570-1048589/104857600, 본문 같다
+[W6-로그아웃-지우는줄] 측정: 줄마다 같다, 지운 뒤 admin.test 쿠키 0개
+    {
+      "pageTitle": "relay-probe",
+      "W1-로그인-쿠키줄": {
+        "outcome": "응답 204 type=basic",
+        "atServer": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "atBrowser": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "blocked": [],
+        "same": true,
+        "jar": [
+          "__Host-rag_at=at-probe-value; domain=admin.test; path=/; httpOnly=true; secure=true; sameSite=Strict; session",
+          "__Host-rag_rt=rt-probe-value; domain=admin.test; path=/; httpOnly=true; secure=true; sameSite=Strict; expires(+30분)"
+        ]
+      },
+      "W2-같은출처-GET": {
+        "page": "https://admin.test:9443",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": null,
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        },
+        "xffIsBrowserContainer": true
+      },
+      "W2-같은출처-POST": {
+        "page": "https://admin.test:9443",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": "https://admin.test:9443",
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": "application/json",
+          "content-length": "16",
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        },
+        "xffIsBrowserContainer": true
+      },
+      "W3-443자리-후보-이동": {
+        "page": "https://admin.test:8443",
+        "outcome": "주소창 이동",
+        "atServer": {
+          "peer": "<proxy 컨테이너>",
+          "host": "admin.test",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": null,
+          "origin": null,
+          "sec-fetch-site": "none",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-dest": "document",
+          "cookie": null,
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        }
+      },
+      "W3-443자리-대조-이동": {
+        "page": "https://admin.test:8444",
+        "outcome": "주소창 이동",
+        "atServer": {
+          "peer": "<proxy 컨테이너>",
+          "host": "admin.test",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": null,
+          "origin": null,
+          "sec-fetch-site": "none",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-dest": "document",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        }
+      },
+      "W3-443자리-후보-fetch": {
+        "page": "https://admin.test:9443",
+        "outcome": "응답 0 type=opaque",
+        "atServer": {
+          "peer": "<proxy 컨테이너>",
+          "host": "admin.test",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": null,
+          "origin": null,
+          "sec-fetch-site": "same-site",
+          "sec-fetch-mode": "no-cors",
+          "sec-fetch-dest": "empty",
+          "cookie": null,
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        }
+      },
+      "W3-443자리-대조-fetch": {
+        "page": "https://admin.test:9443",
+        "outcome": "응답 0 type=opaque",
+        "atServer": {
+          "peer": "<proxy 컨테이너>",
+          "host": "admin.test",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": null,
+          "origin": null,
+          "sec-fetch-site": "same-site",
+          "sec-fetch-mode": "no-cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        }
+      },
+      "W4-다른이름-같은출처-로그인POST": {
+        "page": "https://evil.test:9443",
+        "outcome": "응답 204 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "evil.test",
+          "origin": "https://evil.test:9443",
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": null,
+          "content-type": null,
+          "content-length": "0",
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [],
+          "withheld": []
+        },
+        "setCookieAtServer": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "jar": [
+          "__Host-rag_at=at-probe-value; domain=admin.test; path=/; httpOnly=true; secure=true; sameSite=Strict; session",
+          "__Host-rag_at=at-probe-value; domain=evil.test; path=/; httpOnly=true; secure=true; sameSite=Strict; session",
+          "__Host-rag_rt=rt-probe-value; domain=admin.test; path=/; httpOnly=true; secure=true; sameSite=Strict; expires(+30분)",
+          "__Host-rag_rt=rt-probe-value; domain=evil.test; path=/; httpOnly=true; secure=true; sameSite=Strict; expires(+30분)"
+        ]
+      },
+      "W4-다른이름에서-진짜이름으로": {
+        "page": "https://evil.test:9443",
+        "outcome": "응답 0 type=opaque",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": null,
+          "sec-fetch-site": "cross-site",
+          "sec-fetch-mode": "no-cors",
+          "sec-fetch-dest": "empty",
+          "cookie": null,
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [],
+          "withheld": [
+            "__Host-rag_at@admin.test: SchemefulSameSiteStrict",
+            "__Host-rag_rt@admin.test: SchemefulSameSiteStrict"
+          ]
+        }
+      },
+      "W4-다른이름-뒤-진짜이름": {
+        "page": "https://admin.test:9443",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": null,
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        }
+      },
+      "W5-올리기-100MiB": {
+        "page": "https://admin.test:9443",
+        "outcome": {
+          "status": 500,
+          "sentBytes": 104857839,
+          "ms": 30177
+        },
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": "https://admin.test:9443",
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": "multipart/form-data; boundary=----ragprobeboundary",
+          "content-length": "104857839",
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        },
+        "request": "POST /api/v1/ingest/documents/<tag>",
+        "server": {
+          "bodyBytes": 10452992,
+          "bodyChunked": false,
+          "sameBytes": false,
+          "sameHash": false
+        }
+      },
+      "W5-올리기-전용처리기": {
+        "page": "https://admin.test:9443",
+        "outcome": {
+          "status": 200,
+          "sentBytes": 104857839,
+          "ms": 955
+        },
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": "https://admin.test:9443",
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": "multipart/form-data; boundary=----ragprobeboundary",
+          "content-length": "104857839",
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        },
+        "request": "POST /api/v1/ingest/stream?action=documents&tag=<tag>",
+        "server": {
+          "bodyBytes": 104857839,
+          "bodyChunked": false,
+          "sameBytes": true,
+          "sameHash": true
+        }
+      },
+      "W5-올리기-한도올림": {
+        "page": "https://admin.test:9445",
+        "outcome": {
+          "status": 200,
+          "sentBytes": 104857839,
+          "ms": 608
+        },
+        "atServer": {
+          "peer": "<admin_big 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": "https://admin.test:9445",
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": "multipart/form-data; boundary=----ragprobeboundary",
+          "content-length": "104857839",
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        },
+        "request": "POST /api/v1/ingest/documents/<tag>",
+        "server": {
+          "bodyBytes": 104857839,
+          "bodyChunked": false,
+          "sameBytes": true,
+          "sameHash": true
+        }
+      },
+      "W5-올리기-프록시직행": {
+        "page": "https://admin.test:9446",
+        "outcome": {
+          "status": 200,
+          "sentBytes": 104857839,
+          "ms": 924
+        },
+        "atServer": {
+          "peer": "<proxy 컨테이너>",
+          "host": "admin.test",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": null,
+          "origin": "https://admin.test:9446",
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": "multipart/form-data; boundary=----ragprobeboundary",
+          "content-length": "104857839",
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        },
+        "request": "POST /api/v1/ingest/documents/<tag>",
+        "server": {
+          "bodyBytes": 104857839,
+          "bodyChunked": false,
+          "sameBytes": true,
+          "sameHash": true
+        }
+      },
+      "W5-내려받기-100MiB": {
+        "page": "https://admin.test:9443",
+        "outcome": {
+          "status": 200,
+          "bytes": 104857600,
+          "sha256": "5c461c2bc7d92b624acaf1c352c34bcf537f3b4248f2433b1128d4d106f2b180",
+          "headers": {
+            "accept-ranges": "bytes",
+            "cache-control": "private, no-store",
+            "connection": "keep-alive",
+            "content-disposition": "inline; filename=\"probe.pdf\"; filename*=UTF-8''%EC%8B%9C%ED%97%98.pdf",
+            "content-length": "104857600",
+            "content-security-policy": "sandbox; default-src 'none'",
+            "content-type": "application/pdf",
+            "cross-origin-resource-policy": "same-origin",
+            "date": "Mon, 30 Nov 2026 00:19:39 GMT",
+            "server": "nginx",
+            "strict-transport-security": "max-age=31536000",
+            "x-content-type-options": "nosniff"
+          },
+          "ms": 726
+        },
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": null,
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": null
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        },
+        "sameBytes": true,
+        "sameHash": true
+      },
+      "W5-Range": {
+        "page": "https://admin.test:9443",
+        "outcome": {
+          "status": 206,
+          "contentRange": "bytes 1048570-1048589/104857600",
+          "contentLength": "20",
+          "bytes": "20 바이트"
+        },
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": "<browser 컨테이너>",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "admin.test",
+          "origin": null,
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-dest": "empty",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value",
+          "content-type": null,
+          "content-length": null,
+          "transfer-encoding": null,
+          "range": "bytes=1048570-1048589"
+        },
+        "browserCookies": {
+          "sent": [
+            "__Host-rag_at@admin.test",
+            "__Host-rag_rt@admin.test"
+          ],
+          "withheld": []
+        },
+        "sameBytes": true
+      },
+      "W6-로그아웃-지우는줄": {
+        "outcome": "응답 204 type=basic",
+        "atServer": [
+          "__Host-rag_at=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+          "__Host-rag_rt=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        ],
+        "atBrowser": [
+          "__Host-rag_at=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+          "__Host-rag_rt=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        ],
+        "blocked": [],
+        "same": true,
+        "jarBefore": [
+          "__Host-rag_at=at-probe-value; domain=admin.test; path=/; httpOnly=true; secure=true; sameSite=Strict; session",
+          "__Host-rag_at=at-probe-value; domain=evil.test; path=/; httpOnly=true; secure=true; sameSite=Strict; session",
+          "__Host-rag_rt=rt-probe-value; domain=admin.test; path=/; httpOnly=true; secure=true; sameSite=Strict; expires(+29분)",
+          "__Host-rag_rt=rt-probe-value; domain=evil.test; path=/; httpOnly=true; secure=true; sameSite=Strict; expires(+29분)"
+        ],
+        "jarAfter": [
+          "__Host-rag_at=at-probe-value; domain=evil.test; path=/; httpOnly=true; secure=true; sameSite=Strict; session",
+          "__Host-rag_rt=rt-probe-value; domain=evil.test; path=/; httpOnly=true; secure=true; sameSite=Strict; expires(+29분)"
+        ]
+      }
+    }
+판 L-브라우저-프록시없음: {"chromium": "153.0.8010.12", "node": "v24.20.0"}
+[L1-127-로그인-쿠키줄] 측정: 안전한 문맥 true, 거절 0줄, 저장소 2개
+[L2-127-같은출처-GET] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=same-origin Origin=없음 Host=server:8000
+[L2-127-같은출처-POST] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=same-origin Origin=http://127.0.0.1:3000 Host=server:8000
+[L3-127-로그아웃-지우는줄] 측정: 지우기 전 저장소 2개, 지운 뒤 0개
+[L1-localhost-로그인-쿠키줄] 측정: 안전한 문맥 true, 거절 0줄, 저장소 2개
+[L2-localhost-같은출처-GET] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=same-origin Origin=없음 Host=server:8000
+[L2-localhost-같은출처-POST] 측정: Cookie=__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value SFS=same-origin Origin=http://localhost:3000 Host=server:8000
+[L3-localhost-로그아웃-지우는줄] 측정: 지우기 전 저장소 2개, 지운 뒤 0개
+[L1-이름-로그인-쿠키줄] 측정: 안전한 문맥 false, 거절 2줄, 저장소 0개
+[L2-이름-같은출처-GET] 측정: Cookie=없음 SFS=null Origin=없음 Host=server:8000
+[L2-이름-같은출처-POST] 측정: Cookie=없음 SFS=null Origin=http://admin:3000 Host=server:8000
+[L3-이름-로그아웃-지우는줄] 측정: 지우기 전 저장소 0개, 지운 뒤 0개
+    {
+      "L1-127-로그인-쿠키줄": {
+        "page": "http://127.0.0.1:3000",
+        "isSecureContext": true,
+        "outcome": "응답 204 type=basic",
+        "atServer": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "atBrowser": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "blocked": [],
+        "jar": [
+          "__Host-rag_at=at-probe-value; domain=127.0.0.1; path=/; httpOnly=true; secure=true; sameSite=Strict",
+          "__Host-rag_rt=rt-probe-value; domain=127.0.0.1; path=/; httpOnly=true; secure=true; sameSite=Strict"
+        ]
+      },
+      "L2-127-같은출처-GET": {
+        "page": "http://127.0.0.1:3000",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": null,
+          "x-forwarded-proto": null,
+          "x-forwarded-host": "127.0.0.1:3000",
+          "origin": null,
+          "sec-fetch-site": "same-origin",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value"
+        },
+        "browserSent": [
+          "__Host-rag_at@127.0.0.1",
+          "__Host-rag_rt@127.0.0.1"
+        ]
+      },
+      "L2-127-같은출처-POST": {
+        "page": "http://127.0.0.1:3000",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": null,
+          "x-forwarded-proto": null,
+          "x-forwarded-host": "127.0.0.1:3000",
+          "origin": "http://127.0.0.1:3000",
+          "sec-fetch-site": "same-origin",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value"
+        },
+        "browserSent": [
+          "__Host-rag_at@127.0.0.1",
+          "__Host-rag_rt@127.0.0.1"
+        ]
+      },
+      "L3-127-로그아웃-지우는줄": {
+        "page": "http://127.0.0.1:3000",
+        "outcome": "응답 204 type=basic",
+        "atBrowser": [
+          "__Host-rag_at=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+          "__Host-rag_rt=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        ],
+        "blocked": [],
+        "jarBefore": [
+          "__Host-rag_at=at-probe-value; domain=127.0.0.1; path=/; httpOnly=true; secure=true; sameSite=Strict",
+          "__Host-rag_rt=rt-probe-value; domain=127.0.0.1; path=/; httpOnly=true; secure=true; sameSite=Strict"
+        ],
+        "jarAfter": []
+      },
+      "L1-localhost-로그인-쿠키줄": {
+        "page": "http://localhost:3000",
+        "isSecureContext": true,
+        "outcome": "응답 204 type=basic",
+        "atServer": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "atBrowser": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "blocked": [],
+        "jar": [
+          "__Host-rag_at=at-probe-value; domain=localhost; path=/; httpOnly=true; secure=true; sameSite=Strict",
+          "__Host-rag_rt=rt-probe-value; domain=localhost; path=/; httpOnly=true; secure=true; sameSite=Strict"
+        ]
+      },
+      "L2-localhost-같은출처-GET": {
+        "page": "http://localhost:3000",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": null,
+          "x-forwarded-proto": null,
+          "x-forwarded-host": "localhost:3000",
+          "origin": null,
+          "sec-fetch-site": "same-origin",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value"
+        },
+        "browserSent": [
+          "__Host-rag_at@localhost",
+          "__Host-rag_rt@localhost"
+        ]
+      },
+      "L2-localhost-같은출처-POST": {
+        "page": "http://localhost:3000",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": null,
+          "x-forwarded-proto": null,
+          "x-forwarded-host": "localhost:3000",
+          "origin": "http://localhost:3000",
+          "sec-fetch-site": "same-origin",
+          "cookie": "__Host-rag_at=at-probe-value; __Host-rag_rt=rt-probe-value"
+        },
+        "browserSent": [
+          "__Host-rag_at@localhost",
+          "__Host-rag_rt@localhost"
+        ]
+      },
+      "L3-localhost-로그아웃-지우는줄": {
+        "page": "http://localhost:3000",
+        "outcome": "응답 204 type=basic",
+        "atBrowser": [
+          "__Host-rag_at=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+          "__Host-rag_rt=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        ],
+        "blocked": [],
+        "jarBefore": [
+          "__Host-rag_at=at-probe-value; domain=localhost; path=/; httpOnly=true; secure=true; sameSite=Strict",
+          "__Host-rag_rt=rt-probe-value; domain=localhost; path=/; httpOnly=true; secure=true; sameSite=Strict"
+        ],
+        "jarAfter": []
+      },
+      "L1-이름-로그인-쿠키줄": {
+        "page": "http://admin:3000",
+        "isSecureContext": false,
+        "outcome": "응답 204 type=basic",
+        "atServer": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "atBrowser": [
+          "__Host-rag_at=at-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/",
+          "__Host-rag_rt=rt-probe-value; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=1800"
+        ],
+        "blocked": [
+          "__Host-rag_at: InvalidPrefix",
+          "__Host-rag_rt: InvalidPrefix"
+        ],
+        "jar": []
+      },
+      "L2-이름-같은출처-GET": {
+        "page": "http://admin:3000",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": null,
+          "x-forwarded-proto": null,
+          "x-forwarded-host": "admin:3000",
+          "origin": null,
+          "sec-fetch-site": null,
+          "cookie": null
+        },
+        "browserSent": []
+      },
+      "L2-이름-같은출처-POST": {
+        "page": "http://admin:3000",
+        "outcome": "응답 200 type=basic",
+        "atServer": {
+          "peer": "<admin 컨테이너>",
+          "host": "server:8000",
+          "x-forwarded-for": null,
+          "x-forwarded-proto": null,
+          "x-forwarded-host": "admin:3000",
+          "origin": "http://admin:3000",
+          "sec-fetch-site": null,
+          "cookie": null
+        },
+        "browserSent": []
+      },
+      "L3-이름-로그아웃-지우는줄": {
+        "page": "http://admin:3000",
+        "outcome": "응답 204 type=basic",
+        "atBrowser": [
+          "__Host-rag_at=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+          "__Host-rag_rt=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        ],
+        "blocked": [
+          "__Host-rag_at: InvalidPrefix",
+          "__Host-rag_rt: InvalidPrefix"
+        ],
+        "jarBefore": [],
+        "jarAfter": []
+      }
+    }
+[U1-대역이-멈췄을때] 측정: 상태 500
+    {
+      "상태": 500,
+      "Content-Type": [],
+      "응답의 첫머리": "Internal Server Error",
+      "걸린 초": 3.3
+    }
+[U2-관리자페이지자리가-멈췄을때] 측정: 상태 504
+    {
+      "상태": 504,
+      "Content-Type": [
+        "text/html"
+      ],
+      "응답의 첫머리": "<html> <head><title>504 Gateway Time-out</title></head> <body> <center><h1>504 Gateway Time-out</h1></center> <hr><cente",
+      "걸린 초": 60.0
+    }
+내림: 종료 0, 남은 컨테이너 0개
+측정 83회차, 측정 아님 0회차
+종료 코드 0
