@@ -1,6 +1,6 @@
 # load-readtimeout-flake: 전체 시험을 병렬로 돌릴 때 기존 서버 시험 둘이 `ReadTimeout`으로 빨갛고 홀로 돌리면 초록이다
 
-**상태:** 열림
+**상태:** 만료 2026-11-30
 **어디로:** `tests/contract/test_tool_errors.py`와 `tests/server/test_ingest_api.py`의 해당 시험(읽기 시간 제한이나 서버 기동 대기를 부하에 여유가 있게 고친다. 어느 시간 제한인지는 아직 재지 않았다. 같은 부하 시험 종류로 닫힌 `token-expiry-test-load-margin`이 있다)
 **승인:** 자체 승인 2026-11-14, 3회차(3회차는 같은 PR의 두 번째 커밋 시도에서 pre-commit 전체 pytest가 낸 5건이다. `tests/test_serve_command.py`의 서버 기동 30초 초과 1건, `tests/contract/test_delete_restore.py` 2건, `tests/contract/test_first_round_trip.py` 2건으로, 그 파일 셋을 홀로 돌리니 19개 모두 초록이었다(3분 59초). 이 항목은 여러 곳에서 나는 같은 결함이라 3회차부터 사례를 더 고치지 않고 종류 전체를 없애는 고침 하나를 하거나 받아들인다고 정한다. 둘 가운데 혼자 다시 돌려 지나가면 막지 않기는 게이트를 느슨하게 하므로 넘김이다. 이 판단은 다음 chore나 사용자에게 간다). 2회차까지의 내역: 2회차는 첫 커밋 시도의 `tests/contract/test_search_complete.py` 시험 둘이고 1회차는 `tests/contract/test_tool_errors.py`와 `tests/server/test_ingest_api.py`, 2회차는 같은 PR의 커밋 시도에서 pre-commit 전체 pytest가 낸 `tests/contract/test_search_complete.py`의 시험 둘이다. 고침이라 추가 기준 횟수를 보지 않고 반영한다. 이 PR은 기능 PR이라 다른 시험을 고쳐 싣지 않고 대기열에 둔다. 3회차부터는 사례를 고치지 않고 종류 전체를 없애거나 받아들인다), 일지 2026-11-14-2147-search-eval-12-relevance-judge-claude.md, ADR 불필요
 

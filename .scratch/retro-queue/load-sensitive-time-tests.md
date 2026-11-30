@@ -1,6 +1,6 @@
 # load-sensitive-time-tests: 시간 단언 시험이 사례마다 다른 자리에서 부하에 빨개져 pre-commit이 매번 길어진다
 
-**상태:** 열림
+**상태:** 만료 2026-11-30
 **어디로:** `tests/app/test_job_lease.py`와 `tests/contract/test_search_complete.py`(두 사례의 시험)와 `.claude/rules/tests.md`(시간 단언 규칙이 원천이다. 사례 하나씩 고치지 않고 종류 전체를 없애는 고침 하나를 정한다. 게이트를 느슨하게 하는 길은 사용자에게 넘긴다)
 **승인:** 자체 승인 2026-11-14, 1회차(여러 곳에서 나는 같은 결함이라 셋째 사례부터는 사례를 고치지 않는다. 사례는 닫힌 `token-expiry-test-load-margin`, 열린 `serve-startup-test-load-margin`, 이 세션의 둘로 넷이다. 커밋이 만들어지지 않았을 뿐 잃은 작업이 없어 손상이 아니다), 일지 2026-11-14-2356-search-eval-09-public-docs-documents.md, ADR 불필요
 
