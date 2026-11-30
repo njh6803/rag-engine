@@ -29,9 +29,10 @@
   release-image 의 08 이 들인다).
 
 `PRODUCT_PATHS` 가 제품 변경의 경로 목록의 원천이다. 제품 변경은 릴리스에 실릴 변경으로 세는 경로를
-고친 변경이다. 넷은 `src/`, `pyproject.toml`, `uv.lock`, `deploy/` 이고 `pyproject.toml` 은 칸을
-가리지 않고 통째로 센다(까닭은 명세 "제품 변경의 경로"). `README.md`, `docs/`(릴리스 노트 원고
-포함), 테스트용 `compose.test.yml`, 평가용 `compose.eval.yml` 은 세지 않는다. 노트
+고친 변경이다. 다섯은 `src/`, `pyproject.toml`, `uv.lock`, `deploy/`, `web/` 이고 `pyproject.toml`
+은 칸을 가리지 않고 통째로 센다(까닭은 명세 "제품 변경의 경로"). `web/` 은 화면 코드의 시험과 견본과
+정답 사진까지 통째로 센다(admin 명세 "릴리스와 제품 변경의 범위"). `README.md`, `docs/`(릴리스 노트
+원고 포함), 테스트용 `compose.test.yml`, 평가용 `compose.eval.yml` 은 세지 않는다. 노트
 검사(`tools/check_notes.py`)가 같은 것을 가져다 쓴다.
 
 번호의 규칙과 커밋을 고르는 길은 명세 "번호와 느낌표"가 원천이다. 제목은 커밋 검사의 `PATTERN`
@@ -93,7 +94,7 @@ if __package__ in (None, ""):  # 스크립트로 부르면 저장소 루트가 i
 
 from tools.check_commit_msg import PATTERN  # noqa: E402
 
-PRODUCT_PATHS = ("src", "pyproject.toml", "uv.lock", "deploy")
+PRODUCT_PATHS = ("src", "pyproject.toml", "uv.lock", "deploy", "web")
 CONFIG_PATH = "deploy/release.toml"
 CONFIG_KEY = "candidate_for"
 NOTES_ROOT = "docs/release-notes"

@@ -537,8 +537,8 @@ def test_느낌표가_있어도_제품_경로를_고치지_않았으면_막는�
     assert "제품" in out
 
 
-@pytest.mark.parametrize("path", ["src/x.py", "pyproject.toml", "uv.lock", "deploy/x"])
-def test_제품_경로_넷이_모두_제품_변경이다(저장소: Repo, path: str) -> None:
+@pytest.mark.parametrize("path", ["src/x.py", "pyproject.toml", "uv.lock", "deploy/x", "web/x"])
+def test_제품_경로_다섯이_모두_제품_변경이다(저장소: Repo, path: str) -> None:
     _지났다(
         저장소.ci(
             "feat!: 바뀐다",

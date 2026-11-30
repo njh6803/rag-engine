@@ -21,12 +21,14 @@ import pytest
 from tools.run_checks import (
     CHECKS,
     DOC_STATE_TESTS,
+    WEB_CHECK,
     Check,
     Running,
     checks_for,
     docs_only,
     is_doc_path,
     needs_test_database,
+    needs_web,
     pyright_checks,
     pytest_workers,
     run,
@@ -306,17 +308,18 @@ def _cli(path_dir: Path, skips: list[str]) -> subprocess.CompletedProcess[str]:
 
 def test_CLI_진입점이_SKIP_으로_모든_검사를_건너뛴다(tmp_path: Path) -> None:
     """main 의 배관(검사 목록, SKIP)을 진짜 검사를 띄우지 않고 지난다."""
-    process = _cli(tmp_path, [check.id for check in CHECKS])
+    process = _cli(tmp_path, [check.id for check in (*CHECKS, WEB_CHECK)])
 
     assert process.returncode == 0, process.stdout + process.stderr
-    assert process.stdout.count("Skipped") == len(CHECKS)
+    # PATH 가 비어 git 을 찾지 못하면 스테이징한 목록을 읽지 못해(None) 웹 검사도 목록에 든다.
+    assert process.stdout.count("Skipped") == len(CHECKS) + 1
 
 
 def test_CLI_진입점이_알려진_빨강을_종료_코드와_출력으로_낸다(tmp_path: Path) -> None:
     """검사 하나만 남기고 PATH 를 비우면 그 명령을 찾지 못한다. 종료 코드가 main 밖으로 나가는지
     본다."""
     target = CHECKS[-1]
-    process = _cli(tmp_path, [check.id for check in CHECKS if check is not target])
+    process = _cli(tmp_path, [check.id for check in (*CHECKS, WEB_CHECK) if check is not target])
 
     assert process.returncode == 1, process.stdout + process.stderr
     assert target.command[0] in process.stdout
@@ -338,7 +341,7 @@ def test_이_저장소의_pre_commit_은_러너의_검사를_따로_등록하지
 
     assert "uv run python tools/run_checks.py" in entries
     assert CHECKS
-    for check in CHECKS:
+    for check in (*CHECKS, WEB_CHECK):
         assert " ".join(check.command) not in entries, check.id
         assert check.id not in hook_ids, check.id
 
@@ -445,11 +448,78 @@ def test_좁힌_pytest_는_전체_pytest_보다_짧은_시간_제한을_둔다()
 
 @pytest.mark.parametrize(
     "staged",
-    [None, [], ["src/rag_engine/main.py"], ["docs/PRD.md", "tools/run_checks.py"]],
-    ids=["읽지_못함", "빈_목록", "코드", "문서와_코드"],
+    [[], ["src/rag_engine/main.py"], ["docs/PRD.md", "tools/run_checks.py"]],
+    ids=["빈_목록", "코드", "문서와_코드"],
 )
-def test_문서만_바꾼_커밋이_아니면_전체_pytest_를_돈다(staged: list[str] | None) -> None:
+def test_문서만_바꾼_커밋이_아니면_전체_pytest_를_돈다(staged: list[str]) -> None:
     assert checks_for(staged) == CHECKS
+
+
+def test_읽지_못한_목록은_좁히지_않고_웹_검사까지_돈다() -> None:
+    """무엇이 바뀌는지 모르면 문서만 바꾼 커밋이라고도, 파이썬만 바꾼 커밋이라고도 하지 않는다."""
+    assert checks_for(None) == (*CHECKS, WEB_CHECK)
+
+
+# --- 웹 검사는 `web/` 아래나 `openapi.json` 이 든 커밋에서만 돈다 ---------------------------------
+# 파이썬만 고친 커밋이 Node 를 기다리지 않게 한다(admin 명세 "CI와 커밋 훅", ADR 0026).
+
+
+def test_웹_검사는_web_워크스페이스의_verify_를_친다() -> None:
+    assert WEB_CHECK.id == "web"
+    assert WEB_CHECK.command == ("pnpm", "-C", "web", "verify")
+    assert WEB_CHECK not in CHECKS
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "web/apps/admin/app/page.tsx",
+        "web/packages/ui/src/index.ts",
+        "web/pnpm-lock.yaml",
+        "web/package.json",
+        "openapi.json",
+    ],
+)
+def test_웹_아래의_파일이나_계약_파일이_든_커밋은_웹_검사가_필요하다(path: str) -> None:
+    assert needs_web([path])
+    assert needs_web(["src/rag_engine/main.py", path])
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        [],
+        ["src/rag_engine/main.py"],
+        ["docs/PRD.md"],
+        ["tools/run_checks.py", "tests/tools/test_run_checks.py"],
+        ["webhook/x.py"],
+        ["docs/web/notes.md"],
+        ["openapi.json.bak"],
+        ["src/openapi.json"],
+    ],
+    ids=[
+        "빈_목록",
+        "코드",
+        "문서",
+        "도구와_시험",
+        "이름만_비슷한_폴더",
+        "중간의_web",
+        "접미",
+        "다른_자리",
+    ],
+)
+def test_그_밖의_커밋은_웹_검사가_필요하지_않다(paths: list[str]) -> None:
+    assert not needs_web(paths)
+    assert WEB_CHECK not in checks_for(paths)
+
+
+def test_웹_파일이_든_커밋은_웹_검사를_맨_끝에_더한다() -> None:
+    assert checks_for(["web/apps/admin/app/page.tsx"]) == (*CHECKS, WEB_CHECK)
+
+
+def test_웹_파일과_문서가_섞인_커밋은_pytest_를_좁히지_않고_웹_검사를_더한다() -> None:
+    """웹 파일은 문서 범위 밖이라 문서만 바꾼 커밋이 아니다."""
+    assert checks_for(["docs/PRD.md", "web/package.json"]) == (*CHECKS, WEB_CHECK)
 
 
 def test_문서만_바꾼_커밋은_시험_데이터베이스를_준비하지_않는다() -> None:
@@ -624,15 +694,20 @@ def test_main_은_문서만_바꾼_커밋에서_좁힌_검사를_돌리고_데�
     assert "docs-only" in out
 
 
-@pytest.mark.parametrize("staged", [None, ["src/rag_engine/main.py"]], ids=["읽지_못함", "코드"])
+@pytest.mark.parametrize(
+    ("staged", "expected"),
+    [(None, (*CHECKS, WEB_CHECK)), (["src/rag_engine/main.py"], CHECKS)],
+    ids=["읽지_못함", "코드"],
+)
 def test_main_은_문서만_바꾼_커밋이_아니면_전체_검사를_돌리고_데이터베이스를_준비한다(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     staged: list[str] | None,
+    expected: tuple[Check, ...],
 ) -> None:
     ran, prepared, out = _main_을_돌린다(monkeypatch, capsys, staged)
 
-    assert ran == CHECKS
+    assert ran == expected
     assert prepared == ["준비"]
     assert "docs-only" not in out
 
