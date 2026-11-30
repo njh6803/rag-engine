@@ -26,7 +26,9 @@ export const RESPONSE_HEADERS = [
 function serverOrigin(env: Readonly<Record<string, string | undefined>>): string {
   const given = env[SERVER_URL_ENV];
   const text = given === undefined || given === "" ? DEFAULT_SERVER_URL : given;
-  const problem = `${SERVER_URL_ENV} 는 http:// 나 https:// 로 시작하는 서버 주소(경로 없이 호스트와 포트까지)여야 한다. 받은 값: ${text}`;
+  // 받은 값은 메시지에 싣지 않는다. 주소에 계정 정보(http://사용자:비밀번호@호스트)가 들었을 수 있고 이 메시지는
+  // 빌드와 시작 로그에 남는다(원칙 V).
+  const problem = `${SERVER_URL_ENV} 는 http:// 나 https:// 로 시작하는 서버 주소(경로 없이 호스트와 포트까지)여야 한다.`;
   let url: URL;
   try {
     url = new URL(text);

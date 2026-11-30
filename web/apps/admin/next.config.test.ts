@@ -48,6 +48,17 @@ describe("중계", () => {
     );
   });
 
+  test("오류 메시지에 받은 값을 싣지 않는다(주소에 든 비밀번호가 로그에 남지 않게)", () => {
+    for (const value of [
+      "http://user:hunter2@server:8000/api",
+      "user:hunter2@server:8000",
+      "ftp://user:hunter2@server",
+    ]) {
+      expect(() => relayRewrites({ [SERVER_URL_ENV]: value })).toThrow(SERVER_URL_ENV);
+      expect(() => relayRewrites({ [SERVER_URL_ENV]: value })).not.toThrow(/hunter2/);
+    }
+  });
+
   test("설정이 낸 rewrites 가 그 함수의 결과다", async () => {
     expect(await config.rewrites?.()).toEqual(relayRewrites(process.env));
   });

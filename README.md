@@ -13,8 +13,13 @@ HTTP 서버가 `/health`(인증 밖), 토큰으로 닫힌 MCP 끝점(`/mcp`, 읽
 ```bash
 uv sync
 uv run pre-commit install
-uv run rag-engine serve          # http://127.0.0.1:8000/health, MCP 는 http://127.0.0.1:8000/mcp (토큰 필요)
 pnpm -C web install              # 처음 한 번. Node 24 와 pnpm 11 이 필요하다(pnpm 은 `corepack enable pnpm` 으로 켠다)
+```
+
+아래 둘은 끝나지 않고 계속 도는 서버이므로 터미널을 나눠 하나씩 친다.
+
+```bash
+uv run rag-engine serve          # http://127.0.0.1:8000/health, MCP 는 http://127.0.0.1:8000/mcp (토큰 필요)
 pnpm -C web --filter @rag-engine/admin dev   # 관리자 페이지 http://127.0.0.1:3000 (http://localhost:3000 도 된다)
 ```
 
