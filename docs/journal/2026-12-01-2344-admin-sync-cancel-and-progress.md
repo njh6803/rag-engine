@@ -85,4 +85,8 @@ CodeRabbit CLI는 `coderabbit-review` 에이전트가 부르는 단계에서 자
 
 ## 다음
 
-- 셀프 리뷰(`/code-review`)와 PR 직전 리뷰를 돌고 반영한 뒤 커밋·PR·병합까지 한다. 병합 직전에 `git fetch origin`으로 `origin/dev`를 보고, 04가 먼저 병합됐으면 권한 표에 이 경로를 `operate`와 `admin` 토큰 줄로 더해 전수 시험을 돌린다. 04, 09도 경로를 더하므로 나중에 병합하는 쪽이 `origin/dev`를 합친 뒤 `openapi.json`과 API 코드를 다시 내고 `OPERATION_COUNT`를 맞춘다.
+- 이 일(티켓 07)은 PR 136으로 올라가 있다. 셀프 리뷰와 PR 직전 리뷰(대체 둘)의 반영은 끝났고, 병합 전에 `origin/dev`(08 병합분)를 합쳐 계약 시험, 웹 검사, 타입 검사, 겹친 영역의 시험을 다시 돌려 초록을 봤다.
+- 권한 표는 04(PR 135)가 아직 병합되지 않아 더하지 않았다. 04가 병합 직전에 이 경로(`cancel_sync`)를 `operate`와 `admin` 토큰의 줄로 더하고 전수 시험을 돌린다. 04, 09도 경로를 더해 같은 목록과 `openapi.json`을 고치므로, 나중에 병합하는 쪽이 `origin/dev`를 합친 뒤 `openapi.json`과 API 코드를 다시 내고 `OPERATION_COUNT`를 맞춘다.
+- 대기열 `coderabbit-cli-allow-rule-missing`을 2회차로 다시 열었다(허용 규칙이 든 브랜치에서도 CLI가 막혔다). 사용자가 분류기를 풀지, 에이전트의 막힘 갈래를 고칠지 정한다.
+- 이 세션의 PR 코멘트(`@coderabbitai review`)를 분류기가 막았다. CodeRabbit 리뷰가 요청되지 않은 채 병합 절차가 진행됐다면 그 사실을 PR 코멘트나 보고에 남긴다.
+- 화면(티켓 19)이 시작 직후 "0 / N"을 보이려면 목록을 받은 직후의 진행 쓰기 하나가 더 필요하다. 지금은 첫 쓰기가 5초 뒤라 그 전에는 `listed`가 null이다.
