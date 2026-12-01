@@ -1,8 +1,11 @@
 """관리 명령의 입구. `rag-engine serve` 가 HTTP 서버를 띄우고 `rag-engine worker` 가 수집 작업자를
 띄우며 `rag-engine migrate` 가 데이터베이스를 올리고 `rag-engine bootstrap-token` 이 첫 관리 토큰을
-내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집한다."""
+내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하고 `rag-engine create-system-admin` 이
+첫 운영자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의
+서명 키를 바꾼다."""
 
 import argparse
+import getpass
 import math
 import sys
 from collections.abc import Callable, Sequence
@@ -12,12 +15,33 @@ import uvicorn
 
 from rag_engine.adapters.index_elements import SCHEMA_VERSION
 from rag_engine.adapters.ingest_command import ingest_path
-from rag_engine.adapters.postgres.bootstrap import issue_bootstrap_token, migrate_database
+from rag_engine.adapters.postgres.bootstrap import (
+    OperatorSchemaNotReady,
+    ensure_operator_schema,
+    issue_bootstrap_token,
+    migrate_database,
+    rotate_signing_key_in_database,
+    set_system_admin_account,
+)
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.settings import Settings, load_settings
+from rag_engine.app.system_admin import (
+    SystemAdminConflict,
+    SystemAdminConflictReason,
+    SystemAdminOutcome,
+)
 from rag_engine.domain.connectors import CONNECTOR_INTERFACE_VERSION
 from rag_engine.domain.errors import ConfigurationError
+from rag_engine.domain.operators import (
+    PASSWORD_MAX_LENGTH,
+    PASSWORD_MIN_LENGTH,
+    InvalidAccountName,
+    OperatorAccountConflict,
+    PasswordRule,
+    PasswordRuleViolation,
+    validate_account_name,
+)
 from rag_engine.domain.parsing import PARSER_INTERFACE_VERSION
 from rag_engine.server import create_app
 from rag_engine.server.api_version import API_VERSION
@@ -83,6 +107,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     commands.add_parser("worker", help="수집 작업자를 띄운다")
     bootstrap = commands.add_parser("bootstrap-token", help="첫 admin 토큰을 발급한다")
     bootstrap.add_argument("--name", default="bootstrap")
+    system_admin = commands.add_parser(
+        "create-system-admin",
+        help="시스템 관리자 계정을 만들거나 그 계정의 비밀번호를 다시 정한다",
+    )
+    system_admin.add_argument("name", help="계정 이름")
+    commands.add_parser("rotate-signing-key", help="로그인 증표의 서명 키를 새로 바꾼다")
     ingest = commands.add_parser("ingest", help="파일이나 폴더를 서버 없이 수집한다")
     ingest.add_argument("path", type=Path, help="수집할 파일이나 폴더")
     ingest.add_argument("--group", default=None, help="문서를 넣을 접근 그룹의 이름")
@@ -110,6 +140,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "bootstrap-token":
         name: str = args.name
         _exit_unless_ok(_bootstrap_token(name))
+        return
+    if args.command == "create-system-admin":
+        account_name: str = args.name
+        _exit_unless_ok(_create_system_admin(account_name))
+        return
+    if args.command == "rotate-signing-key":
+        _exit_unless_ok(_rotate_signing_key())
         return
     host: str = args.host
     port: int = args.port
@@ -170,6 +207,101 @@ def _migrate() -> int:
 def _ingest(path: Path, group: str | None, wait_timeout_seconds: float | None) -> int:
     def run(settings: Settings) -> int:
         return ingest_path(settings, path, group=group, wait_timeout_seconds=wait_timeout_seconds)
+
+    return _with_settings(run)
+
+
+_MIGRATE_FIRST = "`rag-engine migrate`를 먼저 돌린다"
+
+_PASSWORD_RULE_TEXT = {
+    PasswordRule.TOO_SHORT: f"{PASSWORD_MIN_LENGTH}자 이상이어야 한다",
+    PasswordRule.TOO_LONG: f"{PASSWORD_MAX_LENGTH}자 이하여야 한다",
+    PasswordRule.NO_UPPERCASE: "영문 대문자가 1자 이상 있어야 한다",
+    PasswordRule.NO_DIGIT: "숫자가 1자 이상 있어야 한다",
+    PasswordRule.NO_SPECIAL: "특수문자(한글 포함)가 1자 이상 있어야 한다",
+    PasswordRule.FORBIDDEN_CHARACTER: "제어 문자와 짝 없는 서로게이트는 쓸 수 없다",
+}
+
+
+def _read_new_password() -> str | None:
+    """터미널이면 글자가 보이지 않게 두 번 묻고, 터미널이 아니면 표준 입력의 첫 줄을
+    읽는다(스크립트로 설치하는 길이다). 줄바꿈만 떼고 그 밖의 공백은 비밀번호로 센다. 두 번이 다르면
+    `None`이다."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\r\n")
+    first = getpass.getpass("새 비밀번호: ")
+    second = getpass.getpass("새 비밀번호를 한 번 더: ")
+    if first != second:
+        print("두 번 입력한 비밀번호가 다르다. 아무것도 바꾸지 않았다", file=sys.stderr)
+        return None
+    return first
+
+
+def _set_system_admin(settings: Settings, name: str, password: str) -> int:
+    """비밀번호를 정하고 결과를 알린다. 알리는 글에 비밀번호를 싣지 않는다."""
+    try:
+        outcome = set_system_admin_account(settings, name, password)
+    except PasswordRuleViolation as error:
+        reasons = ", ".join(_PASSWORD_RULE_TEXT[rule] for rule in error.rules)
+        print(f"비밀번호가 규칙에 맞지 않는다: {reasons}", file=sys.stderr)
+        return 1
+    except SystemAdminConflict as conflict:
+        print(_conflict_text(conflict), file=sys.stderr)
+        return 1
+    except OperatorAccountConflict:
+        print(
+            "같은 때에 다른 계정이 만들어졌다. 아무것도 바꾸지 않았다. 다시 친다", file=sys.stderr
+        )
+        return 1
+    if outcome is SystemAdminOutcome.CREATED:
+        print(f"시스템 관리자 계정 {name}을 만들었다")
+    else:
+        print(f"시스템 관리자 계정 {name}의 비밀번호를 다시 정했다. 그 계정의 로그인을 모두 끊었다")
+    return 0
+
+
+def _conflict_text(conflict: SystemAdminConflict) -> str:
+    if conflict.reason is SystemAdminConflictReason.OTHER_SYSTEM_ADMIN_EXISTS:
+        return (
+            f"다른 이름의 시스템 관리자가 이미 있다({conflict.existing_name})."
+            " 아무것도 바꾸지 않았다"
+        )
+    return "그 이름의 관리자 계정이 이미 있다. 아무것도 바꾸지 않았다"
+
+
+def _create_system_admin(name: str) -> int:
+    def run(settings: Settings) -> int:
+        try:
+            normalized = validate_account_name(name)
+        except InvalidAccountName as error:
+            print(f"계정 이름 오류: {error}", file=sys.stderr)
+            return 1
+        try:
+            ensure_operator_schema(settings)
+        except OperatorSchemaNotReady:
+            print(_MIGRATE_FIRST, file=sys.stderr)
+            return 1
+        password = _read_new_password()
+        if password is None:
+            return 1
+        return _set_system_admin(settings, normalized, password)
+
+    return _with_settings(run)
+
+
+def _rotate_signing_key() -> int:
+    def run(settings: Settings) -> int:
+        try:
+            rotate_signing_key_in_database(settings)
+        except OperatorSchemaNotReady:
+            print(_MIGRATE_FIRST, file=sys.stderr)
+            return 1
+        print("서명 키를 바꿨다")
+        print(
+            "도는 서버는 키를 다시 읽으면 길어야 10초 안에 새 키를 씁니다."
+            " 다시 읽지 못하는 동안은 옛 키를 쓰고 서버 로그에 경고를 남깁니다"
+        )
+        return 0
 
     return _with_settings(run)
 

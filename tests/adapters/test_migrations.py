@@ -47,9 +47,19 @@ CORE_TABLES = {
 }
 # 0004가 동기화 기록 표를 더한다.
 EXPECTED_TABLES = CORE_TABLES | {"sync_records"}
+# 0006이 운영자 계정과 로그인 쪽 표 여섯과 `search_timings`를 더한다(`test_migrations_admin.py`).
+ADMIN_TABLES = {
+    "operator_accounts",
+    "login_sessions",
+    "refresh_tokens",
+    "password_links",
+    "signing_keys",
+    "login_events",
+    "search_timings",
+}
 
 # 마이그레이션 판을 더하면 이 값이 마지막 판을 따라간다.
-HEAD_REVISION = "0005"
+HEAD_REVISION = "0006"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
@@ -246,14 +256,14 @@ def _chunk(
     )
 
 
-def test_판을_모두_올리면_표_열셋과_alembic_판_표를_만든다(migrated_url: str) -> None:
+def test_판을_모두_올리면_표_스물과_alembic_판_표를_만든다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         rows = connection.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
         ).fetchall()
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
 
-    assert {name for (name,) in rows} == EXPECTED_TABLES | {"alembic_version"}
+    assert {name for (name,) in rows} == EXPECTED_TABLES | ADMIN_TABLES | {"alembic_version"}
     assert version == [(HEAD_REVISION,)]
 
 

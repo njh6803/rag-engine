@@ -328,6 +328,10 @@ sync_records = sa.Table(
     sa.Column("skipped", JSONB, nullable=False, server_default=sa.text("'{}'::jsonb")),
     sa.Column("not_accepted", JSONB, nullable=False, server_default=sa.text("'{}'::jsonb")),
     sa.Column("failed", JSONB, nullable=False, server_default=sa.text("'{}'::jsonb")),
+    # 운영자가 취소를 요청한 시각과 처리를 마친 파일의 수(마이그레이션 0006). 이 칸이 생기기 전의
+    # 기록은 둘 다 비어 있다.
+    sa.Column("cancel_requested_at", _timestamp()),
+    sa.Column("processed", sa.Integer),
     sa.CheckConstraint(
         "status IN ('queued', 'running', 'succeeded', 'failed', 'not_started')", name="status"
     ),
@@ -354,4 +358,106 @@ tokens = sa.Table(
     sa.Column("revoked_at", _timestamp()),
     sa.Column("created_at", _timestamp(), nullable=False),
     sa.CheckConstraint("role IN ('admin', 'reader')", name="role"),
+)
+
+# 운영자 계정과 로그인 쪽 표 여섯과 검색에 걸린 시간의 표(마이그레이션 0006). 시각 칸은 기본값이
+# 없다. 어댑터가 쓰는 시각은 모두 주입한 시계에서 읽는다(명세 "데이터 모델과 스키마").
+operator_accounts = sa.Table(
+    "operator_accounts",
+    metadata,
+    sa.Column("name", sa.Text, primary_key=True),
+    sa.Column("tier", sa.Text, nullable=False),
+    sa.Column("password_hash", sa.Text),
+    sa.Column("disabled_at", _timestamp()),
+    sa.Column("failed_attempts", sa.Integer, nullable=False, server_default=sa.text("0")),
+    sa.Column("locked_until", _timestamp()),
+    sa.Column("created_at", _timestamp(), nullable=False),
+    sa.CheckConstraint("tier IN ('system_admin', 'admin')", name="tier"),
+    # 시스템 관리자는 하나뿐이다.
+    sa.Index(
+        "uq_operator_accounts_system_admin",
+        "tier",
+        unique=True,
+        postgresql_where=sa.text("tier = 'system_admin'"),
+    ),
+)
+
+login_sessions = sa.Table(
+    "login_sessions",
+    metadata,
+    _id_column(),
+    sa.Column("account_name", sa.Text, sa.ForeignKey("operator_accounts.name"), nullable=False),
+    sa.Column("logged_in_at", _timestamp(), nullable=False),
+    sa.Column("last_refreshed_at", _timestamp(), nullable=False),
+    sa.Column("revoked_at", _timestamp()),
+    sa.Index("ix_login_sessions_account_name", "account_name"),
+)
+
+refresh_tokens = sa.Table(
+    "refresh_tokens",
+    metadata,
+    sa.Column("token_hash", sa.Text, primary_key=True),
+    sa.Column(
+        "session_id",
+        sa.Uuid,
+        sa.ForeignKey("login_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    sa.Column("created_at", _timestamp(), nullable=False),
+    sa.Column("used_at", _timestamp()),
+    sa.Index("ix_refresh_tokens_session_id", "session_id"),
+)
+
+password_links = sa.Table(
+    "password_links",
+    metadata,
+    sa.Column("token_hash", sa.Text, primary_key=True),
+    sa.Column("account_name", sa.Text, sa.ForeignKey("operator_accounts.name"), nullable=False),
+    sa.Column("created_at", _timestamp(), nullable=False),
+    sa.Column("expires_at", _timestamp(), nullable=False),
+    sa.Column("used_at", _timestamp()),
+    sa.Column("revoked_at", _timestamp()),
+    sa.Index("ix_password_links_account_name", "account_name"),
+)
+
+# 한 줄뿐이다(`id`는 언제나 1).
+signing_keys = sa.Table(
+    "signing_keys",
+    metadata,
+    sa.Column("id", sa.SmallInteger, primary_key=True),
+    sa.Column("key", sa.LargeBinary, nullable=False),
+    sa.Column("created_at", _timestamp(), nullable=False),
+    sa.CheckConstraint("id = 1", name="single_row"),
+    sa.CheckConstraint("octet_length(key) = 32", name="key_length"),
+)
+
+# 계정으로 가는 외래 키가 없다. 계정은 지우지 않고, 없는 이름으로 온 실패와 관리 명령이 한 일은
+# 계정 칸이 빈다.
+login_events = sa.Table(
+    "login_events",
+    metadata,
+    sa.Column("id", sa.BigInteger, sa.Identity(), primary_key=True),
+    sa.Column("occurred_at", _timestamp(), nullable=False),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("target_account", sa.Text),
+    sa.Column("actor_account", sa.Text),
+    sa.Column("remote_address", sa.Text),
+    sa.CheckConstraint(
+        "kind IN ('login_succeeded', 'login_failed', 'locked', 'unlocked', 'logged_out',"
+        " 'refresh_reused', 'account_created', 'account_disabled', 'account_enabled',"
+        " 'link_created', 'password_set_by_link', 'password_changed', 'system_admin_set',"
+        " 'signing_key_rotated')",
+        name="kind",
+    ),
+)
+
+search_timings = sa.Table(
+    "search_timings",
+    metadata,
+    sa.Column("searched_at", _timestamp(), nullable=False),
+    sa.Column("total_ms", sa.Double, nullable=False),
+    sa.Column("embedding_ms", sa.Double, nullable=False),
+    sa.Column("sql_ms", sa.Double, nullable=False),
+    sa.Column("rerank_ms", sa.Double),
+    sa.Index("ix_search_timings_searched_at", "searched_at"),
 )
