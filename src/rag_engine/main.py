@@ -14,12 +14,14 @@ from pathlib import Path
 from typing import TextIO
 
 import uvicorn
+from sqlalchemy.exc import SQLAlchemyError
 
 from rag_engine.adapters.index_elements import SCHEMA_VERSION
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
     OperatorSchemaNotReady,
     ensure_operator_schema,
+    ensure_signing_key_present,
     issue_bootstrap_token,
     migrate_database,
     rotate_signing_key_in_database,
@@ -28,6 +30,7 @@ from rag_engine.adapters.postgres.bootstrap import (
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.settings import Settings, load_settings
+from rag_engine.app.signing_key import SIGNING_KEY_MISSING_MESSAGE
 from rag_engine.app.system_admin import (
     SystemAdminConflict,
     SystemAdminConflictReason,
@@ -172,6 +175,20 @@ def _with_settings(command: Callable[[Settings], int]) -> int:
 
 def _serve(host: str, port: int) -> int:
     def run(settings: Settings) -> int:
+        # 서명 키가 없으면 로그인 증표를 낼 수 없으므로 서버를 띄우기 전에 멈춘다. 키는 `migrate`가
+        # 넣는다. 앱의 수명 주기도 같은 판정을 하지만 uvicorn은 그 실패를 종료 코드 3으로 끝낸다.
+        try:
+            ensure_signing_key_present(settings)
+        except ConfigurationError:
+            print(SIGNING_KEY_MISSING_MESSAGE, file=sys.stderr)
+            return 1
+        except OperatorSchemaNotReady:
+            print(_MIGRATE_FIRST, file=sys.stderr)
+            return 1
+        except (SQLAlchemyError, OSError):
+            # 연결 정보가 든 오류 글을 옮기지 않는다(원칙 V).
+            print("데이터베이스에 닿지 못해 서버를 띄우지 않는다", file=sys.stderr)
+            return 1
         # 접근 로그는 쿼리 문자열이 든 경로를 남기므로 끄고(요청마다 `http_request` 이벤트가 경로
         # 템플릿으로 남긴다), uvicorn의 로그 설정은 로거를 자기 핸들러로 바꾸므로 끄고 우리
         # 포매터(`create_app`)를 쓴다. psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지

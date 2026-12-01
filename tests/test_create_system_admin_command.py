@@ -10,8 +10,10 @@ import sys
 from collections.abc import Callable
 from uuid import UUID
 
+import httpx
 import psycopg
 import pytest
+from tests.harness import RunningServer
 
 from rag_engine.adapters.password_hasher import Argon2PasswordHasher
 from rag_engine.adapters.postgres.engine import create_engine, run_in_selector_loop
@@ -372,6 +374,23 @@ def test_터미널에서_두_번이_다르면_종료_코드_1이고_계정이_�
     assert "다르" in output
     assert PASSWORD not in output
     assert OTHER_PASSWORD not in output
+
+
+def test_만든_계정으로_로그인하고_비밀번호를_다시_정하면_새_비밀번호만_통한다(
+    seeded_command_environment: str, stdin: Stdin, run_server: Callable[..., RunningServer]
+) -> None:
+    stdin(PASSWORD + "\n")
+    _run(["create-system-admin", "root"])
+    server = run_server()
+    login_url = server.base_url + "/api/v1/auth/login"
+
+    first = httpx.post(login_url, json={"name": "root", "password": PASSWORD})
+    stdin(OTHER_PASSWORD + "\n")
+    assert _run(["create-system-admin", "root"]) == 0
+    renewed = httpx.post(login_url, json={"name": "root", "password": OTHER_PASSWORD})
+    old = httpx.post(login_url, json={"name": "root", "password": PASSWORD})
+
+    assert (first.status_code, renewed.status_code, old.status_code) == (204, 204, 401)
 
 
 def test_표가_없으면_먼저_migrate를_돌리라고_알리고_종료_코드_1이다(

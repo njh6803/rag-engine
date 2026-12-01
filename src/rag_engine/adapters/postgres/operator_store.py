@@ -1,11 +1,12 @@
 """`OperatorStore` 어댑터(admin 명세 "층과 의존성"). 작업 단위가 연 연결과 트랜잭션을 공유한다.
 
 시각은 모두 부르는 쪽이 주입한 시계에서 읽어 넘긴 값이고 SQL의 `now()`나 칸의 기본값을 쓰지
-않는다. 이 티켓은 계정, 로그인을 모두 끊는 일, 서명 키, 로그인 기록까지 연다. 로그인 한 건과
-갱신용 번호와 비밀번호 링크의 메서드는 그 표를 쓰는 티켓이 더한다.
+않는다. 계정, 로그인 한 건과 첫 갱신용 번호, 로그인을 끊는 일, 서명 키, 로그인 기록을 연다. 갱신용
+번호를 쓰고 바꾸는 메서드와 비밀번호 링크의 메서드는 그 표를 쓰는 티켓이 더한다.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
+from uuid import UUID
 
 import sqlalchemy as sa
 from psycopg.errors import UniqueViolation
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from rag_engine.adapters.postgres import tables
 from rag_engine.domain.operators import (
     LoginEvent,
+    LoginSession,
     OperatorAccount,
     OperatorAccountConflict,
     OperatorTier,
@@ -72,6 +74,12 @@ class PostgresOperatorStore:
         )
         return await self._one_account(statement)
 
+    async def count_accounts(self) -> int:
+        result = await self._connection.execute(
+            sa.select(sa.func.count()).select_from(tables.operator_accounts)
+        )
+        return result.scalar_one()
+
     async def lock_account(self, name: str) -> OperatorAccount | None:
         statement = (
             sa.select(tables.operator_accounts)
@@ -100,6 +108,68 @@ class PostgresOperatorStore:
             sa.update(tables.operator_accounts)
             .where(tables.operator_accounts.c.name == name)
             .values(password_hash=password_hash, failed_attempts=0, locked_until=None)
+        )
+
+    async def set_failures(
+        self, name: str, failed_attempts: int, locked_until: datetime | None
+    ) -> None:
+        await self._connection.execute(
+            sa.update(tables.operator_accounts)
+            .where(tables.operator_accounts.c.name == name)
+            .values(failed_attempts=failed_attempts, locked_until=locked_until)
+        )
+
+    async def clear_failures(self, name: str, *, new_password_hash: str | None = None) -> None:
+        values: dict[str, object] = {"failed_attempts": 0, "locked_until": None}
+        if new_password_hash is not None:
+            values["password_hash"] = new_password_hash
+        await self._connection.execute(
+            sa.update(tables.operator_accounts)
+            .where(tables.operator_accounts.c.name == name)
+            .values(**values)
+        )
+
+    async def add_login_session(self, session: LoginSession, refresh_token_hash: str) -> None:
+        await self._connection.execute(
+            sa.insert(tables.login_sessions).values(
+                id=session.id,
+                account_name=session.account_name,
+                logged_in_at=session.logged_in_at,
+                last_refreshed_at=session.last_refreshed_at,
+                revoked_at=session.revoked_at,
+            )
+        )
+        await self._connection.execute(
+            sa.insert(tables.refresh_tokens).values(
+                token_hash=refresh_token_hash,
+                session_id=session.id,
+                created_at=session.logged_in_at,
+            )
+        )
+
+    async def end_login(self, session_id: UUID, ended_at: datetime) -> None:
+        await self._connection.execute(
+            sa.update(tables.login_sessions)
+            .where(
+                tables.login_sessions.c.id == session_id,
+                tables.login_sessions.c.revoked_at.is_(None),
+            )
+            .values(revoked_at=ended_at)
+        )
+
+    async def delete_ended_logins(
+        self, name: str, *, now: datetime, idle: timedelta, total: timedelta
+    ) -> None:
+        sessions = tables.login_sessions
+        await self._connection.execute(
+            sa.delete(sessions).where(
+                sessions.c.account_name == name,
+                sa.or_(
+                    sessions.c.revoked_at.is_not(None),
+                    sessions.c.last_refreshed_at <= now - idle,
+                    sessions.c.logged_in_at <= now - total,
+                ),
+            )
         )
 
     async def end_logins_of(self, name: str, ended_at: datetime) -> None:

@@ -1,6 +1,8 @@
 """운영자 계정의 이름 규칙과 비밀번호 규칙(명세 "운영자 계정과 비밀번호"). 규칙마다 어긋나는 입력과
 맞는 입력을 하나씩 본다."""
 
+from datetime import timedelta
+
 import pytest
 
 from rag_engine.domain.operators import (
@@ -8,6 +10,7 @@ from rag_engine.domain.operators import (
     PasswordRule,
     PasswordRuleViolation,
     check_password_rules,
+    lock_duration,
     normalize_account_name,
     normalize_password,
     validate_account_name,
@@ -136,3 +139,18 @@ def test_위반_예외의_메시지에_비밀번호가_없다() -> None:
         validate_password("secretvalue")
 
     assert "secretvalue" not in str(caught.value)
+
+
+@pytest.mark.parametrize("failed_attempts", [0, 1, 4])
+def test_다섯_번_틀리기_전에는_잠그지_않는다(failed_attempts: int) -> None:
+    assert lock_duration(failed_attempts) is None
+
+
+@pytest.mark.parametrize(
+    ("failed_attempts", "minutes"),
+    [(5, 1), (6, 2), (7, 4), (8, 8), (9, 16), (10, 32), (11, 60), (12, 60), (1000, 60)],
+)
+def test_다섯째에_1분이고_하나_늘_때마다_두_배이며_1시간에서_멈춘다(
+    failed_attempts: int, minutes: int
+) -> None:
+    assert lock_duration(failed_attempts) == timedelta(minutes=minutes)

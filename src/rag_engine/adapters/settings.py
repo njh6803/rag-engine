@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from rag_engine.app.default_records import DefaultKnowledgeBaseSettings
@@ -97,6 +97,28 @@ class Settings(BaseSettings):
     # `get_document`가 한 번에 내는 전문 창의 최대 글자 수(코드 포인트). 클라이언트마다 도구 출력의
     # 상한이 있어, 전문 전체를 한 번에 내지 않고 이 크기로 나눠 낸다(명세 "MCP 도구").
     document_text_max_chars: int = Field(default=20000, gt=0)
+
+    # 로그인 유지 시간 셋(분. admin 명세 "로그인 상태"). 짧은 JWT의 수명은 쉬는 시간보다 짧아야 하고
+    # 총 시간은 쉬는 시간 이상이어야 한다. 순서를 어긴 칸을 `loc`에 드러내려고 칸마다 검증한다.
+    login_token_minutes: int = Field(default=5, ge=1, le=15)
+    login_idle_minutes: int = Field(default=30, ge=5, le=1440)
+    login_total_minutes: int = Field(default=480, ge=5, le=43200)
+
+    @field_validator("login_idle_minutes")
+    @classmethod
+    def _require_idle_longer_than_token(cls, idle: int, info: ValidationInfo) -> int:
+        token = info.data.get("login_token_minutes")
+        if token is not None and idle <= token:
+            raise ValueError("쉬는 시간은 짧은 JWT의 수명보다 길어야 한다")
+        return idle
+
+    @field_validator("login_total_minutes")
+    @classmethod
+    def _require_total_not_shorter_than_idle(cls, total: int, info: ValidationInfo) -> int:
+        idle = info.data.get("login_idle_minutes")
+        if idle is not None and total < idle:
+            raise ValueError("총 시간은 쉬는 시간 이상이어야 한다")
+        return total
 
     @field_validator("allowed_hosts", mode="before")
     @classmethod
