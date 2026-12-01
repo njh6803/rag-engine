@@ -13,9 +13,10 @@
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final
+from uuid import UUID
 
 
 class OperatorTier(StrEnum):
@@ -78,6 +79,28 @@ class LoginEvent:
     remote_address: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class LoginSession:
+    """로그인 한 건. 끊으면 `revoked_at`이 적힌다."""
+
+    id: UUID
+    account_name: str
+    logged_in_at: datetime
+    last_refreshed_at: datetime
+    revoked_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class LoginClaims:
+    """짧은 JWT의 칸 다섯: `sub`(계정 이름), `sid`(로그인 한 건), `tier`, `iat`, `exp`."""
+
+    name: str
+    session_id: UUID
+    tier: OperatorTier
+    issued_at: datetime
+    expires_at: datetime
+
+
 class OperatorAccountConflict(Exception):
     """같은 이름의 계정이 이미 있거나, 시스템 관리자가 이미 있는데 시스템 관리자를 더하려 했다.
     `OperatorStore.add_account`가 유일 제약의 위반을 이 예외로 바꿔 올린다. 메시지는 이름을
@@ -117,6 +140,21 @@ _ASCII_LOWERCASE: Final = {code: code + 32 for code in range(ord("A"), ord("Z") 
 _ASCII_LETTERS: Final = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 _ASCII_DIGITS: Final = frozenset("0123456789")
 _ASCII_UPPERCASE: Final = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+
+LOCK_AFTER_FAILURES: Final = 5
+_LOCK_BASE: Final = timedelta(minutes=1)
+_LOCK_MAX: Final = timedelta(hours=1)
+
+
+def lock_duration(failed_attempts: int) -> timedelta | None:
+    """연속 틀린 횟수가 다섯 번 이상이면 그 계정의 로그인을 받지 않을 시간이다. 다섯째에 1분이고
+    하나 늘 때마다 두 배이며 1시간에서 멈춘다. 다섯 번 미만이면 잠그지 않는다(`None`)."""
+    if failed_attempts < LOCK_AFTER_FAILURES:
+        return None
+    # 지수가 커져도 수가 넘치지 않게, 1시간에 닿는 6번째 두 배(2**6 = 64)를 넘으면 더 키우지 않는다.
+    doublings = min(failed_attempts - LOCK_AFTER_FAILURES, 6)
+    return min(_LOCK_BASE * 2**doublings, _LOCK_MAX)
 
 
 def normalize_account_name(raw: str) -> str:

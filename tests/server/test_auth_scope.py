@@ -4,15 +4,20 @@
 연결을 닫는 기본은 HTTP 접속으로는 드러나지 않아 가짜 저장소와 가짜 안쪽 앱으로 본다.
 """
 
-from datetime import datetime
+from contextlib import AbstractAsyncContextManager
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from starlette.types import Message, Receive, Scope, Send
 
+from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
+from rag_engine.app.login import LoginPolicy
 from rag_engine.app.tokens import hash_token
 from rag_engine.domain.entities import Token, TokenRole
 from rag_engine.domain.identifiers import new_id
+from rag_engine.domain.ports import Transaction
 from rag_engine.server.auth import AuthMiddleware, authenticated_token
+from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.request_context import RequestContextMiddleware
 
 RAW = "rag_scope_token"
@@ -43,6 +48,38 @@ class _OneTokenStore:
         raise NotImplementedError
 
 
+class _NoUnitOfWork:
+    """이 시험은 토큰 요청만 밟으므로 로그인 부품이 데이터베이스를 열 일이 없다."""
+
+    def begin(self) -> AbstractAsyncContextManager[Transaction]:
+        raise NotImplementedError
+
+
+class _NoHasher:
+    def hash(self, password: str) -> str:
+        raise NotImplementedError
+
+    def verify(self, password_hash: str, password: str) -> bool:
+        raise NotImplementedError
+
+    def needs_rehash(self, password_hash: str) -> bool:
+        raise NotImplementedError
+
+
+def _login_runtime() -> LoginRuntime:
+    return LoginRuntime(
+        unit_of_work=_NoUnitOfWork(),
+        hasher=_NoHasher(),
+        codec=PyJwtLoginTokenCodec(),
+        clock=lambda: datetime.fromisoformat("2026-11-11T00:00:00+00:00"),
+        policy=LoginPolicy(
+            token_lifetime=timedelta(minutes=5),
+            idle=timedelta(minutes=30),
+            total=timedelta(hours=8),
+        ),
+    )
+
+
 def _token() -> Token:
     return Token(
         id=new_id(),
@@ -69,7 +106,9 @@ async def test_통과시킨_요청의_scope에_판정한_토큰_레코드가_놓
         await send({"type": "http.response.start", "status": 204, "headers": []})
         await send({"type": "http.response.body", "body": b""})
 
-    app = RequestContextMiddleware(AuthMiddleware(inner, _OneTokenStore(token)), [])
+    app = RequestContextMiddleware(
+        AuthMiddleware(inner, _OneTokenStore(token), _login_runtime()), []
+    )
     sent: list[Message] = []
 
     async def send(message: Message) -> None:
@@ -93,7 +132,7 @@ async def test_HTTP가_아닌_연결은_안쪽_앱에_닿지_않고_닫힌다() 
     async def inner(scope: Scope, receive: Receive, send: Send) -> None:
         reached.append(scope["type"])
 
-    app = AuthMiddleware(inner, _OneTokenStore(_token()))
+    app = AuthMiddleware(inner, _OneTokenStore(_token()), _login_runtime())
     sent: list[Message] = []
 
     async def send(message: Message) -> None:
@@ -111,7 +150,7 @@ async def test_lifespan은_인증_없이_안쪽_앱으로_간다() -> None:
     async def inner(scope: Scope, receive: Receive, send: Send) -> None:
         reached.append(scope["type"])
 
-    app = AuthMiddleware(inner, _OneTokenStore(_token()))
+    app = AuthMiddleware(inner, _OneTokenStore(_token()), _login_runtime())
 
     async def send(message: Message) -> None:
         raise AssertionError(f"보내지 않아야 한다: {message}")

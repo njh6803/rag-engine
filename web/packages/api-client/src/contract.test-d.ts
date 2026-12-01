@@ -8,6 +8,10 @@ import type { components, operations, paths } from "./index";
 // 오퍼레이션 이름은 사람이 정한 `operation_id` 다. 함수 이름을 고쳐도 이 이름은 그대로여야 한다.
 expectTypeOf<keyof operations>().toEqualTypeOf<
   | "get_health"
+  | "log_in"
+  | "log_out"
+  | "get_me"
+  | "get_setup"
   | "list_tokens"
   | "create_token"
   | "delete_token"
@@ -37,6 +41,10 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
 
 expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/health"
+  | "/api/v1/auth/login"
+  | "/api/v1/auth/logout"
+  | "/api/v1/auth/me"
+  | "/api/v1/auth/setup"
   | "/api/v1/admin/tokens"
   | "/api/v1/admin/tokens/{token_id}"
   | "/api/v1/admin/jobs/{job_id}"

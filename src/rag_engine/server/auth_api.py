@@ -1,0 +1,114 @@
+"""로그인 경로(admin 명세 "로그인과 계정의 경로", "로그인", "로그인 상태"). 이 파일이 여는 것은
+넷이다. 로그인, 로그아웃, 지금 누구인지, 첫 계정 확인. 경로는 `/api/v1/auth/` 아래에 둔다. 관리
+API의 `/api/v1/admin/` 아래에 두면 443의 프록시가 통째로 넘기는 경로에 들어 로그인이 443에서 열린다.
+
+판정 차례는 `rag_engine.app.login`이 정한다. 이 파일은 쿠키를 심고 지우는 일과 접속한 주소를 읽는
+일만 한다. 접속한 주소는 `X-Forwarded-For` 머리가 꼭 하나이고 값이 IP 주소로 읽힐 때만 남기고 그
+밖에는 비운다. `X-Real-IP`와 `X-Forwarded-Host`는 읽지 않는다.
+"""
+
+import ipaddress
+
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, Field
+
+from rag_engine.app.login import log_in, log_out, needs_first_account
+from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.operators import OperatorTier
+from rag_engine.domain.ports import UnitOfWork
+from rag_engine.server.api_version import API_VERSION
+from rag_engine.server.login_cookies import clearing_cookie_lines, session_cookie_lines
+from rag_engine.server.login_runtime import LoginRuntime
+from rag_engine.server.principal import login_claims_of
+
+
+class LoginRequest(BaseModel):
+    name: str = Field(
+        min_length=1, max_length=32, description="계정 이름. 영문 대문자는 소문자로 본다"
+    )
+    password: str = Field(min_length=1, max_length=1024, description="비밀번호")
+
+
+class MeResponse(BaseModel):
+    name: str = Field(description="로그인한 계정의 이름")
+    tier: OperatorTier = Field(description="계정의 단계")
+    token_minutes: int = Field(description="짧은 JWT의 수명(분). 화면이 끊김 안내에 쓴다")
+    max_upload_mb: int = Field(description="올릴 수 있는 파일의 크기 상한(MiB)")
+
+
+class SetupResponse(BaseModel):
+    needs_first_account: bool = Field(description="운영자 계정이 하나도 없으면 참")
+
+
+def remote_address_of(request: Request) -> str | None:
+    """`X-Forwarded-For`가 한 줄이고 쉼표 없이 IP 하나일 때만 그 주소를 낸다."""
+    values = request.headers.getlist("x-forwarded-for")
+    if len(values) != 1:
+        return None
+    candidate = values[0].strip()
+    try:
+        address = ipaddress.ip_address(candidate)
+    except ValueError:
+        return None
+    # `fe80::1%eth0`처럼 범위 식별자(`%` 뒤의 글)가 붙은 글은 파이썬이 IP로 읽지만, 그 글은 보내는
+    # 쪽이 마음대로 지을 수 있어 기록에 남기지 않는다.
+    if isinstance(address, ipaddress.IPv6Address) and address.scope_id is not None:
+        return None
+    return str(address)
+
+
+def build_auth_router(
+    runtime: LoginRuntime, unit_of_work: UnitOfWork, *, max_upload_mb: int
+) -> APIRouter:
+    router = APIRouter(prefix=f"/api/{API_VERSION}/auth")
+
+    @router.post("/login", status_code=204, operation_id="log_in")
+    async def log_in_route(body: LoginRequest, request: Request, response: Response) -> None:
+        """계정 이름과 비밀번호로 로그인한다. 성공하면 쿠키 둘(`__Host-rag_at`, `__Host-rag_rt`)을
+        심는다. 본문의 칸이 형식에 맞으면(이름 1~32자, 비밀번호 1~1024자) 어느 갈래로 실패하든 401
+        `unauthenticated`와 같은 문구 하나다. 형식이 틀린 본문은 422다."""
+        logged_in = await log_in(
+            runtime.services,
+            name=body.name,
+            password=body.password,
+            remote_address=remote_address_of(request),
+        )
+        for line in session_cookie_lines(
+            logged_in.access_token, logged_in.refresh_token, logged_in.refresh_max_age
+        ):
+            response.headers.append("set-cookie", line)
+
+    @router.post("/logout", status_code=204, operation_id="log_out")
+    async def log_out_route(request: Request, response: Response) -> None:
+        """로그인 한 건을 끊고 쿠키를 지운다. 짧은 JWT가 만료됐으면 화면이 갱신한 뒤 다시 부른다."""
+        claims = login_claims_of(request.scope)
+        if claims is None:
+            raise RequestError(ErrorCode.UNAUTHENTICATED, "")
+        await log_out(
+            runtime.services,
+            name=claims.name,
+            session_id=claims.session_id,
+            remote_address=remote_address_of(request),
+        )
+        for line in clearing_cookie_lines():
+            response.headers.append("set-cookie", line)
+
+    @router.get("/me", operation_id="get_me")
+    async def get_me(request: Request) -> MeResponse:
+        """지금 로그인한 계정이 누구인지 낸다. 짧은 JWT만 보고 쿠키를 새로 내지 않는다."""
+        claims = login_claims_of(request.scope)
+        if claims is None:
+            raise RequestError(ErrorCode.UNAUTHENTICATED, "")
+        return MeResponse(
+            name=claims.name,
+            tier=claims.tier,
+            token_minutes=int(runtime.services.policy.token_lifetime.total_seconds() // 60),
+            max_upload_mb=max_upload_mb,
+        )
+
+    @router.get("/setup", operation_id="get_setup")
+    async def get_setup() -> SetupResponse:
+        """운영자 계정이 하나도 없는지 낸다. 로그인 없이 열리므로 그 밖의 것은 싣지 않는다."""
+        return SetupResponse(needs_first_account=await needs_first_account(unit_of_work))
+
+    return router
