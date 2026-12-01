@@ -21,10 +21,11 @@ _ATTRIBUTES: Final = "HttpOnly; Secure; SameSite=Strict; Path=/"
 def session_cookie_lines(
     access_token: str, refresh_token: str, refresh_max_age: timedelta
 ) -> list[str]:
-    """로그인에 성공했을 때 심는 `Set-Cookie` 두 줄."""
+    """로그인이나 갱신에 성공했을 때 심는 `Set-Cookie` 두 줄."""
     return [
         f"{ACCESS_COOKIE}={access_token}; {_ATTRIBUTES}",
-        f"{REFRESH_COOKIE}={refresh_token}; Max-Age={int(refresh_max_age.total_seconds())};"
+        # 0이면 브라우저가 쿠키를 지우므로 남은 시간이 1초 미만이어도 1초로 낸다.
+        f"{REFRESH_COOKIE}={refresh_token}; Max-Age={max(1, int(refresh_max_age.total_seconds()))};"
         f" {_ATTRIBUTES}",
     ]
 

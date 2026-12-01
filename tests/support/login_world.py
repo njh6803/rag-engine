@@ -5,6 +5,7 @@
 호출 횟수로 "계정이 없어도 견줌을 한 번 한다"를 확인한다).
 """
 
+import asyncio
 import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -15,7 +16,12 @@ from tests.harness import RunningServer
 from rag_engine.adapters.postgres.engine import create_engine, run_in_selector_loop
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.settings import Settings
-from rag_engine.domain.operators import OperatorAccount, OperatorTier, normalize_password
+from rag_engine.domain.operators import (
+    OperatorAccount,
+    OperatorTier,
+    SigningKey,
+    normalize_password,
+)
 
 STRONG_PASSWORD = "Abcdef12!x"
 
@@ -158,6 +164,49 @@ def live_login_count(settings: Settings, name: str) -> int:
         ).fetchone()
     assert row is not None
     return int(row[0])
+
+
+class GatedSigningKeyReader:
+    """서버가 서명 키를 다시 읽을 때 부르는 읽기를 바꿔 끼운 가짜(`create_app`의
+    `signing_key_reader`). 저장된 키는 진짜 데이터베이스에서 읽는다.
+
+    `hold_next()`를 부르면 그다음 읽기가 키를 읽어 둔 채 `release()`까지 붙잡힌다. 붙잡힌 읽기는
+    시작한 때의 키를 돌려주므로, 그 사이 키를 바꾸고 풀면 옛 키가 돌아온다. 붙잡힌 읽기가 들어왔음은
+    `entered`로 안다. `failing`이 참이면 읽기가 예외로 끝난다."""
+
+    def __init__(self, database_url: str) -> None:
+        self._database_url = database_url
+        self.calls = 0
+        self.failing = False
+        self.entered = threading.Event()
+        self._pending: threading.Event | None = None
+        self._held: threading.Event | None = None
+
+    def hold_next(self) -> None:
+        self.entered.clear()
+        self._pending = threading.Event()
+
+    def release(self) -> None:
+        if self._held is not None:
+            self._held.set()
+
+    def _stored(self) -> SigningKey | None:
+        with psycopg.connect(self._database_url) as connection:
+            row = connection.execute("SELECT key, created_at FROM signing_keys").fetchone()
+        return None if row is None else SigningKey(key=bytes(row[0]), created_at=row[1])
+
+    async def __call__(self) -> SigningKey | None:
+        self.calls += 1
+        ticket, self._pending = self._pending, None
+        if self.failing:
+            raise RuntimeError("읽지 못했다")
+        stored = await asyncio.to_thread(self._stored)
+        if ticket is not None:
+            self._held = ticket
+            self.entered.set()
+            while not ticket.is_set():
+                await asyncio.sleep(0.005)
+        return stored
 
 
 @dataclass(frozen=True, slots=True)

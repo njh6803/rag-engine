@@ -9,6 +9,7 @@ import type { components, operations, paths } from "./index";
 expectTypeOf<keyof operations>().toEqualTypeOf<
   | "get_health"
   | "log_in"
+  | "refresh_login"
   | "log_out"
   | "get_me"
   | "get_setup"
@@ -45,6 +46,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
 expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/health"
   | "/api/v1/auth/login"
+  | "/api/v1/auth/refresh"
   | "/api/v1/auth/logout"
   | "/api/v1/auth/me"
   | "/api/v1/auth/setup"

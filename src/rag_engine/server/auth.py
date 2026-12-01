@@ -116,10 +116,14 @@ class AuthMiddleware:
             return True
         services = self._login.services
         cookie = request_cookie(scope, ACCESS_COOKIE)
+        # 키를 마지막으로 읽은 지 10초가 지났으면 이 요청이 다시 읽고(도는 읽기가 있으면 그것을
+        # 기다려), 그 결과의 키로 판정한다. 쿠키가 없으면 키를 볼 일이 없어 읽지 않는다.
         claims = (
             None
             if cookie is None
-            else services.codec.verify(cookie, services.signing_key, services.clock())
+            else services.codec.verify(
+                cookie, await services.signing_keys.current(), services.clock()
+            )
         )
         if claims is None:
             response = problem_response(ErrorCode.UNAUTHENTICATED, request_id, headers=_CHALLENGE)

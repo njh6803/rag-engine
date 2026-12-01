@@ -47,6 +47,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "get_health": Permission(CookieAccess.PUBLIC, token=True),
     # 로그인과 계정 경로
     "log_in": _PUBLIC_ONLY_COOKIE,
+    "refresh_login": _PUBLIC_ONLY_COOKIE,
     "get_setup": _PUBLIC_ONLY_COOKIE,
     "log_out": _LOGGED_IN_COOKIE,
     "get_me": _LOGGED_IN_COOKIE,
@@ -81,9 +82,9 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "delete_ingested_document": _OPERATE_BY_ANY,
 }
 
-# 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인). 갱신과
-# 링크로 비밀번호 정하기의 경로는 그 경로를 더하는 티켓이 짓는다. 경로가 아직 없어도 로그인 없이
-# 지나가야 하므로 미리 둔다.
+# 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인). 링크로
+# 비밀번호 정하기의 경로는 그 경로를 더하는 티켓이 짓는다. 경로가 아직 없어도 로그인 없이 지나가야
+# 하므로 미리 둔다.
 _AUTH_PREFIX: Final = f"/api/{API_VERSION}/auth"
 PUBLIC_ENDPOINTS: Final = frozenset(
     {

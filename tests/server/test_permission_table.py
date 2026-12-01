@@ -120,11 +120,17 @@ def test_로그인하지_않은_요청은_공개_경로_밖의_모든_오퍼레�
     assert {name: status for name, status in results.items() if status != 401} == {}
 
 
+# 갱신은 쿠키의 갱신용 번호를 스스로 판정해 번호가 없으면 401을 낸다(권한 검사가 아니다). 그
+# 401은 쿠키를 지우는 줄과 함께 오므로 `tests/server/test_cookie_refresh.py`가 따로 본다.
+_OWN_JUDGMENT_401 = {"refresh_login"}
+
+
 def test_공개_경로는_로그인_없이_401도_403도_아니다(world: World) -> None:
     results = {
         operation.operation_id: _send(world.server, operation, {})
         for operation in _contract_operations()
         if PERMISSIONS[operation.operation_id].cookie is CookieAccess.PUBLIC
+        and operation.operation_id not in _OWN_JUDGMENT_401
     }
 
     assert results

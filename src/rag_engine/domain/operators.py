@@ -91,6 +91,14 @@ class LoginSession:
 
 
 @dataclass(frozen=True, slots=True)
+class RefreshTarget:
+    """갱신용 번호가 가리키는 로그인 한 건과 그 번호를 처음 쓴 시각. 쓴 적이 없으면 `None`이다."""
+
+    session: LoginSession
+    token_used_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
 class LoginClaims:
     """짧은 JWT의 칸 다섯: `sub`(계정 이름), `sid`(로그인 한 건), `tier`, `iat`, `exp`."""
 

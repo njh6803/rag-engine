@@ -8,7 +8,7 @@
 """
 
 import secrets
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Final
 
@@ -18,6 +18,20 @@ from rag_engine.domain.ports import UnitOfWork
 
 SIGNING_KEY_BYTES: Final = 32
 SIGNING_KEY_MISSING_MESSAGE: Final = "서명 키가 없다. `rag-engine migrate`를 먼저 돌린다"
+
+# 서버가 도는 동안 키를 다시 읽는 일. 저장된 키를 읽어 돌려주고 없으면 `None`이다. 시험이 읽기를
+# 붙잡거나 실패시키는 가짜로 바꿔 끼운다.
+type SigningKeyReader = Callable[[], Awaitable[SigningKey | None]]
+
+
+def stored_signing_key_reader(unit_of_work: UnitOfWork) -> SigningKeyReader:
+    """작업 단위의 읽기 트랜잭션 하나로 저장된 키를 읽는 읽기."""
+
+    async def read() -> SigningKey | None:
+        async with unit_of_work.begin() as transaction:
+            return await transaction.operators.get_signing_key()
+
+    return read
 
 
 async def ensure_signing_key(

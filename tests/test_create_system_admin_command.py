@@ -393,6 +393,30 @@ def test_만든_계정으로_로그인하고_비밀번호를_다시_정하면_�
     assert (first.status_code, renewed.status_code, old.status_code) == (204, 204, 401)
 
 
+def test_비밀번호를_다시_정하면_이전_로그인의_갱신도_401이다(
+    seeded_command_environment: str, stdin: Stdin, run_server: Callable[..., RunningServer]
+) -> None:
+    stdin(PASSWORD + "\n")
+    _run(["create-system-admin", "root"])
+    server = run_server()
+    refresh_url = server.base_url + "/api/v1/auth/refresh"
+    first = httpx.post(
+        server.base_url + "/api/v1/auth/login", json={"name": "root", "password": PASSWORD}
+    )
+    cookie = "; ".join(line.split(";", 1)[0] for line in first.headers.get_list("set-cookie"))
+    before = httpx.post(refresh_url, headers={"Cookie": cookie})
+    # 갱신이 번호를 바꾸므로 그 뒤의 쿠키로 다시 부르려면 새 번호를 받아 둔다.
+    renewed_cookie = "; ".join(
+        line.split(";", 1)[0] for line in before.headers.get_list("set-cookie")
+    )
+
+    stdin(OTHER_PASSWORD + "\n")
+    assert _run(["create-system-admin", "root"]) == 0
+    after = httpx.post(refresh_url, headers={"Cookie": renewed_cookie})
+
+    assert (first.status_code, before.status_code, after.status_code) == (204, 204, 401)
+
+
 def test_표가_없으면_먼저_migrate를_돌리라고_알리고_종료_코드_1이다(
     command_environment: None, stdin: Stdin, capsys: pytest.CaptureFixture[str]
 ) -> None:

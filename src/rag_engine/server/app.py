@@ -40,6 +40,7 @@ from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps
+from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_reader
 from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
 from rag_engine.domain.ports import ConnectorRegistry, PasswordHasher, TokenStore
@@ -57,6 +58,7 @@ from rag_engine.server.problems import ValidationIssue, validation_issue_of
 from rag_engine.server.read_tools import register_read_tools
 from rag_engine.server.request_context import RequestContextMiddleware, request_id_of
 from rag_engine.server.search_tool import register_search_tool
+from rag_engine.server.signing_key_cache import DEFAULT_RELOAD_TIMEOUT_SECONDS, SigningKeyCache
 from rag_engine.server.token_api import build_token_router
 
 logger = logging.getLogger(__name__)
@@ -146,12 +148,21 @@ def create_app(
     connector_registry: ConnectorRegistry | None = None,
     clock: Callable[[], datetime] | None = None,
     hasher: PasswordHasher | None = None,
+    signing_key_reader: SigningKeyReader | None = None,
+    signing_key_reload_timeout: float | None = None,
 ) -> ASGIApp:
-    """시험이 바꿔 끼우는 자리는 셋이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
-    잠금과 유지 시간을 움직이는 시계, `hasher`는 견줌에서 멈추거나 부른 횟수를 세는 가짜 해셔다.
-    주지 않으면 entry point로 커넥터를 찾는 레지스트리, 현재 시각(UTC), Argon2id를 쓴다."""
+    """시험이 바꿔 끼우는 자리는 다섯이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
+    잠금과 유지 시간과 서명 키를 다시 읽는 간격을 움직이는 시계, `hasher`는 견줌에서 멈추거나 부른
+    횟수를 세는 가짜 해셔, `signing_key_reader`는 서명 키를 다시 읽는 일을 붙잡거나 실패시키는 가짜,
+    `signing_key_reload_timeout`은 그 읽기를 기다리는 한도(초)다. 주지 않으면 entry point로 커넥터를
+    찾는 레지스트리, 현재 시각(UTC), Argon2id, 저장된 키를 읽는 읽기, 5초를 쓴다."""
     assembly = assemble_app(
-        settings, connector_registry=connector_registry, clock=clock, hasher=hasher
+        settings,
+        connector_registry=connector_registry,
+        clock=clock,
+        hasher=hasher,
+        signing_key_reader=signing_key_reader,
+        signing_key_reload_timeout=signing_key_reload_timeout,
     )
     return RequestContextMiddleware(
         AuthMiddleware(assembly.app, assembly.token_store, assembly.login), assembly.routes
@@ -164,6 +175,8 @@ def assemble_app(
     connector_registry: ConnectorRegistry | None = None,
     clock: Callable[[], datetime] | None = None,
     hasher: PasswordHasher | None = None,
+    signing_key_reader: SigningKeyReader | None = None,
+    signing_key_reload_timeout: float | None = None,
 ) -> RestAssembly:
     """엔진과 어댑터를 만들고 FastAPI 앱에 REST 경로와 MCP 하위 앱을 붙인다. 미들웨어는 씌우지
     않는다. 엔진은 연결을 늦게 열어서, 데이터베이스가 없어도 계약 파일을 내보낼 수 있다."""
@@ -202,11 +215,23 @@ def assemble_app(
         ),
     )
 
+    login_clock = clock if clock is not None else _utc_now
     login_runtime = LoginRuntime(
         unit_of_work=unit_of_work,
         hasher=hasher if hasher is not None else Argon2PasswordHasher(),
         codec=PyJwtLoginTokenCodec(),
-        clock=clock if clock is not None else _utc_now,
+        clock=login_clock,
+        signing_keys=SigningKeyCache(
+            signing_key_reader
+            if signing_key_reader is not None
+            else stored_signing_key_reader(unit_of_work),
+            login_clock,
+            reload_timeout=(
+                signing_key_reload_timeout
+                if signing_key_reload_timeout is not None
+                else DEFAULT_RELOAD_TIMEOUT_SECONDS
+            ),
+        ),
         policy=LoginPolicy(
             token_lifetime=timedelta(minutes=settings.login_token_minutes),
             idle=timedelta(minutes=settings.login_idle_minutes),

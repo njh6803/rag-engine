@@ -1,6 +1,6 @@
 # key-visible-in-user-terminal: 사용자 터미널 화면에 판정기 API 키의 글자가 보여 세션이 그 화면을 읽을 때 키가 대화에 실렸을 수 있다
 
-**상태:** 열림
+**상태:** 만료 2026-12-02
 **어디로:** `docs/agents/`나 `.claude/rules/tools.md`의 한 줄 또는 `tools/search_eval.py judge`가 키를 `.env`에서 받는 길(사용자가 비밀을 터미널에 치지 않고 `.env` 파일이나 보안 입력 프롬프트로 넣게 한다). 자리는 반영하는 chore가 정한다
 **승인:** 자체 승인 2026-11-17, 손상 1건(비밀이 밖으로 나간 사건으로 센다. 회차와 상관없이 추가 기준 횟수를 채워 다음 하네스 chore 배치에 고른다. `tools/queue_open_rows.py`는 손상을 세지 않아 chore 계기 목록에 나오지 않는다), 1회차, 일지 2026-11-17-1101-search-eval-13-first-judge-run.md, ADR 불필요
 
