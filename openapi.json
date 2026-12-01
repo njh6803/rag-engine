@@ -1,0 +1,3403 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "rag-engine",
+    "version": "0.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "get_health",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Get Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tokens": {
+      "get": {
+        "summary": "List All",
+        "operationId": "list_tokens",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Issue",
+        "operationId": "create_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedTokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tokens/{token_id}": {
+      "delete": {
+        "summary": "Revoke",
+        "operationId": "delete_token",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Token Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/jobs/{job_id}": {
+      "get": {
+        "summary": "Job",
+        "operationId": "get_job",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 ID의 작업이 없다(`job_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/jobs": {
+      "get": {
+        "summary": "Jobs",
+        "operationId": "list_jobs",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/JobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 상태의 작업만",
+              "title": "Status"
+            },
+            "description": "이 상태의 작업만"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/documents/{document_id}": {
+      "get": {
+        "summary": "Document",
+        "operationId": "get_document",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 ID의 문서가 없다(`document_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/documents": {
+      "get": {
+        "summary": "Documents",
+        "operationId": "list_documents",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 상태의 문서만",
+              "title": "Status"
+            },
+            "description": "이 상태의 문서만"
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 그룹 이름의 문서만",
+              "title": "Group"
+            },
+            "description": "이 그룹 이름의 문서만"
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 원천 이름의 문서만",
+              "title": "Source"
+            },
+            "description": "이 원천 이름의 문서만"
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "그 키의 문서를 찾는다. `source`가 없으면 모든 원천에서 찾는다",
+              "title": "Key"
+            },
+            "description": "그 키의 문서를 찾는다. `source`가 없으면 모든 원천에서 찾는다"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/documents/{document_id}/restore": {
+      "post": {
+        "summary": "Restore",
+        "operationId": "restore_document",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRestoredResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 ID의 문서가 없다(`document_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "지워지지 않은 문서다(`document_not_deleted`)거나 가져오는 원천의 문서다(`wrong_source_kind`)거나 지운 원천의 문서다(`source_deleted`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources": {
+      "post": {
+        "summary": "Create",
+        "operationId": "create_source",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CreatePushSourceRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreatePullSourceRequest"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "push": "#/components/schemas/CreatePushSourceRequest",
+                    "pull": "#/components/schemas/CreatePullSourceRequest"
+                  }
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 그룹이 없다(`group_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "같은 이름의 원천이 이미 있다(`source_already_exists`)거나 다른 원천의 폴더와 겹친다(`source_folder_overlap`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Sources",
+        "operationId": "list_sources",
+        "parameters": [
+          {
+            "name": "include_deleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Deleted"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources/{name}": {
+      "get": {
+        "summary": "Source",
+        "operationId": "get_source",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete",
+        "operationId": "delete_source",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDeletionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다(`source_deleted`). 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update",
+        "operationId": "update_source",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSourceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources/{name}/restore": {
+      "post": {
+        "summary": "Restore",
+        "operationId": "restore_source",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceRestorationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다(`source_retention_expired`)거나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources/{name}/check": {
+      "post": {
+        "summary": "Check",
+        "operationId": "check_source",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources/{name}/sync": {
+      "post": {
+        "summary": "Sync",
+        "operationId": "sync_source",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SyncRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRequestedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 원천의 동기화가 대기 중이거나 실행 중이다(`sync_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources/{name}/sync-records": {
+      "get": {
+        "summary": "Sync Records",
+        "operationId": "list_sync_records",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRecordListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources/{name}/sync-records/{record_id}": {
+      "get": {
+        "summary": "Sync Record",
+        "operationId": "get_sync_record",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRecordResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없거나(`source_not_found`) 그 원천에 그 식별자의 동기화 기록이 없다(`sync_record_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources/{name}/pause": {
+      "post": {
+        "summary": "Pause",
+        "operationId": "pause_source",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sources/{name}/resume": {
+      "post": {
+        "summary": "Resume",
+        "operationId": "resume_source",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없다(`source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/knowledge-bases": {
+      "get": {
+        "summary": "Knowledge Bases",
+        "operationId": "list_knowledge_bases",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/knowledge-bases/{name}": {
+      "get": {
+        "summary": "Knowledge Base",
+        "operationId": "get_knowledge_base",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/knowledge-bases/{name}/reindex": {
+      "post": {
+        "summary": "Reindex",
+        "operationId": "reindex_knowledge_base",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "건설 중인 색인 판이 이미 있다(`reindex_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ingest/documents": {
+      "post": {
+        "summary": "Ingest",
+        "operationId": "ingest_document",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_ingest_document"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그룹이나 원천이 없다(`group_not_found`, `source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "가져오는 원천의 이름이다(`wrong_source_kind`). 밀어 넣는 원천에만 넣는다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "업로드가 크기 상한을 넘었다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "PDF, DOCX, HWPX가 아니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete",
+        "operationId": "delete_ingested_document",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "지울 문서의 키. URL 인코딩한 쿼리 매개변수다",
+              "title": "Key"
+            },
+            "description": "지울 문서의 키. URL 인코딩한 쿼리 매개변수다"
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SourceName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "문서가 든 밀어 넣는 원천의 이름. 없으면 `default`다",
+              "title": "Source"
+            },
+            "description": "문서가 든 밀어 넣는 원천의 이름. 없으면 `default`다"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그 키의 문서나 그 이름의 원천이 없다(`document_not_found`, `source_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "가져오는 원천의 이름이다(`wrong_source_kind`). 밀어 넣는 원천에서만 지운다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_ingest_document": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/IngestFields"
+          }
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "문서 파일(PDF, DOCX, HWPX)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_ingest_document"
+      },
+      "BuildProgressResponse": {
+        "properties": {
+          "index_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Index Version Id"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "indexed": {
+            "type": "integer",
+            "title": "Indexed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index_version_id",
+          "total",
+          "pending",
+          "indexed",
+          "failed"
+        ],
+        "title": "BuildProgressResponse",
+        "description": "건설 중인 판의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에 든\n문서는 건설 중인 판에 색인 상태가 없어 세지 않는다."
+      },
+      "ChunkingResponse": {
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "title": "Strategy"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "title": "Max Tokens"
+          },
+          "overlap_tokens": {
+            "type": "integer",
+            "title": "Overlap Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "max_tokens",
+          "overlap_tokens"
+        ],
+        "title": "ChunkingResponse"
+      },
+      "ConnectionCheckCode": {
+        "type": "string",
+        "enum": [
+          "source_unreadable",
+          "source_path_rejected",
+          "connector_unavailable",
+          "connector_error"
+        ],
+        "title": "ConnectionCheckCode",
+        "description": "연결 확인이 실패했을 때 응답이 싣는 코드 넷(source-sync 명세 \"관리 API\")."
+      },
+      "ConnectionCheckResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "원천을 읽을 수 있으면 참"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionCheckCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "읽을 수 없을 때의 까닭. 읽을 수 있으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "code"
+        ],
+        "title": "ConnectionCheckResponse"
+      },
+      "CreatePullSourceRequest": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/SourceName"
+          },
+          "kind": {
+            "type": "string",
+            "const": "pull",
+            "title": "Kind",
+            "description": "원천의 갈래. 가져오는 원천"
+          },
+          "connector": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Connector",
+            "description": "커넥터 이름. 서버 경로 원천은 `server_path`"
+          },
+          "config": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Config",
+            "description": "커넥터 설정(JSON 객체). 비밀 값을 넣지 않는다. 서버 경로 원천은 `folder` 하나"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group",
+            "description": "문서가 드는 그룹 이름. 적지 않으면 기본 그룹"
+          },
+          "exclude_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Patterns",
+            "description": "이 패턴에 맞는 키는 동기화에서 거른다"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule",
+            "description": "일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식(예: `0 2 * * *`). 시각은 서버 설정의 시간대(`RAG_SCHEDULE_TIMEZONE`)로 읽는다"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "connector",
+          "config"
+        ],
+        "title": "CreatePullSourceRequest",
+        "description": "가져오는 원천을 만드는 본문. `schedule`은 다섯 칸 cron 표현식이고 적지 않으면 일정이 없다."
+      },
+      "CreatePushSourceRequest": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/SourceName"
+          },
+          "kind": {
+            "type": "string",
+            "const": "push",
+            "title": "Kind",
+            "description": "원천의 갈래. 밀어 넣는 원천"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "CreatePushSourceRequest",
+        "description": "밀어 넣는 원천을 만드는 본문. 받는 칸은 `name`과 `kind` 둘이므로 그 밖의 칸은 모두 422다."
+      },
+      "DocumentCountsResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "지워지지 않은 문서 모두"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "그 가운데 문서 상태가 `failed`인 문서"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "description": "그 가운데 문서 상태가 `skipped`인 문서"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "failed",
+          "skipped"
+        ],
+        "title": "DocumentCountsResponse"
+      },
+      "DocumentListResponse": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentResponse"
+            },
+            "type": "array",
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documents"
+        ],
+        "title": "DocumentListResponse"
+      },
+      "DocumentResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "mime": {
+            "type": "string",
+            "title": "Mime"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentState",
+            "description": "지운 문서는 `deleted`다"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "파싱이 영구 실패한 문서의 오류 코드"
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkipReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "문서를 건너뛴 까닭(`encrypted`, `no_text`). 건너뛴 문서에만 있다. 건너뛴 문서를 지우면 상태가 `deleted`로 보여도 까닭은 남는다"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Metadata"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indexes": {
+            "items": {
+              "$ref": "#/components/schemas/IndexStatusResponse"
+            },
+            "type": "array",
+            "title": "Indexes",
+            "description": "지식베이스 이름 순이고 한 지식베이스 안에서는 현재 판이 먼저다. 지운 문서는 비어 있다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "title",
+          "source",
+          "group",
+          "mime",
+          "size_bytes",
+          "status",
+          "error_code",
+          "skip_reason",
+          "metadata",
+          "updated_at",
+          "created_at",
+          "deleted_at",
+          "indexes"
+        ],
+        "title": "DocumentResponse"
+      },
+      "DocumentRestoredResponse": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentResponse"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id",
+            "description": "넣은 색인 작업의 ID. 넣지 않았으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document",
+          "job_id"
+        ],
+        "title": "DocumentRestoredResponse",
+        "description": "문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 판이 있어 색인 작업을 넣었으면\n그 작업의 식별자다(`GET /jobs/{id}`로 본다)."
+      },
+      "DocumentState": {
+        "type": "string",
+        "enum": [
+          "received",
+          "parsed",
+          "failed",
+          "skipped",
+          "deleted"
+        ],
+        "title": "DocumentState",
+        "description": "관리 조회가 문서에 붙이는 상태 다섯(받음, 파싱됨, 실패, 건너뜀, 삭제됨). 지운 문서는 행의\n`status`와 상관없이 `deleted`다."
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "parse_timeout",
+          "parse_memory_exceeded",
+          "parse_failed",
+          "too_many_pages",
+          "document_too_large",
+          "compressed_too_large",
+          "encrypted_document",
+          "embedding_rejected",
+          "embedding_dimension_mismatch",
+          "embedding_unavailable",
+          "database_unavailable",
+          "blob_store_error",
+          "internal_error",
+          "worker_lost",
+          "unauthenticated",
+          "token_expired",
+          "forbidden",
+          "validation_error",
+          "document_not_found",
+          "knowledge_base_not_found",
+          "group_not_found",
+          "job_not_found",
+          "token_not_found",
+          "upload_too_large",
+          "unsupported_media_type",
+          "reindex_in_progress",
+          "search_unavailable",
+          "invalid_argument",
+          "source_not_found",
+          "source_already_exists",
+          "wrong_source_kind",
+          "source_folder_overlap",
+          "sync_in_progress",
+          "sync_record_not_found",
+          "source_unreadable",
+          "source_changed",
+          "nothing_accepted",
+          "source_path_rejected",
+          "connector_unavailable",
+          "connector_error",
+          "source_deleted",
+          "source_protected",
+          "source_not_deleted",
+          "source_change_in_progress",
+          "source_retention_expired",
+          "document_not_deleted",
+          "judge_unavailable",
+          "judge_rejected"
+        ],
+        "title": "ErrorCode"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "IndexStateStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "indexed",
+          "failed"
+        ],
+        "title": "IndexStateStatus"
+      },
+      "IndexStatusResponse": {
+        "properties": {
+          "knowledge_base": {
+            "type": "string",
+            "title": "Knowledge Base",
+            "description": "지식베이스 이름"
+          },
+          "index_version": {
+            "$ref": "#/components/schemas/IndexVersionStatus",
+            "description": "`current`(현재 판)나 `building`(건설 중인 판)"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndexStateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "그 판에 색인 상태 행이 없으면 null"
+          },
+          "chunk_count": {
+            "type": "integer",
+            "title": "Chunk Count",
+            "description": "그 판에 든 그 문서의 조각 수"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "색인이 실패했을 때의 오류 코드"
+          }
+        },
+        "type": "object",
+        "required": [
+          "knowledge_base",
+          "index_version",
+          "status",
+          "chunk_count",
+          "error_code"
+        ],
+        "title": "IndexStatusResponse",
+        "description": "문서가 지식베이스 하나의 살아 있는 판 하나에 반영된 모양."
+      },
+      "IndexVersionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IndexVersionStatus"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "embedding_endpoint": {
+            "type": "string",
+            "title": "Embedding Endpoint"
+          },
+          "embedding_model": {
+            "type": "string",
+            "title": "Embedding Model"
+          },
+          "embedding_dimensions": {
+            "type": "integer",
+            "title": "Embedding Dimensions"
+          },
+          "chunking": {
+            "$ref": "#/components/schemas/ChunkingResponse"
+          },
+          "chunking_hash": {
+            "type": "string",
+            "title": "Chunking Hash"
+          },
+          "tokenizer_version": {
+            "type": "string",
+            "title": "Tokenizer Version"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "retired_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "schema_version",
+          "embedding_endpoint",
+          "embedding_model",
+          "embedding_dimensions",
+          "chunking",
+          "chunking_hash",
+          "tokenizer_version",
+          "created_at",
+          "retired_at"
+        ],
+        "title": "IndexVersionResponse",
+        "description": "색인 판. 요소 넷은 스키마 판, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 판이다."
+      },
+      "IndexVersionStatus": {
+        "type": "string",
+        "enum": [
+          "building",
+          "current",
+          "retired"
+        ],
+        "title": "IndexVersionStatus",
+        "description": "색인 판의 상태. 현재 판과 건설 중인 판을 합쳐 살아 있는 판이라 부른다(GLOSSARY.md)."
+      },
+      "IngestAction": {
+        "type": "string",
+        "enum": [
+          "created",
+          "updated",
+          "unchanged",
+          "restored",
+          "requeued"
+        ],
+        "title": "IngestAction",
+        "description": "수집이 문서에 한 일. `unchanged`만 200이고 나머지 넷은 202다."
+      },
+      "IngestFields": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key",
+            "description": "원천 안의 문서 키. 없으면 파일 이름이다"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceName"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "문서를 넣을 밀어 넣는 원천의 이름. 없으면 `default`다"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group",
+            "description": "그룹 이름. 없으면 기본 그룹이다"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Metadata",
+            "description": "문서의 메타데이터(JSON 객체 문자열로 받는다)"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "문서의 갱신일(ISO 8601, 오프셋 포함). 없으면 수집 시각이다"
+          }
+        },
+        "type": "object",
+        "title": "IngestFields",
+        "description": "`POST /api/v1/ingest/documents`의 폼 칸(파일 제외)."
+      },
+      "IngestResponse": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/IngestAction",
+            "description": "수집이 문서에 한 일"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id",
+            "description": "문서의 식별자(UUIDv7)"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id",
+            "description": "넣은 작업의 식별자. 작업이 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "document_id",
+          "job_id"
+        ],
+        "title": "IngestResponse",
+        "description": "수집 응답. `job_id`는 작업이 없으면 null이다.\n\n작업이 없는 경우는 `unchanged`와, 보관 조각이 대상 판을 모두 채운 `restored`와, 조각이 없는\n건너뜀 문서의 `restored`다."
+      },
+      "IssueTokenRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "description": "토큰의 이름"
+          },
+          "role": {
+            "$ref": "#/components/schemas/TokenRole",
+            "description": "`admin`은 REST와 MCP 전부, `reader`는 MCP만"
+          },
+          "knowledge_bases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Knowledge Bases",
+            "description": "`reader`가 볼 지식베이스 이름. 비면 전부. `admin`에는 줄 수 없다"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "만료 시각(오프셋이 붙은 ISO 8601). 지난 시각이면 422"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role"
+        ],
+        "title": "IssueTokenRequest"
+      },
+      "IssuedTokenResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/TokenRole"
+          },
+          "knowledge_bases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Knowledge Bases"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "토큰 원문. 이 응답에만 나오고 다시 볼 수 없다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "knowledge_bases",
+          "expires_at",
+          "created_at",
+          "token"
+        ],
+        "title": "IssuedTokenResponse"
+      },
+      "JobDetailResponse": {
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobResponse"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "active_jobs_remain": {
+            "type": "boolean",
+            "title": "Active Jobs Remain",
+            "description": "같은 문서에 대기·실행 중인 작업이 남았는지(이 작업 자신이 그렇다면 참)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job",
+          "document",
+          "active_jobs_remain"
+        ],
+        "title": "JobDetailResponse",
+        "description": "작업 행과 그 문서의 결과. 수집이 끝났는지는 작업의 상태가 아니라 문서의 상태와 색인 상태,\n그리고 `active_jobs_remain`으로 본다."
+      },
+      "JobKind": {
+        "type": "string",
+        "enum": [
+          "index_document",
+          "sync_source",
+          "delete_source",
+          "restore_source",
+          "cleanup"
+        ],
+        "title": "JobKind",
+        "description": "작업의 종류 다섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,\n`delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)은 둘 다 가리키지 않는다.\n색인 작업이 아닌 넷은 `NON_INDEX_JOB_KINDS`다."
+      },
+      "JobListResponse": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobResponse"
+            },
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jobs"
+        ],
+        "title": "JobListResponse"
+      },
+      "JobResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobKind"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id",
+            "description": "색인 작업만 문서를 가리킨다"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "원천 단위 작업이 가리키는 원천의 이름. 그 밖에는 null"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus",
+            "description": "그 작업이 끝난 모양이다. 문서의 결과가 아니다"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "run_after": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "leased_until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Id"
+          },
+          "last_error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "document_id",
+          "source",
+          "status",
+          "attempts",
+          "run_after",
+          "leased_until",
+          "worker_id",
+          "last_error_code",
+          "request_id",
+          "created_at",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "JobResponse"
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed"
+        ],
+        "title": "JobStatus"
+      },
+      "JsonValue": {},
+      "KnowledgeBaseDetailResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "document_count": {
+            "type": "integer",
+            "title": "Document Count",
+            "description": "그룹 집합에 드는 그룹의, 지워지지 않은 문서 수"
+          },
+          "current_index_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndexVersionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "현재 색인 판. 아직 없으면 null"
+          },
+          "reindex_needed": {
+            "type": "boolean",
+            "title": "Reindex Needed",
+            "description": "지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참"
+          },
+          "building": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildProgressResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "건설 중인 판의 진행. 재색인 중이 아니면 null"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/KnowledgeBaseSettingsResponse"
+          },
+          "index_versions": {
+            "items": {
+              "$ref": "#/components/schemas/IndexVersionResponse"
+            },
+            "type": "array",
+            "title": "Index Versions",
+            "description": "물러난 판까지 모든 색인 판. 최근 순"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "document_count",
+          "current_index_version",
+          "reindex_needed",
+          "building",
+          "settings",
+          "index_versions"
+        ],
+        "title": "KnowledgeBaseDetailResponse"
+      },
+      "KnowledgeBaseListResponse": {
+        "properties": {
+          "knowledge_bases": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBaseResponse"
+            },
+            "type": "array",
+            "title": "Knowledge Bases"
+          }
+        },
+        "type": "object",
+        "required": [
+          "knowledge_bases"
+        ],
+        "title": "KnowledgeBaseListResponse"
+      },
+      "KnowledgeBaseResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "document_count": {
+            "type": "integer",
+            "title": "Document Count",
+            "description": "그룹 집합에 드는 그룹의, 지워지지 않은 문서 수"
+          },
+          "current_index_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndexVersionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "현재 색인 판. 아직 없으면 null"
+          },
+          "reindex_needed": {
+            "type": "boolean",
+            "title": "Reindex Needed",
+            "description": "지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참"
+          },
+          "building": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildProgressResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "건설 중인 판의 진행. 재색인 중이 아니면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "document_count",
+          "current_index_version",
+          "reindex_needed",
+          "building"
+        ],
+        "title": "KnowledgeBaseResponse"
+      },
+      "KnowledgeBaseSettingsResponse": {
+        "properties": {
+          "embedding_endpoint": {
+            "type": "string",
+            "title": "Embedding Endpoint"
+          },
+          "embedding_model": {
+            "type": "string",
+            "title": "Embedding Model"
+          },
+          "embedding_dimensions": {
+            "type": "integer",
+            "title": "Embedding Dimensions"
+          },
+          "reranker_endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Endpoint"
+          },
+          "reranker_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Model"
+          },
+          "chunking": {
+            "$ref": "#/components/schemas/ChunkingResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "embedding_endpoint",
+          "embedding_model",
+          "embedding_dimensions",
+          "reranker_endpoint",
+          "reranker_model",
+          "chunking"
+        ],
+        "title": "KnowledgeBaseSettingsResponse",
+        "description": "지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다."
+      },
+      "ProblemDetails": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "문제 유형. 지금은 늘 `about:blank`다.",
+            "default": "about:blank"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "사람이 읽는 짧은 제목"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "HTTP 상태 코드"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "기계가 읽는 오류 코드"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id",
+            "description": "요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "자세한 설명(선택)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "status",
+          "code",
+          "request_id"
+        ],
+        "title": "ProblemDetails",
+        "description": "REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다."
+      },
+      "ReindexResponse": {
+        "properties": {
+          "index_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Index Version Id",
+            "description": "새로 만든 건설 중인 색인 판의 ID"
+          },
+          "jobs_enqueued": {
+            "type": "integer",
+            "title": "Jobs Enqueued",
+            "description": "새로 넣은 작업 수. 대기 작업이 이미 있던 문서는 그 작업이 맡아 세지 않는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index_version_id",
+          "jobs_enqueued"
+        ],
+        "title": "ReindexResponse"
+      },
+      "SkipReason": {
+        "type": "string",
+        "enum": [
+          "encrypted",
+          "no_text"
+        ],
+        "title": "SkipReason",
+        "description": "문서를 건너뛴 까닭. 문서 상태가 `skipped`일 때만 있다(명세 \"건너뜀\")."
+      },
+      "SourceDeletionResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id",
+            "description": "대기열에 넣은 원천 삭제 작업의 식별자"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id"
+        ],
+        "title": "SourceDeletionResponse",
+        "description": "원천 삭제 요청의 응답(202). 문서를 옮기는 일은 뒤에서 이 작업이 한다."
+      },
+      "SourceKind": {
+        "type": "string",
+        "enum": [
+          "push",
+          "pull"
+        ],
+        "title": "SourceKind",
+        "description": "원천의 종류. 밀어 넣는 원천(`push`)은 클라이언트가 수집 API로 넣고, 가져오는 원천(`pull`)은\n서버가 커넥터로 읽어 온다."
+      },
+      "SourceListResponse": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceResponse"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources"
+        ],
+        "title": "SourceListResponse"
+      },
+      "SourceName": {
+        "type": "string",
+        "maxLength": 63,
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+        "description": "원천 이름. 1~63자이고 영문 소문자, 숫자, `-`, `_`만 쓰며 영문 소문자나 숫자로 시작한다"
+      },
+      "SourceResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "connector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connector",
+            "description": "가져오는 원천의 커넥터 이름"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config",
+            "description": "가져오는 원천의 커넥터 설정"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group",
+            "description": "가져오는 원천의 문서가 드는 그룹 이름"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule",
+            "description": "가져오는 원천의 일정 표현식. 일정이 없으면 null"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "다음 동기화 시각"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused",
+            "description": "가져오는 원천의 일시 중지 여부"
+          },
+          "exclude_patterns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Patterns",
+            "description": "가져오는 원천의 제외 패턴"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "지운 원천이 아니면 null"
+          },
+          "documents": {
+            "$ref": "#/components/schemas/DocumentCountsResponse"
+          },
+          "last_sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncRecordResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "가장 최근 동기화 기록. 동기화 기록이 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "connector",
+          "config",
+          "group",
+          "schedule",
+          "next_run_at",
+          "paused",
+          "exclude_patterns",
+          "created_at",
+          "deleted_at",
+          "documents",
+          "last_sync"
+        ],
+        "title": "SourceResponse"
+      },
+      "SourceRestorationResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id",
+            "description": "대기열에 넣은 원천 복구 작업의 식별자"
+          },
+          "connection_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionCheckResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "가져오는 원천은 복구한 직후의 연결 확인. 밀어 넣는 원천은 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "connection_check"
+        ],
+        "title": "SourceRestorationResponse",
+        "description": "원천 복구 요청의 응답(202). 문서를 복구하는 일은 뒤에서 이 작업이 한다."
+      },
+      "SyncRecordListResponse": {
+        "properties": {
+          "sync_records": {
+            "items": {
+              "$ref": "#/components/schemas/SyncRecordResponse"
+            },
+            "type": "array",
+            "title": "Sync Records"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sync_records"
+        ],
+        "title": "SyncRecordListResponse"
+      },
+      "SyncRecordResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "동기화한 원천의 이름"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id",
+            "description": "동기화 작업. 작업을 넣지 않은 회차는 null"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SyncTrigger",
+            "description": "시작시킨 것. `schedule`이나 `manual`"
+          },
+          "options": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Options",
+            "description": "켠 옵션(`apply_empty`, `reread`)"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SyncRecordStatus"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code",
+            "description": "실패 사유의 닫힌 코드. 실패가 아니면 null"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listed",
+            "description": "받은 목록의 건수. 목록을 받지 못했으면 null"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added",
+            "description": "새 문서로 넣은 파일(복구한 것 포함)"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated",
+            "description": "내용이 바뀌어 다시 넣은 파일"
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted",
+            "description": "삭제 반영으로 임시 삭제한 문서"
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged",
+            "description": "내용이 그대로인 파일"
+          },
+          "skipped": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Skipped",
+            "description": "건너뜀 문서의 사유별 개수"
+          },
+          "not_accepted": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Not Accepted",
+            "description": "수집 정책에 걸린 파일의 사유별 개수"
+          },
+          "failed": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Failed",
+            "description": "실패한 파일이나 문서의 오류 코드별 개수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "job_id",
+          "trigger",
+          "options",
+          "status",
+          "failure_code",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "listed",
+          "added",
+          "updated",
+          "deleted",
+          "unchanged",
+          "skipped",
+          "not_accepted",
+          "failed"
+        ],
+        "title": "SyncRecordResponse"
+      },
+      "SyncRecordStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "not_started"
+        ],
+        "title": "SyncRecordStatus",
+        "description": "동기화 기록의 상태. `not_started`는 앞 동기화가 돌고 있어 시작하지 않은 일정 회차다."
+      },
+      "SyncRequest": {
+        "properties": {
+          "apply_empty": {
+            "type": "boolean",
+            "title": "Apply Empty",
+            "description": "빈 목록도 반영한다(문서가 될 파일이 하나도 없어도 삭제를 반영)",
+            "default": false
+          },
+          "reread": {
+            "type": "boolean",
+            "title": "Reread",
+            "description": "모두 다시 읽는다(변경 확인값이 같아도 파일을 읽어 내용을 견준다)",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SyncRequest",
+        "description": "지금 동기화의 본문. 두 옵션 모두 고르지 않으면 거짓이다. 본문을 통째로 비워도 된다."
+      },
+      "SyncRequestedResponse": {
+        "properties": {
+          "sync_record_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sync Record Id",
+            "description": "동기화 기록의 식별자"
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id",
+            "description": "대기열에 넣은 동기화 작업의 식별자"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sync_record_id",
+          "job_id"
+        ],
+        "title": "SyncRequestedResponse"
+      },
+      "SyncTrigger": {
+        "type": "string",
+        "enum": [
+          "schedule",
+          "manual"
+        ],
+        "title": "SyncTrigger",
+        "description": "동기화를 시작시킨 것. 일정 확인이거나 운영자의 \"지금 동기화\"다."
+      },
+      "TokenListResponse": {
+        "properties": {
+          "tokens": {
+            "items": {
+              "$ref": "#/components/schemas/TokenSummary"
+            },
+            "type": "array",
+            "title": "Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tokens"
+        ],
+        "title": "TokenListResponse"
+      },
+      "TokenRole": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "reader"
+        ],
+        "title": "TokenRole"
+      },
+      "TokenSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/TokenRole"
+          },
+          "knowledge_bases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Knowledge Bases"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "knowledge_bases",
+          "expires_at",
+          "created_at"
+        ],
+        "title": "TokenSummary"
+      },
+      "UpdateSourceRequest": {
+        "properties": {
+          "config": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config",
+            "description": "새 커넥터 설정. 만들 때와 같은 확인을 다시 한다"
+          },
+          "exclude_patterns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Patterns",
+            "description": "새 제외 패턴 목록"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule",
+            "description": "일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식(예: `0 2 * * *`). 시각은 서버 설정의 시간대(`RAG_SCHEDULE_TIMEZONE`)로 읽는다 `null`로 적으면 일정을 없앤다. 적지 않으면 그대로다."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateSourceRequest",
+        "description": "가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터, 그룹은 받지 않는다.\n`schedule`은 적지 않으면 그대로 두고, `null`로 적으면 일정을 없앤다(`schedule_given`)."
+      },
+      "UtcTime": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

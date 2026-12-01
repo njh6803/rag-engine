@@ -46,19 +46,24 @@ def build_admin_knowledge_base_router(
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
-    @router.get("/knowledge-bases")
+    @router.get("/knowledge-bases", operation_id="list_knowledge_bases")
     async def knowledge_bases() -> KnowledgeBaseListResponse:
         found = await list_knowledge_base_reports(unit_of_work, compute_elements)
         return KnowledgeBaseListResponse(
             knowledge_bases=[KnowledgeBaseResponse.of(report) for report in found]
         )
 
-    @router.get("/knowledge-bases/{name}", responses=_NOT_FOUND)
+    @router.get("/knowledge-bases/{name}", responses=_NOT_FOUND, operation_id="get_knowledge_base")
     async def knowledge_base(name: str) -> KnowledgeBaseDetailResponse:
         detail = await get_knowledge_base_detail(unit_of_work, compute_elements, name)
         return KnowledgeBaseDetailResponse.detail_of(detail)
 
-    @router.post("/knowledge-bases/{name}/reindex", status_code=202, responses=_REINDEX_RESPONSES)
+    @router.post(
+        "/knowledge-bases/{name}/reindex",
+        status_code=202,
+        responses=_REINDEX_RESPONSES,
+        operation_id="reindex_knowledge_base",
+    )
     async def reindex(name: str, request: Request) -> ReindexResponse:
         started = await start_reindex(
             unit_of_work,

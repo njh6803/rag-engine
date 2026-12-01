@@ -47,11 +47,11 @@ _DOCUMENT_NOT_FOUND: dict[int | str, dict[str, object]] = {
 def build_admin_query_router(unit_of_work: UnitOfWork) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
-    @router.get("/jobs/{job_id}", responses=_JOB_NOT_FOUND)
+    @router.get("/jobs/{job_id}", responses=_JOB_NOT_FOUND, operation_id="get_job")
     async def job(job_id: UUID) -> JobDetailResponse:
         return JobDetailResponse.of(await get_job_report(unit_of_work, job_id))
 
-    @router.get("/jobs")
+    @router.get("/jobs", operation_id="list_jobs")
     async def jobs(
         status: Annotated[JobStatus | None, Query(description="이 상태의 작업만")] = None,
         limit: Limit = DEFAULT_LIMIT,
@@ -60,11 +60,13 @@ def build_admin_query_router(unit_of_work: UnitOfWork) -> APIRouter:
         found = await list_jobs(unit_of_work, status=status, limit=limit, after=after)
         return JobListResponse(jobs=[JobResponse.of(item.job, item.source) for item in found])
 
-    @router.get("/documents/{document_id}", responses=_DOCUMENT_NOT_FOUND)
+    @router.get(
+        "/documents/{document_id}", responses=_DOCUMENT_NOT_FOUND, operation_id="get_document"
+    )
     async def document(document_id: UUID) -> DocumentResponse:
         return DocumentResponse.of(await get_document_report(unit_of_work, document_id))
 
-    @router.get("/documents")
+    @router.get("/documents", operation_id="list_documents")
     async def documents(
         status: Annotated[DocumentState | None, Query(description="이 상태의 문서만")] = None,
         group: Annotated[str | None, Query(description="이 그룹 이름의 문서만")] = None,
