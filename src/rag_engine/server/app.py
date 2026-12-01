@@ -1,13 +1,15 @@
 """HTTP 표면을 짓는다. REST 와 MCP 를 한 FastAPI 앱이 연다(ADR 0005).
 
-`create_app`이 설정 객체를 받아 엔진, 작업 단위, 어댑터를 만들고 REST 경로와 MCP 하위 앱을 붙인다.
-앱 바깥에 순수 ASGI 미들웨어 둘(요청 문맥, 인증)을 씌운다(명세 "층, 패키지, 조립", ADR 0014).
+`assemble_app`이 설정 객체를 받아 엔진, 작업 단위, 어댑터를 만들고 REST 경로와 MCP 하위 앱을 붙인다.
+`create_app`이 그 앱 바깥에 순수 ASGI 미들웨어 둘(요청 문맥, 인증)을 씌운다(명세 "층, 패키지, 조립",
+ADR 0014). 계약 파일을 내보내는 쪽(`server.contract`)은 미들웨어 없이 `assemble_app`만 쓴다.
 """
 
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -16,6 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
+from starlette.routing import BaseRoute
 from starlette.types import ASGIApp
 
 from rag_engine.adapters.blob_store import LocalBlobStore
@@ -34,7 +37,7 @@ from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
-from rag_engine.domain.ports import ConnectorRegistry
+from rag_engine.domain.ports import ConnectorRegistry, TokenStore
 from rag_engine.server.admin_api import build_admin_query_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
@@ -104,11 +107,31 @@ async def _warm_up_kiwi() -> None:
         log_event(logger, "kiwi_warmup_failed", level=logging.ERROR, exception=error)
 
 
+@dataclass(frozen=True)
+class RestAssembly:
+    """FastAPI 앱과 그 바깥에 씌울 미들웨어가 쓰는 것이다. 계약 파일은 `app`만 쓴다."""
+
+    app: FastAPI
+    token_store: TokenStore
+    routes: Sequence[BaseRoute]
+
+
 def create_app(
     settings: Settings, *, connector_registry: ConnectorRegistry | None = None
 ) -> ASGIApp:
     """`connector_registry`는 시험이 가짜 커넥터와 짧은 한도를 넣는 자리다. 주지 않으면
     entry point로 커넥터를 찾는 레지스트리를 만든다."""
+    assembly = assemble_app(settings, connector_registry=connector_registry)
+    return RequestContextMiddleware(
+        AuthMiddleware(assembly.app, assembly.token_store), assembly.routes
+    )
+
+
+def assemble_app(
+    settings: Settings, *, connector_registry: ConnectorRegistry | None = None
+) -> RestAssembly:
+    """엔진과 어댑터를 만들고 FastAPI 앱에 REST 경로와 MCP 하위 앱을 붙인다. 미들웨어는 씌우지
+    않는다. 엔진은 연결을 늦게 열어서, 데이터베이스가 없어도 계약 파일을 내보낼 수 있다."""
     # MCPServer를 만들기 전에 부른다. 로거를 되찾는 일이라 나중에 만든 핸들러가 앞서지 못하게 한다.
     configure_logging(settings.log_format)
     engine = create_engine(settings.database_url)
@@ -167,7 +190,7 @@ def create_app(
 
     app = FastAPI(title="rag-engine", version=release, lifespan=lifespan)
     _install_error_handlers(app)
-    app.add_api_route("/health", health, methods=["GET"])
+    app.add_api_route("/health", health, methods=["GET"], operation_id="get_health")
     token_router = build_token_router(token_store, unit_of_work)
     ingest_router = build_ingest_router(
         unit_of_work, LocalBlobStore(settings.data_dir), settings.max_upload_mb * _BYTES_PER_MB
@@ -195,9 +218,10 @@ def create_app(
     app.mount("/", mcp_app)
     # FastAPI는 포함한 라우터를 `app.routes`에 평평하게 펼치지 않는다. 경로 템플릿을 로그에 남기려면
     # 라우터가 가진 접두사 포함 경로를 따로 넘겨야 한다.
-    return RequestContextMiddleware(
-        AuthMiddleware(app, token_store),
-        [
+    return RestAssembly(
+        app=app,
+        token_store=token_store,
+        routes=[
             *app.routes,
             *token_router.routes,
             *admin_query_router.routes,

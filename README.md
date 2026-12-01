@@ -25,7 +25,7 @@ pnpm -C web --filter @rag-engine/admin dev   # 관리자 페이지 http://127.0.
 
 `serve`는 환경 변수 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_ALLOWED_HOSTS` 셋이 없으면 종료 코드 1로 끝난다(`.env`에 적어도 된다). 처음에는 `rag-engine migrate`로 스키마를 올리고 `rag-engine bootstrap-token`으로 첫 admin 토큰을 받는다. 관리자 페이지에 로그인할 첫 계정은 `rag-engine create-system-admin <이름>`으로 만들고(비밀번호는 터미널에서 두 번 묻고, 이미 있으면 같은 이름에 한해 비밀번호를 다시 정한다), 로그인 증표의 서명 키를 바꾸려면 `rag-engine rotate-signing-key`를 쓴다. 서버 없이 파일이나 폴더를 넣으려면 `rag-engine ingest <경로> [--group 이름] [--wait] [--timeout 초]`를 쓴다(`--wait`는 작업자가 따로 떠 있어야 끝난다).
 
-관리자 페이지(`web/apps/admin`)는 `/api/` 아래로 온 요청을 서버로 그대로 넘긴다(중계). 넘기는 서버 주소는 환경 변수 `RAG_SERVER_URL`(기본 `http://127.0.0.1:8000`)이고, 앱을 지을 때 정해지므로(`next build`) 주소를 바꾸려면 다시 짓는다. 개발 서버(`dev`)는 빌드가 없어 띄울 때 준 값을 쓴다. 화면 코드의 검사(린트, 서식, 타입 검사, 단위 시험, tsconfig 검사)는 `pnpm -C web verify` 하나로 돈다.
+관리자 페이지(`web/apps/admin`)는 `/api/` 아래로 온 요청을 서버로 그대로 넘긴다(중계). 넘기는 서버 주소는 환경 변수 `RAG_SERVER_URL`(기본 `http://127.0.0.1:8000`)이고, 앱을 지을 때 정해지므로(`next build`) 주소를 바꾸려면 다시 짓는다. 개발 서버(`dev`)는 빌드가 없어 띄울 때 준 값을 쓴다. 화면 코드의 검사(만든 API 코드가 계약 파일 `openapi.json`과 같은지, 린트, 서식, 타입 검사, 단위 시험, tsconfig 검사)는 `pnpm -C web verify` 하나로 돈다.
 
 검증 명령은 `CLAUDE.md`의 검증 명령 칸이 원천이다. 테스트는 Docker로 띄운 PostgreSQL(`compose.test.yml`)이 필요하다. 커밋 훅의 검사 러너(`uv run python tools/run_checks.py`)가 없으면 띄우고, 손으로 `uv run pytest`를 칠 때는 먼저 띄운다.
 

@@ -61,7 +61,7 @@ def _summary(view: TokenView) -> TokenSummary:
 def build_token_router(token_store: TokenStore, unit_of_work: UnitOfWork) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
-    @router.post("/tokens", status_code=201)
+    @router.post("/tokens", status_code=201, operation_id="create_token")
     async def issue(body: IssueTokenRequest) -> IssuedTokenResponse:
         issued = await issue_token(
             token_store,
@@ -75,12 +75,12 @@ def build_token_router(token_store: TokenStore, unit_of_work: UnitOfWork) -> API
         view = TokenView(issued.token, tuple(dict.fromkeys(body.knowledge_bases)))
         return IssuedTokenResponse(**_summary(view).model_dump(), token=issued.raw)
 
-    @router.get("/tokens")
+    @router.get("/tokens", operation_id="list_tokens")
     async def list_all() -> TokenListResponse:
         views = await list_tokens(token_store, unit_of_work)
         return TokenListResponse(tokens=[_summary(view) for view in views])
 
-    @router.delete("/tokens/{token_id}", status_code=204)
+    @router.delete("/tokens/{token_id}", status_code=204, operation_id="delete_token")
     async def revoke(token_id: UUID) -> None:
         await revoke_token(token_store, token_id, datetime.now(UTC))
 

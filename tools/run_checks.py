@@ -225,10 +225,11 @@ CHECKS: tuple[Check, ...] = (
 )
 
 
-# 웹 검사(린트, 서식, 타입 검사, 단위 시험, tsconfig 검사). 파이썬만 고친 커밋이 Node 를 기다리지
-# 않도록 `CHECKS` 에 넣지 않고, 커밋에 `web/` 아래의 파일이나 `openapi.json` 이 들었을 때만
-# `checks_for` 가 더한다(admin 명세 "CI와 커밋 훅"). 계약 파일 `openapi.json` 과 그것이 서버와
-# 같은지 보는 파이썬 시험은 admin 02 가 만든다. 시험이 서면 pytest 가 늘 본다.
+# 웹 검사(만든 API 코드가 계약 파일과 같은지, 린트, 서식, 타입 검사, 단위 시험, tsconfig 검사).
+# 파이썬만 고친 커밋이 Node 를 기다리지 않도록 `CHECKS` 에 넣지 않고, 커밋에 `web/` 아래의 파일이나
+# `openapi.json` 이 들었을 때만 `checks_for` 가 더한다(admin 명세 "CI와 커밋 훅"). 계약 파일
+# `openapi.json` 이 서버와 같은지 보는 파이썬 시험(`tests/server/test_openapi_contract.py`, admin
+# 02)은 pytest 가 늘 본다.
 WEB_CHECK = Check("web", ("pnpm", "-C", "web", "verify"))
 _WEB_DIR = "web/"
 _WEB_CONTRACT_FILE = "openapi.json"

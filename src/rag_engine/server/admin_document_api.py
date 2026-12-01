@@ -36,7 +36,11 @@ _RESTORE_PROBLEMS: dict[int | str, dict[str, object]] = {
 def build_admin_document_router(unit_of_work: UnitOfWork) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
-    @router.post("/documents/{document_id}/restore", responses=_RESTORE_PROBLEMS)
+    @router.post(
+        "/documents/{document_id}/restore",
+        responses=_RESTORE_PROBLEMS,
+        operation_id="restore_document",
+    )
     async def restore(document_id: UUID, request: Request) -> DocumentRestoredResponse:
         restored = await restore_document(
             unit_of_work,
