@@ -42,6 +42,7 @@ class Permission:
 _OPERATE_BY_ANY: Final = Permission(CookieAccess.OPERATE, token=True)
 _PUBLIC_ONLY_COOKIE: Final = Permission(CookieAccess.PUBLIC, token=False)
 _LOGGED_IN_COOKIE: Final = Permission(CookieAccess.LOGGED_IN, token=False)
+_MANAGE_ACCOUNTS_COOKIE: Final = Permission(CookieAccess.MANAGE_ACCOUNTS, token=False)
 
 PERMISSIONS: Final[dict[str, Permission]] = {
     "get_health": Permission(CookieAccess.PUBLIC, token=True),
@@ -51,6 +52,14 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "get_setup": _PUBLIC_ONLY_COOKIE,
     "log_out": _LOGGED_IN_COOKIE,
     "get_me": _LOGGED_IN_COOKIE,
+    "set_password_by_link": _PUBLIC_ONLY_COOKIE,
+    "change_my_password": _LOGGED_IN_COOKIE,
+    # 계정 관리(시스템 관리자만, 토큰은 403)
+    "list_accounts": _MANAGE_ACCOUNTS_COOKIE,
+    "create_account": _MANAGE_ACCOUNTS_COOKIE,
+    "create_password_link": _MANAGE_ACCOUNTS_COOKIE,
+    "set_account_active": _MANAGE_ACCOUNTS_COOKIE,
+    "unlock_account": _MANAGE_ACCOUNTS_COOKIE,
     # 그 밖의 관리 API와 수집 API
     "list_tokens": _OPERATE_BY_ANY,
     "create_token": _OPERATE_BY_ANY,
@@ -82,9 +91,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "delete_ingested_document": _OPERATE_BY_ANY,
 }
 
-# 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인). 링크로
-# 비밀번호 정하기의 경로는 그 경로를 더하는 티켓이 짓는다. 경로가 아직 없어도 로그인 없이 지나가야
-# 하므로 미리 둔다.
+# 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인).
 _AUTH_PREFIX: Final = f"/api/{API_VERSION}/auth"
 PUBLIC_ENDPOINTS: Final = frozenset(
     {

@@ -1,14 +1,18 @@
 """운영자 계정의 이름 규칙과 비밀번호 규칙(명세 "운영자 계정과 비밀번호"). 규칙마다 어긋나는 입력과
 맞는 입력을 하나씩 본다."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from rag_engine.domain.operators import (
+    AccountState,
     InvalidAccountName,
+    OperatorAccount,
+    OperatorTier,
     PasswordRule,
     PasswordRuleViolation,
+    account_state,
     check_password_rules,
     lock_duration,
     normalize_account_name,
@@ -154,3 +158,31 @@ def test_다섯째에_1분이고_하나_늘_때마다_두_배이며_1시간에�
     failed_attempts: int, minutes: int
 ) -> None:
     assert lock_duration(failed_attempts) == timedelta(minutes=minutes)
+
+
+def _account(*, password_hash: str | None, disabled_at: datetime | None = None) -> OperatorAccount:
+    return OperatorAccount(
+        name="kim",
+        tier=OperatorTier.ADMIN,
+        password_hash=password_hash,
+        disabled_at=disabled_at,
+        failed_attempts=0,
+        locked_until=None,
+        created_at=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+
+
+def test_계정의_상태는_해시와_비활성으로_바꾼_시각에서_낸다() -> None:
+    moment = datetime(2026, 12, 2, tzinfo=UTC)
+
+    assert account_state(_account(password_hash="hash")) is AccountState.ACTIVE
+    assert account_state(_account(password_hash=None)) is AccountState.PASSWORD_UNSET
+    assert (
+        account_state(_account(password_hash="hash", disabled_at=moment)) is AccountState.DISABLED
+    )
+
+
+def test_비밀번호를_정하지_않은_채_비활성이_된_계정은_비활성으로_본다() -> None:
+    moment = datetime(2026, 12, 2, tzinfo=UTC)
+
+    assert account_state(_account(password_hash=None, disabled_at=moment)) is AccountState.DISABLED

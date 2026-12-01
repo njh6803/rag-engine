@@ -1,11 +1,12 @@
 """로그인 경로(admin 명세 "로그인과 계정의 경로", "로그인", "로그인 상태"). 이 파일이 여는 것은
-다섯이다. 로그인, 갱신, 로그아웃, 지금 누구인지, 첫 계정 확인. 경로는 `/api/v1/auth/` 아래에 둔다.
-관리 API의 `/api/v1/admin/` 아래에 두면 443의 프록시가 통째로 넘기는 경로에 들어 로그인이 443에서
-열린다.
+일곱이다. 로그인, 갱신, 로그아웃, 링크로 비밀번호 정하기, 내 비밀번호 바꾸기, 지금 누구인지, 첫 계정
+확인. 경로는 `/api/v1/auth/` 아래에 둔다. 관리 API의 `/api/v1/admin/` 아래에 두면 443의 프록시가
+통째로 넘기는 경로에 들어 로그인이 443에서 열린다.
 
-판정 차례는 `rag_engine.app.login`이 정한다. 이 파일은 쿠키를 심고 지우는 일과 접속한 주소를 읽는
-일만 한다. 접속한 주소는 `X-Forwarded-For` 머리가 꼭 하나이고 값이 IP 주소로 읽힐 때만 남기고 그
-밖에는 비운다. `X-Real-IP`와 `X-Forwarded-Host`는 읽지 않는다.
+판정 차례는 `rag_engine.app.login`(로그인, 갱신, 로그아웃)과 `rag_engine.app.passwords`(비밀번호
+정하기와 바꾸기)가 정한다. 이 파일은 쿠키를 심고 지우는 일과 접속한 주소를 읽는 일만 한다.
+접속한 주소는 `X-Forwarded-For` 머리가 꼭 하나이고 값이 IP 주소로 읽힐 때만 남기고 그 밖에는
+비운다. `X-Real-IP`와 `X-Forwarded-Host`는 읽지 않는다.
 """
 
 import ipaddress
@@ -14,6 +15,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from rag_engine.app.login import LoggedIn, log_in, log_out, needs_first_account, refresh_login
+from rag_engine.app.passwords import change_my_password, set_password_by_link
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.operators import OperatorTier
 from rag_engine.domain.ports import UnitOfWork
@@ -27,7 +29,20 @@ from rag_engine.server.login_cookies import (
 from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.principal import login_claims_of
 from rag_engine.server.problem_response import problem_response
+from rag_engine.server.problems import ProblemDetails
 from rag_engine.server.request_context import request_id_of
+
+_SET_PASSWORD_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": (
+            "링크가 없거나 이미 쓰였거나 기한이 지났거나 못 쓰게 한 것이다(`link_unusable`)"
+        ),
+    }
+}
+_CHANGE_PASSWORD_PROBLEMS: dict[int | str, dict[str, object]] = {
+    409: {"model": ProblemDetails, "description": "계정이 잠겨 있다(`account_locked`)"}
+}
 
 
 class LoginRequest(BaseModel):
@@ -35,6 +50,18 @@ class LoginRequest(BaseModel):
         min_length=1, max_length=32, description="계정 이름. 영문 대문자는 소문자로 본다"
     )
     password: str = Field(min_length=1, max_length=1024, description="비밀번호")
+
+
+class SetPasswordRequest(BaseModel):
+    token: str = Field(
+        min_length=1, max_length=256, description="비밀번호 링크의 토큰(주소의 `#` 뒤)"
+    )
+    password: str = Field(min_length=1, max_length=1024, description="정할 비밀번호")
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024, description="지금 비밀번호")
+    new_password: str = Field(min_length=1, max_length=1024, description="새 비밀번호")
 
 
 class MeResponse(BaseModel):
@@ -135,6 +162,47 @@ def build_auth_router(
         )
         for line in clearing_cookie_lines():
             response.headers.append("set-cookie", line)
+
+    @router.post(
+        "/set-password",
+        status_code=204,
+        responses=_SET_PASSWORD_PROBLEMS,
+        operation_id="set_password_by_link",
+    )
+    async def set_password_by_link_route(body: SetPasswordRequest, request: Request) -> None:
+        """비밀번호 링크의 토큰으로 자기 비밀번호를 정한다. 로그인 없이 연다. 판정은 형식(422) →
+        링크(없거나 쓰였거나 기한이 지났거나 못 쓰게 한 것이면 404 `link_unusable`) → 비밀번호
+        규칙(422) 차례다. 성공하면 잠금과 틀린 횟수를 지우고 그 계정의 로그인을 모두 끊는다.
+        자동으로 로그인시키지 않는다."""
+        await set_password_by_link(
+            runtime.services,
+            token=body.token,
+            password=body.password,
+            remote_address=remote_address_of(request),
+        )
+
+    @router.post(
+        "/password",
+        status_code=204,
+        responses=_CHANGE_PASSWORD_PROBLEMS,
+        operation_id="change_my_password",
+    )
+    async def change_my_password_route(body: ChangePasswordRequest, request: Request) -> None:
+        """로그인한 계정의 비밀번호를 바꾼다. 판정은 형식(422) → 새 비밀번호의 규칙(422, 틀린
+        횟수에 들지 않는다) → 잠김(409 `account_locked`) → 지금 비밀번호 견줌(틀리면 422이고 어긴
+        칸은 `current_password`) 차례다. 성공하면 바꾼 브라우저의 로그인만 남기고 그 계정의 다른
+        로그인을 모두 끊는다."""
+        claims = login_claims_of(request.scope)
+        if claims is None:
+            raise RequestError(ErrorCode.UNAUTHENTICATED, "")
+        await change_my_password(
+            runtime.services,
+            name=claims.name,
+            session_id=claims.session_id,
+            current_password=body.current_password,
+            new_password=body.new_password,
+            remote_address=remote_address_of(request),
+        )
 
     @router.get("/me", operation_id="get_me")
     async def get_me(request: Request) -> MeResponse:

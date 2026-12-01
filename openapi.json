@@ -170,6 +170,90 @@
         }
       }
     },
+    "/api/v1/auth/set-password": {
+      "post": {
+        "summary": "Set Password By Link Route",
+        "description": "비밀번호 링크의 토큰으로 자기 비밀번호를 정한다. 로그인 없이 연다. 판정은 형식(422) →\n링크(없거나 쓰였거나 기한이 지났거나 못 쓰게 한 것이면 404 `link_unusable`) → 비밀번호\n규칙(422) 차례다. 성공하면 잠금과 틀린 횟수를 지우고 그 계정의 로그인을 모두 끊는다.\n자동으로 로그인시키지 않는다.",
+        "operationId": "set_password_by_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "링크가 없거나 이미 쓰였거나 기한이 지났거나 못 쓰게 한 것이다(`link_unusable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password": {
+      "post": {
+        "summary": "Change My Password Route",
+        "description": "로그인한 계정의 비밀번호를 바꾼다. 판정은 형식(422) → 새 비밀번호의 규칙(422, 틀린\n횟수에 들지 않는다) → 잠김(409 `account_locked`) → 지금 비밀번호 견줌(틀리면 422이고 어긴\n칸은 `current_password`) 차례다. 성공하면 바꾼 브라우저의 로그인만 남기고 그 계정의 다른\n로그인을 모두 끊는다.",
+        "operationId": "change_my_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "계정이 잠겨 있다(`account_locked`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "summary": "Get Me",
@@ -201,6 +285,247 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SetupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts": {
+      "get": {
+        "summary": "List All",
+        "description": "운영자 계정을 시스템 관리자를 먼저, 나머지를 이름순으로 낸다. 비활성 계정도 낸다.",
+        "operationId": "list_accounts",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create",
+        "description": "관리자의 계정을 만들고 첫 비밀번호 링크를 낸다. 계정에는 비밀번호가 없고(비밀번호\n미설정), 당사자가 링크로 정한다.",
+        "operationId": "create_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordLinkResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "같은 이름의 계정이 이미 있다(`account_already_exists`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/{name}/link": {
+      "post": {
+        "summary": "Create Link",
+        "description": "비밀번호 링크를 다시 만든다. 앞의 쓰지 않은 링크는 못 쓰게 된다.",
+        "operationId": "create_password_link",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{2,31}$",
+              "description": "계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작",
+              "title": "Name"
+            },
+            "description": "계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordLinkResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 계정이 없다(`account_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시스템 관리자의 계정이다(`account_protected`)거나 비활성 계정이다(`account_disabled`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/{name}/active": {
+      "put": {
+        "summary": "Set Active",
+        "description": "계정을 비활성으로 바꾸거나 활성으로 되돌린다. 이미 그 상태면 아무것도 바꾸지 않고\n204다. 시스템 관리자의 계정에는 `active` 값과 상관없이 409 `account_protected`다.",
+        "operationId": "set_account_active",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{2,31}$",
+              "description": "계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작",
+              "title": "Name"
+            },
+            "description": "계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAccountActiveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그 이름의 계정이 없다(`account_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시스템 관리자의 계정이다(`account_protected`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/{name}/unlock": {
+      "post": {
+        "summary": "Unlock",
+        "description": "틀린 횟수와 잠금을 지운다. 잠기지 않은 계정과 시스템 관리자의 계정에도 204다.",
+        "operationId": "unlock_account",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{2,31}$",
+              "description": "계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작",
+              "title": "Name"
+            },
+            "description": "계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그 이름의 계정이 없다(`account_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1815,6 +2140,76 @@
   },
   "components": {
     "schemas": {
+      "AccountListResponse": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountSummary"
+            },
+            "type": "array",
+            "title": "Accounts",
+            "description": "시스템 관리자를 먼저, 나머지를 이름순으로 낸다. 비활성 계정도 든다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accounts"
+        ],
+        "title": "AccountListResponse"
+      },
+      "AccountState": {
+        "type": "string",
+        "enum": [
+          "active",
+          "disabled",
+          "password_unset"
+        ],
+        "title": "AccountState",
+        "description": "계정의 상태 셋. 저장하지 않고 비밀번호 해시가 있는지와 비활성으로 바꾼 시각에서\n낸다(`account_state`). 잠김은 상태가 아니라 활성 계정에 겹쳐 보이는 표지다."
+      },
+      "AccountSummary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/OperatorTier",
+            "description": "계정의 단계"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccountState",
+            "description": "활성, 비활성, 비밀번호 미설정"
+          },
+          "locked_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Until",
+            "description": "지금 잠겨 있을 때 풀리는 시각. 아니면 null"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "tier",
+          "state",
+          "locked_until",
+          "created_at"
+        ],
+        "title": "AccountSummary"
+      },
       "Body_ingest_document": {
         "allOf": [
           {
@@ -1869,6 +2264,30 @@
         ],
         "title": "BuildProgressResponse",
         "description": "건설 중인 판의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에 든\n문서는 건설 중인 판에 색인 상태가 없어 세지 않는다."
+      },
+      "ChangePasswordRequest": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Current Password",
+            "description": "지금 비밀번호"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "New Password",
+            "description": "새 비밀번호"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest"
       },
       "ChunkingResponse": {
         "properties": {
@@ -1929,6 +2348,22 @@
           "code"
         ],
         "title": "ConnectionCheckResponse"
+      },
+      "CreateAccountRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Name",
+            "description": "만들 계정의 이름. 영문 대문자는 소문자로 바꾼 뒤 규칙에 댄다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "CreateAccountRequest"
       },
       "CreatePullSourceRequest": {
         "properties": {
@@ -2285,6 +2720,12 @@
           "source_change_in_progress",
           "source_retention_expired",
           "document_not_deleted",
+          "account_not_found",
+          "account_already_exists",
+          "account_protected",
+          "account_disabled",
+          "account_locked",
+          "link_unusable",
           "judge_unavailable",
           "judge_rejected"
         ],
@@ -3132,6 +3573,32 @@
         "title": "OverallStatus",
         "description": "화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인\n작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 \"화면이 쓰는 조회\")."
       },
+      "PasswordLinkResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "link_token": {
+            "type": "string",
+            "title": "Link Token",
+            "description": "비밀번호 링크의 토큰. 이 응답에만 나오고 다시 볼 수 없다. 서버에는 해시만 둔다"
+          },
+          "link_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Link Expires At",
+            "description": "링크를 쓸 수 없게 되는 때(이 시각부터 못 쓴다). 만든 때부터 24시간 뒤"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "link_token",
+          "link_expires_at"
+        ],
+        "title": "PasswordLinkResponse"
+      },
       "ProblemDetails": {
         "properties": {
           "type": {
@@ -3203,6 +3670,44 @@
           "jobs_enqueued"
         ],
         "title": "ReindexResponse"
+      },
+      "SetAccountActiveRequest": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "description": "참이면 활성으로 되돌리고 거짓이면 비활성으로 바꾼다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "title": "SetAccountActiveRequest"
+      },
+      "SetPasswordRequest": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Token",
+            "description": "비밀번호 링크의 토큰(주소의 `#` 뒤)"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "description": "정할 비밀번호"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "title": "SetPasswordRequest"
       },
       "SetupResponse": {
         "properties": {

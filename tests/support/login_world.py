@@ -10,6 +10,7 @@ import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import psycopg
 from tests.harness import RunningServer
 
@@ -217,3 +218,21 @@ class World:
     server: RunningServer
     clock: FakeClock
     hasher: RecordingHasher
+
+
+def cookie_of(response: httpx.Response) -> dict[str, str]:
+    """로그인이나 갱신 응답이 심은 쿠키를 `Cookie` 머리로 바꾼다. `httpx`는 `Secure` 쿠키를 http
+    주소로 돌려보내지 않아 시험이 직접 머리를 만든다."""
+    pairs = [line.split(";", 1)[0] for line in response.headers.get_list("set-cookie")]
+    return {"Cookie": "; ".join(pairs)}
+
+
+def logged_in_cookie(
+    world: World, name: str = "alice", password: str = STRONG_PASSWORD
+) -> dict[str, str]:
+    """그 계정으로 로그인하고(204여야 한다) 심긴 쿠키를 `Cookie` 머리로 낸다."""
+    response = httpx.post(
+        world.server.base_url + "/api/v1/auth/login", json={"name": name, "password": password}
+    )
+    assert response.status_code == 204, response.text
+    return cookie_of(response)

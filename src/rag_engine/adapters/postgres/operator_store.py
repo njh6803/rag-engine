@@ -2,7 +2,8 @@
 
 시각은 모두 부르는 쪽이 주입한 시계에서 읽어 넘긴 값이고 SQL의 `now()`나 칸의 기본값을 쓰지
 않는다. 계정, 로그인 한 건과 첫 갱신용 번호, 로그인을 끊는 일, 서명 키, 로그인 기록, 갱신용
-번호를 잠가 읽고 쓰고 바꾸는 일을 연다. 비밀번호 링크의 메서드는 그 표를 쓰는 티켓이 더한다.
+번호를 잠가 읽고 쓰고 바꾸는 일, 계정 목록과 비활성 표시, 비밀번호 링크의 저장과 잠금과 못 쓰게
+하기를 연다.
 """
 
 from datetime import datetime, timedelta
@@ -21,6 +22,7 @@ from rag_engine.domain.operators import (
     OperatorAccount,
     OperatorAccountConflict,
     OperatorTier,
+    PasswordLink,
     RefreshTarget,
     SigningKey,
 )
@@ -244,6 +246,93 @@ class PostgresOperatorStore:
                 tables.login_sessions.c.revoked_at.is_(None),
             )
             .values(revoked_at=ended_at)
+        )
+
+    async def list_accounts(self) -> list[OperatorAccount]:
+        accounts = tables.operator_accounts
+        # 시스템 관리자를 먼저 두고 이름은 글자 코드 순서("C" 정렬)로 가른다. 데이터베이스의 기본
+        # 정렬은 구두점을 건너뛰어 `a-b`와 `a.b`의 차례가 기계마다 달라질 수 있다.
+        statement = sa.select(accounts).order_by(
+            (accounts.c.tier != OperatorTier.SYSTEM_ADMIN.value), sa.collate(accounts.c.name, "C")
+        )
+        result = await self._connection.execute(statement)
+        return [_account(row) for row in result.mappings()]
+
+    async def set_disabled_at(self, name: str, disabled_at: datetime | None) -> None:
+        await self._connection.execute(
+            sa.update(tables.operator_accounts)
+            .where(tables.operator_accounts.c.name == name)
+            .values(disabled_at=disabled_at)
+        )
+
+    async def end_other_logins_of(
+        self, name: str, keep_session_id: UUID, ended_at: datetime
+    ) -> None:
+        sessions = tables.login_sessions
+        await self._connection.execute(
+            sa.update(sessions)
+            .where(
+                sessions.c.account_name == name,
+                sessions.c.id != keep_session_id,
+                sessions.c.revoked_at.is_(None),
+            )
+            .values(revoked_at=ended_at)
+        )
+
+    async def add_password_link(self, link: PasswordLink) -> None:
+        await self._connection.execute(
+            sa.insert(tables.password_links).values(
+                token_hash=link.token_hash,
+                account_name=link.account_name,
+                created_at=link.created_at,
+                expires_at=link.expires_at,
+                used_at=link.used_at,
+                revoked_at=link.revoked_at,
+            )
+        )
+
+    async def get_password_link(self, token_hash: str) -> PasswordLink | None:
+        return await self._one_link(
+            sa.select(tables.password_links).where(tables.password_links.c.token_hash == token_hash)
+        )
+
+    async def lock_password_link(self, token_hash: str) -> PasswordLink | None:
+        return await self._one_link(
+            sa.select(tables.password_links)
+            .where(tables.password_links.c.token_hash == token_hash)
+            .with_for_update()
+        )
+
+    async def _one_link(self, statement: sa.Select[tuple[object, ...]]) -> PasswordLink | None:
+        result = await self._connection.execute(statement)
+        row = result.mappings().one_or_none()
+        if row is None:
+            return None
+        return PasswordLink(
+            token_hash=row["token_hash"],
+            account_name=row["account_name"],
+            created_at=row["created_at"],
+            expires_at=row["expires_at"],
+            used_at=row["used_at"],
+            revoked_at=row["revoked_at"],
+        )
+
+    async def mark_password_link_used(self, token_hash: str, used_at: datetime) -> None:
+        links = tables.password_links
+        await self._connection.execute(
+            sa.update(links).where(links.c.token_hash == token_hash).values(used_at=used_at)
+        )
+
+    async def revoke_unused_links_of(self, name: str, revoked_at: datetime) -> None:
+        links = tables.password_links
+        await self._connection.execute(
+            sa.update(links)
+            .where(
+                links.c.account_name == name,
+                links.c.used_at.is_(None),
+                links.c.revoked_at.is_(None),
+            )
+            .values(revoked_at=revoked_at)
         )
 
     async def get_signing_key(self) -> SigningKey | None:
