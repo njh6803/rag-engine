@@ -21,4 +21,5 @@
 - 커밋 훅의 조건 확인: `openapi.json`이 든 첫 커밋(`fad75bd`)에서 pre-commit의 `web` 검사가 돌았고 83.0초에 통과했다. 같은 커밋에서 `pytest`(784.1초), `pyright`, `lint-imports`, `run-hooks` 등도 모두 통과했다.
 - PR 직전 리뷰(CodeRabbit CLI)가 계약과 실제의 어긋남 둘을 짚어 고쳤다. `ingest_document`의 200 응답이 계약에 없던 것과 `SkipReason`의 설명이다. 오류 응답의 꼴, 인증 요구, `metadata` 타입, 토큰 발급의 모르는 키는 받는 티켓(10, 04, 15, 12)의 완료 조건에 적었다.
 - PR 봇 회차가 짚은 생성 타입의 어긋남 둘을 고쳤다. 업로드의 `file` 칸은 `Blob`(브라우저의 `File`)이고, `SyncRequest`의 기본값 있는 칸은 선택이다(`defaultNonNullable: false`. 응답 모델의 기본값 칸도 선택이 되는 대가는 `ProblemDetails.type` 하나다). 둘 다 `contract.test-d.ts`가 고정한다. 생성 도구가 `import.meta.main`을 쓰므로 `web/package.json`의 `engines.node`를 `>=24.2 <25`로 올렸다.
+- 사용자가 헌법 변경(`docs/constitution/tech.md`의 웹 세 행, 버전 2.0.3)을 승인했다("승인, 2.0.3으로 병합"). 03이 2.0.2를 먼저 가져가 이 티켓은 2.0.3이다.
 - 만드는 도구는 agent-os의 `web/tools/generate-api-client.ts`에서 대상을 하나로 줄여 옮겼다. 위젯 관리 서버 대상과 `Json` 고침은 이 저장소에 없다. 요청을 보내는 `openapi-fetch` 클라이언트는 화면이 서버를 처음 부르는 티켓이 더한다(이 티켓은 타입만 낸다).

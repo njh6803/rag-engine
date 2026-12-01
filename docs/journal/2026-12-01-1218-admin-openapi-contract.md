@@ -101,3 +101,9 @@ CLI는 끝까지 돌았다(`review_completed`, `Seat: not assigned`, 지적 7건
 - `docs/constitution/README.md`: 03이 2.0.2를 가져갔으므로 이 브랜치는 2.0.3으로 올렸다(`sibling_overlap.py`가 번호 겹침 없음).
 - `.scratch/plan.md`는 `tools/plan_table.py`로 다시 만들었다. `openapi.json`은 03이 서버 경로를 더하지 않아 다시 내도 같았다.
 - 03의 일지가 적은 대로 03은 헌법 변경을 사용자에게 보이고 승인("승인, 2.0.2로")을 받았다. 이 PR의 `tech.md` 변경과 2.0.3도 같은 규칙(병합 절차의 승인)이라 병합 전에 사용자에게 승인을 받는다.
+
+## 사용자의 승인과 병합 직전
+
+사용자가 헌법 변경을 보고 "승인, 2.0.3으로 병합"이라고 답했다. 승인한 것은 `docs/constitution/tech.md`의 웹 세 행 변경(API 코드 패키지, 계약 파일, openapi-typescript 7.13.0, `check:api-client`)과 헌법 버전 2.0.3이다. 이 승인은 이 PR의 두 변경에만 해당한다.
+
+마지막 머리 `8a4c288`에서 CodeRabbit은 "수동 리뷰가 필요하다"며 건너뛰었다(무료 한도를 앞 회차에서 썼다). 이미 두 번째 회차라 Critical·Major만 고치는 규칙이고, 그 머리에서 새로 나온 지적은 없다. 대기가 안내한 대로 `@coderabbitai review`를 남기고 다시 기다린다.
