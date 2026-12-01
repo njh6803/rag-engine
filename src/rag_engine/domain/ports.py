@@ -7,6 +7,10 @@
 서드파티 예외는 어댑터가 `domain`의 영구·일시 실패 예외(`rag_engine.domain.errors`)로 바꿔 올리고
 메시지는 옮기지 않는다.
 
+동기화 기록은 취소 표시와 진행의 수를 `SyncRecordStore`가 따로 쓴다. 운영자의 취소 요청은 표시만
+적고(`request_cancel`), 돌고 있는 작업자는 5초에 한 번 쓰는 진행(`write_progress`)이 돌려주는 값으로
+표시를 본다(admin 명세 "동기화 취소", "동기화의 진행").
+
 `Parser`는 플러그인 자리라 인터페이스 버전과 함께 `rag_engine.domain.parsing`에 있고, `Connector`도
 같은 까닭으로 `rag_engine.domain.connectors`에 있다. `Transform`의 Protocol은 db-source가
 만든다(변환 인터페이스는 db-source로 넘어갔다. ADR 0021 "이번에 짓지 않는 것").
@@ -580,6 +584,11 @@ class JobQueue(Protocol):
         남는다."""
         ...
 
+    async def fail_queued_job(self, job_id: UUID, code: ErrorCode, now: datetime) -> None:
+        """잠가 둔 대기 작업 행을 `failed`와 그 오류 코드로 닫는다. 아직 꺼내지 않은 동기화를 취소할
+        때 부른다. 작업자가 그 행을 꺼내지 못하고(`queued`가 아니다) 다시 시도하지도 않는다."""
+        ...
+
     async def lock_queued_documents(self, document_ids: Sequence[UUID]) -> set[UUID]:
         """`document_ids` 가운데 대기 작업이 있는 문서의 대기 작업 행을 `FOR UPDATE`로 잠그고 그
         문서들을 낸다(재색인 시작이 잠근 문서에는 새 작업을 넣지 않는다). 작업자가 꺼낼 때의
@@ -766,7 +775,12 @@ class ScheduleCalculator(Protocol):
 
 class SyncRecordStore(Protocol):
     """동기화 기록의 저장소. 동기화 기록을 동기화 작업을 넣는 같은 작업 단위에서 만들기 때문에 작업
-    단위 안에서 얻는 포트다(`Transaction.sync_records`)."""
+    단위 안에서 얻는 포트다(`Transaction.sync_records`).
+
+    취소 표시(`cancel_requested_at`)와 진행의 수는 `update`와 따로 쓴다. 작업자는 기록을 읽어 고쳐
+    쓰므로 `update`가 취소 표시까지 쓰면 그 사이에 닿은 취소를 지운다. 그래서 `update`는 표시를
+    건드리지 않고, 표시는 `request_cancel`만 쓰며, 작업자는 `write_progress`가 돌려주는 값으로만
+    표시를 본다 (admin 명세 "동기화 취소", "동기화의 진행")."""
 
     async def add(self, record: SyncRecord) -> None: ...
 
@@ -777,7 +791,23 @@ class SyncRecordStore(Protocol):
         ...
 
     async def update(self, record: SyncRecord) -> None:
-        """같은 식별자의 기록을 이 값으로 바꾼다. 개수와 상태와 끝 시각을 쓰는 데 쓴다."""
+        """같은 식별자의 기록을 이 값으로 바꾼다. 개수와 처리한 수와 상태와 끝 시각을 쓰는 데 쓴다.
+        취소 표시(`cancel_requested_at`)는 쓰지 않고 그대로 둔다."""
+        ...
+
+    async def request_cancel(self, record_id: UUID, now: datetime) -> SyncRecord | None:
+        """기록이 아직 끝나지 않았을 때(`queued`나 `running`)만 취소 표시를 `now`로 적고 적은 뒤의
+        기록을 낸다. 이미 표시가 있으면 표시를 바꾸지 않고 같은 기록을 낸다. 기록이
+        끝났거나(`succeeded`, `failed`, `not_started`) 없어서 쓴 줄이 없으면 `None`이다. 조건과
+        쓰기가 한 문장이어야 작업자가 그 사이에 기록을 닫은 것과 겹쳐도 어긋나지 않으므로 조회와
+        변경을 나누지 않는다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다)."""
+        ...
+
+    async def write_progress(self, record: SyncRecord) -> datetime | None:
+        """돌고 있는 동기화가 그때까지의 수(`listed`, `processed`, `added`, `updated`, `unchanged`,
+        `skipped`, `not_accepted`, `failed`, `deleted`)를 기록에 쓰고 그 기록의 취소 표시를
+        돌려받는다. 표시가 없으면 `None`이다. 쓰기 하나가 표시도 돌려받으므로 조회와 변경을 나누지
+        않는다 (`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다). 상태와 시각은 쓰지 않는다."""
         ...
 
     async def list_for_source(

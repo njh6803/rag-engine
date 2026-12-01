@@ -69,6 +69,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "sync_source": _OPERATE_BY_ANY,
     "list_sync_records": _OPERATE_BY_ANY,
     "get_sync_record": _OPERATE_BY_ANY,
+    "cancel_sync": _OPERATE_BY_ANY,
     "pause_source": _OPERATE_BY_ANY,
     "resume_source": _OPERATE_BY_ANY,
     "list_knowledge_bases": _OPERATE_BY_ANY,

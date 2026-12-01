@@ -127,8 +127,8 @@ expect_output = ["AssertionError: assert {} == {'source_unreadable': 1}"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/sync_source.py"
-old = '''                failed=dict(counts.failed),'''
-new = '''                failed={},'''
+old = '''        failed=dict(counts.failed),'''
+new = '''        failed={},'''
 
 [[mutation]]
 name = "원본이 바뀐 문서의 변경 확인값을 비우지 않는다"

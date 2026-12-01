@@ -57,6 +57,15 @@ class SyncRecordResponse(BaseModel):
     started_at: UtcTime | None
     finished_at: UtcTime | None
     listed: int | None = Field(description="받은 목록의 건수. 목록을 받지 못했으면 null")
+    processed: int | None = Field(
+        description=(
+            "목록 가운데 처리를 마친 파일의 수. 성공하면 `listed`와 같고 취소하거나 실패하면 "
+            "그때까지의 수다. 이 칸이 생기기 전의 기록은 null"
+        )
+    )
+    cancel_requested_at: UtcTime | None = Field(
+        description="운영자가 취소를 요청한 시각. 요청하지 않았거나 이 칸이 생기기 전의 기록은 null"
+    )
     added: int = Field(description="새 문서로 넣은 파일(복구한 것 포함)")
     updated: int = Field(description="내용이 바뀌어 다시 넣은 파일")
     deleted: int = Field(description="삭제 반영으로 임시 삭제한 문서")
@@ -79,6 +88,8 @@ class SyncRecordResponse(BaseModel):
             started_at=record.started_at,
             finished_at=record.finished_at,
             listed=record.listed,
+            processed=record.processed,
+            cancel_requested_at=record.cancel_requested_at,
             added=record.added,
             updated=record.updated,
             deleted=record.deleted,
