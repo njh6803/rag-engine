@@ -21,6 +21,7 @@ from rag_engine.domain.entities import (
     Job,
     JobKind,
     JobStatus,
+    OverallStatus,
     SkipReason,
 )
 from rag_engine.domain.errors import ErrorCode
@@ -70,6 +71,16 @@ class DocumentResponse(BaseModel):
     size_bytes: int
     status: DocumentState = Field(description="지운 문서는 `deleted`다")
     error_code: ErrorCode | None = Field(description="파싱이 영구 실패한 문서의 오류 코드")
+    overall_status: OverallStatus = Field(
+        description="화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이"
+        " 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 건너뜀은 `skipped`,"
+        " 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가"
+        " 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다"
+    )
+    overall_error_code: ErrorCode | None = Field(
+        description="`overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의"
+        " 오류 코드다"
+    )
     skip_reason: SkipReason | None = Field(
         description="문서를 건너뛴 까닭(`encrypted`, `no_text`). 건너뛴 문서에만 있다."
         " 건너뛴 문서를 지우면 상태가 `deleted`로 보여도 까닭은 남는다"
@@ -96,6 +107,8 @@ class DocumentResponse(BaseModel):
             size_bytes=document.size_bytes,
             status=document.state,
             error_code=document.error_code,
+            overall_status=report.overall_status,
+            overall_error_code=report.overall_error_code,
             skip_reason=document.skip_reason,
             metadata=METADATA.validate_python(document.metadata),
             updated_at=document.updated_at,
@@ -107,6 +120,9 @@ class DocumentResponse(BaseModel):
 
 class DocumentListResponse(BaseModel):
     documents: list[DocumentResponse]
+    total: int = Field(
+        description="거른 조건에 맞는 문서의 전체 수. `limit`과 `after`는 보지 않는다"
+    )
 
 
 class DocumentRestoredResponse(BaseModel):

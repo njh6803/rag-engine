@@ -272,6 +272,13 @@ class PostgresJobQueue:
         )
         return bool(await self._connection.scalar(sa.select(active.exists())))
 
+    async def has_running_job(self, document_id: UUID) -> bool:
+        running = sa.select(tables.jobs.c.id).where(
+            tables.jobs.c.document_id == document_id,
+            tables.jobs.c.status == JobStatus.RUNNING.value,
+        )
+        return bool(await self._connection.scalar(sa.select(running.exists())))
+
     async def has_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> bool:
         active = sa.select(tables.jobs.c.id).where(
             tables.jobs.c.source_id == source_id,

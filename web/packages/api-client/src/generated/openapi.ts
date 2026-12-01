@@ -495,6 +495,11 @@ export interface components {
     DocumentListResponse: {
       /** Documents */
       documents: components["schemas"]["DocumentResponse"][];
+      /**
+       * Total
+       * @description 거른 조건에 맞는 문서의 전체 수. `limit`과 `after`는 보지 않는다
+       */
+      total: number;
     };
     /** DocumentResponse */
     DocumentResponse: {
@@ -519,6 +524,10 @@ export interface components {
       status: components["schemas"]["DocumentState"];
       /** @description 파싱이 영구 실패한 문서의 오류 코드 */
       error_code: components["schemas"]["ErrorCode"] | null;
+      /** @description 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다 */
+      overall_status: components["schemas"]["OverallStatus"];
+      /** @description `overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의 오류 코드다 */
+      overall_error_code: components["schemas"]["ErrorCode"] | null;
       /** @description 문서를 건너뛴 까닭(`encrypted`, `no_text`). 건너뛴 문서에만 있다. 건너뛴 문서를 지우면 상태가 `deleted`로 보여도 까닭은 남는다 */
       skip_reason: components["schemas"]["SkipReason"] | null;
       /** Metadata */
@@ -914,6 +923,13 @@ export interface components {
       reranker_model: string | null;
       chunking: components["schemas"]["ChunkingResponse"];
     };
+    /**
+     * OverallStatus
+     * @description 화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인
+     *     작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는 조회").
+     * @enum {string}
+     */
+    OverallStatus: "waiting" | "ingesting" | "indexed" | "skipped" | "failed" | "deleted";
     /**
      * ProblemDetails
      * @description REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다.
@@ -1496,6 +1512,10 @@ export interface operations {
         source?: string | null;
         /** @description 그 키의 문서를 찾는다. `source`가 없으면 모든 원천에서 찾는다 */
         key?: string | null;
+        /** @description 화면의 문서 상태가 이 가운데 하나인 문서만. 여러 번 적을 수 있다. `status`와 함께 적으면 둘 다 맞는 문서만 낸다 */
+        overall_status?: components["schemas"]["OverallStatus"][] | null;
+        /** @description 제목이나 키에 이 글이 든 문서만(대소문자를 가르지 않는다) */
+        q?: string | null;
         /** @description 한 번에 낼 개수(기본 50) */
         limit?: number;
         /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
