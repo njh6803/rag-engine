@@ -92,6 +92,15 @@ def _send(server: RunningServer, operation: Operation, headers: dict[str, str]) 
     return sent.status_code
 
 
+def _is_denied_or_broken(status: int) -> bool:
+    """권한 때문에 거절됐거나(401, 403) 처리하다 서버가 깨진(5xx) 응답인가.
+
+    열려 있어야 할 줄에서 권한 검사나 처리기가 깨져 5xx가 나도 401과 403만 보면 초록이 되므로
+    둘을 함께 실패로 센다. 계약이 허용하는 200, 204, 404, 422는 실패가 아니다.
+    """
+    return status in {401, 403} or status >= 500
+
+
 def _logged_in_cookie(world: World, name: str = "bob") -> dict[str, str]:
     response = httpx.post(
         world.server.base_url + LOGIN_PATH, json={"name": name, "password": STRONG_PASSWORD}
@@ -119,7 +128,7 @@ def test_공개_경로는_로그인_없이_401도_403도_아니다(world: World)
     }
 
     assert results
-    assert {name: status for name, status in results.items() if status in {401, 403}} == {}
+    assert {name: status for name, status in results.items() if _is_denied_or_broken(status)} == {}
 
 
 def test_표대로_인증_토큰은_토큰을_허용한_줄만_열고_나머지는_403이다(world: World) -> None:
@@ -129,7 +138,7 @@ def test_표대로_인증_토큰은_토큰을_허용한_줄만_열고_나머지�
         permission = PERMISSIONS[operation.operation_id]
         status = _send(world.server, operation, headers)
         if permission.token:
-            assert status not in {401, 403}, (operation, status)
+            assert not _is_denied_or_broken(status), (operation, status)
         else:
             assert status == 403, (operation, status)
 
@@ -145,7 +154,7 @@ def test_표대로_로그인한_관리자의_쿠키는_계정_관리_밖의_줄�
         if permission.cookie is CookieAccess.MANAGE_ACCOUNTS:
             assert status == 403, (operation, status)
         else:
-            assert status not in {401, 403}, (operation, status)
+            assert not _is_denied_or_broken(status), (operation, status)
 
 
 def test_로그아웃은_쿠키_요청으로만_열린다(world: World) -> None:

@@ -86,6 +86,13 @@
 - Minor, `rotate-signing-key`의 "10초 안에" 안내는 티켓 05 전까지 거짓이다. **이미 "다음"에 적었다.** CodeRabbit의 세 건이 모두 같은 이야기다.
 - 오탐 셋. `openapi.json`의 검증 오류가 비밀번호를 되울린다는 지적(`validation_issue_of`가 `loc`, `type`, `msg`만 옮긴다), 재로그인 때 `refresh_tokens`가 안 지워진다는 지적(0006 마이그레이션에서 `refresh_tokens.session_id`가 `ON DELETE CASCADE`다), 쿠키 요청이 `authenticated_token`에서 터진다는 지적(그 함수는 토큰만 보는 `/mcp` 도구에서만 불린다).
 
+## PR 봇 리뷰 (claude-review, CodeRabbit)
+
+- claude-review가 푸시마다 같은 Major를 냈다. 제목에 느낌표가 없다는 지적이다. `operations.md`의 느낌표의 기준이 설정에 배포 파일 묶음에서 운영자가 고친 파일을 넣고, 이 PR의 설치 안내가 자기 프록시를 쓰는 설치에 설정 이동을 요구하므로 맞는 지적이다. PR 본문이 리뷰어의 판단을 따르겠다고 적었으므로 따랐다. 제목에 느낌표를 붙이고 업그레이드 원고 `docs/release-notes/upgrade/cookie-login-and-request-checks.md`를 더했다. 같은 리뷰의 둘째 근거(서명 키가 없으면 서버가 멈춘다)는 묶음의 compose가 `migrate`를 앞세우므로 묶음에는 해당이 없지만, 서버를 직접 띄우는 설치를 위해 원고에 한 문장으로 적었다.
+- claude-review의 Nit(`main.py`가 `SQLAlchemyError`를 직접 잡는다)는 막을 것이 아니라고 리뷰어가 적었고, 다음에 손댈 때 `ensure_signing_key_present`가 도메인 예외로 올리게 하면 된다. 이번에는 고치지 않았다.
+- CodeRabbit(첫 회차) Major: 해시 대기열의 길이 한도. 앞선 PR 직전 리뷰에서 남기기로 한 것과 같고 명세 결정이라 남겼다(PR 본문 "남긴 위험"). Minor: `rotate-signing-key` 안내가 없는 재읽기를 말한다는 지적은 티켓 05가 병합되기 전의 알려진 어긋남이다(PR 본문 "남긴 위험"). Minor: 권한 표 전수 시험이 허용 줄의 5xx를 통과시킨다는 지적은 맞아서 고쳤다(`_is_denied_or_broken`이 401, 403에 5xx를 더해 센다).
+- CI의 `image` 잡이 이 PR의 시작 판정 때문에 빨강이었고, `ci.yml`을 고쳐 해결했다(위 "다시 돌린 것").
+
 ## 다음
 
 - 티켓 05(서명 키 다시 읽기)가 병합되기 전에는 `rotate-signing-key`가 찍는 "10초 안에 새 키" 안내가 거짓이다. 서버가 서명 키를 앱이 뜰 때 한 번만 읽기 때문이다. 05가 병합되면 그 문장이 맞아진다. 05보다 앞서 릴리스하면 안내를 고친다.
