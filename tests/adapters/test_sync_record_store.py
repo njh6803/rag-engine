@@ -131,3 +131,85 @@ async def test_기록이_없는_원천의_가장_최근_기록은_없음이다(e
         latest = await transaction.sync_records.latest_for_source(source.id)
 
     assert latest is None
+
+
+async def test_취소_표시는_대기와_실행_중인_기록에만_적고_먼저_적은_시각을_남긴다(
+    engine: AsyncEngine,
+) -> None:
+    unit_of_work = PostgresUnitOfWork(engine)
+    source, _group = await seed_source_and_group(unit_of_work)
+    queued = _queued(source.id)
+    running = replace(_queued(source.id), status=SyncRecordStatus.RUNNING, started_at=NOW)
+    done = replace(_queued(source.id), status=SyncRecordStatus.SUCCEEDED, finished_at=NOW)
+    async with unit_of_work.begin() as transaction:
+        for record in (queued, running, done):
+            await transaction.sync_records.add(record)
+    later = NOW + timedelta(seconds=9)
+
+    async with unit_of_work.begin() as transaction:
+        marked_queued = await transaction.sync_records.request_cancel(queued.id, NOW)
+        marked_running = await transaction.sync_records.request_cancel(running.id, NOW)
+        again = await transaction.sync_records.request_cancel(running.id, later)
+        marked_done = await transaction.sync_records.request_cancel(done.id, NOW)
+        marked_missing = await transaction.sync_records.request_cancel(new_id(), NOW)
+    async with unit_of_work.begin() as transaction:
+        untouched = await transaction.sync_records.get(done.id)
+
+    assert marked_queued == replace(queued, cancel_requested_at=NOW)
+    assert marked_running == replace(running, cancel_requested_at=NOW)
+    assert again == marked_running
+    assert marked_done is None
+    assert marked_missing is None
+    assert untouched == done
+
+
+async def test_기록을_고쳐도_그_사이_적힌_취소_표시는_지워지지_않는다(engine: AsyncEngine) -> None:
+    unit_of_work = PostgresUnitOfWork(engine)
+    source, _group = await seed_source_and_group(unit_of_work)
+    record = replace(_queued(source.id), status=SyncRecordStatus.RUNNING, started_at=NOW)
+    async with unit_of_work.begin() as transaction:
+        await transaction.sync_records.add(record)
+        stale = await transaction.sync_records.get(record.id)
+    assert stale is not None
+    async with unit_of_work.begin() as transaction:
+        await transaction.sync_records.request_cancel(record.id, NOW)
+
+    async with unit_of_work.begin() as transaction:
+        await transaction.sync_records.update(replace(stale, listed=4, added=1))
+    async with unit_of_work.begin() as transaction:
+        after = await transaction.sync_records.get(record.id)
+
+    assert after is not None
+    assert (after.listed, after.added, after.cancel_requested_at) == (4, 1, NOW)
+
+
+async def test_진행을_쓰면_수가_바뀌고_취소_표시를_돌려받는다(engine: AsyncEngine) -> None:
+    unit_of_work = PostgresUnitOfWork(engine)
+    source, _group = await seed_source_and_group(unit_of_work)
+    record = replace(_queued(source.id), status=SyncRecordStatus.RUNNING, started_at=NOW)
+    async with unit_of_work.begin() as transaction:
+        await transaction.sync_records.add(record)
+    progress = replace(
+        record,
+        listed=5,
+        processed=3,
+        added=1,
+        updated=1,
+        unchanged=1,
+        deleted=0,
+        skipped={"encrypted": 1},
+        failed={"parse_failed": 1},
+    )
+
+    async with unit_of_work.begin() as transaction:
+        before_request = await transaction.sync_records.write_progress(progress)
+        await transaction.sync_records.request_cancel(record.id, NOW)
+        after_request = await transaction.sync_records.write_progress(
+            replace(progress, processed=4)
+        )
+    async with unit_of_work.begin() as transaction:
+        stored = await transaction.sync_records.get(record.id)
+
+    assert before_request is None
+    assert after_request == NOW
+    assert stored == replace(progress, processed=4, cancel_requested_at=NOW)

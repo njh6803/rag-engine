@@ -35,6 +35,12 @@
 `GET /sources/{name}/sync-records`는 기록을 최근 것부터 `limit`와 `after`로 내고,
 `/sync-records/{record_id}`는 그 원천의 기록 하나를 낸다. 없는 기록은 404 `sync_record_not_found`다.
 
+`POST /sources/{name}/sync-records/{record_id}/cancel`은 도는 동기화 하나를 취소하고 200과 그
+기록으로 답한다. 아직 시작하지 않은 동기화는 그 자리에서 `failed`와 `sync_cancelled`가 되고, 도는
+동기화는 기록에 취소 표시(`cancel_requested_at`)만 적히며 작업자가 표시를 보고 끝낸다. 밀어 넣는
+원천은 409 `wrong_source_kind`, 지운 원천은 409 `source_deleted`, 끝났거나 시작하지 못한 동기화는
+409 `sync_not_running`이다(원천을 먼저 보고 기록을 본다).
+
 `GET /source-folders`는 원천 만들기 창이 서버 폴더를 한 단계씩 내려가며 고르는 목록이다(admin 명세
 "폴더 목록"). 폴더 경로는 질의 `path`로 받는다. 모양이 틀리면 422(`loc`은 `query`, `path`),
 가는 길의 토막이 없거나 폴더가 아니거나 링크면 404 `folder_not_found`, 읽지 못하거나 10초 안에
@@ -57,7 +63,12 @@ from rag_engine.app.delete_source import request_source_deletion
 from rag_engine.app.pull_sources import PullSources, ScheduleChange
 from rag_engine.app.restore_source import request_source_restoration, source_kind_of
 from rag_engine.app.source_folders import SourceFolders
-from rag_engine.app.sync_requests import get_sync_record, list_sync_records, request_sync
+from rag_engine.app.sync_requests import (
+    cancel_sync,
+    get_sync_record,
+    list_sync_records,
+    request_sync,
+)
 from rag_engine.domain.entities import SourceKind
 from rag_engine.domain.errors import InvalidInput
 from rag_engine.domain.ports import UnitOfWork
@@ -113,6 +124,22 @@ _SYNC_PROBLEMS: dict[int | str, dict[str, object]] = {
         "description": (
             "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 "
             "원천의 동기화가 대기 중이거나 실행 중이다(`sync_in_progress`)"
+        ),
+    },
+}
+_CANCEL_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": (
+            "그 이름의 원천이 없거나(`source_not_found`) 그 원천에 그 식별자의 동기화 기록이 "
+            "없다(`sync_record_not_found`)"
+        ),
+    },
+    409: {
+        "model": ProblemDetails,
+        "description": (
+            "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 "
+            "동기화가 이미 끝났거나 시작하지 못했다(`sync_not_running`)"
         ),
     },
 }
@@ -311,6 +338,15 @@ def build_admin_source_router(
     )
     async def sync_record(name: str, record_id: UUID) -> SyncRecordResponse:
         record = await get_sync_record(unit_of_work, name, record_id)
+        return SyncRecordResponse.of(record, name)
+
+    @router.post(
+        "/sources/{name}/sync-records/{record_id}/cancel",
+        responses=_CANCEL_PROBLEMS,
+        operation_id="cancel_sync",
+    )
+    async def cancel(name: str, record_id: UUID) -> SyncRecordResponse:
+        record = await cancel_sync(unit_of_work, name, record_id, now=datetime.now(UTC))
         return SyncRecordResponse.of(record, name)
 
     @router.post(

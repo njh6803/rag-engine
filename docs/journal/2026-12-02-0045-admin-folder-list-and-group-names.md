@@ -82,3 +82,10 @@ CLI는 끝까지 돌았고(`review_completed`, `Seat: not assigned`) 지적은 3
 - 권한 표(`src/rag_engine/server/permissions.py`)에 `list_groups`와 `list_source_folders`를 `operate`·토큰 허용 줄로 더했다. 표를 모든 경로에 대 보는 `tests/server/test_permission_table.py`가 처음에 2건 빨개졌다. 폴더 목록이 503을 냈기 때문이다. `world` 고정물이 서버를 띄울 때 `RAG_SOURCES_DIR`의 기본값 `/sources`가 이 PC에 없었다. 고정물이 빈 임시 폴더를 만들어 그 값으로 주게 고쳤다(`tests/server/conftest.py`). 경로를 더하는 티켓의 시험이 서버 폴더 설정에 기대지 않게 하려는 것이다.
 - 합친 뒤 영향받는 시험 일곱 파일(117건)과 `pyright`, `ruff`, `pnpm -C web verify`가 통과했다. 전체 시험은 커밋이 부르는 pre-commit이 갈음한다.
 - 나란히 도는 07(PR #136)이 같은 파일(`openapi.json`, `permissions.py`, `errors.py` 등)을 고친다. 07이 나중에 병합되면 07 쪽이 같은 합침과 계약 재생성을 한다. 이 브랜치는 07의 권한 표 줄을 더하지 않는다.
+
+## 07 병합 뒤(`origin/dev` 8a325b9를 한 번 더 합침)
+
+- 07(동기화 취소, #136)이 먼저 병합되어 `origin/dev`를 한 번 더 합쳤다. 글자 충돌은 `domain/errors.py`(오류 코드 주석과 개수 문장), `server/admin_source_api.py`(독스트링과 import), `tests/domain/test_errors.py`(시험 이름), `tests/server/test_openapi_contract.py`(`OPERATION_COUNT`)에서 났고 둘 다 살려 풀었다. 문제 코드는 스물아홉(`folder_not_found`와 `sync_not_running`이 더해졌다), 오퍼레이션은 33개다.
+- `openapi.json`과 화면의 API 코드는 dev 쪽 파일을 받은 뒤 `tools/export_openapi.py`와 `pnpm -C web generate:api-client`로 다시 냈다. 07의 권한 표 줄(`cancel_sync`)은 자동으로 합쳐져 있었다.
+- 07이 새로 만든 시험의 가짜 레지스트리 `tests/support/gated_connectors.py`의 `GatedRegistry`에는 이 브랜치가 포트에 더한 `list_folders`가 없어 pyright가 8건 빨갰다. 다른 가짜 레지스트리처럼 `NotImplementedError`를 올리는 `list_folders`를 더했다.
+- 합친 뒤 ruff, pyright, `lint-imports`, `pnpm -C web verify`와 영향받는 시험 일곱 파일이 통과했다. 전체 시험은 커밋이 부르는 pre-commit이 갈음한다.

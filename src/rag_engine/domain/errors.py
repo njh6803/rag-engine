@@ -1,6 +1,6 @@
 """오류 코드와 이 저장소의 예외 계층. 코드의 이름은 이 파일 한 자리에서만 정의한다.
 
-작업 코드 스물하나(`internal_error` 포함)와 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
+작업 코드 스물둘(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
 코드 둘(`judge_unavailable`, `judge_rejected`)도 여기 있지만 작업 코드가 아니라서 작업 코드의
 집합에는 들지 않고 `JUDGE_*_FAILURE_CODES`에 따로 든다. 뒤의 티켓은 이 자리의 이름만 쓰고 문자열을
 새로 짓지 않는다(명세 "수집 파이프라인과 작업", "관리 API", "MCP 도구").
@@ -54,13 +54,19 @@ class ErrorCode(StrEnum):
     # 폴더 목록이 가는 길의 토막이 없거나 폴더가 아니거나 링크일 때의 HTTP 코드(admin 명세
     # "폴더 목록").
     FOLDER_NOT_FOUND = "folder_not_found"
+    # 동기화 취소(admin 명세 "동기화 취소"). `sync_cancelled`는 HTTP 응답의 코드가 아니라 작업과
+    # 동기화 기록에 적히는 코드이고, `sync_not_running`은 끝났거나 시작하지 못한 동기화를 취소하려는
+    # 요청을 거절하는 HTTP 코드다.
+    SYNC_CANCELLED = "sync_cancelled"
+    SYNC_NOT_RUNNING = "sync_not_running"
     # 가져오는 원천의 작업 코드(source-sync 명세 "오류 코드"). 문서의 색인에는 `source_unreadable`
     # (일시 실패)과 `source_changed`(영구 실패)가 쓰이고, 동기화 작업과 동기화 기록의 실패 사유에는
     # `source_unreadable`, `nothing_accepted`, `source_path_rejected`, `connector_unavailable`,
-    # `connector_error`, `source_deleted`가 쓰인다. `source_deleted`는 Problem Details에도 쓰여
-    # 지운 원천을 고치거나 수집을 보내는 요청을 409로 거절한다. `source_unreadable`도 Problem
-    # Details에 쓰여 서버 폴더 목록이 폴더를 읽지 못한 요청을 503으로 거절한다. `source_protected`는
-    # `default`와 `upload`를 지우려는 요청을 거절한다. `source_not_deleted`,
+    # `connector_error`, `source_deleted`, `sync_cancelled`가 쓰인다. `source_deleted`는 Problem
+    # Details에도 쓰여 지운 원천을 고치거나 수집을 보내는 요청을 409로 거절한다.
+    # `source_unreadable`도 Problem Details에 쓰여 서버 폴더 목록이 폴더를 읽지 못한 요청을 503으로
+    # 거절한다. `source_protected`는 `default`와 `upload`를 지우려는 요청을 거절한다.
+    # `source_not_deleted`,
     # `source_change_in_progress`, `source_retention_expired`는 원천을 복구하거나 지우는 요청을
     # 거절하는 HTTP 코드다.
     SOURCE_UNREADABLE = "source_unreadable"
@@ -119,6 +125,7 @@ SYNC_FAILURE_CODES = frozenset(
         ErrorCode.CONNECTOR_UNAVAILABLE,
         ErrorCode.CONNECTOR_ERROR,
         ErrorCode.SOURCE_DELETED,
+        ErrorCode.SYNC_CANCELLED,
     }
 )
 
@@ -127,7 +134,7 @@ SYNC_FAILURE_CODES = frozenset(
 JUDGE_PERMANENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_REJECTED})
 JUDGE_TRANSIENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_UNAVAILABLE})
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물하나. 이 가운데
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물둘. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES
@@ -147,7 +154,7 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 스물여덟. `source_unreadable`은 작업 코드이기도 한데
+# Problem Details 의 `code`로 낼 수 있는 값 스물아홉. `source_unreadable`은 작업 코드이기도 한데
 # 폴더 목록이 부모 폴더를 읽지 못할 때 503으로 낸다.
 PROBLEM_ERROR_CODES = frozenset(
     {
@@ -171,6 +178,7 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.SOURCE_FOLDER_OVERLAP,
         ErrorCode.SYNC_IN_PROGRESS,
         ErrorCode.SYNC_RECORD_NOT_FOUND,
+        ErrorCode.SYNC_NOT_RUNNING,
         ErrorCode.SOURCE_DELETED,
         ErrorCode.SOURCE_PROTECTED,
         ErrorCode.SOURCE_NOT_DELETED,

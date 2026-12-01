@@ -27,6 +27,8 @@ RECORD_FIELDS = {
     "started_at",
     "finished_at",
     "listed",
+    "processed",
+    "cancel_requested_at",
     "added",
     "updated",
     "deleted",
@@ -88,6 +90,7 @@ def test_지금_동기화는_202와_기록_식별자와_작업_식별자를_내�
         None,
     )
     assert record["listed"] is None
+    assert (record["processed"], record["cancel_requested_at"]) == (None, None)
     assert record["skipped"] == record["not_accepted"] == record["failed"] == {}
     assert [record[key] for key in ("added", "updated", "deleted", "unchanged")] == [0, 0, 0, 0]
 
