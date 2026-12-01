@@ -44,6 +44,7 @@ from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_read
 from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
 from rag_engine.domain.ports import ConnectorRegistry, PasswordHasher, TokenStore
+from rag_engine.server.account_api import build_account_router
 from rag_engine.server.admin_api import build_admin_query_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
@@ -279,10 +280,12 @@ def assemble_app(
     auth_router = build_auth_router(
         login_runtime, unit_of_work, max_upload_mb=settings.max_upload_mb
     )
+    account_router = build_account_router(login_runtime)
     # 모든 라우터에 권한 표 검사를 건다. 경로를 찾은 뒤 라우터의 의존성 하나가 표를 본다.
     guard = [Depends(check_permission)]
     app.include_router(token_router, dependencies=guard)
     app.include_router(auth_router, dependencies=guard)
+    app.include_router(account_router, dependencies=guard)
     registry = (
         connector_registry if connector_registry is not None else EntryPointConnectorRegistry()
     )
@@ -313,6 +316,7 @@ def assemble_app(
             *app.routes,
             *token_router.routes,
             *auth_router.routes,
+            *account_router.routes,
             *admin_query_router.routes,
             *admin_document_router.routes,
             *admin_source_router.routes,

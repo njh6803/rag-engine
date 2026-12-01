@@ -27,6 +27,15 @@ class OperatorTier(StrEnum):
     ADMIN = "admin"
 
 
+class AccountState(StrEnum):
+    """계정의 상태 셋. 저장하지 않고 비밀번호 해시가 있는지와 비활성으로 바꾼 시각에서
+    낸다(`account_state`). 잠김은 상태가 아니라 활성 계정에 겹쳐 보이는 표지다."""
+
+    ACTIVE = "active"
+    DISABLED = "disabled"
+    PASSWORD_UNSET = "password_unset"
+
+
 class LoginEventKind(StrEnum):
     """로그인 기록의 일의 종류 열넷(명세 "로그인 기록")."""
 
@@ -57,6 +66,31 @@ class OperatorAccount:
     failed_attempts: int
     locked_until: datetime | None
     created_at: datetime
+
+
+def account_state(account: OperatorAccount) -> AccountState:
+    """비활성으로 바꾼 계정은 비밀번호 해시가 없어도 비활성이다."""
+    if account.disabled_at is not None:
+        return AccountState.DISABLED
+    if account.password_hash is None:
+        return AccountState.PASSWORD_UNSET
+    return AccountState.ACTIVE
+
+
+@dataclass(frozen=True, slots=True)
+class PasswordLink:
+    """비밀번호 링크 한 줄. 토큰 원문은 저장하지 않고 SHA-256 해시만 둔다. 쓰였거나(`used_at`),
+    못 쓰게 했거나(`revoked_at`), 기한(`expires_at`)이 지났으면 쓸 수 없다."""
+
+    token_hash: str
+    account_name: str
+    created_at: datetime
+    expires_at: datetime
+    used_at: datetime | None
+    revoked_at: datetime | None
+
+    def is_usable(self, now: datetime) -> bool:
+        return self.used_at is None and self.revoked_at is None and now < self.expires_at
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +175,9 @@ class PasswordRuleViolation(ValueError):
 
 
 ACCOUNT_NAME_PATTERN: Final = re.compile(r"[a-z0-9][a-z0-9._-]{2,31}")
+# 비밀번호 링크를 쓸 수 있는 시간. 링크를 만든 때부터 센다(명세 "비밀번호 링크와 내 비밀번호
+# 바꾸기").
+PASSWORD_LINK_LIFETIME: Final = timedelta(hours=24)
 PASSWORD_MIN_LENGTH: Final = 8
 PASSWORD_MAX_LENGTH: Final = 128
 

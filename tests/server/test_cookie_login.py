@@ -465,11 +465,11 @@ def test_출처_검사는_경로를_찾기_전에_걸고_공개_경로_밖은_�
     foreign = {"Sec-Fetch-Site": "cross-site"}
 
     cross_site = httpx.get(missing, headers=foreign)
-    # 링크로 비밀번호 정하기의 경로는 아직 없지만 공개 경로라 자격 없이 지나 404다.
-    unbuilt = httpx.post(world.server.base_url + "/api/v1/auth/set-password")
+    # 링크로 비밀번호 정하기는 공개 경로라 자격 없이 지나고, 본문이 없으니 형식 검사에서 422다.
+    public = httpx.post(world.server.base_url + "/api/v1/auth/set-password")
 
     assert cross_site.status_code == 403
-    assert unbuilt.status_code == 404
+    assert public.status_code == 422
 
 
 def test_짧은_JWT는_수명이_지나면_401이고_고친_것도_401이다(world: World) -> None:

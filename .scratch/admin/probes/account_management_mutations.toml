@@ -1,0 +1,241 @@
+# admin 06(계정 관리, 비밀번호 링크, 내 비밀번호 바꾸기)이 더한 시험이 정말 그 동작을 재는지 코드를
+# 깨뜨려 빨강을 본다. 이 티켓의 시험은 경로를 잇기 전에 먼저 썼지만 그때의 빨강은 경로가 없어서였다.
+# 그래서 주요 규칙(링크, 로그인 끊기, 잠금, 권한, 목록 차례, 요청 로그)을 일부러 깨뜨려 그 규칙을
+# 보는 시험이 따로 있는지 잰다. 모든 규칙을 덮지는 않는다(예: 409 `account_disabled`의 코드 글자,
+# 기록의 행위자 칸, 새 비밀번호 규칙을 틀린 횟수보다 먼저 보는 차례는 변이로 재지 않았다).
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/admin/probes/account_management_mutations.toml
+
+[[mutation]]
+name = "링크 토큰을 해시 없이 그대로 저장한다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/accounts.py"
+old = '''    return hashlib.sha256(raw.encode()).hexdigest()'''
+new = '''    return raw'''
+
+[[mutation]]
+name = "링크를 다시 만들어도 앞의 링크를 못 쓰게 하지 않는다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/accounts.py"
+old = '''        await operators.revoke_unused_links_of(name, now)
+        created = await _add_link(operators, name, now)'''
+new = '''        created = await _add_link(operators, name, now)'''
+
+[[mutation]]
+name = "비활성으로 바꿔도 쓰지 않은 링크를 그대로 둔다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/accounts.py"
+old = '''        await operators.revoke_unused_links_of(name, now)
+        await operators.end_logins_of(name, now)'''
+new = '''        await operators.end_logins_of(name, now)'''
+
+[[mutation]]
+name = "비활성으로 바꿔도 그 계정의 로그인을 끊지 않는다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/accounts.py"
+old = '''        await operators.revoke_unused_links_of(name, now)
+        await operators.end_logins_of(name, now)'''
+new = '''        await operators.revoke_unused_links_of(name, now)'''
+
+[[mutation]]
+name = "시스템 관리자의 계정도 비활성으로 바꾼다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/accounts.py"
+old = '''        if account.tier is OperatorTier.SYSTEM_ADMIN:
+            raise _protected()
+        if account.disabled_at is not None:
+            return
+        now = services.clock()
+        await operators.set_disabled_at(name, now)'''
+new = '''        if account.disabled_at is not None:
+            return
+        now = services.clock()
+        await operators.set_disabled_at(name, now)'''
+
+[[mutation]]
+name = "잠기지 않은 계정의 잠금 풀기도 기록에 남긴다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/accounts.py"
+old = '''        if account.failed_attempts == 0 and account.locked_until is None:
+            return
+'''
+new = ''''''
+
+[[mutation]]
+name = "링크의 기한을 24시간에서 열흘로 늘린다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/operators.py"
+old = '''PASSWORD_LINK_LIFETIME: Final = timedelta(hours=24)'''
+new = '''PASSWORD_LINK_LIFETIME: Final = timedelta(days=10)'''
+
+[[mutation]]
+name = "기한의 시각 자체에도 링크를 쓸 수 있게 한다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/operators.py"
+old = '''and now < self.expires_at'''
+new = '''and now <= self.expires_at'''
+
+[[mutation]]
+name = "링크를 쓴 뒤에도 쓴 것으로 적지 않는다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/passwords.py"
+old = '''        await operators.mark_password_link_used(token_hash, now)
+'''
+new = ''''''
+
+[[mutation]]
+name = "링크로 비밀번호를 정해도 그 계정의 로그인을 끊지 않는다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/passwords.py"
+old = '''        await operators.end_logins_of(account.name, now)
+'''
+new = ''''''
+
+[[mutation]]
+name = "저장 전에 잠근 링크를 다시 판정하지 않는다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/passwords.py"
+old = '''            or locked_link is None
+            or not locked_link.is_usable(now)
+        ):'''
+new = '''            or locked_link is None
+        ):'''
+
+[[mutation]]
+name = "지금 비밀번호를 견주기 전에 틀린 횟수를 세지 않는다"
+tests = ["tests/server/test_password_change.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/passwords.py"
+old = '''        await operators.set_failures(name, attempts, None if duration is None else now + duration)
+'''
+new = ''''''
+
+[[mutation]]
+name = "잠긴 계정의 비밀번호 바꾸기를 막지 않는다"
+tests = ["tests/server/test_password_change.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/passwords.py"
+old = '''        if account.locked_until is not None and account.locked_until > now:
+            raise RequestError('''
+new = '''        if False:
+            raise RequestError('''
+
+[[mutation]]
+name = "비밀번호를 바꾸면 바꾼 브라우저의 로그인까지 끊는다"
+tests = ["tests/server/test_password_change.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/passwords.py"
+old = '''        await operators.end_other_logins_of(name, session_id, now)'''
+new = '''        await operators.end_logins_of(name, now)'''
+
+[[mutation]]
+name = "비밀번호를 바꿔도 다른 로그인을 끊지 않는다"
+tests = ["tests/server/test_password_change.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/passwords.py"
+old = '''        await operators.end_other_logins_of(name, session_id, now)
+'''
+new = ''''''
+
+[[mutation]]
+name = "견주는 사이 해시가 바뀐 것을 저장 때 다시 보지 않는다"
+tests = ["tests/server/test_password_change.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/passwords.py"
+old = '''        if account.password_hash != compared_hash:
+            raise _wrong_current_password()
+'''
+new = ''''''
+
+[[mutation]]
+name = "계정 관리 경로를 인증 토큰에도 연다"
+tests = ["tests/server/test_accounts_api.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''_MANAGE_ACCOUNTS_COOKIE: Final = Permission(CookieAccess.MANAGE_ACCOUNTS, token=False)'''
+new = '''_MANAGE_ACCOUNTS_COOKIE: Final = Permission(CookieAccess.MANAGE_ACCOUNTS, token=True)'''
+
+[[mutation]]
+name = "요청 로그의 경로 목록에서 계정 라우터를 뺀다"
+tests = ["tests/server/test_request_logging.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/app.py"
+old = '''            *account_router.routes,
+'''
+new = ''''''
+
+[[mutation]]
+name = "계정 목록에서 시스템 관리자를 먼저 두지 않는다"
+tests = ["tests/adapters/test_operator_store_accounts.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/operator_store.py"
+old = '''            (accounts.c.tier != OperatorTier.SYSTEM_ADMIN.value), sa.collate(accounts.c.name, "C")'''
+new = '''            sa.collate(accounts.c.name, "C")'''

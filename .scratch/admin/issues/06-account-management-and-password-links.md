@@ -4,7 +4,7 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 경로 일곱을 더한다. `list_accounts`, `create_account`, `create_password_link`, `set_account_active`, `unlock_account`, `set_password_by_link`, `change_my_password`다. 본문, 성공, 오류는 명세 "로그인과 계정의 경로" 표와 "계정 관리", "비밀번호 링크와 내 비밀번호 바꾸기"대로다. 계정 다섯은 권한 표에 `manage_accounts`, 링크로 비밀번호 정하기는 로그인 없이 여는 줄, 내 비밀번호 바꾸기는 로그인만 필요한 줄로 더하고 셋 모두 토큰 요청은 403이다. 새 접두사(`/api/v1/accounts`)의 라우터를 요청 로그가 경로의 틀을 찾는 목록에 더한다(`.claude/rules/server.md`, 명세 "로그"). 빠뜨리면 계정 이름이 든 경로가 틀 없이 적힌다.
 - [ ] 비밀번호 링크의 토큰은 32바이트 난수를 URL에 쓰는 base64로 적고 서버에는 SHA-256 해시와 계정, 만든 시각, 기한(24시간), 쓴 시각, 못 쓰게 한 시각만 둔다. 다시 만들면 앞 링크를 못 쓰게 하고, 계정을 비활성으로 바꾸면 그 계정의 쓰지 않은 링크를 못 쓰게 한다(명세 "비밀번호 링크와 내 비밀번호 바꾸기").

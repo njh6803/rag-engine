@@ -79,6 +79,12 @@ SPEC_PROBLEM_CODES = {
     "document_not_deleted",
     "folder_not_found",
     "source_unreadable",
+    "account_not_found",
+    "account_already_exists",
+    "account_protected",
+    "account_disabled",
+    "account_locked",
+    "link_unusable",
 }
 
 # 도구 오류의 코드(명세 "MCP 도구").
@@ -95,7 +101,7 @@ def test_작업_코드_스물둘이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_스물아홉이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_서른다섯이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 
