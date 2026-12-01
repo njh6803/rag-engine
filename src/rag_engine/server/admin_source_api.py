@@ -144,7 +144,9 @@ def build_admin_source_router(
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
-    @router.post("/sources", status_code=201, responses=_CREATE_PROBLEMS)
+    @router.post(
+        "/sources", status_code=201, responses=_CREATE_PROBLEMS, operation_id="create_source"
+    )
     async def create(body: CreateSourceRequest) -> SourceResponse:
         now = datetime.now(UTC)
         if isinstance(body, CreatePullSourceRequest):
@@ -161,23 +163,30 @@ def build_admin_source_router(
             report = await create_push_source(unit_of_work, body.name, now=now)
         return SourceResponse.of(report)
 
-    @router.get("/sources")
+    @router.get("/sources", operation_id="list_sources")
     async def sources(*, include_deleted: bool = False) -> SourceListResponse:
         found = await list_source_reports(unit_of_work, include_deleted=include_deleted)
         return SourceListResponse(sources=[SourceResponse.of(report) for report in found])
 
-    @router.get("/sources/{name}", responses=_NOT_FOUND)
+    @router.get("/sources/{name}", responses=_NOT_FOUND, operation_id="get_source")
     async def source(name: str) -> SourceResponse:
         return SourceResponse.of(await get_source_report(unit_of_work, name))
 
-    @router.delete("/sources/{name}", status_code=202, responses=_DELETE_PROBLEMS)
+    @router.delete(
+        "/sources/{name}", status_code=202, responses=_DELETE_PROBLEMS, operation_id="delete_source"
+    )
     async def delete(name: str, request: Request) -> SourceDeletionResponse:
         requested = await request_source_deletion(
             unit_of_work, name, request_id=request_id_of(request.scope), now=datetime.now(UTC)
         )
         return SourceDeletionResponse.of(requested)
 
-    @router.post("/sources/{name}/restore", status_code=202, responses=_RESTORE_PROBLEMS)
+    @router.post(
+        "/sources/{name}/restore",
+        status_code=202,
+        responses=_RESTORE_PROBLEMS,
+        operation_id="restore_source",
+    )
     async def restore(name: str, request: Request) -> SourceRestorationResponse:
         request_id = request_id_of(request.scope)
         now = datetime.now(UTC)
@@ -191,7 +200,7 @@ def build_admin_source_router(
         )
         return SourceRestorationResponse.of_push(requested)
 
-    @router.patch("/sources/{name}", responses=_PULL_ONLY_PROBLEMS)
+    @router.patch("/sources/{name}", responses=_PULL_ONLY_PROBLEMS, operation_id="update_source")
     async def update(name: str, body: UpdateSourceRequest) -> SourceResponse:
         report = await pull_sources.update(
             name,
@@ -202,11 +211,18 @@ def build_admin_source_router(
         )
         return SourceResponse.of(report)
 
-    @router.post("/sources/{name}/check", responses=_PULL_ONLY_PROBLEMS)
+    @router.post(
+        "/sources/{name}/check", responses=_PULL_ONLY_PROBLEMS, operation_id="check_source"
+    )
     async def check(name: str) -> ConnectionCheckResponse:
         return ConnectionCheckResponse.of(await pull_sources.check(name))
 
-    @router.post("/sources/{name}/sync", status_code=202, responses=_SYNC_PROBLEMS)
+    @router.post(
+        "/sources/{name}/sync",
+        status_code=202,
+        responses=_SYNC_PROBLEMS,
+        operation_id="sync_source",
+    )
     async def sync(
         name: str, request: Request, body: SyncRequest | None = None
     ) -> SyncRequestedResponse:
@@ -221,7 +237,9 @@ def build_admin_source_router(
         )
         return SyncRequestedResponse.of(requested)
 
-    @router.get("/sources/{name}/sync-records", responses=_NOT_FOUND)
+    @router.get(
+        "/sources/{name}/sync-records", responses=_NOT_FOUND, operation_id="list_sync_records"
+    )
     async def sync_records(
         name: str, limit: Limit = DEFAULT_LIMIT, after: After = None
     ) -> SyncRecordListResponse:
@@ -230,17 +248,25 @@ def build_admin_source_router(
             sync_records=[SyncRecordResponse.of(record, name) for record in found]
         )
 
-    @router.get("/sources/{name}/sync-records/{record_id}", responses=_RECORD_NOT_FOUND)
+    @router.get(
+        "/sources/{name}/sync-records/{record_id}",
+        responses=_RECORD_NOT_FOUND,
+        operation_id="get_sync_record",
+    )
     async def sync_record(name: str, record_id: UUID) -> SyncRecordResponse:
         record = await get_sync_record(unit_of_work, name, record_id)
         return SyncRecordResponse.of(record, name)
 
-    @router.post("/sources/{name}/pause", responses=_PULL_ONLY_PROBLEMS)
+    @router.post(
+        "/sources/{name}/pause", responses=_PULL_ONLY_PROBLEMS, operation_id="pause_source"
+    )
     async def pause(name: str) -> SourceResponse:
         report = await pull_sources.set_paused(name, paused=True, now=datetime.now(UTC))
         return SourceResponse.of(report)
 
-    @router.post("/sources/{name}/resume", responses=_PULL_ONLY_PROBLEMS)
+    @router.post(
+        "/sources/{name}/resume", responses=_PULL_ONLY_PROBLEMS, operation_id="resume_source"
+    )
     async def resume(name: str) -> SourceResponse:
         report = await pull_sources.set_paused(name, paused=False, now=datetime.now(UTC))
         return SourceResponse.of(report)

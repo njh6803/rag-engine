@@ -1,0 +1,75 @@
+// 생성 API 코드의 타입 테스트. tsc 가 판정한다(`pnpm run typecheck`). 서버가 경로나 오퍼레이션 이름을 바꾸고
+// 계약 파일과 생성물을 다시 만들면 아래 목록이 어긋나 화면의 타입 검사가 컴파일에서 실패한다. 고칠 자리가
+// 컴파일러 앞에 선다(admin 02, 명세 스토리 65). 서버에 경로를 더하는 티켓은 이 목록에 줄을 함께 더한다.
+
+import { expectTypeOf } from "vitest";
+import type { components, operations, paths } from "./index";
+
+// 오퍼레이션 이름은 사람이 정한 `operation_id` 다. 함수 이름을 고쳐도 이 이름은 그대로여야 한다.
+expectTypeOf<keyof operations>().toEqualTypeOf<
+  | "get_health"
+  | "list_tokens"
+  | "create_token"
+  | "delete_token"
+  | "get_job"
+  | "list_jobs"
+  | "get_document"
+  | "list_documents"
+  | "restore_document"
+  | "create_source"
+  | "list_sources"
+  | "get_source"
+  | "delete_source"
+  | "update_source"
+  | "restore_source"
+  | "check_source"
+  | "sync_source"
+  | "list_sync_records"
+  | "get_sync_record"
+  | "pause_source"
+  | "resume_source"
+  | "list_knowledge_bases"
+  | "get_knowledge_base"
+  | "reindex_knowledge_base"
+  | "ingest_document"
+  | "delete_ingested_document"
+>();
+
+expectTypeOf<keyof paths>().toEqualTypeOf<
+  | "/health"
+  | "/api/v1/admin/tokens"
+  | "/api/v1/admin/tokens/{token_id}"
+  | "/api/v1/admin/jobs/{job_id}"
+  | "/api/v1/admin/jobs"
+  | "/api/v1/admin/documents/{document_id}"
+  | "/api/v1/admin/documents"
+  | "/api/v1/admin/documents/{document_id}/restore"
+  | "/api/v1/admin/sources"
+  | "/api/v1/admin/sources/{name}"
+  | "/api/v1/admin/sources/{name}/restore"
+  | "/api/v1/admin/sources/{name}/check"
+  | "/api/v1/admin/sources/{name}/sync"
+  | "/api/v1/admin/sources/{name}/sync-records"
+  | "/api/v1/admin/sources/{name}/sync-records/{record_id}"
+  | "/api/v1/admin/sources/{name}/pause"
+  | "/api/v1/admin/sources/{name}/resume"
+  | "/api/v1/admin/knowledge-bases"
+  | "/api/v1/admin/knowledge-bases/{name}"
+  | "/api/v1/admin/knowledge-bases/{name}/reindex"
+  | "/api/v1/ingest/documents"
+>();
+
+// 서버가 응답의 칸 이름을 바꾸면 화면이 읽는 자리에서 컴파일이 실패한다. 칸 하나를 골라 이름을 고정한다.
+// 칸의 값 모양까지 고정하지 않는다. 그 모양은 생성물이 그대로 따라가고 화면이 읽는 자리가 판정한다.
+expectTypeOf<keyof components["schemas"]["IssuedTokenResponse"]>().toEqualTypeOf<
+  "id" | "name" | "role" | "knowledge_bases" | "expires_at" | "created_at" | "token"
+>();
+expectTypeOf<keyof components["schemas"]["TokenListResponse"]>().toEqualTypeOf<"tokens">();
+
+// 요청 본문의 기본값이 있는 칸은 보내지 않아도 된다. 서버는 `{"reread": true}` 하나만 받는다.
+expectTypeOf<{ reread: true }>().toExtend<components["schemas"]["SyncRequest"]>();
+expectTypeOf<Record<string, never>>().toExtend<components["schemas"]["SyncRequest"]>();
+
+// 업로드의 파일 칸은 브라우저가 고른 `File`(`Blob`)을 받는다. 글자가 아니다.
+expectTypeOf<File>().toExtend<components["schemas"]["Body_ingest_document"]["file"]>();
+expectTypeOf<string>().not.toExtend<components["schemas"]["Body_ingest_document"]["file"]>();

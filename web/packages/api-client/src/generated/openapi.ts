@@ -1,0 +1,2377 @@
+// 생성물이다. 손으로 고치지 않는다. 루트 openapi.json 에서 `pnpm -C web run generate:api-client` 로 만든다.
+// openapi-typescript 의 출력 그대로다(web/tools/generate-api-client.ts).
+
+export interface paths {
+  "/health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Health */
+    get: operations["get_health"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/tokens": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List All */
+    get: operations["list_tokens"];
+    put?: never;
+    /** Issue */
+    post: operations["create_token"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/tokens/{token_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke */
+    delete: operations["delete_token"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/jobs/{job_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Job */
+    get: operations["get_job"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Jobs */
+    get: operations["list_jobs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/documents/{document_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Document */
+    get: operations["get_document"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/documents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Documents */
+    get: operations["list_documents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/documents/{document_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore */
+    post: operations["restore_document"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/sources": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sources */
+    get: operations["list_sources"];
+    put?: never;
+    /** Create */
+    post: operations["create_source"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/sources/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Source */
+    get: operations["get_source"];
+    put?: never;
+    post?: never;
+    /** Delete */
+    delete: operations["delete_source"];
+    options?: never;
+    head?: never;
+    /** Update */
+    patch: operations["update_source"];
+    trace?: never;
+  };
+  "/api/v1/admin/sources/{name}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore */
+    post: operations["restore_source"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/sources/{name}/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check */
+    post: operations["check_source"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/sources/{name}/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sync */
+    post: operations["sync_source"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/sources/{name}/sync-records": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sync Records */
+    get: operations["list_sync_records"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/sources/{name}/sync-records/{record_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sync Record */
+    get: operations["get_sync_record"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/sources/{name}/pause": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pause */
+    post: operations["pause_source"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/sources/{name}/resume": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resume */
+    post: operations["resume_source"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/knowledge-bases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Knowledge Bases */
+    get: operations["list_knowledge_bases"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/knowledge-bases/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Knowledge Base */
+    get: operations["get_knowledge_base"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/knowledge-bases/{name}/reindex": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reindex */
+    post: operations["reindex_knowledge_base"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/ingest/documents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ingest */
+    post: operations["ingest_document"];
+    /** Delete */
+    delete: operations["delete_ingested_document"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+  schemas: {
+    /** Body_ingest_document */
+    Body_ingest_document: {
+      /**
+       * File
+       * @description 문서 파일(PDF, DOCX, HWPX)
+       */
+      file: Blob;
+    } & components["schemas"]["IngestFields"];
+    /**
+     * BuildProgressResponse
+     * @description 건설 중인 판의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에 든
+     *     문서는 건설 중인 판에 색인 상태가 없어 세지 않는다.
+     */
+    BuildProgressResponse: {
+      /**
+       * Index Version Id
+       * Format: uuid
+       */
+      index_version_id: string;
+      /** Total */
+      total: number;
+      /** Pending */
+      pending: number;
+      /** Indexed */
+      indexed: number;
+      /** Failed */
+      failed: number;
+    };
+    /** ChunkingResponse */
+    ChunkingResponse: {
+      /** Strategy */
+      strategy: string;
+      /** Max Tokens */
+      max_tokens: number;
+      /** Overlap Tokens */
+      overlap_tokens: number;
+    };
+    /**
+     * ConnectionCheckCode
+     * @description 연결 확인이 실패했을 때 응답이 싣는 코드 넷(source-sync 명세 "관리 API").
+     * @enum {string}
+     */
+    ConnectionCheckCode:
+      "source_unreadable" | "source_path_rejected" | "connector_unavailable" | "connector_error";
+    /** ConnectionCheckResponse */
+    ConnectionCheckResponse: {
+      /**
+       * Ok
+       * @description 원천을 읽을 수 있으면 참
+       */
+      ok: boolean;
+      /** @description 읽을 수 없을 때의 까닭. 읽을 수 있으면 null */
+      code: components["schemas"]["ConnectionCheckCode"] | null;
+    };
+    /**
+     * CreatePullSourceRequest
+     * @description 가져오는 원천을 만드는 본문. `schedule`은 다섯 칸 cron 표현식이고 적지 않으면 일정이 없다.
+     */
+    CreatePullSourceRequest: {
+      name: components["schemas"]["SourceName"];
+      /**
+       * @description 원천의 갈래. 가져오는 원천 (enum property replaced by openapi-typescript)
+       * @enum {string}
+       */
+      kind: "pull";
+      /**
+       * Connector
+       * @description 커넥터 이름. 서버 경로 원천은 `server_path`
+       */
+      connector: string;
+      /**
+       * Config
+       * @description 커넥터 설정(JSON 객체). 비밀 값을 넣지 않는다. 서버 경로 원천은 `folder` 하나
+       */
+      config: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /**
+       * Group
+       * @description 문서가 드는 그룹 이름. 적지 않으면 기본 그룹
+       */
+      group?: string | null;
+      /**
+       * Exclude Patterns
+       * @description 이 패턴에 맞는 키는 동기화에서 거른다
+       */
+      exclude_patterns?: string[];
+      /**
+       * Schedule
+       * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식(예: `0 2 * * *`). 시각은 서버 설정의 시간대(`RAG_SCHEDULE_TIMEZONE`)로 읽는다
+       */
+      schedule?: string | null;
+    };
+    /**
+     * CreatePushSourceRequest
+     * @description 밀어 넣는 원천을 만드는 본문. 받는 칸은 `name`과 `kind` 둘이므로 그 밖의 칸은 모두 422다.
+     */
+    CreatePushSourceRequest: {
+      name: components["schemas"]["SourceName"];
+      /**
+       * @description 원천의 갈래. 밀어 넣는 원천 (enum property replaced by openapi-typescript)
+       * @enum {string}
+       */
+      kind: "push";
+    };
+    /** DocumentCountsResponse */
+    DocumentCountsResponse: {
+      /**
+       * Total
+       * @description 지워지지 않은 문서 모두
+       */
+      total: number;
+      /**
+       * Failed
+       * @description 그 가운데 문서 상태가 `failed`인 문서
+       */
+      failed: number;
+      /**
+       * Skipped
+       * @description 그 가운데 문서 상태가 `skipped`인 문서
+       */
+      skipped: number;
+    };
+    /** DocumentListResponse */
+    DocumentListResponse: {
+      /** Documents */
+      documents: components["schemas"]["DocumentResponse"][];
+    };
+    /** DocumentResponse */
+    DocumentResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Key */
+      key: string;
+      /** Title */
+      title: string;
+      /** Source */
+      source: string;
+      /** Group */
+      group: string;
+      /** Mime */
+      mime: string;
+      /** Size Bytes */
+      size_bytes: number;
+      /** @description 지운 문서는 `deleted`다 */
+      status: components["schemas"]["DocumentState"];
+      /** @description 파싱이 영구 실패한 문서의 오류 코드 */
+      error_code: components["schemas"]["ErrorCode"] | null;
+      /** @description 문서를 건너뛴 까닭(`encrypted`, `no_text`). 건너뛴 문서에만 있다. 건너뛴 문서를 지우면 상태가 `deleted`로 보여도 까닭은 남는다 */
+      skip_reason: components["schemas"]["SkipReason"] | null;
+      /** Metadata */
+      metadata: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      updated_at: components["schemas"]["UtcTime"];
+      created_at: components["schemas"]["UtcTime"];
+      deleted_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Indexes
+       * @description 지식베이스 이름 순이고 한 지식베이스 안에서는 현재 판이 먼저다. 지운 문서는 비어 있다
+       */
+      indexes: components["schemas"]["IndexStatusResponse"][];
+    };
+    /**
+     * DocumentRestoredResponse
+     * @description 문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 판이 있어 색인 작업을 넣었으면
+     *     그 작업의 식별자다(`GET /jobs/{id}`로 본다).
+     */
+    DocumentRestoredResponse: {
+      document: components["schemas"]["DocumentResponse"];
+      /**
+       * Job Id
+       * @description 넣은 색인 작업의 ID. 넣지 않았으면 null
+       */
+      job_id: string | null;
+    };
+    /**
+     * DocumentState
+     * @description 관리 조회가 문서에 붙이는 상태 다섯(받음, 파싱됨, 실패, 건너뜀, 삭제됨). 지운 문서는 행의
+     *     `status`와 상관없이 `deleted`다.
+     * @enum {string}
+     */
+    DocumentState: "received" | "parsed" | "failed" | "skipped" | "deleted";
+    /**
+     * ErrorCode
+     * @enum {string}
+     */
+    ErrorCode:
+      | "parse_timeout"
+      | "parse_memory_exceeded"
+      | "parse_failed"
+      | "too_many_pages"
+      | "document_too_large"
+      | "compressed_too_large"
+      | "encrypted_document"
+      | "embedding_rejected"
+      | "embedding_dimension_mismatch"
+      | "embedding_unavailable"
+      | "database_unavailable"
+      | "blob_store_error"
+      | "internal_error"
+      | "worker_lost"
+      | "unauthenticated"
+      | "token_expired"
+      | "forbidden"
+      | "validation_error"
+      | "document_not_found"
+      | "knowledge_base_not_found"
+      | "group_not_found"
+      | "job_not_found"
+      | "token_not_found"
+      | "upload_too_large"
+      | "unsupported_media_type"
+      | "reindex_in_progress"
+      | "search_unavailable"
+      | "invalid_argument"
+      | "source_not_found"
+      | "source_already_exists"
+      | "wrong_source_kind"
+      | "source_folder_overlap"
+      | "sync_in_progress"
+      | "sync_record_not_found"
+      | "source_unreadable"
+      | "source_changed"
+      | "nothing_accepted"
+      | "source_path_rejected"
+      | "connector_unavailable"
+      | "connector_error"
+      | "source_deleted"
+      | "source_protected"
+      | "source_not_deleted"
+      | "source_change_in_progress"
+      | "source_retention_expired"
+      | "document_not_deleted"
+      | "judge_unavailable"
+      | "judge_rejected";
+    /** HTTPValidationError */
+    HTTPValidationError: {
+      /** Detail */
+      detail?: components["schemas"]["ValidationError"][];
+    };
+    /**
+     * IndexStateStatus
+     * @enum {string}
+     */
+    IndexStateStatus: "pending" | "indexed" | "failed";
+    /**
+     * IndexStatusResponse
+     * @description 문서가 지식베이스 하나의 살아 있는 판 하나에 반영된 모양.
+     */
+    IndexStatusResponse: {
+      /**
+       * Knowledge Base
+       * @description 지식베이스 이름
+       */
+      knowledge_base: string;
+      /** @description `current`(현재 판)나 `building`(건설 중인 판) */
+      index_version: components["schemas"]["IndexVersionStatus"];
+      /** @description 그 판에 색인 상태 행이 없으면 null */
+      status: components["schemas"]["IndexStateStatus"] | null;
+      /**
+       * Chunk Count
+       * @description 그 판에 든 그 문서의 조각 수
+       */
+      chunk_count: number;
+      /** @description 색인이 실패했을 때의 오류 코드 */
+      error_code: components["schemas"]["ErrorCode"] | null;
+    };
+    /**
+     * IndexVersionResponse
+     * @description 색인 판. 요소 넷은 스키마 판, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 판이다.
+     */
+    IndexVersionResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      status: components["schemas"]["IndexVersionStatus"];
+      /** Schema Version */
+      schema_version: number;
+      /** Embedding Endpoint */
+      embedding_endpoint: string;
+      /** Embedding Model */
+      embedding_model: string;
+      /** Embedding Dimensions */
+      embedding_dimensions: number;
+      chunking: components["schemas"]["ChunkingResponse"];
+      /** Chunking Hash */
+      chunking_hash: string;
+      /** Tokenizer Version */
+      tokenizer_version: string;
+      created_at: components["schemas"]["UtcTime"];
+      retired_at: components["schemas"]["UtcTime"] | null;
+    };
+    /**
+     * IndexVersionStatus
+     * @description 색인 판의 상태. 현재 판과 건설 중인 판을 합쳐 살아 있는 판이라 부른다(GLOSSARY.md).
+     * @enum {string}
+     */
+    IndexVersionStatus: "building" | "current" | "retired";
+    /**
+     * IngestAction
+     * @description 수집이 문서에 한 일. `unchanged`만 200이고 나머지 넷은 202다.
+     * @enum {string}
+     */
+    IngestAction: "created" | "updated" | "unchanged" | "restored" | "requeued";
+    /**
+     * IngestFields
+     * @description `POST /api/v1/ingest/documents`의 폼 칸(파일 제외).
+     */
+    IngestFields: {
+      /**
+       * Key
+       * @description 원천 안의 문서 키. 없으면 파일 이름이다
+       */
+      key?: string | null;
+      /** @description 문서를 넣을 밀어 넣는 원천의 이름. 없으면 `default`다 */
+      source?: components["schemas"]["SourceName"] | null;
+      /**
+       * Group
+       * @description 그룹 이름. 없으면 기본 그룹이다
+       */
+      group?: string | null;
+      /**
+       * Metadata
+       * @description 문서의 메타데이터(JSON 객체 문자열로 받는다)
+       */
+      metadata?: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /**
+       * Updated At
+       * @description 문서의 갱신일(ISO 8601, 오프셋 포함). 없으면 수집 시각이다
+       */
+      updated_at?: string | null;
+    };
+    /**
+     * IngestResponse
+     * @description 수집 응답. `job_id`는 작업이 없으면 null이다.
+     *
+     *     작업이 없는 경우는 `unchanged`와, 보관 조각이 대상 판을 모두 채운 `restored`와, 조각이 없는
+     *     건너뜀 문서의 `restored`다.
+     */
+    IngestResponse: {
+      /** @description 수집이 문서에 한 일 */
+      action: components["schemas"]["IngestAction"];
+      /**
+       * Document Id
+       * Format: uuid
+       * @description 문서의 식별자(UUIDv7)
+       */
+      document_id: string;
+      /**
+       * Job Id
+       * @description 넣은 작업의 식별자. 작업이 없으면 null
+       */
+      job_id: string | null;
+    };
+    /** IssueTokenRequest */
+    IssueTokenRequest: {
+      /**
+       * Name
+       * @description 토큰의 이름
+       */
+      name: string;
+      /** @description `admin`은 REST와 MCP 전부, `reader`는 MCP만 */
+      role: components["schemas"]["TokenRole"];
+      /**
+       * Knowledge Bases
+       * @description `reader`가 볼 지식베이스 이름. 비면 전부. `admin`에는 줄 수 없다
+       */
+      knowledge_bases?: string[];
+      /**
+       * Expires At
+       * @description 만료 시각(오프셋이 붙은 ISO 8601). 지난 시각이면 422
+       */
+      expires_at?: string | null;
+    };
+    /** IssuedTokenResponse */
+    IssuedTokenResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      role: components["schemas"]["TokenRole"];
+      /** Knowledge Bases */
+      knowledge_bases: string[];
+      /** Expires At */
+      expires_at: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Token
+       * @description 토큰 원문. 이 응답에만 나오고 다시 볼 수 없다
+       */
+      token: string;
+    };
+    /**
+     * JobDetailResponse
+     * @description 작업 행과 그 문서의 결과. 수집이 끝났는지는 작업의 상태가 아니라 문서의 상태와 색인 상태,
+     *     그리고 `active_jobs_remain`으로 본다.
+     */
+    JobDetailResponse: {
+      job: components["schemas"]["JobResponse"];
+      document: components["schemas"]["DocumentResponse"] | null;
+      /**
+       * Active Jobs Remain
+       * @description 같은 문서에 대기·실행 중인 작업이 남았는지(이 작업 자신이 그렇다면 참)
+       */
+      active_jobs_remain: boolean;
+    };
+    /**
+     * JobKind
+     * @description 작업의 종류 다섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+     *     `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)은 둘 다 가리키지 않는다.
+     *     색인 작업이 아닌 넷은 `NON_INDEX_JOB_KINDS`다.
+     * @enum {string}
+     */
+    JobKind: "index_document" | "sync_source" | "delete_source" | "restore_source" | "cleanup";
+    /** JobListResponse */
+    JobListResponse: {
+      /** Jobs */
+      jobs: components["schemas"]["JobResponse"][];
+    };
+    /** JobResponse */
+    JobResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      kind: components["schemas"]["JobKind"];
+      /**
+       * Document Id
+       * @description 색인 작업만 문서를 가리킨다
+       */
+      document_id: string | null;
+      /**
+       * Source
+       * @description 원천 단위 작업이 가리키는 원천의 이름. 그 밖에는 null
+       */
+      source: string | null;
+      /** @description 그 작업이 끝난 모양이다. 문서의 결과가 아니다 */
+      status: components["schemas"]["JobStatus"];
+      /** Attempts */
+      attempts: number;
+      run_after: components["schemas"]["UtcTime"];
+      leased_until: components["schemas"]["UtcTime"] | null;
+      /** Worker Id */
+      worker_id: string | null;
+      last_error_code: components["schemas"]["ErrorCode"] | null;
+      /**
+       * Request Id
+       * Format: uuid
+       */
+      request_id: string;
+      created_at: components["schemas"]["UtcTime"];
+      started_at: components["schemas"]["UtcTime"] | null;
+      finished_at: components["schemas"]["UtcTime"] | null;
+    };
+    /**
+     * JobStatus
+     * @enum {string}
+     */
+    JobStatus: "queued" | "running" | "succeeded" | "failed";
+    JsonValue: unknown;
+    /** KnowledgeBaseDetailResponse */
+    KnowledgeBaseDetailResponse: {
+      /** Name */
+      name: string;
+      /** Description */
+      description: string;
+      /**
+       * Document Count
+       * @description 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
+       */
+      document_count: number;
+      /** @description 현재 색인 판. 아직 없으면 null */
+      current_index_version: components["schemas"]["IndexVersionResponse"] | null;
+      /**
+       * Reindex Needed
+       * @description 지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참
+       */
+      reindex_needed: boolean;
+      /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
+      building: components["schemas"]["BuildProgressResponse"] | null;
+      settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
+      /**
+       * Index Versions
+       * @description 물러난 판까지 모든 색인 판. 최근 순
+       */
+      index_versions: components["schemas"]["IndexVersionResponse"][];
+    };
+    /** KnowledgeBaseListResponse */
+    KnowledgeBaseListResponse: {
+      /** Knowledge Bases */
+      knowledge_bases: components["schemas"]["KnowledgeBaseResponse"][];
+    };
+    /** KnowledgeBaseResponse */
+    KnowledgeBaseResponse: {
+      /** Name */
+      name: string;
+      /** Description */
+      description: string;
+      /**
+       * Document Count
+       * @description 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
+       */
+      document_count: number;
+      /** @description 현재 색인 판. 아직 없으면 null */
+      current_index_version: components["schemas"]["IndexVersionResponse"] | null;
+      /**
+       * Reindex Needed
+       * @description 지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참
+       */
+      reindex_needed: boolean;
+      /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
+      building: components["schemas"]["BuildProgressResponse"] | null;
+    };
+    /**
+     * KnowledgeBaseSettingsResponse
+     * @description 지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다.
+     */
+    KnowledgeBaseSettingsResponse: {
+      /** Embedding Endpoint */
+      embedding_endpoint: string;
+      /** Embedding Model */
+      embedding_model: string;
+      /** Embedding Dimensions */
+      embedding_dimensions: number;
+      /** Reranker Endpoint */
+      reranker_endpoint: string | null;
+      /** Reranker Model */
+      reranker_model: string | null;
+      chunking: components["schemas"]["ChunkingResponse"];
+    };
+    /**
+     * ProblemDetails
+     * @description REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다.
+     */
+    ProblemDetails: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+    };
+    /** ReindexResponse */
+    ReindexResponse: {
+      /**
+       * Index Version Id
+       * Format: uuid
+       * @description 새로 만든 건설 중인 색인 판의 ID
+       */
+      index_version_id: string;
+      /**
+       * Jobs Enqueued
+       * @description 새로 넣은 작업 수. 대기 작업이 이미 있던 문서는 그 작업이 맡아 세지 않는다
+       */
+      jobs_enqueued: number;
+    };
+    /**
+     * SkipReason
+     * @description 문서를 건너뛴 까닭. 건너뛴 문서에 붙고, 그 문서를 지워도 남는다(명세 "건너뜀").
+     * @enum {string}
+     */
+    SkipReason: "encrypted" | "no_text";
+    /**
+     * SourceDeletionResponse
+     * @description 원천 삭제 요청의 응답(202). 문서를 옮기는 일은 뒤에서 이 작업이 한다.
+     */
+    SourceDeletionResponse: {
+      /**
+       * Job Id
+       * Format: uuid
+       * @description 대기열에 넣은 원천 삭제 작업의 식별자
+       */
+      job_id: string;
+    };
+    /**
+     * SourceKind
+     * @description 원천의 종류. 밀어 넣는 원천(`push`)은 클라이언트가 수집 API로 넣고, 가져오는 원천(`pull`)은
+     *     서버가 커넥터로 읽어 온다.
+     * @enum {string}
+     */
+    SourceKind: "push" | "pull";
+    /** SourceListResponse */
+    SourceListResponse: {
+      /** Sources */
+      sources: components["schemas"]["SourceResponse"][];
+    };
+    /** @description 원천 이름. 1~63자이고 영문 소문자, 숫자, `-`, `_`만 쓰며 영문 소문자나 숫자로 시작한다 */
+    SourceName: string;
+    /** SourceResponse */
+    SourceResponse: {
+      /** Name */
+      name: string;
+      kind: components["schemas"]["SourceKind"];
+      /**
+       * Connector
+       * @description 가져오는 원천의 커넥터 이름
+       */
+      connector: string | null;
+      /**
+       * Config
+       * @description 가져오는 원천의 커넥터 설정
+       */
+      config: {
+        [key: string]: components["schemas"]["JsonValue"];
+      } | null;
+      /**
+       * Group
+       * @description 가져오는 원천의 문서가 드는 그룹 이름
+       */
+      group: string | null;
+      /**
+       * Schedule
+       * @description 가져오는 원천의 일정 표현식. 일정이 없으면 null
+       */
+      schedule: string | null;
+      /** @description 다음 동기화 시각 */
+      next_run_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Paused
+       * @description 가져오는 원천의 일시 중지 여부
+       */
+      paused: boolean | null;
+      /**
+       * Exclude Patterns
+       * @description 가져오는 원천의 제외 패턴
+       */
+      exclude_patterns: string[] | null;
+      created_at: components["schemas"]["UtcTime"];
+      /** @description 지운 원천이 아니면 null */
+      deleted_at: components["schemas"]["UtcTime"] | null;
+      documents: components["schemas"]["DocumentCountsResponse"];
+      /** @description 가장 최근 동기화 기록. 동기화 기록이 없으면 null */
+      last_sync: components["schemas"]["SyncRecordResponse"] | null;
+    };
+    /**
+     * SourceRestorationResponse
+     * @description 원천 복구 요청의 응답(202). 문서를 복구하는 일은 뒤에서 이 작업이 한다.
+     */
+    SourceRestorationResponse: {
+      /**
+       * Job Id
+       * Format: uuid
+       * @description 대기열에 넣은 원천 복구 작업의 식별자
+       */
+      job_id: string;
+      /** @description 가져오는 원천은 복구한 직후의 연결 확인. 밀어 넣는 원천은 null */
+      connection_check: components["schemas"]["ConnectionCheckResponse"] | null;
+    };
+    /** SyncRecordListResponse */
+    SyncRecordListResponse: {
+      /** Sync Records */
+      sync_records: components["schemas"]["SyncRecordResponse"][];
+    };
+    /** SyncRecordResponse */
+    SyncRecordResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Source
+       * @description 동기화한 원천의 이름
+       */
+      source: string;
+      /**
+       * Job Id
+       * @description 동기화 작업. 작업을 넣지 않은 회차는 null
+       */
+      job_id: string | null;
+      /** @description 시작시킨 것. `schedule`이나 `manual` */
+      trigger: components["schemas"]["SyncTrigger"];
+      /**
+       * Options
+       * @description 켠 옵션(`apply_empty`, `reread`)
+       */
+      options: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      status: components["schemas"]["SyncRecordStatus"];
+      /**
+       * Failure Code
+       * @description 실패 사유의 닫힌 코드. 실패가 아니면 null
+       */
+      failure_code: string | null;
+      created_at: components["schemas"]["UtcTime"];
+      started_at: components["schemas"]["UtcTime"] | null;
+      finished_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Listed
+       * @description 받은 목록의 건수. 목록을 받지 못했으면 null
+       */
+      listed: number | null;
+      /**
+       * Added
+       * @description 새 문서로 넣은 파일(복구한 것 포함)
+       */
+      added: number;
+      /**
+       * Updated
+       * @description 내용이 바뀌어 다시 넣은 파일
+       */
+      updated: number;
+      /**
+       * Deleted
+       * @description 삭제 반영으로 임시 삭제한 문서
+       */
+      deleted: number;
+      /**
+       * Unchanged
+       * @description 내용이 그대로인 파일
+       */
+      unchanged: number;
+      /**
+       * Skipped
+       * @description 건너뜀 문서의 사유별 개수
+       */
+      skipped: {
+        [key: string]: number;
+      };
+      /**
+       * Not Accepted
+       * @description 수집 정책에 걸린 파일의 사유별 개수
+       */
+      not_accepted: {
+        [key: string]: number;
+      };
+      /**
+       * Failed
+       * @description 실패한 파일이나 문서의 오류 코드별 개수
+       */
+      failed: {
+        [key: string]: number;
+      };
+    };
+    /**
+     * SyncRecordStatus
+     * @description 동기화 기록의 상태. `not_started`는 앞 동기화가 돌고 있어 시작하지 않은 일정 회차다.
+     * @enum {string}
+     */
+    SyncRecordStatus: "queued" | "running" | "succeeded" | "failed" | "not_started";
+    /**
+     * SyncRequest
+     * @description 지금 동기화의 본문. 두 옵션 모두 고르지 않으면 거짓이다. 본문을 통째로 비워도 된다.
+     */
+    SyncRequest: {
+      /**
+       * Apply Empty
+       * @description 빈 목록도 반영한다(문서가 될 파일이 하나도 없어도 삭제를 반영)
+       * @default false
+       */
+      apply_empty?: boolean;
+      /**
+       * Reread
+       * @description 모두 다시 읽는다(변경 확인값이 같아도 파일을 읽어 내용을 견준다)
+       * @default false
+       */
+      reread?: boolean;
+    };
+    /** SyncRequestedResponse */
+    SyncRequestedResponse: {
+      /**
+       * Sync Record Id
+       * Format: uuid
+       * @description 동기화 기록의 식별자
+       */
+      sync_record_id: string;
+      /**
+       * Job Id
+       * Format: uuid
+       * @description 대기열에 넣은 동기화 작업의 식별자
+       */
+      job_id: string;
+    };
+    /**
+     * SyncTrigger
+     * @description 동기화를 시작시킨 것. 일정 확인이거나 운영자의 "지금 동기화"다.
+     * @enum {string}
+     */
+    SyncTrigger: "schedule" | "manual";
+    /** TokenListResponse */
+    TokenListResponse: {
+      /** Tokens */
+      tokens: components["schemas"]["TokenSummary"][];
+    };
+    /**
+     * TokenRole
+     * @enum {string}
+     */
+    TokenRole: "admin" | "reader";
+    /** TokenSummary */
+    TokenSummary: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      role: components["schemas"]["TokenRole"];
+      /** Knowledge Bases */
+      knowledge_bases: string[];
+      /** Expires At */
+      expires_at: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * UpdateSourceRequest
+     * @description 가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터, 그룹은 받지 않는다.
+     *     `schedule`은 적지 않으면 그대로 두고, `null`로 적으면 일정을 없앤다(`schedule_given`).
+     */
+    UpdateSourceRequest: {
+      /**
+       * Config
+       * @description 새 커넥터 설정. 만들 때와 같은 확인을 다시 한다
+       */
+      config?: {
+        [key: string]: components["schemas"]["JsonValue"];
+      } | null;
+      /**
+       * Exclude Patterns
+       * @description 새 제외 패턴 목록
+       */
+      exclude_patterns?: string[] | null;
+      /**
+       * Schedule
+       * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식(예: `0 2 * * *`). 시각은 서버 설정의 시간대(`RAG_SCHEDULE_TIMEZONE`)로 읽는다 `null`로 적으면 일정을 없앤다. 적지 않으면 그대로다.
+       */
+      schedule?: string | null;
+    };
+    /** Format: date-time */
+    UtcTime: string;
+    /** ValidationError */
+    ValidationError: {
+      /** Location */
+      loc: (string | number)[];
+      /** Message */
+      msg: string;
+      /** Error Type */
+      type: string;
+      /** Input */
+      input?: unknown;
+      /** Context */
+      ctx?: Record<string, never>;
+    };
+  };
+  responses: never;
+  parameters: never;
+  requestBodies: never;
+  headers: never;
+  pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+  get_health: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: string;
+          };
+        };
+      };
+    };
+  };
+  list_tokens: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TokenListResponse"];
+        };
+      };
+    };
+  };
+  create_token: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["IssueTokenRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IssuedTokenResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_token: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_job: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobDetailResponse"];
+        };
+      };
+      /** @description 그 ID의 작업이 없다(`job_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_jobs: {
+    parameters: {
+      query?: {
+        /** @description 이 상태의 작업만 */
+        status?: components["schemas"]["JobStatus"] | null;
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
+        after?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_document: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentResponse"];
+        };
+      };
+      /** @description 그 ID의 문서가 없다(`document_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_documents: {
+    parameters: {
+      query?: {
+        /** @description 이 상태의 문서만 */
+        status?: components["schemas"]["DocumentState"] | null;
+        /** @description 이 그룹 이름의 문서만 */
+        group?: string | null;
+        /** @description 이 원천 이름의 문서만 */
+        source?: string | null;
+        /** @description 그 키의 문서를 찾는다. `source`가 없으면 모든 원천에서 찾는다 */
+        key?: string | null;
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
+        after?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  restore_document: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentRestoredResponse"];
+        };
+      };
+      /** @description 그 ID의 문서가 없다(`document_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 지워지지 않은 문서다(`document_not_deleted`)거나 가져오는 원천의 문서다(`wrong_source_kind`)거나 지운 원천의 문서다(`source_deleted`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_sources: {
+    parameters: {
+      query?: {
+        include_deleted?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | components["schemas"]["CreatePushSourceRequest"]
+          | components["schemas"]["CreatePullSourceRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceResponse"];
+        };
+      };
+      /** @description 그 이름의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 같은 이름의 원천이 이미 있다(`source_already_exists`)거나 다른 원천의 폴더와 겹친다(`source_folder_overlap`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceDeletionResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description `default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다(`source_deleted`). 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateSourceRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  restore_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceRestorationResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다(`source_retention_expired`)거나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  check_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionCheckResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  sync_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["SyncRequest"] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncRequestedResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 원천의 동기화가 대기 중이거나 실행 중이다(`sync_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_sync_records: {
+    parameters: {
+      query?: {
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
+        after?: string | null;
+      };
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncRecordListResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_sync_record: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+        record_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncRecordResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없거나(`source_not_found`) 그 원천에 그 식별자의 동기화 기록이 없다(`sync_record_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  pause_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  resume_source: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_knowledge_bases: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeBaseListResponse"];
+        };
+      };
+    };
+  };
+  get_knowledge_base: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeBaseDetailResponse"];
+        };
+      };
+      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reindex_knowledge_base: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReindexResponse"];
+        };
+      };
+      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 건설 중인 색인 판이 이미 있다(`reindex_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  ingest_document: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_ingest_document"];
+      };
+    };
+    responses: {
+      /** @description 같은 본문이라 바뀐 것이 없다(`unchanged`). 받은 문서는 202다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestResponse"];
+        };
+      };
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestResponse"];
+        };
+      };
+      /** @description 그룹이나 원천이 없다(`group_not_found`, `source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 가져오는 원천의 이름이다(`wrong_source_kind`). 밀어 넣는 원천에만 넣는다 */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 업로드가 크기 상한을 넘었다 */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description PDF, DOCX, HWPX가 아니다 */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_ingested_document: {
+    parameters: {
+      query: {
+        /** @description 지울 문서의 키. URL 인코딩한 쿼리 매개변수다 */
+        key: string;
+        /** @description 문서가 든 밀어 넣는 원천의 이름. 없으면 `default`다 */
+        source?: components["schemas"]["SourceName"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 키의 문서나 그 이름의 원천이 없다(`document_not_found`, `source_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 가져오는 원천의 이름이다(`wrong_source_kind`). 밀어 넣는 원천에서만 지운다 */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+}

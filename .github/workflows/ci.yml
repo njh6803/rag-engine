@@ -85,7 +85,7 @@ jobs:
       - run: uv run zizmor --offline --strict-collection --config .github/zizmor.yml .
 
   # 화면 코드(web/)의 검사(admin 01). 로컬 pre-commit 의 web 검사(tools/run_checks.py 의 WEB_CHECK)와 같은 명령(pnpm verify 는
-  # 린트, 형식, 타입 검사, 단위 시험, tsconfig 검사)을 돈다. 훅은 커밋에 web/ 이나 openapi.json 이 들었을 때만 돌지만 이 잡은
+  # 만든 API 코드가 openapi.json 과 같은지, 린트, 형식, 타입 검사, 단위 시험, tsconfig 검사)을 돈다. 훅은 커밋에 web/ 이나 openapi.json 이 들었을 때만 돌지만 이 잡은
   # 늘 돈다. 잡을 건너뛰면 verify 가 빨강으로 세기 때문이다. pnpm 은 서드파티 액션 없이 Node 에 든 corepack 으로 켜고,
   # 버전은 web/package.json 의 packageManager 가 정한다(corepack 은 작업 폴더에서 가까운 package.json 을 읽으므로 작업 폴더를
   # web 으로 둔다). 지울 수 있는 캐시는 두지 않았다. 첫 제한 시간은 지난 실행이 없어 어림이다. e2e 와 visual 잡은 admin 10 이 연다.
