@@ -226,13 +226,16 @@ class _Progress:
         self._counts = counts
         self._last = deps.now()
 
-    async def tick(self, *, force: bool = False) -> None:
-        """간격이 지났거나 `force`면 수를 쓴다. 쓰고 보니 취소 표시가 있으면 `sync_cancelled`로
-        끝낸다. 지움 표시가 선 원천은 `source_deleted`가 먼저다(작업 단위가 맨 먼저 본다)."""
-        now = self._deps.now()
-        if not force and now - self._last < _PROGRESS_INTERVAL:
+    async def tick(self) -> None:
+        """간격이 지났을 때만 수를 쓴다(`flush`가 쓰는 일을 한다)."""
+        if self._deps.now() - self._last < _PROGRESS_INTERVAL:
             return
-        self._last = now
+        await self.flush()
+
+    async def flush(self) -> None:
+        """간격과 상관없이 지금 수를 쓴다. 쓰고 보니 취소 표시가 있으면 `sync_cancelled`로
+        끝낸다. 지움 표시가 선 원천은 `source_deleted`가 먼저다(작업 단위가 맨 먼저 본다)."""
+        self._last = self._deps.now()
         deps, job = self._deps, self._job
         async with deps.unit_of_work.begin() as transaction:
             await _hold_live_source(transaction, job)
@@ -328,7 +331,7 @@ async def _sync(deps: SyncDeps, job: Job, source: Source, counts: SyncCounts) ->
         await progress.tick()
     kept = candidates.keys() - counts.withdrawn
     await _guard_empty_list(deps, job, source, counts, kept)
-    await progress.tick(force=True)
+    await progress.flush()
     await _apply_deletions(deps, job, source, kept, counts, progress)
 
 
@@ -713,7 +716,9 @@ async def fail_record(
     """작업이 재시도를 다 쓰거나 일시 실패로 끝났을 때 아직 끝나지 않은 동기화 기록을 그 코드의
     실패로 닫고, 기록에 적은 코드를 낸다. 취소 표시가 있으면 `sync_cancelled`이고, 부르는 쪽은 그
     코드를 작업에도 적어 둘이 어긋나지 않게 한다. 이미 끝난 기록은 건드리지 않고 받은 코드를
-    낸다."""
+    낸다. 쓰면서 코드를 돌려주는 것은 CQS의 의도한 예외다. 기록을 쓰는 같은 잠금 안에서 읽은
+    취소 표시가 코드를 정하므로, 코드를 정하는 질의를 따로 빼면 그 사이 닿은 표시를 놓쳐 작업과
+    기록의 코드가 갈린다."""
     record = await transaction.sync_records.get_by_job(job.id)
     if record is None or record.status not in (SyncRecordStatus.QUEUED, SyncRecordStatus.RUNNING):
         return code
@@ -743,7 +748,8 @@ async def _close(
 ) -> ErrorCode | None:
     """기록을 끝낸 상태로 쓰고 기록에 적은 실패 코드를 낸다. 실패로 끝나도 그때까지 센 개수를
     남긴다. 실패로 닫는 자리라서 취소 표시를 보고, 표시가 있으면 그 실패를 `sync_cancelled`로 바꿔
-    닫는다. 성공은 표시를 듣지 않는다(마지막 확인 뒤에 닿은 취소다)."""
+    닫는다. 성공은 표시를 듣지 않는다(마지막 확인 뒤에 닿은 취소다). 쓰면서 코드를 돌려주는 까닭은
+    `fail_record`의 독스트링과 같다."""
     async with deps.unit_of_work.begin() as transaction:
         record = await _record_of(transaction, job)
         if code is not None:
