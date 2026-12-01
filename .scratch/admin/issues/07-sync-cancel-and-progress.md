@@ -22,5 +22,5 @@
 - 취소 경로는 `cancel_sync`(`app/sync_requests.py`)다. 대기 중인 동기화는 `lock_queued_source_job`으로 작업 줄을 잠가 `fail_queued_job`과 기록 갱신으로 닫고, 도는 동기화는 `SyncRecordStore.request_cancel`이 조건부 쓰기 한 번으로 `cancel_requested_at`만 적는다. 이 쓰기는 `queued`와 `running` 기록을 받는다. 작업자가 작업을 꺼냈지만 기록을 `running`으로 쓰기 전의 틈에 닿은 취소를 `_mark_running`의 표시 확인이 닫으려면 그때 표시가 적혀야 해서다. 명세 340줄은 `running`만 말하는데, 그 문장을 맞출지는 사용자 몫으로 남긴다(일지 `2026-12-01-2344-admin-sync-cancel-and-progress.md` 셀프 리뷰).
 - 취소를 요청한 동기화가 재시도를 다 써서 끝나도(`worker_lost` 포함) 작업과 기록이 모두 `sync_cancelled`로 닫힌다. 셀프 리뷰가 잡은 어긋남이고 시험이 따로 있다(`test_취소를_요청한_동기화의_작업이_재시도_소진으로_끝나면_작업도_sync_cancelled로_닫힌다`).
 - 첫 진행 쓰기는 시작 5초 뒤라 그 전에는 `listed`가 null이다. 19(화면)가 목록을 받은 직후의 쓰기를 원하면 작업자 쪽에 한 줄을 더하면 된다.
-- 권한 표는 04가 아직 병합되지 않아 더하지 않았다. 04가 병합 직전에 이 경로(`cancel_sync`)를 `operate`와 `admin` 토큰의 줄로 더한다.
+- 04가 먼저 병합되어 `origin/dev`를 합치며 권한 표(`server/permissions.py`)에 `cancel_sync`를 `operate`와 `admin` 토큰의 줄로 더했고, 표의 전수 시험(`tests/server/test_permission_table.py`)이 초록이다. 04가 서버 기동에 서명 키를 요구하게 되어, 서버를 `pipeline`의 데이터베이스에 붙이는 이 티켓의 시험 픽스처가 서버를 띄우기 전에 서명 키를 넣는다.
 - 시험은 `tests/server/test_admin_sync_cancel.py`(열두 장면)와 어댑터 시험 다섯이다. 멈출 수 있는 가짜 커넥터는 `tests/support/gated_connectors.py`다. 시험을 구현 뒤에 써서 변이 표(`.scratch/admin/probes/sync_cancel_mutations.toml`, 열두 변이)로 빨강을 확인했다.

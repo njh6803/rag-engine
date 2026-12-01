@@ -9,6 +9,7 @@ import sys
 import time
 
 import httpx
+import psycopg
 import pytest
 
 from rag_engine.main import main
@@ -47,6 +48,57 @@ def test_모르는_시간대_이름이면_종료_코드_1과_칸_이름을_내�
     assert caught.value.code == 1
     assert "RAG_SCHEDULE_TIMEZONE" in output.err
     assert "Asia/Seol" not in output.err + output.out
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("RAG_LOGIN_TOKEN_MINUTES", "16"),
+        ("RAG_LOGIN_IDLE_MINUTES", "4"),
+        ("RAG_LOGIN_TOTAL_MINUTES", "44641"),
+        ("RAG_LOGIN_TOKEN_MINUTES", "30"),  # 수명이 쉬는 시간(기본 30분)보다 짧지 않다
+        ("RAG_LOGIN_TOTAL_MINUTES", "10"),  # 총 시간이 쉬는 시간(기본 30분)보다 짧다
+    ],
+)
+def test_로그인_유지_시간이_범위를_벗어나면_종료_코드_1이고_뜨지_않는다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(SystemExit) as caught:
+        main(["serve"])
+
+    output = capsys.readouterr()
+    assert caught.value.code == 1
+    assert "설정 오류" in output.err
+    assert seeded_command_environment not in output.err + output.out
+
+
+def test_서명_키가_없으면_안내를_찍고_종료_코드_1이고_뜨지_않는다(
+    seeded_command_environment: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with psycopg.connect(seeded_command_environment, autocommit=True) as connection:
+        connection.execute("DELETE FROM signing_keys")
+
+    with pytest.raises(SystemExit) as caught:
+        main(["serve"])
+
+    assert caught.value.code == 1
+    assert "서명 키가 없다. `rag-engine migrate`를 먼저 돌린다" in capsys.readouterr().err
+
+
+def test_표가_없는_데이터베이스도_migrate를_먼저_돌리라고_알리고_종료_코드_1이다(
+    command_environment: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        main(["serve"])
+
+    assert caught.value.code == 1
+    assert "rag-engine migrate" in capsys.readouterr().err
 
 
 def _free_port() -> int:

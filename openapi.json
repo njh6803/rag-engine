@@ -114,6 +114,88 @@
         }
       }
     },
+    "/api/v1/auth/login": {
+      "post": {
+        "summary": "Log In Route",
+        "description": "계정 이름과 비밀번호로 로그인한다. 성공하면 쿠키 둘(`__Host-rag_at`, `__Host-rag_rt`)을\n심는다. 본문의 칸이 형식에 맞으면(이름 1~32자, 비밀번호 1~1024자) 어느 갈래로 실패하든 401\n`unauthenticated`와 같은 문구 하나다. 형식이 틀린 본문은 422다.",
+        "operationId": "log_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "summary": "Log Out Route",
+        "description": "로그인 한 건을 끊고 쿠키를 지운다. 짧은 JWT가 만료됐으면 화면이 갱신한 뒤 다시 부른다.",
+        "operationId": "log_out",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "summary": "Get Me",
+        "description": "지금 로그인한 계정이 누구인지 낸다. 짧은 JWT만 보고 쿠키를 새로 내지 않는다.",
+        "operationId": "get_me",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/setup": {
+      "get": {
+        "summary": "Get Setup",
+        "description": "운영자 계정이 하나도 없는지 낸다. 로그인 없이 열리므로 그 밖의 것은 싣지 않는다.",
+        "operationId": "get_setup",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/jobs/{job_id}": {
       "get": {
         "summary": "Job",
@@ -2838,6 +2920,70 @@
         "title": "KnowledgeBaseSettingsResponse",
         "description": "지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다."
       },
+      "LoginRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Name",
+            "description": "계정 이름. 영문 대문자는 소문자로 본다"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "description": "비밀번호"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
+      "MeResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "로그인한 계정의 이름"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/OperatorTier",
+            "description": "계정의 단계"
+          },
+          "token_minutes": {
+            "type": "integer",
+            "title": "Token Minutes",
+            "description": "짧은 JWT의 수명(분). 화면이 끊김 안내에 쓴다"
+          },
+          "max_upload_mb": {
+            "type": "integer",
+            "title": "Max Upload Mb",
+            "description": "올릴 수 있는 파일의 크기 상한(MiB)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "tier",
+          "token_minutes",
+          "max_upload_mb"
+        ],
+        "title": "MeResponse"
+      },
+      "OperatorTier": {
+        "type": "string",
+        "enum": [
+          "system_admin",
+          "admin"
+        ],
+        "title": "OperatorTier",
+        "description": "계정의 단계. 시스템 관리자는 하나뿐이고 지울 수 없다. 인증 토큰의 역할 `admin`과 글자가\n같지만 칸이 다르다(계정은 `tier`, 토큰은 `role`)."
+      },
       "OverallStatus": {
         "type": "string",
         "enum": [
@@ -2922,6 +3068,20 @@
           "jobs_enqueued"
         ],
         "title": "ReindexResponse"
+      },
+      "SetupResponse": {
+        "properties": {
+          "needs_first_account": {
+            "type": "boolean",
+            "title": "Needs First Account",
+            "description": "운영자 계정이 하나도 없으면 참"
+          }
+        },
+        "type": "object",
+        "required": [
+          "needs_first_account"
+        ],
+        "title": "SetupResponse"
       },
       "SkipReason": {
         "type": "string",

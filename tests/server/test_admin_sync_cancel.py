@@ -31,6 +31,7 @@ from rag_engine.adapters.connectors.registry import (
     EntryPointConnectorRegistry,
 )
 from rag_engine.adapters.postgres.bootstrap import issue_bootstrap_token
+from rag_engine.app.signing_key import ensure_signing_key
 from rag_engine.domain.connectors import ConnectorError, ConnectorFailureReason
 from rag_engine.domain.entities import Document, Source, SourceKind
 from rag_engine.domain.identifiers import new_id
@@ -55,6 +56,9 @@ async def api(
     """`pipeline`의 데이터베이스에 붙은 서버. 토큰은 그 데이터베이스에 따로 발급한다. 시계는 요청이
     넣는 작업의 `run_after`(진짜 현재 시각)보다 뒤로 둔다."""
     pipeline.clock[0] = datetime.now(UTC) + timedelta(minutes=1)
+    # 서버는 서명 키가 없으면 뜨지 않는다. `pipeline`의 데이터베이스는 스키마만 올린 것이라 키를
+    # 넣는다.
+    await ensure_signing_key(pipeline.unit_of_work, datetime.now(UTC))
     # `run_server`는 안에서 동기 함수로 토큰을 만든다. 이벤트 루프가 도는 이 픽스처에서는 스레드로
     # 부른다.
     server = await asyncio.to_thread(run_server, database_url=empty_database_url)

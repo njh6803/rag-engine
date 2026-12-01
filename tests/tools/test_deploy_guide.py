@@ -122,6 +122,9 @@ REQUIRED: dict[str, str] = {
     "reread": "모두 다시 읽는 옵션",
     "source_deleted": "원천을 지운 뒤 끝나지 않는 동기화의 기록이 닫히는 사유",
     "`hard`": "SMB 공유 폴더를 hard 옵션 없이 붙이라는 말",
+    'proxy_set_header Cookie ""': "자기 프록시를 쓰는 설치가 443 쪽에서 Cookie 머리를 지울 것",
+    "/api/v1/auth/": "자기 프록시를 쓰는 설치가 443에 열지 않을 로그인 경로",
+    "/api/v1/accounts/": "자기 프록시를 쓰는 설치가 443에 열지 않을 계정 경로",
 }
 
 # 운영자는 쓰지 않는 저장소 안의 말. 안내와 두 폴더의 설명에 새면 운영자가 뜻을 알 수 없다.
@@ -582,6 +585,114 @@ def 원천_폴더_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+# `.env.example` 에 주석 처리한 예시 줄로 두는 로그인 유지 시간 셋(분).
+LOGIN_EXAMPLE_NAMES = (
+    "RAG_LOGIN_TOKEN_MINUTES",
+    "RAG_LOGIN_IDLE_MINUTES",
+    "RAG_LOGIN_TOTAL_MINUTES",
+)
+
+
+def 로그인_유지_시간_어긋남(files: 묶음_파일) -> list[str]:
+    """`.env.example` 의 로그인 유지 시간 예시 줄이 서버 설정이 읽는 이름과 기본값에서 어긋난 곳.
+    예시 값이 설정의 기본값이어야 "적지 않으면 이 값"이라는 주석이 맞는다."""
+    problems: list[str] = []
+    for name in LOGIN_EXAMPLE_NAMES:
+        field = Settings.model_fields.get(name.removeprefix("RAG_").lower())
+        if field is None:
+            problems.append(f"서버 설정에 {name} 이 읽는 칸이 없다")
+        elif f"# {name}={field.default}\n" not in files.template:
+            problems.append(f".env.example 에 {name}={field.default} 예시 줄이 없다")
+    return problems
+
+
+# 443 리스너가 서버로 넘기지 않아야 하는 경로. 로그인(`auth`)과 계정(`accounts`)의 접두 경로와,
+# 그 아래 경로 하나씩이다. 빗금 없는 같은 이름도 넘기지 않아야 한다.
+CLOSED_ON_443 = (
+    "/api/v1/auth",
+    "/api/v1/auth/",
+    "/api/v1/auth/login",
+    "/api/v1/accounts",
+    "/api/v1/accounts/",
+    "/api/v1/accounts/x",
+)
+CLOSED_PREFIXES = ("/api/v1/auth", "/api/v1/accounts")
+
+
+class 위치(NamedTuple):
+    """프록시 설정의 `location` 하나. `exact` 는 `location = <경로>` 꼴이다."""
+
+    exact: bool
+    path: str
+    body: str
+
+
+def 주석을_뺀_설정(site: str) -> str:
+    """한 줄이 통째로 주석인 줄을 비운다. 꼬리 주석은 이 설정에 없다."""
+    return re.sub(r"^\s*#.*$", "", site, flags=re.MULTILINE)
+
+
+def 서버_블록(site: str) -> list[str]:
+    """프록시 설정의 최상위 `server { ... }` 블록들의 안쪽 글. 들여쓰기 없는 `}` 에서 닫힌다."""
+    return re.findall(r"^server \{\n(.*?)^\}", 주석을_뺀_설정(site), flags=re.DOTALL | re.MULTILINE)
+
+
+# 들여쓰기 네 칸의 `location` 에서 같은 들여쓰기의 `}` 까지.
+LOCATION_PATTERN = r"^    location\s+(=\s+)?(\S+)\s*\{\n(.*?)^    \}\n"
+
+
+def 위치_목록(block: str) -> list[위치]:
+    """서버 블록의 `location` 들."""
+    found = re.findall(LOCATION_PATTERN, block, flags=re.DOTALL | re.MULTILINE)
+    return [위치(exact != "", path, body) for exact, path, body in found]
+
+
+def 고른_위치(locations: list[위치], path: str) -> 위치 | None:
+    """nginx 가 요청 경로에 고르는 `location`. 정확히 같은 것이 먼저이고, 없으면 가장 긴 접두다."""
+    for location in locations:
+        if location.exact and location.path == path:
+            return location
+    prefixes = [x for x in locations if not x.exact and path.startswith(x.path)]
+    return max(prefixes, key=lambda x: len(x.path), default=None)
+
+
+def 쿠키와_로그인_경로_어긋남(files: 묶음_파일) -> list[str]:
+    """443 으로 오는 요청을 받는 리스너가 Cookie 머리를 지우지 않거나 로그인·계정 경로를 서버로
+    넘기는 곳. 서버는 요청이 어느 포트로 왔는지 몰라 이 둘을 프록시의 설정이 지킨다. 443 리스너는
+    컨테이너 안의 8443 에서 듣는 `server` 블록이다."""
+    blocks = [
+        b for b in 서버_블록(files.site) if re.search(r"^\s*listen\s+8443\b", b, re.MULTILINE)
+    ]
+    if len(blocks) != 1:
+        return [f"443 으로 오는 요청을 받는 server 블록이 하나가 아니다: {len(blocks)}"]
+    locations = 위치_목록(blocks[0])
+    problems: list[str] = []
+    forwarded = [x for x in locations if "proxy_pass" in x.body]
+    if len(forwarded) < 4:
+        problems.append(f"서버로 넘기는 location 을 거의 못 읽었다: {len(forwarded)}")
+    server_level = re.sub(LOCATION_PATTERN, "", blocks[0], flags=re.DOTALL | re.MULTILINE)
+    if re.search(r'^\s*proxy_set_header\s+Cookie\s+"";\s*$', server_level, re.MULTILINE) is None:
+        problems.append('443 리스너가 Cookie 머리를 지우지 않는다(proxy_set_header Cookie "";)')
+    for location in locations:
+        if "proxy_set_header" in location.body:
+            problems.append(
+                f"location {location.path} 가 proxy_set_header 를 따로 적어 "
+                "server 의 Cookie 줄이 안 물려진다"
+            )
+    for path in CLOSED_ON_443:
+        chosen = 고른_위치(locations, path)
+        if chosen is not None and "proxy_pass" in chosen.body:
+            problems.append(f"443 이 {path} 를 서버로 넘긴다(location {chosen.path})")
+    # 위 표본에 없는 경로(`= /api/v1/auth/logout` 같은 정확 일치)도 막으려고 서버로 넘기는 location
+    # 자체가 두 접두 아래에 있는지 본다.
+    for location in forwarded:
+        if location.path.startswith(CLOSED_PREFIXES):
+            problems.append(
+                f"443 이 닫아야 할 경로 아래를 넘기는 location 이 있다: {location.path}"
+            )
+    return problems
+
+
 REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
 
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
@@ -595,6 +706,8 @@ REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
     "고치지 말 것": 고치지_말_것_어긋남,
     "대응표": 대응표_어긋남,
     "원천 폴더": 원천_폴더_어긋남,
+    "로그인 유지 시간": 로그인_유지_시간_어긋남,
+    "443 쿠키와 로그인 경로": 쿠키와_로그인_경로_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
@@ -634,6 +747,55 @@ REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
     ("원천 폴더", "template", "# RAG_SOURCE_READ_TIMEOUT_SECONDS=", "# READ_TIMEOUT_SECONDS="),
     ("원천 폴더", "guide", "`RAG_SOURCES_DIR`", "`RAG_SOURCE_DIR`"),
     ("원천 폴더", "sources_note", "하위 폴더", "폴더"),
+    ("로그인 유지 시간", "template", "# RAG_LOGIN_TOKEN_MINUTES=5", "# RAG_LOGIN_TOKEN_MINUTES=6"),
+    ("로그인 유지 시간", "template", "# RAG_LOGIN_IDLE_MINUTES=", "# LOGIN_IDLE_MINUTES="),
+    (
+        "로그인 유지 시간",
+        "template",
+        "# RAG_LOGIN_TOTAL_MINUTES=480",
+        "# RAG_LOGIN_TOTAL_MINUTES=60",
+    ),
+    ("환경 변수 칸", "guide", "RAG_LOGIN_IDLE_MINUTES", "RAG_LOGIN_REST_MINUTES"),
+    ("443 쿠키와 로그인 경로", "site", '    proxy_set_header Cookie "";\n', ""),
+    (
+        "443 쿠키와 로그인 경로",
+        "site",
+        '    proxy_set_header Cookie "";\n',
+        '    # proxy_set_header Cookie "";\n',
+    ),
+    (
+        "443 쿠키와 로그인 경로",
+        "site",
+        "    location = /health {\n",
+        "    location /api/v1/auth/ {\n        proxy_pass http://up_server;\n    }\n"
+        "    location = /health {\n",
+    ),
+    (
+        "443 쿠키와 로그인 경로",
+        "site",
+        "    location /api/v1/admin/ {\n",
+        "    location /api/v1/ {\n",
+    ),
+    (
+        "443 쿠키와 로그인 경로",
+        "site",
+        "    location = /health {\n",
+        "    location = /api/v1/accounts/x {\n        proxy_pass http://up_server;\n    }\n"
+        "    location = /health {\n",
+    ),
+    (
+        "443 쿠키와 로그인 경로",
+        "site",
+        "    location = /health {\n",
+        "    location = /api/v1/auth/logout {\n        proxy_pass http://up_server;\n    }\n"
+        "    location = /health {\n",
+    ),
+    (
+        "443 쿠키와 로그인 경로",
+        "site",
+        "    location = /health {\n",
+        "    location = /health {\n        proxy_set_header Host $host;\n",
+    ),
 )
 
 

@@ -15,6 +15,7 @@ from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.operators import (
     LoginEvent,
     LoginEventKind,
+    LoginSession,
     OperatorAccount,
     OperatorAccountConflict,
     OperatorTier,
@@ -284,3 +285,97 @@ async def test_예외로_나가면_계정과_로그인_기록이_함께_되돌�
             sa.select(sa.func.count()).select_from(tables.login_events)
         )
         assert count.scalar_one() == 0
+
+
+async def test_계정의_수는_비활성_계정도_센다(engine: AsyncEngine) -> None:
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        before = await transaction.operators.count_accounts()
+    await _add(engine, _account("root", OperatorTier.SYSTEM_ADMIN), _account("kim"))
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        after = await transaction.operators.count_accounts()
+
+    assert (before, after) == (0, 2)
+
+
+async def test_틀린_횟수와_잠금을_적고_지운다(engine: AsyncEngine) -> None:
+    await _add(engine, _account("kim"))
+    locked_until = NOW + timedelta(minutes=1)
+
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.set_failures("kim", 5, locked_until)
+    written = await _get(engine, "kim")
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.clear_failures("kim")
+    cleared = await _get(engine, "kim")
+
+    assert written is not None
+    assert (written.failed_attempts, written.locked_until) == (5, locked_until)
+    assert cleared is not None
+    assert (cleared.failed_attempts, cleared.locked_until, cleared.password_hash) == (
+        0,
+        None,
+        "hash",
+    )
+
+
+async def test_틀린_횟수를_지우며_해시를_새_것으로_바꿀_수_있다(engine: AsyncEngine) -> None:
+    await _add(engine, _account("kim", failed_attempts=3))
+
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.clear_failures("kim", new_password_hash="newer")
+
+    account = await _get(engine, "kim")
+    assert account is not None
+    assert (account.password_hash, account.failed_attempts) == ("newer", 0)
+
+
+async def test_로그인_한_건을_더하고_끊으면_끊은_시각이_적히고_다시_끊어도_그대로다(
+    engine: AsyncEngine,
+) -> None:
+    await _add(engine, _account("kim"))
+    session = LoginSession(new_id(), "kim", NOW, NOW, None)
+
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.add_login_session(session, "refresh-hash")
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.end_login(session.id, NOW + timedelta(minutes=1))
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.end_login(session.id, NOW + timedelta(minutes=9))
+
+    assert await _revoked_at(engine, session.id) == NOW + timedelta(minutes=1)
+    async with engine.connect() as connection:
+        refresh = await connection.execute(
+            sa.select(tables.refresh_tokens.c.token_hash, tables.refresh_tokens.c.used_at)
+        )
+        assert [tuple(row) for row in refresh] == [("refresh-hash", None)]
+
+
+async def test_끝난_로그인만_지우고_끝나지_않은_로그인과_다른_계정은_남긴다(
+    engine: AsyncEngine,
+) -> None:
+    await _add(engine, _account("kim"), _account("lee"))
+    idle = timedelta(minutes=30)
+    total = timedelta(hours=8)
+    now = NOW + timedelta(hours=9)
+    sessions = {
+        "끊김": LoginSession(new_id(), "kim", now, now, now),
+        "쉬는시간": LoginSession(new_id(), "kim", now - timedelta(hours=2), now - idle, None),
+        "총시간": LoginSession(new_id(), "kim", now - total, now - timedelta(minutes=1), None),
+        "살아있음": LoginSession(new_id(), "kim", now - timedelta(hours=1), now, None),
+        "남의것": LoginSession(new_id(), "lee", now - total, now - idle, now),
+    }
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        for number, session in enumerate(sessions.values()):
+            await transaction.operators.add_login_session(session, f"hash-{number}")
+
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.delete_ended_logins("kim", now=now, idle=idle, total=total)
+
+    async with engine.connect() as connection:
+        remaining = await connection.execute(sa.select(tables.login_sessions.c.id))
+        kept = {row.id for row in remaining}
+        tokens = await connection.execute(
+            sa.select(sa.func.count()).select_from(tables.refresh_tokens)
+        )
+    assert kept == {sessions["살아있음"].id, sessions["남의것"].id}
+    assert tokens.scalar_one() == 2

@@ -54,6 +54,88 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/auth/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Log In Route
+     * @description 계정 이름과 비밀번호로 로그인한다. 성공하면 쿠키 둘(`__Host-rag_at`, `__Host-rag_rt`)을
+     *     심는다. 본문의 칸이 형식에 맞으면(이름 1~32자, 비밀번호 1~1024자) 어느 갈래로 실패하든 401
+     *     `unauthenticated`와 같은 문구 하나다. 형식이 틀린 본문은 422다.
+     */
+    post: operations["log_in"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/logout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Log Out Route
+     * @description 로그인 한 건을 끊고 쿠키를 지운다. 짧은 JWT가 만료됐으면 화면이 갱신한 뒤 다시 부른다.
+     */
+    post: operations["log_out"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Me
+     * @description 지금 로그인한 계정이 누구인지 낸다. 짧은 JWT만 보고 쿠키를 새로 내지 않는다.
+     */
+    get: operations["get_me"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/setup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Setup
+     * @description 운영자 계정이 하나도 없는지 낸다. 로그인 없이 열리므로 그 밖의 것은 싣지 않는다.
+     */
+    get: operations["get_setup"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/jobs/{job_id}": {
     parameters: {
       query?: never;
@@ -942,6 +1024,46 @@ export interface components {
       reranker_model: string | null;
       chunking: components["schemas"]["ChunkingResponse"];
     };
+    /** LoginRequest */
+    LoginRequest: {
+      /**
+       * Name
+       * @description 계정 이름. 영문 대문자는 소문자로 본다
+       */
+      name: string;
+      /**
+       * Password
+       * @description 비밀번호
+       */
+      password: string;
+    };
+    /** MeResponse */
+    MeResponse: {
+      /**
+       * Name
+       * @description 로그인한 계정의 이름
+       */
+      name: string;
+      /** @description 계정의 단계 */
+      tier: components["schemas"]["OperatorTier"];
+      /**
+       * Token Minutes
+       * @description 짧은 JWT의 수명(분). 화면이 끊김 안내에 쓴다
+       */
+      token_minutes: number;
+      /**
+       * Max Upload Mb
+       * @description 올릴 수 있는 파일의 크기 상한(MiB)
+       */
+      max_upload_mb: number;
+    };
+    /**
+     * OperatorTier
+     * @description 계정의 단계. 시스템 관리자는 하나뿐이고 지울 수 없다. 인증 토큰의 역할 `admin`과 글자가
+     *     같지만 칸이 다르다(계정은 `tier`, 토큰은 `role`).
+     * @enum {string}
+     */
+    OperatorTier: "system_admin" | "admin";
     /**
      * OverallStatus
      * @description 화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인
@@ -997,6 +1119,14 @@ export interface components {
        * @description 새로 넣은 작업 수. 대기 작업이 이미 있던 문서는 그 작업이 맡아 세지 않는다
        */
       jobs_enqueued: number;
+    };
+    /** SetupResponse */
+    SetupResponse: {
+      /**
+       * Needs First Account
+       * @description 운영자 계정이 하나도 없으면 참
+       */
+      needs_first_account: boolean;
     };
     /**
      * SkipReason
@@ -1407,6 +1537,95 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  log_in: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoginRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  log_out: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_me: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeResponse"];
+        };
+      };
+    };
+  };
+  get_setup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SetupResponse"];
         };
       };
     };

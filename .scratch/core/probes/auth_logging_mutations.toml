@@ -119,10 +119,10 @@ expect = "red"
 expect_output = ["인증을 지나지 않은 scope다"]
 
 [[mutation.edit]]
-file = "src/rag_engine/server/auth.py"
-old = '''        scope_state(scope)[_TOKEN_KEY] = token
+file = "src/rag_engine/server/principal.py"
+old = '''    scope_state(scope)[_TOKEN_KEY] = token
 '''
-new = '''        pass
+new = '''    pass
 '''
 
 [[mutation]]

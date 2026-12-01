@@ -53,6 +53,9 @@ OPTIONAL_SETTINGS = [
     ("RAG_SEARCH_MAX_TOP_K", "20", "search_max_top_k", 20),
     ("RAG_SEARCH_TIMEOUT_SECONDS", "10", "search_timeout_seconds", 10),
     ("RAG_DOCUMENT_TEXT_MAX_CHARS", "5000", "document_text_max_chars", 5000),
+    ("RAG_LOGIN_TOKEN_MINUTES", "3", "login_token_minutes", 3),
+    ("RAG_LOGIN_IDLE_MINUTES", "10", "login_idle_minutes", 10),
+    ("RAG_LOGIN_TOTAL_MINUTES", "600", "login_total_minutes", 600),
 ]
 
 
@@ -107,6 +110,9 @@ def test_필수_셋만_주면_나머지는_명세의_기본값이다(required_en
     assert settings.search_max_top_k == 50
     assert settings.search_timeout_seconds == 20
     assert settings.document_text_max_chars == 20000
+    assert settings.login_token_minutes == 5
+    assert settings.login_idle_minutes == 30
+    assert settings.login_total_minutes == 480
 
 
 @pytest.mark.parametrize(
@@ -305,3 +311,55 @@ def test_기본_top_k가_최대_top_k를_넘으면_시작하지_않는다(
         Settings(_env_file=None)
 
     assert accepted == 50
+
+
+# (토큰 분, 쉬는 분, 총 분, 어긴 칸). 각 줄은 범위나 순서를 하나만 어긴다.
+LOGIN_MINUTES_VIOLATIONS = [
+    ("0", "30", "480", "login_token_minutes"),
+    ("16", "30", "480", "login_token_minutes"),
+    ("5", "4", "480", "login_idle_minutes"),
+    ("5", "1441", "43200", "login_idle_minutes"),
+    ("5", "30", "29", "login_total_minutes"),
+    ("5", "30", "43201", "login_total_minutes"),
+    ("10", "10", "480", "login_idle_minutes"),
+    ("15", "10", "480", "login_idle_minutes"),
+]
+
+
+@pytest.mark.parametrize(("token", "idle", "total", "field"), LOGIN_MINUTES_VIOLATIONS)
+def test_로그인_유지_시간이_범위를_벗어나거나_수명이_쉬는_시간_이상이면_시작하지_않는다(
+    required_environment: None,
+    monkeypatch: pytest.MonkeyPatch,
+    token: str,
+    idle: str,
+    total: str,
+    field: str,
+) -> None:
+    monkeypatch.setenv("RAG_LOGIN_TOKEN_MINUTES", token)
+    monkeypatch.setenv("RAG_LOGIN_IDLE_MINUTES", idle)
+    monkeypatch.setenv("RAG_LOGIN_TOTAL_MINUTES", total)
+
+    with pytest.raises(ValidationError) as caught:
+        Settings(_env_file=None)
+
+    assert [error["loc"] for error in caught.value.errors()] == [(field,)]
+
+
+def test_로그인_유지_시간의_양_끝_값은_받는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_LOGIN_TOKEN_MINUTES", "15")
+    monkeypatch.setenv("RAG_LOGIN_IDLE_MINUTES", "16")
+    monkeypatch.setenv("RAG_LOGIN_TOTAL_MINUTES", "16")
+    low = Settings(_env_file=None)
+    monkeypatch.setenv("RAG_LOGIN_TOKEN_MINUTES", "1")
+    monkeypatch.setenv("RAG_LOGIN_IDLE_MINUTES", "1440")
+    monkeypatch.setenv("RAG_LOGIN_TOTAL_MINUTES", "43200")
+    high = Settings(_env_file=None)
+
+    assert (low.login_token_minutes, low.login_idle_minutes, low.login_total_minutes) == (
+        15,
+        16,
+        16,
+    )
+    assert (high.login_idle_minutes, high.login_total_minutes) == (1440, 43200)
