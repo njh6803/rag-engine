@@ -1,4 +1,4 @@
-"""작업·문서 조회의 응답 모델(명세 "관리 API"). 경로의 `v1`이 버전이다(원칙 VII).
+"""작업·문서·그룹 이름 조회의 응답 모델(명세 "관리 API"). 경로의 `v1`이 버전이다(원칙 VII).
 
 칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 시각은 UTC `Z`로 낸다(ADR 0015).
 `status`는 문서에서는 `received`, `parsed`, `failed`, `skipped`, `deleted` 다섯이고, 색인 상태에서는
@@ -16,6 +16,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 from rag_engine.app.admin_queries import DocumentReport, IndexReport, JobReport
 from rag_engine.domain.entities import (
     DocumentState,
+    Group,
     IndexStateStatus,
     IndexVersionStatus,
     Job,
@@ -196,3 +197,20 @@ class JobDetailResponse(BaseModel):
             document=None if report.document is None else DocumentResponse.of(report.document),
             active_jobs_remain=report.active_jobs_remain,
         )
+
+
+class GroupResponse(BaseModel):
+    """그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(description="그룹 이름")
+    description: str = Field(description="그룹의 설명. 적지 않았으면 빈 글자")
+
+    @staticmethod
+    def of(group: Group) -> "GroupResponse":
+        return GroupResponse(name=group.name, description=group.description)
+
+
+class GroupListResponse(BaseModel):
+    groups: list[GroupResponse]

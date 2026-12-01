@@ -7,7 +7,6 @@
 """
 
 import logging
-import os
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -18,59 +17,19 @@ import httpx
 import pytest
 from tests.harness import RunningServer
 from tests.support.pull_source_http import SOURCES, create_pull, errors, request
+from tests.support.stuck_folders import DENIED, STUCK, Gate, install_gate
 
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 
 TIMEOUT_SECONDS = 2.0
 # 기다리지 않고 답해야 하는 요청의 상한. 홀로 돌리면 0.1초 안쪽이다.
 PROMPT_SECONDS = 1.0
-STUCK = "끊김"
-DENIED = "잠김"
 GUARD_LOGGER = "rag_engine.adapters.connectors.guard"
-
-
-class Gate:
-    """이름이 `STUCK`인 폴더를 여는 호출을 풀어 줄 때까지 붙잡고, `DENIED`는 권한 오류로 만든다."""
-
-    def __init__(self) -> None:
-        self.armed = False
-        self.denied = False
-        self.entered = threading.Event()
-        self._released = threading.Event()
-        self.threads: list[threading.Thread] = []
-
-    def arm(self) -> None:
-        self.armed = True
-
-    def deny(self) -> None:
-        self.denied = True
-
-    def release(self) -> None:
-        self._released.set()
-
-    def touch(self, path: str | os.PathLike[str]) -> None:
-        name = os.fsdecode(path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
-        if self.armed and name == STUCK:
-            self.threads.append(threading.current_thread())
-            self.entered.set()
-            self._released.wait(60)
-        if self.denied and name == DENIED:
-            raise PermissionError(13, "권한 없음")
 
 
 @pytest.fixture
 def gate(monkeypatch: pytest.MonkeyPatch) -> Iterator[Gate]:
-    holder = Gate()
-
-    def guarded(original: Callable[..., object]) -> Callable[..., object]:
-        def wrapper(path: str | os.PathLike[str], *args: object, **kwargs: object) -> object:
-            holder.touch(path)
-            return original(path, *args, **kwargs)
-
-        return wrapper
-
-    for name in ("open", "lstat"):
-        monkeypatch.setattr(os, name, guarded(getattr(os, name)))
+    holder = install_gate(monkeypatch)
     yield holder
     holder.release()
 

@@ -20,7 +20,13 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
-from rag_engine.domain.connectors import Connector, FolderLocation, FolderTarget, SourceReader
+from rag_engine.domain.connectors import (
+    Connector,
+    FolderListing,
+    FolderLocation,
+    FolderTarget,
+    SourceReader,
+)
 from rag_engine.domain.entities import (
     Block,
     CandidateScan,
@@ -233,6 +239,10 @@ class Catalog(Protocol):
         ...
 
     async def get_group(self, name: str) -> Group | None: ...
+
+    async def list_groups(self) -> list[Group]:
+        """모든 그룹을 이름 순으로 낸다."""
+        ...
 
     async def get_source_by_id(self, source_id: UUID) -> Source | None: ...
 
@@ -711,6 +721,14 @@ class ConnectorRegistry(Protocol):
         찾은 토막만 디스크의 이름이다. 호출 장치를 지나고 한도를 넘기거나
         막혀도 폴더를 읽을 수 없다는 `ConnectorError`(사유 `unreadable`)다. 없는 폴더는 `not_found`,
         링크나 폴더가 아닌 것은 `rejected`, 모양이 틀린 설정은 `invalid_config`다."""
+        ...
+
+    async def list_folders(self, name: str, folder: str) -> FolderListing:
+        """서버 경로 커넥터(`SERVER_PATH_CONNECTOR`)의 폴더 하나 아래의 하위 폴더를 한 단계만 낸다
+        (`folder`가 빈 글자면 부모 폴더 자신). 가는 길은 `locate_folder`와 같다. 호출 장치를 지나고,
+        기억의 열쇠는 `{"folder": folder}`다. 모양이 틀린 경로는 `invalid_config`, 없는 폴더는
+        `not_found`, 링크나 폴더가 아닌 것은 `rejected`이고, 읽을 수 없거나 한도를 넘기거나 막힌
+        호출은 `unreadable`인 `ConnectorError`다."""
         ...
 
     async def survey_folders(self, targets: Sequence[FolderTarget]) -> list[FolderLocation | None]:

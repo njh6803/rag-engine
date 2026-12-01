@@ -73,10 +73,9 @@ expect = "red"
 expect_output = ["KeyError: 'code'"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/pull_sources.py"
-old = '''    a, b = _nfc_segments(first), _nfc_segments(second)
-    shorter = min(len(a), len(b))
-    return a[:shorter] == b[:shorter]
+file = "src/rag_engine/app/source_folders.py"
+old = '''    a, b = nfc_segments(first), nfc_segments(second)
+    return _is_prefix(a, b) or _is_prefix(b, a)
 '''
 new = '''    return False
 '''
@@ -89,11 +88,10 @@ expect_output = ["[409 Conflict]"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/pull_sources.py"
-old = '''            and source.config is not None
-            and source.id != own
+old = '''            if source.id != own and (config := live_server_path_config(source)) is not None
         ]
 '''
-new = '''            and source.config is not None
+new = '''            if (config := live_server_path_config(source)) is not None
         ]
 '''
 
@@ -270,7 +268,7 @@ expect = "red"
 expect_output = ["DID NOT RAISE RequestError"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/pull_sources.py"
+file = "src/rag_engine/app/source_folders.py"
 old = '''    return tuple(unicodedata.normalize("NFC", part) for part in folder.split("/"))
 '''
 new = '''    return tuple(folder.split("/"))

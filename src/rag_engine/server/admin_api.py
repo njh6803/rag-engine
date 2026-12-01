@@ -1,5 +1,5 @@
-"""작업·문서 조회의 관리 API(명세 "관리 API", 스토리 7, 8). 모두 `admin` 토큰의 몫이다(인증
-미들웨어가 `reader`의 REST를 막는다).
+"""작업·문서·그룹 이름 조회의 관리 API(명세 "관리 API", 스토리 7, 8과 "화면이 쓰는 조회"). 모두
+`admin` 토큰의 몫이다(인증 미들웨어가 `reader`의 REST를 막는다).
 
 목록은 최근 순이고 커서는 마지막으로 본 ID다(UUIDv7이 시간순이라 ID 비교로 한다). 없는 그룹 이름으로
 거른 문서 목록은 오류가 아니라 빈 목록이고 없는 원천 이름도 같다.
@@ -10,6 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
+from rag_engine.app.admin_groups import list_groups
 from rag_engine.app.admin_queries import (
     get_document_report,
     get_job_report,
@@ -21,6 +22,8 @@ from rag_engine.domain.ports import UnitOfWork
 from rag_engine.server.admin_models import (
     DocumentListResponse,
     DocumentResponse,
+    GroupListResponse,
+    GroupResponse,
     JobDetailResponse,
     JobListResponse,
     JobResponse,
@@ -103,5 +106,10 @@ def build_admin_query_router(unit_of_work: UnitOfWork) -> APIRouter:
         return DocumentListResponse(
             documents=[DocumentResponse.of(item) for item in page.reports], total=page.total
         )
+
+    @router.get("/groups", operation_id="list_groups")
+    async def groups() -> GroupListResponse:
+        found = await list_groups(unit_of_work)
+        return GroupListResponse(groups=[GroupResponse.of(group) for group in found])
 
     return router

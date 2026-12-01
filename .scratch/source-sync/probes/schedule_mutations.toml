@@ -181,8 +181,8 @@ expect_output = ["AssertionError: next_run_at time is 19:00Z"]
 
 [[mutation.edit]]
 file = "src/rag_engine/server/app.py"
-old = '''        CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone)),'''
-new = '''        CronsimScheduleCalculator(ZoneInfo("Asia/Seoul")),'''
+old = '''CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone))'''
+new = '''CronsimScheduleCalculator(ZoneInfo("Asia/Seoul"))'''
 
 [[mutation]]
 name = "계산기가 다섯 칸이 아닌 표현식을 라이브러리에 넘긴다"

@@ -18,7 +18,6 @@
 """
 
 import asyncio
-import unicodedata
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass
@@ -28,6 +27,7 @@ from uuid import UUID
 from rag_engine.app.admin_sources import SourceReport, source_report
 from rag_engine.app.default_records import DEFAULT_NAME
 from rag_engine.app.restore_source import apply_restoration, lock_restorable_source
+from rag_engine.app.source_folders import folder_of, live_server_path_config, text_overlaps
 from rag_engine.app.source_lookup import ensure_not_deleted, require_pull_source, require_source
 from rag_engine.domain.connectors import (
     SERVER_PATH_CONNECTOR,
@@ -93,22 +93,6 @@ class ScheduleChange:
     값 자체를 만들지 않고 `None`을 넘긴다(고치지 않는다)."""
 
     expression: str | None
-
-
-def _nfc_segments(folder: str) -> tuple[str, ...]:
-    return tuple(unicodedata.normalize("NFC", part) for part in folder.split("/"))
-
-
-def _text_overlaps(first: str, second: str) -> bool:
-    """저장해 둔 경로의 글자로 견준다. 같거나 한쪽이 다른 쪽의 토막 단위 앞머리면 겹친다."""
-    a, b = _nfc_segments(first), _nfc_segments(second)
-    shorter = min(len(a), len(b))
-    return a[:shorter] == b[:shorter]
-
-
-def _folder_of(config: Mapping[str, JsonValue] | None) -> str | None:
-    folder = None if config is None else config.get("folder")
-    return folder if isinstance(folder, str) else None
 
 
 def _connection_of(source: Source) -> tuple[str, Mapping[str, JsonValue]]:
@@ -419,24 +403,18 @@ class PullSources:
         """다른 원천의 폴더와 같거나 그 안에 있거나 그것을 품으면 409다. 실제 폴더로 가르고, 폴더가
         지금 없거나 답하지 않는 원천(`location`이 `None`인 복구하는 원천 자신도 같다)과는 저장해 둔
         경로의 글자로 견준다."""
-        folder = _folder_of(folder_config)
+        folder = folder_of(folder_config)
         others = [
-            source
+            (source, config)
             for source in await catalog.list_sources()
-            if source.kind is SourceKind.PULL
-            and source.deleted_at is None
-            and source.connector == SERVER_PATH_CONNECTOR
-            and source.config is not None
-            and source.id != own
+            if source.id != own and (config := live_server_path_config(source)) is not None
         ]
         targets = [
-            FolderTarget(source.name, SERVER_PATH_CONNECTOR, source.config)
-            for source in others
-            if source.config is not None
+            FolderTarget(source.name, SERVER_PATH_CONNECTOR, config) for source, config in others
         ]
         found = await self._registry.survey_folders(targets)
-        for other, other_location in zip(others, found, strict=True):
-            other_folder = _folder_of(other.config)
+        for (_, config), other_location in zip(others, found, strict=True):
+            other_folder = folder_of(config)
             if other_location is not None and location is not None:
                 overlaps = (
                     location.final in other_location.chain or other_location.final in location.chain
@@ -445,7 +423,7 @@ class PullSources:
                 overlaps = (
                     folder is not None
                     and other_folder is not None
-                    and _text_overlaps(folder, other_folder)
+                    and text_overlaps(folder, other_folder)
                 )
             if overlaps:
                 raise RequestError(ErrorCode.SOURCE_FOLDER_OVERLAP, "다른 원천의 폴더와 겹친다")
