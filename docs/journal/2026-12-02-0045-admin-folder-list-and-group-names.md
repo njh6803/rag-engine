@@ -68,3 +68,9 @@ CLI는 끝까지 돌았고(`review_completed`, `Seat: not assigned`) 지적은 3
 **다시 돌린 명령**: `uv run ruff format .`, `uv run ruff check .`, `uv run pyright`(0 errors), `tests/server/test_admin_source_folders.py`와 `tests/adapters/test_server_path_list_folders.py`(42건 통과). 전체 검사는 커밋이 부르는 pre-commit이 갈음한다.
 
 **커밋 시도의 흔들림**: 첫 커밋 시도의 pre-commit에서 `tests/server/test_admin_pull_source_stuck_calls.py::test_답하지_않는_것으로_기억된_원천과는_기다리지_않고_글자로_견준다`가 `1.437 < 1.0`으로 한 번 실패했다(6235개 가운데 하나. 나머지 6234개 통과). 이 시험은 기억된 원천과 글자로 견주는 겹침 판정의 속도를 재는 것이고, 이 변경이 그 판정을 공유 함수로 옮겼으므로 겹침 쪽의 변화가 원인인지 따로 봤다. 그 파일 열세 건을 단독으로 돌리니 모두 통과했다(209.70초). 이 변경의 겹침 판정은 디스크를 부르지 않는 글자 견줌 그대로라 새 호출이 늘지 않았고, 부하 속 시간 단언이 넘은 사례로 보고 일지에만 적는다(`admin 08`과 `admin 02`의 일지가 같은 파일의 같은 종류 실패를 적었다).
+
+## PR 봇 회차
+
+- 첫 회차. CodeRabbit은 무료 한도로 리뷰를 하지 못했다(`Review rate limited`. 이 PR 직전 리뷰는 위 CLI 축이 했다). claude-review는 Critical·Major 없이 Minor 하나를 냈다. `ConnectorRegistry.list_folders`의 독스트링이 기억의 열쇠를 `{"folder": folder}`로 적어 구현(끝의 `/`를 떼고 NFC로 맞춤)과 달랐다. 맞는 지적이라 독스트링을 구현대로 고쳤다(포트의 계약 글이라 다른 구현을 만드는 사람이 읽는다). 검사 아홉이 모두 초록이었다(`verify` 포함).
+- 반영 커밋의 pre-commit에서 이 변경이 더한 시간 단언 시험 넷(`tests/server/test_admin_source_folders.py`의 돌아오지 않는 폴더 시험, 끝의 슬래시 시험, 두 방향 시험 둘. 모두 기다리지 않고 답해야 하는 쪽의 `PROMPT_SECONDS`)이 부하 속에서 1초 상한을 넘었다(6235개 가운데 4개 실패. 출력에서 읽은 값은 1.75초와 1.45초 둘이다). 상한을 홀로 돌린 시간(0.1초)의 열 배로 둔 것이 검사 러너의 프로세스 나눔 속에서는 모자랐다(`.claude/rules/tests.md`의 시간 단언 항목). 끊긴 폴더를 기다렸다면 호출 한도만큼 걸리므로 한도를 2초에서 4초로, 기다리지 않는 상한을 1초에서 3초로 올려 둘이 여전히 갈리게 했다. 이 파일을 단독으로 돌려 모두 통과했다.
+- 같은 커밋의 다음 시도에서는 기존 시험 `tests/server/test_admin_pull_source_stuck_calls.py::test_한도를_넘긴_요청이_끝난_뒤_다른_원천을_만드는_요청은_기다리지_않고_지난다`가 `1.422 < 1.0`으로 흔들렸다(6235개 가운데 1개). 이 파일은 첫 커밋 시도에서도 다른 시험 하나가 같은 모양으로 흔들렸고(위 "커밋 시도의 흔들림") `admin 08`, `admin 02`의 일지도 같은 파일의 같은 실패를 적었다. 이 변경이 그 파일의 도우미를 뽑으며 닿은 김에 같은 방식으로 한도를 2초에서 4초로, 기다리지 않는 상한을 1초에서 3초로 올렸다. 파일을 단독으로 돌려 통과했다.

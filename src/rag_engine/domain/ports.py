@@ -726,7 +726,8 @@ class ConnectorRegistry(Protocol):
     async def list_folders(self, name: str, folder: str) -> FolderListing:
         """서버 경로 커넥터(`SERVER_PATH_CONNECTOR`)의 폴더 하나 아래의 하위 폴더를 한 단계만 낸다
         (`folder`가 빈 글자면 부모 폴더 자신). 가는 길은 `locate_folder`와 같다. 호출 장치를 지나고,
-        기억의 열쇠는 `{"folder": folder}`다. 모양이 틀린 경로는 `invalid_config`, 없는 폴더는
+        기억의 열쇠는 `folder`의 끝 `/`를 떼고 토막마다 NFC로 맞춘 글자(`{"folder": 그 글자}`)라서
+        같은 폴더를 다르게 적어도 같은 열쇠다. 모양이 틀린 경로는 `invalid_config`, 없는 폴더는
         `not_found`, 링크나 폴더가 아닌 것은 `rejected`이고, 읽을 수 없거나 한도를 넘기거나 막힌
         호출은 `unreadable`인 `ConnectorError`다."""
         ...

@@ -20,9 +20,10 @@ from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 
 FOLDERS = "/api/v1/admin/source-folders"
 GROUPS = "/api/v1/admin/groups"
-TIMEOUT_SECONDS = 2.0
-# 기다리지 않고 답해야 하는 요청의 상한. 홀로 돌리면 0.1초 안쪽이다.
-PROMPT_SECONDS = 1.0
+TIMEOUT_SECONDS = 4.0
+# 기다리지 않고 답해야 하는 요청의 상한. 홀로 돌리면 0.1초 안쪽이고 검사 러너가 프로세스를 나눠
+# 돌릴 때는 1.8초까지 걸린 적이 있다. 기다렸다면 한도(위)만큼 걸리므로 그보다 작게 둔다.
+PROMPT_SECONDS = 3.0
 FOLDER_FIELDS = {"name", "path", "selectable", "used_by", "contains_used"}
 
 
