@@ -374,7 +374,7 @@ export interface components {
        * File
        * @description 문서 파일(PDF, DOCX, HWPX)
        */
-      file: string;
+      file: Blob;
     } & components["schemas"]["IngestFields"];
     /**
      * BuildProgressResponse
@@ -924,7 +924,7 @@ export interface components {
        * @description 문제 유형. 지금은 늘 `about:blank`다.
        * @default about:blank
        */
-      type: string;
+      type?: string;
       /**
        * Title
        * @description 사람이 읽는 짧은 제목
@@ -1158,13 +1158,13 @@ export interface components {
        * @description 빈 목록도 반영한다(문서가 될 파일이 하나도 없어도 삭제를 반영)
        * @default false
        */
-      apply_empty: boolean;
+      apply_empty?: boolean;
       /**
        * Reread
        * @description 모두 다시 읽는다(변경 확인값이 같아도 파일을 읽어 내용을 견준다)
        * @default false
        */
-      reread: boolean;
+      reread?: boolean;
     };
     /** SyncRequestedResponse */
     SyncRequestedResponse: {

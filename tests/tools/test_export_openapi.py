@@ -8,9 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from tools.export_openapi import export
 
 from rag_engine.server.contract import render_contract
+from tools import export_openapi
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "tools" / "export_openapi.py"
@@ -32,6 +34,23 @@ def test_파일은_줄바꿈이_lf_하나로_끝나는_바이트로_남는다(tm
     raw = target.read_bytes()
     assert b"\r" not in raw
     assert raw.endswith(b"}\n")
+
+
+def test_계약을_만들다_실패하면_기존_파일을_비우지_않는다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "openapi.json"
+    target.write_text("기존 내용\n", encoding="utf-8")
+
+    def fail() -> str:
+        raise RuntimeError("조립 실패")
+
+    monkeypatch.setattr(export_openapi, "render_contract", fail)
+
+    with pytest.raises(RuntimeError):
+        export(target)
+
+    assert target.read_text(encoding="utf-8") == "기존 내용\n"
 
 
 def test_명령으로_부르면_준_경로에_쓰고_0으로_끝난다(tmp_path: Path) -> None:

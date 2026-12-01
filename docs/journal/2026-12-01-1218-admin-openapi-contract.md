@@ -70,3 +70,25 @@ CLI는 끝까지 돌았다(`review_completed`, `Seat: not assigned`, 지적 7건
 **오탐**: `web/package.json`의 openapi-typescript가 잠금 파일에 없다는 지적. 잠금 파일에 이미 들어 있고(`^7.13.0`, 7.13.0) `pnpm -C web verify`가 통과했다.
 
 **다시 돌린 명령**: 계약 시험 `tests/server/test_openapi_contract.py`와 `tests/tools/test_export_openapi.py`가 통과했다. 나머지는 이 변경을 싣는 두 번째 커밋의 pre-commit이 갈음한다. 그 첫 시도에서 `tests/server/test_admin_pull_source_stuck_calls.py::test_같은_폴더로_다시_온_요청은_기다리지_않고_같은_422를_받는다`가 `1.11 < 1.0`으로 한 번 실패했다(6026개 가운데 하나). 이 변경이 닿는 코드가 아니고, 같은 파일 열세 시험이 단독으로는 모두 통과했다(테스트 PostgreSQL을 띄워 134.62초). 부하 속 시간 단언이 넘은 사례로 보고 일지에만 적는다.
+
+## PR 봇 회차(PR 131, 첫 회차)
+
+`claude-review`는 지적이 없었다(층 경계, 원칙 IV·VII, 제목 접두를 봤다고 적었다). CodeRabbit은 지적 일곱(Major 하나, Minor 여섯)을 냈고 첫 회차라 지적마다 판단했다. 일곱 가운데 여섯을 고쳤다.
+
+**고친 것**
+
+- 업로드 요청의 `file`이 `string`으로 생성됐다(Major). FastAPI는 파일 칸을 `type: string`과 `contentMediaType: application/octet-stream`으로 적고 생성기는 이를 글자로 읽는다. 생성 도구의 `transform`이 그 칸을 `Blob`으로 만들게 했다(브라우저의 `File`은 `Blob`이다). 생성기의 `transform`은 문자열이 아니라 `ts.TypeNode`를 돌려줘야 하고 처음에 문자열을 돌려줘 바뀌지 않았다. 타입 정의에 `contentMediaType`이 없어 `in` 검사로 좁혔다.
+- `SyncRequest`의 `apply_empty`와 `reread`가 필수로 생성되어 서버가 받는 `{"reread": true}`를 타입이 거절했다. `defaultNonNullable: false`로 선택 칸으로 만들었다. 대가로 응답 모델의 기본값이 있는 칸도 선택이 된다. 지금은 `ProblemDetails.type` 하나이고 읽는 쪽이 없는 값을 다루면 된다. 생성기 소스(`schema-object.mjs`)는 요청 본문에 직접 적은 칸만 이 옵션과 무관하게 선택으로 두므로 `components.schemas`를 참조하는 `SyncRequest`에는 옵션이 필요했다.
+- 타입 시험 `contract.test-d.ts`에 둘을 고정했다(`{ reread: true }`가 `SyncRequest`를 채운다, `File`이 `file` 칸을 채우고 `string`은 채우지 못한다). 고치기 전에 빨간 것을 `tsc`로 봤다.
+- Node 24.0.0과 24.1.x에서는 `import.meta.main`이 없어 생성 도구가 아무 일 없이 0으로 끝난다. 이 속성은 24.2.0에서 생겼다. `web/package.json`의 `engines.node`를 `>=24.2 <25`로 올렸다(헌법 `tech.md`의 "Node 24에 고정"과 어긋나지 않고, CI는 `node-version: 24`로 최신 24.x를 쓴다).
+- `tools/export_openapi.py`가 파일을 먼저 열고 계약을 만들어, 만들다 실패하면 기존 `openapi.json`이 빈 파일로 남았다. 글을 먼저 만든 뒤 파일을 연다. 시험 `test_계약을_만들다_실패하면_기존_파일을_비우지_않는다`를 더했다. 임시 파일로 바꿔치는 방식은 쓰지 않았다(git이 되돌릴 수 있는 한 파일이다).
+- `web/tools/generate-api-client.test.ts`의 경로 시험이 계약 경로에 `/web/`이 없다고 단언해, 저장소를 `/web/` 폴더 아래에 체크아웃하면 정상 경로를 거절했다. 저장소 뿌리 기준의 상대 경로(`openapi.json`, `web/packages/api-client/src/generated/openapi.ts`)로 견주게 했다.
+- `web/tools/generate-api-client.ts`의 머리 주석이 `--check`를 서버 변경까지 잡는다고 읽히게 적었다. 이 단계는 계약 파일과 생성물의 차이만 보고 서버와 계약 파일의 차이는 파이썬 시험이 본다고 고쳤다.
+
+**남긴 것**
+
+- `contract.py`의 `_env_prefix`가 환경 변수를 끄지 못한다는 지적(Minor). `RAG_CONTRACT_UNUSED_*` 이름의 변수를 일부러 두어야 닿는 이름이고, `.env`와 비밀 파일 폴더는 이미 읽지 않는다. `settings_customise_sources`로 모든 소스를 끄는 길은 이 설정 클래스를 건드려야 하는데 얻는 것이 없어 보류한다. 설정 값이 계약에 실리는 칸이 생기면 환경 격리 시험과 함께 다시 본다(앞 절의 "남긴 것"과 같은 항목이다).
+
+**다시 돌린 명령**: `pnpm -C web verify`(처음에 `contentMediaType` 타입 오류로 종료 코드 2, 고친 뒤 0), `uv run ruff format .`·`uv run ruff check .`(import 순서 하나를 `--fix`로 고쳤다)·`uv run pyright`, `uv run pytest tests/tools/test_export_openapi.py tests/server/test_openapi_contract.py`(열네 건 통과). 전체 `pytest`와 나머지는 이 변경을 싣는 커밋의 pre-commit이 갈음한다.
+
+**뒤로 넘긴 일**: 없다. 위의 남긴 것 하나는 이 PR 안의 판단이고 다른 티켓에 넘기지 않는다.

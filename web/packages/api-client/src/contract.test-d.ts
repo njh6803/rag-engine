@@ -65,3 +65,11 @@ expectTypeOf<keyof components["schemas"]["IssuedTokenResponse"]>().toEqualTypeOf
   "id" | "name" | "role" | "knowledge_bases" | "expires_at" | "created_at" | "token"
 >();
 expectTypeOf<keyof components["schemas"]["TokenListResponse"]>().toEqualTypeOf<"tokens">();
+
+// 요청 본문의 기본값이 있는 칸은 보내지 않아도 된다. 서버는 `{"reread": true}` 하나만 받는다.
+expectTypeOf<{ reread: true }>().toExtend<components["schemas"]["SyncRequest"]>();
+expectTypeOf<Record<string, never>>().toExtend<components["schemas"]["SyncRequest"]>();
+
+// 업로드의 파일 칸은 브라우저가 고른 `File`(`Blob`)을 받는다. 글자가 아니다.
+expectTypeOf<File>().toExtend<components["schemas"]["Body_ingest_document"]["file"]>();
+expectTypeOf<string>().not.toExtend<components["schemas"]["Body_ingest_document"]["file"]>();

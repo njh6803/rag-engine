@@ -27,9 +27,12 @@ DEFAULT_TARGET: Final = ROOT / "openapi.json"
 
 
 def export(target: Path) -> None:
-    """계약 파일을 쓴다. 줄 끝은 윈도에서도 `\\n` 하나로 둔다(저장소가 `eol=lf`)."""
+    """계약 파일을 쓴다. 줄 끝은 윈도에서도 `\\n` 하나로 둔다(저장소가 `eol=lf`).
+
+    글을 먼저 만든 뒤에 파일을 연다. 조립이나 직렬화가 실패해도 기존 파일이 비워지지 않는다."""
+    text = render_contract()
     with target.open("w", encoding="utf-8", newline="\n") as file:
-        file.write(render_contract())
+        file.write(text)
 
 
 def main(argv: Sequence[str]) -> int:

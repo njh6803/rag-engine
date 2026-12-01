@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { CONTRACT, GENERATED, generate } from "./generate-api-client.ts";
 
@@ -47,10 +47,11 @@ describe("생성물 최신성", () => {
   });
 
   test("계약 파일은 저장소 뿌리의 것이고 생성물은 api-client 패키지의 것이다", () => {
-    expect(CONTRACT.replaceAll("\\", "/")).toMatch(/\/openapi\.json$/);
-    expect(CONTRACT.replaceAll("\\", "/")).not.toContain("/web/");
-    expect(GENERATED.replaceAll("\\", "/")).toMatch(
-      /\/web\/packages\/api-client\/src\/generated\/openapi\.ts$/,
+    // 저장소를 어느 폴더 아래에 체크아웃해도 같도록 저장소 뿌리 기준의 상대 경로로 견준다.
+    const repository = dirname(WEB);
+    expect(relative(repository, CONTRACT).replaceAll("\\", "/")).toBe("openapi.json");
+    expect(relative(repository, GENERATED).replaceAll("\\", "/")).toBe(
+      "web/packages/api-client/src/generated/openapi.ts",
     );
   });
 
