@@ -46,4 +46,27 @@
 - `uv run pytest tests/server/test_openapi_contract.py tests/tools/test_export_openapi.py`: 종료 코드 0.
 - `pnpm -C web verify`: 종료 코드 0.
 - `uv run python tools/sibling_overlap.py`: 번호 겹침 없음.
-- 전체 `pytest`와 나머지 검사는 커밋이 부르는 pre-commit이 갈음한다. 그 결과는 커밋 뒤에 PR 본문에 적는다.
+- 전체 `pytest`와 나머지 검사는 커밋이 부르는 pre-commit이 갈음했다. 커밋 `fad75bd`에서 `web`(83.0초, `openapi.json`이 든 커밋이라 돌았다), `pytest`(784.1초), `pyright`, `pyright-linux`, `lint-imports`, `check-type-escapes`, `check-instructions`, `run-hooks`, 헌법 버전 검사가 모두 통과했다.
+
+## PR 직전 리뷰(`coderabbit-review`, CLI 축)
+
+CLI는 끝까지 돌았다(`review_completed`, `Seat: not assigned`, 지적 7건). 판정은 유효 5, 보류 1, 오탐 1이었고 아래로 옮겼다.
+
+**고친 것**
+
+- `ingest_document`가 같은 본문을 다시 올렸을 때의 200을 계약에 적지 않았다(`ingest_api.py`가 `unchanged`면 200으로 바꾼다). 응답 목록에 200(`IngestResponse`)을 더하고 `openapi.json`과 API 코드를 다시 만들었다. 시험 `test_수집_경로는_바뀌지_않은_문서의_200과_받은_문서의_202를_모두_계약에_적는다`를 먼저 실패시켰다.
+- `SkipReason`의 설명이 "문서 상태가 `skipped`일 때만 있다"였는데, 건너뛴 문서를 지워도 까닭은 남는다(`DocumentResponse.skip_reason`의 설명). "건너뛴 문서에 붙고, 그 문서를 지워도 남는다"로 고쳤고 시험 `test_건너뜀_까닭의_설명은_지운_문서에도_남는다는_뜻을_말한다`를 먼저 실패시켰다.
+
+**남긴 것(받는 티켓의 완료 조건에 적었다. 받는 티켓은 모두 02를 선행으로 둔다)**
+
+- 오류 응답의 미디어 타입과 422의 꼴이 실제와 다르다. 이 티켓이 만든 어긋남이 아니라 FastAPI의 기본 문서화이고, 오류 본문을 처음 읽는 쪽이 티켓 10(공통 요청 층)이라 거기에 적었다. 이 티켓의 범위(경로, 칸, `operation_id`)에도 없고, 02는 타입만 내고 요청 클라이언트는 더하지 않는다.
+- 인증 요구(`securitySchemes`, 401·403)가 계약에 없다. 권한 표를 다루는 티켓 04에 적었다.
+- `metadata`의 타입이 실제 전송 형식(JSON 문자열)과 다르다. 올리기 코드를 짓는 티켓 15에 적었다.
+- `IssueTokenRequest`가 모르는 키를 조용히 버려 의도보다 넓은 `reader` 토큰이 나올 수 있다(원칙 V). 이 티켓 앞부터 있던 동작이고 거절로 바꾸면 API의 동작이 바뀌므로 티켓 12에 사용자에게 묻고 정하라고 적었다.
+- 계약 내용이 환경 변수와 `.env`에서 격리된다는 시험이 없다(Minor). 지금은 설정 값이 스키마에 실리지 않아 환경이 달라도 차이가 나지 않는다. 설정이 스키마에 실리는 칸이 생기면 그 변경이 시험을 더한다.
+- 라우트 수 시험이 수만 견준다(Minor). 라우터를 더하며 목록에 넣고 `OPERATION_COUNT`도 같이 올리면 통과한다.
+- 알 수 없는 옵션(`--chek`)을 계약 경로로 읽는다(Minor). 파일이 없어 생성기가 쓰기 전에 던지므로 해롭지 않다.
+
+**오탐**: `web/package.json`의 openapi-typescript가 잠금 파일에 없다는 지적. 잠금 파일에 이미 들어 있고(`^7.13.0`, 7.13.0) `pnpm -C web verify`가 통과했다.
+
+**다시 돌린 명령**: 계약 시험 `tests/server/test_openapi_contract.py`와 `tests/tools/test_export_openapi.py`가 통과했다. 나머지는 이 변경을 싣는 두 번째 커밋의 pre-commit이 갈음한다. 그 첫 시도에서 `tests/server/test_admin_pull_source_stuck_calls.py::test_같은_폴더로_다시_온_요청은_기다리지_않고_같은_422를_받는다`가 `1.11 < 1.0`으로 한 번 실패했다(6026개 가운데 하나). 이 변경이 닿는 코드가 아니고, 같은 파일 열세 시험이 단독으로는 모두 통과했다(테스트 PostgreSQL을 띄워 134.62초). 부하 속 시간 단언이 넘은 사례로 보고 일지에만 적는다.

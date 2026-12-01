@@ -55,7 +55,7 @@ class DocumentStatus(StrEnum):
 
 
 class SkipReason(StrEnum):
-    """문서를 건너뛴 까닭. 문서 상태가 `skipped`일 때만 있다(명세 "건너뜀")."""
+    """문서를 건너뛴 까닭. 건너뛴 문서에 붙고, 그 문서를 지워도 남는다(명세 "건너뜀")."""
 
     ENCRYPTED = "encrypted"
     NO_TEXT = "no_text"

@@ -965,7 +965,7 @@ export interface components {
     };
     /**
      * SkipReason
-     * @description 문서를 건너뛴 까닭. 문서 상태가 `skipped`일 때만 있다(명세 "건너뜀").
+     * @description 문서를 건너뛴 까닭. 건너뛴 문서에 붙고, 그 문서를 지워도 남는다(명세 "건너뜀").
      * @enum {string}
      */
     SkipReason: "encrypted" | "no_text";
@@ -2259,6 +2259,15 @@ export interface operations {
       };
     };
     responses: {
+      /** @description 같은 본문이라 바뀐 것이 없다(`unchanged`). 받은 문서는 202다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestResponse"];
+        };
+      };
       /** @description Successful Response */
       202: {
         headers: {

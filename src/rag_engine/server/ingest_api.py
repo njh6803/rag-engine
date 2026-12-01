@@ -41,6 +41,15 @@ _PROBLEMS: dict[int | str, dict[str, object]] = {
 }
 
 
+_INGEST_RESPONSES: dict[int | str, dict[str, object]] = {
+    200: {
+        "model": IngestResponse,
+        "description": "같은 본문이라 바뀐 것이 없다(`unchanged`). 받은 문서는 202다",
+    },
+    **_PROBLEMS,
+}
+
+
 _DELETE_PROBLEMS: dict[int | str, dict[str, object]] = {
     404: {
         "model": ProblemDetails,
@@ -59,7 +68,9 @@ def build_ingest_router(
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/ingest")
 
-    @router.post("/documents", status_code=202, responses=_PROBLEMS, operation_id="ingest_document")
+    @router.post(
+        "/documents", status_code=202, responses=_INGEST_RESPONSES, operation_id="ingest_document"
+    )
     async def ingest(
         request: Request,
         response: Response,

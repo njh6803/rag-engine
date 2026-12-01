@@ -102,6 +102,30 @@ def test_자동_이름처럼_경로와_메서드가_붙은_이름이_남지_않�
         assert not name.endswith(suffixes), f"{method} {path}: 자동 이름 같다 ({name})"
 
 
+def test_수집_경로는_바뀌지_않은_문서의_200과_받은_문서의_202를_모두_계약에_적는다() -> None:
+    ingest = [
+        operation
+        for _, _, operation in _operations(contract_document())
+        if operation["operationId"] == "ingest_document"
+    ]
+
+    assert len(ingest) == 1
+    responses = TypeAdapter(dict[str, object]).validate_python(ingest[0]["responses"])
+    # 같은 본문을 다시 올리면 서버가 200으로 바꿔 돌려준다(`ingest_api.py`).
+    assert {"200", "202"} <= set(responses)
+
+
+def test_건너뜀_까닭의_설명은_지운_문서에도_남는다는_뜻을_말한다() -> None:
+    schemas = TypeAdapter(dict[str, dict[str, object]]).validate_python(
+        TypeAdapter(dict[str, object]).validate_python(contract_document()["components"])["schemas"]
+    )
+
+    description = str(schemas["SkipReason"]["description"])
+
+    assert "일 때만" not in description
+    assert "지워도 남는다" in description
+
+
 def test_mcp는_하위_앱의_마운트라_계약_파일에_오퍼레이션이_없다() -> None:
     paths = _paths(contract_document())
 

@@ -1378,6 +1378,16 @@
               }
             }
           },
+          "200": {
+            "description": "같은 본문이라 바뀐 것이 없다(`unchanged`). 받은 문서는 202다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "그룹이나 원천이 없다(`group_not_found`, `source_not_found`)",
             "content": {
@@ -2774,7 +2784,7 @@
           "no_text"
         ],
         "title": "SkipReason",
-        "description": "문서를 건너뛴 까닭. 문서 상태가 `skipped`일 때만 있다(명세 \"건너뜀\")."
+        "description": "문서를 건너뛴 까닭. 건너뛴 문서에 붙고, 그 문서를 지워도 남는다(명세 \"건너뜀\")."
       },
       "SourceDeletionResponse": {
         "properties": {
