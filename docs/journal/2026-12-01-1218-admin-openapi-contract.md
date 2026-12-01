@@ -13,7 +13,7 @@
 - `rag_engine.server.contract`가 계약 파일의 내용을 정한다. 설정을 고정 값으로 지어(환경과 `.env`를 읽지 않는다) 어느 기계에서 내보내도 같은 글이 나오고, 제품 번호 칸(`info.version`)은 `0.0.0`으로 고정한다. 내보내기 도구는 `tools/export_openapi.py`다. 파일이 서버와 같은지는 도구가 아니라 파이썬 시험(`tests/server/test_openapi_contract.py`)이 언제나 본다.
 - 모든 REST 경로 26개에 `operation_id`를 적었다(`get_health`, `list_tokens`, `create_source`처럼 동사와 대상). 파이썬 시험 `tests/server/test_openapi_contract.py`가 커밋된 파일이 서버와 같은지, 모든 라우트에 이름이 있는지, 자동 이름 꼴이 남지 않았는지 본다. 데이터베이스가 필요 없어 언제나 돈다.
 - 화면 쪽은 `web/packages/api-client`(`@rag-engine/api-client`)를 세웠다. `web/tools/generate-api-client.ts`가 `openapi.json`에서 `src/generated/openapi.ts`를 만든다(agent-os의 같은 이름 도구에서 대상을 하나로 줄여 옮겼다). `web verify`의 첫 단계 `check:api-client`가 다시 만든 결과와 커밋된 것이 바이트까지 같은지 본다. 타입 시험 `contract.test-d.ts`가 경로 목록과 오퍼레이션 이름과 응답 칸 이름을 고정한다.
-- openapi-typescript 7.13.0(MIT)을 더했고 `docs/constitution/tech.md`에 적었다. 헌법 버전은 문구 수정이라 2.0.1로 올렸다.
+- openapi-typescript 7.13.0(MIT)을 더했고 `docs/constitution/tech.md`에 적었다. 헌법 버전은 문구 수정이라 처음에 2.0.1로 올렸고, 03이 먼저 병합되어 2.0.2를 가져간 뒤 병합 때 2.0.3으로 다시 정했다(아래 "03이 먼저 병합된 뒤" 절).
 
 ## 손으로 본 것
 
@@ -36,7 +36,7 @@
 
 **남긴 것**
 
-- 헌법 패치 번호(2.0.1)와 `tech.md` 수정은 ADR 0026이 정한 스택에 openapi-typescript를 적은 것이라 ADR 없이 올렸다. 리뷰는 이 올림에 사용자의 명시한 승인이 없었다고 짚었다. 병합 전 보고에서 사용자에게 알린다.
+- 헌법 패치 번호(이때는 2.0.1, 병합 뒤에는 2.0.3)와 `tech.md` 수정은 ADR 0026이 정한 스택에 openapi-typescript를 적은 것이라 ADR 없이 올렸다. 리뷰는 이 올림에 사용자의 명시한 승인이 없었다고 짚었다. 병합 전 보고에서 사용자에게 알린다.
 - 형제 `03-operator-account-schema-and-commands`는 헌법 2.0.2를 쓰고 있고 `CLAUDE.md`, `README.md`, `docs/constitution/README.md`, `docs/constitution/tech.md`를 함께 고친다. 나중에 병합하는 쪽이 글자 충돌을 푼다. 03이 서버 경로를 더하면 `OPERATION_COUNT`와 `contract.test-d.ts`의 고정 목록도 같이 고쳐야 한다.
 - `glossary-release-number-names` 워크트리도 `admin_knowledge_base_api.py`와 `docs/constitution/README.md`를 고친다. 같은 이유로 글자 충돌 후보다.
 
@@ -92,3 +92,12 @@ CLI는 끝까지 돌았다(`review_completed`, `Seat: not assigned`, 지적 7건
 **다시 돌린 명령**: `pnpm -C web verify`(처음에 `contentMediaType` 타입 오류로 종료 코드 2, 고친 뒤 0), `uv run ruff format .`·`uv run ruff check .`(import 순서 하나를 `--fix`로 고쳤다)·`uv run pyright`, `uv run pytest tests/tools/test_export_openapi.py tests/server/test_openapi_contract.py`(열네 건 통과). 전체 `pytest`와 나머지는 이 변경을 싣는 커밋의 pre-commit이 갈음한다.
 
 **뒤로 넘긴 일**: 없다. 위의 남긴 것 하나는 이 PR 안의 판단이고 다른 티켓에 넘기지 않는다.
+
+## 03이 먼저 병합된 뒤(PR 131 두 번째 회차)
+
+두 번째 회차의 대기가 "충돌"로 끝났다. 형제 `03-operator-account-schema-and-commands`(PR 132)가 먼저 병합되어 `origin/dev`가 `136a328`로 움직였다. `origin/dev`를 이 브랜치에 합쳤고 충돌은 헌법 문서 둘이었다.
+
+- `docs/constitution/tech.md`: 웹 워크스페이스, 웹 스택, 웹 검사 세 행은 이 브랜치의 문장(API 코드 패키지, 계약 파일, openapi-typescript, `check:api-client`)을 쓰고, 03이 더한 "운영자 계정과 로그인" 행과 바뀐 "관리 명령" 행은 03의 문장을 썼다.
+- `docs/constitution/README.md`: 03이 2.0.2를 가져갔으므로 이 브랜치는 2.0.3으로 올렸다(`sibling_overlap.py`가 번호 겹침 없음).
+- `.scratch/plan.md`는 `tools/plan_table.py`로 다시 만들었다. `openapi.json`은 03이 서버 경로를 더하지 않아 다시 내도 같았다.
+- 03의 일지가 적은 대로 03은 헌법 변경을 사용자에게 보이고 승인("승인, 2.0.2로")을 받았다. 이 PR의 `tech.md` 변경과 2.0.3도 같은 규칙(병합 절차의 승인)이라 병합 전에 사용자에게 승인을 받는다.

@@ -1,0 +1,149 @@
+"""`OperatorStore` 어댑터(admin 명세 "층과 의존성"). 작업 단위가 연 연결과 트랜잭션을 공유한다.
+
+시각은 모두 부르는 쪽이 주입한 시계에서 읽어 넘긴 값이고 SQL의 `now()`나 칸의 기본값을 쓰지
+않는다. 이 티켓은 계정, 로그인을 모두 끊는 일, 서명 키, 로그인 기록까지 연다. 로그인 한 건과
+갱신용 번호와 비밀번호 링크의 메서드는 그 표를 쓰는 티켓이 더한다.
+"""
+
+from datetime import datetime
+
+import sqlalchemy as sa
+from psycopg.errors import UniqueViolation
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from rag_engine.adapters.postgres import tables
+from rag_engine.domain.operators import (
+    LoginEvent,
+    OperatorAccount,
+    OperatorAccountConflict,
+    OperatorTier,
+    SigningKey,
+)
+
+# `signing_keys`는 한 줄뿐이고 그 줄의 `id`는 언제나 1이다.
+_SIGNING_KEY_ID = 1
+
+
+def _account(row: sa.RowMapping) -> OperatorAccount:
+    return OperatorAccount(
+        name=row["name"],
+        tier=OperatorTier(row["tier"]),
+        password_hash=row["password_hash"],
+        disabled_at=row["disabled_at"],
+        failed_attempts=row["failed_attempts"],
+        locked_until=row["locked_until"],
+        created_at=row["created_at"],
+    )
+
+
+class PostgresOperatorStore:
+    def __init__(self, connection: AsyncConnection) -> None:
+        self._connection = connection
+
+    async def add_account(self, account: OperatorAccount) -> None:
+        # 실패한 문장은 트랜잭션을 못 쓰게 만들므로 저장점 안에서 넣어 충돌만 올린다.
+        try:
+            async with self._connection.begin_nested():
+                await self._connection.execute(
+                    sa.insert(tables.operator_accounts).values(
+                        name=account.name,
+                        tier=account.tier.value,
+                        password_hash=account.password_hash,
+                        disabled_at=account.disabled_at,
+                        failed_attempts=account.failed_attempts,
+                        locked_until=account.locked_until,
+                        created_at=account.created_at,
+                    )
+                )
+        except IntegrityError as error:
+            # 유일 제약(이름이 기본 키, 시스템 관리자 부분 유일 색인)의 위반만 충돌이다. CHECK나
+            # NOT NULL 위반은 코드의 잘못이라 그대로 올린다.
+            if not isinstance(error.orig, UniqueViolation):
+                raise
+            raise OperatorAccountConflict(
+                "같은 이름의 계정이 있거나 시스템 관리자가 이미 있다"
+            ) from None
+
+    async def get_account(self, name: str) -> OperatorAccount | None:
+        statement = sa.select(tables.operator_accounts).where(
+            tables.operator_accounts.c.name == name
+        )
+        return await self._one_account(statement)
+
+    async def lock_account(self, name: str) -> OperatorAccount | None:
+        statement = (
+            sa.select(tables.operator_accounts)
+            .where(tables.operator_accounts.c.name == name)
+            .with_for_update()
+        )
+        return await self._one_account(statement)
+
+    async def lock_system_admin(self) -> OperatorAccount | None:
+        statement = (
+            sa.select(tables.operator_accounts)
+            .where(tables.operator_accounts.c.tier == OperatorTier.SYSTEM_ADMIN.value)
+            .with_for_update()
+        )
+        return await self._one_account(statement)
+
+    async def _one_account(
+        self, statement: sa.Select[tuple[object, ...]]
+    ) -> OperatorAccount | None:
+        result = await self._connection.execute(statement)
+        row = result.mappings().one_or_none()
+        return None if row is None else _account(row)
+
+    async def reset_password(self, name: str, password_hash: str) -> None:
+        await self._connection.execute(
+            sa.update(tables.operator_accounts)
+            .where(tables.operator_accounts.c.name == name)
+            .values(password_hash=password_hash, failed_attempts=0, locked_until=None)
+        )
+
+    async def end_logins_of(self, name: str, ended_at: datetime) -> None:
+        await self._connection.execute(
+            sa.update(tables.login_sessions)
+            .where(
+                tables.login_sessions.c.account_name == name,
+                tables.login_sessions.c.revoked_at.is_(None),
+            )
+            .values(revoked_at=ended_at)
+        )
+
+    async def get_signing_key(self) -> SigningKey | None:
+        result = await self._connection.execute(
+            sa.select(tables.signing_keys.c.key, tables.signing_keys.c.created_at)
+        )
+        row = result.one_or_none()
+        return None if row is None else SigningKey(key=bytes(row.key), created_at=row.created_at)
+
+    async def add_signing_key_if_absent(self, key: SigningKey) -> None:
+        await self._connection.execute(
+            postgres_insert(tables.signing_keys)
+            .values(id=_SIGNING_KEY_ID, key=key.key, created_at=key.created_at)
+            .on_conflict_do_nothing(index_elements=[tables.signing_keys.c.id])
+        )
+
+    async def replace_signing_key(self, key: SigningKey) -> None:
+        statement = postgres_insert(tables.signing_keys).values(
+            id=_SIGNING_KEY_ID, key=key.key, created_at=key.created_at
+        )
+        await self._connection.execute(
+            statement.on_conflict_do_update(
+                index_elements=[tables.signing_keys.c.id],
+                set_={"key": statement.excluded.key, "created_at": statement.excluded.created_at},
+            )
+        )
+
+    async def add_login_event(self, event: LoginEvent) -> None:
+        await self._connection.execute(
+            sa.insert(tables.login_events).values(
+                occurred_at=event.occurred_at,
+                kind=event.kind.value,
+                target_account=event.target_account,
+                actor_account=event.actor_account,
+                remote_address=event.remote_address,
+            )
+        )

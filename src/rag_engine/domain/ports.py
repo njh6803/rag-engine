@@ -2,7 +2,8 @@
 값").
 
 작업 단위 안에서 얻는 포트는 `Catalog`, `DocumentStore`, `VectorIndex`, `JobQueue`,
-`SyncRecordStore` 다섯뿐이고 한 연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션 밖에서 부른다.
+`SyncRecordStore`, `OperatorStore` 여섯뿐이고 한 연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션
+밖에서 부른다.
 서드파티 예외는 어댑터가 `domain`의 영구·일시 실패 예외(`rag_engine.domain.errors`)로 바꿔 올리고
 메시지는 옮기지 않는다.
 
@@ -49,6 +50,7 @@ from rag_engine.domain.entities import (
     Token,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.operators import LoginEvent, OperatorAccount, SigningKey
 
 # 지식베이스의 임베딩 모델, 차원, 청킹 설정에서 색인 판의 요소 넷을 계산한다. 청킹 해시와 토크나이저
 # 판이 문장 분리기와 키워드 토크나이저의 판을 읽으므로 구현은 `adapters`에 있다.
@@ -784,8 +786,69 @@ class SyncRecordStore(Protocol):
         ...
 
 
+class PasswordHasher(Protocol):
+    """비밀번호의 해시를 만들고 견준다(admin 명세 "운영자 계정과 비밀번호"). 입력은 규칙을 통과한
+    NFKC 정규화한 글이다. 해시는 CPU를 오래 쓰므로 부르는 쪽이 트랜잭션 밖에서 부른다."""
+
+    def hash(self, password: str) -> str: ...
+
+    def verify(self, password_hash: str, password: str) -> bool:
+        """맞으면 `True`다. 틀리거나 해시를 읽을 수 없으면 `False`다."""
+        ...
+
+    def needs_rehash(self, password_hash: str) -> bool:
+        """저장된 해시의 매개변수가 지금과 다르면 `True`다. 로그인에 성공했을 때 그 자리에서 다시
+        해시할지 가른다."""
+        ...
+
+
+class OperatorStore(Protocol):
+    """운영자 계정, 로그인, 서명 키, 로그인 기록의 저장소. 줄 잠금이 필요해 작업 단위 안에서
+    얻는다(`Transaction.operators`). 시각은 부르는 쪽이 주입한 시계에서 읽어 넘기고 저장소는
+    `now()`를 쓰지 않는다(명세 "데이터 모델과 스키마")."""
+
+    async def add_account(self, account: OperatorAccount) -> None:
+        """계정을 더한다. 같은 이름이 이미 있거나 시스템 관리자가 이미 있는데 시스템 관리자를 더하면
+        `OperatorAccountConflict`를 올린다."""
+        ...
+
+    async def get_account(self, name: str) -> OperatorAccount | None: ...
+
+    async def lock_account(self, name: str) -> OperatorAccount | None:
+        """그 이름의 계정 줄을 잠가 읽는다. 없으면 `None`이다."""
+        ...
+
+    async def lock_system_admin(self) -> OperatorAccount | None:
+        """시스템 관리자의 줄을 잠가 읽는다. 없으면 `None`이다."""
+        ...
+
+    async def reset_password(self, name: str, password_hash: str) -> None:
+        """비밀번호 해시를 바꾸고 틀린 횟수와 잠금을 지운다."""
+        ...
+
+    async def end_logins_of(self, name: str, ended_at: datetime) -> None:
+        """그 계정의 아직 끊기지 않은 로그인을 모두 끊는다(끊은 시각을 적는다).
+
+        이 메서드는 계정 줄의 잠금을 스스로 잡지 않는다. 비밀번호를 다시 정하며 부르는 쪽은
+        `lock_account`나 `lock_system_admin`으로 그 줄을 잠근 같은 트랜잭션 안에서 불러, 끊는 도중에
+        새 로그인이 끼어들지 못하게 한다."""
+        ...
+
+    async def get_signing_key(self) -> SigningKey | None: ...
+
+    async def add_signing_key_if_absent(self, key: SigningKey) -> None:
+        """키가 없을 때만 넣는다. 있으면 그대로 둔다."""
+        ...
+
+    async def replace_signing_key(self, key: SigningKey) -> None:
+        """저장된 키를 이 키로 바꾼다. 없으면 넣는다."""
+        ...
+
+    async def add_login_event(self, event: LoginEvent) -> None: ...
+
+
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 다섯 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 여섯 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -801,6 +864,9 @@ class Transaction(Protocol):
 
     @property
     def sync_records(self) -> SyncRecordStore: ...
+
+    @property
+    def operators(self) -> OperatorStore: ...
 
 
 class UnitOfWork(Protocol):
