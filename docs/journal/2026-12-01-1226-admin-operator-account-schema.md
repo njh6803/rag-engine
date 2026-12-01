@@ -84,3 +84,39 @@
 - "유일 제약(이름이 기본 키, 시스템 관리자 부분 유일 색인)의 위반만 충돌이다. CHECK나 NOT NULL 위반은 코드의 잘못이라 그대로 올린다"(`operator_store.py`).
 - 표준 입력 인코딩을 고치며 새로 쓴 문장(`main.py`의 `_read_new_password` 독스트링): 표준 입력은 UTF-8로 읽는다. 브라우저가 비밀번호를 UTF-8로 보내므로 시스템 기본 인코딩(PYTHONUTF8을 끈 윈도 한글판의 cp949)으로 읽으면 같은 글이 다른 비밀번호로 저장된다.
 - 마이그레이션의 주석: "한 줄뿐이라 `id`는 부르는 쪽이 1로 넣는다. 기본 키가 시퀀스(SMALLSERIAL)가 되지 않게 한다"(`0006`의 `signing_keys.id`).
+
+## 승인
+
+`tech.md`의 "관리 명령" 칸과 새 "운영자 계정과 로그인" 행, 용어집의 "관리 명령", `plan-head.md`의 `main.py` 줄, 헌법 버전의 초안을 보이고 멈췄다. 사용자의 답은 "승인, 2.0.2로"다. `sibling_overlap.py`는 형제(02 워크트리)가 쓴 가장 높은 헌법 버전을 2.0.1로 알려 2.0.2로 올렸다. 두 PR이 헌법 `README.md`와 `tech.md`를 함께 고치므로 나중에 병합하는 쪽이 글자 충돌을 푼다.
+
+## PR 132의 검사와 봇
+
+- PR 132(기준 브랜치 dev)의 검사는 `python`, `web`, `image`, `standalone`, `eval-fast`, `eval-full`, `ticket`, `verify`, `claude-review`가 모두 성공이었다. 커밋의 pre-commit은 둘째 커밋의 첫 시도에서 부하 아래의 시간 단언 시험 다섯(`test_admin_pull_source_stuck_calls` 넷, `test_first_round_trip` 하나)이 빨갰고, 홀로 돌리면 21개가 모두 초록이라 같은 커밋을 다시 쳐 통과했다. 그때 파이썬 프로세스가 27개 떠 있었다.
+- CodeRabbit은 한도(`Review rate limited`)로 리뷰하지 않았다. 이 PR의 CodeRabbit 판정은 PR 직전의 CLI 리뷰가 아니라(그것도 권한 분류기가 막았다) 대체 둘(`bug-perf-review`, `/security-review`)이다.
+- claude-review 첫 회차: Minor 하나, Nit 하나(코멘트 하나, 인라인 0개).
+  - Minor, `rotate-signing-key`의 안내가 서버의 동작("길어야 10초 안에 새 키를 씁니다", "서버 로그에 경고")을 약속하는데 서버 쪽은 이 PR에 없다. 보류한다. 그 문장은 티켓 03이 글자 그대로 정했고 서버가 키를 다시 읽는 일은 같은 기능의 05(`05-login-refresh-and-signing-key-reload`)가 짓는다. 받는 쪽인 05의 수락 기준이 이미 서버의 다시 읽기(10초)와 실패했을 때의 경고 로그를 짓고 시험으로 보므로(12·13번째 칸) 따로 항목을 더하지 않았다. 05가 병합되기 전에 이 기능만 릴리스되면 그 사이의 안내문은 거짓이다. 05 전에 릴리스가 나가는 것을 막는 장치는 찾지 못했다.
+  - Nit, `_set_system_admin`의 `except` 셋이 같은 출력과 종료 코드를 되풀이한다. 위 표준 축에서 같은 지적을 Minor로 남겼다(둘째 회차부터는 Critical·Major만 고친다).
+
+## 회고
+
+후보 여섯을 냈다. 승인 하나, 넘김 하나, 기각 넷이다. 승인과 넘김은 둘 다 대기열에 새 항목으로 적었다. 대기열은 `uv run python tools/queue_open_rows.py`를 로컬과 `--ref origin/dev` 둘로 돌렸고 만료할 항목은 둘 다 없다.
+
+- **후보 1. CodeRabbit CLI 실행을 권한 분류기가 막았다. 판정: 넘김.** 해결하려면 `Bash(coderabbit review:*)` 허용 규칙을 더해야 하는데, 권한 허용을 넓히는 일과 사람만 할 수 있는 일(권한 부여)에 든다. 이 저장소의 `.claude/settings.json`에는 `coderabbit` 허용 규칙이 없다(grep으로 확인했다). 항목 `coderabbit-cli-allow-rule-missing`(`사람 몫:`)을 새로 썼고 1회차다. 이 세션은 사용자에게 되묻지 않는 이어가기였으므로 질문은 병합 뒤 마지막 보고에서 한 번 한다. 사용자의 답은 아직 없다.
+- **후보 2. 셀프 리뷰를 반영하며 새로 쓴 사실 문장을 `bug-perf-review` 호출문에 나열하지 않았다. 판정: 승인.** 사건은 위 "PR 직전 리뷰"에 적은 대로다. `code-review` 6단계 1이 이미 시키는 일을 빠뜨렸으므로 회차로 센다. 층은 지침을 더하는 것이 아니라 에이전트 정의가 호출문에 밀 주장 절이 없음을 보고 첫 줄에 드러내게 하는 쪽이다. 더하는 것이라 다섯 번째에 반영한다. 항목 `pre-pr-review-brief-omits-pushed-claims`를 새로 썼고 1회차다. 같은 길의 CLI 쪽 빈틈인 `pre-pr-review-cli-gaps`(2회차)와는 처방이 달라 잇지 않고 서로 가리킨다.
+- **후보 3. 부하 아래의 시간 단언 시험이 두 번 빨갰다(`test_admin_pull_source_stuck_calls`, `test_first_round_trip`). 판정: 기각.** 사용자가 2026-11-15에 이 종류를 닫힌 채 두기로 했다(메모 `project-load-time-test-class-left-closed`). 새 사례는 일지에만 적고 대기열에 잇지 않는다. 이번 사례는 위 "PR 132의 검사와 봇"에 적었다.
+- **후보 4. 훅이 heredoc 40줄 초과, 맨 `python`, 워크트리 가드를 막았다. 판정: 기각.** 훅이 그 자리에서 막았고 안내대로 `Write`·`uv run python`·단순 명령으로 바꿔 돌았다. 가드가 제 일을 했다.
+- **후보 5. 손으로 친 `pytest`가 시험 DB 환경 변수가 없어 실패했다. 판정: 기각.** `CLAUDE.md` 검증 명령 줄이 그 준비를 이미 안내한다. 지침을 읽지 않고 쳐서 생긴 일이고, 같은 실수가 쌓였다는 사건이 이 세션에 없다.
+- **후보 6. 일지 문장이 명세가 정하지 않은 `CHECK`·색인을 명세가 정한 것처럼 적었고, 05가 새 항목을 필요로 한다고 잘못 적었다. 판정: 기각.** 리뷰가 잡기 전에 본 세션이 근거를 열어 읽다가 알아채 고쳤다(티켓 05가 서버의 다시 읽기와 경고 로그를 이미 짓는다). 근거를 끝까지 열고 쓰라는 지침(`code-review` 6단계 1)이 이미 있고 이번에는 리뷰에 닿기 전에 스스로 잡았다.
+
+대기열에 잇거나 더한 것: `coderabbit-cli-allow-rule-missing`(새 항목, 1회차, 사람 몫), `pre-pr-review-brief-omits-pushed-claims`(새 항목, 1회차). `review-report-journal-lag`는 이번 세션에서 보고를 받은 턴에 일지로 옮기지 못한 사건이 없어 회차를 더하지 않았다.
+
+## 다음
+
+- 이 PR(132)은 검사가 모두 초록이다. 이 다음 단계는 병합이고, 병합은 `merge.md` "워크트리에서 병합할 때"대로 이 세션이 한다(`git fetch origin` 뒤 `origin/dev`가 이 브랜치에 들었는지 보고, backup-upgrade의 `끝` 줄을 다시 본다).
+- 02(PR 131, 브랜치 `feature/02-openapi-contract-and-api-client`)는 이 기록을 쓰는 지금 열려 있다. 이 PR이 먼저 병합되면 `.scratch/plan.md`와 헌법 `README.md`·`tech.md`의 글자 충돌은 02 쪽이 푼다. 02가 먼저 병합되면 이 PR이 풀고 `uv run pytest tests/test_plan_status.py`를 다시 돈다.
+- 다음 티켓은 02와 03이 모두 병합된 뒤에 나란히 연다. `04-cookie-login-and-request-checks`(막힘: 02, 03)와 `07-sync-cancel-and-progress`(막힘: 02, 03)는 둘 다 병합된 뒤이고, `08-document-overall-status-and-list-filters`와 `09-folder-list-and-group-names`(막힘: 02)는 02만 병합되면 열린다. 05는 04 뒤다. 02가 아직 병합되지 않았으면 지시문을 내지 않고 그 사실을 보고한다.
+- 04가 알아야 할 것: `end_logins_of`는 계정 줄 잠금을 스스로 잡지 않으니 로그인 쪽도 같은 줄을 `FOR UPDATE`로 잠가야 비밀번호 재설정 도중 새 로그인이 끼어들지 못한다. 로그인 본문의 비밀번호에는 규칙 검사가 걸리지 않으므로 길이 상한이 필요한지 본다. `verify`는 짝 없는 서로게이트가 든 글도 예외 없이 `False`다. 시각을 해시 앞에서 한 번 찍는 것은 `revoked_at`과 `logged_in_at`을 견주는 자리에서 다시 본다.
+- 05가 알아야 할 것: `rotate-signing-key`의 안내문("길어야 10초 안에 새 키를 씁니다", "서버 로그에 경고")이 약속하는 서버 동작은 05가 짓는다. 05가 병합되기 전에 이 기능만 릴리스되면 그 사이의 안내문은 거짓이다. 막는 장치는 찾지 못했다.
+- 남긴 것: 명령 출력 "그 이름의 관리자 계정이 이미 있다"의 "관리자 계정"은 용어집이 피하라는 말이다. 티켓 문장이 "그 이름의 관리자"라서 시험과 출력을 함께 바꿔야 해 이번에는 두었다. 용어집의 말로 맞추는 작은 고침이 필요하다.
+- 사용자에게 한 번 물을 것: `Bash(coderabbit review:*)` 허용 규칙을 더할지(`coderabbit-cli-allow-rule-missing`).
+- 주 체크아웃(`C:/project/rag-engine`)은 `git worktree list`에서 dev의 `dd8517b`로 이 PR을 병합하기 전이다. 병합한 뒤에도 주 체크아웃은 갱신하지 않는다(워크트리에서 병합할 때의 규약).

@@ -16,11 +16,12 @@
 - [x] `rotate-signing-key`는 새 키를 저장하고 "도는 서버는 키를 다시 읽으면 길어야 10초 안에 새 키를 씁니다. 다시 읽지 못하는 동안은 옛 키를 쓰고 서버 로그에 경고를 남깁니다"를 찍으며 `signing_key_rotated` 한 줄을 남긴다. 두 명령은 표가 없으면 "`rag-engine migrate`를 먼저 돌린다"를 찍고 종료 코드 1이다.
 - [x] ②(관리 명령을 실제로 실행한다)에서 명세 Testing Decisions의 ② 항목 가운데 이 티켓의 것을 본다. 표준 입력의 비밀번호로 계정이 생긴다(로그인은 04가 본다). 같은 이름으로 다시 치면 저장소 포트로 읽은 계정의 해시가 새 비밀번호와 맞고 옛 비밀번호와 맞지 않는다. 다른 이름이면 종료 코드 1이다. 규칙에 안 맞는 비밀번호는 종료 코드 1이고 계정이 생기지 않는다. 명령의 출력에 비밀번호가 없다. `migrate`를 두 번 돌려도 서명 키가 그대로다. 두 명령이 남긴 로그인 기록의 줄(`system_admin_set`, `signing_key_rotated`)은 표에서 읽어 종류와 비운 칸(한 계정, 접속 주소)을 본다(명세 "로그인 기록". 표의 줄을 직접 읽는 시험은 어댑터 시험과 로그인 기록을 보는 시험뿐이다).
 - [x] 관리 명령의 목록을 적은 자리를 고친다. `docs/constitution/tech.md`의 "관리 명령" 칸, 용어집의 "관리 명령" 항목, `.scratch/plan-head.md`의 `main.py` 줄, `README.md`의 `main.py` 줄이다(명세 "규약 문서와 낡은 문장"). `tech.md`에는 계정과 로그인의 칸(Argon2, PyJWT, 쿠키 둘 `__Host-rag_at`와 `__Host-rag_rt`)도 더하고 설치한 버전과 라이선스 원문을 확인해 적는다(명세 "규약 문서와 낡은 문장"). 헌법과 용어집과 `plan-head.md`를 고치는 초안을 사용자에게 보이고 **멈춘다**. 승인 뒤에 고치고 그 답을 Comments에 적는다. 헌법 버전을 올리기 전에 `uv run python tools/sibling_overlap.py`를 친다.
-- [ ] 시작할 때와 병합 직전에 두 번, `git fetch origin` 뒤 `origin/dev`의 `.scratch/backup-upgrade/plan.md`에 `**끝:**` 줄이 있는지 본다. 있으면 그 기능이 지은 백업 안내와 시험에 이 티켓의 표(비밀번호 해시, 서명 키, 접속 주소가 든 로그인 기록)를 더한다. 병합 직전에도 없으면 backup-upgrade가 뒤에 끝나는 쪽이고, 그 기능의 계획 본문이 이 표들을 이미 넘겨받아 적었으므로 그쪽이 맞춘다. 두 번 본 결과를 Comments에 적는다(명세 "티켓을 나눌 때 함께 둘 것", 기능 계획). 시작할 때 없던 `끝` 줄이 이 티켓이 도는 사이에 생기면, 그 기능의 마지막 티켓은 아직 없던 이 표들을 맞추지 못했으므로 이 티켓이 맞춘다.
-- [ ] 이 티켓의 PR 제목에는 느낌표를 붙인다(마이그레이션이 든 PR, ADR 0020).
-- [ ] 검사 넷이 초록이다.
+- [x] 시작할 때와 병합 직전에 두 번, `git fetch origin` 뒤 `origin/dev`의 `.scratch/backup-upgrade/plan.md`에 `**끝:**` 줄이 있는지 본다. 있으면 그 기능이 지은 백업 안내와 시험에 이 티켓의 표(비밀번호 해시, 서명 키, 접속 주소가 든 로그인 기록)를 더한다. 병합 직전에도 없으면 backup-upgrade가 뒤에 끝나는 쪽이고, 그 기능의 계획 본문이 이 표들을 이미 넘겨받아 적었으므로 그쪽이 맞춘다. 두 번 본 결과를 Comments에 적는다(명세 "티켓을 나눌 때 함께 둘 것", 기능 계획). 시작할 때 없던 `끝` 줄이 이 티켓이 도는 사이에 생기면, 그 기능의 마지막 티켓은 아직 없던 이 표들을 맞추지 못했으므로 이 티켓이 맞춘다.
+- [x] 이 티켓의 PR 제목에는 느낌표를 붙인다(마이그레이션이 든 PR, ADR 0020).
+- [x] 검사 넷이 초록이다.
 
 ## Comments
 
 - 2026-12-01 **시작할 때 backup-upgrade 확인.** `git fetch origin` 뒤 `origin/dev`의 `.scratch/backup-upgrade/plan.md`에 `**끝:**` 줄이 없다(0줄). 병합 직전에 다시 본다.
+- 2026-12-01 **병합 직전 backup-upgrade 확인.** 푸시 직전에 `git fetch origin` 뒤 `git grep -c -E '^\*\*끝:\*\*' origin/dev -- .scratch/backup-upgrade/plan.md`를 쳤더니 맞는 줄이 없다(0줄, 출력 없음). 시작할 때도 없었으므로 backup-upgrade가 뒤에 끝나는 쪽이고, 그 기능의 계획 본문이 이 표들을 넘겨받아 적었으므로 그쪽이 맞춘다. 병합 명령 직전에 한 번 더 쳐서 달라지면 이 줄을 고친다.
 - 2026-12-01 **헌법·용어집·plan-head 승인.** 초안(tech.md의 "관리 명령" 칸에 두 명령 더하기, "운영자 계정과 로그인" 행 더하기, 용어집 "관리 명령" 항목, plan-head의 `main.py` 줄)을 보이자 사용자가 "승인, 2.0.2로"라고 답했다. `uv run python tools/sibling_overlap.py`는 형제가 쓴 가장 높은 헌법 버전을 2.0.1(02-openapi-contract-and-api-client 워크트리)로 알렸고 번호 겹침은 없었다. 그래서 헌법을 2.0.2로 올렸다(`Last Amended` 2026-12-01). 설치한 argon2-cffi 25.1.0, argon2-cffi-bindings 26.2.0, PyJWT 2.15.1은 `dist-info`의 `LICENSE` 원문과 `METADATA`가 모두 MIT다.
