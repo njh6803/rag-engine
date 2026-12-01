@@ -4,7 +4,9 @@
   },
   "permissions": {
     "allow": [
-      "PowerShell(pwsh -NoProfile -File C:\\project\\rag-engine\\tools\\open_session.ps1 -Action send -Folder C:\\project\\rag-engine -PromptFile *)"
+      "PowerShell(pwsh -NoProfile -File C:\\project\\rag-engine\\tools\\open_session.ps1 -Action send -Folder C:\\project\\rag-engine -PromptFile *)",
+      "Bash(coderabbit review --agent --include-untracked)",
+      "Bash(coderabbit review findings)"
     ],
     "deny": [
       "Read(//**/.env)",
