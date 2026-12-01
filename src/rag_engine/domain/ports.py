@@ -15,7 +15,7 @@
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
@@ -56,7 +56,13 @@ from rag_engine.domain.entities import (
     Token,
 )
 from rag_engine.domain.errors import ErrorCode
-from rag_engine.domain.operators import LoginEvent, OperatorAccount, SigningKey
+from rag_engine.domain.operators import (
+    LoginClaims,
+    LoginEvent,
+    LoginSession,
+    OperatorAccount,
+    SigningKey,
+)
 
 # 지식베이스의 임베딩 모델, 차원, 청킹 설정에서 색인 판의 요소 넷을 계산한다. 청킹 해시와 토크나이저
 # 판이 문장 분리기와 키워드 토크나이저의 판을 읽으므로 구현은 `adapters`에 있다.
@@ -830,6 +836,29 @@ class PasswordHasher(Protocol):
         ...
 
 
+class AsyncPasswordHasher(Protocol):
+    """`PasswordHasher`를 이벤트 루프 밖의 전용 스레드에서 돌려 기다리는 모양. 해시와 견줌은 CPU를
+    오래 쓰므로 서버는 이 모양으로만 부른다(admin 명세 "운영자 계정과 비밀번호")."""
+
+    async def hash(self, password: str) -> str: ...
+
+    async def verify(self, password_hash: str, password: str) -> bool: ...
+
+    async def needs_rehash(self, password_hash: str) -> bool: ...
+
+
+class LoginTokenCodec(Protocol):
+    """짧은 JWT의 서명과 검증(admin 명세 "로그인 상태"). 서명은 HS256 하나이고 칸 다섯이 다 있어야
+    하며 만료에 여유를 두지 않는다. 검증은 데이터베이스를 읽지 않는다."""
+
+    def sign(self, claims: LoginClaims, key: bytes) -> str: ...
+
+    def verify(self, token: str, key: bytes, now: datetime) -> LoginClaims | None:
+        """서명이 맞고 칸이 모두 있고 `now`가 만료 전이면 칸을 낸다. 그 밖에는 이유를 가르지 않고
+        `None`이다(만료와 서명 오류를 가르면 훔친 증표의 상태를 알려 준다)."""
+        ...
+
+
 class OperatorStore(Protocol):
     """운영자 계정, 로그인, 서명 키, 로그인 기록의 저장소. 줄 잠금이 필요해 작업 단위 안에서
     얻는다(`Transaction.operators`). 시각은 부르는 쪽이 주입한 시계에서 읽어 넘기고 저장소는
@@ -841,6 +870,10 @@ class OperatorStore(Protocol):
         ...
 
     async def get_account(self, name: str) -> OperatorAccount | None: ...
+
+    async def count_accounts(self) -> int:
+        """계정 줄의 수. 비활성 계정도 센다."""
+        ...
 
     async def lock_account(self, name: str) -> OperatorAccount | None:
         """그 이름의 계정 줄을 잠가 읽는다. 없으면 `None`이다."""
@@ -860,6 +893,33 @@ class OperatorStore(Protocol):
         이 메서드는 계정 줄의 잠금을 스스로 잡지 않는다. 비밀번호를 다시 정하며 부르는 쪽은
         `lock_account`나 `lock_system_admin`으로 그 줄을 잠근 같은 트랜잭션 안에서 불러, 끊는 도중에
         새 로그인이 끼어들지 못하게 한다."""
+        ...
+
+    async def set_failures(
+        self, name: str, failed_attempts: int, locked_until: datetime | None
+    ) -> None:
+        """연속 틀린 횟수와 잠겨 풀리는 시각을 적는다. 부르는 쪽이 그 줄을 잠근 같은 트랜잭션에서
+        부른다."""
+        ...
+
+    async def clear_failures(self, name: str, *, new_password_hash: str | None = None) -> None:
+        """틀린 횟수와 잠금을 지운다. `new_password_hash`를 주면 해시도 그것으로 바꾼다(로그인에
+        성공해 다시 해시한 때)."""
+        ...
+
+    async def add_login_session(self, session: LoginSession, refresh_token_hash: str) -> None:
+        """로그인 한 건과 그 첫 갱신용 번호(해시)를 한 번에 더한다."""
+        ...
+
+    async def end_login(self, session_id: UUID, ended_at: datetime) -> None:
+        """그 로그인 한 건을 끊는다. 이미 끊긴 것은 끊은 시각을 바꾸지 않는다."""
+        ...
+
+    async def delete_ended_logins(
+        self, name: str, *, now: datetime, idle: timedelta, total: timedelta
+    ) -> None:
+        """그 계정의 끝난 로그인(끊겼거나, 마지막 갱신 뒤 `idle`이 지났거나, 로그인한 뒤 `total`이
+        지난 것)을 지운다. 그 로그인의 갱신용 번호도 함께 지워진다."""
         ...
 
     async def get_signing_key(self) -> SigningKey | None: ...

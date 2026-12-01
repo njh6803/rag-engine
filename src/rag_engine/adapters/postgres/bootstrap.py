@@ -20,7 +20,7 @@ from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.settings import Settings
 from rag_engine.app.default_records import DefaultKnowledgeBaseSettings, ensure_default_records
-from rag_engine.app.signing_key import ensure_signing_key, rotate_signing_key
+from rag_engine.app.signing_key import ensure_signing_key, require_signing_key, rotate_signing_key
 from rag_engine.app.system_admin import SystemAdminOutcome, set_system_admin
 from rag_engine.app.tokens import IssuedToken, bootstrap_admin_token
 
@@ -75,6 +75,12 @@ async def _nothing(unit_of_work: PostgresUnitOfWork) -> None:
 def ensure_operator_schema(settings: Settings) -> None:
     """계정과 로그인 쪽 표가 있는지만 본다. 없으면 `OperatorSchemaNotReady`를 올린다."""
     run_in_selector_loop(_in_operator_database(settings.database_url, _nothing))
+
+
+def ensure_signing_key_present(settings: Settings) -> None:
+    """`serve`가 뜨기 전에 서명 키가 있는지 본다. 없으면 `ConfigurationError`, 계정과 로그인 쪽 표가
+    없으면 `OperatorSchemaNotReady`를 올린다."""
+    run_in_selector_loop(_in_operator_database(settings.database_url, require_signing_key))
 
 
 def set_system_admin_account(settings: Settings, name: str, password: str) -> SystemAdminOutcome:

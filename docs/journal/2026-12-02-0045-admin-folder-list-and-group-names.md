@@ -17,7 +17,7 @@
 
 - 모양이 틀린 `path`는 서버 경로 원천의 폴더 설정과 같은 규칙으로 가린다. 유스케이스가 올리는 `InvalidInput`은 전역 처리기가 위치를 `body`로 내므로, 질의 칸인 이 경로에서는 `RequestValidationError`(위치 `query`)로 바꿔 올려 422의 `loc`이 `["query","path"]`가 되게 했다.
 - 막힘 기억의 열쇠는 호출 장치가 이미 쓰는 (커넥터 이름, 설정)이다. 폴더 목록 호출의 설정을 `{"folder": path}`로 줘서 같은 폴더를 설정으로 가진 원천의 폴더 확인과 같은 열쇠가 된다. 호출 종류는 열쇠에 들지 않는다(로그에만 실린다). 그래서 끊긴 폴더의 목록 호출은 그 폴더의 폴더 확인도 막고 반대도 같다. 명세 "폴더 목록"의 "열쇠는 커넥터 이름과 설정"과 맞다.
-- 04가 아직 병합되지 않았다. 권한 표의 두 줄(`operate`와 `admin` 토큰)은 티켓 수용 기준대로 04가 병합 직전에 더한다.
+- 처음 쓸 때는 04가 병합되지 않아 권한 표가 없었다. 04가 먼저 병합되어, 아래 "04 병합 뒤" 절대로 이 브랜치가 표의 두 줄(`operate`, 토큰 허용)을 더했다.
 
 ## 손으로 본 것
 
@@ -74,3 +74,11 @@ CLI는 끝까지 돌았고(`review_completed`, `Seat: not assigned`) 지적은 3
 - 첫 회차. CodeRabbit은 무료 한도로 리뷰를 하지 못했다(`Review rate limited`. 이 PR 직전 리뷰는 위 CLI 축이 했다). claude-review는 Critical·Major 없이 Minor 하나를 냈다. `ConnectorRegistry.list_folders`의 독스트링이 기억의 열쇠를 `{"folder": folder}`로 적어 구현(끝의 `/`를 떼고 NFC로 맞춤)과 달랐다. 맞는 지적이라 독스트링을 구현대로 고쳤다(포트의 계약 글이라 다른 구현을 만드는 사람이 읽는다). 검사 아홉이 모두 초록이었다(`verify` 포함).
 - 반영 커밋의 pre-commit에서 이 변경이 더한 시간 단언 시험 넷(`tests/server/test_admin_source_folders.py`의 돌아오지 않는 폴더 시험, 끝의 슬래시 시험, 두 방향 시험 둘. 모두 기다리지 않고 답해야 하는 쪽의 `PROMPT_SECONDS`)이 부하 속에서 1초 상한을 넘었다(6235개 가운데 4개 실패. 출력에서 읽은 값은 1.75초와 1.45초 둘이다). 상한을 홀로 돌린 시간(0.1초)의 열 배로 둔 것이 검사 러너의 프로세스 나눔 속에서는 모자랐다(`.claude/rules/tests.md`의 시간 단언 항목). 끊긴 폴더를 기다렸다면 호출 한도만큼 걸리므로 한도를 2초에서 4초로, 기다리지 않는 상한을 1초에서 3초로 올려 둘이 여전히 갈리게 했다. 이 파일을 단독으로 돌려 모두 통과했다.
 - 같은 커밋의 다음 시도에서는 기존 시험 `tests/server/test_admin_pull_source_stuck_calls.py::test_한도를_넘긴_요청이_끝난_뒤_다른_원천을_만드는_요청은_기다리지_않고_지난다`가 `1.422 < 1.0`으로 흔들렸다(6235개 가운데 1개). 이 파일은 첫 커밋 시도에서도 다른 시험 하나가 같은 모양으로 흔들렸고(위 "커밋 시도의 흔들림") `admin 08`, `admin 02`의 일지도 같은 파일의 같은 실패를 적었다. 이 변경이 그 파일의 도우미를 뽑으며 닿은 김에 같은 방식으로 한도를 2초에서 4초로, 기다리지 않는 상한을 1초에서 3초로 올렸다. 파일을 단독으로 돌려 통과했다.
+
+## 04 병합 뒤(`origin/dev` 261f3aa를 합침)
+
+- 04(쿠키 로그인과 요청 출처 검사)가 먼저 병합되어 `origin/dev`를 이 브랜치에 합쳤다. 글자 충돌은 `src/rag_engine/server/app.py`(04의 인증 라우터와 `guard`, 이 브랜치의 공유 `registry`)와 `tests/server/test_openapi_contract.py`(`OPERATION_COUNT`)에서 났고 둘 다 두 쪽을 모두 살려 풀었다. `OPERATION_COUNT`는 32다.
+- `openapi.json`은 `uv run python tools/export_openapi.py`로, 화면의 API 코드는 `pnpm -C web generate:api-client`로 다시 냈다.
+- 권한 표(`src/rag_engine/server/permissions.py`)에 `list_groups`와 `list_source_folders`를 `operate`·토큰 허용 줄로 더했다. 표를 모든 경로에 대 보는 `tests/server/test_permission_table.py`가 처음에 2건 빨개졌다. 폴더 목록이 503을 냈기 때문이다. `world` 고정물이 서버를 띄울 때 `RAG_SOURCES_DIR`의 기본값 `/sources`가 이 PC에 없었다. 고정물이 빈 임시 폴더를 만들어 그 값으로 주게 고쳤다(`tests/server/conftest.py`). 경로를 더하는 티켓의 시험이 서버 폴더 설정에 기대지 않게 하려는 것이다.
+- 합친 뒤 영향받는 시험 일곱 파일(117건)과 `pyright`, `ruff`, `pnpm -C web verify`가 통과했다. 전체 시험은 커밋이 부르는 pre-commit이 갈음한다.
+- 나란히 도는 07(PR #136)이 같은 파일(`openapi.json`, `permissions.py`, `errors.py` 등)을 고친다. 07이 나중에 병합되면 07 쪽이 같은 합침과 계약 재생성을 한다. 이 브랜치는 07의 권한 표 줄을 더하지 않는다.

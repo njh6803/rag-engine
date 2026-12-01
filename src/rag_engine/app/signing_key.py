@@ -12,10 +12,12 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Final
 
+from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.operators import LoginEvent, LoginEventKind, SigningKey
 from rag_engine.domain.ports import UnitOfWork
 
 SIGNING_KEY_BYTES: Final = 32
+SIGNING_KEY_MISSING_MESSAGE: Final = "서명 키가 없다. `rag-engine migrate`를 먼저 돌린다"
 
 
 async def ensure_signing_key(
@@ -28,6 +30,13 @@ async def ensure_signing_key(
         await transaction.operators.add_signing_key_if_absent(
             SigningKey(key=generate(SIGNING_KEY_BYTES), created_at=now)
         )
+
+
+async def require_signing_key(unit_of_work: UnitOfWork) -> None:
+    """키가 없으면 `ConfigurationError`를 올린다. 서버는 키가 없으면 뜨지 않는다."""
+    async with unit_of_work.begin() as transaction:
+        if await transaction.operators.get_signing_key() is None:
+            raise ConfigurationError(SIGNING_KEY_MISSING_MESSAGE)
 
 
 async def rotate_signing_key(
