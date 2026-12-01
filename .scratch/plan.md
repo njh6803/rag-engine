@@ -39,7 +39,7 @@ compose.test.yml           슬라이스 1. 테스트 PostgreSQL(pgvector/pgvecto
 evals/public-docs/         슬라이스 2. 검색 평가의 공공 문서 묶음. 문서 파일 폴더 `documents/`, 문서 목록 `documents.json`, 머리 `eval-set.json`, 구성 `config.json`(search-eval 09). 기대 근거 `evidence.jsonl`, 질의 목록 `queries-human.jsonl`과 `queries-keyword.jsonl`, 추론 기록 `records/`(search-eval 10)
 tools/search_eval.py       슬라이스 2. 검색 평가 도구의 명령줄 입구(search-eval 02). 인자 해석과 조립만 하고 묶음의 읽기·쓰기는 adapters, 값과 판정은 domain·app 에 둔다. search-eval 03이 `index`와 `validate --indexed`를, 04가 `run --through fused`를 더했고, 나머지 하위 명령은 05 이후가 더한다
 deploy/images/             이미지 짓기. Dockerfile 하나와 bake 설정(`docker-bake.hcl`)으로 서버와 작업자 둘을 짓는다(ADR 0007, release-image 01). 슬라이스 2의 release-image 가 버전 태그, 단독 compose(프록시, 서버, 작업자, PostgreSQL, 임베딩 TEI. 리랭커 TEI는 켜는 설치의 프로필, ADR 0010 이력 2026-11-17. 프록시와 밖으로 여는 포트는 ADR 0020), SBOM과 CVE 스캔을 더한다
-web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스페이스(Next). 관리자 페이지 앱 하나와 agent-os에서 복사한 화면 부품 패키지 하나를 두고 파이썬과 루트를 나눈다(ADR 0026, tech.md). admin 의 web 뼈대 티켓이 세우고, 안의 폴더 배치는 admin 명세가 정한다
+web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스페이스(Next). 관리자 페이지 앱 하나와 agent-os에서 복사한 화면 부품 패키지 하나를 두고 파이썬과 루트를 나눈다(ADR 0026, tech.md). 안에 `apps/admin`(관리자 페이지 앱, `@rag-engine/admin`)과 `packages/ui`(복사한 화면 부품, `@rag-engine/ui`)가 있다. admin 의 web 뼈대 티켓이 세웠고, 앱 안의 폴더 배치는 admin 명세와 뒤 티켓이 정한다
 ```
 
 첫 슬라이스: 표본 문서 폴더를 관리 API로 수집하면 서버가 PDF, DOCX, HWPX를 파싱, 청킹, 임베딩해 색인을 만들고, MCP 클라이언트가 같은 서버의 `/mcp`(Streamable HTTP)로 접속해 검색 도구를 부르면 근거 위치와 갱신일이 붙은 조각을 받는다. MCP 도구 목록에는 쓰기 도구가 없고, 수집 중에도 검색이 응답한다. 첫 슬라이스가 끝나기 전에는 만들지 않는 것: 원천과 동기화(커넥터 플러그인, 주기 실행, 정리 작업), 관리자 페이지, 이미지와 단독 compose, 스캔본 OCR과 HWP 5.0 바이너리, 접근 그룹으로 거르는 검색(칸은 처음부터 두고 채우기만 한다), 답 생성.
@@ -47,7 +47,7 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 | 슬라이스 | 기능 | 내용 | Blocked by | Status |
 |---|---|---|---|---|
 | 1 | [core](core/plan.md) | 수집, 색인, 검색의 본체 v0. 관리 API로 넣은 문서를 MCP 읽기 도구로 근거 위치와 갱신일이 붙은 조각으로 찾는다 | 없음 | done |
-| 2 | [admin](admin/plan.md) | 관리자 페이지 v0. 대시보드, 원천, 문서, 검색 시험 화면에서 문서를 올리고 지우며 잘 찾아지는지 확인한다 | source-sync | todo |
+| 2 | [admin](admin/plan.md) | 관리자 페이지 v0. 대시보드, 원천, 문서, 검색 시험 화면에서 문서를 올리고 지우며 잘 찾아지는지 확인한다 | source-sync | in-progress |
 | 2 | [backup-upgrade](backup-upgrade/plan.md) | 색인, 원본 문서, 데이터베이스를 명령 하나로 백업하고 복원하며, 업그레이드 때 다시 색인해야 하는지 알린다 | source-sync | todo |
 | 2 | [diag-bundle](diag-bundle/plan.md) | 진단 묶음 명령. 릴리스 번호와 계약 버전, 색인 상태, 원천의 동기화 기록, 검색 지연을 비밀 없이 한 파일로 묶는다 | source-sync, admin | todo |
 | 2 | [eval-screen](eval-screen/plan.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 본다 | group-kb | todo |

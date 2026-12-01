@@ -1,0 +1,91 @@
+// 관리자 페이지의 Next 설정 시험. 중계(rewrites)와 응답 머리(headers)가 명세 "요청이 닿는 길"과 "화면"의
+// 마지막 항목대로인지 본다. 실제로 요청이 서버까지 닿는지와 주소가 굳는 때는 프로브가 쟀다
+// (.scratch/admin/probes/web_skeleton/relay.mjs).
+
+import { describe, expect, test } from "vitest";
+import config, {
+  DEFAULT_SERVER_URL,
+  RESPONSE_HEADERS,
+  SERVER_URL_ENV,
+  relayRewrites,
+} from "./next.config.ts";
+
+describe("중계", () => {
+  test("/api/ 아래를 접두사를 떼지 않고 서버로 넘긴다", () => {
+    expect(relayRewrites({})).toEqual([
+      { source: "/api/:path*", destination: "http://127.0.0.1:8000/api/:path*" },
+    ]);
+  });
+
+  test("개발할 때의 기본 서버 주소는 rag-engine serve 의 기본 주소다", () => {
+    expect(DEFAULT_SERVER_URL).toBe("http://127.0.0.1:8000");
+  });
+
+  test("환경 변수로 받은 서버 주소로 넘긴다", () => {
+    expect(relayRewrites({ [SERVER_URL_ENV]: "http://server:8000" })).toEqual([
+      { source: "/api/:path*", destination: "http://server:8000/api/:path*" },
+    ]);
+  });
+
+  test("서버 주소 끝의 빗금은 떼고 쓴다", () => {
+    expect(relayRewrites({ [SERVER_URL_ENV]: "http://server:8000/" })).toEqual([
+      { source: "/api/:path*", destination: "http://server:8000/api/:path*" },
+    ]);
+  });
+
+  test("환경 변수가 빈 글이면 기본 주소를 쓴다", () => {
+    expect(relayRewrites({ [SERVER_URL_ENV]: "" })).toEqual(relayRewrites({}));
+  });
+
+  test("주소가 아닌 값은 시작할 때 오류로 알린다", () => {
+    expect(() => relayRewrites({ [SERVER_URL_ENV]: "server:8000" })).toThrow(SERVER_URL_ENV);
+    expect(() => relayRewrites({ [SERVER_URL_ENV]: "ftp://server" })).toThrow(SERVER_URL_ENV);
+  });
+
+  test("경로가 든 주소는 오류로 알린다", () => {
+    expect(() => relayRewrites({ [SERVER_URL_ENV]: "http://server:8000/api" })).toThrow(
+      SERVER_URL_ENV,
+    );
+  });
+
+  test("오류 메시지에 받은 값을 싣지 않는다(주소에 든 비밀번호가 로그에 남지 않게)", () => {
+    for (const value of [
+      "http://user:hunter2@server:8000/api",
+      "user:hunter2@server:8000",
+      "ftp://user:hunter2@server",
+    ]) {
+      expect(() => relayRewrites({ [SERVER_URL_ENV]: value })).toThrow(SERVER_URL_ENV);
+      expect(() => relayRewrites({ [SERVER_URL_ENV]: value })).not.toThrow(/hunter2/);
+    }
+  });
+
+  test("설정이 낸 rewrites 가 그 함수의 결과다", async () => {
+    expect(await config.rewrites?.()).toEqual(relayRewrites(process.env));
+  });
+});
+
+describe("응답 머리", () => {
+  test("다른 사이트가 이 화면을 틀에 넣지 못하게 하고 형식을 추측하지 않으며 참조 주소를 같은 출처로 좁힌다", () => {
+    expect(RESPONSE_HEADERS).toEqual([
+      { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "same-origin" },
+    ]);
+  });
+
+  test("모든 경로의 응답에 붙인다", async () => {
+    expect(await config.headers?.()).toEqual([{ source: "/:path*", headers: RESPONSE_HEADERS }]);
+  });
+
+  test("script-src 는 붙이지 않는다(붙이면 화면이 하이드레이션을 끝내지 못한다)", () => {
+    const policy = RESPONSE_HEADERS.find((header) => header.key === "Content-Security-Policy");
+
+    expect(policy?.value).not.toContain("script-src");
+  });
+});
+
+describe("개발 서버", () => {
+  test("next dev 가 앱 폴더에 에이전트 지침 파일을 만들지 않게 끈다", () => {
+    expect(config.agentRules).toBe(false);
+  });
+});

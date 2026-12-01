@@ -1,0 +1,16 @@
+/*
+ * 글꼴 CSS(`@rag-engine/ui/fonts.css`). 모든 테마가 같은 글꼴을 쓴다(ADR 0026 과 그 셋째 2026-10-12 이력).
+ * 한글은 Noto Sans KR 400·500·600, 고정폭은 Noto Sans Mono 400·500 이다.
+ *
+ * 자기 문서에 선언하는 쪽(관리 화면, iframe 페이지, Storybook)만 디자인 토큰 CSS 와 함께 들인다. 페이지 안 번들은 들이지
+ * 않는다. Chromium·Firefox 는 shadow 안의 @font-face 를 쓰지 않고, Vite 라이브러리 모드는 옛 고정폭 글꼴 때의 이 파일을
+ * 들이자 url() 을 모두 data URL 로 박았다(.scratch/design-system/probes/tokens/libmode.mjs).
+ *
+ * 두 패키지의 굵기 CSS 는 `local()` 없이 `./files/` 의 파일만 가리켜 기계마다 다르게 그리지 않는다
+ * (.scratch/design-refresh/probes/font.mjs).
+ */
+@import "@fontsource/noto-sans-kr/400.css";
+@import "@fontsource/noto-sans-kr/500.css";
+@import "@fontsource/noto-sans-kr/600.css";
+@import "@fontsource/noto-sans-mono/400.css";
+@import "@fontsource/noto-sans-mono/500.css";

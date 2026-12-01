@@ -210,7 +210,7 @@ def test_제품_경로를_고치지_않은_커밋만_있으면_릴리스하지_�
     assert plan.previous_tag == "v0.1.0"
 
 
-def test_제품_경로_넷이_모두_릴리스를_일으킨다(repo: Repo) -> None:
+def test_제품_경로_다섯이_모두_릴리스를_일으킨다(repo: Repo) -> None:
     repo.config('candidate_for = "0.1.0"\n')
     repo.commit("chore: 설정", {"deploy/release.toml": 'candidate_for = "0.1.0"\n'})
     repo.tag("v0.1.0-rc.1")
@@ -221,7 +221,18 @@ def test_제품_경로_넷이_모두_릴리스를_일으킨다(repo: Repo) -> No
         repo.tag(f"v0.1.0-rc.{index + 2}")
         repo.commit("chore: 문서만", {"docs/g.md": str(index)})
         assert plan_release(repo.path).release is False, path
-    assert PRODUCT_PATHS == ("src", "pyproject.toml", "uv.lock", "deploy")
+    assert PRODUCT_PATHS == ("src", "pyproject.toml", "uv.lock", "deploy", "web")
+
+
+def test_web_아래_파일_하나만_바뀐_변경도_제품_변경이라_릴리스를_일으킨다(repo: Repo) -> None:
+    """화면만 고친 변경도 릴리스가 나야 운영자에게 닿는다. 시험과 견본과 정답 사진도 빼지 않는다."""
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0")
+    repo.commit("test: 화면 시험만 고친다 (#2)", {"web/apps/admin/app/page.test.tsx": "t"})
+    plan = plan_release(repo.path)
+    assert plan.release is True
+    assert plan.number == "0.1.1"
+    assert [commit.subject for commit in plan.commits] == ["test: 화면 시험만 고친다 (#2)"]
 
 
 def test_pyproject_toml만_고친_커밋도_제품_변경이라_릴리스를_일으킨다(repo: Repo) -> None:
