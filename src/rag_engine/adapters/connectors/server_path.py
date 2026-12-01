@@ -41,10 +41,12 @@ from typing import Final, Literal, Protocol
 from rag_engine.adapters.log_format import log_event
 from rag_engine.domain.connectors import (
     CONNECTOR_INTERFACE_VERSION,
+    MAX_LISTED_FOLDERS,
     ConnectorError,
     ConnectorFailureReason,
     FetchedItem,
     FolderId,
+    FolderListing,
     FolderLocation,
     ListedItem,
 )
@@ -706,6 +708,41 @@ def _locate_blocking(config: Mapping[str, JsonValue]) -> FolderLocation:
     finally:
         directory.close()
     return FolderLocation(folder="/".join(names), chain=tuple(chain))
+
+
+def _list_blocking(folder: str) -> FolderListing:
+    segments = _folder_segments({"folder": folder}) if folder else ()
+    directory = _open_parent(_parent_folder())
+    names: list[str] = []
+    try:
+        for segment in segments:
+            child, disk_name = _enter_folder(directory, segment)
+            directory.close()
+            directory = child
+            names.append(disk_name)
+        entries = directory.scan()
+    finally:
+        directory.close()
+    # 폴더만 낸다. 링크와 파일과 숨김 폴더, UTF-8로 쓸 수 없는 이름은 낸 목록에 넣지 않는다.
+    folders = tuple(
+        entry.name
+        for entry in entries
+        if entry.kind == "dir" and not entry.name.startswith(".") and _is_utf8(entry.name)
+    )
+    return FolderListing(
+        folder="/".join(names),
+        names=folders[:MAX_LISTED_FOLDERS],
+        truncated=len(folders) > MAX_LISTED_FOLDERS,
+    )
+
+
+async def list_folders(folder: str) -> FolderListing:
+    """부모 폴더 아래 `folder`(빈 글자면 부모 폴더 자신)의 하위 폴더를 한 단계만 이름순으로 낸다
+    (인터페이스 밖에서 서버가 부른다). 가는 길은 `locate_folder`와 같고, 모양이 틀린 경로는
+    `invalid_config`, 없는 폴더는 `not_found`, 링크나 폴더가 아닌 것은 `rejected`, 읽을 수 없는
+    폴더는 `unreadable`을 올린다. 파일 시스템은 호출마다 새로 띄운 daemon 스레드 하나에서
+    부른다."""
+    return await _call_in_thread(lambda: _list_blocking(folder))
 
 
 async def locate_folder(config: Mapping[str, JsonValue]) -> FolderLocation:

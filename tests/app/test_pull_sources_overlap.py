@@ -21,6 +21,7 @@ from rag_engine.domain.connectors import (
     Connector,
     ConnectorUnavailableError,
     FolderId,
+    FolderListing,
     FolderLocation,
     FolderTarget,
     SourceReader,
@@ -58,6 +59,9 @@ class _FolderRegistry:
         if not isinstance(folder, str) or folder not in self._locations:
             raise ConnectorUnavailableError
         return self._locations[folder]
+
+    async def list_folders(self, name: str, folder: str) -> FolderListing:
+        raise NotImplementedError
 
     async def survey_folders(self, targets: Sequence[FolderTarget]) -> list[FolderLocation | None]:
         found: list[FolderLocation | None] = []

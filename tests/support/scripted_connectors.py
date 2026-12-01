@@ -15,6 +15,7 @@ from rag_engine.domain.connectors import (
     ConnectorFailureReason,
     ConnectorUnavailableError,
     FetchedItem,
+    FolderListing,
     FolderLocation,
     FolderTarget,
     ListedItem,
@@ -90,6 +91,9 @@ class ScriptedRegistry:
         raise NotImplementedError
 
     async def locate_folder(self, name: str, config: Mapping[str, JsonValue]) -> FolderLocation:
+        raise NotImplementedError
+
+    async def list_folders(self, name: str, folder: str) -> FolderListing:
         raise NotImplementedError
 
     async def survey_folders(self, targets: Sequence[FolderTarget]) -> list[FolderLocation | None]:

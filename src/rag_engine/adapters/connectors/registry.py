@@ -9,10 +9,13 @@ entry point가 가리키는 것은 설정을 받아 커넥터를 돌려주는 �
 `invalid_config`이면 그 사유만 들어 새로 올린다. 만들 때 낼 수 있는 사유는 이 하나뿐이라 다른 사유는
 계약을 어긴 것이고 불러오다 깨진 것과 같이 `ConnectorUnavailableError`로 알린다.
 
-서버가 요청 안에서 부르는 확인 셋도 이 레지스트리가 맡는다. 서버 경로 원천의 폴더 확인
-(`locate_folder`), 이미 있는 원천의 폴더 살펴보기(`survey_folders`), 연결 확인
-(`check_connection`)이다. 셋 모두 커넥터 호출 장치를 지나고 한도는 `REQUEST_CALL_TIMEOUT_SECONDS`
-다. 한도를 넘긴 호출은 취소하지 않고 둔 채 그 호출을 기억해 같은 설정의 다음 호출을 막는다.
+서버가 요청 안에서 부르는 확인 넷도 이 레지스트리가 맡는다. 서버 경로 원천의 폴더 확인
+(`locate_folder`), 이미 있는 원천의 폴더 살펴보기(`survey_folders`), 원천 만들기 창의 폴더 목록
+(`list_folders`), 연결 확인(`check_connection`)이다. 넷 모두 커넥터 호출 장치를 지나고 한도는
+`REQUEST_CALL_TIMEOUT_SECONDS`다. 한도를 넘긴 호출은 취소하지 않고 둔 채 그 호출을 기억해 같은
+이름과 설정의 다음 호출을 막는다. 기억의 열쇠에는 호출 종류가 들지 않아, 끊긴 폴더의 목록
+호출은 같은 폴더의 폴더 확인도 막고 반대도 같다. 목록 호출의 열쇠는 끝의 `/`를 떼고 NFC로
+맞춘 폴더 글자라서 같은 폴더를 `docs`와 `docs/`로 적어도 같은 열쇠다.
 커넥터를 만드는 호출(`create`)은 이 한도 밖이고 이벤트 루프 위에서 돈다. 설치처가 만든 커넥터의
 만드는 함수가 원천에 닿는 것은 인터페이스가 금지하고, 내장 서버 경로 커넥터는 닿지 않는다.
 
@@ -22,6 +25,7 @@ entry point가 가리키는 것은 설정을 받아 커넥터를 돌려주는 �
 
 import asyncio
 import logging
+import unicodedata
 from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
 from importlib.metadata import EntryPoint, entry_points
 from typing import Final
@@ -42,6 +46,7 @@ from rag_engine.domain.connectors import (
     ConnectorFailureReason,
     ConnectorUnavailableError,
     FetchedItem,
+    FolderListing,
     FolderLocation,
     FolderTarget,
     ListedItem,
@@ -52,8 +57,8 @@ from rag_engine.domain.entities import JsonValue
 logger = logging.getLogger(__name__)
 
 CONNECTOR_ENTRY_POINT_GROUP: Final = "rag_engine.connectors"
-# 서버가 요청 안에서 하는 폴더 확인과 연결 확인의 한도(사용자 선택. source-sync 명세 "서버 경로
-# 커넥터와 원천 폴더"의 폴더 확인 한도 항목). 시험은 생성자 인자로 짧은 값을 준다.
+# 서버가 요청 안에서 하는 폴더 확인, 폴더 목록, 연결 확인의 한도(사용자 선택. source-sync 명세
+# "서버 경로 커넥터와 원천 폴더"의 폴더 확인 한도 항목). 시험은 생성자 인자로 짧은 값을 준다.
 REQUEST_CALL_TIMEOUT_SECONDS: Final = 10.0
 
 
@@ -171,6 +176,24 @@ class EntryPointConnectorRegistry:
         if name != SERVER_PATH_CONNECTOR:
             raise ConnectorUnavailableError
         return await self._guarded_folder(name, config, source=None)
+
+    async def list_folders(self, name: str, folder: str) -> FolderListing:
+        if name != SERVER_PATH_CONNECTOR:
+            raise ConnectorUnavailableError
+        # 막힘 기억의 열쇠는 같은 폴더에 닿는 글자(끝의 `/`, NFC와 NFD)를 하나로 맞춘 설정이다.
+        key = "/".join(unicodedata.normalize("NFC", part) for part in folder.split("/") if part)
+        try:
+            return await self._guard.call(
+                connector=name,
+                config={"folder": key},
+                kind=ConnectorCallKind.FOLDER_LIST,
+                start=lambda: server_path.list_folders(folder),
+                timeout_seconds=self._timeout_seconds,
+            )
+        except (ConnectorCallTimedOutError, ConnectorCallBlockedError):
+            pass
+        # 한도를 넘겼거나 같은 설정의 호출이 남아 있어 막혔다. 폴더를 읽을 수 없는 것과 같다.
+        raise ConnectorError(ConnectorFailureReason.UNREADABLE)
 
     async def survey_folders(self, targets: Sequence[FolderTarget]) -> list[FolderLocation | None]:
         return list(await asyncio.gather(*(self._survey(target) for target in targets)))

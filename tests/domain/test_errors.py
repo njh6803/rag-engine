@@ -77,6 +77,8 @@ SPEC_PROBLEM_CODES = {
     "source_change_in_progress",
     "source_retention_expired",
     "document_not_deleted",
+    "folder_not_found",
+    "source_unreadable",
 }
 
 # 도구 오류의 코드(명세 "MCP 도구").
@@ -93,7 +95,7 @@ def test_작업_코드_스물둘이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_스물일곱이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_스물아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 

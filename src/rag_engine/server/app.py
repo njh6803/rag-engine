@@ -40,6 +40,7 @@ from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps
+from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
 from rag_engine.domain.ports import ConnectorRegistry, PasswordHasher, TokenStore
 from rag_engine.server.admin_api import build_admin_query_router
@@ -87,7 +88,8 @@ def _install_error_handlers(app: FastAPI) -> None:
 
     async def on_invalid_input(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, InvalidInput)
-        # 유스케이스는 입력 칸의 이름만 알고, 이 API에서 입력은 모두 요청 본문이다.
+        # 유스케이스는 입력 칸의 이름만 알고, 이 처리기는 그 칸을 요청 본문의 것으로 낸다. 질의 칸의
+        # 모양 오류는 그 경로가 `RequestValidationError`(위치 `query`)로 바꿔 올린다.
         issue = ValidationIssue(loc=["body", *error.loc], type=error.kind, msg=str(error))
         return validation_response(request_id_of(request.scope), [issue])
 
@@ -256,13 +258,17 @@ def assemble_app(
     guard = [Depends(check_permission)]
     app.include_router(token_router, dependencies=guard)
     app.include_router(auth_router, dependencies=guard)
+    registry = (
+        connector_registry if connector_registry is not None else EntryPointConnectorRegistry()
+    )
     pull_sources = PullSources(
-        unit_of_work,
-        connector_registry if connector_registry is not None else EntryPointConnectorRegistry(),
-        CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone)),
+        unit_of_work, registry, CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone))
     )
     admin_source_router = build_admin_source_router(
-        unit_of_work, pull_sources, settings.deleted_retention_days
+        unit_of_work,
+        pull_sources,
+        SourceFolders(unit_of_work, registry),
+        settings.deleted_retention_days,
     )
     admin_document_router = build_admin_document_router(unit_of_work)
     app.include_router(admin_query_router, dependencies=guard)

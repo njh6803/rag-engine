@@ -291,6 +291,15 @@ class PostgresCatalog:
     async def get_group(self, name: str) -> Group | None:
         return await self._group_where(tables.groups.c.name == name)
 
+    async def list_groups(self) -> list[Group]:
+        result = await self._connection.execute(
+            sa.select(tables.groups).order_by(tables.groups.c.name)
+        )
+        return [
+            Group(id=row["id"], name=row["name"], description=row["description"])
+            for row in result.mappings()
+        ]
+
     async def get_source_by_id(self, source_id: UUID) -> Source | None:
         result = await self._connection.execute(
             sa.select(tables.sources).where(tables.sources.c.id == source_id)

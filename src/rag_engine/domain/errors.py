@@ -51,6 +51,9 @@ class ErrorCode(StrEnum):
     SOURCE_FOLDER_OVERLAP = "source_folder_overlap"
     SYNC_IN_PROGRESS = "sync_in_progress"
     SYNC_RECORD_NOT_FOUND = "sync_record_not_found"
+    # 폴더 목록이 가는 길의 토막이 없거나 폴더가 아니거나 링크일 때의 HTTP 코드(admin 명세
+    # "폴더 목록").
+    FOLDER_NOT_FOUND = "folder_not_found"
     # 동기화 취소(admin 명세 "동기화 취소"). `sync_cancelled`는 HTTP 응답의 코드가 아니라 작업과
     # 동기화 기록에 적히는 코드이고, `sync_not_running`은 끝났거나 시작하지 못한 동기화를 취소하려는
     # 요청을 거절하는 HTTP 코드다.
@@ -61,7 +64,9 @@ class ErrorCode(StrEnum):
     # `source_unreadable`, `nothing_accepted`, `source_path_rejected`, `connector_unavailable`,
     # `connector_error`, `source_deleted`, `sync_cancelled`가 쓰인다. `source_deleted`는 Problem
     # Details에도 쓰여 지운 원천을 고치거나 수집을 보내는 요청을 409로 거절한다.
-    # `source_protected`는 `default`와 `upload`를 지우려는 요청을 거절한다. `source_not_deleted`,
+    # `source_unreadable`도 Problem Details에 쓰여 서버 폴더 목록이 폴더를 읽지 못한 요청을 503으로
+    # 거절한다. `source_protected`는 `default`와 `upload`를 지우려는 요청을 거절한다.
+    # `source_not_deleted`,
     # `source_change_in_progress`, `source_retention_expired`는 원천을 복구하거나 지우는 요청을
     # 거절하는 HTTP 코드다.
     SOURCE_UNREADABLE = "source_unreadable"
@@ -149,7 +154,8 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 스물일곱.
+# Problem Details 의 `code`로 낼 수 있는 값 스물아홉. `source_unreadable`은 작업 코드이기도 한데
+# 폴더 목록이 부모 폴더를 읽지 못할 때 503으로 낸다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -179,6 +185,8 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.SOURCE_CHANGE_IN_PROGRESS,
         ErrorCode.SOURCE_RETENTION_EXPIRED,
         ErrorCode.DOCUMENT_NOT_DELETED,
+        ErrorCode.FOLDER_NOT_FOUND,
+        ErrorCode.SOURCE_UNREADABLE,
     }
 )
 
