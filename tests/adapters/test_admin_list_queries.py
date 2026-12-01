@@ -116,6 +116,23 @@ async def test_실행_중인_작업도_남은_작업으로_센다(engine: AsyncE
         assert await transaction.jobs.has_active_job(document.id)
 
 
+async def test_대기_중인_작업은_실행_중인_작업이_아니다(engine: AsyncEngine) -> None:
+    unit_of_work = PostgresUnitOfWork(engine)
+    source, group = await seed_source_and_group(unit_of_work)
+    (document,) = await _add_documents(unit_of_work, source, group, "작업")
+
+    async def running() -> bool:
+        async with unit_of_work.begin() as transaction:
+            return await transaction.jobs.has_running_job(document.id)
+
+    assert not await running()
+    await _enqueue(unit_of_work, document)
+    assert not await running()
+    async with unit_of_work.begin() as transaction:
+        await transaction.jobs.claim("작업자", NOW, 60.0)
+    assert await running()
+
+
 async def test_문서_목록은_최근_순이고_커서_다음부터_한도만큼_낸다(engine: AsyncEngine) -> None:
     unit_of_work = PostgresUnitOfWork(engine)
     source, group = await seed_source_and_group(unit_of_work)

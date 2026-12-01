@@ -16,7 +16,7 @@ from rag_engine.app.admin_queries import (
     list_document_reports,
     list_jobs,
 )
-from rag_engine.domain.entities import DocumentState, JobStatus
+from rag_engine.domain.entities import DocumentState, JobStatus, OverallStatus
 from rag_engine.domain.ports import UnitOfWork
 from rag_engine.server.admin_models import (
     DocumentListResponse,
@@ -75,18 +75,33 @@ def build_admin_query_router(unit_of_work: UnitOfWork) -> APIRouter:
             str | None,
             Query(description="그 키의 문서를 찾는다. `source`가 없으면 모든 원천에서 찾는다"),
         ] = None,
+        overall_status: Annotated[
+            list[OverallStatus] | None,
+            Query(
+                description="화면의 문서 상태가 이 가운데 하나인 문서만. 여러 번 적을 수 있다."
+                " `status`와 함께 적으면 둘 다 맞는 문서만 낸다"
+            ),
+        ] = None,
+        q: Annotated[
+            str | None,
+            Query(description="제목이나 키에 이 글이 든 문서만(대소문자를 가르지 않는다)"),
+        ] = None,
         limit: Limit = DEFAULT_LIMIT,
         after: After = None,
     ) -> DocumentListResponse:
-        found = await list_document_reports(
+        page = await list_document_reports(
             unit_of_work,
             state=status,
+            overall_statuses=tuple(overall_status or ()),
+            text=q,
             group=group,
             source=source,
             key=key,
             limit=limit,
             after=after,
         )
-        return DocumentListResponse(documents=[DocumentResponse.of(item) for item in found])
+        return DocumentListResponse(
+            documents=[DocumentResponse.of(item) for item in page.reports], total=page.total
+        )
 
     return router

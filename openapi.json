@@ -373,6 +373,45 @@
             "description": "그 키의 문서를 찾는다. `source`가 없으면 모든 원천에서 찾는다"
           },
           {
+            "name": "overall_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OverallStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "화면의 문서 상태가 이 가운데 하나인 문서만. 여러 번 적을 수 있다. `status`와 함께 적으면 둘 다 맞는 문서만 낸다",
+              "title": "Overall Status"
+            },
+            "description": "화면의 문서 상태가 이 가운데 하나인 문서만. 여러 번 적을 수 있다. `status`와 함께 적으면 둘 다 맞는 문서만 낸다"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "제목이나 키에 이 글이 든 문서만(대소문자를 가르지 않는다)",
+              "title": "Q"
+            },
+            "description": "제목이나 키에 이 글이 든 문서만(대소문자를 가르지 않는다)"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -1823,11 +1862,17 @@
             },
             "type": "array",
             "title": "Documents"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "거른 조건에 맞는 문서의 전체 수. `limit`과 `after`는 보지 않는다"
           }
         },
         "type": "object",
         "required": [
-          "documents"
+          "documents",
+          "total"
         ],
         "title": "DocumentListResponse"
       },
@@ -1876,6 +1921,21 @@
               }
             ],
             "description": "파싱이 영구 실패한 문서의 오류 코드"
+          },
+          "overall_status": {
+            "$ref": "#/components/schemas/OverallStatus",
+            "description": "화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다"
+          },
+          "overall_error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의 오류 코드다"
           },
           "skip_reason": {
             "anyOf": [
@@ -1931,6 +1991,8 @@
           "size_bytes",
           "status",
           "error_code",
+          "overall_status",
+          "overall_error_code",
           "skip_reason",
           "metadata",
           "updated_at",
@@ -2775,6 +2837,19 @@
         ],
         "title": "KnowledgeBaseSettingsResponse",
         "description": "지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다."
+      },
+      "OverallStatus": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "ingesting",
+          "indexed",
+          "skipped",
+          "failed",
+          "deleted"
+        ],
+        "title": "OverallStatus",
+        "description": "화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인\n작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 \"화면이 쓰는 조회\")."
       },
       "ProblemDetails": {
         "properties": {

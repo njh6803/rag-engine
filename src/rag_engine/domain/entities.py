@@ -72,6 +72,18 @@ class DocumentState(StrEnum):
     DELETED = "deleted"
 
 
+class OverallStatus(StrEnum):
+    """화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인
+    작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는 조회")."""
+
+    WAITING = "waiting"
+    INGESTING = "ingesting"
+    INDEXED = "indexed"
+    SKIPPED = "skipped"
+    FAILED = "failed"
+    DELETED = "deleted"
+
+
 class IndexStateStatus(StrEnum):
     PENDING = "pending"
     INDEXED = "indexed"
@@ -270,8 +282,10 @@ class Document:
 
 @dataclass(frozen=True, slots=True)
 class DocumentQuery:
-    """문서 목록을 거르는 조건. 칸마다 `None`이면 그 조건은 없다. 결과는 최근 순(ID의 내림차순)이고
-    `after`는 마지막으로 본 문서의 ID다."""
+    """문서 목록을 거르는 조건. 칸마다 `None`이면 그 조건은 없다(`overall_statuses`는 비면 없다).
+    결과는 최근 순(ID의 내림차순)이고 `after`는 마지막으로 본 문서의 ID다. `overall_statuses`는 그
+    가운데 하나인 문서를, `text`는 제목이나 키에 그 글이 든(대소문자를 가르지 않는) 문서를
+    고른다."""
 
     state: DocumentState | None
     group_id: UUID | None
@@ -279,6 +293,8 @@ class DocumentQuery:
     limit: int
     after: UUID | None
     source_id: UUID | None = None
+    overall_statuses: tuple[OverallStatus, ...] = ()
+    text: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

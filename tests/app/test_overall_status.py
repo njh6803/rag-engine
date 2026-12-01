@@ -1,0 +1,263 @@
+"""화면이 보이는 문서 상태 `overall_status`(명세 "화면이 쓰는 조회", admin 티켓 08).
+
+문서 응답이 내는 상태(파이썬)와 문서 목록이 거르는 상태(SQL)가 같은 규칙인지를 한 표로 본다.
+문서마다 기대하는 상태와 오류 코드를 적고, 문서 조회가 그 값을 내는지와 목록을 그 상태로 걸렀을 때
+그 문서가 들고 다른 상태에서는 빠지는지를 함께 판정한다. 실제 테스트 PostgreSQL 위에서 돈다.
+"""
+
+from dataclasses import dataclass, replace
+from uuid import UUID
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.records import (
+    NOW,
+    make_document,
+    make_index_version,
+    make_knowledge_base,
+    seed_source_and_group,
+)
+
+from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
+from rag_engine.app.admin_queries import get_document_report, list_document_reports
+from rag_engine.domain.entities import (
+    Document,
+    DocumentStatus,
+    Group,
+    IndexState,
+    IndexStateStatus,
+    IndexVersion,
+    IndexVersionStatus,
+    JobStatus,
+    OverallStatus,
+    SkipReason,
+    Source,
+    SourceKind,
+)
+from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.identifiers import new_id
+from rag_engine.domain.ports import JobOutcome
+
+DIMENSIONS = 3
+INDEXED = IndexStateStatus.INDEXED
+PENDING = IndexStateStatus.PENDING
+FAILED = IndexStateStatus.FAILED
+
+
+@dataclass(frozen=True)
+class Case:
+    """문서 하나. `states`는 판의 이름(`k1`, `k1+`, `k2`, `k3+`)에 칸마다 색인 상태를 짝지은 것이다.
+    `k1+`처럼 `+`가 붙은 이름은 그 지식베이스의 건설 중인 판이다."""
+
+    key: str
+    group: str
+    expected: OverallStatus
+    status: DocumentStatus = DocumentStatus.PARSED
+    states: tuple[tuple[str, IndexStateStatus], ...] = ()
+    error_code: ErrorCode | None = None
+    job: JobStatus | None = None
+    deleted: bool = False
+    source: str = "default"
+    expected_error_code: ErrorCode | None = None
+
+
+CASES = (
+    Case("대기", "g1", OverallStatus.WAITING, status=DocumentStatus.RECEIVED),
+    # 작업 꺼내기는 실행 시각과 ID 순이라서, 꺼내는 쪽(끝남, 실행 중)이 대기 작업보다 앞서야
+    # 시드가 제 문서의 작업을 꺼낸다.
+    Case(
+        "작업 끝난 뒤 받음",
+        "g1",
+        OverallStatus.WAITING,
+        status=DocumentStatus.RECEIVED,
+        job=JobStatus.SUCCEEDED,
+    ),
+    Case(
+        "작업 실행 중",
+        "g1",
+        OverallStatus.INGESTING,
+        status=DocumentStatus.RECEIVED,
+        job=JobStatus.RUNNING,
+    ),
+    Case(
+        "작업 대기 중",
+        "g1",
+        OverallStatus.WAITING,
+        status=DocumentStatus.RECEIVED,
+        job=JobStatus.QUEUED,
+    ),
+    Case("상태 행 없음", "g1", OverallStatus.INGESTING),
+    Case("색인 대기", "g1", OverallStatus.INGESTING, states=(("k1", PENDING),)),
+    Case("성공", "g1", OverallStatus.INDEXED, states=(("k1", INDEXED),)),
+    Case(
+        "판 실패",
+        "g1",
+        OverallStatus.FAILED,
+        states=(("k1", FAILED),),
+        expected_error_code=ErrorCode.EMBEDDING_UNAVAILABLE,
+    ),
+    Case("재색인 중 대기", "g1", OverallStatus.INDEXED, states=(("k1", INDEXED), ("k1+", PENDING))),
+    Case("재색인 중 실패", "g1", OverallStatus.INDEXED, states=(("k1", INDEXED), ("k1+", FAILED))),
+    # 현재 판의 상태가 먼저고 건설 중인 판이 성공이어도 그것을 가리지 못한다.
+    Case(
+        "현재 판 실패 건설 중 성공",
+        "g1",
+        OverallStatus.FAILED,
+        states=(("k1", FAILED), ("k1+", INDEXED)),
+        expected_error_code=ErrorCode.EMBEDDING_UNAVAILABLE,
+    ),
+    Case(
+        "현재 판 대기 건설 중 성공",
+        "g1",
+        OverallStatus.INGESTING,
+        states=(("k1", PENDING), ("k1+", INDEXED)),
+    ),
+    Case(
+        "한쪽 실패 한쪽 성공",
+        "g2",
+        OverallStatus.FAILED,
+        states=(("k1", INDEXED), ("k2", FAILED)),
+        expected_error_code=ErrorCode.EMBEDDING_UNAVAILABLE,
+    ),
+    Case("실패와 대기", "g2", OverallStatus.INGESTING, states=(("k1", FAILED), ("k2", PENDING))),
+    Case("한쪽 행 없음", "g2", OverallStatus.INGESTING, states=(("k1", INDEXED),)),
+    Case("건설 중인 판뿐 성공", "g3", OverallStatus.INDEXED, states=(("k3+", INDEXED),)),
+    Case("건설 중인 판뿐 행 없음", "g3", OverallStatus.INGESTING),
+    Case("판 없는 그룹", "g4", OverallStatus.INDEXED),
+    Case(
+        "문서 실패",
+        "g1",
+        OverallStatus.FAILED,
+        status=DocumentStatus.FAILED,
+        error_code=ErrorCode.PARSE_FAILED,
+        expected_error_code=ErrorCode.PARSE_FAILED,
+    ),
+    Case(
+        "오류 코드 없는 문서 실패",
+        "g1",
+        OverallStatus.FAILED,
+        status=DocumentStatus.FAILED,
+        expected_error_code=ErrorCode.INTERNAL_ERROR,
+    ),
+    Case("건너뜀", "g1", OverallStatus.SKIPPED, status=DocumentStatus.SKIPPED),
+    Case("지움", "g1", OverallStatus.DELETED, deleted=True),
+    Case(
+        "실패하고 지움",
+        "g1",
+        OverallStatus.DELETED,
+        status=DocumentStatus.FAILED,
+        error_code=ErrorCode.PARSE_FAILED,
+        deleted=True,
+    ),
+    Case("지운 원천의 문서", "g1", OverallStatus.DELETED, source="지운 원천"),
+)
+
+
+async def _seed(engine: AsyncEngine) -> tuple[PostgresUnitOfWork, dict[str, UUID]]:
+    unit_of_work = PostgresUnitOfWork(engine)
+    source, g1 = await seed_source_and_group(unit_of_work, "g1")
+    removed = Source(new_id(), "지운 원천", SourceKind.PUSH, NOW)
+    groups = {"g1": g1}
+    versions: dict[str, IndexVersion] = {}
+    async with unit_of_work.begin() as transaction:
+        await transaction.catalog.add_source(removed)
+        await transaction.catalog.mark_source_deleted(removed.id, NOW)
+        for name in ("g2", "g3", "g4"):
+            groups[name] = Group(new_id(), name, "")
+            await transaction.catalog.add_group(groups[name])
+        # k1: g1과 g2, 현재 판과 건설 중인 판. k2: g2, 현재 판. k3: g3, 건설 중인 판뿐.
+        for name, members, live in (
+            ("k1", ("g1", "g2"), (IndexVersionStatus.CURRENT, IndexVersionStatus.BUILDING)),
+            ("k2", ("g2",), (IndexVersionStatus.CURRENT,)),
+            ("k3", ("g3",), (IndexVersionStatus.BUILDING,)),
+        ):
+            knowledge_base = replace(make_knowledge_base(name), embedding_dimensions=DIMENSIONS)
+            await transaction.catalog.add_knowledge_base(knowledge_base)
+            for member in members:
+                await transaction.catalog.add_group_to_knowledge_base(
+                    knowledge_base.id, groups[member].id
+                )
+            for status in live:
+                version = replace(
+                    make_index_version(knowledge_base, status), embedding_dimensions=DIMENSIONS
+                )
+                await transaction.catalog.add_index_version(version)
+                await transaction.index.create_version_index(version)
+                if status is IndexVersionStatus.CURRENT:
+                    await transaction.catalog.switch_current_version(knowledge_base.id, version.id)
+                versions[name if status is IndexVersionStatus.CURRENT else name + "+"] = version
+    sources = {"default": source, "지운 원천": removed}
+    ids: dict[str, UUID] = {}
+    for case in CASES:
+        document = make_document(
+            sources[case.source],
+            groups[case.group],
+            case.key,
+            status=case.status,
+            error_code=case.error_code,
+            deleted_at=NOW if case.deleted else None,
+            skip_reason=SkipReason.NO_TEXT if case.status is DocumentStatus.SKIPPED else None,
+        )
+        ids[case.key] = document.id
+        async with unit_of_work.begin() as transaction:
+            await transaction.documents.add(document)
+            for name, state in case.states:
+                await transaction.index.save_state(_state(document, versions[name], state))
+            if case.job is not None:
+                await transaction.jobs.enqueue(document.id, new_id(), NOW)
+        if case.job in (JobStatus.RUNNING, JobStatus.SUCCEEDED):
+            async with unit_of_work.begin() as transaction:
+                job = await transaction.jobs.claim("작업자", NOW, 60.0)
+                assert job is not None and job.document_id == document.id
+                if case.job is JobStatus.SUCCEEDED:
+                    await transaction.jobs.finish(job, JobOutcome(JobStatus.SUCCEEDED, None), NOW)
+    return unit_of_work, ids
+
+
+def _state(document: Document, version: IndexVersion, status: IndexStateStatus) -> IndexState:
+    return IndexState(
+        document_id=document.id,
+        index_version_id=version.id,
+        status=status,
+        chunk_count=0,
+        built_content_hash=document.content_hash if status is INDEXED else None,
+        error_code=ErrorCode.EMBEDDING_UNAVAILABLE if status is FAILED else None,
+        updated_at=NOW,
+    )
+
+
+async def test_문서_조회는_표의_상태와_오류_코드를_낸다(engine: AsyncEngine) -> None:
+    unit_of_work, ids = await _seed(engine)
+
+    reports = {case.key: await get_document_report(unit_of_work, ids[case.key]) for case in CASES}
+
+    assert {key: report.overall_status for key, report in reports.items()} == {
+        case.key: case.expected for case in CASES
+    }
+    assert {key: report.overall_error_code for key, report in reports.items()} == {
+        case.key: case.expected_error_code for case in CASES
+    }
+
+
+@pytest.mark.parametrize("status", list(OverallStatus))
+async def test_목록은_그_상태의_문서만_내고_수도_같다(
+    engine: AsyncEngine, status: OverallStatus
+) -> None:
+    unit_of_work, _ = await _seed(engine)
+
+    page = await list_document_reports(
+        unit_of_work,
+        state=None,
+        overall_statuses=(status,),
+        text=None,
+        group=None,
+        source=None,
+        key=None,
+        limit=50,
+        after=None,
+    )
+
+    expected = sorted(case.key for case in CASES if case.expected is status)
+    assert sorted(report.document.key for report in page.reports) == expected
+    assert {report.overall_status for report in page.reports} == {status}
+    assert page.total == len(expected)
