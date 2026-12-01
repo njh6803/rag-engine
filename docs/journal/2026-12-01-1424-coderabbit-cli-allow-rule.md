@@ -4,7 +4,7 @@ admin 03을 병합한 같은 세션에서 이어 했다(Sonnet 5.5 / high). 앞 
 
 ## 한 것
 
-- `.claude/settings.json`의 `permissions.allow`에 `Bash(coderabbit review:*)`를 더했다. `coderabbit review`로 시작하는 Bash 명령만 허용한다. 다른 줄은 그대로다.
+- `.claude/settings.json`의 `permissions.allow`에 `Bash(coderabbit review --agent --include-untracked)`와 `Bash(coderabbit review findings)` 두 줄을 더했다. 처음에 더한 `Bash(coderabbit review:*)`는 아래 "규칙을 좁힘"의 까닭으로 사용자가 고른 대로 바꿨다. 다른 줄은 그대로다.
 - 대기열 항목 `coderabbit-cli-allow-rule-missing`을 닫고 승인 줄에 사용자의 답을 적었다.
 - 티켓의 "이번에 바꾸지 않는 것"에 `.claude/agents/coderabbit-review.md` 11행을 적을 때, `coderabbit-review.md`에 막혔을 때의 갈래가 이름으로 따로 있다고 잘못 적었다가 파일을 grep해 고쳤다(그 나열은 미설치, 로그인 없음, 좌석 거절, 한도 초과, 인증 오류, 비정상 종료이고 분류기 거부는 없다).
 
@@ -47,7 +47,7 @@ admin 03을 병합한 같은 세션에서 이어 했다(Sonnet 5.5 / high). 앞 
 
 **다시 돌린 것**
 
-- 커밋이 부르는 pre-commit은 `.claude/settings.json`이 든 커밋이라 전체 검사 러너가 돈다. 첫 시도는 6141개 가운데 둘(`test_admin_pull_source_stuck_calls.py`의 두 시험)이 부하 아래에서 빨갰고, 그 파일만 홀로 돌리면 13개가 모두 초록(109초)이라 같은 커밋을 다시 쳤다. 이 변경이 닿지 않는 파일이고, 이 종류(부하 아래의 시간 단언)는 닫힌 채 두기로 한 것이라 새 사례는 일지에만 적는다. 재시도의 결과는 PR 본문에 적는다.
+- 커밋이 부르는 pre-commit은 `.claude/settings.json`이 든 커밋이라 전체 검사 러너가 돈다. 첫 시도는 6141개 가운데 둘(`test_admin_pull_source_stuck_calls.py`의 두 시험)이 부하 아래에서 빨갰고, 그 파일만 홀로 돌리면 13개가 모두 초록(109초)이라 같은 커밋을 다시 쳤다. 이 변경이 닿지 않는 파일이고, 이 종류(부하 아래의 시간 단언)는 닫힌 채 두기로 한 것이라 새 사례는 일지에만 적는다. 규칙을 좁힌 커밋의 첫 시도에서도 전체 러너가 1131초(18분 51초) 걸리며 `tests/test_serve_command.py::test_serve가_뜨면_JSON_Lines만_남기고_접근_로그에_쿼리_문자열을_싣지_않는다`가 "serve가 30초 안에 뜨지 않았다"로 빨갰다. 그 파일만 홀로 돌리면 3개가 모두 초록(56초)이라 다시 쳤다. 이 PC에 이 세션의 서브에이전트와 다른 세션이 함께 돌던 때다. 재시도의 결과는 PR 본문에 적는다.
 
 **PR 직전 리뷰에 밀 주장(이번에 새로 쓴 사실 문장)**
 
@@ -66,5 +66,18 @@ CodeRabbit CLI는 돌리지 않았다. 이 PR이 풀려는 바로 그 막힘이 
 
 ### 판정과 반영
 
-- 고친 것: 없다(즉시 고칠 지적이 없다). 티켓의 "알려진 한계"에 두 보류의 시험 방법을 적었다.
-- 남긴 것: 위 보류 둘과 허용 범위의 사실. 이유는 각 줄에 적었다. 받는 쪽은 규칙이 주 체크아웃에 닿은 뒤 처음 도는 PR 직전 리뷰이고, 그 리뷰가 어느 PR에서 도는지는 정해지지 않았다.
+- 고친 것: 즉시 고칠 지적은 없었으나, 같은 점(넓은 규칙이 `-c`·`--api-key`·`--use-credits`까지 허용)을 이 커밋 뒤에 자동 보안 리뷰(플러그인 `security-guidance`의 커밋 보안 리뷰, 중간 심각도, 임의 파일 전송 경로)가 다시 냈다. 아래 "규칙을 좁힘"대로 규칙을 좁혔다. 이 일로 위 `/security-review`가 "확신 8 미만이라 지적으로 올리지 않은" 같은 후보를 사용자에게도 알리지 않은 채 넘어간 것이 드러났다. 규칙을 더할지 사용자에게 물을 때 이 허용 범위를 함께 말하지 않았다.
+- 남긴 것: 위 보류 둘 가운데 `:*` 문법 확인은 규칙을 좁히며 없어졌고, 1·2단계 명령이 막히는지는 남았다. 이유는 각 줄에 적었다. 받는 쪽은 규칙이 주 체크아웃에 닿은 뒤 처음 도는 PR 직전 리뷰이고, 그 리뷰가 어느 PR에서 도는지는 정해지지 않았다.
+
+## 규칙을 좁힘
+
+자동 보안 리뷰의 제안은 `-c/--config`, `--cwd`나 임의 인자를 허용하지 않는 정확한 명령 규칙이었다. 이미 커밋한 뒤였고 푸시 전이었다. 사용자에게 허용 범위를 쉬운 말로 풀어 보이고 다시 물었다(선택지: 정확히 쓰는 명령만 허용하기, 처음 규칙 그대로 허용하기). 사용자의 답은 아래 그대로다.
+
+> 정확히 쓰는 명령만 허용 (권장)
+
+그래서 `.claude/settings.json`을 `Bash(coderabbit review --agent --include-untracked)`와 `Bash(coderabbit review findings)` 두 줄로 바꿨다. 에이전트 정의 `.claude/agents/coderabbit-review.md` 3단계(17행)와 23행이 부르는 두 명령과 글자가 같다. 그 파일이 부르는 `coderabbit --version`, `coderabbit auth status`, `coderabbit --usage`와, `--dir`·`--base`·`-c`처럼 옵션이 더 붙은 실행은 규칙에 들지 않아 그때마다 묻는다. 정확히 같은 명령만 맞는 규칙으로 쓴 것이고 이 설치에서 그렇게 맞는지는 재지 않았다.
+
+**PR 직전 리뷰에 밀 주장(이 단락에서 새로 쓴 사실 문장)**
+
+- 티켓과 일지: "에이전트 정의 `.claude/agents/coderabbit-review.md` 3단계(17행)와 23행이 부르는 두 명령과 글자가 같다."
+- 티켓과 일지: "`--dir`·`--base`·`-c`처럼 옵션이 더 붙은 실행은 규칙에 들지 않아 그때마다 묻는다."
