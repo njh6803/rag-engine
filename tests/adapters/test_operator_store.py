@@ -468,13 +468,22 @@ async def test_같은_번호를_잠근_사이_다른_요청은_기다렸다가_�
 
     first_task = asyncio.create_task(first())
     second_task = asyncio.create_task(second())
+    holds_task = asyncio.create_task(first_holds.wait())
     try:
-        await first_holds.wait()
+        # 첫 요청이 잠금을 잡기 전에 죽어도 이 시험이 영영 기다리지 않게 둘 중 먼저 끝나는 쪽을
+        # 본다.
+        await asyncio.wait({first_task, holds_task}, return_when=asyncio.FIRST_COMPLETED)
+        assert first_holds.is_set(), "첫 요청이 잠금을 잡기 전에 끝났다"
         await asyncio.sleep(0.2)
         assert seen_by_second == []
     finally:
         # 단언이 깨져도 첫 요청을 풀어 트랜잭션과 연결이 매달리지 않게 한다.
         release_first.set()
+        if not first_holds.is_set():
+            # 잠금을 잡기 전에 죽었다. 둘째는 신호를 영영 못 받으므로 취소하고 첫 요청의 예외를
+            # 올린다.
+            second_task.cancel()
+        holds_task.cancel()
         await asyncio.gather(first_task, second_task)
 
     assert seen_by_second == [NOW]
