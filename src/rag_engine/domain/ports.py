@@ -65,6 +65,7 @@ from rag_engine.domain.operators import (
     LoginEvent,
     LoginSession,
     OperatorAccount,
+    PasswordLink,
     RefreshTarget,
     SigningKey,
 )
@@ -974,6 +975,42 @@ class OperatorStore(Protocol):
     ) -> None:
         """그 계정의 끝난 로그인(끊겼거나, 마지막 갱신 뒤 `idle`이 지났거나, 로그인한 뒤 `total`이
         지난 것)을 지운다. 그 로그인의 갱신용 번호도 함께 지워진다."""
+        ...
+
+    async def list_accounts(self) -> list[OperatorAccount]:
+        """모든 계정을 낸다. 비활성 계정도 든다. 시스템 관리자를 먼저, 나머지를 이름의 글자 코드
+        순서로 낸다."""
+        ...
+
+    async def set_disabled_at(self, name: str, disabled_at: datetime | None) -> None:
+        """비활성으로 바꾼 시각을 적는다. `None`이면 활성으로 되돌린다. 부르는 쪽이 그 줄을 잠근
+        같은 트랜잭션에서 부른다."""
+        ...
+
+    async def end_other_logins_of(
+        self, name: str, keep_session_id: UUID, ended_at: datetime
+    ) -> None:
+        """그 계정의 아직 끊기지 않은 로그인 가운데 `keep_session_id`가 아닌 것을 모두 끊는다.
+        `end_logins_of`처럼 계정 줄의 잠금을 스스로 잡지 않는다."""
+        ...
+
+    async def add_password_link(self, link: PasswordLink) -> None: ...
+
+    async def get_password_link(self, token_hash: str) -> PasswordLink | None:
+        """잠그지 않고 읽는다. 없으면 `None`이다."""
+        ...
+
+    async def lock_password_link(self, token_hash: str) -> PasswordLink | None:
+        """링크의 줄을 잠가 읽는다. 기다렸다가 잠그므로 앞 요청이 적은 쓴 시각과 못 쓰게 한 시각을
+        본다. 없으면 `None`이다. 계정 줄과 함께 잡을 때는 계정 줄을 먼저 잠근다(링크를 다시 만들거나
+        계정을 비활성으로 바꾸는 쪽이 같은 차례로 잡아 교착하지 않게 하려는 것이다)."""
+        ...
+
+    async def mark_password_link_used(self, token_hash: str, used_at: datetime) -> None: ...
+
+    async def revoke_unused_links_of(self, name: str, revoked_at: datetime) -> None:
+        """그 계정의 쓰지 않았고 아직 못 쓰게 하지 않은 링크를 모두 못 쓰게 한다. 쓴 링크와 이미
+        못 쓰게 한 링크의 시각은 바꾸지 않는다."""
         ...
 
     async def get_signing_key(self) -> SigningKey | None: ...

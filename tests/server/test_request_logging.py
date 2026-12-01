@@ -54,6 +54,27 @@ def test_경로는_템플릿으로_남고_실제_id와_쿼리_문자열은_남�
     assert "비밀" not in text
 
 
+def test_계정_경로도_템플릿으로_남고_계정_이름은_남지_않는다(
+    server: RunningServer, log_capture: LogCapture
+) -> None:
+    log_capture.text()
+
+    # 인증 토큰으로는 계정 관리가 403이지만 경로를 찾은 요청이라 템플릿이 남는다.
+    httpx.post(f"{server.base_url}/api/v1/accounts/zed.person/link", headers=_auth(server))
+    httpx.put(
+        f"{server.base_url}/api/v1/accounts/zed.person/active",
+        json={"active": False},
+        headers=_auth(server),
+    )
+
+    lines = log_capture.events("http_request", count=2)
+    assert [(line["status"], line["path"]) for line in lines] == [
+        (403, "/api/v1/accounts/{name}/link"),
+        (403, "/api/v1/accounts/{name}/active"),
+    ]
+    assert "zed.person" not in log_capture.text()
+
+
 def test_인증에_실패한_요청도_요청_ID와_상태가_로그에_남는다(
     server: RunningServer, log_capture: LogCapture
 ) -> None:

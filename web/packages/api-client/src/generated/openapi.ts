@@ -119,6 +119,52 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/auth/set-password": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Set Password By Link Route
+     * @description 비밀번호 링크의 토큰으로 자기 비밀번호를 정한다. 로그인 없이 연다. 판정은 형식(422) →
+     *     링크(없거나 쓰였거나 기한이 지났거나 못 쓰게 한 것이면 404 `link_unusable`) → 비밀번호
+     *     규칙(422) 차례다. 성공하면 잠금과 틀린 횟수를 지우고 그 계정의 로그인을 모두 끊는다.
+     *     자동으로 로그인시키지 않는다.
+     */
+    post: operations["set_password_by_link"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/password": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Change My Password Route
+     * @description 로그인한 계정의 비밀번호를 바꾼다. 판정은 형식(422) → 새 비밀번호의 규칙(422, 틀린
+     *     횟수에 들지 않는다) → 잠김(409 `account_locked`) → 지금 비밀번호 견줌(틀리면 422이고 어긴
+     *     칸은 `current_password`) 차례다. 성공하면 바꾼 브라우저의 로그인만 남기고 그 계정의 다른
+     *     로그인을 모두 끊는다.
+     */
+    post: operations["change_my_password"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/auth/me": {
     parameters: {
       query?: never;
@@ -153,6 +199,92 @@ export interface paths {
     get: operations["get_setup"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List All
+     * @description 운영자 계정을 시스템 관리자를 먼저, 나머지를 이름순으로 낸다. 비활성 계정도 낸다.
+     */
+    get: operations["list_accounts"];
+    put?: never;
+    /**
+     * Create
+     * @description 관리자의 계정을 만들고 첫 비밀번호 링크를 낸다. 계정에는 비밀번호가 없고(비밀번호
+     *     미설정), 당사자가 링크로 정한다.
+     */
+    post: operations["create_account"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/accounts/{name}/link": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Link
+     * @description 비밀번호 링크를 다시 만든다. 앞의 쓰지 않은 링크는 못 쓰게 된다.
+     */
+    post: operations["create_password_link"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/accounts/{name}/active": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Active
+     * @description 계정을 비활성으로 바꾸거나 활성으로 되돌린다. 이미 그 상태면 아무것도 바꾸지 않고
+     *     204다. 시스템 관리자의 계정에는 `active` 값과 상관없이 409 `account_protected`다.
+     */
+    put: operations["set_account_active"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/accounts/{name}/unlock": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Unlock
+     * @description 틀린 횟수와 잠금을 지운다. 잠기지 않은 계정과 시스템 관리자의 계정에도 204다.
+     */
+    post: operations["unlock_account"];
     delete?: never;
     options?: never;
     head?: never;
@@ -524,6 +656,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AccountListResponse */
+    AccountListResponse: {
+      /**
+       * Accounts
+       * @description 시스템 관리자를 먼저, 나머지를 이름순으로 낸다. 비활성 계정도 든다
+       */
+      accounts: components["schemas"]["AccountSummary"][];
+    };
+    /**
+     * AccountState
+     * @description 계정의 상태 셋. 저장하지 않고 비밀번호 해시가 있는지와 비활성으로 바꾼 시각에서
+     *     낸다(`account_state`). 잠김은 상태가 아니라 활성 계정에 겹쳐 보이는 표지다.
+     * @enum {string}
+     */
+    AccountState: "active" | "disabled" | "password_unset";
+    /** AccountSummary */
+    AccountSummary: {
+      /** Name */
+      name: string;
+      /** @description 계정의 단계 */
+      tier: components["schemas"]["OperatorTier"];
+      /** @description 활성, 비활성, 비밀번호 미설정 */
+      state: components["schemas"]["AccountState"];
+      /**
+       * Locked Until
+       * @description 지금 잠겨 있을 때 풀리는 시각. 아니면 null
+       */
+      locked_until: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
     /** Body_ingest_document */
     Body_ingest_document: {
       /**
@@ -552,6 +718,19 @@ export interface components {
       /** Failed */
       failed: number;
     };
+    /** ChangePasswordRequest */
+    ChangePasswordRequest: {
+      /**
+       * Current Password
+       * @description 지금 비밀번호
+       */
+      current_password: string;
+      /**
+       * New Password
+       * @description 새 비밀번호
+       */
+      new_password: string;
+    };
     /** ChunkingResponse */
     ChunkingResponse: {
       /** Strategy */
@@ -577,6 +756,14 @@ export interface components {
       ok: boolean;
       /** @description 읽을 수 없을 때의 까닭. 읽을 수 있으면 null */
       code: components["schemas"]["ConnectionCheckCode"] | null;
+    };
+    /** CreateAccountRequest */
+    CreateAccountRequest: {
+      /**
+       * Name
+       * @description 만들 계정의 이름. 영문 대문자는 소문자로 바꾼 뒤 규칙에 댄다
+       */
+      name: string;
     };
     /**
      * CreatePullSourceRequest
@@ -773,6 +960,12 @@ export interface components {
       | "source_change_in_progress"
       | "source_retention_expired"
       | "document_not_deleted"
+      | "account_not_found"
+      | "account_already_exists"
+      | "account_protected"
+      | "account_disabled"
+      | "account_locked"
+      | "link_unusable"
       | "judge_unavailable"
       | "judge_rejected";
     /** GroupListResponse */
@@ -1150,6 +1343,22 @@ export interface components {
      * @enum {string}
      */
     OverallStatus: "waiting" | "ingesting" | "indexed" | "skipped" | "failed" | "deleted";
+    /** PasswordLinkResponse */
+    PasswordLinkResponse: {
+      /** Name */
+      name: string;
+      /**
+       * Link Token
+       * @description 비밀번호 링크의 토큰. 이 응답에만 나오고 다시 볼 수 없다. 서버에는 해시만 둔다
+       */
+      link_token: string;
+      /**
+       * Link Expires At
+       * Format: date-time
+       * @description 링크를 쓸 수 없게 되는 때(이 시각부터 못 쓴다). 만든 때부터 24시간 뒤
+       */
+      link_expires_at: string;
+    };
     /**
      * ProblemDetails
      * @description REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다.
@@ -1198,6 +1407,27 @@ export interface components {
        * @description 새로 넣은 작업 수. 대기 작업이 이미 있던 문서는 그 작업이 맡아 세지 않는다
        */
       jobs_enqueued: number;
+    };
+    /** SetAccountActiveRequest */
+    SetAccountActiveRequest: {
+      /**
+       * Active
+       * @description 참이면 활성으로 되돌리고 거짓이면 비활성으로 바꾼다
+       */
+      active: boolean;
+    };
+    /** SetPasswordRequest */
+    SetPasswordRequest: {
+      /**
+       * Token
+       * @description 비밀번호 링크의 토큰(주소의 `#` 뒤)
+       */
+      token: string;
+      /**
+       * Password
+       * @description 정할 비밀번호
+       */
+      password: string;
     };
     /** SetupResponse */
     SetupResponse: {
@@ -1737,6 +1967,86 @@ export interface operations {
       };
     };
   };
+  set_password_by_link: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SetPasswordRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 링크가 없거나 이미 쓰였거나 기한이 지났거나 못 쓰게 한 것이다(`link_unusable`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_my_password: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChangePasswordRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 계정이 잠겨 있다(`account_locked`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   get_me: {
     parameters: {
       query?: never;
@@ -1773,6 +2083,209 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SetupResponse"];
+        };
+      };
+    };
+  };
+  list_accounts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccountListResponse"];
+        };
+      };
+    };
+  };
+  create_account: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateAccountRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PasswordLinkResponse"];
+        };
+      };
+      /** @description 같은 이름의 계정이 이미 있다(`account_already_exists`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_password_link: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PasswordLinkResponse"];
+        };
+      };
+      /** @description 그 이름의 계정이 없다(`account_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 시스템 관리자의 계정이다(`account_protected`)거나 비활성 계정이다(`account_disabled`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  set_account_active: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SetAccountActiveRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 이름의 계정이 없다(`account_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 시스템 관리자의 계정이다(`account_protected`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  unlock_account: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 계정 이름. 영문 소문자, 숫자, `.`, `_`, `-`로 3~32자이고 영문자나 숫자로 시작 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 이름의 계정이 없다(`account_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
