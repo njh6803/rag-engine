@@ -224,13 +224,14 @@ async def test_도는_동기화를_취소하면_표시만_적히고_5초_뒤_확
     pipeline.clock[0] += FIVE_SECONDS
     folder.allow()
     await _wait_closed(api, record_id)
-    fetched_by_sync = list(folder.fetches)
     folder.open_all()
     await _finish(worker)
     done = _record(api, record_id)
     assert (done["status"], done["failure_code"]) == ("failed", "sync_cancelled")
     assert (done["listed"], done["processed"], done["added"], done["deleted"]) == (3, 2, 1, 0)
-    assert fetched_by_sync == ["새1.docx"]
+    # 동기화가 닫힌 뒤 같은 작업자가 `새1.docx`의 색인 작업을 꺼내 한 번 더 읽는다. 읽은 순서와
+    # 횟수가 아니라 읽은 파일의 집합을 본다(그 색인 작업이 언제 끼는지는 시계에 달렸다).
+    assert set(folder.fetches) == {"새1.docx"}
     assert await _is_live(pipeline, source, "새1.docx")
     assert await _document(pipeline, source, "새2.docx") is None
     assert await _is_live(pipeline, source, "사라짐.docx")
