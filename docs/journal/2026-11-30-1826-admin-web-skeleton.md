@@ -90,3 +90,26 @@ CLI 0.7.5가 끝까지 돌았다(`review_completed`, `Seat: not assigned`, 변�
 ## 승인
 
 헌법 원칙 II의 새 문장, 버전 2.0.0, `tech.md` 행 셋, `plan-head.md`의 `web/` 줄, README, `CLAUDE.md`의 초안을 보이고 멈췄다. 사용자의 답은 "승인합니다"다.
+
+## PR 130의 검사와 봇
+
+PR 130(기준 브랜치 dev)을 연 뒤 검사는 통과 9, 건너뜀 1, 실패 0이었다. claude-review는 두 축(유지보수성, 경계) 모두 지적 없음으로 답했다. CodeRabbit 앱은 변경 파일 135개가 한도 100을 넘어 리뷰를 건너뛰었고(저장소 별이 열 개가 안 되어 자동 리뷰도 받지 않는다), 반영할 코멘트가 없었다. 이 변경의 CodeRabbit 판정은 PR 직전에 돌린 CLI 리뷰다. 사용자가 Auto-fix를 켜게 해서 앱이 CI 실패, 충돌, 리뷰 코멘트를 이 세션에 알리게 했다. `merge.md`가 시키는 `tools/wait_ci.py` 대기는 앱의 규칙(CI를 직접 기다리거나 폴링하지 않는다)과 부딪혀 쓰지 않고, 앱의 PR 도구로 상태를 읽었다.
+
+## 회고
+
+후보 다섯: 승인 1, 넘김 1, 기각 3. 대기열 만료 하나.
+
+- **승인(더하는 것): `merge.md` 대기 단계에 변경 파일 100개 초과 PR의 요청 생략을 더한다.** 사건은 PR 130이다. `merge.md`가 시키는 `@coderabbitai review`를 남기자 CodeRabbit이 파일 135개가 한도 100을 넘는다며 건너뛴다고 답했다. 층은 지침이고 도구 쪽 고침은 `wait-ci-coderabbit-file-limit`이 이미 맡는데, 그 항목이 스킬에 문장을 더하는 일을 싣지 않는다고 적어 둔 자리가 비어 있었다. 새 항목 `coderabbit-file-limit-request-wasted`(1회차는 PR 127)로 대기열에 두었고, 더하는 것이라 다섯 번째에 반영한다. 두 항목이 서로 가리키게 `wait-ci-coderabbit-file-limit` 본문에 한 문장을 더했다. 되돌림은 PR 하나다.
+- **넘김: `operations.md` 13행의 검사 러너 목록에 웹 검사가 없다.** 헌법 문서에 닿아 넘겼다. 같은 줄이 목록의 원천을 `.pre-commit-config.yaml`과 `ci.yml`로 돌려 두어 거짓은 아니다.
+  > 그대로 둔다 (추천)
+- **기각: `.claude/rules/tools.md`가 `hook_session_web_deps`처럼 `tools/`에 없는 훅을 적는다.** `tools-md-agent-os-refs`의 2회차가 같은 훅을 이름으로 이미 들고 있고, 이 세션에서 새로 든 비용은 없다. 회차를 더하지 않았다.
+- **기각: 이미 있는 검사가 그 자리에서 막은 것.** `ci.yml` 주석에 든 `verify:`가 PR 제목 워크플로 시험의 쪼개기를 깬 일, 첫 커밋을 막은 `check-ticket`, `plan.md` 생성 파일 어긋남 시험, 81자이던 커밋 제목을 막은 훅, `release.py` 독스트링의 ruff E501과 pyright의 정의되지 않은 이름이다. 모두 커밋 전에 도구가 알렸고 그 세션에서 고쳤다.
+- **기각: 셀프 리뷰가 잡아 이 PR에서 고친 것.** 확정 할당 단언(`let x!: T`)이 원칙 II의 판정을 지나가는 틈을 명세 축이 찾았고, 시험을 먼저 쓰고 `no-restricted-syntax` 규칙을 더해 닫았다. 리뷰가 제 몫을 한 것이라 회차로 세지 않는다.
+- **만료: `index-hangs-without-embedding-tei`.** 승인 줄의 가장 늦은 날짜가 2026-11-16이라 14일을 넘겼다. `tools/queue_open_rows.py`를 워크트리 기준과 `--ref origin/dev` 기준으로 둘 다 돌려 두 출력에 모두 든 것을 확인하고 상태 줄을 `만료 2026-12-01`로 고쳤다.
+
+## 다음
+
+- **다음 단계: admin 02와 03을 나란히 구현.** 01이 병합되면 `Blocked by` 줄이 01뿐인 `ready-for-agent` 티켓이 02(OpenAPI 계약과 API 클라이언트)와 03(운영자 계정 스키마와 명령) 둘이다. `next-session` 결정표의 "구현(나란히)" 줄이라 티켓마다 `/implement .scratch/admin/issues/<NN>-<slug>.md`를 새 세션과 각자 워크트리에서 Sonnet 5.5 / high로 연다. 둘이 같은 파일을 고치는지는 지시문을 낼 때 두 티켓의 수락 기준으로 가른다. 그 뒤의 차례는 각 티켓의 `Blocked by`가 정하고 전체 계획은 `.scratch/plan.md`에 있다.
+- **이 PR이 남긴 것.** 티켓 10의 수락 기준에 부품 패키지의 `"use client"` 확인 항목을 더했다. 서버 쪽 화면에서 부품을 처음 쓰는 티켓이 `pnpm -C web --filter @rag-engine/admin build`로 확인하고 경계를 정한다. `merge.md` 91행의 출시 PR 검사 목록에 `web`이 없는 것은 그 목록이 `eval-fast`, `standalone`도 빠져 있어 이 티켓 밖으로 두었다(병합은 `verify`가 막는다). `operations.md` 13행은 사용자가 그대로 두기로 했다.
+- **주 체크아웃 미갱신: 루트는 dev.** 이 워크트리에서 병합하므로 주 체크아웃은 당기지 않는다. 다음 세션이 워크트리에 들어가기 전에 `tidy-checkouts`를 돈다. 원격 브랜치 `docs/admin-tickets`가 남아 있는지는 병합 뒤 `git ls-remote`로 본다.
+- **대기열.** 회차 5 이상인 열린 항목이 열하나다(`queue_open_rows.py`, 2026-12-01). admin의 마지막 티켓 뒤에 하네스 chore로 묶인다. 고침 항목 `tools-md-agent-os-refs`(`.claude/rules/tools.md`)와 `worktree-branch-tracks-base`는 사건 하나로 반영하는 고침이라 chore를 기다리지 않고 따로 해도 된다.
