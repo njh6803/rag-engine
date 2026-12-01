@@ -86,7 +86,7 @@
 
 ## 다음
 
-- 이 일(티켓 05)은 PR로 올라간다. 병합 전에 `origin/dev`(09, PR 137이 병합됐다)를 합쳐 `openapi.json`, 화면 API 코드, `OPERATION_COUNT`(지금 이 브랜치는 32, 09의 경로를 더하면 달라진다), `contract.test-d.ts`의 두 목록, 권한 표를 맞추고 다시 돌린다.
+- 이 일(티켓 05)은 PR로 올라간다. 09(PR 137)가 먼저 병합되어 `origin/dev`를 합쳤다. 충돌은 `app.py`의 import 두 줄(서명 키 읽기와 폴더 목록)과 `OPERATION_COUNT`뿐이었다. 갱신(1)과 09의 둘(`list_groups`, `list_source_folders`)이 더해져 34이고, `openapi.json`과 화면 API 코드는 자동 합침 결과가 서버가 내는 것과 같아 다시 낼 때 바뀌지 않았다. 타입 검사, 계약·권한 표·갱신·서명 키·09의 폴더 목록 시험, 웹 검사가 초록이다.
 - `rag-engine rotate-signing-key`가 안내하는 "10초 안에 옛 키가 막힌다"는 이 티켓으로 참이 됐다(명령과 그 시험은 04가 이미 그 문장으로 적었다).
 - 서버를 띄우는 시험 픽스처가 서명 키 부품 때문에 기동 때 키를 읽는다. 스키마만 올린 데이터베이스에 서버를 붙이는 새 픽스처는 서버를 띄우기 전에 `ensure_signing_key`를 불러야 한다(07이 `pipeline`에서 한 것과 같다).
 - 세 시험 파일에 복제된 `_cookie_of`·`_logged_in` 도우미는 다음에 같은 도우미를 하나 더 쓰는 티켓이 `tests/support/login_world.py`로 모은다.

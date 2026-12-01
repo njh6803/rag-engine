@@ -227,6 +227,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/groups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Groups */
+    get: operations["list_groups"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/documents/{document_id}/restore": {
     parameters: {
       query?: never;
@@ -238,6 +255,23 @@ export interface paths {
     put?: never;
     /** Restore */
     post: operations["restore_document"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/source-folders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Folders */
+    get: operations["list_source_folders"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -724,6 +758,7 @@ export interface components {
       | "source_folder_overlap"
       | "sync_in_progress"
       | "sync_record_not_found"
+      | "folder_not_found"
       | "sync_cancelled"
       | "sync_not_running"
       | "source_unreadable"
@@ -740,6 +775,27 @@ export interface components {
       | "document_not_deleted"
       | "judge_unavailable"
       | "judge_rejected";
+    /** GroupListResponse */
+    GroupListResponse: {
+      /** Groups */
+      groups: components["schemas"]["GroupResponse"][];
+    };
+    /**
+     * GroupResponse
+     * @description 그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다.
+     */
+    GroupResponse: {
+      /**
+       * Name
+       * @description 그룹 이름
+       */
+      name: string;
+      /**
+       * Description
+       * @description 그룹의 설명. 적지 않았으면 빈 글자
+       */
+      description: string;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -1168,6 +1224,56 @@ export interface components {
        * @description 대기열에 넣은 원천 삭제 작업의 식별자
        */
       job_id: string;
+    };
+    /**
+     * SourceFolderListResponse
+     * @description 폴더 하나 아래의 하위 폴더를 이름순으로 낸 한 단계의 목록.
+     */
+    SourceFolderListResponse: {
+      /**
+       * Path
+       * @description 목록을 낸 폴더의 경로. 부모 폴더 자신은 빈 글자
+       */
+      path: string;
+      /** Folders */
+      folders: components["schemas"]["SourceFolderResponse"][];
+      /**
+       * Truncated
+       * @description 폴더가 1000개를 넘어 앞의 1000개만 냈는가
+       */
+      truncated: boolean;
+    };
+    /**
+     * SourceFolderResponse
+     * @description 폴더 목록의 폴더 하나. `used_by`가 있는 폴더는 눌러 내려갈 수 없고, `contains_used`만 참인
+     *     폴더는 고를 수 없지만 눌러 내려갈 수 있다.
+     */
+    SourceFolderResponse: {
+      /**
+       * Name
+       * @description 폴더 이름
+       */
+      name: string;
+      /**
+       * Path
+       * @description 부모 폴더 기준의 상대 경로. 이 폴더 아래를 보려면 `path` 질의에 그대로 적는다
+       */
+      path: string;
+      /**
+       * Selectable
+       * @description 원천 폴더로 고를 수 있는가. 쓰는 원천도 품은 쓰임도 없을 때 참
+       */
+      selectable: boolean;
+      /**
+       * Used By
+       * @description 이 폴더나 그 위의 폴더를 원천 폴더로 쓰는 원천의 이름. 없으면 null
+       */
+      used_by: string | null;
+      /**
+       * Contains Used
+       * @description 이 폴더 아래 어딘가를 다른 원천이 쓰는가
+       */
+      contains_used: boolean;
     };
     /**
      * SourceKind
@@ -1833,6 +1939,26 @@ export interface operations {
       };
     };
   };
+  list_groups: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GroupListResponse"];
+        };
+      };
+    };
+  };
   restore_document: {
     parameters: {
       query?: never;
@@ -1878,6 +2004,58 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_source_folders: {
+    parameters: {
+      query?: {
+        /** @description 목록을 낼 폴더. 부모 폴더 기준의 상대 경로이고 비우면 부모 폴더 자신이다 */
+        path?: string;
+        /** @description 이 이름의 원천은 쓰는 것으로 세지 않는다. 그 원천의 폴더를 고칠 때 적는다 */
+        for_source?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SourceFolderListResponse"];
+        };
+      };
+      /** @description 가는 길의 토막이 없거나 폴더가 아니거나 링크다(`folder_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description 부모 폴더를 읽지 못하거나 10초 안에 돌아오지 않았다. 한도를 넘기고 돌아오지 않은 호출이 남은 폴더는 기다리지 않고 바로 같은 응답이다(`source_unreadable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
         };
       };
     };

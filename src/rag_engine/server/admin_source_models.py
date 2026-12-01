@@ -14,6 +14,7 @@ from rag_engine.app.admin_sources import SourceReport
 from rag_engine.app.delete_source import SourceDeletionRequested
 from rag_engine.app.pull_sources import ConnectionCheck, PullRestoration
 from rag_engine.app.restore_source import SourceRestorationRequested
+from rag_engine.app.source_folders import FolderEntry, FolderPage
 from rag_engine.domain.connectors import ConnectionCheckCode
 from rag_engine.domain.entities import SourceKind
 from rag_engine.server.admin_models import UtcTime
@@ -174,6 +175,53 @@ class SourceResponse(BaseModel):
 
 class SourceListResponse(BaseModel):
     sources: list[SourceResponse]
+
+
+class SourceFolderResponse(BaseModel):
+    """폴더 목록의 폴더 하나. `used_by`가 있는 폴더는 눌러 내려갈 수 없고, `contains_used`만 참인
+    폴더는 고를 수 없지만 눌러 내려갈 수 있다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(description="폴더 이름")
+    path: str = Field(
+        description="부모 폴더 기준의 상대 경로. 이 폴더 아래를 보려면 `path` 질의에 그대로 적는다"
+    )
+    selectable: bool = Field(
+        description="원천 폴더로 고를 수 있는가. 쓰는 원천도 품은 쓰임도 없을 때 참"
+    )
+    used_by: str | None = Field(
+        description="이 폴더나 그 위의 폴더를 원천 폴더로 쓰는 원천의 이름. 없으면 null"
+    )
+    contains_used: bool = Field(description="이 폴더 아래 어딘가를 다른 원천이 쓰는가")
+
+    @staticmethod
+    def of(entry: FolderEntry) -> "SourceFolderResponse":
+        return SourceFolderResponse(
+            name=entry.name,
+            path=entry.path,
+            selectable=entry.selectable,
+            used_by=entry.used_by,
+            contains_used=entry.contains_used,
+        )
+
+
+class SourceFolderListResponse(BaseModel):
+    """폴더 하나 아래의 하위 폴더를 이름순으로 낸 한 단계의 목록."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str = Field(description="목록을 낸 폴더의 경로. 부모 폴더 자신은 빈 글자")
+    folders: list[SourceFolderResponse]
+    truncated: bool = Field(description="폴더가 1000개를 넘어 앞의 1000개만 냈는가")
+
+    @staticmethod
+    def of(page: FolderPage) -> "SourceFolderListResponse":
+        return SourceFolderListResponse(
+            path=page.path,
+            folders=[SourceFolderResponse.of(entry) for entry in page.folders],
+            truncated=page.truncated,
+        )
 
 
 class SourceDeletionResponse(BaseModel):

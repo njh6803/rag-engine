@@ -40,12 +40,19 @@
 동기화는 기록에 취소 표시(`cancel_requested_at`)만 적히며 작업자가 표시를 보고 끝낸다. 밀어 넣는
 원천은 409 `wrong_source_kind`, 지운 원천은 409 `source_deleted`, 끝났거나 시작하지 못한 동기화는
 409 `sync_not_running`이다(원천을 먼저 보고 기록을 본다).
+
+`GET /source-folders`는 원천 만들기 창이 서버 폴더를 한 단계씩 내려가며 고르는 목록이다(admin 명세
+"폴더 목록"). 폴더 경로는 질의 `path`로 받는다. 모양이 틀리면 422(`loc`은 `query`, `path`),
+가는 길의 토막이 없거나 폴더가 아니거나 링크면 404 `folder_not_found`, 읽지 못하거나 10초 안에
+돌아오지 않으면 503 `source_unreadable`이다.
 """
 
 from datetime import UTC, datetime
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
+from fastapi.exceptions import RequestValidationError
 
 from rag_engine.app.admin_sources import (
     create_push_source,
@@ -55,6 +62,7 @@ from rag_engine.app.admin_sources import (
 from rag_engine.app.delete_source import request_source_deletion
 from rag_engine.app.pull_sources import PullSources, ScheduleChange
 from rag_engine.app.restore_source import request_source_restoration, source_kind_of
+from rag_engine.app.source_folders import SourceFolders
 from rag_engine.app.sync_requests import (
     cancel_sync,
     get_sync_record,
@@ -62,6 +70,7 @@ from rag_engine.app.sync_requests import (
     request_sync,
 )
 from rag_engine.domain.entities import SourceKind
+from rag_engine.domain.errors import InvalidInput
 from rag_engine.domain.ports import UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, After, Limit
 from rag_engine.server.admin_source_models import (
@@ -69,6 +78,7 @@ from rag_engine.server.admin_source_models import (
     CreatePullSourceRequest,
     CreateSourceRequest,
     SourceDeletionResponse,
+    SourceFolderListResponse,
     SourceListResponse,
     SourceResponse,
     SourceRestorationResponse,
@@ -166,10 +176,56 @@ _RECORD_NOT_FOUND: dict[int | str, dict[str, object]] = {
 }
 
 
+_FOLDER_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": "가는 길의 토막이 없거나 폴더가 아니거나 링크다(`folder_not_found`)",
+    },
+    503: {
+        "model": ProblemDetails,
+        "description": (
+            "부모 폴더를 읽지 못하거나 10초 안에 돌아오지 않았다. 한도를 넘기고 돌아오지 않은 "
+            "호출이 남은 폴더는 기다리지 않고 바로 같은 응답이다(`source_unreadable`)"
+        ),
+    },
+}
+
+
 def build_admin_source_router(
-    unit_of_work: UnitOfWork, pull_sources: PullSources, retention_days: int
+    unit_of_work: UnitOfWork,
+    pull_sources: PullSources,
+    source_folders: SourceFolders,
+    retention_days: int,
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
+
+    @router.get("/source-folders", responses=_FOLDER_PROBLEMS, operation_id="list_source_folders")
+    async def folders(
+        path: Annotated[
+            str,
+            Query(
+                description=(
+                    "목록을 낼 폴더. 부모 폴더 기준의 상대 경로이고 비우면 부모 폴더 자신이다"
+                )
+            ),
+        ] = "",
+        for_source: Annotated[
+            str | None,
+            Query(
+                description=(
+                    "이 이름의 원천은 쓰는 것으로 세지 않는다. 그 원천의 폴더를 고칠 때 적는다"
+                )
+            ),
+        ] = None,
+    ) -> SourceFolderListResponse:
+        try:
+            page = await source_folders.list(path, for_source=for_source)
+        except InvalidInput as error:
+            # 유스케이스는 입력 칸의 이름만 알고, 이 입력은 요청의 질의다.
+            raise RequestValidationError(
+                [{"type": error.kind, "loc": ("query", *error.loc), "msg": str(error)}]
+            ) from None
+        return SourceFolderListResponse.of(page)
 
     @router.post(
         "/sources", status_code=201, responses=_CREATE_PROBLEMS, operation_id="create_source"
