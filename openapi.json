@@ -71,9 +71,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -104,9 +104,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -136,9 +136,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -192,7 +192,7 @@
           "404": {
             "description": "링크가 없거나 이미 쓰였거나 기한이 지났거나 못 쓰게 한 것이다(`link_unusable`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -202,9 +202,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -234,7 +234,7 @@
           "409": {
             "description": "계정이 잠겨 있다(`account_locked`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -244,9 +244,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -338,7 +338,7 @@
           "409": {
             "description": "같은 이름의 계정이 이미 있다(`account_already_exists`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -348,9 +348,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -391,7 +391,7 @@
           "404": {
             "description": "그 이름의 계정이 없다(`account_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -401,7 +401,7 @@
           "409": {
             "description": "시스템 관리자의 계정이다(`account_protected`)거나 비활성 계정이다(`account_disabled`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -411,9 +411,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -457,7 +457,7 @@
           "404": {
             "description": "그 이름의 계정이 없다(`account_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -467,7 +467,7 @@
           "409": {
             "description": "시스템 관리자의 계정이다(`account_protected`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -477,9 +477,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -513,7 +513,7 @@
           "404": {
             "description": "그 이름의 계정이 없다(`account_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -523,9 +523,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -563,7 +563,7 @@
           "404": {
             "description": "그 ID의 작업이 없다(`job_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -573,9 +573,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -654,9 +654,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -694,7 +694,7 @@
           "404": {
             "description": "그 ID의 문서가 없다(`document_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -704,9 +704,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -878,9 +878,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -936,7 +936,7 @@
           "404": {
             "description": "그 ID의 문서가 없다(`document_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -946,7 +946,7 @@
           "409": {
             "description": "지워지지 않은 문서다(`document_not_deleted`)거나 가져오는 원천의 문서다(`wrong_source_kind`)거나 지운 원천의 문서다(`source_deleted`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -956,9 +956,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1016,7 +1016,7 @@
           "404": {
             "description": "가는 길의 토막이 없거나 폴더가 아니거나 링크다(`folder_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1026,7 +1026,7 @@
           "503": {
             "description": "부모 폴더를 읽지 못하거나 10초 안에 돌아오지 않았다. 한도를 넘기고 돌아오지 않은 호출이 남은 폴더는 기다리지 않고 바로 같은 응답이다(`source_unreadable`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1036,9 +1036,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1089,7 +1089,7 @@
           "404": {
             "description": "그 이름의 그룹이 없다(`group_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1099,7 +1099,7 @@
           "409": {
             "description": "같은 이름의 원천이 이미 있다(`source_already_exists`)거나 다른 원천의 폴더와 겹친다(`source_folder_overlap`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1109,9 +1109,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1147,9 +1147,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1186,7 +1186,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1196,9 +1196,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1233,7 +1233,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1243,7 +1243,7 @@
           "409": {
             "description": "`default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다(`source_deleted`). 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1253,9 +1253,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1300,7 +1300,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1310,7 +1310,7 @@
           "409": {
             "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1320,9 +1320,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1359,7 +1359,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1369,7 +1369,7 @@
           "409": {
             "description": "지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다(`source_retention_expired`)거나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1379,9 +1379,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1418,7 +1418,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1428,7 +1428,7 @@
           "409": {
             "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1438,9 +1438,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1494,7 +1494,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1504,7 +1504,7 @@
           "409": {
             "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 원천의 동기화가 대기 중이거나 실행 중이다(`sync_in_progress`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1514,9 +1514,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1586,7 +1586,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1596,9 +1596,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1645,7 +1645,7 @@
           "404": {
             "description": "그 이름의 원천이 없거나(`source_not_found`) 그 원천에 그 식별자의 동기화 기록이 없다(`sync_record_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1655,9 +1655,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1704,7 +1704,7 @@
           "404": {
             "description": "그 이름의 원천이 없거나(`source_not_found`) 그 원천에 그 식별자의 동기화 기록이 없다(`sync_record_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1714,7 +1714,7 @@
           "409": {
             "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 동기화가 이미 끝났거나 시작하지 못했다(`sync_not_running`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1724,9 +1724,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1763,7 +1763,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1773,7 +1773,7 @@
           "409": {
             "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1783,9 +1783,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1822,7 +1822,7 @@
           "404": {
             "description": "그 이름의 원천이 없다(`source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1832,7 +1832,7 @@
           "409": {
             "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1842,9 +1842,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1899,7 +1899,7 @@
           "404": {
             "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1909,9 +1909,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1948,7 +1948,7 @@
           "404": {
             "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1958,7 +1958,7 @@
           "409": {
             "description": "건설 중인 색인 판이 이미 있다(`reindex_in_progress`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -1968,9 +1968,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -2016,7 +2016,7 @@
           "404": {
             "description": "그룹이나 원천이 없다(`group_not_found`, `source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -2026,7 +2026,7 @@
           "409": {
             "description": "가져오는 원천의 이름이다(`wrong_source_kind`). 밀어 넣는 원천에만 넣는다",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -2036,7 +2036,7 @@
           "413": {
             "description": "업로드가 크기 상한을 넘었다",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -2046,7 +2046,7 @@
           "415": {
             "description": "PDF, DOCX, HWPX가 아니다",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -2056,9 +2056,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -2107,7 +2107,7 @@
           "404": {
             "description": "그 키의 문서나 그 이름의 원천이 없다(`document_not_found`, `source_not_found`)",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -2117,7 +2117,7 @@
           "409": {
             "description": "가져오는 원천의 이름이다(`wrong_source_kind`). 밀어 넣는 원천에서만 지운다",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -2127,9 +2127,9 @@
           "422": {
             "description": "Validation Error",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -2767,19 +2767,6 @@
         ],
         "title": "GroupResponse",
         "description": "그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다."
-      },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "type": "array",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "title": "HTTPValidationError"
       },
       "IndexStateStatus": {
         "type": "string",
@@ -4427,9 +4414,11 @@
         "type": "string",
         "format": "date-time"
       },
-      "ValidationError": {
+      "ValidationIssue": {
+        "description": "입력 검증 오류 하나. 입력 값(`input`)과 `ctx`는 싣지 않는다.",
         "properties": {
           "loc": {
+            "description": "오류가 난 입력의 위치",
             "items": {
               "anyOf": [
                 {
@@ -4440,32 +4429,88 @@
                 }
               ]
             },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Message"
+            "title": "Loc",
+            "type": "array"
           },
           "type": {
-            "type": "string",
-            "title": "Error Type"
+            "description": "오류 유형",
+            "title": "Type",
+            "type": "string"
           },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
+          "msg": {
+            "description": "오류 메시지",
+            "title": "Msg",
+            "type": "string"
           }
         },
-        "type": "object",
         "required": [
           "loc",
-          "msg",
-          "type"
+          "type",
+          "msg"
         ],
-        "title": "ValidationError"
+        "title": "ValidationIssue",
+        "type": "object"
+      },
+      "ValidationProblem": {
+        "description": "422 응답. `code`는 `validation_error`이고 `errors`가 더 붙는다.",
+        "properties": {
+          "type": {
+            "default": "about:blank",
+            "description": "문제 유형. 지금은 늘 `about:blank`다.",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "description": "사람이 읽는 짧은 제목",
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP 상태 코드",
+            "title": "Status",
+            "type": "integer"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "기계가 읽는 오류 코드"
+          },
+          "request_id": {
+            "description": "요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다",
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "자세한 설명(선택)",
+            "title": "Detail"
+          },
+          "errors": {
+            "description": "검증 오류 목록",
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssue"
+            },
+            "title": "Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "code",
+          "request_id",
+          "errors"
+        ],
+        "title": "ValidationProblem",
+        "type": "object"
       }
     }
   }

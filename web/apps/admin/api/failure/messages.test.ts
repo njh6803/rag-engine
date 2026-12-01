@@ -1,0 +1,65 @@
+// 오류 코드마다 사람의 말(admin 명세 "오류 코드"). 계약 파일(`openapi.json`)의 코드를 읽어, 계약의 코드가 모두 말을 가졌고
+// 계약에 없는 코드에 말이 남아 있지 않은지 맞대어 본다. 서버에 코드를 더하는 티켓이 이 화면의 말을 빠뜨리면 여기서 빨개진다.
+
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import { codesWithMessages, messageOfCode, UNREACHABLE } from "./messages.ts";
+
+function contractCodes(): string[] {
+  const text = readFileSync(new URL("../../../../../openapi.json", import.meta.url), "utf8");
+  const contract: unknown = JSON.parse(text);
+  if (
+    typeof contract !== "object" ||
+    contract === null ||
+    !("components" in contract) ||
+    typeof contract.components !== "object" ||
+    contract.components === null ||
+    !("schemas" in contract.components) ||
+    typeof contract.components.schemas !== "object" ||
+    contract.components.schemas === null ||
+    !("ErrorCode" in contract.components.schemas)
+  ) {
+    throw new Error("계약 파일에서 ErrorCode 를 찾지 못했다");
+  }
+  const schema = contract.components.schemas.ErrorCode;
+  if (
+    typeof schema !== "object" ||
+    schema === null ||
+    !("enum" in schema) ||
+    !Array.isArray(schema.enum)
+  ) {
+    throw new Error("ErrorCode 에 enum 이 없다");
+  }
+  return schema.enum.filter((code): code is string => typeof code === "string");
+}
+
+describe("오류 코드의 말", () => {
+  test("계약의 오류 코드가 모두 말을 가졌다", () => {
+    const missing = contractCodes().filter((code) => messageOfCode(code) === null);
+
+    expect(missing, "말이 없는 코드(api/failure/messages.ts 에 더한다)").toEqual([]);
+  });
+
+  test("계약에 없는 코드에는 말이 남아 있지 않다", () => {
+    const known = new Set(contractCodes());
+    const stale = codesWithMessages().filter((code) => !known.has(code));
+
+    expect(stale, "계약에 없는 코드(api/failure/messages.ts 에서 뺀다)").toEqual([]);
+  });
+
+  test("계약을 읽었다면 코드가 하나 이상이다", () => {
+    expect(contractCodes().length).toBeGreaterThan(0);
+  });
+
+  test("모르는 코드에는 말이 없다", () => {
+    expect(messageOfCode("not_a_code")).toBeNull();
+    expect(messageOfCode("__proto__")).toBeNull();
+  });
+
+  test("말은 모두 마침표로 끝나는 완성된 문장이다", () => {
+    for (const code of codesWithMessages()) {
+      expect(messageOfCode(code), code).toMatch(/\.$/);
+    }
+    expect(UNREACHABLE).toMatch(/\.$/);
+  });
+});

@@ -1,6 +1,6 @@
-# 로컬 pre-commit과 같은 검사. 훅은 각자 설치해야 하므로 CI가 최종 판정이다. 파이썬(python), 화면 코드(web), 컨테이너
-# 이미지(image), 커밋 검사(ticket), 검색 평가의 빠른 게이트(eval-fast)와 전체 게이트(eval-full), 단독 compose 시험
-# (standalone)이 잡 일곱으로 함께 돌고, 필수 검사는
+# 로컬 pre-commit과 같은 검사. 훅은 각자 설치해야 하므로 CI가 최종 판정이다. 파이썬(python), 화면 코드(web), 브라우저
+# e2e(e2e), 사진 비교와 스토리 시험(visual), 컨테이너 이미지(image), 커밋 검사(ticket), 검색 평가의 빠른 게이트(eval-fast)와
+# 전체 게이트(eval-full), 단독 compose 시험(standalone)이 잡 아홉으로 함께 돌고, 필수 검사는
 # 그 결과를 모으는 verify 하나다(docs/constitution/operations.md).
 # 잡을 더하면 verify 의 needs 에 넣는다. 빠뜨리면 verify 가 빨갛다.
 # 체크아웃하는 잡은 모두 persist-credentials: false 다. 모두 PR 의 코드를 짓고 돌리는데 체크아웃 뒤에 github.com 을 상대로
@@ -12,7 +12,7 @@
 name: ci
 
 # 개발 브랜치 dev 가 서면(ADR 0016) 티켓 PR 은 dev 로, 출시 PR(dev→main)과 핫픽스는 main 으로 간다. PR 은 base 를
-# 가리지 않고 dev PR 과 main PR 이 같은 잡(python, web, image, ticket, eval-fast, eval-full, standalone)과 그 결과를 모으는 verify 를
+# 가리지 않고 dev PR 과 main PR 이 같은 잡(python, web, e2e, visual, image, ticket, eval-fast, eval-full, standalone)과 그 결과를 모으는 verify 를
 # 돈다. 푸시는 main 과 dev 둘이다. 검색 평가의 빠른 게이트(eval-fast)는 검색에 영향을 주는 경로가 바뀐 PR 과 모든 푸시,
 # 수동 실행에서 평가하고(경로의 목록과 판정은 tools/eval_gate_paths.py), 나머지 PR 에서는 잡이 평가 스텝을 건너뛴 채
 # 성공으로 끝난다. 잡을 건너뛰면 verify 가 빨강으로 세기 때문이다. 전체 게이트(eval-full, search-eval 15)는 base 가
@@ -88,7 +88,7 @@ jobs:
   # 만든 API 코드가 openapi.json 과 같은지, 린트, 형식, 타입 검사, 단위 시험, tsconfig 검사)을 돈다. 훅은 커밋에 web/ 이나 openapi.json 이 들었을 때만 돌지만 이 잡은
   # 늘 돈다. 잡을 건너뛰면 verify 가 빨강으로 세기 때문이다. pnpm 은 서드파티 액션 없이 Node 에 든 corepack 으로 켜고,
   # 버전은 web/package.json 의 packageManager 가 정한다(corepack 은 작업 폴더에서 가까운 package.json 을 읽으므로 작업 폴더를
-  # web 으로 둔다). 지울 수 있는 캐시는 두지 않았다. 첫 제한 시간은 지난 실행이 없어 어림이다. e2e 와 visual 잡은 admin 10 이 연다.
+  # web 으로 둔다). 지울 수 있는 캐시는 두지 않았다. 첫 제한 시간은 지난 실행이 없어 어림이다. 브라우저가 필요한 시험(스토리 시험, 사진 비교, e2e)은 이 잡이 아니라 아래 visual 과 e2e 잡이 돈다.
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -105,6 +105,100 @@ jobs:
       - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+
+  # 브라우저 e2e(admin 10, 명세 "CI와 커밋 훅"). 서버(serve)와 작업자(worker)와 지어서 `next start` 로 띄운 관리자 페이지를
+  # 프록시 없이 프로세스로 띄우고 브라우저는 http://127.0.0.1:3000 으로 연다. 준비(web/apps/admin/e2e/stack.ts)가 아래 서비스
+  # 컨테이너에 자기 데이터베이스(rag_e2e)를 만들어 쓴다. 서비스 컨테이너는 python 잡과 같은 이미지·역할이다. 서버를 띄우는
+  # 파이썬 환경(uv)과 화면을 짓는 Node 를 둘 다 준비한다. pnpm 은 web 잡과 같이 corepack 으로 켜므로 pnpm 단계의 작업 폴더를
+  # web 으로 둔다. 브라우저는 앱 폴더에 깔린 Playwright 의 크로미엄이고 없으면 e2e 가 건너뛰지 않고 실패한다. 실패해도 리포트와
+  # 스택 로그(서버, 작업자, 관리자 페이지)를 올린다. 로그는 준비가 데이터베이스 주소와 계정 비밀번호를 가려서 쓴다. 첫 제한
+  # 시간은 지난 실행이 없어 어림이다.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+      RAG_TEST_DATABASE_URL: postgresql://rag_test:rag_test@127.0.0.1:5432/rag_test
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-trixie
+        env:
+          POSTGRES_USER: rag_test
+          POSTGRES_PASSWORD: rag_test
+          POSTGRES_DB: rag_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U rag_test -d rag_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - run: uv sync --frozen
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm --filter @rag-engine/admin exec playwright install --with-deps chromium
+        working-directory: web
+      - run: pnpm e2e
+        working-directory: web
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          # 실패한 잡만 다시 돌린 시도가 같은 실행에 같은 이름으로 올리면 v4 가 거부하므로 시도 번호를 붙인다.
+          name: e2e-results-${{ github.run_attempt }}
+          path: |
+            web/apps/admin/playwright-report/
+            web/apps/admin/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # 사진 비교와 스토리 시험(admin 10, 명세 "CI와 커밋 훅"). 판을 고정한 Playwright 이미지를 잡의 컨테이너로 쓰고, 그 안에서
+  # 설치하고 관리자 페이지의 Storybook 정적 빌드를 지은 뒤 커밋한 정답 사진(web/apps/admin/visual/snapshots/)과 비교한다. 이
+  # 저장소의 사진 비교는 이 앱의 견본만 돈다. 부품 패키지(web/packages/ui)의 견본과 정답 사진은 넣지 않는다. 이미지는 로컬
+  # 명령의 것과 같다(web/tools/visual.ts 의 IMAGE, visual.test.ts 가 본다). Playwright 판을 올리면 이미지도 함께 올린다.
+  # 이미지에는 Node 24 와 corepack 이 들어 있어 web 잡과 같이 corepack 으로 pnpm 을 켠다(버전은 web/package.json 의
+  # packageManager). --ipc=host 는 정답을 만든 로컬 컨테이너와 같은 조건이다. 네트워크는 설치에만 쓰고, 테스트는 정적
+  # 빌드 밖으로 나간 요청이 하나라도 있으면 실패한다. 같은 컨테이너의 브라우저로 스토리 시험(`pnpm test:storybook`)도 돈다.
+  # 브라우저가 필요해 web 잡의 `pnpm verify` 가 돌지 않는 시험이다. 사진 비교가 실패해도 설치가 됐으면 스토리 시험을 돌려 둘의
+  # 결과를 한 번에 본다. 실패하면 실제 사진·정답·차이 그림을 아티팩트로 남긴다. 첫 제한 시간은 지난 실행이 없어 어림이다.
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:bc6ab0d6d44ff4826e4cb8c1e6d801e185bfc42bb0753f8e2a30efc70db054c7
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: corepack enable pnpm
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - run: pnpm -C apps/admin run build-storybook
+      - run: pnpm -C apps/admin exec playwright test -c visual/playwright.config.ts
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test:storybook
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-admin-test-results-${{ github.run_attempt }}
+          path: web/apps/admin/visual/test-results/
+          if-no-files-found: warn
+          retention-days: 14
 
   # 컨테이너 이미지는 첫날부터 CI 에서 짓는다(operations.md 검증). 모든 PR 에서 deploy/images/ 의 bake 설정으로 이미지
   # 둘(server, worker)을 짓고, 서버 이미지를 데이터베이스와 함께 띄워(migrate 뒤에 serve) /health 가 답하는지와 두 이미지의
@@ -471,7 +565,7 @@ jobs:
   # 필수 검사 밖이다.
   verify:
     if: always()
-    needs: [python, web, image, ticket, eval-fast, eval-full, standalone]
+    needs: [python, web, e2e, visual, image, ticket, eval-fast, eval-full, standalone]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -1,0 +1,358 @@
+# admin 10(화면의 틀과 로그인 화면)이 더한 요청 층의 갱신 규칙, `next` 규칙, 주기 읽기 훅의 시험이 정말 그 동작을 재는지
+# 코드를 깨뜨려 빨강을 본다. 이 시험들은 구현과 함께 짰고 일부는 빨강을 본 적이 없다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/web_session_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+# ---- 갱신 규칙(api/session/rule.ts) ----
+
+[[mutation]]
+name = "도는 갱신을 기다리지 않고 401 마다 새 갱신을 보낸다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected 2 to be 1 // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''  running ??= refresh(request).finally(() => {'''
+new = '''  running = refresh(request).finally(() => {'''
+
+[[mutation]]
+name = "로그인과 갱신 같은 요청도 규칙에 넣는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["intercepted a request without a matching request handler"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''    if (!OUTSIDE_RULE.has(schemaPath)) {'''
+new = '''    if (true) {'''
+
+[[mutation]]
+name = "다시 보낸 요청이 또 401 이어도 로그인 화면으로 보내지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [] to deeply equal [ '/login?next=%2F&notice=expired' ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''    if (again.status === 401 && schemaPath !== LOGOUT) {
+      leave(schemaPath);
+    }
+'''
+new = ''''''
+
+[[mutation]]
+name = "로그인 화면에서도 로그인 화면으로 보낸다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [ '/login?next=%2Flogin' ] to deeply equal []"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''  if (loggedOut || isPublicPath(location.pathname)) {'''
+new = '''  if (loggedOut) {'''
+
+[[mutation]]
+name = "로그인한 적이 없어도 로그인이 끝났다는 알림을 단다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [ Array(1) ] to deeply equal [ '/login?next=%2Fdocuments' ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''  if (schemaPath === ME && !signedInSeen) {'''
+new = '''  if (false) {'''
+
+[[mutation]]
+name = "로그인한 상태를 읽었다는 기록을 남기지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [ '/login?next=%2F' ] to deeply equal [ '/login?next=%2F&notice=expired' ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''    if (schemaPath === ME && response.status === 200) {
+      signedInSeen = true;'''
+new = '''    if (schemaPath === ME && response.status === 200) {
+      signedInSeen = false;'''
+
+[[mutation]]
+name = "갱신이 끝났는지 모를 때에도 처음 요청을 다시 보낸다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [ '/login?next=%2F' ] to deeply equal []"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''    if (outcome === "unknown") {'''
+new = '''    if (outcome === "never") {'''
+
+[[mutation]]
+name = "거절된 갱신 뒤의 로그아웃을 끝난 것으로 보지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["failureOf apps/admin/api/failure/index.ts"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''      if (schemaPath === LOGOUT) {'''
+new = '''      if (false) {'''
+
+[[mutation]]
+name = "갱신 응답을 204 가 아니라 200 으로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [] to deeply equal [ '/login?next=%2F&notice=expired' ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''    if (response.status === 204) {
+      return "renewed";'''
+new = '''    if (response.status === 200) {
+      return "renewed";'''
+
+[[mutation]]
+name = "401 이 아닌 실패에도 갱신을 부른다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected 1 to be +0"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''    if (copy === undefined || response.status !== 401) {'''
+new = '''    if (copy === undefined || response.status < 400) {'''
+
+# ---- 돌아갈 곳과 알림(api/session/address.ts) ----
+
+[[mutation]]
+name = "돌아갈 곳의 출처를 보지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/address.test.ts"]
+expect = "red"
+expect_output = ["expected 'https://evil.test/' to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/address.ts"
+old = '''  if (target.origin !== origin || isPublicPath(target.pathname)) {'''
+new = '''  if (isPublicPath(target.pathname)) {'''
+
+[[mutation]]
+name = "돌아갈 곳으로 로그인 화면과 비밀번호 정하기 화면을 받는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/address.test.ts"]
+expect = "red"
+expect_output = ["expected 'https://admin.example:8443/login' to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/address.ts"
+old = '''  if (target.origin !== origin || isPublicPath(target.pathname)) {'''
+new = '''  if (target.origin !== origin) {'''
+
+[[mutation]]
+name = "퍼센트로 쓴 경로를 풀지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/address.test.ts"]
+expect = "red"
+expect_output = ["expected 'https://admin.example:8443/%6cogin' to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/address.ts"
+old = '''    return decodeURIComponent(pathname);'''
+new = '''    return pathname;'''
+
+[[mutation]]
+name = "경로 끝의 빗금을 걷지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/address.test.ts"]
+expect = "red"
+expect_output = ["expected 'https://admin.example:8443/login/' to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/address.ts"
+old = '''  return path.length > 1 ? path.replace(/\/+$/, "") : path;'''
+new = '''  return path;'''
+
+[[mutation]]
+name = "모르는 알림 값도 받는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/address.test.ts"]
+expect = "red"
+expect_output = ["expected 'toString' to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/address.ts"
+old = '''  return Object.hasOwn(NOTICES, value);'''
+new = '''  return true;'''
+
+# ---- 주기 읽기(hooks/usePolledRead.ts) ----
+
+[[mutation]]
+name = "가려진 탭도 주기로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["to be called 1 times, but got 4 times"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''    refreshWhenHidden: false,'''
+new = '''    refreshWhenHidden: true,'''
+
+[[mutation]]
+name = "탭이 다시 보여도 바로 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["to be called 2 times, but got 1 times"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''    revalidateOnFocus: true,'''
+new = '''    revalidateOnFocus: false,'''
+
+[[mutation]]
+name = "실패가 이어질 때마다 실패 시작 시각을 새로 잡는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["to deeply equal 2026-12-02T"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''since: current?.since ?? new Date(), error'''
+new = '''since: new Date(), error'''
+
+[[mutation]]
+name = "도는 것이 있을 때와 없을 때의 간격을 맞바꾼다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["to be called 1 times, but got 6 times"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''? FAST_INTERVAL_MS : SLOW_INTERVAL_MS;'''
+new = '''? SLOW_INTERVAL_MS : FAST_INTERVAL_MS;'''
+
+[[mutation]]
+name = "읽기가 되살아나도 실패를 걷지 않는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["expected { …(2) } to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''        setFailure(null);'''
+new = ''''''
+
+[[mutation]]
+name = "읽기 실패를 던져 SWR 이 주기 읽기를 멈추게 한다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["expected null not to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''    return { ok: false, error };'''
+new = '''    throw error;'''
+
+# ---- 셀프 리뷰가 낸 고침(rule.ts, usePolledRead.ts, useLogIn, openapi_problems.py) ----
+
+[[mutation]]
+name = "갱신으로 이어진 읽기가 로그인한 상태를 봤다는 기록을 남기지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [ '/login?next=%2Fdocuments' ] to deeply equal [ Array(1) ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''    if (schemaPath === ME && again.status === 200) {
+      signedInSeen = true;
+    }
+'''
+new = ''''''
+
+[[mutation]]
+name = "로그아웃이 204 로 끝나도 끝났다는 기록을 남기지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [ '/login?next=%2F&notice=expired' ] to deeply equal []"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''    if (schemaPath === LOGOUT && response.status === 204) {
+      loggedOut = true;
+    }
+'''
+new = ''''''
+
+[[mutation]]
+name = "갱신이 거절된 로그아웃이 끝났다는 기록을 남기지 않는다"
+runner = "vitest"
+tests = ["apps/admin/api/session/rule.test.tsx"]
+expect = "red"
+expect_output = ["expected [ '/login?next=%2F&notice=expired' ] to deeply equal []"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/session/rule.ts"
+old = '''        loggedOut = true;
+        return new Response(null, { status: 204 });'''
+new = '''        return new Response(null, { status: 204 });'''
+
+[[mutation]]
+name = "포커스 읽기를 5초에 한 번으로 묶는 SWR 기본값으로 되돌린다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["to be called 2 times, but got 1 times"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''    focusThrottleInterval: 0,
+'''
+new = ''''''
+
+[[mutation]]
+name = "로그인이 되어 화면이 옮겨 가는 동안에도 로그인 단추를 푼다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/LoginPage.test.tsx"]
+expect = "red"
+expect_output = ["expected null to be 'true'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/session/index.ts"
+old = '''        if (!moving) {
+          setPending(false);
+        }'''
+new = '''        setPending(false);'''
+
+[[mutation]]
+name = "경로 수준의 키까지 오퍼레이션으로 읽는다"
+tests = ["tests/server/test_openapi_contract.py"]
+expect = "red"
+expect_output = ["1 validation error for dict[str,any]"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/openapi_problems.py"
+old = '''            if key in _HTTP_METHODS
+'''
+new = '''            if True
+'''

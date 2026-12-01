@@ -10,7 +10,8 @@
 // - 값이 있다고 우기는 `!` 는 두 갈래다. `값!` 은 typescript-eslint 의 no-non-null-assertion 이, 확정 할당 단언
 //   (`let 값!: T`, 클래스 필드 `값!: T`)은 내장 no-restricted-syntax 가 잡는다. `<const>[...]` 는 `as const` 와 같아 통과한다.
 // - 새 플러그인을 들이지 않는다. 내장 규칙과 typescript-eslint 뿐이다. 층 경계를 보는 규칙
-//   (eslint-plugin-boundaries, ADR 0026)은 층이 생기는 화면의 틀 티켓(admin 10)이 더한다.
+//   (eslint-plugin-boundaries, ADR 0026)은 아직 없다. 층(atoms, molecules, organisms, templates, pages)은 admin 10이 처음
+//   만들었지만 그 티켓의 수용 기준에 없어 더하지 않았다. 더하는 티켓이 이 문장을 고친다.
 //
 // 각 규칙이 실제로 잡는지는 eslint.config.test.ts 가 위반을 만들어 넣어 잰다.
 //

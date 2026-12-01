@@ -1,0 +1,90 @@
+// 오류 코드마다 사람의 말(admin 명세 "오류 코드"). 서버의 Problem Details 는 `code` 를 싣고, 화면은 그 코드의 말을 보인다.
+// 모르는 코드(서버가 화면보다 먼저 새 코드를 낸 때)는 서버가 준 제목과 문구(`title`, `detail`)를 그대로 보인다. 말투는
+// -습니다, 권하는 말은 -세요다(그려 둔 보드의 규칙).
+//
+// 키는 계약의 `ErrorCode` 이고 값은 그 코드를 만난 운영자가 읽을 말이다. 계약(`openapi.json`)의 코드가 모두 말을 가졌는지는
+// `messages.test.ts` 가 계약과 맞대어 본다. 서버에 코드를 더하는 티켓은 여기에 그 코드의 말을 더해야 그 시험이 초록이다.
+// 화면이 코드를 직접 맞대는 자리(로그인 실패의 하나뿐인 문구 따위)는 여기를 거치지 않는다.
+
+/** 서버에 닿지 못했을 때(응답이 없거나 Problem Details 가 아닌 응답)의 문구. */
+export const UNREACHABLE = "서버에 닿지 못했습니다. 잠시 뒤에 다시 하세요.";
+
+const MESSAGES: Readonly<Record<string, string>> = {
+  // 로그인과 권한.
+  unauthenticated: "로그인이 필요합니다.",
+  token_expired: "토큰이 끝났습니다. 새 토큰을 받으세요.",
+  forbidden: "이 계정으로는 할 수 없습니다.",
+  // 입력.
+  validation_error: "입력한 값이 맞지 않습니다. 표시된 칸을 고치세요.",
+  invalid_argument: "입력한 값이 맞지 않습니다. 표시된 칸을 고치세요.",
+  upload_too_large: "파일이 너무 커서 올릴 수 없습니다.",
+  unsupported_media_type: "이 형식의 파일은 올릴 수 없습니다.",
+  // 없는 것.
+  document_not_found: "문서를 찾을 수 없습니다.",
+  knowledge_base_not_found: "지식베이스를 찾을 수 없습니다.",
+  group_not_found: "그룹을 찾을 수 없습니다.",
+  job_not_found: "작업을 찾을 수 없습니다.",
+  token_not_found: "토큰을 찾을 수 없습니다.",
+  source_not_found: "원천을 찾을 수 없습니다.",
+  sync_record_not_found: "동기화 기록을 찾을 수 없습니다.",
+  folder_not_found: "폴더를 찾을 수 없습니다.",
+  // 지금은 할 수 없는 것(409).
+  reindex_in_progress: "재색인이 아직 끝나지 않았습니다. 끝난 뒤에 다시 하세요.",
+  source_already_exists: "같은 이름의 원천이 이미 있습니다.",
+  wrong_source_kind: "이 갈래의 원천에는 할 수 없는 일입니다.",
+  source_folder_overlap: "다른 원천이 쓰는 폴더와 겹칩니다.",
+  sync_in_progress: "이 원천의 동기화가 이미 돌고 있습니다.",
+  sync_not_running: "돌고 있는 동기화가 아닙니다.",
+  source_deleted: "지운 원천입니다.",
+  source_protected: "기본으로 있는 원천이라 지울 수 없습니다.",
+  source_not_deleted: "지우지 않은 원천입니다.",
+  source_change_in_progress: "앞선 지우기나 복구가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
+  source_retention_expired: "보관 기간이 지나 복구할 수 없습니다.",
+  document_not_deleted: "지우지 않은 문서입니다.",
+  // 계정과 비밀번호 링크(admin 06).
+  account_not_found: "그 이름의 계정을 찾을 수 없습니다.",
+  account_already_exists: "같은 이름의 계정이 이미 있습니다.",
+  account_protected: "시스템 관리자의 계정에는 할 수 없는 일입니다.",
+  account_disabled: "비활성 계정이라 할 수 없습니다.",
+  account_locked:
+    "계정이 잠시 잠겨 있습니다. 잠시 뒤에 다시 하거나 시스템 관리자에게 잠금을 풀어 달라고 하세요.",
+  link_unusable: "이 링크는 더 쓸 수 없습니다.",
+  // 서버가 일을 못 한 것.
+  source_unreadable: "원천의 폴더를 읽을 수 없습니다. 폴더가 연결돼 있는지 확인하세요.",
+  search_unavailable: "지금은 검색을 쓸 수 없습니다. 잠시 뒤에 다시 하세요.",
+  internal_error: "서버에 문제가 생겼습니다. 잠시 뒤에 다시 하세요.",
+  // 문서를 읽고 색인하다 실패한 사유(문서와 작업에 적힌다).
+  parse_timeout: "문서를 읽는 데 시간이 너무 오래 걸려 멈췄습니다.",
+  parse_memory_exceeded: "문서를 읽다가 메모리가 모자라 멈췄습니다.",
+  parse_failed: "문서를 읽지 못했습니다. 파일이 깨졌거나 읽을 수 없는 모양일 수 있습니다.",
+  too_many_pages: "쪽수가 너무 많아 읽지 않았습니다.",
+  document_too_large: "문서가 너무 커서 읽지 않았습니다.",
+  compressed_too_large: "압축을 풀면 너무 커져서 읽지 않았습니다.",
+  encrypted_document: "암호가 걸린 문서라 읽을 수 없어 건너뛰었습니다.",
+  embedding_rejected: "임베딩 서버가 이 문서의 글을 받아 주지 않았습니다.",
+  embedding_dimension_mismatch: "임베딩 결과의 차원이 색인과 맞지 않습니다.",
+  embedding_unavailable: "임베딩 서버에 닿지 못했습니다. 서버가 돌고 있는지 확인하세요.",
+  database_unavailable: "데이터베이스에 닿지 못했습니다. 잠시 뒤에 다시 하세요.",
+  blob_store_error: "원본 파일을 두는 저장소에 문제가 있습니다.",
+  worker_lost: "작업하던 작업자가 멈췄습니다. 다시 시도하세요.",
+  // 원천을 동기화하다 실패한 사유(동기화 기록에 적힌다).
+  sync_cancelled: "동기화를 취소했습니다.",
+  source_changed: "읽는 동안 원본이 바뀌었습니다. 다시 동기화하세요.",
+  nothing_accepted: "받아들인 문서가 하나도 없습니다.",
+  source_path_rejected: "원천이 허용하지 않는 경로라 읽지 않았습니다.",
+  connector_unavailable: "원천에 연결하지 못했습니다. 연결 설정과 원천의 상태를 확인하세요.",
+  connector_error: "원천을 읽는 중에 오류가 났습니다.",
+  // 검색 평가의 판정기. 평가 도구만 쓰고 화면의 응답에는 나가지 않는다.
+  judge_unavailable: "판정 서버에 닿지 못했습니다.",
+  judge_rejected: "판정 서버가 요청을 받아 주지 않았습니다.",
+};
+
+/** 이 코드의 말. 모르는 코드이면 null 이다. */
+export function messageOfCode(code: string): string | null {
+  return Object.hasOwn(MESSAGES, code) ? (MESSAGES[code] ?? null) : null;
+}
+
+/** 말을 가진 코드들. 계약의 코드와 맞대는 시험이 쓴다. */
+export function codesWithMessages(): readonly string[] {
+  return Object.keys(MESSAGES);
+}

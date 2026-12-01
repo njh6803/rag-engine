@@ -30,3 +30,4 @@ blob-report/
 # 범위에서 빠진다(web/eslint.config.mjs 가 이 파일을 읽는다)
 /web/packages/ui/dist/
 /web/packages/ui/storybook-static/
+/web/apps/admin/storybook-static/

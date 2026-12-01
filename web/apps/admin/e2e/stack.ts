@@ -1,0 +1,490 @@
+/**
+ * e2e 의 준비(Playwright `globalSetup`). 서버와 작업자와 관리자 페이지를 프로세스로 띄운다(admin 명세 "CI와 커밋 훅").
+ * 프록시는 없다. 브라우저는 http://127.0.0.1:3000 으로 열고 관리자 페이지의 중계(`rewrites`)가 서버로 넘긴다.
+ *
+ * 순서는 이렇다.
+ * 1. 테스트 PostgreSQL(`compose.test.yml`)에 닿는지 본다. 안 떠 있으면 `docker compose up -d --wait` 로 띄운다. CI 에서는
+ *    서비스 컨테이너가 이미 떠 있다. 주소는 환경 변수 `RAG_TEST_DATABASE_URL` 이고 없으면 compose 의 주소다.
+ * 2. 이 e2e 만 쓰는 데이터베이스(`rag_e2e`)를 지우고 새로 만든다. 시험마다 복제해 쓰는 템플릿 데이터베이스와 겹치지 않는다.
+ * 3. `rag-engine migrate`, 그리고 표준 입력으로 비밀번호를 준 `rag-engine create-system-admin`.
+ * 4. `rag-engine serve`(8000)와 `rag-engine worker`. 임베딩 서버는 띄우지 않는다. `migrate` 는 기본 지식베이스에 임베딩 끝점의
+ *    주소만 적고 `serve` 와 `worker` 는 일이 올 때까지 거기 닿지 않는다. 이 장면은 로그인과 화면의 틀만 쓰고 검색도
+ *    수집도 부르지 않으므로 스텁이 없다. 주소는 아무 데도 열려 있지 않은 곳(`127.0.0.1:9`)을 가리켜 닿으면 바로 드러난다.
+ * 5. 관리자 페이지를 지은 뒤(`next build`. 이미 지어 둔 것은 소스보다 오래됐을 수 있어 매번 짓는다) `next start` 로 띄운다(3000).
+ *    `rewrites` 의 대상은 지을 때 굳으므로 서버 주소(`RAG_SERVER_URL`)를 빌드에 준다.
+ *
+ * 서버와 작업자는 가상 환경의 파이썬을 직접 띄운다(`uv run` 이 끼면 자식이 하나 더 늘어 정리가 어렵다). 정리는 프로세스
+ * 트리째 한다(윈도우는 `taskkill /T`, 그 밖에는 프로세스 그룹). 끝에 서버·작업자·관리자 페이지의 출력을 `test-results/` 에 남긴다.
+ * 로그에는 데이터베이스 주소와 계정 비밀번호를 가려서 쓴다(원칙 V). 서버 로그는 질문과 비밀을 싣지 않는다.
+ * 모든 준비에 시간 제한이 있고 실패하면 까닭을 한국어로 던진다.
+ */
+
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+  ACCOUNT_NAME,
+  ACCOUNT_PASSWORD,
+  ADMIN_PORT,
+  ADMIN_URL,
+  DATABASE_NAME,
+  DEFAULT_TEST_DATABASE_URL,
+  SERVER_PORT,
+  SERVER_URL,
+  TEST_DATABASE_ENV,
+} from "./env";
+
+const APP = dirname(import.meta.dirname);
+const REPO = join(APP, "..", "..", "..");
+const LOGS = join(APP, "test-results");
+
+const STARTUP_MS = 90_000;
+const BUILD_MS = 600_000;
+const DATABASE_SERVER_MS = 180_000;
+const COMMAND_MS = 120_000;
+const KILL_GRACE_MS = 10_000;
+const IS_WINDOWS = process.platform === "win32";
+
+// 어디에도 열려 있지 않은 포트. `migrate` 가 주소만 적고 이 e2e 는 검색과 수집을 부르지 않는다.
+const UNUSED_EMBEDDING_URL = "http://127.0.0.1:9";
+
+// 이 e2e 만의 데이터베이스를 지우고 만드는 파이썬 글. 값은 환경 변수로 받는다(명령줄에 주소를 싣지 않는다).
+const DATABASE_PREAMBLE = [
+  "import os",
+  "import psycopg",
+  "from psycopg import sql",
+  "name = sql.Identifier(os.environ['E2E_DATABASE_NAME'])",
+  "with psycopg.connect(os.environ['E2E_ADMIN_URL'], autocommit=True) as connection:",
+  "    connection.execute(sql.SQL('DROP DATABASE IF EXISTS {} WITH (FORCE)').format(name))",
+];
+const DROP_DATABASE = DATABASE_PREAMBLE.join("\n");
+const RECREATE_DATABASE = [
+  ...DATABASE_PREAMBLE,
+  "    connection.execute(sql.SQL('CREATE DATABASE {}').format(name))",
+].join("\n");
+const RUN_COMMAND = "import sys; from rag_engine.main import main; main(sys.argv[1:])";
+
+interface Launched {
+  readonly name: string;
+  readonly child: ChildProcess;
+  /** 지금까지의 표준 출력과 표준 에러. */
+  readonly output: () => string;
+}
+
+export default async function globalSetup(): Promise<() => Promise<void>> {
+  const work = mkdtempSync(join(tmpdir(), "rag-engine-e2e-"));
+  const launched: Launched[] = [];
+  const state = { databaseCreated: false };
+  const databaseUrls = databaseAddresses();
+
+  // 준비하다 이 프로세스가 갑자기 끝나도 자식이 남지 않게 한다.
+  const killAll = (): void => {
+    for (const { child } of launched) {
+      killTreeNow(child);
+    }
+  };
+  process.once("exit", killAll);
+
+  const teardown = async (): Promise<void> => {
+    process.off("exit", killAll);
+    try {
+      for (const { child } of launched.toReversed()) {
+        await stop(child);
+      }
+      mkdirSync(LOGS, { recursive: true });
+      for (const { name, output } of launched) {
+        writeFileSync(join(LOGS, `${name}.log`), redact(output(), databaseUrls.e2e));
+      }
+    } finally {
+      try {
+        if (state.databaseCreated) {
+          runPython(
+            ["-c", DROP_DATABASE],
+            REPO,
+            adminEnv(databaseUrls.admin),
+            "e2e 데이터베이스를 지우지 못했다",
+          );
+        }
+      } finally {
+        rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+      }
+    }
+  };
+
+  try {
+    await requireFreePorts();
+    await ensureDatabaseServer(databaseUrls.admin);
+    runPython(
+      ["-c", RECREATE_DATABASE],
+      REPO,
+      adminEnv(databaseUrls.admin),
+      "e2e 데이터베이스를 만들지 못했다",
+    );
+    state.databaseCreated = true;
+
+    const dataDir = join(work, "data");
+    mkdirSync(dataDir);
+    const env = serverEnv(databaseUrls.e2e, dataDir);
+    runPython(
+      ["-c", RUN_COMMAND, "migrate"],
+      work,
+      env,
+      "rag-engine migrate 가 실패했다",
+      databaseUrls.e2e,
+    );
+    runPython(
+      ["-c", RUN_COMMAND, "create-system-admin", ACCOUNT_NAME],
+      work,
+      env,
+      "rag-engine create-system-admin 이 실패했다",
+      databaseUrls.e2e,
+      `${ACCOUNT_PASSWORD}\n`,
+    );
+
+    const serve = launch(
+      "serve",
+      interpreter(),
+      ["-c", RUN_COMMAND, "serve", "--host", "127.0.0.1", "--port", String(SERVER_PORT)],
+      work,
+      env,
+    );
+    launched.push(serve);
+    await until(serve, "rag-engine serve 가 서지 않았다", async () =>
+      (await answers(`${SERVER_URL}/health`)) ? true : null,
+    );
+
+    const worker = launch("worker", interpreter(), ["-c", RUN_COMMAND, "worker"], work, env);
+    launched.push(worker);
+    await until(worker, "rag-engine worker 가 서지 않았다", () =>
+      worker.output().includes("worker_started") ? true : null,
+    );
+
+    await build();
+    const admin = launch(
+      "admin",
+      process.execPath,
+      [nextCli(), "start", "--hostname", "127.0.0.1", "--port", String(ADMIN_PORT)],
+      APP,
+      nextEnv(),
+    );
+    launched.push(admin);
+    await until(admin, "관리자 페이지가 서지 않았다", async () =>
+      (await answers(`${ADMIN_URL}/login`)) ? true : null,
+    );
+    return teardown;
+  } catch (error: unknown) {
+    // 띄우다 실패한 뒤의 정리가 또 실패해도 처음 오류를 가리지 않는다. 정리의 실패는 따로 남긴다.
+    try {
+      await teardown();
+    } catch (cleanup: unknown) {
+      console.error("정리하지 못했다:", cleanup);
+    }
+    throw error;
+  }
+}
+
+/** 관리자(데이터베이스를 만들고 지우는) 접속 주소와 이 e2e 만의 데이터베이스 주소. */
+function databaseAddresses(): { readonly admin: string; readonly e2e: string } {
+  const admin = process.env[TEST_DATABASE_ENV] ?? DEFAULT_TEST_DATABASE_URL;
+  let url: URL;
+  try {
+    url = new URL(admin);
+  } catch {
+    // 주소에 비밀번호가 들 수 있어 값을 싣지 않는다.
+    throw new Error(`${TEST_DATABASE_ENV} 가 데이터베이스 주소가 아니다`);
+  }
+  url.pathname = `/${DATABASE_NAME}`;
+  return { admin, e2e: url.toString() };
+}
+
+function adminEnv(adminUrl: string): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    PYTHONUTF8: "1",
+    E2E_ADMIN_URL: adminUrl,
+    E2E_DATABASE_NAME: DATABASE_NAME,
+  };
+}
+
+/** 서버와 작업자와 관리 명령의 환경. 셸에 남은 `RAG_*` 가 이 e2e 를 바꾸지 못하게 지우고 필요한 값만 준다. */
+function serverEnv(databaseUrl: string, dataDir: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of Object.keys(env)) {
+    if (name.toUpperCase().startsWith("RAG_")) {
+      Reflect.deleteProperty(env, name);
+    }
+  }
+  return {
+    ...env,
+    PYTHONUTF8: "1",
+    RAG_DATABASE_URL: databaseUrl,
+    RAG_DATA_DIR: dataDir,
+    RAG_ALLOWED_HOSTS: "127.0.0.1",
+    RAG_DEFAULT_EMBEDDING_URL: UNUSED_EMBEDDING_URL,
+  };
+}
+
+/** 관리자 페이지(빌드와 start)의 환경. 중계 대상은 지을 때 굳는다. */
+function nextEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, NEXT_TELEMETRY_DISABLED: "1", RAG_SERVER_URL: SERVER_URL };
+}
+
+/** `uv run` 이 쓰는 가상 환경의 파이썬 인터프리터. 한 번만 묻는다. */
+let cachedInterpreter: string | undefined;
+function interpreter(): string {
+  if (cachedInterpreter !== undefined) {
+    return cachedInterpreter;
+  }
+  const found = spawnSync(
+    "uv",
+    ["run", "--frozen", "python", "-c", "import sys; print(sys.executable)"],
+    {
+      cwd: REPO,
+      encoding: "utf-8",
+      timeout: COMMAND_MS,
+      env: { ...process.env, PYTHONUTF8: "1" },
+    },
+  );
+  const path = found.stdout.trim();
+  if (found.status !== 0 || path === "") {
+    throw new Error(`파이썬 인터프리터를 찾지 못했다(uv run python):\n${found.stderr}`);
+  }
+  cachedInterpreter = path;
+  return path;
+}
+
+/** 파이썬을 한 번 돌려 끝나길 기다린다. 실패하면 그 출력(데이터베이스 주소와 계정 비밀번호는 가린다)과 함께 던진다. */
+function runPython(
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  failure: string,
+  secretUrl?: string,
+  input?: string,
+): void {
+  const found = spawnSync(interpreter(), args, {
+    cwd,
+    env,
+    encoding: "utf-8",
+    timeout: COMMAND_MS,
+    ...(input === undefined ? {} : { input }),
+  });
+  if (found.status !== 0) {
+    const reason = found.error?.message ?? `${found.stdout}${found.stderr}`.trim();
+    throw new Error(`${failure}:\n${redact(reason, secretUrl)}`);
+  }
+}
+
+/** 로그와 오류 글에서 데이터베이스 주소와 계정 비밀번호를 지운다. */
+function redact(text: string, databaseUrl?: string): string {
+  let result = text.replaceAll(ACCOUNT_PASSWORD, "[비밀번호]");
+  const secrets = [databaseUrl, process.env[TEST_DATABASE_ENV] ?? DEFAULT_TEST_DATABASE_URL];
+  for (const secret of secrets) {
+    if (secret !== undefined && secret !== "") {
+      result = result.replaceAll(secret, "[데이터베이스 주소]");
+      const password = new URL(secret).password;
+      if (password !== "") {
+        result = result.replaceAll(password, "[비밀번호]");
+      }
+    }
+  }
+  return result;
+}
+
+/** 서버와 관리자 페이지의 포트가 비어 있어야 한다. 남은 프로세스가 가로채면 다른 것을 시험하게 된다. */
+async function requireFreePorts(): Promise<void> {
+  for (const port of [SERVER_PORT, ADMIN_PORT]) {
+    if (await accepts(port)) {
+      throw new Error(
+        `포트 ${String(port)} 를 이미 다른 프로세스가 쓰고 있다. 남은 rag-engine 이나 next 프로세스를 먼저 닫는다`,
+      );
+    }
+  }
+}
+
+/** 테스트 PostgreSQL 이 떠 있게 한다. 안 떠 있으면 compose 로 띄우고 준비 신호를 기다린다. */
+async function ensureDatabaseServer(adminUrl: string): Promise<void> {
+  const url = new URL(adminUrl);
+  const port = Number(url.port === "" ? "5432" : url.port);
+  if (await accepts(port, url.hostname)) {
+    return;
+  }
+  const composed = spawnSync(
+    "docker",
+    ["compose", "-f", "compose.test.yml", "up", "-d", "--wait"],
+    {
+      cwd: REPO,
+      encoding: "utf-8",
+      timeout: DATABASE_SERVER_MS,
+    },
+  );
+  if (composed.status !== 0) {
+    const reason = composed.error?.message ?? `${composed.stdout}${composed.stderr}`.trim();
+    throw new Error(
+      `테스트 PostgreSQL(${url.hostname}:${String(port)})에 닿지 않고 docker compose 로도 띄우지 못했다:\n${reason}`,
+    );
+  }
+  if (!(await accepts(port, url.hostname))) {
+    throw new Error(
+      `docker compose 가 끝났지만 테스트 PostgreSQL(${url.hostname}:${String(port)})에 닿지 않는다. ${TEST_DATABASE_ENV} 가 compose.test.yml 의 주소와 같은지 본다`,
+    );
+  }
+}
+
+function launch(
+  name: string,
+  command: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): Launched {
+  const child = spawn(command, args, {
+    cwd,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+    // 리눅스에서는 프로세스 그룹의 우두머리로 띄워 그룹째 거둔다.
+    detached: !IS_WINDOWS,
+  });
+  let output = "";
+  // 비우는 쪽이 없는 파이프는 차면 서버를 쓰기에서 세운다. 받는 대로 모은다.
+  child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf-8")));
+  child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString("utf-8")));
+  return { name, child, output: () => output };
+}
+
+/** `check` 가 값을 줄 때까지 기다린다. 그 전에 프로세스가 끝나거나 상한을 넘기면 그 출력과 함께 실패한다. */
+async function until(
+  launched: Launched,
+  failure: string,
+  check: () => true | null | Promise<true | null>,
+): Promise<void> {
+  const deadline = Date.now() + STARTUP_MS;
+  while (Date.now() < deadline) {
+    if ((await check()) !== null) {
+      return;
+    }
+    if (launched.child.exitCode !== null) {
+      throw new Error(
+        `${failure}(종료 ${String(launched.child.exitCode)}):\n${redact(launched.output())}`,
+      );
+    }
+    await sleep(200);
+  }
+  throw new Error(
+    `${failure}(${String(STARTUP_MS / 1000)}초 안에 서지 않았다):\n${redact(launched.output())}`,
+  );
+}
+
+function nextCli(): string {
+  return createRequire(join(APP, "package.json")).resolve("next/dist/bin/next");
+}
+
+/** 관리자 페이지를 짓는다(`next build`, `pnpm -C web --filter @rag-engine/admin build` 와 같다). */
+async function build(): Promise<void> {
+  const built = launch("build", process.execPath, [nextCli(), "build"], APP, nextEnv());
+  const exited = new Promise<number | null>((resolve) => {
+    built.child.once("exit", resolve);
+  });
+  const timer = setTimeout(() => {
+    killTreeNow(built.child);
+  }, BUILD_MS);
+  const code = await exited;
+  clearTimeout(timer);
+  if (code !== 0) {
+    throw new Error(
+      `관리자 페이지를 짓지 못했다(종료 ${String(code)}):\n${redact(built.output())}`,
+    );
+  }
+}
+
+/** 그 포트가 연결을 받는지. */
+function accepts(port: number, host = "127.0.0.1"): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host, port });
+    // 응답 없는 호스트에서 운영체제의 연결 제한 시간까지 매달리지 않게 3초에서 끊는다.
+    socket.setTimeout(3000, () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => {
+      resolve(false);
+    });
+  });
+}
+
+/** 그 주소가 500 미만으로 답하는지. */
+async function answers(address: string): Promise<boolean> {
+  try {
+    const response = await fetch(address, {
+      signal: AbortSignal.timeout(3000),
+      redirect: "manual",
+    });
+    return response.status < 500;
+  } catch {
+    return false;
+  }
+}
+
+/** 프로세스 트리를 곧바로 죽인다. 기다리지 않는다. */
+function killTreeNow(child: ChildProcess): void {
+  const pid = child.pid;
+  if (pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  if (IS_WINDOWS) {
+    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true });
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // 이미 끝났다.
+  }
+}
+
+/** 거두고 끝날 때까지 기다린다. 리눅스는 먼저 정상 종료를 부탁하고 제때 끝나지 않으면 죽인다. */
+async function stop(child: ChildProcess): Promise<void> {
+  const pid = child.pid;
+  if (pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  const exited = new Promise<void>((resolve) =>
+    child.once("exit", () => {
+      resolve();
+    }),
+  );
+  if (IS_WINDOWS) {
+    killTreeNow(child);
+  } else {
+    try {
+      process.kill(-pid, "SIGTERM");
+    } catch {
+      // 이미 끝났다.
+    }
+    const timer = setTimeout(() => {
+      killTreeNow(child);
+    }, KILL_GRACE_MS);
+    await exited;
+    clearTimeout(timer);
+    // 우두머리가 끝난 뒤에도 그룹에 남은 것이 있으면 마저 죽인다.
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // 남은 것이 없다.
+    }
+    return;
+  }
+  await exited;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}

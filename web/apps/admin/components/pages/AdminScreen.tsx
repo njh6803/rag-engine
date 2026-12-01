@@ -1,0 +1,75 @@
+"use client";
+
+// 관리자 페이지의 한 화면이 서는 자리. 로그인한 계정을 읽은 뒤에야 틀(탐색과 계정 자리)과 그 화면의 내용이 선다. 화면마다 이
+// 문을 지난다. 로그인 여부는 쿠키가 HttpOnly 라 화면이 직접 알 수 없고, "지금 누구인지"(`GET /api/v1/auth/me`)를 읽어서만 안다.
+// 쿠키가 없거나 끝났으면 요청 함수 아래의 갱신 규칙(`api/session`)이 갱신하고, 갱신까지 실패하면 로그인 화면으로 보낸다. 그래서
+// 이 문은 읽는 동안 틀만 세우고 본문을 비워 둔다.
+//
+// 그 읽기를 30초마다 되풀이한다(`hooks/usePolledRead`). 읽기가 실패하면 마지막으로 읽은 계정과 본문을 그대로 둔 채 화면
+// 위에 알림을 보인다. 한 번도 읽지 못한 채 실패했으면 틀과 알림만 선다.
+//
+// pages 가 계정의 값(이름, 단계)을 읽어 organisms 에 props 로 넘긴다. organisms 는 요청 함수와 서버의 값을 읽는 훅을 가져오지 않는다. 메뉴를 여닫는 것 같은 화면
+// 동작의 훅(`usePopupMenu`)은 쓴다.
+//
+// 앱의 전역 CSS(디자인 토큰 CSS 를 들인 것)는 `app/layout.tsx` 가 싣고, 글꼴 CSS 는 로그인 없이 열리는 화면(`LoginPage`)과
+// 이 문이 각각 싣는다(`styles/admin.css` 의 머리 주석).
+
+import "@rag-engine/ui/fonts.css";
+import type { ReactNode } from "react";
+import { describeFailure } from "../../api/failure";
+import { useLogOut, useMe } from "../../hooks/queries/session";
+import { FailureAlert } from "../molecules/FailureAlert";
+import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
+import { AccountMenu } from "../organisms/AccountMenu";
+import { AdminNav, type Section } from "../organisms/AdminNav";
+import { AdminFrame } from "../templates/AdminFrame";
+
+interface AdminScreenProps {
+  /** 지금 화면이 든 탐색 항목. 어느 항목에도 들지 않는 화면이면 null 이다. */
+  readonly current: Section | null;
+  readonly children: ReactNode;
+}
+
+export function AdminScreen({ current, children }: AdminScreenProps) {
+  const me = useMe();
+  const logOut = useLogOut();
+  const nav = <AdminNav current={current} />;
+
+  if (me.data === undefined) {
+    if (me.failure === null) {
+      // 읽는 중이거나 갱신하는 중이다. 틀만 서고 본문은 비운다.
+      return <AdminFrame nav={nav} />;
+    }
+    // 한 번도 읽지 못한 채 서버에 닿지 못했거나 서버가 오류를 냈다. 로그인하지 않은 것(401)이면 규칙이 로그인 화면으로
+    // 보내므로 옮겨 가는 동안만 이 알림이 보인다.
+    const { message, requestId } = describeFailure(me.failure.error);
+    return (
+      <AdminFrame nav={nav}>
+        <FailureAlert
+          title="로그인한 계정을 읽지 못했습니다"
+          message={message}
+          requestId={requestId}
+        />
+      </AdminFrame>
+    );
+  }
+  return (
+    <AdminFrame
+      nav={nav}
+      account={
+        <AccountMenu
+          name={me.data.name}
+          tier={me.data.tier}
+          pending={logOut.pending}
+          failed={logOut.failed}
+          onLogOut={logOut.submit}
+        />
+      }
+    >
+      {me.failure === null ? null : (
+        <ReadFailureAlert since={me.failure.since} readAt={me.readAt} error={me.failure.error} />
+      )}
+      {children}
+    </AdminFrame>
+  );
+}
