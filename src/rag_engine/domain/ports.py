@@ -334,6 +334,10 @@ class DocumentStore(Protocol):
         """조건에 맞는 문서를 최근 순(ID의 내림차순)으로 낸다. 지운 문서와 삭제 기록 행도 든다."""
         ...
 
+    async def count_documents(self, query: DocumentQuery) -> int:
+        """`list_documents`가 같은 조건으로 낼 문서의 전체 수. `limit`과 `after`는 보지 않는다."""
+        ...
+
     async def count_documents_of_source(self, source_id: UUID) -> DocumentCounts:
         """그 원천의, 지워지지 않은 문서를 문서 상태로 센다."""
         ...
@@ -588,6 +592,11 @@ class JobQueue(Protocol):
 
     async def has_active_job(self, document_id: UUID) -> bool:
         """그 문서에 대기(`queued`)나 실행 중(`running`)인 작업이 있는지 본다."""
+        ...
+
+    async def has_running_job(self, document_id: UUID) -> bool:
+        """그 문서에 실행 중(`running`)인 작업이 있는지 본다. 대기(`queued`)만 있으면 아니다. 화면이
+        문서를 수집 중으로 보일지 정할 때 쓴다."""
         ...
 
     async def has_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> bool:
