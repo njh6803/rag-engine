@@ -6,10 +6,12 @@
 
 import argparse
 import getpass
+import io
 import math
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TextIO
 
 import uvicorn
 
@@ -226,9 +228,19 @@ _PASSWORD_RULE_TEXT = {
 def _read_new_password() -> str | None:
     """터미널이면 글자가 보이지 않게 두 번 묻고, 터미널이 아니면 표준 입력의 첫 줄을
     읽는다(스크립트로 설치하는 길이다). 줄바꿈만 떼고 그 밖의 공백은 비밀번호로 센다. 두 번이 다르면
-    `None`이다."""
-    if not sys.stdin.isatty():
-        return sys.stdin.readline().rstrip("\r\n")
+    `None`이다.
+
+    표준 입력은 UTF-8로 읽는다. 브라우저가 비밀번호를 UTF-8로 보내므로, 시스템 기본
+    인코딩(PYTHONUTF8을 끈 윈도 한글판의 cp949)으로 읽으면 같은 글이 다른 비밀번호로 저장된다."""
+    stdin: TextIO = sys.stdin
+    if not stdin.isatty():
+        if isinstance(stdin, io.TextIOWrapper):
+            stdin.reconfigure(encoding="utf-8")
+        line = stdin.readline()
+        if line == "":
+            print("표준 입력에서 비밀번호를 읽지 못했다. 아무것도 바꾸지 않았다", file=sys.stderr)
+            return None
+        return line.rstrip("\r\n")
     first = getpass.getpass("새 비밀번호: ")
     second = getpass.getpass("새 비밀번호를 한 번 더: ")
     if first != second:

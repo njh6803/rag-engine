@@ -324,6 +324,16 @@ def test_서명_키는_한_줄뿐이고_32바이트여야_한다(migrated_url: s
     assert _constraint_name(short) == "ck_signing_keys_key_length"
 
 
+def test_서명_키의_번호는_시퀀스가_아니라_부르는_쪽이_넣는다(migrated_url: str) -> None:
+    with _connect(migrated_url) as connection:
+        row = connection.execute(
+            "SELECT column_default FROM information_schema.columns"
+            " WHERE table_name = 'signing_keys' AND column_name = 'id'"
+        ).fetchone()
+
+    assert row == (None,)
+
+
 LOGIN_EVENT_KINDS = [
     "login_succeeded",
     "login_failed",

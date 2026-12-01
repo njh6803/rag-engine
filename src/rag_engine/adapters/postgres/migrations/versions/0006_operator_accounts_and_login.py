@@ -105,7 +105,8 @@ def _create_login_tables() -> None:
 def _create_signing_keys_and_events() -> None:
     op.create_table(
         "signing_keys",
-        sa.Column("id", sa.SmallInteger, primary_key=True),
+        # 한 줄뿐이라 `id`는 부르는 쪽이 1로 넣는다. 기본 키가 시퀀스(SMALLSERIAL)가 되지 않게 한다.
+        sa.Column("id", sa.SmallInteger, primary_key=True, autoincrement=False),
         sa.Column("key", sa.LargeBinary, nullable=False),
         sa.Column("created_at", _timestamp(), nullable=False),
         sa.CheckConstraint("id = 1", name="single_row"),

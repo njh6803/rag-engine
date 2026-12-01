@@ -273,14 +273,34 @@ def test_규칙에_맞지_않는_비밀번호는_종료_코드_1이고_계정이
     assert "규칙" in _output(capsys)
 
 
-def test_표준_입력이_비어_있으면_종료_코드_1이고_계정이_생기지_않는다(
-    seeded_command_environment: str, stdin: Stdin
+def test_표준_입력이_비어_있으면_읽지_못했다고_알리고_종료_코드_1이다(
+    seeded_command_environment: str, stdin: Stdin, capsys: pytest.CaptureFixture[str]
 ) -> None:
     stdin("")
 
     assert _run(["create-system-admin", "root"]) == 1
 
     assert _accounts_count(seeded_command_environment) == 0
+    output = _output(capsys)
+    assert "읽지 못했다" in output
+    assert "규칙" not in output
+
+
+def test_표준_입력의_인코딩이_UTF_8이_아니어도_비밀번호를_UTF_8로_읽는다(
+    seeded_command_environment: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # PYTHONUTF8을 끈 윈도 한글판은 표준 입력을 cp949로 읽는다. 브라우저는 비밀번호를 UTF-8로
+    # 보내므로 그렇게 읽으면 그 계정으로 로그인하지 못한다.
+    password = "Abcdef1!한글"
+    raw = io.BytesIO((password + "\n").encode("utf-8"))
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(raw, encoding="cp949"))
+
+    assert _run(["create-system-admin", "root"]) == 0
+
+    account = _account(seeded_command_environment, "root")
+    assert account is not None
+    assert account.password_hash is not None
+    assert Argon2PasswordHasher().verify(account.password_hash, password)
 
 
 @pytest.mark.parametrize("name", ["ab", "a b", "-abc", "관리자계정"])

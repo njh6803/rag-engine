@@ -424,7 +424,7 @@ password_links = sa.Table(
 signing_keys = sa.Table(
     "signing_keys",
     metadata,
-    sa.Column("id", sa.SmallInteger, primary_key=True),
+    sa.Column("id", sa.SmallInteger, primary_key=True, autoincrement=False),
     sa.Column("key", sa.LargeBinary, nullable=False),
     sa.Column("created_at", _timestamp(), nullable=False),
     sa.CheckConstraint("id = 1", name="single_row"),
