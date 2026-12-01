@@ -89,3 +89,8 @@ CLI는 끝까지 돌았고(`review_completed`, `Seat: not assigned`) 지적은 3
 - `openapi.json`과 화면의 API 코드는 dev 쪽 파일을 받은 뒤 `tools/export_openapi.py`와 `pnpm -C web generate:api-client`로 다시 냈다. 07의 권한 표 줄(`cancel_sync`)은 자동으로 합쳐져 있었다.
 - 07이 새로 만든 시험의 가짜 레지스트리 `tests/support/gated_connectors.py`의 `GatedRegistry`에는 이 브랜치가 포트에 더한 `list_folders`가 없어 pyright가 8건 빨갰다. 다른 가짜 레지스트리처럼 `NotImplementedError`를 올리는 `list_folders`를 더했다.
 - 합친 뒤 ruff, pyright, `lint-imports`, `pnpm -C web verify`와 영향받는 시험 일곱 파일이 통과했다. 전체 시험은 커밋이 부르는 pre-commit이 갈음한다.
+
+## PR 봇 회차(병합 뒤 푸시 0ff7c51)
+
+- 검사 열한 개가 모두 초록이었다(`verify`, `python`, `web`, `standalone` 포함). claude-review는 지적 없음이었다. CodeRabbit이 Minor 둘을 냈다. 하나는 `registry.py`에서, 다른 하나는 `tests/server/test_admin_source_folders.py`에서 같은 이야기다. 폴더 목록 호출의 막힘 열쇠는 끝의 `/`를 떼고 NFC로 맞춘 글자인데, 폴더 확인(`_guarded_folder`)은 저장된 원천 설정의 글자를 그대로 쓴다. 저장된 설정이 끝에 `/`가 있거나 NFD 글자면 두 열쇠가 달라 서로를 막지 못한다는 것이다.
+- 고치지 않고 남겼다. 이유: Critical·Major가 아니고(영향은 멈춘 폴더 하나로 한정되며 호출마다 10초 뒤 503으로 끝난다) 두 번째 봇 회차는 Critical·Major만 고친다. 같은 열쇠 규칙을 폴더 확인 쪽에도 쓰는 일은 `ConnectorCallGuard`의 열쇠를 호출 장치 안에서 한 곳으로 정하는 변경이라 이 티켓의 범위를 넘는다. 이 PR이 보장하는 것은 폴더 목록끼리의 별칭(끝의 `/`, NFC)이 같은 열쇠가 되는 것이고, 폴더 확인과의 열쇠 일치는 저장된 설정이 이미 정규화된 경우에만 성립한다.
