@@ -5,9 +5,12 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "storybook": "storybook dev -p 6008",
+    "build-storybook": "storybook build"
   },
   "dependencies": {
+    "@rag-engine/api-client": "workspace:*",
     "@rag-engine/ui": "workspace:*",
     "next": "16.3.6",
     "react": "19.3.0",
@@ -17,6 +20,7 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.3.3",
+    "@tailwindcss/vite": "^4.3.3",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.7",
@@ -25,6 +29,7 @@
     "@types/react-dom": "19.3.0",
     "msw": "^3.0.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "vite": "^8.3.1"
   }
 }

@@ -52,6 +52,7 @@ from rag_engine.server.auth import AuthMiddleware
 from rag_engine.server.auth_api import build_auth_router
 from rag_engine.server.ingest_api import build_ingest_router
 from rag_engine.server.login_runtime import LoginRuntime
+from rag_engine.server.openapi_problems import install_problem_contract
 from rag_engine.server.permissions import check_permission
 from rag_engine.server.problem_response import problem_response, validation_response
 from rag_engine.server.problems import ValidationIssue, validation_issue_of
@@ -267,6 +268,7 @@ def assemble_app(
 
     app = FastAPI(title="rag-engine", version=release, lifespan=lifespan)
     _install_error_handlers(app)
+    install_problem_contract(app)
     app.add_api_route("/health", health, methods=["GET"], operation_id="get_health")
     token_router = build_token_router(token_store, unit_of_work)
     ingest_router = build_ingest_router(

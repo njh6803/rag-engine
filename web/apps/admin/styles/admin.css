@@ -1,7 +1,19 @@
 /*
  * 관리자 페이지의 CSS. 부품 패키지의 디자인 토큰 CSS 를 들이고 앱의 소스를 덮는다. 디자인 토큰 CSS 는
  * `source(none)` 이고 패키지의 소스만 덮으므로, 앱의 소스에만 있는 클래스는 아래 `@source` 가 없으면 CSS 를
- * 만들지 않는다. 글꼴 CSS 는 여기 들이지 않는다. 글꼴을 쓰는 화면의 틀(admin 10)이 따로 싣는다.
+ * 만들지 않는다. 글꼴 CSS 는 여기 들이지 않는다. 글꼴을 쓰는 화면의 문(`AdminScreen`, `LoginPage`)이 따로 싣는다.
  */
 @import "@rag-engine/ui/theme.css";
 @source "../app";
+@source "../components";
+
+/*
+ * 그려 둔 보드(`.scratch/admin/design/`)는 버튼과 입력 칸, 메뉴 항목, 탭 아래에 2px 를 더 둔다(글자가 칸 한가운데로
+ * 보이게 하는 어림). 부품 패키지는 복사본이라 고치지 않고 앱의 CSS 에서만 더한다.
+ */
+.h-control,
+select,
+[role="menuitem"],
+[role="tab"] {
+  padding-bottom: 2px !important;
+}

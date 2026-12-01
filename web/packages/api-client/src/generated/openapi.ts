@@ -796,11 +796,6 @@ export interface components {
        */
       description: string;
     };
-    /** HTTPValidationError */
-    HTTPValidationError: {
-      /** Detail */
-      detail?: components["schemas"]["ValidationError"][];
-    };
     /**
      * IndexStateStatus
      * @enum {string}
@@ -1544,18 +1539,67 @@ export interface components {
     };
     /** Format: date-time */
     UtcTime: string;
-    /** ValidationError */
-    ValidationError: {
-      /** Location */
+    /**
+     * ValidationIssue
+     * @description 입력 검증 오류 하나. 입력 값(`input`)과 `ctx`는 싣지 않는다.
+     */
+    ValidationIssue: {
+      /**
+       * Loc
+       * @description 오류가 난 입력의 위치
+       */
       loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
+      /**
+       * Type
+       * @description 오류 유형
+       */
       type: string;
-      /** Input */
-      input?: unknown;
-      /** Context */
-      ctx?: Record<string, never>;
+      /**
+       * Msg
+       * @description 오류 메시지
+       */
+      msg: string;
+    };
+    /**
+     * ValidationProblem
+     * @description 422 응답. `code`는 `validation_error`이고 `errors`가 더 붙는다.
+     */
+    ValidationProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       * @default null
+       */
+      detail?: string | null;
+      /**
+       * Errors
+       * @description 검증 오류 목록
+       */
+      errors: components["schemas"]["ValidationIssue"][];
     };
   };
   responses: never;
@@ -1636,7 +1680,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -1665,7 +1709,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -1696,7 +1740,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -1803,7 +1847,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -1812,7 +1856,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -1848,7 +1892,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -1879,7 +1923,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -1888,7 +1932,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -1934,7 +1978,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -1985,7 +2029,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 지워지지 않은 문서다(`document_not_deleted`)거나 가져오는 원천의 문서다(`wrong_source_kind`)거나 지운 원천의 문서다(`source_deleted`) */
@@ -1994,7 +2038,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2003,7 +2047,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2037,7 +2081,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2046,7 +2090,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
       /** @description 부모 폴더를 읽지 못하거나 10초 안에 돌아오지 않았다. 한도를 넘기고 돌아오지 않은 호출이 남은 폴더는 기다리지 않고 바로 같은 응답이다(`source_unreadable`) */
@@ -2055,7 +2099,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
     };
@@ -2086,7 +2130,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2121,7 +2165,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 같은 이름의 원천이 이미 있다(`source_already_exists`)거나 다른 원천의 폴더와 겹친다(`source_folder_overlap`) */
@@ -2130,7 +2174,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2139,7 +2183,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2170,7 +2214,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2179,7 +2223,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2210,7 +2254,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description `default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다(`source_deleted`). 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`) */
@@ -2219,7 +2263,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2228,7 +2272,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2263,7 +2307,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
@@ -2272,7 +2316,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2281,7 +2325,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2312,7 +2356,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다(`source_retention_expired`)거나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`) */
@@ -2321,7 +2365,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2330,7 +2374,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2361,7 +2405,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
@@ -2370,7 +2414,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2379,7 +2423,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2414,7 +2458,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 원천의 동기화가 대기 중이거나 실행 중이다(`sync_in_progress`) */
@@ -2423,7 +2467,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2432,7 +2476,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2468,7 +2512,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2477,7 +2521,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2509,7 +2553,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2518,7 +2562,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2550,7 +2594,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 동기화가 이미 끝났거나 시작하지 못했다(`sync_not_running`) */
@@ -2559,7 +2603,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2568,7 +2612,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2599,7 +2643,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
@@ -2608,7 +2652,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2617,7 +2661,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2648,7 +2692,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
@@ -2657,7 +2701,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2666,7 +2710,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2717,7 +2761,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2726,7 +2770,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2757,7 +2801,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 건설 중인 색인 판이 이미 있다(`reindex_in_progress`) */
@@ -2766,7 +2810,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2775,7 +2819,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2817,7 +2861,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 가져오는 원천의 이름이다(`wrong_source_kind`). 밀어 넣는 원천에만 넣는다 */
@@ -2826,7 +2870,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 업로드가 크기 상한을 넘었다 */
@@ -2835,7 +2879,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description PDF, DOCX, HWPX가 아니다 */
@@ -2844,7 +2888,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2853,7 +2897,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2885,7 +2929,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 가져오는 원천의 이름이다(`wrong_source_kind`). 밀어 넣는 원천에서만 지운다 */
@@ -2894,7 +2938,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2903,7 +2947,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };

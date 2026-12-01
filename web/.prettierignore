@@ -1,4 +1,5 @@
 # pnpm 이 쓰는 파일. 모양은 pnpm 이 정한다
 pnpm-lock.yaml
-# 부품 패키지의 Storybook 정적 빌드와 사진 비교 산출물. 지어 내는 파일이라 서식을 맞추지 않는다
+# Storybook 정적 빌드(부품 패키지와 관리자 페이지)와 사진 비교 산출물. 지어 내는 파일이라 서식을 맞추지 않는다
 packages/ui/storybook-static/
+apps/admin/storybook-static/
