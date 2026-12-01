@@ -1,6 +1,7 @@
 """로그인 경로(admin 명세 "로그인과 계정의 경로", "로그인", "로그인 상태"). 이 파일이 여는 것은
-넷이다. 로그인, 로그아웃, 지금 누구인지, 첫 계정 확인. 경로는 `/api/v1/auth/` 아래에 둔다. 관리
-API의 `/api/v1/admin/` 아래에 두면 443의 프록시가 통째로 넘기는 경로에 들어 로그인이 443에서 열린다.
+다섯이다. 로그인, 갱신, 로그아웃, 지금 누구인지, 첫 계정 확인. 경로는 `/api/v1/auth/` 아래에 둔다.
+관리 API의 `/api/v1/admin/` 아래에 두면 443의 프록시가 통째로 넘기는 경로에 들어 로그인이 443에서
+열린다.
 
 판정 차례는 `rag_engine.app.login`이 정한다. 이 파일은 쿠키를 심고 지우는 일과 접속한 주소를 읽는
 일만 한다. 접속한 주소는 `X-Forwarded-For` 머리가 꼭 하나이고 값이 IP 주소로 읽힐 때만 남기고 그
@@ -12,14 +13,21 @@ import ipaddress
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
-from rag_engine.app.login import log_in, log_out, needs_first_account
+from rag_engine.app.login import LoggedIn, log_in, log_out, needs_first_account, refresh_login
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.operators import OperatorTier
 from rag_engine.domain.ports import UnitOfWork
 from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.login_cookies import clearing_cookie_lines, session_cookie_lines
+from rag_engine.server.login_cookies import (
+    REFRESH_COOKIE,
+    clearing_cookie_lines,
+    request_cookie,
+    session_cookie_lines,
+)
 from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.principal import login_claims_of
+from rag_engine.server.problem_response import problem_response
+from rag_engine.server.request_context import request_id_of
 
 
 class LoginRequest(BaseModel):
@@ -57,6 +65,27 @@ def remote_address_of(request: Request) -> str | None:
     return str(address)
 
 
+def _plant_session_cookies(response: Response, logged_in: LoggedIn) -> None:
+    for line in session_cookie_lines(
+        logged_in.access_token, logged_in.refresh_token, logged_in.refresh_max_age
+    ):
+        response.headers.append("set-cookie", line)
+
+
+def _rejected_refresh(request: Request, error: RequestError) -> Response:
+    """갱신이 거절되면 401과 함께 쿠키 둘을 지우는 줄을 싣는다. 번호가 이미 못 쓰게 됐으니 화면이
+    같은 번호로 다시 부르지 않고 로그인 화면으로 가게 하려는 것이다."""
+    rejected = problem_response(
+        error.code,
+        request_id_of(request.scope),
+        detail=str(error) or None,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    for line in clearing_cookie_lines():
+        rejected.headers.append("set-cookie", line)
+    return rejected
+
+
 def build_auth_router(
     runtime: LoginRuntime, unit_of_work: UnitOfWork, *, max_upload_mb: int
 ) -> APIRouter:
@@ -73,10 +102,24 @@ def build_auth_router(
             password=body.password,
             remote_address=remote_address_of(request),
         )
-        for line in session_cookie_lines(
-            logged_in.access_token, logged_in.refresh_token, logged_in.refresh_max_age
-        ):
-            response.headers.append("set-cookie", line)
+        _plant_session_cookies(response, logged_in)
+
+    @router.post("/refresh", status_code=204, operation_id="refresh_login", response_model=None)
+    async def refresh_login_route(request: Request, response: Response) -> Response | None:
+        """갱신용 번호(쿠키 `__Host-rag_rt`)로 새 번호와 새 짧은 JWT를 받아 쿠키 둘을 심는다. 짧은
+        JWT는 보지 않는다. 번호가 없거나 모르는 번호이거나, 그 로그인이 끊겼거나 쉬는 시간이나 총
+        시간이 지났거나, 계정이 비활성이거나 잠겼거나, 이미 쓴 번호가 10초가 지나 다시 오면 401과
+        쿠키를 지우는 줄 둘이다. 로그인 없이 연다."""
+        try:
+            logged_in = await refresh_login(
+                runtime.services,
+                refresh_token=request_cookie(request.scope, REFRESH_COOKIE),
+                remote_address=remote_address_of(request),
+            )
+        except RequestError as error:
+            return _rejected_refresh(request, error)
+        _plant_session_cookies(response, logged_in)
+        return None
 
     @router.post("/logout", status_code=204, operation_id="log_out")
     async def log_out_route(request: Request, response: Response) -> None:

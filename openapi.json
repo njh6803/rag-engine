@@ -146,6 +146,18 @@
         }
       }
     },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "summary": "Refresh Login Route",
+        "description": "갱신용 번호(쿠키 `__Host-rag_rt`)로 새 번호와 새 짧은 JWT를 받아 쿠키 둘을 심는다. 짧은\nJWT는 보지 않는다. 번호가 없거나 모르는 번호이거나, 그 로그인이 끊겼거나 쉬는 시간이나 총\n시간이 지났거나, 계정이 비활성이거나 잠겼거나, 이미 쓴 번호가 10초가 지나 다시 오면 401과\n쿠키를 지우는 줄 둘이다. 로그인 없이 연다.",
+        "operationId": "refresh_login",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "summary": "Log Out Route",

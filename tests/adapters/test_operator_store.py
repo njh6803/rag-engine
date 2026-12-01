@@ -2,6 +2,7 @@
 키, 로그인 기록, 로그인을 모두 끊는 일을 실제 테스트 PostgreSQL로 본다. 표의 줄을 직접 읽는 것은 이
 어댑터 시험과 로그인 기록을 보는 시험뿐이다(명세 Testing Decisions)."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -379,3 +380,101 @@ async def test_끝난_로그인만_지우고_끝나지_않은_로그인과_다�
         )
     assert kept == {sessions["살아있음"].id, sessions["남의것"].id}
     assert tokens.scalar_one() == 2
+
+
+async def test_갱신용_번호의_로그인_한_건을_잠가_읽고_모르는_번호는_빈_값이다(
+    engine: AsyncEngine,
+) -> None:
+    await _add(engine, _account("kim"))
+    session = LoginSession(new_id(), "kim", NOW, NOW + timedelta(minutes=1), None)
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.add_login_session(session, "refresh-hash")
+
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        found = await transaction.operators.lock_refresh_target("refresh-hash")
+        unknown = await transaction.operators.lock_refresh_target("other-hash")
+
+    assert unknown is None
+    assert found is not None
+    assert found.session == session
+    assert found.token_used_at is None
+
+
+async def test_갱신용_번호를_쓴_것으로_적으면_처음_쓴_시각만_남는다(engine: AsyncEngine) -> None:
+    await _add(engine, _account("kim"))
+    session = LoginSession(new_id(), "kim", NOW, NOW, None)
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.add_login_session(session, "refresh-hash")
+
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.mark_refresh_token_used(
+            "refresh-hash", NOW + timedelta(seconds=1)
+        )
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.mark_refresh_token_used(
+            "refresh-hash", NOW + timedelta(seconds=9)
+        )
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        found = await transaction.operators.lock_refresh_target("refresh-hash")
+
+    assert found is not None
+    assert found.token_used_at == NOW + timedelta(seconds=1)
+
+
+async def test_새_갱신용_번호를_더하고_마지막_갱신_시각을_적는다(engine: AsyncEngine) -> None:
+    await _add(engine, _account("kim"))
+    session = LoginSession(new_id(), "kim", NOW, NOW, None)
+    refreshed_at = NOW + timedelta(minutes=5)
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.add_login_session(session, "first-hash")
+        await transaction.operators.add_refresh_token(session.id, "second-hash", refreshed_at)
+        await transaction.operators.touch_login(session.id, refreshed_at)
+
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        second = await transaction.operators.lock_refresh_target("second-hash")
+        first = await transaction.operators.lock_refresh_target("first-hash")
+
+    assert second is not None
+    assert first is not None
+    assert second.session.last_refreshed_at == refreshed_at
+    assert second.session.id == first.session.id == session.id
+    assert second.token_used_at is None
+
+
+async def test_같은_번호를_잠근_사이_다른_요청은_기다렸다가_앞이_적은_쓴_시각을_본다(
+    engine: AsyncEngine,
+) -> None:
+    await _add(engine, _account("kim"))
+    session = LoginSession(new_id(), "kim", NOW, NOW, None)
+    async with PostgresUnitOfWork(engine).begin() as transaction:
+        await transaction.operators.add_login_session(session, "refresh-hash")
+    first_holds = asyncio.Event()
+    release_first = asyncio.Event()
+    seen_by_second: list[datetime | None] = []
+
+    async def first() -> None:
+        async with PostgresUnitOfWork(engine).begin() as transaction:
+            await transaction.operators.lock_refresh_target("refresh-hash")
+            first_holds.set()
+            await release_first.wait()
+            await transaction.operators.mark_refresh_token_used("refresh-hash", NOW)
+
+    async def second() -> None:
+        await first_holds.wait()
+        async with PostgresUnitOfWork(engine).begin() as transaction:
+            found = await transaction.operators.lock_refresh_target("refresh-hash")
+            assert found is not None
+            seen_by_second.append(found.token_used_at)
+
+    first_task = asyncio.create_task(first())
+    second_task = asyncio.create_task(second())
+    try:
+        await first_holds.wait()
+        await asyncio.sleep(0.2)
+        assert seen_by_second == []
+    finally:
+        # 단언이 깨져도 첫 요청을 풀어 트랜잭션과 연결이 매달리지 않게 한다.
+        release_first.set()
+        await asyncio.gather(first_task, second_task)
+
+    assert seen_by_second == [NOW]

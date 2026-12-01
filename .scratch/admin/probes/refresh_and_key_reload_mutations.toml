@@ -1,0 +1,263 @@
+# admin 05(로그인 갱신과 서명 키 다시 읽기)가 더한 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을
+# 본다. 서명 키 부품의 시험은 구현보다 먼저 써서 빨강을 봤지만, 시간과 동시성의 갈래는 변이로도 잰다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/admin/probes/refresh_and_key_reload_mutations.toml
+
+[[mutation]]
+name = "바꾼 옛 번호의 유예를 10초에서 한 시간으로 늘린다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/login.py"
+old = '''REFRESH_REUSE_GRACE: Final = timedelta(seconds=10)'''
+new = '''REFRESH_REUSE_GRACE: Final = timedelta(hours=1)'''
+
+[[mutation]]
+name = "총 시간 검사를 지운다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/login.py"
+old = '''            or session.logged_in_at <= now - policy.total
+        ):
+            return None'''
+new = '''        ):
+            return None'''
+
+[[mutation]]
+name = "쉬는 시간 검사를 지운다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/login.py"
+old = '''            or session.last_refreshed_at <= now - policy.idle
+'''
+new = ''''''
+
+[[mutation]]
+name = "새 번호의 쿠키 수명이 총 시간의 남은 몫을 보지 않는다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/login.py"
+old = '''        max_age = min(policy.idle, policy.total - (now - session.logged_in_at))'''
+new = '''        max_age = policy.idle'''
+
+[[mutation]]
+name = "재사용을 끊을 때 로그인 기록을 남기지 않는다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/login.py"
+old = '''            await operators.add_login_event(
+                LoginEvent(now, LoginEventKind.REFRESH_REUSED, account.name, None, remote_address)
+            )
+'''
+new = ''''''
+
+[[mutation]]
+name = "재사용을 끊을 때 로그인 한 건을 끊지 않는다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/login.py"
+old = '''            # 바꾼 옛 번호가 10초가 지나 다시 왔다. 훔친 쪽과 주인이 함께 쓰는 것으로 보고 끊는다.
+            await operators.end_login(session.id, now)
+'''
+new = '''            # 바꾼 옛 번호가 10초가 지나 다시 왔다. 훔친 쪽과 주인이 함께 쓰는 것으로 보고 끊는다.
+'''
+
+[[mutation]]
+name = "계정이 비활성이어도 로그인 한 건을 끊지 않는다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/login.py"
+old = '''            await operators.end_login(session.id, now)
+            return None
+        used_at = target.token_used_at'''
+new = '''            return None
+        used_at = target.token_used_at'''
+
+[[mutation]]
+name = "잠긴 계정도 갱신을 통과시킨다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/login.py"
+old = '''            or (account.locked_until is not None and account.locked_until > now)
+        ):
+            await operators.end_login'''
+new = '''        ):
+            await operators.end_login'''
+
+[[mutation]]
+name = "쓴 시각을 다시 올 때마다 덮는다(어댑터의 처음 한 번 조건을 지운다)"
+tests = ["tests/adapters/test_operator_store.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/operator_store.py"
+old = '''            .where(tokens.c.token_hash == token_hash, tokens.c.used_at.is_(None))
+            .values(used_at=used_at)'''
+new = '''            .where(tokens.c.token_hash == token_hash)
+            .values(used_at=used_at)'''
+
+[[mutation]]
+name = "갱신이 거절될 때 쿠키를 지우는 줄을 싣지 않는다"
+tests = ["tests/server/test_cookie_refresh.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/auth_api.py"
+old = '''    for line in clearing_cookie_lines():
+        rejected.headers.append("set-cookie", line)
+    return rejected'''
+new = '''    return rejected'''
+
+[[mutation]]
+name = "서명 키를 한 번 읽은 뒤 다시 읽지 않는다"
+tests = ["tests/server/test_signing_key_cache.py", "tests/server/test_signing_key_reload.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''        return self._last_read_at is None or self._clock() - self._last_read_at >= self._interval'''
+new = '''        return self._last_read_at is None'''
+
+[[mutation]]
+name = "도는 읽기를 기다리지 않고 메모리의 키로 판정한다"
+tests = ["tests/server/test_signing_key_cache.py", "tests/server/test_signing_key_reload.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''        if reload is not None:
+            # 기다리는 요청이 끊겨도 읽기는 멈추지 않는다.
+            await asyncio.shield(reload)'''
+new = '''        if reload is not None and reload.done():
+            await asyncio.shield(reload)'''
+
+[[mutation]]
+name = "기다리던 요청이 끊기면 읽기도 멈춘다(shield를 뺀다)"
+tests = ["tests/server/test_signing_key_cache.py"]
+expect = "red"
+expect_output = ["await reload"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''            await asyncio.shield(reload)'''
+new = '''            await reload'''
+
+# 읽기의 시간 제한을 없애는 변이(`timeout=None`)는 표에 두지 않는다. 멈춘 읽기를 기다리는 시험이
+# 끝나지 않는 것으로만 빨강이 드러나 도구가 시간 제한(600초)을 넘긴 '오류'로 세기 때문이다.
+# 2026-12-02에 손으로 돌려 시험이 멈추는 것을 봤다.
+
+[[mutation]]
+name = "시간 초과 뒤 늦게 돌아온 읽기의 결과도 받는다"
+tests = ["tests/server/test_signing_key_cache.py", "tests/server/test_signing_key_reload.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''                read.cancel()
+                read.add_done_callback(_discard_outcome)
+            self._reload = None'''
+new = '''                read.cancel()
+                read.add_done_callback(lambda late: setattr(self, "_key", late.result().key))
+            self._reload = None'''
+
+[[mutation]]
+name = "끝난 읽기가 하나만 도는 자리를 비우지 않는다"
+tests = ["tests/server/test_signing_key_cache.py", "tests/server/test_signing_key_reload.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''                read.add_done_callback(_discard_outcome)
+            self._reload = None'''
+new = '''                read.add_done_callback(_discard_outcome)'''
+
+[[mutation]]
+name = "한도를 넘긴 읽기에 취소를 알리지 않는다"
+tests = ["tests/server/test_signing_key_cache.py"]
+expect = "red"
+expect_output = ["읽기가 받은 취소 알림 0번"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''                read.cancel()
+                read.add_done_callback(_discard_outcome)
+            self._reload = None'''
+new = '''                read.add_done_callback(_discard_outcome)
+            self._reload = None'''
+
+[[mutation]]
+name = "다시 읽기의 시각을 읽기가 끝난 때로 적는다"
+tests = ["tests/server/test_signing_key_cache.py"]
+expect = "red"
+expect_output = ["At index 0 diff: b'o' != b'x'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''            self._last_read_at = self._clock()
+            self._reload = asyncio.create_task(self._run_reload())
+'''
+new = '''            self._reload = asyncio.create_task(self._run_reload())
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''            await asyncio.shield(reload)
+        return self._key'''
+new = '''            await asyncio.shield(reload)
+            self._last_read_at = self._clock()
+        return self._key'''
+
+[[mutation]]
+name = "뜰 때의 읽기 시각을 읽기가 끝난 때로 적는다"
+tests = ["tests/server/test_signing_key_cache.py"]
+expect = "red"
+expect_output = ["At index 0 diff: b'o' != b'n'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/signing_key_cache.py"
+old = '''        self._last_read_at = self._clock()
+        stored = await self._reader()
+'''
+new = '''        stored = await self._reader()
+        self._last_read_at = self._clock()
+'''
+
+[[mutation]]
+name = "갱신용 번호의 Max-Age 바닥(1초)을 없앤다"
+tests = ["tests/server/test_login_cookies.py"]
+expect = "red"
+expect_output = ["Max-Age=0;"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/login_cookies.py"
+old = '''Max-Age={max(1, int(refresh_max_age.total_seconds()))};"'''
+new = '''Max-Age={int(refresh_max_age.total_seconds())};"'''

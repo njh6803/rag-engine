@@ -1,8 +1,8 @@
 """`OperatorStore` 어댑터(admin 명세 "층과 의존성"). 작업 단위가 연 연결과 트랜잭션을 공유한다.
 
 시각은 모두 부르는 쪽이 주입한 시계에서 읽어 넘긴 값이고 SQL의 `now()`나 칸의 기본값을 쓰지
-않는다. 계정, 로그인 한 건과 첫 갱신용 번호, 로그인을 끊는 일, 서명 키, 로그인 기록을 연다. 갱신용
-번호를 쓰고 바꾸는 메서드와 비밀번호 링크의 메서드는 그 표를 쓰는 티켓이 더한다.
+않는다. 계정, 로그인 한 건과 첫 갱신용 번호, 로그인을 끊는 일, 서명 키, 로그인 기록, 갱신용
+번호를 잠가 읽고 쓰고 바꾸는 일을 연다. 비밀번호 링크의 메서드는 그 표를 쓰는 티켓이 더한다.
 """
 
 from datetime import datetime, timedelta
@@ -21,6 +21,7 @@ from rag_engine.domain.operators import (
     OperatorAccount,
     OperatorAccountConflict,
     OperatorTier,
+    RefreshTarget,
     SigningKey,
 )
 
@@ -155,6 +156,69 @@ class PostgresOperatorStore:
                 tables.login_sessions.c.revoked_at.is_(None),
             )
             .values(revoked_at=ended_at)
+        )
+
+    async def lock_refresh_target(self, token_hash: str) -> RefreshTarget | None:
+        tokens = tables.refresh_tokens
+        sessions = tables.login_sessions
+        session_id = (
+            await self._connection.execute(
+                sa.select(tokens.c.session_id).where(tokens.c.token_hash == token_hash)
+            )
+        ).scalar_one_or_none()
+        if session_id is None:
+            return None
+        # 줄을 잠근 뒤에 쓴 시각을 읽는다. 앞선 요청이 커밋하기를 기다렸다가 새로 읽어야 그 요청이
+        # 적은 쓴 시각을 본다(READ COMMITTED는 문장마다 새로 읽는다).
+        row = (
+            (
+                await self._connection.execute(
+                    sa.select(sessions).where(sessions.c.id == session_id).with_for_update()
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            return None
+        used_at = (
+            await self._connection.execute(
+                sa.select(tokens.c.used_at).where(tokens.c.token_hash == token_hash)
+            )
+        ).scalar_one_or_none()
+        return RefreshTarget(
+            session=LoginSession(
+                id=row["id"],
+                account_name=row["account_name"],
+                logged_in_at=row["logged_in_at"],
+                last_refreshed_at=row["last_refreshed_at"],
+                revoked_at=row["revoked_at"],
+            ),
+            token_used_at=used_at,
+        )
+
+    async def mark_refresh_token_used(self, token_hash: str, used_at: datetime) -> None:
+        tokens = tables.refresh_tokens
+        await self._connection.execute(
+            sa.update(tokens)
+            .where(tokens.c.token_hash == token_hash, tokens.c.used_at.is_(None))
+            .values(used_at=used_at)
+        )
+
+    async def add_refresh_token(
+        self, session_id: UUID, token_hash: str, created_at: datetime
+    ) -> None:
+        await self._connection.execute(
+            sa.insert(tables.refresh_tokens).values(
+                token_hash=token_hash, session_id=session_id, created_at=created_at
+            )
+        )
+
+    async def touch_login(self, session_id: UUID, refreshed_at: datetime) -> None:
+        await self._connection.execute(
+            sa.update(tables.login_sessions)
+            .where(tables.login_sessions.c.id == session_id)
+            .values(last_refreshed_at=refreshed_at)
         )
 
     async def delete_ended_logins(

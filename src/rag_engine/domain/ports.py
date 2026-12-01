@@ -59,6 +59,7 @@ from rag_engine.domain.operators import (
     LoginEvent,
     LoginSession,
     OperatorAccount,
+    RefreshTarget,
     SigningKey,
 )
 
@@ -924,6 +925,29 @@ class OperatorStore(Protocol):
 
     async def end_login(self, session_id: UUID, ended_at: datetime) -> None:
         """그 로그인 한 건을 끊는다. 이미 끊긴 것은 끊은 시각을 바꾸지 않는다."""
+        ...
+
+    async def lock_refresh_target(self, token_hash: str) -> RefreshTarget | None:
+        """갱신용 번호(해시)가 속한 로그인 한 건의 줄을 잠가 읽고, 잠근 뒤에 그 번호의 쓴 시각을
+        읽는다. 같은 번호로 동시에 온 갱신은 이 잠금에서 차례로 서고, 뒤의 요청은 앞의 요청이 적은
+        쓴 시각을 본다. 모르는 번호이거나 잠그기 전에 그 로그인이 지워졌으면 `None`이다. 계정 줄은
+        잠그지 않는다. 계정을 잠근 채 로그인을 끊는 쪽과 순서가 엇갈려 교착하지 않게 하려는
+        것이다."""
+        ...
+
+    async def mark_refresh_token_used(self, token_hash: str, used_at: datetime) -> None:
+        """그 번호를 쓴 것으로 적는다. 쓴 시각은 처음 쓴 때 한 번만 적고, 이미 적혀 있으면 바꾸지
+        않는다."""
+        ...
+
+    async def add_refresh_token(
+        self, session_id: UUID, token_hash: str, created_at: datetime
+    ) -> None:
+        """그 로그인 한 건에 새 갱신용 번호(해시)를 더한다."""
+        ...
+
+    async def touch_login(self, session_id: UUID, refreshed_at: datetime) -> None:
+        """그 로그인 한 건의 마지막 갱신 시각을 적는다."""
         ...
 
     async def delete_ended_logins(

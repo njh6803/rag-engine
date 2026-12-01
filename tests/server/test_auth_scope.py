@@ -15,10 +15,12 @@ from rag_engine.app.login import LoginPolicy
 from rag_engine.app.tokens import hash_token
 from rag_engine.domain.entities import Token, TokenRole
 from rag_engine.domain.identifiers import new_id
+from rag_engine.domain.operators import SigningKey
 from rag_engine.domain.ports import Transaction
 from rag_engine.server.auth import AuthMiddleware, authenticated_token
 from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.request_context import RequestContextMiddleware
+from rag_engine.server.signing_key_cache import SigningKeyCache
 
 RAW = "rag_scope_token"
 
@@ -66,17 +68,25 @@ class _NoHasher:
         raise NotImplementedError
 
 
+async def _no_signing_key() -> SigningKey | None:
+    raise NotImplementedError
+
+
 def _login_runtime() -> LoginRuntime:
+    def clock() -> datetime:
+        return datetime.fromisoformat("2026-11-11T00:00:00+00:00")
+
     return LoginRuntime(
         unit_of_work=_NoUnitOfWork(),
         hasher=_NoHasher(),
         codec=PyJwtLoginTokenCodec(),
-        clock=lambda: datetime.fromisoformat("2026-11-11T00:00:00+00:00"),
+        clock=clock,
         policy=LoginPolicy(
             token_lifetime=timedelta(minutes=5),
             idle=timedelta(minutes=30),
             total=timedelta(hours=8),
         ),
+        signing_keys=SigningKeyCache(_no_signing_key, clock),
     )
 
 

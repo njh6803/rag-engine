@@ -56,6 +56,7 @@ from rag_engine.adapters.postgres.bootstrap import issue_bootstrap_token, migrat
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import upgrade_to_head
 from rag_engine.adapters.settings import Settings
+from rag_engine.app.signing_key import SigningKeyReader
 from rag_engine.domain.ports import ConnectorRegistry, PasswordHasher
 from rag_engine.server import create_app
 from tools import run_hooks
@@ -289,6 +290,8 @@ def run_server(
         connector_registry: ConnectorRegistry | None = None,
         clock: Callable[[], datetime] | None = None,
         hasher: PasswordHasher | None = None,
+        signing_key_reader: SigningKeyReader | None = None,
+        signing_key_reload_timeout: float | None = None,
         **overrides: object,
     ) -> RunningServer:
         # 서버가 붙을 데이터베이스는 덮어쓸 수 있다. 토큰은 언제나 시드 데이터베이스에서 낸다.
@@ -305,7 +308,14 @@ def run_server(
         # uvicorn의 로그 설정은 로거를 자기 핸들러로 바꾸므로 끄고, `create_app`이 우리 포매터를
         # 단다.
         config = uvicorn.Config(
-            create_app(settings, connector_registry=connector_registry, clock=clock, hasher=hasher),
+            create_app(
+                settings,
+                connector_registry=connector_registry,
+                clock=clock,
+                hasher=hasher,
+                signing_key_reader=signing_key_reader,
+                signing_key_reload_timeout=signing_key_reload_timeout,
+            ),
             log_config=None,
             access_log=False,
             loop="asyncio:SelectorEventLoop",
