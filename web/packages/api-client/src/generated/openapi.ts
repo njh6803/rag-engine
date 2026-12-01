@@ -2037,7 +2037,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2046,7 +2046,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2077,7 +2077,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2086,7 +2086,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2179,7 +2179,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2188,7 +2188,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2220,7 +2220,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 시스템 관리자의 계정이다(`account_protected`)거나 비활성 계정이다(`account_disabled`) */
@@ -2229,7 +2229,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2238,7 +2238,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2272,7 +2272,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description 시스템 관리자의 계정이다(`account_protected`) */
@@ -2281,7 +2281,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2290,7 +2290,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -2320,7 +2320,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */
@@ -2329,7 +2329,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };

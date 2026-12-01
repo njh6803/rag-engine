@@ -31,6 +31,7 @@
 - 손으로 친 것: `uv run ruff check .`, `uv run ruff format --check .`, `pnpm -C web verify`(713개), `pnpm -C web run test:storybook`(18개 파일, 62개), `pnpm -C web run visual:admin`(58개), `pnpm -C web e2e`(2개)가 초록이다.
 - 훅과 CI만 도는 게이트: `uv run python tools/run_checks.py`가 종료 코드 0이다(pytest, pyright, lint-imports, 지침 검사 포함).
 - 첫 커밋 시도에서 pre-commit의 pytest가 2개 실패했다(`test_admin_document_overall_status.py`, `test_tool_errors.py`가 서버 응답을 5초 안에 못 받은 `ReadTimeout`). 훅이 웹 검사(219초)와 pytest를 함께 돌려 부하가 걸린 때였다. 두 파일은 테스트 DB를 띄우고 단독으로 돌리면 통과했고, 같은 시험이 앞서 검사 러너(`run_checks.py`)에서도 통과했다. 이 변경이 닿지 않은 시험이라 고치지 않고 훅을 다시 돌렸다. 되풀이되면 부하에 약한 시험으로 따로 본다.
+- PR을 연 뒤 `origin/dev`에 06(#139)이 병합돼 합쳤다. 글자 충돌은 없었지만 계약 파일을 다시 내보내자 06이 더한 경로의 오류 응답이 `problem+json`과 `ValidationProblem`으로 바뀌었고(이 PR의 `install_problem_contract`가 새 경로에도 적용된 것이다), 화면의 API 코드도 같이 다시 만들었다. 06이 더한 오류 코드 여섯(`account_not_found`, `account_already_exists`, `account_protected`, `account_disabled`, `account_locked`, `link_unusable`)에는 화면 문구가 없어 `messages.test.ts`가 빨갛게 잡았고, `messages.ts`에 문구를 더했다(`link_unusable`은 명세의 "이 링크는 더 쓸 수 없습니다"). 합친 뒤 `pnpm -C web verify`가 초록이다.
 - 변이(`.scratch/admin/probes/web_session_mutations.toml`): 리뷰 반영 뒤 최종 코드로 스물일곱 가운데 스물일곱이 기대대로 빨강이다(요청 층 13, 돌아갈 곳 5, 주기 읽기 7, 로그인 화면 1, 서버 계약 1).
 - 이 PC는 윈도라서 CI 리눅스 러너에서 `visual`과 `e2e` 잡이 서는 것은 PR에서 처음 본다. `visual` 잡의 `timeout-minutes`는 20분이다.
 

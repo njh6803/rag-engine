@@ -41,6 +41,14 @@ const MESSAGES: Readonly<Record<string, string>> = {
   source_change_in_progress: "앞선 지우기나 복구가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
   source_retention_expired: "보관 기간이 지나 복구할 수 없습니다.",
   document_not_deleted: "지우지 않은 문서입니다.",
+  // 계정과 비밀번호 링크(admin 06).
+  account_not_found: "그 이름의 계정을 찾을 수 없습니다.",
+  account_already_exists: "같은 이름의 계정이 이미 있습니다.",
+  account_protected: "시스템 관리자의 계정에는 할 수 없는 일입니다.",
+  account_disabled: "비활성 계정이라 할 수 없습니다.",
+  account_locked:
+    "계정이 잠시 잠겨 있습니다. 잠시 뒤에 다시 하거나 시스템 관리자에게 잠금을 풀어 달라고 하세요.",
+  link_unusable: "이 링크는 더 쓸 수 없습니다.",
   // 서버가 일을 못 한 것.
   source_unreadable: "원천의 폴더를 읽을 수 없습니다. 폴더가 연결돼 있는지 확인하세요.",
   search_unavailable: "지금은 검색을 쓸 수 없습니다. 잠시 뒤에 다시 하세요.",
