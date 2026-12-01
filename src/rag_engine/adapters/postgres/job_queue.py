@@ -219,6 +219,18 @@ class PostgresJobQueue:
             )
         )
 
+    async def fail_queued_job(self, job_id: UUID, code: ErrorCode, now: datetime) -> None:
+        await self._connection.execute(
+            sa.update(tables.jobs)
+            .where(tables.jobs.c.id == job_id, tables.jobs.c.status == JobStatus.QUEUED.value)
+            .values(
+                status=JobStatus.FAILED.value,
+                last_error_code=code.value,
+                finished_at=now,
+                leased_until=None,
+            )
+        )
+
     async def lock_queued_documents(self, document_ids: Sequence[UUID]) -> set[UUID]:
         # psycopg는 한 문장에 바인드 파라미터를 65535개까지만 받으므로 `IN` 목록을 묶음으로 나눠
         # 문장을 여러 번 보낸다. 묶음 사이의 잠금 순서는 전체 ID 순이 아니지만, 이 함수를 부르는

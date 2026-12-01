@@ -1109,6 +1109,75 @@
         }
       }
     },
+    "/api/v1/admin/sources/{name}/sync-records/{record_id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "cancel_sync",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRecordResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 원천이 없거나(`source_not_found`) 그 원천에 그 식별자의 동기화 기록이 없다(`sync_record_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 동기화가 이미 끝났거나 시작하지 못했다(`sync_not_running`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/sources/{name}/pause": {
       "post": {
         "summary": "Pause",
@@ -1947,6 +2016,8 @@
           "source_folder_overlap",
           "sync_in_progress",
           "sync_record_not_found",
+          "sync_cancelled",
+          "sync_not_running",
           "source_unreadable",
           "source_changed",
           "nothing_accepted",
@@ -3109,6 +3180,29 @@
             "title": "Listed",
             "description": "받은 목록의 건수. 목록을 받지 못했으면 null"
           },
+          "processed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processed",
+            "description": "목록 가운데 처리를 마친 파일의 수. 성공하면 `listed`와 같고 취소하거나 실패하면 그때까지의 수다. 이 칸이 생기기 전의 기록은 null"
+          },
+          "cancel_requested_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "운영자가 취소를 요청한 시각. 요청하지 않았거나 이 칸이 생기기 전의 기록은 null"
+          },
           "added": {
             "type": "integer",
             "title": "Added",
@@ -3167,6 +3261,8 @@
           "started_at",
           "finished_at",
           "listed",
+          "processed",
+          "cancel_requested_at",
           "added",
           "updated",
           "deleted",

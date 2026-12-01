@@ -87,7 +87,9 @@ async def _exhaust_source_job(deps: IndexDocumentDeps, job: Job, outcome: JobOut
     `hold_attempt`가 올리는 예외로 작업 단위째 되돌려져 기록에 남지 않는다."""
     async with deps.unit_of_work.begin() as transaction:
         if job.kind is JobKind.SYNC_SOURCE and outcome.error_code is not None:
-            await fail_record(transaction, job, outcome.error_code, deps.now())
+            # 취소를 요청한 동기화는 기록이 `sync_cancelled`로 닫히므로 작업에도 같은 코드를 적는다.
+            code = await fail_record(transaction, job, outcome.error_code, deps.now())
+            outcome = JobOutcome(outcome.status, code)
         await hold_attempt(transaction, job)
         await transaction.jobs.finish(job, outcome, deps.now())
     return outcome

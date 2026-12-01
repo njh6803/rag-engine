@@ -472,6 +472,10 @@ class SyncRecord:
     skipped: Mapping[str, int]
     not_accepted: Mapping[str, int]
     failed: Mapping[str, int]
+    # 운영자가 취소를 요청한 시각(admin 명세 "동기화 취소")과 목록 가운데 처리를 마친 파일의 수(같은
+    # 명세 "동기화의 진행"). 두 칸이 생기기 전의 기록은 둘 다 `None`이다.
+    cancel_requested_at: datetime | None = None
+    processed: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

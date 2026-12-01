@@ -19,6 +19,15 @@
    문서의 색인이 끝나기를 기다리지 않는다.
 6. 기록을 끝낸 상태로 쓴다. 실패로 끝나도 그때까지 센 개수를 남긴다.
 
+도는 동안 5초(`SyncDeps.now`가 주는 시계로 센다)에 한 번 쓰기 하나로 그때까지의 수와 처리를 마친
+파일의 수(`processed`)를 기록에 쓰고, 같은 쓰기가 운영자의 취소 표시를 돌려받는다(admin 명세
+"동기화의 진행"). 취소 표시는 네 자리에서 본다. 도는 동안 5초에 한 번(파일을 살피는 동안과 삭제
+반영에서 문서를 하나씩 지우는 동안이 모두 든다), 삭제 반영을 시작하기 직전, 실패로 닫는 자리, 작업을
+다시 잡아 시작할 때다. 표시를 보면 삭제 반영을 시작하지 않거나 남은 문서를 지우지 않고, 그때까지의
+수를 적고, 기록과 작업을 `sync_cancelled`로 닫는다. 그때까지 넣거나 지운 문서는 그대로 둔다. 사유가
+겹치면 `source_deleted`, `sync_cancelled`, 그 밖의 실패 차례다. 마지막 확인 뒤에 닿은 취소는 듣지
+않고 성공으로 끝난다.
+
 문서를 넣거나 지우는 작업 단위마다 맨 먼저 원천 행을 공유 잠금으로 잡고 지움 표시를 다시 본다.
 표시가 서 있으면 그 자리에서 `source_deleted`로 끝나고 그때까지 센 개수를 남긴다. 목록을 받는 중이나
 파일 하나를 읽는 중에는 이 자리에 닿지 못하므로, 작업자가 작업 담당 기록의 기한을 늘릴 때도 표시를
@@ -40,7 +49,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Final
@@ -88,6 +97,10 @@ from rag_engine.domain.media_types import SUPPORTED_EXTENSIONS
 from rag_engine.domain.ports import ConnectorRegistry, JobOutcome, Transaction, UnitOfWork
 
 _MS_PER_SECOND: Final = 1000.0
+# 도는 동안 진행을 쓰고 취소 표시를 보는 간격(admin 명세 "동기화의 진행"). 재지 않고 정한 값이다.
+_PROGRESS_INTERVAL: Final = timedelta(seconds=5)
+# 사유가 겹칠 때 `sync_cancelled`가 덮지 않는 실패 코드. 지운 원천이 먼저다.
+_CANCEL_YIELDS_TO: Final = frozenset({ErrorCode.SOURCE_DELETED, ErrorCode.SYNC_CANCELLED})
 
 # 보통 동기화가 색인 작업을 다시 넣는 실패의 코드(명세 "가져오는 원천의 문서 색인"). 일시 실패의
 # 코드에, 작업자가 죽어 끝난 `worker_lost`와 목록을 받은 뒤 원천이 바뀐 `source_changed`를 더했다.
@@ -142,6 +155,8 @@ class SyncCounts:
     """동기화가 파일과 문서를 본 순간의 분류. 기록의 개수 칸이 된다."""
 
     listed: int | None = None
+    # 목록 가운데 처리를 마친 파일의 수. 수집 정책에 걸려 후보가 되지 못한 파일도 센다.
+    processed: int = 0
     added: int = 0
     updated: int = 0
     deleted: int = 0
@@ -171,6 +186,7 @@ class SyncCounts:
         """로그 칸. 사유별 개수는 `사유=개수`를 쉼표로 이은 글이다."""
         return {
             "listed": self.listed,
+            "processed": self.processed,
             "added": self.added,
             "updated": self.updated,
             "deleted": self.deleted,
@@ -183,6 +199,50 @@ class SyncCounts:
 
 def _flatten(counts: Mapping[str, int]) -> str:
     return ",".join(f"{reason}={number}" for reason, number in sorted(counts.items()))
+
+
+def _with_counts(record: SyncRecord, counts: SyncCounts) -> SyncRecord:
+    """기록에 그때까지 센 수를 덮어쓴 값. 상태와 시각은 그대로다."""
+    return replace(
+        record,
+        listed=counts.listed,
+        processed=counts.processed,
+        added=counts.added,
+        updated=counts.updated,
+        deleted=counts.deleted,
+        unchanged=counts.unchanged,
+        skipped=dict(counts.skipped),
+        not_accepted=dict(counts.not_accepted),
+        failed=dict(counts.failed),
+    )
+
+
+class _Progress:
+    """도는 동안 5초에 한 번 기록에 수를 쓰고 취소 표시를 보는 장치. 간격은 주입한 시계로 센다."""
+
+    def __init__(self, deps: SyncDeps, job: Job, counts: SyncCounts) -> None:
+        self._deps = deps
+        self._job = job
+        self._counts = counts
+        self._last = deps.now()
+
+    async def tick(self, *, force: bool = False) -> None:
+        """간격이 지났거나 `force`면 수를 쓴다. 쓰고 보니 취소 표시가 있으면 `sync_cancelled`로
+        끝낸다. 지움 표시가 선 원천은 `source_deleted`가 먼저다(작업 단위가 맨 먼저 본다)."""
+        now = self._deps.now()
+        if not force and now - self._last < _PROGRESS_INTERVAL:
+            return
+        self._last = now
+        deps, job = self._deps, self._job
+        async with deps.unit_of_work.begin() as transaction:
+            await _hold_live_source(transaction, job)
+            record = await _record_of(transaction, job)
+            requested = await transaction.sync_records.write_progress(
+                _with_counts(record, self._counts)
+            )
+            await hold_attempt(transaction, job)
+        if requested is not None:
+            raise SyncFailure(ErrorCode.SYNC_CANCELLED)
 
 
 async def sync_source(deps: SyncDeps, job: Job, counts: SyncCounts | None = None) -> JobOutcome:
@@ -214,7 +274,7 @@ async def sync_source(deps: SyncDeps, job: Job, counts: SyncCounts | None = None
         await _sync(deps, job, source, counts)
     except SyncFailure as failure:
         code = failure.code
-    await _close(deps, job, counts, code)
+    code = await _close(deps, job, counts, code)
     deps.log(
         SyncLogLine(
             event="sync_finished",
@@ -257,14 +317,19 @@ async def _sync(deps: SyncDeps, job: Job, source: Source, counts: SyncCounts) ->
         raise SyncFailure(ErrorCode.SOURCE_DELETED)
     reader = _open(deps, source)
     await _mark_running(deps, job)
+    progress = _Progress(deps, job, counts)
     items = await _list(reader)
     counts.listed = len(items)
     candidates = _candidates(deps, source, items, counts)
+    counts.processed = len(items) - len(candidates)
     for item in candidates.values():
         await _reconcile(deps, job, source, reader, item, counts)
+        counts.processed += 1
+        await progress.tick()
     kept = candidates.keys() - counts.withdrawn
     await _guard_empty_list(deps, job, source, counts, kept)
-    await _apply_deletions(deps, job, source, kept, counts)
+    await progress.tick(force=True)
+    await _apply_deletions(deps, job, source, kept, counts, progress)
 
 
 def _open(deps: SyncDeps, source: Source) -> SourceReader:
@@ -289,6 +354,9 @@ async def _mark_running(deps: SyncDeps, job: Job) -> None:
     async with deps.unit_of_work.begin() as transaction:
         await _hold_live_source(transaction, job)
         record = await _record_of(transaction, job)
+        if record.cancel_requested_at is not None:
+            # 작업을 다시 잡아 시작하는 자리다. 앞 시도가 돌 때 닿은 취소를 듣는다.
+            raise SyncFailure(ErrorCode.SYNC_CANCELLED)
         await transaction.sync_records.update(
             replace(
                 record,
@@ -297,6 +365,7 @@ async def _mark_running(deps: SyncDeps, job: Job) -> None:
                 started_at=deps.now(),
                 finished_at=None,
                 listed=None,
+                processed=0,
                 added=0,
                 updated=0,
                 deleted=0,
@@ -400,7 +469,12 @@ async def _held_keys(deps: SyncDeps, source: Source) -> dict[str, UUID]:
 
 
 async def _apply_deletions(
-    deps: SyncDeps, job: Job, source: Source, kept: Collection[str], counts: SyncCounts
+    deps: SyncDeps,
+    job: Job,
+    source: Source,
+    kept: Collection[str],
+    counts: SyncCounts,
+    progress: _Progress,
 ) -> None:
     """후보에 키가 없는 문서를 문서마다 작업 단위 하나에서 임시 삭제한다. 읽지 못해 실패로 센
     파일은 후보에 있으므로 지우지 않고, 읽다가 `too_large`가 난 파일은 후보에서 빠졌으므로 그 키의
@@ -410,6 +484,7 @@ async def _apply_deletions(
     for key, document_id in (await _held_keys(deps, source)).items():
         if key not in kept:
             await _delete_one(deps, job, document_id, counts)
+            await progress.tick()
 
 
 async def _delete_one(deps: SyncDeps, job: Job, document_id: UUID, counts: SyncCounts) -> None:
@@ -632,35 +707,54 @@ async def _refresh_marker(
         await hold_attempt(transaction, job)
 
 
-async def fail_record(transaction: Transaction, job: Job, code: ErrorCode, now: datetime) -> None:
+async def fail_record(
+    transaction: Transaction, job: Job, code: ErrorCode, now: datetime
+) -> ErrorCode:
     """작업이 재시도를 다 쓰거나 일시 실패로 끝났을 때 아직 끝나지 않은 동기화 기록을 그 코드의
-    실패로 닫는다. 이미 끝난 기록은 건드리지 않는다."""
+    실패로 닫고, 기록에 적은 코드를 낸다. 취소 표시가 있으면 `sync_cancelled`이고, 부르는 쪽은 그
+    코드를 작업에도 적어 둘이 어긋나지 않게 한다. 이미 끝난 기록은 건드리지 않고 받은 코드를
+    낸다."""
     record = await transaction.sync_records.get_by_job(job.id)
     if record is None or record.status not in (SyncRecordStatus.QUEUED, SyncRecordStatus.RUNNING):
-        return
+        return code
+    closed_with = _cancelled_if_requested(record, code)
     await transaction.sync_records.update(
-        replace(record, status=SyncRecordStatus.FAILED, failure_code=code.value, finished_at=now)
+        replace(
+            record,
+            status=SyncRecordStatus.FAILED,
+            failure_code=closed_with.value,
+            finished_at=now,
+        )
     )
+    return closed_with
 
 
-async def _close(deps: SyncDeps, job: Job, counts: SyncCounts, code: ErrorCode | None) -> None:
-    """기록을 끝낸 상태로 쓴다. 실패로 끝나도 그때까지 센 개수를 남긴다."""
+def _cancelled_if_requested(record: SyncRecord, code: ErrorCode) -> ErrorCode:
+    """실패로 닫는 자리가 취소 표시를 본다. 표시가 있고 실패의 까닭이 지운 원천이 아니면 운영자가
+    취소한 동기화로 닫는다(사유가 겹치면 `source_deleted`, `sync_cancelled`, 그 밖의 실패
+    차례다)."""
+    if record.cancel_requested_at is not None and code not in _CANCEL_YIELDS_TO:
+        return ErrorCode.SYNC_CANCELLED
+    return code
+
+
+async def _close(
+    deps: SyncDeps, job: Job, counts: SyncCounts, code: ErrorCode | None
+) -> ErrorCode | None:
+    """기록을 끝낸 상태로 쓰고 기록에 적은 실패 코드를 낸다. 실패로 끝나도 그때까지 센 개수를
+    남긴다. 실패로 닫는 자리라서 취소 표시를 보고, 표시가 있으면 그 실패를 `sync_cancelled`로 바꿔
+    닫는다. 성공은 표시를 듣지 않는다(마지막 확인 뒤에 닿은 취소다)."""
     async with deps.unit_of_work.begin() as transaction:
         record = await _record_of(transaction, job)
+        if code is not None:
+            code = _cancelled_if_requested(record, code)
         await transaction.sync_records.update(
             replace(
-                record,
+                _with_counts(record, counts),
                 status=SyncRecordStatus.SUCCEEDED if code is None else SyncRecordStatus.FAILED,
                 failure_code=None if code is None else code.value,
                 finished_at=deps.now(),
-                listed=counts.listed,
-                added=counts.added,
-                updated=counts.updated,
-                deleted=counts.deleted,
-                unchanged=counts.unchanged,
-                skipped=dict(counts.skipped),
-                not_accepted=dict(counts.not_accepted),
-                failed=dict(counts.failed),
             )
         )
         await hold_attempt(transaction, job)
+    return code

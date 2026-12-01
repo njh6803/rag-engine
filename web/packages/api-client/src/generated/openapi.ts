@@ -261,6 +261,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/sources/{name}/sync-records/{record_id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel */
+    post: operations["cancel_sync"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/sources/{name}/pause": {
     parameters: {
       query?: never;
@@ -593,6 +610,8 @@ export interface components {
       | "source_folder_overlap"
       | "sync_in_progress"
       | "sync_record_not_found"
+      | "sync_cancelled"
+      | "sync_not_running"
       | "source_unreadable"
       | "source_changed"
       | "nothing_accepted"
@@ -1100,6 +1119,13 @@ export interface components {
        * @description 받은 목록의 건수. 목록을 받지 못했으면 null
        */
       listed: number | null;
+      /**
+       * Processed
+       * @description 목록 가운데 처리를 마친 파일의 수. 성공하면 `listed`와 같고 취소하거나 실패하면 그때까지의 수다. 이 칸이 생기기 전의 기록은 null
+       */
+      processed: number | null;
+      /** @description 운영자가 취소를 요청한 시각. 요청하지 않았거나 이 칸이 생기기 전의 기록은 null */
+      cancel_requested_at: components["schemas"]["UtcTime"] | null;
       /**
        * Added
        * @description 새 문서로 넣은 파일(복구한 것 포함)
@@ -2021,6 +2047,56 @@ export interface operations {
       };
       /** @description 그 이름의 원천이 없거나(`source_not_found`) 그 원천에 그 식별자의 동기화 기록이 없다(`sync_record_not_found`) */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  cancel_sync: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+        record_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncRecordResponse"];
+        };
+      };
+      /** @description 그 이름의 원천이 없거나(`source_not_found`) 그 원천에 그 식별자의 동기화 기록이 없다(`sync_record_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 그 동기화가 이미 끝났거나 시작하지 못했다(`sync_not_running`) */
+      409: {
         headers: {
           [name: string]: unknown;
         };

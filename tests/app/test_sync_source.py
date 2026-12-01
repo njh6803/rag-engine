@@ -197,6 +197,37 @@ async def test_작업_담당_기록을_잃은_시도가_재시도_소진으로_�
     assert (job.status, job.worker_id) == (JobStatus.RUNNING, "worker-b")
 
 
+async def test_취소를_요청한_동기화의_작업이_재시도_소진으로_끝나면_작업도_sync_cancelled로_닫힌다(
+    pipeline: Pipeline,
+) -> None:
+    source = await make_pull_source(pipeline)
+    await request_sync(
+        pipeline.unit_of_work,
+        source.name,
+        apply_empty=False,
+        reread=False,
+        request_id=new_id(),
+        now=pipeline.clock[0],
+    )
+    claimed = await pipeline.claim("worker-a")
+    async with pipeline.unit_of_work.begin() as transaction:
+        queued = await transaction.sync_records.get_by_job(claimed.id)
+        assert queued is not None
+        marked = await transaction.sync_records.request_cancel(queued.id, pipeline.clock[0])
+    assert marked is not None
+
+    outcome = await exhaust(pipeline.deps(), claimed, ErrorCode.INTERNAL_ERROR)
+
+    async with pipeline.unit_of_work.begin() as transaction:
+        record = await transaction.sync_records.get_by_job(claimed.id)
+        job = await transaction.jobs.get(claimed.id)
+    assert record is not None
+    assert (record.status, record.failure_code) == (SyncRecordStatus.FAILED, "sync_cancelled")
+    assert job is not None
+    assert (job.status, job.last_error_code) == (JobStatus.FAILED, ErrorCode.SYNC_CANCELLED)
+    assert outcome.error_code is ErrorCode.SYNC_CANCELLED
+
+
 async def test_목록을_받다_읽을_수_없으면_아무것도_넣지_않고_실패로_닫는다(
     pipeline: Pipeline,
 ) -> None:
