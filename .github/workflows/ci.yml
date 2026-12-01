@@ -143,11 +143,14 @@ jobs:
           done
           docker logs postgres
           exit 1
+      # migrate 는 기본 지식베이스의 임베딩 끝점 주소를 기록하려고 그 설정을 요구한다. 이 잡은 임베딩 서버를 띄우지 않고
+      # /health 만 보므로 주소만 적는다(연결하지 않는다).
       - run: >
           docker run --rm --network rag-engine-ci-net
           -e RAG_DATABASE_URL=postgresql://ci:ci@postgres:5432/ci
           -e RAG_DATA_DIR=/data
           -e RAG_ALLOWED_HOSTS=localhost
+          -e RAG_DEFAULT_EMBEDDING_URL=http://embedding:80
           "${NAMESPACE}/rag-engine-server:${TAG}" rag-engine migrate
       - run: >
           docker run -d --name rag-engine --network rag-engine-ci-net -p 8000:8000
