@@ -147,6 +147,8 @@ export const InFrame: Story = {
             updated_at: "2026-11-25T14:02:00",
           })}
           searchable={{ knowledgeBase: "default", indexVersion: 3, chunkTotal: 86 }}
+          reingesting={false}
+          onReingest={() => undefined}
         />
         <div className="flex flex-col gap-8 wide:flex-row wide:items-start">
           <Story />
