@@ -23,7 +23,7 @@ import {
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ChunkPanel } from "../organisms/ChunkPanel";
-import { BackToDocuments, DocumentHeader } from "../organisms/DocumentHeader";
+import { BackToDocuments, DocumentHeader, type Searchable } from "../organisms/DocumentHeader";
 import { ParsedContentPanel, type Selection } from "../organisms/ParsedContentPanel";
 import { AdminScreen } from "./AdminScreen";
 
@@ -98,6 +98,22 @@ function Loaded({
   }
 
   const list = chunks.data;
+  // 머리의 검색 칸은 쪽을 넘겨 새 쪽을 처음 읽는 동안에도 마지막으로 읽은 값을 둔다. 읽기 값은 쪽(키)마다 따로라 그동안 `list` 가
+  // 비는데, 지식베이스와 판과 조각 수는 쪽을 넘겨도 바뀌지 않아 "읽는 중입니다"로 되돌릴 까닭이 없다.
+  const [facts, setFacts] = useState<Searchable | null>(null);
+  if (
+    list !== undefined &&
+    (facts === null ||
+      facts.knowledgeBase !== list.knowledge_base ||
+      facts.indexVersion !== list.index_version ||
+      facts.chunkTotal !== list.total)
+  ) {
+    setFacts({
+      knowledgeBase: list.knowledge_base,
+      indexVersion: list.index_version,
+      chunkTotal: list.total,
+    });
+  }
   // 조각을 지워 뒤쪽이 비면 앞 쪽으로 돌아간다. 빈 쪽을 남기지 않는다.
   const emptyBehind = list !== undefined && list.chunks.length === 0 && trail.length > 0;
   useEffect(() => {
@@ -127,18 +143,7 @@ function Loaded({
   return (
     <>
       {readFailure}
-      <DocumentHeader
-        document={row}
-        searchable={
-          list === undefined
-            ? null
-            : {
-                knowledgeBase: list.knowledge_base,
-                indexVersion: list.index_version,
-                chunkTotal: list.total,
-              }
-        }
-      />
+      <DocumentHeader document={row} searchable={facts} />
       <div className="flex flex-col gap-8 wide:flex-row wide:items-start">
         <ParsedContentPanel
           blocks={content.data?.blocks ?? null}

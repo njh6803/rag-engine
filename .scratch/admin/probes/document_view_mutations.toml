@@ -139,3 +139,15 @@ expect_output = ["expected 'application/hwp+zip' to be 'HWPX'"]
 file = "web/apps/admin/format/documents.ts"
 old = '''  "application/hwp+zip": "HWPX",'''
 new = '''  "application/x-unknown": "HWPX",'''
+
+[[mutation]]
+name = "조각의 다음 쪽을 처음 읽는 동안 머리의 검색 칸이 읽는 중으로 되돌아간다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['expected <span class="text-text-muted"></span> to be null']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/DocumentPage.tsx"
+old = '''<DocumentHeader document={row} searchable={facts} />'''
+new = '''<DocumentHeader document={row} searchable={list === undefined ? null : facts} />'''

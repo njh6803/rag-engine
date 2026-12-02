@@ -617,6 +617,42 @@ describe("읽는 중", () => {
     expect(screen.queryByText("파싱 결과를 읽는 중입니다.")).toBeNull();
   });
 
+  test("조각의 다음 쪽을 처음 읽는 동안에도 머리의 검색 칸은 앞 쪽에서 읽은 값을 둔다", async () => {
+    const many = Array.from({ length: 25 }, (_, ordinal) => chunkRow(ordinal));
+    serve({ chunks: many });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    network.use(
+      http.get(api("/admin/documents/:id/chunks"), async ({ request }) => {
+        const second = new URL(request.url).searchParams.get("after") !== null;
+        if (second) {
+          await held;
+        }
+        return HttpResponse.json({
+          knowledge_base: "default",
+          index_version: 3,
+          chunks: second ? many.slice(20) : many.slice(0, 20),
+          total: many.length,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    render();
+    const nav = await screen.findByRole("navigation", { name: "조각 쪽 넘기기" });
+    expect(screen.getByText(/에서 검색됩니다/u)).toBeTruthy();
+
+    await user.click(within(nav).getByRole("button", { name: "다음" }));
+
+    expect(await screen.findByText("조각을 읽는 중입니다.")).toBeTruthy();
+    expect(screen.queryByText("읽는 중입니다")).toBeNull();
+    expect(screen.getByText(/에서 검색됩니다/u)).toBeTruthy();
+
+    release();
+    expect(await screen.findByText("21–25")).toBeTruthy();
+  });
+
   test("문서를 읽는 동안에는 문서를 읽는 중이라고 알린다", async () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {

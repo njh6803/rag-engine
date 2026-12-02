@@ -85,8 +85,26 @@
 7. 티켓 16 Comments: "건설 중인 판의 번호로 '검색됩니다'라고 쓸 수 있다"와 "시험 도우미(`RoundTrip`)에 원천을 지우거나 그룹의 지식베이스를 비우는 길이 없다." 앞은 `_version_to_see`(현재 판이 없으면 건설 중인 판을 낸다)를 읽은 것이고 뒤는 `tests/support/round_trip.py`의 메서드 목록을 읽은 것이다.
 8. 일지의 수: 앱 시험 961개(`pnpm -C web verify`), Storybook 시험 234개, 사진 비교 230개, e2e 6개, 서버 시험 35개(이 티켓의 세 파일), 변이 열하나. 새 정답 사진은 112장이다(새 견본 `NoIndexVersion`의 4장 포함).
 
+## PR 직전 리뷰(`coderabbit-review`)
+
+기준은 origin/dev(7c4955f), 명령은 `coderabbit review --agent --committed --base origin/dev`다. CLI 0.7.5, `Plan: Free`, `Seat: not assigned`였고 리뷰는 끝까지 돌아 `review_completed`가 나왔다. 사진 112장을 뺀 변경 41개 가운데 38개를 봤고, `testing/scroll.ts`, `testing/setup.ts`, `contract.test-d.ts`, `generated/openapi.ts` 넷은 보고에 보이지 않았다(CLI가 거른 것인지 출력이 잘린 것인지 가르지 못했다). 첫 시도는 서브에이전트가 120초 제한을 걸어 끊어 한도 하나를 썼다. CodeRabbit 지적은 1건(오탐)이고 서브에이전트가 직접 읽어 낸 것이 3건이다. Critical과 Major는 없다.
+
+**지적과 판정.**
+
+1. [Minor] `DocumentHeader.tsx`의 `Searchable` 주석(밀 주장 1): 문서 단위로 실패한 문서의 옛 조각이 남아 `total > 0`이 될 수 있다. **오탐.** 문서를 `FAILED`로 쓰는 곳은 `index_document.py:411` 하나이고, 그 함수(`_record_permanent_failure`)가 살아 있는 판마다 `mark_version_failed`를 불러 `index_failure.py:30`에서 그 문서의 조각을 지운다. 그래서 실패한 문서는 조각이 빈 채로 온다. 주석은 그대로 둔다.
+2. [Minor] 조각 목록의 쪽을 넘길 때마다 머리의 지식베이스 칸이 잠깐 "읽는 중입니다"로 돌아간다. **유효, 고쳤다.** `usePolledRead`의 값은 키(쪽)마다 따로라 새 쪽을 처음 읽는 동안 `list`가 비고, 머리가 그 값으로 만들어졌다. `DocumentPage.tsx`가 머리의 검색 칸 값(`facts`)을 따로 두고, 지식베이스, 판, 조각 수가 달라질 때만 새로 담는다. 첫 시험은 응답이 곧바로 와서 이 갈래를 밟지 못했고(변이 12가 초록으로 살아남았다), 둘째 쪽 응답을 붙들어 두는 시험 "조각의 다음 쪽을 처음 읽는 동안에도 머리의 검색 칸은 앞 쪽에서 읽은 값을 둔다"로 바꾸자 변이 12가 빨강이 됐다.
+3. [Minor, 보류] `canNext={chunkNumber(last) < list.total}`은 조각 `ordinal`이 0부터 빈틈없이 이어진다는 가정에 기댄다. **남긴다.** 청킹이 그렇게 매기는지 이 변경에서 확인하지 못했다. 서버의 `after` 쪽매김이 `ordinal`을 기준으로 하므로 가정이 깨지면 다음 단추가 틀리게 켜지거나 꺼질 수 있다. 보드에 없는 갈래이고 이 PR이 새로 만든 가정은 아니라서 다음 몫으로 둔다(아래 "다음").
+4. 오탐: `document_view_mutations.toml:39`의 표지가 `--staged` 표지 품질 검사에 걸린다는 CodeRabbit의 지적. 그 검사는 러너 판정이 pytest인 변이에서만 표지를 보고 이 표는 vitest 판정이다. `mutate.py --check`도 종료 코드 0이다.
+
+**밀 주장 대조.** 1은 지적 1대로 어긋남 없음(오탐으로 닫음). 2, 3, 4, 6, 7은 맞다고 대 봤다(`HWPX_MIME`, `sizeOf` 두 값, `purge`가 `document_contents`를 지우고 시험이 없는 것, 생성 스키마 `[number, number]`와 `number[]`, `_version_to_see`와 `RoundTrip`의 목록). 5는 "관찰"과 "어림"이 갈려 적힌 것을 확인했고 변이 1이 그 효과를 빼면 빨개지는 것을 `--check`로 대 봤다(변이를 새로 돌리지는 않았다). 8은 서버 시험 35개, 변이 11개, e2e 6개, 새 사진 112장이 맞다(앱 시험, Storybook, 사진 비교의 수는 서브에이전트가 재지 못했다). 변이는 이 반영으로 열둘이 됐고 앱 시험은 962개가 됐다.
+
+**다시 돌린 것.** `pnpm -C web verify`(962개 초록), 변이 12번(표지를 달고 빨강), `mutate.py --check`(종료 코드 0). 서버 쪽은 바꾼 것이 없다. 이 반영은 커밋 훅이 pytest 전체와 나머지 검사를 돌린다.
+
+받는 본 세션에게: 일지를 쓰는 세션이면 이 보고를 받은 이 턴에 일지로 옮긴다. 고친 것과 남긴 것은 지적마다 판정한 턴에 옮긴다(code-review 6단계 끝). (서브에이전트가 단 끝 줄이고 이 턴에 옮겼다.)
+
 ## 검사
 
+- PR 직전 리뷰의 반영(둘째 쪽을 읽는 동안 머리 칸 유지) 뒤에 `pnpm -C web verify`(962개)와 변이 12번, `mutate.py --check`를 다시 쳐 초록이다. 아래 숫자는 이 반영 앞의 것이고 앱 시험은 하나 늘고 변이는 열둘이다.
 - 손으로 친 것: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run lint-imports`, `pnpm -C web verify`(961개), `pnpm -C web run test:storybook`(234개), `pnpm -C web run visual:admin`(비교 230개, 갱신 없이), `pnpm -C web e2e`(6개)가 초록이다. 서버 시험 세 파일(`test_admin_document_chunks.py`, `test_openapi_contract.py`, `test_permission_table.py`)은 35개가 통과했다.
 - e2e를 한 번 다시 쳤다. 첫 시도는 8000번 포트를 다른 프로세스가 쓰고 있다는 환경 오류로 시작하지 못했고(다른 체크아웃의 서버로 보이며 곧 사라졌다), 같은 코드로 다시 쳐서 6개가 통과했다.
 - 훅과 CI만 도는 게이트(pytest 전체 포함): 커밋 때 훅이 돈다. 전체 러너(`tools/run_checks.py`)는 셀프 리뷰 전에 한 번 초록이었다(pytest 771초).
@@ -106,4 +124,5 @@
 
 - 티켓 17(문서 하나 다시 수집)과 18(원본 탭과 PDF 보기)이 이 화면에 단추와 탭을 더한다. 18은 왼쪽 칸의 탭을 둘로 늘리고, 17은 다시 수집이 끝났을 때의 빈 상태 글을 다시 본다.
 - 티켓 20이 원천 화면에서 이 화면으로 가는 링크를 건다(`SourceFacts.tsx:3`의 낡은 문장을 그때 고친다).
+- 조각의 "다음 쪽" 단추(`canNext`)는 조각 `ordinal`이 0부터 빈틈없이 이어진다고 가정한다. 청킹이 그렇게 매기는지 이 PR에서 대 보지 못했다(PR 직전 리뷰의 보류 지적). 청킹을 만지는 티켓이나 17(다시 수집)이 조각 수를 바꿀 때 한 번 대 본다.
 - 서버 시험이 밟지 못한 갈래 셋(지움 표시가 선 원천, 건설 중인 판만 있는 지식베이스, 어느 지식베이스에도 들지 않은 그룹)은 `RoundTrip`에 원천을 지우는 길과 그룹의 지식베이스를 비우는 길이 생기면 시험으로 더한다.
