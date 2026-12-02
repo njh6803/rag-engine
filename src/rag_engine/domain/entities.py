@@ -413,6 +413,17 @@ class StoredChunk:
 
 
 @dataclass(frozen=True, slots=True)
+class ChunkListing:
+    """관리 화면이 조각 목록에서 보는 칸. 임베딩과 키워드는 싣지 않는다."""
+
+    id: UUID
+    ordinal: int
+    text: str
+    token_count: int
+    location: ChunkLocation
+
+
+@dataclass(frozen=True, slots=True)
 class IndexState:
     """문서 하나가 색인 판 하나에 반영됐는지 적은 값. `built_content_hash`는 `indexed`일 때만
     있다."""

@@ -25,7 +25,8 @@ interface DocumentTableProps {
   readonly onRestore: (document: DocumentRow) => void;
 }
 
-function badgeOf(document: DocumentRow): BadgeState {
+/** 문서의 전체 상태를 상태 배지의 모양으로 바꾼다. 문서 하나의 화면 머리도 쓴다. */
+export function badgeOf(document: DocumentRow): BadgeState {
   switch (document.overall_status) {
     case "waiting":
       return "pending";

@@ -966,6 +966,184 @@
         }
       }
     },
+    "/api/v1/admin/documents/{document_id}/chunks": {
+      "get": {
+        "summary": "Chunks",
+        "operationId": "list_document_chunks",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "knowledge_base",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다",
+              "title": "Knowledge Base"
+            },
+            "description": "이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 조각의 차례 번호. 그 다음부터 낸다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 조각의 차례 번호. 그 다음부터 낸다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChunkListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/documents/{document_id}/content": {
+      "get": {
+        "summary": "Content",
+        "operationId": "get_document_content",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "이 순번의 블록부터 낸다(0부터. 기본 0)",
+              "default": 0,
+              "title": "Start"
+            },
+            "description": "이 순번의 블록부터 낸다(0부터. 기본 0)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "description": "한 번에 낼 블록 수(기본 200)",
+              "default": 200,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 블록 수(기본 200)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 ID의 문서가 없다(`document_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/source-folders": {
       "get": {
         "summary": "Folders",
@@ -2210,6 +2388,66 @@
         ],
         "title": "AccountSummary"
       },
+      "BlockKind": {
+        "type": "string",
+        "enum": [
+          "heading",
+          "paragraph",
+          "table",
+          "list_item"
+        ],
+        "title": "BlockKind"
+      },
+      "BlockResponse": {
+        "properties": {
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal",
+            "description": "문서 안의 순번(0부터). 조각의 `block_range`가 가리킨다"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BlockKind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "제목 블록의 수준(1부터). 그 밖의 블록은 null"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "쪽 번호(1부터). 쪽이 없는 형식은 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ordinal",
+          "kind",
+          "text",
+          "level",
+          "page"
+        ],
+        "title": "BlockResponse",
+        "description": "파서가 낸 블록 하나. 표 블록의 글은 행마다 한 줄이고 칸은 ` | `로 잇는다."
+      },
       "Body_ingest_document": {
         "allOf": [
           {
@@ -2289,6 +2527,141 @@
         ],
         "title": "ChangePasswordRequest"
       },
+      "ChunkListResponse": {
+        "properties": {
+          "knowledge_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Base",
+            "description": "조각을 읽은 지식베이스 이름. 그 문서의 그룹이 어느 지식베이스에도 들지 않았으면 null"
+          },
+          "index_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Version",
+            "description": "읽은 판의 번호(그 지식베이스에서 만든 차례, 1부터). 현재 판이 있으면 그 판이고 없으면 건설 중인 판이다. 살아 있는 판이 없으면 null"
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/ChunkResponse"
+            },
+            "type": "array",
+            "title": "Chunks",
+            "description": "`ordinal` 순이다. 임시 삭제한 문서와 아직 색인하지 않은 문서는 빈 목록이다"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "그 판에 든 그 문서의 조각 수. `limit`과 `after`는 보지 않는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "knowledge_base",
+          "index_version",
+          "chunks",
+          "total"
+        ],
+        "title": "ChunkListResponse"
+      },
+      "ChunkLocationResponse": {
+        "properties": {
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "첫 블록의 쪽 번호(1부터). 쪽이 없는 형식은 null"
+          },
+          "section": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Section",
+            "description": "절 경로의 제목 글을 바깥에서 안쪽 순으로. 절이 없으면 빈 목록"
+          },
+          "block_kind": {
+            "$ref": "#/components/schemas/BlockKind",
+            "description": "첫 블록의 종류"
+          },
+          "block_range": {
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Block Range",
+            "description": "덮은 블록 순번의 처음과 끝(0부터, 양 끝 포함). 파싱 결과의 `ordinal`과 같은 순번이다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "section",
+          "block_kind",
+          "block_range"
+        ],
+        "title": "ChunkLocationResponse",
+        "description": "조각의 근거 위치. 조각이 덮는 블록들에서 만든다."
+      },
+      "ChunkResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal",
+            "description": "그 판 안의 조각 차례(0부터). `after`가 이 값을 받는다"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "token_count": {
+            "type": "integer",
+            "title": "Token Count"
+          },
+          "location": {
+            "$ref": "#/components/schemas/ChunkLocationResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ordinal",
+          "text",
+          "token_count",
+          "location"
+        ],
+        "title": "ChunkResponse"
+      },
       "ChunkingResponse": {
         "properties": {
           "strategy": {
@@ -2348,6 +2721,29 @@
           "code"
         ],
         "title": "ConnectionCheckResponse"
+      },
+      "ContentResponse": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/BlockResponse"
+            },
+            "type": "array",
+            "title": "Blocks",
+            "description": "`ordinal` 순이다. 아직 파싱하지 않은 문서는 빈 목록이다"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "문서의 블록 전체 수. `start`와 `limit`은 보지 않는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocks",
+          "total"
+        ],
+        "title": "ContentResponse"
       },
       "CreateAccountRequest": {
         "properties": {
