@@ -14,8 +14,10 @@ export const SLOW_INTERVAL_MS = 30_000;
 /** 보고 있는 화면에 도는 것이 있을 때의 간격. */
 export const FAST_INTERVAL_MS = 5_000;
 
+/** 읽은 결과와 그 때. 때는 읽기가 끝난 시각이라, 캐시에서 되살린 값에도 읽은 때를 붙일 수 있다. */
 type Outcome<T> =
-  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: unknown };
+  | { readonly ok: true; readonly data: T; readonly at: Date }
+  | { readonly ok: false; readonly error: unknown; readonly at: Date };
 
 export interface PolledRead<T> {
   /** 마지막으로 읽은 값. 한 번도 읽지 못했으면 undefined 다. 실패해도 지우지 않는다. */
@@ -37,9 +39,10 @@ interface PolledReadOptions<T> {
 
 async function settle<T>(read: () => Promise<T>): Promise<Outcome<T>> {
   try {
-    return { ok: true, data: await read() };
+    const data = await read();
+    return { ok: true, data, at: new Date() };
   } catch (error: unknown) {
-    return { ok: false, error };
+    return { ok: false, error, at: new Date() };
   }
 }
 
@@ -51,29 +54,38 @@ export function usePolledRead<T>(
 ): PolledRead<T> {
   const [last, setLast] = useState<{ readonly data: T; readonly at: Date } | null>(null);
   const [failure, setFailure] = useState<PolledRead<T>["failure"]>(null);
-  const { isValidating, mutate } = useSWR(key, () => settle(read), {
+  const {
+    data: latest,
+    isValidating,
+    mutate,
+  } = useSWR(key, () => settle(read), {
     // 가려진 탭은 읽지 않고, 다시 보이면 포커스 읽기가 바로 한 번 읽는다. SWR 은 포커스 읽기를 5초에 한 번으로 묶는 것이
     // 기본이라, 짧게 가렸다 돌아오면 읽지 않는다. 0 으로 풀어 돌아올 때마다 읽는다(방금 읽은 2초 안은 SWR 이 겹침으로 거른다).
     revalidateOnFocus: true,
     focusThrottleInterval: 0,
     refreshWhenHidden: false,
-    refreshInterval: (latest) => {
-      const shown = latest?.ok === true ? latest.data : last?.data;
+    refreshInterval: (newest) => {
+      const shown = newest?.ok === true ? newest.data : last?.data;
       return shown !== undefined && busy?.(shown) === true ? FAST_INTERVAL_MS : SLOW_INTERVAL_MS;
     },
     onSuccess: (outcome) => {
       if (outcome.ok) {
-        setLast({ data: outcome.data, at: new Date() });
+        setLast({ data: outcome.data, at: outcome.at });
         setFailure(null);
       } else {
-        setFailure((current) => ({ since: current?.since ?? new Date(), error: outcome.error }));
+        setFailure((current) => ({ since: current?.since ?? outcome.at, error: outcome.error }));
       }
     },
   });
+  // 화면을 옮기면 훅이 새로 서는데, 방금 읽은 것과 같은 읽기는 SWR 이 합쳐 `onSuccess` 를 다시 부르지 않는다. 그때는 캐시에 있는
+  // 최신 결과가 값이다. 상태에 이미 값이 있으면 상태가 앞선다(이 훅이 읽은 것을 `onSuccess` 가 먼저 담는다).
+  const shown = last ?? (latest?.ok === true ? { data: latest.data, at: latest.at } : null);
+  const shownFailure =
+    failure ?? (latest?.ok === false ? { since: latest.at, error: latest.error } : null);
   return {
-    data: last?.data,
-    readAt: last?.at ?? null,
-    failure,
+    data: shown?.data,
+    readAt: shown?.at ?? null,
+    failure: shownFailure,
     isValidating,
     refresh: () => {
       void mutate();

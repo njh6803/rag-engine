@@ -82,6 +82,48 @@ describe("처음 읽기", () => {
   });
 });
 
+describe("화면을 옮겨 다시 서는 훅", () => {
+  test("방금 읽어 둔 값이 캐시에 있으면 읽기를 합쳐도 그 값을 바로 보인다", async () => {
+    // 같은 캐시를 두 번의 마운트가 나눠 쓴다. 화면을 옮기면 훅이 새로 서고, 2초 안의 같은 읽기는 SWR 이 합쳐 `onSuccess` 가
+    // 다시 불리지 않는다. 그래도 값이 비지 않아야 한다.
+    const cache = new Map();
+    const read = reads(IDLE);
+    const shared = ({ children }: { readonly children: ReactNode }) => (
+      <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig>
+    );
+    const first = renderHook(() => usePolledRead(["test"], read), { wrapper: shared });
+    await elapse(0);
+    expect(first.result.current.data).toEqual(IDLE);
+    first.unmount();
+
+    await elapse(500);
+    const second = renderHook(() => usePolledRead(["test"], read), { wrapper: shared });
+    await elapse(0);
+
+    expect(second.result.current.data).toEqual(IDLE);
+    expect(second.result.current.readAt).toEqual(new Date(2026, 11, 2, 19, 38, 10));
+    expect(second.result.current.failure).toBeNull();
+  });
+
+  test("방금 읽기가 실패한 채 캐시에 있어도 실패를 바로 알린다", async () => {
+    const cache = new Map();
+    const read = reads(new Error("끊김"));
+    const shared = ({ children }: { readonly children: ReactNode }) => (
+      <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig>
+    );
+    const first = renderHook(() => usePolledRead(["test"], read), { wrapper: shared });
+    await elapse(0);
+    first.unmount();
+
+    await elapse(500);
+    const second = renderHook(() => usePolledRead(["test"], read), { wrapper: shared });
+    await elapse(0);
+
+    expect(second.result.current.failure?.error).toEqual(new Error("끊김"));
+    expect(second.result.current.data).toBeUndefined();
+  });
+});
+
 describe("다시 읽는 간격", () => {
   test("도는 것이 없으면 30초마다 읽는다", async () => {
     const read = reads(IDLE);
