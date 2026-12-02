@@ -14,10 +14,13 @@ export const SLOW_INTERVAL_MS = 30_000;
 /** 보고 있는 화면에 도는 것이 있을 때의 간격. */
 export const FAST_INTERVAL_MS = 5_000;
 
-/** 읽은 결과와 그 때. 때는 읽기가 끝난 시각이라, 캐시에서 되살린 값에도 읽은 때를 붙일 수 있다. */
+/**
+ * 읽은 결과와 그 때. 때는 읽기가 끝난 시각이라, 캐시에서 되살린 값에도 읽은 때를 붙일 수 있다. `key` 는 그 읽기를 시작한 때의
+ * SWR 키를 글로 쓴 것이다(키가 바뀐 뒤 늦게 끝난 읽기를 가르는 데 쓴다).
+ */
 type Outcome<T> =
-  | { readonly ok: true; readonly data: T; readonly at: Date }
-  | { readonly ok: false; readonly error: unknown; readonly at: Date };
+  | { readonly ok: true; readonly key: string; readonly at: Date; readonly data: T }
+  | { readonly ok: false; readonly key: string; readonly at: Date; readonly error: unknown };
 
 export interface PolledRead<T> {
   /** 마지막으로 읽은 값. 한 번도 읽지 못했으면 undefined 다. 실패해도 지우지 않는다. */
@@ -37,59 +40,106 @@ interface PolledReadOptions<T> {
   readonly busy?: (data: T) => boolean;
 }
 
-async function settle<T>(read: () => Promise<T>): Promise<Outcome<T>> {
+async function settle<T>(key: string, read: () => Promise<T>): Promise<Outcome<T>> {
   try {
     const data = await read();
-    return { ok: true, data, at: new Date() };
+    return { ok: true, key, at: new Date(), data };
   } catch (error: unknown) {
-    return { ok: false, error, at: new Date() };
+    return { ok: false, key, at: new Date(), error };
   }
 }
 
-/** 읽기 함수 하나를 주기로 읽는다. 키는 SWR 의 키이고, 같은 키를 두 곳에서 이 훅으로 읽지 않는다. */
+function without<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<string, V> {
+  if (!map.has(key)) {
+    return map;
+  }
+  const next = new Map(map);
+  next.delete(key);
+  return next;
+}
+
+/**
+ * 읽기 함수 하나를 주기로 읽는다. 키는 SWR 의 키이고, 같은 키를 두 곳에서 이 훅으로 읽지 않는다. 키가 바뀌면(문서 목록의
+ * 거르기가 바뀐 때처럼) 앞 키에서 읽은 값과 실패는 새 키의 것으로 보이지 않는다. 새 키의 첫 읽기가 끝날 때까지 값은 없다.
+ */
 export function usePolledRead<T>(
   key: readonly unknown[],
   read: () => Promise<T>,
   { busy }: PolledReadOptions<T> = {},
 ): PolledRead<T> {
-  const [last, setLast] = useState<{ readonly data: T; readonly at: Date } | null>(null);
-  const [failure, setFailure] = useState<PolledRead<T>["failure"]>(null);
+  const keyText = JSON.stringify(key);
+  // 마지막으로 읽은 값은 키마다 둔다. 하나만 두면 A, B, 다시 A로 돌아와 A를 읽다 실패할 때 B의 값에 밀려 A의 값이 사라진다.
+  // 키 수는 화면이 거른 조건과 쪽 수만큼이라 한 번 연 화면에서 크게 자라지 않는다.
+  const [lastReads, setLasts] = useState<
+    ReadonlyMap<string, { readonly data: T; readonly at: Date }>
+  >(new Map());
+  // 실패도 키마다 둔다. 하나만 두면 A가 실패하는 동안 B를 읽어 성공할 때 A의 실패가 지워져, A로 돌아와 다시 실패하면 시작이 처음
+  // 실패한 때가 아니라 돌아온 뒤의 때로 바뀐다. `since` 는 이어진 실패의 시작이고 `at` 은 마지막 실패의 때다.
+  const [failures, setFailures] = useState<
+    ReadonlyMap<string, { readonly since: Date; readonly at: Date; readonly error: unknown }>
+  >(new Map());
   const {
-    data: latest,
+    data: cached,
     isValidating,
     mutate,
-  } = useSWR(key, () => settle(read), {
+  } = useSWR(key, () => settle(keyText, read), {
     // 가려진 탭은 읽지 않고, 다시 보이면 포커스 읽기가 바로 한 번 읽는다. SWR 은 포커스 읽기를 5초에 한 번으로 묶는 것이
     // 기본이라, 짧게 가렸다 돌아오면 읽지 않는다. 0 으로 풀어 돌아올 때마다 읽는다(방금 읽은 2초 안은 SWR 이 겹침으로 거른다).
     revalidateOnFocus: true,
     focusThrottleInterval: 0,
     refreshWhenHidden: false,
     refreshInterval: (newest) => {
-      const shown = newest?.ok === true ? newest.data : last?.data;
+      const shown = newest?.ok === true ? newest.data : lastReads.get(keyText)?.data;
       return shown !== undefined && busy?.(shown) === true ? FAST_INTERVAL_MS : SLOW_INTERVAL_MS;
     },
     onSuccess: (outcome) => {
       if (outcome.ok) {
-        setLast({ data: outcome.data, at: outcome.at });
-        setFailure(null);
+        setLasts((current) =>
+          new Map(current).set(outcome.key, { data: outcome.data, at: outcome.at }),
+        );
+        setFailures((current) => without(current, outcome.key));
       } else {
-        setFailure((current) => ({ since: current?.since ?? outcome.at, error: outcome.error }));
+        setFailures((current) =>
+          new Map(current).set(outcome.key, {
+            since: current.get(outcome.key)?.since ?? outcome.at,
+            at: outcome.at,
+            error: outcome.error,
+          }),
+        );
       }
     },
   });
-  // 화면을 옮기면 훅이 새로 서는데, 방금 읽은 것과 같은 읽기는 SWR 이 합쳐 `onSuccess` 를 다시 부르지 않는다. 그때는 캐시에 있는
-  // 최신 결과를 상태로 옮겨 담는다. 값을 그냥 캐시에서 읽어 보이기만 하면, 다음 읽기가 실패해 캐시가 실패로 바뀔 때 마지막으로
-  // 읽은 값과 실패가 시작된 때를 잃는다. 렌더 도중에 상태를 맞추는 방식이라 담은 뒤 바로 다시 그려지고, 같은 값이면 더 담지 않는다.
-  if (latest?.ok === true && (last === null || last.at.getTime() < latest.at.getTime())) {
-    setLast({ data: latest.data, at: latest.at });
+  // 화면을 옮기면 훅이 새로 서는데, 방금 읽은 것과 같은 읽기는 SWR 이 합쳐 `onSuccess` 를 다시 부르지 않는다. 읽어 둔 키로 곧바로
+  // 돌아올 때도 같다. 그때는 캐시에 있는 그 키의 최신 결과를 상태로 옮겨 담는다. 값을 그냥 캐시에서 읽어 보이기만 하면, 다음 읽기가
+  // 실패해 캐시가 실패로 바뀔 때 마지막으로 읽은 값과 실패가 시작된 때를 잃는다. 렌더 도중에 상태를 맞추는 방식이라 담은 뒤 바로
+  // 다시 그려지고, 같은 값이면 더 담지 않는다. 다른 키를 보던 사이에 끝난 읽기도 이 길로 들어오므로, 담아 둔 실패보다 캐시의
+  // 결과가 늦으면 실패를 갱신하고(시작은 그대로) 성공이면 실패를 지운다.
+  const known = failures.get(keyText);
+  if (cached?.key === keyText) {
+    if (cached.ok) {
+      const readBefore = lastReads.get(keyText);
+      if (readBefore === undefined || readBefore.at.getTime() < cached.at.getTime()) {
+        setLasts((current) => new Map(current).set(keyText, { data: cached.data, at: cached.at }));
+      }
+      if (known !== undefined && known.at.getTime() < cached.at.getTime()) {
+        setFailures((current) => without(current, keyText));
+      }
+    } else if (known === undefined || known.at.getTime() < cached.at.getTime()) {
+      setFailures((current) =>
+        new Map(current).set(keyText, {
+          since: current.get(keyText)?.since ?? cached.at,
+          at: cached.at,
+          error: cached.error,
+        }),
+      );
+    }
   }
-  if (latest?.ok === false && failure === null) {
-    setFailure({ since: latest.at, error: latest.error });
-  }
+  const last = lastReads.get(keyText) ?? null;
+  const failure = known ?? null;
   return {
     data: last?.data,
     readAt: last?.at ?? null,
-    failure,
+    failure: failure === null ? null : { since: failure.since, error: failure.error },
     isValidating,
     refresh: () => {
       void mutate();

@@ -7,10 +7,11 @@
  *    서비스 컨테이너가 이미 떠 있다. 주소는 환경 변수 `RAG_TEST_DATABASE_URL` 이고 없으면 compose 의 주소다.
  * 2. 이 e2e 만 쓰는 데이터베이스(`rag_e2e`)를 지우고 새로 만든다. 시험마다 복제해 쓰는 템플릿 데이터베이스와 겹치지 않는다.
  * 3. `rag-engine migrate`, 그리고 표준 입력으로 비밀번호를 준 `rag-engine create-system-admin`.
- * 4. `rag-engine serve`(8000)와 `rag-engine worker`. 임베딩 서버는 띄우지 않는다. `migrate` 는 기본 지식베이스에 임베딩 끝점의
- *    주소만 적고 `serve` 와 `worker` 는 일이 올 때까지 거기 닿지 않는다. 이 장면은 로그인과 화면의 틀만 쓰고 검색도
- *    수집도 부르지 않으므로 스텁이 없다. 주소는 아무 데도 열려 있지 않은 곳(`127.0.0.1:9`)을 가리켜 닿으면 바로 드러난다.
- * 5. 관리자 페이지를 지은 뒤(`next build`. 이미 지어 둔 것은 소스보다 오래됐을 수 있어 매번 짓는다) `next start` 로 띄운다(3000).
+ * 4. 임베딩 서버 스텁(`tests/support/tei_stub_main.py`, 8110)을 띄운다. 올린 문서의 수집과 MCP 검색이 벡터를 얻는 곳이다.
+ *    `migrate` 가 기본 지식베이스에 이 주소를 적는다. 스텁은 임베딩 요청마다 잠깐(`EMBEDDING_DELAY_SECONDS`) 기다려, 올린
+ *    문서가 "대기"나 "수집 중"으로 머무는 시간을 만든다. 리랭커는 두지 않는다(기본 지식베이스는 리랭커 없이 검색한다).
+ * 5. `rag-engine serve`(8000)와 `rag-engine worker`.
+ * 6. 관리자 페이지를 지은 뒤(`next build`. 이미 지어 둔 것은 소스보다 오래됐을 수 있어 매번 짓는다) `next start` 로 띄운다(3000).
  *    `rewrites` 의 대상은 지을 때 굳으므로 서버 주소(`RAG_SERVER_URL`)를 빌드에 준다.
  *
  * 서버와 작업자는 가상 환경의 파이썬을 직접 띄운다(`uv run` 이 끼면 자식이 하나 더 늘어 정리가 어렵다). 정리는 프로세스
@@ -33,6 +34,10 @@ import {
   ADMIN_URL,
   DATABASE_NAME,
   DEFAULT_TEST_DATABASE_URL,
+  EMBEDDING_DELAY_ENV,
+  EMBEDDING_DELAY_SECONDS,
+  EMBEDDING_PORT,
+  EMBEDDING_URL,
   SERVER_PORT,
   SERVER_URL,
   TEST_DATABASE_ENV,
@@ -48,9 +53,6 @@ const DATABASE_SERVER_MS = 180_000;
 const COMMAND_MS = 120_000;
 const KILL_GRACE_MS = 10_000;
 const IS_WINDOWS = process.platform === "win32";
-
-// 어디에도 열려 있지 않은 포트. `migrate` 가 주소만 적고 이 e2e 는 검색과 수집을 부르지 않는다.
-const UNUSED_EMBEDDING_URL = "http://127.0.0.1:9";
 
 // 이 e2e 만의 데이터베이스를 지우고 만드는 파이썬 글. 값은 환경 변수로 받는다(명령줄에 주소를 싣지 않는다).
 const DATABASE_PREAMBLE = [
@@ -125,6 +127,19 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       "e2e 데이터베이스를 만들지 못했다",
     );
     state.databaseCreated = true;
+
+    // 임베딩 스텁이 먼저 서야 한다. `migrate` 가 이 주소를 기본 판에 적고, 서버와 작업자가 일이 올 때 부른다.
+    const embedding = launch(
+      "embedding",
+      interpreter(),
+      ["-m", "tests.support.tei_stub_main", String(EMBEDDING_PORT)],
+      REPO,
+      { ...process.env, PYTHONUTF8: "1", [EMBEDDING_DELAY_ENV]: String(EMBEDDING_DELAY_SECONDS) },
+    );
+    launched.push(embedding);
+    await until(embedding, "임베딩 서버 스텁이 서지 않았다", async () =>
+      (await answers(`${EMBEDDING_URL}/info`)) ? true : null,
+    );
 
     const dataDir = join(work, "data");
     mkdirSync(dataDir);
@@ -229,7 +244,7 @@ function serverEnv(databaseUrl: string, dataDir: string, sourcesDir: string): No
     RAG_DATA_DIR: dataDir,
     RAG_SOURCES_DIR: sourcesDir,
     RAG_ALLOWED_HOSTS: "127.0.0.1",
-    RAG_DEFAULT_EMBEDDING_URL: UNUSED_EMBEDDING_URL,
+    RAG_DEFAULT_EMBEDDING_URL: EMBEDDING_URL,
   };
 }
 
@@ -302,7 +317,7 @@ function redact(text: string, databaseUrl?: string): string {
 
 /** 서버와 관리자 페이지의 포트가 비어 있어야 한다. 남은 프로세스가 가로채면 다른 것을 시험하게 된다. */
 async function requireFreePorts(): Promise<void> {
-  for (const port of [SERVER_PORT, ADMIN_PORT]) {
+  for (const port of [SERVER_PORT, ADMIN_PORT, EMBEDDING_PORT]) {
     if (await accepts(port)) {
       throw new Error(
         `포트 ${String(port)} 를 이미 다른 프로세스가 쓰고 있다. 남은 rag-engine 이나 next 프로세스를 먼저 닫는다`,

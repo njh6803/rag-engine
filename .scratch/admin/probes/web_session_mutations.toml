@@ -233,8 +233,8 @@ expect_output = ["to deeply equal 2026-12-02T"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''since: current?.since ?? outcome.at, error'''
-new = '''since: outcome.at, error'''
+old = '''            since: current.get(outcome.key)?.since ?? outcome.at,'''
+new = '''            since: outcome.at,'''
 
 [[mutation]]
 name = "도는 것이 있을 때와 없을 때의 간격을 맞바꾼다"
@@ -257,7 +257,7 @@ expect_output = ["expected { …(2) } to be null"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''        setFailure(null);'''
+old = '''        setFailures((current) => without(current, outcome.key));'''
 new = ''''''
 
 [[mutation]]
@@ -269,7 +269,7 @@ expect_output = ["expected null not to be null"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''    return { ok: false, error, at: new Date() };'''
+old = '''    return { ok: false, key, at: new Date(), error };'''
 new = '''    throw error;'''
 
 # ---- 셀프 리뷰가 낸 고침(rule.ts, usePolledRead.ts, useLogIn, openapi_problems.py) ----

@@ -8,6 +8,20 @@
 @source "../components";
 
 /*
+ * 문서 화면의 치수. 부품 패키지의 디자인 토큰 CSS 는 간격을 닫힌 눈금으로 두어 `min-w-40` 같은 숫자 폭에 규칙이 없다
+ * (Storybook 의 클래스 판정이 막는다). 거르기 줄의 칸 폭과 지우는 법 안내의 폭을 이름 붙은 치수로 더한다. 값은 보드
+ * `doc-list` 의 칸 폭에 맞춘 어림이다.
+ */
+@theme {
+  --spacing-select-min: 160px;
+  --spacing-search-min: 240px;
+  --spacing-search-max: 320px;
+  --spacing-guide-max: 240px;
+  /* 문서 표의 최소 폭. 이보다 좁은 화면에서는 표가 찌그러지지 않고 감싼 칸 안에서 가로로 밀린다. */
+  --spacing-table-min: 720px;
+}
+
+/*
  * 그려 둔 보드(`.scratch/admin/design/`)는 버튼과 입력 칸, 메뉴 항목, 탭 아래에 2px 를 더 둔다(글자가 칸 한가운데로
  * 보이게 하는 어림). 부품 패키지는 복사본이라 고치지 않고 앱의 CSS 에서만 더한다.
  */

@@ -17,6 +17,7 @@
 import "@rag-engine/ui/fonts.css";
 import type { ReactNode } from "react";
 import { describeFailure } from "../../api/failure";
+import type { Me } from "../../api/session";
 import { useLogOut, useMe } from "../../hooks/queries/session";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -27,7 +28,11 @@ import { AdminFrame } from "../templates/AdminFrame";
 interface AdminScreenProps {
   /** 지금 화면이 든 탐색 항목. 어느 항목에도 들지 않는 화면이면 null 이다. */
   readonly current: Section | null;
-  readonly children: ReactNode;
+  /**
+   * 본문. 계정의 값(올릴 수 있는 파일의 상한 같은 것)이 필요한 화면은 함수를 넘긴다. 함수는 계정을 읽은 뒤에만 불리고, 읽는
+   * 동안과 읽지 못한 채일 때는 불리지 않는다.
+   */
+  readonly children: ReactNode | ((me: Me) => ReactNode);
 }
 
 export function AdminScreen({ current, children }: AdminScreenProps) {
@@ -69,7 +74,7 @@ export function AdminScreen({ current, children }: AdminScreenProps) {
       {me.failure === null ? null : (
         <ReadFailureAlert since={me.failure.since} readAt={me.readAt} error={me.failure.error} />
       )}
-      {children}
+      {typeof children === "function" ? children(me.data) : children}
     </AdminFrame>
   );
 }

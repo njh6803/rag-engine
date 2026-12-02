@@ -8,6 +8,20 @@ export const ADMIN_URL = `http://127.0.0.1:${String(ADMIN_PORT)}`;
 export const SERVER_URL = `http://127.0.0.1:${String(SERVER_PORT)}`;
 
 /**
+ * 임베딩 서버 자리에 세우는 스텁(`tests/support/tei_stub_main.py`)의 포트. 수집이 끝나려면 조각마다 벡터가 필요하고,
+ * 검색은 질문의 벡터가 필요하다. 진짜 모델은 쓰지 않는다(admin 명세 "CI와 커밋 훅").
+ */
+export const EMBEDDING_PORT = 8110;
+export const EMBEDDING_URL = `http://127.0.0.1:${String(EMBEDDING_PORT)}`;
+
+/**
+ * 스텁이 임베딩 요청마다 기다리는 시간(초). 올린 문서가 "대기"나 "수집 중"으로 보이는 시간을 만들어, 시험이 상태가 성공으로
+ * 바뀌는 것을 놓치지 않고 보게 한다. 환경 변수로 스텁에 넘긴다.
+ */
+export const EMBEDDING_DELAY_SECONDS = 2;
+export const EMBEDDING_DELAY_ENV = "TEI_STUB_EMBED_DELAY_SECONDS";
+
+/**
  * 이 e2e 만 쓰는 데이터베이스의 이름. 시험이 템플릿 데이터베이스에서 복제해 쓰는 것들과 겹치지 않는다. 준비가 매
  * 실행의 처음에 지우고 새로 만들고, 끝에 지운다.
  */

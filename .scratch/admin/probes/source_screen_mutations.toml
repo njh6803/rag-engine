@@ -112,8 +112,8 @@ expect_output = ["expected undefined to deeply equal { running: false, label: '�
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''  if (latest?.ok === true && (last === null || last.at.getTime() < latest.at.getTime())) {'''
-new = '''  if (latest?.ok === true && last === null && latest === undefined) {'''
+old = '''      if (readBefore === undefined || readBefore.at.getTime() < cached.at.getTime()) {'''
+new = '''      if (readBefore === undefined && cached === undefined) {'''
 
 [[mutation]]
 name = "다시 선 훅이 캐시에 있는 실패를 쓰지 않는다"
@@ -124,8 +124,8 @@ expect_output = ["expected undefined to deeply equal Error: 끊김"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''  if (latest?.ok === false && failure === null) {'''
-new = '''  if (latest?.ok === false && failure === null && latest === undefined) {'''
+old = '''    } else if (known === undefined || known.at.getTime() < cached.at.getTime()) {'''
+new = '''    } else if (cached === undefined) {'''
 
 [[mutation]]
 name = "다시 선 훅이 캐시에 있는 실패의 시작을 되살린 때가 아니라 지금으로 바꾼다"
@@ -136,8 +136,8 @@ expect_output = ["AssertionError: expected 2026-12-02T"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''    setFailure({ since: latest.at, error: latest.error });'''
-new = '''    setFailure({ since: new Date(), error: latest.error });'''
+old = '''          since: current.get(keyText)?.since ?? cached.at,'''
+new = '''          since: new Date(),'''
 
 [[mutation]]
 name = "취소 확인 때 창을 연 뒤 새로 읽은 동기화를 취소한다"
