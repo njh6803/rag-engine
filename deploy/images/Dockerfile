@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # 검색 서버와 작업자의 이미지(ADR 0020, .scratch/release-image/spec.md "이미지의 구성"). 두 이미지는 내용물이 같고
 # 시작 명령만 다르다. 빌드 컨텍스트는 저장소 루트이고 들일 파일은 같은 폴더의 Dockerfile.dockerignore 가 고른다.
-# 보통은 같은 폴더의 docker-bake.hcl 이 두 이미지를 한 번에 짓는다(VERSION 변수가 APP_VERSION 으로 넘어간다).
+# 보통은 같은 폴더의 docker-bake.hcl 이 이 파일의 두 이미지와 관리자 페이지 이미지(admin.Dockerfile)를 한 번에 짓는다
+# (VERSION 변수가 APP_VERSION 으로 넘어간다).
 # 한 이미지만 손으로 지을 때:
 #
 #   docker build -f deploy/images/Dockerfile --target server \
