@@ -9,7 +9,7 @@
 # Dockerfile(admin.Dockerfile)이 짓는다. 이미지마다의 빌드 인자는 각 Dockerfile 머리 주석이 원천이다. CI 의 image 잡이
 # 모든 PR 에서 이 파일로 짓고(APP_VERSION 은 저장소의 0.0.0 과 다른 0.0.1-rc.1), 릴리스 워크플로(release-image 08)가 같은
 # 파일을 변수만 바꿔 부른다. 단독 compose 시험(tests/standalone)이 이미지를 직접 짓는 길도 포함해 모두 대상을 주지 않아 아래
-default 묶음을 짓는다. 이미지를 더하면 그 묶음의 targets 에도 넣는다.
+# default 묶음을 짓는다. 이미지를 더하면 그 묶음의 targets 에도 넣는다.
 # 빠지면 PR 에서도 릴리스에서도 지어지지 않는다.
 #
 # 이름은 둘이다. 짓기 대상 이름(server, worker, admin)은 코드의 이름이고 Dockerfile 단계와 compose 서비스가 따른다.

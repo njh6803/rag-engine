@@ -33,7 +33,7 @@
 
 ## 회고
 
-후보 여섯 가운데 승인 둘, 기각 넷, 넘김 0이다. 만료할 항목은 없었다(`tools/queue_open_rows.py`). 둘 다 이 세션에서 반영하지 않고 대기열에 뒀다.
+후보 일곱 가운데 승인 둘, 기각 다섯, 넘김 0이다. 만료할 항목은 없었다(`tools/queue_open_rows.py`). 둘 다 이 세션에서 반영하지 않고 대기열에 뒀다.
 
 승인:
 
@@ -45,7 +45,8 @@
 - 앱 분류기가 임시 `web/.env`를 만드는 명령을 막은 일: 이미 있는 가드가 그 자리에서 막았다. 우회하지 않고 재현을 건너뛰었다.
 - 워크트리 가드가 `.github/workflows` 경로와 git이 든 복합 명령을 거부한 일: 이미 있는 가드가 알렸고 Edit와 단순 명령으로 갈음했다.
 - 셀프 리뷰가 `.dockerignore`의 `.env` 누출과 `grep -E`의 여러 줄 우회, 빠진 시험 셋을 잡은 일: 리뷰가 제 몫을 했고, 이 PR 안에서 시험으로 올려 고쳤다(`…web의_env_파일을_짓기_문맥에서_뺀다` 외 둘).
-- `tests/tools` 전체 실행의 오류 하나(`test_search_eval_compare_records`의 임베딩 기록 해시 시험): 이 변경이 닿지 않는 자리라 까닭을 모른 채 사건으로 세지 않는다. 다시 돌려 본 결과는 "검사" 절에 적는다.
+- `tests/tools` 전체 실행의 오류(`test_search_eval_compare_records`의 시험 다섯): 이 변경이 닿지 않는 자리다. 테스트 PostgreSQL이 없어(`RAG_TEST_DATABASE_URL`) 설정 단계에서 난 것이고, 검사 러너는 그 DB를 띄워 지나갔다. 환경 부재를 알리는 기존 문구가 그 자리에서 알렸다.
+- PR 직전 리뷰가 낸 `docker-bake.hcl`의 `#` 빠짐(Critical): 이 PR 안에서 고쳤고 그 줄 자체를 막는 시험을 더했다(변이 짝 포함). 줄을 다시 감다 생긴 한 번의 실수라 사건 하나일 뿐이고, 같은 실수의 회차를 세는 열린 항목이 없어 대기열에는 올리지 않는다. 시험을 더한 것이 곧 검사로의 반영이다.
 
 ## 다음
 
@@ -81,3 +82,17 @@
 - 표준 축 Shotgun Surgery와 Repeated Switches, 이미지 목록이 `IMAGES`, bake의 `default.targets`, `release.yml`의 반복문 셋에 흩어졌다. 시험이 그 여섯 자리를 문자열로 지킨다(이 티켓의 단언). 워크플로 YAML에서 목록을 읽게 바꾸는 것은 이 티켓의 범위가 아니다.
 
 다시 돌린 명령: 아래 "검사"에 적는다.
+
+## PR 직전 리뷰
+
+CodeRabbit CLI 0.7.5(`--base origin/dev`, 좌석 `not assigned`인데 `review_completed`로 끝났다)가 넷을 냈다. 유효 1, 오탐 3이다.
+
+고친 것:
+
+- Critical, `deploy/images/docker-bake.hcl` 12번째 줄의 `#`이 빠져 있었다. 셀프 리뷰 반영으로 머리 주석을 다시 감싸다 생긴 것이고, 그 줄이 HCL 코드로 읽혀 `docker buildx bake`가 파일 전체를 읽지 못한다. 앞서 `bake`로 셋을 지은 것은 이 재감기 전이었고, 재감기 뒤에는 다시 짓지 않았다. 검사 러너와 커밋 훅도 이를 놓쳤다(시험이 `tags`만 정규식으로 읽는다). `#`을 되돌려 `docker buildx bake --print`가 파싱되는 것을 봤다. 같은 일을 막으려 "머리에서 첫 블록 앞의 줄은 비었거나 `#`으로 시작한다"를 보는 시험(`test_이_저장소의_짓기_목록_머리는_주석_줄로만_이루어진다`)과 그 변이 짝을 더했다. 줄 하나를 되돌려 빨강, 원복해 초록을 봤다.
+
+남긴 것과 이유:
+
+- 오탐 셋(`release.yml`의 `repository admin`, `--grype admin=`, `verify-files`가 세 이미지를 받는지): `tools/release_ci.py`의 `IMAGES`와 `tools/release.py`의 이름 처리, `verify-files`가 `IMAGES`를 도는 것으로 이미 덮여 있다.
+
+다시 돌린 명령: `uv run pytest tests/tools/test_release_ci.py tests/tools/test_release_workflow.py` 86개 초록, `uv run ruff check .`, `uv run ruff format --check .` 초록. 전체는 커밋 훅이 돈다.

@@ -443,6 +443,34 @@ def test_짓기_목록은_이미지마다_저장소_이름_하나를_정한다()
     }
 
 
+def _머리_주석에_섞인_코드_줄(text: str) -> list[str]:
+    """첫 블록(variable, group, target) 앞에서 비어 있지도 `#`로 시작하지도 않는 줄을 낸다."""
+    block = re.compile(r"^(variable|group|target)\b")
+    found: list[str] = []
+    for line in text.splitlines():
+        if block.match(line):
+            break
+        if line.strip() and not line.startswith("#"):
+            found.append(line)
+    return found
+
+
+def test_이_저장소의_짓기_목록_머리는_주석_줄로만_이루어진다() -> None:
+    # 줄을 다시 감싸다 `#`이 빠진 줄은 HCL 코드로 읽혀 파일 전체의 파싱을 깨고(docker buildx bake 가
+    # 실패한다), 위의 정규식 시험은 `tags` 만 읽어 그것을 놓친다.
+    text = BAKE.read_text("utf-8")
+    assert re.search(r"^group\b", text, re.MULTILINE), (
+        "블록을 찾지 못했다. 이 시험이 아무것도 훑지 않는다"
+    )
+    assert _머리_주석에_섞인_코드_줄(text) == []
+
+
+def test_짓기_목록_머리에_샵이_빠진_줄이_있으면_잡는다() -> None:
+    sample = '# 설명\ndefault 묶음을 짓는다.\n\ngroup "default" {\n}\n'
+    assert _머리_주석에_섞인_코드_줄(sample) == ["default 묶음을 짓는다."]
+    assert _머리_주석에_섞인_코드_줄('# 설명\n\ngroup "default" {\n}\n') == []
+
+
 def test_짓기_목록의_태그가_없는_바탕_대상은_건너뛴다() -> None:
     assert bake_repositories(_BAKE_SAMPLE) == {"one": "rag-engine-one"}
 
