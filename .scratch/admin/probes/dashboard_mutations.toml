@@ -83,7 +83,7 @@ new = '''tables.search_timings.c.searched_at <= cutoff'''
 name = "정리 작업이 데이터베이스의 일시 오류를 일시 실패로 올리지 않는다"
 tests = ["tests/adapters/test_search_timing_store.py"]
 expect = "red"
-expect_output = ["sqlalchemy.exc.OperationalError: (psycopg.errors.ConnectionTimeout)"]
+expect_output = ["sqlalchemy.exc.OperationalError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/search_timing_store.py"

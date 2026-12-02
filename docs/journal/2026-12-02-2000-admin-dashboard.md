@@ -95,6 +95,19 @@ PR #144의 머리 `1212054`에서 모든 검사가 초록이었고, CodeRabbit�
 
 검사(이 회차 뒤): `ruff check`, `ruff format --check`, `pyright`(0 errors), `lint-imports`(2 kept)가 초록이고 `pnpm -C web verify`는 941개가 통과한다. 변이 표 전체를 다시 돌려 열여덟이 모두 기대대로 빨강이다(표지도 맞았다).
 
+### 둘째 회차(머리 `bf1a218`)
+
+모든 검사가 초록이었다. CodeRabbit이 Minor 하나를, claude-review가 Minor 셋과 Nit 둘을 냈다. 둘째 회차부터는 Critical·Major만 고치는 규칙이라 Critical·Major가 없는 이 회차는 하나만 고쳤다.
+
+고친 것:
+- **Minor(CodeRabbit), 일시 오류 변이의 표지가 연결이 즉시 거절되는 환경에서 맞지 않는다**(`dashboard_mutations.toml` 7번). 표지에 든 `psycopg.errors.ConnectionTimeout`은 이 PC처럼 거절이 기한까지 걸리는 환경의 출력이다. 두 길에 공통인 `sqlalchemy.exc.OperationalError`만 남겼다. 한 줄이라 일지를 푸시하는 커밋에 함께 실었다.
+
+남긴 것과 이유:
+- **Minor(claude-review), 검색을 부르는 곳이 `_rank`의 리랭커 호출 조건을 `reranked`로 되풀이한다**(`app/search.py`). 한쪽만 바뀌면 어긋날 수 있다는 지적은 맞다. 지금은 두 조건이 한 함수 안 두 줄이고 시험(`test_리랭커가_있어도_후보가_없어_부르지_않았으면_리랭커_칸이_빈다`)과 변이 3번이 어긋남을 잡는다. `_rank`가 부른 여부를 돌려주게 하면 반환 모양이 바뀌어 다른 호출부도 건드린다.
+- **Minor, `_pending_writes`와 `login_clock` 이름**: 첫 회차의 판단과 같다(앞 절).
+- **Nit, `count_version_chunks`의 설명 "삭제 보관함의 조각은 세지 않는다"가 구현과 어긋난다는 지적: 맞지 않다.** 삭제 보관함은 `archived_chunks` 표이고 `chunks`와 다르다. 구현은 `chunks`만 세므로 설명이 맞다(`tables.py` 232줄, `vector_index.py` 13줄). 지적이 걱정한 것은 지운 원천의 조각이 보관함으로 옮겨지기 전의 길이고, 그 길은 첫 셀프 리뷰의 남긴 것 1번에 적었다.
+- **Nit, `CleanupCounts.search_timings_deleted`만 기본값 0**: 판단 항목이고 동작이 어긋나지 않는다(셀프 리뷰의 남긴 것 3번과 같다).
+
 ## 회고
 
 후보 4건을 냈다. 승인 1, 기각 3, 넘김 0이다.
