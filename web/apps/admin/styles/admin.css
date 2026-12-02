@@ -17,6 +17,12 @@
   --spacing-search-min: 240px;
   --spacing-search-max: 320px;
   --spacing-guide-max: 240px;
+  /* 일정 고르기의 틀 이름 칸. 이름이 달라도 고르는 칸의 시작이 한 줄로 서게 한다. */
+  --spacing-label-min: 120px;
+  /* 원천 만들기와 설정 화면의 양식 폭. 그려 둔 보드가 640px 이다. */
+  --spacing-form-max: 640px;
+  /* 폴더 고르기에서 폴더 목록이 길어질 때 안에서 밀리는 높이. */
+  --spacing-folder-list-max: 320px;
   /* 문서 표의 최소 폭. 이보다 좁은 화면에서는 표가 찌그러지지 않고 감싼 칸 안에서 가로로 밀린다. */
   --spacing-table-min: 720px;
 }
