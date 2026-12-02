@@ -1,7 +1,8 @@
 // 원천 화면 시험의 가짜 서버(MSW 처리기). 시험이 서버의 응답을 값으로 정하고, 화면이 보낸 요청을 `calls` 에 남겨 본다. 읽기 응답과
-// 본문이 있는 쓰기 응답(일시 중지, 다시 시작, 취소)의 본문은 생성 타입의 값이라 계약이 바뀌면 컴파일에서 깨진다. 본문이 없는
-// 쓰기 응답(동기화 시작, 지우기, 복구는 202)은 계약이 본문을 적지 않아 빈 본문이다.
+// 쓰기 응답(일시 중지, 다시 시작, 취소, 동기화 시작, 지우기, 복구)의 본문은 모두 생성 타입의 값이라 계약이 바뀌면 컴파일에서
+// 깨진다.
 
+import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
 import type { Source, SyncRecord } from "../api/sources";
 import { api, network, problem } from "./network";
@@ -29,6 +30,18 @@ interface Served {
   /** 동기화 기록. 같은 방식으로 차례대로 돌려준다. */
   readonly records?: readonly (readonly SyncRecord[])[];
 }
+
+const JOB_ID = "0198f2c0-0000-7000-8000-000000000001";
+
+const SYNC_REQUESTED: components["schemas"]["SyncRequestedResponse"] = {
+  sync_record_id: "0198f2c0-0000-7000-8000-000000000002",
+  job_id: JOB_ID,
+};
+const SOURCE_DELETION: components["schemas"]["SourceDeletionResponse"] = { job_id: JOB_ID };
+const SOURCE_RESTORATION: components["schemas"]["SourceRestorationResponse"] = {
+  job_id: JOB_ID,
+  connection_check: null,
+};
 
 function nth<T>(items: readonly T[], at: number): T | undefined {
   return items[Math.min(at, items.length - 1)];
@@ -64,7 +77,7 @@ export function serveSources(served: Served): SourceServer {
         path: new URL(request.url).pathname,
         body: await request.json(),
       });
-      return HttpResponse.json({}, { status: 202 });
+      return HttpResponse.json(SYNC_REQUESTED, { status: 202 });
     }),
     http.post(api("/admin/sources/:name/pause"), ({ request }) => {
       calls.push({ method: "POST", path: new URL(request.url).pathname, body: null });
@@ -76,7 +89,7 @@ export function serveSources(served: Served): SourceServer {
     }),
     http.post(api("/admin/sources/:name/restore"), ({ request }) => {
       calls.push({ method: "POST", path: new URL(request.url).pathname, body: null });
-      return new Response(null, { status: 202 });
+      return HttpResponse.json(SOURCE_RESTORATION, { status: 202 });
     }),
     http.post(api("/admin/sources/:name/sync-records/:id/cancel"), ({ request }) => {
       calls.push({ method: "POST", path: new URL(request.url).pathname, body: null });
@@ -84,7 +97,7 @@ export function serveSources(served: Served): SourceServer {
     }),
     http.delete(api("/admin/sources/:name"), ({ request }) => {
       calls.push({ method: "DELETE", path: new URL(request.url).pathname, body: null });
-      return new Response(null, { status: 202 });
+      return HttpResponse.json(SOURCE_DELETION, { status: 202 });
     }),
   );
   return { calls, reads: () => reads };

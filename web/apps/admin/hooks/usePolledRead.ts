@@ -78,14 +78,18 @@ export function usePolledRead<T>(
     },
   });
   // 화면을 옮기면 훅이 새로 서는데, 방금 읽은 것과 같은 읽기는 SWR 이 합쳐 `onSuccess` 를 다시 부르지 않는다. 그때는 캐시에 있는
-  // 최신 결과가 값이다. 상태에 이미 값이 있으면 상태가 앞선다(이 훅이 읽은 것을 `onSuccess` 가 먼저 담는다).
-  const shown = last ?? (latest?.ok === true ? { data: latest.data, at: latest.at } : null);
-  const shownFailure =
-    failure ?? (latest?.ok === false ? { since: latest.at, error: latest.error } : null);
+  // 최신 결과를 상태로 옮겨 담는다. 값을 그냥 캐시에서 읽어 보이기만 하면, 다음 읽기가 실패해 캐시가 실패로 바뀔 때 마지막으로
+  // 읽은 값과 실패가 시작된 때를 잃는다. 렌더 도중에 상태를 맞추는 방식이라 담은 뒤 바로 다시 그려지고, 같은 값이면 더 담지 않는다.
+  if (latest?.ok === true && (last === null || last.at.getTime() < latest.at.getTime())) {
+    setLast({ data: latest.data, at: latest.at });
+  }
+  if (latest?.ok === false && failure === null) {
+    setFailure({ since: latest.at, error: latest.error });
+  }
   return {
-    data: shown?.data,
-    readAt: shown?.at ?? null,
-    failure: shownFailure,
+    data: last?.data,
+    readAt: last?.at ?? null,
+    failure,
     isValidating,
     refresh: () => {
       void mutate();

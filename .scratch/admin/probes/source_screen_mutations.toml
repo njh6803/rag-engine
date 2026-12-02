@@ -112,8 +112,8 @@ expect_output = ["expected undefined to deeply equal { running: false, label: '�
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''  const shown = last ?? (latest?.ok === true ? { data: latest.data, at: latest.at } : null);'''
-new = '''  const shown = last;'''
+old = '''  if (latest?.ok === true && (last === null || last.at.getTime() < latest.at.getTime())) {'''
+new = '''  if (latest?.ok === true && last === null && latest === undefined) {'''
 
 [[mutation]]
 name = "다시 선 훅이 캐시에 있는 실패를 쓰지 않는다"
@@ -124,8 +124,20 @@ expect_output = ["expected undefined to deeply equal Error: 끊김"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''    failure ?? (latest?.ok === false ? { since: latest.at, error: latest.error } : null);'''
-new = '''    failure;'''
+old = '''  if (latest?.ok === false && failure === null) {'''
+new = '''  if (latest?.ok === false && failure === null && latest === undefined) {'''
+
+[[mutation]]
+name = "다시 선 훅이 캐시에 있는 실패의 시작을 되살린 때가 아니라 지금으로 바꾼다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["AssertionError: expected 2026-12-02T"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''    setFailure({ since: latest.at, error: latest.error });'''
+new = '''    setFailure({ since: new Date(), error: latest.error });'''
 
 [[mutation]]
 name = "취소 확인 때 창을 연 뒤 새로 읽은 동기화를 취소한다"

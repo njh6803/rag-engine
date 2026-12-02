@@ -122,6 +122,50 @@ describe("화면을 옮겨 다시 서는 훅", () => {
     expect(second.result.current.failure?.error).toEqual(new Error("끊김"));
     expect(second.result.current.data).toBeUndefined();
   });
+
+  test("캐시에서 되살린 값은 다시 선 뒤 첫 읽기가 실패해도 지워지지 않는다", async () => {
+    const cache = new Map();
+    const read = reads(IDLE, new Error("끊김"));
+    const shared = ({ children }: { readonly children: ReactNode }) => (
+      <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig>
+    );
+    const first = renderHook(() => usePolledRead(["test"], read), { wrapper: shared });
+    await elapse(0);
+    first.unmount();
+
+    await elapse(500);
+    const second = renderHook(() => usePolledRead(["test"], read), { wrapper: shared });
+    await elapse(0);
+    await elapse(SLOW_INTERVAL_MS);
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(second.result.current.data).toEqual(IDLE);
+    expect(second.result.current.failure).not.toBeNull();
+  });
+
+  test("캐시에서 되살린 실패가 이어지면 실패가 시작된 때는 되살린 때 그대로다", async () => {
+    const cache = new Map();
+    const read = reads(new Error("첫 실패"), new Error("다음 실패"));
+    const shared = ({ children }: { readonly children: ReactNode }) => (
+      <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig>
+    );
+    const first = renderHook(() => usePolledRead(["test"], read), { wrapper: shared });
+    await elapse(0);
+    first.unmount();
+
+    await elapse(500);
+    const second = renderHook(() => usePolledRead(["test"], read), { wrapper: shared });
+    await elapse(0);
+    const since = second.result.current.failure?.since;
+    expect(since).toEqual(new Date(2026, 11, 2, 19, 38, 10));
+
+    await elapse(SLOW_INTERVAL_MS);
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(second.result.current.failure?.since).toEqual(since);
+    const error = second.result.current.failure?.error;
+    expect(error instanceof Error && error.message).toBe("다음 실패");
+  });
 });
 
 describe("다시 읽는 간격", () => {
