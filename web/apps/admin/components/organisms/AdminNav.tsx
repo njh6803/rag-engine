@@ -4,7 +4,7 @@
 import { NavGlyph, NavItem } from "../molecules/NavItem";
 
 /** 탐색이 가리키는 화면. */
-export type Section = "dashboard" | "sources" | "documents";
+export type Section = "dashboard" | "sources" | "documents" | "accounts";
 
 const SOURCES_ICON = (
   <NavGlyph>
@@ -38,12 +38,24 @@ const DOCUMENTS_ICON = (
   </NavGlyph>
 );
 
+// 계정 줄의 아이콘은 보드 cmp-nav 의 사람 모양(lucide `users`)이다.
+const ACCOUNTS_ICON = (
+  <NavGlyph>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" vectorEffect="non-scaling-stroke" />
+    <circle cx="9" cy="7" r="4" vectorEffect="non-scaling-stroke" />
+    <path d="M22 21v-2a4 4 0 0 0-3-3.87" vectorEffect="non-scaling-stroke" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
 interface AdminNavProps {
   /** 지금 화면이 든 탐색 항목. 어느 항목에도 들지 않는 화면이면 null 이다. */
   readonly current: Section | null;
+  /** 계정 줄을 보이는가. 계정을 다룰 수 있는 시스템 관리자에게만 참이다(관리자의 탐색에는 이 줄이 없다). */
+  readonly showAccounts?: boolean;
 }
 
-export function AdminNav({ current }: AdminNavProps) {
+export function AdminNav({ current, showAccounts = false }: AdminNavProps) {
   return (
     <>
       <NavItem href="/" icon={DASHBOARD_ICON} current={current === "dashboard"}>
@@ -55,6 +67,11 @@ export function AdminNav({ current }: AdminNavProps) {
       <NavItem href="/documents" icon={DOCUMENTS_ICON} current={current === "documents"}>
         문서
       </NavItem>
+      {showAccounts ? (
+        <NavItem href="/accounts" icon={ACCOUNTS_ICON} current={current === "accounts"}>
+          계정
+        </NavItem>
+      ) : null}
     </>
   );
 }

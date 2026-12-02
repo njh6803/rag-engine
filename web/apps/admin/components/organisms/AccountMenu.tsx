@@ -3,13 +3,14 @@
 // 오른쪽에 이름만 든 단추가 서고 메뉴가 아래로 열리며, 단계는 메뉴 맨 위에 보인다. 두 벌을 그리지 않고 같은 요소의 배치만
 // 바꾼다(AdminFrame 의 머리 주석과 같은 까닭).
 //
-// 메뉴의 항목은 "로그아웃"이다(비밀번호를 바꾸는 항목은 그 화면을 짓는 티켓이 더한다). 로그아웃은 요청을 처리기로 받는다
+// 메뉴의 항목은 "비밀번호 바꾸기"(내 비밀번호 화면 `/password` 로 가는 링크. 글은 보드 cmp-account 를 따른다)와 "로그아웃"이다. 로그아웃은 요청을 처리기로 받는다
 // (organisms 는 서버 요청을 props 로 받은 처리기로만 일으킨다). 쿠키를 지우는 응답을 받지 못했으면 `failed` 가 참이고, 메뉴를
 // 닫지 않은 채 그 자리에 알린다. 성공하면 화면이 로그인 화면으로 옮겨 가므로 이 부품이 따로 할 일이 없다. 요청이 가는 동안
 // 로그아웃 항목은 `disabled` 가 아니라 `aria-busy` 와 `aria-disabled` 다(불러오는 중이라 포커스가 남는다).
 //
 // 키보드는 메뉴 단추 패턴을 따른다(`hooks/usePopupMenu`). 눌러 열면 첫 항목에 포커스가 가고, Esc 는 닫으며 계정 단추로 돌아온다.
 import { Icon } from "@rag-engine/ui";
+import Link from "next/link";
 import { useId } from "react";
 import type { Me } from "../../api/session";
 import { usePopupMenu } from "../../hooks/usePopupMenu";
@@ -73,6 +74,10 @@ export function AccountMenu({
               <span className="text-small text-text-muted">{TIER_LABEL[tier]}</span>
             </div>
             <div role="separator" className="my-1 border-t border-border wide:hidden" />
+            <Link href="/password" role="menuitem" tabIndex={-1} className={ITEM}>
+              <Icon name="lock" size="16" />
+              비밀번호 바꾸기
+            </Link>
             <button
               type="button"
               role="menuitem"

@@ -38,7 +38,8 @@ interface AdminScreenProps {
 export function AdminScreen({ current, children }: AdminScreenProps) {
   const me = useMe();
   const logOut = useLogOut();
-  const nav = <AdminNav current={current} />;
+  // 계정 줄은 계정을 다룰 수 있는 시스템 관리자의 탐색에만 선다. 계정을 읽기 전에는 보이지 않는다.
+  const nav = <AdminNav current={current} showAccounts={me.data?.tier === "system_admin"} />;
 
   if (me.data === undefined) {
     if (me.failure === null) {
