@@ -112,7 +112,11 @@ expect_output = ["expected undefined to deeply equal { running: false, label: 'í
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''      if (readBefore === undefined || readBefore.at.getTime() < cached.at.getTime()) {'''
+old = '''      if (
+        readBefore === undefined ||
+        readBefore.at.getTime() < cached.at.getTime() ||
+        (readBefore.at.getTime() === cached.at.getTime() && readBefore.data !== cached.data)
+      ) {'''
 new = '''      if (readBefore === undefined && cached === undefined) {'''
 
 [[mutation]]
