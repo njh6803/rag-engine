@@ -1,0 +1,87 @@
+// 대시보드의 본문(admin 명세 "화면", 그려 둔 보드 dash, dash-empty, dash-m). 숫자 카드, 원천 표, 색인 칸이 위에서 아래로 선다.
+// 문서가 하나도 없는 첫 설치에서는 숫자와 표 대신 시작 안내 한 장만 선다. 집계를 아직 읽지 못했으면(`dashboard` 가 null) 읽는
+// 중이거나(`reading`) 읽지 못한 채다. 읽지 못한 알림은 화면(pages)이 그리므로 이 부품은 읽는 중 표시만 그린다. 원천 표와 색인
+// 칸은 각자 읽은 값이 있을 때만 선다.
+import { Card, Progress } from "@rag-engine/ui";
+import Link from "next/link";
+import type { Dashboard, KnowledgeBase } from "../../api/dashboard";
+import type { Source } from "../../api/sources";
+import { hasNoDocuments, shownSources } from "../../format/dashboard";
+import { DashboardIndex } from "./DashboardIndex";
+import { DashboardNumbers } from "./DashboardNumbers";
+import { DashboardSources } from "./DashboardSources";
+
+// 누르는 곳이 화면 이동이라 버튼이 아니라 링크로 두고 버튼과 같은 모양을 입힌다(`Button` 의 클래스와 같다).
+const LINK_BUTTON =
+  "inline-flex h-control items-center justify-center whitespace-nowrap rounded-m border px-3 text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+interface DashboardViewProps {
+  /** 읽은 집계. 아직 읽지 못했으면 null 이다. */
+  readonly dashboard: Dashboard | null;
+  /** 읽은 원천들(지운 원천도 든다). 아직 읽지 못했으면 null 이다. */
+  readonly sources: readonly Source[] | null;
+  /** 읽은 지식베이스들. 아직 읽지 못했으면 null 이다. */
+  readonly knowledgeBases: readonly KnowledgeBase[] | null;
+  /** 첫 읽기가 가는 중이다. */
+  readonly reading: boolean;
+  /** 마지막으로 읽은 때. 돌고 있는 동기화가 몇 분째인지 세는 기준이다. */
+  readonly now: Date;
+}
+
+function FirstRun() {
+  return (
+    <Card padding="4">
+      <div className="flex flex-col items-start gap-3 py-4">
+        <p className="text-body text-text-muted">
+          아직 문서가 없습니다. 파일을 올리거나 원천을 만드세요.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/documents"
+            className={`${LINK_BUTTON} border-transparent bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-active`}
+          >
+            파일 올리기
+          </Link>
+          <Link
+            href="/sources"
+            className={`${LINK_BUTTON} border-border bg-transparent text-text hover:bg-bg-hover active:bg-bg-active`}
+          >
+            원천 보기
+          </Link>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+export function DashboardView({
+  dashboard,
+  sources,
+  knowledgeBases,
+  reading,
+  now,
+}: DashboardViewProps) {
+  if (dashboard === null) {
+    return reading ? <Progress value={null} label="대시보드를 읽는 중" /> : null;
+  }
+  if (hasNoDocuments(dashboard)) {
+    return <FirstRun />;
+  }
+  return (
+    <>
+      <DashboardNumbers dashboard={dashboard} />
+      <div className="grid items-start gap-6 wide:grid-cols-3">
+        {sources === null ? null : (
+          <div className="min-w-0 wide:col-span-2">
+            <DashboardSources sources={shownSources(sources)} now={now} />
+          </div>
+        )}
+        {knowledgeBases === null ? null : (
+          <div className="min-w-0">
+            <DashboardIndex knowledgeBases={knowledgeBases} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

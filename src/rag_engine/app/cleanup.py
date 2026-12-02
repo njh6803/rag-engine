@@ -1,6 +1,8 @@
 """정리 작업의 유스케이스(source-sync 명세 "정리 작업", 티켓 14, ADR 0022).
 
-작업자가 하루에 한 번 돌리는 작업(`cleanup`) 하나가 다섯 단계를 차례로 마친다.
+작업자가 하루에 한 번 돌리는 작업(`cleanup`) 하나가 다섯 단계를 차례로 마치고, 여섯째로 보관 기간이
+지난 검색 시간 줄을 함께 지운다(아래 "여섯째 단계". 이 지우기는 용어집의 "정리 작업"이 가리키는 일이
+아니다).
 
 1. 보관 기간(`RAG_DELETED_RETENTION_DAYS`)이 지난 임시 삭제 문서를 `BATCH_SIZE`건씩 작업 단위
    하나에서 완전히 지운다. 문서 행을 잠그고 아직 지워져 있고 기간이 지났는지 다시 본 뒤 삭제
@@ -40,7 +42,13 @@ from rag_engine.app.delete_document import check_building_versions
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.domain.entities import Document, Job, JobKind, JobStatus, KnowledgeBase
 from rag_engine.domain.errors import TransientFailure
-from rag_engine.domain.ports import BlobStore, LockMode, Transaction, UnitOfWork
+from rag_engine.domain.ports import (
+    BlobStore,
+    LockMode,
+    SearchTimingStore,
+    Transaction,
+    UnitOfWork,
+)
 
 # 작업 단위 하나에서 지우는 문서 수(명세 "정리 작업").
 BATCH_SIZE: Final = 50
@@ -59,6 +67,8 @@ class CleanupDeps:
     now: Callable[[], datetime]
     deleted_retention_days: int
     sync_record_retention_days: int
+    search_timings: SearchTimingStore
+    search_timing_retention_days: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +81,7 @@ class CleanupCounts:
     blobs_removed: int
     sync_records_deleted: int
     jobs_requeued: int
+    search_timings_deleted: int = 0
 
 
 class _Batch(Enum):
@@ -83,19 +94,21 @@ class _Batch(Enum):
 
 
 async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
-    """다섯 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
+    """여섯 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
     올린다."""
     documents_purged = await _purge_documents(deps, job)
     sources_purged = await _purge_sources(deps, job)
     blobs_removed = await _sweep_orphan_blobs(deps)
     sync_records_deleted = await _delete_old_sync_records(deps, job)
     jobs_requeued = await _requeue_stalled_jobs(deps, job)
+    search_timings_deleted = await _delete_old_search_timings(deps)
     return CleanupCounts(
         documents_purged=documents_purged,
         sources_purged=sources_purged,
         blobs_removed=blobs_removed,
         sync_records_deleted=sync_records_deleted,
         jobs_requeued=jobs_requeued,
+        search_timings_deleted=search_timings_deleted,
     )
 
 
@@ -279,6 +292,17 @@ async def _last_job_failed(transaction: Transaction, source_id: UUID, kind: JobK
     찾는다."""
     latest = await transaction.jobs.latest_source_job(source_id, kind)
     return latest is not None and latest.status is JobStatus.FAILED
+
+
+# 여섯째 단계 -------------------------------------------------------------------------------
+
+
+async def _delete_old_search_timings(deps: CleanupDeps) -> int:
+    """보관 기간(`RAG_SEARCH_TIMING_RETENTION_DAYS`)이 지난 검색 시간 줄을 지운다. 용어집의 "정리
+    작업"(임시 삭제한 것을 완전히 지우는 일)이 아니라, 같은 하루 한 번 도는 작업에 함께 실은
+    것이다. 줄이 작업 단위 밖의 표에 있고 지워도 되돌릴 것이 없어 작업 담당 기록은 보지 않는다."""
+    cutoff = deps.now() - timedelta(days=deps.search_timing_retention_days)
+    return await deps.search_timings.delete_before(cutoff)
 
 
 # 함께 쓰는 것 ------------------------------------------------------------------------------

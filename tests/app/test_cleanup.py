@@ -19,6 +19,7 @@ from tests.records import NOW, make_document
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import MAX_UPLOAD_BYTES, Pipeline
 
+from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.app.cleanup import BATCH_SIZE, CleanupCounts, CleanupDeps, run_cleanup
 from rag_engine.app.delete_document import delete_document
 from rag_engine.app.delete_source import request_source_deletion
@@ -30,6 +31,7 @@ from rag_engine.domain.entities import (
     IndexVersionStatus,
     Job,
     JobStatus,
+    SearchTiming,
     Source,
     SourceKind,
     SyncRecord,
@@ -43,6 +45,7 @@ from rag_engine.worker.processing import run_once
 
 RETENTION_DAYS = 30
 RECORD_RETENTION_DAYS = 90
+TIMING_RETENTION_DAYS = 30
 
 
 def _docx(title: str = "규정") -> bytes:
@@ -56,6 +59,8 @@ def cleanup_deps(pipeline: Pipeline, *, unit_of_work: UnitOfWork | None = None) 
         now=lambda: pipeline.clock[0],
         deleted_retention_days=RETENTION_DAYS,
         sync_record_retention_days=RECORD_RETENTION_DAYS,
+        search_timings=PostgresSearchTimingStore(pipeline.engine),
+        search_timing_retention_days=TIMING_RETENTION_DAYS,
     )
 
 
@@ -499,6 +504,23 @@ async def test_오래된_동기화_기록은_지우되_원천마다_가장_최�
     # 끝나지 않은 기록은 기간이 지나도 지우지 않는다. 원천마다 가장 최근 기록 하나는 남는다.
     assert left == {ids["unfinished_busy"], ids["recent_busy"], ids["newest_quiet"]}
     assert counts.sync_records_deleted == 2
+
+
+async def test_보관_기간이_지난_검색_시간_줄은_정리_때_지우고_기간_안의_줄은_남긴다(
+    pipeline: Pipeline,
+) -> None:
+    store = PostgresSearchTimingStore(pipeline.engine)
+    cutoff = NOW - timedelta(days=TIMING_RETENTION_DAYS)
+    for offset, total_ms in ((timedelta(seconds=1), 1.0), (timedelta(0), 2.0)):
+        await store.record(SearchTiming(cutoff - offset, total_ms, 0.0, 0.0, None))
+    await store.record(SearchTiming(cutoff + timedelta(hours=1), 3.0, 0.0, 0.0, None))
+    await store.record(SearchTiming(NOW, 4.0, 0.0, 0.0, None))
+
+    counts = await run_cleanup_at(pipeline)
+
+    left = await store.summarize(cutoff - timedelta(days=1), NOW)
+    # 보관 기간에서 꼭 지난 줄(기준 시각 앞)만 지운다. 기준 시각의 줄과 안의 줄은 남는다.
+    assert (counts.search_timings_deleted, left.count) == (1, 3)
 
 
 async def test_동기화_기록_보관_기간의_경계는_끝난_시각에서_꼭_지난_것부터다(

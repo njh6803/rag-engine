@@ -31,6 +31,7 @@ from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
 from rag_engine.adapters.password_hasher import Argon2PasswordHasher
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
+from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
@@ -39,13 +40,19 @@ from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
-from rag_engine.app.search import SearchDeps
+from rag_engine.app.search import SearchDeps, settle_timing_writes
 from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_reader
 from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
-from rag_engine.domain.ports import ConnectorRegistry, PasswordHasher, TokenStore
+from rag_engine.domain.ports import (
+    ConnectorRegistry,
+    PasswordHasher,
+    SearchTimingStore,
+    TokenStore,
+)
 from rag_engine.server.account_api import build_account_router
 from rag_engine.server.admin_api import build_admin_query_router
+from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
 from rag_engine.server.admin_source_api import build_admin_source_router
@@ -152,12 +159,14 @@ def create_app(
     hasher: PasswordHasher | None = None,
     signing_key_reader: SigningKeyReader | None = None,
     signing_key_reload_timeout: float | None = None,
+    search_timing_store: SearchTimingStore | None = None,
 ) -> ASGIApp:
-    """시험이 바꿔 끼우는 자리는 다섯이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
+    """시험이 바꿔 끼우는 자리는 여섯이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
     잠금과 유지 시간과 서명 키를 다시 읽는 간격을 움직이는 시계, `hasher`는 견줌에서 멈추거나 부른
     횟수를 세는 가짜 해셔, `signing_key_reader`는 서명 키를 다시 읽는 일을 붙잡거나 실패시키는 가짜,
-    `signing_key_reload_timeout`은 그 읽기를 기다리는 한도(초)다. 주지 않으면 entry point로 커넥터를
-    찾는 레지스트리, 현재 시각(UTC), Argon2id, 저장된 키를 읽는 읽기, 5초를 쓴다."""
+    `signing_key_reload_timeout`은 그 읽기를 기다리는 한도(초), `search_timing_store`는 쓰지 못하는
+    가짜 저장이다. 주지 않으면 entry point로 커넥터를 찾는 레지스트리, 현재 시각(UTC), Argon2id,
+    저장된 키를 읽는 읽기, 5초, PostgreSQL의 검색 시간 표를 쓴다."""
     assembly = assemble_app(
         settings,
         connector_registry=connector_registry,
@@ -165,6 +174,7 @@ def create_app(
         hasher=hasher,
         signing_key_reader=signing_key_reader,
         signing_key_reload_timeout=signing_key_reload_timeout,
+        search_timing_store=search_timing_store,
     )
     return RequestContextMiddleware(
         AuthMiddleware(assembly.app, assembly.token_store, assembly.login), assembly.routes
@@ -179,6 +189,7 @@ def assemble_app(
     hasher: PasswordHasher | None = None,
     signing_key_reader: SigningKeyReader | None = None,
     signing_key_reload_timeout: float | None = None,
+    search_timing_store: SearchTimingStore | None = None,
 ) -> RestAssembly:
     """엔진과 어댑터를 만들고 FastAPI 앱에 REST 경로와 MCP 하위 앱을 붙인다. 미들웨어는 씌우지
     않는다. 엔진은 연결을 늦게 열어서, 데이터베이스가 없어도 계약 파일을 내보낼 수 있다."""
@@ -187,6 +198,12 @@ def assemble_app(
     engine = create_engine(settings.database_url)
     unit_of_work = PostgresUnitOfWork(engine)
     token_store = PostgresTokenStore(engine)
+    timing_store = (
+        search_timing_store
+        if search_timing_store is not None
+        else PostgresSearchTimingStore(engine)
+    )
+    login_clock = clock if clock is not None else _utc_now
 
     def tei_client(endpoint: str) -> httpx.AsyncClient:
         return httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds)
@@ -205,6 +222,8 @@ def assemble_app(
             candidates=settings.search_candidates,
             max_top_k=settings.search_max_top_k,
             timeout_seconds=settings.search_timeout_seconds,
+            timing_store=timing_store,
+            now=login_clock,
         ),
         default_top_k=settings.search_default_top_k,
     )
@@ -217,7 +236,6 @@ def assemble_app(
         ),
     )
 
-    login_clock = clock if clock is not None else _utc_now
     login_runtime = LoginRuntime(
         unit_of_work=unit_of_work,
         hasher=hasher if hasher is not None else Argon2PasswordHasher(),
@@ -258,6 +276,8 @@ def assemble_app(
             finally:
                 # 종료가 취소로 오거나 서명 키가 없어 `start`가 실패해도 아래 정리가 돈다.
                 try:
+                    # 끝나지 않은 검색 시간 쓰기를 엔진을 닫기 전에 기다린다(쓰기마다 한도가 있다).
+                    await settle_timing_writes()
                     await embedders.aclose()
                 finally:
                     try:
@@ -301,7 +321,9 @@ def assemble_app(
         settings.deleted_retention_days,
     )
     admin_document_router = build_admin_document_router(unit_of_work)
+    admin_dashboard_router = build_admin_dashboard_router(unit_of_work, timing_store, login_clock)
     app.include_router(admin_query_router, dependencies=guard)
+    app.include_router(admin_dashboard_router, dependencies=guard)
     app.include_router(admin_document_router, dependencies=guard)
     app.include_router(admin_source_router, dependencies=guard)
     app.include_router(knowledge_base_router, dependencies=guard)
@@ -320,6 +342,7 @@ def assemble_app(
             *auth_router.routes,
             *account_router.routes,
             *admin_query_router.routes,
+            *admin_dashboard_router.routes,
             *admin_document_router.routes,
             *admin_source_router.routes,
             *knowledge_base_router.routes,

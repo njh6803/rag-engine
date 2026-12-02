@@ -607,3 +607,25 @@ class SearchDiagnosis:
 
     is_current: bool
     hits: tuple[DiagnosedHit, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SearchTiming:
+    """검색 한 번에 걸린 시간(ms)과 그 시각. 질의의 내용과 결과, 요청자, 지식베이스의 이름은 담지
+    않는다. 리랭커를 쓰지 않은 검색은 `rerank_ms`가 비어 있다(명세 "검색에 걸린 시간의 표")."""
+
+    searched_at: datetime
+    total_ms: float
+    embedding_ms: float
+    sql_ms: float
+    rerank_ms: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class SearchLatency:
+    """어느 기간의 검색 건수와 전체 시간의 가운데값(p50)과 느린 쪽의 값(p95). 한 건도 없으면
+    `count`가 0이고 둘은 `None`이다."""
+
+    count: int
+    p50_ms: float | None
+    p95_ms: float | None

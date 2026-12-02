@@ -87,6 +87,7 @@ from rag_engine.domain.ports import (
     JobOutcome,
     KeywordTokenizer,
     LockMode,
+    SearchTimingStore,
     UnitOfWork,
 )
 
@@ -115,6 +116,9 @@ class IndexDocumentDeps:
     # 정리 작업이 쓰는 보관 기간(날수). 지운 문서와 원천, 끝난 동기화 기록에 각각 적용한다.
     deleted_retention_days: int
     sync_record_retention_days: int
+    # 검색에 걸린 시간의 표와 그 보관 기간(날수). 정리 작업이 함께 지운다.
+    search_timings: SearchTimingStore
+    search_timing_retention_days: int
 
 
 @dataclass(frozen=True, slots=True)

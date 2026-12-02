@@ -906,6 +906,24 @@
         }
       }
     },
+    "/api/v1/admin/dashboard": {
+      "get": {
+        "summary": "Dashboard",
+        "operationId": "get_dashboard",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/documents/{document_id}/restore": {
       "post": {
         "summary": "Restore",
@@ -2455,6 +2473,28 @@
         "title": "CreatePushSourceRequest",
         "description": "밀어 넣는 원천을 만드는 본문. 받는 칸은 `name`과 `kind` 둘이므로 그 밖의 칸은 모두 422다."
       },
+      "DashboardResponse": {
+        "properties": {
+          "documents": {
+            "$ref": "#/components/schemas/DocumentTotalsResponse"
+          },
+          "chunks": {
+            "type": "integer",
+            "title": "Chunks",
+            "description": "지식베이스마다의 현재 색인 판에 든 조각의 합"
+          },
+          "search_latency": {
+            "$ref": "#/components/schemas/SearchLatencyResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documents",
+          "chunks",
+          "search_latency"
+        ],
+        "title": "DashboardResponse"
+      },
       "DocumentCountsResponse": {
         "properties": {
           "total": {
@@ -2668,6 +2708,47 @@
         "title": "DocumentState",
         "description": "관리 조회가 문서에 붙이는 상태 다섯(받음, 파싱됨, 실패, 건너뜀, 삭제됨). 지운 문서는 행의\n`status`와 상관없이 `deleted`다."
       },
+      "DocumentTotalsResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting",
+            "description": "받았고 색인 작업이 돌고 있지 않은 문서"
+          },
+          "ingesting": {
+            "type": "integer",
+            "title": "Ingesting",
+            "description": "색인 작업이 돌고 있거나 볼 판의 색인이 끝나지 않은 문서"
+          },
+          "indexed": {
+            "type": "integer",
+            "title": "Indexed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "waiting",
+          "ingesting",
+          "indexed",
+          "skipped",
+          "failed"
+        ],
+        "title": "DocumentTotalsResponse",
+        "description": "임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 다섯의 합이다."
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -2834,6 +2915,11 @@
             "format": "uuid",
             "title": "Id"
           },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "그 지식베이스에서 판을 만든 시각의 차례(1부터). 화면의 '색인 버전 3'의 번호다"
+          },
           "status": {
             "$ref": "#/components/schemas/IndexVersionStatus"
           },
@@ -2881,6 +2967,7 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "status",
           "schema_version",
           "embedding_endpoint",
@@ -3322,6 +3409,11 @@
             "title": "Document Count",
             "description": "그룹 집합에 드는 그룹의, 지워지지 않은 문서 수"
           },
+          "chunk_count": {
+            "type": "integer",
+            "title": "Chunk Count",
+            "description": "현재 색인 판에 든 조각의 수. 현재 판이 없으면 0"
+          },
           "current_index_version": {
             "anyOf": [
               {
@@ -3366,6 +3458,7 @@
           "name",
           "description",
           "document_count",
+          "chunk_count",
           "current_index_version",
           "reindex_needed",
           "building",
@@ -3405,6 +3498,11 @@
             "title": "Document Count",
             "description": "그룹 집합에 드는 그룹의, 지워지지 않은 문서 수"
           },
+          "chunk_count": {
+            "type": "integer",
+            "title": "Chunk Count",
+            "description": "현재 색인 판에 든 조각의 수. 현재 판이 없으면 0"
+          },
           "current_index_version": {
             "anyOf": [
               {
@@ -3438,6 +3536,7 @@
           "name",
           "description",
           "document_count",
+          "chunk_count",
           "current_index_version",
           "reindex_needed",
           "building"
@@ -3670,6 +3769,51 @@
           "jobs_enqueued"
         ],
         "title": "ReindexResponse"
+      },
+      "SearchLatencyResponse": {
+        "properties": {
+          "window_hours": {
+            "type": "integer",
+            "title": "Window Hours"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms",
+            "description": "전체 시간의 가운데값(ms)"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms",
+            "description": "전체 시간의 느린 쪽의 값(ms). 95번째 백분위"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_hours",
+          "count",
+          "p50_ms",
+          "p95_ms"
+        ],
+        "title": "SearchLatencyResponse",
+        "description": "최근 `window_hours`시간의 검색 건수와 전체 시간(ms)의 가운데값과 느린 쪽의 값. 한 건도 없으면\n`count`가 0이고 둘은 null이다."
       },
       "SetAccountActiveRequest": {
         "properties": {
