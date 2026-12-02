@@ -1,12 +1,14 @@
-// 원천 하나의 화면 본문(admin 명세 "화면", 그려 둔 보드 src-detail, src-running, src-paused, src-deleted). 위에서 아래로 원천
-// 목록으로 돌아가는 링크, 머리(이름, 상태 배지, 문장 한 줄, 동작 단추들), 설정 요약, 알림 하나(지우거나 복구하는 중, 지운 원천, 일시
-// 중지, 도는 동기화 가운데 해당하는 것), 동기화 기록 표다. 설정을 고치는 갈래는 원천을 고치는 화면을 짓는 티켓이 더한다.
+// 원천 하나의 화면 본문(admin 명세 "화면", 그려 둔 보드 src-detail, src-running, src-paused, src-deleted, src-settings). 위에서
+// 아래로 원천 목록으로 돌아가는 링크, 머리(이름, 상태 배지, 문장 한 줄, 동작 단추들), 설정 요약, 알림 하나(지우거나 복구하는 중,
+// 지운 원천, 일시 중지, 도는 동기화 가운데 해당하는 것), 탭 둘(동기화 기록, 설정), 탭의 본문이다. 설정을 고칠 수 있는 원천(지우지
+// 않은 가져오는 원천)에만 탭이 서고, 설정 탭에서는 요약과 알림 대신 설정 양식(`settings`)이 선다.
 //
 // 이 부품은 서버 요청을 모른다. 동작은 처리기로 받고, 누를 수 있는지는 원천의 값에서 정한다. 지우거나 복구하는 작업이 도는 동안에는
 // 지우기와 복구만 막힌다(서버도 동기화 요청과 일시 중지에서는 그 작업을 막지 않는다). 동기화가 대기 중이거나 돌고 있으면 지금
 // 동기화가 막히고 취소가 선다.
 import { Alert, Button, Card, Progress } from "@rag-engine/ui";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { Source, SyncRecord } from "../../api/sources";
 import { describeSchedule } from "../../format/schedule";
 import { activeOf, folderOf, recordStateOf, sourceStateOf } from "../../format/sources";
@@ -39,7 +41,14 @@ interface SourceDetailProps {
   /** 일시 중지·다시 시작·복구 요청이 가는 동안 참이다. */
   readonly pending: boolean;
   readonly handlers: SourceDetailHandlers;
+  /** 지금 탭. 기본은 동기화 기록이다. */
+  readonly tab?: SourceTab;
+  /** 설정 탭의 본문. 요청을 아는 쪽이 만들어 넘긴다. */
+  readonly settings?: ReactNode;
 }
+
+/** 원천 화면의 탭. 탭마다 주소가 따로 있다(`/sources/<이름>` 과 `/sources/<이름>/settings`). */
+export type SourceTab = "records" | "settings";
 
 function Mono({ children }: { readonly children: string }) {
   return <span className="font-mono text-mono">{children}</span>;
@@ -216,8 +225,45 @@ function Actions({ source, pending, handlers }: ActionsProps) {
   );
 }
 
-export function SourceDetail({ source, records, now, pending, handlers }: SourceDetailProps) {
+/** 설정을 고칠 수 있는 원천인가. 지우지 않은 가져오는 원천이다. */
+export function isEditable(source: Source): boolean {
+  return source.kind === "pull" && source.deleted_at === null;
+}
+
+/** 원천 화면의 두 탭. 지금 탭은 `aria-current` 이고 밑줄이 선다. 탭마다 주소가 따로라 링크다. */
+function Tabs({ name, tab }: { readonly name: string; readonly tab: SourceTab }) {
+  const base = `/sources/${encodeURIComponent(name)}`;
+  const item = (href: string, current: boolean, label: string) => (
+    <Link
+      href={href}
+      aria-current={current ? "page" : undefined}
+      className={`-mb-px flex h-control items-center border-b-2 px-1 text-body focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${current ? "border-accent font-medium text-text" : "border-transparent text-text-muted hover:text-text"}`}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav aria-label="원천 보기" className="flex gap-4 border-b border-border">
+      {item(base, tab === "records", "동기화 기록")}
+      {item(`${base}/settings`, tab === "settings", "설정")}
+    </nav>
+  );
+}
+
+export function SourceDetail({
+  source,
+  records,
+  now,
+  pending,
+  handlers,
+  tab = "records",
+  settings = null,
+}: SourceDetailProps) {
   const badge = badgeOf(source);
+  const editable = isEditable(source);
+  // 설정 탭은 고칠 수 있는 원천에만 선다. 고칠 수 없는 원천의 설정 주소를 열면 요약과 알림만 보이고 그 까닭을 알린다.
+  const showSettings = tab === "settings" && editable;
+  const locked = tab === "settings" && !editable;
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -234,11 +280,22 @@ export function SourceDetail({ source, records, now, pending, handlers }: Source
         />
         {badge === null ? null : <StateBadge state={badge} />}
       </div>
-      <SourceFacts source={source} />
-      <Notice source={source} now={now} />
-      {source.kind === "pull" ? (
+      {showSettings ? null : (
+        <>
+          <SourceFacts source={source} />
+          <Notice source={source} now={now} />
+        </>
+      )}
+      {editable ? <Tabs name={source.name} tab={showSettings ? "settings" : "records"} /> : null}
+      {locked ? (
+        <p className="text-body text-text-muted">
+          이 원천은 설정을 고칠 수 없습니다. 밀어 넣는 원천이거나 지운 원천입니다.
+        </p>
+      ) : null}
+      {showSettings ? settings : null}
+      {source.kind === "pull" && !showSettings && !locked ? (
         <section className="flex flex-col gap-3" aria-labelledby="records-title">
-          <h2 id="records-title" className="text-body font-semibold">
+          <h2 id="records-title" className={editable ? "sr-only" : "text-body font-semibold"}>
             동기화 기록
           </h2>
           {records === null ? (

@@ -1,7 +1,8 @@
 "use client";
 
-// 원천 하나의 화면(`/sources/<이름>`, admin 명세 "화면", 그려 둔 보드 src-detail 과 그 갈래). 원천과 그 동기화 기록을 읽어
-// 설정 요약, 도는 동기화의 진행, 기록 표를 보이고 지금 동기화, 동기화 취소, 일시 중지와 다시 시작, 지우기와 복구를 일으킨다.
+// 원천 하나의 화면(`/sources/<이름>`과 `/sources/<이름>/settings`, admin 명세 "화면", 그려 둔 보드 src-detail 과 그 갈래).
+// 원천과 그 동기화 기록을 읽어 설정 요약, 도는 동기화의 진행, 기록 표를 보이고 지금 동기화, 동기화 취소, 일시 중지와 다시 시작,
+// 지우기와 복구를 일으킨다. 설정 탭(`view="settings"`)은 폴더, 제외 패턴, 일정을 고치는 양식을 기록 표 자리에 세운다.
 // 도는 동기화나 지우거나 복구하는 작업이 있으면 5초마다 다시 읽는다.
 //
 // 확인 창(지금 동기화, 취소, 지우기)의 요청은 창 안에서 실패를 알리고 창을 그대로 둔다. 머리의 동작(일시 중지, 다시 시작, 복구)의
@@ -23,12 +24,13 @@ import {
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { CancelSyncDialog, DeleteSourceDialog, SyncDialog } from "../organisms/SourceDialogs";
-import { SourceDetail } from "../organisms/SourceDetail";
+import { SourceDetail, type SourceTab } from "../organisms/SourceDetail";
 import { AdminScreen } from "./AdminScreen";
+import { SourceSettings } from "./SourceSettings";
 
 type DialogKind = "sync" | "cancel" | "delete";
 
-function Content({ name }: { readonly name: string }) {
+function Content({ name, view }: { readonly name: string; readonly view: SourceTab }) {
   const source = useSource(name);
   const records = useSyncRecords(name);
   const requests = sourceRequests(name);
@@ -108,6 +110,8 @@ function Content({ name }: { readonly name: string }) {
           records={records.data ?? null}
           now={source.readAt ?? new Date()}
           pending={header.pending}
+          tab={view}
+          settings={<SourceSettings source={data} onSaved={refresh} />}
           handlers={{
             onSync: () => {
               open("sync");
@@ -189,10 +193,16 @@ function Content({ name }: { readonly name: string }) {
   );
 }
 
-export function SourcePage({ name }: { readonly name: string }) {
+interface SourcePageProps {
+  readonly name: string;
+  /** 어느 탭의 주소인가. 기본은 동기화 기록(`/sources/<이름>`)이고, 설정은 `/sources/<이름>/settings` 다. */
+  readonly view?: SourceTab;
+}
+
+export function SourcePage({ name, view = "records" }: SourcePageProps) {
   return (
     <AdminScreen current="sources">
-      <Content key={name} name={name} />
+      <Content key={name} name={name} view={view} />
     </AdminScreen>
   );
 }
