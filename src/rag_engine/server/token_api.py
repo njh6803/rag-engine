@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from rag_engine.app.tokens import TokenView, issue_token, list_tokens, revoke_token
 from rag_engine.domain.entities import TokenRole
@@ -14,6 +14,10 @@ from rag_engine.server.api_version import API_VERSION
 
 
 class IssueTokenRequest(BaseModel):
+    # 모르는 키를 버리면 `knowledge_base` 같은 오타가 빈 범위("비면 전부")로 읽혀 더 넓은
+    # 토큰이 나온다(원칙 V).
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=200, description="토큰의 이름")
     role: TokenRole = Field(description="`admin`은 REST와 MCP 전부, `reader`는 MCP만")
     knowledge_bases: list[str] = Field(
@@ -31,6 +35,9 @@ class TokenSummary(BaseModel):
     role: TokenRole
     knowledge_bases: list[str]
     expires_at: datetime | None
+    revoked_at: datetime | None = Field(
+        description="회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다"
+    )
     created_at: datetime
 
 
@@ -54,6 +61,7 @@ def _summary(view: TokenView) -> TokenSummary:
         role=token.role,
         knowledge_bases=list(view.knowledge_base_names),
         expires_at=_utc(token.expires_at),
+        revoked_at=_utc(token.revoked_at),
         created_at=token.created_at.astimezone(UTC),
     )
 
