@@ -62,7 +62,7 @@ function Content() {
         sources={sources.data ?? null}
         knowledgeBases={knowledgeBases.data ?? null}
         reading={failing === undefined}
-        now={totals.readAt ?? new Date()}
+        now={sources.readAt ?? new Date()}
       />
     </>
   );

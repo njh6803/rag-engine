@@ -14,6 +14,7 @@ from rag_engine.adapters.postgres import tables
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.domain.entities import SearchTiming
+from rag_engine.domain.errors import ErrorCode, TransientFailure
 
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
 
@@ -96,6 +97,17 @@ async def test_보관_기간이_지난_줄만_지우고_기준_시각의_줄은_
 
     deleted = await store.delete_before(cutoff)
 
-    assert deleted == 1
+    assert deleted == 1, f"기준 시각의 줄까지 포함해 {deleted}건을 지웠다"
     remaining = await store.summarize(cutoff - timedelta(days=1), NOW)
     assert remaining.count == 2
+
+
+async def test_연결하지_못해_지우지_못하면_일시_실패로_올린다() -> None:
+    engine = create_engine("postgresql://nobody:nothing@127.0.0.1:1/none?connect_timeout=2")
+    try:
+        with pytest.raises(TransientFailure) as caught:
+            await PostgresSearchTimingStore(engine).delete_before(NOW)
+    finally:
+        await engine.dispose()
+
+    assert caught.value.code is ErrorCode.DATABASE_UNAVAILABLE

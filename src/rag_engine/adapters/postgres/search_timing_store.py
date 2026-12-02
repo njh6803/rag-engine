@@ -9,9 +9,11 @@ from datetime import datetime
 from typing import Final
 
 import sqlalchemy as sa
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rag_engine.adapters.postgres import tables
+from rag_engine.adapters.postgres.error_translation import translate
 from rag_engine.domain.entities import SearchLatency, SearchTiming
 
 _MEDIAN: Final = 0.5
@@ -49,8 +51,18 @@ class PostgresSearchTimingStore:
         return SearchLatency(count=count, p50_ms=p50, p95_ms=p95)
 
     async def delete_before(self, cutoff: datetime) -> int:
-        async with self._engine.begin() as connection:
-            result = await connection.execute(
-                sa.delete(tables.search_timings).where(tables.search_timings.c.searched_at < cutoff)
-            )
+        """정리 작업이 부른다. 데이터베이스의 일시 오류는 일시 실패로 올려 작업이 다시 예약되게 한다
+        (드라이버 예외의 메시지에는 연결 정보가 들 수 있어 그대로 올리지 않는다. 원칙 V)."""
+        try:
+            async with self._engine.begin() as connection:
+                result = await connection.execute(
+                    sa.delete(tables.search_timings).where(
+                        tables.search_timings.c.searched_at < cutoff
+                    )
+                )
+        except DBAPIError as error:
+            transient = translate(error)
+            if transient is None:
+                raise
+            raise transient from None
         return result.rowcount

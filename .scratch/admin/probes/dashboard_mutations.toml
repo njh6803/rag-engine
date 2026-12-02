@@ -72,12 +72,23 @@ new = '''            tables.search_timings.c.searched_at >= until,'''
 name = "기준 시각의 줄까지 지운다"
 tests = ["tests/adapters/test_search_timing_store.py"]
 expect = "red"
-expect_output = ["tests\\adapters\\test_search_timing_store.py:99: AssertionError"]
+expect_output = ["기준 시각의 줄까지 포함해 2건을 지웠다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/search_timing_store.py"
 old = '''tables.search_timings.c.searched_at < cutoff'''
 new = '''tables.search_timings.c.searched_at <= cutoff'''
+
+[[mutation]]
+name = "정리 작업이 데이터베이스의 일시 오류를 일시 실패로 올리지 않는다"
+tests = ["tests/adapters/test_search_timing_store.py"]
+expect = "red"
+expect_output = ["sqlalchemy.exc.OperationalError: (psycopg.errors.ConnectionTimeout)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''            raise transient from None'''
+new = '''            raise'''
 
 # ---- 정리 작업의 여섯째 단계(app/cleanup.py) ----
 
@@ -202,3 +213,15 @@ expect_output = ["expected 2 to be 1 // Object.is equality"]
 file = "web/apps/admin/hooks/queries/dashboard/index.ts"
 old = '''  return usePolledRead(dashboardKeys.totals(), readDashboard);'''
 new = '''  return usePolledRead(dashboardKeys.totals(), readDashboard, { busy: () => true });'''
+
+[[mutation]]
+name = "경과 시간을 집계를 읽은 시각으로 센다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DashboardPage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 17분째"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/DashboardPage.tsx"
+old = '''        now={sources.readAt ?? new Date()}'''
+new = '''        now={totals.readAt ?? new Date()}'''

@@ -401,6 +401,34 @@ describe("다시 읽는 주기", () => {
     expect(server.reads()).toBe(first + 1);
   });
 
+  test("집계를 읽지 못해도 원천을 새로 읽으면 돌고 있는 동기화의 경과 시간이 늘어난다", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
+    vi.setSystemTime(new Date(2026, 10, 26, 19, 38, 30));
+    signedIn();
+    serveDashboard({ sources: SCENE });
+    renderPage(<DashboardPage />);
+    await elapse(100);
+    expect(within(rowOf("nas-handbook")).getByText("12분째")).toBeTruthy();
+    network.use(
+      http.get(api("/admin/dashboard"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+
+    // 가짜 시계로 한 번에 넘기면 응답을 받는 실제 비동기 처리가 그 사이에 끝나지 않는다. 시계를 먼저 넘기고 "새로 고침"으로
+    // 원천을 읽게 한 뒤, 그 읽기가 끝나 표에 반영되기를 기다린다.
+    await elapse(300_000);
+    act(() => {
+      screen.getByRole("button", { name: "새로 고침" }).click();
+    });
+
+    await vi.waitFor(() => {
+      expect(within(rowOf("nas-handbook")).getByText("17분째")).toBeTruthy();
+    });
+  });
+
   test("새로 고침을 누르면 바로 다시 읽는다", async () => {
     signedIn();
     const server = serveDashboard();

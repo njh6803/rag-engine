@@ -24,5 +24,5 @@
 - 2026-12-02 **빈 안내의 둘째 단추는 "원천 보기"(`/sources`)다.** 보드는 "원천 만들기"였지만 만드는 화면은 20이 짓는다. 20이 병합되면 그 화면으로 가는 링크로 바꾼다.
 - 2026-12-02 **좁은 폭(320px)의 원천 표는 카드 목록 대신 가로로 밀리는 표다.** 보드(`dash-m`)와 다르고 원천 목록 화면(19)과 같은 결정이다.
 - 2026-12-02 **대시보드 읽기는 늘 30초다.** 도는 동기화가 있어도 5초로 줄이지 않는다. 화면 머리의 "30초마다 새로 읽습니다."와 간격이 같아야 해서다(변이로 지킨다).
-- 2026-12-02 **변이 표는 `.scratch/admin/probes/dashboard_mutations.toml`이다.** 열다섯 변이가 모두 기대대로 빨강이고 표지를 달았다. 서버 쪽 아홉은 pytest이고(그중 셋은 가짜 저장을 쓰는 `tests/app/test_search_timing_record.py`가 잡고, 나머지는 실제 테스트 PostgreSQL 위의 시험이 잡는다), 화면 쪽 여섯은 Vitest다.
+- 2026-12-02 **변이 표는 `.scratch/admin/probes/dashboard_mutations.toml`이다.** 열여덟 변이가 모두 기대대로 빨강이고 표지를 달았다. 서버 쪽 열하나는 pytest이고(그중 넷은 가짜 저장을 쓰는 `tests/app/test_search_timing_record.py`가 잡고, 나머지는 실제 테스트 PostgreSQL 위의 시험이 잡는다), 화면 쪽 일곱은 Vitest다.
 - 2026-12-02 **다음 릴리스에 실리는 제품 변경이다.** `deploy/standalone/`의 `.env.example`과 README에 `RAG_SEARCH_TIMING_RETENTION_DAYS`가 늘었다. 이 티켓은 기능의 마지막 열린 티켓이 아니므로 기능 계획의 `끝:` 줄과 릴리스 노트의 기능 단락은 더하지 않았다.

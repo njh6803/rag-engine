@@ -36,7 +36,7 @@
 - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 errors), `uv run lint-imports`(2 kept).
 - `pnpm -C web verify`(940개), `pnpm -C web run test:storybook`(192개), 사진 비교(`visual:admin`)의 정답 40장 새로 찍음. 기존 사진은 바뀌지 않았다.
 - `uv run python tools/run_checks.py`는 6495개가 통과하고 둘이 실패했다. 하나는 `tests/server/test_admin_knowledge_bases.py`의 날것 줄 구분 문자(CRLF)였고, 하나는 설치 안내(README)에 `RAG_SEARCH_TIMING_RETENTION_DAYS`가 없는 것이었다. 둘 다 고친 뒤 해당 시험 파일만 다시 돌려 통과했다.
-- 변이 표 `.scratch/admin/probes/dashboard_mutations.toml`의 열네 변이가 모두 기대대로 빨강이고, 빨개진 시험은 각 변이가 겨냥한 시험이다.
+- 변이 표 `.scratch/admin/probes/dashboard_mutations.toml`의 열네 변이가(이 뒤 열여덟까지 늘었고 아래 갱신 줄과 "PR 봇 리뷰" 절에 적는다) 모두 기대대로 빨강이고, 빨개진 시험은 각 변이가 겨냥한 시험이다.
 - 셀프 리뷰 반영 뒤: `ruff check`, `ruff format --check`, `pyright`(0 errors), `lint-imports`(2 kept)와 관련 시험 75개가 초록이다. 24시간 창 시험(`test_최근_24시간_안의_검색만_센다`)과 변이 15번을 더해 변이 열다섯을 모두 다시 돌렸고 전부 기대대로 빨강이다(표지도 맞았다). 변이 표지를 시험 원문에 그대로 있는 문구로 처음 달았다가 도구가 거절해, 받은 값이 문구에 들어가는 `f"24시간 창에 든 검색이 {count}건이다"`로 고쳤다.
 
 ## 셀프 리뷰
@@ -79,6 +79,22 @@
 - **앞 정리 단계가 계속 실패하면 여섯째 단계가 돌지 않아 검색 시간 줄이 쌓인다**(Nit). 정리 작업이 이미 단계마다 이어서 도는 구조라 이 티켓에서 바꾸지 않는다.
 - **"수집 대기"와 "실패" 숫자의 링크가 필터 없는 `/documents`로 간다**(Nit). 문서 화면의 필터는 화면 안의 상태이고 주소로 받지 않는다(15가 지었다). 주소 쿼리를 받게 하는 일은 문서 화면의 일이다.
 
+## PR 봇 리뷰(CodeRabbit, claude-review)
+
+PR #144의 머리 `1212054`에서 모든 검사가 초록이었고, CodeRabbit이 Minor 넷을, claude-review가 Minor 하나와 Nit 하나를 냈다. Critical·Major는 없다. 이 회차는 넷을 고치고 둘은 남긴다.
+
+고친 것:
+- **Minor, 변이 표지가 Windows 경로 구분자를 담았다**(`dashboard_mutations.toml`의 "기준 시각의 줄까지 지운다"). 표지 `tests\adapters\...:99: AssertionError`는 Linux에서 맞지 않는다. 시험 단언에 `f"기준 시각의 줄까지 포함해 {deleted}건을 지웠다"` 메시지를 달고 표지를 `기준 시각의 줄까지 포함해 2건을 지웠다`로 바꿨다.
+- **Minor, 대기열 항목의 `redirect-outside-worktree` 문장이 부정확했다**(`read-main-checkout-path-from-worktree.md`). 그 이름은 가드가 아니라 2026-11-30에 만료한 대기열 항목이다. 문장을 고쳐 `tools/hook_bash_cd_outside.py`는 `cd`만 막고 리다이렉트로 쓰는 길은 판정하지 않으며(그 코드에 리다이렉트를 다루는 줄이 없다), 그 길을 다룬 항목은 만료했다고 적었다.
+- **Minor, `delete_before`가 DB 일시 오류를 번역하지 않았다**(`adapters/postgres/search_timing_store.py`). 정리 작업은 일시 실패를 받아야 작업을 다시 예약하는데, 드라이버 예외가 그대로 올라갔다. `index_maintenance.py`와 같이 `translate`로 `TransientFailure(DATABASE_UNAVAILABLE)`를 올린다. 시험 `test_연결하지_못해_지우지_못하면_일시_실패로_올린다`와 변이 7번을 더했다. 연결 기한을 주지 않으면 이 PC에서 2분 넘게 걸려 `?connect_timeout=2`를 붙였다(`test_postgres_error_translation.py`의 선례와 같다). 붙인 뒤 3초대에 끝난다.
+- **Minor, 경과 시간이 집계의 읽은 시각을 기준으로 셌다**(`DashboardPage.tsx`). 집계만 실패하면 원천은 새로 읽혀도 "0초째"에서 멈춘다. 원천을 읽은 시각(`sources.readAt`)을 쓰게 했다. 시험은 시계를 300초 넘긴 뒤 "새로 고침"으로 원천을 읽게 하고 `17분째`를 기다린다(처음에는 시계만 넘겼다가 응답을 받는 비동기 처리가 가짜 시계 안에서 끝나지 않아 `12분째`로 남았다). 변이 18번을 더했다.
+
+남긴 것과 이유:
+- **Minor(claude-review), 모듈 전역 `_pending_writes`**: 부른 루프의 쓰기만 기다리게 해 다른 루프 때문에 `ValueError`가 나는 길은 이미 막았다. 집합을 `SearchDeps`나 별도 객체가 쥐게 하는 일은 검색 조립 전체를 건드리는 더 큰 정리이고, 운영은 루프가 하나라 지금 동작이 어긋나지 않는다. 쓰는 곳이 둘 이상의 루프로 늘어나면 다시 본다.
+- **Nit(claude-review), `login_clock` 이름**: 판단 항목이고 동작이 어긋나지 않는다.
+
+검사(이 회차 뒤): `ruff check`, `ruff format --check`, `pyright`(0 errors), `lint-imports`(2 kept)가 초록이고 `pnpm -C web verify`는 941개가 통과한다. 변이 표 전체를 다시 돌려 열여덟이 모두 기대대로 빨강이다(표지도 맞았다).
+
 ## 회고
 
 후보 4건을 냈다. 승인 1, 기각 3, 넘김 0이다.
@@ -92,5 +108,6 @@
 ## 다음
 
 - 티켓 13이 병합되면 티켓 22(단독 compose의 관리 포트)를 연다.
+- 검색을 부르는 곳이 이벤트 루프를 둘 이상 쓰게 되면 `app/search.py`의 모듈 전역 `_pending_writes`를 `SearchDeps`나 별도 객체가 쥐게 옮긴다(PR 봇 리뷰 절의 남긴 것).
 - 20(원천 만들기 화면)이 병합되면 대시보드 빈 안내의 둘째 단추를 "원천 보기"에서 만드는 화면으로 가는 링크로 바꾼다.
 - 기능의 마지막 열린 티켓을 닫는 세션이 계획의 `끝:` 줄과 `docs/release-notes/features/`의 기능 단락을 더한다. `deploy/standalone/`에 보관 일수 설정이 늘었다는 점도 그 단락에 든다.
