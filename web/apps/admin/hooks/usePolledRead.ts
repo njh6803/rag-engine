@@ -6,7 +6,7 @@
 // 않는다는 뜻이다(agent-os 의 관리 화면에서 본 동작이고 이 저장소에서 따로 재지는 않았다). 그래서 읽기 함수가 던지지 않고
 // 성공과 실패를 값으로 돌려주게 감싼다. SWR 에게는 언제나 성공한 읽기다.
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import useSWR from "swr";
 
 /** 다시 읽는 간격. */
@@ -33,6 +33,11 @@ export interface PolledRead<T> {
   readonly isValidating: boolean;
   /** 지금 바로 다시 읽는다. */
   readonly refresh: () => void;
+  /**
+   * 읽은 값 자리에 이 값을 둔다. 쓰기 요청이 바뀐 값을 응답으로 돌려줄 때, 다음 읽기를 기다리지 않고 그 값을 보이려고 쓴다.
+   * 지금 도는 읽기는 이 값을 덮지 못하고(SWR 이 그 읽기의 결과를 버린다), 다음 주기의 읽기가 서버의 값으로 바로잡는다.
+   */
+  readonly set: (data: T) => void;
 }
 
 interface PolledReadOptions<T> {
@@ -117,11 +122,18 @@ export function usePolledRead<T>(
   const known = failures.get(keyText);
   if (cached?.key === keyText) {
     if (cached.ok) {
+      // 같은 때(밀리초)에 읽은 값과 `set` 이 둔 값이 겹쳐도 나중 값이 이기게, 때가 같으면 값이 다른지로 가른다. 같은 값을 거듭
+      // 담지 않으므로 다시 그리기가 끝없이 이어지지 않는다.
       const readBefore = lastReads.get(keyText);
-      if (readBefore === undefined || readBefore.at.getTime() < cached.at.getTime()) {
+      if (
+        readBefore === undefined ||
+        readBefore.at.getTime() < cached.at.getTime() ||
+        (readBefore.at.getTime() === cached.at.getTime() && readBefore.data !== cached.data)
+      ) {
         setLasts((current) => new Map(current).set(keyText, { data: cached.data, at: cached.at }));
       }
-      if (known !== undefined && known.at.getTime() < cached.at.getTime()) {
+      // 실패와 성공이 같은 밀리초에 겹쳐도 캐시에 든 성공이 이긴다. 캐시는 그 키의 가장 나중 결과이기 때문이다.
+      if (known !== undefined && known.at.getTime() <= cached.at.getTime()) {
         setFailures((current) => without(current, keyText));
       }
     } else if (known === undefined || known.at.getTime() < cached.at.getTime()) {
@@ -136,14 +148,23 @@ export function usePolledRead<T>(
   }
   const last = lastReads.get(keyText) ?? null;
   const failure = known ?? null;
+  // 두 함수는 바뀌지 않는다. 쓰기 훅이 이 함수를 의존 목록에 두어도 그릴 때마다 새 요청 함수가 서지 않는다.
+  const refresh = useCallback(() => {
+    void mutate();
+  }, [mutate]);
+  const set = useCallback(
+    (data: T) => {
+      void mutate({ ok: true, key: keyText, at: new Date(), data }, { revalidate: false });
+    },
+    [mutate, keyText],
+  );
   return {
     data: last?.data,
     readAt: last?.at ?? null,
     failure: failure === null ? null : { since: failure.since, error: failure.error },
     isValidating,
-    refresh: () => {
-      void mutate();
-    },
+    refresh,
+    set,
   };
 }
 

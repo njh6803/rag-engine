@@ -136,6 +136,16 @@ class DocumentRestoredResponse(BaseModel):
     job_id: UUID | None = Field(description="넣은 색인 작업의 ID. 넣지 않았으면 null")
 
 
+class DocumentReingestedResponse(BaseModel):
+    """문서 하나 다시 수집의 응답. 받은 상태로 돌린 뒤의 문서와, 새로 넣은 색인 작업의 식별자다
+    (`GET /jobs/{id}`로 본다)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    document: DocumentResponse
+    job_id: UUID = Field(description="새로 넣은 색인 작업의 ID")
+
+
 class JobResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 

@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
 import { RequestFailure } from "../failure";
 import { adminClient } from "../session";
+import { documentRow } from "../../testing/documents";
 import { useNodeMultipart } from "../../testing/multipart";
 import { api, network, problem } from "../../testing/network";
 import { signedIn } from "../../testing/session";
@@ -16,6 +17,7 @@ import {
   ingestForm,
   readDocuments,
   readSources,
+  reingestDocument,
   restoreDocument,
   uploadDocument,
 } from ".";
@@ -275,6 +277,53 @@ describe("지우기와 복구", () => {
     await restoreDocument("0190f2c1-0000-7000-8000-000000000009");
 
     expect(path).toBe("/api/v1/admin/documents/0190f2c1-0000-7000-8000-000000000009/restore");
+  });
+});
+
+describe("다시 수집", () => {
+  const ID = "0190f2c1-0000-7000-8000-000000000009";
+
+  test("문서 식별자의 경로로 보내고 202 의 문서를 돌려준다", async () => {
+    let path = "";
+    const row = documentRow({ id: ID, overall_status: "waiting", indexes: [] });
+    network.use(
+      http.post(api("/admin/documents/:id/reingest"), ({ request }) => {
+        path = new URL(request.url).pathname;
+        return HttpResponse.json(
+          { document: row, job_id: "0190f2c1-0000-7000-8000-0000000000bb" },
+          { status: 202 },
+        );
+      }),
+    );
+
+    const reingested = await reingestDocument(ID);
+
+    expect(path).toBe(`/api/v1/admin/documents/${ID}/reingest`);
+    expect(reingested).toEqual(row);
+  });
+
+  test("409 는 서버가 준 오류 코드를 가진 RequestFailure 로 던진다", async () => {
+    network.use(
+      http.post(api("/admin/documents/:id/reingest"), () =>
+        HttpResponse.json(problem("document_not_retryable", "다시 수집할 수 없다", 409), {
+          status: 409,
+        }),
+      ),
+    );
+
+    const failure = await reingestDocument(ID).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(RequestFailure);
+    expect(failure instanceof RequestFailure && failure.status).toBe(409);
+    expect(failure instanceof RequestFailure && failure.problem?.code).toBe(
+      "document_not_retryable",
+    );
+  });
+
+  test("서버에 닿지 못하면 RequestFailure 로 던진다", async () => {
+    network.use(http.post(api("/admin/documents/:id/reingest"), () => HttpResponse.error()));
+
+    await expect(reingestDocument(ID)).rejects.toBeInstanceOf(RequestFailure);
   });
 });
 
