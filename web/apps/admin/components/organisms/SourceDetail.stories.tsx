@@ -1,13 +1,15 @@
 // 원천 하나의 화면 견본(보드 src-detail, src-running, src-paused, src-deleted). 틀(AdminFrame) 안에서 그린다. 마지막 동기화가 실패한
 // 기본 모양, 도는 동기화의 진행 막대 넷(처리한 수 나누기 목록, 목록을 받는 중, 파일이 없음, 처리한 수가 없는 옛 기록), 취소하는 중,
-// 일시 중지, 지운 원천, 지우는 중과 복구하는 중, 밀어 넣는 원천이다.
+// 일시 중지, 지운 원천, 지우는 중과 복구하는 중, 밀어 넣는 원천, 설정 탭(`Settings`)과 설정을 고칠 수 없는 원천의 설정 주소(`SettingsLocked`)다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import { settingsOf } from "../../format/sourceSettings";
 import { aPushSource, aRecord, aSource, at } from "../../testing/sources";
 import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
 import { AdminNav } from "./AdminNav";
 import { SourceDetail } from "./SourceDetail";
+import { SourceSettingsForm } from "./SourceSettingsForm";
 
 const account = (
   <AccountMenu
@@ -229,5 +231,42 @@ export const Push: Story = {
   args: { source: aPushSource("groupware-push"), records: [] },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole("button", { name: "지금 동기화" })).toBeNull();
+  },
+};
+
+/** 설정 탭. 요약과 알림 대신 설정 양식이 서고, 지금 탭이 표시된다(보드 src-settings). */
+export const Settings: Story = {
+  args: {
+    tab: "settings",
+    settings: (
+      <SourceSettingsForm
+        source={aSource()}
+        value={settingsOf(aSource())}
+        onChange={fn()}
+        issues={{}}
+        pending={false}
+        changed={false}
+        saved={false}
+        picker={null}
+        check={{ pending: false, outcome: null }}
+        onCheck={fn()}
+        onSubmit={fn()}
+        onReset={fn()}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const tabs = within(canvasElement).getByRole("navigation", { name: "원천 보기" });
+    await expect(
+      within(tabs).getByRole("link", { name: "설정" }).getAttribute("aria-current"),
+    ).toBe("page");
+  },
+};
+
+/** 설정 주소를 열었지만 밀어 넣는 원천이라 고칠 수 없다. */
+export const SettingsLocked: Story = {
+  args: { source: aPushSource("groupware-push"), records: [], tab: "settings" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/설정을 고칠 수 없습니다/)).toBeTruthy();
   },
 };

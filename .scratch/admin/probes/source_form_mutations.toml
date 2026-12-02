@@ -1,0 +1,341 @@
+# admin 20(원천 만들기와 설정 화면)이 더한 일정 고르기, 폴더 고르기, 양식 규칙이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을
+# 본다. 이 시험들은 구현 뒤에 짰다(컴포넌트를 먼저 짓고 시험을 붙였다). 그래서 구현 전의 빨강을 본 적이 없다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/source_form_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+# ---- 셀프 리뷰와 PR 직전 리뷰가 낸 일의 반영(이 넷은 시험을 먼저 쓰고 빨강을 보고 고쳤다) ----
+
+[[mutation]]
+name = "연결 확인을 걷어도 이미 보낸 확인의 늦은 결과를 쓴다"
+runner = "vitest"
+tests = [
+  "apps/admin/components/pages/SourceCreatePage.test.tsx",
+  "apps/admin/components/pages/SourceSettings.test.tsx",
+]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/sources/folders.ts"
+old = '''  const clear = useCallback(() => {
+    latest.current += 1;'''
+new = '''  const clear = useCallback(() => {'''
+
+[[mutation]]
+name = "만들고 옮겨 가는 동안 양식을 잠그지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceCreatePage.test.tsx"]
+expect = "red"
+expect_output = ["to be 'true'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SourceCreatePage.tsx"
+old = '''        pending={action.pending || leaving}'''
+new = '''        pending={action.pending}'''
+
+[[mutation]]
+name = "만들기 화면에서 칸을 고쳐도 앞서 알린 말을 걷지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceCreatePage.test.tsx"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SourceCreatePage.tsx"
+old = '''          setValue(next);
+          setIssues({});'''
+new = '''          setValue(next);'''
+
+[[mutation]]
+name = "설정 양식의 다음 실행을 저장한 원천이 아니라 처음 받은 원천에서 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceSettings.test.tsx"]
+expect = "red"
+expect_output = ["다음 실행은 11-27 02:00입니다."]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SourceSettings.tsx"
+old = '''        source={base}'''
+new = '''        source={source}'''
+
+# ---- 양식의 값과 서버의 값을 오가는 규칙(format/sourceSettings.ts) ----
+
+[[mutation]]
+name = "제외 패턴의 앞뒤 공백을 떼지 않는다"
+runner = "vitest"
+tests = ["apps/admin/format/sourceSettings.test.ts"]
+expect = "red"
+expect_output = ["expected [ '**/~$*', '  **/임시/**  ', '*.tmp' ] to deeply equal [ '**/~$*', '**/임시/**', '*.tmp' ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sourceSettings.ts"
+old = '''    .map((line) => line.trim())'''
+new = '''    .map((line) => line)'''
+
+[[mutation]]
+name = "제외 패턴의 빈 줄을 버리지 않는다"
+runner = "vitest"
+tests = ["apps/admin/format/sourceSettings.test.ts"]
+expect = "red"
+expect_output = ["expected [ '' ] to deeply equal []"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sourceSettings.ts"
+old = '''    .filter((line) => line !== "");'''
+new = '''    .filter(() => true);'''
+
+[[mutation]]
+name = "제외 패턴 목록의 길이를 견주지 않는다"
+runner = "vitest"
+tests = ["apps/admin/format/sourceSettings.test.ts"]
+expect = "red"
+expect_output = ["expected {} to deeply equal { excludePatterns: [] }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sourceSettings.ts"
+old = '''  return left.length === right.length && left.every((item, index) => item === right[index]);'''
+new = '''  return left.every((item, index) => item === right[index]);'''
+
+[[mutation]]
+name = "폴더를 고치지 않아도 폴더를 보낸다"
+runner = "vitest"
+tests = ["apps/admin/format/sourceSettings.test.ts", "apps/admin/components/pages/SourceSettings.test.tsx"]
+expect = "red"
+expect_output = ["expected { folder: 'manuals' } to deeply equal {}"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sourceSettings.ts"
+old = '''    ...(value.folder === (folderOf(source) ?? "") ? {} : { folder: value.folder }),'''
+new = '''    ...{ folder: value.folder },'''
+
+[[mutation]]
+name = "일정을 고치지 않아도 일정을 보낸다"
+runner = "vitest"
+tests = ["apps/admin/format/sourceSettings.test.ts", "apps/admin/components/pages/SourceSettings.test.tsx"]
+expect = "red"
+expect_output = ["expected { schedule: '0 2 * * *' } to deeply equal {}"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sourceSettings.ts"
+old = '''    ...(schedule === source.schedule ? {} : { schedule }),'''
+new = '''    ...{ schedule },'''
+
+# ---- 요청을 만드는 자리(api) ----
+
+[[mutation]]
+name = "폴더를 바꿀 때 커넥터 설정의 다른 칸을 버린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceSettings.test.tsx"]
+expect = "red"
+expect_output = ["expected { config: { folder: 'faq' } } to deeply equal { config: { folder: 'faq', extra: 1 } }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/sources/index.ts"
+old = '''          : { config: { ...source.config, folder: change.folder } }),'''
+new = '''          : { config: { folder: change.folder } }),'''
+
+[[mutation]]
+name = "설정 화면의 폴더 목록을 이 원천의 이름 없이 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceSettings.test.tsx"]
+expect = "red"
+expect_output = ["expected [ { path: '', forSource: null } ] to deeply equal [ { path: '', …(1) } ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/folders/index.ts"
+old = '''      params: { query: { path, ...(forSource === null ? {} : { for_source: forSource }) } },'''
+new = '''      params: { query: { path } },'''
+
+# ---- 원천 만들기 화면 ----
+
+[[mutation]]
+name = "이름을 비워도 요청을 보낸다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceCreatePage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 이름을 적으세요."]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SourceCreatePage.tsx"
+old = '''      ...(name === "" ? { name: "이름을 적으세요." } : {}),'''
+new = '''      ...{},'''
+
+[[mutation]]
+name = "고른 그룹을 보내지 않고 그룹 없음으로 보낸다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceCreatePage.test.tsx"]
+expect = "red"
+expect_output = ["expected [ { method: 'POST', …(2) } ] to deeply equal [ { method: 'POST', …(2) } ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SourceCreatePage.tsx"
+old = '''          group: group === "" ? null : group,'''
+new = '''          group: null,'''
+
+[[mutation]]
+name = "적은 제외 패턴을 보내지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceCreatePage.test.tsx"]
+expect = "red"
+expect_output = ["expected { name: 'nas-weekly', …(6) } to deeply equal { name: 'nas-weekly', …(6) }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SourceCreatePage.tsx"
+old = '''          excludePatterns: patternsOf(value.excludeText),'''
+new = '''          excludePatterns: [],'''
+
+# ---- 폴더 고르기 ----
+
+[[mutation]]
+name = "다른 원천이 쓰는 폴더 안으로 들어갈 수 있다"
+runner = "vitest"
+tests = ["apps/admin/components/organisms/FolderPicker.test.tsx"]
+expect = "red"
+expect_output = ['''expected <button type="button" …(2)>…(1)</button> to have property "disabled" with value true''']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/FolderPicker.tsx"
+old = '''        disabled={disabled || taken}'''
+new = '''        disabled={disabled}'''
+
+[[mutation]]
+name = "고를 수 없는 폴더도 고를 수 있다"
+runner = "vitest"
+tests = ["apps/admin/components/organisms/FolderPicker.test.tsx", "apps/admin/components/pages/SourceCreatePage.test.tsx"]
+expect = "red"
+expect_output = ['''expected <button type="button" …(1)>…(2)</button> to have property "disabled" with value true''']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/FolderPicker.tsx"
+old = '''        disabled={disabled || !folder.selectable}'''
+new = '''        disabled={disabled}'''
+
+[[mutation]]
+name = "폴더가 1000개를 넘어도 이름을 적는 칸을 두지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/organisms/FolderPicker.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 폴더가 많아 1000개까지만 보입니다. 이름을 직접 적으세요."]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/FolderPicker.tsx"
+old = '''      {truncated ? ('''
+new = '''      {false ? ('''
+
+[[mutation]]
+name = "쓰는 원천 이름 뒤의 조사를 늘 이로 붙인다"
+runner = "vitest"
+tests = ["apps/admin/format/korean.test.ts", "apps/admin/components/organisms/FolderPicker.test.tsx"]
+expect = "red"
+expect_output = ["expected 'nas-manuals이' to be 'nas-manuals가' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/korean.ts"
+old = '''  return `${name}${endsWithFinalConsonant(name) ? "이" : "가"}`;'''
+new = '''  return `${name}이`;'''
+
+[[mutation]]
+name = "이름 끝의 밑줄을 건너뛰지 않고 밑줄로 받침을 가른다"
+runner = "vitest"
+tests = ["apps/admin/format/korean.test.ts"]
+expect = "red"
+expect_output = ["expected 'nas-book_가' to be 'nas-book_이' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/korean.ts"
+old = '''  while (end > 0 && (name.charAt(end - 1) === "-" || name.charAt(end - 1) === "_")) {'''
+new = '''  while (end > 0 && name.charAt(end - 1) === "-") {'''
+
+# ---- 서버가 거절한 까닭을 칸에 나누기(format/sourceIssues.ts) ----
+
+[[mutation]]
+name = "겹치는 폴더의 409 를 이름 칸에 보인다"
+runner = "vitest"
+tests = ["apps/admin/format/sourceIssues.test.ts", "apps/admin/components/pages/SourceCreatePage.test.tsx"]
+expect = "red"
+expect_output = ["expected { Object (name) } to deeply equal { Object (folder) }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sourceIssues.ts"
+old = '''      return { folder: `${describeFailure(failure).message} 다른 폴더를 고르세요.` };'''
+new = '''      return { name: `${describeFailure(failure).message} 다른 폴더를 고르세요.` };'''
+
+[[mutation]]
+name = "같은 칸의 말이 여럿이면 처음 것이 아니라 마지막 것을 쓴다"
+runner = "vitest"
+tests = ["apps/admin/format/sourceIssues.test.ts"]
+expect = "red"
+expect_output = ["expected { Object (folder) } to deeply equal { folder: '서버에 그 폴더가 없습니다.' }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sourceIssues.ts"
+old = '''      found = { ...fieldIssue(issue.loc, issue.type), ...found };'''
+new = '''      found = { ...found, ...fieldIssue(issue.loc, issue.type) };'''
+
+# ---- 일정 고르기의 변환(format/schedule.ts) ----
+
+[[mutation]]
+name = "매주의 시각과 요일 자리를 바꿔 쓴다"
+runner = "vitest"
+tests = ["apps/admin/format/schedule.test.ts", "apps/admin/components/organisms/SchedulePicker.test.tsx"]
+expect = "red"
+expect_output = ["expected '0 1 * * 3' to be '0 3 * * 1' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/schedule.ts"
+old = '''      return `0 ${String(draft.weeklyHour)} * * ${String(draft.weekday)}`;'''
+new = '''      return `0 ${String(draft.weekday)} * * ${String(draft.weeklyHour)}`;'''
+
+[[mutation]]
+name = "분 간격을 시간 간격 꼴로 쓴다"
+runner = "vitest"
+tests = ["apps/admin/format/schedule.test.ts", "apps/admin/components/organisms/SchedulePicker.test.tsx"]
+expect = "red"
+expect_output = ["expected '0 */30 * * *' to be '*/30 * * * *' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/schedule.ts"
+old = '''      return draft.interval.unit === "minutes"'''
+new = '''      return draft.interval.unit === "hours"'''
+
+[[mutation]]
+name = "직접 쓴 표현식의 앞뒤 공백을 떼지 않는다"
+runner = "vitest"
+tests = ["apps/admin/format/schedule.test.ts"]
+expect = "red"
+expect_output = ["expected '  0 2 * * 1-5 ' to be '0 2 * * 1-5' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/schedule.ts"
+old = '''      return draft.cron.trim();'''
+new = '''      return draft.cron;'''
+
+# ---- 화면의 막힘 ----
+
+[[mutation]]
+name = "지운 원천에도 설정 양식이 선다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceSettings.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: /설정을 고칠 수 없습니다/"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/SourceDetail.tsx"
+old = '''  return source.kind === "pull" && source.deleted_at === null;'''
+new = '''  return source.kind === "pull";'''
+
+[[mutation]]
+name = "고치지 않아도 저장을 누를 수 있다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourceSettings.test.tsx"]
+expect = "red"
+expect_output = ['''expected <button type="submit" …(1)>…(1)</button> to have property "disabled" with value true''']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/SourceSettingsForm.tsx"
+old = '''disabled={!changed && !pending}'''
+new = '''disabled={false}'''
