@@ -111,6 +111,84 @@ export async function resumeSource(name: string): Promise<void> {
   }
 }
 
+export type ConnectionCheck = components["schemas"]["ConnectionCheckResponse"];
+
+/** 가져오는 원천(서버 폴더)을 만드는 값. 그룹은 고른 이름이고 일정은 다섯 칸 표현식이다. 일정을 `null` 로 두면 일정이 없다. */
+export interface NewFolderSource {
+  readonly name: string;
+  readonly folder: string;
+  readonly group: string | null;
+  readonly excludePatterns: readonly string[];
+  readonly schedule: string | null;
+}
+
+/** 서버 폴더를 읽어 오는 원천을 만든다(201). 이름이 겹치면 409, 폴더가 다른 원천과 겹치면 409 `source_folder_overlap` 이다. */
+export async function createFolderSource(input: NewFolderSource): Promise<Source> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/sources", {
+      body: {
+        name: input.name,
+        kind: "pull",
+        connector: "server_path",
+        config: { folder: input.folder },
+        group: input.group,
+        exclude_patterns: [...input.excludePatterns],
+        schedule: input.schedule,
+      },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
+/** 원천의 설정에서 바꿀 칸. 적은 칸만 고친다. 일정을 `null` 로 적으면 일정을 없앤다. */
+export interface SourceSettingsChange {
+  readonly folder?: string;
+  readonly excludePatterns?: readonly string[];
+  readonly schedule?: string | null;
+}
+
+/** 원천의 폴더, 제외 패턴, 일정을 고친다. 적지 않은 칸은 그대로다. */
+export async function updateSource(source: Source, change: SourceSettingsChange): Promise<Source> {
+  const { data, error, response } = await adminClient()
+    .PATCH("/api/v1/admin/sources/{name}", {
+      params: { path: { name: source.name } },
+      body: {
+        ...(change.folder === undefined
+          ? {}
+          : { config: { ...source.config, folder: change.folder } }),
+        ...(change.excludePatterns === undefined
+          ? {}
+          : { exclude_patterns: [...change.excludePatterns] }),
+        ...(change.schedule === undefined ? {} : { schedule: change.schedule }),
+      },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
+/** 저장해 둔 설정으로 폴더를 한 번 읽어 본다. 읽지 못해도 요청은 성공이고 `ok` 가 거짓이다. */
+export async function checkSource(name: string): Promise<ConnectionCheck> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/sources/{name}/check", { params: { path: { name } } })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
 /** 원천을 지운다(202). 문서를 옮기는 일은 작업자가 뒤에서 한다. */
 export async function deleteSource(name: string): Promise<void> {
   const { error, response } = await adminClient()

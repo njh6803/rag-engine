@@ -1,0 +1,33 @@
+import { describe, expect, test } from "vitest";
+import { withSubjectParticle } from "./korean";
+
+describe("이름 뒤에 주격 조사를 붙인다", () => {
+  test.each([
+    // 끝소리가 받침으로 나는 영문 이름(그려 둔 보드의 보기).
+    ["nas-handbook", "nas-handbook이"],
+    ["shared-map", "shared-map이"],
+    ["nas-admin", "nas-admin이"],
+    // 끝소리가 모음으로 나는 영문 이름.
+    ["nas-manuals", "nas-manuals가"],
+    ["nas-policies", "nas-policies가"],
+    ["nas-core", "nas-core가"],
+    // 끝의 `-` 와 `_` 는 건너뛰고 그 앞의 글자로 가른다.
+    ["nas-book-", "nas-book-이"],
+    ["nas-core_", "nas-core_가"],
+    ["nas-book_", "nas-book_이"],
+    ["nas-book-_", "nas-book-_이"],
+    // 숫자는 읽는 소리의 끝(0 영, 1 일, 3 삼, 6 육, 7 칠, 8 팔은 받침)으로 가른다.
+    ["docs1", "docs1이"],
+    ["docs2", "docs2가"],
+    ["docs3", "docs3이"],
+    ["docs4", "docs4가"],
+    ["docs5", "docs5가"],
+    ["docs6", "docs6이"],
+    ["docs9", "docs9가"],
+    // 한글은 끝 글자의 받침으로 가른다.
+    ["규정집", "규정집이"],
+    ["사내", "사내가"],
+  ])("%s 는 %s", (name, expected) => {
+    expect(withSubjectParticle(name)).toBe(expected);
+  });
+});
