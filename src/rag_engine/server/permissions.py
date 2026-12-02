@@ -71,6 +71,8 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "get_document": _OPERATE_BY_ANY,
     "list_documents": _OPERATE_BY_ANY,
     "restore_document": _OPERATE_BY_ANY,
+    "list_document_chunks": _OPERATE_BY_ANY,
+    "get_document_content": _OPERATE_BY_ANY,
     "list_source_folders": _OPERATE_BY_ANY,
     "create_source": _OPERATE_BY_ANY,
     "list_sources": _OPERATE_BY_ANY,

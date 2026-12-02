@@ -37,6 +37,7 @@ from rag_engine.domain.entities import (
     Chunk,
     ChunkDraft,
     ChunkingConfig,
+    ChunkListing,
     Document,
     DocumentContent,
     DocumentCounts,
@@ -493,6 +494,13 @@ class VectorIndex(Protocol):
 
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         """그 (문서, 판)의 조각을 순번 순으로 낸다(토크나이저 판만 다른 판이 복사해 갈 재료)."""
+        ...
+
+    async def list_chunk_page(
+        self, document_id: UUID, index_version_id: UUID, after: int | None, limit: int
+    ) -> list[ChunkListing]:
+        """그 (문서, 판)의 조각을 순번 순으로 `limit`개 낸다. `after`를 주면 그 순번보다 큰 것부터다
+        (관리 화면의 조각 목록)."""
         ...
 
     async def count_states(self, index_version_id: UUID) -> dict[IndexStateStatus, int]:
