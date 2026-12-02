@@ -4,7 +4,7 @@
 import { NavGlyph, NavItem } from "../molecules/NavItem";
 
 /** 탐색이 가리키는 화면. */
-export type Section = "dashboard";
+export type Section = "dashboard" | "documents";
 
 const DASHBOARD_ICON = (
   <NavGlyph>
@@ -15,6 +15,20 @@ const DASHBOARD_ICON = (
   </NavGlyph>
 );
 
+// 문서 줄의 아이콘은 보드 cmp-nav 의 파일 모양(lucide `file-text`)이다.
+const DOCUMENTS_ICON = (
+  <NavGlyph>
+    <path
+      d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"
+      vectorEffect="non-scaling-stroke"
+    />
+    <path d="M14 2v4a2 2 0 0 0 2 2h4" vectorEffect="non-scaling-stroke" />
+    <path d="M10 9H8" vectorEffect="non-scaling-stroke" />
+    <path d="M16 13H8" vectorEffect="non-scaling-stroke" />
+    <path d="M16 17H8" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
 interface AdminNavProps {
   /** 지금 화면이 든 탐색 항목. 어느 항목에도 들지 않는 화면이면 null 이다. */
   readonly current: Section | null;
@@ -22,8 +36,13 @@ interface AdminNavProps {
 
 export function AdminNav({ current }: AdminNavProps) {
   return (
-    <NavItem href="/" icon={DASHBOARD_ICON} current={current === "dashboard"}>
-      대시보드
-    </NavItem>
+    <>
+      <NavItem href="/" icon={DASHBOARD_ICON} current={current === "dashboard"}>
+        대시보드
+      </NavItem>
+      <NavItem href="/documents" icon={DOCUMENTS_ICON} current={current === "documents"}>
+        문서
+      </NavItem>
+    </>
   );
 }

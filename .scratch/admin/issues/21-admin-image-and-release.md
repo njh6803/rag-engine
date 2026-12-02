@@ -2,11 +2,12 @@
 
 **What to build:** 릴리스가 검색 서버와 작업자에 더해 관리자 페이지 이미지 `njh6803/rag-engine-admin`을 짓고, 점검하고, 올린다(스토리 64). 이 티켓이 dev에 들어간 뒤의 릴리스는 이미지 셋을 낸다. 단독 compose에 그 이미지를 띄우는 일은 22가 한다.
 
-**Blocked by:** 10
+**Blocked by:** 10, 15
 
 **Status:** ready-for-agent
 
 - [ ] `deploy/images/admin.Dockerfile`을 둔다. 바탕 이미지는 Node이고 digest로 고정한다. root가 아닌 사용자로 돌고, 번호를 빌드 인자 `APP_VERSION`으로 넣고, OCI 라벨 셋을 단다(release-image 명세의 규칙). 앱을 지어 `next start`로 띄우고 3000에서 듣는다. 서버 주소는 `http://server:8000`이고, 01이 확인한 대로 빌드할 때나 뜰 때 넘긴다. `RAG_MAX_UPLOAD_MB`는 뜰 때 읽는다(명세 "이미지와 단독 compose"). pdf.js를 받는 짓기 단계는 이 티켓을 기다리는 18이 이 파일에 더한다.
+- [ ] 이미지가 Next를 띄우는 자리에서 Node http 서버의 요청 한도(`requestTimeout`)를 푼다(0으로 둔다). 15가 5MiB를 4KiB씩 0.3초마다 보내는 올리기를 재서, 한도를 그대로 둔 `next start`는 309.9초에 408로 끊었고 한도를 푼 서버는 397.6초에 끝까지 받았다(`.scratch/admin/probes/slow_upload/run_out.txt`와 티켓 15의 Comments "P300"). 사용자가 "관리자 페이지 이미지에서 Node 한도를 푼다"를 골랐다(티켓 15 Comments "사용자의 답"). 푸는 방법은 이 티켓이 정한다(프로브는 `NODE_OPTIONS=--require`로 미리 불러오는 글을 썼고 그것은 프로브용이다). 푼 이미지로 5분을 넘기는 올리기가 끝까지 가는지 손으로 한 번 보고 Comments에 적는다. 풀면 느린 본문을 쥐고 있는 요청을 서버가 막지 못하므로 관리 포트 앞의 프록시가 막는 것을 설치 안내(22)가 적는다.
 - [ ] 지은 이미지를 읽기 전용 파일 시스템에 `/tmp`만 쓸 수 있게 띄워 로그인 화면이 200인지 손으로 보고 Comments에 적는다(단독 compose가 그렇게 띄운다. 22가 compose에 적는다).
 - [ ] `deploy/images/docker-bake.hcl`에 대상 `admin`을 더하고, 기본 묶음(`group "default"`)의 `targets`에도 `admin`을 넣는다. CI의 `image` 잡(`.github/workflows/ci.yml`)과 릴리스 워크플로의 bake 단계는 대상을 주지 않아 기본 묶음만 짓는다. 그래서 묶음에 넣어야 PR마다 그 이미지가 지어지고, 빠지면 PR에서도 릴리스에서도 지어지지 않는다. `image` 잡의 다음 단계(서버 이미지의 `/health`와 `rag-engine --version`)는 파이썬 이미지 둘만 보므로 그대로 두되, 그 단계가 관리자 페이지 이미지를 부르지 않는지 본다.
 - [ ] 같은 커밋에서 `tools/release_ci.py`의 `IMAGES`에 `admin`을 더하고 `tests/tools/test_release_ci.py`와 `tests/tools/test_release_workflow.py`의 단언을 셋으로 고친다. 릴리스 워크플로(`.github/workflows/release.yml`)는 이미지 셋을 짓고, 셋에 소프트웨어 목록과 취약점 점검을 내고, 셋을 올리며, 번호 태그 확인도 셋에 한다(명세 "릴리스와 제품 변경의 범위", "티켓을 나눌 때 함께 둘 것"의 셋째). 나누면 그 사이의 dev가 검사에서 실패하거나 이미지 하나가 릴리스에서 빠진다.

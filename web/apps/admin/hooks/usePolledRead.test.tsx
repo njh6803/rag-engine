@@ -215,3 +215,107 @@ describe("새로 고침", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("키가 바뀔 때", () => {
+  test("앞 키에서 읽은 값은 새 키의 것처럼 남지 않는다", async () => {
+    const first: Snapshot = { running: false, label: "첫째 질의" };
+    const second: Snapshot = { running: false, label: "둘째 질의" };
+    let release: (value: Snapshot) => void = () => undefined;
+    const held = new Promise<Snapshot>((resolve) => {
+      release = resolve;
+    });
+    const read = (key: string): Promise<Snapshot> => (key === "a" ? Promise.resolve(first) : held);
+    const { result, rerender } = renderHook(
+      ({ key }: { readonly key: string }) => usePolledRead(["keyed", key], () => read(key)),
+      { wrapper, initialProps: { key: "a" } },
+    );
+    await elapse(0);
+    expect(result.current.data).toEqual(first);
+
+    rerender({ key: "b" });
+    await elapse(0);
+
+    // 새 키의 읽기가 끝나기 전에는 앞 키의 값을 보이지 않는다.
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.readAt).toBeNull();
+
+    release(second);
+    await elapse(0);
+
+    expect(result.current.data).toEqual(second);
+  });
+
+  test("읽어 둔 키로 곧바로 돌아오면 다시 읽지 않아도 그 값이 보인다", async () => {
+    const values: Record<string, Snapshot> = {
+      a: { running: false, label: "첫째 질의" },
+      b: { running: false, label: "둘째 질의" },
+    };
+    const read = vi.fn((key: string): Promise<Snapshot> => {
+      const value = values[key];
+      return value === undefined ? Promise.reject(new Error("모르는 키")) : Promise.resolve(value);
+    });
+    const { result, rerender } = renderHook(
+      ({ key }: { readonly key: string }) => usePolledRead(["back", key], () => read(key)),
+      { wrapper, initialProps: { key: "a" } },
+    );
+    await elapse(0);
+    rerender({ key: "b" });
+    await elapse(0);
+    expect(result.current.data).toEqual(values.b);
+
+    // SWR 은 겹친 읽기를 2초 동안 하나로 묶으므로 이 돌아옴은 새 읽기를 만들지 않는다.
+    rerender({ key: "a" });
+    await elapse(0);
+
+    expect(result.current.data).toEqual(values.a);
+    expect(result.current.readAt).not.toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  test("읽어 둔 키로 돌아와 다시 읽다 실패해도 그 키의 마지막 값은 남는다", async () => {
+    const first: Snapshot = { running: false, label: "첫째 질의" };
+    const second: Snapshot = { running: false, label: "둘째 질의" };
+    let readsOfA = 0;
+    const read = (key: string): Promise<Snapshot> => {
+      if (key !== "a") {
+        return Promise.resolve(second);
+      }
+      readsOfA += 1;
+      return readsOfA === 1 ? Promise.resolve(first) : Promise.reject(new Error("끊김"));
+    };
+    const { result, rerender } = renderHook(
+      ({ key }: { readonly key: string }) => usePolledRead(["back-failure", key], () => read(key)),
+      { wrapper, initialProps: { key: "a" } },
+    );
+    await elapse(0);
+    rerender({ key: "b" });
+    await elapse(0);
+    // 겹친 읽기를 묶는 시간(2초)이 지나야 돌아올 때 다시 읽는다.
+    await elapse(3_000);
+
+    // 읽어 둔 값이 있는 키로 돌아오면 SWR 은 다시 읽기를 다음 그림 틱(가짜 시계에서는 16ms)으로 미룬다.
+    rerender({ key: "a" });
+    await elapse(50);
+
+    expect(readsOfA).toBe(2);
+    expect(result.current.failure).not.toBeNull();
+    expect(result.current.data).toEqual(first);
+  });
+
+  test("앞 키에서 시작된 실패는 새 키의 실패처럼 남지 않는다", async () => {
+    const { result, rerender } = renderHook(
+      ({ key }: { readonly key: string }) =>
+        usePolledRead(["keyed-failure", key], () =>
+          key === "a" ? Promise.reject(new Error("끊김")) : new Promise<Snapshot>(() => undefined),
+        ),
+      { wrapper, initialProps: { key: "a" } },
+    );
+    await elapse(0);
+    expect(result.current.failure).not.toBeNull();
+
+    rerender({ key: "b" });
+    await elapse(0);
+
+    expect(result.current.failure).toBeNull();
+  });
+});

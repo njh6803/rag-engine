@@ -4,10 +4,13 @@
 
 import { describe, expect, test } from "vitest";
 import config, {
+  DEFAULT_MAX_UPLOAD_MB,
   DEFAULT_SERVER_URL,
+  MAX_UPLOAD_ENV,
   RESPONSE_HEADERS,
   SERVER_URL_ENV,
   relayRewrites,
+  uploadBodyLimitBytes,
 } from "./next.config.ts";
 
 describe("중계", () => {
@@ -61,6 +64,48 @@ describe("중계", () => {
 
   test("설정이 낸 rewrites 가 그 함수의 결과다", async () => {
     expect(await config.rewrites?.()).toEqual(relayRewrites(process.env));
+  });
+});
+
+describe("올리기 본문 한도", () => {
+  const MIB = 1024 * 1024;
+
+  test("서버의 기본 상한(100MB)에 1MiB를 더한 값이 기본이다", () => {
+    expect(DEFAULT_MAX_UPLOAD_MB).toBe(100);
+    expect(uploadBodyLimitBytes({})).toBe(101 * MIB);
+  });
+
+  test("환경 변수로 받은 상한에 1MiB를 더한다(멀티파트 머리와 칸이 차지하는 몫)", () => {
+    expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: "5" })).toBe(6 * MIB);
+    expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: "500" })).toBe(501 * MIB);
+  });
+
+  test("환경 변수가 빈 글이면 기본값을 쓴다", () => {
+    expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: "" })).toBe(uploadBodyLimitBytes({}));
+  });
+
+  test("서버가 받는 정수 글은 관리자 페이지도 같은 값으로 받는다(서버만 뜨고 이 앱이 죽지 않게)", () => {
+    // 서버(`Settings.max_upload_mb`, pydantic)에 넣어 보니 아래 글이 모두 받아졌고 값은 오른쪽과 같았다.
+    const accepted: readonly (readonly [string, number])[] = [
+      [" 5 ", 5],
+      ["05", 5],
+      ["1.0", 1],
+      ["+5", 5],
+      ["1_000", 1000],
+    ];
+    for (const [value, mb] of accepted) {
+      expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: value })).toBe((mb + 1) * MIB);
+    }
+  });
+
+  test("양의 정수가 아닌 값은 시작할 때 오류로 알린다(서버도 받지 않는 글이다)", () => {
+    for (const value of ["0", "-1", "1.5", "abc", "1e3", "0x10"]) {
+      expect(() => uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: value })).toThrow(MAX_UPLOAD_ENV);
+    }
+  });
+
+  test("설정이 낸 proxyClientMaxBodySize 가 그 함수의 결과다", () => {
+    expect(config.experimental?.proxyClientMaxBodySize).toBe(uploadBodyLimitBytes(process.env));
   });
 });
 

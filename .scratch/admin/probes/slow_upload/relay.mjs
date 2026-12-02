@@ -7,9 +7,17 @@
 //   T300  본문을 보내는 데 300초를 넘기는 올리기(약 384초). `next start` 의 Node http 서버가 요청 하나를 다 받는
 //         데 거는 한도(`requestTimeout` 300초)가 그대로인지.
 //   C     대조. 같은 길로 1MiB 를 빨리 보낸다. 이 길이 열려 있다는 것을 보이는 회차다.
+//   P300  T300 이 끊기고 사용자가 "관리자 페이지 이미지에서 Node 한도를 푼다"를 골라, 그 길이 `next start` 에서 듣는지 본다.
+//         Next 를 `NODE_OPTIONS=--require=lift_request_timeout.cjs` 로 다시 띄워 T300 과 같은 올리기를 보낸다.
+//
+// 서버 자리의 대역도 Node http 서버라 자기 `requestTimeout`(300초)을 가진다. 그대로 두면 T300 의 408 이 Next 때문인지
+// 대역 때문인지 가릴 수 없어서(첫 실행이 그랬다), 대역은 `requestTimeout = 0` 으로 풀어 두고 잰다. 그러면 T300 의 끊김과
+// P300 의 통과는 Next 쪽 한도만의 차이다. 결과는 run_out.txt: C 202, T30 202(48.9초), T300 408(309.9초, 4079903바이트에서
+// 끊김), P300 202(397.6초, 5242880바이트를 다 받음).
 //
 // 보내는 파일은 5MiB 로 중계의 본문 한도(`experimental.proxyClientMaxBodySize` 의 기본 10MiB) 안이다. 한도를 더하는
-// 변경은 이 프로브 뒤에 한다. 시간이 문제이고 크기가 아니므로 느리게 보내는 쪽을 조절했다(한 조각씩 보내고 쉰다).
+// 변경은 이 프로브 뒤에 한다(그 뒤의 트리에서는 한도가 101MiB 이고 5MiB 는 두 한도 모두의 안이다). 시간이 문제이고 크기가
+// 아니므로 느리게 보내는 쪽을 조절했다(한 조각씩 보내고 쉰다).
 // 서버 자리에는 받은 본문의 길이를 세고 다 받은 뒤에 202 로 답하는 Node 대역을 세웠다. 이 저장소의 서버 코드가
 // 어떻게 판정하는지는 잰 것이 아니다. 브라우저를 쓰지 않고 Node 의 http 요청으로 Next 에 바로 보낸다. 프록시(nginx)와
 // 브라우저는 길에 없다(프록시와 브라우저가 느린 본문을 끊는지는 이 프로브가 잰 것이 아니다).
@@ -20,8 +28,9 @@
 //
 // 측정은 Windows 개발 PC 에서 한다. 프로세스를 끝낼 때 `taskkill` 을 쓰므로 Windows 전용이다.
 // 실행: node .scratch/admin/probes/slow_upload/relay.mjs > .scratch/admin/probes/slow_upload/run_out.txt
-// (저장소 루트에서. 먼저 `pnpm -C web install` 로 의존성이 깔려 있어야 한다. `next build` 가 들어 한 번 도는 데
-// 8분쯤 걸린다.)
+// (저장소 루트에서. 먼저 `pnpm -C web install` 로 의존성이 깔려 있어야 한다. 네 회차가 보내는 시간만 더해도 756.4초(약
+// 12.6분)다. 출력의 보낸 초가 C 0.0, T30 48.9, T300 309.9, P300 397.6 이다(T300 은 408 로 끊긴 때까지의 초다). `next build` 와 서버를 띄우고 끄는 시간이
+// 더 들고, 한 번 도는 데 걸리는 전체 시간은 재지 않았다.)
 
 import { spawn, spawnSync } from "node:child_process";
 import { createServer, request as httpRequest } from "node:http";
@@ -69,6 +78,9 @@ function stub() {
       if (!entry.finished) entry.closedEarly = true;
     });
   });
+  // 대역도 Node http 서버라 요청 하나를 다 받는 데 300초 한도(`requestTimeout` 기본값)가 있다. 풀지 않으면 본문이 300초를
+  // 넘게 흐를 때 끊기는 곳이 Next 인지 대역인지 가를 수 없다(이 프로브의 첫 실행이 그랬다). 대역의 한도는 0 으로 푼다.
+  server.requestTimeout = 0;
   return new Promise((resolve) => {
     server.listen(STUB_PORT, "127.0.0.1", () => resolve({ seen, server }));
   });
@@ -207,29 +219,59 @@ if (build.status !== 0) {
   process.exit(1);
 }
 
-const next = spawn(process.execPath, [NEXT_BIN, "start", "--hostname", "127.0.0.1", "--port", String(APP_PORT)], {
-  cwd: APP,
-  env: { ...process.env, [SERVER_URL_ENV]: `http://127.0.0.1:${STUB_PORT}` },
-  stdio: "ignore",
-});
+const PRELOAD = join(HERE, "lift_request_timeout.cjs").replaceAll("\\", "/");
 
-try {
+/** `next start` 를 띄우고 뜰 때까지 기다린다. `nodeOptions` 는 그 프로세스의 `NODE_OPTIONS` 다. */
+async function startNext(nodeOptions) {
+  const env = { ...process.env, [SERVER_URL_ENV]: `http://127.0.0.1:${STUB_PORT}` };
+  if (nodeOptions === undefined) {
+    delete env.NODE_OPTIONS;
+  } else {
+    env.NODE_OPTIONS = nodeOptions;
+  }
+  const child = spawn(process.execPath, [NEXT_BIN, "start", "--hostname", "127.0.0.1", "--port", String(APP_PORT)], {
+    cwd: APP,
+    env,
+    stdio: "ignore",
+  });
   await waitUntilUp(APP_PORT);
-  say("next start 가 떴다");
-  say();
+  return child;
+}
 
-  const rounds = [
-    { label: "C 대조: 1MiB 를 쉬지 않고 보낸다", plan: { totalBytes: 1 * MIB, chunkBytes: 65536, pauseMs: 0 } },
-    { label: "T30 보내는 데 30초를 넘기는 올리기: 5MiB 를 64KiB 씩 0.6초마다", plan: { totalBytes: 5 * MIB, chunkBytes: 65536, pauseMs: 600 } },
-    { label: "T300 보내는 데 300초를 넘기는 올리기: 5MiB 를 4KiB 씩 0.3초마다", plan: { totalBytes: 5 * MIB, chunkBytes: 4096, pauseMs: 300 } },
-  ];
+async function runRounds(rounds) {
   for (const { label, plan } of rounds) {
     const before = seen.length;
     const result = await upload(plan);
     await sleep(500);
     report(label, plan, result, seen[before]);
   }
-} finally {
+}
+
+const PLAN_30 = { totalBytes: 5 * MIB, chunkBytes: 65536, pauseMs: 600 };
+const PLAN_300 = { totalBytes: 5 * MIB, chunkBytes: 4096, pauseMs: 300 };
+
+let next = null;
+try {
+  next = await startNext(undefined);
+  say("next start 가 떴다(NODE_OPTIONS 없음)");
+  say();
+  await runRounds([
+    { label: "C 대조: 1MiB 를 쉬지 않고 보낸다", plan: { totalBytes: 1 * MIB, chunkBytes: 65536, pauseMs: 0 } },
+    { label: "T30 보내는 데 30초를 넘기는 올리기: 5MiB 를 64KiB 씩 0.6초마다", plan: PLAN_30 },
+    { label: "T300 보내는 데 300초를 넘기는 올리기: 5MiB 를 4KiB 씩 0.3초마다", plan: PLAN_300 },
+  ]);
+
   stopTree(next);
+  await sleep(2000);
+  next = await startNext(`--require=${PRELOAD}`);
+  say(`next start 가 떴다(NODE_OPTIONS=--require=lift_request_timeout.cjs)`);
+  say();
+  await runRounds([
+    { label: "P300 요청 한도를 푼 서버로 T300 과 같은 올리기: 5MiB 를 4KiB 씩 0.3초마다", plan: PLAN_300 },
+  ]);
+} finally {
+  if (next !== null) {
+    stopTree(next);
+  }
   server.close();
 }
