@@ -6,7 +6,9 @@
 조회는 토큰의 지식베이스 범위를 보지 않는다. 관리 API는 `admin` 토큰의 몫이다.
 """
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from uuid import UUID
 
 from rag_engine.domain.entities import (
     IndexStateStatus,
@@ -35,11 +37,17 @@ class BuildProgress:
 
 @dataclass(frozen=True, slots=True)
 class KnowledgeBaseReport:
+    """`chunk_count`는 현재 판에 든 조각의 수(현재 판이 없으면 0)이고, `numbers`는 그 지식베이스의
+    색인 판마다의 번호다. 번호는 판을 만든 시각의 차례로 1부터 세고, 물러난 판의 줄은 지워지지
+    않아 당겨지지 않는다."""
+
     knowledge_base: KnowledgeBase
     document_count: int
     current: IndexVersion | None
     building: BuildProgress | None
     reindex_needed: bool
+    chunk_count: int
+    numbers: Mapping[UUID, int]
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,10 +62,11 @@ async def list_knowledge_base_reports(
     unit_of_work: UnitOfWork, compute_elements: ComputeIndexElements
 ) -> list[KnowledgeBaseReport]:
     async with unit_of_work.begin() as transaction:
-        return [
-            await _report(transaction, compute_elements, knowledge_base)
-            for knowledge_base in await transaction.catalog.list_knowledge_bases()
-        ]
+        reports: list[KnowledgeBaseReport] = []
+        for knowledge_base in await transaction.catalog.list_knowledge_bases():
+            versions = await transaction.catalog.list_index_versions(knowledge_base.id)
+            reports.append(await _report(transaction, compute_elements, knowledge_base, versions))
+        return reports
 
 
 async def get_knowledge_base_detail(
@@ -67,18 +76,23 @@ async def get_knowledge_base_detail(
         knowledge_base = await transaction.catalog.get_knowledge_base(name)
         if knowledge_base is None:
             raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "지식베이스를 찾을 수 없다")
+        # 번호표와 판 목록이 한 번 읽은 같은 목록에서 나와야 한다. 두 번 읽으면 그 사이에 재색인이
+        # 판을 하나 만들었을 때 목록에 번호가 없는 판이 든다.
+        versions = tuple(await transaction.catalog.list_index_versions(knowledge_base.id))
         return KnowledgeBaseDetail(
-            report=await _report(transaction, compute_elements, knowledge_base),
-            versions=tuple(await transaction.catalog.list_index_versions(knowledge_base.id)),
+            report=await _report(transaction, compute_elements, knowledge_base, versions),
+            versions=versions,
         )
 
 
 async def _report(
-    transaction: Transaction, compute_elements: ComputeIndexElements, knowledge_base: KnowledgeBase
+    transaction: Transaction,
+    compute_elements: ComputeIndexElements,
+    knowledge_base: KnowledgeBase,
+    versions: Sequence[IndexVersion],
 ) -> KnowledgeBaseReport:
-    live = await transaction.catalog.list_live_index_versions(knowledge_base.id)
-    current = next((v for v in live if v.status is IndexVersionStatus.CURRENT), None)
-    building = next((v for v in live if v.status is IndexVersionStatus.BUILDING), None)
+    current = next((v for v in versions if v.status is IndexVersionStatus.CURRENT), None)
+    building = next((v for v in versions if v.status is IndexVersionStatus.BUILDING), None)
     wanted = compute_elements(
         knowledge_base.embedding_model, knowledge_base.embedding_dimensions, knowledge_base.chunking
     )
@@ -88,7 +102,17 @@ async def _report(
         current=current,
         building=None if building is None else await _progress(transaction, building),
         reindex_needed=current is None or current.elements != wanted,
+        chunk_count=(
+            0 if current is None else await transaction.index.count_version_chunks(current.id)
+        ),
+        numbers=_numbers(versions),
     )
+
+
+def _numbers(versions: Sequence[IndexVersion]) -> dict[UUID, int]:
+    """판을 만든 시각의 차례로 1부터 센 번호. 시각이 같으면 식별자(UUIDv7, 시간순) 차례다."""
+    ordered = sorted(versions, key=lambda version: (version.created_at, version.id))
+    return {version.id: number for number, version in enumerate(ordered, start=1)}
 
 
 async def _progress(transaction: Transaction, version: IndexVersion) -> BuildProgress:

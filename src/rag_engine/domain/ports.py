@@ -54,7 +54,9 @@ from rag_engine.domain.entities import (
     KnowledgeBase,
     SearchCandidates,
     SearchDiagnosis,
+    SearchLatency,
     SearchQuery,
+    SearchTiming,
     Source,
     StoredChunk,
     SyncRecord,
@@ -486,6 +488,10 @@ class VectorIndex(Protocol):
         """그 (문서, 판)의 조각 수."""
         ...
 
+    async def count_version_chunks(self, index_version_id: UUID) -> int:
+        """그 판에 든 조각의 수. 삭제 보관함의 조각은 세지 않는다."""
+        ...
+
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         """그 (문서, 판)의 조각을 순번 순으로 낸다(토크나이저 판만 다른 판이 복사해 갈 재료)."""
         ...
@@ -737,6 +743,23 @@ class TokenStore(Protocol):
 
     async def has_live_admin(self, now: datetime) -> bool:
         """회수·만료되지 않은 `admin` 토큰이 있는지 본다."""
+        ...
+
+
+class SearchTimingStore(Protocol):
+    """검색에 걸린 시간의 표. 다른 표와 한 트랜잭션에 들 일이 없어 작업 단위 밖에서 부른다. 시각은
+    모두 호출한 쪽이 시계에서 읽어 넘긴다."""
+
+    async def record(self, timing: SearchTiming) -> None:
+        """한 줄을 적는다."""
+        ...
+
+    async def summarize(self, since: datetime, until: datetime) -> SearchLatency:
+        """`since` 이상 `until` 이하의 검색 건수와 전체 시간의 p50, p95를 요청할 때 계산한다."""
+        ...
+
+    async def delete_before(self, cutoff: datetime) -> int:
+        """`cutoff`보다 앞선 줄을 지우고 지운 수를 낸다."""
         ...
 
 

@@ -5,6 +5,7 @@ import { screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { renderPage } from "../testing/render";
+import { serveDashboard } from "../testing/dashboardServer";
 import { signedIn, signedOut } from "../testing/session";
 import { serveSources } from "../testing/sourceServer";
 import { aSource } from "../testing/sources";
@@ -19,10 +20,12 @@ import SourcesRoute, { metadata as sourcesMetadata } from "./sources/page.tsx";
 describe("경로", () => {
   test("/ 는 로그인한 운영자에게 대시보드를 보인다", async () => {
     signedIn();
+    serveDashboard();
 
     renderPage(<Page />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "대시보드" })).toBeDefined();
+    expect(await screen.findByRole("region", { name: "숫자" })).toBeDefined();
   });
 
   test("/sources 는 원천 목록을 보이고 탐색의 원천 항목이 현재 쪽이다", async () => {

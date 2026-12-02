@@ -31,6 +31,9 @@ class IndexVersionResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     id: UUID
+    number: int = Field(
+        description="그 지식베이스에서 판을 만든 시각의 차례(1부터). 화면의 '색인 버전 3'의 번호다"
+    )
     status: IndexVersionStatus
     schema_version: int
     embedding_endpoint: str
@@ -43,9 +46,10 @@ class IndexVersionResponse(BaseModel):
     retired_at: UtcTime | None
 
     @staticmethod
-    def of(version: IndexVersion) -> "IndexVersionResponse":
+    def of(version: IndexVersion, number: int) -> "IndexVersionResponse":
         return IndexVersionResponse(
             id=version.id,
+            number=number,
             status=version.status,
             schema_version=version.schema_version,
             embedding_endpoint=version.embedding_endpoint,
@@ -92,6 +96,7 @@ class KnowledgeBaseResponse(BaseModel):
     name: str
     description: str
     document_count: int = Field(description="그룹 집합에 드는 그룹의, 지워지지 않은 문서 수")
+    chunk_count: int = Field(description="현재 색인 판에 든 조각의 수. 현재 판이 없으면 0")
     current_index_version: IndexVersionResponse | None = Field(
         description="현재 색인 판. 아직 없으면 null"
     )
@@ -108,9 +113,10 @@ class KnowledgeBaseResponse(BaseModel):
             name=report.knowledge_base.name,
             description=report.knowledge_base.description,
             document_count=report.document_count,
+            chunk_count=report.chunk_count,
             current_index_version=None
             if report.current is None
-            else IndexVersionResponse.of(report.current),
+            else IndexVersionResponse.of(report.current, report.numbers[report.current.id]),
             reindex_needed=report.reindex_needed,
             building=None if report.building is None else BuildProgressResponse.of(report.building),
         )
@@ -157,7 +163,10 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
                     overlap_tokens=knowledge_base.chunking.overlap_tokens,
                 ),
             ),
-            index_versions=[IndexVersionResponse.of(version) for version in detail.versions],
+            index_versions=[
+                IndexVersionResponse.of(version, detail.report.numbers[version.id])
+                for version in detail.versions
+            ],
         )
 
 

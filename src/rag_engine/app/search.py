@@ -19,9 +19,13 @@
 """
 
 import asyncio
+import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
+from enum import Enum
+from typing import Final
 from uuid import UUID
 
 from rag_engine.app.scope import is_in_scope
@@ -31,6 +35,7 @@ from rag_engine.domain.entities import (
     SearchFilter,
     SearchHit,
     SearchQuery,
+    SearchTiming,
 )
 from rag_engine.domain.errors import (
     ErrorCode,
@@ -45,16 +50,31 @@ from rag_engine.domain.ports import (
     KeywordTokenizer,
     Reranker,
     RerankerFor,
+    SearchTimingStore,
     UnitOfWork,
 )
+
+logger = logging.getLogger(__name__)
 
 _MS_PER_SECOND = 1000.0
 # 판이 전환되어 결과를 버린 뒤 다시 하는 횟수. 한 번 다시 하고도 아니면 `search_unavailable`이다.
 _REDO_LIMIT = 1
+# 걸린 시간을 적는 쓰기를 기다리는 한도(명세 "검색에 걸린 시간의 표").
+_TIMING_WRITE_TIMEOUT_SECONDS: Final = 1.0
+# 끝나지 않은 쓰기. 작업 객체를 잡고 있어야 쓰기가 끝나기 전에 거둬지지 않는다.
+_pending_writes: set["asyncio.Task[None]"] = set()
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 @dataclass(frozen=True, slots=True)
 class SearchDeps:
+    """`timing_store`가 있으면 결과를 낸 검색마다 걸린 시간을 한 줄 적는다(적는 자리가 이
+    유스케이스라 `timing_store`를 준 길은 모두 같은 표에 적힌다). 쓰기는 응답을 낸 뒤 따로 하고
+    `timing_write_timeout_seconds` 안에 끝나지 않으면 그 줄을 버린다. 없으면 적지 않는다."""
+
     unit_of_work: UnitOfWork
     embedder_for: EmbedderFor
     reranker_for: RerankerFor
@@ -62,6 +82,9 @@ class SearchDeps:
     candidates: int
     max_top_k: int
     timeout_seconds: float
+    timing_store: SearchTimingStore | None = None
+    now: Callable[[], datetime] = _utc_now
+    timing_write_timeout_seconds: float = _TIMING_WRITE_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,23 +116,72 @@ class SearchTimings:
     rerank_ms: float
 
 
+class SearchOutcome(Enum):
+    """결과가 어떤 길로 났는가. 시간 표에는 검색을 한 두 길(`SEARCHED`, `RERANKED`)만 적고,
+    리랭커 칸은 리랭커가 후보를 실제로 다시 매긴 `RERANKED`일 때만 채운다."""
+
+    NO_CURRENT_VERSION = "no_current_version"
+    SEARCHED = "searched"
+    RERANKED = "reranked"
+
+
 @dataclass(frozen=True, slots=True)
 class SearchResults:
     """쓴 지식베이스의 이름과 점수 순의 후보(`top_k`개까지). 순위는 목록의 자리에 1을 더한
-    값이다."""
+    값이다. `outcome`이 `NO_CURRENT_VERSION`이면 현재 색인 판이 없어 검색하지 않고 빈 결과를 낸
+    것이다."""
 
     knowledge_base: str
     hits: tuple[SearchHit, ...]
     timings: SearchTimings
+    outcome: SearchOutcome = SearchOutcome.SEARCHED
 
 
 async def search_documents(deps: SearchDeps, request: SearchRequest) -> SearchResults:
     _validate(deps, request)
+    started = time.perf_counter()
     try:
         async with asyncio.timeout(deps.timeout_seconds):
-            return await _search_within_limit(deps, request)
+            found = await _search_within_limit(deps, request)
     except TimeoutError:
         raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "검색이 시간 제한을 넘겼다") from None
+    _schedule_timing_write(deps, found, (time.perf_counter() - started) * _MS_PER_SECOND)
+    return found
+
+
+def _schedule_timing_write(deps: SearchDeps, found: SearchResults, total_ms: float) -> None:
+    """결과를 낸 검색의 걸린 시간을 응답과 따로 적는다. 질의의 내용은 넘기지 않는다."""
+    if deps.timing_store is None or found.outcome is SearchOutcome.NO_CURRENT_VERSION:
+        return
+    timings = found.timings
+    timing = SearchTiming(
+        searched_at=deps.now(),
+        total_ms=total_ms,
+        embedding_ms=timings.embedding_ms,
+        sql_ms=timings.sql_ms,
+        rerank_ms=timings.rerank_ms if found.outcome is SearchOutcome.RERANKED else None,
+    )
+    task = asyncio.create_task(_write_timing(deps.timing_store, timing, deps))
+    _pending_writes.add(task)
+    task.add_done_callback(_pending_writes.discard)
+
+
+async def _write_timing(store: SearchTimingStore, timing: SearchTiming, deps: SearchDeps) -> None:
+    """한도 안에 쓰지 못하거나 실패하면 그 줄을 버리고 경고 한 줄만 남긴다. 검색은 이미 끝났다."""
+    try:
+        async with asyncio.timeout(deps.timing_write_timeout_seconds):
+            await store.record(timing)
+    except Exception:
+        logger.warning("search_timing_dropped")
+
+
+async def settle_timing_writes() -> None:
+    """아직 끝나지 않은 시간 기록 쓰기를 모두 기다린다. 서버가 내려갈 때 엔진을 닫기 전에, 시험이
+    쓰기가 끝난 뒤를 볼 때 부른다. 부른 이벤트 루프의 쓰기만 기다린다(다른 루프의 작업은 이
+    루프에서 기다릴 수 없다)."""
+    loop = asyncio.get_running_loop()
+    while pending := [task for task in _pending_writes if task.get_loop() is loop]:
+        await asyncio.gather(*pending, return_exceptions=True)
 
 
 def _validate(deps: SearchDeps, request: SearchRequest) -> None:
@@ -139,7 +211,12 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
         reranker = deps.reranker_for(knowledge_base)
         min_score = _effective_min_score(request, knowledge_base, reranker)
         if version is None:
-            return SearchResults(knowledge_base.name, (), SearchTimings(0.0, 0.0, 0.0))
+            return SearchResults(
+                knowledge_base.name,
+                (),
+                SearchTimings(0.0, 0.0, 0.0),
+                SearchOutcome.NO_CURRENT_VERSION,
+            )
 
         # 임베딩은 서버를 기다리고 토큰화는 CPU를 쓰므로 함께 진행한다. 토큰화는 스레드로 넘긴다.
         # 한쪽이 실패해도 다른 쪽은 끝까지 돌고, 정확성에는 영향이 없다.
@@ -170,10 +247,13 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
         sql_ms += (time.perf_counter() - started) * _MS_PER_SECOND
         if found.is_current:
             hits, rerank_ms = await _rank(reranker, request.query, found.hits)
+            # 후보가 없으면 `_rank`는 리랭커를 부르지 않는다. 부르지 않은 검색은 리랭커 칸을 비운다.
+            reranked = reranker is not None and bool(found.hits)
             return SearchResults(
                 knowledge_base.name,
                 _at_least(hits, min_score)[: request.top_k],
                 SearchTimings(embedding_ms, sql_ms, rerank_ms),
+                SearchOutcome.RERANKED if reranked else SearchOutcome.SEARCHED,
             )
     raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "색인 판이 바뀌는 중이라 검색하지 못했다")
 

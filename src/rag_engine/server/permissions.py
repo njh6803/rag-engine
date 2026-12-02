@@ -66,6 +66,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "delete_token": _OPERATE_BY_ANY,
     "get_job": _OPERATE_BY_ANY,
     "list_jobs": _OPERATE_BY_ANY,
+    "get_dashboard": _OPERATE_BY_ANY,
     "list_groups": _OPERATE_BY_ANY,
     "get_document": _OPERATE_BY_ANY,
     "list_documents": _OPERATE_BY_ANY,

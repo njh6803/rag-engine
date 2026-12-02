@@ -390,6 +390,12 @@ class PostgresVectorIndex:
         )
         return 0 if count is None else count
 
+    async def count_version_chunks(self, index_version_id: UUID) -> int:
+        count = await self._connection.scalar(
+            sa.select(sa.func.count()).where(tables.chunks.c.index_version_id == index_version_id)
+        )
+        return 0 if count is None else count
+
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         chunks = tables.chunks
         rows = (

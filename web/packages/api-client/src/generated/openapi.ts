@@ -376,6 +376,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/dashboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Dashboard */
+    get: operations["get_dashboard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/documents/{document_id}/restore": {
     parameters: {
       query?: never;
@@ -956,6 +973,16 @@ export interface components {
        */
       kind: "push";
     };
+    /** DashboardResponse */
+    DashboardResponse: {
+      documents: components["schemas"]["DocumentTotalsResponse"];
+      /**
+       * Chunks
+       * @description 지식베이스마다의 현재 색인 판에 든 조각의 합
+       */
+      chunks: number;
+      search_latency: components["schemas"]["SearchLatencyResponse"];
+    };
     /** DocumentCountsResponse */
     DocumentCountsResponse: {
       /**
@@ -1046,6 +1073,30 @@ export interface components {
      * @enum {string}
      */
     DocumentState: "received" | "parsed" | "failed" | "skipped" | "deleted";
+    /**
+     * DocumentTotalsResponse
+     * @description 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 다섯의 합이다.
+     */
+    DocumentTotalsResponse: {
+      /** Total */
+      total: number;
+      /**
+       * Waiting
+       * @description 받았고 색인 작업이 돌고 있지 않은 문서
+       */
+      waiting: number;
+      /**
+       * Ingesting
+       * @description 색인 작업이 돌고 있거나 볼 판의 색인이 끝나지 않은 문서
+       */
+      ingesting: number;
+      /** Indexed */
+      indexed: number;
+      /** Skipped */
+      skipped: number;
+      /** Failed */
+      failed: number;
+    };
     /**
      * ErrorCode
      * @enum {string}
@@ -1166,6 +1217,11 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /**
+       * Number
+       * @description 그 지식베이스에서 판을 만든 시각의 차례(1부터). 화면의 '색인 버전 3'의 번호다
+       */
+      number: number;
       status: components["schemas"]["IndexVersionStatus"];
       /** Schema Version */
       schema_version: number;
@@ -1372,6 +1428,11 @@ export interface components {
        * @description 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
        */
       document_count: number;
+      /**
+       * Chunk Count
+       * @description 현재 색인 판에 든 조각의 수. 현재 판이 없으면 0
+       */
+      chunk_count: number;
       /** @description 현재 색인 판. 아직 없으면 null */
       current_index_version: components["schemas"]["IndexVersionResponse"] | null;
       /**
@@ -1404,6 +1465,11 @@ export interface components {
        * @description 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
        */
       document_count: number;
+      /**
+       * Chunk Count
+       * @description 현재 색인 판에 든 조각의 수. 현재 판이 없으면 0
+       */
+      chunk_count: number;
       /** @description 현재 색인 판. 아직 없으면 null */
       current_index_version: components["schemas"]["IndexVersionResponse"] | null;
       /**
@@ -1542,6 +1608,27 @@ export interface components {
        * @description 새로 넣은 작업 수. 대기 작업이 이미 있던 문서는 그 작업이 맡아 세지 않는다
        */
       jobs_enqueued: number;
+    };
+    /**
+     * SearchLatencyResponse
+     * @description 최근 `window_hours`시간의 검색 건수와 전체 시간(ms)의 가운데값과 느린 쪽의 값. 한 건도 없으면
+     *     `count`가 0이고 둘은 null이다.
+     */
+    SearchLatencyResponse: {
+      /** Window Hours */
+      window_hours: number;
+      /** Count */
+      count: number;
+      /**
+       * P50 Ms
+       * @description 전체 시간의 가운데값(ms)
+       */
+      p50_ms: number | null;
+      /**
+       * P95 Ms
+       * @description 전체 시간의 느린 쪽의 값(ms). 95번째 백분위
+       */
+      p95_ms: number | null;
     };
     /** SetAccountActiveRequest */
     SetAccountActiveRequest: {
@@ -2684,6 +2771,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["GroupListResponse"];
+        };
+      };
+    };
+  };
+  get_dashboard: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DashboardResponse"];
         };
       };
     };
