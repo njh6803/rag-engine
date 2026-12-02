@@ -23,3 +23,6 @@ export const DEFAULT_TEST_DATABASE_URL = "postgresql://rag_test:rag_test@127.0.0
  */
 export const ACCOUNT_NAME = "e2e-operator";
 export const ACCOUNT_PASSWORD = "E2e-Operator-1!";
+
+/** 준비가 서버 폴더의 부모 폴더 아래에 만들어 두는 빈 하위 폴더. 원천을 만드는 장면이 이 폴더를 읽게 한다. */
+export const ADMIN_SOURCE_FOLDER = "manuals";

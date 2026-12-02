@@ -30,6 +30,7 @@ PULL_FIELDS = {
     "deleted_at",
     "documents",
     "last_sync",
+    "change",
 }
 
 
@@ -70,7 +71,7 @@ def test_가져오는_원천을_만들면_201과_가져오는_원천의_칸이_�
     assert (body["group"], body["schedule"], body["next_run_at"]) == ("default", None, None)
     assert (body["paused"], body["exclude_patterns"]) == (False, [])
     assert body["documents"] == {"total": 0, "failed": 0, "skipped": 0}
-    assert (body["deleted_at"], body["last_sync"]) == (None, None)
+    assert (body["deleted_at"], body["last_sync"], body["change"]) == (None, None, None)
 
 
 def test_목록과_하나_보기가_만든_원천의_칸을_그대로_낸다(

@@ -1439,6 +1439,36 @@ export interface components {
      */
     SkipReason: "encrypted" | "no_text";
     /**
+     * SourceChangeResponse
+     * @description 원천을 지우거나 복구하는 작업이 대기 중이거나 도는 동안의 진행. 시작할 때의 전체 수는
+     *     어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다.
+     */
+    SourceChangeResponse: {
+      /**
+       * Kind
+       * @description 지우는 중이면 `delete`, 복구하는 중이면 `restore`
+       * @enum {string}
+       */
+      kind: "delete" | "restore";
+      /**
+       * Job Id
+       * Format: uuid
+       * @description 그 작업의 식별자
+       */
+      job_id: string;
+      /**
+       * Status
+       * @description 작업이 대기 중인지 도는 중인지
+       * @enum {string}
+       */
+      status: "queued" | "running";
+      /**
+       * Remaining Documents
+       * @description 아직 옮기지 않은 문서의 수
+       */
+      remaining_documents: number;
+    };
+    /**
      * SourceDeletionResponse
      * @description 원천 삭제 요청의 응답(202). 문서를 옮기는 일은 뒤에서 이 작업이 한다.
      */
@@ -1559,6 +1589,8 @@ export interface components {
       documents: components["schemas"]["DocumentCountsResponse"];
       /** @description 가장 최근 동기화 기록. 동기화 기록이 없으면 null */
       last_sync: components["schemas"]["SyncRecordResponse"] | null;
+      /** @description 원천 삭제나 복구 작업이 대기 중이거나 도는 동안의 진행. 그 밖에는 null이고, 작업이 다시 시도를 다 쓰고 멈춘 동안에도 null이다 */
+      change: components["schemas"]["SourceChangeResponse"] | null;
     };
     /**
      * SourceRestorationResponse

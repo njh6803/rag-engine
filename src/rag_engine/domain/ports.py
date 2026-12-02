@@ -397,6 +397,11 @@ class DocumentStore(Protocol):
         센다. 완전히 지워져 삭제 기록 행만 남은 문서는 세지 않는다."""
         ...
 
+    async def count_deleted_with_source(self, source_id: UUID) -> int:
+        """그 원천에 원천과 함께 지워졌다는 표시가 남은 문서(삭제 기록 행이 아닌 것)의 수. 원천
+        복구 작업이 아직 옮기지 않은 문서의 수다."""
+        ...
+
     async def has_documents_deleted_with_source(self, source_id: UUID) -> bool:
         """그 원천에 원천과 함께 지워졌다는 표시가 남은 문서(삭제 기록 행이 아닌 것)가 있는가.
         정리 작업이 멈춘 원천 복구 작업을 찾는 데 쓴다."""
@@ -629,6 +634,12 @@ class JobQueue(Protocol):
     async def has_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> bool:
         """그 원천에 `kinds` 가운데 한 종류의 작업이 대기(`queued`)나 실행 중(`running`)인지
         본다. 원천을 지우거나 복구하는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
+        ...
+
+    async def find_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> Job | None:
+        """그 원천에 `kinds` 가운데 한 종류의 작업이 대기(`queued`)나 실행 중(`running`)이면 그
+        작업을 낸다. 없으면 `None`이다. 원천 응답의 `change`가 지우는 중인지 복구하는 중인지 볼
+        때 쓴다. 지우는 요청과 복구하는 요청은 서로의 작업이 끝나기 전에는 거절되므로 하나다."""
         ...
 
     async def claim(self, worker_id: str, now: datetime, lease_seconds: float) -> Job | None:

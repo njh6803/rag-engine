@@ -377,6 +377,17 @@ class PostgresDocumentStore:
         )
         return bool(await self._connection.scalar(sa.select(sa.exists().where(held))))
 
+    async def count_deleted_with_source(self, source_id: UUID) -> int:
+        documents = tables.documents
+        count = await self._connection.scalar(
+            sa.select(sa.func.count()).where(
+                documents.c.source_id == source_id,
+                documents.c.purged_at.is_(None),
+                documents.c.deleted_with_source.is_(True),
+            )
+        )
+        return 0 if count is None else count
+
     async def has_documents_deleted_with_source(self, source_id: UUID) -> bool:
         documents = tables.documents
         marked = sa.and_(
