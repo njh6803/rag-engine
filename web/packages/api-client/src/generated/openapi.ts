@@ -393,6 +393,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/documents/{document_id}/chunks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Chunks */
+    get: operations["list_document_chunks"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/documents/{document_id}/content": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Content */
+    get: operations["get_document_content"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/source-folders": {
     parameters: {
       query?: never;
@@ -690,6 +724,35 @@ export interface components {
        */
       created_at: string;
     };
+    /**
+     * BlockKind
+     * @enum {string}
+     */
+    BlockKind: "heading" | "paragraph" | "table" | "list_item";
+    /**
+     * BlockResponse
+     * @description 파서가 낸 블록 하나. 표 블록의 글은 행마다 한 줄이고 칸은 ` | `로 잇는다.
+     */
+    BlockResponse: {
+      /**
+       * Ordinal
+       * @description 문서 안의 순번(0부터). 조각의 `block_range`가 가리킨다
+       */
+      ordinal: number;
+      kind: components["schemas"]["BlockKind"];
+      /** Text */
+      text: string;
+      /**
+       * Level
+       * @description 제목 블록의 수준(1부터). 그 밖의 블록은 null
+       */
+      level: number | null;
+      /**
+       * Page
+       * @description 쪽 번호(1부터). 쪽이 없는 형식은 null
+       */
+      page: number | null;
+    };
     /** Body_ingest_document */
     Body_ingest_document: {
       /**
@@ -731,6 +794,70 @@ export interface components {
        */
       new_password: string;
     };
+    /** ChunkListResponse */
+    ChunkListResponse: {
+      /**
+       * Knowledge Base
+       * @description 조각을 읽은 지식베이스 이름. 그 문서의 그룹이 어느 지식베이스에도 들지 않았으면 null
+       */
+      knowledge_base: string | null;
+      /**
+       * Index Version
+       * @description 읽은 판의 번호(그 지식베이스에서 만든 차례, 1부터). 현재 판이 있으면 그 판이고 없으면 건설 중인 판이다. 살아 있는 판이 없으면 null
+       */
+      index_version: number | null;
+      /**
+       * Chunks
+       * @description `ordinal` 순이다. 임시 삭제한 문서와 아직 색인하지 않은 문서는 빈 목록이다
+       */
+      chunks: components["schemas"]["ChunkResponse"][];
+      /**
+       * Total
+       * @description 그 판에 든 그 문서의 조각 수. `limit`과 `after`는 보지 않는다
+       */
+      total: number;
+    };
+    /**
+     * ChunkLocationResponse
+     * @description 조각의 근거 위치. 조각이 덮는 블록들에서 만든다.
+     */
+    ChunkLocationResponse: {
+      /**
+       * Page
+       * @description 첫 블록의 쪽 번호(1부터). 쪽이 없는 형식은 null
+       */
+      page: number | null;
+      /**
+       * Section
+       * @description 절 경로의 제목 글을 바깥에서 안쪽 순으로. 절이 없으면 빈 목록
+       */
+      section: string[];
+      /** @description 첫 블록의 종류 */
+      block_kind: components["schemas"]["BlockKind"];
+      /**
+       * Block Range
+       * @description 덮은 블록 순번의 처음과 끝(0부터, 양 끝 포함). 파싱 결과의 `ordinal`과 같은 순번이다
+       */
+      block_range: [number, number];
+    };
+    /** ChunkResponse */
+    ChunkResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Ordinal
+       * @description 그 판 안의 조각 차례(0부터). `after`가 이 값을 받는다
+       */
+      ordinal: number;
+      /** Text */
+      text: string;
+      /** Token Count */
+      token_count: number;
+      location: components["schemas"]["ChunkLocationResponse"];
+    };
     /** ChunkingResponse */
     ChunkingResponse: {
       /** Strategy */
@@ -756,6 +883,19 @@ export interface components {
       ok: boolean;
       /** @description 읽을 수 없을 때의 까닭. 읽을 수 있으면 null */
       code: components["schemas"]["ConnectionCheckCode"] | null;
+    };
+    /** ContentResponse */
+    ContentResponse: {
+      /**
+       * Blocks
+       * @description `ordinal` 순이다. 아직 파싱하지 않은 문서는 빈 목록이다
+       */
+      blocks: components["schemas"]["BlockResponse"][];
+      /**
+       * Total
+       * @description 문서의 블록 전체 수. `start`와 `limit`은 보지 않는다
+       */
+      total: number;
     };
     /** CreateAccountRequest */
     CreateAccountRequest: {
@@ -2579,6 +2719,98 @@ export interface operations {
       };
       /** @description 지워지지 않은 문서다(`document_not_deleted`)거나 가져오는 원천의 문서다(`wrong_source_kind`)거나 지운 원천의 문서다(`source_deleted`) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  list_document_chunks: {
+    parameters: {
+      query?: {
+        /** @description 이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다 */
+        knowledge_base?: string | null;
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 조각의 차례 번호. 그 다음부터 낸다 */
+        after?: number | null;
+      };
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChunkListResponse"];
+        };
+      };
+      /** @description 그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_document_content: {
+    parameters: {
+      query?: {
+        /** @description 이 순번의 블록부터 낸다(0부터. 기본 0) */
+        start?: number;
+        /** @description 한 번에 낼 블록 수(기본 200) */
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ContentResponse"];
+        };
+      };
+      /** @description 그 ID의 문서가 없다(`document_not_found`) */
+      404: {
         headers: {
           [name: string]: unknown;
         };

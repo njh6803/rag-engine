@@ -1,8 +1,9 @@
-// 문서 화면의 장면 둘(admin 15). 실제 서버, 작업자, 임베딩 서버 스텁, `next start` 로 띄운 관리자 페이지, 실제 중계를 지난다.
+// 문서 화면의 장면 셋(admin 15, 16). 실제 서버, 작업자, 임베딩 서버 스텁, `next start` 로 띄운 관리자 페이지, 실제 중계를 지난다.
 // 준비는 stack.ts 이고 임베딩 스텁은 요청마다 잠깐 기다려 올린 문서가 "대기"나 "수집 중"으로 머무는 시간을 만든다.
 //
 // 1. 표본 PDF 를 올리면 목록에 대기나 수집 중으로 나타나고 성공으로 바뀐다.
 // 2. 올린 문서를 지우면 그 문서의 조각이 MCP 검색 도구의 결과에서 사라지고, 지우지 않은 문서의 조각은 남는다.
+// 3. 성공한 문서의 제목을 눌러 문서 화면을 열면 조각 목록과 파싱 결과가 나란히 서고, 조각을 고르면 그 자리가 칠해진다.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -124,6 +125,41 @@ test("올린 문서를 지우면 그 문서의 조각이 MCP 검색 결과에서
     .toBe(false);
   const after = (await searchHits(token, SAMPLE_QUERY)).map((hit) => hit.key);
   expect(after).toContain(kept);
+});
+
+test("문서의 조각 목록과 파싱 결과를 열고, 조각을 고르면 파싱 결과에서 그 자리가 칠해진다", async ({
+  page,
+}) => {
+  const crashes: string[] = [];
+  page.on("pageerror", (error) => crashes.push(error.message));
+  const file = "조각 보기.pdf";
+
+  await openDocuments(page);
+  await uploadFiles(page, [samplePdf(file)]);
+  const row = rowOf(page, file);
+  await expect(statusIn(row, "성공")).toBeVisible({ timeout: INGEST_MS });
+
+  // 목록의 제목 링크로 문서 화면을 연다. 주소는 문서 식별자다.
+  await row.getByRole("link", { name: titleOf(file), exact: true }).click();
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/u);
+  await expect(
+    page.getByRole("heading", { level: 1, name: titleOf(file), exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("성공", { exact: true })).toBeVisible();
+
+  // 오른쪽에 조각 목록이, 왼쪽에 파서가 낸 파싱 결과가 나란히 선다. 비어서 조용히 초록이 되지 않게 둘 다 본다.
+  const options = page.getByRole("listbox", { name: "조각" }).getByRole("option");
+  await expect(options.first()).toBeVisible();
+  const panel = page.getByRole("tabpanel", { name: "파싱 결과" });
+  await expect(panel.locator("p").first()).toBeVisible();
+  await expect(panel.locator('[aria-current="location"]')).toHaveCount(0);
+
+  // 조각을 고르면 그 조각이 덮는 블록이 칠해지고 조각 번호 표지가 붙는다.
+  await options.first().click();
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(panel.locator('[aria-current="location"]').first()).toBeVisible();
+  await expect(panel.getByText("조각 1", { exact: true })).toBeVisible();
+  expect(crashes).toEqual([]);
 });
 
 /** 로그인한 화면이 읽기 전용 인증 토큰을 발급해 그 원문을 낸다. 원문은 발급 응답에만 있다. */

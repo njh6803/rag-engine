@@ -9,17 +9,38 @@
 """
 
 from datetime import UTC, datetime
+from typing import Annotated, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
+from rag_engine.app.admin_document_views import get_document_chunks, get_document_content
 from rag_engine.app.admin_queries import get_document_report
 from rag_engine.app.restore_document import restore_document
 from rag_engine.domain.ports import UnitOfWork
+from rag_engine.server.admin_api import DEFAULT_LIMIT, Limit
+from rag_engine.server.admin_document_models import ChunkListResponse, ContentResponse
 from rag_engine.server.admin_models import DocumentResponse, DocumentRestoredResponse
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.problems import ProblemDetails
 from rag_engine.server.request_context import request_id_of
+
+# 파싱 결과는 화면이 한 번에 한 토막을 읽는다. 블록 하나가 작아 조각 목록보다 한 번에 많이 낸다.
+CONTENT_DEFAULT_LIMIT: Final = 200
+CONTENT_MAX_LIMIT: Final = 1000
+
+_DOCUMENT_NOT_FOUND: dict[int | str, dict[str, object]] = {
+    404: {"model": ProblemDetails, "description": "그 ID의 문서가 없다(`document_not_found`)"},
+}
+_CHUNKS_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": (
+            "그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스이거나"
+            " 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`)"
+        ),
+    },
+}
 
 _RESTORE_PROBLEMS: dict[int | str, dict[str, object]] = {
     404: {"model": ProblemDetails, "description": "그 ID의 문서가 없다(`document_not_found`)"},
@@ -54,5 +75,51 @@ def build_admin_document_router(unit_of_work: UnitOfWork) -> APIRouter:
         return DocumentRestoredResponse(
             document=DocumentResponse.of(report), job_id=restored.job_id
         )
+
+    @router.get(
+        "/documents/{document_id}/chunks",
+        responses=_CHUNKS_PROBLEMS,
+        operation_id="list_document_chunks",
+    )
+    async def chunks(
+        document_id: UUID,
+        knowledge_base: Annotated[
+            str | None,
+            Query(
+                description="이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스"
+                " 가운데 이름순으로 첫째다"
+            ),
+        ] = None,
+        limit: Limit = DEFAULT_LIMIT,
+        after: Annotated[
+            int | None, Query(ge=0, description="마지막으로 본 조각의 차례 번호. 그 다음부터 낸다")
+        ] = None,
+    ) -> ChunkListResponse:
+        page = await get_document_chunks(
+            unit_of_work, document_id, knowledge_base=knowledge_base, limit=limit, after=after
+        )
+        return ChunkListResponse.of(page)
+
+    @router.get(
+        "/documents/{document_id}/content",
+        responses=_DOCUMENT_NOT_FOUND,
+        operation_id="get_document_content",
+    )
+    async def content(
+        document_id: UUID,
+        start: Annotated[
+            int, Query(ge=0, description="이 순번의 블록부터 낸다(0부터. 기본 0)")
+        ] = 0,
+        limit: Annotated[
+            int,
+            Query(
+                ge=1,
+                le=CONTENT_MAX_LIMIT,
+                description=f"한 번에 낼 블록 수(기본 {CONTENT_DEFAULT_LIMIT})",
+            ),
+        ] = CONTENT_DEFAULT_LIMIT,
+    ) -> ContentResponse:
+        page = await get_document_content(unit_of_work, document_id, start=start, limit=limit)
+        return ContentResponse.of(page)
 
     return router

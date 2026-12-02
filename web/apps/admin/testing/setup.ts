@@ -10,9 +10,13 @@ import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
 import { goTo } from "../api/session";
 import { resetRuleStateForTest } from "../api/session/rule";
 import { network, unhandled } from "./network";
+import { scrollIntoView } from "./scroll";
 
 // 화면 이동은 jsdom 이 지원하지 않는다(`location.assign`). 시험은 어디로 보냈는지만 본다(`testing/session.ts` 의 `visited`).
 vi.mock("../api/session/navigation", () => ({ goTo: vi.fn() }));
+
+// jsdom 은 요소를 보이는 자리로 옮기는 `scrollIntoView` 가 없다. 문서 화면이 고른 조각의 자리로 옮기는 데 쓰므로 호출만 받아 적는다.
+Element.prototype.scrollIntoView = scrollIntoView;
 
 beforeAll(() => {
   network.events.on("request:unhandled", ({ request }) => {
@@ -25,6 +29,7 @@ afterEach(() => {
   cleanup();
   network.resetHandlers();
   vi.mocked(goTo).mockClear();
+  scrollIntoView.mockClear();
   resetRuleStateForTest();
   history.replaceState(null, "", "/");
   expect(unhandled.splice(0), "처리하지 않은 요청이 있다").toEqual([]);

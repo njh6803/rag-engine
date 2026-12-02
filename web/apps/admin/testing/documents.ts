@@ -2,6 +2,7 @@
 // 가져다 쓴다.
 
 import type { DocumentRow, SourceRow } from "../api/documents";
+import type { BlockRow, ChunkRow } from "../api/documents/view";
 
 let counter = 0;
 
@@ -35,6 +36,30 @@ export function documentRow(overrides: Partial<DocumentRow> = {}): DocumentRow {
         error_code: null,
       },
     ],
+    ...overrides,
+  };
+}
+
+/** 조각 하나. 차례(0부터)가 같으면 같은 식별자다. 처음 값은 12쪽 문단 하나를 덮는 조각이다. 넘긴 칸만 바뀐다. */
+export function chunkRow(ordinal: number, overrides: Partial<ChunkRow> = {}): ChunkRow {
+  return {
+    id: `0190f2c1-0000-7000-9000-${String(ordinal).padStart(12, "0")}`,
+    ordinal,
+    text: `${String(ordinal + 1)}번째 조각의 글이다.`,
+    token_count: 120,
+    location: { page: 12, section: ["3. 점검 주기"], block_kind: "paragraph", block_range: [0, 0] },
+    ...overrides,
+  };
+}
+
+/** 파싱 결과의 블록 하나. 처음 값은 12쪽의 문단이다. 넘긴 칸만 바뀐다. */
+export function blockRow(ordinal: number, overrides: Partial<BlockRow> = {}): BlockRow {
+  return {
+    ordinal,
+    kind: "paragraph",
+    text: `${String(ordinal)}번 블록의 글이다.`,
+    level: null,
+    page: 12,
     ...overrides,
   };
 }
