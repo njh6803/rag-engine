@@ -924,6 +924,64 @@
         }
       }
     },
+    "/api/v1/admin/search": {
+      "post": {
+        "summary": "Search Test",
+        "operationId": "search_documents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchTestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "임베딩 서버나 데이터베이스에 닿지 못했거나 검색 시간 한도를 넘겼다(`search_unavailable`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/documents/{document_id}/restore": {
       "post": {
         "summary": "Restore",
@@ -4211,6 +4269,263 @@
         "title": "SearchLatencyResponse",
         "description": "최근 `window_hours`시간의 검색 건수와 전체 시간(ms)의 가운데값과 느린 쪽의 값. 한 건도 없으면\n`count`가 0이고 둘은 null이다."
       },
+      "SearchLocation": {
+        "properties": {
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "첫 블록의 쪽 번호(1부터). 쪽이 없는 형식이면 null"
+          },
+          "section": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Section",
+            "description": "절 경로의 제목 글을 바깥에서 안쪽 순으로 담는다. 절이 없으면 빈 배열"
+          },
+          "block_kind": {
+            "$ref": "#/components/schemas/BlockKind",
+            "description": "첫 블록의 종류"
+          },
+          "block_range": {
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Block Range",
+            "description": "조각이 덮은 블록 순번의 [처음, 끝]. 0부터이고 양 끝을 포함한다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "section",
+          "block_kind",
+          "block_range"
+        ],
+        "title": "SearchLocation",
+        "description": "조각의 근거 위치. 조각이 덮는 블록들에서 만든다."
+      },
+      "SearchResult": {
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Chunk Id",
+            "description": "조각의 식별자"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id",
+            "description": "문서의 식별자"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "원천의 이름"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "원천 안의 문서 키"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "문서의 제목"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "조각 글. 절 경로는 포함하지 않고 `location.section`에 싣는다"
+          },
+          "location": {
+            "$ref": "#/components/schemas/SearchLocation",
+            "description": "근거 위치"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/UtcDatetime",
+            "description": "문서의 갱신일(UTC)"
+          },
+          "effective_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Date",
+            "description": "시행일. 지금은 늘 null이다"
+          },
+          "access_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Access Groups",
+            "description": "접근 그룹. 지금은 늘 빈 배열이다"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Metadata",
+            "description": "문서의 메타데이터"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "리랭커가 있으면 리랭크 점수, 없으면 RRF 점수"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Rank",
+            "description": "순위. 1부터"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunk_id",
+          "document_id",
+          "source",
+          "key",
+          "title",
+          "text",
+          "location",
+          "updated_at",
+          "effective_date",
+          "access_groups",
+          "metadata",
+          "score",
+          "rank"
+        ],
+        "title": "SearchResult",
+        "description": "검색 결과 하나. 같은 문서의 조각 여럿이 나와도 합치지 않는다."
+      },
+      "SearchTestRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Query",
+            "description": "찾을 질문. 저장하지도 로그에 남기지도 않는다"
+          },
+          "knowledge_base": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Knowledge Base",
+            "description": "찾을 지식베이스의 이름"
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top K",
+            "description": "결과 수의 상한. 비우면 서버의 기본값"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score",
+            "description": "이 값보다 리랭크 점수가 낮은 결과를 뺀다(0 이상 1 이하). 비우면 기본값"
+          },
+          "updated_after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated After",
+            "description": "문서의 갱신일이 이 시각 이후(포함)인 결과만. 오프셋이 붙은 시각"
+          },
+          "updated_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated Before",
+            "description": "문서의 갱신일이 이 시각 이전(제외)인 결과만. 오프셋이 붙은 시각"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "knowledge_base"
+        ],
+        "title": "SearchTestRequest",
+        "description": "검색 시험의 본문. 칸의 뜻과 값의 범위 판정은 MCP `search` 도구의 입력을 따르지만 입력의\n모양은 같지 않다. 거르는 조건이 `filter` 객체가 아니라 평평한 칸이고, 그룹으로 거르는 칸은\n없고, `knowledge_base`는 비울 수 없고, 시각 칸이 받는 글의 꼴이 MCP 도구와 달라 오프셋이\n붙은 시각으로 보낸다. 결과 수 `top_k`를 비우면 서버의 기본값을 쓴다. `min_score`를 비우면\n지식베이스의 기본값을 따른다."
+      },
+      "SearchTestResponse": {
+        "properties": {
+          "knowledge_base": {
+            "type": "string",
+            "title": "Knowledge Base",
+            "description": "검색에 쓴 지식베이스의 이름"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "type": "array",
+            "title": "Results",
+            "description": "점수 순의 결과. MCP 검색 도구의 결과 항목과 같은 모델이다. 현재 색인 판이 없으면 빈 배열이다"
+          },
+          "took_ms": {
+            "type": "number",
+            "title": "Took Ms",
+            "description": "서버가 잰 검색 전체 시간(ms)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "knowledge_base",
+          "results",
+          "took_ms"
+        ],
+        "title": "SearchTestResponse"
+      },
       "SetAccountActiveRequest": {
         "properties": {
           "active": {
@@ -5003,6 +5318,10 @@
         "type": "object",
         "title": "UpdateSourceRequest",
         "description": "가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터, 그룹은 받지 않는다.\n`schedule`은 적지 않으면 그대로 두고, `null`로 적으면 일정을 없앤다(`schedule_given`)."
+      },
+      "UtcDatetime": {
+        "type": "string",
+        "format": "date-time"
       },
       "UtcTime": {
         "type": "string",

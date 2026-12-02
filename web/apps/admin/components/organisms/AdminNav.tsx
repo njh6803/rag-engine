@@ -4,7 +4,7 @@
 import { NavGlyph, NavItem } from "../molecules/NavItem";
 
 /** 탐색이 가리키는 화면. */
-export type Section = "dashboard" | "sources" | "documents";
+export type Section = "dashboard" | "sources" | "documents" | "search";
 
 const SOURCES_ICON = (
   <NavGlyph>
@@ -38,6 +38,14 @@ const DOCUMENTS_ICON = (
   </NavGlyph>
 );
 
+// 검색 시험 줄의 아이콘은 돋보기다(lucide `search`).
+const SEARCH_ICON = (
+  <NavGlyph>
+    <circle cx="11" cy="11" r="8" vectorEffect="non-scaling-stroke" />
+    <path d="m21 21-4.3-4.3" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
 interface AdminNavProps {
   /** 지금 화면이 든 탐색 항목. 어느 항목에도 들지 않는 화면이면 null 이다. */
   readonly current: Section | null;
@@ -54,6 +62,9 @@ export function AdminNav({ current }: AdminNavProps) {
       </NavItem>
       <NavItem href="/documents" icon={DOCUMENTS_ICON} current={current === "documents"}>
         문서
+      </NavItem>
+      <NavItem href="/search" icon={SEARCH_ICON} current={current === "search"}>
+        검색 시험
       </NavItem>
     </>
   );

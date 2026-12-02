@@ -39,6 +39,7 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.errors import (
     ErrorCode,
+    InvalidArgument,
     PermanentFailure,
     RequestError,
     TransientFailure,
@@ -186,18 +187,14 @@ async def settle_timing_writes() -> None:
 
 def _validate(deps: SearchDeps, request: SearchRequest) -> None:
     if not request.query.strip():
-        raise RequestError(ErrorCode.INVALID_ARGUMENT, "질의가 비어 있다")
+        raise InvalidArgument("query", "질의가 비어 있다")
     if not 1 <= request.top_k <= deps.max_top_k:
-        raise RequestError(
-            ErrorCode.INVALID_ARGUMENT, f"top_k는 1 이상 {deps.max_top_k} 이하여야 한다"
-        )
+        raise InvalidArgument("top_k", f"top_k는 1 이상 {deps.max_top_k} 이하여야 한다")
     # 범위를 긍정형으로 써야 `nan`이 걸린다. `nan`은 어느 비교도 거짓이라 `x < 0 or x > 1`은
     # 지나가고, `inf`도 이 식이 막는다. 오류에 값을 싣지 않는다.
     min_score = request.min_score
     if min_score is not None and not 0 <= min_score <= 1:
-        raise RequestError(
-            ErrorCode.INVALID_ARGUMENT, "min_score는 0 이상 1 이하의 유한한 수여야 한다"
-        )
+        raise InvalidArgument("min_score", "min_score는 0 이상 1 이하의 유한한 수여야 한다")
 
 
 async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> SearchResults:
@@ -269,9 +266,7 @@ def _effective_min_score(
         given = request.min_score
         return knowledge_base.min_score if given is None else given
     if request.min_score is not None:
-        raise RequestError(
-            ErrorCode.INVALID_ARGUMENT, "리랭커가 없는 지식베이스에는 min_score를 줄 수 없다"
-        )
+        raise InvalidArgument("min_score", "리랭커가 없는 지식베이스에는 min_score를 줄 수 없다")
     if knowledge_base.min_score is not None:
         raise RequestError(
             ErrorCode.SEARCH_UNAVAILABLE,
