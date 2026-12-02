@@ -70,3 +70,19 @@
 ## 반영 뒤
 
 - 고쳐 새로 쓴 사실 문장(PR 직전 리뷰가 겨냥할 주장): ① README 15절: "묶은 뒤에 이 경로로 로그인 없이 들게 할 수 있는 양은 넷에 중계의 한도를 곱한 만큼입니다(기본값에서 404MiB, 곱셈으로 낸 값이고 재지 않았습니다). 그 밖의 경로는 연결마다 1MiB까지 받고 연결의 수는 묶지 않으므로(상한은 nginx의 `worker_connections`입니다) 이 곱에 들지 않고, 이 묶음이 컨테이너의 메모리 총량을 막아 주지는 않습니다." ② README 15절 끝 소절: "앞의 두 가지(`up_admin`, `limit_conn_zone`)가 없으면 그 `server` 블록이 설정 검사(`nginx -t`)에서 실패합니다." ③ README 14절: "`docker compose stop server worker`는 `admin`을 멈추지 않지만 이어지는 `--remove-orphans`가 옛 파일에 없는 `admin`을 걷어 낼 것으로 읽습니다."(재지 않은 읽기다.) ④ README 5절: "`http://`로 연 주소(서버 이름이든 IP 주소든)에서는 로그인 화면이 알림을 보이고 로그인 단추를 누르지 못하게 합니다."
+
+## 커밋 뒤 보안 리뷰(백그라운드)
+
+커밋 뒤 자동 보안 리뷰가 `web/apps/admin/runtime/hooks.cjs`의 `server.requestTimeout = 0`을 [MEDIUM] 서비스 거부(요청의 전체 기한 제거)로 짚고, 유한한 값, nginx의 전체 본문 기한이나 최소 속도 한도, 요청 본문을 받기 전의 인증 확인(`auth_request`)을 제안했다. → 고치지 않았다. ① 한도를 푸는 것은 사용자가 티켓 15에서 고른 결정이다("관리자 페이지 이미지에서 Node 한도를 푼다"). 느린 회선의 100MiB 올리기가 5분을 넘겨도 끝까지 가야 한다는 요구라, 유한한 값으로 두면 그 요구가 깨진다. ② 그 결정이 만드는 위험은 문서에 적고 프록시에서 줄였다(본문의 두 읽기 사이 30초, 올리는 경로 동시 넷, 올리는 경로 밖 1MiB). 못 막는 것(30초마다 한 바이트씩 자리를 쥐는 연결)도 안내 15절과 `site.conf` 주석에 있다. ③ 본문 전에 인증을 확인하는 구조는 중계(Next의 `rewrites`) 설계의 문제이고 이 티켓의 범위 밖이다.
+
+## PR 봇 회차(PR #151)
+
+- 푸시: `677bca3`과 `e33aa0c`(둘째가 PR의 머리). 열기 전에 `origin/dev`가 이 브랜치의 조상임을 확인했다.
+- `tools/wait_ci.py 151` 결과: 필수 검사 `verify`를 비롯해 `claude-review`, `e2e`, `eval-fast`, `eval-full`, `image`, `python`, `standalone`, `ticket`, `visual`, `web`이 모두 성공이다. CodeRabbit은 "Review rate limited"(무료 한도, 다음 리뷰까지 37분)라 리뷰가 없었다. 그 몫은 PR 직전 CLI 리뷰가 했다.
+- `claude-review`는 코멘트로 "지적 없음"을 남겼다(읽었다. 유지보수성과 경계 두 축, 제목의 느낌표와 업그레이드 원고의 짝이 맞는다고 봤다).
+
+## 다음
+
+- 같은 기능(`admin`)의 나란히 도는 17, 18이 `deploy/images/admin.Dockerfile`, `.github/workflows/ci.yml`, `README.md`를 건드릴 수 있고(`tools/sibling_overlap.py`가 18을 짚었다), `glossary-release-number-names` 워크트리가 `GLOSSARY.md`, `README.md`, `docs/constitution/README.md`를 고친다. 이 PR이 먼저 병합되면 뒤에 병합하는 쪽이 글자 충돌을 푼다. 헌법 버전은 2.0.5다(형제가 쓴 가장 높은 값은 2.0.4였다).
+- 재지 못한 것은 티켓 Comments의 "재지 못한 것"에 있다. 호스트의 8443을 다른 프로그램이 쓰는 설치의 업그레이드 실패 모양, `https://<IP>:8443`의 로그인 단추, `admin`이 든 설치의 되돌리기, 340초 올리기를 실제 uvicorn 서버로 재는 것이다.
+- CI의 `standalone` 잡은 이 PR에서 성공으로 끝났다. 시험 스텝이 실제로 돌았는지는 읽지 않았다(티켓은 dev로 가는 PR에서 돌지 않는다고 적었고, 그 잡은 스텝을 건너뛴 채 성공으로 끝날 수 있다). 그래서 단독 compose 시험의 근거는 개발 PC에서 돌린 35개 통과다.
