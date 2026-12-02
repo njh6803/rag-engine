@@ -25,12 +25,7 @@ import {
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ChunkPanel } from "../organisms/ChunkPanel";
-import {
-  BackToDocuments,
-  DocumentHeader,
-  isReingestable,
-  type Searchable,
-} from "../organisms/DocumentHeader";
+import { BackToDocuments, DocumentHeader, type Searchable } from "../organisms/DocumentHeader";
 import { ParsedContentPanel, type Selection } from "../organisms/ParsedContentPanel";
 import { AdminScreen } from "./AdminScreen";
 
@@ -80,10 +75,8 @@ function Loaded({
   readonly reingest: ReingestAction;
 }) {
   const unfinished = isUnfinished(row);
-  // 다시 수집이 거절된 뒤 문서를 다시 읽었더니 이미 실패나 건너뜀이 아니면(다른 운영자가 먼저 눌렀다) 단추도 없으므로
-  // 닫을 길이 없는 경고를 걷는다.
-  const reingestFailure =
-    reingest.failure === null || !isReingestable(row) ? null : describeFailure(reingest.failure);
+  // 다시 수집이 거절된 뒤 문서를 다시 읽었더니 상태가 달라졌으면(다른 운영자가 먼저 눌렀다) 훅이 그 실패를 걷는다.
+  const reingestFailure = reingest.failure === null ? null : describeFailure(reingest.failure);
   // 지나온 쪽의 `after`(그 쪽 마지막 조각의 차례)를 쌓는다. 첫 쪽은 비어 있다.
   const [trail, setTrail] = useState<readonly number[]>([]);
   const [start, setStart] = useState(0);

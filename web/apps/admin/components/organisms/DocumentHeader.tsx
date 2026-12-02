@@ -29,7 +29,7 @@ interface DocumentHeaderProps {
 }
 
 /** 다시 수집할 수 있는 문서인가. 서버도 실패하거나 건너뛴 문서만 받는다(`document_not_retryable`). */
-export function isReingestable(document: DocumentRow): boolean {
+function isReingestable(document: DocumentRow): boolean {
   return document.overall_status === "failed" || document.overall_status === "skipped";
 }
 

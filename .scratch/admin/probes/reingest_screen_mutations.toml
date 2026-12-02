@@ -69,9 +69,9 @@ expect_output = ["expected 1 to be greater than 1"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/queries/documents/view.ts"
-old = '''      setFailure(error);
+old = '''      setRecorded({ error, status });
       refresh();'''
-new = '''      setFailure(error);'''
+new = '''      setRecorded({ error, status });'''
 
 [[mutation]]
 name = "값을 두면 이어지던 실패가 남는다"
@@ -117,6 +117,32 @@ expect = "red"
 expect_output = ['expected <p class="text-body font-semibold"></p> to be null']
 
 [[mutation.edit]]
-file = "web/apps/admin/components/pages/DocumentPage.tsx"
-old = '''reingest.failure === null || !isReingestable(row) ? null'''
-new = '''reingest.failure === null ? null'''
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''recorded !== null && recorded.status === status ? recorded.error : null'''
+new = '''recorded !== null ? recorded.error : null'''
+
+[[mutation]]
+name = "거절된 뒤 상태가 달라졌다 다시 실패하면 옛 실패가 되살아난다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/documents/view.test.tsx"]
+expect = "red"
+expect_output = ["expected RequestFailure"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''  if (recorded !== null && failure === null) {'''
+new = '''  if (false) {'''
+
+[[mutation]]
+name = "거절된 실패를 보낼 때의 문서 상태가 아니라 늘 실패 상태로 기록한다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/documents/view.test.tsx"]
+expect = "red"
+expect_output = ["expected null not to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''      setRecorded({ error, status });
+      refresh();'''
+new = '''      setRecorded({ error, status: "failed" });
+      refresh();'''
