@@ -1,7 +1,7 @@
 // 문서 화면(`/documents`, admin 15). 목록과 거르기, 상태 배지와 사유, 쪽 넘기기, 지우기와 복구, 파일 올리기를 본다. 주 이음매다. 화면을
 // jsdom 에 그리고 HTTP 만 MSW 가 받는다. 요청이 서버로 어떻게 나갔는지(질의 칸, 멀티파트 칸)는 받은 요청으로 본다.
 
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi } from "vitest";
@@ -343,6 +343,8 @@ describe("거르기", () => {
     const user = userEvent.setup();
     renderPage(<DocumentsPage />);
     await screen.findByRole("table", { name: "문서" });
+    // 원천 목록은 문서 목록과 따로 읽으므로 표가 먼저 그려져도 선택지가 아직 없을 수 있다.
+    await within(screen.getByLabelText("원천")).findByRole("option", { name: "nas-manuals" });
 
     await user.selectOptions(screen.getByLabelText("원천"), "nas-manuals");
     await user.selectOptions(screen.getByLabelText("상태"), "waiting");
@@ -460,6 +462,22 @@ describe("쪽 넘기기", () => {
     expect(await screen.findByRole("link", { name: "문서 1.pdf" })).toBeTruthy();
   });
 
+  test("찾는 글을 바꾼 직후(확정되기 전)에 다음을 눌러도 앞 검색의 마지막 문서를 시작점으로 쓰지 않는다", async () => {
+    const served = serve(fifty(), { total: 120 });
+    renderPage(<DocumentsPage />);
+    const pager = await screen.findByRole("navigation", { name: "쪽 넘기기" });
+
+    // 입력과 클릭을 같은 틱에 보내, 300ms 의 확정 시간 안에서 누른 것을 시간에 기대지 않고 만든다.
+    fireEvent.change(screen.getByLabelText("제목이나 키"), { target: { value: "점검" } });
+    fireEvent.click(within(pager).getByRole("button", { name: "다음" }));
+
+    await waitFor(() => {
+      expect(served.listQueries().at(-1)?.get("q")).toBe("점검");
+    });
+    expect(served.listQueries().at(-1)?.has("after")).toBe(false);
+    expect(await screen.findByText("1 / 3")).toBeTruthy();
+  });
+
   test("거르기를 바꾸면 첫 쪽으로 돌아간다", async () => {
     const served = serve(fifty(), { total: 120 });
     const user = userEvent.setup();
@@ -544,6 +562,7 @@ describe("지우기와 복구", () => {
     });
     const served = serve([first, second]);
     let holdReads = false;
+    let readIsHeld = false;
     let releaseRead: () => void = () => undefined;
     const heldRead = new Promise<void>((resolve) => {
       releaseRead = resolve;
@@ -551,6 +570,7 @@ describe("지우기와 복구", () => {
     network.use(
       http.get(api("/admin/documents"), async () => {
         if (holdReads) {
+          readIsHeld = true;
           await heldRead;
         }
         return HttpResponse.json({ documents: [first, second], total: 2 });
@@ -568,10 +588,12 @@ describe("지우기와 복구", () => {
     await waitFor(() => {
       expect(served.restores()).toEqual([first.id]);
     });
-    // 복구 요청은 끝났지만 목록을 다시 읽는 중이다. 그 사이에는 같은 문서도, 다른 문서도 복구할 수 없다.
+    // 복구 요청은 끝났지만 목록을 다시 읽는 중이다. 다시 읽는 요청이 서버에 닿아 멈춘 것을 본 뒤에 단추를 본다. 요청이 가는 동안의
+    // 비활성과 다시 읽는 동안의 비활성을 가르려는 것이다. 그 사이에는 같은 문서도, 다른 문서도 복구할 수 없다.
     await waitFor(() => {
-      expect(secondButton.hasAttribute("disabled")).toBe(true);
+      expect(readIsHeld).toBe(true);
     });
+    expect(secondButton.hasAttribute("disabled")).toBe(true);
     expect(firstButton.getAttribute("aria-busy")).toBe("true");
 
     releaseRead();
@@ -656,7 +678,12 @@ describe("지우기와 복구", () => {
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("원천 목록을 읽지 못했습니다")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "올린 문서.pdf" })).toBeTruthy();
+    // 읽은 원천이 없으면 단추가 보이지 않는다고 알린다(마지막으로 읽은 목록이 있을 때의 안내와 다르다).
+    expect(
+      within(alert).getByText(/읽을 때까지 지우기와 복구 단추가 보이지 않습니다/u),
+    ).toBeTruthy();
+    // 두 읽기의 끝나는 순서는 정해져 있지 않으므로 문서 줄도 기다린다.
+    expect(await screen.findByRole("link", { name: "올린 문서.pdf" })).toBeTruthy();
   });
 
   test("지우기는 확인 창을 거쳐 수집 API 의 삭제 요청으로 가고 목록을 다시 읽는다", async () => {
@@ -999,8 +1026,10 @@ describe("파일 올리기", () => {
     expect(started).toEqual(["가.pdf"]);
 
     // 다시 열면 보내던 파일과 올리지 못한 파일이 모두 끊긴 채로 보인다. 보내던 요청이 5초 기다리는 대신 끊겼다는 증거다.
+    // 보내던 파일은 서버가 받았는지 알 수 없어 문서 목록을 확인하게 하고, 보낸 적 없는 파일만 올리지 못했다고 쓴다.
     dialog = await openUpload(user);
-    expect(await within(dialog).findAllByText(/창을 닫아 올리지 못했습니다/u)).toHaveLength(2);
+    expect(await within(dialog).findAllByText(/서버가 이미 받았을 수 있으니/u)).toHaveLength(1);
+    expect(within(dialog).getAllByText(/창을 닫아 올리지 못했습니다/u)).toHaveLength(1);
     expect(within(dialog).queryByRole("progressbar")).toBeNull();
   });
 

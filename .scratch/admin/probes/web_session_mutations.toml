@@ -233,8 +233,8 @@ expect_output = ["to deeply equal 2026-12-02T"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''since: current?.key === outcome.key ? current.since : outcome.at,'''
-new = '''since: outcome.at,'''
+old = '''            since: current.get(outcome.key)?.since ?? outcome.at,'''
+new = '''            since: outcome.at,'''
 
 [[mutation]]
 name = "도는 것이 있을 때와 없을 때의 간격을 맞바꾼다"
@@ -257,7 +257,7 @@ expect_output = ["expected { …(2) } to be null"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/usePolledRead.ts"
-old = '''        setFailure(null);'''
+old = '''        setFailures((current) => without(current, outcome.key));'''
 new = ''''''
 
 [[mutation]]

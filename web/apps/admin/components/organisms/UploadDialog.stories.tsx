@@ -114,13 +114,26 @@ export const Interrupted: Story = {
   args: {
     items: [
       { id: 1, name: "점검 일지 2026-11.pdf", size: 3.1 * MIB, state: { kind: "received" } },
-      { id: 2, name: "설비 교체 계획.docx", size: 1.4 * MIB, state: { kind: "interrupted" } },
-      { id: 3, name: "출장 규정.docx", size: 0.4 * MIB, state: { kind: "interrupted" } },
+      {
+        id: 2,
+        name: "설비 교체 계획.docx",
+        size: 1.4 * MIB,
+        state: { kind: "interrupted", mayHaveArrived: true },
+      },
+      {
+        id: 3,
+        name: "출장 규정.docx",
+        size: 0.4 * MIB,
+        state: { kind: "interrupted", mayHaveArrived: false },
+      },
     ] satisfies readonly UploadItem[],
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getAllByText(/창을 닫아 올리지 못했습니다/u)).toHaveLength(
-      2,
+      1,
+    );
+    await expect(within(canvasElement).getAllByText(/서버가 이미 받았을 수 있으니/u)).toHaveLength(
+      1,
     );
   },
 };

@@ -49,6 +49,15 @@ async function settle<T>(key: string, read: () => Promise<T>): Promise<Outcome<T
   }
 }
 
+function without<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<string, V> {
+  if (!map.has(key)) {
+    return map;
+  }
+  const next = new Map(map);
+  next.delete(key);
+  return next;
+}
+
 /**
  * 읽기 함수 하나를 주기로 읽는다. 키는 SWR 의 키이고, 같은 키를 두 곳에서 이 훅으로 읽지 않는다. 키가 바뀌면(문서 목록의
  * 거르기가 바뀐 때처럼) 앞 키에서 읽은 값과 실패는 새 키의 것으로 보이지 않는다. 새 키의 첫 읽기가 끝날 때까지 값은 없다.
@@ -64,11 +73,11 @@ export function usePolledRead<T>(
   const [lastReads, setLasts] = useState<
     ReadonlyMap<string, { readonly data: T; readonly at: Date }>
   >(new Map());
-  const [lastFailure, setFailure] = useState<{
-    readonly key: string;
-    readonly since: Date;
-    readonly error: unknown;
-  } | null>(null);
+  // 실패도 키마다 둔다. 하나만 두면 A가 실패하는 동안 B를 읽어 성공할 때 A의 실패가 지워져, A로 돌아와 다시 실패하면 시작이 처음
+  // 실패한 때가 아니라 돌아온 뒤의 때로 바뀐다. `since` 는 이어진 실패의 시작이고 `at` 은 마지막 실패의 때다.
+  const [failures, setFailures] = useState<
+    ReadonlyMap<string, { readonly since: Date; readonly at: Date; readonly error: unknown }>
+  >(new Map());
   const {
     data: cached,
     isValidating,
@@ -88,32 +97,45 @@ export function usePolledRead<T>(
         setLasts((current) =>
           new Map(current).set(outcome.key, { data: outcome.data, at: outcome.at }),
         );
-        setFailure(null);
+        setFailures((current) => without(current, outcome.key));
       } else {
-        setFailure((current) => ({
-          key: outcome.key,
-          since: current?.key === outcome.key ? current.since : outcome.at,
-          error: outcome.error,
-        }));
+        setFailures((current) =>
+          new Map(current).set(outcome.key, {
+            since: current.get(outcome.key)?.since ?? outcome.at,
+            at: outcome.at,
+            error: outcome.error,
+          }),
+        );
       }
     },
   });
   // 화면을 옮기면 훅이 새로 서는데, 방금 읽은 것과 같은 읽기는 SWR 이 합쳐 `onSuccess` 를 다시 부르지 않는다. 읽어 둔 키로 곧바로
   // 돌아올 때도 같다. 그때는 캐시에 있는 그 키의 최신 결과를 상태로 옮겨 담는다. 값을 그냥 캐시에서 읽어 보이기만 하면, 다음 읽기가
   // 실패해 캐시가 실패로 바뀔 때 마지막으로 읽은 값과 실패가 시작된 때를 잃는다. 렌더 도중에 상태를 맞추는 방식이라 담은 뒤 바로
-  // 다시 그려지고, 같은 값이면 더 담지 않는다.
+  // 다시 그려지고, 같은 값이면 더 담지 않는다. 다른 키를 보던 사이에 끝난 읽기도 이 길로 들어오므로, 담아 둔 실패보다 캐시의
+  // 결과가 늦으면 실패를 갱신하고(시작은 그대로) 성공이면 실패를 지운다.
+  const known = failures.get(keyText);
   if (cached?.key === keyText) {
     if (cached.ok) {
-      const known = lastReads.get(keyText);
-      if (known === undefined || known.at.getTime() < cached.at.getTime()) {
+      const readBefore = lastReads.get(keyText);
+      if (readBefore === undefined || readBefore.at.getTime() < cached.at.getTime()) {
         setLasts((current) => new Map(current).set(keyText, { data: cached.data, at: cached.at }));
       }
-    } else if (lastFailure?.key !== keyText) {
-      setFailure({ key: keyText, since: cached.at, error: cached.error });
+      if (known !== undefined && known.at.getTime() < cached.at.getTime()) {
+        setFailures((current) => without(current, keyText));
+      }
+    } else if (known === undefined || known.at.getTime() < cached.at.getTime()) {
+      setFailures((current) =>
+        new Map(current).set(keyText, {
+          since: current.get(keyText)?.since ?? cached.at,
+          at: cached.at,
+          error: cached.error,
+        }),
+      );
     }
   }
   const last = lastReads.get(keyText) ?? null;
-  const failure = lastFailure?.key === keyText ? lastFailure : null;
+  const failure = known ?? null;
   return {
     data: last?.data,
     readAt: last?.at ?? null,

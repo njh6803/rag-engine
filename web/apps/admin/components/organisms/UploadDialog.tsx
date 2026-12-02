@@ -31,6 +31,13 @@ export function sizeText(bytes: number): string {
   return `${mib.toFixed(1)}MB`;
 }
 
+/** 창을 닫아 끊긴 파일의 안내. 보내던 파일은 서버가 받았는지 알 수 없으므로 문서 목록을 먼저 보게 한다. */
+function interruptedText(mayHaveArrived: boolean): string {
+  return mayHaveArrived
+    ? "창을 닫아 끊었습니다. 서버가 이미 받았을 수 있으니 문서 목록을 확인한 뒤 다시 올리세요."
+    : "창을 닫아 올리지 못했습니다. 다시 올리려면 파일을 고르세요.";
+}
+
 function FileRow({ item }: { readonly item: UploadItem }) {
   const { state } = item;
   const name = <span className="min-w-0 text-body wrap-anywhere">{item.name}</span>;
@@ -91,7 +98,7 @@ function FileRow({ item }: { readonly item: UploadItem }) {
           {size}
         </span>
         <span className="text-small text-text-muted">
-          {rejected ? state.reason : "창을 닫아 올리지 못했습니다. 다시 올리려면 파일을 고르세요."}
+          {rejected ? state.reason : interruptedText(state.mayHaveArrived)}
         </span>
       </span>
     </li>

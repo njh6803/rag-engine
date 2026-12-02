@@ -388,6 +388,37 @@ describe("키가 바뀔 때", () => {
     expect(result.current.data).toEqual(first);
   });
 
+  test("실패하던 키를 떠났다 돌아와도 실패가 시작된 때는 처음 그대로다", async () => {
+    const started = new Date();
+    let attempt = 0;
+    // SWR 은 내용이 같은 결과로는 캐시를 새로 쓰지 않는다(시각과 오류 객체의 값은 같게 본다). 둘째 실패가 캐시에 남으려면 내용이
+    // 달라야 하므로 시도 번호를 오류에 단다. 서버가 처음엔 끊기고 다음엔 오류를 내는 것처럼 실패의 모양이 바뀌는 경우다.
+    const read = (key: string): Promise<Snapshot> => {
+      if (key !== "a") {
+        return Promise.resolve(IDLE);
+      }
+      attempt += 1;
+      return Promise.reject(Object.assign(new Error("끊김"), { attempt }));
+    };
+    const { result, rerender } = renderHook(
+      ({ key }: { readonly key: string }) => usePolledRead(["round-trip", key], () => read(key)),
+      { wrapper, initialProps: { key: "a" } },
+    );
+    await elapse(0);
+    // 같은 키에서 한 번 더 실패한다. 캐시에는 이 둘째 실패가 남는다.
+    await elapse(SLOW_INTERVAL_MS);
+    expect(result.current.failure?.since).toEqual(started);
+
+    // 다른 키를 읽어 성공해도 그 키의 성공은 실패하던 키의 실패를 지우지 않는다.
+    rerender({ key: "b" });
+    await elapse(0);
+    expect(result.current.failure).toBeNull();
+    await elapse(3_000);
+    rerender({ key: "a" });
+    await elapse(50);
+    expect(result.current.failure?.since).toEqual(started);
+  });
+
   test("앞 키에서 시작된 실패는 새 키의 실패처럼 남지 않는다", async () => {
     const { result, rerender } = renderHook(
       ({ key }: { readonly key: string }) =>

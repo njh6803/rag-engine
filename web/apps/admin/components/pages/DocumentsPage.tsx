@@ -156,7 +156,11 @@ function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
       {sources.failure === null ? null : (
         <FailureAlert
           title="원천 목록을 읽지 못했습니다"
-          message={`${describeFailure(sources.failure.error).message} 읽을 때까지 지우기와 복구 단추가 보이지 않습니다.`}
+          message={`${describeFailure(sources.failure.error).message} ${
+            sources.data === undefined
+              ? "읽을 때까지 지우기와 복구 단추가 보이지 않습니다."
+              : "마지막으로 읽은 원천 목록으로 지우기와 복구 단추를 보입니다."
+          }`}
           requestId={describeFailure(sources.failure.error).requestId}
         />
       )}
@@ -212,7 +216,8 @@ function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
             setTrail((current) => current.slice(0, -1));
           }}
           onNext={() => {
-            if (lastId !== undefined) {
+            // 찾는 글을 바꾼 뒤 확정되기 전(300ms)에는 화면이 앞 검색의 결과라서, 그 마지막 문서를 `after` 로 쌓지 않는다.
+            if (lastId !== undefined && search.trim() === settledSearch) {
               setTrail((current) => [...current, lastId]);
             }
           }}

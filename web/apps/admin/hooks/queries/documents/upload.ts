@@ -16,8 +16,11 @@ export type UploadState =
   | { readonly kind: "received" }
   /** 받지 않았다. 보내기 전에 화면이 거절했거나 서버가 거절했다. */
   | { readonly kind: "rejected"; readonly reason: string }
-  /** 창을 닫아 끊었다. 올리던 파일과 올리지 못한 파일이 이 상태다. */
-  | { readonly kind: "interrupted" };
+  /**
+   * 창을 닫아 끊었다. 올리던 파일과 차례가 오지 않은 파일이 이 상태다. 올리던 파일은 서버가 연결이 끊기기 전에 받아 저장했는지
+   * 알 수 없어서(`mayHaveArrived`) 올리지 못했다고 단정하지 않는다. 차례가 오지 않은 파일은 보낸 적이 없다.
+   */
+  | { readonly kind: "interrupted"; readonly mayHaveArrived: boolean };
 
 export interface UploadItem {
   readonly id: number;
@@ -99,9 +102,10 @@ export function useUploadQueue({ maxUploadMb, onReceived }: UploadQueueOptions):
           received.current();
         } catch (error: unknown) {
           if (signal.aborted) {
+            patch([id], { kind: "interrupted", mayHaveArrived: true });
             patch(
-              queue.slice(index).map((left) => left.id),
-              { kind: "interrupted" },
+              queue.slice(index + 1).map((left) => left.id),
+              { kind: "interrupted", mayHaveArrived: false },
             );
             return;
           }

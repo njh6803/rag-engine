@@ -44,6 +44,23 @@ describe("Modal", () => {
     expect(notPrevented).toBe(true);
   });
 
+  test("Tab 이 닿지 않는 입력(tabindex -1)은 마지막 후보로 치지 않아 마지막 단추에서 처음으로 돌아온다", () => {
+    render(
+      <Modal title="시험 창" onClose={vi.fn()}>
+        <button type="button">확인</button>
+        <input type="file" tabIndex={-1} aria-label="숨긴 칸" />
+      </Modal>,
+    );
+    const confirm = screen.getByRole("button", { name: "확인" });
+    confirm.focus();
+
+    const notPrevented = fireEvent.keyDown(confirm, { key: "Tab" });
+
+    // 닫기가 첫째, 확인이 마지막 후보다. 숨긴 칸이 마지막이면 여기서 돌아오지 못해 포커스가 창 밖으로 나간다.
+    expect(notPrevented).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "닫기" }));
+  });
+
   test("Esc 가 닫는다", () => {
     const onClose = vi.fn();
     const dialog = openModal(onClose);

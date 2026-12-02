@@ -39,7 +39,10 @@ export function Modal({ title, onClose, children }: ModalProps) {
     if (event.key !== "Tab" || dialog.current === null) {
       return;
     }
-    const inside = [...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    // 선택자는 `tabindex="-1"` 인 입력(올리기 창의 숨긴 파일 칸)도 잡는다. 그 칸은 Tab 이 닿지 않으므로 처음과 끝 후보에서 뺀다.
+    const inside = [...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      (element) => element.tabIndex >= 0,
+    );
     const first = inside[0];
     const last = inside[inside.length - 1];
     if (first === undefined || last === undefined) {

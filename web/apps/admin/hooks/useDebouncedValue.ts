@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 
 export function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [settled, setSettled] = useState(value);
+  // 함수를 담아도 React 가 초기화 함수나 갱신 함수로 부르지 않게 둘 다 함수로 감싼다.
+  const [settled, setSettled] = useState(() => value);
   useEffect(() => {
     const timer = setTimeout(() => {
-      setSettled(value);
+      setSettled(() => value);
     }, delayMs);
     return () => {
       clearTimeout(timer);
