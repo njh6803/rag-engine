@@ -1,6 +1,6 @@
 # glossary-avoid-check: 용어집 _Avoid_의 낱말(복구, 출처, 문서 묶음, 키(경로))이 명세 여섯 자리에 들어 셀프 리뷰 두 축이 잡았다
 
-**상태:** 열림
+**상태:** 만료 2026-12-03
 **어디로:** `tools/check_glossary_avoid.py`(`GLOSSARY.md`의 `_Avoid_:` 줄을 읽어 `.scratch/*/spec.md`와 `docs/adr/`의 산문에서 그 낱말을 경고한다. 코드 스팬과 `>` 인용 줄은 빼고, `복원(백업을 되돌리는 일의 말이다)`처럼 괄호 설명이 붙은 낱말은 괄호를 벗겨 읽는다. 거짓 양성이 있을 수 있어 처음은 경고만) + pre-commit
 **승인:** 자체 승인 2026-11-10, 4회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-10-0118-core-spec.md, 2026-11-12-2108-search-eval-design.md(3회차), 2026-11-18-1008-plain-words-in-written-artifacts.md(4회차), ADR 불필요
 

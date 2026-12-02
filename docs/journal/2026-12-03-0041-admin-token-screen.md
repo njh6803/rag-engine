@@ -80,3 +80,25 @@ CLI의 지적은 셋이다(유효 둘, 오탐 하나). 에이전트가 직접 �
 - `pnpm -C web verify`: 초록(시험 1186개, 파일 38개. 두 리뷰의 반영을 끝낸 뒤 다시 돌렸다). 견본 시험 346개 초록(재진입 보호는 화면 코드만 바꿔 견본이 달라지지 않는다). 사진 비교는 컨테이너에서 전체를 새로 낸 뒤(340개 통과, 10분), 이어서 바꾼 토큰 견본만 `-g`로 다시 내고 비교했다(`tokensview`, `tokendialogs` 28개 초록).
 - 서버: `ruff check`, `ruff format --check`, `pyright`, `lint-imports` 초록. 전체 검사 러너(`tools/run_checks.py`) 초록(pytest 1117초 포함). 이후 파이썬 소스는 바꾸지 않았다. ADR 이력을 더한 뒤 ADR 포인터 시험 34개가 초록이고, 서버 시험 하나(인증 없는 요청의 401)를 더한 뒤 `tests/server/test_token_admin_api.py` 13개가 테스트 PostgreSQL 위에서 초록이다. 커밋 전 pre-commit이 전체를 다시 돈다.
 - 변이 검사: 표 12개 모두 표지와 함께 기대한 대로 빨강. 처음 둘이 살아남아 시험을 보강했다(위 "알게 된 것"). 두 리뷰의 반영을 끝낸 뒤 전체를 한 번 더 돌아 12개 모두 기대대로다. 재진입 보호와 알림 문구, 지식베이스 도움말은 이 표가 재지 않고 각자의 시험이 잰다.
+- 커밋 `124e2cc`: 커밋의 pre-commit이 전체 검사를 다시 돌고 통과해 커밋이 만들어졌다. 이 PR(#147)은 변경 파일이 242개(`git diff --name-only origin/dev...HEAD`)라 CodeRabbit의 한도 100개를 넘는다. 그래서 `@coderabbitai review`를 남기지 않았고, CodeRabbit의 몫은 위 PR 직전 리뷰(CLI)가 맡았다.
+
+## 회고
+
+후보 5개를 냈다. 판정은 승인 2, 기각 3, 넘김 0이다. 넘긴 것이 없어 사용자에게 묻지 않았다. 승인 둘은 같은 일을 다룬 열린 항목이 없어(`queue_open_rows.py --search`로 찾았다) 새 항목으로 `.scratch/retro-queue/`에 썼다.
+
+1. **일지에 적은 수와 창 동작의 서술이 실제와 달랐다: 승인(새 항목 `journal-counts-stale-after-late-edits`, 1회차).** 사건은 이 세션에서 났다. 일지가 정답 사진을 206장, 수정 파일을 8개로 적었으나 실제는 210장과 10개였고, 회수 창에도 요청 중 취소를 막는 갈래가 있는데 없다고 적었다. PR 직전 리뷰가 잡았다. 수는 자유 서술이라 검사로 옮길 길이 없어 사다리의 층은 지침이다. 더하는 것이라 다섯 번째에 반영한다.
+2. **발급 제출 처리기가 요청 중 재진입을 막지 않았다: 승인(새 항목 `submit-reentry-guard-unstated`, 1회차).** 사건은 이 세션에서 났다. 제출 이벤트가 겹치면 요청이 둘 간다(시험이 `expected 2 to be 1`을 보였다). PR 직전 리뷰가 알렸다. 어느 지침에도 없던 새 판단 기준이고 어떤 쓰기가 멱등이 아닌지는 기계가 가르지 못하므로 층은 `CODING_STANDARDS.md`의 한 줄이다(다섯 번째에 반영한다). 이 폴더(`components/pages/`)에서 `if (action.pending)` 꼴의 검사는 `TokensPage.tsx`에만 있다.
+3. **새 변이 표의 표지가 시험 파일의 글에도 있어 도구가 거부했다: 기각.** 도구가 그 자리에서 거부했고 커밋 전에 고쳤다. 열린 항목 `mutate-check-new-table-marker-quality`의 사건(이름 없는 `--check`가 지나가고 커밋에서 거부된다)과 달라 회차를 더하지 않았다.
+4. **320px 가로 넘침, `RAG_TEST_DATABASE_URL` 없는 서버 시험의 오류, 훅의 거부(하위 폴더로 `cd`, `.env`를 건드리는 Grep glob, 영어 중간 문장 경고): 기각.** 견본 시험의 디자인 판정기, 시험의 오류, 앱의 훅이 그 자리에서 막거나 알렸다. 환경 변수는 `CLAUDE.md`에 적혀 있다.
+5. **PR의 변경 파일이 CodeRabbit 한도(100개)를 넘는다: 기각.** 열린 항목 `coderabbit-file-limit-request-wasted`가 이 조건을 다룬다. 이번에는 항목을 읽고 요청을 남기지 않아 헛일이 나지 않았으므로 회차를 더하지 않았다.
+
+만료한 항목은 넷이다(`adr-rename-history-pointer-gap`, `control-char-from-script-escape`, `glossary-avoid-check`, `open-session-focus-row-not-found`. 승인 줄의 가장 늦은 날짜가 2026-11-18). `--ref origin/dev`로 다시 돌린 출력에도 같은 넷이 있어 상태를 `만료 2026-12-03`으로 고쳤다.
+
+## 다음
+
+- 막힌 것이 없는 `ready-for-agent` 티켓은 17(문서 하나 다시 수집), 18(원본 탭과 PDF 보기), 22(독립 실행 설치의 관리 화면 포트)다(`Blocked by`가 모두 done). 11(계정과 비밀번호 화면)과 14(검색 시험)는 이 세션과 나란히 열려 있다. 23(인수 장면)은 11, 12, 14, 17, 18, 22가 끝나야 한다.
+- 11과 14가 `AdminNav.tsx`, `format/time.ts`, `contract.test-d.ts`, `generated/openapi.ts`, `openapi.json`, 정답 사진을 같이 고친다(`tools/sibling_overlap.py`가 낸 겹침). 나중에 병합되는 쪽이 `origin/dev`를 합쳐 충돌을 푼다.
+- 요청이 가는 동안 겹친 제출을 막는 검사는 `components/pages/`에서 토큰 화면에만 있다. 원천 만들기와 파일 올리기 같은 다른 쓰기 화면에서 겹친 제출이 실제로 요청 둘을 보내는지 재 보지 않았다.- 한 줄짜리 `Mono` 부품이 `SourceDetail`, `SourceDialogs`, `SourceFacts`, `TokenDialogs`, `TokenTable`에 같은 모양으로 다섯 벌이다. 11과 14가 더 늘리기 전에 공용 부품으로 올릴지 한 번 정한다.
+- 만료 표지의 기준 시각이 마지막으로 읽은 시각(`readAt`)이라 읽기가 길게 실패하는 동안은 표지가 늦게 붙는다. 대시보드, 원천 목록, 원천 상세, 토큰 화면이 같은 꼴이라 화면 전체의 일이다.
+- 쓰기 요청에 시간 제한이 없다. 발급 응답을 받기 전에 화면을 떠나면 서버에는 토큰이 생겼는데 값을 못 본다(회수하고 다시 발급하면 풀린다). 다른 화면의 쓰기도 같다.
+

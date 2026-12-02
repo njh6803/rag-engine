@@ -1,6 +1,6 @@
 # control-char-from-script-escape: 스크래치 파이썬의 일반 문자열에 Windows 경로를 넣어 `\a`가 BEL(U+0007)이 되었고, 그 문자가 티켓 파일에 들어갔다
 
-**상태:** 열림
+**상태:** 만료 2026-12-03
 **어디로:** `tools/check_line_separators.py`(text 파일에서 탭·LF·CR 밖의 날것 C0 제어 문자와 DEL을 어긋남으로 낸다. 같은 파일에서 CRLF를 보는 일은 `crlf-from-script-edits`가 세니, 반영할 때 한 chore로 묶는다)
 **승인:** 자체 승인 2026-11-18, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-18-2135-release-image-tickets.md, ADR 불필요
 
