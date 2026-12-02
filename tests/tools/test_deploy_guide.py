@@ -125,6 +125,14 @@ REQUIRED: dict[str, str] = {
     'proxy_set_header Cookie ""': "자기 프록시를 쓰는 설치가 443 쪽에서 Cookie 머리를 지울 것",
     "/api/v1/auth/": "자기 프록시를 쓰는 설치가 443에 열지 않을 로그인 경로",
     "/api/v1/accounts/": "자기 프록시를 쓰는 설치가 443에 열지 않을 계정 경로",
+    "RAG_ENGINE_ADMIN_PORT": "관리 포트의 번호를 바꾸는 칸",
+    "RAG_ENGINE_ADMIN_BIND=127.0.0.1": "관리 포트를 서버 기계 안에서만 열리게 닫는 칸",
+    "rag-engine create-system-admin": "첫 계정을 만드는 명령",
+    "rag-engine rotate-signing-key": "서명 키를 바꾸는 명령",
+    "experimental.proxyClientMaxBodySize": "중계의 본문 한도가 Next의 실험 기능이라는 말",
+    "experimental.proxyTimeout": "중계의 30초 한도가 Next의 실험 기능이라는 말",
+    "limit_conn": "관리 포트가 동시에 받는 올리기의 수를 묶는 설정",
+    "client_max_body_size": "관리 포트가 받는 본문의 한도",
 }
 
 # 운영자는 쓰지 않는 저장소 안의 말. 안내와 두 폴더의 설명에 새면 운영자가 뜻을 알 수 없다.
@@ -488,13 +496,22 @@ def 폴더_설명_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+# 프록시가 밖에 여는 포트 둘. 443 은 컨테이너 안의 8443 으로, 관리 포트는 9443 으로 들어간다.
+PUBLISHED_PORTS = (
+    '"0.0.0.0:443:8443"',
+    '"${RAG_ENGINE_ADMIN_BIND:-0.0.0.0}:${RAG_ENGINE_ADMIN_PORT:-8443}:9443"',
+)
+
+
 def 고치지_말_것_어긋남(files: 묶음_파일) -> list[str]:
     """안내가 고치지 말라고 한 것을 compose 가 지키지 않는 곳."""
     problems: list[str] = []
     blocks = re.findall(r"^    ports:\n((?:      - .*\n?)+)", files.compose, flags=re.MULTILINE)
     published = [line.strip().removeprefix("- ") for block in blocks for line in block.splitlines()]
-    if published != ['"0.0.0.0:443:8443"']:
-        problems.append(f"compose 가 밖에 여는 포트가 프록시의 443 하나가 아니다: {published}")
+    if published != list(PUBLISHED_PORTS):
+        problems.append(
+            f"compose 가 밖에 여는 포트가 프록시의 443과 관리 포트 둘이 아니다: {published}"
+        )
     if "enable_ipv6: false" not in files.compose:
         problems.append("compose 가 안쪽 네트워크의 IPv6 를 끄지 않는다")
     if "고치지" not in files.guide:
@@ -517,8 +534,17 @@ def 대응표_어긋남(files: 묶음_파일) -> list[str]:
         if f"`{service}`" not in text
     ]
     repositories = re.findall(r"\}/(rag-engine-[a-z]+):", files.compose)
-    if sorted(repositories) != ["rag-engine-server", "rag-engine-server", "rag-engine-worker"]:
-        problems.append(f"compose 의 우리 이미지가 서버 둘과 작업자 하나가 아니다: {repositories}")
+    expected_repositories = [
+        "rag-engine-admin",
+        "rag-engine-server",
+        "rag-engine-server",
+        "rag-engine-worker",
+    ]
+    if sorted(repositories) != expected_repositories:
+        problems.append(
+            "compose 의 우리 이미지가 관리자 페이지 하나, 서버 둘, 작업자 하나가 아니다: "
+            f"{repositories}"
+        )
     for repository in sorted(set(repositories)):
         if f"<이름공간>/{repository}" not in text:
             problems.append(f"대응표에 이미지 {repository} 가 없다")
@@ -693,6 +719,157 @@ def 쿠키와_로그인_경로_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+# 관리 포트(admin 22). `.env.example` 에 주석 처리한 예시 줄로 두는 칸이다. compose 의
+# `${이름:-기본값}` 이 읽는다.
+ADMIN_PORT_EXAMPLES = (
+    "# RAG_ENGINE_ADMIN_PORT=8443\n",
+    "# RAG_ENGINE_ADMIN_BIND=0.0.0.0\n",
+)
+MAIN_PY = REPO / "src" / "rag_engine" / "main.py"
+
+
+def 관리_명령_이름() -> set[str]:
+    """관리 명령(argparse 의 하위 명령)의 이름. `main.py` 의 `add_parser("이름"` 줄에서 읽는다."""
+    return set(re.findall(r'add_parser\(\s*"([a-z-]+)"', MAIN_PY.read_text(encoding="utf-8")))
+
+
+def 관리자_페이지_어긋남(files: 묶음_파일) -> list[str]:
+    """관리자 페이지 컨테이너(`admin`)와 관리 포트의 칸이 compose, `.env.example`, 안내, 서버 설정,
+    관리 명령과 어긋난 곳."""
+    problems: list[str] = []
+    admin = compose의_서비스_블록(files.compose, "admin")
+    if not re.search(
+        r"^    image: \$\{RAG_ENGINE_NAMESPACE:\?[^}]+\}/rag-engine-admin:"
+        r"\$\{RAG_ENGINE_VERSION:\?[^}]+\}$",
+        admin,
+        flags=re.MULTILINE,
+    ):
+        problems.append("admin 의 이미지가 서버와 같은 두 변수(없으면 멈춤)로 적히지 않았다")
+    if "    ports:" in admin:
+        problems.append("admin 이 호스트에 포트를 연다")
+    if "    volumes:" in admin:
+        problems.append("admin 에 볼륨이 있다")
+    if "    env_file:" in admin:
+        problems.append("admin 이 .env 를 통째로 받는다(데이터베이스 비밀번호가 들어간다)")
+    if "    read_only: true" not in admin or "      - /tmp\n" not in admin:
+        problems.append("admin 이 읽기 전용 파일 시스템에 /tmp 만 쓸 수 있게 뜨지 않는다")
+    env = re.search(r"^    environment:\n((?:      .*\n)+)", admin, flags=re.MULTILINE)
+    if env is None or env.group(1).strip() != "RAG_MAX_UPLOAD_MB: ${RAG_MAX_UPLOAD_MB:-100}":
+        problems.append("admin 이 넘기는 환경 변수가 RAG_MAX_UPLOAD_MB 하나가 아니다")
+    if "    user:" in admin:
+        problems.append("우리 이미지 admin 에 user 를 더했다")
+    if "/login" not in admin or "healthcheck:" not in admin:
+        problems.append("admin 의 건강 확인이 로그인 화면(/login)을 보지 않는다")
+    proxy = compose의_서비스_블록(files.compose, "proxy")
+    if "admin" in proxy.split("depends_on:", 1)[-1]:
+        problems.append(
+            "프록시가 admin 의 건강을 기다린다(관리자 페이지 때문에 443 이 늦게 열린다)"
+        )
+    for line in ADMIN_PORT_EXAMPLES:
+        if line not in files.template:
+            problems.append(f".env.example 에 예시 줄이 없다: {line.strip()}")
+    for name in ("RAG_ENGINE_ADMIN_PORT", "RAG_ENGINE_ADMIN_BIND"):
+        if f"${{{name}:-" not in files.compose:
+            problems.append(f"compose 가 {name} 를 읽지 않는다")
+    default = Settings.model_fields["max_upload_mb"].default
+    if f"# RAG_MAX_UPLOAD_MB={default}\n" not in files.template:
+        problems.append(f".env.example 에 RAG_MAX_UPLOAD_MB={default} 예시 줄이 없다")
+    if f"${{RAG_MAX_UPLOAD_MB:-{default}}}" not in files.compose:
+        problems.append(
+            f"admin 의 RAG_MAX_UPLOAD_MB 기본값이 서버 설정의 기본값 {default} 과 다르다"
+        )
+    timing = Settings.model_fields["search_timing_retention_days"].default
+    if f"# RAG_SEARCH_TIMING_RETENTION_DAYS={timing}\n" not in files.template:
+        problems.append(f".env.example 의 검색 시간 보관 기간 예시 값이 {timing} 이 아니다")
+    for word in ("RAG_ENGINE_ADMIN_PORT", "RAG_ENGINE_ADMIN_BIND=127.0.0.1"):
+        if word not in files.guide:
+            problems.append(f"안내에 없는 낱말: {word}")
+    names = 관리_명령_이름()
+    used = {
+        tokens[tokens.index("rag-engine") + 1]
+        for command in 안내의_명령(files.guide)
+        for tokens in [shlex.split(command)]
+        if "rag-engine" in tokens[:-1]
+    }
+    if not {"create-system-admin", "rotate-signing-key"} <= used:
+        problems.append(f"안내가 첫 계정과 서명 키 명령을 명령 블록에 적지 않았다: {sorted(used)}")
+    for command_name in sorted(used - names):
+        problems.append(f"안내의 명령 `rag-engine {command_name}` 이 관리 명령에 없다")
+    return problems
+
+
+def 관리_포트_리스너(site: str) -> list[str]:
+    """프록시 설정에서 컨테이너 안의 9443 에서 듣는 `server` 블록들의 안쪽 글."""
+    return [b for b in 서버_블록(site) if re.search(r"^\s*listen\s+9443\b", b, re.MULTILINE)]
+
+
+def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
+    """관리 포트 리스너가 명세 "요청이 닿는 길"과 어긋난 곳. 모든 경로를 관리자 페이지로 넘기고,
+    본문의 크기를 막지 않는 자리는 파일을 올리는 경로 하나뿐이며 그 자리가 동시에 받는 요청을
+    넷으로 묶는다."""
+    blocks = 관리_포트_리스너(files.site)
+    if len(blocks) != 1:
+        return [f"관리 포트(9443)에서 듣는 server 블록이 하나가 아니다: {len(blocks)}"]
+    block = blocks[0]
+    problems: list[str] = []
+    locations = 위치_목록(block)
+    server_level = re.sub(LOCATION_PATTERN, "", block, flags=re.DOTALL | re.MULTILINE)
+    required = (
+        r"listen\s+9443\s+ssl;",
+        r"ssl_certificate\s+/etc/nginx/tls/fullchain\.pem;",
+        r"ssl_certificate_key\s+/etc/nginx/tls/privkey\.pem;",
+        r"ssl_protocols\s+TLSv1\.2 TLSv1\.3;",
+        r'add_header\s+Strict-Transport-Security\s+"max-age=31536000"\s+always;',
+        r"proxy_set_header\s+X-Forwarded-For\s+\$remote_addr;",
+        r"proxy_set_header\s+X-Forwarded-Proto\s+\$scheme;",
+        r"proxy_request_buffering\s+off;",
+        r"proxy_max_temp_file_size\s+0;",
+        r"client_max_body_size\s+1m;",
+        r"client_body_timeout\s+\d+s;",
+        r"limit_conn_status\s+503;",
+    )
+    for pattern in required:
+        if re.search(rf"^\s*{pattern}\s*$", server_level, re.MULTILINE) is None:
+            problems.append(f"관리 포트 리스너에 줄이 없다: {pattern}")
+    if re.search(r"proxy_set_header\s+Cookie", server_level):
+        problems.append("관리 포트 리스너가 Cookie 머리를 건드린다(로그인 쿠키가 지워진다)")
+    for location in locations:
+        if "proxy_set_header" in location.body:
+            problems.append(f"location {location.path} 가 proxy_set_header 를 따로 적었다")
+    for path in ("/", "/login", "/api/v1/admin/documents", "/_next/static/x.js", "/mcp"):
+        chosen = 고른_위치(locations, path)
+        if chosen is None or "proxy_pass http://up_admin;" not in chosen.body:
+            problems.append(f"관리 포트가 {path} 를 관리자 페이지로 넘기지 않는다")
+    unlimited = [x for x in locations if re.search(r"client_max_body_size\s+0;", x.body)]
+    if [x.path for x in unlimited] != ["/api/v1/ingest/"]:
+        problems.append(
+            f"본문의 크기를 막지 않는 location 이 /api/v1/ingest/ 하나가 아니다: "
+            f"{[x.path for x in unlimited]}"
+        )
+    zone = re.search(
+        r"^limit_conn_zone\s+\$server_port\s+zone=(\w+):\d+k;",
+        주석을_뺀_설정(files.site),
+        flags=re.MULTILINE,
+    )
+    if zone is None:
+        problems.append("limit_conn_zone 이 리스너의 포트 번호($server_port)를 열쇠로 두지 않는다")
+    for location in unlimited:
+        limited = re.search(r"^\s*limit_conn\s+(\w+)\s+(\d+);", location.body, re.MULTILINE)
+        if limited is None or zone is None or limited.group(1) != zone.group(1):
+            problems.append(f"location {location.path} 가 동시에 받는 요청을 묶지 않는다")
+        elif limited.group(2) != "4":
+            problems.append(f"location {location.path} 가 동시에 받는 요청을 넷으로 묶지 않는다")
+    if any(x.exact and x.path == "/api/v1/ingest" for x in locations) is False:
+        problems.append("빗금 없는 /api/v1/ingest 를 정확 일치로 따로 받지 않는다")
+    elif "proxy_pass" in next(x for x in locations if x.path == "/api/v1/ingest").body:
+        problems.append("빗금 없는 /api/v1/ingest 를 관리자 페이지로 넘긴다")
+    if not re.search(
+        r"^upstream\s+up_admin\s*\{[^}]*server\s+admin:3000\s+resolve;", files.site, re.MULTILINE
+    ):
+        problems.append("up_admin 의 뒷단이 `server admin:3000 resolve` 가 아니다")
+    return problems
+
+
 REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
 
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
@@ -708,6 +885,8 @@ REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
     "원천 폴더": 원천_폴더_어긋남,
     "로그인 유지 시간": 로그인_유지_시간_어긋남,
     "443 쿠키와 로그인 경로": 쿠키와_로그인_경로_어긋남,
+    "관리자 페이지": 관리자_페이지_어긋남,
+    "관리 포트 리스너": 관리_포트_리스너_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
@@ -795,6 +974,78 @@ REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
         "site",
         "    location = /health {\n",
         "    location = /health {\n        proxy_set_header Host $host;\n",
+    ),
+    ("관리자 페이지", "compose", "${RAG_MAX_UPLOAD_MB:-100}", "${RAG_MAX_UPLOAD_MB:-50}"),
+    ("관리자 페이지", "compose", "/rag-engine-admin:", "/rag-engine-panel:"),
+    ("관리자 페이지", "compose", "  admin:\n", "  admin:\n    env_file: .env\n"),
+    ("관리자 페이지", "compose", "  admin:\n", '  admin:\n    ports:\n      - "3000:3000"\n'),
+    ("관리자 페이지", "compose", "  admin:\n", "  admin:\n    volumes:\n      - data:/data\n"),
+    ("관리자 페이지", "compose", "  admin:\n", "  admin:\n    user: root\n"),
+    (
+        "관리자 페이지",
+        "compose",
+        "    depends_on:\n      server:\n        condition: service_healthy\n",
+        "    depends_on:\n      server:\n        condition: service_healthy\n"
+        "      admin:\n        condition: service_healthy\n",
+    ),
+    ("관리자 페이지", "template", "# RAG_ENGINE_ADMIN_PORT=8443\n", "# ADMIN_PORT=8443\n"),
+    ("관리자 페이지", "template", "# RAG_ENGINE_ADMIN_BIND=0.0.0.0\n", "# ADMIN_BIND=0.0.0.0\n"),
+    ("관리자 페이지", "template", "# RAG_MAX_UPLOAD_MB=100\n", "# RAG_MAX_UPLOAD_MB=101\n"),
+    (
+        "관리자 페이지",
+        "template",
+        "# RAG_SEARCH_TIMING_RETENTION_DAYS=30\n",
+        "# RAG_SEARCH_TIMING_RETENTION_DAYS=31\n",
+    ),
+    ("관리자 페이지", "guide", "rag-engine create-system-admin", "rag-engine create-admin"),
+    ("관리자 페이지", "guide", "RAG_ENGINE_ADMIN_BIND=127.0.0.1", "RAG_ENGINE_ADMIN_BIND=lo"),
+    ("관리 포트 리스너", "site", "    listen 9443 ssl;\n", "    listen 9444 ssl;\n"),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    client_max_body_size 1m;\n",
+        "    client_max_body_size 2m;\n",
+    ),
+    ("관리 포트 리스너", "site", "    proxy_max_temp_file_size 0;\n", ""),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    proxy_max_temp_file_size 0;\n",
+        '    proxy_max_temp_file_size 0;\n    proxy_set_header Cookie "";\n',
+    ),
+    ("관리 포트 리스너", "site", "    client_body_timeout 30s;\n", ""),
+    ("관리 포트 리스너", "site", "    limit_conn_status 503;\n", ""),
+    ("관리 포트 리스너", "site", "        limit_conn admin_upload 4;\n", ""),
+    (
+        "관리 포트 리스너",
+        "site",
+        "        limit_conn admin_upload 4;\n",
+        "        limit_conn admin_upload 5;\n",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "limit_conn_zone $server_port zone=admin_upload:64k;",
+        "limit_conn_zone $binary_remote_addr zone=admin_upload:64k;",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    location / {\n        proxy_pass http://up_admin;\n",
+        "    location / {\n        return 404;\n",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    location = /api/v1/ingest {\n        # 관리 포트:",
+        "    location = /api/v1/ingest {\n        client_max_body_size 0;\n        # 관리 포트:",
+    ),
+    ("관리 포트 리스너", "site", "server admin:3000 resolve;", "server admin:3001 resolve;"),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    location /api/v1/ingest/ {\n        client_max_body_size 0;\n",
+        "    location /api/v1/ingest/ {\n",
     ),
 )
 
