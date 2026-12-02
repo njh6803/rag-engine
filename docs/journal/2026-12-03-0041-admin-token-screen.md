@@ -81,6 +81,7 @@ CLI의 지적은 셋이다(유효 둘, 오탐 하나). 에이전트가 직접 �
 - 서버: `ruff check`, `ruff format --check`, `pyright`, `lint-imports` 초록. 전체 검사 러너(`tools/run_checks.py`) 초록(pytest 1117초 포함). 이후 파이썬 소스는 바꾸지 않았다. ADR 이력을 더한 뒤 ADR 포인터 시험 34개가 초록이고, 서버 시험 하나(인증 없는 요청의 401)를 더한 뒤 `tests/server/test_token_admin_api.py` 13개가 테스트 PostgreSQL 위에서 초록이다. 커밋 전 pre-commit이 전체를 다시 돈다.
 - 변이 검사: 표 12개 모두 표지와 함께 기대한 대로 빨강. 처음 둘이 살아남아 시험을 보강했다(위 "알게 된 것"). 두 리뷰의 반영을 끝낸 뒤 전체를 한 번 더 돌아 12개 모두 기대대로다. 재진입 보호와 알림 문구, 지식베이스 도움말은 이 표가 재지 않고 각자의 시험이 잰다.
 - 커밋 `124e2cc`: 커밋의 pre-commit이 전체 검사를 다시 돌고 통과해 커밋이 만들어졌다. 이 PR(#147)은 변경 파일이 242개(`git diff --name-only origin/dev...HEAD`)라 CodeRabbit의 한도 100개를 넘는다. 그래서 `@coderabbitai review`를 남기지 않았고, CodeRabbit의 몫은 위 PR 직전 리뷰(CLI)가 맡았다.
+- 일지 커밋 `751dc0b`의 CI 첫 시도: `python` 잡에서 시험 6514개 가운데 `tests/tools/test_hook_push_behind_main.py::test_dev의_유무를_조회하다_시간을_넘기면_재지_않는다` 하나가 실패해 `verify`도 빨갰다(나머지 잡은 초록). 이 시험은 `GIT_TIMEOUT`을 0.0001초로 줄여 조회가 반드시 시간을 넘긴다고 가정한다. 부하가 큰 실행기에서 부모 프로세스가 오래 멈추면 `git`이 먼저 끝나 시간 초과가 나지 않을 수 있다(로그와 코드를 읽고 짐작한 것이고 재현하지 않았다). 이 PR은 `tools/`와 관련 시험을 바꾸지 않았고 `dev`의 최근 푸시 CI는 초록이다. 사용자가 닫은 채 두기로 한 시간 시험 종류의 새 사례라 일지에만 적는다. `gh run rerun --failed`로 다시 돌렸으나 그 실행이 31분 넘게 `queued`에 잡 없이 멈췄고 취소(`completed`라며 거부)와 전체 재실행(`already running`이라며 거부)도 막혀, 이 일지 커밋을 푸시해 새 실행을 띄웠다.
 
 ## 회고
 
