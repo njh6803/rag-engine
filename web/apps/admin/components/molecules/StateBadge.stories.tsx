@@ -1,4 +1,4 @@
-// 원천과 동기화 기록의 상태 배지 견본(보드 cmp-badge). 상태 열한 가지를 글자와 아이콘으로 함께 보인다. 색만으로 상태를 가르지 않는다.
+// 원천과 동기화 기록의 상태 배지 견본(보드 cmp-badge). 상태 열두 가지를 글자와 아이콘으로 함께 보인다(만료됨은 토큰 화면이 쓴다). 색만으로 상태를 가르지 않는다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { StateBadge } from "./StateBadge";
@@ -24,9 +24,10 @@ const TEXTS = [
   ["deleting", "지우는 중"],
   ["restoring", "복구하는 중"],
   ["not_started", "건너뜀"],
+  ["expired", "만료됨"],
 ] as const;
 
-/** 상태 열한 가지를 한 줄에 하나씩 늘어놓는다. */
+/** 상태 열두 가지를 한 줄에 하나씩 늘어놓는다. */
 export const All: Story = {
   render: () => (
     <div className="flex flex-col items-start gap-2 p-4">

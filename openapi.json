@@ -3533,6 +3533,7 @@
             "description": "만료 시각(오프셋이 붙은 ISO 8601). 지난 시각이면 422"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "name",
@@ -3573,6 +3574,19 @@
             ],
             "title": "Expires At"
           },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At",
+            "description": "회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -3591,6 +3605,7 @@
           "role",
           "knowledge_bases",
           "expires_at",
+          "revoked_at",
           "created_at",
           "token"
         ],
@@ -4937,6 +4952,19 @@
             ],
             "title": "Expires At"
           },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At",
+            "description": "회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -4950,6 +4978,7 @@
           "role",
           "knowledge_bases",
           "expires_at",
+          "revoked_at",
           "created_at"
         ],
         "title": "TokenSummary"

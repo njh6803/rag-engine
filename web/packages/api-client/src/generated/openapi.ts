@@ -1338,6 +1338,11 @@ export interface components {
       /** Expires At */
       expires_at: string | null;
       /**
+       * Revoked At
+       * @description 회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다
+       */
+      revoked_at: string | null;
+      /**
        * Created At
        * Format: date-time
        */
@@ -1996,6 +2001,11 @@ export interface components {
       knowledge_bases: string[];
       /** Expires At */
       expires_at: string | null;
+      /**
+       * Revoked At
+       * @description 회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다
+       */
+      revoked_at: string | null;
       /**
        * Created At
        * Format: date-time

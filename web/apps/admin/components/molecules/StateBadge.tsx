@@ -19,7 +19,8 @@ export type BadgeState =
   | "deleted"
   | "deleting"
   | "restoring"
-  | "not_started";
+  | "not_started"
+  | "expired";
 
 interface Look {
   readonly text: string;
@@ -94,6 +95,8 @@ const LOOKS = {
     color: "text-text-muted",
     icon: <Icon name="circle-minus" size="14" />,
   },
+  // 토큰 화면의 만료된 토큰(티켓 12). 보드 cmp-badge 에는 없고 명세 "토큰"이 화면에 더하라고 했다.
+  expired: { text: "만료됨", color: "text-warning", icon: CLOCK },
 } as const satisfies Record<BadgeState, Look>;
 
 interface StateBadgeProps {
