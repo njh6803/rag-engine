@@ -5,9 +5,10 @@
 읽는 순수 판정을 본다. 이미지 아이디는 `docker save` 가 엔진 버전에 따라 만드는 두
 꼴(`<아이디>.json` 과 `blobs/sha256/<해시>`)을 모두 만들어 넣는다. 올린 이미지 색인의 꼴은
 `docker buildx imagetools inspect --raw` 가 내는 OCI 색인이다. agent-os 저장소의 같은 이름 시험(커밋
-`1aac0cf`)을 옮기고 이미지를 넷에서 둘로, 이름을 이 저장소의 값으로 고친 것이다.
+`1aac0cf`)을 옮기고 이미지를 넷에서 둘로, 이름을 이 저장소의 값으로 고친 것이다. 관리자 페이지
+이미지를 더해(admin 21) 지금은 셋이다.
 
-저장소 상태 시험(아래 "저장소 상태" 절)은 bake 설정이 이미지 이름을 정하는 저장소 이름 둘,
+저장소 상태 시험(아래 "저장소 상태" 절)은 bake 설정이 이미지 이름을 정하는 저장소 이름 셋,
 이미지를 짓는 파일과 compose 의 바깥 이미지가 digest 로 고정됐는지, 프록시 설정의 `/mcp` 자리가
 `proxy_buffering off` 를 두는지 본다. agent-os 의 시험은 bake 설정을 단독 배포 시험이 쓰는 별도
 compose 파일(`compose.fixtures.yaml`)과도 견주는데, 이 저장소의 단독 compose 시험은 묶음의 compose
@@ -249,8 +250,8 @@ def _digests() -> dict[str, str]:
     return dict.fromkeys(IMAGES, DIGEST_A)
 
 
-def test_이_저장소의_이미지는_서버와_작업자_둘이다() -> None:
-    assert IMAGES == ("server", "worker")
+def test_이_저장소의_이미지는_서버와_작업자와_관리자_페이지_셋이다() -> None:
+    assert IMAGES == ("server", "worker", "admin")
 
 
 def test_받은_파일이_다_있고_번호와_해시가_같으면_지난다(tmp_path: Path) -> None:
@@ -431,11 +432,15 @@ def _repositories() -> dict[str, str]:
     return bake_repositories(BAKE.read_text("utf-8"))
 
 
-def test_짓기_목록은_이미지_둘마다_저장소_이름_하나를_정한다() -> None:
+def test_짓기_목록은_이미지마다_저장소_이름_하나를_정한다() -> None:
     repositories = _repositories()
     assert set(repositories) == set(IMAGES)
     assert len(set(repositories.values())) == len(IMAGES)
-    assert repositories == {"server": "rag-engine-server", "worker": "rag-engine-worker"}
+    assert repositories == {
+        "server": "rag-engine-server",
+        "worker": "rag-engine-worker",
+        "admin": "rag-engine-admin",
+    }
 
 
 def test_짓기_목록의_태그가_없는_바탕_대상은_건너뛴다() -> None:
@@ -489,6 +494,7 @@ def test_명령줄은_다른_짓기_파일과_없는_대상을_다룬다(
 # ---------- 저장소 상태: 고정과 프록시 ----------
 
 DOCKERFILE = ROOT / "deploy" / "images" / "Dockerfile"
+ADMIN_DOCKERFILE = ROOT / "deploy" / "images" / "admin.Dockerfile"
 COMPOSE = ROOT / "deploy" / "standalone" / "compose.yaml"
 SITE_CONF = ROOT / "deploy" / "standalone" / "proxy" / "site.conf"
 _PINNED = re.compile(r"@sha256:[0-9a-f]{64}")
@@ -580,11 +586,33 @@ def mcp_buffers(site_conf: str) -> bool:
     return re.search(r"^\s*proxy_buffering\s+off\s*;", block["body"], re.M) is None
 
 
-def test_이_저장소의_이미지를_짓는_파일은_바깥_이미지를_digest로_고정한다() -> None:
-    text = DOCKERFILE.read_text("utf-8")
+@pytest.mark.parametrize("dockerfile", [DOCKERFILE, ADMIN_DOCKERFILE], ids=lambda path: path.name)
+def test_이_저장소의_이미지를_짓는_파일은_바깥_이미지를_digest로_고정한다(dockerfile: Path) -> None:
+    text = dockerfile.read_text("utf-8")
     # 범위가 비면 위반 0으로 조용히 초록이다. FROM 줄이 있는 파일을 읽었는지 먼저 본다.
     assert _FROM.search(text) is not None
     assert unpinned_from(text) == []
+
+
+def test_이_저장소의_관리자_페이지_이미지는_root가_아닌_사용자와_라벨_셋과_번호_인자를_가진다() -> (
+    None
+):
+    # CI 의 image 잡은 관리자 페이지 이미지를 띄우지 않아(띄우는 시험은 admin 22) 이 글만이 지킨다.
+    text = ADMIN_DOCKERFILE.read_text("utf-8")
+    runtime = text[text.index("AS runtime") :]
+    assert re.search(r"^USER\s+[1-9][0-9]*:[1-9][0-9]*\s*$", runtime, re.M)
+    assert re.search(r"^ARG APP_VERSION\s*$", runtime, re.M)
+    for label in ("version", "revision", "source"):
+        assert re.search(rf"org\.opencontainers\.image\.{label}=", runtime)
+
+
+def test_이_저장소의_관리자_페이지_이미지는_web의_env_파일을_짓기_문맥에서_뺀다() -> None:
+    ignore = ADMIN_DOCKERFILE.with_name("admin.Dockerfile.dockerignore").read_text("utf-8")
+    patterns = [line.strip() for line in ignore.splitlines() if not line.startswith("#")]
+    assert "!web/" in patterns
+    # 허용 목록이 연 web/ 아래의 .env 와 .env.local 같은 파일이 이미지에 들어가지 않는다.
+    assert "**/.env" in patterns
+    assert "**/.env.*" in patterns
 
 
 def test_digest_없는_FROM을_잡는다() -> None:

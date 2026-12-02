@@ -54,7 +54,7 @@ docker run --rm -p 8000:8000 \
 docker run --rm local/rag-engine-server:dev rag-engine --version
 ```
 
-`bake`가 서버 이미지(`rag-engine-server`)와 작업자 이미지(`rag-engine-worker`)를 한 번에 짓는다. 두 이미지는 내용물이 같고 시작 명령만 다르다. `VERSION`은 이미지에 들어가는 릴리스 번호이고 `X.Y.Z`나 `X.Y.Z-rc.N` 꼴이어야 한다.
+`bake`가 서버 이미지(`rag-engine-server`)와 작업자 이미지(`rag-engine-worker`)와 관리자 페이지 이미지(`rag-engine-admin`)를 한 번에 짓는다. 서버와 작업자 이미지는 내용물이 같고 시작 명령만 다르다. 관리자 페이지 이미지는 Node를 바탕으로 `admin.Dockerfile`이 따로 짓는다. `VERSION`은 이미지에 들어가는 릴리스 번호이고 `X.Y.Z`나 `X.Y.Z-rc.N` 꼴이어야 한다.
 
 ## 트리
 
@@ -82,7 +82,7 @@ tests/
   harness.py   시험이 함께 쓰는 값 객체(`RunningServer`, `LogCapture`)와 보조 함수. 시험은 `conftest`를 직접 import하지 않고 여기서 가져온다
   tools/       하네스 도구의 시험과 검색 평가 도구(`validate`, `index`)의 시험. `index`의 시험은 테스트 PostgreSQL이 필요하다
   standalone/  단독 compose 시험. 묶음의 compose를 Docker로 실제로 띄워 본다(느리고 Docker와 모델 폴더가 필요하다. 모델 폴더의 경로는 환경 변수로 준다)
-deploy/images/ 검색 서버와 작업자의 이미지. Dockerfile 하나(단계 `server`, `worker`)와 그 무시 파일, 둘을 한 번에 짓는 bake 설정(docker-bake.hcl)
+deploy/images/ 검색 서버와 작업자와 관리자 페이지의 이미지. Dockerfile 하나(단계 `server`, `worker`)와 관리자 페이지의 `admin.Dockerfile`과 각각의 무시 파일, 셋을 한 번에 짓는 bake 설정(docker-bake.hcl)
 deploy/standalone/ 배포 파일 묶음의 원천. 단독 compose(compose.yaml), 프록시 설정(proxy/), 환경 변수 틀(.env.example), 인증서와 모델 폴더의 설명(tls/README.txt, models/README.txt), 운영자의 설치 안내(README.md)
 web/           관리자 페이지의 pnpm 워크스페이스(ADR 0026). `apps/admin`이 Next 앱(`@rag-engine/admin`)이고 `packages/ui`가 agent-os에서 복사한 화면 부품(`@rag-engine/ui`, 출처는 `COPIED_FROM.md`)이다. 검사는 `pnpm -C web verify`
 compose.test.yml  테스트용 PostgreSQL(pgvector, 운영과 같은 이미지 판). 검사 러너가 없으면 띄운다

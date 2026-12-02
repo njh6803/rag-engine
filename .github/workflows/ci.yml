@@ -201,14 +201,16 @@ jobs:
           retention-days: 14
 
   # 컨테이너 이미지는 첫날부터 CI 에서 짓는다(operations.md 검증). 모든 PR 에서 deploy/images/ 의 bake 설정으로 이미지
-  # 둘(server, worker)을 짓고, 서버 이미지를 데이터베이스와 함께 띄워(migrate 뒤에 serve) /health 가 답하는지와 두 이미지의
-  # rag-engine --version 첫 줄을 본다.
+  # 셋(server, worker, admin. 대상을 주지 않아 bake 의 기본 묶음을 짓는다)을 짓고, 서버 이미지를 데이터베이스와 함께
+  # 띄워(migrate 뒤에 serve) /health 가 답하는지와 파이썬 이미지 둘(server, worker)의 rag-engine --version 첫 줄을 본다.
+  # 관리자 페이지 이미지는 짓기만 하고 띄우지 않는다(띄워 보는 것은 단독 compose 시험이고 admin 22 가 더한다).
   # 버전 태그를 붙여 내는 것은 release.yml 이다. 진입점이나 root 가 아닌 사용자의 권한이 틀리면 짓기는 초록이어도
   # 여기서 빨갛다. 릴리스 번호는 저장소의 0.0.0 과 다른 값(0.0.1-rc.1)으로 짓는다. 같은 0.0.0 이면 번호를 코드에
   # 적은 구현도 지나기 때문이다.
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 관리자 페이지 이미지가 늘어(pnpm 의존성을 두 번 깔고 next build) 15분에서 20분으로 올렸다. 재지 않은 어림이다.
+    timeout-minutes: 20
     env:
       NAMESPACE: rag-engine-ci
       TAG: ci
@@ -261,7 +263,8 @@ jobs:
           done
           docker logs rag-engine
           exit 1
-      # --version 은 필수 설정 없이 돈다(설정 환경 변수를 주지 않는다). 두 이미지의 첫 줄이 넘긴 번호여야 한다.
+      # --version 은 필수 설정 없이 돈다(설정 환경 변수를 주지 않는다). 파이썬 이미지 둘의 첫 줄이 넘긴 번호여야 한다.
+      # 관리자 페이지 이미지(admin)에는 rag-engine 명령이 없어 이 반복에 넣지 않는다.
       - run: |
           for target in server worker; do
             first_line=$(docker run --rm "${NAMESPACE}/rag-engine-${target}:${TAG}" rag-engine --version | head -n 1)
