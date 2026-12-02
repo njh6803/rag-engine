@@ -1,0 +1,164 @@
+# admin 19(원천 목록과 동기화 화면)가 더한 화면 규칙과 주기 읽기 훅의 보강이 정말 그 동작을 재는지
+# 코드를 깨뜨려 빨강을 본다. 이 시험들은 구현과 함께 짰고 일부는 빨강을 본 적이 없다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/source_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+# ---- 화면 규칙(format/sources.ts) ----
+
+[[mutation]]
+name = "이름이 upload 인 밀어 넣는 원천도 수집 API 로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/format/sources.test.ts"]
+expect = "red"
+expect_output = ["expected '수집 API' to be '파일 올리기' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sources.ts"
+old = '''  return source.name === "upload" ? "파일 올리기" : "수집 API";'''
+new = '''  return source.name === "never-upload" ? "파일 올리기" : "수집 API";'''
+
+[[mutation]]
+name = "목록을 받기 전(listed 가 null)에도 막대를 그린다"
+runner = "vitest"
+tests = ["apps/admin/format/sources.test.ts"]
+expect = "red"
+expect_output = ["expected { kind: 'none' } to deeply equal { kind: 'listing' }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sources.ts"
+old = '''  if (record.listed === null) {
+    return { kind: "listing" };'''
+new = '''  if (record.listed === undefined) {
+    return { kind: "listing" };'''
+
+[[mutation]]
+name = "취소 표시가 없어도 도는 기록을 취소하는 중으로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/format/sources.test.ts"]
+expect = "red"
+expect_output = ["expected 'cancelling' to be 'running' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sources.ts"
+old = '''  if (record.status === "running" && record.cancel_requested_at !== null) {'''
+new = '''  if (record.status === "running") {'''
+
+[[mutation]]
+name = "지우거나 복구하는 작업이 도는 원천의 상태를 지운 원천 뒤에 둔다"
+runner = "vitest"
+tests = ["apps/admin/format/sources.test.ts"]
+expect = "red"
+expect_output = ["expected { kind: 'deleted' } to deeply equal { kind: 'deleting', remaining: 412 }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sources.ts"
+old = '''  if (source.change !== null) {
+    return {'''
+new = '''  if (source.change !== null && source.deleted_at === null) {
+    return {'''
+
+[[mutation]]
+name = "일시 중지한 원천이 돌고 있어도 일시 중지로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/format/sources.test.ts"]
+expect = "red"
+expect_output = ["expected { kind: 'paused' } to deeply equal { kind: 'syncing', cancelling: false }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sources.ts"
+old = '''  const active = activeOf(last);
+  if (active !== null) {'''
+new = '''  const active = source.paused === true ? null : activeOf(last);
+  if (active !== null) {'''
+
+[[mutation]]
+name = "지우는 중인 지운 원천을 지운 원천 보기가 꺼져 있으면 숨긴다"
+runner = "vitest"
+tests = ["apps/admin/format/sources.test.ts"]
+expect = "red"
+expect_output = ["expected [ 'nas-manuals', 'nas-handbook', …(2) ] to deeply equal [ 'nas-manuals', 'nas-handbook', …(3) ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/sources.ts"
+old = '''    if (source.deleted_at !== null && source.change === null && !filter.showDeleted) {'''
+new = '''    if (source.deleted_at !== null && !filter.showDeleted) {'''
+
+# ---- 화면(SourcePage) ----
+
+[[mutation]]
+name = "이미 끝난 동기화를 취소하려다 거절돼도 창을 닫지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourcePage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 이미 끝난 동기화입니다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SourcePage.tsx"
+old = '''                } else if (failure.problem?.code === "sync_not_running") {'''
+new = '''                } else if (failure.problem?.code === "never_happens") {'''
+
+# ---- 주기 읽기 훅(hooks/usePolledRead.ts) ----
+
+[[mutation]]
+name = "다시 선 훅이 캐시에 있는 값을 쓰지 않는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["expected undefined to deeply equal { running: false, label: '한가함' }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''      if (known === undefined || known.at.getTime() < cached.at.getTime()) {'''
+new = '''      if (known === undefined && cached === undefined) {'''
+
+[[mutation]]
+name = "다시 선 훅이 캐시에 있는 실패를 쓰지 않는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["expected undefined to deeply equal Error: 끊김"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''    } else if (lastFailure?.key !== keyText) {'''
+new = '''    } else if (lastFailure?.key !== keyText && cached === undefined) {'''
+
+[[mutation]]
+name = "다시 선 훅이 캐시에 있는 실패의 시작을 되살린 때가 아니라 지금으로 바꾼다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["AssertionError: expected 2026-12-02T"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''      setFailure({ key: keyText, since: cached.at, error: cached.error });'''
+new = '''      setFailure({ key: keyText, since: new Date(), error: cached.error });'''
+
+[[mutation]]
+name = "취소 확인 때 창을 연 뒤 새로 읽은 동기화를 취소한다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourcePage.test.tsx"]
+expect = "red"
+expect_output = ["+     \"path\": \"/api/v1/admin/sources/nas-manuals/sync-records/0190f2c1-0000-7000-8000-0000000000b2/cancel\","]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SourcePage.tsx"
+old = '''              .run(() => requests.cancel(cancelTarget))'''
+new = '''              .run(() => requests.cancel(running?.id ?? cancelTarget))'''
+
+[[mutation]]
+name = "복구하는 중에는 지금 동기화도 막는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SourcePage.test.tsx"]
+expect = "red"
+expect_output = ["expected true to be false // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/SourceDetail.tsx"
+old = '''          <Button variant="primary" disabled={active} onClick={handlers.onSync}>'''
+new = '''          <Button variant="primary" disabled={changing || active} onClick={handlers.onSync}>'''

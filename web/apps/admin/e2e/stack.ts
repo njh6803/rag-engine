@@ -30,6 +30,7 @@ import {
   ACCOUNT_NAME,
   ACCOUNT_PASSWORD,
   ADMIN_PORT,
+  ADMIN_SOURCE_FOLDER,
   ADMIN_URL,
   DATABASE_NAME,
   DEFAULT_TEST_DATABASE_URL,
@@ -142,7 +143,11 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
     const dataDir = join(work, "data");
     mkdirSync(dataDir);
-    const env = serverEnv(databaseUrls.e2e, dataDir);
+    // 서버 폴더 원천의 부모 폴더. 그 아래 빈 하위 폴더 `manuals` 가 있어 동기화가 읽을 폴더가 된다. 안이 비어 임베딩 서버가
+    // 필요 없다(ADMIN_SOURCE_FOLDER 는 env.ts).
+    const sourcesDir = join(work, "sources");
+    mkdirSync(join(sourcesDir, ADMIN_SOURCE_FOLDER), { recursive: true });
+    const env = serverEnv(databaseUrls.e2e, dataDir, sourcesDir);
     runPython(
       ["-c", RUN_COMMAND, "migrate"],
       work,
@@ -225,7 +230,7 @@ function adminEnv(adminUrl: string): NodeJS.ProcessEnv {
 }
 
 /** 서버와 작업자와 관리 명령의 환경. 셸에 남은 `RAG_*` 가 이 e2e 를 바꾸지 못하게 지우고 필요한 값만 준다. */
-function serverEnv(databaseUrl: string, dataDir: string): NodeJS.ProcessEnv {
+function serverEnv(databaseUrl: string, dataDir: string, sourcesDir: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of Object.keys(env)) {
     if (name.toUpperCase().startsWith("RAG_")) {
@@ -237,6 +242,7 @@ function serverEnv(databaseUrl: string, dataDir: string): NodeJS.ProcessEnv {
     PYTHONUTF8: "1",
     RAG_DATABASE_URL: databaseUrl,
     RAG_DATA_DIR: dataDir,
+    RAG_SOURCES_DIR: sourcesDir,
     RAG_ALLOWED_HOSTS: "127.0.0.1",
     RAG_DEFAULT_EMBEDDING_URL: EMBEDDING_URL,
   };

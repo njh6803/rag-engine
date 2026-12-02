@@ -55,5 +55,6 @@ export function sourceRow(name: string, kind: SourceRow["kind"] = "push"): Sourc
     deleted_at: null,
     documents: { total: 0, failed: 0, skipped: 0 },
     last_sync: null,
+    change: null,
   };
 }

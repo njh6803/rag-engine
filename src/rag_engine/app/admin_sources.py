@@ -7,22 +7,44 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from uuid import UUID
 
 from rag_engine.app.source_lookup import require_source
-from rag_engine.domain.entities import DocumentCounts, Source, SourceKind, SyncRecord
+from rag_engine.domain.entities import (
+    DocumentCounts,
+    JobKind,
+    JobStatus,
+    Source,
+    SourceKind,
+    SyncRecord,
+)
 from rag_engine.domain.errors import ErrorCode, RequestError, SourceAlreadyExistsError
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Transaction, UnitOfWork
 
 
 @dataclass(frozen=True, slots=True)
+class SourceChange:
+    """원천을 지우거나 복구하는 작업이 아직 끝나지 않은 동안의 진행(admin 명세 "원천 삭제와 복구의
+    진행"). `kind`는 그 작업의 종류(`delete_source`나 `restore_source`)이고 `status`는 대기
+    (`queued`)나 실행 중(`running`)이다. `remaining_documents`는 아직 옮기지 않은 문서의 수다."""
+
+    kind: JobKind
+    job_id: UUID
+    status: JobStatus
+    remaining_documents: int
+
+
+@dataclass(frozen=True, slots=True)
 class SourceReport:
-    """원천 보기. `group`은 가져오는 원천의 그룹 이름이고 밀어 넣는 원천에서는 `None`이다."""
+    """원천 보기. `group`은 가져오는 원천의 그룹 이름이고 밀어 넣는 원천에서는 `None`이다.
+    `change`는 원천 삭제나 복구 작업이 대기 중이거나 도는 동안만 있고 그 밖에는 `None`이다."""
 
     source: Source
     documents: DocumentCounts
     group: str | None = None
     last_sync: SyncRecord | None = None
+    change: SourceChange | None = None
 
 
 async def create_push_source(unit_of_work: UnitOfWork, name: str, *, now: datetime) -> SourceReport:
@@ -60,9 +82,29 @@ async def source_report(transaction: Transaction, source: Source) -> SourceRepor
         if source.group_id is None
         else await transaction.catalog.get_group_by_id(source.group_id)
     )
+    documents = await transaction.documents.count_documents_of_source(source.id)
     return SourceReport(
         source,
-        await transaction.documents.count_documents_of_source(source.id),
+        documents,
         None if group is None else group.name,
         await transaction.sync_records.latest_for_source(source.id),
+        await _source_change(transaction, source, documents),
     )
+
+
+async def _source_change(
+    transaction: Transaction, source: Source, documents: DocumentCounts
+) -> SourceChange | None:
+    job = await transaction.jobs.find_active_source_job(
+        source.id, (JobKind.DELETE_SOURCE, JobKind.RESTORE_SOURCE)
+    )
+    if job is None:
+        return None
+    # 지우는 작업은 지워지지 않은 문서를 옮기고, 복구 작업은 원천과 함께 지워졌다는 표시가 남은
+    # 문서를 옮긴다. 작업을 시작할 때의 전체 수는 어디에도 적어 두지 않으므로 그때그때 센다.
+    remaining = (
+        documents.total
+        if job.kind is JobKind.DELETE_SOURCE
+        else await transaction.documents.count_deleted_with_source(source.id)
+    )
+    return SourceChange(job.kind, job.id, job.status, remaining)

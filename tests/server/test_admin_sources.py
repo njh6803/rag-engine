@@ -24,6 +24,7 @@ SOURCE_FIELDS = {
     "deleted_at",
     "documents",
     "last_sync",
+    "change",
 }
 
 
@@ -53,6 +54,7 @@ def test_밀어_넣는_원천을_만들면_201과_원천을_낸다(server: Runni
     assert body["created_at"].endswith("Z")
     assert body["deleted_at"] is None
     assert body["documents"] == {"total": 0, "failed": 0, "skipped": 0}
+    assert body["change"] is None
 
 
 def test_밀어_넣는_원천에서는_가져오는_원천만_쓰는_칸이_모두_null이다(

@@ -4,7 +4,16 @@
 import { NavGlyph, NavItem } from "../molecules/NavItem";
 
 /** 탐색이 가리키는 화면. */
-export type Section = "dashboard" | "documents";
+export type Section = "dashboard" | "sources" | "documents";
+
+const SOURCES_ICON = (
+  <NavGlyph>
+    <path
+      d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+      vectorEffect="non-scaling-stroke"
+    />
+  </NavGlyph>
+);
 
 const DASHBOARD_ICON = (
   <NavGlyph>
@@ -39,6 +48,9 @@ export function AdminNav({ current }: AdminNavProps) {
     <>
       <NavItem href="/" icon={DASHBOARD_ICON} current={current === "dashboard"}>
         대시보드
+      </NavItem>
+      <NavItem href="/sources" icon={SOURCES_ICON} current={current === "sources"}>
+        원천
       </NavItem>
       <NavItem href="/documents" icon={DOCUMENTS_ICON} current={current === "documents"}>
         문서

@@ -10,13 +10,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, field_validator
 
-from rag_engine.app.admin_sources import SourceReport
+from rag_engine.app.admin_sources import SourceChange, SourceReport
 from rag_engine.app.delete_source import SourceDeletionRequested
 from rag_engine.app.pull_sources import ConnectionCheck, PullRestoration
 from rag_engine.app.restore_source import SourceRestorationRequested
 from rag_engine.app.source_folders import FolderEntry, FolderPage
 from rag_engine.domain.connectors import ConnectionCheckCode
-from rag_engine.domain.entities import SourceKind
+from rag_engine.domain.entities import JobKind, JobStatus, SourceKind
 from rag_engine.server.admin_models import UtcTime
 from rag_engine.server.admin_sync_models import SyncRecordResponse
 from rag_engine.server.source_name import SourceName
@@ -125,6 +125,29 @@ class DocumentCountsResponse(BaseModel):
     skipped: int = Field(description="그 가운데 문서 상태가 `skipped`인 문서")
 
 
+class SourceChangeResponse(BaseModel):
+    """원천을 지우거나 복구하는 작업이 대기 중이거나 도는 동안의 진행. 시작할 때의 전체 수는
+    어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["delete", "restore"] = Field(
+        description="지우는 중이면 `delete`, 복구하는 중이면 `restore`"
+    )
+    job_id: UUID = Field(description="그 작업의 식별자")
+    status: Literal["queued", "running"] = Field(description="작업이 대기 중인지 도는 중인지")
+    remaining_documents: int = Field(description="아직 옮기지 않은 문서의 수")
+
+    @staticmethod
+    def of(change: SourceChange) -> "SourceChangeResponse":
+        return SourceChangeResponse(
+            kind="delete" if change.kind is JobKind.DELETE_SOURCE else "restore",
+            job_id=change.job_id,
+            status="queued" if change.status is JobStatus.QUEUED else "running",
+            remaining_documents=change.remaining_documents,
+        )
+
+
 class SourceResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -142,6 +165,12 @@ class SourceResponse(BaseModel):
     documents: DocumentCountsResponse
     last_sync: SyncRecordResponse | None = Field(
         description="가장 최근 동기화 기록. 동기화 기록이 없으면 null"
+    )
+    change: SourceChangeResponse | None = Field(
+        description=(
+            "원천 삭제나 복구 작업이 대기 중이거나 도는 동안의 진행. 그 밖에는 null이고, 작업이 "
+            "다시 시도를 다 쓰고 멈춘 동안에도 null이다"
+        )
     )
 
     @staticmethod
@@ -170,6 +199,7 @@ class SourceResponse(BaseModel):
                 if report.last_sync is None
                 else SyncRecordResponse.of(report.last_sync, source.name)
             ),
+            change=None if report.change is None else SourceChangeResponse.of(report.change),
         )
 
 

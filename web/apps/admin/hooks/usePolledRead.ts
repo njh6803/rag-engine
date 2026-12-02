@@ -14,7 +14,10 @@ export const SLOW_INTERVAL_MS = 30_000;
 /** 보고 있는 화면에 도는 것이 있을 때의 간격. */
 export const FAST_INTERVAL_MS = 5_000;
 
-/** 읽기 하나의 결과. `key` 는 그 읽기를 시작한 때의 SWR 키를 글로 쓴 것이다(키가 바뀐 뒤 늦게 끝난 읽기를 가르는 데 쓴다). */
+/**
+ * 읽은 결과와 그 때. 때는 읽기가 끝난 시각이라, 캐시에서 되살린 값에도 읽은 때를 붙일 수 있다. `key` 는 그 읽기를 시작한 때의
+ * SWR 키를 글로 쓴 것이다(키가 바뀐 뒤 늦게 끝난 읽기를 가르는 데 쓴다).
+ */
 type Outcome<T> =
   | { readonly ok: true; readonly key: string; readonly at: Date; readonly data: T }
   | { readonly ok: false; readonly key: string; readonly at: Date; readonly error: unknown };
@@ -76,8 +79,8 @@ export function usePolledRead<T>(
     revalidateOnFocus: true,
     focusThrottleInterval: 0,
     refreshWhenHidden: false,
-    refreshInterval: (latest) => {
-      const shown = latest?.ok === true ? latest.data : lastReads.get(keyText)?.data;
+    refreshInterval: (newest) => {
+      const shown = newest?.ok === true ? newest.data : lastReads.get(keyText)?.data;
       return shown !== undefined && busy?.(shown) === true ? FAST_INTERVAL_MS : SLOW_INTERVAL_MS;
     },
     onSuccess: (outcome) => {
@@ -95,17 +98,22 @@ export function usePolledRead<T>(
       }
     },
   });
-  // 상태 두 개는 읽기가 끝날 때 채운다. SWR 은 겹친 읽기를 2초 동안 하나로 묶어, 읽어 둔 키로 곧바로 돌아오면 새 읽기도 끝남
-  // 알림도 없다. 그때는 SWR 이 든 그 키의 마지막 결과를 그대로 쓴다.
-  let last = lastReads.get(keyText) ?? null;
-  let failure = lastFailure?.key === keyText ? lastFailure : null;
-  if (last === null && failure === null && cached?.key === keyText) {
+  // 화면을 옮기면 훅이 새로 서는데, 방금 읽은 것과 같은 읽기는 SWR 이 합쳐 `onSuccess` 를 다시 부르지 않는다. 읽어 둔 키로 곧바로
+  // 돌아올 때도 같다. 그때는 캐시에 있는 그 키의 최신 결과를 상태로 옮겨 담는다. 값을 그냥 캐시에서 읽어 보이기만 하면, 다음 읽기가
+  // 실패해 캐시가 실패로 바뀔 때 마지막으로 읽은 값과 실패가 시작된 때를 잃는다. 렌더 도중에 상태를 맞추는 방식이라 담은 뒤 바로
+  // 다시 그려지고, 같은 값이면 더 담지 않는다.
+  if (cached?.key === keyText) {
     if (cached.ok) {
-      last = { data: cached.data, at: cached.at };
-    } else {
-      failure = { key: keyText, since: cached.at, error: cached.error };
+      const known = lastReads.get(keyText);
+      if (known === undefined || known.at.getTime() < cached.at.getTime()) {
+        setLasts((current) => new Map(current).set(keyText, { data: cached.data, at: cached.at }));
+      }
+    } else if (lastFailure?.key !== keyText) {
+      setFailure({ key: keyText, since: cached.at, error: cached.error });
     }
   }
+  const last = lastReads.get(keyText) ?? null;
+  const failure = lastFailure?.key === keyText ? lastFailure : null;
   return {
     data: last?.data,
     readAt: last?.at ?? null,
