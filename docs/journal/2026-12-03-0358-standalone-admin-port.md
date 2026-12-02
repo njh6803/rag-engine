@@ -44,6 +44,19 @@
 6. [Nit] `quietProxyFailures`는 이름이 하는 일(질의 문자열을 지운다)을 말하지 않는다. → `stripQueryFromProxyFailures`로 바꿨다(네 파일).
 7. [Nit] 변이 목록이 "# 관리 포트:" 주석에 기대는지 → 확인했다. `site.conf` 149행에 그대로 있고 시험이 통과한다.
 
+## PR 직전 리뷰(CodeRabbit CLI 0.7.5)
+
+범위: base `origin/dev`, 커밋 하나(`677bca3`), 파일 21개. `coderabbit review --agent --base origin/dev --committed`가 종료 0, `review_completed`로 끝났다(`Seat: not assigned`, `Plan: Free`). 지적 2건과 밀어 본 문장 넷의 보고다.
+
+- [Minor, 유효] 업그레이드 노트와 README 1절·15절이 "방화벽에서 닿을 주소를 좁히라"고만 적는데, Docker가 연 포트는 `ufw` 같은 호스트 방화벽의 규칙을 지나칠 수 있다(Docker 문서가 설명하는 동작이고 이 저장소에서 재지 않았다. 저장소에서 `ufw`·`DOCKER-USER`·`iptables`는 한 건도 나오지 않았다). → 고쳤다. 서버 기계 안으로 닫는 길(`RAG_ENGINE_ADMIN_BIND=127.0.0.1`)을 먼저 권하고, 원격에서 좁힐 때는 `DOCKER-USER` 규칙이나 앞단 장비를 쓰라고 적었다(README 1절, 15절, 업그레이드 노트).
+- [Critical 표시, 오탐] `site.conf`의 1MiB 초과 413에서 질의 문자열이 오류 로그에 남는다는 지적. http 문맥의 `error_log /dev/null`을 관리 포트 `server`도 물려받는다. 보고자가 `?key=MARKER_QS_1`을 붙여 2MiB를 보내 413을 받고 컨테이너 로그 전체에서 `MARKER`를 센 결과 0줄이었다(chunked 쪽 로그는 못 봤고 같은 상속이 적용된다). 고치지 않았다.
+- [보류 → 고쳤다] README 5절의 `http://` 문장은 코드와 시험으로는 사실이나(`LoginPage.tsx`가 `insecure={!window.isSecureContext}`를 넘기고 `LoginForm.tsx`가 단추를 막는다), 묶음의 프록시는 TLS 전용이라 `http://`로 열면 로그인 화면이 아니라 nginx 오류가 뜰 것으로 읽는다(직접 열어 보지 않았다). → 조건을 붙여 고쳤다(TLS를 앞단에서 끝내는 자기 프록시 뒤에서만 그 알림이 보인다).
+- [보류 → 고쳤다] 15절 메모리 문장: 막지 못하는 쪽(작업 프로세스 하나당 연결 1024개 × 1MiB, 약 1GiB)이 막는 쪽(4 × 101MiB = 404MiB)보다 크다. → "곱셈 값이며 재지 않았다"와 함께 적고, 로그인 없이 올리기를 되풀이하면 메모리가 계속 쌓이는지도 재지 않았다고 적었다.
+- [보류 → 고쳤다] 14절 되돌리기: `admin`이 든 두 번호 사이를 되돌리면 옛 파일에도 `admin`이 있어 `--remove-orphans`가 걷지 않으므로 `stop server worker admin`이 맞다. → 그 한 줄을 더했다.
+- 보고자가 직접 쳐서 확인한 것(문장 (1)): 관리 포트에서 올리는 경로 밖으로 2MiB를 `Content-Length`로도 `Transfer-Encoding: chunked`로도 보내면 413, 올리는 경로에 6초 붙잡는 요청 여섯을 동시에 보내면 넷은 200과 둘은 503, 올리는 경로에 2MiB는 통과, `/api/v1/ingest`는 404, `%2F`·`//`로는 피해 가지 못했고 대문자 `/API/v1/ingest/x`, `/api/v1/ingest/../ingest`, `/api/v1/ingestx`는 1MiB 한도에 걸렸다. `nginx -t`는 `up_admin`이나 `limit_conn_zone` 둘 중 하나만 없어도 실패했다("어느 하나라도 없으면"으로 문장을 고쳤다). 이로써 티켓 Comments의 "재지 못한 것" ① chunked 본문의 413은 보고자가 확인했다.
+
+고쳐 새로 쓴 사실 문장(밀 주장): ① README 1절 "원격에서 좁힐 때 `ufw` 같은 호스트 방화벽에 기대면 안 됩니다. Docker가 연 포트는 그 규칙을 지나쳐 갈 수 있다고 Docker 문서가 설명하고(이 저장소에서 재지 않았습니다)". ② README 15절 "작업 프로세스 하나가 받는 연결 1024개(`proxy/nginx.conf`)에 1MiB를 곱하면 약 1GiB까지 쥘 수 있는 셈이고(곱셈 값이며 재지 않았습니다)". ③ README 14절 "`admin`이 든 두 번호 사이를 되돌릴 때는 옛 파일에도 `admin`이 있어 걷히지 않으므로 ... `docker compose stop server worker admin`으로 `admin`도 멈춥니다."
+
 ## 반영하며 다시 잰 것
 
 - 실제 관리자 페이지 이미지(`docker build -f deploy/images/admin.Dockerfile ... -t t22-admin:local .`)를 지어 `프록시(site.conf 그대로) → 그 이미지 → 가짜 server(요청 한도 푼 Node)` 구성으로 20초마다 한 바이트씩 17번 보냈다. 그 이미지 안에서 새 `http.createServer()`의 `requestTimeout`은 0이었고(`NODE_OPTIONS`가 preload를 불러온다), 올리기는 340.291초 뒤 200이었고 가짜 서버에 17바이트가 닿았다. 프록시 접근 로그에 `POST /api/v1/ingest/documents 200 340.291`. 스크립트는 `e2e.sh`와 `slow.js`(스크래치패드).
