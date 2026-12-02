@@ -32,6 +32,17 @@ old = '''        rerank_ms=timings.rerank_ms if found.outcome is SearchOutcome.R
 new = '''        rerank_ms=timings.rerank_ms,'''
 
 [[mutation]]
+name = "후보가 없어 리랭커를 부르지 않은 검색도 리랭커 칸에 0을 적는다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["리랭커를 부르지 않았는데 리랭커 칸에 0.0ms가 적혔다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''            reranked = reranker is not None and bool(found.hits)'''
+new = '''            reranked = reranker is not None'''
+
+[[mutation]]
 name = "쓰기 실패를 잡지 않아 경고 한 줄이 남지 않는다"
 tests = ["tests/app/test_search_timing_record.py"]
 expect = "red"

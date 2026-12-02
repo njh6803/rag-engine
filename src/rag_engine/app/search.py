@@ -72,7 +72,7 @@ def _utc_now() -> datetime:
 @dataclass(frozen=True, slots=True)
 class SearchDeps:
     """`timing_store`가 있으면 결과를 낸 검색마다 걸린 시간을 한 줄 적는다(적는 자리가 이
-    유스케이스라 이것을 부르는 길은 모두 같은 표에 적힌다). 쓰기는 응답을 낸 뒤 따로 하고
+    유스케이스라 `timing_store`를 준 길은 모두 같은 표에 적힌다). 쓰기는 응답을 낸 뒤 따로 하고
     `timing_write_timeout_seconds` 안에 끝나지 않으면 그 줄을 버린다. 없으면 적지 않는다."""
 
     unit_of_work: UnitOfWork
@@ -118,7 +118,7 @@ class SearchTimings:
 
 class SearchOutcome(Enum):
     """결과가 어떤 길로 났는가. 시간 표에는 검색을 한 두 길(`SEARCHED`, `RERANKED`)만 적고,
-    리랭커 칸은 `RERANKED`일 때만 채운다."""
+    리랭커 칸은 리랭커가 후보를 실제로 다시 매긴 `RERANKED`일 때만 채운다."""
 
     NO_CURRENT_VERSION = "no_current_version"
     SEARCHED = "searched"
@@ -247,11 +247,13 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
         sql_ms += (time.perf_counter() - started) * _MS_PER_SECOND
         if found.is_current:
             hits, rerank_ms = await _rank(reranker, request.query, found.hits)
+            # 후보가 없으면 `_rank`는 리랭커를 부르지 않는다. 부르지 않은 검색은 리랭커 칸을 비운다.
+            reranked = reranker is not None and bool(found.hits)
             return SearchResults(
                 knowledge_base.name,
                 _at_least(hits, min_score)[: request.top_k],
                 SearchTimings(embedding_ms, sql_ms, rerank_ms),
-                SearchOutcome.SEARCHED if reranker is None else SearchOutcome.RERANKED,
+                SearchOutcome.RERANKED if reranked else SearchOutcome.SEARCHED,
             )
     raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "색인 판이 바뀌는 중이라 검색하지 못했다")
 

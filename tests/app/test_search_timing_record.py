@@ -153,6 +153,30 @@ async def test_맞는_조각이_없는_검색도_검색을_했으므로_적는�
     assert len(store.rows) == 1
 
 
+async def test_리랭커가_있어도_후보가_없어_부르지_않았으면_리랭커_칸이_빈다(
+    pipeline: Pipeline,
+) -> None:
+    await _index_one_document(pipeline)
+    store = _Store()
+
+    await _search(
+        pipeline,
+        store,
+        reranker=_Reranker(),
+        request=SearchRequest(
+            query="연차휴가",
+            top_k=5,
+            knowledge_base=None,
+            allowed_knowledge_base_ids=(),
+            groups=("없는그룹",),
+        ),
+    )
+    await settle_timing_writes()
+
+    [row] = store.rows
+    assert row.rerank_ms is None, f"리랭커를 부르지 않았는데 리랭커 칸에 {row.rerank_ms}ms가 적혔다"
+
+
 async def test_실패한_검색은_적지_않는다(pipeline: Pipeline) -> None:
     await _index_one_document(pipeline)
     store = _Store()
