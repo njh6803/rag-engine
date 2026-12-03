@@ -10,6 +10,8 @@ const MCP_URL = `${SERVER_URL}/mcp`;
 export interface SearchHit {
   readonly key: string;
   readonly documentId: string;
+  readonly rank: number;
+  readonly score: number;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -67,10 +69,16 @@ export async function searchHits(token: string, query: string): Promise<readonly
     throw new Error("MCP search 의 결과에 results 가 없다");
   }
   return results.map((item: unknown): SearchHit => {
-    if (!isRecord(item) || typeof item.key !== "string" || typeof item.document_id !== "string") {
-      throw new Error("MCP search 의 결과 항목이 key 와 document_id 를 싣지 않았다");
+    if (
+      !isRecord(item) ||
+      typeof item.key !== "string" ||
+      typeof item.document_id !== "string" ||
+      typeof item.rank !== "number" ||
+      typeof item.score !== "number"
+    ) {
+      throw new Error("MCP search 의 결과 항목이 key, document_id, rank, score 를 싣지 않았다");
     }
-    return { key: item.key, documentId: item.document_id };
+    return { key: item.key, documentId: item.document_id, rank: item.rank, score: item.score };
   });
 }
 

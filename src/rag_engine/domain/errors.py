@@ -277,6 +277,16 @@ class RequestError(RagEngineError):
         super().__init__(code, message)
 
 
+class InvalidArgument(RequestError):
+    """검색 입력의 칸 하나가 규칙에 어긋난다. 코드는 `invalid_argument`이고 MCP 도구 오류가 된다.
+    `field`는 어긋난 입력 칸의 이름이라, 같은 유스케이스를 부르는 REST 경로(검색 시험)가 그 칸을
+    가리키는 422 `validation_error`로 옮길 수 있다."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(ErrorCode.INVALID_ARGUMENT, message)
+        self.field = field
+
+
 class InvalidInput(RequestError):
     """입력 값 하나가 규칙에 어긋난다. 응답은 422 `validation_error`이고 `loc`이 어느 입력인지
     가리킨다(`loc`은 입력 칸의 이름이고 요청의 어느 자리인지는 바깥 층이 붙인다)."""
