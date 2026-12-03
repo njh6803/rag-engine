@@ -44,6 +44,12 @@ export const Open: Story = {
   args: { initiallyOpen: true },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("menuitem", { name: "로그아웃" })).toBeTruthy();
+    // 비밀번호 바꾸기는 내 비밀번호 화면으로 가는 링크이고 로그아웃 위에 선다(글은 보드 cmp-account 를 따른다).
+    const items = within(canvasElement).getAllByRole("menuitem");
+    await expect(items.map((item) => item.textContent)).toEqual(["비밀번호 바꾸기", "로그아웃"]);
+    await expect(
+      within(canvasElement).getByRole("menuitem", { name: "비밀번호 바꾸기" }),
+    ).toHaveAttribute("href", "/password");
   },
 };
 
