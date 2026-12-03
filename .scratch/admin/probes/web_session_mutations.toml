@@ -339,10 +339,22 @@ expect_output = ["expected null to be 'true'"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/queries/session/index.ts"
-old = '''        if (!moving) {
+old = '''        // 요청 함수는 실패를 모두 RequestFailure 로 던진다. 그 밖의 예외는 이 코드의 결함이라 덮지 않고 다시 던진다.
+        if (!(error instanceof RequestFailure)) {
+          throw error;
+        }
+        setFailure(error);
+      } finally {
+        if (!moving) {
           setPending(false);
         }'''
-new = '''        setPending(false);'''
+new = '''        // 요청 함수는 실패를 모두 RequestFailure 로 던진다. 그 밖의 예외는 이 코드의 결함이라 덮지 않고 다시 던진다.
+        if (!(error instanceof RequestFailure)) {
+          throw error;
+        }
+        setFailure(error);
+      } finally {
+        setPending(false);'''
 
 [[mutation]]
 name = "경로 수준의 키까지 오퍼레이션으로 읽는다"

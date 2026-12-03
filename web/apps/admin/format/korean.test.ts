@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { withSubjectParticle } from "./korean";
+import { withObjectParticle, withSubjectParticle } from "./korean";
 
 describe("이름 뒤에 주격 조사를 붙인다", () => {
   test.each([
@@ -29,5 +29,21 @@ describe("이름 뒤에 주격 조사를 붙인다", () => {
     ["사내", "사내가"],
   ])("%s 는 %s", (name, expected) => {
     expect(withSubjectParticle(name)).toBe(expected);
+  });
+});
+
+describe("이름 뒤에 목적격 조사를 붙인다", () => {
+  test.each([
+    // 받침이 있는 끝소리는 을, 없으면 를이다(계정 이름의 보기).
+    ["kim.dev", "kim.dev를"],
+    ["park.sre", "park.sre를"],
+    ["lee.admin", "lee.admin을"],
+    ["ops-team_", "ops-team_을"],
+    ["e2e-a1", "e2e-a1을"],
+    ["e2e-a2", "e2e-a2를"],
+    ["김관리", "김관리를"],
+    ["규정집", "규정집을"],
+  ])("%s 는 %s", (name, expected) => {
+    expect(withObjectParticle(name)).toBe(expected);
   });
 });

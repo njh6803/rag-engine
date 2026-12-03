@@ -1061,6 +1061,66 @@
         }
       }
     },
+    "/api/v1/admin/documents/{document_id}/reingest": {
+      "post": {
+        "summary": "Reingest",
+        "operationId": "reingest_document",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReingestedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 ID의 문서가 없다(`document_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "화면의 문서 상태가 실패나 건너뜀이 아닌 문서다(`document_not_retryable`)거나 지운 원천의 문서다(`source_deleted`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/documents/{document_id}/chunks": {
       "get": {
         "summary": "Chunks",
@@ -3016,6 +3076,26 @@
         ],
         "title": "DocumentListResponse"
       },
+      "DocumentReingestedResponse": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentResponse"
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id",
+            "description": "새로 넣은 색인 작업의 ID"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document",
+          "job_id"
+        ],
+        "title": "DocumentReingestedResponse",
+        "description": "문서 하나 다시 수집의 응답. 받은 상태로 돌린 뒤의 문서와, 새로 넣은 색인 작업의 식별자다\n(`GET /jobs/{id}`로 본다)."
+      },
       "DocumentResponse": {
         "properties": {
           "id": {
@@ -3274,6 +3354,7 @@
           "source_change_in_progress",
           "source_retention_expired",
           "document_not_deleted",
+          "document_not_retryable",
           "original_changed",
           "original_unavailable",
           "account_not_found",

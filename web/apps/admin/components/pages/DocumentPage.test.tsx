@@ -286,6 +286,179 @@ describe("실패와 건너뜀", () => {
   });
 });
 
+describe("다시 수집", () => {
+  const FAILED = documentRow({
+    id: DOCUMENT.id,
+    title: "신규 입사자 안내.hwpx",
+    overall_status: "failed",
+    overall_error_code: "parse_timeout",
+    indexes: [],
+  });
+  const WAITING = documentRow({
+    id: DOCUMENT.id,
+    title: "신규 입사자 안내.hwpx",
+    overall_status: "waiting",
+    indexes: [],
+  });
+  const REINGEST = api("/admin/documents/:id/reingest");
+
+  /** 다시 수집 요청에 `answer` 로 답하고, 요청이 간 횟수를 센다. 문서를 읽는 요청의 횟수도 센다. */
+  function serveReingest(
+    row: DocumentRow,
+    answer: () => Response | Promise<Response>,
+  ): { readonly posts: () => number; readonly reads: () => number } {
+    let posts = 0;
+    let reads = 0;
+    serve({ document: row, chunks: [], blocks: [] });
+    network.use(
+      http.get(api("/admin/documents/:id"), () => {
+        reads += 1;
+        return HttpResponse.json(row);
+      }),
+      http.post(REINGEST, () => {
+        posts += 1;
+        return answer();
+      }),
+    );
+    return { posts: () => posts, reads: () => reads };
+  }
+
+  test("실패한 문서에는 다시 수집 단추가 보인다", async () => {
+    serve({ document: FAILED, chunks: [], blocks: [] });
+    render();
+    expect(await screen.findByRole("button", { name: "다시 수집" })).toBeTruthy();
+  });
+
+  test("건너뛴 문서에도 다시 수집 단추가 보인다", async () => {
+    serve({
+      document: documentRow({ overall_status: "skipped", skip_reason: "encrypted", indexes: [] }),
+      chunks: [],
+      blocks: [],
+    });
+    render();
+    expect(await screen.findByRole("button", { name: "다시 수집" })).toBeTruthy();
+  });
+
+  test.each([
+    ["성공", documentRow({ overall_status: "indexed" })],
+    ["대기", documentRow({ overall_status: "waiting", indexes: [] })],
+    ["수집 중", documentRow({ overall_status: "ingesting", indexes: [] })],
+    [
+      "임시 삭제",
+      documentRow({ overall_status: "deleted", deleted_at: "2026-11-30T00:00:00", indexes: [] }),
+    ],
+  ])("%s 문서에는 다시 수집 단추가 없다", async (_name, row) => {
+    serve({ document: row, chunks: [], blocks: [] });
+    render();
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
+  });
+
+  test("누르면 요청을 보내고, 다음 읽기를 기다리지 않고 대기 상태를 보인다", async () => {
+    const served = serveReingest(FAILED, () =>
+      HttpResponse.json(
+        { document: WAITING, job_id: "0190f2c1-0000-7000-8000-0000000000bb" },
+        { status: 202 },
+      ),
+    );
+    render();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "다시 수집" }));
+
+    expect(await screen.findByText("대기")).toBeTruthy();
+    expect(served.posts()).toBe(1);
+    // 서버가 돌려준 문서를 바로 그렸으므로 문서를 다시 읽지 않았다(처음 읽은 한 번뿐이다).
+    expect(served.reads()).toBe(1);
+    // 대기로 바뀌어 실패 알림과 단추가 사라진다.
+    expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
+    expect(screen.queryByText("수집하지 못했습니다")).toBeNull();
+  });
+
+  test("요청이 가는 동안 단추가 막혀 있어 두 번 눌러도 요청은 하나만 간다", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const served = serveReingest(FAILED, async () => {
+      await gate;
+      return HttpResponse.json(
+        { document: WAITING, job_id: "0190f2c1-0000-7000-8000-0000000000bb" },
+        { status: 202 },
+      );
+    });
+    render();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "다시 수집" });
+    await user.dblClick(button);
+    release();
+
+    expect(await screen.findByText("대기")).toBeTruthy();
+    expect(served.posts()).toBe(1);
+  });
+
+  test("그사이 상태가 바뀌어 409 가 오면 까닭을 알리고 문서를 다시 읽는다", async () => {
+    const served = serveReingest(FAILED, () =>
+      HttpResponse.json(problem("document_not_retryable", "다시 수집할 수 없는 문서다", 409), {
+        status: 409,
+        headers: { "content-type": "application/problem+json" },
+      }),
+    );
+    render();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "다시 수집" }));
+
+    const alerts = await screen.findAllByRole("alert");
+    const failure = alerts.find(
+      (alert) => within(alert).queryByText("다시 수집하지 못했습니다") !== null,
+    );
+    if (failure === undefined) {
+      throw new Error("다시 수집하지 못했다는 알림이 없다");
+    }
+    expect(
+      within(failure).getByText(/실패하거나 건너뛴 문서만 다시 수집할 수 있습니다/u),
+    ).toBeTruthy();
+    // 지금의 상태를 보이려고 문서를 다시 읽는다.
+    await waitFor(() => {
+      expect(served.reads()).toBeGreaterThan(1);
+    });
+  });
+
+  test("거절된 뒤 다시 읽은 문서가 이미 성공이면 닫을 길 없는 경고를 걷는다", async () => {
+    serve({ document: FAILED, chunks: [], blocks: [] });
+    let reads = 0;
+    network.use(
+      http.get(api("/admin/documents/:id"), () => {
+        reads += 1;
+        return HttpResponse.json(reads === 1 ? FAILED : documentRow({ id: DOCUMENT.id }));
+      }),
+      http.post(REINGEST, () =>
+        HttpResponse.json(problem("document_not_retryable", "다시 수집할 수 없는 문서다", 409), {
+          status: 409,
+        }),
+      ),
+    );
+    render();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "다시 수집" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
+    });
+    expect(screen.getByText("성공")).toBeTruthy();
+    expect(screen.queryByText("다시 수집하지 못했습니다")).toBeNull();
+  });
+
+  test("서버에 닿지 못해도 다시 수집하지 못했다고 알리고 단추는 남는다", async () => {
+    serveReingest(FAILED, () => HttpResponse.error());
+    render();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "다시 수집" }));
+
+    expect(await screen.findByText("다시 수집하지 못했습니다")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "다시 수집" })).toBeTruthy();
+  });
+});
+
 describe("파싱 결과", () => {
   test("제목은 수준대로 제목으로, 문단은 문단으로, 목록 항목은 목록으로 그린다", async () => {
     serve();

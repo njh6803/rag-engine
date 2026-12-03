@@ -1,5 +1,12 @@
-"""문서 복구와 원본 내기의 관리 API(source-sync 명세 "문서 되살리기", 스토리 33. admin 명세 "원본
-내기", 스토리 38~40). 복구는 `admin` 토큰의 몫이고 원본은 쿠키 요청만 받는다(권한 표).
+"""문서 복구와 다시 수집과 원본 내기의 관리 API(source-sync 명세 "문서 되살리기", 스토리 33. admin
+명세 "다시 수집", 스토리 41. admin 명세 "원본 내기", 스토리 38~40). 복구와 다시 수집은 `admin`
+토큰의 몫이고 원본은 쿠키 요청만 받는다(권한 표).
+
+`POST /documents/{document_id}/reingest`는 화면의 문서 상태(`overall_status`)가 실패나 건너뜀인
+문서 하나를 받은 상태로 돌리고 색인 작업을 다시 넣어 202로 답한다. 응답은 돌린 뒤의 문서와 새
+작업의 식별자다. 없는 문서와 삭제 기록은 404 `document_not_found`, 그 밖의 상태(성공, 대기, 수집
+중, 임시 삭제)는 409 `document_not_retryable`, 지운 원천의 문서는 409 `source_deleted`다. 그
+원천의 동기화가 도는 중이거나 일시 중지여도 받는다.
 
 `GET /documents/{document_id}/original`은 문서의 원본 파일을 그대로 낸다. 머리와 오류는
 `rag_engine.app.original`과 `rag_engine.server.original_headers`가 정한다.
@@ -21,11 +28,16 @@ from fastapi import APIRouter, Query, Request, Response
 from rag_engine.app.admin_document_views import get_document_chunks, get_document_content
 from rag_engine.app.admin_queries import get_document_report
 from rag_engine.app.original import get_original
+from rag_engine.app.reingest_document import reingest_document
 from rag_engine.app.restore_document import restore_document
 from rag_engine.domain.ports import BlobStore, ConnectorRegistry, UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, Limit
 from rag_engine.server.admin_document_models import ChunkListResponse, ContentResponse
-from rag_engine.server.admin_models import DocumentResponse, DocumentRestoredResponse
+from rag_engine.server.admin_models import (
+    DocumentReingestedResponse,
+    DocumentResponse,
+    DocumentRestoredResponse,
+)
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.original_headers import OCTET_STREAM, PDF_CONTENT_TYPE, original_headers
 from rag_engine.server.problems import ProblemDetails
@@ -55,6 +67,17 @@ _RESTORE_PROBLEMS: dict[int | str, dict[str, object]] = {
         "description": (
             "지워지지 않은 문서다(`document_not_deleted`)거나 가져오는 원천의 문서다"
             "(`wrong_source_kind`)거나 지운 원천의 문서다(`source_deleted`)"
+        ),
+    },
+}
+
+_REINGEST_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {"model": ProblemDetails, "description": "그 ID의 문서가 없다(`document_not_found`)"},
+    409: {
+        "model": ProblemDetails,
+        "description": (
+            "화면의 문서 상태가 실패나 건너뜀이 아닌 문서다(`document_not_retryable`)거나"
+            " 지운 원천의 문서다(`source_deleted`)"
         ),
     },
 }
@@ -125,6 +148,25 @@ def build_admin_document_router(
         report = await get_document_report(unit_of_work, restored.document_id)
         return DocumentRestoredResponse(
             document=DocumentResponse.of(report), job_id=restored.job_id
+        )
+
+    @router.post(
+        "/documents/{document_id}/reingest",
+        status_code=202,
+        responses=_REINGEST_PROBLEMS,
+        operation_id="reingest_document",
+    )
+    async def reingest(document_id: UUID, request: Request) -> DocumentReingestedResponse:
+        reingested = await reingest_document(
+            unit_of_work,
+            document_id,
+            request_id=request_id_of(request.scope),
+            now=datetime.now(UTC),
+        )
+        # 문서는 다시 넣은 작업 단위 안에서 읽어 둔 것이다. 작업자가 그 사이 새 작업을 잡아도 응답은
+        # 대기다. 앞선 작업이 아직 도는 중이면 수집 중으로 나간다(명세 "다시 수집").
+        return DocumentReingestedResponse(
+            document=DocumentResponse.of(reingested.report), job_id=reingested.job_id
         )
 
     @router.get(

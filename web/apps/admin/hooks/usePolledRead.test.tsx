@@ -82,6 +82,90 @@ describe("처음 읽기", () => {
   });
 });
 
+describe("값을 직접 두기", () => {
+  test("둔 값을 다음 읽기를 기다리지 않고 보이고, 읽기를 더 보내지 않는다", async () => {
+    const read = reads(IDLE);
+    const { result } = mount(read);
+    await elapse(0);
+
+    act(() => {
+      result.current.set(BUSY);
+    });
+    await elapse(0);
+
+    expect(result.current.data).toEqual(BUSY);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  test("둔 값에 도는 것이 있으면 5초 뒤 다시 읽어 서버의 값으로 바로잡는다", async () => {
+    const read = reads(IDLE);
+    const { result } = mount(read);
+    await elapse(0);
+    act(() => {
+      result.current.set(BUSY);
+    });
+    await elapse(0);
+
+    await elapse(FAST_INTERVAL_MS);
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.data).toEqual(IDLE);
+  });
+
+  test("읽기가 도는 중에 둔 값을 그 읽기의 결과가 덮지 못한다", async () => {
+    let finish: (snapshot: Snapshot) => void = () => undefined;
+    let calls = 0;
+    const read = vi.fn((): Promise<Snapshot> => {
+      calls += 1;
+      if (calls === 1) {
+        return Promise.resolve(IDLE);
+      }
+      return new Promise<Snapshot>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const { result } = mount(read);
+    await elapse(0);
+    await elapse(SLOW_INTERVAL_MS);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      result.current.set(BUSY);
+    });
+    await elapse(0);
+    finish(IDLE);
+    await elapse(0);
+
+    expect(result.current.data).toEqual(BUSY);
+  });
+
+  test("값을 두면 이어지던 실패는 걷힌다", async () => {
+    const { result } = mount(reads(IDLE, new Error("끊김")));
+    await elapse(0);
+    await elapse(SLOW_INTERVAL_MS);
+    expect(result.current.failure).not.toBeNull();
+
+    act(() => {
+      result.current.set(IDLE);
+    });
+    await elapse(0);
+
+    expect(result.current.failure).toBeNull();
+    expect(result.current.data).toEqual(IDLE);
+  });
+
+  test("다시 읽기와 값 두기 함수는 그릴 때마다 바뀌지 않는다", async () => {
+    const { result, rerender } = mount(reads(IDLE));
+    await elapse(0);
+    const { refresh, set } = result.current;
+
+    rerender();
+
+    expect(result.current.refresh).toBe(refresh);
+    expect(result.current.set).toBe(set);
+  });
+});
+
 describe("화면을 옮겨 다시 서는 훅", () => {
   test("방금 읽어 둔 값이 캐시에 있으면 읽기를 합쳐도 그 값을 바로 보인다", async () => {
     // 같은 캐시를 두 번의 마운트가 나눠 쓴다. 화면을 옮기면 훅이 새로 서고, 2초 안의 같은 읽기는 SWR 이 합쳐 `onSuccess` 가

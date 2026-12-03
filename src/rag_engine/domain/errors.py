@@ -82,6 +82,9 @@ class ErrorCode(StrEnum):
     SOURCE_RETENTION_EXPIRED = "source_retention_expired"
     # 문서 복구가 지워지지 않은 문서를 거절하는 코드. Problem Details에만 쓰인다.
     DOCUMENT_NOT_DELETED = "document_not_deleted"
+    # 문서 하나 다시 수집이 화면의 문서 상태가 실패나 건너뜀이 아닌 문서를 거절하는 코드(admin
+    # 명세 "다시 수집"). Problem Details에만 쓰인다.
+    DOCUMENT_NOT_RETRYABLE = "document_not_retryable"
     # 문서의 원본을 내는 요청이 거절하는 HTTP 코드 둘(admin 명세 "원본 내기"). 가져온 문서의 파일이
     # 마지막 동기화 뒤에 바뀌었거나 사라졌거나 링크로 바뀌었을 때가 `original_changed`, 임시 삭제한
     # 가져온 문서가 `original_unavailable`이다. 원천을 읽지 못한 때는 `source_unreadable`을 쓴다.
@@ -168,7 +171,7 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 서른일곱. `source_unreadable`은 작업 코드이기도 한데
+# Problem Details 의 `code`로 낼 수 있는 값 서른여덟. `source_unreadable`은 작업 코드이기도 한데
 # 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
 # 원본을 내는 요청의 코드이고, 끝의 여섯은 운영자 계정 관리의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
@@ -200,6 +203,7 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.SOURCE_CHANGE_IN_PROGRESS,
         ErrorCode.SOURCE_RETENTION_EXPIRED,
         ErrorCode.DOCUMENT_NOT_DELETED,
+        ErrorCode.DOCUMENT_NOT_RETRYABLE,
         ErrorCode.FOLDER_NOT_FOUND,
         ErrorCode.SOURCE_UNREADABLE,
         ErrorCode.ORIGINAL_CHANGED,

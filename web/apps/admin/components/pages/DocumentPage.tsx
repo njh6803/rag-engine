@@ -26,9 +26,11 @@ import { useSources } from "../../hooks/queries/documents";
 import { useOriginalProbe } from "../../hooks/queries/documents/original";
 import {
   isUnfinished,
+  type ReingestAction,
   useChunks,
   useContent,
   useDocument,
+  useReingestDocument,
 } from "../../hooks/queries/documents/view";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -105,12 +107,17 @@ function OriginalTab({
 function Loaded({
   row,
   readFailure,
+  reingest,
 }: {
   readonly row: DocumentRow;
   /** 문서를 다시 읽다 실패했다는 경고. 없으면 null 이다. */
   readonly readFailure: ReactNode;
+  /** 다시 수집 단추가 쓰는 동작. */
+  readonly reingest: ReingestAction;
 }) {
   const unfinished = isUnfinished(row);
+  // 다시 수집이 거절된 뒤 문서를 다시 읽었더니 상태가 달라졌으면(다른 운영자가 먼저 눌렀다) 훅이 그 실패를 걷는다.
+  const reingestFailure = reingest.failure === null ? null : describeFailure(reingest.failure);
   // 지나온 쪽의 `after`(그 쪽 마지막 조각의 차례)를 쌓는다. 첫 쪽은 비어 있다.
   const [trail, setTrail] = useState<readonly number[]>([]);
   const [start, setStart] = useState(0);
@@ -194,7 +201,21 @@ function Loaded({
   return (
     <>
       {readFailure}
-      <DocumentHeader document={row} searchable={facts} />
+      {reingestFailure === null ? null : (
+        <FailureAlert
+          title="다시 수집하지 못했습니다"
+          message={reingestFailure.message}
+          requestId={reingestFailure.requestId}
+        />
+      )}
+      <DocumentHeader
+        document={row}
+        searchable={facts}
+        reingesting={reingest.pending}
+        onReingest={() => {
+          void reingest.run();
+        }}
+      />
       <div className="flex flex-col gap-8 wide:flex-row wide:items-start">
         <ParsedContentPanel
           blocks={content.data?.blocks ?? null}
@@ -246,6 +267,7 @@ function Loaded({
 
 function Content({ id }: { readonly id: string }) {
   const read = useDocument(id);
+  const reingest = useReingestDocument(id, read);
   const failure = read.failure === null ? null : describeFailure(read.failure.error);
 
   if (read.data === undefined) {
@@ -267,6 +289,7 @@ function Content({ id }: { readonly id: string }) {
   return (
     <Loaded
       row={read.data}
+      reingest={reingest}
       readFailure={
         read.failure === null ? null : (
           <ReadFailureAlert

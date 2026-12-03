@@ -6,12 +6,14 @@ import { useCallback, useState } from "react";
 import useSWR, { type SWRResponse } from "swr";
 import { RequestFailure } from "../../../api/failure";
 import {
+  changeMyPassword,
   goTo,
   loginAddress,
   logIn,
   logOut,
   readMe,
   readNeedsFirstAccount,
+  setPasswordByLink,
   type Me,
 } from "../../../api/session";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
@@ -101,6 +103,129 @@ export function useLogIn(destination: string): LogInAttempt {
     [destination],
   );
   return { pending, rejected, rejections, failure, submit };
+}
+
+export interface PasswordChangeAttempt {
+  readonly pending: boolean;
+  /** 바뀌었다. 다음 시도를 보내면 걷힌다. */
+  readonly changed: boolean;
+  /** 계정이 잠겼다(409). */
+  readonly locked: boolean;
+  /** 지금 비밀번호 칸 아래에 보일 글(지금 비밀번호가 맞지 않다는 422). */
+  readonly currentError: string | null;
+  /** 서버가 새 비밀번호 칸에 단 글(422). */
+  readonly newError: string | null;
+  /** 지금까지 바뀐 횟수. 쓰는 쪽이 칸들을 새로 세워 비우는 열쇠로 쓴다. */
+  readonly changes: number;
+  /** 서버에 닿지 못함, 서버의 오류. 없으면 null 이다. */
+  readonly failure: RequestFailure | null;
+  readonly submit: (currentPassword: string, newPassword: string) => Promise<void>;
+}
+
+/** 로그인한 계정의 비밀번호를 바꾸는 요청 하나와 그 결과. */
+export function useChangePassword(): PasswordChangeAttempt {
+  const [pending, setPending] = useState(false);
+  const [changes, setChanges] = useState(0);
+  const [changed, setChanged] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [currentError, setCurrentError] = useState<string | null>(null);
+  const [newError, setNewError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<RequestFailure | null>(null);
+  const submit = useCallback(async (currentPassword: string, newPassword: string) => {
+    setPending(true);
+    setChanged(false);
+    setLocked(false);
+    setCurrentError(null);
+    setNewError(null);
+    setFailure(null);
+    try {
+      const outcome = await changeMyPassword(currentPassword, newPassword);
+      switch (outcome.kind) {
+        case "changed":
+          setChanged(true);
+          setChanges((count) => count + 1);
+          break;
+        case "locked":
+          setLocked(true);
+          break;
+        case "wrong-current":
+          setCurrentError("지금 비밀번호가 맞지 않습니다");
+          break;
+        case "rejected":
+          setNewError(outcome.message);
+          break;
+      }
+    } catch (error: unknown) {
+      if (!(error instanceof RequestFailure)) {
+        throw error;
+      }
+      setFailure(error);
+    } finally {
+      setPending(false);
+    }
+  }, []);
+  return { pending, changed, locked, currentError, newError, changes, failure, submit };
+}
+
+export interface PasswordSettingAttempt {
+  readonly pending: boolean;
+  /** 링크를 더 쓸 수 없다(404). 화면이 입력 칸을 걷는다. */
+  readonly unusable: boolean;
+  /** 서버가 비밀번호 칸에 단 글(422). */
+  readonly passwordError: string | null;
+  /** 서버에 닿지 못함, 서버의 오류. 없으면 null 이다. */
+  readonly failure: RequestFailure | null;
+  /** 정한다. 204 면 로그인 화면으로 옮긴다. */
+  readonly submit: (password: string) => Promise<void>;
+}
+
+/**
+ * 링크로 비밀번호를 정하는 요청 하나와 그 결과. `token` 이 없으면(주소에 `#` 뒤가 없었다) 요청을 보내지 않고 쓸 수 없는
+ * 링크로 본다.
+ */
+export function useSetPassword(token: string | null): PasswordSettingAttempt {
+  const [pending, setPending] = useState(false);
+  const [unusable, setUnusable] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<RequestFailure | null>(null);
+  const submit = useCallback(
+    async (password: string) => {
+      if (token === null) {
+        return;
+      }
+      setPending(true);
+      setPasswordError(null);
+      setFailure(null);
+      // 정하고 나면 화면이 로그인 화면으로 옮겨 가는 동안 단추를 풀지 않는다(풀리면 이동 전에 한 번 더 누를 수 있다).
+      let moving = false;
+      try {
+        const outcome = await setPasswordByLink(token, password);
+        switch (outcome.kind) {
+          case "set":
+            moving = true;
+            goTo(loginAddress({ notice: "password-set" }));
+            break;
+          case "unusable":
+            setUnusable(true);
+            break;
+          case "rejected":
+            setPasswordError(outcome.message);
+            break;
+        }
+      } catch (error: unknown) {
+        if (!(error instanceof RequestFailure)) {
+          throw error;
+        }
+        setFailure(error);
+      } finally {
+        if (!moving) {
+          setPending(false);
+        }
+      }
+    },
+    [token],
+  );
+  return { pending, unusable: unusable || token === null, passwordError, failure, submit };
 }
 
 export interface LogOutAttempt {

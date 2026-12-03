@@ -7,7 +7,7 @@
 - 서버: `GET /api/v1/admin/documents/{document_id}/original`(`app/original.py`, `server/original_headers.py`, `server/admin_document_api.py`). 쿠키 요청만 받고 권한 표에 관리 토큰 403 줄을 더했다. 밀어 넣은 원천은 보관한 사본을, 가져오는 원천은 커넥터로 읽은 파일을 내용 해시와 대서 같을 때만 낸다(409 `original_changed`, `original_unavailable`, `source_deleted`, 503 `source_unreadable`). 응답 머리는 명세대로이고 부분 요청은 받지 않는다. Problem Details 코드 둘을 더했고 `openapi.json`과 화면의 API 코드를 다시 만들었다.
 - 뷰어: pdf.js 6.5.438을 `web/tools/fetch-pdfjs.ts`가 sha256을 고정해 받아 `public/pdfjs/`에 풀고(커밋하지 않는다), `viewer.html`에 가드 스크립트(`web/apps/admin/pdfjs/guard.js`)를 끼운다. 가드는 `enableScripting`을 끄고, `file=`이 원본 경로가 아니면 읽기를 멈춘다. 뷰어 파일의 응답에는 `next.config.ts`의 `VIEWER_POLICY`가 붙는다. 개발 환경(`fetch:pdfjs`)과 `deploy/images/admin.Dockerfile`의 짓기 단계가 같은 스크립트로 받는다.
 - 화면: 문서 화면에 "원본" 탭(`OriginalPanel`). PDF는 `<iframe>` 뷰어, 그 밖은 "이 형식은 화면에서 볼 수 없습니다"와 내려받기, 409와 503은 그려 둔 알림. 임시 삭제한 가져온 문서에는 탭이 없다. 조각을 고르면 `#page=N&pick=<번호>`로 쪽이 넘어간다.
-- 헌법: `tech.md`에 "PDF 뷰어" 줄, 헌법 버전을 2.0.6으로(사용자가 초안대로 고치라고 했다. 2.0.5는 형제 브랜치 admin 22가 가져간다).
+- 헌법: `tech.md`에 "PDF 뷰어" 줄, 헌법 버전을 2.0.6으로(사용자가 초안대로 고치라고 했다. 2.0.5는 형제 브랜치 admin 22가 가져가 병합돼, 병합 전에 대기 문장을 지웠다).
 - 시험: 서버 HTTP 시험(`tests/server/test_admin_document_original.py`), 가드 시험(`guard.test.ts`), 내려받기 스크립트 시험(`fetch-pdfjs.test.ts`), 화면 시험(`DocumentPage.test.tsx`), 견본과 정답 사진, 브라우저 e2e 장면 다섯(`original.e2e.ts`). 시험 파일 `tests/fixtures/three_articles.pdf`와 그것을 만드는 코드(`tests/support/three_articles.py`), 둘이 같은지 보는 시험.
 
 ## 알게 된 것
@@ -52,4 +52,14 @@
 - 브라우저 e2e: `pnpm -C web run e2e original` 11건 초록(원본 장면 다섯과 폴더명에 걸려 같이 도는 여섯).
 - 이미지: `docker buildx bake`로 지은 admin 이미지를 손으로 열어 뷰어 파일과 가드의 sha256, 응답 머리와 실행 사용자(10001)를 보았다(티켓 Comments). 이 반영 뒤에는 이미지를 다시 짓지 않았다. 뒤의 변경은 가드 파일과 `viewer.html` 끼움 규칙이 아니라 가드의 판정식이고, e2e가 `fetch:pdfjs`로 가드를 다시 풀어 시험한다.
 - 변이 확인: 가드를 빈 파일로 바꾸면 장면 3과 4가 빨강이 되고 알림 창이 실제로 뜬다. 가드를 되돌린 뒤 `cmp`로 원본과 같은 것을 확인했다.
-- 커밋 전 pre-commit이 전체를 다시 돈다.
+- 커밋 `58b8dd0`: pre-commit이 전체를 다시 돌고 통과해 커밋이 만들어졌다.
+
+## 병합 전 `origin/dev` 합치기
+
+병합 직전 `origin/dev`에 형제 셋(admin 11 `96c09e9`, 22 `de82181`, 17 `3822c1e`)이 병합돼 있어 이 브랜치에 합쳤다. 충돌은 아홉 파일이었다.
+
+- `errors.py`, `test_errors.py`, `permissions.py`, `admin_document_api.py`, `messages.ts`, `contract.test-d.ts`: 서로 다른 항목을 같은 자리에 더한 충돌이라 둘 다 살렸다. `PROBLEM_ERROR_CODES`는 서른여덟(dev의 서른여섯에 이 변경의 `original_changed`, `original_unavailable`)이고 주석과 시험 이름의 수를 맞췄다. `DocumentHeader.tsx`는 dev의 "다시 수집" 단추를 받고 머리 주석에 원본 내려받기는 원본 탭이 낸다고만 남겼다.
+- `openapi.json`, `generated/openapi.ts`: dev의 것으로 되돌린 뒤 `export_openapi.py`와 `generate:api-client`로 다시 만들었다.
+- `docs/constitution/README.md`: 버전은 2.0.6 그대로이고, 2.0.5를 admin 22가 이미 가져가서 "2.0.5는 형제 브랜치 admin 22가 가져간다" 문장을 지웠다(그 파일이 정한 규칙).
+- 합친 뒤 다시 돌린 것: `ruff check`, `ruff format --check`, `pyright` 초록. 겹친 서버 시험(`test_errors`, `test_openapi_contract`, `test_permission_table`, `test_admin_document_original`, 다시 수집의 두 시험, `test_plan_status`)이 초록. `pnpm -C web verify` 초록. 사진 비교 416건 통과(12.6분, 사진을 새로 내지 않았다). e2e 전체는 12건 중 11건이 통과했고 `documents.e2e.ts`의 "표본 PDF를 올리면 목록에 대기나 수집 중으로 나타나고 성공으로 바뀐다"가 처음에 5초 안에 "대기"나 "수집 중"을 보지 못해 실패했다. 그 시험만 다시 돌리니 통과했다. 이 변경은 문서 목록을 건드리지 않았고, 수집이 빨리 끝나면 중간 상태를 놓치는 간헐 실패로 보이나 원인을 재 보지는 않았다(전체 서버 시험은 합치기 전 상태에서 돌았고, 합친 뒤에는 겹친 파일의 시험만 돌렸다).
+- 충돌 없이 합쳐졌지만 틀린 값이 하나 있었다. `tests/server/test_openapi_contract.py`의 `OPERATION_COUNT`를 양쪽이 같은 값 45로 바꿔 자동 병합이 지나갔고, 합치면 46이다. 시험 파일을 돌려 보기 전에 두 쪽의 값을 대 보고 46으로 고쳤다.

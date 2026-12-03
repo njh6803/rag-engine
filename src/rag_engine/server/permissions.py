@@ -72,6 +72,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "get_document": _OPERATE_BY_ANY,
     "list_documents": _OPERATE_BY_ANY,
     "restore_document": _OPERATE_BY_ANY,
+    "reingest_document": _OPERATE_BY_ANY,
     # 원본은 쿠키 요청으로만 연다. 관리 토큰을 든 프로그램이 서버 폴더의 파일을 통째로 받아 갈 길을
     # 더하지 않으려는 것이다(admin 명세 "권한 표").
     "get_document_original": _OPERATE_BY_COOKIE_ONLY,

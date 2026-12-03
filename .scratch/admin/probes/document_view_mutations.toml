@@ -149,5 +149,5 @@ expect_output = ['expected <span class="text-text-muted"></span> to be null']
 
 [[mutation.edit]]
 file = "web/apps/admin/components/pages/DocumentPage.tsx"
-old = '''<DocumentHeader document={row} searchable={facts} />'''
-new = '''<DocumentHeader document={row} searchable={list === undefined ? null : facts} />'''
+old = '''        searchable={facts}'''
+new = '''        searchable={list === undefined ? null : facts}'''
