@@ -14,6 +14,7 @@ HTTP 서버가 `/health`(인증 밖), 토큰으로 닫힌 MCP 끝점(`/mcp`, 읽
 uv sync
 uv run pre-commit install
 pnpm -C web install              # 처음 한 번. Node 24 와 pnpm 11 이 필요하다(pnpm 은 `corepack enable pnpm` 으로 켠다)
+pnpm -C web run fetch:pdfjs      # 처음 한 번. 문서 화면의 원본 탭이 쓰는 PDF 뷰어(pdf.js)를 받아 푼다. 버전과 sha256 이 고정돼 있고 푼 파일은 커밋하지 않는다
 ```
 
 아래 둘은 끝나지 않고 계속 도는 서버이므로 터미널을 나눠 하나씩 친다.

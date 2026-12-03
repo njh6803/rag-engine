@@ -40,6 +40,7 @@ class Permission:
 
 
 _OPERATE_BY_ANY: Final = Permission(CookieAccess.OPERATE, token=True)
+_OPERATE_BY_COOKIE_ONLY: Final = Permission(CookieAccess.OPERATE, token=False)
 _PUBLIC_ONLY_COOKIE: Final = Permission(CookieAccess.PUBLIC, token=False)
 _LOGGED_IN_COOKIE: Final = Permission(CookieAccess.LOGGED_IN, token=False)
 _MANAGE_ACCOUNTS_COOKIE: Final = Permission(CookieAccess.MANAGE_ACCOUNTS, token=False)
@@ -73,6 +74,9 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "list_documents": _OPERATE_BY_ANY,
     "restore_document": _OPERATE_BY_ANY,
     "reingest_document": _OPERATE_BY_ANY,
+    # 원본은 쿠키 요청으로만 연다. 관리 토큰을 든 프로그램이 서버 폴더의 파일을 통째로 받아 갈 길을
+    # 더하지 않으려는 것이다(admin 명세 "권한 표").
+    "get_document_original": _OPERATE_BY_COOKIE_ONLY,
     "list_document_chunks": _OPERATE_BY_ANY,
     "get_document_content": _OPERATE_BY_ANY,
     "list_source_folders": _OPERATE_BY_ANY,

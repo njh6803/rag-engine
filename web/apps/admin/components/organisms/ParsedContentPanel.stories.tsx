@@ -11,6 +11,7 @@ import { AccountMenu } from "./AccountMenu";
 import { AdminNav } from "./AdminNav";
 import { ChunkPanel } from "./ChunkPanel";
 import { DocumentHeader } from "./DocumentHeader";
+import { OriginalPanel } from "./OriginalPanel";
 import { ParsedContentPanel } from "./ParsedContentPanel";
 
 const meta = {
@@ -35,6 +36,18 @@ const meta = {
     notice: null,
     busy: false,
     onWindowChange: fn(),
+    tab: "parsed",
+    onTabChange: fn(),
+    original: (
+      <OriginalPanel
+        probe={{ state: "ready" }}
+        pdf
+        viewerSrc="about:blank"
+        downloadHref="/api/v1/admin/documents/0190f2c1-0000-7000-8000-000000000101/original"
+        fileName="장비 점검 매뉴얼 v4.pdf"
+        folder="manuals"
+      />
+    ),
   },
 } satisfies Meta<typeof ParsedContentPanel>;
 
@@ -56,6 +69,31 @@ export const Default: Story = {
     await expect(screen.getByText("12쪽")).toBeTruthy();
     await expect(screen.getByText("13쪽")).toBeTruthy();
     await expect(canvasElement.querySelectorAll('[aria-current="location"]')).toHaveLength(0);
+  },
+};
+
+/** 원본 탭을 골랐다(보드 doc-original). 탭 줄에 "원본"이 골라지고 아래에 뷰어 칸과 내려받기가 선다. 파싱 결과는 그리지 않는다. */
+export const OriginalSelected: Story = {
+  args: { tab: "original" },
+  play: async ({ canvasElement, args }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByRole("tab", { name: "원본" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    await expect(screen.getByTitle("원본 PDF")).toBeTruthy();
+    await expect(screen.queryByRole("heading", { level: 2, name: "3. 점검 주기" })).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "파싱 결과" }));
+    await expect(args.onTabChange).toHaveBeenLastCalledWith("parsed");
+  },
+};
+
+/** 원본 탭이 없는 문서(임시 삭제한 가져온 문서). 탭은 파싱 결과 하나이고 `tab` 이 원본이어도 파싱 결과를 보인다. */
+export const WithoutOriginal: Story = {
+  args: { original: null, tab: "original" },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getAllByRole("tab")).toHaveLength(1);
+    await expect(screen.getByRole("heading", { level: 2, name: "3. 점검 주기" })).toBeTruthy();
   },
 };
 

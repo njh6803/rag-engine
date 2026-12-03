@@ -150,6 +150,7 @@ jobs:
         working-directory: web
       - run: pnpm --filter @rag-engine/admin exec playwright install --with-deps chromium
         working-directory: web
+      # 원본 탭의 PDF 뷰어(pdf.js)는 e2e 의 준비(web/apps/admin/e2e/stack.ts)가 받아 푼다(web/tools/fetch-pdfjs.ts).
       - run: pnpm e2e
         working-directory: web
       - if: ${{ !cancelled() }}

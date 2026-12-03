@@ -410,6 +410,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/documents/{document_id}/original": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Original */
+    get: operations["get_document_original"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/documents/{document_id}/restore": {
     parameters: {
       query?: never;
@@ -1200,6 +1217,8 @@ export interface components {
       | "source_retention_expired"
       | "document_not_deleted"
       | "document_not_retryable"
+      | "original_changed"
+      | "original_unavailable"
       | "account_not_found"
       | "account_already_exists"
       | "account_protected"
@@ -3047,6 +3066,65 @@ export interface operations {
         };
       };
       /** @description 임베딩 서버나 데이터베이스에 닿지 못했거나 검색 시간 한도를 넘겼다(`search_unavailable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_document_original: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 원본 파일 그대로다. 형식과 상관없이 `attachment`이고 `nosniff`이며 캐시하지 않는다. PDF만 `application/pdf`이고 그 밖은 `application/octet-stream`이다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": Blob;
+          "application/octet-stream": Blob;
+        };
+      };
+      /** @description 그 ID의 문서가 없다(`document_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 지운 원천의 문서다(`source_deleted`). 가져온 문서의 파일이 마지막 동기화 뒤에 바뀌었거나 사라졌거나 링크나 보통 파일이 아닌 것으로 바뀌었다(`original_changed`). 임시 삭제한 가져온 문서다(`original_unavailable`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+      /** @description 가져오는 원천을 읽지 못하거나 20초 안에 돌아오지 않았다. 한도를 넘기고 돌아오지 않은 읽기가 남은 원천은 기다리지 않고 바로 같은 응답이다(`source_unreadable`) */
       503: {
         headers: {
           [name: string]: unknown;

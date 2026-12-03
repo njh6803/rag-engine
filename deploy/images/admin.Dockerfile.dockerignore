@@ -10,6 +10,8 @@
 **/node_modules
 **/.next
 **/storybook-static
+# 개발 PC 에 푼 PDF 뷰어(pdf.js). 이미지는 짓기 단계에서 고정한 버전을 새로 받는다(admin.Dockerfile).
+**/public/pdfjs
 **/test-results
 **/playwright-report
 **/blob-report

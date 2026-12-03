@@ -6,13 +6,14 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi } from "vitest";
-import type { DocumentRow } from "../../api/documents";
+import type { DocumentRow, SourceRow } from "../../api/documents";
 import type { BlockRow, ChunkRow } from "../../api/documents/view";
 import { blockRow, chunkRow, documentRow } from "../../testing/documents";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { scrollIntoView } from "../../testing/scroll";
 import { signedIn } from "../../testing/session";
+import { aPushSource, aSource } from "../../testing/sources";
 import { DocumentPage } from "./DocumentPage";
 
 const DOCUMENT = documentRow({
@@ -78,6 +79,8 @@ interface Content {
   readonly blocks?: readonly BlockRow[];
   readonly knowledgeBase?: string | null;
   readonly indexVersion?: number | null;
+  /** 지우지 않은 원천. 처음 값은 문서의 원천(`nas-manuals`, 폴더 `manuals`) 하나다. */
+  readonly sources?: readonly SourceRow[];
 }
 
 /** 문서 하나와 그 조각과 파싱 결과에 답한다. 서버처럼 질의의 `after`, `start`, `limit` 으로 자른다. */
@@ -87,12 +90,14 @@ function serve({
   blocks = BLOCKS,
   knowledgeBase = "default",
   indexVersion = 3,
+  sources = [aSource()],
 }: Content = {}): Served {
   const chunkQueries: URLSearchParams[] = [];
   const contentQueries: URLSearchParams[] = [];
   signedIn();
   network.use(
     http.get(api("/admin/documents/:id"), () => HttpResponse.json(served)),
+    http.get(api("/admin/sources"), () => HttpResponse.json({ sources })),
     http.get(api("/admin/documents/:id/chunks"), ({ request }) => {
       const query = new URL(request.url).searchParams;
       chunkQueries.push(query);
@@ -225,7 +230,7 @@ describe("화면의 틀", () => {
     expect(screen.queryByText(/에서 검색됩니다/u)).toBeNull();
   });
 
-  test("왼쪽 칸은 탭이고 이 티켓에서는 파싱 결과 탭 하나만 있다", async () => {
+  test("왼쪽 칸은 탭이고 처음에는 파싱 결과 탭이 골라져 있다", async () => {
     serve();
 
     render();
@@ -233,7 +238,10 @@ describe("화면의 틀", () => {
     const tabs = await screen.findByRole("tablist", { name: "문서 보기" });
     const tab = within(tabs).getByRole("tab", { name: "파싱 결과" });
     expect(tab.getAttribute("aria-selected")).toBe("true");
-    expect(within(tabs).getAllByRole("tab")).toHaveLength(1);
+    expect(within(tabs).getAllByRole("tab")).toHaveLength(2);
+    expect(within(tabs).getByRole("tab", { name: "원본" }).getAttribute("aria-selected")).toBe(
+      "false",
+    );
     expect(screen.getByRole("tabpanel", { name: "파싱 결과" })).toBeTruthy();
   });
 });
@@ -763,6 +771,7 @@ describe("읽는 중", () => {
     signedIn();
     network.use(
       http.get(api("/admin/documents/:id"), () => HttpResponse.json(DOCUMENT)),
+      http.get(api("/admin/sources"), () => HttpResponse.json({ sources: [aSource()] })),
       http.get(api("/admin/documents/:id/chunks"), async () => {
         await held;
         return HttpResponse.json({
@@ -1086,5 +1095,276 @@ describe("다시 읽기", () => {
     const reads = await contentReadsAfter(documentRow({ overall_status: "indexed" }), 5_500);
 
     expect(reads).toBe(0);
+  });
+});
+
+describe("원본 탭", () => {
+  const DOCX = documentRow({
+    id: "0190f2c1-0000-7000-8000-0000000000bb",
+    title: "2026 출장 규정.docx",
+    key: "규정/2026 출장 규정.docx",
+    source: "nas-manuals",
+    mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  });
+
+  /** 원본 요청에 답하고 부른 문서의 식별자를 쌓는다. 본문은 PDF 처럼 보이는 몇 바이트다. */
+  function serveOriginal(
+    reply: () => Response = () =>
+      new HttpResponse(new Uint8Array([37, 80, 68, 70]), {
+        headers: { "Content-Type": "application/pdf", "Content-Disposition": "attachment" },
+      }),
+  ): string[] {
+    const asked: string[] = [];
+    network.use(
+      http.get(api("/admin/documents/:id/original"), ({ params }) => {
+        asked.push(String(params["id"]));
+        return reply();
+      }),
+    );
+    return asked;
+  }
+
+  function fail(status: number, code: Parameters<typeof problem>[0]): () => Response {
+    return () =>
+      HttpResponse.json(problem(code, "원본", status), {
+        status,
+        headers: { "Content-Type": "application/problem+json" },
+      });
+  }
+
+  async function openOriginalTab(): Promise<void> {
+    await userEvent.click(await screen.findByRole("tab", { name: "원본" }));
+  }
+
+  function viewer(): HTMLIFrameElement {
+    const frame = document.querySelector("iframe");
+    if (frame === null) {
+      throw new Error("뷰어 iframe 이 없다");
+    }
+    return frame;
+  }
+
+  test("탭은 파싱 결과와 원본 둘이고 처음에는 파싱 결과를 보며 원본을 부르지 않는다", async () => {
+    serve();
+    const asked = serveOriginal();
+
+    render();
+
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["파싱 결과", "원본"]);
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(asked).toEqual([]);
+  });
+
+  test("PDF 는 원본을 한 번 불러 본 뒤 같은 출처의 뷰어에 원본 경로를 넘겨 연다", async () => {
+    serve();
+    const asked = serveOriginal();
+    render();
+
+    await openOriginalTab();
+
+    await waitFor(() => {
+      expect(viewer().getAttribute("src")).toBe(
+        `/pdfjs/web/viewer.html?file=${encodeURIComponent(`/api/v1/admin/documents/${DOCUMENT.id}/original`)}`,
+      );
+    });
+    expect(asked).toEqual([DOCUMENT.id]);
+    expect(screen.getByRole("tab", { name: "원본" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  test("탭을 닫았다 다시 열면 원본을 다시 불러 본다", async () => {
+    serve();
+    const asked = serveOriginal();
+    render();
+    await openOriginalTab();
+    await waitFor(() => {
+      expect(asked).toHaveLength(1);
+    });
+
+    await userEvent.click(screen.getByRole("tab", { name: "파싱 결과" }));
+    await openOriginalTab();
+
+    await waitFor(() => {
+      expect(asked).toHaveLength(2);
+    });
+  });
+
+  test("조각을 고른 뒤 원본 탭을 열면 그 조각의 쪽으로 열고, 원본 탭에서 다른 조각을 고르면 쪽이 바뀐다", async () => {
+    serve();
+    serveOriginal();
+    render();
+    await userEvent.click(await optionOf(2));
+    await openOriginalTab();
+
+    await waitFor(() => {
+      expect(viewer().getAttribute("src")).toMatch(/#page=12&pick=1$/u);
+    });
+    await userEvent.click(await optionOf(3));
+
+    await waitFor(() => {
+      expect(viewer().getAttribute("src")).toMatch(/#page=13&pick=2$/u);
+    });
+  });
+
+  test("같은 쪽의 조각을 다시 눌러도 주소가 달라져 뷰어가 다시 그 쪽으로 간다", async () => {
+    serve();
+    serveOriginal();
+    render();
+    await openOriginalTab();
+    await waitFor(() => {
+      expect(viewer()).toBeTruthy();
+    });
+    await userEvent.click(await optionOf(1));
+    await waitFor(() => {
+      expect(viewer().getAttribute("src")).toMatch(/#page=12&pick=1$/u);
+    });
+
+    await userEvent.click(await optionOf(2));
+
+    await waitFor(() => {
+      expect(viewer().getAttribute("src")).toMatch(/#page=12&pick=2$/u);
+    });
+  });
+
+  test("쪽이 없는 조각은 쪽 번호 없이 뷰어를 연다", async () => {
+    serve({
+      chunks: [
+        chunkRow(0, {
+          location: { page: null, section: [], block_kind: "paragraph", block_range: [0, 0] },
+        }),
+      ],
+    });
+    serveOriginal();
+    render();
+    await userEvent.click(await optionOf(1));
+
+    await openOriginalTab();
+
+    await waitFor(() => {
+      expect(viewer().getAttribute("src")).not.toContain("#");
+    });
+  });
+
+  test("PDF 가 아닌 형식은 화면에서 볼 수 없다는 말과 내려받기를 보이고 뷰어를 열지 않는다", async () => {
+    serve({ document: DOCX });
+    serveOriginal(
+      () =>
+        new HttpResponse(new Uint8Array([1]), {
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
+    );
+    render();
+
+    await openOriginalTab();
+
+    expect(await screen.findByText(/이 형식은 화면에서 볼 수 없습니다/u)).toBeTruthy();
+    const download = screen.getByRole("link", { name: "원본 내려받기" });
+    expect(download.getAttribute("href")).toBe(`/api/v1/admin/documents/${DOCX.id}/original`);
+    expect(download.getAttribute("download")).toBe("2026 출장 규정.docx");
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  test("PDF 의 뷰어 아래에도 내려받기가 있다", async () => {
+    serve();
+    serveOriginal();
+    render();
+
+    await openOriginalTab();
+
+    const download = await screen.findByRole("link", { name: "원본 내려받기" });
+    expect(download.getAttribute("href")).toBe(`/api/v1/admin/documents/${DOCUMENT.id}/original`);
+  });
+
+  test("409 original_changed 는 동기화 뒤에 바뀌었다는 말을 보이고 뷰어를 열지 않으며 파싱 결과는 그대로다", async () => {
+    serve();
+    serveOriginal(fail(409, "original_changed"));
+    render();
+    expect(await screen.findByText("3.1 일일 점검")).toBeTruthy();
+
+    await openOriginalTab();
+
+    expect(
+      await screen.findByText(
+        "원천의 파일이 마지막 동기화 뒤에 바뀌었거나 사라졌습니다. 다음 동기화가 반영합니다.",
+      ),
+    ).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "파싱 결과" }));
+    expect(await screen.findByText("3.1 일일 점검")).toBeTruthy();
+  });
+
+  test("503 source_unreadable 은 그려 둔 경고를 폴더 이름과 함께 보인다", async () => {
+    serve();
+    serveOriginal(fail(503, "source_unreadable"));
+    render();
+
+    await openOriginalTab();
+
+    const alert = await screen.findByRole("status");
+    expect(within(alert).getByText("원본을 읽지 못했습니다")).toBeTruthy();
+    expect(within(alert).getByText("manuals")).toBeTruthy();
+    expect(within(alert).getByText(/파싱 결과와 조각은 색인에 있어 그대로 봅니다/u)).toBeTruthy();
+    expect(within(alert).getByText(/다른 탭에 갔다가 이 탭을 다시 여세요/u)).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  test("그 밖의 실패(지운 원천)는 실패 알림으로 코드의 말과 요청 식별자를 보인다", async () => {
+    serve();
+    serveOriginal(fail(409, "source_deleted"));
+    render();
+
+    await openOriginalTab();
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("원본을 읽지 못했습니다")).toBeTruthy();
+    expect(within(alert).getByText("지운 원천입니다.")).toBeTruthy();
+    expect(within(alert).getByText("0190f2c1-0000-7000-8000-000000000001")).toBeTruthy();
+  });
+
+  test("서버에 닿지 못해도 알림을 보인다", async () => {
+    serve();
+    serveOriginal(() => HttpResponse.error());
+    render();
+
+    await openOriginalTab();
+
+    expect(await screen.findByText("서버에 닿지 못했습니다. 잠시 뒤에 다시 하세요.")).toBeTruthy();
+  });
+
+  test("임시 삭제한 가져온 문서에는 원본 탭이 없고 원본을 부르지 않는다", async () => {
+    const deleted = documentRow({
+      id: DOCUMENT.id,
+      source: "nas-manuals",
+      overall_status: "deleted",
+      status: "deleted",
+      deleted_at: "2026-11-26T00:00:00Z",
+      indexes: [],
+    });
+    serve({ document: deleted });
+    const asked = serveOriginal();
+
+    render();
+
+    expect(await screen.findByRole("heading", { level: 1, name: deleted.title })).toBeTruthy();
+    await screen.findByRole("tab", { name: "파싱 결과" });
+    expect(screen.queryByRole("tab", { name: "원본" })).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  test("임시 삭제한 밀어 넣은 문서는 보관한 원본이 있어 원본 탭이 있다", async () => {
+    const deleted = documentRow({
+      id: DOCUMENT.id,
+      source: "upload",
+      overall_status: "deleted",
+      status: "deleted",
+      deleted_at: "2026-11-26T00:00:00Z",
+      indexes: [],
+    });
+    serve({ document: deleted, sources: [aPushSource("upload")] });
+    serveOriginal();
+
+    render();
+
+    expect(await screen.findByRole("tab", { name: "원본" })).toBeTruthy();
   });
 });

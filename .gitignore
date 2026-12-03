@@ -31,3 +31,5 @@ blob-report/
 /web/packages/ui/dist/
 /web/packages/ui/storybook-static/
 /web/apps/admin/storybook-static/
+# 원본 탭의 PDF 뷰어(pdf.js). `pnpm -C web run fetch:pdfjs` 가 버전과 sha256 을 고정해 받아 푼다(커밋하지 않는다)
+/web/apps/admin/public/pdfjs/

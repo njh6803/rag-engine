@@ -16,6 +16,7 @@
     "visual:admin": "node tools/visual.ts apps/admin",
     "visual:admin:update": "node tools/visual.ts apps/admin --update",
     "e2e": "pnpm --filter @rag-engine/admin exec playwright test",
+    "fetch:pdfjs": "node tools/fetch-pdfjs.ts",
     "check:tsconfig": "node tools/check-tsconfig.ts",
     "generate:api-client": "node tools/generate-api-client.ts",
     "check:api-client": "node tools/generate-api-client.ts --check"

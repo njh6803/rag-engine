@@ -41,6 +41,10 @@ COPY web/packages/ui/package.json packages/ui/
 COPY web/packages/api-client/package.json packages/api-client/
 RUN pnpm install --frozen-lockfile
 COPY web ./
+# 원본 탭의 PDF 뷰어(pdf.js)를 받아 apps/admin/public/pdfjs 에 푼다. 버전과 sha256 은 스크립트가 고정하고, 다르면 여기서 빌드가
+# 멈춘다. 개발 PC 에 이미 푼 것은 컨텍스트에 싣지 않으므로(admin.Dockerfile.dockerignore) 이 단계가 늘 새로 받는다. 푼 파일은
+# 아래 runtime 이 이 단계에서 가져간다. 빠지면 원본 탭이 뷰어를 열지 못해, 지은 이미지에 파일이 든 것을 손으로 본다.
+RUN node tools/fetch-pdfjs.ts
 ARG RAG_SERVER_URL=http://server:8000
 RUN RAG_SERVER_URL="${RAG_SERVER_URL}" pnpm --filter @rag-engine/admin build
 
@@ -92,6 +96,7 @@ COPY --from=prod-dependencies /app/web/apps/admin/node_modules ./apps/admin/node
 COPY --from=prod-dependencies /app/web/packages/ui/node_modules ./packages/ui/node_modules
 COPY --from=prod-dependencies /app/web/packages/api-client/node_modules ./packages/api-client/node_modules
 COPY --from=build /build/web/apps/admin/.next ./apps/admin/.next
+COPY --from=build /build/web/apps/admin/public/pdfjs ./apps/admin/public/pdfjs
 WORKDIR /app/web/apps/admin
 USER 10001:10001
 EXPOSE 3000

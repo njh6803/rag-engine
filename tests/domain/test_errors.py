@@ -80,6 +80,8 @@ SPEC_PROBLEM_CODES = {
     "document_not_retryable",
     "folder_not_found",
     "source_unreadable",
+    "original_changed",
+    "original_unavailable",
     "account_not_found",
     "account_already_exists",
     "account_protected",
@@ -102,7 +104,7 @@ def test_작업_코드_스물둘이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_서른여섯이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_서른여덟이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 

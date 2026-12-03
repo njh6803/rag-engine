@@ -17,9 +17,14 @@ const VARIANT = {
   secondary: "border-border bg-transparent text-text hover:bg-bg-hover active:bg-bg-active",
 } as const satisfies Record<"primary" | "secondary", string>;
 
+/** 단추 모양의 링크 클래스. 내려받기 링크(`DownloadLink`)가 같은 모양을 쓴다. */
+export function linkButtonClass(variant: "primary" | "secondary"): string {
+  return `${BASE} ${VARIANT[variant]}`;
+}
+
 export function LinkButton({ href, variant = "secondary", children }: LinkButtonProps) {
   return (
-    <Link href={href} className={`${BASE} ${VARIANT[variant]}`}>
+    <Link href={href} className={linkButtonClass(variant)}>
       {children}
     </Link>
   );

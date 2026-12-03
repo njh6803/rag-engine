@@ -1,6 +1,8 @@
 "use client";
 
-// 문서 하나의 왼쪽 칸(admin 명세 "화면", 그려 둔 보드 doc-view). 탭 줄과 그 아래 파싱 결과다. 파서가 낸 블록을 종류대로 그린다.
+// 문서 하나의 왼쪽 칸(admin 명세 "화면", 그려 둔 보드 doc-view). 탭 줄("파싱 결과", 원본이 있는 문서에는 "원본"도)과 그 아래 탭의
+// 내용이다. "원본" 탭의 내용(`original`)은 쪽에서 받아 그대로 둔다(이 부품은 원본의 요청과 뷰어를 모른다). 파싱 결과 탭은 파서가 낸
+// 블록을 종류대로 그린다.
 // 제목은 수준대로 제목으로, 문단은 문단으로, 목록 항목은 목록으로, 표는 첫 행을 머리로 둔 표로 그린다. 쪽이 바뀌는 곳에는 흐린
 // 글로 "12쪽"을 둔다. 고른 조각이 덮는 블록(`selection.range`, 양 끝 포함)은 강조색 테두리와 고른 바탕으로 칠하고, 첫 블록에 "조각 N"
 // 표지를 붙이며, 칠한 자리가 보이도록 칸을 옮긴다. 서버가 준 글은 글자로만 그린다.
@@ -12,7 +14,11 @@ import type { BlockRow } from "../../api/documents/view";
 import { RangeNav } from "../molecules/RangeNav";
 import { tabIdOf, Tabs } from "../molecules/Tabs";
 
-const TAB = "parsed";
+/** 탭의 식별자. 파싱 결과와 원본이다. */
+export type DocumentTab = "parsed" | "original";
+
+const PARSED: DocumentTab = "parsed";
+const ORIGINAL: DocumentTab = "original";
 
 /** 파싱 결과에서 칠할 자리. `serial` 은 조각을 누를 때마다 하나씩 커져, 같은 조각을 다시 눌러도 그 자리로 다시 옮기게 한다. */
 export interface Selection {
@@ -41,6 +47,11 @@ interface ParsedContentPanelProps {
   readonly notice: ReactNode;
   readonly busy: boolean;
   readonly onWindowChange: (start: number) => void;
+  /** 고른 탭. */
+  readonly tab: DocumentTab;
+  readonly onTabChange: (tab: DocumentTab) => void;
+  /** 원본 탭의 안. null 이면 이 문서에는 원본 탭을 두지 않는다(임시 삭제한 가져온 문서). */
+  readonly original: ReactNode;
 }
 
 const HEADINGS = ["h2", "h3", "h4", "h5", "h6"] as const;
@@ -177,6 +188,9 @@ export function ParsedContentPanel({
   notice,
   busy,
   onWindowChange,
+  tab,
+  onTabChange,
+  original,
 }: ParsedContentPanelProps) {
   const firstPainted = useRef<HTMLDivElement>(null);
   // 마지막으로 옮겨 간 조각 누름의 차례. 다시 읽어 블록이 새로 와도 사람이 옮겨 둔 자리를 되돌리지 않으려는 것이다. 칠한 자리가
@@ -194,6 +208,13 @@ export function ParsedContentPanel({
     }
   }, [selection, blocks]);
 
+  // 원본 탭이 없는 문서(`original` 이 null)에서는 어떤 값이 와도 파싱 결과를 보인다.
+  const current: DocumentTab = original === null ? PARSED : tab;
+  const tabs = [
+    { id: PARSED, label: "파싱 결과" },
+    ...(original === null ? [] : [{ id: ORIGINAL, label: "원본" }]),
+  ];
+
   return (
     <section
       aria-label="문서 내용"
@@ -201,30 +222,43 @@ export function ParsedContentPanel({
     >
       <Tabs
         label="문서 보기"
-        tabs={[{ id: TAB, label: "파싱 결과" }]}
-        current={TAB}
-        onSelect={() => undefined}
+        tabs={tabs}
+        current={current}
+        onSelect={(id) => {
+          onTabChange(id === ORIGINAL ? ORIGINAL : PARSED);
+        }}
       />
-      <div
-        role="tabpanel"
-        aria-labelledby={tabIdOf(TAB)}
-        tabIndex={0}
-        className="flex max-h-pane-max flex-col gap-3 overflow-y-auto px-6 py-4 text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
-      >
-        {notice}
-        {blocks === null ? (
-          reading ? (
-            <p className="text-body text-text-muted">파싱 결과를 읽는 중입니다.</p>
-          ) : null
-        ) : blocks.length === 0 ? (
-          <p className="text-body text-text-muted">
-            {total === 0 ? emptyMessage : "이 토막에는 블록이 없습니다. 이전으로 돌아가세요."}
-          </p>
-        ) : (
-          <Blocks blocks={blocks} selection={selection} firstPainted={firstPainted} />
-        )}
-      </div>
-      {total > size ? (
+      {current === ORIGINAL ? (
+        <div
+          role="tabpanel"
+          aria-labelledby={tabIdOf(ORIGINAL)}
+          tabIndex={0}
+          className="text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {original}
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          aria-labelledby={tabIdOf(PARSED)}
+          tabIndex={0}
+          className="flex max-h-pane-max flex-col gap-3 overflow-y-auto px-6 py-4 text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {notice}
+          {blocks === null ? (
+            reading ? (
+              <p className="text-body text-text-muted">파싱 결과를 읽는 중입니다.</p>
+            ) : null
+          ) : blocks.length === 0 ? (
+            <p className="text-body text-text-muted">
+              {total === 0 ? emptyMessage : "이 토막에는 블록이 없습니다. 이전으로 돌아가세요."}
+            </p>
+          ) : (
+            <Blocks blocks={blocks} selection={selection} firstPainted={firstPainted} />
+          )}
+        </div>
+      )}
+      {current === PARSED && total > size ? (
         <div className="border-t border-border px-4 py-3">
           <RangeNav
             label="파싱 결과 넘기기"
