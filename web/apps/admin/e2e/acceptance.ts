@@ -228,16 +228,18 @@ export async function walkAcceptance(page: Page, target: AcceptanceTarget): Prom
     await expect
       .poll(
         async () => {
-          // 한 번의 호출 실패(5xx, 시간 초과)가 걸음을 끝내지 않고 다음 시도로 넘어가게 한다. 지운 문서의 이름과 겹치지 않는 값을 돌려준다.
+          // 한 번의 호출 실패(5xx, 시간 초과)가 걸음을 끝내지 않고 다음 시도로 넘어가게 하되, 실패를 지워졌다는 뜻으로
+          // 읽지 않는다. 호출이 성공해서 그 결과에 문서가 없을 때만 "지워짐"이고, 시간 안에 그렇게 되지 않으면 걸음이 실패한다.
           try {
-            return (await searchHits(token, SAMPLE_QUERY, target.mcp)).map((hit) => hit.key);
+            const keys = (await searchHits(token, SAMPLE_QUERY, target.mcp)).map((hit) => hit.key);
+            return keys.includes(FILE) ? "아직 검색에 나온다" : "지워짐";
           } catch {
-            return ["검색 호출 실패"];
+            return "검색 호출 실패";
           }
         },
         { timeout: 15_000 },
       )
-      .not.toContain(FILE);
+      .toBe("지워짐");
   });
 
   expect(crashes).toEqual([]);
