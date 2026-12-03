@@ -14,6 +14,7 @@ export {
   loginAddress,
   nextTarget,
   noticeOf,
+  setPasswordAddress,
   type LoginNotice,
 } from "./address";
 export { goTo } from "./navigation";
@@ -78,6 +79,83 @@ export async function logIn(name: string, password: string): Promise<"signed-in"
     return "rejected";
   }
   throw failureOf(response.status, error);
+}
+
+/** 링크로 비밀번호를 정한 결과. 링크가 더 쓸 수 없는 것과 비밀번호 규칙을 어긴 것은 던지지 않고 값으로 돌려준다. */
+export type PasswordSetOutcome =
+  | { readonly kind: "set" }
+  | { readonly kind: "unusable" }
+  | { readonly kind: "rejected"; readonly message: string };
+
+/**
+ * 링크의 토큰으로 자기 비밀번호를 정한다(`POST /api/v1/auth/set-password`). 로그인 없이 쓰는 요청이라 갱신 규칙을 지나지
+ * 않는다. 204 면 정했고(자동으로 로그인시키지 않는다), 404(`link_unusable`)면 링크를 더 쓸 수 없다. 비밀번호 칸의 422 는
+ * 서버가 준 문구와 함께 돌려주고, 그 밖의 실패는 던진다.
+ */
+export async function setPasswordByLink(
+  token: string,
+  password: string,
+): Promise<PasswordSetOutcome> {
+  const { error, response } = await adminClient()
+    .POST("/api/v1/auth/set-password", { body: { token, password } })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (response.status === 204) {
+    return { kind: "set" };
+  }
+  const failure = failureOf(response.status, error);
+  if (response.status === 404 && failure.problem?.code === "link_unusable") {
+    return { kind: "unusable" };
+  }
+  const issue = failure.issues.find(({ loc }) => loc.includes("password"));
+  if (response.status === 422 && issue !== undefined) {
+    return { kind: "rejected", message: issue.msg };
+  }
+  throw failure;
+}
+
+/** 내 비밀번호를 바꾼 결과. 잠김과 칸마다의 거절은 던지지 않고 값으로 돌려준다. */
+export type PasswordChangeOutcome =
+  | { readonly kind: "changed" }
+  | { readonly kind: "locked" }
+  | { readonly kind: "wrong-current" }
+  | { readonly kind: "rejected"; readonly message: string };
+
+/**
+ * 로그인한 계정의 비밀번호를 바꾼다(`POST /api/v1/auth/password`). 204 면 바꿨고 그 계정의 다른 로그인은 끊긴다. 409
+ * (`account_locked`)는 잠김이고, 422 는 칸이 가른다. `current_password` 칸이면 지금 비밀번호가 틀린 것이고(서버는 이것을
+ * 401 이 아니라 422 로 낸다. 화면이 401 에서 갱신하고 다시 보내 같은 시도를 두 번 세지 않게 하려는 것이다), `new_password`
+ * 칸이면 새 비밀번호가 규칙을 어긴 것이다.
+ */
+export async function changeMyPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<PasswordChangeOutcome> {
+  const { error, response } = await adminClient()
+    .POST("/api/v1/auth/password", {
+      body: { current_password: currentPassword, new_password: newPassword },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (response.status === 204) {
+    return { kind: "changed" };
+  }
+  const failure = failureOf(response.status, error);
+  if (response.status === 409 && failure.problem?.code === "account_locked") {
+    return { kind: "locked" };
+  }
+  if (response.status === 422) {
+    if (failure.issues.some(({ loc }) => loc.includes("current_password"))) {
+      return { kind: "wrong-current" };
+    }
+    const issue = failure.issues.find(({ loc }) => loc.includes("new_password"));
+    if (issue !== undefined) {
+      return { kind: "rejected", message: issue.msg };
+    }
+  }
+  throw failure;
 }
 
 /**

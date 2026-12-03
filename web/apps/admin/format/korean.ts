@@ -27,3 +27,8 @@ function endsWithFinalConsonant(name: string): boolean {
 export function withSubjectParticle(name: string): string {
   return `${name}${endsWithFinalConsonant(name) ? "이" : "가"}`;
 }
+
+/** 이름 뒤에 목적격 조사(을 또는 를)를 붙인다. 받침을 가르는 방법은 주격 조사와 같다. */
+export function withObjectParticle(name: string): string {
+  return `${name}${endsWithFinalConsonant(name) ? "을" : "를"}`;
+}
