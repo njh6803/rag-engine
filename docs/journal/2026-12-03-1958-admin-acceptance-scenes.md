@@ -106,3 +106,8 @@ Critical·Major 없음. Minor 넷(유효 3, 보류 1), 오탐 셋.
 - CodeRabbit 둘째 회차는 한도에 걸렸다(`Review rate limited`). 리뷰가 없던 푸시라 회차로 세지 않는다.
 - 다시 돌린 `web` 잡과 `verify`가 초록이 됐다. 검사 열셋이 모두 초록이고 `origin/dev`는 움직이지 않았다(`HEAD..origin/dev` 0개). 그래서 `OPERATION_COUNT`를 다시 세지 않았다.
 - 같은 swr 오류(`document is not defined`)가 `SearchTestPage.test.tsx`에서 또 나면 이 PR과 상관없이 시험을 고쳐야 한다. 첫 사례라 대기열에는 올리지 않았다(`CLAUDE.md` 교정 루프의 다섯 번째 기준).
+
+## PR #153 셋째 푸시(`b72d993`)의 검사
+
+- 문서만 바꾼 커밋인데 `python` 잡이 빨갛게 끝났다. 실패한 시험은 `tests/server/test_admin_document_original.py`의 `test_원본의_내용은_요청_로그에_남지_않는다`다. 이 PR이 건드리지 않은 시험이다. 원인은 시험의 기다림이다: `log_capture.events("http_request", count=1)`은 이벤트가 하나만 모이면 돌려주는데, 앞서 `_pushed`가 보낸 로그인과 수집 요청의 이벤트가 이미 둘 있어서 원본 요청의 로그가 찍히기 전에 돌아와 경로 집합이 `{'/api/v1/auth/login', '/api/v1/ingest/documents'}`뿐이었다(실행 47110801679의 로그). 로그는 응답 뒤에 찍히므로 CI처럼 느린 곳에서만 드러난다. 개수가 아니라 이 요청의 경로가 나타날 때까지 10초 안에서 기다리게 고쳤다. 이 파일 열여덟 개가 테스트 PostgreSQL을 띄운 채 통과했다(65.9초).
+- 이 흔들림은 티켓 18이 더한 시험이다. 같은 모양(앞선 요청의 이벤트가 개수를 채워 기다림이 일찍 끝남)이 `tests/` 다른 곳에 더 있는지는 찾지 않았다. 다음에 `log_capture.events(`의 `count=1` 호출을 훑어볼 만하다.
