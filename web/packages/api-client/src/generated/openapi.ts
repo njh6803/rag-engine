@@ -393,6 +393,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Search Test */
+    post: operations["search_documents"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/documents/{document_id}/original": {
     parameters: {
       query?: never;
@@ -1686,6 +1703,156 @@ export interface components {
        */
       p95_ms: number | null;
     };
+    /**
+     * SearchLocation
+     * @description 조각의 근거 위치. 조각이 덮는 블록들에서 만든다.
+     */
+    SearchLocation: {
+      /**
+       * Page
+       * @description 첫 블록의 쪽 번호(1부터). 쪽이 없는 형식이면 null
+       */
+      page: number | null;
+      /**
+       * Section
+       * @description 절 경로의 제목 글을 바깥에서 안쪽 순으로 담는다. 절이 없으면 빈 배열
+       */
+      section: string[];
+      /** @description 첫 블록의 종류 */
+      block_kind: components["schemas"]["BlockKind"];
+      /**
+       * Block Range
+       * @description 조각이 덮은 블록 순번의 [처음, 끝]. 0부터이고 양 끝을 포함한다
+       */
+      block_range: [number, number];
+    };
+    /**
+     * SearchResult
+     * @description 검색 결과 하나. 같은 문서의 조각 여럿이 나와도 합치지 않는다.
+     */
+    SearchResult: {
+      /**
+       * Chunk Id
+       * Format: uuid
+       * @description 조각의 식별자
+       */
+      chunk_id: string;
+      /**
+       * Document Id
+       * Format: uuid
+       * @description 문서의 식별자
+       */
+      document_id: string;
+      /**
+       * Source
+       * @description 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 원천 안의 문서 키
+       */
+      key: string;
+      /**
+       * Title
+       * @description 문서의 제목
+       */
+      title: string;
+      /**
+       * Text
+       * @description 조각 글. 절 경로는 포함하지 않고 `location.section`에 싣는다
+       */
+      text: string;
+      /** @description 근거 위치 */
+      location: components["schemas"]["SearchLocation"];
+      /** @description 문서의 갱신일(UTC) */
+      updated_at: components["schemas"]["UtcDatetime"];
+      /**
+       * Effective Date
+       * @description 시행일. 지금은 늘 null이다
+       */
+      effective_date: string | null;
+      /**
+       * Access Groups
+       * @description 접근 그룹. 지금은 늘 빈 배열이다
+       */
+      access_groups: string[];
+      /**
+       * Metadata
+       * @description 문서의 메타데이터
+       */
+      metadata: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /**
+       * Score
+       * @description 리랭커가 있으면 리랭크 점수, 없으면 RRF 점수
+       */
+      score: number;
+      /**
+       * Rank
+       * @description 순위. 1부터
+       */
+      rank: number;
+    };
+    /**
+     * SearchTestRequest
+     * @description 검색 시험의 본문. 칸의 뜻과 값의 범위 판정은 MCP `search` 도구의 입력을 따르지만 입력의
+     *     모양은 같지 않다. 거르는 조건이 `filter` 객체가 아니라 평평한 칸이고, 그룹으로 거르는 칸은
+     *     없고, `knowledge_base`는 비울 수 없고, 시각 칸이 받는 글의 꼴이 MCP 도구와 달라 오프셋이
+     *     붙은 시각으로 보낸다. 결과 수 `top_k`를 비우면 서버의 기본값을 쓴다. `min_score`를 비우면
+     *     지식베이스의 기본값을 따른다.
+     */
+    SearchTestRequest: {
+      /**
+       * Query
+       * @description 찾을 질문. 저장하지도 로그에 남기지도 않는다
+       */
+      query: string;
+      /**
+       * Knowledge Base
+       * @description 찾을 지식베이스의 이름
+       */
+      knowledge_base: string;
+      /**
+       * Top K
+       * @description 결과 수의 상한. 비우면 서버의 기본값
+       */
+      top_k?: number | null;
+      /**
+       * Min Score
+       * @description 이 값보다 리랭크 점수가 낮은 결과를 뺀다(0 이상 1 이하). 비우면 기본값
+       */
+      min_score?: number | null;
+      /**
+       * Updated After
+       * @description 문서의 갱신일이 이 시각 이후(포함)인 결과만. 오프셋이 붙은 시각
+       */
+      updated_after?: string | null;
+      /**
+       * Updated Before
+       * @description 문서의 갱신일이 이 시각 이전(제외)인 결과만. 오프셋이 붙은 시각
+       */
+      updated_before?: string | null;
+    };
+    /** SearchTestResponse */
+    SearchTestResponse: {
+      /**
+       * Knowledge Base
+       * @description 검색에 쓴 지식베이스의 이름
+       */
+      knowledge_base: string;
+      /**
+       * Results
+       * @description 점수 순의 결과. MCP 검색 도구의 결과 항목과 같은 모델이다. 현재 색인 판이 없으면 빈 배열이다
+       */
+      results: components["schemas"]["SearchResult"][];
+      /**
+       * Took Ms
+       * @description 서버가 잰 검색 전체 시간(ms)
+       */
+      took_ms: number;
+    };
     /** SetAccountActiveRequest */
     SetAccountActiveRequest: {
       /**
@@ -2087,6 +2254,8 @@ export interface components {
        */
       schedule?: string | null;
     };
+    /** Format: date-time */
+    UtcDatetime: string;
     /** Format: date-time */
     UtcTime: string;
     /**
@@ -2852,6 +3021,57 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DashboardResponse"];
+        };
+      };
+    };
+  };
+  search_documents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SearchTestRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SearchTestResponse"];
+        };
+      };
+      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+      /** @description 임베딩 서버나 데이터베이스에 닿지 못했거나 검색 시간 한도를 넘겼다(`search_unavailable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
     };

@@ -8,6 +8,7 @@ import asyncio
 import threading
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 from datetime import timedelta
 
@@ -27,7 +28,7 @@ from rag_engine.domain.errors import (
 )
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.index_text import compose_index_text
-from rag_engine.domain.ports import Embedder, KeywordTokenizer, Reranker
+from rag_engine.domain.ports import Embedder, KeywordTokenizer, Reranker, Transaction
 from rag_engine.worker.processing import run_once
 
 # 한 쪽이 다른 쪽을 기다리다 이 시간을 넘기면 둘이 함께 진행하지 않는 것이다.
@@ -182,6 +183,37 @@ async def test_임베딩_서버를_쓸_수_없으면_서버의_메시지를_옮�
 
     with pytest.raises(RagEngineError) as caught:
         await _search(pipeline, embedder)
+
+    assert caught.value.code is ErrorCode.SEARCH_UNAVAILABLE
+    assert secret not in str(caught.value)
+
+
+class _UnreachableDatabase:
+    """트랜잭션을 여는 순간 데이터베이스에 닿지 못한다."""
+
+    def __init__(self, message: str) -> None:
+        self._message = message
+
+    def begin(self) -> AbstractAsyncContextManager[Transaction]:
+        raise TransientFailure(ErrorCode.DATABASE_UNAVAILABLE, self._message)
+
+
+async def test_데이터베이스에_닿지_못하면_서버의_메시지를_옮기지_않고_검색을_쓸_수_없다고_알린다(
+    pipeline: Pipeline,
+) -> None:
+    secret = "postgresql://rag@db.internal:5432 연결 거부"
+    deps = SearchDeps(
+        unit_of_work=_UnreachableDatabase(secret),
+        embedder_for=lambda _version: _HookedEmbedder(pipeline.pool(pipeline.version)),
+        reranker_for=lambda _knowledge_base: None,
+        tokenize_keywords=tokenize_keywords,
+        candidates=20,
+        max_top_k=_MAX_TOP_K,
+        timeout_seconds=30.0,
+    )
+
+    with pytest.raises(RagEngineError) as caught:
+        await search_documents(deps, _REQUEST)
 
     assert caught.value.code is ErrorCode.SEARCH_UNAVAILABLE
     assert secret not in str(caught.value)

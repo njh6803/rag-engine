@@ -55,6 +55,13 @@
 7. [오탐] `app/original.py`의 `_fetch`에 상한이 없다는 지적. 서버 폴더 커넥터가 `read_file(..., self._limit_bytes)`로 상한을 쓰고 넘으면 `too_large`가 `original_changed`로 간다.
 8. [오탐] `fetch-pdfjs.ts`의 같은 대상 동시 설치 잠금. e2e 준비, Dockerfile, 개발 PC가 순차로 한 번씩 부르고 동시에 부르는 길을 찾지 못했다.
 
+## 두 번째 `origin/dev` 합치기(admin 14)
+
+리뷰 반영을 푸시하려는데 `origin/dev`에 admin 14(`a01ea37`, 검색 시험)가 새로 병합돼 있어 한 번 더 합쳤다. 충돌은 `openapi.json`, `generated/openapi.ts`, 사진 넷(`organisms-parsedcontentpanel--in-frame-*`)이었다. 앞 합치기와 같게 생성 파일은 dev의 것으로 되돌려 다시 만들었다. 탐색에 줄이 늘어 dev가 사진 약 150장을 새로 냈고, 이 브랜치가 고친 `in-frame` 사진 넷은 양쪽이 바꿔 이진 충돌이어서 dev의 것을 받은 뒤 `visual:admin:update -g parsedcontentpanel`로 합친 화면에서 다시 찍었다.
+
+- 또 같은 자리: `OPERATION_COUNT`를 양쪽이 46으로 바꿔 자동 병합이 지나갔고 합치면 47이다. 고쳤다. 이 값은 형제가 경로를 더할 때마다 이 모양으로 어긋난다.
+- 합친 뒤 다시 돌린 것: `ruff check`, `pyright` 초록. 겹친 서버 시험(`test_errors`, `test_openapi_contract`, `test_permission_table`, `test_admin_document_original`, `test_admin_search`, `test_search_documents`, `test_plan_status`) 초록. `pnpm -C web verify` 초록(시험 파일 49개, 1411건). 사진 비교 432건 통과(12.6분). e2e 14건 모두 통과(앞 합치기에서 한 번 실패한 `documents.e2e.ts`도 이번에는 통과했다).
+
 ## 검사
 
 리뷰 반영을 끝낸 뒤 다시 돌렸다.

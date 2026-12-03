@@ -1,0 +1,221 @@
+# admin 14(검색 시험)가 더한 관리 API와 화면 규칙이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다. 시험은 구현과 함께 짰고, 변이를
+# 돌려 본 뒤 겨냥이 빗나간 시험(권한 표, 로그, 결과 차례)은 고쳐서 다시 돌렸다.
+# 서버 쪽 시험(`tests/server/test_admin_search.py`)은 실제 테스트 PostgreSQL 위에서 돈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/search_test_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+# ---- 서버: POST /api/v1/admin/search (server/admin_search_api.py) ----
+
+[[mutation]]
+name = "결과를 거꾸로 낸다"
+tests = ["tests/server/test_admin_search.py", "-k", "같은_질문의_결과가"]
+expect = "red"
+expect_output = ['''AssertionError: assert [{'chunk_id':''']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_search_api.py"
+old = '''            results=[search_result_of(hit, rank) for rank, hit in enumerate(found.hits, start=1)],'''
+new = '''            results=[
+                search_result_of(hit, rank) for rank, hit in enumerate(reversed(found.hits), start=1)
+            ],'''
+
+[[mutation]]
+name = "질문을 로그에 남긴다"
+tests = ["tests/server/test_admin_search.py", "-k", "질의는_로그에도"]
+expect = "red"
+expect_output = [''''연차휴가' is contained here:''']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_search_api.py"
+old = '''        return SearchTestResponse(
+            knowledge_base=found.knowledge_base,'''
+new = '''        logger.info("search %s", body.query)
+        return SearchTestResponse(
+            knowledge_base=found.knowledge_base,'''
+
+[[mutation]]
+name = "틀린 칸을 거절하는 길에서 질문을 로그에 남긴다"
+tests = ["tests/server/test_admin_search.py", "-k", "질의는_로그에도"]
+expect = "red"
+expect_output = [''''연차휴가' is contained here:''']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_search_api.py"
+old = '''            raise InvalidInput((error.field,), "invalid_argument", str(error)) from None'''
+new = '''            logger.info("rejected %s", body.query)
+            raise InvalidInput((error.field,), "invalid_argument", str(error)) from None'''
+
+[[mutation]]
+name = "틀린 칸을 422로 바꾸지 않고 그대로 올린다"
+tests = ["tests/server/test_admin_search.py", "-k", "틀린_칸은_422"]
+expect = "red"
+expect_output = ['"event": "request_failed"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_search_api.py"
+old = '''            raise InvalidInput((error.field,), "invalid_argument", str(error)) from None'''
+new = '''            raise'''
+
+[[mutation]]
+name = "검색 시험을 토큰으로 부르지 못하게 권한 표를 바꾼다"
+tests = ["tests/server/test_admin_search.py", "-k", "응답은_지식베이스와"]
+expect = "red"
+expect_output = ['Extra items in the left set:']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''    "search_documents": _OPERATE_BY_ANY,'''
+new = '''    "search_documents": _LOGGED_IN_COOKIE,'''
+
+[[mutation]]
+name = "운영자에게 모든 지식베이스를 열지 않고 아무것도 허용하지 않는다"
+tests = ["tests/server/test_admin_search.py", "-k", "같은_질문의_결과가"]
+expect = "red"
+expect_output = ['"title":"지식베이스를 찾을 수 없다","status":404']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_search_api.py"
+old = '''                    allowed_knowledge_base_ids=(),'''
+new = '''                    allowed_knowledge_base_ids=(None,),'''
+
+[[mutation]]
+name = "데이터베이스에 닿지 못한 일시 실패를 검색 불가로 바꾸지 않는다"
+tests = ["tests/app/test_search_documents.py", "-k", "데이터베이스에_닿지"]
+expect = "red"
+expect_output = ["<ErrorCode.DATABASE_UNAVAILABLE: 'database_unavailable'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''            ErrorCode.SEARCH_UNAVAILABLE, "데이터베이스에 닿지 못해 검색하지 못했다"'''
+new = '''            ErrorCode.DATABASE_UNAVAILABLE, "데이터베이스에 닿지 못해 검색하지 못했다"'''
+
+# ---- 화면: 값 규칙(format/search.ts) ----
+
+[[mutation]]
+name = "결과 수 칸의 값을 요청 본문에 싣지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SearchTestPage.test.tsx"]
+expect = "red"
+expect_output = ['''to deeply equal [ { query: '월간 점검에서 확인할 항목', …(2) } ]''']
+
+[[mutation.edit]]
+file = "web/apps/admin/format/search.ts"
+old = '''      ...(topK === "" ? {} : { top_k: Number(topK) }),'''
+new = '''      ...{},'''
+
+[[mutation]]
+name = "존재하지 않는 날짜도 받는다"
+runner = "vitest"
+tests = ["apps/admin/format/search.test.ts"]
+expect = "red"
+expect_output = ['''expected { issues: { after: '날짜를 다시 고르세요.' } } to deeply equal''']
+
+[[mutation.edit]]
+file = "web/apps/admin/format/search.ts"
+old = '''  if (at.getFullYear() !== year || at.getMonth() !== month - 1 || at.getDate() !== day) {'''
+new = '''  if (Number.isNaN(at.getTime())) {'''
+
+[[mutation]]
+name = "최소 점수의 모양을 보지 않는다"
+runner = "vitest"
+tests = ["apps/admin/format/search.test.ts"]
+expect = "red"
+expect_output = ['''expected { issues: { topK: '결과 수는 정수로 적으세요.' } } to deeply equal''']
+
+[[mutation.edit]]
+file = "web/apps/admin/format/search.ts"
+old = '''    ...(minScore !== "" && !isNumber(DECIMAL, minScore)'''
+new = '''    ...(minScore !== "" && isNumber(DECIMAL, minScore) === undefined'''
+
+[[mutation]]
+name = "음수 결과 수를 숫자 모양이 아니라고 막는다"
+runner = "vitest"
+tests = ["apps/admin/format/search.test.ts"]
+expect = "red"
+expect_output = ['''"top_k": -1''']
+
+[[mutation.edit]]
+file = "web/apps/admin/format/search.ts"
+old = '''const INTEGER = /^[+-]?\d+$/u;'''
+new = '''const INTEGER = /^\d+$/u;'''
+
+[[mutation]]
+name = "너무 길어 무한대가 되는 수를 막지 않는다"
+runner = "vitest"
+tests = ["apps/admin/format/search.test.ts"]
+expect = "red"
+expect_output = ['''"body": {''']
+
+[[mutation.edit]]
+file = "web/apps/admin/format/search.ts"
+old = '''  return shape.test(text) && Number.isFinite(Number(text));'''
+new = '''  return shape.test(text);'''
+
+[[mutation]]
+name = "걸린 시간을 올림해 보인다"
+runner = "vitest"
+tests = ["apps/admin/format/search.test.ts"]
+expect = "red"
+expect_output = ['Received: "결과 8건, 183ms 걸림"']
+
+[[mutation.edit]]
+file = "web/apps/admin/format/search.ts"
+old = '''${String(Math.round(tookMs))}ms 걸림'''
+new = '''${String(Math.ceil(tookMs))}ms 걸림'''
+
+# ---- 화면: 현재 색인 판이 없는 지식베이스(pages/SearchTestPage.tsx) ----
+
+[[mutation]]
+name = "칸을 고쳐도 서버가 거절한 말을 걷지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SearchTestPage.test.tsx"]
+expect = "red"
+expect_output = ['to be null']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SearchTestPage.tsx"
+old = '''          setEdited(true);'''
+new = '''          setEdited(false);'''
+
+[[mutation]]
+name = "계약과 다른 응답의 오류를 실패로 옮기지 않고 다시 던진다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SearchTestPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find role="alert"']
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/search/index.ts"
+old = '''      const failure = error instanceof RequestFailure ? error : unreachable(error);'''
+new = '''      if (!(error instanceof RequestFailure)) {
+        throw error;
+      }
+      const failure = error;'''
+
+[[mutation]]
+name = "읽었는데 비어 있는 지식베이스 목록도 읽는 중이라고 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SearchTestPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find role="option" and name "지식베이스가 없습니다"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/SearchForm.tsx"
+old = '''  const emptyLabel = unreadable ? "읽는 중" : "지식베이스가 없습니다";'''
+new = '''  const emptyLabel = unreadable ? "읽는 중" : "읽는 중";'''
+
+[[mutation]]
+name = "현재 색인 판이 없는지 가르지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SearchTestPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find an element with the text: 지식베이스 default에는 아직 현재 색인 버전이 없습니다']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SearchTestPage.tsx"
+old = '''  const noCurrentVersion = selected !== undefined && selected.current_index_version === null;'''
+new = '''  const noCurrentVersion = false;'''

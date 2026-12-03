@@ -55,6 +55,7 @@ from rag_engine.server.admin_api import build_admin_query_router
 from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
+from rag_engine.server.admin_search_api import build_admin_search_router
 from rag_engine.server.admin_source_api import build_admin_source_router
 from rag_engine.server.auth import AuthMiddleware
 from rag_engine.server.auth_api import build_auth_router
@@ -212,21 +213,18 @@ def assemble_app(
     rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
     release = release_number()
     mcp = MCPServer(name="rag-engine", version=release)
-    register_search_tool(
-        mcp,
-        SearchDeps(
-            unit_of_work=unit_of_work,
-            embedder_for=embedders,
-            reranker_for=rerankers,
-            tokenize_keywords=tokenize_keywords,
-            candidates=settings.search_candidates,
-            max_top_k=settings.search_max_top_k,
-            timeout_seconds=settings.search_timeout_seconds,
-            timing_store=timing_store,
-            now=login_clock,
-        ),
-        default_top_k=settings.search_default_top_k,
+    search_deps = SearchDeps(
+        unit_of_work=unit_of_work,
+        embedder_for=embedders,
+        reranker_for=rerankers,
+        tokenize_keywords=tokenize_keywords,
+        candidates=settings.search_candidates,
+        max_top_k=settings.search_max_top_k,
+        timeout_seconds=settings.search_timeout_seconds,
+        timing_store=timing_store,
+        now=login_clock,
     )
+    register_search_tool(mcp, search_deps, default_top_k=settings.search_default_top_k)
     register_read_tools(mcp, unit_of_work, max_text_chars=settings.document_text_max_chars)
     mcp_app = mcp.streamable_http_app(
         stateless_http=settings.mcp_stateless,
@@ -325,7 +323,11 @@ def assemble_app(
     )
     admin_dashboard_router = build_admin_dashboard_router(unit_of_work, timing_store, login_clock)
     app.include_router(admin_query_router, dependencies=guard)
+    admin_search_router = build_admin_search_router(
+        search_deps, default_top_k=settings.search_default_top_k
+    )
     app.include_router(admin_dashboard_router, dependencies=guard)
+    app.include_router(admin_search_router, dependencies=guard)
     app.include_router(admin_document_router, dependencies=guard)
     app.include_router(admin_source_router, dependencies=guard)
     app.include_router(knowledge_base_router, dependencies=guard)
@@ -345,6 +347,7 @@ def assemble_app(
             *account_router.routes,
             *admin_query_router.routes,
             *admin_dashboard_router.routes,
+            *admin_search_router.routes,
             *admin_document_router.routes,
             *admin_source_router.routes,
             *knowledge_base_router.routes,
