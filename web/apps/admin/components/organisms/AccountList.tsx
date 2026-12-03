@@ -27,6 +27,7 @@ import { ScreenHeader } from "../molecules/ScreenHeader";
 import { ScrollRegion } from "../molecules/ScrollRegion";
 import { CreateAccountDialog } from "./CreateAccountDialog";
 import { DisableAccountDialog } from "./DisableAccountDialog";
+import { MENU_EDGE, menuTop } from "./menuPlacement";
 import { PasswordLinkDialog } from "./PasswordLinkDialog";
 
 /** 단계의 화면 이름. 계약의 값 둘에 하나씩 맞는다. */
@@ -44,9 +45,6 @@ const BADGE = {
 
 const HEAD = "h-row whitespace-nowrap px-3 text-left text-small font-medium text-text-muted";
 const CELL = "px-3";
-
-/** 열린 메뉴가 화면의 오른쪽 가장자리에서 떨어지는 최소 거리(px). */
-const MENU_MARGIN = 8;
 
 const MENU_ITEM =
   "flex h-control items-center rounded-s px-3 text-left whitespace-nowrap text-body text-text hover:bg-bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-disabled:cursor-not-allowed aria-disabled:text-text-disabled";
@@ -380,18 +378,12 @@ function usePopoverPlacement(menu: PopupMenu): void {
     element.popover = "manual";
     element.showPopover();
     element.style.inset = "auto";
-    element.style.top = `${String(at.bottom + 4)}px`;
-    // 단추 아래에 메뉴가 들어갈 자리가 모자라고 위에는 있으면 단추 위로 올린다. 열려 있는 동안은 스크롤하면 닫히므로 스크롤로
-    // 꺼낼 수 없다.
+    // 단추 아래에 메뉴가 들어갈 자리가 모자라면 위로 올리고, 위도 모자라면 화면 안으로 조인다(`menuPlacement`). 열려 있는
+    // 동안은 스크롤하면 닫히므로 화면 밖으로 나간 항목은 스크롤로 꺼낼 수 없다.
     const height = element.getBoundingClientRect().height;
-    if (
-      at.bottom + 4 + height > window.innerHeight - MENU_MARGIN &&
-      at.top - 4 - height >= MENU_MARGIN
-    ) {
-      element.style.top = `${String(at.top - 4 - height)}px`;
-    }
+    element.style.top = `${String(menuTop(at, height, window.innerHeight))}px`;
     // 좁은 폭에서 단추가 표 영역 안에서 화면 밖으로 밀려 있어도 메뉴는 화면 안에 머문다.
-    const right = Math.max(MENU_MARGIN, document.documentElement.clientWidth - at.right);
+    const right = Math.max(MENU_EDGE, document.documentElement.clientWidth - at.right);
     element.style.right = `${String(right)}px`;
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
