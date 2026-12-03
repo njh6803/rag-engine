@@ -99,3 +99,10 @@ Critical·Major 없음. Minor 넷(유효 3, 보류 1), 오탐 셋.
 - claude-review(첫 회차, Nit 하나): ci `standalone`의 `actions/setup-node@v4`와 release의 v7.2.0이 다르다는 지적. ci는 같은 파일의 다른 잡과 같은 `@v4`+node 24라 이미 도는 조합이다. 고쳤다: PR 본문과 티켓 Comments에서 setup-node v7.2.0의 위험을 release에만 적었다. 워크플로 자체는 두 가지 이유로 맞추지 않는다: ci의 다른 두 잡이 `@v4`이고, release는 비밀 값을 받는 환경이라 SHA 고정이 따로 필요했다.
 - 밀 주장(새로 쓴 사실 문장): "이 PR에서 초록인 `standalone`은 단계를 건너뛴 초록이다"(PR 본문), "ci 쪽 setup-node는 다른 잡과 같은 `@v4`에 node 24라 이미 돌던 조합이다"(`ci.yml:102,145,541`을 읽었다).
 - 교훈: 확인하지 못한 동작을 막으려고 낸 흡수 분기(`catch`가 값을 돌려줌)는 단언이 그 값을 성공으로 읽는지를 먼저 본다.
+
+## PR #153 둘째 푸시(`654923e`)의 검사
+
+- `web` 잡이 한 번 빨갛게 끝났다(`verify`도 따라서). 1411개 시험은 모두 통과했고 vitest가 "Unhandled Rejection: ReferenceError: document is not defined"(swr 2.5.1의 `isVisible`, `SearchTestPage.test.tsx`에서 시작)를 하나 잡아 종료 코드 1이 됐다. 시험 환경이 내려간 뒤에 swr의 되풀이 읽기가 `document`를 건드린 모양이다. 이 PR은 단위 시험과 그 화면을 건드리지 않았고, 첫 푸시(`fee6d36`)의 같은 잡과 내 PC의 `pnpm -C web verify`(두 번)는 초록이었다. 흔들리는 시험으로 보고 실패한 잡만 다시 돌렸다(`gh run rerun --failed`). 원인은 재지 않았다. 되풀이되면 diagnosing-bugs로 간다.
+- CodeRabbit 둘째 회차는 한도에 걸렸다(`Review rate limited`). 리뷰가 없던 푸시라 회차로 세지 않는다.
+- 다시 돌린 `web` 잡과 `verify`가 초록이 됐다. 검사 열셋이 모두 초록이고 `origin/dev`는 움직이지 않았다(`HEAD..origin/dev` 0개). 그래서 `OPERATION_COUNT`를 다시 세지 않았다.
+- 같은 swr 오류(`document is not defined`)가 `SearchTestPage.test.tsx`에서 또 나면 이 PR과 상관없이 시험을 고쳐야 한다. 첫 사례라 대기열에는 올리지 않았다(`CLAUDE.md` 교정 루프의 다섯 번째 기준).
