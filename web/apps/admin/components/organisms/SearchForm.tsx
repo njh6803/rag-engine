@@ -15,6 +15,8 @@ interface SearchFormProps {
   readonly onChange: (draft: SearchDraft) => void;
   /** 고를 수 있는 지식베이스의 이름들. 아직 읽지 못했으면 빈 목록이다. */
   readonly knowledgeBases: readonly string[];
+  /** 지식베이스 목록을 아직 읽는 중이거나 읽지 못했다. 거짓인데 목록이 비면 읽었더니 하나도 없는 것이다. */
+  readonly unreadable: boolean;
   readonly issues: SearchIssues;
   /** 검색이 가는 동안 참이다. */
   readonly pending: boolean;
@@ -29,6 +31,7 @@ export function SearchForm({
   draft,
   onChange,
   knowledgeBases,
+  unreadable,
   issues,
   pending,
   blocked,
@@ -39,6 +42,7 @@ export function SearchForm({
     onChange({ ...draft, ...changes });
   };
   const options = knowledgeBases.map((name) => ({ value: name, label: name }));
+  const emptyLabel = unreadable ? "읽는 중" : "지식베이스가 없습니다";
   return (
     <form
       role="search"
@@ -85,7 +89,7 @@ export function SearchForm({
           <SelectField
             label="지식베이스"
             value={draft.knowledgeBase}
-            options={options.length === 0 ? [{ value: "", label: "읽는 중" }] : options}
+            options={options.length === 0 ? [{ value: "", label: emptyLabel }] : options}
             disabled={options.length === 0}
             onChange={(knowledgeBase) => {
               set({ knowledgeBase });

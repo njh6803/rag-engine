@@ -146,6 +146,12 @@ async def search_documents(deps: SearchDeps, request: SearchRequest) -> SearchRe
             found = await _search_within_limit(deps, request)
     except TimeoutError:
         raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "검색이 시간 제한을 넘겼다") from None
+    except TransientFailure:
+        # 임베딩 서버와 리랭커의 실패는 안쪽에서 이미 바뀌어 올라오므로 여기까지 오는 일시 실패는
+        # 데이터베이스다. 서버의 메시지(주소 따위)는 옮기지 않는다.
+        raise RequestError(
+            ErrorCode.SEARCH_UNAVAILABLE, "데이터베이스에 닿지 못해 검색하지 못했다"
+        ) from None
     _schedule_timing_write(deps, found, (time.perf_counter() - started) * _MS_PER_SECOND)
     return found
 

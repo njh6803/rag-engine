@@ -82,6 +82,17 @@ file = "src/rag_engine/server/admin_search_api.py"
 old = '''                    allowed_knowledge_base_ids=(),'''
 new = '''                    allowed_knowledge_base_ids=(None,),'''
 
+[[mutation]]
+name = "데이터베이스에 닿지 못한 일시 실패를 검색 불가로 바꾸지 않는다"
+tests = ["tests/app/test_search_documents.py", "-k", "데이터베이스에_닿지"]
+expect = "red"
+expect_output = ["<ErrorCode.DATABASE_UNAVAILABLE: 'database_unavailable'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''            ErrorCode.SEARCH_UNAVAILABLE, "데이터베이스에 닿지 못해 검색하지 못했다"'''
+new = '''            ErrorCode.DATABASE_UNAVAILABLE, "데이터베이스에 닿지 못해 검색하지 못했다"'''
+
 # ---- 화면: 값 규칙(format/search.ts) ----
 
 [[mutation]]
@@ -184,6 +195,18 @@ new = '''      if (!(error instanceof RequestFailure)) {
         throw error;
       }
       const failure = error;'''
+
+[[mutation]]
+name = "읽었는데 비어 있는 지식베이스 목록도 읽는 중이라고 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/SearchTestPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find role="option" and name "지식베이스가 없습니다"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/SearchForm.tsx"
+old = '''  const emptyLabel = unreadable ? "읽는 중" : "지식베이스가 없습니다";'''
+new = '''  const emptyLabel = unreadable ? "읽는 중" : "읽는 중";'''
 
 [[mutation]]
 name = "현재 색인 판이 없는지 가르지 않는다"

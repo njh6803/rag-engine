@@ -90,7 +90,10 @@ def build_admin_search_router(deps: SearchDeps, *, default_top_k: int) -> APIRou
                     query=body.query,
                     top_k=default_top_k if body.top_k is None else body.top_k,
                     knowledge_base=body.knowledge_base,
-                    # 로그인한 운영자와 관리 토큰은 모든 지식베이스를 찾는다.
+                    # 이 경로는 로그인한 운영자와 admin 토큰만 연다(권한 표가 읽기 토큰을 403으로
+                    # 막는다). admin 토큰에는 지식베이스 범위를 줄 수 없으므로(`app/tokens.py`의
+                    # 발급 검사) 비운 범위, 곧 모든 지식베이스가 맞다. 요청 본문에 접근 그룹 칸이
+                    # 없어 그룹으로도 거르지 않는다.
                     allowed_knowledge_base_ids=(),
                     updated_after=body.updated_after,
                     updated_before=body.updated_before,

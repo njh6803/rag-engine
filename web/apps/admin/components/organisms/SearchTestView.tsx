@@ -43,6 +43,7 @@ export function SearchTestView({
       draft={draft}
       onChange={onChange}
       knowledgeBases={knowledgeBases}
+      unreadable={unreadable}
       issues={issues}
       pending={pending}
       blocked={unreadable || noCurrentVersion}

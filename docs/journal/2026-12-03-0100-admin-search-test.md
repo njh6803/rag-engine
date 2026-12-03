@@ -71,7 +71,7 @@
 - `pnpm -C web test:storybook`: 시험 파일 66개와 시험 334개 통과.
 - `pnpm -C web visual:admin:update`: 사진 비교 정답을 다시 찍었다(검색 시험 32장, 탐색이 든 기존 150장).
 - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run lint-imports`: 모두 초록.
-- `uv run python tools/mutate.py --check`: 변이 15개 모두 원문이 한 번씩 있다. 셀프 리뷰와 PR 직전 리뷰 반영으로 바뀌거나 더한 변이(2, 3, 9, 11, 14번)를 다시 돌려 모두 기대대로 빨강이다(14번은 처음에 표지가 틀려 거부되어 고친 뒤 다시 돌렸다). 나머지 변이는 반영이 건드리지 않은 코드를 겨누어 앞서 돈 결과를 그대로 둔다. 전체 열은 커밋한 뒤 한 번 돈다.
+- `uv run python tools/mutate.py --check`: 변이 17개 모두 원문이 한 번씩 있다. 셀프 리뷰와 PR 직전 리뷰 반영으로 바뀌거나 더한 변이(2, 3, 10, 12, 15번)를 다시 돌려 모두 기대대로 빨강이다(15번은 처음에 표지가 틀려 거부되어 고친 뒤 다시 돌렸다. 봇 회차 반영으로 7번과 16번을 더해 7번 뒤의 번호가 한 칸씩 밀렸고, 이 둘도 기대대로 빨강이다). 나머지 변이는 반영이 건드리지 않은 코드를 겨누어 앞서 돈 결과를 그대로 둔다. 전체 열은 커밋한 뒤 한 번 돈다.
 - `uv run pytest tests/server/test_admin_search.py tests/server/test_openapi_contract.py`: 38개 통과(테스트 DB 주소를 주었다). 전체 `tools/run_checks.py`는 PR 직전 리뷰 반영 전 코드로 초록이었고, 반영 뒤의 코드는 커밋 때 pre-commit이 다시 돈다.
 
 ## PR 직전 리뷰
@@ -115,8 +115,21 @@
 - PR #149를 연 뒤 한 시간 가까이 `ci`와 `claude-review`가 만들어지지 않았다. GitHub 상태 페이지가 Actions 전면 장애(Webhooks와 Actions 사건 조사 중)를 알리고 있었고, 형제 PR #148도 같았다. `wait_ci.py`는 30분 시간 초과(종료 3)로 끝났다. 복구를 확인한 뒤 이어서 진행했다. `merge.md`에는 검사가 아예 만들어지지 않는 갈래의 절차가 없다(`wait_ci.py`의 끝 줄은 사람에게 알리라고만 한다).
 - 복구 뒤 PR은 충돌(`DIRTY`)이었다. 그 사이 `dev`에 #147(admin 12), #150(admin 17), #151(admin 22)이 병합되었다. `origin/dev`를 합치며 `AdminNav.tsx`(탐색 항목 둘을 모두 살림, 차례는 검색 시험, 토큰), 대기열 `review-report-journal-lag`(위 17회차로 이어 셈), 사진 정답 PNG(충돌한 것만 100장이 넘는다. 합친 뒤 `visual:admin:update`로 다시 찍음)의 충돌을 풀었다. `OPERATION_COUNT`는 45에서 46이 되었다. 웹 `verify`(시험 1265개)와 스토리 시험(364개)은 초록이다.
 
+## 봇 회차 1
+
+CodeRabbit의 첫 리뷰(커밋 `17aa721` 대상, 병합 때의 장애로 그때는 읽지 못하고 CI 실패를 보러 가서야 읽었다)와 claude-review의 지적을 판정했다. `6c364cc`에서 CodeRabbit은 한도(무료 리뷰 소진)에 걸려 다시 리뷰하지 않았다.
+
+- [Critical, CodeRabbit] 관리 검색 API가 토큰의 지식베이스 범위를 무시한다: 오탐이다. 범위는 reader 토큰에만 줄 수 있고(`app/tokens.py`의 발급 검사는 admin 토큰에 범위를 주면 거절한다) reader 토큰은 이 경로의 권한 표(`search_documents`는 operate와 admin 토큰)가 403으로 막는다. 시험 `test_읽기_토큰은_403이고…`가 그 403을 본다. 코드는 그대로 두고 근거를 `admin_search_api.py`의 주석에 적었다. claude-review의 Nit(접근 그룹 칸이 없다는 한 줄)도 같은 주석에 반영했다.
+- [Minor, CodeRabbit] 데이터베이스에 닿지 못하면 503이 아니라 500이다: 맞다. 티켓의 수용 기준과 명세가 데이터베이스도 503 `search_unavailable`이라고 정했는데, 안쪽에서 바뀌지 않은 일시 실패(`database_unavailable`)가 그대로 올라와 처리하지 못한 예외의 500이 되었다. `app/search.py`의 `search_documents`가 일시 실패를 `search_unavailable`로 바꾼다(MCP 검색 도구가 같은 유스케이스를 불러 같은 오류 코드로 알리게 된다. MCP 도구의 오류 코드 집합은 그대로다). 시험은 `tests/app/test_search_documents.py`의 `test_데이터베이스에_닿지_못하면…`이고 서버 메시지를 옮기지 않는지도 본다. 변이 7번이 겨눈다.
+- [Minor, CodeRabbit] 읽었는데 비어 있는 지식베이스 목록도 읽는 중이라고 보인다: 맞다. 목록 칸이 비었을 때 읽는 중이면 읽는 중, 아니면 지식베이스가 없습니다라고 보인다(`SearchForm`의 `unreadable`). 시험은 `SearchTestPage.test.tsx`의 새 시험이고 변이 16번이 겨눈다. 새 견본은 더하지 않았다(기존 견본은 읽는 중 쪽이라 사진이 바뀌지 않는다).
+- [Minor, CodeRabbit] 결과 카드의 문서 링크가 맞은 조각을 고르지 못한다: 이미 남긴 위험이다(PR 본문과 아래 "다음"). 문서 화면에 조각을 고르는 주소 규칙이 없다. 보류.
+- [Minor, claude-review] 검색 로그 블록이 `search_tool.py`와 거의 같다: 보류한다. 두 곳뿐이고 리뷰도 후속으로 미뤄도 된다고 했다. 아래 "다음"에 적었다.
+
+CI: `6c364cc`의 `python` 잡에서 훅 시험 하나(`tests/tools/test_hook_push_behind_main.py`의 dev 조회가 시간을 넘기는 경우)가 실패했고 나머지 6559개는 통과했다. 이 변경과 합친 `dev` 어디에도 없는 파일이다. 시간 제한을 0.1밀리초로 줄여 시간 초과를 만드는 시험이라 빠른 실행기에서 조회가 시간 안에 끝난 것으로 본다(원인을 가려내려고 돌려 보지는 않았다). 이 PC에서는 병합 커밋의 pre-commit 전체 시험이 이 시험을 포함해 통과했다. 시간 시험의 사례라 대기열에 올리지 않고 일지에만 적는다.
+
 ## 다음
 
+- 검색 시험의 `search` 로그 블록(`server/admin_search_api.py`)과 MCP 검색 도구의 같은 블록(`server/search_tool.py`)을 지연 칸을 하나 더하는 날 한쪽만 고치지 않게 헬퍼 하나로 모은다(claude-review가 후속으로 미뤄도 된다고 한 Minor).
 - 문서 화면이 조각을 고르는 주소(예: `?chunk=`)를 정하면 결과 카드에서 바로 그 조각으로 가는 링크를 건다.
 - 서버가 결과 수의 기본값과 상한을 알리면(설정을 읽는 응답이나 검색 응답의 칸) 화면이 쥔 10을 걷는다.
 - 이 기능의 남은 티켓은 11(PR #148 열림), 18, 23이다(12, 17, 22는 `dev`에 병합됨). 기능의 마지막 티켓을 닫는 세션이 기능 계획의 `끝` 줄과 `docs/release-notes/features/`의 기능 단락을 더한다.

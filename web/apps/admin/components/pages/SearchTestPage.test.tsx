@@ -357,6 +357,13 @@ describe("상태", () => {
     expect(await screen.findByText(/서버에 닿지 않습니다/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "검색" })).toHaveProperty("disabled", true);
   });
+
+  test("지식베이스 목록을 읽었는데 비어 있으면 읽는 중이 아니라 없다고 알린다", async () => {
+    open({ knowledgeBases: [] });
+
+    expect(await screen.findByRole("option", { name: "지식베이스가 없습니다" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "읽는 중" })).toBeNull();
+  });
 });
 
 describe("질문은 저장하지 않는다", () => {
