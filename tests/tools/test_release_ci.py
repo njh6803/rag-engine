@@ -625,7 +625,8 @@ def test_이_저장소의_이미지를_짓는_파일은_바깥_이미지를_dige
 def test_이_저장소의_관리자_페이지_이미지는_root가_아닌_사용자와_라벨_셋과_번호_인자를_가진다() -> (
     None
 ):
-    # CI 의 image 잡은 관리자 페이지 이미지를 띄우지 않아(띄우는 시험은 admin 22) 이 글만이 지킨다.
+    # CI 의 image 잡은 관리자 페이지 이미지를 띄우지 않는다(띄우는 시험은 단독 compose 시험이다,
+    # admin 22). 그래서 이 글만이 지킨다.
     text = ADMIN_DOCKERFILE.read_text("utf-8")
     runtime = text[text.index("AS runtime") :]
     assert re.search(r"^USER\s+[1-9][0-9]*:[1-9][0-9]*\s*$", runtime, re.M)
@@ -674,10 +675,11 @@ def test_이_저장소의_단독_compose는_바깥_이미지를_digest로_고정
 
 
 def test_이_저장소의_단독_compose는_서비스마다_맞는_우리_이미지를_쓴다() -> None:
-    # 마이그레이션과 서버는 서버 이미지, 작업자는 작업자 이미지를 쓴다. 저장소 이름은 bake 설정이
-    # 정한다.
+    # 마이그레이션과 서버는 서버 이미지, 작업자는 작업자 이미지, 관리자 페이지(admin 22)는 관리자
+    # 페이지 이미지를 쓴다. 저장소 이름은 bake 설정이 정한다.
     repositories = _repositories()
     expected = {
+        "admin": repositories["admin"],
         "migrate": repositories["server"],
         "server": repositories["server"],
         "worker": repositories["worker"],

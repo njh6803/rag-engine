@@ -16,8 +16,8 @@
 # 이름이 server 라 이 값이 맞는다. 다른 이름의 서버에 붙이려면 이 이미지를 --build-arg RAG_SERVER_URL=... 로 다시 짓는다.
 # 반대로 RAG_MAX_UPLOAD_MB 는 뜰 때 읽는 값으로 둔다. 명세는 같은 이미지를 환경 변수만 달리해 띄워 한도가 뜰 때 읽히는 것을
 # 쟀다고 적는다(.scratch/admin/probes/admin_port_relay 의 최소 앱과 환경 변수 RAG_PROBE_BODY_LIMIT 로 쟀고 이 이미지로
-# 재지 않았다). 이 이미지에는 그 값을 읽는 코드가 아직 없고 파일 올리기 티켓(admin 15)이 Next 설정에 더한다. 어느 쪽이든
-# 이 Dockerfile 은 그 값을 지을 때 넘기거나 구워 넣지 않는다.
+# 재지 않았다). 그 값을 읽는 코드는 파일 올리기 티켓(admin 15)이 Next 설정(web/apps/admin/next.config.ts)에 더했다. 이
+# Dockerfile 은 그 값을 지을 때 넘기거나 구워 넣지 않고, 단독 compose 가 띄울 때 환경 변수로 준다.
 #
 # 바탕 이미지는 2026-12-02 에 받은 태그의 digest 다(docker buildx imagetools inspect <태그> --format
 # '{{json .Manifest.Digest}}'). node:24-slim 이다. 올릴 때는 digest 를 새로 받아 바꾼다.
@@ -64,7 +64,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # 컨테이너는 root 가 아닌 사용자로 돈다(tech.md). 파이썬 이미지와 같은 uid·gid 10001 의 rag 사용자다. 쓰는 자리를 따로
 # 만들지 않는다. 읽기 전용 파일 시스템에 /tmp 만 쓸 수 있게 띄워 로그인 화면(/login)이 200 인 것을 손으로 봤다(admin 21
-# 티켓 Comments). 단독 compose 에 그렇게 적는 일은 admin 22 가 한다. 화면이 파일을 쓰는 기능을 더하면 그 티켓이 다시 본다.
+# 티켓 Comments). 단독 compose 가 그렇게 띄운다(admin 22). 화면이 파일을 쓰는 기능을 더하면 그 티켓이 다시 본다.
 RUN groupadd --gid 10001 rag \
  && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin rag
 ARG APP_VERSION
@@ -77,8 +77,12 @@ RUN test -n "${APP_VERSION}" || { echo "APP_VERSION 빌드 인자가 필요하�
 LABEL org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.source="${SOURCE}"
+# NODE_OPTIONS 가 Next 보다 먼저 runtime/preload.cjs 를 불러온다(admin 22). 그 글이 둘을 한다. Node http 서버의 요청 한도(기본
+# 300초)를 풀어 5분을 넘기는 느린 올리기가 끝까지 가게 하고, 중계 실패 줄(`Failed to proxy <주소>`)의 질의 문자열을 지운다.
+# 풀면 느린 본문을 쥔 연결을 서버가 끊지 못하므로 관리 포트 앞의 프록시가 막는다(deploy/standalone/proxy/site.conf).
 ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1
+    NEXT_TELEMETRY_DISABLED=1 \
+    NODE_OPTIONS=--require=/app/web/apps/admin/runtime/preload.cjs
 WORKDIR /app/web
 # 소스(작업 공간 패키지 포함)를 먼저 들이고 그 위에 의존성과 지은 결과를 얹는다. 컨텍스트에는 node_modules 와 .next 가
 # 없다(admin.Dockerfile.dockerignore).

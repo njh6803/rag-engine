@@ -77,6 +77,7 @@ SPEC_PROBLEM_CODES = {
     "source_change_in_progress",
     "source_retention_expired",
     "document_not_deleted",
+    "document_not_retryable",
     "folder_not_found",
     "source_unreadable",
     "account_not_found",
@@ -101,7 +102,7 @@ def test_작업_코드_스물둘이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_서른다섯이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_서른여섯이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 

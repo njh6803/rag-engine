@@ -11,6 +11,11 @@ export function monthDayTime(iso: string): string {
   return `${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
+/** 서버가 준 시각을 화면 시간대의 `2026-11-26 17:36` 으로 쓴다. 연도가 필요한 만료와 발급 시각에 쓴다. */
+export function fullTime(iso: string): string {
+  return `${String(new Date(iso).getFullYear())}-${monthDayTime(iso)}`;
+}
+
 /** 서버가 준 시각을 화면 시간대의 `19:26` 으로 쓴다. */
 export function clock(iso: string): string {
   const at = new Date(iso);

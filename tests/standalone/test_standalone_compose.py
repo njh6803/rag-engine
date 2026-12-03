@@ -4,14 +4,15 @@
 `docker compose up -d --wait --wait-timeout 1800`을 친다. 그 뒤 첫 인증 토큰을 내고, 표본 문서를
 넣고, 공식 MCP SDK 클라이언트로 443에 접속해 검색한다. 진짜 임베딩 서버(묶음의 TEI 이미지)로 띄운다.
 가짜로 바꾸면 compose의 `embedding` 서비스를 시험이 고쳐 써야 해, 운영자가 받는 compose와 시험하는
-compose가 갈린다.
+compose가 갈린다. 관리자 페이지는 관리 포트(8443)로 닿고, 시험은 첫 계정을 안내의 명령으로 만들어
+로그인한다(admin 22).
 
 기본 수집에서 뺀다(`pyproject.toml`의 `norecursedirs`). 이미지와 임베딩 서버를 띄우는 데 몇 분이
-걸리고 호스트의 443이 비어 있어야 해서다. 경로를 주어 칠 때만 모인다.
+걸리고 호스트의 443과 8443이 비어 있어야 해서다. 경로를 주어 칠 때만 모인다.
 
     uv run pytest tests/standalone -q
 
-시작할 때 443이 비었는지 본다. 차 있으면 까닭을 적고 실패한다(건너뛰지 않는다. 원칙 I).
+시작할 때 443과 8443이 비었는지 본다. 차 있으면 까닭을 적고 실패한다(건너뛰지 않는다. 원칙 I).
 
 입력은 환경 변수 다섯이다. 08의 릴리스 워크플로가 같은 이름으로 부른다.
 
@@ -102,10 +103,15 @@ PROXY_MAIN_CONFIG: Final = "/etc/rag-engine/proxy/nginx.conf"
 HOST_NAME: Final = "rag.example.test"
 OTHER_HOST: Final = "other.example.test"
 PUBLISHED_PORT: Final = 443
+# 관리 포트의 호스트 번호. `.env`에 적지 않으면 compose가 쓰는 기본값이다(admin 22).
+ADMIN_PORT: Final = 8443
 PROJECT_PREFIX: Final = "rag-engine-e2e-"
 # 이 서비스들의 1번 프로세스는 root가 아니어야 한다(PostgreSQL 이미지는 시작 뒤 사용자를 바꾸는 제
 # 방식이 있어 뺀다).
-NON_ROOT_SERVICES: Final = ("proxy", "server", "worker", "embedding")
+NON_ROOT_SERVICES: Final = ("proxy", "server", "worker", "admin", "embedding")
+# 시험이 안내의 명령(`rag-engine create-system-admin`)으로 만드는 첫 계정. 비밀번호는 시험마다 새로
+# 지어 스택에 담는다(8자 이상 128자 이하, 영문 대문자·숫자·특수문자를 각 1자 이상 든다).
+ADMIN_NAME: Final = "e2e-admin"
 REQUIRED_VALUES: Final = (
     "RAG_ENGINE_NAMESPACE",
     "RAG_ENGINE_VERSION",
@@ -158,6 +164,8 @@ class Stack:
     token: str
     # 띄우는 명령이 돌아온 직후 첫 /health의 상태 코드(연결 오류면 None)와 걸린 초
     first_health: tuple[int | None, float]
+    # 안내의 명령으로 만든 첫 운영자 계정의 비밀번호(이름은 `ADMIN_NAME`)
+    admin_password: str = ""
 
     def image(self, target: str) -> str:
         return f"{self.namespace}/rag-engine-{target}:{self.version}"
@@ -181,6 +189,7 @@ def run(
     env: Mapping[str, str] | None = None,
     check: bool = True,
     timeout: float = COMPOSE_TIMEOUT,
+    stdin: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     done = subprocess.run(
         list(args),
@@ -188,6 +197,7 @@ def run(
         env=None if env is None else dict(env),
         check=False,
         timeout=timeout,
+        input=stdin,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -254,6 +264,7 @@ def compose(
     *args: str,
     check: bool = True,
     timeout: float = COMPOSE_TIMEOUT,
+    stdin: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     return run(
         ["docker", "compose", "-p", stack.project, *args],
@@ -261,6 +272,7 @@ def compose(
         env=clean_environment(),
         check=check,
         timeout=timeout,
+        stdin=stdin,
     )
 
 
@@ -283,18 +295,20 @@ def json_objects(text: str) -> list[dict[str, object]]:
 
 
 def ensure_port_free() -> None:
-    """호스트의 443에 이미 듣는 것이 있으면 실패한다. 단독 compose는 0.0.0.0:443을 고정으로 연다."""
-    try:
-        with socket.create_connection(("127.0.0.1", PUBLISHED_PORT), timeout=2):
-            occupied = True
-    except OSError:
-        occupied = False
-    if occupied:
-        pytest.fail(
-            f"호스트의 {PUBLISHED_PORT} 번 포트에 이미 듣는 것이 있다. 단독 compose는 프록시를"
-            " 이 포트에 고정으로 연다(운영자가 받는 compose 그대로)."
-            " 그 프로그램이나 컨테이너를 멈춘 뒤 다시 친다"
-        )
+    """호스트의 443과 관리 포트(8443)에 이미 듣는 것이 있으면 실패한다. 단독 compose는 프록시를
+    0.0.0.0:443과 0.0.0.0:8443(`.env`에 번호를 적지 않았을 때)에 연다."""
+    for port in (PUBLISHED_PORT, ADMIN_PORT):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=2):
+                occupied = True
+        except OSError:
+            occupied = False
+        if occupied:
+            pytest.fail(
+                f"호스트의 {port} 번 포트에 이미 듣는 것이 있다. 단독 compose는 프록시를"
+                f" {PUBLISHED_PORT} 번과 {ADMIN_PORT} 번 포트에 연다(운영자가 받는 compose 그대로)."
+                " 그 프로그램이나 컨테이너를 멈춘 뒤 다시 친다"
+            )
 
 
 def tidy_images() -> tuple[str, str]:
@@ -394,11 +408,12 @@ def request(
     body: bytes | None = None,
     cafile: Path,
     timeout: float = HTTP_TIMEOUT,
+    port: int = PUBLISHED_PORT,
 ) -> tuple[int, dict[str, str], bytes]:
-    """프록시의 443으로 raw 요청 하나. Host 머리를 직접 정한다."""
+    """프록시의 443(`port`를 주면 그 포트)으로 raw 요청 하나. Host 머리를 직접 정한다."""
     connection = http.client.HTTPSConnection(
         "127.0.0.1",
-        PUBLISHED_PORT,
+        port,
         context=ssl.create_default_context(cafile=str(cafile)),
         timeout=timeout,
     )
@@ -473,6 +488,66 @@ def issue_token(stack_directory: Path, project: str) -> str:
     lines = [line for line in done.stdout.splitlines() if line.strip() and not line.startswith("{")]
     assert lines, done.stdout + done.stderr
     return lines[-1].strip()
+
+
+def create_first_account(stack: Stack) -> str:
+    """설치 안내 5절의 명령(`rag-engine create-system-admin <계정 이름>`)으로 첫 운영자 계정을
+    만들고 비밀번호를 돌려준다. 비밀번호는 표준 입력 한 줄로 넘긴다(터미널이 아니라서 묻지
+    않는다)."""
+    password = "Aa1!" + secrets.token_hex(12)
+    compose(
+        stack, "exec", "-T", "server", "rag-engine", "create-system-admin", ADMIN_NAME,
+        stdin=password + "\n",
+    )  # fmt: skip
+    return password
+
+
+def admin_request(
+    stack: Stack,
+    method: str,
+    path: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+    body: bytes | None = None,
+    timeout: float = HTTP_TIMEOUT,
+) -> tuple[int, dict[str, str], bytes]:
+    """관리 포트(8443)로 raw 요청 하나."""
+    return request(
+        method,
+        path,
+        headers=headers,
+        body=body,
+        cafile=stack.directory / "tls" / "fullchain.pem",
+        timeout=timeout,
+        port=ADMIN_PORT,
+    )
+
+
+def log_in(stack: Stack) -> str:
+    """관리 포트로 첫 계정이 로그인해 쿠키 머리 값(`이름=값; 이름=값`)을 돌려준다."""
+    connection = http.client.HTTPSConnection(
+        "127.0.0.1",
+        ADMIN_PORT,
+        context=ssl.create_default_context(cafile=str(stack.directory / "tls" / "fullchain.pem")),
+        timeout=HTTP_TIMEOUT,
+    )
+    try:
+        connection.request(
+            "POST",
+            "/api/v1/auth/login",
+            body=json.dumps({"name": ADMIN_NAME, "password": stack.admin_password}).encode(),
+            headers={"Host": HOST_NAME, "Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        response.read()
+        status = response.status
+        lines = response.headers.get_all("Set-Cookie") or []
+    finally:
+        connection.close()
+    assert status == 204, status
+    pairs = [line.split(";")[0] for line in lines]
+    assert {pair.partition("=")[0] for pair in pairs} == {"__Host-rag_at", "__Host-rag_rt"}, lines
+    return "; ".join(pairs)
 
 
 def service_logs(stack: Stack, service: str) -> str:
@@ -572,6 +647,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
             first = None
         built.first_health = (first, round(time.monotonic() - started, 2))
         built.token = issue_token(directory, project)
+        built.admin_password = create_first_account(built)
         ingested = compose(
             built, "run", "--rm", "--no-deps", "-T",
             "-v", f"{SAMPLE_DIR}:/sample:ro",
@@ -674,7 +750,7 @@ def test_띄우는_명령은_프록시가_TLS로_답한_뒤에_돌아온다(stac
     assert health.get("proxy") == "healthy", health
 
 
-def test_호스트에_열린_포트는_프록시의_443_하나다(stack: Stack) -> None:
+def test_호스트에_열린_포트는_프록시의_443과_관리_포트_둘이다(stack: Stack) -> None:
     published: set[tuple[str, int]] = set()
     for service in json_objects(compose(stack, "ps", "--format", "json").stdout):
         publishers = service.get("Publishers")
@@ -683,10 +759,12 @@ def test_호스트에_열린_포트는_프록시의_443_하나다(stack: Stack) 
             if isinstance(port, int) and port:
                 published.add((str(service["Service"]), port))
 
-    assert published == {("proxy", PUBLISHED_PORT)}
+    assert published == {("proxy", PUBLISHED_PORT), ("proxy", ADMIN_PORT)}
 
 
-def test_서버_작업자_프록시_임베딩_서버의_1번_프로세스는_root가_아니다(stack: Stack) -> None:
+def test_서버_작업자_프록시_관리자_페이지_임베딩_서버의_1번_프로세스는_root가_아니다(
+    stack: Stack,
+) -> None:
     for service in NON_ROOT_SERVICES:
         status = compose(
             stack, "exec", "-T", service, "grep", "-E", "^Uid", "/proc/1/status"
@@ -695,10 +773,18 @@ def test_서버_작업자_프록시_임베딩_서버의_1번_프로세스는_roo
         assert real_uid != 0, (service, status)
 
 
-def test_두_이미지의_version_첫_줄이_넘긴_번호와_같다(stack: Stack) -> None:
+def test_우리_이미지_셋의_번호가_넘긴_번호와_같다(stack: Stack) -> None:
     for target in ("server", "worker"):
         out = run(["docker", "run", "--rm", stack.image(target), "rag-engine", "--version"]).stdout
         assert out.splitlines()[0] == f"rag-engine {stack.version}", (target, out)
+    # 관리자 페이지 이미지는 앱이 자기 번호를 내지 않아 이미지 라벨이 번호를 든다.
+    label = run(
+        [
+            "docker", "image", "inspect", "-f",
+            '{{index .Config.Labels "org.opencontainers.image.version"}}', stack.image("admin"),
+        ]
+    ).stdout.strip()  # fmt: skip
+    assert label == stack.version, label
 
 
 # ------------------------------ 검색 ------------------------------
@@ -870,10 +956,12 @@ def test_TLS_1_1만_내밀면_맺지_못하고_1_2와_1_3은_맺는다(stack: St
         for line in effective.stdout.splitlines()
         if line.strip().startswith("ssl_protocols")
     ]
-    assert protocols == ["ssl_protocols TLSv1.2 TLSv1.3;"], protocols
-    assert handshake(cafile, PUBLISHED_PORT, old) is None
-    assert handshake(cafile, PUBLISHED_PORT, ssl.TLSVersion.TLSv1_2) == "TLSv1.2"
-    assert handshake(cafile, PUBLISHED_PORT, ssl.TLSVersion.TLSv1_3) == "TLSv1.3"
+    # 리스너가 둘(443과 관리 포트)이라 줄도 둘이다. 둘 다 같은 버전만 받는다.
+    assert protocols == ["ssl_protocols TLSv1.2 TLSv1.3;"] * 2, protocols
+    for port in (PUBLISHED_PORT, ADMIN_PORT):
+        assert handshake(cafile, port, old) is None, port
+        assert handshake(cafile, port, ssl.TLSVersion.TLSv1_2) == "TLSv1.2", port
+        assert handshake(cafile, port, ssl.TLSVersion.TLSv1_3) == "TLSv1.3", port
 
 
 # ------------------------------ 올리기와 로그 ------------------------------
@@ -947,6 +1035,151 @@ async def test_임베딩_서버와_PostgreSQL의_로그에_질의와_표본_문�
         assert [needle for needle in needles if needle in log] == [], service
     for service in ("server", "worker", "proxy"):
         assert stack.token not in service_logs(stack, service), service
+
+
+# ------------------------------ 관리 포트(관리자 페이지) ------------------------------
+
+
+def login_body() -> bytes:
+    return json.dumps({"name": ADMIN_NAME, "password": "아무-비밀번호-1A!"}).encode()
+
+
+def test_443으로_보낸_로그인은_404이다(stack: Stack) -> None:
+    status, _, _ = request(
+        "POST",
+        "/api/v1/auth/login",
+        headers={"Content-Type": "application/json"},
+        body=login_body(),
+        cafile=stack.directory / "tls" / "fullchain.pem",
+    )
+
+    assert status == 404
+
+
+def test_관리_포트의_로그인_쿠키로_443의_관리_API를_부르면_401이다(stack: Stack) -> None:
+    cookie = log_in(stack)
+    path = "/api/v1/admin/documents?limit=1"
+    cafile = stack.directory / "tls" / "fullchain.pem"
+
+    on_admin_port, _, _ = admin_request(stack, "GET", path, headers={"Cookie": cookie})
+    on_443, _, _ = request("GET", path, headers={"Cookie": cookie}, cafile=cafile)
+
+    # 대조군: 같은 쿠키가 관리 포트에서는 통한다. 443이 쿠키를 지워 401이 된다.
+    assert (on_admin_port, on_443) == (200, 401)
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/health"])
+def test_관리_포트의_서버_경로는_404이다(stack: Stack, path: str) -> None:
+    status, _, _ = admin_request(stack, "GET", path, headers=bearer(stack))
+
+    assert status == 404
+
+
+def test_관리_포트의_로그인_경로에_1MiB를_넘는_본문을_보내면_413이다(stack: Stack) -> None:
+    body = b"0" * (2 * 1024 * 1024)
+    status, _, _ = admin_request(
+        stack, "POST", "/api/v1/auth/login", headers={"Content-Type": "application/json"}, body=body
+    )
+
+    assert status == 413
+
+
+def open_partial_upload(stack: Stack, cookie: str) -> ssl.SSLSocket:
+    """본문을 다 보내지 않은 올리기 요청 하나를 관리 포트에 열어 두고 그 연결을 돌려준다. 서버가
+    본문을 기다리도록 로그인 쿠키를 싣고 multipart의 첫 조각만 보낸다."""
+    boundary = "e2e-" + secrets.token_hex(8)
+    head = (
+        "POST /api/v1/ingest/documents HTTP/1.1\r\n"
+        f"Host: {HOST_NAME}\r\nCookie: {cookie}\r\n"
+        f"Content-Type: multipart/form-data; boundary={boundary}\r\n"
+        "Content-Length: 50000000\r\nConnection: close\r\n\r\n"
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="slow.pdf"\r\n'
+        "Content-Type: application/pdf\r\n\r\n%PDF-1.4\n"
+    )
+    context = ssl.create_default_context(cafile=str(stack.directory / "tls" / "fullchain.pem"))
+    raw = socket.create_connection(("127.0.0.1", ADMIN_PORT), timeout=10)
+    secured = context.wrap_socket(raw, server_hostname="127.0.0.1")
+    secured.sendall(head.encode())
+    return secured
+
+
+def small_upload(stack: Stack, cookie: str) -> int:
+    body, boundary = multipart("small.pdf", b"%PDF-1.4\n" + b"0" * 1024)
+    status, _, _ = admin_request(
+        stack,
+        "POST",
+        "/api/v1/ingest/documents",
+        headers={"Cookie": cookie, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        body=body,
+    )
+    return status
+
+
+def test_본문을_다_보내지_않은_올리기_넷을_열어_둔_채_다섯째를_보내면_503이다(stack: Stack) -> None:
+    cookie = log_in(stack)
+    held: list[ssl.SSLSocket] = []
+    try:
+        for _ in range(4):
+            held.append(open_partial_upload(stack, cookie))
+        time.sleep(2)
+        for connection in held:
+            # 대조군: 넷이 모두 본문을 기다리는 중이다. 이미 답을 받았으면(401 등) 자리가 비어
+            # 다섯째가 503이 아니고, 이 시험은 아무것도 보지 못한 채 초록이 될 수 있다.
+            connection.settimeout(0.5)
+            with pytest.raises(TimeoutError):
+                connection.recv(1)
+        fifth = small_upload(stack, cookie)
+    finally:
+        for connection in held:
+            connection.close()
+
+    assert fifth == 503
+    # 열어 둔 넷을 닫으면 자리가 비어 같은 요청이 받아들여진다.
+    deadline = time.monotonic() + 30
+    status = 503
+    while status == 503 and time.monotonic() < deadline:
+        time.sleep(1)
+        status = small_upload(stack, cookie)
+    assert status == 202, status
+
+
+def test_로그인과_올리기_뒤에도_관리자_페이지_로그에_비밀번호와_쿠키_값과_파일_내용이_없다(
+    stack: Stack,
+) -> None:
+    cookie = log_in(stack)
+    marker = "파일표지" + secrets.token_hex(6)
+    body, boundary = multipart("admin-log.pdf", b"%PDF-1.4\n" + marker.encode())
+    uploaded, _, _ = admin_request(
+        stack,
+        "POST",
+        "/api/v1/ingest/documents",
+        headers={"Cookie": cookie, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        body=body,
+    )
+    time.sleep(1)
+    log = service_logs(stack, "admin")
+    cookie_values = [pair.partition("=")[2] for pair in cookie.split("; ")]
+
+    assert uploaded == 202
+    assert log.strip(), "admin의 로그가 비어 있다. 없다는 단언이 빈 로그로 초록이 된다"
+    needles = [stack.admin_password, marker, *cookie_values]
+    assert all(len(needle) >= 8 for needle in needles)  # 짧은 값은 로그와 우연히 겹친다
+    assert [needle for needle in needles if needle in log] == []
+
+
+def test_설치_안내의_서명_키_명령이_종료_0이고_바꾼_뒤에도_로그인과_요청이_된다(
+    stack: Stack,
+) -> None:
+    done = compose(stack, "exec", "-T", "server", "rag-engine", "rotate-signing-key")
+    # 도는 서버는 키를 다시 읽으면 길어야 10초 안에 새 키를 쓴다(안내 5절).
+    time.sleep(12)
+    cookie = log_in(stack)
+    status, _, _ = admin_request(
+        stack, "GET", "/api/v1/admin/documents?limit=1", headers={"Cookie": cookie}
+    )
+
+    assert "서명 키를 바꿨다" in done.stdout, done.stdout
+    assert status == 200
 
 
 # ------------------------------ 서버 폴더의 문서 ------------------------------
@@ -1136,4 +1369,33 @@ def test_서버가_멈춘_동안에도_질의_문자열의_표지가_프록시_�
         assert until_ready(stack, 60) is not None
 
     assert status in (502, 503, 504), status  # 서버가 멈춘 동안의 요청이 실제로 오류가 됐다
+    assert marker not in log
+
+
+def test_서버가_멈춘_동안에도_질의_문자열의_표지가_관리자_페이지_로그에_남지_않는다(
+    stack: Stack,
+) -> None:
+    cookie = log_in(stack)
+    compose(stack, "stop", "server")
+    try:
+        time.sleep(8)  # 서버의 이름이 DNS에서 빠질 때까지 기다린다
+        marker = "e2e-key-" + secrets.token_hex(6)
+        try:
+            status: int | None = admin_request(
+                stack,
+                "GET",
+                f"/api/v1/admin/documents?key={marker}&limit=1",
+                headers={"Cookie": cookie},
+                timeout=STOPPED_SERVER_TIMEOUT,
+            )[0]
+        except OSError:
+            status = None
+        time.sleep(1)
+        log = service_logs(stack, "admin")
+    finally:
+        compose(stack, "start", "server")
+        assert until_ready(stack, 60) is not None
+
+    assert status in (500, 502, 503, 504), status  # 서버가 멈춘 동안의 요청이 실제로 오류가 됐다
+    assert "Failed to proxy" in log  # 중계 실패 줄이 남았다. 그 줄에서 질의 문자열을 지웠다
     assert marker not in log

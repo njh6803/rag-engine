@@ -82,6 +82,9 @@ class ErrorCode(StrEnum):
     SOURCE_RETENTION_EXPIRED = "source_retention_expired"
     # 문서 복구가 지워지지 않은 문서를 거절하는 코드. Problem Details에만 쓰인다.
     DOCUMENT_NOT_DELETED = "document_not_deleted"
+    # 문서 하나 다시 수집이 화면의 문서 상태가 실패나 건너뜀이 아닌 문서를 거절하는 코드(admin
+    # 명세 "다시 수집"). Problem Details에만 쓰인다.
+    DOCUMENT_NOT_RETRYABLE = "document_not_retryable"
     # 운영자 계정 관리의 HTTP 코드 여섯(admin 명세 "오류 코드"). `account_protected`는 시스템
     # 관리자의 계정에는 할 수 없는 일, `account_locked`는 잠긴 계정이 내 비밀번호를 바꾸려 할 때,
     # `link_unusable`은 없거나 쓰였거나 기한이 지났거나 못 쓰게 한 비밀번호 링크다.
@@ -163,7 +166,7 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 서른다섯. `source_unreadable`은 작업 코드이기도 한데
+# Problem Details 의 `code`로 낼 수 있는 값 서른여섯. `source_unreadable`은 작업 코드이기도 한데
 # 폴더 목록이 부모 폴더를 읽지 못할 때 503으로 낸다. 끝의 여섯은 운영자 계정 관리의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
@@ -194,6 +197,7 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.SOURCE_CHANGE_IN_PROGRESS,
         ErrorCode.SOURCE_RETENTION_EXPIRED,
         ErrorCode.DOCUMENT_NOT_DELETED,
+        ErrorCode.DOCUMENT_NOT_RETRYABLE,
         ErrorCode.FOLDER_NOT_FOUND,
         ErrorCode.SOURCE_UNREADABLE,
         ErrorCode.ACCOUNT_NOT_FOUND,

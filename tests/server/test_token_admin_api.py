@@ -33,9 +33,11 @@ def test_발급하면_201과_원문을_한_번_돌려주고_그_토큰으로_접
         "role",
         "knowledge_bases",
         "expires_at",
+        "revoked_at",
         "created_at",
         "token",
     }
+    assert body["revoked_at"] is None
     assert body["token"].startswith("rag_")
     assert (body["name"], body["role"], body["knowledge_bases"]) == ("운영 토큰", "admin", [])
     assert body["expires_at"] is None
@@ -67,6 +69,7 @@ def test_목록은_원문_없이_지식베이스_이름과_만료를_낸다(serv
     assert reader["id"] == created["id"]
     assert reader["knowledge_bases"] == ["default"]
     assert reader["expires_at"] == expires_at.isoformat().replace("+00:00", "Z")
+    assert [token["revoked_at"] for token in tokens] == [None, None]
     assert created["token"] not in response.text
 
 
@@ -79,6 +82,30 @@ def test_admin_토큰에_범위를_주면_422이고_어느_칸인지_알린다(s
     assert (body["code"], body["status"], body["type"]) == ("validation_error", 422, "about:blank")
     assert body["request_id"] == response.headers["x-request-id"]
     assert [error["loc"] for error in body["errors"]] == [["body", "knowledge_bases"]]
+
+
+def test_모르는_키가_섞인_발급_요청은_422이고_어느_키인지_알린다(server: RunningServer) -> None:
+    """`knowledge_base`처럼 키를 잘못 쓰면 빈 범위("비면 전부")로 읽혀 더 넓은 토큰이
+    나오던 길이다."""
+    response = _post(server, {"name": "오타", "role": "reader", "knowledge_base": "default"})
+
+    assert response.status_code == 422
+    assert [(error["loc"], error["type"]) for error in response.json()["errors"]] == [
+        (["body", "knowledge_base"], "extra_forbidden")
+    ]
+    listed = httpx.get(server.base_url + PATH, headers=_auth(server)).json()["tokens"]
+    assert [token["name"] for token in listed] == ["시험"]
+
+
+def test_인증이_없으면_모르는_키가_섞인_요청도_422가_아니라_401이다(server: RunningServer) -> None:
+    """권한 판정이 본문 검증보다 앞선다. 인증 없는 요청에는 어느 키가 틀렸는지도 알리지 않는다."""
+    response = httpx.post(
+        server.base_url + PATH,
+        json={"name": "오타", "role": "reader", "knowledge_base": "default"},
+    )
+
+    assert response.status_code == 401
+    assert "errors" not in response.json()
 
 
 def test_이미_지난_만료_시각은_422이다(server: RunningServer) -> None:
@@ -136,6 +163,22 @@ def test_회수하면_204이고_다시_회수해도_204이다(server: RunningSer
     assert first.content == b""
     listed = httpx.get(server.base_url + PATH, headers=_auth(server)).json()["tokens"]
     assert [token["name"] for token in listed] == ["시험", "회수"]
+
+
+def test_회수한_토큰은_revoked_at과_함께_목록에_남고_회수하지_않은_토큰은_null이다(
+    server: RunningServer,
+) -> None:
+    token_id = _post(server, {"name": "회수", "role": "reader"}).json()["id"]
+    before = datetime.now(UTC)
+
+    httpx.delete(f"{server.base_url}{PATH}/{token_id}", headers=_auth(server))
+
+    listed = httpx.get(server.base_url + PATH, headers=_auth(server)).json()["tokens"]
+    by_name = {token["name"]: token for token in listed}
+    assert by_name["시험"]["revoked_at"] is None
+    revoked_at = by_name["회수"]["revoked_at"]
+    assert revoked_at.endswith("Z")
+    assert before <= datetime.fromisoformat(revoked_at) <= datetime.now(UTC)
 
 
 def test_없는_토큰을_회수하면_404이다(server: RunningServer) -> None:

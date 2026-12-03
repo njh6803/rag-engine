@@ -1,7 +1,7 @@
 // 문서 하나의 화면 머리(admin 명세 "화면", 그려 둔 보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, "원천 x, 키 y"
 // 줄, 사실 칸(형식, 크기, 갱신, 지식베이스)이다. 실패하거나 건너뛴 문서는 그 사유를 알림으로 붙인다. 서버가 준 글(제목, 원천, 키)은
-// 글자로만 그린다. 원본 내려받기와 다시 수집 단추는 이 화면의 뒤 티켓이 더한다.
-import { Alert } from "@rag-engine/ui";
+// 글자로만 그린다. 실패하거나 건너뛴 문서에만 "다시 수집" 단추를 오른쪽에 둔다(admin 17). 원본 내려받기 단추는 뒤 티켓이 더한다.
+import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
 import type { DocumentRow } from "../../api/documents";
 import { fileTypeOf, sizeOf } from "../../format/documents";
@@ -22,6 +22,15 @@ export interface Searchable {
 interface DocumentHeaderProps {
   readonly document: DocumentRow;
   readonly searchable: Searchable | null;
+  /** "다시 수집" 단추를 눌렀을 때. 단추는 실패하거나 건너뛴 문서에만 보인다. */
+  readonly onReingest: () => void;
+  /** 다시 수집 요청이 가는 중이다. 단추가 눌림을 막고 진행을 보인다. */
+  readonly reingesting: boolean;
+}
+
+/** 다시 수집할 수 있는 문서인가. 서버도 실패하거나 건너뛴 문서만 받는다(`document_not_retryable`). */
+function isReingestable(document: DocumentRow): boolean {
+  return document.overall_status === "failed" || document.overall_status === "skipped";
 }
 
 function SearchableText({ searchable }: { readonly searchable: Searchable | null }) {
@@ -80,20 +89,37 @@ export function BackToDocuments() {
   );
 }
 
-export function DocumentHeader({ document, searchable }: DocumentHeaderProps) {
+export function DocumentHeader({
+  document,
+  searchable,
+  onReingest,
+  reingesting,
+}: DocumentHeaderProps) {
   const reason = reasonOf(document);
   return (
     <div className="flex flex-col gap-3">
       <BackToDocuments />
-      <header className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="min-w-0 text-title wrap-anywhere">{document.title}</h1>
-          <StateBadge state={badgeOf(document)} />
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="min-w-0 text-title wrap-anywhere">{document.title}</h1>
+            <StateBadge state={badgeOf(document)} />
+          </div>
+          <p className="text-small text-text-muted">
+            원천 <span className="font-mono text-mono wrap-anywhere">{document.source}</span>, 키{" "}
+            <span className="font-mono text-mono wrap-anywhere">{document.key}</span>
+          </p>
         </div>
-        <p className="text-small text-text-muted">
-          원천 <span className="font-mono text-mono wrap-anywhere">{document.source}</span>, 키{" "}
-          <span className="font-mono text-mono wrap-anywhere">{document.key}</span>
-        </p>
+        {isReingestable(document) ? (
+          // 그려 둔 보드는 실패 문서의 단추만 주 단추로 두고(doc-failed), 건너뜀은 보조 단추다(doc-skipped).
+          <Button
+            variant={document.overall_status === "failed" ? "primary" : "secondary"}
+            loading={reingesting}
+            onClick={onReingest}
+          >
+            다시 수집
+          </Button>
+        ) : null}
       </header>
       {reason === null ? null : document.overall_status === "failed" ? (
         <Alert tone="danger" title="수집하지 못했습니다">

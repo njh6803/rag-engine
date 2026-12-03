@@ -41,6 +41,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   source_change_in_progress: "앞선 지우기나 복구가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
   source_retention_expired: "보관 기간이 지나 복구할 수 없습니다.",
   document_not_deleted: "지우지 않은 문서입니다.",
+  document_not_retryable:
+    "실패하거나 건너뛴 문서만 다시 수집할 수 있습니다. 그사이 상태가 바뀌었을 수 있습니다.",
   // 계정과 비밀번호 링크(admin 06).
   account_not_found: "그 이름의 계정을 찾을 수 없습니다.",
   account_already_exists: "같은 이름의 계정이 이미 있습니다.",
