@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { clock, count, duration, elapsed, monthDayTime } from "./time";
+import { clock, count, duration, elapsed, fullTime, monthDayTime } from "./time";
 
 /** 화면 시간대의 시각을 서버가 주는 꼴(UTC `Z`)로 쓴다. 시험이 어느 시간대에서 돌아도 같은 글자가 나온다. */
 function isoAt(month: number, day: number, hour: number, minute: number): string {
@@ -10,6 +10,11 @@ describe("시각", () => {
   test("월-일 시:분으로 쓰고 한 자리 수는 0 으로 채운다", () => {
     expect(monthDayTime(isoAt(11, 26, 17, 36))).toBe("11-26 17:36");
     expect(monthDayTime(isoAt(1, 3, 2, 5))).toBe("01-03 02:05");
+  });
+
+  test("연-월-일 시:분으로 쓰면 연도가 앞에 붙는다", () => {
+    expect(fullTime(isoAt(11, 6, 13, 20))).toBe("2026-11-06 13:20");
+    expect(fullTime(isoAt(1, 3, 2, 5))).toBe("2026-01-03 02:05");
   });
 
   test("시:분만 쓸 수도 있다", () => {

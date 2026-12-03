@@ -30,6 +30,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "get_document"
   | "list_documents"
   | "restore_document"
+  | "reingest_document"
   | "list_document_chunks"
   | "get_document_content"
   | "list_source_folders"
@@ -75,6 +76,7 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/documents/{document_id}"
   | "/api/v1/admin/documents"
   | "/api/v1/admin/documents/{document_id}/restore"
+  | "/api/v1/admin/documents/{document_id}/reingest"
   | "/api/v1/admin/documents/{document_id}/chunks"
   | "/api/v1/admin/documents/{document_id}/content"
   | "/api/v1/admin/source-folders"
@@ -97,9 +99,11 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
 // 서버가 응답의 칸 이름을 바꾸면 화면이 읽는 자리에서 컴파일이 실패한다. 칸 하나를 골라 이름을 고정한다.
 // 칸의 값 모양까지 고정하지 않는다. 그 모양은 생성물이 그대로 따라가고 화면이 읽는 자리가 판정한다.
 expectTypeOf<keyof components["schemas"]["IssuedTokenResponse"]>().toEqualTypeOf<
-  "id" | "name" | "role" | "knowledge_bases" | "expires_at" | "created_at" | "token"
+  "id" | "name" | "role" | "knowledge_bases" | "expires_at" | "revoked_at" | "created_at" | "token"
 >();
 expectTypeOf<keyof components["schemas"]["TokenListResponse"]>().toEqualTypeOf<"tokens">();
+// 목록의 토큰은 회수한 시각을 싣는다. 회수한 토큰도 목록에 남아 화면이 그 칸으로 가른다(티켓 12).
+expectTypeOf<components["schemas"]["TokenSummary"]["revoked_at"]>().toEqualTypeOf<string | null>();
 
 // 요청 본문의 기본값이 있는 칸은 보내지 않아도 된다. 서버는 `{"reread": true}` 하나만 받는다.
 expectTypeOf<{ reread: true }>().toExtend<components["schemas"]["SyncRequest"]>();

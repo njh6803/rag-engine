@@ -410,6 +410,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/documents/{document_id}/reingest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reingest */
+    post: operations["reingest_document"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/documents/{document_id}/chunks": {
     parameters: {
       query?: never;
@@ -1011,6 +1028,20 @@ export interface components {
        */
       total: number;
     };
+    /**
+     * DocumentReingestedResponse
+     * @description 문서 하나 다시 수집의 응답. 받은 상태로 돌린 뒤의 문서와, 새로 넣은 색인 작업의 식별자다
+     *     (`GET /jobs/{id}`로 본다).
+     */
+    DocumentReingestedResponse: {
+      document: components["schemas"]["DocumentResponse"];
+      /**
+       * Job Id
+       * Format: uuid
+       * @description 새로 넣은 색인 작업의 ID
+       */
+      job_id: string;
+    };
     /** DocumentResponse */
     DocumentResponse: {
       /**
@@ -1151,6 +1182,7 @@ export interface components {
       | "source_change_in_progress"
       | "source_retention_expired"
       | "document_not_deleted"
+      | "document_not_retryable"
       | "account_not_found"
       | "account_already_exists"
       | "account_protected"
@@ -1337,6 +1369,11 @@ export interface components {
       knowledge_bases: string[];
       /** Expires At */
       expires_at: string | null;
+      /**
+       * Revoked At
+       * @description 회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다
+       */
+      revoked_at: string | null;
       /**
        * Created At
        * Format: date-time
@@ -1996,6 +2033,11 @@ export interface components {
       knowledge_bases: string[];
       /** Expires At */
       expires_at: string | null;
+      /**
+       * Revoked At
+       * @description 회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다
+       */
+      revoked_at: string | null;
       /**
        * Created At
        * Format: date-time
@@ -2825,6 +2867,55 @@ export interface operations {
         };
       };
       /** @description 지워지지 않은 문서다(`document_not_deleted`)거나 가져오는 원천의 문서다(`wrong_source_kind`)거나 지운 원천의 문서다(`source_deleted`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  reingest_document: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentReingestedResponse"];
+        };
+      };
+      /** @description 그 ID의 문서가 없다(`document_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 화면의 문서 상태가 실패나 건너뜀이 아닌 문서다(`document_not_retryable`)거나 지운 원천의 문서다(`source_deleted`) */
       409: {
         headers: {
           [name: string]: unknown;

@@ -20,7 +20,7 @@ import {
 import { type ReactNode, useId, useLayoutEffect, useState } from "react";
 import type { AccountCreation, AccountRow, IssuedLink } from "../../api/accounts";
 import { describeFailure } from "../../api/failure";
-import { clock, count, dateTime } from "../../format/time";
+import { clock, count, fullTime } from "../../format/time";
 import { type PopupMenu, usePopupMenu } from "../../hooks/usePopupMenu";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
@@ -282,7 +282,7 @@ function AccountTable({ rows, now, currentName, handlers }: TableProps) {
               </td>
               <td className={`${CELL} whitespace-nowrap`}>
                 <span className="font-mono text-mono text-text-muted">
-                  {dateTime(row.created_at)}
+                  {fullTime(row.created_at)}
                 </span>
               </td>
               <td className="px-1 text-right">

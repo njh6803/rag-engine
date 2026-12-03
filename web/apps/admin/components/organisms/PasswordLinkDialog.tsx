@@ -7,7 +7,7 @@
 import { Alert, Button } from "@rag-engine/ui";
 import { useState } from "react";
 import type { IssuedLink } from "../../api/accounts";
-import { dateTime } from "../../format/time";
+import { fullTime } from "../../format/time";
 import { Modal } from "../molecules/Modal";
 
 type Copying = "idle" | "copied" | "failed";
@@ -56,7 +56,7 @@ export function PasswordLinkDialog({ link, addressOf, onClose }: PasswordLinkDia
       ) : null}
       <div className="flex flex-col gap-1">
         <p className="text-small text-text-muted">
-          한 번만 쓰입니다. <span className="font-mono text-mono">{dateTime(link.expiresAt)}</span>
+          한 번만 쓰입니다. <span className="font-mono text-mono">{fullTime(link.expiresAt)}</span>
           에 끝납니다(만든 뒤 24시간).
         </p>
         <p className="text-small text-text-muted">다시 만들면 이 링크는 쓸 수 없습니다.</p>

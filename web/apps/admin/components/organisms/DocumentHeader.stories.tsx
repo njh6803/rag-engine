@@ -1,7 +1,7 @@
 // 문서 하나의 화면 머리 견본(보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, 원천과 키 줄, 사실 칸이다. 실패한
 // 문서와 건너뛴 문서에는 사유 알림이 붙고, 지식베이스 칸은 검색되는 판, 아직 읽는 중, 어느 지식베이스에도 들지 않음으로 갈린다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { documentRow } from "../../testing/documents";
 import { DocumentHeader } from "./DocumentHeader";
 
@@ -28,6 +28,8 @@ const meta = {
   args: {
     document: INDEXED,
     searchable: { knowledgeBase: "default", indexVersion: 3, chunkTotal: 86 },
+    onReingest: fn(),
+    reingesting: false,
   },
 } satisfies Meta<typeof DocumentHeader>;
 
@@ -49,27 +51,40 @@ export const Indexed: Story = {
     await expect(screen.getByRole("link", { name: "문서 목록" }).getAttribute("href")).toBe(
       "/documents",
     );
+    // 성공한 문서는 다시 수집할 일이 없어 단추가 없다.
+    await expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
   },
 };
 
-/** 수집하지 못한 문서. 머리에 실패 배지와 사유가 붙는다. */
+const FAILED_ROW = documentRow({
+  title: "신규 입사자 안내.hwpx",
+  mime: "application/hwp+zip",
+  overall_status: "failed",
+  overall_error_code: "parse_timeout",
+  indexes: [],
+});
+
+/** 수집하지 못한 문서. 머리에 실패 배지와 사유가 붙고, 오른쪽에 다시 수집 단추가 있다. */
 export const Failed: Story = {
-  args: {
-    document: documentRow({
-      title: "신규 입사자 안내.hwpx",
-      mime: "application/hwp+zip",
-      overall_status: "failed",
-      overall_error_code: "parse_timeout",
-      indexes: [],
-    }),
-    searchable: WITHOUT_CHUNKS,
-  },
-  play: async ({ canvasElement }) => {
+  args: { document: FAILED_ROW, searchable: WITHOUT_CHUNKS },
+  play: async ({ canvasElement, args }) => {
     const screen = within(canvasElement);
     await expect(screen.getByText("수집하지 못했습니다")).toBeTruthy();
     await expect(screen.getByText("문서를 읽는 데 시간이 너무 오래 걸려 멈췄습니다.")).toBeTruthy();
     await expect(screen.getByText("HWPX")).toBeTruthy();
     await expect(screen.getByText(/색인 버전 3에 없어 검색되지 않습니다/u)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "다시 수집" }));
+    await expect(args.onReingest).toHaveBeenCalledTimes(1);
+  },
+};
+
+/** 다시 수집 요청이 가는 동안. 단추는 진행을 보이고 눌리지 않는다. */
+export const Reingesting: Story = {
+  args: { document: FAILED_ROW, searchable: WITHOUT_CHUNKS, reingesting: true },
+  play: async ({ canvasElement, args }) => {
+    const button = within(canvasElement).getByRole("button", { name: /다시 수집/u });
+    await userEvent.click(button);
+    await expect(args.onReingest).not.toHaveBeenCalled();
   },
 };
 
@@ -94,7 +109,9 @@ export const Skipped: Story = {
     searchable: WITHOUT_CHUNKS,
   },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("암호가 걸려 있습니다")).toBeTruthy();
+    const screen = within(canvasElement);
+    await expect(screen.getByText("암호가 걸려 있습니다")).toBeTruthy();
+    await expect(screen.getByRole("button", { name: "다시 수집" })).toBeTruthy();
   },
 };
 
@@ -110,7 +127,9 @@ export const Deleted: Story = {
     searchable: WITHOUT_CHUNKS,
   },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("임시 삭제")).toBeTruthy();
+    const screen = within(canvasElement);
+    await expect(screen.getByText("임시 삭제")).toBeTruthy();
+    await expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
   },
 };
 

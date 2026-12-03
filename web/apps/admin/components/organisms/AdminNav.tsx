@@ -4,7 +4,7 @@
 import { NavGlyph, NavItem } from "../molecules/NavItem";
 
 /** 탐색이 가리키는 화면. */
-export type Section = "dashboard" | "sources" | "documents" | "accounts";
+export type Section = "dashboard" | "sources" | "documents" | "tokens" | "accounts";
 
 const SOURCES_ICON = (
   <NavGlyph>
@@ -38,6 +38,17 @@ const DOCUMENTS_ICON = (
   </NavGlyph>
 );
 
+// 토큰 줄의 아이콘은 보드 cmp-nav 의 열쇠 모양(lucide `key-round`)이다.
+const TOKENS_ICON = (
+  <NavGlyph>
+    <path
+      d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"
+      vectorEffect="non-scaling-stroke"
+    />
+    <circle cx="16.5" cy="7.5" r=".5" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
 // 계정 줄의 아이콘은 보드 cmp-nav 의 사람 모양(lucide `users`)이다.
 const ACCOUNTS_ICON = (
   <NavGlyph>
@@ -66,6 +77,9 @@ export function AdminNav({ current, showAccounts = false }: AdminNavProps) {
       </NavItem>
       <NavItem href="/documents" icon={DOCUMENTS_ICON} current={current === "documents"}>
         문서
+      </NavItem>
+      <NavItem href="/tokens" icon={TOKENS_ICON} current={current === "tokens"}>
+        토큰
       </NavItem>
       {showAccounts ? (
         <NavItem href="/accounts" icon={ACCOUNTS_ICON} current={current === "accounts"}>

@@ -1,0 +1,164 @@
+# admin 12(토큰 화면)가 더한 값 규칙과 화면 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다. 이 시험들은 구현과 함께
+# 짰고 빨강을 본 적이 없다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/token_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+# ---- 값 규칙(format/tokens.ts) ----
+
+[[mutation]]
+name = "회수한 토큰도 목록에 보인다"
+runner = "vitest"
+tests = ["apps/admin/format/tokens.test.ts"]
+expect = "red"
+expect_output = ["expected [ 'live', 'revoked', 'expired' ] to deeply equal [ 'live', 'expired' ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/tokens.ts"
+old = '''  return tokens.filter((token) => token.revoked_at === null);'''
+new = '''  return tokens.filter(() => true);'''
+
+[[mutation]]
+name = "만료 시각과 같은 때는 아직 만료가 아니다"
+runner = "vitest"
+tests = ["apps/admin/format/tokens.test.ts"]
+expect = "red"
+expect_output = ["expected false to be true // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/tokens.ts"
+old = '''new Date(token.expires_at).getTime() <= now.getTime();'''
+new = '''new Date(token.expires_at).getTime() < now.getTime();'''
+
+[[mutation]]
+name = "만료 시각이 없는 토큰도 만료로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/format/tokens.test.ts"]
+expect = "red"
+expect_output = ["expected true to be false // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/tokens.ts"
+old = '''  return token.expires_at !== null && new Date(token.expires_at).getTime() <= now.getTime();'''
+new = '''  return new Date(token.expires_at ?? 0).getTime() <= now.getTime();'''
+
+[[mutation]]
+name = "범위가 빈 토큰의 글이 전부가 아니다"
+runner = "vitest"
+tests = ["apps/admin/format/tokens.test.ts"]
+expect = "red"
+expect_output = ["expected '' to be '전부' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/tokens.ts"
+old = '''  return token.knowledge_bases.length === 0 ? "전부" : token.knowledge_bases.join(", ");'''
+new = '''  return token.knowledge_bases.length === 0 ? "" : token.knowledge_bases.join(", ");'''
+
+[[mutation]]
+name = "지금과 같은 만료 시각을 앞날로 받는다"
+runner = "vitest"
+tests = ["apps/admin/format/tokens.test.ts"]
+expect = "red"
+expect_output = ["expected { kind: 'at', …(1) } to deeply equal { kind: 'invalid', …(1) }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/tokens.ts"
+old = '''  if (at.getTime() <= now.getTime()) {'''
+new = '''  if (at.getTime() < now.getTime()) {'''
+
+[[mutation]]
+name = "2월 31일처럼 없는 날짜를 다음 달로 굴려 받는다"
+runner = "vitest"
+tests = ["apps/admin/format/tokens.test.ts"]
+expect = "red"
+expect_output = ["expected 'at' to be 'invalid' // Object.is equality"]
+
+# 다섯 칸의 검사는 서로를 덮는다(한 칸이 넘치면 다른 칸이 달라진다). 한 칸만 빼면 같은 결과라, 검사 전체를 뺀다.
+[[mutation.edit]]
+file = "web/apps/admin/format/tokens.ts"
+old = '''    at.getFullYear() !== year ||
+    at.getMonth() !== month - 1 ||
+    at.getDate() !== day ||
+    at.getHours() !== hour ||
+    at.getMinutes() !== minute'''
+new = '''    false'''
+
+# ---- 화면(TokensPage, TokenTable, TokenDialogs) ----
+
+[[mutation]]
+name = "화면이 회수한 토큰을 거르지 않고 그대로 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/TokensPage.test.tsx"]
+expect = "red"
+expect_output = ["to have a length of 4 but got 5"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/TokensPage.tsx"
+old = '''const shown = tokens.data === undefined ? null : liveTokens(tokens.data);'''
+new = '''const shown = tokens.data === undefined ? null : tokens.data;'''
+
+[[mutation]]
+name = "만료된 토큰에 만료됨 표지를 달지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/TokensPage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 만료됨."]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/TokenTable.tsx"
+old = '''{isExpired(token, now) ? <StateBadge state="expired" /> : null}'''
+new = '''{false ? <StateBadge state="expired" /> : null}'''
+
+[[mutation]]
+name = "복사 단추가 클립보드에 쓰지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/TokensPage.test.tsx"]
+expect = "red"
+expect_output = ["expected '' to be 'rag_Jk9mQx2vP7tL0wZ4nB8cD1eF3gH5iK6lM…' // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/TokenDialogs.tsx"
+old = '''      await navigator.clipboard.writeText(issued.token);'''
+new = '''      await Promise.resolve(issued.token);'''
+
+[[mutation]]
+name = "발급한 값을 브라우저 저장소에 둔다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/TokensPage.test.tsx"]
+expect = "red"
+expect_output = ["not to contain 'rag_Jk9mQx2vP7tL0wZ4nB8cD1eF3g"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/TokensPage.tsx"
+old = '''            tokens.refresh();
+            setOverlay({ kind: "issued", issued });'''
+new = '''            tokens.refresh();
+            localStorage.setItem("issued", issued.token);
+            setOverlay({ kind: "issued", issued });'''
+
+[[mutation]]
+name = "관리자 토큰도 고른 지식베이스로 범위를 좁혀 보낸다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/TokensPage.test.tsx"]
+expect = "red"
+expect_output = ["to match object { role: 'admin', knowledge_bases: [] }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/TokensPage.tsx"
+old = '''value.role === "admin" || value.knowledgeBase === "" ? [] : [value.knowledgeBase];'''
+new = '''value.knowledgeBase === "" ? [] : [value.knowledgeBase];'''
+
+[[mutation]]
+name = "회수 확인 창이 확인을 눌러도 회수를 보내지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/TokensPage.test.tsx"]
+expect = "red"
+expect_output = ["expected [] to deeply equal [ { method: 'DELETE', …(2) } ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/TokensPage.tsx"
+old = '''          .run(() => revokeToken(token.id))'''
+new = '''          .run(() => Promise.resolve(undefined))'''

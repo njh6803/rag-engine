@@ -98,7 +98,7 @@ async def get_job_report(unit_of_work: UnitOfWork, job_id: UUID) -> JobReport:
             raise RuntimeError("작업이 가리키는 문서가 없다")
         return JobReport(
             job=job,
-            document=await _report(transaction, document),
+            document=await document_report(transaction, document),
             active_jobs_remain=await transaction.jobs.has_active_job(document.id),
         )
 
@@ -124,7 +124,7 @@ async def get_document_report(unit_of_work: UnitOfWork, document_id: UUID) -> Do
         document = await transaction.documents.get(document_id)
         if document is None:
             raise RequestError(ErrorCode.DOCUMENT_NOT_FOUND, "문서를 찾을 수 없다")
-        return await _report(transaction, document)
+        return await document_report(transaction, document)
 
 
 async def list_document_reports(
@@ -166,12 +166,12 @@ async def list_document_reports(
         )
         documents = await transaction.documents.list_documents(query)
         return DocumentPage(
-            reports=[await _report(transaction, document) for document in documents],
+            reports=[await document_report(transaction, document) for document in documents],
             total=await transaction.documents.count_documents(query),
         )
 
 
-async def _report(transaction: Transaction, document: Document) -> DocumentReport:
+async def document_report(transaction: Transaction, document: Document) -> DocumentReport:
     source = await transaction.catalog.get_source_by_id(document.source_id)
     group = await transaction.catalog.get_group_by_id(document.group_id)
     if source is None or group is None:

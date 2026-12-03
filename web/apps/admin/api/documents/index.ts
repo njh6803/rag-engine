@@ -1,5 +1,6 @@
 // 문서 화면이 서버로 보내는 요청(admin 명세 "화면이 쓰는 조회", "화면"). 목록과 원천 목록을 읽고, 파일을 올리고(수집 API),
-// 밀어 넣는 원천의 문서를 지우고(수집 API), 임시 삭제한 문서를 복구한다(관리 API). 클라이언트는 `api/session` 의 것을 쓴다.
+// 밀어 넣는 원천의 문서를 지우고(수집 API), 임시 삭제한 문서를 복구하고, 실패하거나 건너뛴 문서를 다시 수집한다(관리 API).
+// 클라이언트는 `api/session` 의 것을 쓴다.
 // 갱신 규칙이 그 클라이언트에 꽂혀 있어 401 에서 갱신하고 한 번 다시 보낸다.
 
 import type { components } from "@rag-engine/api-client";
@@ -157,6 +158,24 @@ export async function restoreDocument(documentId: string): Promise<void> {
   if (response.status !== 200) {
     throw failureOf(response.status, error);
   }
+}
+
+/**
+ * 실패하거나 건너뛴 문서 하나를 다시 수집한다(`POST /api/v1/admin/documents/{document_id}/reingest`). 서버는 그 문서를 곧바로
+ * 대기로 돌리고 202 로 돌린 뒤의 문서를 답한다. 그 문서를 돌려준다. 화면은 다음 읽기를 기다리지 않고 그 문서를 그린다.
+ */
+export async function reingestDocument(documentId: string): Promise<DocumentRow> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/documents/{document_id}/reingest", {
+      params: { path: { document_id: documentId } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (response.status !== 202 || data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data.document;
 }
 
 /** 파일 이름의 확장자(소문자, 점 포함). 점이 없으면 빈 글이다. */

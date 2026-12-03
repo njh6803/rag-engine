@@ -1,0 +1,148 @@
+# admin 17(문서 하나 다시 수집)의 화면 쪽 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다. 화면 시험은 구현 뒤에 짰고
+# 처음부터 초록이었다(서버 쪽 시험은 구현 전에 빨강을 봤다). 처음 돌렸을 때 3번이 살아남았다. 단추는 요청이 가는 동안 막혀 화면
+# 시험의 두 번 누르기는 막힌 단추를 눌러 보호 코드를 재지 못했다. 훅을 직접 불러 겹친 호출을 보내는 시험(`view.test.tsx`)을 더해 잡았다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/reingest_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "건너뛴 문서에는 다시 수집 단추가 없다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find role="button" and name "다시 수집"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/DocumentHeader.tsx"
+old = '''  return document.overall_status === "failed" || document.overall_status === "skipped";'''
+new = '''  return document.overall_status === "failed";'''
+
+[[mutation]]
+name = "성공한 문서에도 다시 수집 단추가 있다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['expected <button type="button"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/DocumentHeader.tsx"
+old = '''  return document.overall_status === "failed" || document.overall_status === "skipped";'''
+new = '''  return document.overall_status !== "deleted";'''
+
+[[mutation]]
+name = "요청이 가는 동안 다시 불러도 요청을 또 보낸다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/documents/view.test.tsx"]
+expect = "red"
+expect_output = ["expected 2 to be 1 // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''    if (running.current) {
+      return false;
+    }
+    running.current = true;'''
+new = '''    running.current = true;'''
+
+[[mutation]]
+name = "받은 문서를 두지 않고 다시 읽어서 상태를 바꾼다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 대기."]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''      set(await reingestDocument(documentId));'''
+new = '''      await reingestDocument(documentId);
+      refresh();'''
+
+[[mutation]]
+name = "실패해도 문서를 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ["expected 1 to be greater than 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''      setRecorded({ error, status });
+      refresh();'''
+new = '''      setRecorded({ error, status });'''
+
+[[mutation]]
+name = "값을 두면 이어지던 실패가 남는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["expected { …(2) } to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''known.at.getTime() <= cached.at.getTime()'''
+new = '''known.at.getTime() < cached.at.getTime()'''
+
+[[mutation]]
+name = "값을 둔 뒤 곧바로 다시 읽는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["expected { …(2) } to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''{ revalidate: false });'''
+new = '''{ revalidate: true });'''
+
+[[mutation]]
+name = "같은 때에 둔 다른 값을 읽은 값으로 치지 않는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/usePolledRead.test.tsx"]
+expect = "red"
+expect_output = ["expected { running: false, label: '한가함' } to deeply equal { running: true, label: '도는 중' }"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/usePolledRead.ts"
+old = '''        (readBefore.at.getTime() === cached.at.getTime() && readBefore.data !== cached.data)'''
+new = '''        false'''
+
+[[mutation]]
+name = "거절된 뒤 문서가 이미 성공이어도 경고가 남는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['expected <p class="text-body font-semibold"></p> to be null']
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''recorded !== null && recorded.status === status ? recorded.error : null'''
+new = '''recorded !== null ? recorded.error : null'''
+
+[[mutation]]
+name = "거절된 뒤 상태가 달라졌다 다시 실패하면 옛 실패가 되살아난다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/documents/view.test.tsx"]
+expect = "red"
+expect_output = ["expected RequestFailure"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''  if (recorded !== null && failure === null) {'''
+new = '''  if (false) {'''
+
+[[mutation]]
+name = "거절된 실패를 보낼 때의 문서 상태가 아니라 늘 실패 상태로 기록한다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/documents/view.test.tsx"]
+expect = "red"
+expect_output = ["expected null not to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/documents/view.ts"
+old = '''      setRecorded({ error, status });
+      refresh();'''
+new = '''      setRecorded({ error, status: "failed" });
+      refresh();'''
