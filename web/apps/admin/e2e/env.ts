@@ -40,3 +40,8 @@ export const ACCOUNT_PASSWORD = "E2e-Operator-1!";
 
 /** 준비가 서버 폴더의 부모 폴더 아래에 만들어 두는 빈 하위 폴더. 원천을 만드는 장면이 이 폴더를 읽게 한다. */
 export const ADMIN_SOURCE_FOLDER = "manuals";
+/**
+ * 수락 장면(acceptance.e2e.ts)이 원천으로 만드는 빈 하위 폴더. 이미 원천이 쓰는 폴더는 고를 폴더 목록에서 빠지므로, 원천 장면과
+ * 같은 폴더를 쓰지 않게 따로 둔다.
+ */
+export const ACCEPTANCE_SOURCE_FOLDER = "acceptance-manuals";

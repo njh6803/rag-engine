@@ -41,9 +41,10 @@ compose가 갈린다. 관리자 페이지는 관리 포트(8443)로 닿고, 시�
 끝나면 로그를 남기고 이 시험이 띄운 프로젝트만 볼륨째 내린다. 리눅스에서는 컨테이너가 바꾼 소유를
 되돌려 pytest가 임시 폴더를 지울 수 있게 한다.
 
-시험은 앞 시험이 만든 상태에 기댄다. 파일에 적힌 차례로 돈다. 마지막 셋은 서버를 죽이거나 다시
-만들거나 멈춘다. 다시 만들거나 멈추는 둘은 `finally`에서 되돌리고, 죽이는 시험은 재시작 정책이
-서버를 되살린다.
+시험은 앞 시험이 만든 상태에 기댄다. 파일에 적힌 차례로 돈다. 끝쪽에는 서버를 죽이거나 다시
+만들거나 멈추는 시험이 모여 있다. 다시 만들거나 멈추는 둘은 `finally`에서 되돌리고, 죽이는 시험은
+재시작 정책이 서버를 되살린다. 맨 마지막 시험은 되살아난 스택에서 브라우저로 관리 포트를 밟는다.
+그 시험에는 Node 24와 corepack으로 켠 pnpm과 Playwright의 Chromium이 든다.
 """
 
 import asyncio
@@ -126,6 +127,13 @@ SAMPLE_PDF: Final = "small_text.pdf"
 SOURCE_FOLDER: Final = "regulations"
 SOURCE_FILE: Final = "leave.pdf"
 SOURCE_NAME: Final = "regulations"
+# 브라우저 시험(admin 23)이 화면에서 골라 원천으로 만드는 빈 폴더. 원천의 이름은 그 시험이 정한다.
+BROWSER_FOLDER: Final = "browser-manuals"
+# 브라우저로 밟는 장면(`web/apps/admin/e2e/installed/`)의 제한 시간. 장면 둘이 각각 Playwright의
+# 시험 상한(`playwright.installed.config.ts`의 `timeout`, 1200초)까지 갈 수 있으므로 둘을 더한
+# 2400초에 Playwright의 시작과 끝 정리 300초를 얹었다. Playwright가 먼저 실패를 알리고
+# `browser.log`에 남게 하려고 이 값이 그 합보다 크다. 재지 않은 상한이다.
+BROWSER_SECONDS: Final = 2700.0
 # 기다리는 상한이다. 개발 PC에서 손으로 띄운 같은 묶음의 스택에서 동기화 기록은 1초 안에
 # 끝났다(손으로 본 값). 검색에 나오기까지는 임베딩 서버의 상태에 따라 달라 따로 재지 않았다. 둘 다
 # CI의 느린 러너를 넉넉히 덮으려는 값이다.
@@ -632,6 +640,11 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         shutil.copyfile(SAMPLE_DIR / SAMPLE_PDF, source_file)
         source_folder.chmod(0o755)
         source_file.chmod(0o644)
+        # 브라우저 시험이 화면에서 골라 원천으로 만드는 빈 폴더. 문서가 없어 동기화가 임베딩 서버를
+        # 기다리지 않는다.
+        browser_folder = directory / "sources" / BROWSER_FOLDER
+        browser_folder.mkdir()
+        browser_folder.chmod(0o755)
 
         built = Stack(project, directory, namespace, version, "", (None, 0.0))
         run(
@@ -799,8 +812,11 @@ async def test_MCP_검색_결과에_표본_문서의_문장이_들고_서버_정
     assert "search" in tools
     results = found["results"]
     assert isinstance(results, list) and results
-    first = json_object(json.dumps(results[0]))
-    assert EXPECTED in str(first["text"])
+    # 표본 폴더에 `three_articles.pdf`(admin 18)도 있어 같은 낱말이 든 그 문서가 첫 결과가 될 수
+    # 있다. 첫 결과만 보지 않고 결과 가운데 표본 문서(`small_text.pdf`)의 문장이 든 것이 있는지
+    # 본다.
+    texts = [str(item["text"]) for item in _OBJECTS.validate_python(results)]
+    assert any(EXPECTED in text for text in texts), texts
 
 
 def test_허용하지_않은_이름의_MCP는_421_토큰_없으면_401이다(stack: Stack) -> None:
@@ -1399,3 +1415,71 @@ def test_서버가_멈춘_동안에도_질의_문자열의_표지가_관리자_�
     assert status in (500, 502, 503, 504), status  # 서버가 멈춘 동안의 요청이 실제로 오류가 됐다
     assert "Failed to proxy" in log  # 중계 실패 줄이 남았다. 그 줄에서 질의 문자열을 지웠다
     assert marker not in log
+
+
+# ------------------------------ 브라우저로 밟는 수락 장면 ------------------------------
+
+
+def _as_text(value: object) -> str:
+    """시간 초과로 끊긴 자식의 출력은 문자열이거나 바이트이거나 없다. 글로 바꾼다."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, str):
+        return value
+    return ""
+
+
+def _keep_browser_logs(output: str) -> None:
+    """브라우저 시험의 출력과, 실패 때 Playwright가 남긴 trace 폴더를 로그 폴더로 옮긴다."""
+    given = os.environ.get(LOGS_ENV)
+    if not given:
+        return
+    logs = Path(given)
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / "browser.log").write_text(output, encoding="utf-8")
+    results = ROOT / "web" / "apps" / "admin" / "test-results-installed"
+    if results.is_dir():
+        shutil.copytree(results, logs / "browser-results", dirs_exist_ok=True)
+
+
+def test_관리_포트로_연_브라우저가_수락_장면을_밟고_상한보다_조금_작은_파일을_올려_문서가_된다(
+    stack: Stack,
+) -> None:
+    # 스택의 마지막에 돈다. 앞의 시험이 서버를 멈췄다 되살린 뒤라 먼저 200을 본다. 큰 파일의 수집이
+    # 작업자를 오래 쥐어도 뒤에 도는 시험이 없다. 브라우저로 밟는 장면은
+    # `web/apps/admin/e2e/installed/`에 있고, 값은 환경 변수로 넘긴다(그 폴더의 env.ts).
+    assert until_ready(stack, 60) is not None
+    pnpm = shutil.which("pnpm")
+    assert pnpm is not None, (
+        "pnpm이 없다. Node 24와 corepack으로 켠 pnpm이 있어야 브라우저 시험이 돈다"
+    )
+    env = {
+        **os.environ,
+        "RAG_INSTALLED_ORIGIN": f"https://{HOST_NAME}:{ADMIN_PORT}",
+        "RAG_INSTALLED_MCP_URL": f"https://127.0.0.1:{PUBLISHED_PORT}/mcp",
+        "RAG_INSTALLED_CA": str(stack.directory / "tls" / "fullchain.pem"),
+        "RAG_INSTALLED_ACCOUNT": ADMIN_NAME,
+        "RAG_INSTALLED_PASSWORD": stack.admin_password,
+        "RAG_INSTALLED_FOLDER": BROWSER_FOLDER,
+    }
+    try:
+        done = run(
+            [pnpm, "--filter", "@rag-engine/admin", "exec", "playwright", "test",
+             "--config", "playwright.installed.config.ts"],
+            cwd=ROOT / "web",
+            env=env,
+            check=False,
+            timeout=BROWSER_SECONDS,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired as expired:
+        partial = _as_text(expired.stdout) + _as_text(expired.stderr)
+        _keep_browser_logs(partial)
+        pytest.fail(
+            f"브라우저 시험이 {BROWSER_SECONDS:.0f}초 안에 끝나지 않았다\n{partial[-6000:]}"
+        )
+    output = done.stdout + done.stderr
+    _keep_browser_logs(output)
+
+    # 실패하면 Playwright의 출력 끝(실패한 걸음과 오류)을 싣는다. 계정 비밀번호는 시험마다 새로
+    # 만드는 일회용이라 출력에 실려도 스택과 함께 쓸모가 없어진다.
+    assert done.returncode == 0, output[-6000:]

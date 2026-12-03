@@ -38,9 +38,10 @@ _PINNED_USES = re.compile(r"[\w./-]+@[0-9a-f]{40}")
 _TIMEOUT = re.compile(r"^    timeout-minutes:\s*(?P<minutes>\d+)\s*$", re.M)
 
 # 캐시가 없는 첫 잡의 셈(release.yml 의 build 옆 주석): 시험용 이미지 짓기 12 + 모델 폴더 준비 5 +
-# 단독 compose 시험 40(기다림 1800초 30분 + 검색 시험 10) + 점검 12 + 올리기 10 + 대조와 아티팩트 5
-# = 84분(짓기와 점검의 늘어난 몫은 재지 않은 어림이다). 제한은 이 셈을 넘어야 한다.
-BUILD_WORST_CASE_MINUTES = 84
+# 브라우저 시험 준비 6 + 단독 compose 시험 85(기다림 1800초 30분 + 검색 시험 10 + 브라우저로 밟는
+# 장면 45) + 점검 12 + 올리기 10 + 대조와 아티팩트 5 = 135분(짓기, 점검, 준비의 늘어난 몫은 재지
+# 않은 어림이다). 제한은 이 셈을 넘어야 한다.
+BUILD_WORST_CASE_MINUTES = 135
 
 
 def code_lines(text: str) -> list[str]:
