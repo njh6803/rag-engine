@@ -98,9 +98,15 @@ describe("원본 불러 보기", () => {
     );
     const controller = new AbortController();
 
-    const pending: unknown = probeOriginal(ID, controller.signal).catch((error: unknown) => error);
+    const settled: unknown = probeOriginal(ID, controller.signal).then(
+      () => "끝남",
+      (error: unknown) => error,
+    );
     controller.abort();
 
-    expect(await pending).not.toBeInstanceOf(RequestFailure);
+    const outcome = await settled;
+    expect(outcome).not.toBe("끝남");
+    expect(outcome).not.toBeInstanceOf(RequestFailure);
+    expect(outcome).toMatchObject({ name: "AbortError" });
   });
 });
