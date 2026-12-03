@@ -323,6 +323,14 @@ async def test_원본의_내용은_요청_로그에_남지_않는다(scene: Scen
 
     assert response.status_code == 200
     assert SECRET.encode() in response.content
-    events = log_capture.events("http_request", count=1)
-    assert "/api/v1/admin/documents/{document_id}/original" in {event["path"] for event in events}
+    # 로그는 응답 뒤에 찍히고, 앞선 로그인·수집 요청의 이벤트가 이미 개수를 채우므로 개수가 아니라
+    # 이 요청의 경로가 나타날 때까지 기다린다.
+    path = "/api/v1/admin/documents/{document_id}/original"
+    deadline = time.monotonic() + 10.0
+    while True:
+        paths = {event["path"] for event in log_capture.events("http_request", count=1)}
+        if path in paths or time.monotonic() > deadline:
+            break
+        time.sleep(0.02)
+    assert path in paths
     assert SECRET not in log_capture.text()

@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { install } from "../../../tools/fetch-pdfjs.ts";
 import {
+  ACCEPTANCE_SOURCE_FOLDER,
   ACCOUNT_NAME,
   ACCOUNT_PASSWORD,
   ADMIN_PORT,
@@ -145,10 +146,11 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
     const dataDir = join(work, "data");
     mkdirSync(dataDir);
-    // 서버 폴더 원천의 부모 폴더. 그 아래 빈 하위 폴더 `manuals` 가 있어 동기화가 읽을 폴더가 된다. 안이 비어 임베딩 서버가
-    // 필요 없다(ADMIN_SOURCE_FOLDER 는 env.ts).
+    // 서버 폴더 원천의 부모 폴더. 그 아래 빈 하위 폴더 둘(`manuals` 는 원천 장면, `acceptance-manuals` 는 수락 장면이 쓴다)이 있어
+    // 동기화가 읽을 폴더가 된다. 안이 비어 임베딩 서버가 필요 없다(두 이름은 env.ts).
     const sourcesDir = join(work, "sources");
     mkdirSync(join(sourcesDir, ADMIN_SOURCE_FOLDER), { recursive: true });
+    mkdirSync(join(sourcesDir, ACCEPTANCE_SOURCE_FOLDER), { recursive: true });
     const env = serverEnv(databaseUrls.e2e, dataDir, sourcesDir);
     runPython(
       ["-c", RUN_COMMAND, "migrate"],

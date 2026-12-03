@@ -4,8 +4,9 @@
 # 번호 태그를 붙여 GitHub 릴리스를 공개한다. 릴리스의 때와 번호는 사람이 정하지 않는다. 지난 릴리스 뒤로 제품 변경이 없으면
 # 첫째 잡이 성공으로 끝나고 둘째 잡은 건너뛴다. 워크플로 자체에는 자동 시험이 없다. zizmor 가 감사하고 워크플로가 부르는
 # 판정은 tools/release.py 와 tools/release_ci.py 의 시험이 보며, 꼴은 tests/tools/test_release_workflow.py 가 글자로 본다.
-# agent-os 의 release.yml(커밋 1aac0cf)을 옮겨 이 저장소의 값(이미지 셋, 이름, 묶음, 시험 단계)으로 고쳤다. node, pnpm,
-# Playwright 단계는 옮기지 않았다. 첫 실행은 이 기능의 출시 PR 을 병합한 세션이 끝까지 지켜본다.
+# agent-os 의 release.yml(커밋 1aac0cf)을 옮겨 이 저장소의 값(이미지 셋, 이름, 묶음, 시험 단계)으로 고쳤다. agent-os 의
+# 브라우저 시험 단계는 옮기지 않았고, 대신 단독 compose 시험이 브라우저로 관리 포트를 밟는 데 드는 node, pnpm, Playwright
+# 준비 단계 넷을 더했다(admin 23). 첫 실행은 이 기능의 출시 PR 을 병합한 세션이 끝까지 지켜본다.
 #
 # 수동 실행 계기는 없다. 실패한 릴리스는 실패한 잡을 다시 돌려 잇는다(`gh run rerun <실행> --failed`).
 #
@@ -55,12 +56,14 @@ jobs:
     runs-on: ubuntu-24.04
     # 제한 시간의 셈(캐시가 없는 첫 실행의 최악): 시험용 이미지 셋을 처음부터 짓는 데 12분(관리자 페이지 이미지가 의존성을
     # 깔고 앱을 짓는 몫을 2분으로 어림했다. 재지 않았다), 모델 폴더를 맞추는 데 5분,
+    # 브라우저 시험의 준비(Node 와 pnpm 설치, Chromium 내려받기)에 6분(재지 않은 어림),
     # 단독 compose 시험은 임베딩 서버가 모델을 내려받고 올리는 기다림이 compose 의 --wait-timeout 1800초(30분)에 검색
-    # 시험과 서버를 죽이고 다시 만드는 시험 10분을 더한 40분, 점검(Grype 의 취약점 DB 를 실행마다 새로 받는다. 이미지가
+    # 시험과 서버를 죽이고 다시 만드는 시험 10분에 브라우저로 관리 포트의 수락 장면을 밟는 시험의 상한 45분(tests/standalone 의
+    # BROWSER_SECONDS, 재지 않은 상한이다)을 더한 85분, 점검(Grype 의 취약점 DB 를 실행마다 새로 받는다. 이미지가
     # 하나 늘어 2분을 더했다. 이것도 재지 않은 어림이다) 12분, 올리기(같은 빌더의 캐시로 다시 짓고 증명과 함께 올린다) 10분, 대조와 아티팩트 5분이다.
-    # 합이 84분이라 90분으로 둔다.
+    # 합이 135분이라 140분으로 둔다.
     # agent-os 의 짓는 잡 30분을 옮기지 않았다. 1800초의 기다림보다 잡이 먼저 끝난다.
-    timeout-minutes: 90
+    timeout-minutes: 140
     environment: release
     env:
       PYTHONUTF8: "1"
@@ -154,6 +157,26 @@ jobs:
       - name: 파이썬 의존성
         if: steps.plan.outputs.release == 'true'
         run: uv sync --frozen
+      # 단독 compose 시험이 브라우저로 관리 포트의 수락 장면을 밟는다(tests/standalone 의 마지막 시험, 장면은
+      # web/apps/admin/e2e/installed/). 그 시험에 Node 24 와 pnpm 과 Playwright 의 Chromium 이 든다. pnpm 은 ci.yml 처럼 corepack 으로
+      # 켜고(버전은 web/package.json 의 packageManager), 캐시는 쓰지 않는다(위 uv 와 같은 까닭). 의존성은 잠금 파일 그대로 받고 설치 스크립트는
+      # 돌리지 않는다. 비밀 값을 받는 환경 안이고, 시험에 드는 것은 Playwright 뿐이라 그 스크립트가 필요하지 않다.
+      - name: Node 준비
+        if: steps.plan.outputs.release == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: pnpm 켜기
+        if: steps.plan.outputs.release == 'true'
+        run: corepack enable pnpm
+      - name: 화면 의존성
+        if: steps.plan.outputs.release == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: web
+      - name: 브라우저 준비
+        if: steps.plan.outputs.release == 'true'
+        run: pnpm --filter @rag-engine/admin exec playwright install --with-deps chromium
+        working-directory: web
       # 모델 폴더는 eval-fast 잡과 같은 캐시 키로 복원만 한다(저장은 eval-fast 가 맡는다). 키는 평가 설정의 임베딩 모델과 TEI
       # 버전으로 만든다. 캐시가 없으면 빈 폴더로 시험하고 임베딩 서버의 첫 시작이 내려받는다.
       - name: 임베딩 모델 캐시 키

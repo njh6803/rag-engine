@@ -3,46 +3,17 @@
 // 화면의 응답에는 머리 셋이 있다. 실제 서버, 작업자, `next start` 로 띄운 관리자 페이지, 실제 중계(`rewrites`)를 지난다.
 // 준비는 stack.ts 이고 계정은 준비가 `rag-engine create-system-admin` 으로 만든 것이다.
 
-import { expect, type Page, type Response, test } from "@playwright/test";
+import { expect, type Response, test } from "@playwright/test";
 import { RESPONSE_HEADERS } from "../next.config";
 import { ADMIN_URL } from "./env";
-import { accountButton, expectFrame, logIn } from "./screen";
-
-/**
- * 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인). 서버의 `PUBLIC_ENDPOINTS`
- * (`src/rag_engine/server/permissions.py`)와 같은 목록이다. 링크로 비밀번호 정하기의 경로는 서버가 더하는 중이어도
- * 목록에는 미리 둔다.
- */
-const PUBLIC_API = new Set([
-  "POST /api/v1/auth/login",
-  "POST /api/v1/auth/refresh",
-  "POST /api/v1/auth/set-password",
-  "GET /api/v1/auth/setup",
-]);
-const LOGIN_API = "POST /api/v1/auth/login";
-
-function apiKey(response: Response): string {
-  return `${response.request().method()} ${new URL(response.url()).pathname}`;
-}
-
-/**
- * 로그인에 성공하기 전까지 브라우저가 받은 `/api/` 응답. 로그인이 성공한 응답을 받은 순간부터는 쌓지 않는다. 그 뒤의 요청은
- * 로그인한 채 보낸 것이다.
- */
-function recordUnauthenticatedApi(page: Page): { readonly received: Response[] } {
-  const received: Response[] = [];
-  let loggedIn = false;
-  page.on("response", (response) => {
-    if (loggedIn || !new URL(response.url()).pathname.startsWith("/api/")) {
-      return;
-    }
-    if (apiKey(response) === LOGIN_API && response.ok()) {
-      loggedIn = true;
-    }
-    received.push(response);
-  });
-  return { received };
-}
+import {
+  accountButton,
+  apiKey,
+  expectFrame,
+  logIn,
+  PUBLIC_API,
+  recordUnauthenticatedApi,
+} from "./screen";
 
 function expectResponseHeaders(response: Response | null): void {
   expect(response, "화면의 응답").not.toBeNull();

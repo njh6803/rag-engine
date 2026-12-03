@@ -494,14 +494,17 @@ jobs:
   # PR 과 main 푸시에서만 시험한다. 늘 시작하고, 체크아웃 다음 스텝(gate)이 시험할지를 정한다. 그 밖(dev 로 가는 PR, dev 푸시, 수동 실행)
   # 에서는 나머지 스텝을 스텝의 조건(if)으로 넘긴 채 성공으로 끝난다. 잡 자체를 건너뛰면 verify 가 빨강으로 센다.
   # PR 값은 env 로 넘기고 식을 스크립트에 바로 펼치지 않는다.
-  # 제한 시간 60분의 셈은 캐시가 없는 최악이다. 이미지 셋(서버, 작업자, 관리자 페이지)을 처음부터 짓는 데 10분(두 이미지 때의 어림에 관리자 페이지 이미지를 더한 재지 않은 값이다), 임베딩 서버의 첫 시작이 모델을 내려받고
-  # 올리는 기다림이 compose 의 --wait-timeout 1800초(30분), 그 뒤 검색 시험과 서버를 죽이고 다시 만드는 시험이 10분이다.
+  # 제한 시간 105분의 셈은 캐시가 없는 최악이다. 이미지 셋(서버, 작업자, 관리자 페이지)을 처음부터 짓는 데 10분(두 이미지 때의 어림에 관리자 페이지 이미지를 더한 재지 않은 값이다), 임베딩 서버의 첫 시작이 모델을 내려받고
+  # 올리는 기다림이 compose 의 --wait-timeout 1800초(30분), 그 뒤 검색 시험과 서버를 죽이고 다시 만드는 시험이 10분,
+  # 브라우저 시험의 준비(Node 와 pnpm 설치, Chromium 내려받기)가 6분(재지 않은 어림)이다.
   # 모델 폴더는 eval-fast 와 같은 캐시 키로 복원만 한다(저장은 eval-fast 가 맡는다. eval-full 의 머리 주석과 같다). 캐시가
   # 없으면 빈 폴더로 시험하고 임베딩 서버가 내려받는다. 시험이 폴더를 작업 사본으로 복사하고 그 사본의 소유를 uid 10001 로
   # 바꾸므로(시험 머리의 "운영자와 다르게 하는 일") 이 잡은 폴더를 만들기만 한다.
+  # 브라우저로 관리 포트의 수락 장면을 밟는 시험(tests/standalone 의 마지막 시험, 상한 45분. 재지 않은 상한이다)이 더해져 합이
+  # 10+30+10+6+45=101분이라 105분으로 둔다.
   standalone:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 105
     env:
       PYTHONUTF8: "1"
       RAG_STANDALONE_MODELS: /tmp/rag-eval-tei
@@ -532,6 +535,20 @@ jobs:
         run: uv python install 3.12
       - if: steps.gate.outputs.run == 'true'
         run: uv sync --frozen
+      # 시험의 마지막이 브라우저로 관리 포트의 수락 장면을 밟는다(장면은 web/apps/admin/e2e/installed/). e2e 잡과 같이 Node 와 pnpm 과
+      # Chromium 을 준비한다.
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: steps.gate.outputs.run == 'true'
+        run: corepack enable pnpm
+      - if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+        working-directory: web
+      - if: steps.gate.outputs.run == 'true'
+        run: pnpm --filter @rag-engine/admin exec playwright install --with-deps chromium
+        working-directory: web
       - if: steps.gate.outputs.run == 'true'
         id: model
         run: >
