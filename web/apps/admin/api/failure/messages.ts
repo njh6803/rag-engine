@@ -41,6 +41,10 @@ const MESSAGES: Readonly<Record<string, string>> = {
   source_change_in_progress: "앞선 지우기나 복구가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
   source_retention_expired: "보관 기간이 지나 복구할 수 없습니다.",
   document_not_deleted: "지우지 않은 문서입니다.",
+  // 원본(admin 18). 원천에서 가져온 문서의 파일은 원천에 있어, 동기화 뒤에 바뀌거나 사라질 수 있다.
+  original_changed:
+    "원천의 파일이 마지막 동기화 뒤에 바뀌었거나 사라졌습니다. 다음 동기화가 반영합니다.",
+  original_unavailable: "임시 삭제한 문서라 원본을 볼 수 없습니다. 문서를 복구한 뒤에 다시 여세요.",
   // 계정과 비밀번호 링크(admin 06).
   account_not_found: "그 이름의 계정을 찾을 수 없습니다.",
   account_already_exists: "같은 이름의 계정이 이미 있습니다.",

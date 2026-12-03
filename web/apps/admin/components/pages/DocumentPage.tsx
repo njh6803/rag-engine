@@ -11,9 +11,19 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { DocumentRow } from "../../api/documents";
+import {
+  fileNameOf,
+  isPdf,
+  originalPath,
+  viewerAddress,
+  type ViewerTarget,
+} from "../../api/documents/original";
 import { CONTENT_WINDOW, type ChunkRow } from "../../api/documents/view";
 import { describeFailure } from "../../api/failure";
+import { folderOf } from "../../format/sources";
 import { chunkNumber, emptyChunksMessage, emptyContentMessage } from "../../format/documents";
+import { useSources } from "../../hooks/queries/documents";
+import { useOriginalProbe } from "../../hooks/queries/documents/original";
 import {
   isUnfinished,
   useChunks,
@@ -24,7 +34,12 @@ import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ChunkPanel } from "../organisms/ChunkPanel";
 import { BackToDocuments, DocumentHeader, type Searchable } from "../organisms/DocumentHeader";
-import { ParsedContentPanel, type Selection } from "../organisms/ParsedContentPanel";
+import { OriginalPanel } from "../organisms/OriginalPanel";
+import {
+  type DocumentTab,
+  ParsedContentPanel,
+  type Selection,
+} from "../organisms/ParsedContentPanel";
 import { AdminScreen } from "./AdminScreen";
 
 /** 조각을 골라 다른 토막으로 옮길 때, 그 블록 앞에 남기는 블록 수. 칠한 자리가 토막의 첫머리에 붙지 않게 한다. */
@@ -61,6 +76,32 @@ interface Picked {
   readonly serial: number;
 }
 
+/**
+ * 원본 탭의 안. 탭을 열 때 서 원본을 한 번 불러 본다(`useOriginalProbe`). 탭을 닫으면 사라지므로 다시 열면 다시 불러 본다.
+ * 고른 조각이 있으면 그 조각이 나온 쪽으로 뷰어를 연다. 같은 `<iframe>` 에서 주소의 해시만 바뀌면 뷰어가 따라 넘어간다.
+ */
+function OriginalTab({
+  row,
+  target,
+  folder,
+}: {
+  readonly row: DocumentRow;
+  readonly target: ViewerTarget | null;
+  readonly folder: string | null;
+}) {
+  const probe = useOriginalProbe(row.id);
+  return (
+    <OriginalPanel
+      probe={probe}
+      pdf={isPdf(row)}
+      viewerSrc={viewerAddress(row.id, target)}
+      downloadHref={originalPath(row.id)}
+      fileName={fileNameOf(row.key)}
+      folder={folder}
+    />
+  );
+}
+
 function Loaded({
   row,
   readFailure,
@@ -74,6 +115,8 @@ function Loaded({
   const [trail, setTrail] = useState<readonly number[]>([]);
   const [start, setStart] = useState(0);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [tab, setTab] = useState<DocumentTab>("parsed");
+  const sources = useSources();
   const chunks = useChunks({ documentId: row.id, after: trail.at(-1) ?? null }, unfinished);
   const content = useContent(row.id, start, unfinished);
 
@@ -132,6 +175,14 @@ function Loaded({
           range: picked.chunk.location.block_range,
         };
 
+  // 원본 탭은 임시 삭제한 가져온 문서에는 두지 않는다(원천의 파일을 다시 읽을 수 없다). 임시 삭제한 밀어 넣은 문서는 보관한 원본이
+  // 있어 둔다. 원천을 아직 읽지 못했거나 지운 원천이면 어느 쪽인지 모르므로 두지 않는다.
+  const source = sources.data?.find((candidate) => candidate.name === row.source) ?? null;
+  const hasOriginal = row.deleted_at === null || source?.kind === "push";
+  const page = picked?.chunk.location.page ?? null;
+  const target: ViewerTarget | null =
+    picked === null || page === null ? null : { page, serial: picked.serial };
+
   function pick(chunk: ChunkRow): void {
     setPicked((current) => ({ chunk, serial: (current?.serial ?? 0) + 1 }));
     const first = chunk.location.block_range[0];
@@ -156,6 +207,17 @@ function Loaded({
           notice={notice(content, "파싱 결과를 읽지 못했습니다")}
           busy={content.isValidating}
           onWindowChange={setStart}
+          tab={tab}
+          onTabChange={setTab}
+          original={
+            hasOriginal ? (
+              <OriginalTab
+                row={row}
+                target={target}
+                folder={source === null ? null : folderOf(source)}
+              />
+            ) : null
+          }
         />
         <ChunkPanel
           chunks={list?.chunks ?? null}

@@ -7,7 +7,11 @@ import config, {
   DEFAULT_MAX_UPLOAD_MB,
   DEFAULT_SERVER_URL,
   MAX_UPLOAD_ENV,
+  APP_SOURCE,
   RESPONSE_HEADERS,
+  VIEWER_HEADERS,
+  VIEWER_POLICY,
+  VIEWER_SOURCE,
   SERVER_URL_ENV,
   relayRewrites,
   uploadBodyLimitBytes,
@@ -118,8 +122,34 @@ describe("응답 머리", () => {
     ]);
   });
 
-  test("모든 경로의 응답에 붙인다", async () => {
-    expect(await config.headers?.()).toEqual([{ source: "/:path*", headers: RESPONSE_HEADERS }]);
+  test("뷰어 파일(/pdfjs/ 아래)을 뺀 모든 경로의 응답에 붙이고, 뷰어 파일에는 뷰어의 머리를 붙인다", async () => {
+    expect(await config.headers?.()).toEqual([
+      { source: APP_SOURCE, headers: RESPONSE_HEADERS },
+      { source: VIEWER_SOURCE, headers: VIEWER_HEADERS },
+    ]);
+  });
+
+  test("앱 쪽 경로는 /pdfjs/ 아래만 빼고 모든 경로를 덮는다(뷰어가 앱의 정책을 겹쳐 받지 않는다)", () => {
+    const covers = new RegExp(`^${APP_SOURCE}$`, "u");
+
+    expect(covers.test("/")).toBe(true);
+    expect(covers.test("/documents/abc")).toBe(true);
+    expect(covers.test("/_next/static/chunks/a.js")).toBe(true);
+    expect(covers.test("/pdfjs-notes")).toBe(true);
+    expect(covers.test("/pdfjs/web/viewer.html")).toBe(false);
+    expect(covers.test("/pdfjs/build/pdf.mjs")).toBe(false);
+  });
+
+  test("뷰어의 정책은 스크립트를 같은 출처로만 받고 플러그인을 막으며 다른 사이트의 틀을 막는다", () => {
+    const directives = VIEWER_POLICY.split("; ");
+
+    expect(directives).toContain("default-src 'none'");
+    expect(directives).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    expect(directives).toContain("object-src 'none'");
+    expect(directives).toContain("frame-ancestors 'self'");
+    expect(VIEWER_POLICY).not.toContain("unsafe-inline");
+    expect(VIEWER_POLICY).not.toMatch(/'unsafe-eval'/u);
+    expect(VIEWER_HEADERS[0]).toEqual({ key: "Content-Security-Policy", value: VIEWER_POLICY });
   });
 
   test("script-src 는 붙이지 않는다(붙이면 화면이 하이드레이션을 끝내지 못한다)", () => {

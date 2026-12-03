@@ -1,0 +1,55 @@
+# admin 18: 원본 탭과 PDF 뷰어 · 2026-12-03
+
+`next-session`이 낸 지시문으로 연 세션의 기록이다(Sonnet 5.5 / high). 시작 프롬프트는 `/implement .scratch/admin/issues/18-original-tab-and-pdf-viewer.md`이고, 브랜치는 `feature/18-original-tab-and-pdf-viewer`, 작업은 같은 이름의 워크트리다. 범위는 PR과 병합까지다. 형제 티켓 17과 22가 같은 문서 화면, Problem Details 코드 집합, `openapi.json`, admin 이미지를 만진다.
+
+## 한 것
+
+- 서버: `GET /api/v1/admin/documents/{document_id}/original`(`app/original.py`, `server/original_headers.py`, `server/admin_document_api.py`). 쿠키 요청만 받고 권한 표에 관리 토큰 403 줄을 더했다. 밀어 넣은 원천은 보관한 사본을, 가져오는 원천은 커넥터로 읽은 파일을 내용 해시와 대서 같을 때만 낸다(409 `original_changed`, `original_unavailable`, `source_deleted`, 503 `source_unreadable`). 응답 머리는 명세대로이고 부분 요청은 받지 않는다. Problem Details 코드 둘을 더했고 `openapi.json`과 화면의 API 코드를 다시 만들었다.
+- 뷰어: pdf.js 6.5.438을 `web/tools/fetch-pdfjs.ts`가 sha256을 고정해 받아 `public/pdfjs/`에 풀고(커밋하지 않는다), `viewer.html`에 가드 스크립트(`web/apps/admin/pdfjs/guard.js`)를 끼운다. 가드는 `enableScripting`을 끄고, `file=`이 원본 경로가 아니면 읽기를 멈춘다. 뷰어 파일의 응답에는 `next.config.ts`의 `VIEWER_POLICY`가 붙는다. 개발 환경(`fetch:pdfjs`)과 `deploy/images/admin.Dockerfile`의 짓기 단계가 같은 스크립트로 받는다.
+- 화면: 문서 화면에 "원본" 탭(`OriginalPanel`). PDF는 `<iframe>` 뷰어, 그 밖은 "이 형식은 화면에서 볼 수 없습니다"와 내려받기, 409와 503은 그려 둔 알림. 임시 삭제한 가져온 문서에는 탭이 없다. 조각을 고르면 `#page=N&pick=<번호>`로 쪽이 넘어간다.
+- 헌법: `tech.md`에 "PDF 뷰어" 줄, 헌법 버전을 2.0.6으로(사용자가 초안대로 고치라고 했다. 2.0.5는 형제 브랜치 admin 22가 가져간다).
+- 시험: 서버 HTTP 시험(`tests/server/test_admin_document_original.py`), 가드 시험(`guard.test.ts`), 내려받기 스크립트 시험(`fetch-pdfjs.test.ts`), 화면 시험(`DocumentPage.test.tsx`), 견본과 정답 사진, 브라우저 e2e 장면 다섯(`original.e2e.ts`). 시험 파일 `tests/fixtures/three_articles.pdf`와 그것을 만드는 코드(`tests/support/three_articles.py`), 둘이 같은지 보는 시험.
+
+## 알게 된 것
+
+- pdf.js의 `validateFileURL`은 다른 출처만 막는다. 같은 출처의 `/api/v1/auth/me` 같은 경로는 `file=`으로 그대로 읽는다. 그래서 pdf.js 설정만으로는 두 번째 조건이 서지 않아 `viewer.html`에 가드를 끼웠다(티켓 Comments에 적었다).
+- pdf.js의 `parseQueryString`은 키를 소문자로 접고 같은 키는 마지막 값을 쓴다. 가드가 `file`을 그대로 세었더니 `?file=<원본>&FILE=<다른 경로>`를 못 막았다(셀프 리뷰의 Major).
+- 가드가 `window.stop()`으로 읽기를 멈추면 `page.goto`의 load 대기가 끝나지 않는다. 장면 4는 `waitUntil: "commit"`과 고정 대기를 쓴다.
+- 뷰어는 쪽 수를 "/ ⁨3⁩"처럼 방향 문자(U+2068, U+2069)를 끼워 낸다. e2e의 쪽 수 정규식이 이를 받는다.
+- 파서가 PDF에서 제목을 알아보지 못해 문단만 낸다. 조각이 쪽마다 서려면 쪽 하나가 조각 한도(512 토큰)의 대부분을 채워야 하고, 처음 만든 짧은 시험 파일은 조각이 하나로 합쳐졌다.
+- 디자인 판정기는 토큰에 없는 클래스(`min-h-70`)를 견본에서 거부한다. `px-6 py-8`로 바꿨다.
+
+## 셀프 리뷰(`/code-review`)
+
+범위: base `9022585`(`origin/dev`와 같다), 수정 파일 약 25개(정답 사진 PNG 별도), 커밋 0개, 미추적 소스 15개. 표준 축(Sonnet / high)과 명세 축을 병렬로 돌렸다.
+
+### 지적과 판정
+
+**고친 것.**
+
+- [Major, 보안] 가드가 `?file=<원본>&FILE=<다른 경로>`를 막지 못한다. 시험 넷(하이픈 36개, `&FILE=` 둘째 키, `&fIlE=`, `FILE=` 하나만)을 먼저 더해 빨강 넷을 보고, 키를 소문자로 접어 `file`을 세고 UUID 꼴을 8-4-4-4-12로 좁혀 초록으로 만들었다. 장면 4에도 이 주소를 더했다.
+- [Major] `VIEWER_POLICY` 주석이 정책이 "최소"인 것처럼 적혀 있었다. 지시어를 하나씩 빼 보며 가른 적이 없어서 "뷰어 `<meta>` 정책에서 좁혔고 하나씩 빼 보지는 않았다"로 고쳤고 티켓 Comments도 같게 맞췄다.
+- [Minor] `Original`의 `is_pdf` 불리언 칸을 `mime`으로 바꿨다(CODING_STANDARDS의 불리언 플래그 규칙). `Content-Type`은 `original_headers`가 고른다.
+- [Minor] 문구와 주석: 다섯 모양을 여섯으로, `fetch-pdfjs.ts` 경로, `Unreadable`의 안내("다른 탭에 갔다가 이 탭을 다시 여세요"), 문서 머리와 탭 견본 주석.
+- [명세 축] 서버 시험 셋을 더했다: 링크로 바꾼 파일의 409 `original_changed`, `Range`를 보내도 전체를 내는 것, 원천 폴더가 통째로 사라진 503. 셋 모두 기존 동작을 고정하는 시험이라 먼저 빨강을 보이지 않았다.
+- 시험 파일 생성기를 `tests/support/three_articles.py`로 커밋하고 커밋한 PDF와 바이트까지 같은지 보는 시험을 더했다. 두 번 돌려 `cmp`로 같은 것을 확인했다. e2e 머리 주석의 "8할쯤"은 잰 적 없는 수치라 뺐다.
+- 티켓 Comments의 "열한 건", 장면 3의 쪽 수("/ 1"), 시험하지 않은 갈래, 명세와 다른 점을 고쳤다.
+
+**남긴 것과 이유.**
+
+- 서버 갈래 셋(`len(data) > max_bytes`의 `original_changed`, 밀어 넣은 문서의 `blob_path` 없음의 `original_unavailable`, 커넥터 없음의 `source_unreadable`)은 HTTP 시험에서 상태를 만들 길을 찾지 못했고 메모리 UoW 대역이 없어 시험이 없다. 티켓 Comments에 적었다.
+- 문서 머리의 내려받기 단추. 보드에는 있으나 이 티켓의 수용 기준에 없고 원본 내려받기는 원본 탭이 낸다. 머리의 단추는 이 화면의 뒤 티켓의 몫이다.
+- 티켓 16이 미룬 `doc-skipped` 문구 재검토, 20초라는 값을 직접 단언하는 시험 없음, `len>max_bytes` 갈래의 명세 없음은 해가 작아 남긴다.
+- 원본을 서버가 두 번 읽는 비용(`probeOriginal`과 뷰어). 티켓 Comments에 적었고 시간은 재지 않았다.
+
+## 검사
+
+리뷰 반영을 끝낸 뒤 다시 돌렸다.
+
+- 서버: `ruff check`, `ruff format --check`(고친 파일 하나를 `ruff format`으로 맞춘 뒤), `pyright`, `lint-imports` 초록. 전체 `pytest`(테스트 PostgreSQL, `RAG_TEST_DATABASE_URL`을 `postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test`로 줬다)는 6536건이 통과했고 경고 하나는 JWT 키 길이 경고(`test_login_token_codec.py`, 이 변경과 무관)다. 처음에는 환경 변수 없이 돌려 시험 설정 단계에서 막혔다.
+- 웹: `pnpm -C web verify` 초록(시험 파일 41개, 1254건). 처음 돌렸을 때 Prettier가 `guard.test.ts` 서식을 지적해 `prettier --write`로 고친 뒤 다시 돌렸다.
+- 사진 비교: `pnpm -C web visual:admin:update`로 전체를 새로 내고 360건이 통과했다(16분). 바뀐 기존 사진은 `ParsedContentPanel` 견본 28장(탭 줄이 늘었다)이고 새 사진은 `OriginalPanel` 28장과 `ParsedContentPanel`의 두 견본(원본 탭을 고른 모양과 원본 없는 모양) 8장이다.
+- 브라우저 e2e: `pnpm -C web run e2e original` 11건 초록(원본 장면 다섯과 폴더명에 걸려 같이 도는 여섯).
+- 이미지: `docker buildx bake`로 지은 admin 이미지를 손으로 열어 뷰어 파일과 가드의 sha256, 응답 머리와 실행 사용자(10001)를 보았다(티켓 Comments). 이 반영 뒤에는 이미지를 다시 짓지 않았다. 뒤의 변경은 가드 파일과 `viewer.html` 끼움 규칙이 아니라 가드의 판정식이고, e2e가 `fetch:pdfjs`로 가드를 다시 풀어 시험한다.
+- 변이 확인: 가드를 빈 파일로 바꾸면 장면 3과 4가 빨강이 되고 알림 창이 실제로 뜬다. 가드를 되돌린 뒤 `cmp`로 원본과 같은 것을 확인했다.
+- 커밋 전 pre-commit이 전체를 다시 돈다.

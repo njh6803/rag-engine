@@ -1,6 +1,6 @@
 // 문서 하나의 화면 머리(admin 명세 "화면", 그려 둔 보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, "원천 x, 키 y"
 // 줄, 사실 칸(형식, 크기, 갱신, 지식베이스)이다. 실패하거나 건너뛴 문서는 그 사유를 알림으로 붙인다. 서버가 준 글(제목, 원천, 키)은
-// 글자로만 그린다. 원본 내려받기와 다시 수집 단추는 이 화면의 뒤 티켓이 더한다.
+// 글자로만 그린다. 원본 내려받기는 원본 탭(admin 18)이 내고, 다시 수집 단추는 이 화면의 뒤 티켓이 더한다.
 import { Alert } from "@rag-engine/ui";
 import Link from "next/link";
 import type { DocumentRow } from "../../api/documents";

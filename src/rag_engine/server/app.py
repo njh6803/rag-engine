@@ -292,9 +292,9 @@ def assemble_app(
     install_problem_contract(app)
     app.add_api_route("/health", health, methods=["GET"], operation_id="get_health")
     token_router = build_token_router(token_store, unit_of_work)
-    ingest_router = build_ingest_router(
-        unit_of_work, LocalBlobStore(settings.data_dir), settings.max_upload_mb * _BYTES_PER_MB
-    )
+    blob_store = LocalBlobStore(settings.data_dir)
+    max_upload_bytes = settings.max_upload_mb * _BYTES_PER_MB
+    ingest_router = build_ingest_router(unit_of_work, blob_store, max_upload_bytes)
     admin_query_router = build_admin_query_router(unit_of_work)
     knowledge_base_router = build_admin_knowledge_base_router(
         unit_of_work, PostgresIndexMaintenance(engine), compute_index_elements
@@ -320,7 +320,9 @@ def assemble_app(
         SourceFolders(unit_of_work, registry),
         settings.deleted_retention_days,
     )
-    admin_document_router = build_admin_document_router(unit_of_work)
+    admin_document_router = build_admin_document_router(
+        unit_of_work, blob_store, registry, max_upload_bytes
+    )
     admin_dashboard_router = build_admin_dashboard_router(unit_of_work, timing_store, login_clock)
     app.include_router(admin_query_router, dependencies=guard)
     app.include_router(admin_dashboard_router, dependencies=guard)

@@ -11,7 +11,8 @@
  *    `migrate` 가 기본 지식베이스에 이 주소를 적는다. 스텁은 임베딩 요청마다 잠깐(`EMBEDDING_DELAY_SECONDS`) 기다려, 올린
  *    문서가 "대기"나 "수집 중"으로 머무는 시간을 만든다. 리랭커는 두지 않는다(기본 지식베이스는 리랭커 없이 검색한다).
  * 5. `rag-engine serve`(8000)와 `rag-engine worker`.
- * 6. 관리자 페이지를 지은 뒤(`next build`. 이미 지어 둔 것은 소스보다 오래됐을 수 있어 매번 짓는다) `next start` 로 띄운다(3000).
+ * 6. 원본 탭의 PDF 뷰어(pdf.js)를 받아 `public/pdfjs/` 에 푼다(`web/tools/fetch-pdfjs.ts`. 이미 풀려 있으면 받지 않는다).
+ *    관리자 페이지를 지은 뒤(`next build`. 이미 지어 둔 것은 소스보다 오래됐을 수 있어 매번 짓는다) `next start` 로 띄운다(3000).
  *    `rewrites` 의 대상은 지을 때 굳으므로 서버 주소(`RAG_SERVER_URL`)를 빌드에 준다.
  *
  * 서버와 작업자는 가상 환경의 파이썬을 직접 띄운다(`uv run` 이 끼면 자식이 하나 더 늘어 정리가 어렵다). 정리는 프로세스
@@ -26,6 +27,7 @@ import { createRequire } from "node:module";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { install } from "../../../tools/fetch-pdfjs.ts";
 import {
   ACCOUNT_NAME,
   ACCOUNT_PASSWORD,
@@ -182,6 +184,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       worker.output().includes("worker_started") ? true : null,
     );
 
+    // 원본 탭의 PDF 뷰어(pdf.js)가 `public/pdfjs/` 에 있어야 `next start` 가 낸다. 이미 풀려 있으면 받지 않는다.
+    await install({ force: false, zipPath: null });
     await build();
     const admin = launch(
       "admin",

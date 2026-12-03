@@ -25,6 +25,38 @@ export const RESPONSE_HEADERS = [
   { key: "Referrer-Policy", value: "same-origin" },
 ] as const;
 
+/**
+ * 뷰어 파일(`/pdfjs/` 아래의 pdf.js, admin 18)을 내는 응답의 정책. 사용자가 올린 PDF 를 이 출처에서 읽는 뷰어라 문서의 스크립트가
+ * 이 출처의 권한으로 돌 길을 지시어마다 닫는다. 값의 바탕은 pdf.js 6.5.438 의 `viewer.html` 이 스스로 단 `<meta>` 정책이고,
+ * 그 정책에서 `connect-src *` 를 `'self' blob: data:` 로 좁히고 `media-src` 를 뺐으며 `object-src 'none'` 과
+ * `frame-ancestors 'self'` 를 더했다. 이 값 아래에서 뷰어가 뜨고 쪽이 그려지는 것을 e2e 가 본다. 지시어를 하나씩 빼 보며 어느
+ * 것이 꼭 필요한지는 가르지 않았다(티켓 18 Comments). `'wasm-unsafe-eval'` 은 뷰어 자신의 정책에 있던 것이고 문자열을 코드로
+ * 돌리는 `eval` 은 열지 않는다. 이 값을 바꾸면 뷰어가 뜨는지를 e2e 로 다시 본다.
+ */
+export const VIEWER_POLICY = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "object-src 'none'",
+  "worker-src 'self' blob:",
+  "style-src 'self'",
+  "img-src 'self' blob: data:",
+  "font-src 'self' data:",
+  "connect-src 'self' blob: data:",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+].join("; ");
+
+export const VIEWER_HEADERS = [
+  { key: "Content-Security-Policy", value: VIEWER_POLICY },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "same-origin" },
+] as const;
+
+/** 뷰어 파일의 경로. 이 아래는 `VIEWER_HEADERS` 를 받고, 아래 `APP_SOURCE` 는 이 아래를 뺀 나머지다. */
+export const VIEWER_SOURCE = "/pdfjs/:path*";
+export const APP_SOURCE = "/((?!pdfjs/).*)";
+
 export const MAX_UPLOAD_ENV = "RAG_MAX_UPLOAD_MB";
 /** 서버(`adapters/settings.py`의 `max_upload_mb`)의 기본 상한과 같다. */
 export const DEFAULT_MAX_UPLOAD_MB = 100;
@@ -84,7 +116,10 @@ const config: NextConfig = {
     return Promise.resolve(relayRewrites(process.env));
   },
   headers() {
-    return Promise.resolve([{ source: "/:path*", headers: [...RESPONSE_HEADERS] }]);
+    return Promise.resolve([
+      { source: APP_SOURCE, headers: [...RESPONSE_HEADERS] },
+      { source: VIEWER_SOURCE, headers: [...VIEWER_HEADERS] },
+    ]);
   },
 };
 

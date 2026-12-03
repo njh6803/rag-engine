@@ -1,4 +1,8 @@
-"""문서 복구의 관리 API(source-sync 명세 "문서 되살리기", 스토리 33). `admin` 토큰의 몫이다.
+"""문서 복구와 원본 내기의 관리 API(source-sync 명세 "문서 되살리기", 스토리 33. admin 명세 "원본
+내기", 스토리 38~40). 복구는 `admin` 토큰의 몫이고 원본은 쿠키 요청만 받는다(권한 표).
+
+`GET /documents/{document_id}/original`은 문서의 원본 파일을 그대로 낸다. 머리와 오류는
+`rag_engine.app.original`과 `rag_engine.server.original_headers`가 정한다.
 
 `POST /documents/{document_id}/restore`는 밀어 넣는 원천의 지운 문서 하나를 복구해 200으로 답한다.
 응답은 복구한 문서와, 되돌릴 조각이 없는 색인 판이 있어 넣은 색인 작업의 식별자(없으면 null)다.
@@ -12,16 +16,18 @@ from datetime import UTC, datetime
 from typing import Annotated, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 
 from rag_engine.app.admin_document_views import get_document_chunks, get_document_content
 from rag_engine.app.admin_queries import get_document_report
+from rag_engine.app.original import get_original
 from rag_engine.app.restore_document import restore_document
-from rag_engine.domain.ports import UnitOfWork
+from rag_engine.domain.ports import BlobStore, ConnectorRegistry, UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, Limit
 from rag_engine.server.admin_document_models import ChunkListResponse, ContentResponse
 from rag_engine.server.admin_models import DocumentResponse, DocumentRestoredResponse
 from rag_engine.server.api_version import API_VERSION
+from rag_engine.server.original_headers import OCTET_STREAM, PDF_CONTENT_TYPE, original_headers
 from rag_engine.server.problems import ProblemDetails
 from rag_engine.server.request_context import request_id_of
 
@@ -54,8 +60,53 @@ _RESTORE_PROBLEMS: dict[int | str, dict[str, object]] = {
 }
 
 
-def build_admin_document_router(unit_of_work: UnitOfWork) -> APIRouter:
+_ORIGINAL_PROBLEMS: dict[int | str, dict[str, object]] = {
+    200: {
+        "description": "원본 파일 그대로다. 형식과 상관없이 `attachment`이고 `nosniff`이며 캐시하지"
+        " 않는다. PDF만 `application/pdf`이고 그 밖은 `application/octet-stream`이다",
+        "content": {
+            PDF_CONTENT_TYPE: {"schema": {"type": "string", "format": "binary"}},
+            OCTET_STREAM: {"schema": {"type": "string", "format": "binary"}},
+        },
+    },
+    404: {"model": ProblemDetails, "description": "그 ID의 문서가 없다(`document_not_found`)"},
+    409: {
+        "model": ProblemDetails,
+        "description": (
+            "지운 원천의 문서다(`source_deleted`). 가져온 문서의 파일이 마지막 동기화 뒤에"
+            " 바뀌었거나 사라졌거나 링크나 보통 파일이 아닌 것으로 바뀌었다(`original_changed`)."
+            " 임시 삭제한 가져온 문서다(`original_unavailable`)"
+        ),
+    },
+    503: {
+        "model": ProblemDetails,
+        "description": (
+            "가져오는 원천을 읽지 못하거나 20초 안에 돌아오지 않았다. 한도를 넘기고 돌아오지 않은"
+            " 읽기가 남은 원천은 기다리지 않고 바로 같은 응답이다(`source_unreadable`)"
+        ),
+    },
+}
+
+
+def build_admin_document_router(
+    unit_of_work: UnitOfWork,
+    blob_store: BlobStore,
+    connectors: ConnectorRegistry,
+    max_upload_bytes: int,
+) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
+
+    @router.get(
+        "/documents/{document_id}/original",
+        response_class=Response,
+        responses=_ORIGINAL_PROBLEMS,
+        operation_id="get_document_original",
+    )
+    async def original(document_id: UUID) -> Response:
+        found = await get_original(
+            unit_of_work, blob_store, connectors, document_id, max_bytes=max_upload_bytes
+        )
+        return Response(content=found.data, headers=original_headers(found.key, found.mime))
 
     @router.post(
         "/documents/{document_id}/restore",
