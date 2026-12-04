@@ -20,6 +20,7 @@ compose 파일(`compose.fixtures.yaml`)과도 견주는데, 이 저장소의 단
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import io
 import json
@@ -642,6 +643,48 @@ def test_이_저장소의_관리자_페이지_이미지는_web의_env_파일을_
     # 허용 목록이 연 web/ 아래의 .env 와 .env.local 같은 파일이 이미지에 들어가지 않는다.
     assert "**/.env" in patterns
     assert "**/.env.*" in patterns
+
+
+def _ignore_patterns(ignore: str) -> list[str]:
+    # 못 보는 것: `!`로 되살리는 줄은 읽지 않고, 시험이 설정에서 읽는 이름은 큰따옴표 문자열
+    # 리터럴로 적은 `outputDir`·`outputFolder`뿐이다(변수로 적으면 놓친다. 설치본 두 이름 단언이
+    # 일부 지킨다). 첫 줄 `*`(허용 목록의 전체 제외)와 `!web/`는 이름을 거르는 줄이 아니다. 폴더
+    # 이름을 거르는 줄은 `**/`로 시작하는 줄이다. `*`까지 패턴으로 읽으면 모든 이름이 걸린 것으로
+    # 보여 시험이 늘 초록이다.
+    lines = (line.strip() for line in ignore.splitlines())
+    return [line.removeprefix("**/") for line in lines if line.startswith("**/")]
+
+
+def _not_ignored(names: set[str], patterns: list[str]) -> list[str]:
+    def ignored(name: str) -> bool:
+        return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+
+    return sorted(name for name in names if not ignored(name))
+
+
+def test_이_저장소의_관리자_페이지_이미지는_시험_산출물_폴더를_짓기_문맥에서_뺀다() -> None:
+    # 릴리스는 이미지를 시험 앞뒤로 두 번 짓는다. 그 사이에 시험이 만든 폴더가 두 번째 짓기에 실리면
+    # 두 이미지의 설정이 갈려 릴리스가 "시험한 이미지와 올린 이미지 대조"에서 멈춘다(2026-12-04
+    # 첫 admin 릴리스, 실행 47273025284).
+    app = ROOT / "web" / "apps" / "admin"
+    configs = sorted([*app.glob("playwright*.config.ts"), *app.glob("*/playwright*.config.ts")])
+    # 훑은 범위가 비면 위반 0으로 조용히 초록이 되므로 셋(PR 시험, 설치본 시험, 화면 시험)을
+    # 요구한다.
+    assert len(configs) >= 3, configs
+    names = {"test-results", "playwright-report"}  # 설정이 적지 않을 때 Playwright 가 쓰는 이름
+    for config in configs:
+        text = config.read_text("utf-8")
+        names.update(re.findall(r'(?:outputDir|outputFolder):\s*"([^"]+)"', text))
+    assert {"test-results-installed", "playwright-report-installed"} <= names
+    ignore = ADMIN_DOCKERFILE.with_name("admin.Dockerfile.dockerignore").read_text("utf-8")
+    assert _not_ignored(names, _ignore_patterns(ignore)) == []
+
+
+def test_브라우저_시험의_산출물_폴더가_짓기_문맥에_실리는_줄을_잡는다() -> None:
+    old = ["test-results", "playwright-report", "blob-report"]  # 고치기 전의 줄
+    names = {"test-results", "test-results-installed", "playwright-report-installed"}
+    assert _not_ignored(names, old) == ["playwright-report-installed", "test-results-installed"]
+    assert _not_ignored(names, ["test-results*", "playwright-report*"]) == []
 
 
 def test_digest_없는_FROM을_잡는다() -> None:
