@@ -45,3 +45,13 @@ Critical·Major 없음. 원인 설명이 코드와 맞는다고 확인했다(`re
 - 형제 문제로 남긴 것: 같은 PR(#153) 병합 직전에 흔들린 두 시험이 이 핫픽스 밖에 있다. `SearchTestPage.test.tsx`의 swr 오류(`document is not defined`, 한 번 나고 재실행으로 초록)와 `tests/server/test_admin_document_original.py`의 로그 대기(개수가 앞선 요청의 이벤트로 일찍 차는 문제. PR #153의 `1355f3a`에서 이 시험 하나만 고쳤다). 후자와 같은 모양(`log_capture.events(…, count=1)`을 앞선 요청의 이벤트가 이미 채울 수 있는 자리)이 `tests/` 다른 곳에 있는지 훑어볼 만하다. 같은 실수의 다섯 번째가 아니라 대기열에는 올리지 않았다.
 - 주 체크아웃 미갱신: 루트는 `dev`의 `a2599ff`다. 새 세션이 첫 턴에 `tidy-checkouts`를 돌린다.
 - 회고(retro)는 이 핫픽스와 앞선 티켓 23 PR을 묶어 한 번 돌린다. 이 일지를 쓸 때까지 돌리지 않았다.
+
+## PR 직전 리뷰: 버그·성능 축(bug-perf-review, 기준 `c0c1fc9`, 범위 4개, 커밋 `06f7195`)
+
+CodeRabbit CLI는 앞선 PR(#153)에서 자동 모드 분류기가 거절한 길이라 이번에는 부르지 않고 `bug-perf-review`를 돌렸다. 보안 축(내장 `/security-review`)은 돌리지 않았다. 변경은 짓기 문맥에서 파일을 더 빼는 `.dockerignore` 두 줄과 시험이라 공격면이 늘지 않는다고 봤다. 이 판단은 일지에만 남기고 재지는 않았다.
+
+확정 결함은 없다. Minor 하나, Nit 하나(유효 2, 오탐 0).
+
+- Minor: `**/test-results*`와 `**/playwright-report*`는 이름 앞부분만 보므로, 나중에 `web/` 아래에 `test-results-view/` 같은 앱 소스 폴더나 `playwright-reporter.ts` 같은 파일을 추적하면 이미지에서 조용히 빠진다. 임시 Dockerfile로 확인했다(`src/test-resultsview/d.ts`, `web/test-results-top.txt`, `playwright-reporter.ts`가 빠지고 `src/ok/e.ts`만 실렸다). 지금 해당하는 추적 파일은 없다(`git ls-files web`의 대소문자 무시 검색 0건). 판정: 남긴다. 이번에 샌 원인이 이름마다 줄을 더하는 방식이라 글롭이 낫다고 판단했고, 시험은 이 저장소의 추적 파일이 그 글롭에 걸리는지까지는 보지 않는다. 같은 앞부분의 앱 소스가 생기는 날 정확한 이름으로 좁힌다.
+- Nit: 시험이 `outputDir`에 적힌 값 그대로 이름 목록을 만들므로 `outputDir: "../x/test-results"`처럼 경로로 적으면 거짓 빨강이 난다. 거짓 초록이 되는 길은 못 찾았다. 판정: 남긴다.
+- 확인한 것: 허용 목록(`*`, `!web/`) 뒤의 `**/test-results*`가 `web/` 안의 항목을 다시 뺀다(마지막으로 맞는 줄이 이긴다). 두 폴더가 `web/apps/admin`과 `web/packages` 양쪽에서 빠진다. `next-env.d.ts`는 `.gitignore`에는 있고 `.dockerignore`에는 없지만, 시험 호스트가 `next`를 돌리지 않아 실릴 길을 못 찾았다. 해시 불일치의 다른 원인(BuildKit 캐시가 밀려 `.next`의 빌드 ID가 달라지는 것)은 코드로 닫지 못한다. 병합 뒤 릴리스 실행이 본다.
