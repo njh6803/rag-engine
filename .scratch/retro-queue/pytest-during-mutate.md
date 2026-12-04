@@ -1,6 +1,6 @@
 # pytest-during-mutate: 변이 도구가 도는 동안 같은 체크아웃에서 pytest를 겹쳐 돌려도 아무것도 알리지 않는다
 
-**상태:** 열림
+**상태:** 만료 2026-11-30
 **어디로:** `.claude/rules/tools.md`의 `hook_edit_during_mutate` 항목과 `tools/`의 훅(`tools/mutate.py`의 표지를 읽어 그 pid가 살아 있는 체크아웃에서 `pytest`를 도는 Bash 호출을 알리거나 막는다. `mutate-marker-discovery`와 같은 도구를 다루지만 처방이 달라 따로 둔다)
 **승인:** 자체 승인 2026-11-14, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-14-1128-search-eval-03-eval-index-command.md, ADR 불필요
 

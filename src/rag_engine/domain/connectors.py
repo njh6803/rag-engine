@@ -77,6 +77,7 @@ class ConnectorCallKind(StrEnum):
     FETCH = "fetch"
     CHECK = "check"
     FOLDER_CHECK = "folder_check"  # 서버 경로 원천의 폴더 확인. 인터페이스 밖의 호출이다
+    FOLDER_LIST = "folder_list"  # 원천 만들기 창의 폴더 목록. 인터페이스 밖의 호출이다
 
 
 class ConnectorBrokenError(Exception):
@@ -116,6 +117,22 @@ class FolderLocation:
     @property
     def final(self) -> FolderId:
         return self.chain[-1]
+
+
+# 폴더 목록이 한 번에 내는 하위 폴더의 수(admin 명세 "폴더 목록"). 넘으면 `truncated`가 참이다.
+MAX_LISTED_FOLDERS: Final = 1000
+
+
+@dataclass(frozen=True, slots=True)
+class FolderListing:
+    """폴더 목록의 결과. `folder`는 목록을 낸 폴더의 저장 경로(`/`로 잇는다. 부모 폴더 자신은 빈
+    글자)이고, 글자 그대로 찾은 토막은 적은 글자, NFC로 맞춰 찾은 토막은 디스크의 이름이다.
+    `names`는 그 아래 하위 폴더의 이름을 글자 순서로 `MAX_LISTED_FOLDERS`개까지 담고, 그보다 많으면
+    `truncated`가 참이다. 파일, 심볼릭 링크, 숨김 폴더(이름이 `.`으로 시작하는 것)는 담지 않는다."""
+
+    folder: str
+    names: tuple[str, ...]
+    truncated: bool
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,246 @@
+"""서버의 경로와 칸을 적은 계약 파일 `openapi.json`(admin 02, 명세 "웹 워크스페이스"와 "권한 표").
+
+커밋된 파일이 지금의 서버와 같은지, 모든 경로에 사람이 정한 `operation_id`가 있는지 본다.
+데이터베이스를 쓰지 않아 언제나 돈다.
+"""
+
+import json
+import re
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.routing import APIRoute
+from pydantic import TypeAdapter
+
+from rag_engine.server.contract import (
+    FIXED_PRODUCT_NUMBER,
+    build_contract_assembly,
+    contract_document,
+    render_contract,
+)
+from rag_engine.server.openapi_problems import install_problem_contract
+
+ROOT = Path(__file__).resolve().parents[2]
+CONTRACT_FILE = ROOT / "openapi.json"
+HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
+# 지금 서버가 여는 REST 오퍼레이션의 수다. 경로를 더하거나 지우면 이 수와 웹의
+# `contract.test-d.ts`를 함께 고친다.
+OPERATION_COUNT = 47
+# 동사와 대상의 소문자 밑줄 꼴이다(`list_tokens`, `create_source`).
+NAME_SHAPE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
+
+
+_PATHS = TypeAdapter(dict[str, dict[str, dict[str, object]]])
+
+
+def _paths(document: dict[str, object]) -> dict[str, dict[str, dict[str, object]]]:
+    return _PATHS.validate_python(document["paths"])
+
+
+def _operations(document: dict[str, object]) -> list[tuple[str, str, dict[str, object]]]:
+    return [
+        (path, method, operation)
+        for path, item in _paths(document).items()
+        for method, operation in item.items()
+        if method in HTTP_METHODS
+    ]
+
+
+def test_커밋된_openapi_json은_지금의_서버와_같다() -> None:
+    assert CONTRACT_FILE.is_file(), "저장소 뿌리에 openapi.json이 없다"
+
+    assert CONTRACT_FILE.read_text(encoding="utf-8") == render_contract(), (
+        "openapi.json이 지금의 서버와 다르다. `uv run python tools/export_openapi.py`로 "
+        "다시 내보내고 만든 API 코드도 `pnpm -C web run generate:api-client`로 다시 만든다"
+    )
+
+
+def test_계약_파일은_글자_그대로_json이고_끝에_줄바꿈이_하나다() -> None:
+    text = render_contract()
+
+    assert text.endswith("}\n")
+    assert not text.endswith("\n\n")
+    assert json.loads(text) == contract_document()
+
+
+def test_제품_번호_칸은_고정_값이다() -> None:
+    info = contract_document()["info"]
+
+    assert isinstance(info, dict)
+    assert info["version"] == FIXED_PRODUCT_NUMBER
+
+
+def test_계약_문서의_오퍼레이션_수가_서버의_라우트_수와_같다() -> None:
+    operations = _operations(contract_document())
+
+    assert len(operations) == OPERATION_COUNT
+
+
+def test_모든_경로가_사람이_정한_operation_id를_가진다() -> None:
+    # 포함한 라우터의 경로는 앱의 `routes`에 펼쳐지지 않아 조립이 모은 목록에서 본다.
+    routes = [route for route in build_contract_assembly().routes if isinstance(route, APIRoute)]
+
+    assert len(routes) == OPERATION_COUNT
+    # FastAPI가 지은 자동 이름은 `operation_id`를 비워 둔 라우트에서만 난다.
+    unnamed = [
+        f"{sorted(route.methods or [])} {route.path}" for route in routes if not route.operation_id
+    ]
+
+    assert unnamed == []
+
+
+def test_operation_id는_동사와_대상의_소문자_밑줄_꼴이고_서로_다르다() -> None:
+    names = [str(operation["operationId"]) for _, _, operation in _operations(contract_document())]
+
+    assert [name for name in names if not NAME_SHAPE.fullmatch(name)] == []
+    assert len(set(names)) == len(names)
+
+
+def test_자동_이름처럼_경로와_메서드가_붙은_이름이_남지_않는다() -> None:
+    suffixes = tuple(f"_{method}" for method in HTTP_METHODS)
+
+    for path, method, operation in _operations(contract_document()):
+        name = str(operation["operationId"])
+        assert not name.endswith(suffixes), f"{method} {path}: 자동 이름 같다 ({name})"
+
+
+def test_수집_경로는_바뀌지_않은_문서의_200과_받은_문서의_202를_모두_계약에_적는다() -> None:
+    ingest = [
+        operation
+        for _, _, operation in _operations(contract_document())
+        if operation["operationId"] == "ingest_document"
+    ]
+
+    assert len(ingest) == 1
+    responses = TypeAdapter(dict[str, object]).validate_python(ingest[0]["responses"])
+    # 같은 본문을 다시 올리면 서버가 200으로 바꿔 돌려준다(`ingest_api.py`).
+    assert {"200", "202"} <= set(responses)
+
+
+def test_건너뜀_까닭의_설명은_지운_문서에도_남는다는_뜻을_말한다() -> None:
+    schemas = TypeAdapter(dict[str, dict[str, object]]).validate_python(
+        TypeAdapter(dict[str, object]).validate_python(contract_document()["components"])["schemas"]
+    )
+
+    description = str(schemas["SkipReason"]["description"])
+
+    assert "일 때만" not in description
+    assert "지워도 남는다" in description
+
+
+def test_mcp는_하위_앱의_마운트라_계약_파일에_오퍼레이션이_없다() -> None:
+    paths = _paths(contract_document())
+
+    assert not [path for path in paths if path.startswith("/mcp")]
+
+
+# 아래 시험은 admin 10이 더했다. 화면의 공통 요청 층이 오류 본문을 읽으므로
+# 계약의 오류 응답이 실제 응답과 같아야 한다.
+# 실제 오류 본문은 `application/problem+json`이고 422는 `ValidationProblem`이다.
+PROBLEM_MEDIA_TYPE = "application/problem+json"
+
+
+def _error_responses(
+    document: dict[str, object],
+) -> list[tuple[str, str, str, dict[str, object]]]:
+    """(경로, 메서드, 상태, 응답) 가운데 4xx와 5xx만."""
+    found: list[tuple[str, str, str, dict[str, object]]] = []
+    for path, method, operation in _operations(document):
+        responses = TypeAdapter(dict[str, dict[str, object]]).validate_python(
+            operation["responses"]
+        )
+        found.extend(
+            (path, method, status, response)
+            for status, response in responses.items()
+            if status[:1] in {"4", "5"}
+        )
+    return found
+
+
+def _content(response: dict[str, object]) -> dict[str, dict[str, object]]:
+    return TypeAdapter(dict[str, dict[str, object]]).validate_python(response.get("content", {}))
+
+
+def _schemas(document: dict[str, object]) -> dict[str, dict[str, object]]:
+    components = TypeAdapter(dict[str, object]).validate_python(document["components"])
+    return TypeAdapter(dict[str, dict[str, object]]).validate_python(components["schemas"])
+
+
+def test_오류_응답의_본문은_모두_problem_json이다() -> None:
+    wrong = [
+        f"{method} {path} {status}: {sorted(_content(response))}"
+        for path, method, status, response in _error_responses(contract_document())
+        if set(_content(response)) != {PROBLEM_MEDIA_TYPE}
+    ]
+
+    assert wrong == []
+
+
+def test_422는_모두_검증_문제_모델이고_FastAPI_기본_모델이_남지_않는다() -> None:
+    document = contract_document()
+    responses_422 = [
+        response for _, _, status, response in _error_responses(document) if status == "422"
+    ]
+
+    assert responses_422, "422를 적은 경로가 없다"
+    for response in responses_422:
+        schema = _content(response)[PROBLEM_MEDIA_TYPE]["schema"]
+        assert schema == {"$ref": "#/components/schemas/ValidationProblem"}
+    schemas = _schemas(document)
+    assert "HTTPValidationError" not in schemas
+    assert "ValidationError" not in schemas
+
+
+def test_422_본문_모델은_errors_배열과_code와_request_id를_가진다() -> None:
+    schemas = _schemas(contract_document())
+
+    properties = TypeAdapter(dict[str, object]).validate_python(
+        schemas["ValidationProblem"]["properties"]
+    )
+    issue = TypeAdapter(dict[str, object]).validate_python(schemas["ValidationIssue"]["properties"])
+
+    assert {"errors", "code", "request_id"} <= set(properties)
+    assert set(issue) == {"loc", "type", "msg"}
+
+
+def test_422_밖의_오류_응답의_본문은_ProblemDetails다() -> None:
+    wrong = [
+        f"{method} {path} {status}"
+        for path, method, status, response in _error_responses(contract_document())
+        if status != "422"
+        and _content(response)[PROBLEM_MEDIA_TYPE]["schema"]
+        != {"$ref": "#/components/schemas/ProblemDetails"}
+    ]
+
+    assert wrong == []
+
+
+def test_경로_수준의_키는_오퍼레이션으로_읽지_않고_그대로_둔다() -> None:
+    path_parameters = [{"name": "token_id", "in": "path", "required": True}]
+    built: dict[str, object] = {
+        "openapi": "3.1.0",
+        "paths": {
+            "/x/{token_id}": {
+                "summary": "경로 수준의 요약",
+                "parameters": path_parameters,
+                "get": {
+                    "responses": {
+                        "404": {"content": {"application/json": {"schema": {"type": "object"}}}},
+                    },
+                },
+            },
+        },
+        "components": {"schemas": {}},
+    }
+    app = FastAPI()
+    app.openapi = lambda: built
+    install_problem_contract(app)
+
+    document = app.openapi()
+
+    paths = TypeAdapter(dict[str, dict[str, object]]).validate_python(document["paths"])
+    item = paths["/x/{token_id}"]
+    assert item["summary"] == "경로 수준의 요약"
+    assert item["parameters"] == path_parameters
+    operation = TypeAdapter(dict[str, dict[str, dict[str, object]]]).validate_python(item["get"])
+    assert set(_content(operation["responses"]["404"])) == {PROBLEM_MEDIA_TYPE}

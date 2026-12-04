@@ -1,0 +1,153 @@
+# admin 16(문서의 조각과 파싱 결과) 화면의 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다. 처음 쓸 때 빨강을 본 적 없는
+# 시험(수집이 끝난 순간의 다시 읽기, 제목 단계 누름, 토막 옮기기, 칠한 자리로 옮기기)만 고른다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/document_view_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "수집이 끝나도 조각과 파싱 결과를 바로 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find role="listbox" and name "조각"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/DocumentPage.tsx"
+old = '''    if (wasUnfinished.current && !unfinished) {'''
+new = '''    if (false) {'''
+
+[[mutation]]
+name = "제목 단계를 앞 제목보다 하나씩만 깊어지게 누르지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find role="heading" and name "깊게 시작한 제목"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/ParsedContentPanel.tsx"
+old = '''  return Math.min(Math.max(block.level ?? 1, 1) + 1, previous + 1, HEADINGS.length + 1);'''
+new = '''  return Math.min(Math.max(block.level ?? 1, 1) + 1, HEADINGS.length + 1);'''
+
+[[mutation]]
+name = "지금 토막 밖의 조각을 골라도 그 블록이 든 토막으로 옮기지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ["expected '0' to be '140'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/DocumentPage.tsx"
+old = '''    if (first < start || first >= start + CONTENT_WINDOW) {'''
+new = '''    if (false) {'''
+
+[[mutation]]
+name = "토막을 옮길 때 칠한 블록 앞의 여유 열 개를 남기지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ["expected '150' to be '140'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/DocumentPage.tsx"
+old = '''      setStart(Math.max(0, first - LEAD));'''
+new = '''      setStart(first);'''
+
+[[mutation]]
+name = "칠한 자리가 있는 토막으로 돌아와도 다시 옮기지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['expected "vi.fn()" to be called 1 times, but got 0 times']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/ParsedContentPanel.tsx"
+old = '''      movedFor.current = null;
+      return;'''
+new = '''      return;'''
+
+[[mutation]]
+name = "다른 조각을 골라도 칠한 자리로 옮기지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['expected "vi.fn()" to be called 1 times, but got 0 times']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/ParsedContentPanel.tsx"
+old = '''    if (movedFor.current !== selection.serial) {'''
+new = '''    if (false) {'''
+
+[[mutation]]
+name = "조각이 없는 문서도 그 색인 버전에서 검색된다고 쓴다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: /색인 버전 3에 없어 검색되지 않습니다/u"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/DocumentHeader.tsx"
+old = '''  if (searchable.chunkTotal === 0) {'''
+new = '''  if (false) {'''
+
+[[mutation]]
+name = "토막을 읽는 동안 파싱 결과의 전체 수를 0으로 되돌린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find an accessible element with the role "navigation" and name "파싱 결과 넘기기"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/DocumentPage.tsx"
+old = '''          total={blockTotal}'''
+new = '''          total={content.data?.total ?? 0}'''
+
+[[mutation]]
+name = "블록 범위가 두 칸이 아닌 조각을 그대로 받는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find role="alert"']
+
+[[mutation.edit]]
+file = "web/apps/admin/api/documents/view.ts"
+old = '''  if (first === undefined || last === undefined) {'''
+new = '''  if (false) {'''
+
+[[mutation]]
+name = "1MB 바로 아래의 크기를 1024.0KB 로 쓴다"
+runner = "vitest"
+tests = ["apps/admin/format/documents.test.ts"]
+expect = "red"
+expect_output = ["expected '1024.0KB' to be '1.0MB'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/documents.ts"
+old = '''  if (kilo < unit - 0.05) {'''
+new = '''  if (kilo < unit) {'''
+
+[[mutation]]
+name = "HWPX 문서의 형식 글자를 모른다"
+runner = "vitest"
+tests = ["apps/admin/format/documents.test.ts"]
+expect = "red"
+expect_output = ["expected 'application/hwp+zip' to be 'HWPX'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/documents.ts"
+old = '''  "application/hwp+zip": "HWPX",'''
+new = '''  "application/x-unknown": "HWPX",'''
+
+[[mutation]]
+name = "조각의 다음 쪽을 처음 읽는 동안 머리의 검색 칸이 읽는 중으로 되돌아간다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DocumentPage.test.tsx"]
+expect = "red"
+expect_output = ['expected <span class="text-text-muted"></span> to be null']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/DocumentPage.tsx"
+old = '''        searchable={facts}'''
+new = '''        searchable={list === undefined ? null : facts}'''

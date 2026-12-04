@@ -13,10 +13,20 @@ HTTP 서버가 `/health`(인증 밖), 토큰으로 닫힌 MCP 끝점(`/mcp`, 읽
 ```bash
 uv sync
 uv run pre-commit install
-uv run rag-engine serve          # http://127.0.0.1:8000/health, MCP 는 http://127.0.0.1:8000/mcp (토큰 필요)
+pnpm -C web install              # 처음 한 번. Node 24 와 pnpm 11 이 필요하다(pnpm 은 `corepack enable pnpm` 으로 켠다)
+pnpm -C web run fetch:pdfjs      # 처음 한 번. 문서 화면의 원본 탭이 쓰는 PDF 뷰어(pdf.js)를 받아 푼다. 버전과 sha256 이 고정돼 있고 푼 파일은 커밋하지 않는다
 ```
 
-`serve`는 환경 변수 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_ALLOWED_HOSTS` 셋이 없으면 종료 코드 1로 끝난다(`.env`에 적어도 된다). 처음에는 `rag-engine migrate`로 스키마를 올리고 `rag-engine bootstrap-token`으로 첫 admin 토큰을 받는다. 서버 없이 파일이나 폴더를 넣으려면 `rag-engine ingest <경로> [--group 이름] [--wait] [--timeout 초]`를 쓴다(`--wait`는 작업자가 따로 떠 있어야 끝난다).
+아래 둘은 끝나지 않고 계속 도는 서버이므로 터미널을 나눠 하나씩 친다.
+
+```bash
+uv run rag-engine serve          # http://127.0.0.1:8000/health, MCP 는 http://127.0.0.1:8000/mcp (토큰 필요)
+pnpm -C web --filter @rag-engine/admin dev   # 관리자 페이지 http://127.0.0.1:3000 (http://localhost:3000 도 된다)
+```
+
+`serve`는 환경 변수 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_ALLOWED_HOSTS` 셋이 없으면 종료 코드 1로 끝난다(`.env`에 적어도 된다). 처음에는 `rag-engine migrate`로 스키마를 올리고 `rag-engine bootstrap-token`으로 첫 admin 토큰을 받는다. 관리자 페이지에 로그인할 첫 계정은 `rag-engine create-system-admin <이름>`으로 만들고(비밀번호는 터미널에서 두 번 묻고, 이미 있으면 같은 이름에 한해 비밀번호를 다시 정한다), 로그인 증표의 서명 키를 바꾸려면 `rag-engine rotate-signing-key`를 쓴다. 서버 없이 파일이나 폴더를 넣으려면 `rag-engine ingest <경로> [--group 이름] [--wait] [--timeout 초]`를 쓴다(`--wait`는 작업자가 따로 떠 있어야 끝난다).
+
+관리자 페이지(`web/apps/admin`)는 `/api/` 아래로 온 요청을 서버로 그대로 넘긴다(중계). 넘기는 서버 주소는 환경 변수 `RAG_SERVER_URL`(기본 `http://127.0.0.1:8000`)이고, 앱을 지을 때 정해지므로(`next build`) 주소를 바꾸려면 다시 짓는다. 개발 서버(`dev`)는 빌드가 없어 띄울 때 준 값을 쓴다. 화면 코드의 검사(만든 API 코드가 계약 파일 `openapi.json`과 같은지, 린트, 서식, 타입 검사, 단위 시험, tsconfig 검사)는 `pnpm -C web verify` 하나로 돈다.
 
 검증 명령은 `CLAUDE.md`의 검증 명령 칸이 원천이다. 테스트는 Docker로 띄운 PostgreSQL(`compose.test.yml`)이 필요하다. 커밋 훅의 검사 러너(`uv run python tools/run_checks.py`)가 없으면 띄우고, 손으로 `uv run pytest`를 칠 때는 먼저 띄운다.
 
@@ -45,20 +55,20 @@ docker run --rm -p 8000:8000 \
 docker run --rm local/rag-engine-server:dev rag-engine --version
 ```
 
-`bake`가 서버 이미지(`rag-engine-server`)와 작업자 이미지(`rag-engine-worker`)를 한 번에 짓는다. 두 이미지는 내용물이 같고 시작 명령만 다르다. `VERSION`은 이미지에 들어가는 릴리스 번호이고 `X.Y.Z`나 `X.Y.Z-rc.N` 꼴이어야 한다.
+`bake`가 서버 이미지(`rag-engine-server`)와 작업자 이미지(`rag-engine-worker`)와 관리자 페이지 이미지(`rag-engine-admin`)를 한 번에 짓는다. 서버와 작업자 이미지는 내용물이 같고 시작 명령만 다르다. 관리자 페이지 이미지는 Node를 바탕으로 `admin.Dockerfile`이 따로 짓는다. `VERSION`은 이미지에 들어가는 릴리스 번호이고 `X.Y.Z`나 `X.Y.Z-rc.N` 꼴이어야 한다.
 
 ## 트리
 
 ```
 src/rag_engine/
-  main.py      관리 명령(argparse). `rag-engine serve` 가 HTTP 서버를 띄우고 `rag-engine worker` 가 수집 작업자를 띄우며 `rag-engine migrate` 가 스키마를 올려 기본 레코드를 보장하며 `rag-engine bootstrap-token` 이 첫 admin 토큰을 내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하며 `rag-engine --version` 이 릴리스 번호와 계약 버전을 설정 없이 찍는다
-  server/      FastAPI 앱(app.py)과 출력 모델. /health 와 MCP Streamable HTTP(/mcp)를 한 앱이 연다(ADR 0005).
+  main.py      관리 명령(argparse). `rag-engine serve` 가 HTTP 서버를 띄우고 `rag-engine worker` 가 수집 작업자를 띄우며 `rag-engine migrate` 가 스키마를 올려 기본 레코드를 보장하며 `rag-engine bootstrap-token` 이 첫 admin 토큰을 내며 `rag-engine create-system-admin` 이 시스템 관리자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의 서명 키를 바꾸며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하며 `rag-engine --version` 이 릴리스 번호와 계약 버전을 설정 없이 찍는다
+  server/      FastAPI 앱(app.py)과 출력 모델. /health 와 MCP Streamable HTTP(/mcp)를 한 앱이 연다(ADR 0005). 요청 판정은 auth.py(인증 미들웨어. 토큰 요청과 쿠키 요청, 요청 출처 검사)와 permissions.py(경로마다 필요한 권한 표), 로그인, 갱신, 비밀번호 정하기와 바꾸기 경로는 auth_api.py, 계정 관리 경로는 account_api.py, 쿠키는 login_cookies.py, 서명 키를 메모리에 쥐고 10초마다 다시 읽는 일은 signing_key_cache.py, 판정한 요청자를 scope에 두고 읽는 일은 principal.py, 앱이 뜰 때 만들고 내릴 때 닫는 로그인 부품은 login_runtime.py가 맡는다.
                MCP 출력 모델(tool_models.py), 수집 API 모델(ingest_models.py), Problem Details(problems.py, problem_response.py),
                요청 문맥 미들웨어(request_context.py: 요청 ID, 로그), 인증 미들웨어(auth.py), 토큰 관리 API(token_api.py), 수집 API(ingest_api.py), 수집·관리 API 경로의 버전(api_version.py), 작업·문서 조회 API(admin_api.py)와 그 응답 모델(admin_models.py)
   worker/      작업자. assembly.py(조립과 상시 작업자 `run_worker`), processing.py(작업 하나의 처리와 작업 담당 기록 연장, `run_once`), service.py(`LISTEN`·폴링·동시 처리로 도는 `serve`), signals.py(종료 신호)
-  adapters/    포트의 구현. settings.py(설정 객체), log_format.py(JSON Lines·text 로그 포매터), index_elements.py(색인 판 요소), release_number.py(설치된 패키지의 릴리스 번호), blob_store.py(로컬 폴더 원본 저장소), tei.py(임베딩 서버 어댑터), kiwi.py(키워드 토큰과 문장 분리), chunking.py(구조 우선 청킹), utf8_offsets.py(바이트 오프셋 변환), postgres/ 에 표 정의(tables.py), alembic 판(migrations/. 0001 첫 판, 0002 작업 표의 진행 중 작업 색인, 0003 지식베이스의 최소 점수, 0004 원천과 동기화의 스키마), connectors/ 에 커넥터 레지스트리(registry.py. entry point 그룹 `rag_engine.connectors`)와 서버 경로 커넥터(server_path.py. 부모 폴더 `RAG_SOURCES_DIR` 아래 하위 폴더 하나를 읽는다), 작업 단위와 Catalog·DocumentStore·JobQueue·VectorIndex·TokenStore 어댑터, migrate 와 bootstrap-token 의 조립(bootstrap.py), ingest 명령의 조립(ingest_command.py), 평가 세트 묶음의 경로 판정(bundle_paths.py)·읽기(eval_set_reader.py)·파일 판정(eval_bundle_files.py)·`validate` 조립(eval_validate.py), 평가 전용 환경과 설정 객체(eval_environment.py), 평가 데이터베이스 판정(eval_database.py), `index` 조립(eval_index.py), 묶음의 내용 해시(eval_bundle_hash.py), `run` 조립(eval_run.py), `run`과 `inspect`가 함께 지나는 준비와 조립(eval_assembly.py), `inspect` 조립(eval_inspect.py), 판정 파일의 읽기·쓰기(eval_judgments_file.py), 판정기의 설정(judge_settings.py)과 Claude 판정기(claude_judge.py), `judge` 조립(eval_judge.py)
-  app/         유스케이스. default_records.py(migrate 의 기본 레코드 보장), tokens.py(토큰 발급·인증·폐기), ingest.py(수집: 원본 저장, 문서 행과 작업 넣기), admin_queries.py(작업·문서 조회), await_documents.py(`ingest --wait`의 기다림), document_outcome.py(문서의 색인 실패 판정), check_eval_set.py(평가 세트 묶음의 목록 판정), check_eval_database.py(평가 데이터베이스의 소속과 현재 판의 요소 판정), check_indexed_documents.py(`validate --indexed`의 색인 판정), eval_passages.py(글귀의 본문 판정), eval_metrics.py(적중 판정과 지표), eval_run.py(단계별 순위. 빠른 실행은 합친 뒤까지, 전체 실행은 리랭크 뒤까지), eval_score_distribution.py(리랭크 점수의 분포), eval_judgments.py(판정할 쌍 고르기, 판정, `llm` 숫자), eval_report.py(보고서의 칸과 표), eval_stages.py(평가 단계), eval_misses.py(놓친 질의의 탈락 지점과 낱말 겹침), eval_breakdown.py(유형 표지와 필터 질의의 지표, 놓친 질의의 수), eval_inspect.py(`inspect`의 값과 글)
-  domain/      엔티티, 포트 Protocol, 예외와 오류 코드, 파서 인터페이스, 커넥터 인터페이스(connectors.py), 색인에 넣는 글을 짓는 함수(index_text.py), 형식 판정(media_types.py), 평가 세트 묶음의 값(eval_set.py). 서드파티는 uuid6만 쓴다(금지 목록은 pyproject.toml의 import-linter 계약)
+  adapters/    포트의 구현. settings.py(설정 객체), log_format.py(JSON Lines·text 로그 포매터), index_elements.py(색인 판 요소), release_number.py(설치된 패키지의 릴리스 번호), blob_store.py(로컬 폴더 원본 저장소), tei.py(임베딩 서버 어댑터), kiwi.py(키워드 토큰과 문장 분리), chunking.py(구조 우선 청킹), utf8_offsets.py(바이트 오프셋 변환), postgres/ 에 표 정의(tables.py), alembic 판(migrations/. 0001 첫 판, 0002 작업 표의 진행 중 작업 색인, 0003 지식베이스의 최소 점수, 0004 원천과 동기화의 스키마, 0006 운영자 계정과 로그인의 표), password_hasher.py(Argon2id 비밀번호 해시), threaded_password_hasher.py(해시 전용 스레드 넷), login_token_codec.py(PyJWT 짧은 로그인 증표), postgres/operator_store.py(운영자 계정, 서명 키, 로그인 기록 저장), connectors/ 에 커넥터 레지스트리(registry.py. entry point 그룹 `rag_engine.connectors`)와 서버 경로 커넥터(server_path.py. 부모 폴더 `RAG_SOURCES_DIR` 아래 하위 폴더 하나를 읽는다), 작업 단위와 Catalog·DocumentStore·JobQueue·VectorIndex·TokenStore 어댑터, migrate 와 bootstrap-token 의 조립(bootstrap.py), ingest 명령의 조립(ingest_command.py), 평가 세트 묶음의 경로 판정(bundle_paths.py)·읽기(eval_set_reader.py)·파일 판정(eval_bundle_files.py)·`validate` 조립(eval_validate.py), 평가 전용 환경과 설정 객체(eval_environment.py), 평가 데이터베이스 판정(eval_database.py), `index` 조립(eval_index.py), 묶음의 내용 해시(eval_bundle_hash.py), `run` 조립(eval_run.py), `run`과 `inspect`가 함께 지나는 준비와 조립(eval_assembly.py), `inspect` 조립(eval_inspect.py), 판정 파일의 읽기·쓰기(eval_judgments_file.py), 판정기의 설정(judge_settings.py)과 Claude 판정기(claude_judge.py), `judge` 조립(eval_judge.py)
+  app/         유스케이스. default_records.py(migrate 의 기본 레코드 보장), signing_key.py(로그인 증표의 서명 키 보장과 교체, 저장된 키를 읽는 `stored_signing_key_reader`), login.py(로그인, 갱신, 로그아웃, 첫 계정 확인), accounts.py(계정 목록, 만들기, 비밀번호 링크 만들기, 비활성으로 바꾸기와 되돌리기, 잠금 풀기), passwords.py(링크로 비밀번호 정하기, 내 비밀번호 바꾸기), system_admin.py(시스템 관리자 계정 만들기와 비밀번호 다시 정하기), tokens.py(토큰 발급·인증·폐기), ingest.py(수집: 원본 저장, 문서 행과 작업 넣기), admin_queries.py(작업·문서 조회), await_documents.py(`ingest --wait`의 기다림), document_outcome.py(문서의 색인 실패 판정), check_eval_set.py(평가 세트 묶음의 목록 판정), check_eval_database.py(평가 데이터베이스의 소속과 현재 판의 요소 판정), check_indexed_documents.py(`validate --indexed`의 색인 판정), eval_passages.py(글귀의 본문 판정), eval_metrics.py(적중 판정과 지표), eval_run.py(단계별 순위. 빠른 실행은 합친 뒤까지, 전체 실행은 리랭크 뒤까지), eval_score_distribution.py(리랭크 점수의 분포), eval_judgments.py(판정할 쌍 고르기, 판정, `llm` 숫자), eval_report.py(보고서의 칸과 표), eval_stages.py(평가 단계), eval_misses.py(놓친 질의의 탈락 지점과 낱말 겹침), eval_breakdown.py(유형 표지와 필터 질의의 지표, 놓친 질의의 수), eval_inspect.py(`inspect`의 값과 글)
+  domain/      엔티티, 포트 Protocol, 예외와 오류 코드, 파서 인터페이스, 커넥터 인터페이스(connectors.py), 색인에 넣는 글을 짓는 함수(index_text.py), 형식 판정(media_types.py), 평가 세트 묶음의 값(eval_set.py), 운영자 계정의 값과 이름·비밀번호 규칙(operators.py). 서드파티는 uuid6만 쓴다(금지 목록은 pyproject.toml의 import-linter 계약)
 typings/       서드파티 타입 스텁. kiwipiepy에 py.typed가 없어 쓰는 면만 적었다(ADR 0006)
 tests/
   contract/    MCP 계약 시험. 공식 SDK 클라이언트로 HTTP 접속해 도구 목록을 본다
@@ -72,9 +82,10 @@ tests/
                실제 uvicorn 서버를 띄우는 `run_server`와 `server`, 서버 로그를 읽는 `log_capture`
   harness.py   시험이 함께 쓰는 값 객체(`RunningServer`, `LogCapture`)와 보조 함수. 시험은 `conftest`를 직접 import하지 않고 여기서 가져온다
   tools/       하네스 도구의 시험과 검색 평가 도구(`validate`, `index`)의 시험. `index`의 시험은 테스트 PostgreSQL이 필요하다
-  standalone/  단독 compose 시험. 묶음의 compose를 Docker로 실제로 띄워 본다(느리고 Docker와 모델 폴더가 필요하다. 모델 폴더의 경로는 환경 변수로 준다)
-deploy/images/ 검색 서버와 작업자의 이미지. Dockerfile 하나(단계 `server`, `worker`)와 그 무시 파일, 둘을 한 번에 짓는 bake 설정(docker-bake.hcl)
-deploy/standalone/ 배포 파일 묶음의 원천. 단독 compose(compose.yaml), 프록시 설정(proxy/), 환경 변수 틀(.env.example), 인증서와 모델 폴더의 설명(tls/README.txt, models/README.txt), 운영자의 설치 안내(README.md)
+  standalone/  단독 compose 시험. 묶음의 compose를 Docker로 실제로 띄워 본다(느리고 Docker와 모델 폴더가 필요하고 호스트의 443과 8443이 비어 있어야 한다. 모델 폴더의 경로는 환경 변수로 준다. 마지막 시험이 브라우저로 관리 포트를 밟으므로 Node 24와 pnpm과 Playwright의 Chromium도 필요하다)
+deploy/images/ 검색 서버와 작업자와 관리자 페이지의 이미지. Dockerfile 하나(단계 `server`, `worker`)와 관리자 페이지의 `admin.Dockerfile`과 각각의 무시 파일, 셋을 한 번에 짓는 bake 설정(docker-bake.hcl)
+deploy/standalone/ 배포 파일 묶음의 원천. 단독 compose(compose.yaml. 프록시, 서버, 작업자, 관리자 페이지 등), 프록시 설정(proxy/. 443과 관리 포트 리스너), 환경 변수 틀(.env.example), 인증서와 모델 폴더의 설명(tls/README.txt, models/README.txt), 운영자의 설치 안내(README.md)
+web/           관리자 페이지의 pnpm 워크스페이스(ADR 0026). `apps/admin`이 Next 앱(`@rag-engine/admin`)이고 `packages/ui`가 agent-os에서 복사한 화면 부품(`@rag-engine/ui`, 출처는 `COPIED_FROM.md`)이다. 검사는 `pnpm -C web verify`
 compose.test.yml  테스트용 PostgreSQL(pgvector, 운영과 같은 이미지 판). 검사 러너가 없으면 띄운다
 compose.eval.yml  검색 평가 전용 PostgreSQL(데이터베이스 이름 rag_eval)과 임베딩 TEI. 머리 주석이 평가 전용 환경 변수 넷과 `judge`의 판정기 설정 셋의 값을 적는다
 evals/         검색 평가 재료. `public-docs/`가 공공 문서 묶음(문서 파일 `documents/`, 문서 목록 `documents.json`, 머리 `eval-set.json`, 구성 `config.json`, 기대 근거 `evidence.jsonl`, 질의 목록 `queries-human.jsonl`과 `queries-keyword.jsonl`, 임베딩과 리랭크 점수의 기록 `records/`)이다. 문서마다 출처와 이용 조건을 목록에 적는다

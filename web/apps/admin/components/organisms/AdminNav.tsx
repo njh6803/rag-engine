@@ -1,0 +1,102 @@
+// 관리자 페이지의 탐색 항목(admin 명세 "화면", 보드 cmp-nav). 틀(AdminFrame)의 `nav` 슬롯에 들고, 넓은 폭에서는 옆 탐색, 좁은
+// 폭에서는 위 막대에 선다. 차례는 대시보드, 원천, 문서, 검색 시험, 토큰, 계정이다. 지어진 화면만 둔다. 화면을 짓는 티켓이 자기
+// 항목을 이 목록에 더한다.
+import { NavGlyph, NavItem } from "../molecules/NavItem";
+
+/** 탐색이 가리키는 화면. */
+export type Section = "dashboard" | "sources" | "documents" | "search" | "tokens" | "accounts";
+
+const SOURCES_ICON = (
+  <NavGlyph>
+    <path
+      d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+      vectorEffect="non-scaling-stroke"
+    />
+  </NavGlyph>
+);
+
+const DASHBOARD_ICON = (
+  <NavGlyph>
+    <rect width="7" height="9" x="3" y="3" rx="1" vectorEffect="non-scaling-stroke" />
+    <rect width="7" height="5" x="14" y="3" rx="1" vectorEffect="non-scaling-stroke" />
+    <rect width="7" height="9" x="14" y="12" rx="1" vectorEffect="non-scaling-stroke" />
+    <rect width="7" height="5" x="3" y="16" rx="1" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
+// 문서 줄의 아이콘은 보드 cmp-nav 의 파일 모양(lucide `file-text`)이다.
+const DOCUMENTS_ICON = (
+  <NavGlyph>
+    <path
+      d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"
+      vectorEffect="non-scaling-stroke"
+    />
+    <path d="M14 2v4a2 2 0 0 0 2 2h4" vectorEffect="non-scaling-stroke" />
+    <path d="M10 9H8" vectorEffect="non-scaling-stroke" />
+    <path d="M16 13H8" vectorEffect="non-scaling-stroke" />
+    <path d="M16 17H8" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
+// 검색 시험 줄의 아이콘은 돋보기다(lucide `search`).
+const SEARCH_ICON = (
+  <NavGlyph>
+    <circle cx="11" cy="11" r="8" vectorEffect="non-scaling-stroke" />
+    <path d="m21 21-4.3-4.3" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
+// 토큰 줄의 아이콘은 보드 cmp-nav 의 열쇠 모양(lucide `key-round`)이다.
+const TOKENS_ICON = (
+  <NavGlyph>
+    <path
+      d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"
+      vectorEffect="non-scaling-stroke"
+    />
+    <circle cx="16.5" cy="7.5" r=".5" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
+// 계정 줄의 아이콘은 보드 cmp-nav 의 사람 모양(lucide `users`)이다.
+const ACCOUNTS_ICON = (
+  <NavGlyph>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" vectorEffect="non-scaling-stroke" />
+    <circle cx="9" cy="7" r="4" vectorEffect="non-scaling-stroke" />
+    <path d="M22 21v-2a4 4 0 0 0-3-3.87" vectorEffect="non-scaling-stroke" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
+interface AdminNavProps {
+  /** 지금 화면이 든 탐색 항목. 어느 항목에도 들지 않는 화면이면 null 이다. */
+  readonly current: Section | null;
+  /** 계정 줄을 보이는가. 계정을 다룰 수 있는 시스템 관리자에게만 참이다(관리자의 탐색에는 이 줄이 없다). */
+  readonly showAccounts?: boolean;
+}
+
+export function AdminNav({ current, showAccounts = false }: AdminNavProps) {
+  return (
+    <>
+      <NavItem href="/" icon={DASHBOARD_ICON} current={current === "dashboard"}>
+        대시보드
+      </NavItem>
+      <NavItem href="/sources" icon={SOURCES_ICON} current={current === "sources"}>
+        원천
+      </NavItem>
+      <NavItem href="/documents" icon={DOCUMENTS_ICON} current={current === "documents"}>
+        문서
+      </NavItem>
+      <NavItem href="/search" icon={SEARCH_ICON} current={current === "search"}>
+        검색 시험
+      </NavItem>
+      <NavItem href="/tokens" icon={TOKENS_ICON} current={current === "tokens"}>
+        토큰
+      </NavItem>
+      {showAccounts ? (
+        <NavItem href="/accounts" icon={ACCOUNTS_ICON} current={current === "accounts"}>
+          계정
+        </NavItem>
+      ) : null}
+    </>
+  );
+}

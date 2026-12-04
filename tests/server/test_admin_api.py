@@ -189,6 +189,8 @@ async def test_문서_조회는_원천_그룹_메타데이터와_색인_상태�
         "size_bytes",
         "status",
         "error_code",
+        "overall_status",
+        "overall_error_code",
         "skip_reason",
         "metadata",
         "updated_at",
@@ -199,6 +201,7 @@ async def test_문서_조회는_원천_그룹_메타데이터와_색인_상태�
     assert (body["key"], body["source"], body["group"]) == ("규정.docx", "default", "default")
     assert body["metadata"] == {"부서": "기획팀"}
     assert body["status"] == "parsed"
+    assert (body["overall_status"], body["overall_error_code"]) == ("indexed", None)
     assert body["deleted_at"] is None
     assert body["updated_at"].endswith("Z")
     assert [(i["knowledge_base"], i["status"]) for i in body["indexes"]] == [("default", "indexed")]

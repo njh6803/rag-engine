@@ -10,12 +10,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, field_validator
 
-from rag_engine.app.admin_sources import SourceReport
+from rag_engine.app.admin_sources import SourceChange, SourceReport
 from rag_engine.app.delete_source import SourceDeletionRequested
 from rag_engine.app.pull_sources import ConnectionCheck, PullRestoration
 from rag_engine.app.restore_source import SourceRestorationRequested
+from rag_engine.app.source_folders import FolderEntry, FolderPage
 from rag_engine.domain.connectors import ConnectionCheckCode
-from rag_engine.domain.entities import SourceKind
+from rag_engine.domain.entities import JobKind, JobStatus, SourceKind
 from rag_engine.server.admin_models import UtcTime
 from rag_engine.server.admin_sync_models import SyncRecordResponse
 from rag_engine.server.source_name import SourceName
@@ -124,6 +125,29 @@ class DocumentCountsResponse(BaseModel):
     skipped: int = Field(description="그 가운데 문서 상태가 `skipped`인 문서")
 
 
+class SourceChangeResponse(BaseModel):
+    """원천을 지우거나 복구하는 작업이 대기 중이거나 도는 동안의 진행. 시작할 때의 전체 수는
+    어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["delete", "restore"] = Field(
+        description="지우는 중이면 `delete`, 복구하는 중이면 `restore`"
+    )
+    job_id: UUID = Field(description="그 작업의 식별자")
+    status: Literal["queued", "running"] = Field(description="작업이 대기 중인지 도는 중인지")
+    remaining_documents: int = Field(description="아직 옮기지 않은 문서의 수")
+
+    @staticmethod
+    def of(change: SourceChange) -> "SourceChangeResponse":
+        return SourceChangeResponse(
+            kind="delete" if change.kind is JobKind.DELETE_SOURCE else "restore",
+            job_id=change.job_id,
+            status="queued" if change.status is JobStatus.QUEUED else "running",
+            remaining_documents=change.remaining_documents,
+        )
+
+
 class SourceResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -141,6 +165,12 @@ class SourceResponse(BaseModel):
     documents: DocumentCountsResponse
     last_sync: SyncRecordResponse | None = Field(
         description="가장 최근 동기화 기록. 동기화 기록이 없으면 null"
+    )
+    change: SourceChangeResponse | None = Field(
+        description=(
+            "원천 삭제나 복구 작업이 대기 중이거나 도는 동안의 진행. 그 밖에는 null이고, 작업이 "
+            "다시 시도를 다 쓰고 멈춘 동안에도 null이다"
+        )
     )
 
     @staticmethod
@@ -169,11 +199,59 @@ class SourceResponse(BaseModel):
                 if report.last_sync is None
                 else SyncRecordResponse.of(report.last_sync, source.name)
             ),
+            change=None if report.change is None else SourceChangeResponse.of(report.change),
         )
 
 
 class SourceListResponse(BaseModel):
     sources: list[SourceResponse]
+
+
+class SourceFolderResponse(BaseModel):
+    """폴더 목록의 폴더 하나. `used_by`가 있는 폴더는 눌러 내려갈 수 없고, `contains_used`만 참인
+    폴더는 고를 수 없지만 눌러 내려갈 수 있다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(description="폴더 이름")
+    path: str = Field(
+        description="부모 폴더 기준의 상대 경로. 이 폴더 아래를 보려면 `path` 질의에 그대로 적는다"
+    )
+    selectable: bool = Field(
+        description="원천 폴더로 고를 수 있는가. 쓰는 원천도 품은 쓰임도 없을 때 참"
+    )
+    used_by: str | None = Field(
+        description="이 폴더나 그 위의 폴더를 원천 폴더로 쓰는 원천의 이름. 없으면 null"
+    )
+    contains_used: bool = Field(description="이 폴더 아래 어딘가를 다른 원천이 쓰는가")
+
+    @staticmethod
+    def of(entry: FolderEntry) -> "SourceFolderResponse":
+        return SourceFolderResponse(
+            name=entry.name,
+            path=entry.path,
+            selectable=entry.selectable,
+            used_by=entry.used_by,
+            contains_used=entry.contains_used,
+        )
+
+
+class SourceFolderListResponse(BaseModel):
+    """폴더 하나 아래의 하위 폴더를 이름순으로 낸 한 단계의 목록."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str = Field(description="목록을 낸 폴더의 경로. 부모 폴더 자신은 빈 글자")
+    folders: list[SourceFolderResponse]
+    truncated: bool = Field(description="폴더가 1000개를 넘어 앞의 1000개만 냈는가")
+
+    @staticmethod
+    def of(page: FolderPage) -> "SourceFolderListResponse":
+        return SourceFolderListResponse(
+            path=page.path,
+            folders=[SourceFolderResponse.of(entry) for entry in page.folders],
+            truncated=page.truncated,
+        )
 
 
 class SourceDeletionResponse(BaseModel):
@@ -189,13 +267,13 @@ class SourceDeletionResponse(BaseModel):
 
 
 class SourceRestorationResponse(BaseModel):
-    """원천 되살리기 요청의 응답(202). 문서를 되살리는 일은 뒤에서 이 작업이 한다."""
+    """원천 복구 요청의 응답(202). 문서를 복구하는 일은 뒤에서 이 작업이 한다."""
 
     model_config = ConfigDict(frozen=True)
 
-    job_id: UUID = Field(description="대기열에 넣은 원천 되살리기 작업의 식별자")
+    job_id: UUID = Field(description="대기열에 넣은 원천 복구 작업의 식별자")
     connection_check: ConnectionCheckResponse | None = Field(
-        description="가져오는 원천은 되살린 직후의 연결 확인. 밀어 넣는 원천은 null"
+        description="가져오는 원천은 복구한 직후의 연결 확인. 밀어 넣는 원천은 null"
     )
 
     @staticmethod

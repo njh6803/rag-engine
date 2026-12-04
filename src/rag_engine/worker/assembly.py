@@ -31,6 +31,7 @@ from rag_engine.adapters.parsers.runner import SubprocessParseRunner
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.adapters.postgres.notifications import JobNotificationListener
+from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
@@ -138,6 +139,8 @@ async def _assembled(
         max_upload_bytes=settings.max_upload_mb * _BYTES_PER_MB,
         deleted_retention_days=settings.deleted_retention_days,
         sync_record_retention_days=settings.sync_record_retention_days,
+        search_timings=PostgresSearchTimingStore(engine),
+        search_timing_retention_days=settings.search_timing_retention_days,
     )
     try:
         yield deps

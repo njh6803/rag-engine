@@ -219,6 +219,18 @@ class PostgresJobQueue:
             )
         )
 
+    async def fail_queued_job(self, job_id: UUID, code: ErrorCode, now: datetime) -> None:
+        await self._connection.execute(
+            sa.update(tables.jobs)
+            .where(tables.jobs.c.id == job_id, tables.jobs.c.status == JobStatus.QUEUED.value)
+            .values(
+                status=JobStatus.FAILED.value,
+                last_error_code=code.value,
+                finished_at=now,
+                leased_until=None,
+            )
+        )
+
     async def lock_queued_documents(self, document_ids: Sequence[UUID]) -> set[UUID]:
         # psycopg는 한 문장에 바인드 파라미터를 65535개까지만 받으므로 `IN` 목록을 묶음으로 나눠
         # 문장을 여러 번 보낸다. 묶음 사이의 잠금 순서는 전체 ID 순이 아니지만, 이 함수를 부르는
@@ -272,6 +284,13 @@ class PostgresJobQueue:
         )
         return bool(await self._connection.scalar(sa.select(active.exists())))
 
+    async def has_running_job(self, document_id: UUID) -> bool:
+        running = sa.select(tables.jobs.c.id).where(
+            tables.jobs.c.document_id == document_id,
+            tables.jobs.c.status == JobStatus.RUNNING.value,
+        )
+        return bool(await self._connection.scalar(sa.select(running.exists())))
+
     async def has_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> bool:
         active = sa.select(tables.jobs.c.id).where(
             tables.jobs.c.source_id == source_id,
@@ -279,6 +298,25 @@ class PostgresJobQueue:
             tables.jobs.c.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
         )
         return bool(await self._connection.scalar(sa.select(active.exists())))
+
+    async def find_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> Job | None:
+        row = (
+            (
+                await self._connection.execute(
+                    sa.select(tables.jobs)
+                    .where(
+                        tables.jobs.c.source_id == source_id,
+                        tables.jobs.c.kind.in_([kind.value for kind in kinds]),
+                        tables.jobs.c.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
+                    )
+                    .order_by(tables.jobs.c.id.desc())
+                    .limit(1)
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return None if row is None else _job(row)
 
     async def claim(self, worker_id: str, now: datetime, lease_seconds: float) -> Job | None:
         # 색인 작업이 아닌 작업을 먼저 묻는다. 대기 중인 색인 작업이 10만 건 쌓여 있을 때 프로브

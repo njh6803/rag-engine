@@ -36,19 +36,16 @@ def _record(row: sa.RowMapping) -> SyncRecord:
         skipped=row["skipped"],
         not_accepted=row["not_accepted"],
         failed=row["failed"],
+        cancel_requested_at=row["cancel_requested_at"],
+        processed=row["processed"],
     )
 
 
-def _values(record: SyncRecord) -> dict[str, object]:
-    """고칠 수 있는 칸. 식별자와 원천, 시작시킨 것, 만든 시각은 바뀌지 않는다."""
+def _counts(record: SyncRecord) -> dict[str, object]:
+    """돌고 있는 동안 5초마다 쓰는 수의 칸. 상태와 시각은 들지 않는다."""
     return {
-        "job_id": record.job_id,
-        "options": dict(record.options),
-        "status": record.status.value,
-        "failure_code": record.failure_code,
-        "started_at": record.started_at,
-        "finished_at": record.finished_at,
         "listed": record.listed,
+        "processed": record.processed,
         "added": record.added,
         "updated": record.updated,
         "deleted": record.deleted,
@@ -56,6 +53,21 @@ def _values(record: SyncRecord) -> dict[str, object]:
         "skipped": dict(record.skipped),
         "not_accepted": dict(record.not_accepted),
         "failed": dict(record.failed),
+    }
+
+
+def _values(record: SyncRecord) -> dict[str, object]:
+    """고칠 수 있는 칸. 식별자와 원천, 시작시킨 것, 만든 시각은 바뀌지 않는다. 취소 표시도 쓰지
+    않는다. 작업자가 읽어 고쳐 쓰는 사이에 닿은 취소를 지우지 않으려는 것이다(`request_cancel`만
+    쓴다)."""
+    return {
+        "job_id": record.job_id,
+        "options": dict(record.options),
+        "status": record.status.value,
+        "failure_code": record.failure_code,
+        "started_at": record.started_at,
+        "finished_at": record.finished_at,
+        **_counts(record),
     }
 
 
@@ -85,6 +97,38 @@ class PostgresSyncRecordStore:
             sa.update(tables.sync_records)
             .where(tables.sync_records.c.id == record.id)
             .values(**_values(record))
+        )
+
+    async def request_cancel(self, record_id: UUID, now: datetime) -> SyncRecord | None:
+        records = tables.sync_records
+        row = (
+            (
+                await self._connection.execute(
+                    sa.update(records)
+                    .where(
+                        records.c.id == record_id,
+                        records.c.status.in_(
+                            [SyncRecordStatus.QUEUED.value, SyncRecordStatus.RUNNING.value]
+                        ),
+                    )
+                    .values(
+                        cancel_requested_at=sa.func.coalesce(records.c.cancel_requested_at, now)
+                    )
+                    .returning(records)
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return None if row is None else _record(row)
+
+    async def write_progress(self, record: SyncRecord) -> datetime | None:
+        records = tables.sync_records
+        return await self._connection.scalar(
+            sa.update(records)
+            .where(records.c.id == record.id)
+            .values(**_counts(record))
+            .returning(records.c.cancel_requested_at)
         )
 
     async def list_for_source(

@@ -1,0 +1,672 @@
+/*
+ * 디자인 토큰 CSS(`@rag-engine/ui/theme.css`). 디자인 토큰의 값은 이 파일 한 자리에만 있다(ADR 0025·0026).
+ * 처음 값은 디자인 파일(.scratch/design-system/design/)에서 .scratch/design-system/probes/tokens/design.mjs 가 뽑은
+ * 그대로이고, 그 뒤의 원천은 이 파일이다. 색(원색 토큰, 쓰임새 대응, 주 버튼의 갈래), 밀도, 공통 크기는 재탐색 디자인
+ * 파일(`--refresh`)의 값이다. 크기의 이름은 Tailwind 의 숫자 뜻을 지키는 지금 체계(간격 `4` 가 16px, 모서리 `s`·`m`·`l`)
+ * 이고 값과 수만 디자인 파일에 맞췄다(design-refresh 명세의 "공통 크기"). 디자인을 바꾸면 Claude Design 에서 다시
+ * 내보내고 차이를 여기 옮긴다.
+ *
+ * - @theme 에는 값이 글자 그대로인 것(길이, 글자, 모서리, 굵기, 기준 폭, 움직임)을 둔다. `--*: initial` 로 Tailwind 의
+ *   기본값을 비우므로 `text-base`·`rounded` 같은 익숙한 클래스는 아무 CSS 도 만들지 않는다. 그 실수는 스토리 테스트가
+ *   잡는다(미리보기의 afterEach). `static` 이라 이 블록의 토큰은 소스가 쓰지 않아도 모두 CSS 변수로 낸다. 쓰인 것만
+ *   내자 2026-10-12 Claude Design 에 처음 올린 CSS 에 `--text-title` 같은 변수가 없었다(판정 스토리 ThemeTokensEmitted).
+ * - @theme inline 에는 테마, 모드, 밀도마다 바뀌거나 감싼 요소가 다시 정할 수 있는 CSS 변수를 읽는 것(쓰임새 22개의
+ *   색, 글꼴, 밀도를 따르는 글자 셋과 높이 둘, 떠 있는 것의 그림자)을 둔다. 쓰임새의 이름은 디자인 파일 그대로라
+ *   `bg-bg-raised`, `text-text-muted` 처럼 머리가 겹치는 클래스가 생긴다. 그림자 색(`--shadow-color`, 디자인 파일의
+ *   `shadow`)은 색 유틸리티가 없고 `shadow-float` 가 읽는다. 이 블록의 이름은 CSS 가 `var()` 로 읽지 않는 한 CSS
+ *   변수로 나오지 않는다. 디자인 에이전트가 인라인 `style` 에 쓸 것은 원천인 변수(`--body-size`, `--control-h` 등)다.
+ * - 원색 토큰(--gray-500 등)과 쓰임새 토큰(--bg 등)은 @theme 밖의 CSS 변수라 유틸리티가 없다. 원색은 테마마다(반투명
+ *   `overlay` 일곱은 테마와 무관해 뿌리에 한 번), 쓰임새는 테마나 모드를 다는 요소마다 다시 선언한다. 사용자 정의 속성의
+ *   var() 는 선언한 요소에서 풀리므로, 쓰임새를 :root 에만 두면 안쪽 요소의 data-theme 이 바꾼 원색을 다시 읽지 않는다.
+ * - 고르는 것: data-theme(테마 키), data-mode(light, dark), data-density(compact, regular)를 같은 요소에 단다. 모드가
+ *   없으면 prefers-color-scheme 을 따르고, 밀도가 없으면 화면 폭 768px 이상에서 촘촘, 미만에서 보통이며, 속성이 없는
+ *   문서와 호스트는 녹청(nokcheong)이다. shadow 안에서는 :host(…) 로 호스트를 본다. 테마는 색만 바꾼다. 테마 블록에는
+ *   원색과 그 테마가 덮는 쓰임새 대응만 있다.
+ * - 글꼴 파일은 여기 없다. 글꼴 CSS(`./fonts.css`)는 자기 문서에 선언하는 쪽만 따로 들인다. 페이지 안 번들(Vite
+ *   라이브러리 모드)이 이 파일과 함께 들이면 글꼴이 모두 data URL 로 박힌다(.scratch/design-system/probes/tokens/libmode.mjs).
+ * - 길이는 모두 px 이고 rem 이 없다(ADR 0026). 판정 스토리가 CSSOM 으로 본다.
+ * - 선언 줄 끝의 주석은 그 토큰의 쓰임 설명이다(design-reverse-sync 명세의 "토큰 설명의 자리"). 원색은 녹청 블록, 쓰임새는
+ *   라이트 대응 블록, 반투명은 뿌리 블록, 글자 크기·간격·모서리는 @theme static 의 줄에 달고, 짓기
+ *   (`web/tools/sync-design-system`)가 그 주석을 tokens.json 의 설명 칸으로 낸다. 같은 토큰을 다시 선언한 다른 블록에는
+ *   달지 않고, 설명에는 주석을 끝내는 글자와 줄바꿈을 넣지 않는다. 설명이 빈 토큰은 짓기의 시험이 빨갛게 잡는다.
+ */
+@import "tailwindcss" source(none);
+/* 패키지의 소스 전체(컴포넌트와 스토리). 컴포넌트 폴더만 두자 스토리 파일의 클래스가 CSS 를 만들지 않았다(프로브의 첫 실행). */
+@source "..";
+
+@theme static {
+  --*: initial;
+  --text-title: 24px; /* 제목 글자. 관리 화면의 관리 토큰 넣기 머리가 쓰고, 디자인 에이전트가 화면과 카드의 제목에 변수로도 쓴다 */
+  --text-title--line-height: 32px;
+  --text-title--font-weight: 600;
+  --text-small: 12px; /* 작은 글자. 입력 칸의 라벨과 도움말, 스위치의 상태 글, 진행 표시의 이름, 위젯의 도구 줄·도구 펼치기 단추·첫 안내·상태 띠, 승인 묻기의 도구·인자 라벨, 실패 알림의 실행 식별자 줄 */
+  --text-small--line-height: 16px;
+  --text-small--font-weight: 400;
+  --text-badge: 12px; /* 상태 배지의 글자 */
+  --text-badge--line-height: 16px;
+  --text-badge--font-weight: 500;
+  /* 간격은 Tailwind 의 숫자 뜻(`p-4` 가 16px)을 지킨다. 디자인 파일의 `space-5`(24px)·`space-6`(32px)이 `6`·`8` 이다. */
+  --spacing-0: 0px; /* flex 안에서 줄어들게 하는 min-w-0·min-h-0, 덮어 그리는 면의 inset-0 */
+  --spacing-1: 4px; /* 상태 배지의 아이콘과 글자, 알림의 제목과 본문, 입력 칸과 도움말 사이 */
+  --spacing-2: 8px; /* 버튼의 아이콘과 글자, 카드 안의 줄, 라벨과 입력 칸, 스위치의 글과 트랙 사이, 여러 줄 입력 칸의 안쪽 위아래 */
+  --spacing-3: 12px; /* 버튼과 입력 칸의 안쪽 좌우, 알림의 안쪽 위아래와 아이콘과 글 사이, 작은 카드(padding 3)의 안쪽 */
+  --spacing-4: 16px; /* 카드(기본)와 위젯 승인 묻기의 안쪽, 알림의 안쪽 좌우, 위젯 대화의 안쪽과 말 사이 */
+  --spacing-6: 24px; /* 위젯 첫 안내의 안쪽, 펼친 도구 목록의 들여쓰기, 도구 펼치기 단추의 최소 높이 */
+  --spacing-8: 32px; /* 관리 화면의 관리 토큰 넣기 틀의 위아래 여백. 디자인 에이전트가 배치의 넓은 여백에 변수로도 쓴다 */
+  /* 작은 조작(아이콘 버튼 `"s"`)의 높이. 보통 조작의 높이는 밀도를 따르는 `control`(아래 @theme inline)이다. */
+  --spacing-control-s: 28px;
+  --spacing-icon-xs: 14px;
+  --spacing-icon-s: 16px;
+  --spacing-icon-m: 20px;
+  /* 관리 화면의 틀. 옆 탐색의 폭, 탐색 항목의 높이, 768px 미만의 위 막대의 높이다. */
+  --spacing-nav: 256px;
+  --spacing-nav-item: 36px;
+  --spacing-top-bar: 52px;
+  /* 대화 화면 위 오른쪽에 뜨는 실행 패널의 폭(admin-login 명세 "실행 패널"). */
+  --spacing-panel: 480px;
+  /* 부품 치수. 스위치의 트랙·손잡이·안쪽 띄움, 진행 막대, 상태 배지의 높이와 안쪽 왼쪽, 마크다운 표 칸의 최소·최대 폭, 마크다운 문장 끝 번호(위첨자)의 왼쪽 틈이다. */
+  --spacing-switch-w: 40px;
+  --spacing-switch-h: 24px;
+  --spacing-switch-knob: 20px;
+  --spacing-switch-inset: 2px;
+  --spacing-progress: 4px;
+  --spacing-badge: 22px;
+  --spacing-badge-start: 6px;
+  --spacing-cell-min: 96px;
+  --spacing-cell-max: 256px;
+  --spacing-cite-start: 2px;
+  --radius-s: 4px; /* 상태 배지, 위젯 승인 묻기의 인자 칸, 위젯에서 포커스 링을 두르는 글과 도구 펼치기 단추 */
+  --radius-m: 8px; /* 버튼, 아이콘 버튼, 입력 칸, 위젯의 승인 묻기 */
+  --radius-l: 12px; /* 카드, 알림, 위젯 창, 위젯 대화에서 보낸 요청의 말풍선 */
+  --radius-full: 999px; /* 둥근 끝. 스위치의 트랙과 손잡이, 진행 막대와 그 트랙 */
+  /* 굵기는 테마가 바꾸지 않는다. 500 은 승인 묻기의 도구 이름(고정폭 500)에 쓴다. */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  /*
+   * 기준 폭. 화면 중단점 `wide:` 는 관리 화면의 틀과 밀도를 가른다. 컨테이너 기준 폭은 `@<이름>:` 변형과 `max-w-<이름>`
+   * 최대 폭에 쓰인다. `wide` 는 승인 묻기의 자리 폭이다. `split` 은 관리 화면 본문 칸의 넓은 갈래(실행 하나의 결정 자리
+   * 옆 칸, 실행 목록의 표, 설정의 테마 카드 한 줄 넷)를 가르고, 값은 결정 자리 360px·사이 24px·이벤트 칸 최소 400px 의
+   * 합이다(ADR 0026 의 2026-10-26 이력). `form` 은 관리 토큰 화면의 최대 폭이고, `content` 는 플러그인 목록·플러그인
+   * 하나·설정 화면의 본문과 실행 하나 이벤트 칸의 최대 폭이다(admin-style 명세 "패키지에 더하는 것").
+   */
+  --breakpoint-wide: 768px;
+  --container-wide: 360px;
+  --container-split: 784px;
+  --container-form: 440px;
+  --container-content: 880px;
+  --animate-spin: spin 0.8s linear infinite;
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-raised: var(--bg-raised);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-focus-ring: var(--focus-ring);
+  --color-border-control: var(--border-control);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-bg-hover: var(--bg-hover);
+  --color-bg-active: var(--bg-active);
+  --color-bg-selected: var(--bg-selected);
+  --color-text-disabled: var(--text-disabled);
+  --color-bg-disabled: var(--bg-disabled);
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --default-font-family: var(--sans);
+  --default-mono-font-family: var(--mono);
+  /*
+   * 밀도를 따르는 글자와 높이. 유틸리티가 밀도 변수를 놓인 요소에서 읽는다. 이 별칭을 패키지의 CSS 가 `var()` 로 읽지
+   * 않는다. 읽으면 별칭이 `:root, :host` 에 선언으로 나오고(design-refresh 프로브 `tailwind.mjs`) 뿌리의 밀도로 풀린
+   * 값이 물려진다(감싼 요소가 읽게 바꾸면 판정 스토리 Density·ShadowRoot 가 빨갛다, design-refresh 변이 표
+   * `density_sizes_mutations.toml`). 고정폭의 줄 높이는 표의 줄 높이다.
+   */
+  --text-body: var(--body-size);
+  --text-body--line-height: var(--body-lh);
+  --text-table: var(--table-size);
+  --text-table--line-height: var(--table-lh);
+  --text-mono: var(--mono-size);
+  --text-mono--line-height: var(--table-lh);
+  --spacing-control: var(--control-h);
+  --spacing-row: var(--row-h);
+  /*
+   * 떠 있는 것(위젯 창, 메뉴)에만 쓰는 그림자. 유틸리티는 값을 그 자리에 풀어 써 색(모드마다 다르다)을 놓인 요소에서
+   * 읽는다(판정 스토리 FloatShadow). static 에 두어도 유틸리티는 같고, 다른 것은 뿌리에 `--shadow-float` 선언이 나오는
+   * 것이다(design-refresh 프로브 `shadow.mjs`). 밀도의 별칭처럼 뿌리에 선언을 내지 않으려고 inline 에 둔다.
+   */
+  --shadow-float: 0 8px 24px var(--shadow-color), 0 1px 2px var(--shadow-color);
+}
+
+@layer theme {
+  /*
+   * 글꼴 변수는 테마와 무관해 뿌리에 한 번 둔다(ADR 0026 의 셋째 2026-10-12 이력). 값이 var() 가 아니라 안쪽 요소와
+   * 테마를 단 요소가 그대로 물려받는다. 고정폭 칸의 한글은 덮지 않고 대체 글꼴로 그린다. 유틸리티가 이 둘을 inline 으로
+   * 읽으므로, 페이지 안 위젯은 감싼 요소에서 둘을 사이트 문서에 등록한 이름으로 다시 정할 수 있다(그 코드는 web-widget).
+   */
+  :root,
+  :host {
+    --sans: "Noto Sans KR", system-ui, sans-serif;
+    --mono: "Noto Sans Mono", ui-monospace, monospace;
+  }
+  /*
+   * 밀도(design-refresh 명세의 "밀도"). 보통이 뿌리와 호스트의 기본이고, `data-density` 가 없는 문서 뿌리와 호스트는 폭
+   * 768px(`wide:` 와 같은 중단점) 이상에서 촘촘이다. 값이 var() 가 아니라 light DOM 의 안쪽 요소는 바깥의 밀도를
+   * 물려받는다. shadow 호스트는 `:host` 에 다시 선언되어 바깥의 밀도를 물려받지 않으므로, 위젯은 호스트에 보통을 단다.
+   */
+  :root,
+  :host,
+  [data-density="regular"],
+  :host([data-density="regular"]) {
+    --body-size: 15px;
+    --body-lh: 22px;
+    --table-size: 14px;
+    --table-lh: 20px;
+    --mono-size: 14px;
+    --row-h: 44px;
+    --control-h: 40px;
+  }
+  [data-density="compact"],
+  :host([data-density="compact"]) {
+    --body-size: 14px;
+    --body-lh: 20px;
+    --table-size: 13px;
+    --table-lh: 18px;
+    --mono-size: 13px;
+    --row-h: 36px;
+    --control-h: 32px;
+  }
+  /*
+   * 위 촘촘 블록과 같은 값이다. 선택자를 미디어 조건 안팎으로 나눠 한 블록에 둘 수 없어 두 벌이다. 어긋나면 사진 비교의
+   * 미디어 특성 사례(창 1280px 에서 밀도 변수 일곱을 촘촘 탐침과 맞댄다)가 빨갛다.
+   */
+  @media (width >= 768px) {
+    :root:not([data-density]),
+    :host(:not([data-density])) {
+      --body-size: 14px;
+      --body-lh: 20px;
+      --table-size: 13px;
+      --table-lh: 18px;
+      --mono-size: 13px;
+      --row-h: 36px;
+      --control-h: 32px;
+    }
+  }
+  /* 반투명 원색 `overlay`(뒤 숫자는 불투명도 %). 값이 테마마다 같아 뿌리에 한 번 두고 물려받는다. */
+  :root,
+  :host {
+    --overlay-black-4: #0000000a; /* 라이트의 bg-hover. 올림에 겹치는 바탕 */
+    --overlay-black-7: #00000012; /* 라이트의 bg-selected. 위험 버튼의 누름과 위젯 대화에서 보낸 요청의 말풍선 */
+    --overlay-black-12: #0000001f; /* 라이트의 bg-active(누름에 겹치는 바탕)와 shadow-color(떠 있는 것의 그림자) */
+    --overlay-black-40: #00000066; /* 다크의 shadow-color. 떠 있는 것의 그림자 */
+    --overlay-white-6: #ffffff0f; /* 다크의 bg-hover. 올림에 겹치는 바탕 */
+    --overlay-white-10: #ffffff1a; /* 다크의 bg-selected. 위험 버튼의 누름과 위젯 대화에서 보낸 요청의 말풍선 */
+    --overlay-white-16: #ffffff29; /* 다크의 bg-active. 누름에 겹치는 바탕 */
+  }
+  /*
+   * 원색 토큰. 테마마다 다 적는다(같은 값이어도 테마 하나를 읽으면 그 값이 다 보이게). 기본 테마의 블록이 앞이다.
+   * `:root` 와 `[data-theme="…"]` 는 특정성이 같아 뒤에 오는 블록이 이긴다.
+   */
+  :root,
+  :host,
+  [data-theme="nokcheong"],
+  :host([data-theme="nokcheong"]) {
+    --gray-0: #ffffff; /* 라이트의 bg-raised, on-accent, on-primary */
+    --gray-50: #f4f8fb; /* 라이트의 bg */
+    --gray-100: #ecf1f3; /* 다크의 text, 라이트의 bg-disabled, 녹청·쪽빛 다크의 primary */
+    --gray-200: #e1e5e8; /* 라이트의 border, 녹청·쪽빛 다크의 primary-hover */
+    --gray-300: #9b9fa1; /* 다크의 text-muted, 녹청·쪽빛 다크의 primary-active */
+    --gray-400: #898d8f; /* 모든 벌의 border-control, 라이트의 text-disabled */
+    --gray-500: #606466; /* 라이트의 text-muted */
+    --gray-600: #4f5355; /* 다크의 text-disabled */
+    --gray-700: #3d4042; /* 녹청·쪽빛 라이트의 primary-active */
+    --gray-800: #2b2e30; /* 다크의 border, bg-disabled, 녹청·쪽빛 라이트의 primary-hover */
+    --gray-850: #202325; /* 가리키는 쓰임새 토큰이 없다 */
+    --gray-900: #171a1c; /* 라이트의 text, 다크의 bg-raised, 녹청·쪽빛 라이트의 primary */
+    --gray-950: #0f1214; /* 다크의 bg, 녹청·쪽빛 다크의 on-primary */
+    --accent-50: #eefaf9; /* 가리키는 쓰임새 토큰이 없다 */
+    --accent-100: #daf3f2; /* 가리키는 쓰임새 토큰이 없다 */
+    --accent-200: #b8e5e4; /* 군청·자초 다크의 primary-active */
+    --accent-300: #89cccb; /* 군청·자초 다크의 primary-hover */
+    --accent-400: #5caeae; /* 다크의 accent, focus-ring, 군청·자초 다크의 primary */
+    --accent-500: #2d8a8a; /* 가리키는 쓰임새 토큰이 없다 */
+    --accent-600: #056868; /* 라이트의 accent, focus-ring, 군청·자초 라이트의 primary */
+    --accent-700: #005353; /* 군청·자초 라이트의 primary-hover */
+    --accent-800: #004141; /* 군청·자초 라이트의 primary-active */
+    --accent-900: #002b2b; /* 가리키는 쓰임새 토큰이 없다 */
+    --accent-950: #001b1b; /* 다크의 on-accent, 군청·자초 다크의 on-primary */
+    --danger-50: #fef4f3; /* 가리키는 쓰임새 토큰이 없다 */
+    --danger-100: #ffe6e3; /* 가리키는 쓰임새 토큰이 없다 */
+    --danger-200: #fecdc7; /* 가리키는 쓰임새 토큰이 없다 */
+    --danger-300: #ffa196; /* 가리키는 쓰임새 토큰이 없다 */
+    --danger-400: #fa695e; /* 다크의 danger */
+    --danger-500: #d33b36; /* 가리키는 쓰임새 토큰이 없다 */
+    --danger-600: #ac0311; /* 라이트의 danger */
+    --danger-700: #8b010b; /* 가리키는 쓰임새 토큰이 없다 */
+    --danger-800: #6f0006; /* 가리키는 쓰임새 토큰이 없다 */
+    --danger-900: #4b0003; /* 가리키는 쓰임새 토큰이 없다 */
+    --danger-950: #330001; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-50: #fff5ea; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-100: #fee9d1; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-200: #fad3a8; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-300: #e9b271; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-400: #cf903e; /* 다크의 warning */
+    --warning-500: #a96b00; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-600: #7f4f00; /* 라이트의 warning */
+    --warning-700: #653e00; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-800: #503000; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-900: #351e00; /* 가리키는 쓰임새 토큰이 없다 */
+    --warning-950: #231200; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-50: #edfbef; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-100: #daf5de; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-200: #b7eac0; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-300: #87d297; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-400: #5ab571; /* 다크의 success */
+    --success-500: #2a904b; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-600: #006e30; /* 라이트의 success */
+    --success-700: #005724; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-800: #01451b; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-900: #002d0f; /* 가리키는 쓰임새 토큰이 없다 */
+    --success-950: #001d07; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-50: #f2f7fe; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-100: #e2eefe; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-200: #c3ddff; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-300: #91c1ff; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-400: #5da0f5; /* 다크의 info */
+    --info-500: #337bd0; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-600: #0859ac; /* 라이트의 info */
+    --info-700: #00468c; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-800: #003670; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-900: #00234d; /* 가리키는 쓰임새 토큰이 없다 */
+    --info-950: #001535; /* 가리키는 쓰임새 토큰이 없다 */
+  }
+  [data-theme="guncheong"],
+  :host([data-theme="guncheong"]) {
+    --gray-0: #ffffff;
+    --gray-50: #f7f7f7;
+    --gray-100: #f0f0f0;
+    --gray-200: #e4e4e4;
+    --gray-300: #9e9e9e;
+    --gray-400: #8c8c8c;
+    --gray-500: #636363;
+    --gray-600: #525252;
+    --gray-700: #404040;
+    --gray-800: #2e2e2e;
+    --gray-850: #232323;
+    --gray-900: #191919;
+    --gray-950: #121212;
+    --accent-50: #f4f7fe;
+    --accent-100: #e5edff;
+    --accent-200: #ccdafe;
+    --accent-300: #a2bcff;
+    --accent-400: #7598ff;
+    --accent-500: #496cef;
+    --accent-600: #2d49c9;
+    --accent-700: #1f34ac;
+    --accent-800: #16258e;
+    --accent-900: #0b1366;
+    --accent-950: #05064b;
+    --danger-50: #fef4f3;
+    --danger-100: #ffe6e3;
+    --danger-200: #fecdc7;
+    --danger-300: #ffa196;
+    --danger-400: #fa695e;
+    --danger-500: #d33b36;
+    --danger-600: #ac0311;
+    --danger-700: #8b010b;
+    --danger-800: #6f0006;
+    --danger-900: #4b0003;
+    --danger-950: #330001;
+    --warning-50: #fff5ea;
+    --warning-100: #fee9d1;
+    --warning-200: #fad3a8;
+    --warning-300: #e9b271;
+    --warning-400: #cf903e;
+    --warning-500: #a96b00;
+    --warning-600: #7f4f00;
+    --warning-700: #653e00;
+    --warning-800: #503000;
+    --warning-900: #351e00;
+    --warning-950: #231200;
+    --success-50: #edfbef;
+    --success-100: #daf5de;
+    --success-200: #b7eac0;
+    --success-300: #87d297;
+    --success-400: #5ab571;
+    --success-500: #2a904b;
+    --success-600: #006e30;
+    --success-700: #005724;
+    --success-800: #01451b;
+    --success-900: #002d0f;
+    --success-950: #001d07;
+    --info-50: #ecf9fe;
+    --info-100: #d8f2fb;
+    --info-200: #b3e4f4;
+    --info-300: #81cae1;
+    --info-400: #51acc7;
+    --info-500: #1988a3;
+    --info-600: #00657c;
+    --info-700: #005063;
+    --info-800: #023f4e;
+    --info-900: #002934;
+    --info-950: #001a22;
+  }
+  [data-theme="jacho"],
+  :host([data-theme="jacho"]) {
+    --gray-0: #ffffff;
+    --gray-50: #f7f7f7;
+    --gray-100: #f0f0f0;
+    --gray-200: #e4e4e4;
+    --gray-300: #9e9e9e;
+    --gray-400: #8c8c8c;
+    --gray-500: #636363;
+    --gray-600: #525252;
+    --gray-700: #404040;
+    --gray-800: #2e2e2e;
+    --gray-850: #232323;
+    --gray-900: #191919;
+    --gray-950: #121212;
+    --accent-50: #fcf3ff;
+    --accent-100: #f8e5fe;
+    --accent-200: #f2cafe;
+    --accent-300: #e2a1f6;
+    --accent-400: #c77bdf;
+    --accent-500: #a353ba;
+    --accent-600: #803197;
+    --accent-700: #6a1d7e;
+    --accent-800: #551167;
+    --accent-900: #3a0448;
+    --accent-950: #270032;
+    --danger-50: #fef4f3;
+    --danger-100: #ffe6e3;
+    --danger-200: #fecdc7;
+    --danger-300: #ffa196;
+    --danger-400: #fa695e;
+    --danger-500: #d33b36;
+    --danger-600: #ac0311;
+    --danger-700: #8b010b;
+    --danger-800: #6f0006;
+    --danger-900: #4b0003;
+    --danger-950: #330001;
+    --warning-50: #fff5ea;
+    --warning-100: #fee9d1;
+    --warning-200: #fad3a8;
+    --warning-300: #e9b271;
+    --warning-400: #cf903e;
+    --warning-500: #a96b00;
+    --warning-600: #7f4f00;
+    --warning-700: #653e00;
+    --warning-800: #503000;
+    --warning-900: #351e00;
+    --warning-950: #231200;
+    --success-50: #edfbef;
+    --success-100: #daf5de;
+    --success-200: #b7eac0;
+    --success-300: #87d297;
+    --success-400: #5ab571;
+    --success-500: #2a904b;
+    --success-600: #006e30;
+    --success-700: #005724;
+    --success-800: #01451b;
+    --success-900: #002d0f;
+    --success-950: #001d07;
+    --info-50: #f2f7fe;
+    --info-100: #e0efff;
+    --info-200: #c0defe;
+    --info-300: #89c3fe;
+    --info-400: #51a3f3;
+    --info-500: #1f7dcf;
+    --info-600: #025da1;
+    --info-700: #014981;
+    --info-800: #003968;
+    --info-900: #002546;
+    --info-950: #001730;
+  }
+  [data-theme="jjokbit"],
+  :host([data-theme="jjokbit"]) {
+    --gray-0: #ffffff;
+    --gray-50: #faf7f3;
+    --gray-100: #f2f0ec;
+    --gray-200: #e7e4e0;
+    --gray-300: #a19e9a;
+    --gray-400: #8e8c88;
+    --gray-500: #65635f;
+    --gray-600: #54524f;
+    --gray-700: #423f3c;
+    --gray-800: #302d2b;
+    --gray-850: #252220;
+    --gray-900: #1b1916;
+    --gray-950: #13110f;
+    --accent-50: #f1f7ff;
+    --accent-100: #e0efff;
+    --accent-200: #c2defe;
+    --accent-300: #8dc2fe;
+    --accent-400: #62a2e9;
+    --accent-500: #397dc4;
+    --accent-600: #125ca1;
+    --accent-700: #004885;
+    --accent-800: #00386b;
+    --accent-900: #002448;
+    --accent-950: #001632;
+    --danger-50: #fef4f3;
+    --danger-100: #ffe6e3;
+    --danger-200: #fecdc7;
+    --danger-300: #ffa196;
+    --danger-400: #fa695e;
+    --danger-500: #d33b36;
+    --danger-600: #ac0311;
+    --danger-700: #8b010b;
+    --danger-800: #6f0006;
+    --danger-900: #4b0003;
+    --danger-950: #330001;
+    --warning-50: #fff5ea;
+    --warning-100: #fee9d1;
+    --warning-200: #fad3a8;
+    --warning-300: #e9b271;
+    --warning-400: #cf903e;
+    --warning-500: #a96b00;
+    --warning-600: #7f4f00;
+    --warning-700: #653e00;
+    --warning-800: #503000;
+    --warning-900: #351e00;
+    --warning-950: #231200;
+    --success-50: #edfbef;
+    --success-100: #daf5de;
+    --success-200: #b7eac0;
+    --success-300: #87d297;
+    --success-400: #5ab571;
+    --success-500: #2a904b;
+    --success-600: #006e30;
+    --success-700: #005724;
+    --success-800: #01451b;
+    --success-900: #002d0f;
+    --success-950: #001d07;
+    --info-50: #ecf9fe;
+    --info-100: #d8f2fb;
+    --info-200: #b3e4f4;
+    --info-300: #81cae1;
+    --info-400: #51acc7;
+    --info-500: #1988a3;
+    --info-600: #00657c;
+    --info-700: #005063;
+    --info-800: #023f4e;
+    --info-900: #002934;
+    --info-950: #001a22;
+  }
+  /*
+   * 쓰임새 대응(design-refresh 명세의 "색 — 쓰임새 토큰"). 주 버튼(`primary` 묶음)은 기본 테마(녹청)의 먹색 갈래이고,
+   * 강조색 갈래의 테마는 아래에서 덮는다. 나머지 열아홉은 네 테마가 같다.
+   */
+  :root,
+  :host,
+  [data-theme],
+  [data-mode] {
+    color-scheme: light;
+    --bg: var(--gray-50); /* 문서와 위젯 호스트(html, :host)의 바탕, 승인 묻기의 인자 칸 */
+    --bg-raised: var(--gray-0); /* 올라온 면. 카드, 알림, 위젯 창, 입력 칸, 꺼진 스위치의 손잡이 */
+    --text: var(--gray-900); /* 기본 글자. 카드, 알림, 위젯 창, 보조 버튼, 입력 칸과 라벨 */
+    --text-muted: var(--gray-500); /* 흐린 글자. 알림 본문, 도움말, 자리 글자, 상태 글, 진행 표시 */
+    --border: var(--gray-200); /* 테두리와 구분선. 카드, 알림, 배지, 보조·위험 버튼, 위젯 창 */
+    --accent: var(--accent-600); /* 강조색. 켠 스위치의 트랙 */
+    --on-accent: var(--gray-0); /* accent 위의 것. 켠 스위치의 손잡이 */
+    --danger: var(--danger-600); /* 실패와 위험. 위험 버튼, 실패 배지와 알림, 입력 칸의 오류 */
+    --warning: var(--warning-600); /* 경고. 일시정지 배지, 경고 알림의 아이콘 */
+    --success: var(--success-600); /* 성공. 끝남 배지, 위젯의 성공한 도구 아이콘 */
+    --info: var(--info-600); /* 정보. 정보 알림의 아이콘 */
+    --focus-ring: var(--accent-600); /* 키보드 포커스 링(focus-visible). 조작 요소와 입력 칸 */
+    --border-control: var(--gray-400); /* 조작 요소의 테두리. 입력 칸, 꺼진 스위치의 트랙 */
+    --primary: var(--gray-900); /* 주 버튼과 주 아이콘 버튼의 바탕 */
+    --on-primary: var(--gray-0); /* 주 버튼과 주 아이콘 버튼의 글자와 아이콘 */
+    --primary-hover: var(--gray-800); /* 주 버튼과 주 아이콘 버튼을 올렸을 때의 바탕 */
+    --primary-active: var(--gray-700); /* 주 버튼과 주 아이콘 버튼을 눌렀을 때의 바탕 */
+    --bg-hover: var(--overlay-black-4); /* 보조·위험 버튼과 보조·투명 아이콘 버튼의 올림 */
+    --bg-active: var(--overlay-black-12); /* 보조·투명 버튼의 누름, 스위치 올림, 진행 막대의 트랙 */
+    --bg-selected: var(--overlay-black-7); /* 위험 버튼의 누름, 위젯에서 보낸 요청의 말풍선 */
+    --text-disabled: var(--gray-400); /* 쓸 수 없는 것의 글자와 아이콘. 버튼, 입력 칸, 스위치 */
+    --bg-disabled: var(--gray-100); /* 쓸 수 없는 것의 바탕. 버튼, 입력 칸, 스위치의 트랙 */
+    --shadow-color: var(--overlay-black-12); /* 떠 있는 위젯 창의 그림자 색(shadow-float) */
+  }
+  [data-mode="dark"],
+  :host([data-mode="dark"]) {
+    color-scheme: dark;
+    --bg: var(--gray-950);
+    --bg-raised: var(--gray-900);
+    --text: var(--gray-100);
+    --text-muted: var(--gray-300);
+    --border: var(--gray-800);
+    --accent: var(--accent-400);
+    --on-accent: var(--accent-950);
+    --danger: var(--danger-400);
+    --warning: var(--warning-400);
+    --success: var(--success-400);
+    --info: var(--info-400);
+    --focus-ring: var(--accent-400);
+    --border-control: var(--gray-400);
+    --primary: var(--gray-100);
+    --on-primary: var(--gray-950);
+    --primary-hover: var(--gray-200);
+    --primary-active: var(--gray-300);
+    --bg-hover: var(--overlay-white-6);
+    --bg-active: var(--overlay-white-16);
+    --bg-selected: var(--overlay-white-10);
+    --text-disabled: var(--gray-600);
+    --bg-disabled: var(--gray-800);
+    --shadow-color: var(--overlay-black-40);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-mode]),
+    :host(:not([data-mode])),
+    [data-theme]:not([data-mode]) {
+      color-scheme: dark;
+      --bg: var(--gray-950);
+      --bg-raised: var(--gray-900);
+      --text: var(--gray-100);
+      --text-muted: var(--gray-300);
+      --border: var(--gray-800);
+      --accent: var(--accent-400);
+      --on-accent: var(--accent-950);
+      --danger: var(--danger-400);
+      --warning: var(--warning-400);
+      --success: var(--success-400);
+      --info: var(--info-400);
+      --focus-ring: var(--accent-400);
+      --border-control: var(--gray-400);
+      --primary: var(--gray-100);
+      --on-primary: var(--gray-950);
+      --primary-hover: var(--gray-200);
+      --primary-active: var(--gray-300);
+      --bg-hover: var(--overlay-white-6);
+      --bg-active: var(--overlay-white-16);
+      --bg-selected: var(--overlay-white-10);
+      --text-disabled: var(--gray-600);
+      --bg-disabled: var(--gray-800);
+      --shadow-color: var(--overlay-black-40);
+    }
+  }
+  /*
+   * 주 버튼이 강조색인 테마(군청, 자초). 테마와 모드를 함께 든 선택자라 위의 대응보다 특정성이 높거나, 같으면 뒤에 와서
+   * 이긴다. 라이트의 `on-primary` 는 먹색 갈래와 같은 `gray-0` 이라 덮지 않는다.
+   */
+  [data-theme="guncheong"][data-mode="light"],
+  [data-theme="jacho"][data-mode="light"],
+  :host([data-theme="guncheong"][data-mode="light"]),
+  :host([data-theme="jacho"][data-mode="light"]) {
+    --primary: var(--accent-600);
+    --primary-hover: var(--accent-700);
+    --primary-active: var(--accent-800);
+  }
+  @media (prefers-color-scheme: light) {
+    [data-theme="guncheong"]:not([data-mode]),
+    [data-theme="jacho"]:not([data-mode]),
+    :host([data-theme="guncheong"]:not([data-mode])),
+    :host([data-theme="jacho"]:not([data-mode])) {
+      --primary: var(--accent-600);
+      --primary-hover: var(--accent-700);
+      --primary-active: var(--accent-800);
+    }
+  }
+  [data-theme="guncheong"][data-mode="dark"],
+  [data-theme="jacho"][data-mode="dark"],
+  :host([data-theme="guncheong"][data-mode="dark"]),
+  :host([data-theme="jacho"][data-mode="dark"]) {
+    --primary: var(--accent-400);
+    --on-primary: var(--accent-950);
+    --primary-hover: var(--accent-300);
+    --primary-active: var(--accent-200);
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-theme="guncheong"]:not([data-mode]),
+    [data-theme="jacho"]:not([data-mode]),
+    :host([data-theme="guncheong"]:not([data-mode])),
+    :host([data-theme="jacho"]:not([data-mode])) {
+      --primary: var(--accent-400);
+      --on-primary: var(--accent-950);
+      --primary-hover: var(--accent-300);
+      --primary-active: var(--accent-200);
+    }
+  }
+}
+
+@layer base {
+  html,
+  :host {
+    background-color: var(--bg);
+    color: var(--text);
+  }
+  /*
+   * 감싼 요소(`data-ui-root`). shadow root 안에서 우리 그림을 감싸는 요소이고 상속 속성을 우리 값으로 다시 정한다.
+   * 사이트의 `* { … }` 나 호스트 태그 선택자는 :host 의 보통 선언을 이기지만 shadow 안의 요소에는 닿지 않는다
+   * (ADR 0026, ADR 0024 의 Shadow DOM 격리). 판정 스토리의 shadow 표본이 사이트를 흉내 낸 `*` 규칙을 둔 채 잰다.
+   * 글자 크기는 별칭(`--text-body`)이 아니라 밀도 변수를 읽는다(위 @theme inline 의 밀도 주석).
+   */
+  [data-ui-root] {
+    color: var(--text);
+    font-family: var(--sans);
+    font-feature-settings: normal;
+    font-size: var(--body-size);
+    font-style: normal;
+    font-variation-settings: normal;
+    font-weight: var(--font-weight-regular);
+    letter-spacing: normal;
+    line-height: var(--body-lh);
+    text-align: start;
+    text-indent: 0;
+    text-transform: none;
+    white-space: normal;
+    word-spacing: normal;
+  }
+}

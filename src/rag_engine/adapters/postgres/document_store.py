@@ -22,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
+from rag_engine.adapters.postgres.overall_status import of_deleted_source, overall_status_condition
 from rag_engine.domain.entities import (
     Block,
     BlockKind,
@@ -229,33 +230,59 @@ class PostgresDocumentStore:
         )
         return list(rows)
 
-    async def list_documents(self, query: DocumentQuery) -> list[Document]:
+    @staticmethod
+    def _query_conditions(query: DocumentQuery) -> list[sa.ColumnElement[bool]]:
+        """`limit`과 `after`를 뺀, 목록과 전체 수가 함께 쓰는 조건. 지움 표시가 선 원천의 문서는
+        문서 행이 아직 그대로여도 지워진 문서로 읽힌다."""
         documents = tables.documents
-        statement = sa.select(documents).order_by(documents.c.id.desc()).limit(query.limit)
-        # 지움 표시가 선 원천의 문서는 문서 행이 아직 그대로여도 지워진 문서로 읽힌다.
-        of_deleted_source = sa.exists().where(
-            tables.sources.c.id == documents.c.source_id, tables.sources.c.deleted_at.is_not(None)
-        )
+        conditions: list[sa.ColumnElement[bool]] = []
         if query.state is DocumentState.DELETED:
-            statement = statement.where(
-                sa.or_(documents.c.deleted_at.is_not(None), of_deleted_source)
-            )
+            conditions.append(sa.or_(documents.c.deleted_at.is_not(None), of_deleted_source()))
         elif query.state is not None:
-            statement = statement.where(
+            conditions += [
                 documents.c.deleted_at.is_(None),
-                ~of_deleted_source,
+                ~of_deleted_source(),
                 documents.c.status == query.state.value,
+            ]
+        if query.overall_statuses:
+            conditions.append(
+                sa.or_(*(overall_status_condition(status) for status in query.overall_statuses))
+            )
+        if query.text is not None:
+            conditions.append(
+                sa.or_(
+                    documents.c.title.icontains(query.text, autoescape=True),
+                    documents.c.key.icontains(query.text, autoescape=True),
+                )
             )
         if query.group_id is not None:
-            statement = statement.where(documents.c.group_id == query.group_id)
+            conditions.append(documents.c.group_id == query.group_id)
         if query.source_id is not None:
-            statement = statement.where(documents.c.source_id == query.source_id)
+            conditions.append(documents.c.source_id == query.source_id)
         if query.key is not None:
-            statement = statement.where(documents.c.key == query.key)
+            conditions.append(documents.c.key == query.key)
+        return conditions
+
+    async def list_documents(self, query: DocumentQuery) -> list[Document]:
+        documents = tables.documents
+        statement = (
+            sa.select(documents)
+            .where(*self._query_conditions(query))
+            .order_by(documents.c.id.desc())
+            .limit(query.limit)
+        )
         if query.after is not None:
             statement = statement.where(documents.c.id < query.after)
         rows = (await self._connection.execute(statement)).mappings().all()
         return [_document(row) for row in rows]
+
+    async def count_documents(self, query: DocumentQuery) -> int:
+        count = await self._connection.scalar(
+            sa.select(sa.func.count())
+            .select_from(tables.documents)
+            .where(*self._query_conditions(query))
+        )
+        return 0 if count is None else count
 
     async def list_undeleted_ids_of_source(self, source_id: UUID, limit: int) -> list[UUID]:
         documents = tables.documents
@@ -349,6 +376,17 @@ class PostgresDocumentStore:
             sa.or_(documents.c.deleted_at.is_(None), documents.c.deleted_with_source.is_(True)),
         )
         return bool(await self._connection.scalar(sa.select(sa.exists().where(held))))
+
+    async def count_deleted_with_source(self, source_id: UUID) -> int:
+        documents = tables.documents
+        count = await self._connection.scalar(
+            sa.select(sa.func.count()).where(
+                documents.c.source_id == source_id,
+                documents.c.purged_at.is_(None),
+                documents.c.deleted_with_source.is_(True),
+            )
+        )
+        return 0 if count is None else count
 
     async def has_documents_deleted_with_source(self, source_id: UUID) -> bool:
         documents = tables.documents

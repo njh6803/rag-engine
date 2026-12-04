@@ -1,21 +1,25 @@
 """HTTP 표면을 짓는다. REST 와 MCP 를 한 FastAPI 앱이 연다(ADR 0005).
 
-`create_app`이 설정 객체를 받아 엔진, 작업 단위, 어댑터를 만들고 REST 경로와 MCP 하위 앱을 붙인다.
-앱 바깥에 순수 ASGI 미들웨어 둘(요청 문맥, 인증)을 씌운다(명세 "층, 패키지, 조립", ADR 0014).
+`assemble_app`이 설정 객체를 받아 엔진, 작업 단위, 어댑터를 만들고 REST 경로와 MCP 하위 앱을 붙인다.
+`create_app`이 그 앱 바깥에 순수 ASGI 미들웨어 둘(요청 문맥, 인증)을 씌운다(명세 "층, 패키지, 조립",
+ADR 0014). 계약 파일을 내보내는 쪽(`server.contract`)은 미들웨어 없이 `assemble_app`만 쓴다.
 """
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
+from starlette.routing import BaseRoute
 from starlette.types import ASGIApp
 
 from rag_engine.adapters.blob_store import LocalBlobStore
@@ -23,29 +27,48 @@ from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
+from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
+from rag_engine.adapters.password_hasher import Argon2PasswordHasher
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
+from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
+from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
-from rag_engine.app.search import SearchDeps
+from rag_engine.app.search import SearchDeps, settle_timing_writes
+from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_reader
+from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
-from rag_engine.domain.ports import ConnectorRegistry
+from rag_engine.domain.ports import (
+    ConnectorRegistry,
+    PasswordHasher,
+    SearchTimingStore,
+    TokenStore,
+)
+from rag_engine.server.account_api import build_account_router
 from rag_engine.server.admin_api import build_admin_query_router
+from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
+from rag_engine.server.admin_search_api import build_admin_search_router
 from rag_engine.server.admin_source_api import build_admin_source_router
 from rag_engine.server.auth import AuthMiddleware
+from rag_engine.server.auth_api import build_auth_router
 from rag_engine.server.ingest_api import build_ingest_router
+from rag_engine.server.login_runtime import LoginRuntime
+from rag_engine.server.openapi_problems import install_problem_contract
+from rag_engine.server.permissions import check_permission
 from rag_engine.server.problem_response import problem_response, validation_response
 from rag_engine.server.problems import ValidationIssue, validation_issue_of
 from rag_engine.server.read_tools import register_read_tools
 from rag_engine.server.request_context import RequestContextMiddleware, request_id_of
 from rag_engine.server.search_tool import register_search_tool
+from rag_engine.server.signing_key_cache import DEFAULT_RELOAD_TIMEOUT_SECONDS, SigningKeyCache
 from rag_engine.server.token_api import build_token_router
 
 logger = logging.getLogger(__name__)
@@ -77,13 +100,24 @@ def _install_error_handlers(app: FastAPI) -> None:
 
     async def on_invalid_input(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, InvalidInput)
-        # 유스케이스는 입력 칸의 이름만 알고, 이 API에서 입력은 모두 요청 본문이다.
+        # 유스케이스는 입력 칸의 이름만 알고, 이 처리기는 그 칸을 요청 본문의 것으로 낸다. 질의 칸의
+        # 모양 오류는 그 경로가 `RequestValidationError`(위치 `query`)로 바꿔 올린다.
         issue = ValidationIssue(loc=["body", *error.loc], type=error.kind, msg=str(error))
         return validation_response(request_id_of(request.scope), [issue])
 
     async def on_request_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestError)
-        return problem_response(error.code, request_id_of(request.scope), detail=str(error))
+        # 401에는 미들웨어의 401처럼 `WWW-Authenticate`를 싣는다. 글 없이 올린 오류는 `detail`이
+        # 없다.
+        challenge = (
+            {"WWW-Authenticate": "Bearer"} if error.code is ErrorCode.UNAUTHENTICATED else None
+        )
+        return problem_response(
+            error.code,
+            request_id_of(request.scope),
+            detail=str(error) or None,
+            headers=challenge,
+        )
 
     async def on_unhandled(request: Request, _error: Exception) -> JSONResponse:
         # 원인 예외는 요청 문맥 미들웨어가 타입과 프레임만 로그에 남긴다. 응답에는 싣지 않는다.
@@ -104,16 +138,73 @@ async def _warm_up_kiwi() -> None:
         log_event(logger, "kiwi_warmup_failed", level=logging.ERROR, exception=error)
 
 
+@dataclass(frozen=True)
+class RestAssembly:
+    """FastAPI 앱과 그 바깥에 씌울 미들웨어가 쓰는 것이다. 계약 파일은 `app`만 쓴다."""
+
+    app: FastAPI
+    token_store: TokenStore
+    login: LoginRuntime
+    routes: Sequence[BaseRoute]
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def create_app(
-    settings: Settings, *, connector_registry: ConnectorRegistry | None = None
+    settings: Settings,
+    *,
+    connector_registry: ConnectorRegistry | None = None,
+    clock: Callable[[], datetime] | None = None,
+    hasher: PasswordHasher | None = None,
+    signing_key_reader: SigningKeyReader | None = None,
+    signing_key_reload_timeout: float | None = None,
+    search_timing_store: SearchTimingStore | None = None,
 ) -> ASGIApp:
-    """`connector_registry`는 시험이 가짜 커넥터와 짧은 한도를 넣는 자리다. 주지 않으면
-    entry point로 커넥터를 찾는 레지스트리를 만든다."""
+    """시험이 바꿔 끼우는 자리는 여섯이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
+    잠금과 유지 시간과 서명 키를 다시 읽는 간격을 움직이는 시계, `hasher`는 견줌에서 멈추거나 부른
+    횟수를 세는 가짜 해셔, `signing_key_reader`는 서명 키를 다시 읽는 일을 붙잡거나 실패시키는 가짜,
+    `signing_key_reload_timeout`은 그 읽기를 기다리는 한도(초), `search_timing_store`는 쓰지 못하는
+    가짜 저장이다. 주지 않으면 entry point로 커넥터를 찾는 레지스트리, 현재 시각(UTC), Argon2id,
+    저장된 키를 읽는 읽기, 5초, PostgreSQL의 검색 시간 표를 쓴다."""
+    assembly = assemble_app(
+        settings,
+        connector_registry=connector_registry,
+        clock=clock,
+        hasher=hasher,
+        signing_key_reader=signing_key_reader,
+        signing_key_reload_timeout=signing_key_reload_timeout,
+        search_timing_store=search_timing_store,
+    )
+    return RequestContextMiddleware(
+        AuthMiddleware(assembly.app, assembly.token_store, assembly.login), assembly.routes
+    )
+
+
+def assemble_app(
+    settings: Settings,
+    *,
+    connector_registry: ConnectorRegistry | None = None,
+    clock: Callable[[], datetime] | None = None,
+    hasher: PasswordHasher | None = None,
+    signing_key_reader: SigningKeyReader | None = None,
+    signing_key_reload_timeout: float | None = None,
+    search_timing_store: SearchTimingStore | None = None,
+) -> RestAssembly:
+    """엔진과 어댑터를 만들고 FastAPI 앱에 REST 경로와 MCP 하위 앱을 붙인다. 미들웨어는 씌우지
+    않는다. 엔진은 연결을 늦게 열어서, 데이터베이스가 없어도 계약 파일을 내보낼 수 있다."""
     # MCPServer를 만들기 전에 부른다. 로거를 되찾는 일이라 나중에 만든 핸들러가 앞서지 못하게 한다.
     configure_logging(settings.log_format)
     engine = create_engine(settings.database_url)
     unit_of_work = PostgresUnitOfWork(engine)
     token_store = PostgresTokenStore(engine)
+    timing_store = (
+        search_timing_store
+        if search_timing_store is not None
+        else PostgresSearchTimingStore(engine)
+    )
+    login_clock = clock if clock is not None else _utc_now
 
     def tei_client(endpoint: str) -> httpx.AsyncClient:
         return httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds)
@@ -122,19 +213,18 @@ def create_app(
     rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
     release = release_number()
     mcp = MCPServer(name="rag-engine", version=release)
-    register_search_tool(
-        mcp,
-        SearchDeps(
-            unit_of_work=unit_of_work,
-            embedder_for=embedders,
-            reranker_for=rerankers,
-            tokenize_keywords=tokenize_keywords,
-            candidates=settings.search_candidates,
-            max_top_k=settings.search_max_top_k,
-            timeout_seconds=settings.search_timeout_seconds,
-        ),
-        default_top_k=settings.search_default_top_k,
+    search_deps = SearchDeps(
+        unit_of_work=unit_of_work,
+        embedder_for=embedders,
+        reranker_for=rerankers,
+        tokenize_keywords=tokenize_keywords,
+        candidates=settings.search_candidates,
+        max_top_k=settings.search_max_top_k,
+        timeout_seconds=settings.search_timeout_seconds,
+        timing_store=timing_store,
+        now=login_clock,
     )
+    register_search_tool(mcp, search_deps, default_top_k=settings.search_default_top_k)
     register_read_tools(mcp, unit_of_work, max_text_chars=settings.document_text_max_chars)
     mcp_app = mcp.streamable_http_app(
         stateless_http=settings.mcp_stateless,
@@ -144,63 +234,120 @@ def create_app(
         ),
     )
 
+    login_runtime = LoginRuntime(
+        unit_of_work=unit_of_work,
+        hasher=hasher if hasher is not None else Argon2PasswordHasher(),
+        codec=PyJwtLoginTokenCodec(),
+        clock=login_clock,
+        signing_keys=SigningKeyCache(
+            signing_key_reader
+            if signing_key_reader is not None
+            else stored_signing_key_reader(unit_of_work),
+            login_clock,
+            reload_timeout=(
+                signing_key_reload_timeout
+                if signing_key_reload_timeout is not None
+                else DEFAULT_RELOAD_TIMEOUT_SECONDS
+            ),
+        ),
+        policy=LoginPolicy(
+            token_lifetime=timedelta(minutes=settings.login_token_minutes),
+            idle=timedelta(minutes=settings.login_idle_minutes),
+            total=timedelta(minutes=settings.login_total_minutes),
+        ),
+    )
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         # 마운트한 하위 앱의 lifespan 은 돌지 않아 여기서 세션 관리자를 돌린다(ADR 0005). Kiwi 모델
-        # 적재(약 1초)는 기동을 막지 않게 스레드에서 미리 한다. 첫 검색이 그 값을 쓴다.
-        warmup = asyncio.create_task(_warm_up_kiwi())
+        # 적재(약 1초)는 기동을 막지 않게 스레드에서 미리 한다. 첫 검색이 그 값을 쓴다. 로그인의
+        # 부품(해시 전용 스레드, 가짜 해시, 서명 키의 첫 읽기)도 여기서 만들고 내릴 때 닫는다.
         try:
-            async with mcp.session_manager.run():
-                yield
-        finally:
-            # 종료가 취소로 오면 `await warmup`이 끊기므로 정리는 안쪽 `finally`에 둔다.
             try:
-                await warmup
-            finally:
+                await login_runtime.start()
+                warmup = asyncio.create_task(_warm_up_kiwi())
                 try:
+                    async with mcp.session_manager.run():
+                        yield
+                finally:
+                    await warmup
+            finally:
+                # 종료가 취소로 오거나 서명 키가 없어 `start`가 실패해도 아래 정리가 돈다.
+                try:
+                    # 끝나지 않은 검색 시간 쓰기를 엔진을 닫기 전에 기다린다(쓰기마다 한도가 있다).
+                    await settle_timing_writes()
                     await embedders.aclose()
                 finally:
                     try:
                         await rerankers.aclose()
                     finally:
                         await engine.dispose()
+        finally:
+            login_runtime.close()
 
     app = FastAPI(title="rag-engine", version=release, lifespan=lifespan)
     _install_error_handlers(app)
-    app.add_api_route("/health", health, methods=["GET"])
+    install_problem_contract(app)
+    app.add_api_route("/health", health, methods=["GET"], operation_id="get_health")
     token_router = build_token_router(token_store, unit_of_work)
-    ingest_router = build_ingest_router(
-        unit_of_work, LocalBlobStore(settings.data_dir), settings.max_upload_mb * _BYTES_PER_MB
-    )
+    blob_store = LocalBlobStore(settings.data_dir)
+    max_upload_bytes = settings.max_upload_mb * _BYTES_PER_MB
+    ingest_router = build_ingest_router(unit_of_work, blob_store, max_upload_bytes)
     admin_query_router = build_admin_query_router(unit_of_work)
     knowledge_base_router = build_admin_knowledge_base_router(
         unit_of_work, PostgresIndexMaintenance(engine), compute_index_elements
     )
-    app.include_router(token_router)
+    auth_router = build_auth_router(
+        login_runtime, unit_of_work, max_upload_mb=settings.max_upload_mb
+    )
+    account_router = build_account_router(login_runtime)
+    # 모든 라우터에 권한 표 검사를 건다. 경로를 찾은 뒤 라우터의 의존성 하나가 표를 본다.
+    guard = [Depends(check_permission)]
+    app.include_router(token_router, dependencies=guard)
+    app.include_router(auth_router, dependencies=guard)
+    app.include_router(account_router, dependencies=guard)
+    registry = (
+        connector_registry if connector_registry is not None else EntryPointConnectorRegistry()
+    )
     pull_sources = PullSources(
-        unit_of_work,
-        connector_registry if connector_registry is not None else EntryPointConnectorRegistry(),
-        CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone)),
+        unit_of_work, registry, CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone))
     )
     admin_source_router = build_admin_source_router(
-        unit_of_work, pull_sources, settings.deleted_retention_days
+        unit_of_work,
+        pull_sources,
+        SourceFolders(unit_of_work, registry),
+        settings.deleted_retention_days,
     )
-    admin_document_router = build_admin_document_router(unit_of_work)
-    app.include_router(admin_query_router)
-    app.include_router(admin_document_router)
-    app.include_router(admin_source_router)
-    app.include_router(knowledge_base_router)
-    app.include_router(ingest_router)
+    admin_document_router = build_admin_document_router(
+        unit_of_work, blob_store, registry, max_upload_bytes
+    )
+    admin_dashboard_router = build_admin_dashboard_router(unit_of_work, timing_store, login_clock)
+    app.include_router(admin_query_router, dependencies=guard)
+    admin_search_router = build_admin_search_router(
+        search_deps, default_top_k=settings.search_default_top_k
+    )
+    app.include_router(admin_dashboard_router, dependencies=guard)
+    app.include_router(admin_search_router, dependencies=guard)
+    app.include_router(admin_document_router, dependencies=guard)
+    app.include_router(admin_source_router, dependencies=guard)
+    app.include_router(knowledge_base_router, dependencies=guard)
+    app.include_router(ingest_router, dependencies=guard)
     # 하위 앱은 자기 안에 `/mcp` 경로를 둔다. "/" 마운트는 모든 경로를 받으므로 REST 경로 뒤에 둔다.
     app.mount("/", mcp_app)
     # FastAPI는 포함한 라우터를 `app.routes`에 평평하게 펼치지 않는다. 경로 템플릿을 로그에 남기려면
     # 라우터가 가진 접두사 포함 경로를 따로 넘겨야 한다.
-    return RequestContextMiddleware(
-        AuthMiddleware(app, token_store),
-        [
+    return RestAssembly(
+        app=app,
+        token_store=token_store,
+        login=login_runtime,
+        routes=[
             *app.routes,
             *token_router.routes,
+            *auth_router.routes,
+            *account_router.routes,
             *admin_query_router.routes,
+            *admin_dashboard_router.routes,
+            *admin_search_router.routes,
             *admin_document_router.routes,
             *admin_source_router.routes,
             *knowledge_base_router.routes,

@@ -218,7 +218,7 @@ async def _dispatch(
     deps: IndexDocumentDeps, job: Job, timer: IndexTimer, lease_seconds: float | None
 ) -> IndexResult:
     """작업의 종류로 유스케이스를 고른다. 색인 작업은 `index_document`, 동기화 작업은
-    `sync_source`, 원천 삭제 작업은 `delete_source_documents`, 원천 되살리기 작업은
+    `sync_source`, 원천 삭제 작업은 `delete_source_documents`, 원천 복구 작업은
     `restore_source_documents`, 정리 작업은 `run_cleanup`이다."""
     if job.kind is JobKind.INDEX_DOCUMENT:
         return await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
@@ -265,6 +265,8 @@ def _cleanup_deps(deps: IndexDocumentDeps) -> CleanupDeps:
         now=deps.now,
         deleted_retention_days=deps.deleted_retention_days,
         sync_record_retention_days=deps.sync_record_retention_days,
+        search_timings=deps.search_timings,
+        search_timing_retention_days=deps.search_timing_retention_days,
     )
 
 
@@ -280,6 +282,7 @@ def _log_cleanup(job: Job, counts: CleanupCounts) -> None:
         blobs_removed=counts.blobs_removed,
         sync_records_deleted=counts.sync_records_deleted,
         jobs_requeued=counts.jobs_requeued,
+        search_timings_deleted=counts.search_timings_deleted,
     )
 
 

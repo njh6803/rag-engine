@@ -9,11 +9,12 @@ ADR 0005 의 2026-10-07 이력). 그래서
 그 뒤에 커밋 검사(`tools/check_ticket.py`, ADR 0037)가 더해져 아홉이다. 그 검사가 지금 색인을 보므로
 일부 파일만 커밋할 때 git 이 훅에 준 임시 색인(`GIT_INDEX_FILE`)이 자식까지 그대로 가야 한다.
 리눅스가 아닌 곳에서는 pyright 를 리눅스 플랫폼으로 한 번 더 돌아 열이다(`pyright_checks`, 대기열
-403). 여기까지는 agent-os 의 수다. rag-engine 은 web 검사(`pnpm -C web verify`)를 옮기지 않아
-여덟이고, 리눅스가 아닌 곳에서 아홉이다. 릴리스 노트 원고를 보는 노트 검사(`tools/check_notes.py`,
-release-image 05)가 더해져 리눅스에서 아홉, 그 밖에서 열이다.
-파일을 고치는 ruff 둘은 이 훅 앞에 따로 있어, 러너는 고친 뒤의 파일을 본다. 검사 목록의 원천은 여기
-하나다. CI 는 잡마다 명령을 직접 돈다(`.github/workflows/ci.yml`).
+403). 여기까지는 agent-os 의 수다. rag-engine 은 항상 도는 검사가 여덟이고, 리눅스가 아닌 곳에서
+아홉이다. 릴리스 노트 원고를 보는 노트 검사(`tools/check_notes.py`, release-image 05)가 더해져
+리눅스에서 아홉, 그 밖에서 열이다. 거기에 web 검사(`WEB_CHECK`, `pnpm -C web verify`)가 조건부로
+하나 더 붙는다. 커밋에 `web/` 아래의 파일이나 `openapi.json`이 들었을 때만 도는 검사다(`needs_web`,
+admin 01). 파일을 고치는 ruff 둘은 이 훅 앞에 따로 있어, 러너는 고친 뒤의 파일을 본다. 검사 목록의
+원천은 여기 하나다. CI 는 잡마다 명령을 직접 돈다(`.github/workflows/ci.yml`).
 
 pytest 는 pytest-xdist 로 논리 CPU 수의 절반만큼 프로세스를 나눠 돈다(ADR 0035). 함께 띄운 뒤에도
 한 프로세스 pytest 가 가장 긴 막대라, 문서만 바꾼 커밋도 약 11.5분 걸렸다(대기열 309). 나누는
@@ -31,7 +32,9 @@ pytest 는 pytest-xdist 로 논리 CPU 수의 절반만큼 프로세스를 나�
 2026-10-07-07).
 
 agent-os 에서 함께 돌 때 서로 보던 파일은 Vitest 판정자 테스트가 `web/judge-*` 에 쓰는 임시 트리
-하나였다(일지 2026-10-07-05). rag-engine 에는 그 web 검사가 없다.
+하나였다(agent-os 의 일지 `2026-10-07-05`). rag-engine 의 판정자
+테스트(`web/eslint.config.test.ts`)는 임시 트리를 `web/` 밖(`os.tmpdir()`)에 쓰므로 함께 도는 다른
+검사가 볼 일이 없다.
 
 검사마다 시간 제한(`Check.timeout`, 기본 `CHECK_TIMEOUT_SECONDS`)이 있다. 넘기면 그 검사의
 프로세스 트리(xdist 작업자까지)를 끝내고 "N초 시간 제한을 넘겼다"로 실패시킨다. 제한이 없던 때
@@ -222,6 +225,23 @@ CHECKS: tuple[Check, ...] = (
 )
 
 
+# 웹 검사(만든 API 코드가 계약 파일과 같은지, 린트, 서식, 타입 검사, 단위 시험, tsconfig 검사).
+# 파이썬만 고친 커밋이 Node 를 기다리지 않도록 `CHECKS` 에 넣지 않고, 커밋에 `web/` 아래의 파일이나
+# `openapi.json` 이 들었을 때만 `checks_for` 가 더한다(admin 명세 "CI와 커밋 훅"). 계약 파일
+# `openapi.json` 이 서버와 같은지 보는 파이썬 시험(`tests/server/test_openapi_contract.py`, admin
+# 02)은 pytest 가 늘 본다.
+WEB_CHECK = Check("web", ("pnpm", "-C", "web", "verify"))
+_WEB_DIR = "web/"
+_WEB_CONTRACT_FILE = "openapi.json"
+
+
+def needs_web(paths: Sequence[str]) -> bool:
+    """스테이징한 경로에 웹 검사가 필요한 파일이 하나라도 있는지. 저장소 루트 기준 경로(git 이 내는
+    슬래시 경로)에서 `web/` 으로 시작하거나 루트의 `openapi.json` 인 것만 센다. `docs/web/` 처럼
+    중간에 든 `web` 이나 `webhook/` 같은 이름은 세지 않는다."""
+    return any(path.startswith(_WEB_DIR) or path == _WEB_CONTRACT_FILE for path in paths)
+
+
 def skipped_ids(environ: Mapping[str, str]) -> frozenset[str]:
     """pre-commit 의 `_get_skips` 와 같은 모양으로 읽는다. 쉼표로 나누고 공백을 걷는다."""
     return frozenset(part.strip() for part in environ.get("SKIP", "").split(",") if part.strip())
@@ -294,16 +314,20 @@ def staged_paths(cwd: Path) -> list[str] | None:
 
 
 def checks_for(staged: Sequence[str] | None) -> tuple[Check, ...]:
-    """문서만 바꾼 커밋이면 pytest 검사를 문서 시험 여섯으로 바꾼다. 아니면 `CHECKS` 그대로다.
-    `staged` 가 None 이면(읽지 못했다) 좁히지 않는다."""
-    if not docs_only(staged):
-        return CHECKS
-    narrowed = Check(
-        "pytest",
-        ("uv", "run", "pytest", "-q", *DOC_STATE_TESTS),
-        timeout=DOC_PYTEST_TIMEOUT_SECONDS,
-    )
-    return tuple(narrowed if check.id == "pytest" else check for check in CHECKS)
+    """이 커밋이 돌릴 검사. 문서만 바꾼 커밋이면 pytest 검사를 문서 시험 여섯으로 바꾸고, `web/`
+    아래나 `openapi.json` 이 든 커밋이면 맨 끝에 웹 검사를 더한다. `staged` 가 None 이면(읽지
+    못했다) 좁히지 않고 웹 검사도 더한다. 무엇이 바뀌는지 모르면 빠뜨리는 쪽으로 틀리지 않는다."""
+    checks = CHECKS
+    if docs_only(staged):
+        narrowed = Check(
+            "pytest",
+            ("uv", "run", "pytest", "-q", *DOC_STATE_TESTS),
+            timeout=DOC_PYTEST_TIMEOUT_SECONDS,
+        )
+        checks = tuple(narrowed if check.id == "pytest" else check for check in CHECKS)
+    if staged is None or needs_web(staged):
+        checks = (*checks, WEB_CHECK)
+    return checks
 
 
 def needs_test_database(environ: Mapping[str, str], staged: Sequence[str] | None) -> bool:

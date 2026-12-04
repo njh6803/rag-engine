@@ -34,6 +34,7 @@ from rag_engine.domain.entities import (
     BlockKind,
     CandidateScan,
     Chunk,
+    ChunkListing,
     ChunkLocation,
     DiagnosedHit,
     Document,
@@ -389,6 +390,12 @@ class PostgresVectorIndex:
         )
         return 0 if count is None else count
 
+    async def count_version_chunks(self, index_version_id: UUID) -> int:
+        count = await self._connection.scalar(
+            sa.select(sa.func.count()).where(tables.chunks.c.index_version_id == index_version_id)
+        )
+        return 0 if count is None else count
+
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         chunks = tables.chunks
         rows = (
@@ -413,6 +420,45 @@ class PostgresVectorIndex:
                 location=_location(row["location"]),
                 embedding=tuple(float(value) for value in row["embedding"]),
                 source_content_hash=row["source_content_hash"],
+            )
+            for row in rows
+        ]
+
+    async def list_chunk_page(
+        self, document_id: UUID, index_version_id: UUID, after: int | None, limit: int
+    ) -> list[ChunkListing]:
+        chunks = tables.chunks
+        conditions = [
+            chunks.c.document_id == document_id,
+            chunks.c.index_version_id == index_version_id,
+        ]
+        if after is not None:
+            conditions.append(chunks.c.ordinal > after)
+        rows = (
+            (
+                await self._connection.execute(
+                    sa.select(
+                        chunks.c.id,
+                        chunks.c.ordinal,
+                        chunks.c.text,
+                        chunks.c.token_count,
+                        chunks.c.location,
+                    )
+                    .where(*conditions)
+                    .order_by(chunks.c.ordinal)
+                    .limit(limit)
+                )
+            )
+            .mappings()
+            .all()
+        )
+        return [
+            ChunkListing(
+                id=row["id"],
+                ordinal=row["ordinal"],
+                text=row["text"],
+                token_count=row["token_count"],
+                location=_location(row["location"]),
             )
             for row in rows
         ]

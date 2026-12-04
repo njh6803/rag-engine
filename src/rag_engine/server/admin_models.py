@@ -1,4 +1,4 @@
-"""작업·문서 조회의 응답 모델(명세 "관리 API"). 경로의 `v1`이 버전이다(원칙 VII).
+"""작업·문서·그룹 이름 조회의 응답 모델(명세 "관리 API"). 경로의 `v1`이 버전이다(원칙 VII).
 
 칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 시각은 UTC `Z`로 낸다(ADR 0015).
 `status`는 문서에서는 `received`, `parsed`, `failed`, `skipped`, `deleted` 다섯이고, 색인 상태에서는
@@ -16,11 +16,13 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 from rag_engine.app.admin_queries import DocumentReport, IndexReport, JobReport
 from rag_engine.domain.entities import (
     DocumentState,
+    Group,
     IndexStateStatus,
     IndexVersionStatus,
     Job,
     JobKind,
     JobStatus,
+    OverallStatus,
     SkipReason,
 )
 from rag_engine.domain.errors import ErrorCode
@@ -70,6 +72,16 @@ class DocumentResponse(BaseModel):
     size_bytes: int
     status: DocumentState = Field(description="지운 문서는 `deleted`다")
     error_code: ErrorCode | None = Field(description="파싱이 영구 실패한 문서의 오류 코드")
+    overall_status: OverallStatus = Field(
+        description="화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이"
+        " 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 건너뜀은 `skipped`,"
+        " 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가"
+        " 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다"
+    )
+    overall_error_code: ErrorCode | None = Field(
+        description="`overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의"
+        " 오류 코드다"
+    )
     skip_reason: SkipReason | None = Field(
         description="문서를 건너뛴 까닭(`encrypted`, `no_text`). 건너뛴 문서에만 있다."
         " 건너뛴 문서를 지우면 상태가 `deleted`로 보여도 까닭은 남는다"
@@ -96,6 +108,8 @@ class DocumentResponse(BaseModel):
             size_bytes=document.size_bytes,
             status=document.state,
             error_code=document.error_code,
+            overall_status=report.overall_status,
+            overall_error_code=report.overall_error_code,
             skip_reason=document.skip_reason,
             metadata=METADATA.validate_python(document.metadata),
             updated_at=document.updated_at,
@@ -107,16 +121,29 @@ class DocumentResponse(BaseModel):
 
 class DocumentListResponse(BaseModel):
     documents: list[DocumentResponse]
+    total: int = Field(
+        description="거른 조건에 맞는 문서의 전체 수. `limit`과 `after`는 보지 않는다"
+    )
 
 
 class DocumentRestoredResponse(BaseModel):
-    """문서 되살리기의 응답. 되살린 뒤의 문서와, 되돌릴 조각이 없는 판이 있어 색인 작업을 넣었으면
+    """문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 판이 있어 색인 작업을 넣었으면
     그 작업의 식별자다(`GET /jobs/{id}`로 본다)."""
 
     model_config = ConfigDict(frozen=True)
 
     document: DocumentResponse
     job_id: UUID | None = Field(description="넣은 색인 작업의 ID. 넣지 않았으면 null")
+
+
+class DocumentReingestedResponse(BaseModel):
+    """문서 하나 다시 수집의 응답. 받은 상태로 돌린 뒤의 문서와, 새로 넣은 색인 작업의 식별자다
+    (`GET /jobs/{id}`로 본다)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    document: DocumentResponse
+    job_id: UUID = Field(description="새로 넣은 색인 작업의 ID")
 
 
 class JobResponse(BaseModel):
@@ -180,3 +207,20 @@ class JobDetailResponse(BaseModel):
             document=None if report.document is None else DocumentResponse.of(report.document),
             active_jobs_remain=report.active_jobs_remain,
         )
+
+
+class GroupResponse(BaseModel):
+    """그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(description="그룹 이름")
+    description: str = Field(description="그룹의 설명. 적지 않았으면 빈 글자")
+
+    @staticmethod
+    def of(group: Group) -> "GroupResponse":
+        return GroupResponse(name=group.name, description=group.description)
+
+
+class GroupListResponse(BaseModel):
+    groups: list[GroupResponse]

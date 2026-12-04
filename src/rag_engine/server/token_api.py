@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from rag_engine.app.tokens import TokenView, issue_token, list_tokens, revoke_token
 from rag_engine.domain.entities import TokenRole
@@ -14,6 +14,10 @@ from rag_engine.server.api_version import API_VERSION
 
 
 class IssueTokenRequest(BaseModel):
+    # 모르는 키를 버리면 `knowledge_base` 같은 오타가 빈 범위("비면 전부")로 읽혀 더 넓은
+    # 토큰이 나온다(원칙 V).
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=200, description="토큰의 이름")
     role: TokenRole = Field(description="`admin`은 REST와 MCP 전부, `reader`는 MCP만")
     knowledge_bases: list[str] = Field(
@@ -31,6 +35,9 @@ class TokenSummary(BaseModel):
     role: TokenRole
     knowledge_bases: list[str]
     expires_at: datetime | None
+    revoked_at: datetime | None = Field(
+        description="회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다"
+    )
     created_at: datetime
 
 
@@ -54,6 +61,7 @@ def _summary(view: TokenView) -> TokenSummary:
         role=token.role,
         knowledge_bases=list(view.knowledge_base_names),
         expires_at=_utc(token.expires_at),
+        revoked_at=_utc(token.revoked_at),
         created_at=token.created_at.astimezone(UTC),
     )
 
@@ -61,7 +69,7 @@ def _summary(view: TokenView) -> TokenSummary:
 def build_token_router(token_store: TokenStore, unit_of_work: UnitOfWork) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
-    @router.post("/tokens", status_code=201)
+    @router.post("/tokens", status_code=201, operation_id="create_token")
     async def issue(body: IssueTokenRequest) -> IssuedTokenResponse:
         issued = await issue_token(
             token_store,
@@ -75,12 +83,12 @@ def build_token_router(token_store: TokenStore, unit_of_work: UnitOfWork) -> API
         view = TokenView(issued.token, tuple(dict.fromkeys(body.knowledge_bases)))
         return IssuedTokenResponse(**_summary(view).model_dump(), token=issued.raw)
 
-    @router.get("/tokens")
+    @router.get("/tokens", operation_id="list_tokens")
     async def list_all() -> TokenListResponse:
         views = await list_tokens(token_store, unit_of_work)
         return TokenListResponse(tokens=[_summary(view) for view in views])
 
-    @router.delete("/tokens/{token_id}", status_code=204)
+    @router.delete("/tokens/{token_id}", status_code=204, operation_id="delete_token")
     async def revoke(token_id: UUID) -> None:
         await revoke_token(token_store, token_id, datetime.now(UTC))
 

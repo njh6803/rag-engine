@@ -5,9 +5,12 @@
 """
 
 from collections.abc import Callable
+from urllib.parse import urlsplit
 
 import httpx
-from tests.harness import LogCapture, RunningServer, replace_database
+import psycopg
+from psycopg import sql
+from tests.harness import LogCapture, RunningServer
 
 PATH = "/api/v1/admin/tokens"
 
@@ -49,6 +52,27 @@ def test_경로는_템플릿으로_남고_실제_id와_쿼리_문자열은_남�
     text = log_capture.text()
     assert token_id not in text
     assert "비밀" not in text
+
+
+def test_계정_경로도_템플릿으로_남고_계정_이름은_남지_않는다(
+    server: RunningServer, log_capture: LogCapture
+) -> None:
+    log_capture.text()
+
+    # 인증 토큰으로는 계정 관리가 403이지만 경로를 찾은 요청이라 템플릿이 남는다.
+    httpx.post(f"{server.base_url}/api/v1/accounts/zed.person/link", headers=_auth(server))
+    httpx.put(
+        f"{server.base_url}/api/v1/accounts/zed.person/active",
+        json={"active": False},
+        headers=_auth(server),
+    )
+
+    lines = log_capture.events("http_request", count=2)
+    assert [(line["status"], line["path"]) for line in lines] == [
+        (403, "/api/v1/accounts/{name}/link"),
+        (403, "/api/v1/accounts/{name}/active"),
+    ]
+    assert "zed.person" not in log_capture.text()
 
 
 def test_인증에_실패한_요청도_요청_ID와_상태가_로그에_남는다(
@@ -100,9 +124,16 @@ def test_text_형식은_JSON이_아닌_한_줄이다(
 def test_처리하지_못한_오류는_500_internal_error이고_연결_정보와_원인_메시지를_남기지_않는다(
     run_server: Callable[..., RunningServer],
     seeded_database_url: str,
+    make_seeded_database: Callable[[], str],
     log_capture: LogCapture,
 ) -> None:
-    server = run_server(database_url=replace_database(seeded_database_url, "rag_no_such_database"))
+    # 앱은 뜰 때 서명 키를 읽으므로 데이터베이스가 있어야 뜬다. 뜬 뒤에 그 데이터베이스를 지워
+    # 요청 처리 중의 연결 실패를 만든다.
+    doomed_url = make_seeded_database()
+    doomed_name = urlsplit(doomed_url).path.lstrip("/")
+    server = run_server(database_url=doomed_url)
+    with psycopg.connect(seeded_database_url, autocommit=True) as admin:
+        admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(doomed_name)))
     log_capture.text()
 
     response = httpx.get(server.base_url + PATH, headers=_auth(server))
@@ -119,5 +150,5 @@ def test_처리하지_못한_오류는_500_internal_error이고_연결_정보와
     assert failure["request_id"] == response.headers["x-request-id"]
     assert (failure["level"], failure["status"]) == ("error", 500)
     text = log_capture.text()
-    assert "rag_no_such_database" not in text
+    assert doomed_name not in text
     assert "rag_test" not in text

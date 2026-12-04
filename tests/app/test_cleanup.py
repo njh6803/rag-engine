@@ -4,7 +4,7 @@
 옮겨 정리 작업을 한 번 돌린다. 여기서 보는 것은 앞의 네 단계다. 보관 기간이 지난 지운 문서를
 완전히 지우는 것(원천과 함께 지워졌다는 표시가 있는 문서는 건드리지 않는다), 보관 기간이 지난
 지운 원천을 지우는 것, 주인 없는 원본을 치우는 것, 오래된 동기화 기록을 지우는 것이다. 멈춘 원천
-삭제와 되살리기를 다시 잇는 다섯째 단계는 `test_cleanup_resume.py`가 본다.
+삭제와 복구를 다시 잇는 다섯째 단계는 `test_cleanup_resume.py`가 본다.
 """
 
 import os
@@ -19,6 +19,7 @@ from tests.records import NOW, make_document
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import MAX_UPLOAD_BYTES, Pipeline
 
+from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.app.cleanup import BATCH_SIZE, CleanupCounts, CleanupDeps, run_cleanup
 from rag_engine.app.delete_document import delete_document
 from rag_engine.app.delete_source import request_source_deletion
@@ -30,6 +31,7 @@ from rag_engine.domain.entities import (
     IndexVersionStatus,
     Job,
     JobStatus,
+    SearchTiming,
     Source,
     SourceKind,
     SyncRecord,
@@ -43,6 +45,7 @@ from rag_engine.worker.processing import run_once
 
 RETENTION_DAYS = 30
 RECORD_RETENTION_DAYS = 90
+TIMING_RETENTION_DAYS = 30
 
 
 def _docx(title: str = "규정") -> bytes:
@@ -56,6 +59,8 @@ def cleanup_deps(pipeline: Pipeline, *, unit_of_work: UnitOfWork | None = None) 
         now=lambda: pipeline.clock[0],
         deleted_retention_days=RETENTION_DAYS,
         sync_record_retention_days=RECORD_RETENTION_DAYS,
+        search_timings=PostgresSearchTimingStore(pipeline.engine),
+        search_timing_retention_days=TIMING_RETENTION_DAYS,
     )
 
 
@@ -218,7 +223,7 @@ async def test_보관_기간이_지난_지운_문서는_삭제_기록만_남기�
 
 
 async def test_지운_시각에서_보관_일수가_꼭_지난_문서부터_지운다(pipeline: Pipeline) -> None:
-    # 되살리는 요청이 `삭제 시각 + 보관 일수 <= 지금`이면 거절하는 것과 같은 경계다.
+    # 복구하는 요청이 `삭제 시각 + 보관 일수 <= 지금`이면 거절하는 것과 같은 경계다.
     result = await pipeline.ingest(_docx(), "경계.docx")
     await pipeline.delete("경계.docx")
 
@@ -263,11 +268,11 @@ async def test_이미_삭제_기록이_된_문서는_다시_세지_않는다(pip
 async def test_원천과_함께_지운_표시가_남은_문서는_보관_기간이_지나도_지우지_않는다(
     pipeline: Pipeline,
 ) -> None:
-    source = await push_source(pipeline, "되살림")
+    source = await push_source(pipeline, "복구")
     document_id = await ingest_into(pipeline, source, "규정.docx")
     await drain(pipeline)
     await delete_source_and_drain(pipeline, source)
-    # 지운 원천을 되살리는 요청만 보내고 작업자는 아직 돌리지 않았다. 문서는 표시가 남은 채
+    # 지운 원천을 복구하는 요청만 보내고 작업자는 아직 돌리지 않았다. 문서는 표시가 남은 채
     # 숨어 있다.
     await request_source_restoration(
         pipeline.unit_of_work,
@@ -499,6 +504,23 @@ async def test_오래된_동기화_기록은_지우되_원천마다_가장_최�
     # 끝나지 않은 기록은 기간이 지나도 지우지 않는다. 원천마다 가장 최근 기록 하나는 남는다.
     assert left == {ids["unfinished_busy"], ids["recent_busy"], ids["newest_quiet"]}
     assert counts.sync_records_deleted == 2
+
+
+async def test_보관_기간이_지난_검색_시간_줄은_정리_때_지우고_기간_안의_줄은_남긴다(
+    pipeline: Pipeline,
+) -> None:
+    store = PostgresSearchTimingStore(pipeline.engine)
+    cutoff = NOW - timedelta(days=TIMING_RETENTION_DAYS)
+    for offset, total_ms in ((timedelta(seconds=1), 1.0), (timedelta(0), 2.0)):
+        await store.record(SearchTiming(cutoff - offset, total_ms, 0.0, 0.0, None))
+    await store.record(SearchTiming(cutoff + timedelta(hours=1), 3.0, 0.0, 0.0, None))
+    await store.record(SearchTiming(NOW, 4.0, 0.0, 0.0, None))
+
+    counts = await run_cleanup_at(pipeline)
+
+    left = await store.summarize(cutoff - timedelta(days=1), NOW)
+    # 보관 기간에서 꼭 지난 줄(기준 시각 앞)만 지운다. 기준 시각의 줄과 안의 줄은 남는다.
+    assert (counts.search_timings_deleted, left.count) == (1, 3)
 
 
 async def test_동기화_기록_보관_기간의_경계는_끝난_시각에서_꼭_지난_것부터다(

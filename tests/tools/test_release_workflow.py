@@ -37,10 +37,11 @@ _PINNED_USES = re.compile(r"[\w./-]+@[0-9a-f]{40}")
 # 고정이 필요 없는 곳은 같은 저장소의 로컬 액션(`./…`)뿐이다. 이 워크플로는 로컬 액션을 쓰지 않는다.
 _TIMEOUT = re.compile(r"^    timeout-minutes:\s*(?P<minutes>\d+)\s*$", re.M)
 
-# 캐시가 없는 첫 잡의 셈(release.yml 의 build 옆 주석): 시험용 이미지 짓기 10 + 모델 폴더 준비 5 +
-# 단독 compose 시험 40(기다림 1800초 30분 + 검색 시험 10) + 점검 10 + 올리기 10 + 대조와 아티팩트 5
-# = 80분. 제한은 이 셈을 넘어야 한다.
-BUILD_WORST_CASE_MINUTES = 80
+# 캐시가 없는 첫 잡의 셈(release.yml 의 build 옆 주석): 시험용 이미지 짓기 12 + 모델 폴더 준비 5 +
+# 브라우저 시험 준비 6 + 단독 compose 시험 85(기다림 1800초 30분 + 검색 시험 10 + 브라우저로 밟는
+# 장면 45) + 점검 12 + 올리기 10 + 대조와 아티팩트 5 = 135분(짓기, 점검, 준비의 늘어난 몫은 재지
+# 않은 어림이다). 제한은 이 셈을 넘어야 한다.
+BUILD_WORST_CASE_MINUTES = 135
 
 
 def code_lines(text: str) -> list[str]:
@@ -281,10 +282,18 @@ def test_이_저장소의_릴리스_워크플로는_이미지_이름과_짓기_�
     text = WORKFLOW.read_text(encoding="utf-8")
     assert f"files: {BAKE_FILE}" in text
     assert text.count(f"files: {BAKE_FILE}") == 2  # 시험용으로 한 번, 올리기로 한 번
-    assert f"for image in {' '.join(IMAGES)}; do" in text
+    assert IMAGES == ("server", "worker", "admin")  # 아래 단언이 이미지 셋을 읽었는지 본다
+    # 이미지를 도는 반복문 셋(점검, 올린 이미지 대조, 번호 태그 붙이기)이 모두 같은 목록을 쓴다.
+    assert text.count(f"for image in {' '.join(IMAGES)}; do") == 3
+    assert "for image in server worker; do" not in text
     for image in IMAGES:
         assert f"--grype {image}=out/grype-{image}.json" in text
         assert f'--digest "{image}=$DIGEST_{image.upper()}"' in text
+        # 첫째 잡의 출력과 둘째 잡이 그것을 받는 환경 변수도 이미지마다 있다.
+        assert f"      {image}: ${{{{ steps.digests.outputs.{image} }}}}" in job_text(text, "build")
+        assert f"DIGEST_{image.upper()}: ${{{{ needs.build.outputs.{image} }}}}" in job_text(
+            text, "publish"
+        )
 
 
 def test_이_저장소의_릴리스_워크플로는_지은_서버_이미지의_계약_버전을_노트에_넘긴다() -> None:

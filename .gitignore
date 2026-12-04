@@ -18,3 +18,21 @@ __pycache__/
 /.claude/plans/
 # Git Bash 의 grep·sh 가 죽으며 작업 폴더에 남기는 덤프
 *.stackdump
+# web/ (Node). 의존성, Next 빌드, 테스트 산출물
+node_modules/
+.next/
+next-env.d.ts
+coverage/
+test-results/
+playwright-report/
+# 설치본 브라우저 시험(web/apps/admin/playwright.installed.config.ts)의 결과 폴더
+test-results-installed/
+playwright-report-installed/
+blob-report/
+# 부품 패키지의 빌드(손으로 build 스크립트를 칠 때만 생긴다)와 Storybook 정적 빌드. 앵커를 붙여야 린트의 판정
+# 범위에서 빠진다(web/eslint.config.mjs 가 이 파일을 읽는다)
+/web/packages/ui/dist/
+/web/packages/ui/storybook-static/
+/web/apps/admin/storybook-static/
+# 원본 탭의 PDF 뷰어(pdf.js). `pnpm -C web run fetch:pdfjs` 가 버전과 sha256 을 고정해 받아 푼다(커밋하지 않는다)
+/web/apps/admin/public/pdfjs/

@@ -37,6 +37,7 @@ import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -55,7 +56,8 @@ from rag_engine.adapters.postgres.bootstrap import issue_bootstrap_token, migrat
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import upgrade_to_head
 from rag_engine.adapters.settings import Settings
-from rag_engine.domain.ports import ConnectorRegistry
+from rag_engine.app.signing_key import SigningKeyReader
+from rag_engine.domain.ports import ConnectorRegistry, PasswordHasher, SearchTimingStore
 from rag_engine.server import create_app
 from tools import run_hooks
 
@@ -284,7 +286,14 @@ def run_server(
     running: list[tuple[uvicorn.Server, threading.Thread]] = []
 
     def start(
-        *, connector_registry: ConnectorRegistry | None = None, **overrides: object
+        *,
+        connector_registry: ConnectorRegistry | None = None,
+        clock: Callable[[], datetime] | None = None,
+        hasher: PasswordHasher | None = None,
+        signing_key_reader: SigningKeyReader | None = None,
+        signing_key_reload_timeout: float | None = None,
+        search_timing_store: SearchTimingStore | None = None,
+        **overrides: object,
     ) -> RunningServer:
         # 서버가 붙을 데이터베이스는 덮어쓸 수 있다. 토큰은 언제나 시드 데이터베이스에서 낸다.
         server_database_url = overrides.pop("database_url", seeded_database_url)
@@ -300,7 +309,15 @@ def run_server(
         # uvicorn의 로그 설정은 로거를 자기 핸들러로 바꾸므로 끄고, `create_app`이 우리 포매터를
         # 단다.
         config = uvicorn.Config(
-            create_app(settings, connector_registry=connector_registry),
+            create_app(
+                settings,
+                connector_registry=connector_registry,
+                clock=clock,
+                hasher=hasher,
+                signing_key_reader=signing_key_reader,
+                signing_key_reload_timeout=signing_key_reload_timeout,
+                search_timing_store=search_timing_store,
+            ),
             log_config=None,
             access_log=False,
             loop="asyncio:SelectorEventLoop",

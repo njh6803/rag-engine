@@ -1,0 +1,83 @@
+"""대시보드 집계의 관리 API(명세 "화면이 쓰는 조회", 스토리 28, 30). 경로의 `v1`이 버전이다(원칙
+VII).
+
+`GET /api/v1/admin/dashboard`는 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값, 현재 판의 조각
+합, 최근 24시간의 검색 지연을 낸다. 원천 표와 색인 칸은 원천 목록과 지식베이스 목록으로 그린다.
+"""
+
+from collections.abc import Callable
+from datetime import datetime
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+
+from rag_engine.app.admin_dashboard import DashboardReport, read_dashboard
+from rag_engine.domain.ports import SearchTimingStore, UnitOfWork
+from rag_engine.server.api_version import API_VERSION
+
+
+class DocumentTotalsResponse(BaseModel):
+    """임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 다섯의 합이다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    total: int
+    waiting: int = Field(description="받았고 색인 작업이 돌고 있지 않은 문서")
+    ingesting: int = Field(description="색인 작업이 돌고 있거나 볼 판의 색인이 끝나지 않은 문서")
+    indexed: int
+    skipped: int
+    failed: int
+
+
+class SearchLatencyResponse(BaseModel):
+    """최근 `window_hours`시간의 검색 건수와 전체 시간(ms)의 가운데값과 느린 쪽의 값. 한 건도 없으면
+    `count`가 0이고 둘은 null이다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    window_hours: int
+    count: int
+    p50_ms: float | None = Field(description="전체 시간의 가운데값(ms)")
+    p95_ms: float | None = Field(description="전체 시간의 느린 쪽의 값(ms). 95번째 백분위")
+
+
+class DashboardResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    documents: DocumentTotalsResponse
+    chunks: int = Field(description="지식베이스마다의 현재 색인 판에 든 조각의 합")
+    search_latency: SearchLatencyResponse
+
+    @staticmethod
+    def of(report: DashboardReport) -> "DashboardResponse":
+        documents = report.documents
+        latency = report.search_latency
+        return DashboardResponse(
+            documents=DocumentTotalsResponse(
+                total=documents.total,
+                waiting=documents.waiting,
+                ingesting=documents.ingesting,
+                indexed=documents.indexed,
+                skipped=documents.skipped,
+                failed=documents.failed,
+            ),
+            chunks=report.chunks,
+            search_latency=SearchLatencyResponse(
+                window_hours=report.window_hours,
+                count=latency.count,
+                p50_ms=latency.p50_ms,
+                p95_ms=latency.p95_ms,
+            ),
+        )
+
+
+def build_admin_dashboard_router(
+    unit_of_work: UnitOfWork, timings: SearchTimingStore, clock: Callable[[], datetime]
+) -> APIRouter:
+    router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
+
+    @router.get("/dashboard", operation_id="get_dashboard")
+    async def dashboard() -> DashboardResponse:
+        return DashboardResponse.of(await read_dashboard(unit_of_work, timings, clock()))
+
+    return router

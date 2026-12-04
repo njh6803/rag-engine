@@ -1,0 +1,38 @@
+== 지을 때 서버 주소 A, 띄울 때 서버 주소 B
+next build 종료 코드 0
+
+== R. /api/v1/ping 을 Authorization 머리와 함께 보낸다
+응답 200 {"stub":"A"}
+대역 A 가 받은 요청 [{"url":"/api/v1/ping","authorization":"Bearer probe-token"}]
+대역 B 가 받은 요청 []
+표지: 요청이 대역 하나에만 닿았다 = true
+판정: 서버 주소는 지을 때(A) 정해진다
+
+== H. 응답 머리
+/ (화면): 상태 200
+  content-security-policy: frame-ancestors 'self'
+  x-content-type-options: nosniff
+  referrer-policy: same-origin
+/api/v1/ping (중계한 응답): 상태 200
+  content-security-policy: (없음)
+  x-content-type-options: (없음)
+  referrer-policy: (없음)
+/no-such-path (404): 상태 404
+  content-security-policy: frame-ancestors 'self'
+  x-content-type-options: nosniff
+  referrer-policy: same-origin
+/_next/static/chunks/28kp6-nwxd5x4.js (정적 파일): 상태 200
+  content-security-policy: frame-ancestors 'self'
+  x-content-type-options: nosniff
+  referrer-policy: same-origin
+
+== S. script-src 'self' 를 덧붙인 화면
+대조(덧붙이지 않음): 상태 200, CSP 머리 "frame-ancestors 'self'"
+  본문 제목 "관리자 페이지", 하이드레이션이 끝났다 true
+  정책 위반으로 막힌 스크립트 0건, 오류 전체 0건
+시험(script-src 'self'): 상태 200, CSP 머리 "frame-ancestors 'self'; script-src 'self'"
+  본문 제목 "관리자 페이지", 하이드레이션이 끝났다 false
+  정책 위반으로 막힌 스크립트 2건, 오류 전체 3건
+    console: Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-OBTN3R
+    console: Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-eBsBWL
+    pageerror: Error: Minified React error #412; visit https://react.dev/errors/412 for the full message or use the non-minified dev environment for full errors and additional

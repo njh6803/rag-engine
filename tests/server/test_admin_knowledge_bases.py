@@ -54,12 +54,14 @@ async def test_목록은_이름_설명_문서_수_현재_판_재색인_필요_�
         "name",
         "description",
         "document_count",
+        "chunk_count",
         "current_index_version",
         "reindex_needed",
         "building",
     }
     assert set(raw["current_index_version"]) == {
         "id",
+        "number",
         "status",
         "schema_version",
         "embedding_endpoint",
@@ -167,3 +169,26 @@ async def test_토큰이_없으면_401이고_reader_토큰은_403이다(round_tr
     assert without.status_code == 401
     assert as_reader.status_code == 403
     assert reindex_as_reader.status_code == 403
+
+
+async def test_현재_판의_조각_수와_색인_판의_번호는_만든_차례로_1부터_센다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+    first = _default(round_trip.server)
+    assert first.current_index_version is not None
+    assert (first.chunk_count, first.current_index_version.number) == (1, 1)
+    round_trip.change_settings(NEW_CHUNK_TOKENS)
+    assert _post(round_trip.server, f"{KNOWLEDGE_BASES}/default/reindex").status_code == 202
+    await round_trip.work()
+
+    detail = _get(round_trip.server, f"{KNOWLEDGE_BASES}/default").json()
+
+    # 물러난 판의 줄은 지워지지 않아 번호가 당겨지지 않는다. 목록은 최근 순이다.
+    assert [(version["number"], version["status"]) for version in detail["index_versions"]] == [
+        (2, "current"),
+        (1, "retired"),
+    ]
+    assert detail["current_index_version"]["number"] == 2
+    assert detail["chunk_count"] == 1

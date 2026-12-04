@@ -1,6 +1,6 @@
 # index-hangs-without-embedding-tei: 임베딩 TEI가 꺼진 채 `search_eval.py index`를 돌리면 오류 문장 없이 46분 넘게 재시도 대기로 보인다
 
-**상태:** 열림
+**상태:** 만료 2026-12-01
 **어디로:** `src/rag_engine/adapters/eval_index.py`의 `index_bundle`(시작할 때 환경의 `RAG_EVAL_EMBEDDING_URL`이 가리키는 끝점의 건강 확인을 한 번 하고, 응답이 없으면 환경 변수 이름만 싣는 문장으로 종료 코드 2로 끝낸다. 문장에 URL 값은 싣지 않는다. 시험은 `tests/adapters/`에서 끝점이 닫힌 경우를 본다)
 **승인:** 자체 승인 2026-11-16, 1회차(고침이라 추가 기준 횟수를 보지 않고 반영한다. 이 세션의 PR은 문서와 프로브뿐이라 코드 변경은 싣지 않고 대기열에 둔다), 일지 2026-11-16-1341-search-eval-18-min-score-distribution.md, ADR 불필요
 

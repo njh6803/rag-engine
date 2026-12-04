@@ -6,10 +6,15 @@
 받는다.
 
 옵션은 켠 것만 작업과 기록의 옵션 칸에 남긴다. 둘의 뜻은 동기화를 짓는 쪽(작업자)이 붙인다.
+
+취소(`cancel_sync`)는 원천을 먼저 보고(없는 원천, 밀어 넣는 원천, 지운 원천) 그다음 기록을
+본다(admin 명세 "동기화 취소"). 아직 시작하지 않은 동기화(`queued`)는 요청 안에서 그 작업의 줄을
+잠가 아직 `queued`인지 본 뒤 작업과 기록을 `failed`와 `sync_cancelled`로 닫는다. 잠근 사이 작업자가
+먼저 잡았으면 도는 동기화와 같이 기록에 취소 표시만 적고, 작업자가 그 표시를 보고 끝낸다.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
 
@@ -23,7 +28,7 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import UnitOfWork
+from rag_engine.domain.ports import Transaction, UnitOfWork
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,3 +111,47 @@ async def get_sync_record(
         if record is None or record.source_id != source.id:
             raise RequestError(ErrorCode.SYNC_RECORD_NOT_FOUND, "그 동기화 기록이 없다")
         return record
+
+
+async def cancel_sync(
+    unit_of_work: UnitOfWork, source_name: str, record_id: UUID, *, now: datetime
+) -> SyncRecord:
+    """그 원천의 동기화 하나를 취소하고 그 기록을 낸다. 판정 차례는 원천(없으면 404
+    `source_not_found`, 밀어 넣는 원천은 409 `wrong_source_kind`, 지운 원천은 409 `source_deleted`),
+    기록(없거나 다른 원천의 것이면 404 `sync_record_not_found`, 끝났거나 시작하지 못했으면 409
+    `sync_not_running`)이다. 이미 취소 표시가 있는 기록이 아직 도는 중이면 표시를 바꾸지 않고 같은
+    기록을 낸다."""
+    async with unit_of_work.begin() as transaction:
+        source = await require_pull_source(transaction, source_name)
+        record = await transaction.sync_records.get(record_id)
+        if record is None or record.source_id != source.id:
+            raise RequestError(ErrorCode.SYNC_RECORD_NOT_FOUND, "그 동기화 기록이 없다")
+        if record.status not in (SyncRecordStatus.QUEUED, SyncRecordStatus.RUNNING):
+            raise RequestError(ErrorCode.SYNC_NOT_RUNNING, "돌고 있는 동기화가 아니다")
+        if record.status is SyncRecordStatus.QUEUED:
+            queued = await transaction.jobs.lock_queued_source_job(source.id, JobKind.SYNC_SOURCE)
+            if queued is not None and queued.id == record.job_id:
+                return await _cancel_queued(transaction, record, queued.id, now)
+        requested = await transaction.sync_records.request_cancel(record.id, now)
+        if requested is None:
+            raise RequestError(ErrorCode.SYNC_NOT_RUNNING, "돌고 있는 동기화가 아니다")
+        return requested
+
+
+async def _cancel_queued(
+    transaction: Transaction, record: SyncRecord, job_id: UUID, now: datetime
+) -> SyncRecord:
+    """잠가 둔 대기 작업과 그 기록을 `failed`와 `sync_cancelled`로 닫는다. 기록에도 취소를 요청한
+    시각을 남긴다."""
+    await transaction.jobs.fail_queued_job(job_id, ErrorCode.SYNC_CANCELLED, now)
+    requested = await transaction.sync_records.request_cancel(record.id, now)
+    if requested is None:
+        raise RuntimeError("대기 중인 동기화 기록이 잠그는 사이에 닫혔다")
+    cancelled = replace(
+        requested,
+        status=SyncRecordStatus.FAILED,
+        failure_code=ErrorCode.SYNC_CANCELLED.value,
+        finished_at=now,
+    )
+    await transaction.sync_records.update(cancelled)
+    return cancelled

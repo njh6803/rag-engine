@@ -4,7 +4,9 @@
   },
   "permissions": {
     "allow": [
-      "PowerShell(pwsh -NoProfile -File C:\\project\\rag-engine\\tools\\open_session.ps1 -Action send -Folder C:\\project\\rag-engine -PromptFile *)"
+      "PowerShell(pwsh -NoProfile -File C:\\project\\rag-engine\\tools\\open_session.ps1 -Action send -Folder C:\\project\\rag-engine -PromptFile *)",
+      "Bash(coderabbit review --agent --include-untracked)",
+      "Bash(coderabbit review findings)"
     ],
     "deny": [
       "Read(//**/.env)",
@@ -60,6 +62,11 @@
           {
             "type": "command",
             "command": "uv run --project \"${CLAUDE_PROJECT_DIR}\" --no-sync python \"${CLAUDE_PROJECT_DIR}/tools/launch_hook.py\" hook_line_separators.py",
+            "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "uv run --project \"${CLAUDE_PROJECT_DIR}\" --no-sync python \"${CLAUDE_PROJECT_DIR}/tools/launch_hook.py\" hook_ui_design.py",
             "timeout": 20
           }
         ]

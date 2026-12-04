@@ -5,7 +5,7 @@
 한다. `gh`와 `docker`는 부르지 않는다. 사실을 모으는 것은 워크플로이고, 가르는 것을 여기 두는 까닭은
 시험하기 위해서다(워크플로 자체에는 자동 시험이 없다. `.scratch/release-image/spec.md` Testing
 Decisions). 표준 라이브러리만 쓴다. agent-os 저장소의 같은 이름 도구(커밋 `1aac0cf`)를 옮겨 이
-저장소의 값(이미지 둘, 묶음 이름)으로 고친 것이다.
+저장소의 값(이미지 셋, 묶음 이름)으로 고친 것이다.
 
 하위 명령:
 
@@ -14,8 +14,8 @@ Decisions). 표준 라이브러리만 쓴다. agent-os 저장소의 같은 이�
 - `platform-manifest FILE`: 올린 이미지 색인(`docker buildx imagetools inspect --raw` 의 출력)에서
   증명이 아닌 linux/amd64 매니페스트의 해시를 낸다.
 - `manifest-config FILE`: 매니페스트의 설정 해시를 낸다.
-- `repository TARGET [--bake FILE]`: 짓기 대상 이름(`server`, `worker`)에 대응하는 Docker Hub
-  저장소 이름(이름공간 뒤 토막. `rag-engine-server` 등)을 `docker-bake.hcl` 의 `tags` 에서 읽어
+- `repository TARGET [--bake FILE]`: 짓기 대상 이름(`server`, `worker`, `admin`)에 대응하는 Docker
+  Hub 저장소 이름(이름공간 뒤 토막. `rag-engine-server` 등)을 `docker-bake.hcl` 의 `tags` 에서 읽어
   낸다. 둘의 대응을 정하는 유일한 곳이 그 파일이고, 워크플로가 이 명령으로 읽는다.
 - `judge --exit-code N --digest D`: 번호 태그 조회의 출력(표준 입력)으로
   `attach`·`keep`·`reject`·`hold` 를 낸다.
@@ -62,7 +62,7 @@ from tools.release import PREFIX, ReleaseError, judge_number_tag  # noqa: E402
 # 짓기 대상 이름(`deploy/images/docker-bake.hcl` 의 `target`)이다. 이미지 파일과 점검 결과 파일의
 # 이름이 이 이름을 따른다. Docker Hub 의 저장소 이름은 다르다. 둘의 대응은 `docker-bake.hcl` 의
 # `tags` 한 곳이 정하고 `repository` 가 읽는다.
-IMAGES = ("server", "worker")
+IMAGES = ("server", "worker", "admin")
 BAKE_FILE = "deploy/images/docker-bake.hcl"
 PLATFORM_OS = "linux"
 PLATFORM_ARCH = "amd64"

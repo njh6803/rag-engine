@@ -1,0 +1,143 @@
+"""경로마다 필요한 권한을 적은 표와 그것으로 검사하는 의존성(admin 명세 "권한 표").
+
+표의 열쇠는 오퍼레이션의 `operationId`다. 줄마다 쿠키 요청에 필요한 것과 토큰 요청으로 열리는지를
+적는다. 시스템 관리자는 모든 일과 계정 관리를, 관리자는 계정 관리만 빼고 모든 일을 한다. 권한의
+이름은 둘이다. `operate`는 계정 관리 밖의 모든 일이고 `manage_accounts`는 계정 관리다.
+
+검사는 경로를 찾은 뒤 라우터에 건 의존성(`check_permission`) 하나가 한다. 자격(토큰 요청과 쿠키
+요청의 짧은 JWT)은 그 앞에서 인증 미들웨어가 가려 두었다. `/mcp`는 하위 앱이라 표에 없다(판정 차례
+2). 표에 없는 오퍼레이션이 있거나 표에만 있는 이름이 있으면
+`tests/server/test_permission_table.py`가 실패한다. 그래서 경로를 더하는 티켓은 이 표에 줄을 함께
+더한다.
+"""
+
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Final
+
+from fastapi import Request
+
+from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.operators import OperatorTier
+from rag_engine.server.api_version import API_VERSION
+from rag_engine.server.principal import login_claims_of, token_of
+
+FORBIDDEN_FOR_ACCOUNT = "이 계정으로는 할 수 없습니다"
+
+
+class CookieAccess(StrEnum):
+    PUBLIC = "public"  # 로그인 없이 연다
+    LOGGED_IN = "logged_in"  # 로그인만 하면 된다
+    OPERATE = "operate"  # 계정 관리 밖의 모든 일
+    MANAGE_ACCOUNTS = "manage_accounts"  # 계정 관리(시스템 관리자만)
+
+
+@dataclass(frozen=True, slots=True)
+class Permission:
+    cookie: CookieAccess
+    # 인증 토큰(역할 `admin`)으로 열리는가. 아니면 맞는 토큰이어도 403이다.
+    token: bool
+
+
+_OPERATE_BY_ANY: Final = Permission(CookieAccess.OPERATE, token=True)
+_OPERATE_BY_COOKIE_ONLY: Final = Permission(CookieAccess.OPERATE, token=False)
+_PUBLIC_ONLY_COOKIE: Final = Permission(CookieAccess.PUBLIC, token=False)
+_LOGGED_IN_COOKIE: Final = Permission(CookieAccess.LOGGED_IN, token=False)
+_MANAGE_ACCOUNTS_COOKIE: Final = Permission(CookieAccess.MANAGE_ACCOUNTS, token=False)
+
+PERMISSIONS: Final[dict[str, Permission]] = {
+    "get_health": Permission(CookieAccess.PUBLIC, token=True),
+    # 로그인과 계정 경로
+    "log_in": _PUBLIC_ONLY_COOKIE,
+    "refresh_login": _PUBLIC_ONLY_COOKIE,
+    "get_setup": _PUBLIC_ONLY_COOKIE,
+    "log_out": _LOGGED_IN_COOKIE,
+    "get_me": _LOGGED_IN_COOKIE,
+    "set_password_by_link": _PUBLIC_ONLY_COOKIE,
+    "change_my_password": _LOGGED_IN_COOKIE,
+    # 계정 관리(시스템 관리자만, 토큰은 403)
+    "list_accounts": _MANAGE_ACCOUNTS_COOKIE,
+    "create_account": _MANAGE_ACCOUNTS_COOKIE,
+    "create_password_link": _MANAGE_ACCOUNTS_COOKIE,
+    "set_account_active": _MANAGE_ACCOUNTS_COOKIE,
+    "unlock_account": _MANAGE_ACCOUNTS_COOKIE,
+    # 그 밖의 관리 API와 수집 API
+    "list_tokens": _OPERATE_BY_ANY,
+    "create_token": _OPERATE_BY_ANY,
+    "delete_token": _OPERATE_BY_ANY,
+    "get_job": _OPERATE_BY_ANY,
+    "list_jobs": _OPERATE_BY_ANY,
+    "get_dashboard": _OPERATE_BY_ANY,
+    "search_documents": _OPERATE_BY_ANY,
+    "list_groups": _OPERATE_BY_ANY,
+    "get_document": _OPERATE_BY_ANY,
+    "list_documents": _OPERATE_BY_ANY,
+    "restore_document": _OPERATE_BY_ANY,
+    "reingest_document": _OPERATE_BY_ANY,
+    # 원본은 쿠키 요청으로만 연다. 관리 토큰을 든 프로그램이 서버 폴더의 파일을 통째로 받아 갈 길을
+    # 더하지 않으려는 것이다(admin 명세 "권한 표").
+    "get_document_original": _OPERATE_BY_COOKIE_ONLY,
+    "list_document_chunks": _OPERATE_BY_ANY,
+    "get_document_content": _OPERATE_BY_ANY,
+    "list_source_folders": _OPERATE_BY_ANY,
+    "create_source": _OPERATE_BY_ANY,
+    "list_sources": _OPERATE_BY_ANY,
+    "get_source": _OPERATE_BY_ANY,
+    "delete_source": _OPERATE_BY_ANY,
+    "update_source": _OPERATE_BY_ANY,
+    "restore_source": _OPERATE_BY_ANY,
+    "check_source": _OPERATE_BY_ANY,
+    "sync_source": _OPERATE_BY_ANY,
+    "list_sync_records": _OPERATE_BY_ANY,
+    "get_sync_record": _OPERATE_BY_ANY,
+    "cancel_sync": _OPERATE_BY_ANY,
+    "pause_source": _OPERATE_BY_ANY,
+    "resume_source": _OPERATE_BY_ANY,
+    "list_knowledge_bases": _OPERATE_BY_ANY,
+    "get_knowledge_base": _OPERATE_BY_ANY,
+    "reindex_knowledge_base": _OPERATE_BY_ANY,
+    "ingest_document": _OPERATE_BY_ANY,
+    "delete_ingested_document": _OPERATE_BY_ANY,
+}
+
+# 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인).
+_AUTH_PREFIX: Final = f"/api/{API_VERSION}/auth"
+PUBLIC_ENDPOINTS: Final = frozenset(
+    {
+        ("POST", f"{_AUTH_PREFIX}/login"),
+        ("POST", f"{_AUTH_PREFIX}/refresh"),
+        ("POST", f"{_AUTH_PREFIX}/set-password"),
+        ("GET", f"{_AUTH_PREFIX}/setup"),
+    }
+)
+
+
+def _allows_tier(access: CookieAccess, tier: OperatorTier) -> bool:
+    if access is CookieAccess.MANAGE_ACCOUNTS:
+        return tier is OperatorTier.SYSTEM_ADMIN
+    return True
+
+
+def _operation_id_of(request: Request) -> str | None:
+    operation_id: object = getattr(request.scope.get("route"), "operation_id", None)
+    return operation_id if isinstance(operation_id, str) else None
+
+
+async def check_permission(request: Request) -> None:
+    """라우터에 건 의존성. 표에서 이 오퍼레이션의 줄을 찾아 요청의 자격이 그 줄을 채우는지 본다.
+    표에 없는 오퍼레이션은 열지 않는다(기본이 닫힘, 원칙 V)."""
+    permission = PERMISSIONS.get(_operation_id_of(request) or "")
+    if permission is None:
+        raise RequestError(ErrorCode.FORBIDDEN, FORBIDDEN_FOR_ACCOUNT)
+    if token_of(request.scope) is not None:
+        if not permission.token:
+            # 토큰 요청의 403은 문구 없이 지금 그대로다.
+            raise RequestError(ErrorCode.FORBIDDEN, "")
+        return
+    if permission.cookie is CookieAccess.PUBLIC:
+        return
+    claims = login_claims_of(request.scope)
+    if claims is None:
+        raise RequestError(ErrorCode.UNAUTHENTICATED, "")
+    if not _allows_tier(permission.cookie, claims.tier):
+        raise RequestError(ErrorCode.FORBIDDEN, FORBIDDEN_FOR_ACCOUNT)

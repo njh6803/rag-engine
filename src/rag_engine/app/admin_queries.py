@@ -17,11 +17,13 @@ from rag_engine.domain.entities import (
     Document,
     DocumentQuery,
     DocumentState,
+    DocumentStatus,
     IndexStateStatus,
     IndexVersion,
     IndexVersionStatus,
     Job,
     JobStatus,
+    OverallStatus,
 )
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.ports import Transaction, UnitOfWork
@@ -41,10 +43,23 @@ class IndexReport:
 
 @dataclass(frozen=True, slots=True)
 class DocumentReport:
+    """문서 하나와 그 색인 상태. `overall_status`는 화면이 보일 문서 상태이고 `overall_error_code`는
+    실패일 때 그 사유다(문서의 오류 코드이거나 실패한 판의 오류 코드)."""
+
     document: Document
     source: str
     group: str
     indexes: tuple[IndexReport, ...]
+    overall_status: OverallStatus
+    overall_error_code: ErrorCode | None
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentPage:
+    """문서 목록의 한 쪽. `total`은 `limit`과 `after`를 보지 않은, 걸러진 문서의 전체 수다."""
+
+    reports: list[DocumentReport]
+    total: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +98,7 @@ async def get_job_report(unit_of_work: UnitOfWork, job_id: UUID) -> JobReport:
             raise RuntimeError("작업이 가리키는 문서가 없다")
         return JobReport(
             job=job,
-            document=await _report(transaction, document),
+            document=await document_report(transaction, document),
             active_jobs_remain=await transaction.jobs.has_active_job(document.id),
         )
 
@@ -109,19 +124,21 @@ async def get_document_report(unit_of_work: UnitOfWork, document_id: UUID) -> Do
         document = await transaction.documents.get(document_id)
         if document is None:
             raise RequestError(ErrorCode.DOCUMENT_NOT_FOUND, "문서를 찾을 수 없다")
-        return await _report(transaction, document)
+        return await document_report(transaction, document)
 
 
 async def list_document_reports(
     unit_of_work: UnitOfWork,
     *,
     state: DocumentState | None,
+    overall_statuses: tuple[OverallStatus, ...] = (),
+    text: str | None = None,
     group: str | None,
     source: str | None,
     key: str | None,
     limit: int,
     after: UUID | None,
-) -> list[DocumentReport]:
+) -> DocumentPage:
     """없는 그룹 이름과 없는 원천 이름은 오류가 아니라 맞는 문서가 없는 것이다(검색의 그룹 필터와
     같다). `source`를 적지 않고 `key`만 적으면 모든 원천에서 그 키의 문서를 찾는다."""
     async with unit_of_work.begin() as transaction:
@@ -129,28 +146,32 @@ async def list_document_reports(
         if group is not None:
             found = await transaction.catalog.get_group(group)
             if found is None:
-                return []
+                return DocumentPage([], 0)
             group_id = found.id
         source_id: UUID | None = None
         if source is not None:
             found_source = await transaction.catalog.get_source(source)
             if found_source is None:
-                return []
+                return DocumentPage([], 0)
             source_id = found_source.id
-        documents = await transaction.documents.list_documents(
-            DocumentQuery(
-                state=state,
-                group_id=group_id,
-                key=key,
-                limit=limit,
-                after=after,
-                source_id=source_id,
-            )
+        query = DocumentQuery(
+            state=state,
+            group_id=group_id,
+            key=key,
+            limit=limit,
+            after=after,
+            source_id=source_id,
+            overall_statuses=overall_statuses,
+            text=text,
         )
-        return [await _report(transaction, document) for document in documents]
+        documents = await transaction.documents.list_documents(query)
+        return DocumentPage(
+            reports=[await document_report(transaction, document) for document in documents],
+            total=await transaction.documents.count_documents(query),
+        )
 
 
-async def _report(transaction: Transaction, document: Document) -> DocumentReport:
+async def document_report(transaction: Transaction, document: Document) -> DocumentReport:
     source = await transaction.catalog.get_source_by_id(document.source_id)
     group = await transaction.catalog.get_group_by_id(document.group_id)
     if source is None or group is None:
@@ -159,7 +180,52 @@ async def _report(transaction: Transaction, document: Document) -> DocumentRepor
         # 지움 표시가 선 원천의 문서는 작업자가 옮기기 전에도 지워진 문서로 보인다.
         document = replace(document, deleted_at=source.deleted_at)
     indexes = () if document.deleted_at is not None else await _indexes(transaction, document)
-    return DocumentReport(document=document, source=source.name, group=group.name, indexes=indexes)
+    job_active = (
+        document.deleted_at is None
+        and document.status is DocumentStatus.RECEIVED
+        and await transaction.jobs.has_running_job(document.id)
+    )
+    overall_status, overall_error_code = _overall_status(document, indexes, job_active=job_active)
+    return DocumentReport(
+        document=document,
+        source=source.name,
+        group=group.name,
+        indexes=indexes,
+        overall_status=overall_status,
+        overall_error_code=overall_error_code,
+    )
+
+
+def _overall_status(
+    document: Document, indexes: tuple[IndexReport, ...], *, job_active: bool
+) -> tuple[OverallStatus, ErrorCode | None]:
+    """화면이 보일 문서 상태와, 실패일 때 그 사유. 먼저 맞는 것이 값이다. 같은 규칙을 SQL로 옮긴
+    것이 문서 목록의 상태 거르기(`adapters/postgres/overall_status.py`)다."""
+    if document.deleted_at is not None:
+        return OverallStatus.DELETED, None
+    if document.status is DocumentStatus.FAILED:
+        return OverallStatus.FAILED, document.error_code or ErrorCode.INTERNAL_ERROR
+    if document.status is DocumentStatus.SKIPPED:
+        return OverallStatus.SKIPPED, None
+    if document.status is DocumentStatus.RECEIVED:
+        return (OverallStatus.INGESTING if job_active else OverallStatus.WAITING), None
+    visible = _visible_indexes(indexes)
+    if any(index.state in (None, IndexStateStatus.PENDING) for index in visible):
+        return OverallStatus.INGESTING, None
+    for index in visible:
+        if index.state is IndexStateStatus.FAILED:
+            return OverallStatus.FAILED, index.error_code or ErrorCode.INTERNAL_ERROR
+    return OverallStatus.INDEXED, None
+
+
+def _visible_indexes(indexes: tuple[IndexReport, ...]) -> list[IndexReport]:
+    """지식베이스마다 볼 판 하나. 한 지식베이스 안에서 현재 판이 건설 중인 판보다 앞이므로 처음 만난
+    판이 현재 판이고, 현재 판이 없으면 건설 중인 판이다. 재색인으로 건설 중인 판이 따로 있어도 그
+    판의 진행은 문서의 상태를 바꾸지 않는다."""
+    first: dict[str, IndexReport] = {}
+    for index in indexes:
+        first.setdefault(index.knowledge_base, index)
+    return list(first.values())
 
 
 def _building_last(version: IndexVersion) -> bool:

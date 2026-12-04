@@ -1,6 +1,6 @@
 # open-session-focus-row-not-found: 새 세션을 연 뒤 `open_session.ps1 -Action focus`가 두 번(90초, 60초) 사이드바에서 그 세션의 제목 행을 찾지 못했다
 
-**상태:** 열림
+**상태:** 만료 2026-12-03
 **어디로:** `tools/open_session.ps1`의 `focus`(사이드바 행을 찾는 길). 원인을 먼저 가른다. 도구의 결함이면 고침이라 사건 하나로 반영한다
 **승인:** 자체 승인 2026-11-18, 1회차(고침인지 아직 가르지 못해 대기열에 둔다), 일지 2026-11-18-1444-glossary-release-names.md, ADR 불필요
 

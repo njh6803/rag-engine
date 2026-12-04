@@ -10,8 +10,8 @@ MCP를 쓰는 어떤 클라이언트에서도 쓸 수 있는 설치형 문서 �
 - `rag_engine.server`: FastAPI 앱 조립. REST 경로와 MCP 하위 앱(`/mcp`)을 한 앱이 연다(ADR 0005). MCP 출력 모델, 수집 API 모델, Problem Details도 여기 둔다.
 - `rag_engine.worker`: 작업자 조립. 작업 대기열에서 작업을 꺼내 돈다(ADR 0009).
 - `rag_engine.adapters`: 포트의 구현(PostgreSQL, TEI, 파서, 파일 저장소). 서드파티는 여기서부터 import한다.
-- `rag_engine.app`: 유스케이스. 포트만 부르고 `pyproject.toml`의 forbidden 계약이 적은 서드파티 열여덟을 import하지 않는다.
-- `rag_engine.domain`: 엔티티, 포트 Protocol, 예외와 오류 코드. app과 같은 열여덟을 import하지 않고, 서드파티는 `uuid6`만 쓴다.
+- `rag_engine.app`: 유스케이스. 포트만 부르고 `pyproject.toml`의 forbidden 계약이 적은 서드파티 스물을 import하지 않는다.
+- `rag_engine.domain`: 엔티티, 포트 Protocol, 예외와 오류 코드. app과 같은 스물을 import하지 않고, 서드파티는 `uuid6`만 쓴다.
 
 ## 지도
 | 문서 | 읽는 때 | 쓰는 때 |
@@ -30,15 +30,15 @@ MCP를 쓰는 어떤 클라이언트에서도 쓸 수 있는 설치형 문서 �
 | README.md | 사람이 처음 볼 때 | 구조가 바뀔 때 |
 
 ## 검증 명령
-- 테스트: `uv run pytest`(테스트 PostgreSQL이 필요하다. 검사 러너가 띄우고, 손으로 치기 전에는 `docker compose -f compose.test.yml up -d --wait`와 `RAG_TEST_DATABASE_URL`을 준비한다. 값은 `compose.test.yml` 머리 주석) / 린트: `uv run ruff check .`과 `uv run ruff format --check .` / 타입체크: `uv run pyright` / 경계: `uv run lint-imports`
-- 훅·CI만 도는 게이트: pre-commit의 검사 러너(`tools/run_checks.py`의 `CHECKS`)와 그 밖의 pre-commit 훅, CI의 `image`·`ticket` 잡과 필수 검사 `verify`.
+- 테스트: `uv run pytest`(테스트 PostgreSQL이 필요하다. 검사 러너가 띄우고, 손으로 치기 전에는 `docker compose -f compose.test.yml up -d --wait`와 `RAG_TEST_DATABASE_URL`을 준비한다. 값은 `compose.test.yml` 머리 주석) / 린트: `uv run ruff check .`과 `uv run ruff format --check .` / 타입체크: `uv run pyright` / 경계: `uv run lint-imports` / 웹(`web/`을 고쳤을 때): `pnpm -C web verify`(만든 API 코드가 계약 파일과 같은지, 린트, 서식, 타입 검사, 단위 시험, tsconfig 검사)
+- 훅·CI만 도는 게이트: pre-commit의 검사 러너(`tools/run_checks.py`의 `CHECKS`)와 그 밖의 pre-commit 훅, CI의 `web`·`visual`·`e2e`·`image`·`ticket` 잡과 필수 검사 `verify`.
 - 손으로 치는 것과 훅·CI만 도는 게이트를 가른다. 티켓의 "검사 N이 초록"은 손으로 치는 것을 말한다.
 
 ## 작업 규약
 1. 작업 전 명세·티켓·해당 ADR을 읽는다. 결정을 바꾸기 전에는 반드시.
 2. 고칠 파일과 영향을 세 줄로 적고 시작한다.
 3. 끝나면 검증 명령을 돌린다. 하네스를 바꿨으면 실제 실행으로 확인한다.
-4. 결정이 바뀌면 그것을 참조하는 스킬·훅·rules·워크플로·명세를 같이 고치고, 옛 표현을 grep해 잔존이 0인지 본 뒤 3을 다시 돈다.
+4. 결정이 바뀌면 그것을 참조하는 스킬·훅·rules·워크플로·명세를 같이 고치고, 옛 표현을 저장소 전체에서 grep해 살아 있는 문서의 잔존이 0인지 본 뒤 3을 다시 돈다. `git grep --untracked -n -F '<옛 말>' -- . ':!docs/journal' ':!.scratch/retro-queue'`가 기본이고 저장소 루트에서 친다(`.`과 제외 경로가 작업 폴더 기준이라 하위 폴더에서 치면 루트의 문서가 빠진다. 일지와 대기열 항목은 그때의 기록이라 명령에서 뺀다. 다만 열린 대기열 항목과 최신 일지 끝의 다음 절은 앞으로의 지시를 담으니 옛 말이 남았는지 따로 훑는다. 닫은 티켓과 ADR 이력도 기록이라 옛 말이 남아도 잔존으로 세지 않는다). 번호나 이름의 뜻이 바뀐 결정이면 옛 뜻으로 쓴 말과 같은 뜻의 다른 말까지 찾고, 폴더를 미리 좁히지 않는다. `docs/adr/`, `docs/constitution/`, `docs/PRD.md`, `.scratch/plan-head.md`는 어느 결정에서나 범위에 든다. 그 문서들을 고치는 일은 승인 뒤에 한다(지도표, 작업 규약 5). ADR 본문은 `.claude/rules/adr.md`대로 포인터만 단다. 생성 파일 `.scratch/plan.md`는 손으로 고치지 않고 입력을 고쳐 `tools/plan_table.py`를 다시 돈다.
 5. 아키텍처 결정은 ADR 초안을 보여주고 승인받는다.
 6. 같은 테스트가 두 번 연속 실패하면 추측 수정을 멈추고 diagnosing-bugs 스킬을 쓴다.
 7. 커밋 전에 /code-review로 셀프 리뷰하고 Critical·Major를 고친다.

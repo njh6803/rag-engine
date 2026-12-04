@@ -1,6 +1,6 @@
 """오류 코드와 이 저장소의 예외 계층. 코드의 이름은 이 파일 한 자리에서만 정의한다.
 
-작업 코드 스물하나(`internal_error` 포함)와 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
+작업 코드 스물둘(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
 코드 둘(`judge_unavailable`, `judge_rejected`)도 여기 있지만 작업 코드가 아니라서 작업 코드의
 집합에는 들지 않고 `JUDGE_*_FAILURE_CODES`에 따로 든다. 뒤의 티켓은 이 자리의 이름만 쓰고 문자열을
 새로 짓지 않는다(명세 "수집 파이프라인과 작업", "관리 API", "MCP 도구").
@@ -51,13 +51,24 @@ class ErrorCode(StrEnum):
     SOURCE_FOLDER_OVERLAP = "source_folder_overlap"
     SYNC_IN_PROGRESS = "sync_in_progress"
     SYNC_RECORD_NOT_FOUND = "sync_record_not_found"
+    # 폴더 목록이 가는 길의 토막이 없거나 폴더가 아니거나 링크일 때의 HTTP 코드(admin 명세
+    # "폴더 목록").
+    FOLDER_NOT_FOUND = "folder_not_found"
+    # 동기화 취소(admin 명세 "동기화 취소"). `sync_cancelled`는 HTTP 응답의 코드가 아니라 작업과
+    # 동기화 기록에 적히는 코드이고, `sync_not_running`은 끝났거나 시작하지 못한 동기화를 취소하려는
+    # 요청을 거절하는 HTTP 코드다.
+    SYNC_CANCELLED = "sync_cancelled"
+    SYNC_NOT_RUNNING = "sync_not_running"
     # 가져오는 원천의 작업 코드(source-sync 명세 "오류 코드"). 문서의 색인에는 `source_unreadable`
     # (일시 실패)과 `source_changed`(영구 실패)가 쓰이고, 동기화 작업과 동기화 기록의 실패 사유에는
     # `source_unreadable`, `nothing_accepted`, `source_path_rejected`, `connector_unavailable`,
-    # `connector_error`, `source_deleted`가 쓰인다. `source_deleted`는 Problem Details에도 쓰여
-    # 지운 원천을 고치거나 수집을 보내는 요청을 409로 거절한다. `source_protected`는 `default`와
-    # `upload`를 지우려는 요청을 거절한다. `source_not_deleted`, `source_change_in_progress`,
-    # `source_retention_expired`는 원천을 되살리거나 지우는 요청을 거절하는 HTTP 코드다.
+    # `connector_error`, `source_deleted`, `sync_cancelled`가 쓰인다. `source_deleted`는 Problem
+    # Details에도 쓰여 지운 원천을 고치거나 수집을 보내는 요청을 409로 거절한다.
+    # `source_unreadable`도 Problem Details에 쓰여 서버 폴더 목록이 폴더를 읽지 못한 요청을 503으로
+    # 거절한다. `source_protected`는 `default`와 `upload`를 지우려는 요청을 거절한다.
+    # `source_not_deleted`,
+    # `source_change_in_progress`, `source_retention_expired`는 원천을 복구하거나 지우는 요청을
+    # 거절하는 HTTP 코드다.
     SOURCE_UNREADABLE = "source_unreadable"
     SOURCE_CHANGED = "source_changed"
     NOTHING_ACCEPTED = "nothing_accepted"
@@ -69,8 +80,25 @@ class ErrorCode(StrEnum):
     SOURCE_NOT_DELETED = "source_not_deleted"
     SOURCE_CHANGE_IN_PROGRESS = "source_change_in_progress"
     SOURCE_RETENTION_EXPIRED = "source_retention_expired"
-    # 문서 되살리기가 지워지지 않은 문서를 거절하는 코드. Problem Details에만 쓰인다.
+    # 문서 복구가 지워지지 않은 문서를 거절하는 코드. Problem Details에만 쓰인다.
     DOCUMENT_NOT_DELETED = "document_not_deleted"
+    # 문서 하나 다시 수집이 화면의 문서 상태가 실패나 건너뜀이 아닌 문서를 거절하는 코드(admin
+    # 명세 "다시 수집"). Problem Details에만 쓰인다.
+    DOCUMENT_NOT_RETRYABLE = "document_not_retryable"
+    # 문서의 원본을 내는 요청이 거절하는 HTTP 코드 둘(admin 명세 "원본 내기"). 가져온 문서의 파일이
+    # 마지막 동기화 뒤에 바뀌었거나 사라졌거나 링크로 바뀌었을 때가 `original_changed`, 임시 삭제한
+    # 가져온 문서가 `original_unavailable`이다. 원천을 읽지 못한 때는 `source_unreadable`을 쓴다.
+    ORIGINAL_CHANGED = "original_changed"
+    ORIGINAL_UNAVAILABLE = "original_unavailable"
+    # 운영자 계정 관리의 HTTP 코드 여섯(admin 명세 "오류 코드"). `account_protected`는 시스템
+    # 관리자의 계정에는 할 수 없는 일, `account_locked`는 잠긴 계정이 내 비밀번호를 바꾸려 할 때,
+    # `link_unusable`은 없거나 쓰였거나 기한이 지났거나 못 쓰게 한 비밀번호 링크다.
+    ACCOUNT_NOT_FOUND = "account_not_found"
+    ACCOUNT_ALREADY_EXISTS = "account_already_exists"
+    ACCOUNT_PROTECTED = "account_protected"
+    ACCOUNT_DISABLED = "account_disabled"
+    ACCOUNT_LOCKED = "account_locked"
+    LINK_UNUSABLE = "link_unusable"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -114,6 +142,7 @@ SYNC_FAILURE_CODES = frozenset(
         ErrorCode.CONNECTOR_UNAVAILABLE,
         ErrorCode.CONNECTOR_ERROR,
         ErrorCode.SOURCE_DELETED,
+        ErrorCode.SYNC_CANCELLED,
     }
 )
 
@@ -122,7 +151,7 @@ SYNC_FAILURE_CODES = frozenset(
 JUDGE_PERMANENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_REJECTED})
 JUDGE_TRANSIENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_UNAVAILABLE})
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물하나. 이 가운데
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물둘. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES
@@ -142,7 +171,9 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 스물여섯.
+# Problem Details 의 `code`로 낼 수 있는 값 서른여덟. `source_unreadable`은 작업 코드이기도 한데
+# 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
+# 원본을 내는 요청의 코드이고, 끝의 여섯은 운영자 계정 관리의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -165,12 +196,24 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.SOURCE_FOLDER_OVERLAP,
         ErrorCode.SYNC_IN_PROGRESS,
         ErrorCode.SYNC_RECORD_NOT_FOUND,
+        ErrorCode.SYNC_NOT_RUNNING,
         ErrorCode.SOURCE_DELETED,
         ErrorCode.SOURCE_PROTECTED,
         ErrorCode.SOURCE_NOT_DELETED,
         ErrorCode.SOURCE_CHANGE_IN_PROGRESS,
         ErrorCode.SOURCE_RETENTION_EXPIRED,
         ErrorCode.DOCUMENT_NOT_DELETED,
+        ErrorCode.DOCUMENT_NOT_RETRYABLE,
+        ErrorCode.FOLDER_NOT_FOUND,
+        ErrorCode.SOURCE_UNREADABLE,
+        ErrorCode.ORIGINAL_CHANGED,
+        ErrorCode.ORIGINAL_UNAVAILABLE,
+        ErrorCode.ACCOUNT_NOT_FOUND,
+        ErrorCode.ACCOUNT_ALREADY_EXISTS,
+        ErrorCode.ACCOUNT_PROTECTED,
+        ErrorCode.ACCOUNT_DISABLED,
+        ErrorCode.ACCOUNT_LOCKED,
+        ErrorCode.LINK_UNUSABLE,
     }
 )
 
@@ -240,6 +283,16 @@ class RequestError(RagEngineError):
         if code not in PROBLEM_ERROR_CODES | TOOL_ERROR_CODES:
             raise ValueError(f"요청 오류의 코드가 아니다: {code}")
         super().__init__(code, message)
+
+
+class InvalidArgument(RequestError):
+    """검색 입력의 칸 하나가 규칙에 어긋난다. 코드는 `invalid_argument`이고 MCP 도구 오류가 된다.
+    `field`는 어긋난 입력 칸의 이름이라, 같은 유스케이스를 부르는 REST 경로(검색 시험)가 그 칸을
+    가리키는 422 `validation_error`로 옮길 수 있다."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(ErrorCode.INVALID_ARGUMENT, message)
+        self.field = field
 
 
 class InvalidInput(RequestError):

@@ -2,9 +2,14 @@
 값").
 
 작업 단위 안에서 얻는 포트는 `Catalog`, `DocumentStore`, `VectorIndex`, `JobQueue`,
-`SyncRecordStore` 다섯뿐이고 한 연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션 밖에서 부른다.
+`SyncRecordStore`, `OperatorStore` 여섯뿐이고 한 연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션
+밖에서 부른다.
 서드파티 예외는 어댑터가 `domain`의 영구·일시 실패 예외(`rag_engine.domain.errors`)로 바꿔 올리고
 메시지는 옮기지 않는다.
+
+동기화 기록은 취소 표시와 진행의 수를 `SyncRecordStore`가 따로 쓴다. 운영자의 취소 요청은 표시만
+적고(`request_cancel`), 돌고 있는 작업자는 5초에 한 번 쓰는 진행(`write_progress`)이 돌려주는 값으로
+표시를 본다(admin 명세 "동기화 취소", "동기화의 진행").
 
 `Parser`는 플러그인 자리라 인터페이스 버전과 함께 `rag_engine.domain.parsing`에 있고, `Connector`도
 같은 까닭으로 `rag_engine.domain.connectors`에 있다. `Transform`의 Protocol은 db-source가
@@ -14,18 +19,25 @@
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
-from rag_engine.domain.connectors import Connector, FolderLocation, FolderTarget, SourceReader
+from rag_engine.domain.connectors import (
+    Connector,
+    FolderListing,
+    FolderLocation,
+    FolderTarget,
+    SourceReader,
+)
 from rag_engine.domain.entities import (
     Block,
     CandidateScan,
     Chunk,
     ChunkDraft,
     ChunkingConfig,
+    ChunkListing,
     Document,
     DocumentContent,
     DocumentCounts,
@@ -42,13 +54,24 @@ from rag_engine.domain.entities import (
     KnowledgeBase,
     SearchCandidates,
     SearchDiagnosis,
+    SearchLatency,
     SearchQuery,
+    SearchTiming,
     Source,
     StoredChunk,
     SyncRecord,
     Token,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.operators import (
+    LoginClaims,
+    LoginEvent,
+    LoginSession,
+    OperatorAccount,
+    PasswordLink,
+    RefreshTarget,
+    SigningKey,
+)
 
 # 지식베이스의 임베딩 모델, 차원, 청킹 설정에서 색인 판의 요소 넷을 계산한다. 청킹 해시와 토크나이저
 # 판이 문장 분리기와 키워드 토크나이저의 판을 읽으므로 구현은 `adapters`에 있다.
@@ -232,6 +255,10 @@ class Catalog(Protocol):
 
     async def get_group(self, name: str) -> Group | None: ...
 
+    async def list_groups(self) -> list[Group]:
+        """모든 그룹을 이름 순으로 낸다."""
+        ...
+
     async def get_source_by_id(self, source_id: UUID) -> Source | None: ...
 
     async def get_group_by_id(self, group_id: UUID) -> Group | None: ...
@@ -332,6 +359,10 @@ class DocumentStore(Protocol):
         """조건에 맞는 문서를 최근 순(ID의 내림차순)으로 낸다. 지운 문서와 삭제 기록 행도 든다."""
         ...
 
+    async def count_documents(self, query: DocumentQuery) -> int:
+        """`list_documents`가 같은 조건으로 낼 문서의 전체 수. `limit`과 `after`는 보지 않는다."""
+        ...
+
     async def count_documents_of_source(self, source_id: UUID) -> DocumentCounts:
         """그 원천의, 지워지지 않은 문서를 문서 상태로 센다."""
         ...
@@ -343,14 +374,14 @@ class DocumentStore(Protocol):
         ...
 
     async def list_held_keys_of_source(self, source_id: UUID) -> dict[str, UUID]:
-        """그 원천의, 지워지지 않은 문서와 원천과 함께 지워졌다는 표시가 남은 문서(원천 되살리기
-        작업이 아직 되살리지 않은 문서)의 키마다 문서 ID를 낸다. 동기화가 삭제 반영 대상을 고르는 데
+        """그 원천의, 지워지지 않은 문서와 원천과 함께 지워졌다는 표시가 남은 문서(원천 복구
+        작업이 아직 복구하지 않은 문서)의 키마다 문서 ID를 낸다. 동기화가 삭제 반영 대상을 고르는 데
         쓴다. 표시가 남은 문서도 원천 폴더에 파일이 없으면 따로 지운 문서가 되어야 하기 때문이다."""
         ...
 
     async def list_ids_deleted_with_source(self, source_id: UUID, limit: int) -> list[UUID]:
         """그 원천의, 원천과 함께 지워졌다는 표시가 남은 문서(삭제 기록 행이 아닌 것)의 ID를 ID
-        순으로 `limit`개까지 낸다. 원천 되살리기 작업이 묶음을 고르는 데 쓴다. 되살린 문서는 다음에
+        순으로 `limit`개까지 낸다. 원천 복구 작업이 묶음을 고르는 데 쓴다. 복구한 문서는 다음에
         부를 때 빠지므로 되풀이해 부르면 끝에 이른다."""
         ...
 
@@ -365,13 +396,18 @@ class DocumentStore(Protocol):
 
     async def has_documents_held_by_source(self, source_id: UUID) -> bool:
         """그 원천에 빈 목록 판정이 있는 문서로 셀 문서가 하나라도 있는가. 지워지지 않은 문서와,
-        원천과 함께 지워졌다는 표시가 남은 문서(원천 되살리기 작업이 아직 되살리지 않은 문서)를
+        원천과 함께 지워졌다는 표시가 남은 문서(원천 복구 작업이 아직 복구하지 않은 문서)를
         센다. 완전히 지워져 삭제 기록 행만 남은 문서는 세지 않는다."""
+        ...
+
+    async def count_deleted_with_source(self, source_id: UUID) -> int:
+        """그 원천에 원천과 함께 지워졌다는 표시가 남은 문서(삭제 기록 행이 아닌 것)의 수. 원천
+        복구 작업이 아직 옮기지 않은 문서의 수다."""
         ...
 
     async def has_documents_deleted_with_source(self, source_id: UUID) -> bool:
         """그 원천에 원천과 함께 지워졌다는 표시가 남은 문서(삭제 기록 행이 아닌 것)가 있는가.
-        정리 작업이 멈춘 원천 되살리기 작업을 찾는 데 쓴다."""
+        정리 작업이 멈춘 원천 복구 작업을 찾는 데 쓴다."""
         ...
 
     async def has_undeleted_documents(self, source_id: UUID) -> bool:
@@ -382,8 +418,8 @@ class DocumentStore(Protocol):
     async def list_purgeable_ids(self, deleted_before: datetime, limit: int) -> list[UUID]:
         """보관 기간이 지난 임시 삭제 문서의 ID를 ID 순으로 `limit`개까지 낸다. 지운 시각이
         `deleted_before` 이전이거나 같고, 완전히 지우지 않았고, 원천과 함께 지워졌다는 표시가 없는
-        문서다. 표시가 있는 문서는 원천을 완전히 지울 때 함께 지우거나 원천 되살리기 작업이
-        되살린다. 문서를 지우면 다음에 부를 때 빠지므로 되풀이해 부르면 끝에 이른다."""
+        문서다. 표시가 있는 문서는 원천을 완전히 지울 때 함께 지우거나 원천 복구 작업이
+        복구한다. 문서를 지우면 다음에 부를 때 빠지므로 되풀이해 부르면 끝에 이른다."""
         ...
 
     async def purge(self, document: Document, purged_at: datetime) -> None:
@@ -422,7 +458,7 @@ class VectorIndex(Protocol):
 
     async def update_chunk_copies(self, document: Document) -> None:
         """그 문서의 모든 판의 조각(물러난 판의 것도)에서 복사 칸(그룹, 갱신일, 시행일, 접근 그룹)을
-        문서 행의 지금 값으로 고친다. 삭제 보관함은 되살림이 문서 행의 값으로 다시 쓰므로 건드리지
+        문서 행의 지금 값으로 고친다. 삭제 보관함은 복구가 문서 행의 값으로 다시 쓰므로 건드리지
         않는다."""
         ...
 
@@ -452,8 +488,19 @@ class VectorIndex(Protocol):
         """그 (문서, 판)의 조각 수."""
         ...
 
+    async def count_version_chunks(self, index_version_id: UUID) -> int:
+        """그 판에 든 조각의 수. 삭제 보관함의 조각은 세지 않는다."""
+        ...
+
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         """그 (문서, 판)의 조각을 순번 순으로 낸다(토크나이저 판만 다른 판이 복사해 갈 재료)."""
+        ...
+
+    async def list_chunk_page(
+        self, document_id: UUID, index_version_id: UUID, after: int | None, limit: int
+    ) -> list[ChunkListing]:
+        """그 (문서, 판)의 조각을 순번 순으로 `limit`개 낸다. `after`를 주면 그 순번보다 큰 것부터다
+        (관리 화면의 조각 목록)."""
         ...
 
     async def count_states(self, index_version_id: UUID) -> dict[IndexStateStatus, int]:
@@ -550,7 +597,7 @@ class JobQueue(Protocol):
         ...
 
     async def delete_jobs_of_source(self, source_id: UUID) -> None:
-        """그 원천을 가리키는 작업 행(동기화, 원천 삭제, 원천 되살리기)을 상태와 상관없이 모두
+        """그 원천을 가리키는 작업 행(동기화, 원천 삭제, 원천 복구)을 상태와 상관없이 모두
         지운다. 원천 행을 지우기 전에 부른다."""
         ...
 
@@ -566,6 +613,11 @@ class JobQueue(Protocol):
     async def delete_queued_job(self, job_id: UUID) -> None:
         """잠가 둔 대기 작업 행을 지운다. 그 작업을 가리키던 동기화 기록은 작업 참조만 비고
         남는다."""
+        ...
+
+    async def fail_queued_job(self, job_id: UUID, code: ErrorCode, now: datetime) -> None:
+        """잠가 둔 대기 작업 행을 `failed`와 그 오류 코드로 닫는다. 아직 꺼내지 않은 동기화를 취소할
+        때 부른다. 작업자가 그 행을 꺼내지 못하고(`queued`가 아니다) 다시 시도하지도 않는다."""
         ...
 
     async def lock_queued_documents(self, document_ids: Sequence[UUID]) -> set[UUID]:
@@ -588,9 +640,20 @@ class JobQueue(Protocol):
         """그 문서에 대기(`queued`)나 실행 중(`running`)인 작업이 있는지 본다."""
         ...
 
+    async def has_running_job(self, document_id: UUID) -> bool:
+        """그 문서에 실행 중(`running`)인 작업이 있는지 본다. 대기(`queued`)만 있으면 아니다. 화면이
+        문서를 수집 중으로 보일지 정할 때 쓴다."""
+        ...
+
     async def has_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> bool:
         """그 원천에 `kinds` 가운데 한 종류의 작업이 대기(`queued`)나 실행 중(`running`)인지
-        본다. 원천을 지우거나 되살리는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
+        본다. 원천을 지우거나 복구하는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
+        ...
+
+    async def find_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> Job | None:
+        """그 원천에 `kinds` 가운데 한 종류의 작업이 대기(`queued`)나 실행 중(`running`)이면 그
+        작업을 낸다. 없으면 `None`이다. 원천 응답의 `change`가 지우는 중인지 복구하는 중인지 볼
+        때 쓴다. 지우는 요청과 복구하는 요청은 서로의 작업이 끝나기 전에는 거절되므로 하나다."""
         ...
 
     async def claim(self, worker_id: str, now: datetime, lease_seconds: float) -> Job | None:
@@ -683,6 +746,23 @@ class TokenStore(Protocol):
         ...
 
 
+class SearchTimingStore(Protocol):
+    """검색에 걸린 시간의 표. 다른 표와 한 트랜잭션에 들 일이 없어 작업 단위 밖에서 부른다. 시각은
+    모두 호출한 쪽이 시계에서 읽어 넘긴다."""
+
+    async def record(self, timing: SearchTiming) -> None:
+        """한 줄을 적는다."""
+        ...
+
+    async def summarize(self, since: datetime, until: datetime) -> SearchLatency:
+        """`since` 이상 `until` 이하의 검색 건수와 전체 시간의 p50, p95를 요청할 때 계산한다."""
+        ...
+
+    async def delete_before(self, cutoff: datetime) -> int:
+        """`cutoff`보다 앞선 줄을 지우고 지운 수를 낸다."""
+        ...
+
+
 class ConnectorRegistry(Protocol):
     """커넥터의 이름과 원천의 설정을 받아 커넥터를 만들고 인터페이스 버전을 판정한다(source-sync
     명세 "층과 포트"). 트랜잭션 밖에서 부른다. 메서드의 모양은 처음 쓰는 티켓이 바꿀 수 있다."""
@@ -700,6 +780,15 @@ class ConnectorRegistry(Protocol):
         찾은 토막만 디스크의 이름이다. 호출 장치를 지나고 한도를 넘기거나
         막혀도 폴더를 읽을 수 없다는 `ConnectorError`(사유 `unreadable`)다. 없는 폴더는 `not_found`,
         링크나 폴더가 아닌 것은 `rejected`, 모양이 틀린 설정은 `invalid_config`다."""
+        ...
+
+    async def list_folders(self, name: str, folder: str) -> FolderListing:
+        """서버 경로 커넥터(`SERVER_PATH_CONNECTOR`)의 폴더 하나 아래의 하위 폴더를 한 단계만 낸다
+        (`folder`가 빈 글자면 부모 폴더 자신). 가는 길은 `locate_folder`와 같다. 호출 장치를 지나고,
+        기억의 열쇠는 `folder`의 끝 `/`를 떼고 토막마다 NFC로 맞춘 글자(`{"folder": 그 글자}`)라서
+        같은 폴더를 다르게 적어도 같은 열쇠다. 모양이 틀린 경로는 `invalid_config`, 없는 폴더는
+        `not_found`, 링크나 폴더가 아닌 것은 `rejected`이고, 읽을 수 없거나 한도를 넘기거나 막힌
+        호출은 `unreadable`인 `ConnectorError`다."""
         ...
 
     async def survey_folders(self, targets: Sequence[FolderTarget]) -> list[FolderLocation | None]:
@@ -749,7 +838,12 @@ class ScheduleCalculator(Protocol):
 
 class SyncRecordStore(Protocol):
     """동기화 기록의 저장소. 동기화 기록을 동기화 작업을 넣는 같은 작업 단위에서 만들기 때문에 작업
-    단위 안에서 얻는 포트다(`Transaction.sync_records`)."""
+    단위 안에서 얻는 포트다(`Transaction.sync_records`).
+
+    취소 표시(`cancel_requested_at`)와 진행의 수는 `update`와 따로 쓴다. 작업자는 기록을 읽어 고쳐
+    쓰므로 `update`가 취소 표시까지 쓰면 그 사이에 닿은 취소를 지운다. 그래서 `update`는 표시를
+    건드리지 않고, 표시는 `request_cancel`만 쓰며, 작업자는 `write_progress`가 돌려주는 값으로만
+    표시를 본다 (admin 명세 "동기화 취소", "동기화의 진행")."""
 
     async def add(self, record: SyncRecord) -> None: ...
 
@@ -760,7 +854,23 @@ class SyncRecordStore(Protocol):
         ...
 
     async def update(self, record: SyncRecord) -> None:
-        """같은 식별자의 기록을 이 값으로 바꾼다. 개수와 상태와 끝 시각을 쓰는 데 쓴다."""
+        """같은 식별자의 기록을 이 값으로 바꾼다. 개수와 처리한 수와 상태와 끝 시각을 쓰는 데 쓴다.
+        취소 표시(`cancel_requested_at`)는 쓰지 않고 그대로 둔다."""
+        ...
+
+    async def request_cancel(self, record_id: UUID, now: datetime) -> SyncRecord | None:
+        """기록이 아직 끝나지 않았을 때(`queued`나 `running`)만 취소 표시를 `now`로 적고 적은 뒤의
+        기록을 낸다. 이미 표시가 있으면 표시를 바꾸지 않고 같은 기록을 낸다. 기록이
+        끝났거나(`succeeded`, `failed`, `not_started`) 없어서 쓴 줄이 없으면 `None`이다. 조건과
+        쓰기가 한 문장이어야 작업자가 그 사이에 기록을 닫은 것과 겹쳐도 어긋나지 않으므로 조회와
+        변경을 나누지 않는다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다)."""
+        ...
+
+    async def write_progress(self, record: SyncRecord) -> datetime | None:
+        """돌고 있는 동기화가 그때까지의 수(`listed`, `processed`, `added`, `updated`, `unchanged`,
+        `skipped`, `not_accepted`, `failed`, `deleted`)를 기록에 쓰고 그 기록의 취소 표시를
+        돌려받는다. 표시가 없으면 `None`이다. 쓰기 하나가 표시도 돌려받으므로 조회와 변경을 나누지
+        않는다 (`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다). 상태와 시각은 쓰지 않는다."""
         ...
 
     async def list_for_source(
@@ -784,8 +894,182 @@ class SyncRecordStore(Protocol):
         ...
 
 
+class PasswordHasher(Protocol):
+    """비밀번호의 해시를 만들고 견준다(admin 명세 "운영자 계정과 비밀번호"). 입력은 규칙을 통과한
+    NFKC 정규화한 글이다. 해시는 CPU를 오래 쓰므로 부르는 쪽이 트랜잭션 밖에서 부른다."""
+
+    def hash(self, password: str) -> str: ...
+
+    def verify(self, password_hash: str, password: str) -> bool:
+        """맞으면 `True`다. 틀리거나 해시를 읽을 수 없으면 `False`다."""
+        ...
+
+    def needs_rehash(self, password_hash: str) -> bool:
+        """저장된 해시의 매개변수가 지금과 다르면 `True`다. 로그인에 성공했을 때 그 자리에서 다시
+        해시할지 가른다."""
+        ...
+
+
+class AsyncPasswordHasher(Protocol):
+    """`PasswordHasher`를 이벤트 루프 밖의 전용 스레드에서 돌려 기다리는 모양. 해시와 견줌은 CPU를
+    오래 쓰므로 서버는 이 모양으로만 부른다(admin 명세 "운영자 계정과 비밀번호")."""
+
+    async def hash(self, password: str) -> str: ...
+
+    async def verify(self, password_hash: str, password: str) -> bool: ...
+
+    async def needs_rehash(self, password_hash: str) -> bool: ...
+
+
+class LoginTokenCodec(Protocol):
+    """짧은 JWT의 서명과 검증(admin 명세 "로그인 상태"). 서명은 HS256 하나이고 칸 다섯이 다 있어야
+    하며 만료에 여유를 두지 않는다. 검증은 데이터베이스를 읽지 않는다."""
+
+    def sign(self, claims: LoginClaims, key: bytes) -> str: ...
+
+    def verify(self, token: str, key: bytes, now: datetime) -> LoginClaims | None:
+        """서명이 맞고 칸이 모두 있고 `now`가 만료 전이면 칸을 낸다. 그 밖에는 이유를 가르지 않고
+        `None`이다(만료와 서명 오류를 가르면 훔친 증표의 상태를 알려 준다)."""
+        ...
+
+
+class OperatorStore(Protocol):
+    """운영자 계정, 로그인, 서명 키, 로그인 기록의 저장소. 줄 잠금이 필요해 작업 단위 안에서
+    얻는다(`Transaction.operators`). 시각은 부르는 쪽이 주입한 시계에서 읽어 넘기고 저장소는
+    `now()`를 쓰지 않는다(명세 "데이터 모델과 스키마")."""
+
+    async def add_account(self, account: OperatorAccount) -> None:
+        """계정을 더한다. 같은 이름이 이미 있거나 시스템 관리자가 이미 있는데 시스템 관리자를 더하면
+        `OperatorAccountConflict`를 올린다."""
+        ...
+
+    async def get_account(self, name: str) -> OperatorAccount | None: ...
+
+    async def count_accounts(self) -> int:
+        """계정 줄의 수. 비활성 계정도 센다."""
+        ...
+
+    async def lock_account(self, name: str) -> OperatorAccount | None:
+        """그 이름의 계정 줄을 잠가 읽는다. 없으면 `None`이다."""
+        ...
+
+    async def lock_system_admin(self) -> OperatorAccount | None:
+        """시스템 관리자의 줄을 잠가 읽는다. 없으면 `None`이다."""
+        ...
+
+    async def reset_password(self, name: str, password_hash: str) -> None:
+        """비밀번호 해시를 바꾸고 틀린 횟수와 잠금을 지운다."""
+        ...
+
+    async def end_logins_of(self, name: str, ended_at: datetime) -> None:
+        """그 계정의 아직 끊기지 않은 로그인을 모두 끊는다(끊은 시각을 적는다).
+
+        이 메서드는 계정 줄의 잠금을 스스로 잡지 않는다. 비밀번호를 다시 정하며 부르는 쪽은
+        `lock_account`나 `lock_system_admin`으로 그 줄을 잠근 같은 트랜잭션 안에서 불러, 끊는 도중에
+        새 로그인이 끼어들지 못하게 한다."""
+        ...
+
+    async def set_failures(
+        self, name: str, failed_attempts: int, locked_until: datetime | None
+    ) -> None:
+        """연속 틀린 횟수와 잠겨 풀리는 시각을 적는다. 부르는 쪽이 그 줄을 잠근 같은 트랜잭션에서
+        부른다."""
+        ...
+
+    async def clear_failures(self, name: str, *, new_password_hash: str | None = None) -> None:
+        """틀린 횟수와 잠금을 지운다. `new_password_hash`를 주면 해시도 그것으로 바꾼다(로그인에
+        성공해 다시 해시한 때)."""
+        ...
+
+    async def add_login_session(self, session: LoginSession, refresh_token_hash: str) -> None:
+        """로그인 한 건과 그 첫 갱신용 번호(해시)를 한 번에 더한다."""
+        ...
+
+    async def end_login(self, session_id: UUID, ended_at: datetime) -> None:
+        """그 로그인 한 건을 끊는다. 이미 끊긴 것은 끊은 시각을 바꾸지 않는다."""
+        ...
+
+    async def lock_refresh_target(self, token_hash: str) -> RefreshTarget | None:
+        """갱신용 번호(해시)가 속한 로그인 한 건의 줄을 잠가 읽고, 잠근 뒤에 그 번호의 쓴 시각을
+        읽는다. 같은 번호로 동시에 온 갱신은 이 잠금에서 차례로 서고, 뒤의 요청은 앞의 요청이 적은
+        쓴 시각을 본다. 모르는 번호이거나 잠그기 전에 그 로그인이 지워졌으면 `None`이다. 계정 줄은
+        잠그지 않는다. 계정을 잠근 채 로그인을 끊는 쪽과 순서가 엇갈려 교착하지 않게 하려는
+        것이다."""
+        ...
+
+    async def mark_refresh_token_used(self, token_hash: str, used_at: datetime) -> None:
+        """그 번호를 쓴 것으로 적는다. 쓴 시각은 처음 쓴 때 한 번만 적고, 이미 적혀 있으면 바꾸지
+        않는다."""
+        ...
+
+    async def add_refresh_token(
+        self, session_id: UUID, token_hash: str, created_at: datetime
+    ) -> None:
+        """그 로그인 한 건에 새 갱신용 번호(해시)를 더한다."""
+        ...
+
+    async def touch_login(self, session_id: UUID, refreshed_at: datetime) -> None:
+        """그 로그인 한 건의 마지막 갱신 시각을 적는다."""
+        ...
+
+    async def delete_ended_logins(
+        self, name: str, *, now: datetime, idle: timedelta, total: timedelta
+    ) -> None:
+        """그 계정의 끝난 로그인(끊겼거나, 마지막 갱신 뒤 `idle`이 지났거나, 로그인한 뒤 `total`이
+        지난 것)을 지운다. 그 로그인의 갱신용 번호도 함께 지워진다."""
+        ...
+
+    async def list_accounts(self) -> list[OperatorAccount]:
+        """모든 계정을 낸다. 비활성 계정도 든다. 시스템 관리자를 먼저, 나머지를 이름의 글자 코드
+        순서로 낸다."""
+        ...
+
+    async def set_disabled_at(self, name: str, disabled_at: datetime | None) -> None:
+        """비활성으로 바꾼 시각을 적는다. `None`이면 활성으로 되돌린다. 부르는 쪽이 그 줄을 잠근
+        같은 트랜잭션에서 부른다."""
+        ...
+
+    async def end_other_logins_of(
+        self, name: str, keep_session_id: UUID, ended_at: datetime
+    ) -> None:
+        """그 계정의 아직 끊기지 않은 로그인 가운데 `keep_session_id`가 아닌 것을 모두 끊는다.
+        `end_logins_of`처럼 계정 줄의 잠금을 스스로 잡지 않는다."""
+        ...
+
+    async def add_password_link(self, link: PasswordLink) -> None: ...
+
+    async def get_password_link(self, token_hash: str) -> PasswordLink | None:
+        """잠그지 않고 읽는다. 없으면 `None`이다."""
+        ...
+
+    async def lock_password_link(self, token_hash: str) -> PasswordLink | None:
+        """링크의 줄을 잠가 읽는다. 기다렸다가 잠그므로 앞 요청이 적은 쓴 시각과 못 쓰게 한 시각을
+        본다. 없으면 `None`이다. 계정 줄과 함께 잡을 때는 계정 줄을 먼저 잠근다(링크를 다시 만들거나
+        계정을 비활성으로 바꾸는 쪽이 같은 차례로 잡아 교착하지 않게 하려는 것이다)."""
+        ...
+
+    async def mark_password_link_used(self, token_hash: str, used_at: datetime) -> None: ...
+
+    async def revoke_unused_links_of(self, name: str, revoked_at: datetime) -> None:
+        """그 계정의 쓰지 않았고 아직 못 쓰게 하지 않은 링크를 모두 못 쓰게 한다. 쓴 링크와 이미
+        못 쓰게 한 링크의 시각은 바꾸지 않는다."""
+        ...
+
+    async def get_signing_key(self) -> SigningKey | None: ...
+
+    async def add_signing_key_if_absent(self, key: SigningKey) -> None:
+        """키가 없을 때만 넣는다. 있으면 그대로 둔다."""
+        ...
+
+    async def replace_signing_key(self, key: SigningKey) -> None:
+        """저장된 키를 이 키로 바꾼다. 없으면 넣는다."""
+        ...
+
+    async def add_login_event(self, event: LoginEvent) -> None: ...
+
+
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 다섯 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 여섯 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -801,6 +1085,9 @@ class Transaction(Protocol):
 
     @property
     def sync_records(self) -> SyncRecordStore: ...
+
+    @property
+    def operators(self) -> OperatorStore: ...
 
 
 class UnitOfWork(Protocol):

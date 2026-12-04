@@ -1,0 +1,45 @@
+/*
+ * 관리자 페이지의 CSS. 부품 패키지의 디자인 토큰 CSS 를 들이고 앱의 소스를 덮는다. 디자인 토큰 CSS 는
+ * `source(none)` 이고 패키지의 소스만 덮으므로, 앱의 소스에만 있는 클래스는 아래 `@source` 가 없으면 CSS 를
+ * 만들지 않는다. 글꼴 CSS 는 여기 들이지 않는다. 글꼴을 쓰는 화면의 문(`AdminScreen`, `LoginPage`)이 따로 싣는다.
+ */
+@import "@rag-engine/ui/theme.css";
+@source "../app";
+@source "../components";
+
+/*
+ * 문서 화면의 치수. 부품 패키지의 디자인 토큰 CSS 는 간격을 닫힌 눈금으로 두어 `min-w-40` 같은 숫자 폭에 규칙이 없다
+ * (Storybook 의 클래스 판정이 막는다). 거르기 줄의 칸 폭과 지우는 법 안내의 폭을 이름 붙은 치수로 더한다. 값은 보드
+ * `doc-list` 의 칸 폭에 맞춘 어림이다.
+ */
+@theme {
+  --spacing-select-min: 160px;
+  --spacing-search-min: 240px;
+  --spacing-search-max: 320px;
+  --spacing-guide-max: 240px;
+  /* 일정 고르기의 틀 이름 칸. 이름이 달라도 고르는 칸의 시작이 한 줄로 서게 한다. */
+  --spacing-label-min: 120px;
+  /* 원천 만들기와 설정 화면의 양식 폭. 그려 둔 보드가 640px 이다. */
+  --spacing-form-max: 640px;
+  /* 폴더 고르기에서 폴더 목록이 길어질 때 안에서 밀리는 높이. */
+  --spacing-folder-list-max: 320px;
+  /* 문서 표의 최소 폭. 이보다 좁은 화면에서는 표가 찌그러지지 않고 감싼 칸 안에서 가로로 밀린다. */
+  --spacing-table-min: 720px;
+  /* 문서 화면의 파싱 결과가 한 번에 보이는 높이. 이보다 길면 칸 안에서 위아래로 밀린다. 조각을 고르면 그 자리로 옮겨 간다. */
+  --spacing-pane-max: 640px;
+  /* 검색 시험의 검색 조건 열 폭. 보드 try 의 왼쪽 열이 이 폭이다. 좁은 폭에서는 질문 아래 한 줄로 쌓인다. */
+  --spacing-conditions: 272px;
+  /* 검색 시험의 결과 열이 줄을 바꾸기 전에 지키는 최소 폭. */
+  --spacing-results: 320px;
+}
+
+/*
+ * 그려 둔 보드(`.scratch/admin/design/`)는 버튼과 입력 칸, 메뉴 항목, 탭 아래에 2px 를 더 둔다(글자가 칸 한가운데로
+ * 보이게 하는 어림). 부품 패키지는 복사본이라 고치지 않고 앱의 CSS 에서만 더한다.
+ */
+.h-control,
+select,
+[role="menuitem"],
+[role="tab"] {
+  padding-bottom: 2px !important;
+}

@@ -55,7 +55,7 @@ class DocumentStatus(StrEnum):
 
 
 class SkipReason(StrEnum):
-    """문서를 건너뛴 까닭. 문서 상태가 `skipped`일 때만 있다(명세 "건너뜀")."""
+    """문서를 건너뛴 까닭. 건너뛴 문서에 붙고, 그 문서를 지워도 남는다(명세 "건너뜀")."""
 
     ENCRYPTED = "encrypted"
     NO_TEXT = "no_text"
@@ -69,6 +69,18 @@ class DocumentState(StrEnum):
     PARSED = "parsed"
     FAILED = "failed"
     SKIPPED = "skipped"
+    DELETED = "deleted"
+
+
+class OverallStatus(StrEnum):
+    """화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인
+    작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는 조회")."""
+
+    WAITING = "waiting"
+    INGESTING = "ingesting"
+    INDEXED = "indexed"
+    SKIPPED = "skipped"
+    FAILED = "failed"
     DELETED = "deleted"
 
 
@@ -257,8 +269,8 @@ class Document:
     # 커넥터가 준 변경 확인값. 밀어 넣는 원천의 문서에서는 비어 있다. 색인 작업이 원천이 목록 뒤에
     # 바뀐 것을 알아내면 비워서 다음 동기화가 그 파일을 다시 읽게 한다.
     change_marker: str | None = None
-    # 원천을 지우는 작업이 이 문서를 지웠다. 따로 지운 문서와 갈라 원천을 되살릴 때 이 문서만
-    # 되살린다. 문서가 지워지지 않았거나 따로 지웠으면 거짓이다.
+    # 원천을 지우는 작업이 이 문서를 지웠다. 따로 지운 문서와 갈라 원천을 복구할 때 이 문서만
+    # 복구한다. 문서가 지워지지 않았거나 따로 지웠으면 거짓이다.
     deleted_with_source: bool = False
 
     @property
@@ -270,8 +282,10 @@ class Document:
 
 @dataclass(frozen=True, slots=True)
 class DocumentQuery:
-    """문서 목록을 거르는 조건. 칸마다 `None`이면 그 조건은 없다. 결과는 최근 순(ID의 내림차순)이고
-    `after`는 마지막으로 본 문서의 ID다."""
+    """문서 목록을 거르는 조건. 칸마다 `None`이면 그 조건은 없다(`overall_statuses`는 비면 없다).
+    결과는 최근 순(ID의 내림차순)이고 `after`는 마지막으로 본 문서의 ID다. `overall_statuses`는 그
+    가운데 하나인 문서를, `text`는 제목이나 키에 그 글이 든(대소문자를 가르지 않는) 문서를
+    고른다."""
 
     state: DocumentState | None
     group_id: UUID | None
@@ -279,6 +293,8 @@ class DocumentQuery:
     limit: int
     after: UUID | None
     source_id: UUID | None = None
+    overall_statuses: tuple[OverallStatus, ...] = ()
+    text: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -397,6 +413,17 @@ class StoredChunk:
 
 
 @dataclass(frozen=True, slots=True)
+class ChunkListing:
+    """관리 화면이 조각 목록에서 보는 칸. 임베딩과 키워드는 싣지 않는다."""
+
+    id: UUID
+    ordinal: int
+    text: str
+    token_count: int
+    location: ChunkLocation
+
+
+@dataclass(frozen=True, slots=True)
 class IndexState:
     """문서 하나가 색인 판 하나에 반영됐는지 적은 값. `built_content_hash`는 `indexed`일 때만
     있다."""
@@ -472,6 +499,10 @@ class SyncRecord:
     skipped: Mapping[str, int]
     not_accepted: Mapping[str, int]
     failed: Mapping[str, int]
+    # 운영자가 취소를 요청한 시각(admin 명세 "동기화 취소")과 목록 가운데 처리를 마친 파일의 수(같은
+    # 명세 "동기화의 진행"). 두 칸이 생기기 전의 기록은 둘 다 `None`이다.
+    cancel_requested_at: datetime | None = None
+    processed: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -587,3 +618,25 @@ class SearchDiagnosis:
 
     is_current: bool
     hits: tuple[DiagnosedHit, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SearchTiming:
+    """검색 한 번에 걸린 시간(ms)과 그 시각. 질의의 내용과 결과, 요청자, 지식베이스의 이름은 담지
+    않는다. 리랭커를 쓰지 않은 검색은 `rerank_ms`가 비어 있다(명세 "검색에 걸린 시간의 표")."""
+
+    searched_at: datetime
+    total_ms: float
+    embedding_ms: float
+    sql_ms: float
+    rerank_ms: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class SearchLatency:
+    """어느 기간의 검색 건수와 전체 시간의 가운데값(p50)과 느린 쪽의 값(p95). 한 건도 없으면
+    `count`가 0이고 둘은 `None`이다."""
+
+    count: int
+    p50_ms: float | None
+    p95_ms: float | None

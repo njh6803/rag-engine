@@ -1,6 +1,6 @@
-# 로컬 pre-commit과 같은 검사. 훅은 각자 설치해야 하므로 CI가 최종 판정이다. 파이썬(python), 컨테이너 이미지(image),
-# 커밋 검사(ticket), 검색 평가의 빠른 게이트(eval-fast)와 전체 게이트(eval-full), 단독 compose 시험(standalone)이 잡
-# 여섯으로 함께 돌고, 필수 검사는
+# 로컬 pre-commit과 같은 검사. 훅은 각자 설치해야 하므로 CI가 최종 판정이다. 파이썬(python), 화면 코드(web), 브라우저
+# e2e(e2e), 사진 비교와 스토리 시험(visual), 컨테이너 이미지(image), 커밋 검사(ticket), 검색 평가의 빠른 게이트(eval-fast)와
+# 전체 게이트(eval-full), 단독 compose 시험(standalone)이 잡 아홉으로 함께 돌고, 필수 검사는
 # 그 결과를 모으는 verify 하나다(docs/constitution/operations.md).
 # 잡을 더하면 verify 의 needs 에 넣는다. 빠뜨리면 verify 가 빨갛다.
 # 체크아웃하는 잡은 모두 persist-credentials: false 다. 모두 PR 의 코드를 짓고 돌리는데 체크아웃 뒤에 github.com 을 상대로
@@ -12,7 +12,7 @@
 name: ci
 
 # 개발 브랜치 dev 가 서면(ADR 0016) 티켓 PR 은 dev 로, 출시 PR(dev→main)과 핫픽스는 main 으로 간다. PR 은 base 를
-# 가리지 않고 dev PR 과 main PR 이 같은 잡(python, image, ticket, eval-fast, eval-full, standalone)과 그 결과를 모으는 verify 를
+# 가리지 않고 dev PR 과 main PR 이 같은 잡(python, web, e2e, visual, image, ticket, eval-fast, eval-full, standalone)과 그 결과를 모으는 verify 를
 # 돈다. 푸시는 main 과 dev 둘이다. 검색 평가의 빠른 게이트(eval-fast)는 검색에 영향을 주는 경로가 바뀐 PR 과 모든 푸시,
 # 수동 실행에서 평가하고(경로의 목록과 판정은 tools/eval_gate_paths.py), 나머지 PR 에서는 잡이 평가 스텝을 건너뛴 채
 # 성공으로 끝난다. 잡을 건너뛰면 verify 가 빨강으로 세기 때문이다. 전체 게이트(eval-full, search-eval 15)는 base 가
@@ -84,14 +84,134 @@ jobs:
       - run: uv run python tools/run_hooks.py
       - run: uv run zizmor --offline --strict-collection --config .github/zizmor.yml .
 
+  # 화면 코드(web/)의 검사(admin 01). 로컬 pre-commit 의 web 검사(tools/run_checks.py 의 WEB_CHECK)와 같은 명령(pnpm verify 는
+  # 만든 API 코드가 openapi.json 과 같은지, 린트, 형식, 타입 검사, 단위 시험, tsconfig 검사)을 돈다. 훅은 커밋에 web/ 이나 openapi.json 이 들었을 때만 돌지만 이 잡은
+  # 늘 돈다. 잡을 건너뛰면 verify 가 빨강으로 세기 때문이다. pnpm 은 서드파티 액션 없이 Node 에 든 corepack 으로 켜고,
+  # 버전은 web/package.json 의 packageManager 가 정한다(corepack 은 작업 폴더에서 가까운 package.json 을 읽으므로 작업 폴더를
+  # web 으로 둔다). 지울 수 있는 캐시는 두지 않았다. 첫 제한 시간은 지난 실행이 없어 어림이다. 브라우저가 필요한 시험(스토리 시험, 사진 비교, e2e)은 이 잡이 아니라 아래 visual 과 e2e 잡이 돈다.
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+
+  # 브라우저 e2e(admin 10, 명세 "CI와 커밋 훅"). 서버(serve)와 작업자(worker)와 지어서 `next start` 로 띄운 관리자 페이지를
+  # 프록시 없이 프로세스로 띄우고 브라우저는 http://127.0.0.1:3000 으로 연다. 준비(web/apps/admin/e2e/stack.ts)가 아래 서비스
+  # 컨테이너에 자기 데이터베이스(rag_e2e)를 만들어 쓴다. 서비스 컨테이너는 python 잡과 같은 이미지·역할이다. 서버를 띄우는
+  # 파이썬 환경(uv)과 화면을 짓는 Node 를 둘 다 준비한다. pnpm 은 web 잡과 같이 corepack 으로 켜므로 pnpm 단계의 작업 폴더를
+  # web 으로 둔다. 브라우저는 앱 폴더에 깔린 Playwright 의 크로미엄이고 없으면 e2e 가 건너뛰지 않고 실패한다. 실패해도 리포트와
+  # 스택 로그(서버, 작업자, 관리자 페이지)를 올린다. 로그는 준비가 데이터베이스 주소와 계정 비밀번호를 가려서 쓴다. 첫 제한
+  # 시간은 지난 실행이 없어 어림이다.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+      RAG_TEST_DATABASE_URL: postgresql://rag_test:rag_test@127.0.0.1:5432/rag_test
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-trixie
+        env:
+          POSTGRES_USER: rag_test
+          POSTGRES_PASSWORD: rag_test
+          POSTGRES_DB: rag_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U rag_test -d rag_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - run: uv sync --frozen
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm --filter @rag-engine/admin exec playwright install --with-deps chromium
+        working-directory: web
+      # 원본 탭의 PDF 뷰어(pdf.js)는 e2e 의 준비(web/apps/admin/e2e/stack.ts)가 받아 푼다(web/tools/fetch-pdfjs.ts).
+      - run: pnpm e2e
+        working-directory: web
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          # 실패한 잡만 다시 돌린 시도가 같은 실행에 같은 이름으로 올리면 v4 가 거부하므로 시도 번호를 붙인다.
+          name: e2e-results-${{ github.run_attempt }}
+          path: |
+            web/apps/admin/playwright-report/
+            web/apps/admin/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # 사진 비교와 스토리 시험(admin 10, 명세 "CI와 커밋 훅"). 판을 고정한 Playwright 이미지를 잡의 컨테이너로 쓰고, 그 안에서
+  # 설치하고 관리자 페이지의 Storybook 정적 빌드를 지은 뒤 커밋한 정답 사진(web/apps/admin/visual/snapshots/)과 비교한다. 이
+  # 저장소의 사진 비교는 이 앱의 견본만 돈다. 부품 패키지(web/packages/ui)의 견본과 정답 사진은 넣지 않는다. 이미지는 로컬
+  # 명령의 것과 같다(web/tools/visual.ts 의 IMAGE, visual.test.ts 가 본다). Playwright 판을 올리면 이미지도 함께 올린다.
+  # 이미지에는 Node 24 와 corepack 이 들어 있어 web 잡과 같이 corepack 으로 pnpm 을 켠다(버전은 web/package.json 의
+  # packageManager). --ipc=host 는 정답을 만든 로컬 컨테이너와 같은 조건이다. 네트워크는 설치에만 쓰고, 테스트는 정적
+  # 빌드 밖으로 나간 요청이 하나라도 있으면 실패한다. 같은 컨테이너의 브라우저로 스토리 시험(`pnpm test:storybook`)도 돈다.
+  # 브라우저가 필요해 web 잡의 `pnpm verify` 가 돌지 않는 시험이다. 사진 비교가 실패해도 설치가 됐으면 스토리 시험을 돌려 둘의
+  # 결과를 한 번에 본다. 실패하면 실제 사진·정답·차이 그림을 아티팩트로 남긴다. 첫 제한 시간은 지난 실행이 없어 어림이다.
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:bc6ab0d6d44ff4826e4cb8c1e6d801e185bfc42bb0753f8e2a30efc70db054c7
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: corepack enable pnpm
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - run: pnpm -C apps/admin run build-storybook
+      - run: pnpm -C apps/admin exec playwright test -c visual/playwright.config.ts
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test:storybook
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-admin-test-results-${{ github.run_attempt }}
+          path: web/apps/admin/visual/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
   # 컨테이너 이미지는 첫날부터 CI 에서 짓는다(operations.md 검증). 모든 PR 에서 deploy/images/ 의 bake 설정으로 이미지
-  # 둘(server, worker)을 짓고, 서버 이미지를 띄워 /health 가 답하는지와 두 이미지의 rag-engine --version 첫 줄을 본다.
+  # 셋(server, worker, admin. 대상을 주지 않아 bake 의 기본 묶음을 짓는다)을 짓고, 서버 이미지를 데이터베이스와 함께
+  # 띄워(migrate 뒤에 serve) /health 가 답하는지와 파이썬 이미지 둘(server, worker)의 rag-engine --version 첫 줄을 본다.
+  # 관리자 페이지 이미지는 이 잡에서 짓기만 하고 띄우지 않는다(띄워 보는 것은 단독 compose 시험이다, admin 22).
   # 버전 태그를 붙여 내는 것은 release.yml 이다. 진입점이나 root 가 아닌 사용자의 권한이 틀리면 짓기는 초록이어도
   # 여기서 빨갛다. 릴리스 번호는 저장소의 0.0.0 과 다른 값(0.0.1-rc.1)으로 짓는다. 같은 0.0.0 이면 번호를 코드에
   # 적은 구현도 지나기 때문이다.
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 관리자 페이지 이미지가 늘어(pnpm 의존성을 두 번 깔고 next build) 15분에서 20분으로 올렸다. 재지 않은 어림이다.
+    timeout-minutes: 20
     env:
       NAMESPACE: rag-engine-ci
       TAG: ci
@@ -101,10 +221,37 @@ jobs:
         with:
           persist-credentials: false
       - run: docker buildx bake -f deploy/images/docker-bake.hcl --load
-      # serve는 설정을 읽고 시작한다. 이 잡은 /health만 보고 엔진은 첫 질의 때 연결하므로 가짜 연결 주소로 된다.
+      # serve는 뜨기 전에 데이터베이스에 닿아 서명 키가 있는지 본다(admin 04). 가짜 연결 주소로는 서버가 뜨지 못하므로
+      # 진짜 PostgreSQL을 같은 도커 네트워크에 띄우고, 묶음과 같은 순서로 이미지의 migrate를 먼저 돌린 뒤 서버를 띄운다.
+      # 데이터베이스 이미지는 python 잡의 서비스와 같다.
+      - run: docker network create rag-engine-ci-net
       - run: >
-          docker run -d --name rag-engine -p 8000:8000
-          -e RAG_DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/ci
+          docker run -d --name postgres --network rag-engine-ci-net
+          -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci -d ci"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+          pgvector/pgvector:0.8.7-pg18-trixie
+      - run: |
+          for _ in $(seq 1 60); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' postgres)" = "healthy" ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs postgres
+          exit 1
+      # migrate 는 기본 지식베이스의 임베딩 끝점 주소를 기록하려고 그 설정을 요구한다. 이 잡은 임베딩 서버를 띄우지 않고
+      # /health 만 보므로 주소만 적는다(연결하지 않는다).
+      - run: >
+          docker run --rm --network rag-engine-ci-net
+          -e RAG_DATABASE_URL=postgresql://ci:ci@postgres:5432/ci
+          -e RAG_DATA_DIR=/data
+          -e RAG_ALLOWED_HOSTS=localhost
+          -e RAG_DEFAULT_EMBEDDING_URL=http://embedding:80
+          "${NAMESPACE}/rag-engine-server:${TAG}" rag-engine migrate
+      - run: >
+          docker run -d --name rag-engine --network rag-engine-ci-net -p 8000:8000
+          -e RAG_DATABASE_URL=postgresql://ci:ci@postgres:5432/ci
           -e RAG_DATA_DIR=/data
           -e RAG_ALLOWED_HOSTS=localhost
           "${NAMESPACE}/rag-engine-server:${TAG}"
@@ -117,7 +264,8 @@ jobs:
           done
           docker logs rag-engine
           exit 1
-      # --version 은 필수 설정 없이 돈다(설정 환경 변수를 주지 않는다). 두 이미지의 첫 줄이 넘긴 번호여야 한다.
+      # --version 은 필수 설정 없이 돈다(설정 환경 변수를 주지 않는다). 파이썬 이미지 둘의 첫 줄이 넘긴 번호여야 한다.
+      # 관리자 페이지 이미지(admin)에는 rag-engine 명령이 없어 이 반복에 넣지 않는다.
       - run: |
           for target in server worker; do
             first_line=$(docker run --rm "${NAMESPACE}/rag-engine-${target}:${TAG}" rag-engine --version | head -n 1)
@@ -342,18 +490,21 @@ jobs:
           retention-days: 30
 
   # 단독 compose 시험(release-image 03). 설치하는 사람이 받는 배포 파일 묶음을 풀어 진짜 임베딩 서버까지 띄우고 443 으로
-  # 검색한다(tests/standalone, 입력 환경 변수의 뜻은 그 파일 머리). 이미지를 짓고 모델을 받는 데 오래 걸려 base 가 main 인
+  # 검색하고, 관리 포트(8443)로 관리자 페이지 쪽의 경로를 본다(tests/standalone, 입력 환경 변수의 뜻은 그 파일 머리). 이미지를 짓고 모델을 받는 데 오래 걸려 base 가 main 인
   # PR 과 main 푸시에서만 시험한다. 늘 시작하고, 체크아웃 다음 스텝(gate)이 시험할지를 정한다. 그 밖(dev 로 가는 PR, dev 푸시, 수동 실행)
   # 에서는 나머지 스텝을 스텝의 조건(if)으로 넘긴 채 성공으로 끝난다. 잡 자체를 건너뛰면 verify 가 빨강으로 센다.
   # PR 값은 env 로 넘기고 식을 스크립트에 바로 펼치지 않는다.
-  # 제한 시간 60분의 셈은 캐시가 없는 최악이다. 이미지 둘을 처음부터 짓는 데 10분, 임베딩 서버의 첫 시작이 모델을 내려받고
-  # 올리는 기다림이 compose 의 --wait-timeout 1800초(30분), 그 뒤 검색 시험과 서버를 죽이고 다시 만드는 시험이 10분이다.
+  # 제한 시간 105분의 셈은 캐시가 없는 최악이다. 이미지 셋(서버, 작업자, 관리자 페이지)을 처음부터 짓는 데 10분(두 이미지 때의 어림에 관리자 페이지 이미지를 더한 재지 않은 값이다), 임베딩 서버의 첫 시작이 모델을 내려받고
+  # 올리는 기다림이 compose 의 --wait-timeout 1800초(30분), 그 뒤 검색 시험과 서버를 죽이고 다시 만드는 시험이 10분,
+  # 브라우저 시험의 준비(Node 와 pnpm 설치, Chromium 내려받기)가 6분(재지 않은 어림)이다.
   # 모델 폴더는 eval-fast 와 같은 캐시 키로 복원만 한다(저장은 eval-fast 가 맡는다. eval-full 의 머리 주석과 같다). 캐시가
   # 없으면 빈 폴더로 시험하고 임베딩 서버가 내려받는다. 시험이 폴더를 작업 사본으로 복사하고 그 사본의 소유를 uid 10001 로
   # 바꾸므로(시험 머리의 "운영자와 다르게 하는 일") 이 잡은 폴더를 만들기만 한다.
+  # 브라우저로 관리 포트의 수락 장면을 밟는 시험(tests/standalone 의 마지막 시험, 상한 45분. 재지 않은 상한이다)이 더해져 합이
+  # 10+30+10+6+45=101분이라 105분으로 둔다.
   standalone:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 105
     env:
       PYTHONUTF8: "1"
       RAG_STANDALONE_MODELS: /tmp/rag-eval-tei
@@ -384,6 +535,20 @@ jobs:
         run: uv python install 3.12
       - if: steps.gate.outputs.run == 'true'
         run: uv sync --frozen
+      # 시험의 마지막이 브라우저로 관리 포트의 수락 장면을 밟는다(장면은 web/apps/admin/e2e/installed/). e2e 잡과 같이 Node 와 pnpm 과
+      # Chromium 을 준비한다.
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: steps.gate.outputs.run == 'true'
+        run: corepack enable pnpm
+      - if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+        working-directory: web
+      - if: steps.gate.outputs.run == 'true'
+        run: pnpm --filter @rag-engine/admin exec playwright install --with-deps chromium
+        working-directory: web
       - if: steps.gate.outputs.run == 'true'
         id: model
         run: >
@@ -421,7 +586,7 @@ jobs:
   # 필수 검사 밖이다.
   verify:
     if: always()
-    needs: [python, image, ticket, eval-fast, eval-full, standalone]
+    needs: [python, web, e2e, visual, image, ticket, eval-fast, eval-full, standalone]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

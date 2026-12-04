@@ -1,25 +1,27 @@
 """정리 작업의 유스케이스(source-sync 명세 "정리 작업", 티켓 14, ADR 0022).
 
-작업자가 하루에 한 번 돌리는 작업(`cleanup`) 하나가 다섯 단계를 차례로 마친다.
+작업자가 하루에 한 번 돌리는 작업(`cleanup`) 하나가 다섯 단계를 차례로 마치고, 여섯째로 보관 기간이
+지난 검색 시간 줄을 함께 지운다(아래 "여섯째 단계". 이 지우기는 용어집의 "정리 작업"이 가리키는 일이
+아니다).
 
 1. 보관 기간(`RAG_DELETED_RETENTION_DAYS`)이 지난 임시 삭제 문서를 `BATCH_SIZE`건씩 작업 단위
    하나에서 완전히 지운다. 문서 행을 잠그고 아직 지워져 있고 기간이 지났는지 다시 본 뒤 삭제
    보관함의 조각과 파싱 결과를 지우고, 원본 경로를 비우고 완전히 지운 시각을 적는다(그 행이 삭제
-   기록으로 남는다). 원천과 함께 지워졌다는 표시가 있는 문서는 건드리지 않는다. 원천을 되살리면
-   작업자가 되살리고, 원천을 지우면 둘째 단계가 함께 지운다. 원본 파일은 그 작업 단위를 커밋한
+   기록으로 남는다). 원천과 함께 지워졌다는 표시가 있는 문서는 건드리지 않는다. 원천을 복구하면
+   작업자가 복구하고, 원천을 지우면 둘째 단계가 함께 지운다. 원본 파일은 그 작업 단위를 커밋한
    뒤에 지운다.
 2. 보관 기간이 지난 지운 원천을 지운다. 원천 행을 잠그고 그 원천의 문서(삭제 기록 행까지)를
    `BATCH_SIZE`건씩 지운 뒤, 마지막 묶음과 같은 작업 단위에서 그 원천의 작업, 동기화 기록, 원천
-   행을 지운다. 이름은 그때부터 다시 쓸 수 있다. 되살리는 요청이 그사이 끼어들면 원천 행 잠금이
+   행을 지운다. 이름은 그때부터 다시 쓸 수 있다. 복구하는 요청이 그사이 끼어들면 원천 행 잠금이
    차례를 정한다. 원천 삭제 작업이 멈춰 지워지지 않은 문서가 남았어도 같이 지우므로, 그 문서의
    색인 상태가 사라져 판이 전환될 수 있는 건설 중인 판마다 전환 검사를 부른다.
 3. 어느 문서 행도 가리키지 않고 쓴 지 24시간이 지난 원본 파일을 치운다. 데이터 폴더의 원본
    폴더(`blobs/`) 아래만 훑는다. 서버 폴더(`RAG_SOURCES_DIR`)와 그 밖의 파일은 건드리지 않는다.
 4. 끝난 지 `RAG_SYNC_RECORD_RETENTION_DAYS`가 지난 동기화 기록을 지운다. 끝나지 않은 기록과
    원천마다 가장 최근 기록 하나는 남긴다.
-5. 재시도를 다 쓰고 멈춘 원천 삭제 작업과 원천 되살리기 작업을 다시 넣는다. 지운 원천은 지워지지
+5. 재시도를 다 쓰고 멈춘 원천 삭제 작업과 원천 복구 작업을 다시 넣는다. 지운 원천은 지워지지
    않은 문서가 남았을 때, 지우지 않은 원천은 원천과 함께 지워졌다는 표시가 남은 문서가 있거나
-   가장 나중 원천 되살리기 작업이 실패로 끝났을 때다. 대기 중이거나 실행 중인 작업이 있으면 넣지
+   가장 나중 원천 복구 작업이 실패로 끝났을 때다. 대기 중이거나 실행 중인 작업이 있으면 넣지
    않는다.
 
 작업 단위의 잠금 순서는 원천 행, 문서 행(ID 순), 지식베이스 행(ID 순), 작업 행이다. 쓰는 작업
@@ -40,7 +42,13 @@ from rag_engine.app.delete_document import check_building_versions
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.domain.entities import Document, Job, JobKind, JobStatus, KnowledgeBase
 from rag_engine.domain.errors import TransientFailure
-from rag_engine.domain.ports import BlobStore, LockMode, Transaction, UnitOfWork
+from rag_engine.domain.ports import (
+    BlobStore,
+    LockMode,
+    SearchTimingStore,
+    Transaction,
+    UnitOfWork,
+)
 
 # 작업 단위 하나에서 지우는 문서 수(명세 "정리 작업").
 BATCH_SIZE: Final = 50
@@ -59,6 +67,8 @@ class CleanupDeps:
     now: Callable[[], datetime]
     deleted_retention_days: int
     sync_record_retention_days: int
+    search_timings: SearchTimingStore
+    search_timing_retention_days: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,11 +81,12 @@ class CleanupCounts:
     blobs_removed: int
     sync_records_deleted: int
     jobs_requeued: int
+    search_timings_deleted: int = 0
 
 
 class _Batch(Enum):
     """원천을 지우는 작업 단위 하나의 끝. `MORE`는 문서가 더 남았을 수 있고, `DONE`은 원천 행까지
-    지웠고, `RACED`는 그사이 원천이 되살아났거나 사라진 것이다."""
+    지웠고, `RACED`는 그사이 원천이 복구됐거나 사라진 것이다."""
 
     MORE = auto()
     DONE = auto()
@@ -83,19 +94,21 @@ class _Batch(Enum):
 
 
 async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
-    """다섯 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
+    """여섯 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
     올린다."""
     documents_purged = await _purge_documents(deps, job)
     sources_purged = await _purge_sources(deps, job)
     blobs_removed = await _sweep_orphan_blobs(deps)
     sync_records_deleted = await _delete_old_sync_records(deps, job)
     jobs_requeued = await _requeue_stalled_jobs(deps, job)
+    search_timings_deleted = await _delete_old_search_timings(deps)
     return CleanupCounts(
         documents_purged=documents_purged,
         sources_purged=sources_purged,
         blobs_removed=blobs_removed,
         sync_records_deleted=sync_records_deleted,
         jobs_requeued=jobs_requeued,
+        search_timings_deleted=search_timings_deleted,
     )
 
 
@@ -113,7 +126,7 @@ async def _purge_documents(deps: CleanupDeps, job: Job) -> int:
 
 
 async def _purge_document_batch(deps: CleanupDeps, job: Job, cutoff: datetime) -> int:
-    """묶음 하나를 지우고 지운 수를 낸다. 고른 문서가 모두 그사이 되살아났으면 0이다."""
+    """묶음 하나를 지우고 지운 수를 낸다. 고른 문서가 모두 그사이 복구됐으면 0이다."""
     async with deps.unit_of_work.begin() as transaction:
         ids = await transaction.documents.list_purgeable_ids(cutoff, BATCH_SIZE)
         documents = await _lock_documents(
@@ -131,7 +144,7 @@ async def _purge_document_batch(deps: CleanupDeps, job: Job, cutoff: datetime) -
 
 
 def _is_purgeable(document: Document, cutoff: datetime) -> bool:
-    """잠근 뒤에 다시 보는 조건. 고른 뒤에 되살아났거나 원천과 함께 지워졌다고 표시된 문서는
+    """잠근 뒤에 다시 보는 조건. 고른 뒤에 복구됐거나 원천과 함께 지워졌다고 표시된 문서는
     지우지 않는다."""
     return (
         document.deleted_at is not None
@@ -157,7 +170,7 @@ async def _purge_sources(deps: CleanupDeps, job: Job) -> int:
 
 
 async def _purge_source(deps: CleanupDeps, job: Job, source_id: UUID, cutoff: datetime) -> bool:
-    """원천 하나를 끝까지 지운다. 지웠으면 참이다. 그사이 되살아났거나 사라졌으면 거짓이고, 그
+    """원천 하나를 끝까지 지운다. 지웠으면 참이다. 그사이 복구됐거나 사라졌으면 거짓이고, 그
     원천은 다음에 고르지 않는다."""
     while True:
         batch = await _purge_source_batch(deps, job, source_id, cutoff)
@@ -247,7 +260,7 @@ async def _requeue_stalled_jobs(deps: CleanupDeps, job: Job) -> int:
 
 
 async def _requeue_if_stalled(deps: CleanupDeps, job: Job, source_id: UUID) -> bool:
-    """원천 하나의 멈춘 작업을 다시 넣었으면 참이다. 원천 행을 잠가 지우는 요청과 되살리는
+    """원천 하나의 멈춘 작업을 다시 넣었으면 참이다. 원천 행을 잠가 지우는 요청과 복구하는
     요청이 끼어들지 못하게 한다."""
     async with deps.unit_of_work.begin() as transaction:
         source = await transaction.catalog.lock_source(source_id)
@@ -275,10 +288,21 @@ async def _requeue_if_stalled(deps: CleanupDeps, job: Job, source_id: UUID) -> b
 
 async def _last_job_failed(transaction: Transaction, source_id: UUID, kind: JobKind) -> bool:
     """그 원천의 그 종류 작업 가운데 가장 나중에 만든 것이 재시도를 다 쓰고 실패로 끝났는가. 문서를
-    모두 되살린 뒤 색인이 멈춘 문서를 잇는 단계에서 실패한 작업은 표시가 남은 문서가 없어 이것으로
+    모두 복구한 뒤 색인이 멈춘 문서를 잇는 단계에서 실패한 작업은 표시가 남은 문서가 없어 이것으로
     찾는다."""
     latest = await transaction.jobs.latest_source_job(source_id, kind)
     return latest is not None and latest.status is JobStatus.FAILED
+
+
+# 여섯째 단계 -------------------------------------------------------------------------------
+
+
+async def _delete_old_search_timings(deps: CleanupDeps) -> int:
+    """보관 기간(`RAG_SEARCH_TIMING_RETENTION_DAYS`)이 지난 검색 시간 줄을 지운다. 용어집의 "정리
+    작업"(임시 삭제한 것을 완전히 지우는 일)이 아니라, 같은 하루 한 번 도는 작업에 함께 실은
+    것이다. 줄이 작업 단위 밖의 표에 있고 지워도 되돌릴 것이 없어 작업 담당 기록은 보지 않는다."""
+    cutoff = deps.now() - timedelta(days=deps.search_timing_retention_days)
+    return await deps.search_timings.delete_before(cutoff)
 
 
 # 함께 쓰는 것 ------------------------------------------------------------------------------

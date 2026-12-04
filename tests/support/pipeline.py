@@ -28,6 +28,7 @@ from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.parsers.registry import ParserRegistry, discover_parser_specs
 from rag_engine.adapters.parsers.runner import SubprocessParseRunner
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
+from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.tei import TeiEmbedderPool
@@ -95,6 +96,7 @@ class Pipeline:
         max_upload_bytes: int = 100 * 1024 * 1024,
         deleted_retention_days: int = 30,
         sync_record_retention_days: int = 90,
+        search_timing_retention_days: int = 30,
     ) -> IndexDocumentDeps:
         return IndexDocumentDeps(
             connectors=connectors or EntryPointConnectorRegistry(lambda: []),
@@ -102,6 +104,8 @@ class Pipeline:
             max_upload_bytes=max_upload_bytes,
             deleted_retention_days=deleted_retention_days,
             sync_record_retention_days=sync_record_retention_days,
+            search_timings=PostgresSearchTimingStore(self.engine),
+            search_timing_retention_days=search_timing_retention_days,
             retry=retry,
             unit_of_work=unit_of_work or self.unit_of_work,
             blob_store=self.blob_store,

@@ -1,16 +1,18 @@
 # 릴리스 워크플로(release-image 08, ADR 0020, .scratch/release-image/spec.md "릴리스 워크플로"). main 에 푸시가 오면(출시 PR 과
-# 핫픽스 PR 의 병합) 릴리스 번호와 노트를 계산하고, 이미지 둘(server, worker)을 지어 실제로 띄워 시험하고 점검한 뒤 올리고,
+# 핫픽스 PR 의 병합) 릴리스 번호와 노트를 계산하고, 이미지 셋(server, worker, admin)을 짓고, 단독 compose 시험을 돌고
+# (그 시험이 관리자 페이지 이미지도 띄운다, admin 22) 점검한 뒤 올리고,
 # 번호 태그를 붙여 GitHub 릴리스를 공개한다. 릴리스의 때와 번호는 사람이 정하지 않는다. 지난 릴리스 뒤로 제품 변경이 없으면
 # 첫째 잡이 성공으로 끝나고 둘째 잡은 건너뛴다. 워크플로 자체에는 자동 시험이 없다. zizmor 가 감사하고 워크플로가 부르는
 # 판정은 tools/release.py 와 tools/release_ci.py 의 시험이 보며, 꼴은 tests/tools/test_release_workflow.py 가 글자로 본다.
-# agent-os 의 release.yml(커밋 1aac0cf)을 옮겨 이 저장소의 값(이미지 둘, 이름, 묶음, 시험 단계)으로 고쳤다. node, pnpm,
-# Playwright 단계는 옮기지 않았다. 첫 실행은 이 기능의 출시 PR 을 병합한 세션이 끝까지 지켜본다.
+# agent-os 의 release.yml(커밋 1aac0cf)을 옮겨 이 저장소의 값(이미지 셋, 이름, 묶음, 시험 단계)으로 고쳤다. agent-os 의
+# 브라우저 시험 단계는 옮기지 않았고, 대신 단독 compose 시험이 브라우저로 관리 포트를 밟는 데 드는 node, pnpm, Playwright
+# 준비 단계 넷을 더했다(admin 23). 첫 실행은 이 기능의 출시 PR 을 병합한 세션이 끝까지 지켜본다.
 #
 # 수동 실행 계기는 없다. 실패한 릴리스는 실패한 잡을 다시 돌려 잇는다(`gh run rerun <실행> --failed`).
 #
 # 잡은 둘이다. 둘로 나눈 까닭은 실패한 잡만 다시 돌리는 길이 둘째 잡의 실패에서 첫째 잡의 이미지를 다시 짓지 않게 하기
 # 위해서다(docs/constitution/operations.md "릴리스가 나는 차례와 실패한 릴리스를 다시 돌리는 절차").
-#   build   번호·노트 계산, 이미지 둘 짓기, 배포 파일 묶음 짓기, 단독 compose 시험, 점검, 커밋 태그로만 올리기, 아티팩트.
+#   build   번호·노트 계산, 이미지 셋 짓기, 배포 파일 묶음 짓기, 단독 compose 시험, 점검, 커밋 태그로만 올리기, 아티팩트.
 #   publish 아티팩트 대조, 사전 확인, 초안 GitHub 릴리스, 자산, 번호 태그, 공개.
 #
 # 비밀 값 둘(DOCKERHUB_TOKEN, RELEASE_GH_TOKEN)과 변수 하나(DOCKERHUB_NAMESPACE)는 배포 브랜치를 main 하나로 좁힌 GitHub 환경
@@ -48,16 +50,20 @@ env:
   SYFT_IMAGE: ghcr.io/anchore/syft@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
 
 jobs:
-  # 번호와 노트를 계산하고, 이미지 둘을 지어 시험하고 점검하고, 커밋 태그로만 올린다. 출력은 릴리스 번호와 이미지 둘의
+  # 번호와 노트를 계산하고, 이미지 셋을 지어 시험하고 점검하고, 커밋 태그로만 올린다. 출력은 릴리스 번호와 이미지 셋의
   # digest 다. 둘째 잡이 GitHub 릴리스에 올릴 파일은 같은 이름의 아티팩트로 올린다.
   build:
     runs-on: ubuntu-24.04
-    # 제한 시간의 셈(캐시가 없는 첫 실행의 최악): 시험용 이미지 둘을 처음부터 짓는 데 10분, 모델 폴더를 맞추는 데 5분,
+    # 제한 시간의 셈(캐시가 없는 첫 실행의 최악): 시험용 이미지 셋을 처음부터 짓는 데 12분(관리자 페이지 이미지가 의존성을
+    # 깔고 앱을 짓는 몫을 2분으로 어림했다. 재지 않았다), 모델 폴더를 맞추는 데 5분,
+    # 브라우저 시험의 준비(Node 와 pnpm 설치, Chromium 내려받기)에 6분(재지 않은 어림),
     # 단독 compose 시험은 임베딩 서버가 모델을 내려받고 올리는 기다림이 compose 의 --wait-timeout 1800초(30분)에 검색
-    # 시험과 서버를 죽이고 다시 만드는 시험 10분을 더한 40분, 점검(Grype 의 취약점 DB 를 실행마다 새로 받는다) 10분, 올리기
-    # (같은 빌더의 캐시로 다시 짓고 증명과 함께 올린다) 10분, 대조와 아티팩트 5분이다. 합이 80분이라 90분으로 둔다.
+    # 시험과 서버를 죽이고 다시 만드는 시험 10분에 브라우저로 관리 포트의 수락 장면을 밟는 시험의 상한 45분(tests/standalone 의
+    # BROWSER_SECONDS, 재지 않은 상한이다)을 더한 85분, 점검(Grype 의 취약점 DB 를 실행마다 새로 받는다. 이미지가
+    # 하나 늘어 2분을 더했다. 이것도 재지 않은 어림이다) 12분, 올리기(같은 빌더의 캐시로 다시 짓고 증명과 함께 올린다) 10분, 대조와 아티팩트 5분이다.
+    # 합이 135분이라 140분으로 둔다.
     # agent-os 의 짓는 잡 30분을 옮기지 않았다. 1800초의 기다림보다 잡이 먼저 끝난다.
-    timeout-minutes: 90
+    timeout-minutes: 140
     environment: release
     env:
       PYTHONUTF8: "1"
@@ -73,6 +79,7 @@ jobs:
       number: ${{ steps.plan.outputs.number }}
       server: ${{ steps.digests.outputs.server }}
       worker: ${{ steps.digests.outputs.worker }}
+      admin: ${{ steps.digests.outputs.admin }}
     steps:
       # 번호 도구가 로컬 태그를 보므로 전체 이력과 태그를 받는다.
       - name: 체크아웃
@@ -150,6 +157,26 @@ jobs:
       - name: 파이썬 의존성
         if: steps.plan.outputs.release == 'true'
         run: uv sync --frozen
+      # 단독 compose 시험이 브라우저로 관리 포트의 수락 장면을 밟는다(tests/standalone 의 마지막 시험, 장면은
+      # web/apps/admin/e2e/installed/). 그 시험에 Node 24 와 pnpm 과 Playwright 의 Chromium 이 든다. pnpm 은 ci.yml 처럼 corepack 으로
+      # 켜고(버전은 web/package.json 의 packageManager), 캐시는 쓰지 않는다(위 uv 와 같은 까닭). 의존성은 잠금 파일 그대로 받고 설치 스크립트는
+      # 돌리지 않는다. 비밀 값을 받는 환경 안이고, 시험에 드는 것은 Playwright 뿐이라 그 스크립트가 필요하지 않다.
+      - name: Node 준비
+        if: steps.plan.outputs.release == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: pnpm 켜기
+        if: steps.plan.outputs.release == 'true'
+        run: corepack enable pnpm
+      - name: 화면 의존성
+        if: steps.plan.outputs.release == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: web
+      - name: 브라우저 준비
+        if: steps.plan.outputs.release == 'true'
+        run: pnpm --filter @rag-engine/admin exec playwright install --with-deps chromium
+        working-directory: web
       # 모델 폴더는 eval-fast 잡과 같은 캐시 키로 복원만 한다(저장은 eval-fast 가 맡는다). 키는 평가 설정의 임베딩 모델과 TEI
       # 버전으로 만든다. 캐시가 없으면 빈 폴더로 시험하고 임베딩 서버의 첫 시작이 내려받는다.
       - name: 임베딩 모델 캐시 키
@@ -206,7 +233,7 @@ jobs:
       # Grype 는 거르지 않은 JSON 을 한 번 받고, 고칠 수 있는 Critical 문턱(--only-fixed --fail-on critical)을 따로 한 번 돈다.
       # 문턱의 종료 코드가 0 이면 지나고, 2 면 노트 맨 위에 경고를 싣고 릴리스는 낸다. 그 밖이면 점검이 실패한 것이라 릴리스가
       # 실패한다(점검 결과가 없는 릴리스를 내지 않는다). DB 는 실행마다 새로 받는다. 묵은 DB 로 점검하면 새 취약점을 놓치고,
-      # 풀어 둔 크기가 3.2GiB 라 캐시에 두면 저장소의 캐시 한도(10GB)를 잡아먹는다. 이미지 둘은 같은 볼륨을 쓴다. 바깥 이미지
+      # 풀어 둔 크기가 3.2GiB 라 캐시에 두면 저장소의 캐시 한도(10GB)를 잡아먹는다. 이미지 셋은 같은 볼륨을 쓴다. 바깥 이미지
       # (nginx, PostgreSQL, TEI)는 점검하지 않는다.
       - name: 점검
         id: scan
@@ -221,7 +248,7 @@ jobs:
               -e GRYPE_CHECK_FOR_APP_UPDATE=false -v "$PWD/scan:/in:ro" "$GRYPE_IMAGE" "$@"
           }
           warn=false
-          for image in server worker; do
+          for image in server worker admin; do
             repo=$(python3 tools/release_ci.py repository "$image")
             docker save "$LOCAL_NAMESPACE/$repo:$NUMBER" -o "scan/$image.tar"
             tested=$(python3 tools/release_ci.py image-id "scan/$image.tar")
@@ -251,7 +278,8 @@ jobs:
           docker run --rm "$LOCAL_NAMESPACE/$repo:$NUMBER" rag-engine --version > "$RUNNER_TEMP/version.txt"
           tail -n +2 "$RUNNER_TEMP/version.txt" > "$RUNNER_TEMP/contract.txt"
           python3 tools/release.py notes --number "$NUMBER" --contract-versions "$RUNNER_TEMP/contract.txt" \
-            --grype server=out/grype-server.json --grype worker=out/grype-worker.json > out/notes.md
+            --grype server=out/grype-server.json --grype worker=out/grype-worker.json \
+            --grype admin=out/grype-admin.json > out/notes.md
           if [ "$WARN" = true ] && ! grep -q '^## 경고' out/notes.md; then
             echo "::error::점검은 고칠 수 있는 Critical 을 찾았는데 노트에 경고가 없다."
             exit 1
@@ -296,7 +324,7 @@ jobs:
           NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
         run: |
           images='{}'
-          for image in server worker; do
+          for image in server worker admin; do
             repo=$(python3 tools/release_ci.py repository "$image")
             digest=$(docker buildx imagetools inspect "$NAMESPACE/$repo:$HASH_TAG" --format '{{.Manifest.Digest}}') || {
               echo "::error::$image 의 커밋 태그 $HASH_TAG 를 레지스트리에서 조회하지 못했다."; exit 1; }
@@ -344,6 +372,7 @@ jobs:
       NUMBER: ${{ needs.build.outputs.number }}
       DIGEST_SERVER: ${{ needs.build.outputs.server }}
       DIGEST_WORKER: ${{ needs.build.outputs.worker }}
+      DIGEST_ADMIN: ${{ needs.build.outputs.admin }}
       NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
     steps:
       - name: 체크아웃
@@ -359,7 +388,7 @@ jobs:
       - name: 아티팩트 대조
         run: |
           python3 tools/release_ci.py verify-files --dir files --number "$NUMBER" --sha "$GITHUB_SHA" \
-            --digest "server=$DIGEST_SERVER" --digest "worker=$DIGEST_WORKER"
+            --digest "server=$DIGEST_SERVER" --digest "worker=$DIGEST_WORKER" --digest "admin=$DIGEST_ADMIN"
       - name: Docker Hub 로그인
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -460,7 +489,7 @@ jobs:
         id: attach
         if: steps.precheck.outputs.action == 'proceed'
         run: |
-          for image in server worker; do
+          for image in server worker admin; do
             var="DIGEST_$(echo "$image" | tr '[:lower:]' '[:upper:]')"
             digest=${!var}
             ref="$NAMESPACE/$(python3 tools/release_ci.py repository "$image")"

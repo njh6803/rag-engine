@@ -27,6 +27,7 @@ from tools.run_checks import (
     COMPOSE_FILE,
     TEST_DATABASE_ENV,
     TEST_DATABASE_URL,
+    WEB_CHECK,
     DatabaseNotReady,
     Outcome,
     compose_up,
@@ -528,7 +529,8 @@ def test_CLI_는_pytest_를_건너뛰면_데이터베이스를_보지_않는다(
     port = _닫힌_포트()
 
     process = _러너_CLI(
-        {"PATH": str(tmp_path), TEST_DATABASE_ENV: _주소(port)}, [check.id for check in CHECKS]
+        {"PATH": str(tmp_path), TEST_DATABASE_ENV: _주소(port)},
+        [check.id for check in (*CHECKS, WEB_CHECK)],
     )
 
     assert process.returncode == 0, process.stdout + process.stderr

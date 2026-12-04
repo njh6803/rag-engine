@@ -31,7 +31,7 @@ CLI가 findings를 내지 못하고 끝나는 모든 길(아래 1·2·3의 미�
 ## 이 저장소에서 오탐으로 분류하는 것
 
 - 포맷, 린트, 타입 오류, import 순서. ruff와 pyright strict가 훅과 CI에서 잡는다. 불리언 위치 매개변수(ruff FBT), `except`가 붙은 `try` 몸통의 다섯 문장 초과(ruff PLW0717), 시간대 없는 날짜·시각(ruff DTZ)도 ruff가 잡는다.
-- `Any`·`cast`·`type: ignore`·`pyright: ignore`. `tools/check_type_escapes.py`가 잡는다(원칙 II). 매개변수와 반환의 `bool | None` 주석과 `tools/`의 시간 제한 없는 외부 명령 호출은 `tools/check_instructions.py`가 잡는다.
+- 파이썬의 `Any`·`cast`·`type: ignore`·`pyright: ignore`. `tools/check_type_escapes.py`가 잡는다(원칙 II). 화면 코드(`web/`)의 `any`, 타입 단언, `!`, `@ts-ignore`, `@ts-nocheck`는 typescript-eslint(`web/eslint.config.mjs`)가 잡는다(원칙 II). 매개변수와 반환의 `bool | None` 주석과 `tools/`의 시간 제한 없는 외부 명령 호출은 `tools/check_instructions.py`가 잡는다.
 - 워크플로의 태그 고정 액션과 체크아웃 자격 증명 남김. zizmor(`.github/zizmor.yml`)가 잡는다.
 - 층 사이의 import 경계 위반 중 `pyproject.toml`의 `[tool.importlinter]` 계약이 이미 막는 것. 계약이 못 보는 것은 유효다. 서드파티 타입(mcp, FastAPI, 파서, 임베딩 모델, DB 드라이버)이 반환값이나 예외로 계약과 도메인 코드로 새는 것(`CODING_STANDARDS.md`), MCP에 쓰기 도구가 등록되는 것(원칙 IV, ADR 0001), 로그·진단 묶음·변경 기록에 질문 내용·연결 정보·원본 문서의 내용이 실리는 것(원칙 V, ADR 0004), 커넥터·변환·파서 플러그인을 검증 없이 실행하는 것.
 - 생성물, 락파일, `.claude/skills/`(남이 쓴 스킬).

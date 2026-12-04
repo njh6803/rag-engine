@@ -1,0 +1,227 @@
+# admin 13(대시보드)이 더한 검색 시간 표의 쓰기와 집계, 정리 단계, 색인 판 번호, 화면 규칙이 정말 그 동작을 재는지
+# 코드를 깨뜨려 빨강을 본다. 이 시험들은 구현과 함께 짰다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/dashboard_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+# ---- 검색 유스케이스의 기록(app/search.py) ----
+
+[[mutation]]
+name = "현재 색인 판이 없는 빈 검색도 적는다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["Left contains one more item: SearchTiming(searched_at="]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''    if deps.timing_store is None or found.outcome is SearchOutcome.NO_CURRENT_VERSION:'''
+new = '''    if deps.timing_store is None:'''
+
+[[mutation]]
+name = "리랭커를 쓰지 않아도 리랭커 칸에 0을 적는다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["rerank_ms=0.0).rerank_ms"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''        rerank_ms=timings.rerank_ms if found.outcome is SearchOutcome.RERANKED else None,'''
+new = '''        rerank_ms=timings.rerank_ms,'''
+
+[[mutation]]
+name = "후보가 없어 리랭커를 부르지 않은 검색도 리랭커 칸에 0을 적는다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["리랭커를 부르지 않았는데 리랭커 칸에 0.0ms가 적혔다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''            reranked = reranker is not None and bool(found.hits)'''
+new = '''            reranked = reranker is not None'''
+
+[[mutation]]
+name = "쓰기 실패를 잡지 않아 경고 한 줄이 남지 않는다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["Right contains one more item: 'search_timing_dropped'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''    except Exception:
+        logger.warning("search_timing_dropped")'''
+new = '''    except TimeoutError:
+        logger.warning("search_timing_dropped")'''
+
+# ---- 검색 시간 표의 집계와 지우기(adapters/postgres/search_timing_store.py) ----
+
+[[mutation]]
+name = "집계의 아래 경계를 위쪽 끝으로 잡는다"
+tests = ["tests/adapters/test_search_timing_store.py"]
+expect = "red"
+expect_output = ["범위 안의 줄이 0건으로 센다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''            tables.search_timings.c.searched_at >= since,'''
+new = '''            tables.search_timings.c.searched_at >= until,'''
+
+[[mutation]]
+name = "기준 시각의 줄까지 지운다"
+tests = ["tests/adapters/test_search_timing_store.py"]
+expect = "red"
+expect_output = ["기준 시각의 줄까지 포함해 2건을 지웠다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''tables.search_timings.c.searched_at < cutoff'''
+new = '''tables.search_timings.c.searched_at <= cutoff'''
+
+[[mutation]]
+name = "정리 작업이 데이터베이스의 일시 오류를 일시 실패로 올리지 않는다"
+tests = ["tests/adapters/test_search_timing_store.py"]
+expect = "red"
+expect_output = ["sqlalchemy.exc.OperationalError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''            raise transient from None'''
+new = '''            raise'''
+
+# ---- 정리 작업의 여섯째 단계(app/cleanup.py) ----
+
+[[mutation]]
+name = "정리 작업이 검색 시간 줄을 지우지 않는다"
+tests = ["tests/app/test_cleanup.py"]
+expect = "red"
+expect_output = ["At index 0 diff: 0 != 1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = '''    search_timings_deleted = await _delete_old_search_timings(deps)'''
+new = '''    search_timings_deleted = 0'''
+
+[[mutation]]
+name = "보관 기간 안의 검색 시간 줄까지 지운다"
+tests = ["tests/app/test_cleanup.py"]
+expect = "red"
+expect_output = ["At index 0 diff: 4 != 1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = '''    cutoff = deps.now() - timedelta(days=deps.search_timing_retention_days)'''
+new = '''    cutoff = deps.now() + timedelta(days=deps.search_timing_retention_days)'''
+
+# ---- 색인 판의 번호(app/admin_knowledge_bases.py) ----
+
+[[mutation]]
+name = "색인 판의 번호를 가장 나중에 만든 판부터 센다"
+tests = ["tests/server/test_admin_knowledge_bases.py"]
+expect = "red"
+expect_output = ["At index 0 diff: (1, 'current') != (2, 'current')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''    ordered = sorted(versions, key=lambda version: (version.created_at, version.id))'''
+new = '''    ordered = sorted(versions, key=lambda version: (version.created_at, version.id))[::-1]'''
+
+# ---- 대시보드 집계의 창(app/admin_dashboard.py) ----
+
+[[mutation]]
+name = "집계의 창이 48시간까지 거슬러 오른다"
+tests = ["tests/server/test_admin_dashboard.py"]
+expect = "red"
+expect_output = ["24시간 창에 든 검색이 3건이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_dashboard.py"
+old = '''    latency = await timings.summarize(now - SEARCH_LATENCY_WINDOW, now)'''
+new = '''    latency = await timings.summarize(now - SEARCH_LATENCY_WINDOW * 2, now)'''
+
+# ---- 화면 규칙과 읽기 주기(web/apps/admin) ----
+
+[[mutation]]
+name = "수집 대기가 수집 중인 문서를 세지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DashboardPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find role="link" and name "수집 대기 문서 3 건 보기"']
+
+[[mutation.edit]]
+file = "web/apps/admin/format/dashboard.ts"
+old = '''  return documents.waiting + documents.ingesting;'''
+new = '''  return documents.waiting;'''
+
+[[mutation]]
+name = "지운 원천도 표에 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DashboardPage.test.tsx"]
+expect = "red"
+expect_output = ["expected <a …(2)></a> to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/dashboard.ts"
+old = '''  return sources.filter((source) => source.deleted_at === null);'''
+new = '''  return sources.filter(() => true);'''
+
+[[mutation]]
+name = "색인 버전을 만드는 중의 처리한 문서에서 실패한 문서를 뺀다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DashboardPage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 새 색인 버전을 만드는 중입니다. 문서 1,284건 가운데 284건을 처리했습니다."]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/dashboard.ts"
+old = '''  const processed = building.indexed + building.failed;'''
+new = '''  const processed = building.indexed;'''
+
+[[mutation]]
+name = "0건도 문서 화면으로 가는 링크로 만든다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DashboardPage.test.tsx"]
+expect = "red"
+expect_output = ['Found multiple elements with the role "link" and name `/문서 .* 건 보기/`']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/DashboardNumbers.tsx"
+old = '''  if (value === 0) {'''
+new = '''  if (value < 0) {'''
+
+[[mutation]]
+name = "문서가 하나도 없어도 숫자와 표를 그린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DashboardPage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 아직 문서가 없습니다. 파일을 올리거나 원천을 만드세요."]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/dashboard.ts"
+old = '''  return dashboard.documents.total === 0;'''
+new = '''  return false;'''
+
+[[mutation]]
+name = "도는 것이 있으면 5초마다 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DashboardPage.test.tsx"]
+expect = "red"
+expect_output = ["expected 2 to be 1 // Object.is equality"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/dashboard/index.ts"
+old = '''  return usePolledRead(dashboardKeys.totals(), readDashboard);'''
+new = '''  return usePolledRead(dashboardKeys.totals(), readDashboard, { busy: () => true });'''
+
+[[mutation]]
+name = "경과 시간을 집계를 읽은 시각으로 센다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/DashboardPage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 17분째"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/DashboardPage.tsx"
+old = '''        now={sources.readAt ?? new Date()}'''
+new = '''        now={totals.readAt ?? new Date()}'''

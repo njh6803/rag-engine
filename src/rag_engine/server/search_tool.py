@@ -46,7 +46,8 @@ _DESCRIPTION: Final = (
 )
 
 
-def _result(hit: SearchHit, rank: int) -> SearchResult:
+def search_result_of(hit: SearchHit, rank: int) -> SearchResult:
+    """결과 항목 하나. 검색 시험(관리 API)도 같은 항목 모델을 쓴다."""
     return SearchResult(
         chunk_id=hit.chunk_id,
         document_id=hit.document_id,
@@ -73,7 +74,7 @@ def _output(found: SearchResults) -> CallToolResult:
     output = SearchOutput(
         format_version=FORMAT_VERSION,
         knowledge_base=found.knowledge_base,
-        results=[_result(hit, rank) for rank, hit in enumerate(found.hits, start=1)],
+        results=[search_result_of(hit, rank) for rank, hit in enumerate(found.hits, start=1)],
     )
     return CallToolResult(
         content=[TextContent(type="text", text=output.model_dump_json())],
