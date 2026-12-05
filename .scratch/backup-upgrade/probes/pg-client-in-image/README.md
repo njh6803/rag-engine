@@ -128,7 +128,7 @@ pg_dump: detail: server version: 18.6 (Debian 18.6-1.pgdg13+2); pg_dump version:
 ## 방법 가를 고를 때 알아 둘 것
 
 - 옮긴 라이브러리의 판은 데이터베이스 이미지의 digest가 정하고 바탕 이미지의 Debian 저장소를 따라가지 않는다. 그날 Debian 저장소가 방법 나에 준 Kerberos 라이브러리 넷(`libgssapi-krb5-2`, `libkrb5-3`, `libk5crypto3`, `libkrb5support0`)은 1.21.3-5+deb13u2였고(출력 595~599행), 데이터베이스 이미지에서 옮긴 것은 1.21.3-5+deb13u1이다(출력 127~131행). 두 판 사이에 무엇이 바뀌었는지는 확인하지 않았다.
-- 이번에 돈 것은 두 이미지의 Debian과 `libc6`이 같은 판이었던 조건에서다(결과 1). 한쪽 digest만 올려 판이 벌어지면 옮긴 파일이 돌지 않을 수 있다는 것은 어림이고 재지 않았다. digest를 올릴 때 이 프로브를 다시 돌리면 `ldd`와 `--version`, 그리고 옮길 목록이 `Dockerfile`과 같은지가 다시 찍힌다.
+- 이번에 돈 것은 두 이미지의 Debian과 `libc6`이 같은 판이었던 조건에서다(결과 1). 한쪽 digest만 올려 판이 벌어지면 옮긴 파일이 돌지 않을 수 있다는 것은 어림이고 재지 않았다. digest를 올릴 때 이 프로브를 다시 돌리면 `ldd`와 `--version`, 그리고 옮길 목록이 `Dockerfile`과 같은지가 다시 찍힌다. 다시 돌리기 전에 같은 폴더 `Dockerfile`의 `ARG` 둘(`PYTHON_IMAGE`, `POSTGRES_IMAGE`)을 올린 digest로 먼저 고친다. `run.py`는 배포 파일이 아니라 그 `ARG`가 적은 이미지로 짓고 재므로(`dockerfile_arg`), 고치지 않고 돌리면 옛 이미지의 조합을 다시 잰다.
 - 경로의 `x86_64-linux-gnu`는 amd64 이미지의 것이다. 다른 아키텍처는 재지 않았다.
 
 ## 재지 않은 것
