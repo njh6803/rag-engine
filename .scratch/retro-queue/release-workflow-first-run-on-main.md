@@ -1,6 +1,6 @@
 # release-workflow-first-run-on-main: 릴리스 워크플로의 환경 변수 경로가 병합 전에는 한 번도 돌지 않아 첫 릴리스가 단독 시험에서 멈췄다
 
-**상태:** 열림
+**상태:** 만료 2026-12-05
 **어디로:** `.github/workflows/ci.yml`의 `standalone` 잡(묶음 이름공간과 시험용 이미지 이름공간이 다른 환경 변수 경로로도 돈다)이나 `.github/workflows/release.yml`(풀 리퀘스트에서 올리기 없이 `build`까지만 도는 모드)
 **승인:** 자체 승인 2026-11-20, 1회차(더하는 것이라 다섯 번째에 반영한다. 첫 릴리스 실행이 main에서 빨갛게 끝났으나 레지스트리와 릴리스에 올라간 것이 없어 손상으로 세지 않는다), 일지 2026-11-20-2016-standalone-test-fills-image-namespace.md, ADR 불필요
 
