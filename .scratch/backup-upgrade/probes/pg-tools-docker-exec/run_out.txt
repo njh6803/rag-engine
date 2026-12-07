@@ -1,0 +1,554 @@
+
+== 1. 환경
+잰 때: 2026-12-07 15:25 +0900
+운영체제: Windows-10-10.0.19045-SP0
+파이썬: 3.12.10, psycopg 3.3.8
+$ docker version --format 'client {{.Client.Version}} / engine {{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}'
+  out| client 29.9.2 / engine 29.9.2 linux/amd64
+  종료 코드 0, 100ms
+$ docker compose version --short
+  out| 5.6.1
+  종료 코드 0, 136ms
+compose.test.yml: 프로젝트 rag-engine-test, 서비스 postgres, 이미지 pgvector/pgvector:0.8.7-pg18-trixie, 사용자 rag_test, 관리용 데이터베이스 rag_test, 호스트 포트 55432 -> 컨테이너 포트 5432
+
+== 2. 컨테이너를 찾는다(잴 것 1)
+-- 가. compose 파일로 묻는다(작업 폴더는 저장소 루트, compose.test.yml 가 있는 곳)
+$ docker compose -f compose.test.yml ps -q postgres
+  out| 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c
+  종료 코드 0, 167ms
+컨테이너를 프로브가 띄웠는가: 아니다(이미 떠 있었다)
+-- 나. compose 가 컨테이너에 붙인 라벨로 묻는다(compose 파일 없이)
+$ docker ps -q --no-trunc --filter label=com.docker.compose.project=rag-engine-test --filter label=com.docker.compose.service=postgres
+  out| 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c
+  종료 코드 0, 67ms
+-- 다. 호스트에 연 포트로 묻는다(접속 주소의 포트만 알 때)
+$ docker ps -q --no-trunc --filter publish=55432
+  out| 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c
+  종료 코드 0, 66ms
+가(docker compose ps -q)가 낸 ID 의 수와 길이: 1개, 64자
+나(라벨)가 낸 것이 가와 같은가: True
+다(연 포트)가 낸 것이 가와 같은가: True
+-- 찾은 컨테이너(이름|이미지|상태|건강|시작한 때|주소)
+$ docker inspect --format '{{.Name}}|{{.Config.Image}}|{{.State.Status}}|{{.State.Health.Status}}|{{.State.StartedAt}}|{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c
+  out| /rag-engine-test-postgres-1|pgvector/pgvector:0.8.7-pg18-trixie|running|healthy|2026-12-01T12:20:37.862464588Z|172.19.0.2
+  종료 코드 0, 68ms
+$ docker image inspect --format '{{json .RepoDigests}}' pgvector/pgvector:0.8.7-pg18-trixie
+  out| ["pgvector/pgvector@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2"]
+  종료 코드 0, 67ms
+-- 컨테이너 안의 도구(docker exec 는 이미지의 PATH 로 찾는다)
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c sh -c 'id -u; for t in pg_dump pg_restore psql; do command -v $t; done; readlink -f /usr/bin/pg_dump; pg_dump --version; pg_restore --version; psql --version'
+  out| 0
+  out| /usr/bin/pg_dump
+  out| /usr/bin/pg_restore
+  out| /usr/bin/psql
+  out| /usr/share/postgresql-common/pg_wrapper
+  out| pg_dump (PostgreSQL) 18.6 (Debian 18.6-1.pgdg13+2)
+  out| pg_restore (PostgreSQL) 18.6 (Debian 18.6-1.pgdg13+2)
+  out| psql (PostgreSQL) 18.6 (Debian 18.6-1.pgdg13+2)
+  종료 코드 0, 179ms
+
+== 3. 프로브의 데이터베이스와 처음 상태
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d rag_test
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 36바이트
+  종료 코드 0, 161ms
+-- 서버(판|인코딩|슈퍼유저인가|psql 의 client_encoding)
+  18.6 (Debian 18.6-1.pgdg13+2)|UTF8|on|UTF8
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 1458바이트
+  종료 코드 0, 547ms
+-- 처음 상태
+  확장(이름|판|스키마)
+    | plpgsql|1.0|pg_catalog
+    | vector|0.8.7|public
+  표
+    | byte_edges
+    | chunks
+    | docs
+  칸의 타입
+    | byte_edges|id|bigint
+    | byte_edges|note|text
+    | byte_edges|data|bytea
+    | chunks|id|bigint
+    | chunks|doc_id|bigint
+    | chunks|embedding|vector(8)
+    | chunks|payload|bytea
+    | docs|id|bigint
+    | docs|title|text
+    | docs|body|text
+  docs 의 행 수|내용의 md5
+    | 200|84711bc827f2cca9678d039387426635
+  chunks 의 행 수|내용의 md5
+    | 3000|ba5cf73da3d84224bd0a16222b23ed4c
+  byte_edges 의 행 수|내용의 md5
+    | 4|9c749d4e77474e32c550abb1c8ec3aff
+  byte_edges 1번 행의 길이|sha256
+    | 256|40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880
+  docs 1번 행의 제목|본문의 UTF-8 바이트(hex)
+    | 문서 1|ecb2ab20eca4840d0aeb9198eca7b820eca48409ed83ad205c20ec97adec8aaceb9e98ec8b9c20eab080eb8298eb8ba42061626320eab080eb8298eb8ba420616263200aeb819d
+  색인(이름|정의)
+    | byte_edges_pkey|CREATE UNIQUE INDEX byte_edges_pkey ON public.byte_edges USING btree (id)
+    | chunks_embedding_hnsw|CREATE INDEX chunks_embedding_hnsw ON public.chunks USING hnsw (embedding vector_cosine_ops)
+    | chunks_pkey|CREATE UNIQUE INDEX chunks_pkey ON public.chunks USING btree (id)
+    | docs_pkey|CREATE UNIQUE INDEX docs_pkey ON public.docs USING btree (id)
+  public 스키마(주인|권한|설명)
+    | pg_database_owner|{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}|standard public schema
+byte_edges 1번 행이 호스트의 파이썬이 센 0x00~0xff 의 sha256 과 같은가: True
+-- 같은 서버인지: 호스트의 포트로 붙어(psycopg) chunks 를 읽는다
+  호스트 포트 55432 로 읽은 것: 3000|ba5cf73da3d84224bd0a16222b23ed4c
+docker exec 로 읽은 chunks 와 호스트 포트로 읽은 chunks 가 같은가: True
+
+== 4. pg_dump -Fc 의 표준 출력을 호스트에서 바이트로 받는다(잴 것 2)
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_dump -Fc -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 출력 3687130바이트
+  종료 코드 0, 418ms
+받은 바이트 수 3687130, sha256 45d39ae4d2c073919db09ee338d9e0c2be7315a7a4453f066f6c421cc433d156, 첫 5바이트 b'PGDMP'
+받은 바이트 안에 든 것: LF(0x0a) 12084번, CR LF(0x0d 0x0a) 53번, Ctrl-Z(0x1a) 12791번, NUL(0x00) 15881번
+호스트의 파일(probe_9c74f36e26ca.dump, 임시 폴더)로 쓰고 다시 읽은 것: 3687130바이트, 받은 바이트와 같은가 True
+-- 컨테이너 안에서 pg_dump -f 로 파일에 쓴 것과 견준다
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_dump -Fc -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca -f /tmp/probe_9c74f36e26ca.dump
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  종료 코드 0, 526ms
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c sh -c 'stat -c %s /tmp/probe_9c74f36e26ca.dump; sha256sum /tmp/probe_9c74f36e26ca.dump'
+  out| 3687130
+  out| 6474f3f14478ecc19e0c0d0fef973874ac8703eae1e926fe43b110da150dfbda  /tmp/probe_9c74f36e26ca.dump
+  종료 코드 0, 116ms
+호스트가 표준 출력으로 받은 덤프와 컨테이너 안의 파일의 크기: 3687130바이트와 3687130바이트, 같은가 True
+두 덤프의 sha256 이 같은가: False
+-- 표준 출력이 바이트를 바꾸는지: 컨테이너 안의 파일을 cat 으로 꺼내 sha256 을 견준다
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c cat /tmp/probe_9c74f36e26ca.dump
+  표준 출력 3687130바이트
+  종료 코드 0, 147ms
+cat 으로 꺼낸 바이트의 sha256 이 컨테이너 안에서 센 것과 같은가: True(3687130바이트)
+두 덤프에서 값이 다른 바이트: 11개, 자리(0부터) 13~2853. 앞에서 60개까지: 13 2449 2450 2451 2659 2660 2661 2850 2851 2852 2853
+-- 표준 입력이 바이트를 바꾸는지: 호스트의 덤프를 컨테이너 안의 파일로 넣어 견준다
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c sh -c 'cat > /tmp/probe_9c74f36e26ca.up; stat -c %s /tmp/probe_9c74f36e26ca.up; sha256sum /tmp/probe_9c74f36e26ca.up'
+  표준 입력 3687130바이트
+  out| 3687130
+  out| 45d39ae4d2c073919db09ee338d9e0c2be7315a7a4453f066f6c421cc433d156  /tmp/probe_9c74f36e26ca.up
+  종료 코드 0, 202ms
+표준 입력으로 넣은 바이트의 크기와 sha256 이 호스트의 것과 같은가: True(3687130바이트)
+-- 두 덤프를 pg_restore -f - 로 푼 SQL 을 견준다
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore -f -
+  표준 입력 3687130바이트
+  표준 출력 6480539바이트
+  종료 코드 0, 403ms
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore -f - /tmp/probe_9c74f36e26ca.dump
+  표준 출력 6480539바이트
+  종료 코드 0, 203ms
+받은 SQL 6480539바이트, 3352줄. 그 안의 CR(0x0d) 0번, NUL(0x00) 0번
+두 SQL 이 글자까지 같은가: False. 다른 줄 2개
+  5행: \restrict BdytKPYixy6MPLDWk5HTPwq9w564Psrr1GYTbaT6eh0O3zWTvwmVpfb9slhZgPm / \restrict 0x4OZdLPW9XbqQbRz23AQVxe3RWuD9mMjmuJFFnb6YoE1CKapPJJZhq3Osi0h6p
+  3351행: \unrestrict BdytKPYixy6MPLDWk5HTPwq9w564Psrr1GYTbaT6eh0O3zWTvwmVpfb9slhZgPm / \unrestrict 0x4OZdLPW9XbqQbRz23AQVxe3RWuD9mMjmuJFFnb6YoE1CKapPJJZhq3Osi0h6p
+\restrict 와 \unrestrict 줄을 빼면 두 SQL 이 같은가: True
+-- 같은 둘을 --restrict-key 를 주고 푼다
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore --restrict-key=probekey -f -
+  표준 입력 3687130바이트
+  표준 출력 6480429바이트
+  종료 코드 0, 256ms
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore --restrict-key=probekey -f - /tmp/probe_9c74f36e26ca.dump
+  표준 출력 6480429바이트
+  종료 코드 0, 205ms
+--restrict-key 를 주면 두 SQL 이 글자까지 같은가: True(sha256 8e62362f38c372b4…)
+
+== 5. 받은 SQL 을 psql --single-transaction 의 표준 입력에 넣어 복원한다(잴 것 3)
+-- 복원 전에 데이터를 일부러 바꾼다
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 213바이트
+  종료 코드 0, 137ms
+-- 바꾼 뒤의 상태
+  확장(이름|판|스키마) (처음과 같다)
+    | plpgsql|1.0|pg_catalog
+    | vector|0.8.7|public
+  표 (처음과 다르다)
+    | added_after_dump
+    | chunks
+    | docs
+  칸의 타입 (처음과 다르다)
+    | added_after_dump|id|bigint
+    | chunks|id|bigint
+    | chunks|doc_id|bigint
+    | chunks|embedding|vector(8)
+    | chunks|payload|bytea
+    | docs|id|bigint
+    | docs|title|text
+    | docs|body|text
+  docs 의 행 수|내용의 md5 (처음과 다르다)
+    | 200|aa73ecf7ce4e17e81905c7414c44e3fb
+  chunks 의 행 수|내용의 md5 (처음과 다르다)
+    | 1500|54ae6e89911815b591791740300e3a0a
+  byte_edges 의 행 수|내용의 md5 (처음과 다르다)
+    | 오류: ERROR:  relation "byte_edges" does not exist
+  byte_edges 1번 행의 길이|sha256 (처음과 다르다)
+    | 오류: ERROR:  relation "byte_edges" does not exist
+  docs 1번 행의 제목|본문의 UTF-8 바이트(hex) (처음과 다르다)
+    | 문서 1|ebb094eabebc20ebb3b8ebacb8
+  색인(이름|정의) (처음과 다르다)
+    | added_after_dump_pkey|CREATE UNIQUE INDEX added_after_dump_pkey ON public.added_after_dump USING btree (id)
+    | chunks_embedding_hnsw|CREATE INDEX chunks_embedding_hnsw ON public.chunks USING hnsw (embedding vector_cosine_ops)
+    | chunks_pkey|CREATE UNIQUE INDEX chunks_pkey ON public.chunks USING btree (id)
+    | docs_pkey|CREATE UNIQUE INDEX docs_pkey ON public.docs USING btree (id)
+  public 스키마(주인|권한|설명) (처음과 같다)
+    | pg_database_owner|{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}|standard public schema
+바꾼 뒤 처음과 다른 항목 8개
+-- DROP SCHEMA public CASCADE; CREATE SCHEMA public; 을 앞에 붙여 넣는다
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q --single-transaction -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 6480589바이트
+  out|  set_config 
+  out| ------------
+  out|  
+  out| (1 row)
+  out| 
+  err| NOTICE:  drop cascades to 4 other objects
+  err| DETAIL:  drop cascades to extension vector
+  err| drop cascades to table docs
+  err| drop cascades to table chunks
+  err| drop cascades to table added_after_dump
+  종료 코드 0, 612ms
+복원하는 psql 의 종료 코드와 걸린 시간: 0, 612ms
+-- 복원한 뒤의 상태
+  확장(이름|판|스키마) (처음과 같다)
+    | plpgsql|1.0|pg_catalog
+    | vector|0.8.7|public
+  표 (처음과 같다)
+    | byte_edges
+    | chunks
+    | docs
+  칸의 타입 (처음과 같다)
+    | byte_edges|id|bigint
+    | byte_edges|note|text
+    | byte_edges|data|bytea
+    | chunks|id|bigint
+    | chunks|doc_id|bigint
+    | chunks|embedding|vector(8)
+    | chunks|payload|bytea
+    | docs|id|bigint
+    | docs|title|text
+    | docs|body|text
+  docs 의 행 수|내용의 md5 (처음과 같다)
+    | 200|84711bc827f2cca9678d039387426635
+  chunks 의 행 수|내용의 md5 (처음과 같다)
+    | 3000|ba5cf73da3d84224bd0a16222b23ed4c
+  byte_edges 의 행 수|내용의 md5 (처음과 같다)
+    | 4|9c749d4e77474e32c550abb1c8ec3aff
+  byte_edges 1번 행의 길이|sha256 (처음과 같다)
+    | 256|40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880
+  docs 1번 행의 제목|본문의 UTF-8 바이트(hex) (처음과 같다)
+    | 문서 1|ecb2ab20eca4840d0aeb9198eca7b820eca48409ed83ad205c20ec97adec8aaceb9e98ec8b9c20eab080eb8298eb8ba42061626320eab080eb8298eb8ba420616263200aeb819d
+  색인(이름|정의) (처음과 같다)
+    | byte_edges_pkey|CREATE UNIQUE INDEX byte_edges_pkey ON public.byte_edges USING btree (id)
+    | chunks_embedding_hnsw|CREATE INDEX chunks_embedding_hnsw ON public.chunks USING hnsw (embedding vector_cosine_ops)
+    | chunks_pkey|CREATE UNIQUE INDEX chunks_pkey ON public.chunks USING btree (id)
+    | docs_pkey|CREATE UNIQUE INDEX docs_pkey ON public.docs USING btree (id)
+  public 스키마(주인|권한|설명) (처음과 다르다)
+    | rag_test|(없음)|(없음)
+복원한 뒤 표 셋의 행 수와 내용의 md5 가 처음과 같은가: True
+복원한 뒤 처음과 다른 항목: public 스키마(주인|권한|설명)
+
+== 5-덧. 복원한 데이터베이스를 다시 떠서 같은 길로 한 번 더 복원한다(잴 것 밖)
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_dump -Fc -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 출력 3687984바이트
+  종료 코드 0, 432ms
+복원한 뒤에 다시 뜬 덤프의 크기: 3687984바이트(처음 뜬 덤프는 3687130바이트)
+목차의 항목: 처음 뜬 덤프 13개, 다시 뜬 덤프 16개
+다시 뜬 덤프에만 있는 항목 3개(종류 스키마 이름 주인):
+  SCHEMA - public rag_test
+  COMMENT - SCHEMA public rag_test
+  ACL - SCHEMA public rag_test
+처음 뜬 덤프에만 있는 항목 0개:
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore -f -
+  표준 입력 3687984바이트
+  표준 출력 6480917바이트
+  종료 코드 0, 327ms
+다시 뜬 덤프의 SQL 에서 public 스키마를 다루는 줄:
+  sql| -- *not* creating schema, since initdb creates it
+  sql| ALTER SCHEMA public OWNER TO rag_test;
+  sql| -- Name: SCHEMA public; Type: COMMENT; Schema: -; Owner: rag_test
+  sql| COMMENT ON SCHEMA public IS '';
+  sql| CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+  sql| -- Name: SCHEMA public; Type: ACL; Schema: -; Owner: rag_test
+  sql| REVOKE USAGE ON SCHEMA public FROM PUBLIC;
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q --single-transaction -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 6480967바이트
+  out|  set_config 
+  out| ------------
+  out|  
+  out| (1 row)
+  out| 
+  err| NOTICE:  drop cascades to 4 other objects
+  err| DETAIL:  drop cascades to extension vector
+  err| drop cascades to table byte_edges
+  err| drop cascades to table chunks
+  err| drop cascades to table docs
+  종료 코드 0, 626ms
+다시 뜬 덤프를 같은 길로 복원한 psql 의 종료 코드: 0
+-- 두 번째로 복원한 뒤의 상태
+  확장(이름|판|스키마) (처음과 같다)
+    | plpgsql|1.0|pg_catalog
+    | vector|0.8.7|public
+  표 (처음과 같다)
+    | byte_edges
+    | chunks
+    | docs
+  칸의 타입 (처음과 같다)
+    | byte_edges|id|bigint
+    | byte_edges|note|text
+    | byte_edges|data|bytea
+    | chunks|id|bigint
+    | chunks|doc_id|bigint
+    | chunks|embedding|vector(8)
+    | chunks|payload|bytea
+    | docs|id|bigint
+    | docs|title|text
+    | docs|body|text
+  docs 의 행 수|내용의 md5 (처음과 같다)
+    | 200|84711bc827f2cca9678d039387426635
+  chunks 의 행 수|내용의 md5 (처음과 같다)
+    | 3000|ba5cf73da3d84224bd0a16222b23ed4c
+  byte_edges 의 행 수|내용의 md5 (처음과 같다)
+    | 4|9c749d4e77474e32c550abb1c8ec3aff
+  byte_edges 1번 행의 길이|sha256 (처음과 같다)
+    | 256|40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880
+  docs 1번 행의 제목|본문의 UTF-8 바이트(hex) (처음과 같다)
+    | 문서 1|ecb2ab20eca4840d0aeb9198eca7b820eca48409ed83ad205c20ec97adec8aaceb9e98ec8b9c20eab080eb8298eb8ba42061626320eab080eb8298eb8ba420616263200aeb819d
+  색인(이름|정의) (처음과 같다)
+    | byte_edges_pkey|CREATE UNIQUE INDEX byte_edges_pkey ON public.byte_edges USING btree (id)
+    | chunks_embedding_hnsw|CREATE INDEX chunks_embedding_hnsw ON public.chunks USING hnsw (embedding vector_cosine_ops)
+    | chunks_pkey|CREATE UNIQUE INDEX chunks_pkey ON public.chunks USING btree (id)
+    | docs_pkey|CREATE UNIQUE INDEX docs_pkey ON public.docs USING btree (id)
+  public 스키마(주인|권한|설명) (처음과 다르다)
+    | rag_test|{rag_test=UC/rag_test}|(없음)
+두 번째로 복원한 뒤 표 셋의 행 수와 내용의 md5 가 처음과 같은가: True
+두 번째로 복원한 뒤 처음과 다른 항목: public 스키마(주인|권한|설명)
+
+== 6. 비밀번호를 docker exec -e PGPASSWORD 로 넘긴다(잴 것 4)
+-- 서버가 어느 주소에서 비밀번호를 묻는지(pg_hba.conf 의 규칙)
+  번호|종류|데이터베이스|사용자|주소|마스크|방법
+  1|local|all|all|||trust
+  2|host|all|all|127.0.0.1|255.255.255.255|trust
+  3|host|all|all|::1|ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff|trust
+  4|local|replication|all|||trust
+  5|host|replication|all|127.0.0.1|255.255.255.255|trust
+  6|host|replication|all|::1|ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff|trust
+  7|host|all|all|all||scram-sha-256
+컨테이너의 주소(루프백이 아닌 것): 172.19.0.2
+-- 이름만 준 -e PGPASSWORD 가 호스트 프로세스의 환경에서 값을 가져오는지
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c sh -c 'printf %s "$PGPASSWORD" | sha256sum'
+  호스트 환경의 PGPASSWORD: 무작위 값(가림)
+  종료 코드 0, 109ms (표준 출력은 찍지 않는다)
+컨테이너 안의 PGPASSWORD 의 sha256 이 호스트의 값과 같은가(무작위 값(가림)): True
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c sh -c 'printf %s "$PGPASSWORD" | sha256sum'
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  종료 코드 0, 108ms (표준 출력은 찍지 않는다)
+컨테이너 안의 PGPASSWORD 의 sha256 이 호스트의 값과 같은가(진짜 비밀번호(가림)): True
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c sh -c 'echo "set=${PGPASSWORD+yes}"'
+  호스트 환경의 PGPASSWORD: 없음
+  out| set=
+  종료 코드 0, 108ms
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c sh -c 'echo "set=${PGPASSWORD+yes}"'
+  호스트 환경의 PGPASSWORD: 무작위 값(가림)
+  out| set=
+  종료 코드 0, 109ms
+-- 도구가 도는 동안 호스트와 컨테이너의 프로세스 명령줄을 훑는다(무작위 값으로)
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca -c 'select pg_sleep(12)'
+  호스트 환경의 PGPASSWORD: 무작위 값(가림)
+  종료 코드 0
+훑는 동안 그 docker 프로세스가 살아 있었는가: True
+호스트에서 운영체제가 보인 그 docker 프로세스(번호 55608)의 명령줄:
+  docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca -c "select pg_sleep(12)"
+호스트의 다른 프로세스 가운데 명령줄에 pg_sleep(12) 가 든 것 0개
+호스트의 프로세스 명령줄에 무작위 값이 든 것: 0개(훑은 프로세스 602개)
+컨테이너 안의 프로세스 가운데 명령줄에 pg_sleep(12) 가 든 것:
+  513680|/usr/lib/postgresql/18/bin/psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca -c select pg_sleep(12) 
+컨테이너 안의 프로세스 명령줄에 무작위 값이 든 것: 0개(훑은 프로세스 12개)
+컨테이너 안에서 환경에 PGPASSWORD 가 든 프로세스 1개(번호|명령줄|값):
+  513680|/usr/lib/postgresql/18/bin/psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca -c select pg_sleep(12) |무작위 값과 같다
+컨테이너 안에서 환경의 PGPASSWORD 가 무작위 값과 같은 프로세스: 1개
+-- 접속이 비밀번호에 따라 갈리는지(select current_user)
+-- 가. 컨테이너의 주소로, 진짜 비밀번호
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -w -h 172.19.0.2 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 21바이트
+  out| rag_test
+  종료 코드 0, 138ms
+-- 나. 컨테이너의 주소로, 틀린 값(무작위 값)
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -w -h 172.19.0.2 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 무작위 값(가림)
+  표준 입력 21바이트
+  err| psql: error: connection to server at "172.19.0.2", port 5432 failed: FATAL:  password authentication failed for user "rag_test"
+  종료 코드 2, 136ms
+-- 다. 컨테이너의 주소로, -e 없이
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -w -h 172.19.0.2 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 21바이트
+  err| psql: error: connection to server at "172.19.0.2", port 5432 failed: fe_sendauth: no password supplied
+  종료 코드 2, 136ms
+-- 라. 127.0.0.1 로, 진짜 비밀번호
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 21바이트
+  out| rag_test
+  종료 코드 0, 135ms
+-- 마. 127.0.0.1 로, 틀린 값(무작위 값)
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 무작위 값(가림)
+  표준 입력 21바이트
+  out| rag_test
+  종료 코드 0, 131ms
+-- 바. 127.0.0.1 로, -e 없이
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  표준 입력 21바이트
+  out| rag_test
+  종료 코드 0, 134ms
+-- 사. -h 와 -p 없이(유닉스 소켓), -e 없이
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -w -U rag_test -d probe_9c74f36e26ca
+  표준 입력 21바이트
+  out| rag_test
+  종료 코드 0, 133ms
+psql 의 종료 코드(가. 컨테이너의 주소로, 진짜 비밀번호): 0
+psql 의 종료 코드(나. 컨테이너의 주소로, 틀린 값(무작위 값)): 2
+psql 의 종료 코드(다. 컨테이너의 주소로, -e 없이): 2
+psql 의 종료 코드(라. 127.0.0.1 로, 진짜 비밀번호): 0
+psql 의 종료 코드(마. 127.0.0.1 로, 틀린 값(무작위 값)): 0
+psql 의 종료 코드(바. 127.0.0.1 로, -e 없이): 0
+psql 의 종료 코드(사. -h 와 -p 없이(유닉스 소켓), -e 없이): 0
+-- 비밀번호를 묻는 주소로 pg_dump -Fc 를 뜬다(진짜 비밀번호)
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_dump -Fc -w -h 172.19.0.2 -p 5432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 출력 3687984바이트
+  종료 코드 0, 433ms
+컨테이너의 주소로 뜬 pg_dump 의 종료 코드와 받은 바이트: 0, 3687984바이트
+-- 접속 정보를 넘기는 꼴
+지금까지의 pg_dump 와 psql 은 모두 -h, -p, -U, -d 낱 인자로 붙었다(위의 명령 줄들)
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_dump -Fc -w -h 127.0.0.1 -p 55432 -U rag_test -d probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 출력 0바이트
+  err| pg_dump: error: connection to server at "127.0.0.1", port 55432 failed: Connection refused
+  err| 	Is the server running on that host and accepting TCP/IP connections?
+  종료 코드 1, 131ms
+컨테이너 안에서 호스트의 포트(55432)를 그대로 준 pg_dump 의 종료 코드: 1
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_dump -Fc -w -d postgresql://rag_test@127.0.0.1:5432/probe_9c74f36e26ca
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 출력 3687984바이트
+  종료 코드 0, 416ms
+비밀번호를 뺀 접속 주소(URI)를 -d 로 준 pg_dump 의 종료 코드와 받은 바이트: 0, 3687984바이트
+
+== 7. docker exec 한 번에 드는 시간(잴 것 5)
+시간은 호스트의 파이썬이 docker 프로세스를 띄운 때부터 출력을 다 받고 끝날 때까지다
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c true  (15번)
+  밀리초: 109 109 111 107 110 106 107 108 109 108 108 114 118 293 209
+  종료 코드: [0]
+docker exec -i <컨테이너> true(15번): 가운데값 109ms, 가장 짧은 것 106ms, 가장 긴 것 293ms
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_dump --version  (15번)
+  밀리초: 141 134 132 133 128 134 139 133 133 133 139 133 167 146 139
+  종료 코드: [0]
+docker exec -i -e PGPASSWORD <컨테이너> pg_dump --version(15번): 가운데값 134ms, 가장 짧은 것 128ms, 가장 긴 것 167ms
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d probe_9c74f36e26ca -c 'select 1'  (15번)
+  밀리초: 164 135 138 140 131 131 138 140 132 134 133 142 136 134 131
+  종료 코드: [0]
+docker exec -i -e PGPASSWORD <컨테이너> psql … -c 'select 1'(15번): 가운데값 135ms, 가장 짧은 것 131ms, 가장 긴 것 164ms
+-- 컨테이너를 찾는 명령(시험 세션에서 한 번이면 된다)
+$ docker compose -f compose.test.yml ps -q postgres  (5번)
+  밀리초: 176 164 165 173 166
+  종료 코드: [0]
+docker compose -f compose.test.yml ps -q postgres(5번): 가운데값 166ms, 가장 짧은 것 164ms, 가장 긴 것 176ms
+$ docker ps -q --no-trunc --filter publish=55432  (5번)
+  밀리초: 67 68 65 68 66
+  종료 코드: [0]
+docker ps -q --filter publish=<호스트 포트>(5번): 가운데값 67ms, 가장 짧은 것 65ms, 가장 긴 것 68ms
+
+== 8. 끝을 뗀 덤프를 pg_restore 에 넣는다(잴 것 6)
+-- 온전한 덤프(3687130바이트)를 pg_restore -f /dev/null 에
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore -f /dev/null
+  표준 입력 3687130바이트
+  종료 코드 0, 213ms
+pg_restore -f /dev/null 의 종료 코드(온전한 덤프): 0
+-- 끝 40바이트를 뗀 덤프(3687090바이트)를 pg_restore -f /dev/null 에
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore -f /dev/null
+  표준 입력 3687090바이트
+  err| pg_restore: error: could not read from input file: end of file
+  종료 코드 1, 208ms
+pg_restore -f /dev/null 의 종료 코드(끝 40바이트를 뗀 덤프): 1
+-- 앞 절반만 남긴 덤프(1843565바이트)를 pg_restore -f /dev/null 에
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore -f /dev/null
+  표준 입력 1843565바이트
+  err| pg_restore: error: could not read from input file: end of file
+  종료 코드 1, 170ms
+pg_restore -f /dev/null 의 종료 코드(앞 절반만 남긴 덤프): 1
+-- 끝 40바이트를 뗀 덤프를 pg_restore -f - 에(잴 것 3 의 길)
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c pg_restore -f -
+  표준 입력 3687090바이트
+  표준 출력 6455742바이트
+  err| pg_restore: error: could not read from input file: end of file
+  종료 코드 1, 283ms
+pg_restore -f - 의 종료 코드와 그때까지 낸 SQL(끝 40바이트를 뗀 덤프): 1, 6455742바이트(온전한 덤프의 SQL 은 6480539바이트)
+
+== 9. 치우기
+$ docker exec -i 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c rm -f /tmp/probe_9c74f36e26ca.dump /tmp/probe_9c74f36e26ca.up
+  종료 코드 0, 108ms
+$ docker exec -i -e PGPASSWORD 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c psql -X -q -At -v ON_ERROR_STOP=1 -w -h 127.0.0.1 -p 5432 -U rag_test -d rag_test
+  호스트 환경의 PGPASSWORD: 진짜 비밀번호(가림)
+  표준 입력 57바이트
+  종료 코드 0, 149ms
+치운 뒤 남은 프로브의 데이터베이스: 0개
+치운 뒤 컨테이너의 /tmp 에 남은 프로브의 파일: 0개
+-- 컨테이너(상태|시작한 때). 시작한 때가 2 의 것과 같으면 다시 띄우지 않은 것이다
+$ docker inspect --format '{{.State.Status}}|{{.State.StartedAt}}' 02dcd488b3f34c51c1ad77ea92780353564aeb9d7dfa7987bd94c2d9a88e8b5c
+  out| running|2026-12-01T12:20:37.862464588Z
+  종료 코드 0, 70ms
+
+== 간추림
+끝까지 돌았는가: True
+컨테이너를 프로브가 띄웠는가: 아니다(이미 떠 있었다)
+가(docker compose ps -q)가 낸 ID 의 수와 길이: 1개, 64자
+나(라벨)가 낸 것이 가와 같은가: True
+다(연 포트)가 낸 것이 가와 같은가: True
+docker exec 로 읽은 chunks 와 호스트 포트로 읽은 chunks 가 같은가: True
+pg_dump -Fc 를 표준 출력으로 받는 데 걸린 시간: 418ms
+호스트가 표준 출력으로 받은 덤프와 컨테이너 안의 파일의 크기: 3687130바이트와 3687130바이트, 같은가 True
+cat 으로 꺼낸 바이트의 sha256 이 컨테이너 안에서 센 것과 같은가: True(3687130바이트)
+표준 입력으로 넣은 바이트의 크기와 sha256 이 호스트의 것과 같은가: True(3687130바이트)
+pg_restore -f - 로 SQL 을 받는 데 걸린 시간: 403ms
+\restrict 와 \unrestrict 줄을 빼면 두 SQL 이 같은가: True
+--restrict-key 를 주면 두 SQL 이 글자까지 같은가: True(sha256 8e62362f38c372b4…)
+복원하는 psql 의 종료 코드와 걸린 시간: 0, 612ms
+복원한 뒤 표 셋의 행 수와 내용의 md5 가 처음과 같은가: True
+복원한 뒤 처음과 다른 항목: public 스키마(주인|권한|설명)
+복원한 뒤에 다시 뜬 덤프의 크기: 3687984바이트(처음 뜬 덤프는 3687130바이트)
+다시 뜬 덤프를 같은 길로 복원한 psql 의 종료 코드: 0
+두 번째로 복원한 뒤 표 셋의 행 수와 내용의 md5 가 처음과 같은가: True
+두 번째로 복원한 뒤 처음과 다른 항목: public 스키마(주인|권한|설명)
+컨테이너 안의 PGPASSWORD 의 sha256 이 호스트의 값과 같은가(무작위 값(가림)): True
+컨테이너 안의 PGPASSWORD 의 sha256 이 호스트의 값과 같은가(진짜 비밀번호(가림)): True
+훑는 동안 그 docker 프로세스가 살아 있었는가: True
+호스트의 프로세스 명령줄에 무작위 값이 든 것: 0개(훑은 프로세스 602개)
+컨테이너 안의 프로세스 명령줄에 무작위 값이 든 것: 0개(훑은 프로세스 12개)
+컨테이너 안에서 환경의 PGPASSWORD 가 무작위 값과 같은 프로세스: 1개
+psql 의 종료 코드(가. 컨테이너의 주소로, 진짜 비밀번호): 0
+psql 의 종료 코드(나. 컨테이너의 주소로, 틀린 값(무작위 값)): 2
+psql 의 종료 코드(다. 컨테이너의 주소로, -e 없이): 2
+psql 의 종료 코드(라. 127.0.0.1 로, 진짜 비밀번호): 0
+psql 의 종료 코드(마. 127.0.0.1 로, 틀린 값(무작위 값)): 0
+psql 의 종료 코드(바. 127.0.0.1 로, -e 없이): 0
+psql 의 종료 코드(사. -h 와 -p 없이(유닉스 소켓), -e 없이): 0
+컨테이너의 주소로 뜬 pg_dump 의 종료 코드와 받은 바이트: 0, 3687984바이트
+컨테이너 안에서 호스트의 포트(55432)를 그대로 준 pg_dump 의 종료 코드: 1
+비밀번호를 뺀 접속 주소(URI)를 -d 로 준 pg_dump 의 종료 코드와 받은 바이트: 0, 3687984바이트
+docker exec -i <컨테이너> true(15번): 가운데값 109ms, 가장 짧은 것 106ms, 가장 긴 것 293ms
+docker exec -i -e PGPASSWORD <컨테이너> pg_dump --version(15번): 가운데값 134ms, 가장 짧은 것 128ms, 가장 긴 것 167ms
+docker exec -i -e PGPASSWORD <컨테이너> psql … -c 'select 1'(15번): 가운데값 135ms, 가장 짧은 것 131ms, 가장 긴 것 164ms
+docker compose -f compose.test.yml ps -q postgres(5번): 가운데값 166ms, 가장 짧은 것 164ms, 가장 긴 것 176ms
+docker ps -q --filter publish=<호스트 포트>(5번): 가운데값 67ms, 가장 짧은 것 65ms, 가장 긴 것 68ms
+pg_restore -f /dev/null 의 종료 코드(온전한 덤프): 0
+pg_restore -f /dev/null 의 종료 코드(끝 40바이트를 뗀 덤프): 1
+pg_restore -f /dev/null 의 종료 코드(앞 절반만 남긴 덤프): 1
+pg_restore -f - 의 종료 코드와 그때까지 낸 SQL(끝 40바이트를 뗀 덤프): 1, 6455742바이트(온전한 덤프의 SQL 은 6480539바이트)
+치운 뒤 남은 프로브의 데이터베이스: 0개
+치운 뒤 컨테이너의 /tmp 에 남은 프로브의 파일: 0개
+이 출력에서 무작위 값이 든 줄: 0개
