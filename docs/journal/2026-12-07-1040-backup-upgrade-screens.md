@@ -176,7 +176,7 @@
 (b) 묻지 않은 것을 더함
 5. 회고 1에서 사용자 메모리 `feedback-screen-action-words.md`를 썼다(diff 밖). `CLAUDE.md` 교정 루프는 새 지침 문장을 다섯 번째나 손상 한 번에 더한다고 정하는데, 메모리는 세션마다 실리므로 1회차에 지침을 더한 것과 같다.
 
-맞은 것: README의 "화면 18, 부품 5, canvas.json"과 표 23줄의 짝, `dc-import`로 부르는 파일이 모두 폴더에 있음, CR 없음, 사람이 고른 것(상자 머리 "확인 필요", 탐색 '백업' 옆 경고와 화면 읽기 이름, '더 보기', 다음 실행 세 번, 관리자에게 보이는 경고 글)이 화면에 듦, 백업 화면의 버튼·창 제목·열 이름·설명에 고치기·지우기·만들기가 남지 않음, "다음"의 PR 158 Minor와 링크, 회고의 수와 만료 여덟(`--ref origin/dev` 출력과 같음), `extract-asks-tool` 닫힘 9회차, 충돌 목록 일곱 줄.
+맞은 것: README가 센 화면 18, 부품 5, `canvas.json`과 표 23줄의 짝, `dc-import`로 부르는 파일이 모두 폴더에 있음, CR 없음, 사람이 고른 것(상자 머리 "확인 필요", 탐색 '백업' 옆 경고와 화면 읽기 이름, '더 보기', 다음 실행 세 번, 관리자에게 보이는 경고 글)이 화면에 듦, 백업 화면의 버튼·창 제목·열 이름·설명에 고치기·지우기·만들기가 남지 않음, "다음"의 PR 158 Minor와 링크, 회고의 수와 만료 여덟(`--ref origin/dev` 출력과 같음), `extract-asks-tool` 닫힘 9회차, 충돌 목록 일곱 줄.
 
 ### 표준 축 보고
 
@@ -184,7 +184,7 @@ Critical·Major 없음. 모두 Minor이거나 판단 항목이다.
 1. **판단 항목, `docs/agents/issue-tracker.md` "프로브와 근거".** `screens-prompt.md` "참고 디자인"과 일지 "조사"가 웹 조사 서브에이전트의 요약("화면 소스", "갈무리 여섯", "(다섯 모두)", "(여섯 모두)", 제품별 괄호 출처)을 사실처럼 옮겼다. 웹 요약이라는 표시가 없고 원문을 다시 열었다는 말도 없다. "웹 요약이고 원문은 열지 않았다" 한 줄을 달면 된다.
 2. **Minor, 거짓 주장.** 프롬프트 "탐색용 가정"의 "서명 키 바꾸기 명령의 이름과 꼴은 명세가 정하고 그림의 명령은 자리표시다"는 틀렸다. `rag-engine rotate-signing-key`는 이미 있고(`src/rag_engine/main.py:120`, `deploy/standalone/README.md:177`), 화면의 `docker compose exec server rag-engine rotate-signing-key`는 그 README와 같은 꼴이다. 같은 문장의 꺼내기와 복원 명령은 자리표시가 맞다.
 3. **Minor, 그림 파일의 오타 의심.** 명세 축 1과 같은 `menu-open="{ no }"` 넷이다. 렌더해 보지 않아 확정은 못 한다.
-4. **Minor, 닫힌 나열이 샌다.** README가 admin 파일로 가는 링크를 "(`src-list`, `doc-list`, `try`, `fx-*`)"로 적는데 `src-detail`, `src-running`, `src-paused`로 가는 링크도 `design/`에 없다. `cmp-nav`와 `cmp-topbar`가 대시보드 링크를 `dash.dc.html`에서 `dash-a.dc.html`로 바꾼 것도 표에 없다.
+4. **Minor, 닫힌 나열이 샌다.** 고치기 전의 README가 admin 파일로 가는 링크를 `src-list`, `doc-list`, `try`, `fx-*` 넷으로 적는데 `src-detail`, `src-running`, `src-paused`로 가는 링크도 `design/`에 없다. `cmp-nav`와 `cmp-topbar`가 대시보드 링크를 `dash.dc.html`에서 `dash-a.dc.html`로 바꾼 것도 표에 없다.
 5. **판단 항목, 일지 회고 3.** `crlf-from-script-edits`와 원인이 같다는 말과 `check_line_separators`가 `.pre-commit-config.yaml:48`에 걸렸다는 것은 맞다. 다만 이번에 그 검사가 알린 것이 아니라 파일이 저장소에 닿기 전에 잡혔으므로, 기각 근거는 "이미 있는 검사가 알렸다"가 아니라 "저장소에 닿지 않았다"이고 일지 문장이 이 구분을 흐린다.
 
 냄새: 특이한 것 없음(근거 문서 칸의 되풀이는 규약이 줄마다 요구한다).
@@ -217,7 +217,7 @@ Critical·Major 없음. 모두 Minor이거나 판단 항목이다.
 - 명세 4(`bk-denied` 비고): 근거를 시작 프롬프트 14로 바꾸고, 알림 문구가 대시보드 경고에서 사람이 고른 꼴에 맞춘 것이라고 고쳤다.
 - 표준 1(웹 요약): 시작 프롬프트 "참고 디자인"과 일지 "조사"에 서브에이전트의 웹 요약이고 이 세션은 원문을 다시 열지 않았다는 말을 달았다(본 세션의 도구 호출에 웹 도구가 없는 것을 세션 기록으로 셌다). 고치다 본 것: "참고 디자인"이 "읽은 주소는 일지 '조사'에 있다"고 했는데 일지에는 주소가 없어, 주소는 서브에이전트 보고에 있고 꺼내는 길은 일지 "조사"라고 고쳤다.
 - 표준 2(서명 키 명령): 시작 프롬프트의 그리는 글은 그대로 두고 README 표 머리에 "시작 프롬프트를 바로잡는 것"을 더했다. 일지 "다음"의 명세가 정할 가정도 같이 고쳤다.
-- 표준 4(링크 나열): README 표 머리를 "이 폴더의 화면이 아닌 링크는 모두 admin 화면"이라는 일반 조항과 2026-12-07에 센 열 개의 예로 바꾸고, 부품 둘의 대시보드 링크가 `dash-a.dc.html`을 가리키는 것을 표 머리와 두 줄의 비고에 적었다.
+- 표준 4(링크 나열): README 표 머리를 이 폴더의 화면이 아닌 링크는 모두 admin 화면이라는 일반 조항과 2026-12-07에 센 열 개의 예로 바꾸고, 부품 둘의 대시보드 링크가 `dash-a.dc.html`을 가리키는 것을 표 머리와 두 줄의 비고에 적었다.
 - 표준 5(회고 3): 기각 근거를 "저장소에 닿지 않아 잃은 것이 없다"로 쓰고, 이번에 검사가 알린 것이 아니라고 고쳤다.
 
 남긴 것:
@@ -225,13 +225,88 @@ Critical·Major 없음. 모두 Minor이거나 판단 항목이다.
 
 PR 직전 리뷰에 밀 주장으로 넘길 새 문장(원문):
 - README: "탐색과 화면의 링크 가운데 이 폴더의 화면(`bk`, `bk-failed`, `bk-off`, `dash-a`)이 아닌 것은 모두 admin의 화면 파일을 가리켜 이 폴더에 없고 `.scratch/admin/design/`에 있다."
-- README: "되물은 질문이 바꾼다고 한 설명 문장은 단추와 \"같은 일을 말하는\" 것, 곧 예약과 백업을 생성·수정·삭제하는 일을 말하는 문장이다."
-- README: "admin에서 확정하고 구현한 화면과 코드(`.scratch/admin/design/`, `web/apps/admin/`)는 \"계정 만들기\", \"링크 만들기\", \"원천 만들기\", \"문서 지우기\", \"원천 지우기\"와 ⋯ 메뉴의 \"지우기\"를 쓴다."
+- README(아래 인용 블록이 원문):
+
+  > 되물은 질문이 바꾼다고 한 설명 문장은 단추와 "같은 일을 말하는" 것, 곧 예약과 백업을 생성·수정·삭제하는 일을 말하는 문장이다.
+- README(아래 인용 블록이 원문):
+
+  > admin에서 확정하고 구현한 화면과 코드(`.scratch/admin/design/`, `web/apps/admin/`)는 "계정 만들기", "링크 만들기", "원천 만들기", "문서 지우기", "원천 지우기"와 ⋯ 메뉴의 "지우기"를 쓴다.
 - README: "서명 키 바꾸기 명령 `rag-engine rotate-signing-key`는 이미 있는 명령이다(`src/rag_engine/main.py`). 복원 칸의 `docker compose exec server rag-engine rotate-signing-key`는 `deploy/standalone/README.md`의 꼴과 같다. 자리표시는 꺼내기와 복원 명령이다."
 - README: "나머지 열아홉은 그 두 판에서 다시 올리지 않았다(올린 결과가 보내지 않은 파일은 그대로 둔다고 알렸다)."
 - 시작 프롬프트: "아래의 읽은 정도와 공통 규칙, 갈린 자리는 두 서브에이전트의 보고(웹 요약)를 옮긴 것이고, 이 세션은 원문을 다시 열지 않았다."
 
 다시 돌린 명령: 손으로 치는 검사 다섯은 커밋의 pre-commit으로 갈음한다. 결과는 커밋 뒤 아래 "커밋"에 적는다.
+
+## 커밋
+
+- 커밋 전에 `git branch --show-current`가 `docs/backup-upgrade-screens`였고, `uv run python tools/sibling_overlap.py`는 새 번호 없음, 번호 겹침 없음, 함께 고친 파일 없음이었다.
+- `b40900f` docs: 백업 화면과 백업 경고를 더한 대시보드를 명세 전에 그려 옮긴다 (backup-upgrade 화면). 38개 파일.
+- pre-commit: 검사 러너(`tools/run_checks.py`)의 test-db, check-ticket, check-notes, zizmor, lint-imports, check-instructions, check-type-escapes, run-hooks, pyright, pyright-linux, pytest(744.7초)가 모두 Passed였다. 마크다운 표, 줄 구분 문자, 변이 표, 커밋 메시지도 Passed였고, ruff 둘과 헌법 버전은 대상 파일이 없어 Skipped였다. 손으로 치는 검사 다섯(테스트, 린트, 포맷 검사, 타입체크, import 경계)은 이 결과로 갈음했다.
+- 인용 대조가 막지 않는 경고 19건을 냈다. 하나씩 갈랐다.
+  - 일지의 질문 원문 인용 13건(호출 1~6): 세션 기록에서 글자 그대로 옮긴 것이고 저장소에는 원문이 없다. 그대로 둔다.
+  - README 11줄의 "예약은 자기가 생성한 백업만 …" 1건: `bk`와 `bk-m` 화면 파일의 문장 그대로다. 검사가 `.dc.html`을 대지 않아 난 경고라 그대로 둔다.
+  - 일지 5건(셀프 리뷰 절의 맞은 것, 표준 4의 옛 README 나열, 판정의 표준 4, 밀 주장 둘): 풀어 쓴 말에 따옴표를 붙였거나 안쪽 따옴표를 역슬래시로 감쌌다. 따옴표를 떼거나 원문을 인용 블록으로 옮겨 고쳤다. 고친 일지는 다음 커밋에 싣는다.
+
+## PR 직전 리뷰
+
+### CodeRabbit CLI (`coderabbit-review`)
+
+기준 커밋 `24ff026`으로 불렀다. 보고를 받은 턴에 옮긴다(계정과 조직 이름은 서브에이전트가 생략했다).
+
+> CodeRabbit 리뷰는 인증 오류로 시작되지 못했습니다. findings는 0건이고 트리아지할 지적이 없습니다.
+>
+> - 설치: `coderabbit --version`은 0.7.5입니다.
+> - `coderabbit auth status`: 로그인 정보는 Account (계정 이름 생략), Provider GitHub, Region US, Organization (조직 이름 생략)(1 available)로 나옵니다. Review access는 Default (조직 이름 생략)입니다. `Seat:` 줄은 이 출력에 없었습니다.
+> - 3단계 실행: `coderabbit review --agent --include-untracked --base-commit 24ff0263f45b4512416458a340fe9f61c96a6a9e`는 종료 코드 1로 끝났습니다. 연결 단계(`connecting_to_review_service`)에서 바로 실패했고, 리뷰가 끝까지 돈 것(`review_completed`)은 아닙니다. 오류 문구: `Review failed: Your CodeRabbit session or Git provider access could not be authenticated. Run coderabbit auth login, then retry the review. Previous local review has no stored findings.`
+> - 재실행하지 않았습니다. 인증을 고치려면 `coderabbit auth login`이 먼저 필요합니다. 로그인은 사람이 해야 합니다.
+> - 보지 못한 몫: 38개 파일 전부와 커밋하지 않은 일지 수정을 CLI로 보지 못했습니다.
+>
+> 본 세션이 대체 둘(`/security-review`, `bug-perf-review` 서브에이전트)을 돌린다. 일지를 쓰는 세션이면 두 보고도 받은 턴에 일지로 옮긴다.
+
+이전 세션(일지 `2026-12-05-0515-backup-upgrade-design.md`)과 같은 인증 오류다. 다시 로그인하는 일은 사람만 할 수 있어 마지막 보고와 "다음"에 남긴다.
+
+### 버그·성능 축 (`bug-perf-review`)
+
+기준 커밋 `24ff026`과 밀 주장(위 "셀프 리뷰"의 새 문장 여섯과 회고 3, "다음"의 둘, 대기열 어디로 줄), 문서끼리 맞는지를 넘겼다. 보고를 받은 턴에 옮긴다.
+
+> 기준 커밋 24ff0263f45b4512416458a340fe9f61c96a6a9e, 범위 39개 파일(커밋 38개와 일지 수정 1개), 마지막 [호출 26]
+>
+> 이슈 없음. 유효 0건, 보류 0건입니다.
+>
+> 밀 주장은 모두 근거와 맞았습니다.
+> - **링크 나열.** `.dc.html` 안의 모든 href와 `.dc.html` 참조를 뽑아 대 봤습니다. 이 폴더 밖을 가리키는 파일은 정확히 열 개였습니다. `src-list`, `src-detail`, `src-running`, `src-paused`, `doc-list`, `try`, `fx-tokens`, `fx-accounts`, `fx-login-notices`, `fx-my-password`이고, 모두 `.scratch/admin/design/`에 있습니다. README가 센 열 개와 같습니다. 이 폴더 안의 링크는 `bk`, `bk-failed`, `bk-off`, `dash-a` 뿐이고, 옛 `dash.dc.html`은 남아 있지 않습니다. `dc-import`로 부르는 파일도 모두 폴더 안에 있습니다.
+> - **그대로 둔 말의 목록.** `.dc.html`에서 만들·만드·만듭·고치·지우 꼴을 전부 찾았습니다. 남은 곳은 `dash-a`(키워드 토큰만 다시 만듭니다, 색인 버전 4를 만듭니다, 원천을 만드세요, 원천 만들기, 만드는 중인 색인 버전), `dash-m`(다시 만듭니다, 만드는 중인 색인 버전), `bk`의 "새로 고치세요"뿐입니다. README의 목록이 모두 덮고, "지우"·"지웁" 꼴은 한 건도 남지 않았습니다.
+> - **admin에 남은 말.** `web/apps/admin`과 `.scratch/admin/design/`에 계정 만들기, 링크 만들기, 원천 만들기, 문서 지우기, 원천 지우기와 ⋯ 메뉴의 "지우기"가 실제로 있습니다. 링크 만들기는 `AccountList.tsx`와 `fx-accounts.dc.html` 등에 있습니다.
+> - **서명 키 명령.** `main.py:120`에 `rotate-signing-key`가 있고, 명령 처리는 `main.py:153`입니다. `bk.dc.html:146`과 `bk-m.dc.html:75`의 `docker compose exec server rag-engine rotate-signing-key`는 `deploy/standalone/README.md:177`과 글자까지 같습니다. 복원 명령 `docker compose run --rm server rag-engine restore …`은 어디에도 없는 자리표시가 맞습니다.
+> - **`menu-open` 바인딩.** 창 넷은 `{{ no }}`로 고쳐져 있습니다. `bk-restore`, `bk-failed`, `bk-running`, `bk-empty`, `bk-off`, `bk-denied`도 모두 `{{ no }}`이고, 중괄호 하나짜리는 남아 있지 않습니다.
+> - **그 밖의 대조.** CR이 든 파일은 `design/`과 일지 어디에도 없습니다. 보드 수는 맞습니다(`.dc.html` 23개 = 부품 5 + 화면 18, `canvas.json`의 보드 25개 = 23 + 옮기지 않은 2). `bk-denied` 비고는 일지와 일치합니다. 시작 프롬프트 "참고 디자인"의 웹 요약 문장과 `extract_asks.py agents <기록>` 모드(`tools/extract_asks.py:515`)도 실재합니다.
+> - **문서끼리.** README, 시작 프롬프트, 일지, 대기열 `screen-action-words`, 메모의 사실이 서로 맞습니다. 옮긴 수, 판 id, 사람이 고른 답, 그대로 둔 말이 같고, 대기열 여덟 건의 만료 줄도 일지 "회고"와 같습니다. `canvas.json` 메모에 "다시 만듭니다(시스템이 하는 일)"라는 옛 기준이 남은 것은 README가 그때의 기록이라 두었다고 적었으므로 어긋남으로 세지 않습니다.
+>
+> 확인하지 못한 것 둘입니다. 둘 다 코드로는 닫히지 않고, 지적은 아닙니다.
+> - sha256 일치와 "나머지 열아홉은 다시 올리지 않았다"는 아티팩트 쪽 사실이라 저장소만으로는 잴 수 없습니다.
+> - 그림이 실제로 어떻게 그려지는지는 렌더하지 않았습니다.
+>
+> 오탐 0건. 따라가지 못한 파일은 없고, 호출 예산 안에서 마쳤습니다.
+
+판정: 지적이 없어 고친 것도 남긴 것도 없다. 확인하지 못한 둘 가운데 sha256은 이 세션이 `sha256sum -c`로 맞댔고(위 "셀프 리뷰"), 렌더는 형식의 지침대로 하지 않았다.
+
+### 보안 축 (`/security-review`)
+
+내장 `/security-review`를 Skill 도구로 불렀다. 이 클론의 `origin/HEAD`는 `refs/remotes/origin/dev`라 범위가 이 브랜치의 기준과 같다(`git symbolic-ref refs/remotes/origin/HEAD`). 그 스킬의 절차대로 취약점을 찾는 서브에이전트 하나를 돌렸고, 지적이 0건이라 거짓 양성을 거르는 둘째 단계는 돌리지 않았다. 보고를 받은 턴에 옮긴다.
+
+> ## 보안 리뷰 결과: 발견한 취약점 없음
+>
+> 범위는 `24ff026..` 작업 트리입니다. 커밋 `b40900f`의 38개 파일과 커밋하지 않은 일지 수정 1건을 봤습니다. 실제로 악용할 수 있다고 80% 넘게 확신할 만한 High·Medium 취약점은 없습니다.
+>
+> 1. **목업 23개 안의 스크립트**: 인라인 `<script type="text/x-dc">` 블록을 모두 뽑아 읽었습니다. 하는 일은 `DCLogic`의 `renderVals()`가 고정 데모 값(상태 열거, 줄 데이터, 스타일 문자열)을 돌려주는 것뿐입니다. `eval`, `innerHTML`, `fetch`, `document.*` 접근, 밖으로 보내는 요청은 없습니다. `onsubmit="return false;"`는 폼 제출을 막을 뿐입니다.
+> 2. **외부 자원**: 불러오는 것은 상대 경로뿐입니다. 대상은 `./support.js`, `ds/agent-os/_ds_bundle.js`와 CSS이고, 둘 다 저장소에 없습니다(README에도 적혀 있음). 원격 `src`, `href`, `iframe`은 없습니다. 링크는 형제 `*.dc.html`(`fx-*.dc.html` 포함)을 가리키는 상대 링크입니다.
+> 3. **배포 경로에 섞이는지**: 두 이미지의 `.dockerignore`가 허용 목록이고 `.scratch`를 뺍니다. 해당 파일은 `deploy/images/Dockerfile.dockerignore`, `deploy/images/admin.Dockerfile.dockerignore`입니다. `src/`와 `web/`의 빌드나 서버 경로도 `.scratch`를 열지 않습니다. 이 PR에는 워크플로·설정·코드 변경이 없습니다.
+> 4. **하드코딩된 비밀**: 추가된 줄 전체를 password, secret, api_key, token, bearer, `sk-`, `ghp_`, `AKIA`, PRIVATE KEY, `postgres://`, IP 주소 패턴으로 훑었습니다. 걸린 것은 화면 문구("인증 토큰", "비밀번호 해시" 같은 안내문)와 탐색 키 이름뿐이고, 실제 값은 없습니다.
+> 5. **실제 개인정보**: 목업 데이터는 모두 꾸민 값입니다. 계정은 `ops-lead`, `kim.dev`이고, 주소는 예약 도메인 `rag.example.com`입니다. 백업 파일 이름, 크기, 시각도 가짜 데이터입니다. 일지와 README에는 claude.ai 아티팩트 링크와 GitHub PR 링크가 있습니다. 아티팩트는 기본 비공개이고, 기존 일지(`docs/journal/2026-11-26-1938-admin-screens.md`)도 같은 관행이라 이번 변경이 새로 연 노출이 아닙니다.
+> 6. **설계가 바꾸는 보안 판단**: 복원은 웹이 아니라 서버 명령으로만 합니다. 백업 파일을 웹으로 내려받는 경로가 없습니다. 일반 관리자는 백업 화면에서 막히고(`bk-denied`), 대시보드 경고에서도 링크 대신 안내문만 봅니다. 백업 파일은 비밀 파일이라고 경고하고, 서명 키를 바꾸는 명령을 안내합니다. 이 명령은 `deploy/standalone/README.md`의 꼴과 같습니다. 헌법 IV·V와 어긋나는 점은 없습니다. 일반 관리자 대시보드에 백업 실패 사유 한 줄("백업 볼륨에 남은 자리가 모자랍니다")이 보이는 것은 정보 노출이라고 보기 어렵고, 그림일 뿐 코드가 아닙니다.
+> 7. **회고 대기열 10건과 일지**: 상태 줄(열림 → 만료)과 회고 서술만 바뀌었습니다. 비밀, 로컬 절대 경로, 세션 기록 원문 같은 민감한 내용은 없습니다.
+
+판정: 지적이 없어 고친 것도 남긴 것도 없다.
 
 ## 회고
 
@@ -254,4 +329,5 @@ PR 직전 리뷰에 밀 주장으로 넘길 새 문장(원문):
 - **명세가 정할 가정.** 시작 프롬프트의 탐색용 가정이 그대로 남는다. 탐색에서 백업의 자리(토큰과 계정 사이)와 경고 세모, 예약 이름의 규칙, 예약 없는 백업의 생성 방법 둘("지금 백업", "명령"), 크기와 디스크의 남은 자리를 서버가 알려 주는지, 백업 파일 이름의 꼴과 볼륨 안의 경로, 꺼내기·복원 명령의 이름과 꼴(그림의 명령은 자리표시다. 서명 키 바꾸기는 이미 있는 `rag-engine rotate-signing-key`이고 그림은 `deploy/standalone/README.md`의 꼴을 쓴다), 경고의 차례와 심각도, 재색인 까닭 문구와 진행의 단위(관리 API가 알려 줄 칸), 목록이 한 번에 보이는 줄 수와 "더 보기"의 단위, 다음 실행 세 번이다.
 - **말.** 화면의 버튼, 창 제목, 열 이름, 설명 문장은 사람이 청한 대로 수정, 삭제, 생성을 쓴다. ADR 0028 본문의 "만든 때", "백업 지우기"는 개념을 적은 말이라 고치지 않았다. 명세가 화면 문구를 적을 때는 화면을 따른다.
 - **admin 화면의 말 맞추기(따로 할 일).** admin에서 확정하고 구현한 화면과 코드(`.scratch/admin/design/`, `web/apps/admin/`)는 "계정 만들기", "링크 만들기", "원천 만들기", "문서 지우기", "원천 지우기"와 ⋯ 메뉴의 "지우기"를 쓴다. 셀프 리뷰가 이 차이를 잡아 물었고 사람은 "admin도 나중에 맞추기 (추천)"를 골랐다(위 "셀프 리뷰"). 백업 화면을 구현하기 전이든 뒤든, admin의 화면 문구와 그 시험·스토리·e2e의 문자열을 생성·삭제로 맞추는 작업을 따로 한다. 백업 화면의 대시보드가 admin 말에 맞춰 둔 "원천 만들기" 단추와 "원천을 만드세요."도 그때 함께 맞춘다. backup-upgrade 명세는 이 작업을 범위에 넣지 않고, 화면 문구는 이 폴더의 화면을 따른다.
+- **CodeRabbit CLI 로그인(사람 몫).** PR 직전 리뷰의 CLI가 두 세션 연달아 인증 오류로 시작하지 못했다(위 "PR 직전 리뷰"). 사람이 `coderabbit auth login`을 다시 해야 하고, 그 전에는 PR 직전 리뷰가 대체 둘(`/security-review`, `bug-perf-review`)로 돈다.
 - **다른 프론티어.** `.scratch/plan.md`가 적는다.
