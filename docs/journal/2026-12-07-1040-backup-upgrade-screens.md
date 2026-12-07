@@ -154,7 +154,7 @@
 ## 반영한 것
 
 - `.scratch/backup-upgrade/design/`: 옮긴 24개, `README.md`, `screens-prompt.md`, `frontend-design-conflicts.md`
-- `.scratch/retro-queue/`: 새 항목 둘(`screen-action-words`, `extract-tool-results-after-compaction`)과 만료로 바꾼 여덟(아래 "회고")
+- `.scratch/retro-queue/`: 새 항목 둘(`screen-action-words`, `extract-tool-results-after-compaction`)과 만료로 바꾼 여덟(아래 "회고"), PR 봇 회차 뒤의 새 항목 하나(`coderabbit-limit-leaves-reflect-commit-unreviewed`)와 회차를 더한 항목 하나(`wait-ci-coderabbit-file-limit`. 아래 "회고"의 덧붙임)
 - 이 일지
 
 시작 프롬프트의 "그리는 글"은 그릴 때 준 글 그대로 두었다. 그 글의 옛 말("살펴볼 것", "예약 만들기" 등)과 화면의 말이 다른 것은 README 표 머리가 적는다.
@@ -325,6 +325,18 @@ claude-review는 지적이 없었다. CodeRabbit은 Minor 둘을 냈다. 둘 다
 
 1은 명세에 넘기는 물음을 하나 늘리므로, 반영 커밋을 푸시하기 전에 PR 본문의 "남긴 위험"과 체크리스트를 `gh pr edit`으로 먼저 고쳤다(`next-session` `merge.md` 병합 전 1).
 
+반영 커밋 `7b24673`의 pre-commit은 문서 시험 여섯으로 좁힌 pytest가 Passed(83.4초)였고 인용 경고가 없었다. 푸시한 뒤 CodeRabbit의 두 코멘트에 판정을 답글로 달았다.
+
+### 둘째 푸시 (머리 `7b24673`)
+
+- 푸시 뒤 `@coderabbitai review`를 남기자 CodeRabbit이 아래처럼 답했다(2026-12-07 05:14 UTC). 첫 리뷰의 Review info가 그 리뷰로 이 시간의 포함 한도를 다 썼다고 적었다. 한도에 걸린 푸시라 CodeRabbit의 회차로 세지 않는다.
+
+  > Review rate limited. More included reviews will be available in 45 minutes.
+- claude-review(이 봇의 둘째 회차)는 지적이 없었고, CI는 `web`까지 모두 통과했다.
+- `wait_ci`는 종료 4로 끝나며 리뷰가 요청되지 않았으니 다시 요청하고 다시 띄우라고 안내했다. 요청은 닿았고 한도로 거절된 것이라 다시 띄우지 않았다. 열린 항목 `wait-ci-coderabbit-file-limit`과 같은 꼴이다(아래 "회고"의 덧붙임).
+- 한도가 풀리기를 기다리지 않고 병합한다. `7b24673`의 변경은 README 한 문단과 일지이고 claude-review가 봤다. PR 158도 한도에 걸린 푸시 뒤에 병합했다. 그래서 첫 회차를 반영한 커밋이 CodeRabbit 리뷰 없이 병합된다(아래 "회고"의 덧붙임).
+- 이 기록과 대기열 두 항목을 싣는 일지 커밋을 한 번 더 푸시한다. 고친 것이 없는 회차라 일지만 실은 푸시다(`merge.md` 병합 전 3). 그 푸시로 도는 리뷰에서 보류할 것이 생기면 일지에 다시 적지 않고 PR 코멘트와 다음 지시문의 "이어받을 상태"에 적는다.
+
 ## 회고
 
 일지의 "다음"을 쓴 편집에 계기 훅이 retro를 불렀다. 후보 여섯을 냈고 승인 둘, 기각 넷, 넘김 없음이다.
@@ -335,6 +347,11 @@ claude-review는 지적이 없었다. CodeRabbit은 Minor 둘을 냈다. 둘 다
 4. **아티팩트 `read`가 작은 파일의 전문을 결과에 실어 받기 두 번이 컨텍스트를 많이 썼다(기각).** 도구의 동작이라 저장소에 손잡이가 없고, 둘째 받기는 3에서 고른 일이다.
 5. **Docker 확인이 지시문의 선행 조건보다 늦었다(기각).** 커밋 전에 봤고 비용이 없었다.
 6. **시작 프롬프트의 그리는 글에 옛 말이 남는다(기각).** 사건 없이 떠올린 것이다. README 표 머리가 차이를 적어 명세가 다시 묻지 않는다.
+
+덧붙임(PR 봇 회차 뒤). 회고를 마친 뒤 PR의 둘째 푸시에서 사건 둘을 더 보았다. 둘 다 회차로 세는 것이라 승인이고 넘김은 없다. `uv run python tools/queue_open_rows.py --search wait_ci --search rate.limited --search coderabbit-hourly-limit`로 같은 일을 다룬 항목을 찾았다.
+
+7. **`wait_ci`가 한도로 거절된 요청을 요청되지 않았다고 읽었다(승인).** 위 "PR 봇 회차"의 둘째 푸시다. 열린 항목 `wait-ci-coderabbit-file-limit`(CodeRabbit이 답 코멘트로 거절했는데 체크 런은 SKIPPED라 요청 전과 가르지 못한다)과 같은 꼴이라 그 항목에 회차를 더하고(2회차), 어디로 줄에 시간당 한도 갈래를 더했다. 도구의 버그라 사건 하나로 반영하는 고침이지만, 이 PR은 화면 문서만 담아 싣지 않았다.
+8. **첫 회차를 반영한 커밋이 CodeRabbit 리뷰 없이 병합된다(승인).** 만료한 `coderabbit-hourly-limit-shared-across-prs`(2회차)와 같은 일이라 새 항목 `coderabbit-limit-leaves-reflect-commit-unreviewed`로 이었다(3회차). 더하는 것이라 다섯 번째에 반영한다.
 
 만료: `uv run python tools/queue_open_rows.py`와 `git fetch origin` 뒤 `--ref origin/dev`의 두 출력에 모두 든 여덟을 `만료 2026-12-07`로 바꿨다. `adr-draft-drops-option-conditions`, `coderabbit-hourly-limit-shared-across-prs`, `pyright-scratch-vacuous`, `retro-candidates-lost-in-compaction`, `spec-defers-measurement-to-ticket`, `wait-ci-stale-review-state-on-rerequest`, `probe-kernel-mount-lockup`, `test-log-filter-vacuous`다.
 
