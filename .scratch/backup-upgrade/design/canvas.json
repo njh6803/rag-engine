@@ -1,0 +1,337 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-07T02:20:00Z"
+  },
+  "title": "rag-engine backup-upgrade 화면 · screens-prompt.md",
+  "launch": {
+    "view": "canvas",
+    "page": "p1"
+  },
+  "pages": [
+    {
+      "id": "p1",
+      "name": "1. 고를 안과 정해진 화면"
+    },
+    {
+      "id": "p2",
+      "name": "2. 고른 경고의 완성 화면"
+    }
+  ],
+  "boards": {
+    "dash-a.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1080,
+      "title": "대시보드 경고 안 (ㄱ) 확인 필요 상자 · 고름",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "dash-b.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1080,
+      "title": "대시보드 경고 안 (ㄴ) 관련 자리",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "dash-c.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1080,
+      "title": "대시보드 경고 안 (ㄷ) 알림 쌓기",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk.dc.html": {
+      "x": 0,
+      "y": 1500,
+      "w": 1280,
+      "h": 1240,
+      "title": "4. 백업, 기본(weekly 메뉴 열림)",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-failed.dc.html": {
+      "x": 1360,
+      "y": 1500,
+      "w": 1280,
+      "h": 1340,
+      "title": "5. 백업: 가장 최근 예약 백업이 실패함",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-running.dc.html": {
+      "x": 2720,
+      "y": 1500,
+      "w": 1280,
+      "h": 1300,
+      "title": "6. 백업: 지금 백업이 도는 중",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-empty.dc.html": {
+      "x": 4080,
+      "y": 1500,
+      "w": 1280,
+      "h": 900,
+      "title": "7. 백업: 처음 상태",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-off.dc.html": {
+      "x": 5440,
+      "y": 1500,
+      "w": 1280,
+      "h": 1340,
+      "title": "8. 백업: 예약이 모두 꺼짐(복원한 뒤)",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-restore.dc.html": {
+      "x": 6800,
+      "y": 1500,
+      "w": 1280,
+      "h": 2000,
+      "title": "9. 백업: 복원 칸을 펼침",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-create.dc.html": {
+      "x": 0,
+      "y": 3920,
+      "w": 1280,
+      "h": 1240,
+      "title": "10. 예약 생성 창",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-edit.dc.html": {
+      "x": 1360,
+      "y": 3920,
+      "w": 1280,
+      "h": 1240,
+      "title": "11. 예약 수정 창",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-del-sched.dc.html": {
+      "x": 2720,
+      "y": 3920,
+      "w": 1280,
+      "h": 1240,
+      "title": "12. 예약 삭제 확인 창",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-del-backup.dc.html": {
+      "x": 4080,
+      "y": 3920,
+      "w": 1280,
+      "h": 1240,
+      "title": "13. 백업 삭제 확인 창",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-denied.dc.html": {
+      "x": 5440,
+      "y": 3920,
+      "w": 1280,
+      "h": 560,
+      "title": "14. 관리자가 주소로 연 백업 화면",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-m.dc.html": {
+      "x": 0,
+      "y": 5580,
+      "w": 375,
+      "h": 2600,
+      "title": "15. 백업, 375",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "bk-create-m.dc.html": {
+      "x": 455,
+      "y": 5580,
+      "w": 375,
+      "h": 1200,
+      "title": "16. 예약 생성 창, 375",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "cmp-nav.dc.html": {
+      "x": 0,
+      "y": 8600,
+      "w": 256,
+      "h": 480,
+      "title": "부품: 옆 탐색",
+      "page": "p1"
+    },
+    "cmp-account.dc.html": {
+      "x": 336,
+      "y": 8600,
+      "w": 256,
+      "h": 160,
+      "title": "부품: 계정 자리",
+      "page": "p1"
+    },
+    "cmp-topbar.dc.html": {
+      "x": 672,
+      "y": 8600,
+      "w": 375,
+      "h": 160,
+      "title": "부품: 위 막대(375)",
+      "page": "p1"
+    },
+    "cmp-badge.dc.html": {
+      "x": 1127,
+      "y": 8600,
+      "w": 160,
+      "h": 40,
+      "title": "부품: 상태 배지",
+      "page": "p1"
+    },
+    "cmp-schedule.dc.html": {
+      "x": 1367,
+      "y": 8600,
+      "w": 480,
+      "h": 480,
+      "title": "부품: 백업 일정 고르기",
+      "page": "p1"
+    },
+    "dash-admin.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1120,
+      "title": "17. 대시보드: 관리자가 보는 경고",
+      "page": "p2",
+      "expand": "fill"
+    },
+    "dash-reindex.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1000,
+      "title": "18. 대시보드: 재색인을 시작한 뒤",
+      "page": "p2",
+      "expand": "fill"
+    },
+    "dash-first.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 600,
+      "title": "19. 대시보드: 첫 설치",
+      "page": "p2",
+      "expand": "fill"
+    },
+    "dash-m.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 375,
+      "h": 1960,
+      "title": "20. 대시보드, 375",
+      "page": "p2",
+      "expand": "fill"
+    }
+  },
+  "order": [
+    "dash-a.dc.html",
+    "dash-b.dc.html",
+    "dash-c.dc.html",
+    "dash-admin.dc.html",
+    "dash-reindex.dc.html",
+    "dash-first.dc.html",
+    "dash-m.dc.html",
+    "bk.dc.html",
+    "bk-failed.dc.html",
+    "bk-running.dc.html",
+    "bk-empty.dc.html",
+    "bk-off.dc.html",
+    "bk-restore.dc.html",
+    "bk-create.dc.html",
+    "bk-edit.dc.html",
+    "bk-del-sched.dc.html",
+    "bk-del-backup.dc.html",
+    "bk-denied.dc.html",
+    "bk-m.dc.html",
+    "bk-create-m.dc.html",
+    "cmp-nav.dc.html",
+    "cmp-account.dc.html",
+    "cmp-topbar.dc.html",
+    "cmp-badge.dc.html",
+    "cmp-schedule.dc.html"
+  ],
+  "notes": {
+    "memo": {
+      "x": -760,
+      "y": -300,
+      "w": 600,
+      "page": "p1",
+      "text": "디자인 시스템: Agent OS 디자인 시스템, 판 1796607971-85eb\n차례 1(2026-12-07): 대시보드 경고 세 안((ㄱ) 확인 필요 상자, (ㄴ) 관련 자리, (ㄷ) 알림 쌓기)과 백업 화면의 정해진 화면 13(보드 4~16)을 완성 화면으로 그렸습니다. 와이어프레임 차례는 없습니다(사람이 골랐습니다).\n부품: admin 아티팩트의 부품 다섯을 가져와 옆 탐색과 위 막대에 백업 항목과 경고 표시를, 상태 배지에 백업 중을 더했고, 일정 고르기는 백업에 맞게 일정 없음을 빼고 다음 실행 세 번을 더했습니다.\n프롬프트와 달리 그린 것: 예약 표의 켜기 스위치는 디자인 시스템의 스위치가 라벨과 켜짐·꺼짐 글을 늘 보이게 그려, agent-os 백업 화면처럼 이름 칸에 두고 라벨을 예약 이름으로 했습니다.\n차례 1 고르기(2026-12-07): 대시보드 경고는 안 (ㄱ)을 골랐습니다. 사람의 답 그대로: \"살펴볼 것 상자 하나로 하는데... 워딩은 다른걸로 하고 싶어\", 되물은 뒤 상자 머리를 \"확인 필요 (추천)\"로 골랐습니다.\n사람이 청한 고침(보드 4~16과 부품을 확정하지 않고 청했습니다): \"고치기, 지우기, 만들기는 수정, 삭제, 생성으로 해줘\". 되물은 뒤 범위는 \"설명 문장과 열 이름까지 (추천)\"입니다. 단추, 메뉴, 창 제목, 같은 일을 말하는 설명 문장, 열 이름(생성 시각, 생성 방법)을 바꿨고, admin에서 확정한 대시보드의 '원천 만들기' 단추와 '만드는 중인 색인 버전' 줄, 경고 문장의 '다시 만듭니다'(시스템이 하는 일)는 그대로 두었습니다. 탐색의 화면 읽기 이름도 '백업, 확인 필요'로 맞췄습니다.\n차례 2(쪽 2): 고른 안으로 보드 17~20을 그렸습니다. 보드 4~16과 부품 다섯, 보드 17~20의 확정을 묻습니다.\n확정(2026-12-07): 사람이 \"이대로 확정 (추천)\"으로 쪽 1의 보드 4~16과 부품 다섯(cmp-nav, cmp-topbar, cmp-account, cmp-badge, cmp-schedule), 고른 안 (ㄱ) dash-a, 쪽 2의 보드 17~20을 확정했습니다. 7이 옮길 것: 이 화면들과 부품, canvas.json. 아티팩트에만 남는 것: 고르지 않은 대시보드 안 (ㄴ) dash-b와 (ㄷ) dash-c.\n셀프 리뷰 고침(2026-12-07): 커밋 전 셀프 리뷰가 보드 10~13(bk-create, bk-edit, bk-del-sched, bk-del-backup)이 bk를 menu-open=\"{ no }\"(중괄호 하나)로 불러, 그 글자가 참으로 읽히면 창 뒤에 weekly 줄의 ⋯ 메뉴가 열린 채 그려진다고 잡았습니다. 넷을 menu-open=\"{{ no }}\"로 고쳤습니다. 위 확정 가운데 보드 10~13의 확정을 거두고 다시 확정을 묻습니다.\n다시 확정(2026-12-07): 사람이 \"이대로 확정 (추천)\"으로 고친 보드 10~13을 다시 확정했습니다. 같은 물음에서 admin 화면에 남은 만들기·지우기는 \"admin도 나중에 맞추기 (추천)\"를 골랐습니다. 이번에 옮기는 것은 백업 화면뿐이고, admin의 말을 생성·삭제로 맞추는 일은 따로 합니다."
+    },
+    "t-dash": {
+      "x": 0,
+      "y": -300,
+      "text": "대시보드 경고: 세 안 가운데 하나를 고릅니다",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "p1"
+    },
+    "t-bk": {
+      "x": 0,
+      "y": 1200,
+      "text": "백업 화면: 상태",
+      "kind": "title1",
+      "maxW": 8080,
+      "page": "p1"
+    },
+    "t-dlg": {
+      "x": 0,
+      "y": 3620,
+      "text": "백업 화면: 창과 권한",
+      "kind": "title1",
+      "maxW": 6720,
+      "page": "p1"
+    },
+    "t-m": {
+      "x": 0,
+      "y": 5280,
+      "text": "백업 화면, 375",
+      "kind": "title1",
+      "maxW": 2000,
+      "page": "p1"
+    },
+    "t-cmp": {
+      "x": 0,
+      "y": 8300,
+      "text": "여러 화면이 불러 쓰는 부품",
+      "kind": "title1",
+      "maxW": 2287,
+      "page": "p1"
+    },
+    "t-p2": {
+      "x": 0,
+      "y": -300,
+      "text": "고른 안 (ㄱ) 확인 필요 상자의 완성 화면",
+      "kind": "title1",
+      "maxW": 4455,
+      "page": "p2"
+    }
+  },
+  "designSystems": [
+    {
+      "title": "Agent OS 디자인 시스템",
+      "namespace": "agent-os",
+      "artifact": "https://claude.ai/artifact/8ttLDZQqchfD2ao1XG56GH",
+      "version": "1796607971-85eb",
+      "copiedAt": "2026-12-07T02:20:00Z"
+    }
+  ]
+}

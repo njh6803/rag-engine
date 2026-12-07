@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>예약 생성 창</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="bk" state="normal" menu-open="{{ no }}" hint-size="100%,1240px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--spacing-4);">
+<dialog open aria-labelledby="dlg-title" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 560px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-title" class="text-body font-semibold" style="margin: 0;">백업 예약 생성</h2>
+<form class="flex flex-col" style="gap: var(--spacing-6); margin: 0;" onsubmit="return false;">
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="monthly" help="영문 소문자, 숫자, - 로 짓습니다. 백업 목록의 생성 방법과 파일 이름에 쓰입니다."></x-import>
+<dc-import name="cmp-schedule" mode="cron" hint-size="100%,440px"></dc-import>
+<div class="flex flex-col gap-1"><div style="max-width: 200px;"><x-import component-from-global-scope="AgentOsUi.TextField" label="보관 개수" type="number" value="12"></x-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">이 예약이 생성한 백업 가운데 최근 것부터 이만큼 남기고 오래된 것을 삭제합니다. 지금 백업과 명령으로 생성한 백업은 세지 않습니다.</p></div>
+<x-import component-from-global-scope="AgentOsUi.Switch" label="생성한 뒤 바로 켜기" checked="{{ yes }}"></x-import>
+</form>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">생성</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1240}}'>
+class Component extends DCLogic {
+  renderVals() { return { yes: true, no: false }; }
+}
+</script>
+</body>
+</html>

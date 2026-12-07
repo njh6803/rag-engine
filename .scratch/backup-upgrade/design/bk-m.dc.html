@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>백업, 375</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} summary{cursor:pointer}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-topbar" current="backups" admin="{{ yes }}" backup-warn="{{ no }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import>
+<main style="box-sizing: border-box; padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-8);">
+<header class="flex flex-col gap-2">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">백업</h1>
+<p class="text-small text-text-muted" style="margin: 0;">데이터베이스(색인, 문서 정보, 원천 설정, 운영자 계정)와 올린 원본 문서를 파일 하나로 묶어 서버의 백업 볼륨에 둡니다. 복원은 서버에서 명령으로 합니다. 시각은 Asia/Seoul입니다.</p>
+<div class="flex items-center gap-2 flex-wrap"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary">새로 고침</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="primary">지금 백업</x-import></div>
+</header>
+
+<section aria-labelledby="h-sched" class="flex flex-col gap-3">
+<div class="flex items-center justify-between gap-3">
+<div class="flex items-center gap-2"><h2 id="h-sched" class="text-body font-semibold" style="margin: 0;">백업 예약</h2><span class="text-small text-text-muted">2개</span></div>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary">예약 생성</x-import>
+</div>
+<ul aria-label="백업 예약" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><x-import component-from-global-scope="AgentOsUi.Switch" label="daily" checked="{{ yes }}"></x-import><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="daily 예약의 동작" size="s"></x-import></div><div class="text-small">매일 02:00 <span class="font-mono text-mono text-text-muted">0 2 * * *</span>, 보관 7개</div><div class="text-small text-text-muted">다음 실행 <span class="font-mono text-mono">12-08 02:00</span></div><div class="flex items-center gap-2 text-small text-text-muted">마지막 백업 <dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import><span class="font-mono text-mono">12-07 02:00</span></div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><x-import component-from-global-scope="AgentOsUi.Switch" label="weekly" checked="{{ yes }}"></x-import><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="weekly 예약의 동작" size="s"></x-import></div><div class="text-small">매주 일요일 03:30 <span class="font-mono text-mono text-text-muted">30 3 * * 0</span>, 보관 4개</div><div class="text-small text-text-muted">다음 실행 <span class="font-mono text-mono">12-13 03:30</span></div><div class="flex items-center gap-2 text-small text-text-muted">마지막 백업 <dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import><span class="font-mono text-mono">12-06 03:30</span></div></li>
+</ul>
+<p class="text-small text-text-muted" style="margin: 0;">예약은 자기가 생성한 백업만 보관 개수만큼 남기고 오래된 것부터 삭제합니다. 지금 백업과 명령으로 생성한 백업은 손으로 삭제할 때까지 남습니다.</p>
+</section>
+
+<section aria-labelledby="h-list" class="flex flex-col gap-3">
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-2"><h2 id="h-list" class="text-body font-semibold" style="margin: 0;">백업 목록</h2><span class="text-small text-text-muted">21개</span></div>
+<p class="text-small text-text-muted" style="margin: 0;">모두 21개, 44.2 GB. 백업 볼륨이 든 디스크에 남은 자리 112 GB. 최근 것부터 보입니다.</p>
+</div>
+<ul aria-label="백업 목록, 최근 것부터" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-07 10:12</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-07 10:12 백업의 동작" size="s"></x-import></div><div class="flex items-center gap-2 flex-wrap text-small"><span>지금 백업, <span class="font-mono text-mono">2.14 GB</span></span><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-20261207-1012-now.backup</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-07 02:00</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-07 02:00 백업의 동작" size="s"></x-import></div><div class="flex items-center gap-2 flex-wrap text-small"><span><span class="font-mono text-mono">daily</span> 예약, <span class="font-mono text-mono">2.13 GB</span></span><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-20261207-0200-daily.backup</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-06 03:30</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-06 03:30 백업의 동작" size="s"></x-import></div><div class="flex items-center gap-2 flex-wrap text-small"><span><span class="font-mono text-mono">weekly</span> 예약, <span class="font-mono text-mono">2.12 GB</span></span><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-20261206-0330-weekly.backup</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-06 02:00</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-06 02:00 백업의 동작" size="s"></x-import></div><div class="flex items-center gap-2 flex-wrap text-small"><span><span class="font-mono text-mono">daily</span> 예약, <span class="font-mono text-mono">2.12 GB</span></span><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-20261206-0200-daily.backup</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-05 02:00</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-05 02:00 백업의 동작" size="s"></x-import></div><div class="flex items-center gap-2 flex-wrap text-small"><span><span class="font-mono text-mono">daily</span> 예약</span><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></div><div class="text-small text-text-muted">데이터베이스에 연결하지 못했습니다.</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-04 16:40</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-04 16:40 백업의 동작" size="s"></x-import></div><div class="flex items-center gap-2 flex-wrap text-small"><span>명령, <span class="font-mono text-mono">2.10 GB</span></span><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-20261204-1640-command.backup</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-04 02:00</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-04 02:00 백업의 동작" size="s"></x-import></div><div class="flex items-center gap-2 flex-wrap text-small"><span><span class="font-mono text-mono">daily</span> 예약, <span class="font-mono text-mono">2.10 GB</span></span><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-20261204-0200-daily.backup</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-03 02:00</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-03 02:00 백업의 동작" size="s"></x-import></div><div class="flex items-center gap-2 flex-wrap text-small"><span><span class="font-mono text-mono">daily</span> 예약, <span class="font-mono text-mono">2.09 GB</span></span><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-20261203-0200-daily.backup</div></li>
+</ul>
+<div class="flex" style="justify-content: center;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary">더 보기</x-import></div>
+</section>
+
+<section aria-labelledby="h-restore" class="flex flex-col gap-3">
+<h2 id="h-restore" class="text-body font-semibold" style="margin: 0;">복원</h2>
+<p class="text-body text-text-muted" style="margin: 0; max-width: 720px;">복원은 이 화면에서 하지 않고 서버에서 명령으로 합니다. 서버와 작업자를 멈춘 뒤 백업 파일 하나로 데이터베이스와 원본을 백업한 때의 모습으로 되돌립니다.</p>
+<details style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<summary class="text-body font-medium" style="padding: var(--spacing-3) var(--spacing-4);">복원하는 법 보기</summary>
+<div class="flex flex-col gap-4" style="padding: 0 var(--spacing-4) var(--spacing-4);">
+<ol class="text-body" style="margin: 0; padding-left: var(--spacing-6); display: flex; flex-direction: column; gap: var(--spacing-3);">
+<li><div class="flex flex-col gap-2"><span>백업 파일을 서버 밖에도 두려면 꺼냅니다.</span><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose cp server:/backups/rag-engine-20261207-0200-daily.backup ./</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></div></li>
+<li><div class="flex flex-col gap-2"><span>서버, 작업자, 관리자 페이지를 멈춥니다.</span><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose stop server worker admin</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></div></li>
+<li><div class="flex flex-col gap-2"><span>백업 파일로 복원합니다. 무엇을 덮어쓰는지 보이고 확인을 받습니다.</span><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose run --rm server rag-engine restore /backups/rag-engine-20261207-0200-daily.backup</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></div></li>
+<li><div class="flex flex-col gap-2"><span>다시 띄웁니다.</span><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose up -d --wait</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></div></li>
+</ol>
+<div class="flex flex-col gap-2">
+<h3 class="text-body font-semibold" style="margin: 0;">복원한 뒤 할 일</h3>
+<ul class="text-body" style="margin: 0; padding-left: var(--spacing-6); display: flex; flex-direction: column; gap: var(--spacing-1);">
+<li>일정이 있는 가져오는 원천은 일시 중지됩니다. 원천 폴더가 붙었는지 본 뒤 원천마다 '지금 동기화'를 한 번 돌리고 '다시 시작'을 누르세요.</li>
+<li>백업 예약은 모두 꺼집니다. 이 화면에서 예약과 보관 개수를 본 뒤 켜세요.</li>
+<li>밀어 넣는 원천에서 백업한 뒤에 삭제한 문서가 되살아납니다. 다시 삭제하세요.</li>
+<li>백업한 뒤에 막은 계정과 회수한 인증 토큰이 되살아납니다. 다시 막거나 회수하세요.</li>
+</ul>
+</div>
+<x-import component-from-global-scope="AgentOsUi.Alert" tone="warning" title="백업 파일은 비밀 파일입니다"><p style="margin: 0 0 var(--spacing-2);">서명 키, 비밀번호 해시, 로그인 기록, 문서 본문이 그대로 듭니다. 다른 기계에 둘 때도 남이 읽지 못하게 두세요. 파일이 새었다고 보면 서명 키를 바꾸세요.</p><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose exec server rag-engine rotate-signing-key</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></x-import>
+</div>
+</details>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 375, "height": 2600}}'>
+class Component extends DCLogic {
+  renderVals() { return { yes: true, no: false }; }
+}
+</script>
+</body>
+</html>
