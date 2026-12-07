@@ -1,6 +1,6 @@
 # journal-cite-on-reworded-lines: 낱말만 바꾼 줄에 든 agent-os 일지 인용을 `sibling_overlap`이 이 저장소에 없는 일지를 가리킨 새 인용으로 읽는다
 
-**상태:** 열림
+**상태:** 만료 2026-12-05
 **어디로:** `tools/sibling_overlap.py`(일지 인용 검사가 줄이 바뀐 것과 인용이 새로 더해진 것을 가르게 한다)
 **승인:** 자체 승인 2026-11-19, 1회차(고침이라 사건 하나로 반영한다), 일지 2026-11-19-0202-glossary-constitution-version-names.md, ADR 불필요
 

@@ -1,6 +1,6 @@
 # standalone-models-symlink-note: Windows 개발 PC에서 단독 compose 시험이 모델 폴더의 심볼릭 링크 때문에 마당에서 25개 오류로 끝났다
 
-**상태:** 열림
+**상태:** 만료 2026-12-05
 **어디로:** `tests/standalone/test_standalone_compose.py`의 머리 독스트링(`RAG_STANDALONE_MODELS` 설명에 한 문장)이나 모델 폴더를 복사하는 마당(링크를 따라가 복사하게 하거나 링크가 있을 때 까닭을 밝히며 실패하게 한다)
 **승인:** 자체 승인 2026-11-20, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-20-1455-release-image-04-install-guide-walks-operator.md, ADR 불필요
 

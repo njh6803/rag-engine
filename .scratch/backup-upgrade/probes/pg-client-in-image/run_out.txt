@@ -1,0 +1,659 @@
+
+== 1. 환경
+잰 때: 2026-12-05 01:46 +0900
+$ docker version --format 'client {{.Client.Version}} / engine {{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}'
+  out| client 29.9.2 / engine 29.9.2 linux/amd64
+  종료 코드 0
+$ docker info --format 'storage driver {{.Driver}}'
+  out| storage driver overlay2
+  종료 코드 0
+$ docker image inspect --format '{{json .RepoDigests}} {{.Id}}' python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+  out| ["python@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b"] sha256:78976a69c067520ef8be34cde307ef9f6fea6dcefa50edb57039773d241ca0db
+  종료 코드 0
+$ docker image inspect --format '{{json .RepoDigests}} {{.Id}}' pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+  out| ["pgvector/pgvector@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2"] sha256:51dcadca82d9bf5a3b19a104723733d87a83eb1d2a69d5b19b26d09c6c0b0d0c
+  종료 코드 0
+
+== 2. 두 이미지의 Debian 버전
+-- 바탕 이미지
+$ docker run --rm --entrypoint sh python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b -c 'cat /etc/os-release; echo debian_version=$(cat /etc/debian_version); dpkg-query -W -f '"'"'${Package} ${Version}\n'"'"' libc6 libssl3t64 zlib1g libzstd1 liblz4-1 libxxhash0'
+  out| PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+  out| NAME="Debian GNU/Linux"
+  out| VERSION_ID="13"
+  out| VERSION="13 (trixie)"
+  out| VERSION_CODENAME=trixie
+  out| DEBIAN_VERSION_FULL=13.7
+  out| ID=debian
+  out| HOME_URL="https://www.debian.org/"
+  out| SUPPORT_URL="https://www.debian.org/support"
+  out| BUG_REPORT_URL="https://bugs.debian.org/"
+  out| debian_version=13.7
+  out| libc6 2.41-12+deb13u4
+  out| liblz4-1 1.10.0-4
+  out| libssl3t64 3.5.7-1~deb13u3
+  out| libxxhash0 0.8.3-2
+  out| libzstd1 1.5.7+dfsg-1
+  out| zlib1g 1:1.3.dfsg+really1.3.1-1+b1
+  종료 코드 0
+-- 데이터베이스 이미지
+$ docker run --rm --entrypoint sh pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 -c 'cat /etc/os-release; echo debian_version=$(cat /etc/debian_version); dpkg-query -W -f '"'"'${Package} ${Version}\n'"'"' libc6 libssl3t64 zlib1g libzstd1 liblz4-1 libxxhash0'
+  out| PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+  out| NAME="Debian GNU/Linux"
+  out| VERSION_ID="13"
+  out| VERSION="13 (trixie)"
+  out| VERSION_CODENAME=trixie
+  out| DEBIAN_VERSION_FULL=13.7
+  out| ID=debian
+  out| HOME_URL="https://www.debian.org/"
+  out| SUPPORT_URL="https://www.debian.org/support"
+  out| BUG_REPORT_URL="https://bugs.debian.org/"
+  out| debian_version=13.7
+  out| libc6 2.41-12+deb13u4
+  out| liblz4-1 1.10.0-4
+  out| libssl3t64 3.5.7-1~deb13u3
+  out| libxxhash0 0.8.3-2
+  out| libzstd1 1.5.7+dfsg-1
+  out| zlib1g 1:1.3.dfsg+really1.3.1-1+b1
+  종료 코드 0
+
+== 3. 이미지 셋을 짓는다
+$ docker build --target baseline -t bu-probe-pgclient:baseline -f 'C:\project\rag-engine\.claude\worktrees\backup-upgrade\.scratch\backup-upgrade\probes\pg-client-in-image\Dockerfile' 'C:\project\rag-engine\.claude\worktrees\backup-upgrade\.scratch\backup-upgrade\probes\pg-client-in-image'
+  종료 코드 0
+  걸린 시간 6초
+$ docker build --target copy -t bu-probe-pgclient:copy -f 'C:\project\rag-engine\.claude\worktrees\backup-upgrade\.scratch\backup-upgrade\probes\pg-client-in-image\Dockerfile' 'C:\project\rag-engine\.claude\worktrees\backup-upgrade\.scratch\backup-upgrade\probes\pg-client-in-image'
+  종료 코드 0
+  걸린 시간 6초
+$ docker build --target apt -t bu-probe-pgclient:apt -f 'C:\project\rag-engine\.claude\worktrees\backup-upgrade\.scratch\backup-upgrade\probes\pg-client-in-image\Dockerfile' 'C:\project\rag-engine\.claude\worktrees\backup-upgrade\.scratch\backup-upgrade\probes\pg-client-in-image'
+  종료 코드 0
+  걸린 시간 6초
+
+== 4. 옮길 파일의 목록
+-- 데이터베이스 이미지에서 두 실행 파일의 ldd
+$ docker run --rm --entrypoint sh pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 -c 'echo [pg_dump]; ldd /usr/lib/postgresql/18/bin/pg_dump; echo [pg_restore]; ldd /usr/lib/postgresql/18/bin/pg_restore'
+  out| [pg_dump]
+  out| 	linux-vdso.so.1 (0x000074bc19c13000)
+  out| 	libpq.so.5 => /lib/x86_64-linux-gnu/libpq.so.5 (0x000074bc19b2c000)
+  out| 	libzstd.so.1 => /lib/x86_64-linux-gnu/libzstd.so.1 (0x000074bc19a62000)
+  out| 	liblz4.so.1 => /lib/x86_64-linux-gnu/liblz4.so.1 (0x000074bc19a3b000)
+  out| 	libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x000074bc19400000)
+  out| 	libz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x000074bc193de000)
+  out| 	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000074bc191ea000)
+  out| 	libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x000074bc190da000)
+  out| 	libgssapi_krb5.so.2 => /lib/x86_64-linux-gnu/libgssapi_krb5.so.2 (0x000074bc19084000)
+  out| 	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000074bc18f94000)
+  out| 	libldap.so.2 => /lib/x86_64-linux-gnu/libldap.so.2 (0x000074bc18f30000)
+  out| 	libxxhash.so.0 => /lib/x86_64-linux-gnu/libxxhash.so.0 (0x000074bc18f1b000)
+  out| 	/lib64/ld-linux-x86-64.so.2 (0x000074bc19c15000)
+  out| 	libkrb5.so.3 => /lib/x86_64-linux-gnu/libkrb5.so.3 (0x000074bc18e43000)
+  out| 	libk5crypto.so.3 => /lib/x86_64-linux-gnu/libk5crypto.so.3 (0x000074bc18e15000)
+  out| 	libcom_err.so.2 => /lib/x86_64-linux-gnu/libcom_err.so.2 (0x000074bc18e0f000)
+  out| 	libkrb5support.so.0 => /lib/x86_64-linux-gnu/libkrb5support.so.0 (0x000074bc18e01000)
+  out| 	liblber.so.2 => /lib/x86_64-linux-gnu/liblber.so.2 (0x000074bc18dee000)
+  out| 	libsasl2.so.2 => /lib/x86_64-linux-gnu/libsasl2.so.2 (0x000074bc18dd2000)
+  out| 	libkeyutils.so.1 => /lib/x86_64-linux-gnu/libkeyutils.so.1 (0x000074bc18dcb000)
+  out| 	libresolv.so.2 => /lib/x86_64-linux-gnu/libresolv.so.2 (0x000074bc18db9000)
+  out| [pg_restore]
+  out| 	linux-vdso.so.1 (0x000078770def6000)
+  out| 	libpq.so.5 => /lib/x86_64-linux-gnu/libpq.so.5 (0x000078770de4b000)
+  out| 	libzstd.so.1 => /lib/x86_64-linux-gnu/libzstd.so.1 (0x000078770dd81000)
+  out| 	liblz4.so.1 => /lib/x86_64-linux-gnu/liblz4.so.1 (0x000078770dd5a000)
+  out| 	libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x000078770d71f000)
+  out| 	libz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x000078770d6fd000)
+  out| 	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000078770d509000)
+  out| 	libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x000078770d3f9000)
+  out| 	libgssapi_krb5.so.2 => /lib/x86_64-linux-gnu/libgssapi_krb5.so.2 (0x000078770d3a3000)
+  out| 	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000078770d2b3000)
+  out| 	libldap.so.2 => /lib/x86_64-linux-gnu/libldap.so.2 (0x000078770d24f000)
+  out| 	libxxhash.so.0 => /lib/x86_64-linux-gnu/libxxhash.so.0 (0x000078770d23a000)
+  out| 	/lib64/ld-linux-x86-64.so.2 (0x000078770def8000)
+  out| 	libkrb5.so.3 => /lib/x86_64-linux-gnu/libkrb5.so.3 (0x000078770d162000)
+  out| 	libk5crypto.so.3 => /lib/x86_64-linux-gnu/libk5crypto.so.3 (0x000078770d134000)
+  out| 	libcom_err.so.2 => /lib/x86_64-linux-gnu/libcom_err.so.2 (0x000078770d12e000)
+  out| 	libkrb5support.so.0 => /lib/x86_64-linux-gnu/libkrb5support.so.0 (0x000078770d120000)
+  out| 	liblber.so.2 => /lib/x86_64-linux-gnu/liblber.so.2 (0x000078770d10d000)
+  out| 	libsasl2.so.2 => /lib/x86_64-linux-gnu/libsasl2.so.2 (0x000078770d0f1000)
+  out| 	libkeyutils.so.1 => /lib/x86_64-linux-gnu/libkeyutils.so.1 (0x000078770d0ea000)
+  out| 	libresolv.so.2 => /lib/x86_64-linux-gnu/libresolv.so.2 (0x000078770d0d8000)
+  종료 코드 0
+-- 데이터베이스 이미지의 실행 파일(경로|종류|진짜 파일|바이트|sha256|패키지|패키지의 판)
+  /usr/bin/pg_dump|symbolic link|/usr/share/postgresql-common/pg_wrapper|9718|a200e38c89b111d3abdf26927b186fdd423bef3d84f157af0f4b65db6f8e6c94|postgresql-client-common|293.pgdg13+1
+  /usr/bin/pg_restore|symbolic link|/usr/share/postgresql-common/pg_wrapper|9718|a200e38c89b111d3abdf26927b186fdd423bef3d84f157af0f4b65db6f8e6c94|postgresql-client-common|293.pgdg13+1
+  /usr/lib/postgresql/18/bin/pg_dump|regular file|/usr/lib/postgresql/18/bin/pg_dump|496464|66115325f4e49f7f9c79a83cfc89d2c9a1698858a1ae9786ae7595cd7a9f2de9|postgresql-client-18|18.6-1.pgdg13+2
+  /usr/lib/postgresql/18/bin/pg_restore|regular file|/usr/lib/postgresql/18/bin/pg_restore|253968|06115b93c3d1bf9d7c62563abb595792ea90acb9083233fd293eac1b34695840|postgresql-client-18|18.6-1.pgdg13+2
+-- ldd 가 든 라이브러리마다. 데이터베이스 이미지의 진짜 파일과, baseline 에 있는지
+  libc.so.6 -> /usr/lib/x86_64-linux-gnu/libc.so.6 1995216바이트 libc6 2.41-12+deb13u4: 바탕에 있다(같은 파일. libc6 2.41-12+deb13u4)
+  libcom_err.so.2 -> /usr/lib/x86_64-linux-gnu/libcom_err.so.2.1 18344바이트 libcom-err2 1.47.2-3+b12: 바탕에 없다
+  libcrypto.so.3 -> /usr/lib/x86_64-linux-gnu/libcrypto.so.3 6521408바이트 libssl3t64 3.5.7-1~deb13u3: 바탕에 있다(같은 파일. libssl3t64 3.5.7-1~deb13u3)
+  libgssapi_krb5.so.2 -> /usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2 346904바이트 libgssapi-krb5-2 1.21.3-5+deb13u1: 바탕에 없다
+  libk5crypto.so.3 -> /usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1 187144바이트 libk5crypto3 1.21.3-5+deb13u1: 바탕에 없다
+  libkeyutils.so.1 -> /usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10 22448바이트 libkeyutils1 1.6.3-6: 바탕에 없다
+  libkrb5.so.3 -> /usr/lib/x86_64-linux-gnu/libkrb5.so.3.3 883984바이트 libkrb5-3 1.21.3-5+deb13u1: 바탕에 없다
+  libkrb5support.so.0 -> /usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1 52208바이트 libkrb5support0 1.21.3-5+deb13u1: 바탕에 없다
+  liblber.so.2 -> /usr/lib/x86_64-linux-gnu/liblber.so.2.0.200 63824바이트 libldap2 2.6.10+dfsg-1: 바탕에 없다
+  libldap.so.2 -> /usr/lib/x86_64-linux-gnu/libldap.so.2.0.200 400912바이트 libldap2 2.6.10+dfsg-1: 바탕에 없다
+  liblz4.so.1 -> /usr/lib/x86_64-linux-gnu/liblz4.so.1.10.0 154096바이트 liblz4-1 1.10.0-4: 바탕에 있다(같은 파일. liblz4-1 1.10.0-4)
+  libm.so.6 -> /usr/lib/x86_64-linux-gnu/libm.so.6 977112바이트 libc6 2.41-12+deb13u4: 바탕에 있다(같은 파일. libc6 2.41-12+deb13u4)
+  libpq.so.5 -> /usr/lib/x86_64-linux-gnu/libpq.so.5.18 395680바이트 libpq5 18.6-1.pgdg13+2: 바탕에 없다
+  libresolv.so.2 -> /usr/lib/x86_64-linux-gnu/libresolv.so.2 63936바이트 libc6 2.41-12+deb13u4: 바탕에 있다(같은 파일. libc6 2.41-12+deb13u4)
+  libsasl2.so.2 -> /usr/lib/x86_64-linux-gnu/libsasl2.so.2.0.25 109232바이트 libsasl2-2 2.1.28+dfsg1-9: 바탕에 없다
+  libssl.so.3 -> /usr/lib/x86_64-linux-gnu/libssl.so.3 1109952바이트 libssl3t64 3.5.7-1~deb13u3: 바탕에 있다(같은 파일. libssl3t64 3.5.7-1~deb13u3)
+  libxxhash.so.0 -> /usr/lib/x86_64-linux-gnu/libxxhash.so.0.8.3 71592바이트 libxxhash0 0.8.3-2: 바탕에 있다(같은 파일. libxxhash0 0.8.3-2)
+  libz.so.1 -> /usr/lib/x86_64-linux-gnu/libz.so.1.3.1 125376바이트 zlib1g 1:1.3.dfsg+really1.3.1-1+b1: 바탕에 있다(같은 파일. zlib1g 1:1.3.dfsg+really1.3.1-1+b1)
+  libzstd.so.1 -> /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7 825336바이트 libzstd1 1.5.7+dfsg-1: 바탕에 있다(같은 파일. libzstd1 1.5.7+dfsg-1)
+바탕에 없는 라이브러리 10개: libcom_err.so.2 libgssapi_krb5.so.2 libk5crypto.so.3 libkeyutils.so.1 libkrb5.so.3 libkrb5support.so.0 liblber.so.2 libldap.so.2 libpq.so.5 libsasl2.so.2
+Dockerfile 의 copy 단계가 옮기는 것 10개: libcom_err.so.2 libgssapi_krb5.so.2 libk5crypto.so.3 libkeyutils.so.1 libkrb5.so.3 libkrb5support.so.0 liblber.so.2 libldap.so.2 libpq.so.5 libsasl2.so.2
+두 목록이 같은가: True
+
+== 5. 방법 가의 이미지
+-- 운영과 같은 조건이 걸렸는지(사용자 번호, 루트에 쓰기)
+$ docker run --rm --name bu-probe-client --user 10001:10001 --read-only --tmpfs /tmp bu-probe-pgclient:copy sh -c 'id -u; id -g; touch /usr/local/bin/probe-write; echo touch=$?'
+  out| 10001
+  out| 10001
+  out| touch=1
+  err| touch: cannot touch '/usr/local/bin/probe-write': Read-only file system
+  종료 코드 0
+사용자 10001:10001 이고 루트에 쓰지 못하는가: True
+-- 실행 파일의 판과 ldd(운영과 같은 조건)
+$ docker run --rm --name bu-probe-client --user 10001:10001 --read-only --tmpfs /tmp bu-probe-pgclient:copy sh -c 'command -v pg_dump pg_restore; pg_dump --version; pg_restore --version; echo [pg_dump]; ldd /usr/local/bin/pg_dump; echo [pg_restore]; ldd /usr/local/bin/pg_restore'
+  out| /usr/local/bin/pg_dump
+  out| pg_dump (PostgreSQL) 18.6 (Debian 18.6-1.pgdg13+2)
+  out| pg_restore (PostgreSQL) 18.6 (Debian 18.6-1.pgdg13+2)
+  out| [pg_dump]
+  out| 	linux-vdso.so.1 (0x00007c87f96da000)
+  out| 	libpq.so.5 => /lib/x86_64-linux-gnu/libpq.so.5 (0x00007c87f95f3000)
+  out| 	libzstd.so.1 => /lib/x86_64-linux-gnu/libzstd.so.1 (0x00007c87f9529000)
+  out| 	liblz4.so.1 => /lib/x86_64-linux-gnu/liblz4.so.1 (0x00007c87f9502000)
+  out| 	libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007c87f8ec7000)
+  out| 	libz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x00007c87f8ea5000)
+  out| 	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007c87f8cb1000)
+  out| 	libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007c87f8ba1000)
+  out| 	libgssapi_krb5.so.2 => /lib/x86_64-linux-gnu/libgssapi_krb5.so.2 (0x00007c87f8b4b000)
+  out| 	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007c87f8a5b000)
+  out| 	libldap.so.2 => /lib/x86_64-linux-gnu/libldap.so.2 (0x00007c87f89f7000)
+  out| 	libxxhash.so.0 => /lib/x86_64-linux-gnu/libxxhash.so.0 (0x00007c87f89e2000)
+  out| 	/lib64/ld-linux-x86-64.so.2 (0x00007c87f96dc000)
+  out| 	libkrb5.so.3 => /lib/x86_64-linux-gnu/libkrb5.so.3 (0x00007c87f890a000)
+  out| 	libk5crypto.so.3 => /lib/x86_64-linux-gnu/libk5crypto.so.3 (0x00007c87f88dc000)
+  out| 	libcom_err.so.2 => /lib/x86_64-linux-gnu/libcom_err.so.2 (0x00007c87f88d6000)
+  out| 	libkrb5support.so.0 => /lib/x86_64-linux-gnu/libkrb5support.so.0 (0x00007c87f88c8000)
+  out| 	liblber.so.2 => /lib/x86_64-linux-gnu/liblber.so.2 (0x00007c87f88b5000)
+  out| 	libsasl2.so.2 => /lib/x86_64-linux-gnu/libsasl2.so.2 (0x00007c87f8899000)
+  out| 	libkeyutils.so.1 => /lib/x86_64-linux-gnu/libkeyutils.so.1 (0x00007c87f8892000)
+  out| 	libresolv.so.2 => /lib/x86_64-linux-gnu/libresolv.so.2 (0x00007c87f8880000)
+  out| [pg_restore]
+  out| 	linux-vdso.so.1 (0x00007cf0ee9e5000)
+  out| 	libpq.so.5 => /lib/x86_64-linux-gnu/libpq.so.5 (0x00007cf0ee93a000)
+  out| 	libzstd.so.1 => /lib/x86_64-linux-gnu/libzstd.so.1 (0x00007cf0ee870000)
+  out| 	liblz4.so.1 => /lib/x86_64-linux-gnu/liblz4.so.1 (0x00007cf0ee849000)
+  out| 	libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007cf0ee20e000)
+  out| 	libz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x00007cf0ee1ec000)
+  out| 	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007cf0edff8000)
+  out| 	libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007cf0edee8000)
+  out| 	libgssapi_krb5.so.2 => /lib/x86_64-linux-gnu/libgssapi_krb5.so.2 (0x00007cf0ede92000)
+  out| 	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007cf0edda2000)
+  out| 	libldap.so.2 => /lib/x86_64-linux-gnu/libldap.so.2 (0x00007cf0edd3e000)
+  out| 	libxxhash.so.0 => /lib/x86_64-linux-gnu/libxxhash.so.0 (0x00007cf0edd29000)
+  out| 	/lib64/ld-linux-x86-64.so.2 (0x00007cf0ee9e7000)
+  out| 	libkrb5.so.3 => /lib/x86_64-linux-gnu/libkrb5.so.3 (0x00007cf0edc51000)
+  out| 	libk5crypto.so.3 => /lib/x86_64-linux-gnu/libk5crypto.so.3 (0x00007cf0edc23000)
+  out| 	libcom_err.so.2 => /lib/x86_64-linux-gnu/libcom_err.so.2 (0x00007cf0edc1d000)
+  out| 	libkrb5support.so.0 => /lib/x86_64-linux-gnu/libkrb5support.so.0 (0x00007cf0edc0f000)
+  out| 	liblber.so.2 => /lib/x86_64-linux-gnu/liblber.so.2 (0x00007cf0edbfc000)
+  out| 	libsasl2.so.2 => /lib/x86_64-linux-gnu/libsasl2.so.2 (0x00007cf0edbe0000)
+  out| 	libkeyutils.so.1 => /lib/x86_64-linux-gnu/libkeyutils.so.1 (0x00007cf0edbd9000)
+  out| 	libresolv.so.2 => /lib/x86_64-linux-gnu/libresolv.so.2 (0x00007cf0edbc7000)
+  종료 코드 0
+ldd 가 찾지 못한 라이브러리 0개: []
+-- 옮긴 파일이 원본과 같은지(경로|종류|바이트|sha256|원본과 견준 것)
+  /usr/local/bin/pg_dump|regular file|496464|66115325f4e49f7f9c79a83cfc89d2c9a1698858a1ae9786ae7595cd7a9f2de9|원본과 같다(/usr/lib/postgresql/18/bin/pg_dump)
+  /usr/local/bin/pg_restore|regular file|253968|06115b93c3d1bf9d7c62563abb595792ea90acb9083233fd293eac1b34695840|원본과 같다(/usr/lib/postgresql/18/bin/pg_restore)
+  /usr/lib/x86_64-linux-gnu/libcom_err.so.2|regular file|18344|dc4828400674492839b630c001db424cd38e5cecfcf46dbf705a637647e04bea|원본과 같다(/usr/lib/x86_64-linux-gnu/libcom_err.so.2.1)
+  /usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2|regular file|346904|c290f761873ebeac539911010526e1c5db86218bfcb29672760da46841741de0|원본과 같다(/usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2)
+  /usr/lib/x86_64-linux-gnu/libk5crypto.so.3|regular file|187144|c4c3221d0350f882cee0430b58d5fb289a5776c684d3156964864c8a9719dff1|원본과 같다(/usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1)
+  /usr/lib/x86_64-linux-gnu/libkeyutils.so.1|regular file|22448|e5d5a7450d08eff7d4bbcaac75ef2b94d3447c81a1b2ddf3ab85d2de4709a9a8|원본과 같다(/usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10)
+  /usr/lib/x86_64-linux-gnu/libkrb5.so.3|regular file|883984|c4ab64e6bc2874a83e649e4439be752465da027a0041e2bb5343f81c80f0882d|원본과 같다(/usr/lib/x86_64-linux-gnu/libkrb5.so.3.3)
+  /usr/lib/x86_64-linux-gnu/libkrb5support.so.0|regular file|52208|f559f051ee5d39f151a57d79f2cde475c484030098b0c73f9f7035b421b187c4|원본과 같다(/usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1)
+  /usr/lib/x86_64-linux-gnu/liblber.so.2|regular file|63824|ca319704dd4f58b5b3fc8510738850f03f18940544ba04bebf2fa8a23a798346|원본과 같다(/usr/lib/x86_64-linux-gnu/liblber.so.2.0.200)
+  /usr/lib/x86_64-linux-gnu/libldap.so.2|regular file|400912|e8f34e65087f24f296fa7a65a8c65383f4a7e2b532c46e40463d4e59a206c20a|원본과 같다(/usr/lib/x86_64-linux-gnu/libldap.so.2.0.200)
+  /usr/lib/x86_64-linux-gnu/libpq.so.5|regular file|395680|9cce9bfae9405a71e0d642457d9d8748093cea9fdc0f785b5d2ed9575aec168d|원본과 같다(/usr/lib/x86_64-linux-gnu/libpq.so.5.18)
+  /usr/lib/x86_64-linux-gnu/libsasl2.so.2|regular file|109232|3f93968591811eb3972c3467c69c2968dd9cb2b51f7b7bb48de22ba8e17d13fd|원본과 같다(/usr/lib/x86_64-linux-gnu/libsasl2.so.2.0.25)
+옮긴 파일 12개의 바이트 합: 3231112(3.08MiB)
+-- 이미지의 크기(docker image inspect 의 Size)
+  bu-probe-pgclient:baseline 121444147바이트(115.82MiB)
+  bu-probe-pgclient:copy 124675259바이트(118.90MiB)
+  bu-probe-pgclient:apt 180732885바이트(172.36MiB)
+  copy - baseline = 3231112바이트(3.08MiB)
+  apt - baseline = 59288738바이트(56.54MiB)
+
+== 6. 방법 가의 왕복
+$ docker network create bu-probe-net
+  종료 코드 0
+$ docker volume create bu-probe-data
+  종료 코드 0
+-- 서버를 띄우고 확장, 표, 색인, 행을 만든다
+$ docker volume create bu-probe-pgdata
+  종료 코드 0
+$ docker run -d --name bu-probe-pg --network bu-probe-net -e POSTGRES_USER=rag -e POSTGRES_PASSWORD -e POSTGRES_DB=rag -v bu-probe-pgdata:/var/lib/postgresql --health-cmd 'pg_isready -h 127.0.0.1 -U rag -d rag' --health-interval 1s --health-timeout 3s --health-retries 30 pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+  종료 코드 0
+  bu-probe-pg 이 healthy 가 되기까지 4초
+$ docker exec -i bu-probe-pg psql -X -v ON_ERROR_STOP=1 -U rag -d rag
+  stdin| CREATE EXTENSION vector;
+  stdin| CREATE TABLE items (
+  stdin|     id bigint PRIMARY KEY,
+  stdin|     body text NOT NULL,
+  stdin|     embedding vector(8) NOT NULL
+  stdin| );
+  stdin| INSERT INTO items (id, body, embedding)
+  stdin| SELECT g, 'row ' || g,
+  stdin|        (SELECT array_agg(sin(g * 1.7 + d * 0.9 + g * d * 0.31)::real ORDER BY d)
+  stdin|           FROM generate_series(1, 8) AS d)::vector(8)
+  stdin|   FROM generate_series(1, 20) AS g;
+  stdin| CREATE INDEX items_embedding_hnsw ON items USING hnsw (embedding vector_cosine_ops);
+  stdin| CREATE TABLE chunks_like (
+  stdin|     id bigint PRIMARY KEY,
+  stdin|     index_version_id uuid NOT NULL,
+  stdin|     embedding vector NOT NULL
+  stdin| );
+  stdin| INSERT INTO chunks_like (id, index_version_id, embedding)
+  stdin| SELECT id, '019a0000-0000-7000-8000-000000000001', embedding FROM items;
+  stdin| CREATE INDEX ix_chunks_like_hnsw ON chunks_like
+  stdin|     USING hnsw ((embedding::vector(8)) vector_cosine_ops)
+  stdin|     WHERE index_version_id = '019a0000-0000-7000-8000-000000000001';
+  out| CREATE EXTENSION
+  out| CREATE TABLE
+  out| INSERT 0 20
+  out| CREATE INDEX
+  out| CREATE TABLE
+  out| INSERT 0 20
+  out| CREATE INDEX
+  종료 코드 0
+-- 처음 상태
+  확장(이름|판|스키마)
+    | plpgsql|1.0|pg_catalog
+    | vector|0.8.7|public
+  표
+    | chunks_like
+    | items
+  칸의 타입
+    | chunks_like|id|bigint
+    | chunks_like|index_version_id|uuid
+    | chunks_like|embedding|vector
+    | items|id|bigint
+    | items|body|text
+    | items|embedding|vector(8)
+  items 의 행 수
+    | 20
+  items 내용의 md5
+    | 77e4205d0a7184dd9d254c19b06b50ab
+  chunks_like 의 행 수
+    | 20
+  chunks_like 내용의 md5
+    | df597007d464e3618eeb6fa7c0d74402
+  색인(이름|정의)
+    | chunks_like_pkey|CREATE UNIQUE INDEX chunks_like_pkey ON public.chunks_like USING btree (id)
+    | items_embedding_hnsw|CREATE INDEX items_embedding_hnsw ON public.items USING hnsw (embedding vector_cosine_ops)
+    | items_pkey|CREATE UNIQUE INDEX items_pkey ON public.items USING btree (id)
+    | ix_chunks_like_hnsw|CREATE INDEX ix_chunks_like_hnsw ON public.chunks_like USING hnsw (((embedding)::vector(8)) vector_cosine_ops) WHERE (index_version_id = '019a0000-0000-7000-8000-000000000001'::uuid)
+  색인의 상태(이름|indisvalid|indisready)
+    | chunks_like_pkey|t|t
+    | items_embedding_hnsw|t|t
+    | items_pkey|t|t
+    | ix_chunks_like_hnsw|t|t
+  items 의 가까운 이웃 질의의 계획(순차 읽기를 끄고)
+    | Limit
+    |   ->  Index Scan using items_embedding_hnsw on items
+    |         Order By: (embedding <=> '[1,0.5,0.25,0,0,0.25,0.5,1]'::vector)
+  items 의 가까운 이웃 질의의 결과
+    | 3|0.701876
+    | 6|0.747015
+    | 9|0.803554
+  chunks_like 의 가까운 이웃 질의의 계획(순차 읽기를 끄고)
+    | Limit
+    |   ->  Index Scan using ix_chunks_like_hnsw on chunks_like
+    |         Order By: ((embedding)::vector(8) <=> '[1,0.5,0.25,0,0,0.25,0.5,1]'::vector)
+  chunks_like 의 가까운 이웃 질의의 결과
+    | 3|0.701876
+    | 6|0.747015
+    | 9|0.803554
+  public 스키마(주인|권한|설명)
+    | pg_database_owner|{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}|standard public schema
+-- 클라이언트 이미지에서 pg_dump -Fc 로 뜬다
+$ docker run --rm --name bu-probe-client --network bu-probe-net --user 10001:10001 --read-only --tmpfs /tmp -v bu-probe-data:/data -e PGPASSWORD bu-probe-pgclient:copy pg_dump -Fc -h bu-probe-pg -U rag -d rag -f /data/rag.dump
+  종료 코드 0
+$ docker run --rm --name bu-probe-client --network bu-probe-net --user 10001:10001 --read-only --tmpfs /tmp -v bu-probe-data:/data -e PGPASSWORD bu-probe-pgclient:copy sh -c 'ls -ln /data; pg_restore --list /data/rag.dump'
+  out| total 8
+  out| -rw-r--r-- 1 10001 10001 5986 Dec  4 16:47 rag.dump
+  out| ;
+  out| ; Archive created at 2026-12-04 16:47:30 UTC
+  out| ;     dbname: rag
+  out| ;     TOC Entries: 14
+  out| ;     Compression: gzip
+  out| ;     Dump Version: 1.16-0
+  out| ;     Format: CUSTOM
+  out| ;     Integer: 4 bytes
+  out| ;     Offset: 8 bytes
+  out| ;     Dumped from database version: 18.6 (Debian 18.6-1.pgdg13+2)
+  out| ;     Dumped by pg_dump version: 18.6 (Debian 18.6-1.pgdg13+2)
+  out| ;
+  out| ;
+  out| ; Selected TOC Entries:
+  out| ;
+  out| 2; 3079 16385 EXTENSION - vector 
+  out| 3691; 0 0 COMMENT - EXTENSION vector 
+  out| 221; 1259 16724 TABLE public chunks_like rag
+  out| 220; 1259 16713 TABLE public items rag
+  out| 3684; 0 16724 TABLE DATA public chunks_like rag
+  out| 3683; 0 16713 TABLE DATA public items rag
+  out| 3534; 2606 16733 CONSTRAINT public chunks_like chunks_like_pkey rag
+  out| 3532; 2606 16722 CONSTRAINT public items items_pkey rag
+  out| 3530; 1259 16723 INDEX public items_embedding_hnsw rag
+  out| 3535; 1259 16734 INDEX public ix_chunks_like_hnsw rag
+  종료 코드 0
+-- 같은 서버에서 public 스키마를 지우고 다시 만든다
+$ docker exec -i bu-probe-pg psql -X -v ON_ERROR_STOP=1 -U rag -d rag
+  stdin| DROP SCHEMA public CASCADE; CREATE SCHEMA public;
+  out| DROP SCHEMA
+  out| CREATE SCHEMA
+  err| NOTICE:  drop cascades to 3 other objects
+  err| DETAIL:  drop cascades to extension vector
+  err| drop cascades to table items
+  err| drop cascades to table chunks_like
+  종료 코드 0
+-- 지운 뒤의 상태
+  확장(이름|판|스키마) (처음과 다르다)
+    | plpgsql|1.0|pg_catalog
+  표 (처음과 다르다)
+    | (빈 결과)
+  칸의 타입 (처음과 다르다)
+    | (빈 결과)
+  items 의 행 수 (처음과 다르다)
+    | 오류: ERROR:  relation "items" does not exist
+    | LINE 1: SELECT count(*) FROM items
+    |                              ^
+  items 내용의 md5 (처음과 다르다)
+    | 오류: ERROR:  relation "items" does not exist
+    | LINE 1: ...body || '|' || embedding::text, ',' ORDER BY id)) FROM items
+    |                                                                   ^
+  chunks_like 의 행 수 (처음과 다르다)
+    | 오류: ERROR:  relation "chunks_like" does not exist
+    | LINE 1: SELECT count(*) FROM chunks_like
+    |                              ^
+  chunks_like 내용의 md5 (처음과 다르다)
+    | 오류: ERROR:  relation "chunks_like" does not exist
+    | LINE 1: ...|| '|' || embedding::text, ',' ORDER BY id)) FROM chunks_lik...
+    |                                                              ^
+  색인(이름|정의) (처음과 다르다)
+    | (빈 결과)
+  색인의 상태(이름|indisvalid|indisready) (처음과 다르다)
+    | (빈 결과)
+  items 의 가까운 이웃 질의의 계획(순차 읽기를 끄고) (처음과 다르다)
+    | 오류: ERROR:  relation "items" does not exist
+    | LINE 1: ... '[1,0.5,0.25,0,0,0.25,0.5,1]')::numeric, 6) FROM items ORDE...
+    |                                                              ^
+  items 의 가까운 이웃 질의의 결과 (처음과 다르다)
+    | 오류: ERROR:  relation "items" does not exist
+    | LINE 1: ... '[1,0.5,0.25,0,0,0.25,0.5,1]')::numeric, 6) FROM items ORDE...
+    |                                                              ^
+  chunks_like 의 가까운 이웃 질의의 계획(순차 읽기를 끄고) (처음과 다르다)
+    | 오류: ERROR:  relation "chunks_like" does not exist
+    | LINE 1: ... '[1,0.5,0.25,0,0,0.25,0.5,1]')::numeric, 6) FROM chunks_lik...
+    |                                                              ^
+  chunks_like 의 가까운 이웃 질의의 결과 (처음과 다르다)
+    | 오류: ERROR:  relation "chunks_like" does not exist
+    | LINE 1: ... '[1,0.5,0.25,0,0,0.25,0.5,1]')::numeric, 6) FROM chunks_lik...
+    |                                                              ^
+  public 스키마(주인|권한|설명) (처음과 다르다)
+    | rag|(없음)|(없음)
+-- 같은 서버에 pg_restore 로 되돌린다
+$ docker run --rm --name bu-probe-client --network bu-probe-net --user 10001:10001 --read-only --tmpfs /tmp -v bu-probe-data:/data -e PGPASSWORD bu-probe-pgclient:copy pg_restore -h bu-probe-pg -U rag -d rag /data/rag.dump
+  종료 코드 0
+-- 같은 서버에 되돌린 뒤의 상태
+  확장(이름|판|스키마) (처음과 같다)
+    | plpgsql|1.0|pg_catalog
+    | vector|0.8.7|public
+  표 (처음과 같다)
+    | chunks_like
+    | items
+  칸의 타입 (처음과 같다)
+    | chunks_like|id|bigint
+    | chunks_like|index_version_id|uuid
+    | chunks_like|embedding|vector
+    | items|id|bigint
+    | items|body|text
+    | items|embedding|vector(8)
+  items 의 행 수 (처음과 같다)
+    | 20
+  items 내용의 md5 (처음과 같다)
+    | 77e4205d0a7184dd9d254c19b06b50ab
+  chunks_like 의 행 수 (처음과 같다)
+    | 20
+  chunks_like 내용의 md5 (처음과 같다)
+    | df597007d464e3618eeb6fa7c0d74402
+  색인(이름|정의) (처음과 같다)
+    | chunks_like_pkey|CREATE UNIQUE INDEX chunks_like_pkey ON public.chunks_like USING btree (id)
+    | items_embedding_hnsw|CREATE INDEX items_embedding_hnsw ON public.items USING hnsw (embedding vector_cosine_ops)
+    | items_pkey|CREATE UNIQUE INDEX items_pkey ON public.items USING btree (id)
+    | ix_chunks_like_hnsw|CREATE INDEX ix_chunks_like_hnsw ON public.chunks_like USING hnsw (((embedding)::vector(8)) vector_cosine_ops) WHERE (index_version_id = '019a0000-0000-7000-8000-000000000001'::uuid)
+  색인의 상태(이름|indisvalid|indisready) (처음과 같다)
+    | chunks_like_pkey|t|t
+    | items_embedding_hnsw|t|t
+    | items_pkey|t|t
+    | ix_chunks_like_hnsw|t|t
+  items 의 가까운 이웃 질의의 계획(순차 읽기를 끄고) (처음과 같다)
+    | Limit
+    |   ->  Index Scan using items_embedding_hnsw on items
+    |         Order By: (embedding <=> '[1,0.5,0.25,0,0,0.25,0.5,1]'::vector)
+  items 의 가까운 이웃 질의의 결과 (처음과 같다)
+    | 3|0.701876
+    | 6|0.747015
+    | 9|0.803554
+  chunks_like 의 가까운 이웃 질의의 계획(순차 읽기를 끄고) (처음과 같다)
+    | Limit
+    |   ->  Index Scan using ix_chunks_like_hnsw on chunks_like
+    |         Order By: ((embedding)::vector(8) <=> '[1,0.5,0.25,0,0,0.25,0.5,1]'::vector)
+  chunks_like 의 가까운 이웃 질의의 결과 (처음과 같다)
+    | 3|0.701876
+    | 6|0.747015
+    | 9|0.803554
+  public 스키마(주인|권한|설명) (처음과 다르다)
+    | rag|(없음)|(없음)
+-- 빈 새 서버(새 볼륨)를 띄워 pg_restore 로 복원한다
+$ docker volume create bu-probe-pgdata-new
+  종료 코드 0
+$ docker run -d --name bu-probe-pg-new --network bu-probe-net -e POSTGRES_USER=rag -e POSTGRES_PASSWORD -e POSTGRES_DB=rag -v bu-probe-pgdata-new:/var/lib/postgresql --health-cmd 'pg_isready -h 127.0.0.1 -U rag -d rag' --health-interval 1s --health-timeout 3s --health-retries 30 pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+  종료 코드 0
+  bu-probe-pg-new 이 healthy 가 되기까지 4초
+-- 새 서버의 복원 전 상태
+  확장(이름|판|스키마) (처음과 다르다)
+    | plpgsql|1.0|pg_catalog
+  표 (처음과 다르다)
+    | (빈 결과)
+  칸의 타입 (처음과 다르다)
+    | (빈 결과)
+  items 의 행 수 (처음과 다르다)
+    | 오류: ERROR:  relation "items" does not exist
+    | LINE 1: SELECT count(*) FROM items
+    |                              ^
+  items 내용의 md5 (처음과 다르다)
+    | 오류: ERROR:  relation "items" does not exist
+    | LINE 1: ...body || '|' || embedding::text, ',' ORDER BY id)) FROM items
+    |                                                                   ^
+  chunks_like 의 행 수 (처음과 다르다)
+    | 오류: ERROR:  relation "chunks_like" does not exist
+    | LINE 1: SELECT count(*) FROM chunks_like
+    |                              ^
+  chunks_like 내용의 md5 (처음과 다르다)
+    | 오류: ERROR:  relation "chunks_like" does not exist
+    | LINE 1: ...|| '|' || embedding::text, ',' ORDER BY id)) FROM chunks_lik...
+    |                                                              ^
+  색인(이름|정의) (처음과 다르다)
+    | (빈 결과)
+  색인의 상태(이름|indisvalid|indisready) (처음과 다르다)
+    | (빈 결과)
+  items 의 가까운 이웃 질의의 계획(순차 읽기를 끄고) (처음과 다르다)
+    | 오류: ERROR:  relation "items" does not exist
+    | LINE 1: ... '[1,0.5,0.25,0,0,0.25,0.5,1]')::numeric, 6) FROM items ORDE...
+    |                                                              ^
+  items 의 가까운 이웃 질의의 결과 (처음과 다르다)
+    | 오류: ERROR:  relation "items" does not exist
+    | LINE 1: ... '[1,0.5,0.25,0,0,0.25,0.5,1]')::numeric, 6) FROM items ORDE...
+    |                                                              ^
+  chunks_like 의 가까운 이웃 질의의 계획(순차 읽기를 끄고) (처음과 다르다)
+    | 오류: ERROR:  relation "chunks_like" does not exist
+    | LINE 1: ... '[1,0.5,0.25,0,0,0.25,0.5,1]')::numeric, 6) FROM chunks_lik...
+    |                                                              ^
+  chunks_like 의 가까운 이웃 질의의 결과 (처음과 다르다)
+    | 오류: ERROR:  relation "chunks_like" does not exist
+    | LINE 1: ... '[1,0.5,0.25,0,0,0.25,0.5,1]')::numeric, 6) FROM chunks_lik...
+    |                                                              ^
+  public 스키마(주인|권한|설명) (처음과 같다)
+    | pg_database_owner|{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}|standard public schema
+$ docker run --rm --name bu-probe-client --network bu-probe-net --user 10001:10001 --read-only --tmpfs /tmp -v bu-probe-data:/data -e PGPASSWORD bu-probe-pgclient:copy pg_restore -h bu-probe-pg-new -U rag -d rag /data/rag.dump
+  종료 코드 0
+-- 새 서버에 복원한 뒤의 상태
+  확장(이름|판|스키마) (처음과 같다)
+    | plpgsql|1.0|pg_catalog
+    | vector|0.8.7|public
+  표 (처음과 같다)
+    | chunks_like
+    | items
+  칸의 타입 (처음과 같다)
+    | chunks_like|id|bigint
+    | chunks_like|index_version_id|uuid
+    | chunks_like|embedding|vector
+    | items|id|bigint
+    | items|body|text
+    | items|embedding|vector(8)
+  items 의 행 수 (처음과 같다)
+    | 20
+  items 내용의 md5 (처음과 같다)
+    | 77e4205d0a7184dd9d254c19b06b50ab
+  chunks_like 의 행 수 (처음과 같다)
+    | 20
+  chunks_like 내용의 md5 (처음과 같다)
+    | df597007d464e3618eeb6fa7c0d74402
+  색인(이름|정의) (처음과 같다)
+    | chunks_like_pkey|CREATE UNIQUE INDEX chunks_like_pkey ON public.chunks_like USING btree (id)
+    | items_embedding_hnsw|CREATE INDEX items_embedding_hnsw ON public.items USING hnsw (embedding vector_cosine_ops)
+    | items_pkey|CREATE UNIQUE INDEX items_pkey ON public.items USING btree (id)
+    | ix_chunks_like_hnsw|CREATE INDEX ix_chunks_like_hnsw ON public.chunks_like USING hnsw (((embedding)::vector(8)) vector_cosine_ops) WHERE (index_version_id = '019a0000-0000-7000-8000-000000000001'::uuid)
+  색인의 상태(이름|indisvalid|indisready) (처음과 같다)
+    | chunks_like_pkey|t|t
+    | items_embedding_hnsw|t|t
+    | items_pkey|t|t
+    | ix_chunks_like_hnsw|t|t
+  items 의 가까운 이웃 질의의 계획(순차 읽기를 끄고) (처음과 같다)
+    | Limit
+    |   ->  Index Scan using items_embedding_hnsw on items
+    |         Order By: (embedding <=> '[1,0.5,0.25,0,0,0.25,0.5,1]'::vector)
+  items 의 가까운 이웃 질의의 결과 (처음과 같다)
+    | 3|0.701876
+    | 6|0.747015
+    | 9|0.803554
+  chunks_like 의 가까운 이웃 질의의 계획(순차 읽기를 끄고) (처음과 같다)
+    | Limit
+    |   ->  Index Scan using ix_chunks_like_hnsw on chunks_like
+    |         Order By: ((embedding)::vector(8) <=> '[1,0.5,0.25,0,0,0.25,0.5,1]'::vector)
+  chunks_like 의 가까운 이웃 질의의 결과 (처음과 같다)
+    | 3|0.701876
+    | 6|0.747015
+    | 9|0.803554
+  public 스키마(주인|권한|설명) (처음과 같다)
+    | pg_database_owner|{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}|standard public schema
+
+== 7. 방법 나
+-- 지은 날 Debian 저장소가 보인 후보(apt-cache policy 와 이름 검색)
+$ docker run --rm --name bu-probe-client --user 10001:10001 --read-only --tmpfs /tmp bu-probe-pgclient:apt sh -c 'cat /apt-policy.txt; echo [search]; cat /apt-search.txt'
+  out| postgresql-client:
+  out|   Installed: (none)
+  out|   Candidate: 17+278+deb13u1
+  out|   Version table:
+  out|      17+278+deb13u1 500
+  out|         500 http://deb.debian.org/debian trixie/main amd64 Packages
+  out| postgresql-client-17:
+  out|   Installed: (none)
+  out|   Candidate: 17.12-0+deb13u1
+  out|   Version table:
+  out|      17.12-0+deb13u1 500
+  out|         500 http://deb.debian.org/debian trixie/main amd64 Packages
+  out|         500 http://deb.debian.org/debian-security trixie-security/main amd64 Packages
+  out| [search]
+  out| postgresql-client-17 - front-end programs for PostgreSQL 17
+  out| postgresql-client - front-end programs for PostgreSQL (supported version)
+  out| postgresql-client-common - manager for multiple PostgreSQL client versions
+  종료 코드 0
+-- 깔린 것
+$ docker run --rm --name bu-probe-client --user 10001:10001 --read-only --tmpfs /tmp bu-probe-pgclient:apt sh -c 'readlink -f /usr/bin/pg_dump; pg_dump --version; pg_restore --version'
+  out| /usr/share/postgresql-common/pg_wrapper
+  out| pg_dump (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)
+  out| pg_restore (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)
+  종료 코드 0
+$ dpkg-query -W -f '${Package} ${Version} ${Installed-Size}KiB\n' 를 baseline 과 apt 에서 쳐 견준 것
+baseline 에 없던 패키지 18개(Installed-Size 의 합 65104KiB):
+  libcom-err2 1.47.2-3+b12 64KiB
+  libgdbm-compat4t64 1.24-2 75KiB
+  libgssapi-krb5-2 1.21.3-5+deb13u2 434KiB
+  libk5crypto3 1.21.3-5+deb13u2 266KiB
+  libkeyutils1 1.6.3-6 41KiB
+  libkrb5-3 1.21.3-5+deb13u2 1074KiB
+  libkrb5support0 1.21.3-5+deb13u2 137KiB
+  libldap2 2.6.10+dfsg-1 576KiB
+  libperl5.40 5.40.1-6+deb13u1 29322KiB
+  libpq5 17.12-0+deb13u1 1099KiB
+  libsasl2-2 2.1.28+dfsg1-9 156KiB
+  libsasl2-modules-db 2.1.28+dfsg1-9 70KiB
+  perl 5.40.1-6+deb13u1 841KiB
+  perl-modules-5.40 5.40.1-6+deb13u1 19993KiB
+  postgresql-client 17+278+deb13u1 19KiB
+  postgresql-client-17 17.12-0+deb13u1 10721KiB
+  postgresql-client-common 278+deb13u1 153KiB
+  sensible-utils 0.0.25 63KiB
+-- 그 pg_dump 로 18 서버를 뜬다
+$ docker run --rm --name bu-probe-client --network bu-probe-net --user 10001:10001 --read-only --tmpfs /tmp -v bu-probe-data:/data -e PGPASSWORD bu-probe-pgclient:apt pg_dump -Fc -h bu-probe-pg -U rag -d rag -f /data/rag-apt.dump
+  err| pg_dump: error: aborting because of server version mismatch
+  err| pg_dump: detail: server version: 18.6 (Debian 18.6-1.pgdg13+2); pg_dump version: 17.12 (Debian 17.12-0+deb13u1)
+  종료 코드 1
+-- 그 pg_restore 로 방법 가가 뜬 덤프 파일을 읽는다
+$ docker run --rm --name bu-probe-client --network bu-probe-net --user 10001:10001 --read-only --tmpfs /tmp -v bu-probe-data:/data -e PGPASSWORD bu-probe-pgclient:apt pg_restore --list /data/rag.dump
+  out| ;
+  out| ; Archive created at 2026-12-04 16:47:30 UTC
+  out| ;     dbname: rag
+  out| ;     TOC Entries: 14
+  out| ;     Compression: gzip
+  out| ;     Dump Version: 1.16-0
+  out| ;     Format: CUSTOM
+  out| ;     Integer: 4 bytes
+  out| ;     Offset: 8 bytes
+  out| ;     Dumped from database version: 18.6 (Debian 18.6-1.pgdg13+2)
+  out| ;     Dumped by pg_dump version: 18.6 (Debian 18.6-1.pgdg13+2)
+  out| ;
+  out| ;
+  out| ; Selected TOC Entries:
+  out| ;
+  out| 2; 3079 16385 EXTENSION - vector 
+  out| 3691; 0 0 COMMENT - EXTENSION vector 
+  out| 221; 1259 16724 TABLE public chunks_like rag
+  out| 220; 1259 16713 TABLE public items rag
+  out| 3684; 0 16724 TABLE DATA public chunks_like rag
+  out| 3683; 0 16713 TABLE DATA public items rag
+  out| 3534; 2606 16733 CONSTRAINT public chunks_like chunks_like_pkey rag
+  out| 3532; 2606 16722 CONSTRAINT public items items_pkey rag
+  out| 3530; 1259 16723 INDEX public items_embedding_hnsw rag
+  out| 3535; 1259 16734 INDEX public ix_chunks_like_hnsw rag
+  종료 코드 0
+
+== 8. 치우기
+남은 컨테이너 0개: 
+남은 볼륨 0개: 
+남은 네트워크 0개: 
+남은 이미지 0개: 
+
+== 간추림
+운영과 같은 조건이 걸렸는가: True
+방법 가 pg_dump 의 종료 코드: 0
+방법 가 같은 서버 pg_restore 의 종료 코드: 0
+방법 가 같은 서버에 되돌린 뒤 처음과 다른 항목: public 스키마(주인|권한|설명)
+방법 가 새 서버 pg_restore 의 종료 코드: 0
+방법 가 새 서버에 복원한 뒤 처음과 다른 항목: 없음
+방법 나 pg_dump 의 종료 코드: 1
+방법 나 pg_restore --list 의 종료 코드: 0
