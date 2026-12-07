@@ -36,7 +36,9 @@ Docker 명령은 모두 `subprocess` 에 인자 목록으로 넘기고 표준 �
 비밀번호는 출력에 찍지 않는다. 진짜 비밀번호는 `compose.test.yml` 에서 읽어 자식 프로세스의 환경
 변수로만 넘긴다. 진짜 비밀번호는 다른 인자(사용자 이름, 데이터베이스 이름)와 글자가 겹칠 수 있어
 "명령줄에 값이 없다" 를 글자 찾기로 가르지 못한다. 그래서 그 확인은 실행마다 새로 지은 무작위
-값(32자)으로 하고, 그 값도 찍지 않는다. 진짜 비밀번호의 해시도 찍지 않는다.
+값(32자)으로 하고, 그 값도 찍지 않는다. 진짜 비밀번호의 해시도 찍지 않는다. 프로세스를 훑을 때
+명령줄을 찍는 것은 이 실행이 띄운 프로세스뿐이다. 같은 컨테이너를 쓰는 다른 세션의 프로세스는 그
+명령줄에 접속 주소가 들어 있을 수 있어 수만 센다.
 
 결과는 미리 적은 기대와 견주지 않고 그대로 찍는다. 판정은 README 가 한다. 명령이 뜻밖에 실패해 다음
 단계를 잴 수 없으면 멈추고, 그때에도 치우기와 출력 파일 쓰기는 한다.
@@ -887,14 +889,10 @@ def stage_argv(target: Target, container: str, db: str) -> None:
     mine = host.get(proc.pid)
     say(f"호스트에서 운영체제가 보인 그 docker 프로세스(번호 {proc.pid})의 명령줄:")
     say("  " + (mine if mine is not None else "(찾지 못했다)"))
-    others = [
-        f"{number}|{command}"
-        for number, command in host.items()
-        if marker in command and number != proc.pid
-    ]
-    say(f"호스트의 다른 프로세스 가운데 명령줄에 {marker} 가 든 것 {len(others)}개")
-    for line in others:
-        say("  " + line)
+    # 다른 프로세스의 명령줄은 찍지 않고 수만 센다. 다른 세션의 것일 수 있고, 그 명령줄에 접속
+    # 주소가 들어 있을 수 있다(원칙 V).
+    others = sum(marker in command for number, command in host.items() if number != proc.pid)
+    say(f"호스트의 다른 프로세스 가운데 명령줄에 {marker} 가 든 것 {others}개")
     hits = sum(token in command for command in host.values())
     note(
         "호스트의 프로세스 명령줄에 무작위 값이 든 것",
@@ -902,10 +900,16 @@ def stage_argv(target: Target, container: str, db: str) -> None:
     )
 
     inner_lines = decode(inner_cmd.out).splitlines()
+    marked = [line for line in inner_lines if marker in line]
     say(f"컨테이너 안의 프로세스 가운데 명령줄에 {marker} 가 든 것:")
-    for line in inner_lines:
-        if marker in line:
+    # 이 실행이 지은 데이터베이스 이름이 든 줄만 찍는다. 그 이름이 없는 줄은 같은 컨테이너를 쓰는
+    # 다른 세션의 것이라 수만 센다.
+    for line in marked:
+        if db in line:
             say("  " + line)
+    foreign = sum(db not in line for line in marked)
+    if foreign:
+        say(f"  (이 실행의 데이터베이스 이름이 없는 줄 {foreign}개는 찍지 않는다)")
     note(
         "컨테이너 안의 프로세스 명령줄에 무작위 값이 든 것",
         f"{sum(token in line for line in inner_lines)}개(훑은 프로세스 {len(inner_lines)}개)",
@@ -919,7 +923,12 @@ def stage_argv(target: Target, container: str, db: str) -> None:
         command, _, digest = rest.rpartition("|")
         same = digest.split()[:1] == [expected]
         matched += same
-        say(f"  {number}|{command}|{'무작위 값과 같다' if same else '다른 값이다'}")
+        # 값이 이 실행의 무작위 값과 같은 프로세스만 이 실행이 띄운 것이다. 그 밖의 프로세스는
+        # 다른 세션의 것이라 명령줄을 찍지 않는다(명령줄에 접속 주소가 들어 있을 수 있다).
+        if same:
+            say(f"  {number}|{command}|무작위 값과 같다")
+        else:
+            say(f"  {number}|(이 실행의 프로세스가 아니라 명령줄을 찍지 않는다)|다른 값이다")
     note("컨테이너 안에서 환경의 PGPASSWORD 가 무작위 값과 같은 프로세스", f"{matched}개")
 
 

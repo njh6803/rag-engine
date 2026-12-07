@@ -23,7 +23,7 @@ Docker Desktop의 판은 4.97.0(244584)이고 containerd는 v2.4.2, runc는 1.5.
 uv run python .scratch/backup-upgrade/probes/standalone-bundle/run.py
 ```
 
-저장소 루트에서 친다. 묶음을 푸는 작업 폴더를 정하려면 `--work <폴더>`를 준다(주지 않으면 시스템 임시 폴더 아래에 만든다). 만드는 Docker 프로젝트의 이름은 모두 `rag-bk-probe-<무작위 8자>`로 시작하고 이미지의 이름은 `rag-bk-probe/rag-engine-server:*`다. 끝나면 스크립트가 그 프로젝트들만 `down -v --remove-orphans`로 내리고 이미지와 작업 폴더를 지운다(`--keep`은 모두 남기고 `--keep-images`는 이미지만 남긴다). 데이터베이스 비밀번호, 계정 비밀번호, 토큰은 실행마다 새로 지은 버릴 값이고 출력에서 `***`로 가리거나 찍지 않는다. 무엇을 어떤 차례로 찍는지는 `run.py`의 독스트링에 있다.
+저장소 루트에서 친다. 묶음을 푸는 작업 폴더를 정하려면 `--work <폴더>`를 준다(주지 않으면 시스템 임시 폴더 아래에 만든다). 만드는 Docker 프로젝트의 이름은 모두 `rag-bk-probe-<무작위 8자>`로 시작하고 이미지의 이름은 `rag-bk-probe/rag-engine-server:*`다. 끝나면 스크립트가 그 프로젝트들만 `down -v --remove-orphans`로 내리고 이미지와 작업 폴더를 지운다(`--keep`은 컨테이너와 볼륨과 작업 폴더를 남기고 `--keep-images`는 이미지를 남긴다. 모두 남기려면 둘을 함께 준다). 데이터베이스 비밀번호, 계정 비밀번호, 토큰은 실행마다 새로 지은 버릴 값이고 출력에서 `***`로 가리거나 찍지 않는다. 무엇을 어떤 차례로 찍는지는 `run.py`의 독스트링에 있다.
 
 데이터베이스 이미지의 digest를 올린 뒤 다시 돌릴 때는 같은 폴더 `Dockerfile`의 `ARG POSTGRES_IMAGE`를 먼저 고친다. `run.py`가 그 줄이 `compose.yaml`의 줄과 같은지 찍는다(출력 83행).
 
