@@ -1,0 +1,7 @@
+# extract-tool-results-after-compaction: 압축 뒤 일지의 준비 절을 쓰려고 세션 기록에서 도구 호출과 결과를 뽑는 스크래치 스크립트를 새로 썼다
+
+**상태:** 열림
+**어디로:** `tools/extract_asks.py`(세션 기록 JSONL에서 줄 범위를 받아 도구 호출의 명령과 결과 머리, 에이전트의 글을 차례대로 내는 모드를 더한다. 지금은 `asks`와 `agents`뿐이다)
+**승인:** 자체 승인 2026-12-07, 10회차(`extract-asks-tool`의 10회차. 더하는 것이고 다섯 번째를 넘어 chore 배치 조건이다), 일지 2026-12-07-1040-backup-upgrade-screens.md, ADR 불필요
+
+backup-upgrade 화면 세션은 컨텍스트가 압축된 뒤에 일지를 썼다. 질문과 답은 `tools/extract_asks.py asks`로 꺼냈지만, "준비" 절의 사실(`tidy-checkouts`가 지우고 남긴 워크트리와 까닭, 브랜치를 바꾼 커밋, 휴지통에 남은 것)은 요약에 없어 세션 기록을 다시 봐야 했다. 그 도구에는 도구 호출과 결과를 꺼내는 모드가 없어 스크래치에 `early_log.py`와 `early_text.py`를 새로 쓰고, `judge` 결과 한 줄을 꺼내려고 파이썬 한 줄을 더 쳤다. 닫힌 `extract-asks-tool`이 센 사건(세션 기록에서 글을 뽑는 스크립트를 세션마다 다시 쓴다)과 같은 꼴이다.

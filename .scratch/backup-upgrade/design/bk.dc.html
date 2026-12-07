@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>백업</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} summary{cursor:pointer}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="backups" admin="{{ yes }}" backup-warn="{{ navWarn }}" hint-size="232px,360px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--spacing-8);">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-8);">
+<div class="flex flex-col" style="gap: var(--spacing-6);">
+<header class="flex items-start justify-between gap-4 flex-wrap">
+<div class="flex flex-col gap-1 min-w-0" style="flex: 1 1 480px;">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">백업</h1>
+<p class="text-body text-text-muted" style="margin: 0; max-width: 640px;">데이터베이스(색인, 문서 정보, 원천 설정, 운영자 계정)와 올린 원본 문서를 파일 하나로 묶어 서버의 백업 볼륨에 둡니다. 복원은 서버에서 명령으로 합니다. 시각은 Asia/Seoul입니다.</p>
+</div>
+<div class="flex flex-col gap-2" style="align-items: flex-end;">
+<div class="flex items-center gap-2">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary">새로 고침</x-import>
+<sc-if value="{{ idle }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="primary">지금 백업</x-import></sc-if>
+<sc-if value="{{ running }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" disabled="{{ yes }}">지금 백업</x-import></sc-if>
+</div>
+<sc-if value="{{ running }}" hint-placeholder-val="{{ false }}"><p class="text-small text-text-muted" style="margin: 0;">백업하는 중입니다. 끝나면 새로 고치세요.</p></sc-if>
+</div>
+</header>
+<sc-if value="{{ failed }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="AgentOsUi.Alert" tone="danger" title="가장 최근 예약 백업이 실패했습니다"><p style="margin: 0;">12-07 02:00의 daily 예약: 백업 볼륨에 남은 자리가 모자랍니다(필요 2.2 GB, 남은 자리 1.1 GB). 오래된 백업을 삭제하거나 볼륨을 늘린 뒤 '지금 백업'으로 확인하세요. 다음 예약 백업이 성공하면 이 알림이 사라집니다.</p></x-import>
+</sc-if>
+<sc-if value="{{ noOn }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="AgentOsUi.Alert" tone="warning" title="켜진 백업 예약이 없습니다"><p style="margin: 0;">{{ noOnText }}</p></x-import>
+</sc-if>
+</div>
+<section aria-labelledby="h-sched" class="flex flex-col gap-3">
+<div class="flex items-center justify-between gap-3">
+<div class="flex items-center gap-2"><h2 id="h-sched" class="text-body font-semibold" style="margin: 0;">백업 예약</h2><span class="text-small text-text-muted">{{ schedCount }}</span></div>
+<sc-if value="{{ hasSched }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary">예약 생성</x-import></sc-if>
+</div>
+<sc-if value="{{ hasSched }}" hint-placeholder-val="{{ true }}">
+<div style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<table class="w-full text-table" style="border-collapse: collapse;">
+<caption style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">백업 예약</caption>
+<thead><tr style="border-bottom: 1px solid var(--border); background: var(--bg);">
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">이름과 켜기</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">일정</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">보관 개수</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">다음 실행</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">마지막 백업</th>
+<th scope="col" style="width: 48px;"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">동작</span></th>
+</tr></thead>
+<tbody>
+<tr style="border-bottom: 1px solid var(--border);"><td style="height: var(--row-h); padding: 0 var(--spacing-3);"><x-import component-from-global-scope="AgentOsUi.Switch" label="daily" checked="{{ s0.on }}"></x-import></td><td style="padding: var(--spacing-2) var(--spacing-3);"><div class="flex flex-col"><span>매일 02:00</span><span class="font-mono text-mono text-text-muted">0 2 * * *</span></div></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;">7개</td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ s0.nextClass }}">{{ s0.next }}</span></td><td style="padding: 0 var(--spacing-3);"><div class="flex items-center gap-2"><span style="display: {{ s0.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ s0.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span class="font-mono text-mono text-text-muted">{{ s0.lastAt }}</span></div></td><td style="position: relative; padding: 0 var(--spacing-1); text-align: right;"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="daily 예약의 동작" size="s"></x-import></td></tr>
+<tr><td style="height: var(--row-h); padding: 0 var(--spacing-3);"><x-import component-from-global-scope="AgentOsUi.Switch" label="weekly" checked="{{ s1.on }}"></x-import></td><td style="padding: var(--spacing-2) var(--spacing-3);"><div class="flex flex-col"><span>매주 일요일 03:30</span><span class="font-mono text-mono text-text-muted">30 3 * * 0</span></div></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;">4개</td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ s1.nextClass }}">{{ s1.next }}</span></td><td style="padding: 0 var(--spacing-3);"><div class="flex items-center gap-2"><span style="display: {{ s1.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ s1.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span class="font-mono text-mono text-text-muted">{{ s1.lastAt }}</span></div></td><td style="position: relative; padding: 0 var(--spacing-1); text-align: right;"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="weekly 예약의 동작" size="s"></x-import>
+<sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ true }}">
+<div role="menu" aria-label="weekly 예약의 동작" class="shadow-float flex flex-col" style="position: absolute; top: calc(100% - var(--spacing-1)); right: var(--spacing-2); z-index: 3; min-width: 160px; padding: var(--spacing-1); background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-m); text-align: left;">
+<button type="button" role="menuitem" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 0; border-radius: var(--radius-s); background: var(--bg-hover); color: var(--text); font-family: inherit; text-align: left; cursor: pointer;">수정</button>
+<div role="separator" style="height: 1px; margin: var(--spacing-1) 0; background: var(--border);"></div>
+<button type="button" role="menuitem" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 0; border-radius: var(--radius-s); background: transparent; color: var(--danger); font-family: inherit; text-align: left; cursor: pointer;">삭제</button>
+</div>
+</sc-if></td></tr>
+</tbody>
+</table>
+</div>
+<p class="text-small text-text-muted" style="margin: 0;">예약은 자기가 생성한 백업만 보관 개수만큼 남기고 오래된 것부터 삭제합니다. 지금 백업과 명령으로 생성한 백업은 손으로 삭제할 때까지 남습니다.</p>
+</sc-if>
+<sc-if value="{{ noSched }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-3" style="align-items: flex-start; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; color: var(--text-muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><ellipse vector-effect="non-scaling-stroke" cx="12" cy="5" rx="9" ry="3"></ellipse><path vector-effect="non-scaling-stroke" d="M3 12a9 3 0 0 0 5 2.69"></path><path vector-effect="non-scaling-stroke" d="M21 9.3V5"></path><path vector-effect="non-scaling-stroke" d="M3 5v14a9 3 0 0 0 6.47 2.88"></path><path vector-effect="non-scaling-stroke" d="M12 12v4h4"></path><path vector-effect="non-scaling-stroke" d="M13 20a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L12 16"></path></svg></span>
+<div class="flex flex-col gap-1"><span class="text-body font-semibold">백업 예약이 없습니다</span><span class="text-body text-text-muted">예약을 생성하면 정한 때마다 백업하고 최근 것부터 보관 개수만큼 남깁니다.</span></div>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary">예약 생성</x-import>
+</div>
+</sc-if>
+</section>
+<section aria-labelledby="h-list" class="flex flex-col gap-3">
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-2"><h2 id="h-list" class="text-body font-semibold" style="margin: 0;">백업 목록</h2><span class="text-small text-text-muted">{{ backupCount }}</span></div>
+<sc-if value="{{ hasBackups }}" hint-placeholder-val="{{ true }}"><p class="text-small text-text-muted" style="margin: 0;">{{ summary }}</p></sc-if>
+</div>
+<sc-if value="{{ hasBackups }}" hint-placeholder-val="{{ true }}">
+<div style="overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<table class="w-full text-table" style="border-collapse: collapse;">
+<caption style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">백업 목록, 최근 것부터</caption>
+<thead><tr style="border-bottom: 1px solid var(--border); background: var(--bg);">
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">생성 시각</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">생성 방법</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">크기</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">상태</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap;">파일</th>
+<th scope="col" style="width: 48px;"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">동작</span></th>
+</tr></thead>
+<tbody>
+<tr style="border-bottom: {{ b0.mainBorder }};"><td style="height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap;"><span class="font-mono text-mono">{{ b0.at }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span style="display: {{ b0.d.sched }};"><span class="font-mono text-mono">{{ b0.sched }}</span>&nbsp;예약</span><span style="display: {{ b0.d.plain }};">{{ b0.plain }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ b0.sizeClass }}">{{ b0.size }}</span></td><td style="padding: 0 var(--spacing-3);"><span style="display: {{ b0.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ b0.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span style="display: {{ b0.d.running }};"><dc-import name="cmp-badge" state="backing-up" hint-size="72px,22px"></dc-import></span></td><td style="padding: 0 var(--spacing-3);"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">{{ b0.file }}</span></td><td style="padding: 0 var(--spacing-1); text-align: right;"><span style="display: {{ b0.d.menu }};"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ b0.at }} 백업의 동작" size="s"></x-import></span></td></tr>
+<tr style="display: {{ b0.d.reason }}; border-bottom: {{ b0.reasonBorder }};"><td colspan="6" class="text-small text-text-muted" style="padding: 0 var(--spacing-3) var(--spacing-2);">{{ b0.reason }}</td></tr>
+<tr style="border-bottom: {{ b1.mainBorder }};"><td style="height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap;"><span class="font-mono text-mono">{{ b1.at }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span style="display: {{ b1.d.sched }};"><span class="font-mono text-mono">{{ b1.sched }}</span>&nbsp;예약</span><span style="display: {{ b1.d.plain }};">{{ b1.plain }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ b1.sizeClass }}">{{ b1.size }}</span></td><td style="padding: 0 var(--spacing-3);"><span style="display: {{ b1.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ b1.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span style="display: {{ b1.d.running }};"><dc-import name="cmp-badge" state="backing-up" hint-size="72px,22px"></dc-import></span></td><td style="padding: 0 var(--spacing-3);"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">{{ b1.file }}</span></td><td style="padding: 0 var(--spacing-1); text-align: right;"><span style="display: {{ b1.d.menu }};"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ b1.at }} 백업의 동작" size="s"></x-import></span></td></tr>
+<tr style="display: {{ b1.d.reason }}; border-bottom: {{ b1.reasonBorder }};"><td colspan="6" class="text-small text-text-muted" style="padding: 0 var(--spacing-3) var(--spacing-2);">{{ b1.reason }}</td></tr>
+<tr style="border-bottom: {{ b2.mainBorder }};"><td style="height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap;"><span class="font-mono text-mono">{{ b2.at }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span style="display: {{ b2.d.sched }};"><span class="font-mono text-mono">{{ b2.sched }}</span>&nbsp;예약</span><span style="display: {{ b2.d.plain }};">{{ b2.plain }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ b2.sizeClass }}">{{ b2.size }}</span></td><td style="padding: 0 var(--spacing-3);"><span style="display: {{ b2.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ b2.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span style="display: {{ b2.d.running }};"><dc-import name="cmp-badge" state="backing-up" hint-size="72px,22px"></dc-import></span></td><td style="padding: 0 var(--spacing-3);"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">{{ b2.file }}</span></td><td style="padding: 0 var(--spacing-1); text-align: right;"><span style="display: {{ b2.d.menu }};"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ b2.at }} 백업의 동작" size="s"></x-import></span></td></tr>
+<tr style="display: {{ b2.d.reason }}; border-bottom: {{ b2.reasonBorder }};"><td colspan="6" class="text-small text-text-muted" style="padding: 0 var(--spacing-3) var(--spacing-2);">{{ b2.reason }}</td></tr>
+<tr style="border-bottom: {{ b3.mainBorder }};"><td style="height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap;"><span class="font-mono text-mono">{{ b3.at }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span style="display: {{ b3.d.sched }};"><span class="font-mono text-mono">{{ b3.sched }}</span>&nbsp;예약</span><span style="display: {{ b3.d.plain }};">{{ b3.plain }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ b3.sizeClass }}">{{ b3.size }}</span></td><td style="padding: 0 var(--spacing-3);"><span style="display: {{ b3.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ b3.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span style="display: {{ b3.d.running }};"><dc-import name="cmp-badge" state="backing-up" hint-size="72px,22px"></dc-import></span></td><td style="padding: 0 var(--spacing-3);"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">{{ b3.file }}</span></td><td style="padding: 0 var(--spacing-1); text-align: right;"><span style="display: {{ b3.d.menu }};"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ b3.at }} 백업의 동작" size="s"></x-import></span></td></tr>
+<tr style="display: {{ b3.d.reason }}; border-bottom: {{ b3.reasonBorder }};"><td colspan="6" class="text-small text-text-muted" style="padding: 0 var(--spacing-3) var(--spacing-2);">{{ b3.reason }}</td></tr>
+<tr style="border-bottom: {{ b4.mainBorder }};"><td style="height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap;"><span class="font-mono text-mono">{{ b4.at }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span style="display: {{ b4.d.sched }};"><span class="font-mono text-mono">{{ b4.sched }}</span>&nbsp;예약</span><span style="display: {{ b4.d.plain }};">{{ b4.plain }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ b4.sizeClass }}">{{ b4.size }}</span></td><td style="padding: 0 var(--spacing-3);"><span style="display: {{ b4.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ b4.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span style="display: {{ b4.d.running }};"><dc-import name="cmp-badge" state="backing-up" hint-size="72px,22px"></dc-import></span></td><td style="padding: 0 var(--spacing-3);"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">{{ b4.file }}</span></td><td style="padding: 0 var(--spacing-1); text-align: right;"><span style="display: {{ b4.d.menu }};"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ b4.at }} 백업의 동작" size="s"></x-import></span></td></tr>
+<tr style="display: {{ b4.d.reason }}; border-bottom: {{ b4.reasonBorder }};"><td colspan="6" class="text-small text-text-muted" style="padding: 0 var(--spacing-3) var(--spacing-2);">{{ b4.reason }}</td></tr>
+<tr style="border-bottom: {{ b5.mainBorder }};"><td style="height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap;"><span class="font-mono text-mono">{{ b5.at }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span style="display: {{ b5.d.sched }};"><span class="font-mono text-mono">{{ b5.sched }}</span>&nbsp;예약</span><span style="display: {{ b5.d.plain }};">{{ b5.plain }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ b5.sizeClass }}">{{ b5.size }}</span></td><td style="padding: 0 var(--spacing-3);"><span style="display: {{ b5.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ b5.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span style="display: {{ b5.d.running }};"><dc-import name="cmp-badge" state="backing-up" hint-size="72px,22px"></dc-import></span></td><td style="padding: 0 var(--spacing-3);"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">{{ b5.file }}</span></td><td style="padding: 0 var(--spacing-1); text-align: right;"><span style="display: {{ b5.d.menu }};"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ b5.at }} 백업의 동작" size="s"></x-import></span></td></tr>
+<tr style="display: {{ b5.d.reason }}; border-bottom: {{ b5.reasonBorder }};"><td colspan="6" class="text-small text-text-muted" style="padding: 0 var(--spacing-3) var(--spacing-2);">{{ b5.reason }}</td></tr>
+<tr style="border-bottom: {{ b6.mainBorder }};"><td style="height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap;"><span class="font-mono text-mono">{{ b6.at }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span style="display: {{ b6.d.sched }};"><span class="font-mono text-mono">{{ b6.sched }}</span>&nbsp;예약</span><span style="display: {{ b6.d.plain }};">{{ b6.plain }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ b6.sizeClass }}">{{ b6.size }}</span></td><td style="padding: 0 var(--spacing-3);"><span style="display: {{ b6.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ b6.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span style="display: {{ b6.d.running }};"><dc-import name="cmp-badge" state="backing-up" hint-size="72px,22px"></dc-import></span></td><td style="padding: 0 var(--spacing-3);"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">{{ b6.file }}</span></td><td style="padding: 0 var(--spacing-1); text-align: right;"><span style="display: {{ b6.d.menu }};"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ b6.at }} 백업의 동작" size="s"></x-import></span></td></tr>
+<tr style="display: {{ b6.d.reason }}; border-bottom: {{ b6.reasonBorder }};"><td colspan="6" class="text-small text-text-muted" style="padding: 0 var(--spacing-3) var(--spacing-2);">{{ b6.reason }}</td></tr>
+<tr style="border-bottom: {{ b7.mainBorder }};"><td style="height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap;"><span class="font-mono text-mono">{{ b7.at }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span style="display: {{ b7.d.sched }};"><span class="font-mono text-mono">{{ b7.sched }}</span>&nbsp;예약</span><span style="display: {{ b7.d.plain }};">{{ b7.plain }}</span></td><td style="padding: 0 var(--spacing-3); white-space: nowrap;"><span class="{{ b7.sizeClass }}">{{ b7.size }}</span></td><td style="padding: 0 var(--spacing-3);"><span style="display: {{ b7.d.done }};"><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></span><span style="display: {{ b7.d.failed }};"><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></span><span style="display: {{ b7.d.running }};"><dc-import name="cmp-badge" state="backing-up" hint-size="72px,22px"></dc-import></span></td><td style="padding: 0 var(--spacing-3);"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">{{ b7.file }}</span></td><td style="padding: 0 var(--spacing-1); text-align: right;"><span style="display: {{ b7.d.menu }};"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ b7.at }} 백업의 동작" size="s"></x-import></span></td></tr>
+<tr style="display: {{ b7.d.reason }}; border-bottom: {{ b7.reasonBorder }};"><td colspan="6" class="text-small text-text-muted" style="padding: 0 var(--spacing-3) var(--spacing-2);">{{ b7.reason }}</td></tr>
+</tbody>
+</table>
+</div>
+<div class="flex" style="justify-content: center;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary">더 보기</x-import></div>
+</sc-if>
+<sc-if value="{{ noBackups }}" hint-placeholder-val="{{ false }}"><p class="text-body text-text-muted" style="margin: 0;">아직 백업이 없습니다.</p></sc-if>
+</section>
+<section aria-labelledby="h-restore" class="flex flex-col gap-3">
+<h2 id="h-restore" class="text-body font-semibold" style="margin: 0;">복원</h2>
+<p class="text-body text-text-muted" style="margin: 0; max-width: 720px;">복원은 이 화면에서 하지 않고 서버에서 명령으로 합니다. 서버와 작업자를 멈춘 뒤 백업 파일 하나로 데이터베이스와 원본을 백업한 때의 모습으로 되돌립니다.</p>
+<details open="{{ restoreOpen }}" style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<summary class="text-body font-medium" style="padding: var(--spacing-3) var(--spacing-4);">복원하는 법 보기</summary>
+<div class="flex flex-col gap-4" style="padding: 0 var(--spacing-4) var(--spacing-4);">
+<ol class="text-body" style="margin: 0; padding-left: var(--spacing-6); display: flex; flex-direction: column; gap: var(--spacing-3);">
+<li><div class="flex flex-col gap-2"><span>백업 파일을 서버 밖에도 두려면 꺼냅니다.</span><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose cp server:/backups/rag-engine-20261207-0200-daily.backup ./</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></div></li>
+<li><div class="flex flex-col gap-2"><span>서버, 작업자, 관리자 페이지를 멈춥니다.</span><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose stop server worker admin</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></div></li>
+<li><div class="flex flex-col gap-2"><span>백업 파일로 복원합니다. 무엇을 덮어쓰는지 보이고 확인을 받습니다.</span><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose run --rm server rag-engine restore /backups/rag-engine-20261207-0200-daily.backup</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></div></li>
+<li><div class="flex flex-col gap-2"><span>다시 띄웁니다.</span><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose up -d --wait</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></div></li>
+</ol>
+<div class="flex flex-col gap-2">
+<h3 class="text-body font-semibold" style="margin: 0;">복원한 뒤 할 일</h3>
+<ul class="text-body" style="margin: 0; padding-left: var(--spacing-6); display: flex; flex-direction: column; gap: var(--spacing-1);">
+<li>일정이 있는 가져오는 원천은 일시 중지됩니다. 원천 폴더가 붙었는지 본 뒤 원천마다 '지금 동기화'를 한 번 돌리고 '다시 시작'을 누르세요.</li>
+<li>백업 예약은 모두 꺼집니다. 이 화면에서 예약과 보관 개수를 본 뒤 켜세요.</li>
+<li>밀어 넣는 원천에서 백업한 뒤에 삭제한 문서가 되살아납니다. 다시 삭제하세요.</li>
+<li>백업한 뒤에 막은 계정과 회수한 인증 토큰이 되살아납니다. 다시 막거나 회수하세요.</li>
+</ul>
+</div>
+<x-import component-from-global-scope="AgentOsUi.Alert" tone="warning" title="백업 파일은 비밀 파일입니다"><p style="margin: 0 0 var(--spacing-2);">서명 키, 비밀번호 해시, 로그인 기록, 문서 본문이 그대로 듭니다. 다른 기계에 둘 때도 남이 읽지 못하게 두세요. 파일이 새었다고 보면 서명 키를 바꾸세요.</p><div class="flex items-start gap-2" style="padding: var(--spacing-2) var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><code class="font-mono text-mono" style="flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 4px;">docker compose exec server rag-engine rotate-signing-key</code><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="명령 복사" size="s"></x-import></div></x-import>
+</div>
+</details>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state": {"editor": "enum", "options": ["normal", "failed", "running", "empty", "off"], "default": "normal"}, "menuOpen": {"editor": "boolean", "default": true}, "restoreOpen": {"editor": "boolean", "default": false}, "$preview": {"width": 1280, "height": 1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const state = this.props.state ?? 'normal';
+    const menuOpen = this.props.menuOpen ?? true;
+    const restoreOpen = this.props.restoreOpen ?? false;
+    const show = (on, how) => (on ? how : 'none');
+    const sched = (on, next, last, lastAt) => ({
+      on,
+      next: on ? next : '꺼짐',
+      nextClass: on ? 'font-mono text-mono' : 'text-text-muted',
+      lastAt,
+      d: { done: show(last === 'done', 'inline-flex'), failed: show(last === 'failed', 'inline-flex') }
+    });
+    const off = state === 'off';
+    const s0 = state === 'failed'
+      ? sched(true, '12-08 02:00', 'failed', '12-07 02:00')
+      : sched(!off, '12-08 02:00', 'done', '12-07 02:00');
+    const s1 = sched(!off, '12-13 03:30', 'done', '12-06 03:30');
+    const row = (at, how, size, status, file, reason) => {
+      const isSched = how !== '지금 백업' && how !== '명령';
+      const hasReason = Boolean(reason);
+      return {
+        at,
+        sched: isSched ? how : '', plain: isSched ? '' : how,
+        size: size || '-', sizeClass: size ? 'font-mono text-mono' : 'text-text-muted',
+        file: file || '-',
+        reason: reason || '',
+        mainBorder: hasReason ? '0' : '1px solid var(--border)',
+        reasonBorder: hasReason ? '1px solid var(--border)' : '0',
+        d: {
+          sched: show(isSched, 'inline'), plain: show(!isSched, 'inline'),
+          done: show(status === 'done', 'inline-flex'), failed: show(status === 'failed', 'inline-flex'),
+          running: show(status === 'running', 'inline-flex'),
+          menu: show(status !== 'running', 'inline-flex'),
+          reason: show(hasReason, 'table-row')
+        }
+      };
+    };
+    const base = [
+      row('12-07 10:12', '지금 백업', '2.14 GB', 'done', 'rag-engine-20261207-1012-now.backup'),
+      row('12-07 02:00', 'daily', '2.13 GB', 'done', 'rag-engine-20261207-0200-daily.backup'),
+      row('12-06 03:30', 'weekly', '2.12 GB', 'done', 'rag-engine-20261206-0330-weekly.backup'),
+      row('12-06 02:00', 'daily', '2.12 GB', 'done', 'rag-engine-20261206-0200-daily.backup'),
+      row('12-05 02:00', 'daily', '', 'failed', '', '데이터베이스에 연결하지 못했습니다.'),
+      row('12-04 16:40', '명령', '2.10 GB', 'done', 'rag-engine-20261204-1640-command.backup'),
+      row('12-04 02:00', 'daily', '2.10 GB', 'done', 'rag-engine-20261204-0200-daily.backup'),
+      row('12-03 02:00', 'daily', '2.09 GB', 'done', 'rag-engine-20261203-0200-daily.backup')
+    ];
+    let rows = base;
+    if (state === 'failed') {
+      rows = [row('12-07 02:00', 'daily', '', 'failed', '', '백업 볼륨에 남은 자리가 모자랍니다(필요 2.2 GB, 남은 자리 1.1 GB).')]
+        .concat(base.slice(2))
+        .concat([row('12-02 02:00', 'daily', '2.09 GB', 'done', 'rag-engine-20261202-0200-daily.backup')]);
+    } else if (state === 'running') {
+      rows = [row('12-07 10:31', '지금 백업', '', 'running', 'rag-engine-20261207-1031-now.backup')].concat(base.slice(0, 7));
+    }
+    const last = rows[rows.length - 1];
+    if (last.reason) { last.reasonBorder = '0'; } else { last.mainBorder = '0'; }
+    const vals = {};
+    rows.forEach((r, i) => { vals['b' + i] = r; });
+    const empty = state === 'empty';
+    const noOn = empty || off;
+    const count = state === 'running' ? 22 : 21;
+    return Object.assign(vals, {
+      yes: true, no: false,
+      menuOpen: menuOpen && !empty,
+      restoreOpen,
+      idle: state !== 'running', running: state === 'running',
+      failed: state === 'failed',
+      noOn,
+      noOnText: empty
+        ? "예약을 생성하기 전에는 백업이 저절로 생성되지 않습니다. 예약을 생성하거나 '지금 백업'으로 바로 백업하세요."
+        : '꺼 둔 예약은 백업하지 않습니다. 복원한 뒤라면 복원이 예약을 모두 꺼 두었습니다. 예약과 보관 개수를 본 뒤 켜세요.',
+      navWarn: state === 'failed' || noOn,
+      hasSched: !empty, noSched: empty,
+      schedCount: empty ? '0개' : '2개',
+      s0, s1,
+      hasBackups: !empty, noBackups: empty,
+      backupCount: empty ? '0개' : count + '개',
+      summary: '모두 ' + count + '개, 44.2 GB. 백업 볼륨이 든 디스크에 남은 자리 ' + (state === 'failed' ? '1.1 GB' : '112 GB') + '. 최근 것부터 보입니다.'
+    });
+  }
+}
+</script>
+</body>
+</html>
