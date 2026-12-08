@@ -58,6 +58,7 @@ OPTIONAL_SETTINGS = [
     ("RAG_LOGIN_TOKEN_MINUTES", "3", "login_token_minutes", 3),
     ("RAG_LOGIN_IDLE_MINUTES", "10", "login_idle_minutes", 10),
     ("RAG_LOGIN_TOTAL_MINUTES", "600", "login_total_minutes", 600),
+    ("RAG_PG_TOOLS_PREFIX", '["python", "도우미.py"]', "pg_tools_prefix", ["python", "도우미.py"]),
 ]
 
 
@@ -117,6 +118,7 @@ def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_en
     assert settings.login_token_minutes == 5
     assert settings.login_idle_minutes == 30
     assert settings.login_total_minutes == 480
+    assert settings.pg_tools_prefix == []
 
 
 @pytest.mark.parametrize(
@@ -367,3 +369,25 @@ def test_로그인_유지_시간의_양_끝_값은_받는다(
         16,
     )
     assert (high.login_idle_minutes, high.login_total_minutes) == (1440, 43200)
+
+
+def test_도구_앞머리를_비워_주면_빈_목록이다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_PG_TOOLS_PREFIX", "")
+
+    assert Settings(_env_file=None).pg_tools_prefix == []
+
+
+@pytest.mark.parametrize("value", ["python helper.py", '{"a": 1}', "[1, 2]", '["a", ["b"]]'])
+def test_도구_앞머리가_낱말의_JSON_목록이_아니면_시작하지_않는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("RAG_PG_TOOLS_PREFIX", value)
+
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings()
+
+    # 입력 값을 메시지에 싣지 않는다(칸 이름과 오류 종류만 싣는다).
+    assert "RAG_PG_TOOLS_PREFIX" in str(caught.value)
+    assert value not in str(caught.value)
