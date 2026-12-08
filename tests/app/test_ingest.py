@@ -643,6 +643,22 @@ async def test_도는_백업_작업이_있어도_옮기다_실패한_쪽의_처�
     assert blob.read_bytes() == PDF
 
 
+async def test_도는_백업_작업이_있어도_문서_행이_가리킨_적이_없는_새_원본은_바로_지운다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    store = LocalBlobStore(tmp_path)
+    await _ingest(plain, store, PDF)
+    await add_backup_job(engine, JobStatus.RUNNING)
+
+    result = await _ingest(plain, store, PDF)
+
+    assert result.action is IngestAction.UNCHANGED
+    (blob,) = _blobs(tmp_path)
+    assert blob.read_bytes() == PDF
+
+
 class _AlwaysLosingDocumentStore(PostgresDocumentStore):
     """처음 부른 `get_by_key`에는 문서가 없다고 답하고, 그 뒤로는 부를 때마다 다른 ID의 문서를 낸다.
     같은 키의 문서를 다른 요청이 계속 먼저 만드는 모양이다."""

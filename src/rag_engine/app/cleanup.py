@@ -352,8 +352,9 @@ def _blob_paths(documents: Sequence[Document]) -> list[str]:
 async def _remove_blobs_unless_backing_up(deps: CleanupDeps, paths: Sequence[str]) -> None:
     """작업 단위를 커밋한 뒤, 문서 행이 가리키지 않게 된 원본을 지운다. 도는 백업 작업이 있으면
     지우지 않고 넘어간다. 넘어간 원본은 다시 지우려 하지 않고, 셋째 단계가 쓴 지 24시간이 지난
-    주인 없는 원본으로 치운다. 도는 백업 작업이 있는지 읽지 못하면 그 오류를 올린다. 정리 작업이
-    다시 예약되고, 이미 문서 행이 비운 경로의 원본은 다음 셋째 단계가 치운다."""
+    주인 없는 원본으로 치운다. 도는 백업 작업이 있는지 읽지 못하면 그 오류를 올린다. 일시 실패면
+    시도가 남은 동안 정리 작업이 다시 예약되고, 그 밖의 오류나 시도를 다 쓴 경우는 작업이 실패로
+    닫힌다. 어느 쪽이든 이미 문서 행이 비운 경로의 원본은 다음 정리 작업의 셋째 단계가 치운다."""
     if not paths or await backup_is_running(deps.unit_of_work):
         return
     for path in paths:

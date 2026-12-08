@@ -14,9 +14,9 @@ expect_output = ["At index 0 diff: b'%PDF-1.7 second' != b'%PDF-1.7 first'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/ingest.py"
-old = '''    await _remove_unless_backing_up(unit_of_work, blob_store, recorded.stale_blob_key)
+old = '''        await _remove_unless_backing_up(unit_of_work, blob_store, recorded.stale_blob_key)
     return recorded.result'''
-new = '''    await _remove_quietly(blob_store, recorded.stale_blob_key)
+new = '''        await _remove_quietly(blob_store, recorded.stale_blob_key)
     return recorded.result'''
 
 [[mutation]]
@@ -154,7 +154,12 @@ expect_output = ["AssertionError: assert 1 == 2"]
 [[mutation.edit]]
 file = "src/rag_engine/app/ingest.py"
 old = '''    recorded = await _record_with_retry(unit_of_work, blob_store, request, upload, request_id, now)
-    await _remove_unless_backing_up(unit_of_work, blob_store, recorded.stale_blob_key)
+    if recorded.stale_blob_key == upload.blob_key:
+        # 문서 행이 이 요청이 방금 쓴 원본을 가리키지 않고 끝났다. 가리킨 적이 없으므로
+        # 미루지 않는다.
+        await _remove_quietly(blob_store, upload.blob_key)
+    else:
+        await _remove_unless_backing_up(unit_of_work, blob_store, recorded.stale_blob_key)
     return recorded.result'''
 new = '''    already_running = await backup_is_running(unit_of_work)
     recorded = await _record_with_retry(unit_of_work, blob_store, request, upload, request_id, now)
@@ -176,6 +181,61 @@ old = '''            tables.jobs.c.kind == JobKind.BACKUP.value,
 new = '''            tables.jobs.c.kind == JobKind.BACKUP.value,
             tables.jobs.c.status == JobStatus.RUNNING.value,
             tables.jobs.c.leased_until > sa.func.now(),'''
+
+[[mutation]]
+name = "문서 행이 가리킨 적이 없는 새 원본도 미룬다"
+tests = ["tests/app/test_ingest.py", "-k", "가리킨_적이_없는_새_원본"]
+expect = "red"
+timeout = 300
+expect_output = ["too many values to unpack (expected 1)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/ingest.py"
+old = '''    if recorded.stale_blob_key == upload.blob_key:
+        # 문서 행이 이 요청이 방금 쓴 원본을 가리키지 않고 끝났다. 가리킨 적이 없으므로
+        # 미루지 않는다.
+        await _remove_quietly(blob_store, upload.blob_key)
+    else:
+        await _remove_unless_backing_up(unit_of_work, blob_store, recorded.stale_blob_key)
+    return recorded.result'''
+new = '''    await _remove_unless_backing_up(unit_of_work, blob_store, recorded.stale_blob_key)
+    return recorded.result'''
+
+[[mutation]]
+name = "지운 원천의 문서 원본 지우기가 도는 백업을 보지 않는다"
+tests = ["tests/app/test_cleanup.py", "-k", "지운_원천에_딸린"]
+expect = "red"
+timeout = 300
+expect_output = ["assert False"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = '''    await _remove_blobs_unless_backing_up(deps, paths)
+    return _Batch.DONE if last else _Batch.MORE'''
+new = '''    for path in paths:
+        await _remove_blob(deps.blob_store, path)
+    return _Batch.DONE if last else _Batch.MORE'''
+
+[[mutation]]
+name = "정리 작업이 도는 백업 작업을 읽지 못하면 원본을 지운다"
+tests = ["tests/app/test_cleanup.py", "-k", "읽지_못하면_오류를_올리고"]
+expect = "red"
+timeout = 300
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = '''    if not paths or await backup_is_running(deps.unit_of_work):
+        return
+    for path in paths:'''
+new = '''    if not paths:
+        return
+    try:
+        if await backup_is_running(deps.unit_of_work):
+            return
+    except ConnectionError:
+        pass
+    for path in paths:'''
 
 [[mutation]]
 name = "도는 백업 작업이 있는가를 읽지 못하면 원본을 지운다"

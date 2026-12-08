@@ -8,6 +8,8 @@
 """
 
 import os
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,12 +17,15 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.records import NOW, make_document
 from tests.support.backup_jobs import add_backup_job, finish_backup_jobs
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import MAX_UPLOAD_BYTES, Pipeline
 
+from rag_engine.adapters.postgres.job_queue import PostgresJobQueue
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
+from rag_engine.adapters.postgres.unit_of_work import PostgresTransaction, PostgresUnitOfWork
 from rag_engine.app.cleanup import BATCH_SIZE, CleanupCounts, CleanupDeps, run_cleanup
 from rag_engine.app.delete_document import delete_document
 from rag_engine.app.delete_source import request_source_deletion
@@ -39,7 +44,7 @@ from rag_engine.domain.entities import (
     SyncRecordStatus,
     SyncTrigger,
 )
-from rag_engine.domain.errors import AttemptLostError, TransientFailure
+from rag_engine.domain.errors import AttemptLostError, ErrorCode, TransientFailure
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import JobOutcome, UnitOfWork
 from rag_engine.worker.processing import run_once
@@ -477,6 +482,54 @@ async def test_도는_백업_작업이_있으면_임시_삭제_문서의_원본�
     # 문서 행이 이미 경로를 비웠으므로 다시 지우려 하지 않는다. 백업이 끝난 뒤의 정리 작업이 쓴 지
     # 24시간이 지난 주인 없는 원본으로 치운다.
     await finish_backup_jobs(pipeline.engine, JobStatus.SUCCEEDED)
+    later = await run_cleanup_at(pipeline, days_later=RETENTION_DAYS + 2)
+    assert later.blobs_removed == 1
+    assert not await blob_exists(pipeline, path)
+
+
+class _BackupCheckFailsJobQueue(PostgresJobQueue):
+    async def has_running_backup(self) -> bool:
+        raise ConnectionError("작업 표를 읽지 못했다")
+
+
+class _BackupCheckFailsUnitOfWork(PostgresUnitOfWork):
+    """도는 백업 작업을 읽는 조회만 실패하는 작업 단위."""
+
+    def __init__(self, engine: AsyncEngine) -> None:
+        super().__init__(engine)
+        self._test_engine = engine
+
+    @asynccontextmanager
+    async def begin(self) -> AsyncGenerator[PostgresTransaction]:
+        async with self._test_engine.connect() as connection, connection.begin():
+            transaction = PostgresTransaction(connection)
+            transaction.jobs = _BackupCheckFailsJobQueue(connection)
+            yield transaction
+
+
+async def test_도는_백업_작업이_있는지_읽지_못하면_오류를_올리고_원본은_다음_정리_작업이_치운다(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    result = await pipeline.ingest(_docx(), "지움.docx")
+    await drain(pipeline)
+    path = await blob_path_of(pipeline, result.document_id)
+    make_recent(tmp_path, path, run_at=NOW + timedelta(days=RETENTION_DAYS))
+    await pipeline.delete("지움.docx")
+    pipeline.clock[0] = NOW + timedelta(days=RETENTION_DAYS)
+    job = await claim_cleanup(pipeline)
+    failing = cleanup_deps(pipeline, unit_of_work=_BackupCheckFailsUnitOfWork(pipeline.engine))
+
+    with pytest.raises(ConnectionError, match="작업 표를 읽지 못했다"):
+        await run_cleanup(failing, job)
+
+    # 문서 행은 이미 경로를 비웠고 원본은 남았다. 다음 정리 작업이 24시간 규칙으로 치운다.
+    after = await leftovers(pipeline, result.document_id)
+    assert (after.blob_path, after.purged) == (None, True)
+    assert await blob_exists(pipeline, path)
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.finish(
+            job, JobOutcome(JobStatus.FAILED, ErrorCode.INTERNAL_ERROR), pipeline.clock[0]
+        )
     later = await run_cleanup_at(pipeline, days_later=RETENTION_DAYS + 2)
     assert later.blobs_removed == 1
     assert not await blob_exists(pipeline, path)
