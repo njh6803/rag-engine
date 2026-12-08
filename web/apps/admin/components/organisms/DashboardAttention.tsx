@@ -93,7 +93,7 @@ function BuildingRow({ knowledgeBase }: { readonly knowledgeBase: KnowledgeBase 
         </span>
         <div className="flex flex-wrap items-center gap-3">
           <div className="max-w-form min-w-0 flex-1">
-            <Progress value={progress.ratio} max={1} label={`${knowledgeBase.name} 재색인 진행`} />
+            <Progress value={progress.ratio} max={1} label="재색인 진행" />
           </div>
           <span className="font-mono text-mono text-text-muted">{progress.counts}</span>
         </div>

@@ -131,7 +131,7 @@ export const Building: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("progressbar", { name: "default 재색인 진행" })).toBeTruthy();
+    await expect(canvas.getByRole("progressbar", { name: "재색인 진행" })).toBeTruthy();
     await expect(canvas.getByText("12,410 / 18,902 문서")).toBeTruthy();
     await expect(
       canvas.getByText(

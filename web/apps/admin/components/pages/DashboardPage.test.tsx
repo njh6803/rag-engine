@@ -457,7 +457,7 @@ describe("확인 필요 상자", () => {
 
     const box = within(await screen.findByRole("region", { name: "확인 필요" }));
     expect(box.getByText("default 지식베이스를 다시 색인하는 중입니다")).toBeTruthy();
-    expect(box.getByRole("progressbar", { name: "default 재색인 진행" })).toBeTruthy();
+    expect(box.getByRole("progressbar", { name: "재색인 진행" })).toBeTruthy();
     expect(box.getByText("12,410 / 18,902 문서")).toBeTruthy();
     expect(
       box.getByText(
