@@ -9,7 +9,8 @@ import json
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -23,6 +24,7 @@ from tests.records import (
     make_knowledge_base,
     seed_source_and_group,
 )
+from tests.support.backup_jobs import add_backup_job
 from tests.support.interleaving import InterruptingBlobStore
 
 from rag_engine.adapters.blob_store import LocalBlobStore
@@ -31,8 +33,13 @@ from rag_engine.adapters.postgres.document_store import PostgresDocumentStore
 from rag_engine.adapters.postgres.job_queue import PostgresJobQueue
 from rag_engine.adapters.postgres.unit_of_work import PostgresTransaction, PostgresUnitOfWork
 from rag_engine.app.ingest import IngestRequest, IngestResult, ingest_document
-from rag_engine.domain.entities import Document, IndexVersionStatus, IngestAction, Job
-from rag_engine.domain.errors import ErrorCode, InvalidInput, TransientFailure
+from rag_engine.domain.entities import Document, IndexVersionStatus, IngestAction, Job, JobStatus
+from rag_engine.domain.errors import (
+    DocumentAlreadyExistsError,
+    ErrorCode,
+    InvalidInput,
+    TransientFailure,
+)
 from rag_engine.domain.identifiers import new_id
 
 PDF = b"%PDF-1.7 first"
@@ -450,3 +457,232 @@ async def test_같은_내용을_갱신일만_바꿔_넣으면_조각의_복사_�
     with psycopg.connect(empty_database_url, autocommit=True) as connection:
         ((updated_at,),) = connection.execute("SELECT updated_at FROM chunks").fetchall()
     assert updated_at.date().isoformat() == "2026-12-01"
+
+
+# 원본 지우기 미루기(backup-upgrade 명세 "원본 지우기 미루기", 티켓 04) -------------------------
+
+
+async def test_도는_백업_작업이_있으면_갱신한_옛_원본을_지우지_않는다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    store = LocalBlobStore(tmp_path)
+    first = await _ingest(plain, store, PDF)
+    await add_backup_job(engine, JobStatus.RUNNING)
+
+    result = await _ingest(plain, store, OTHER_PDF)
+
+    assert result.action is IngestAction.UPDATED
+    assert sorted(blob.read_bytes() for blob in _blobs(tmp_path)) == sorted([PDF, OTHER_PDF])
+    async with plain.begin() as transaction:
+        document = await transaction.documents.get(first.document_id)
+    assert document is not None
+    assert (tmp_path / str(document.blob_path)).read_bytes() == OTHER_PDF
+
+
+async def test_기한이_지난_도는_백업_작업도_옛_원본을_미룬다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    store = LocalBlobStore(tmp_path)
+    await _ingest(plain, store, PDF)
+    await add_backup_job(engine, JobStatus.RUNNING, leased_until=NOW - timedelta(hours=1))
+
+    await _ingest(plain, store, OTHER_PDF)
+
+    assert len(_blobs(tmp_path)) == 2
+
+
+async def test_대기_중인_백업_작업만_있으면_옛_원본을_지운다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    store = LocalBlobStore(tmp_path)
+    await _ingest(plain, store, PDF)
+    await add_backup_job(engine, JobStatus.QUEUED)
+
+    await _ingest(plain, store, OTHER_PDF)
+
+    (blob,) = _blobs(tmp_path)
+    assert blob.read_bytes() == OTHER_PDF
+
+
+class _BackupCheckFailsJobQueue(PostgresJobQueue):
+    async def has_running_backup(self) -> bool:
+        raise ConnectionError("작업 표를 읽지 못했다")
+
+
+class _BackupCheckFailsUnitOfWork(_CustomizedUnitOfWork):
+    def customize(self, transaction: PostgresTransaction, connection: AsyncConnection) -> None:
+        transaction.jobs = _BackupCheckFailsJobQueue(connection)
+
+
+async def test_도는_백업_작업이_있는지_읽지_못하면_옛_원본을_지우지_않고_고아로_남긴다(
+    engine: AsyncEngine, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    store = LocalBlobStore(tmp_path)
+    await _ingest(plain, store, PDF)
+
+    with caplog.at_level(logging.WARNING, logger="rag_engine.app.ingest"):
+        result = await _ingest(_BackupCheckFailsUnitOfWork(engine), store, OTHER_PDF)
+
+    assert result.action is IngestAction.UPDATED
+    remaining = len(_blobs(tmp_path))
+    assert remaining == 2, f"조회가 실패한 뒤 남은 원본이 {remaining}개다"
+    (record,) = caplog.records
+    assert json.loads(JsonLinesFormatter().format(record))["event"] == "orphan_blob_left"
+
+
+class _BackupStartsDuringRecordJobQueue(PostgresJobQueue):
+    """수집이 문서 행을 쓰는 작업 단위 안에서(커밋 전) 백업 작업이 다른 연결로 도는 상태가 된다."""
+
+    def __init__(
+        self, connection: AsyncConnection, start_backup: Callable[[], Awaitable[None]]
+    ) -> None:
+        super().__init__(connection)
+        self._start_backup = start_backup
+
+    async def enqueue(self, document_id: UUID, request_id: UUID, now: datetime) -> Job:
+        await self._start_backup()
+        return await super().enqueue(document_id, request_id, now)
+
+
+class _BackupStartsDuringRecordUnitOfWork(_CustomizedUnitOfWork):
+    def __init__(self, engine: AsyncEngine) -> None:
+        super().__init__(engine)
+        self._engine = engine
+
+    def customize(self, transaction: PostgresTransaction, connection: AsyncConnection) -> None:
+        async def start_backup() -> None:
+            await add_backup_job(self._engine, JobStatus.RUNNING)
+
+        transaction.jobs = _BackupStartsDuringRecordJobQueue(connection, start_backup)
+
+
+async def test_백업이_수집의_커밋_전에_도는_상태가_되어도_커밋_뒤_조회가_보고_옛_원본을_미룬다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    store = LocalBlobStore(tmp_path)
+    await _ingest(plain, store, PDF)
+
+    result = await _ingest(_BackupStartsDuringRecordUnitOfWork(engine), store, OTHER_PDF)
+
+    assert result.action is IngestAction.UPDATED
+    assert len(_blobs(tmp_path)) == 2
+
+
+async def test_도는_백업_작업이_있으면_롤백된_수집의_새_원본_뒷정리도_미룬다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    await add_backup_job(engine, JobStatus.RUNNING)
+
+    with pytest.raises(RuntimeError, match="작업을 넣다가"):
+        await _ingest(_FailingJobUnitOfWork(engine), LocalBlobStore(tmp_path), PDF)
+
+    # 이 뒷정리는 커밋됐는지 모르는 실패 뒤의 것이라, 문서 행이 가리킨 적이 없다고 잘라 말하지 못해
+    # 미룬다.
+    (blob,) = _blobs(tmp_path)
+    assert blob.read_bytes() == PDF
+
+
+async def test_도는_백업_작업이_있어도_지고_옮겨_간_쪽의_처음_원본은_지운다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    store = LocalBlobStore(tmp_path)
+    winner: list[IngestResult] = []
+
+    async def winner_ingests() -> None:
+        winner.append(await _ingest(plain, store, PDF))
+
+    await add_backup_job(engine, JobStatus.RUNNING)
+
+    loser = await _ingest(_RacingUnitOfWork(engine, winner_ingests), store, OTHER_PDF)
+
+    (won,) = winner
+    assert loser.action is IngestAction.UPDATED
+    # 이긴 문서 아래에는 이긴 쪽의 옛 원본(갱신이라 미룬다)과 진 쪽이 옮겨 쓴 새 원본만 있다.
+    # 진 쪽이 처음 쓴 다른 문서 아래의 원본은 도는 백업이 있어도 지운다.
+    blobs = _blobs(tmp_path)
+    assert {blob.parent.name for blob in blobs} == {str(won.document_id)}
+    assert sorted(blob.read_bytes() for blob in blobs) == sorted([PDF, OTHER_PDF])
+
+
+async def test_도는_백업_작업이_있어도_옮기다_실패한_쪽의_처음_원본은_지운다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    await seed_source_and_group(plain)
+    winner: list[IngestResult] = []
+
+    async def winner_ingests() -> None:
+        winner.append(await _ingest(plain, LocalBlobStore(tmp_path), PDF))
+
+    await add_backup_job(engine, JobStatus.RUNNING)
+
+    with pytest.raises(TransientFailure, match="다시 쓰지 못했다"):
+        await _ingest(
+            _RacingUnitOfWork(engine, winner_ingests),
+            _SecondWriteFailsBlobStore(tmp_path),
+            OTHER_PDF,
+        )
+
+    (won,) = winner
+    (blob,) = _blobs(tmp_path)
+    assert blob.parent.name == str(won.document_id)
+    assert blob.read_bytes() == PDF
+
+
+class _AlwaysLosingDocumentStore(PostgresDocumentStore):
+    """처음 부른 `get_by_key`에는 문서가 없다고 답하고, 그 뒤로는 부를 때마다 다른 ID의 문서를 낸다.
+    같은 키의 문서를 다른 요청이 계속 먼저 만드는 모양이다."""
+
+    def __init__(self, connection: AsyncConnection, calls: list[int], template: Document) -> None:
+        super().__init__(connection)
+        self._calls = calls
+        self._template = template
+
+    async def get_by_key(self, source_id: UUID, key: str) -> Document | None:
+        self._calls[0] += 1
+        if self._calls[0] == 1:
+            return None
+        return replace(self._template, id=new_id())
+
+
+class _AlwaysLosingUnitOfWork(_CustomizedUnitOfWork):
+    def __init__(self, engine: AsyncEngine, template: Document) -> None:
+        super().__init__(engine)
+        self._calls = [0]
+        self._template = template
+
+    def customize(self, transaction: PostgresTransaction, connection: AsyncConnection) -> None:
+        transaction.documents = _AlwaysLosingDocumentStore(connection, self._calls, self._template)
+
+
+async def test_도는_백업_작업이_있어도_시도를_다_쓴_쪽의_원본은_지운다(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    plain = PostgresUnitOfWork(engine)
+    source, _ = await seed_source_and_group(plain)
+    store = LocalBlobStore(tmp_path)
+    await _ingest(plain, store, PDF)
+    async with plain.begin() as transaction:
+        existing = await transaction.documents.get_by_key(source.id, KEY)
+    assert existing is not None
+    await add_backup_job(engine, JobStatus.RUNNING)
+
+    with pytest.raises(DocumentAlreadyExistsError, match="같은 키의 문서가 생겼다"):
+        await _ingest(_AlwaysLosingUnitOfWork(engine, existing), store, OTHER_PDF)
+
+    (blob,) = _blobs(tmp_path)
+    assert blob.read_bytes() == PDF

@@ -140,7 +140,7 @@ expect_output = ["ValueError: too many values to unpack (expected 1)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/ingest.py"
-old = '''    await _remove_quietly(blob_store, recorded.stale_blob_key)'''
+old = '''    await _remove_unless_backing_up(unit_of_work, blob_store, recorded.stale_blob_key)'''
 new = '''    pass'''
 
 [[mutation]]

@@ -16,6 +16,7 @@ from uuid import UUID
 import pytest
 import sqlalchemy as sa
 from tests.records import NOW, make_document
+from tests.support.backup_jobs import add_backup_job, finish_backup_jobs
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import MAX_UPLOAD_BYTES, Pipeline
 
@@ -449,6 +450,138 @@ async def test_하루_넘게_묵은_주인_없는_원본만_치운다(pipeline: 
     assert await blob_exists(pipeline, fresh)
     assert await blob_exists(pipeline, owned)
     assert all(path.exists() for path in outside)
+
+
+# 원본 지우기 미루기(backup-upgrade 명세 "원본 지우기 미루기", 티켓 04) -------------------------
+#
+# `backup` 작업을 넣는 길은 뒤의 티켓이 짓는다. 시험은 작업 행을 직접 넣는다. 작업자는 아직 `backup`
+# 작업을 꺼내지 않으므로(`NON_INDEX_JOB_KINDS`에 없다) 행을 넣은 뒤 `drain`을 돌려도 행은 그대로다.
+
+
+async def test_도는_백업_작업이_있으면_임시_삭제_문서의_원본을_남기고_백업이_끝난_뒤_치운다(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    result = await pipeline.ingest(_docx(), "지움.docx")
+    await drain(pipeline)
+    path = await blob_path_of(pipeline, result.document_id)
+    make_recent(tmp_path, path, run_at=NOW + timedelta(days=RETENTION_DAYS))
+    await pipeline.delete("지움.docx")
+    await add_backup_job(pipeline.engine, JobStatus.RUNNING)
+
+    counts = await run_cleanup_at(pipeline, days_later=RETENTION_DAYS)
+
+    after = await leftovers(pipeline, result.document_id)
+    assert (after.blob_path, after.purged) == (None, True)
+    assert counts.documents_purged == 1
+    assert await blob_exists(pipeline, path)
+    # 문서 행이 이미 경로를 비웠으므로 다시 지우려 하지 않는다. 백업이 끝난 뒤의 정리 작업이 쓴 지
+    # 24시간이 지난 주인 없는 원본으로 치운다.
+    await finish_backup_jobs(pipeline.engine, JobStatus.SUCCEEDED)
+    later = await run_cleanup_at(pipeline, days_later=RETENTION_DAYS + 2)
+    assert later.blobs_removed == 1
+    assert not await blob_exists(pipeline, path)
+
+
+async def test_대기_중인_백업_작업만_있으면_임시_삭제_문서의_원본을_바로_지운다(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    result = await pipeline.ingest(_docx(), "지움.docx")
+    await drain(pipeline)
+    path = await blob_path_of(pipeline, result.document_id)
+    make_recent(tmp_path, path, run_at=NOW + timedelta(days=RETENTION_DAYS))
+    await pipeline.delete("지움.docx")
+    await add_backup_job(pipeline.engine, JobStatus.QUEUED)
+
+    await run_cleanup_at(pipeline, days_later=RETENTION_DAYS)
+
+    assert not await blob_exists(pipeline, path)
+
+
+async def test_도는_백업_작업이_있으면_지운_원천에_딸린_문서의_원본을_남긴다(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    source = await push_source(pipeline, "위키")
+    document_id = await ingest_into(pipeline, source, "가.docx")
+    await drain(pipeline)
+    path = await blob_path_of(pipeline, document_id)
+    make_recent(tmp_path, path, run_at=NOW + timedelta(days=RETENTION_DAYS))
+    await delete_source_and_drain(pipeline, source)
+    await add_backup_job(pipeline.engine, JobStatus.RUNNING)
+
+    counts = await run_cleanup_at(pipeline, days_later=RETENTION_DAYS)
+
+    assert counts.sources_purged == 1
+    assert (
+        await scalar(pipeline, "SELECT count(*) FROM documents WHERE source_id = :id", id=source.id)
+        == 0
+    )
+    assert await blob_exists(pipeline, path)
+    await finish_backup_jobs(pipeline.engine, JobStatus.FAILED)
+    later = await run_cleanup_at(pipeline, days_later=RETENTION_DAYS + 2)
+    assert later.blobs_removed == 1
+    assert not await blob_exists(pipeline, path)
+
+
+async def test_도는_백업_작업이_있으면_주인_없는_원본을_치우지_않는다(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    now = datetime.now(UTC)
+    old = "blobs/00000000-0000-7000-8000-000000000001/00000000-0000-7000-8000-000000000002"
+    write_blob(tmp_path, old, written=now - timedelta(hours=25))
+    await add_backup_job(pipeline.engine, JobStatus.RUNNING)
+
+    during = await run_cleanup_at(pipeline, at=now)
+    await finish_backup_jobs(pipeline.engine, JobStatus.SUCCEEDED)
+    after = await run_cleanup_at(pipeline, at=now)
+
+    assert during.blobs_removed == 0
+    assert after.blobs_removed == 1
+    assert not await blob_exists(pipeline, old)
+
+
+async def test_기한이_지난_도는_백업_작업도_닫힐_때까지_주인_없는_원본을_남긴다(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    now = datetime.now(UTC)
+    old = "blobs/00000000-0000-7000-8000-000000000001/00000000-0000-7000-8000-000000000002"
+    write_blob(tmp_path, old, written=now - timedelta(hours=25))
+    await add_backup_job(pipeline.engine, JobStatus.RUNNING, leased_until=NOW - timedelta(days=1))
+
+    counts = await run_cleanup_at(pipeline, at=now)
+
+    assert counts.blobs_removed == 0
+    assert await blob_exists(pipeline, old)
+
+
+async def test_대기_중인_백업_작업만_있으면_주인_없는_원본을_치운다(
+    pipeline: Pipeline, tmp_path: Path
+) -> None:
+    now = datetime.now(UTC)
+    old = "blobs/00000000-0000-7000-8000-000000000001/00000000-0000-7000-8000-000000000002"
+    write_blob(tmp_path, old, written=now - timedelta(hours=25))
+    await add_backup_job(pipeline.engine, JobStatus.QUEUED)
+
+    counts = await run_cleanup_at(pipeline, at=now)
+
+    assert counts.blobs_removed == 1
+
+
+async def test_도는_백업_중_갱신해서_남은_옛_원본은_백업이_끝난_뒤의_정리_작업이_치운다(
+    pipeline: Pipeline,
+) -> None:
+    first = await pipeline.ingest(_docx("옛"), "규정.docx")
+    old_path = await blob_path_of(pipeline, first.document_id)
+    await add_backup_job(pipeline.engine, JobStatus.RUNNING)
+    await pipeline.ingest(_docx("새"), "규정.docx")
+    new_path = await blob_path_of(pipeline, first.document_id)
+    assert await blob_exists(pipeline, old_path)
+    await finish_backup_jobs(pipeline.engine, JobStatus.SUCCEEDED)
+
+    counts = await run_cleanup_at(pipeline, at=datetime.now(UTC) + timedelta(hours=25))
+
+    assert counts.blobs_removed == 1
+    assert not await blob_exists(pipeline, old_path)
+    assert await blob_exists(pipeline, new_path)
 
 
 def sync_record(source: Source, *, created: datetime, finished: datetime | None) -> SyncRecord:
