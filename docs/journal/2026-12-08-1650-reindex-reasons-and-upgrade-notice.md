@@ -64,6 +64,13 @@ CodeRabbit CLI(`coderabbit-review` 에이전트)는 돌지 못했다. `coderabbi
 - `/security-review`: 발견 없음. 새 SQL이 없고(기존 `list_knowledge_base_reports`를 부를 뿐이다), `e2e/database.ts`는 셸을 거치지 않으며, 새 칸은 기존 두 조회 응답에만 더해져 권한 단계가 그대로이고, `migrate`가 찍는 것은 이름과 까닭 코드뿐이라 원칙 V를 어기지 않는다. 발견이 없어 거짓 양성 걸러내기는 돌리지 않았다.
 - `bug-perf-review`: Critical 0, Major 0, Minor 1. 겨눈 주장 넷(`useEffect`가 무한 갱신하지 않는다, 까닭 규칙이 판 요소 다섯을 덮는다, 진행 응답의 `number`에 경쟁이 없다, `withInstrumentParticle`이 맞다)은 코드를 읽어 맞다고 했다. 함수를 불러 대 본 것은 아니다. 지적 하나는 집계(totals)를 처음부터 읽지 못하면 지식베이스 목록을 읽었어도 "확인 필요" 상자가 서지 않는다는 것이다(`DashboardView.tsx`가 `dashboard === null`에서 먼저 끝난다) → 남긴다. 기존 화면 구조(집계가 있어야 본문을 그린다)를 물려받은 것이고, 읽지 못한 알림은 화면이 따로 보인다. 고치려면 상자를 그 분기 앞으로 옮기고 읽는 중, 읽지 못함 견본과 사진 비교를 다시 만들어야 하는 별도 변경이다. 회고 후보로 넘긴다.
 
+## PR 봇 회차
+
+PR 165에 `dev`를 두 번 합쳤다(티켓 01의 #164, 티켓 03의 #163). 첫 합치기는 글자 충돌이 `tests/test_migrate_command.py` 한 곳이었고 두 쪽의 시험이 서로 다른 시험이라 둘 다 남겼다. 티켓 01의 변이 표(`.scratch/backup-upgrade/probes/backup_volume_mutations.toml`)의 7번이 `main.py`의 `migrate_database(settings)` 바로 다음 줄을 원문으로 잡고 있었는데, 이 티켓이 그 사이에 까닭 한 줄을 찍는 반복문을 넣어 원문이 0번이 되었다(커밋 훅의 변이 표 검사가 잡았다). 원문과 바꿀 글을 새 모양에 맞추고 7번 변이를 돌려 `test_migrate_명령은_백업_폴더가_없어도_성공한다`가 빨강이 되는 것을 확인했다.
+
+- claude-review: 두 헤드 모두 지적 없음.
+- CodeRabbit 첫 회차(헤드 `e899ca8`): Minor 하나. 낱말 분석기만 바뀐 때의 범위 문장("조각의 키워드 토큰만 다시 만듭니다.")이 현재 판 문서의 다시 나누기와 다시 임베딩을 알리지 않는다는 지적이다. 코드를 읽어 사실을 확인했다. `index_document`의 `_replace_chunks`는 살아 있는 판을 모두 `_prepare`로 보내고, `copy_source_of`는 건설 중인 판만 복사 대상으로 삼으므로 현재 판의 문서는 청킹과 임베딩을 다시 한다. 함수를 불러 대 보지는 않았다. 고치지 않는다. 그 문장은 명세 `.scratch/backup-upgrade/spec.md`가 정한 것이고(`[정함]`, 설계 그림도 같다) 바꾸는 것은 승인받은 결정을 바꾸는 일이다. 작업이 살아 있는 판을 모두 대상으로 삼는 것은 ADR 0008 이력 2026-11-10이 정한 기존 동작이라 이 티켓 밖이다. 뒤로 넘긴다(아래 "다음").
+
 ## 잘못 짚은 것
 
 - 화면의 `format/dashboard.ts`에 처음에 `Object.keys(...) as readonly ReindexReason[]`를 썼다. 타입 단언이라 원칙 II에 걸려 직접 적은 차례 배열로 바꿨다. 린트가 잡기 전에 스스로 알아챘다.
@@ -71,3 +78,32 @@ CodeRabbit CLI(`coderabbit-review` 에이전트)는 돌지 못했다. `coderabbi
 - `rebuildingText`를 더하며 색인 칸의 `buildingText`와 같은 줄(`building.indexed + building.failed`)을 한 번 더 썼다. 기존 변이 표(`.scratch/admin/probes/dashboard_mutations.toml`)의 "처리한 문서에서 실패한 문서를 뺀다"가 그 줄의 원문이 정확히 한 번이어야 한다고 보아 첫 커밋 시도를 막았다. 표준 축이 지적한 중복과 같은 자리라서 `processedDocuments` 함수 하나로 묶고, 표의 원문을 그 함수의 반환 줄로 옮겼다.
 - 셀프 리뷰 반영에서 진행 막대의 이름을 "<이름> 재색인 진행"으로 바꾸고 "모양은 바뀌지 않는다"며 사진 비교를 다시 돌리지 않았다. 이름은 막대 위에 보이는 글자였고, PR을 푸시하자 CI의 `visual`이 `building` 견본 두 폭(1280, 320)에서 약 680픽셀 차이로 빨강이 되었다(`verify`도 따라 빨강). 화면 글자를 건드린 변경은 사진 비교를 돌려야 한다. 이름을 되돌려 정답 사진과 같아졌고 `pnpm -C web run visual:admin -g organisms-dashboardview`로 확인했다(첫 실행에서 `read-failed` 둘이 시간 초과와 브라우저 종료로 빨강이었고 그 둘만 다시 돌려 통과했다).
 - 디자인 토큰 검사(견본 시험)가 `pt-0.5`와 임의값 클래스를 거절했다. 린트로는 안 잡히고 견본 시험에서만 걸린다.
+
+## 회고
+
+후보 아홉. 판정은 승인 2(둘 다 열린 항목에 회차를 더했다), 일지에만 남김 2(받아들여 닫은 종류의 새 사례), 기각 5, 넘김 0이다. 만료 1(`run-checks-ignores-args`, 2026-11-24 승인이라 14일을 넘겼다. `origin/dev` 기준으로 한 번 더 돌려도 같았다).
+
+승인.
+1. 거절된 쓰기의 실패 알림이 되살아난다 → `write-failure-alert-outlives-action` 3회차. 사건: 첫 커밋(`8614689`)의 `DashboardAttention`이 실패 알림을 그 지식베이스의 경고 줄이 서 있을 때만 보이게 가렸고 훅은 실패를 계속 들고 있어서, 같은 지식베이스가 진행 줄을 거쳐 다시 경고 줄이 되면 누르지 않은 옛 실패가 되살아났다. PR 직전 리뷰가 잡았고 `76d2270`이 상태를 들고 있는 쪽(`useReindexAction`)에서 지우게 고쳤다. 항목의 2회차 사건(문서 화면)과 같은 꼴이다. 층: 판단 기준이라 검사로 옮길 길이 없고, 더하는 것이라 다섯 번째까지 항목에서 센다. 되돌림: 항목 파일 한 줄.
+2. 변이 표 검사가 긴 검사 뒤에야 실패를 알린다 → `precommit-mutations-after-tests` 10회차(이미 5회차를 넘어 chore 배치 조건이다). 사건: 티켓 01이 병합한 변이 표 7번이 `main.py`의 한 토막을 원문으로 잡고 있었는데 이 브랜치의 `migrate` 변경이 그 토막을 깨, 합치기 커밋에서 `parallel-checks`가 955.7초를 다 돈 뒤에야 `mutation tables`가 막았다. 앞서 `format/dashboard.ts`의 한 줄 중복으로 첫 커밋 시도도 같은 훅이 막았다.
+
+일지에만 남김(받아들여 닫은 종류의 새 사례라 항목을 잇지 않는다).
+3. 시간 제한이 있는 서버 시험이 다른 세션의 pytest와 겹친 부하에서 `ReadTimeout`으로 빨갰다(`test_admin_document_overall_status.py`의 한 시험, 홀로 돌리면 통과). 한 번은 전체 pytest가 4200초 제한을 넘겼다. `load-readtimeout-flake`와 `load-sensitive-time-tests`가 닫은 종류다. 열린 `concurrent-checks-exhaust-memory`는 메모리가 바닥나 프로세스를 못 띄운 쪽만 세는데 이번에는 그 오류가 없어 회차를 더하지 않았다.
+4. 시간에 기대는 e2e 장면(대기·수집 중 5초 기다림)이 부하에서 두 번 흔들렸고 다시 돌려 통과했다. 같은 종류다.
+
+기각.
+5. 화면 글자를 건드리고 사진 비교를 돌리지 않았다 → CI의 `visual`이 그 자리에서 알렸다(이미 있는 검사).
+6. 집계를 처음부터 읽지 못하면 확인 필요 상자가 서지 않는다 → 하네스가 아니라 제품의 한계라 환경 개선 후보가 아니다. 아래 "다음"에 남겼다.
+7. CodeRabbit이 범위 문장과 작업의 실제 범위가 다르다고 짚었다 → 환경이 아니라 명세 결정이다. 아래 "다음"에 넘겼다.
+8. 다른 세션의 pytest가 끝나길 기다렸다 커밋하는 임시 스크립트를 두 번 썼다 → 사건 없이 떠올린 도구이고, 부하 종류는 이미 닫혀 있다.
+9. 푸시 직전 `dev`가 앞서 합치기를 두 번 했다 → `merge.md`와 푸시 훅이 이미 그 길을 알렸고 그대로 따랐다.
+
+## 다음
+
+- 이 일(티켓 02)은 PR 165로 올라가 있다. 검사는 모두 초록이고(헤드 `e899ca8`), 이 일지를 푸시하면 한 번 더 돈다. 병합은 이 세션이 `merge.md` "워크트리에서 병합할 때"대로 한다. 병합한 뒤에도 주 체크아웃은 갱신하지 않는다. 지금 주 체크아웃(`C:/project/rag-engine`)은 `dev`의 `3749992`(티켓 03 병합분)다.
+- 열리는 티켓: 04(도는 백업이 있으면 원본 지우기 미루기)와 05(백업 폴더와 끊긴 백업 닫기)는 01만 기다렸고 01은 병합됐으니 지금 열려 있다. 둘은 나란히 돌 수 있다. 12(백업 경고)는 02와 10을 기다리는데 02가 끝났으니 10만 남았다. 15는 07을 기다린다.
+- 뒤로 넘긴 일(CodeRabbit 첫 회차의 Minor): 낱말 분석기만 바뀐 재색인에서 작업이 현재 판의 문서도 다시 나누고 다시 임베딩한다(`_replace_chunks`가 살아 있는 판을 모두 대상으로 삼고 복사는 건설 중인 판만 한다). 그런데 화면의 범위 문장은 키워드 토큰만 다시 만든다고 알린다. 고치는 길은 둘이다. 같은 내용 해시와 같은 설정이면 현재 판을 다시 쓰지 않게 작업을 고치거나, 명세의 범위 문장을 바꾼다. 둘 다 승인받은 결정(ADR 0008 이력 2026-11-10, 명세의 `[정함]`)을 바꾸므로 사용자가 정한다. 받는 티켓이 아직 없어 사용자에게 한 번 물어 티켓으로 만든다.
+- 남긴 것: 집계를 처음부터 읽지 못하면 지식베이스 목록을 읽었어도 확인 필요 상자가 서지 않는다(`DashboardView.tsx`가 집계가 없으면 먼저 끝난다. 고치려면 상자를 그 분기 앞으로 옮기고 견본과 사진 비교를 다시 만든다). 제품의 한계라 회고 항목이 아니고, 상자를 다루는 다음 변경이 맡는다.
+- 회고가 센 것: 위 "회고"의 승인 둘(`write-failure-alert-outlives-action` 3회차, `precommit-mutations-after-tests` 10회차).
+- 나란히 도는 `glossary-release-number-names` 워크트리가 `entities.py`, `admin_knowledge_bases.py`, `admin_knowledge_base_models.py`, `tests/server/test_admin_knowledge_bases.py`, `tests/support/round_trip.py`, `tests/test_migrate_command.py`를 같이 고친다. 나중에 병합하는 쪽이 글자 충돌을 푼다. `openapi.json`과 `web/packages/api-client/src/generated/openapi.ts`는 손으로 합치지 않고 다시 낸다.
+- `main.py`의 `_migrate`를 만지는 티켓은 `.scratch/backup-upgrade/probes/backup_volume_mutations.toml`의 7번 변이 원문(`def run` 다음의 `migrate_database` 줄과 그다음 반복문)을 같이 본다.
