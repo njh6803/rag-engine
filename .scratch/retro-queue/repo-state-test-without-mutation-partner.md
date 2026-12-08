@@ -1,6 +1,6 @@
 # repo-state-test-without-mutation-partner: 저장소 상태를 재는 시험을 위반을 잡는 짝 없이 써서 셀프 리뷰가 Major로 잡았다
 
-**상태:** 열림
+**상태:** 만료 2026-12-08
 **어디로:** `tools/check_instructions.py`에 검사 하나(같은 시험 파일에 `test_이_저장소의_`로 시작하는 함수가 있으면 위반을 잡는다는 이름이 든 함수도 있는지 본다. `.claude/rules/tests.md`의 저장소 상태 시험 규칙을 기계가 판정하게 한다)
 **승인:** 자체 승인 2026-11-20, 2회차(구현 때 실리는 규칙을 어겨 리뷰가 잡은 사건이라 회차를 센다. 더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-20-1455-release-image-04-install-guide-walks-operator.md, 2026-11-23-1422-ci-pytest-parallel.md(2회차), ADR 불필요
 
