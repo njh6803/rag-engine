@@ -185,3 +185,12 @@
 - **일지의 pytest 결과**. 손으로 띄운 실행을 멈추고 커밋의 검사 러너 결과로 갈음한다고 위 검증 절을 고쳤다. 결과는 아래 "커밋"에 적는다.
 
 고치며 새로 쓴 사실 문장(PR 봇 리뷰가 볼 것): 명세 "백업 경고"의 "같은 이름의 예약은 앞의 예약을 지운 뒤에야 만들 수 있고 이름의 시각은 백업을 시작한 때라, 서버의 시계가 뒤로 가지 않는 한 지운 예약이 남긴 다 된 백업은 그 뒤에 같은 이름으로 만든 예약의 실패 기록보다 앞에 놓여 그 경고를 가리지 않는다"와 그 줄임인 티켓 12의 문장이다.
+
+## 커밋
+
+커밋 전에 `git branch --show-current`(`docs/backup-upgrade-tickets`)와 `uv run python tools/sibling_overlap.py`를 다시 쳤다. 번호 겹침은 없었고, 그사이 PR 161이 `origin/dev`(`9772935`)에 병합되어 ADR 0028을 함께 고쳤다고 알렸다.
+
+- **첫 시도는 실패했다.** 프로브 파일 열 개(`run.py` 셋, `model_pattern.py`, 출력 여섯)의 작업 트리 사본이 CRLF 줄 끝이라 pre-commit의 `check-line-separators`와 검사 러너의 pytest(`tests/tools/test_check_line_separators.py`의 저장소 상태 시험 하나)가 빨갰다. 나머지 시험은 6584개가 통과했다. `git add`는 색인에 LF로 올렸지만 그 검사는 작업 트리를 읽는다. 다시 돌린 프로브의 출력과 옮긴 스크립트가 Windows에서 CRLF로 저장된 것이다. 줄 끝의 CR 문자만 지워 LF로 되돌렸다. 줄 수는 그대로라 명세와 README가 드는 출력의 행 번호는 바뀌지 않는다.
+- **인용 대조 경고 열다섯 가운데 일곱을 고쳤다.** 프로브 README 넷의 여섯 곳은 따옴표를 떼고 풀어 적었다(명세를 줄여 옮긴 말, 검토가 던진 물음, PR 160의 CodeRabbit 답글을 옮긴 말이었다). 일지 160행의 인용은 명세의 괄호를 빠뜨려 원문대로 고쳤다. 남긴 여덟은 원문과 다른 인용이 아니라고 판정했다. 일지 117·119·173·179행의 다섯은 그때의 명세(커밋 `a5c67ab`)나 고치기 전 티켓의 글, 서브에이전트의 보고, 이 세션이 고치기 전에 쓴 명세 문장을 옮긴 기록이다. 티켓 02의 둘은 `migrate`가 찍는 글을 이름과 까닭을 채워 보인 예이고, 명세 465행은 좋은 시험이 무엇을 보는지 든 예다.
+- **다시 친 커밋 `14dc62e`는 통과했다.** 검사 러너의 pytest는 프로브의 `.py`가 실려 전체가 돌았고 Passed, 1072.2초였다. 같은 러너의 `pyright`, `pyright-linux`, `lint-imports`, `check-type-escapes`, `check-instructions`, `run-hooks`, `check-ticket`, `check-notes`, `zizmor`와 그 밖의 pre-commit 훅(ruff check, ruff format, line separators, markdown tables, mutation tables, commit message)이 Passed였다. Skipped는 헌법 버전 검사 하나이고, 헌법 파일을 고치지 않아 볼 파일이 없었다.
+- **`origin/dev`를 합쳤다.** `git merge origin/dev`가 ADR 0028에서 충돌했다. 두 쪽 모두 이력 끝에 2026-12-08 항목을 더한 것이라 둘 다 남기고, 먼저 병합된 PR 161의 항목을 앞에 두었다. `uv run python tools/check_adr_pointers.py`는 출력 없이 통과했다. 병합 커밋 `97a54b7`은 문서만 바뀌어 러너가 pytest를 문서 시험 여섯으로 좁혔고 Passed, 105.6초였으며 나머지 검사도 Passed였다.
