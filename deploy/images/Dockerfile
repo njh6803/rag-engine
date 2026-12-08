@@ -15,11 +15,17 @@
 #
 # 바탕 이미지는 2026-11-19 에 받은 태그의 digest 다(docker buildx imagetools inspect <태그> --format
 # '{{json .Manifest.Digest}}'). 차례로 python:3.12-slim, ghcr.io/astral-sh/uv:0.10.8. 올릴 때는 digest 를
-# 새로 받아 바꾼다.
+# 새로 받아 바꾼다. 셋째 POSTGRES_IMAGE 는 그날 받은 것이 아니라 단독 compose 의 postgres 서비스가 고정한
+# digest 와 같은 값이다(아래 주석).
 ARG PYTHON_IMAGE=python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.10.8@sha256:88234bc9e09c2b2f6d176a3daf411419eb0370d450a08129257410de9cfafd2a
+# 백업 도구(pg_dump, pg_restore, psql)를 옮겨 오는 데이터베이스 이미지다. deploy/standalone/compose.yaml 의 postgres
+# 서비스가 고정한 digest 와 같아야 한다. 도구의 버전이 서버의 버전과 다르면 pg_dump 가 뜨기를 거절하기 때문이다(ADR 0028).
+# 둘이 같은지는 저장소 상태 시험(tests/tools/test_postgres_image_digest.py)이 본다.
+ARG POSTGRES_IMAGE=pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
 
 FROM ${UV_IMAGE} AS uv
+FROM ${POSTGRES_IMAGE} AS pg
 
 # ------------------------------ 가상 환경 ------------------------------
 FROM ${PYTHON_IMAGE} AS build
@@ -57,12 +63,35 @@ FROM ${PYTHON_IMAGE} AS runtime
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini \
  && rm -rf /var/lib/apt/lists/*
-# 컨테이너는 root 가 아닌 사용자로 돈다(tech.md). uid·gid 10001 의 rag 사용자이고 쓰는 자리는 파일 저장소(/data)
-# 하나다.
+# 컨테이너는 root 가 아닌 사용자로 돈다(tech.md). uid·gid 10001 의 rag 사용자이고 쓰는 자리는 파일 저장소(/data)와
+# 백업 볼륨(/backups) 둘이다. 새 볼륨은 0:0 755 로 붙어 쓰기가 막히므로 두 폴더를 미리 이 사용자의 것으로 만들어
+# 둔다(backup-upgrade 프로브 standalone-bundle).
 RUN groupadd --gid 10001 rag \
  && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin rag \
- && mkdir -p /data \
- && chown 10001:10001 /data
+ && mkdir -p /data /backups \
+ && chown 10001:10001 /data /backups
+# 데이터베이스를 파일로 떠내고 푸는 도구 셋과 그것이 기대는 라이브러리를 데이터베이스 이미지에서 파일로 옮긴다
+# (backup-upgrade 명세 "이미지와 단독 compose"). 실행 파일은 /usr/bin 의 링크(펄 스크립트 pg_wrapper 로 가는 것)가
+# 아니라 /usr/lib/postgresql/18/bin 의 것이다. 라이브러리는 이 이미지에 없는 열 개이고, 로더가 찾는 이름으로 적는다
+# (COPY 가 링크를 따라가 진짜 파일의 내용을 그 이름으로 둔다). 목록은 프로브 standalone-bundle 이 ldd 로 다시 세어
+# 맞춘 것이고 x86_64 경로다. 그래서 이 이미지는 대상 플랫폼이 linux/amd64 일 때만 지어진다(다른 구조에서는 아래 COPY 가 실패한다).
+COPY --from=pg \
+    /usr/lib/postgresql/18/bin/pg_dump \
+    /usr/lib/postgresql/18/bin/pg_restore \
+    /usr/lib/postgresql/18/bin/psql \
+    /usr/local/bin/
+COPY --from=pg \
+    /usr/lib/x86_64-linux-gnu/libpq.so.5 \
+    /usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2 \
+    /usr/lib/x86_64-linux-gnu/libkrb5.so.3 \
+    /usr/lib/x86_64-linux-gnu/libk5crypto.so.3 \
+    /usr/lib/x86_64-linux-gnu/libkrb5support.so.0 \
+    /usr/lib/x86_64-linux-gnu/libcom_err.so.2 \
+    /usr/lib/x86_64-linux-gnu/libkeyutils.so.1 \
+    /usr/lib/x86_64-linux-gnu/libldap.so.2 \
+    /usr/lib/x86_64-linux-gnu/liblber.so.2 \
+    /usr/lib/x86_64-linux-gnu/libsasl2.so.2 \
+    /usr/lib/x86_64-linux-gnu/
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1

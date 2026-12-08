@@ -63,7 +63,7 @@ openssl rand -hex 24
 
 두 칸이 비어 있으면 컨테이너를 하나도 띄우지 않고 무엇이 없는지 적은 문구로 멈춥니다. `RAG_ENGINE_NAMESPACE`와 `RAG_ENGINE_VERSION`은 묶음을 만든 릴리스의 값이 이미 적혀 있으므로 고치지 않습니다. 번호는 업그레이드할 때만 바꿉니다(14절).
 
-서버 설정(`RAG_`로 시작하는 환경 변수)을 바꾸려면 compose를 고치지 않고 `.env`에 줄을 더합니다. 서버, 작업자, 마이그레이션 컨테이너가 `.env`를 통째로 받습니다. 다만 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_DEFAULT_EMBEDDING_URL`, `RAG_SOURCES_DIR`은 compose가 정하므로 `.env`에 적어도 compose의 값이 이깁니다. 서버 폴더를 바꾸려면 `RAG_SOURCES_DIR`이 아니라 `RAG_ENGINE_SOURCES_DIR`을 적습니다(6절).
+서버 설정(`RAG_`로 시작하는 환경 변수)을 바꾸려면 compose를 고치지 않고 `.env`에 줄을 더합니다. 서버, 작업자, 마이그레이션 컨테이너가 `.env`를 통째로 받습니다. 다만 `RAG_BACKUP_DIR`, `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_DEFAULT_EMBEDDING_URL`, `RAG_SOURCES_DIR`은 compose가 정하므로 `.env`에 적어도 compose의 값이 이깁니다. 서버 폴더를 바꾸려면 `RAG_SOURCES_DIR`이 아니라 `RAG_ENGINE_SOURCES_DIR`을 적습니다(6절).
 
 올리는 파일의 크기 상한(`RAG_MAX_UPLOAD_MB`, 기본 100)을 올리는 설치는 `.env`의 `RAG_ENGINE_SERVER_TMP_SIZE`도 함께 올립니다. 서버는 1MiB를 넘는 파일을 받는 동안 임시 파일을 `/tmp`에 두는데, 그 자리의 크기가 기본 1GiB로 막혀 있기 때문입니다. 이 자리는 메모리에 잡히므로 올린 만큼 서버 메모리를 더 씁니다. 관리자 페이지 컨테이너도 같은 값을 읽습니다(15절의 "큰 파일을 올릴 때의 메모리"). `.env.example`에 주석 처리한 예시 줄이 있습니다. compose 파일을 고쳐서 올리지 마십시오. 업그레이드 때 새 `compose.yaml`로 바꾸면 그 고침이 사라집니다.
 
