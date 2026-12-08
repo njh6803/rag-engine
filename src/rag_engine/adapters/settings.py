@@ -10,6 +10,7 @@
 메시지만 찍는다.
 """
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -111,6 +112,12 @@ class Settings(BaseSettings):
     login_idle_minutes: int = Field(default=30, ge=5, le=1440)
     login_total_minutes: int = Field(default=480, ge=5, le=43200)
 
+    # 데이터베이스 도구(`pg_dump`, `pg_restore`, `psql`)를 띄우는 명령 앞에 붙일 낱말들의 JSON 목록.
+    # 개발과 시험에서만 쓴다. 운영에서는 비어 있어 도구를 바로 띄운다. 설치 안내에 적지 않고 단독
+    # compose도 주지 않는다(backup-upgrade 명세 "설정"). 기본의 JSON 해석을 끄고(`NoDecode`) 잘못된
+    # 값의 메시지가 입력을 싣지 않게 직접 읽는다.
+    pg_tools_prefix: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     @field_validator("login_idle_minutes")
     @classmethod
     def _require_idle_longer_than_token(cls, idle: int, info: ValidationInfo) -> int:
@@ -126,6 +133,19 @@ class Settings(BaseSettings):
         if idle is not None and total < idle:
             raise ValueError("총 시간은 쉬는 시간 이상이어야 한다")
         return total
+
+    @field_validator("pg_tools_prefix", mode="before")
+    @classmethod
+    def _read_pg_tools_prefix(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        if not value.strip():
+            return []
+        try:
+            return json.loads(value)
+        except ValueError:
+            # 입력 값을 메시지에 싣지 않는다(원칙 V. `load_settings`가 칸 이름과 종류만 싣는다).
+            raise ValueError("JSON 목록이 아니다. 낱말의 JSON 목록을 적어야 한다") from None
 
     @field_validator("allowed_hosts", mode="before")
     @classmethod

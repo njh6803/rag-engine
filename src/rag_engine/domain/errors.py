@@ -224,6 +224,23 @@ class ConfigurationError(Exception):
     아니라서 오류 코드를 드는 `RagEngineError` 밖에 둔다."""
 
 
+class DatabaseToolError(Exception):
+    """데이터베이스 도구(`pg_dump`, `pg_restore`, `psql`)가 실패했다. `DatabaseTools`가 올린다.
+    도구의 이름과 종료 코드만 든다. 도구가 표준 오류에 낸 글에는 접속 주소와 문서의 내용이 들 수
+    있어 싣지 않는다(원칙 V, backup-upgrade 명세 "오류 코드와 로그"). `exit_code`가 `None`이면
+    도구를 띄우지 못한 것이다. 오류 코드를 드는 `RagEngineError` 밖에 둔다. 응답으로 바꾸는 일은
+    부르는 쪽이 한다."""
+
+    def __init__(self, tool: str, exit_code: int | None) -> None:
+        if exit_code is None:
+            message = f"{tool}를 띄우지 못했다"
+        else:
+            message = f"{tool}가 종료 코드 {exit_code}로 끝났다"
+        super().__init__(message)
+        self.tool = tool
+        self.exit_code = exit_code
+
+
 class InvalidScheduleError(ValueError):
     """일정 표현식을 받지 않는다. 칸 수가 다섯이 아니거나 값이 틀리거나 오지 않는 날짜다.
     `ScheduleCalculator`가 올린다. 메시지는 이 저장소가 쓴 글만 담고 라이브러리의 예외 글은 옮기지
