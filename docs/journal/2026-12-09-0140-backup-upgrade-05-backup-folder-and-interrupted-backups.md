@@ -1,0 +1,66 @@
+# backup-upgrade 05: 백업 폴더와 끊긴 백업 닫기 · 2026-12-09
+
+`backup-upgrade` 티켓 묶음의 다섯째 티켓(`.scratch/backup-upgrade/issues/05-backup-folder-and-interrupted-backups.md`)을 `/implement`로 구현한 세션의 기록이다(Sonnet 5.5 / high). 브랜치는 `feature/05-backup-folder-and-interrupted-backups`이고 작업은 같은 이름의 워크트리에서 했다. 일이 일어난 차례대로 절을 덧붙인다.
+
+## 한 것
+
+- **도메인(`domain/backups.py`).** 백업 이름과 줄기(`BackupStem`, 정규식은 이름 전체가 맞아야 하고 끝의 줄바꿈도 거절), 폴더에서 훑은 한 항목(`BackupEntry`), 머리 정보(`BackupHeader`)와 실패 기록(`BackupFailureRecord`)의 JSON 꼴, 작업의 옵션 칸(`BackupJobOptions`: `trigger`, `schedule_id`, `stem`, 멈춤 표시 `close_stopped`, 기록을 쓰지 못했다는 표시 `record_unwritten`)을 둔다. 실패 코드 `interrupted`를 `ErrorCode`와 작업 실패 코드 모음에 더했다.
+- **포트(`domain/ports.py`).** `BackupFolder`(훑기, 줄기가 쓰였는지, `.partial` 지우기, 머리 정보 읽기, 실패 기록 읽기와 놓기), `JobQueue`에 `claim_expired_backup`, `has_running_backup`, `update_options`와 `finish`의 `options=`, `BackupScheduleStore.name_of`를 더했다.
+- **어댑터.** `adapters/backup_folder.py`의 `LocalBackupFolder`는 세 꼴의 보통 파일만 보고 링크와 폴더와 다른 이름은 건드리지 않는다. 실패 기록은 임시 파일에 다 쓴 뒤 하드 링크로 최종 이름에 걸고(이미 있으면 먼저 놓인 기록의 코드를 돌려준다) 모드는 600이다. 머리 정보는 파일의 앞 65536바이트에서 첫 멤버의 로컬 헤더를 직접 읽는다. `adapters/postgres/job_queue.py`의 일반 꺼내기는 기한이 지난 도는 `backup` 작업을 제외한다.
+- **유스케이스(`app/close_interrupted_backups.py`).** 닫는 차례 넷, 줄기가 빈 작업의 줄기 짓기, 멈춤과 멈춤 표시, 기록을 못 놓는 때의 표시, 작업 행 없이 남은 `.partial` 치우기(폴더를 먼저 훑고 작업 행은 뒤에 본다). 작업 행은 늘 맨 끝에 닫는다.
+- **잇는 자리.** `adapters/backup_closing.py`의 `close_and_log`가 닫기를 부르고 한 일마다 로그 한 줄(`backup_closed`)을 남기며 `Exception`까지는 밖으로 내지 않는다(작업 취소인 `CancelledError`는 `BaseException`이라 그대로 올라가게 둔다). 작업자는 일정 확인(`worker/schedule_loop.py`)에서, 서버는 대시보드 경로(`server/admin_dashboard_api.py`)에서 부른다.
+- **계약 파일.** `openapi.json`과 화면의 API 코드에 `last_error_code` 값 `interrupted`가 하나 늘었다.
+
+## 확인한 것(티켓이 어림이라 한 것)
+
+- 보통 파일을 지우는 호출이 폴더나 링크에서는 "이미 없다"가 아닌 오류로 실패할 것이라는 어림은 개발 PC(Windows)에서 확인했다. 구현이 `lstat`으로 먼저 보고 보통 파일이 아니면 `BackupFolderError`를 내므로 운영체제와 무관하게 같다. 리눅스(CI)에서도 같은 시험이 돈다.
+
+## 변이로 빨강 보기
+
+시험을 구현과 같은 흐름에서 쓰다 보니, 시험이 정말 그 동작을 지키는지 코드를 일부러 깨뜨려 빨강을 본다. 표는 `.scratch/backup-upgrade/probes/backup_closing_mutations.toml`이고 변이 아홉이 모두 기대대로 빨개졌다(`PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_closing_mutations.toml`, 마지막 줄 `변이 9 모두 기대대로`). 앞의 다섯은 첫 구현 때, 뒤의 넷은 셀프 리뷰로 고친 곳에 더했다.
+
+첫 커밋 시도에서 pre-commit의 변이 표 검사(`tools/mutate.py --staged`)가 막았다. 이유는 둘이었다. 내 표에 변이마다 `expect_output`(그 단언이 빨개질 때만 찍히는 문구)이 없었고, 앞 기능(core)의 표 `first_round_trip_adapter_mutations.toml` 두 변이의 원문이 내가 고친 꺼내기 질의와 맞지 않았다(원문이 0번, 2번). 내 표에 문구를 더하고, core 표의 두 원문은 뜻을 그대로 두고 새 질의 모양에 맞게 고쳤다. 고친 뒤 core 표 변이 21개도 모두 기대대로 빨갛다.
+
+1. 일반 꺼내기가 기한이 지난 `backup` 작업을 다시 꺼낸다.
+2. 작업 행을 먼저 보고 폴더를 뒤에 훑는다.
+3. 머리 정보의 `job_id`를 보지 않는다.
+4. 멈춤 표시가 있어도 또 멈춘다.
+5. 실패 기록의 모드가 600이 아니다.
+6. 너무 깊게 겹친 JSON의 `RecursionError`를 읽을 수 없는 파일로 바꾸지 않는다.
+7. 실패 기록을 크기 상한 없이 통째로 읽는다.
+8. 작업의 오류 코드 칸에 들어갈 수 없는 코드도 그대로 적는다.
+9. 이름이 꼬리 꼴에 맞지 않는 예약의 작업을 `internal_error`로 닫지 않는다.
+
+## 셀프 리뷰(`/code-review`, 표준 축과 명세 축)
+
+고친 것(모두 시험을 먼저 쓰고 빨강을 본 뒤 고쳤다):
+
+- **깊게 겹친 JSON.** 사람이 둔 `.failed.json`이나 머리 정보가 수천 겹이면 `json.loads`가 `RecursionError`를 내서 닫기 전체가 죽었다. `domain/backups.py`의 `_load_object`가 이를 `ValueError`로 바꿔 "읽을 수 없는 파일"로 다룬다.
+- **너무 큰 실패 기록.** 실패 기록을 통째로 읽던 것을 64 KiB까지만 읽고, 넘으면 `internal_error` 기록으로 본다(`_MAX_RECORD_BYTES`).
+- **작업 코드가 아닌 코드.** 기록에 적힌 코드가 `JOB_ERROR_CODES`에 없으면(예: `document_not_found`) 작업 행의 오류 코드 칸에 그대로 적지 않고 `internal_error`로 닫는다.
+- **꼬리 꼴이 맞지 않는 예약 이름.** 줄기를 지을 때 `ValueError`를 잡아 그 작업을 파일을 건드리지 않고 `internal_error`로 닫는다.
+- **`close_and_log`의 예외 범위.** `TransientFailure`는 오류 코드와 함께 경고 한 줄, 그 밖의 `Exception`은 오류 한 줄로 남기고, `CancelledError`는 삼키지 않는다는 시험 둘을 더했다. 독스트링도 이 범위로 고쳤다.
+- **화면의 실패 문구.** `web/apps/admin/api/failure/messages.ts`에 `interrupted` 문구를 더했다. 처음에는 `echo $?`가 마지막 명령의 종료 코드를 덮어 웹 검증이 통과한 줄 알았는데, 로그를 읽어 보니 `messages.test.ts`가 실패하고 있었다. 문구를 더한 뒤 다시 돌려 시험 1411개와 tsconfig 검사까지 초록을 로그에서 확인했다.
+
+남긴 것과 이유:
+
+- **리눅스에서 "폴더에 `unlink`" 오류를 재지 않았다.** Windows에서는 `PermissionError`(errno 13)로 실패함을 쟀고 구현은 `lstat`으로 먼저 보므로 운영체제와 무관하지만, 리눅스 실측은 CI가 돌릴 때까지 없다. 티켓 `## Comments`에 적어 두었다.
+- **형제 티켓이 쓸 자리.** 06, 08, 09, 12가 `BackupFolder`와 `close_interrupted_backups`를 부른다. 이 티켓은 `NON_INDEX_JOB_KINDS`에 `BACKUP`을 더하지 않는다(티켓 09 몫). 그래서 `claim` 제외 시험은 `_NON_INDEX_KINDS`를 monkeypatch한다.
+
+PR 직전 리뷰에 밀 주장(이번 세션이 새로 쓴 사실 문장):
+
+1. 닫는 차례는 작업 행을 맨 끝에 닫는다(`.partial` 지우기, 기록 확인, 기록 놓기를 먼저 하고 행을 맨 마지막에 닫는다).
+2. 남은 `.partial`을 치울 때는 폴더를 먼저 훑고 작업 행을 뒤에 본다.
+3. `close_and_log`는 `Exception`까지만 삼키고 `CancelledError`는 그대로 올린다.
+4. 일반 꺼내기는 기한이 지난 `backup` 작업을 제외한다.
+5. 실패 기록은 이미 있으면 먼저 놓인 쪽이 이기고, 모드는 600이다.
+
+## 다시 돌린 명령과 결과
+
+- `uv run ruff check --fix .`, `uv run ruff format .`: 통과.
+- `uv run pyright`: 통과(0 오류).
+- `uv run lint-imports`: 통과.
+- `uv run python tools/check_type_escapes.py`: 통과.
+- 새로 더한 시험(연결 시험, 깊은 JSON, 이상한 입력) 12개: 통과. 변이 표 `--check`와 변이 9개: 모두 기대대로.
+- `pnpm -C web verify`: 로그에서 시험 파일 49개와 시험 1411개 통과, `check-tsconfig`까지 끝났음을 확인.
+- 전체 `tools/run_checks.py`와 `uv run pytest` 전체: 커밋이 부르는 pre-commit 결과로 갈음한다(커밋 뒤에 이 절에 적는다).

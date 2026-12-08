@@ -11,8 +11,10 @@ expect_output = ['''At index 0 diff: None != (''']
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''                    sa.and_(jobs.c.status == JobStatus.RUNNING.value, jobs.c.leased_until <= now),'''
-new = '''                    sa.and_(jobs.c.status == JobStatus.RUNNING.value, sa.false()),'''
+old = '''                        jobs.c.leased_until <= now,
+'''
+new = '''                        sa.false(),
+'''
 
 [[mutation]]
 name = "꺼낼 때 시도 횟수를 올리지 않는다"
@@ -22,8 +24,10 @@ expect_output = ['''At index 1 diff: 0 != 1''']
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''                attempts=jobs.c.attempts + 1,'''
-new = '''                attempts=jobs.c.attempts,'''
+old = '''                attempts=jobs.c.attempts + 1,
+                raised_generation=None,'''
+new = '''                attempts=jobs.c.attempts,
+                raised_generation=None,'''
 
 [[mutation]]
 name = "꺼낼 때 올린 세대를 비우지 않는다"

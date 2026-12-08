@@ -7,6 +7,8 @@ ADR 0014). 계약 파일을 내보내는 쪽(`server.contract`)은 미들웨어 
 
 import asyncio
 import logging
+import os
+import socket
 from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -22,6 +24,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import BaseRoute
 from starlette.types import ASGIApp
 
+from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobStore
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.index_elements import compute_index_elements
@@ -38,6 +41,7 @@ from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
+from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps, settle_timing_writes
@@ -321,7 +325,16 @@ def assemble_app(
     admin_document_router = build_admin_document_router(
         unit_of_work, blob_store, registry, max_upload_bytes
     )
-    admin_dashboard_router = build_admin_dashboard_router(unit_of_work, timing_store, login_clock)
+    admin_dashboard_router = build_admin_dashboard_router(
+        unit_of_work,
+        timing_store,
+        login_clock,
+        BackupClosingDeps(
+            LocalBackupFolder(settings.backup_dir),
+            f"{socket.gethostname()}-{os.getpid()}",
+            float(settings.job_lease_seconds),
+        ),
+    )
     app.include_router(admin_query_router, dependencies=guard)
     admin_search_router = build_admin_search_router(
         search_deps, default_top_k=settings.search_default_top_k
