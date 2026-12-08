@@ -1,0 +1,13 @@
+platform=Windows python=3.12.10
+1. 열린 .partial 을 지우기: PermissionError errno=13 winerror=32
+1b. 그 뒤 만드는 쪽의 이름 바꾸기: ok
+1c. 남은 파일: ['s.backup']
+2a. 이름 바꾸기 먼저: ok
+2b. 그 뒤 .partial 지우기: FileNotFoundError errno=2 winerror=2
+2c. 지우기 먼저: ok
+2d. 그 뒤 이름 바꾸기: FileNotFoundError errno=2 winerror=2
+3a. 첫째 기록 os.link: ok
+3b. 둘째 기록 os.link(이미 있다): FileExistsError errno=17 winerror=183
+3c. 남은 기록: {"code":"interrupted"}
+3d. 둘째 기록 open(x): FileExistsError errno=17 winerror=None
+3e. 남은 파일: ['s.failed.json', 's.failed.json.tmp-1', 's.failed.json.tmp-2']

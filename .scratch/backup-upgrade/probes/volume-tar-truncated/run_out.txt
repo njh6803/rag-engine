@@ -1,0 +1,38 @@
+image=pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+== 1. 떠 둔 파일과 끝을 자른 사본을 만든다
++ sh -s <<< 'mkdir -p /src/sub && for i in 1 2 3 4 5 6 7 8; do head -c 300000 /dev/urandom > /src/sub/f$i.bin; done; tar czf /arc/full.tar.gz --directory=/src . && size=$(stat -c %s /arc/full.tar.gz) && head -c $((size / 2)) /arc/full.tar.gz > /arc/trunc.tar.gz && ls -ln /arc'
+    total 3524
+    -rw-r--r-- 1 0 0 2401603 Dec  8 01:44 full.tar.gz
+    -rw-r--r-- 1 0 0 1200801 Dec  8 01:44 trunc.tar.gz
+    container_exit=0
+== 2. VOL 을 올린 뒤의 데이터로 채운다
++ sh -s <<< 'echo upgraded-data > /to/new-release.txt; ls -A /to'
+    new-release.txt
+    container_exit=0
+== 3. 명세의 비우기
++ sh -s <<< 'find /to -mindepth 1 -delete; echo find_exit=$?; ls -A /to | wc -l'
+    find_exit=0
+    0
+    container_exit=0
+== 4. 명세의 풀어 넣기를 잘린 사본으로
++ sh -s <<< 'tar xzf /from/trunc.tar.gz --directory=/to; echo tar_exit=$?; ls -A /to/sub | wc -l; ls -A /to'
+    tar_exit=2
+    4
+    sub
+    
+    gzip: stdin: unexpected end of file
+    tar: Unexpected EOF in archive
+    tar: Unexpected EOF in archive
+    tar: Error is not recoverable: exiting now
+    container_exit=0
+== 5. 풀어 넣기 전에 읽어만 보는 꼴
++ sh -s <<< 'tar tzf /from/trunc.tar.gz > /dev/null; echo trunc_list_exit=$?; tar tzf /from/full.tar.gz > /dev/null; echo full_list_exit=$?'
+    trunc_list_exit=2
+    full_list_exit=0
+    
+    gzip: stdin: unexpected end of file
+    tar: Unexpected EOF in archive
+    tar: Error is not recoverable: exiting now
+    container_exit=0
+volume rm specreview-b2-246722-arc: 0
+volume rm specreview-b2-246722-vol: 0
