@@ -19,10 +19,12 @@ from rag_engine.adapters.postgres.migrate import upgrade_to_head
 from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.settings import Settings
+from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.default_records import DefaultKnowledgeBaseSettings, ensure_default_records
 from rag_engine.app.signing_key import ensure_signing_key, require_signing_key, rotate_signing_key
 from rag_engine.app.system_admin import SystemAdminOutcome, set_system_admin
 from rag_engine.app.tokens import IssuedToken, bootstrap_admin_token
+from rag_engine.domain.entities import ReindexReason
 
 # 계정과 로그인 쪽 표 가운데 관리 명령 둘이 쓰는 것. 하나라도 없으면 `migrate`가 돌지 않은 것이다.
 _OPERATOR_TABLES = ("operator_accounts", "login_sessions", "signing_keys", "login_events")
@@ -115,6 +117,23 @@ def issue_bootstrap_token(settings: Settings, name: str) -> IssuedToken | None:
     """`bootstrap-token`의 조립. 살아 있는 `admin` 토큰이 있으면 `None`이다. `migrate_database`처럼
     이벤트 루프를 스스로 연다."""
     return run_in_selector_loop(_bootstrap_admin_token(settings.database_url, name))
+
+
+async def _read_reindex_reasons(database_url: str) -> list[tuple[str, tuple[ReindexReason, ...]]]:
+    engine = create_engine(database_url)
+    try:
+        reports = await list_knowledge_base_reports(
+            PostgresUnitOfWork(engine), compute_index_elements
+        )
+    finally:
+        await engine.dispose()
+    return [(report.knowledge_base.name, report.reindex_reasons) for report in reports]
+
+
+def read_reindex_reasons(settings: Settings) -> list[tuple[str, tuple[ReindexReason, ...]]]:
+    """지식베이스마다 이름과 다시 색인해야 하는 까닭을 읽는다(`migrate`가 끝날 때 찍는 한 줄의
+    재료). 까닭이 없으면 빈 튜플이다. 이벤트 루프를 스스로 연다."""
+    return run_in_selector_loop(_read_reindex_reasons(settings.database_url))
 
 
 def migrate_database(settings: Settings) -> None:

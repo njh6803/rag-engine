@@ -175,8 +175,8 @@ expect_output = ["Unable to find an element with the text: 새 색인 버전을 
 
 [[mutation.edit]]
 file = "web/apps/admin/format/dashboard.ts"
-old = '''  const processed = building.indexed + building.failed;'''
-new = '''  const processed = building.indexed;'''
+old = '''  return building.indexed + building.failed;'''
+new = '''  return building.indexed;'''
 
 [[mutation]]
 name = "0건도 문서 화면으로 가는 링크로 만든다"

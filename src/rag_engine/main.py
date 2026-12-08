@@ -25,6 +25,7 @@ from rag_engine.adapters.postgres.bootstrap import (
     ensure_signing_key_present,
     issue_bootstrap_token,
     migrate_database,
+    read_reindex_reasons,
     rotate_signing_key_in_database,
     set_system_admin_account,
 )
@@ -38,6 +39,7 @@ from rag_engine.app.system_admin import (
     SystemAdminOutcome,
 )
 from rag_engine.domain.connectors import CONNECTOR_INTERFACE_VERSION
+from rag_engine.domain.entities import ReindexReason
 from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.operators import (
     PASSWORD_MAX_LENGTH,
@@ -220,9 +222,20 @@ def _worker() -> int:
     return _with_settings(run)
 
 
+def reindex_notice_line(name: str, reasons: Sequence[ReindexReason]) -> str:
+    """`migrate`가 지식베이스마다 끝에 찍는 한 줄. 업그레이드가 스스로 재색인을 시작하지 않으므로
+    필요하면 운영자가 어디서 누르는지를 알린다(명세 "업그레이드와 재색인 알림")."""
+    if not reasons:
+        return f"색인을 그대로 씁니다: {name}"
+    codes = ", ".join(reasons)
+    return f"재색인 필요: {name} ({codes}). 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요."
+
+
 def _migrate() -> int:
     def run(settings: Settings) -> int:
         migrate_database(settings)
+        for name, reasons in read_reindex_reasons(settings):
+            print(reindex_notice_line(name, reasons))
         return 0
 
     return _with_settings(run)

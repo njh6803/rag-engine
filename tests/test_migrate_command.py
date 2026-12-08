@@ -245,6 +245,69 @@ def test_migrate_명령은_성공하면_기본_지식베이스를_만들고_정�
     assert rows == [("default", "current")]
 
 
+def _alter_current_version(database_url: str, **columns: object) -> None:
+    """현재 판의 칸을 직접 고쳐 옛 릴리스가 만든 판을 흉내 낸다."""
+    assignments = sql.SQL(", ").join(
+        sql.SQL("{} = %s").format(sql.Identifier(name)) for name in columns
+    )
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        connection.execute(
+            sql.SQL("UPDATE index_versions SET {} WHERE status = 'current'").format(assignments),
+            list(columns.values()),
+        )
+
+
+def test_migrate_명령은_색인을_그대로_쓰면_지식베이스마다_그_한_줄을_찍는다(
+    command_environment: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["migrate"])
+
+    assert capsys.readouterr().out.splitlines() == ["색인을 그대로 씁니다: default"]
+
+
+def test_migrate_명령은_재색인이_필요하면_까닭_코드들과_할_일을_한_줄로_찍는다(
+    command_environment: None, empty_database_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["migrate"])
+    capsys.readouterr()
+    _alter_current_version(
+        empty_database_url, chunking_hash="옛-해시", tokenizer_version="옛-분석기"
+    )
+
+    main(["migrate"])
+
+    assert capsys.readouterr().out.splitlines() == [
+        "재색인 필요: default (chunker_changed, tokenizer_changed)."
+        " 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요."
+    ]
+
+
+def test_migrate_명령은_지식베이스마다_한_줄씩_찍고_재색인을_스스로_시작하지_않는다(
+    command_environment: None, empty_database_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["migrate"])
+    _alter_current_version(empty_database_url, schema_version=0)
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        connection.execute(
+            "INSERT INTO knowledge_bases (id, name, embedding_endpoint, embedding_model,"
+            " embedding_dimensions, chunking_strategy, chunk_tokens, chunk_overlap_tokens)"
+            " VALUES (gen_random_uuid(), 'second', 'http://tei:80', 'm', 16,"
+            " 'structure_first', 512, 0)"
+        )
+    capsys.readouterr()
+
+    main(["migrate"])
+
+    assert sorted(capsys.readouterr().out.splitlines()) == [
+        "색인을 그대로 씁니다: second",
+        "재색인 필요: default (schema_changed)."
+        " 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요.",
+    ]
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        statuses = connection.execute("SELECT status FROM index_versions").fetchall()
+    assert statuses == [("current",)]
+
+
 def test_migrate_명령은_백업_폴더가_없어도_성공한다(
     command_environment: None,
     empty_database_url: str,

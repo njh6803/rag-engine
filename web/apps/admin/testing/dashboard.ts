@@ -43,6 +43,7 @@ export function aKnowledgeBase(overrides: Partial<KnowledgeBase> = {}): Knowledg
       retired_at: null,
     },
     reindex_needed: false,
+    reindex_reasons: [],
     building: null,
     ...overrides,
   };
