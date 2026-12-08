@@ -289,9 +289,10 @@ def _feed(process: "subprocess.Popen[bytes]", chunks: Iterable[bytes]) -> None:
     있고, 덤프를 내는 쪽의 마지막 청크 뒤 실패(끝의 검사 같은 것)가 그 뒤에 있으면 그 예외를 놓친다.
     도구가 실패로 끝났거나 우리가 멈췄으면 읽지 않는다. 큰 덤프를 헛되이 읽지 않으려는 것이다.
     """
-    iterator = iter(chunks)
     receiver_closed = False
     try:
+        # 반복자를 만들다(백업 파일을 열다) 실패해도 도구의 입력이 닫히도록 `try` 안에서 만든다.
+        iterator = iter(chunks)
         for chunk in iterator:
             try:
                 _write(process.stdin, chunk)

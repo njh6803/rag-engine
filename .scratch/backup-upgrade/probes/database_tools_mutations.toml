@@ -211,3 +211,22 @@ expect_output = ["AssertionError: 남은 덤프를 읽었다"]
 file = "src/rag_engine/adapters/pg_tools.py"
 old = '''        if receiver_closed and process.wait() == 0:'''
 new = '''        if receiver_closed and process.wait() >= 0:'''
+
+[[mutation]]
+name = "덤프의 반복자를 만들다 실패하면 도구의 입력을 닫지 못한다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+timeout = 120
+expect_output = ["AssertionError: 입력의 끝을 못 봤다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''    receiver_closed = False
+    try:
+        # 반복자를 만들다(백업 파일을 열다) 실패해도 도구의 입력이 닫히도록 `try` 안에서 만든다.
+        iterator = iter(chunks)
+        for chunk in iterator:'''
+new = '''    receiver_closed = False
+    iterator = iter(chunks)
+    try:
+        for chunk in iterator:'''

@@ -13,6 +13,7 @@
   바이트 수만 내고 종료 코드 `FAKE_PG_DUMP_EXIT`로 죽는다.
 - `FAKE_PG_SQL`: `pg_restore`가 표준 출력에 내는 SQL. 기본은 `-- restored` 한 줄.
 - `FAKE_PG_SLEEP`: 있으면 표준 출력을 다 내고 이 초만큼 잔다(도구를 멈추는 시험).
+- `FAKE_PG_READ_TIMEOUT`: 표준 입력의 끝(EOF)을 이 초 안에 못 보면 기록 없이 종료 코드 7로 끝난다.
 - `FAKE_PG_NO_READ`: 있으면 `pg_restore`가 표준 입력을 읽지 않고 끝낸다(필요한 만큼만 읽고 0으로
   끝나는 도구).
 """
@@ -20,9 +21,26 @@
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 DEFAULT_DUMP = b"PGDMP\x01\x02\x03\r\n\x1a\x00tail"
+
+
+def _read_stdin() -> bytes:
+    """표준 입력을 끝까지 읽는다. `FAKE_PG_READ_TIMEOUT`이 있으면 그 초 안에 끝(EOF)을 못 볼 때
+    아무것도 기록하지 않고 종료 코드 7로 바로 끝난다(입력을 닫지 않는 쪽을 멈추지 않고 가르는
+    시험)."""
+    limit = os.environ.get("FAKE_PG_READ_TIMEOUT")
+    if limit is None:
+        return sys.stdin.buffer.read()
+    box: list[bytes] = []
+    reader = threading.Thread(target=lambda: box.append(sys.stdin.buffer.read()), daemon=True)
+    reader.start()
+    reader.join(float(limit))
+    if reader.is_alive():
+        os._exit(7)
+    return box[0]
 
 
 def main() -> int:
@@ -50,7 +68,7 @@ def main() -> int:
         sys.stdout.buffer.flush()
     else:
         skip_read = tool == "pg_restore" and "FAKE_PG_NO_READ" in os.environ
-        received = b"" if skip_read else sys.stdin.buffer.read()
+        received = b"" if skip_read else _read_stdin()
         if directory is not None:
             Path(directory, f"{tool}.stdin").write_bytes(received)
         if tool == "pg_restore":

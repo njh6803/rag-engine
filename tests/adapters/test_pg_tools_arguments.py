@@ -236,6 +236,25 @@ def test_도구가_입력을_다_읽지_않고_0으로_끝나도_풀어_보기�
         make_tools().verify(_fails_after_tool_left())
 
 
+class _Unopenable:
+    """반복자를 만들 때(백업 파일을 열 때) 실패하는 덤프."""
+
+    def __iter__(self) -> Iterator[bytes]:
+        raise OSError("백업 파일을 열 수 없다")
+
+
+def test_덤프의_반복자를_만들다_실패해도_도구의_입력을_닫고_그_예외를_올린다(
+    log_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 입력을 닫지 않으면 가짜 `pg_restore`는 끝(EOF)을 못 보고 기록 없이 종료 코드 7로 끝난다.
+    monkeypatch.setenv("FAKE_PG_READ_TIMEOUT", "20")
+
+    with pytest.raises(OSError, match="백업 파일을 열 수 없다"):
+        make_tools().restore(_Unopenable())
+
+    assert (log_dir / "pg_restore.stdin").exists(), "입력의 끝을 " + "못 봤다"
+
+
 def test_도구가_실패로_끝나면_남은_덤프를_읽지_않는다(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FAKE_PG_NO_READ", "1")
     monkeypatch.setenv("FAKE_PG_RESTORE_EXIT", "2")
