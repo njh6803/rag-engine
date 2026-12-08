@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobStore
 from rag_engine.adapters.chunking import chunker_for
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
@@ -36,6 +37,7 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool
+from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.domain.ports import EmbedderWrapper
@@ -85,6 +87,11 @@ async def run_worker(settings: Settings) -> int:
                 deps.unit_of_work,
                 CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone)),
                 deps.now,
+                BackupClosingDeps(
+                    LocalBackupFolder(settings.backup_dir),
+                    worker_id(),
+                    float(settings.job_lease_seconds),
+                ),
             )
             await serve(
                 deps,

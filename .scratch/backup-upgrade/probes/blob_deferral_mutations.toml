@@ -119,7 +119,7 @@ new = '''    if not orphans:
 
 [[mutation]]
 name = "대기 중인 백업 작업도 도는 백업으로 센다"
-tests = ["tests/adapters/test_job_queue_backup.py", "-k", "대기_중인"]
+tests = ["tests/adapters/test_job_queue_running_backup.py", "-k", "대기_중인"]
 expect = "red"
 timeout = 300
 expect_output = ["assert not True"]
@@ -133,7 +133,7 @@ new = '''            tables.jobs.c.kind == JobKind.BACKUP.value,
 
 [[mutation]]
 name = "백업이 아닌 도는 작업도 도는 백업으로 센다"
-tests = ["tests/adapters/test_job_queue_backup.py", "-k", "정리_작업"]
+tests = ["tests/adapters/test_job_queue_running_backup.py", "-k", "정리_작업"]
 expect = "red"
 timeout = 300
 expect_output = ["assert not True"]
@@ -169,7 +169,7 @@ new = '''    already_running = await backup_is_running(unit_of_work)
 
 [[mutation]]
 name = "도는 백업 작업의 조회에 기한이 지나지 않았다는 조건을 단다"
-tests = ["tests/adapters/test_job_queue_backup.py", "-k", "기한이_지난"]
+tests = ["tests/adapters/test_job_queue_running_backup.py", "-k", "기한이_지난"]
 expect = "red"
 timeout = 300
 expect_output = ["assert False"]

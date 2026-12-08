@@ -1230,6 +1230,7 @@ export interface components {
       | "account_disabled"
       | "account_locked"
       | "link_unusable"
+      | "interrupted"
       | "judge_unavailable"
       | "judge_rejected";
     /** GroupListResponse */

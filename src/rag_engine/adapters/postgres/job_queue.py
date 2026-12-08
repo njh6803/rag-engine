@@ -351,7 +351,13 @@ class PostgresJobQueue:
                 kind_condition,
                 sa.or_(
                     sa.and_(jobs.c.status == JobStatus.QUEUED.value, jobs.c.run_after <= now),
-                    sa.and_(jobs.c.status == JobStatus.RUNNING.value, jobs.c.leased_until <= now),
+                    # 기한이 지난 도는 백업 작업은 다시 꺼내지 않는다. 끊긴 백업은 스스로 다시
+                    # 돌리지 않고 닫는 쪽이 실패로 닫는다(`claim_expired_backup`).
+                    sa.and_(
+                        jobs.c.status == JobStatus.RUNNING.value,
+                        jobs.c.leased_until <= now,
+                        jobs.c.kind != JobKind.BACKUP.value,
+                    ),
                 ),
             )
             .order_by(jobs.c.run_after, jobs.c.id)
@@ -386,20 +392,68 @@ class PostgresJobQueue:
             sa.update(tables.jobs).where(*_attempt_of(job)).values(raised_generation=generation)
         )
 
-    async def finish(self, job: Job, outcome: JobOutcome, now: datetime) -> None:
+    async def finish(
+        self,
+        job: Job,
+        outcome: JobOutcome,
+        now: datetime,
+        *,
+        options: Mapping[str, JsonValue] | None = None,
+    ) -> None:
+        values: dict[str, object] = {
+            "status": outcome.status.value,
+            "last_error_code": None if outcome.error_code is None else outcome.error_code.value,
+            "finished_at": now,
+            "leased_until": None,
+        }
+        if options is not None:
+            values["options"] = dict(options)
         finished = await self._connection.execute(
             sa.update(tables.jobs)
             .where(*_attempt_of(job))
-            .values(
-                status=outcome.status.value,
-                last_error_code=None if outcome.error_code is None else outcome.error_code.value,
-                finished_at=now,
-                leased_until=None,
-            )
+            .values(values)
             .returning(tables.jobs.c.id)
         )
         if finished.first() is None:
             raise AttemptLostError
+
+    async def claim_expired_backup(
+        self, worker_id: str, now: datetime, lease_seconds: float
+    ) -> Job | None:
+        jobs = tables.jobs
+        picked = (
+            sa.select(jobs.c.id)
+            .where(
+                jobs.c.kind == JobKind.BACKUP.value,
+                jobs.c.status == JobStatus.RUNNING.value,
+                jobs.c.leased_until <= now,
+            )
+            .order_by(jobs.c.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+            .cte("picked")
+        )
+        statement = (
+            sa.update(jobs)
+            .where(jobs.c.id == picked.c.id)
+            .values(
+                attempts=jobs.c.attempts + 1,
+                worker_id=worker_id,
+                leased_until=now + timedelta(seconds=lease_seconds),
+            )
+            .returning(jobs)
+        )
+        row = (await self._connection.execute(statement)).mappings().one_or_none()
+        return None if row is None else _job(row)
+
+    async def update_options(self, job: Job, options: Mapping[str, JsonValue]) -> bool:
+        updated = await self._connection.execute(
+            sa.update(tables.jobs)
+            .where(*_attempt_of(job), tables.jobs.c.status == JobStatus.RUNNING.value)
+            .values(options=dict(options))
+            .returning(tables.jobs.c.id)
+        )
+        return updated.first() is not None
 
     async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
         jobs = tables.jobs

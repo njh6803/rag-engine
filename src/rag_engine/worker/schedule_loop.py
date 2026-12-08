@@ -16,7 +16,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from rag_engine.adapters.backup_closing import close_and_log
 from rag_engine.adapters.log_format import log_event
+from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.schedule_check import ScheduledSync, check_cleanup, check_schedules
 from rag_engine.domain.errors import ErrorCode, TransientFailure
 from rag_engine.domain.ports import ScheduleCalculator, UnitOfWork
@@ -32,6 +34,7 @@ class ScheduleDeps:
     unit_of_work: UnitOfWork
     calculator: ScheduleCalculator
     now: Callable[[], datetime]
+    backup_closing: BackupClosingDeps | None = None
 
 
 async def run_schedule_loop(
@@ -52,6 +55,11 @@ async def check_once(schedules: ScheduleDeps) -> None:
     로그로만 남긴다. 한쪽이 실패해도 다른 쪽을 돌린다."""
     await _guarded("sources", _check_sources, schedules)
     await _guarded("cleanup", _check_cleanup, schedules)
+    if schedules.backup_closing is not None:
+        # 이 도우미는 실패를 스스로 로그로 남기고 밖으로 내지 않는다.
+        await close_and_log(
+            logger, schedules.unit_of_work, schedules.backup_closing, schedules.now()
+        )
 
 
 async def _check_sources(schedules: ScheduleDeps) -> None:
