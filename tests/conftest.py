@@ -140,6 +140,9 @@ def build_test_settings(database_url: str, data_dir: Path, **overrides: object) 
     values: dict[str, object] = {
         "database_url": database_url,
         "data_dir": data_dir,
+        # 원본 저장 폴더 옆의 다른 폴더다. 운영에서도 백업 볼륨은 원본 볼륨 밖이다. 폴더를 만들지는
+        # 않는다(설정 객체는 경로만 든다. 기동 때 쓸 수 있는지 보는 것은 관리 명령의 일이다).
+        "backup_dir": data_dir.with_name(f"{data_dir.name}-backups"),
         "allowed_hosts": ["localhost"],
         "default_embedding_url": "http://tei:80",
         "default_reranker_url": "http://reranker:80",
@@ -381,6 +384,10 @@ def _apply_command_environment(
     monkeypatch.chdir(work_dir)
     monkeypatch.setenv("RAG_DATABASE_URL", database_url)
     monkeypatch.setenv("RAG_DATA_DIR", "/data")
+    # 서버와 작업자가 뜰 때 쓸 수 있는 폴더인지 보므로 작업 폴더 안에 만들어 둔다.
+    backup_dir = work_dir / "backups"
+    backup_dir.mkdir()
+    monkeypatch.setenv("RAG_BACKUP_DIR", str(backup_dir))
     monkeypatch.setenv("RAG_ALLOWED_HOSTS", "localhost")
     monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", "http://tei:80")
 

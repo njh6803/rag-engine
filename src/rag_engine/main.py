@@ -16,6 +16,7 @@ from typing import TextIO
 import uvicorn
 from sqlalchemy.exc import SQLAlchemyError
 
+from rag_engine.adapters.backup_folder_check import require_writable_backup_dir
 from rag_engine.adapters.index_elements import SCHEMA_VERSION
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
@@ -175,6 +176,8 @@ def _with_settings(command: Callable[[Settings], int]) -> int:
 
 def _serve(host: str, port: int) -> int:
     def run(settings: Settings) -> int:
+        # 백업 폴더가 없거나 쓸 수 없으면 백업이 조용히 만들어지지 않는 서버가 되므로 띄우지 않는다.
+        require_writable_backup_dir(settings.backup_dir)
         # 서명 키가 없으면 로그인 증표를 낼 수 없으므로 서버를 띄우기 전에 멈춘다. 키는 `migrate`가
         # 넣는다. 앱의 수명 주기도 같은 판정을 하지만 uvicorn은 그 실패를 종료 코드 3으로 끝낸다.
         try:
@@ -208,6 +211,8 @@ def _serve(host: str, port: int) -> int:
 
 def _worker() -> int:
     def run(settings: Settings) -> int:
+        # 서버와 같은 까닭으로 백업 폴더를 쓸 수 없으면 띄우지 않는다.
+        require_writable_backup_dir(settings.backup_dir)
         # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
         # (ADR 0011).
         return run_in_selector_loop(run_worker(settings))

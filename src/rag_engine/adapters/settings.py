@@ -3,7 +3,8 @@
 바깥 환경을 읽는 일이라 `adapters`에 둔다. `app`과 `domain`은 이 모듈을 import하지 않고, 기본
 지식베이스의 설정만 값 객체(`default_knowledge_base`)로 넘겨받는다.
 
-필수는 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_ALLOWED_HOSTS` 셋이고 없으면 시작하지 않는다.
+필수는 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_BACKUP_DIR`, `RAG_ALLOWED_HOSTS` 넷이고 없으면
+시작하지 않는다. 백업 폴더가 있고 쓸 수 있는지는 서버와 작업자가 뜰 때 `backup_folder_check`가 본다.
 검증 오류의 메시지는 입력 값을 싣는다(연결 문자열의 비밀번호가 들 수 있다). 그래서 `load_settings`가
 오류를 `ConfigurationError`로 바꿔 값이 아니라 칸 이름과 오류 종류만 싣고, `rag_engine.main`은 그
 메시지만 찍는다.
@@ -41,6 +42,9 @@ class Settings(BaseSettings):
 
     database_url: str
     data_dir: Path
+    # 백업을 두는 폴더(백업 볼륨이 붙는 자리). 기본값이 없다. 백업이 조용히 만들어지지 않는 설치를
+    # 두지 않으려는 것이다(backup-upgrade 명세 "설정").
+    backup_dir: Path
     # 쉼표로 여럿을 준다. 기본의 JSON 해석을 끈다(`NoDecode`).
     allowed_hosts: Annotated[list[str], NoDecode]
 
@@ -55,7 +59,7 @@ class Settings(BaseSettings):
     mcp_stateless: bool = True
     mcp_json_response: bool = False
 
-    # 명세가 기본값을 정하지 않았다. 필수 셋에도 들지 않아 서버는 없이 뜨고, 기본 지식베이스를
+    # 명세가 기본값을 정하지 않았다. 필수 넷에도 들지 않아 서버는 없이 뜨고, 기본 지식베이스를
     # 만드는 `migrate`가 없으면 설정 오류로 끝낸다(`default_knowledge_base`).
     default_embedding_url: str | None = None
     default_embedding_model: str = "BAAI/bge-m3"
