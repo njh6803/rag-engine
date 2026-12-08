@@ -45,6 +45,22 @@ class IndexVersionStatus(StrEnum):
     RETIRED = "retired"
 
 
+class ReindexReason(StrEnum):
+    """지식베이스를 다시 색인해야 하는 까닭(backup-upgrade 명세 "업그레이드와 재색인 알림").
+
+    선언 순서가 화면의 까닭 문장과 `migrate`의 한 줄이 잇는 차례다. `embedding_changed`와
+    `chunking_settings_changed`는 운영자가 바꾼 설정이고, 그 뒤 셋은 새 릴리스가 바꾼 것이다.
+    `no_current_version`은 아직 색인한 적이 없다는 뜻이다.
+    """
+
+    EMBEDDING_CHANGED = "embedding_changed"
+    CHUNKING_SETTINGS_CHANGED = "chunking_settings_changed"
+    CHUNKER_CHANGED = "chunker_changed"
+    TOKENIZER_CHANGED = "tokenizer_changed"
+    SCHEMA_CHANGED = "schema_changed"
+    NO_CURRENT_VERSION = "no_current_version"
+
+
 class DocumentStatus(StrEnum):
     """문서 행의 상태. `skipped`는 색인할 것이 없어 건너뛴 문서이고 실패가 아니다(`SkipReason`)."""
 

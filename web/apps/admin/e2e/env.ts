@@ -31,6 +31,20 @@ export const DATABASE_NAME = "rag_e2e";
 export const TEST_DATABASE_ENV = "RAG_TEST_DATABASE_URL";
 export const DEFAULT_TEST_DATABASE_URL = "postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test";
 
+/** 관리자(데이터베이스를 만들고 지우는) 접속 주소와 이 e2e 만의 데이터베이스 주소. 준비(stack.ts)와 장면(database.ts)이 같이 쓴다. */
+export function databaseAddresses(): { readonly admin: string; readonly e2e: string } {
+  const admin = process.env[TEST_DATABASE_ENV] ?? DEFAULT_TEST_DATABASE_URL;
+  let url: URL;
+  try {
+    url = new URL(admin);
+  } catch {
+    // 주소에 비밀번호가 들 수 있어 값을 싣지 않는다.
+    throw new Error(`${TEST_DATABASE_ENV} 가 데이터베이스 주소가 아니다`);
+  }
+  url.pathname = `/${DATABASE_NAME}`;
+  return { admin, e2e: url.toString() };
+}
+
 /**
  * 준비가 `rag-engine create-system-admin` 으로 만드는 시스템 관리자 계정. 이 e2e 의 임시 데이터베이스에만 있고 비밀이
  * 아니라 시험 전용 값이다. 비밀번호는 규칙(8자 이상, 대문자, 숫자, 특수문자 하나씩)을 채운다.
