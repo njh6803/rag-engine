@@ -182,7 +182,9 @@ class LocalBackupFolder:
     def put_failure(self, stem: BackupStem, record: BackupFailureRecord) -> FailurePlacement:
         """실패 기록을 이미 있으면 실패하는 꼴로 놓는다. 자기 기록을 놓았으면 `placed`가 참이다.
         기록이 이미 있으면 먼저 놓인 것이 그대로 남고 그 기록의 코드를 낸다. 놓지 못하면(기록의
-        이름을 폴더가 차지한 경우를 포함한다) `BackupFolderError`다. 임시 파일은 남기지 않는다."""
+        이름을 폴더가 차지한 경우를 포함한다) `BackupFolderError`다. 임시 파일은 정상 종료와 오류 때
+        지운다. 프로세스가 강제로 끊기면 남을 수 있고, 이름이 세 꼴이 아니라 훑기에는 나오지
+        않는다."""
         final = self._root / stem.failure_name
         temporary = self._root / f".{stem.failure_name}.{uuid4().hex}.tmp"
         try:
