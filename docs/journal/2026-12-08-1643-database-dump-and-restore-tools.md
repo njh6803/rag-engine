@@ -65,7 +65,7 @@
 
 남긴 것과 이유
 - 표준 5(`_write`가 모든 `OSError`를 받는 쪽이 끝난 것으로 본다): 파이프에 쓰다 나는 오류는 읽는 쪽이 닫혔을 때(EPIPE)뿐이고, 그때 `psql`은 이미 죽었으므로 그 종료 코드가 실패로 올라온다. 살아 있는 `psql`에 쓰기만 실패하는 경우를 재현하지 못했고 코드로 지어낼 길도 찾지 못했다. 고치지 않는다.
-- 접속 주소의 질의 문자열(명세 축 (다)): 명세 "백업을 만드는 차례"는 호스트, 포트, 사용자, 데이터베이스 이름 네 낱 인자만 정했다. 질의 문자열을 거절할지 넘길지는 명세의 결정이라 이 티켓에서 정하지 않고 독스트링에 적은 데까지만 한다. 사용자에게 알린다.
+- 접속 주소의 질의 문자열(명세 축 (다)): 처음에는 독스트링에 적은 데까지만 하고 남겼으나, PR 직전 리뷰가 Major로 다시 내서 고쳤다(아래 "PR 직전 리뷰"의 판정).
 - `DatabaseToolError`의 조사("psql가", "코드 3로"): 저장소의 다른 도구 오류 글(`git X 가 N 로 끝났다`)이 같은 꼴이고 변이 표가 이 글을 인용한다. Nit이라 둔다.
 - 중복(`make_tools`가 두 시험 파일에 있음, `(caught.value.tool, caught.value.exit_code) ==`가 여섯 번): 두 `make_tools`는 서명이 다르고(하나는 주소를 받는다) 비교 줄은 시험 하나마다 읽히는 단언이다. Nit이라 둔다.
 - Mysterious Name(`_terminated`, `_with_environment`): 판단 사항이고 한 줄 도우미라 이름이 하는 일을 말한다. 둔다.
@@ -77,10 +77,33 @@ PR 직전 리뷰에 밀 주장(이번 반영으로 새로 쓴 사실 문장)
 - 프로브 README: "`alembic_version`까지 21개인 표에, 시험이 더 지은 표 하나를 더한 22개"와 "여덟째인 `\dn+ public`의 출력은 같은 정보(주인, 권한, 설명)를 `pg_namespace`에서 읽어 견준다."
 - 시험 도우미: "정한 바이트만큼 내기 전에 도구가 끝났으면 종료 코드 97".
 
+## PR 직전 리뷰(CodeRabbit CLI 0.7.5)
+
+`coderabbit review --agent --committed --base origin/dev`가 커밋 `f093afd`를 끝까지 봤다(`review_completed`, 종료 코드 0, `Seat: not assigned`, Plan: Free). 지적 5건과 서브에이전트가 직접 읽다 보탠 보류 4건이다.
+
+받은 보고의 요지
+- [Major] 덤프를 내는 쪽이 마지막 바이트 뒤에 예외를 올리면(백업 파일 끝의 체크섬 확인이 그렇다), `pg_restore`는 온전한 덤프를 읽고 0으로 끝나 `psql`이 커밋한 뒤에 예외가 올라온다. 포트의 약속("그때도 데이터베이스는 그대로다")이 깨진다. 가드는 `pg_restore`가 실패할 때만 걸려 이 길을 못 막는다. 제안은 `unpacker.wait()` 뒤 꼬리를 정하기 전에 공급 스레드를 `join`하고 오류를 확인하는 것이다.
+- [Major] 접속 주소의 질의 문자열(`?sslmode=require`)을 조용히 버려, `sslmode=verify-full`을 쓴 설치에서도 도구가 libpq 기본값(`prefer`)으로 내려갈 수 있다. 원칙 V(기본이 닫힘)와 어긋난다. 같은 저장소의 `eval_environment.py`가 `_SAFE_QUERY_KEYS`로 비슷한 목록을 쓴다.
+- [Minor] `-d <이름>`은 libpq가 이름에 `=`가 있거나 `postgresql://`로 시작하면 접속 문자열로 다시 읽는다. `PGDATABASE`로 넘기자는 제안이다.
+- [Minor] 시험 도우미: `RAG_TEST_DATABASE_CONTAINER`를 주어도 `host_port`를 먼저 평가해 `-p`도 `RAG_TEST_DATABASE_URL`도 없으면 죽는다.
+- [오탐] 존재하지 않는 역할로의 `GRANT` 덤프를 되돌릴 때의 실패: 제품의 표에는 `GRANT`·`REVOKE` 줄이 없다는 것을 시험이 판정하고, 역할이 다른 서버로의 복원은 README가 "재지 않은 것"으로 적었다.
+- [보류, 직접 읽다 본 것] `_write`가 `OSError`만 잡아, `psql`이 먼저 끝나 `_stop(unpacker)`가 입력을 닫은 뒤 공급 스레드가 쓰면 `ValueError`가 올라와 `DatabaseToolError("psql", …)`를 가린다. `_relay`는 `pg_restore`의 출력을 기다리다 막혀 `psql`이 먼저 죽은 것을 늦게 안다. 덤프 속 `psql` 메타 명령(`\q`, `\!`)은 복원 입력이 이 서버가 만든 백업뿐일 때만 신뢰 경계 안이다. 도구에 부모의 환경 전체를 물려준다.
+- 비밀번호와 표준 오류 글이 새는 길은 찾지 못했다.
+
+판정과 반영
+- 첫째 Major는 유효하다. `unpacker.wait()` 뒤 꼬리를 정하기 전에 공급 스레드를 `join`하고, 실패했으면 정상 꼬리 대신 가드를 붙인다. 시험 둘(가짜 도구로 `psql`의 입력에 가드가 있는지, 진짜 데이터베이스가 그대로인지)과 변이 12번을 더한다.
+- 둘째 Major는 유효하다. 앞의 셀프 리뷰에서 "명세의 결정"이라 남겼으나, 조용한 TLS 약화는 원칙 V를 어긴다. `eval_environment.py`의 선례를 따라 `sslmode`, `connect_timeout`, `application_name`에 인증서 경로 셋(`sslrootcert`, `sslcert`, `sslkey`)을 더한 허용 목록의 칸만 `PG*` 환경 변수로 도구에 넘기고, 목록에 없는 칸이 있으면 값 없이 칸 이름만 담은 `ConfigurationError`로 거절한다. 명세가 정한 네 낱 인자와 비밀번호 환경 변수는 그대로다.
+- 첫째 Minor(`-d`가 접속 문자열로 다시 읽힘)는 남긴다. 티켓과 명세가 `-d`를 정했고, 주소는 운영자가 정한 설정이며 이름에 `=`나 `postgresql://`로 시작하는 데이터베이스는 흔하지 않다. 접속 문자열로 읽히면 libpq가 거절하거나 운영자가 적은 곳으로 간다.
+- 둘째 Minor(시험 도우미)는 고친다. 컨테이너를 환경 변수로 주면 포트를 읽지 않는다.
+- 보류 `ValueError`는 고친다. `_write`가 `ValueError`(닫힌 파일에 쓰기)도 받는 쪽이 닫힌 것으로 본다. 경쟁이 시간에 달려 있어 안정적인 시험을 만들 길을 찾지 못했고, 한 줄 수정이라 시험 없이 둔다.
+- 보류 `_relay` 막힘은 남긴다. `pg_restore`가 덤프를 읽는 동안 SQL을 계속 내므로 `psql`이 죽으면 다음 쓰기에서 알아챈다. 덤프를 내는 쪽이 멈춰 있을 때만 늦고, 지금 부르는 쪽(06, 07)은 파일을 읽는다.
+- 보류 메타 명령은 남긴다. 복원 입력은 운영자가 이 서버의 `backup restore`로 넣는 백업 파일이고 그 신뢰는 07의 설계에 속한다. 07이 읽을 일지의 "다음"에 적는다.
+- 보류 환경 상속은 남긴다. 접속 주소에 비밀번호가 없을 때 부모의 `PGPASSWORD`를 쓰는 것은 의도이고, `RAG_DATABASE_URL`이 자식 환경에 있는 것은 비밀번호를 인자에 싣지 않는다는 약속을 깨지 않는다.
+
 ## 검사 결과(반영 뒤)
 
-- `uv run pytest`로 `test_pg_tools_round_trip.py`, `test_pg_tools_arguments.py`, `test_disk_space.py`, `test_settings.py` 110개가 초록이다(테스트 DB는 `compose.test.yml`의 컨테이너, 포트 55432).
-- 변이 표(`.scratch/backup-upgrade/probes/database_tools_mutations.toml`) 열한 개가 모두 기대대로 빨강이다. 구현 뒤에 쓴 시험이라 이 확인이 시험의 효력을 가른다.
+- `uv run pytest`로 `test_pg_tools_round_trip.py`, `test_pg_tools_arguments.py`, `test_disk_space.py`, `test_settings.py` 114개가 초록이다(테스트 DB는 `compose.test.yml`의 컨테이너, 포트 55432).
+- 변이 표(`.scratch/backup-upgrade/probes/database_tools_mutations.toml`) 열네 개가 모두 기대대로 빨강이다. 구현 뒤에 쓴 시험이라 이 확인이 시험의 효력을 가른다. PR 직전 리뷰 반영으로 변이 12(마지막 바이트 뒤 실패), 13(질의 칸 조용히 버림), 14(질의 칸 안 넘김)를 더했고, 코드가 바뀐 변이 1, 2, 3의 원문을 맞췄다. 변이 1의 표지는 실패 때마다 달라지는 사전 비교 글 대신 "Full output truncated, use '-vv' to show"로 바꿨다.
 - `uv run pyright` 0 오류, `uv run lint-imports` 통과, `uv run python tools/check_type_escapes.py` 0, `uv run ruff check .`와 `uv run ruff format --check .` 통과.
 - 전체 검사 러너(`tools/run_checks.py`)는 반영 도중의 코드로 한 번 초록이었고, 반영을 마친 코드로는 커밋이 부르는 pre-commit이 다시 돈다.
 
@@ -89,7 +112,7 @@ PR 직전 리뷰에 밀 주장(이번 반영으로 새로 쓴 사실 문장)
 - 업그레이드 원고: 이 변경은 마이그레이션도 재색인도 새 설정의 필수 입력도 더하지 않는다(`RAG_PG_TOOLS_PREFIX`는 기본이 빈 목록이다). 업그레이드 때 사람이 알아야 할 것이 없어 원고는 쓰지 않는다.
 - 이 티켓은 기능 `backup-upgrade`의 열여섯 티켓 가운데 셋째라 `끝` 줄과 기능 단락은 없다.
 - `--no-acl`: 권한 줄 때문에 되돌리기가 실패하는 일은 없었고 푼 SQL에 `GRANT`·`REVOKE` 줄도 없었다. 멈춰 보고할 일이 생기지 않았다.
-- 접속 주소의 질의 문자열(`?sslmode=require` 같은 것)은 도구에 넘기지 않는다. 명세가 낱 인자 넷만 정했고 이 티켓은 독스트링에 적은 데까지만 했다. 거절하거나 넘길지는 명세의 결정이라 사용자에게 알린다.
+- 접속 주소의 질의 칸: 셀프 리뷰에서는 명세의 결정이라 남겼으나 PR 직전 리뷰가 원칙 V 위반(조용한 TLS 약화)으로 다시 냈다. 명세 "백업을 만드는 차례"는 낱 인자 넷과 비밀번호만 정했고 질의 칸은 침묵하므로, 안전한 칸 여섯(`sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `connect_timeout`, `application_name`)만 `PG*` 환경 변수로 넘기고 나머지는 칸 이름만 담아 거절하는 쪽으로 닫았다. 명세에 없던 결정이라 PR 본문에 적어 사용자가 보게 한다.
 - CI에서 컨테이너를 포트로 찾는 길이 되는지는 이 PC에서 재지 못했다. 티켓의 마지막 열린 항목이고, PR의 CI 실행에서 보고 티켓 `## Comments`에 링크와 함께 적는다. 안 되면 워크플로가 서비스 컨테이너 ID를 `RAG_TEST_DATABASE_CONTAINER`로 넘긴다.
 
 ## 다음

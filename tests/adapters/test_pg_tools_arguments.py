@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from tests.support.fake_pg_tool import DEFAULT_DUMP
 
 from rag_engine.adapters.pg_tools import PgTools
-from rag_engine.domain.errors import DatabaseToolError
+from rag_engine.domain.errors import ConfigurationError, DatabaseToolError
 from rag_engine.domain.ports import ToolStderr
 
 FAKE_TOOL = Path(__file__).parents[1] / "support" / "fake_pg_tool.py"
@@ -51,6 +51,7 @@ class Recorded(BaseModel):
 
     args: list[str]
     password: str | None
+    pg_environment: dict[str, str]
 
 
 def recorded(log_dir: Path, tool: str) -> Recorded:
@@ -188,6 +189,24 @@ def test_덤프를_내는_쪽이_도중에_실패하면_그_예외를_올린다(
         make_tools().restore(broken_dump())
 
 
+def test_덤프를_내는_쪽이_마지막_바이트_뒤에_실패하면_가드를_붙이고_부르는_쪽의_SQL은_넣지_않는다(
+    log_dir: Path,
+) -> None:
+    # `pg_restore`는 온전한 덤프를 읽고 0으로 끝난다. 그래도 `psql`이 커밋하면 안 된다.
+    def broken_after_last_byte() -> Iterator[bytes]:
+        yield FAKE_DUMP
+        raise RuntimeError("끝의 검사가 실패했다")
+
+    with pytest.raises(RuntimeError, match="끝의 검사가 실패했다"):
+        make_tools().restore(broken_after_last_byte(), after_dump_sql="UPDATE a SET b = 1;")
+
+    entered = (log_dir / "psql.stdin").read_bytes().decode()
+    assert entered.startswith(HEADER_SQL)
+    assert "\n\\.\nDO $$ BEGIN RAISE" in entered
+    assert entered.endswith("END $$;\n")
+    assert "UPDATE a" not in entered
+
+
 def test_뜨다가_도구가_죽으면_흐름을_끝까지_읽은_뒤_도구의_이름과_종료_코드를_올린다(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -201,6 +220,32 @@ def test_뜨다가_도구가_죽으면_흐름을_끝까지_읽은_뒤_도구의_
 
     assert b"".join(received) == FAKE_DUMP[:4]
     assert (caught.value.tool, caught.value.exit_code) == ("pg_dump", 3)
+
+
+def test_접속_주소의_질의_칸은_환경_변수로_넘기고_인자에는_싣지_않는다(log_dir: Path) -> None:
+    url = (
+        f"{URL}?sslmode=verify-full&sslrootcert=/etc/ca.pem&connect_timeout=5&application_name=rag"
+    )
+
+    b"".join(PgTools(url, prefix=PREFIX).dump())
+
+    seen = recorded(log_dir, "pg_dump")
+    assert seen.args == ["-Fc", *CONNECTION]
+    assert seen.pg_environment["PGSSLMODE"] == "verify-full"
+    assert seen.pg_environment["PGSSLROOTCERT"] == "/etc/ca.pem"
+    assert seen.pg_environment["PGCONNECT_TIMEOUT"] == "5"
+    assert seen.pg_environment["PGAPPNAME"] == "rag"
+
+
+def test_목적지를_바꾸는_질의_칸은_값_없이_칸_이름만_담아_거절한다() -> None:
+    url = f"{URL}?host=/var/run/postgresql&service=SECRET-SERVICE"
+
+    with pytest.raises(ConfigurationError) as caught:
+        PgTools(url, prefix=PREFIX)
+
+    assert "host, service" in str(caught.value)
+    assert "SECRET-SERVICE" not in str(caught.value)
+    assert PASSWORD not in str(caught.value)
 
 
 def test_도구를_띄우지_못하면_종료_코드_없이_실패한다() -> None:

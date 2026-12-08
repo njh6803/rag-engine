@@ -9,8 +9,10 @@
 - 뜰 때는 주인과 권한을 빼는 옵션을 주지 않는다. 풀 때만 `--no-owner`를 준다("백업 파일", "복원").
 - 도구가 표준 오류에 낸 글은 이 모듈이 읽지 않는다. 부르는 쪽이 고른 곳(`ToolStderr`)으로 바로
   간다. 예외와 로그에는 도구의 이름과 종료 코드만 남는다("오류 코드와 로그").
-- 접속 주소에서 쓰는 것은 호스트, 포트, 사용자, 비밀번호, 데이터베이스 이름뿐이다. 질의 문자열
-  (`?sslmode=require` 같은 것)은 도구에 넘기지 않는다.
+- 접속 주소의 질의 칸은 연결의 목적지를 바꾸지 않는 것(`sslmode`, `sslrootcert`, `sslcert`,
+  `sslkey`, `connect_timeout`, `application_name`)만 받아 `PG*` 환경 변수로 넘긴다. 그 밖의 칸이
+  있으면 값 없이 칸 이름만 담은 `ConfigurationError`로 거절한다. 조용히 버리면
+  `sslmode=verify-full`을 쓴 설치에서도 도구가 암호화 없이 붙을 수 있다(원칙 V).
 - 도구를 띄우는 명령의 앞에 붙일 낱말들(`prefix`)을 받는다. 운영에서는 비어 있고 시험은 도구를
   테스트 데이터베이스 컨테이너 안에서 띄우는 도우미를 넣는다("층과 의존성").
 """
@@ -20,9 +22,9 @@ import subprocess
 import threading
 from collections.abc import Generator, Iterable, Sequence
 from typing import IO, Final
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
-from rag_engine.domain.errors import DatabaseToolError
+from rag_engine.domain.errors import ConfigurationError, DatabaseToolError
 from rag_engine.domain.ports import ToolStderr
 
 _CHUNK_BYTES: Final = 1 << 20
@@ -36,10 +38,21 @@ _RESET_PUBLIC_SQL: Final = (
     "GRANT USAGE ON SCHEMA public TO PUBLIC;\n"
     "COMMENT ON SCHEMA public IS 'standard public schema';\n"
 )
-# `pg_restore`가 실패한 채 끝났을 때만 SQL 흐름 끝에 붙인다. `\.`는 흐름이 `COPY`의 데이터
-# 한가운데서 끊겼을 때 `COPY`를 닫아 뒤의 문장이 데이터 줄로 읽히지 않게 하고, 뒤의 문장은 일부러
-# 실패해 `psql`이 실패로 끝나게 한다. 이 장치가 없으면 끝이 잘린 덤프가 반쯤 된 상태로
-# 커밋된다(프로브 `standalone-bundle`).
+# 접속 주소의 질의 칸 가운데 도구에 넘기는 것과 그 칸을 받는 환경 변수. 목적지(데이터베이스, 호스트,
+# 포트, 서비스 파일)를 바꾸는 칸은 받지 않는다. `eval_environment.py`가 같은 기준으로 안전한 칸을
+# 고른다. 거부 목록으로 짜면 libpq가 받는 칸이 늘 때마다 새 우회가 생긴다.
+_QUERY_ENVIRONMENT: Final = {
+    "sslmode": "PGSSLMODE",
+    "sslrootcert": "PGSSLROOTCERT",
+    "sslcert": "PGSSLCERT",
+    "sslkey": "PGSSLKEY",
+    "connect_timeout": "PGCONNECT_TIMEOUT",
+    "application_name": "PGAPPNAME",
+}
+# `pg_restore`가 실패한 채 끝났을 때나 덤프를 내는 쪽이 실패했을 때만 SQL 흐름 끝에 붙인다.
+# `\.`는 흐름이 `COPY`의 데이터 한가운데서 끊겼을 때 `COPY`를 닫아 뒤의 문장이 데이터 줄로 읽히지
+# 않게 하고, 뒤의 문장은 일부러 실패해 `psql`이 실패로 끝나게 한다. 이 장치가 없으면 끝이 잘린
+# 덤프가 반쯤 된 상태로 커밋된다(프로브 `standalone-bundle`).
 _GUARD_SQL: Final = (
     "\n\\.\nDO $$ BEGIN RAISE EXCEPTION 'restore guard: pg_restore exited nonzero'; END $$;\n"
 )
@@ -49,7 +62,7 @@ class PgTools:
     def __init__(self, database_url: str, *, prefix: Sequence[str] = ()) -> None:
         parts = urlsplit(database_url)
         self._prefix = list(prefix)
-        self._password = None if parts.password is None else unquote(parts.password)
+        self._environment = _connection_environment(parts.password, parts.query)
         self._connection = _connection_arguments(
             parts.hostname, parts.port, parts.username, parts.path
         )
@@ -107,7 +120,11 @@ class PgTools:
             unpacker_stopped_by_us = _relay(unpacker, psql)
             unpacker_code = unpacker.wait()
             if not unpacker_stopped_by_us:
-                tail = _GUARD_SQL if unpacker_code != 0 else _terminated(after_dump_sql)
+                # 덤프를 내는 쪽이 마지막 바이트 뒤에 실패해도(끝의 검사 같은 것) `pg_restore`는
+                # 온전한 덤프를 읽고 0으로 끝난다. 그 실패를 본 뒤에 꼬리를 정한다.
+                feeder.join()
+                broken = unpacker_code != 0 or feeder.failed
+                tail = _GUARD_SQL if broken else _terminated(after_dump_sql)
                 _write_if_open(psql.stdin, tail.encode())
             _close(psql.stdin)
             psql_code = psql.wait()
@@ -132,14 +149,13 @@ class PgTools:
         stdout: int = subprocess.DEVNULL,
     ) -> "subprocess.Popen[bytes]":
         command = [*self._prefix, tool, *arguments]
-        environment = None if self._password is None else {"PGPASSWORD": self._password}
         try:
             return subprocess.Popen(
                 command,
                 stdin=stdin,
                 stdout=stdout,
                 stderr=None if stderr is ToolStderr.TERMINAL else subprocess.DEVNULL,
-                env=_with_environment(environment),
+                env={**os.environ, **self._environment},
             )
         except OSError:
             raise DatabaseToolError(tool, None) from None
@@ -161,8 +177,24 @@ def _connection_arguments(
     return arguments
 
 
-def _with_environment(extra: dict[str, str] | None) -> dict[str, str]:
-    return {**os.environ, **(extra or {})}
+def _connection_environment(password: str | None, query: str) -> dict[str, str]:
+    """비밀번호(`PGPASSWORD`)와 받는 질의 칸의 환경 변수. 받지 않는 칸은 이름만 담아 거절한다."""
+    environment: dict[str, str] = {}
+    unknown: list[str] = []
+    for key, value in parse_qsl(query, keep_blank_values=True):
+        variable = _QUERY_ENVIRONMENT.get(key.lower())
+        if variable is None:
+            unknown.append(key)
+        else:
+            environment[variable] = value
+    if unknown:
+        raise ConfigurationError(
+            f"접속 주소의 질의 칸 {', '.join(unknown)}은(는) 백업 도구에 넘기지 않는다."
+            f" 받는 칸은 {', '.join(_QUERY_ENVIRONMENT)}이다"
+        )
+    if password is not None:
+        environment["PGPASSWORD"] = unquote(password)
+    return environment
 
 
 def _read_available(stream: IO[bytes]) -> bytes:
@@ -188,7 +220,8 @@ def _write(stream: IO[bytes] | None, data: bytes) -> None:
     try:
         stream.write(data)
         stream.flush()
-    except OSError:
+    except (OSError, ValueError):
+        # `ValueError`는 이쪽이 이미 닫은 파이프에 쓸 때(도구가 먼저 끝나 입력을 닫은 뒤)다.
         raise _ReceiverClosed from None
 
 
@@ -257,6 +290,10 @@ class _Feeder(threading.Thread):
             _feed(self._process.stdin, self._dump)
         except BaseException as error:
             self._error = error
+
+    @property
+    def failed(self) -> bool:
+        return self._error is not None
 
     def raise_if_failed(self) -> None:
         if self._error is not None:

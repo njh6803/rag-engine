@@ -7,11 +7,11 @@
 name = "가드를 빼면 끝이 잘린 덤프가 반쯤 된 채 들어간다"
 tests = ["tests/adapters/test_pg_tools_round_trip.py", "tests/adapters/test_pg_tools_arguments.py"]
 expect = "red"
-expect_output = ["{'indexes': []} != {'indexes':"]
+expect_output = ["Full output truncated, use '-vv' to show"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/pg_tools.py"
-old = '''                tail = _GUARD_SQL if unpacker_code != 0 else _terminated(after_dump_sql)'''
+old = '''                tail = _GUARD_SQL if broken else _terminated(after_dump_sql)'''
 new = '''                tail = _terminated(after_dump_sql)'''
 
 [[mutation]]
@@ -23,7 +23,7 @@ expect_output = ["Left contains one more item: '--password="]
 [[mutation.edit]]
 file = "src/rag_engine/adapters/pg_tools.py"
 old = '''        command = [*self._prefix, tool, *arguments]'''
-new = '''        command = [*self._prefix, tool, *arguments, f"--password={self._password}"]'''
+new = '''        command = [*self._prefix, tool, *arguments, f"--password={self._environment.get('PGPASSWORD')}"]'''
 
 [[mutation]]
 name = "비밀번호를 환경 변수로 넘기지 않는다"
@@ -33,8 +33,8 @@ expect_output = ["pg_dump가 종료 코드 1로 끝났다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/pg_tools.py"
-old = '''        environment = None if self._password is None else {"PGPASSWORD": self._password}'''
-new = '''        environment = None'''
+old = '''        environment["PGPASSWORD"] = unquote(password)'''
+new = '''        pass'''
 
 [[mutation]]
 name = "비밀번호를 묻는 입력을 기다리지 않게 하는 옵션을 뺀다"
@@ -132,3 +132,36 @@ old = '''        except DatabaseToolError:
             raise'''
 new = '''        except DatabaseToolError:
             raise'''
+
+[[mutation]]
+name = "덤프를 내는 쪽이 마지막 바이트 뒤에 실패해도 정상 꼬리를 넣는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py", "tests/adapters/test_pg_tools_round_trip.py"]
+expect = "red"
+expect_output = ["-- restored\\nUPDATE a SET b = 1;"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''                broken = unpacker_code != 0 or feeder.failed'''
+new = '''                broken = unpacker_code != 0'''
+
+[[mutation]]
+name = "목적지를 바꾸는 질의 칸을 조용히 버린다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''            unknown.append(key)'''
+new = '''            pass'''
+
+[[mutation]]
+name = "받는 질의 칸을 도구에 넘기지 않는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["KeyError: 'PGSSLMODE'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''            environment[variable] = value'''
+new = '''            pass'''

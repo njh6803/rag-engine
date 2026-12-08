@@ -37,13 +37,14 @@ def _docker(*arguments: str) -> str:
     return done.stdout.strip()
 
 
-def find_container(host_port: str) -> str:
+def find_container(arguments: list[str]) -> str:
     named = os.environ.get(CONTAINER_ENV)
     if named:
         return named
-    found = _docker("ps", "-q", "--no-trunc", "--filter", f"publish={host_port}").split()
+    port = host_port(arguments)
+    found = _docker("ps", "-q", "--no-trunc", "--filter", f"publish={port}").split()
     if len(found) != 1:
-        raise SystemExit(f"포트 {host_port}를 연 컨테이너가 {len(found)}개다. 하나여야 한다")
+        raise SystemExit(f"포트 {port}를 연 컨테이너가 {len(found)}개다. 하나여야 한다")
     return found[0]
 
 
@@ -79,7 +80,7 @@ def host_port(arguments: list[str]) -> str:
 
 def main() -> int:
     tool, *arguments = sys.argv[1:]
-    container = find_container(host_port(arguments))
+    container = find_container(arguments)
     command = [
         "docker",
         "exec",

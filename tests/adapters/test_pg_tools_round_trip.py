@@ -5,7 +5,7 @@ CI의 러너에는 PostgreSQL 18의 도구가 없을 수 있어서다. 같은 �
 바이트가 달랐으므로 되돌린 데이터베이스의 내용으로 "같다"를 판정한다(`database_snapshot`).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
@@ -142,6 +142,23 @@ def test_되돌리는_도중_pg_restore가_죽으면_실패하고_데이터베�
         make_tools(target).restore(dump)
 
     assert (caught.value.tool, caught.value.exit_code) == ("pg_restore", 1)
+    assert snapshot(target) == before
+
+
+def test_덤프를_내는_쪽이_마지막_바이트_뒤에_실패해도_데이터베이스는_그대로다(
+    make_seeded_database: Callable[[], str], source_url: str
+) -> None:
+    dump = dump_of(source_url)
+    target = make_seeded_database()
+    before = snapshot(target)
+
+    def broken_after_last_byte() -> Iterator[bytes]:
+        yield from dump
+        raise RuntimeError("끝의 검사가 실패했다")
+
+    with pytest.raises(RuntimeError, match="끝의 검사가 실패했다"):
+        make_tools(target).restore(broken_after_last_byte())
+
     assert snapshot(target) == before
 
 
