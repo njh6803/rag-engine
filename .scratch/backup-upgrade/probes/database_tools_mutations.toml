@@ -165,3 +165,27 @@ expect_output = ["KeyError: 'PGSSLMODE'"]
 file = "src/rag_engine/adapters/pg_tools.py"
 old = '''            environment[variable] = value'''
 new = '''            pass'''
+
+[[mutation]]
+name = "접속 문자열로 다시 읽히는 데이터베이스 이름을 그대로 넘긴다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''    if "=" in name or name.startswith(("postgresql://", "postgres://")):'''
+new = '''    if False:'''
+
+[[mutation]]
+name = "조각이 든 접속 주소를 거절하지 않고 조각을 버린다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["Failed: DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''    if fragment:
+        raise ConfigurationError('''
+new = '''    if False:
+        raise ConfigurationError('''

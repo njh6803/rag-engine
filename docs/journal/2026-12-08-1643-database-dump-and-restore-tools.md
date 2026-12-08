@@ -100,10 +100,23 @@ PR 직전 리뷰에 밀 주장(이번 반영으로 새로 쓴 사실 문장)
 - 보류 메타 명령은 남긴다. 복원 입력은 운영자가 이 서버의 `backup restore`로 넣는 백업 파일이고 그 신뢰는 07의 설계에 속한다. 07이 읽을 일지의 "다음"에 적는다.
 - 보류 환경 상속은 남긴다. 접속 주소에 비밀번호가 없을 때 부모의 `PGPASSWORD`를 쓰는 것은 의도이고, `RAG_DATABASE_URL`이 자식 환경에 있는 것은 비밀번호를 인자에 싣지 않는다는 약속을 깨지 않는다.
 
+## PR 봇 CodeRabbit 첫 회차(커밋 `8ac3be9`, 2026-12-08)
+
+Major 둘이 모두 `pg_tools.py`의 데이터베이스 이름 해석이다. PR 직전 리뷰에서 Minor로 남긴 `-d` 건의 같은 뿌리이고, 이번에는 이름이 다른 데이터베이스로 읽히면 복원이 엉뚱한 곳의 `public`을 지운다는 점이 같이 올라왔다.
+
+- [Major] `postgresql://u:p@db:5432/rag#archive`를 SQLAlchemy(`postgres/engine.py`)는 이름 `rag#archive`로 읽는데 `urlsplit`은 `#archive`를 조각으로 떼어 도구가 `rag`에 붙는다.
+- [Major] 이름 `dbname=rag`(주소에서는 `dbname%3Drag`)를 `-d`로 주면 PostgreSQL의 `pg_dump`와 `psql`이 접속 문자열로 다시 읽어 이름이 `rag`인 데이터베이스에 붙는다.
+
+판정과 반영
+- 둘 다 유효하다. 앞의 Minor 판정("흔한 이름이 아니라 남긴다")은 틀렸다. 흔한지가 아니라, 복원이 지우는 대상이 바뀔 수 있다는 점이 기준이다.
+- 고치는 길은 질의 칸과 같게 거절이다(`_database_name`). 조각이 있는 주소, 이름에 `=`가 있거나 `postgresql://`·`postgres://`로 시작하는 주소를 값 없이 문구만 담은 `ConfigurationError`로 거절한다. 명세가 정한 `-d` 낱 인자는 그대로다. `PGDATABASE`로 넘기는 길은 명세의 낱 인자 결정을 바꾸므로 택하지 않았다.
+- 시험 넷(이름 셋은 `parametrize`, 조각 하나)과 변이 15, 16을 더했다. 변이 둘 모두 기대대로 빨강이다.
+- PR 본문의 "남긴 위험"에서 `-d` 항목을 뺐다.
+
 ## 검사 결과(반영 뒤)
 
 - `uv run pytest`로 `test_pg_tools_round_trip.py`, `test_pg_tools_arguments.py`, `test_disk_space.py`, `test_settings.py` 114개가 초록이다(테스트 DB는 `compose.test.yml`의 컨테이너, 포트 55432).
-- 변이 표(`.scratch/backup-upgrade/probes/database_tools_mutations.toml`) 열네 개가 모두 기대대로 빨강이다. 구현 뒤에 쓴 시험이라 이 확인이 시험의 효력을 가른다. PR 직전 리뷰 반영으로 변이 12(마지막 바이트 뒤 실패), 13(질의 칸 조용히 버림), 14(질의 칸 안 넘김)를 더했고, 코드가 바뀐 변이 1, 2, 3의 원문을 맞췄다. 변이 1의 표지는 실패 때마다 달라지는 사전 비교 글 대신 "Full output truncated, use '-vv' to show"로 바꿨다.
+- 변이 표(`.scratch/backup-upgrade/probes/database_tools_mutations.toml`) 열네 개가 모두 기대대로 빨강이다. 구현 뒤에 쓴 시험이라 이 확인이 시험의 효력을 가른다. PR 직전 리뷰 반영으로 변이 12(마지막 바이트 뒤 실패), 13(질의 칸 조용히 버림), 14(질의 칸 안 넘김)를 더했고, 코드가 바뀐 변이 1, 2, 3의 원문을 맞췄다. 변이 1의 표지는 실패 때마다 달라지는 사전 비교 글 대신 "Full output truncated, use '-vv' to show"로 바꿨다. PR 봇 첫 회차 반영으로 변이 15(접속 문자열로 읽히는 이름), 16(조각)을 더해 모두 열여섯 개가 기대대로 빨강이다.
 - `uv run pyright` 0 오류, `uv run lint-imports` 통과, `uv run python tools/check_type_escapes.py` 0, `uv run ruff check .`와 `uv run ruff format --check .` 통과.
 - 전체 검사 러너(`tools/run_checks.py`)는 반영 도중의 코드로 한 번 초록이었고, 반영을 마친 코드로는 커밋이 부르는 pre-commit이 다시 돈다.
 
@@ -113,11 +126,11 @@ PR 직전 리뷰에 밀 주장(이번 반영으로 새로 쓴 사실 문장)
 - 이 티켓은 기능 `backup-upgrade`의 열여섯 티켓 가운데 셋째라 `끝` 줄과 기능 단락은 없다.
 - `--no-acl`: 권한 줄 때문에 되돌리기가 실패하는 일은 없었고 푼 SQL에 `GRANT`·`REVOKE` 줄도 없었다. 멈춰 보고할 일이 생기지 않았다.
 - 접속 주소의 질의 칸: 셀프 리뷰에서는 명세의 결정이라 남겼으나 PR 직전 리뷰가 원칙 V 위반(조용한 TLS 약화)으로 다시 냈다. 명세 "백업을 만드는 차례"는 낱 인자 넷과 비밀번호만 정했고 질의 칸은 침묵하므로, 안전한 칸 여섯(`sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `connect_timeout`, `application_name`)만 `PG*` 환경 변수로 넘기고 나머지는 칸 이름만 담아 거절하는 쪽으로 닫았다. 명세에 없던 결정이라 PR 본문에 적어 사용자가 보게 한다.
-- CI에서 컨테이너를 포트로 찾는 길이 되는지는 이 PC에서 재지 못했다. 티켓의 마지막 열린 항목이고, PR의 CI 실행에서 보고 티켓 `## Comments`에 링크와 함께 적는다. 안 되면 워크플로가 서비스 컨테이너 ID를 `RAG_TEST_DATABASE_CONTAINER`로 넘긴다.
+- CI에서 컨테이너를 포트로 찾는 길은 됐다. 워크플로가 `RAG_TEST_DATABASE_CONTAINER`를 넘기지 않아도 `python` 잡이 통과했고 근거와 링크는 티켓 `## Comments`에 있다. 첫 시도에서 `tests/tools/`의 시간 의존 시험 둘이 실패했으나 이 변경과 무관해 그 잡만 다시 돌렸다.
 
 ## 다음
 
-- **다음 단계: PR과 병합.** 이 요청의 범위는 병합까지다. 병합은 이 워크트리 사본의 `next-session`의 `merge.md`("워크트리에서 병합할 때")를 따른다. PR의 CI에서 컨테이너 찾기 길을 확인하고 티켓 19번을 닫는다.
+- **다음 단계: PR과 병합.** 이 요청의 범위는 병합까지다. 병합은 이 워크트리 사본의 `next-session`의 `merge.md`("워크트리에서 병합할 때")를 따른다. 컨테이너 찾기 길은 CI에서 확인했고 티켓 19번은 닫았다.
 - 03이 풀어 준 티켓: 06(백업 만들기 명령), 07(복원 명령), 15(업그레이드 시험)가 03을 막는 쪽에 둔다. 06은 01, 04, 05도 기다리고 07은 06을 기다리며 15는 02, 07도 기다린다. 남은 자리 함수를 어댑터에 잇는 일은 06이, 풀어 보기를 복원 명령에서 부르는 일은 07이 한다.
 - 06, 07, 09가 도구의 표준 오류를 보낼 곳(`ToolStderr`)을 고른다. 명령으로 치면 `TERMINAL`, 작업자에서 돌면 `DISCARD`다.
 - `RAG_PG_TOOLS_PREFIX`는 어댑터에 아직 잇지 않았다. 따로 도는 프로세스(명령을 실제 프로세스로 치는 시험, e2e의 작업자)가 이 설정을 읽어 `PgTools(prefix=…)`로 넘기는 배선은 그 프로세스를 짓는 티켓이 한다.

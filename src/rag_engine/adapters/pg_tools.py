@@ -13,6 +13,9 @@
   `sslkey`, `connect_timeout`, `application_name`)만 받아 `PG*` 환경 변수로 넘긴다. 그 밖의 칸이
   있으면 값 없이 칸 이름만 담은 `ConfigurationError`로 거절한다. 조용히 버리면
   `sslmode=verify-full`을 쓴 설치에서도 도구가 암호화 없이 붙을 수 있다(원칙 V).
+- 도구나 기존 엔진이 다른 데이터베이스로 읽을 수 있는 이름(조각 `#`이 든 주소, `=`가 들었거나
+  접속 주소꼴로 시작하는 이름)은 `ConfigurationError`로 거절한다. 이름이 바뀌면 복원이 다른
+  데이터베이스의 `public`을 지운다(원칙 V).
 - 도구를 띄우는 명령의 앞에 붙일 낱말들(`prefix`)을 받는다. 운영에서는 비어 있고 시험은 도구를
   테스트 데이터베이스 컨테이너 안에서 띄우는 도우미를 넣는다("층과 의존성").
 """
@@ -64,7 +67,7 @@ class PgTools:
         self._prefix = list(prefix)
         self._environment = _connection_environment(parts.password, parts.query)
         self._connection = _connection_arguments(
-            parts.hostname, parts.port, parts.username, parts.path
+            parts.hostname, parts.port, parts.username, _database_name(parts.path, parts.fragment)
         )
 
     def dump(self, *, stderr: ToolStderr = ToolStderr.DISCARD) -> Generator[bytes, None, None]:
@@ -161,8 +164,31 @@ class PgTools:
             raise DatabaseToolError(tool, None) from None
 
 
+def _database_name(path: str, fragment: str) -> str | None:
+    """접속 주소의 데이터베이스 이름. 도구나 기존 엔진이 다른 이름으로 읽을 수 있으면 거절한다.
+
+    거절 문구에는 이름을 싣지 않는다. 거절하지 않으면 백업이 다른 데이터베이스를 담거나 복원이 다른
+    데이터베이스의 `public`을 지울 수 있다(원칙 V).
+    """
+    # SQLAlchemy(`postgres/engine.py`)는 `#` 뒤도 이름으로 읽지만 `urlsplit`은 조각으로 떼어
+    # 버린다.
+    if fragment:
+        raise ConfigurationError(
+            "접속 주소에 `#`이 든 주소는 도구가 다른 데이터베이스로 읽을 수 있어 넘기지 않는다"
+        )
+    name = unquote(path.removeprefix("/"))
+    # libpq는 `-d` 값에 `=`가 있거나 `postgresql://`, `postgres://`로 시작하면 이름이 아니라 접속
+    # 문자열로 다시 읽는다.
+    if "=" in name or name.startswith(("postgresql://", "postgres://")):
+        raise ConfigurationError(
+            "접속 주소의 데이터베이스 이름이 `=`를 담았거나 접속 주소꼴로 시작하는 주소는"
+            " 백업 도구에 넘기지 않는다"
+        )
+    return name or None
+
+
 def _connection_arguments(
-    host: str | None, port: int | None, user: str | None, path: str
+    host: str | None, port: int | None, user: str | None, database: str | None
 ) -> list[str]:
     # `-w`는 비밀번호를 묻는 입력을 기다리지 않게 한다. 접속하지 않는 `pg_restore`에는 주지 않는다.
     arguments: list[str] = ["-w"]
@@ -170,7 +196,7 @@ def _connection_arguments(
         ("-h", host),
         ("-p", None if port is None else str(port)),
         ("-U", None if user is None else unquote(user)),
-        ("-d", unquote(path.removeprefix("/")) or None),
+        ("-d", database),
     ):
         if value is not None:
             arguments += [flag, value]

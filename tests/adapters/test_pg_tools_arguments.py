@@ -248,6 +248,31 @@ def test_목적지를_바꾸는_질의_칸은_값_없이_칸_이름만_담아_�
     assert PASSWORD not in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "dbname%3Dsecretdb",
+        "postgresql%3A%2F%2Fother%2Fsecretdb",
+        "postgres%3A%2F%2Fother%2Fsecretdb",
+    ],
+)
+def test_도구가_접속_문자열로_다시_읽는_데이터베이스_이름은_이름을_싣지_않고_거절한다(
+    name: str,
+) -> None:
+    with pytest.raises(ConfigurationError) as caught:
+        PgTools(f"postgresql://u:{quote(PASSWORD, safe='')}@db:5432/{name}", prefix=PREFIX)
+
+    assert "secretdb" not in str(caught.value)
+    assert PASSWORD not in str(caught.value)
+
+
+def test_조각이_든_접속_주소는_다른_데이터베이스로_읽히지_않게_거절한다() -> None:
+    with pytest.raises(ConfigurationError) as caught:
+        PgTools("postgresql://u:pw@db:5432/rag#secretdb", prefix=PREFIX)
+
+    assert "secretdb" not in str(caught.value)
+
+
 def test_도구를_띄우지_못하면_종료_코드_없이_실패한다() -> None:
     tools = PgTools(URL, prefix=["rag-engine-no-such-program"])
 
