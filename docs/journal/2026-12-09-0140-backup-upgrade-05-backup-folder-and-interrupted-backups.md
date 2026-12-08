@@ -79,4 +79,32 @@ PR 직전 리뷰에 밀 주장(이번 세션이 새로 쓴 사실 문장):
 - `uv run python tools/check_type_escapes.py`: 통과.
 - 새로 더한 시험(연결 시험, 깊은 JSON, 이상한 입력) 12개: 통과. 변이 표 `--check`와 변이 9개: 모두 기대대로.
 - `pnpm -C web verify`: 로그에서 시험 파일 49개와 시험 1411개 통과, `check-tsconfig`까지 끝났음을 확인.
-- 전체 `tools/run_checks.py`와 `uv run pytest` 전체: 커밋이 부르는 pre-commit 결과로 갈음한다(커밋 뒤에 이 절에 적는다).
+- 전체 `tools/run_checks.py`와 `uv run pytest` 전체: 커밋이 부르는 pre-commit이 돌았다. 커밋 시도는 넷이었다.
+  1. 전체 pytest는 통과했지만(1051.6초) `mutation tables` 훅이 막았다. 내 표에 `expect_output`이 없었고, 앞 기능(core) 표 두 변이의 원문이 내가 고친 꺼내기 질의와 맞지 않았다(원문 0번, 2번).
+  2. 같은 훅이 단언을 풀어 쓴 줄(`assert [420] == [384]`, `assert 'interrupted' == 'internal_error`)을 표지로 쓴 변이 둘을 거부했다.
+  3. 커밋 전에 `tools/mutate.py --staged`를 직접 돌려 문제 0을 본 뒤 커밋했더니 전체 pytest가 서버 왕복 시험 4개(`tests/server/test_sync_reread_round_trip.py`, `tests/contract/test_search_complete.py` 둘, `tests/contract/test_tool_errors.py`)에서 빨갰다(6779개 통과, 4개 실패, 1456.5초). 그 4개를 홀로 돌리면 22개 모두 통과했다(133초). 이 PC에는 다른 세션의 python 프로세스가 여럿 돌고 있었고, 이 변경이 닿지 않은 영역이라 부하 탓 실패로 본다. 원인은 따로 재지 않았다(부하 시간 시험 종류는 닫힌 채 두기로 한 결정에 따라 일지에만 적는다).
+  4. 다시 친 같은 커밋이 통과했다(`0fb73e4`). 리뷰 반영 커밋(`5c1a25c`)도 통과했다.
+- `origin/dev`(티켓 02의 PR 165)를 합친 뒤: 서버 시험 45개(`test_openapi_contract`, `test_dashboard_backup_closing`, `test_admin_knowledge_bases`, `test_permission_table`)와 `pnpm -C web run check:api-client`가 통과했다. 전체 pytest는 합친 뒤에 다시 돌리지 않았다(합치기 커밋에는 pre-commit이 돌지 않는다).
+
+## 회고
+
+후보 여섯, 승인 셋, 기각 셋, 넘김 없음. 승인한 셋은 모두 열린 항목에 회차를 더한 것이고 이 세션에서 반영한 것은 없다. 셋 다 이미 5회차를 넘겨 chore 배치 계기를 채운 항목이라, 기능의 마지막 티켓을 병합한 뒤 결정표가 고른다(이 기능은 아직 티켓이 남았다).
+
+승인:
+
+1. **`precommit-mutations-after-tests`(11회차).** 사건: 첫 커밋 시도에서 전체 pytest(1051.6초)가 든 `parallel-checks`가 다 돈 뒤에야 `mutation tables` 훅이 내 표의 `expect_output` 누락과 core 표 두 원문의 어긋남을 알렸고, 고친 둘째 시도도 같은 훅이 단언 풀이 줄 표지로 막았다. 층: 훅 순서. 되돌림: PR 하나. 이 PC에서는 커밋 전에 `tools/mutate.py --staged`를 직접 돌리니 몇 초에 끝났다.
+2. **`mutate-check-new-table-marker-quality`(16회차).** 사건: 새 표를 파일 이름을 주고 `--check`해 통과했는데 `--staged`가 표지의 품질을 거부했다. 층: 도구(`tools/mutate.py`). 되돌림: PR 하나.
+3. **`gate-masked-by-echo-chain`(9회차).** 사건: 웹 검증을 `> 로그 2>&1; echo web=$?`로 띄우고 "종료 코드 0"을 통과로 읽었는데 로그에는 `messages.test.ts` 실패가 있었다. `CLAUDE.md` 환경 함정이 이미 적은 지침을 어긴 사건이라 회차를 센다. 층: 훅(`tools/hook_bash_gate_pipe.py`). 되돌림: PR 하나.
+
+기각:
+
+4. **서버 왕복 시험 4개가 전체 pytest에서 한 번 빨갛고 홀로 돌리면 통과한 일.** 부하 시간 시험 종류는 닫힌 채 두기로 한 결정(2026-11-15)에 따라 일지에만 적는다. 위 "다시 돌린 명령과 결과"의 3에 있다.
+5. **워크트리 가드가 복합 `git` 명령과 `.git` 경로 읽기를 거부한 일(둘).** 앱 가드가 그 자리에서 막고 이유를 알렸고 명령을 나눠 쳐서 풀렸다. 이미 막거나 알린 것이다.
+6. **IDE 진단이 낡아 있지도 않은 pyright 오류를 거듭 보인 일.** 실제 `uv run pyright`는 0 오류였다. 하네스가 아니라 IDE 상태의 문제이고 막는 검사가 이미 있다.
+
+## 다음
+
+- **이 PR(#167)의 봇 회차와 병합.** 이 세션이 `next-session`의 `merge.md`대로 이어서 한다. 본문의 "남긴 위험"은 위 "PR 직전 리뷰"와 같다.
+- **병합 뒤 프론티어.** 티켓 06(`backup create` 명령)은 05와 함께 티켓 04(PR #166, 열림)도 기다린다. 04가 병합되면 06이 프론티어이고, 06을 병합한 뒤 08, 07이 열린다(`.scratch/plan.md`가 계산한다).
+- **글자 충돌.** PR #166(티켓 04)이 `job_queue.py`, `ports.py`, `tests/adapters/test_job_queue_backup.py`를 같이 고친다. 나중에 병합하는 쪽이 푼다.
+- **뒤로 넘긴 일.** 옵션 칸을 쓸 때 모르는 칸이 지워지는 점은 티켓 06의 수용 기준에 적었다. 치우기가 DB 오류로 죽으면 닫은 작업의 `backup_closed` 로그가 빠지는 점과 호출마다 폴더를 훑는 비용은 이 티켓에서 고치지 않았다(위 "PR 직전 리뷰"의 남긴 것). 06이나 09가 닫기를 부르는 방식을 바꿀 때 같이 본다.
