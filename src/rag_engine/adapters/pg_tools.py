@@ -1,0 +1,263 @@
+"""데이터베이스를 뜨고 되돌리는 도구 셋(`pg_dump`, `pg_restore`, `psql`)의 어댑터(`DatabaseTools`).
+
+프로세스를 띄우는 일은 이 모듈만 안다(backup-upgrade 명세 "층과 의존성"). 부르는 동안 스레드가
+막히므로 이벤트 루프 밖에서 부른다.
+
+- 비밀번호는 환경 변수 `PGPASSWORD`로만 넘기고 명령의 인자에 싣지 않는다. 접속 주소, 포트, 사용자,
+  데이터베이스 이름은 `RAG_DATABASE_URL`에서 갈라 낱 인자로 넘기고, 비밀번호를 묻는 입력을 기다리지
+  않게 `-w`를 준다("백업을 만드는 차례").
+- 뜰 때는 주인과 권한을 빼는 옵션을 주지 않는다. 풀 때만 `--no-owner`를 준다("백업 파일", "복원").
+- 도구가 표준 오류에 낸 글은 이 모듈이 읽지 않는다. 부르는 쪽이 고른 곳(`ToolStderr`)으로 바로
+  간다. 예외와 로그에는 도구의 이름과 종료 코드만 남는다("오류 코드와 로그").
+- 접속 주소에서 쓰는 것은 호스트, 포트, 사용자, 비밀번호, 데이터베이스 이름뿐이다. 질의 문자열
+  (`?sslmode=require` 같은 것)은 도구에 넘기지 않는다.
+- 도구를 띄우는 명령의 앞에 붙일 낱말들(`prefix`)을 받는다. 운영에서는 비어 있고 시험은 도구를
+  테스트 데이터베이스 컨테이너 안에서 띄우는 도우미를 넣는다("층과 의존성").
+"""
+
+import os
+import subprocess
+import threading
+from collections.abc import Generator, Iterable, Sequence
+from typing import IO, Final
+from urllib.parse import unquote, urlsplit
+
+from rag_engine.domain.errors import DatabaseToolError
+from rag_engine.domain.ports import ToolStderr
+
+_CHUNK_BYTES: Final = 1 << 20
+# 복원이 표를 지우려고 잠금을 기다리는 한도. 설정으로 열지 않는 상수다("복원").
+_LOCK_TIMEOUT_SQL: Final = "SET lock_timeout = '10s';\n"
+# `public` 스키마를 지우고 처음 모양대로 다시 만드는 다섯 문장("복원").
+_RESET_PUBLIC_SQL: Final = (
+    "DROP SCHEMA public CASCADE;\n"
+    "CREATE SCHEMA public;\n"
+    "ALTER SCHEMA public OWNER TO pg_database_owner;\n"
+    "GRANT USAGE ON SCHEMA public TO PUBLIC;\n"
+    "COMMENT ON SCHEMA public IS 'standard public schema';\n"
+)
+# `pg_restore`가 실패한 채 끝났을 때만 SQL 흐름 끝에 붙인다. `\.`는 흐름이 `COPY`의 데이터
+# 한가운데서 끊겼을 때 `COPY`를 닫아 뒤의 문장이 데이터 줄로 읽히지 않게 하고, 뒤의 문장은 일부러
+# 실패해 `psql`이 실패로 끝나게 한다. 이 장치가 없으면 끝이 잘린 덤프가 반쯤 된 상태로
+# 커밋된다(프로브 `standalone-bundle`).
+_GUARD_SQL: Final = (
+    "\n\\.\nDO $$ BEGIN RAISE EXCEPTION 'restore guard: pg_restore exited nonzero'; END $$;\n"
+)
+
+
+class PgTools:
+    def __init__(self, database_url: str, *, prefix: Sequence[str] = ()) -> None:
+        parts = urlsplit(database_url)
+        self._prefix = list(prefix)
+        self._password = None if parts.password is None else unquote(parts.password)
+        self._connection = _connection_arguments(
+            parts.hostname, parts.port, parts.username, parts.path
+        )
+
+    def dump(self, *, stderr: ToolStderr = ToolStderr.DISCARD) -> Generator[bytes, None, None]:
+        process = self._start("pg_dump", ["-Fc", *self._connection], stderr, stdout=subprocess.PIPE)
+        assert process.stdout is not None
+        try:
+            while chunk := _read_available(process.stdout):
+                yield chunk
+            exit_code = process.wait()
+        finally:
+            _stop(process)
+        if exit_code != 0:
+            raise DatabaseToolError("pg_dump", exit_code)
+
+    def verify(self, dump: Iterable[bytes], *, stderr: ToolStderr = ToolStderr.DISCARD) -> None:
+        process = self._start("pg_restore", ["-f", "/dev/null"], stderr, stdin=subprocess.PIPE)
+        try:
+            _feed(process.stdin, dump)
+            exit_code = process.wait()
+        finally:
+            _stop(process)
+        if exit_code != 0:
+            raise DatabaseToolError("pg_restore", exit_code)
+
+    def restore(
+        self,
+        dump: Iterable[bytes],
+        *,
+        after_dump_sql: str | None = None,
+        stderr: ToolStderr = ToolStderr.DISCARD,
+    ) -> None:
+        psql = self._start(
+            "psql",
+            ["-X", "-q", "--single-transaction", "-v", "ON_ERROR_STOP=1", *self._connection],
+            stderr,
+            stdin=subprocess.PIPE,
+        )
+        try:
+            unpacker = self._start(
+                "pg_restore",
+                ["--no-owner", "-f", "-"],
+                stderr,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+        except DatabaseToolError:
+            _stop(psql)
+            raise
+        feeder = _Feeder(unpacker, dump)
+        unpacker_stopped_by_us = False
+        try:
+            feeder.start()
+            unpacker_stopped_by_us = _relay(unpacker, psql)
+            unpacker_code = unpacker.wait()
+            if not unpacker_stopped_by_us:
+                tail = _GUARD_SQL if unpacker_code != 0 else _terminated(after_dump_sql)
+                _write_if_open(psql.stdin, tail.encode())
+            _close(psql.stdin)
+            psql_code = psql.wait()
+        finally:
+            _stop(unpacker)
+            _stop(psql)
+            if feeder.ident is not None:
+                feeder.join()
+        feeder.raise_if_failed()
+        if unpacker_code != 0 and not unpacker_stopped_by_us:
+            raise DatabaseToolError("pg_restore", unpacker_code)
+        if psql_code != 0:
+            raise DatabaseToolError("psql", psql_code)
+
+    def _start(
+        self,
+        tool: str,
+        arguments: list[str],
+        stderr: ToolStderr,
+        *,
+        stdin: int = subprocess.DEVNULL,
+        stdout: int = subprocess.DEVNULL,
+    ) -> "subprocess.Popen[bytes]":
+        command = [*self._prefix, tool, *arguments]
+        environment = None if self._password is None else {"PGPASSWORD": self._password}
+        try:
+            return subprocess.Popen(
+                command,
+                stdin=stdin,
+                stdout=stdout,
+                stderr=None if stderr is ToolStderr.TERMINAL else subprocess.DEVNULL,
+                env=_with_environment(environment),
+            )
+        except OSError:
+            raise DatabaseToolError(tool, None) from None
+
+
+def _connection_arguments(
+    host: str | None, port: int | None, user: str | None, path: str
+) -> list[str]:
+    # `-w`는 비밀번호를 묻는 입력을 기다리지 않게 한다. 접속하지 않는 `pg_restore`에는 주지 않는다.
+    arguments: list[str] = ["-w"]
+    for flag, value in (
+        ("-h", host),
+        ("-p", None if port is None else str(port)),
+        ("-U", None if user is None else unquote(user)),
+        ("-d", unquote(path.removeprefix("/")) or None),
+    ):
+        if value is not None:
+            arguments += [flag, value]
+    return arguments
+
+
+def _with_environment(extra: dict[str, str] | None) -> dict[str, str]:
+    return {**os.environ, **(extra or {})}
+
+
+def _read_available(stream: IO[bytes]) -> bytes:
+    """읽을 수 있는 만큼(최대 `_CHUNK_BYTES`) 읽는다. 끝이면 빈 바이트다. 버퍼를 채울 때까지
+    기다리지 않아서, 도구가 천천히 내도 받은 만큼 바로 넘긴다."""
+    return os.read(stream.fileno(), _CHUNK_BYTES)
+
+
+def _terminated(sql: str | None) -> str:
+    if not sql:
+        return ""
+    return sql if sql.endswith("\n") else sql + "\n"
+
+
+class _ReceiverClosed(Exception):
+    """쓰려는 도구가 이미 입력을 닫았다(끝났다)."""
+
+
+def _write(stream: IO[bytes] | None, data: bytes) -> None:
+    """바이트를 쓴다. 받는 쪽이 이미 끝났으면 `_ReceiverClosed`를 올린다."""
+    if stream is None:
+        raise _ReceiverClosed
+    try:
+        stream.write(data)
+        stream.flush()
+    except OSError:
+        raise _ReceiverClosed from None
+
+
+def _write_if_open(stream: IO[bytes] | None, data: bytes) -> None:
+    """받는 쪽이 이미 끝났으면 쓰지 않고 넘어간다. 그 도구의 종료 코드가 실패를 알린다."""
+    try:
+        _write(stream, data)
+    except _ReceiverClosed:
+        pass
+
+
+def _relay(unpacker: "subprocess.Popen[bytes]", psql: "subprocess.Popen[bytes]") -> bool:
+    """`pg_restore`가 푼 SQL을 `psql`에 넘기고, 처음의 다섯 문장을 앞에 붙인다. `psql`이 먼저 끝나
+    `pg_restore`를 우리가 멈췄으면 참이다."""
+    assert unpacker.stdout is not None
+    try:
+        _write(psql.stdin, (_LOCK_TIMEOUT_SQL + _RESET_PUBLIC_SQL).encode())
+        while chunk := _read_available(unpacker.stdout):
+            _write(psql.stdin, chunk)
+    except _ReceiverClosed:
+        unpacker.kill()
+        return True
+    return False
+
+
+def _close(stream: IO[bytes] | None) -> None:
+    if stream is None:
+        return
+    try:
+        stream.close()
+    except OSError:
+        pass
+
+
+def _feed(stream: IO[bytes] | None, chunks: Iterable[bytes]) -> None:
+    """덤프를 도구의 표준 입력에 흘려 넣고 닫는다. 도구가 먼저 끝나면 그만둔다."""
+    try:
+        for chunk in chunks:
+            _write(stream, chunk)
+    except _ReceiverClosed:
+        pass
+    finally:
+        _close(stream)
+
+
+def _stop(process: "subprocess.Popen[bytes]") -> None:
+    if process.poll() is None:
+        process.kill()
+    process.wait()
+    for stream in (process.stdin, process.stdout):
+        _close(stream)
+
+
+class _Feeder(threading.Thread):
+    """덤프를 `pg_restore`의 표준 입력에 흘려 넣는 스레드. 덤프를 내는 쪽이 올린 예외를 모았다가
+    부르는 쪽에 넘긴다. 예외가 나면 입력이 끊겨 `pg_restore`가 실패하고 가드가 걸린다."""
+
+    def __init__(self, process: "subprocess.Popen[bytes]", dump: Iterable[bytes]) -> None:
+        super().__init__(daemon=True)
+        self._process = process
+        self._dump = dump
+        self._error: BaseException | None = None
+
+    def run(self) -> None:
+        try:
+            _feed(self._process.stdin, self._dump)
+        except BaseException as error:
+            self._error = error
+
+    def raise_if_failed(self) -> None:
+        if self._error is not None:
+            raise self._error

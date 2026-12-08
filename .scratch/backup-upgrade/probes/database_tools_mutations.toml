@@ -1,0 +1,134 @@
+# backup-upgrade 티켓 03이 더한 데이터베이스 도구 어댑터(`src/rag_engine/adapters/pg_tools.py`)의 시험이 정말
+# 그 동작을 재는지 코드를 깨뜨려 빨강을 본다. 이 시험들은 구현 뒤에 짰다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test \
+#   uv run python tools/mutate.py .scratch/backup-upgrade/probes/database_tools_mutations.toml
+
+[[mutation]]
+name = "가드를 빼면 끝이 잘린 덤프가 반쯤 된 채 들어간다"
+tests = ["tests/adapters/test_pg_tools_round_trip.py", "tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["{'indexes': []} != {'indexes':"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''                tail = _GUARD_SQL if unpacker_code != 0 else _terminated(after_dump_sql)'''
+new = '''                tail = _terminated(after_dump_sql)'''
+
+[[mutation]]
+name = "비밀번호를 도구의 인자에도 싣는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["Left contains one more item: '--password="]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        command = [*self._prefix, tool, *arguments]'''
+new = '''        command = [*self._prefix, tool, *arguments, f"--password={self._password}"]'''
+
+[[mutation]]
+name = "비밀번호를 환경 변수로 넘기지 않는다"
+tests = ["tests/adapters/test_pg_tools_round_trip.py", "tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["pg_dump가 종료 코드 1로 끝났다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        environment = None if self._password is None else {"PGPASSWORD": self._password}'''
+new = '''        environment = None'''
+
+[[mutation]]
+name = "비밀번호를 묻는 입력을 기다리지 않게 하는 옵션을 뺀다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["At index 1 diff: '-h' != '-w'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''    arguments: list[str] = ["-w"]'''
+new = '''    arguments: list[str] = []'''
+
+[[mutation]]
+name = "덤프를 풀 때 주인 표시를 빼지 않는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["At index 0 diff: '-f' != '--no-owner'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''                ["--no-owner", "-f", "-"],'''
+new = '''                ["-f", "-"],'''
+
+[[mutation]]
+name = "한 트랜잭션 옵션을 뺀다"
+tests = ["tests/adapters/test_pg_tools_arguments.py", "tests/adapters/test_pg_tools_round_trip.py"]
+expect = "red"
+expect_output = ["At index 2 diff: '-v' != '--single-transaction'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''            ["-X", "-q", "--single-transaction", "-v", "ON_ERROR_STOP=1", *self._connection],'''
+new = '''            ["-X", "-q", "-v", "ON_ERROR_STOP=1", *self._connection],'''
+
+[[mutation]]
+name = "풀어 보기가 목차만 읽는다"
+tests = ["tests/adapters/test_pg_tools_round_trip.py", "tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["DID NOT RAISE DatabaseToolError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        process = self._start("pg_restore", ["-f", "/dev/null"], stderr, stdin=subprocess.PIPE)'''
+new = '''        process = self._start("pg_restore", ["--list"], stderr, stdin=subprocess.PIPE)'''
+
+[[mutation]]
+name = "도구가 낸 글을 늘 터미널로 보낸다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["'SECRET-MARKER' is contained here:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''                stderr=None if stderr is ToolStderr.TERMINAL else subprocess.DEVNULL,'''
+new = '''                stderr=None,'''
+
+[[mutation]]
+name = "뜨기가 도구의 종료 코드를 보지 않는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py", "tests/adapters/test_pg_tools_round_trip.py"]
+expect = "red"
+expect_output = ["DID NOT RAISE DatabaseToolError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''            exit_code = process.wait()
+        finally:
+            _stop(process)
+        if exit_code != 0:
+            raise DatabaseToolError("pg_dump", exit_code)'''
+new = '''            exit_code = process.wait()
+        finally:
+            _stop(process)'''
+
+[[mutation]]
+name = "잠금 기한 문장을 뺀다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["- SET lock_timeout = '10s';"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        _write(psql.stdin, (_LOCK_TIMEOUT_SQL + _RESET_PUBLIC_SQL).encode())'''
+new = '''        _write(psql.stdin, _RESET_PUBLIC_SQL.encode())'''
+
+[[mutation]]
+name = "덤프를 푸는 도구를 못 띄워도 먼저 띄운 psql을 멈추지 않는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["At index 0 diff: False != True"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        except DatabaseToolError:
+            _stop(psql)
+            raise'''
+new = '''        except DatabaseToolError:
+            raise'''

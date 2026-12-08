@@ -16,11 +16,12 @@
 만든다(변환 인터페이스는 db-source로 넘어갔다. ADR 0021 "이번에 짓지 않는 것").
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
+from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
@@ -1098,3 +1099,50 @@ class UnitOfWork(Protocol):
     """
 
     def begin(self) -> AbstractAsyncContextManager[Transaction]: ...
+
+
+class ToolStderr(StrEnum):
+    """데이터베이스 도구가 표준 오류에 낸 글을 보낼 곳. 부르는 쪽이 고른다.
+
+    그 글에는 접속 주소와 문서의 내용이 들 수 있어 로그, 작업 기록, 실패 기록 어디에도 싣지
+    않는다. 명령으로 칠 때만 명령을 친 사람이 까닭을 봐야 하므로 터미널로 보낸다(backup-upgrade
+    명세 "오류 코드와 로그", "복원").
+    """
+
+    DISCARD = "discard"
+    TERMINAL = "terminal"
+
+
+class DatabaseTools(Protocol):
+    """데이터베이스를 뜨고 되돌리는 도구 셋(`pg_dump`, `pg_restore`, `psql`)을 다루는 포트.
+    프로세스를 띄우는 일은 어댑터만 안다(backup-upgrade 명세 "층과 의존성"). 부르는 동안 스레드가
+    막히므로 이벤트 루프 밖의 스레드에서 부른다. 도구가 실패하면 `DatabaseToolError`를 올린다."""
+
+    def dump(self, *, stderr: ToolStderr = ToolStderr.DISCARD) -> Generator[bytes, None, None]:
+        """데이터베이스를 한 시점의 덤프(`pg_dump -Fc`)로 떠 그 바이트의 흐름으로 낸다. 흐름을
+        끝까지 읽은 뒤에 도구가 실패했으면 그때 올린다. 흐름을 닫으면 도구를 멈춘다."""
+        ...
+
+    def verify(self, dump: Iterable[bytes], *, stderr: ToolStderr = ToolStderr.DISCARD) -> None:
+        """덤프를 끝까지 풀어 본다(`pg_restore -f /dev/null`). 데이터베이스를 건드리지 않는다. 끝이
+        잘린 덤프를 잡으면 `DatabaseToolError`를 올린다."""
+        ...
+
+    def restore(
+        self,
+        dump: Iterable[bytes],
+        *,
+        after_dump_sql: str | None = None,
+        stderr: ToolStderr = ToolStderr.DISCARD,
+    ) -> None:
+        """덤프로 데이터베이스를 한 트랜잭션으로 되돌린다. `public` 스키마를 지우고 덤프를 넣은 뒤
+        `after_dump_sql`이 있으면 같은 트랜잭션에서 넣는다. 도구가 실패하면 데이터베이스는 되돌리기
+        전 그대로이고 `DatabaseToolError`를 올린다. `dump`를 내는 쪽이 올린 예외는 그대로 올라오며,
+        그때도 데이터베이스는 그대로다. 덤프의 SQL이 `search_path`를 비워 두므로 `after_dump_sql`의
+        표 이름에는 `public.`을 붙인다."""
+        ...
+
+
+# 백업 폴더가 든 디스크의 남은 바이트 수를 읽는 함수. 운영에서는 운영체제에 묻는 함수이고(어댑터),
+# 시험은 정한 값을 내는 함수를 넣어 디스크를 채우지 않고 자리가 모자란 백업을 만든다.
+FreeSpaceReader = Callable[[Path], int]
