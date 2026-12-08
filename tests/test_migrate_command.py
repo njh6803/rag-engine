@@ -8,6 +8,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -305,6 +306,23 @@ def test_migrate_명령은_지식베이스마다_한_줄씩_찍고_재색인을_
     with psycopg.connect(empty_database_url, autocommit=True) as connection:
         statuses = connection.execute("SELECT status FROM index_versions").fetchall()
     assert statuses == [("current",)]
+
+
+def test_migrate_명령은_백업_폴더가_없어도_성공한다(
+    command_environment: None,
+    empty_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    # compose의 마이그레이션 컨테이너는 백업 볼륨을 붙이지 않는다. 폴더 확인은 서버와 작업자의
+    # 몫이다.
+    monkeypatch.setenv("RAG_BACKUP_DIR", str(tmp_path / "없는-폴더"))
+
+    main(["migrate"])
+
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        count = connection.execute("SELECT count(*) FROM knowledge_bases").fetchone()
+    assert count == (1,)
 
 
 def test_migrate_명령은_임베딩_끝점이_없으면_스키마를_올리기_전에_종료_코드_1이다(

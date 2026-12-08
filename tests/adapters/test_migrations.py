@@ -58,8 +58,11 @@ ADMIN_TABLES = {
     "search_timings",
 }
 
+# 0007이 백업 예약의 표를 더한다(`test_migrations_backup.py`).
+BACKUP_TABLES = {"backup_schedules"}
+
 # 마이그레이션 판을 더하면 이 값이 마지막 판을 따라간다.
-HEAD_REVISION = "0006"
+HEAD_REVISION = "0007"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
@@ -256,14 +259,16 @@ def _chunk(
     )
 
 
-def test_판을_모두_올리면_표_스물과_alembic_판_표를_만든다(migrated_url: str) -> None:
+def test_판을_모두_올리면_표_스물하나와_alembic_판_표를_만든다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         rows = connection.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
         ).fetchall()
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
 
-    assert {name for (name,) in rows} == EXPECTED_TABLES | ADMIN_TABLES | {"alembic_version"}
+    assert {name for (name,) in rows} == (
+        EXPECTED_TABLES | ADMIN_TABLES | BACKUP_TABLES | {"alembic_version"}
+    )
     assert version == [(HEAD_REVISION,)]
 
 
@@ -687,9 +692,10 @@ def test_가져오는_원천의_문서는_원본_경로가_비어_있을_수_있
 
 
 @pytest.mark.parametrize(
-    "kind", ["index_document", "sync_source", "delete_source", "restore_source", "cleanup"]
+    "kind",
+    ["index_document", "sync_source", "delete_source", "restore_source", "cleanup", "backup"],
 )
-def test_작업의_종류는_다섯이다(migrated_url: str, kind: str) -> None:
+def test_작업의_종류는_여섯이다(migrated_url: str, kind: str) -> None:
     with _connect(migrated_url) as connection:
         source_id = _pull_source(connection)
         document_id = _document(connection, _source(connection), _group(connection))
@@ -699,6 +705,7 @@ def test_작업의_종류는_다섯이다(migrated_url: str, kind: str) -> None:
             "delete_source": source_id,
             "restore_source": source_id,
             "cleanup": None,
+            "backup": None,
         }
         if kind == "index_document":
             _job_row(connection, kind, document_id=references[kind])

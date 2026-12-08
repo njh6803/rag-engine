@@ -107,15 +107,16 @@ class IndexStateStatus(StrEnum):
 
 
 class JobKind(StrEnum):
-    """작업의 종류 다섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
-    `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)은 둘 다 가리키지 않는다.
-    색인 작업이 아닌 넷은 `NON_INDEX_JOB_KINDS`다."""
+    """작업의 종류 여섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+    `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)과 백업 작업(`backup`)은 둘 다
+    가리키지 않는다. 작업자가 색인 작업보다 먼저 꺼내는 넷은 `NON_INDEX_JOB_KINDS`다."""
 
     INDEX_DOCUMENT = "index_document"
     SYNC_SOURCE = "sync_source"
     DELETE_SOURCE = "delete_source"
     RESTORE_SOURCE = "restore_source"
     CLEANUP = "cleanup"
+    BACKUP = "backup"
 
 
 # 작업자가 색인 작업보다 먼저 꺼내는 작업(명세 "작업 대기열").
