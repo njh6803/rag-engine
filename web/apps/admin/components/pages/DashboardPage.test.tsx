@@ -498,6 +498,13 @@ describe("확인 필요 상자", () => {
 
     expect(await screen.findByText("default 지식베이스를 다시 색인하는 중입니다")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+
+    // 그 재색인이 끝나 다시 경고 줄로 서도, 누르지 않은 옛 실패 알림은 되살아나지 않는다.
+    running = false;
+    await user.click(screen.getByRole("button", { name: "새로 고침" }));
+
+    expect(await screen.findByRole("button", { name: "재색인 시작" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   test("관리자 단계 계정도 같은 줄과 같은 단추를 본다", async () => {
