@@ -111,3 +111,51 @@ Nit: `_create_probe_file`은 시험이 끼워 넣으려고 뺀 자리(Speculativ
 - **셋째 보고(`/security-review`).** 보고할 취약점이 없다.
 - **둘째 보고가 못 끝낸 것.** `tests/tools/test_check_notes.py`와 `test_release.py`가 예산 안에 끝나지 않아 새 릴리스 노트 원고와 맞는지 못 봤다. 이 세션이 직접 돌려 266개가 통과했다(252.7초).
 - **다시 돌린 것.** 리뷰 반영 뒤 `ruff check`, `ruff format --check`, `pyright`가 초록이고 `tests/test_migrate_command.py` 14개가 통과했다. 변이 여덟이 모두 기대대로 빨개졌다. 전체 검사는 커밋의 pre-commit이 돈다.
+
+## 커밋
+
+- 커밋 `ee551e3`(`feat!: 백업 볼륨, 도구 이미지, 예약 표, RAG_BACKUP_DIR를 들인다 (backup-upgrade 티켓 01)`). 제목 길이 훅이 둘을 막은 뒤(76자, 73자) 72자 안으로 줄였다. 첫 시도는 전체 pytest(1236.1초)를 돈 뒤 `mutation tables` 훅이 변이 표의 표지 `run_in_selector_loop(run_worker(settings))`를 호출 한 토막이라며 거부해 막혔다. 표지를 `coroutine 'run_worker' was never awaited`(실패 출력에 나오는 경고 줄)로 바꾸고 변이 여덟을 다시 돌려 모두 기대대로인 것을 본 뒤 둘째 시도에서 통과했다.
+- 기준 브랜치 `origin/dev`는 `5b8526e`로 그대로라 합치지 않았다. `tools/sibling_overlap.py`는 번호 겹침 없음을 냈고, 같은 파일을 고치는 형제(PR 163과 워크트리 02, 03)가 있어 나중에 병합하는 쪽에 글자 충돌이 날 수 있다.
+
+## PR
+
+- PR 164(`https://github.com/njh6803/rag-engine/pull/164`, base `dev`, 제목에 `!`). 본문에 단독 compose 시험 실패 한 건(홀로 다시 돌려 통과), 이미지 도구 확인을 손으로 한 것, PR 직전 리뷰에서 CodeRabbit CLI를 돌리지 못한 것, 재시도 대기열 4회차를 이 PR이 싣는 것을 적었다.
+
+## PR 봇 회차
+
+- **CI 첫 시도(머리 `ee551e3`).** `web` 잡과 필수 검사 `verify`만 빨갛고 나머지는 초록이다(`python`, `image`, `standalone`, `e2e`, `visual`, `eval-fast`, `ticket`, `title`). 빨간 시험은 재시도 대기열의 `documents-page-count-test-races-list-fetch`가 적은 같은 시험(`DocumentsPage.test.tsx` 120행, `Unable to find an element with the text: 1,284`)이다. 이 PR은 `web/`의 화면 코드를 건드리지 않았다. 5회차로 그 항목에 더했다.
+- **claude-review 첫 회차.** 지적 없음(`코드 리뷰 … 지적 없음`).
+- **CodeRabbit 첫 회차(머리 `ee551e3`).** Major 하나와 Minor 둘이 줄 코멘트로 왔고 모두 고쳤다.
+  - Major(업그레이드 원고 16행): 프로젝트 이름을 `-p`로 바꿔 쓴 설치에서 `docker compose stop`이 `rag-engine`이라는 다른 묶음을 가리켜 돌고 있는 데이터베이스를 못 멈춘다. 맞는 지적이다. 원고의 떠 두기 1단계와 되돌리기 1단계에 "같은 이름을 쓴다(`-p`면 매번 붙이고 환경 변수면 같은 터미널에 그 값을 둔다)"를 적었다.
+  - Minor(원고 11행): "원본 파일이 통째로 들어 있습니다"가 서버 폴더 원천(`sources/`)의 파일까지 담긴 것처럼 읽힌다. 명세 115행이 `sources/`는 담지 않는다고 적어 맞는 지적이고, "파일 저장소(`data` 볼륨)의 원본"으로 좁히고 `sources/`는 따로 두라고 적었다.
+  - Minor(README 27행): 개발 환경에서 `RAG_BACKUP_DIR`이 가리키는 폴더가 없으면 `serve`가 종료 코드 1로 끝난다. 맞는 지적이고, 미리 만들어 둔다는 문장과 `migrate`는 만들지도 보지도 않는다는 것을 적었다.
+- **고치며 새로 쓴 문장(다음 리뷰에 밀 주장).** (1) 원고: 프로젝트 이름을 바꿔 쓴 설치는 모든 `docker compose` 명령에 같은 이름을 써야 하고, 다르면 `rag-engine`이라는 다른 묶음을 가리킨다. (2) 원고: 떠 둔 파일에는 `data` 볼륨의 원본이 들어 있고 `sources/`의 파일은 들어 있지 않다. (3) README: `RAG_BACKUP_DIR`이 가리키는 폴더가 없거나 쓸 수 없으면 `serve`와 `worker`가 종료 코드 1로 끝나고 `migrate`는 만들지도 보지도 않는다.
+
+## 회고
+
+`retro`를 돌렸다. 후보는 아홉이고 판정은 승인 다섯(모두 열린 항목에 회차를 더한 것), 기각 넷, 넘김 없음이다. 이 세션에서 반영한 것은 없다. 회차를 더한 다섯은 모두 회차 5 이상이라 `next-session` 결정표의 하네스 chore 배치가 고른다. 만료할 항목은 없었다(`uv run python tools/queue_open_rows.py`, 이 워크트리에서 `origin/dev`는 `5b8526e`다).
+
+승인(회차로 세는 것. 구현 때 실리는 지침을 어겼거나 열린 항목이 이미 처방한 사건):
+
+1. **알려진 불안정 시험이 또 CI를 빨갛게 했다.** 이 PR은 `web/`을 건드리지 않았는데 `web`과 `verify`가 `DocumentsPage.test.tsx` 120행으로 빨갰다. → `documents-page-count-test-races-list-fetch` 5회차(이제 chore 배치 조건이다. 같은 줄의 일지에 1회차부터 4회차가 적혀 있다).
+2. **변이 표의 표지 품질을 커밋에서야 알았다.** 변이 표 전체 실행은 호출 한 토막 표지를 받았고 커밋의 `--staged`만 거부했다. → `mutate-check-new-table-marker-quality` 15회차.
+3. **그 거부가 전체 pytest(1236.1초) 뒤에 났다.** 같은 사건이 둘째 처방(빠른 훅을 앞에 둔다)이 닿는 자리이기도 하다. → `precommit-mutations-after-tests` 9회차.
+4. **구현과 함께 쓴 시험이 빨강을 본 적이 없었다.** 서버와 작업자 명령의 "백업 폴더가 없으면" 시험은 확인이 빠지면 실제 서버를 띄워 90초 제한에서야 끊겼다. 변이를 넣어 보고서야 알았다. → `surface-tests-after-implementation` 10회차.
+5. **PR 직전 리뷰 서브에이전트가 40턴 한도에서 보고 없이 멈췄다.** `SendMessage`로 보고를 내라고 이어 부른 뒤에야 받았다. → `coderabbit-review-turn-limit` 3회차.
+
+기각:
+
+- **PR 직전 리뷰에서 CodeRabbit CLI가 또 돌지 못했다.** 권한 분류기가 거절했고 우회하지 않고 `bug-perf-review`와 `/security-review`로 갔다. 열린 항목 `coderabbit-cli-allow-rule-missing`이 이미 사람 몫으로 같은 사건을 들고 있다. 사람 몫 항목은 회차를 더하지 않는다. 사용자에게 다시 상기시킬 사건이다(최종 보고에 적는다).
+- **커밋 제목이 72자를 넘어 훅이 두 번 막았다.** 이미 있는 훅이 그 자리에서 막고 길이를 알렸다.
+- **한국어가 아닌 중간 문장을 이미 있는 훅이 한 번 알렸다.**
+- **편집 도중 pyright 진단이 낡은 상태로 떴다**(`Path` 임포트를 더하기 전의 진단). 다음 편집 뒤 사라졌고 비용이 없었다.
+
+## 다음
+
+- **다음 단계: backup-upgrade 구현(이어서).** 티켓 01이 닫혀 04(원본 지우기 미루기)와 05(백업 폴더와 끊긴 백업 닫기)가 `Blocked by: 01`만 남아 바로 시작할 수 있다. 02(재색인 알림)와 03(데이터베이스 뜨기·되돌리기 도구 이음매)은 이미 다른 세션이 돈다(워크트리 둘, 03은 PR 163). 무엇을 어느 세션에서 여는지는 `next-session` 결정표가 정한다.
+- **구현 세션이 읽을 것.** 티켓 05는 이 티켓이 만든 `adapters/backup_folder_check.py`(기동 확인)와 이름이 겹치지 않게 백업 폴더 어댑터를 따로 짓는다(이 티켓이 이름을 `backup_folder_check`로 정한 까닭). 티켓 09는 `NON_INDEX_JOB_KINDS`에 `backup`을 더해야 한다(티켓 09 `## Comments`에 적었다). 티켓 16은 `deploy/standalone/README.md` 11절의 "위 두 볼륨"과 `down -v` 경고를 고친다.
+- **다음 리뷰를 거치지 않은 문장.** 위 "PR 봇 회차"의 "고치며 새로 쓴 문장" 셋(원고의 프로젝트 이름 문장, `sources/`가 담기지 않는다는 문장, README의 백업 폴더 문장)은 PR 봇의 둘째 회차만 거친다. 01과 16(업그레이드 원고와 설치 안내)을 맡는 세션은 그 문장을 다시 본다.
+- **대기열.** 이 회고가 회차를 더한 다섯을 포함해 회차 5 이상인 열린 항목이 여럿이다. 결정표의 하네스 chore 배치 줄은 이 기능의 마지막 티켓 뒤에 고른다. `documents-page-count-test-races-list-fetch`가 5회차로 새로 그 조건에 들었다.
+- **사람에게 넘긴 것.** `tidy-checkouts`가 워크트리 `14-reindex-version-switch`와 등록 없는 폴더 `03-database-dump-and-restore-tools`를 사람에게 넘겼다(위 "준비"). CodeRabbit CLI는 권한 분류기가 계속 거절한다. 허용 규칙을 더해도 풀리지 않아 `coderabbit-cli-allow-rule-missing`이 사용자의 결정을 기다린다(분류기를 풀지, `coderabbit-review` 정의가 막히면 곧바로 대체 둘로 가게 고칠지).
+- **주 체크아웃.** `주 체크아웃 미갱신: 루트는 dev`. 이 PR은 워크트리에서 병합하므로 루트의 dev는 `5b8526e`에 머문다. 다음 세션의 첫 세션이 `tidy-checkouts`로 당긴다.
+- **다른 프론티어.** `.scratch/plan.md`가 적는다.
