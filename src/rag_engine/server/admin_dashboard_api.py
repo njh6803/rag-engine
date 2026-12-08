@@ -5,15 +5,20 @@ VII).
 합, 최근 24시간의 검색 지연을 낸다. 원천 표와 색인 칸은 원천 목록과 지식베이스 목록으로 그린다.
 """
 
+import logging
 from collections.abc import Callable
 from datetime import datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
+from rag_engine.adapters.backup_closing import close_and_log
 from rag_engine.app.admin_dashboard import DashboardReport, read_dashboard
+from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.domain.ports import SearchTimingStore, UnitOfWork
 from rag_engine.server.api_version import API_VERSION
+
+logger = logging.getLogger(__name__)
 
 
 class DocumentTotalsResponse(BaseModel):
@@ -72,12 +77,18 @@ class DashboardResponse(BaseModel):
 
 
 def build_admin_dashboard_router(
-    unit_of_work: UnitOfWork, timings: SearchTimingStore, clock: Callable[[], datetime]
+    unit_of_work: UnitOfWork,
+    timings: SearchTimingStore,
+    clock: Callable[[], datetime],
+    backup_closing: BackupClosingDeps,
 ) -> APIRouter:
+    """대시보드를 읽을 때마다 끊긴 백업을 한 번 닫아 본다. 닫는 일이 실패해도 대시보드는 그대로
+    답한다(`close_and_log`가 `Exception`까지는 밖으로 내지 않는다)."""
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
     @router.get("/dashboard", operation_id="get_dashboard")
     async def dashboard() -> DashboardResponse:
+        await close_and_log(logger, unit_of_work, backup_closing, clock())
         return DashboardResponse.of(await read_dashboard(unit_of_work, timings, clock()))
 
     return router

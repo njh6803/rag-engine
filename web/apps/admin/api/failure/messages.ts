@@ -73,6 +73,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   database_unavailable: "데이터베이스에 닿지 못했습니다. 잠시 뒤에 다시 하세요.",
   blob_store_error: "원본 파일을 두는 저장소에 문제가 있습니다.",
   worker_lost: "작업하던 작업자가 멈췄습니다. 다시 시도하세요.",
+  // 백업이 끝나기 전에 만들던 쪽이 멈췄다(백업 폴더에 반쯤 쓴 파일은 치웠다).
+  interrupted: "백업이 끝나기 전에 끊겼습니다. 다시 백업하세요.",
   // 원천을 동기화하다 실패한 사유(동기화 기록에 적힌다).
   sync_cancelled: "동기화를 취소했습니다.",
   source_changed: "읽는 동안 원본이 바뀌었습니다. 다시 동기화하세요.",
