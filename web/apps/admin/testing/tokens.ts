@@ -42,6 +42,7 @@ export function aKnowledgeBase(name: string): components["schemas"]["KnowledgeBa
     chunk_count: 0,
     current_index_version: null,
     reindex_needed: false,
+    reindex_reasons: [],
     building: null,
   };
 }

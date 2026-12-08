@@ -840,6 +840,11 @@ export interface components {
        * Format: uuid
        */
       index_version_id: string;
+      /**
+       * Number
+       * @description 만드는 중인 판의 번호. 현재 판의 번호와 같은 차례로 센다. 화면의 '색인 버전 4를 만듭니다'의 번호다
+       */
+      number: number;
       /** Total */
       total: number;
       /** Pending */
@@ -1513,6 +1518,11 @@ export interface components {
        * @description 지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참
        */
       reindex_needed: boolean;
+      /**
+       * Reindex Reasons
+       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
+       */
+      reindex_reasons: components["schemas"]["ReindexReason"][];
       /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
       settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
@@ -1550,6 +1560,11 @@ export interface components {
        * @description 지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참
        */
       reindex_needed: boolean;
+      /**
+       * Reindex Reasons
+       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
+       */
+      reindex_reasons: components["schemas"]["ReindexReason"][];
       /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
     };
@@ -1668,6 +1683,22 @@ export interface components {
        */
       detail?: string | null;
     };
+    /**
+     * ReindexReason
+     * @description 지식베이스를 다시 색인해야 하는 까닭(backup-upgrade 명세 "업그레이드와 재색인 알림").
+     *
+     *     선언 순서가 화면의 까닭 문장과 `migrate`의 한 줄이 잇는 차례다. `embedding_changed`와
+     *     `chunking_settings_changed`는 운영자가 바꾼 설정이고, 그 뒤 셋은 새 릴리스가 바꾼 것이다.
+     *     `no_current_version`은 아직 색인한 적이 없다는 뜻이다.
+     * @enum {string}
+     */
+    ReindexReason:
+      | "embedding_changed"
+      | "chunking_settings_changed"
+      | "chunker_changed"
+      | "tokenizer_changed"
+      | "schema_changed"
+      | "no_current_version";
     /** ReindexResponse */
     ReindexResponse: {
       /**

@@ -37,6 +37,7 @@ import {
   ADMIN_URL,
   DATABASE_NAME,
   DEFAULT_TEST_DATABASE_URL,
+  databaseAddresses,
   EMBEDDING_DELAY_ENV,
   EMBEDDING_DELAY_SECONDS,
   EMBEDDING_PORT,
@@ -210,20 +211,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     }
     throw error;
   }
-}
-
-/** 관리자(데이터베이스를 만들고 지우는) 접속 주소와 이 e2e 만의 데이터베이스 주소. */
-function databaseAddresses(): { readonly admin: string; readonly e2e: string } {
-  const admin = process.env[TEST_DATABASE_ENV] ?? DEFAULT_TEST_DATABASE_URL;
-  let url: URL;
-  try {
-    url = new URL(admin);
-  } catch {
-    // 주소에 비밀번호가 들 수 있어 값을 싣지 않는다.
-    throw new Error(`${TEST_DATABASE_ENV} 가 데이터베이스 주소가 아니다`);
-  }
-  url.pathname = `/${DATABASE_NAME}`;
-  return { admin, e2e: url.toString() };
 }
 
 function adminEnv(adminUrl: string): NodeJS.ProcessEnv {

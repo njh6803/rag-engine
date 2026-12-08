@@ -2,14 +2,18 @@
 // 이 화면은 값을 훑어보는 곳이라 화면 위의 "30초마다 새로 읽습니다" 와 읽는 간격이 같아야 한다. 원천 목록은 원천 화면과 같은
 // 값을 읽지만 키를 따로 둔다(같은 키를 두 곳에서 주기로 읽지 않는다).
 
+import { useCallback, useState } from "react";
 import {
   readDashboard,
   readKnowledgeBases,
+  startReindex,
   type Dashboard,
   type KnowledgeBase,
 } from "../../../api/dashboard";
+import type { RequestFailure } from "../../../api/failure";
 import { readSources, type Source } from "../../../api/sources";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
+import { useSourceAction } from "../sources";
 
 export const dashboardKeys = {
   totals: () => ["dashboard", "totals"] as const,
@@ -27,7 +31,43 @@ export function useDashboardSources(): PolledRead<readonly Source[]> {
   return usePolledRead(dashboardKeys.sources(), readSources);
 }
 
-/** 지식베이스 목록. 색인 칸이 쓴다. */
+/** 지식베이스 목록. 확인 필요 상자와 색인 칸이 쓴다. */
 export function useDashboardKnowledgeBases(): PolledRead<readonly KnowledgeBase[]> {
   return usePolledRead(dashboardKeys.knowledgeBases(), readKnowledgeBases);
+}
+
+/** "재색인 시작" 단추 하나의 상태. */
+export interface ReindexAction {
+  /** 요청이 가는 동안 참이다. */
+  readonly pending: boolean;
+  /** 마지막 요청의 실패와 그 요청이 겨눈 지식베이스. 다음 요청을 보내면 걷힌다. */
+  readonly failure: { readonly name: string; readonly error: RequestFailure } | null;
+  /** 그 지식베이스의 재색인을 시작한다. 성공하면 `onStarted` 를 부른다. */
+  readonly start: (name: string) => void;
+}
+
+/**
+ * 재색인 시작 요청을 한 번에 하나만 보낸다. 성공하면 `onStarted` 로 지식베이스 목록을 바로 다시 읽게 해, 다음 주기를 기다리지
+ * 않고 경고 줄이 진행 줄로 바뀌게 한다.
+ */
+export function useReindexAction(onStarted: () => void): ReindexAction {
+  const { pending, failure, run } = useSourceAction();
+  // 실패가 어느 지식베이스의 요청이었는지 함께 든다. 화면이 그 지식베이스의 경고 줄이 서 있을 때만 실패를 보이게 한다.
+  const [attempted, setAttempted] = useState<string | null>(null);
+  const start = useCallback(
+    (name: string) => {
+      setAttempted(name);
+      void run(() => startReindex(name)).then((failed) => {
+        if (failed === null) {
+          onStarted();
+        }
+      });
+    },
+    [run, onStarted],
+  );
+  return {
+    pending,
+    failure: failure === null || attempted === null ? null : { name: attempted, error: failure },
+    start,
+  };
 }
