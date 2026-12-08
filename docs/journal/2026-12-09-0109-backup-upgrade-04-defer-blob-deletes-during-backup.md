@@ -58,3 +58,20 @@ CLI는 `review_completed`로 끝까지 돌았다(좌석 없음). 에이전트가
 - `uv run python tools/mutate.py .scratch/backup-upgrade/probes/blob_deferral_mutations.toml` 변이 15개 모두 기대한 빨강(표지 확인). 첫 커밋의 pre-commit이 변이 표 검사에서 한 번 실패해(표지 `assert 1 == 2`는 pytest가 풀어 쓴 줄, 고친 코드를 가리키던 기존 표 둘의 원문 어긋남) 표지를 단언 메시지로 바꾸고 `ingest_mutations.toml`(22개)과 `cleanup_mutations.toml`(21개)의 원문을 새 이름에 맞춰 다시 돌려 모두 기대대로임을 확인했다.
 - `uv run python tools/sibling_overlap.py` 겹침 없음(종료 0).
 - 전체 시험과 나머지 검사는 커밋이 부르는 pre-commit 러너로 갈음한다. 그 결과는 커밋 뒤 PR 본문에 적는다.
+
+## 회고
+
+후보 3개를 냈다. 판정은 승인 3, 기각 0, 넘김 0이다. 세 후보 모두 이 세션에서 반영하지 않고 회차만 센다(더하는 것이라 다섯 번째에 반영한다).
+
+1. 첫 커밋 시도에서 전체 시험이 든 `parallel-checks`가 1109초를 다 돈 뒤에야 `mutation tables` 훅이 거부했다. 새 표의 표지 하나가 pytest가 풀어 쓴 단언 줄이었고, 이 브랜치가 이름을 바꾼 함수를 가리키던 기존 표 둘의 원문도 어긋나 있었다. 판정: 승인(회차로 세는 것). 사건은 위와 같고, 층은 훅 순서를 바꾸는 `.pre-commit-config.yaml`이며, 되돌림은 PR 하나다. 간 자리: `precommit-mutations-after-tests`가 11회차가 되었다.
+2. 같은 거부의 표지 쪽 원인이다. 새 변이 표를 이름 없는 `--check`로 돌렸을 때는 표지의 품질 검사가 걸리지 않아, 커밋의 `--staged`에서야 `assert 1 == 2`가 거부되었다. 판정: 승인. 간 자리: `mutate-check-new-table-marker-quality`가 16회차가 되었다.
+3. PR 직전 CodeRabbit CLI 리뷰가 시간당 한도를 써서, PR에 남긴 `@coderabbitai review`가 `Review rate limited`로 거절되었다. 체크 런은 건너뜀이었고 `wait_ci`가 종료 4로 "리뷰가 요청되지 않았다"고 끝나 다시 요청하라고 안내했다. 한도가 풀리기 전에 다시 요청해도 같은 답이 올 것이라 요청하지 않았다. 판정: 승인(도구의 안내가 틀린 사건이라 고침 종류이고, 사건 하나로 반영할 수 있지만 `tools/wait_ci.py`를 고치는 일은 이 PR의 범위 밖이라 대기열에 둔다). 간 자리: `wait-ci-coderabbit-file-limit`가 4회차가 되었다.
+
+일지에만 남기는 것: 이 세션의 작업 가드(복합 명령, heredoc, `echo`를 막는 훅)는 거부 메시지를 그 자리에서 보여 주어 한 번 막힌 뒤 바로 갈아탔다. 이미 있는 훅이 막은 사건이라 기각이고 후보로 세지 않았다. PR 직전 리뷰가 잡은 사실 오류(정리 작업 오류 서술, 새 원본 미루기 분기)는 리뷰가 제 몫을 한 것이라 회차로 세지 않았다.
+
+## 다음
+
+- PR 166은 병합까지 이 세션이 맡는다. 병합 뒤 이어서 할 `ready-for-agent` 티켓은 `05-backup-folder-and-interrupted-backups`(이 티켓이 남긴 위험, 곧 도는 상태로 끊긴 `backup` 행을 닫는 쪽을 맡는다)와 `06-backup-create-command`다. 05는 `JobQueue` 포트와 어댑터를 이 티켓처럼 건드려 겹칠 수 있으니 05를 먼저 병합한다.
+- 05, 06, 09가 `backup` 행을 넣거나 닫는 쪽이다. 닫는 쪽이 생기기 전에 `backup` 행을 넣는 길만 열리면 원본 지우기가 영영 미뤄진다. 그 순서(닫는 쪽 먼저)를 지킨다.
+- 명세 `.scratch/backup-upgrade/spec.md`의 "지금 코드에서는 수집의 세 자리" 문장이 새 원본을 가리키지 않고 끝난 수집 넷을 빠뜨렸다. 명세는 승인 대상이라 고치지 않았고 PR 166 본문에 적었다. 명세를 고칠 일이 생기면 함께 바로잡는다.
+- 대기열: `precommit-mutations-after-tests`(11회차), `mutate-check-new-table-marker-quality`(16회차), `wait-ci-coderabbit-file-limit`(4회차)는 chore 배치로 모을 후보다. 앞의 둘은 회차 5 이상이라 chore 배치 조건에 이미 든다.
