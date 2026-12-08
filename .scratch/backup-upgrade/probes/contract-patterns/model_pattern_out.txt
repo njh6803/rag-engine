@@ -1,0 +1,4 @@
+pydantic 2.14.3
+backup ok rag-engine-20261206T170000Z-daily.backup
+backup rejected ../x.backup string_pattern_mismatch
+lookahead: SchemaError Error building "model" validator:
