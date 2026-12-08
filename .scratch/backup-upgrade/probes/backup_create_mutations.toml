@@ -125,3 +125,15 @@ old = '''    try:
 new = '''    holding = await _extend(deps, job)
     if not holding:
         return await _withdraw(deps, stem)'''
+
+[[mutation]]
+name = "쓰다 실패해도 덤프 도구를 직접 닫지 않는다"
+tests = ["tests/app/test_create_backup.py", "-k", "바로_멈춘다"]
+expect = "red"
+expect_output = ['''unset> = <tests.app.test_create_backup._ClosureTrackingTools object at''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    with contextlib.closing(dump):  # 쓰다 실패해도 도구를 바로 멈추려고 직접 닫는다
+        members.append(writer.write_stream(DATABASE_MEMBER, dump))'''
+new = '''    members.append(writer.write_stream(DATABASE_MEMBER, dump))'''

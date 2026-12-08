@@ -384,6 +384,60 @@ async def test_쓰다가_남은_자리가_없으면_no_space이고_필요한_자
     assert maker.names() == [STEM.failure_name]
 
 
+class _OneChunkThenFullWriter(_FullDiskWriter):
+    """덤프의 첫 조각을 받은 뒤에 자리가 없다고 실패하는 쓰기."""
+
+    def write_stream(self, name: str, chunks: Iterable[bytes]) -> MemberDigest:
+        if name == "database.pgdump":
+            next(iter(chunks))
+        raise BackupFolderFullError("백업 폴더에 남은 자리가 없다")
+
+
+class _OneChunkThenFullFolder(LocalBackupFolder):
+    def create_partial(self, stem: BackupStem) -> BackupWriter:
+        return _OneChunkThenFullWriter(super().create_partial(stem))
+
+
+class _ClosureTrackingTools:
+    """덤프 제너레이터가 닫히면 `closed`를 세우는 도구. 실제 도구라면 이때 자식 프로세스를
+    멈춘다."""
+
+    def __init__(self) -> None:
+        self.closed = threading.Event()
+
+    def dump(self, *, stderr: ToolStderr = ToolStderr.DISCARD) -> Generator[bytes, None, None]:
+        try:
+            yield DEFAULT_DUMP
+            yield DEFAULT_DUMP
+        finally:
+            self.closed.set()
+
+    def verify(self, dump: Iterable[bytes], *, stderr: ToolStderr = ToolStderr.DISCARD) -> None:
+        raise AssertionError("백업 만들기는 덤프를 풀어 보지 않는다")
+
+    def restore(
+        self,
+        dump: Iterable[bytes],
+        *,
+        after_dump_sql: str | None = None,
+        stderr: ToolStderr = ToolStderr.DISCARD,
+    ) -> None:
+        raise AssertionError("백업 만들기는 되돌리지 않는다")
+
+
+async def test_쓰다가_실패하면_덤프_도구를_가비지_수거를_기다리지_않고_바로_멈춘다(
+    maker: BackupMaker,
+) -> None:
+    job, options = await maker.start()
+    tools = _ClosureTrackingTools()
+    deps = replace(maker.deps(), tools=tools, folder=_OneChunkThenFullFolder(maker.root))
+
+    result = await maker.run(job, options, deps=deps)
+
+    assert (result.end, result.code) == (BackupEnd.FAILED, "no_space")
+    assert tools.closed.is_set()
+
+
 async def test_실패_기록이_이미_있으면_놓지_않고_그_기록의_코드로_작업을_닫는다(
     maker: BackupMaker, monkeypatch: pytest.MonkeyPatch
 ) -> None:

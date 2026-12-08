@@ -9,7 +9,7 @@
 - **유스케이스(`app/create_backup.py`, `app/backup_stems.py`).** 백업을 만드는 공유 차례다. 자리를 미리 보고 `.partial`에 멤버를 쓰고, 이름을 바꾸기 직전에 기한을 조건 걸어 한 번 늘려 본 뒤 이름을 바꾸고, 작업 행을 맨 끝에 닫는다. 실패하면 `.partial`을 지우고 실패 기록을 먼저 놓은 뒤 행을 닫는다. 작업을 잃었으면 기록도 행 쓰기도 하지 않고 물러난다. 09의 작업자가 같은 `create_backup(deps, job, options, stop=...)`을 부른다.
 - **명령(`adapters/backup_command.py`, `main.py`).** `rag-engine backup create`다. 모양 번호를 읽어 서버 것과 견주고, 끊긴 백업을 닫고 폴더의 남은 `.partial`을 치운 뒤, 도는 백업이 있으면 남은 초를 찍고 1로 끝난다. 대기 중인 백업 작업이 있으면 그 작업을 맡아 만들고(꺼졌거나 지워진 예약의 것이면 성공으로 닫고 건너뛴다), 없으면 자기 행을 넣어 꼬리가 `command`인 백업을 만든다. 성공하면 표준 출력에 이름 한 줄만 찍는다. 진행과 까닭과 로그(JSON)는 표준 오류로 간다.
 - **계약과 화면.** `openapi.json`의 `last_error_code`에 값 다섯이 늘었고 화면의 API 코드를 다시 만들었다. `web/apps/admin/api/failure/messages.ts`에 다섯 문구를 더했다.
-- **문서.** `docs/constitution/operations.md`와 PR 서식과 `tools/check_notes.py`의 안내가 "업그레이드 전에 `rag-engine backup create`를 돌리라고 적는다"로 바뀌었다. 헌법 버전은 2.0.8(문구 수정이라 patch)이다. `GLOSSARY.md`의 "관리 명령"에 `backup create`를 더했다.
+- **문서.** `docs/constitution/operations.md`와 PR 서식과 `tools/check_notes.py`의 안내가 업그레이드 전에 `rag-engine backup create`를 돌리라고 적는다는 문구로 바뀌었다. 헌법 버전은 2.0.8(문구 수정이라 patch)이다. `GLOSSARY.md`의 "관리 명령"에 `backup create`를 더했다.
 
 ## Windows에서 끊으라는 신호
 
@@ -19,7 +19,7 @@
 
 ## 변이로 빨강 보기
 
-표는 `.scratch/backup-upgrade/probes/backup_create_mutations.toml`이고 변이 아홉이 모두 기대대로 빨개졌다(`PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_create_mutations.toml`, 마지막 줄 `변이 9 모두 기대대로`). 앞의 일곱은 구현 때, 뒤의 둘은 셀프 리뷰로 고친 곳에 더했다.
+표는 `.scratch/backup-upgrade/probes/backup_create_mutations.toml`이고 변이 열이 모두 기대대로 빨개졌다(`PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_create_mutations.toml`, 마지막 줄 `변이 10 모두 기대대로`). 앞의 일곱은 구현 때, 8과 9는 셀프 리뷰로, 10은 PR 직전 리뷰로 고친 곳에 더했다.
 
 1. 로그가 표준 출력으로 간다.
 2. 도구가 낸 글을 버린다(터미널에서 사라진다).
@@ -30,6 +30,7 @@
 7. 이름을 바꾸기 직전에 기한을 늘려 보지 않는다.
 8. 시작을 로그에 남기지 않는다.
 9. 이름을 바꾸기 직전에 데이터베이스에 닿지 못하면 다 쓴 백업을 버린다.
+10. 쓰다 실패해도 덤프 도구를 직접 닫지 않는다.
 
 표지는 시험 소스에 있는 글이 아니라 받은 값이 찍은 글로 골랐다(처음 쓴 표지 몇이 시험 소스에서 찾아져 거부되었다). 셀프 리뷰에서 고친 코드가 7번의 원문과 어긋나, 7번의 원문도 새 코드에 맞춰 고쳤다.
 
@@ -40,7 +41,7 @@
 고친 것(1, 2, 3은 시험을 코드보다 먼저 썼다. 빨강을 직접 돌려 본 것은 3뿐이고, 1은 변이 8이 같은 빨강을 본다):
 
 1. **백업의 시작이 로그에 없었다.** 명세 "오류 코드와 로그"는 "백업의 시작과 끝"을 로그에 남기라고 하는데 끝만 있었다. `backup_started`(이름, 작업 ID)를 더했다. 시험 `test_백업의_시작과_끝이_이름과_함께_로그에_남는다`.
-2. **모양 번호 안내가 한쪽 길뿐이었다.** 데이터베이스가 서버보다 새 모양이면 `migrate`를 돌려도 소용이 없다. 안내를 "더 옛 모양이면 `migrate`, 더 새 모양이면 그 모양을 아는 릴리스의 명령"으로 갈랐다.
+2. **모양 번호 안내가 한쪽 길뿐이었다.** 데이터베이스가 서버보다 새 모양이면 `migrate`를 돌려도 소용이 없다. 안내를 더 옛 모양이면 `migrate`를, 더 새 모양이면 그 모양을 아는 릴리스의 명령을 안내하는 문구으로 갈랐다.
 3. **이름 바꾸기 직전에 데이터베이스가 한 번 끊기면 다 쓴 백업을 버렸다.** `_succeed`의 기한 늘리기가 `TransientFailure`를 잡지 않아, 다 쓰고 fsync까지 끝낸 `.partial`이 이름을 못 바꾼 채 남고 작업 행은 도는 상태로 남아 기한(최대 600초)까지 다음 명령을 막았다. 이제 가리지 못했으면 이름을 바꾼다(이름을 바꾼 백업은 머리 정보의 작업 ID로 이어받는 쪽이 성공으로 닫는다). 시험 `test_이름을_바꾸기_직전에_데이터베이스에_닿지_못해도_다_쓴_백업은_버리지_않는다`.
 4. **`_watched` 독스트링.** "끝나거나 멈추면 원천을 닫는다"가 한 조각도 받기 전에 버려지면 거짓이었다(직접 불러 보니 이터레이터를 닫아도 안쪽 `with file:`에 들어간 적이 없어 파일이 열린 채 남았다). 독스트링을 "조각을 받기 시작한 뒤에"로 좁혔다.
 5. **티켓 `## Comments`.** 예약의 작업을 줄기 없이 `create_backup`에 넘길 때 예약이 꺼졌는지 거르는 것은 부르는 쪽(09)의 몫임을 적었고, 데이터베이스가 도중에 끊기는 문장의 조건(도구가 그 때문에 죽을 때)과 시험이 어디까지 보는지를 고쳤다.
@@ -66,12 +67,30 @@ PR 직전 리뷰에 밀 주장(이번 세션이 새로 쓴 사실 문장):
 5. 명령은 시작에 `backup_started`, 끝에 `backup_finished`(성공) 또는 `backup_failed`(실패) 로그를 JSON으로 표준 오류에 남긴다.
 6. 신호가 선 채로 도구가 죽으면 `dump_failed`, `database_unreachable`, `write_failed`는 `interrupted`로 닫힌다.
 
+## PR 직전 리뷰
+
+CodeRabbit CLI는 쓰지 않았다(`bug-perf-review`가 그 자리를 맡는다). 보안 축(내장 `/security-review`의 하위 작업)은 확신 8 이상의 취약점이 없었다. 명령 실행 길(`PGPASSWORD`로만 비밀번호 넘기기, 인자 분리), 경로(`BackupStem`의 꼬리 꼴, 원본 키의 `is_relative_to`, `O_EXCL`로 만드는 `.partial`과 하드 링크로 놓는 실패 기록), SQL 바인딩, 로그와 실패 기록에 실리는 칸을 확인했다. 버그·성능 축(`bug-perf-review`, 기준 `6b2cf42`)은 Major 하나와 Minor 둘을 냈고 밀 주장 여섯 가운데 1, 2, 3, 6은 코드를 읽어 맞다고, 4는 문장은 맞지만 독스트링이 쓰는 쪽 실패에서 거짓이라고, 5는 조건이 빠졌다고 판정했다.
+
+고친 것:
+
+- **쓰는 쪽이 실패하면 덤프 도구가 가비지 수거 전까지 살아 있다(Major).** 폴더가 가득 차 쓰기가 실패하면 `_watched` 제너레이터가 `yield`에서 멈춘 채 예외의 traceback과 작업이 서로를 물어, 순환 가비지 수거가 돌 때까지 `finally`의 `source.close()`(도구 멈추기)가 실행되지 않는다. 한 번 치고 끝나는 명령은 종료하며 파이프가 끊겨 영향이 작지만, 09의 작업자는 오래 사는 프로세스라 `pg_dump`가 데이터베이스 연결을 쥔 채 남는다. `_write_members`와 `_copy_blob`이 `contextlib.closing`으로 직접 닫는다. 시험 `test_쓰다가_실패하면_덤프_도구를_가비지_수거를_기다리지_않고_바로_멈춘다`를 먼저 쓰고 `is_set()`이 거짓인 빨강을 본 뒤 고쳤고, 변이 10이 같은 빨강을 본다. `_watched` 독스트링도 "부르는 쪽이 `close()`로 닫아야 한다"로 고쳤다.
+- **로그 문장의 조건.** 위 "셀프 리뷰"의 밀 주장 5("JSON으로")는 `RAG_LOG_FORMAT`이 `json`(기본값)일 때만 맞고, `text`이면 글 모양이다. 이벤트도 셋이다(`backup_started`, `backup_finished`와 `backup_failed` 중 하나, 작업을 잃어 물러나면 `backup_withdrawn`). 이 일지의 밀 주장 5를 그렇게 읽는다.
+
+남긴 것과 이유:
+
+- **이름을 바꾼 뒤 상위 폴더를 `fsync`하지 않는다.** 전원이 꺼지면 작업 행은 성공으로 닫혔는데 `.backup` 항목이 사라질 수 있다는 지적이다(확정하지 못한 보류). 명세는 `fsync`를 요구하지 않고(명세에서 `fsync`가 든 줄을 찾지 못했다) 구현은 파일의 `fsync`까지 한다. 상위 폴더 `fsync`는 이 티켓에서 하지 않는다.
+- **한 조각도 받기 전에 버려진 원본 이터레이터의 파일은 가비지 수거가 거둔다.** `read_chunks`가 파일을 미리 열기 때문에 `write_stream`이 첫 조각을 받기 전에 실패하면 안쪽 `with file:`에 들어간 적이 없어 닫지 못한다. 열린 파일이 하나 남을 뿐이고 도구 프로세스처럼 자원을 쥐고 있는 일이 아니라서 남겼다.
+
+밀 주장 여섯은 위 "셀프 리뷰"의 목록 그대로이고, 위 판정 외에는 코드를 읽어 맞다고 확인했다(함수를 불러 대 본 것은 아니다).
+
 ## 다시 돌린 명령과 결과
 
 - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`: 리뷰 반영 뒤에 모두 통과했다. 편집기의 pyright 진단이 낡아 있지도 않은 오류를 여러 번 보였으나 실제 `uv run pyright`가 0 오류였다.
 - 전체 `uv run pytest -q -p no:cacheprovider`: `6903 passed, 1 failed in 3557.58s (0:59:17)`. 실패 하나는 `tests/tools/test_check_line_separators.py::test_이_저장소의_추적_파일에_날것_줄_구분_문자가_없다`였고, `app/close_interrupted_backups.py`가 CRLF 326줄이어서였다. 바이트 치환으로 LF로 되돌린 뒤 `uv run python tools/check_line_separators.py`가 0으로 끝났다. 전체 pytest는 그 뒤에 다시 돌리지 않았다(줄 끝만 바뀌었고 커밋이 부르는 pre-commit이 전체를 돈다).
 - 변이 표 아홉: 모두 기대대로.
 - `pnpm -C web verify`: 구현 때 통과했고, 그 뒤 `web/`은 바꾸지 않았다.
+- PR 직전 리뷰를 반영한 뒤: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류)가 통과했고, 고친 곳의 시험 45개(`tests/app/test_create_backup.py`, `tests/adapters/test_backup_writer.py`, `tests/adapters/test_blob_source.py`)가 통과했다. 변이 표 열 개가 모두 기대대로 빨갰다. 전체 pytest는 이 반영 커밋의 pre-commit이 돈다.
+- 첫 커밋(`3297d75`)의 pre-commit은 변이 표 검사(다른 기능의 표 넷이 가리키던 원문이 이 변경으로 어긋나 있어 고쳤다)를 포함해 모두 통과했다.
 
 ## 회고
 
@@ -80,7 +99,7 @@ PR 직전 리뷰에 밀 주장(이번 세션이 새로 쓴 사실 문장):
 승인:
 
 1. **`manual-full-pytest-sequential`(6회차).** 사건: 셀프 리뷰를 반영한 뒤 손으로 친 `uv run pytest -q`가 병렬 없이 59분 17초(`6903 passed, 1 failed`) 걸렸고, 커밋의 pre-commit이 같은 시험을 다시 돈다. 층: `CLAUDE.md` 검증 명령의 줄(대기열이 처방을 적어 두었다). 되돌림: PR 하나. 이미 5회차를 넘겨 chore 배치 조건이다.
-2. **`crlf-from-script-edits`의 12회차 → 새 항목 `crlf-found-only-by-full-pytest`.** 사건: 작업 사본의 CRLF가 59분짜리 전체 pytest의 끝에서야 보였다(같은 검사를 손으로 치면 몇 초). 닫힌 항목이 "Write·Edit 뒤의 계기 훅은 CRLF를 알리지 않는다. 같은 사건이 편집 도구에서 나면 훅 후보로 올린다"라고 남긴 자리다. 이번 CRLF가 편집 도구에서 났는지는 가리지 못했으나 처방은 도구와 관계없이 작업 사본의 CRLF를 일찍 알리는 것이다. 층: 훅(계기 훅). 되돌림: PR 하나.
+2. **`crlf-from-script-edits`의 12회차 → 새 항목 `crlf-found-only-by-full-pytest`.** 사건: 작업 사본의 CRLF가 59분짜리 전체 pytest의 끝에서야 보였다(같은 검사를 손으로 치면 몇 초). 닫힌 항목이 Write·Edit 뒤의 계기 훅이 CRLF를 알리지 않고, 같은 사건이 편집 도구에서 나면 훅 후보로 올린다고 남긴 자리다. 이번 CRLF가 편집 도구에서 났는지는 가리지 못했으나 처방은 도구와 관계없이 작업 사본의 CRLF를 일찍 알리는 것이다. 층: 훅(계기 훅). 되돌림: PR 하나.
 
 기각:
 

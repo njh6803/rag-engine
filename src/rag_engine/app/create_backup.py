@@ -315,7 +315,8 @@ def _write_members(
     )
     members = [writer.write_small(MANIFEST_MEMBER, header.to_json())]
     dump = _watched(deps.tools.dump(stderr=deps.tool_stderr), run.cancel)
-    members.append(writer.write_stream(DATABASE_MEMBER, dump))
+    with contextlib.closing(dump):  # 쓰다 실패해도 도구를 바로 멈추려고 직접 닫는다
+        members.append(writer.write_stream(DATABASE_MEMBER, dump))
     # 복사를 시작할 때 파일 저장소에 있는 원본을 차례로 넣는다. 그 뒤에 올라온 원본은 넣지 않는다.
     for key in deps.blobs.keys():
         if run.cancel.is_set():
@@ -338,13 +339,17 @@ def _copy_blob(
         chunks = blobs.read_chunks(key)
     except BlobVanishedError:
         return None
-    return writer.write_stream(key, _watched(chunks, cancel))
+    watched = _watched(chunks, cancel)
+    with contextlib.closing(watched):
+        return writer.write_stream(key, watched)
 
 
-def _watched(source: Iterator[bytes], cancel: threading.Event) -> Iterator[bytes]:
+def _watched(source: Iterator[bytes], cancel: threading.Event) -> Generator[bytes, None, None]:
     """조각을 그대로 넘기되, 멈추라는 알림이 서 있으면 다음 조각 앞에서 `_Cancelled`를 올린다.
-    조각을 받기 시작한 뒤에 끝나거나 멈추면 원천을 닫는다(도구를 띄웠다면 거기서 멈춘다). 한
-    조각도 받기 전에 버려진 이터레이터는 닫지 못하고 가비지 수거가 거둔다."""
+    조각을 받기 시작한 뒤에 끝나거나 멈추거나 닫히면 원천을 닫는다(도구를 띄웠다면 거기서
+    멈춘다). 쓰는 쪽이 중간에 실패하면 이 제너레이터는 `yield`에서 멈춘 채 남으므로 부르는 쪽이
+    `close()`로 닫아야 한다. 한 조각도 받기 전에 버려진 이터레이터는 닫지 못하고 가비지 수거가
+    거둔다."""
     try:
         for chunk in source:
             if cancel.is_set():
