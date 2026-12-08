@@ -12,6 +12,10 @@ PR 160을 병합한 뒤의 마지막 보고에서 이 세션이 물었다. "ADR 
 
 물음과 답은 이 세션의 대화에 있고 저장소에는 없다. 이 일지가 그 기록이다.
 
+쓴 글이 물음의 "한 문장"보다 길어졌고 승인 뒤에 두 리뷰가 글을 바꿨으므로(아래 "한 것", "셀프 리뷰", "PR 직전 리뷰"), 병합 전에 글을 다시 보이고 확인을 받았다. PR 161을 연 뒤의 보고에 두 리뷰를 거친 항목(제목 한 줄과 여섯 문장)을 그대로 보이고 처음 초안에서 달라진 두 곳(까닭 문장의 자리, 괄호 구절)을 적은 뒤 물었다. "위 글 그대로 병합해도 될까요?" CI와 봇 회차가 끝난 뒤의 보고에서 한 번 더 물었다. "앞 메시지에 보여 드린 ADR 0028 이력 항목 그대로 병합해도 될까요?" 사용자가 2026-12-08에 한 답은 아래와 같다.
+
+> 네, 병합해 주세요
+
 ## 한 것
 
 - `git fetch origin` 뒤 `origin/dev`(`a5c67ab`)에서 `git switch -c docs/adr-0028-skipped-schedule-job origin/dev`로 브랜치를 땄다. 병합된 옛 브랜치 `docs/backup-upgrade-spec` 위에서 따지 않았다(`next-session` `merge.md`의 "워크트리에서 병합할 때" 5).
@@ -90,6 +94,13 @@ Critical 0, Major 0, Minor 2, Nit 3이다. 빠진 요구도 범위 넘침도 없
 - **인용 대조 훅의 경고 7건.** 막지 않는 경고이고 하나씩 봤다(줄 번호는 그 커밋 때의 것이다). 이 세션의 물음을 옮긴 것(9행), 셀프 리뷰 명세 축의 보고가 명세의 차례를 줄여 적은 것(48행), 고치기 전의 이 일지 문장(49행)은 저장소의 다른 자리에 없는 것이 맞다. 76행의 넷은 서브에이전트의 보고를 옮긴 것이다. 그 가운데 둘은 서브에이전트가 명세 178행과 ADR 127행을 줄여 옮긴 말이라 원문과 글자가 달랐다. 원문의 인용으로 읽히지 않게 그 둘의 따옴표를 떼고 풀어 적었고, CLI의 지적은 서브에이전트가 우리말로 옮긴 것이라고 밝혔다.
 - **ADR 표시 검사.** `uv run python tools/check_adr_pointers.py`를 커밋 뒤에 손으로 돌렸고 출력 없이 끝났다.
 - **PR.** `git push -u origin docs/adr-0028-skipped-schedule-job` 뒤 PR 161을 열었다(base는 dev). PR 본문의 리뷰어 참고에 PR 직전 리뷰를 거치지 않은 괄호 구절을 적었다.
+
+## PR 봇 회차
+
+- **기다린 것.** 커밋 `7e24e85`(이 일지의 "커밋과 PR" 절)를 푸시한 뒤 `@coderabbitai review` 코멘트를 남기고 `gh pr checks 161`을 한 번 읽었다. claude-review가 pending이어서 `uv run python tools/wait_ci.py 161`을 백그라운드로 띄웠다. 끝 줄은 "끝: 모두 통과. CodeRabbit: Finished"였고, 머리 `7e24e85`에서 `CodeRabbit`, `claude-review`, `e2e`, `eval-fast`, `eval-full`, `image`, `python`, `standalone`, `ticket`, `title`, `verify`, `visual`, `web`이 모두 SUCCESS였다.
+- **CodeRabbit, 첫 회차.** 지적이 없다. 요약 코멘트가 "No actionable comments were generated in the recent review."라고 적었다. 리뷰한 범위는 `a5c67ab`부터 `7e24e85`까지이고 파일 일곱을 봤다고 했다. 줄 코멘트와 리뷰 본문은 없다(`gh api`로 `pulls/161/comments`를, `gh pr view 161 --json reviews`를 읽었고 둘 다 비었다). 이 리뷰로 시간당 한도 1회를 썼다고 적혀 있다.
+- **claude-review, 첫 회차와 둘째 회차.** 푸시 둘에 한 번씩 돌았고 둘 다 "지적 없음"이다. 제목 접두(`docs:`)도 맞다고 했다.
+- **반영.** 고칠 지적이 없어 고친 것이 없다. PR 직전 리뷰를 거치지 않은 괄호 구절은 두 봇이 모두 짚지 않았다.
 
 ## 회고
 
