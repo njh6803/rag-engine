@@ -95,12 +95,12 @@ expect_output = ["RAG_BACKUP_DIR이 가리키는 폴더가 없다"]
 file = "src/rag_engine/main.py"
 old = '''    def run(settings: Settings) -> int:
         migrate_database(settings)
-        return 0
+        for name, reasons in read_reindex_reasons(settings):
 '''
 new = '''    def run(settings: Settings) -> int:
         require_writable_backup_dir(settings.backup_dir)
         migrate_database(settings)
-        return 0
+        for name, reasons in read_reindex_reasons(settings):
 '''
 
 [[mutation]]

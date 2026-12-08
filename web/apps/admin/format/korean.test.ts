@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { withObjectParticle, withSubjectParticle } from "./korean";
+import { withInstrumentParticle, withObjectParticle, withSubjectParticle } from "./korean";
 
 describe("이름 뒤에 주격 조사를 붙인다", () => {
   test.each([
@@ -45,5 +45,24 @@ describe("이름 뒤에 목적격 조사를 붙인다", () => {
     ["규정집", "규정집을"],
   ])("%s 는 %s", (name, expected) => {
     expect(withObjectParticle(name)).toBe(expected);
+  });
+});
+
+describe("이름 뒤에 방편 조사를 붙인다", () => {
+  test.each([
+    // 받침이 없으면 로, 받침이 있으면 으로, ㄹ 받침은 로다.
+    ["색인 버전 2", "색인 버전 2로"],
+    ["색인 버전 3", "색인 버전 3으로"],
+    ["색인 버전 1", "색인 버전 1로"],
+    ["색인 버전 7", "색인 버전 7로"],
+    ["색인 버전 8", "색인 버전 8로"],
+    ["색인 버전 6", "색인 버전 6으로"],
+    ["서울", "서울로"],
+    ["규정집", "규정집으로"],
+    ["사내", "사내로"],
+    ["nas-hall", "nas-hall로"],
+    ["nas-book", "nas-book으로"],
+  ])("%s 는 %s", (name, expected) => {
+    expect(withInstrumentParticle(name)).toBe(expected);
   });
 });

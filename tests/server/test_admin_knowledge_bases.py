@@ -6,8 +6,10 @@
 """
 
 import httpx
+import psycopg
+from psycopg import sql
 from tests.harness import RunningServer
-from tests.support.round_trip import RoundTrip
+from tests.support.round_trip import RoundTrip, output
 
 from rag_engine.server.admin_knowledge_base_models import (
     BuildProgressResponse,
@@ -57,8 +59,10 @@ async def test_목록은_이름_설명_문서_수_현재_판_재색인_필요_�
         "chunk_count",
         "current_index_version",
         "reindex_needed",
+        "reindex_reasons",
         "building",
     }
+    assert raw["reindex_reasons"] == []
     assert set(raw["current_index_version"]) == {
         "id",
         "number",
@@ -123,8 +127,14 @@ async def test_재색인을_시작하면_202와_새_판_ID를_내고_진행을_�
     building = _default(round_trip.server).building
     assert building is not None
     assert (str(building.index_version_id), building.total) == (body["index_version_id"], 2)
+    # 만드는 중인 판의 번호는 현재 판(1) 다음이다. 화면이 "색인 버전 2를 만듭니다"로 보인다.
     assert building == BuildProgressResponse(
-        index_version_id=building.index_version_id, total=2, pending=2, indexed=0, failed=0
+        index_version_id=building.index_version_id,
+        number=2,
+        total=2,
+        pending=2,
+        indexed=0,
+        failed=0,
     )
     await round_trip.work()
     after = _default(round_trip.server)
@@ -192,3 +202,142 @@ async def test_현재_판의_조각_수와_색인_판의_번호는_만든_차례
     ]
     assert detail["current_index_version"]["number"] == 2
     assert detail["chunk_count"] == 1
+
+
+# 재색인이 필요한 까닭(backup-upgrade 02, 명세 "업그레이드와 재색인 알림").
+
+
+def _alter_current_version(server: RunningServer, **columns: object) -> None:
+    """현재 판의 칸을 직접 고쳐 "옛 릴리스가 만든 판"을 흉내 낸다."""
+    assignments = sql.SQL(", ").join(
+        sql.SQL("{} = %s").format(sql.Identifier(name)) for name in columns
+    )
+    with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
+        connection.execute(
+            sql.SQL("UPDATE index_versions SET {} WHERE status = 'current'").format(assignments),
+            list(columns.values()),
+        )
+
+
+def _reasons(server: RunningServer, name: str = "default") -> list[str]:
+    response = _get(server, KNOWLEDGE_BASES)
+    (item,) = [item for item in response.json()["knowledge_bases"] if item["name"] == name]
+    reasons: list[str] = item["reindex_reasons"]
+    return reasons
+
+
+async def test_까닭이_없으면_빈_목록이다(round_trip: RoundTrip) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+
+    assert _reasons(round_trip.server) == []
+
+
+async def test_임베딩_모델이나_차원이_현재_판과_다르면_embedding_changed다(
+    round_trip: RoundTrip,
+) -> None:
+    _alter_current_version(round_trip.server, embedding_model="org/old-model")
+    assert _reasons(round_trip.server) == ["embedding_changed"]
+
+    _alter_current_version(
+        round_trip.server, embedding_model="BAAI/bge-m3", embedding_dimensions=768
+    )
+    assert _reasons(round_trip.server) == ["embedding_changed"]
+
+
+async def test_조각_나누기_설정이_현재_판과_다르면_chunking_settings_changed_하나뿐이다(
+    round_trip: RoundTrip,
+) -> None:
+    round_trip.change_settings(NEW_CHUNK_TOKENS)
+
+    # 설정이 달라지면 해시도 달라지지만 까닭은 설정 쪽 하나로 센다.
+    assert _reasons(round_trip.server) == ["chunking_settings_changed"]
+
+
+async def test_설정은_같고_조각_나누기_해시만_다르면_chunker_changed다(
+    round_trip: RoundTrip,
+) -> None:
+    _alter_current_version(round_trip.server, chunking_hash="옛-해시")
+
+    assert _reasons(round_trip.server) == ["chunker_changed"]
+
+
+async def test_낱말_분석기의_판이_다르면_tokenizer_changed다(round_trip: RoundTrip) -> None:
+    _alter_current_version(round_trip.server, tokenizer_version="옛-분석기")
+
+    assert _reasons(round_trip.server) == ["tokenizer_changed"]
+
+
+async def test_색인_형식이_다르면_schema_changed다(round_trip: RoundTrip) -> None:
+    _alter_current_version(round_trip.server, schema_version=0)
+
+    assert _reasons(round_trip.server) == ["schema_changed"]
+
+
+async def test_문장_분석기를_올리면_chunker_changed와_tokenizer_changed가_함께_난다(
+    round_trip: RoundTrip,
+) -> None:
+    _alter_current_version(
+        round_trip.server, chunking_hash="옛-해시", tokenizer_version="옛-분석기"
+    )
+
+    assert _reasons(round_trip.server) == ["chunker_changed", "tokenizer_changed"]
+
+
+async def test_까닭이_여럿이면_문장의_차례대로_낸다(round_trip: RoundTrip) -> None:
+    round_trip.change_settings(NEW_CHUNK_TOKENS)
+    _alter_current_version(
+        round_trip.server,
+        embedding_model="org/old-model",
+        tokenizer_version="옛-분석기",
+        schema_version=0,
+    )
+
+    assert _reasons(round_trip.server) == [
+        "embedding_changed",
+        "chunking_settings_changed",
+        "tokenizer_changed",
+        "schema_changed",
+    ]
+
+
+async def test_현재_판이_없고_지워지지_않은_문서가_있으면_no_current_version이다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    round_trip.add_knowledge_base("late")
+    round_trip.link_group("default", "late")
+
+    assert _reasons(round_trip.server, "late") == ["no_current_version"]
+
+
+async def test_현재_판이_없어도_문서가_없으면_까닭은_빈_목록이고_재색인_필요만_참이다(
+    round_trip: RoundTrip,
+) -> None:
+    round_trip.add_knowledge_base("empty")
+
+    response = _get(round_trip.server, f"{KNOWLEDGE_BASES}/empty")
+
+    body = response.json()
+    assert (body["reindex_reasons"], body["reindex_needed"]) == ([], True)
+
+
+async def test_상세도_까닭을_낸다(round_trip: RoundTrip) -> None:
+    _alter_current_version(round_trip.server, tokenizer_version="옛-분석기")
+
+    body = _get(round_trip.server, f"{KNOWLEDGE_BASES}/default").json()
+
+    assert body["reindex_reasons"] == ["tokenizer_changed"]
+
+
+async def test_까닭이_있는_동안에도_검색은_현재_판으로_조각을_낸다(round_trip: RoundTrip) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+    _alter_current_version(
+        round_trip.server, chunking_hash="옛-해시", tokenizer_version="옛-분석기"
+    )
+    assert _reasons(round_trip.server) == ["chunker_changed", "tokenizer_changed"]
+
+    found = output(await round_trip.search("연차휴가"))
+
+    assert [result.text for result in found.results] == [휴가[1]]

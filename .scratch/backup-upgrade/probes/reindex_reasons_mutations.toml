@@ -1,0 +1,85 @@
+# backup-upgrade 티켓 02(재색인 까닭과 확인 필요 상자)가 더한 시험의 변이. 서버 시험은 구현 뒤에 썼고 한 줄이 여러 시험에
+# 걸려 있어서 실제 빨강을 확인한다. 화면 시험은 구현 전에 빨강을 봤다(`format/dashboard.test.ts`는 `attentionRows is not a
+# function`, 페이지 시험은 열 개 가운데 아홉이 빨강).
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/backup-upgrade/probes/reindex_reasons_mutations.toml
+
+[[mutation]]
+name = "설정이 바뀌어도 조각 나누기 해시 까닭을 함께 낸다"
+tests = ["tests/server/test_admin_knowledge_bases.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''            not settings_changed and current.chunking_hash != wanted.chunking_hash
+'''
+new = '''            current.chunking_hash != wanted.chunking_hash
+'''
+
+[[mutation]]
+name = "현재 판이 없고 문서도 없는데 까닭을 낸다"
+tests = ["tests/server/test_admin_knowledge_bases.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''        return (ReindexReason.NO_CURRENT_VERSION,) if document_count > 0 else ()
+'''
+new = '''        return (ReindexReason.NO_CURRENT_VERSION,)
+'''
+
+[[mutation]]
+name = "낱말 분석기 판의 다름을 까닭으로 세지 않는다"
+tests = ["tests/server/test_admin_knowledge_bases.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''        ReindexReason.TOKENIZER_CHANGED: current.tokenizer_version != wanted.tokenizer_version,
+'''
+new = '''        ReindexReason.TOKENIZER_CHANGED: False,
+'''
+
+[[mutation]]
+name = "임베딩 차원의 다름을 까닭으로 세지 않는다"
+tests = ["tests/server/test_admin_knowledge_bases.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''            or current.embedding_dimensions != wanted.embedding_dimensions
+'''
+new = '''            or current.embedding_dimensions < 0
+'''
+
+[[mutation]]
+name = "까닭을 문장 차례가 아니라 거꾸로 낸다"
+tests = ["tests/server/test_admin_knowledge_bases.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''    return tuple(reason for reason in ReindexReason if found.get(reason, False))
+'''
+new = '''    return tuple(reason for reason in reversed(ReindexReason) if found.get(reason, False))
+'''
+
+[[mutation]]
+name = "migrate의 한 줄이 재색인 필요일 때도 그대로 쓴다고 찍는다"
+tests = ["tests/test_migrate_command.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''    if not reasons:
+        return f"색인을 그대로 씁니다: {name}"
+'''
+new = '''    if True:
+        return f"색인을 그대로 씁니다: {name}"
+'''

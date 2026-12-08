@@ -2688,6 +2688,11 @@
             "format": "uuid",
             "title": "Index Version Id"
           },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "만드는 중인 판의 번호. 현재 판의 번호와 같은 차례로 센다. 화면의 '색인 버전 4를 만듭니다'의 번호다"
+          },
           "total": {
             "type": "integer",
             "title": "Total"
@@ -2708,6 +2713,7 @@
         "type": "object",
         "required": [
           "index_version_id",
+          "number",
           "total",
           "pending",
           "indexed",
@@ -4060,6 +4066,14 @@
             "title": "Reindex Needed",
             "description": "지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참"
           },
+          "reindex_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReindexReason"
+            },
+            "type": "array",
+            "title": "Reindex Reasons",
+            "description": "다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다"
+          },
           "building": {
             "anyOf": [
               {
@@ -4091,6 +4105,7 @@
           "chunk_count",
           "current_index_version",
           "reindex_needed",
+          "reindex_reasons",
           "building",
           "settings",
           "index_versions"
@@ -4149,6 +4164,14 @@
             "title": "Reindex Needed",
             "description": "지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참"
           },
+          "reindex_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReindexReason"
+            },
+            "type": "array",
+            "title": "Reindex Reasons",
+            "description": "다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다"
+          },
           "building": {
             "anyOf": [
               {
@@ -4169,6 +4192,7 @@
           "chunk_count",
           "current_index_version",
           "reindex_needed",
+          "reindex_reasons",
           "building"
         ],
         "title": "KnowledgeBaseResponse"
@@ -4378,6 +4402,19 @@
         ],
         "title": "ProblemDetails",
         "description": "REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다."
+      },
+      "ReindexReason": {
+        "type": "string",
+        "enum": [
+          "embedding_changed",
+          "chunking_settings_changed",
+          "chunker_changed",
+          "tokenizer_changed",
+          "schema_changed",
+          "no_current_version"
+        ],
+        "title": "ReindexReason",
+        "description": "지식베이스를 다시 색인해야 하는 까닭(backup-upgrade 명세 \"업그레이드와 재색인 알림\").\n\n선언 순서가 화면의 까닭 문장과 `migrate`의 한 줄이 잇는 차례다. `embedding_changed`와\n`chunking_settings_changed`는 운영자가 바꾼 설정이고, 그 뒤 셋은 새 릴리스가 바꾼 것이다.\n`no_current_version`은 아직 색인한 적이 없다는 뜻이다."
       },
       "ReindexResponse": {
         "properties": {

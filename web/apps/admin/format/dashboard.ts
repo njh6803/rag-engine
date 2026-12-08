@@ -3,6 +3,7 @@
 
 import type { Dashboard, KnowledgeBase } from "../api/dashboard";
 import type { Source } from "../api/sources";
+import { withInstrumentParticle, withObjectParticle } from "./korean";
 import { count } from "./time";
 
 /** "수집 대기" 숫자. 받았지만 작업이 돌지 않는 문서와 작업이 돌고 있는 문서의 합이다. */
@@ -25,12 +26,98 @@ export function shownSources(sources: readonly Source[]): readonly Source[] {
   return sources.filter((source) => source.deleted_at === null);
 }
 
+export type ReindexReason = KnowledgeBase["reindex_reasons"][number];
+
+// 까닭 문장과 그 차례. 서버가 주는 차례와 같지만 화면이 차례를 스스로 지켜, 서버가 차례를 바꿔도 문장이 흔들리지 않게 한다.
+const REASON_TEXT = {
+  embedding_changed: "임베딩 모델 설정이 바뀌었습니다.",
+  chunking_settings_changed: "조각 나누기 설정이 바뀌었습니다.",
+  chunker_changed: "새 릴리스가 조각 나누기를 바꿨습니다.",
+  tokenizer_changed: "새 릴리스가 낱말 분석기를 바꿨습니다.",
+  schema_changed: "새 릴리스가 색인 형식을 바꿨습니다.",
+  no_current_version: "아직 색인 버전이 없습니다.",
+} as const satisfies Record<ReindexReason, string>;
+const REASON_ORDER: readonly ReindexReason[] = [
+  "embedding_changed",
+  "chunking_settings_changed",
+  "chunker_changed",
+  "tokenizer_changed",
+  "schema_changed",
+  "no_current_version",
+];
+
+/** 다시 색인해야 하는 까닭을 정해진 차례의 문장으로 잇는다. */
+export function reindexReasonText(reasons: readonly ReindexReason[]): string {
+  return REASON_ORDER.filter((reason) => reasons.includes(reason))
+    .map((reason) => REASON_TEXT[reason])
+    .join(" ");
+}
+
+/** 다시 색인하면 무엇을 다시 하는지. 낱말 분석기만 바뀌었으면 키워드 토큰만, 그 밖에는 문서 전체다. */
+export function reindexScopeText(reasons: readonly ReindexReason[]): string {
+  const tokensOnly = reasons.length === 1 && reasons[0] === "tokenizer_changed";
+  return tokensOnly
+    ? "조각의 키워드 토큰만 다시 만듭니다."
+    : "문서를 처음부터 다시 색인합니다. 문서가 많으면 오래 걸립니다.";
+}
+
+/** 재색인하는 동안 검색이 어느 색인 버전으로 답하는지. 현재 색인 버전이 없으면 null 이다. */
+export function reindexSearchText(knowledgeBase: KnowledgeBase): string | null {
+  const version = knowledgeBase.current_index_version;
+  return version === null
+    ? null
+    : `재색인하는 동안 검색은 지금의 ${withInstrumentParticle(`색인 버전 ${String(version.number)}`)} 답합니다.`;
+}
+
+/** 건설 중인 판이 처리한 문서의 수. 색인했거나 실패한 문서다. */
+function processedDocuments(building: NonNullable<KnowledgeBase["building"]>): number {
+  return building.indexed + building.failed;
+}
+
+/** 재색인 중인 줄의 진행. 처리한 문서는 색인했거나 실패한 문서다. 건설 중인 판이 없으면 null 이다. */
+export function rebuildingText(
+  knowledgeBase: KnowledgeBase,
+): { readonly counts: string; readonly note: string; readonly ratio: number } | null {
+  const building = knowledgeBase.building;
+  if (building === null) {
+    return null;
+  }
+  const processed = processedDocuments(building);
+  const current = knowledgeBase.current_index_version;
+  const making = `${withObjectParticle(`색인 버전 ${String(building.number)}`)} 만듭니다.`;
+  const ending = "끝나면 이 표시가 사라집니다.";
+  const note =
+    current === null
+      ? `${making} ${ending}`
+      : `${making} 그동안 검색은 ${withInstrumentParticle(`색인 버전 ${String(current.number)}`)} 답합니다. ${ending}`;
+  return {
+    counts: `${count(processed)} / ${count(building.total)} 문서`,
+    note,
+    ratio: building.total === 0 ? 0 : processed / building.total,
+  };
+}
+
+/** 확인 필요 상자의 줄 하나. 재색인이 돌면 그 지식베이스는 진행 줄 하나만 서고, 아니면 까닭이 있을 때 필요 줄이 선다. */
+export interface AttentionRow {
+  readonly kind: "needed" | "building";
+  readonly knowledgeBase: KnowledgeBase;
+}
+
+export function attentionRows(knowledgeBases: readonly KnowledgeBase[]): readonly AttentionRow[] {
+  return knowledgeBases.flatMap((knowledgeBase): readonly AttentionRow[] => {
+    if (knowledgeBase.building !== null) {
+      return [{ kind: "building", knowledgeBase }];
+    }
+    return knowledgeBase.reindex_reasons.length > 0 ? [{ kind: "needed", knowledgeBase }] : [];
+  });
+}
+
 /** 색인 칸의 건설 중 문구. 건설 중인 판이 없으면 null 이다. 처리한 문서는 색인했거나 실패한 문서다. */
 export function buildingText(knowledgeBase: KnowledgeBase): string | null {
   const building = knowledgeBase.building;
   if (building === null) {
     return null;
   }
-  const processed = building.indexed + building.failed;
+  const processed = processedDocuments(building);
   return `새 색인 버전을 만드는 중입니다. 문서 ${count(building.total)}건 가운데 ${count(processed)}건을 처리했습니다.`;
 }

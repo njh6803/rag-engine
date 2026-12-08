@@ -2,7 +2,8 @@
 
 지식베이스마다 이름, 설명, 문서 수, 현재 색인 판, "재색인 필요", 건설 중인 판의 진행을 낸다.
 "재색인 필요"는 지식베이스의 지금 설정에서 계산한 판 요소 넷이 현재 판의 넷과 다른가로 정한다
-(ADR 0008). 현재 판이 아직 없으면 필요하다. 진행은 건설 중인 판의 색인 상태 표를 상태마다 세어 낸다.
+(ADR 0008). 현재 판이 아직 없으면 필요하다. 그 까닭은 코드의 목록(`reindex_reasons`)으로 낸다.
+화면과 `migrate`의 한 줄은 이 목록만 본다. 진행은 건설 중인 판의 색인 상태 표를 상태마다 세어 낸다.
 조회는 토큰의 지식베이스 범위를 보지 않는다. 관리 API는 `admin` 토큰의 몫이다.
 """
 
@@ -11,10 +12,12 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from rag_engine.domain.entities import (
+    IndexElements,
     IndexStateStatus,
     IndexVersion,
     IndexVersionStatus,
     KnowledgeBase,
+    ReindexReason,
 )
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.ports import ComputeIndexElements, Transaction, UnitOfWork
@@ -26,6 +29,7 @@ class BuildProgress:
     뒤에 지식베이스에 든 문서는 색인 상태가 없어 세지 않는다."""
 
     version: IndexVersion
+    number: int
     pending: int
     indexed: int
     failed: int
@@ -46,6 +50,7 @@ class KnowledgeBaseReport:
     current: IndexVersion | None
     building: BuildProgress | None
     reindex_needed: bool
+    reindex_reasons: tuple[ReindexReason, ...]
     chunk_count: int
     numbers: Mapping[UUID, int]
 
@@ -96,17 +101,55 @@ async def _report(
     wanted = compute_elements(
         knowledge_base.embedding_model, knowledge_base.embedding_dimensions, knowledge_base.chunking
     )
+    document_count = await transaction.documents.count_live_documents(knowledge_base.id)
+    numbers = _numbers(versions)
     return KnowledgeBaseReport(
         knowledge_base=knowledge_base,
-        document_count=await transaction.documents.count_live_documents(knowledge_base.id),
+        document_count=document_count,
         current=current,
-        building=None if building is None else await _progress(transaction, building),
+        building=(
+            None
+            if building is None
+            else await _progress(transaction, building, numbers[building.id])
+        ),
         reindex_needed=current is None or current.elements != wanted,
+        reindex_reasons=reindex_reasons(knowledge_base, current, wanted, document_count),
         chunk_count=(
             0 if current is None else await transaction.index.count_version_chunks(current.id)
         ),
-        numbers=_numbers(versions),
+        numbers=numbers,
     )
+
+
+def reindex_reasons(
+    knowledge_base: KnowledgeBase,
+    current: IndexVersion | None,
+    wanted: IndexElements,
+    document_count: int,
+) -> tuple[ReindexReason, ...]:
+    """지식베이스를 다시 색인해야 하는 까닭. 색인 판에 이미 적힌 설정과 해시와 판으로 가르고
+    새 칸이나 표를 더하지 않는다. 필요 없으면 빈 튜플이다.
+
+    조각 나누기 설정이 다르면 해시도 다르지만 까닭은 설정 쪽 하나다. 설정은 같은데 해시만 다르면
+    조각 나누기의 구현이나 문장을 나누는 분석기가 달라진 것이다(`chunker_changed`). 현재 판이
+    없을 때는 지워지지 않은 문서가 하나라도 있어야 `no_current_version`을 낸다. 문서가 없으면
+    다시 색인할 것이 없다. 반환 차례는 `ReindexReason`의 선언 순서다."""
+    if current is None:
+        return (ReindexReason.NO_CURRENT_VERSION,) if document_count > 0 else ()
+    settings_changed = current.chunking != knowledge_base.chunking
+    found = {
+        ReindexReason.EMBEDDING_CHANGED: (
+            current.embedding_model != wanted.embedding_model
+            or current.embedding_dimensions != wanted.embedding_dimensions
+        ),
+        ReindexReason.CHUNKING_SETTINGS_CHANGED: settings_changed,
+        ReindexReason.CHUNKER_CHANGED: (
+            not settings_changed and current.chunking_hash != wanted.chunking_hash
+        ),
+        ReindexReason.TOKENIZER_CHANGED: current.tokenizer_version != wanted.tokenizer_version,
+        ReindexReason.SCHEMA_CHANGED: current.schema_version != wanted.schema_version,
+    }
+    return tuple(reason for reason in ReindexReason if found.get(reason, False))
 
 
 def _numbers(versions: Sequence[IndexVersion]) -> dict[UUID, int]:
@@ -115,10 +158,11 @@ def _numbers(versions: Sequence[IndexVersion]) -> dict[UUID, int]:
     return {version.id: number for number, version in enumerate(ordered, start=1)}
 
 
-async def _progress(transaction: Transaction, version: IndexVersion) -> BuildProgress:
+async def _progress(transaction: Transaction, version: IndexVersion, number: int) -> BuildProgress:
     counts = await transaction.index.count_states(version.id)
     return BuildProgress(
         version=version,
+        number=number,
         pending=counts.get(IndexStateStatus.PENDING, 0),
         indexed=counts.get(IndexStateStatus.INDEXED, 0),
         failed=counts.get(IndexStateStatus.FAILED, 0),

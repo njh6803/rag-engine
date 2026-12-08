@@ -13,7 +13,7 @@ from rag_engine.app.admin_knowledge_bases import (
     KnowledgeBaseReport,
 )
 from rag_engine.app.reindex import ReindexStarted
-from rag_engine.domain.entities import IndexVersion, IndexVersionStatus
+from rag_engine.domain.entities import IndexVersion, IndexVersionStatus, ReindexReason
 from rag_engine.server.admin_models import UtcTime
 
 
@@ -74,6 +74,10 @@ class BuildProgressResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     index_version_id: UUID
+    number: int = Field(
+        description="만드는 중인 판의 번호. 현재 판의 번호와 같은 차례로 센다."
+        " 화면의 '색인 버전 4를 만듭니다'의 번호다"
+    )
     total: int
     pending: int
     indexed: int
@@ -83,6 +87,7 @@ class BuildProgressResponse(BaseModel):
     def of(progress: BuildProgress) -> "BuildProgressResponse":
         return BuildProgressResponse(
             index_version_id=progress.version.id,
+            number=progress.number,
             total=progress.total,
             pending=progress.pending,
             indexed=progress.indexed,
@@ -103,6 +108,10 @@ class KnowledgeBaseResponse(BaseModel):
     reindex_needed: bool = Field(
         description="지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참"
     )
+    reindex_reasons: list[ReindexReason] = Field(
+        description="다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고"
+        " 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다"
+    )
     building: BuildProgressResponse | None = Field(
         description="건설 중인 판의 진행. 재색인 중이 아니면 null"
     )
@@ -118,6 +127,7 @@ class KnowledgeBaseResponse(BaseModel):
             if report.current is None
             else IndexVersionResponse.of(report.current, report.numbers[report.current.id]),
             reindex_needed=report.reindex_needed,
+            reindex_reasons=list(report.reindex_reasons),
             building=None if report.building is None else BuildProgressResponse.of(report.building),
         )
 
