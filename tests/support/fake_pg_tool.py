@@ -13,6 +13,8 @@
   바이트 수만 내고 종료 코드 `FAKE_PG_DUMP_EXIT`로 죽는다.
 - `FAKE_PG_SQL`: `pg_restore`가 표준 출력에 내는 SQL. 기본은 `-- restored` 한 줄.
 - `FAKE_PG_SLEEP`: 있으면 표준 출력을 다 내고 이 초만큼 잔다(도구를 멈추는 시험).
+- `FAKE_PG_NO_READ`: 있으면 `pg_restore`가 표준 입력을 읽지 않고 끝낸다(필요한 만큼만 읽고 0으로
+  끝나는 도구).
 """
 
 import json
@@ -47,7 +49,8 @@ def main() -> int:
         sys.stdout.buffer.write(payload)
         sys.stdout.buffer.flush()
     else:
-        received = sys.stdin.buffer.read()
+        skip_read = tool == "pg_restore" and "FAKE_PG_NO_READ" in os.environ
+        received = b"" if skip_read else sys.stdin.buffer.read()
         if directory is not None:
             Path(directory, f"{tool}.stdin").write_bytes(received)
         if tool == "pg_restore":

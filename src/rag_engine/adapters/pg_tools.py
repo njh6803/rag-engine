@@ -85,7 +85,7 @@ class PgTools:
     def verify(self, dump: Iterable[bytes], *, stderr: ToolStderr = ToolStderr.DISCARD) -> None:
         process = self._start("pg_restore", ["-f", "/dev/null"], stderr, stdin=subprocess.PIPE)
         try:
-            _feed(process.stdin, dump)
+            _feed(process, dump)
             exit_code = process.wait()
         finally:
             _stop(process)
@@ -282,15 +282,27 @@ def _close(stream: IO[bytes] | None) -> None:
         pass
 
 
-def _feed(stream: IO[bytes] | None, chunks: Iterable[bytes]) -> None:
-    """덤프를 도구의 표준 입력에 흘려 넣고 닫는다. 도구가 먼저 끝나면 그만둔다."""
+def _feed(process: "subprocess.Popen[bytes]", chunks: Iterable[bytes]) -> None:
+    """덤프를 도구의 표준 입력에 흘려 넣고 닫는다. 도구가 먼저 끝나면 쓰기를 그만둔다.
+
+    도구가 0으로 끝났으면 남은 덤프를 끝까지 읽어 버린다. 도구는 필요한 만큼만 읽고 0으로 끝날 수
+    있고, 덤프를 내는 쪽의 마지막 청크 뒤 실패(끝의 검사 같은 것)가 그 뒤에 있으면 그 예외를 놓친다.
+    도구가 실패로 끝났거나 우리가 멈췄으면 읽지 않는다. 큰 덤프를 헛되이 읽지 않으려는 것이다.
+    """
+    iterator = iter(chunks)
+    receiver_closed = False
     try:
-        for chunk in chunks:
-            _write(stream, chunk)
-    except _ReceiverClosed:
-        pass
+        for chunk in iterator:
+            try:
+                _write(process.stdin, chunk)
+            except _ReceiverClosed:
+                receiver_closed = True
+                break
+        if receiver_closed and process.wait() == 0:
+            for _ in iterator:
+                pass
     finally:
-        _close(stream)
+        _close(process.stdin)
 
 
 def _stop(process: "subprocess.Popen[bytes]") -> None:
@@ -313,7 +325,7 @@ class _Feeder(threading.Thread):
 
     def run(self) -> None:
         try:
-            _feed(self._process.stdin, self._dump)
+            _feed(self._process, self._dump)
         except BaseException as error:
             self._error = error
 

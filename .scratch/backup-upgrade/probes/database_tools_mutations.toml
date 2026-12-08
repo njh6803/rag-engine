@@ -189,3 +189,25 @@ old = '''    if fragment:
         raise ConfigurationError('''
 new = '''    if False:
         raise ConfigurationError('''
+
+[[mutation]]
+name = "도구가 0으로 먼저 끝나면 남은 덤프를 읽지 않아 그 뒤의 예외를 놓친다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["Failed: DID NOT RAISE RuntimeError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        if receiver_closed and process.wait() == 0:'''
+new = '''        if False:'''
+
+[[mutation]]
+name = "도구가 실패로 끝나도 남은 덤프를 끝까지 읽는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py"]
+expect = "red"
+expect_output = ["AssertionError: 남은 덤프를 읽었다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        if receiver_closed and process.wait() == 0:'''
+new = '''        if receiver_closed and process.wait() >= 0:'''

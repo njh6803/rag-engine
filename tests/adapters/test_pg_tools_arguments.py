@@ -207,6 +207,48 @@ def test_덤프를_내는_쪽이_마지막_바이트_뒤에_실패하면_가드�
     assert "UPDATE a" not in entered
 
 
+def _fails_after_tool_left(*, size: int = 1 << 20) -> Iterator[bytes]:
+    # 도구가 입력을 읽지 않고 끝나면 이 큰 덩어리를 쓰다 파이프가 끊긴다. 그 뒤의 예외도 보여야
+    # 한다.
+    yield b"x" * size
+    raise RuntimeError("끊긴 뒤의 검사가 실패했다")
+
+
+def test_도구가_입력을_다_읽지_않고_0으로_끝나도_그_뒤의_예외를_올리고_가드를_붙인다(
+    log_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_PG_NO_READ", "1")
+
+    with pytest.raises(RuntimeError, match="끊긴 뒤의 검사가 실패했다"):
+        make_tools().restore(_fails_after_tool_left(), after_dump_sql="UPDATE a SET b = 1;")
+
+    entered = (log_dir / "psql.stdin").read_bytes().decode()
+    assert "\n\\.\nDO $$ BEGIN RAISE" in entered
+    assert "UPDATE a" not in entered
+
+
+def test_도구가_입력을_다_읽지_않고_0으로_끝나도_풀어_보기가_그_뒤의_예외를_올린다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAKE_PG_NO_READ", "1")
+
+    with pytest.raises(RuntimeError, match="끊긴 뒤의 검사가 실패했다"):
+        make_tools().verify(_fails_after_tool_left())
+
+
+def test_도구가_실패로_끝나면_남은_덤프를_읽지_않는다(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_PG_NO_READ", "1")
+    monkeypatch.setenv("FAKE_PG_RESTORE_EXIT", "2")
+
+    def dump() -> Iterator[bytes]:
+        yield b"x" * (1 << 20)
+        # 도구가 실패로 끝났으면 여기까지 읽지 않는다. 읽으면 이 오류가 올라와 시험이 빨개진다.
+        raise AssertionError("남은 덤프를 " + "읽었다")
+
+    with pytest.raises(DatabaseToolError):
+        make_tools().verify(dump())
+
+
 def test_뜨다가_도구가_죽으면_흐름을_끝까지_읽은_뒤_도구의_이름과_종료_코드를_올린다(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
