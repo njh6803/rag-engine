@@ -658,6 +658,13 @@ class JobQueue(Protocol):
         본다. 원천을 지우거나 복구하는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
         ...
 
+    async def has_running_backup(self) -> bool:
+        """도는 상태(`running`)의 `backup` 작업이 있는지 본다. 작업 담당 기록의 기한이 지났어도
+        센다. 끊긴 백업은 닫힐 때까지 원본 지우기를 미루기 때문이다. 대기(`queued`) 중인 `backup`
+        작업은 아직 덤프를 뜨지 않았으므로 세지 않는다. 원본을 지우는 쪽이 지우기 직전에, 문서 행이
+        그 원본을 가리키지 않게 된 뒤의 새 조회로 부른다(명세 "원본 지우기 미루기")."""
+        ...
+
     async def find_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> Job | None:
         """그 원천에 `kinds` 가운데 한 종류의 작업이 대기(`queued`)나 실행 중(`running`)이면 그
         작업을 낸다. 없으면 `None`이다. 원천 응답의 `change`가 지우는 중인지 복구하는 중인지 볼
@@ -705,11 +712,6 @@ class JobQueue(Protocol):
         기한이 `lease_seconds` 뒤로 새로 잡힌다. 가져간 작업은 `finish`나 `update_options`로 닫는다.
         없으면 `None`이다. 백업을 다시 만들라는 뜻이 아니다. 작업자의 `claim`은 이 작업을 꺼내지
         않는다."""
-        ...
-
-    async def has_running_backup(self) -> bool:
-        """도는(`running`) `backup` 작업이 있는지 본다. 대기 중인 작업은 `.partial`을 만들지
-        않았으므로 세지 않는다."""
         ...
 
     async def update_options(self, job: Job, options: Mapping[str, JsonValue]) -> bool:
