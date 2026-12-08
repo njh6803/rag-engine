@@ -1,0 +1,117 @@
+# backup-upgrade 01(백업 볼륨, 예약 표, RAG_BACKUP_DIR)의 변이. 이 티켓의 시험은 구현과 함께 썼거나
+# 구현 뒤에 써서 빨강을 본 적이 없으므로, 시험이 지키는 코드에 변이를 넣어 빨강을 본다.
+# 실행: RAG_TEST_DATABASE_URL=<테스트 데이터베이스 주소> PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_volume_mutations.toml
+# (주소는 compose.test.yml 머리 주석). 빨강의 표지는 시험 파일에 있으면 안 된다(도구가 거른다).
+
+[[mutation]]
+name = "서버가 백업 폴더를 확인하지 않는다"
+tests = ["tests/test_serve_command.py"]
+expect = "red"
+timeout = 90
+expect_output = ["uvicorn.run("]
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''        # 백업 폴더가 없거나 쓸 수 없으면 백업이 조용히 만들어지지 않는 서버가 되므로 띄우지 않는다.
+        require_writable_backup_dir(settings.backup_dir)
+'''
+new = '''        # 백업 폴더가 없거나 쓸 수 없으면 백업이 조용히 만들어지지 않는 서버가 되므로 띄우지 않는다.
+'''
+
+[[mutation]]
+name = "작업자가 백업 폴더를 확인하지 않는다"
+tests = ["tests/test_worker_command.py"]
+expect = "red"
+timeout = 90
+expect_output = ["coroutine 'run_worker' was never awaited"]
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''        # 서버와 같은 까닭으로 백업 폴더를 쓸 수 없으면 띄우지 않는다.
+        require_writable_backup_dir(settings.backup_dir)
+'''
+new = '''        # 서버와 같은 까닭으로 백업 폴더를 쓸 수 없으면 띄우지 않는다.
+'''
+
+[[mutation]]
+name = "폴더가 아닌 파일도 지난다"
+tests = ["tests/adapters/test_backup_folder_check.py"]
+expect = "red"
+expect_output = ["in 'RAG_BACKUP_DIR 폴더에 쓸 수 없다'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_folder_check.py"
+old = '''    if not is_folder:
+        raise ConfigurationError("RAG_BACKUP_DIR이 가리키는 것이 폴더가 아니다")
+'''
+new = ''''''
+
+[[mutation]]
+name = "탐색 거절이 설정 오류로 바뀌지 않는다"
+tests = ["tests/adapters/test_backup_folder_check.py"]
+expect = "red"
+expect_output = ["PermissionError: "]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_folder_check.py"
+old = '''    except OSError:
+        # 상위 폴더를 탐색할 권한이 없으면'''
+new = '''    except KeyError:
+        # 상위 폴더를 탐색할 권한이 없으면'''
+
+[[mutation]]
+name = "RAG_BACKUP_DIR에 기본값이 생긴다"
+tests = ["tests/adapters/test_settings.py"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/settings.py"
+old = '''    backup_dir: Path
+'''
+new = '''    backup_dir: Path = Path("/backups")
+'''
+
+[[mutation]]
+name = "백업 작업의 가리키는 것 제약이 빠진다"
+tests = ["tests/adapters/test_migrations_backup.py"]
+expect = "red"
+expect_output = ['violates check constraint "ck_jobs_references_match_kind"']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/migrations/versions/0007_backup_schedules_and_backup_jobs.py"
+old = '''    " OR (kind IN ('cleanup', 'backup') AND source_id IS NULL AND document_id IS NULL)"
+'''
+new = '''    " OR (kind = 'cleanup' AND source_id IS NULL AND document_id IS NULL)"
+'''
+
+[[mutation]]
+name = "마이그레이션도 백업 폴더를 확인한다"
+tests = ["tests/test_migrate_command.py"]
+expect = "red"
+expect_output = ["RAG_BACKUP_DIR이 가리키는 폴더가 없다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''    def run(settings: Settings) -> int:
+        migrate_database(settings)
+        return 0
+'''
+new = '''    def run(settings: Settings) -> int:
+        require_writable_backup_dir(settings.backup_dir)
+        migrate_database(settings)
+        return 0
+'''
+
+[[mutation]]
+name = "내릴 때 예약 표를 지우지 않는다"
+tests = ["tests/adapters/test_migrations_backup.py"]
+expect = "red"
+expect_output = ["Extra items in the left set"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/migrations/versions/0007_backup_schedules_and_backup_jobs.py"
+old = '''    op.drop_table("backup_schedules")
+'''
+new = '''    pass
+'''

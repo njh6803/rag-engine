@@ -597,6 +597,7 @@ def 원천_폴더_어긋남(files: 묶음_파일) -> list[str]:
         if f"# {name}={default}\n" not in files.template:
             problems.append(f".env.example 의 {name} 예시 값이 설정의 기본값 {default} 과 다르다")
     fixed_names = (
+        "RAG_BACKUP_DIR",
         "RAG_DATABASE_URL",
         "RAG_DATA_DIR",
         "RAG_DEFAULT_EMBEDDING_URL",

@@ -14,6 +14,7 @@ from rag_engine.domain.errors import ConfigurationError
 REQUIRED = {
     "RAG_DATABASE_URL": "postgresql://u:p@db:5432/rag",
     "RAG_DATA_DIR": "/data",
+    "RAG_BACKUP_DIR": "/backups",
     "RAG_ALLOWED_HOSTS": "rag.example.org",
 }
 
@@ -72,11 +73,12 @@ def required_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(name, value)
 
 
-def test_필수_셋만_주면_나머지는_명세의_기본값이다(required_environment: None) -> None:
+def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_environment: None) -> None:
     settings = Settings(_env_file=None)
 
     assert settings.database_url == "postgresql://u:p@db:5432/rag"
     assert settings.data_dir == Path("/data")
+    assert settings.backup_dir == Path("/backups")
     assert settings.allowed_hosts == ["rag.example.org"]
     assert settings.log_format == "json"
     assert settings.deleted_retention_days == 30

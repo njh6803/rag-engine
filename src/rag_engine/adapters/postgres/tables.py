@@ -259,7 +259,8 @@ jobs = sa.Table(
     sa.Column("started_at", _timestamp()),
     sa.Column("finished_at", _timestamp()),
     sa.CheckConstraint(
-        "kind IN ('index_document', 'sync_source', 'delete_source', 'restore_source', 'cleanup')",
+        "kind IN ('index_document', 'sync_source', 'delete_source', 'restore_source', 'cleanup',"
+        " 'backup')",
         name="kind",
     ),
     sa.CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
@@ -267,7 +268,7 @@ jobs = sa.Table(
         "(kind = 'index_document' AND document_id IS NOT NULL AND source_id IS NULL)"
         " OR (kind IN ('sync_source', 'delete_source', 'restore_source')"
         " AND source_id IS NOT NULL AND document_id IS NULL)"
-        " OR (kind = 'cleanup' AND source_id IS NULL AND document_id IS NULL)",
+        " OR (kind IN ('cleanup', 'backup') AND source_id IS NULL AND document_id IS NULL)",
         name="references_match_kind",
     ),
     sa.CheckConstraint("jsonb_typeof(options) = 'object'", name="options_is_object"),
@@ -460,4 +461,19 @@ search_timings = sa.Table(
     sa.Column("sql_ms", sa.Double, nullable=False),
     sa.Column("rerank_ms", sa.Double),
     sa.Index("ix_search_timings_searched_at", "searched_at"),
+)
+
+# 백업 예약의 표(마이그레이션 0007). 마지막 백업의 결과는 이 표에 두지 않는다. 백업 폴더가 원천이다
+# (backup-upgrade 명세 "데이터 모델과 스키마"). 꺼진 예약의 `next_run_at`은 비어 있다.
+backup_schedules = sa.Table(
+    "backup_schedules",
+    metadata,
+    _id_column(),
+    sa.Column("name", sa.Text, nullable=False, unique=True),
+    sa.Column("schedule", sa.Text, nullable=False),
+    sa.Column("retention", sa.Integer, nullable=False),
+    sa.Column("enabled", sa.Boolean, nullable=False),
+    sa.Column("next_run_at", _timestamp()),
+    sa.Column("created_at", _timestamp(), nullable=False),
+    sa.Column("updated_at", _timestamp(), nullable=False),
 )

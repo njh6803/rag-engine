@@ -142,7 +142,9 @@ def eval_settings(environment: EvalEnvironment, config: EvalConfig) -> Settings:
         return _IsolatedSettings(
             database_url=environment.database_url,
             data_dir=environment.data_dir,
-            # 평가 도구는 서버를 띄우지 않지만 필수 칸이라 채운다.
+            # 평가 도구는 서버를 띄우지 않고 백업도 만들지 않지만 필수 칸이라 채운다. 백업 폴더는 이
+            # 도구가 열지 않으므로 데이터 폴더와 같은 값을 둔다.
+            backup_dir=environment.data_dir,
             allowed_hosts=["localhost"],
             default_embedding_url=environment.embedding_url,
             default_embedding_model=config.embedding_model,

@@ -64,6 +64,46 @@ def test_모르는_시간대_이름이면_종료_코드_1과_칸_이름을_내�
     assert "Asia/Seol" not in output_text.err + output_text.out
 
 
+def test_백업_폴더_설정이_없으면_종료_코드_1과_칸_이름을_내고_뜨지_않는다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("RAG_BACKUP_DIR")
+
+    with pytest.raises(SystemExit) as caught:
+        main(["worker"])
+
+    output_text = capsys.readouterr()
+    assert caught.value.code == 1
+    assert "RAG_BACKUP_DIR" in output_text.err
+    assert seeded_command_environment not in output_text.err + output_text.out
+
+
+def test_백업_폴더가_없으면_종료_코드_1과_까닭을_내고_뜨지_않는다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("RAG_BACKUP_DIR", str(tmp_path / "없는-폴더"))
+
+    # 폴더 확인이 빠지면 작업자가 실제로 떠 시험이 멈추므로, 뜨는 자리에서 바로 실패하게 한다.
+    def launched(*args: object, **kwargs: object) -> int:
+        raise AssertionError("백업 폴더가 없는데 작업자를 띄웠다")
+
+    monkeypatch.setattr("rag_engine.main.run_in_selector_loop", launched)
+
+    with pytest.raises(SystemExit) as caught:
+        main(["worker"])
+
+    output_text = capsys.readouterr()
+    assert caught.value.code == 1
+    assert "RAG_BACKUP_DIR" in output_text.err
+    assert "폴더가 없다" in output_text.err
+    assert seeded_command_environment not in output_text.err + output_text.out
+
+
 class _Output:
     """하위 프로세스의 stdout을 다른 스레드에서 줄 단위로 모은다. 파이프를 읽지 않으면 가득 차
     자식이 멈춘다."""
@@ -110,6 +150,9 @@ class _Output:
 
 def _spawn_worker(round_trip: RoundTrip, work_dir: Path) -> subprocess.Popen[bytes]:
     settings = round_trip.server.settings
+    # 작업자는 뜰 때 백업 폴더를 쓸 수 있는지 본다. 시험의 설정이 가리키는 폴더를 만들어 둔다.
+    backup_dir = settings.backup_dir
+    backup_dir.mkdir(exist_ok=True)
     # 개발자 셸의 `RAG_*`가 시험을 바꾸지 못하게 지우고 필요한 설정만 준다.
     environment = {key: value for key, value in os.environ.items() if not key.startswith("RAG_")}
     environment |= {
@@ -117,6 +160,7 @@ def _spawn_worker(round_trip: RoundTrip, work_dir: Path) -> subprocess.Popen[byt
         "PYTHONUNBUFFERED": "1",
         "RAG_DATABASE_URL": settings.database_url,
         "RAG_DATA_DIR": str(settings.data_dir),
+        "RAG_BACKUP_DIR": str(backup_dir),
         "RAG_ALLOWED_HOSTS": "localhost",
         "RAG_WORKER_POLL_SECONDS": str(POLL_SECONDS),
     }

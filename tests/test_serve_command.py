@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import httpx
 import psycopg
@@ -48,6 +49,46 @@ def test_모르는_시간대_이름이면_종료_코드_1과_칸_이름을_내�
     assert caught.value.code == 1
     assert "RAG_SCHEDULE_TIMEZONE" in output.err
     assert "Asia/Seol" not in output.err + output.out
+
+
+def test_백업_폴더_설정이_없으면_종료_코드_1과_칸_이름을_내고_뜨지_않는다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("RAG_BACKUP_DIR")
+
+    with pytest.raises(SystemExit) as caught:
+        main(["serve"])
+
+    output = capsys.readouterr()
+    assert caught.value.code == 1
+    assert "RAG_BACKUP_DIR" in output.err
+    assert seeded_command_environment not in output.err + output.out
+
+
+def test_백업_폴더가_없으면_종료_코드_1과_까닭을_내고_뜨지_않는다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("RAG_BACKUP_DIR", str(tmp_path / "없는-폴더"))
+
+    # 폴더 확인이 빠지면 서버가 실제로 떠 시험이 멈추므로, 뜨는 자리에서 바로 실패하게 한다.
+    def launched(*args: object, **kwargs: object) -> None:
+        raise AssertionError("백업 폴더가 없는데 서버를 띄웠다")
+
+    monkeypatch.setattr("rag_engine.main.uvicorn.run", launched)
+
+    with pytest.raises(SystemExit) as caught:
+        main(["serve"])
+
+    output = capsys.readouterr()
+    assert caught.value.code == 1
+    assert "RAG_BACKUP_DIR" in output.err
+    assert "폴더가 없다" in output.err
+    assert seeded_command_environment not in output.err + output.out
 
 
 @pytest.mark.parametrize(
