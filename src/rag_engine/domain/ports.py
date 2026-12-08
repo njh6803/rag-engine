@@ -16,7 +16,7 @@
 만든다(변환 인터페이스는 db-source로 넘어갔다. ADR 0021 "이번에 짓지 않는 것").
 """
 
-from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -31,6 +31,7 @@ from rag_engine.domain.backups import (
     BackupHeader,
     BackupStem,
     FailurePlacement,
+    MemberDigest,
 )
 from rag_engine.domain.connectors import (
     Connector,
@@ -719,6 +720,38 @@ class JobQueue(Protocol):
         횟수가 이 시도의 값 그대로일 때만 먹고, 먹지 않으면 `False`다. 작업을 닫지 않는다."""
         ...
 
+    async def find_active_backup(self) -> Job | None:
+        """대기(`queued`) 중이거나 도는(`running`) `backup` 작업을 낸다. 한 번에 하나라 하나뿐이다.
+        없으면 `None`이다(명세 "한 번에 하나와 끊긴 백업")."""
+        ...
+
+    async def start_backup_job(
+        self,
+        options: Mapping[str, JsonValue],
+        worker_id: str,
+        request_id: UUID,
+        now: datetime,
+        lease_seconds: float,
+    ) -> Job | None:
+        """`backup` 작업 행을 처음부터 도는 상태로 넣는다(관리 명령이 스스로 넣는 행이다). 대기
+        중이거나 도는 `backup` 작업이 이미 있으면 아무것도 넣지 않고 `None`을 낸다. 있는지 보는 일과
+        넣는 일이 한 문장(`INSERT … ON CONFLICT DO NOTHING`)이어야 하므로 조회와 변경을 나누지 않고
+        `Job`이나 `None`을 돌려준다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다)."""
+        ...
+
+    async def claim_queued_backup(
+        self,
+        job: Job,
+        options: Mapping[str, JsonValue],
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+    ) -> Job | None:
+        """대기 중인 `backup` 작업을 조건을 건 갱신 하나로 맡아 도는 상태로 바꾸고 옵션 칸을
+        `options`로 바꾼다. 작업자가 꺼낼 때와 같은 조건이라 작업자와 관리 명령이 함께 집어도 한쪽만
+        맡는다. 맡지 못했으면(그사이 다른 쪽이 맡았다) `None`이다."""
+        ...
+
     async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
         """일시 실패한 시도의 작업을 `queued`로 되돌려 `run_after`와 마지막 오류 코드를 두고 작업
         담당 기록과 작업자와 올린 세대를 비운다(시도 횟수는 둔다). 같은 문서에 다른 대기 작업이
@@ -1115,6 +1148,11 @@ class BackupScheduleStore(Protocol):
         """그 예약의 이름. 지워진 예약이면 `None`이다."""
         ...
 
+    async def name_if_enabled(self, schedule_id: UUID) -> str | None:
+        """그 예약의 이름. 지워졌거나 꺼진 예약이면 `None`이다. 대기 중이던 예약의 작업을 맡은 쪽이
+        그 작업으로 백업을 만들지 정한다."""
+        ...
+
 
 class Transaction(Protocol):
     """작업 단위 안에서 얻는 일곱 포트. 한 연결의 한 트랜잭션을 공유한다."""
@@ -1193,11 +1231,62 @@ class DatabaseTools(Protocol):
         ...
 
 
+class BackupWriter(Protocol):
+    """만드는 중인 백업 파일(`<줄기>.backup.partial`) 하나에 멤버를 쓰는 포트. 압축하지 않는 zip이고
+    4GiB를 넘는 크기도 쓴다("백업 파일"). 멤버마다 쓰면서 센 sha256과 바이트 수를 낸다. 쓰지 못하면
+    `BackupFolderError`(남은 자리가 없으면 `BackupFolderFullError`)를 올린다. 멤버로 흘려 넣는 쪽이
+    올린 예외는 그대로 올라온다. 부르는 동안 스레드가 막힌다."""
+
+    def write_small(self, name: str, data: bytes) -> MemberDigest:
+        """크기를 아는 멤버를 한 번에 쓴다. 머리 정보처럼 파일의 앞머리만 읽어 얻어야 하는 첫 멤버에
+        쓴다. 멤버의 머리에 크기가 적힌다."""
+        ...
+
+    def write_stream(self, name: str, chunks: Iterable[bytes]) -> MemberDigest:
+        """크기를 모르는 흐름을 멤버로 흘려 넣는다."""
+        ...
+
+    def finish(self) -> None:
+        """zip의 목차를 쓰고 파일을 닫아 디스크에 내려쓴다."""
+        ...
+
+    def abort(self) -> None:
+        """파일을 닫기만 한다(이어 지울 수 있게). 이미 닫았으면 아무것도 하지 않는다."""
+        ...
+
+
+class BlobSource(Protocol):
+    """백업이 복사할 원본을 읽는 포트. 파일 저장소의 `blobs/<문서 UUID>/<원본 UUID>`를 훑는다.
+    부르는 동안 스레드가 막히므로 이벤트 루프 밖의 스레드에서 부른다."""
+
+    def keys(self) -> list[str]:
+        """지금 파일 저장소에 있는 원본의 키를 차례대로 낸다."""
+        ...
+
+    def read_chunks(self, key: str) -> Iterator[bytes]:
+        """원본 하나를 조각으로 읽는다. 열 때 이미 없으면 `BlobVanishedError`, 읽지 못하면
+        `BlobCopyError`를 올린다."""
+        ...
+
+
 class BackupFolder(Protocol):
     """백업 폴더(`RAG_BACKUP_DIR`)를 다루는 포트(backup-upgrade 명세 "층과 의존성"). 폴더에는 세
     꼴의 파일만 둔다(`domain/backups.py`). 부르는 동안 스레드가 막히므로 이벤트 루프 밖의
-    스레드에서 부른다. 파일을 읽거나 쓰거나 지우지 못하면 `BackupFolderError`를 올린다. 만드는 중인
-    파일에 멤버를 쓰기, 다 됐다고 이름 바꾸기, 남은 자리 읽기는 백업을 만드는 쪽이 더한다."""
+    스레드에서 부른다. 파일을 읽거나 쓰거나 지우지 못하면 `BackupFolderError`를 올린다."""
+
+    def create_partial(self, stem: BackupStem) -> BackupWriter:
+        """그 줄기의 `.partial`을 주인만 읽고 쓰는 모드로 새로 만들어 연다. 이미 있으면
+        `BackupFolderError`다."""
+        ...
+
+    def complete(self, stem: BackupStem) -> None:
+        """`.partial`의 이름을 `.backup`으로 바꾼다. 다 만들었다는 표시다. 이미 없으면
+        `BackupFolderError`다."""
+        ...
+
+    def free_bytes(self) -> int:
+        """백업 폴더가 든 디스크의 남은 바이트 수."""
+        ...
 
     def scan(self) -> list[BackupEntry]:
         """세 꼴의 보통 파일을 줄기와 꼴과 크기와 함께 낸다. 세 꼴이 아닌 파일과 하위 폴더와 링크는

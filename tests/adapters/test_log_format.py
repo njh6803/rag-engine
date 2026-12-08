@@ -118,6 +118,30 @@ def test_text_형식은_사람이_읽는_한_줄이다(capsys: pytest.CaptureFix
         assert part in line
 
 
+def test_표준_오류로_보내면_표준_출력에는_한_줄도_없다(capsys: pytest.CaptureFixture[str]) -> None:
+    # 표준 출력에 이름 한 줄만 찍어야 하는 관리 명령(`backup create`)이 쓴다.
+    configure_logging("json", stream="stderr")
+
+    log_event(logging.getLogger("rag_engine.시험"), "backup_finished", name="이름")
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert json.loads(captured.err)["event"] == "backup_finished"
+
+
+def test_로그를_보낼_곳을_바꿔_다시_불러도_핸들러는_하나다(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging("json")
+    configure_logging("json", stream="stderr")
+
+    log_event(logging.getLogger("rag_engine.시험"), "once")
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert len(captured.err.splitlines()) == 1
+
+
 def test_uvicorn과_MCP_SDK의_로거가_우리_포매터를_지난다(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

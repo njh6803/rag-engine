@@ -1,0 +1,28 @@
+"""백업 줄기를 정하는 두 가지 일(backup-upgrade 명세 "백업 폴더에 두는 것").
+
+끊긴 백업을 닫는 쪽(`close_interrupted_backups`)과 백업을 만드는 쪽(`create_backup`)이 같은 규칙으로
+줄기를 정해야 한 작업의 세 꼴 파일이 같은 줄기를 쓴다. 둘은 서로를 부르지 않으므로 규칙을 이
+모듈에 둔다.
+"""
+
+from rag_engine.domain.backups import BackupJobOptions, BackupStem, BackupTrigger
+from rag_engine.domain.ports import BackupFolder, UnitOfWork
+
+
+async def tail_of(unit_of_work: UnitOfWork, options: BackupJobOptions) -> str | None:
+    """줄기의 꼬리. 예약이 시켰으면 그 예약의 이름이고, '지금 백업'이면 `now`, 명령이면 `command`다.
+    예약이 지워졌거나 예약의 ID가 비어 있으면 알 수 없어 `None`이다."""
+    if options.trigger is not BackupTrigger.SCHEDULE:
+        return options.trigger.value
+    if options.schedule_id is None:
+        return None
+    async with unit_of_work.begin() as transaction:
+        return await transaction.backup_schedules.name_of(options.schedule_id)
+
+
+def free_stem(folder: BackupFolder, stem: BackupStem) -> BackupStem:
+    """같은 줄기의 파일이 세 꼴 가운데 어느 꼴로든 이미 있으면 시각을 1초씩 늦춰 빈 줄기를 잡는다.
+    스레드를 막으므로 이벤트 루프 밖에서 부른다."""
+    while folder.stem_taken(stem):
+        stem = stem.delayed(1)
+    return stem

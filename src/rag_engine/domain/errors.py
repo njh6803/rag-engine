@@ -1,6 +1,6 @@
 """오류 코드와 이 저장소의 예외 계층. 코드의 이름은 이 파일 한 자리에서만 정의한다.
 
-작업 코드 스물셋(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
+작업 코드 스물여덟(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
 코드 둘(`judge_unavailable`, `judge_rejected`)도 여기 있지만 작업 코드가 아니라서 작업 코드의
 집합에는 들지 않고 `JUDGE_*_FAILURE_CODES`에 따로 든다. 뒤의 티켓은 이 자리의 이름만 쓰고 문자열을
 새로 짓지 않는다(명세 "수집 파이프라인과 작업", "관리 API", "MCP 도구").
@@ -99,10 +99,17 @@ class ErrorCode(StrEnum):
     ACCOUNT_DISABLED = "account_disabled"
     ACCOUNT_LOCKED = "account_locked"
     LINK_UNUSABLE = "link_unusable"
-    # 백업 작업의 실패 코드(backup-upgrade 명세 "백업 폴더에 두는 것"). `interrupted`는 끝나기 전에
-    # 끊긴 백업이고, 작업 행의 `last_error_code`와 실패 기록의 `code`에 적힌다. 나머지 백업 실패
-    # 코드는 백업을 만드는 티켓이 더한다.
+    # 백업 작업의 실패 코드 여섯(backup-upgrade 명세 "백업 폴더에 두는 것"). 작업 행의
+    # `last_error_code`와 실패 기록의 `code`에 적힌다. `interrupted`는 끝나기 전에 끊긴 백업,
+    # `database_unreachable`은 데이터베이스에 닿지 못한 것, `dump_failed`는 `pg_dump`의 실패,
+    # `blob_copy_failed`는 원본을 읽지 못한 것, `no_space`는 백업 볼륨에 자리가 모자란 것,
+    # `write_failed`는 백업 볼륨에 쓰지 못한 것이다.
     INTERRUPTED = "interrupted"
+    DATABASE_UNREACHABLE = "database_unreachable"
+    DUMP_FAILED = "dump_failed"
+    BLOB_COPY_FAILED = "blob_copy_failed"
+    NO_SPACE = "no_space"
+    WRITE_FAILED = "write_failed"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -157,9 +164,18 @@ JUDGE_TRANSIENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_UNAVAILABLE})
 
 # 백업 작업이 실패로 끝날 때의 코드. 작업의 재시도 규칙을 타지 않는다(명세 "한 번에 하나와 끊긴
 # 백업").
-BACKUP_FAILURE_CODES = frozenset({ErrorCode.INTERRUPTED})
+BACKUP_FAILURE_CODES = frozenset(
+    {
+        ErrorCode.INTERRUPTED,
+        ErrorCode.DATABASE_UNREACHABLE,
+        ErrorCode.DUMP_FAILED,
+        ErrorCode.BLOB_COPY_FAILED,
+        ErrorCode.NO_SPACE,
+        ErrorCode.WRITE_FAILED,
+    }
+)
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물셋. 이 가운데
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물여덟. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES

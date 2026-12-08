@@ -1,0 +1,127 @@
+# 티켓 06(backup create 명령)의 시험이 무엇을 재는지 변이로 본다. 명령 시험은 한 건에 수 초가 걸려
+# `-k`로 좁힌다. 돌릴 때: RAG_TEST_DATABASE_URL을 두고
+# `PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_create_mutations.toml`
+
+[[mutation]]
+name = "로그가 표준 출력으로 간다"
+tests = ["tests/test_backup_create_command.py", "-k", "이름_한_줄만"]
+expect = "red"
+expect_output = ['''"logger": "rag_engine.adapters.backup_command", "event": "back''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_command.py"
+old = '''configure_logging(settings.log_format, stream="stderr")'''
+new = '''configure_logging(settings.log_format)'''
+
+[[mutation]]
+name = "도구가 낸 글을 버린다"
+tests = ["tests/test_backup_create_command.py", "-k", "터미널에만"]
+expect = "red"
+expect_output = [''' in ['백업을 만드는 중입니다: rag-engine-''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_command.py"
+old = '''tool_stderr=ToolStderr.TERMINAL,'''
+new = '''tool_stderr=ToolStderr.DISCARD,'''
+
+[[mutation]]
+name = "모양 번호를 견주지 않는다"
+tests = ["tests/test_backup_create_command.py", "-k", "모양_번호가"]
+expect = "red"
+expect_output = ['''UndefinedTable''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_command.py"
+old = '''if found != head:'''
+new = '''if False:'''
+
+[[mutation]]
+name = "꺼진 예약의 대기 작업도 맡는다"
+tests = ["tests/test_backup_create_command.py", "-k", "꺼진_예약의"]
+expect = "red"
+expect_output = ['''Z-schedule.backup\n'.strip''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_command.py"
+old = '''    if options.trigger is not BackupTrigger.SCHEDULE:
+        return options.trigger.value
+    if options.schedule_id is None:
+        return None
+    async with unit_of_work.begin() as transaction:
+        return await transaction.backup_schedules.name_if_enabled(options.schedule_id)'''
+new = '''    return options.trigger.value'''
+
+[[mutation]]
+name = "신호가 선 채로 도구가 죽으면 dump_failed로 닫는다"
+tests = ["tests/app/test_create_backup.py", "-k", "신호가_선_뒤에"]
+expect = "red"
+expect_output = ['''At index 1 diff: 'dump_failed' != 'interrupted'''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    return failure.code in _STOP_CAUSED_CODES'''
+new = '''    return False'''
+
+[[mutation]]
+name = "남은 자리가 딱 필요한 만큼이어도 거절한다"
+tests = ["tests/app/test_create_backup.py", "-k", "딱_필요한"]
+expect = "red"
+expect_output = ['''code='no_space', size_bytes=None''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    if required > free:'''
+new = '''    if required >= free:'''
+
+[[mutation]]
+name = "이름을 바꾸기 직전에 기한을 늘려 보지 않는다"
+tests = ["tests/app/test_create_backup.py", "-k", "다른_쪽이_작업을_가져가면"]
+expect = "red"
+expect_output = ['''code=None, size_bytes=502''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    try:
+        holding = await _extend(deps, job)
+    except TransientFailure:
+        holding = True
+    if not holding:
+        return await _withdraw(deps, stem)
+    try:
+        await asyncio.to_thread(deps.folder.complete, stem)'''
+new = '''    try:
+        await asyncio.to_thread(deps.folder.complete, stem)'''
+
+[[mutation]]
+name = "시작을 로그에 남기지 않는다"
+tests = ["tests/test_backup_create_command.py", "-k", "시작과_끝이"]
+expect = "red"
+expect_output = ['''log_format.py:70 backup_begun''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_command.py"
+old = '''"backup_started",'''
+new = '''"backup_begun",'''
+
+[[mutation]]
+name = "이름을 바꾸기 직전에 데이터베이스에 닿지 못하면 다 쓴 백업을 버린다"
+tests = ["tests/app/test_create_backup.py", "-k", "닿지_못해도_다_쓴"]
+expect = "red"
+expect_output = ['''E       rag_engine.domain.errors.TransientFailure''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    try:
+        holding = await _extend(deps, job)
+    except TransientFailure:
+        holding = True
+    if not holding:
+        return await _withdraw(deps, stem)'''
+new = '''    holding = await _extend(deps, job)
+    if not holding:
+        return await _withdraw(deps, stem)'''

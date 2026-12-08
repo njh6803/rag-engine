@@ -1,0 +1,98 @@
+# backup-upgrade 06: `backup create` 명령 · 2026-12-09
+
+`backup-upgrade` 티켓 묶음의 여섯째 티켓(`.scratch/backup-upgrade/issues/06-backup-create-command.md`)을 `/implement`로 구현한 세션의 기록이다(Sonnet 5.5 / high). 브랜치는 `feature/06-backup-create-command`이고 작업은 같은 이름의 워크트리에서 했다. 일이 일어난 차례대로 절을 덧붙인다.
+
+## 한 것
+
+- **도메인(`domain/`).** 실패 코드 다섯(`database_unreachable`, `dump_failed`, `blob_copy_failed`, `no_space`, `write_failed`)을 `ErrorCode`와 작업 실패 코드 모음에 더했다. `JobQueue`에 `find_active_backup`, `start_backup_job`, `claim_queued_backup`을, `BackupScheduleStore`에 `name_if_enabled`를 더했다. 백업을 쓰는 포트 `BackupWriter`, 원본을 읽는 포트 `BlobSource`, 폴더 포트의 `create_partial`과 `complete`, 남은 자리를 읽는 `FreeSpaceReader`도 이 티켓이 더했다.
+- **어댑터.** `adapters/backup_folder.py`의 `LocalBackupFolder`가 압축 없는 zip(zip64)을 쓰는 `BackupWriter`를 낸다. 멤버 차례는 `manifest.json`(맨 앞, 4 KiB 이하), `database.pgdump`, `blobs/<문서>/<원본>`, `checksums.json`(맨 끝)이다. `adapters/blob_store.py`의 `LocalBlobSource`가 데이터 폴더의 원본을 조각으로 읽는다. `adapters/postgres/schema_revision.py`는 데이터베이스의 모양 번호를 읽는다. `adapters/log_format.py`는 로그를 표준 오류로 보내는 `stream` 인자를 받는다.
+- **유스케이스(`app/create_backup.py`, `app/backup_stems.py`).** 백업을 만드는 공유 차례다. 자리를 미리 보고 `.partial`에 멤버를 쓰고, 이름을 바꾸기 직전에 기한을 조건 걸어 한 번 늘려 본 뒤 이름을 바꾸고, 작업 행을 맨 끝에 닫는다. 실패하면 `.partial`을 지우고 실패 기록을 먼저 놓은 뒤 행을 닫는다. 작업을 잃었으면 기록도 행 쓰기도 하지 않고 물러난다. 09의 작업자가 같은 `create_backup(deps, job, options, stop=...)`을 부른다.
+- **명령(`adapters/backup_command.py`, `main.py`).** `rag-engine backup create`다. 모양 번호를 읽어 서버 것과 견주고, 끊긴 백업을 닫고 폴더의 남은 `.partial`을 치운 뒤, 도는 백업이 있으면 남은 초를 찍고 1로 끝난다. 대기 중인 백업 작업이 있으면 그 작업을 맡아 만들고(꺼졌거나 지워진 예약의 것이면 성공으로 닫고 건너뛴다), 없으면 자기 행을 넣어 꼬리가 `command`인 백업을 만든다. 성공하면 표준 출력에 이름 한 줄만 찍는다. 진행과 까닭과 로그(JSON)는 표준 오류로 간다.
+- **계약과 화면.** `openapi.json`의 `last_error_code`에 값 다섯이 늘었고 화면의 API 코드를 다시 만들었다. `web/apps/admin/api/failure/messages.ts`에 다섯 문구를 더했다.
+- **문서.** `docs/constitution/operations.md`와 PR 서식과 `tools/check_notes.py`의 안내가 "업그레이드 전에 `rag-engine backup create`를 돌리라고 적는다"로 바뀌었다. 헌법 버전은 2.0.8(문구 수정이라 patch)이다. `GLOSSARY.md`의 "관리 명령"에 `backup create`를 더했다.
+
+## Windows에서 끊으라는 신호
+
+- 명령 시험은 새 프로세스 그룹으로 명령을 띄우고 `CTRL_BREAK_EVENT`를 보낸다. 명령 쪽은 SIGINT와 SIGTERM에 더해 Windows의 `SIGBREAK`를 듣는다(`worker/signals.py`의 `stop_on_signals`). 신호 처리기는 선택기 이벤트 루프가 있어야 하므로 `main.py`가 `run_in_selector_loop`로 감싼다. `adapters`는 `worker`를 import할 수 없어서 신호를 거는 일은 `main.py`가 한다.
+- 처음 구현은 신호 시험에서 `interrupted`가 아니라 `dump_failed`로 닫았다. `CTRL_BREAK_EVENT`는 같은 프로세스 그룹의 `pg_dump` 자식에도 닿아 도구가 먼저 죽을 수 있다. 끊으라는 신호가 서 있으면 `dump_failed`, `database_unreachable`, `write_failed`를 `interrupted`로 닫는다(`_STOP_CAUSED_CODES`). `no_space`와 `blob_copy_failed`는 신호와 상관이 없어 그대로 둔다.
+- 이 경쟁을 처음 시험한 것은 처음부터 초록이었다(경쟁이 안 일어나서 통과했다). 그래서 도구가 신호 뒤에 죽도록 문으로 순서를 세운 `_DyingTools` 시험으로 바꾸었고, 고치기 전에 빨강을 본 뒤 고쳤다.
+
+## 변이로 빨강 보기
+
+표는 `.scratch/backup-upgrade/probes/backup_create_mutations.toml`이고 변이 아홉이 모두 기대대로 빨개졌다(`PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_create_mutations.toml`, 마지막 줄 `변이 9 모두 기대대로`). 앞의 일곱은 구현 때, 뒤의 둘은 셀프 리뷰로 고친 곳에 더했다.
+
+1. 로그가 표준 출력으로 간다.
+2. 도구가 낸 글을 버린다(터미널에서 사라진다).
+3. 모양 번호를 견주지 않는다.
+4. 꺼진 예약의 대기 작업도 맡는다.
+5. 신호가 선 채로 도구가 죽으면 `dump_failed`로 닫는다.
+6. 남은 자리가 딱 필요한 만큼이어도 거절한다.
+7. 이름을 바꾸기 직전에 기한을 늘려 보지 않는다.
+8. 시작을 로그에 남기지 않는다.
+9. 이름을 바꾸기 직전에 데이터베이스에 닿지 못하면 다 쓴 백업을 버린다.
+
+표지는 시험 소스에 있는 글이 아니라 받은 값이 찍은 글로 골랐다(처음 쓴 표지 몇이 시험 소스에서 찾아져 거부되었다). 셀프 리뷰에서 고친 코드가 7번의 원문과 어긋나, 7번의 원문도 새 코드에 맞춰 고쳤다.
+
+## 셀프 리뷰(`/code-review`, 표준 축과 명세 축)
+
+범위는 base `6b2cf42`(origin/dev), 추적 파일 23개 수정, 추적하지 않는 파일 12개, 커밋 0개다.
+
+고친 것(1, 2, 3은 시험을 코드보다 먼저 썼다. 빨강을 직접 돌려 본 것은 3뿐이고, 1은 변이 8이 같은 빨강을 본다):
+
+1. **백업의 시작이 로그에 없었다.** 명세 "오류 코드와 로그"는 "백업의 시작과 끝"을 로그에 남기라고 하는데 끝만 있었다. `backup_started`(이름, 작업 ID)를 더했다. 시험 `test_백업의_시작과_끝이_이름과_함께_로그에_남는다`.
+2. **모양 번호 안내가 한쪽 길뿐이었다.** 데이터베이스가 서버보다 새 모양이면 `migrate`를 돌려도 소용이 없다. 안내를 "더 옛 모양이면 `migrate`, 더 새 모양이면 그 모양을 아는 릴리스의 명령"으로 갈랐다.
+3. **이름 바꾸기 직전에 데이터베이스가 한 번 끊기면 다 쓴 백업을 버렸다.** `_succeed`의 기한 늘리기가 `TransientFailure`를 잡지 않아, 다 쓰고 fsync까지 끝낸 `.partial`이 이름을 못 바꾼 채 남고 작업 행은 도는 상태로 남아 기한(최대 600초)까지 다음 명령을 막았다. 이제 가리지 못했으면 이름을 바꾼다(이름을 바꾼 백업은 머리 정보의 작업 ID로 이어받는 쪽이 성공으로 닫는다). 시험 `test_이름을_바꾸기_직전에_데이터베이스에_닿지_못해도_다_쓴_백업은_버리지_않는다`.
+4. **`_watched` 독스트링.** "끝나거나 멈추면 원천을 닫는다"가 한 조각도 받기 전에 버려지면 거짓이었다(직접 불러 보니 이터레이터를 닫아도 안쪽 `with file:`에 들어간 적이 없어 파일이 열린 채 남았다). 독스트링을 "조각을 받기 시작한 뒤에"로 좁혔다.
+5. **티켓 `## Comments`.** 예약의 작업을 줄기 없이 `create_backup`에 넘길 때 예약이 꺼졌는지 거르는 것은 부르는 쪽(09)의 몫임을 적었고, 데이터베이스가 도중에 끊기는 문장의 조건(도구가 그 때문에 죽을 때)과 시험이 어디까지 보는지를 고쳤다.
+6. **작업 사본의 CRLF.** `app/close_interrupted_backups.py`가 326줄 모두 CRLF였다(아래 "다시 돌린 명령과 결과"와 회고).
+
+남긴 것과 이유(모두 Minor나 Nit이고 상태를 틀리게 하지 않는다):
+
+- **끊으라는 신호는 스레드가 다음 조각을 받을 때만 본다.** 도구가 조각을 내지 않는 동안 오면 "그 자리에서" 닫히지 않고 다음 조각이나 도구의 끝까지 기다린다. `pg_dump -Fc`는 데이터를 계속 내보내서 실제로 길게 침묵하는 일이 드물다고 보고 남겼다. 어림이다(재지 않았다).
+- **신호가 선 채로 난 `internal_error`는 `interrupted`가 되지 않는다.** 짐작하지 못한 실패까지 신호 탓으로 덮으면 진짜 결함이 가려진다.
+- **로그의 `size_bytes`는 멤버 바이트의 합이다.** zip 머리와 목차가 빠져 `ls`의 파일 크기보다 조금 작다. 명세는 "크기"만 요구해서 남겼다.
+- **이름을 바꾼 뒤 닫는 갱신이 데이터베이스에 닿지 못해 실패해도 이름을 찍고 0으로 끝나고, 행은 도는 상태로 남아 다음 명령이 기한까지 막힌다.** 명세가 허용하는 쪽이다(티켓 18번째 기준).
+- **`_fail`이 `create_partial`의 "이미 있다" 오류 뒤에도 `.partial`을 지우는 길이 이론상 열려 있다.** 줄기는 비어 있는 것으로 골랐고 한 번에 하나만 도는 백업을 작업 표의 부분 유일 인덱스가 받치므로 지금은 닿지 않는다.
+- **표준 축의 판단 항목들.** `_failed`와 `_fail`의 이름이 한 글자 차이, `_extend`와 `_close_row`가 쓰기를 하며 불리언을 돌려주는 점(호출부가 모두 값을 써서 조용히 묻히지는 않는다), `_keep_lease`가 받은 `_Run`을 바꾸는 점, `_tail_if_enabled`와 `tail_of`의 같은 갈래, `backup_folder.py`의 `except OSError`가 여섯 곳인 점, 인수 정책(`_take_job`, `_take_queued`)이 `adapters`에 있는 점(포트만 부르니 app으로 옮길 수 있다), `BackupResult.code`가 `str`인 점, `abort`가 `ZipFile.fp`를 건드리는 점(주석이 까닭을 적었다). 09가 대기 작업 인수를 부르게 되면 그때 app으로 옮기는 것을 같이 본다.
+- **`_failure_of`의 `except Exception`이 로그를 남기지 않는다.** 비밀을 싣지 않고 예외의 종류만 남기는 길이 있다. 이 티켓에서는 하지 않았다.
+- **데이터베이스가 만드는 도중에 끊기는 장면을 명령까지 밟는 시험이 없다.** 앱 층 시험이 각 조각(도구가 죽고 닿지 못함, 이름 바꾸기 직전에 닿지 못함)을 본다.
+
+PR 직전 리뷰에 밀 주장(이번 세션이 새로 쓴 사실 문장):
+
+1. `_succeed`는 이름 바꾸기 직전의 기한 늘리기가 `TransientFailure`로 실패하면 다 쓴 백업의 이름을 바꾼다.
+2. `create_backup`은 줄기가 없는 예약의 작업을 받아도 그 예약이 켜져 있는지 거르지 않는다(`tail_of`는 이름만 읽는다). 거르는 쪽은 부르는 쪽이다.
+3. 모양 번호가 다를 때 명령은 두 번호를 찍고 `migrate`와 "더 새 모양이면 그 모양을 아는 릴리스의 명령"을 안내하며 1로 끝난다.
+4. `_watched`는 조각을 받기 시작한 뒤에만 원천을 닫고, 한 조각도 받기 전에 버려진 이터레이터는 가비지 수거가 거둔다.
+5. 명령은 시작에 `backup_started`, 끝에 `backup_finished`(성공) 또는 `backup_failed`(실패) 로그를 JSON으로 표준 오류에 남긴다.
+6. 신호가 선 채로 도구가 죽으면 `dump_failed`, `database_unreachable`, `write_failed`는 `interrupted`로 닫힌다.
+
+## 다시 돌린 명령과 결과
+
+- `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`: 리뷰 반영 뒤에 모두 통과했다. 편집기의 pyright 진단이 낡아 있지도 않은 오류를 여러 번 보였으나 실제 `uv run pyright`가 0 오류였다.
+- 전체 `uv run pytest -q -p no:cacheprovider`: `6903 passed, 1 failed in 3557.58s (0:59:17)`. 실패 하나는 `tests/tools/test_check_line_separators.py::test_이_저장소의_추적_파일에_날것_줄_구분_문자가_없다`였고, `app/close_interrupted_backups.py`가 CRLF 326줄이어서였다. 바이트 치환으로 LF로 되돌린 뒤 `uv run python tools/check_line_separators.py`가 0으로 끝났다. 전체 pytest는 그 뒤에 다시 돌리지 않았다(줄 끝만 바뀌었고 커밋이 부르는 pre-commit이 전체를 돈다).
+- 변이 표 아홉: 모두 기대대로.
+- `pnpm -C web verify`: 구현 때 통과했고, 그 뒤 `web/`은 바꾸지 않았다.
+
+## 회고
+
+후보 여섯, 승인 둘, 기각 넷, 넘김 없음.
+
+승인:
+
+1. **`manual-full-pytest-sequential`(6회차).** 사건: 셀프 리뷰를 반영한 뒤 손으로 친 `uv run pytest -q`가 병렬 없이 59분 17초(`6903 passed, 1 failed`) 걸렸고, 커밋의 pre-commit이 같은 시험을 다시 돈다. 층: `CLAUDE.md` 검증 명령의 줄(대기열이 처방을 적어 두었다). 되돌림: PR 하나. 이미 5회차를 넘겨 chore 배치 조건이다.
+2. **`crlf-from-script-edits`의 12회차 → 새 항목 `crlf-found-only-by-full-pytest`.** 사건: 작업 사본의 CRLF가 59분짜리 전체 pytest의 끝에서야 보였다(같은 검사를 손으로 치면 몇 초). 닫힌 항목이 "Write·Edit 뒤의 계기 훅은 CRLF를 알리지 않는다. 같은 사건이 편집 도구에서 나면 훅 후보로 올린다"라고 남긴 자리다. 이번 CRLF가 편집 도구에서 났는지는 가리지 못했으나 처방은 도구와 관계없이 작업 사본의 CRLF를 일찍 알리는 것이다. 층: 훅(계기 훅). 되돌림: PR 하나.
+
+기각:
+
+3. **워크트리 가드가 복합 `git` 명령과 heredoc로 이은 명령을 거부한 일(둘).** 앱 가드가 그 자리에서 막고 이유를 알렸고 명령을 나눠 쳐서 풀렸다. 이미 막거나 알린 것이다.
+4. **편집기의 pyright 진단이 낡아 있지도 않은 오류를 거듭 보인 일.** 하네스가 아니라 IDE 상태의 문제이고, 막는 검사(`uv run pyright`)가 있다. 앞 티켓 회고(05)에서도 같은 판정이었다.
+5. **처음 쓴 신호 시험이 처음부터 초록이었던 일.** 같은 세션에서 변이로 시험이 빨강을 보지 못함을 알아채고 결정적인 시험으로 바꿨다. 원칙 I과 변이 확인이 이미 잡는 자리다.
+6. **셀프 리뷰로 고친 코드가 변이 7의 원문과 어긋난 일.** 이 세션이 변이를 직접 돌려 커밋 전에 잡았다(`precommit-mutations-after-tests`가 센 일은 pre-commit이 늦게 알리는 비용이고, 이번에는 그 비용이 나지 않았다).
+
+## 다음
+
+- **이 PR의 봇 회차와 병합.** 이 세션이 `next-session`의 `merge.md` "워크트리에서 병합할 때"대로 이어서 한다.
+- **병합 뒤 프론티어.** 06이 병합되면 08과 07이 열린다(`.scratch/plan.md`가 계산한다). 09의 작업자가 `create_backup`을 부른다. 예약의 작업이면 예약이 켜져 있는지 먼저 거르는 것은 09의 몫이다(티켓 06 `## Comments`). 보관 정리를 이 명령에도 거는 것은 11의 몫이다.
+- **다섯 칸 이월.** 이 티켓은 `BackupJobOptions`에 칸을 더하지 않았다. 05가 넘긴 "다섯 칸" 이월은 그대로 다섯 칸이다.
+- **글자 충돌.** 형제 워크트리 `glossary-release-number-names`가 PR 서식, 헌법 README, `operations.md`, `ports.py`를 같이 고친다. 나중에 병합하는 쪽이 푼다.
+- **뒤로 넘긴 일.** 위 "남긴 것"의 신호 반응 지연, `size_bytes`의 뜻, `_failure_of`의 로그는 09나 11이 같은 자리를 만질 때 같이 본다.

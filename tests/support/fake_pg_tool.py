@@ -11,6 +11,8 @@
 - `FAKE_PG_DUMP_EXIT`, `FAKE_PG_RESTORE_EXIT`, `FAKE_PG_PSQL_EXIT`: 그 도구의 종료 코드(기본 0).
 - `FAKE_PG_DUMP_DIE_AFTER`: `pg_dump`가 `DEFAULT_DUMP`(`PGDMP`로 시작하는 짧은 값)의 앞에서 이
   바이트 수만 내고 종료 코드 `FAKE_PG_DUMP_EXIT`로 죽는다.
+- `FAKE_PG_DUMP_GATE`: 파일 경로. `pg_dump`가 앞 다섯 바이트를 낸 뒤 그 파일이 생길 때까지 점을
+  하나씩 내며 기다리고, 생기면 나머지를 내고 끝낸다(도는 중인 백업을 만드는 시험).
 - `FAKE_PG_SQL`: `pg_restore`가 표준 출력에 내는 SQL. 기본은 `-- restored` 한 줄.
 - `FAKE_PG_SLEEP`: 있으면 표준 출력을 다 내고 이 초만큼 잔다(도구를 멈추는 시험).
 - `FAKE_PG_READ_TIMEOUT`: 표준 입력의 끝(EOF)을 이 초 안에 못 보면 기록 없이 종료 코드 7로 끝난다.
@@ -22,6 +24,7 @@ import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 DEFAULT_DUMP = b"PGDMP\x01\x02\x03\r\n\x1a\x00tail"
@@ -41,6 +44,24 @@ def _read_stdin() -> bytes:
     if reader.is_alive():
         os._exit(7)
     return box[0]
+
+
+def _write_until_gate(payload: bytes, gate: Path) -> None:
+    """덤프의 앞 다섯 바이트를 낸 뒤 `gate` 파일이 생길 때까지 점을 하나씩 내고, 생기면 나머지를
+    낸다. 시험이 파일을 만들 때까지 덤프가 끝나지 않고, 그동안에도 조각이 계속 나와 읽는 쪽이
+    멈추라는 신호를 볼 수 있다. 60초 안에 생기지 않으면 종료 코드 8로 끝낸다."""
+    head, rest = payload[:5], payload[5:]
+    sys.stdout.buffer.write(head)
+    sys.stdout.buffer.flush()
+    deadline = time.monotonic() + 60
+    while not gate.exists():
+        if time.monotonic() > deadline:
+            os._exit(8)
+        sys.stdout.buffer.write(b".")
+        sys.stdout.buffer.flush()
+        time.sleep(0.05)
+    sys.stdout.buffer.write(rest)
+    sys.stdout.buffer.flush()
 
 
 def main() -> int:
@@ -64,8 +85,12 @@ def main() -> int:
         die_after = os.environ.get("FAKE_PG_DUMP_DIE_AFTER")
         if die_after is not None:
             payload = payload[: int(die_after)]
-        sys.stdout.buffer.write(payload)
-        sys.stdout.buffer.flush()
+        gate = os.environ.get("FAKE_PG_DUMP_GATE")
+        if gate is not None:
+            _write_until_gate(payload, Path(gate))
+        else:
+            sys.stdout.buffer.write(payload)
+            sys.stdout.buffer.flush()
     else:
         skip_read = tool == "pg_restore" and "FAKE_PG_NO_READ" in os.environ
         received = b"" if skip_read else _read_stdin()
@@ -77,8 +102,6 @@ def main() -> int:
             sys.stdout.buffer.flush()
     sleep = os.environ.get("FAKE_PG_SLEEP")
     if sleep is not None:
-        import time
-
         time.sleep(float(sleep))
     return exit_code
 

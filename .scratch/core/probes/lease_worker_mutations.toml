@@ -81,12 +81,10 @@ expect_output = ["DID NOT RAISE"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''            .where(*_attempt_of(job))
-            .values(leased_until=leased_until)
-'''
-new = '''            .where(tables.jobs.c.id == job.id)
-            .values(leased_until=leased_until)
-'''
+old = '''                *_attempt_of(job),
+                # 닫은 백업 작업 행을 되살리지 않는다.'''
+new = '''                jobs.c.id == job.id,
+                # 닫은 백업 작업 행을 되살리지 않는다.'''
 
 [[mutation]]
 name = "끝내기가 쓰지 못했어도 알리지 않는다"
