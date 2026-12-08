@@ -114,6 +114,59 @@ def test_이름을_바꾸면_partial이_사라지고_backup이_생긴다(tmp_pat
     assert sorted(path.name for path in tmp_path.iterdir()) == [STEM.backup_name]
 
 
+def test_같은_이름의_백업이_이미_있으면_덮어쓰지_않고_오류다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # POSIX의 `rename`은 이미 있는 이름을 말없이 덮어쓴다(Windows는 거절한다). 어느 쪽에서도 같은
+    # 일이 나는지 보려고 덮어쓰는 쪽으로 바꿔 끼운다.
+    monkeypatch.setattr(os, "rename", os.replace)
+    folder = LocalBackupFolder(tmp_path)
+    (tmp_path / STEM.backup_name).write_bytes(b"first")
+    _write_whole(folder)
+
+    with pytest.raises(BackupFolderError):
+        folder.complete(STEM)
+
+    assert (tmp_path / STEM.backup_name).read_bytes() == b"first"
+    assert (tmp_path / STEM.partial_name).exists()
+
+
+def test_이름을_바꾼_뒤_POSIX에서는_백업_폴더도_디스크에_내려쓴다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = LocalBackupFolder(tmp_path)
+    _write_whole(folder)
+    synced: list[bool] = []
+    real_fsync = os.fsync
+
+    def fsync(descriptor: int) -> None:
+        synced.append(stat.S_ISDIR(os.fstat(descriptor).st_mode))
+        real_fsync(descriptor)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+
+    folder.complete(STEM)
+
+    # 윈도는 폴더를 파일처럼 열 수 없어 내려쓰지 않는다.
+    assert any(synced) is (os.name != "nt")
+
+
+def test_폴더를_내려쓰지_못해도_이미_바꾼_이름을_되돌리지_않는다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = LocalBackupFolder(tmp_path)
+    _write_whole(folder)
+
+    def fsync(descriptor: int) -> None:
+        raise OSError(errno.EINVAL, "이 폴더는 내려쓰기를 받지 않는다")
+
+    monkeypatch.setattr(os, "fsync", fsync)
+
+    folder.complete(STEM)
+
+    assert sorted(path.name for path in tmp_path.iterdir()) == [STEM.backup_name]
+
+
 def test_만드는_중인_파일이_이미_없으면_이름을_바꾸지_못한다(tmp_path: Path) -> None:
     folder = LocalBackupFolder(tmp_path)
 

@@ -7,6 +7,7 @@
 
 import asyncio
 import contextlib
+import os
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -122,14 +123,31 @@ class LocalBlobSource:
         if blob_root.is_symlink():
             return []
         found: list[str] = []
-        for path in sorted(blob_root.glob("*/*")):
+        for folder in self._children(blob_root):
             try:
-                if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+                if folder.is_symlink() or not folder.is_dir():
                     continue
             except FileNotFoundError:
                 continue
-            found.append(path.relative_to(self._root).as_posix())
+            for path in self._children(folder):
+                try:
+                    if path.is_symlink() or not path.is_file():
+                        continue
+                except FileNotFoundError:
+                    continue
+                found.append(path.relative_to(self._root).as_posix())
         return found
+
+    @staticmethod
+    def _children(folder: Path) -> list[Path]:
+        """폴더 바로 아래의 이름을 정렬해 낸다. 폴더가 없으면(훑는 도중에 지워졌거나 원본이 한 번도
+        없었다) 빈 목록이다. 그 밖의 열거 오류는 그대로 올린다. `Path.glob`은 읽기 권한이 없는
+        폴더를 말없이 건너뛰어 그 폴더의 원본이 빠진 백업이 성공하므로 쓰지 않는다."""
+        try:
+            with os.scandir(folder) as entries:
+                return sorted(folder / entry.name for entry in entries)
+        except (FileNotFoundError, NotADirectoryError):
+            return []
 
     def read_chunks(self, key: str) -> Iterator[bytes]:
         """원본 하나를 조각으로 읽는다. 열 때 이미 없으면 `BlobVanishedError`, 키가 데이터 폴더

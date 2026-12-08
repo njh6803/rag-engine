@@ -16,6 +16,7 @@
 만든다(변환 인터페이스는 db-source로 넘어갔다. ADR 0021 "이번에 짓지 않는 것").
 """
 
+import threading
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -1206,9 +1207,14 @@ class DatabaseTools(Protocol):
     프로세스를 띄우는 일은 어댑터만 안다(backup-upgrade 명세 "층과 의존성"). 부르는 동안 스레드가
     막히므로 이벤트 루프 밖의 스레드에서 부른다. 도구가 실패하면 `DatabaseToolError`를 올린다."""
 
-    def dump(self, *, stderr: ToolStderr = ToolStderr.DISCARD) -> Generator[bytes, None, None]:
+    def dump(
+        self, *, stderr: ToolStderr = ToolStderr.DISCARD, cancel: threading.Event | None = None
+    ) -> Generator[bytes, None, None]:
         """데이터베이스를 한 시점의 덤프(`pg_dump -Fc`)로 떠 그 바이트의 흐름으로 낸다. 흐름을
-        끝까지 읽은 뒤에 도구가 실패했으면 그때 올린다. 흐름을 닫으면 도구를 멈춘다."""
+        끝까지 읽은 뒤에 도구가 실패했으면 그때 올린다. 흐름을 닫으면 도구를 멈춘다. `cancel`이
+        서면 도구가 조각을 내지 않고 있어도 도구를 멈추고, 읽던 쪽은 도구의
+        실패(`DatabaseToolError`)를 받는다. 흐름은 읽는 스레드가 쥐고 있어 다른 스레드가 닫지
+        못하므로, 읽다가 막힌 쪽을 깨우려고 이 알림을 따로 받는다."""
         ...
 
     def verify(self, dump: Iterable[bytes], *, stderr: ToolStderr = ToolStderr.DISCARD) -> None:
@@ -1280,8 +1286,9 @@ class BackupFolder(Protocol):
         ...
 
     def complete(self, stem: BackupStem) -> None:
-        """`.partial`의 이름을 `.backup`으로 바꾼다. 다 만들었다는 표시다. 이미 없으면
-        `BackupFolderError`다."""
+        """`.partial`의 이름을 `.backup`으로 바꾼다. 다 만들었다는 표시다. `.partial`이 이미
+        없거나 같은 이름의 `.backup`이 이미 있으면 `BackupFolderError`다(먼저 끝난 백업을
+        덮어쓰지 않는다)."""
         ...
 
     def free_bytes(self) -> int:

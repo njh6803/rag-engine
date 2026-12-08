@@ -137,3 +137,57 @@ file = "src/rag_engine/app/create_backup.py"
 old = '''    with contextlib.closing(dump):  # 쓰다 실패해도 도구를 바로 멈추려고 직접 닫는다
         members.append(writer.write_stream(DATABASE_MEMBER, dump))'''
 new = '''    members.append(writer.write_stream(DATABASE_MEMBER, dump))'''
+
+# 폴더를 내려쓰는 길(POSIX)은 이 PC(Windows)에서는 건너뛰므로 변이로 빨갛게 만들 수 없다. 그 시험은
+# 리눅스 CI에서만 빨갛게 되고, 여기 표에는 두지 않는다.
+
+[[mutation]]
+name = "원본 열거 오류를 삼킨다"
+tests = ["tests/adapters/test_blob_source.py", "-k", "열거하지_못하면"]
+expect = "red"
+expect_output = ['''Failed: DID NOT RAISE''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/blob_store.py"
+old = '''            with os.scandir(folder) as entries:
+                return sorted(folder / entry.name for entry in entries)'''
+new = '''            return sorted(folder.glob("*"))'''
+
+[[mutation]]
+name = "이미 있는 백업 위에 이름을 바꾼다"
+tests = ["tests/adapters/test_backup_writer.py", "-k", "덮어쓰지_않고"]
+expect = "red"
+expect_output = ['''Failed: DID NOT RAISE''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_folder.py"
+old = '''        if os.path.lexists(target):
+            raise BackupFolderError("같은 이름의 백업이 이미 있다")
+'''
+new = ''''''
+
+[[mutation]]
+name = "덤프 도구에 취소 알림을 넘기지 않는다"
+tests = ["tests/app/test_create_backup.py", "-k", "막힌_덤프_도구도"]
+expect = "red"
+expect_output = ['''TimeoutError''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''deps.tools.dump(stderr=deps.tool_stderr, cancel=run.cancel)'''
+new = '''deps.tools.dump(stderr=deps.tool_stderr)'''
+
+[[mutation]]
+name = "취소 알림이 서도 덤프 도구를 죽이지 않는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py", "-k", "막힌_덤프도"]
+expect = "red"
+expect_output = ['''assert 8 != 8''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''            if process.poll() is None:
+                process.kill()
+            return'''
+new = '''            return'''

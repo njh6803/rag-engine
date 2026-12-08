@@ -314,7 +314,7 @@ def _write_members(
         job_id=job.id,
     )
     members = [writer.write_small(MANIFEST_MEMBER, header.to_json())]
-    dump = _watched(deps.tools.dump(stderr=deps.tool_stderr), run.cancel)
+    dump = _watched(deps.tools.dump(stderr=deps.tool_stderr, cancel=run.cancel), run.cancel)
     with contextlib.closing(dump):  # 쓰다 실패해도 도구를 바로 멈추려고 직접 닫는다
         members.append(writer.write_stream(DATABASE_MEMBER, dump))
     # 복사를 시작할 때 파일 저장소에 있는 원본을 차례로 넣는다. 그 뒤에 올라온 원본은 넣지 않는다.

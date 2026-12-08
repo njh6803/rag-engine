@@ -13,6 +13,9 @@
   바이트 수만 내고 종료 코드 `FAKE_PG_DUMP_EXIT`로 죽는다.
 - `FAKE_PG_DUMP_GATE`: 파일 경로. `pg_dump`가 앞 다섯 바이트를 낸 뒤 그 파일이 생길 때까지 점을
   하나씩 내며 기다리고, 생기면 나머지를 내고 끝낸다(도는 중인 백업을 만드는 시험).
+- `FAKE_PG_DUMP_SILENT`: `pg_dump`가 앞 다섯 바이트를 낸 뒤 아무것도 내지 않고 기다린다(잠금을
+  기다리는 도구처럼 조각을 안 내는 동안을 만든다). 죽이면 끝나고, 60초 안에 죽지 않으면 종료 코드
+  8로 끝낸다.
 - `FAKE_PG_SQL`: `pg_restore`가 표준 출력에 내는 SQL. 기본은 `-- restored` 한 줄.
 - `FAKE_PG_SLEEP`: 있으면 표준 출력을 다 내고 이 초만큼 잔다(도구를 멈추는 시험).
 - `FAKE_PG_READ_TIMEOUT`: 표준 입력의 끝(EOF)을 이 초 안에 못 보면 기록 없이 종료 코드 7로 끝난다.
@@ -86,6 +89,11 @@ def main() -> int:
         if die_after is not None:
             payload = payload[: int(die_after)]
         gate = os.environ.get("FAKE_PG_DUMP_GATE")
+        if "FAKE_PG_DUMP_SILENT" in os.environ:
+            sys.stdout.buffer.write(payload[:5])
+            sys.stdout.buffer.flush()
+            time.sleep(60)
+            os._exit(8)
         if gate is not None:
             _write_until_gate(payload, Path(gate))
         else:

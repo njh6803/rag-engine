@@ -219,13 +219,33 @@ class LocalBackupFolder:
 
     def complete(self, stem: BackupStem) -> None:
         """`.partial`의 이름을 `.backup`으로 바꾼다. 그 파일이 이미 없으면(닫는 쪽이 지웠다)
-        `BackupFolderError`다."""
+        `BackupFolderError`다. 같은 이름의 `.backup`이 이미 있어도 `BackupFolderError`다. POSIX의
+        `rename`은 이미 있는 이름을 말없이 덮어쓰므로(Windows는 거절한다) 먼저 보고, 같은 줄기를
+        고른 두 명령 가운데 먼저 끝난 백업을 지우지 않는다. 바꾼 뒤에는 백업 폴더도 디스크에
+        내려써서 전원이 꺼져도 이름이 남게 한다."""
+        target = self._root / stem.backup_name
+        if os.path.lexists(target):
+            raise BackupFolderError("같은 이름의 백업이 이미 있다")
         try:
-            os.rename(self._root / stem.partial_name, self._root / stem.backup_name)
+            os.rename(self._root / stem.partial_name, target)
         except FileNotFoundError:
             raise BackupFolderError("만드는 중인 파일이 이미 없다") from None
         except OSError as error:
             raise folder_error_of(error) from None
+        self._sync_folder()
+
+    def _sync_folder(self) -> None:
+        """폴더를 디스크에 내려쓴다. 이름은 이미 바뀌었으므로 실패해도 오류로 올리지 않는다. 올리면
+        `.backup`이 있는 줄기에 실패 기록이 또 놓인다. 폴더를 내려쓰지 못하는 파일 시스템도 있다.
+        Windows는 폴더를 파일처럼 열 수 없어 건너뛴다."""
+        if os.name == "nt":
+            return
+        with suppress(OSError):
+            descriptor = os.open(self._root, os.O_RDONLY)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
 
     def free_bytes(self) -> int:
         """백업 폴더가 든 디스크의 남은 바이트 수. 읽지 못하면 `BackupFolderError`다."""

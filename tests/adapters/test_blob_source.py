@@ -4,6 +4,7 @@
 """
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -57,6 +58,26 @@ def test_파일_링크와_링크_폴더_아래는_세지_않는다(tmp_path: Pat
     (folder / DOC / "linked-file").symlink_to(outside / "secret")
 
     assert LocalBlobSource(tmp_path).keys() == [KEY]
+
+
+def test_문서_폴더를_열거하지_못하면_빈_폴더로_넘기지_않고_복사_오류다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _put(tmp_path, KEY, b"x")
+    denied = tmp_path.resolve() / "blobs" / DOC
+    real_scandir = os.scandir
+
+    def scandir(path: str) -> Iterator[os.DirEntry[str]]:
+        if Path(path) == denied:
+            raise PermissionError(13, "읽기 권한이 없다")
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+
+    with pytest.raises(BlobCopyError) as caught:
+        LocalBlobSource(tmp_path).keys()
+
+    assert str(tmp_path) not in str(caught.value)
 
 
 def test_원본을_조각으로_읽으면_이어_붙인_것이_내용이다(tmp_path: Path) -> None:

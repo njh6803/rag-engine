@@ -13,6 +13,7 @@ import json
 import os
 import stat
 import threading
+import time
 import zipfile
 from collections.abc import Generator, Iterable, Iterator
 from contextlib import AbstractAsyncContextManager
@@ -405,7 +406,12 @@ class _ClosureTrackingTools:
     def __init__(self) -> None:
         self.closed = threading.Event()
 
-    def dump(self, *, stderr: ToolStderr = ToolStderr.DISCARD) -> Generator[bytes, None, None]:
+    def dump(
+        self,
+        *,
+        stderr: ToolStderr = ToolStderr.DISCARD,
+        cancel: threading.Event | None = None,
+    ) -> Generator[bytes, None, None]:
         try:
             yield DEFAULT_DUMP
             yield DEFAULT_DUMP
@@ -576,7 +582,12 @@ class _DyingTools:
     def __init__(self, release: threading.Event) -> None:
         self._release = release
 
-    def dump(self, *, stderr: ToolStderr = ToolStderr.DISCARD) -> Generator[bytes, None, None]:
+    def dump(
+        self,
+        *,
+        stderr: ToolStderr = ToolStderr.DISCARD,
+        cancel: threading.Event | None = None,
+    ) -> Generator[bytes, None, None]:
         yield DEFAULT_DUMP
         self._release.wait(30)
         raise DatabaseToolError("pg_dump", 1)
@@ -592,6 +603,47 @@ class _DyingTools:
         stderr: ToolStderr = ToolStderr.DISCARD,
     ) -> None:
         raise AssertionError("백업 만들기는 되돌리지 않는다")
+
+
+class _SilentUntilCancelledTools(_DyingTools):
+    """덤프를 한 조각 낸 뒤 조각을 내지 않고 막혀 있다가, 받은 취소 알림이 서면 실제 도구가 죽은
+    것처럼 종료 코드 1로 실패하는 도구. 알림을 받지 못하면 막힌 채 시험이 시간 초과로 실패하므로
+    알림을 안 넘긴 쪽을 곧바로 가른다."""
+
+    def __init__(self) -> None:
+        super().__init__(threading.Event())
+
+    def dump(
+        self,
+        *,
+        stderr: ToolStderr = ToolStderr.DISCARD,
+        cancel: threading.Event | None = None,
+    ) -> Generator[bytes, None, None]:
+        yield DEFAULT_DUMP
+        if cancel is None:
+            # 알림을 받지 못한 도구는 막힌 채 남는다(실제 도구라면 조각을 내지 않고 기다린다).
+            time.sleep(20)
+        else:
+            cancel.wait(60)
+        raise DatabaseToolError("pg_dump", 1)
+
+
+async def test_신호가_서면_조각을_기다리며_막힌_덤프_도구도_멈추고_interrupted로_닫는다(
+    maker: BackupMaker,
+) -> None:
+    job, options = await maker.start()
+    deps = replace(maker.deps(), tools=_SilentUntilCancelledTools())
+    stop = asyncio.Event()
+    running = asyncio.create_task(maker.run(job, options, deps=deps, stop=stop))
+    await until(lambda: (maker.root / STEM.partial_name).exists())
+
+    stop.set()
+    result = await asyncio.wait_for(running, 10)  # 도구가 막힌 60초를 기다리지 않는다.
+
+    assert (result.end, result.code) == (BackupEnd.FAILED, "interrupted")
+    assert maker.names() == [STEM.failure_name]
+    row = await maker.row(job)
+    assert (row.status, row.last_error_code) == (JobStatus.FAILED, ErrorCode.INTERRUPTED)
 
 
 async def test_신호가_선_뒤에_도구가_죽어도_실패의_까닭은_interrupted이다(
