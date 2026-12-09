@@ -32,6 +32,7 @@ from uuid import uuid4
 from rag_engine.adapters import disk_space
 from rag_engine.domain.backups import (
     BackupEntry,
+    BackupFailureDetail,
     BackupFailureRecord,
     BackupFolderError,
     BackupFolderFullError,
@@ -303,8 +304,15 @@ class LocalBackupFolder:
 
     def read_failure_code(self, stem: BackupStem) -> str | None:
         """그 줄기의 실패 기록에서 실패 코드를 읽는다. 기록이 없거나 보통 파일이 아니면 `None`이다.
-        있는데 해석할 수 없거나(꼴이 틀렸거나 너무 깊게 겹쳤거나 `_MAX_RECORD_BYTES`보다 크면)
-        `internal_error`다. 파일을 열거나 읽지 못하면 `BackupFolderError`다."""
+        있는데 해석할 수 없으면 `internal_error`다(`read_failure`와 같다)."""
+        detail = self.read_failure(stem)
+        return None if detail is None else detail.code
+
+    def read_failure(self, stem: BackupStem) -> BackupFailureDetail | None:
+        """그 줄기의 실패 기록에서 실패 코드와 자리가 모자랐을 때의 두 수를 읽는다. 기록이 없거나
+        보통 파일이 아니면 `None`이다. 있는데 해석할 수 없거나(꼴이 틀렸거나 너무 깊게 겹쳤거나
+        `_MAX_RECORD_BYTES`보다 크면) 코드가 `internal_error`다. 파일을 열거나 읽지 못하면
+        `BackupFolderError`다."""
         path = self._root / stem.failure_name
         if not _regular_file(path):
             return None
@@ -315,12 +323,30 @@ class LocalBackupFolder:
             return None
         except OSError:
             raise BackupFolderError("실패 기록을 읽지 못했다") from None
+        unreadable = BackupFailureDetail(ErrorCode.INTERNAL_ERROR.value)
         if len(data) > _MAX_RECORD_BYTES:
-            return ErrorCode.INTERNAL_ERROR.value
+            return unreadable
         try:
-            return BackupFailureRecord.parse_code(data)
+            return BackupFailureRecord.parse_detail(data)
         except ValueError:
-            return ErrorCode.INTERNAL_ERROR.value
+            return unreadable
+
+    def delete_finished(self, stem: BackupStem) -> bool:
+        """그 줄기의 다 된 백업과 실패 기록을 지운다. 보통 파일만 지우고 링크와 폴더는 건드리지
+        않는다. 하나라도 지웠으면 참이다. 지우지 못하면 `BackupFolderError`다."""
+        deleted = False
+        for shape in (BackupShape.BACKUP, BackupShape.FAILED):
+            path = self._root / stem.file_name(shape)
+            if not _regular_file(path):
+                continue
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                raise BackupFolderError("백업 파일을 지우지 못했다") from None
+            deleted = True
+        return deleted
 
     def put_failure(self, stem: BackupStem, record: BackupFailureRecord) -> FailurePlacement:
         """실패 기록을 이미 있으면 실패하는 꼴로 놓는다. 자기 기록을 놓았으면 `placed`가 참이다.

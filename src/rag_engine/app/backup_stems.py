@@ -5,8 +5,21 @@
 모듈에 둔다.
 """
 
-from rag_engine.domain.backups import BackupJobOptions, BackupStem, BackupTrigger
+from rag_engine.domain.backups import (
+    BackupJobOptions,
+    BackupStem,
+    BackupTrigger,
+    parse_backup_file_name,
+)
 from rag_engine.domain.ports import BackupFolder, UnitOfWork
+
+
+def stem_of(options: BackupJobOptions) -> BackupStem | None:
+    """작업 행의 옵션 칸에 적힌 줄기. 적히지 않았거나 줄기의 꼴이 아니면 `None`이다."""
+    if options.stem is None:
+        return None
+    parsed = parse_backup_file_name(f"{options.stem}.backup")
+    return None if parsed is None else parsed[0]
 
 
 async def tail_of(unit_of_work: UnitOfWork, options: BackupJobOptions) -> str | None:

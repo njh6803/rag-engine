@@ -114,7 +114,12 @@ def test_로그인하지_않은_요청은_공개_경로_밖의_모든_오퍼레�
         operation.operation_id: _send(world.server, operation, {})
         for operation in _contract_operations()
         if PERMISSIONS[operation.operation_id].cookie
-        in {CookieAccess.OPERATE, CookieAccess.MANAGE_ACCOUNTS, CookieAccess.LOGGED_IN}
+        in {
+            CookieAccess.OPERATE,
+            CookieAccess.MANAGE_ACCOUNTS,
+            CookieAccess.MANAGE_BACKUPS,
+            CookieAccess.LOGGED_IN,
+        }
     }
 
     assert {name: status for name, status in results.items() if status != 401} == {}
@@ -149,7 +154,12 @@ def test_표대로_인증_토큰은_토큰을_허용한_줄만_열고_나머지�
             assert status == 403, (operation, status)
 
 
-def test_표대로_로그인한_관리자의_쿠키는_계정_관리_밖의_줄을_연다(world: World) -> None:
+_SYSTEM_ADMIN_ONLY = {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS}
+
+
+def test_표대로_로그인한_관리자의_쿠키는_계정_관리와_백업_다루기_밖의_줄을_연다(
+    world: World,
+) -> None:
     headers = _logged_in_cookie(world)
 
     for operation in _contract_operations():
@@ -157,10 +167,24 @@ def test_표대로_로그인한_관리자의_쿠키는_계정_관리_밖의_줄�
         if operation.operation_id == "log_out":
             continue  # 마지막에 따로 본다. 로그아웃은 로그인 한 건을 끊는다.
         status = _send(world.server, operation, headers)
-        if permission.cookie is CookieAccess.MANAGE_ACCOUNTS:
+        if permission.cookie in _SYSTEM_ADMIN_ONLY:
             assert status == 403, (operation, status)
         else:
             assert not _is_denied_or_broken(status), (operation, status)
+
+
+def test_표대로_시스템_관리자의_쿠키는_모든_줄을_연다(world: World) -> None:
+    headers = _logged_in_cookie(world, "alice")
+    # 백업 목록은 폴더를 훑으므로 폴더가 있어야 열린 길로 끝난다(없으면 설치 고장으로 500이다).
+    world.server.settings.backup_dir.mkdir(exist_ok=True)
+
+    for operation in _contract_operations():
+        if operation.operation_id == "log_out":
+            continue
+        status = _send(world.server, operation, headers)
+        if PERMISSIONS[operation.operation_id].cookie is CookieAccess.PUBLIC:
+            continue  # 로그인한 쿠키로 공개 경로를 부르면 그 경로의 몫이다.
+        assert not _is_denied_or_broken(status), (operation, status)
 
 
 def test_로그아웃은_쿠키_요청으로만_열린다(world: World) -> None:

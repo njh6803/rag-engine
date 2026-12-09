@@ -2,7 +2,9 @@
 띄우며 `rag-engine migrate` 가 데이터베이스를 올리고 `rag-engine bootstrap-token` 이 첫 관리 토큰을
 내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하고 `rag-engine create-system-admin` 이
 첫 운영자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의
-서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만든다."""
+서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만들며
+`rag-engine backup list` 가 백업 폴더의 백업을 찍고 `rag-engine backup delete` 가 백업 하나를
+지운다."""
 
 import argparse
 import asyncio
@@ -19,6 +21,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from rag_engine.adapters.backup_command import create_backup_command
 from rag_engine.adapters.backup_folder_check import require_writable_backup_dir
+from rag_engine.adapters.backup_manage_command import (
+    delete_backup_command,
+    is_backup_name,
+    list_backups_command,
+    refuse_bad_name,
+)
 from rag_engine.adapters.index_elements import SCHEMA_VERSION
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
@@ -140,9 +148,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         "create",
         help="서버 기계에서 백업 파일 하나를 만들고 그 이름을 한 줄 찍는다",
     )
+    backup_commands.add_parser(
+        "list",
+        help="백업 폴더의 백업을 최근 것부터 줄마다 이름, 바이트 수, 상태로 찍는다",
+    )
+    backup_delete = backup_commands.add_parser(
+        "delete", help="다 된 백업이나 실패 기록을 이름으로 지운다(만드는 중인 백업은 거절한다)"
+    )
+    backup_delete.add_argument("name", help="`backup list`가 찍은 백업의 이름")
     args = parser.parse_args(argv)
     if args.command == "backup":
-        _exit_unless_ok(_backup_create())
+        if args.backup_command == "list":
+            _exit_unless_ok(_backup_list())
+        elif args.backup_command == "delete":
+            backup_name: str = args.name
+            _exit_unless_ok(_backup_delete(backup_name))
+        else:
+            _exit_unless_ok(_backup_create())
         return
     if args.command == "ingest":
         path: Path = args.path
@@ -249,6 +271,25 @@ def _backup_create() -> int:
         # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
         # (ADR 0011).
         return run_in_selector_loop(_create_backup_with_signals(settings))
+
+    return _with_settings(run)
+
+
+def _backup_list() -> int:
+    def run(settings: Settings) -> int:
+        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(list_backups_command(settings))
+
+    return _with_settings(run)
+
+
+def _backup_delete(name: str) -> int:
+    def run(settings: Settings) -> int:
+        # 꼴이 틀린 이름은 폴더를 건드리기 전에 거절한다(폴더 점검은 임시 파일을 만든다).
+        if not is_backup_name(name):
+            return refuse_bad_name()
+        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(delete_backup_command(settings, name))
 
     return _with_settings(run)
 

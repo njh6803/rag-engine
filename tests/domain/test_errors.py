@@ -96,6 +96,8 @@ SPEC_PROBLEM_CODES = {
     "account_disabled",
     "account_locked",
     "link_unusable",
+    "backup_not_found",
+    "backup_in_progress",
 }
 
 # 도구 오류의 코드(명세 "MCP 도구").
@@ -112,7 +114,7 @@ def test_작업_코드_스물여덟이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_서른여덟이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_마흔이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 

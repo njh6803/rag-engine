@@ -62,7 +62,7 @@ EXIT_FAILED: Final = 1
 _MAX_ROUNDS: Final = 10
 _LOGGER = logging.getLogger(__name__)
 
-_UNREACHABLE: Final = (
+UNREACHABLE: Final = (
     "데이터베이스에 닿지 못했습니다. `docker compose up -d --wait postgres`로 데이터베이스를 먼저"
     " 띄우세요."
 )
@@ -88,8 +88,19 @@ class _Taken:
     options: BackupJobOptions
 
 
-def _note(text: str) -> None:
+def note(text: str) -> None:
+    """진행과 까닭을 표준 오류에 한 줄 알린다. 표준 출력은 스크립트가 받는 값의 몫이다."""
     print(text, file=sys.stderr, flush=True)
+
+
+def schema_mismatch_text(found: str | None, head: str) -> str:
+    """데이터베이스의 모양 번호가 이 서버의 번호와 다를 때 알리는 글. 백업을 다루는 명령이 함께
+    쓴다."""
+    return (
+        f"데이터베이스의 모양 번호({found or '없음'})가 이 서버의 번호({head})와 다릅니다."
+        " 데이터베이스가 더 옛 모양이면 `rag-engine migrate`를 먼저 돌리세요."
+        " 더 새 모양이면 그 모양을 아는 릴리스의 명령으로 치세요."
+    )
 
 
 def _now() -> datetime:
@@ -105,7 +116,7 @@ async def create_backup_command(settings: Settings, stop: asyncio.Event) -> int:
         return await _run(settings, engine, head, stop)
     except TransientFailure:
         # 만드는 도중에 데이터베이스가 끊겼다. 접속 주소가 든 글을 옮기지 않는다(원칙 V).
-        _note(_UNREACHABLE)
+        note(UNREACHABLE)
         return EXIT_FAILED
     finally:
         await engine.dispose()
@@ -115,14 +126,10 @@ async def _run(settings: Settings, engine: AsyncEngine, head: str, stop: asyncio
     try:
         found = await read_schema_revision(engine)
     except (SQLAlchemyError, OSError):
-        _note(_UNREACHABLE)
+        note(UNREACHABLE)
         return EXIT_FAILED
     if found != head:
-        _note(
-            f"데이터베이스의 모양 번호({found or '없음'})가 이 서버의 번호({head})와 다릅니다."
-            " 데이터베이스가 더 옛 모양이면 `rag-engine migrate`를 먼저 돌리세요."
-            " 더 새 모양이면 그 모양을 아는 릴리스의 명령으로 치세요."
-        )
+        note(schema_mismatch_text(found, head))
         return EXIT_FAILED
     unit_of_work = PostgresUnitOfWork(engine)
     folder = LocalBackupFolder(settings.backup_dir)
@@ -143,7 +150,7 @@ async def _run(settings: Settings, engine: AsyncEngine, head: str, stop: asyncio
     taken = await _take_job(unit_of_work, folder, worker, lease)
     if isinstance(taken, int):
         return taken
-    _note(f"백업을 만드는 중입니다: {taken.options.stem}.backup")
+    note(f"백업을 만드는 중입니다: {taken.options.stem}.backup")
     log_event(
         _LOGGER,
         "backup_started",
@@ -181,7 +188,7 @@ def _report(result: BackupResult, taken: _Taken, duration_ms: float) -> int:
             tool=result.tool,
             tool_exit_code=result.tool_exit_code,
         )
-        _note(f"백업을 만들지 못했습니다: {_reason(result.code)} ({result.code})")
+        note(f"백업을 만들지 못했습니다: {_reason(result.code)} ({result.code})")
         return EXIT_FAILED
     log_event(
         _LOGGER,
@@ -192,7 +199,7 @@ def _report(result: BackupResult, taken: _Taken, duration_ms: float) -> int:
         job_id=job_id,
         outcome=result.end.value,
     )
-    _note("다른 쪽이 이 백업 작업을 이어받아 이 명령은 파일을 남기지 않고 물러납니다")
+    note("다른 쪽이 이 백업 작업을 이어받아 이 명령은 파일을 남기지 않고 물러납니다")
     return EXIT_FAILED
 
 
@@ -213,13 +220,13 @@ async def _take_job(
         if active is None:
             taken = await _insert_own(unit_of_work, folder, worker, lease)
         elif active.status is JobStatus.RUNNING:
-            _note(_running_text(active))
+            note(_running_text(active))
             return EXIT_FAILED
         else:
             taken = await _take_queued(unit_of_work, folder, active, worker, lease)
         if taken is not None:
             return taken
-    _note("다른 쪽이 백업 작업을 계속 끼워 넣어 이 명령은 물러납니다. 잠시 뒤에 다시 치세요")
+    note("다른 쪽이 백업 작업을 계속 끼워 넣어 이 명령은 물러납니다. 잠시 뒤에 다시 치세요")
     return EXIT_FAILED
 
 
@@ -263,7 +270,7 @@ async def _take_queued(
         return None
     tail = await _tail_if_enabled(unit_of_work, options)
     if tail is None:
-        _note(_SKIPPING_SCHEDULE)
+        note(_SKIPPING_SCHEDULE)
         await _claim_and_close(unit_of_work, queued, worker, lease, None)
         return None
     now = _now()
@@ -280,7 +287,7 @@ async def _take_queued(
         )
     if job is None:
         return None
-    _note(_TAKING_OVER)
+    note(_TAKING_OVER)
     return _Taken(job, written)
 
 

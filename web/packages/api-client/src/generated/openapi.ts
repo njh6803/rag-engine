@@ -393,6 +393,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/backups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Backups */
+    get: operations["list_backups"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/backups/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove */
+    delete: operations["delete_backup"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/search": {
     parameters: {
       query?: never;
@@ -792,6 +826,94 @@ export interface components {
        */
       created_at: string;
     };
+    /**
+     * BackupFailureResponse
+     * @description 실패한 백업의 까닭. 자리가 모자라 실패했고 필요한 자리를 알 때만 두 수가 있다.
+     */
+    BackupFailureResponse: {
+      /** @description 실패 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Required Bytes
+       * @description 필요한 자리(바이트). 모르면 빈 값
+       */
+      required_bytes: number | null;
+      /**
+       * Free Bytes
+       * @description 그때 남은 자리(바이트). 모르면 빈 값
+       */
+      free_bytes: number | null;
+    };
+    /** BackupListResponse */
+    BackupListResponse: {
+      /** Backups */
+      backups: components["schemas"]["BackupResponse"][];
+      /**
+       * Total Count
+       * @description 줄 전체의 수. 파일이 아직 없는 작업의 줄도 센다
+       */
+      total_count: number;
+      /**
+       * Total Bytes
+       * @description 다 된 백업과 만드는 중인 파일의 크기 합(바이트)
+       */
+      total_bytes: number;
+      /**
+       * Free Bytes
+       * @description 백업 볼륨이 든 디스크에 남은 자리(바이트)
+       */
+      free_bytes: number;
+      /**
+       * Timezone
+       * @description 서버의 일정 시간대 이름
+       */
+      timezone: string;
+    };
+    /**
+     * BackupResponse
+     * @description 백업 목록의 줄 하나. `name`과 `started_at`은 파일이 아직 없고 줄기도 정해지지 않은 백업
+     *     작업의 줄에서만 비어 있다.
+     */
+    BackupResponse: {
+      /**
+       * Name
+       * @description 백업의 이름(`<줄기>.backup`)
+       */
+      name: string | null;
+      /** @description 다 됨, 실패, 백업 중 */
+      status: components["schemas"]["BackupStatus"];
+      /**
+       * Started At
+       * @description 백업을 시작한 때(UTC)
+       */
+      started_at: string | null;
+      /** @description 생성 방법. 예약, '지금 백업', 명령 */
+      trigger: components["schemas"]["BackupTrigger"];
+      /**
+       * Schedule Name
+       * @description 예약이 만든 백업이면 그 예약의 이름
+       */
+      schedule_name: string | null;
+      /**
+       * Size Bytes
+       * @description 다 된 것과 만드는 중인 것의 파일 크기(바이트)
+       */
+      size_bytes: number | null;
+      /** @description 실패한 백업의 까닭 */
+      failure: components["schemas"]["BackupFailureResponse"] | null;
+    };
+    /**
+     * BackupStatus
+     * @description 목록의 줄 하나의 상태. 다 된 백업, 실패 기록, 만드는 중이다.
+     * @enum {string}
+     */
+    BackupStatus: "complete" | "failed" | "running";
+    /**
+     * BackupTrigger
+     * @description 백업을 시킨 것. 예약, '지금 백업', 관리 명령이다.
+     * @enum {string}
+     */
+    BackupTrigger: "schedule" | "now" | "command";
     /**
      * BlockKind
      * @enum {string}
@@ -1236,6 +1358,8 @@ export interface components {
       | "blob_copy_failed"
       | "no_space"
       | "write_failed"
+      | "backup_not_found"
+      | "backup_in_progress"
       | "judge_unavailable"
       | "judge_rejected";
     /** GroupListResponse */
@@ -3059,6 +3183,88 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DashboardResponse"];
+        };
+      };
+    };
+  };
+  list_backups: {
+    parameters: {
+      query?: {
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 줄의 이름. 그 다음부터 낸다. 다 된 백업의 이름 꼴이어야 한다 */
+        after?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_backup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 지울 백업의 이름. 다 된 백업의 이름 꼴(`<줄기>.backup`)이어야 한다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 이름의 다 된 백업이나 실패 기록이 없다(`backup_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 만드는 중인 백업이다(`backup_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };

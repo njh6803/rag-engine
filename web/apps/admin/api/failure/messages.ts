@@ -55,6 +55,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   account_locked:
     "계정이 잠시 잠겨 있습니다. 잠시 뒤에 다시 하거나 시스템 관리자에게 잠금을 풀어 달라고 하세요.",
   link_unusable: "이 링크는 더 쓸 수 없습니다.",
+  backup_not_found: "그 백업이 이미 없습니다. 목록을 새로 고쳐 보세요.",
+  backup_in_progress: "지금 만들고 있는 백업입니다. 끝난 뒤에 지울 수 있습니다.",
   // 서버가 일을 못 한 것.
   source_unreadable: "원천의 폴더를 읽을 수 없습니다. 폴더가 연결돼 있는지 확인하세요.",
   search_unavailable: "지금은 검색을 쓸 수 없습니다. 잠시 뒤에 다시 하세요.",
