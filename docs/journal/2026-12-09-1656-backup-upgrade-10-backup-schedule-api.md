@@ -57,6 +57,12 @@
 - `uv run python tools/run_checks.py`: 7345 통과, 2 실패. 하나는 내가 파이썬 `write_text`로 고친 티켓 두 파일과 변이 표가 CRLF로 저장된 것(`test_이_저장소의_추적_파일에_날것_줄_구분_문자가_없다`)이라 바이트로 LF로 되돌렸다. 다른 하나(`test_admin_document_overall_status`의 `test_작업자를_단계마다_멈추면_…`)는 전체 실행에서 httpx 접속 오류로 한 번 빨갰고, 두 시험을 홀로 돌리면 38개 모두 통과한다(병렬 부하 아래의 서버 접속 오류로 본다. 이 티켓의 변경과 겹치는 코드가 없다).
 - 첫 커밋 시도에서 pre-commit의 변이 표 검사가 둘을 막았다. 하나는 변이 표의 표지 넷이 pytest의 단언 풀이 줄이나 호출 토막이라 고른 단언이 빨개졌다는 표지가 되지 못한다는 것이다. 단언 메시지에 받은 상태 코드나 수를 싣고(`이름으로 받았다(상태 201)` 꼴) 표지를 그 값이 든 문구로 바꿔, 네 변이를 다시 돌려 모두 빨강을 확인했다. 다른 하나는 `app.py`에 `CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone))`를 한 번 더 쓰는 바람에 source-sync의 변이 표(`.scratch/source-sync/probes/schedule_mutations.toml`)의 원문이 두 번 나온 것이다. 계산기를 변수 하나로 만들어 두 곳이 쓰게 해 원문이 한 번이 되게 했다.
 
+## PR 직전 리뷰(CodeRabbit CLI, 커밋 `16cef35`)
+
+CLI가 끝까지 돌아 파일 24개를 보고 지적 0건으로 마쳤다(좌석은 배정되지 않은 무료 계정이었지만 리뷰는 끝까지 돌았다). 대체로 넘기는 `bug-perf-review`와 `/security-review`는 돌리지 않았다. 밀어 둔 새 문장 넷(`list_all` 독스트링, 정렬 주석, `validation_error`와 `invalid_schedule` 독스트링, 티켓 11의 새 수용 기준)은 리뷰어가 코드와 맞대어 틀린 데가 없다고 보고했다. 정렬 주석의 `a-c`와 `ab`는 리뷰어는 재지 않았고, 이 세션이 시험 데이터베이스(`en_US.utf8`)에서 `'a-c' < 'ab'`가 기본 정렬은 거짓이고 `C` 정렬은 참인 것을 `psql`로 쟀다.
+
+리뷰어가 읽다가 본 사소한 둘은 고치지 않고 남겼다. 하나는 PATCH에서 `schedule`과 `retention`을 모두 빼거나 `null`로 보내면 `updated_at`만 바뀐다는 것이다. `null`이 보내지 않은 것과 같다는 것은 이 세션이 정한 설계이고(위 "정한 것") 명세는 막지 않는다. 다른 하나는 목록이 데이터베이스 읽기와 폴더 훑기를 따로 해 서로 다른 순간의 값이라는 것인데, 백업의 수와 마지막 기록은 근사치로 충분하다.
+
 ## 회고
 
 후보 셋을 냈다. 승인 하나, 일지에만 남김 둘(기각 하나, 받아들여 닫은 종류의 새 사례 하나), 넘김 없음. 만료할 항목은 없다(`tools/queue_open_rows.py`를 그대로와 `--ref origin/dev`로 돌렸다).
