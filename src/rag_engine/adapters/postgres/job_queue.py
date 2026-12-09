@@ -497,12 +497,106 @@ class PostgresJobQueue:
         )
         return found.first() is not None
 
+    async def find_active_backup(self) -> Job | None:
+        jobs = tables.jobs
+        row = (
+            (
+                await self._connection.execute(
+                    sa.select(jobs)
+                    .where(
+                        jobs.c.kind == JobKind.BACKUP.value,
+                        jobs.c.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
+                    )
+                    .order_by(jobs.c.id)
+                    .limit(1)
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return None if row is None else _job(row)
+
+    async def start_backup_job(
+        self,
+        options: Mapping[str, JsonValue],
+        worker_id: str,
+        request_id: UUID,
+        now: datetime,
+        lease_seconds: float,
+    ) -> Job | None:
+        statement = (
+            insert(tables.jobs)
+            .values(
+                id=new_id(),
+                kind=JobKind.BACKUP.value,
+                options=dict(options),
+                status=JobStatus.RUNNING.value,
+                attempts=1,
+                run_after=now,
+                leased_until=now + timedelta(seconds=lease_seconds),
+                worker_id=worker_id,
+                request_id=request_id,
+                created_at=now,
+                started_at=now,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[tables.jobs.c.source_id, tables.jobs.c.kind],
+                index_where=_SOURCE_JOB_ACTIVE,
+            )
+            .returning(tables.jobs)
+        )
+        row = (await self._connection.execute(statement)).mappings().one_or_none()
+        return None if row is None else _job(row)
+
+    async def claim_queued_backup(
+        self,
+        job: Job,
+        options: Mapping[str, JsonValue],
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+    ) -> Job | None:
+        jobs = tables.jobs
+        row = (
+            (
+                await self._connection.execute(
+                    sa.update(jobs)
+                    .where(
+                        jobs.c.id == job.id,
+                        jobs.c.kind == JobKind.BACKUP.value,
+                        jobs.c.status == JobStatus.QUEUED.value,
+                    )
+                    .values(
+                        status=JobStatus.RUNNING.value,
+                        attempts=jobs.c.attempts + 1,
+                        worker_id=worker_id,
+                        leased_until=now + timedelta(seconds=lease_seconds),
+                        started_at=sa.func.coalesce(jobs.c.started_at, now),
+                        options=dict(options),
+                    )
+                    .returning(jobs)
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return None if row is None else _job(row)
+
     async def extend_lease(self, job: Job, leased_until: datetime) -> None:
+        jobs = tables.jobs
         extended = await self._connection.execute(
-            sa.update(tables.jobs)
-            .where(*_attempt_of(job))
+            sa.update(jobs)
+            .where(
+                *_attempt_of(job),
+                # 닫은 백업 작업 행을 되살리지 않는다. 다른 종류는 닫은 뒤 늘리는 일이 없어 조건을
+                # 걸지 않는다.
+                sa.or_(
+                    jobs.c.kind != JobKind.BACKUP.value,
+                    jobs.c.status == JobStatus.RUNNING.value,
+                ),
+            )
             .values(leased_until=leased_until)
-            .returning(tables.jobs.c.id)
+            .returning(jobs.c.id)
         )
         if extended.first() is None:
             raise AttemptLostError

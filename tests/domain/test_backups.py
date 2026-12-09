@@ -18,8 +18,13 @@ from rag_engine.domain.backups import (
     BackupShape,
     BackupStem,
     BackupTrigger,
+    MemberDigest,
+    job_error_code,
     parse_backup_file_name,
+    render_checksums,
+    required_free_bytes,
 )
+from rag_engine.domain.errors import BACKUP_FAILURE_CODES, JOB_ERROR_CODES, ErrorCode
 
 STARTED = datetime(2026, 12, 6, 17, 0, 0, tzinfo=UTC)
 JOB_ID = UUID("01990000-0000-7000-8000-000000000001")
@@ -268,3 +273,45 @@ def test_작업_옵션의_줄기와_표시는_비어_있어도_읽는다() -> No
 def test_작업_옵션으로_읽을_수_없는_값은_값_오류다(mapping: dict[str, str]) -> None:
     with pytest.raises(ValueError, match="옵션"):
         BackupJobOptions.from_mapping(mapping)
+
+
+def test_확인값_파일은_끝난_때와_멤버마다의_sha256과_바이트_수를_차례대로_적는다() -> None:
+    digests = [
+        MemberDigest("manifest.json", "a" * 64, 85),
+        MemberDigest("database.pgdump", "b" * 64, 3_687_130),
+    ]
+
+    written = json.loads(render_checksums(STARTED, digests))
+
+    assert written["finished_at"] == "2026-12-06T17:00:00Z"
+    assert written["members"] == [
+        {"name": "manifest.json", "sha256": "a" * 64, "bytes": 85},
+        {"name": "database.pgdump", "sha256": "b" * 64, "bytes": 3_687_130},
+    ]
+
+
+def test_자리_미리_보기의_필요한_자리는_가장_최근_백업_크기에_십_퍼센트를_더한_값이다() -> None:
+    assert required_free_bytes(1_000_000_000) == 1_100_000_000
+    # 나누어떨어지지 않으면 올린다. 모자란 쪽으로 틀리지 않게 한다.
+    assert required_free_bytes(11) == 13
+    assert required_free_bytes(0) == 0
+
+
+def test_작업의_오류_코드는_기록의_코드_가운데_작업_칸에_들어가는_것만_받는다() -> None:
+    assert job_error_code("no_space") is ErrorCode.NO_SPACE
+    assert job_error_code("interrupted") is ErrorCode.INTERRUPTED
+    # 사람이 둔 기록의 모르는 코드나 작업 칸에 못 들어가는 코드는 내부 오류다.
+    assert job_error_code("document_not_found") is ErrorCode.INTERNAL_ERROR
+    assert job_error_code("nonsense") is ErrorCode.INTERNAL_ERROR
+
+
+def test_백업의_실패_코드_여섯은_작업_칸에_들어가는_코드다() -> None:
+    assert {code.value for code in BACKUP_FAILURE_CODES} == {
+        "database_unreachable",
+        "dump_failed",
+        "blob_copy_failed",
+        "no_space",
+        "write_failed",
+        "interrupted",
+    }
+    assert BACKUP_FAILURE_CODES <= JOB_ERROR_CODES

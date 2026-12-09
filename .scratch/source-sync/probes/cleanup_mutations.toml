@@ -135,8 +135,12 @@ expect_output = ["tests/adapters/test_blob_store.py::test_쓴_지_기준_시각�
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/blob_store.py"
-old = '''blob_root.glob("*/*")'''
-new = '''self._root.glob("*/*")'''
+old = '''sorted(blob_root.glob("*/*")):
+            try:
+                if ('''
+new = '''sorted(self._root.glob("*/*")):
+            try:
+                if ('''
 
 [[mutation]]
 name = "원천마다 가장 최근 동기화 기록도 지운다"
@@ -272,5 +276,11 @@ expect_output = ["tests/adapters/test_blob_store.py::test_원본_폴더_자체�
 file = "src/rag_engine/adapters/blob_store.py"
 old = '''        if blob_root.is_symlink():
             return []
-'''
-new = ''''''
+        found: list[str] = []
+        for path in sorted(blob_root.glob("*/*")):
+            try:
+                if ('''
+new = '''        found: list[str] = []
+        for path in sorted(blob_root.glob("*/*")):
+            try:
+                if ('''

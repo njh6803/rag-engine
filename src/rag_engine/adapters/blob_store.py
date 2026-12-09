@@ -7,14 +7,19 @@
 
 import asyncio
 import contextlib
+import os
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Final
+from typing import BinaryIO, Final
 
+from rag_engine.domain.backups import BlobCopyError, BlobVanishedError
 from rag_engine.domain.errors import ErrorCode, TransientFailure
 
 # 원본 키의 첫 토막. 정리 작업이 데이터 폴더의 다른 파일을 건드리지 않게 이 아래만 훑는다.
 BLOB_FOLDER: Final = "blobs"
+# 백업이 원본을 읽는 조각의 크기. 큰 원본을 통째로 메모리에 올리지 않는다.
+_READ_BYTES: Final = 1024 * 1024
 
 
 class LocalBlobStore:
@@ -94,3 +99,79 @@ class LocalBlobStore:
         # 치운다.
         with contextlib.suppress(OSError):
             path.parent.rmdir()
+
+
+class LocalBlobSource:
+    """백업이 복사할 원본을 읽는 어댑터(`BlobSource`). `LocalBlobStore`와 같은 키와 같은 폴더를
+    쓰되, 읽기만 하고 스레드를 막는 평범한 함수다(백업을 만드는 쪽이 이벤트 루프 밖의 스레드에서
+    부른다). 운영체제 오류의 메시지(경로가 든다)는 옮기지 않는다(원칙 V)."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root.resolve()
+
+    def keys(self) -> list[str]:
+        """`blobs/<문서 UUID>/<원본 UUID>` 모양의 보통 파일의 키를 이름 순서로 낸다. 링크는 따라가지
+        않고 `blobs/`나 문서 폴더가 링크이면 그 아래는 내지 않는다(`LocalBlobStore`의 훑기와 같은
+        규칙이다). 훑는 도중에 지워진 파일은 건너뛴다."""
+        try:
+            return self._scan()
+        except OSError:
+            raise BlobCopyError("원본을 훑지 못했다") from None
+
+    def _scan(self) -> list[str]:
+        blob_root = self._root / BLOB_FOLDER
+        if blob_root.is_symlink():
+            return []
+        found: list[str] = []
+        for folder in self._children(blob_root):
+            try:
+                if folder.is_symlink() or not folder.is_dir():
+                    continue
+            except FileNotFoundError:
+                continue
+            for path in self._children(folder):
+                try:
+                    if path.is_symlink() or not path.is_file():
+                        continue
+                except FileNotFoundError:
+                    continue
+                found.append(path.relative_to(self._root).as_posix())
+        return found
+
+    @staticmethod
+    def _children(folder: Path) -> list[Path]:
+        """폴더 바로 아래의 이름을 정렬해 낸다. 폴더가 없으면(훑는 도중에 지워졌거나 원본이 한 번도
+        없었다) 빈 목록이다. 그 밖의 열거 오류는 그대로 올린다. `Path.glob`은 읽기 권한이 없는
+        폴더를 말없이 건너뛰어 그 폴더의 원본이 빠진 백업이 성공하므로 쓰지 않는다."""
+        try:
+            with os.scandir(folder) as entries:
+                return sorted(folder / entry.name for entry in entries)
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+
+    def read_chunks(self, key: str) -> Iterator[bytes]:
+        """원본 하나를 조각으로 읽는다. 열 때 이미 없으면 `BlobVanishedError`, 키가 데이터 폴더
+        밖을 가리키거나 읽지 못하면 `BlobCopyError`다. 제너레이터가 아니라 먼저 열어 보고 조각을
+        내는 이터레이터를 돌려주므로, 열 때의 오류는 첫 조각을 받기 전에 난다."""
+        path = (self._root / key).resolve()
+        if not path.is_relative_to(self._root):
+            raise BlobCopyError("키가 데이터 폴더 밖을 가리킨다")
+        try:
+            file = path.open("rb")
+        except FileNotFoundError:
+            raise BlobVanishedError("복사하려던 원본이 이미 없다") from None
+        except OSError:
+            raise BlobCopyError("원본을 열지 못했다") from None
+        return self._chunks(file)
+
+    @staticmethod
+    def _chunks(file: BinaryIO) -> Iterator[bytes]:
+        with file:
+            while True:
+                try:
+                    chunk = file.read(_READ_BYTES)
+                except OSError:
+                    raise BlobCopyError("원본을 읽지 못했다") from None
+                if not chunk:
+                    return
+                yield chunk

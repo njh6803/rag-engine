@@ -5,8 +5,10 @@
 않는다. 모든 메서드는 부르는 동안 스레드가 막히므로 이벤트 루프 밖의 스레드에서 부른다. 운영체제
 오류는 `BackupFolderError`로 바꿔 올린다. 메시지에 경로를 싣지 않는다.
 
-만드는 중인 파일을 열어 멤버를 쓰기, 다 됐다고 이름 바꾸기, 남은 자리 읽기는 백업을 만드는 쪽이
-더한다.
+만드는 중인 파일은 주인만 읽고 쓰는 모드(600)로 새로 만들고, 압축하지 않는 zip의 멤버를 쓴다.
+첫 멤버는 크기를 아는 채로 한 번에 써서 머리에 크기가 적히게 하고(`read_header`가 앞머리만
+읽는다), 흘려 넣는 멤버는 크기를 몰라도 4GiB를 넘게 쓸 수 있도록 zip64로 쓴다. 다 쓴 파일은 목차를
+쓰고 디스크에 내려쓴 뒤 이름을 `.backup`으로 바꾼다.
 
 실패 기록은 이미 있으면 실패하는 꼴로 놓는다. 임시 이름의 파일에 다 쓴 뒤 그 파일을 최종 이름에 하드
 링크로 걸고 임시 파일을 지운다. 최종 이름에 기록이 이미 있으면 링크가 "이미 있다"로 실패하고 먼저
@@ -14,27 +16,35 @@
 쓰면 쓰는 도중에 죽을 때 덜 쓴 기록이 최종 이름에 남으므로 쓰지 않는다.
 """
 
+import errno
+import hashlib
 import os
 import stat
 import struct
+import zipfile
 import zlib
+from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
-from typing import Final
+from typing import BinaryIO, Final
 from uuid import uuid4
 
+from rag_engine.adapters import disk_space
 from rag_engine.domain.backups import (
     BackupEntry,
     BackupFailureRecord,
     BackupFolderError,
+    BackupFolderFullError,
     BackupHeader,
     BackupHeaderError,
     BackupShape,
     BackupStem,
     FailurePlacement,
+    MemberDigest,
     parse_backup_file_name,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.ports import BackupWriter, FreeSpaceReader
 
 # 머리 정보를 얻으려고 파일에서 읽는 앞머리의 바이트 수(프로브 `zip-stream`).
 _HEAD_BYTES: Final = 65536
@@ -49,6 +59,18 @@ _DATA_DESCRIPTOR_FLAG: Final = 0x08
 _STORED: Final = 0
 _ZIP64_SIZE: Final = 0xFFFFFFFF
 _FAILURE_MODE: Final = 0o600
+_PARTIAL_MODE: Final = 0o600
+# zip의 멤버에 적는 시각은 만든 때가 아니라 고정한 값이다(같은 내용이 같은 바이트가 되게 한다).
+_MEMBER_TIME: Final = (1980, 1, 1, 0, 0, 0)
+_MEMBER_ATTRIBUTES: Final = 0o600 << 16
+
+
+def folder_error_of(error: OSError) -> BackupFolderError:
+    """운영체제 오류를 폴더 오류로 바꾼다. 남은 자리가 없다는 오류는 `BackupFolderFullError`다.
+    메시지에 경로나 운영체제가 준 글을 싣지 않는다."""
+    if error.errno == errno.ENOSPC:
+        return BackupFolderFullError("백업 폴더에 남은 자리가 없다")
+    return BackupFolderError("백업 폴더에 쓰지 못했다")
 
 
 def _lstat(path: Path) -> os.stat_result | None:
@@ -105,11 +127,132 @@ def _first_member(head: bytes) -> bytes:
     return data
 
 
-class LocalBackupFolder:
-    """운영체제의 폴더 하나를 백업 폴더로 쓰는 어댑터."""
+class _ZipBackupWriter:
+    """만드는 중인 파일에 압축하지 않는 zip의 멤버를 쓴다(`BackupWriter`)."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, file: BinaryIO) -> None:
+        self._file = file
+        self._archive = zipfile.ZipFile(file, "w", zipfile.ZIP_STORED, allowZip64=True)
+        self._closed = False
+
+    @staticmethod
+    def _info(name: str) -> zipfile.ZipInfo:
+        info = zipfile.ZipInfo(name, date_time=_MEMBER_TIME)
+        info.compress_type = zipfile.ZIP_STORED
+        info.external_attr = _MEMBER_ATTRIBUTES
+        return info
+
+    def write_small(self, name: str, data: bytes) -> MemberDigest:
+        try:
+            self._archive.writestr(self._info(name), data)
+        except OSError as error:
+            raise folder_error_of(error) from None
+        return MemberDigest(name, hashlib.sha256(data).hexdigest(), len(data))
+
+    def write_stream(self, name: str, chunks: Iterable[bytes]) -> MemberDigest:
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            member = self._archive.open(self._info(name), "w", force_zip64=True)
+        except OSError as error:
+            raise folder_error_of(error) from None
+        iterator = iter(chunks)
+        while True:
+            # 흘려 넣는 쪽의 예외는 폴더 오류로 바꾸지 않으려고 쓰기와 따로 받는다.
+            try:
+                chunk = next(iterator)
+            except StopIteration:
+                break
+            try:
+                member.write(chunk)
+            except OSError as error:
+                raise folder_error_of(error) from None
+            digest.update(chunk)
+            size += len(chunk)
+        try:
+            member.close()
+        except OSError as error:
+            raise folder_error_of(error) from None
+        return MemberDigest(name, digest.hexdigest(), size)
+
+    def finish(self) -> None:
+        try:
+            self._archive.close()
+            self._file.flush()
+            os.fsync(self._file.fileno())
+            self._file.close()
+        except OSError as error:
+            raise folder_error_of(error) from None
+        self._closed = True
+
+    def abort(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        # 쓰던 멤버가 열려 있으면 `ZipFile.close`가 거부하므로 파일을 먼저 떼고 파일만 닫는다.
+        self._archive.fp = None
+        with suppress(OSError):
+            self._file.close()
+
+
+class LocalBackupFolder:
+    """운영체제의 폴더 하나를 백업 폴더로 쓰는 어댑터. `free_space`는 남은 자리를 읽는 함수이고
+    운영에서는 운영체제에 묻는다. 시험은 정한 값을 내는 함수를 넣는다."""
+
+    def __init__(self, root: Path, free_space: FreeSpaceReader = disk_space.free_bytes) -> None:
         self._root = root
+        self._free_space = free_space
+
+    def create_partial(self, stem: BackupStem) -> BackupWriter:
+        """그 줄기의 `.partial`을 새로 만들어 연다. 이미 있으면 `BackupFolderError`다."""
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+        try:
+            descriptor = os.open(self._root / stem.partial_name, flags, _PARTIAL_MODE)
+        except OSError as error:
+            raise folder_error_of(error) from None
+        file = os.fdopen(descriptor, "wb")
+        try:
+            return _ZipBackupWriter(file)
+        except BaseException:
+            file.close()
+            raise
+
+    def complete(self, stem: BackupStem) -> None:
+        """`.partial`의 이름을 `.backup`으로 바꾼다. 그 파일이 이미 없으면(닫는 쪽이 지웠다)
+        `BackupFolderError`다. 같은 이름의 `.backup`이 이미 있어도 `BackupFolderError`다. POSIX의
+        `rename`은 이미 있는 이름을 말없이 덮어쓰므로(Windows는 거절한다) 먼저 보고, 같은 줄기를
+        고른 두 명령 가운데 먼저 끝난 백업을 지우지 않는다. 바꾼 뒤에는 백업 폴더도 디스크에
+        내려써서 전원이 꺼져도 이름이 남게 한다."""
+        target = self._root / stem.backup_name
+        if os.path.lexists(target):
+            raise BackupFolderError("같은 이름의 백업이 이미 있다")
+        try:
+            os.rename(self._root / stem.partial_name, target)
+        except FileNotFoundError:
+            raise BackupFolderError("만드는 중인 파일이 이미 없다") from None
+        except OSError as error:
+            raise folder_error_of(error) from None
+        self._sync_folder()
+
+    def _sync_folder(self) -> None:
+        """폴더를 디스크에 내려쓴다. 이름은 이미 바뀌었으므로 실패해도 오류로 올리지 않는다. 올리면
+        `.backup`이 있는 줄기에 실패 기록이 또 놓인다. 폴더를 내려쓰지 못하는 파일 시스템도 있다.
+        Windows는 폴더를 파일처럼 열 수 없어 건너뛴다."""
+        if os.name == "nt":
+            return
+        with suppress(OSError):
+            descriptor = os.open(self._root, os.O_RDONLY)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+
+    def free_bytes(self) -> int:
+        """백업 폴더가 든 디스크의 남은 바이트 수. 읽지 못하면 `BackupFolderError`다."""
+        try:
+            return self._free_space(self._root)
+        except OSError:
+            raise BackupFolderError("남은 자리를 읽지 못했다") from None
 
     def scan(self) -> list[BackupEntry]:
         """세 꼴의 파일을 줄기와 꼴과 크기와 함께 낸다. 순서는 정하지 않는다."""

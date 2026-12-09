@@ -31,6 +31,8 @@ from rag_engine.domain.errors import ConfigurationError, DatabaseToolError
 from rag_engine.domain.ports import ToolStderr
 
 _CHUNK_BYTES: Final = 1 << 20
+# 덤프를 읽는 동안 취소 알림이 섰는지 지켜보는 스레드가 덤프가 끝났는지 다시 보는 간격(초).
+_CANCEL_POLL_SECONDS: Final = 0.2
 # 복원이 표를 지우려고 잠금을 기다리는 한도. 설정으로 열지 않는 상수다("복원").
 _LOCK_TIMEOUT_SQL: Final = "SET lock_timeout = '10s';\n"
 # `public` 스키마를 지우고 처음 모양대로 다시 만드는 다섯 문장("복원").
@@ -70,14 +72,22 @@ class PgTools:
             parts.hostname, parts.port, parts.username, _database_name(parts.path, parts.fragment)
         )
 
-    def dump(self, *, stderr: ToolStderr = ToolStderr.DISCARD) -> Generator[bytes, None, None]:
+    def dump(
+        self, *, stderr: ToolStderr = ToolStderr.DISCARD, cancel: threading.Event | None = None
+    ) -> Generator[bytes, None, None]:
         process = self._start("pg_dump", ["-Fc", *self._connection], stderr, stdout=subprocess.PIPE)
         assert process.stdout is not None
+        finished = threading.Event()
+        if cancel is not None:
+            threading.Thread(
+                target=_kill_when_cancelled, args=(process, cancel, finished), daemon=True
+            ).start()
         try:
             while chunk := _read_available(process.stdout):
                 yield chunk
             exit_code = process.wait()
         finally:
+            finished.set()
             _stop(process)
         if exit_code != 0:
             raise DatabaseToolError("pg_dump", exit_code)
@@ -304,6 +314,19 @@ def _feed(process: "subprocess.Popen[bytes]", chunks: Iterable[bytes]) -> None:
                 pass
     finally:
         _close(process.stdin)
+
+
+def _kill_when_cancelled(
+    process: "subprocess.Popen[bytes]", cancel: threading.Event, finished: threading.Event
+) -> None:
+    """`cancel`이 서면 도구를 죽인다. 도구가 조각을 내지 않으면 읽는 스레드가 `os.read`에서 막혀
+    알림을 볼 수 없으므로 따로 지켜본다. 죽으면 읽던 쪽이 끝(EOF)을 받아 도구의 실패를 올린다.
+    덤프가 끝나면(`finished`) 지켜보기를 멈춰 스레드가 남지 않게 한다."""
+    while not finished.is_set():
+        if cancel.wait(_CANCEL_POLL_SECONDS):
+            if process.poll() is None:
+                process.kill()
+            return
 
 
 def _stop(process: "subprocess.Popen[bytes]") -> None:

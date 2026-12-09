@@ -32,6 +32,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from rag_engine.app.backup_stems import free_stem, tail_of
 from rag_engine.domain.backups import (
     BackupFailureRecord,
     BackupFolderError,
@@ -39,10 +40,11 @@ from rag_engine.domain.backups import (
     BackupShape,
     BackupStem,
     BackupTrigger,
+    job_error_code,
     parse_backup_file_name,
 )
 from rag_engine.domain.entities import Job, JobStatus, JsonValue
-from rag_engine.domain.errors import JOB_ERROR_CODES, AttemptLostError, ErrorCode
+from rag_engine.domain.errors import AttemptLostError, ErrorCode
 from rag_engine.domain.ports import BackupFolder, JobOutcome, UnitOfWork
 
 
@@ -205,7 +207,7 @@ async def _stem_of(
         if parsed is None:
             raise _MalformedStem
         return parsed[0]
-    tail = await _tail_of(unit_of_work, options)
+    tail = await tail_of(unit_of_work, options)
     if tail is None:
         return None
     try:
@@ -214,7 +216,7 @@ async def _stem_of(
         # 예약의 이름이 줄기의 꼬리 꼴에 맞지 않는다. 지은 줄기가 없으니 닫는 쪽이 정하지 않은
         # 입력으로 보고 내부 오류로 닫는다.
         raise _MalformedStem from None
-    return await asyncio.to_thread(_free_stem, folder, built)
+    return await asyncio.to_thread(free_stem, folder, built)
 
 
 def _started_at(job: Job) -> datetime:
@@ -224,23 +226,6 @@ def _started_at(job: Job) -> datetime:
 
 class _MalformedStem(Exception):
     """작업의 옵션 칸에 적힌 줄기가 꼴에 맞지 않는다."""
-
-
-async def _tail_of(unit_of_work: UnitOfWork, options: BackupJobOptions) -> str | None:
-    if options.trigger is not BackupTrigger.SCHEDULE:
-        return options.trigger.value
-    if options.schedule_id is None:
-        return None
-    async with unit_of_work.begin() as transaction:
-        return await transaction.backup_schedules.name_of(options.schedule_id)
-
-
-def _free_stem(folder: BackupFolder, stem: BackupStem) -> BackupStem:
-    """같은 줄기의 파일이 세 꼴 가운데 어느 꼴로든 이미 있으면 시각을 1초씩 늦춰 빈 줄기를
-    잡는다."""
-    while folder.stem_taken(stem):
-        stem = stem.delayed(1)
-    return stem
 
 
 async def _write_options(unit_of_work: UnitOfWork, job: Job, options: BackupJobOptions) -> bool:
@@ -279,7 +264,9 @@ async def _settle_from_files(
     except BackupFolderError:
         existing = None
     if existing is not None:
-        return await _close_row(unit_of_work, job, now, _failed(stem, job, _error_code(existing)))
+        return await _close_row(
+            unit_of_work, job, now, _failed(stem, job, job_error_code(existing))
+        )
     return await _place_record(unit_of_work, folder, job, options, stem, now)
 
 
@@ -308,24 +295,13 @@ async def _place_record(
         unwritten = replace(options, record_unwritten=True).to_mapping()
         failed = _failed(stem, job, ErrorCode.INTERRUPTED)
         return await _close_row(unit_of_work, job, now, failed, options=unwritten)
-    code = ErrorCode.INTERRUPTED if placement.placed else _error_code(placement.code)
+    code = ErrorCode.INTERRUPTED if placement.placed else job_error_code(placement.code)
     return await _close_row(unit_of_work, job, now, _failed(stem, job, code))
 
 
 def _failed(stem: BackupStem | None, job: Job, code: ErrorCode) -> BackupClosing:
     name = None if stem is None else stem.backup_name
     return BackupClosing(ClosingKind.FAILED, name, job.id, code.value)
-
-
-def _error_code(code: str) -> ErrorCode:
-    """기록에 적힌 코드를 작업의 오류 코드로 읽는다. 모르는 코드이거나 작업의 오류 코드 칸에 들어갈
-    수 없는 값(사람이 둔 기록의 `document_not_found` 같은 것)이면 내부 오류다. 계약의 열거
-    밖의 값이 작업 응답으로 나가지 않게 한다."""
-    try:
-        known = ErrorCode(code)
-    except ValueError:
-        return ErrorCode.INTERNAL_ERROR
-    return known if known in JOB_ERROR_CODES else ErrorCode.INTERNAL_ERROR
 
 
 async def _close_row(
@@ -341,7 +317,7 @@ async def _close_row(
     if closing.code is None:
         outcome = JobOutcome(JobStatus.SUCCEEDED, None)
     else:
-        outcome = JobOutcome(JobStatus.FAILED, _error_code(closing.code))
+        outcome = JobOutcome(JobStatus.FAILED, job_error_code(closing.code))
     try:
         async with unit_of_work.begin() as transaction:
             await transaction.jobs.finish(job, outcome, now, options=options)

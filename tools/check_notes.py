@@ -318,8 +318,8 @@ def title_problems(title: str, changes: Sequence[Change]) -> list[str]:
     problems += [
         f"(가) 제목 접두에 느낌표가 없는데 마이그레이션 파일 `{path}` 를 더하거나 고치거나"
         " 지우거나 옮겼다. 마이그레이션은 운영자의 데이터베이스를 바꾸므로 제목 접두에 느낌표를"
-        f" 붙이고 `{UPGRADE}/` 에 업그레이드 원고를 싣는다(원고에는 업그레이드 전에 PostgreSQL"
-        " 볼륨을 백업하라고 적는다)."
+        f" 붙이고 `{UPGRADE}/` 에 업그레이드 원고를 싣는다(원고에는 업그레이드 전에 백업 명령"
+        " `rag-engine backup create` 를 돌리라고 적는다)."
         for path in migrations
     ]
     return problems

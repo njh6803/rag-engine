@@ -122,7 +122,7 @@ expect = "red"
 expect_output = ['''<ErrorCode.DOCUMENT_NOT_FOUND: 'document_not_found'> != <ErrorCode.INTERNAL_ERROR: 'internal_error'>''']
 
 [[mutation.edit]]
-file = "src/rag_engine/app/close_interrupted_backups.py"
+file = "src/rag_engine/domain/backups.py"
 old = '''    return known if known in JOB_ERROR_CODES else ErrorCode.INTERNAL_ERROR'''
 new = '''    return known'''
 

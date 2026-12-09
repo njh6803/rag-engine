@@ -101,11 +101,13 @@ expect_output = ["DID NOT RAISE DatabaseToolError"]
 file = "src/rag_engine/adapters/pg_tools.py"
 old = '''            exit_code = process.wait()
         finally:
+            finished.set()
             _stop(process)
         if exit_code != 0:
             raise DatabaseToolError("pg_dump", exit_code)'''
 new = '''            exit_code = process.wait()
         finally:
+            finished.set()
             _stop(process)'''
 
 [[mutation]]
