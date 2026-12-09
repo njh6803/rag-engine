@@ -19,8 +19,8 @@ from rag_engine.domain.errors import (
 )
 
 # 명세가 적은 작업 코드 열넷에 가져오는 원천의 일곱(source-sync 명세 "오류 코드")과 취소 하나(admin
-# 명세 "동기화 취소"), 백업의 실패 코드 여섯(backup-upgrade 명세 "백업 폴더에 두는 것")을 더한
-# 스물여덟.
+# 명세 "동기화 취소"), 백업의 실패 코드 여섯(backup-upgrade 명세 "백업 폴더에 두는 것")과 복원이
+# 닫는 코드 하나(`restore_cancelled`, 같은 명세 "복원이 데이터에 손대는 것")를 더한 스물아홉.
 # 명세의 문장에서 옮긴 것이라 코드와 따로 늘어나지 않는다.
 SPEC_JOB_CODES = {
     "parse_timeout",
@@ -51,6 +51,7 @@ SPEC_JOB_CODES = {
     "blob_copy_failed",
     "no_space",
     "write_failed",
+    "restore_cancelled",
 }
 
 # 관련성 판정기의 실패 코드 둘(ADR 0019, search-eval 12). 작업 행이나 응답에는 나가지 않는다.
@@ -110,7 +111,7 @@ SPEC_TOOL_CODES = {
 }
 
 
-def test_작업_코드_스물여덟이_모두_정의되어_있다() -> None:
+def test_작업_코드_스물아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 

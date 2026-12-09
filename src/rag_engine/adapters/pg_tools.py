@@ -31,6 +31,8 @@ from rag_engine.domain.errors import ConfigurationError, DatabaseToolError
 from rag_engine.domain.ports import ToolStderr
 
 _CHUNK_BYTES: Final = 1 << 20
+# 되돌리기가 `psql`의 표준 출력에서 남기는 바이트 수의 상한. 끝쪽만 남긴다.
+_OUTPUT_LIMIT: Final = 1 << 20
 # 덤프를 읽는 동안 취소 알림이 섰는지 지켜보는 스레드가 덤프가 끝났는지 다시 보는 간격(초).
 _CANCEL_POLL_SECONDS: Final = 0.2
 # 복원이 표를 지우려고 잠금을 기다리는 한도. 설정으로 열지 않는 상수다("복원").
@@ -108,12 +110,13 @@ class PgTools:
         *,
         after_dump_sql: str | None = None,
         stderr: ToolStderr = ToolStderr.DISCARD,
-    ) -> None:
+    ) -> bytes:
         psql = self._start(
             "psql",
             ["-X", "-q", "--single-transaction", "-v", "ON_ERROR_STOP=1", *self._connection],
             stderr,
             stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
         )
         try:
             unpacker = self._start(
@@ -127,8 +130,10 @@ class PgTools:
             _stop(psql)
             raise
         feeder = _Feeder(unpacker, dump)
+        collector = _OutputCollector(psql)
         unpacker_stopped_by_us = False
         try:
+            collector.start()
             feeder.start()
             unpacker_stopped_by_us = _relay(unpacker, psql)
             unpacker_code = unpacker.wait()
@@ -143,7 +148,12 @@ class PgTools:
             psql_code = psql.wait()
         finally:
             _stop(unpacker)
-            _stop(psql)
+            # 출력을 읽는 스레드가 아직 읽고 있을 수 있어 그 스레드가 끝난 뒤에 표준 출력을 닫는다.
+            # 읽는 중에 닫으면 다른 곳이 재사용한 파일 번호를 읽을 수 있다.
+            _stop_keeping_stdout(psql)
+            if collector.ident is not None:
+                collector.join()
+            _close(psql.stdout)
             if feeder.ident is not None:
                 feeder.join()
         feeder.raise_if_failed()
@@ -151,6 +161,7 @@ class PgTools:
             raise DatabaseToolError("pg_restore", unpacker_code)
         if psql_code != 0:
             raise DatabaseToolError("psql", psql_code)
+        return collector.output()
 
     def _start(
         self,
@@ -330,11 +341,43 @@ def _kill_when_cancelled(
 
 
 def _stop(process: "subprocess.Popen[bytes]") -> None:
+    _stop_keeping_stdout(process)
+    _close(process.stdout)
+
+
+def _stop_keeping_stdout(process: "subprocess.Popen[bytes]") -> None:
+    """프로세스를 끝내고 표준 입력만 닫는다. 표준 출력은 부르는 쪽이 읽는 스레드가 끝난 뒤
+    닫는다."""
     if process.poll() is None:
         process.kill()
     process.wait()
-    for stream in (process.stdin, process.stdout):
-        _close(stream)
+    _close(process.stdin)
+
+
+class _OutputCollector(threading.Thread):
+    """`psql`의 표준 출력을 끝까지 비우고 끝쪽 `_OUTPUT_LIMIT` 바이트만 남기는 스레드. 덤프의 SQL이
+    내는 군더더기가 파이프를 채워 `psql`이 막히는 일을 막는다. 손댄 이름은 맨 끝에 찍히므로 끝쪽을
+    남긴다."""
+
+    def __init__(self, process: "subprocess.Popen[bytes]") -> None:
+        super().__init__(daemon=True)
+        self._stream = process.stdout
+        self._kept = bytearray()
+
+    def run(self) -> None:
+        if self._stream is None:
+            return
+        try:
+            while chunk := _read_available(self._stream):
+                self._kept += chunk
+                if len(self._kept) > 2 * _OUTPUT_LIMIT:
+                    del self._kept[:-_OUTPUT_LIMIT]
+        except (OSError, ValueError):
+            # 도구가 죽으며 파이프가 끊긴 경우다. 읽은 만큼만 남기고 종료 코드가 실패를 알린다.
+            pass
+
+    def output(self) -> bytes:
+        return bytes(self._kept[-_OUTPUT_LIMIT:])
 
 
 class _Feeder(threading.Thread):

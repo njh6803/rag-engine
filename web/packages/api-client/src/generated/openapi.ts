@@ -1358,6 +1358,7 @@ export interface components {
       | "blob_copy_failed"
       | "no_space"
       | "write_failed"
+      | "restore_cancelled"
       | "backup_not_found"
       | "backup_in_progress"
       | "judge_unavailable"

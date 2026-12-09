@@ -1,0 +1,91 @@
+# 티켓 07(backup restore 명령)의 명령 시험이 무엇을 재는지 변이로 본다. 명령 시험은 한 건에 수 초가
+# 걸려 `-k`로 좁힌다. 돌릴 때: RAG_TEST_DATABASE_URL을 두고
+# `PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_restore_mutations.toml`
+
+[[mutation]]
+name = "다른 접속이 있어도 복원한다"
+tests = ["tests/test_backup_restore_command.py", "-k", "다른_접속이_있으면"]
+expect = "red"
+expect_output = ['''At index 0 diff: 0 != 1''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/restore_backup.py"
+old = '''    if others > 0:'''
+new = '''    if False:'''
+
+[[mutation]]
+name = "터미널이 아니고 yes도 없어도 묻지 않고 복원한다"
+tests = ["tests/test_backup_restore_command.py", "-k", "터미널이_아닌데"]
+expect = "red"
+expect_output = ['''reading from stdin while output is captured''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/restore_command.py"
+old = '''    if not stdin_is_terminal:'''
+new = '''    if False:'''
+
+[[mutation]]
+name = "복원 전 원본을 비우지 않는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "진짜_백업으로_되돌리면"]
+expect = "red"
+expect_output = ['''Left contains 1 more item''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/restore_backup.py"
+old = '''        deps.blobs.clear()'''
+new = '''        pass'''
+
+[[mutation]]
+name = "손대기 문장을 같은 트랜잭션에 넣지 않는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "일정_있는"]
+expect = "red"
+expect_output = ['''원천을 읽지 못했습니다. 원천의 목록을 보고''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/restore_backup.py"
+old = '''            after_dump_sql=deps.touch.sql(plan.header.job_id),'''
+new = '''            after_dump_sql=None,'''
+
+[[mutation]]
+name = "확인할 것을 표준 출력이 아니라 표준 오류로 찍는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "일정_있는"]
+expect = "red"
+expect_output = ['''원천: docs.' in ''''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/restore_command.py"
+old = '''    print("\n".join(checklist_lines(touched)), flush=True)'''
+new = '''    print("\n".join(checklist_lines(touched)), file=sys.stderr, flush=True)'''
+
+[[mutation]]
+name = "백업 폴더를 쓸 수 있는지 뜰 때 보지 않는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "백업_폴더가_없으면"]
+expect = "red"
+expect_output = ['''찾지 못했습니다. 백업 폴더 바로 아래의 보통 파일만 받습니다''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(
+            restore_backup_command('''
+new = '''        return run_in_selector_loop(
+            restore_backup_command('''
+
+[[mutation]]
+name = "데이터베이스 단계가 실패해도 실패 로그를 남기지 않는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "터미널에만_보이고_로그에는"]
+expect = "red"
+expect_output = ['''실패 로그의 단계 목록: []''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/restore_command.py"
+old = '''        log_event(_LOGGER, "restore_failed", level=logging.ERROR, backup=backup, stage="database")
+'''
+new = ''''''
