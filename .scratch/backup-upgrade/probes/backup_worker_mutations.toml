@@ -1,0 +1,140 @@
+# 티켓 09(작업자가 백업 작업을 꺼내 만든다)의 작업자 시험이 무엇을 재는지 변이로 본다. 시험은 한 건에
+# 수 초가 걸려 `-k`로 좁힌다. 돌릴 때: RAG_TEST_DATABASE_URL을 두고
+# `PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_worker_mutations.toml`
+
+[[mutation]]
+name = "백업 종류를 먼저 꺼내는 묶음에서 뺀다"
+tests = ["tests/app/test_backup_worker.py", "-k", "꼬리가_now이고"]
+expect = "red"
+expect_output = ['''assert None is not None''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/entities.py"
+old = '''        JobKind.CLEANUP,
+        JobKind.BACKUP,
+    }'''
+new = '''        JobKind.CLEANUP,
+    }'''
+
+[[mutation]]
+name = "작업자가 멈춤 표지를 백업에 넘기지 않는다"
+tests = ["tests/app/test_backup_worker.py", "-k", "멈추라는_신호"]
+expect = "red"
+expect_output = ['''TimeoutError''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/service.py"
+old = '''await process_job(deps, job, lease_seconds=config.lease_seconds, stop=stop)'''
+new = '''await process_job(deps, job, lease_seconds=config.lease_seconds)'''
+
+[[mutation]]
+name = "작업을 잃은 백업을 성공으로 알린다"
+tests = ["tests/app/test_backup_worker.py", "-k", "닫는_쪽이_작업을_가져가면"]
+expect = "red"
+expect_output = ['''['succeeded'] == ['lost']''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/backup_job.py"
+old = '''    if result.end is BackupEnd.LOST:
+        return None
+'''
+new = '''    if result.end is BackupEnd.LOST:
+        return JobOutcome(JobStatus.SUCCEEDED, None)
+'''
+
+[[mutation]]
+name = "데이터베이스에 닿지 못한 백업을 일반 오류로 본다"
+tests = ["tests/app/test_backup_worker.py", "-k", "시작하지_못한"]
+expect = "red"
+expect_output = ["'job_crashed'"]
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/processing.py"
+old = '''    except TransientFailure as failure:
+        log_event(
+            logger,
+            "backup_job_abandoned",'''
+new = '''    except KeyError as failure:
+        log_event(
+            logger,
+            "backup_job_abandoned",'''
+
+[[mutation]]
+name = "백업의 시작을 로그에 남기지 않는다"
+tests = ["tests/app/test_backup_worker.py", "-k", "시작과_끝을"]
+expect = "red"
+expect_output = ['''KeyError: 'backup_started''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/backup_job.py"
+old = '''started=_start_logger(job))'''
+new = '''started=None)'''
+
+[[mutation]]
+name = "기한 늘리기가 사실상 멈춘다"
+tests = ["tests/app/test_backup_worker.py", "-k", "기한보다_오래"]
+expect = "red"
+expect_output = ['''JobKind.BACKUP''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''_EXTEND_DIVISOR: Final = 3'''
+new = '''_EXTEND_DIVISOR: Final = 0.001'''
+
+[[mutation]]
+name = "작업자가 백업을 만들 수단을 받지 못한다"
+tests = ["tests/app/test_worker_assembly.py", "-k", "지금_백업"]
+expect = "red"
+expect_output = ['''이 작업자는 백업 작업을 만들 수단을 받지 못했다''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/assembly.py"
+old = '''        backup=_backup_deps(settings, engine),'''
+new = '''        backup=None,'''
+
+[[mutation]]
+name = "작업자가 도구의 표준 오류를 터미널로 낸다"
+tests = ["tests/app/test_worker_assembly.py", "-k", "지금_백업"]
+expect = "red"
+expect_output = ['''is contained here''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/assembly.py"
+old = '''        tool_stderr=ToolStderr.DISCARD,'''
+new = '''        tool_stderr=ToolStderr.TERMINAL,'''
+
+[[mutation]]
+name = "백업 작업을 넣는 문장이 이미 있는 작업을 덮어쓴다"
+tests = ["tests/server/test_admin_backups.py", "-k", "대기_중인_백업_작업이_있으면"]
+expect = "red"
+expect_output = ['''두 번째 요청의 상태 500''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''                kind=JobKind.BACKUP.value,
+                options=dict(options),
+                status=JobStatus.QUEUED.value,
+                run_after=now,
+                request_id=request_id,
+                created_at=now,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[tables.jobs.c.source_id, tables.jobs.c.kind],
+                index_where=_SOURCE_JOB_ACTIVE,
+            )'''
+new = '''                kind=JobKind.BACKUP.value,
+                options=dict(options),
+                status=JobStatus.QUEUED.value,
+                run_after=now,
+                request_id=request_id,
+                created_at=now,
+            )'''

@@ -5,7 +5,8 @@
 종료 신호를 기다린다. 알림을 놓치지 않으려고 깨움을 순번으로 센다. 슬롯이 꺼내기를 시작하기 전의
 순번을 기억해 두고, 꺼낼 작업이 없었는데 그사이 순번이 바뀌었으면 기다리지 않고 바로 다시 꺼낸다.
 
-종료 신호(`stop`)를 받으면 새 작업을 꺼내지 않고, 진행 중인 작업은 끝낸 뒤 나간다. 데이터베이스에
+종료 신호(`stop`)를 받으면 새 작업을 꺼내지 않고, 진행 중인 작업은 끝낸 뒤 나간다(백업 작업은
+기다리지 않고 그 자리에서 멈춰 `interrupted`로 닫는다). 데이터베이스에
 잠시 닿지 못해 꺼내기나 처리가 일시 실패로 끝나면(`TransientFailure`) 로그를 남기고 다음 반복으로
 넘어간다. 처리 중이던 작업은 작업 담당 기록의 기한이 끝난 뒤 다른 작업자(또는 이 작업자)가 가져간다.
 """
@@ -154,7 +155,7 @@ async def _slot(
                     config.worker_id, deps.now(), config.lease_seconds
                 )
             if job is not None:
-                await process_job(deps, job, lease_seconds=config.lease_seconds)
+                await process_job(deps, job, lease_seconds=config.lease_seconds, stop=stop)
                 continue
         except TransientFailure as failure:
             log_event(

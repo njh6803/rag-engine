@@ -33,8 +33,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rag_engine.adapters.backup_closing import close_and_log
 from rag_engine.adapters.backup_folder import LocalBackupFolder
+from rag_engine.adapters.backup_log import log_result, log_started
 from rag_engine.adapters.blob_store import LocalBlobSource
-from rag_engine.adapters.log_format import configure_logging, log_event
+from rag_engine.adapters.log_format import configure_logging
 from rag_engine.adapters.pg_tools import PgTools
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import head_revision
@@ -151,12 +152,7 @@ async def _run(settings: Settings, engine: AsyncEngine, head: str, stop: asyncio
     if isinstance(taken, int):
         return taken
     note(f"백업을 만드는 중입니다: {taken.options.stem}.backup")
-    log_event(
-        _LOGGER,
-        "backup_started",
-        backup=f"{taken.options.stem}.backup",
-        job_id=str(taken.job.id),
-    )
+    log_started(_LOGGER, name=f"{taken.options.stem}.backup", job_id=str(taken.job.id))
     started = time.monotonic()
     result = await create_backup(deps, taken.job, taken.options, stop=stop)
     return _report(result, taken, (time.monotonic() - started) * 1000)
@@ -164,41 +160,13 @@ async def _run(settings: Settings, engine: AsyncEngine, head: str, stop: asyncio
 
 def _report(result: BackupResult, taken: _Taken, duration_ms: float) -> int:
     """결과를 알리고 종료 코드를 낸다. 성공만 표준 출력에 이름을 찍는다."""
-    job_id = str(taken.job.id)
+    log_result(_LOGGER, result, job_id=str(taken.job.id), duration_ms=duration_ms)
     if result.end is BackupEnd.SUCCEEDED and result.name is not None:
-        log_event(
-            _LOGGER,
-            "backup_finished",
-            duration_ms=duration_ms,
-            backup=result.name,
-            job_id=job_id,
-            size_bytes=result.size_bytes,
-        )
         print(result.name, flush=True)
         return EXIT_OK
     if result.end is BackupEnd.FAILED and result.code is not None:
-        log_event(
-            _LOGGER,
-            "backup_failed",
-            level=logging.ERROR,
-            duration_ms=duration_ms,
-            backup=result.name,
-            job_id=job_id,
-            error_code=result.code,
-            tool=result.tool,
-            tool_exit_code=result.tool_exit_code,
-        )
         note(f"백업을 만들지 못했습니다: {_reason(result.code)} ({result.code})")
         return EXIT_FAILED
-    log_event(
-        _LOGGER,
-        "backup_withdrawn",
-        level=logging.WARNING,
-        duration_ms=duration_ms,
-        backup=result.name,
-        job_id=job_id,
-        outcome=result.end.value,
-    )
     note("다른 쪽이 이 백업 작업을 이어받아 이 명령은 파일을 남기지 않고 물러납니다")
     return EXIT_FAILED
 

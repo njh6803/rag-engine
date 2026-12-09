@@ -1,12 +1,17 @@
-"""백업의 관리 API(backup-upgrade 명세 "관리 API", "권한", 스토리 19~23, 36, 37). 모두 시스템
-관리자의 쿠키 요청만 지난다(`manage_backups`. 토큰 요청은 403이다). 경로의 `v1`이 버전이다(원칙
-VII).
+"""백업의 관리 API(backup-upgrade 명세 "관리 API", "권한", 스토리 16, 17, 19~23, 36, 37). 모두
+시스템 관리자의 쿠키 요청만 지난다(`manage_backups`. 토큰 요청은 403이다). 경로의 `v1`이
+버전이다(원칙 VII).
 
 `GET /backups`는 백업 폴더의 세 꼴(다 된 백업, 만드는 중인 파일, 실패 기록)과 파일이 아직 없는 백업
 작업을 최근 것부터 한 목록으로 낸다. 빈 값은 JSON의 `null`이고 칸은 응답에 늘 있다. `limit`과
 `after`(마지막으로 본 줄의 이름)로 쪽을 나눈다. 파일이 아직 없는 작업의 줄은 `after` 없이 청한 첫
 쪽 맨 앞에만 들고 `limit`에 세지 않는다. 답하기 전에 기한이 지난 도는 백업 작업을 닫고 남은
 `.partial`을 치우는데, 그 일이 실패해도 목록 요청은 실패하지 않는다.
+
+`POST /backups`('지금 백업')는 대기 중인 백업 작업을 넣고 202와 작업의 ID를 낸다. 만드는 일은
+작업자가 그 작업을 꺼내 한다. 넣기 전에 기한이 지난 도는 백업 작업을 닫고 남은 `.partial`을 치우는데
+그 일이 실패해도 요청은 실패하지 않는다. 대기 중이거나 도는 백업 작업이 있으면 409
+`backup_in_progress`다.
 
 `DELETE /backups/{name}`은 다 된 백업이나 실패 기록을 지우고 204를 낸다. 같은 이름의 다 된 백업과
 실패 기록이 함께 있으면 둘 다 지운다. 이름이 다 된 백업의 꼴(`pattern`)에 맞지 않으면 파일 시스템에
@@ -18,8 +23,9 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -27,6 +33,7 @@ from rag_engine.adapters.backup_closing import close_and_log
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.delete_backup import delete_backup
 from rag_engine.app.list_backups import BackupListing, BackupRow, BackupStatus, list_backups
+from rag_engine.app.request_backup import request_backup_now
 from rag_engine.domain.backups import (
     BACKUP_NAME_PATTERN,
     BackupStem,
@@ -39,6 +46,7 @@ from rag_engine.domain.ports import BackupFolder, UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, Limit
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.problems import ProblemDetails
+from rag_engine.server.request_context import request_id_of
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +65,12 @@ type BackupNamePath = Annotated[
     ),
 ]
 
+_CREATE_PROBLEMS: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": ProblemDetails,
+        "description": "대기 중이거나 도는 백업이 이미 있다(`backup_in_progress`)",
+    },
+}
 _DELETE_PROBLEMS: dict[int | str, dict[str, object]] = {
     404: {
         "model": ProblemDetails,
@@ -67,6 +81,14 @@ _DELETE_PROBLEMS: dict[int | str, dict[str, object]] = {
         "description": "만드는 중인 백업이다(`backup_in_progress`)",
     },
 }
+
+
+class BackupRequestedResponse(BaseModel):
+    """'지금 백업' 요청의 응답(202). 백업은 뒤에서 작업자가 만든다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    job_id: UUID = Field(description="대기열에 넣은 백업 작업의 식별자")
 
 
 class BackupFailureResponse(BaseModel):
@@ -161,6 +183,22 @@ def build_admin_backup_router(
         after_stem = None if after is None else _stem_of(after, ("query", "after"))
         listing = await list_backups(unit_of_work, folder, limit=limit, after=after_stem)
         return BackupListResponse.of(listing, timezone)
+
+    @router.post(
+        "/backups",
+        status_code=202,
+        responses=_CREATE_PROBLEMS,
+        operation_id="create_backup",
+    )
+    async def create(request: Request) -> BackupRequestedResponse:
+        """백업 작업을 대기열에 넣는다. 만드는 일은 작업자가 한다. 넣기 전에 기한이 지난 도는 백업
+        작업을 닫고 남은 `.partial`을 치우되, 그 일이 실패해도 요청은 실패하지 않는다."""
+        now = clock()
+        await close_and_log(logger, unit_of_work, backup_closing, now)
+        job = await request_backup_now(
+            unit_of_work, request_id=request_id_of(request.scope), now=now
+        )
+        return BackupRequestedResponse(job_id=job.id)
 
     @router.delete(
         "/backups/{name}",

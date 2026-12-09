@@ -749,6 +749,16 @@ class JobQueue(Protocol):
         `Job`이나 `None`을 돌려준다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다)."""
         ...
 
+    async def enqueue_backup(
+        self, options: Mapping[str, JsonValue], request_id: UUID, now: datetime
+    ) -> Job | None:
+        """대기 중(`queued`)인 `backup` 작업 행을 넣는다('지금 백업'이 넣는 행이고 작업자가 꺼내
+        만든다). 줄기는 적지 않는다(작업자가 꺼낸 뒤 적는다). 대기 중이거나 도는 `backup` 작업이
+        이미 있으면 아무것도 넣지 않고 `None`을 낸다. 있는지 보는 일과 넣는 일이 한 문장(`INSERT …
+        ON CONFLICT DO NOTHING`)이어야 하므로 조회와 변경을 나누지 않고 `Job`이나 `None`을
+        돌려준다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다). 넣으면 작업자를 깨운다."""
+        ...
+
     async def claim_queued_backup(
         self,
         job: Job,

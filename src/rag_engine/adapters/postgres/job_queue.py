@@ -564,6 +564,32 @@ class PostgresJobQueue:
         row = (await self._connection.execute(statement)).mappings().one_or_none()
         return None if row is None else _job(row)
 
+    async def enqueue_backup(
+        self, options: Mapping[str, JsonValue], request_id: UUID, now: datetime
+    ) -> Job | None:
+        statement = (
+            insert(tables.jobs)
+            .values(
+                id=new_id(),
+                kind=JobKind.BACKUP.value,
+                options=dict(options),
+                status=JobStatus.QUEUED.value,
+                run_after=now,
+                request_id=request_id,
+                created_at=now,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[tables.jobs.c.source_id, tables.jobs.c.kind],
+                index_where=_SOURCE_JOB_ACTIVE,
+            )
+            .returning(tables.jobs)
+        )
+        row = (await self._connection.execute(statement)).mappings().one_or_none()
+        if row is None:
+            return None
+        await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
+        return _job(row)
+
     async def claim_queued_backup(
         self,
         job: Job,

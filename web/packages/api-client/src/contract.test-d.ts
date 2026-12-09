@@ -21,6 +21,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "set_account_active"
   | "unlock_account"
   | "list_backups"
+  | "create_backup"
   | "delete_backup"
   | "list_backup_schedules"
   | "create_backup_schedule"
