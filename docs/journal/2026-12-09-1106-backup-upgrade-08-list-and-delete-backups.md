@@ -108,3 +108,15 @@
 | [Minor] `web/apps/admin/api/failure/messages.ts`의 `backup_in_progress` 화면 글이 지우기 전용이다('지금 백업'의 409도 같은 코드) | 남긴다. 지금은 `POST /backups`가 없어 문제가 없고, 티켓 13이 '지금 백업'의 409에 자기 글("이미 …")을 알리도록 정했다(티켓 13의 해당 줄). 받는 쪽에 이미 적혀 있다. |
 
 받는 본 세션에게: 일지를 쓰는 세션이면 이 보고를 받은 이 턴에 일지로 옮긴다. 고친 것과 남긴 것은 지적마다 판정한 턴에 옮긴다(code-review 6단계 끝).
+
+## PR 봇 첫 회차(PR #170)
+
+claude-review와 CodeRabbit이 첫 회차를 냈다(Critical·Major 없음, Minor 셋). CI는 처음에 `web`의 `DocumentPage.test.tsx`(사실 칸에 형식·크기·지식베이스를 보이는 시험, 이 PR이 건드리지 않은 화면)가 `default` 글을 찾지 못해 한 번 빨갰고, 실패한 잡만 다시 돌리니 초록이었다. 이 PR의 변경이 닿지 않는 시험이고 로컬 전체 웹 시험(1454개)과 `dev`의 CI가 초록이라 흔들린 시험으로 본다. 회고 후보로 사건 하나를 센다.
+
+| 지적 | 판정 |
+|---|---|
+| claude-review Minor: `_delete`가 `BACKUP_NOT_FOUND`가 아닌 코드를 모두 "만드는 중" 글로 낸다 | 고쳤다. `BACKUP_IN_PROGRESS`를 명시해 가르고 나머지는 다시 던진다. |
+| claude-review Minor: `_list`가 `unit_of_work`를 받자마자 `del`로 버린다 | 고쳤다. `_list`는 폴더만 받고, 작업 행을 읽지 않는 이유는 `list_backups_command` 안의 래퍼에 적었다. |
+| CodeRabbit Minor: 파일을 훑은 뒤 같은 작업의 줄기를 다시 확인하라(`list_backups.py:103-105`) | 남긴다. 작업을 파일보다 먼저 읽는 순서는 일부러 정했다(거꾸로 하면 그 사이에 끝난 작업의 파일을 놓친다, 모듈 독스트링). 다시 읽으면 막으려는 중복 한 줄은 작업이 줄기를 적은 직후 `.partial`을 만들기까지의 짧은 틈에 한 번 나올 수 있는 모양이고, 다음에 목록을 읽으면 사라진다. 화면은 목록을 다시 읽는다. |
+
+다시 돌린 명령: `uv run ruff format .`(변경 없음), `uv run ruff check .`, `uv run pyright`(0 오류), 명령 시험 30개 통과. 전체 검사는 커밋의 pre-commit이 돈다.

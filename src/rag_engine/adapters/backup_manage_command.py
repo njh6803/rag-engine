@@ -88,7 +88,12 @@ def line_of(entry: BackupEntry) -> str:
 
 async def list_backups_command(settings: Settings) -> int:
     """`backup list`를 돌려 종료 코드를 낸다. 백업 폴더를 쓸 수 있는지는 부르는 쪽이 이미 봤다."""
-    return await _run(settings, _list)
+
+    async def run(_unit_of_work: UnitOfWork, folder: LocalBackupFolder) -> int:
+        # 파일이 아직 없는 작업의 줄은 찍지 않으므로 작업 행은 읽지 않는다.
+        return await _list(folder)
+
+    return await _run(settings, run)
 
 
 async def delete_backup_command(settings: Settings, name: str) -> int:
@@ -142,8 +147,7 @@ async def _prepared(
     return await action(unit_of_work, folder)
 
 
-async def _list(unit_of_work: UnitOfWork, folder: LocalBackupFolder) -> int:
-    del unit_of_work  # 파일이 아직 없는 작업의 줄은 찍지 않으므로 작업 행은 읽지 않는다.
+async def _list(folder: LocalBackupFolder) -> int:
     try:
         entries = await asyncio.to_thread(folder.scan)
     except BackupFolderError:
@@ -158,7 +162,12 @@ async def _delete(unit_of_work: UnitOfWork, folder: LocalBackupFolder, stem: Bac
     try:
         await delete_backup(unit_of_work, folder, stem)
     except RequestError as error:
-        note(_NOT_FOUND if error.code is ErrorCode.BACKUP_NOT_FOUND else _IN_PROGRESS)
+        if error.code is ErrorCode.BACKUP_NOT_FOUND:
+            note(_NOT_FOUND)
+        elif error.code is ErrorCode.BACKUP_IN_PROGRESS:
+            note(_IN_PROGRESS)
+        else:
+            raise
         return EXIT_FAILED
     except BackupFolderError:
         note(_FOLDER_FAILED)
