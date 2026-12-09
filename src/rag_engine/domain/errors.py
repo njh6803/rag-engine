@@ -118,6 +118,10 @@ class ErrorCode(StrEnum):
     # `backup_in_progress`(409)다. `backup_in_progress`는 '지금 백업'을 거절하는 코드이기도 하다.
     BACKUP_NOT_FOUND = "backup_not_found"
     BACKUP_IN_PROGRESS = "backup_in_progress"
+    # 백업 예약을 다루는 관리 API의 HTTP 코드 둘(같은 명세 절). 없는 예약이면
+    # `backup_schedule_not_found`(404), 예약의 이름이 겹치면 `backup_schedule_name_taken`(409)이다.
+    BACKUP_SCHEDULE_NOT_FOUND = "backup_schedule_not_found"
+    BACKUP_SCHEDULE_NAME_TAKEN = "backup_schedule_name_taken"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -209,10 +213,10 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 마흔. `source_unreadable`은 작업 코드이기도 한데
+# Problem Details 의 `code`로 낼 수 있는 값 마흔둘. `source_unreadable`은 작업 코드이기도 한데
 # 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
-# 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 끝의 둘은 백업을 다루는
-# 요청의 코드다.
+# 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 끝의 넷은 백업과 백업
+# 예약을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -255,6 +259,8 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.LINK_UNUSABLE,
         ErrorCode.BACKUP_NOT_FOUND,
         ErrorCode.BACKUP_IN_PROGRESS,
+        ErrorCode.BACKUP_SCHEDULE_NOT_FOUND,
+        ErrorCode.BACKUP_SCHEDULE_NAME_TAKEN,
     }
 )
 
@@ -293,6 +299,12 @@ class InvalidScheduleError(ValueError):
     `ScheduleCalculator`가 올린다. 메시지는 이 저장소가 쓴 글만 담고 라이브러리의 예외 글은 옮기지
     않는다(응답에 옮기지 않는다. source-sync 명세 "일정과 일정 확인"). 오류 코드를 드는
     `RagEngineError` 밖에 둔다. 응답으로 바꾸는 일은 일정을 받는 쪽이 한다."""
+
+
+class BackupScheduleNameTakenError(Exception):
+    """같은 이름의 백업 예약이 이미 있다. `BackupScheduleStore.add`가 유일 제약의 위반을 이 예외로
+    바꿔 올린다. 응답으로 바꾸는 일은 예약을 만드는 유스케이스가 한다. 오류 코드를 드는
+    `RagEngineError` 밖에 둔다."""
 
 
 class DocumentAlreadyExistsError(Exception):

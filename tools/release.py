@@ -48,8 +48,17 @@
 `deploy/standalone/` 경로는 담지 않는다). 같은 입력이면 바이트가 같다(시각·소유자·gzip 이름을
 고정한다).
 
+다음 번호를 정할 때(제품 변경이 있어 릴리스할 때) 이미 낸 정식 릴리스마다 업그레이드 견본 폴더
+`tests/upgrade/samples/<번호>/`가 있는지 본다. 하나라도 없으면 빠진 번호를 모두 적고 멈춘다. 견본은
+정식 릴리스를 낸 뒤 그 릴리스의 이미지로 만들어 더하는 것이라(backup-upgrade 명세 "Testing
+Decisions") 더하지 않고 다음 릴리스로 가면 옛 릴리스가 만든 데이터를 읽는지 보는 시험이 그 릴리스를
+건너뛴다. 견본을 요구하기 시작하는 첫 정식 릴리스(`SAMPLES_REQUIRED_FROM`)보다 앞선 정식 태그와
+출시 후보 태그는 보지 않는다. 폴더가 있는지만 보고, 안에 든 파일은 저장소 상태 시험이 본다.
+
 못 보는 것:
 
+- 견본 폴더는 작업 트리의 것을 읽는다(릴리스 설정 파일과 같다). 릴리스하는 커밋을 체크아웃한
+  CI 에서는 그 커밋의 것이다. 폴더 이름만 보고 안의 파일은 보지 않는다.
 - 버전 태그는 이 저장소의 로컬 `git tag` 만 본다. 원격에만 있는 태그는 CI 가 `git fetch --tags` 로
   가져온 뒤에야 보인다. 얕은 체크아웃은 이력이 모자라 번호도 노트도 짓지 않고 실패한다(전체 이력과
   태그를 받아야 한다). 명세의 "계산한 태그가 이미 있다" 규칙은 로컬 태그로는 닿을 길이 없다. 가장
@@ -98,6 +107,7 @@ PRODUCT_PATHS = ("src", "pyproject.toml", "uv.lock", "deploy", "web")
 CONFIG_PATH = "deploy/release.toml"
 CONFIG_KEY = "candidate_for"
 NOTES_ROOT = "docs/release-notes"
+SAMPLES_ROOT = "tests/upgrade/samples"
 FEATURES = f"{NOTES_ROOT}/features"
 UPGRADE = f"{NOTES_ROOT}/upgrade"
 INTRO = f"{NOTES_ROOT}/intro"
@@ -149,6 +159,11 @@ class Version:
     def __str__(self) -> str:
         core = f"{self.major}.{self.minor}.{self.patch}"
         return core if self.candidate is None else f"{core}-rc.{self.candidate}"
+
+
+# 업그레이드 견본을 요구하기 시작하는 첫 정식 릴리스. 이보다 앞선 정식 태그는 견본을 보지
+# 않는다.
+SAMPLES_REQUIRED_FROM = Version(0, 1, 0)
 
 
 @dataclass(frozen=True)
@@ -412,6 +427,23 @@ def ensure_untaken(tag: str, tags: Sequence[str]) -> None:
         raise ReleaseError(f"계산한 태그 {tag} 가 이미 있다")
 
 
+def ensure_samples(repo: Path, versions: Mapping[str, Version]) -> None:
+    """이미 낸 정식 릴리스마다 업그레이드 견본 폴더가 있는지 본다. 없으면 빠진 번호를 모두 적고
+    실패한다. 견본을 요구하기 시작하는 첫 정식 릴리스(`SAMPLES_REQUIRED_FROM`)보다 앞선 태그와
+    출시 후보는 보지 않는다."""
+    needed = sorted(
+        (v for v in versions.values() if v.final and v.key >= SAMPLES_REQUIRED_FROM.key),
+        key=lambda version: version.key,
+    )
+    absent = [version for version in needed if not (repo / SAMPLES_ROOT / str(version)).is_dir()]
+    if absent:
+        names = ", ".join(f"{SAMPLES_ROOT}/{version}" for version in absent)
+        raise ReleaseError(
+            f"이미 낸 정식 릴리스의 업그레이드 견본 폴더가 없다: {names}. 그 릴리스의 이미지로 "
+            "견본을 만들어 먼저 더한다(docs/constitution/operations.md 의 릴리스 절차)"
+        )
+
+
 def _next_number(
     versions: Mapping[str, Version],
     previous: str | None,
@@ -466,6 +498,7 @@ def plan_release(repo: Path, head: str = "HEAD") -> Plan:
     commits = product_commits(repo, previous, head)
     if not commits:
         return Plan(release=False, number=None, previous_tag=previous, commits=())
+    ensure_samples(repo, versions)
     number = _next_number(versions, previous, candidate, commits)
     ensure_untaken(number.tag, tags)
     return Plan(release=True, number=str(number), previous_tag=previous, commits=tuple(commits))

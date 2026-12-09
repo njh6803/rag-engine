@@ -27,6 +27,7 @@ from typing import Protocol
 from uuid import UUID
 
 from rag_engine.domain.backup_restore import BlobUsage, DatabaseState, RestoreTouched
+from rag_engine.domain.backup_schedules import BackupSchedule
 from rag_engine.domain.backups import (
     BackupEntry,
     BackupFailureDetail,
@@ -728,6 +729,12 @@ class JobQueue(Protocol):
         없으면 `None`이다(명세 "한 번에 하나와 끊긴 백업")."""
         ...
 
+    async def list_unrecorded_backup_failures(self, schedule_ids: Sequence[UUID]) -> list[Job]:
+        """실패 기록을 쓰지 못한 채 실패로 닫힌 `backup` 작업 가운데 그 예약들이 시킨 것을 낸다.
+        옵션 칸에 기록을 쓰지 못했다는 표시가 있고 예약의 ID가 `schedule_ids`에 드는 작업이다(명세
+        "백업 경고")."""
+        ...
+
     async def start_backup_job(
         self,
         options: Mapping[str, JsonValue],
@@ -1154,8 +1161,7 @@ class OperatorStore(Protocol):
 
 
 class BackupScheduleStore(Protocol):
-    """백업 예약의 표(`backup_schedules`). 끊긴 백업을 닫는 쪽이 읽는 몫만 있다. 예약을 만들고
-    고치고 지우는 몫은 백업 예약을 다루는 티켓이 더한다."""
+    """백업 예약의 표(`backup_schedules`)."""
 
     async def name_of(self, schedule_id: UUID) -> str | None:
         """그 예약의 이름. 지워진 예약이면 `None`이다."""
@@ -1164,6 +1170,28 @@ class BackupScheduleStore(Protocol):
     async def name_if_enabled(self, schedule_id: UUID) -> str | None:
         """그 예약의 이름. 지워졌거나 꺼진 예약이면 `None`이다. 대기 중이던 예약의 작업을 맡은 쪽이
         그 작업으로 백업을 만들지 정한다."""
+        ...
+
+    async def list_all(self) -> list[BackupSchedule]:
+        """모든 예약을 이름의 차례(글자 코드 순서)로 낸다."""
+        ...
+
+    async def lock_by_name(self, name: str) -> BackupSchedule | None:
+        """그 이름의 예약을 행 잠금을 걸어 읽는다. 같은 예약을 고치는 요청들이 서로의 값을 읽은
+        값으로 되돌리지 않게 한다. 없으면 `None`이다."""
+        ...
+
+    async def add(self, schedule: BackupSchedule) -> None:
+        """예약을 넣는다. 같은 이름이 이미 있으면 `BackupScheduleNameTakenError`다."""
+        ...
+
+    async def update(self, schedule: BackupSchedule) -> None:
+        """그 ID의 예약의 일정, 보관 개수, 켜짐 여부, 다음 실행 시각, 고친 때를 바꾼다. 이름은
+        바꾸지 않는다."""
+        ...
+
+    async def delete(self, schedule_id: UUID) -> None:
+        """예약을 지운다. 그 예약이 만든 백업과 실패 기록은 백업 폴더에 있어 건드리지 않는다."""
         ...
 
 

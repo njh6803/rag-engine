@@ -338,11 +338,13 @@ def _optional_integer(body: Mapping[str, JsonValue], key: str) -> int | None:
 
 @dataclass(frozen=True, slots=True)
 class BackupFailureDetail:
-    """실패 기록에서 목록이 읽는 칸. 실패 코드와, 자리가 모자랐고 필요한 자리를 알 때의 두 수다."""
+    """실패 기록에서 목록이 읽는 칸. 실패 코드와, 자리가 모자랐고 필요한 자리를 알 때의 두 수,
+    예약이 만들려던 백업이면 그 예약의 ID다."""
 
     code: str
     required_bytes: int | None = None
     free_bytes: int | None = None
+    schedule_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -389,12 +391,13 @@ class BackupFailureRecord:
 
     @staticmethod
     def parse_detail(data: bytes) -> BackupFailureDetail:
-        """기록에서 실패 코드와 두 수를 읽는다. 읽을 수 없으면 `ValueError`다."""
+        """기록에서 실패 코드와 두 수와 예약의 ID를 읽는다. 읽을 수 없으면 `ValueError`다."""
         body = _load_object(data)
         return BackupFailureDetail(
             code=_text(body, "code"),
             required_bytes=_optional_integer(body, "required_bytes"),
             free_bytes=_optional_integer(body, "free_bytes"),
+            schedule_id=_optional_uuid(body, "schedule_id"),
         )
 
 
