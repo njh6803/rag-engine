@@ -74,7 +74,23 @@
 - 리뷰 반영 뒤: `uv run ruff format`, `uv run ruff check .`, `uv run pyright` 종료 0. 영향받은 시험 82건 가운데 새 시험 하나가 윈도 동작으로 빨강이었던 것을 고쳐 다시 돌려 초록이다. 변이 표 재실행 `변이 9 모두 기대대로`, `mutate.py --check` "변이 9 모두 원문이 한 번씩 있다".
 - `pnpm -C web verify`는 `contract.test-d.ts`에 `create_backup`을 더한 뒤 초록이었다(리뷰 반영은 웹을 건드리지 않았다).
 - 첫 커밋 시도: pre-commit의 `parallel-checks`(훅 열 가지, 웹 검사 566초, 전체 pytest 1240초)는 모두 통과했고, 그 뒤 `mutation tables`가 셋을 거부해 커밋이 막혔다. 새 표의 표지 `assert 500 == 409`를 단언 메시지(`f"두 번째 요청의 상태 {…}"`)로 바꿔 표지를 `두 번째 요청의 상태 500`으로 고쳤다. 기존 표 둘은 이 변경이 깼다. `backup_create_mutations.toml`의 "시작을 로그에 남기지 않는다"는 로그 줄이 `backup_command.py`에서 `backup_log.py`로 옮겨 가 원문이 0번이어서 그 파일과 원문을 새 자리로 고쳤고, `sync_mutations.toml`의 "같은 원천의 같은 종류 작업을 겹쳐 넣는다"는 `enqueue_backup`이 `on_conflict` 블록을 되풀이해 원문이 2번이어서 원문을 앞쪽 줄까지 넓혀 한 번만 맞게 했다. 세 변이 모두 고친 표로 다시 돌려 기대대로 빨개졌고 `mutate.py --staged`는 문제 0이다. 두 번째 커밋 시도의 pre-commit 결과는 PR 본문에 적는다.
-- `git fetch origin` 뒤 `origin/dev`는 이 브랜치의 기준(`b5cb48b`)과 같다. `tools/sibling_overlap.py`는 번호 겹침 없음이고, 10(백업 예약 API)이 `openapi.json`, `job_queue.py`, `ports.py`, `permissions.py`, `test_openapi_contract.py`, `contract.test-d.ts`, 생성된 `openapi.ts`를 함께 고치고 있어 나중에 병합하는 쪽이 글자 충돌을 푼다.
+- 첫 커밋(`95eccbd`) 때 `origin/dev`는 이 브랜치의 기준(`b5cb48b`)과 같았고, `tools/sibling_overlap.py`는 번호 겹침 없음이었다. 10(백업 예약 API)이 같은 파일을 함께 고치고 있어 나중에 병합하는 쪽이 글자 충돌을 풀 것으로 보았다.
+
+## `origin/dev` 합치기(PR을 열기 전)
+
+- 병합을 이어받았을 때 `origin/dev`가 `f01522b`로 앞서 있었다. 형제 10(#172)과 15(#173)가 먼저 병합된 것이다. `git merge origin/dev`는 네 파일에서 충돌했다.
+- `tests/server/test_openapi_contract.py`의 `OPERATION_COUNT`: 이 브랜치 50, `origin/dev` 56(10이 일곱 경로를 더했다). 합치면 57이다.
+- `openapi.json`과 `web/packages/api-client/src/generated/openapi.ts`는 손으로 풀지 않고 합친 코드로 `tools/export_openapi.py`와 `pnpm -C web run generate:api-client`를 다시 돌려 만들었다. `contract.test-d.ts`는 자동으로 합쳐졌다.
+- 대기열 `crlf-found-only-by-full-pytest`: 양쪽이 모두 13회차를 적었다(10이 13, 15가 14). 이 브랜치의 사건을 15회차로 이었다.
+- 합친 뒤 검사: `uv run pyright` 0, `tools/mutate.py --staged` 문제 0, 관련 시험(OpenAPI 계약, 지금 백업 API, 예약 API, 작업 대기열, 작업자, 조립) 182건 초록, `pnpm -C web verify` 초록. 합치기 커밋 `90a3fa8`의 pre-commit 훅도 모두 통과했다.
+
+## PR 직전 리뷰(`coderabbit-review`, `--base origin/dev`, 리뷰된 파일 35개)
+
+- CLI 0.7.5, `Plan: Free`, `Seat: not assigned`. 그래도 리뷰는 `review_completed`까지 돌았다(CLI 축). 처음 명령의 `--committed`와 `--include-untracked` 조합은 연결 전에 거절됐고 리뷰 횟수는 쓰지 않았다. 작업 트리가 깨끗해 `--include-untracked`를 빼고 돌렸다. 형제 10과 15의 변경은 범위에서 빠졌다.
+- 유효 0, 보류 0. 즉시 고칠 항목 없음.
+- 이미 알려진 것 하나: `worker/processing.py`의 `deps.backup is None`이면 `RuntimeError`로 작업자가 내려간다는 지적(Minor). 위 셀프 리뷰의 "남긴 것과 이유"가 이미 이유와 함께 적은 판단이다(조립을 틀렸을 때만 나는 일이라 크게 내리는 쪽이 맞다). 지적이 우려한 "작업 행이 running으로 남는" 일은 05의 닫는 쪽이 기한 뒤 `interrupted`로 닫는다. 판단을 바꾸지 않는다.
+- 오탐 하나: `enqueue_backup`이 `None`일 때 409로 바꾸지 않는다는 지적(Major로 냄). `request_backup_now`가 `job is None`이면 `RequestError(BACKUP_IN_PROGRESS)`를 던지고, 티켓 수용 기준의 409 시험이 지킨다. 일지의 변이 9가 이를 확인한다.
+- 뒤로 넘긴 일은 없다.
 
 ## 회고
 
@@ -93,5 +109,5 @@
 
 ## 다음
 
-- **이 PR의 병합.** `next-session`의 `merge.md` "워크트리에서 병합할 때"대로 이어서 한다. 병합 직전에 `git fetch origin`으로 10(백업 예약 API)이 먼저 병합됐는지 보고, 병합됐으면 `OPERATION_COUNT`, `openapi.json`, 화면의 API 코드를 `origin/dev`에 맞춰 다시 만든다.
+- **이 PR의 병합.** PR을 열었다. `next-session`의 `merge.md` "워크트리에서 병합할 때"대로 봇 회차를 거쳐 병합한다. 병합 직전에 `git fetch origin`을 치고 `git merge-base --is-ancestor origin/dev HEAD`가 1이면 `origin/dev`를 합쳐 다시 푸시한다(10과 15는 이미 합쳤다).
 - **병합 뒤 프론티어.** 09가 병합되면 11(예약이 넣는 백업 작업)과 13(백업 화면의 '지금 백업' 단추)이 열린다.
