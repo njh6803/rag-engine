@@ -77,6 +77,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "disable_backup_schedule": _MANAGE_BACKUPS_COOKIE,
     "delete_backup_schedule": _MANAGE_BACKUPS_COOKIE,
     "preview_backup_schedule": _MANAGE_BACKUPS_COOKIE,
+    "get_backup_status": _MANAGE_BACKUPS_COOKIE,
     "list_tokens": _OPERATE_BY_ANY,
     "create_token": _OPERATE_BY_ANY,
     "delete_token": _OPERATE_BY_ANY,

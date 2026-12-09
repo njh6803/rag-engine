@@ -341,7 +341,7 @@ def assemble_app(
         backup_folder, f"{socket.gethostname()}-{os.getpid()}", float(settings.job_lease_seconds)
     )
     admin_dashboard_router = build_admin_dashboard_router(
-        unit_of_work, timing_store, login_clock, backup_closing
+        unit_of_work, timing_store, login_clock, backup_closing, settings.schedule_timezone
     )
     admin_backup_router = build_admin_backup_router(
         unit_of_work, backup_folder, backup_closing, login_clock, settings.schedule_timezone

@@ -64,7 +64,7 @@ async def test_검색이_없으면_건수가_0이고_가운데값과_느린_쪽�
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"documents", "chunks", "search_latency"}
+    assert set(body) == {"documents", "chunks", "search_latency", "backup"}
     assert body["search_latency"] == {
         "window_hours": 24,
         "count": 0,

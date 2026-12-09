@@ -410,6 +410,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/backup-status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Backup Status */
+    get: operations["get_backup_status"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/backups/{name}": {
     parameters: {
       query?: never;
@@ -1102,11 +1119,59 @@ export interface components {
      */
     BackupStatus: "complete" | "failed" | "running";
     /**
+     * BackupStatusResponse
+     * @description 백업 경고의 목록과 서버의 일정 시간대 이름. 경고가 없으면 목록이 비어 있다.
+     */
+    BackupStatusResponse: {
+      /** Warnings */
+      warnings: components["schemas"]["BackupWarningResponse"][];
+      /**
+       * Timezone
+       * @description 서버의 일정 시간대 이름
+       */
+      timezone: string;
+    };
+    /**
      * BackupTrigger
      * @description 백업을 시킨 것. 예약, '지금 백업', 관리 명령이다.
      * @enum {string}
      */
     BackupTrigger: "schedule" | "now" | "command";
+    /**
+     * BackupWarningResponse
+     * @description 백업 경고 하나. `kind`에 따라 값이 있는 칸이 다르다.
+     */
+    BackupWarningResponse: {
+      /** @description 경고의 종류. 마지막 백업 실패, 예약한 때에 시작되지 않음, 켜진 예약 없음 */
+      kind: components["schemas"]["WarningKind"];
+      /**
+       * Schedule Name
+       * @description 경고가 가리키는 예약의 이름. 켜진 예약 없음에서는 빈 값
+       */
+      schedule_name: string | null;
+      /**
+       * At
+       * @description 실패한 백업을 시작한 때나 밀린 때(UTC). 켜진 예약 없음에서는 빈 값
+       */
+      at: string | null;
+      /** @description 실패 코드. 마지막 백업 실패에만 있다 */
+      code: components["schemas"]["ErrorCode"] | null;
+      /**
+       * Required Bytes
+       * @description 필요한 자리(바이트). 백업 상태 경로에서 필요한 자리를 알 때만 값이 찬다. 대시보드 응답에서는 늘 빈 값
+       */
+      required_bytes: number | null;
+      /**
+       * Free Bytes
+       * @description 그때 남은 자리(바이트). 백업 상태 경로에서 필요한 자리를 알 때만 값이 찬다. 대시보드 응답에서는 늘 빈 값
+       */
+      free_bytes: number | null;
+      /**
+       * More
+       * @description 더 밀린 예약의 수. 예약한 때에 시작되지 않음에만 있다
+       */
+      more: number | null;
+    };
     /**
      * BlockKind
      * @enum {string}
@@ -1382,6 +1447,8 @@ export interface components {
        */
       chunks: number;
       search_latency: components["schemas"]["SearchLatencyResponse"];
+      /** @description 백업 경고와 서버의 일정 시간대 이름. 디스크의 자리 두 칸은 늘 빈 값이다 */
+      backup: components["schemas"]["BackupStatusResponse"];
     };
     /** DocumentCountsResponse */
     DocumentCountsResponse: {
@@ -2737,6 +2804,12 @@ export interface components {
        */
       errors: components["schemas"]["ValidationIssue"][];
     };
+    /**
+     * WarningKind
+     * @description 경고의 종류 셋. 낼 때의 차례도 이 차례다.
+     * @enum {string}
+     */
+    WarningKind: "latest_failed" | "missed" | "none_enabled";
   };
   responses: never;
   parameters: never;
@@ -3472,6 +3545,26 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_backup_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupStatusResponse"];
         };
       };
     };

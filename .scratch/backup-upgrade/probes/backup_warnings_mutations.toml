@@ -1,0 +1,218 @@
+# backup-upgrade 티켓 12(백업 경고)가 더한 서버 시험의 변이. 시험은 구현 뒤에 썼고 한 줄이 여러 시험에 걸려 있어서 실제
+# 빨강을 확인한다. 화면 시험은 형식 시험과 페이지 시험이 구현 전에 정한 문장을 보고, 이 표는 서버만 다룬다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_warnings_mutations.toml
+
+[[mutation]]
+name = "시작 시각이 같으면 실패 기록을 다 된 백업보다 최근으로 본다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''        return self.started_at, 0 if self.warning is not None else 1
+'''
+new = '''        return self.started_at, 1 if self.warning is not None else 0
+'''
+
+[[mutation]]
+name = "가장 최근 기록이 아니라 가장 오래된 기록을 견준다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''    latest = max(records, key=lambda record: record.order, default=None)
+'''
+new = '''    latest = min(records, key=lambda record: record.order, default=None)
+'''
+
+[[mutation]]
+name = "꼬리가 다른 예약의 백업도 그 예약의 기록으로 센다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''        if entry.stem.schedule_name != schedule.name:
+'''
+new = '''        if False:
+'''
+
+[[mutation]]
+name = "예약의 ID가 다른 실패 기록도 그 예약의 것으로 센다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''            if detail is None or detail.schedule_id != schedule.id:
+'''
+new = '''            if detail is None:
+'''
+
+[[mutation]]
+name = "기록을 쓰지 못한 작업이 다른 예약의 것이어도 센다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''        if stem is None or options.schedule_id != schedule.id:
+'''
+new = '''        if stem is None:
+'''
+
+[[mutation]]
+name = "기록을 쓰지 못한 작업의 실패 코드를 버리고 내부 오류로 쓴다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''            code=job.last_error_code or ErrorCode.INTERNAL_ERROR,
+'''
+new = '''            code=ErrorCode.INTERNAL_ERROR,
+'''
+
+[[mutation]]
+name = "다음 실행 시각이 정확히 30분 지난 때도 밀린 것으로 센다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''            if due is not None and now - due > MISSED_THRESHOLD:
+'''
+new = '''            if due is not None and now - due >= MISSED_THRESHOLD:
+'''
+
+[[mutation]]
+name = "도는 백업 작업이 있어도 다음 실행 시각이 지났으면 밀린 것으로 센다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''    if active is None or active.status is not JobStatus.RUNNING:
+'''
+new = '''    if True:
+'''
+
+[[mutation]]
+name = "대기 중인 작업이 정확히 30분 기다린 때도 밀린 것으로 센다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''    if now - active.created_at <= MISSED_THRESHOLD:
+'''
+new = '''    if now - active.created_at < MISSED_THRESHOLD:
+'''
+
+[[mutation]]
+name = "한 예약이 두 조건 모두이면 이른 쪽이 아니라 작업을 넣은 때를 쓴다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''            overdue[name] = min(queued_at, overdue.get(name, queued_at))
+'''
+new = '''            overdue[name] = queued_at
+'''
+
+[[mutation]]
+name = "더 밀린 예약의 수에 가장 오래 밀린 예약까지 센다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''    return BackupWarning(WarningKind.MISSED, schedule_name=name, at=at, more=len(overdue) - 1)
+'''
+new = '''    return BackupWarning(WarningKind.MISSED, schedule_name=name, at=at, more=len(overdue))
+'''
+
+[[mutation]]
+name = "켜진 예약이 없어도 경고를 내지 않는다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''        return [BackupWarning(WarningKind.NONE_ENABLED)]
+'''
+new = '''        return []
+'''
+
+[[mutation]]
+name = "밀림 경고를 실패 경고보다 앞에 낸다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''        warnings.append(missed)
+'''
+new = '''        warnings.insert(0, missed)
+'''
+
+[[mutation]]
+name = "백업 폴더를 읽지 못하면 요청이 실패한다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''    except BackupFolderError:
+        return None
+'''
+new = '''    except BackupFolderError:
+        raise
+'''
+
+[[mutation]]
+name = "백업 폴더를 훑지 못해도 기록을 쓰지 못한 작업을 견준다"
+tests = ["tests/server/test_backup_warnings.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+timeout = 2400
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_warnings.py"
+old = '''    except BackupFolderError:
+        return None
+'''
+new = '''    except BackupFolderError:
+        return []
+'''

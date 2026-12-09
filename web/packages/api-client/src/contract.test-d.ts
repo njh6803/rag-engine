@@ -29,6 +29,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "disable_backup_schedule"
   | "delete_backup_schedule"
   | "preview_backup_schedule"
+  | "get_backup_status"
   | "list_tokens"
   | "create_token"
   | "delete_token"
@@ -85,6 +86,7 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/backup-schedules/{name}/enable"
   | "/api/v1/admin/backup-schedules/{name}/disable"
   | "/api/v1/admin/backup-schedule-previews"
+  | "/api/v1/admin/backup-status"
   | "/api/v1/admin/tokens"
   | "/api/v1/admin/tokens/{token_id}"
   | "/api/v1/admin/jobs/{job_id}"
@@ -131,6 +133,20 @@ expectTypeOf<keyof components["schemas"]["BackupResponse"]>().toEqualTypeOf<
 >();
 expectTypeOf<components["schemas"]["BackupResponse"]["status"]>().toEqualTypeOf<
   "complete" | "failed" | "running"
+>();
+
+// 백업 경고는 대시보드 응답과 백업 상태 경로가 같은 모양을 쓴다. 종류는 셋이고 빈 값은 칸마다 `null`로 싣는다(backup-upgrade 12).
+expectTypeOf<keyof components["schemas"]["BackupStatusResponse"]>().toEqualTypeOf<
+  "warnings" | "timezone"
+>();
+expectTypeOf<keyof components["schemas"]["BackupWarningResponse"]>().toEqualTypeOf<
+  "kind" | "schedule_name" | "at" | "code" | "required_bytes" | "free_bytes" | "more"
+>();
+expectTypeOf<components["schemas"]["BackupWarningResponse"]["kind"]>().toEqualTypeOf<
+  "latest_failed" | "missed" | "none_enabled"
+>();
+expectTypeOf<components["schemas"]["DashboardResponse"]["backup"]>().toEqualTypeOf<
+  components["schemas"]["BackupStatusResponse"]
 >();
 
 // 요청 본문의 기본값이 있는 칸은 보내지 않아도 된다. 서버는 `{"reread": true}` 하나만 받는다.
