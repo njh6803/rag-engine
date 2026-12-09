@@ -8,6 +8,7 @@
 
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -413,6 +414,46 @@ def test_복원과_풀어_보기도_표준_오류를_고른_곳으로_보낸다(
     tools.verify([FAKE_DUMP], stderr=ToolStderr.TERMINAL)
     tools.restore([FAKE_DUMP], stderr=ToolStderr.TERMINAL)
     assert capfd.readouterr().err.count("SECRET-MARKER") == 3
+
+
+def test_취소_알림이_서면_조각을_기다리며_막힌_덤프도_도구를_멈추고_실패로_끝난다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAKE_PG_DUMP_SILENT", "1")
+    cancel = threading.Event()
+    stream = make_tools().dump(cancel=cancel)
+    assert next(stream) == FAKE_DUMP[:5]
+    timer = threading.Timer(0.5, cancel.set)
+    timer.start()
+
+    started = time.monotonic()
+    with pytest.raises(DatabaseToolError) as caught:
+        next(stream)  # 도구가 조각을 내지 않아 여기서 막혀 있다.
+
+    timer.join()
+    assert caught.value.tool == "pg_dump"
+    assert caught.value.exit_code != 8  # 8은 가짜 도구가 60초를 기다린 끝에 스스로 끝낸 코드다.
+    # 도구가 조용히 기다리는 60초를 기다리지 않는다. 한도는 홀로 돌린 시간의 넉넉한 배수다.
+    assert time.monotonic() - started < 30
+
+
+def test_취소_알림이_서지_않으면_덤프는_그대로_끝난다() -> None:
+    streamed = b"".join(make_tools().dump(cancel=threading.Event()))
+
+    assert streamed == FAKE_DUMP
+
+
+def test_취소_알림을_지켜보는_스레드는_덤프가_끝나면_남지_않는다() -> None:
+    before = set(threading.enumerate())
+
+    b"".join(make_tools().dump(cancel=threading.Event()))
+
+    # 앞 시험이 남긴 스레드는 판정에 넣지 않으려고 이번 호출이 만든 스레드만 본다.
+    created = set(threading.enumerate()) - before
+    deadline = time.monotonic() + 10
+    while any(thread.is_alive() for thread in created) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not any(thread.is_alive() for thread in created)
 
 
 def test_흐름을_닫으면_도는_도구를_멈춘다(monkeypatch: pytest.MonkeyPatch) -> None:

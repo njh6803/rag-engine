@@ -24,3 +24,10 @@ class PostgresBackupScheduleStore:
             )
         )
         return name
+
+    async def name_if_enabled(self, schedule_id: UUID) -> str | None:
+        schedules = tables.backup_schedules
+        name: str | None = await self._connection.scalar(
+            sa.select(schedules.c.name).where(schedules.c.id == schedule_id, schedules.c.enabled)
+        )
+        return name

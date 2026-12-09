@@ -1231,6 +1231,11 @@ export interface components {
       | "account_locked"
       | "link_unusable"
       | "interrupted"
+      | "database_unreachable"
+      | "dump_failed"
+      | "blob_copy_failed"
+      | "no_space"
+      | "write_failed"
       | "judge_unavailable"
       | "judge_rejected";
     /** GroupListResponse */

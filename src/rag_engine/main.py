@@ -2,9 +2,10 @@
 띄우며 `rag-engine migrate` 가 데이터베이스를 올리고 `rag-engine bootstrap-token` 이 첫 관리 토큰을
 내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하고 `rag-engine create-system-admin` 이
 첫 운영자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의
-서명 키를 바꾼다."""
+서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만든다."""
 
 import argparse
+import asyncio
 import getpass
 import io
 import math
@@ -16,6 +17,7 @@ from typing import TextIO
 import uvicorn
 from sqlalchemy.exc import SQLAlchemyError
 
+from rag_engine.adapters.backup_command import create_backup_command
 from rag_engine.adapters.backup_folder_check import require_writable_backup_dir
 from rag_engine.adapters.index_elements import SCHEMA_VERSION
 from rag_engine.adapters.ingest_command import ingest_path
@@ -55,6 +57,7 @@ from rag_engine.server import create_app
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.tool_models import FORMAT_VERSION
 from rag_engine.worker.assembly import run_worker
+from rag_engine.worker.signals import stop_on_signals
 
 
 def _seconds(text: str) -> float:
@@ -131,7 +134,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=0.0,
         help="--wait와 함께 쓰는 제한 시간(초). 0 이하면 끝까지 기다린다",
     )
+    backup = commands.add_parser("backup", help="백업을 다룬다")
+    backup_commands = backup.add_subparsers(dest="backup_command", required=True)
+    backup_commands.add_parser(
+        "create",
+        help="서버 기계에서 백업 파일 하나를 만들고 그 이름을 한 줄 찍는다",
+    )
     args = parser.parse_args(argv)
+    if args.command == "backup":
+        _exit_unless_ok(_backup_create())
+        return
     if args.command == "ingest":
         path: Path = args.path
         group: str | None = args.group
@@ -218,6 +230,25 @@ def _worker() -> int:
         # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
         # (ADR 0011).
         return run_in_selector_loop(run_worker(settings))
+
+    return _with_settings(run)
+
+
+async def _create_backup_with_signals(settings: Settings) -> int:
+    """종료 신호를 받으면 `stop`을 세워 만들던 백업을 그 자리에서 닫게 한다. 신호 처리기는 이벤트
+    루프 안에서만 달 수 있다."""
+    stop = asyncio.Event()
+    with stop_on_signals(stop):
+        return await create_backup_command(settings, stop)
+
+
+def _backup_create() -> int:
+    def run(settings: Settings) -> int:
+        # 폴더를 쓸 수 없으면 만들다 실패하기 전에 까닭부터 알린다.
+        require_writable_backup_dir(settings.backup_dir)
+        # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
+        # (ADR 0011).
+        return run_in_selector_loop(_create_backup_with_signals(settings))
 
     return _with_settings(run)
 

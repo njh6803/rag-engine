@@ -12,7 +12,7 @@
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -20,10 +20,17 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.domain.entities import JsonValue
+from rag_engine.domain.errors import JOB_ERROR_CODES, ErrorCode
 
 PRODUCT: Final = "rag-engine"
 HEADER_FORMAT: Final = 1
 FAILURE_RECORD_FORMAT: Final = 1
+# 백업 파일의 멤버 이름. 차례는 머리 정보, 덤프, 원본(`blobs/…`), 확인값이다("백업 파일").
+MANIFEST_MEMBER: Final = "manifest.json"
+DATABASE_MEMBER: Final = "database.pgdump"
+CHECKSUMS_MEMBER: Final = "checksums.json"
+# 자리 미리 보기의 여유. 가장 최근에 다 된 백업의 크기에 이 비율을 더한다("백업을 만드는 차례").
+FREE_SPACE_MARGIN_PERCENT: Final = 10
 # 줄기의 시각을 적는 꼴. 백업을 시작한 때를 UTC로 적는다.
 _STEM_TIME_FORMAT: Final = "%Y%m%dT%H%M%SZ"
 # JSON 안의 시각. 줄기와 달리 사람이 읽는 ISO 8601이다.
@@ -69,6 +76,57 @@ class BackupFolderError(Exception):
 class BackupHeaderError(BackupFolderError):
     """백업 파일의 머리 정보를 읽을 수 없다. 파일이 zip이 아니거나 첫 멤버가 `manifest.json`이
     아니거나 그 글이 머리 정보의 꼴이 아니다."""
+
+
+class BackupFolderFullError(BackupFolderError):
+    """백업 폴더가 든 디스크에 남은 자리가 없어 쓰지 못했다(`no_space`)."""
+
+
+class BlobVanishedError(Exception):
+    """백업이 복사하려던 원본이 열려는 순간 이미 없다. 훑은 뒤 지워진 파일이라 건너뛴다."""
+
+
+class BlobCopyError(Exception):
+    """원본을 읽지 못했다(`blob_copy_failed`). 메시지에 경로를 싣지 않는다."""
+
+
+@dataclass(frozen=True, slots=True)
+class MemberDigest:
+    """백업 파일에 쓴 멤버 하나의 sha256(16진수)과 바이트 수. 쓰면서 센 값이다."""
+
+    name: str
+    sha256: str
+    size: int
+
+
+def render_checksums(finished_at: datetime, members: Iterable[MemberDigest]) -> bytes:
+    """`checksums.json`의 내용. 마지막 멤버이고 끝난 때(UTC)와 그 앞 멤버마다의 sha256과 바이트 수를
+    쓴 차례대로 적는다."""
+    body: dict[str, JsonValue] = {
+        "finished_at": _format_time(finished_at),
+        "members": [
+            {"name": member.name, "sha256": member.sha256, "bytes": member.size}
+            for member in members
+        ],
+    }
+    return json.dumps(body, ensure_ascii=False).encode()
+
+
+def required_free_bytes(latest_size: int) -> int:
+    """가장 최근에 다 된 백업의 크기에 여유를 더한 값. 나누어떨어지지 않으면 올린다."""
+    percent = 100 + FREE_SPACE_MARGIN_PERCENT
+    return -(-latest_size * percent // 100)
+
+
+def job_error_code(code: str) -> ErrorCode:
+    """기록에 적힌 코드를 작업의 오류 코드로 읽는다. 모르는 코드이거나 작업의 오류 코드 칸에 들어갈
+    수 없는 값(사람이 둔 기록의 `document_not_found` 같은 것)이면 내부 오류다. 계약의 열거
+    밖의 값이 작업 응답으로 나가지 않게 한다."""
+    try:
+        known = ErrorCode(code)
+    except ValueError:
+        return ErrorCode.INTERNAL_ERROR
+    return known if known in JOB_ERROR_CODES else ErrorCode.INTERNAL_ERROR
 
 
 @dataclass(frozen=True, slots=True)

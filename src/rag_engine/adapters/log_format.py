@@ -160,21 +160,30 @@ def _text_value(value: object) -> str:
 
 
 class _StdoutHandler(logging.Handler):
-    """호출 때의 `sys.stdout`에 쓴다. 시험이 stdout을 바꿔 끼워도 닫힌 스트림에 쓰지 않는다."""
+    """호출 때의 `sys.stdout`(`stream`이 `stderr`면 `sys.stderr`)에 쓴다. 시험이 스트림을 바꿔
+    끼워도 닫힌 스트림에 쓰지 않는다."""
+
+    def __init__(self, stream: Literal["stdout", "stderr"] = "stdout") -> None:
+        super().__init__()
+        self._stream = stream
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
-            sys.stdout.write(self.format(record) + "\n")
-            sys.stdout.flush()
+            target = sys.stderr if self._stream == "stderr" else sys.stdout
+            target.write(self.format(record) + "\n")
+            target.flush()
         except Exception:
             # 로깅 실패가 요청을 죽이지 않게 logging의 관례대로 넘긴다.
             self.handleError(record)
 
 
-def configure_logging(log_format: Literal["json", "text"]) -> None:
+def configure_logging(
+    log_format: Literal["json", "text"], *, stream: Literal["stdout", "stderr"] = "stdout"
+) -> None:
     """루트 로거에 우리 핸들러 하나를 단다. 여러 번 불러도 하나만 남는다. MCPServer를 만들기 전에
-    부른다. uvicorn과 MCP SDK의 로거는 핸들러를 비우고 상위로 전파해 같은 핸들러를 지나게 한다."""
-    handler = _StdoutHandler()
+    부른다. uvicorn과 MCP SDK의 로거는 핸들러를 비우고 상위로 전파해 같은 핸들러를 지나게 한다.
+    표준 출력에 결과만 찍어야 하는 관리 명령은 `stream="stderr"`로 로그를 표준 오류로 보낸다."""
+    handler = _StdoutHandler(stream)
     handler.setFormatter(JsonLinesFormatter() if log_format == "json" else TextFormatter())
     root = logging.getLogger()
     root.handlers[:] = [h for h in root.handlers if not isinstance(h, _StdoutHandler)]
