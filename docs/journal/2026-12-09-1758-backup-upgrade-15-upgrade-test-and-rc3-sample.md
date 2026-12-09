@@ -86,7 +86,7 @@
 
 1. **보고를 받은 턴에 일지로 옮기지 않았다.** 셀프 리뷰 표준 축의 보고를 받은 턴에 지적을 판정해 코드와 문서를 고쳤지만 일지에는 적지 않았고, 호출을 열 번쯤 한 뒤 명세 축의 보고가 온 턴에 두 보고를 함께 옮겼다. 압축은 끼지 않아 잃은 판정은 없다. 사건은 있고(조건 1), 이미 `code-review` 스킬 6단계 끝의 지침이 있는 자리라 층은 그대로이며(조건 2), 되돌림은 PR 하나로 된다(조건 3). 대기열 `review-report-journal-lag`의 20회차로 더했다. 사건 하나로 더하는 것이 아니라 회차를 세는 승인이다.
 2. **새로 쓴 문장을 따옴표로 묶어 인용 대조 경고를 냈다.** 첫 커밋의 경고 5건이 모두 일지의 밀 주장 목록에 적은 새 문장이었고, 저장소에 아직 없는 문장이라 글자 그대로의 원문이 있을 수 없었다. 푸시 전에 따옴표를 걷고 풀어 썼다. 대기열 `check-quotes-verbatim-paste`의 12회차로 더했다. 경고가 막지 않는 알림이라 손상은 없다.
-3. **스크립트가 쓴 견본 질의 파일이 CRLF였다.** 스크래치 파이썬이 `write_text`로 쓴 `queries.json`이 열 줄 모두 CRLF였고 `git add`의 `CRLF will be replaced by LF` 경고로 알았다. 커밋 전에 LF로 바꿔 다시 스테이징했다. 대기열 `crlf-found-only-by-full-pytest`의 13회차로 더했다(닫힌 `crlf-from-script-edits`의 스크립트 갈래다).
+3. **스크립트가 쓴 견본 질의 파일이 CRLF였다.** 스크래치 파이썬이 `write_text`로 쓴 `queries.json`이 열 줄 모두 CRLF였고 `git add`의 `CRLF will be replaced by LF` 경고로 알았다. 커밋 전에 LF로 바꿔 다시 스테이징했다. 대기열 `crlf-found-only-by-full-pytest`의 14회차로 더했다. 처음 13회차로 적었다가 `origin/dev`를 합칠 때 티켓 10 세션이 같은 항목에 13회차를 먼저 더한 것을 알고 이어 셌다(닫힌 `crlf-from-script-edits`의 스크립트 갈래다).
 
 기각
 

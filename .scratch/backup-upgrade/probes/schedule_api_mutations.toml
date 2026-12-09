@@ -1,0 +1,150 @@
+# 티켓 10(백업 예약 관리 API)의 시험이 무엇을 재는지 변이로 본다. 돌릴 때: RAG_TEST_DATABASE_URL을 두고
+# `PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/schedule_api_mutations.toml`
+
+[[mutation]]
+name = "다시 켜도 다음 실행 시각을 잡지 않는다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "다시_켜면_꺼져_있던_동안"]
+expect = "red"
+expect_output = ["문자열이 아니다: None"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_schedules.py"
+old = '''                next_run_at=self._calculator.next_run(current.schedule, now),'''
+new = '''                next_run_at=None,'''
+
+[[mutation]]
+name = "끄거나 꺼진 채 만들어도 다음 실행 시각을 둔다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "끄면_다음_실행_시각을_비운다"]
+expect = "red"
+expect_output = ["Z' is None"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_schedules.py"
+old = '''            changed = replace(current, enabled=False, next_run_at=None, updated_at=now)'''
+new = '''            changed = replace(current, enabled=False, updated_at=now)'''
+
+[[mutation]]
+name = "꺼진 채 만든 예약에도 다음 실행 시각을 둔다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "꺼진_채_만든_예약의_다음"]
+expect = "red"
+expect_output = ["Z' is None"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_schedules.py"
+old = '''            next_run_at=self._calculator.next_run(schedule, now) if enabled else None,'''
+new = '''            next_run_at=self._calculator.next_run(schedule, now),'''
+
+[[mutation]]
+name = "꺼진 예약의 일정을 고쳐도 다음 실행 시각을 잡는다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "꺼진_예약의_일정을_고쳐도"]
+expect = "red"
+expect_output = ["Z' is None"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_schedules.py"
+old = '''            if schedule is not None and current.enabled:'''
+new = '''            if schedule is not None:'''
+
+[[mutation]]
+name = "이미 켜진 예약을 켜도 다음 실행 시각을 다시 잡는다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "켜진_예약을_다시_켜도"]
+expect = "red"
+expect_output = ["Z' == '20"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_schedules.py"
+old = '''            if current.enabled:
+                return current
+'''
+new = ''''''
+
+[[mutation]]
+name = "now와 command를 이름으로 받는다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "now와_command는"]
+expect = "red"
+expect_output = ["이름으로 받았다(상태 201)"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_schedules.py"
+old = '''        if is_reserved_name(name):'''
+new = '''        if False:'''
+
+[[mutation]]
+name = "예약의 백업을 머리 정보의 ID가 아니라 이름으로만 센다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "옛_예약이_만든_백업은"]
+expect = "red"
+expect_output = ["것으로 셌다(수 1)"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/list_backup_schedules.py"
+old = '''    return header is not None and header.schedule_id == schedule.id'''
+new = '''    return header is not None'''
+
+[[mutation]]
+name = "실패 기록의 예약 ID를 보지 않는다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "옛_예약이_만든_백업은"]
+expect = "red"
+expect_output = ["'status': 'failed'"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/list_backup_schedules.py"
+old = '''    return detail is not None and detail.schedule_id == schedule.id'''
+new = '''    return detail is not None'''
+
+[[mutation]]
+name = "기록을 쓰지 못한 실패 작업을 마지막 백업에 넣지 않는다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "표시가_있는_실패한_작업은"]
+expect = "red"
+expect_output = ["'status': 'complete'"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/list_backup_schedules.py"
+old = '''        if stem is not None and options.schedule_id == schedule.id:'''
+new = '''        if False:'''
+
+[[mutation]]
+name = "일곱 경로 가운데 하나를 토큰 요청에 연다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "admin_역할의_토큰"]
+expect = "red"
+expect_output = ["403, 201"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''    "create_backup_schedule": _MANAGE_BACKUPS_COOKIE,'''
+new = '''    "create_backup_schedule": _OPERATE_BY_ANY,'''
+
+[[mutation]]
+name = "이름 꼴을 만들 때 걸지 않는다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "이름의_꼴이_틀리면"]
+expect = "red"
+expect_output = ["을 받았다(상태 201)"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_backup_schedule_api.py"
+old = '''    name: str = Field(
+        pattern=SCHEDULE_NAME_PATTERN,'''
+new = '''    name: str = Field(
+        pattern=None,'''
+
+[[mutation]]
+name = "목록의 이름 차례를 데이터베이스 기본 정렬에 맡긴다"
+tests = ["tests/server/test_admin_backup_schedules.py", "-k", "하이픈을_건너뛰지_않고"]
+expect = "red"
+expect_output = ["'a-c'"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/backup_schedule_store.py"
+old = '''order_by(sa.collate(_COLUMNS.name, "C"))'''
+new = '''order_by(_COLUMNS.name)'''
