@@ -10,7 +10,7 @@
 - **업그레이드 시험(`tests/upgrade/test_upgrade_samples.py`).** 견본마다 빈 시험 데이터베이스에 복원하고 `migrate`를 돌린 뒤 넷을 본다. `migrate`가 끝나고 지식베이스마다 찍는 줄이 `expectations.json`과 같은지, `reindex_reasons`가 같은지, 질의마다 검색한 조각의 차례와 글 sha256이 그 설치가 낸 것과 같은지, 원본을 `blob_path`로 읽을 수 있고 해시가 `content_hash`와 같은지다.
 - **저장소 상태 시험(`tests/upgrade/test_sample_folders.py`).** 견본 폴더마다 `README.md`와 `queries.json`이 있는지(이 저장소가 지금 통과함을 재는 시험과, 빠뜨림을 잡는 변이 시험을 하나씩), 질의의 벡터 길이가 `dimensions`와 같고 질의마다 기대가 있는지 본다. 훑은 폴더가 하나도 없으면 실패한다.
 - **릴리스 도구(`tools/release.py`).** `ensure_samples`가 다음 번호를 정하기 전에 이미 낸 정식 릴리스(`0.1.0` 이상) 가운데 견본 폴더가 없는 것을 모두 모아 `ReleaseError`로 멈춘다. 출시 후보와 `0.1.0` 이전은 보지 않고, 낼 릴리스 커밋이 없을 때도 멈추지 않는다. 시험은 `tests/tools/test_release.py`에 일곱 건과 진입점을 subprocess로 부르는 한 건(종료 코드 1, 표준 출력 없음, 표준 오류에 `release: `와 빠진 경로)을 더했다.
-- **헌법.** `docs/constitution/operations.md`의 릴리스 절에 "정식 릴리스를 낸 뒤: 업그레이드 견본" 문단을 더했다. 헌법 버전은 2.0.10(patch)이다.
+- **헌법.** `docs/constitution/operations.md`의 릴리스 절에 "정식 릴리스를 낸 뒤: 업그레이드 견본" 문단을 더했다. 헌법 버전은 2.0.10(patch)이다. 새 절이 아니라 기존 릴리스 절 안에 문단 하나와 실패 표의 한 줄을 더한 것이고 원칙은 바뀌지 않아 `principles.md`의 거버넌스(절 추가는 minor, 문구 수정은 patch)에서 patch로 보았다. 이 변경은 새 결정이 아니라 사용자가 승인한 명세의 "릴리스와 규약 문서"가 티켓 15에 맡긴 일이라 ADR을 따로 쓰지 않았다(같은 꼴의 티켓 06, 07, 08의 헌법 문구 변경도 ADR 없이 병합됐다).
 
 ## 설계에서 부딪힌 것
 
