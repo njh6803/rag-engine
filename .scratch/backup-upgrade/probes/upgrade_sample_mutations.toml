@@ -1,0 +1,77 @@
+# 티켓 15(업그레이드 시험과 0.1.0-rc.3 견본)의 시험 가운데 구현 뒤에 쓴 것이 무엇을 재는지 변이로 본다.
+# 돌릴 때: `PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/upgrade_sample_mutations.toml`
+# 견본 폴더 상태 시험은 빠르고, 릴리스 도구 시험은 한 건에 수 초가 걸려 `-k`로 좁힌다.
+
+[[mutation]]
+name = "출시 후보도 견본을 요구한다"
+tests = ["tests/tools/test_release.py", "-k", "출시_후보_태그는_견본이"]
+expect = "red"
+expect_output = ['''tests/upgrade/samples/0.1.0-rc.1. 그 릴리스의''']
+timeout = 300
+
+[[mutation.edit]]
+file = "tools/release.py"
+old = '''        (v for v in versions.values() if v.final and v.key >= SAMPLES_REQUIRED_FROM.key),'''
+new = '''        (v for v in versions.values() if v.key >= SAMPLES_REQUIRED_FROM.key or not v.final),'''
+
+[[mutation]]
+name = "견본이 생기기 전의 정식 릴리스도 본다"
+tests = ["tests/tools/test_release.py", "-k", "견본을_더하기_전의_정식_릴리스_태그는"]
+expect = "red"
+expect_output = ['''tests/upgrade/samples/0.0.9. 그 릴리스의''']
+timeout = 300
+
+[[mutation.edit]]
+file = "tools/release.py"
+old = '''        (v for v in versions.values() if v.final and v.key >= SAMPLES_REQUIRED_FROM.key),'''
+new = '''        (v for v in versions.values() if v.final),'''
+
+[[mutation]]
+name = "견본 자리가 파일이어도 있는 것으로 센다"
+tests = ["tests/tools/test_release.py", "-k", "견본_폴더가_파일이면"]
+expect = "red"
+expect_output = ['''DID NOT RAISE ReleaseError''']
+timeout = 300
+
+[[mutation.edit]]
+file = "tools/release.py"
+old = '''(repo / SAMPLES_ROOT / str(version)).is_dir()]'''
+new = '''(repo / SAMPLES_ROOT / str(version)).exists()]'''
+
+[[mutation]]
+name = "견본 폴더 상태 검사가 질의 파일을 보지 않는다"
+tests = ["tests/upgrade/test_sample_folders.py", "-k", "빠진_견본_폴더를_잡는다"]
+expect = "red"
+expect_output = ['''At index 1 diff: '0.4.0/README.md' != '0.3.0/queries.json''']
+timeout = 300
+
+[[mutation.edit]]
+file = "tests/support/upgrade_samples.py"
+old = '''        for name in (README, QUERIES)'''
+new = '''        for name in (README,)'''
+
+[[mutation]]
+name = "견본 폴더를 하나도 못 찾아도 초록이다"
+tests = ["tests/upgrade/test_sample_folders.py", "-k", "이_저장소의_견본_폴더는_모두"]
+expect = "red"
+expect_output = ['''tests\upgrade\samples''']
+timeout = 300
+
+[[mutation.edit]]
+file = "tests/support/upgrade_samples.py"
+old = '''    if not samples_dir.is_dir():
+        return []'''
+new = '''    if True:
+        return []'''
+
+[[mutation]]
+name = "질의 벡터를 뒤집어 돌려준다"
+tests = ["tests/upgrade/test_upgrade_samples.py", "-k", "정해_둔_질의에"]
+expect = "red"
+expect_output = ['''At index 1 diff: ('policies', '복지안내.docx''']
+timeout = 300
+
+[[mutation.edit]]
+file = "tests/support/upgrade_samples.py"
+old = '''        return [self._vectors[text] for text in texts]'''
+new = '''        return [tuple(reversed(self._vectors[text])) for text in texts]'''

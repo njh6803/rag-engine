@@ -1,0 +1,148 @@
+"""옛 릴리스가 만든 데이터를 지금 코드에 넣어 보는 업그레이드 시험(backup-upgrade 티켓 15, 스토리
+66~68, 명세 "Testing Decisions").
+
+견본(`tests/upgrade/samples/<릴리스 번호>/`)마다 시험 데이터베이스에 덤프를 넣고 원본을 파일
+저장소에 놓은 뒤 `migrate`를 돌린다. 보는 것은 넷이다. `migrate`가 끝나는 것, `migrate`가
+지식베이스마다 찍는 한 줄이 견본에 적어 둔 기대와 같은 것, 정해 둔 질의에 정해 둔 조각이 나오는 것,
+지식베이스의 `reindex_reasons`가 견본에 적어 둔 기대와 같은 것이다. 보관한 원본이 지금 코드의 파일
+저장소에서 읽히는 것도 본다. 임베딩 서버는 쓰지 않는다. 질의 파일에 적힌 벡터를 돌려주는 가짜를
+끼운다.
+
+진짜 백업 파일인 견본(백업 명령이 있는 릴리스부터)을 복원 명령으로 넣는 갈래는 그런 견본을 처음
+더하는 PR이 함께 짓는다. 이 티켓에는 그런 견본이 없어 그 갈래를 시험할 길이 없다(원칙 I).
+"""
+
+import asyncio
+import hashlib
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import psycopg
+import pytest
+from tests.support.upgrade_samples import (
+    ExpectationsFile,
+    QueriesFile,
+    VectorEmbedder,
+    load_expectations,
+    load_queries,
+    place_originals,
+    restore_dump,
+    sample_folders,
+)
+
+from rag_engine.adapters.blob_store import LocalBlobStore
+from rag_engine.adapters.kiwi import tokenize_keywords
+from rag_engine.adapters.postgres.bootstrap import read_reindex_reasons
+from rag_engine.adapters.postgres.engine import create_engine
+from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
+from rag_engine.adapters.settings import Settings
+from rag_engine.app.search import SearchDeps, SearchRequest, search_documents
+from rag_engine.main import main
+
+type SettingsFactory = Callable[..., Settings]
+
+TOP_K = 3
+
+
+@dataclass(frozen=True)
+class MigratedSample:
+    """`migrate`까지 돌린 견본."""
+
+    folder: Path
+    database_url: str
+    data_dir: Path
+    queries: QueriesFile
+    expectations: ExpectationsFile
+    migrate_lines: tuple[str, ...]
+
+
+@pytest.fixture(params=sample_folders(), ids=lambda folder: folder.name)
+def migrated(
+    request: pytest.FixtureRequest,
+    command_environment: None,
+    empty_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> MigratedSample:
+    """견본의 덤프를 빈 데이터베이스에 넣고 원본을 놓은 뒤 `migrate` 명령을 돌린다."""
+    folder: Path = request.param
+    restore_dump(folder, empty_database_url)
+    data_dir = tmp_path / "data"
+    place_originals(folder, data_dir)
+    monkeypatch.setenv("RAG_DATA_DIR", str(data_dir))
+    capsys.readouterr()
+
+    main(["migrate"])
+
+    return MigratedSample(
+        folder=folder,
+        database_url=empty_database_url,
+        data_dir=data_dir,
+        queries=load_queries(folder),
+        expectations=load_expectations(folder),
+        migrate_lines=tuple(capsys.readouterr().out.splitlines()),
+    )
+
+
+def test_migrate가_지식베이스마다_찍는_한_줄이_견본의_기대와_같다(migrated: MigratedSample) -> None:
+    assert migrated.migrate_lines == migrated.expectations.migrate_lines
+
+
+def test_지식베이스의_재색인_까닭이_견본의_기대와_같다(
+    migrated: MigratedSample, make_settings: SettingsFactory
+) -> None:
+    found = read_reindex_reasons(make_settings(migrated.database_url))
+
+    assert {name: tuple(str(reason) for reason in reasons) for name, reasons in found} == dict(
+        migrated.expectations.reindex_reasons
+    )
+
+
+async def test_정해_둔_질의에_정해_둔_조각이_차례대로_나온다(migrated: MigratedSample) -> None:
+    assert migrated.queries.queries, "견본에 질의가 하나도 없다"
+    embedder = VectorEmbedder(migrated.queries)
+    engine = create_engine(migrated.database_url)
+    try:
+        deps = SearchDeps(
+            unit_of_work=PostgresUnitOfWork(engine),
+            embedder_for=lambda _version: embedder,
+            reranker_for=lambda _knowledge_base: None,
+            tokenize_keywords=tokenize_keywords,
+            candidates=50,
+            max_top_k=50,
+            timeout_seconds=30.0,
+        )
+        for query in migrated.queries.queries:
+            found = await search_documents(
+                deps,
+                SearchRequest(
+                    query=query.text,
+                    top_k=TOP_K,
+                    knowledge_base=None,
+                    allowed_knowledge_base_ids=(),
+                ),
+            )
+
+            assert [
+                (hit.source, hit.key, hashlib.sha256(hit.text.encode()).hexdigest())
+                for hit in found.hits
+            ] == [(chunk.source, chunk.key, chunk.text_sha256) for chunk in query.expected], (
+                query.text
+            )
+    finally:
+        await engine.dispose()
+
+
+async def test_보관한_원본이_지금_코드의_파일_저장소에서_읽힌다(migrated: MigratedSample) -> None:
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        stored = connection.execute(
+            "SELECT key, blob_path, content_hash FROM documents WHERE blob_path IS NOT NULL"
+        ).fetchall()
+    assert stored, "견본에 원본을 보관한 문서가 하나도 없다"
+    blobs = LocalBlobStore(migrated.data_dir)
+
+    for key, blob_path, content_hash in stored:
+        data = await asyncio.wait_for(blobs.read(blob_path), timeout=30)
+        assert hashlib.sha256(data).hexdigest() == content_hash, key

@@ -18,6 +18,8 @@ import pytest
 from tools.check_commit_msg import PATTERN
 from tools.release import (
     PRODUCT_PATHS,
+    SAMPLES_REQUIRED_FROM,
+    SAMPLES_ROOT,
     ReleaseError,
     TagVerdict,
     build_bundle,
@@ -25,6 +27,7 @@ from tools.release import (
     ensure_untaken,
     judge_number_tag,
     main,
+    parse_tag,
     plan_release,
     render_notes,
 )
@@ -96,8 +99,19 @@ class Repo:
         merged.update(files or {})
         return self.commit(subject, merged)
 
-    def tag(self, name: str, rev: str = "HEAD") -> None:
+    def tag(self, name: str, rev: str = "HEAD", *, sample: bool = True) -> None:
+        """태그를 붙인다. 업그레이드 견본이 있어야 하는 정식 릴리스(0.1.0부터)는 그 견본 폴더도
+        함께 만든다(견본을 더하는 규칙은 릴리스 도구가 판정한다). `sample=False`는 그 빠뜨림을
+        만든다. 작업 트리에만 만들고 커밋하지 않는다."""
         self.git("tag", name, rev)
+        version = parse_tag(name)
+        needs_sample = (
+            version is not None and version.final and version.key >= SAMPLES_REQUIRED_FROM.key
+        )
+        if sample and version is not None and needs_sample:
+            folder = self.path / SAMPLES_ROOT / str(version)
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "README.md").write_text("견본", encoding="utf-8", newline="\n")
 
     def config(self, text: str) -> None:
         target = self.path / "deploy" / "release.toml"
@@ -380,6 +394,98 @@ def test_칸으로_계산한_출시_후보가_지난_릴리스보다_크지_않�
         plan_release(repo.path)
 
 
+def test_낸_정식_릴리스의_견본_폴더가_없으면_번호를_정하지_않고_까닭을_낸다(repo: Repo) -> None:
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0", sample=False)
+    repo.product("fix: 고친다 (#2)")
+
+    with pytest.raises(ReleaseError, match=r"견본.*tests/upgrade/samples/0\.1\.0") as caught:
+        plan_release(repo.path)
+
+    assert "0.1.0" in str(caught.value)
+
+
+def test_견본이_빠진_정식_릴리스가_여럿이면_모두_알린다(repo: Repo) -> None:
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0", sample=False)
+    repo.product("feat: 둘 (#2)")
+    repo.tag("v0.2.0", sample=False)
+    repo.product("fix: 고친다 (#3)")
+
+    with pytest.raises(ReleaseError) as caught:
+        plan_release(repo.path)
+
+    assert "0.1.0" in str(caught.value)
+    assert "0.2.0" in str(caught.value)
+
+
+def test_견본_폴더가_있으면_다음_번호를_정한다(repo: Repo) -> None:
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0")
+    repo.product("fix: 고친다 (#2)")
+
+    assert _number(repo) == "0.1.1"
+
+
+def test_출시_후보_태그는_견본이_없어도_된다(repo: Repo) -> None:
+    repo.config('candidate_for = "0.1.0"\n')
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0-rc.1", sample=False)
+    repo.product("fix: 고친다 (#2)")
+
+    assert _number(repo) == "0.1.0-rc.2"
+
+
+def test_견본을_더하기_전의_정식_릴리스_태그는_보지_않는다(repo: Repo) -> None:
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.0.9", sample=False)
+    repo.product("fix: 고친다 (#2)")
+
+    assert _number(repo) == "0.0.10"
+
+
+def test_릴리스할_변경이_없으면_견본이_빠져도_멈추지_않는다(repo: Repo) -> None:
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0", sample=False)
+    repo.commit("docs: 문서만 (#2)", {"docs/a.md": "a"})
+
+    assert plan_release(repo.path).release is False
+
+
+def test_견본_폴더가_파일이면_없는_것으로_센다(repo: Repo) -> None:
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0", sample=False)
+    target = repo.path / SAMPLES_ROOT / "0.1.0"
+    target.parent.mkdir(parents=True)
+    target.write_text("폴더가 아니다", encoding="utf-8")
+    repo.product("fix: 고친다 (#2)")
+
+    with pytest.raises(ReleaseError, match="견본"):
+        plan_release(repo.path)
+
+
+def test_견본_폴더가_비어_있어도_있는_것으로_센다(repo: Repo) -> None:
+    """폴더 이름만 본다. 안에 든 파일은 저장소 상태 시험(`tests/upgrade/`)이 본다."""
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0", sample=False)
+    (repo.path / SAMPLES_ROOT / "0.1.0").mkdir(parents=True)
+    repo.product("fix: 고친다 (#2)")
+
+    assert _number(repo) == "0.1.1"
+
+
+def test_견본_폴더는_작업_트리의_것을_읽어_커밋하지_않았어도_있는_것으로_센다(repo: Repo) -> None:
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0", sample=False)
+    repo.product("fix: 고친다 (#2)")
+    folder = repo.path / SAMPLES_ROOT / "0.1.0"
+    folder.mkdir(parents=True)
+    (folder / "README.md").write_text("견본", encoding="utf-8", newline="\n")
+
+    assert "tests/upgrade/samples/0.1.0/README.md" not in repo.git("ls-files")
+    assert _number(repo) == "0.1.1"
+
+
 def test_계산한_태그가_이미_있으면_구성_오류다() -> None:
     ensure_untaken("v0.1.0-rc.2", ["v0.1.0-rc.1"])
     with pytest.raises(ReleaseError, match="이미 있다"):
@@ -553,6 +659,26 @@ def test_스크립트로_불러도_돌고_구성_오류는_종료_코드_1이다
         "tag=v0.1.1",
         "previous_tag=v0.1.0",
     ]
+
+
+def test_스크립트로_불러도_견본이_빠지면_번호_대신_까닭과_함께_실패한다(repo: Repo) -> None:
+    script = Path(__file__).resolve().parents[2] / "tools" / "release.py"
+    repo.product("feat: 첫 기능 (#1)")
+    repo.tag("v0.1.0", sample=False)
+    repo.product("fix: 고친다 (#2)")
+
+    done = subprocess.run(
+        [sys.executable, str(script), "number", "--repo", str(repo.path)],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+
+    assert done.returncode == 1
+    assert done.stdout == ""
+    assert done.stderr.startswith("release: ")
+    assert "tests/upgrade/samples/0.1.0" in done.stderr
 
 
 def test_스크립트로_불러도_노트와_묶음이_나온다(repo: Repo, tmp_path: Path) -> None:
