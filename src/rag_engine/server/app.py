@@ -24,6 +24,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import BaseRoute
 from starlette.types import ASGIApp
 
+from rag_engine.adapters import disk_space
 from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobStore
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
@@ -50,12 +51,14 @@ from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
 from rag_engine.domain.ports import (
     ConnectorRegistry,
+    FreeSpaceReader,
     PasswordHasher,
     SearchTimingStore,
     TokenStore,
 )
 from rag_engine.server.account_api import build_account_router
 from rag_engine.server.admin_api import build_admin_query_router
+from rag_engine.server.admin_backup_api import build_admin_backup_router
 from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
@@ -165,13 +168,15 @@ def create_app(
     signing_key_reader: SigningKeyReader | None = None,
     signing_key_reload_timeout: float | None = None,
     search_timing_store: SearchTimingStore | None = None,
+    backup_free_space: FreeSpaceReader | None = None,
 ) -> ASGIApp:
-    """시험이 바꿔 끼우는 자리는 여섯이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
+    """시험이 바꿔 끼우는 자리는 일곱이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
     잠금과 유지 시간과 서명 키를 다시 읽는 간격을 움직이는 시계, `hasher`는 견줌에서 멈추거나 부른
     횟수를 세는 가짜 해셔, `signing_key_reader`는 서명 키를 다시 읽는 일을 붙잡거나 실패시키는 가짜,
     `signing_key_reload_timeout`은 그 읽기를 기다리는 한도(초), `search_timing_store`는 쓰지 못하는
-    가짜 저장이다. 주지 않으면 entry point로 커넥터를 찾는 레지스트리, 현재 시각(UTC), Argon2id,
-    저장된 키를 읽는 읽기, 5초, PostgreSQL의 검색 시간 표를 쓴다."""
+    가짜 저장, `backup_free_space`는 백업 폴더의 남은 자리로 정한 값을 내는 함수다. 주지 않으면
+    entry point로 커넥터를 찾는 레지스트리, 현재 시각(UTC), Argon2id, 저장된 키를 읽는 읽기, 5초,
+    PostgreSQL의 검색 시간 표, 운영체제에 묻는 남은 자리를 쓴다."""
     assembly = assemble_app(
         settings,
         connector_registry=connector_registry,
@@ -180,6 +185,7 @@ def create_app(
         signing_key_reader=signing_key_reader,
         signing_key_reload_timeout=signing_key_reload_timeout,
         search_timing_store=search_timing_store,
+        backup_free_space=backup_free_space,
     )
     return RequestContextMiddleware(
         AuthMiddleware(assembly.app, assembly.token_store, assembly.login), assembly.routes
@@ -195,6 +201,7 @@ def assemble_app(
     signing_key_reader: SigningKeyReader | None = None,
     signing_key_reload_timeout: float | None = None,
     search_timing_store: SearchTimingStore | None = None,
+    backup_free_space: FreeSpaceReader | None = None,
 ) -> RestAssembly:
     """엔진과 어댑터를 만들고 FastAPI 앱에 REST 경로와 MCP 하위 앱을 붙인다. 미들웨어는 씌우지
     않는다. 엔진은 연결을 늦게 열어서, 데이터베이스가 없어도 계약 파일을 내보낼 수 있다."""
@@ -325,21 +332,25 @@ def assemble_app(
     admin_document_router = build_admin_document_router(
         unit_of_work, blob_store, registry, max_upload_bytes
     )
+    backup_folder = LocalBackupFolder(
+        settings.backup_dir,
+        backup_free_space if backup_free_space is not None else disk_space.free_bytes,
+    )
+    backup_closing = BackupClosingDeps(
+        backup_folder, f"{socket.gethostname()}-{os.getpid()}", float(settings.job_lease_seconds)
+    )
     admin_dashboard_router = build_admin_dashboard_router(
-        unit_of_work,
-        timing_store,
-        login_clock,
-        BackupClosingDeps(
-            LocalBackupFolder(settings.backup_dir),
-            f"{socket.gethostname()}-{os.getpid()}",
-            float(settings.job_lease_seconds),
-        ),
+        unit_of_work, timing_store, login_clock, backup_closing
+    )
+    admin_backup_router = build_admin_backup_router(
+        unit_of_work, backup_folder, backup_closing, login_clock, settings.schedule_timezone
     )
     app.include_router(admin_query_router, dependencies=guard)
     admin_search_router = build_admin_search_router(
         search_deps, default_top_k=settings.search_default_top_k
     )
     app.include_router(admin_dashboard_router, dependencies=guard)
+    app.include_router(admin_backup_router, dependencies=guard)
     app.include_router(admin_search_router, dependencies=guard)
     app.include_router(admin_document_router, dependencies=guard)
     app.include_router(admin_source_router, dependencies=guard)
@@ -360,6 +371,7 @@ def assemble_app(
             *account_router.routes,
             *admin_query_router.routes,
             *admin_dashboard_router.routes,
+            *admin_backup_router.routes,
             *admin_search_router.routes,
             *admin_document_router.routes,
             *admin_source_router.routes,

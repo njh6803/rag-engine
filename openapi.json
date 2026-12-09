@@ -924,6 +924,124 @@
         }
       }
     },
+    "/api/v1/admin/backups": {
+      "get": {
+        "summary": "Backups",
+        "operationId": "list_backups",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^rag-engine-[0-9]{8}T[0-9]{6}Z-[a-z0-9][a-z0-9-]{0,31}\\.backup$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 줄의 이름. 그 다음부터 낸다. 다 된 백업의 이름 꼴이어야 한다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 줄의 이름. 그 다음부터 낸다. 다 된 백업의 이름 꼴이어야 한다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/backups/{name}": {
+      "delete": {
+        "summary": "Remove",
+        "operationId": "delete_backup",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^rag-engine-[0-9]{8}T[0-9]{6}Z-[a-z0-9][a-z0-9-]{0,31}\\.backup$",
+              "description": "지울 백업의 이름. 다 된 백업의 이름 꼴(`<줄기>.backup`)이어야 한다",
+              "title": "Name"
+            },
+            "description": "지울 백업의 이름. 다 된 백업의 이름 꼴(`<줄기>.backup`)이어야 한다"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그 이름의 다 된 백업이나 실패 기록이 없다(`backup_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "만드는 중인 백업이다(`backup_in_progress`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/search": {
       "post": {
         "summary": "Search Test",
@@ -2601,6 +2719,190 @@
         ],
         "title": "AccountSummary"
       },
+      "BackupFailureResponse": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "실패 코드"
+          },
+          "required_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Bytes",
+            "description": "필요한 자리(바이트). 모르면 빈 값"
+          },
+          "free_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Bytes",
+            "description": "그때 남은 자리(바이트). 모르면 빈 값"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "required_bytes",
+          "free_bytes"
+        ],
+        "title": "BackupFailureResponse",
+        "description": "실패한 백업의 까닭. 자리가 모자라 실패했고 필요한 자리를 알 때만 두 수가 있다."
+      },
+      "BackupListResponse": {
+        "properties": {
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/BackupResponse"
+            },
+            "type": "array",
+            "title": "Backups"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count",
+            "description": "줄 전체의 수. 파일이 아직 없는 작업의 줄도 센다"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes",
+            "description": "다 된 백업과 만드는 중인 파일의 크기 합(바이트)"
+          },
+          "free_bytes": {
+            "type": "integer",
+            "title": "Free Bytes",
+            "description": "백업 볼륨이 든 디스크에 남은 자리(바이트)"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "description": "서버의 일정 시간대 이름"
+          }
+        },
+        "type": "object",
+        "required": [
+          "backups",
+          "total_count",
+          "total_bytes",
+          "free_bytes",
+          "timezone"
+        ],
+        "title": "BackupListResponse"
+      },
+      "BackupResponse": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "백업의 이름(`<줄기>.backup`)"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BackupStatus",
+            "description": "다 됨, 실패, 백업 중"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "백업을 시작한 때(UTC)"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/BackupTrigger",
+            "description": "생성 방법. 예약, '지금 백업', 명령"
+          },
+          "schedule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Name",
+            "description": "예약이 만든 백업이면 그 예약의 이름"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes",
+            "description": "다 된 것과 만드는 중인 것의 파일 크기(바이트)"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupFailureResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실패한 백업의 까닭"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "status",
+          "started_at",
+          "trigger",
+          "schedule_name",
+          "size_bytes",
+          "failure"
+        ],
+        "title": "BackupResponse",
+        "description": "백업 목록의 줄 하나. `name`과 `started_at`은 파일이 아직 없고 줄기도 정해지지 않은 백업\n작업의 줄에서만 비어 있다."
+      },
+      "BackupStatus": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "failed",
+          "running"
+        ],
+        "title": "BackupStatus",
+        "description": "목록의 줄 하나의 상태. 다 된 백업, 실패 기록, 만드는 중이다."
+      },
+      "BackupTrigger": {
+        "type": "string",
+        "enum": [
+          "schedule",
+          "now",
+          "command"
+        ],
+        "title": "BackupTrigger",
+        "description": "백업을 시킨 것. 예약, '지금 백업', 관리 명령이다."
+      },
       "BlockKind": {
         "type": "string",
         "enum": [
@@ -3433,6 +3735,8 @@
           "blob_copy_failed",
           "no_space",
           "write_failed",
+          "backup_not_found",
+          "backup_in_progress",
           "judge_unavailable",
           "judge_rejected"
         ],

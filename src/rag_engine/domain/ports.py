@@ -28,6 +28,7 @@ from uuid import UUID
 
 from rag_engine.domain.backups import (
     BackupEntry,
+    BackupFailureDetail,
     BackupFailureRecord,
     BackupHeader,
     BackupStem,
@@ -1319,9 +1320,20 @@ class BackupFolder(Protocol):
         `internal_error`다."""
         ...
 
+    def read_failure(self, stem: BackupStem) -> BackupFailureDetail | None:
+        """그 줄기의 실패 기록에서 실패 코드와 자리가 모자랐을 때의 두 수를 읽는다. 기록이 없으면
+        `None`이다. 있는데 읽을 수 없으면 코드가 `internal_error`다."""
+        ...
+
     def put_failure(self, stem: BackupStem, record: BackupFailureRecord) -> FailurePlacement:
         """실패 기록을 이미 있으면 실패하는 꼴로 놓는다. 자기 기록을 놓았는지, 아니면 이미 있던
         기록의 실패 코드가 무엇인지를 낸다. 놓지 못하면 `BackupFolderError`다."""
+        ...
+
+    def delete_finished(self, stem: BackupStem) -> bool:
+        """그 줄기의 다 된 백업과 실패 기록을 지운다. 둘이 함께 있으면 둘 다 지운다. 하나라도
+        지웠으면 참이고 지울 것이 없으면 거짓이다. 보통 파일만 지우고 링크와 폴더는 지우지 않는다.
+        만드는 중인 파일은 지우지 않는다. 지우지 못하면 `BackupFolderError`다."""
         ...
 
 
