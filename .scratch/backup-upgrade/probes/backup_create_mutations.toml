@@ -104,9 +104,9 @@ expect_output = ['''log_format.py:70 backup_begun''']
 timeout = 300
 
 [[mutation.edit]]
-file = "src/rag_engine/adapters/backup_command.py"
-old = '''"backup_started",'''
-new = '''"backup_begun",'''
+file = "src/rag_engine/adapters/backup_log.py"
+old = '''"backup_started", backup=name'''
+new = '''"backup_begun", backup=name'''
 
 [[mutation]]
 name = "이름을 바꾸기 직전에 데이터베이스에 닿지 못하면 다 쓴 백업을 버린다"

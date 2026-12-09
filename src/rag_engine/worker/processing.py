@@ -57,9 +57,11 @@ from rag_engine.app.sync_source import (
     close_after_source_deleted,
     sync_source,
 )
+from rag_engine.domain.backups import BackupJobOptions
 from rag_engine.domain.entities import Job, JobKind, JobStatus
 from rag_engine.domain.errors import AttemptLostError, ErrorCode, RagEngineError, TransientFailure
 from rag_engine.domain.ports import JobOutcome, Transaction
+from rag_engine.worker.backup_job import run_backup_job
 
 logger = logging.getLogger(__name__)
 
@@ -102,10 +104,15 @@ async def run_once(deps: IndexDocumentDeps, *, worker_id: str, lease_seconds: fl
 
 
 async def process_job(
-    deps: IndexDocumentDeps, job: Job, *, lease_seconds: float | None = None
+    deps: IndexDocumentDeps,
+    job: Job,
+    *,
+    lease_seconds: float | None = None,
+    stop: asyncio.Event | None = None,
 ) -> None:
     """꺼낸 작업 하나를 처리한다. `lease_seconds`가 `None`이면 작업 담당 기록의 기한을 늘리지 않는다
-    (한 번에 끝나는 시험용이다. 작업자는 항상 그 기한을 준다)."""
+    (한 번에 끝나는 시험용이다. 작업자는 항상 그 기한을 준다). `stop`은 작업자가 받은 멈추라는
+    신호이고 백업 작업만 본다. 주지 않으면 멈추지 않는다."""
     started = time.perf_counter()
     log_event(
         logger,
@@ -117,7 +124,10 @@ async def process_job(
         source_id=_text(job.source_id),
         attempts=job.attempts,
     )
-    settled = await _run(deps, job, lease_seconds)
+    if job.kind is JobKind.BACKUP:
+        settled = await _run_backup(deps, job, stop if stop is not None else asyncio.Event())
+    else:
+        settled = await _run(deps, job, lease_seconds)
     outcome, timings = settled.outcome, settled.timings
     if outcome is not None and settled.job_row is _JobRow.PENDING:
         outcome = await _finish(deps, job, outcome)
@@ -203,15 +213,51 @@ async def _run(deps: IndexDocumentDeps, job: Job, lease_seconds: float | None) -
     except RagEngineError as error:
         return _Settled(JobOutcome(JobStatus.FAILED, error.code), timer.timings())
     except Exception as error:  # 어느 갈래에도 들지 않는 예외는 `internal_error`다
-        log_event(
-            logger,
-            "job_crashed",
-            level=logging.ERROR,
-            request_id=job.request_id,
-            exception=error,
-        )
+        _log_crashed(job, error)
         return await _settle(deps, job, timer, ErrorCode.INTERNAL_ERROR, exhaust)
     return _Settled(result.outcome, result.timings)
+
+
+async def _run_backup(deps: IndexDocumentDeps, job: Job, stop: asyncio.Event) -> _Settled:
+    """백업 작업을 처리한다. 백업을 만드는 유스케이스가 기한 늘리기와 작업 행 닫기를 스스로 하므로
+    닫은 상태로 돌려준다(`_JobRow.WRITTEN`). 다른 종류와 달리 일시 실패도 다시 예약하지 않는다. 한
+    번 실패하면 실패 기록 하나를 남기고 끝내는 것이 명세다. 유스케이스가 닫지 못한 채 예외로 끝나면
+    (데이터베이스에 닿지 못했다, 짐작하지 못한 오류) 작업 행은 도는 상태로 남고, 기한이 지난 뒤
+    끊긴 백업을 닫는 쪽(`close_interrupted_backups`)이 `interrupted` 기록과 함께 닫는다."""
+    timings = IndexTimer().timings()
+    if deps.backup is None:
+        raise RuntimeError("이 작업자는 백업 작업을 만들 수단을 받지 못했다")
+    try:
+        options = BackupJobOptions.from_mapping(job.options)
+    except ValueError:
+        # 옵션 칸을 읽지 못하면 파일 없이 내부 오류로 닫는다. 작업 행은 아직 도는 상태다.
+        return _Settled(JobOutcome(JobStatus.FAILED, ErrorCode.INTERNAL_ERROR), timings)
+    try:
+        outcome = await run_backup_job(deps.backup, job, options, stop=stop)
+    except TransientFailure as failure:
+        log_event(
+            logger,
+            "backup_job_abandoned",
+            level=logging.WARNING,
+            request_id=job.request_id,
+            job_id=str(job.id),
+            error_code=failure.code.value,
+        )
+        return _Settled(None, timings)
+    except Exception as error:  # 어느 갈래에도 들지 않는 예외도 작업을 다시 예약하지 않는다
+        _log_crashed(job, error)
+        return _Settled(None, timings)
+    return _Settled(outcome, timings, _JobRow.WRITTEN)
+
+
+def _log_crashed(job: Job, error: Exception) -> None:
+    log_event(
+        logger,
+        "job_crashed",
+        level=logging.ERROR,
+        request_id=job.request_id,
+        exception=error,
+    )
 
 
 async def _dispatch(

@@ -1,7 +1,8 @@
 """시험이 `backup` 작업 행을 테스트 데이터베이스에 직접 넣는 도구.
 
-`backup` 작업을 넣는 길(명령, 작업자, 서버)은 이 도구보다 뒤의 티켓이 짓는다. 그 전까지 원본 지우기
-미루기(backup-upgrade 티켓 04)의 시험은 도는 상태나 대기 중인 `backup` 작업 행을 이 도구로 넣는다.
+원본 지우기 미루기(backup-upgrade 티켓 04)의 시험은 도는 상태나 대기 중인 `backup` 작업 행을 이
+도구로 넣는다. 작업 행의 상태를 마음대로 정해야 해서, 작업을 넣는 실제 길(`request_backup_now`)을
+거치지 않는다.
 """
 
 from datetime import datetime, timedelta

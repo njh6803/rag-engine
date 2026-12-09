@@ -403,7 +403,12 @@ export interface paths {
     /** Backups */
     get: operations["list_backups"];
     put?: never;
-    post?: never;
+    /**
+     * Create
+     * @description 백업 작업을 대기열에 넣는다. 만드는 일은 작업자가 한다. 넣기 전에 기한이 지난 도는 백업
+     *     작업을 닫고 남은 `.partial`을 치우되, 그 일이 실패해도 요청은 실패하지 않는다.
+     */
+    post: operations["create_backup"];
     delete?: never;
     options?: never;
     head?: never;
@@ -868,6 +873,18 @@ export interface components {
        * @description 서버의 일정 시간대 이름
        */
       timezone: string;
+    };
+    /**
+     * BackupRequestedResponse
+     * @description '지금 백업' 요청의 응답(202). 백업은 뒤에서 작업자가 만든다.
+     */
+    BackupRequestedResponse: {
+      /**
+       * Job Id
+       * Format: uuid
+       * @description 대기열에 넣은 백업 작업의 식별자
+       */
+      job_id: string;
     };
     /**
      * BackupResponse
@@ -1575,7 +1592,7 @@ export interface components {
      * JobKind
      * @description 작업의 종류 여섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
      *     `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)과 백업 작업(`backup`)은 둘 다
-     *     가리키지 않는다. 작업자가 색인 작업보다 먼저 꺼내는 넷은 `NON_INDEX_JOB_KINDS`다.
+     *     가리키지 않는다. 작업자가 색인 작업보다 먼저 꺼내는 다섯은 `NON_INDEX_JOB_KINDS`다.
      * @enum {string}
      */
     JobKind:
@@ -3218,6 +3235,35 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  create_backup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupRequestedResponse"];
+        };
+      };
+      /** @description 대기 중이거나 도는 백업이 이미 있다(`backup_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
     };

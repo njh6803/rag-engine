@@ -156,14 +156,23 @@ class _Run:
 
 
 async def create_backup(
-    deps: CreateBackupDeps, job: Job, options: BackupJobOptions, *, stop: asyncio.Event
+    deps: CreateBackupDeps,
+    job: Job,
+    options: BackupJobOptions,
+    *,
+    stop: asyncio.Event,
+    started: Callable[[BackupStem], None] | None = None,
 ) -> BackupResult:
     """도는 상태로 맡아 둔 `job`의 백업을 만든다. `stop`이 서면(끊으라는 신호) 그 자리에서 멈추고
-    `interrupted`로 닫는다. 이름을 이미 바꾼 뒤면 성공으로 닫는다."""
+    `interrupted`로 닫는다. 이름을 이미 바꾼 뒤면 성공으로 닫는다. `started`를 주면 줄기를 얻어
+    파일을 만들기 시작하기 직전에 그 줄기로 부른다(줄기를 작업자가 꺼낸 뒤 정하므로 시작을 이름과
+    함께 남기려는 부르는 쪽의 걸이다)."""
     prepared = await _prepare(deps, job, options)
     if isinstance(prepared, BackupResult):
         return prepared
     options, stem = prepared
+    if started is not None:
+        started(stem)
     run = _Run()
     keeper = asyncio.create_task(_keep_lease(deps, job, run))
     watcher = asyncio.create_task(stop.wait())

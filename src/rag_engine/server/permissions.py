@@ -69,6 +69,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     # 읽기 경로도 같다(backup-upgrade 명세 "권한"). 뒤에 백업 경로를 더하는 티켓도 이 권한으로 줄을
     # 더한다.
     "list_backups": _MANAGE_BACKUPS_COOKIE,
+    "create_backup": _MANAGE_BACKUPS_COOKIE,
     "delete_backup": _MANAGE_BACKUPS_COOKIE,
     "list_tokens": _OPERATE_BY_ANY,
     "create_token": _OPERATE_BY_ANY,
