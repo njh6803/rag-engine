@@ -529,18 +529,151 @@ def test_폴더_밖의_파일은_이름이_맞아도_지우지_않는다(world: 
     assert outside.read_bytes() == b"s"
 
 
-def test_관리자의_쿠키는_두_경로가_403이다(world: World, folder: Path) -> None:
+def _job_rows(world: World) -> list[tuple[str, str, str | None, str | None, object]]:
+    """백업 작업 행의 (ID, 상태, 마지막 오류 코드, 담당 작업자, 옵션)을 만든 차례로 낸다."""
+    with psycopg.connect(world.server.settings.database_url) as connection:
+        rows = connection.execute(
+            b"SELECT id::text, status, last_error_code, worker_id, options FROM jobs"
+            b" WHERE kind = 'backup' ORDER BY id"
+        ).fetchall()
+    return [(row[0], row[1], row[2], row[3], row[4]) for row in rows]
+
+
+def _post(world: World) -> httpx.Response:
+    return httpx.post(world.server.base_url + LIST, headers=logged_in_cookie(world, "alice"))
+
+
+def test_지금_백업은_202와_작업의_ID를_내고_대기_중인_백업_작업_하나를_넣는다(
+    world: World, folder: Path
+) -> None:
+    response = _post(world)
+
+    assert response.status_code == 202
+    rows = _job_rows(world)
+    assert [(status, code, worker, options) for _, status, code, worker, options in rows] == [
+        ("queued", None, None, {"trigger": "now"})
+    ]
+    assert response.json() == {"job_id": rows[0][0]}
+    assert _names(folder) == []
+
+
+def test_지금_백업이_넣은_작업은_작업_조회_경로에_백업_작업으로_보인다(world: World) -> None:
+    job_id = _post(world).json()["job_id"]
+
+    job = httpx.get(
+        world.server.base_url + f"/api/v1/admin/jobs/{job_id}",
+        headers={"Authorization": f"Bearer {world.server.admin_token}"},
+    )
+
+    assert job.status_code == 200
+    body = job.json()["job"]
+    assert (body["id"], body["kind"], body["status"]) == (job_id, "backup", "queued")
+
+
+def test_작업이_꺼진_채_넣은_지금_백업은_목록에_이름이_빈_백업_중_줄로_보인다(
+    world: World, folder: Path
+) -> None:
+    _post(world)
+
+    rows = _get(world).json()["backups"]
+
+    assert [(row["name"], row["status"], row["started_at"], row["trigger"]) for row in rows] == [
+        (None, "running", None, "now")
+    ]
+    assert _names(folder) == []
+
+
+def test_대기_중인_백업_작업이_있으면_409_backup_in_progress이고_새_작업을_넣지_않는다(
+    world: World,
+) -> None:
+    first = _post(world)
+    assert first.status_code == 202
+
+    second = _post(world)
+
+    assert second.status_code == 409, f"두 번째 요청의 상태 {second.status_code}"
+    assert second.json()["code"] == "backup_in_progress"
+    assert [row[0] for row in _job_rows(world)] == [first.json()["job_id"]]
+
+
+def test_도는_백업_작업이_있으면_409_backup_in_progress이다(world: World, folder: Path) -> None:
+    _add_job(world, stem=DAILY, lease_ends=datetime.now(UTC) + timedelta(days=1))
+
+    response = _post(world)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "backup_in_progress"
+    assert len(_job_rows(world)) == 1
+    assert _names(folder) == []
+
+
+def test_끝난_백업_작업만_있으면_지금_백업을_넣는다(world: World) -> None:
+    _add_job(world, stem=DAILY, status="succeeded")
+
+    response = _post(world)
+
+    assert response.status_code == 202
+    assert [status for _, status, *_ in _job_rows(world)] == ["succeeded", "queued"]
+
+
+def test_기한이_지난_도는_백업_작업은_지금_백업이_먼저_닫고_새_작업을_넣는다(
+    world: World, folder: Path
+) -> None:
+    old = _add_job(world, stem=DAILY)
+    (folder / DAILY.partial_name).write_bytes(b"half")
+
+    response = _post(world)
+
+    assert response.status_code == 202
+    assert _job_status(world, old) == ("failed", "interrupted")
+    assert _names(folder) == [DAILY.failure_name]
+    assert [status for _, status, *_ in _job_rows(world)] == ["failed", "queued"]
+
+
+def test_도는_작업이_없이_남은_partial은_지금_백업이_치운다(world: World, folder: Path) -> None:
+    (folder / NOW.partial_name).write_bytes(b"half")
+
+    response = _post(world)
+
+    assert response.status_code == 202
+    assert _names(folder) == [NOW.failure_name]
+
+
+def test_partial을_지우지_못해_닫기가_멈추면_그_작업은_도는_백업으로_쳐_409이고_500이_아니다(
+    world: World, folder: Path
+) -> None:
+    old = _add_job(world, stem=DAILY)
+    (folder / DAILY.partial_name).mkdir()
+
+    response = _post(world)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "backup_in_progress"
+    assert _job_status(world, old) == ("running", None)
+    assert len(_job_rows(world)) == 1
+
+
+def test_백업_폴더를_훑지_못해도_지금_백업은_작업을_넣는다(world: World) -> None:
+    response = _post(world)
+
+    assert response.status_code == 202
+    assert [status for _, status, *_ in _job_rows(world)] == ["queued"]
+
+
+def test_관리자의_쿠키는_세_경로가_403이다(world: World, folder: Path) -> None:
     (folder / DAILY.backup_name).write_bytes(b"x")
     cookie = logged_in_cookie(world, "bob")
 
     listed = httpx.get(world.server.base_url + LIST, headers=cookie)
     deleted = httpx.delete(world.server.base_url + f"{LIST}/{DAILY.backup_name}", headers=cookie)
+    created = httpx.post(world.server.base_url + LIST, headers=cookie)
 
-    assert (listed.status_code, deleted.status_code) == (403, 403)
+    assert (listed.status_code, deleted.status_code, created.status_code) == (403, 403, 403)
     assert _names(folder) == [DAILY.backup_name]
+    assert _job_rows(world) == []
 
 
-def test_토큰_요청은_시스템_관리자_역할이_아니어도_두_경로가_403이다(
+def test_토큰_요청은_시스템_관리자_역할이_아니어도_세_경로가_403이다(
     world: World, folder: Path
 ) -> None:
     (folder / DAILY.backup_name).write_bytes(b"x")
@@ -548,12 +681,14 @@ def test_토큰_요청은_시스템_관리자_역할이_아니어도_두_경로�
 
     listed = httpx.get(world.server.base_url + LIST, headers=headers)
     deleted = httpx.delete(world.server.base_url + f"{LIST}/{DAILY.backup_name}", headers=headers)
+    created = httpx.post(world.server.base_url + LIST, headers=headers)
 
-    assert (listed.status_code, deleted.status_code) == (403, 403)
+    assert (listed.status_code, deleted.status_code, created.status_code) == (403, 403, 403)
     assert _names(folder) == [DAILY.backup_name]
+    assert _job_rows(world) == []
 
 
-def test_reader_역할의_토큰_요청도_두_경로가_403이다(world: World, folder: Path) -> None:
+def test_reader_역할의_토큰_요청도_세_경로가_403이다(world: World, folder: Path) -> None:
     (folder / DAILY.backup_name).write_bytes(b"x")
     admin = {"Authorization": f"Bearer {world.server.admin_token}"}
     created = httpx.post(
@@ -566,13 +701,17 @@ def test_reader_역할의_토큰_요청도_두_경로가_403이다(world: World,
 
     listed = httpx.get(world.server.base_url + LIST, headers=headers)
     deleted = httpx.delete(world.server.base_url + f"{LIST}/{DAILY.backup_name}", headers=headers)
+    started = httpx.post(world.server.base_url + LIST, headers=headers)
 
-    assert (listed.status_code, deleted.status_code) == (403, 403)
+    assert (listed.status_code, deleted.status_code, started.status_code) == (403, 403, 403)
     assert _names(folder) == [DAILY.backup_name]
+    assert _job_rows(world) == []
 
 
-def test_로그인하지_않으면_두_경로가_401이다(world: World) -> None:
+def test_로그인하지_않으면_세_경로가_401이다(world: World) -> None:
     listed = httpx.get(world.server.base_url + LIST)
     deleted = httpx.delete(world.server.base_url + f"{LIST}/{DAILY.backup_name}")
+    created = httpx.post(world.server.base_url + LIST)
 
-    assert (listed.status_code, deleted.status_code) == (401, 401)
+    assert (listed.status_code, deleted.status_code, created.status_code) == (401, 401, 401)
+    assert _job_rows(world) == []

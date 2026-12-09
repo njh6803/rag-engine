@@ -1,8 +1,9 @@
 """`JobQueue` 어댑터의 백업 작업 몫(backup-upgrade 티켓 05, 명세 "한 번에 하나와 끊긴 백업").
 
 기한이 지난 도는 `backup` 작업은 작업자가 다시 꺼내지 않고 닫는 쪽만 가져간다. 가져가는 갱신은
-작업자가 기한이 지난 작업을 다시 꺼낼 때와 같은 조건을 걸어 두 쪽이 함께 봐도 한쪽만 가져간다. 백업
-작업을 넣는 길은 아직 없어서 시험이 작업 행을 직접 놓는다.
+작업자가 기한이 지난 작업을 다시 꺼낼 때와 같은 조건을 걸어 두 쪽이 함께 봐도 한쪽만 가져간다.
+시험이 작업 행을 직접 놓는다(상태와 기한을 마음대로 정해야 해서 `request_backup_now`를 거치지
+않는다).
 """
 
 import asyncio
@@ -14,9 +15,9 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.records import NOW
 
-from rag_engine.adapters.postgres import job_queue, tables
+from rag_engine.adapters.postgres import tables
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
-from rag_engine.domain.entities import NON_INDEX_JOB_KINDS, Job, JobKind, JobStatus, JsonValue
+from rag_engine.domain.entities import Job, JobKind, JobStatus, JsonValue
 from rag_engine.domain.errors import AttemptLostError, ErrorCode
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import JobOutcome
@@ -68,15 +69,8 @@ async def _take(unit_of_work: PostgresUnitOfWork, worker: str, now: datetime) ->
 
 
 async def test_작업자는_기한이_지난_도는_백업_작업을_다시_꺼내지_않는다(
-    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+    engine: AsyncEngine,
 ) -> None:
-    # 작업자가 `backup` 작업을 꺼내는 길은 09가 지으면서 그 종류를 꺼내는 묶음에 더한다. 더한 뒤에도
-    # 기한이 지난 도는 행은 다시 꺼내지 않아야 하므로 이 시험은 묶음에 `backup`을 더해 놓고 본다.
-    monkeypatch.setattr(
-        job_queue,
-        "_NON_INDEX_KINDS",
-        sorted(kind.value for kind in NON_INDEX_JOB_KINDS | {JobKind.BACKUP}),
-    )
     unit_of_work = PostgresUnitOfWork(engine)
     await _insert_job(engine)
 
@@ -87,13 +81,8 @@ async def test_작업자는_기한이_지난_도는_백업_작업을_다시_꺼�
 
 
 async def test_작업자는_대기_중인_백업_작업은_꺼내고_다른_종류의_기한이_지난_작업은_다시_꺼낸다(
-    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+    engine: AsyncEngine,
 ) -> None:
-    monkeypatch.setattr(
-        job_queue,
-        "_NON_INDEX_KINDS",
-        sorted(kind.value for kind in NON_INDEX_JOB_KINDS | {JobKind.BACKUP}),
-    )
     unit_of_work = PostgresUnitOfWork(engine)
     queued = await _insert_job(
         engine, status=JobStatus.QUEUED, leased_until=None, worker_id=None, attempts=0

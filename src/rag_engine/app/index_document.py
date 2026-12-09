@@ -46,6 +46,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
 
+from rag_engine.app.create_backup import CreateBackupDeps
 from rag_engine.app.index_failure import mark_version_failed
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.keyword_copy import read_copy_sources, rebuild_keywords
@@ -119,6 +120,9 @@ class IndexDocumentDeps:
     # 검색에 걸린 시간의 표와 그 보관 기간(날수). 정리 작업이 함께 지운다.
     search_timings: SearchTimingStore
     search_timing_retention_days: int
+    # 백업 작업을 만드는 데 쓰는 것. 작업자의 조립만 채우고, 비어 있으면 백업 작업을 처리하지
+    # 못한다.
+    backup: CreateBackupDeps | None = None
 
 
 @dataclass(frozen=True, slots=True)
