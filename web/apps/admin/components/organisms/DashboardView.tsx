@@ -1,4 +1,4 @@
-// 대시보드의 본문(admin 명세 "화면", 그려 둔 보드 dash, dash-empty, dash-m). 확인 필요 상자(다시 색인할 지식베이스가 있을 때만),
+// 대시보드의 본문(admin 명세 "화면", 그려 둔 보드 dash, dash-empty, dash-m). 확인 필요 상자(백업 경고나 다시 색인할 지식베이스가 있을 때만),
 // 숫자 카드, 원천 표, 색인 칸이 위에서 아래로 선다. 문서가 하나도 없는 첫 설치에서는 숫자와 표 대신 시작 안내 한 장만 서고, 확인
 // 필요 상자는 그 위에 그대로 선다. 집계를 아직 읽지 못했으면(`dashboard` 가 null) 읽는
 // 중이거나(`reading`) 읽지 못한 채다. 읽지 못한 알림은 화면(pages)이 그리므로 이 부품은 읽는 중 표시만 그린다. 원천 표와 색인
@@ -29,6 +29,8 @@ interface DashboardViewProps {
   readonly reading: boolean;
   /** 마지막으로 읽은 때. 돌고 있는 동기화가 몇 분째인지 세는 기준이다. */
   readonly now: Date;
+  /** 이 사람이 백업을 다룰 수 있다(시스템 관리자). 확인 필요 상자의 백업 줄이 링크를 보일지 안내를 보일지 가른다. */
+  readonly canManageBackups: boolean;
   /** 확인 필요 상자의 "재색인 시작" 단추가 쓰는 것. */
   readonly reindex: {
     /** 시작 요청이 가는 중이다. */
@@ -71,20 +73,23 @@ export function DashboardView({
   knowledgeBases,
   reading,
   now,
+  canManageBackups,
   reindex,
 }: DashboardViewProps) {
   if (dashboard === null) {
     return reading ? <Progress value={null} label="대시보드를 읽는 중" /> : null;
   }
-  const attention =
-    knowledgeBases === null ? null : (
-      <DashboardAttention
-        knowledgeBases={knowledgeBases}
-        pending={reindex.pending}
-        failure={reindex.failure}
-        onStart={reindex.onStart}
-      />
-    );
+  // 백업 경고는 집계에 실려 와서, 지식베이스 목록을 아직 읽지 못했어도 먼저 선다.
+  const attention = (
+    <DashboardAttention
+      knowledgeBases={knowledgeBases ?? []}
+      backup={dashboard.backup}
+      canManageBackups={canManageBackups}
+      pending={reindex.pending}
+      failure={reindex.failure}
+      onStart={reindex.onStart}
+    />
+  );
   if (hasNoDocuments(dashboard)) {
     return (
       <>

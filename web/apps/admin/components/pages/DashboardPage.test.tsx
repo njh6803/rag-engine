@@ -5,7 +5,14 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { aDashboard, aKnowledgeBase, anEmptyDashboard } from "../../testing/dashboard";
+import type { BackupWarning } from "../../api/dashboard";
+import {
+  aBackupStatus,
+  aBackupWarning,
+  aDashboard,
+  aKnowledgeBase,
+  anEmptyDashboard,
+} from "../../testing/dashboard";
 import { serveDashboard } from "../../testing/dashboardServer";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
@@ -537,6 +544,157 @@ describe("확인 필요 상자", () => {
 
     const index = await screen.findByRole("region", { name: "색인" });
     expect(within(index).queryByText(/설정이 바뀌어 지금의 색인 버전과 달라졌습니다/)).toBeNull();
+  });
+});
+
+const NONE_ENABLED = aBackupWarning({
+  kind: "none_enabled",
+  schedule_name: null,
+  at: null,
+  code: null,
+});
+const MISSED = aBackupWarning({ kind: "missed", code: null, more: 0 });
+
+function withBackup(...warnings: BackupWarning[]) {
+  return aDashboard({ backup: aBackupStatus(warnings) });
+}
+
+describe("확인 필요 상자의 백업 경고", () => {
+  test("경고가 없으면 백업 줄이 없다", async () => {
+    signedIn();
+    serveDashboard();
+
+    renderPage(<DashboardPage />);
+
+    await screen.findByRole("region", { name: "색인" });
+    expect(screen.queryByText(/백업/)).toBeNull();
+  });
+
+  test("마지막 백업 실패는 서버의 일정 시간대로 쓴 시각과 까닭이 든 위험 줄이다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: withBackup(aBackupWarning()) });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("1건")).toBeTruthy();
+    expect(box.getByText("가장 최근 예약 백업이 실패했습니다")).toBeTruthy();
+    expect(box.getByText("위험:")).toBeTruthy();
+    expect(
+      box.getByText(
+        "12-07 02:00의 daily 예약: 백업 볼륨에 남은 자리가 모자랍니다. " +
+          "다음 예약 백업이 성공하면 이 경고가 사라집니다.",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("예약이 여럿이면 실패한 예약마다 줄이 선다", async () => {
+    signedIn();
+    serveDashboard({
+      dashboard: withBackup(
+        aBackupWarning({ schedule_name: "daily" }),
+        aBackupWarning({ schedule_name: "weekly", code: "write_failed" }),
+      ),
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("2건")).toBeTruthy();
+    expect(box.getAllByText("가장 최근 예약 백업이 실패했습니다")).toHaveLength(2);
+    expect(box.getByText(/weekly 예약: 백업 볼륨에 쓰지 못했습니다\./)).toBeTruthy();
+  });
+
+  test("제때 시작되지 않음은 밀린 예약 수까지 한 줄로 쓴다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: withBackup({ ...MISSED, more: 2 }) });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("예약 백업이 제때 생성되지 않았습니다")).toBeTruthy();
+    expect(
+      box.getByText(
+        "12-07 02:00의 daily 예약: 백업이 시작되지 않았습니다. 작업자가 떠 있는지 확인하세요. " +
+          "밀린 예약이 2개 더 있습니다.",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("켜진 예약이 없으면 경고 줄이고 첫 설치에서도 선다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: anEmptyDashboard() });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("켜진 백업 예약이 없습니다")).toBeTruthy();
+    expect(box.getByText("경고:")).toBeTruthy();
+    expect(
+      box.getByText("예약이 없거나 모두 꺼져 있어 백업이 저절로 생성되지 않습니다."),
+    ).toBeTruthy();
+    expect(screen.getByText("아직 문서가 없습니다. 파일을 올리거나 원천을 만드세요.")).toBeTruthy();
+  });
+
+  test("백업 줄이 재색인 줄 위에 서고 건수는 둘을 합친다", async () => {
+    signedIn();
+    serveDashboard({
+      dashboard: withBackup(aBackupWarning(), MISSED, NONE_ENABLED),
+      knowledgeBases: [NEEDS_REINDEX],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("4건")).toBeTruthy();
+    const titles = box.getAllByRole("listitem").map((item) => item.textContent);
+    expect(titles).toHaveLength(4);
+    expect(titles[0]).toContain("가장 최근 예약 백업이 실패했습니다");
+    expect(titles[1]).toContain("예약 백업이 제때 생성되지 않았습니다");
+    expect(titles[2]).toContain("켜진 백업 예약이 없습니다");
+    expect(titles[3]).toContain("default 지식베이스를 다시 색인해야 합니다");
+  });
+
+  test("지식베이스 목록을 아직 읽지 못해도 백업 경고는 선다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: withBackup(aBackupWarning()) });
+    network.use(
+      http.get(api("/admin/knowledge-bases"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("가장 최근 예약 백업이 실패했습니다")).toBeTruthy();
+  });
+
+  test("시스템 관리자에게는 백업 화면으로 가는 링크가 선다", async () => {
+    signedIn({ tier: "system_admin" });
+    serveDashboard({ dashboard: withBackup(aBackupWarning(), NONE_ENABLED) });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    const links = box.getAllByRole("link", { name: "백업 화면으로" });
+    expect(links).toHaveLength(2);
+    expect(links[0]?.getAttribute("href")).toBe("/backups");
+    expect(box.queryByText(/시스템 관리자에게 알리세요/)).toBeNull();
+  });
+
+  test("관리자 단계 계정에게는 링크 대신 시스템 관리자에게 알리라는 안내가 선다", async () => {
+    signedIn({ tier: "admin" });
+    serveDashboard({ dashboard: withBackup(aBackupWarning()) });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("가장 최근 예약 백업이 실패했습니다")).toBeTruthy();
+    expect(
+      box.getByText("백업은 시스템 관리자가 다룹니다. 시스템 관리자에게 알리세요."),
+    ).toBeTruthy();
+    expect(box.queryByRole("link", { name: "백업 화면으로" })).toBeNull();
   });
 });
 

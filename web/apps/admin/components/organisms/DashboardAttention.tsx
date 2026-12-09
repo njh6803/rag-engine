@@ -1,22 +1,34 @@
-// 대시보드 맨 위의 "확인 필요" 상자(admin 명세 "화면", 그려 둔 보드 dash-a, dash-reindex). 다시 색인해야 하는 지식베이스는 까닭과 범위와
-// 검색 문장이 든 경고 줄과 "재색인 시작" 단추로 서고, 재색인이 도는 지식베이스는 진행 줄로 선다. 보일 줄이 없으면 상자를 그리지
-// 않는다. 이 부품은 서버 요청을 모른다. 단추를 누르면 `onStart` 를 부르고, 요청 중인지와 실패는 화면(pages)이 내려 준다.
+// 대시보드 맨 위의 "확인 필요" 상자(admin 명세 "화면", 그려 둔 보드 dash-a, dash-reindex, dash-admin, dash-first, dash-m). 백업 경고
+// 줄이 맨 위에 서고(마지막 백업 실패, 제때 시작되지 않음, 켜진 예약 없음 차례), 그 아래에 재색인 줄이 선다. 다시 색인해야 하는
+// 지식베이스는 까닭과 범위와 검색 문장이 든 경고 줄과 "재색인 시작" 단추로 서고, 재색인이 도는 지식베이스는 진행 줄로 선다.
+// 보일 줄이 없으면 상자를 그리지 않는다. 이 부품은 서버 요청을 모른다. 단추를 누르면 `onStart` 를 부르고, 요청 중인지와 실패는
+// 화면(pages)이 내려 준다.
 import { Button, Icon, Progress } from "@rag-engine/ui";
+import Link from "next/link";
 import { useId } from "react";
-import type { KnowledgeBase } from "../../api/dashboard";
+import type { BackupStatus, KnowledgeBase } from "../../api/dashboard";
 import { describeFailure, type RequestFailure } from "../../api/failure";
 import {
   attentionRows,
+  backupWarningRows,
   rebuildingText,
   reindexReasonText,
   reindexScopeText,
   reindexSearchText,
   type AttentionRow,
+  type BackupWarningRow,
 } from "../../format/dashboard";
 import { FailureAlert } from "../molecules/FailureAlert";
 
+// 백업 화면의 주소. 티켓 13이 이 주소에 화면을 세운다.
+const BACKUP_SCREEN = "/backups";
+
 interface DashboardAttentionProps {
   readonly knowledgeBases: readonly KnowledgeBase[];
+  /** 서버가 준 백업 경고. 줄이 없으면 백업 줄은 서지 않는다. */
+  readonly backup: BackupStatus;
+  /** 이 사람이 백업을 다룰 수 있다(시스템 관리자). 다룰 수 있으면 백업 화면 링크가, 아니면 시스템 관리자에게 알리라는 안내가 선다. */
+  readonly canManageBackups: boolean;
   /** 재색인을 시작하는 요청이 가는 중이다. 이 동안 단추를 누를 수 없다. */
   readonly pending: boolean;
   /** 마지막 재색인 시작 요청의 실패와 그 요청이 겨눈 지식베이스. 그 지식베이스의 경고 줄이 서 있을 때만 보인다. */
@@ -27,6 +39,48 @@ interface DashboardAttentionProps {
 // 화면 읽기 프로그램에만 읽히는 접두. 아이콘의 뜻을 글로 알린다.
 function ScreenReaderOnly({ children }: { readonly children: string }) {
   return <span className="sr-only">{children}</span>;
+}
+
+function BackupRow({
+  row,
+  canManageBackups,
+}: {
+  readonly row: BackupWarningRow;
+  readonly canManageBackups: boolean;
+}) {
+  const danger = row.severity === "danger";
+  return (
+    <>
+      <span className={`mt-1 inline-flex ${danger ? "text-danger" : "text-warning"}`}>
+        <Icon name={danger ? "circle-x" : "triangle-alert"} size="16" />
+      </span>
+      {/* 좁은 화면에서는 링크가 글 아래에 서고, 넓은 화면에서는 글 오른쪽 끝에 선다(보드 dash-m, dash-a). */}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 wide:flex-row wide:items-center wide:gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-body font-semibold">
+            <ScreenReaderOnly>{danger ? "위험: " : "경고: "}</ScreenReaderOnly>
+            {row.title}
+          </span>
+          <span className="text-small text-text-muted">{row.body}</span>
+          {canManageBackups ? null : (
+            <span className="text-small text-text-muted">
+              백업은 시스템 관리자가 다룹니다. 시스템 관리자에게 알리세요.
+            </span>
+          )}
+        </div>
+        {canManageBackups ? (
+          <div className="shrink-0 self-start wide:self-center">
+            <Link
+              href={BACKUP_SCREEN}
+              className="text-body font-medium text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            >
+              백업 화면으로
+            </Link>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
 }
 
 function NeededRow({
@@ -125,12 +179,16 @@ function Row({
 
 export function DashboardAttention({
   knowledgeBases,
+  backup,
+  canManageBackups,
   pending,
   failure,
   onStart,
 }: DashboardAttentionProps) {
   const rows = attentionRows(knowledgeBases);
-  if (rows.length === 0) {
+  const backupRows = backupWarningRows(backup);
+  const total = backupRows.length + rows.length;
+  if (total === 0) {
     return null;
   }
   // 실패한 요청의 지식베이스가 다시 경고 줄로 서 있을 때만 보인다. 그 사이 재색인이 돌기 시작했으면(409 로 거절된 뒤 다음 읽기가
@@ -150,7 +208,7 @@ export function DashboardAttention({
         <h2 id="dashboard-attention" className="text-body font-semibold">
           확인 필요
         </h2>
-        <span className="text-small text-text-muted">{`${String(rows.length)}건`}</span>
+        <span className="text-small text-text-muted">{`${String(total)}건`}</span>
       </div>
       {failureText === null ? null : (
         <div className="border-t border-border px-4 py-3">
@@ -162,6 +220,11 @@ export function DashboardAttention({
         </div>
       )}
       <ul className="m-0 list-none p-0">
+        {backupRows.map((row) => (
+          <li key={row.key} className="flex items-start gap-3 border-t border-border px-4 py-3">
+            <BackupRow row={row} canManageBackups={canManageBackups} />
+          </li>
+        ))}
         {rows.map((row) => (
           <Row key={row.knowledgeBase.name} row={row} pending={pending} onStart={onStart} />
         ))}

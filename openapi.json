@@ -1014,6 +1014,24 @@
         }
       }
     },
+    "/api/v1/admin/backup-status": {
+      "get": {
+        "summary": "Backup Status",
+        "operationId": "get_backup_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/backups/{name}": {
       "delete": {
         "summary": "Remove",
@@ -3429,6 +3447,29 @@
         "title": "BackupStatus",
         "description": "목록의 줄 하나의 상태. 다 된 백업, 실패 기록, 만드는 중이다."
       },
+      "BackupStatusResponse": {
+        "properties": {
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/BackupWarningResponse"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "description": "서버의 일정 시간대 이름"
+          }
+        },
+        "type": "object",
+        "required": [
+          "warnings",
+          "timezone"
+        ],
+        "title": "BackupStatusResponse",
+        "description": "백업 경고의 목록과 서버의 일정 시간대 이름. 경고가 없으면 목록이 비어 있다."
+      },
       "BackupTrigger": {
         "type": "string",
         "enum": [
@@ -3438,6 +3479,98 @@
         ],
         "title": "BackupTrigger",
         "description": "백업을 시킨 것. 예약, '지금 백업', 관리 명령이다."
+      },
+      "BackupWarningResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WarningKind",
+            "description": "경고의 종류. 마지막 백업 실패, 예약한 때에 시작되지 않음, 켜진 예약 없음"
+          },
+          "schedule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Name",
+            "description": "경고가 가리키는 예약의 이름. 켜진 예약 없음에서는 빈 값"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At",
+            "description": "실패한 백업을 시작한 때나 밀린 때(UTC). 켜진 예약 없음에서는 빈 값"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실패 코드. 마지막 백업 실패에만 있다"
+          },
+          "required_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Bytes",
+            "description": "필요한 자리(바이트). 백업 상태 경로에서 필요한 자리를 알 때만 값이 찬다. 대시보드 응답에서는 늘 빈 값"
+          },
+          "free_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Bytes",
+            "description": "그때 남은 자리(바이트). 백업 상태 경로에서 필요한 자리를 알 때만 값이 찬다. 대시보드 응답에서는 늘 빈 값"
+          },
+          "more": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "More",
+            "description": "더 밀린 예약의 수. 예약한 때에 시작되지 않음에만 있다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "schedule_name",
+          "at",
+          "code",
+          "required_bytes",
+          "free_bytes",
+          "more"
+        ],
+        "title": "BackupWarningResponse",
+        "description": "백업 경고 하나. `kind`에 따라 값이 있는 칸이 다르다."
       },
       "BlockKind": {
         "type": "string",
@@ -3957,13 +4090,18 @@
           },
           "search_latency": {
             "$ref": "#/components/schemas/SearchLatencyResponse"
+          },
+          "backup": {
+            "$ref": "#/components/schemas/BackupStatusResponse",
+            "description": "백업 경고와 서버의 일정 시간대 이름. 디스크의 자리 두 칸은 늘 빈 값이다"
           }
         },
         "type": "object",
         "required": [
           "documents",
           "chunks",
-          "search_latency"
+          "search_latency",
+          "backup"
         ],
         "title": "DashboardResponse"
       },
@@ -6592,6 +6730,16 @@
         ],
         "title": "ValidationProblem",
         "type": "object"
+      },
+      "WarningKind": {
+        "type": "string",
+        "enum": [
+          "latest_failed",
+          "missed",
+          "none_enabled"
+        ],
+        "title": "WarningKind",
+        "description": "경고의 종류 셋. 낼 때의 차례도 이 차례다."
       }
     }
   }

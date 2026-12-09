@@ -13,6 +13,11 @@
 그 일이 실패해도 요청은 실패하지 않는다. 대기 중이거나 도는 백업 작업이 있으면 409
 `backup_in_progress`다.
 
+`GET /backup-status`는 백업 경고(마지막 백업 실패, 예약한 때에 시작되지 않음, 켜진 예약 없음)와
+서버의 일정 시간대를 낸다. 대시보드 응답의 `backup` 칸과 같은 모양이고, 디스크의 자리 두 칸은 이
+경로에서만 값이 찬다. 답하기 전에 기한이 지난 도는 백업 작업을 닫고 남은 `.partial`을 치우는데, 그
+일이 실패해도 요청은 실패하지 않는다.
+
 `DELETE /backups/{name}`은 다 된 백업이나 실패 기록을 지우고 204를 낸다. 같은 이름의 다 된 백업과
 실패 기록이 함께 있으면 둘 다 지운다. 이름이 다 된 백업의 꼴(`pattern`)에 맞지 않으면 파일 시스템에
 닿기 전에 422, 그 이름의 백업이 없으면 404 `backup_not_found`, 만드는 중인 백업이면 409
@@ -30,6 +35,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.adapters.backup_closing import close_and_log
+from rag_engine.app.backup_warnings import read_backup_warnings
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.delete_backup import delete_backup
 from rag_engine.app.list_backups import BackupListing, BackupRow, BackupStatus, list_backups
@@ -45,6 +51,7 @@ from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.ports import BackupFolder, UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, Limit
 from rag_engine.server.api_version import API_VERSION
+from rag_engine.server.backup_status_models import BackupStatusResponse
 from rag_engine.server.problems import ProblemDetails
 from rag_engine.server.request_context import request_id_of
 
@@ -183,6 +190,13 @@ def build_admin_backup_router(
         after_stem = None if after is None else _stem_of(after, ("query", "after"))
         listing = await list_backups(unit_of_work, folder, limit=limit, after=after_stem)
         return BackupListResponse.of(listing, timezone)
+
+    @router.get("/backup-status", operation_id="get_backup_status")
+    async def backup_status() -> BackupStatusResponse:
+        now = clock()
+        await close_and_log(logger, unit_of_work, backup_closing, now)
+        warnings = await read_backup_warnings(unit_of_work, folder, now)
+        return BackupStatusResponse.of(warnings, timezone)
 
     @router.post(
         "/backups",
