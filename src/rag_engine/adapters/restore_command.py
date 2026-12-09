@@ -196,7 +196,7 @@ async def restore_backup_command(
     deps = RestoreDeps(
         folder=LocalBackupFolder(settings.backup_dir),
         tools=PgTools(settings.database_url, prefix=settings.pg_tools_prefix),
-        blobs=LocalBlobTarget(settings.data_dir),
+        blobs=LocalBlobTarget(settings.data_dir, keep_out=settings.backup_dir),
         probe=PostgresRestoreProbe(settings.database_url),
         touch=PostgresRestoreTouch(),
         head_revision=head,

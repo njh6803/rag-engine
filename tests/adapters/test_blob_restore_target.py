@@ -6,6 +6,7 @@
 """
 
 import hashlib
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -64,6 +65,59 @@ def test_폴더_자리를_파일이_차지하면_쓸_수_없다고_알린다(tmp
 
     with pytest.raises(BlobCopyError):
         LocalBlobTarget(root).check_writable()
+
+
+def test_blobs_자리를_파일이_차지하면_데이터베이스를_바꾸기_전에_거절한다(tmp_path: Path) -> None:
+    (tmp_path / "blobs").write_bytes(b"not a folder")
+
+    with pytest.raises(BlobCopyError, match="폴더가 아닌 것"):
+        LocalBlobTarget(tmp_path).check_writable()
+
+    assert (tmp_path / "blobs").read_bytes() == b"not a folder"
+
+
+def test_blobs_아래에_지울_수_없는_폴더가_있으면_거절한다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    locked = tmp_path / "blobs" / DOC
+    locked.mkdir(parents=True)
+    (locked / BLOB).write_bytes(b"x")
+    real_access = os.access
+
+    def deny_locked(path: str | os.PathLike[str], mode: int) -> bool:
+        return False if Path(path) == locked else real_access(path, mode)
+
+    # 관리자 권한으로 도는 시험 환경과 권한 비트가 없는 윈도에서도 같게 보이도록 판정만 바꾼다.
+    monkeypatch.setattr(os, "access", deny_locked)
+
+    with pytest.raises(BlobCopyError, match="지울 수 없는 폴더"):
+        LocalBlobTarget(tmp_path).check_writable()
+
+    assert (locked / BLOB).read_bytes() == b"x"
+
+
+def test_blobs_아래를_다_지울_수_있으면_통과한다(tmp_path: Path) -> None:
+    (tmp_path / "blobs" / DOC).mkdir(parents=True)
+    (tmp_path / "blobs" / DOC / BLOB).write_bytes(b"x")
+
+    LocalBlobTarget(tmp_path).check_writable()
+
+
+def test_백업_폴더가_blobs_안이거나_blobs_자신이면_거절한다(tmp_path: Path) -> None:
+    (tmp_path / "blobs" / "backups").mkdir(parents=True)
+
+    for keep_out in (tmp_path / "blobs" / "backups", tmp_path / "blobs"):
+        with pytest.raises(BlobCopyError, match="백업 폴더가 지울 원본 폴더"):
+            LocalBlobTarget(tmp_path, keep_out=keep_out).check_writable()
+
+
+def test_백업_폴더가_데이터_폴더_밖이나_blobs_밖의_옆자리면_통과한다(tmp_path: Path) -> None:
+    (tmp_path / "data" / "blobs").mkdir(parents=True)
+    (tmp_path / "data" / "backups").mkdir()
+    (tmp_path / "outside").mkdir()
+
+    for keep_out in (tmp_path / "outside", tmp_path / "data" / "backups"):
+        LocalBlobTarget(tmp_path / "data", keep_out=keep_out).check_writable()
 
 
 def test_원본이_없으면_수도_바이트도_영이다(tmp_path: Path) -> None:

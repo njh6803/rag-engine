@@ -65,12 +65,30 @@
 
 - **버그·성능 축(`bug-perf-review`).** 유효 4, 보류 4, Critical·Major 없음. 이 PC에는 `psql`·`pg_restore`가 없어 도구를 실제로 돌리는 길은 못 갔다고 보고했다. 밀어 달라고 한 네 문장(폴더를 만들지 않는다, 원본 단계 실패는 확인할 것을 찍지 않는다, `\n`으로만 가른다, `zipfile` 이름)은 직접 불러 맞다고 확인했다(역슬래시 치환만 문서로 판정).
   - **고친 것.** ① 위 폴더를 탐색할 권한이 없으면 `Path.exists()`가 원시 `PermissionError`를 올려 명령이 트레이스백으로 끝나던 것을 `BlobCopyError`로 바꿨다(`check_writable`을 `try` 하나로 묶고 도우미로 쪼갰다. 시험 `위_폴더를_탐색할_권한이_없으면_…`). ② 확인 물음 "이 백업으로 덮어쓸까요?"가 `input(prompt)` 때문에 표준 출력으로 나가 `> out.txt`처럼 출력만 돌리면 사람에게 보이지 않던 것을 표준 오류로 옮겼다(`_ask_on_stderr`. 시험은 물음이 표준 오류에 있고 표준 출력에 없음을 본다).
-  - **남긴 것.** ③ `blobs/`가 보통 파일이거나 따로 붙은 마운트 지점이면 확인 7이 통과하고 데이터베이스가 커밋된 뒤 `clear()`가 멈춘다: 단독 compose는 `data:/data` 볼륨 하나라 지원하는 설치는 걸리지 않고, `blobs/` 점검과 "아래만 비우기"는 명세가 정하지 않은 계약 변경이라 남겼다(Windows에서 `os.access`가 디렉터리에 늘 참인 차이도 개발 PC에 한정). ④ 복원이 백업 폴더에 쓰기를 요구하는 것은 명세가 정한 동작이다(명세 367행: `create`·`list`·`delete`·`restore`는 뜰 때 그 폴더가 있고 쓸 수 있는지 본다). 읽기 전용 마운트를 허용하자는 제안은 명세를 바꾸는 일이라 남겼다.
+  - **남긴 것.** ③(봇 회차에서 고쳤다. 아래 "PR 봇 리뷰 반영") `blobs/`가 보통 파일이거나 따로 붙은 마운트 지점이면 확인 7이 통과하고 데이터베이스가 커밋된 뒤 `clear()`가 멈춘다: 단독 compose는 `data:/data` 볼륨 하나라 지원하는 설치는 걸리지 않고, `blobs/` 점검과 "아래만 비우기"는 명세가 정하지 않은 계약 변경이라 남겼다(Windows에서 `os.access`가 디렉터리에 늘 참인 차이도 개발 PC에 한정). ④ 복원이 백업 폴더에 쓰기를 요구하는 것은 명세가 정한 동작이다(명세 367행: `create`·`list`·`delete`·`restore`는 뜰 때 그 폴더가 있고 쓸 수 있는지 본다). 읽기 전용 마운트를 허용하자는 제안은 명세를 바꾸는 일이라 남겼다.
   - **보류(사용자 판단이 필요해 이 PR에서 하지 않음).** `--single-transaction` 대신 `BEGIN`과 성공 때만 `COMMIT`을 쓰면 파이썬 프로세스만 SIGKILL로 죽은 경우에도 반쪽 SQL이 커밋되지 않는다(명세의 `psql` 옵션을 바꾼다). 데이터베이스가 커밋된 뒤 Ctrl-C 정책(끝까지 기다릴지). 자리 확인에 백업 만들기의 10% 여유를 줄지. 확인을 지난 뒤 확인 8(다른 접속)을 `y` 직후 다시 부를지와 긴 확인 동안 "확인하는 중입니다" 줄을 찍을지. 모두 Minor이고 명세의 결정을 바꾸므로 후속 후보로 이 일지에 적는다.
 - **보안 축(`/security-review`).** 80% 넘는 확신의 지적은 없었다. 읽은 범위는 새 소스 전부이고 경로 탈출과 링크, 명령·SQL 주입, 덤프 안의 psql 메타 명령(서버 이미지의 도구는 PostgreSQL 18이고 그 `pg_restore`가 `\restrict`로 막는다), 접속 주소 유출, 손대기 출력의 신뢰, 확인값 우회를 봤다. 보류한 것 하나: 변조된 덤프의 원천 이름에 터미널 제어 문자가 들면 "확인할 것"이 그대로 찍는다. 백업 파일을 바꿀 수 있는 쪽은 확인값 파일도 같이 고칠 수 있고(확인값은 깨짐 탐지이지 변조 탐지가 아니다) 찍는 곳이 운영자의 터미널이라 하드닝으로 보고 고치지 않았다.
 
+## PR 봇 리뷰 반영(CodeRabbit, PR #171 첫 회차)
+
+Major 다섯. 첫 봇 회차라 지적마다 판정했다. 위 "PR 직전 리뷰"의 남긴 것 ③(`blobs/` 점검)은 봇이 같은 자리를 Major로 다시 냈고, 읽기만 하는 확인 7 안에서 끝나 명세의 결정을 바꾸지 않는다고 다시 봐서 이번에 고쳤다.
+
+- **고친 것.**
+  1. `blobs`가 폴더가 아니라 보통 파일이면 확인 7이 데이터베이스를 바꾸기 전에 거절한다("원본 폴더(blobs) 자리를 폴더가 아닌 것이 차지하고 있다").
+  2. `blobs` 아래 폴더 가운데 쓰기·탐색 권한이 없는 것이 있으면 거절한다. `os.walk`로 폴더만 훑고(`onerror`로 읽지 못한 폴더를 건너뛰지 않는다) 폴더마다 `os.access`를 본다. 아무것도 지우지 않는다.
+  3. 백업 폴더가 `blobs` 안이거나 `blobs` 자신이면 거절한다(`LocalBlobTarget(keep_out=…)`을 `restore_command`가 `RAG_BACKUP_DIR`로 채운다). 기본 배치(`/backups`와 `/data`가 따로)는 그대로 통과한다. `blobs`가 링크이면 링크만 지우므로 이 검사에서 뺀다.
+  4. 거절 문구가 까닭을 싣는다: "파일 저장소를 복원에 쓸 수 없습니다: <까닭>". 까닭은 경로가 없는 고정 문장이다(원칙 V).
+  시험: `test_blob_restore_target.py`에 다섯 건(파일, 지울 수 없는 폴더, 지울 수 있는 폴더, 백업 폴더가 안/자신, 백업 폴더가 옆자리), `test_backup_restore_command.py`에 명령 한 건(백업 폴더가 `blobs/backups`이면 1로 끝나고 백업 파일과 표가 그대로).
+- **남긴 것과 이유.**
+  - `pg_restore`가 아니라 파이썬만 SIGKILL로 죽으면 `--single-transaction`이 EOF에서 커밋해 반쪽 SQL이 남을 수 있다는 지적(`pg_tools.py`). 지적이 맞는 갈래다. 다만 `BEGIN`과 성공 때만 `COMMIT`으로 바꾸는 것은 명세 "복원"과 티켓 03·07이 정한 `psql` 옵션 줄을 바꾸는 일이고(변이 표 `database_tools_mutations.toml`과 03의 시험도 그 옵션을 본다) 사용자 판단 몫이다. 같은 백업으로 같은 명령을 다시 돌리면 `public`을 처음부터 다시 만들어 맞춰지므로 데이터는 잃지 않는다. 위 "PR 직전 리뷰"의 보류 첫 항목과 같은 것이라 "다음"에 올린다. 봇이 "COMMIT 방식으로는 막을 수 없다"고 쓴 것은 `--single-transaction`을 뺀 `BEGIN`·`COMMIT` 방식에는 맞지 않는다(EOF에 `COMMIT`이 없으면 연결이 끊기며 되돌려진다).
+  - 정상으로 만든 백업이 `checksums.json` 64 MiB 상한(원본 약 35만 개)을 넘으면 복원이 확인 단계에서 거절되는 계약 차이(`restore_backup.py`). 생성은 상한이 없다. 지금 제품 규모에서는 닿지 않고, 고치려면 확인값 파일을 스트리밍으로 읽는 설계(또는 생성 쪽 상한)를 정해야 해서 이 PR의 범위를 넘는다. 후속 후보로 "다음"에 올린다. 그 사이 상한을 넘으면 복원은 아무것도 바꾸지 않은 채 거절한다(데이터는 잃지 않는다).
+- **이 라운드에서 새로 쓴 사실 문장**(다음 리뷰층이 겨냥할 것): ① `os.walk`의 기본 `onerror`는 읽지 못한 폴더를 말없이 건너뛴다. ② `blobs`가 링크이면 `clear()`가 링크만 지우므로 그 안의 백업 폴더는 지워지지 않는다. ③ 봇이 쓴 `COMMIT` 방식 반박은 `--single-transaction`을 뺀 방식에는 맞지 않는다.
+- **pre-commit 첫 시도.** pytest `1 failed, 7257 passed`(957초). 실패한 `tests/server/test_dashboard_backup_closing.py::test_대시보드를_읽으면_끊긴_백업을_닫는다`는 읽기 시간 초과(`httpcore.ReadTimeout`)였고 따로 돌리면 3건 통과했다(이 변경과 닿지 않는 파일이고 전체 병렬 부하에서만 흔들렸다. 원인은 가리지 못했다).
+- **CI.** 이전 헤드의 `web` 잡이 `DocumentsPage.test.tsx`에서 한 번 더 빨갰다(앞서는 `SearchTestPage.test.tsx`). 둘 다 이 변경이 건드리지 않은 화면이고 따로 돌리면 통과하는 흔들림으로 본다(원인은 가리지 못했다).
+
 ## 다시 돌린 명령과 결과
 
+- 봇 리뷰 반영 뒤: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports` 통과. `tests/adapters/test_blob_restore_target.py`, `tests/app/test_restore_backup.py`, `tests/test_backup_restore_command.py` 99건 통과.
 - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`: 통과했다.
 - 명령 시험 `tests/test_backup_restore_command.py` 22건과 어댑터·앱·도메인 시험 418건이 통과했다(셀프 리뷰 반영 뒤. 시험 파일은 `RAG_TEST_DATABASE_URL`을 주고 따로 돌렸다). 변이 표 7건도 반영 뒤 다시 돌려 모두 기대대로 빨개졌다.
 - PR 직전 리뷰를 반영한 뒤: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports` 통과. `tests/adapters`, `tests/domain`, 앱·명령 시험 1575건 통과(`-x`, 271초). 변이 표 7건 다시 기대대로.
@@ -99,4 +117,5 @@
 
 - **이 PR의 병합.** 이 세션이 `next-session`의 `merge.md` "워크트리에서 병합할 때"대로 이어서 한다.
 - **08과의 글자 충돌은 이 PR이 풀었다.** 08(#170)이 먼저 `dev`에 병합돼 `git merge origin/dev`에서 `errors.py`(`restore_cancelled`와 `backup_not_found`·`backup_in_progress`를 모두 둔다), `ports.py`(`open_archive`와 `delete_finished`를 모두 둔다), `main.py`(하위 명령 넷의 분기와 함수), `GLOSSARY.md`의 관리 명령 풀이가 충돌했다. 계약 파일 둘(`openapi.json`, 화면의 API 코드)은 `dev` 쪽을 받고 `tools/export_openapi.py`와 `pnpm -C web run generate:api-client`로 다시 만들었다(결과는 `dev`보다 `restore_cancelled` 한 줄만 늘었다). `tech.md`의 관리 명령 줄에 `backup list`, `backup delete <이름>`을 더했다(티켓 07 수용 기준: 08이 먼저 병합되면 그 둘도 든다). 합친 뒤 `ruff`, `pyright`, `lint-imports` 통과, 서버·계약·도메인·앱·명령 시험 2028건 통과.
+- **사용자 판단이 필요한 후속 후보.** ① `--single-transaction` 대신 `BEGIN`과 성공 때만 `COMMIT`(SIGKILL 갈래, 위 "PR 봇 리뷰 반영"과 "PR 직전 리뷰"). 명세 "복원"과 티켓 03의 옵션 줄, 변이 표와 시험을 함께 바꾼다. ② `checksums.json` 64 MiB 상한과 생성의 무제한 사이의 차이(원본 약 35만 개부터). 확인값 파일을 스트리밍으로 읽거나 생성 쪽에 상한을 둔다. ③ 데이터베이스 커밋 뒤 Ctrl-C 정책, 자리 확인의 10% 여유, 확인 8을 `y` 직후 다시 부를지.
 - **병합 뒤 프론티어.** 07이 병합되면 13(백업 화면의 복원 안내)과 16(설치 안내와 복원 장면)이 열린다. 13은 `restore_cancelled`의 화면 문구가 목록에서 어떻게 보이는지도 본다.

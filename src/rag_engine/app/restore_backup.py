@@ -340,10 +340,8 @@ def _check_blob_space(deps: RestoreDeps, blob_bytes: int) -> BlobUsage:
     try:
         deps.blobs.check_writable()
         usage = deps.blobs.usage()
-    except BlobCopyError:
-        raise RestoreRefused(
-            "파일 저장소에 쓸 수 없습니다. 데이터 폴더가 붙어 있고 쓸 수 있는지 보세요"
-        ) from None
+    except BlobCopyError as error:
+        raise RestoreRefused(f"파일 저장소를 복원에 쓸 수 없습니다: {error}") from None
     available = usage.used_bytes + usage.free_bytes
     if blob_bytes >= available:
         raise RestoreRefused(

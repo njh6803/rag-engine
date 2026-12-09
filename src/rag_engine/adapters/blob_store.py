@@ -182,14 +182,23 @@ class LocalBlobSource:
                 yield chunk
 
 
+def _raise(error: OSError) -> None:
+    """`os.walk`의 `onerror`. 기본은 읽지 못한 폴더를 말없이 건너뛰므로, 건너뛰면 지울 수 없는
+    폴더를 놓친다."""
+    raise error
+
+
 class LocalBlobTarget:
     """복원이 원본을 비우고 채우는 어댑터(`BlobRestoreTarget`). `LocalBlobStore`와 같은 키와 같은
     폴더를 쓰되 스레드를 막는 평범한 함수다(복원 명령이 이벤트 루프 밖의 스레드에서 부른다).
     운영체제 오류의 메시지(경로가 든다)는 옮기지 않는다(원칙 V). 원본은 `blobs/` 아래에만 두므로
     비울 때도 그 아래만 지우고 데이터 폴더의 다른 파일은 건드리지 않는다."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, keep_out: Path | None = None) -> None:
+        """`keep_out`은 복원이 지우면 안 되는 폴더(백업 폴더)다. 비울 원본 폴더 안에 있으면
+        `check_writable`이 거절한다."""
         self._root = root.resolve()
+        self._keep_out = keep_out
 
     def _existing_ancestor(self) -> Path:
         """데이터 폴더, 없으면 그 위에서 처음 있는 폴더. 아직 없는 폴더를 만들지 않고 쓸 수 있는지
@@ -200,19 +209,39 @@ class LocalBlobTarget:
         return folder
 
     def check_writable(self) -> None:
-        """쓸 수 있는지 본다. 폴더가 있으면 빈 파일 하나를 만들었다 지워 보고, 아직 없으면 만들지
-        않고 그 위에서 처음 있는 폴더에 쓸 수 있는지만 본다."""
+        """쓸 수 있고 비울 수 있는지 본다. 폴더가 있으면 빈 파일 하나를 만들었다 지워 보고, 아직
+        없으면 만들지 않고 그 위에서 처음 있는 폴더에 쓸 수 있는지만 본다. 데이터베이스가 커밋된
+        뒤에 멈추지 않게 `blobs`가 폴더이고 그 아래를 지울 수 있는지, 백업 폴더가 그 아래에 있지
+        않은지도 미리 본다. 거절 문구는 경로를 싣지 않는다(원칙 V)."""
         try:
             # 위 폴더를 탐색할 권한이 없으면 `exists()`도 `PermissionError`를 올린다.
             folder = self._existing_ancestor()
             if folder == self._root:
                 self._write_probe()
+                self._check_clearable()
                 return
             writable = folder.is_dir() and os.access(folder, os.W_OK | os.X_OK)
         except OSError:
-            raise BlobCopyError("파일 저장소에 쓸 수 없다") from None
+            raise BlobCopyError("데이터 폴더에 쓸 수 없다") from None
         if not writable:
-            raise BlobCopyError("파일 저장소에 쓸 수 없다")
+            raise BlobCopyError("데이터 폴더에 쓸 수 없다")
+
+    def _check_clearable(self) -> None:
+        """`clear()`가 끝까지 지울 수 있는지 읽기만 하며 본다. `blobs`가 링크이면 링크만 지우므로
+        가리키는 곳은 보지 않는다. 폴더 안의 항목을 지우려면 그 폴더에 쓰기와 탐색 권한이 있어야
+        하므로 `blobs` 아래 폴더마다 그 권한을 본다."""
+        blob_root = self._root / BLOB_FOLDER
+        if blob_root.is_symlink() or not blob_root.exists():
+            return
+        if not blob_root.is_dir():
+            raise BlobCopyError("원본 폴더(blobs) 자리를 폴더가 아닌 것이 차지하고 있다")
+        if self._keep_out is not None and self._keep_out.resolve().is_relative_to(
+            blob_root.resolve()
+        ):
+            raise BlobCopyError("백업 폴더가 지울 원본 폴더(blobs) 안에 있다")
+        for walked in os.walk(blob_root, onerror=_raise):
+            if not os.access(walked[0], os.W_OK | os.X_OK):
+                raise BlobCopyError("원본 폴더(blobs) 안에 지울 수 없는 폴더가 있다")
 
     def _write_probe(self) -> None:
         """있는 데이터 폴더에 빈 파일 하나를 만들었다 지운다. 쓰지 못하면 `OSError`다."""

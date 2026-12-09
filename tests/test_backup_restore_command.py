@@ -778,6 +778,29 @@ def test_백업_폴더가_없으면_복원하기_전에_까닭을_알리고_1로
     assert _blob_files(data_dir) == {}
 
 
+def test_백업_폴더가_비울_원본_폴더_안에_있으면_거절하고_백업과_데이터를_그대로_둔다(
+    seeded_command_environment: str,
+    data_dir: Path,
+    fake_tools: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    url = seeded_command_environment
+    _seed_product_rows(url)
+    before = _digests(url)
+    inside = data_dir / "blobs" / "backups"
+    inside.mkdir(parents=True)
+    path = write_backup(inside)
+    monkeypatch.setenv("RAG_BACKUP_DIR", str(inside))
+
+    code, out, err = _restore(capfd, path.name)
+
+    assert (code, out) == (1, "")
+    assert "백업 폴더가 지울 원본 폴더(blobs) 안에 있다" in err
+    assert path.is_file()
+    assert _digests(url) == before
+
+
 def test_인자가_틀리면_종료_코드_2다(
     seeded_command_environment: str, capfd: pytest.CaptureFixture[str]
 ) -> None:
