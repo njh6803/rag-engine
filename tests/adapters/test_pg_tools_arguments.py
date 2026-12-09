@@ -444,14 +444,16 @@ def test_취소_알림이_서지_않으면_덤프는_그대로_끝난다() -> No
 
 
 def test_취소_알림을_지켜보는_스레드는_덤프가_끝나면_남지_않는다() -> None:
-    before = threading.active_count()
+    before = set(threading.enumerate())
 
     b"".join(make_tools().dump(cancel=threading.Event()))
 
+    # 앞 시험이 남긴 스레드는 판정에 넣지 않으려고 이번 호출이 만든 스레드만 본다.
+    created = set(threading.enumerate()) - before
     deadline = time.monotonic() + 10
-    while threading.active_count() > before and time.monotonic() < deadline:
+    while any(thread.is_alive() for thread in created) and time.monotonic() < deadline:
         time.sleep(0.05)
-    assert threading.active_count() == before
+    assert not any(thread.is_alive() for thread in created)
 
 
 def test_흐름을_닫으면_도는_도구를_멈춘다(monkeypatch: pytest.MonkeyPatch) -> None:

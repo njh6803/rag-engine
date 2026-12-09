@@ -612,6 +612,7 @@ class _SilentUntilCancelledTools(_DyingTools):
 
     def __init__(self) -> None:
         super().__init__(threading.Event())
+        self.waiting = threading.Event()  # 첫 조각 뒤 다음 조각을 기다리며 막히기 시작했다.
 
     def dump(
         self,
@@ -620,6 +621,7 @@ class _SilentUntilCancelledTools(_DyingTools):
         cancel: threading.Event | None = None,
     ) -> Generator[bytes, None, None]:
         yield DEFAULT_DUMP
+        self.waiting.set()
         if cancel is None:
             # 알림을 받지 못한 도구는 막힌 채 남는다(실제 도구라면 조각을 내지 않고 기다린다).
             time.sleep(20)
@@ -632,10 +634,13 @@ async def test_신호가_서면_조각을_기다리며_막힌_덤프_도구도_�
     maker: BackupMaker,
 ) -> None:
     job, options = await maker.start()
-    deps = replace(maker.deps(), tools=_SilentUntilCancelledTools())
+    tools = _SilentUntilCancelledTools()
+    deps = replace(maker.deps(), tools=tools)
     stop = asyncio.Event()
     running = asyncio.create_task(maker.run(job, options, deps=deps, stop=stop))
-    await until(lambda: (maker.root / STEM.partial_name).exists())
+    # 도구가 막힌 뒤에 신호를 보낸다. 먼저 보내면 첫 조각에서 취소를 알아채 알림을 넘기는지 가르지
+    # 못한다.
+    await until(tools.waiting.is_set)
 
     stop.set()
     result = await asyncio.wait_for(running, 10)  # 도구가 막힌 60초를 기다리지 않는다.

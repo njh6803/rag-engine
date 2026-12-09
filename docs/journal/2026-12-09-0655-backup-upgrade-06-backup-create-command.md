@@ -92,6 +92,11 @@ CodeRabbit이 Major 넷을 냈고(Critical 없음) claude-review는 지적이 �
 3. **이름을 바꾼 뒤 백업 폴더를 디스크에 내려쓰지 않았다(`adapters/backup_folder.py`).** 일부만 받았다. POSIX에서는 이름을 바꾼 뒤 폴더를 `fsync`한다. Windows는 폴더를 파일처럼 열 수 없어 건너뛴다. 내려쓰기가 실패해도 오류를 올리지 않는다. 이름은 이미 바뀌었고, 올리면 `.backup`이 있는 줄기에 실패 기록이 또 놓여 한 줄기가 두 꼴이 되기 때문이다. 폴더를 내려쓰지 못하는 파일 시스템도 있다. 지적은 실패하면 성공을 돌려주지 말라는 것이었고 그 부분은 받지 않았다. 시험 셋 가운데 폴더를 내려쓰는지 보는 시험은 이 PC(Windows)에서 처음부터 초록이라 리눅스 CI에서만 빨강을 본다. 그래서 변이 표에 두지 않았다.
 4. **끊으라는 신호가 와도 조각을 내지 않는 덤프 도구는 멈추지 않았다(`app/create_backup.py`).** 읽는 스레드가 `os.read`에서 막혀 있어 `_watched`의 취소 검사에 닿지 못한다. 위 "남긴 것"에서 어림으로 넘겼던 자리이고, 명세(신호를 받으면 그 자리에서 닫는다)와도 어긋나 고쳤다. `DatabaseTools.dump`가 `cancel` 알림을 받고, 어댑터가 알림을 지켜보는 스레드 하나를 띄워 알림이 서면 도구를 죽인다. 읽던 쪽은 끝(EOF)을 받아 `DatabaseToolError`를 올리고, 신호가 선 채 도구가 죽은 길(`_STOP_CAUSED_CODES`)로 `interrupted`가 된다. 지켜보는 스레드는 0.2초마다 덤프가 끝났는지 보고 끝나면 물러난다. 이 포트는 안쪽 인터페이스라 계약이 아니다. 시험은 어댑터 셋과 앱 하나다. 변이 13(알림을 넘기지 않는다)과 14(알림이 서도 도구를 죽이지 않는다)가 빨갛다.
 
+위를 푸시한 뒤 CodeRabbit이 다시 돌아 새 시험 둘에 Minor를 냈고 둘 다 맞아서 고쳤다.
+
+5. **전체 스레드 수를 비교하는 시험이 불안정했다(`test_취소_알림을_지켜보는_스레드는_덤프가_끝나면_남지_않는다`).** 앞 시험의 감시 스레드가 아직 살아 있으면 기준 수에 들어가, 누수가 없어도 수가 줄어 실패할 수 있었다. 호출 전의 스레드 집합을 떠 두고 호출 뒤에 늘어난 스레드만 골라 모두 끝났는지 본다.
+6. **신호를 도구가 막히기 전에 보낼 수 있었다(`test_신호가_서면_조각을_기다리며_막힌_덤프_도구도_멈추고_interrupted로_닫는다`).** `.partial`이 생긴 직후에 신호를 보내면 첫 조각에서 `_watched`가 취소를 알아채, `dump`에 알림을 넘기지 않는 회귀도 통과한다. 가짜 도구가 첫 조각 뒤 막히기 직전에 `waiting` 표시를 세우고, 시험은 그 표시를 확인한 뒤 신호를 보낸다. 변이 13이 새 시험에서도 빨갛다.
+
 PR 직전 리뷰에 밀 주장(이번 회차에 새로 쓴 사실 문장):
 
 1. 읽기 권한이 없는 하위 폴더를 `Path.glob`은 오류 없이 건너뛴다(Python 3.12).
@@ -107,6 +112,7 @@ PR 직전 리뷰에 밀 주장(이번 회차에 새로 쓴 사실 문장):
 - `pnpm -C web verify`: 구현 때 통과했고, 그 뒤 `web/`은 바꾸지 않았다.
 - PR 직전 리뷰를 반영한 뒤: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류)가 통과했고, 고친 곳의 시험 45개(`tests/app/test_create_backup.py`, `tests/adapters/test_backup_writer.py`, `tests/adapters/test_blob_source.py`)가 통과했다. 변이 표 열 개가 모두 기대대로 빨갰다. 전체 pytest는 이 반영 커밋의 pre-commit이 돈다.
 - PR 봇 회차를 반영한 뒤: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`가 통과했고, 고친 곳의 시험(`tests/adapters/test_blob_source.py`, `test_backup_writer.py`, `test_pg_tools_arguments.py`, `tests/app/test_create_backup.py`)이 통과했다. 변이 표 열네 건이 모두 기대대로 빨갰다(`변이 14 모두 기대대로`). 전체 pytest는 이 반영 커밋의 pre-commit이 돈다.
+- 재리뷰의 Minor 둘을 반영한 뒤: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류)가 통과했고, `tests/adapters/test_pg_tools_arguments.py`와 `tests/app/test_create_backup.py`가 통과했다. 변이 표 열네 건이 다시 모두 기대대로 빨갰다. 전체 pytest는 이 반영 커밋의 pre-commit이 돈다. 앞 커밋의 pre-commit은 변이 표 검사에서 `database_tools_mutations.toml`의 `pg_tools.py` 원문이 어긋나 한 번 막혔고(`finally`에 `finished.set()`이 늘었다), 원문을 고친 뒤 그 표의 변이 19건이 모두 기대대로 빨갰다.
 - 첫 커밋(`3297d75`)의 pre-commit은 변이 표 검사(다른 기능의 표 넷이 가리키던 원문이 이 변경으로 어긋나 있어 고쳤다)를 포함해 모두 통과했다.
 
 ## 회고
