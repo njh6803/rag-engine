@@ -3,7 +3,9 @@
 내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하고 `rag-engine create-system-admin` 이
 첫 운영자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의
 서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만들며
-`rag-engine backup restore` 가 백업 파일로 데이터베이스와 원본 문서를 되돌린다."""
+`rag-engine backup restore` 가 백업 파일로 데이터베이스와 원본 문서를 되돌리고
+`rag-engine backup list` 가 백업 폴더의 백업을 찍고 `rag-engine backup delete` 가 백업 하나를
+지운다."""
 
 import argparse
 import asyncio
@@ -20,6 +22,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from rag_engine.adapters.backup_command import create_backup_command
 from rag_engine.adapters.backup_folder_check import require_writable_backup_dir
+from rag_engine.adapters.backup_manage_command import (
+    delete_backup_command,
+    is_backup_name,
+    list_backups_command,
+    refuse_bad_name,
+)
 from rag_engine.adapters.index_elements import SCHEMA_VERSION
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
@@ -152,16 +160,28 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_true",
         help="덮어쓸 것을 보인 뒤 묻지 않고 나아간다(터미널 없이 부를 때 필요하다)",
     )
+    backup_commands.add_parser(
+        "list",
+        help="백업 폴더의 백업을 최근 것부터 줄마다 이름, 바이트 수, 상태로 찍는다",
+    )
+    backup_delete = backup_commands.add_parser(
+        "delete", help="다 된 백업이나 실패 기록을 이름으로 지운다(만드는 중인 백업은 거절한다)"
+    )
+    backup_delete.add_argument("name", help="`backup list`가 찍은 백업의 이름")
     args = parser.parse_args(argv)
     if args.command == "backup":
-        if args.backup_command == "restore":
+        if args.backup_command == "list":
+            _exit_unless_ok(_backup_list())
+        elif args.backup_command == "delete":
             backup_name: str = args.name
+            _exit_unless_ok(_backup_delete(backup_name))
+        elif args.backup_command == "restore":
+            restored_name: str = args.name
             assume_yes: bool = args.yes
-            _exit_unless_ok(_backup_restore(backup_name, assume_yes=assume_yes))
-            return
-        if args.backup_command == "create":
+            _exit_unless_ok(_backup_restore(restored_name, assume_yes=assume_yes))
+        else:
             _exit_unless_ok(_backup_create())
-            return
+        return
     if args.command == "ingest":
         path: Path = args.path
         group: str | None = args.group
@@ -282,6 +302,25 @@ def _backup_restore(name: str, *, assume_yes: bool) -> int:
                 settings, name, assume_yes=assume_yes, stdin_is_terminal=sys.stdin.isatty()
             )
         )
+
+    return _with_settings(run)
+
+
+def _backup_list() -> int:
+    def run(settings: Settings) -> int:
+        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(list_backups_command(settings))
+
+    return _with_settings(run)
+
+
+def _backup_delete(name: str) -> int:
+    def run(settings: Settings) -> int:
+        # 꼴이 틀린 이름은 폴더를 건드리기 전에 거절한다(폴더 점검은 임시 파일을 만든다).
+        if not is_backup_name(name):
+            return refuse_bad_name()
+        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(delete_backup_command(settings, name))
 
     return _with_settings(run)
 

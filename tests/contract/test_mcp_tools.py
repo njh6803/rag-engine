@@ -23,3 +23,13 @@ async def test_MCP_도구_목록에는_읽기_전용이_아닌_도구가_없다(
         if tool.annotations is None or tool.annotations.read_only_hint is not True
     ]
     assert writable == []
+
+
+async def test_MCP_도구_목록에는_백업에_관한_도구가_없다(server: RunningServer) -> None:
+    async with httpx2.AsyncClient(
+        headers={"Authorization": f"Bearer {server.admin_token}"}
+    ) as http:
+        async with Client(streamable_http_client(server.mcp_url, http_client=http)) as client:
+            result = await client.list_tools()
+
+    assert [tool.name for tool in result.tools if "backup" in tool.name.lower()] == []

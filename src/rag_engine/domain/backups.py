@@ -60,6 +60,9 @@ class BackupShape(StrEnum):
     FAILED = "failed"
 
 
+# 관리 API가 경로 인자와 `after`에 거는 이름의 꼴(다 된 백업의 이름 전체). 계약 파일에 실린다.
+BACKUP_NAME_PATTERN: Final = rf"^rag-engine-[0-9]{{8}}T[0-9]{{6}}Z-{_TAIL}\.backup$"
+
 _SUFFIX_OF_SHAPE: Final = {
     BackupShape.BACKUP: ".backup",
     BackupShape.PARTIAL: ".backup.partial",
@@ -210,6 +213,16 @@ def parse_backup_file_name(name: str) -> tuple[BackupStem, BackupShape] | None:
     return BackupStem(started_at, matched["tail"]), _SHAPE_OF_SUFFIX[matched["suffix"]]
 
 
+def parse_backup_name(name: str) -> BackupStem | None:
+    """다 된 백업의 이름(`<줄기>.backup`) 전체가 꼴에 맞으면 줄기를, 아니면 `None`을 낸다. 관리
+    API와 명령이 받은 이름을 파일 시스템에 닿기 전에 가리는 데 쓴다. 만드는 중인 파일과 실패 기록의
+    이름도 받지 않는다."""
+    parsed = parse_backup_file_name(name)
+    if parsed is None or parsed[1] is not BackupShape.BACKUP:
+        return None
+    return parsed[0]
+
+
 @dataclass(frozen=True, slots=True)
 class BackupEntry:
     """백업 폴더를 훑어 얻은 파일 하나. 크기는 바이트다."""
@@ -317,6 +330,21 @@ class BackupHeader:
             raise BackupHeaderError("머리 정보의 꼴이 아니다") from error
 
 
+def _optional_integer(body: Mapping[str, JsonValue], key: str) -> int | None:
+    if body.get(key) is None:
+        return None
+    return _integer(body, key)
+
+
+@dataclass(frozen=True, slots=True)
+class BackupFailureDetail:
+    """실패 기록에서 목록이 읽는 칸. 실패 코드와, 자리가 모자랐고 필요한 자리를 알 때의 두 수다."""
+
+    code: str
+    required_bytes: int | None = None
+    free_bytes: int | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class BackupFailureRecord:
     """실패 기록 `<줄기>.failed.json`. 코드와 수만 적고 도구가 낸 글은 적지 않는다(원칙 V).
@@ -358,6 +386,16 @@ class BackupFailureRecord:
     def parse_code(data: bytes) -> str:
         """기록에서 실패 코드만 읽는다. 읽을 수 없으면 `ValueError`다."""
         return _text(_load_object(data), "code")
+
+    @staticmethod
+    def parse_detail(data: bytes) -> BackupFailureDetail:
+        """기록에서 실패 코드와 두 수를 읽는다. 읽을 수 없으면 `ValueError`다."""
+        body = _load_object(data)
+        return BackupFailureDetail(
+            code=_text(body, "code"),
+            required_bytes=_optional_integer(body, "required_bytes"),
+            free_bytes=_optional_integer(body, "free_bytes"),
+        )
 
 
 @dataclass(frozen=True, slots=True)

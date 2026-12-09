@@ -113,6 +113,11 @@ class ErrorCode(StrEnum):
     # 복원이 닫는 코드(backup-upgrade 명세 "복원이 데이터에 손대는 것"). 백업한 순간에 대기 중이거나
     # 돌던 `backup` 작업 가운데 그 백업을 만든 것이 아닌 작업은 복원이 이 코드로 실패로 닫는다.
     RESTORE_CANCELLED = "restore_cancelled"
+    # 백업을 지우는 관리 API의 HTTP 코드 둘(backup-upgrade 명세 "오류 코드와 로그"). 그 이름의 다 된
+    # 백업이나 실패 기록이 없으면 `backup_not_found`(404), 만드는 중인 백업이면
+    # `backup_in_progress`(409)다. `backup_in_progress`는 '지금 백업'을 거절하는 코드이기도 하다.
+    BACKUP_NOT_FOUND = "backup_not_found"
+    BACKUP_IN_PROGRESS = "backup_in_progress"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -204,9 +209,10 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 서른여덟. `source_unreadable`은 작업 코드이기도 한데
+# Problem Details 의 `code`로 낼 수 있는 값 마흔. `source_unreadable`은 작업 코드이기도 한데
 # 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
-# 원본을 내는 요청의 코드이고, 끝의 여섯은 운영자 계정 관리의 코드다.
+# 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 끝의 둘은 백업을 다루는
+# 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -247,6 +253,8 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.ACCOUNT_DISABLED,
         ErrorCode.ACCOUNT_LOCKED,
         ErrorCode.LINK_UNUSABLE,
+        ErrorCode.BACKUP_NOT_FOUND,
+        ErrorCode.BACKUP_IN_PROGRESS,
     }
 )
 

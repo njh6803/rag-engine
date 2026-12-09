@@ -20,6 +20,8 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "create_password_link"
   | "set_account_active"
   | "unlock_account"
+  | "list_backups"
+  | "delete_backup"
   | "list_tokens"
   | "create_token"
   | "delete_token"
@@ -69,6 +71,8 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/accounts/{name}/link"
   | "/api/v1/accounts/{name}/active"
   | "/api/v1/accounts/{name}/unlock"
+  | "/api/v1/admin/backups"
+  | "/api/v1/admin/backups/{name}"
   | "/api/v1/admin/tokens"
   | "/api/v1/admin/tokens/{token_id}"
   | "/api/v1/admin/jobs/{job_id}"
@@ -108,6 +112,14 @@ expectTypeOf<keyof components["schemas"]["IssuedTokenResponse"]>().toEqualTypeOf
 expectTypeOf<keyof components["schemas"]["TokenListResponse"]>().toEqualTypeOf<"tokens">();
 // 목록의 토큰은 회수한 시각을 싣는다. 회수한 토큰도 목록에 남아 화면이 그 칸으로 가른다(티켓 12).
 expectTypeOf<components["schemas"]["TokenSummary"]["revoked_at"]>().toEqualTypeOf<string | null>();
+
+// 백업 목록의 줄은 빈 값을 칸마다 `null`로 싣고 칸은 늘 있다(backup-upgrade 08). 상태는 셋이다.
+expectTypeOf<keyof components["schemas"]["BackupResponse"]>().toEqualTypeOf<
+  "name" | "status" | "started_at" | "trigger" | "schedule_name" | "size_bytes" | "failure"
+>();
+expectTypeOf<components["schemas"]["BackupResponse"]["status"]>().toEqualTypeOf<
+  "complete" | "failed" | "running"
+>();
 
 // 요청 본문의 기본값이 있는 칸은 보내지 않아도 된다. 서버는 `{"reread": true}` 하나만 받는다.
 expectTypeOf<{ reread: true }>().toExtend<components["schemas"]["SyncRequest"]>();

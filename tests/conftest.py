@@ -57,7 +57,12 @@ from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import upgrade_to_head
 from rag_engine.adapters.settings import Settings
 from rag_engine.app.signing_key import SigningKeyReader
-from rag_engine.domain.ports import ConnectorRegistry, PasswordHasher, SearchTimingStore
+from rag_engine.domain.ports import (
+    ConnectorRegistry,
+    FreeSpaceReader,
+    PasswordHasher,
+    SearchTimingStore,
+)
 from rag_engine.server import create_app
 from tools import run_hooks
 
@@ -296,6 +301,7 @@ def run_server(
         signing_key_reader: SigningKeyReader | None = None,
         signing_key_reload_timeout: float | None = None,
         search_timing_store: SearchTimingStore | None = None,
+        backup_free_space: FreeSpaceReader | None = None,
         **overrides: object,
     ) -> RunningServer:
         # 서버가 붙을 데이터베이스는 덮어쓸 수 있다. 토큰은 언제나 시드 데이터베이스에서 낸다.
@@ -320,6 +326,7 @@ def run_server(
                 signing_key_reader=signing_key_reader,
                 signing_key_reload_timeout=signing_key_reload_timeout,
                 search_timing_store=search_timing_store,
+                backup_free_space=backup_free_space,
             ),
             log_config=None,
             access_log=False,

@@ -98,5 +98,5 @@
 ## 다음
 
 - **이 PR의 병합.** 이 세션이 `next-session`의 `merge.md` "워크트리에서 병합할 때"대로 이어서 한다.
-- **08과의 글자 충돌.** 08(`feature/08-list-and-delete-backups`)이 `ports.py`, `backup_folder.py`, `main.py`, `errors.py`, `GLOSSARY.md`, `openapi.json`, 화면의 API 코드를 같이 고친다. 나중에 병합하는 쪽이 푼다. `tech.md`의 관리 명령 줄은 이 티켓이 `backup create`와 `backup restore`를 적었고, 08이 `list`와 `delete`를 더한다.
+- **08과의 글자 충돌은 이 PR이 풀었다.** 08(#170)이 먼저 `dev`에 병합돼 `git merge origin/dev`에서 `errors.py`(`restore_cancelled`와 `backup_not_found`·`backup_in_progress`를 모두 둔다), `ports.py`(`open_archive`와 `delete_finished`를 모두 둔다), `main.py`(하위 명령 넷의 분기와 함수), `GLOSSARY.md`의 관리 명령 풀이가 충돌했다. 계약 파일 둘(`openapi.json`, 화면의 API 코드)은 `dev` 쪽을 받고 `tools/export_openapi.py`와 `pnpm -C web run generate:api-client`로 다시 만들었다(결과는 `dev`보다 `restore_cancelled` 한 줄만 늘었다). `tech.md`의 관리 명령 줄에 `backup list`, `backup delete <이름>`을 더했다(티켓 07 수용 기준: 08이 먼저 병합되면 그 둘도 든다). 합친 뒤 `ruff`, `pyright`, `lint-imports` 통과, 서버·계약·도메인·앱·명령 시험 2028건 통과.
 - **병합 뒤 프론티어.** 07이 병합되면 13(백업 화면의 복원 안내)과 16(설치 안내와 복원 장면)이 열린다. 13은 `restore_cancelled`의 화면 문구가 목록에서 어떻게 보이는지도 본다.
