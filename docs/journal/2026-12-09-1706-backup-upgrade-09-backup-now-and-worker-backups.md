@@ -92,6 +92,13 @@
 - 오탐 하나: `enqueue_backup`이 `None`일 때 409로 바꾸지 않는다는 지적(Major로 냄). `request_backup_now`가 `job is None`이면 `RequestError(BACKUP_IN_PROGRESS)`를 던지고, 티켓 수용 기준의 409 시험이 지킨다. 일지의 변이 9가 이를 확인한다.
 - 뒤로 넘긴 일은 없다.
 
+## PR 봇 회차(PR 174)
+
+- 첫 푸시(`51da34f`): 검사 전부 초록. claude-review는 지적 없음. CodeRabbit(첫 회차)은 Minor 하나를 냈다. `tests/app/test_backup_worker.py`의 "기한보다 오래 도는 백업" 시험이 `claim`에 고정된 시각 `STARTED`를 주면서 시계는 흘려서, 대기열 등록과 꺼내기가 0.3초 넘게 걸리면 첫 기한 늘리기 전에 기한이 지난 것으로 보여 정상 구현에서도 닫는 쪽이 가져갈 수 있다는 지적이다. 코드로 확인하니 맞았다(`claim`이 기한을 `STARTED + 0.3초`로 잡고, 닫는 쪽은 `started` 이후 흐른 시각으로 본다). 느린 기계에서만 나는 깜빡이는 시험이라 고쳤다. `World.claim`에 키워드 인자 `now`(기본값 `STARTED`)를 더하고 이 시험만 `clock()`을 넘긴다.
+- 고친 뒤 작업자 시험 13건 초록, `ruff format`·`ruff check` 초록, 변이 표 `backup_worker_mutations.toml` 9건 모두 기대대로 빨강.
+- 반영 커밋의 첫 시도: pre-commit의 전체 pytest가 2633초를 돌고 5건 실패했다(`test_delete_source_round_trip` 하나, `test_restore_source_round_trip` 셋, `test_serve_command` 하나). 모두 작업자를 돌린 뒤 검색 요청이 `httpx ReadTimeout`으로 끝난 것이다. 이 실행은 앞의 전체 실행(`95eccbd`의 pytest 1133초)의 두 배가 넘게 느렸고(기계가 다른 세션과 겹쳐 바빴다), 같은 시험 30건을 홀로 돌리면 모두 통과했다(299초). 백업 코드가 닿는 자리의 실패가 아니고, 닫아 둔 부하 시간 시험 종류의 새 사례라 일지에만 적는다.
+- 뒤로 넘긴 일은 없다.
+
 ## 회고
 
 후보 일곱, 판정은 승인 넷(회차만 더했다), 기각 셋, 넘김 없음. 아래 변이 표 항목은 첫 커밋 시도가 거부된 뒤에 더했다. 만료할 항목은 없었다(`tools/queue_open_rows.py`가 "없음").

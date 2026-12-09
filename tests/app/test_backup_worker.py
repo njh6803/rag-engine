@@ -104,9 +104,9 @@ class World:
             self.pipeline.unit_of_work, request_id=new_id(), now=STARTED
         )
 
-    async def claim(self, lease_seconds: float = LEASE_SECONDS) -> Job:
+    async def claim(self, lease_seconds: float = LEASE_SECONDS, *, now: datetime = STARTED) -> Job:
         async with self.pipeline.unit_of_work.begin() as transaction:
-            job = await transaction.jobs.claim("작업자-시험", STARTED, lease_seconds)
+            job = await transaction.jobs.claim("작업자-시험", now, lease_seconds)
         assert job is not None
         return job
 
@@ -226,7 +226,9 @@ async def test_기한보다_오래_도는_백업도_끊긴_것으로_닫히지_�
     world.with_lease(SHORT_LEASE_SECONDS)
     world.deps = replace(world.deps, backup=replace(world.maker.deps(), clock=clock), now=clock)
     await world.enqueue()
-    job = await world.claim(SHORT_LEASE_SECONDS)
+    # 꺼내는 시각도 흐르는 시계로 준다. 고정된 시각으로 꺼내면 대기열 등록과 꺼내기가 느릴 때
+    # 첫 기한 늘리기 전에 이미 기한이 지난 것으로 보여 정상 구현에서도 가져가진다.
+    job = await world.claim(SHORT_LEASE_SECONDS, now=clock())
     running = asyncio.create_task(process_job(world.deps, job, lease_seconds=SHORT_LEASE_SECONDS))
     await until(world.partial_exists)
 
