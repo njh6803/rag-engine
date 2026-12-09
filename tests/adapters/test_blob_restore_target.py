@@ -111,6 +111,41 @@ def test_백업_폴더가_blobs_안이거나_blobs_자신이면_거절한다(tmp
             LocalBlobTarget(tmp_path, keep_out=keep_out).check_writable()
 
 
+def test_백업_폴더가_blobs_안의_링크를_거쳐_닿으면_거절한다(tmp_path: Path) -> None:
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    data = tmp_path / "data"
+    (data / "blobs").mkdir(parents=True)
+    (data / "blobs" / "link").symlink_to(backups, target_is_directory=True)
+
+    with pytest.raises(BlobCopyError, match="백업 폴더가 지울 원본 폴더"):
+        LocalBlobTarget(data, keep_out=data / "blobs" / "link").check_writable()
+
+    assert (data / "blobs" / "link").is_symlink()
+
+
+def test_blobs_자체가_링크여도_그_길로_닿는_백업_폴더는_거절한다(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    (outside / "backups").mkdir(parents=True)
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "blobs").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(BlobCopyError, match="백업 폴더가 지울 원본 폴더"):
+        LocalBlobTarget(data, keep_out=data / "blobs" / "backups").check_writable()
+
+
+def test_blobs가_링크이고_백업_폴더가_가리키는_곳_옆이면_통과한다(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "blobs").symlink_to(outside, target_is_directory=True)
+    (tmp_path / "backups").mkdir()
+
+    LocalBlobTarget(data, keep_out=tmp_path / "backups").check_writable()
+
+
 def test_백업_폴더가_데이터_폴더_밖이나_blobs_밖의_옆자리면_통과한다(tmp_path: Path) -> None:
     (tmp_path / "data" / "blobs").mkdir(parents=True)
     (tmp_path / "data" / "backups").mkdir()

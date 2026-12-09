@@ -231,17 +231,28 @@ class LocalBlobTarget:
         가리키는 곳은 보지 않는다. 폴더 안의 항목을 지우려면 그 폴더에 쓰기와 탐색 권한이 있어야
         하므로 `blobs` 아래 폴더마다 그 권한을 본다."""
         blob_root = self._root / BLOB_FOLDER
+        if self._keep_out_inside(blob_root):
+            raise BlobCopyError("백업 폴더가 지울 원본 폴더(blobs) 안에 있다")
         if blob_root.is_symlink() or not blob_root.exists():
             return
         if not blob_root.is_dir():
             raise BlobCopyError("원본 폴더(blobs) 자리를 폴더가 아닌 것이 차지하고 있다")
-        if self._keep_out is not None and self._keep_out.resolve().is_relative_to(
-            blob_root.resolve()
-        ):
-            raise BlobCopyError("백업 폴더가 지울 원본 폴더(blobs) 안에 있다")
         for walked in os.walk(blob_root, onerror=_raise):
             if not os.access(walked[0], os.W_OK | os.X_OK):
                 raise BlobCopyError("원본 폴더(blobs) 안에 지울 수 없는 폴더가 있다")
+
+    def _keep_out_inside(self, blob_root: Path) -> bool:
+        """백업 폴더가 `blobs` 안에 있는지 두 눈으로 본다. 적힌 그대로의 위치(링크를 풀지 않은
+        경로)가 `blobs` 아래이면, 그 길 위의 링크를 `clear()`가 지워 설정한 백업 경로가 사라진다.
+        풀어 본 실제 위치가 `blobs` 아래이면 백업 파일이 지워진다. `blobs`가 링크이면 가리키는
+        곳은 지우지 않으므로 풀어 본 쪽은 보지 않는다."""
+        if self._keep_out is None:
+            return False
+        if Path(os.path.abspath(self._keep_out)).is_relative_to(os.path.abspath(blob_root)):
+            return True
+        if blob_root.is_symlink():
+            return False
+        return self._keep_out.resolve().is_relative_to(blob_root.resolve())
 
     def _write_probe(self) -> None:
         """있는 데이터 폴더에 빈 파일 하나를 만들었다 지운다. 쓰지 못하면 `OSError`다."""
