@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
+from rag_engine.domain.backup_restore import BlobUsage, DatabaseState, RestoreTouched
 from rag_engine.domain.backups import (
     BackupEntry,
     BackupFailureRecord,
@@ -1228,12 +1229,14 @@ class DatabaseTools(Protocol):
         *,
         after_dump_sql: str | None = None,
         stderr: ToolStderr = ToolStderr.DISCARD,
-    ) -> None:
+    ) -> bytes:
         """덤프로 데이터베이스를 한 트랜잭션으로 되돌린다. `public` 스키마를 지우고 덤프를 넣은 뒤
         `after_dump_sql`이 있으면 같은 트랜잭션에서 넣는다. 도구가 실패하면 데이터베이스는 되돌리기
         전 그대로이고 `DatabaseToolError`를 올린다. `dump`를 내는 쪽이 올린 예외는 그대로 올라오며,
         그때도 데이터베이스는 그대로다. 덤프의 SQL이 `search_path`를 비워 두므로 `after_dump_sql`의
-        표 이름에는 `public.`을 붙인다."""
+        표 이름에는 `public.`을 붙인다. 성공하면 `psql`이 표준 출력에 낸 바이트를 낸다. 덤프의
+        SQL이 내는 몇 줄과 `after_dump_sql`이 내는 글이 든다(`RestoreTouch`가 거기서 손댄 것을
+        읽는다). 표준 오류와 달리 접속 주소를 싣지 않는다."""
         ...
 
 
@@ -1322,6 +1325,88 @@ class BackupFolder(Protocol):
     def put_failure(self, stem: BackupStem, record: BackupFailureRecord) -> FailurePlacement:
         """실패 기록을 이미 있으면 실패하는 꼴로 놓는다. 자기 기록을 놓았는지, 아니면 이미 있던
         기록의 실패 코드가 무엇인지를 낸다. 놓지 못하면 `BackupFolderError`다."""
+        ...
+
+    def open_archive(self, stem: BackupStem) -> "BackupArchive":
+        """그 줄기의 다 된 백업을 zip으로 연다(복원). 보통 파일이 아니거나 없으면
+        `BackupNotFoundError`, zip으로 열 수 없으면 `BackupArchiveError`다."""
+        ...
+
+
+class BackupArchive(Protocol):
+    """다 된 백업 파일 하나를 읽는 포트(복원). 멤버의 이름과 내용만 안다. 라이브러리의 "모두 풀기"를
+    내지 않는다. 부르는 쪽이 이름을 꼴과 대 본 뒤 멤버를 하나씩 읽는다("복원"의 확인 2). 부르는 동안
+    스레드가 막히므로 이벤트 루프 밖의 스레드에서 부른다. 읽다가 깨진 것을 알면(끝이 잘렸거나
+    zip이 적은 확인값이 맞지 않는다) `BackupArchiveError`를 올린다."""
+
+    def member_names(self) -> list[str]:
+        """목차의 멤버 이름을 적힌 차례대로 낸다. 같은 이름이 두 번 있으면 두 번 낸다."""
+        ...
+
+    def read_small(self, name: str, limit: int) -> bytes:
+        """작은 멤버를 통째로 읽는다. 크기가 `limit` 바이트를 넘으면 읽지 않고
+        `BackupArchiveError`다."""
+        ...
+
+    def chunks(self, name: str) -> Iterator[bytes]:
+        """멤버를 조각으로 읽는다. 큰 멤버를 통째로 메모리에 올리지 않는다."""
+        ...
+
+    def close(self) -> None: ...
+
+
+class BlobRestoreTarget(Protocol):
+    """복원이 원본을 비우고 채우는 파일 저장소(`data` 볼륨)의 포트. 부르는 동안 스레드가 막히므로
+    이벤트 루프 밖의 스레드에서 부른다. 못 하면 `BlobCopyError`를 올린다(메시지에 경로를 싣지
+    않는다)."""
+
+    def check_writable(self) -> None:
+        """파일 저장소에 쓸 수 있는지 본다(확인 7)."""
+        ...
+
+    def usage(self) -> BlobUsage:
+        """지금 원본의 수와 쓰는 바이트 수, 그 디스크의 남은 바이트 수."""
+        ...
+
+    def clear(self) -> None:
+        """원본을 모두 지운다. 덧씌우지 않는다("복원")."""
+        ...
+
+    def write(self, key: str, chunks: Iterable[bytes], *, sha256: str, size: int) -> None:
+        """원본 하나를 쓴다. 키가 `blobs/<UUID>/<UUID>` 꼴이 아니면 쓰지 않는다. 쓴 바이트의
+        sha256과 수가 받은 값과 다르면 파일을 남기지 않고 올린다."""
+        ...
+
+
+class RestoreProbe(Protocol):
+    """복원 명령이 덮어쓸 데이터베이스를 읽는 포트. 이 서버의 모양과 다른 데이터베이스(표가 없는
+    빈 새 서버, 더 새 모양)에서도 부르므로 제품의 표를 읽지 않는 읽기가 먼저다. 데이터베이스에 닿지
+    못하면 `ConnectionError`가 아니라 어댑터가 옮긴 `DatabaseUnreachableError`다."""
+
+    async def read_state(self, head_revision: str) -> DatabaseState:
+        """데이터베이스의 이름과 모양 번호를 읽고, 모양 번호가 `head_revision`과 같을 때만 문서의
+        수를 센다."""
+        ...
+
+    async def other_connections(self) -> int:
+        """그 데이터베이스에 이 읽기 자신 말고 붙어 있는 접속의 수(확인 8). 이름으로 가르지 않고
+        수로만 본다."""
+        ...
+
+
+class RestoreTouch(Protocol):
+    """복원이 덤프를 넣은 같은 트랜잭션에서 하는 손대기(명세 "복원이 데이터에 손대는 것")의 SQL과,
+    그 SQL이 낸 글에서 손댄 이름을 읽는 일을 맡는다. SQL은 덤프의 모양(백업한 릴리스의 표와 칸)에
+    대고 돈다."""
+
+    def sql(self, backup_job_id: UUID) -> str:
+        """손대기의 SQL. 덤프를 `pg_restore`로 푼 SQL 뒤에 넣는다. `backup_job_id`는 이 백업을 만든
+        작업이다."""
+        ...
+
+    def read(self, output: bytes) -> RestoreTouched:
+        """`DatabaseTools.restore`가 낸 `psql`의 표준 출력에서 손댄 이름을 읽는다. 읽을 수 없으면
+        `ValueError`다."""
         ...
 
 

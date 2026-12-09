@@ -1,6 +1,6 @@
 """오류 코드와 이 저장소의 예외 계층. 코드의 이름은 이 파일 한 자리에서만 정의한다.
 
-작업 코드 스물여덟(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
+작업 코드 스물아홉(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
 코드 둘(`judge_unavailable`, `judge_rejected`)도 여기 있지만 작업 코드가 아니라서 작업 코드의
 집합에는 들지 않고 `JUDGE_*_FAILURE_CODES`에 따로 든다. 뒤의 티켓은 이 자리의 이름만 쓰고 문자열을
 새로 짓지 않는다(명세 "수집 파이프라인과 작업", "관리 API", "MCP 도구").
@@ -110,6 +110,9 @@ class ErrorCode(StrEnum):
     BLOB_COPY_FAILED = "blob_copy_failed"
     NO_SPACE = "no_space"
     WRITE_FAILED = "write_failed"
+    # 복원이 닫는 코드(backup-upgrade 명세 "복원이 데이터에 손대는 것"). 백업한 순간에 대기 중이거나
+    # 돌던 `backup` 작업 가운데 그 백업을 만든 것이 아닌 작업은 복원이 이 코드로 실패로 닫는다.
+    RESTORE_CANCELLED = "restore_cancelled"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -175,13 +178,18 @@ BACKUP_FAILURE_CODES = frozenset(
     }
 )
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물여덟. 이 가운데
+# 복원이 백업 작업을 닫을 때의 코드. 백업 작업이 스스로 실패하는 코드(`BACKUP_FAILURE_CODES`)가
+# 아니라서 실패 기록에는 적히지 않고 작업 행에만 남는다.
+RESTORE_CLOSE_CODES = frozenset({ErrorCode.RESTORE_CANCELLED})
+
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물아홉. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES
     | TRANSIENT_FAILURE_CODES
     | SYNC_FAILURE_CODES
     | BACKUP_FAILURE_CODES
+    | RESTORE_CLOSE_CODES
     | frozenset({ErrorCode.INTERNAL_ERROR, ErrorCode.WORKER_LOST})
 )
 
@@ -264,6 +272,12 @@ class DatabaseToolError(Exception):
         super().__init__(message)
         self.tool = tool
         self.exit_code = exit_code
+
+
+class DatabaseUnreachableError(Exception):
+    """데이터베이스에 닿지 못했다. 복원 명령이 덮어쓸 데이터베이스를 읽다가 접속하지 못했을 때
+    `RestoreProbe`가 올린다. 드라이버의 오류 글에는 접속 주소가 들 수 있어 옮기지 않는다(원칙 V).
+    오류 코드를 드는 `RagEngineError` 밖에 둔다."""
 
 
 class InvalidScheduleError(ValueError):

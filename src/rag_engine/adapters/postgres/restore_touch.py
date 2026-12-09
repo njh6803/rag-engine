@@ -1,0 +1,131 @@
+"""복원이 덤프를 넣은 같은 트랜잭션에서 하는 손대기(`RestoreTouch`, backup-upgrade 명세 "복원이
+데이터에 손대는 것").
+
+넷을 한 문장으로 한다.
+- 일정이 있는 가져오는 원천(지움 표시가 있어도)을 일시 중지로 돌리고 다음 실행 시각을 비운다.
+- 대기 중이거나 도는 동기화의 작업과 기록을 `failed`와 `sync_cancelled`로 닫는다.
+- 백업 예약을 모두 끄고 다음 실행 시각을 비운다.
+- 대기 중이거나 도는 `backup` 작업을 닫는다. 이 백업을 만든 작업은 `succeeded`, 그 밖의 작업은
+  `failed`와 `restore_cancelled`다.
+
+문장은 먼저 바꾸기 전의 상태를 읽어 멈춘 것과 전부터 멈춰 있던 것을 가르고, 두 이름 목록과 함께 한
+줄(`RESTORE-TOUCH <JSON>`)로 찍는다. 이 SQL은 덤프의 모양(백업한 릴리스의 표와 칸)에 대고 돈다.
+`migrate`보다 먼저이기 때문이다. 표 이름에는 `public.`을 붙인다. 덤프의 SQL이 `search_path`를
+비워 두기 때문이다.
+
+찍는 줄은 `psql`의 표준 출력에서 맨 마지막으로 표식이 맞는 줄을 읽는다. 앞의 줄은 덤프의 SQL이 낸
+글이라 믿지 않는다.
+"""
+
+from typing import Final
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+
+from rag_engine.domain.backup_restore import RestoreTouched
+
+_MARKER: Final = "RESTORE-TOUCH "
+# `psql`이 결과를 표 꼴이 아니라 값만 한 줄로 찍게 한다.
+_OUTPUT_SETUP: Final = "\\pset tuples_only on\n\\pset format unaligned\n"
+_STATEMENT: Final = """\
+WITH
+sources_before AS (
+    SELECT id, name, paused FROM public.sources WHERE kind = 'pull' AND schedule IS NOT NULL
+),
+stopped AS (
+    UPDATE public.sources SET paused = true, next_run_at = NULL
+    WHERE id IN (SELECT id FROM sources_before WHERE NOT paused)
+    RETURNING name
+),
+schedules_before AS (
+    SELECT id, name, enabled FROM public.backup_schedules
+),
+disabled AS (
+    UPDATE public.backup_schedules SET enabled = false, next_run_at = NULL, updated_at = now()
+    WHERE id IN (SELECT id FROM schedules_before WHERE enabled)
+    RETURNING name
+),
+closed_sync_jobs AS (
+    UPDATE public.jobs
+    SET status = 'failed', last_error_code = 'sync_cancelled', finished_at = now(),
+        leased_until = NULL
+    WHERE kind = 'sync_source' AND status IN ('queued', 'running')
+    RETURNING id
+),
+closed_sync_records AS (
+    UPDATE public.sync_records
+    SET status = 'failed', failure_code = 'sync_cancelled', finished_at = now(),
+        cancel_requested_at = COALESCE(cancel_requested_at, now())
+    WHERE status IN ('queued', 'running')
+    RETURNING id
+),
+finished_backup_job AS (
+    UPDATE public.jobs
+    SET status = 'succeeded', finished_at = now(), leased_until = NULL
+    WHERE kind = 'backup' AND status IN ('queued', 'running') AND id = '{backup_job_id}'::uuid
+    RETURNING id
+),
+cancelled_backup_jobs AS (
+    UPDATE public.jobs
+    SET status = 'failed', last_error_code = 'restore_cancelled', finished_at = now(),
+        leased_until = NULL
+    WHERE kind = 'backup' AND status IN ('queued', 'running') AND id <> '{backup_job_id}'::uuid
+    RETURNING id
+)
+SELECT '{marker}' || json_build_object(
+    'paused_sources',
+    (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json) FROM stopped),
+    'already_paused_sources',
+    (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json) FROM sources_before WHERE paused),
+    'disabled_schedules',
+    (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json) FROM disabled),
+    'already_disabled_schedules',
+    (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json)
+     FROM schedules_before WHERE NOT enabled)
+)::text;
+"""
+
+
+class PostgresRestoreTouch:
+    def statement(self, backup_job_id: UUID) -> str:
+        """손대기의 문장 하나. `psql`의 메타 명령이 없어 데이터베이스 연결로도 돌릴 수 있다."""
+        return _STATEMENT.format(backup_job_id=backup_job_id, marker=_MARKER)
+
+    def sql(self, backup_job_id: UUID) -> str:
+        return _OUTPUT_SETUP + self.statement(backup_job_id)
+
+    def read(self, output: bytes) -> RestoreTouched:
+        try:
+            text = output.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ValueError("손댄 이름을 읽을 수 없다") from None
+        # `splitlines()`는 U+2028 같은 문자도 줄 경계로 읽어, 그 문자가 든 원천 이름의 표식 줄을
+        # 둘로 쪼갠다. PostgreSQL의 JSON은 그 문자를 이스케이프하지 않는다. `\n`으로만 가른다.
+        for line in reversed(text.split("\n")):
+            if line.startswith(_MARKER):
+                return _parse(line.removeprefix(_MARKER))
+        raise ValueError("손댄 이름을 읽을 수 없다")
+
+
+class _TouchLine(BaseModel):
+    """표식 줄의 JSON. 칸이 모자라거나 문자열이 아닌 이름이 있으면 읽지 않는다."""
+
+    model_config = ConfigDict(strict=True)
+
+    paused_sources: list[str]
+    already_paused_sources: list[str]
+    disabled_schedules: list[str]
+    already_disabled_schedules: list[str]
+
+
+def _parse(payload: str) -> RestoreTouched:
+    try:
+        line = _TouchLine.model_validate_json(payload)
+    except ValueError:
+        raise ValueError("손댄 이름을 읽을 수 없다") from None
+    return RestoreTouched(
+        tuple(line.paused_sources),
+        tuple(line.already_paused_sources),
+        tuple(line.disabled_schedules),
+        tuple(line.already_disabled_schedules),
+    )

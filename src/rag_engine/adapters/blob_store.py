@@ -7,12 +7,17 @@
 
 import asyncio
 import contextlib
+import hashlib
 import os
-from collections.abc import Iterator
+import shutil
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, Final
+from uuid import uuid4
 
+from rag_engine.adapters import disk_space
+from rag_engine.domain.backup_restore import BlobUsage, is_blob_member
 from rag_engine.domain.backups import BlobCopyError, BlobVanishedError
 from rag_engine.domain.errors import ErrorCode, TransientFailure
 
@@ -175,3 +180,106 @@ class LocalBlobSource:
                 if not chunk:
                     return
                 yield chunk
+
+
+class LocalBlobTarget:
+    """복원이 원본을 비우고 채우는 어댑터(`BlobRestoreTarget`). `LocalBlobStore`와 같은 키와 같은
+    폴더를 쓰되 스레드를 막는 평범한 함수다(복원 명령이 이벤트 루프 밖의 스레드에서 부른다).
+    운영체제 오류의 메시지(경로가 든다)는 옮기지 않는다(원칙 V). 원본은 `blobs/` 아래에만 두므로
+    비울 때도 그 아래만 지우고 데이터 폴더의 다른 파일은 건드리지 않는다."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root.resolve()
+
+    def _existing_ancestor(self) -> Path:
+        """데이터 폴더, 없으면 그 위에서 처음 있는 폴더. 아직 없는 폴더를 만들지 않고 쓸 수 있는지
+        보려고 쓴다(복원의 읽기 확인은 아무것도 바꾸지 않는다)."""
+        folder = self._root
+        while not folder.exists() and folder != folder.parent:
+            folder = folder.parent
+        return folder
+
+    def check_writable(self) -> None:
+        """쓸 수 있는지 본다. 폴더가 있으면 빈 파일 하나를 만들었다 지워 보고, 아직 없으면 만들지
+        않고 그 위에서 처음 있는 폴더에 쓸 수 있는지만 본다."""
+        try:
+            # 위 폴더를 탐색할 권한이 없으면 `exists()`도 `PermissionError`를 올린다.
+            folder = self._existing_ancestor()
+            if folder == self._root:
+                self._write_probe()
+                return
+            writable = folder.is_dir() and os.access(folder, os.W_OK | os.X_OK)
+        except OSError:
+            raise BlobCopyError("파일 저장소에 쓸 수 없다") from None
+        if not writable:
+            raise BlobCopyError("파일 저장소에 쓸 수 없다")
+
+    def _write_probe(self) -> None:
+        """있는 데이터 폴더에 빈 파일 하나를 만들었다 지운다. 쓰지 못하면 `OSError`다."""
+        probe = self._root / f".restore-probe-{uuid4().hex}"
+        try:
+            probe.write_bytes(b"")
+        finally:
+            with contextlib.suppress(OSError):
+                probe.unlink(missing_ok=True)
+
+    def usage(self) -> BlobUsage:
+        """지금 원본의 수와 바이트 수, 그 디스크의 남은 바이트 수."""
+        try:
+            keys = LocalBlobSource(self._root).keys()
+            used = sum(os.lstat(self._root / key).st_size for key in keys)
+            free = disk_space.free_bytes(self._existing_ancestor())
+        except (OSError, BlobCopyError):
+            raise BlobCopyError("원본의 크기를 읽지 못했다") from None
+        return BlobUsage(len(keys), used, free)
+
+    def clear(self) -> None:
+        """`blobs/` 아래를 모두 지운다. `blobs`가 링크이면 링크만 지우고 가리키는 곳은 건드리지
+        않는다."""
+        blob_root = self._root / BLOB_FOLDER
+        try:
+            if blob_root.is_symlink():
+                self._unlink_link(blob_root)
+            elif blob_root.exists():
+                shutil.rmtree(blob_root)
+        except OSError:
+            raise BlobCopyError("원본을 지우지 못했다") from None
+
+    @staticmethod
+    def _unlink_link(path: Path) -> None:
+        """폴더를 가리키는 링크를 지운다. Windows는 폴더 링크를 `rmdir`로만 지우는 경우가 있다."""
+        try:
+            os.unlink(path)
+        except OSError:
+            os.rmdir(path)
+
+    def write(self, key: str, chunks: Iterable[bytes], *, sha256: str, size: int) -> None:
+        """원본 하나를 쓴다. 같은 폴더의 임시 파일에 다 쓰고 확인값을 대 본 뒤에야 제 이름으로
+        바꾼다. 어긋나면 임시 파일을 지우고 `BlobCopyError`다. 조각을 내는 쪽이 올린 예외는 그대로
+        올라오고 임시 파일은 지운다."""
+        if not is_blob_member(key):
+            raise BlobCopyError("원본의 키가 맞는 꼴이 아니다")
+        path = self._root / key
+        temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+        try:
+            digest, count = self._copy(temporary, chunks)
+            if digest != sha256 or count != size:
+                raise BlobCopyError("받은 원본이 확인값과 다르다")
+            os.replace(temporary, path)
+        except OSError:
+            raise BlobCopyError("원본을 쓰지 못했다") from None
+        finally:
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+
+    @staticmethod
+    def _copy(temporary: Path, chunks: Iterable[bytes]) -> tuple[str, int]:
+        temporary.parent.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256()
+        count = 0
+        with temporary.open("xb") as file:
+            for chunk in chunks:
+                file.write(chunk)
+                digest.update(chunk)
+                count += len(chunk)
+        return digest.hexdigest(), count

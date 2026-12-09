@@ -78,6 +78,15 @@ class BackupHeaderError(BackupFolderError):
     아니거나 그 글이 머리 정보의 꼴이 아니다."""
 
 
+class BackupNotFoundError(BackupFolderError):
+    """복원하려는 이름의 백업이 백업 폴더 바로 아래에 보통 파일로 없다."""
+
+
+class BackupArchiveError(BackupFolderError):
+    """백업 파일을 zip으로 열 수 없거나, 읽다가 깨진 것을 알았다(끝이 잘렸거나 멤버의 확인값이
+    맞지 않는다). 복원이 거절하는 까닭이다."""
+
+
 class BackupFolderFullError(BackupFolderError):
     """백업 폴더가 든 디스크에 남은 자리가 없어 쓰지 못했다(`no_space`)."""
 

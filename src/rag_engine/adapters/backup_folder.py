@@ -23,20 +23,22 @@ import stat
 import struct
 import zipfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from contextlib import suppress
 from pathlib import Path
-from typing import BinaryIO, Final
+from typing import IO, BinaryIO, Final
 from uuid import uuid4
 
 from rag_engine.adapters import disk_space
 from rag_engine.domain.backups import (
+    BackupArchiveError,
     BackupEntry,
     BackupFailureRecord,
     BackupFolderError,
     BackupFolderFullError,
     BackupHeader,
     BackupHeaderError,
+    BackupNotFoundError,
     BackupShape,
     BackupStem,
     FailurePlacement,
@@ -44,7 +46,7 @@ from rag_engine.domain.backups import (
     parse_backup_file_name,
 )
 from rag_engine.domain.errors import ErrorCode
-from rag_engine.domain.ports import BackupWriter, FreeSpaceReader
+from rag_engine.domain.ports import BackupArchive, BackupWriter, FreeSpaceReader
 
 # 머리 정보를 얻으려고 파일에서 읽는 앞머리의 바이트 수(프로브 `zip-stream`).
 _HEAD_BYTES: Final = 65536
@@ -63,6 +65,20 @@ _PARTIAL_MODE: Final = 0o600
 # zip의 멤버에 적는 시각은 만든 때가 아니라 고정한 값이다(같은 내용이 같은 바이트가 되게 한다).
 _MEMBER_TIME: Final = (1980, 1, 1, 0, 0, 0)
 _MEMBER_ATTRIBUTES: Final = 0o600 << 16
+# 복원이 멤버를 읽는 조각의 크기.
+_READ_CHUNK_BYTES: Final = 1024 * 1024
+# 멤버를 읽다가 zip이 깨졌다고 알리는 예외들. 확인값이 맞지 않으면 `BadZipFile`, 닫은 뒤의 읽기는
+# `ValueError`, 없는 멤버는 `KeyError`다.
+_ARCHIVE_READ_ERRORS: Final = (
+    zipfile.BadZipFile,
+    OSError,
+    EOFError,
+    zlib.error,
+    KeyError,
+    ValueError,
+    RuntimeError,
+    NotImplementedError,
+)
 
 
 def folder_error_of(error: OSError) -> BackupFolderError:
@@ -195,6 +211,68 @@ class _ZipBackupWriter:
             self._file.close()
 
 
+class _ZipBackupArchive:
+    """다 된 백업을 멤버 하나씩 읽는다(`BackupArchive`). 라이브러리의 "모두 풀기"를 쓰지 않으므로
+    어디에도 파일을 쓰지 않는다. 멤버 이름은 `zipfile`이 읽은 대로 낸다(NUL 뒤는 잘리고
+    Windows에서는 역슬래시가 슬래시로 바뀐다). 이름의 꼴은 부르는 쪽이 판정한다. 읽다가 zip이
+    깨졌다고 알리는 모든 예외(확인값이 맞지 않는 멤버, 닫은 뒤의 읽기, 없는 멤버)는
+    `BackupArchiveError` 하나로 바꿔 올린다."""
+
+    def __init__(self, archive: zipfile.ZipFile) -> None:
+        self._archive = archive
+
+    def member_names(self) -> list[str]:
+        return [info.filename for info in self._archive.infolist()]
+
+    def _stored_info(self, name: str) -> zipfile.ZipInfo:
+        """그 이름의 멤버 정보를 낸다. 없거나 압축한 멤버면 `BackupArchiveError`다. 압축한 멤버는
+        풀면 얼마나 커질지 읽기 전에 알 수 없어 읽지 않는다."""
+        try:
+            info = self._archive.getinfo(name)
+        except _ARCHIVE_READ_ERRORS:
+            raise BackupArchiveError("백업 파일에 그 멤버가 없다") from None
+        if info.compress_type != zipfile.ZIP_STORED:
+            raise BackupArchiveError("압축한 멤버는 읽지 않는다")
+        return info
+
+    def read_small(self, name: str, limit: int) -> bytes:
+        info = self._stored_info(name)
+        if info.file_size > limit:
+            raise BackupArchiveError("멤버가 읽을 수 있는 크기를 넘는다")
+        try:
+            with self._archive.open(info) as member:
+                data = member.read(limit + 1)
+        except _ARCHIVE_READ_ERRORS:
+            raise BackupArchiveError("백업 파일의 멤버를 읽지 못했다") from None
+        if len(data) > limit:
+            raise BackupArchiveError("멤버가 읽을 수 있는 크기를 넘는다")
+        return data
+
+    def chunks(self, name: str) -> Iterator[bytes]:
+        info = self._stored_info(name)
+        try:
+            member = self._archive.open(info)
+        except _ARCHIVE_READ_ERRORS:
+            raise BackupArchiveError("백업 파일의 멤버를 읽지 못했다") from None
+        return self._iterate(member)
+
+    @staticmethod
+    def _iterate(member: IO[bytes]) -> Iterator[bytes]:
+        with member:
+            while True:
+                try:
+                    chunk = member.read(_READ_CHUNK_BYTES)
+                except _ARCHIVE_READ_ERRORS:
+                    raise BackupArchiveError("백업 파일의 멤버를 읽다가 깨졌다") from None
+                if not chunk:
+                    return
+                yield chunk
+
+    def close(self) -> None:
+        with suppress(OSError):
+            self._archive.close()
+
+
 class LocalBackupFolder:
     """운영체제의 폴더 하나를 백업 폴더로 쓰는 어댑터. `free_space`는 남은 자리를 읽는 함수이고
     운영에서는 운영체제에 묻는다. 시험은 정한 값을 내는 함수를 넣는다."""
@@ -300,6 +378,22 @@ class LocalBackupFolder:
         except OSError:
             raise BackupFolderError("백업 파일을 읽지 못했다") from None
         return BackupHeader.parse(_first_member(head))
+
+    def open_archive(self, stem: BackupStem) -> BackupArchive:
+        """그 줄기의 다 된 백업을 zip으로 연다. 보통 파일이 아니거나(없거나 링크이거나 폴더이다)
+        없으면 `BackupNotFoundError`이고, zip으로 읽을 수 없으면(끝이 잘렸거나 zip이 아니다)
+        `BackupArchiveError`다. 부른 쪽이 `close`로 닫는다."""
+        path = self._root / stem.backup_name
+        if not _regular_file(path):
+            raise BackupNotFoundError("그 이름의 백업이 없다")
+        try:
+            return _ZipBackupArchive(zipfile.ZipFile(path, "r"))
+        except FileNotFoundError:
+            raise BackupNotFoundError("그 이름의 백업이 없다") from None
+        except (zipfile.BadZipFile, EOFError, ValueError, NotImplementedError):
+            raise BackupArchiveError("백업 파일을 zip으로 읽지 못했다") from None
+        except OSError:
+            raise BackupFolderError("백업 파일을 읽지 못했다") from None
 
     def read_failure_code(self, stem: BackupStem) -> str | None:
         """그 줄기의 실패 기록에서 실패 코드를 읽는다. 기록이 없거나 보통 파일이 아니면 `None`이다.

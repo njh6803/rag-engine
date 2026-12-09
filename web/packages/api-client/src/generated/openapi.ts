@@ -1236,6 +1236,7 @@ export interface components {
       | "blob_copy_failed"
       | "no_space"
       | "write_failed"
+      | "restore_cancelled"
       | "judge_unavailable"
       | "judge_rejected";
     /** GroupListResponse */

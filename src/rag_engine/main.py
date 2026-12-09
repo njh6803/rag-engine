@@ -2,7 +2,8 @@
 띄우며 `rag-engine migrate` 가 데이터베이스를 올리고 `rag-engine bootstrap-token` 이 첫 관리 토큰을
 내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하고 `rag-engine create-system-admin` 이
 첫 운영자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의
-서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만든다."""
+서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만들며
+`rag-engine backup restore` 가 백업 파일로 데이터베이스와 원본 문서를 되돌린다."""
 
 import argparse
 import asyncio
@@ -33,6 +34,7 @@ from rag_engine.adapters.postgres.bootstrap import (
 )
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
 from rag_engine.adapters.release_number import release_number
+from rag_engine.adapters.restore_command import restore_backup_command
 from rag_engine.adapters.settings import Settings, load_settings
 from rag_engine.app.signing_key import SIGNING_KEY_MISSING_MESSAGE
 from rag_engine.app.system_admin import (
@@ -140,10 +142,26 @@ def main(argv: Sequence[str] | None = None) -> None:
         "create",
         help="서버 기계에서 백업 파일 하나를 만들고 그 이름을 한 줄 찍는다",
     )
+    restore = backup_commands.add_parser(
+        "restore",
+        help="백업 폴더의 백업 파일로 데이터베이스와 원본 문서를 되돌린다",
+    )
+    restore.add_argument("name", help="백업 폴더의 백업 파일 이름(경로가 아니다)")
+    restore.add_argument(
+        "--yes",
+        action="store_true",
+        help="덮어쓸 것을 보인 뒤 묻지 않고 나아간다(터미널 없이 부를 때 필요하다)",
+    )
     args = parser.parse_args(argv)
     if args.command == "backup":
-        _exit_unless_ok(_backup_create())
-        return
+        if args.backup_command == "restore":
+            backup_name: str = args.name
+            assume_yes: bool = args.yes
+            _exit_unless_ok(_backup_restore(backup_name, assume_yes=assume_yes))
+            return
+        if args.backup_command == "create":
+            _exit_unless_ok(_backup_create())
+            return
     if args.command == "ingest":
         path: Path = args.path
         group: str | None = args.group
@@ -249,6 +267,21 @@ def _backup_create() -> int:
         # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
         # (ADR 0011).
         return run_in_selector_loop(_create_backup_with_signals(settings))
+
+    return _with_settings(run)
+
+
+def _backup_restore(name: str, *, assume_yes: bool) -> int:
+    def run(settings: Settings) -> int:
+        # 폴더가 없거나 쓸 수 없으면 데이터베이스에 손대기 전에 까닭부터 알린다(`backup create`와
+        # 같다). psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를
+        # 고른다(ADR 0011).
+        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(
+            restore_backup_command(
+                settings, name, assume_yes=assume_yes, stdin_is_terminal=sys.stdin.isatty()
+            )
+        )
 
     return _with_settings(run)
 
