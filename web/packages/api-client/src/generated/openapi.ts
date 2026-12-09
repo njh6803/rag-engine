@@ -427,6 +427,93 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/backup-schedules": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Schedules */
+    get: operations["list_backup_schedules"];
+    put?: never;
+    /** Create */
+    post: operations["create_backup_schedule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/backup-schedules/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove */
+    delete: operations["delete_backup_schedule"];
+    options?: never;
+    head?: never;
+    /** Update */
+    patch: operations["update_backup_schedule"];
+    trace?: never;
+  };
+  "/api/v1/admin/backup-schedules/{name}/enable": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Enable */
+    post: operations["enable_backup_schedule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/backup-schedules/{name}/disable": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Disable */
+    post: operations["disable_backup_schedule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/backup-schedule-previews": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview */
+    post: operations["preview_backup_schedule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/search": {
     parameters: {
       query?: never;
@@ -870,6 +957,12 @@ export interface components {
       timezone: string;
     };
     /**
+     * BackupOutcome
+     * @description 예약의 가장 최근 기록의 결과. 다 됐거나 실패했다.
+     * @enum {string}
+     */
+    BackupOutcome: "complete" | "failed";
+    /**
      * BackupResponse
      * @description 백업 목록의 줄 하나. `name`과 `started_at`은 파일이 아직 없고 줄기도 정해지지 않은 백업
      *     작업의 줄에서만 비어 있다.
@@ -901,6 +994,106 @@ export interface components {
       size_bytes: number | null;
       /** @description 실패한 백업의 까닭 */
       failure: components["schemas"]["BackupFailureResponse"] | null;
+    };
+    /**
+     * BackupScheduleItemResponse
+     * @description 목록의 예약 하나. 예약의 칸에 그 예약이 만든 다 된 백업의 수와 가장 최근 기록이 더해진다.
+     */
+    BackupScheduleItemResponse: {
+      /**
+       * Name
+       * @description 예약의 이름
+       */
+      name: string;
+      /**
+       * Schedule
+       * @description 일정(cron 표현식)
+       */
+      schedule: string;
+      /**
+       * Retention
+       * @description 보관 개수
+       */
+      retention: number;
+      /**
+       * Enabled
+       * @description 켜져 있는가
+       */
+      enabled: boolean;
+      /**
+       * Next Run At
+       * @description 다음 실행 시각(UTC). 꺼져 있으면 빈 값
+       */
+      next_run_at: string | null;
+      /**
+       * Backup Count
+       * @description 그 예약이 만든 다 된 백업의 수
+       */
+      backup_count: number;
+      /** @description 그 예약의 가장 최근 기록. 기록이 없으면 빈 값 */
+      last_backup: components["schemas"]["LastBackupResponse"] | null;
+    };
+    /** BackupScheduleListResponse */
+    BackupScheduleListResponse: {
+      /** Schedules */
+      schedules: components["schemas"]["BackupScheduleItemResponse"][];
+      /**
+       * Timezone
+       * @description 서버의 일정 시간대 이름
+       */
+      timezone: string;
+    };
+    /** BackupSchedulePreviewRequest */
+    BackupSchedulePreviewRequest: {
+      /**
+       * Schedule
+       * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다
+       */
+      schedule: string;
+    };
+    /** BackupSchedulePreviewResponse */
+    BackupSchedulePreviewResponse: {
+      /**
+       * Next Runs
+       * @description 지금보다 뒤의 실행 시각 셋(UTC)
+       */
+      next_runs: string[];
+      /**
+       * Timezone
+       * @description 일정을 읽는 시간대 이름
+       */
+      timezone: string;
+    };
+    /**
+     * BackupScheduleResponse
+     * @description 예약 하나. `next_run_at`은 꺼져 있으면 `null`이고, 켜져 있으면 다음 실행 시각(UTC)이다.
+     */
+    BackupScheduleResponse: {
+      /**
+       * Name
+       * @description 예약의 이름
+       */
+      name: string;
+      /**
+       * Schedule
+       * @description 일정(cron 표현식)
+       */
+      schedule: string;
+      /**
+       * Retention
+       * @description 보관 개수
+       */
+      retention: number;
+      /**
+       * Enabled
+       * @description 켜져 있는가
+       */
+      enabled: boolean;
+      /**
+       * Next Run At
+       * @description 다음 실행 시각(UTC). 꺼져 있으면 빈 값
+       */
+      next_run_at: string | null;
     };
     /**
      * BackupStatus
@@ -1099,6 +1292,35 @@ export interface components {
        * @description 만들 계정의 이름. 영문 대문자는 소문자로 바꾼 뒤 규칙에 댄다
        */
       name: string;
+    };
+    /**
+     * CreateBackupScheduleRequest
+     * @description 예약을 만드는 본문. 이름은 `now`와 `command`를 쓰지 못하고(값을 보는 검사로 거절한다) 만든
+     *     뒤에는 고칠 수 없다.
+     */
+    CreateBackupScheduleRequest: {
+      /**
+       * Name
+       * @description 예약의 이름. 설치 안에서 하나뿐이다. `now`와 `command`는 쓰지 못한다
+       */
+      name: string;
+      /**
+       * Schedule
+       * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다
+       */
+      schedule: string;
+      /**
+       * Retention
+       * @description 보관 개수. 그 예약이 만든 백업을 이만큼 남기고 더 오래된 것을 지운다
+       * @default 7
+       */
+      retention?: number;
+      /**
+       * Enabled
+       * @description 켜진 채 만들지
+       * @default true
+       */
+      enabled?: boolean;
     };
     /**
      * CreatePullSourceRequest
@@ -1361,6 +1583,8 @@ export interface components {
       | "restore_cancelled"
       | "backup_not_found"
       | "backup_in_progress"
+      | "backup_schedule_not_found"
+      | "backup_schedule_name_taken"
       | "judge_unavailable"
       | "judge_rejected";
     /** GroupListResponse */
@@ -1716,6 +1940,20 @@ export interface components {
       /** Reranker Model */
       reranker_model: string | null;
       chunking: components["schemas"]["ChunkingResponse"];
+    };
+    /**
+     * LastBackupResponse
+     * @description 그 예약의 가장 최근 기록. 다 된 백업이나 실패 기록이다.
+     */
+    LastBackupResponse: {
+      /**
+       * Started At
+       * Format: date-time
+       * @description 그 백업을 시작한 때(UTC)
+       */
+      started_at: string;
+      /** @description 다 됨이나 실패 */
+      status: components["schemas"]["BackupOutcome"];
     };
     /** LoginRequest */
     LoginRequest: {
@@ -2392,6 +2630,22 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+    };
+    /**
+     * UpdateBackupScheduleRequest
+     * @description 예약을 고치는 본문. 보낸 칸만 고친다. 이름은 받지 않는다.
+     */
+    UpdateBackupScheduleRequest: {
+      /**
+       * Schedule
+       * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다
+       */
+      schedule?: string | null;
+      /**
+       * Retention
+       * @description 보관 개수
+       */
+      retention?: number | null;
     };
     /**
      * UpdateSourceRequest
@@ -3257,6 +3511,267 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  list_backup_schedules: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupScheduleListResponse"];
+        };
+      };
+    };
+  };
+  create_backup_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateBackupScheduleRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupScheduleResponse"];
+        };
+      };
+      /** @description 같은 이름의 백업 예약이 이미 있다(`backup_schedule_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_backup_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 예약의 이름. 영문 소문자와 숫자와 `-`이고 첫 글자는 소문자나 숫자이며 1자에서 32자다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 이름의 백업 예약이 없다(`backup_schedule_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  update_backup_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 예약의 이름. 영문 소문자와 숫자와 `-`이고 첫 글자는 소문자나 숫자이며 1자에서 32자다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateBackupScheduleRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupScheduleResponse"];
+        };
+      };
+      /** @description 그 이름의 백업 예약이 없다(`backup_schedule_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  enable_backup_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 예약의 이름. 영문 소문자와 숫자와 `-`이고 첫 글자는 소문자나 숫자이며 1자에서 32자다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupScheduleResponse"];
+        };
+      };
+      /** @description 그 이름의 백업 예약이 없다(`backup_schedule_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  disable_backup_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 예약의 이름. 영문 소문자와 숫자와 `-`이고 첫 글자는 소문자나 숫자이며 1자에서 32자다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupScheduleResponse"];
+        };
+      };
+      /** @description 그 이름의 백업 예약이 없다(`backup_schedule_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  preview_backup_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BackupSchedulePreviewRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BackupSchedulePreviewResponse"];
         };
       };
       /** @description Validation Error */
