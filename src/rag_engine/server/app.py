@@ -42,6 +42,7 @@ from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
+from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
@@ -59,6 +60,7 @@ from rag_engine.domain.ports import (
 from rag_engine.server.account_api import build_account_router
 from rag_engine.server.admin_api import build_admin_query_router
 from rag_engine.server.admin_backup_api import build_admin_backup_router
+from rag_engine.server.admin_backup_schedule_api import build_admin_backup_schedule_router
 from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
@@ -320,9 +322,8 @@ def assemble_app(
     registry = (
         connector_registry if connector_registry is not None else EntryPointConnectorRegistry()
     )
-    pull_sources = PullSources(
-        unit_of_work, registry, CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone))
-    )
+    schedule_calculator = CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone))
+    pull_sources = PullSources(unit_of_work, registry, schedule_calculator)
     admin_source_router = build_admin_source_router(
         unit_of_work,
         pull_sources,
@@ -345,12 +346,20 @@ def assemble_app(
     admin_backup_router = build_admin_backup_router(
         unit_of_work, backup_folder, backup_closing, login_clock, settings.schedule_timezone
     )
+    admin_backup_schedule_router = build_admin_backup_schedule_router(
+        unit_of_work,
+        backup_folder,
+        BackupSchedules(unit_of_work, schedule_calculator),
+        login_clock,
+        settings.schedule_timezone,
+    )
     app.include_router(admin_query_router, dependencies=guard)
     admin_search_router = build_admin_search_router(
         search_deps, default_top_k=settings.search_default_top_k
     )
     app.include_router(admin_dashboard_router, dependencies=guard)
     app.include_router(admin_backup_router, dependencies=guard)
+    app.include_router(admin_backup_schedule_router, dependencies=guard)
     app.include_router(admin_search_router, dependencies=guard)
     app.include_router(admin_document_router, dependencies=guard)
     app.include_router(admin_source_router, dependencies=guard)
@@ -372,6 +381,7 @@ def assemble_app(
             *admin_query_router.routes,
             *admin_dashboard_router.routes,
             *admin_backup_router.routes,
+            *admin_backup_schedule_router.routes,
             *admin_search_router.routes,
             *admin_document_router.routes,
             *admin_source_router.routes,

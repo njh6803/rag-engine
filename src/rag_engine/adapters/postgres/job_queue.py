@@ -497,6 +497,22 @@ class PostgresJobQueue:
         )
         return found.first() is not None
 
+    async def list_unrecorded_backup_failures(self, schedule_ids: Sequence[UUID]) -> list[Job]:
+        if not schedule_ids:
+            return []
+        jobs = tables.jobs
+        rows = await self._connection.execute(
+            sa.select(jobs)
+            .where(
+                jobs.c.kind == JobKind.BACKUP.value,
+                jobs.c.status == JobStatus.FAILED.value,
+                jobs.c.options.contains({"record_unwritten": True}),
+                jobs.c.options["schedule_id"].astext.in_([str(item) for item in schedule_ids]),
+            )
+            .order_by(jobs.c.id)
+        )
+        return [_job(row) for row in rows.mappings()]
+
     async def find_active_backup(self) -> Job | None:
         jobs = tables.jobs
         row = (

@@ -99,6 +99,8 @@ SPEC_PROBLEM_CODES = {
     "link_unusable",
     "backup_not_found",
     "backup_in_progress",
+    "backup_schedule_not_found",
+    "backup_schedule_name_taken",
 }
 
 # 도구 오류의 코드(명세 "MCP 도구").
@@ -115,7 +117,7 @@ def test_작업_코드_스물아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_마흔이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_마흔둘이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 
