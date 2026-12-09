@@ -39,6 +39,7 @@
 5. 질의마다 임베딩 서버에 `POST /v1/embeddings`(`{"input": [질의], "model": "BAAI/bge-m3"}`)로 벡터를 받고, `POST /api/v1/admin/search`(`{"query": 질의, "knowledge_base": "default", "top_k": 3}`)로 그 설치가 낸 조각의 차례를 받았다.
 6. 서버와 작업자를 멈추고 덤프와 원본을 떴다. `docker compose exec -T postgres pg_dump -Fc -U rag -d rag > database.dump`, 데이터 볼륨의 내용은 `docker run --rm -v rc3sample_data:/from:ro -v <견본 폴더>/data:/to alpine cp -a /from/. /to/`.
 7. 지금 코드로 시험을 돌려 `expectations.json`에 적을 값을 읽었다.
+8. 임시 설치를 내린다. `docker compose -p rc3sample -f compose.yaml -f override.yaml down -v`. 프로젝트 이름이 따로라 다른 설치의 볼륨은 지워지지 않는다. 내리지 않으면 같은 이름으로 다시 만들 때 옛 볼륨의 데이터가 섞인다.
 
 ## 이 시험이 보지 않는 것
 

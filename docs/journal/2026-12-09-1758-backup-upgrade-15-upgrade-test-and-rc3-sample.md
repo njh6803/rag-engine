@@ -55,22 +55,52 @@
 
 **PR 직전 리뷰에 밀 주장**(이 반영으로 새로 쓴 사실 문장)
 
-1. "`tools/release.py`는 릴리스하는 커밋의 견본 폴더만 보므로, 견본 PR이 아직 `dev`에만 있는 동안 main에서 딴 핫픽스가 나가면 같은 이유로 멈춘다."
-2. "빈 견본 폴더도 있는 것으로 센다. 폴더가 커밋되지 않은 작업 트리의 것이어도 읽는다."
-3. "견본이 빠지면 `번호와 노트 계산` 단계가 실패한다. 제품 변경이 없어 릴리스하지 않을 때는 멈추지 않는다."
-4. "`merge.md`: 정식 릴리스(`-rc.`가 없는 `X.Y.Z`)를 낸 뒤에는 견본을 더하는 PR이 남았다고 적는다."
-5. 견본 README: "재색인 알림이 뜨는 쪽은 `tests/test_migrate_command.py`가 본다." "만든 방법 4~5단계의 요청 본문"(스크립트 `build_sample.py`가 보낸 값 그대로다).
+1. `tools/release.py`는 릴리스하는 커밋의 견본 폴더만 보므로, 견본 PR이 아직 `dev`에만 있는 동안 main에서 딴 핫픽스가 나가면 같은 이유로 멈춘다.
+2. 빈 견본 폴더도 있는 것으로 센다. 폴더가 커밋되지 않은 작업 트리의 것이어도 읽는다.
+3. 견본이 빠지면 `번호와 노트 계산` 단계가 실패한다. 제품 변경이 없어 릴리스하지 않을 때는 멈추지 않는다.
+4. `merge.md`는 정식 릴리스(`-rc.`가 없는 `X.Y.Z`)를 낸 뒤에 견본을 더하는 PR이 남았다고 적게 한다.
+5. 견본 README는 재색인 알림이 뜨는 쪽을 `tests/test_migrate_command.py`가 본다고 적고, 만든 방법 4~5단계의 요청 본문은 스크립트 `build_sample.py`가 보낸 값 그대로다.
+
+## PR 직전 리뷰
+
+- **CodeRabbit CLI는 돌리지 않았다.** 이 세션에는 CodeRabbit 연결의 인증이 없고, 앞 티켓(07)에서는 변경된 소스를 외부 서비스로 보내는 일이라 자동 모드 분류기가 거부했다. 같은 길을 우회하지 않고 운영 문서 "리뷰 파이프라인"의 대체 길(`bug-perf-review`와 내장 `/security-review`)로 갔다.
+- **버그·성능 축(`bug-perf-review`).** 범위 파일 17개(바이너리 셋은 읽지 않았다), 유효 2, 오탐 0, Critical·Major 없음. 밀 주장 다섯은 모두 코드와 맞았다. `plan_release`를 부르는 곳이 `main`의 `number` 하나뿐이라 CI에 새로 생긴 실패 갈래는 `번호와 노트 계산` 단계 하나다. `tests/upgrade/` 전체를 실제 PostgreSQL 컨테이너에 돌려 7건이 통과했다(첫 실행 54초, 이어서 8.8초. 견본이 늘면 견본당 약 3초가 늘어난다). 리눅스 CI는 이 PC에서 돌려 보지 못했고 코드를 읽은 범위에서는 경로 구분자와 줄 끝 문제를 찾지 못했다고 보고했다.
+  - **고친 것.** ① `operations.md`가 "견본 PR이 `dev`에만 있는 동안 나가는 핫픽스에 견본을 함께 싣는다"고 시켰는데, 새로 뜬 덤프는 `pg_dump -Fc`의 머리에 만든 시각이 있어 바이트가 달라 `dev`의 견본과 같은 경로에서 이진 파일 충돌이 난다는 지적(Minor). `dev`의 견본 PR 커밋을 `git cherry-pick`으로 그대로 가져오고, `dev`에 견본 PR이 아직 없을 때만 새로 만들어 싣는다고 고쳤다. 충돌 자체는 재현하지 않았다(보고와 같다). ② 견본 README의 만든 방법에 뒷정리가 없어 임시 설치가 남는다는 지적(Minor). 8단계(`docker compose -p rc3sample … down -v`)를 더했고, 이 PC에 남아 있던 컨테이너 넷과 볼륨 둘, 네트워크를 같은 명령으로 내렸다.
+- **보안 축(`/security-review`).** 80% 넘는 확신의 지적은 없었다. 견본 폴더 경로는 태그에서 만들지만 `Version.__str__`이 정수로만 글을 짓고 태그는 숫자 꼴 정규식만 받아 경로 탈출이 없다. 덤프를 SQL로 풀어 이메일, 사용자 이름, 윈도 경로가 없음을 확인했고, 비밀은 해시 처리된 버릴 계정·토큰과 임시 설치가 만든 서명 키뿐이다.
 
 ## 다시 돌린 명령과 결과
 
 - `uv run pytest tests/upgrade/test_sample_folders.py tests/tools/test_release.py`: 130건 통과.
 - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`: 통과.
 - `uv run python tools/sibling_overlap.py`: 번호 겹침 없음(헌법 2.0.9).
-- `uv run python -m tools.check_constitution_version`: 아직 커밋한 변경이 없어 "고친 헌법 파일이 없다"로 지나갔다. 커밋 때 훅이 다시 본다. 스크립트로 바로 부르면(`uv run python tools/check_constitution_version.py`) `tools` 패키지를 못 찾아 실패하고, pre-commit이 쓰는 `-m` 꼴로 불러야 한다.
+- `uv run python -m tools.check_constitution_version`: 커밋 전에는 커밋한 변경이 없어 "고친 헌법 파일이 없다"로 지나갔고, 커밋 때 훅이 2.0.10을 통과시켰다. 스크립트로 바로 부르면(`uv run python tools/check_constitution_version.py`) `tools` 패키지를 못 찾아 실패하고, pre-commit이 쓰는 `-m` 꼴로 불러야 한다.
+- 셀프 리뷰를 반영한 뒤: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`, `uv run python -m tools.check_instructions` 통과. `tests/upgrade`와 `tests/tools/test_release.py` 136건 통과. 변이 표 6건이 모두 기대대로 빨개졌다(`변이 6 모두 기대대로`).
+- 첫 커밋(pre-commit 전체 검사, `2bb5b82`): ruff, 서식, 검사 러너의 열한 검사(pytest 1062초 포함), 줄 끝, 변이 표(`--staged`), 헌법 버전, 커밋 메시지 모두 통과했다. 줄 끝 검사 전에 `git add` 때 `queries.json`에 CRLF 경고가 떠서 LF로 바꾸고 다시 스테이징했다(견본 파일을 `write_text`로 쓴 스크립트가 윈도에서 CRLF를 냈다). 인용 대조가 일지의 밀 주장 문장 다섯을 경고(막지 않음)로 냈고 따옴표를 걷었다.
+- PR 직전 리뷰를 반영한 뒤(문서 둘만 고쳤다): 위 커밋 검사를 다시 거친다(둘째 커밋).
+
+## 회고
+
+후보는 아홉이다. 판정별로는 승인 3(모두 열린 항목에 회차만 더했고 새 항목은 쓰지 않았다), 기각 6, 넘김 0이다. 넘긴 것이 없어 사용자에게 묻지 않았다. `uv run python tools/queue_open_rows.py`의 만료할 항목은 없었다.
+
+승인 (회차만 더함)
+
+1. **보고를 받은 턴에 일지로 옮기지 않았다.** 셀프 리뷰 표준 축의 보고를 받은 턴에 지적을 판정해 코드와 문서를 고쳤지만 일지에는 적지 않았고, 호출을 열 번쯤 한 뒤 명세 축의 보고가 온 턴에 두 보고를 함께 옮겼다. 압축은 끼지 않아 잃은 판정은 없다. 사건은 있고(조건 1), 이미 `code-review` 스킬 6단계 끝의 지침이 있는 자리라 층은 그대로이며(조건 2), 되돌림은 PR 하나로 된다(조건 3). 대기열 `review-report-journal-lag`의 20회차로 더했다. 사건 하나로 더하는 것이 아니라 회차를 세는 승인이다.
+2. **새로 쓴 문장을 따옴표로 묶어 인용 대조 경고를 냈다.** 첫 커밋의 경고 5건이 모두 일지의 밀 주장 목록에 적은 새 문장이었고, 저장소에 아직 없는 문장이라 글자 그대로의 원문이 있을 수 없었다. 푸시 전에 따옴표를 걷고 풀어 썼다. 대기열 `check-quotes-verbatim-paste`의 12회차로 더했다. 경고가 막지 않는 알림이라 손상은 없다.
+3. **스크립트가 쓴 견본 질의 파일이 CRLF였다.** 스크래치 파이썬이 `write_text`로 쓴 `queries.json`이 열 줄 모두 CRLF였고 `git add`의 `CRLF will be replaced by LF` 경고로 알았다. 커밋 전에 LF로 바꿔 다시 스테이징했다. 대기열 `crlf-found-only-by-full-pytest`의 13회차로 더했다(닫힌 `crlf-from-script-edits`의 스크립트 갈래다).
+
+기각
+
+4. **`uv run python tools/check_constitution_version.py`가 `tools` 패키지를 못 찾았다.** pre-commit이 쓰는 `-m` 꼴로 부르면 된다. 이 일지의 "다시 돌린 명령과 결과"에 적었고, 실행 한 번으로 바로 알아본 사건이라 더할 것이 없다. 사건 없이 떠올린 것에 가깝다.
+5. **히어독 안의 파이썬에서 역슬래시 이스케이프가 바뀌어 `SyntaxError`가 났다.** 하네스의 입력 처리가 낳은 일이고 이 저장소의 지침으로 막을 수 없다. 같은 일을 Edit 도구로 하면 된다.
+6. **변이 표의 TOML 리터럴 문자열이 역슬래시로 끝나 글자 그대로 역슬래시가 들어갔다.** 두 번 났지만 `tools/mutate.py --check`가 잡았고 같은 세션에서 고쳤다. 이미 있는 검사가 그 자리에서 알렸다.
+7. **`FIRST_SAMPLED`를 `SAMPLES_REQUIRED_FROM`으로 바꾸자 변이 표의 원문 1·2번이 어긋났다.** `--check`가 바로 알렸다. 이미 있는 검사가 잡았다.
+8. **이름을 바꾼 뒤 ruff의 import 순서 검사가 빨갰다.** `ruff check --fix`로 고쳤다. 린터가 판정하는 것이라 지침에 적지 않는다.
+9. **`Grep`의 제외 glob이 `.env`를 건드린다며 훅에 막혔다.** 확장자 glob으로 바꿔 지났다. 훅이 그 자리에서 막았다.
 
 ## 다음
 
 - **이 PR의 병합.** 이 세션이 `next-session`의 `merge.md` "워크트리에서 병합할 때"대로 이어서 한다.
 - **병합 뒤 프론티어.** 15가 병합돼도 16(설치 안내와 복원 장면)은 11, 13, 14가 닫혀야 열린다. 지금 열린 티켓은 09, 10(그다음 11, 12, 13, 14, 16 차례)이다.
-- **정식 릴리스 `0.1.0`을 낸 뒤.** 그 릴리스의 이미지로 견본을 만들어 `tests/upgrade/samples/0.1.0/`에 더하는 PR이 따라야 한다. 빠뜨리면 `tools/release.py`가 다음 릴리스 번호를 정할 때 멈춘다. 이 견본부터는 진짜 백업 파일을 가진 릴리스라서, "옛 릴리스가 만든 백업 파일을 새 릴리스의 복원 명령이 읽는가"(스토리 54)를 보는 길을 그때 더한다(이 티켓은 그 길을 짓지 않았다).
-- **임시 설치 정리.** 이 세션이 띄운 임시 설치(compose 프로젝트 `rc3sample`)의 컨테이너와 볼륨은 병합 전에 `docker compose -p rc3sample … down -v`로 걷는다.
+- **정식 릴리스 `0.1.0`을 낸 뒤.** 그 릴리스의 이미지로 견본을 만들어 `tests/upgrade/samples/0.1.0/`에 더하는 PR이 따라야 한다. 빠뜨리면 `tools/release.py`가 다음 릴리스 번호를 정할 때 멈춘다. 병합한 세션이 그 릴리스를 적을 때 이 PR이 남았다고 알리게 `merge.md`에 한 문장을 더했다. 이 견본부터는 진짜 백업 파일을 가진 릴리스라서, "옛 릴리스가 만든 백업 파일을 새 릴리스의 복원 명령이 읽는가"(스토리 54)를 보는 길을 그때 더한다(이 티켓은 그 길을 짓지 않았다).
+- **핫픽스가 견본 PR보다 먼저 나갈 때.** `dev`의 견본 PR 커밋을 핫픽스 PR로 `git cherry-pick`으로 가져온다(`operations.md` 문단).
+- **형제 `glossary-release-number-names`와의 글자 충돌 후보.** 같은 `docs/constitution/README.md`와 `operations.md`를 고치고 있다. 나중에 병합하는 쪽이 푼다.
