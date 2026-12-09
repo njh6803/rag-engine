@@ -124,8 +124,8 @@ export interface BackupWarningRow {
 }
 
 // 실패 까닭의 문장. 대시보드는 필요한 자리와 남은 자리를 싣지 않으므로 괄호 없는 첫 문장만 쓴다(필요한 자리와 남은 자리는 백업
-// 화면이 보인다). 이 여섯 밖의 코드(기록을 쓰지 못한 작업 행의 `internal_error`나 `worker_lost` 같은 것)는 까닭을 모르는
-// 문장으로 보인다.
+// 화면이 보인다). 이 여섯 밖의 코드(`internal_error`나 여섯이 아닌 다른 작업 오류 코드)는 까닭을 모르는 문장으로
+// 보인다.
 const BACKUP_FAILURE_TEXT: Readonly<Record<string, string>> = {
   database_unreachable: "데이터베이스에 연결하지 못했습니다.",
   dump_failed: "데이터베이스를 떠내지 못했습니다.",
