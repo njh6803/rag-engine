@@ -53,6 +53,9 @@ describe("크기", () => {
     expect(backupSize(1500 * 1024 * MB)).toBe("1500 GB");
     expect(backupSize(25.04 * MB)).toBe("25.0 MB");
     expect(backupSize(999 * GB)).toBe("999 GB");
+    // 올림 기준은 1024 라서 1000에서 1023 사이는 KB 와 MB 에서도 네 자리다.
+    expect(backupSize(1000 * 1024)).toBe("1000 KB");
+    expect(backupSize(1023 * MB)).toBe("1023 MB");
   });
 
   test("반올림이 자릿수를 넘기면 자릿수를 줄이고, 단위를 넘기면 단위를 올린다", () => {
