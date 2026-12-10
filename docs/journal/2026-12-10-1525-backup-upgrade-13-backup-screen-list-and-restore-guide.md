@@ -62,6 +62,17 @@ PR 177의 첫 푸시에서 `web`, `visual`, 필수 검사 `verify`가 빨갰다(
 - **`web`의 `DocumentPage.test.tsx`(내가 건드리지 않은 파일, 기존 경쟁 상태).** "사실 칸에 형식, 크기, …" 시험이 `findByRole("region")`으로 사실 칸이 서기를 기다린 뒤 동기 `getByText("default")`로 지식베이스 이름을 찾았다. 그 값은 문서와 다른 읽기로 와서 CI처럼 느릴 때는 늦게 들어온다. 필수 검사를 막으므로 `findByText`로 기다리게 고쳤다. 이 PR의 변경과는 무관하다.
 - **다시 돌린 것.** `pnpm -C web test`(단위), `pnpm -C web test:storybook`, `pnpm -C web verify`가 모두 초록이다.
 
+## CodeRabbit 첫 회차의 판정
+
+PR 177의 CodeRabbit 첫 회차가 인라인 지적 넷을 냈다(claude-review는 지적 없음).
+
+- **고친 것.**
+  - [Major] `BackupsView.stories.tsx`의 `Default`가 좁은 폭에서 열 머리를 못 찾는다. 앞 절의 CI 빨강과 같은 일이고 이미 `{ hidden: true }`로 고쳐 푸시했다.
+  - [Minor] `CopyCommand`가 "복사했습니다"를 명령이 바뀐 뒤에도 보인다(A 백업을 복사한 뒤 새로 고침으로 최신 백업이 B가 되면 클립보드에는 A 명령인데 B 명령 아래에 "복사했습니다"가 선다). 복사 결과에 그때의 명령을 함께 담아, 지금 명령과 같을 때만 보이게 했다. `CopyCommand.test.tsx`(셋: 복사 알림, 명령이 바뀌면 숨김, 앞 명령으로 돌아오면 다시 보임)를 더했다.
+  - [Minor] `BackupsPage.test.tsx`의 삭제 시험이 줄이 사라졌는지를 `waitFor` 밖에서 봤다. 다시 읽은 목록이 화면에 반영되기 전에 보면 지운 줄이 아직 있어 실패할 수 있다. 같은 `waitFor` 안으로 옮겼다.
+- **남긴 것과 이유.** [Minor] `RestoreGuide`의 "복원한 뒤 할 일"이 "이 화면에서 예약과 보관 개수를 본 뒤 켜세요"라고 적는데 이 PR의 화면에는 예약 표가 없다. 그 문구는 티켓과 보드 `bk-restore`가 정한 것이고 예약 표는 같은 기능의 티켓 14가 이 화면에 더한다. 이 커밋은 `dev`에만 들어가고 기능은 14까지 끝난 뒤에 출시되므로, 사용자가 표 없는 화면에서 이 문구를 따르는 빌드는 나가지 않는다. 문구를 지금 바꾸면 14가 되돌려야 하므로 두고, 일지 "다음"에 14가 할 일로 적었다.
+- **다시 돌린 명령.** `CopyCommand.test.tsx`와 `BackupsPage.test.tsx` 37건 통과.
+
 ## 검증
 
 - `pnpm -C web exec vitest run`의 관련 셋(`BackupsPage.test.tsx`, `format/backups.test.ts`, `usePolledRead.test.tsx`): 99건 통과.
@@ -84,6 +95,7 @@ PR 177의 첫 푸시에서 `web`, `visual`, 필수 검사 `verify`가 빨갰다(
 ## 다음
 
 - **티켓 14가 같은 화면에 예약 표를 더한다.** 화면의 읽기 훅 `useBackupSchedules`는 알림 문장을 고르는 데 줄 수만 쓴다. 14는 그 읽기를 표로 쓰면 되고, `reload`가 세 읽기를 함께 다시 하므로 예약 표의 쓰기도 `backupActions` 꼴로 같은 `reload`를 받으면 된다.
+- **14가 예약 표를 더하면 복원 칸의 문구가 맞아진다.** `RestoreGuide`의 "복원한 뒤 할 일"에 든 "이 화면에서 예약과 보관 개수를 본 뒤 켜세요"는 예약 표가 있어야 따를 수 있다(PR 177의 CodeRabbit이 짚었다). 14는 표를 더한 뒤 이 문구와 표의 이름("켜기" 스위치 등)이 맞는지 본다. 14가 끝나기 전에 이 빌드를 출시하지 않는다.
 - **티켓 16이 설치 안내와 복원 장면을 더한다.** 복원 칸의 명령(`docker compose cp`, `stop`, `rag-engine backup restore`, `up -d --wait`)이 설치 안내의 것과 같아야 한다. 16이 명령을 고치면 `format/backups.ts`의 `restoreCommands`와 시험을 같이 고친다.
 - **후속 후보(Minor): 옆 탐색의 세모.** 지금은 틀이 뜰 때 한 번만 읽어서, 백업 화면에서 "지금 백업"이 실패하거나 새로 고침을 눌러 경고가 생겨도 세모는 다음에 화면을 열 때까지 그대로다. 티켓이 정한 동작이라 이 PR은 건드리지 않았다. 바꾼다면 화면의 상태 읽기 값에서 세모를 구하는 길이 읽기를 늘리지 않는다.
 - **후속 후보(Minor).** `latestCompleteName`을 첫 쪽 밖까지 보게 할지는 실제 설치에서 첫 20줄이 모두 실패 기록인 일이 생기는지 본 뒤 정한다.

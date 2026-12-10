@@ -439,8 +439,9 @@ describe("삭제", () => {
       expect(server.writes).toEqual(["DELETE /backups/rag-engine-20261206T170000Z-daily.backup"]);
       expect(server.reads().list).toBe(before + 1);
       expect(screen.queryByRole("dialog")).toBeNull();
+      // 다시 읽은 목록이 화면에 반영된 뒤에야 지운 줄이 사라지므로 같은 기다림 안에서 본다.
+      expect(screen.queryByText("rag-engine-20261206T170000Z-daily.backup")).toBeNull();
     });
-    expect(screen.queryByText("rag-engine-20261206T170000Z-daily.backup")).toBeNull();
   });
 
   test("취소하면 아무것도 지우지 않는다", async () => {

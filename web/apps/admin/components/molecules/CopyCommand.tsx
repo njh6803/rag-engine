@@ -8,19 +8,26 @@ import { useState } from "react";
 
 type Copying = "idle" | "copied" | "failed";
 
+/** 복사 결과와 그때 복사하려던 명령. 명령이 바뀌면 앞 명령의 결과는 보이지 않는다. */
+interface CopyResult {
+  readonly command: string;
+  readonly result: "copied" | "failed";
+}
+
 interface CopyCommandProps {
   readonly command: string;
 }
 
 export function CopyCommand({ command }: CopyCommandProps) {
-  const [copying, setCopying] = useState<Copying>("idle");
+  const [last, setLast] = useState<CopyResult | null>(null);
+  const copying: Copying = last !== null && last.command === command ? last.result : "idle";
 
   async function copy(): Promise<void> {
     try {
       await navigator.clipboard.writeText(command);
-      setCopying("copied");
+      setLast({ command, result: "copied" });
     } catch {
-      setCopying("failed");
+      setLast({ command, result: "failed" });
     }
   }
 
