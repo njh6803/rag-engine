@@ -5,6 +5,7 @@
 """
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Final
 from uuid import UUID
 
@@ -61,6 +62,35 @@ class PostgresBackupScheduleStore:
             sa.select(_COLUMNS.name).where(_COLUMNS.id == schedule_id, _COLUMNS.enabled)
         )
         return name
+
+    async def lock_enabled(self, schedule_id: UUID) -> BackupSchedule | None:
+        # 키를 건드리지 않는 잠금은 예약을 끄거나 고치는 요청의 `FOR UPDATE`, 삭제, 같은 예약의 다른
+        # 정리와 서로 부딪친다. 그래서 이 트랜잭션이 끝날 때까지 그 요청들이 기다린다.
+        return await self._read(
+            sa.select(tables.backup_schedules)
+            .where(_COLUMNS.id == schedule_id, _COLUMNS.enabled)
+            .with_for_update(key_share=True)
+        )
+
+    async def lock_due(self, now: datetime) -> list[BackupSchedule]:
+        # 예약을 끄거나 고치는 요청이 `FOR UPDATE`로 잡은 행은 건너뛴다. 이 잠금은 키를 건드리지
+        # 않는 잠금이라 그 요청과는 서로 부딪치고, 다른 일정 확인과도 부딪쳐 한 예약이 한 번만 돈다.
+        rows = await self._connection.execute(
+            sa.select(tables.backup_schedules)
+            .where(_COLUMNS.enabled, _COLUMNS.next_run_at <= now)
+            .order_by(_COLUMNS.next_run_at, sa.collate(_COLUMNS.name, "C"))
+            .with_for_update(key_share=True, skip_locked=True)
+        )
+        return [_schedule(row) for row in rows.mappings()]
+
+    async def set_next_run_at(self, schedule_id: UUID, next_run_at: datetime) -> bool:
+        written = await self._connection.execute(
+            sa.update(tables.backup_schedules)
+            .where(_COLUMNS.id == schedule_id, _COLUMNS.enabled)
+            .values(next_run_at=next_run_at)
+            .returning(_COLUMNS.id)
+        )
+        return written.first() is not None
 
     async def list_all(self) -> list[BackupSchedule]:
         # 이름은 글자 코드 순서("C" 정렬)로 가른다. 데이터베이스의 기본 정렬은 구두점을 건너뛰어

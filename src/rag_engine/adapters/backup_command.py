@@ -13,7 +13,8 @@
    작업의 꼬리로 만든다(작업자가 꺼져 있는 동안 눌린 '지금 백업'이다). 맡을 작업이 꺼졌거나 지워진
    예약의 것이면 백업 없이 닫고 처음부터 다시 본다. 없으면 자기 작업 행을 도는 상태로 넣는다.
 4. 백업 만들기(`create_backup`)를 부른다. 도구가 표준 오류에 낸 글은 이 명령의 표준 오류에 그대로
-   보이고 로그와 작업 기록과 실패 기록에는 싣지 않는다(원칙 V).
+   보이고 로그와 작업 기록과 실패 기록에는 싣지 않는다(원칙 V). 맡은 작업이 켜진 예약의 것이면
+   성공한 뒤 그 예약의 보관 정리로 옛 백업을 지울 수 있고, 지운 파일의 이름은 로그에 남는다.
 
 종료 신호(SIGINT, SIGTERM, Windows는 SIGBREAK)는 `stop`을 세워 `create_backup`이 그 자리에서 닫게
 한다. 신호를 받는 조립은 `main`이 한다(`adapters`는 `worker`를 import하지 않는다).
@@ -43,7 +44,7 @@ from rag_engine.adapters.postgres.schema_revision import read_schema_revision
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.settings import Settings
-from rag_engine.app.backup_stems import free_stem
+from rag_engine.app.backup_stems import free_stem, tail_if_enabled
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_backup import (
     BackupEnd,
@@ -236,7 +237,7 @@ async def _take_queued(
     except ValueError:
         await _claim_and_close(unit_of_work, queued, worker, lease, ErrorCode.INTERNAL_ERROR)
         return None
-    tail = await _tail_if_enabled(unit_of_work, options)
+    tail = await tail_if_enabled(unit_of_work, options)
     if tail is None:
         note(_SKIPPING_SCHEDULE)
         await _claim_and_close(unit_of_work, queued, worker, lease, None)
@@ -257,17 +258,6 @@ async def _take_queued(
         return None
     note(_TAKING_OVER)
     return _Taken(job, written)
-
-
-async def _tail_if_enabled(unit_of_work: UnitOfWork, options: BackupJobOptions) -> str | None:
-    """줄기의 꼬리. 예약이 시켰으면 켜져 있는 그 예약의 이름이고, 꺼졌거나 지워졌거나 예약의 ID가
-    없으면 `None`이다. 예약이 아니면 `now`나 `command`다."""
-    if options.trigger is not BackupTrigger.SCHEDULE:
-        return options.trigger.value
-    if options.schedule_id is None:
-        return None
-    async with unit_of_work.begin() as transaction:
-        return await transaction.backup_schedules.name_if_enabled(options.schedule_id)
 
 
 async def _claim_and_close(

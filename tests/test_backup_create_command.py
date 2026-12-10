@@ -21,9 +21,12 @@ from uuid import UUID
 
 import psycopg
 import pytest
+from tests.support.backup_schedule_world import put_scheduled_backup
 from tests.support.database_snapshot import CONTAINER_PREFIX
 
+from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.postgres.migrate import head_revision
+from rag_engine.domain.backup_schedules import BackupSchedule
 from rag_engine.domain.identifiers import new_id
 from rag_engine.main import main
 
@@ -335,6 +338,58 @@ def test_대기_중인_백업_작업이_있으면_그_작업을_맡아_그_꼬�
     assert (job_id, status) == (queued, "succeeded")
     assert options["trigger"] == "now"
     assert options["stem"] == out.strip().removesuffix(".backup")
+
+
+def test_맡은_작업이_켜진_예약의_것이면_예약의_이름으로_만들고_보관_정리까지_한다(
+    seeded_command_environment: str,
+    backup_dir: Path,
+    data_dir: Path,
+    fake_tools: None,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    nightly = BackupSchedule(
+        id=new_id(),
+        name="nightly",
+        schedule="0 2 * * *",
+        retention=2,
+        enabled=True,
+        next_run_at=now + timedelta(days=1),
+        created_at=now,
+        updated_at=now,
+    )
+    with psycopg.connect(seeded_command_environment, autocommit=True) as connection:
+        connection.execute(
+            "INSERT INTO backup_schedules (id, name, schedule, retention, enabled, next_run_at,"
+            " created_at, updated_at) VALUES (%s, %s, %s, %s, true, %s, %s, %s)",
+            (nightly.id, "nightly", nightly.schedule, 2, nightly.next_run_at, now, now),
+        )
+    folder = LocalBackupFolder(backup_dir)
+    old = [
+        put_scheduled_backup(folder, backup_dir, nightly, now - timedelta(days=days))
+        for days in (1, 2, 3)
+    ]
+    queued = _insert_job(
+        seeded_command_environment,
+        {"trigger": "schedule", "schedule_id": str(nightly.id)},
+        status="queued",
+    )
+
+    code, out, err = _run(capfd)
+
+    assert code == 0
+    assert out.strip().endswith("-nightly.backup")
+    assert sorted(path.name for path in backup_dir.iterdir()) == sorted(
+        [out.strip(), old[0].backup_name]
+    )
+    deleted = [
+        event["backup"]
+        for event in _log_events(err)
+        if event["event"] == "backup_retention_deleted"
+    ]
+    assert sorted(str(name) for name in deleted) == sorted(stem.backup_name for stem in old[1:])
+    jobs = {job_id: status for job_id, status, _, _ in _jobs(seeded_command_environment)}
+    assert jobs[queued] == "succeeded"
 
 
 def test_맡은_작업이_꺼진_예약의_것이면_백업_없이_닫고_command_꼬리로_만든다(

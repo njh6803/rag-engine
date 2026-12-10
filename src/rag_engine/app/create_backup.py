@@ -10,6 +10,9 @@
 3. `<줄기>.backup.partial`을 만들어 머리 정보를 첫 멤버로 쓰고, 덤프(`pg_dump -Fc`의 표준 출력)와
    원본(`blobs/…`)을 흘려 넣은 뒤 확인값을 마지막 멤버로 쓰고 파일을 닫아 디스크에 내려쓴다.
 4. 기한을 조건을 걸어 한 번 늘려 보고, 늘었으면 이름을 `.backup`으로 바꾸고 작업을 성공으로 닫는다.
+5. 예약이 시킨 백업이고 작업을 닫았으면 그 예약의 보관 정리(`retain_backups`)를 한다. 예약이
+   꺼졌거나 지워졌으면(시작할 때는 백업 없이 닫고, 도는 동안이면 정리만 건너뛴다) 하지 않는다.
+   정리가 실패해도 만든 백업은 성공으로 남는다.
 
 디스크 입출력과 도구를 기다리는 일은 한 스레드에서 돌려 이벤트 루프를 막지 않는다. 그 사이 이벤트
 루프에서는 작업 담당 기록의 기한을 `lease_seconds / 3`마다 조건을 걸어 늘린다. 늘리지 못하면(다른
@@ -26,6 +29,7 @@
 
 import asyncio
 import contextlib
+import logging
 import threading
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass, replace
@@ -33,7 +37,8 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final
 
-from rag_engine.app.backup_stems import free_stem, tail_of
+from rag_engine.app.backup_stems import free_stem, tail_if_enabled
+from rag_engine.app.retain_backups import retain_backups
 from rag_engine.domain.backups import (
     CHECKSUMS_MEMBER,
     DATABASE_MEMBER,
@@ -74,6 +79,8 @@ from rag_engine.domain.ports import (
     UnitOfWork,
 )
 
+logger = logging.getLogger(__name__)
+
 # 기한을 늘리는 주기가 기한의 몇 분의 일인지. 두 번을 놓쳐도 기한이 끝나기 전에 늘릴 수 있다.
 _EXTEND_DIVISOR: Final = 3
 # 끊으라는 신호가 도구나 쓰기를 먼저 죽일 수 있어, 신호가 선 채로 이 코드로 실패하면 신호 탓으로
@@ -102,7 +109,8 @@ class CreateBackupDeps:
 
 class BackupEnd(StrEnum):
     """백업 만들기가 끝난 모양. `LOST`는 작업을 다른 쪽이 가져가 이쪽은 아무것도 남기지 않고 물러난
-    것이고, `SKIPPED`는 줄기의 꼬리를 알 수 없는(지워진 예약의) 작업을 백업 없이 닫은 것이다."""
+    것이고, `SKIPPED`는 줄기의 꼬리를 알 수 없는(꺼졌거나 지워진 예약의) 작업을 백업 없이 닫은
+    것이다."""
 
     SUCCEEDED = "succeeded"
     FAILED = "failed"
@@ -114,7 +122,8 @@ class BackupEnd(StrEnum):
 class BackupResult:
     """백업 만들기의 결과. `name`은 만들려던 백업의 이름이고, `code`는 실패한 코드다. `size_bytes`는
     성공했을 때 쓴 멤버의 바이트 수를 더한 값이다. 도구가 실패했으면 `tool`과 `tool_exit_code`가 그
-    이름과 종료 코드다(종료 코드가 없으면 도구를 띄우지 못한 것이다)."""
+    이름과 종료 코드다(종료 코드가 없으면 도구를 띄우지 못한 것이다). `deleted`는 예약의 백업이
+    성공한 직후 보관 정리가 지운 파일의 이름이다."""
 
     end: BackupEnd
     name: str | None
@@ -122,6 +131,7 @@ class BackupResult:
     size_bytes: int | None = None
     tool: str | None = None
     tool_exit_code: int | None = None
+    deleted: tuple[str, ...] = ()
 
 
 class _Cancelled(Exception):
@@ -212,7 +222,7 @@ async def _prepare(
         if parsed is None:
             return await _close_without_backup(deps, job, ErrorCode.INTERNAL_ERROR)
         return options, parsed[0]
-    tail = await tail_of(deps.unit_of_work, options)
+    tail = await tail_if_enabled(deps.unit_of_work, options)
     if tail is None:
         return await _close_without_backup(deps, job, None)
     try:
@@ -439,7 +449,8 @@ async def _succeed(
     """다 쓴 파일의 이름을 바꾸고 작업을 성공으로 닫는다. 이름을 바꾸기 직전에 기한을 한 번 늘려
     보고, 늘지 않았으면 다른 쪽이 가져간 것이라 물러난다. 데이터베이스에 닿지 못해 가리지 못했으면
     다 쓴 백업을 버리지 않고 이름을 바꾼다. 이름을 바꾼 백업은 머리 정보의 작업 ID로 이어받는 쪽이
-    성공으로 닫는다."""
+    성공으로 닫는다. 작업을 닫은 뒤 예약이 시킨 백업이면 보관 정리를 하고 지운 이름을 결과에 싣는다.
+    닫는 갱신이 먹지 않았거나 닿지 못했으면(작업을 다른 쪽이 가져갔다) 정리하지 않는다."""
     try:
         holding = await _extend(deps, job)
     except TransientFailure:
@@ -454,9 +465,29 @@ async def _succeed(
         return await _fail(deps, job, options, stem, _Failure(ErrorCode.WRITE_FAILED))
     # 이름을 바꾼 뒤에는 닫는 갱신이 먹지 않거나 데이터베이스에 닿지 못해도 더 하지 않는다. 다 된
     # 백업이 있고 머리 정보의 작업 ID가 이 작업이라, 이어받는 쪽이 성공으로 닫는다.
+    closed = False
     with contextlib.suppress(TransientFailure):
-        await _close_row(deps, job, JobOutcome(JobStatus.SUCCEEDED, None))
-    return BackupResult(BackupEnd.SUCCEEDED, stem.backup_name, size_bytes=size)
+        closed = await _close_row(deps, job, JobOutcome(JobStatus.SUCCEEDED, None))
+    deleted = await _retain_scheduled(deps, options, stem) if closed else []
+    return BackupResult(
+        BackupEnd.SUCCEEDED, stem.backup_name, size_bytes=size, deleted=tuple(deleted)
+    )
+
+
+async def _retain_scheduled(
+    deps: CreateBackupDeps, options: BackupJobOptions, stem: BackupStem
+) -> list[str]:
+    """예약이 시킨 백업이면 보관 정리를 하고 지운 파일의 이름을 낸다. 방금 만든 `stem`은 늘
+    남긴다. 정리가 어떻게 실패해도 이미 만든 백업과 닫은 작업을 건드리지 않는다. 실패는 지운 것이
+    없다는 결과로 삼고 로그에 남겨, 정리가 계속 실패해 백업이 쌓이는 것을 운영자가 알 수 있게
+    한다."""
+    if options.trigger is not BackupTrigger.SCHEDULE or options.schedule_id is None:
+        return []
+    try:
+        return await retain_backups(deps.unit_of_work, deps.folder, options.schedule_id, keep=stem)
+    except Exception as error:  # 정리 하나가 실패해도 만든 백업은 성공으로 남긴다
+        logger.warning("backup_retention_failed", exc_info=error)
+        return []
 
 
 async def _fail(

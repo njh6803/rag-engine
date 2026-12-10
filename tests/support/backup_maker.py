@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from uuid import UUID
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -76,9 +77,13 @@ class BackupMaker:
         *,
         trigger: BackupTrigger = BackupTrigger.COMMAND,
         worker: str = WORKER,
+        schedule_id: UUID | None = None,
     ) -> tuple[Job, BackupJobOptions]:
-        """도는 `backup` 작업 행을 하나 넣는다. 줄기를 주지 않으면 옵션 칸에 줄기를 적지 않는다."""
-        options = BackupJobOptions(trigger, stem=None if stem is None else stem.text)
+        """도는 `backup` 작업 행을 하나 넣는다. 줄기를 주지 않으면 옵션 칸에 줄기를 적지 않는다.
+        예약이 시킨 작업이면 `trigger`와 함께 예약의 ID를 준다."""
+        options = BackupJobOptions(
+            trigger, schedule_id=schedule_id, stem=None if stem is None else stem.text
+        )
         async with self.unit_of_work.begin() as transaction:
             job = await transaction.jobs.start_backup_job(
                 options.to_mapping(), worker, new_id(), STARTED, self.lease_seconds

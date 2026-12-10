@@ -13,6 +13,10 @@
 요청 ID를 붙이고, 일정이 시작한 동기화에는 "빈 목록도 반영"과 "모두 다시 읽기"가 없다. 어느 원천의
 일정이 계산하지 못하는 글이면(저장할 때 확인한 글이라 일어나지 않는 일이다) 이 작업 단위 전체를
 되돌린다. 로그와 다시 하기는 부르는 쪽(작업자)의 몫이다.
+
+같은 모듈의 `check_backup_schedules`는 백업 예약을 같은 방식으로 본다(backup-upgrade 명세 "백업
+예약"). 켜진 예약의 행을 잠그고 때가 된 것마다 백업 작업을 넣는다. 백업 작업은 설치 전체에 하나만
+들어갈 수 있어, 못 넣은 예약은 다음 실행 시각을 옮기지 않고 다음 확인이 다시 넣는다.
 """
 
 from dataclasses import dataclass
@@ -20,6 +24,7 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
+from rag_engine.domain.backups import BackupJobOptions, BackupTrigger
 from rag_engine.domain.entities import (
     Job,
     JobKind,
@@ -66,6 +71,43 @@ async def check_schedules(
             if result is not None:
                 handled.append(result)
         return handled
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledBackup:
+    """일정 확인이 한 백업 예약에서 넣은 백업 작업. `schedule_name`은 예약의 이름이다."""
+
+    schedule_name: str
+    schedule_id: UUID
+    job_id: UUID
+    request_id: UUID
+
+
+async def check_backup_schedules(
+    unit_of_work: UnitOfWork, calculator: ScheduleCalculator, *, now: datetime
+) -> list[ScheduledBackup]:
+    """`now`에 때가 된 켜진 백업 예약마다 백업 작업을 넣고, 넣은 것을 다음 실행 시각이 오래된 예약
+    순서로 낸다(backup-upgrade 명세 "백업 예약", "한 번에 하나와 끊긴 백업").
+
+    예약의 행은 잠그고 읽는다. 예약을 끄거나 고치는 요청이 잡은 행은 기다리지 않고 건너뛰고 다음
+    확인이 본다. 놓친 때가 여럿이어도 한 번만 넣는다. 작업을 넣으려다 대기 중이거나 도는 백업 작업이
+    있어 유일 색인에 걸리면 그 예약의 다음 실행 시각은 옮기지 않는다. 앞 백업이 끝난 뒤의 확인이
+    다시 넣는다. 때가 겹친 예약이 여럿이면 하나가 들어가고 나머지가 그렇게 기다린다."""
+    async with unit_of_work.begin() as transaction:
+        started: list[ScheduledBackup] = []
+        for schedule in await transaction.backup_schedules.lock_due(now):
+            request_id = new_id()
+            options = BackupJobOptions(BackupTrigger.SCHEDULE, schedule_id=schedule.id)
+            job = await transaction.jobs.enqueue_backup(options.to_mapping(), request_id, now)
+            if job is None:
+                continue
+            following = calculator.next_run(schedule.schedule, now)
+            # 이 행은 `lock_due`가 잠가 끄기 요청이 끼어들 수 없다. `set_next_run_at`의 `enabled`
+            # 조건은 잠금을 거치지 않는 다른 길이 꺼진 예약에 시각을 적는 일을 막으려는 이중 장치라
+            # 반환값을 보지 않는다.
+            await transaction.backup_schedules.set_next_run_at(schedule.id, following)
+            started.append(ScheduledBackup(schedule.name, schedule.id, job.id, request_id))
+        return started
 
 
 async def check_cleanup(

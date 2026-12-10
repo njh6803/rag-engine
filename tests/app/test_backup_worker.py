@@ -22,16 +22,20 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 from tests.support.backup_maker import BackupMaker, until
+from tests.support.backup_schedule_world import add_backup_schedule, put_scheduled_backup
 from tests.support.backup_world import STARTED
 from tests.support.database_snapshot import CONTAINER_PREFIX
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
+from tests.support.schedule_sources import SEOUL_CALCULATOR
 
 from rag_engine.adapters.log_format import JsonLinesFormatter
 from rag_engine.adapters.pg_tools import PgTools
+from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import ClosingKind, close_interrupted_backups
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.request_backup import request_backup_now
+from rag_engine.app.schedule_check import check_backup_schedules
 from rag_engine.app.search import SearchDeps, SearchRequest, search_documents
 from rag_engine.domain.backups import BackupJobOptions, BackupStem, BackupTrigger
 from rag_engine.domain.entities import Job, JobStatus
@@ -427,6 +431,55 @@ async def test_백업의_시작과_끝을_이름과_크기와_걸린_시간과_�
     assert 0 < size <= (world.maker.root / NOW_STEM.backup_name).stat().st_size
     assert isinstance(finished["duration_ms"], float)
     assert finished["job_id"] == str(job.id)
+
+
+async def test_때가_된_예약의_작업으로_백업을_만들고_지운_옛_백업의_이름을_로그에_남긴다(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    unit_of_work = world.pipeline.unit_of_work
+    nightly = await add_backup_schedule(unit_of_work, "nightly", retention=2, next_run_at=STARTED)
+    old = [
+        put_scheduled_backup(
+            world.maker.folder, world.maker.root, nightly, STARTED - timedelta(days=n)
+        )
+        for n in (1, 2, 3)
+    ]
+    await check_backup_schedules(unit_of_work, SEOUL_CALCULATOR, now=STARTED)
+    job = await world.claim()
+
+    await process_job(world.deps, job, lease_seconds=LEASE_SECONDS)
+
+    new = BackupStem(STARTED, "nightly")
+    assert (await world.maker.row(job)).status is JobStatus.SUCCEEDED
+    assert world.maker.names() == sorted([new.backup_name, old[0].backup_name])
+    deleted = [
+        event["backup"] for event in _events(caplog) if event["event"] == "backup_retention_deleted"
+    ]
+    assert sorted(str(name) for name in deleted) == sorted(stem.backup_name for stem in old[1:])
+
+
+async def test_꺼진_예약의_작업은_백업_없이_닫고_이상이_아니라_건너뜀으로_로그에_남긴다(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    unit_of_work = world.pipeline.unit_of_work
+    await add_backup_schedule(unit_of_work, "nightly", next_run_at=STARTED)
+    await check_backup_schedules(unit_of_work, SEOUL_CALCULATOR, now=STARTED)
+    async with unit_of_work.begin() as transaction:
+        schedules = await transaction.backup_schedules.list_all()
+    await BackupSchedules(unit_of_work, SEOUL_CALCULATOR).disable(schedules[0].name, now=STARTED)
+    job = await world.claim()
+
+    await process_job(world.deps, job, lease_seconds=LEASE_SECONDS)
+
+    row = await world.maker.row(job)
+    assert (row.status, row.last_error_code) == (JobStatus.SUCCEEDED, None)
+    assert world.maker.names() == []
+    names = [event["event"] for event in _events(caplog)]
+    assert "backup_skipped" in names
+    assert "backup_withdrawn" not in names
+    assert "backup_failed" not in names
 
 
 async def test_도구가_표준_오류에_낸_글은_로그와_실패_기록과_작업_행_어디에도_남지_않는다(
