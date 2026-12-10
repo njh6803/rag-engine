@@ -1,16 +1,16 @@
 "use client";
 
 // 백업 화면의 본문(backup-upgrade 명세 "화면", 그려 둔 보드 bk, bk-failed, bk-running, bk-empty, bk-off, bk-restore). 위에서부터 화면
-// 머리(설명, "새로 고침", "지금 백업"), 알림, 백업 목록, 복원 칸이다. 백업 예약 표는 알림과 목록 사이에 티켓 14가 더한다.
+// 머리(설명, "새로 고침", "지금 백업"), 알림, 백업 예약(표와 생성·수정·삭제 창, 티켓 14), 백업 목록, 복원 칸이다.
 //
-// 이 화면은 스스로 다시 읽지 않는다. "새로 고침"을 누르거나 화면에서 한 일('지금 백업', 삭제)이 끝났을 때만 다시 읽는다(읽기는
+// 이 화면은 스스로 다시 읽지 않는다. "새로 고침"을 누르거나 화면에서 한 일('지금 백업', 백업 삭제, 예약의 켜기·끄기·생성·수정·삭제)이 끝났을 때만 다시 읽는다(읽기는
 // 화면(pages)과 훅의 일이다). 도는 백업이 있으면 "지금 백업"이 꺼지고 "백업하는 중입니다. 끝나면 새로 고치세요."가 선다.
 //
 // 이 부품은 서버 요청을 모른다. 쓰기는 `actions` 로 받고, 읽은 값(목록, 알림에 쓸 경고, 예약의 수)은 props 로 받는다. 아직 읽은
 // 값이 없으면 읽는 중 표시만 그린다.
 import { Alert, Button, Progress } from "@rag-engine/ui";
 import { type ReactNode, useId, useState } from "react";
-import type { BackupList, BackupRow, BackupStatus } from "../../api/backups";
+import type { BackupList, BackupRow, BackupSchedules, BackupStatus } from "../../api/backups";
 import { describeFailure } from "../../api/failure";
 import {
   backupAlerts,
@@ -23,6 +23,7 @@ import {
 import type { BackupActions } from "../../hooks/queries/backups";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
+import { BackupScheduleSection } from "./BackupScheduleSection";
 import { BackupTable } from "./BackupTable";
 import { type BackupToDelete, DeleteBackupDialog } from "./DeleteBackupDialog";
 import { RestoreGuide } from "./RestoreGuide";
@@ -46,8 +47,11 @@ interface BackupsViewProps {
   readonly moreFailure: unknown;
   /** 알림이 쓰는 백업 경고와 시간대. 아직 읽지 못했으면 null 이다. */
   readonly status: BackupStatus | null;
-  /** 예약 목록의 줄 수. 켜진 예약이 없다는 알림이 "예약이 없음" 과 "모두 꺼짐" 을 가르는 데 쓴다. 모르면 null 이다. */
-  readonly scheduleCount: number | null;
+  /**
+   * 읽은 예약 목록. 예약 표가 쓰고, 켜진 예약이 없다는 알림은 그 줄 수로 "예약이 없음"과 "모두 꺼짐"을 가른다. 아직 읽지 못했으면
+   * null 이고, 그동안 예약 칸은 서지 않는다.
+   */
+  readonly schedules: BackupSchedules | null;
   /** 머리 아래에 서는 알림 자리(읽지 못한 알림). */
   readonly notice?: ReactNode;
   readonly actions: BackupActions;
@@ -59,8 +63,10 @@ interface BackupsViewProps {
   readonly preview?: {
     /** 복원 칸을 편 채 그린다. */
     readonly restoreOpen?: boolean;
-    /** 이 이름의 줄 끝 메뉴를 연 채 그린다. */
+    /** 이 이름의 백업 줄 끝 메뉴를 연 채 그린다. */
     readonly openMenuOf?: string;
+    /** 이 이름의 예약 줄 끝 메뉴를 연 채 그린다. */
+    readonly scheduleMenuOf?: string;
   };
 }
 
@@ -86,7 +92,7 @@ export function BackupsView({
   loadingMore,
   moreFailure,
   status,
-  scheduleCount,
+  schedules,
   notice,
   actions,
   onRefresh,
@@ -99,7 +105,7 @@ export function BackupsView({
   const [alreadyRunning, setAlreadyRunning] = useState(false);
   const [deleting, setDeleting] = useState<BackupToDelete | null>(null);
 
-  const timezone = list?.timezone ?? status?.timezone ?? "";
+  const timezone = list?.timezone ?? status?.timezone ?? schedules?.timezone ?? "";
   const running = rows.some((row) => row.status === "running");
 
   async function start(): Promise<void> {
@@ -121,7 +127,10 @@ export function BackupsView({
 
   const startFailureText = startFailure === null ? null : describeFailure(startFailure);
   const moreFailureText = moreFailure === null ? null : describeFailure(moreFailure);
-  const alerts = status === null ? [] : backupAlerts(status, scheduleCount);
+  const alerts =
+    status === null
+      ? []
+      : backupAlerts(status, schedules === null ? null : schedules.schedules.length);
   return (
     <>
       <ScreenHeader
@@ -167,6 +176,14 @@ export function BackupsView({
           requestId={startFailureText.requestId}
         />
       )}
+      <BackupScheduleSection
+        schedules={schedules}
+        timezone={timezone}
+        actions={actions}
+        {...(preview?.scheduleMenuOf === undefined
+          ? {}
+          : { preview: { openMenuOf: preview.scheduleMenuOf } })}
+      />
       <section aria-labelledby={listHeadingId} className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline gap-2">

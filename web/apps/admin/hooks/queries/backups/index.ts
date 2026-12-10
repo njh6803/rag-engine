@@ -10,17 +10,27 @@
 import { useState } from "react";
 import {
   createBackup,
+  createBackupSchedule,
   deleteBackup,
+  deleteBackupSchedule,
+  previewBackupSchedule,
   readBackups,
   readBackupSchedules,
   readBackupStatus,
+  setBackupScheduleEnabled,
+  updateBackupSchedule,
   type BackupList,
   type BackupRequest,
   type BackupRow,
+  type BackupScheduleChange,
+  type BackupSchedulePreview,
   type BackupSchedules,
   type BackupStatus,
+  type NewBackupSchedule,
 } from "../../../api/backups";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
+
+export { PREVIEW_DELAY_MS, type SchedulePreviewState, useSchedulePreview } from "./preview";
 
 export const backupKeys = {
   list: () => ["backups", "list"] as const,
@@ -123,15 +133,23 @@ export function useBackupStatus(): PolledRead<BackupStatus> {
   return usePolledRead(backupKeys.status(), readBackupStatus, { manual: true });
 }
 
-/** 백업 예약 목록. 알림 문장을 고르는 데 줄 수를 쓴다(예약이 하나도 없는지, 모두 꺼졌는지). */
+/** 백업 예약 목록. 예약 표가 쓰고, 알림 문장은 줄 수를 쓴다(예약이 하나도 없는지, 모두 꺼졌는지). */
 export function useBackupSchedules(): PolledRead<BackupSchedules> {
   return usePolledRead(backupKeys.schedules(), readBackupSchedules, { manual: true });
 }
 
-/** 백업 화면의 쓰기 둘. 응답이 오면(실패해도) 화면의 읽기를 다시 하고, 실패는 그대로 던진다. */
+/**
+ * 백업 화면의 쓰기. 응답이 오면(실패해도) 화면의 읽기를 다시 하고, 실패는 그대로 던진다. `previewSchedule` 은 아무것도
+ * 바꾸지 않아 다시 읽지 않는다.
+ */
 export interface BackupActions {
   readonly create: () => Promise<BackupRequest>;
   readonly remove: (name: string) => Promise<void>;
+  readonly createSchedule: (schedule: NewBackupSchedule) => Promise<void>;
+  readonly updateSchedule: (name: string, change: BackupScheduleChange) => Promise<void>;
+  readonly setScheduleEnabled: (name: string, enabled: boolean) => Promise<void>;
+  readonly removeSchedule: (name: string) => Promise<void>;
+  readonly previewSchedule: (expression: string) => Promise<BackupSchedulePreview>;
 }
 
 /** 쓰기를 만든다. `reload` 는 화면이 읽는 것을 모두 다시 읽는 함수다. */
@@ -146,5 +164,11 @@ export function backupActions(reload: () => void): BackupActions {
   return {
     create: () => thenReload(createBackup),
     remove: (name) => thenReload(() => deleteBackup(name)),
+    createSchedule: (schedule) => thenReload(() => createBackupSchedule(schedule)),
+    updateSchedule: (name, change) => thenReload(() => updateBackupSchedule(name, change)),
+    setScheduleEnabled: (name, enabled) =>
+      thenReload(() => setBackupScheduleEnabled(name, enabled)),
+    removeSchedule: (name) => thenReload(() => deleteBackupSchedule(name)),
+    previewSchedule: previewBackupSchedule,
   };
 }

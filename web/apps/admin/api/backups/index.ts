@@ -17,6 +17,22 @@ export type BackupRow = components["schemas"]["BackupResponse"];
 export type BackupList = components["schemas"]["BackupListResponse"];
 export type BackupFailure = components["schemas"]["BackupFailureResponse"];
 export type BackupSchedules = components["schemas"]["BackupScheduleListResponse"];
+export type BackupScheduleItem = components["schemas"]["BackupScheduleItemResponse"];
+export type BackupSchedulePreview = components["schemas"]["BackupSchedulePreviewResponse"];
+
+/** 예약을 만들 때 보내는 값. `enabled` 는 켜진 채 만들지다. */
+export interface NewBackupSchedule {
+  readonly name: string;
+  readonly schedule: string;
+  readonly retention: number;
+  readonly enabled: boolean;
+}
+
+/** 예약을 고칠 때 보내는 값. 이름은 고칠 수 없어 싣지 않는다. */
+export interface BackupScheduleChange {
+  readonly schedule: string;
+  readonly retention: number;
+}
 
 /** 한 번에 읽는 줄 수(명세 "화면"). 더 보기도 같은 수만큼 잇는다. */
 export const PAGE_SIZE = 20;
@@ -52,10 +68,81 @@ export async function readBackupStatus(): Promise<BackupStatus> {
   return data;
 }
 
-/** 백업 예약 목록(`GET /api/v1/admin/backup-schedules`). 이 화면은 알림 문장을 고르는 데 줄 수만 쓴다. */
+/** 백업 예약 목록(`GET /api/v1/admin/backup-schedules`). 예약 표와 알림 문장을 고르는 데 쓴다. */
 export async function readBackupSchedules(): Promise<BackupSchedules> {
   const { data, error, response } = await adminClient()
     .GET("/api/v1/admin/backup-schedules")
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
+/** 백업 예약을 만든다(`POST /api/v1/admin/backup-schedules`). 이름이 겹치면 409 `backup_schedule_name_taken` 을 던진다. */
+export async function createBackupSchedule(schedule: NewBackupSchedule): Promise<void> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/backup-schedules", { body: schedule })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+}
+
+/** 예약의 일정과 보관 개수를 고친다(`PATCH /api/v1/admin/backup-schedules/{name}`). 없는 예약이면 404 `backup_schedule_not_found`. */
+export async function updateBackupSchedule(
+  name: string,
+  change: BackupScheduleChange,
+): Promise<void> {
+  const { data, error, response } = await adminClient()
+    .PATCH("/api/v1/admin/backup-schedules/{name}", {
+      params: { path: { name } },
+      body: change,
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+}
+
+/** 예약을 켜거나 끈다(`POST /api/v1/admin/backup-schedules/{name}/enable`, `/disable`). 이미 그 상태여도 200 이다. */
+export async function setBackupScheduleEnabled(name: string, enabled: boolean): Promise<void> {
+  const client = adminClient();
+  const params = { params: { path: { name } } };
+  const { data, error, response } = await (
+    enabled
+      ? client.POST("/api/v1/admin/backup-schedules/{name}/enable", params)
+      : client.POST("/api/v1/admin/backup-schedules/{name}/disable", params)
+  ).catch((cause: unknown) => {
+    throw unreachable(cause);
+  });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+}
+
+/** 예약을 지운다(`DELETE /api/v1/admin/backup-schedules/{name}`). 그 예약이 만든 백업은 그대로 남는다. */
+export async function deleteBackupSchedule(name: string): Promise<void> {
+  const { error, response } = await adminClient()
+    .DELETE("/api/v1/admin/backup-schedules/{name}", { params: { path: { name } } })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (!response.ok) {
+    throw failureOf(response.status, error);
+  }
+}
+
+/** 일정의 다음 실행 셋을 미리 본다(`POST /api/v1/admin/backup-schedule-previews`). 아무것도 저장하지 않는다. */
+export async function previewBackupSchedule(schedule: string): Promise<BackupSchedulePreview> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/backup-schedule-previews", { body: { schedule } })
     .catch((cause: unknown) => {
       throw unreachable(cause);
     });

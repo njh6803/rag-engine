@@ -2,7 +2,7 @@
 // 값이다. 시험이 필요한 칸만 덮는다. 견본(Storybook)은 브라우저에서 도므로 이 파일은 `msw` 를 가져오지 않는다. 가짜 서버는
 // `backupServer.ts` 에 있다.
 
-import type { BackupList, BackupRow } from "../api/backups";
+import type { BackupList, BackupRow, BackupScheduleItem, BackupSchedules } from "../api/backups";
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -71,6 +71,52 @@ export function aBackupList(
     timezone: "Asia/Seoul",
     ...overrides,
   };
+}
+
+/** 예약 한 줄. 기본은 켜진 `daily` 예약(매일 02:00, 보관 7개)이고 어제 새벽의 백업이 다 되어 있다. */
+export function aBackupSchedule(overrides: Partial<BackupScheduleItem> = {}): BackupScheduleItem {
+  return {
+    name: "daily",
+    schedule: "0 2 * * *",
+    retention: 7,
+    enabled: true,
+    next_run_at: "2026-12-07T17:00:00Z",
+    backup_count: 7,
+    last_backup: { started_at: "2026-12-06T17:00:00Z", status: "complete" },
+    ...overrides,
+  };
+}
+
+/** 예약 목록 응답. */
+export function aBackupScheduleList(
+  schedules: readonly BackupScheduleItem[] = [aBackupSchedule()],
+  timezone = "Asia/Seoul",
+): BackupSchedules {
+  return { schedules: [...schedules], timezone };
+}
+
+/** 그려 둔 보드(bk)의 예약들. 매일, 매주(꺼짐), 직접 쓴 표현식(마지막 백업이 실패)이다. */
+export function aMixedSchedules(): BackupScheduleItem[] {
+  return [
+    aBackupSchedule(),
+    aBackupSchedule({
+      name: "weekly",
+      schedule: "0 3 * * 0",
+      retention: 4,
+      enabled: false,
+      next_run_at: null,
+      backup_count: 4,
+      last_backup: { started_at: "2026-11-29T18:00:00Z", status: "complete" },
+    }),
+    aBackupSchedule({
+      name: "hourly-check",
+      schedule: "15 */6 * * 1-5",
+      retention: 12,
+      next_run_at: "2026-12-07T05:15:00Z",
+      backup_count: 0,
+      last_backup: { started_at: "2026-12-07T05:15:00Z", status: "failed" },
+    }),
+  ];
 }
 
 /** 그려 둔 보드(bk)의 목록. 지금 백업, 예약, 실패 기록이 섞여 있다. */
