@@ -109,7 +109,8 @@ class CreateBackupDeps:
 
 class BackupEnd(StrEnum):
     """백업 만들기가 끝난 모양. `LOST`는 작업을 다른 쪽이 가져가 이쪽은 아무것도 남기지 않고 물러난
-    것이고, `SKIPPED`는 줄기의 꼬리를 알 수 없는(지워진 예약의) 작업을 백업 없이 닫은 것이다."""
+    것이고, `SKIPPED`는 줄기의 꼬리를 알 수 없는(꺼졌거나 지워진 예약의) 작업을 백업 없이 닫은
+    것이다."""
 
     SUCCEEDED = "succeeded"
     FAILED = "failed"
@@ -467,20 +468,23 @@ async def _succeed(
     closed = False
     with contextlib.suppress(TransientFailure):
         closed = await _close_row(deps, job, JobOutcome(JobStatus.SUCCEEDED, None))
-    deleted = await _retain_scheduled(deps, options) if closed else []
+    deleted = await _retain_scheduled(deps, options, stem) if closed else []
     return BackupResult(
         BackupEnd.SUCCEEDED, stem.backup_name, size_bytes=size, deleted=tuple(deleted)
     )
 
 
-async def _retain_scheduled(deps: CreateBackupDeps, options: BackupJobOptions) -> list[str]:
-    """예약이 시킨 백업이면 보관 정리를 하고 지운 파일의 이름을 낸다. 정리가 어떻게 실패해도 이미
-    만든 백업과 닫은 작업을 건드리지 않는다. 실패는 지운 것이 없다는 결과로 삼고 로그에 남겨, 정리가
-    계속 실패해 백업이 쌓이는 것을 운영자가 알 수 있게 한다."""
+async def _retain_scheduled(
+    deps: CreateBackupDeps, options: BackupJobOptions, stem: BackupStem
+) -> list[str]:
+    """예약이 시킨 백업이면 보관 정리를 하고 지운 파일의 이름을 낸다. 방금 만든 `stem`은 늘
+    남긴다. 정리가 어떻게 실패해도 이미 만든 백업과 닫은 작업을 건드리지 않는다. 실패는 지운 것이
+    없다는 결과로 삼고 로그에 남겨, 정리가 계속 실패해 백업이 쌓이는 것을 운영자가 알 수 있게
+    한다."""
     if options.trigger is not BackupTrigger.SCHEDULE or options.schedule_id is None:
         return []
     try:
-        return await retain_backups(deps.unit_of_work, deps.folder, options.schedule_id)
+        return await retain_backups(deps.unit_of_work, deps.folder, options.schedule_id, keep=stem)
     except Exception as error:  # 정리 하나가 실패해도 만든 백업은 성공으로 남긴다
         logger.warning("backup_retention_failed", exc_info=error)
         return []

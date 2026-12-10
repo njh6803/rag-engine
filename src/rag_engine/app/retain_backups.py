@@ -33,28 +33,35 @@ from rag_engine.domain.ports import BackupFolder, UnitOfWork
 
 
 async def retain_backups(
-    unit_of_work: UnitOfWork, folder: BackupFolder, schedule_id: UUID
+    unit_of_work: UnitOfWork,
+    folder: BackupFolder,
+    schedule_id: UUID,
+    *,
+    keep: BackupStem | None = None,
 ) -> list[str]:
     """그 예약이 켜져 있으면 보관 개수를 넘는 백업과 오래된 실패 기록을 지우고 지운 파일의 이름을
     지운 차례대로 낸다. 꺼졌거나 지워진 예약이면 아무것도 지우지 않고 빈 목록이다. 폴더를 훑지
-    못하면 아무것도 지우지 않는다."""
+    못하면 아무것도 지우지 않는다. `keep`은 방금 만든 백업의 줄기다. 시계가 거꾸로 가서 옛 백업의
+    줄기 시각이 더 늦어도 이 백업은 늘 남기는 쪽에 센다."""
     async with unit_of_work.begin() as transaction:
         schedule = await transaction.backup_schedules.find_enabled(schedule_id)
     if schedule is None:
         return []
-    return await asyncio.to_thread(_retain, folder, schedule)
+    return await asyncio.to_thread(_retain, folder, schedule, keep)
 
 
-def _retain(folder: BackupFolder, schedule: BackupSchedule) -> list[str]:
+def _retain(folder: BackupFolder, schedule: BackupSchedule, keep: BackupStem | None) -> list[str]:
     try:
         entries = folder.scan()
     except BackupFolderError:
         return []
     owned = _owned_backups(folder, entries, schedule)
+    if keep is not None and keep in owned:
+        owned = [keep, *(stem for stem in owned if stem != keep)]
     kept = owned[: schedule.retention]
     deleted = [stem.backup_name for stem in owned[schedule.retention :] if _delete(folder, stem)]
     if kept:
-        oldest_kept = kept[-1].started_at
+        oldest_kept = min(stem.started_at for stem in kept)
         deleted.extend(_delete_old_failures(folder, entries, schedule, oldest_kept))
     return deleted
 

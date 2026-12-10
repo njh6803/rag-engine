@@ -107,6 +107,23 @@ async def test_예약의_백업이_성공하면_그_직후_보관_개수를_넘�
     assert sorted(result.deleted) == sorted(stem.backup_name for stem in old[1:])
 
 
+async def test_시계가_거꾸로_가서_옛_백업의_시각이_더_늦어도_방금_만든_백업은_남긴다(
+    maker: BackupMaker,
+) -> None:
+    nightly = await _nightly(maker, retention=1)
+    future = [
+        put_scheduled_backup(maker.folder, maker.root, nightly, STARTED + timedelta(days=n))
+        for n in (1, 2)
+    ]
+    job, options = await maker.start(None, trigger=BackupTrigger.SCHEDULE, schedule_id=nightly.id)
+
+    result = await maker.run(job, options)
+
+    new = BackupStem(STARTED, "nightly")
+    assert (result.end, _backup_names(maker)) == (BackupEnd.SUCCEEDED, [new.backup_name])
+    assert sorted(result.deleted) == sorted(stem.backup_name for stem in future)
+
+
 @pytest.mark.parametrize("trigger", [BackupTrigger.NOW, BackupTrigger.COMMAND])
 async def test_지금_백업과_명령으로_만든_백업은_성공해도_예약의_백업을_지우지_않는다(
     maker: BackupMaker, trigger: BackupTrigger
