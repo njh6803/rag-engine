@@ -15,6 +15,15 @@ import { aBackupStatus, aBackupWarning } from "../../testing/dashboard";
 import { ME, servingBackupStatus, signedIn, signedOut, visited } from "../../testing/session";
 import { AdminScreen } from "./AdminScreen";
 
+// 시스템 관리자의 틀은 뜨자마자 백업 상태를 읽는다. 시험이 그 요청이 처리기에 닿기 전에 끝나면 공용 정리(`testing/setup.ts`)가
+// 처리기를 비운 뒤에야 요청이 닿아 다음 시험의 "처리하지 않은 요청"이 된다. 공용 정리보다 먼저 한 번 기다려 요청이 닿게 한다.
+afterEach(async () => {
+  vi.useRealTimers();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  });
+});
+
 function renderScreen() {
   return renderPage(
     <AdminScreen current="dashboard">

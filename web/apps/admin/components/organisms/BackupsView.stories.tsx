@@ -96,9 +96,10 @@ export const Default: Story = {
       ),
     ).toBeVisible();
     const table = canvas.getByRole("table", { name: "백업 목록, 최근 것부터" });
+    // 좁은 폭에서는 열 머리가 화면에서 숨어(`hidden wide:table-header-group`) 접근성 트리에서 빠지므로 `hidden: true` 로 찾는다.
     await expect(
       within(table)
-        .getAllByRole("columnheader")
+        .getAllByRole("columnheader", { hidden: true })
         .map((head) => head.textContent),
     ).toEqual(["생성 시각", "생성 방법", "크기", "상태", "파일", "동작"]);
     await expect(
@@ -254,7 +255,8 @@ export const ReadFailed: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("status")).toHaveTextContent("값을 새로 읽지 못했습니다");
+    // 읽기 실패 알림과 상태 알림(켜진 예약 없음 등)이 함께 서므로 문구로 집는다.
+    await expect(canvas.getByText("값을 새로 읽지 못했습니다")).toBeVisible();
     await expect(canvas.queryByRole("table")).toBeNull();
     await expect(canvas.getByRole("button", { name: "지금 백업" })).toBeVisible();
   },

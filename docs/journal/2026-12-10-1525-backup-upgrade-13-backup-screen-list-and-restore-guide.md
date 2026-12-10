@@ -53,6 +53,15 @@ CodeRabbit CLI는 소스를 밖으로 보내는 일이라 쓰지 않고 `bug-per
 - **주장 대조.** 에이전트가 맞다고 확인했다: `DeleteBackupDialog`의 두 문구가 `api/failure/messages.ts`에 있다, 첫 쪽을 다시 읽으면 이어 읽은 쪽을 버린다(읽는 도중의 새로 고침과 늦게 끝난 실패 포함).
 - **다시 돌린 명령.** `backups.test.ts` 통과. 나머지는 커밋의 pre-commit이 갈음한다.
 
+## PR의 첫 CI 빨강과 고침
+
+PR 177의 첫 푸시에서 `web`, `visual`, 필수 검사 `verify`가 빨갰다(나머지는 초록, CodeRabbit과 claude-review도 통과). 원인은 셋이고 모두 로컬에서는 초록이던 것이다.
+
+- **`visual`의 `pnpm test:storybook`(제 잘못).** `BackupsView.stories.tsx`의 `Default`가 `getAllByRole("columnheader")`로 열 머리를 찾았는데, 좁은 폭에서는 표 머리가 `hidden wide:table-header-group`이라 접근성 트리에서 빠져 못 찾았다(`admin-storybook-narrow`). `ReadFailed`는 `getByRole("status")`가 읽기 실패 알림과 상태 알림 둘을 찾아 실패했다(좁은 폭과 넓은 폭 모두). 앞은 `{ hidden: true }`로, 뒤는 문구로 집도록 고쳤다. 이 시험은 로컬 `pnpm -C web verify`에 들지 않고 CI의 `visual` 잡만 돈다(`CLAUDE.md` 검증 명령 절의 "훅·CI만 도는 게이트"). 사진 비교만 돌리고 이 시험을 로컬에서 돌리지 않은 것이 놓친 까닭이다. 고친 뒤 `pnpm -C web test:storybook`을 로컬에서 돌려 94파일 492건 통과를 확인했다.
+- **`web`의 `AdminScreen.test.tsx`(제 변경이 만든 경쟁 상태).** 시스템 관리자로 로그인하는 시험이 화면이 서자마자 끝나면, 틀이 뜰 때 나가는 백업 상태 요청이 공용 정리(`testing/setup.ts`가 처리기를 비운다) 뒤에야 처리기에 닿아 다음 시험의 "처리하지 않은 요청"이 됐다. CI에서 "관리자 계정이면 단계가 관리자로 보인다"가 그 요청을 받았다(그 시험의 계정은 관리자라 요청을 보내지 않는다). 이 파일에 `afterEach`를 더해 가짜 시계를 풀고 25ms 기다려 요청이 처리기에 닿게 했다(vitest 5의 기본 순서에서 나중에 등록한 `afterEach`가 공용 정리보다 먼저 돈다).
+- **`web`의 `DocumentPage.test.tsx`(내가 건드리지 않은 파일, 기존 경쟁 상태).** "사실 칸에 형식, 크기, …" 시험이 `findByRole("region")`으로 사실 칸이 서기를 기다린 뒤 동기 `getByText("default")`로 지식베이스 이름을 찾았다. 그 값은 문서와 다른 읽기로 와서 CI처럼 느릴 때는 늦게 들어온다. 필수 검사를 막으므로 `findByText`로 기다리게 고쳤다. 이 PR의 변경과는 무관하다.
+- **다시 돌린 것.** `pnpm -C web test`(단위), `pnpm -C web test:storybook`, `pnpm -C web verify`가 모두 초록이다.
+
 ## 검증
 
 - `pnpm -C web exec vitest run`의 관련 셋(`BackupsPage.test.tsx`, `format/backups.test.ts`, `usePolledRead.test.tsx`): 99건 통과.

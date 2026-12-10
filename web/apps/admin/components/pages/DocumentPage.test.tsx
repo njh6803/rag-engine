@@ -197,8 +197,9 @@ describe("화면의 틀", () => {
     const facts = await screen.findByRole("region", { name: "문서 정보" });
     expect(within(facts).getByText("PDF")).toBeTruthy();
     expect(within(facts).getByText("2.4MB")).toBeTruthy();
-    expect(within(facts).getByText("default")).toBeTruthy();
-    expect(within(facts).getByText(/색인 버전 3에서 검색됩니다/u)).toBeTruthy();
+    // 지식베이스 이름과 색인 버전은 문서와 다른 읽기로 오므로, 사실 칸이 선 뒤에 늦게 들어올 수 있다.
+    expect(await within(facts).findByText("default")).toBeTruthy();
+    expect(await within(facts).findByText(/색인 버전 3에서 검색됩니다/u)).toBeTruthy();
     expect(within(facts).getByText(/^\d\d-\d\d \d\d:\d\d$/u)).toBeTruthy();
   });
 
