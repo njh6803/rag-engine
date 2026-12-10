@@ -767,10 +767,14 @@ docker run --rm -v rag-engine_data:/from:ro -v <호스트 폴더>:/to --entrypoi
 
 그다음 4단계(파일과 번호 바꾸기)와 5단계(띄우기)를 합니다.
 
-되돌릴 때의 차례는 다섯입니다. 서비스를 모두 멈춥니다, 파일과 번호를 옛 릴리스의 것으로 내립니다(위 첫째 길의 명령), 떠 둔 파일마다 끝까지 읽어 봅니다, 두 볼륨 모두 읽기가 종료 코드 0일 때만 볼륨마다 속을 비우고 풀어 넣습니다, 띄웁니다.
+되돌릴 때의 차례는 다섯입니다. 서비스를 모두 멈춥니다, 파일과 번호를 옛 릴리스의 것으로 내립니다, 떠 둔 파일마다 끝까지 읽어 봅니다, 두 볼륨 모두 읽기가 종료 코드 0일 때만 볼륨마다 속을 비우고 풀어 넣습니다, 띄웁니다. 폐쇄망 설치라면 첫 줄 앞에 `cp compose.override.yaml.old compose.override.yaml`을 먼저 칩니다. 아래 블록의 둘째에서 다섯째 줄이 파일과 번호를 내리는 단계이고, 위 첫째 길의 명령과 같습니다.
 
 ```bash
 docker compose stop
+cp compose.yaml.old compose.yaml
+find proxy -mindepth 1 -delete
+cp -r proxy.old/. proxy/
+sed -i 's/^RAG_ENGINE_VERSION=.*/RAG_ENGINE_VERSION=<옛 번호>/' .env
 docker run --rm -v <호스트 폴더>:/from:ro --entrypoint sh <데이터베이스 이미지> -c 'tar tzf /from/postgres.tar.gz > /dev/null'
 docker run --rm -v <호스트 폴더>:/from:ro --entrypoint sh <데이터베이스 이미지> -c 'tar tzf /from/data.tar.gz > /dev/null'
 ```

@@ -1193,6 +1193,14 @@ def 백업_명령_어긋남(files: 묶음_파일) -> list[str]:
     ),
     ("백업 명령", "guide", "rag-engine backup create", "rag-engine backup make"),
     (
+        # 필수 명령은 그대로 두고 허용된 꼴 밖의 `rag-engine backup` 명령 한 줄만 더한다.
+        "백업 명령",
+        "guide",
+        "docker compose cp server:/backups/<파일 이름> ./\n",
+        "docker compose cp server:/backups/<파일 이름> ./\n"
+        "docker compose run --rm --no-deps server rag-engine backup delete <파일 이름>\n",
+    ),
+    (
         "백업 명령",
         "guide",
         "docker compose exec server rag-engine rotate-signing-key",
