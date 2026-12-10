@@ -1,6 +1,7 @@
 // 탐색 항목(admin 명세 "화면", 그려 둔 보드 cmp-nav 와 cmp-topbar). 넓은 폭(`wide` 이상)에서는 아이콘 16과 글자, 높이
 // `nav-item` 이고, 좁은 폭에서는 위 막대의 글자만, 조작 높이다. 지금 화면의 항목은 `aria-current="page"` 와 반투명 칠
 // (`bg-selected`)이다. 아이콘은 글자와 함께 놓인 꾸밈이라 화면 읽기 프로그램에서 숨긴다.
+import { Icon } from "@rag-engine/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -16,17 +17,32 @@ interface NavItemProps {
   readonly children: string;
   /** 지금 보는 화면의 항목인가. */
   readonly current: boolean;
+  /**
+   * 확인할 것이 있다. 글자 옆에 경고 세모가 붙고 화면 읽기 이름은 "<글자>, 확인 필요" 가 된다(백업 항목의 경고, 보드 cmp-nav와
+   * cmp-topbar).
+   */
+  readonly warning?: boolean;
 }
 
-export function NavItem({ href, icon, children, current }: NavItemProps) {
+export function NavItem({ href, icon, children, current, warning = false }: NavItemProps) {
   return (
     <Link
       href={href}
       aria-current={current ? "page" : undefined}
+      aria-label={warning ? `${children}, 확인 필요` : undefined}
       className={`flex h-control items-center gap-2 rounded-m px-2 text-body focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring wide:h-nav-item wide:px-3 ${STATE[current ? "current" : "other"]}`}
     >
       <span className="hidden wide:flex">{icon}</span>
-      {children}
+      {warning ? (
+        <span className="inline-flex items-center gap-1">
+          {children}
+          <span className="inline-flex text-warning">
+            <Icon name="triangle-alert" size="14" />
+          </span>
+        </span>
+      ) : (
+        children
+      )}
     </Link>
   );
 }

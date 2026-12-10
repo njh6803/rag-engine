@@ -35,3 +35,34 @@ export const Other: Story = {
     await expect(link.getAttribute("aria-current")).toBeNull();
   },
 };
+
+/** 시스템 관리자의 탐색. 백업 항목이 토큰과 계정 사이에 서고, 경고가 없으면 이름이 "백업"이다. */
+export const WithBackups: Story = {
+  args: { current: null, showAccounts: true, showBackups: true },
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement);
+    const names = nav.getAllByRole("link").map((link) => link.textContent);
+    await expect(names.indexOf("백업")).toBe(names.indexOf("토큰") + 1);
+    await expect(names.indexOf("계정")).toBe(names.indexOf("백업") + 1);
+    await expect(nav.getByRole("link", { name: "백업" })).toBeVisible();
+  },
+};
+
+/** 백업 경고가 있을 때. 백업 항목 옆에 경고 세모가 붙고 화면 읽기 프로그램에는 "백업, 확인 필요"로 읽힌다. */
+export const BackupsWarning: Story = {
+  args: { current: null, showAccounts: true, showBackups: true, backupWarning: true },
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getByRole("link", { name: "백업, 확인 필요" });
+    await expect(link).toBeVisible();
+    await expect(link.getAttribute("href")).toBe("/backups");
+  },
+};
+
+/** 백업 화면을 보는 중이고 경고도 있다. 반투명 칠과 세모가 함께 선다. */
+export const BackupsCurrentWithWarning: Story = {
+  args: { current: "backups", showAccounts: true, showBackups: true, backupWarning: true },
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getByRole("link", { name: "백업, 확인 필요" });
+    await expect(link.getAttribute("aria-current")).toBe("page");
+  },
+};

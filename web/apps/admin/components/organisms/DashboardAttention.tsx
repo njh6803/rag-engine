@@ -20,7 +20,7 @@ import {
 } from "../../format/dashboard";
 import { FailureAlert } from "../molecules/FailureAlert";
 
-// 백업 화면의 주소. 티켓 13이 이 주소에 화면을 세운다.
+// 백업 화면의 주소(`components/pages/BackupsPage`).
 const BACKUP_SCREEN = "/backups";
 
 interface DashboardAttentionProps {

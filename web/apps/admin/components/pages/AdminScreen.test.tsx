@@ -4,14 +4,15 @@
 // 주 이음매다. 화면을 jsdom 에 그리고 HTTP 만 MSW 가 받는다. 화면 이동은 가짜(`goTo`)가 받아 어디로 보냈는지만 본다. 서버가 준
 // 글은 글자로만 그리는지도 여기서 본다.
 
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { UNREACHABLE } from "../../api/failure";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
-import { ME, signedIn, signedOut, visited } from "../../testing/session";
+import { aBackupStatus, aBackupWarning } from "../../testing/dashboard";
+import { ME, servingBackupStatus, signedIn, signedOut, visited } from "../../testing/session";
 import { AdminScreen } from "./AdminScreen";
 
 function renderScreen() {
@@ -25,6 +26,8 @@ function renderScreen() {
 /** `GET /auth/me` 가 `replies` 의 차례대로 답하게 한다. 끝을 넘으면 마지막 답을 되풀이한다. */
 function serveMe(...replies: (() => Response)[]): { readonly calls: () => number } {
   let calls = 0;
+  // 시스템 관리자의 틀은 옆 탐색의 세모를 정하려고 백업 상태를 읽는다. 이 시험들은 그 답을 보지 않으므로 경고 없이 답해 둔다.
+  servingBackupStatus();
   network.use(
     http.get(api("/auth/me"), () => {
       const reply = replies[Math.min(calls, replies.length - 1)];
@@ -45,6 +48,7 @@ describe("계정을 읽는 동안", () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
+    servingBackupStatus();
     network.use(
       http.get(api("/auth/me"), async () => {
         await held;
@@ -96,6 +100,96 @@ describe("로그인한 계정을 읽으면", () => {
     expect(within(nav).getByRole("link", { name: "대시보드" }).getAttribute("aria-current")).toBe(
       "page",
     );
+  });
+});
+
+describe("탐색의 백업 항목", () => {
+  /** 백업 상태 경로를 부른 횟수를 세는 가짜. 주어진 상태로 답한다. */
+  function countBackupStatus(status = aBackupStatus()): { readonly calls: () => number } {
+    let calls = 0;
+    network.use(
+      http.get(api("/admin/backup-status"), () => {
+        calls += 1;
+        return HttpResponse.json(status);
+      }),
+    );
+    return { calls: () => calls };
+  }
+
+  test("시스템 관리자의 탐색에는 토큰과 계정 사이에 백업 항목이 있다", async () => {
+    signedIn({ tier: "system_admin" });
+    renderScreen();
+    await screen.findByText("화면의 본문");
+
+    const nav = screen.getByRole("navigation", { name: "관리자 페이지" });
+    const names = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(names).toEqual(["대시보드", "원천", "문서", "검색 시험", "토큰", "백업", "계정"]);
+    expect(within(nav).getByRole("link", { name: "백업" }).getAttribute("href")).toBe("/backups");
+  });
+
+  test("경고가 없으면 항목의 이름은 백업 그대로이고 세모가 없다", async () => {
+    signedIn({ tier: "system_admin" });
+    const status = countBackupStatus();
+    renderScreen();
+    await screen.findByText("화면의 본문");
+
+    await waitFor(() => {
+      expect(status.calls()).toBe(1);
+    });
+    const link = screen.getByRole("link", { name: "백업" });
+    expect(link.querySelector(".text-warning")).toBeNull();
+    expect(screen.queryByRole("link", { name: "백업, 확인 필요" })).toBeNull();
+  });
+
+  test("경고가 있으면 항목에 세모가 붙고 화면 읽기 이름이 백업, 확인 필요가 된다", async () => {
+    signedIn({ tier: "system_admin" });
+    countBackupStatus(aBackupStatus([aBackupWarning()]));
+    renderScreen();
+    await screen.findByText("화면의 본문");
+
+    const link = await screen.findByRole("link", { name: "백업, 확인 필요" });
+    expect(link.textContent).toBe("백업");
+    expect(link.querySelector(".text-warning svg")).not.toBeNull();
+  });
+
+  test("백업 상태는 틀이 뜰 때 한 번만 읽는다", async () => {
+    signedIn({ tier: "system_admin" });
+    const status = countBackupStatus(aBackupStatus([aBackupWarning()]));
+    renderScreen();
+    await screen.findByRole("link", { name: "백업, 확인 필요" });
+
+    // 사람이 화면을 만져도(탭이 가렸다 돌아와도) 다시 읽지 않는다.
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(status.calls()).toBe(1);
+  });
+
+  test("백업 상태를 읽지 못하면 세모 없이 항목만 있다", async () => {
+    signedIn({ tier: "system_admin" });
+    network.use(
+      http.get(api("/admin/backup-status"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    renderScreen();
+    await screen.findByText("화면의 본문");
+
+    expect(screen.getByRole("link", { name: "백업" })).toBeTruthy();
+  });
+
+  test("관리자의 탐색에는 백업 항목이 없고 백업 상태를 읽지 않는다", async () => {
+    signedIn({ tier: "admin", name: "kim.dev" });
+    const status = countBackupStatus();
+    renderScreen();
+    await screen.findByText("화면의 본문");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.queryByRole("link", { name: /^백업/ })).toBeNull();
+    expect(status.calls()).toBe(0);
   });
 });
 

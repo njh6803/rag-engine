@@ -184,7 +184,17 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       (await answers(`${SERVER_URL}/health`)) ? true : null,
     );
 
-    const worker = launch("worker", interpreter(), ["-c", RUN_COMMAND, "worker"], work, env);
+    // 작업자가 백업을 만들려면 `pg_dump` 가 있어야 한다. 이 기계에는 PostgreSQL 의 도구가 없을 수 있어서, 도구를 테스트
+    // 데이터베이스 컨테이너 안에서 띄우는 시험 도우미를 앞머리로 준다(`RAG_PG_TOOLS_PREFIX`, 값은 낱말들의 JSON 목록). 서버와
+    // 관리 명령에는 주지 않는다. 백업을 만드는 쪽은 작업자뿐이다.
+    const workerEnv: NodeJS.ProcessEnv = {
+      ...env,
+      RAG_PG_TOOLS_PREFIX: JSON.stringify([
+        interpreter(),
+        join(REPO, "tests", "support", "pg_container_tools.py"),
+      ]),
+    };
+    const worker = launch("worker", interpreter(), ["-c", RUN_COMMAND, "worker"], work, workerEnv);
     launched.push(worker);
     await until(worker, "rag-engine worker 가 서지 않았다", () =>
       worker.output().includes("worker_started") ? true : null,

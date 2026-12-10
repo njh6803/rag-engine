@@ -3,6 +3,7 @@
 
 import type { BackupStatus, BackupWarning, Dashboard, KnowledgeBase } from "../api/dashboard";
 import type { Source } from "../api/sources";
+import { backupFailureBase } from "./backups";
 import { withInstrumentParticle, withObjectParticle } from "./korean";
 import { count, monthDayTimeIn } from "./time";
 
@@ -123,19 +124,6 @@ export interface BackupWarningRow {
   readonly body: string;
 }
 
-// 실패 까닭의 문장. 대시보드는 필요한 자리와 남은 자리를 싣지 않으므로 괄호 없는 첫 문장만 쓴다(필요한 자리와 남은 자리는 백업
-// 화면이 보인다). 이 여섯 밖의 코드(`internal_error`나 여섯이 아닌 다른 작업 오류 코드)는 까닭을 모르는 문장으로
-// 보인다.
-const BACKUP_FAILURE_TEXT: Readonly<Record<string, string>> = {
-  database_unreachable: "데이터베이스에 연결하지 못했습니다.",
-  dump_failed: "데이터베이스를 떠내지 못했습니다.",
-  blob_copy_failed: "원본 파일을 읽지 못했습니다.",
-  no_space: "백업 볼륨에 남은 자리가 모자랍니다.",
-  write_failed: "백업 볼륨에 쓰지 못했습니다.",
-  interrupted: "백업이 끝나기 전에 끊겼습니다.",
-};
-const UNKNOWN_BACKUP_FAILURE = "백업을 만들지 못했습니다.";
-
 /** 경고 하나를 상자의 줄로 푼다. 시각은 서버의 일정 시간대로 적는다. */
 function backupWarningRow(
   warning: BackupWarning,
@@ -147,9 +135,8 @@ function backupWarningRow(
   const subject = `${when}의 ${warning.schedule_name ?? ""} 예약:`;
   switch (warning.kind) {
     case "latest_failed": {
-      const reason =
-        (warning.code === null ? undefined : BACKUP_FAILURE_TEXT[warning.code]) ??
-        UNKNOWN_BACKUP_FAILURE;
+      // 대시보드는 필요한 자리와 남은 자리를 싣지 않으므로 괄호 없는 첫 문장만 쓴다(그 두 값은 백업 화면이 보인다).
+      const reason = backupFailureBase(warning.code);
       return {
         key,
         severity: "danger",
