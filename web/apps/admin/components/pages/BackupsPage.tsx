@@ -2,7 +2,7 @@
 
 // 백업 화면(`/backups`, backup-upgrade 명세 "화면"). 시스템 관리자만 연다. 관리자가 주소로 열면 서버에 묻지 않고 "이 계정으로는
 // 볼 수 없습니다" 안내만 보인다. 이 화면은 스스로 다시 읽지 않는다. 처음 한 번 읽고, "새로 고침"을 누르거나 화면에서 한
-// 일('지금 백업', 삭제)이 끝났을 때만 목록, 백업 상태, 예약 목록을 함께 다시 읽는다. 읽기가 실패하면 마지막 값을 둔 채 알림을
+// 일('지금 백업', 백업 삭제, 예약의 켜기·끄기·생성·수정·삭제)이 끝났을 때만 목록, 백업 상태, 예약 목록을 함께 다시 읽는다. 읽기가 실패하면 마지막 값을 둔 채 알림을
 // 보인다.
 
 import {
@@ -45,7 +45,7 @@ function ConnectedBackups() {
       loadingMore={backups.loadingMore}
       moreFailure={backups.moreFailure}
       status={status.data ?? null}
-      scheduleCount={schedules.data === undefined ? null : schedules.data.schedules.length}
+      schedules={schedules.data ?? null}
       notice={
         failed === undefined ? null : (
           <ReadFailureAlert

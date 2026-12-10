@@ -171,7 +171,7 @@ describe("머리와 목록", () => {
     renderPage(<BackupsPage />);
 
     expect(await screen.findByText("아직 백업이 없습니다.")).toBeTruthy();
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("table", { name: "백업 목록, 최근 것부터" })).toBeNull();
   });
 
   test("읽는 동안에는 읽는 중 표시가 서고 머리는 이미 있다", async () => {
@@ -183,7 +183,7 @@ describe("머리와 목록", () => {
 
     expect(await screen.findByRole("progressbar", { name: "백업 목록을 읽는 중" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1, name: "백업" })).toBeTruthy();
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("table", { name: "백업 목록, 최근 것부터" })).toBeNull();
   });
 
   test("한 번도 읽지 못하면 읽지 못한 알림만 서고 지금 백업은 남는다", async () => {
@@ -199,7 +199,7 @@ describe("머리와 목록", () => {
 
     const alert = await screen.findByText("값을 새로 읽지 못했습니다");
     expect(alert.closest("[role=status]")?.textContent).toContain("req-bk1");
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("table", { name: "백업 목록, 최근 것부터" })).toBeNull();
     expect(screen.getByRole("button", { name: "지금 백업" })).toBeTruthy();
   });
 });

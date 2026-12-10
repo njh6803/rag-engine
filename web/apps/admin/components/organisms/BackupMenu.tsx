@@ -1,6 +1,6 @@
-// 백업 줄 끝의 ⋯ 메뉴(backup-upgrade 명세 "화면", 그려 둔 보드 bk). 항목은 "삭제" 하나다. 메뉴 단추 패턴은 `hooks/usePopupMenu` 를
-// 따른다. 눌러 열면 첫 항목에 포커스가 가고, Esc 는 닫으며 단추로 돌아온다. 만드는 중인 백업의 줄에는 이 메뉴가 없다(그 줄을
-// 그리는 쪽이 메뉴를 세우지 않는다).
+// 백업 줄과 예약 줄 끝의 ⋯ 메뉴(backup-upgrade 명세 "화면", 그려 둔 보드 bk). 백업 줄의 항목은 "삭제" 하나이고, 예약 줄에는 그 앞에
+// "수정"과 구분선이 선다(`onEdit`, 티켓 14). 메뉴 단추 패턴은 `hooks/usePopupMenu` 를 따른다. 눌러 열면 첫 항목에 포커스가
+// 가고, Esc 는 닫으며 단추로 돌아온다. 만드는 중인 백업의 줄에는 이 메뉴가 없다(그 줄을 그리는 쪽이 메뉴를 세우지 않는다).
 import { IconButton } from "@rag-engine/ui";
 import { useId } from "react";
 import { usePopupMenu } from "../../hooks/usePopupMenu";
@@ -15,10 +15,18 @@ interface BackupMenuProps {
   readonly above: boolean;
   /** 처음부터 연 채 그린다. 사진 비교의 견본이 쓴다. */
   readonly initiallyOpen?: boolean;
+  /** 있으면 "삭제" 앞에 "수정"이 선다(예약 표). 백업 줄에는 수정이 없다. */
+  readonly onEdit?: () => void;
   readonly onDelete: () => void;
 }
 
-export function BackupMenu({ label, above, initiallyOpen = false, onDelete }: BackupMenuProps) {
+export function BackupMenu({
+  label,
+  above,
+  initiallyOpen = false,
+  onEdit,
+  onDelete,
+}: BackupMenuProps) {
   const menu = usePopupMenu({ initiallyOpen });
   const menuId = useId();
   return (
@@ -42,6 +50,22 @@ export function BackupMenu({ label, above, initiallyOpen = false, onDelete }: Ba
           onKeyDown={menu.onMenuKeyDown}
           className={`absolute right-0 z-10 flex min-w-cell-min flex-col rounded-m border border-border bg-bg-raised p-1 shadow-float ${above ? "bottom-full" : "top-full mt-1"}`}
         >
+          {onEdit === undefined ? null : (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  menu.choose(onEdit);
+                }}
+                className="flex h-control items-center rounded-s px-3 text-left text-body text-text hover:bg-bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              >
+                수정
+              </button>
+              <div role="separator" className="my-1 h-px bg-border" />
+            </>
+          )}
           <button
             type="button"
             role="menuitem"

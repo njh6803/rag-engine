@@ -1,0 +1,260 @@
+# backup-upgrade 14(백업 화면의 예약 표와 생성·수정 창)가 더한 값 규칙과 화면 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다.
+# 이 시험들은 구현과 함께 짰고 빨강을 본 적이 없다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/schedule_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+# ---- 값 규칙(format/backupSchedule.ts) ----
+
+[[mutation]]
+name = "칸 사이의 공백이 둘이면 풀이를 잃는다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["to be '매일 02:00에 백업합니다.'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''  return expression.trim().split(/\s+/).join(" ");'''
+new = '''  return expression.trim();'''
+
+[[mutation]]
+name = "29일을 매달 며칠로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["0 4 29 * * 는 풀이가 없어 표현식 그대로다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''const MONTHLY_LAST_DAY = 28;'''
+new = '''const MONTHLY_LAST_DAY = 29;'''
+
+[[mutation]]
+name = "24시를 매달 며칠로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["0 24 1 * * 는 풀이가 없어 표현식 그대로다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''hour === null || hour > 23) {'''
+new = '''hour === null || hour > 24) {'''
+
+[[mutation]]
+name = "앞에 0이 붙은 날을 매달 며칠로 읽는다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["0 4 01 * * 는 풀이가 없어 표현식 그대로다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/schedule.ts"
+old = '''/^(0|[1-9][0-9]*)$/.test(text)'''
+new = '''/^[0-9]+$/.test(text)'''
+
+[[mutation]]
+name = "여섯 칸도 다섯 칸으로 본다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["0 4 1 * * * 는 칸 수를 알려 준다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''  if (count === 5) {'''
+new = '''  if (count >= 5) {'''
+
+[[mutation]]
+name = "네 칸을 넷 칸으로 쓴다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["0 4 1 * 는 칸 수를 알려 준다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''  [4, "네"],'''
+new = '''  [4, "넷"],'''
+
+[[mutation]]
+name = "command 를 예약의 이름으로 쓰게 한다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["command 는 손으로 만든 백업의 이름이라 쓰지 못한다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''  return name === "now" || name === "command" ? NAME_RESERVED : null;'''
+new = '''  return name === "now" ? NAME_RESERVED : null;'''
+
+[[mutation]]
+name = "33자 이름을 쓰게 한다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["expected null to be '규칙에 맞지 않는 이름입니다."]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''/^[a-z0-9][a-z0-9-]{0,31}$/'''
+new = '''/^[a-z0-9][a-z0-9-]{0,32}$/'''
+
+[[mutation]]
+name = "보관 개수 100 을 쓰지 못하게 한다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["100 는 100 개다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''value >= 1 && value <= 100'''
+new = '''value >= 1 && value < 100'''
+
+[[mutation]]
+name = "보관 개수 뒤에 글자가 붙어도 읽는다"
+runner = "vitest"
+tests = ["apps/admin/format/backupSchedule.test.ts"]
+expect = "red"
+expect_output = ["expected 1.5 to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupSchedule.ts"
+old = '''  if (!/^[0-9]+$/.test(trimmed)) {'''
+new = '''  if (!/^[0-9]+/.test(trimmed)) {'''
+
+# ---- 서버가 거절한 말을 칸으로 나누기(format/backupScheduleIssues.ts) ----
+
+[[mutation]]
+name = "예약어 오류도 이름 꼴 오류의 글로 보인다"
+runner = "vitest"
+tests = ["apps/admin/format/backupScheduleIssues.test.ts"]
+expect = "red"
+expect_output = ["now와 command는 예약의 이름으로 쓸 수 없습니다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupScheduleIssues.ts"
+old = '''issue.type === "reserved_name" ? NAME_RESERVED : NAME_INVALID'''
+new = '''NAME_INVALID'''
+
+[[mutation]]
+name = "일정 오류에 서버가 쓴 글을 버린다"
+runner = "vitest"
+tests = ["apps/admin/format/backupScheduleIssues.test.ts"]
+expect = "red"
+expect_output = ["\"schedule\": \"일정이 맞지 않습니다."]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/backupScheduleIssues.ts"
+old = '''issue.type === "invalid_schedule" ? issue.msg : SCHEDULE_FALLBACK'''
+new = '''SCHEDULE_FALLBACK'''
+
+# ---- 일정 미리 보기 훅(hooks/queries/backups/preview.ts) ----
+
+[[mutation]]
+name = "입력이 멈추기를 기다리지 않고 바로 묻는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/backups/preview.test.tsx"]
+expect = "red"
+expect_output = ["to be called 1 times, but got 2 times"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/backups/preview.ts"
+old = '''useDebouncedValue(expression.trim(), PREVIEW_DELAY_MS)'''
+new = '''useDebouncedValue(expression.trim(), 0)'''
+
+[[mutation]]
+name = "다섯 칸이 아니어도 서버에 묻는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/backups/preview.test.tsx"]
+expect = "red"
+expect_output = ["actually been called 1 times"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/backups/preview.ts"
+old = '''  const blocked = settled === "" || countMessage !== null;'''
+new = '''  const blocked = settled === "";'''
+
+[[mutation]]
+name = "일정 오류가 아닌 거절도 일정 칸의 말로 보인다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/backups/preview.test.tsx"]
+expect = "red"
+expect_output = ["\"message\": \"Input should be a valid string\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/backups/preview.ts"
+old = '''(candidate) => candidate.type === "invalid_schedule" && candidate.loc.includes("schedule"),'''
+new = '''(candidate) => candidate.loc.includes("schedule"),'''
+
+[[mutation]]
+name = "표현식이 바뀌어도 앞의 답을 지우지 않는다"
+runner = "vitest"
+tests = ["apps/admin/hooks/queries/backups/preview.test.tsx"]
+expect = "red"
+expect_output = ["\"kind\": \"ready\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/backups/preview.ts"
+old = '''  return answer !== null && answer.of === settled ? answer.state : LOADING;'''
+new = '''  return answer !== null ? answer.state : LOADING;'''
+
+# ---- 일정 고르기(SchedulePicker) ----
+
+[[mutation]]
+name = "일정 없음 틀이 백업 예약에서도 선다"
+runner = "vitest"
+tests = ["apps/admin/components/organisms/SchedulePicker.test.tsx"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/SchedulePicker.tsx"
+old = '''      {allowNone ? ('''
+new = '''      {true ? ('''
+
+# ---- 화면(BackupSchedules 페이지 시험) ----
+
+[[mutation]]
+name = "켜고 끄는 중에도 그 줄의 스위치를 막지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/BackupSchedules.test.tsx"]
+expect = "red"
+expect_output = ["to have property \"disabled\" with value true"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/BackupScheduleTable.tsx"
+old = '''          disabled={switching}'''
+new = '''          disabled={false}'''
+
+[[mutation]]
+name = "요청이 가는 동안에도 창을 닫게 한다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/BackupSchedules.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find an accessible element with the role \"dialog\" and name \"백업 예약 생성\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/BackupScheduleDialog.tsx"
+old = '''        if (!pending) {
+          onClose();'''
+new = '''        if (true) {
+          onClose();'''
+
+[[mutation]]
+name = "켜기 스위치가 서버에 쓰지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/BackupSchedules.test.tsx"]
+expect = "red"
+expect_output = ["expected [] to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/BackupScheduleSection.tsx"
+old = '''      await actions.setScheduleEnabled(schedule.name, enabled);'''
+new = '''      await Promise.resolve(enabled);'''
