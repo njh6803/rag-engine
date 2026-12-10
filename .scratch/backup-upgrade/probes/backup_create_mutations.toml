@@ -46,7 +46,7 @@ expect_output = ['''Z-schedule.backup\n'.strip''']
 timeout = 300
 
 [[mutation.edit]]
-file = "src/rag_engine/adapters/backup_command.py"
+file = "src/rag_engine/app/backup_stems.py"
 old = '''    if options.trigger is not BackupTrigger.SCHEDULE:
         return options.trigger.value
     if options.schedule_id is None:

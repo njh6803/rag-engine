@@ -5,9 +5,10 @@
 기다리던 중이라도 바로 나간다. 확인이 실패하면(데이터베이스에 닿지 못했거나 예기치 않은 예외) 로그만
 남기고 다음 주기에 다시 한다. 시각이 지난 원천은 다음 확인에서 그대로 시각이 지난 채로 남아 있다.
 
-같은 확인이 하루에 한 번 정리 작업도 넣는다(`check_cleanup`). 로그는 동기화 작업을 넣었거나 앞
-동기화와 겹쳐 넣지 못했을 때, 정리 작업을 넣었을 때만 한 줄씩 남긴다. 아무 일도 없는 주기는
-조용하다. 원천 이름과 기록·요청 ID만 싣고 설정 값은 싣지 않는다(원칙 V).
+같은 확인이 하루에 한 번 정리 작업도 넣고(`check_cleanup`), 때가 된 켜진 백업 예약에는 백업
+작업을 넣는다(`check_backup_schedules`, backup-upgrade 명세 "백업 예약"). 로그는 동기화 작업을
+넣었거나 앞 동기화와 겹쳐 넣지 못했을 때, 정리 작업과 백업 작업을 넣었을 때만 한 줄씩 남긴다. 아무
+일도 없는 주기는 조용하다. 원천과 예약의 이름, 기록·요청 ID만 싣고 설정 값은 싣지 않는다(원칙 V).
 """
 
 import asyncio
@@ -19,7 +20,12 @@ from datetime import datetime
 from rag_engine.adapters.backup_closing import close_and_log
 from rag_engine.adapters.log_format import log_event
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
-from rag_engine.app.schedule_check import ScheduledSync, check_cleanup, check_schedules
+from rag_engine.app.schedule_check import (
+    ScheduledSync,
+    check_backup_schedules,
+    check_cleanup,
+    check_schedules,
+)
 from rag_engine.domain.errors import ErrorCode, TransientFailure
 from rag_engine.domain.ports import ScheduleCalculator, UnitOfWork
 
@@ -51,10 +57,11 @@ async def run_schedule_loop(
 
 
 async def check_once(schedules: ScheduleDeps) -> None:
-    """일정 확인 한 번(원천의 동기화 일정, 그리고 정리 작업)과 그 로그. 실패는 밖으로 내지 않고
-    로그로만 남긴다. 한쪽이 실패해도 다른 쪽을 돌린다."""
+    """일정 확인 한 번(원천의 동기화 일정, 정리 작업, 백업 예약, 끊긴 백업 닫기)과 그 로그. 실패는
+    밖으로 내지 않고 로그로만 남긴다. 하나가 실패해도 나머지를 돌린다."""
     await _guarded("sources", _check_sources, schedules)
     await _guarded("cleanup", _check_cleanup, schedules)
+    await _guarded("backups", _check_backups, schedules)
     if schedules.backup_closing is not None:
         # 이 도우미는 실패를 스스로 로그로 남기고 밖으로 내지 않는다.
         await close_and_log(
@@ -78,10 +85,24 @@ async def _check_cleanup(schedules: ScheduleDeps) -> None:
         )
 
 
+async def _check_backups(schedules: ScheduleDeps) -> None:
+    started = await check_backup_schedules(
+        schedules.unit_of_work, schedules.calculator, now=schedules.now()
+    )
+    for item in started:
+        log_event(
+            logger,
+            "schedule_backup_enqueued",
+            request_id=item.request_id,
+            schedule=item.schedule_name,
+            job_id=str(item.job_id),
+        )
+
+
 async def _guarded(
     name: str, check: Callable[[ScheduleDeps], Awaitable[None]], schedules: ScheduleDeps
 ) -> None:
-    """`name`은 어느 확인(`sources`, `cleanup`)이 실패했는지 로그에 남기려는 이름이다."""
+    """`name`은 어느 확인(`sources`, `cleanup`, `backups`)이 실패했는지 로그에 남기려는 이름이다."""
     try:
         await check(schedules)
     except TransientFailure as failure:
