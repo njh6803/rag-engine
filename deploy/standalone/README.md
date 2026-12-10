@@ -733,7 +733,10 @@ cp -r proxy.old/. proxy/
 sed -i 's/^RAG_ENGINE_VERSION=.*/RAG_ENGINE_VERSION=<옛 번호>/' .env
 docker compose run --rm --no-deps server rag-engine backup restore <파일 이름>
 docker compose up -d --wait --wait-timeout 1800 --remove-orphans
+docker compose exec proxy nginx -s reload -c /etc/rag-engine/proxy/nginx.conf
 ```
+
+마지막 줄은 `proxy`를 멈추지 않았기 때문에 필요합니다. 옛 `proxy/`의 파일을 복사해 돌려도 이미 도는 `proxy`는 새 설정으로 계속 답하므로, 띄운 뒤에 설정을 다시 읽힙니다(위 첫째 길과 같습니다).
 
 `<파일 이름>`은 3단계가 찍은 이름입니다. 복원 명령이 덮어쓸 것을 보이고 `y`를 묻습니다. 끝나고 찍는 "확인할 것"은 16절의 "복원한 뒤 확인할 것"과 같습니다.
 
@@ -788,6 +791,8 @@ docker run --rm -v rag-engine_data:/to --entrypoint sh <데이터베이스 이�
 docker run --rm -v rag-engine_data:/to -v <호스트 폴더>:/from:ro --entrypoint tar <데이터베이스 이미지> xzf /from/data.tar.gz -C /to
 docker compose up -d --wait --wait-timeout 1800 --remove-orphans
 ```
+
+이 블록은 한 줄씩 종료 코드를 보며 칩니다. 비우기나 풀어 넣기가 실패하면(디스크 공간이 모자라거나 권한 문제가 나는 경우) 다음 줄로 가지 않고 마지막 줄의 띄우기도 치지 않습니다. 앞서 `tar tzf`로 읽어 본 것은 파일이 온전하다는 것만 말하고 풀어 넣기가 끝까지 되는지는 말하지 않기 때문입니다. 까닭을 고친 뒤 그 볼륨의 비우기와 풀어 넣기 두 줄을 처음부터 다시 칩니다. 비우기가 그때까지 풀린 파일을 모두 지웁니다.
 
 서비스를 모두 멈춘 채로 두 볼륨을 `tar czf`로 뜨고 `find /to -mindepth 1 -delete`로 비우고 `tar xzf`로 풀어 넣었을 때 소유와 모드와 파일 내용이 같았고 스택이 다시 떴습니다(개발 PC). 그 실행은 `docker run --entrypoint tar`로 `tar`를 바로 돌렸습니다. 위의 `set -C; umask 077; tar czf - … > 파일` 꼴과 `tar tzf` 읽어 보기는 명령마다 따로 쟀고, 이 안내의 명령을 처음부터 끝까지 이어 붙여 친 실행은 없습니다. 리눅스 호스트의 폴더에 둔 떠 둔 파일의 주인과 `0.1.0-rc.3`의 이미지로 만든 볼륨에서 실제로 올리는 것도 재지 않았습니다.
 

@@ -1478,6 +1478,9 @@ async def test_새_서버에_복원하는_차례를_안내_그대로_밟으면_�
     # 1. 문서가 든 설치에서 질의의 결과를 적어 두고, 복원이 손댈 원천과 예약을 만든다.
     before = await indexed_chunks(stack)
     assert any(EXPECTED in text for _, text in before), before
+    # 예약(매일 03:00)이 시험 도중에 걸리면 작업자가 `daily` 백업을 넣고, 아래의 `backup create`가
+    # 그 대기 작업을 대신 맡아 이름이 `-daily.backup`이 된다. 작업자를 멈춘 채로 예약을 만든다.
+    compose(stack, "stop", "worker")
     prepare_scheduled_source_and_backup_schedule(stack)
 
     # 2. 백업 하나를 일부러 실패시킨다. 실패 기록이 남고 표준 출력은 비며 종료 코드가 1이다.
