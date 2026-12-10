@@ -39,6 +39,7 @@ TLS_NOTE = STANDALONE / "tls" / "README.txt"
 MODELS_NOTE = STANDALONE / "models" / "README.txt"
 SOURCES_NOTE = STANDALONE / "sources" / "README.txt"
 STANDALONE_TEST = REPO / "tests" / "standalone" / "test_standalone_compose.py"
+WEB_BACKUPS = REPO / "web" / "apps" / "admin" / "format" / "backups.ts"
 
 # 명세 "설치 안내"와 03의 일지가 넘긴 문장에서 안내가 반드시 가져야 할 낱말. 낱말마다 그 낱말이
 # 지키는 항목을 적는다.
@@ -133,6 +134,19 @@ REQUIRED: dict[str, str] = {
     "experimental.proxyTimeout": "중계의 30초 한도가 Next의 실험 기능이라는 말",
     "limit_conn": "관리 포트가 동시에 받는 올리기의 수를 묶는 설정",
     "client_max_body_size": "관리 포트가 받는 본문의 한도",
+    "rag-engine backup create": "명령으로 백업을 만드는 명령",
+    "rag-engine backup restore": "백업을 복원하는 명령",
+    "--yes": "스크립트가 터미널 없이 복원할 때 주는 옵션",
+    "dump_failed": "작업자가 만든 백업이 실패한 사유와 까닭을 더 보는 길",
+    "set -C; umask 077; cat >": "백업 파일을 넣는 명령(덮어쓰지 않고 주인만 읽게 쓴다)",
+    "docker compose cp server:/backups/": "백업을 서버 밖으로 꺼내는 명령",
+    "docker compose up -d --wait postgres": "새 서버에서 데이터베이스만 먼저 띄우는 명령",
+    "rag-engine_backups": "백업 볼륨의 이름",
+    "down -v": "백업 볼륨까지 지우는 명령에 대한 경고",
+    "tar czf": "백업 명령이 없던 릴리스에서 올릴 때 볼륨을 떠 두는 명령",
+    "tar tzf": "떠 둔 파일을 끝까지 읽어 보는 명령",
+    "docker compose config --images": "떠 둔 볼륨 명령이 쓸 데이터베이스 이미지를 읽는 명령",
+    "docker compose logs migrate": "올린 뒤 재색인이 필요한지 한 줄을 보는 명령",
 }
 
 # 운영자는 쓰지 않는 저장소 안의 말. 안내와 두 폴더의 설명에 새면 운영자가 뜻을 알 수 없다.
@@ -189,6 +203,19 @@ def 시험의_노드(name: str) -> ast.expr:
 
 
 def 글_값(node: ast.expr) -> str:
+    """글 상수의 값. 다른 최상위 글 상수의 이름과, 그 이름을 `{이름}`으로 잇는 f-string도 푼다."""
+    if isinstance(node, ast.Name):
+        return 글_값(시험의_노드(node.id))
+    if isinstance(node, ast.JoinedStr):
+        parts: list[str] = []
+        for part in node.values:
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                parts.append(part.value)
+            else:
+                assert isinstance(part, ast.FormattedValue), "글 상수가 아니다"
+                assert isinstance(part.value, ast.Name), "글 상수가 아니다"
+                parts.append(글_값(시험의_노드(part.value.id)))
+        return "".join(parts)
     assert isinstance(node, ast.Constant), "글 상수가 아니다"
     assert isinstance(node.value, str), "글 상수가 아니다"
     return node.value
@@ -392,6 +419,7 @@ class 묶음_파일(NamedTuple):
     models_note: str
     sources_note: str
     bake: str
+    web_backups: str
 
 
 def 묶음_파일_읽기() -> 묶음_파일:
@@ -408,6 +436,7 @@ def 묶음_파일_읽기() -> 묶음_파일:
         models_note=read(MODELS_NOTE),
         sources_note=read(SOURCES_NOTE),
         bake=read(REPO / "deploy" / "images" / "docker-bake.hcl"),
+        web_backups=read(WEB_BACKUPS),
     )
 
 
@@ -873,6 +902,103 @@ def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
 
 REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
 
+# 안내가 bash 블록으로 적는 백업과 복원의 명령. 이름은 단독 compose 시험의 최상위 상수다.
+BACKUP_GUIDE_COMMANDS = (
+    "BACKUP_CREATE_COMMAND",
+    "BACKUP_EJECT_COMMAND",
+    "BACKUP_PUT_COMMAND",
+    "SERVICES_STOP_COMMAND",
+    "BACKUP_RESTORE_COMMAND",
+    "BACKUP_RESTORE_UNATTENDED_COMMAND",
+    "DATABASE_ONLY_UP_COMMAND",
+    "ALL_UP_COMMAND",
+    "ROTATE_SIGNING_KEY_COMMAND",
+)
+# 안내가 적어도 되는 `rag-engine backup …` 명령. 이 밖의 꼴은 시험이 치지 않은 명령이다.
+BACKUP_ALLOWED_COMMANDS = (
+    "BACKUP_CREATE_COMMAND",
+    "BACKUP_CREATE_UNATTENDED_COMMAND",
+    "BACKUP_LIST_COMMAND",
+    "BACKUP_RESTORE_COMMAND",
+    "BACKUP_RESTORE_UNATTENDED_COMMAND",
+)
+# 관리자 페이지의 복원 칸(`restoreCommands`)이 적는 명령과 그것이 같아야 하는 시험의 상수.
+WEB_RESTORE_COMMANDS = {
+    "eject": "BACKUP_EJECT_COMMAND",
+    "stop": "SERVICES_STOP_COMMAND",
+    "restore": "BACKUP_RESTORE_COMMAND",
+    "start": "ALL_UP_COMMAND",
+    "rotate": "ROTATE_SIGNING_KEY_COMMAND",
+}
+
+
+def 안내의_낱말_명령(guide: str) -> list[tuple[str, ...]]:
+    """안내의 bash 명령을 낱말로 가른 꼴. 끝의 `< <파일>`(입력 방향 바꾸기)은 셸의 일이라 뗀다."""
+    slot = 시험의_글("FILE_NAME_SLOT")
+    mark = "@@FILE_NAME@@"  # 자리 표지에 공백이 있어 낱말로 가르기 전에 바꿔 두고 되돌린다
+    commands: list[tuple[str, ...]] = []
+    for line in 안내의_명령(guide):
+        words = shlex.split(line.replace(slot, mark))
+        if len(words) >= 2 and words[-2] == "<":
+            words = words[:-2]
+        commands.append(tuple(word.replace(mark, slot) for word in words))
+    return commands
+
+
+def 화면의_복원_명령(web: str) -> dict[str, str]:
+    """`restoreCommands`가 칸마다 적는 명령. 파일 이름 자리(`${name}`)는 안내의 `<파일 이름>`으로
+    바꾼다."""
+    found = re.findall(r"^\s+(\w+): [`\"](.*)[`\"],$", web, flags=re.MULTILINE)
+    return {key: value.replace("${name}", 시험의_글("FILE_NAME_SLOT")) for key, value in found}
+
+
+def 서버_안의_백업_폴더() -> str:
+    """꺼내기 명령의 `server:<폴더>/<파일 이름>`에서 서버 컨테이너 안의 백업 폴더."""
+    source = next(
+        word for word in 시험의_명령("BACKUP_EJECT_COMMAND") if word.startswith("server:")
+    )
+    return source.removeprefix("server:").removesuffix("/" + 시험의_글("FILE_NAME_SLOT"))
+
+
+def 백업_명령_어긋남(files: 묶음_파일) -> list[str]:
+    """안내의 백업·꺼내기·넣기·복원 명령이 단독 compose 시험의 명령 상수, 관리자 페이지의 복원 칸,
+    compose의 백업 볼륨과 어긋난 곳. 상수를 맞대는 것이지 그 명령을 모두 실행한다는 뜻은 아니다.
+    시험이 실제로 밟는 것은 꺼내기, 넣기, 무인 복원, 데이터베이스만 띄우기, 모두 띄우기다."""
+    problems: list[str] = []
+    commands = 안내의_낱말_명령(files.guide)
+
+    for name in BACKUP_GUIDE_COMMANDS:
+        if 시험의_명령(name) not in commands:
+            problems.append(f"안내에 시험의 {name} 명령이 없다: {' '.join(시험의_명령(name))}")
+
+    allowed = {시험의_명령(name) for name in BACKUP_ALLOWED_COMMANDS}
+    for words in commands:
+        for index in range(len(words) - 1):
+            if words[index : index + 2] == ("rag-engine", "backup") and words not in allowed:
+                problems.append(f"시험에 명령 상수가 없는 백업 명령이다: {' '.join(words)}")
+        if words[:3] == ("docker", "compose", "cp") and words != 시험의_명령(
+            "BACKUP_EJECT_COMMAND"
+        ):
+            problems.append(f"안내하지 않는 docker compose cp 명령이다: {' '.join(words)}")
+
+    screen = 화면의_복원_명령(files.web_backups)
+    for key, name in WEB_RESTORE_COMMANDS.items():
+        if screen.get(key) != " ".join(시험의_명령(name)):
+            problems.append(f"복원 칸의 {key} 명령이 시험과 다르다: {screen.get(key)}")
+
+    volume_dir = 서버_안의_백업_폴더()
+    server = compose의_서비스_블록(files.compose, "server")
+    worker = compose의_서비스_블록(files.compose, "worker")
+    if f"RAG_BACKUP_DIR: {volume_dir}\n" not in files.compose:
+        problems.append(f"compose 의 RAG_BACKUP_DIR 이 {volume_dir} 가 아니다")
+    if not re.search(r"^  backups: \{\}$", files.compose, flags=re.MULTILINE):
+        problems.append("compose 에 backups 볼륨이 없다")
+    for service, block in (("server", server), ("worker", worker)):
+        if f"      - backups:{volume_dir}\n" not in block:
+            problems.append(f"compose 의 {service} 가 backups 볼륨을 {volume_dir} 에 붙이지 않는다")
+    return problems
+
+
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
 정합_검사: dict[str, Callable[[묶음_파일], list[str]]] = {
     "인증서 이름": 인증서_이름_어긋남,
@@ -888,6 +1014,7 @@ REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
     "443 쿠키와 로그인 경로": 쿠키와_로그인_경로_어긋남,
     "관리자 페이지": 관리자_페이지_어긋남,
     "관리 포트 리스너": 관리_포트_리스너_어긋남,
+    "백업 명령": 백업_명령_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
@@ -1042,6 +1169,58 @@ REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
         "    location = /api/v1/ingest {\n        client_max_body_size 0;\n        # 관리 포트:",
     ),
     ("관리 포트 리스너", "site", "server admin:3000 resolve;", "server admin:3001 resolve;"),
+    (
+        "백업 명령",
+        "guide",
+        "docker compose cp server:/backups/<파일 이름> ./",
+        "docker compose cp server:/backup/<파일 이름> ./",
+    ),
+    (
+        "백업 명령",
+        "guide",
+        "docker compose cp server:/backups/<파일 이름> ./\n",
+        "docker compose cp server:/backups/<파일 이름> ./\n"
+        "docker compose cp ./<파일 이름> server:/backups/\n",
+    ),
+    ("백업 명령", "guide", "set -C; umask 077; cat >", "umask 077; cat >"),
+    ("백업 명령", "guide", "backup restore <파일 이름> --yes", "backup restore <파일 이름> -y"),
+    ("백업 명령", "guide", "docker compose up -d --wait postgres", "docker compose up -d --wait"),
+    (
+        "백업 명령",
+        "guide",
+        "docker compose stop server worker admin",
+        "docker compose stop server worker",
+    ),
+    ("백업 명령", "guide", "rag-engine backup create", "rag-engine backup make"),
+    (
+        # 필수 명령은 그대로 두고 허용된 꼴 밖의 `rag-engine backup` 명령 한 줄만 더한다.
+        "백업 명령",
+        "guide",
+        "docker compose cp server:/backups/<파일 이름> ./\n",
+        "docker compose cp server:/backups/<파일 이름> ./\n"
+        "docker compose run --rm --no-deps server rag-engine backup delete <파일 이름>\n",
+    ),
+    (
+        "백업 명령",
+        "guide",
+        "docker compose exec server rag-engine rotate-signing-key",
+        "rag-engine rotate-signing-key",
+    ),
+    (
+        "백업 명령",
+        "web_backups",
+        "docker compose stop server worker admin",
+        "docker compose stop server worker",
+    ),
+    (
+        "백업 명령",
+        "web_backups",
+        "--no-deps server rag-engine backup restore",
+        "server rag-engine backup restore",
+    ),
+    ("백업 명령", "compose", "      - backups:/backups\n", "      - backups:/bk\n"),
+    ("백업 명령", "compose", "  backups: {}\n", ""),
+    ("백업 명령", "compose", "RAG_BACKUP_DIR: /backups\n", "RAG_BACKUP_DIR: /bk\n"),
     (
         "관리 포트 리스너",
         "site",
