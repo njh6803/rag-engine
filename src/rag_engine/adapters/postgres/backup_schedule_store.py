@@ -63,9 +63,13 @@ class PostgresBackupScheduleStore:
         )
         return name
 
-    async def find_enabled(self, schedule_id: UUID) -> BackupSchedule | None:
+    async def lock_enabled(self, schedule_id: UUID) -> BackupSchedule | None:
+        # 키를 건드리지 않는 잠금은 예약을 끄거나 고치는 요청의 `FOR UPDATE`, 삭제, 같은 예약의 다른
+        # 정리와 서로 부딪친다. 그래서 이 트랜잭션이 끝날 때까지 그 요청들이 기다린다.
         return await self._read(
-            sa.select(tables.backup_schedules).where(_COLUMNS.id == schedule_id, _COLUMNS.enabled)
+            sa.select(tables.backup_schedules)
+            .where(_COLUMNS.id == schedule_id, _COLUMNS.enabled)
+            .with_for_update(key_share=True)
         )
 
     async def lock_due(self, now: datetime) -> list[BackupSchedule]:

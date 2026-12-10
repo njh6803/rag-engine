@@ -5,6 +5,8 @@
 머리 정보에 적힌 예약의 ID가 같은 것만 최근 것부터 세어 보관 개수를 넘는 것을 지운다.
 """
 
+import asyncio
+import threading
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -26,7 +28,7 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.retain_backups import retain_backups
 from rag_engine.domain.backup_schedules import BackupSchedule
-from rag_engine.domain.backups import BackupFolderError, BackupStem
+from rag_engine.domain.backups import BackupEntry, BackupFolderError, BackupStem
 from rag_engine.domain.identifiers import new_id
 
 
@@ -283,3 +285,115 @@ async def test_하나를_지우지_못해도_나머지는_지우고_지운_이�
 
     assert deleted == [other.backup_name]
     assert stuck.backup_name in _names(root)
+
+
+async def test_지우지_못해_남은_백업도_남긴_것으로_세어_그보다_새_실패_기록은_지우지_않는다(
+    engine: AsyncEngine, root: Path, folder: LocalBackupFolder
+) -> None:
+    nightly = await _nightly(engine, retention=1)
+    put_scheduled_backup(folder, root, nightly, STARTED)
+    stuck = put_scheduled_backup(folder, root, nightly, STARTED - timedelta(days=2))
+    newer_failure = put_failure_record(folder, nightly, STARTED - timedelta(days=1))
+    older_failure = put_failure_record(folder, nightly, STARTED - timedelta(days=3))
+    blocking = _FailsToDelete(root, lambda stem: stem == stuck)
+
+    deleted = await retain_backups(PostgresUnitOfWork(engine), blocking, nightly.id)
+
+    assert deleted == [older_failure.failure_name]
+    assert newer_failure.failure_name in _names(root)
+
+
+async def test_같은_줄기의_백업과_실패_기록이_함께_있으면_지운_두_파일의_이름을_모두_낸다(
+    engine: AsyncEngine, root: Path, folder: LocalBackupFolder
+) -> None:
+    nightly = await _nightly(engine, retention=1)
+    put_scheduled_backup(folder, root, nightly, STARTED)
+    old = put_scheduled_backup(folder, root, nightly, STARTED - timedelta(days=1))
+    put_failure_record(folder, nightly, STARTED - timedelta(days=1))
+
+    deleted = await retain_backups(PostgresUnitOfWork(engine), folder, nightly.id)
+
+    assert deleted == [old.backup_name, old.failure_name]
+    assert _names(root) == [BackupStem(STARTED, "nightly").backup_name]
+
+
+class _FailsAfterBackup(LocalBackupFolder):
+    """백업은 지우고 실패 기록은 못 지워 폴더 오류를 낸다."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root)
+        self._where = root
+
+    def delete_finished(self, stem: BackupStem) -> bool:
+        (self._where / stem.backup_name).unlink()
+        raise BackupFolderError("실패 기록을 지우지 못했다")
+
+
+async def test_백업을_지운_뒤_실패_기록을_못_지워도_이미_지운_백업의_이름은_낸다(
+    engine: AsyncEngine, root: Path, folder: LocalBackupFolder
+) -> None:
+    nightly = await _nightly(engine, retention=1)
+    put_scheduled_backup(folder, root, nightly, STARTED)
+    old = put_scheduled_backup(folder, root, nightly, STARTED - timedelta(days=1))
+    put_failure_record(folder, nightly, STARTED - timedelta(days=1))
+
+    deleted = await retain_backups(PostgresUnitOfWork(engine), _FailsAfterBackup(root), nightly.id)
+
+    assert deleted == [old.backup_name]
+    assert old.failure_name in _names(root)
+
+
+class _BlocksWhileScanning(LocalBackupFolder):
+    """훑기에서 풀어 줄 때까지 멈춰 정리가 파일을 다루는 동안을 흉내 낸다."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root)
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def scan(self) -> list[BackupEntry]:
+        self.entered.set()
+        assert self.release.wait(timeout=60)
+        return super().scan()
+
+
+async def test_정리가_끝날_때까지_예약을_끄는_요청은_기다린다(
+    engine: AsyncEngine, root: Path, folder: LocalBackupFolder
+) -> None:
+    unit_of_work = PostgresUnitOfWork(engine)
+    nightly = await _nightly(engine, retention=1)
+    put_scheduled_backup(folder, root, nightly, STARTED)
+    put_scheduled_backup(folder, root, nightly, STARTED - timedelta(days=1))
+    blocking = _BlocksWhileScanning(root)
+    retention = asyncio.create_task(retain_backups(unit_of_work, blocking, nightly.id))
+    try:
+        assert await asyncio.to_thread(blocking.entered.wait, 60)
+        disabling = asyncio.create_task(
+            BackupSchedules(unit_of_work, SEOUL_CALCULATOR).disable("nightly", now=STARTED)
+        )
+
+        finished, _ = await asyncio.wait({disabling}, timeout=1.0)
+        blocking.release.set()
+        await retention
+        await disabling
+    finally:
+        blocking.release.set()
+
+    assert finished == set()
+    assert not (await schedule_named(unit_of_work, "nightly")).enabled
+
+
+async def test_같은_예약의_정리_둘이_겹쳐도_서로의_백업을_모두_지우지는_않는다(
+    engine: AsyncEngine, root: Path, folder: LocalBackupFolder
+) -> None:
+    nightly = await _nightly(engine, retention=1)
+    first = put_scheduled_backup(folder, root, nightly, STARTED)
+    second = put_scheduled_backup(folder, root, nightly, STARTED - timedelta(days=1))
+    unit_of_work = PostgresUnitOfWork(engine)
+
+    await asyncio.gather(
+        retain_backups(unit_of_work, folder, nightly.id, keep=first),
+        retain_backups(unit_of_work, folder, nightly.id, keep=second),
+    )
+
+    assert len(_names(root)) == 1

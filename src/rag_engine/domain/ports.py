@@ -1172,9 +1172,11 @@ class BackupScheduleStore(Protocol):
         그 작업으로 백업을 만들지 정한다."""
         ...
 
-    async def find_enabled(self, schedule_id: UUID) -> BackupSchedule | None:
-        """그 예약 하나. 지워졌거나 꺼진 예약이면 `None`이다. 보관 개수를 읽어 보관 정리를 하는
-        쪽이 그 예약이 아직 켜져 있는지 함께 본다."""
+    async def lock_enabled(self, schedule_id: UUID) -> BackupSchedule | None:
+        """그 예약 하나를 행 잠금(키를 건드리지 않는 잠금)을 걸어 읽는다. 지워졌거나 꺼진 예약이면
+        `None`이다. 보관 개수를 읽어 보관 정리를 하는 쪽이 그 예약이 아직 켜져 있는지 함께 보고,
+        정리를 마칠 때까지 트랜잭션을 쥔다. 그동안 예약을 끄거나 지우는 요청(`lock_by_name`, 삭제)과
+        같은 예약의 다른 정리는 이 트랜잭션이 끝나기를 기다린다."""
         ...
 
     async def lock_due(self, now: datetime) -> list[BackupSchedule]:
