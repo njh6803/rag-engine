@@ -127,8 +127,7 @@ export const NameInvalid: Story = {
 export const NameTaken: Story = {
   args: {
     actions: {
-      // 거절이 한 틀 안에 돌아오면 막혔다 풀리는 선택 칸이 한 번도 그려지지 않은 채 바뀌어, 사진이 글자 가장자리에서 때때로 어긋난다.
-      // 실제 서버처럼 잠깐 걸린 뒤 거절한다.
+      // 실제 서버처럼 잠깐 걸린 뒤 거절해, 요청 중 모습이 한 번 그려진 다음에 거절 문구가 선다.
       createSchedule: fn(
         () =>
           new Promise<void>((_resolve, reject) => {
@@ -152,12 +151,16 @@ export const NameTaken: Story = {
     },
   },
   play: async () => {
-    const dialog = within(screen.getByRole("dialog", { name: "백업 예약 생성" }));
+    const panel = screen.getByRole("dialog", { name: "백업 예약 생성" });
+    const dialog = within(panel);
     await userEvent.type(dialog.getByRole("textbox", { name: "이름" }), "daily");
     await userEvent.click(dialog.getByRole("button", { name: "생성" }));
     await expect(
       await dialog.findByText("같은 이름의 예약이 이미 있습니다. 다른 이름으로 생성하세요."),
     ).toBeVisible();
+    // 좁은 폭에서는 창이 스크롤된다. "생성"을 누르면 아래로 스크롤되고 거절 문구가 늘리는 높이에 따라 위치가 실행마다 달라져
+    // 사진이 한 줄씩 밀렸고, 정작 보여야 할 거절 문구는 화면 위로 가려졌다. 맨 위로 고정해 문구가 보이는 한 모습만 찍는다.
+    panel.scrollTop = 0;
   },
 };
 
