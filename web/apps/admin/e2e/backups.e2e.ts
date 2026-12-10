@@ -1,6 +1,6 @@
 // 백업 장면 하나(backup-upgrade 13, 14). 시스템 관리자가 백업 화면을 열어 예약 생성 창으로 예약을 만들고(표에 다음 실행 시각과
-// 함께 뜬다), '지금 백업'을 눌러, 작업자가 만든 백업이 "새로 고침" 뒤 목록에 다 된 것으로 뜨는 것을 보고, 복원 칸의 명령에 그
-// 백업의 이름이 들어간 것을 본 뒤 백업과 예약을 삭제한다. 실제 서버, 작업자, `next start` 로 띄운 관리자 페이지, 실제
+// 함께 뜬다) 곧바로 지운 뒤, '지금 백업'을 눌러, 작업자가 만든 백업이 "새로 고침" 뒤 목록에 다 된 것으로 뜨는 것을 보고, 복원
+// 칸의 명령에 그 백업의 이름이 들어간 것을 본 뒤 백업을 삭제한다. 실제 서버, 작업자, `next start` 로 띄운 관리자 페이지, 실제
 // 중계(`rewrites`)를 지난다. 작업자는 도구(`pg_dump`)를 테스트 데이터베이스 컨테이너 안에서 띄운다(준비 `stack.ts` 가
 // `RAG_PG_TOOLS_PREFIX` 를 준다). 이 서버에는 처음에 백업 예약이 없어 "켜진 백업 예약이 없습니다" 알림과 탐색의 경고 세모도 함께
 // 본다.
@@ -46,6 +46,19 @@ test("시스템 관리자가 지금 백업으로 백업을 만들어 목록에�
   await expect(schedule.getByRole("cell").nth(3)).toHaveText(/\d\d-\d\d \d\d:\d\d/);
   await expect(page.getByText("켜진 백업 예약이 없습니다")).toHaveCount(0);
 
+  // 예약을 바로 지운다. 예약이 켜져 있는 동안 서버 시각이 02:00을 지나면 작업자가 예약 백업을 넣어 아래의 "성공 행 하나" 단언이
+  // 어긋나므로, 켜 둔 시간을 이 몇 줄로 줄인다. 확인 창이 그 예약이 만든 백업은 남긴다고 알리고, 지운 뒤 예약 칸은 빈 상태로
+  // 돌아오며 "켜진 백업 예약이 없습니다" 알림이 다시 선다.
+  await schedule.getByRole("button", { name: "e2e-daily 예약의 동작" }).click();
+  await page.getByRole("menuitem", { name: "삭제" }).click();
+  const remove = page.getByRole("dialog", { name: "e2e-daily 예약을 삭제합니다" });
+  await expect(remove).toContainText("되돌릴 수 없습니다.");
+  await remove.getByRole("button", { name: "예약 삭제", exact: true }).click();
+  await expect(remove).toHaveCount(0);
+  await expect(page.getByText("백업 예약이 없습니다", { exact: true })).toBeVisible();
+  await expect(schedules).toHaveCount(0);
+  await expect(page.getByText("켜진 백업 예약이 없습니다")).toBeVisible();
+
   // 요청을 보내면 작업자가 뒤에서 만든다. 이 화면은 스스로 다시 읽지 않으므로 "새로 고침"을 눌러 보며 기다린다.
   await page.getByRole("button", { name: "지금 백업", exact: true }).click();
   const table = page.getByRole("table", { name: "백업 목록, 최근 것부터" });
@@ -78,14 +91,4 @@ test("시스템 관리자가 지금 백업으로 백업을 만들어 목록에�
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("아직 백업이 없습니다.")).toBeVisible();
   await expect(table).toHaveCount(0);
-
-  // 예약도 지운다. 확인 창이 그 예약이 만든 백업은 남긴다고 알리고, 지운 뒤 예약 칸은 빈 상태로 돌아온다.
-  await schedule.getByRole("button", { name: "e2e-daily 예약의 동작" }).click();
-  await page.getByRole("menuitem", { name: "삭제" }).click();
-  const remove = page.getByRole("dialog", { name: "e2e-daily 예약을 삭제합니다" });
-  await expect(remove).toContainText("되돌릴 수 없습니다.");
-  await remove.getByRole("button", { name: "예약 삭제", exact: true }).click();
-  await expect(remove).toHaveCount(0);
-  await expect(page.getByText("백업 예약이 없습니다", { exact: true })).toBeVisible();
-  await expect(schedules).toHaveCount(0);
 });

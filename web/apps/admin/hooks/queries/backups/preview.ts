@@ -88,13 +88,14 @@ export function useSchedulePreview(
     };
   }, [settled, blocked]);
 
-  if (settled === "") {
-    return IDLE;
-  }
-  // 입력이 멈추기 전에는 멈춘 값의 답이 이미 와 있어도 지금 표현식의 답이 아니다.
+  // 입력이 멈추기 전에는 멈춘 값의 답이 이미 와 있어도 지금 표현식의 답이 아니다. 멈춘 값이 비어 있어도 지금 입력이 있으면
+  // 칸을 막 채우기 시작한 때이므로 비었다고 보이지 않고 불러오는 중으로 돌려준다.
   const current = expression.trim();
   if (current !== settled) {
     return current === "" ? IDLE : LOADING;
+  }
+  if (settled === "") {
+    return IDLE;
   }
   if (countMessage !== null) {
     return { kind: "rejected", message: countMessage };

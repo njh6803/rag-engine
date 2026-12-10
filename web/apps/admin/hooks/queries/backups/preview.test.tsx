@@ -225,6 +225,19 @@ describe("표현식이 바뀐 뒤", () => {
     expect(result.current).toEqual({ kind: "idle" });
   });
 
+  test("비어 있던 칸에 적기 시작하면 지연 시간이 지나기 전이어도 불러오는 중이다", () => {
+    const ask = vi.fn(() => Promise.resolve(THREE));
+    const { result, rerender } = renderHook(
+      ({ expression }) => useSchedulePreview(expression, ask),
+      { initialProps: { expression: "" } },
+    );
+    expect(result.current).toEqual({ kind: "idle" });
+
+    rerender({ expression: "0 5 * * *" });
+
+    expect(result.current).toEqual({ kind: "loading" });
+  });
+
   test("새 답이 오기 전에는 앞 표현식의 답을 보이지 않고 불러오는 중이다", async () => {
     const ask = vi
       .fn<(expression: string) => Promise<BackupSchedulePreview>>()
