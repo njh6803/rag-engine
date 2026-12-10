@@ -567,7 +567,9 @@ describe("확인 필요 상자의 백업 경고", () => {
     renderPage(<DashboardPage />);
 
     await screen.findByRole("region", { name: "색인" });
-    expect(screen.queryByText(/백업/)).toBeNull();
+    // 옆 탐색에는 백업 항목이 있으므로 글 전체가 아니라 백업 줄이 서는 확인 필요 상자를 본다.
+    expect(screen.queryByRole("region", { name: "확인 필요" })).toBeNull();
+    expect(screen.queryByText(/예약 백업/)).toBeNull();
   });
 
   test("마지막 백업 실패는 서버의 일정 시간대로 쓴 시각과 까닭이 든 위험 줄이다", async () => {

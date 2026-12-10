@@ -43,6 +43,13 @@ export interface PolledRead<T> {
 interface PolledReadOptions<T> {
   /** 읽은 값에 도는 것이 있는가. 참이면 5초마다 읽는다. */
   readonly busy?: (data: T) => boolean;
+  /**
+   * 참이면 스스로 다시 읽지 않는다. 간격도, 탭이 다시 보일 때도, 연결이 돌아올 때도 읽지 않고 처음 한 번과 `refresh` 를 부를
+   * 때만 읽는다(백업 화면은 사람이 "새로 고침" 을 누른 뒤에만 다시 읽는다, 백업 명세 "화면").
+   */
+  readonly manual?: boolean;
+  /** 거짓이면 읽지 않는다. 참으로 바뀌는 때 처음 읽는다(시스템 관리자에게만 읽는 경로를 부를 때 쓴다). 기본은 참이다. */
+  readonly enabled?: boolean;
 }
 
 async function settle<T>(key: string, read: () => Promise<T>): Promise<Outcome<T>> {
@@ -70,7 +77,7 @@ function without<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<strin
 export function usePolledRead<T>(
   key: readonly unknown[],
   read: () => Promise<T>,
-  { busy }: PolledReadOptions<T> = {},
+  { busy, manual = false, enabled = true }: PolledReadOptions<T> = {},
 ): PolledRead<T> {
   const keyText = JSON.stringify(key);
   // 마지막으로 읽은 값은 키마다 둔다. 하나만 두면 A, B, 다시 A로 돌아와 A를 읽다 실패할 때 B의 값에 밀려 A의 값이 사라진다.
@@ -87,13 +94,18 @@ export function usePolledRead<T>(
     data: cached,
     isValidating,
     mutate,
-  } = useSWR(key, () => settle(keyText, read), {
+  } = useSWR(enabled ? key : null, () => settle(keyText, read), {
     // 가려진 탭은 읽지 않고, 다시 보이면 포커스 읽기가 바로 한 번 읽는다. SWR 은 포커스 읽기를 5초에 한 번으로 묶는 것이
     // 기본이라, 짧게 가렸다 돌아오면 읽지 않는다. 0 으로 풀어 돌아올 때마다 읽는다(방금 읽은 2초 안은 SWR 이 겹침으로 거른다).
-    revalidateOnFocus: true,
+    // 스스로 다시 읽지 않는 읽기(`manual`)는 포커스와 연결 복구의 읽기도 끈다.
+    revalidateOnFocus: !manual,
+    revalidateOnReconnect: !manual,
     focusThrottleInterval: 0,
     refreshWhenHidden: false,
     refreshInterval: (newest) => {
+      if (manual) {
+        return 0;
+      }
       const shown = newest?.ok === true ? newest.data : lastReads.get(keyText)?.data;
       return shown !== undefined && busy?.(shown) === true ? FAST_INTERVAL_MS : SLOW_INTERVAL_MS;
     },
