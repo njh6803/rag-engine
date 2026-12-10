@@ -1,6 +1,6 @@
 # triage-dismissed-crossing: 두 기능이 함께 끝나는 경우를 짚은 PR 직전 리뷰의 지적을 계획에 이미 적혀 있다며 오탐으로 닫았다가 PR 봇이 같은 자리를 다시 냈다
 
-**상태:** 열림
+**상태:** 만료 2026-12-11
 **어디로:** `.claude/agents/coderabbit-review.md`와 `.claude/agents/bug-perf-review.md`의 트리아지 기준, `.claude/skills/code-review/SKILL.md` 6단계 2(지적이 두 일의 차례나 겹침을 짚으면, 이미 적혀 있다는 이유로 닫기 전에 지적이 든 경우를 그 글이 시키는 대로 한 번 밟아 빠지는 일이 없는지 본다)
 **승인:** 자체 승인 2026-11-26, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-26-1534-admin-design.md, ADR 불필요
 

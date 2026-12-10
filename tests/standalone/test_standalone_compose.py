@@ -41,16 +41,20 @@ compose가 갈린다. 관리자 페이지는 관리 포트(8443)로 닿고, 시�
 끝나면 로그를 남기고 이 시험이 띄운 프로젝트만 볼륨째 내린다. 리눅스에서는 컨테이너가 바꾼 소유를
 되돌려 pytest가 임시 폴더를 지울 수 있게 한다.
 
-시험은 앞 시험이 만든 상태에 기댄다. 파일에 적힌 차례로 돈다. 끝쪽에는 서버를 죽이거나 다시
-만들거나 멈추는 시험이 모여 있다. 다시 만들거나 멈추는 둘은 `finally`에서 되돌리고, 죽이는 시험은
-재시작 정책이 서버를 되살린다. 맨 마지막 시험은 되살아난 스택에서 브라우저로 관리 포트를 밟는다.
-그 시험에는 Node 24와 corepack으로 켠 pnpm과 Playwright의 Chromium이 든다.
+시험은 앞 시험이 만든 상태에 기댄다. 파일에 적힌 차례로 돈다. 가운데에는 백업과 복원 장면이 있다.
+백업을 만들어 꺼내 두고 `docker compose down -v`로 볼륨을 모두 지운 뒤, 설치 안내의 "새 서버에
+복원하는 차례"를 글자 그대로 밟아 되살린다(모델 폴더와 `.env`와 인증서는 호스트 폴더라 남는다).
+뒤의 시험은 복원해 되살린 스택에서 돈다. 끝쪽에는 서버를 죽이거나 다시 만들거나 멈추는 시험이 모여
+있다. 다시 만들거나 멈추는 둘은 `finally`에서 되돌리고, 죽이는 시험은 재시작 정책이 서버를
+되살린다. 맨 마지막 시험은 되살아난 스택에서 브라우저로 관리 포트를 밟는다. 그 시험에는 Node 24와
+corepack으로 켠 pnpm과 Playwright의 Chromium이 든다.
 """
 
 import asyncio
 import http.client
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -97,6 +101,42 @@ MODEL_FOLDER_COMMANDS: Final = (
     ("mkdir", "-p", "models/embedding"),
     ("sudo", "chown", "-R", "10001:10001", "models"),
 )
+# 설치 안내 16절의 "백업과 복원" 명령이다. 설치 안내 시험(tests/tools/test_deploy_guide.py)이 이
+# 상수들과 안내와 화면의 복원 칸(web/apps/admin/format/backups.ts)을 같은 글자로 맞대어 본다.
+# 장면은 `<파일 이름>` 자리를 실제 백업 이름으로 바꾸고 프로젝트 이름(`-p`)을 더해 친다. 넣기
+# 명령은 호스트의 백업 파일을 표준 입력으로 받는다.
+FILE_NAME_SLOT: Final = "<파일 이름>"
+BACKUP_CREATE_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "server", "rag-engine", "backup", "create",
+)  # fmt: skip
+# 스크립트가 터미널 없이 부르는 꼴(`-T`). 안내가 본문에서 적는다.
+BACKUP_CREATE_UNATTENDED_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "-T", "server",
+    "rag-engine", "backup", "create",
+)  # fmt: skip
+BACKUP_LIST_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "-T", "server",
+    "rag-engine", "backup", "list",
+)  # fmt: skip
+BACKUP_EJECT_COMMAND: Final = ("docker", "compose", "cp", f"server:/backups/{FILE_NAME_SLOT}", "./")
+BACKUP_PUT_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "-T", "--entrypoint", "sh", "server", "-c",
+    f"set -C; umask 077; cat > /backups/{FILE_NAME_SLOT}",
+)  # fmt: skip
+SERVICES_STOP_COMMAND: Final = ("docker", "compose", "stop", "server", "worker", "admin")
+BACKUP_RESTORE_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "server", "rag-engine", "backup", "restore",
+    FILE_NAME_SLOT,
+)  # fmt: skip
+BACKUP_RESTORE_UNATTENDED_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "-T", "server",
+    "rag-engine", "backup", "restore", FILE_NAME_SLOT, "--yes",
+)  # fmt: skip
+DATABASE_ONLY_UP_COMMAND: Final = ("docker", "compose", "up", "-d", "--wait", "postgres")
+ALL_UP_COMMAND: Final = ("docker", "compose", "up", "-d", "--wait")
+ROTATE_SIGNING_KEY_COMMAND: Final = (
+    "docker", "compose", "exec", "server", "rag-engine", "rotate-signing-key",
+)  # fmt: skip
 # 프록시 컨테이너 안의 주 설정. compose의 `proxy` 서비스가 `command`의 `-c`로 주는 경로다. 설치
 # 안내의 `nginx -t -c`와 `nginx -s reload -c`가 같은 경로를 쓴다.
 PROXY_MAIN_CONFIG: Final = "/etc/rag-engine/proxy/nginx.conf"
@@ -1315,6 +1355,206 @@ async def test_서버_폴더의_문서를_동기화하면_검색에_나오고_�
     assert not (stack.directory / "sources" / "write-probe").exists()
 
 
+# ------------------------------ 백업과 복원(볼륨을 모두 지운다) ------------------------------
+
+BACKUP_SCHEDULE_NAME: Final = "daily"
+# 일정이 있는 가져오는 원천. 복원이 이 원천을 일시 중지로 돌린다. 문서가 없는 빈 폴더라 동기화가
+# 임베딩 서버를 기다리지 않는다.
+SCHEDULED_SOURCE_NAME: Final = "scheduled-manuals"
+SCHEDULED_FOLDER: Final = "scheduled-manuals"
+OPERATOR_ONLY_MODE: Final = "600"
+SERVER_UID: Final = "10001"
+# 도구를 띄우는 명령의 앞머리(`RAG_PG_TOOLS_PREFIX`, 낱말의 JSON 목록)에 `false`를 주면 `pg_dump`가
+# 뜨지 않아 백업이 실패한다. 백업을 일부러 실패시키는 길이다(티켓 16의 Comments).
+FAILING_TOOLS_PREFIX: Final = '["false"]'
+
+
+def backup_args(stack: Stack, template: Sequence[str], name: str = "") -> list[str]:
+    """안내의 명령(`template`)에서 `<파일 이름>` 자리를 `name`으로 바꾸고 프로젝트 이름을 더한다."""
+    words = [word.replace(FILE_NAME_SLOT, name) for word in template]
+    return [*words[:2], "-p", stack.project, *words[2:]]
+
+
+def backup_run(
+    stack: Stack,
+    template: Sequence[str],
+    name: str = "",
+    *,
+    check: bool = True,
+    timeout: float = COMPOSE_TIMEOUT,
+) -> subprocess.CompletedProcess[str]:
+    return run(
+        backup_args(stack, template, name),
+        cwd=stack.directory,
+        env=clean_environment(),
+        check=check,
+        timeout=timeout,
+    )
+
+
+def put_backup(stack: Stack, name: str, source: Path) -> None:
+    """안내의 넣기 명령을 친다. 꺼내 둔 파일이 표준 입력으로 들어간다."""
+    args = backup_args(stack, BACKUP_PUT_COMMAND, name)
+    with source.open("rb") as stream:
+        done = subprocess.run(
+            args,
+            cwd=stack.directory,
+            env=clean_environment(),
+            stdin=stream,
+            capture_output=True,
+            check=False,
+            timeout=COMPOSE_TIMEOUT,
+        )
+    if done.returncode != 0:
+        raise CommandFailed(
+            done.returncode,
+            args,
+            done.stdout.decode("utf-8", errors="replace"),
+            done.stderr.decode("utf-8", errors="replace"),
+        )
+
+
+def backup_folder_modes(stack: Stack) -> dict[str, str]:
+    """서버 컨테이너의 `/backups`에 있는 백업 파일과 실패 기록의 모드. 컨테이너 안에서 `stat`으로
+    본다."""
+    done = compose(stack, "exec", "-T", "server", "sh", "-c", "stat -c '%a %n' /backups/*")
+    modes: dict[str, str] = {}
+    for line in done.stdout.splitlines():
+        mode, _, path = line.strip().partition(" ")
+        name = path.rsplit("/", 1)[-1]
+        if name.endswith((".backup", ".failed.json")):
+            modes[name] = mode
+    return modes
+
+
+async def indexed_chunks(stack: Stack) -> list[tuple[str, str]]:
+    """같은 질의(`QUERY`)에 나온 조각의 (조각 식별자, 글)을 순위 순으로."""
+    _, _, _, found = await search(stack)
+    results = found["results"]
+    assert isinstance(results, list)
+    return [
+        (str(item["chunk_id"]), str(item["text"])) for item in _OBJECTS.validate_python(results)
+    ]
+
+
+def prepare_scheduled_source_and_backup_schedule(stack: Stack) -> None:
+    """복원이 손대는 것을 미리 만든다. 일정이 있는 가져오는 원천과 켜진 백업 예약이다."""
+    folder = stack.directory / "sources" / SCHEDULED_FOLDER
+    folder.mkdir()
+    folder.chmod(0o755)
+    cafile = stack.directory / "tls" / "fullchain.pem"
+    created, _, created_body = request(
+        "POST",
+        "/api/v1/admin/sources",
+        headers=bearer(stack) | {"Content-Type": "application/json"},
+        body=json.dumps(
+            {
+                "name": SCHEDULED_SOURCE_NAME,
+                "kind": "pull",
+                "connector": "server_path",
+                "config": {"folder": SCHEDULED_FOLDER},
+                "schedule": "0 3 * * *",
+            }
+        ).encode(),
+        cafile=cafile,
+    )
+    assert created == 201, created_body
+    # 백업 예약은 시스템 관리자의 쿠키 요청에만 열린다.
+    scheduled, _, scheduled_body = admin_request(
+        stack,
+        "POST",
+        "/api/v1/admin/backup-schedules",
+        headers={"Cookie": log_in(stack), "Content-Type": "application/json"},
+        body=json.dumps(
+            {"name": BACKUP_SCHEDULE_NAME, "schedule": "0 3 * * *", "retention": 7}
+        ).encode(),
+    )
+    assert scheduled == 201, scheduled_body
+
+
+async def test_새_서버에_복원하는_차례를_안내_그대로_밟으면_같은_질의에_같은_조각이_나온다(
+    stack: Stack,
+) -> None:
+    # 1. 문서가 든 설치에서 질의의 결과를 적어 두고, 복원이 손댈 원천과 예약을 만든다.
+    before = await indexed_chunks(stack)
+    assert any(EXPECTED in text for _, text in before), before
+    prepare_scheduled_source_and_backup_schedule(stack)
+
+    # 2. 백업 하나를 일부러 실패시킨다. 실패 기록이 남고 표준 출력은 비며 종료 코드가 1이다.
+    failing = [*BACKUP_CREATE_UNATTENDED_COMMAND]
+    failing[failing.index("server") : failing.index("server")] = [
+        "-e",
+        f"RAG_PG_TOOLS_PREFIX={FAILING_TOOLS_PREFIX}",
+    ]
+    failed = backup_run(stack, failing, check=False)
+    assert (failed.returncode, failed.stdout) == (1, ""), failed
+
+    # 3. 안내의 명령으로 백업을 만들고 서버 밖으로 꺼낸다. 표준 출력은 이름 한 줄뿐이다.
+    created = backup_run(stack, BACKUP_CREATE_UNATTENDED_COMMAND)
+    name = created.stdout.strip()
+    assert re.fullmatch(r"rag-engine-\d{8}T\d{6}Z-command\.backup", name), created.stdout
+    listed = backup_run(stack, BACKUP_LIST_COMMAND)
+    assert f"{name}\t" in listed.stdout and "complete" in listed.stdout, listed.stdout
+    modes = backup_folder_modes(stack)
+    assert name in modes and any(key.endswith(".failed.json") for key in modes), modes
+    assert set(modes.values()) == {OPERATOR_ONLY_MODE}, modes
+    backup_run(stack, BACKUP_EJECT_COMMAND, name)
+    ejected = stack.directory / name
+    assert ejected.is_file() and ejected.stat().st_size > 0
+
+    # 4. 볼륨을 모두 지운다. 서버 기계가 사라진 것과 같다. 설치 폴더의 파일(`.env`, `tls/`,
+    # `models/`, `sources/`)과 꺼낸 백업만 남는다.
+    compose(stack, "down", "-v", "--remove-orphans", timeout=UP_TIMEOUT)
+    left = run(
+        ["docker", "volume", "ls", "-q", "--filter", f"name={stack.project}_"]
+    ).stdout.strip()
+    assert left == "", left
+
+    # 5. 여기서부터 안내의 "새 서버에 복원하는 차례"를 글자 그대로 밟는다. 데이터베이스를 띄우기
+    # 전에 복원 명령을 치면 데이터베이스를 먼저 띄우라는 글과 종료 코드 1이 나온다.
+    early = backup_run(stack, BACKUP_RESTORE_UNATTENDED_COMMAND, name, check=False)
+    assert early.returncode == 1, early
+    assert " ".join(DATABASE_ONLY_UP_COMMAND[1:]) in early.stderr, early.stderr
+
+    backup_run(stack, DATABASE_ONLY_UP_COMMAND, timeout=UP_TIMEOUT)
+    put_backup(stack, name, ejected)
+    mode_and_owner = backup_run(
+        stack,
+        ("docker", "compose", "run", "--rm", "--no-deps", "-T", "--entrypoint", "stat", "server",
+         "-c", "%a %u", f"/backups/{FILE_NAME_SLOT}"),
+        name,
+    )  # fmt: skip
+    assert mode_and_owner.stdout.strip() == f"{OPERATOR_ONLY_MODE} {SERVER_UID}", mode_and_owner
+
+    restored = backup_run(stack, BACKUP_RESTORE_UNATTENDED_COMMAND, name, timeout=UP_TIMEOUT)
+    checklist = restored.stdout
+    assert "확인할 것:" in checklist, restored
+    assert SCHEDULED_SOURCE_NAME in checklist and BACKUP_SCHEDULE_NAME in checklist, checklist
+    assert " ".join(ROTATE_SIGNING_KEY_COMMAND[1:]) in checklist, checklist
+
+    backup_run(stack, ALL_UP_COMMAND, timeout=UP_TIMEOUT)
+    assert until_ready(stack, 120) is not None
+
+    # 6. 같은 질의에 같은 조각이 나오고, 백업하기 전에 만든 계정으로 로그인이 되며, 복원이 원천을
+    # 멈추고 예약을 꺼 두었다.
+    assert await indexed_chunks(stack) == before
+    cookie = log_in(stack)
+    status, _, body = admin_request(
+        stack, "GET", "/api/v1/admin/backup-schedules", headers={"Cookie": cookie}
+    )
+    assert status == 200, body
+    schedules = _OBJECTS.validate_python(json_object(body.decode("utf-8"))["schedules"])
+    assert {item["name"]: item["enabled"] for item in schedules} == {BACKUP_SCHEDULE_NAME: False}
+    status, _, body = request(
+        "GET",
+        f"/api/v1/admin/sources/{SCHEDULED_SOURCE_NAME}",
+        headers=bearer(stack),
+        cafile=stack.directory / "tls" / "fullchain.pem",
+    )
+    assert status == 200, body
+    assert json_object(body.decode("utf-8"))["paused"] is True
+
+
 # ------------------------------ 되살아나는 것(서버를 건드린다) ------------------------------
 
 
@@ -1445,7 +1685,8 @@ def _keep_browser_logs(output: str) -> None:
 def test_관리_포트로_연_브라우저가_수락_장면을_밟고_상한보다_조금_작은_파일을_올려_문서가_된다(
     stack: Stack,
 ) -> None:
-    # 스택의 마지막에 돈다. 앞의 시험이 서버를 멈췄다 되살린 뒤라 먼저 200을 본다. 큰 파일의 수집이
+    # 스택의 마지막에 돈다. 앞의 시험이 서버를 멈췄다 되살린 뒤라 먼저 200을 본다. 볼륨을 지웠다
+    # 복원한 스택이므로 로그인할 계정은 복원이 되살린 것이다. 큰 파일의 수집이
     # 작업자를 오래 쥐어도 뒤에 도는 시험이 없다. 브라우저로 밟는 장면은
     # `web/apps/admin/e2e/installed/`에 있고, 값은 환경 변수로 넘긴다(그 폴더의 env.ts).
     assert until_ready(stack, 60) is not None
