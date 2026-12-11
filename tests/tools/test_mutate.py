@@ -2623,7 +2623,14 @@ def test_git_commit_의_훅으로_띄우면_그_커밋에_들_색인을_본다(t
     넘긴다. 스테이지한 다른 변경은 그 커밋에 들지 않는다. pre-commit 처럼 `PYTHONUTF8` 없이
     띄운다."""
     도구 = (ROOT / _이_도구).read_text(encoding="utf-8")
-    파일들 = {"src/m.py": "x = 1\n", "src/o.py": "o = 1\n", _표_경로: _맞는_표, _이_도구: 도구}
+    기준_규칙 = (ROOT / "tools/base_rule.py").read_text(encoding="utf-8")  # 도구가 불러 쓴다
+    파일들 = {
+        "src/m.py": "x = 1\n",
+        "src/o.py": "o = 1\n",
+        _표_경로: _맞는_표,
+        _이_도구: 도구,
+        "tools/base_rule.py": 기준_규칙,
+    }
     root = _저장소(tmp_path, 파일들)
     훅 = root / ".git" / "hooks" / "pre-commit"
     훅.parent.mkdir(exist_ok=True)
@@ -3294,6 +3301,234 @@ def test_고르지_않은_원문_확인은_표지_없는_옛_변이를_소급하
     code, 출력 = _원문_확인(root, ["--check", 표])
 
     assert code == 0, 출력
+
+
+# 대기열 mutate-check-new-table-marker-quality. 이름·번호·`--since` 없이 돌린 `--check` 도
+# 베이스(기준 브랜치)에 없던 표나 변이의 표지는 품질을 본다. 옛 변이는 소급하지 않는다.
+
+_점검 = "표지 점검: 베이스"
+_점검_못_함 = "표지 점검 못 함"
+
+
+def _베이스를_둔다(root: Path, 이름: str = "origin/dev") -> None:
+    """원격 없이 지금 HEAD 를 `이름` 의 추적 ref 로 둔다."""
+    _git(root, "update-ref", f"refs/remotes/{이름}", "HEAD")
+
+
+def _둘째_변이(표지: str) -> str:
+    """`_표지_표` 의 변이를 이름 `둘`, 원문 `y = 1` 로 바꾼 것. 앞 표와 이어 붙이는 데 쓴다."""
+    return (
+        _표지_표(표지)
+        .replace('name = "하나"', 'name = "둘"')
+        .replace("x = 1", "y = 1")
+        .replace("x = 2", "y = 2")
+    )
+
+
+_새_표_저장소_파일 = {"src/m.py": "x = 1\ny = 1\n", "tests/test_x.py": _메아리_시험}
+
+
+@pytest.mark.parametrize(
+    ("표", "말"),
+    [
+        (_표지_표(None), _표지_없음),
+        (_표지_표("assert 0 == 1"), _단언_풀이),
+        (_표지_표("matches(server='x', tool='add')"), _호출_토막),
+        (_메아리_표("test_x"), _메아리),
+    ],
+    ids=["표지_없음", "단언_풀이", "호출_토막", "메아리"],
+)
+def test_고르지_않은_원문_확인은_베이스에_없던_새_표의_표지를_본다(
+    tmp_path: Path, 표: str, 말: str
+) -> None:
+    """새 표를 이름 없이 `--check` 해 "원문이 한 번씩 있다" 를 받은 세션이 커밋의 `--staged` 에서야
+    표지를 거부당했다(대기열 mutate-check-new-table-marker-quality 12~18회차)."""
+    root = _저장소(tmp_path, _새_표_저장소_파일)
+    _베이스를_둔다(root)
+    경로 = _표를_쓴다(tmp_path, "new_mutations.toml", 표)
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 2, 출력
+    assert f"{경로}: !! 하나: " in 출력
+    assert 말 in 출력
+    assert f"{경로}: {_점검} origin/dev 에 없던 변이 1 개" in 출력
+
+
+def test_고르지_않은_원문_확인은_베이스에_있는_표의_옛_변이를_소급하지_않고_새_변이만_본다(
+    tmp_path: Path,
+) -> None:
+    """옛 변이 3613개 가운데 표지 없는 빨강이 1883개라 표 전체에 걸면 옛 표를 돌릴 때마다
+    멈춘다(독스트링의 표지의 품질 절)."""
+    root = _저장소(tmp_path, {**_새_표_저장소_파일, "mutations.toml": _표지_표(None)})
+    _베이스를_둔다(root)
+    경로 = str(root / "mutations.toml")
+    Path(경로).write_text(_표지_표(None) + _둘째_변이("assert 0 == 1"), encoding="utf-8")
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 2, 출력
+    assert f"둘: expect_output 의 표지 'assert 0 == 1' 는 {_단언_풀이}" in 출력
+    assert f"하나: {_표지_없음}" not in 출력
+    assert "에 없던 변이 1 개" in 출력
+
+
+def test_고르지_않은_원문_확인은_베이스와_같은_표의_나쁜_표지를_알리지_않는다(
+    tmp_path: Path,
+) -> None:
+    root, 경로 = _메아리_저장소(tmp_path, _표지_표(None))
+    _베이스를_둔다(root)
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 0, 출력
+    assert f"{_점검} origin/dev 와 같아 새 변이가 없다" in 출력
+
+
+@pytest.mark.parametrize(
+    ("브랜치", "기대", "말"),
+    [
+        ("hotfix/x", 2, f"{_점검} origin/main 에 없던 변이 1 개"),
+        ("chore/x", 0, f"{_점검} origin/dev 와 같아 새 변이가 없다"),
+    ],
+    ids=["핫픽스", "그_밖"],
+)
+def test_베이스는_핫픽스면_origin_main_이고_그_밖에는_origin_dev_다(
+    tmp_path: Path, 브랜치: str, 기대: int, 말: str
+) -> None:
+    """dev 에는 이미 든 변이가 main 에는 없다. 핫픽스는 main 으로 가니 main 에 없던 변이가
+    새것이다."""
+    root = _저장소(tmp_path, {**_새_표_저장소_파일, "mutations.toml": _표지_표("== 'x = 2'")})
+    _베이스를_둔다(root, "origin/main")
+    경로 = str(root / "mutations.toml")
+    Path(경로).write_text(_표지_표("== 'x = 2'") + _둘째_변이("assert 0 == 1"), encoding="utf-8")
+    _git(root, "commit", "-qam", "둘")
+    _베이스를_둔다(root, "origin/dev")
+    _git(root, "checkout", "-q", "-b", 브랜치)
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 기대, 출력
+    assert 말 in 출력
+
+
+def test_origin_dev_가_없으면_origin_main_을_베이스로_본다(tmp_path: Path) -> None:
+    """`--since` 의 기준 ref 와 같은 규칙이다(독스트링의 고르기). 이 클론이 dev 를 받기 전이다."""
+    root, 경로 = _메아리_저장소(tmp_path, _표지_표(None))
+    _베이스를_둔다(root, "origin/main")
+    Path(경로).write_text(_표지_표(None) + _둘째_변이("assert 0 == 1"), encoding="utf-8")
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 2, 출력
+    assert f"{_점검} origin/main 에 없던 변이 1 개" in 출력
+
+
+def test_베이스를_찾지_못하면_표지_품질을_보지_않았다고_알리고_원문만_본다(tmp_path: Path) -> None:
+    """말없이 건너뛰면 "원문이 한 번씩 있다" 가 표지까지 괜찮다는 말로 읽힌다."""
+    root, 경로 = _메아리_저장소(tmp_path, _표지_표("assert 0 == 1"))
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 0, 출력
+    assert f"{경로}: {_점검_못_함}: 베이스 origin/main 를 이 저장소에서 찾지 못했다" in 출력
+    assert "이름·번호·--since" in 출력
+
+
+def test_베이스의_표를_읽지_못하면_표지_품질을_보지_않았다고_알린다(tmp_path: Path) -> None:
+    """베이스의 표를 지금의 도구로 읽지 못해도 모두 새것으로 읽지 않는다. 옛 표 전체에 걸면
+    멈춘다."""
+    root = _저장소(tmp_path, {**_새_표_저장소_파일, "mutations.toml": "[[mutation\n"})
+    _베이스를_둔다(root)
+    경로 = str(root / "mutations.toml")
+    Path(경로).write_text(_표지_표("assert 0 == 1"), encoding="utf-8")
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 0, 출력
+    assert f"{_점검_못_함}: 베이스 origin/dev 의 표를 지금의 도구로 읽지 못했다." in 출력
+    assert "--since origin/dev" not in 출력  # 주지 않은 --since 를 말하지 않는다
+
+
+def test_핫픽스_브랜치는_origin_dev_로_넘어가지_않고_origin_main_이_없으면_가리지_못한다(
+    tmp_path: Path,
+) -> None:
+    root, 경로 = _메아리_저장소(tmp_path, _표지_표("assert 0 == 1"))
+    _베이스를_둔다(root)
+    _git(root, "checkout", "-q", "-b", "hotfix/x")
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 0, 출력
+    assert f"{_점검_못_함}: 베이스 origin/main 를 이 저장소에서 찾지 못했다" in 출력
+
+
+def test_떼어_낸_HEAD_는_핫픽스가_아니라고_보고_origin_dev_를_베이스로_본다(tmp_path: Path) -> None:
+    """핫픽스 커밋 위에서 떼어 내도 브랜치 이름을 알 수 없다(`tools/base_rule.py` 의 규칙)."""
+    root, 경로 = _메아리_저장소(tmp_path, _표지_표(None))
+    _베이스를_둔다(root)
+    _git(root, "checkout", "-q", "--detach")
+    Path(경로).write_text(_표지_표(None) + _둘째_변이("assert 0 == 1"), encoding="utf-8")
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 2, 출력
+    assert f"{_점검} origin/dev 에 없던 변이 1 개" in 출력
+
+
+def test_표_여럿은_표마다_베이스와_견주고_줄마다_표의_경로가_붙는다(tmp_path: Path) -> None:
+    root = _저장소(tmp_path, {**_새_표_저장소_파일, "old_mutations.toml": _표지_표(None)})
+    _베이스를_둔다(root)
+    옛 = str(root / "old_mutations.toml")
+    새 = _표를_쓴다(tmp_path, "new_mutations.toml", _표지_표(None))
+
+    code, 출력 = _원문_확인(root, ["--check", 옛, 새])
+
+    assert code == 2, 출력
+    assert f"{새}: !! 하나: {_표지_없음}" in 출력
+    assert f"{옛}: !!" not in 출력
+    assert all(줄.startswith((f"{옛}: ", f"{새}: ")) for 줄 in 출력.splitlines())
+
+
+def test_못_보는_것_이름을_바꿔_옮긴_옛_표는_새_표로_읽는다(tmp_path: Path) -> None:
+    """베이스에 그 이름의 표가 없으니 모든 변이가 새것이다. `--staged` 가 `--no-renames` 로 보는
+    것과 같고, 옛 표를 옮기면 그 표의 모든 옛 표지가 걸린다."""
+    root = _저장소(tmp_path, {**_새_표_저장소_파일, "old_mutations.toml": _표지_표(None)})
+    _베이스를_둔다(root)
+    _git(root, "mv", "old_mutations.toml", "renamed_mutations.toml")
+
+    code, 출력 = _원문_확인(root, ["--check", str(root / "renamed_mutations.toml")])
+
+    assert code == 2, 출력
+    assert _표지_없음 in 출력
+
+
+def test_못_보는_것_가져오기_전의_옛_베이스는_그_사이_든_변이를_새것으로_읽는다(
+    tmp_path: Path,
+) -> None:
+    """베이스는 이 클론의 추적 ref 다. `git fetch origin` 전이면 그 뒤 dev 에 든 변이도 베이스에
+    없던 것으로 읽는다(거짓 양성)."""
+    root, 경로 = _메아리_저장소(tmp_path, _표지_표("== 'x = 2'"))
+    _베이스를_둔다(root)
+    Path(경로).write_text(_표지_표("== 'x = 2'") + _둘째_변이("assert 0 == 1"), encoding="utf-8")
+    # 가져오지 않은 origin/dev 가 뒤처진 것을 흉내 낸다. 그 뒤의 커밋이 변이를 담는다
+    _git(root, "commit", "-qam", "dev 에 이미 든 변이")
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 2, 출력
+    assert f"둘: expect_output 의 표지 'assert 0 == 1' 는 {_단언_풀이}" in 출력
+
+
+def test_고른_원문_확인은_베이스를_견주지_않는다(tmp_path: Path) -> None:
+    """이름·번호·`--since` 로 고른 `--check` 는 고른 변이를 본다. 베이스 줄을 더하지 않는다."""
+    root, 경로 = _메아리_저장소(tmp_path, _표지_표(None, expect="green"))
+    _베이스를_둔다(root)
+
+    code, 출력 = _원문_확인(root, ["--check", 경로, "1"])
+
+    assert code == 0, 출력
+    assert "표지 점검" not in 출력
 
 
 @pytest.mark.parametrize(
