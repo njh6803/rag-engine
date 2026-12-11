@@ -18,7 +18,7 @@ next-session 지시문으로 연 새 세션이다. 요청 범위는 PR과 병합
 - 손으로 돌린 검사: `uv run python tools/check_instructions.py`는 출력 없이 통과했고, `uv run python tools/plan_table.py --check`도 통과했다(전체 계획은 바뀌지 않는다). `uv run python tools/queue_open_rows.py --search probe-round-inherits-prior-state`가 닫은 항목을 읽어 `닫힘 22회차`로 냈다(닫힘 줄의 모양이 도구에 읽힌다).
 - 잔존: `git grep --untracked -n -F "잰 조건" -- . ':!docs/journal' ':!.scratch/retro-queue'`가 이 티켓과 `docs/agents/issue-tracker.md`의 두 글머리만 냈다. 새 글머리를 베낀 사본은 없다.
 - 티켓의 수치(13개 파일, 55곳, 15곳)는 Grep 도구로 `.scratch` 아래 프로브 파일(`*.py`, `*.mjs`, `*.sh`, `*.ps1`, `*.yaml`)에서 패턴을 쳐서 낸 손으로 본 값이다. `.scratch/release-image/probes/standalone/run.py`의 15곳은 열어서 대부분 뒷정리인 것을 봤고 나머지 12개 파일은 열지 않았다. 그래서 거짓 양성이 많을 것이라는 말은 어림이라고 티켓에 적었다.
-- 전체 pytest와 나머지 검사는 커밋이 부르는 pre-commit의 검사 러너가 돈다.
+- 전체 pytest는 돌리지 않았다. 문서만 바꾼 커밋이라 pre-commit의 검사 러너가 pytest를 문서 시험 여섯으로 좁혀 돌렸고(아래 커밋 절), 나머지 검사는 러너가 그대로 돌았다.
 
 ## 셀프 리뷰
 
@@ -65,3 +65,25 @@ CodeRabbit CLI는 이 계정에서 쓰지 못해 `bug-perf-review`(밀 주장 �
 
 **남긴 것과 이유.**
 - 티켓 3행이 서버도 멈춰 있었다는 조건이 빠졌다고 과거형으로 적은 것이 `.scratch/admin/spec.md`가 이미 고쳐진 지금과 어긋나 보인다는 지적(오탐으로 판정). 티켓의 "이번에 바꾸지 않는 것"이 그 명세 문장이 이미 봇 리뷰에 잡혀 고쳐졌다고 밝히고 있다.
+
+## PR 봇 회차
+
+PR 182를 연 뒤 첫 회차(머리 `ddf59be`)의 결과다. `tools/wait_ci.py 182`가 모든 검사가 통과했고 CodeRabbit이 끝났다고 냈다.
+
+- claude-review: 지적 없음. 바뀐 파일이 마크다운 넷뿐이라 경계, MCP 도구, 계약, 플러그인 자리, 클라이언트 의존을 건드리지 않았다고 PR 코멘트에 적었다.
+- CodeRabbit(`@coderabbitai review`로 요청): 인라인 지적 하나(Minor). 일지 검증 절이 전체 pytest가 돈다고 적었으나 문서만 바꾼 커밋은 pytest를 문서 시험 여섯으로 좁혀 돈다(`.pre-commit-config.yaml`), 같은 일지 커밋 절의 기록과도 다르다는 지적이다. 맞아서 고쳤다(위 검증 절의 마지막 줄).
+- CI: `python`, `web`, `visual`, `e2e`, `image`, `standalone`, `eval-fast`, `eval-full`, `ticket`, `title`, `verify`가 통과했다.
+
+## 회고
+
+후보가 없다. 이 세션에서 일어난 일을 셋으로 갈라 봤다.
+
+- 커밋 제목이 80자라 `PreToolUse` 훅이 pre-commit 전에 막았다. 훅이 설계대로 돈 것이고 잃은 것이 없다(고침 하나는 사건 하나이고 회차를 세지 않는다).
+- 셀프 리뷰에서 티켓의 서술 하나를 뜻이 같다고 남겼다가 PR 직전 리뷰가 뒤집었다. 지적을 남기는 판정이 한 번 틀린 사건이고, 같은 꼴이 되풀이된 기록을 이 세션에서는 찾지 않았다. 회차를 세지 않고 일지에만 남긴다.
+- 인용 대조 경고 4건은 일지가 고치기 전의 옛 문구를 따옴표로 옮긴 것이었다. 훅이 경고만 하는 설계대로였고, 풀어 쓰면 풀린다.
+
+## 다음
+
+- 이 티켓의 처방은 지침 글머리 하나다. 이 지침 뒤에도 앞 회차가 바꾼 상태를 붙이지 않은 문장이 나면 그때 retro가 훅 후보로 올릴지 정한다.
+- 항목 `probe-round-inherits-prior-state`는 닫았다. 그 승인 줄의 22회차 사건(출력이 덮는 범위를 넘겨 적은 꼴)은 앞 글머리 "잰 조건과 출력이 덮는 범위를 문장에 붙인다"의 몫으로 남겼고, 새 지침을 더하지 않았다. 같은 꼴이 또 나면 그때 retro가 회차를 센다.
+- 나란히 연 나머지 티켓 넷(`implement-skill-journal-pointer`, `mutate-check-new-table-markers`, `to-tickets-evidence-file-exception`, `crlf-hook-bash-script-edits`)은 각자의 세션이 맡는다.
