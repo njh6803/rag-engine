@@ -64,7 +64,7 @@ type Template =
   | { readonly kind: "interval"; readonly interval: IntervalChoice };
 
 /** 앞의 0 이 없는 정수 글자이면 그 값, 아니면 null. */
-function plainInteger(text: string | undefined): number | null {
+export function plainInteger(text: string | undefined): number | null {
   return text !== undefined && /^(0|[1-9][0-9]*)$/.test(text) ? Number(text) : null;
 }
 

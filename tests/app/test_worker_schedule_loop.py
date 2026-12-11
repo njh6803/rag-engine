@@ -9,10 +9,16 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from tests.support.backup_schedule_world import (
+    add_backup_schedule,
+    backup_job_rows,
+    schedule_named,
+)
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import FlakyUnitOfWork, interrupting_embedder_for
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
@@ -28,8 +34,9 @@ from tests.support.schedule_sources import (
 from rag_engine.adapters.log_format import JsonLinesFormatter
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.sync_requests import request_sync
+from rag_engine.domain.errors import ErrorCode, TransientFailure
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import UnitOfWork
+from rag_engine.domain.ports import Transaction, UnitOfWork
 from rag_engine.worker.schedule_loop import ScheduleDeps
 from rag_engine.worker.service import WorkerConfig, serve
 
@@ -37,6 +44,7 @@ from rag_engine.worker.service import WorkerConfig, serve
 WAIT_SECONDS = 60.0
 POLL_SECONDS = 0.05
 PAST = CHECK_TIME - timedelta(minutes=5)
+NEXT_HOUR = datetime(2026, 11, 20, 22, 0, tzinfo=UTC)
 LOGGER = "rag_engine.worker.schedule_loop"
 
 
@@ -225,6 +233,74 @@ async def test_일정_확인이_실패하면_알리고_다음_주기에_다시_�
     assert _names(caplog).count("schedule_check_failed") == 2
     assert _names(caplog).count("schedule_sync_enqueued") == 1
     assert len(await sync_jobs(pipeline.engine, source)) == 1
+
+
+async def test_일정_확인이_때가_된_백업_예약에_백업_작업을_넣고_한_줄을_남긴다(
+    pipeline: Pipeline, caplog: pytest.LogCaptureFixture
+) -> None:
+    daily = await add_backup_schedule(pipeline.unit_of_work, "daily", next_run_at=PAST)
+    await add_backup_schedule(
+        pipeline.unit_of_work, "later", next_run_at=CHECK_TIME + timedelta(hours=1)
+    )
+
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        serving = _serve(pipeline.deps(), pipeline.unit_of_work)
+        try:
+
+            async def enqueued() -> bool:
+                return len(await backup_job_rows(pipeline.engine)) == 1
+
+            await _until(enqueued)
+            await asyncio.sleep(10 * POLL_SECONDS)
+        finally:
+            await serving.finish()
+
+    [job] = await backup_job_rows(pipeline.engine)
+    [event] = [event for event in _events(caplog) if event["event"] == "schedule_backup_enqueued"]
+    assert (event["schedule"], event["job_id"], event["request_id"]) == (
+        "daily",
+        str(job.id),
+        str(job.request_id),
+    )
+    assert job.options["schedule_id"] == str(daily.id)
+    assert (await schedule_named(pipeline.unit_of_work, "daily")).next_run_at == NEXT_HOUR
+
+
+class _ThirdBeginFails:
+    """셋째 `begin()`만 일시 실패로 터뜨린다. 일정 확인 한 번의 셋째 작업 단위는 백업 예약 확인이다
+    (원천, 정리 작업, 백업 예약의 차례)."""
+
+    def __init__(self, inner: UnitOfWork) -> None:
+        self._inner = inner
+        self._count = 0
+
+    def begin(self) -> AbstractAsyncContextManager[Transaction]:
+        self._count += 1
+        if self._count == 3:
+            raise TransientFailure(ErrorCode.DATABASE_UNAVAILABLE, "시험용 일시 실패")
+        return self._inner.begin()
+
+
+async def test_백업_예약을_확인하다_실패해도_알리고_원천의_일정은_그대로_돈다(
+    pipeline: Pipeline, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = await add_scheduled_source(pipeline.unit_of_work, "wiki", next_run_at=PAST)
+
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        serving = _serve(pipeline.deps(), _ThirdBeginFails(pipeline.unit_of_work))
+        try:
+
+            async def enqueued() -> bool:
+                return len(await sync_jobs(pipeline.engine, source)) == 1
+
+            await _until(enqueued)
+            await asyncio.sleep(10 * POLL_SECONDS)
+        finally:
+            await serving.finish()
+
+    failed = [event for event in _events(caplog) if event["event"] == "schedule_check_failed"]
+    assert [event["check"] for event in failed] == ["backups"]
+    assert _names(caplog).count("schedule_sync_enqueued") == 1
 
 
 async def test_종료_신호를_받으면_긴_폴링_간격을_기다리지_않고_일정_확인도_나간다(

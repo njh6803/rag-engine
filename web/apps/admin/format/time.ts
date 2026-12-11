@@ -11,6 +11,39 @@ export function monthDayTime(iso: string): string {
   return `${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
+/**
+ * 서버가 준 시각을 `timeZone`(서버의 일정 시간대 이름)의 `12-07 02:00` 으로 쓴다. 예약한 때를 가리키는 말이라 브라우저의
+ * 시간대가 아니라 서버의 일정 시간대로 적는다(backup-upgrade 명세 "화면"). 시간대 이름을 이 브라우저가 모르면 화면 시간대로
+ * 쓴다.
+ */
+export function monthDayTimeIn(iso: string, timeZone: string): string {
+  const parts = zonedParts(iso, timeZone);
+  const month = parts?.get("month");
+  const day = parts?.get("day");
+  const hour = parts?.get("hour");
+  const minute = parts?.get("minute");
+  if (month === undefined || day === undefined || hour === undefined || minute === undefined) {
+    return monthDayTime(iso);
+  }
+  return `${month}-${day} ${hour}:${minute}`;
+}
+
+function zonedParts(iso: string, timeZone: string): ReadonlyMap<string, string> | null {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    return new Map(formatter.formatToParts(new Date(iso)).map((part) => [part.type, part.value]));
+  } catch {
+    return null;
+  }
+}
+
 /** 서버가 준 시각을 화면 시간대의 `2026-11-26 17:36` 으로 쓴다. 연도가 필요한 만료, 발급, 계정을 만든 시각에 쓴다. */
 export function fullTime(iso: string): string {
   return `${String(new Date(iso).getFullYear())}-${monthDayTime(iso)}`;

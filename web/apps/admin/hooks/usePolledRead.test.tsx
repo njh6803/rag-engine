@@ -386,6 +386,105 @@ describe("새로 고침", () => {
   });
 });
 
+describe("스스로 다시 읽지 않는 읽기(manual)", () => {
+  function mountManual(read: () => Promise<Snapshot>) {
+    return renderHook(() => usePolledRead(["manual"], read, { manual: true }), { wrapper });
+  }
+
+  test("처음 한 번만 읽고 간격이 지나도 다시 읽지 않는다", async () => {
+    const read = reads(IDLE);
+    const { result } = mountManual(read);
+    await elapse(0);
+    expect(result.current.data).toEqual(IDLE);
+
+    await elapse(SLOW_INTERVAL_MS * 3);
+
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  test("탭이 가려졌다 다시 보여도 다시 읽지 않는다", async () => {
+    const read = reads(IDLE);
+    mountManual(read);
+    await elapse(0);
+    await elapse(3_000);
+
+    setVisibility("hidden");
+    await elapse(1_000);
+    setVisibility("visible");
+    await elapse(0);
+
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  test("연결이 끊겼다 돌아와도 다시 읽지 않는다", async () => {
+    const read = reads(IDLE);
+    mountManual(read);
+    await elapse(0);
+    await elapse(3_000);
+
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+    await elapse(0);
+
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  test("새로 고침을 부르면 그때 읽는다", async () => {
+    const read = reads(IDLE, BUSY);
+    const { result } = mountManual(read);
+    await elapse(0);
+    await elapse(3_000);
+
+    act(() => {
+      result.current.refresh();
+    });
+    await elapse(0);
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.data).toEqual(BUSY);
+  });
+
+  test("도는 것이 있어도 5초마다 읽지 않는다", async () => {
+    const read = reads(BUSY);
+    renderHook(
+      () =>
+        usePolledRead(["manual-busy"], read, {
+          manual: true,
+          busy: (snapshot: Snapshot) => snapshot.running,
+        }),
+      { wrapper },
+    );
+    await elapse(0);
+
+    await elapse(FAST_INTERVAL_MS * 4);
+
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("읽기를 켜고 끄기(enabled)", () => {
+  test("끄면 읽지 않고, 켜면 그때 읽는다", async () => {
+    const read = reads(IDLE);
+    const { result, rerender } = renderHook(
+      ({ enabled }: { readonly enabled: boolean }) =>
+        usePolledRead(["gated"], read, { manual: true, enabled }),
+      { wrapper, initialProps: { enabled: false } },
+    );
+    await elapse(0);
+    await elapse(SLOW_INTERVAL_MS);
+    expect(read).not.toHaveBeenCalled();
+    expect(result.current.data).toBeUndefined();
+
+    rerender({ enabled: true });
+    await elapse(0);
+
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(result.current.data).toEqual(IDLE);
+  });
+});
+
 describe("키가 바뀔 때", () => {
   test("앞 키에서 읽은 값은 새 키의 것처럼 남지 않는다", async () => {
     const first: Snapshot = { running: false, label: "첫째 질의" };

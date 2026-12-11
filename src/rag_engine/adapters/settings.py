@@ -3,12 +3,14 @@
 바깥 환경을 읽는 일이라 `adapters`에 둔다. `app`과 `domain`은 이 모듈을 import하지 않고, 기본
 지식베이스의 설정만 값 객체(`default_knowledge_base`)로 넘겨받는다.
 
-필수는 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_ALLOWED_HOSTS` 셋이고 없으면 시작하지 않는다.
+필수는 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_BACKUP_DIR`, `RAG_ALLOWED_HOSTS` 넷이고 없으면
+시작하지 않는다. 백업 폴더가 있고 쓸 수 있는지는 서버와 작업자가 뜰 때 `backup_folder_check`가 본다.
 검증 오류의 메시지는 입력 값을 싣는다(연결 문자열의 비밀번호가 들 수 있다). 그래서 `load_settings`가
 오류를 `ConfigurationError`로 바꿔 값이 아니라 칸 이름과 오류 종류만 싣고, `rag_engine.main`은 그
 메시지만 찍는다.
 """
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -41,6 +43,9 @@ class Settings(BaseSettings):
 
     database_url: str
     data_dir: Path
+    # 백업을 두는 폴더(백업 볼륨이 붙는 자리). 기본값이 없다. 백업이 조용히 만들어지지 않는 설치를
+    # 두지 않으려는 것이다(backup-upgrade 명세 "설정").
+    backup_dir: Path
     # 쉼표로 여럿을 준다. 기본의 JSON 해석을 끈다(`NoDecode`).
     allowed_hosts: Annotated[list[str], NoDecode]
 
@@ -55,7 +60,7 @@ class Settings(BaseSettings):
     mcp_stateless: bool = True
     mcp_json_response: bool = False
 
-    # 명세가 기본값을 정하지 않았다. 필수 셋에도 들지 않아 서버는 없이 뜨고, 기본 지식베이스를
+    # 명세가 기본값을 정하지 않았다. 필수 넷에도 들지 않아 서버는 없이 뜨고, 기본 지식베이스를
     # 만드는 `migrate`가 없으면 설정 오류로 끝낸다(`default_knowledge_base`).
     default_embedding_url: str | None = None
     default_embedding_model: str = "BAAI/bge-m3"
@@ -107,6 +112,12 @@ class Settings(BaseSettings):
     login_idle_minutes: int = Field(default=30, ge=5, le=1440)
     login_total_minutes: int = Field(default=480, ge=5, le=43200)
 
+    # 데이터베이스 도구(`pg_dump`, `pg_restore`, `psql`)를 띄우는 명령 앞에 붙일 낱말들의 JSON 목록.
+    # 개발과 시험에서만 쓴다. 운영에서는 비어 있어 도구를 바로 띄운다. 설치 안내에 적지 않고 단독
+    # compose도 주지 않는다(backup-upgrade 명세 "설정"). 기본의 JSON 해석을 끄고(`NoDecode`) 잘못된
+    # 값의 메시지가 입력을 싣지 않게 직접 읽는다.
+    pg_tools_prefix: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     @field_validator("login_idle_minutes")
     @classmethod
     def _require_idle_longer_than_token(cls, idle: int, info: ValidationInfo) -> int:
@@ -122,6 +133,19 @@ class Settings(BaseSettings):
         if idle is not None and total < idle:
             raise ValueError("총 시간은 쉬는 시간 이상이어야 한다")
         return total
+
+    @field_validator("pg_tools_prefix", mode="before")
+    @classmethod
+    def _read_pg_tools_prefix(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        if not value.strip():
+            return []
+        try:
+            return json.loads(value)
+        except ValueError:
+            # 입력 값을 메시지에 싣지 않는다(원칙 V. `load_settings`가 칸 이름과 종류만 싣는다).
+            raise ValueError("JSON 목록이 아니다. 낱말의 JSON 목록을 적어야 한다") from None
 
     @field_validator("allowed_hosts", mode="before")
     @classmethod

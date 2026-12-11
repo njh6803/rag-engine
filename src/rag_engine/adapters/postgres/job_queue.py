@@ -299,6 +299,13 @@ class PostgresJobQueue:
         )
         return bool(await self._connection.scalar(sa.select(active.exists())))
 
+    async def has_running_backup(self) -> bool:
+        running = sa.select(tables.jobs.c.id).where(
+            tables.jobs.c.kind == JobKind.BACKUP.value,
+            tables.jobs.c.status == JobStatus.RUNNING.value,
+        )
+        return bool(await self._connection.scalar(sa.select(running.exists())))
+
     async def find_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> Job | None:
         row = (
             (
@@ -344,7 +351,13 @@ class PostgresJobQueue:
                 kind_condition,
                 sa.or_(
                     sa.and_(jobs.c.status == JobStatus.QUEUED.value, jobs.c.run_after <= now),
-                    sa.and_(jobs.c.status == JobStatus.RUNNING.value, jobs.c.leased_until <= now),
+                    # 기한이 지난 도는 백업 작업은 다시 꺼내지 않는다. 끊긴 백업은 스스로 다시
+                    # 돌리지 않고 닫는 쪽이 실패로 닫는다(`claim_expired_backup`).
+                    sa.and_(
+                        jobs.c.status == JobStatus.RUNNING.value,
+                        jobs.c.leased_until <= now,
+                        jobs.c.kind != JobKind.BACKUP.value,
+                    ),
                 ),
             )
             .order_by(jobs.c.run_after, jobs.c.id)
@@ -379,20 +392,68 @@ class PostgresJobQueue:
             sa.update(tables.jobs).where(*_attempt_of(job)).values(raised_generation=generation)
         )
 
-    async def finish(self, job: Job, outcome: JobOutcome, now: datetime) -> None:
+    async def finish(
+        self,
+        job: Job,
+        outcome: JobOutcome,
+        now: datetime,
+        *,
+        options: Mapping[str, JsonValue] | None = None,
+    ) -> None:
+        values: dict[str, object] = {
+            "status": outcome.status.value,
+            "last_error_code": None if outcome.error_code is None else outcome.error_code.value,
+            "finished_at": now,
+            "leased_until": None,
+        }
+        if options is not None:
+            values["options"] = dict(options)
         finished = await self._connection.execute(
             sa.update(tables.jobs)
             .where(*_attempt_of(job))
-            .values(
-                status=outcome.status.value,
-                last_error_code=None if outcome.error_code is None else outcome.error_code.value,
-                finished_at=now,
-                leased_until=None,
-            )
+            .values(values)
             .returning(tables.jobs.c.id)
         )
         if finished.first() is None:
             raise AttemptLostError
+
+    async def claim_expired_backup(
+        self, worker_id: str, now: datetime, lease_seconds: float
+    ) -> Job | None:
+        jobs = tables.jobs
+        picked = (
+            sa.select(jobs.c.id)
+            .where(
+                jobs.c.kind == JobKind.BACKUP.value,
+                jobs.c.status == JobStatus.RUNNING.value,
+                jobs.c.leased_until <= now,
+            )
+            .order_by(jobs.c.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+            .cte("picked")
+        )
+        statement = (
+            sa.update(jobs)
+            .where(jobs.c.id == picked.c.id)
+            .values(
+                attempts=jobs.c.attempts + 1,
+                worker_id=worker_id,
+                leased_until=now + timedelta(seconds=lease_seconds),
+            )
+            .returning(jobs)
+        )
+        row = (await self._connection.execute(statement)).mappings().one_or_none()
+        return None if row is None else _job(row)
+
+    async def update_options(self, job: Job, options: Mapping[str, JsonValue]) -> bool:
+        updated = await self._connection.execute(
+            sa.update(tables.jobs)
+            .where(*_attempt_of(job), tables.jobs.c.status == JobStatus.RUNNING.value)
+            .values(options=dict(options))
+            .returning(tables.jobs.c.id)
+        )
+        return updated.first() is not None
 
     async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
         jobs = tables.jobs
@@ -436,12 +497,148 @@ class PostgresJobQueue:
         )
         return found.first() is not None
 
+    async def list_unrecorded_backup_failures(self, schedule_ids: Sequence[UUID]) -> list[Job]:
+        if not schedule_ids:
+            return []
+        jobs = tables.jobs
+        rows = await self._connection.execute(
+            sa.select(jobs)
+            .where(
+                jobs.c.kind == JobKind.BACKUP.value,
+                jobs.c.status == JobStatus.FAILED.value,
+                jobs.c.options.contains({"record_unwritten": True}),
+                jobs.c.options["schedule_id"].astext.in_([str(item) for item in schedule_ids]),
+            )
+            .order_by(jobs.c.id)
+        )
+        return [_job(row) for row in rows.mappings()]
+
+    async def find_active_backup(self) -> Job | None:
+        jobs = tables.jobs
+        row = (
+            (
+                await self._connection.execute(
+                    sa.select(jobs)
+                    .where(
+                        jobs.c.kind == JobKind.BACKUP.value,
+                        jobs.c.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
+                    )
+                    .order_by(jobs.c.id)
+                    .limit(1)
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return None if row is None else _job(row)
+
+    async def start_backup_job(
+        self,
+        options: Mapping[str, JsonValue],
+        worker_id: str,
+        request_id: UUID,
+        now: datetime,
+        lease_seconds: float,
+    ) -> Job | None:
+        statement = (
+            insert(tables.jobs)
+            .values(
+                id=new_id(),
+                kind=JobKind.BACKUP.value,
+                options=dict(options),
+                status=JobStatus.RUNNING.value,
+                attempts=1,
+                run_after=now,
+                leased_until=now + timedelta(seconds=lease_seconds),
+                worker_id=worker_id,
+                request_id=request_id,
+                created_at=now,
+                started_at=now,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[tables.jobs.c.source_id, tables.jobs.c.kind],
+                index_where=_SOURCE_JOB_ACTIVE,
+            )
+            .returning(tables.jobs)
+        )
+        row = (await self._connection.execute(statement)).mappings().one_or_none()
+        return None if row is None else _job(row)
+
+    async def enqueue_backup(
+        self, options: Mapping[str, JsonValue], request_id: UUID, now: datetime
+    ) -> Job | None:
+        statement = (
+            insert(tables.jobs)
+            .values(
+                id=new_id(),
+                kind=JobKind.BACKUP.value,
+                options=dict(options),
+                status=JobStatus.QUEUED.value,
+                run_after=now,
+                request_id=request_id,
+                created_at=now,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[tables.jobs.c.source_id, tables.jobs.c.kind],
+                index_where=_SOURCE_JOB_ACTIVE,
+            )
+            .returning(tables.jobs)
+        )
+        row = (await self._connection.execute(statement)).mappings().one_or_none()
+        if row is None:
+            return None
+        await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
+        return _job(row)
+
+    async def claim_queued_backup(
+        self,
+        job: Job,
+        options: Mapping[str, JsonValue],
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+    ) -> Job | None:
+        jobs = tables.jobs
+        row = (
+            (
+                await self._connection.execute(
+                    sa.update(jobs)
+                    .where(
+                        jobs.c.id == job.id,
+                        jobs.c.kind == JobKind.BACKUP.value,
+                        jobs.c.status == JobStatus.QUEUED.value,
+                    )
+                    .values(
+                        status=JobStatus.RUNNING.value,
+                        attempts=jobs.c.attempts + 1,
+                        worker_id=worker_id,
+                        leased_until=now + timedelta(seconds=lease_seconds),
+                        started_at=sa.func.coalesce(jobs.c.started_at, now),
+                        options=dict(options),
+                    )
+                    .returning(jobs)
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return None if row is None else _job(row)
+
     async def extend_lease(self, job: Job, leased_until: datetime) -> None:
+        jobs = tables.jobs
         extended = await self._connection.execute(
-            sa.update(tables.jobs)
-            .where(*_attempt_of(job))
+            sa.update(jobs)
+            .where(
+                *_attempt_of(job),
+                # 닫은 백업 작업 행을 되살리지 않는다. 다른 종류는 닫은 뒤 늘리는 일이 없어 조건을
+                # 걸지 않는다.
+                sa.or_(
+                    jobs.c.kind != JobKind.BACKUP.value,
+                    jobs.c.status == JobStatus.RUNNING.value,
+                ),
+            )
             .values(leased_until=leased_until)
-            .returning(tables.jobs.c.id)
+            .returning(jobs.c.id)
         )
         if extended.first() is None:
             raise AttemptLostError

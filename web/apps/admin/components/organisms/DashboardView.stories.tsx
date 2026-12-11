@@ -3,7 +3,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
-import { aDashboard, aKnowledgeBase, anEmptyDashboard } from "../../testing/dashboard";
+import {
+  aBackupStatus,
+  aBackupWarning,
+  aDashboard,
+  aKnowledgeBase,
+  anEmptyDashboard,
+} from "../../testing/dashboard";
 import { aPushSource, aRecord, aSource, at } from "../../testing/sources";
 import { Button } from "@rag-engine/ui";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -84,6 +90,8 @@ const meta = {
     knowledgeBases: [aKnowledgeBase()],
     reading: false,
     now: NOW,
+    canManageBackups: true,
+    reindex: { pending: false, failure: null, onStart: fn() },
   },
 } satisfies Meta<typeof DashboardView>;
 
@@ -114,38 +122,151 @@ export const NoSearches: Story = {
   },
 };
 
-/** 새 색인 버전을 만드는 중이다. 설정이 바뀌어 다시 색인할 때가 되었다는 말도 함께 선다. */
+const BUILDING = {
+  index_version_id: "0190f2c1-0000-7000-8000-0000000000d4",
+  number: 4,
+  total: 18902,
+  pending: 6492,
+  indexed: 12400,
+  failed: 10,
+};
+
+/** 새 색인 버전을 만드는 중이다. 위의 확인 필요 상자에 진행 줄이 서고 색인 칸에도 진행이 적힌다. */
 export const Building: Story = {
   args: {
-    knowledgeBases: [
-      aKnowledgeBase({
-        reindex_needed: true,
-        building: {
-          index_version_id: "0190f2c1-0000-7000-8000-0000000000d4",
-          total: 1284,
-          pending: 1000,
-          indexed: 280,
-          failed: 4,
-        },
-      }),
-    ],
+    knowledgeBases: [aKnowledgeBase({ reindex_needed: true, building: BUILDING })],
   },
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("progressbar", { name: "재색인 진행" })).toBeTruthy();
+    await expect(canvas.getByText("12,410 / 18,902 문서")).toBeTruthy();
     await expect(
-      within(canvasElement).getByText(
-        "새 색인 버전을 만드는 중입니다. 문서 1,284건 가운데 284건을 처리했습니다.",
+      canvas.getByText(
+        "새 색인 버전을 만드는 중입니다. 문서 18,902건 가운데 12,410건을 처리했습니다.",
       ),
     ).toBeTruthy();
   },
 };
 
-/** 문서가 하나도 없는 첫 설치. 숫자와 표 대신 시작 안내만 선다. */
+/** 새 릴리스가 낱말 분석기를 바꿔 다시 색인해야 한다. 확인 필요 상자에 경고 줄과 "재색인 시작" 단추가 선다. */
+export const ReindexNeeded: Story = {
+  args: {
+    knowledgeBases: [
+      aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["tokenizer_changed"] }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("default 지식베이스를 다시 색인해야 합니다")).toBeTruthy();
+    await expect(canvas.getByRole("button", { name: "재색인 시작" })).toBeTruthy();
+  },
+};
+
+/** 다시 색인할 까닭이 여럿이고 그중 임베딩이 바뀌었다. 범위는 모든 문서를 처음부터 다시 색인하는 것이다. */
+export const ReindexNeededManyReasons: Story = {
+  args: {
+    knowledgeBases: [
+      aKnowledgeBase({
+        reindex_needed: true,
+        reindex_reasons: ["embedding_changed", "chunker_changed", "tokenizer_changed"],
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/문서를 처음부터 다시 색인합니다/)).toBeTruthy();
+  },
+};
+
+/** 재색인 시작을 보내는 중이다. 단추가 막혀 있다. */
+export const ReindexStarting: Story = {
+  args: {
+    knowledgeBases: [
+      aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["chunker_changed"] }),
+    ],
+    reindex: { pending: true, failure: null, onStart: fn() },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("button", { name: "재색인 시작" }).hasAttribute("disabled"),
+    ).toBe(true);
+  },
+};
+
+/** 재색인 시작이 거절됐다. 상자 안, 경고 줄 위에 실패 알림이 선다. */
+export const ReindexFailed: Story = {
+  args: {
+    knowledgeBases: [
+      aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["chunker_changed"] }),
+    ],
+    reindex: {
+      pending: false,
+      failure: { name: "default", error: new RequestFailure(null, null) },
+      onStart: fn(),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("alert").textContent).toContain(
+      "재색인을 시작하지 못했습니다",
+    );
+  },
+};
+
+const FAILED = aBackupWarning();
+const MISSED = aBackupWarning({
+  kind: "missed",
+  schedule_name: "weekly",
+  at: "2026-12-06T18:00:00Z",
+  code: null,
+  more: 1,
+});
+const NONE_ENABLED = aBackupWarning({
+  kind: "none_enabled",
+  schedule_name: null,
+  at: null,
+  code: null,
+});
+
+/** 시스템 관리자가 본 화면(보드 dash-a). 백업 경고 셋이 재색인 줄 위에 서고 줄마다 백업 화면으로 가는 링크가 있다. */
+export const BackupWarnings: Story = {
+  args: {
+    dashboard: aDashboard({ backup: aBackupStatus([FAILED, MISSED, NONE_ENABLED]) }),
+    knowledgeBases: [
+      aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["tokenizer_changed"] }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("4건")).toBeTruthy();
+    await expect(canvas.getByText("가장 최근 예약 백업이 실패했습니다")).toBeTruthy();
+    await expect(canvas.getByText("예약 백업이 제때 생성되지 않았습니다")).toBeTruthy();
+    await expect(canvas.getByText("켜진 백업 예약이 없습니다")).toBeTruthy();
+    await expect(canvas.getAllByRole("link", { name: "백업 화면으로" })).toHaveLength(3);
+  },
+};
+
+/** 관리자 단계가 본 화면(보드 dash-admin). 링크 대신 시스템 관리자에게 알리라는 안내가 선다. */
+export const BackupWarningsForAdmin: Story = {
+  args: {
+    dashboard: aDashboard({ backup: aBackupStatus([FAILED]) }),
+    canManageBackups: false,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("백업은 시스템 관리자가 다룹니다. 시스템 관리자에게 알리세요."),
+    ).toBeTruthy();
+    await expect(canvas.queryByRole("link", { name: "백업 화면으로" })).toBeNull();
+  },
+};
+
+/** 문서가 하나도 없는 첫 설치(보드 dash-first). 숫자와 표 대신 시작 안내가 서고, 켜진 백업 예약이 없다는 경고가 그 위에 선다. */
 export const FirstRun: Story = {
   args: { dashboard: anEmptyDashboard(), sources: [], knowledgeBases: [] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "파일 올리기" })).toBeTruthy();
     await expect(canvas.queryByRole("table", { name: "원천" })).toBeNull();
+    await expect(canvas.getByText("켜진 백업 예약이 없습니다")).toBeTruthy();
   },
 };
 

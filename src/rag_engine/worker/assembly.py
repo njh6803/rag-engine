@@ -20,25 +20,32 @@ from typing import Final
 from zoneinfo import ZoneInfo
 
 import httpx
+from sqlalchemy.ext.asyncio import AsyncEngine
 
-from rag_engine.adapters.blob_store import LocalBlobStore
+from rag_engine.adapters.backup_folder import LocalBackupFolder
+from rag_engine.adapters.blob_store import LocalBlobSource, LocalBlobStore
 from rag_engine.adapters.chunking import chunker_for
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging
 from rag_engine.adapters.parsers.registry import ParserRegistry, discover_parser_specs
 from rag_engine.adapters.parsers.runner import SubprocessParseRunner
+from rag_engine.adapters.pg_tools import PgTools
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
+from rag_engine.adapters.postgres.migrate import head_revision
 from rag_engine.adapters.postgres.notifications import JobNotificationListener
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
+from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool
+from rag_engine.app.close_interrupted_backups import BackupClosingDeps
+from rag_engine.app.create_backup import CreateBackupDeps
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.retry_policy import RetryPolicy
-from rag_engine.domain.ports import EmbedderWrapper
+from rag_engine.domain.ports import EmbedderWrapper, ToolStderr
 from rag_engine.worker.processing import run_once
 from rag_engine.worker.schedule_loop import ScheduleDeps
 from rag_engine.worker.service import WorkerConfig, serve
@@ -85,6 +92,11 @@ async def run_worker(settings: Settings) -> int:
                 deps.unit_of_work,
                 CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone)),
                 deps.now,
+                BackupClosingDeps(
+                    LocalBackupFolder(settings.backup_dir),
+                    worker_id(),
+                    float(settings.job_lease_seconds),
+                ),
             )
             await serve(
                 deps,
@@ -94,6 +106,22 @@ async def run_worker(settings: Settings) -> int:
                 schedules=schedules,
             )
     return 0
+
+
+def _backup_deps(settings: Settings, engine: AsyncEngine) -> CreateBackupDeps:
+    """백업 작업을 만드는 데 쓰는 것. 도구가 표준 오류에 낸 글은 버린다(원칙 V). 머리 정보의 모양
+    번호는 이 서버의 마이그레이션 사슬의 끝이다. 작업자는 `migrate`가 끝난 데이터베이스에서 뜬다."""
+    return CreateBackupDeps(
+        unit_of_work=PostgresUnitOfWork(engine),
+        folder=LocalBackupFolder(settings.backup_dir),
+        tools=PgTools(settings.database_url, prefix=settings.pg_tools_prefix),
+        blobs=LocalBlobSource(settings.data_dir),
+        release=release_number(),
+        schema_revision=head_revision(),
+        tool_stderr=ToolStderr.DISCARD,
+        lease_seconds=float(settings.job_lease_seconds),
+        clock=lambda: datetime.now(UTC),
+    )
 
 
 @asynccontextmanager
@@ -141,6 +169,7 @@ async def _assembled(
         sync_record_retention_days=settings.sync_record_retention_days,
         search_timings=PostgresSearchTimingStore(engine),
         search_timing_retention_days=settings.search_timing_retention_days,
+        backup=_backup_deps(settings, engine),
     )
     try:
         yield deps

@@ -181,12 +181,28 @@ expect_output = ["UniqueViolation) duplicate key value violates unique constrain
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''            .on_conflict_do_nothing(
+old = '''                kind=kind.value,
+                source_id=source_id,
+                options=dict(options),
+                status=JobStatus.QUEUED.value,
+                run_after=now,
+                request_id=request_id,
+                created_at=now,
+            )
+            .on_conflict_do_nothing(
                 index_elements=[tables.jobs.c.source_id, tables.jobs.c.kind],
                 index_where=_SOURCE_JOB_ACTIVE,
             )
 '''
-new = ''
+new = '''                kind=kind.value,
+                source_id=source_id,
+                options=dict(options),
+                status=JobStatus.QUEUED.value,
+                run_after=now,
+                request_id=request_id,
+                created_at=now,
+            )
+'''
 
 [[mutation]]
 name = "시작 줄에 커넥터 설정을 싣는다"

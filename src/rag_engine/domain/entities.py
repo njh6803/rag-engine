@@ -45,6 +45,22 @@ class IndexVersionStatus(StrEnum):
     RETIRED = "retired"
 
 
+class ReindexReason(StrEnum):
+    """지식베이스를 다시 색인해야 하는 까닭(backup-upgrade 명세 "업그레이드와 재색인 알림").
+
+    선언 순서가 화면의 까닭 문장과 `migrate`의 한 줄이 잇는 차례다. `embedding_changed`와
+    `chunking_settings_changed`는 운영자가 바꾼 설정이고, 그 뒤 셋은 새 릴리스가 바꾼 것이다.
+    `no_current_version`은 아직 색인한 적이 없다는 뜻이다.
+    """
+
+    EMBEDDING_CHANGED = "embedding_changed"
+    CHUNKING_SETTINGS_CHANGED = "chunking_settings_changed"
+    CHUNKER_CHANGED = "chunker_changed"
+    TOKENIZER_CHANGED = "tokenizer_changed"
+    SCHEMA_CHANGED = "schema_changed"
+    NO_CURRENT_VERSION = "no_current_version"
+
+
 class DocumentStatus(StrEnum):
     """문서 행의 상태. `skipped`는 색인할 것이 없어 건너뛴 문서이고 실패가 아니다(`SkipReason`)."""
 
@@ -91,20 +107,27 @@ class IndexStateStatus(StrEnum):
 
 
 class JobKind(StrEnum):
-    """작업의 종류 다섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
-    `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)은 둘 다 가리키지 않는다.
-    색인 작업이 아닌 넷은 `NON_INDEX_JOB_KINDS`다."""
+    """작업의 종류 여섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+    `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)과 백업 작업(`backup`)은 둘 다
+    가리키지 않는다. 작업자가 색인 작업보다 먼저 꺼내는 다섯은 `NON_INDEX_JOB_KINDS`다."""
 
     INDEX_DOCUMENT = "index_document"
     SYNC_SOURCE = "sync_source"
     DELETE_SOURCE = "delete_source"
     RESTORE_SOURCE = "restore_source"
     CLEANUP = "cleanup"
+    BACKUP = "backup"
 
 
 # 작업자가 색인 작업보다 먼저 꺼내는 작업(명세 "작업 대기열").
 NON_INDEX_JOB_KINDS: Final = frozenset(
-    {JobKind.SYNC_SOURCE, JobKind.DELETE_SOURCE, JobKind.RESTORE_SOURCE, JobKind.CLEANUP}
+    {
+        JobKind.SYNC_SOURCE,
+        JobKind.DELETE_SOURCE,
+        JobKind.RESTORE_SOURCE,
+        JobKind.CLEANUP,
+        JobKind.BACKUP,
+    }
 )
 
 

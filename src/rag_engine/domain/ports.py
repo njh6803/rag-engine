@@ -2,8 +2,8 @@
 값").
 
 작업 단위 안에서 얻는 포트는 `Catalog`, `DocumentStore`, `VectorIndex`, `JobQueue`,
-`SyncRecordStore`, `OperatorStore` 여섯뿐이고 한 연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션
-밖에서 부른다.
+`SyncRecordStore`, `OperatorStore`, `BackupScheduleStore` 일곱뿐이고 한 연결의 한 트랜잭션을
+공유한다. 나머지는 트랜잭션 밖에서 부른다.
 서드파티 예외는 어댑터가 `domain`의 영구·일시 실패 예외(`rag_engine.domain.errors`)로 바꿔 올리고
 메시지는 옮기지 않는다.
 
@@ -16,14 +16,27 @@
 만든다(변환 인터페이스는 db-source로 넘어갔다. ADR 0021 "이번에 짓지 않는 것").
 """
 
-from collections.abc import Callable, Mapping, Sequence
+import threading
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
+from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
+from rag_engine.domain.backup_restore import BlobUsage, DatabaseState, RestoreTouched
+from rag_engine.domain.backup_schedules import BackupSchedule
+from rag_engine.domain.backups import (
+    BackupEntry,
+    BackupFailureDetail,
+    BackupFailureRecord,
+    BackupHeader,
+    BackupStem,
+    FailurePlacement,
+    MemberDigest,
+)
 from rag_engine.domain.connectors import (
     Connector,
     FolderListing,
@@ -650,6 +663,13 @@ class JobQueue(Protocol):
         본다. 원천을 지우거나 복구하는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
         ...
 
+    async def has_running_backup(self) -> bool:
+        """도는 상태(`running`)의 `backup` 작업이 있는지 본다. 작업 담당 기록의 기한이 지났어도
+        센다. 끊긴 백업은 닫힐 때까지 원본 지우기를 미루기 때문이다. 대기(`queued`) 중인 `backup`
+        작업은 아직 덤프를 뜨지 않았으므로 세지 않는다. 원본을 지우는 쪽이 지우기 직전에, 문서 행이
+        그 원본을 가리키지 않게 된 뒤의 새 조회로 부른다(명세 "원본 지우기 미루기")."""
+        ...
+
     async def find_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> Job | None:
         """그 원천에 `kinds` 가운데 한 종류의 작업이 대기(`queued`)나 실행 중(`running`)이면 그
         작업을 낸다. 없으면 `None`이다. 원천 응답의 `change`가 지우는 중인지 복구하는 중인지 볼
@@ -674,10 +694,82 @@ class JobQueue(Protocol):
         """이번 시도가 첫째 단계에서 올린 문서의 세대를 작업 행에 적는다."""
         ...
 
-    async def finish(self, job: Job, outcome: JobOutcome, now: datetime) -> None:
+    async def finish(
+        self,
+        job: Job,
+        outcome: JobOutcome,
+        now: datetime,
+        *,
+        options: Mapping[str, JsonValue] | None = None,
+    ) -> None:
         """작업을 끝낸 상태로 쓴다. 이 시도가 쓴 작업 행이 아니면(작업 담당 기록의 기한이 끝나 다른
         작업자가 가져갔다) 아무것도 쓰지 않고 `AttemptLostError`를 올린다. 부른 쪽이 끝난 줄 알고
-        지나가지 못하게 반환값이 아니라 예외로 알린다."""
+        지나가지 못하게 반환값이 아니라 예외로 알린다. `options`를 주면 같은 갱신에서 옵션 칸도
+        그 값으로 바꾼다(끊긴 백업을 닫는 쪽이 실패 기록을 쓰지 못했다는 표시를 적는다)."""
+        ...
+
+    async def claim_expired_backup(
+        self, worker_id: str, now: datetime, lease_seconds: float
+    ) -> Job | None:
+        """작업 담당 기록의 기한이 지난 도는 `backup` 작업 하나를 닫으려고 가져간다(명세 "한 번에
+        하나와 끊긴 백업"). 작업자가 기한이 지난 작업을 다시 꺼낼 때와 같은 조건을 건 갱신
+        하나(`SKIP LOCKED`)라서 두 쪽이 함께 봐도 한쪽만 가져간다. 먹으면 담당과 시도 횟수가 바뀌고
+        기한이 `lease_seconds` 뒤로 새로 잡힌다. 가져간 작업은 `finish`나 `update_options`로 닫는다.
+        없으면 `None`이다. 백업을 다시 만들라는 뜻이 아니다. 작업자의 `claim`은 이 작업을 꺼내지
+        않는다."""
+        ...
+
+    async def update_options(self, job: Job, options: Mapping[str, JsonValue]) -> bool:
+        """이 시도가 맡은 도는 작업 행의 옵션 칸을 바꾼다. 행이 아직 도는 상태이고 작업자 ID와 시도
+        횟수가 이 시도의 값 그대로일 때만 먹고, 먹지 않으면 `False`다. 작업을 닫지 않는다."""
+        ...
+
+    async def find_active_backup(self) -> Job | None:
+        """대기(`queued`) 중이거나 도는(`running`) `backup` 작업을 낸다. 한 번에 하나라 하나뿐이다.
+        없으면 `None`이다(명세 "한 번에 하나와 끊긴 백업")."""
+        ...
+
+    async def list_unrecorded_backup_failures(self, schedule_ids: Sequence[UUID]) -> list[Job]:
+        """실패 기록을 쓰지 못한 채 실패로 닫힌 `backup` 작업 가운데 그 예약들이 시킨 것을 낸다.
+        옵션 칸에 기록을 쓰지 못했다는 표시가 있고 예약의 ID가 `schedule_ids`에 드는 작업이다(명세
+        "백업 경고")."""
+        ...
+
+    async def start_backup_job(
+        self,
+        options: Mapping[str, JsonValue],
+        worker_id: str,
+        request_id: UUID,
+        now: datetime,
+        lease_seconds: float,
+    ) -> Job | None:
+        """`backup` 작업 행을 처음부터 도는 상태로 넣는다(관리 명령이 스스로 넣는 행이다). 대기
+        중이거나 도는 `backup` 작업이 이미 있으면 아무것도 넣지 않고 `None`을 낸다. 있는지 보는 일과
+        넣는 일이 한 문장(`INSERT … ON CONFLICT DO NOTHING`)이어야 하므로 조회와 변경을 나누지 않고
+        `Job`이나 `None`을 돌려준다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다)."""
+        ...
+
+    async def enqueue_backup(
+        self, options: Mapping[str, JsonValue], request_id: UUID, now: datetime
+    ) -> Job | None:
+        """대기 중(`queued`)인 `backup` 작업 행을 넣는다('지금 백업'이 넣는 행이고 작업자가 꺼내
+        만든다). 줄기는 적지 않는다(작업자가 꺼낸 뒤 적는다). 대기 중이거나 도는 `backup` 작업이
+        이미 있으면 아무것도 넣지 않고 `None`을 낸다. 있는지 보는 일과 넣는 일이 한 문장(`INSERT …
+        ON CONFLICT DO NOTHING`)이어야 하므로 조회와 변경을 나누지 않고 `Job`이나 `None`을
+        돌려준다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다). 넣으면 작업자를 깨운다."""
+        ...
+
+    async def claim_queued_backup(
+        self,
+        job: Job,
+        options: Mapping[str, JsonValue],
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+    ) -> Job | None:
+        """대기 중인 `backup` 작업을 조건을 건 갱신 하나로 맡아 도는 상태로 바꾸고 옵션 칸을
+        `options`로 바꾼다. 작업자가 꺼낼 때와 같은 조건이라 작업자와 관리 명령이 함께 집어도 한쪽만
+        맡는다. 맡지 못했으면(그사이 다른 쪽이 맡았다) `None`이다."""
         ...
 
     async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
@@ -1068,8 +1160,61 @@ class OperatorStore(Protocol):
     async def add_login_event(self, event: LoginEvent) -> None: ...
 
 
+class BackupScheduleStore(Protocol):
+    """백업 예약의 표(`backup_schedules`)."""
+
+    async def name_of(self, schedule_id: UUID) -> str | None:
+        """그 예약의 이름. 지워진 예약이면 `None`이다."""
+        ...
+
+    async def name_if_enabled(self, schedule_id: UUID) -> str | None:
+        """그 예약의 이름. 지워졌거나 꺼진 예약이면 `None`이다. 대기 중이던 예약의 작업을 맡은 쪽이
+        그 작업으로 백업을 만들지 정한다."""
+        ...
+
+    async def lock_enabled(self, schedule_id: UUID) -> BackupSchedule | None:
+        """그 예약 하나를 행 잠금(키를 건드리지 않는 잠금)을 걸어 읽는다. 지워졌거나 꺼진 예약이면
+        `None`이다. 보관 개수를 읽어 보관 정리를 하는 쪽이 그 예약이 아직 켜져 있는지 함께 보고,
+        정리를 마칠 때까지 트랜잭션을 쥔다. 그동안 예약을 끄거나 지우는 요청(`lock_by_name`, 삭제)과
+        같은 예약의 다른 정리는 이 트랜잭션이 끝나기를 기다린다."""
+        ...
+
+    async def lock_due(self, now: datetime) -> list[BackupSchedule]:
+        """켜져 있고 다음 실행 시각이 `now`와 같거나 지난 예약을 행 잠금(키를 건드리지 않는
+        잠금)을 걸어 낸다. 다음 실행 시각이 오래된 예약부터, 같으면 이름의 글자 코드 순서다. 다른
+        연결이 잡은 행은 기다리지 않고 건너뛴다. 예약을 끄거나 고치는 요청(`lock_by_name`)이 잡은
+        행이 그렇다."""
+        ...
+
+    async def set_next_run_at(self, schedule_id: UUID, next_run_at: datetime) -> bool:
+        """켜진 예약의 다음 실행 시각을 적는다. 꺼졌거나 지워진 예약에는 적지 않고 거짓이다."""
+        ...
+
+    async def list_all(self) -> list[BackupSchedule]:
+        """모든 예약을 이름의 차례(글자 코드 순서)로 낸다."""
+        ...
+
+    async def lock_by_name(self, name: str) -> BackupSchedule | None:
+        """그 이름의 예약을 행 잠금을 걸어 읽는다. 같은 예약을 고치는 요청들이 서로의 값을 읽은
+        값으로 되돌리지 않게 한다. 없으면 `None`이다."""
+        ...
+
+    async def add(self, schedule: BackupSchedule) -> None:
+        """예약을 넣는다. 같은 이름이 이미 있으면 `BackupScheduleNameTakenError`다."""
+        ...
+
+    async def update(self, schedule: BackupSchedule) -> None:
+        """그 ID의 예약의 일정, 보관 개수, 켜짐 여부, 다음 실행 시각, 고친 때를 바꾼다. 이름은
+        바꾸지 않는다."""
+        ...
+
+    async def delete(self, schedule_id: UUID) -> None:
+        """예약을 지운다. 그 예약이 만든 백업과 실패 기록은 백업 폴더에 있어 건드리지 않는다."""
+        ...
+
+
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 여섯 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 일곱 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -1089,6 +1234,9 @@ class Transaction(Protocol):
     @property
     def operators(self) -> OperatorStore: ...
 
+    @property
+    def backup_schedules(self) -> BackupScheduleStore: ...
+
 
 class UnitOfWork(Protocol):
     """트랜잭션의 경계. 블록을 예외 없이 나가면 커밋이고 예외로 나가면 롤백이다.
@@ -1098,3 +1246,238 @@ class UnitOfWork(Protocol):
     """
 
     def begin(self) -> AbstractAsyncContextManager[Transaction]: ...
+
+
+class ToolStderr(StrEnum):
+    """데이터베이스 도구가 표준 오류에 낸 글을 보낼 곳. 부르는 쪽이 고른다.
+
+    그 글에는 접속 주소와 문서의 내용이 들 수 있어 로그, 작업 기록, 실패 기록 어디에도 싣지
+    않는다. 명령으로 칠 때만 명령을 친 사람이 까닭을 봐야 하므로 터미널로 보낸다(backup-upgrade
+    명세 "오류 코드와 로그", "복원").
+    """
+
+    DISCARD = "discard"
+    TERMINAL = "terminal"
+
+
+class DatabaseTools(Protocol):
+    """데이터베이스를 뜨고 되돌리는 도구 셋(`pg_dump`, `pg_restore`, `psql`)을 다루는 포트.
+    프로세스를 띄우는 일은 어댑터만 안다(backup-upgrade 명세 "층과 의존성"). 부르는 동안 스레드가
+    막히므로 이벤트 루프 밖의 스레드에서 부른다. 도구가 실패하면 `DatabaseToolError`를 올린다."""
+
+    def dump(
+        self, *, stderr: ToolStderr = ToolStderr.DISCARD, cancel: threading.Event | None = None
+    ) -> Generator[bytes, None, None]:
+        """데이터베이스를 한 시점의 덤프(`pg_dump -Fc`)로 떠 그 바이트의 흐름으로 낸다. 흐름을
+        끝까지 읽은 뒤에 도구가 실패했으면 그때 올린다. 흐름을 닫으면 도구를 멈춘다. `cancel`이
+        서면 도구가 조각을 내지 않고 있어도 도구를 멈추고, 읽던 쪽은 도구의
+        실패(`DatabaseToolError`)를 받는다. 흐름은 읽는 스레드가 쥐고 있어 다른 스레드가 닫지
+        못하므로, 읽다가 막힌 쪽을 깨우려고 이 알림을 따로 받는다."""
+        ...
+
+    def verify(self, dump: Iterable[bytes], *, stderr: ToolStderr = ToolStderr.DISCARD) -> None:
+        """덤프를 끝까지 풀어 본다(`pg_restore -f /dev/null`). 데이터베이스를 건드리지 않는다. 끝이
+        잘린 덤프를 잡으면 `DatabaseToolError`를 올린다."""
+        ...
+
+    def restore(
+        self,
+        dump: Iterable[bytes],
+        *,
+        after_dump_sql: str | None = None,
+        stderr: ToolStderr = ToolStderr.DISCARD,
+    ) -> bytes:
+        """덤프로 데이터베이스를 한 트랜잭션으로 되돌린다. `public` 스키마를 지우고 덤프를 넣은 뒤
+        `after_dump_sql`이 있으면 같은 트랜잭션에서 넣는다. 도구가 실패하면 데이터베이스는 되돌리기
+        전 그대로이고 `DatabaseToolError`를 올린다. `dump`를 내는 쪽이 올린 예외는 그대로 올라오며,
+        그때도 데이터베이스는 그대로다. 덤프의 SQL이 `search_path`를 비워 두므로 `after_dump_sql`의
+        표 이름에는 `public.`을 붙인다. 성공하면 `psql`이 표준 출력에 낸 바이트를 낸다. 덤프의
+        SQL이 내는 몇 줄과 `after_dump_sql`이 내는 글이 든다(`RestoreTouch`가 거기서 손댄 것을
+        읽는다). 표준 오류와 달리 접속 주소를 싣지 않는다."""
+        ...
+
+
+class BackupWriter(Protocol):
+    """만드는 중인 백업 파일(`<줄기>.backup.partial`) 하나에 멤버를 쓰는 포트. 압축하지 않는 zip이고
+    4GiB를 넘는 크기도 쓴다("백업 파일"). 멤버마다 쓰면서 센 sha256과 바이트 수를 낸다. 쓰지 못하면
+    `BackupFolderError`(남은 자리가 없으면 `BackupFolderFullError`)를 올린다. 멤버로 흘려 넣는 쪽이
+    올린 예외는 그대로 올라온다. 부르는 동안 스레드가 막힌다."""
+
+    def write_small(self, name: str, data: bytes) -> MemberDigest:
+        """크기를 아는 멤버를 한 번에 쓴다. 머리 정보처럼 파일의 앞머리만 읽어 얻어야 하는 첫 멤버에
+        쓴다. 멤버의 머리에 크기가 적힌다."""
+        ...
+
+    def write_stream(self, name: str, chunks: Iterable[bytes]) -> MemberDigest:
+        """크기를 모르는 흐름을 멤버로 흘려 넣는다."""
+        ...
+
+    def finish(self) -> None:
+        """zip의 목차를 쓰고 파일을 닫아 디스크에 내려쓴다."""
+        ...
+
+    def abort(self) -> None:
+        """파일을 닫기만 한다(이어 지울 수 있게). 이미 닫았으면 아무것도 하지 않는다."""
+        ...
+
+
+class BlobSource(Protocol):
+    """백업이 복사할 원본을 읽는 포트. 파일 저장소의 `blobs/<문서 UUID>/<원본 UUID>`를 훑는다.
+    부르는 동안 스레드가 막히므로 이벤트 루프 밖의 스레드에서 부른다."""
+
+    def keys(self) -> list[str]:
+        """지금 파일 저장소에 있는 원본의 키를 차례대로 낸다."""
+        ...
+
+    def read_chunks(self, key: str) -> Iterator[bytes]:
+        """원본 하나를 조각으로 읽는다. 열 때 이미 없으면 `BlobVanishedError`, 읽지 못하면
+        `BlobCopyError`를 올린다."""
+        ...
+
+
+class BackupFolder(Protocol):
+    """백업 폴더(`RAG_BACKUP_DIR`)를 다루는 포트(backup-upgrade 명세 "층과 의존성"). 폴더에는 세
+    꼴의 파일만 둔다(`domain/backups.py`). 부르는 동안 스레드가 막히므로 이벤트 루프 밖의
+    스레드에서 부른다. 파일을 읽거나 쓰거나 지우지 못하면 `BackupFolderError`를 올린다."""
+
+    def create_partial(self, stem: BackupStem) -> BackupWriter:
+        """그 줄기의 `.partial`을 주인만 읽고 쓰는 모드로 새로 만들어 연다. 이미 있으면
+        `BackupFolderError`다."""
+        ...
+
+    def complete(self, stem: BackupStem) -> None:
+        """`.partial`의 이름을 `.backup`으로 바꾼다. 다 만들었다는 표시다. `.partial`이 이미
+        없거나 같은 이름의 `.backup`이 이미 있으면 `BackupFolderError`다(먼저 끝난 백업을
+        덮어쓰지 않는다)."""
+        ...
+
+    def free_bytes(self) -> int:
+        """백업 폴더가 든 디스크의 남은 바이트 수."""
+        ...
+
+    def scan(self) -> list[BackupEntry]:
+        """세 꼴의 보통 파일을 줄기와 꼴과 크기와 함께 낸다. 세 꼴이 아닌 파일과 하위 폴더와 링크는
+        내지 않는다."""
+        ...
+
+    def stem_taken(self, stem: BackupStem) -> bool:
+        """그 줄기의 세 꼴 가운데 어느 이름이든 무엇인가가 이미 차지했는지 본다."""
+        ...
+
+    def delete_partial(self, stem: BackupStem) -> bool:
+        """그 줄기의 `.partial`을 지운다. 지웠으면 참이고 이미 없으면 거짓이다. 보통 파일이 아니거나
+        지우지 못하면 `BackupFolderError`다."""
+        ...
+
+    def read_header(self, stem: BackupStem) -> BackupHeader | None:
+        """그 줄기의 다 된 백업의 머리 정보. 파일의 앞머리만 읽는다. 다 된 백업이 없으면 `None`이고,
+        머리 정보를 읽을 수 없으면 `BackupHeaderError`다."""
+        ...
+
+    def read_failure_code(self, stem: BackupStem) -> str | None:
+        """그 줄기의 실패 기록의 실패 코드. 기록이 없으면 `None`이다. 있는데 읽을 수 없으면
+        `internal_error`다."""
+        ...
+
+    def read_failure(self, stem: BackupStem) -> BackupFailureDetail | None:
+        """그 줄기의 실패 기록에서 실패 코드와 자리가 모자랐을 때의 두 수를 읽는다. 기록이 없으면
+        `None`이다. 있는데 읽을 수 없으면 코드가 `internal_error`다."""
+        ...
+
+    def put_failure(self, stem: BackupStem, record: BackupFailureRecord) -> FailurePlacement:
+        """실패 기록을 이미 있으면 실패하는 꼴로 놓는다. 자기 기록을 놓았는지, 아니면 이미 있던
+        기록의 실패 코드가 무엇인지를 낸다. 놓지 못하면 `BackupFolderError`다."""
+        ...
+
+    def open_archive(self, stem: BackupStem) -> "BackupArchive":
+        """그 줄기의 다 된 백업을 zip으로 연다(복원). 보통 파일이 아니거나 없으면
+        `BackupNotFoundError`, zip으로 열 수 없으면 `BackupArchiveError`다."""
+        ...
+
+    def delete_finished(self, stem: BackupStem) -> bool:
+        """그 줄기의 다 된 백업과 실패 기록을 지운다. 둘이 함께 있으면 둘 다 지운다. 하나라도
+        지웠으면 참이고 지울 것이 없으면 거짓이다. 보통 파일만 지우고 링크와 폴더는 지우지 않는다.
+        만드는 중인 파일은 지우지 않는다. 지우지 못하면 `BackupFolderError`다."""
+        ...
+
+
+class BackupArchive(Protocol):
+    """다 된 백업 파일 하나를 읽는 포트(복원). 멤버의 이름과 내용만 안다. 라이브러리의 "모두 풀기"를
+    내지 않는다. 부르는 쪽이 이름을 꼴과 대 본 뒤 멤버를 하나씩 읽는다("복원"의 확인 2). 부르는 동안
+    스레드가 막히므로 이벤트 루프 밖의 스레드에서 부른다. 읽다가 깨진 것을 알면(끝이 잘렸거나
+    zip이 적은 확인값이 맞지 않는다) `BackupArchiveError`를 올린다."""
+
+    def member_names(self) -> list[str]:
+        """목차의 멤버 이름을 적힌 차례대로 낸다. 같은 이름이 두 번 있으면 두 번 낸다."""
+        ...
+
+    def read_small(self, name: str, limit: int) -> bytes:
+        """작은 멤버를 통째로 읽는다. 크기가 `limit` 바이트를 넘으면 읽지 않고
+        `BackupArchiveError`다."""
+        ...
+
+    def chunks(self, name: str) -> Iterator[bytes]:
+        """멤버를 조각으로 읽는다. 큰 멤버를 통째로 메모리에 올리지 않는다."""
+        ...
+
+    def close(self) -> None: ...
+
+
+class BlobRestoreTarget(Protocol):
+    """복원이 원본을 비우고 채우는 파일 저장소(`data` 볼륨)의 포트. 부르는 동안 스레드가 막히므로
+    이벤트 루프 밖의 스레드에서 부른다. 못 하면 `BlobCopyError`를 올린다(메시지에 경로를 싣지
+    않는다)."""
+
+    def check_writable(self) -> None:
+        """파일 저장소에 쓸 수 있는지 본다(확인 7)."""
+        ...
+
+    def usage(self) -> BlobUsage:
+        """지금 원본의 수와 쓰는 바이트 수, 그 디스크의 남은 바이트 수."""
+        ...
+
+    def clear(self) -> None:
+        """원본을 모두 지운다. 덧씌우지 않는다("복원")."""
+        ...
+
+    def write(self, key: str, chunks: Iterable[bytes], *, sha256: str, size: int) -> None:
+        """원본 하나를 쓴다. 키가 `blobs/<UUID>/<UUID>` 꼴이 아니면 쓰지 않는다. 쓴 바이트의
+        sha256과 수가 받은 값과 다르면 파일을 남기지 않고 올린다."""
+        ...
+
+
+class RestoreProbe(Protocol):
+    """복원 명령이 덮어쓸 데이터베이스를 읽는 포트. 이 서버의 모양과 다른 데이터베이스(표가 없는
+    빈 새 서버, 더 새 모양)에서도 부르므로 제품의 표를 읽지 않는 읽기가 먼저다. 데이터베이스에 닿지
+    못하면 `ConnectionError`가 아니라 어댑터가 옮긴 `DatabaseUnreachableError`다."""
+
+    async def read_state(self, head_revision: str) -> DatabaseState:
+        """데이터베이스의 이름과 모양 번호를 읽고, 모양 번호가 `head_revision`과 같을 때만 문서의
+        수를 센다."""
+        ...
+
+    async def other_connections(self) -> int:
+        """그 데이터베이스에 이 읽기 자신 말고 붙어 있는 접속의 수(확인 8). 이름으로 가르지 않고
+        수로만 본다."""
+        ...
+
+
+class RestoreTouch(Protocol):
+    """복원이 덤프를 넣은 같은 트랜잭션에서 하는 손대기(명세 "복원이 데이터에 손대는 것")의 SQL과,
+    그 SQL이 낸 글에서 손댄 이름을 읽는 일을 맡는다. SQL은 덤프의 모양(백업한 릴리스의 표와 칸)에
+    대고 돈다."""
+
+    def sql(self, backup_job_id: UUID) -> str:
+        """손대기의 SQL. 덤프를 `pg_restore`로 푼 SQL 뒤에 넣는다. `backup_job_id`는 이 백업을 만든
+        작업이다."""
+        ...
+
+    def read(self, output: bytes) -> RestoreTouched:
+        """`DatabaseTools.restore`가 낸 `psql`의 표준 출력에서 손댄 이름을 읽는다. 읽을 수 없으면
+        `ValueError`다."""
+        ...
+
+
+# 백업 폴더가 든 디스크의 남은 바이트 수를 읽는 함수. 운영에서는 운영체제에 묻는 함수이고(어댑터),
+# 시험은 정한 값을 내는 함수를 넣어 디스크를 채우지 않고 자리가 모자란 백업을 만든다.
+FreeSpaceReader = Callable[[Path], int]

@@ -38,6 +38,15 @@ def head_revision() -> str:
     return head
 
 
+def revision_chain() -> list[str]:
+    """이 체크아웃이 아는 alembic 판의 번호를 오래된 것부터 머리까지 차례로 낸다. 복원이 백업의
+    모양 번호가 이 서버의 사슬에 있는지 가릴 때 쓴다. 데이터베이스에는 닿지 않는다."""
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
+    script = ScriptDirectory.from_config(config)
+    return [revision.revision for revision in reversed(list(script.walk_revisions()))]
+
+
 def upgrade_to_head(database_url: str) -> None:
     try:
         asyncio.get_running_loop()

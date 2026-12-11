@@ -50,7 +50,7 @@ expect_output = ["tests/app/test_cleanup.py::test_보관_기간이_지난_지운
 [[mutation.edit]]
 file = "src/rag_engine/app/cleanup.py"
 old = '''        paths = _blob_paths(documents)
-    await _remove_blobs(deps.blob_store, paths)
+    await _remove_blobs_unless_backing_up(deps, paths)
     return len(documents)'''
 new = '''    return len(documents)'''
 
@@ -62,7 +62,7 @@ expect_output = ["tests/app/test_cleanup.py::test_보관_기간이_지난_지운
 
 [[mutation.edit]]
 file = "src/rag_engine/app/cleanup.py"
-old = '''    await _remove_blobs(deps.blob_store, paths)
+old = '''    await _remove_blobs_unless_backing_up(deps, paths)
     return _Batch.DONE if last else _Batch.MORE'''
 new = '''    return _Batch.DONE if last else _Batch.MORE'''
 
@@ -76,10 +76,10 @@ expect_output = ["tests/app/test_cleanup.py::test_작업_담당_기록을_잃은
 file = "src/rag_engine/app/cleanup.py"
 old = '''        await hold_attempt(transaction, job)
         paths = _blob_paths(documents)
-    await _remove_blobs(deps.blob_store, paths)
+    await _remove_blobs_unless_backing_up(deps, paths)
     return len(documents)'''
 new = '''        paths = _blob_paths(documents)
-    await _remove_blobs(deps.blob_store, paths)
+    await _remove_blobs_unless_backing_up(deps, paths)
     return len(documents)'''
 
 [[mutation]]
@@ -124,8 +124,8 @@ expect_output = ["tests/app/test_cleanup.py::test_하루_넘게_묵은_주인_�
 
 [[mutation.edit]]
 file = "src/rag_engine/app/cleanup.py"
-old = '''        if path not in referenced and await _remove_blob(deps.blob_store, path):'''
-new = '''        if await _remove_blob(deps.blob_store, path):'''
+old = '''    orphans = [path for path in written if path not in referenced]'''
+new = '''    orphans = list(written)'''
 
 [[mutation]]
 name = "원본 열거가 원본 폴더 밖의 파일도 낸다"
@@ -135,8 +135,12 @@ expect_output = ["tests/adapters/test_blob_store.py::test_쓴_지_기준_시각�
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/blob_store.py"
-old = '''blob_root.glob("*/*")'''
-new = '''self._root.glob("*/*")'''
+old = '''sorted(blob_root.glob("*/*")):
+            try:
+                if ('''
+new = '''sorted(self._root.glob("*/*")):
+            try:
+                if ('''
 
 [[mutation]]
 name = "원천마다 가장 최근 동기화 기록도 지운다"
@@ -272,5 +276,11 @@ expect_output = ["tests/adapters/test_blob_store.py::test_원본_폴더_자체�
 file = "src/rag_engine/adapters/blob_store.py"
 old = '''        if blob_root.is_symlink():
             return []
-'''
-new = ''''''
+        found: list[str] = []
+        for path in sorted(blob_root.glob("*/*")):
+            try:
+                if ('''
+new = '''        found: list[str] = []
+        for path in sorted(blob_root.glob("*/*")):
+            try:
+                if ('''

@@ -37,6 +37,7 @@ import {
   ADMIN_URL,
   DATABASE_NAME,
   DEFAULT_TEST_DATABASE_URL,
+  databaseAddresses,
   EMBEDDING_DELAY_ENV,
   EMBEDDING_DELAY_SECONDS,
   EMBEDDING_PORT,
@@ -146,12 +147,15 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
     const dataDir = join(work, "data");
     mkdirSync(dataDir);
+    // 서버와 작업자가 뜰 때 쓸 수 있는 폴더인지 보므로 백업 폴더를 미리 만든다.
+    const backupDir = join(work, "backups");
+    mkdirSync(backupDir);
     // 서버 폴더 원천의 부모 폴더. 그 아래 빈 하위 폴더 둘(`manuals` 는 원천 장면, `acceptance-manuals` 는 수락 장면이 쓴다)이 있어
     // 동기화가 읽을 폴더가 된다. 안이 비어 임베딩 서버가 필요 없다(두 이름은 env.ts).
     const sourcesDir = join(work, "sources");
     mkdirSync(join(sourcesDir, ADMIN_SOURCE_FOLDER), { recursive: true });
     mkdirSync(join(sourcesDir, ACCEPTANCE_SOURCE_FOLDER), { recursive: true });
-    const env = serverEnv(databaseUrls.e2e, dataDir, sourcesDir);
+    const env = serverEnv(databaseUrls.e2e, dataDir, backupDir, sourcesDir);
     runPython(
       ["-c", RUN_COMMAND, "migrate"],
       work,
@@ -180,7 +184,17 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       (await answers(`${SERVER_URL}/health`)) ? true : null,
     );
 
-    const worker = launch("worker", interpreter(), ["-c", RUN_COMMAND, "worker"], work, env);
+    // 작업자가 백업을 만들려면 `pg_dump` 가 있어야 한다. 이 기계에는 PostgreSQL 의 도구가 없을 수 있어서, 도구를 테스트
+    // 데이터베이스 컨테이너 안에서 띄우는 시험 도우미를 앞머리로 준다(`RAG_PG_TOOLS_PREFIX`, 값은 낱말들의 JSON 목록). 서버와
+    // 관리 명령에는 주지 않는다. 백업을 만드는 쪽은 작업자뿐이다.
+    const workerEnv: NodeJS.ProcessEnv = {
+      ...env,
+      RAG_PG_TOOLS_PREFIX: JSON.stringify([
+        interpreter(),
+        join(REPO, "tests", "support", "pg_container_tools.py"),
+      ]),
+    };
+    const worker = launch("worker", interpreter(), ["-c", RUN_COMMAND, "worker"], work, workerEnv);
     launched.push(worker);
     await until(worker, "rag-engine worker 가 서지 않았다", () =>
       worker.output().includes("worker_started") ? true : null,
@@ -212,20 +226,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   }
 }
 
-/** 관리자(데이터베이스를 만들고 지우는) 접속 주소와 이 e2e 만의 데이터베이스 주소. */
-function databaseAddresses(): { readonly admin: string; readonly e2e: string } {
-  const admin = process.env[TEST_DATABASE_ENV] ?? DEFAULT_TEST_DATABASE_URL;
-  let url: URL;
-  try {
-    url = new URL(admin);
-  } catch {
-    // 주소에 비밀번호가 들 수 있어 값을 싣지 않는다.
-    throw new Error(`${TEST_DATABASE_ENV} 가 데이터베이스 주소가 아니다`);
-  }
-  url.pathname = `/${DATABASE_NAME}`;
-  return { admin, e2e: url.toString() };
-}
-
 function adminEnv(adminUrl: string): NodeJS.ProcessEnv {
   return {
     ...process.env,
@@ -236,7 +236,12 @@ function adminEnv(adminUrl: string): NodeJS.ProcessEnv {
 }
 
 /** 서버와 작업자와 관리 명령의 환경. 셸에 남은 `RAG_*` 가 이 e2e 를 바꾸지 못하게 지우고 필요한 값만 준다. */
-function serverEnv(databaseUrl: string, dataDir: string, sourcesDir: string): NodeJS.ProcessEnv {
+function serverEnv(
+  databaseUrl: string,
+  dataDir: string,
+  backupDir: string,
+  sourcesDir: string,
+): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of Object.keys(env)) {
     if (name.toUpperCase().startsWith("RAG_")) {
@@ -248,6 +253,7 @@ function serverEnv(databaseUrl: string, dataDir: string, sourcesDir: string): No
     PYTHONUTF8: "1",
     RAG_DATABASE_URL: databaseUrl,
     RAG_DATA_DIR: dataDir,
+    RAG_BACKUP_DIR: backupDir,
     RAG_SOURCES_DIR: sourcesDir,
     RAG_ALLOWED_HOSTS: "127.0.0.1",
     RAG_DEFAULT_EMBEDDING_URL: EMBEDDING_URL,

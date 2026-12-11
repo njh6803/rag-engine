@@ -1,8 +1,9 @@
 """경로마다 필요한 권한을 적은 표와 그것으로 검사하는 의존성(admin 명세 "권한 표").
 
 표의 열쇠는 오퍼레이션의 `operationId`다. 줄마다 쿠키 요청에 필요한 것과 토큰 요청으로 열리는지를
-적는다. 시스템 관리자는 모든 일과 계정 관리를, 관리자는 계정 관리만 빼고 모든 일을 한다. 권한의
-이름은 둘이다. `operate`는 계정 관리 밖의 모든 일이고 `manage_accounts`는 계정 관리다.
+적는다. 시스템 관리자는 모든 일과 계정 관리와 백업 다루기를, 관리자는 계정 관리와 백업 다루기만
+빼고 모든 일을 한다. 권한의 이름은 셋이다. `operate`는 계정 관리와 백업 다루기 밖의 모든 일이고
+`manage_accounts`는 계정 관리이며 `manage_backups`는 백업 다루기다(backup-upgrade 명세 "권한").
 
 검사는 경로를 찾은 뒤 라우터에 건 의존성(`check_permission`) 하나가 한다. 자격(토큰 요청과 쿠키
 요청의 짧은 JWT)은 그 앞에서 인증 미들웨어가 가려 두었다. `/mcp`는 하위 앱이라 표에 없다(판정 차례
@@ -28,8 +29,9 @@ FORBIDDEN_FOR_ACCOUNT = "이 계정으로는 할 수 없습니다"
 class CookieAccess(StrEnum):
     PUBLIC = "public"  # 로그인 없이 연다
     LOGGED_IN = "logged_in"  # 로그인만 하면 된다
-    OPERATE = "operate"  # 계정 관리 밖의 모든 일
+    OPERATE = "operate"  # 계정 관리와 백업 다루기 밖의 모든 일
     MANAGE_ACCOUNTS = "manage_accounts"  # 계정 관리(시스템 관리자만)
+    MANAGE_BACKUPS = "manage_backups"  # 백업 다루기(시스템 관리자만)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +46,7 @@ _OPERATE_BY_COOKIE_ONLY: Final = Permission(CookieAccess.OPERATE, token=False)
 _PUBLIC_ONLY_COOKIE: Final = Permission(CookieAccess.PUBLIC, token=False)
 _LOGGED_IN_COOKIE: Final = Permission(CookieAccess.LOGGED_IN, token=False)
 _MANAGE_ACCOUNTS_COOKIE: Final = Permission(CookieAccess.MANAGE_ACCOUNTS, token=False)
+_MANAGE_BACKUPS_COOKIE: Final = Permission(CookieAccess.MANAGE_BACKUPS, token=False)
 
 PERMISSIONS: Final[dict[str, Permission]] = {
     "get_health": Permission(CookieAccess.PUBLIC, token=True),
@@ -62,6 +65,20 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "set_account_active": _MANAGE_ACCOUNTS_COOKIE,
     "unlock_account": _MANAGE_ACCOUNTS_COOKIE,
     # 그 밖의 관리 API와 수집 API
+    # 백업 다루기(시스템 관리자만, 토큰은 403). 목록에 파일 이름과 디스크의 남은 자리가 들기 때문에
+    # 읽기 경로도 같다(backup-upgrade 명세 "권한"). 뒤에 백업 경로를 더하는 티켓도 이 권한으로 줄을
+    # 더한다.
+    "list_backups": _MANAGE_BACKUPS_COOKIE,
+    "create_backup": _MANAGE_BACKUPS_COOKIE,
+    "delete_backup": _MANAGE_BACKUPS_COOKIE,
+    "list_backup_schedules": _MANAGE_BACKUPS_COOKIE,
+    "create_backup_schedule": _MANAGE_BACKUPS_COOKIE,
+    "update_backup_schedule": _MANAGE_BACKUPS_COOKIE,
+    "enable_backup_schedule": _MANAGE_BACKUPS_COOKIE,
+    "disable_backup_schedule": _MANAGE_BACKUPS_COOKIE,
+    "delete_backup_schedule": _MANAGE_BACKUPS_COOKIE,
+    "preview_backup_schedule": _MANAGE_BACKUPS_COOKIE,
+    "get_backup_status": _MANAGE_BACKUPS_COOKIE,
     "list_tokens": _OPERATE_BY_ANY,
     "create_token": _OPERATE_BY_ANY,
     "delete_token": _OPERATE_BY_ANY,
@@ -113,7 +130,7 @@ PUBLIC_ENDPOINTS: Final = frozenset(
 
 
 def _allows_tier(access: CookieAccess, tier: OperatorTier) -> bool:
-    if access is CookieAccess.MANAGE_ACCOUNTS:
+    if access in (CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS):
         return tier is OperatorTier.SYSTEM_ADMIN
     return True
 

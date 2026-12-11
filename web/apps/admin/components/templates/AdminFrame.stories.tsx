@@ -48,6 +48,24 @@ export const Default: Story = {
   },
 };
 
+/** 시스템 관리자의 틀에 백업 경고가 있을 때(보드 cmp-nav, cmp-topbar). 옆 탐색과 위 막대 모두 백업 항목에 경고 세모가 붙는다. */
+export const WithBackupWarning: Story = {
+  args: {
+    nav: <AdminNav current="dashboard" showAccounts showBackups backupWarning />,
+    children: (
+      <>
+        <ScreenHeader title="대시보드" />
+        <p className="text-body text-text-muted">이 화면은 아직 비어 있습니다.</p>
+      </>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement).getByRole("navigation", { name: "관리자 페이지" });
+    await expect(within(nav).getByRole("link", { name: "백업, 확인 필요" })).toBeTruthy();
+    await expect(within(nav).getByRole("link", { name: "계정" })).toBeTruthy();
+  },
+};
+
 /** 계정을 읽는 동안. 틀만 서고 본문과 계정 자리는 비어 있다. */
 export const Loading: Story = {
   args: { account: undefined, children: undefined },

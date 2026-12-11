@@ -9,14 +9,15 @@
    보관함의 조각과 파싱 결과를 지우고, 원본 경로를 비우고 완전히 지운 시각을 적는다(그 행이 삭제
    기록으로 남는다). 원천과 함께 지워졌다는 표시가 있는 문서는 건드리지 않는다. 원천을 복구하면
    작업자가 복구하고, 원천을 지우면 둘째 단계가 함께 지운다. 원본 파일은 그 작업 단위를 커밋한
-   뒤에 지운다.
+   뒤에 지운다. 도는 백업 작업이 있으면 지우지 않는다(`blob_deferral`).
 2. 보관 기간이 지난 지운 원천을 지운다. 원천 행을 잠그고 그 원천의 문서(삭제 기록 행까지)를
    `BATCH_SIZE`건씩 지운 뒤, 마지막 묶음과 같은 작업 단위에서 그 원천의 작업, 동기화 기록, 원천
    행을 지운다. 이름은 그때부터 다시 쓸 수 있다. 복구하는 요청이 그사이 끼어들면 원천 행 잠금이
    차례를 정한다. 원천 삭제 작업이 멈춰 지워지지 않은 문서가 남았어도 같이 지우므로, 그 문서의
    색인 상태가 사라져 판이 전환될 수 있는 건설 중인 판마다 전환 검사를 부른다.
-3. 어느 문서 행도 가리키지 않고 쓴 지 24시간이 지난 원본 파일을 치운다. 데이터 폴더의 원본
-   폴더(`blobs/`) 아래만 훑는다. 서버 폴더(`RAG_SOURCES_DIR`)와 그 밖의 파일은 건드리지 않는다.
+3. 어느 문서 행도 가리키지 않고 쓴 지 24시간이 지난 원본 파일을 치운다. 도는 백업 작업이 있으면
+   치우지 않는다(`blob_deferral`). 데이터 폴더의 원본 폴더(`blobs/`) 아래만 훑는다. 서버
+   폴더(`RAG_SOURCES_DIR`)와 그 밖의 파일은 건드리지 않는다.
 4. 끝난 지 `RAG_SYNC_RECORD_RETENTION_DAYS`가 지난 동기화 기록을 지운다. 끝나지 않은 기록과
    원천마다 가장 최근 기록 하나는 남긴다.
 5. 재시도를 다 쓰고 멈춘 원천 삭제 작업과 원천 복구 작업을 다시 넣는다. 지운 원천은 지워지지
@@ -38,6 +39,7 @@ from enum import Enum, auto
 from typing import Final
 from uuid import UUID
 
+from rag_engine.app.blob_deferral import backup_is_running
 from rag_engine.app.delete_document import check_building_versions
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.domain.entities import Document, Job, JobKind, JobStatus, KnowledgeBase
@@ -139,7 +141,7 @@ async def _purge_document_batch(deps: CleanupDeps, job: Job, cutoff: datetime) -
             await transaction.documents.purge(document, deps.now())
         await hold_attempt(transaction, job)
         paths = _blob_paths(documents)
-    await _remove_blobs(deps.blob_store, paths)
+    await _remove_blobs_unless_backing_up(deps, paths)
     return len(documents)
 
 
@@ -208,7 +210,7 @@ async def _purge_source_batch(
             await transaction.catalog.delete_source(source_id)
         await hold_attempt(transaction, job)
         paths = _blob_paths(documents)
-    await _remove_blobs(deps.blob_store, paths)
+    await _remove_blobs_unless_backing_up(deps, paths)
     return _Batch.DONE if last else _Batch.MORE
 
 
@@ -221,9 +223,13 @@ async def _sweep_orphan_blobs(deps: CleanupDeps) -> int:
         return 0
     async with deps.unit_of_work.begin() as transaction:
         referenced = await transaction.documents.referenced_blob_paths(written)
+    orphans = [path for path in written if path not in referenced]
+    # 어느 문서도 가리키지 않는다고 확인한 조회 뒤의 새 조회로 도는 백업 작업을 본다.
+    if not orphans or await backup_is_running(deps.unit_of_work):
+        return 0
     removed = 0
-    for path in written:
-        if path not in referenced and await _remove_blob(deps.blob_store, path):
+    for path in orphans:
+        if await _remove_blob(deps.blob_store, path):
             removed += 1
     return removed
 
@@ -343,9 +349,16 @@ def _blob_paths(documents: Sequence[Document]) -> list[str]:
     return [document.blob_path for document in documents if document.blob_path is not None]
 
 
-async def _remove_blobs(blob_store: BlobStore, paths: Sequence[str]) -> None:
+async def _remove_blobs_unless_backing_up(deps: CleanupDeps, paths: Sequence[str]) -> None:
+    """작업 단위를 커밋한 뒤, 문서 행이 가리키지 않게 된 원본을 지운다. 도는 백업 작업이 있으면
+    지우지 않고 넘어간다. 넘어간 원본은 다시 지우려 하지 않고, 셋째 단계가 쓴 지 24시간이 지난
+    주인 없는 원본으로 치운다. 도는 백업 작업이 있는지 읽지 못하면 그 오류를 올린다. 일시 실패면
+    시도가 남은 동안 정리 작업이 다시 예약되고, 그 밖의 오류나 시도를 다 쓴 경우는 작업이 실패로
+    닫힌다. 어느 쪽이든 이미 문서 행이 비운 경로의 원본은 다음 정리 작업의 셋째 단계가 치운다."""
+    if not paths or await backup_is_running(deps.unit_of_work):
+        return
     for path in paths:
-        await _remove_blob(blob_store, path)
+        await _remove_blob(deps.blob_store, path)
 
 
 async def _remove_blob(blob_store: BlobStore, path: str) -> bool:

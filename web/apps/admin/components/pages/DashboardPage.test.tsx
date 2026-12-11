@@ -5,7 +5,14 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { aDashboard, aKnowledgeBase, anEmptyDashboard } from "../../testing/dashboard";
+import type { BackupWarning } from "../../api/dashboard";
+import {
+  aBackupStatus,
+  aBackupWarning,
+  aDashboard,
+  aKnowledgeBase,
+  anEmptyDashboard,
+} from "../../testing/dashboard";
 import { serveDashboard } from "../../testing/dashboardServer";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
@@ -242,6 +249,7 @@ describe("색인 칸", () => {
         aKnowledgeBase({
           building: {
             index_version_id: "0190f2c1-0000-7000-8000-0000000000d4",
+            number: 4,
             total: 1284,
             pending: 1000,
             indexed: 280,
@@ -272,6 +280,423 @@ describe("색인 칸", () => {
     expect(within(index).getByText("현재 색인 버전").nextElementSibling?.textContent).toBe(
       "아직 없음",
     );
+  });
+});
+
+const BUILDING = {
+  index_version_id: "0190f2c1-0000-7000-8000-0000000000d4",
+  number: 4,
+  total: 18902,
+  pending: 6492,
+  indexed: 12400,
+  failed: 10,
+};
+
+const NEEDS_REINDEX = aKnowledgeBase({
+  reindex_needed: true,
+  reindex_reasons: ["chunker_changed", "tokenizer_changed"],
+});
+
+function attention(): HTMLElement {
+  return screen.getByRole("region", { name: "확인 필요" });
+}
+
+describe("확인 필요 상자", () => {
+  test("다시 색인할 까닭이 없으면 상자가 없다", async () => {
+    signedIn();
+    serveDashboard();
+
+    renderPage(<DashboardPage />);
+
+    await screen.findByRole("region", { name: "색인" });
+    expect(screen.queryByRole("region", { name: "확인 필요" })).toBeNull();
+  });
+
+  test("다시 색인할 지식베이스는 까닭과 범위와 검색 문장이 든 줄 하나로 선다", async () => {
+    signedIn();
+    serveDashboard({ knowledgeBases: [NEEDS_REINDEX, aKnowledgeBase({ name: "legal" })] });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("1건")).toBeTruthy();
+    expect(box.getByText("default 지식베이스를 다시 색인해야 합니다")).toBeTruthy();
+    expect(
+      box.getByText(
+        "새 릴리스가 조각 나누기를 바꿨습니다. 새 릴리스가 낱말 분석기를 바꿨습니다. " +
+          "문서를 처음부터 다시 색인합니다. 문서가 많으면 오래 걸립니다. " +
+          "재색인하는 동안 검색은 지금의 색인 버전 3으로 답합니다.",
+      ),
+    ).toBeTruthy();
+    expect(box.getByRole("button", { name: "재색인 시작" })).toBeTruthy();
+    expect(box.getByText("경고:")).toBeTruthy();
+  });
+
+  test("낱말 분석기만 바뀌었으면 키워드 토큰만 다시 만든다고 쓴다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [
+        aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["tokenizer_changed"] }),
+      ],
+    });
+
+    renderPage(<DashboardPage />);
+
+    await screen.findByRole("region", { name: "확인 필요" });
+    expect(attention().textContent).toContain("조각의 키워드 토큰만 다시 만듭니다.");
+  });
+
+  test("현재 색인 버전이 없으면 검색 문장이 없다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [
+        aKnowledgeBase({
+          current_index_version: null,
+          reindex_needed: true,
+          reindex_reasons: ["no_current_version"],
+        }),
+      ],
+    });
+
+    renderPage(<DashboardPage />);
+
+    await screen.findByRole("region", { name: "확인 필요" });
+    expect(attention().textContent).toContain("아직 색인 버전이 없습니다.");
+    expect(attention().textContent).not.toContain("재색인하는 동안 검색은");
+  });
+
+  test("지식베이스마다 줄이 서고 건수를 센다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [
+        NEEDS_REINDEX,
+        aKnowledgeBase({
+          name: "legal",
+          reindex_needed: true,
+          reindex_reasons: ["schema_changed"],
+        }),
+      ],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("2건")).toBeTruthy();
+    expect(box.getAllByRole("listitem")).toHaveLength(2);
+    expect(box.getAllByRole("button", { name: "재색인 시작" })).toHaveLength(2);
+  });
+
+  test("문서가 하나도 없는 첫 설치에서도 서고 숫자 카드는 그대로 없다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: anEmptyDashboard(), knowledgeBases: [NEEDS_REINDEX] });
+
+    renderPage(<DashboardPage />);
+
+    await screen.findByRole("region", { name: "확인 필요" });
+    expect(screen.getByText("아직 문서가 없습니다. 파일을 올리거나 원천을 만드세요.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "숫자" })).toBeNull();
+  });
+
+  test("재색인 시작을 누르면 요청하는 동안 단추가 막히고 성공하면 진행 줄로 바뀐다", async () => {
+    signedIn();
+    let started = false;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    serveDashboard();
+    network.use(
+      http.get(api("/admin/knowledge-bases"), () =>
+        HttpResponse.json({
+          knowledge_bases: [
+            started ? aKnowledgeBase({ building: BUILDING, reindex_needed: true }) : NEEDS_REINDEX,
+          ],
+        }),
+      ),
+      http.post(api("/admin/knowledge-bases/default/reindex"), async () => {
+        await held;
+        started = true;
+        return HttpResponse.json(
+          { index_version_id: BUILDING.index_version_id, jobs_enqueued: 18902 },
+          { status: 202 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(<DashboardPage />);
+    await user.click(await screen.findByRole("button", { name: "재색인 시작" }));
+
+    const pending = within(attention()).getByRole("button", { name: "재색인 시작" });
+    expect(pending.hasAttribute("disabled")).toBe(true);
+    release();
+
+    expect(await screen.findByText("default 지식베이스를 다시 색인하는 중입니다")).toBeTruthy();
+    expect(within(attention()).queryByRole("button", { name: "재색인 시작" })).toBeNull();
+  });
+
+  test("이미 재색인이 돌고 있어 거절되면 까닭을 알리고 단추를 되살린다", async () => {
+    signedIn();
+    serveDashboard({ knowledgeBases: [NEEDS_REINDEX] });
+    network.use(
+      http.post(api("/admin/knowledge-bases/default/reindex"), () =>
+        HttpResponse.json(problem("reindex_in_progress", "재색인 중", 409), { status: 409 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderPage(<DashboardPage />);
+    await user.click(await screen.findByRole("button", { name: "재색인 시작" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("재색인을 시작하지 못했습니다");
+    expect(alert.textContent).toContain("재색인이 아직 끝나지 않았습니다. 끝난 뒤에 다시 하세요.");
+    expect(
+      within(attention()).getByRole("button", { name: "재색인 시작" }).hasAttribute("disabled"),
+    ).toBe(false);
+  });
+
+  test("재색인이 도는 지식베이스는 진행 줄과 수와 안내를 보이고 단추는 없다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [aKnowledgeBase({ building: BUILDING, reindex_needed: true })],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("default 지식베이스를 다시 색인하는 중입니다")).toBeTruthy();
+    expect(box.getByRole("progressbar", { name: "재색인 진행" })).toBeTruthy();
+    expect(box.getByText("12,410 / 18,902 문서")).toBeTruthy();
+    expect(
+      box.getByText(
+        "색인 버전 4를 만듭니다. 그동안 검색은 색인 버전 3으로 답합니다. 끝나면 이 표시가 사라집니다.",
+      ),
+    ).toBeTruthy();
+    expect(box.queryByRole("button", { name: "재색인 시작" })).toBeNull();
+    expect(box.queryByText("경고:")).toBeNull();
+  });
+
+  test("거절된 뒤 다음 읽기에서 재색인이 돌고 있으면 옛 실패 알림은 걷힌다", async () => {
+    signedIn();
+    let running = false;
+    serveDashboard();
+    network.use(
+      http.get(api("/admin/knowledge-bases"), () =>
+        HttpResponse.json({
+          knowledge_bases: [
+            running ? aKnowledgeBase({ building: BUILDING, reindex_needed: true }) : NEEDS_REINDEX,
+          ],
+        }),
+      ),
+      http.post(api("/admin/knowledge-bases/default/reindex"), () => {
+        // 다른 곳에서 먼저 시작한 재색인이 있어 거절되고, 그 뒤 읽기에는 진행 줄이 선다.
+        running = true;
+        return HttpResponse.json(problem("reindex_in_progress", "재색인 중", 409), {
+          status: 409,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(<DashboardPage />);
+    await user.click(await screen.findByRole("button", { name: "재색인 시작" }));
+    await screen.findByRole("alert");
+
+    // 머리의 "새로 고침" 은 30초 주기 읽기와 같은 읽기를 바로 돌린다.
+    await user.click(screen.getByRole("button", { name: "새로 고침" }));
+
+    expect(await screen.findByText("default 지식베이스를 다시 색인하는 중입니다")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // 그 재색인이 끝나 다시 경고 줄로 서도, 누르지 않은 옛 실패 알림은 되살아나지 않는다.
+    running = false;
+    await user.click(screen.getByRole("button", { name: "새로 고침" }));
+
+    expect(await screen.findByRole("button", { name: "재색인 시작" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("관리자 단계 계정도 같은 줄과 같은 단추를 본다", async () => {
+    signedIn({ tier: "admin" });
+    serveDashboard({ knowledgeBases: [NEEDS_REINDEX] });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("default 지식베이스를 다시 색인해야 합니다")).toBeTruthy();
+    expect(box.getByRole("button", { name: "재색인 시작" }).hasAttribute("disabled")).toBe(false);
+  });
+
+  test("시스템 관리자 계정도 같은 줄과 같은 단추를 본다", async () => {
+    signedIn({ tier: "system_admin" });
+    serveDashboard({ knowledgeBases: [NEEDS_REINDEX] });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("default 지식베이스를 다시 색인해야 합니다")).toBeTruthy();
+    expect(box.getByRole("button", { name: "재색인 시작" }).hasAttribute("disabled")).toBe(false);
+  });
+
+  test("색인 칸에는 옛 재색인 안내 문단이 없다", async () => {
+    signedIn();
+    serveDashboard({ knowledgeBases: [NEEDS_REINDEX] });
+
+    renderPage(<DashboardPage />);
+
+    const index = await screen.findByRole("region", { name: "색인" });
+    expect(within(index).queryByText(/설정이 바뀌어 지금의 색인 버전과 달라졌습니다/)).toBeNull();
+  });
+});
+
+const NONE_ENABLED = aBackupWarning({
+  kind: "none_enabled",
+  schedule_name: null,
+  at: null,
+  code: null,
+});
+const MISSED = aBackupWarning({ kind: "missed", code: null, more: 0 });
+
+function withBackup(...warnings: BackupWarning[]) {
+  return aDashboard({ backup: aBackupStatus(warnings) });
+}
+
+describe("확인 필요 상자의 백업 경고", () => {
+  test("경고가 없으면 백업 줄이 없다", async () => {
+    signedIn();
+    serveDashboard();
+
+    renderPage(<DashboardPage />);
+
+    await screen.findByRole("region", { name: "색인" });
+    // 옆 탐색에는 백업 항목이 있으므로 글 전체가 아니라 백업 줄이 서는 확인 필요 상자를 본다.
+    expect(screen.queryByRole("region", { name: "확인 필요" })).toBeNull();
+    expect(screen.queryByText(/예약 백업/)).toBeNull();
+  });
+
+  test("마지막 백업 실패는 서버의 일정 시간대로 쓴 시각과 까닭이 든 위험 줄이다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: withBackup(aBackupWarning()) });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("1건")).toBeTruthy();
+    expect(box.getByText("가장 최근 예약 백업이 실패했습니다")).toBeTruthy();
+    expect(box.getByText("위험:")).toBeTruthy();
+    expect(
+      box.getByText(
+        "12-07 02:00의 daily 예약: 백업 볼륨에 남은 자리가 모자랍니다. " +
+          "다음 예약 백업이 성공하면 이 경고가 사라집니다.",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("예약이 여럿이면 실패한 예약마다 줄이 선다", async () => {
+    signedIn();
+    serveDashboard({
+      dashboard: withBackup(
+        aBackupWarning({ schedule_name: "daily" }),
+        aBackupWarning({ schedule_name: "weekly", code: "write_failed" }),
+      ),
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("2건")).toBeTruthy();
+    expect(box.getAllByText("가장 최근 예약 백업이 실패했습니다")).toHaveLength(2);
+    expect(box.getByText(/weekly 예약: 백업 볼륨에 쓰지 못했습니다\./)).toBeTruthy();
+  });
+
+  test("제때 시작되지 않음은 밀린 예약 수까지 한 줄로 쓴다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: withBackup({ ...MISSED, more: 2 }) });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("예약 백업이 제때 생성되지 않았습니다")).toBeTruthy();
+    expect(
+      box.getByText(
+        "12-07 02:00의 daily 예약: 백업이 시작되지 않았습니다. 작업자가 떠 있는지 확인하세요. " +
+          "밀린 예약이 2개 더 있습니다.",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("켜진 예약이 없으면 경고 줄이고 첫 설치에서도 선다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: anEmptyDashboard() });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("켜진 백업 예약이 없습니다")).toBeTruthy();
+    expect(box.getByText("경고:")).toBeTruthy();
+    expect(
+      box.getByText("예약이 없거나 모두 꺼져 있어 백업이 저절로 생성되지 않습니다."),
+    ).toBeTruthy();
+    expect(screen.getByText("아직 문서가 없습니다. 파일을 올리거나 원천을 만드세요.")).toBeTruthy();
+  });
+
+  test("백업 줄이 재색인 줄 위에 서고 건수는 둘을 합친다", async () => {
+    signedIn();
+    serveDashboard({
+      dashboard: withBackup(aBackupWarning(), MISSED, NONE_ENABLED),
+      knowledgeBases: [NEEDS_REINDEX],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("4건")).toBeTruthy();
+    const titles = box.getAllByRole("listitem").map((item) => item.textContent);
+    expect(titles).toHaveLength(4);
+    expect(titles[0]).toContain("가장 최근 예약 백업이 실패했습니다");
+    expect(titles[1]).toContain("예약 백업이 제때 생성되지 않았습니다");
+    expect(titles[2]).toContain("켜진 백업 예약이 없습니다");
+    expect(titles[3]).toContain("default 지식베이스를 다시 색인해야 합니다");
+  });
+
+  test("지식베이스 목록을 아직 읽지 못해도 백업 경고는 선다", async () => {
+    signedIn();
+    serveDashboard({ dashboard: withBackup(aBackupWarning()) });
+    network.use(
+      http.get(api("/admin/knowledge-bases"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("가장 최근 예약 백업이 실패했습니다")).toBeTruthy();
+  });
+
+  test("시스템 관리자에게는 백업 화면으로 가는 링크가 선다", async () => {
+    signedIn({ tier: "system_admin" });
+    serveDashboard({ dashboard: withBackup(aBackupWarning(), NONE_ENABLED) });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    const links = box.getAllByRole("link", { name: "백업 화면으로" });
+    expect(links).toHaveLength(2);
+    expect(links[0]?.getAttribute("href")).toBe("/backups");
+    expect(box.queryByText(/시스템 관리자에게 알리세요/)).toBeNull();
+  });
+
+  test("관리자 단계 계정에게는 링크 대신 시스템 관리자에게 알리라는 안내가 선다", async () => {
+    signedIn({ tier: "admin" });
+    serveDashboard({ dashboard: withBackup(aBackupWarning()) });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("가장 최근 예약 백업이 실패했습니다")).toBeTruthy();
+    expect(
+      box.getByText("백업은 시스템 관리자가 다룹니다. 시스템 관리자에게 알리세요."),
+    ).toBeTruthy();
+    expect(box.queryByRole("link", { name: "백업 화면으로" })).toBeNull();
   });
 });
 

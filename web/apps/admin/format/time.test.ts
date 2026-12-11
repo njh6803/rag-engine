@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { clock, count, duration, elapsed, fullTime, monthDayTime } from "./time";
+import { clock, count, duration, elapsed, fullTime, monthDayTime, monthDayTimeIn } from "./time";
 
 /** 화면 시간대의 시각을 서버가 주는 꼴(UTC `Z`)로 쓴다. 시험이 어느 시간대에서 돌아도 같은 글자가 나온다. */
 function isoAt(month: number, day: number, hour: number, minute: number): string {
@@ -19,6 +19,22 @@ describe("시각", () => {
 
   test("시:분만 쓸 수도 있다", () => {
     expect(clock(isoAt(11, 26, 19, 26))).toBe("19:26");
+  });
+});
+
+describe("서버의 일정 시간대로 쓰는 시각", () => {
+  test("브라우저가 아니라 넘긴 시간대의 월-일 시:분으로 쓴다", () => {
+    expect(monthDayTimeIn("2026-12-06T17:00:00Z", "Asia/Seoul")).toBe("12-07 02:00");
+    expect(monthDayTimeIn("2026-12-06T17:00:00Z", "UTC")).toBe("12-06 17:00");
+  });
+
+  test("자정 직후도 24시가 아니라 00시로 쓴다", () => {
+    expect(monthDayTimeIn("2026-12-06T15:05:00Z", "Asia/Seoul")).toBe("12-07 00:05");
+  });
+
+  test("브라우저가 모르는 시간대 이름이면 화면 시간대로 쓴다", () => {
+    const iso = "2026-12-06T17:00:00Z";
+    expect(monthDayTimeIn(iso, "Not/AZone")).toBe(monthDayTime(iso));
   });
 });
 

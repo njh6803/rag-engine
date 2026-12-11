@@ -119,6 +119,33 @@ describe("직접 쓰기", () => {
   });
 });
 
+describe("백업 예약의 일정 고르기", () => {
+  test("일정 없음 틀을 빼면 나머지 넷만 서고 시간대 안내 대신 넘긴 칸이 선다", () => {
+    render(
+      <SchedulePicker
+        draft={DAILY}
+        onChange={() => undefined}
+        error={null}
+        disabled={false}
+        allowNone={false}
+        footer={<p>풀이와 다음 실행 자리</p>}
+      />,
+    );
+
+    expect(screen.queryByRole("radio", { name: "일정 없음" })).toBeNull();
+    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.getByText("풀이와 다음 실행 자리")).toBeTruthy();
+    expect(screen.queryByText(/RAG_SCHEDULE_TIMEZONE/)).toBeNull();
+  });
+
+  test("옵션을 주지 않으면 원천과 같이 일정 없음과 시간대 안내가 선다", () => {
+    render(<Harness initial={DAILY} />);
+
+    expect(screen.getByRole("radio", { name: "일정 없음" })).toBeTruthy();
+    expect(screen.getByText(/RAG_SCHEDULE_TIMEZONE/)).toBeTruthy();
+  });
+});
+
 test("막으면 모든 칸을 고칠 수 없다", () => {
   render(<Harness initial={DAILY} disabled />);
 

@@ -2,23 +2,51 @@
 // 값이다. 시험이 필요한 칸만 덮는다. 견본(Storybook)은 브라우저에서 도므로 이 파일은 `msw` 를 가져오지 않는다. 가짜 서버는
 // `dashboardServer.ts` 에 있다.
 
-import type { Dashboard, KnowledgeBase } from "../api/dashboard";
+import type { BackupStatus, BackupWarning, Dashboard, KnowledgeBase } from "../api/dashboard";
+
+/** 백업 경고 하나. 기본은 마지막 백업 실패(보드 dash-a)다. 대시보드가 싣는 경고라 크기 칸은 늘 null 이다. */
+export function aBackupWarning(overrides: Partial<BackupWarning> = {}): BackupWarning {
+  return {
+    kind: "latest_failed",
+    schedule_name: "daily",
+    at: "2026-12-06T17:00:00Z",
+    code: "no_space",
+    required_bytes: null,
+    free_bytes: null,
+    more: null,
+    ...overrides,
+  };
+}
+
+/** 대시보드가 싣는 백업 경고들. 기본은 경고가 없는 상태다. */
+export function aBackupStatus(warnings: readonly BackupWarning[] = []): BackupStatus {
+  return { warnings: [...warnings], timezone: "Asia/Seoul" };
+}
 
 export function aDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   return {
     documents: { total: 1284, waiting: 1, ingesting: 2, indexed: 1277, skipped: 2, failed: 2 },
     chunks: 18902,
     search_latency: { window_hours: 24, count: 340, p50_ms: 182.4, p95_ms: 640.2 },
+    backup: aBackupStatus(),
     ...overrides,
   };
 }
 
-/** 문서가 하나도 없는 첫 설치의 집계. */
+/** 문서가 하나도 없는 첫 설치의 집계. 켜진 백업 예약도 아직 없어서 그 경고가 선다(보드 dash-first). */
 export function anEmptyDashboard(): Dashboard {
   return {
     documents: { total: 0, waiting: 0, ingesting: 0, indexed: 0, skipped: 0, failed: 0 },
     chunks: 0,
     search_latency: { window_hours: 24, count: 0, p50_ms: null, p95_ms: null },
+    backup: aBackupStatus([
+      aBackupWarning({
+        kind: "none_enabled",
+        schedule_name: null,
+        at: null,
+        code: null,
+      }),
+    ]),
   };
 }
 
@@ -43,6 +71,7 @@ export function aKnowledgeBase(overrides: Partial<KnowledgeBase> = {}): Knowledg
       retired_at: null,
     },
     reindex_needed: false,
+    reindex_reasons: [],
     building: null,
     ...overrides,
   };

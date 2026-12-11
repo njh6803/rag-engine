@@ -55,6 +55,10 @@ const MESSAGES: Readonly<Record<string, string>> = {
   account_locked:
     "계정이 잠시 잠겨 있습니다. 잠시 뒤에 다시 하거나 시스템 관리자에게 잠금을 풀어 달라고 하세요.",
   link_unusable: "이 링크는 더 쓸 수 없습니다.",
+  backup_not_found: "그 백업이 이미 없습니다. 목록을 새로 고쳐 보세요.",
+  backup_in_progress: "지금 만들고 있는 백업입니다. 끝난 뒤에 지울 수 있습니다.",
+  backup_schedule_not_found: "그 예약이 이미 없습니다. 목록을 새로 고쳐 보세요.",
+  backup_schedule_name_taken: "같은 이름의 예약이 이미 있습니다. 다른 이름으로 생성하세요.",
   // 서버가 일을 못 한 것.
   source_unreadable: "원천의 폴더를 읽을 수 없습니다. 폴더가 연결돼 있는지 확인하세요.",
   search_unavailable: "지금은 검색을 쓸 수 없습니다. 잠시 뒤에 다시 하세요.",
@@ -73,6 +77,21 @@ const MESSAGES: Readonly<Record<string, string>> = {
   database_unavailable: "데이터베이스에 닿지 못했습니다. 잠시 뒤에 다시 하세요.",
   blob_store_error: "원본 파일을 두는 저장소에 문제가 있습니다.",
   worker_lost: "작업하던 작업자가 멈췄습니다. 다시 시도하세요.",
+  // 백업이 끝나기 전에 만들던 쪽이 멈췄다(백업 폴더에 반쯤 쓴 파일은 치웠다).
+  interrupted: "백업이 끝나기 전에 끊겼습니다. 다시 백업하세요.",
+  // 백업을 만들다 실패한 사유(백업 폴더의 실패 기록과 작업에 적힌다).
+  database_unreachable:
+    "백업하다가 데이터베이스에 닿지 못했습니다. 데이터베이스가 돌고 있는지 확인하고 다시 백업하세요.",
+  dump_failed:
+    "데이터베이스를 덤프하는 도구가 실패했습니다. 서버 기계에서 `rag-engine backup create`를 쳐 도구가 낸 글을 확인하세요.",
+  blob_copy_failed:
+    "올린 원본 파일을 읽지 못해 백업을 마치지 못했습니다. 데이터 폴더의 파일 권한을 확인하고 다시 백업하세요.",
+  no_space:
+    "백업 폴더에 남은 자리가 모자라 백업하지 못했습니다. 오래된 백업을 지우거나 자리를 늘린 뒤 다시 백업하세요.",
+  write_failed:
+    "백업 파일을 쓰지 못했습니다. 백업 폴더를 쓸 수 있는 상태인지 확인하고 다시 백업하세요.",
+  // 백업 파일로 복원하면서 닫은 작업의 사유(복원 명령이 작업에 적는다).
+  restore_cancelled: "백업 파일로 복원하면서 이 백업을 닫았습니다. 필요하면 지금 다시 백업하세요.",
   // 원천을 동기화하다 실패한 사유(동기화 기록에 적힌다).
   sync_cancelled: "동기화를 취소했습니다.",
   source_changed: "읽는 동안 원본이 바뀌었습니다. 다시 동기화하세요.",

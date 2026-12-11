@@ -1,6 +1,6 @@
 # pre-pr-review-missing-from-implement-path: 범위가 PR과 병합까지인 구현 세션이 PR 직전 리뷰 없이 푸시하려다 병합 절차를 읽으며 알아챘다
 
-**상태:** 열림
+**상태:** 만료 2026-12-05
 **어디로:** `.claude/skills/implement/SKILL.md`의 "Once done, use /code-review" 줄 뒤에 한 문장(사용자가 PR을 여는 데까지 맡겼으면 푸시하기 전에 PR 직전 리뷰를 돌린다. 그 단계의 원천은 `docs/constitution/operations.md` 리뷰 파이프라인 2이고, 이 스킬에는 그 단계도 그 문서를 가리키는 줄도 없다)
 **승인:** 자체 승인 2026-11-20, 1회차(이미 있는 지침을 어긴 사건이라 회차를 센다. 더하는 것이라 다섯 번째에 반영한다. PR을 열기 전에 세션이 스스로 알아챘고 PR 서식의 체크리스트도 그 단계를 묻는 자리라 손상이 아니다), 일지 2026-11-20-0133-release-image-03-standalone-compose-behind-proxy.md, ADR 불필요
 

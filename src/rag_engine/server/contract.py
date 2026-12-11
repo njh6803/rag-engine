@@ -29,6 +29,7 @@ def _contract_settings() -> Settings:
         _env_prefix="RAG_CONTRACT_UNUSED_",
         database_url="postgresql://contract:contract@127.0.0.1:1/contract",
         data_dir=Path("contract-data"),
+        backup_dir=Path("contract-backups"),
         allowed_hosts=["localhost"],
     )
 

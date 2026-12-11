@@ -8,6 +8,12 @@
 원본을 가리키지 않는 수집(`unchanged`, `requeued`, 그룹만 바뀐 `updated`, 내용이 같은 복구)은
 방금 쓴 새 원본을 지운다. 지우기는 최선 노력이다. 지우지 못한 원본은 고아로 남긴다.
 
+도는 백업 작업이 있으면 커밋 뒤의 지우기(위) 가운데 문서 행이 가리키던 옛 원본(갱신, 삭제 기록 행)과
+커밋됐는지 모르는 실패 뒤의 뒷정리는 원본을 지우지 않고 넘어간다(`blob_deferral`). 문서 행이 가리킨
+적이 없는 원본은 도는 백업이 있어도 지운다. 방금 쓴 새 원본을 문서 행이 가리키지 않고 끝난 수집
+(위의 `unchanged` 등 넷)과, 같은 키의 문서를 다른 요청이 먼저 만들어 문서 행을 쓰는 일이 거절된
+요청이 자기가 방금 써 둔 원본이 그렇다. 그 원본은 덤프가 가리킬 수 없다.
+
 같은 키를 동시에 넣은 두 요청은 (원천, 키) 유일 제약이 직렬화한다. 진 쪽은 원본을 이긴 문서의 UUID
 아래 새 원본 경로로 옮긴 뒤 갱신으로 다시 처리한다.
 
@@ -35,6 +41,7 @@ from pathlib import PurePath
 from typing import Final
 from uuid import UUID
 
+from rag_engine.app.blob_deferral import backup_is_running
 from rag_engine.app.default_records import DEFAULT_NAME
 from rag_engine.app.document_outcome import index_failure_code
 from rag_engine.app.job_attempt import hold_attempt
@@ -164,7 +171,12 @@ async def ingest_document(
 
     await blob_store.write(_stored_key(upload), request.data)
     recorded = await _record_with_retry(unit_of_work, blob_store, request, upload, request_id, now)
-    await _remove_quietly(blob_store, recorded.stale_blob_key)
+    if recorded.stale_blob_key == upload.blob_key:
+        # 문서 행이 이 요청이 방금 쓴 원본을 가리키지 않고 끝났다. 가리킨 적이 없으므로
+        # 미루지 않는다.
+        await _remove_quietly(blob_store, upload.blob_key)
+    else:
+        await _remove_unless_backing_up(unit_of_work, blob_store, recorded.stale_blob_key)
     return recorded.result
 
 
@@ -305,7 +317,7 @@ async def _discard_unless_recorded(
         logger.warning("orphan_blob_left", exc_info=True)
         return
     if document is None or document.blob_path != upload.blob_key:
-        await _remove_quietly(blob_store, upload.blob_key)
+        await _remove_unless_backing_up(unit_of_work, blob_store, upload.blob_key)
 
 
 async def _move_blob_to_winner(
@@ -622,6 +634,24 @@ async def _leave_knowledge_bases(
             await transaction.index.delete_state(document.id, version.id)
             if version.status is IndexVersionStatus.BUILDING:
                 await check_version_switch(transaction, version)
+
+
+async def _remove_unless_backing_up(
+    unit_of_work: UnitOfWork, blob_store: BlobStore, key: str | None
+) -> None:
+    """커밋된 문서 행이 가리킨 적이 없다고 잘라 말할 수 없는 원본을 지운다. 도는 백업 작업이 있으면
+    지우지 않고 넘어간다(`blob_deferral`). 넘어간 원본은 다음 정리 작업이 주인 없는 원본으로
+    치운다. 도는 백업 작업이 있는지 읽지 못해도 지우지 않는다. 덤프가 가리키는 원본을 잃는 것보다
+    고아가 낫다. 이 조회는 문서 행이 그 원본을 가리키지 않게 된 뒤에 새 작업 단위로 한다."""
+    if key is None:
+        return
+    try:
+        deferred = await backup_is_running(unit_of_work)
+    except Exception:
+        logger.warning("orphan_blob_left", exc_info=True)
+        return
+    if not deferred:
+        await _remove_quietly(blob_store, key)
 
 
 async def _remove_quietly(blob_store: BlobStore, key: str | None) -> None:

@@ -57,7 +57,12 @@ from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import upgrade_to_head
 from rag_engine.adapters.settings import Settings
 from rag_engine.app.signing_key import SigningKeyReader
-from rag_engine.domain.ports import ConnectorRegistry, PasswordHasher, SearchTimingStore
+from rag_engine.domain.ports import (
+    ConnectorRegistry,
+    FreeSpaceReader,
+    PasswordHasher,
+    SearchTimingStore,
+)
 from rag_engine.server import create_app
 from tools import run_hooks
 
@@ -140,6 +145,9 @@ def build_test_settings(database_url: str, data_dir: Path, **overrides: object) 
     values: dict[str, object] = {
         "database_url": database_url,
         "data_dir": data_dir,
+        # 원본 저장 폴더 옆의 다른 폴더다. 운영에서도 백업 볼륨은 원본 볼륨 밖이다. 폴더를 만들지는
+        # 않는다(설정 객체는 경로만 든다. 기동 때 쓸 수 있는지 보는 것은 관리 명령의 일이다).
+        "backup_dir": data_dir.with_name(f"{data_dir.name}-backups"),
         "allowed_hosts": ["localhost"],
         "default_embedding_url": "http://tei:80",
         "default_reranker_url": "http://reranker:80",
@@ -293,6 +301,7 @@ def run_server(
         signing_key_reader: SigningKeyReader | None = None,
         signing_key_reload_timeout: float | None = None,
         search_timing_store: SearchTimingStore | None = None,
+        backup_free_space: FreeSpaceReader | None = None,
         **overrides: object,
     ) -> RunningServer:
         # 서버가 붙을 데이터베이스는 덮어쓸 수 있다. 토큰은 언제나 시드 데이터베이스에서 낸다.
@@ -317,6 +326,7 @@ def run_server(
                 signing_key_reader=signing_key_reader,
                 signing_key_reload_timeout=signing_key_reload_timeout,
                 search_timing_store=search_timing_store,
+                backup_free_space=backup_free_space,
             ),
             log_config=None,
             access_log=False,
@@ -381,6 +391,10 @@ def _apply_command_environment(
     monkeypatch.chdir(work_dir)
     monkeypatch.setenv("RAG_DATABASE_URL", database_url)
     monkeypatch.setenv("RAG_DATA_DIR", "/data")
+    # 서버와 작업자가 뜰 때 쓸 수 있는 폴더인지 보므로 작업 폴더 안에 만들어 둔다.
+    backup_dir = work_dir / "backups"
+    backup_dir.mkdir()
+    monkeypatch.setenv("RAG_BACKUP_DIR", str(backup_dir))
     monkeypatch.setenv("RAG_ALLOWED_HOSTS", "localhost")
     monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", "http://tei:80")
 

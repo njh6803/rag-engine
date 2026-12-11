@@ -1,0 +1,69 @@
+== 0. 버전
+started_at=2026-12-07T08:45:25Z
+python=3.12.10 implementation=CPython
+platform=Windows-10-10.0.19045-SP0
+big=True os_name=nt
+
+== 1. 쓰기(흐름 37MiB)
+child_generate exit=0 blocks=37
+child_sha256=27eec79ef31ce639d00172cceba13d365aae59ab35946b42793c42e338043af3
+received_sha256=27eec79ef31ce639d00172cceba13d365aae59ab35946b42793c42e338043af3 bytes=38797312
+child_and_received_equal=True
+write_seconds=0.24
+file_bytes=39398847
+payload_bytes=39397985 overhead_bytes=862
+
+== 2. 읽기
+order_equal=True
+member[0] manifest.json bytes=85 compress_type=0 sha_equal=True header_flags=0x0000 header_sizes=85/85
+member[1] database.pgdump bytes=38797312 compress_type=0 sha_equal=True header_flags=0x0000 header_sizes=4294967295/4294967295
+member[2] blobs/0193a6c0…00000000000a bytes=300000 compress_type=0 sha_equal=True header_flags=0x0000 header_sizes=4294967295/4294967295
+member[3] blobs/0193a6c0…00000000000b bytes=300000 compress_type=0 sha_equal=True header_flags=0x0000 header_sizes=4294967295/4294967295
+member[4] checksums.json bytes=588 compress_type=0 sha_equal=True header_flags=0x0000 header_sizes=588/588
+child_hash exit=0
+piped_to_child_equal=True
+
+== 3. 앞머리만 읽기(앞 65536바이트, 목차 없이)
+first_member_name=manifest.json flags=0x0000 method=0 bytes=85
+first_member_sha_equal=True
+first_member_json={'format': 1, 'product': 'rag-engine', 'release': '0.0.0', 'schema_revision': '0006'}
+
+== 4. 덜 된 파일
+끝 100바이트를 뗀 사본: bytes=39398747 zipfile=BadZipFile: File is not a zip file
+끝 100바이트를 뗀 사본: 앞머리 읽기 name=manifest.json sha_equal=True
+가운데서 끊긴 사본: bytes=19699423 zipfile=BadZipFile: File is not a zip file
+가운데서 끊긴 사본: 앞머리 읽기 name=manifest.json sha_equal=True
+온전한 파일: bytes=39398847 zipfile=opened members=5
+
+== 5. 속이 바뀐 파일
+flipped_offset=5243196 zipfile=opened members=5
+read BadZipFile: Bad CRC-32 for file 'database.pgdump'
+other_member_read_ok=True
+
+== 6. 멤버 이름
+written_names=['manifest.json', 'blobs/../../etc/passwd', '/abs/path', 'blobs\\win\\style']
+namelist=['manifest.json', 'blobs/../../etc/passwd', '/abs/path', 'blobs/win/style']
+open_and_read_bytes=1
+work_dir_entries_after_read=['cut.backup', 'flipped.backup', 'odd.backup', 'small.backup']
+
+== 7. 4GiB를 넘는 멤버(흐름 4608MiB)
+free_bytes_before=386210123776
+child_generate exit=0 blocks=4608
+child_sha256=1bf6a2c8b5938ea6345b9fbd56fef52eb1520e7deaa8c1630faf13e6e2cecdd8
+received_sha256=1bf6a2c8b5938ea6345b9fbd56fef52eb1520e7deaa8c1630faf13e6e2cecdd8 bytes=4831838208
+child_and_received_equal=True
+write_seconds=10.0
+file_bytes=4832439877 over_4GiB=True
+zipfile=opened members=5
+order_equal=True
+member[0] manifest.json bytes=85 header_offset=0 sha_equal=True
+member[1] database.pgdump bytes=4831838208 header_offset=128 sha_equal=True
+member[2] blobs/0193a6c0…00000000000a bytes=300000 header_offset=4831838401 sha_equal=True
+member[3] blobs/0193a6c0…00000000000b bytes=300000 header_offset=4832138530 sha_equal=True
+member[4] checksums.json bytes=590 header_offset=4832438659 sha_equal=True
+read_seconds=6.8
+앞머리 읽기 name=manifest.json sha_equal=True
+가운데서 끊긴 사본: bytes=4294979641 zipfile=BadZipFile: File is not a zip file
+
+== 끝
+work_dir_removed=True

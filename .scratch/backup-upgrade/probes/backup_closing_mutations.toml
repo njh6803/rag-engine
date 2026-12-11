@@ -1,0 +1,140 @@
+# backup-upgrade 티켓 05(백업 폴더와 끊긴 백업 닫기)의 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다.
+# 시험을 구현과 같은 흐름에서 썼기 때문에 대상이다. 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_closing_mutations.toml
+
+# ---- 작업을 꺼내는 질의(adapters/postgres/job_queue.py) ----
+
+[[mutation]]
+name = "기한이 지난 도는 백업 작업도 작업자가 다시 꺼낸다"
+tests = ["tests/adapters/test_job_queue_backup.py"]
+expect = "red"
+expect_output = ['''kind=<JobKind.BACKUP: 'backup'>''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''                        jobs.c.kind != JobKind.BACKUP.value,
+'''
+new = ''''''
+
+# ---- 남은 partial 치우기(app/close_interrupted_backups.py) ----
+
+[[mutation]]
+name = "작업 행을 먼저 보고 폴더를 뒤에 훑는다"
+tests = ["tests/app/test_close_interrupted_backups.py"]
+expect = "red"
+expect_output = ['''FileNotFoundError: [Errno 2]''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/close_interrupted_backups.py"
+old = '''    try:
+        entries = await asyncio.to_thread(folder.scan)
+    except BackupFolderError:
+        return []
+    stems = sorted(
+        (entry.stem for entry in entries if entry.shape is BackupShape.PARTIAL),
+        key=lambda stem: stem.text,
+    )
+    if not stems:
+        return []
+    async with unit_of_work.begin() as transaction:
+        if await transaction.jobs.has_running_backup():
+            return []
+'''
+new = '''    async with unit_of_work.begin() as transaction:
+        if await transaction.jobs.has_running_backup():
+            return []
+    try:
+        entries = await asyncio.to_thread(folder.scan)
+    except BackupFolderError:
+        return []
+    stems = sorted(
+        (entry.stem for entry in entries if entry.shape is BackupShape.PARTIAL),
+        key=lambda stem: stem.text,
+    )
+    if not stems:
+        return []
+'''
+
+# ---- 닫는 차례(app/close_interrupted_backups.py) ----
+
+[[mutation]]
+name = "머리 정보의 작업 ID를 보지 않고 같은 이름의 백업이면 성공으로 닫는다"
+tests = ["tests/app/test_close_interrupted_backups.py"]
+expect = "red"
+expect_output = ['''Z-now.backup'] ==''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/close_interrupted_backups.py"
+old = '''    if header is not None and header.job_id == job.id:'''
+new = '''    if header is not None:'''
+
+[[mutation]]
+name = "멈춘 표시가 있어도 지우지 못하면 또 멈춘다"
+tests = ["tests/app/test_close_interrupted_backups.py"]
+expect = "red"
+expect_output = ['''ckup.partial'] == ['rag-engine-....failed.json']''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/close_interrupted_backups.py"
+old = '''        if not options.close_stopped:'''
+new = '''        if True:'''
+
+# ---- 실패 기록 놓기(adapters/backup_folder.py) ----
+
+[[mutation]]
+name = "실패 기록을 주인만 읽고 쓰는 모드로 만들지 않는다"
+tests = ["tests/adapters/test_backup_folder.py"]
+expect = "red"
+expect_output = ['''실패 기록을 연 모드 ['0o644']''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_folder.py"
+old = '''_FAILURE_MODE: Final = 0o600'''
+new = '''_FAILURE_MODE: Final = 0o644'''
+
+# ---- 사람이 둔 파일에 닫기가 죽지 않게(셀프 리뷰 명세 축·표준 축) ----
+
+[[mutation]]
+name = "너무 깊게 겹친 JSON의 재귀 한도 오류를 읽을 수 없는 파일로 바꾸지 않는다"
+tests = ["tests/adapters/test_backup_folder_deep_json.py"]
+expect = "red"
+expect_output = ['''RecursionError: maximum recursion depth exceeded while decoding a JSON array''']
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/backups.py"
+old = '''    except RecursionError:'''
+new = '''    except ZeroDivisionError:'''
+
+[[mutation]]
+name = "실패 기록을 크기와 상관없이 통째로 읽는다"
+tests = ["tests/adapters/test_backup_folder_deep_json.py"]
+expect = "red"
+expect_output = ['''상한을 넘는 기록에서 읽은 코드: interrupted''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_folder.py"
+old = '''        if len(data) > _MAX_RECORD_BYTES:'''
+new = '''        if False:'''
+
+[[mutation]]
+name = "작업의 오류 코드 칸에 들어갈 수 없는 코드도 그대로 적는다"
+tests = ["tests/app/test_close_interrupted_backups_odd_inputs.py"]
+expect = "red"
+expect_output = ['''<ErrorCode.DOCUMENT_NOT_FOUND: 'document_not_found'> != <ErrorCode.INTERNAL_ERROR: 'internal_error'>''']
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/backups.py"
+old = '''    return known if known in JOB_ERROR_CODES else ErrorCode.INTERNAL_ERROR'''
+new = '''    return known'''
+
+[[mutation]]
+name = "이름이 꼬리 꼴에 맞지 않는 예약의 줄기 오류를 받지 않는다"
+tests = ["tests/app/test_close_interrupted_backups_odd_inputs.py"]
+expect = "red"
+expect_output = ['''ValueError: 줄기의 꼬리가 꼴에 맞지 않는다''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/close_interrupted_backups.py"
+old = '''        built = BackupStem.at(_started_at(job), tail)
+    except ValueError:'''
+new = '''        built = BackupStem.at(_started_at(job), tail)
+    except KeyError:'''

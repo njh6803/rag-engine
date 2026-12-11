@@ -1,0 +1,193 @@
+# 티켓 06(backup create 명령)의 시험이 무엇을 재는지 변이로 본다. 명령 시험은 한 건에 수 초가 걸려
+# `-k`로 좁힌다. 돌릴 때: RAG_TEST_DATABASE_URL을 두고
+# `PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/backup_create_mutations.toml`
+
+[[mutation]]
+name = "로그가 표준 출력으로 간다"
+tests = ["tests/test_backup_create_command.py", "-k", "이름_한_줄만"]
+expect = "red"
+expect_output = ['''"logger": "rag_engine.adapters.backup_command", "event": "back''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_command.py"
+old = '''configure_logging(settings.log_format, stream="stderr")'''
+new = '''configure_logging(settings.log_format)'''
+
+[[mutation]]
+name = "도구가 낸 글을 버린다"
+tests = ["tests/test_backup_create_command.py", "-k", "터미널에만"]
+expect = "red"
+expect_output = [''' in ['백업을 만드는 중입니다: rag-engine-''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_command.py"
+old = '''tool_stderr=ToolStderr.TERMINAL,'''
+new = '''tool_stderr=ToolStderr.DISCARD,'''
+
+[[mutation]]
+name = "모양 번호를 견주지 않는다"
+tests = ["tests/test_backup_create_command.py", "-k", "모양_번호가"]
+expect = "red"
+expect_output = ['''UndefinedTable''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_command.py"
+old = '''if found != head:'''
+new = '''if False:'''
+
+[[mutation]]
+name = "꺼진 예약의 대기 작업도 맡는다"
+tests = ["tests/test_backup_create_command.py", "-k", "꺼진_예약의"]
+expect = "red"
+expect_output = ['''Z-schedule.backup\n'.strip''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/backup_stems.py"
+old = '''    if options.trigger is not BackupTrigger.SCHEDULE:
+        return options.trigger.value
+    if options.schedule_id is None:
+        return None
+    async with unit_of_work.begin() as transaction:
+        return await transaction.backup_schedules.name_if_enabled(options.schedule_id)'''
+new = '''    return options.trigger.value'''
+
+[[mutation]]
+name = "신호가 선 채로 도구가 죽으면 dump_failed로 닫는다"
+tests = ["tests/app/test_create_backup.py", "-k", "신호가_선_뒤에"]
+expect = "red"
+expect_output = ['''At index 1 diff: 'dump_failed' != 'interrupted'''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    return failure.code in _STOP_CAUSED_CODES'''
+new = '''    return False'''
+
+[[mutation]]
+name = "남은 자리가 딱 필요한 만큼이어도 거절한다"
+tests = ["tests/app/test_create_backup.py", "-k", "딱_필요한"]
+expect = "red"
+expect_output = ['''code='no_space', size_bytes=None''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    if required > free:'''
+new = '''    if required >= free:'''
+
+[[mutation]]
+name = "이름을 바꾸기 직전에 기한을 늘려 보지 않는다"
+tests = ["tests/app/test_create_backup.py", "-k", "다른_쪽이_작업을_가져가면"]
+expect = "red"
+expect_output = ['''code=None, size_bytes=502''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    try:
+        holding = await _extend(deps, job)
+    except TransientFailure:
+        holding = True
+    if not holding:
+        return await _withdraw(deps, stem)
+    try:
+        await asyncio.to_thread(deps.folder.complete, stem)'''
+new = '''    try:
+        await asyncio.to_thread(deps.folder.complete, stem)'''
+
+[[mutation]]
+name = "시작을 로그에 남기지 않는다"
+tests = ["tests/test_backup_create_command.py", "-k", "시작과_끝이"]
+expect = "red"
+expect_output = ['''log_format.py:70 backup_begun''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_log.py"
+old = '''"backup_started", backup=name'''
+new = '''"backup_begun", backup=name'''
+
+[[mutation]]
+name = "이름을 바꾸기 직전에 데이터베이스에 닿지 못하면 다 쓴 백업을 버린다"
+tests = ["tests/app/test_create_backup.py", "-k", "닿지_못해도_다_쓴"]
+expect = "red"
+expect_output = ['''E       rag_engine.domain.errors.TransientFailure''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    try:
+        holding = await _extend(deps, job)
+    except TransientFailure:
+        holding = True
+    if not holding:
+        return await _withdraw(deps, stem)'''
+new = '''    holding = await _extend(deps, job)
+    if not holding:
+        return await _withdraw(deps, stem)'''
+
+[[mutation]]
+name = "쓰다 실패해도 덤프 도구를 직접 닫지 않는다"
+tests = ["tests/app/test_create_backup.py", "-k", "바로_멈춘다"]
+expect = "red"
+expect_output = ['''unset> = <tests.app.test_create_backup._ClosureTrackingTools object at''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''    with contextlib.closing(dump):  # 쓰다 실패해도 도구를 바로 멈추려고 직접 닫는다
+        members.append(writer.write_stream(DATABASE_MEMBER, dump))'''
+new = '''    members.append(writer.write_stream(DATABASE_MEMBER, dump))'''
+
+# 폴더를 내려쓰는 길(POSIX)은 이 PC(Windows)에서는 건너뛰므로 변이로 빨갛게 만들 수 없다. 그 시험은
+# 리눅스 CI에서만 빨갛게 되고, 여기 표에는 두지 않는다.
+
+[[mutation]]
+name = "원본 열거 오류를 삼킨다"
+tests = ["tests/adapters/test_blob_source.py", "-k", "열거하지_못하면"]
+expect = "red"
+expect_output = ['''Failed: DID NOT RAISE''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/blob_store.py"
+old = '''            with os.scandir(folder) as entries:
+                return sorted(folder / entry.name for entry in entries)'''
+new = '''            return sorted(folder.glob("*"))'''
+
+[[mutation]]
+name = "이미 있는 백업 위에 이름을 바꾼다"
+tests = ["tests/adapters/test_backup_writer.py", "-k", "덮어쓰지_않고"]
+expect = "red"
+expect_output = ['''Failed: DID NOT RAISE''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_folder.py"
+old = '''        if os.path.lexists(target):
+            raise BackupFolderError("같은 이름의 백업이 이미 있다")
+'''
+new = ''''''
+
+[[mutation]]
+name = "덤프 도구에 취소 알림을 넘기지 않는다"
+tests = ["tests/app/test_create_backup.py", "-k", "막힌_덤프_도구도"]
+expect = "red"
+expect_output = ['''TimeoutError''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_backup.py"
+old = '''deps.tools.dump(stderr=deps.tool_stderr, cancel=run.cancel)'''
+new = '''deps.tools.dump(stderr=deps.tool_stderr)'''
+
+[[mutation]]
+name = "취소 알림이 서도 덤프 도구를 죽이지 않는다"
+tests = ["tests/adapters/test_pg_tools_arguments.py", "-k", "막힌_덤프도"]
+expect = "red"
+expect_output = ['''assert 8 != 8''']
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''            if process.poll() is None:
+                process.kill()
+            return'''
+new = '''            return'''

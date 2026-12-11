@@ -1,6 +1,6 @@
 """오류 코드와 이 저장소의 예외 계층. 코드의 이름은 이 파일 한 자리에서만 정의한다.
 
-작업 코드 스물둘(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
+작업 코드 스물아홉(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
 코드 둘(`judge_unavailable`, `judge_rejected`)도 여기 있지만 작업 코드가 아니라서 작업 코드의
 집합에는 들지 않고 `JUDGE_*_FAILURE_CODES`에 따로 든다. 뒤의 티켓은 이 자리의 이름만 쓰고 문자열을
 새로 짓지 않는다(명세 "수집 파이프라인과 작업", "관리 API", "MCP 도구").
@@ -99,6 +99,29 @@ class ErrorCode(StrEnum):
     ACCOUNT_DISABLED = "account_disabled"
     ACCOUNT_LOCKED = "account_locked"
     LINK_UNUSABLE = "link_unusable"
+    # 백업 작업의 실패 코드 여섯(backup-upgrade 명세 "백업 폴더에 두는 것"). 작업 행의
+    # `last_error_code`와 실패 기록의 `code`에 적힌다. `interrupted`는 끝나기 전에 끊긴 백업,
+    # `database_unreachable`은 데이터베이스에 닿지 못한 것, `dump_failed`는 `pg_dump`의 실패,
+    # `blob_copy_failed`는 원본을 읽지 못한 것, `no_space`는 백업 볼륨에 자리가 모자란 것,
+    # `write_failed`는 백업 볼륨에 쓰지 못한 것이다.
+    INTERRUPTED = "interrupted"
+    DATABASE_UNREACHABLE = "database_unreachable"
+    DUMP_FAILED = "dump_failed"
+    BLOB_COPY_FAILED = "blob_copy_failed"
+    NO_SPACE = "no_space"
+    WRITE_FAILED = "write_failed"
+    # 복원이 닫는 코드(backup-upgrade 명세 "복원이 데이터에 손대는 것"). 백업한 순간에 대기 중이거나
+    # 돌던 `backup` 작업 가운데 그 백업을 만든 것이 아닌 작업은 복원이 이 코드로 실패로 닫는다.
+    RESTORE_CANCELLED = "restore_cancelled"
+    # 백업을 지우는 관리 API의 HTTP 코드 둘(backup-upgrade 명세 "오류 코드와 로그"). 그 이름의 다 된
+    # 백업이나 실패 기록이 없으면 `backup_not_found`(404), 만드는 중인 백업이면
+    # `backup_in_progress`(409)다. `backup_in_progress`는 '지금 백업'을 거절하는 코드이기도 하다.
+    BACKUP_NOT_FOUND = "backup_not_found"
+    BACKUP_IN_PROGRESS = "backup_in_progress"
+    # 백업 예약을 다루는 관리 API의 HTTP 코드 둘(같은 명세 절). 없는 예약이면
+    # `backup_schedule_not_found`(404), 예약의 이름이 겹치면 `backup_schedule_name_taken`(409)이다.
+    BACKUP_SCHEDULE_NOT_FOUND = "backup_schedule_not_found"
+    BACKUP_SCHEDULE_NAME_TAKEN = "backup_schedule_name_taken"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -151,12 +174,31 @@ SYNC_FAILURE_CODES = frozenset(
 JUDGE_PERMANENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_REJECTED})
 JUDGE_TRANSIENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_UNAVAILABLE})
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물둘. 이 가운데
+# 백업 작업이 실패로 끝날 때의 코드. 작업의 재시도 규칙을 타지 않는다(명세 "한 번에 하나와 끊긴
+# 백업").
+BACKUP_FAILURE_CODES = frozenset(
+    {
+        ErrorCode.INTERRUPTED,
+        ErrorCode.DATABASE_UNREACHABLE,
+        ErrorCode.DUMP_FAILED,
+        ErrorCode.BLOB_COPY_FAILED,
+        ErrorCode.NO_SPACE,
+        ErrorCode.WRITE_FAILED,
+    }
+)
+
+# 복원이 백업 작업을 닫을 때의 코드. 백업 작업이 스스로 실패하는 코드(`BACKUP_FAILURE_CODES`)가
+# 아니라서 실패 기록에는 적히지 않고 작업 행에만 남는다.
+RESTORE_CLOSE_CODES = frozenset({ErrorCode.RESTORE_CANCELLED})
+
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물아홉. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES
     | TRANSIENT_FAILURE_CODES
     | SYNC_FAILURE_CODES
+    | BACKUP_FAILURE_CODES
+    | RESTORE_CLOSE_CODES
     | frozenset({ErrorCode.INTERNAL_ERROR, ErrorCode.WORKER_LOST})
 )
 
@@ -171,9 +213,10 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 서른여덟. `source_unreadable`은 작업 코드이기도 한데
+# Problem Details 의 `code`로 낼 수 있는 값 마흔둘. `source_unreadable`은 작업 코드이기도 한데
 # 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
-# 원본을 내는 요청의 코드이고, 끝의 여섯은 운영자 계정 관리의 코드다.
+# 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 끝의 넷은 백업과 백업
+# 예약을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -214,6 +257,10 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.ACCOUNT_DISABLED,
         ErrorCode.ACCOUNT_LOCKED,
         ErrorCode.LINK_UNUSABLE,
+        ErrorCode.BACKUP_NOT_FOUND,
+        ErrorCode.BACKUP_IN_PROGRESS,
+        ErrorCode.BACKUP_SCHEDULE_NOT_FOUND,
+        ErrorCode.BACKUP_SCHEDULE_NAME_TAKEN,
     }
 )
 
@@ -224,11 +271,40 @@ class ConfigurationError(Exception):
     아니라서 오류 코드를 드는 `RagEngineError` 밖에 둔다."""
 
 
+class DatabaseToolError(Exception):
+    """데이터베이스 도구(`pg_dump`, `pg_restore`, `psql`)가 실패했다. `DatabaseTools`가 올린다.
+    도구의 이름과 종료 코드만 든다. 도구가 표준 오류에 낸 글에는 접속 주소와 문서의 내용이 들 수
+    있어 싣지 않는다(원칙 V, backup-upgrade 명세 "오류 코드와 로그"). `exit_code`가 `None`이면
+    도구를 띄우지 못한 것이다. 오류 코드를 드는 `RagEngineError` 밖에 둔다. 응답으로 바꾸는 일은
+    부르는 쪽이 한다."""
+
+    def __init__(self, tool: str, exit_code: int | None) -> None:
+        if exit_code is None:
+            message = f"{tool}를 띄우지 못했다"
+        else:
+            message = f"{tool}가 종료 코드 {exit_code}로 끝났다"
+        super().__init__(message)
+        self.tool = tool
+        self.exit_code = exit_code
+
+
+class DatabaseUnreachableError(Exception):
+    """데이터베이스에 닿지 못했다. 복원 명령이 덮어쓸 데이터베이스를 읽다가 접속하지 못했을 때
+    `RestoreProbe`가 올린다. 드라이버의 오류 글에는 접속 주소가 들 수 있어 옮기지 않는다(원칙 V).
+    오류 코드를 드는 `RagEngineError` 밖에 둔다."""
+
+
 class InvalidScheduleError(ValueError):
     """일정 표현식을 받지 않는다. 칸 수가 다섯이 아니거나 값이 틀리거나 오지 않는 날짜다.
     `ScheduleCalculator`가 올린다. 메시지는 이 저장소가 쓴 글만 담고 라이브러리의 예외 글은 옮기지
     않는다(응답에 옮기지 않는다. source-sync 명세 "일정과 일정 확인"). 오류 코드를 드는
     `RagEngineError` 밖에 둔다. 응답으로 바꾸는 일은 일정을 받는 쪽이 한다."""
+
+
+class BackupScheduleNameTakenError(Exception):
+    """같은 이름의 백업 예약이 이미 있다. `BackupScheduleStore.add`가 유일 제약의 위반을 이 예외로
+    바꿔 올린다. 응답으로 바꾸는 일은 예약을 만드는 유스케이스가 한다. 오류 코드를 드는
+    `RagEngineError` 밖에 둔다."""
 
 
 class DocumentAlreadyExistsError(Exception):

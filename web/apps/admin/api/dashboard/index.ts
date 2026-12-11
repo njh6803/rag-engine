@@ -7,8 +7,25 @@ import { adminClient } from "../session";
 
 export type Dashboard = components["schemas"]["DashboardResponse"];
 export type KnowledgeBase = components["schemas"]["KnowledgeBaseResponse"];
+export type BackupStatus = components["schemas"]["BackupStatusResponse"];
+export type BackupWarning = components["schemas"]["BackupWarningResponse"];
 
-/** 문서와 조각의 수, 최근 24시간의 검색 지연. */
+/**
+ * 지식베이스의 재색인을 시작한다. 서버가 새 색인 판을 만들고 문서마다 작업을 넣은 뒤 202 로 답한다. 건설 중인 판이 이미 있으면
+ * 409 `reindex_in_progress` 를 던진다.
+ */
+export async function startReindex(name: string): Promise<void> {
+  const { error, response } = await adminClient()
+    .POST("/api/v1/admin/knowledge-bases/{name}/reindex", { params: { path: { name } } })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (!response.ok) {
+    throw failureOf(response.status, error);
+  }
+}
+
+/** 문서와 조각의 수, 최근 24시간의 검색 지연, 백업 경고. */
 export async function readDashboard(): Promise<Dashboard> {
   const { data, error, response } = await adminClient()
     .GET("/api/v1/admin/dashboard")

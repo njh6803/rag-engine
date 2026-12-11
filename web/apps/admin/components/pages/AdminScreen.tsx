@@ -18,6 +18,7 @@ import "@rag-engine/ui/fonts.css";
 import type { ReactNode } from "react";
 import { describeFailure } from "../../api/failure";
 import type { Me } from "../../api/session";
+import { useBackupNavigationWarning } from "../../hooks/queries/backups";
 import { useLogOut, useMe } from "../../hooks/queries/session";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -38,8 +39,18 @@ interface AdminScreenProps {
 export function AdminScreen({ current, children }: AdminScreenProps) {
   const me = useMe();
   const logOut = useLogOut();
-  // 계정 줄은 계정을 다룰 수 있는 시스템 관리자의 탐색에만 선다. 계정을 읽기 전에는 보이지 않는다.
-  const nav = <AdminNav current={current} showAccounts={me.data?.tier === "system_admin"} />;
+  // 계정 줄과 백업 줄은 시스템 관리자의 탐색에만 선다. 계정을 읽기 전에는 보이지 않는다. 백업 줄의 경고 세모는 틀이 뜰 때 백업
+  // 상태를 한 번 읽어 정하고 스스로 다시 읽지 않는다. 시스템 관리자가 아니면 그 경로를 부르지 않는다.
+  const systemAdmin = me.data?.tier === "system_admin";
+  const backupWarning = useBackupNavigationWarning(systemAdmin);
+  const nav = (
+    <AdminNav
+      current={current}
+      showAccounts={systemAdmin}
+      showBackups={systemAdmin}
+      backupWarning={backupWarning}
+    />
+  );
 
   if (me.data === undefined) {
     if (me.failure === null) {

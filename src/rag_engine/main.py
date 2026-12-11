@@ -2,9 +2,13 @@
 띄우며 `rag-engine migrate` 가 데이터베이스를 올리고 `rag-engine bootstrap-token` 이 첫 관리 토큰을
 내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하고 `rag-engine create-system-admin` 이
 첫 운영자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의
-서명 키를 바꾼다."""
+서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만들며
+`rag-engine backup restore` 가 백업 파일로 데이터베이스와 원본 문서를 되돌리고
+`rag-engine backup list` 가 백업 폴더의 백업을 찍고 `rag-engine backup delete` 가 백업 하나를
+지운다."""
 
 import argparse
+import asyncio
 import getpass
 import io
 import math
@@ -16,6 +20,14 @@ from typing import TextIO
 import uvicorn
 from sqlalchemy.exc import SQLAlchemyError
 
+from rag_engine.adapters.backup_command import create_backup_command
+from rag_engine.adapters.backup_folder_check import require_writable_backup_dir
+from rag_engine.adapters.backup_manage_command import (
+    delete_backup_command,
+    is_backup_name,
+    list_backups_command,
+    refuse_bad_name,
+)
 from rag_engine.adapters.index_elements import SCHEMA_VERSION
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
@@ -24,11 +36,13 @@ from rag_engine.adapters.postgres.bootstrap import (
     ensure_signing_key_present,
     issue_bootstrap_token,
     migrate_database,
+    read_reindex_reasons,
     rotate_signing_key_in_database,
     set_system_admin_account,
 )
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
 from rag_engine.adapters.release_number import release_number
+from rag_engine.adapters.restore_command import restore_backup_command
 from rag_engine.adapters.settings import Settings, load_settings
 from rag_engine.app.signing_key import SIGNING_KEY_MISSING_MESSAGE
 from rag_engine.app.system_admin import (
@@ -37,6 +51,7 @@ from rag_engine.app.system_admin import (
     SystemAdminOutcome,
 )
 from rag_engine.domain.connectors import CONNECTOR_INTERFACE_VERSION
+from rag_engine.domain.entities import ReindexReason
 from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.operators import (
     PASSWORD_MAX_LENGTH,
@@ -52,6 +67,7 @@ from rag_engine.server import create_app
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.tool_models import FORMAT_VERSION
 from rag_engine.worker.assembly import run_worker
+from rag_engine.worker.signals import stop_on_signals
 
 
 def _seconds(text: str) -> float:
@@ -128,7 +144,44 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=0.0,
         help="--wait와 함께 쓰는 제한 시간(초). 0 이하면 끝까지 기다린다",
     )
+    backup = commands.add_parser("backup", help="백업을 다룬다")
+    backup_commands = backup.add_subparsers(dest="backup_command", required=True)
+    backup_commands.add_parser(
+        "create",
+        help="서버 기계에서 백업 파일 하나를 만들고 그 이름을 한 줄 찍는다",
+    )
+    restore = backup_commands.add_parser(
+        "restore",
+        help="백업 폴더의 백업 파일로 데이터베이스와 원본 문서를 되돌린다",
+    )
+    restore.add_argument("name", help="백업 폴더의 백업 파일 이름(경로가 아니다)")
+    restore.add_argument(
+        "--yes",
+        action="store_true",
+        help="덮어쓸 것을 보인 뒤 묻지 않고 나아간다(터미널 없이 부를 때 필요하다)",
+    )
+    backup_commands.add_parser(
+        "list",
+        help="백업 폴더의 백업을 최근 것부터 줄마다 이름, 바이트 수, 상태로 찍는다",
+    )
+    backup_delete = backup_commands.add_parser(
+        "delete", help="다 된 백업이나 실패 기록을 이름으로 지운다(만드는 중인 백업은 거절한다)"
+    )
+    backup_delete.add_argument("name", help="`backup list`가 찍은 백업의 이름")
     args = parser.parse_args(argv)
+    if args.command == "backup":
+        if args.backup_command == "list":
+            _exit_unless_ok(_backup_list())
+        elif args.backup_command == "delete":
+            backup_name: str = args.name
+            _exit_unless_ok(_backup_delete(backup_name))
+        elif args.backup_command == "restore":
+            restored_name: str = args.name
+            assume_yes: bool = args.yes
+            _exit_unless_ok(_backup_restore(restored_name, assume_yes=assume_yes))
+        else:
+            _exit_unless_ok(_backup_create())
+        return
     if args.command == "ingest":
         path: Path = args.path
         group: str | None = args.group
@@ -175,6 +228,8 @@ def _with_settings(command: Callable[[Settings], int]) -> int:
 
 def _serve(host: str, port: int) -> int:
     def run(settings: Settings) -> int:
+        # 백업 폴더가 없거나 쓸 수 없으면 백업이 조용히 만들어지지 않는 서버가 되므로 띄우지 않는다.
+        require_writable_backup_dir(settings.backup_dir)
         # 서명 키가 없으면 로그인 증표를 낼 수 없으므로 서버를 띄우기 전에 멈춘다. 키는 `migrate`가
         # 넣는다. 앱의 수명 주기도 같은 판정을 하지만 uvicorn은 그 실패를 종료 코드 3으로 끝낸다.
         try:
@@ -208,6 +263,8 @@ def _serve(host: str, port: int) -> int:
 
 def _worker() -> int:
     def run(settings: Settings) -> int:
+        # 서버와 같은 까닭으로 백업 폴더를 쓸 수 없으면 띄우지 않는다.
+        require_writable_backup_dir(settings.backup_dir)
         # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
         # (ADR 0011).
         return run_in_selector_loop(run_worker(settings))
@@ -215,9 +272,73 @@ def _worker() -> int:
     return _with_settings(run)
 
 
+async def _create_backup_with_signals(settings: Settings) -> int:
+    """종료 신호를 받으면 `stop`을 세워 만들던 백업을 그 자리에서 닫게 한다. 신호 처리기는 이벤트
+    루프 안에서만 달 수 있다."""
+    stop = asyncio.Event()
+    with stop_on_signals(stop):
+        return await create_backup_command(settings, stop)
+
+
+def _backup_create() -> int:
+    def run(settings: Settings) -> int:
+        # 폴더를 쓸 수 없으면 만들다 실패하기 전에 까닭부터 알린다.
+        require_writable_backup_dir(settings.backup_dir)
+        # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
+        # (ADR 0011).
+        return run_in_selector_loop(_create_backup_with_signals(settings))
+
+    return _with_settings(run)
+
+
+def _backup_restore(name: str, *, assume_yes: bool) -> int:
+    def run(settings: Settings) -> int:
+        # 폴더가 없거나 쓸 수 없으면 데이터베이스에 손대기 전에 까닭부터 알린다(`backup create`와
+        # 같다). psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를
+        # 고른다(ADR 0011).
+        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(
+            restore_backup_command(
+                settings, name, assume_yes=assume_yes, stdin_is_terminal=sys.stdin.isatty()
+            )
+        )
+
+    return _with_settings(run)
+
+
+def _backup_list() -> int:
+    def run(settings: Settings) -> int:
+        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(list_backups_command(settings))
+
+    return _with_settings(run)
+
+
+def _backup_delete(name: str) -> int:
+    def run(settings: Settings) -> int:
+        # 꼴이 틀린 이름은 폴더를 건드리기 전에 거절한다(폴더 점검은 임시 파일을 만든다).
+        if not is_backup_name(name):
+            return refuse_bad_name()
+        require_writable_backup_dir(settings.backup_dir)
+        return run_in_selector_loop(delete_backup_command(settings, name))
+
+    return _with_settings(run)
+
+
+def reindex_notice_line(name: str, reasons: Sequence[ReindexReason]) -> str:
+    """`migrate`가 지식베이스마다 끝에 찍는 한 줄. 업그레이드가 스스로 재색인을 시작하지 않으므로
+    필요하면 운영자가 어디서 누르는지를 알린다(명세 "업그레이드와 재색인 알림")."""
+    if not reasons:
+        return f"색인을 그대로 씁니다: {name}"
+    codes = ", ".join(reasons)
+    return f"재색인 필요: {name} ({codes}). 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요."
+
+
 def _migrate() -> int:
     def run(settings: Settings) -> int:
         migrate_database(settings)
+        for name, reasons in read_reindex_reasons(settings):
+            print(reindex_notice_line(name, reasons))
         return 0
 
     return _with_settings(run)

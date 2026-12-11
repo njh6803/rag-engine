@@ -1,6 +1,6 @@
 # coderabbit-hourly-limit-shared-across-prs: 앞 리뷰에서 77분쯤 지나 낸 `@coderabbitai review`가 한도에 걸려, 첫 리뷰 뒤의 커밋이 CodeRabbit 리뷰 없이 병합됐다
 
-**상태:** 열림
+**상태:** 만료 2026-12-07
 **어디로:** `.claude/skills/next-session/merge.md`(봇 회차의 대기. 요청하기 전에 이 저장소의 다른 PR이 지난 한 시간 안에 리뷰를 받았는지 본다)
 **승인:** 자체 승인 2026-11-21, 2회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-21-1358-source-sync-spec.md(1회차는 PR 89, 2회차는 PR 95), ADR 불필요
 

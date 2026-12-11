@@ -113,7 +113,7 @@ class RoundTrip:
                 "INSERT INTO knowledge_bases (id, name, embedding_endpoint, embedding_model,"
                 " embedding_dimensions, chunking_strategy, chunk_tokens, chunk_overlap_tokens)"
                 " VALUES (gen_random_uuid(), %s, 'http://127.0.0.1:1', 'm', 16,"
-                " 'structure', 512, 0)",
+                " 'structure_first', 512, 0)",
                 [name],
             )
 

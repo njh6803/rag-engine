@@ -1,0 +1,161 @@
+# 티켓 08(백업 목록과 삭제)의 시험이 무엇을 재는지 변이로 본다. 돌릴 때: RAG_TEST_DATABASE_URL을 두고
+# `PYTHONUTF8=1 uv run python tools/mutate.py .scratch/backup-upgrade/probes/list_delete_mutations.toml`
+
+[[mutation]]
+name = "도는 작업의 줄기 검사를 뺀다"
+tests = ["tests/app/test_delete_backup.py", "-k", "줄기로_된_파일은_거절"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_backup.py"
+old = '''    if await _active_stem_text(unit_of_work) == stem.text:'''
+new = '''    if False:'''
+
+[[mutation]]
+name = "partial 검사를 뺀다"
+tests = ["tests/app/test_delete_backup.py", "-k", "만드는_중인_파일이"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_backup.py"
+old = '''    if BackupShape.PARTIAL in shapes:'''
+new = '''    if False:'''
+
+[[mutation]]
+name = "같은 줄기의 차례를 뒤집는다"
+tests = ["tests/app/test_list_backups.py", "-k", "같은_줄기"]
+expect = "red"
+expect_output = ["<BackupStatus.FAILED: 'failed'>"]
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/list_backups.py"
+old = '''_PRECEDENCE = (BackupShape.BACKUP, BackupShape.PARTIAL, BackupShape.FAILED)'''
+new = '''_PRECEDENCE = (BackupShape.FAILED, BackupShape.PARTIAL, BackupShape.BACKUP)'''
+
+[[mutation]]
+name = "목록 요청이 끊긴 백업을 닫지 않는다"
+tests = ["tests/server/test_admin_backups.py", "-k", "목록_요청이_닫고"]
+expect = "red"
+expect_output = ["('running', None)"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_backup_api.py"
+old = '''        await close_and_log(logger, unit_of_work, backup_closing, clock())'''
+new = '''        pass'''
+
+[[mutation]]
+name = "백업 경로를 토큰 요청에 연다"
+tests = ["tests/server/test_admin_backups.py", "-k", "토큰_요청"]
+expect = "red"
+expect_output = ["(200, 204)"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''_MANAGE_BACKUPS_COOKIE: Final = Permission(CookieAccess.MANAGE_BACKUPS, token=False)'''
+new = '''_MANAGE_BACKUPS_COOKIE: Final = Permission(CookieAccess.MANAGE_BACKUPS, token=True)'''
+
+[[mutation]]
+name = "백업 경로를 관리자 쿠키에 연다"
+tests = ["tests/server/test_admin_backups.py", "-k", "관리자의_쿠키"]
+expect = "red"
+expect_output = ["(200, 204)"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''    if access in (CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS):'''
+new = '''    if access is CookieAccess.MANAGE_ACCOUNTS:'''
+
+[[mutation]]
+name = "삭제 경로의 이름 꼴 pattern을 뺀다"
+tests = ["tests/server/test_openapi_contract.py"]
+expect = "red"
+expect_output = ["pattern"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_backup_api.py"
+old = '''    Path(
+        pattern=BACKUP_NAME_PATTERN,
+        description="지울 백업의 이름.'''
+new = '''    Path(
+        description="지울 백업의 이름.'''
+
+[[mutation]]
+name = "list 명령이 같은 줄기를 두 줄로 찍는다"
+tests = ["tests/test_backup_list_delete_command.py", "-k", "한_줄만"]
+expect = "red"
+expect_output = ['''\tfailed']''']
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_manage_command.py"
+old = '''    for entry in latest_entry_per_stem(entries):'''
+new = '''    for entry in sorted(entries, key=lambda item: item.stem.text, reverse=True):'''
+
+[[mutation]]
+name = "명령이 시작할 때 끊긴 백업을 닫지 않는다"
+tests = ["tests/test_backup_list_delete_command.py", "-k", "시작할_때"]
+expect = "red"
+expect_output = ["('running', None)"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_manage_command.py"
+old = '''    await close_and_log(_LOGGER, unit_of_work, deps, _now())'''
+new = '''    pass'''
+
+[[mutation]]
+name = "delete 명령이 꼴이 틀린 이름의 거절 글을 엉뚱하게 낸다"
+tests = ["tests/test_backup_list_delete_command.py", "-k", "꼴이_틀린_이름"]
+expect = "red"
+expect_output = ["로 이름을 확인하세요"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/backup_manage_command.py"
+old = '''    note(_NOT_A_NAME)
+    return EXIT_FAILED'''
+new = '''    note(_NOT_FOUND)
+    return EXIT_FAILED'''
+
+[[mutation]]
+name = "목록 요청이 남은 partial을 치우지 않는다"
+tests = ["tests/server/test_admin_backups.py", "-k", "남은_partial은_목록_요청이_치우고"]
+expect = "red"
+expect_output = [".backup.partial'"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/app/close_interrupted_backups.py"
+old = '''    if not stems:
+        return []
+    async with unit_of_work.begin() as transaction:
+        if await transaction.jobs.has_running_backup():'''
+new = '''    if True:
+        return []
+    async with unit_of_work.begin() as transaction:
+        if await transaction.jobs.has_running_backup():'''
+
+[[mutation]]
+name = "delete 진입점이 이름 꼴보다 폴더 점검을 먼저 한다"
+tests = ["tests/test_backup_list_delete_command.py", "-k", "폴더가_없어도"]
+expect = "red"
+expect_output = ["설정 오류"]
+timeout = 600
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''        if not is_backup_name(name):
+            return refuse_bad_name()
+        require_writable_backup_dir(settings.backup_dir)'''
+new = '''        require_writable_backup_dir(settings.backup_dir)
+        if not is_backup_name(name):
+            return refuse_bad_name()'''

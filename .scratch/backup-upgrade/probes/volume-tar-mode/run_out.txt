@@ -1,0 +1,85 @@
+image=pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+== 0. 이미지와 도구
++ sh -s <<< 'tar --version | head -1; readlink -f /bin/sh; id -u'
+    tar (GNU tar) 1.35
+    /usr/bin/dash
+    0
+    container_exit=0
+== 1. /from 채우기
++ sh -s <<< 'umask 022; mkdir -p /from/sub; echo hello > /from/a.txt; head -c 2000 /dev/urandom > /from/sub/b.bin; ls -lan /from /from/sub'
+    /from:
+    total 16
+    drwxr-xr-x 3 0 0 4096 Dec  8 01:43 .
+    drwxr-xr-x 1 0 0 4096 Dec  8 01:43 ..
+    -rw-r--r-- 1 0 0    6 Dec  8 01:43 a.txt
+    drwxr-xr-x 2 0 0 4096 Dec  8 01:43 sub
+    
+    /from/sub:
+    total 12
+    drwxr-xr-x 2 0 0 4096 Dec  8 01:43 .
+    drwxr-xr-x 3 0 0 4096 Dec  8 01:43 ..
+    -rw-r--r-- 1 0 0 2000 Dec  8 01:43 b.bin
+    container_exit=0
+== 2. 새 파일에 명세 412행의 꼴
++ sh -s <<< "umask 077; tar czf /to/fresh.tar.gz --directory=/from .; echo tar_exit=$?; stat --format='%a %u:%g inode=%i size=%s %n' /to/fresh.tar.gz"
+    tar_exit=0
+    600 0:0 inode=1012996 size=2286 /to/fresh.tar.gz
+    container_exit=0
+== 3a. 이미 있는 644 파일을 둔다
++ sh -s <<< "umask 022; echo old-content > /to/old.tar.gz; stat --format='before %a %u:%g inode=%i size=%s %n' /to/old.tar.gz"
+    before 644 0:0 inode=1012998 size=12 /to/old.tar.gz
+    container_exit=0
+== 3b. 그 파일에 명세 412행의 꼴
++ sh -s <<< "umask 077; tar czf /to/old.tar.gz --directory=/from .; echo tar_exit=$?; stat --format='after %a %u:%g inode=%i size=%s %n' /to/old.tar.gz; tar tzf /to/old.tar.gz | sort"
+    tar_exit=0
+    after 644 0:0 inode=1012998 size=2286 /to/old.tar.gz
+    ./
+    ./a.txt
+    ./sub/
+    ./sub/b.bin
+    container_exit=0
+== 4a. set -C 꼴: 이미 있는 파일(3b가 쓴 old.tar.gz)에
++ sh -s <<< 'sha256sum /to/old.tar.gz; set -C; umask 077; tar czf - --directory=/from . > /to/old.tar.gz; echo sh_exit=$?; sha256sum /to/old.tar.gz'
+    7a30e68346462c140b2fc9fb0b1d86f1689c4b25a6e92b0f3ba721d41e9d903a  /to/old.tar.gz
+    sh_exit=2
+    7a30e68346462c140b2fc9fb0b1d86f1689c4b25a6e92b0f3ba721d41e9d903a  /to/old.tar.gz
+    sh: 1: cannot create /to/old.tar.gz: File exists
+    container_exit=0
+== 4b. set -C 꼴: 새 파일에
++ sh -s <<< "set -C; umask 077; tar czf - --directory=/from . > /to/new.tar.gz; echo sh_exit=$?; stat --format='%a %u:%g size=%s %n' /to/new.tar.gz; tar tzf /to/new.tar.gz | sort"
+    sh_exit=0
+    600 0:0 size=2286 /to/new.tar.gz
+    ./
+    ./a.txt
+    ./sub/
+    ./sub/b.bin
+    container_exit=0
+== 4c. set -C 꼴에서 tar 가 실패하면
++ sh -s <<< "set -C; umask 077; tar czf - --directory=/nonexistent . > /to/fail.tar.gz; echo sh_exit=$?; stat --format='left %a size=%s %n' /to/fail.tar.gz"
+    sh_exit=2
+    left 600 size=0 /to/fail.tar.gz
+    tar: /nonexistent: Cannot open: No such file or directory
+    tar: Error is not recoverable: exiting now
+    container_exit=0
+== 4d. 4c 뒤에 같은 명령을 다시
++ sh -s <<< 'set -C; umask 077; tar czf - --directory=/from . > /to/fail.tar.gz; echo sh_exit=$?'
+    sh_exit=2
+    sh: 1: cannot create /to/fail.tar.gz: File exists
+    container_exit=0
+== 5. 4b 의 파일을 명세 412행의 풀어 넣는 꼴로 읽는다
++ sh -s <<< 'mkdir -p /tmp/x && tar xzf /to/new.tar.gz --directory=/tmp/x && ls -lan /tmp/x /tmp/x/sub'
+    /tmp/x:
+    total 16
+    drwxr-xr-x 3 0 0 4096 Dec  8 01:43 .
+    drwxrwxrwt 1 0 0 4096 Dec  8 01:44 ..
+    -rw-r--r-- 1 0 0    6 Dec  8 01:43 a.txt
+    drwxr-xr-x 2 0 0 4096 Dec  8 01:43 sub
+    
+    /tmp/x/sub:
+    total 12
+    drwxr-xr-x 2 0 0 4096 Dec  8 01:43 .
+    drwxr-xr-x 3 0 0 4096 Dec  8 01:43 ..
+    -rw-r--r-- 1 0 0 2000 Dec  8 01:43 b.bin
+    container_exit=0
+volume rm specreview-b-680991-from: 0
+volume rm specreview-b-680991-to: 0
