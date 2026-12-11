@@ -15,5 +15,6 @@
 - [x] 스킬 머리 주석(센티널)의 "더했다" 목록 가운데 "리뷰 전 일지 파일과 보고 옮기기의 포인터" 항목이 이 구절을 담는다
 - [x] 대기열 항목 `review-report-journal-lag`의 승인 줄 일부 반영 문구가 이번에 반영한 몫(`implement`의 두 축 각각 옮기기)을 적고, 남은 것은 압축이 보고 직후나 판정을 옮기기 전에 끼는 갈래라는 기존 말이 그대로다. 상태는 `열림`이다
 - [x] 지침 검사(`tools/check_instructions.py`)와 손으로 치는 검사 다섯(테스트, 린트, 포맷 검사, 타입체크, import 경계)이 초록이다(테스트는 커밋의 pre-commit이 갈음한다)
+- [x] 회고 반영: 대기열 항목 `review-report-journal-lag`의 어디로 줄에 이미 반영된 자리를 적었다(지시문이 이미 있는 문장을 더하라고 한 까닭이다), `check-quotes-verbatim-paste`에 13회차를 더했다, 일지 `2026-12-11-1018-implement-skill-journal-pointer.md`
 
 ## Comments
