@@ -9,7 +9,7 @@
 - 새 변이를 봤으면 그 수와 베이스를 한 줄로 알린다(막지 않는다).
 - 이름·번호·`--since`로 고른 `--check`, `--staged`, 변이를 돌리는 실행은 달라지지 않는다.
 
-**고치는 곳.** `tools/mutate.py`(`tools/base_rule.py`를 불러 베이스를 정하는 `_judge_base`, 표마다 새 변이를 가려 검사를 더하는 `_check_table`과 그것을 부르는 `_check_files`, 모듈 독스트링의 사용 설명과 표지의 품질 절과 못 보는 것), `tests/tools/test_mutate.py`.
+**고치는 곳.** `tools/mutate.py`(`tools/base_rule.py`를 불러 베이스를 정하는 `_judge_base`(베이스의 표를 읽지 못한 것만 하위 예외 `_OldTableError`로 가른다), 표마다 새 변이를 가려 검사를 더하는 `_check_table`과 그것을 부르는 `_check_files`, 모듈 독스트링의 사용 설명과 표지의 품질 절과 못 보는 것), `tests/tools/test_mutate.py`.
 
 **이번에 바꾸지 않는 것.**
 - 변이를 돌리는 실행에 품질 검사를 거는 것. 옛 표를 다시 돌릴 때마다 멈춘다.

@@ -3358,8 +3358,8 @@ def test_고르지_않은_원문_확인은_베이스에_없던_새_표의_표지
 def test_고르지_않은_원문_확인은_베이스에_있는_표의_옛_변이를_소급하지_않고_새_변이만_본다(
     tmp_path: Path,
 ) -> None:
-    """옛 변이 3613개 가운데 표지 없는 빨강이 1883개라 표 전체에 걸면 옛 표를 돌릴 때마다
-    멈춘다(독스트링의 표지의 품질 절)."""
+    """agent-os 에서 센 옛 변이 3613개 가운데 표지 없는 빨강이 1883개라 표 전체에 걸면 옛 표를
+    돌릴 때마다 멈춘다(독스트링의 표지의 품질 절. 이 저장소의 값도 거기 있다)."""
     root = _저장소(tmp_path, {**_새_표_저장소_파일, "mutations.toml": _표지_표(None)})
     _베이스를_둔다(root)
     경로 = str(root / "mutations.toml")
@@ -3448,6 +3448,31 @@ def test_베이스의_표를_읽지_못하면_표지_품질을_보지_않았다�
     assert code == 0, 출력
     assert f"{_점검_못_함}: 베이스 origin/dev 의 표를 지금의 도구로 읽지 못했다." in 출력
     assert "--since origin/dev" not in 출력  # 주지 않은 --since 를 말하지 않는다
+
+
+def test_베이스의_표를_읽는_git_이_안_돌면_표를_못_읽었다고_하지_않고_원문_까닭을_알린다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """git 이 시간 초과나 OSError 로 안 도는 것을 표 파싱 실패로 바꿔 내면 까닭이 틀린다."""
+    root = _저장소(tmp_path, {**_새_표_저장소_파일, "mutations.toml": _표지_표(None)})
+    _베이스를_둔다(root)
+    경로 = str(root / "mutations.toml")
+    Path(경로).write_text(_표지_표(None) + _둘째_변이("assert 0 == 1"), encoding="utf-8")
+
+    def 보여_주는_git_만_안_돈다(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        if args[0] == "show":
+            raise mutate.SpecError("git show 를 돌리지 못했다: 시간 초과")
+        return subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=False
+        )
+
+    monkeypatch.setattr("tools.mutate._git", 보여_주는_git_만_안_돈다)
+
+    code, 출력 = _원문_확인(root, ["--check", 경로])
+
+    assert code == 0, 출력
+    assert f"{_점검_못_함}: git show 를 돌리지 못했다: 시간 초과." in 출력
+    assert "지금의 도구로 읽지 못했다" not in 출력
 
 
 def test_핫픽스_브랜치는_origin_dev_로_넘어가지_않고_origin_main_이_없으면_가리지_못한다(

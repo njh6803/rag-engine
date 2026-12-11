@@ -416,6 +416,10 @@ class SpecError(Exception):
     """변이 파일을 읽지 못했거나 틀렸다. 아무 파일도 쓰기 전에 난다."""
 
 
+class _OldTableError(SpecError):
+    """`--since` 커밋에 있던 표를 지금의 도구로 읽지 못했다. git 이 안 돌아서 난 오류와 가른다."""
+
+
 class RestoreError(Exception):
     """변이를 되돌리지 못한 파일이 있다. 변이가 든 동안 다른 쓰기가 들어왔거나, 그 파일을 읽거나
     다시 쓰다가 `OSError` 가 났다."""
@@ -789,7 +793,7 @@ def changed_since(path: Path, spec: Spec, ref: str) -> list[str]:
     try:
         old = load_spec(shown.stdout)
     except SpecError as error:
-        raise SpecError(
+        raise _OldTableError(
             f"--since {ref}: 그 커밋의 표를 지금의 도구로 읽지 못했다."
             f" 번호나 이름으로 고른다\n{error}"
         ) from error
@@ -1424,7 +1428,7 @@ def _judge_base(path: Path, spec: Spec) -> _Base | str:
         return f"베이스 {ref} 를 이 저장소에서 찾지 못했다"
     try:
         return _Base(ref, changed_since(path, spec, ref))
-    except SpecError:
+    except _OldTableError:  # git 이 안 돈 오류는 올려, 원문 까닭이 `_new_since_base` 로 나온다
         return f"베이스 {ref} 의 표를 지금의 도구로 읽지 못했다"
 
 
