@@ -51,7 +51,9 @@
 - 다시 돌린 것: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 errors)와 `uv run pytest tests/tools/test_mutate.py tests/tools/test_base_rule.py`(종료 0)를 손으로 돌렸다.
 - 다음 층(PR 봇)에 밀 새 문장: `_OldTableError`의 독스트링 `--since 커밋에 있던 표를 지금의 도구로 읽지 못했다. git 이 안 돌아서 난 오류와 가른다.`와 `_judge_base`의 주석 `git 이 안 돈 오류는 올려, 원문 까닭이 _new_since_base 로 나온다`, 시험 독스트링의 `agent-os 에서 센 옛 변이 3613개 …(독스트링의 표지의 품질 절. 이 저장소의 값도 거기 있다)`.
 
-받는 본 세션에게 오는 보고 끝 줄은 이 절로 옮겼다.
+## PR 봇 회차
+
+PR #185를 연 뒤 `@coderabbitai review`를 남기고 `tools/wait_ci.py 185`로 기다렸다. 검사 열 개(`e2e`, `eval-fast`, `eval-full`, `image`, `python`, `standalone`, `ticket`, `verify`, `visual`, `web`)와 `claude-review`가 모두 통과했다. `claude-review`는 지적 없음이었다(경계 축을 봤고 `_OldTableError`와 독스트링 수의 출처 구분을 읽었다고 적었다). CodeRabbit은 `Review rate limited`(무료 한도, 다음 리뷰는 약 38분 뒤)로 리뷰가 없다. 한도라 첫 회차로 세지 않고 다시 기다리지 않았다. 그 사유를 다음 지시문의 "이어받을 상태"에 옮긴다.
 
 ## 회고
 
@@ -66,5 +68,7 @@
 
 ## 다음
 
-- 이 반영을 커밋하고 푸시한 뒤 PR을 연다.
-- PR을 열고 봇 회차를 거쳐 병합한다(`next-session merge.md`의 "워크트리에서 병합할 때").
+- 이 PR(#185)은 봇 회차를 마쳤고 `next-session merge.md`의 "워크트리에서 병합할 때"로 병합한다. 병합 뒤 남는 일은 이 티켓에 없다.
+- 나란히 도는 나머지 티켓(`crlf-hook-bash-script-edits` 등)과 대상 파일이 겹치지 않았다. 대기열의 `mutate-check-new-table-marker-quality`는 닫았다.
+- 이어받을 상태: CodeRabbit이 무료 한도로 이 PR을 리뷰하지 못했다. 리뷰 없이 병합했다는 것만 안다. 그 지적이 필요하면 한도가 풀린 뒤 병합된 변경을 다시 보게 한다.
+- 앞 티켓(041)이 쓴 `tests/tools/test_mutate.py`의 옛 시험 독스트링(3762행 부근)이 옛 변이 수를 출처 없이 적는다. 그 시험을 고치는 변경이 있을 때 `agent-os 에서 센`을 붙인다.
