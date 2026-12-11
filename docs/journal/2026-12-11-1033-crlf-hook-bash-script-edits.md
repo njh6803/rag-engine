@@ -82,6 +82,15 @@ harness 티켓 `.scratch/harness/issues/crlf-hook-bash-script-edits.md`를 구�
 - `tools.md`의 묶음 문장(`hook_line_separators`가 `Bash|PowerShell` 묶음에 등록되고 `hook_pr_next_session`은 PR 도구와 함께 한 묶음에 있다는 것): 맞다. 서브에이전트가 `.claude/settings.json`을 읽어 확인했다.
 - 시간 값 표기: 위 Nit대로 고쳤다.
 
+### 푸시 뒤 자동 보안 리뷰(security-guidance 플러그인)
+
+PR #186을 푸시한 뒤 자동 보안 리뷰가 둘을 냈다. 사용자의 말이 아니라 보조 의견이라 코드에 맞대 판정했다.
+
+- **고친 것.**
+  - [높음] `core.fsmonitor`를 끈 것만으로는 부족하다. `.gitattributes`가 고른 `filter.<이름>.clean`(`process`도) 명령을 `git status`가 돌릴 수 있고, 하위 모듈은 자기 설정으로 `git status`를 따로 돌린다. 호출마다 먼저 `git config --show-scope --list -z`로 local·worktree 범위의 그런 키를 보고, 있거나 설정을 읽지 못하면 침묵하게 했고, `git status`에 `--ignore-submodules=all`을 붙였다. 시험은 `filter.evil.clean`을 심은 임시 저장소에서 침묵할 것을 요구하고 고치기 전에 빨강이었다(훅이 알림을 냈다). `-z` 출력이 범위와 `키\n값`을 널 문자로 번갈아 낸다는 것을 처음 구현에서 놓쳐 시험이 먼저 잡았다. 이 PC의 시스템 범위에는 `filter.lfs`가 있어(git-lfs) 범위로 거르는 설계가 맞다는 것도 손으로 봤다. 추가 호출은 세 번 손으로 재니 26~44ms였다.
+  - [중간] 알림에 적는 파일 이름이 작업 폴더에서 온 글이라 백틱과 제어 문자, 긴 이름으로 문장을 속일 수 있다. `safe_name`이 백틱·제어 문자를 `?`로 바꾸고 120자로 줄인다. 시험으로 고정했다.
+- **남긴 것.** 신뢰할 저장소를 프로젝트 폴더로만 묶자는 제안(`CLAUDE_PROJECT_DIR` 일치)은 하지 않았다. 워크트리 세션에서는 그 값과 `cwd`의 저장소가 달라질 수 있어 이 훅의 주 용도(워크트리의 스크립트 사고)를 침묵시킬 수 있기 때문이다. 대신 명령을 돌릴 수 있는 설정만 가려 막았다. 이 훅이 가리는 키는 `filter.*.clean`·`.process`와 `core.fsmonitor`뿐이라, 이 밖에 `git status`가 명령을 돌리게 하는 설정 키(새 git 버전의 키 포함)는 막지 못한다. 알려진 다른 키는 찾지 못했고 전수로 확인하지는 않았다.
+
 ### 반영 뒤 다시 돌린 것
 
 첫 커밋 시도의 pre-commit(`parallel-checks` 24분 25초)은 `pytest` 7507개 가운데 하나가 실패해 막혔다: `tests/server/test_dashboard_backup_closing.py::test_대시보드를_읽으면_끊긴_백업을_닫는다`(`httpx.ReadTimeout`. 시험의 `httpx.get`은 시간 제한을 따로 주지 않아 httpx 기본값에 걸린 것으로 코드를 읽고 짐작했고 재지 않았다). 나머지 검사(린트, 서식, 경계, 지침, 타입 우회, 훅 136건, pyright 둘, 표, 줄 구분)는 통과했다. 같은 파일을 단독으로 돌리니 3개 모두 통과했다(97초). 훅이나 줄 끝과 무관한 시험이고 앞서 전체 러너에서 난 여섯 실패와 같은 갈래(부하가 겹친 실행의 시간 제한)로 읽었다. 원인을 재현하거나 더 가르지는 않았다. 같은 시험이 두 번 연속 실패하면 diagnosing-bugs 스킬로 간다.

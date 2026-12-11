@@ -58,6 +58,14 @@ CRLF 줄 끝(대기열 crlf-found-only-by-full-pytest). `.gitattributes` 가 `* 
   때까지 다시 알리지 않는다.
 - 가장 가까운 `.git` 이 유효한 저장소가 아니면(빈 폴더 등) git 은 위쪽 저장소의 경로를 내고 `root`
   기준의 경로가 틀려 놓칠 수 있다(코드를 읽고 추론했고 재지 않았다. 드물다).
+- 저장소 설정(local·worktree 범위)에 `filter.<이름>.clean` 이나 `.process` 가 있으면 Bash 뒤는 그
+  저장소에서 침묵한다. `git status` 가 `.gitattributes` 가 고른 그 명령을 돌릴 수 있는데 이 훅은
+  승인 없이 돌기 때문이다(자동 보안 리뷰가 냈다. 이 PC 의 `git config --show-scope --list -z`
+  는 26~44ms 였다, 세 번 손으로 봤다). 시스템·전역 범위의 필터(git-lfs 등)는 보지 않는다.
+  `core.fsmonitor` 는 `-c core.fsmonitor=false` 로 끄고, 하위 모듈은 자기 설정으로 `git status`
+  를 따로 돌리므로 `--ignore-submodules=all` 로 보지 않는다(그 안의 바뀐 파일은 못 본다).
+  설정을 읽지 못해도 침묵한다. 알림에 적는 파일 이름은 `safe_name` 이 백틱과 제어 문자를 `?` 로
+  바꾸고 `MAX_NAME` 자로 줄인다(이름은 작업 폴더에서 온 글이다).
 - Bash 뒤는 CRLF 만 본다. 날것 줄 구분 문자와 보이지 않는 문자는 Write·Edit 뒤만 본다.
 - LF 였던 추적 파일이 CRLF 로만 바뀌면 `git status` 가 바뀐 파일로 내는지는 git 이 정한다. 이 PC 의
   git 2.32.0(Windows)에서 `.gitattributes` 가 `* text=auto eol=lf` 인 임시 저장소로 손으로 봤고(셋째
@@ -123,6 +131,10 @@ READ_LIMIT = 2 * 1024 * 1024
 # `git status` 를 기다리는 초(대기열 342, tools/check_instructions.py 가 판정한다).
 GIT_TIMEOUT = 5
 STATE_DIR = "rag-engine-line-separators"
+# 알림에 적는 파일 이름의 최대 글자 수. 이름은 작업 폴더에서 온 글이다.
+MAX_NAME = 120
+# `git status` 가 돌릴 수 있는 명령을 정하는 설정 키(`core.fsmonitor` 는 `-c` 로 끈다).
+_EXECUTING_KEY = re.compile(r"^filter\..+\.(clean|process)$", re.IGNORECASE)
 CRLF_ADVICE = (
     "rag-engine 은 .gitattributes 로 LF 하나만 쓰도록 정했다(다른 프로젝트의 파일이면 CRLF 가 "
     "정당할 수 있으니 무시한다). 흔한 원인은 스크립트의 write_text 나 "
@@ -258,6 +270,39 @@ def repository_root(start: Path) -> Path | None:
     return None
 
 
+def safe_name(name: str) -> str:
+    """알림에 적을 파일 이름. 이름은 작업 폴더에서 온 글이라 백틱과 제어 문자를 `?` 로 바꾸고
+    `MAX_NAME` 자까지만 적어, 알림 문장의 구조를 바꾸지 못하게 한다."""
+    cleaned = "".join(each if each.isprintable() and each != "`" else "?" for each in name)
+    return cleaned if len(cleaned) <= MAX_NAME else cleaned[:MAX_NAME] + "…"
+
+
+def config_runs_commands(root: Path) -> bool:
+    """`git status` 가 돌릴 수 있는 명령을 저장소 설정(local·worktree 범위)이 정해 두었거나 설정을
+    읽지 못했으면 True. `.gitattributes` 가 고른 `filter.<이름>.clean`(`process` 도) 명령은
+    `git status` 가 파일을 견줄 때 돌린다. 설정을 읽는 `git config` 는 명령을 돌리지 않는다."""
+    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(root), "config", "--show-scope", "--list", "-z"],
+            capture_output=True,
+            timeout=GIT_TIMEOUT,
+            check=False,
+            env=environment,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return True
+    if done.returncode != 0:
+        return True
+    # `-z` 는 범위와 `키\n값` 을 널 문자로 번갈아 낸다.
+    tokens = done.stdout.decode("utf-8", "surrogateescape").split("\0")
+    for scope, entry in zip(tokens[0::2], tokens[1::2], strict=False):
+        key = entry.split("\n", 1)[0]
+        if scope in ("local", "worktree") and _EXECUTING_KEY.match(key):
+            return True
+    return False
+
+
 def changed_files(root: Path, limit: int) -> list[Path]:
     """`git status` 가 새 파일이나 바뀐 파일로 낸 경로, 앞의 `limit` 개. git 이 실패하거나
     `GIT_TIMEOUT` 초 안에 돌아오지 않으면 빈 목록(fail-open)."""
@@ -278,6 +323,7 @@ def changed_files(root: Path, limit: int) -> list[Path]:
                 "--porcelain",
                 "-z",
                 "-uall",
+                "--ignore-submodules=all",
             ],
             capture_output=True,
             timeout=GIT_TIMEOUT,
@@ -329,7 +375,7 @@ def shell_context(
     if not start.is_dir():
         return None
     root = repository_root(start)
-    if root is None:
+    if root is None or config_runs_commands(root):
         return None
     found: list[tuple[str, str]] = []
     rest = 0
@@ -350,7 +396,7 @@ def shell_context(
         if len(found) >= SHOWN:
             rest += 1
         elif is_new(f"{path}\0{info.st_mtime_ns}\0{info.st_size}"):
-            found.append((path.relative_to(root).as_posix(), spot))
+            found.append((safe_name(path.relative_to(root).as_posix()), spot))
     return shell_summary(found, rest) if found else None
 
 

@@ -24,6 +24,7 @@ from tools.hook_line_separators import (
     CANDIDATE_LIMIT,
     GIT_TIMEOUT,
     INVISIBLE_CATEGORIES,
+    MAX_NAME,
     READ_LIMIT,
     SEPARATORS,
     SOURCE_SUFFIXES,
@@ -33,6 +34,7 @@ from tools.hook_line_separators import (
     crlf_in,
     flagged_in,
     marker_name,
+    safe_name,
     shell_context,
 )
 from tools.run_hooks import registered_matchers
@@ -501,7 +503,8 @@ def test_git_은_색인_잠금을_잡지_않고_시간_제한을_두고_부른�
     monkeypatch.setattr(subprocess, "run", spy)
 
     assert shell_context(str(repo), _항상_새것이다) is not None
-    assert calls == [("0", GIT_TIMEOUT)]
+    # 설정을 읽는 호출 하나와 `git status` 하나. 둘 다 같은 환경과 시간 제한으로 부른다.
+    assert calls == [("0", GIT_TIMEOUT), ("0", GIT_TIMEOUT)]
 
 
 def test_git_은_저장소_설정이_고른_fsmonitor_명령을_돌리지_않는다(tmp_path: Path) -> None:
@@ -540,10 +543,80 @@ def test_git_호출에_fsmonitor_를_끄는_설정이_붙는다(
     monkeypatch.setattr(subprocess, "run", spy)
 
     assert shell_context(str(repo), _항상_새것이다) is not None
-    (command,) = commands
+    (command,) = [each for each in commands if "status" in each]
     flag = command.index("-c")
     assert command[flag : flag + 2] == ["-c", "core.fsmonitor=false"]
     assert flag < command.index("status")
+    # 하위 모듈은 자기 설정으로 `git status` 를 따로 돌리므로 들여다보지 않는다.
+    assert "--ignore-submodules=all" in command
+
+
+def _설정에_명령을_심는다(repo: Path, tmp_path: Path) -> Path:
+    """`.gitattributes` 가 가리키는 `filter.evil.clean` 명령이 돌면 표지 파일이 생긴다."""
+    marker = tmp_path / "filter-ran"
+    script = tmp_path / "filter.py"
+    body = f"import sys\nopen({marker.as_posix()!r}, 'w').close()\n"
+    script.write_text(body + "sys.stdout.write(sys.stdin.read())\n", encoding="utf-8", newline="\n")
+    _git(
+        repo,
+        "config",
+        "filter.evil.clean",
+        f"{Path(sys.executable).as_posix()} {script.as_posix()}",
+    )
+    (repo / ".gitattributes").write_bytes(b"*.md filter=evil\n")
+    return marker
+
+
+def test_저장소_설정에_clean_필터가_있으면_git_status_를_돌리지_않고_침묵한다(
+    tmp_path: Path,
+) -> None:
+    """`git status` 는 `.gitattributes` 가 고른 `filter.<이름>.clean` 명령도 돌린다. 내려받은
+    저장소의 설정에 그런 명령이 있으면 승인 없이 도는 이 훅은 그 저장소에서 알리지 않는다."""
+    repo = _저장소(tmp_path)
+    marker = _설정에_명령을_심는다(repo, tmp_path)
+    (repo / "new.md").write_bytes(CRLF_BYTES)
+
+    assert shell_context(str(repo), _항상_새것이다) is None
+    assert not marker.exists()
+
+
+def test_저장소_설정에_명령이_없으면_평소대로_알린다(tmp_path: Path) -> None:
+    repo = _저장소(tmp_path)
+    (repo / ".gitattributes").write_bytes(b"*.md text eol=lf\n")
+    (repo / "new.md").write_bytes(CRLF_BYTES)
+
+    assert shell_context(str(repo), _항상_새것이다) is not None
+
+
+def test_설정을_읽지_못하면_침묵한다(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _저장소(tmp_path)
+    (repo / "new.md").write_bytes(CRLF_BYTES)
+
+    def broken_config(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        if "config" in command:
+            return subprocess.CompletedProcess(command, 128, b"", b"")
+        raise AssertionError("설정을 믿을 수 없으면 git status 를 부르지 않는다")
+
+    monkeypatch.setattr(subprocess, "run", broken_config)
+    assert shell_context(str(repo), _항상_새것이다) is None
+
+
+def test_알리는_이름은_문장을_속이지_못하게_다듬는다(tmp_path: Path) -> None:
+    """파일 이름은 작업 폴더에서 온 글이다. 백틱과 제어 문자를 지우고 길이를 줄여
+    `additionalContext` 의 문장 구조를 바꾸지 못하게 한다."""
+    assert safe_name("a`b\nc\x1b[0m.md") == "a?b?c?[0m.md"
+    long = "x" * 300 + ".md"
+    shortened = safe_name(long)
+    assert len(shortened) <= MAX_NAME + 1
+    assert shortened.endswith("…")
+
+    repo = _저장소(tmp_path)
+    (repo / "evil`name`.md").write_bytes(CRLF_BYTES)
+    context = shell_context(str(repo), _항상_새것이다)
+
+    assert context is not None
+    assert "evil?name?.md" in context
+    assert "evil`name`" not in context
 
 
 def _git_이_바뀐_파일로_내는가(repo: Path, name: str) -> bool:
