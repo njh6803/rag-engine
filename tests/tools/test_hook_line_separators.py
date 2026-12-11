@@ -34,6 +34,7 @@ from tools.hook_line_separators import (
     crlf_in,
     flagged_in,
     marker_name,
+    read_within,
     safe_name,
     shell_context,
 )
@@ -41,6 +42,7 @@ from tools.run_hooks import registered_matchers
 
 from tools import check_line_separators as check
 from tools import hook_line_separators as hook
+from tools import run_hooks
 
 LS = chr(0x2028)
 PS = chr(0x2029)
@@ -373,6 +375,73 @@ def test_심볼릭_링크는_따라_읽지_않는다(tmp_path: Path) -> None:
     os.symlink(outside, repo / "link.md")
 
     assert shell_context(str(repo), _항상_새것이다) is None
+
+
+def test_앞쪽_폴더_칸이_링크이면_저장소_밖의_파일을_읽지_않는다(tmp_path: Path) -> None:
+    """추적하던 폴더 `a` 를 저장소 밖을 가리키는 링크로 바꾸면 git 은 ` D a/b.md` 를 낸다. 그 경로의
+    마지막 칸은 일반 파일이라 `lstat` 만으로는 저장소 밖의 파일을 읽게 된다."""
+    repo = _저장소(tmp_path)
+    (repo / "a").mkdir()
+    _커밋한다(repo, "a/b.md", b"one\ntwo\n")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "b.md").write_bytes(CRLF_BYTES)
+    for each in (repo / "a").iterdir():
+        each.unlink()
+    (repo / "a").rmdir()
+    os.symlink(outside, repo / "a", target_is_directory=True)
+
+    assert shell_context(str(repo), _항상_새것이다) is None
+
+
+def test_비어_있는_git_폴더는_저장소로_세지_않고_위쪽_저장소를_본다(tmp_path: Path) -> None:
+    """git 은 `HEAD` 가 없는 `.git` 폴더를 건너뛰고 위쪽 저장소를 쓰므로, 그 폴더를 저장소 루트로
+    잡으면 저장소 루트 기준으로 나온 경로를 엉뚱한 곳에 붙인다."""
+    repo = _저장소(tmp_path)
+    (repo / "new.md").write_bytes(CRLF_BYTES)
+    sub = repo / "sub"
+    (sub / ".git").mkdir(parents=True)
+
+    context = shell_context(str(sub), _항상_새것이다)
+
+    assert context is not None
+    assert "`new.md`" in context
+
+
+def test_상속된_저장소_위치_환경_변수는_git_호출에_넘기지_않는다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`GIT_DIR`·`GIT_WORK_TREE` 가 다른 저장소를 가리키면 `git -C` 도 그 저장소를 본다."""
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q", "-b", "main")
+    (other / "other-crlf.md").write_bytes(CRLF_BYTES)
+    repo = _저장소(tmp_path)
+    (repo / "repo-crlf.md").write_bytes(CRLF_BYTES)
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+
+    context = shell_context(str(repo), _항상_새것이다)
+
+    assert context is not None
+    assert "repo-crlf.md" in context
+    assert "other-crlf.md" not in context
+
+
+def test_저장소_위치_변수_목록은_러너와_같다() -> None:
+    """훅은 단독 실행이라 `tools/run_hooks.py` 를 import 하지 않고 목록을 옮겨 적었다."""
+    assert set(hook.REPO_LOCATION_VARS) == set(run_hooks.REPO_LOCATION_VARS)
+
+
+def test_파일은_상한까지만_읽고_넘으면_읽지_않은_것으로_본다(tmp_path: Path) -> None:
+    """`lstat` 뒤에 파일이 늘어도 호출마다 읽는 양이 상한을 넘지 않게 한다."""
+    exact = tmp_path / "exact.md"
+    exact.write_bytes(b"x" * 10)
+    over = tmp_path / "over.md"
+    over.write_bytes(b"x" * 11)
+
+    assert read_within(exact, 10) == b"x" * 10
+    assert read_within(over, 10) is None
 
 
 def test_하위_폴더에서_불러도_저장소_전체의_바뀐_파일을_본다(tmp_path: Path) -> None:

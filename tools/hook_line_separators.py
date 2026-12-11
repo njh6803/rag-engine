@@ -45,9 +45,9 @@ CRLF 줄 끝(대기열 crlf-found-only-by-full-pytest). `.gitattributes` 가 `* 
   색인에 LF 로 담고 `git status` 는 그 파일을 내지 않아, 작업 사본은 CRLF 로 남아도 Bash 뒤는
   침묵한다(커밋 전 검사의 몫이다. 이 PC 의 git 2.32.0 에서 손으로 봤고 테스트는 git 버전에 기대서
   고정하지 않는다). 중첩 git 저장소 안의 파일도 `-uall` 이 펼치지 않아 못 본다(테스트가 고정한다).
-- 파일 이름의 마지막 칸이 심볼릭 링크이면 따라 읽지 않는다(저장소 밖의 파일을 읽지 않으려는 것이다.
-  테스트가 고정한다). 앞쪽 폴더 칸이 링크이면 `lstat` 이 그 링크를 따라간다(코드를 읽고 추론했고
-  재지 않았다). 새는 것은 CRLF 의 자리와 줄 수뿐이다.
+- 심볼릭 링크는 따라 읽지 않는다. 파일 이름의 마지막 칸이 링크이면 `lstat` 이 걸러내고, 앞쪽 폴더
+  칸이 저장소 밖을 가리키는 링크이면 경로를 풀어 본 부모가 저장소 안이 아니라서 건너뛴다(저장소 밖의
+  파일을 읽지 않으려는 것이다. 둘 다 테스트가 고정한다). 저장소 안을 가리키는 폴더 링크는 따라간다.
 - 위 시간은 부하에 따라 달라진다. 같은 날 다른 세션이 여럿 돌 때 래퍼를 거친 값이 두 배에서 세
   배쯤 달랐다.
   그래서 값 자체가 아니라 차례(`git status` ≪ `os.stat` 전부 ≪ `git ls-files --eol`)만 근거로 쓴다.
@@ -56,8 +56,10 @@ CRLF 줄 끝(대기열 crlf-found-only-by-full-pytest). `.gitattributes` 가 `* 
   임시 폴더를 비우는지는 설정에 달려 있다(Windows 는 저장 공간 센스를 켜야 한다).
 - 표지를 잡은 뒤 알림을 내기 전에 훅이 죽거나 시간 제한에 잘리면 그 알림은 사라지고 파일이 바뀔
   때까지 다시 알리지 않는다.
-- 가장 가까운 `.git` 이 유효한 저장소가 아니면(빈 폴더 등) git 은 위쪽 저장소의 경로를 내고 `root`
-  기준의 경로가 틀려 놓칠 수 있다(코드를 읽고 추론했고 재지 않았다. 드물다).
+- `HEAD` 가 없는 `.git` 폴더(빈 폴더 등)는 저장소로 세지 않고 위쪽 저장소를 찾는다. git 이 그
+  폴더를 건너뛰기 때문이고, 테스트가 고정한다. 파일은 앞 `READ_LIMIT` 바이트까지만 읽고(`lstat` 뒤에
+  파일이 늘어도 상한을 넘지 않는다), 상속된 `REPO_LOCATION_VARS`(`GIT_DIR` 등)는 git 에 넘기지
+  않는다.
 - 저장소 설정(local·worktree 범위)에 `filter.<이름>.clean` 이나 `.process` 가 있으면 Bash 뒤는 그
   저장소에서 침묵한다. `git status` 가 `.gitattributes` 가 고른 그 명령을 돌릴 수 있는데 이 훅은
   승인 없이 돌기 때문이다(자동 보안 리뷰가 냈다. 이 PC 의 `git config --show-scope --list -z`
@@ -133,6 +135,17 @@ GIT_TIMEOUT = 5
 STATE_DIR = "rag-engine-line-separators"
 # 알림에 적는 파일 이름의 최대 글자 수. 이름은 작업 폴더에서 온 글이다.
 MAX_NAME = 120
+# 저장소를 가리키는 git 환경 변수. 상속된 값이 `git -C` 가 볼 저장소를 바꾸지 않게 git 에 넘기지
+# 않는다. 훅은 단독 실행이라 `tools/run_hooks.py` 의 같은 이름 목록을 옮겨 적었고 테스트가 견준다.
+REPO_LOCATION_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+)
 # `git status` 가 돌릴 수 있는 명령을 정하는 설정 키(`core.fsmonitor` 는 `-c` 로 끈다).
 _EXECUTING_KEY = re.compile(r"^filter\..+\.(clean|process)$", re.IGNORECASE)
 CRLF_ADVICE = (
@@ -265,9 +278,27 @@ def context_for(tool_name: str, file_path: str) -> str | None:
 def repository_root(start: Path) -> Path | None:
     """`start` 와 그 위 폴더 가운데 `.git`(폴더나 워크트리의 파일)이 있는 가장 가까운 폴더."""
     for each in (start, *start.parents):
-        if (each / ".git").exists():
+        git = each / ".git"
+        # `HEAD` 가 없는 `.git` 폴더(빈 폴더 등)는 git 이 건너뛰고 위쪽 저장소를 쓴다. 같이 건너뛰지
+        # 않으면 위쪽 저장소 루트 기준으로 나온 경로를 엉뚱한 곳에 붙인다.
+        if git.is_file() or (git / "HEAD").exists():
             return each
     return None
+
+
+def _git_environment() -> dict[str, str]:
+    """git 을 부를 환경. 색인 잠금을 잡지 않고(병렬로 도는 `git add`·`commit` 과 부딪치지 않으려는
+    것이다. 선례는 `tools/tidy_checkouts.py`), 상속된 저장소 위치 변수는 넘기지 않는다."""
+    inherited = {k: v for k, v in os.environ.items() if k not in REPO_LOCATION_VARS}
+    return {**inherited, "GIT_OPTIONAL_LOCKS": "0"}
+
+
+def read_within(path: Path, limit: int) -> bytes | None:
+    """`path` 의 앞 `limit` 바이트까지만 읽는다. 더 길면 None. `lstat` 뒤에 파일이 늘어도 읽는
+    양이 상한을 넘지 않는다."""
+    with path.open("rb") as handle:
+        data = handle.read(limit + 1)
+    return data if len(data) <= limit else None
 
 
 def safe_name(name: str) -> str:
@@ -281,14 +312,13 @@ def config_runs_commands(root: Path) -> bool:
     """`git status` 가 돌릴 수 있는 명령을 저장소 설정(local·worktree 범위)이 정해 두었거나 설정을
     읽지 못했으면 True. `.gitattributes` 가 고른 `filter.<이름>.clean`(`process` 도) 명령은
     `git status` 가 파일을 견줄 때 돌린다. 설정을 읽는 `git config` 는 명령을 돌리지 않는다."""
-    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
     try:
         done = subprocess.run(
             ["git", "-C", str(root), "config", "--show-scope", "--list", "-z"],
             capture_output=True,
             timeout=GIT_TIMEOUT,
             check=False,
-            env=environment,
+            env=_git_environment(),
         )
     except (OSError, subprocess.SubprocessError):
         return True
@@ -306,9 +336,6 @@ def config_runs_commands(root: Path) -> bool:
 def changed_files(root: Path, limit: int) -> list[Path]:
     """`git status` 가 새 파일이나 바뀐 파일로 낸 경로, 앞의 `limit` 개. git 이 실패하거나
     `GIT_TIMEOUT` 초 안에 돌아오지 않으면 빈 목록(fail-open)."""
-    # 읽기만 하는 git 이 색인 잠금을 잡아 병렬로 도는 `git add`·`commit` 과 부딪치지 않게 한다
-    # (선례는 `tools/tidy_checkouts.py`).
-    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
     # `core.fsmonitor` 는 저장소 설정이 고른 명령을 `git status` 가 돌리게 한다. 이 훅은 사용자 승인
     # 없이 모든 Bash·PowerShell 호출 뒤에 돌고 `cwd` 는 내려받은 저장소일 수 있어 그 길을 닫는다.
     try:
@@ -328,7 +355,7 @@ def changed_files(root: Path, limit: int) -> list[Path]:
             capture_output=True,
             timeout=GIT_TIMEOUT,
             check=False,
-            env=environment,
+            env=_git_environment(),
         )
     except (OSError, subprocess.SubprocessError):
         return []
@@ -359,6 +386,24 @@ def shell_summary(found: list[tuple[str, str]], rest: int) -> str:
     )
 
 
+def read_candidate(
+    path: Path, real_root: Path, max_bytes: int
+) -> tuple[bytes, os.stat_result] | None:
+    """후보 파일의 내용과 `lstat` 결과. 저장소 안의 일반 파일이 아니거나 `max_bytes` 를 넘거나 읽지
+    못하면 None. 앞쪽 폴더 칸이 저장소 밖을 가리키는 링크이면 `lstat` 이 그 링크를 따라가므로 경로를
+    풀어 본 부모가 저장소 안인지 먼저 본다."""
+    try:
+        if not path.parent.resolve().is_relative_to(real_root):
+            return None
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
+            return None
+        data = read_within(path, max_bytes)
+    except OSError:
+        return None
+    return None if data is None else (data, info)
+
+
 def shell_context(
     cwd: str,
     is_new: Callable[[str], bool],
@@ -379,14 +424,15 @@ def shell_context(
         return None
     found: list[tuple[str, str]] = []
     rest = 0
+    try:
+        real_root = root.resolve()
+    except OSError:
+        return None
     for path in changed_files(root, limit):
-        try:
-            info = path.lstat()
-            if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
-                continue
-            data = path.read_bytes()
-        except OSError:
+        read = read_candidate(path, real_root, max_bytes)
+        if read is None:
             continue
+        data, info = read
         if _CRLF.encode() not in data:
             continue
         text = _readable_text(data)
