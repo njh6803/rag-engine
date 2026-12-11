@@ -33,6 +33,8 @@ bare 저장소를 origin 으로 두고 그 `chore/x` 끝을 머리로 둔 PR 7 �
 둔 파일 — 이 저장소의 파일에 기대를 걸지 않는다), `${RAW_SEPARATOR}`(날것 U+2028 이 든 파일 — 표에는
 그 문자를 둘 수 없다), `${INVISIBLE_DIR}`(날것 U+00A0 이 든 `nbsp.py`, 날것 U+3000 이 든 한국어
 `notes.md`, 표 안에 홀로 선 CR 이 든 `lone-cr.md`, 줄 끝이 CRLF 인 `crlf.md`),
+`${CRLF_REPO}`·`${LF_REPO}`(새 파일 `script-output.md` 하나가 든 임시 git 저장소 둘 — 줄 끝이
+CRLF 인 것과 LF 뿐인 것. Bash·PowerShell 뒤의 CRLF 판정이 `git status` 로 읽는다),
 `${OPEN_JOURNAL}`·`${CLOSED_JOURNAL}`(쓰기 뒤의 임시 일지 — 회고 절이 없는 것과 있는 것),
 `${COMMIT_MSGS}`(commit-msg 판정을 부르는 pre-commit 설정과 그 판정
 스크립트의 사본을 둔 임시 저장소 — 제목이 72자를 넘는 `long-subject.txt` 와 맞는
@@ -592,8 +594,23 @@ def create_fixtures(scratch: Path) -> dict[str, str]:
     # 이스케이프가 아니라 chr() 다. 편집 도구가 이스케이프를 날것으로 바꾼다(대기열 160).
     raw_separator = scratch / "raw-separator.py"
     raw_separator.write_text(f'TEXT = "a{chr(0x2028)}b"\n', encoding="utf-8", newline="\n")
+    # Bash·PowerShell 뒤에는 `git status` 의 새 파일을 읽는다(대기열
+    # crlf-found-only-by-full-pytest). 새 파일이 CRLF 인 저장소와 LF 뿐인 저장소다. 세션 ID 가 없는
+    # 페이로드라 호출마다 알린다.
+    crlf_repo = scratch / "crlf-repo"
+    lf_repo = scratch / "lf-repo"
+    for repo, ending in ((crlf_repo, chr(0x0D) + "\n"), (lf_repo, "\n")):
+        subprocess.run(
+            ["git", "init", "-q", "-b", "main", str(repo)],
+            check=True,
+            capture_output=True,
+            env=hook_environment(),
+            timeout=DEFAULT_HOOK_TIMEOUT,
+        )
+        (repo / "script-output.md").write_bytes(f"one{ending}two{ending}".encode())
     # 줄바꿈 없는 공백은 `.py` 에서만 알리고, 한국어 문서의 전각 공백은 알리지 않는다. 홀로 선 CR 은
-    # 어느 파일에서나 알리고 CRLF 의 CR 은 알리지 않는다(대기열 52).
+    # 어느 파일에서나 알린다. CRLF 줄 끝은 어느 파일에서나 파일마다 한 줄로 알린다(대기열 52,
+    # crlf-found-only-by-full-pytest).
     invisible = scratch / "invisible"
     invisible.mkdir()
     cr = chr(0x0D)
@@ -650,6 +667,8 @@ def create_fixtures(scratch: Path) -> dict[str, str]:
         "LOOSE_PY": loose.as_posix(),
         "RAW_SEPARATOR": raw_separator.as_posix(),
         "INVISIBLE_DIR": invisible.as_posix(),
+        "CRLF_REPO": crlf_repo.as_posix(),
+        "LF_REPO": lf_repo.as_posix(),
         "OPEN_JOURNAL": open_journal.as_posix(),
         "CLOSED_JOURNAL": closed_journal.as_posix(),
         "COMMIT_MSGS": commit_msgs.as_posix(),

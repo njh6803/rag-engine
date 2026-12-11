@@ -505,9 +505,23 @@ payload = { tool_name = "Edit", tool_input = { file_path = "${INVISIBLE_DIR}/lon
 
 [[case]]
 hook = "hook_line_separators.py"
-expect = "silent"
-note = "줄 끝이 CRLF 인 마크다운 — LF 앞의 CR 은 줄 끝이다"
+expect = "context"
+note = "줄 끝이 CRLF 인 마크다운 — 스크립트나 도구가 LF 를 CRLF 로 저장했다(대기열 crlf-found-only-by-full-pytest)"
+contains = ["CRLF 줄 끝"]
 payload = { tool_name = "Write", tool_input = { file_path = "${INVISIBLE_DIR}/crlf.md", content = "| a |" } }
+
+[[case]]
+hook = "hook_line_separators.py"
+expect = "context"
+note = "스크립트가 새 CRLF 파일을 만든 뒤의 Bash — git status 의 새 파일을 읽는다"
+contains = ["script-output.md", "CRLF 줄 끝"]
+payload = { tool_name = "Bash", tool_input = { command = "uv run python make_notes.py" }, cwd = "${CRLF_REPO}" }
+
+[[case]]
+hook = "hook_line_separators.py"
+expect = "silent"
+note = "새 파일이 LF 뿐인 저장소의 Bash — 되돌릴 것이 없다"
+payload = { tool_name = "Bash", tool_input = { command = "uv run python make_notes.py" }, cwd = "${LF_REPO}" }
 
 # --- hook_ui_design (PostToolUse Write|Edit) ---
 # session_id 를 빼 표지를 쓰지 않는 길(호출마다 알린다)로 돈다. 한 번만 알리는 것은 tests/tools 가 임시 폴더로 본다.
