@@ -32,3 +32,4 @@
 | [0026](0026-web-workspace-stack-follows-agent-os.md) | 관리자 페이지의 웹 워크스페이스는 agent-os ADR 0021의 스택을 따르고, 화면 부품은 agent-os 것을 복사하며, 릴리스 이미지를 하나 더 낸다 | accepted | 2026-11-26 |
 | [0027](0027-principle-ii-covers-typescript.md) | 원칙 II(타입 우회 금지)는 TypeScript에도 걸리고, 그 판정은 typescript-eslint가 한다 | accepted | 2026-11-26 |
 | [0028](0028-backups-are-one-file-in-a-docker-volume-made-by-the-worker-and-restore-runs-by-command.md) | 백업은 데이터베이스와 원본을 파일 하나로 묶어 Docker 볼륨에 두고, 작업자가 백업 예약과 '지금 백업'으로 만들며, 복원과 업그레이드 전 백업은 관리 명령으로 한다 | accepted | 2026-12-05 |
+| [0029](0029-diagnostic-bundles-are-one-json-file-in-a-docker-volume-made-on-the-spot-by-the-server-or-a-command.md) | 진단 묶음은 서버나 관리 명령이 그 자리에서 점검해 JSON 파일 하나로 만들어 전용 Docker 볼륨에 두고, 관리자 페이지의 시스템 화면은 시스템 관리자만 다룬다 | accepted | 2026-12-12 |
