@@ -2,7 +2,7 @@
 
 **상태:** 열림
 **어디로:** `.claude/skills/code-review/SKILL.md` 6단계 1에 한 줄(반영하며 쓰는 문장이 ADR의 결정을 옮겨 적으면, 그 ADR 문장이 어느 경우에 한해 말하는지까지 열어 보고 그 조건을 함께 옮긴다. 같은 자리의 "근거를 끝까지 열고 쓴다"가 이미 있는 지침이다)
-**승인:** 자체 승인 2026-11-21, 10회차(이미 있는 지침을 어긴 사건이라 회차를 센다. 더하는 것이라 다섯 번째에 반영한다. 5회차에 이르러 chore 배치 조건이다), 일지 2026-11-20-2034-source-sync-design.md, 2026-11-23-2323-docs-only-commit-narrow-pytest.md(2회차), 2026-11-28-1233-admin-spec.md(3회차), 2026-11-30-1325-admin-tickets.md(4회차), 2026-12-03-0424-admin-reingest-one-document.md(5회차), 2026-12-07-1805-backup-upgrade-spec.md(6회차, 7회차, 8회차. 8회차는 그 세션이 지시문으로 넘겨 다음 세션 2026-12-07-2220-backup-upgrade-tickets.md가 더했다), 2026-12-07-2220-backup-upgrade-tickets.md(9회차, 2026-12-08), 2026-12-09-2025-backup-upgrade-12-backup-warnings.md(10회차, 2026-12-09), ADR 불필요
+**승인:** 자체 승인 2026-11-21, 11회차(이미 있는 지침을 어긴 사건이라 회차를 센다. 더하는 것이라 다섯 번째에 반영한다. 5회차에 이르러 chore 배치 조건이다), 일지 2026-11-20-2034-source-sync-design.md, 2026-11-23-2323-docs-only-commit-narrow-pytest.md(2회차), 2026-11-28-1233-admin-spec.md(3회차), 2026-11-30-1325-admin-tickets.md(4회차), 2026-12-03-0424-admin-reingest-one-document.md(5회차), 2026-12-07-1805-backup-upgrade-spec.md(6회차, 7회차, 8회차. 8회차는 그 세션이 지시문으로 넘겨 다음 세션 2026-12-07-2220-backup-upgrade-tickets.md가 더했다), 2026-12-07-2220-backup-upgrade-tickets.md(9회차, 2026-12-08), 2026-12-09-2025-backup-upgrade-12-backup-warnings.md(10회차, 2026-12-09), 2026-12-12-1405-diag-bundle-design.md(11회차, 2026-12-12), ADR 불필요
 
 source-sync 설계 세션이 PR 직전 리뷰의 Minor 하나를 명세에 넘기며 `.scratch/source-sync/plan.md`에 운영자가 쓸 길을 적었다. ADR 0022는 "지금 동기화"의 "빈 목록도 반영"을 운영자가 정말로 폴더를 비운 경우의 길로만 적었는데, 계획의 문장은 그 옵션을 폴더가 사라진 경우의 길로도 적었다. 그 문장은 일지의 "고치며 새로 쓴 사실 문장" 목록에도 앞 절까지만 올랐다. PR 봇 CodeRabbit의 첫 리뷰가 Minor로 냈고 병합 전에 고쳤다.
 
