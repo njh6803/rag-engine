@@ -35,3 +35,4 @@
 | [0029](0029-groups-and-knowledge-bases-are-managed-on-screen-and-the-settings-file-only-seeds.md) | 그룹과 지식베이스를 관리자 페이지에서 생성·수정·삭제하고, 지식베이스의 설정은 화면이 정하며 설정 파일은 처음 값만 준다 | accepted | 2026-12-12 |
 | [0030](0030-groups-and-knowledge-bases-are-pointed-to-by-uuid-only-and-names-can-change.md) | 그룹과 지식베이스는 UUID로만 가리키고, 이름은 한글도 쓰며 만든 뒤에도 수정할 수 있다 | accepted | 2026-12-12 |
 | [0031](0031-contract-versions-stay-until-the-first-stable-release.md) | 첫 정식 릴리스 전에는 검색 도구의 형식과 수집 API를 버전을 올리지 않고 바꾸고, 원칙 VII에 그 조항을 더한다 | accepted | 2026-12-12 |
+| [0032](0032-diagnostic-bundles-are-one-json-file-in-a-docker-volume-made-on-the-spot-by-the-server-or-a-command.md) | 진단 묶음은 서버나 관리 명령이 그 자리에서 점검해 JSON 파일 하나로 만들어 전용 Docker 볼륨에 두고, 관리자 페이지의 시스템 화면은 시스템 관리자만 다룬다 | accepted | 2026-12-12 |
