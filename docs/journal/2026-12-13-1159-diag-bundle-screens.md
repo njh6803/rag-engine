@@ -238,6 +238,32 @@
 
 **다시 돌린 명령.** 손으로 치는 다섯은 커밋이 부르는 pre-commit의 결과로 갈음하고, 결과는 아래 "커밋"에 적는다.
 
+## 커밋
+
+- `git branch --show-current`가 `docs/diag-bundle-screens`인 것을 보고 `f3ab7a3`(docs: 시스템 화면(진단 묶음과 릴리스)을 명세 전에 그려 확정한다 (diag-bundle 화면))을 커밋했다. 파일 24개다.
+- pre-commit: 검사 러너(`tools/run_checks.py`)의 test-db, check-ticket, check-notes, lint-imports, zizmor, check-instructions, check-type-escapes, run-hooks, pyright-linux, pyright, pytest(1130.3초)가 모두 Passed였다. 그 밖에 markdown tables, line separators, mutation tables, quotes, commit message가 Passed였고, ruff check·ruff format·constitution version은 해당 파일이 없어 Skipped였다.
+
+## PR 직전 리뷰
+
+### CodeRabbit CLI (`coderabbit-review`)
+
+CLI 0.7.5가 Free 플랜, `Seat: not assigned`인데도 끝까지 돌아 `review_completed`와 종료 코드 0을 냈고, 지적은 Minor 셋이었다. 보고를 줄여 옮긴다.
+
+1. [Minor] `Main.dc.html` 명령 절의 셋째 단계(묶음을 서버 밖으로 꺼내기)가 표본 파일 이름 `rag-engine-diag-20261212-2210.json`을 그대로 쓴다. 바로 앞 단계의 목록이 실제 이름을 보여 주는데, 바꿔 넣으라는 표시가 없어 그대로 복사하면 없는 파일을 가리킬 수 있다. 그림은 확정본이라 명세에서 정해도 된다.
+2. [Minor] `sys-m.dc.html`(375)의 접힌 명령 절을 펼치면 "1280 화면의 명령 칸과 같습니다." 한 줄만 나와, 그 화면에서는 명령을 볼 수 없다. 그림 설명이 화면 문구로 남은 것으로 보인다. 명세에서 정하는 쪽이 값싸다.
+3. [Minor] `screens-prompt.md`의 안 (ㄴ) 모두 정상일 때 문장 "일곱 점검이 모두 정상입니다"는 리랭커를 쓰지 않는 설치에서 틀린다. README가 이미 바로잡았고 프롬프트는 그릴 때 준 글이라 오탐에 가깝다.
+
+**판정.**
+- 1: 그림을 고치지 않았다. 명령의 꼴은 README 표 머리가 이미 명세가 정할 탐색용 가정으로 적은 것이고(시작 프롬프트 "고른 뒤" 2), 받는 쪽인 README에 "명령 절의 셋째 단계(묶음을 서버 밖으로 꺼내기)는 표본 파일 이름(`rag-engine-diag-20261212-2210.json`)을 그대로 적었고, 둘째 단계의 목록에서 본 이름으로 바꾸라는 표시가 없다. 명령의 꼴과 그 안내 문구는 명세가 정한다"를 더했다. 파일 이름은 `Main.dc.html`의 `docker compose cp` 줄에서 확인했다.
+- 2: 그림을 고치지 않았다. README의 375 명령 절 줄에 "그 한 줄(\"1280 화면의 명령 칸과 같습니다.\")은 그림을 위한 설명이라 화면 문구로 옮기지 않는다. 375에서도 1280과 같은 명령 단계를 보일지는 명세가 정한다"를 더했다. `sys-m.dc.html`의 그 `details`를 열어 한 줄뿐인 것을 확인했다.
+- 3: 고치지 않고 닫았다. `Main.dc.html`의 모두 정상 문장은 "점검이 모두 정상입니다. 리랭커는 쓰지 않습니다."이고, README 표 머리의 "프롬프트와 다르게 그린 것"이 그 차이를 적는다.
+
+**새 사실 문장.** README의 위 두 줄이다. CLI가 돈 PR이라 밀 주장을 넘길 다음 층이 없고, PR 봇 리뷰가 본다.
+
+### 보안 리뷰 (`/security-review`)
+
+찾기 단계의 서브에이전트가 HIGH·MEDIUM 후보를 내지 않아 거르는 단계는 돌릴 대상이 없었다. 바뀐 파일은 `.scratch/`와 `docs/journal/` 아래뿐이고, 목업이 불러오는 스크립트는 같은 폴더의 상대 경로 둘(`./support.js`, `ds/agent-os/_ds_bundle.js`)이며, 바깥 입력과 `fetch`·`eval`·`innerHTML`·이벤트 처리기가 없다. 더한 줄에서 비밀번호, 토큰, 키, 이메일 주소, 로컬 사용자 경로, git 사용자 이름은 나오지 않았다.
+
 ## 다음
 
 - **다음 단계: diag-bundle 명세.** `.scratch/diag-bundle/plan.md`에 `**설계:**` 줄이 있고 `spec.md`가 없으며, 기능 계획이 적은 그릴 화면(시스템 화면)이 `design/README.md` 표에 있어 `next-session` 결정표의 "명세" 줄이다. 시작 프롬프트는 `/to-spec`이다.
