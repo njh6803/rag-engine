@@ -264,6 +264,34 @@ CLI 0.7.5가 Free 플랜, `Seat: not assigned`인데도 끝까지 돌아 `review
 
 찾기 단계의 서브에이전트가 HIGH·MEDIUM 후보를 내지 않아 거르는 단계는 돌릴 대상이 없었다. 바뀐 파일은 `.scratch/`와 `docs/journal/` 아래뿐이고, 목업이 불러오는 스크립트는 같은 폴더의 상대 경로 둘(`./support.js`, `ds/agent-os/_ds_bundle.js`)이며, 바깥 입력과 `fetch`·`eval`·`innerHTML`·이벤트 처리기가 없다. 더한 줄에서 비밀번호, 토큰, 키, 이메일 주소, 로컬 사용자 경로, git 사용자 이름은 나오지 않았다.
 
+## PR
+
+- `ea56566`(docs: PR 직전 리뷰의 지적을 명세가 정할 것으로 README에 넘긴다)을 커밋했다. pre-commit은 첫 커밋과 같은 검사가 모두 Passed였다(pytest 42.0초).
+- `git fetch origin dev` 뒤 `origin/dev`는 그대로 `b0ded0a`라 리베이스하지 않았다. `git push -u origin docs/diag-bundle-screens`로 커밋 둘을 올리고 dev를 기준으로 https://github.com/njh6803/rag-engine/pull/189 를 열었다. 앱의 PR 감시에는 이미 묶여 있었다(`get_status`).
+- `@coderabbitai review` 코멘트를 남기고 상태를 한 번 읽었다. `eval-fast`, `eval-full`, `standalone`, `ticket`은 통과였고 나머지는 진행 중이라 `uv run python tools/wait_ci.py 189`를 백그라운드로 띄웠다.
+- `wait_ci`가 `끝: 모두 통과. CodeRabbit: Finished`로 끝났다. `python` 잡도 초록이라 PR 187의 시간 시험은 이번에 빨개지지 않았다.
+
+### 봇 회차 1 (머리 `ea56566`)
+
+- **claude-review:** 지적 없음. 바뀐 파일이 모두 문서와 화면 그림이고, 제목의 `docs:` 접두는 맞고 느낌표가 필요 없다고 적었다.
+- **CodeRabbit:** Merge Risk Low, 인라인 Minor 둘.
+  1. `.scratch/retro-queue/worktree-branch-tracks-base.md` 4행: 둘째 대상 `.claude/skills/open-session/SKILL.md`가 괄호 안에 있어 `queue_open_rows.py`가 인용으로 가르므로, `merge.md`와 함께 괄호 밖에 적으라는 지적이다.
+  2. 이 일지의 셀프 리뷰 명세 축 (a)1 자리: 호출 3·4의 확정 질문에 `canvas.json`을 옮긴다는 것과 `sys-a`·`sys-c`가 아티팩트에만 남는다는 것이 없었고, 회고에 적는 것으로는 그 누락이 풀리지 않으니 옮길 범위를 알리는 추가 질문으로 확정을 보완하고 캔버스 메모와 저장소 사본에 반영하라는 지적이다.
+
+**판정.**
+- 1: 고쳤다. 어디로 줄을 "`.claude/skills/next-session/merge.md`와 `.claude/skills/open-session/SKILL.md`(…)"로 바꿨다. 다른 항목도 대상 둘을 "`a`와 `b`" 꼴로 괄호 밖에 적는다. `uv run python tools/queue_open_rows.py --rows`가 이제 그 항목을 두 대상 파일 모두에 묶는다.
+- 2: 질문으로 보완했다. 아래 질문과 답이다(질문 글과 선택지는 이 세션이 보낸 글 그대로다).
+
+  "diag-bundle 시스템 화면을 확정받을 때 알려 드리지 않은 것이 있습니다. 저장소(.scratch/diag-bundle/design/)로 무엇을 옮기고 무엇을 아티팩트에만 남기는지입니다. 지금 옮긴 것은 확정한 보드 9장, 부품 4개, 그리고 canvas.json(캔버스 배치와 확정을 적은 메모)입니다. 고르지 않은 안 (ㄱ) 목록의 점검 칸과 (ㄷ) 줄마다 펼치기 보드(sys-a, sys-c)는 아티팩트에만 남겼습니다. 다만 본체 Main.dc.html 안에는 그 두 안을 그리는 갈래가 남아 있고, README에 명세가 보지 않는다고 적었습니다. 이 범위로 둘까요?"
+
+  - "이대로 둔다 (추천)": 지금 옮긴 그대로 병합합니다. 고르지 않은 두 안은 아티팩트 링크로만 볼 수 있고, 명세와 구현은 고른 안 (ㄴ)만 봅니다.
+  - "고르지 않은 안도 옮긴다": sys-a.dc.html과 sys-c.dc.html도 아티팩트에서 받아 같은 폴더에 옮기고 README 표에 줄을 더한 뒤 병합합니다. 나중에 저장소만 보고도 세 안을 비교할 수 있습니다.
+  - "canvas.json은 빼고 옮긴다": canvas.json을 이 PR에서 지웁니다. 캔버스의 보드 배치와 확정 메모는 아티팩트에만 남고, 저장소의 README 표가 확정의 유일한 기록이 됩니다.
+
+  > 사용자: "이대로 둔다 (추천)"
+
+  README 표 머리의 옮기지 않은 보드 줄에 이 답을 적었다. 캔버스 메모는 고치지 않았다. 아티팩트의 `canvas.json`만 바뀌면 다음 명세 세션의 웹 편집 확인(`/ui-design diag-bundle`)이 저장소 사본과 다르다고 보고 사람이 웹에서 고친 것으로 읽는다. 이 답은 일지와 README가 기록한다. PR 코멘트에도 이 판정을 남긴다.
+
 ## 다음
 
 - **다음 단계: diag-bundle 명세.** `.scratch/diag-bundle/plan.md`에 `**설계:**` 줄이 있고 `spec.md`가 없으며, 기능 계획이 적은 그릴 화면(시스템 화면)이 `design/README.md` 표에 있어 `next-session` 결정표의 "명세" 줄이다. 시작 프롬프트는 `/to-spec`이다.
