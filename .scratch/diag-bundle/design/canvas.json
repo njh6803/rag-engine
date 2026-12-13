@@ -1,0 +1,222 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-13T03:06:05Z"
+  },
+  "title": "rag-engine diag-bundle 화면 · screens-prompt.md",
+  "launch": {
+    "view": "canvas",
+    "page": "p2"
+  },
+  "pages": [
+    {
+      "id": "p1",
+      "name": "1. 고를 안과 정해진 화면"
+    },
+    {
+      "id": "p2",
+      "name": "2. 고른 안의 완성 화면"
+    }
+  ],
+  "boards": {
+    "sys-a.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1240,
+      "title": "1. 안 (ㄱ) 목록의 점검 칸",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "sys-b.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1440,
+      "title": "2. 안 (ㄴ) 가장 최근 묶음의 점검 칸 · 고름",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "sys-c.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1560,
+      "title": "3. 안 (ㄷ) 줄마다 펼치기(12-13 10:20을 펼침)",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "sys-empty.dc.html": {
+      "x": 0,
+      "y": 2160,
+      "w": 1280,
+      "h": 1140,
+      "title": "4. 시스템: 처음 상태",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "sys-denied.dc.html": {
+      "x": 1360,
+      "y": 2160,
+      "w": 1280,
+      "h": 560,
+      "title": "5. 관리자가 주소로 연 시스템 화면",
+      "page": "p1",
+      "expand": "fill"
+    },
+    "cmp-nav.dc.html": {
+      "x": 0,
+      "y": 3720,
+      "w": 256,
+      "h": 520,
+      "title": "부품: 옆 탐색",
+      "page": "p1"
+    },
+    "cmp-account.dc.html": {
+      "x": 336,
+      "y": 3720,
+      "w": 256,
+      "h": 160,
+      "title": "부품: 계정 자리",
+      "page": "p1"
+    },
+    "cmp-topbar.dc.html": {
+      "x": 672,
+      "y": 3720,
+      "w": 375,
+      "h": 160,
+      "title": "부품: 위 막대(375)",
+      "page": "p1"
+    },
+    "cmp-badge.dc.html": {
+      "x": 1127,
+      "y": 3720,
+      "w": 160,
+      "h": 40,
+      "title": "부품: 상태 표지",
+      "page": "p1"
+    },
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1120,
+      "title": "6. 시스템: 모두 정상(12-10 09:05의 ⋯ 메뉴 열림)",
+      "page": "p2",
+      "expand": "fill"
+    },
+    "sys-creating.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1440,
+      "title": "7. 시스템: 생성하는 중",
+      "page": "p2",
+      "expand": "fill"
+    },
+    "sys-timeout.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1600,
+      "title": "8. 시스템: 생성이 1분을 넘김",
+      "page": "p2",
+      "expand": "fill"
+    },
+    "sys-cmd.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 1520,
+      "title": "9. 시스템: 명령 칸을 펼침",
+      "page": "p2",
+      "expand": "fill"
+    },
+    "sys-del.dc.html": {
+      "x": 5440,
+      "y": 0,
+      "w": 1280,
+      "h": 1120,
+      "title": "10. 진단 묶음 삭제 확인 창",
+      "page": "p2",
+      "expand": "fill"
+    },
+    "sys-m.dc.html": {
+      "x": 6800,
+      "y": 0,
+      "w": 375,
+      "h": 2400,
+      "title": "11. 시스템, 375",
+      "page": "p2",
+      "expand": "fill"
+    }
+  },
+  "order": [
+    "sys-a.dc.html",
+    "sys-b.dc.html",
+    "sys-c.dc.html",
+    "sys-empty.dc.html",
+    "sys-denied.dc.html",
+    "cmp-nav.dc.html",
+    "cmp-account.dc.html",
+    "cmp-topbar.dc.html",
+    "cmp-badge.dc.html",
+    "Main.dc.html",
+    "sys-creating.dc.html",
+    "sys-timeout.dc.html",
+    "sys-cmd.dc.html",
+    "sys-del.dc.html",
+    "sys-m.dc.html"
+  ],
+  "notes": {
+    "memo": {
+      "x": -760,
+      "y": -300,
+      "w": 600,
+      "page": "p1",
+      "text": "디자인 시스템: Agent OS 디자인 시스템, 판 1797090884-e55f\n시작 프롬프트: .scratch/diag-bundle/design/screens-prompt.md\n차례 1(2026-12-13): 진단 묶음 목록에서 점검 결과를 보이는 세 안((ㄱ) 목록의 점검 칸, (ㄴ) 가장 최근 묶음의 점검 칸 sys-b, (ㄷ) 줄마다 펼치기 sys-c)과 정해진 화면 둘(처음 상태 sys-empty, 관리자가 주소로 연 화면 sys-denied)을 그렸습니다. 부품 넷은 backup-upgrade에서 확정한 것을 들여와, 옆 탐색과 위 막대에 시스템 항목(시스템 관리자만)을 더하고 상태 표지에 정상, 문제(개수를 붙일 수 있음), 확인 못 함을 더했습니다.\n고르기(2026-12-13): 사람이 '(ㄴ) 최근 묶음 칸 (추천)'을 골랐습니다.\n확정(2026-12-13): 사람이 '이대로 확정 (추천)'으로 쪽 1의 보드 4~5와 부품 넷을 확정했습니다.\n차례 2(2026-12-13): 보드 1을 Main을 부르는 얇은 파일 sys-a로 옮기고, Main은 고른 안 (ㄴ)의 본체로 쪽 2의 보드 6이 되었습니다. 쪽 2에 보드 6~11(모두 정상과 ⋯ 메뉴, 생성하는 중, 1분 넘김, 명령 칸 펼침, 삭제 확인 창, 375 폭)을 그렸습니다.\n확정(2026-12-13): 사람이 '이대로 확정 (추천)'으로 쪽 2의 보드 6~11을 확정했습니다. 프롬프트와 다르게 그린 둘(모두 정상일 때의 문장을 '점검이 모두 정상입니다. 리랭커는 쓰지 않습니다.'로 적음, 보드 9는 ⋯ 메뉴를 닫은 채로 그림)도 함께 알렸습니다."
+    },
+    "t-pick": {
+      "x": 0,
+      "y": -300,
+      "text": "진단 묶음의 점검 결과: 세 안 가운데 하나를 고릅니다",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "p1"
+    },
+    "t-fixed": {
+      "x": 0,
+      "y": 1860,
+      "text": "시스템 화면: 처음 상태와 권한",
+      "kind": "title1",
+      "maxW": 2640,
+      "page": "p1"
+    },
+    "t-cmp": {
+      "x": 0,
+      "y": 3420,
+      "text": "여러 화면이 불러 쓰는 부품",
+      "kind": "title1",
+      "maxW": 1287,
+      "page": "p1"
+    },
+    "t-p2": {
+      "x": 0,
+      "y": -300,
+      "text": "고른 안 (ㄴ) 가장 최근 묶음의 점검 칸의 완성 화면",
+      "kind": "title1",
+      "maxW": 7175,
+      "page": "p2"
+    }
+  },
+  "designSystems": [
+    {
+      "title": "Agent OS 디자인 시스템",
+      "namespace": "agent-os",
+      "artifact": "https://claude.ai/artifact/8ttLDZQqchfD2ao1XG56GH",
+      "version": "1797090884-e55f",
+      "copiedAt": "2026-12-13T03:06:05Z"
+    }
+  ]
+}
