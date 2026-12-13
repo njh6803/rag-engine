@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>시스템, 375</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} summary{cursor:pointer}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-topbar" current="system" admin="{{ yes }}" backup-warn="{{ no }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import>
+<main style="box-sizing: border-box; padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-8);">
+<header class="flex flex-col gap-2">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">시스템</h1>
+<p class="text-small text-text-muted" style="margin: 0;">설치가 고장 났을 때 원인을 찾도록 지금 상태를 점검해 파일 하나로 묶은 진단 묶음을 생성하고 내려받습니다. 이 설치의 릴리스 번호와 계약 버전도 여기서 봅니다. 시각은 Asia/Seoul입니다.</p>
+<div class="flex items-center gap-2 flex-wrap"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary">새로 고침</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="primary">진단 묶음 생성</x-import></div>
+</header>
+
+<section aria-labelledby="h-diag" class="flex flex-col gap-3">
+<div class="flex items-center gap-2"><h2 id="h-diag" class="text-body font-semibold" style="margin: 0;">진단 묶음</h2><span class="text-small text-text-muted">4개</span></div>
+<div style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex items-center gap-2 flex-wrap" style="padding-bottom: var(--spacing-3);"><span class="text-body font-semibold">가장 최근 묶음의 점검 결과</span><dc-import name="cmp-badge" state="problem" label="문제 2" hint-size="64px,22px"></dc-import><span class="text-small text-text-muted"><span class="font-mono text-mono">12-13 10:20</span> 생성</span></div>
+<ul aria-label="문제가 있는 점검" style="list-style: none; margin: 0; padding: 0;">
+<li class="flex" style="gap: var(--spacing-3); padding: var(--spacing-3) 0; border-top: 1px solid var(--border);"><span style="display: inline-flex; padding-top: 2px; color: var(--danger);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16"></x-import></span><div class="flex flex-col gap-1 min-w-0"><div class="flex items-center gap-2 flex-wrap"><span class="text-body font-semibold">임베딩 서버</span><span class="font-mono text-mono text-text-muted">embedding_unreachable</span></div><p class="text-body" style="margin: 0;">임베딩 서버(embedding:80)에 닿지 못했습니다(연결 거부). 모델 폴더 models/embedding/이 비어 임베딩 서버가 다시 뜨기를 되풀이하는지 먼저 보세요.</p></div></li>
+<li class="flex" style="gap: var(--spacing-3); padding: var(--spacing-3) 0; border-top: 1px solid var(--border);"><span style="display: inline-flex; padding-top: 2px; color: var(--danger);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16"></x-import></span><div class="flex flex-col gap-1 min-w-0"><div class="flex items-center gap-2 flex-wrap"><span class="text-body font-semibold">원천 폴더</span><span class="font-mono text-mono text-text-muted">source_unreadable</span></div><p class="text-body" style="margin: 0;">원천 shared-docs의 폴더 /sources/shared를 읽을 수 없습니다. 공유 폴더가 서버와 작업자에 붙었는지 보세요.</p></div></li>
+</ul>
+<p class="text-small text-text-muted" style="margin: 0; padding-top: var(--spacing-3); border-top: 1px solid var(--border);">데이터베이스 연결, 마이그레이션, 색인, 관리자 페이지 컨테이너는 정상입니다. 리랭커는 쓰지 않습니다.</p>
+</div>
+<ul aria-label="진단 묶음, 최근 것부터" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-13 10:20</span><div class="flex items-center gap-1"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" size="s"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">12-13 10:20 진단 묶음 </span>내려받기</x-import><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-13 10:20 진단 묶음의 동작" size="s"></x-import></div></div><div class="text-small">화면, <span class="font-mono text-mono">96 KB</span></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-diag-20261213-1020.json</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-12 22:10</span><div class="flex items-center gap-1"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" size="s"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">12-12 22:10 진단 묶음 </span>내려받기</x-import><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-12 22:10 진단 묶음의 동작" size="s"></x-import></div></div><div class="text-small">명령, <span class="font-mono text-mono">14 KB</span></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-diag-20261212-2210.json</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-10 09:05</span><div class="flex items-center gap-1"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" size="s"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">12-10 09:05 진단 묶음 </span>내려받기</x-import><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-10 09:05 진단 묶음의 동작" size="s"></x-import></div></div><div class="text-small">화면, <span class="font-mono text-mono">94 KB</span></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-diag-20261210-0905.json</div></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);"><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono font-medium">12-02 14:30</span><div class="flex items-center gap-1"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" size="s"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">12-02 14:30 진단 묶음 </span>내려받기</x-import><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="12-02 14:30 진단 묶음의 동작" size="s"></x-import></div></div><div class="text-small">화면, <span class="font-mono text-mono">91 KB</span></div><div class="font-mono text-mono text-text-muted" style="overflow-wrap: anywhere;">rag-engine-diag-20261202-1430.json</div></li>
+</ul>
+<p class="text-small text-text-muted" style="margin: 0;">최근 10개까지 남깁니다. 새로 생성하면 가장 오래된 것부터 삭제합니다. 명령으로 생성한 묶음도 함께 셉니다.</p>
+<x-import component-from-global-scope="AgentOsUi.Alert" tone="info" title="묶음을 보내기 전에"><p style="margin: 0;">진단 묶음에는 점검 결과, 릴리스 번호와 계약 버전, 색인 상태, 원천의 동기화 기록, 검색 지연, 비밀이 아닌 설정, 작업 대기열의 집계와 최근 30일의 로그인 기록(계정 이름과 접속 주소)이 담깁니다. 질문 내용, 문서 본문, 원천의 설정, 비밀번호와 토큰과 서명 키는 담지 않습니다. 묶음을 다른 사람에게 보내면 계정 이름과 접속 주소도 함께 나갑니다.</p></x-import>
+</section>
+
+<section aria-labelledby="h-release" class="flex flex-col gap-3">
+<h2 id="h-release" class="text-body font-semibold" style="margin: 0;">릴리스</h2>
+<dl style="margin: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><dt class="text-body">릴리스 번호</dt><dd class="font-mono text-mono" style="margin: 0;">0.1.0</dd></div>
+<div class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><dt class="text-body">검색 도구의 형식</dt><dd class="font-mono text-mono" style="margin: 0;">1.1.0</dd></div>
+<div class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><dt class="text-body">수집 API와 관리 API의 경로</dt><dd class="font-mono text-mono" style="margin: 0;">v1</dd></div>
+<div class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><dt class="text-body">파서 인터페이스</dt><dd class="font-mono text-mono" style="margin: 0;">1.0.0</dd></div>
+<div class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><dt class="text-body">커넥터 인터페이스</dt><dd class="font-mono text-mono" style="margin: 0;">1.0.0</dd></div>
+<div class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4);"><dt class="text-body">색인 형식의 스키마</dt><dd class="font-mono text-mono" style="margin: 0;">1</dd></div>
+</dl>
+<p class="text-small text-text-muted" style="margin: 0;">서버에서 <code class="font-mono text-mono">rag-engine --version</code>을 친 것과 같습니다. 문제를 알릴 때 릴리스 번호를 함께 적으세요.</p>
+</section>
+
+<section aria-labelledby="h-cmd" class="flex flex-col gap-3">
+<h2 id="h-cmd" class="text-body font-semibold" style="margin: 0;">명령으로 생성</h2>
+<p class="text-body text-text-muted" style="margin: 0;">데이터베이스가 꺼져 로그인할 수 없거나 관리자 페이지가 뜨지 않으면, 서버에서 명령으로 진단 묶음을 생성합니다. 명령으로 생성한 묶음도 이 목록에 보입니다.</p>
+<details style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<summary class="text-body font-medium" style="padding: var(--spacing-3) var(--spacing-4);">명령으로 생성하는 법 보기</summary>
+<div style="padding: 0 var(--spacing-4) var(--spacing-4);"><p class="text-body" style="margin: 0;">1280 화면의 명령 칸과 같습니다.</p></div>
+</details>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 375, "height": 2400}}'>
+class Component extends DCLogic {
+  renderVals() { return { yes: true, no: false }; }
+}
+</script>
+</body>
+</html>
