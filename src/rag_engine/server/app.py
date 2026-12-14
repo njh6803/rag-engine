@@ -64,6 +64,7 @@ from rag_engine.server.admin_backup_schedule_api import build_admin_backup_sched
 from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
+from rag_engine.server.admin_release_api import build_admin_release_router
 from rag_engine.server.admin_search_api import build_admin_search_router
 from rag_engine.server.admin_source_api import build_admin_source_router
 from rag_engine.server.auth import AuthMiddleware
@@ -353,6 +354,7 @@ def assemble_app(
         login_clock,
         settings.schedule_timezone,
     )
+    admin_release_router = build_admin_release_router()
     app.include_router(admin_query_router, dependencies=guard)
     admin_search_router = build_admin_search_router(
         search_deps, default_top_k=settings.search_default_top_k
@@ -360,6 +362,7 @@ def assemble_app(
     app.include_router(admin_dashboard_router, dependencies=guard)
     app.include_router(admin_backup_router, dependencies=guard)
     app.include_router(admin_backup_schedule_router, dependencies=guard)
+    app.include_router(admin_release_router, dependencies=guard)
     app.include_router(admin_search_router, dependencies=guard)
     app.include_router(admin_document_router, dependencies=guard)
     app.include_router(admin_source_router, dependencies=guard)
@@ -382,6 +385,7 @@ def assemble_app(
             *admin_dashboard_router.routes,
             *admin_backup_router.routes,
             *admin_backup_schedule_router.routes,
+            *admin_release_router.routes,
             *admin_search_router.routes,
             *admin_document_router.routes,
             *admin_source_router.routes,
