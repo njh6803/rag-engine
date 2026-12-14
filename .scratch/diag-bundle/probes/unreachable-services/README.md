@@ -43,7 +43,7 @@ uv run python .scratch/diag-bundle/probes/unreachable-services/run.py
 - **모델 폴더가 비었고 바깥으로 나가는 길이 없는 임베딩 서버는 0.6초쯤 떴다가 종료 코드 1로 끝나기를 되풀이한다.** 다시 뜨기까지의 틈은 1초쯤에서 시작해 60초쯤까지 늘어난다. 요청은 프로세스가 떠 있는 동안에만 연결 거부를 받고, 내려가 있는 동안에는 이름 풀기 실패를 받는다. 270건 가운데 259건이 이름 풀기 실패였다. ADR 0032의 어림("이름 풀기 실패나 연결 거부")과 맞는다.
 - **멈춘 서비스, 지운 서비스, 한 번도 만들지 않은 서비스는 요청하는 쪽에 똑같이 보인다.** 모두 이름 풀기 실패다. 오류만으로는 셋을 서로 가르지 못하고, 다시 뜨기를 되풀이하는 서비스가 내려가 있는 때와도 가르지 못한다.
 - **이름 풀기 실패의 번호와 걸리는 시간은 요청하는 컨테이너의 네트워크에 따라 다르다.** 내부 네트워크에서는 `[Errno -3] Temporary failure in name resolution`이 0.04초 안에 난다. 바깥으로 나가는 길이 있는 네트워크에서는 이 PC에서 `[Errno -2] Name or service not known`이 3.3초쯤 뒤에 났고, 바깥 DNS가 답하지 않게 하면 `[Errno -3]`이 8.0초쯤 뒤에 났다.
-- **한도 시간 5초는 이름 풀기에 걸리는 시간을 막지 못했다.** 바깥 DNS가 답하지 않을 때 `httpx.get(timeout=5)`는 8.0초 뒤에 `httpx.ConnectError`를 냈고, `httpx.AsyncClient(timeout=5)`도 8.0초 뒤에 끝났는데 예외는 `httpx.ConnectTimeout`이었다.
+- **한도 시간 5초는 이름 풀기에 걸리는 시간을 막지 못했다.** 바깥 DNS가 답하지 않을 때 `httpx.get(timeout=5)`는 8.0초 뒤에 `httpx.ConnectError`를 냈다. `httpx.AsyncClient(timeout=5)`로 보낸 요청은 `asyncio.run`이 8.0초 뒤에 돌아왔고 예외는 `httpx.ConnectTimeout`이었다. 비동기 요청의 8.0초는 `asyncio.run` 전체에 걸린 시간이라, 예외가 5초에 났는지 8초에 났는지는 이 값으로 가르지 못한다(아래 "쟀다"의 뜻과 "알아 둘 것").
 - **같은 상황에서 `httpx.get`과 `httpx.AsyncClient`는 예외의 글이 다르다.** 연결 거부는 앞의 것이 `[Errno 111] Connection refused`, 뒤의 것이 `All connection attempts failed`다. 답이 없는 서버는 앞의 것이 `timed out`, 뒤의 것은 글이 비어 있다. 이름 풀기 실패의 글은 둘이 같다. 예외의 종류(`httpx.ConnectError`, `httpx.ReadTimeout`)는 바깥 DNS가 답하지 않는 경우만 빼고 같다.
 - **예외의 `__cause__`만 따라가서는 바닥의 오류에 닿지 않는다.** `__cause__` 사슬은 `httpcore`의 예외에서 끝난다. `socket.gaierror`, `ConnectionRefusedError`, `TimeoutError`는 `__context__`를 따라가야 나온다.
 - **얼린(`pause`) 컨테이너는 이름이 풀리고 한도 시간 5초를 다 쓴 뒤에 실패한다.** 관리자 페이지는 `httpx.ReadTimeout`, 데이터베이스는 `psycopg.errors.ConnectionTimeout`이다.
@@ -54,7 +54,7 @@ uv run python .scratch/diag-bundle/probes/unreachable-services/run.py
 
 ## 결과
 
-아래의 "쟀다"와 값은 모두 `run.py`가 낸 `run_out.txt`에 글자로 있는 것이고, 괄호 안이 그 줄이다. 요청 줄에서 "이름 풀기" 뒤의 괄호는 `socket.getaddrinfo` 한 번에 걸린 시간이고, "요청" 뒤의 괄호는 `httpx.get`(또는 `httpx.AsyncClient`의 `get`, `psycopg.connect`) 한 번에 걸린 시간이다. 건수를 세는 줄의 "요청에 걸린 시간"은 뒤의 것이다. 요청은 `httpx`가 스스로 이름을 풀므로 요청 줄 하나에서 이름 풀기가 두 번 일어난다.
+아래의 "쟀다"와 값은 모두 `run.py`가 낸 `run_out.txt`에 글자로 있는 것이고, 괄호 안이 그 줄이다. 요청 줄에서 "이름 풀기" 뒤의 괄호는 `socket.getaddrinfo` 한 번에 걸린 시간이고, "요청" 뒤의 괄호는 `httpx.get`(또는 `psycopg.connect`) 한 번에 걸린 시간이다. 비동기 요청은 다르다. 그 값은 `asyncio.run(fetch(url))` 전체에 걸린 시간이고(`run.py`의 `request`), `httpx.AsyncClient`의 `get`이 끝나거나 예외를 낸 때는 따로 찍지 않는다. 그래서 `asyncio.run`이 이벤트 루프를 닫는 데 쓴 시간이 함께 든다. 건수를 세는 줄의 "요청에 걸린 시간"은 뒤의 것이다. 요청은 `httpx`가 스스로 이름을 풀므로 요청 줄 하나에서 이름 풀기가 두 번 일어난다.
 
 ### 0. 환경과 준비
 
@@ -151,7 +151,7 @@ uv run python .scratch/diag-bundle/probes/unreachable-services/run.py
 
 ### 7-1. 덧붙임. 같은 요청을 `httpx.AsyncClient(timeout=5)`로
 
-조건: 회차 7 바로 뒤다. `embedding`은 멈춰 있고(`RestartCount=10`. 출력 758행) `admin`은 떠 있다(출력 744행). 요청은 `asyncio.run` 안에서 `httpx.AsyncClient(timeout=5)`의 `get`으로 보냈다. 줄에는 "비동기 요청"으로 찍힌다.
+조건: 회차 7 바로 뒤다. `embedding`은 멈춰 있고(`RestartCount=10`. 출력 758행) `admin`은 떠 있다(출력 744행). 요청은 `asyncio.run` 안에서 `httpx.AsyncClient(timeout=5)`의 `get`으로 보냈다. 줄에는 "비동기 요청"으로 찍힌다. 아래 표의 걸린 시간은 `asyncio.run`이 돌아올 때까지를 잰 값이다.
 
 | 요청하는 컨테이너 | 대상 | 결과 | `__context__`까지 따라간 사슬 | 걸린 시간 | 출력 |
 |---|---|---|---|---|---|
@@ -188,7 +188,7 @@ uv run python .scratch/diag-bundle/probes/unreachable-services/run.py
 - 다시 뜨기까지의 틈이 두 배쯤씩 늘다 60초쯤에서 멈추는 것은 Docker의 재시작 정책이 틈을 0.1초에서 두 배씩 늘리고 1분에서 멈춘다는 설명과 맞는 것으로 본다(어림. 그 문서를 이 세션에서 다시 읽지 않았다. 잰 틈에는 컨테이너를 띄우는 시간이 들어 있다).
 - 요청 건수의 비율은 시간의 비율이 아니다. 회차 1의 "떠 있음"은 모두 뜬 뒤 0.54~0.75초에 보낸 요청이다. 컨테이너가 뜨는 동안에는 직전 상태를 읽는 `docker inspect`가 기다렸다가 답하는 것으로 본다(어림).
 - 내부 네트워크에서 이름 풀기 실패가 곧바로 나는 것은 Docker의 내장 DNS(`127.0.0.11`)가 모르는 이름을 바깥으로 넘기지 않고 실패를 답하기 때문으로 본다(어림). `client-ext`의 3.3초는 Docker Desktop과 이 PC의 바깥 DNS가 이름 `embedding`을 모른다고 답하기까지의 시간으로 본다(어림). 리눅스 서버에서는 그 서버의 DNS에 따라 다를 것이다. `client-deaddns`의 8.0초가 어떤 기다림의 합인지는 확인하지 않았다.
-- 한도 시간 5초가 이름 풀기를 막지 못한 까닭은 `socket.getaddrinfo`가 끝날 때까지 기다리는 호출이기 때문으로 본다(어림). `httpx.AsyncClient`는 5초에 시간 초과를 정했더라도 이름 풀기가 끝난 8초 뒤에야 돌아온 것으로 본다(어림. 예외가 `ConnectTimeout`이고 걸린 시간이 8.0초라는 것만 쟀다).
+- 한도 시간 5초가 이름 풀기를 막지 못한 까닭은 `socket.getaddrinfo`가 끝날 때까지 기다리는 호출이기 때문으로 본다(어림). `httpx.AsyncClient`는 5초에 시간 초과를 정했더라도 이름 풀기가 끝난 8초 뒤에야 돌아온 것으로 본다(어림. 예외가 `ConnectTimeout`이고 `asyncio.run`이 돌아오기까지 8.0초였다는 것만 쟀다). 이 프로브의 타이머는 `asyncio.run` 전체를 재므로 예외가 난 때와 이벤트 루프가 닫힌 때를 가르지 못한다(PR 봇 CodeRabbit이 짚었다, 2026-12-14). 스크립트는 고치지 않았다. 출력의 칸이 바뀌면 커밋한 출력과 어긋나기 때문이다. 다시 돌릴 때는 `fetch` 안에서 예외가 난 때를 따로 찍는다.
 - 컨테이너가 끝난 직후에는 잠깐 이름이 풀린 채 연결 거부가 난다. 회차 6에서 끝난 뒤 0.02초에 보낸 요청 1건이 그랬다(출력 604행). 내부 네트워크에서 끝난 뒤 0.66초가 지나 보낸 요청은 모두 이름 풀기 실패다(출력 349행, 605행, 816행). 그 사이의 어느 때에 바뀌는지는 재지 않았다.
 - `pause`한 컨테이너는 `docker inspect`의 건강 상태가 곧바로 `unhealthy`로 읽혔고(출력 466행), `unpause` 직후에도 `unhealthy`였다(출력 475행).
 - 다른 프로브의 출력과 맞는 것이 하나 있다. `.scratch/backup-upgrade/probes/standalone-bundle/run_out.txt` 486행은 단독 설치의 구성(내부 네트워크가 아니다)에서 멈춘 `postgres`에 붙을 때 `failed to resolve host 'postgres': [Errno -2] Name or service not known`을 찍었다. 회차 7의 `client-ext`가 본 번호 -2와 같다.
