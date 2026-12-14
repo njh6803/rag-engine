@@ -40,6 +40,7 @@ MODELS_NOTE = STANDALONE / "models" / "README.txt"
 SOURCES_NOTE = STANDALONE / "sources" / "README.txt"
 STANDALONE_TEST = REPO / "tests" / "standalone" / "test_standalone_compose.py"
 WEB_BACKUPS = REPO / "web" / "apps" / "admin" / "format" / "backups.ts"
+SERVER_DOCKERFILE = REPO / "deploy" / "images" / "Dockerfile"
 
 # 명세 "설치 안내"와 03의 일지가 넘긴 문장에서 안내가 반드시 가져야 할 낱말. 낱말마다 그 낱말이
 # 지키는 항목을 적는다.
@@ -420,6 +421,7 @@ class 묶음_파일(NamedTuple):
     sources_note: str
     bake: str
     web_backups: str
+    server_dockerfile: str
 
 
 def 묶음_파일_읽기() -> 묶음_파일:
@@ -437,6 +439,7 @@ def 묶음_파일_읽기() -> 묶음_파일:
         sources_note=read(SOURCES_NOTE),
         bake=read(REPO / "deploy" / "images" / "docker-bake.hcl"),
         web_backups=read(WEB_BACKUPS),
+        server_dockerfile=read(SERVER_DOCKERFILE),
     )
 
 
@@ -999,6 +1002,65 @@ def 백업_명령_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+DIAG_DIR = "/diag"
+DIAG_VOLUME_COMMENT = "진단 묶음을 두는 볼륨. 지워도 설치는 돌지만 만든 묶음을 모두 잃는다."
+
+
+def 진단_묶음_볼륨_어긋남(files: 묶음_파일) -> list[str]:
+    """compose와 서버 이미지의 진단 묶음 볼륨이 어긋난 곳(diag-bundle 01, 스토리 47·48). 서버
+    서비스에 볼륨 `diag`가 `/diag`로 붙고 `RAG_DIAG_DIR`이 같은 경로이며, 이미지를 짓는 파일이 그
+    폴더를 사용자 번호 10001의 것으로 만들어 두고, 볼륨이 백업 볼륨·데이터 볼륨과 다른 볼륨이다.
+    새 볼륨이 이미지에 폴더가 없는 채 붙으면 root의 것(`0:0 755`)이 되어 서버가 쓰지 못한다.
+    같은 줄이 `RAG_ADMIN_PAGE_URL`이 `http://admin:3000`인지와 관리자 페이지 서비스가 3000 포트에서
+    받는지도 본다. 서버가 점검으로 닿는 주소와 그 서비스의 포트가 어긋나지 않게 하려는 것이다.
+    이 시험은 Docker 없이 글을 맞댈 뿐이고, 실제로 파일이 만들어지는지는 티켓이 손으로 본다."""
+    problems: list[str] = []
+    compose = files.compose
+    server = compose의_서비스_블록(compose, "server")
+
+    env = re.search(r"^\s+RAG_DIAG_DIR: (\S+)$", server, flags=re.MULTILINE)
+    if env is None:
+        problems.append("compose 의 server 가 RAG_DIAG_DIR 을 정하지 않는다")
+        return problems
+    volume_dir = env.group(1)
+    if volume_dir != DIAG_DIR:
+        problems.append(f"compose 의 RAG_DIAG_DIR 이 {DIAG_DIR} 가 아니다: {volume_dir}")
+
+    mounts = re.findall(r"^      - ([a-z]+):(/[^:\s]+)\s*$", server, flags=re.MULTILINE)
+    sources = {path: source for source, path in mounts}
+    if sources.get(volume_dir) != "diag":
+        problems.append(f"compose 의 server 가 diag 볼륨을 {volume_dir} 에 붙이지 않는다")
+    if len({source for source, _ in mounts}) != len(mounts):
+        problems.append("compose 의 server 가 한 볼륨을 두 자리에 붙인다(셋은 서로 다른 볼륨)")
+    if not re.search(r"^  diag: \{\}$", compose, flags=re.MULTILINE):
+        problems.append("compose 에 diag 볼륨이 없다")
+    if DIAG_VOLUME_COMMENT not in compose:
+        problems.append("compose 의 볼륨 절에 diag 볼륨의 주석이 없다")
+    if len(re.findall(r"^\s+- diag:", compose, flags=re.MULTILINE)) != 1:
+        problems.append("diag 볼륨을 서버 서비스 하나에만 붙이지 않았다")
+    if len(re.findall(r"^\s+RAG_DIAG_DIR: ", compose, flags=re.MULTILINE)) != 1:
+        problems.append("RAG_DIAG_DIR 을 서버 서비스 하나에만 주지 않았다")
+
+    admin_url = "http://admin:3000"
+    if f"RAG_ADMIN_PAGE_URL: {admin_url}\n" not in server:
+        problems.append(f"compose 의 server 가 RAG_ADMIN_PAGE_URL 을 {admin_url} 로 주지 않는다")
+    if len(re.findall(r"^\s+RAG_ADMIN_PAGE_URL: ", compose, flags=re.MULTILINE)) != 1:
+        problems.append("RAG_ADMIN_PAGE_URL 을 서버 서비스 하나에만 주지 않았다")
+    if "127.0.0.1:3000" not in compose의_서비스_블록(compose, "admin"):
+        problems.append("compose 의 admin 서비스가 3000 포트에서 받지 않는다")
+
+    steps = (("mkdir -p", "만들지"), ("chown 10001:10001", "사용자 번호 10001 의 것으로 만들지"))
+    for command, label in steps:
+        words = [
+            word
+            for line in re.findall(rf"{command} ([^\n&\\]+)", files.server_dockerfile)
+            for word in line.split()
+        ]
+        if volume_dir not in words:
+            problems.append(f"서버 이미지를 짓는 파일이 {volume_dir} 를 {label} 않는다")
+    return problems
+
+
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
 정합_검사: dict[str, Callable[[묶음_파일], list[str]]] = {
     "인증서 이름": 인증서_이름_어긋남,
@@ -1015,6 +1077,7 @@ def 백업_명령_어긋남(files: 묶음_파일) -> list[str]:
     "관리자 페이지": 관리자_페이지_어긋남,
     "관리 포트 리스너": 관리_포트_리스너_어긋남,
     "백업 명령": 백업_명령_어긋남,
+    "진단 묶음 볼륨": 진단_묶음_볼륨_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
@@ -1227,6 +1290,47 @@ def 백업_명령_어긋남(files: 묶음_파일) -> list[str]:
         "    location /api/v1/ingest/ {\n        client_max_body_size 0;\n",
         "    location /api/v1/ingest/ {\n",
     ),
+    # 진단 묶음 볼륨. 붙는 자리, 설정, 볼륨 선언, 주석, 이미지의 폴더, 볼륨의 구분,
+    # 붙는 서비스의 수를 하나씩 어긋낸다.
+    ("진단 묶음 볼륨", "compose", "      - diag:/diag\n", "      - diag:/dg\n"),
+    ("진단 묶음 볼륨", "compose", "      - diag:/diag\n", "      - backups:/diag\n"),
+    ("진단 묶음 볼륨", "compose", "RAG_DIAG_DIR: /diag\n", "RAG_DIAG_DIR: /dg\n"),
+    ("진단 묶음 볼륨", "compose", "  diag: {}\n", ""),
+    ("진단 묶음 볼륨", "compose", "지워도 설치는 돌지만", "지우면"),
+    (
+        "진단 묶음 볼륨",
+        "compose",
+        "  RAG_SOURCES_DIR: /sources\n",
+        "  RAG_SOURCES_DIR: /sources\n  RAG_DIAG_DIR: /diag\n",
+    ),
+    (
+        "진단 묶음 볼륨",
+        "compose",
+        "    # 임베딩 서버가 건강해질 때도",
+        "      - diag:/diag\n    # 임베딩 서버가 건강해질 때도",
+    ),
+    (
+        "진단 묶음 볼륨",
+        "compose",
+        "RAG_ADMIN_PAGE_URL: http://admin:3000\n",
+        "RAG_ADMIN_PAGE_URL: http://admin:3001\n",
+    ),
+    (
+        "진단 묶음 볼륨",
+        "server_dockerfile",
+        "mkdir -p /data /backups /diag",
+        "mkdir -p /data /backups",
+    ),
+    (
+        "진단 묶음 볼륨",
+        "server_dockerfile",
+        "chown 10001:10001 /data /backups /diag",
+        "chown 10001:10001 /data /backups",
+    ),
+    # 데이터 볼륨 자리에 diag 를 붙여 한 볼륨이 두 자리에 붙게 한다.
+    ("진단 묶음 볼륨", "compose", "      - data:/data\n", "      - diag:/data\n"),
+    # 관리자 페이지가 받는 포트를 바꾼다(서버가 닿는 주소와 어긋난다).
+    ("진단 묶음 볼륨", "compose", "http://127.0.0.1:3000/login", "http://127.0.0.1:3001/login"),
 )
 
 
