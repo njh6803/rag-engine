@@ -6,7 +6,7 @@
 - 서버 서비스에 설정 둘이 생겼습니다. 묶음 폴더의 경로 `RAG_DIAG_DIR`(`/diag`)과, 서버에서 관리자 페이지 컨테이너에 닿는 주소 `RAG_ADMIN_PAGE_URL`(`http://admin:3000`)입니다. 두 값은 `compose.yaml`이 정하고 `.env`의 값을 덮어쓰므로, `.env`에 적는 값은 늘지 않습니다.
 - 서버 이미지가 `/diag` 폴더를 만들어 둡니다.
 
-`compose.yaml`과 이미지 번호를 새 묶음의 것으로 바꾼 뒤 띄웁니다. 볼륨 `diag`는 처음 띄울 때 Docker가 새로 만듭니다. 프로젝트 이름이 기본값 `rag-engine`이면 볼륨 이름은 `rag-engine_diag`입니다.
+`compose.yaml`과 이미지 번호를 새 묶음의 것으로 바꾼 뒤 띄웁니다. 볼륨 `diag`는 처음 띄울 때 Docker가 새로 만듭니다. 프로젝트 이름이 기본값 `rag-engine`이면 볼륨 이름은 `rag-engine_diag`입니다. 설치할 때 `-p`나 `COMPOSE_PROJECT_NAME`으로 프로젝트 이름을 바꿨다면 아래 명령에도 같은 이름을 붙입니다. 이름이 다르면 기존 설치가 아니라 새 프로젝트를 만들어 볼륨이 따로 생기고, 기존 프록시가 포트를 쥐고 있으면 새 프록시가 뜨지 않습니다.
 
 ```
 docker compose up -d --wait

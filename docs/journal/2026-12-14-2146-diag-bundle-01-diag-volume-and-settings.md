@@ -62,3 +62,45 @@ CLI가 끝까지 돌아 `review_completed`로 끝났고 지적은 0건이었다(
 - `deploy/standalone/README.md`의 볼륨 목록에 `rag-engine_diag`가 없는 것(Nit): 티켓이 설치 안내를 15번 티켓 몫으로 미뤘다.
 
 밀어 본 주장 넷(빈 값은 None, 변이 열둘이 각각 걸린다, 티켓과 일지의 시험 결과 서술이 어긋나지 않는다, 원고의 볼륨 이름과 명령)은 모두 성립했다.
+
+## 커밋과 PR
+
+- 첫 커밋 시도는 커밋 훅 `check-mutations`가 막았다. 변이 표의 `expect_output` 표지 둘(`Path('.')`, `Path('/diag')`)이 pytest의 단언 풀이 줄에 흔한 호출 한 토막 꼴이라 고른 단언이 빨개졌다는 표지가 못 된다는 것이다(대기열 579의 규칙). 변이를 손으로 넣어 실제 실패 출력을 보고 `('.') is None`, `('/diag') is None`으로 바꿨다. 윈도의 `WindowsPath`와 리눅스의 `PosixPath`가 모두 이 꼴로 끝나 플랫폼에 기대지 않는다. 인용 대조의 경고 넷도 따옴표를 떼어 고쳤다.
+- 커밋 `e1dc8c5`를 만들고 `origin/dev`를 합쳤다. 그 사이 티켓 02(#194)와 group-kb 명세(#193)가 dev에 들어와, 두 번 합쳤다. 두 번째 합침은 대기열 항목 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄에서 충돌했다. PR 193이 같은 줄에 6회차를 더했기 때문이다. PR 192를 6회차, PR 193을 7회차로 이어 붙였다.
+- 합치며 스크립트의 `write_text`가 윈도에서 파일의 줄 끝을 CRLF로 바꾼 것을 훅이 알렸다. 바이트로 LF를 되돌렸고 `check_line_separators.py`가 통과했다.
+- PR 196을 열었다(base `dev`, 제목에 느낌표). 지난 한 시간 안에 이 저장소의 CodeRabbit 리뷰가 없어(마지막은 16:44Z, PR 195) 바로 `@coderabbitai review`를 요청했다.
+
+## 봇 1회차 (`fe080bb`)
+
+- claude-review는 지적이 없었다.
+- CodeRabbit(첫 회차)은 Minor 하나를 냈다. 업그레이드 원고의 `docker compose up -d --wait`가 설치 때 `-p`나 `COMPOSE_PROJECT_NAME`으로 정한 프로젝트 이름을 따르지 않으면 기존 설치가 아니라 새 프로젝트를 만든다는 지적이다. 맞는 지적이고 한 문장으로 고칠 수 있어 반영했다. 원고에 같은 이름을 붙여 올린다는 문장과, 이름이 다르면 볼륨이 따로 생기고 기존 프록시가 포트를 쥐면 새 프록시가 뜨지 않는다는 문장을 더했다.
+
+## 회고
+
+후보 여섯을 냈다. 판정은 승인 셋, 기각 둘, 일지에만 남김 하나이고 넘긴 것은 없다. 만료할 항목은 없었다(`tools/queue_open_rows.py`가 "만료할 항목: (없음)"을 냈다. 비었으니 `--ref origin/dev`로 다시 돌려 교집합을 낼 일도 없다). 항목 찾기는 낱말 열두어 개로 `--search`를 여러 번 쳤고, 같은 일로 보인 항목은 파일을 열어 처방까지 대 봤다.
+
+승인(모두 회차를 세는 것이라 이 세션에서 반영하지 않고 대기열에 둔다):
+
+- **변이 표의 표지가 새 표의 첫 커밋에서야 거부됐다.** 첫 커밋 시도에서 전체 pytest(1254.5초)가 든 `parallel-checks`가 다 돈 뒤에야 `mutation tables`(`check-mutations`)가 새 표의 `expect_output` 표지 둘을 호출 한 토막 꼴이라며 막았다. 열린 `precommit-mutations-after-tests`가 이미 처방한 사건(훅 순서)이라 그 항목의 승인 줄에 15회차를 더했다. 같은 사건을 표지 쪽에서 푸는 `mutate-check-new-table-marker-quality`는 닫혀 있고 이 세션의 사건은 그 처방이 막는 길과 다르다(표지 품질은 `--staged`에서만 보인다). 처방은 그대로 훅 순서이고 chore 배치 조건에 이미 들어 있다.
+- **Git Bash가 컨테이너 안 경로를 윈도 경로로 바꿨다.** 서버 이미지의 `/data`, `/backups`, `/diag` 소유자를 보려고 친 `docker run … stat /data …`가 실패했다. 열린 `docker-msys-path-conversion`이 이미 처방한 사건이라 그 항목의 승인 줄에 2회차를 더했다(더하는 것이라 다섯 번째에 반영한다).
+- **나란히 병합되는 두 PR이 같은 승인 줄에서 충돌했다.** PR 192(내 쪽)와 PR 193이 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄에 6회차와 7회차를 더했고, 뒤에 합치는 쪽이 한 줄을 손으로 이어 붙였다. 같은 사건을 다룬 `queue-round-collision-in-parallel-prs`는 2회차에서 2026-12-10에 만료했다. 만료한 항목에서 이어 새 항목 `queue-round-collision-after-expiry`를 쓰고 승인 줄에 `queue-round-collision-in-parallel-prs의 3회차`로 적었다. 처방은 그 항목과 같다. 이 세션의 일지가 남기지 않은 것은 `tools/sibling_overlap.py`가 PR 193이 병합되기 전에 이 충돌을 미리 알렸는지다(PR을 열기 전에 쳤고 그때는 PR 193이 열려 있지 않았을 수 있다. 쳤을 때의 출력을 남기지 않아 알지 못한다).
+
+기각:
+
+- **손으로 본 것을 "쟀다"고 적은 문장(Dockerfile 주석, 티켓 Comments, 이 일지)과 시험 흔들림을 단정한 문장.** 표준 축과 명세 축이 둘 다 잡았고, `docs/agents/issue-tracker.md`의 프로브와 근거 절과 `code-review`의 주장 검증 7번이 겨냥하는 기준이다. 리뷰가 제 몫을 한 것이라 회차를 세지 않고, 검사로 옮길 수 있는 꼴(커밋한 프로브를 가리키는지 코드로 가르는 것)도 아니라서 기각이다.
+- **스크립트의 `write_text`가 윈도에서 줄 끝을 CRLF로 바꿨다.** 합치는 도중 Bash 뒤의 훅(`tools/hook_line_separators.py`)이 그 자리에서 알렸고 바이트로 LF를 되돌렸다. 이미 있는 훅이 막은 것이라 기각이다. 훅이 놓치는 갈래(홀로 선 CR)는 열린 `lone-cr-from-script-found-at-commit`이 다룬다.
+
+일지에만 남김:
+
+- **단독 compose의 "서버를 죽인 뒤 15초 안에 복구" 시험이 다른 시험과 함께 돌 때 상한을 넘겼다**(이 브랜치 네 번, 변경 없는 `origin/dev` 두 번 가운데 한 번 19.0초). 부하에서 시간 단언이 빨개지는 종류라 닫힌 `load-sensitive-time-tests`가 받아들이기로 한 종류다. 그 항목의 규칙대로 새 사례는 대기열에 잇지 않고 위 검증 절과 티켓 `## Comments` 4번 절에만 적는다.
+
+## 다음
+
+- **이 티켓(01)은 PR 196의 병합으로 닫힌다.** 병합한 뒤 `git fetch origin`으로 `origin/dev`를 받아 `.scratch/plan.md`와 `git log origin/dev`로 03(접속 확인 포트, 나란히 도는 다른 세션)의 병합 상태를 본다.
+- **다음 티켓은 04**(`.scratch/diag-bundle/issues/04-bundle-folder-and-diag-list-delete.md`, `ready-for-agent`, `Blocked by`는 01뿐). 시작 프롬프트는 `/implement .scratch/diag-bundle/issues/04-bundle-folder-and-diag-list-delete.md`, 새 세션, `Sonnet 5.5 / high`다. 05는 02, 03, 04가 모두 병합된 뒤에 열린다. 04의 `Blocked by`는 01뿐이라 03이 아직 병합 전이어도 04를 열 수 있다.
+- **이 티켓이 04에 넘기는 것.** 서버 컨테이너에 `/diag`가 있고 `RAG_DIAG_DIR=/diag`가 설정으로 읽힌다(`Settings.diag_dir`, 비어 있으면 `None`). 04는 설정이 없는 경우를 묶음 폴더를 쓸 수 없다고 보는 넷 가운데 하나로 다룬다(티켓 04의 수용 기준). 서버 이미지가 `/diag`를 사용자 10001의 것으로 만들어 두므로 04는 폴더 권한을 다시 맞추지 않는다.
+- **이 티켓이 05에 넘기는 것.** 서버 서비스는 `RAG_ADMIN_PAGE_URL=http://admin:3000`도 받는다(`Settings.admin_page_url`). 관리자 페이지에 닿아 보는 일은 이 값을 쓴다.
+- **합치기에서 볼 곳.** 03 세션도 프로브 폴더의 `README.md`(`.scratch/diag-bundle/probes/README.md`)를 고치므로 먼저 병합되는 쪽의 표에 줄이 더해져 뒤에 병합하는 쪽이 그 표에서 충돌할 수 있다. 두 줄을 모두 남긴다.
+- **설치 안내(`deploy/standalone/README.md`)의 볼륨 목록에 `diag`는 아직 없다.** 티켓 01이 15번 티켓 몫으로 미뤘다. 04나 05 세션이 먼저 고치지 않는다.
+- **단독 compose 시험의 흔들림.** 위 검증 절의 사례는 원인을 밝히지 않았다. 다음 티켓이 단독 compose 시험을 손으로 돌릴 때 같은 시험이 빨개도 이 티켓의 변경 탓으로 단정하지 않고 티켓 01의 Comments 4번 절과 견준다.
+- **대기열.** 회고가 둘의 회차를 더하고 하나를 새로 썼다(위 회고 절). `precommit-mutations-after-tests`는 15회차(chore 배치 조건), `docker-msys-path-conversion`은 2회차이고, 새 항목 `queue-round-collision-after-expiry`는 만료한 항목에서 이어 3회차다. 앞의 것은 하네스를 바꾸는 일이라 이 기능의 PR에 싣지 않고 기능의 마지막 티켓 뒤 chore 배치로 둔다.
