@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>원천 그룹 바꾸기 확인 창</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="src-settings" hint-size="100%,1100px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--spacing-4);">
+<dialog open aria-labelledby="move-title" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 480px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="move-title" class="text-body font-semibold" style="margin: 0;"><span class="font-mono">nas-manuals</span>의 그룹을 바꿉니다</h2>
+<ul class="flex flex-col gap-2 text-body" style="margin: 0; padding: 0 0 0 var(--spacing-4);">
+<li>문서 <span class="font-mono text-mono">1,104</span>건이 설계 문서에서 개발 공통 그룹으로 옮겨집니다.</li>
+<li>개발 문서 지식베이스에는 두 그룹이 모두 들어 있어 이 문서들이 그대로 검색됩니다. 전사 지식 지식베이스에는 이 문서들의 조각을 새로 만듭니다.</li>
+<li>옮기는 동안 이 문서들이 수집 중으로 보이고, 전사 지식에서는 새 조각이 다 생길 때까지 일부가 검색에 나오지 않습니다.</li>
+</ul>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">그룹 바꾸기</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지식베이스 목록(375)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-topbar" current="kbs" kb-nav="split" hint-size="100%,97px"></dc-import>
+<main class="flex flex-col gap-6" style="box-sizing: border-box; padding: var(--spacing-6) var(--spacing-4);">
+<header class="flex flex-col gap-3">
+<div class="flex flex-col gap-1">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">지식베이스</h1>
+<p class="text-body text-text-muted" style="margin: 0;">지식베이스마다 넣은 그룹의 문서로 색인을 만듭니다. 검색은 지식베이스 하나를 골라 찾습니다.</p>
+</div>
+<div><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">지식베이스 생성</x-import></div>
+</header>
+<ul aria-label="지식베이스" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2">
+<span class="flex items-center gap-2 min-w-0"><a href="kb-m.dc.html">전사 지식</a><span class="text-badge text-text-muted" style="display: inline-flex; align-items: center; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap;">기본</span></span>
+<x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="전사 지식 메뉴" size="s"></x-import>
+</div>
+<div class="flex flex-wrap text-small text-text-muted" style="column-gap: var(--spacing-4); row-gap: var(--spacing-1);"><span>그룹 <span class="font-mono text-mono">3</span></span><span>문서 <span class="font-mono text-mono">1,638</span></span><span>조각 <span class="font-mono text-mono">18,902</span></span><span>버전 <span class="font-mono text-mono">3</span></span></div>
+</li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2">
+<a href="#">영업 지원</a>
+<x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="영업 지원 메뉴" size="s"></x-import>
+</div>
+<div class="flex flex-wrap text-small text-text-muted" style="column-gap: var(--spacing-4); row-gap: var(--spacing-1);"><span>그룹 <span class="font-mono text-mono">2</span></span><span>문서 <span class="font-mono text-mono">614</span></span><span>조각 <span class="font-mono text-mono">6,210</span></span><span>버전 <span class="font-mono text-mono">1</span></span></div>
+</li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2">
+<a href="#">개발 문서</a>
+<x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="개발 문서 메뉴" size="s"></x-import>
+</div>
+<div class="flex flex-wrap items-center text-small text-text-muted" style="column-gap: var(--spacing-4); row-gap: var(--spacing-1);"><span>그룹 <span class="font-mono text-mono">1</span></span><span>문서 <span class="font-mono text-mono">1,104</span></span><span>조각 <span class="font-mono text-mono">9,876</span></span><span class="flex items-center gap-1">버전 <span class="font-mono text-mono">2</span><span style="display: inline-flex; color: var(--warning); margin-left: var(--spacing-1);"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="14"></x-import></span><span style="color: var(--text);">재색인 필요</span></span></div>
+</li>
+</ul>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 375, "height": 600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

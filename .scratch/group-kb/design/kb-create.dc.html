@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지식베이스 생성 창</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="kb-list" kb-nav="split" menu="{{ no }}" hint-size="100%,560px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--spacing-4);">
+<dialog open aria-labelledby="create-title" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 560px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="create-title" class="text-body font-semibold" style="margin: 0;">지식베이스 생성</h2>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="고객 지원" help="한글도 씁니다. 나중에 수정할 수 있습니다."></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="설명" optional="{{ yes }}"></x-import>
+<dc-import name="cmp-multi" label="넣을 그룹" noun="그룹" open="{{ no }}" query="" hint-size="100%,120px"></dc-import>
+<details open style="border-top: 1px solid var(--border); padding-top: var(--spacing-4);">
+<summary class="text-body font-medium" style="cursor: pointer;">청킹과 검색 설정</summary>
+<div class="flex flex-col gap-4" style="margin-top: var(--spacing-4);">
+<p class="text-small text-text-muted" style="margin: 0;">청킹은 생성한 뒤에 바꾸면 재색인해야 합니다.</p>
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">청킹 전략</span><select aria-describedby="c-strategy-help" class="text-body" style="width: 200px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>구조 우선</option></select></label>
+<p id="c-strategy-help" class="text-small text-text-muted" style="margin: 0;">제목·문단·표의 경계를 먼저 따라 자릅니다.</p>
+</div>
+<div class="flex flex-col gap-2">
+<div class="flex flex-wrap gap-3" style="align-items: flex-end;">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">조각 최대 크기</span><span class="flex items-center gap-2"><input type="number" value="512" class="font-mono text-mono" style="width: 96px; height: var(--control-h); box-sizing: border-box; padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text);"><span class="text-small text-text-muted">토큰</span></span></label>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">겹침</span><span class="flex items-center gap-2"><input type="number" value="64" aria-describedby="c-overlap-help" class="font-mono text-mono" style="width: 96px; height: var(--control-h); box-sizing: border-box; padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text);"><span class="text-small text-text-muted">토큰</span></span></label>
+</div>
+<p id="c-overlap-help" class="text-small text-text-muted" style="margin: 0;">겹침은 앞 조각의 끝을 다음 조각에 겹쳐 넣는 길이입니다. 조각 최대 크기의 10~25%를 흔히 씁니다.</p>
+</div>
+<x-import component-from-global-scope="AgentOsUi.Switch" label="리랭커 사용" checked="{{ yes }}"></x-import>
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">최소 점수 기본값</span><input type="text" inputmode="decimal" placeholder="예: 0.30" aria-describedby="c-ms-help" class="font-mono text-mono" style="width: 120px; height: var(--control-h); box-sizing: border-box; padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text);"></label>
+<p id="c-ms-help" class="text-small text-text-muted" style="margin: 0;">리랭커 점수가 이보다 낮은 조각은 검색 결과에서 뺍니다. 리랭커를 쓸 때만 둘 수 있습니다.</p>
+</div>
+</div>
+</details>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">생성</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>

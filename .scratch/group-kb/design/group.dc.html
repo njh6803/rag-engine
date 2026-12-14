@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>그룹 하나: 법무</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="groups" kb-nav="split" admin="{{ yes }}" hint-size="232px,440px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--spacing-8);">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-8);">
+
+<div class="flex flex-col gap-3">
+<nav aria-label="경로" class="flex items-center gap-1 text-small text-text-muted"><a href="groups.dc.html">그룹</a><span aria-hidden="true">/</span><span aria-current="page">법무</span></nav>
+<header class="flex flex-col gap-1">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">법무</h1>
+<p class="text-body text-text-muted" style="margin: 0;">계약서 서식과 법률 검토 의견</p>
+<dc-import name="cmp-uuid" value="0193c4a2-9b02-7e18-8d4f-6a1c3e5b7924" short="{{ no }}" copied="{{ no }}" hint-size="420px,28px"></dc-import>
+</header>
+</div>
+
+<section aria-labelledby="h-kbs" class="flex flex-col gap-3">
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-2"><h2 id="h-kbs" class="text-body font-semibold" style="margin: 0;">든 지식베이스</h2><span class="font-mono text-mono text-text-muted">2</span></div>
+<p class="text-small text-text-muted" style="margin: 0;">그룹을 지식베이스에 넣고 빼는 일은 지식베이스 화면에서 합니다.</p>
+</div>
+<ul aria-labelledby="h-kbs" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<li class="flex items-center gap-4 flex-wrap" style="min-height: var(--row-h); padding: var(--spacing-2) var(--spacing-4); border-bottom: 1px solid var(--border);">
+<span class="flex items-center gap-2"><a href="kb-default.dc.html">전사 지식</a><span class="text-badge text-text-muted" style="display: inline-flex; align-items: center; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap;">기본</span></span>
+<span class="text-small text-text-muted">전 직원이 묻는 규정과 공지</span>
+</li>
+<li class="flex items-center gap-4 flex-wrap" style="min-height: var(--row-h); padding: var(--spacing-2) var(--spacing-4);">
+<a href="kb-chunk-edit.dc.html">영업 지원</a>
+<span class="text-small text-text-muted">영업 담당이 고객 응대에 쓰는 자료</span>
+</li>
+</ul>
+</section>
+
+<section aria-labelledby="h-held" class="flex flex-col gap-3">
+<h2 id="h-held" class="text-body font-semibold" style="margin: 0;">문서와 원천</h2>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6); align-items: baseline;">
+<dt class="text-text-muted">문서</dt>
+<dd class="flex items-center gap-3 flex-wrap" style="margin: 0;"><span><span class="font-mono text-mono">86</span>건</span><a href="doc-list.dc.html">문서 목록에서 보기</a></dd>
+<dt class="text-text-muted">원천</dt>
+<dd class="flex items-center gap-3 flex-wrap" style="margin: 0;"><span><span class="font-mono text-mono">1</span>개</span><a href="#" class="font-mono text-mono">nas-legal</a></dd>
+</dl>
+<p class="text-small text-text-muted" style="margin: 0;">원천은 가져온 문서를 이 그룹에 넣습니다. 원천의 그룹은 원천 설정에서 바꿉니다.</p>
+</section>
+
+<section aria-labelledby="h-settings" class="flex flex-col gap-3" style="max-width: 560px;">
+<div class="flex flex-col gap-1">
+<h2 id="h-settings" class="text-body font-semibold" style="margin: 0;">설정</h2>
+<p class="text-small text-text-muted" style="margin: 0;">이름을 수정해도 UUID는 그대로라 UUID로 이 그룹을 가리키는 프로그램은 그대로 동작합니다.</p>
+</div>
+<div class="flex flex-col gap-4">
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="법무" help="한글도 씁니다. 나중에 수정할 수 있습니다."></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="설명" value="계약서 서식과 법률 검토 의견" optional="{{ yes }}"></x-import>
+<div class="flex items-center gap-2">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">저장</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">되돌리기</x-import>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="h-delete" class="flex flex-col gap-3" style="padding: var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border)); border-radius: var(--radius-l);">
+<h2 id="h-delete" class="text-body font-semibold" style="margin: 0;">삭제</h2>
+<div><x-import component-from-global-scope="AgentOsUi.Button" variant="danger" type="button">그룹 삭제</x-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">문서나 원천이 남은 그룹은 삭제하지 않습니다. 누르면 남은 것을 세어 보여 줍니다.</p>
+</section>
+
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1020}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>
