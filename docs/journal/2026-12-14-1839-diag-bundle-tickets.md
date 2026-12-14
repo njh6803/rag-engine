@@ -189,3 +189,28 @@ PR 직전 리뷰에 밀 주장(이 반영으로 새로 쓴 사실 문장, 원문
 다시 돌린 명령: `tools/check_instructions.py` 0, `tools/check_notes.py` 0, `tools/plan_table.py`(`.scratch/plan.md` 바뀜 없음), `tests/test_plan_status.py` 13 passed. 결정 표시는 다시 세어 329 그대로다. 옛 표현(이음매, 먼저 짓는 티켓, 기다림 글 바로 아래, 상태 열둘 등 열두 말)은 일지 밖에 남지 않았다. 검사 넷은 커밋의 pre-commit으로 갈음한다.
 
 커밋 72c4a7c의 pre-commit은 모두 통과했다. 인용 대조 훅(경고만)이 여덟 건을 냈다(티켓 셋, 일지 다섯). 티켓 07·09·11의 What to build 인용 셋은 명세 표의 원인 문장 틀에 이름(default, docs, admin:3000)을 넣은 예라 그대로 두었다. 일지에서 고치기 전 명세를 옮긴 인용 둘(검토가 지적한 옛 문장)도 기록이라 그대로 두었다. ADR 0029를 인용처럼 적은 검토의 말, 줄여 쓴 인용, 백슬래시가 그대로 남은 인용, 이 셋은 따옴표를 떼거나 원문대로 고쳤다.
+
+## PR 직전
+
+커밋 전에 `tools/sibling_overlap.py`가 번호 겹침 없음, 함께 고친 파일로 origin/dev의 `.scratch/group-kb/plan.md`를 냈다(dev는 다른 문단을 더했다). `git fetch` 뒤 origin/dev(c8019d5)를 합쳤고 충돌은 없었다. 형제 워크트리 `group-kb-spec`(c8019d5 위)이 group-kb 명세를 쓰고 있어, 이 PR이 고친 group-kb 계획의 진단 묶음 문단(가르는 법을 티켓 단위로, 병합 직전에 다시 보게)은 그 세션이 dev를 합칠 때 닿는다.
+
+### CodeRabbit CLI(coderabbit-review)
+
+CLI 0.7.5, `Seat: not assigned`(Free)로 `review_completed`까지 돌았다. 범위는 origin/dev와 비교한 문서 19개, 지적 8건(유효 6, 오탐 2, Critical 0으로 판정).
+
+- [Minor] 03 13행: 데이터베이스 접속을 푼 IP로만 적어, `sslmode=verify-full`인 설치에서 정상 연결이 `rejected`로 나올 수 있다. libpq의 `hostaddr`(연결은 IP, 인증서 검증은 `host`의 이름)를 쓰라고 적는다.
+- [Minor] 03 14행: HTTP 단계에서 IP로 잇고 Host 머리만 원래 이름으로 두는 방안은 HTTPS에서 TLS 서버 이름(SNI)과 인증서 검증을 깬다.
+- [Minor] 14 14행: 명령 절의 `docker compose cp server:/diag/<파일 이름> ./`는 server 컨테이너가 없으면 실패한다. 앞 단계가 `run --rm`이라 그 장면이 바로 이 절의 장면이다. `up --no-start --no-deps server` 뒤에 다시 치라고 안내하고 15가 맞대는 상수도 고친다.
+- [Minor] 명세 381행과 13 14행: 이름을 아는 점검이 빠진 묶음도 남은 점검이 모두 정상이면 "정상" 표지와 모두 정상 문장이 뜬다. 일곱이 다 있고 모두 정상일 때만 그 문장을 내고, 빠진 점검은 확인 못 함으로 센다.
+- [Minor] group-kb 계획 18행: 두 티켓이 같은 때에 서로를 확인하고 둘 다 병합하면 틈이 남는다. 받아들여도 된다.
+- 오탐: 11 12행(CLI가 Critical로 단 설정 `default`의 자격 증명): 싣지 않는 설정과 기본값이 `None`인 주소라 새는 길은 없다. 다만 호스트와 포트만 싣는 설정의 `default` 처리를 명세가 말하지 않는다. 명세 242행(daemon 스레드가 쌓임): 생성이 한 번에 하나라 점검 수로 묶이고 명령은 프로세스와 함께 끝난다.
+
+반영:
+- 03과 명세 243행(지적 1): 푼 주소를 접속 인자 `hostaddr`로 넘기고 `host`는 설정의 이름으로 둔다고 적었다. psycopg 3.3.8의 `_conninfo_attempts_async.py` 88~90행이 `hostaddr`가 있으면 풀지 않는 것을 읽었고, libpq 문서(https://www.postgresql.org/docs/current/libpq-connect.html)의 `hostaddr` 항목이 둘을 함께 주면 `hostaddr`로 잇고 `verify-full` 인증서 검증과 비밀번호 파일에 `host`를 쓴다고 적는 것을 web-fetch로 읽었다(웹 요약이라 명세에도 그렇게 적었다).
+- 03(지적 2): HTTP 방안에 `https`면 SNI와 인증서 검증도 원래 이름으로 하고, 못 하면 `https` 주소는 그 방식에서 뺀다고 더했다.
+- 명세 467·468·600행과 13(지적 4): 일곱 가운데 `checks`에 없는 점검을 확인 못 함으로 세고 "이 묶음에는 이 점검의 결과가 없습니다."를 보이게 했다. 서버의 너그러운 읽기는 그대로다.
+- 명세 328행과 11(오탐 1의 남은 점): 호스트와 포트만 싣는 설정의 `default`도 같은 꼴로 줄이고 `changed`는 줄이기 전의 값끼리 견준다고 적었다. 이 기능이 더하는 `RAG_ADMIN_PAGE_URL`은 기본값이 있다.
+
+남긴 것: 14의 `cp` 안내(지적 3)는 명세 422행이 "화면의 명령 절은 첫 명령만 적는다. 화면이 보인다면 서버 컨테이너가 있기 때문이다."로 정했고 두 단계는 설치 안내(15)가 적는다. 서버 컨테이너를 지우는 것은 `docker compose down`뿐이다. group-kb 병합 틈(지적 5)은 두 세션이 같은 때에 확인하고 둘 다 병합해야 나는 틈이라 받아들인다. 오탐 2(daemon 스레드)는 리뷰의 판정대로다.
+
+새로 쓴 사실 문장(PR 봇 리뷰가 볼 것): 명세 243행 "psycopg는 `hostaddr`가 이미 있으면 이름을 풀지 않는다", "`host`를 남기는 것은 `sslmode=verify-full`의 인증서 검증과 비밀번호 파일이 그 이름을 쓰기 때문이다".
