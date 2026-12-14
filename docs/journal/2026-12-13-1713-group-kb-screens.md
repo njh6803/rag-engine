@@ -155,4 +155,38 @@
 - 고친 판을 사람에게 다시 물었다. 답 그대로: "이대로 확정 (Recommended)". 용어집 풀이를 고친 안으로 바꿀지도 함께 물었고 답은 "고친 안으로 바꾸기 (Recommended)"다(표준 5를 고쳤다). 고친 풀이: "파싱을 마쳤지만 그 문서의 그룹이 어느 지식베이스에도 들어 있지 않아 조각이 없고 검색에 나오지 않는 문서의 상태. 문서를 다시 보내지 않아도 그 그룹을 지식베이스에 넣으면 성공이 된다. 색인할 글을 얻지 못한 건너뜀이나 처리하다 오류가 난 실패와는 다른 말이다."
 - 확정을 캔버스 메모에 적어 판 `1797236682-8292`로 올리고, 그 판에서 바뀐 14개를 다시 받았다. sha256이 받은 결과 머리와 같았고(`sha256sum -c`), CR이 든 파일은 없으며, 옮긴 39개가 캔버스 사본과 바이트까지 같다.
 - README를 생성 스크립트로 다시 만들었다. 표준 1~4와 명세 (b)의 덧붙임, 셀프 리뷰 뒤 고친 것을 적었다. 아이콘 문장은 옮긴 화면의 SVG 안쪽 글을 admin과 backup-upgrade의 화면 파일과 대 봐서 썼다(15가지 가운데 새것 다섯).
-- PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장): README의 "밀어 넣는 원천은 그룹에 속하지 않는다(`tables.py`의 원천 표 CHECK)", "두 그룹이 모두 든 지식베이스에서 문서가 빠지지 않는 것은 지금의 수집 규칙(`_lock_knowledge_bases`)을 따른 것", "옮긴 화면에 SVG로 직접 넣은 아이콘은 15가지다 … 나머지 열 가지는 admin과 backup-upgrade의 화면 파일에 이미 있던 것", "9의 목록에서 영업 지원을 범위로 가진 reader 토큰은 support-bot 하나다", 기능 계획의 "ADR 0029의 '명세가 정하는 것'이 이미 적은 것(…)", 용어집의 "처리하다 오류가 난 실패".
+- PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장). 원문을 파일마다 글자 그대로 옮긴다.
+  - `.scratch/group-kb/design/README.md`: 프롬프트의 예시 데이터는 밀어 넣는 원천(groupware-push, upload, crm-push)도 셌지만, 밀어 넣는 원천은 그룹에 속하지 않는다(`src/rag_engine/adapters/postgres/tables.py`의 원천 표 CHECK).
+  - `.scratch/group-kb/design/README.md`: 두 그룹이 모두 든 지식베이스에서 문서가 빠지지 않는 것은 지금의 수집 규칙(`src/rag_engine/app/ingest.py`의 `_lock_knowledge_bases`)을 따른 것이고, 그룹을 옮기는 작업도 이 규칙을 따를지는 명세가 정한다(`.scratch/group-kb/plan.md`).
+  - `.scratch/group-kb/design/README.md`: 옮긴 화면에 SVG로 직접 넣은 아이콘은 15가지다. 그 가운데 이번에 새로 넣은 것은 layers, library, circle-dashed, circle-off, chevron-down 다섯이고, 디자인 시스템의 아이콘 묶음(이름 24개)에 없는 Lucide 모양을 선 굵기 1.5px로 그렸다. 나머지 열 가지는 admin과 backup-upgrade의 화면 파일에 이미 있던 것이다(두 기능의 `design/` 화면 파일과 SVG 안쪽 글을 대 봤다).
+  - `.scratch/group-kb/design/README.md`: 9의 목록에서 영업 지원을 범위로 가진 reader 토큰은 support-bot 하나다.
+  - `.scratch/group-kb/design/README.md`: 그룹을 바꾸면 저장할 때 문서를 옮긴다(ADR 0029).
+  - `.scratch/group-kb/plan.md`: 지금의 수집이 문서의 그룹을 바꿀 때 새 그룹도 든 지식베이스를 빠지는 쪽에서 빼는 규칙을 따른 것이고(화면 리뷰 세션이 읽었다. `src/rag_engine/app/ingest.py`의 `_lock_knowledge_bases`), ADR 0029가 새로 짓는 그룹 옮기는 작업도 이 규칙을 따를지 명세가 정한다.
+  - `.scratch/group-kb/plan.md`: ADR 0029의 "명세가 정하는 것"이 이미 적은 것(지식베이스에 그룹을 넣고 빼는 일과 지식베이스 삭제가 도는 색인 작업과 겹칠 때, 완전히 지운 문서의 삭제 기록 행이 그룹을 가리키는 것)은 되풀이하지 않고
+  - `GLOSSARY.md`: 색인할 글을 얻지 못한 건너뜀이나 처리하다 오류가 난 실패와는 다른 말이다.
+
+## PR 직전 리뷰
+
+`coderabbit-review` 서브에이전트를 기준 `b0ded0a`로 돌렸다. 브리프에는 밀 주장 일곱을 실었다. 위 목록의 README와 기능 계획에서 `_lock_knowledge_bases`를 근거로 든 두 문장을 하나로 묶었고, README의 "그룹을 바꾸면 저장할 때 문서를 옮긴다(ADR 0029)"는 따로 적지 않고 "나열 밖도 잰다"에 맡겼다. 고치며 바꾼 화면 사이의 숫자(문서 합 3,282, 신규 사업 12건, 그룹별 원천 수)를 일곱째로 더했다.
+
+### 보고
+
+- 실행: `coderabbit review --agent --include-untracked --base-commit b0ded0a`, CodeRabbit CLI 0.7.5, 종료 코드 0, `review_completed`로 끝까지 돌았다. 파일 42개를 봤고 `--dir`로 좁히지 않았으며 `Too many files` 거절도 없었다. `Seat:` 줄은 `Seat: not assigned`, 플랜은 `Free`다.
+- 유효·보류: 없음.
+- 오탐 둘(둘 다 Minor).
+  - `.scratch/group-kb/design/doc-list.dc.html:88`: `pickGroup`이 고른 값만 바꾸고 안내와 목록은 바꾸지 않는다. 서브에이전트의 판정: 신규 사업으로 거른 한 장면을 그린 정적 목업이고 제품 코드가 아니다.
+  - `.scratch/group-kb/design/kb-page.dc.html:117`: 청킹 수정 안내의 색인 버전 `1`이 고정값이다. 서브에이전트의 판정: 그 안내를 쓰는 `kb-chunk-edit.dc.html`은 `kb="sales"`로만 부르고 영업 지원의 `ver`가 `1`이라 값이 맞다. 다른 지식베이스로 부르면 어긋나지만 그렇게 부르는 곳이 없다.
+- 밀 주장 일곱: 모두 맞다.
+  1. `tables.py` 원천 표의 CHECK `push_columns_empty`가 `kind <> 'push' OR (... group_id IS NULL ...)`이라 밀어 넣는 원천은 그룹이 없다.
+  2. `_lock_knowledge_bases`는 새 그룹이 든 지식베이스를 `staying`에 넣고 옛 그룹의 지식베이스 가운데 `staying`에 없는 것만 `departing`으로 낸다. README와 기능 계획의 문장이 이 동작과 같다.
+  3. 화면 파일의 SVG 안쪽 마크업에서 서로 다른 모양이 15개이고, 10개는 admin과 backup-upgrade 화면에 이미 있으며 5개가 새것이다.
+  4. `tok-list.dc.html`에서 범위에 영업 지원이 든 reader 토큰은 support-bot 하나다.
+  5. ADR 0029의 "명세가 정하는 것"에 그룹을 넣고 빼는 일·지식베이스 삭제와 도는 색인 작업의 겹침, 삭제 기록 행을 그룹 삭제에서 다루는 법이 있다.
+  6. 용어집 풀이의 마지막 문장이 원문과 같다.
+  7. 그룹 문서 합 1,240+312+86+528+1,104+12+0 = 3,282가 대시보드와 문서 목록의 머리와 같고, 신규 사업 12건과 지식베이스별 문서 수(전사 지식 1,638, 영업 지원 614)도 맞는다. 그룹별 원천 수는 `groups-m.dc.html`에서 0, 1, 1, 1, 1, 0, 0이다. `group-list.dc.html`은 데이터 배열이 따로 없어 전사 공통, 인사 규정, 법무, 영업 자료의 값을 읽지 못했다고 적었다.
+
+### 판정
+
+- 오탐 둘은 근거를 보고 그대로 둔다. 화면 그림은 확정한 한 장면을 보이는 목업이고, `kb-page`의 청킹 수정 안내는 `kb-chunk-edit.dc.html` 16줄의 `kb="sales"`로만 불리며 `kb-page.dc.html` 166줄에서 영업 지원의 `ver`가 `'1'`인 것을 이 세션이 다시 봤다. 다른 지식베이스로 부르는 화면이 생기면 그때 값을 속성으로 뺀다.
+- 서브에이전트가 읽지 못했다고 한 `group-list.dc.html`의 원천 수는 이 세션이 행의 글을 뽑아 봤다. 전사 공통 0, 인사 규정 1, 법무 1, 영업 자료 1, 설계 문서 1, 신규 사업 0으로 `groups-m.dc.html`과 같다.
+- 고친 것: 없음. 다시 돌린 명령: 없음(고친 것이 없다).
