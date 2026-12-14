@@ -75,6 +75,17 @@ CLI가 끝까지 돌아 `review_completed`로 끝났고 지적은 0건이었다(
 - claude-review는 지적이 없었다.
 - CodeRabbit(첫 회차)은 Minor 하나를 냈다. 업그레이드 원고의 `docker compose up -d --wait`가 설치 때 `-p`나 `COMPOSE_PROJECT_NAME`으로 정한 프로젝트 이름을 따르지 않으면 기존 설치가 아니라 새 프로젝트를 만든다는 지적이다. 맞는 지적이고 한 문장으로 고칠 수 있어 반영했다. 원고에 같은 이름을 붙여 올린다는 문장과, 이름이 다르면 볼륨이 따로 생기고 기존 프록시가 포트를 쥐면 새 프록시가 뜨지 않는다는 문장을 더했다.
 
+## 봇 2회차 (`44c1dba`)
+
+첫 회차의 반영과 회고를 푸시하고 지난 한 시간 안에 이 저장소의 CodeRabbit 리뷰가 없어(마지막은 17:57Z) 바로 `@coderabbitai review`를 요청했다. 한도에 걸리지 않았고 19:22Z에 리뷰가 왔다.
+
+- claude-review는 지적이 없었다.
+- CodeRabbit은 Minor 하나를 냈다(`tests/tools/test_deploy_guide.py` 1049행 근처). 관리자 페이지 검사가 건강 확인 주소만 보므로 `deploy/images/admin.Dockerfile`의 수신 포트만 3001로 바꿔도 통과한다는 지적이다. 지적의 설명을 옮긴 것이고 직접 바꿔 보지는 않았다. 둘째 회차부터는 Critical과 Major만 반영하므로(`merge.md`) 반영하지 않고 남긴다.
+- CI의 `python` 잡이 시험 둘로 빨갰고(7542개 통과, 2개 실패) 그 탓에 필수 검사 `verify`도 빨갰다. 두 시험 모두 이 변경이 건드린 파일(compose, Dockerfile, `settings.py`, 정합 시험)과 닿지 않는다.
+  - `tests/server/test_admin_release.py::test_응답의_값과_차례가_version_명령의_출력과_같다`: `version` 명령의 출력 첫 줄이 `rag-engine 0.0.0`이 아니라 서버의 요청 로그 한 줄(`GET /api/v1/admin/release`, 상태 200)이었다. 시험이 요청을 보낸 뒤 서버의 로그가 늦게 찍혀 `capsys`가 받은 것으로 보인다(어림. 원인을 재 보지는 않았다). 티켓 02(PR 194)가 dev에 더한 시험이다.
+  - `tests/tools/test_hook_push_behind_main.py::test_dev의_유무를_조회하다_시간을_넘기면_재지_않는다`: 조회가 시간을 넘긴 뒤 기준이 `None`이어야 하는데 `dev`였다. 시간 단언이라 부하에 약한 종류로 보인다(어림).
+- 같은 헤드에서 실패한 잡만 다시 돌렸다(`gh run rerun --failed`).
+
 ## 회고
 
 후보 여섯을 냈다. 판정은 승인 셋, 기각 둘, 일지에만 남김 하나이고 넘긴 것은 없다. 만료할 항목은 없었다(`tools/queue_open_rows.py`가 "만료할 항목: (없음)"을 냈다. 비었으니 `--ref origin/dev`로 다시 돌려 교집합을 낼 일도 없다). 항목 찾기는 낱말 열두어 개로 `--search`를 여러 번 쳤고, 같은 일로 보인 항목은 파일을 열어 처방까지 대 봤다.
