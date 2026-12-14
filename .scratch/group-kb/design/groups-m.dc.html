@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>그룹 목록(375)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-topbar" current="groups" kb-nav="split" hint-size="100%,97px"></dc-import>
+<main class="flex flex-col gap-6" style="box-sizing: border-box; padding: var(--spacing-6) var(--spacing-4);">
+<header class="flex flex-col gap-3">
+<div class="flex flex-col gap-1">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">그룹</h1>
+<p class="text-body text-text-muted" style="margin: 0;">문서가 속하는 묶음입니다. 원천과 올린 파일은 그룹 하나에 문서를 넣고, 그룹을 지식베이스에 넣으면 그 문서가 검색됩니다.</p>
+</div>
+<div><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">그룹 생성</x-import></div>
+</header>
+<ul aria-label="그룹" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="7">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2">
+<span class="flex items-center gap-2 min-w-0"><a href="{{ g.href }}">{{ g.name }}</a><sc-if value="{{ g.isDefault }}" hint-placeholder-val="{{ false }}"><span class="text-badge text-text-muted" style="display: inline-flex; align-items: center; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap;">기본</span></sc-if></span>
+<x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ g.menuLabel }}" size="s"></x-import>
+</div>
+<div class="flex flex-wrap items-center text-small text-text-muted" style="column-gap: var(--spacing-4); row-gap: var(--spacing-1);">
+<sc-if value="{{ g.hasKb }}" hint-placeholder-val="{{ true }}"><span>{{ g.kbs }}</span></sc-if>
+<sc-if value="{{ g.noKb }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="M10.1 2.182a10 10 0 0 1 3.8 0"></path><path vector-effect="non-scaling-stroke" d="M13.9 21.818a10 10 0 0 1-3.8 0"></path><path vector-effect="non-scaling-stroke" d="M17.609 3.721a10 10 0 0 1 2.69 2.7"></path><path vector-effect="non-scaling-stroke" d="M2.182 13.9a10 10 0 0 1 0-3.8"></path><path vector-effect="non-scaling-stroke" d="M20.279 17.609a10 10 0 0 1-2.7 2.69"></path><path vector-effect="non-scaling-stroke" d="M21.818 10.1a10 10 0 0 1 0 3.8"></path><path vector-effect="non-scaling-stroke" d="M3.721 6.391a10 10 0 0 1 2.7-2.69"></path><path vector-effect="non-scaling-stroke" d="M6.391 20.279a10 10 0 0 1-2.69-2.7"></path></svg>지식베이스 없음</span></sc-if>
+<span>문서 <span class="font-mono text-mono">{{ g.docs }}</span></span>
+<span>원천 <span class="font-mono text-mono">{{ g.sources }}</span></span>
+</div>
+</li>
+</sc-for>
+</ul>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 375, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const rows = [
+      { name: '전사 공통', isDefault: true, kbs: '전사 지식', docs: '1,240', sources: '0' },
+      { name: '인사 규정', kbs: '전사 지식', docs: '312', sources: '1' },
+      { name: '법무', kbs: '전사 지식, 영업 지원', docs: '86', sources: '1' },
+      { name: '영업 자료', kbs: '영업 지원', docs: '528', sources: '1' },
+      { name: '설계 문서', kbs: '개발 문서', docs: '1,104', sources: '1' },
+      { name: '신규 사업', kbs: '', docs: '12', sources: '0' },
+      { name: '2027 기획', kbs: '', docs: '0', sources: '0' }
+    ];
+    return {
+      groups: rows.map((r) => ({
+        name: r.name,
+        href: '#',
+        isDefault: !!r.isDefault,
+        kbs: r.kbs,
+        hasKb: r.kbs !== '',
+        noKb: r.kbs === '',
+        docs: r.docs,
+        sources: r.sources,
+        menuLabel: r.name + ' 메뉴'
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>
