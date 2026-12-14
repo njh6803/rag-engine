@@ -65,13 +65,13 @@ new = '''_MANAGE_BACKUPS_COOKIE: Final = Permission(CookieAccess.MANAGE_BACKUPS,
 name = "백업 경로를 관리자 쿠키에 연다"
 tests = ["tests/server/test_admin_backups.py", "-k", "관리자의_쿠키"]
 expect = "red"
-expect_output = ["(200, 204)"]
+expect_output = ["(200, 204, 202)"]
 timeout = 600
 
 [[mutation.edit]]
 file = "src/rag_engine/server/permissions.py"
-old = '''    if access in (CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS):'''
-new = '''    if access is CookieAccess.MANAGE_ACCOUNTS:'''
+old = '''    {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS, CookieAccess.MANAGE_SYSTEM}'''
+new = '''    {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_SYSTEM}'''
 
 [[mutation]]
 name = "삭제 경로의 이름 꼴 pattern을 뺀다"

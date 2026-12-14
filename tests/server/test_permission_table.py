@@ -118,6 +118,7 @@ def test_로그인하지_않은_요청은_공개_경로_밖의_모든_오퍼레�
             CookieAccess.OPERATE,
             CookieAccess.MANAGE_ACCOUNTS,
             CookieAccess.MANAGE_BACKUPS,
+            CookieAccess.MANAGE_SYSTEM,
             CookieAccess.LOGGED_IN,
         }
     }
@@ -154,10 +155,14 @@ def test_표대로_인증_토큰은_토큰을_허용한_줄만_열고_나머지�
             assert status == 403, (operation, status)
 
 
-_SYSTEM_ADMIN_ONLY = {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS}
+_SYSTEM_ADMIN_ONLY = {
+    CookieAccess.MANAGE_ACCOUNTS,
+    CookieAccess.MANAGE_BACKUPS,
+    CookieAccess.MANAGE_SYSTEM,
+}
 
 
-def test_표대로_로그인한_관리자의_쿠키는_계정_관리와_백업_다루기_밖의_줄을_연다(
+def test_표대로_로그인한_관리자의_쿠키는_계정_관리와_백업_다루기와_시스템_화면_밖의_줄을_연다(
     world: World,
 ) -> None:
     headers = _logged_in_cookie(world)

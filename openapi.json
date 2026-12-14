@@ -1398,6 +1398,24 @@
         }
       }
     },
+    "/api/v1/admin/release": {
+      "get": {
+        "summary": "Release Info",
+        "operationId": "get_release_info",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseInfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/search": {
       "post": {
         "summary": "Search Test",
@@ -3935,6 +3953,25 @@
         ],
         "title": "ContentResponse"
       },
+      "ContractVersionResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "계약의 이름. `rag-engine --version`이 찍는 한국어 이름 그대로다"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "ContractVersionResponse"
+      },
       "CreateAccountRequest": {
         "properties": {
           "name": {
@@ -5481,6 +5518,29 @@
           "jobs_enqueued"
         ],
         "title": "ReindexResponse"
+      },
+      "ReleaseInfoResponse": {
+        "properties": {
+          "release": {
+            "type": "string",
+            "title": "Release",
+            "description": "릴리스 번호의 글"
+          },
+          "contracts": {
+            "items": {
+              "$ref": "#/components/schemas/ContractVersionResponse"
+            },
+            "type": "array",
+            "title": "Contracts",
+            "description": "계약마다의 이름과 버전. `rag-engine --version`이 찍는 차례와 같다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "release",
+          "contracts"
+        ],
+        "title": "ReleaseInfoResponse"
       },
       "SearchLatencyResponse": {
         "properties": {
