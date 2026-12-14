@@ -4,7 +4,7 @@
 
 **Blocked by:** 없음(바로 시작할 수 있다)
 
-**Status:** in-progress
+**Status:** done
 
 - [x] 도메인에 갈래 여섯을 닫힌 목록으로 둔다(명세 "닿지 못함의 갈래"). `name_not_found`(이름을 찾지 못함), `refused`(연결 거부), `timeout`(시간 초과), `bad_status`(200이 아닌 답. HTTP만), `rejected`(접속 거절. 데이터베이스만), `other`(그 밖의 오류)다.
 - [x] 닿아 보는 포트(응용 층이 바깥의 일을 맡기는 인터페이스)를 도메인에 둔다(명세 "층과 의존성"). 대상과 한도를 받아 갈래(정상이면 없음), 호스트와 포트, HTTP 상태 코드(답을 받았을 때)를 돌려준다. 묶음에 싣는 것은 호스트와 포트뿐이고 주소의 사용자 이름, 비밀번호, 경로, 질의 인자는 돌려주지 않는다.
@@ -23,12 +23,14 @@
 
 **HTTP 단계의 요청도 이름을 다시 푼다(여섯째 체크박스의 판정).** 푼다. 막을 수 있어서 명세로 되돌릴 것은 없다.
 
-- 손으로 봤다(파이썬 3.12.10, httpx 0.28.1). `socket.getaddrinfo`를 감시하는 일회용 스크립트로 로컬 서버에 요청을 두 번 보냈다. 스크립트는 저장소에 커밋하지 않았다. 호스트 이름 `localhost`로 보낸 요청은 `getaddrinfo`를 한 번 불렀고, 부른 스레드의 이름은 `asyncio_0`이었다(이벤트 루프의 기본 스레드 풀). 푼 주소 `127.0.0.1`로 보내고 `Host` 머리만 `localhost:<포트>`로 준 요청은 `getaddrinfo`를 부르지 않았다.
+- 쟀다(프로브 `.scratch/diag-bundle/probes/httpx-resolve/run.py`, 출력 `run_out.txt`. 파이썬 3.12.10, httpx 0.28.1). `socket.getaddrinfo`를 감시하며 로컬 서버에 요청을 두 번 보냈다. 호스트 이름 `localhost`로 보낸 요청은 `getaddrinfo`를 한 번 불렀고, 부른 스레드의 이름은 `asyncio_0`이었다(이벤트 루프의 기본 스레드 풀. 출력 2행). 푼 주소 `127.0.0.1`로 보내고 `Host` 머리만 `localhost:<포트>`로 준 요청은 `getaddrinfo`를 부르지 않았다(출력 4행). 다시 돌 명령은 `uv run python -I -X utf8 .scratch/diag-bundle/probes/httpx-resolve/run.py`이다.
 - 막는 법은 티켓이 적어 둔 그대로다. 어댑터가 첫 단계에서 푼 주소로 요청 주소의 호스트를 바꾸고 `Host` 머리는 원래 이름으로 둔다(`request_parts`). 시험 `test_이름을_푼_주소로_잇고_요청_머리의_Host는_원래_이름으로_둔다`가 어디서도 풀리지 않는 이름(`embedding.reach.test`)으로 200을 받아, 다시 풀지 않는다는 것과 `Host`를 함께 본다. 변이 "요청 머리의 Host를 원래 이름으로 두지 않는다"로 이 시험이 빨개지는 것도 봤다.
-- `https`도 뺄 필요가 없다. 같은 방식으로 손으로 본 것이다. 일회용 인증서(이름 `svc.reach.test`)를 쓰는 로컬 TLS 서버에 푼 주소 `127.0.0.1`로 이었다. 확장 `sni_hostname`을 원래 이름으로 주면 200이었고, 주지 않으면 `httpx.ConnectError`였다. 서버가 본 SNI는 `svc.reach.test`와 `None` 둘이었다. 그래서 `https`에서는 SNI와 인증서 검증을 원래 이름으로 하도록 `sni_hostname`을 준다. 시험은 요청 인자를 만드는 함수(`request_parts`)의 반환값으로 본다. 실제 TLS 연결 시험은 두지 않았다. 인증서를 만들 `cryptography`가 이 저장소가 선언한 의존성이 아니라 전이 의존이고, 의존성을 더하려면 ADR이 필요해서다.
+- `https`도 뺄 필요가 없다. 같은 프로브가 일회용 인증서(이름 `svc.reach.test`)를 쓰는 로컬 TLS 서버에 푼 주소 `127.0.0.1`로 이었다. 확장 `sni_hostname`을 원래 이름으로 주면 200이었고, 주지 않으면 `httpx.ConnectError`였다(출력 6~7행). 서버가 본 SNI는 `svc.reach.test`와 `None` 둘이었다(출력 8행). 그래서 `https`에서는 SNI와 인증서 검증을 원래 이름으로 하도록 `sni_hostname`을 준다. 시험은 요청 인자를 만드는 함수(`request_parts`)의 반환값으로 본다. 실제 TLS 연결 시험은 두지 않았다. 인증서를 만들 `cryptography`가 이 저장소가 선언한 의존성이 아니라 전이 의존이고, 의존성을 더하려면 ADR이 필요해서다.
 
 **시험이 잡아 고친 것 하나.** httpx는 요청마다 주소 전체를 INFO 로그 한 줄로 남기고, 그 주소에는 사용자 이름과 비밀번호가 들어간다. 그래서 요청에는 주소의 사용자 정보를 싣지 않는다(`userinfo=b""`). 경로와 질의는 요청에 필요하므로 httpx의 로그 줄에는 남을 수 있고, 이 어댑터가 막지 못한다. 돌려주는 값에는 호스트와 포트와 상태 코드만 있다.
 
-**정한 것 둘.** 첫째, 이름 하나가 주소 여럿으로 풀리면(`localhost`가 `::1`과 `127.0.0.1`로 풀리는 것처럼) 받은 차례대로 TCP 연결을 해 보고 처음 이어진 주소를 셋째 단계에 쓴다. 모두 실패하면 첫 실패의 갈래를 돌려준다. 둘째, HTTP 클라이언트는 환경 변수의 프록시를 읽지 않는다(`trust_env=False`). 프록시를 거치면 세 단계가 뜻을 잃는다.
+**셀프 리뷰가 잡아 고친 것 둘.** 첫째, `httpx.AsyncClient`는 만들 때 인증서 묶음을 읽어 SSL 컨텍스트를 이벤트 루프 위에서 동기로 짓는다. 이 기계에서 한 번에 0.3~1.1초 걸렸고(손으로 봤다. `uv run python -I -X utf8 -c "import time, httpx; s = time.perf_counter(); [httpx.AsyncClient(trust_env=False) for _ in range(5)]; print((time.perf_counter() - s) / 5)"`로 5회 평균이 1.107초였고 다시 돌렸을 때 0.322초였다. 기계가 바쁜 정도에 따라 달랐다. 빈 `ssl.SSLContext`를 넘기면 소수점 셋째 자리까지 0.000초였다), 그동안 루프가 `asyncio.timeout`도 돌리지 못해 작은 한도가 지켜지지 않았다. 그래서 `http`에는 인증서를 읽지 않는 빈 SSL 컨텍스트를 넘기고, `https`의 컨텍스트는 이름 풀기처럼 따로 띄운 daemon 스레드에서 지어 넘긴다(`tls_context`). 둘째, 데이터베이스 주소의 질의 인자(`?hostaddr=…`, `?host=…`)가 푼 주소를 덮을 수 있었다. 이제 질의 인자를 먼저 넣고 `host`, `hostaddr`, `port`를 그 위에 둔다.
+
+**정한 것 셋.** 첫째, 이름 하나가 주소 여럿으로 풀리면(`localhost`가 `::1`과 `127.0.0.1`로 풀리는 것처럼) 받은 차례대로 TCP 연결을 해 보고 처음 이어진 주소를 셋째 단계에 쓴다. 모두 실패하면 첫 실패의 갈래를 돌려준다. 한계는, 첫 주소가 답 없이 멈추면 한도를 거기서 다 써 둘째 주소를 시도하지 못하는 것이다. 어긋나는 장면이 한 이름이 여러 주소로 풀리면서 첫 주소만 죽은 설치뿐이고, 그때 결과는 `timeout`이라 점검이 "확인하지 못함" 쪽으로 기운다(거짓 정상은 아니다). 둘째, HTTP 클라이언트는 환경 변수의 프록시를 읽지 않는다(`trust_env=False`). 프록시를 거치면 세 단계가 뜻을 잃는다. 셋째, `https`의 인증서 묶음은 환경 변수 `SSL_CERT_FILE`과 `SSL_CERT_DIR`을 읽는다(`httpx.create_ssl_context()`의 기본). 클라이언트에 `trust_env=False`를 주면 프록시만이 아니라 이 환경 변수도 꺼지므로 SSL 컨텍스트를 따로 지어 넘긴다. 사설 CA를 환경 변수로 준 설치도 `https` 대상에 닿는다.
 
 **변이.** `.scratch/diag-bundle/probes/reach_port_mutations.toml`의 변이 13개가 모두 기대대로 빨강이었다. 이름 풀기를 기본 스레드 풀에서 돌리는 변이는 `asyncio.Runner` 시험을 빨갛게 했다.

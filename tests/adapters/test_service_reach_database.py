@@ -133,6 +133,21 @@ def test_접속_인자는_푼_주소를_hostaddr로_주고_host는_설정의_이
     }
 
 
+def test_주소의_질의_인자는_푼_주소와_이름과_포트를_바꾸지_못한다() -> None:
+    arguments = database_connection_arguments(
+        make_url(
+            "postgresql://app:pw@db.reach.test:5433/rag"
+            "?hostaddr=6.6.6.6&host=evil&host=evil2&port=1&connect_timeout=3"
+        ),
+        "10.0.0.5",
+    )
+
+    assert arguments["host"] == "db.reach.test"
+    assert arguments["hostaddr"] == "10.0.0.5"
+    assert arguments["port"] == "5433"
+    assert arguments["connect_timeout"] == "3"
+
+
 async def test_사용자_이름과_비밀번호와_psycopg의_글은_돌려주지도_로그에_남기지도_않는다(
     database_url: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -154,9 +169,13 @@ async def test_사용자_이름과_비밀번호와_psycopg의_글은_돌려주�
 
 @pytest.mark.parametrize("url", ["", "mysql://u:p@db.reach.test/x", "postgresql:///x"])
 async def test_읽을_수_없는_주소는_other다(url: str) -> None:
-    def never(host: str, port: int) -> Sequence[str]:
-        raise AssertionError("이름을 풀면 안 된다")
+    asked: list[str] = []
 
-    result = await SocketServiceReach(resolver=never).reach_database(url)
+    def resolve(host: str, port: int) -> Sequence[str]:
+        asked.append(host)
+        return ("127.0.0.1",)
+
+    result = await SocketServiceReach(resolver=resolve).reach_database(url)
 
     assert result.reason is UnreachableReason.OTHER
+    assert asked == []

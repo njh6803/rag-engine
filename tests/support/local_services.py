@@ -45,7 +45,8 @@ def answering(status_line: str, headers: str = "") -> Handler:
 
 
 async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen) -> None:
-    """요청을 받고도 답하지 않는다. 클라이언트가 소켓을 닫으면 `closed`를 켠다."""
+    """요청을 받고도 답하지 않는다. 요청을 보낸 연결을 클라이언트가 닫으면 `closed`를 켠다. 요청
+    없이 닫힌 연결(둘째 단계의 TCP 확인)은 켜지 않는다."""
     seen.requests.append(await _read_head(reader))
     await reader.read()
     seen.closed.set()
@@ -54,9 +55,13 @@ async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, see
 async def accept_only(
     reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen
 ) -> None:
-    """연결만 받고 아무것도 읽지도 쓰지도 않는다. 클라이언트가 닫으면 `closed`를 켠다."""
-    await reader.read()
-    seen.closed.set()
+    """연결만 받고 아무것도 쓰지 않는다. 클라이언트가 보낸 것이 있는 연결을 클라이언트가 닫으면
+    `closed`를 켠다. 아무것도 보내지 않고 닫힌 연결(둘째 단계의 TCP 확인)은 켜지 않는다."""
+    received = b""
+    while chunk := await reader.read(4096):
+        received += chunk
+    if received:
+        seen.closed.set()
 
 
 @asynccontextmanager
@@ -67,7 +72,7 @@ async def serve(handler: Handler) -> AsyncGenerator[tuple[int, Seen]]:
         try:
             await handler(reader, writer, seen)
         except (asyncio.IncompleteReadError, ConnectionError):
-            seen.closed.set()
+            pass
         finally:
             writer.close()
 

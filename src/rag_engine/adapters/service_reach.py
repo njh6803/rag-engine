@@ -12,25 +12,34 @@
 이름 풀기는 이벤트 루프의 기본 스레드 풀이 아니라 호출마다 새로 띄운 daemon 스레드에서 돈다. 관리
 명령은 이벤트 루프를 `asyncio.Runner`로 돌리는데 그 Runner는 닫을 때 기본 스레드 풀의 일을 기다려서,
 거기서 이름을 풀면 DNS가 답하지 않는 동안 명령이 끝나지 않는다. 한도가 지난 뒤 늦게 끝난 이름 풀기의
-결과는 받을 쪽이 없어 버려진다.
+결과는 받을 쪽이 없어 버려진다. 이벤트 루프를 막는 일도 한도를 무너뜨린다. `httpx.AsyncClient`는
+만들 때 인증서 묶음을 읽어 SSL 컨텍스트를 동기로 짓는데 이 기계에서 한 번에 0.3~1.1초 걸려(티켓 03의
+`## Comments`), 루프가 그동안 `asyncio.timeout`도 못 돌렸다. 그래서 `http`에는
+인증서를 읽지 않는 빈 컨텍스트를 넘기고 `https`의 컨텍스트는 이름 풀기처럼 따로 띄운 스레드에서
+만든다.
 
 **셋째 단계도 첫 단계에서 푼 주소로 잇는다.** 비동기 HTTP 클라이언트(httpx)는 호스트 이름을 이벤트
 루프의 기본 스레드 풀에서 다시 풀고, psycopg의 비동기 접속도 이름을 이벤트 루프의 이름 풀기로 다시
 푼다. 그래서 HTTP는 요청 주소의 호스트를 푼 주소로 바꾸고 `Host` 머리와 TLS 서버 이름(SNI와 인증서
 검증)은 원래 이름으로 둔다. 데이터베이스는 푼 주소를 접속 인자 `hostaddr`로 넘기고 `host`는 설정의
-이름 그대로 둔다(`sslmode=verify-full`이 그 이름으로 인증서를 검증한다).
+이름 그대로 둔다(`sslmode=verify-full`이 그 이름으로 인증서를 검증한다). 주소의 질의 인자는
+`host`, `hostaddr`, `port`를 바꾸지 못한다. 둘째 단계가 이어 본 곳과 다른 곳에 붙으면 안 된다.
 
 HTTP 클라이언트는 환경 변수의 프록시를 읽지 않는다(`trust_env=False`). 프록시를 거치면 위 세 단계가
-뜻을 잃는다. 예외의 글은 돌려주지도 로그에 남기지도 않는다. 로그에는 예외의 클래스 이름만 남긴다
-(원칙 V). psycopg의 글에는 접속하려던 주소와 사용자 이름이 들었다.
+뜻을 잃는다. `https`의 인증서 묶음은 제품의 다른 httpx 호출과 같게 환경 변수 `SSL_CERT_FILE`과
+`SSL_CERT_DIR`을 읽는다. 예외의 글은 돌려주지도 로그에 남기지도 않는다. 로그에는 예외의 클래스
+이름만 남긴다(원칙 V). psycopg의 글에는 접속하려던 주소가 들었고, 틀린 비밀번호의 경우에는 사용자
+이름도 들었다.
 """
 
 import asyncio
 import contextlib
 import logging
 import socket
+import ssl
 import threading
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from typing import Final
 
 import httpx
@@ -48,6 +57,22 @@ type Resolver = Callable[[str, int], Sequence[str]]
 
 _DEFAULT_PORTS: Final = {"http": 80, "https": 443}
 _DEFAULT_DATABASE_PORT: Final = 5432
+
+
+@dataclass(frozen=True, slots=True)
+class _Target:
+    """닿아 볼 대상. `resolve_name`은 이름 풀기에 넘기는 이름(국제화 도메인이면 punycode)이고,
+    `host`는 결과에 싣는 호스트다. 둘 다 주소를 읽지 못하면 빈 글자이고 포트는 0이다."""
+
+    resolve_name: str
+    host: str
+    port: int
+
+    def result(self, reason: UnreachableReason | None, status: int | None = None) -> ReachResult:
+        return ReachResult(reason, self.host, self.port, status)
+
+
+_UNREADABLE: Final = _Target("", "", 0)
 
 
 def resolve_addresses(host: str, port: int) -> Sequence[str]:
@@ -68,20 +93,20 @@ def request_parts(url: httpx.URL, address: str) -> tuple[httpx.URL, dict[str, st
 
 def database_connection_arguments(url: URL, address: str) -> dict[str, str]:
     """psycopg 접속 인자. 푼 주소를 `hostaddr`로 주고 `host`는 설정의 이름 그대로 둔다. psycopg는
-    `hostaddr`가 있으면 이름을 다시 풀지 않는다."""
-    arguments: dict[str, str] = {
-        "host": url.host or "",
-        "hostaddr": address,
-        "port": str(url.port or _DEFAULT_DATABASE_PORT),
+    `hostaddr`가 있으면 이름을 다시 풀지 않는다. 주소의 질의 인자를 먼저 넣고 `host`, `hostaddr`,
+    `port`는 그 위에 덮는다."""
+    arguments = {
+        key: value if isinstance(value, str) else value[-1] for key, value in url.query.items()
     }
+    arguments["host"] = url.host or ""
+    arguments["hostaddr"] = address
+    arguments["port"] = str(url.port or _DEFAULT_DATABASE_PORT)
     if url.username is not None:
         arguments["user"] = url.username
     if url.password is not None:
         arguments["password"] = url.password
     if url.database is not None:
         arguments["dbname"] = url.database
-    for key, value in url.query.items():
-        arguments[key] = value if isinstance(value, str) else value[-1]
     return arguments
 
 
@@ -125,6 +150,15 @@ async def _call_in_thread[T](work: Callable[[], T]) -> T:
     return await future
 
 
+async def tls_context(scheme: str) -> ssl.SSLContext:
+    """요청에 쓸 SSL 컨텍스트. `https`는 인증서 묶음(환경 변수 `SSL_CERT_FILE`, `SSL_CERT_DIR`을
+    읽는다)을 읽어 짓는데 시간이 걸려(0.3~1.1초), 이름 풀기처럼 따로 띄운 스레드에서 짓는다.
+    `http`는 TLS를 쓰지 않으므로 인증서를 읽지 않는 빈 컨텍스트를 낸다."""
+    if scheme == "https":
+        return await _call_in_thread(httpx.create_ssl_context)
+    return ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+
+
 async def _connect_to_any(
     addresses: Sequence[str], port: int
 ) -> tuple[str | None, UnreachableReason | None]:
@@ -156,107 +190,100 @@ class SocketServiceReach:
 
     async def reach_http(self, url: str, *, limit: float = REACH_LIMIT_SECONDS) -> ReachResult:
         try:
-            target = httpx.URL(url)
-            host = target.host
-            port = target.port or _DEFAULT_PORTS.get(target.scheme, 0)
-            resolvable = target.scheme in _DEFAULT_PORTS and host != ""
-            resolve_host = target.raw_host.decode("ascii")
+            parsed = httpx.URL(url)
         except Exception as error:  # noqa: BLE001 - 주소를 읽지 못하는 모든 경우가 `other`다
-            return self._other(error, "", 0)
-        if not resolvable:
-            return ReachResult(UnreachableReason.OTHER, host, port)
+            return self._other(error, _UNREADABLE)
+        port = parsed.port or _DEFAULT_PORTS.get(parsed.scheme, 0)
+        target = _Target(parsed.raw_host.decode("ascii"), parsed.host, port)
+        if parsed.scheme not in _DEFAULT_PORTS or not target.host:
+            return target.result(UnreachableReason.OTHER)
 
         async def request(address: str) -> ReachResult:
-            return await self._request(target, address, host, port, limit)
+            return await self._request(parsed, address, target, limit)
 
-        return await self._reach(resolve_host, host, port, limit, request)
+        return await self._reach(target, limit, request)
 
     async def reach_database(
         self, database_url: str, *, limit: float = REACH_LIMIT_SECONDS
     ) -> ReachResult:
         try:
-            target = make_url(database_url)
-            host = target.host or ""
-            port = target.port or _DEFAULT_DATABASE_PORT
-            resolvable = target.get_backend_name() == "postgresql" and host != ""
+            parsed = make_url(database_url)
         except Exception as error:  # noqa: BLE001 - 주소를 읽지 못하는 모든 경우가 `other`다
-            return self._other(error, "", 0)
-        if not resolvable:
-            return ReachResult(UnreachableReason.OTHER, host, port)
+            return self._other(error, _UNREADABLE)
+        host = parsed.host or ""
+        target = _Target(host, host, parsed.port or _DEFAULT_DATABASE_PORT)
+        if parsed.get_backend_name() != "postgresql" or not host:
+            return target.result(UnreachableReason.OTHER)
 
         async def session(address: str) -> ReachResult:
-            return await self._session(target, address, host, port)
+            return await self._session(parsed, address, target)
 
-        return await self._reach(host, host, port, limit, session)
+        return await self._reach(target, limit, session)
 
     async def _reach(
-        self,
-        resolve_host: str,
-        host: str,
-        port: int,
-        limit: float,
-        finish: Callable[[str], Awaitable[ReachResult]],
+        self, target: _Target, limit: float, finish: Callable[[str], Awaitable[ReachResult]]
     ) -> ReachResult:
         """세 단계를 `limit` 안에서 한다. 한도는 이름 풀기까지 덮는다. 이 안에서 예외의 글은 읽지
         않는다."""
         try:
             async with asyncio.timeout(limit):
-                return await self._stages(resolve_host, host, port, finish)
+                return await self._stages(target, finish)
         except TimeoutError:
-            return ReachResult(UnreachableReason.TIMEOUT, host, port)
+            return target.result(UnreachableReason.TIMEOUT)
         except Exception as error:  # noqa: BLE001 - 위 갈래에 없는 실패는 모두 `other`다
-            return self._other(error, host, port)
+            return self._other(error, target)
 
     async def _stages(
-        self,
-        resolve_host: str,
-        host: str,
-        port: int,
-        finish: Callable[[str], Awaitable[ReachResult]],
+        self, target: _Target, finish: Callable[[str], Awaitable[ReachResult]]
     ) -> ReachResult:
         """이름 풀기와 TCP 연결을 하고, 이어진 주소로 셋째 단계(`finish`)를 한다."""
         try:
-            addresses = await _call_in_thread(lambda: self._resolver(resolve_host, port))
+            addresses = await _call_in_thread(
+                lambda: self._resolver(target.resolve_name, target.port)
+            )
         except socket.gaierror:
-            return ReachResult(UnreachableReason.NAME_NOT_FOUND, host, port)
-        address, failure = await _connect_to_any(addresses, port)
+            return target.result(UnreachableReason.NAME_NOT_FOUND)
+        address, failure = await _connect_to_any(addresses, target.port)
         if address is None:
-            return ReachResult(failure or UnreachableReason.OTHER, host, port)
+            return target.result(failure or UnreachableReason.OTHER)
         return await finish(address)
 
     async def _request(
-        self, target: httpx.URL, address: str, host: str, port: int, limit: float
+        self, parsed: httpx.URL, address: str, target: _Target, limit: float
     ) -> ReachResult:
-        url, headers, extensions = request_parts(target, address)
+        url, headers, extensions = request_parts(parsed, address)
+        context = await tls_context(parsed.scheme)
         try:
             async with (
-                httpx.AsyncClient(follow_redirects=False, timeout=limit, trust_env=False) as client,
+                httpx.AsyncClient(
+                    follow_redirects=False, timeout=limit, trust_env=False, verify=context
+                ) as client,
                 client.stream("GET", url, headers=headers, extensions=extensions) as response,
             ):
                 status = response.status_code
         except httpx.TimeoutException:
-            return ReachResult(UnreachableReason.TIMEOUT, host, port)
+            return target.result(UnreachableReason.TIMEOUT)
         except httpx.HTTPError as error:
-            return self._other(error, host, port)
+            return self._other(error, target)
         if status == 200:
-            return ReachResult(None, host, port, status)
-        return ReachResult(UnreachableReason.BAD_STATUS, host, port, status)
+            return target.result(None, status)
+        return target.result(UnreachableReason.BAD_STATUS, status)
 
-    async def _session(self, target: URL, address: str, host: str, port: int) -> ReachResult:
-        conninfo = make_conninfo(**database_connection_arguments(target, address))
+    async def _session(self, parsed: URL, address: str, target: _Target) -> ReachResult:
+        conninfo = make_conninfo(**database_connection_arguments(parsed, address))
         try:
             async with await psycopg.AsyncConnection.connect(conninfo) as connection:
                 await connection.execute("SELECT 1")
         except psycopg.Error:
             # 글에 접속하려던 주소와 사용자 이름이 들어, 읽지도 싣지도 않는다.
-            return ReachResult(UnreachableReason.REJECTED, host, port)
-        return ReachResult(None, host, port)
+            return target.result(UnreachableReason.REJECTED)
+        return target.result(None)
 
-    def _other(self, error: Exception, host: str, port: int) -> ReachResult:
+    def _other(self, error: Exception, target: _Target) -> ReachResult:
         log_event(
             logger,
             "service_reach_failed",
             level=logging.WARNING,
             error_type=type(error).__name__,
         )
-        return ReachResult(UnreachableReason.OTHER, host, port)
+        return target.result(UnreachableReason.OTHER)

@@ -12,15 +12,56 @@
 
 - 도메인 `domain/service_reach.py`: 닿지 못한 까닭의 갈래 여섯(`UnreachableReason`), 결과 값(`ReachResult`: 갈래, 호스트, 포트, 상태 코드), 한도 상수 5.0초. 포트 `ServiceReach`는 `domain/ports.py`에 두 메서드(`reach_http`, `reach_database`)로 뒀고, 한도는 키워드 인자다.
 - 어댑터 `adapters/service_reach.py`의 `SocketServiceReach`. 한도는 `asyncio.timeout`으로 이름 풀기까지 바깥에서 건다. 이름 풀기는 호출마다 새로 띄운 daemon 스레드에서 돌고, 늦게 끝난 결과는 버린다. 셋째 단계는 푼 주소로 잇는다(HTTP는 호스트를 바꾸고 `Host`와 TLS 서버 이름은 원래 이름, 데이터베이스는 `hostaddr`).
-- 시험: `tests/domain/test_service_reach.py` 5개, `tests/adapters/test_service_reach.py` 25개(로컬 소켓과 가짜 이름 풀기), `tests/adapters/test_service_reach_database.py` 12개(테스트 PostgreSQL). 로컬 서버와 가짜 이름 풀기는 `tests/support/local_services.py`로 뺐다.
-- 변이 표 `.scratch/diag-bundle/probes/reach_port_mutations.toml`의 13개가 모두 기대대로 빨강이었다.
+- 시험: `tests/domain/test_service_reach.py` 6개, `tests/adapters/test_service_reach.py` 32개(로컬 소켓과 가짜 이름 풀기), `tests/adapters/test_service_reach_database.py` 13개(테스트 PostgreSQL). 로컬 서버와 가짜 이름 풀기는 `tests/support/local_services.py`로 뺐다. 개수는 셀프 리뷰를 반영한 뒤의 것이다. 첫 커밋(`fe17df7`)은 5·25·12개로 적었다(도메인 시험은 실제로는 그때도 6개였다).
+- 변이 표 `.scratch/diag-bundle/probes/reach_port_mutations.toml`은 셀프 리뷰를 반영한 뒤 22개이고 모두 기대대로 빨강이었다(첫 커밋 때는 13개).
+- 셀프 리뷰를 반영하며 어댑터를 고쳐 썼다. 작은 값 묶음 `_Target`, SSL 컨텍스트를 짓는 `tls_context`, 질의 인자를 먼저 넣는 `database_connection_arguments`가 바뀐 곳이다. 프로브 `.scratch/diag-bundle/probes/httpx-resolve/`를 더했다.
 
 ## 발견
 
-- httpx 비동기 클라이언트는 요청마다 이름을 기본 스레드 풀에서 다시 푼다. 푼 주소로 이으면 풀지 않는다. `https`는 확장 `sni_hostname`으로 원래 이름 검증이 된다. 손으로 본 값과 막는 법은 티켓의 `## Comments`에 적었다. 명세로 되돌릴 것은 없다.
+- httpx 비동기 클라이언트는 요청마다 이름을 기본 스레드 풀에서 다시 푼다. 푼 주소로 이으면 풀지 않는다. `https`는 확장 `sni_hostname`으로 원래 이름 검증이 된다. 첫 커밋은 이것을 커밋하지 않은 일회용 스크립트로 손으로 봤다고 적었고, 셀프 리뷰가 명령이 없다고 짚어 프로브 `.scratch/diag-bundle/probes/httpx-resolve/`로 커밋했다(출력 2행, 4행, 6~8행). 막는 법은 티켓의 `## Comments`에 있다. 명세로 되돌릴 것은 없다.
+- `httpx.AsyncClient`는 만들 때 SSL 컨텍스트를 이벤트 루프 위에서 동기로 짓는다. 셀프 리뷰가 한 번에 0.58~0.77초라고 했고, 이 세션이 5회 평균 1.107초와 나중에 0.322초를 쟀다(명령은 티켓 `## Comments`). 그동안 루프가 돌지 못해 바깥 한도가 작은 한도에서 지켜지지 않았다. 아래 "셀프 리뷰: 명세 축" 1번이다.
+- Windows에서는 연결 거부(`ConnectionRefusedError`)도 한 번에 2.3~2.7초 걸린다(손으로 봤다. `uv run python -I -X utf8 <일회용 스크립트>`로 빈 포트에 `asyncio.open_connection`을 세 주소에 쳤다. 스크립트는 저장소에 두지 않았다). 그래서 주소가 여럿인 시험의 첫 주소는 연결 거부가 아니라 범위 번호가 틀린 IPv6 글자(`fe80::1%999`)로 바로 실패하게 했다. 주소가 아닌 이름 글자(`not-an-address`)는 DNS까지 물어 2.3초가 걸렸고, `999.999.999.999`는 바로 실패했지만 리눅스에서 이름으로 풀려 DNS를 물을 수 있다고 어림해 쓰지 않았다(재지 않았다).
 - httpx는 요청마다 주소 전체(사용자 이름과 비밀번호 포함)를 INFO 로그로 남긴다. 시험이 잡았고, 요청에 주소의 사용자 정보를 싣지 않게 고쳤다. 경로와 질의는 httpx 로그에 남을 수 있다.
 - `ruff --fix`가 `except Exception as error:` 뒤 람다가 쓰던 `error`의 `as error`를 지웠다. 람다는 `except`가 끝난 뒤에 돌아 이름이 사라지므로 `failure = error`로 따로 잡았다.
 - 시험 안에서 `type: ignore`를 쓰려다 원칙 II가 막는 것을 알고 `setattr`로 바꿨다.
+
+## 셀프 리뷰: 명세 축
+
+범위는 기준 `08591a0`, 파일 10개, 커밋 1개(`fe17df7`), 미추적 0개다. 서브에이전트는 도메인과 HTTP 어댑터 시험 31개를 돌려 초록을 봤고, 테스트 PostgreSQL이 없어 데이터베이스 시험과 변이 도구는 돌리지 못했다고 보고했다(이 세션은 둘 다 돌려 초록과 13개 빨강을 봤다). 보고의 지적과 판정이다.
+
+1. **Major. 한도가 이름 풀기까지 덮는 바깥 상한이 아니다.** `httpx.AsyncClient` 생성이 SSL 컨텍스트를 이벤트 루프 위에서 동기로 만든다. `http://`에도, `trust_env=False`여도 만들고 이 기계에서 한 번에 0.58~0.77초가 걸렸다고 했다. 루프가 막혀 `asyncio.timeout`도 못 끊고, `limit=0.4`인 첫 호출이 2.06초 만에 `timeout`을 냈다. 판정: 고친다. 근거는 보고의 수치를 이 세션이 다시 재서 확인한 뒤 적는다.
+2. **Major. "소켓을 닫는다"를 재는 시험이 헛돈다.** `local_services.py`의 `closed`가 둘째 단계의 TCP 확인용 첫 연결이 닫힐 때 이미 켜진다. 소켓 닫기를 깨도 시험이 빨개지지 않고, 변이 표에도 그 변이가 없다. 판정: 고친다. 요청을 받은 연결만 `closed`를 켜게 하고, 한도가 지나도 소켓을 닫지 않는 변이를 표에 더한다.
+3. **Minor. `trust_env=False`는 프록시만 끄지 않는다.** httpx 0.28.1의 `create_ssl_context`에서 `trust_env`가 `SSL_CERT_FILE`과 `SSL_CERT_DIR`도 끈다. 사설 CA를 환경 변수로 준 `https` 대상이 `other`가 된다. 판정: 고친다. 1번의 고침(SSL 컨텍스트를 따로 만들어 넘긴다)이 `trust_env` 기본값으로 만든 컨텍스트를 쓰게 해 함께 닫는다.
+4. **Minor. 데이터베이스 주소의 질의 인자가 푼 주소를 덮는다.** `?hostaddr=9.9.9.9`나 `?host=/tmp`가 푼 주소와 TCP 확인한 주소를 바꾼다. 판정: 고친다. 질의 인자를 먼저 넣고 어댑터가 정하는 인자를 그 위에 둔다.
+5. **Minor. 사실 오기.** 이 일지의 도메인 시험 개수가 5개인데 실제는 6개다. 판정: 고친다(마지막에 개수를 다시 센다).
+6. **Minor. 근거 표기.** 티켓 `## Comments`의 "손으로 봤다"에 명령이 없다. 판정: 고친다. 일회용 스크립트를 프로브로 커밋해 다시 돌릴 수 있게 하고 출력과 README 줄을 둔다.
+7. **구현 세션이 스스로 정한 둘에 대한 판정.** 주소 여럿을 차례로 연결하는 것은 명세와 어긋나지 않지만 명세 문장이 단수다. 첫 주소가 답 없이 멈추면 한도를 다 쓰고 둘째 주소를 시도하지 못한다. 판정: 남긴다. 어긋나는 장면이 한 호스트 이름이 여러 주소로 풀리면서 첫 주소만 죽어 있는 설치뿐이고, 그 경우 결과는 `timeout`이라 점검이 "확인 못 함" 쪽으로 기운다(거짓 정상은 아니다). 티켓 `## Comments`의 정한 것에 이 한계를 적는다. `trust_env=False`는 3번이다.
+
+## 셀프 리뷰: 표준 축
+
+같은 범위다. 서브에이전트는 원칙 II의 우회가 새 파일에 0건이고 HTTP 시험 25개를 10회 되풀이해 모두 통과했다고 보고했다. 보고의 지적과 판정이다.
+
+1. **Major. `database_connection_arguments`의 질의 인자가 푼 주소를 덮는다.** `?hostaddr=6.6.6.6`이면 `hostaddr`가 그 값이고 `?host=evil&host=evil2`이면 `host`가 `evil2`다. 독스트링의 "푼 주소로 잇는다"와 "host는 설정의 이름 그대로"가 질의 인자가 있으면 거짓이다(명세 축 4번과 같은 지적이다). 판정: 고친다.
+2. **Minor. 스레드 도우미 셋(`_call_in_thread`, `_post_to_loop`, `_start_thread`)이 `adapters/connectors/server_path.py`의 것과 거의 같다.** 다른 점은 스레드 이름과 `_as_failure`뿐이다. 판정: 남긴다. 공용 모듈로 뽑으면 이 티켓의 체크박스 밖인 서버 경로 커넥터와 그 시험을 건드리는 별도 변경이 되고, 이 티켓의 요구는 "서버 경로 커넥터가 파일 시스템 호출을 이렇게 돌린다"를 따르는 것이다(명세 Further Notes). 같은 정책을 두 곳에서 고쳐야 하는 일이 생기면 그때 뽑는다. 회고 후보로 올린다.
+3. **Minor. 한 시험이 "이름을 풀면 안 된다"를 지키지 못한다.** `test_읽을_수_없는_주소는_other다`의 가짜가 `AssertionError`를 올리는데 `_reach`의 `except Exception`이 삼켜 `other`로 바꾼다. 검사를 지워도 초록이다. 판정: 고친다. 가짜가 부른 기록을 남기고 시험이 그 기록이 비었는지 본다.
+4. **Minor. 시험 이름과 단언이 어긋난다.** `test_기본_포트는_스킴에서_읽고_Host에_포트를_붙이지_않는다`는 Host 머리를 보지 않고 항상 참인 `port not in (80, 443)`만 단언한다. 판정: 고친다. 가짜 이름 풀기가 받은 포트를 기록해 그 값을 단언하고 이름을 맞춘다(Host 쪽은 `request_parts` 시험이 따로 본다).
+5. **Minor. 변이 표의 표지 열한 개가 `AssertionError`다.** 어느 단언이 빨개져도 찍혀 고른 시험의 빨강이라는 표지가 못 된다. 판정: 고친다. 변이가 낸 받은 값이 찍힐 때만 나오는 문구로 바꾼다.
+6. **Minor. 문서에 적은 행동 둘에 시험도 변이도 없다.** `trust_env=False`(프록시를 읽지 않는다)와 주소가 여럿일 때 차례로 이어 보는 `_connect_to_any`다. 판정: 고친다.
+7. **Minor. 시험의 하한 단언이 Windows에서 흔들린다.** `SMALL_LIMIT <= elapsed`가 시계 해상도(15.6ms) 때문에 150회 중 15회 일찍 끝났다(최소 0.390초). 판정: 고친다. 하한은 한도의 절반으로 둔다.
+8. **Minor. 일지의 도메인 시험 개수 오기.** 5개가 아니라 6개다(명세 축 5번과 같다). 판정: 고친다.
+9. **Nit. 독스트링의 일반화가 넓다.** psycopg 글에 사용자 이름이 든 것은 틀린 비밀번호의 경우였다. 판정: 고친다. 글에 주소가, 틀린 비밀번호 때는 사용자 이름도 들었다고 맞춘다.
+10. **냄새(판단 항목).** `resolve_host, host, port`(와 `limit`)가 다섯 메서드를 줄줄이 따라가고 `resolve_host`와 `host`는 이름만으로 차이를 알 수 없다(Data Clumps, Mysterious Name). `reach_http`와 `reach_database`의 첫 `try`가 같은 모양이고, 예외를 낼 수 없는 `port` 계산까지 `Exception` 전체로 감싼다. 판정: 고친다. 작은 값 묶음 `_Target`으로 묶고 `try`는 주소를 읽는 호출 하나만 감싼다. 한 모듈에 HTTP 구성, 데이터베이스 구성, 스레드 도우미가 함께 있는 것(Divergent Change, 약함)은 남긴다. 셋 모두 "닿아 본다" 한 이유로 바뀌고, 쪼개면 모듈이 넷이 되어 값이 없다.
+
+## 셀프 리뷰 반영
+
+- **고친 것.** 명세 축 1·2·3·4·5·6번과 표준 축 1·3·4·5·6·7·8·9·10번을 고쳤다. SSL 컨텍스트를 이벤트 루프가 아니라 따로 띄운 스레드에서 짓고(`tls_context`. `http`는 인증서를 읽지 않는 빈 컨텍스트), 환경 변수 `SSL_CERT_FILE`·`SSL_CERT_DIR`은 `https`에서 읽는다. 데이터베이스 접속 인자는 질의 인자를 먼저 넣고 `host`, `hostaddr`, `port`를 그 위에 둔다. 값 묶음은 `_Target`이고 주소를 읽는 호출만 `try`로 감싼다. 시험은 `closed`가 요청을 보낸 연결에서만 켜지게 하고 하한을 한도의 절반으로 두었으며, 삼켜지던 `AssertionError`를 기록으로 바꾸고, 기본 포트·프록시·주소 여럿·SSL 환경 변수·SSL 컨텍스트를 짓는 스레드를 보는 시험을 더했다. 변이 표는 13개에서 22개가 됐다.
+- **고치며 새로 쓴 사실 문장(원문, PR 직전 리뷰가 겨눌 것).**
+  - "`httpx.AsyncClient`는 만들 때 인증서 묶음을 읽어 SSL 컨텍스트를 동기로 짓는데 이 기계에서 한 번에 0.3~1.1초 걸려, 루프가 그동안 `asyncio.timeout`도 못 돌렸다." (어댑터 독스트링. 근거는 티켓 `## Comments`의 명령으로 5회 평균 1.107초와 0.322초)
+  - "클라이언트에 `trust_env=False`를 주면 프록시만이 아니라 이 환경 변수도 꺼지므로 SSL 컨텍스트를 따로 지어 넘긴다."(티켓 `## Comments`. 근거는 httpx 0.28.1의 `create_ssl_context` 코드를 읽은 것이고, 시험 `test_https의_인증서_묶음은_환경_변수_SSL_CERT_FILE을_읽는다`가 `tls_context`가 그 변수를 읽는 것을 본다. `trust_env=False`로 만든 기본 클라이언트가 그 변수를 읽지 않는 것은 재지 않았다)
+  - "Windows에서는 연결 거부도 한 번에 2.3~2.7초 걸린다."(위 발견. 근거는 세 주소를 쳐 본 손으로 본 값)
+  - "변이로 잡지 못한다. httpx가 취소된 요청의 연결을 스스로 닫아 어느 변이도 닫기를 빼지 못하기 때문이다."(변이 표 머리. 근거는 이 세션이 httpx 코드를 읽은 것이고 변이로 재지 않았다)
+- **남긴 것과 이유.** 명세 축 7번(주소 여럿일 때 첫 주소가 멈추면 한도를 다 쓴다)은 티켓 `## Comments`에 한계로 적었다. 표준 축 2번(스레드 도우미 셋이 `server_path.py`와 같다)은 공용으로 뽑으면 이 티켓 밖의 커넥터를 건드려 남겼고 회고 후보다. 표준 축 10번 가운데 한 모듈에 HTTP 구성·데이터베이스 구성·스레드 도우미가 있는 것은 셋 모두 "닿아 본다" 한 이유로 바뀌어 남겼다. 실제 TLS 연결로 200을 받는 시험은 `cryptography`가 선언한 의존성이 아니어서 없다.
+- **다시 돌린 명령.** `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run lint-imports`(2 kept), `uv run python tools/check_type_escapes.py`가 모두 통과했다. 변이는 `PYTHONUTF8=1 RAG_TEST_DATABASE_URL=… uv run python tools/mutate.py .scratch/diag-bundle/probes/reach_port_mutations.toml`로 22개를 돌려 21개가 한 번에 기대대로 빨강이었고, 18번(`http도 인증서 묶음을 읽는다`)은 부하에 따라 먼저 빨개지는 시험이 달라 표지가 어긋나 그 변이의 `tests`를 시험 하나로 좁혔다(17·19번도 같게). 17~19번과 시험 시간 때문에 바꾼 15·16번을 다시 돌려 모두 기대대로 빨강이었다. `uv run python tools/run_checks.py`는 모든 검사(test-db, check-notes, lint-imports, check-ticket, zizmor, check-instructions, check-type-escapes, pyright, pyright-linux, run-hooks, pytest)가 통과했다. pytest는 다른 세션이 기계를 쓰던 때라 1487초 걸렸다. 커밋이 부르는 pre-commit의 결과는 커밋 뒤에 적는다.
 
 ## 남은 것
 
