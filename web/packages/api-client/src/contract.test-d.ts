@@ -31,6 +31,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "delete_backup_schedule"
   | "preview_backup_schedule"
   | "get_backup_status"
+  | "get_release_info"
   | "list_tokens"
   | "create_token"
   | "delete_token"
@@ -88,6 +89,7 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/backup-schedules/{name}/disable"
   | "/api/v1/admin/backup-schedule-previews"
   | "/api/v1/admin/backup-status"
+  | "/api/v1/admin/release"
   | "/api/v1/admin/tokens"
   | "/api/v1/admin/tokens/{token_id}"
   | "/api/v1/admin/jobs/{job_id}"
@@ -148,6 +150,14 @@ expectTypeOf<components["schemas"]["BackupWarningResponse"]["kind"]>().toEqualTy
 >();
 expectTypeOf<components["schemas"]["DashboardResponse"]["backup"]>().toEqualTypeOf<
   components["schemas"]["BackupStatusResponse"]
+>();
+
+// 릴리스 정보는 릴리스 번호와, 계약마다 이름과 버전을 적은 목록이다(diag-bundle 02).
+expectTypeOf<keyof components["schemas"]["ReleaseInfoResponse"]>().toEqualTypeOf<
+  "release" | "contracts"
+>();
+expectTypeOf<keyof components["schemas"]["ContractVersionResponse"]>().toEqualTypeOf<
+  "name" | "version"
 >();
 
 // 요청 본문의 기본값이 있는 칸은 보내지 않아도 된다. 서버는 `{"reread": true}` 하나만 받는다.

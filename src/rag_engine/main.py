@@ -28,7 +28,6 @@ from rag_engine.adapters.backup_manage_command import (
     list_backups_command,
     refuse_bad_name,
 )
-from rag_engine.adapters.index_elements import SCHEMA_VERSION
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
     OperatorSchemaNotReady,
@@ -41,7 +40,6 @@ from rag_engine.adapters.postgres.bootstrap import (
     set_system_admin_account,
 )
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
-from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.restore_command import restore_backup_command
 from rag_engine.adapters.settings import Settings, load_settings
 from rag_engine.app.signing_key import SIGNING_KEY_MISSING_MESSAGE
@@ -50,7 +48,6 @@ from rag_engine.app.system_admin import (
     SystemAdminConflictReason,
     SystemAdminOutcome,
 )
-from rag_engine.domain.connectors import CONNECTOR_INTERFACE_VERSION
 from rag_engine.domain.entities import ReindexReason
 from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.operators import (
@@ -62,10 +59,8 @@ from rag_engine.domain.operators import (
     PasswordRuleViolation,
     validate_account_name,
 )
-from rag_engine.domain.parsing import PARSER_INTERFACE_VERSION
 from rag_engine.server import create_app
-from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.tool_models import FORMAT_VERSION
+from rag_engine.server.release_info import read_release_info, version_lines
 from rag_engine.worker.assembly import run_worker
 from rag_engine.worker.signals import stop_on_signals
 
@@ -81,25 +76,11 @@ def _seconds(text: str) -> float:
     return seconds
 
 
-def version_lines() -> list[str]:
-    """`--version`이 찍는 줄. 첫 줄이 릴리스 번호이고, 이어서 지금 버전이 붙은 계약마다
-    `<계약의 이름> <버전>`을 한 줄씩 싣는다. 버전의 값은 그 계약을 정한 코드의 값을 읽는다. 릴리스
-    노트의 "계약 버전" 절이 둘째 줄부터를 그대로 옮기므로 사람이 읽는 글로 쓴다. 원칙 VII이 드는
-    계약에 버전이 더 붙으면 줄을 더한다."""
-    return [
-        f"rag-engine {release_number()}",
-        f"검색 도구의 형식 {FORMAT_VERSION}",
-        f"수집 API와 관리 API의 경로 {API_VERSION}",
-        f"파서 인터페이스 {PARSER_INTERFACE_VERSION}",
-        f"커넥터 인터페이스 {CONNECTOR_INTERFACE_VERSION}",
-        f"색인 형식의 스키마 {SCHEMA_VERSION}",
-    ]
-
-
 class _VersionAction(argparse.Action):
     """`--version`은 필수 설정을 읽지 않고 번호와 계약 버전을 찍은 뒤 종료 코드 0으로 끝난다. 하위
     명령이 없어도 되고, 다른 명령은 모두 필수 설정을 검증하지만 이 옵션은 데이터베이스 주소 같은
-    설정이 없는 이미지에서도 돌아야 한다(릴리스 워크플로가 이미지에서 번호를 읽는다)."""
+    설정이 없는 이미지에서도 돌아야 한다(릴리스 워크플로가 이미지에서 번호를 읽는다). 줄을 짓는 일은
+    서버 층의 `version_lines`가 하고, 릴리스 정보의 관리 API가 같은 값을 쓴다."""
 
     def __init__(self, option_strings: Sequence[str], dest: str, help: str | None = None) -> None:
         super().__init__(option_strings, dest, nargs=0, default=argparse.SUPPRESS, help=help)
@@ -111,7 +92,7 @@ class _VersionAction(argparse.Action):
         values: str | Sequence[object] | None,
         option_string: str | None = None,
     ) -> None:
-        print("\n".join(version_lines()))
+        print("\n".join(version_lines(read_release_info())))
         parser.exit()
 
 
