@@ -1,6 +1,6 @@
 # tools-md-agent-os-refs: `.claude/rules/tools.md`가 이 저장소에 없는 훅과 agent-os의 티켓 번호를 사실처럼 적어 리뷰 둘이 걸렸다
 
-**상태:** 열림
+**상태:** 만료 2026-12-15
 **어디로:** `.claude/rules/tools.md`(훅 목록 전체에서 이 저장소에 `tools/hook_*.py`가 없는 훅 항목과 agent-os의 티켓 번호 인용을 걷거나 이 저장소의 이름으로 바꾼다. Write·Edit 시간, 인계 훅, SessionStart, Bash·PowerShell(`hook_large_result`), Skill(`hook_security_review_journal`), AskUserQuestion(`hook_choice_facts`) 항목이 그 예이고, 반영할 때 `tools/`와 목록을 다시 대 본다)
 **승인:** 자체 승인 2026-11-26, 2회차(고침이라 추가 기준 횟수를 보지 않고 반영한다), 일지 2026-11-26-1805-ui-design-skill-port.md, 2026-11-30-1325-admin-tickets.md(2회차), ADR 불필요
 
