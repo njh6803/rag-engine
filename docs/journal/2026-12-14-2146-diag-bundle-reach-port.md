@@ -93,5 +93,31 @@ PR 195의 마지막 푸시 `db30a42`에 CodeRabbit이 리뷰했고(요청 코멘
 - psycopg가 접속 실패의 글을 DEBUG로 남기는 줄은 제품의 모든 접속이 같다. 운영자가 `psycopg` 로거만 따로 DEBUG로 올리면 사용자 이름이 로그에 실린다. 로깅 설정에서 한 번에 다룰 회고 후보다(PR 봇 리뷰 판정 2).
 - 주소의 본문과 질의에 호스트를 둘 다 적은 데이터베이스 주소는 점검과 제품이 다른 서버를 가리킬 수 있다. 점검을 짓는 뒤 티켓이 설정의 데이터베이스 주소를 읽을 때 알아야 한다(PR 봇 리뷰 판정 5).
 
+- Windows에서 `asyncio.run`의 기본 이벤트 루프(Proactor)로 데이터베이스 점검을 부르면 psycopg가 비동기 접속을 거부하고(`InterfaceError`), 어댑터는 그것을 `rejected`로 가른다. 서버가 아니라 관리 명령에서 부를 때 이 부품을 `asyncio.Runner(loop_factory=asyncio.SelectorEventLoop)` 안에서 돌려야 한다. 이 저장소의 관례가 그 꼴이다(손으로 봤고 스크립트는 커밋하지 않았다).
 - 아직 이 부품을 부르는 점검은 없다(점검을 짓는 뒤 티켓이 받는다).
 - 실제 TLS 연결 시험은 두지 않았다. `cryptography`가 선언한 의존성이 아니기 때문이다. `https` 경로는 요청 인자를 만드는 함수의 시험과 손으로 본 값으로 받쳤다.
+
+## 회고
+
+이 일지와 이 세션을 읽었다(`uv run python tools/sibling_overlap.py --journal`의 경로). 낸 후보는 여덟이고 승인 3, 기각 5, 넘김 0이다. 넘긴 것이 없어 사용자에게 묻지 않았다. 만료할 항목은 없었다(이 작업 사본의 `tools/queue_open_rows.py`는 세 항목을 냈지만 `git fetch origin` 뒤 `--ref origin/dev`로 돌리면 없음이어서, 이미 다른 PR이 닫았으므로 두 출력에 모두 든 항목이 없다). 이 PR은 기능 PR이라 승인한 셋은 모두 반영하지 않고 대기열에 둔다.
+
+### 승인
+
+1. 리뷰 지적을 재현 없이 보류했다가 PR 봇이 Critical로 다시 냈다. 사건은 PR 직전 리뷰가 짚은 httpx 로그의 질의 값이다. 이 세션이 지금 부르는 점검이 없다는 이유로 Minor로 남겼고, 봇의 첫 회차가 같은 자리를 Critical로 다시 냈다. 재 보니 제품의 로그 수준이 INFO라 줄이 실제로 남았다. 층은 지침이다(기계로 가를 수 없다). `code-review` 스킬 6단계 2에 같은 뜻의 문장이 있어 새 문장을 더하지 않고 두 리뷰 에이전트의 트리아지 기준에도 옮기는 처방이다. 찾기에 걸린 항목은 `triage-write-path-without-repro`(만료, 1회차), `triage-dismissed-crossing`(닫힘, 1회차), 열린 `triage-handoff-skips-finding-case`(2회차)이고 처방이 달라 새 항목 `triage-hold-without-repro`를 3회차로 썼다. 열린 항목과 서로 가리킨다.
+2. CodeRabbit이 반영 커밋을 리뷰하지 않았다. 사건은 첫 회차의 Critical을 반영한 `de4ec50`에 `@coderabbitai review`를 남겼지만 24분 동안 답이 없던 것이다. 마지막으로 본 커밋은 `db30a42`이다. claude-review는 `de4ec50`에 지적이 없었다. 열린 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 6회차로 센다(회차 5 이상이라 chore 배치 조건은 이미 찼다).
+3. 서버 시험의 `ReadTimeout`. 사건은 세 번째 커밋을 부른 pre-commit의 pytest에서 `tests/server/test_dashboard_backup_closing.py`의 시험 둘이 빨개 커밋이 만들어지지 않은 것이다(7585개 통과, 2개 실패). 그 파일만 홀로 돌리면 통과했고 같은 커밋을 다시 시도해 만들어졌다. 열린 `server-test-readtimeout-under-load`의 5회차로 센다. 여러 곳에서 나는 같은 결함이라 사례를 고치지 않고 종류 전체를 한 곳에서 고치는 처방이다.
+
+### 기각
+
+- 로그 줄을 걸러내는 시험이 한글 표지 때문에 헛돌았던 것. 막이 없을 때 시험이 빨개야 한다는 먼저 빨강 규칙이 그 자리에서 잡았고, 시험을 ASCII 표지로 바꿔 빨강을 본 뒤에야 고침을 썼다. 닫힌 `test-log-filter-vacuous`가 같은 부류를 다루고(승인 때 1회차, 지금은 만료) 이 세션에서는 막은 것이 규칙이라 회차를 더하지 않는다.
+- 스레드 도우미 셋이 `adapters/connectors/server_path.py`와 같은 꼴인 것. 표준 축이 이미 냈고 이 티켓 밖의 커넥터를 건드리는 일이라 남겼다(위 셀프 리뷰 반영의 남긴 것). 사건이 아니라 중복 하나이고 공용으로 뽑는 일은 다른 설계 결정이다.
+- psycopg가 접속 실패의 글을 DEBUG로 남겨 사용자 이름이 실릴 수 있는 것. 하네스를 고치는 일이 아니라 제품의 로깅 설정을 다루는 제품 후속이어서 위 남은 것에 적었다.
+- Windows의 Proactor 이벤트 루프가 데이터베이스 점검을 `rejected`로 가르는 것. 이 저장소 관례가 막고 점검을 부르는 뒤 티켓이 받을 몫이라 위 남은 것에 적었다.
+- 변이 7번의 표지가 새 막 때문에 어긋난 것. 변이 표를 전부 다시 돌리는 것으로 그 자리에서 잡았다.
+
+## 다음
+
+- **이 티켓(03)은 PR 195의 병합으로 닫힌다.** 병합한 뒤 `.scratch/plan.md`와 `git log origin/dev`로 나란히 돈 01(진단 묶음 폴더와 설정), 02(릴리스 정보 경로), 03의 병합 상태를 본다. 04는 01을, 05는 02·03·04를 기다린다(일지 `2026-12-14-1839-diag-bundle-tickets.md`의 "티켓" 절 표).
+- **이 티켓이 05에 넘기는 것.** 05(묶음 생성과 데이터베이스 점검)는 이 부품 `ServiceReach`를 포트로 받아 부른다(05의 수용 기준 첫 항목). 두 가지를 알고 시작한다. 하나는 위 남은 것의 둘이다. 설정의 데이터베이스 주소를 읽을 때 본문과 질의에 호스트를 둘 다 적은 꼴은 제품 엔진과 읽는 곳이 다르고, 점검의 질의에 비밀이 든 주소는 어댑터의 막이 로그 줄을 걸러 주지만 주소 자체를 묶음에 싣지 않는 것은 05의 몫이다. 다른 하나는 관리 명령이 이 부품을 `asyncio.Runner(loop_factory=asyncio.SelectorEventLoop)` 안에서 돌려야 한다는 점이다(위 남은 것의 Windows 항목).
+- **PR 봇.** CodeRabbit은 `de4ec50`을 리뷰하지 않았다(마지막으로 본 커밋 `db30a42`). 병합할 때 PR 댓글에 그 사실을 남긴다. 병합 전에 리뷰가 오면 그 지적을 판정한다.
+- **대기열.** 회고가 세 항목을 만들거나 키웠다(위 회고 절). 새 항목 `triage-hold-without-repro`는 3회차, `coderabbit-limit-leaves-reflect-commit-unreviewed`는 6회차, `server-test-readtimeout-under-load`는 5회차다. 셋 모두 하네스나 시험 묶음을 바꾸는 일이라 이 기능의 PR에 싣지 않고 chore 배치로 둔다(chore는 기능의 마지막 티켓 뒤에 연다).
