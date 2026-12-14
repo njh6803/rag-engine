@@ -1,0 +1,19 @@
+# diag-bundle 명세의 프로브 other-service-logs 가 쓰는 compose 덮어쓰기 파일. 배포 파일 묶음의 compose.yaml 뒤에 -f 로 얹는다.
+#   docker compose -p <프로젝트> -f compose.yaml -f <이 파일> ...
+# 바꾸는 것은 둘뿐이다. postgres, embedding, proxy 의 이미지, 명령, 설정 파일, 로그 설정은 건드리지 않는다.
+# - proxy 의 ports 를 비운다. 호스트 포트를 열지 않고, 요청은 프로젝트 네트워크 안의 컨테이너에서 보낸다.
+# - embedding 의 /data 에 묶음의 models/embedding 폴더 대신 이미 모델이 든 Docker 볼륨을 붙인다. 볼륨의 이름은 환경 변수
+#   RAG_DIAG_LOGS_MODEL_VOLUME, 붙이는 방식은 RAG_DIAG_LOGS_MODEL_MODE(ro 나 rw)로 받는다. run.py 는 이미 있는 볼륨을
+#   ro 로만 붙이고, rw 는 run.py 가 새로 만든 사본 볼륨에만 쓴다.
+# 볼륨은 external 이라 `docker compose down -v` 가 지우지 않는다. 사본 볼륨은 run.py 가 따로 지운다.
+services:
+  proxy:
+    ports: !reset []
+  embedding:
+    volumes: !override
+      - "probe-model:/data:${RAG_DIAG_LOGS_MODEL_MODE:?RAG_DIAG_LOGS_MODEL_MODE 가 없다}"
+
+volumes:
+  probe-model:
+    external: true
+    name: ${RAG_DIAG_LOGS_MODEL_VOLUME:?RAG_DIAG_LOGS_MODEL_VOLUME 이 없다}
