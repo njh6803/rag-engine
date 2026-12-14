@@ -536,6 +536,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/release": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Release Info */
+    get: operations["get_release_info"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/search": {
     parameters: {
       query?: never;
@@ -1367,6 +1384,16 @@ export interface components {
        */
       total: number;
     };
+    /** ContractVersionResponse */
+    ContractVersionResponse: {
+      /**
+       * Name
+       * @description 계약의 이름. `rag-engine --version`이 찍는 한국어 이름 그대로다
+       */
+      name: string;
+      /** Version */
+      version: string;
+    };
     /** CreateAccountRequest */
     CreateAccountRequest: {
       /**
@@ -2166,6 +2193,19 @@ export interface components {
        * @description 새로 넣은 작업 수. 대기 작업이 이미 있던 문서는 그 작업이 맡아 세지 않는다
        */
       jobs_enqueued: number;
+    };
+    /** ReleaseInfoResponse */
+    ReleaseInfoResponse: {
+      /**
+       * Release
+       * @description 릴리스 번호의 글
+       */
+      release: string;
+      /**
+       * Contracts
+       * @description 계약마다의 이름과 버전. `rag-engine --version`이 찍는 차례와 같다
+       */
+      contracts: components["schemas"]["ContractVersionResponse"][];
     };
     /**
      * SearchLatencyResponse
@@ -3920,6 +3960,26 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_release_info: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseInfoResponse"];
         };
       };
     };
