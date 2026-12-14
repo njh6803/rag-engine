@@ -1,6 +1,6 @@
 # ticket-blocked-by-gaps: 수용 기준이 Blocked by 닫힘 밖의 티켓이 만드는 것을 쓰거나, 나란히 돌 수 있는 두 티켓이 먼저 병합된 쪽에 일을 미뤄 셀프 리뷰가 잡았다
 
-**상태:** 열림
+**상태:** 만료 2026-12-15
 **어디로:** `.claude/skills/to-tickets/SKILL.md`(티켓을 다 쓴 뒤, 수용 기준마다 그 기준이 쓰는 경로·파일·화면을 만드는 티켓이 Blocked by 닫힘에 있는지 대 보고, 나란히 돌 수 있는 두 티켓이 상대가 먼저 병합됐는지를 조건으로 일을 나누면 Blocked by로 차례를 고정하는 단계. 앞 항목 `ticket-dep-closure-check`의 처방 `tools/check_ticket_deps.py`는 본문이 가리킨 더 작은 번호가 Blocked by 닫힘에 있는지만 보아 차례의 방향을 가리지 못한다. 이번 회차의 21은 "이 티켓을 기다리는 18이"로 18을 가리키는데, 18이 21을 기다리게 고친 뒤에도 그 검사는 21을 알리는 오탐이 된다)
 **승인:** 자체 승인 2026-11-30, 3회차(`ticket-dep-closure-check`의 3회차. to-tickets의 Blocked by 지침을 어긴 사건이라 회차를 센다. 더하는 것이라 다섯 번째에 반영한다), 일지 2026-11-30-1325-admin-tickets.md, ADR 불필요
 
