@@ -1,0 +1,170 @@
+## 0. 환경
+$ docker version --format client={{.Client.Version}} server={{.Server.Version}}
+  out| client=29.9.2 server=29.9.2
+  종료 코드 0
+$ docker compose version --short
+  out| 5.6.1
+  종료 코드 0
+$ docker image inspect --format id={{.Id}} user={{.Config.User}} revision={{index .Config.Labels "org.opencontainers.image.revision"}} rag-engine-test/rag-engine-server:0.1.0-rc.1
+  out| id=sha256:2f798da72665fb3e8d6504fe24e68ba228fac4d974fbc8363b0a28c8093f3771 user=10001:10001 revision=00739029a8e8e47b80b6ef75aa297f14426e0144
+  종료 코드 0
+
+## 1. 새 프로젝트에서 run 으로 볼륨에 표본 파일 쓰기
+$ docker compose -f <프로브>\compose.yaml ps -a --format {{.Service}}|{{.State}}
+  종료 코드 0
+$ docker compose -f <프로브>\compose.yaml run --rm --no-deps -T server python -c 
+import hashlib, os
+path = '/backups/rag-engine-diag-sample.json'
+data = os.urandom(300000)
+with open(os.open(path + ".partial", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+    handle.write(data)
+    handle.flush()
+    os.fsync(handle.fileno())
+os.rename(path + ".partial", path)
+info = os.stat(path)
+print(f"uid={os.getuid()} owner={info.st_uid}:{info.st_gid} mode={info.st_mode & 0o777:o}")
+print(f"size={info.st_size} sha256={hashlib.sha256(data).hexdigest()}")
+
+  out| uid=10001 owner=10001:10001 mode=600
+  out| size=300000 sha256=f96c7a193f9b4c67b51843afdbaddb87e63e4f3f9072c7956c810fc2e88ce26f
+  err|  Volume rag-diag-probe-extract-15538243_bundles Creating
+  err|  Network rag-diag-probe-extract-15538243_default Creating
+  err|  Volume rag-diag-probe-extract-15538243_bundles Creating
+  err|  Network rag-diag-probe-extract-15538243_default Creating
+  err|  Volume rag-diag-probe-extract-15538243_bundles Created
+  err|  Volume rag-diag-probe-extract-15538243_bundles Created
+  err|  Network rag-diag-probe-extract-15538243_default Created
+  err|  Network rag-diag-probe-extract-15538243_default Created
+  err|  Container rag-diag-probe-extract-15538243-server-run-69df1a57d886 Creating
+  err|  Container rag-diag-probe-extract-15538243-server-run-69df1a57d886 Created
+  종료 코드 0
+$ docker compose -f <프로브>\compose.yaml run --rm --no-deps -T server ls -ln /backups
+  out| total 296
+  out| -rw------- 1 10001 10001 300000 Dec 13 12:26 rag-engine-diag-sample.json
+  err|  Container rag-diag-probe-extract-15538243-server-run-c8e71312b210 Creating
+  err|  Container rag-diag-probe-extract-15538243-server-run-c8e71312b210 Created
+  종료 코드 0
+$ docker compose -f <프로브>\compose.yaml ps -a --format {{.Service}}|{{.State}}
+  종료 코드 0
+
+## 2. 서버 컨테이너가 없을 때 docker compose cp 로 꺼내기
+$ docker compose -f <프로브>\compose.yaml cp server:/backups/rag-engine-diag-sample.json <작업>\absent
+  err| no container found for service "server"
+  종료 코드 1
+  꺼낸 파일: 없음(<작업>\absent\rag-engine-diag-sample.json)
+
+## 3. 컨테이너를 만들기만 한 뒤 docker compose cp 로 꺼내기
+$ docker compose -f <프로브>\compose.yaml up --no-start --no-deps server
+  err|  Container rag-diag-probe-extract-15538243-server-1 Creating
+  err|  Container rag-diag-probe-extract-15538243-server-1 Created
+  종료 코드 0
+$ docker compose -f <프로브>\compose.yaml ps -a --format {{.Service}}|{{.State}}
+  out| server|created
+  종료 코드 0
+$ docker compose -f <프로브>\compose.yaml cp server:/backups/rag-engine-diag-sample.json <작업>\created
+  err|  rag-diag-probe-extract-15538243-server-1 Copying rag-diag-probe-extract-15538243-server-1:/backups/rag-engine-diag-sample.json to <작업>\created
+  err|  rag-diag-probe-extract-15538243-server-1 Copied rag-diag-probe-extract-15538243-server-1:/backups/rag-engine-diag-sample.json to <작업>\created
+  종료 코드 0
+  꺼낸 파일: size=300000 sha256=f96c7a193f9b4c67b51843afdbaddb87e63e4f3f9072c7956c810fc2e88ce26f
+$ docker compose -f <프로브>\compose.yaml ps -a --format {{.Service}}|{{.State}}
+  out| server|created
+  종료 코드 0
+
+## 4. 서버 컨테이너를 지운 뒤 run 의 표준 출력으로 꺼내기
+$ docker compose -f <프로브>\compose.yaml rm -sf server
+  out| Going to remove rag-diag-probe-extract-15538243-server-1
+  err|  Container rag-diag-probe-extract-15538243-server-1 Stopping
+  err|  Container rag-diag-probe-extract-15538243-server-1 Stopped
+  err|  Container rag-diag-probe-extract-15538243-server-1 Removing
+  err|  Container rag-diag-probe-extract-15538243-server-1 Removed
+  종료 코드 0
+$ docker compose -f <프로브>\compose.yaml ps -a --format {{.Service}}|{{.State}}
+  종료 코드 0
+$ docker compose -f <프로브>\compose.yaml run --rm --no-deps -T server cat /backups/rag-engine-diag-sample.json
+  out| <표준 출력 300000바이트를 파일로 받았다>
+  err|  Container rag-diag-probe-extract-15538243-server-run-fb92288729ac Creating
+  err|  Container rag-diag-probe-extract-15538243-server-run-fb92288729ac Created
+  종료 코드 0
+  꺼낸 파일: size=300000 sha256=f96c7a193f9b4c67b51843afdbaddb87e63e4f3f9072c7956c810fc2e88ce26f
+  (-T 없이)
+$ docker compose -f <프로브>\compose.yaml run --rm --no-deps server cat /backups/rag-engine-diag-sample.json
+  out| <표준 출력 300000바이트를 파일로 받았다>
+  err|  Container rag-diag-probe-extract-15538243-server-run-a4880a4b6f67 Creating
+  err|  Container rag-diag-probe-extract-15538243-server-run-a4880a4b6f67 Created
+  종료 코드 0
+  꺼낸 파일: size=300000 sha256=f96c7a193f9b4c67b51843afdbaddb87e63e4f3f9072c7956c810fc2e88ce26f
+
+## 5. 볼륨을 붙이지 않은 컨테이너에서 쓰기
+  (이미지에 있는 폴더, 볼륨 없음)
+$ docker compose -f <프로브>\compose.yaml run --rm --no-deps -T server-novolume python -c 
+import errno, os, sys
+folder = sys.argv[1]
+print(f"uid={os.getuid()} isdir={os.path.isdir(folder)} access_w={os.access(folder, os.W_OK)}")
+if os.path.isdir(folder):
+    info = os.stat(folder)
+    print(f"owner={info.st_uid}:{info.st_gid} mode={info.st_mode & 0o777:o}")
+try:
+    fd = os.open(os.path.join(folder, "probe.json.partial"), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+except OSError as error:
+    print(f"write={type(error).__name__} {errno.errorcode.get(error.errno)} {error.strerror}")
+else:
+    os.close(fd)
+    print("write=ok")
+ /backups
+  out| uid=10001 isdir=True access_w=False
+  out| owner=10001:10001 mode=755
+  out| write=OSError EROFS Read-only file system
+  err|  Container rag-diag-probe-extract-15538243-server-novolume-run-45ffadef3317 Creating
+  err|  Container rag-diag-probe-extract-15538243-server-novolume-run-45ffadef3317 Created
+  종료 코드 0
+  (없는 폴더)
+$ docker compose -f <프로브>\compose.yaml run --rm --no-deps -T server-novolume python -c 
+import errno, os, sys
+folder = sys.argv[1]
+print(f"uid={os.getuid()} isdir={os.path.isdir(folder)} access_w={os.access(folder, os.W_OK)}")
+if os.path.isdir(folder):
+    info = os.stat(folder)
+    print(f"owner={info.st_uid}:{info.st_gid} mode={info.st_mode & 0o777:o}")
+try:
+    fd = os.open(os.path.join(folder, "probe.json.partial"), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+except OSError as error:
+    print(f"write={type(error).__name__} {errno.errorcode.get(error.errno)} {error.strerror}")
+else:
+    os.close(fd)
+    print("write=ok")
+ /diag
+  out| uid=10001 isdir=False access_w=False
+  out| write=FileNotFoundError ENOENT No such file or directory
+  err|  Container rag-diag-probe-extract-15538243-server-novolume-run-c47207163b3a Creating
+  err|  Container rag-diag-probe-extract-15538243-server-novolume-run-c47207163b3a Created
+  종료 코드 0
+  (볼륨이 붙은 폴더, 대조)
+$ docker compose -f <프로브>\compose.yaml run --rm --no-deps -T server python -c 
+import errno, os, sys
+folder = sys.argv[1]
+print(f"uid={os.getuid()} isdir={os.path.isdir(folder)} access_w={os.access(folder, os.W_OK)}")
+if os.path.isdir(folder):
+    info = os.stat(folder)
+    print(f"owner={info.st_uid}:{info.st_gid} mode={info.st_mode & 0o777:o}")
+try:
+    fd = os.open(os.path.join(folder, "probe.json.partial"), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+except OSError as error:
+    print(f"write={type(error).__name__} {errno.errorcode.get(error.errno)} {error.strerror}")
+else:
+    os.close(fd)
+    print("write=ok")
+ /backups
+  out| uid=10001 isdir=True access_w=True
+  out| owner=10001:10001 mode=755
+  out| write=ok
+  err|  Container rag-diag-probe-extract-15538243-server-run-85cea633de12 Creating
+  err|  Container rag-diag-probe-extract-15538243-server-run-85cea633de12 Created
+  종료 코드 0
+
+## 6. 치우기
+$ docker compose -f <프로브>\compose.yaml down -v --remove-orphans
+  err|  Network rag-diag-probe-extract-15538243_default Removing
+  err|  Volume rag-diag-probe-extract-15538243_bundles Removing
+  err|  Volume rag-diag-probe-extract-15538243_bundles Removed
+  err|  Network rag-diag-probe-extract-15538243_default Removed
+  종료 코드 0

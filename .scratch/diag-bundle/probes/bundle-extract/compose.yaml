@@ -1,0 +1,22 @@
+# diag-bundle 프로브(bundle-extract)가 쓰는 compose. 서버 이미지를 단독 compose 의 server 서비스와 같은 조건
+# (읽기 전용 루트, /tmp tmpfs, 이미지가 정한 사용자 10001)으로 띄운다. 묶음 볼륨이 붙을 자리는 이 이미지에
+# 아직 없는 /diag 대신, 이미지가 사용자 번호 10001 의 것으로 만들어 둔 /backups 를 쓴다.
+name: ${PROBE_PROJECT:?PROBE_PROJECT 가 없다}
+services:
+  server:
+    image: ${PROBE_IMAGE:?PROBE_IMAGE 가 없다}
+    read_only: true
+    tmpfs:
+      - /tmp
+    command: ["sleep", "300"]
+    volumes:
+      - bundles:/backups
+  # 볼륨을 붙이지 않은 대조. 폴더는 이미지에 있는데 볼륨이 없는 컨테이너다(새 이미지를 옛 compose.yaml 로 띄운 설치).
+  server-novolume:
+    image: ${PROBE_IMAGE:?PROBE_IMAGE 가 없다}
+    read_only: true
+    tmpfs:
+      - /tmp
+    command: ["sleep", "300"]
+volumes:
+  bundles: {}

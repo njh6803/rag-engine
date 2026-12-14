@@ -197,6 +197,8 @@
 - PR 191을 열고 `@coderabbitai review`를 달았다. `tools/wait_ci.py`가 종료 1로 끝났다. 머리 `8d0c59e`에서 `web`과 그것을 모으는 `verify`만 빨갰다.
 - **흔들린 시험.** `web` 잡의 `pnpm verify`에서 `apps/admin/components/pages/DocumentsPage.test.tsx`의 "제목, 거른 전체 수, 설명, 파일 올리기 단추를 보인다"(120행) 하나가 `Unable to find an element with the text: 1,284`로 빨갰다(1691개 가운데 1개. 실행 49249651538의 로그를 읽었다). 대기열 `documents-page-count-test-races-list-fetch`가 적은 시험과 오류가 같다. 이 PR은 `web/`을 건드리지 않아 실패한 잡만 다시 돌렸고(`gh run rerun 49249651538 --failed`), 그 항목에 6회차를 더했다. 고침 항목이지만 화면 그림 PR은 `web/`의 시험을 고치지 않는다.
 - **봇 첫 회차.** claude-review는 지적이 없었다. CodeRabbit은 Minor 하나를 냈다. `GLOSSARY.md` 190행의 "그 그룹을 지식베이스에 넣으면 성공이 된다"가 색인이 실패하는 경우를 빠뜨렸으니 색인이 끝나야 성공이라고 적으라는 것이다. 그대로 둔다. ADR 0029의 "그룹을 넣고 뺀다"도 그룹을 넣은 뒤의 진행을 "수집 중"에서 "성공"으로 적어 용어집 문장이 ADR이 적은 정상 경로와 같다. 색인이 실패하는 갈래는 이미 있는 실패 항목의 몫이고, 작업이 끝나는 차례 같은 구현의 세부는 용어집에 적지 않는다(`.claude/skills/domain-modeling/SKILL.md`). 용어집은 사용자가 승인한 글이기도 하다. 이유는 PR 코멘트에 적었다.
+- **봇 둘째 회차.** 회고와 다음을 실은 머리 `d6764ef`에서 검사가 모두 통과했다. claude-review는 지적이 없었고, CodeRabbit은 "Review rate limited"로 끝나 회차로 세지 않는다(`next-session` `merge.md`).
+- **병합 직전의 dev 합치기.** 기다리는 사이 PR 190(diag-bundle 명세)이 dev에 병합되어(`00d7da3`) `git merge-base --is-ancestor origin/dev HEAD`가 1이었다. `origin/dev`를 합치자 대기열 두 항목이 충돌했다. 두 PR이 같은 회차 번호를 썼기 때문이고, 아래 "다음"의 형제와 겹침에 푼 방법을 적었다.
 
 ## 회고
 
@@ -204,8 +206,8 @@
 
 1. **화면 스크립트의 구문 오류.** 승인, 새 항목 `design-screen-script-syntax-check` 1회차. 사건: 여러 개 고르기 부품의 구문 오류를 그린 세션의 읽기 점검이 놓쳤고 셀프 리뷰 명세 축이 `node --check`로 잡았다. 층: 판정 명령이 있어 검사(`tools/run_checks.py`의 `CHECKS`)로 승인했다. 더하는 것이라 다섯 번째에 반영한다. 되돌림: PR 하나.
 2. **프롬프트·고른 선택지와 다르게 그린 곳을 일부만 알렸다.** 승인, `ui-design-unreported-divergence` 2회차. 사건: 프롬프트에 없는 셋(1c와 18의 "되돌리기", 1c의 "든 그룹 3", 청킹 전략 도움말)을 README 표 머리와 확정 질문에 적지 않았고, 고른 선택지 설명이 약속한 보관 중인 원천 줄과 프롬프트 1a의 ⋯ 메뉴를 그리지 않았다. 셀프 리뷰 명세 축이 잡았다. 같은 실수의 반복이라 그 항목의 처방(ui-design 6에 대 보기 문장)을 따라 센다.
-3. **압축 뒤 세션 기록을 뽑는 스크립트를 새로 썼다.** 승인, `extract-tool-results-after-compaction` 14회차. 사건: `ask_dump.py`, `find_brief.py`, `last_artifact.py`를 스크래치에 썼다. 앞의 둘은 `tools/extract_asks.py`의 `asks`·`agents` 모드가 이미 한다. 회차 5 이상이라 chore 배치 조건이다(chore는 기능의 마지막 티켓 뒤에 연다).
-4. **인용 대조 경고 가운데 원문 그대로인 사용자 답.** 승인, `check-quotes-verbatim-paste` 17회차. 사건: 첫 커밋의 경고 15건 가운데 8건이 선택 화면의 답과 도구 오류 문구라 원문이 저장소에 없는 것이 맞았고 하나씩 대 봤다.
+3. **압축 뒤 세션 기록을 뽑는 스크립트를 새로 썼다.** 승인, `extract-tool-results-after-compaction` 15회차(처음 14회차로 적었다가 PR 190이 먼저 14회차를 더해 병합되어 올렸다. 아래 "다음"의 형제와 겹침). 사건: `ask_dump.py`, `find_brief.py`, `last_artifact.py`를 스크래치에 썼다. 앞의 둘은 `tools/extract_asks.py`의 `asks`·`agents` 모드가 이미 한다. 회차 5 이상이라 chore 배치 조건이다(chore는 기능의 마지막 티켓 뒤에 연다).
+4. **인용 대조 경고 가운데 원문 그대로인 사용자 답.** 승인, `check-quotes-verbatim-paste` 18회차(처음 17회차로 적었다가 같은 까닭으로 올렸다). 사건: 첫 커밋의 경고 15건 가운데 8건이 선택 화면의 답과 도구 오류 문구라 원문이 저장소에 없는 것이 맞았고 하나씩 대 봤다.
 5. **인용 대조 검사가 화면 파일을 원문으로 읽지 않는다.** 승인, `check-quotes-html-corpus` 2회차. 사건: README 23줄의 청킹 도움말 인용이 `kb-page.dc.html`의 글과 같은데 경고가 났다. 고침이라 횟수를 보지 않고 반영할 항목이고 이 PR은 하네스를 바꾸지 않아 대기열에 둔다.
 6. **화면 사이 숫자가 어긋났다**(문서 목록의 3건과 1,284, 토큰 2개, 밀어 넣는 원천까지 센 원천 수). 기각. 셀프 리뷰 명세 축이 커밋 전에 잡아 리뷰가 제 몫을 했고, 그림 사이의 뜻을 대 보는 판단이라 검사로 옮길 수 없다.
 7. **확정한 4~13의 링크를 확정 뒤에 바꿨다.** 기각. 사람에게 알리고 README와 캔버스 메모에 적었으며, 셀프 리뷰 뒤 고친 판 전체를 다시 확정받아 잃은 것이 없다.
@@ -215,10 +217,10 @@
 
 ## 다음
 
-- **다음 단계는 명세다.** 시작 프롬프트는 `/to-spec`이다. 기능 계획에 설계 줄이 있고 `spec.md`가 없으며, `design/README.md`에 그릴 화면의 줄이 모두 있다(`next-session` 결정표의 명세 줄). 새 세션이고 모델은 Fable 5.2 / xhigh다. 프론티어의 다른 기능 diag-bundle은 명세 PR(#190)이 열려 있다.
+- **다음 단계는 명세다.** 시작 프롬프트는 `/to-spec`이다. 기능 계획에 설계 줄이 있고 `spec.md`가 없으며, `design/README.md`에 그릴 화면의 줄이 모두 있다(`next-session` 결정표의 명세 줄). 새 세션이고 모델은 Fable 5.2 / xhigh다. 프론티어의 다른 기능 diag-bundle은 명세 PR(#190)이 병합되어 `spec.md`가 있고 `issues/`가 없으니 다음이 티켓이다.
 - **명세가 받을 것.** ADR 0029와 0030의 "명세가 정하는 것", 기능 계획 `.scratch/group-kb/plan.md`의 "설계 PR의 셀프 리뷰(2026-12-13)가 넘긴 것" 둘과 "화면 그림의 셀프 리뷰(2026-12-14)가 넘긴 것" 넷이다. 화면이 시작 프롬프트와 다르게 그린 곳은 `design/README.md` 표 머리의 "프롬프트와 다르게 그린 것"에 있고, 명세가 화면을 따를지 정한다.
 - **디자인 시스템에 없는 아이콘 다섯.** layers, library, circle-dashed, circle-off, chevron-down은 화면에 직접 그렸다. 구현 티켓이 `web/packages/ui`의 `Icon`에 더할지 정한다.
-- **대기열.** 새 항목 `design-screen-script-syntax-check`(1회차)를 썼고, `ui-design-unreported-divergence`(2회차), `extract-tool-results-after-compaction`(14회차), `check-quotes-verbatim-paste`(17회차), `check-quotes-html-corpus`(2회차), `documents-page-count-test-races-list-fetch`(6회차)에 회차를 더했다. chore는 기능의 마지막 티켓 뒤에 연다(`next-session` 결정표). 마지막 항목은 고침이라 웹 시험을 고치는 PR이 먼저 반영하면 다른 PR의 `verify`가 덜 빨개진다.
-- **형제와 겹침.** 열린 PR #190과 워크트리 `diag-bundle-spec`이 `.scratch/group-kb/plan.md`를, 워크트리 `glossary-release-number-names`가 `GLOSSARY.md`를 함께 고친다(`uv run python tools/sibling_overlap.py`의 출력이고 번호 겹침은 없다). 나중에 병합하는 쪽에서 글자 충돌이 날 수 있다. PR #190은 대기열 `check-quotes-verbatim-paste`에 17회차를, `extract-tool-results-after-compaction`에 14회차를 더해 이 브랜치와 같은 번호를 쓴다(`git diff origin/dev origin/pr-190`로 읽었다). 나중에 병합하는 쪽이 자기 줄을 18회차와 15회차로 올린다.
-- **PR 봇 둘째 회차.** 이 일지를 실은 커밋을 푸시한 뒤에 돈다. Critical이나 Major가 없으면 일지를 다시 고치지 않고, 남긴 지적의 이유는 PR 코멘트에 적는다.
+- **대기열.** 새 항목 `design-screen-script-syntax-check`(1회차)를 썼고, `ui-design-unreported-divergence`(2회차), `extract-tool-results-after-compaction`(15회차), `check-quotes-verbatim-paste`(18회차), `check-quotes-html-corpus`(2회차), `documents-page-count-test-races-list-fetch`(6회차)에 회차를 더했다. chore는 기능의 마지막 티켓 뒤에 연다(`next-session` 결정표). 마지막 항목은 고침이라 웹 시험을 고치는 PR이 먼저 반영하면 다른 PR의 `verify`가 덜 빨개진다.
+- **형제와 겹침.** PR 190(diag-bundle 명세)이 이 PR보다 먼저 dev에 병합됐다(`00d7da3`). 그 PR은 대기열 `check-quotes-verbatim-paste`에 17회차를, `extract-tool-results-after-compaction`에 14회차를 더해 이 브랜치와 같은 번호를 썼다. 병합 직전에 `origin/dev`를 합치며 두 항목이 충돌했고, dev 쪽 줄을 살린 뒤 이 브랜치의 줄을 18회차와 15회차로 올려 붙였다. `.scratch/group-kb/plan.md`는 저절로 합쳐졌다. 워크트리 `glossary-release-number-names`는 `GLOSSARY.md`를 함께 고치므로 나중에 병합하는 쪽에서 글자 충돌이 날 수 있다(`uv run python tools/sibling_overlap.py`의 출력이고 번호 겹침은 없다).
+- **PR 봇 다음 회차.** dev를 합친 머리를 푸시한 뒤에 돈다. Critical이나 Major가 없으면 일지를 다시 고치지 않고, 남긴 지적의 이유는 PR 코멘트에 적는다.
 - **주 체크아웃 미갱신: 루트는 dev.** 이 워크트리 세션은 병합 뒤 루트를 당기지 않는다(`next-session` `merge.md`의 "워크트리에서 병합할 때" 4). 다음 세션이 워크트리에 들어가기 전에 `tidy-checkouts`를 돈다.
