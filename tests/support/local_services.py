@@ -1,0 +1,116 @@
+"""닿아 보는 어댑터의 시험이 쓰는 로컬 서버와 가짜 이름 풀기(diag-bundle 티켓 03).
+
+시험이 바깥 DNS에 묻지 않게 하려고 이름을 푸는 함수를 가짜로 바꾼다. 로컬 서버는 답하는 것,
+답하지 않는 것, 연결만 받는 것을 낸다.
+"""
+
+import asyncio
+import socket
+import threading
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
+
+
+class Seen:
+    """로컬 서버가 받은 것."""
+
+    def __init__(self) -> None:
+        self.requests: list[bytes] = []
+        self.closed = asyncio.Event()
+
+
+Handler = Callable[[asyncio.StreamReader, asyncio.StreamWriter, Seen], Awaitable[None]]
+
+
+async def _read_head(reader: asyncio.StreamReader) -> bytes:
+    return await reader.readuntil(b"\r\n\r\n")
+
+
+async def _respond(writer: asyncio.StreamWriter, status_line: str, headers: str = "") -> None:
+    head = f"HTTP/1.1 {status_line}\r\n{headers}Content-Length: 0\r\nConnection: close\r\n\r\n"
+    writer.write(head.encode())
+    await writer.drain()
+
+
+def answering(status_line: str, headers: str = "") -> Handler:
+    """요청을 읽고 정한 상태 줄로 답한다."""
+
+    async def handle(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen
+    ) -> None:
+        seen.requests.append(await _read_head(reader))
+        await _respond(writer, status_line, headers)
+
+    return handle
+
+
+async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen) -> None:
+    """요청을 받고도 답하지 않는다. 클라이언트가 소켓을 닫으면 `closed`를 켠다."""
+    seen.requests.append(await _read_head(reader))
+    await reader.read()
+    seen.closed.set()
+
+
+async def accept_only(
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen
+) -> None:
+    """연결만 받고 아무것도 읽지도 쓰지도 않는다. 클라이언트가 닫으면 `closed`를 켠다."""
+    await reader.read()
+    seen.closed.set()
+
+
+@asynccontextmanager
+async def serve(handler: Handler) -> AsyncGenerator[tuple[int, Seen]]:
+    seen = Seen()
+
+    async def on_connect(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            await handler(reader, writer, seen)
+        except (asyncio.IncompleteReadError, ConnectionError):
+            seen.closed.set()
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(on_connect, "127.0.0.1", 0)
+    try:
+        yield server.sockets[0].getsockname()[1], seen
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+def free_port() -> int:
+    """아무도 듣지 않는 포트. 잡았다가 바로 놓는다."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def resolving_to(address: str) -> Callable[[str, int], Sequence[str]]:
+    def resolve(host: str, port: int) -> Sequence[str]:
+        return (address,)
+
+    return resolve
+
+
+def name_not_found(host: str, port: int) -> Sequence[str]:
+    raise socket.gaierror(-2, "Name or service not known")
+
+
+def temporary_failure(host: str, port: int) -> Sequence[str]:
+    raise socket.gaierror(-3, "Temporary failure in name resolution")
+
+
+class BlockedResolver:
+    """끝나지 않는 이름 풀기. `release`를 켜면 끝난다."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.started = threading.Event()
+        self.finished = threading.Event()
+
+    def __call__(self, host: str, port: int) -> Sequence[str]:
+        self.started.set()
+        self.release.wait(timeout=20)
+        self.finished.set()
+        return ("127.0.0.1",)

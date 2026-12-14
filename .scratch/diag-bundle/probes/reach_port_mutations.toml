@@ -1,0 +1,153 @@
+# diag-bundle 03(다른 서비스에 닿아 보는 부품)이 더한 시험이 정말 그 동작을 재는지 코드를 깨뜨려
+# 빨강을 본다. 이 티켓의 시험은 어댑터를 짓기 전에 먼저 썼지만 그때의 빨강은 모듈이 없어서였다. 그래서
+# 이름 풀기를 어디서 돌리는지, 한도가 이름 풀기까지 덮는지, 3xx를 따라가지 않는지, 푼 주소로 잇는지,
+# 사용자 정보와 예외의 글이 로그에 남지 않는지를 일부러 깨뜨려 그 규칙을 보는 시험이 따로 있는지 잰다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/diag-bundle/probes/reach_port_mutations.toml
+
+[[mutation]]
+name = "이름 풀기를 기본 스레드 풀에서 돌린다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            addresses = await _call_in_thread(lambda: self._resolver(resolve_host, port))'''
+new = '''            addresses = await asyncio.to_thread(self._resolver, resolve_host, port)'''
+
+[[mutation]]
+name = "한도를 걸지 않는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            async with asyncio.timeout(limit):'''
+new = '''            async with asyncio.timeout(None):'''
+
+[[mutation]]
+name = "3xx 답을 따라간다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''httpx.AsyncClient(follow_redirects=False,'''
+new = '''httpx.AsyncClient(follow_redirects=True,'''
+
+[[mutation]]
+name = "3xx 답을 정상으로 센다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        if status == 200:'''
+new = '''        if status < 400:'''
+
+[[mutation]]
+name = "요청 머리의 Host를 원래 이름으로 두지 않는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    headers = {"Host": url.netloc.decode("ascii")}'''
+new = '''    headers = {"Host": address}'''
+
+[[mutation]]
+name = "https에서 TLS 서버 이름을 원래 이름으로 두지 않는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''if url.scheme == "https" else {}'''
+new = '''if url.scheme == "never" else {}'''
+
+[[mutation]]
+name = "요청에 주소의 사용자 정보를 싣는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''url.copy_with(host=address, userinfo=b"")'''
+new = '''url.copy_with(host=address)'''
+
+[[mutation]]
+name = "연결 거부를 그 밖의 오류로 적는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            failure = failure or UnreachableReason.REFUSED'''
+new = '''            failure = failure or UnreachableReason.OTHER'''
+
+[[mutation]]
+name = "이름 풀기 실패를 그 밖의 오류로 적는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        except socket.gaierror:'''
+new = '''        except ZeroDivisionError:'''
+
+[[mutation]]
+name = "그 밖의 실패를 로그에 예외의 글로 남긴다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            error_type=type(error).__name__,'''
+new = '''            error_type=str(error),'''
+
+[[mutation]]
+name = "한도가 지난 뒤 늦게 끝난 이름 풀기의 결과를 쓴다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    def set_result(value: T) -> None:
+        if not future.done():
+            future.set_result(value)'''
+new = '''    def set_result(value: T) -> None:
+        future.set_result(value)'''
+
+[[mutation]]
+name = "데이터베이스 접속에 푼 주소를 hostaddr로 넘기지 않는다"
+tests = ["tests/adapters/test_service_reach_database.py"]
+expect = "red"
+expect_output = ["<UnreachableReason.REJECTED: 'rejected'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        "hostaddr": address,
+'''
+new = ''''''
+
+[[mutation]]
+name = "데이터베이스 접속 실패를 그 밖의 오류로 적는다"
+tests = ["tests/adapters/test_service_reach_database.py"]
+expect = "red"
+expect_output = ["<UnreachableReason.OTHER: 'other'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            return ReachResult(UnreachableReason.REJECTED, host, port)'''
+new = '''            return ReachResult(UnreachableReason.OTHER, host, port)'''
