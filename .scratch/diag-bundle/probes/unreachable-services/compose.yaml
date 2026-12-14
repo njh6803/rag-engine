@@ -1,0 +1,132 @@
+# unreachable-services 프로브가 띄우는 구성. 같은 폴더의 run.py 가 프로젝트 이름(-p)을 실행마다 새로 지어 띄우고
+# 끝나면 그 프로젝트만 내린다. 호스트 포트는 하나도 열지 않는다.
+# 서비스 이름과 포트는 단독 설치(deploy/standalone/compose.yaml)와 같다. embedding, admin, postgres 는 그 파일의
+# 줄을 옮긴 것이고, 다른 점은 아래 넷이다.
+# - 이미지를 받지 않는다(pull_policy: never). 로컬에 없으면 run.py 가 띄우기 전에 멈춘다.
+# - 기본 네트워크가 바깥으로 나가는 길이 없는 내부 네트워크다(internal: true). 임베딩 서버가 모델을 내려받지 못하게
+#   하려는 것이다. 단독 설치의 네트워크는 내부 네트워크가 아니다.
+# - 모델 폴더가 서버 기계의 폴더(./models/embedding)가 아니라 이 프로젝트의 새 볼륨(models)이다.
+# - admin 과 서버 이미지의 태그를 .env 가 아니라 이 파일이 적는다.
+
+name: rag-diag-probe
+
+x-health: &health
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 30s
+  start_interval: 2s
+
+# 요청을 보내는 쪽. 서버 이미지를 sleep 으로 띄운다. 단독 설치의 server 처럼 루트가 읽기 전용이고 /tmp 만 쓴다.
+x-client: &client
+  image: rag-engine-test/rag-engine-server:0.1.0-rc.1
+  pull_policy: never
+  command: ["sleep", "infinity"]
+  read_only: true
+  tmpfs:
+    - /tmp
+
+services:
+  # 새 볼륨 models 의 뿌리를 uid 10001 의 것으로 바꾸고 볼륨의 모양을 찍는 데만 쓴다. run.py 가
+  # docker compose run 으로 부르고, 네트워크에 붙지 않는다.
+  prepare:
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+    pull_policy: never
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["sh", "-c"]
+    volumes:
+      - models:/data
+
+  embedding:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d
+    pull_policy: never
+    command: ["--model-id", "BAAI/bge-m3", "--port", "80", "--max-batch-tokens", "4096"]
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    volumes:
+      - models:/data
+    healthcheck:
+      <<: *health
+      start_period: 30m
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:80/health || exit 1"]
+
+  # 단독 설치처럼 프로필 뒤에 둔다. 이 프로브는 프로필을 켜지 않아 컨테이너가 한 번도 만들어지지 않는다.
+  reranker:
+    profiles: ["reranker"]
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d
+    pull_policy: never
+    command: ["--model-id", "BAAI/bge-reranker-v2-m3", "--port", "80", "--max-batch-tokens", "4096"]
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    volumes:
+      - reranker-models:/data
+
+  admin:
+    image: rag-engine-test/rag-engine-admin:0.1.0-rc.1
+    pull_policy: never
+    environment:
+      RAG_MAX_UPLOAD_MB: "100"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch("http://127.0.0.1:3000/login").then((r) => process.exit(Number(r.status !== 200)), () => process.exit(1))
+
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+    pull_policy: never
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ${RAG_DIAG_PROBE_POSTGRES_PASSWORD:?run.py 가 실행마다 새로 지어 넘긴다}
+      POSTGRES_DB: rag
+    restart: unless-stopped
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rag -d rag"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  # 내부 네트워크에만 붙는다. 회차 1~6 과 7-1 의 앞쪽 요청은 이 컨테이너(또는 같은 서비스를 docker compose run 으로 띄운
+  # 컨테이너)가 보낸다.
+  client:
+    <<: *client
+
+  # 덧붙임(회차 7과 7-1)에만 쓴다. 내부 네트워크에 더해 바깥으로 나가는 길이 있는 네트워크(outside)에도 붙는다.
+  # 단독 설치의 서버 컨테이너처럼 Docker 의 이름 풀이가 모르는 이름을 바깥 DNS 로 넘길 수 있는 조건이다.
+  client-ext:
+    <<: *client
+    networks: [default, outside]
+
+  # 덧붙임(회차 7과 7-1)에만 쓴다. client-ext 와 같되 바깥 DNS 를 답하지 않는 주소로 준다. 192.0.2.0/24 는 문서용으로
+  # 떼어 둔 대역(TEST-NET-1)이다. 바깥 DNS 가 닿지 않는 서버 기계를 흉내 낸 것이다.
+  client-deaddns:
+    <<: *client
+    networks: [default, outside]
+    dns: ["192.0.2.53"]
+
+volumes:
+  models: {}
+  reranker-models: {}
+  postgres: {}
+
+networks:
+  default:
+    internal: true
+    enable_ipv6: false
+  outside:
+    enable_ipv6: false
