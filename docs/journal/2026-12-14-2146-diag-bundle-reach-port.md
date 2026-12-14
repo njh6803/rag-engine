@@ -73,7 +73,7 @@
 
 겨눈 다섯 항목(SSL 컨텍스트 주장, `trust_env=False` 주장, 질의 인자 순서, 늦게 끝난 스레드, `_Target`과 예외 범위)은 모두 이상이 없다고 했고, 보고는 `httpx` 0.28.1과 `psycopg` 3.3.8의 설치된 소스를 읽어 확인했다고 적었다.
 
-- **PR 직전 리뷰를 반영한 고침.** 지적 2(포트 0)를 고쳤다. 어댑터에 `_port_or`(포트가 `None`일 때만 기본값)를 두고 HTTP와 데이터베이스의 포트 읽기 셋(`reach_http`, `reach_database`, `database_connection_arguments`)이 쓴다. 시험은 HTTP와 데이터베이스에 `test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다`를 하나씩 더했고, 변이 셋(23~25번)이 기대대로 빨강이었다. 지적 1과 3은 위 이유로 남겼다. 이 고침 뒤 다시 돌린 명령은 ruff 서식과 린트, pyright, 새 시험과 변이 23~25번이다. 전체 검사 러너는 커밋이 부르는 pre-commit이 돌리고 그 결과는 커밋 뒤에 적는다.
+- **PR 직전 리뷰를 반영한 고침.** 지적 2(포트 0)를 고쳤다. 어댑터에 `_port_or`(포트가 `None`일 때만 기본값)를 두고 HTTP와 데이터베이스의 포트 읽기 셋(`reach_http`, `reach_database`, `database_connection_arguments`)이 쓴다. 시험은 HTTP와 데이터베이스에 `test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다`를 하나씩 더했고, 변이 셋(23~25번)이 기대대로 빨강이었다. 지적 1과 3은 위 이유로 남겼다. 이 고침 뒤 다시 돌린 명령은 ruff 서식과 린트, pyright, 새 시험과 변이 23~25번이다. 전체 검사 러너는 커밋이 부르는 pre-commit이 돌렸다. 첫 시도는 pytest의 서버 시험 둘(`tests/server/test_dashboard_backup_closing.py`)이 `httpx.ReadTimeout`으로 빨개 커밋이 만들어지지 않았다(7585개 통과, 2개 실패). 이 변경은 서버를 건드리지 않았고 그 파일만 홀로 돌리면 3개가 통과했다(120초). 같은 커밋을 다시 시도하자 모든 검사가 통과해 커밋 53136a4가 만들어졌다. 이 부하 실패는 열린 대기열 항목 server-test-readtimeout-under-load에 5회차로 적었다. 그 뒤 origin/dev(PR 194)를 이 브랜치에 합쳤다. 충돌은 없었고 `uv run python tools/plan_table.py`로 `.scratch/plan.md`를 다시 만들어도 바뀐 것이 없었으며 `tests/test_plan_status.py`가 13개 모두 통과했다.
 
 ## 남은 것
 
