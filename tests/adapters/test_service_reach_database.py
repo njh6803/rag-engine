@@ -47,8 +47,8 @@ def _with(
 def _address(database_url: str) -> tuple[str, int]:
     url = make_url(database_url)
     assert url.host is not None
-    assert url.port is not None
-    return url.host, url.port
+    # 포트를 적지 않은 시험 주소는 기본 포트다. 적은 포트는 0이어도 그대로 둔다.
+    return url.host, 5432 if url.port is None else url.port
 
 
 SMALL_LIMIT = 0.4
@@ -109,9 +109,11 @@ async def test_이름을_찾지_못하면_name_not_found이고_호스트와_포�
 
 
 async def test_첫_단계에서_푼_주소로_접속한다(database_url: str) -> None:
-    """이름 `db.reach.test`는 어디서도 풀리지 않는다. 접속이 되려면 가짜가 푼 주소로 붙어야 한다."""
-    _, port = _address(database_url)
-    reach = SocketServiceReach(resolver=resolving_to("127.0.0.1"))
+    """이름 `db.reach.test`는 어디서도 풀리지 않는다. 접속이 되려면 가짜가 푼 주소로 붙어야 한다.
+    가짜가 푼 주소는 시험 데이터베이스의 실제 주소다(시험 주소가 루프백이 아니어도 같은 서버에
+    붙는다)."""
+    host, port = _address(database_url)
+    reach = SocketServiceReach(resolver=resolving_to(socket.gethostbyname(host)))
 
     result = await reach.reach_database(_with(database_url, host="db.reach.test"))
 

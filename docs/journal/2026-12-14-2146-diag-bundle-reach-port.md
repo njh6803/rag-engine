@@ -12,8 +12,8 @@
 
 - 도메인 `domain/service_reach.py`: 닿지 못한 까닭의 갈래 여섯(`UnreachableReason`), 결과 값(`ReachResult`: 갈래, 호스트, 포트, 상태 코드), 한도 상수 5.0초. 포트 `ServiceReach`는 `domain/ports.py`에 두 메서드(`reach_http`, `reach_database`)로 뒀고, 한도는 키워드 인자다.
 - 어댑터 `adapters/service_reach.py`의 `SocketServiceReach`. 한도는 `asyncio.timeout`으로 이름 풀기까지 바깥에서 건다. 이름 풀기는 호출마다 새로 띄운 daemon 스레드에서 돌고, 늦게 끝난 결과는 버린다. 셋째 단계는 푼 주소로 잇는다(HTTP는 호스트를 바꾸고 `Host`와 TLS 서버 이름은 원래 이름, 데이터베이스는 `hostaddr`).
-- 시험: `tests/domain/test_service_reach.py` 6개, `tests/adapters/test_service_reach.py` 33개(로컬 소켓과 가짜 이름 풀기), `tests/adapters/test_service_reach_database.py` 14개(테스트 PostgreSQL). 로컬 서버와 가짜 이름 풀기는 `tests/support/local_services.py`로 뺐다. 개수는 셀프 리뷰를 반영한 뒤의 것이다. 첫 커밋(`fe17df7`)은 5·25·12개로 적었다(도메인 시험은 실제로는 그때도 6개였다).
-- 변이 표 `.scratch/diag-bundle/probes/reach_port_mutations.toml`은 셀프 리뷰와 PR 직전 리뷰를 반영한 뒤 25개이고 모두 기대대로 빨강이었다(첫 커밋 때는 13개).
+- 시험: `tests/domain/test_service_reach.py` 6개, `tests/adapters/test_service_reach.py` 35개(로컬 소켓과 가짜 이름 풀기), `tests/adapters/test_service_reach_database.py` 14개(테스트 PostgreSQL). 로컬 서버와 가짜 이름 풀기는 `tests/support/local_services.py`로 뺐다. 개수는 셀프 리뷰를 반영한 뒤의 것이다. 첫 커밋(`fe17df7`)은 5·25·12개로 적었다(도메인 시험은 실제로는 그때도 6개였다).
+- 변이 표 `.scratch/diag-bundle/probes/reach_port_mutations.toml`은 셀프 리뷰, PR 직전 리뷰, PR 봇 리뷰를 반영한 뒤 28개이고 모두 기대대로 빨강이었다(첫 커밋 때는 13개).
 - 셀프 리뷰를 반영하며 어댑터를 고쳐 썼다. 작은 값 묶음 `_Target`, SSL 컨텍스트를 짓는 `tls_context`, 질의 인자를 먼저 넣는 `database_connection_arguments`가 바뀐 곳이다. 프로브 `.scratch/diag-bundle/probes/httpx-resolve/`를 더했다.
 
 ## 발견
@@ -21,7 +21,7 @@
 - httpx 비동기 클라이언트는 요청마다 이름을 기본 스레드 풀에서 다시 푼다. 푼 주소로 이으면 풀지 않는다. `https`는 확장 `sni_hostname`으로 원래 이름 검증이 된다. 첫 커밋은 이것을 커밋하지 않은 일회용 스크립트로 손으로 봤다고 적었고, 셀프 리뷰가 명령이 없다고 짚어 프로브 `.scratch/diag-bundle/probes/httpx-resolve/`로 커밋했다(출력 2행, 4행, 6~8행). 막는 법은 티켓의 `## Comments`에 있다. 명세로 되돌릴 것은 없다.
 - `httpx.AsyncClient`는 만들 때 SSL 컨텍스트를 이벤트 루프 위에서 동기로 짓는다. 셀프 리뷰가 한 번에 0.58~0.77초라고 했고, 이 세션이 5회 평균 1.107초와 나중에 0.322초를 쟀다(명령은 티켓 `## Comments`). 그동안 루프가 돌지 못해 바깥 한도가 작은 한도에서 지켜지지 않았다. 아래 "셀프 리뷰: 명세 축" 1번이다.
 - Windows에서는 연결 거부(`ConnectionRefusedError`)도 한 번에 2.3~2.7초 걸린다(손으로 봤다. `uv run python -I -X utf8 <일회용 스크립트>`로 빈 포트에 `asyncio.open_connection`을 세 주소에 쳤다. 스크립트는 저장소에 두지 않았다). 그래서 주소가 여럿인 시험의 첫 주소는 연결 거부가 아니라 범위 번호가 틀린 IPv6 글자(`fe80::1%999`)로 바로 실패하게 했다. 주소가 아닌 이름 글자(`not-an-address`)는 DNS까지 물어 2.3초가 걸렸고, `999.999.999.999`는 바로 실패했지만 리눅스에서 이름으로 풀려 DNS를 물을 수 있다고 어림해 쓰지 않았다(재지 않았다).
-- httpx는 요청마다 주소 전체(사용자 이름과 비밀번호 포함)를 INFO 로그로 남긴다. 시험이 잡았고, 요청에 주소의 사용자 정보를 싣지 않게 고쳤다. 경로와 질의는 httpx 로그에 남을 수 있다.
+- httpx는 요청마다 주소 전체(사용자 이름과 비밀번호 포함)를 INFO 로그로 남긴다. 시험이 잡았고, 요청에 주소의 사용자 정보를 싣지 않게 고쳤다. 경로와 질의는 처음에 남을 수 있다고 적었으나 PR 봇 리뷰 뒤 점검이 보낸 요청에 한해 그 로그 줄을 거르게 고쳤다(아래 PR 봇 리뷰 절).
 - `ruff --fix`가 `except Exception as error:` 뒤 람다가 쓰던 `error`의 `as error`를 지웠다. 람다는 `except`가 끝난 뒤에 돌아 이름이 사라지므로 `failure = error`로 따로 잡았다.
 - 시험 안에서 `type: ignore`를 쓰려다 원칙 II가 막는 것을 알고 `setattr`로 바꿨다.
 
@@ -67,7 +67,7 @@
 
 기준 `08591a0`, 커밋 둘(`fe17df7`, `13b55cb`), 작업 사본은 깨끗했다. CodeRabbit CLI 0.7.5가 `--base 08591a0`로 끝까지 돌아 `review_completed`를 냈다(좌석은 `Seat: not assigned`, Free 요금제였지만 리뷰는 정상 종료했다). 지적 셋이고 Critical은 없다. 내장 보안 리뷰(`security-review`)는 확신도 8 이상의 취약점이 없다고 했다. 보고의 지적과 판정이다.
 
-1. **Minor. 설정 주소의 질의 값이 httpx의 INFO 로그 줄에 남을 수 있다**(CodeRabbit은 Major로 냈다). 판정: 남긴다. 사실이다. 어댑터는 요청의 사용자 정보만 지우고 경로와 질의는 요청에 필요해서 싣는다. 티켓 `## Comments`가 이미 한계로 적었다. 임베딩 서버, 리랭커, 관리자 주소에 질의 토큰을 두는 설치는 지금 없고 점검 주소는 설정 값이다. 질의에 비밀을 두지 않는다는 전제는 점검을 짓는 뒤 티켓(설정 주소를 읽는 쪽)이 받는다.
+1. **Minor. 설정 주소의 질의 값이 httpx의 INFO 로그 줄에 남을 수 있다**(CodeRabbit은 Major로 냈다). 판정: 남긴다. 사실이다. 어댑터는 요청의 사용자 정보만 지우고 경로와 질의는 요청에 필요해서 싣는다. 티켓 `## Comments`가 이미 한계로 적었다. 임베딩 서버, 리랭커, 관리자 주소에 질의 토큰을 두는 설치는 지금 없고 점검 주소는 설정 값이다. 질의에 비밀을 두지 않는다는 전제는 점검을 짓는 뒤 티켓(설정 주소를 읽는 쪽)이 받는다. 이 판정은 PR 봇 리뷰 뒤 뒤집혔다(아래 PR 봇 리뷰 절).
 2. **Minor. 포트 0이 기본 포트로 바뀐다.** `parsed.port or default`가 `http://h:0/`의 포트 0을 80으로 읽어 둘째 단계는 80에 잇는데 셋째 단계 요청은 포트 0을 그대로 쓰고 결과의 `port`도 80이 된다(보고가 `httpx.URL('http://h:0/x').port`가 0인 것을 직접 확인했다). 데이터베이스 쪽도 같은 모양(`parsed.port or 5432`)이다. 판정: 고친다. 포트가 없는 때(`None`)만 기본값을 쓰고, 시험과 변이를 더한다.
 3. **Minor. 주소의 질의 인자를 전부 libpq에 넘기므로 SQLAlchemy 전용 인자가 있으면 libpq가 `invalid connection option`으로 실패해 `rejected`로 분류될 수 있다.** 판정: 남긴다. 제품의 서버가 같은 주소의 질의 인자를 그대로 psycopg 접속에 넘기므로(보고도 설정이 실제로 그런 인자를 쓰는지는 확인하지 못했다고 적었다) 점검이 서버와 다른 접속 인자를 쓰지 않는 것이 맞다. 그런 설정이 생기면 서버 접속이 먼저 실패한다.
 
@@ -75,7 +75,23 @@
 
 - **PR 직전 리뷰를 반영한 고침.** 지적 2(포트 0)를 고쳤다. 어댑터에 `_port_or`(포트가 `None`일 때만 기본값)를 두고 HTTP와 데이터베이스의 포트 읽기 셋(`reach_http`, `reach_database`, `database_connection_arguments`)이 쓴다. 시험은 HTTP와 데이터베이스에 `test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다`를 하나씩 더했고, 변이 셋(23~25번)이 기대대로 빨강이었다. 지적 1과 3은 위 이유로 남겼다. 이 고침 뒤 다시 돌린 명령은 ruff 서식과 린트, pyright, 새 시험과 변이 23~25번이다. 전체 검사 러너는 커밋이 부르는 pre-commit이 돌렸다. 첫 시도는 pytest의 서버 시험 둘(`tests/server/test_dashboard_backup_closing.py`)이 `httpx.ReadTimeout`으로 빨개 커밋이 만들어지지 않았다(7585개 통과, 2개 실패). 이 변경은 서버를 건드리지 않았고 그 파일만 홀로 돌리면 3개가 통과했다(120초). 같은 커밋을 다시 시도하자 모든 검사가 통과해 커밋 53136a4가 만들어졌다. 이 부하 실패는 열린 대기열 항목 server-test-readtimeout-under-load에 5회차로 적었다. 그 뒤 origin/dev(PR 194)를 이 브랜치에 합쳤다. 충돌은 없었고 `uv run python tools/plan_table.py`로 `.scratch/plan.md`를 다시 만들어도 바뀐 것이 없었으며 `tests/test_plan_status.py`가 13개 모두 통과했다.
 
+## PR 봇 리뷰(첫 회차)
+
+PR 195의 마지막 푸시 `db30a42`에 CodeRabbit이 리뷰했고(요청 코멘트 뒤 `Review completed`) claude-review는 지적이 없다고 했다. 검사는 모두 통과했다. CodeRabbit의 인라인 지적은 넷(Critical 1, Major 1, Minor 2)이고 인라인이 아닌 참고가 하나 더 있었다. 판정이다.
+
+1. **Critical. 요청 주소의 질의 토큰이 httpx의 INFO 로그에 실린다.** 판정: 고친다. PR 직전 리뷰에서 Minor로 보고 남긴 것과 같은 지적이다. 이번에는 시험으로 재 보았다. 막이 없을 때 로그에 `HTTP Request: GET http://127.0.0.1:<포트>/marker-path-9?token=marker-token-9` 줄이 남아 시험이 빨갰고, 제품의 로그 수준이 INFO라 기본 설정에서 실린다(`configure_logging`이 루트를 INFO로 둔다). 처음 쓴 시험은 한글 표지를 써서 헛돌았다(httpx가 주소를 퍼센트 인코딩해 남겨 한글 표지가 로그에 있어도 못 찾았다). ASCII 표지로 바꾸고서야 빨강이 됐다. 고침은 어댑터의 막 `_DropLogWhileProbing`이다. `httpx` 로거에 한 번 달고, 점검이 요청을 보내는 동안(`ContextVar`가 참)에 나온 줄만 버린다. 변이 26~28번이 본다.
+2. **Major. psycopg가 접속 실패의 글을 DEBUG로 남겨 사용자 이름이 실린다.** 판정: 남긴다. 소스에 그 줄이 있는 것은 사실이다. 그러나 루트 로거를 DEBUG로 올려도 psycopg 로거의 수준이 WARNING이라 찍히지 않았고(손으로 봤다. 상세는 티켓 `## Comments`), 사용자 이름까지만 실리고 비밀번호는 글에 들지 않으며, 제품의 모든 psycopg 연결이 같은 줄을 남기므로 이 포트가 더한 길이 아니다. 헌법 원칙 V가 적은 것은 질문 내용, 연결 정보(비밀번호, 토큰), 원본 문서의 내용이다. 로깅 설정에서 한 번에 다룰 일이라 회고 후보로 올린다. 보고가 말한 대로 기존 시험(`test_사용자_이름과_비밀번호와_psycopg의_글은_돌려주지도_로그에_남기지도_않는다`)이 DEBUG에서도 통과한다.
+3. **Minor. 시험의 `url.port` 단언이 포트 없는 시험 주소를 거부한다.** 판정: 고친다. 포트가 `None`일 때만 5432로 읽고 적은 포트는 0이어도 둔다.
+4. **Minor. 가짜 이름 풀기가 `db.reach.test`를 고정된 `127.0.0.1`로 푼다.** 판정: 고친다. 시험 주소의 실제 호스트 주소로 푼다.
+5. **참고(검증되지 않았다고 표시됐다). 주소 본문과 질의에 호스트를 둘 다 적으면 제품의 SQLAlchemy는 질의의 호스트를 쓴다.** 판정: 남긴다. 사실이다(`_psycopg_common.py`의 `opts.update(url.query)`를 코드로 읽었다). 그러나 흔치 않은 꼴이고 맞추려면 호스트와 포트를 읽는 규칙을 제품 엔진과 같게 다시 짜야 해 이 티켓의 범위를 넘는다. 티켓 `## Comments`에 한계로 적었다.
+
+- **고치며 새로 쓴 사실 문장(원문).** 막이 점검이 요청을 보내는 동안에 같은 작업(task)에서 나온 httpx 로그 줄만 버리고 점검 밖의 httpx 호출은 그대로 둔다는 문장(어댑터 독스트링과 티켓. 시험 `test_점검이_아닌_httpx_요청_로그는_막지_않는다`가 본다). psycopg 로거의 수준이 WARNING이라 루트를 DEBUG로 올려도 접속 실패 줄이 찍히지 않았다는 문장(손으로 본 것이고 스크립트는 커밋하지 않았다).
+- **다시 돌린 명령.** `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run lint-imports`, `uv run python tools/check_type_escapes.py`가 통과했고, 서비스 닿기 시험 세 파일 55개(도메인 6, HTTP 35, 데이터베이스 14)가 통과했다. 변이 표는 28개를 모두 돌렸고 7번만 어긋났다. 새 막이 사용자 정보가 든 httpx 로그 줄까지 거르므로 그 변이는 로그 단언이 아니라 요청 머리의 `Authorization` 단언에서 빨개졌고(여전히 빨강이다), 표지를 그 머리 값으로 바꿔 7번만 다시 돌려 기대대로 빨강이었다. 전체 검사 러너는 커밋이 부르는 pre-commit이 돌리고 그 결과는 커밋 뒤에 적는다.
+
 ## 남은 것
+
+- psycopg가 접속 실패의 글을 DEBUG로 남기는 줄은 제품의 모든 접속이 같다. 운영자가 `psycopg` 로거만 따로 DEBUG로 올리면 사용자 이름이 로그에 실린다. 로깅 설정에서 한 번에 다룰 회고 후보다(PR 봇 리뷰 판정 2).
+- 주소의 본문과 질의에 호스트를 둘 다 적은 데이터베이스 주소는 점검과 제품이 다른 서버를 가리킬 수 있다. 점검을 짓는 뒤 티켓이 설정의 데이터베이스 주소를 읽을 때 알아야 한다(PR 봇 리뷰 판정 5).
 
 - 아직 이 부품을 부르는 점검은 없다(점검을 짓는 뒤 티켓이 받는다).
 - 실제 TLS 연결 시험은 두지 않았다. `cryptography`가 선언한 의존성이 아니기 때문이다. `https` 경로는 요청 인자를 만드는 함수의 시험과 손으로 본 값으로 받쳤다.

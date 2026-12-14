@@ -29,7 +29,8 @@ HTTP 클라이언트는 환경 변수의 프록시를 읽지 않는다(`trust_en
 뜻을 잃는다. `https`의 인증서 묶음은 제품의 다른 httpx 호출과 같게 환경 변수 `SSL_CERT_FILE`과
 `SSL_CERT_DIR`을 읽는다. 예외의 글은 돌려주지도 로그에 남기지도 않는다. 로그에는 예외의 클래스
 이름만 남긴다(원칙 V). psycopg의 글에는 접속하려던 주소가 들었고, 틀린 비밀번호의 경우에는 사용자
-이름도 들었다.
+이름도 들었다. httpx가 응답을 받으면 남기는 요청 로그 줄(경로와 질의 포함)은 점검이 보낸 요청에
+한해 버린다. 설정 주소의 질의에 토큰이 있어도 로그에 실리지 않게 하려는 것이다.
 """
 
 import asyncio
@@ -39,6 +40,7 @@ import socket
 import ssl
 import threading
 from collections.abc import Awaitable, Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Final
 
@@ -92,8 +94,53 @@ def request_parts(url: httpx.URL, address: str) -> tuple[httpx.URL, dict[str, st
     headers = {"Host": url.netloc.decode("ascii")}
     extensions = {"sni_hostname": url.raw_host.decode("ascii")} if url.scheme == "https" else {}
     # httpx는 요청마다 주소 전체를 INFO 로그 한 줄로 남기므로 주소의 사용자 이름과 비밀번호는 요청에
-    # 싣지 않는다. 점검 주소는 사용자 정보를 쓰지 않는다.
+    # 싣지 않는다. 점검 주소는 사용자 정보를 쓰지 않는다. 경로와 질의는 요청에 필요해서 싣고, 그
+    # 로그 줄은 아래 막이 점검이 보낸 요청에 한해 버린다.
     return url.copy_with(host=address, userinfo=b""), headers, extensions
+
+
+# 점검이 요청을 보내는 동안에만 참이다. 같은 작업(task) 안에서 켜고 끄므로 동시에 도는 다른 호출과
+# 섞이지 않는다.
+_sending_probe_request: ContextVar[bool] = ContextVar("service_reach_sending_probe", default=False)
+
+
+class _DropLogWhileProbing(logging.Filter):
+    """점검이 요청을 보내는 동안 같은 작업에서 나온 httpx의 로그 줄을 버린다. httpx는 응답을 받으면
+    요청 주소(경로와 질의 포함)를 INFO 한 줄로 남기는데, 설정 주소의 질의에 토큰을 둔 설치가 있으면
+    그 값이 로그에 실린다(원칙 V). 점검 밖의 httpx 호출은 이 조건이 거짓이라 그대로 남는다."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not _sending_probe_request.get()
+
+
+def _guard_request_log() -> None:
+    """httpx 로거에 위 막을 한 번만 단다. 여러 번 불러도 하나만 남는다."""
+    http_logger = logging.getLogger("httpx")
+    if not any(isinstance(item, _DropLogWhileProbing) for item in http_logger.filters):
+        http_logger.addFilter(_DropLogWhileProbing())
+
+
+async def _status_of_get(
+    url: httpx.URL,
+    headers: dict[str, str],
+    extensions: dict[str, str],
+    context: ssl.SSLContext,
+    limit: float,
+) -> int:
+    """GET을 보내 응답 머리가 오면 상태 코드를 낸다. 본문은 읽지 않는다. 요청이 오가는 동안 httpx가
+    남기는 요청 로그 줄을 버린다."""
+    _guard_request_log()
+    marker = _sending_probe_request.set(True)
+    try:
+        async with (
+            httpx.AsyncClient(
+                follow_redirects=False, timeout=limit, trust_env=False, verify=context
+            ) as client,
+            client.stream("GET", url, headers=headers, extensions=extensions) as response,
+        ):
+            return response.status_code
+    finally:
+        _sending_probe_request.reset(marker)
 
 
 def database_connection_arguments(url: URL, address: str) -> dict[str, str]:
@@ -259,13 +306,7 @@ class SocketServiceReach:
         url, headers, extensions = request_parts(parsed, address)
         context = await tls_context(parsed.scheme)
         try:
-            async with (
-                httpx.AsyncClient(
-                    follow_redirects=False, timeout=limit, trust_env=False, verify=context
-                ) as client,
-                client.stream("GET", url, headers=headers, extensions=extensions) as response,
-            ):
-                status = response.status_code
+            status = await _status_of_get(url, headers, extensions, context, limit)
         except httpx.TimeoutException:
             return target.result(UnreachableReason.TIMEOUT)
         except httpx.HTTPError as error:

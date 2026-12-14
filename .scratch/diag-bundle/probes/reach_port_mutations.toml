@@ -1,8 +1,9 @@
 # diag-bundle 03(다른 서비스에 닿아 보는 부품)이 더한 시험이 정말 그 동작을 재는지 코드를 깨뜨려
 # 빨강을 본다. 이 티켓의 시험은 어댑터를 짓기 전에 먼저 썼지만 그때의 빨강은 모듈이 없어서였다. 그래서
 # 이름 풀기를 어디서 돌리는지, 한도가 이름 풀기까지 덮는지, 3xx를 따라가지 않는지, 푼 주소로 잇는지,
-# 사용자 정보와 예외의 글이 로그에 남지 않는지, 프록시와 인증서 환경 변수를 어떻게 다루는지, 주소가
-# 여럿일 때 차례로 이어 보는지를 일부러 깨뜨려 그 규칙을 보는 시험이 따로 있는지 잰다.
+# 사용자 정보와 예외의 글이 로그에 남지 않는지, 요청 주소의 경로와 질의가 httpx의 요청 로그에 남지
+# 않는지, 프록시와 인증서 환경 변수를 어떻게 다루는지, 주소가 여럿일 때 차례로 이어 보는지를 일부러
+# 깨뜨려 그 규칙을 보는 시험이 따로 있는지 잰다.
 # 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
 #       uv run python tools/mutate.py .scratch/diag-bundle/probes/reach_port_mutations.toml
 #
@@ -85,7 +86,7 @@ new = '''if url.scheme == "never" else {}'''
 name = "요청에 주소의 사용자 정보를 싣는다"
 tests = ["tests/adapters/test_service_reach.py"]
 expect = "red"
-expect_output = ["assert 'svc-user-1' not in \"connect_tcp"]
+expect_output = ["Authorization: Basic c3ZjLXVzZXItMTpzdmMtcGFzcy0x"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/service_reach.py"
@@ -313,3 +314,37 @@ expect_output = ["+ 5432"]
 file = "src/rag_engine/adapters/service_reach.py"
 old = '''    arguments["port"] = str(_port_or(url.port, _DEFAULT_DATABASE_PORT))'''
 new = '''    arguments["port"] = str(url.port or _DEFAULT_DATABASE_PORT)'''
+
+[[mutation]]
+name = "httpx의 요청 로그를 거르는 막을 달지 않는다"
+tests = ["tests/adapters/test_service_reach.py::test_점검이_보낸_요청의_경로와_질의_값은_httpx의_요청_로그에_남지_않는다"]
+expect = "red"
+expect_output = ["HTTP Request: GET http://127.0.0.1:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    _guard_request_log()
+    marker = _sending_probe_request.set(True)'''
+new = '''    marker = _sending_probe_request.set(True)'''
+
+[[mutation]]
+name = "점검이 요청을 보내는 동안이라는 표시를 켜지 않는다"
+tests = ["tests/adapters/test_service_reach.py::test_점검이_보낸_요청의_경로와_질의_값은_httpx의_요청_로그에_남지_않는다"]
+expect = "red"
+expect_output = ["HTTP Request: GET http://127.0.0.1:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    marker = _sending_probe_request.set(True)'''
+new = '''    marker = _sending_probe_request.set(False)'''
+
+[[mutation]]
+name = "점검 밖의 httpx 로그 줄까지 버린다"
+tests = ["tests/adapters/test_service_reach.py::test_점검이_아닌_httpx_요청_로그는_막지_않는다"]
+expect = "red"
+expect_output = ["남은 로그 줄: []"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        return not _sending_probe_request.get()'''
+new = '''        return False'''

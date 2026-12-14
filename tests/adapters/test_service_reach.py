@@ -319,10 +319,44 @@ async def test_결과에_주소의_사용자_이름과_비밀번호와_경로와
     assert result.host == "127.0.0.1"
     for leaked in ("svc-user-1", "svc-pass-1", "secret-path-1", "token-1", "value-1"):
         assert leaked not in repr(result)
-    # 로그에는 httpx가 요청 줄을 남기므로 경로와 질의는 있을 수 있고, 사용자 이름과 비밀번호는 없다.
+    # httpx는 요청 주소를 INFO 로그 줄로 남기는데, 점검이 보낸 요청의 줄은 아래 시험이 막는 것을
+    # 본다.
     for leaked in ("svc-user-1", "svc-pass-1"):
         assert leaked not in _logged(caplog)
     assert b"authorization" not in seen.requests[0].lower()
+
+
+async def test_점검이_보낸_요청의_경로와_질의_값은_httpx의_요청_로그에_남지_않는다(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """제품의 로그 수준은 INFO이고 httpx는 응답을 받으면 요청 주소를 그 수준으로 남긴다. 설정 주소의
+    질의에 토큰을 둔 설치가 있어도 그 값이 로그에 실리면 안 된다(원칙 V)."""
+    caplog.set_level(logging.INFO)
+    async with serve(answering("200 OK")) as (port, seen):
+        result = await SocketServiceReach().reach_http(
+            f"http://127.0.0.1:{port}/marker-path-9?token=marker-token-9"
+        )
+
+    assert result == ReachResult(reason=None, host="127.0.0.1", port=port, status=200)
+    # 요청은 경로와 질의를 그대로 실어 보냈다. 막은 것은 로그뿐이다. 표지를 ASCII로 쓰는 것은
+    # httpx가 주소를 퍼센트 인코딩해 남기므로 한글 표지는 로그에 있어도 찾지 못하기 때문이다.
+    assert seen.requests[0].startswith(b"GET /marker-path-9?token=marker-token-9 HTTP/1.1")
+    for leaked in ("marker-path-9", "marker-token-9"):
+        assert leaked not in _logged(caplog)
+
+
+async def test_점검이_아닌_httpx_요청_로그는_막지_않는다(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """점검이 건 막이 프로세스의 다른 httpx 호출(임베딩 서버 등)의 로그까지 지우면 안 된다."""
+    caplog.set_level(logging.INFO)
+    async with serve(answering("200 OK")) as (port, _):
+        await SocketServiceReach().reach_http(f"http://127.0.0.1:{port}/check")
+        async with httpx.AsyncClient(trust_env=False) as client:
+            await client.get(f"http://127.0.0.1:{port}/marker-outside-9")
+
+    http_lines = [record.getMessage() for record in caplog.records if record.name == "httpx"]
+    assert any("marker-outside-9" in line for line in http_lines), f"남은 로그 줄: {http_lines}"
 
 
 @pytest.mark.parametrize("url", ["", "not a url", "ftp://embedding.reach.test/x", "http:///x"])
