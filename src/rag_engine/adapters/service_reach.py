@@ -75,6 +75,11 @@ class _Target:
 _UNREADABLE: Final = _Target("", "", 0)
 
 
+def _port_or(port: int | None, default: int) -> int:
+    """주소에 포트가 없을 때(`None`)만 기본값을 쓴다. 포트 0은 0 그대로 둔다."""
+    return default if port is None else port
+
+
 def resolve_addresses(host: str, port: int) -> Sequence[str]:
     """운영체제의 이름 풀기로 호스트의 주소를 낸다(같은 주소는 한 번만, 받은 차례대로)."""
     found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -100,7 +105,7 @@ def database_connection_arguments(url: URL, address: str) -> dict[str, str]:
     }
     arguments["host"] = url.host or ""
     arguments["hostaddr"] = address
-    arguments["port"] = str(url.port or _DEFAULT_DATABASE_PORT)
+    arguments["port"] = str(_port_or(url.port, _DEFAULT_DATABASE_PORT))
     if url.username is not None:
         arguments["user"] = url.username
     if url.password is not None:
@@ -193,7 +198,7 @@ class SocketServiceReach:
             parsed = httpx.URL(url)
         except Exception as error:  # noqa: BLE001 - 주소를 읽지 못하는 모든 경우가 `other`다
             return self._other(error, _UNREADABLE)
-        port = parsed.port or _DEFAULT_PORTS.get(parsed.scheme, 0)
+        port = _port_or(parsed.port, _DEFAULT_PORTS.get(parsed.scheme, 0))
         target = _Target(parsed.raw_host.decode("ascii"), parsed.host, port)
         if parsed.scheme not in _DEFAULT_PORTS or not target.host:
             return target.result(UnreachableReason.OTHER)
@@ -211,7 +216,7 @@ class SocketServiceReach:
         except Exception as error:  # noqa: BLE001 - 주소를 읽지 못하는 모든 경우가 `other`다
             return self._other(error, _UNREADABLE)
         host = parsed.host or ""
-        target = _Target(host, host, parsed.port or _DEFAULT_DATABASE_PORT)
+        target = _Target(host, host, _port_or(parsed.port, _DEFAULT_DATABASE_PORT))
         if parsed.get_backend_name() != "postgresql" or not host:
             return target.result(UnreachableReason.OTHER)
 

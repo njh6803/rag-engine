@@ -154,6 +154,21 @@ async def test_포트가_없는_주소는_스킴의_기본_포트로_이름을_�
     assert (http.port, https.port) == (80, 443)
 
 
+async def test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다() -> None:
+    asked: list[int] = []
+
+    def resolve(host: str, port: int) -> Sequence[str]:
+        asked.append(port)
+        raise socket.gaierror(-2, "Name or service not known")
+
+    result = await SocketServiceReach(resolver=resolve).reach_http(
+        "http://embedding.reach.test:0/x"
+    )
+
+    assert asked == [0]
+    assert result.port == 0
+
+
 async def test_이름_하나가_주소_여럿으로_풀리면_차례로_이어_보고_이어진_주소를_쓴다() -> None:
     # 첫 주소는 범위 번호가 틀린 IPv6 글자라 TCP 연결이 바로 실패한다(Windows에서는 연결 거부도 2초
     # 넘게 걸리고, 이름 글자는 DNS까지 묻고 2초 넘게 걸려 시험이 느려지므로 거부를 쓰지 않는다).

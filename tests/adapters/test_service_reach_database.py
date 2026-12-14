@@ -8,6 +8,7 @@
 
 import asyncio
 import logging
+import socket
 from collections.abc import Sequence
 
 import pytest
@@ -115,6 +116,27 @@ async def test_첫_단계에서_푼_주소로_접속한다(database_url: str) ->
     result = await reach.reach_database(_with(database_url, host="db.reach.test"))
 
     assert result == ReachResult(reason=None, host="db.reach.test", port=port)
+
+
+async def test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다() -> None:
+    asked: list[int] = []
+
+    def resolve(host: str, port: int) -> Sequence[str]:
+        asked.append(port)
+        raise socket.gaierror(-2, "Name or service not known")
+
+    result = await SocketServiceReach(resolver=resolve).reach_database(
+        "postgresql://app:pw@db.reach.test:0/rag"
+    )
+
+    assert asked == [0]
+    assert result.port == 0
+    assert (
+        database_connection_arguments(
+            make_url("postgresql://app:pw@db.reach.test:0/rag"), "10.0.0.5"
+        )["port"]
+        == "0"
+    )
 
 
 def test_접속_인자는_푼_주소를_hostaddr로_주고_host는_설정의_이름_그대로_둔다() -> None:

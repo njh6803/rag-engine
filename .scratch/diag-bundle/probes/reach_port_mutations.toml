@@ -147,8 +147,8 @@ expect_output = ["At index 1 diff: 80 != 443"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/service_reach.py"
-old = '''        port = parsed.port or _DEFAULT_PORTS.get(parsed.scheme, 0)'''
-new = '''        port = parsed.port or 80'''
+old = '''        port = _port_or(parsed.port, _DEFAULT_PORTS.get(parsed.scheme, 0))'''
+new = '''        port = _port_or(parsed.port, 80)'''
 
 [[mutation]]
 name = "요청을 보낼 수 없는 주소도 이름을 푼다"
@@ -260,11 +260,11 @@ old = '''    arguments = {
     }
     arguments["host"] = url.host or ""
     arguments["hostaddr"] = address
-    arguments["port"] = str(url.port or _DEFAULT_DATABASE_PORT)'''
+    arguments["port"] = str(_port_or(url.port, _DEFAULT_DATABASE_PORT))'''
 new = '''    arguments = {
         "host": url.host or "",
         "hostaddr": address,
-        "port": str(url.port or _DEFAULT_DATABASE_PORT),
+        "port": str(_port_or(url.port, _DEFAULT_DATABASE_PORT)),
     }
     arguments.update(
         {key: value if isinstance(value, str) else value[-1] for key, value in url.query.items()}
@@ -280,3 +280,36 @@ expect_output = ["reason: <UnreachableReason.OTHER: 'other'> != <UnreachableReas
 file = "src/rag_engine/adapters/service_reach.py"
 old = '''            return target.result(UnreachableReason.REJECTED)'''
 new = '''            return target.result(UnreachableReason.OTHER)'''
+
+[[mutation]]
+name = "HTTP 주소의 포트 0을 기본 포트로 바꾼다"
+tests = ["tests/adapters/test_service_reach.py::test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다"]
+expect = "red"
+expect_output = ["At index 0 diff: 80 != 0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        port = _port_or(parsed.port, _DEFAULT_PORTS.get(parsed.scheme, 0))'''
+new = '''        port = parsed.port or _DEFAULT_PORTS.get(parsed.scheme, 0)'''
+
+[[mutation]]
+name = "데이터베이스 주소의 포트 0을 기본 포트로 바꾼다"
+tests = ["tests/adapters/test_service_reach_database.py::test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다"]
+expect = "red"
+expect_output = ["At index 0 diff: 5432 != 0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        target = _Target(host, host, _port_or(parsed.port, _DEFAULT_DATABASE_PORT))'''
+new = '''        target = _Target(host, host, parsed.port or _DEFAULT_DATABASE_PORT)'''
+
+[[mutation]]
+name = "데이터베이스 접속 인자의 포트 0을 기본 포트로 바꾼다"
+tests = ["tests/adapters/test_service_reach_database.py::test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다"]
+expect = "red"
+expect_output = ["+ 5432"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    arguments["port"] = str(_port_or(url.port, _DEFAULT_DATABASE_PORT))'''
+new = '''    arguments["port"] = str(url.port or _DEFAULT_DATABASE_PORT)'''

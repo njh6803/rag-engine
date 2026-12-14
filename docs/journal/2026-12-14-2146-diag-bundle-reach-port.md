@@ -12,8 +12,8 @@
 
 - 도메인 `domain/service_reach.py`: 닿지 못한 까닭의 갈래 여섯(`UnreachableReason`), 결과 값(`ReachResult`: 갈래, 호스트, 포트, 상태 코드), 한도 상수 5.0초. 포트 `ServiceReach`는 `domain/ports.py`에 두 메서드(`reach_http`, `reach_database`)로 뒀고, 한도는 키워드 인자다.
 - 어댑터 `adapters/service_reach.py`의 `SocketServiceReach`. 한도는 `asyncio.timeout`으로 이름 풀기까지 바깥에서 건다. 이름 풀기는 호출마다 새로 띄운 daemon 스레드에서 돌고, 늦게 끝난 결과는 버린다. 셋째 단계는 푼 주소로 잇는다(HTTP는 호스트를 바꾸고 `Host`와 TLS 서버 이름은 원래 이름, 데이터베이스는 `hostaddr`).
-- 시험: `tests/domain/test_service_reach.py` 6개, `tests/adapters/test_service_reach.py` 32개(로컬 소켓과 가짜 이름 풀기), `tests/adapters/test_service_reach_database.py` 13개(테스트 PostgreSQL). 로컬 서버와 가짜 이름 풀기는 `tests/support/local_services.py`로 뺐다. 개수는 셀프 리뷰를 반영한 뒤의 것이다. 첫 커밋(`fe17df7`)은 5·25·12개로 적었다(도메인 시험은 실제로는 그때도 6개였다).
-- 변이 표 `.scratch/diag-bundle/probes/reach_port_mutations.toml`은 셀프 리뷰를 반영한 뒤 22개이고 모두 기대대로 빨강이었다(첫 커밋 때는 13개).
+- 시험: `tests/domain/test_service_reach.py` 6개, `tests/adapters/test_service_reach.py` 33개(로컬 소켓과 가짜 이름 풀기), `tests/adapters/test_service_reach_database.py` 14개(테스트 PostgreSQL). 로컬 서버와 가짜 이름 풀기는 `tests/support/local_services.py`로 뺐다. 개수는 셀프 리뷰를 반영한 뒤의 것이다. 첫 커밋(`fe17df7`)은 5·25·12개로 적었다(도메인 시험은 실제로는 그때도 6개였다).
+- 변이 표 `.scratch/diag-bundle/probes/reach_port_mutations.toml`은 셀프 리뷰와 PR 직전 리뷰를 반영한 뒤 25개이고 모두 기대대로 빨강이었다(첫 커밋 때는 13개).
 - 셀프 리뷰를 반영하며 어댑터를 고쳐 썼다. 작은 값 묶음 `_Target`, SSL 컨텍스트를 짓는 `tls_context`, 질의 인자를 먼저 넣는 `database_connection_arguments`가 바뀐 곳이다. 프로브 `.scratch/diag-bundle/probes/httpx-resolve/`를 더했다.
 
 ## 발견
@@ -54,14 +54,26 @@
 
 ## 셀프 리뷰 반영
 
-- **고친 것.** 명세 축 1·2·3·4·5·6번과 표준 축 1·3·4·5·6·7·8·9·10번을 고쳤다. SSL 컨텍스트를 이벤트 루프가 아니라 따로 띄운 스레드에서 짓고(`tls_context`. `http`는 인증서를 읽지 않는 빈 컨텍스트), 환경 변수 `SSL_CERT_FILE`·`SSL_CERT_DIR`은 `https`에서 읽는다. 데이터베이스 접속 인자는 질의 인자를 먼저 넣고 `host`, `hostaddr`, `port`를 그 위에 둔다. 값 묶음은 `_Target`이고 주소를 읽는 호출만 `try`로 감싼다. 시험은 `closed`가 요청을 보낸 연결에서만 켜지게 하고 하한을 한도의 절반으로 두었으며, 삼켜지던 `AssertionError`를 기록으로 바꾸고, 기본 포트·프록시·주소 여럿·SSL 환경 변수·SSL 컨텍스트를 짓는 스레드를 보는 시험을 더했다. 변이 표는 13개에서 22개가 됐다.
+- **고친 것.** 명세 축 1·2·3·4·5·6번과 표준 축 1·3·4·5·6·7·8·9·10번을 고쳤다. SSL 컨텍스트를 이벤트 루프가 아니라 따로 띄운 스레드에서 짓고(`tls_context`. `http`는 인증서를 읽지 않는 빈 컨텍스트), 환경 변수 `SSL_CERT_FILE`·`SSL_CERT_DIR`은 `https`에서 읽는다. 데이터베이스 접속 인자는 질의 인자를 먼저 넣고 `host`, `hostaddr`, `port`를 그 위에 둔다. 값 묶음은 `_Target`이고 주소를 읽는 호출만 `try`로 감싼다. 시험은 `closed`가 요청을 보낸 연결에서만 켜지게 하고 하한을 한도의 절반으로 두었으며, 삼켜지던 `AssertionError`를 기록으로 바꾸고, 기본 포트·프록시·주소 여럿·SSL 환경 변수·SSL 컨텍스트를 짓는 스레드를 보는 시험을 더했다. 변이 표는 13개에서 22개가 됐다(PR 직전 리뷰를 반영하며 3개를 더해 25개).
 - **고치며 새로 쓴 사실 문장(원문, PR 직전 리뷰가 겨눌 것).**
-  - "`httpx.AsyncClient`는 만들 때 인증서 묶음을 읽어 SSL 컨텍스트를 동기로 짓는데 이 기계에서 한 번에 0.3~1.1초 걸려, 루프가 그동안 `asyncio.timeout`도 못 돌렸다." (어댑터 독스트링. 근거는 티켓 `## Comments`의 명령으로 5회 평균 1.107초와 0.322초)
-  - "클라이언트에 `trust_env=False`를 주면 프록시만이 아니라 이 환경 변수도 꺼지므로 SSL 컨텍스트를 따로 지어 넘긴다."(티켓 `## Comments`. 근거는 httpx 0.28.1의 `create_ssl_context` 코드를 읽은 것이고, 시험 `test_https의_인증서_묶음은_환경_변수_SSL_CERT_FILE을_읽는다`가 `tls_context`가 그 변수를 읽는 것을 본다. `trust_env=False`로 만든 기본 클라이언트가 그 변수를 읽지 않는 것은 재지 않았다)
-  - "Windows에서는 연결 거부도 한 번에 2.3~2.7초 걸린다."(위 발견. 근거는 세 주소를 쳐 본 손으로 본 값)
-  - "변이로 잡지 못한다. httpx가 취소된 요청의 연결을 스스로 닫아 어느 변이도 닫기를 빼지 못하기 때문이다."(변이 표 머리. 근거는 이 세션이 httpx 코드를 읽은 것이고 변이로 재지 않았다)
+  - `httpx.AsyncClient`가 만들 때 인증서 묶음을 읽어 SSL 컨텍스트를 동기로 짓는데 이 기계에서 한 번에 0.3~1.1초 걸려 루프가 그동안 `asyncio.timeout`도 못 돌렸다는 문장(어댑터 독스트링을 줄여 적었다. 근거는 티켓 `## Comments`의 명령으로 5회 평균 1.107초와 0.322초)
+  - 클라이언트에 `trust_env=False`를 주면 프록시만이 아니라 이 환경 변수도 꺼지므로 SSL 컨텍스트를 따로 지어 넘긴다는 문장(티켓 `## Comments`. 근거는 httpx 0.28.1의 `create_ssl_context` 코드를 읽은 것이고, 시험 `test_https의_인증서_묶음은_환경_변수_SSL_CERT_FILE을_읽는다`가 `tls_context`가 그 변수를 읽는 것을 본다. `trust_env=False`로 만든 기본 클라이언트가 그 변수를 읽지 않는 것은 재지 않았다)
+  - Windows에서는 연결 거부도 한 번에 2.3~2.7초 걸린다는 문장(위 발견. 근거는 세 주소를 쳐 본 손으로 본 값)
+  - 소켓을 닫는지는 변이로 잡지 못하고, 까닭은 httpx가 취소된 요청의 연결을 스스로 닫아 어느 변이도 닫기를 빼지 못하기 때문이라는 문장(변이 표 머리. 근거는 이 세션이 httpx 코드를 읽은 것이고 변이로 재지 않았다)
 - **남긴 것과 이유.** 명세 축 7번(주소 여럿일 때 첫 주소가 멈추면 한도를 다 쓴다)은 티켓 `## Comments`에 한계로 적었다. 표준 축 2번(스레드 도우미 셋이 `server_path.py`와 같다)은 공용으로 뽑으면 이 티켓 밖의 커넥터를 건드려 남겼고 회고 후보다. 표준 축 10번 가운데 한 모듈에 HTTP 구성·데이터베이스 구성·스레드 도우미가 있는 것은 셋 모두 "닿아 본다" 한 이유로 바뀌어 남겼다. 실제 TLS 연결로 200을 받는 시험은 `cryptography`가 선언한 의존성이 아니어서 없다.
 - **다시 돌린 명령.** `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run lint-imports`(2 kept), `uv run python tools/check_type_escapes.py`가 모두 통과했다. 변이는 `PYTHONUTF8=1 RAG_TEST_DATABASE_URL=… uv run python tools/mutate.py .scratch/diag-bundle/probes/reach_port_mutations.toml`로 22개를 돌려 21개가 한 번에 기대대로 빨강이었고, 18번(`http도 인증서 묶음을 읽는다`)은 부하에 따라 먼저 빨개지는 시험이 달라 표지가 어긋나 그 변이의 `tests`를 시험 하나로 좁혔다(17·19번도 같게). 17~19번과 시험 시간 때문에 바꾼 15·16번을 다시 돌려 모두 기대대로 빨강이었다. `uv run python tools/run_checks.py`는 모든 검사(test-db, check-notes, lint-imports, check-ticket, zizmor, check-instructions, check-type-escapes, pyright, pyright-linux, run-hooks, pytest)가 통과했다. pytest는 다른 세션이 기계를 쓰던 때라 1487초 걸렸다. 커밋이 부르는 pre-commit의 결과는 커밋 뒤에 적는다.
+
+## PR 직전 리뷰
+
+기준 `08591a0`, 커밋 둘(`fe17df7`, `13b55cb`), 작업 사본은 깨끗했다. CodeRabbit CLI 0.7.5가 `--base 08591a0`로 끝까지 돌아 `review_completed`를 냈다(좌석은 `Seat: not assigned`, Free 요금제였지만 리뷰는 정상 종료했다). 지적 셋이고 Critical은 없다. 내장 보안 리뷰(`security-review`)는 확신도 8 이상의 취약점이 없다고 했다. 보고의 지적과 판정이다.
+
+1. **Minor. 설정 주소의 질의 값이 httpx의 INFO 로그 줄에 남을 수 있다**(CodeRabbit은 Major로 냈다). 판정: 남긴다. 사실이다. 어댑터는 요청의 사용자 정보만 지우고 경로와 질의는 요청에 필요해서 싣는다. 티켓 `## Comments`가 이미 한계로 적었다. 임베딩 서버, 리랭커, 관리자 주소에 질의 토큰을 두는 설치는 지금 없고 점검 주소는 설정 값이다. 질의에 비밀을 두지 않는다는 전제는 점검을 짓는 뒤 티켓(설정 주소를 읽는 쪽)이 받는다.
+2. **Minor. 포트 0이 기본 포트로 바뀐다.** `parsed.port or default`가 `http://h:0/`의 포트 0을 80으로 읽어 둘째 단계는 80에 잇는데 셋째 단계 요청은 포트 0을 그대로 쓰고 결과의 `port`도 80이 된다(보고가 `httpx.URL('http://h:0/x').port`가 0인 것을 직접 확인했다). 데이터베이스 쪽도 같은 모양(`parsed.port or 5432`)이다. 판정: 고친다. 포트가 없는 때(`None`)만 기본값을 쓰고, 시험과 변이를 더한다.
+3. **Minor. 주소의 질의 인자를 전부 libpq에 넘기므로 SQLAlchemy 전용 인자가 있으면 libpq가 `invalid connection option`으로 실패해 `rejected`로 분류될 수 있다.** 판정: 남긴다. 제품의 서버가 같은 주소의 질의 인자를 그대로 psycopg 접속에 넘기므로(보고도 설정이 실제로 그런 인자를 쓰는지는 확인하지 못했다고 적었다) 점검이 서버와 다른 접속 인자를 쓰지 않는 것이 맞다. 그런 설정이 생기면 서버 접속이 먼저 실패한다.
+
+겨눈 다섯 항목(SSL 컨텍스트 주장, `trust_env=False` 주장, 질의 인자 순서, 늦게 끝난 스레드, `_Target`과 예외 범위)은 모두 이상이 없다고 했고, 보고는 `httpx` 0.28.1과 `psycopg` 3.3.8의 설치된 소스를 읽어 확인했다고 적었다.
+
+- **PR 직전 리뷰를 반영한 고침.** 지적 2(포트 0)를 고쳤다. 어댑터에 `_port_or`(포트가 `None`일 때만 기본값)를 두고 HTTP와 데이터베이스의 포트 읽기 셋(`reach_http`, `reach_database`, `database_connection_arguments`)이 쓴다. 시험은 HTTP와 데이터베이스에 `test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다`를 하나씩 더했고, 변이 셋(23~25번)이 기대대로 빨강이었다. 지적 1과 3은 위 이유로 남겼다. 이 고침 뒤 다시 돌린 명령은 ruff 서식과 린트, pyright, 새 시험과 변이 23~25번이다. 전체 검사 러너는 커밋이 부르는 pre-commit이 돌리고 그 결과는 커밋 뒤에 적는다.
 
 ## 남은 것
 
