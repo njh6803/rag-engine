@@ -92,7 +92,14 @@ CLI가 끝까지 돌아 `review_completed`로 끝났고 지적은 0건이었다(
 - `origin/dev`를 합치니 충돌 둘이 났다. 프로브 폴더 `README.md`의 표에서는 03의 `httpx-resolve` 줄과 이 티켓의 `diag_volume_mutations.toml` 줄이 맞부딪쳤다. 두 줄을 모두 남겼다(예상한 충돌이다).
 - 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄이 다시 충돌했다. dev에는 그 사이 PR 193(6회차), PR 195(7회차), PR 197(8회차)이 차례로 들어와 있었다. 다른 PR의 일지가 그 회차를 이미 가리키고 있어 번호를 다시 매기지 않고, PR 192의 사건을 9회차로 뒤에 붙였다(사건의 시각은 PR 193보다 앞서지만 이 PR이 dev에 더 늦게 들어온다). 앞서 이 일지와 `2026-12-14-1839-diag-bundle-tickets.md`에 6회차라고 적은 문장은 이 결과에 맞게 고쳤다.
 - 같은 줄이 이 PR에서만 두 번째로 충돌했다. 대기열 `queue-round-collision-after-expiry`에 4회차를 더했다.
-- 합치기 커밋의 첫 시도는 pre-commit의 pytest가 2531.67초 끝에 시험 여덟 개 실패(7593개 통과)로 막았다. `tests/server/test_admin_dashboard.py` 셋, `tests/contract/test_read_tools.py` 하나, `test_search_complete.py` 셋, `test_search_min_score.py` 하나이고, 출력에서 사유를 읽은 것은 `httpx.ReadTimeout` 몇 건이다. 여덟 모두의 사유를 읽지는 않았다. 이 변경은 대시보드, 검색, 읽기 도구를 건드리지 않았고 그 시험들은 dev에서 온 코드의 것이다. 이 PC에서 다른 세션이 여럿 돌고 있었다. 열린 대기열 `server-test-readtimeout-under-load`에 6회차로 더했다(이 항목은 chore 배치 조건이 이미 찼다). 같은 커밋을 다시 시도한다.
+- 합치기 커밋의 첫 시도는 pre-commit의 pytest가 2531.67초 끝에 시험 여덟 개 실패(7593개 통과)로 막았다. `tests/server/test_admin_dashboard.py` 셋, `tests/contract/test_read_tools.py` 하나, `test_search_complete.py` 셋, `test_search_min_score.py` 하나이고, 출력에서 사유를 읽은 것은 `httpx.ReadTimeout` 몇 건이다. 여덟 모두의 사유를 읽지는 않았다. 이 변경은 대시보드, 검색, 읽기 도구를 건드리지 않았고 그 시험들은 dev에서 온 코드의 것이다. 이 PC에서 다른 세션이 여럿 돌고 있었다. 열린 대기열 `server-test-readtimeout-under-load`에 6회차로 더했다(이 항목은 chore 배치 조건이 이미 찼다). 같은 커밋을 다시 시도한다. 다시 시도한 커밋은 통과해 `609bd5f`가 되었고, 그 헤드의 CI는 `python`과 `verify`를 포함해 모두 초록이었다. 앞 헤드에서 빨갰던 `test_admin_release.py`의 시험이 PR 198 뒤 초록이 되었다.
+
+## 봇 3회차 (`609bd5f`)
+
+dev를 합친 푸시를 CodeRabbit이 건너뛰어(수동 리뷰 필요 표시) `@coderabbitai review`를 다시 남겼고 한도에 걸리지 않았다. claude-review는 지적이 없었다. CodeRabbit은 Minor 둘을 냈다. 셋째 회차라 Critical과 Major만 반영한다는 규칙으로는 둘 다 남기는 지적인데, 첫째는 내 기록이 틀린 것이라 고쳤다.
+
+- 대기열 항목 `queue-round-collision-after-expiry`의 승인 줄이 다른 항목의 7회차, 8회차, 9회차를 적어, `tools/queue_open_rows.py`가 이 항목을 4회차가 아니라 9회차로 센다는 지적이다. 이 도구로 그 항목을 찾아 보니 정말 9회차로 나왔다. 승인 줄에서 다른 항목의 회차 수를 걷어 4회차로 세게 했다. 이 지적이 없었다면 다섯 번째 전에 chore 계기로 잘못 세어졌을 것이다.
+- `tests/tools/test_deploy_guide.py`: 작업자에 `type: volume`, `source: diag`, `target: /diag`로 쓴 긴 형식의 마운트를 붙이면 정규식이 세지 못해 서버 전용 조건을 어긴 compose가 통과한다는 지적이다. 지적의 설명을 옮긴 것이고 직접 해 보지는 않았다. 셋째 회차라 반영하지 않고 남긴다. 이 변경이 지키는 것은 짧은 형식(`diag:/diag`)이다.
 
 ## 회고
 
