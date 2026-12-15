@@ -145,13 +145,14 @@
 
 ## 회고
 
-`retro` 스킬로 돌았다. 일차 자료는 이 일지(`uv run python tools/sibling_overlap.py --journal`이 찍은 경로)와 이 세션이다. 후보는 다섯이다. 승인 0, 기각 4, 지시문이 시킨 덧붙임 1이고, 넘긴 것은 없다. 만료는 없다(`uv run python tools/queue_open_rows.py`의 "만료할 항목"이 비었다. 워크트리라 `--ref origin/dev`로 한 번 더 돌 거리가 없었다).
+`retro` 스킬로 돌았다. 일차 자료는 이 일지(`uv run python tools/sibling_overlap.py --journal`이 찍은 경로)와 이 세션이다. 후보는 여섯이다. 승인 0, 기각 4, 지시문이 시킨 덧붙임 1, 열린 항목에 사례 더하기 1이고, 넘긴 것은 없다. 만료는 없다(`uv run python tools/queue_open_rows.py`의 "만료할 항목"이 비었다. 워크트리라 `--ref origin/dev`로 한 번 더 돌 거리가 없었다).
 
 1. **기각.** PR 직전 리뷰의 CodeRabbit CLI가 시간당 한도(포함된 리뷰 3회를 모두 씀, `Plan: Free`)로 리뷰를 시작하지 못했다(위 "PR 직전 리뷰"). `docs/constitution/operations.md` 리뷰 파이프라인 2가 CLI가 못 돌 때의 대체(`/security-review`와 `bug-perf-review`)를 이미 정해 두었고, 그 절차가 그 자리에서 처리했다. 같은 일을 다룬 열린 항목(`pre-pr-review-cli-gaps`, `coderabbit-cli-allow-rule-missing`)은 CLI가 권한 분류기에 막힌 일과 주장을 넘기는 길이 없는 일이라 이번 사건(한도)과 다르다. 비용은 대체 리뷰 둘이다.
 2. **기각.** 지시문이 봇에게 "그 번호의 릴리스가 공개됐는지 본다"를 시킨 초안의 문장을 허용 도구(워크플로 89행)와 대 보지 않고 지시문에 옮겼고, 리뷰 셋이 모두 잡았다. 그 대 보기는 `code-review`의 주장 검증 9번(부르는 쪽의 길)과 10번(코드의 동작)이 이미 시키는 것이고 리뷰가 제 몫을 해 잡은 사건이다. 4단계는 리뷰가 잡도록 둔 기준을 어겨 리뷰가 잡은 사건을 회차 셈에서 뺀다. 검사로 옮길 수도 없다(봇의 허용 도구와 지시문의 문장을 잇는 것은 글자로 갈리지 않는다).
 3. **기각.** 워크트리 가드가 `git`을 `$(...)`와 `&&`로 이은 Bash 명령을 거부했다. 이미 있는 가드가 그 자리에서 막았고, 명령을 쪼개 잃은 것이 없다.
 4. **기각.** 내장 `/security-review`가 본 세션에 넘긴 변경 목록과 diff가 비어 있었다(미커밋 변경이 있는데 "Bash completed with no output"). 그 스킬은 이 저장소 밖(사용자 수준)이라 이 저장소에서 고칠 곳이 없고, 이 세션이 변경 전체를 직접 읽어 판정해 잃은 것이 없다.
-5. **지시문의 덧붙임.** PR 197의 마지막 푸시 `9c40e7b`를 CodeRabbit이 무료 OSS 리뷰 한도로 리뷰하지 않은 일을 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 8회차 괄호에 덧붙였다. 같은 PR의 일이라 회차는 더하지 않았다(그 항목은 그대로 8회차다).
+5. **지시문의 덧붙임.** PR 197의 마지막 푸시 `9c40e7b`를 CodeRabbit이 무료 OSS 리뷰 한도로 리뷰하지 않은 일을 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 8회차 괄호에 덧붙였다. 같은 PR의 일이라 회차는 더하지 않았다. 그 항목은 dev에 먼저 들어온 PR 196의 9회차가 이미 있어서, 합칠 때 충돌한 줄을 dev의 줄로 받고 이 덧붙임만 8회차 괄호에 다시 얹었다.
+6. **열린 항목에 사례 더하기.** 이 세션의 커밋을 부른 pre-commit pytest가 부하 때문에 두 번 막혔다. 첫 시도는 3159초 끝에 열네 시험이, 둘째 시도는 1853초 끝에 전혀 다른 아홉 시험이 `ReadTimeout`으로 빨개 커밋이 만들어지지 않았다. 열네 시험이 든 파일을 따로 돌리자 모두 통과했고(`RAG_TEST_DATABASE_URL`을 주고 돌렸다), 그때 PC는 CPU 100%에 남은 메모리 3GB였으며 `C:\project\agent`의 다른 세션이 `pytest -n 8`을 돌렸다. CPU가 한가해지기를 기다린 뒤 같은 커밋을 다시 시도하자 통과했다. 이 변경은 워크플로 한 파일과 문서뿐이라 시험이 읽는 것을 건드리지 않았다. 열린 항목 `server-test-readtimeout-under-load`가 이 종류를 다루고 있어(승인 줄이 6회차까지 있다) 새 항목을 만들지 않고 그 승인 줄에 7회차로 사례를 더했다. 훅을 건너뛰는 `--no-verify`는 쓰지 않았다.
 
 ## 다음
 

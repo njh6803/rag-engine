@@ -118,6 +118,13 @@ class Settings(BaseSettings):
     # 값의 메시지가 입력을 싣지 않게 직접 읽는다.
     pg_tools_prefix: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
+    # 진단 묶음을 두는 폴더(묶음 볼륨이 붙는 자리)와, 서버에서 관리자 페이지 컨테이너에 닿는 주소.
+    # 둘 다 기본값이 없는 선택 설정이라 없어도 서버와 작업자와 `migrate`가 뜬다. 서버는 뜰 때 폴더를
+    # 보지 않는다. 폴더를 보는 일은 진단 묶음 요청이 짓는다(diag-bundle 명세 "설정", "묶음 폴더가
+    # 없거나 쓸 수 없을 때"). 단독 compose는 둘을 서버 서비스에만 준다.
+    diag_dir: Path | None = None
+    admin_page_url: str | None = None
+
     @field_validator("login_idle_minutes")
     @classmethod
     def _require_idle_longer_than_token(cls, idle: int, info: ValidationInfo) -> int:
@@ -171,7 +178,9 @@ class Settings(BaseSettings):
             raise ValueError("모르는 시간대 이름이다. IANA 이름을 적어야 한다") from None
         return name
 
-    @field_validator("default_reranker_url", "default_min_score", mode="before")
+    @field_validator(
+        "default_reranker_url", "default_min_score", "diag_dir", "admin_page_url", mode="before"
+    )
     @classmethod
     def _empty_means_none(cls, value: object) -> object:
         return None if value == "" else value
