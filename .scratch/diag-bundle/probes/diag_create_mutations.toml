@@ -222,8 +222,19 @@ expect_output = ["{'host': 'ss@db'} != {'host': ''}"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
-old = '''    host = reportable_host(reached.host)'''
+old = '''    host = reportable_host(reached.host, url=deps.database_url)'''
 new = '''    host = reached.host'''
+
+[[mutation]]
+name = "주소에 골뱅이가 둘 이상이어도 호스트를 글자만 보고 싣는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["{'host': 'ss'} != {'host': ''}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    if location.count("@") > 1:'''
+new = '''    if location.count("@") > 9:'''
 
 [[mutation]]
 name = "임시 파일을 열기 전에 끊겼는지 보지 않는다"

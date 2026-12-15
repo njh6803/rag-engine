@@ -146,20 +146,45 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
     ["postgres", "db.example.com", "10.0.0.5", "::1", "fe80::1%eth0", "db_1", "데이터베이스"],
 )
 def test_호스트_이름과_주소로_읽히는_글은_그대로_싣는다(host: str) -> None:
-    assert reportable_host(host) == host
+    assert reportable_host(host, url=f"postgresql://rag:pw@{host}/rag") == host
 
 
 @pytest.mark.parametrize(
     "host", ["ss@db", "user:pw@db", "db/rag", "db?x=1", "db#frag", "a b", "db\n", " "]
 )
 def test_사용자_이름이나_비밀번호가_섞였을_수_있는_호스트는_빈_글자로_닫는다(host: str) -> None:
-    assert reportable_host(host) == ""
+    assert reportable_host(host, url="postgresql://rag:pw@db/rag") == ""
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://rag:pa@ss/x@db/rag",
+        "postgresql://rag:pa@ss@db/rag",
+        "postgresql://rag:p@a@s@db/rag",
+    ],
+)
+def test_주소에_인코딩하지_않은_골뱅이가_둘_이상이면_호스트가_멀쩡해도_비운다(url: str) -> None:
+    assert reportable_host("ss", url=url) == ""
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://rag:pa%40ss@db/rag",
+        "postgresql://rag:pw@db/rag?options=-c%20x@y",
+        "postgresql://rag:pw@db/rag#a@b",
+        "postgresql://db/rag",
+    ],
+)
+def test_골뱅이가_하나이거나_인코딩했거나_질의에만_있으면_호스트를_싣는다(url: str) -> None:
+    assert reportable_host("db", url=url) == "db"
 
 
 def test_호스트가_비면_문장에서_주소_괄호를_뺀다() -> None:
     sentence = cause_sentence(
         ResultCode.DATABASE_UNREACHABLE,
-        host=reportable_host("ss@db"),
+        host=reportable_host("ss@db", url="postgresql://rag:pa@ss@db/rag"),
         port=5432,
         reason=UnreachableReason.NAME_NOT_FOUND,
     )

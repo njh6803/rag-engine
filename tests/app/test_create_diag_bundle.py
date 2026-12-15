@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import dataclasses
 import json
 import threading
 import time
@@ -570,3 +571,22 @@ async def test_주소를_읽는_쪽이_비밀번호_뒷부분을_호스트로_�
     check = _checks(_document(folder))[0]
     assert check["details"] == {"host": "", "port": 5432, "stage": "name_not_found"}
     assert "ss@db" not in next(iter(folder.files.values())).decode()
+
+
+async def test_비밀번호_안의_슬래시가_뒷부분을_멀쩡한_호스트로_만들어도_묶음에_싣지_않는다() -> (
+    None
+):
+    # `rag:pa@ss/x@db`는 주소를 읽는 쪽이 호스트 `ss`로 읽는다. 글자만 보는 거르기로는 못 거른다.
+    async def leaked() -> ReachResult:
+        return ReachResult(reason=UnreachableReason.NAME_NOT_FOUND, host="ss", port=5432)
+
+    folder = FakeFolder()
+    deps = dataclasses.replace(
+        _deps(FakeReach(leaked), folder), database_url="postgresql+psycopg://rag:pa@ss/x@db/rag"
+    )
+
+    created = await create_diag_bundle(deps, DiagBundleVia.COMMAND)
+
+    check = _checks(_document(folder))[0]
+    assert check["details"] == {"host": "", "port": 5432, "stage": "name_not_found"}
+    assert "(ss:" not in created.checks[0].message

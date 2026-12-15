@@ -84,3 +84,32 @@ PR 직전 리뷰에서 고친 것:
 - 오탐으로 판정한 것: CodeRabbit의 "취소를 무시하는 점검을 `Runner`가 닫을 때 기다려 멈춘다"는 지적. 닿아 보는 이름 풀기는 daemon 스레드에서 돌고 에이전트가 20초짜리 이름 풀기에 0.7초에 SIGINT를 줘 0.77초에 끝나는 것을 쟀다.
 
 PR 직전 리뷰를 반영한 뒤 다시 돌린 것: 변이 열여덟 전체(모두 기대한 이유로 빨강, `--check` 통과), `ruff check`, `ruff format`, `pyright`(0 errors), `lint-imports`(계약 둘 유지), `tools/run_checks.py` 전체(모든 검사 통과, pytest 1039초).
+
+## PR 열기와 보안 검토
+
+- 브랜치를 푸시하고 PR 201(`https://github.com/njh6803/rag-engine/pull/201`, base dev)을 열었다. 푸시 직전 `tools/sibling_overlap.py`는 번호 겹침 없음이었다. 형제 워크트리 `01-constitution-contract-version-exception`(헌법 3.0.0)과 `glossary-release-number-names`가 `docs/constitution/README.md`와 `GLOSSARY.md`를 함께 고쳐, 병합 순서에 따라 글자 충돌이 날 수 있다.
+- 푸시 뒤 보안 검토 플러그인이 `reportable_host`의 글자 모음 거르기(`[\w.:%-]+`)를 짚었다(Medium, 민감 정보 노출). 글자만 보면 `rag:pa@ss/x@db`처럼 `/`가 비밀번호 안에 있어 뒷부분이 `ss`라는 멀쩡한 호스트로 읽히는 꼴을 거르지 못한다는 지적이다. 맞다. 앞의 고침은 `@`가 호스트에 든 사례만 닫았고 같은 종류의 다른 사례를 닫지 못했다.
+- 고친 것: `reportable_host(host, *, url)`로 바꿔, 질의와 조각(`?`, `#`) 앞의 주소에 인코딩하지 않은 `@`가 둘 이상이면 호스트를 비운다(인코딩한 `%40`은 세지 않는다). 글자 거르기는 그대로 두었다. 시험은 도메인(`@`가 둘 이상인 주소 셋은 비우고, 하나이거나 `%40`이거나 질의와 조각에만 있는 주소 넷은 싣는다)과 유스케이스(`/`가 낀 주소)에 더했고, 변이 하나를 표에 더해(`@` 개수 확인을 약하게 한다) 기대한 이유로 빨개지는 것을 보았다(변이는 이제 열아홉). 마지막 전체 검사는 푸시 앞에 돈다.
+- 남은 틈: `@`가 하나뿐인데 비밀번호의 일부가 호스트로 읽히는 주소(`rag:pa@ss/db`처럼 사용자가 호스트를 빠뜨린 주소)는 호스트 `ss`와 구분되지 않는다. 주소만으로는 정할 수 없어 받아들인다.
+
+## 회고
+
+낸 후보 넷, 판정은 승인 1, 기각 3, 넘김 0이다.
+
+- 변이 표의 표지를 시험 이름으로 적어 도구가 거절한 것(대기열 `mutate-marker-discovery` 계열): 기각. 도구가 그 자리에서 막았다(4단계의 이미 있는 검사가 막은 것).
+- 보안 검토가 낸 `reportable_host`의 사례 하나만 닫은 고침: 기각. 리뷰가 잡도록 둔 기준(`code-review` 6단계 1의 "반례만 덧붙이지 말고 일반 조항으로")을 어겨 리뷰가 잡았다. 리뷰가 제 몫을 한 것이라 회차에서 뺀다. 이 기준은 문서 목록이 아니라 코드의 거르기에도 같은 꼴로 닿는다는 점은 일지에만 적는다.
+- Bash가 40줄 넘는 heredoc과 `cat >>` 꼴을 거부한 것: 기각. 앱의 워크트리 가드가 막은 것이고 Write 도구로 돌아가 해결했다.
+- 편집 직후 편집기가 붙이는 pyright 진단이 낡아 `Unknown` 오류를 열 개씩 낸 것: 승인. 사건은 이 세션 내내(새 모듈을 만든 뒤 그 모듈을 쓰는 파일마다) 반복되어 실제 `uv run pyright`가 0 errors인 것을 매번 따로 확인하느라 시간을 썼다. 층은 지침이다(소음은 막지도 알리지도 못해 검사로 옮길 수 없다). 더하는 것이라 대기열 `stale-editor-pyright-diagnostics`에 1회차로 두었다. 되돌림은 PR 하나다.
+
+만료한 항목 넷: `coderabbit-file-limit-request-wasted`, `pre-pr-review-brief-omits-pushed-claims`, `run-server-in-async-fixture`, `worktree-venv-half-installed-pywin32`(승인 줄의 가장 늦은 날짜가 모두 2026-12-01이라 14일을 넘겼다. `--ref origin/dev`로 다시 돌린 출력에도 같은 넷이 올랐다).
+
+## 다음
+
+diag-bundle의 다음 티켓: 05가 병합되면 `ready-for-agent`이고 막는 것이 없는 티켓이 둘이다.
+
+- 06 `.scratch/diag-bundle/issues/06-migration-check-and-database-read-limit.md`(Blocked by 05). 마이그레이션 점검과 데이터베이스 읽기의 한도다. 07~10은 06을 기다린다.
+- 12 `.scratch/diag-bundle/issues/12-diagnostic-bundle-routes.md`(Blocked by 02와 05). 진단 묶음의 관리 API 경로 넷이고, 이 티켓이 서버 경로에서 `create_diag_bundle`을 불러 쓴다. 두 티켓이 모두 `src/rag_engine/app/create_diag_bundle.py`를 건드릴 수 있으니, 나란히 열기 전에 두 티켓이 고칠 파일이 겹치는지 먼저 본다.
+
+이 티켓이 12번으로 넘긴 것: 쓰기가 실패해 `DiagFolderError`가 올라올 때 점검별 로그와 `diag_partial_cleanup_failed`가 남지 않는 것(티켓 05 Comments 6번). 서버 경로를 지을 때 예외에 결과를 실을지 함께 본다.
+
+이 PR에서 병합 전에 한 일의 상태는 PR 201의 코멘트와 아래 병합 절에서 이어진다.

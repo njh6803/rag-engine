@@ -95,11 +95,17 @@ class CheckResult:
     details: Mapping[str, JsonValue]
 
 
-def reportable_host(host: str) -> str:
+def reportable_host(host: str, *, url: str) -> str:
     """묶음과 문장에 실어도 되는 호스트. 호스트 이름과 주소에 쓰는 글자(글자와 숫자, `.`, `-`, `:`,
     `%`, `_`)만 있으면 그대로 내고, 아니면 빈 글자다. 인코딩하지 않은 `@`가 든 비밀번호
     (`rag:pa@ss@db`)는 주소를 읽는 쪽이 비밀번호의 뒷부분(`ss@db`)을 호스트로 내므로, 사용자 이름과
-    비밀번호가 호스트 자리에 새지 않게 닫는다(원칙 V)."""
+    비밀번호가 호스트 자리에 새지 않게 닫는다(원칙 V). 글자만 보면 `rag:pa@ss/x@db`처럼 `/`가
+    비밀번호 안에 있어 뒷부분이 `ss`라는 멀쩡한 호스트로 읽히는 꼴을 거르지 못한다. 그래서 질의와
+    조각(`?`, `#`) 앞의 주소에 `@`가 둘 이상이면 호스트를 읽을 수 없다고 보고 비운다. 인코딩한
+    `%40`은 `@`로 세지 않는다."""
+    location = url.split("?", 1)[0].split("#", 1)[0]
+    if location.count("@") > 1:
+        return ""
     return host if _HOST_PATTERN.fullmatch(host) else ""
 
 

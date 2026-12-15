@@ -1,6 +1,6 @@
 # pre-pr-review-brief-omits-pushed-claims: 셀프 리뷰를 반영하며 새로 쓴 사실 문장을 PR 직전 `bug-perf-review`의 호출문에 나열하지 않아 그 문장들이 문장별로 재어지지 않았다
 
-**상태:** 열림
+**상태:** 만료 2026-12-16
 **어디로:** `.claude/agents/bug-perf-review.md`(호출문에 "밀 주장" 절이 없으면 보고 첫 줄에 "밀 주장 없음"을 적고 멈추게 해, 빠뜨림이 보고에서 드러나게 한다). 이어서 `.claude/skills/code-review/SKILL.md` 6단계 1이 이미 시키는 일이라 문장은 더하지 않는다. 같은 길의 CLI 쪽 빈틈은 `pre-pr-review-cli-gaps`
 **승인:** 자체 승인 2026-12-01, 1회차(이미 있는 지침을 어긴 사건이라 회차를 센다. 더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-01-1226-admin-operator-account-schema.md
 

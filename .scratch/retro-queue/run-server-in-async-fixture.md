@@ -1,6 +1,6 @@
 # run-server-in-async-fixture: `run_server`를 비동기 픽스처나 시험에서 바로 부르면 "Runner.run() cannot be called from a running event loop"로 실패한다
 
-**상태:** 열림
+**상태:** 만료 2026-12-16
 **어디로:** `tests/conftest.py`(`run_server` 독스트링에 "이벤트 루프가 도는 곳에서는 `await asyncio.to_thread(run_server, …)`로 부른다" 한 줄. 더하는 문장이라 다섯 번째에 반영한다. 더 나은 길은 `run_server`가 토큰 발급을 `run_in_selector_loop` 대신 스레드로 돌게 하는 고침이다)
 **승인:** 자체 승인 2026-12-01, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-01-2344-admin-sync-cancel-and-progress.md, ADR 불필요
 
