@@ -44,6 +44,12 @@ from rag_engine.domain.connectors import (
     FolderTarget,
     SourceReader,
 )
+from rag_engine.domain.diag_bundles import (
+    DiagBundleEntry,
+    DiagBundleName,
+    DiagBundleVia,
+    DiagBundleWritten,
+)
 from rag_engine.domain.entities import (
     Block,
     CandidateScan,
@@ -1481,6 +1487,52 @@ class ServiceReach(Protocol):
     ) -> ReachResult:
         """설정의 데이터베이스 주소로 접속해 `SELECT 1`을 돌린다. TCP 연결 뒤의 접속이나 질의가
         실패하면 `rejected`다."""
+        ...
+
+
+class DiagBundleFolder(Protocol):
+    """진단 묶음 폴더(`RAG_DIAG_DIR`)의 포트(diag-bundle 명세 "층과 의존성", "묶음 폴더와 묶음의
+    생애"). 이름이 묶음의 꼴에 맞는 보통 파일만 다루고, 다른 이름의 파일과 하위 폴더와 링크는
+    건드리지 않는다. 모든 메서드는 부르는 동안 스레드가 막히므로 이벤트 루프 밖의 스레드에서 부른다.
+    운영체제의 오류는 `DiagFolderError`로 바꿔 올리고 메시지에 경로를 싣지 않는다."""
+
+    def check_writable(self) -> None:
+        """폴더를 쓸 수 있는지 본다. 설정이 없거나 경로가 없거나 폴더가 아니거나 쓸 수 없으면
+        `DiagFolderUnavailableError`다."""
+        ...
+
+    def scan(self) -> list[DiagBundleEntry]:
+        """묶음을 이름 차례의 반대(최근 것부터)로 낸다. 묶음을 열지 않고 시각과 만든 길은 이름에서,
+        크기는 파일에서 읽는다. 훑는 도중에 사라진 파일은 뺀다. 훑지 못하면 `DiagFolderError`다."""
+        ...
+
+    def write(
+        self, created_at: datetime, via: DiagBundleVia, render: Callable[[datetime], bytes]
+    ) -> DiagBundleWritten:
+        """묶음 하나를 쓴다. 임시 이름을 새로 만들기만 하는 방식으로 열고, `render`가 지은 내용을
+        쓰고, 디스크에 내려쓴 뒤, 이미 있는 파일을 덮어쓰지 않는 방식으로 최종 이름으로 바꾼다. 최종
+        이름이나 임시 이름이 이미 있으면 시각을 1초씩 늦춰 다시 한다. `render`는 실제로 쓸 이름의
+        시각(UTC)을 받아 파일의 내용을 낸다(`created_at`이 이름의 시각과 같아야 해서다). 이름이
+        겹쳐 시각을 늦추면 `render`는 늦춘 시각으로 다시 불리므로 부르는 쪽이 한 번만 불린다고 믿지
+        않아야 한다. 이름을
+        바꾼 뒤 이름 차례로 앞의 묶음부터 지워 `KEPT_BUNDLE_COUNT`개를 남기되 방금 쓴 묶음은 지우지
+        않는다. 쓰지 못하면 `DiagFolderError`이고 임시 파일을 지우며 아무것도 지우지 않는다. 낡은
+        묶음을 지우지 못한 것은 오류가 아니라 결과에 담는다."""
+        ...
+
+    def read(self, name: DiagBundleName) -> bytes:
+        """묶음 하나를 끝까지 읽는다. 없으면 `DiagBundleNotFoundError`다."""
+        ...
+
+    def delete(self, name: DiagBundleName) -> None:
+        """묶음 하나를 지운다. 없으면 `DiagBundleNotFoundError`다(지우기가 겹치면 뒤에 온 쪽이
+        그렇게 끝난다). 지우지 못하면 `DiagFolderError`다."""
+        ...
+
+    def remove_stale_partials(self) -> tuple[str, ...]:
+        """묶음 이름 뒤에 `.partial`이 붙은 보통 파일 가운데 고쳐진 지 `STALE_PARTIAL_SECONDS`가
+        넘은 것을 치우고 치운 이름을 낸다. 앞이 묶음 이름의 꼴이 아닌 `.partial`은 건드리지
+        않는다. 폴더를 훑지 못하면 `DiagFolderError`다."""
         ...
 
 

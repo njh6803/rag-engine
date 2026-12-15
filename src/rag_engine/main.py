@@ -5,7 +5,8 @@
 서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만들며
 `rag-engine backup restore` 가 백업 파일로 데이터베이스와 원본 문서를 되돌리고
 `rag-engine backup list` 가 백업 폴더의 백업을 찍고 `rag-engine backup delete` 가 백업 하나를
-지운다."""
+지우며 `rag-engine diag list` 가 묶음 폴더의 진단 묶음을 찍고 `rag-engine diag delete` 가 진단 묶음
+하나를 지운다."""
 
 import argparse
 import asyncio
@@ -28,6 +29,7 @@ from rag_engine.adapters.backup_manage_command import (
     list_backups_command,
     refuse_bad_name,
 )
+from rag_engine.adapters.diag_manage_command import delete_diag_command, list_diag_command
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
     OperatorSchemaNotReady,
@@ -149,7 +151,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         "delete", help="다 된 백업이나 실패 기록을 이름으로 지운다(만드는 중인 백업은 거절한다)"
     )
     backup_delete.add_argument("name", help="`backup list`가 찍은 백업의 이름")
+    diag = commands.add_parser("diag", help="진단 묶음을 다룬다")
+    diag_commands = diag.add_subparsers(dest="diag_command", required=True)
+    diag_commands.add_parser(
+        "list", help="묶음 볼륨의 진단 묶음을 최근 것부터 줄마다 이름과 바이트 수로 찍는다"
+    )
+    diag_delete = diag_commands.add_parser("delete", help="진단 묶음 하나를 이름으로 지운다")
+    diag_delete.add_argument("name", help="`diag list`가 찍은 진단 묶음의 이름")
     args = parser.parse_args(argv)
+    if args.command == "diag":
+        if args.diag_command == "delete":
+            diag_name: str = args.name
+            _exit_unless_ok(
+                _with_settings(lambda settings: delete_diag_command(settings, diag_name))
+            )
+        else:
+            _exit_unless_ok(_with_settings(list_diag_command))
+        return
     if args.command == "backup":
         if args.backup_command == "list":
             _exit_unless_ok(_backup_list())
