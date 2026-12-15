@@ -47,8 +47,9 @@ def note(text: str) -> None:
     print(text, file=sys.stderr, flush=True)
 
 
-def _writable_folder(settings: Settings) -> LocalDiagBundleFolder | None:
-    """묶음 폴더를 쓸 수 있으면 어댑터를 내고, 아니면 까닭을 알리고 `None`을 낸다."""
+def writable_folder(settings: Settings) -> LocalDiagBundleFolder | None:
+    """묶음 폴더를 쓸 수 있으면 어댑터를 내고, 아니면 까닭을 알리고 `None`을 낸다. 진단 명령 셋이
+    함께 쓴다."""
     folder = LocalDiagBundleFolder(settings.diag_dir)
     try:
         folder.check_writable()
@@ -61,7 +62,7 @@ def _writable_folder(settings: Settings) -> LocalDiagBundleFolder | None:
 def list_diag_command(settings: Settings) -> int:
     """`diag list`를 돌려 종료 코드를 낸다."""
     configure_logging(settings.log_format, stream="stderr")
-    folder = _writable_folder(settings)
+    folder = writable_folder(settings)
     if folder is None:
         return EXIT_FAILED
     try:
@@ -81,7 +82,7 @@ def delete_diag_command(settings: Settings, name: str) -> int:
         note(_NOT_A_NAME)
         return EXIT_FAILED
     configure_logging(settings.log_format, stream="stderr")
-    folder = _writable_folder(settings)
+    folder = writable_folder(settings)
     if folder is None:
         return EXIT_FAILED
     try:

@@ -1,0 +1,154 @@
+"""진단 묶음 점검의 이름과 상태와 결과 코드, 원인 문장의 표(diag-bundle 명세 "점검과 결과 코드",
+"원인 문장").
+
+표는 이 모듈 한 자리에 둔다. 점검을 짓는 티켓이 자기 점검의 줄을 채운다. 지금은 모든 점검에 드는
+줄(`ok`, 생성 전체의 한도가 찼을 때의 `timed_out`, `internal_error`)과 데이터베이스 연결의 줄
+(`database_unreachable`)이 있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌 목록이다. 같은 뜻의
+오류 코드가 이미 있으면 글자만 같게 쓴다.
+
+원인 문장은 서버가 짓고 화면은 받은 문장을 그대로 보인다. 문장에 넣는 값은 호스트와 포트, 갈래의
+말, 한도의 초뿐이다. 폴더 경로, 접속 주소의 다른 부분, 예외의 글은 넣지 않는다(원칙 V).
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Final, assert_never
+
+from rag_engine.domain.diag_bundles import DiagBundleVia
+from rag_engine.domain.entities import JsonValue
+from rag_engine.domain.service_reach import UnreachableReason
+
+# 생성 전체의 한도(초). 화면은 서버가 20초 안에 끝내고, 명령은 300초까지 기다린다(명세 "점검의
+# 한도").
+SCREEN_TOTAL_LIMIT_SECONDS: Final = 20.0
+COMMAND_TOTAL_LIMIT_SECONDS: Final = 300.0
+
+
+def total_limit_seconds(via: DiagBundleVia) -> float:
+    """만든 길마다 정해 둔 생성 전체의 한도(초)."""
+    if via is DiagBundleVia.SCREEN:
+        return SCREEN_TOTAL_LIMIT_SECONDS
+    return COMMAND_TOTAL_LIMIT_SECONDS
+
+
+class CheckName(StrEnum):
+    """점검의 이름. 묶음의 `name` 값이다. 점검을 짓는 티켓이 자기 이름을 더한다."""
+
+    DATABASE = "database"
+
+
+class CheckStatus(StrEnum):
+    """점검 하나의 상태. 묶음의 `status` 값이다."""
+
+    OK = "ok"
+    PROBLEM = "problem"
+    UNCHECKED = "unchecked"
+    UNUSED = "unused"
+
+
+class ResultCode(StrEnum):
+    """결과 코드의 닫힌 목록. 묶음의 `code` 값이다. 점검을 짓는 티켓이 자기 코드를 더하고 같은
+    자리에서 `cause_sentence`에 문장을 채운다."""
+
+    OK = "ok"
+    TIMED_OUT = "timed_out"
+    INTERNAL_ERROR = "internal_error"
+    DATABASE_UNREACHABLE = "database_unreachable"
+
+
+# 터미널과 화면이 점검의 상태를 부르는 말.
+STATUS_WORDS: Final = {
+    CheckStatus.OK: "정상",
+    CheckStatus.PROBLEM: "문제",
+    CheckStatus.UNCHECKED: "확인 못 함",
+    CheckStatus.UNUSED: "쓰지 않음",
+}
+
+# 점검의 화면 이름. 터미널의 줄(`[문제] 데이터베이스 연결: …`)이 쓴다.
+CHECK_SCREEN_NAMES: Final = {
+    CheckName.DATABASE: "데이터베이스 연결",
+}
+
+# 닿지 못한 갈래를 사람이 읽게 부르는 말(명세 "원인 문장"). `bad_status`는 HTTP 점검만 내므로
+# 여기서는 다른 서비스를 짓는 티켓의 문장이 따로 다룬다. 데이터베이스에는 없는 갈래라 "그 밖의
+# 오류"로 둔다.
+_REASON_WORDS: Final = {
+    UnreachableReason.NAME_NOT_FOUND: "이름을 찾지 못함",
+    UnreachableReason.REFUSED: "연결 거부",
+    UnreachableReason.TIMEOUT: "시간 초과",
+    UnreachableReason.OTHER: "그 밖의 오류",
+}
+_OTHER_WORD: Final = _REASON_WORDS[UnreachableReason.OTHER]
+
+
+@dataclass(frozen=True, slots=True)
+class CheckResult:
+    """점검 하나의 결과. `message`는 원인 문장이고 `details`는 그 점검이 본 사실이다."""
+
+    name: CheckName
+    status: CheckStatus
+    code: ResultCode
+    message: str
+    details: Mapping[str, JsonValue]
+
+
+def _address(host: str, port: int) -> str:
+    """문장에 넣는 `(호스트:포트)`. 호스트를 읽지 못했으면 괄호째 뺀다."""
+    return f"({host}:{port})" if host else ""
+
+
+def _timed_out_sentence(via: DiagBundleVia) -> str:
+    if via is DiagBundleVia.SCREEN:
+        seconds = int(SCREEN_TOTAL_LIMIT_SECONDS)
+        return (
+            f"정해 둔 시간({seconds}초) 안에 끝나지 않아 확인하지 못했습니다."
+            " 서버에서 명령으로 생성하면 더 오래 기다립니다."
+        )
+    seconds = int(COMMAND_TOTAL_LIMIT_SECONDS)
+    return f"정해 둔 시간({seconds}초) 안에 끝나지 않아 확인하지 못했습니다."
+
+
+def _database_sentence(host: str, port: int, reason: UnreachableReason) -> str:
+    where = _address(host, port)
+    if reason is UnreachableReason.REJECTED:
+        return (
+            f"데이터베이스{where}가 접속을 받지 않았습니다(접속 거절)."
+            " 비밀번호가 다르거나 데이터베이스가 아직 뜨는 중일 수 있습니다."
+            " `docker compose logs --tail 200 postgres`를 보세요."
+        )
+    word = _REASON_WORDS.get(reason, _OTHER_WORD)
+    return (
+        f"데이터베이스{where}에 연결하지 못했습니다({word})."
+        " `docker compose ps`로 postgres 컨테이너가 떠 있는지 보세요."
+    )
+
+
+def cause_sentence(
+    code: ResultCode,
+    *,
+    via: DiagBundleVia | None = None,
+    host: str = "",
+    port: int = 0,
+    reason: UnreachableReason | None = None,
+) -> str:
+    """결과 코드와 그 코드가 기대는 사실로 원인 문장을 짓는다. `timed_out`은 만든 길(`via`)이,
+    `database_unreachable`은 닿아 본 호스트와 포트와 갈래(`reason`)가 있어야 한다. 없으면
+    `ValueError`다(부르는 쪽의 잘못이다)."""
+    if code is ResultCode.OK:
+        return "정상입니다."
+    if code is ResultCode.INTERNAL_ERROR:
+        return (
+            "점검하다 예상하지 못한 오류가 나 확인하지 못했습니다."
+            " `docker compose logs --tail 200 server`를 보세요."
+        )
+    if code is ResultCode.TIMED_OUT:
+        if via is None:
+            raise ValueError("timed_out의 문장은 만든 길이 있어야 짓는다")
+        return _timed_out_sentence(via)
+    if code is ResultCode.DATABASE_UNREACHABLE:
+        if reason is None:
+            raise ValueError("database_unreachable의 문장은 닿지 못한 갈래가 있어야 짓는다")
+        return _database_sentence(host, port, reason)
+    # 결과 코드를 더하고 문장을 빠뜨리면 여기서 타입 검사가 걸린다.
+    assert_never(code)

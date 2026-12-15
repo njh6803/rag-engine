@@ -1,0 +1,227 @@
+# diag-bundle 05(diag create 명령, 데이터베이스 연결 점검, 묶음을 짓는 유스케이스)가 더한 시험이 정말
+# 그 동작을 재는지 코드를 깨뜨려 빨강을 본다. 이 티켓의 시험은 구현을 짓기 전에 먼저 썼지만 그때의
+# 빨강은 모듈이 없어서였다. 그래서 생성 전체의 한도가 점검을 끊는지, 한도가 지난 호출을 취소하는지,
+# 낡은 임시 파일을 시작할 때 치우는지, 예상하지 못한 오류를 `internal_error`로 바꾸는지, 한글을 그대로
+# 쓰는지, 주소의 비밀이 묶음에 새지 않는지, 명령의 종료 코드와 출력 몫이 맞는지를 일부러 깨뜨려 그
+# 규칙을 보는 시험이 따로 있는지 잰다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/diag-bundle/probes/diag_create_mutations.toml
+#
+# 쓰는 중에 끊는 갈래(`asyncio.to_thread`가 도는 동안의 취소)는 유스케이스가 끊겼다고 알리고(`abandoned`)
+# 폴더 어댑터가 최종 이름을 걸기 전에 그만두는 것으로 막는다. 마지막 세 변이가 그 알림과 어댑터의 두 확인을
+# 겨눈다. 실제 `asyncio.Runner`가 닫을 때 기본 스레드 풀의 일을 기다리는지는 변이로 잡지 않았고 두 리뷰
+# 축이 SIGINT를 줘 손으로 쟀다(일지 "셀프 리뷰").
+
+[[mutation]]
+name = "생성 전체의 한도를 걸지 않는다(백 배로 늘린다)"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["<built-in function monotonic>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        await asyncio.wait(tasks, timeout=total_limit)'''
+new = '''        await asyncio.wait(tasks, timeout=total_limit * 100)'''
+
+[[mutation]]
+name = "한도가 지난 호출을 취소하지 않는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["TimeoutError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''            if not task.done():
+                task.cancel()'''
+new = '''            if not task.done():
+                pass'''
+
+[[mutation]]
+name = "끊겼을 때 돌던 점검을 취소하지 않는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["TimeoutError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    try:
+        await asyncio.wait(tasks, timeout=total_limit)
+    finally:'''
+new = '''    try:
+        await asyncio.wait(tasks, timeout=total_limit)
+    except ZeroDivisionError:
+        raise
+    else:'''
+
+[[mutation]]
+name = "시작할 때 낡은 임시 파일을 치우지 않는다"
+tests = ["tests/app/test_create_diag_bundle.py", "tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["Right contains one more item: 'write'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    removed, cleanup_failed = await _remove_stale_partials(deps.folder)'''
+new = '''    removed, cleanup_failed = (), False'''
+
+[[mutation]]
+name = "예상하지 못한 오류를 점검의 결과로 바꾸지 않고 그대로 올린다"
+tests = ["tests/app/test_create_diag_bundle.py", "tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["RuntimeError: 접속 실패"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    except Exception as error:
+        result = CheckResult('''
+new = '''    except ZeroDivisionError as error:
+        result = CheckResult('''
+
+[[mutation]]
+name = "한글을 u 꼴로 바꾼다"
+tests = ["tests/app/test_create_diag_bundle.py", "tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ['\\ud615\\uc2dd']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''json.dumps(document, ensure_ascii=False, indent=2)'''
+new = '''json.dumps(document, ensure_ascii=True, indent=2)'''
+
+[[mutation]]
+name = "닿지 못한 갈래를 묶음에 적지 않는다"
+tests = ["tests/app/test_create_diag_bundle.py", "tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["{'stage': None} != {'stage': 'name_not_found'}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        "stage": None if reached.reason is None else reached.reason.value,'''
+new = '''        "stage": None,'''
+
+[[mutation]]
+name = "묶음에 주소 전체를 싣는다"
+tests = ["tests/app/test_create_diag_bundle.py", "tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["'host': 'postgresql+psycopg://rag:SECRET-PASSWORD@postgres:5432/ragdb'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        "host": reached.host,'''
+new = '''        "host": deps.database_url,'''
+
+[[mutation]]
+name = "묶음 안의 시각을 이름의 시각과 다르게 적는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["'2026-12-16T05:00:00Z' == '2026-12-16T05:00:02Z'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        return render_bundle(moment, via, checks, deps.release)'''
+new = '''        return render_bundle(deps.clock(), via, checks, deps.release)'''
+
+[[mutation]]
+name = "쓰지 못해도 0으로 끝낸다"
+tests = ["tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["AssertionError: assert (0, '') == (1, '')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_create_command.py"
+old = '''        note(WRITE_FAILED)
+        return EXIT_FAILED'''
+new = '''        note(WRITE_FAILED)
+        return EXIT_OK'''
+
+[[mutation]]
+name = "시작 문구를 찍지 않는다"
+tests = ["tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ['''있습니다.' in '{"time"''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_create_command.py"
+old = '''    note(START_TEXT)
+    deps ='''
+new = '''    deps ='''
+
+[[mutation]]
+name = "점검의 상태가 문제여도 1로 끝낸다"
+tests = ["tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["AssertionError: 종료 코드가 1이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_create_command.py"
+old = '''    print(created.written.name.text, flush=True)
+    return EXIT_OK'''
+new = '''    print(created.written.name.text, flush=True)
+    if any(check.status.value == "problem" for check in created.checks):
+        return EXIT_FAILED
+    return EXIT_OK'''
+
+[[mutation]]
+name = "로그를 남기지 않는다"
+tests = ["tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["AssertionError: assert [] == [('database', 'RuntimeError')]"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_create_command.py"
+old = '''    log_created(
+        _LOGGER,
+        created,
+        via=DiagBundleVia.COMMAND,
+        duration_ms=(time.monotonic() - started) * 1000,
+    )'''
+new = '''    '''
+
+[[mutation]]
+name = "끊긴 것을 0으로 끝낸다"
+tests = ["tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["AssertionError: assert (0, '') == (1, '')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''        except KeyboardInterrupt:
+            return interrupted()'''
+new = '''        except KeyboardInterrupt:
+            interrupted()
+            return 0'''
+
+[[mutation]]
+name = "끊겼다고 쓰는 스레드에 알리지 않는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["AssertionError: assert 'write' == 'abandoned'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        abandoned.set()'''
+new = '''        pass'''
+
+[[mutation]]
+name = "이름을 걸기 직전에 끊겼는지 보지 않는다"
+tests = ["tests/adapters/test_diag_bundle_folder.py"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_bundle_folder.py"
+old = '''            _give_up_if(abandoned)
+            linked = self._link(partial, final)'''
+new = '''            linked = self._link(partial, final)'''
+
+[[mutation]]
+name = "임시 파일을 열기 전에 끊겼는지 보지 않는다"
+tests = ["tests/adapters/test_diag_bundle_folder.py"]
+expect = "red"
+expect_output = ["Left contains one more item: datetime.datetime(2026, 12, 13, 1, 20, 5"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_bundle_folder.py"
+old = '''        _give_up_if(abandoned)
+        # 내용은 실제로'''
+new = '''        # 내용은 실제로'''

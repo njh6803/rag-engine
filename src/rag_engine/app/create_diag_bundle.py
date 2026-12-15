@@ -1,0 +1,246 @@
+"""진단 묶음을 짓는 유스케이스(diag-bundle 명세 "층과 의존성", "묶음 파일", "점검의 한도").
+
+서버의 생성 경로와 관리 명령(`diag create`)이 같은 유스케이스를 부른다. 다른 것은 만든 길과 생성
+전체의 한도뿐이다. 포트만 부르고, 지금 시각을 내는 함수와 한도와 `--version`의 줄은 인자로 받는다.
+시험이 작은 한도를 넣어 실제로 20초나 300초를 기다리지 않게 하려는 것이다. 시계는 `created_at`을
+짓는 데만 쓰이고 기다림은 시계를 보지 않는다.
+
+차례는 다음과 같다.
+
+1. 낡은 `.partial`을 먼저 치운다. 치우지 못해도 묶음은 쓴다(쓰지 못해도 치운 것은 그대로다).
+2. 점검을 함께 돌린다. 생성 전체의 한도가 지나면 끝내지 못한 점검을 `timed_out`으로 적는다. 한도가
+   지난 호출은 취소하고 기다리지 않으며, 취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난 결과는 쓰지
+   않는다. 점검하다 예상하지 못한 오류가 나면 그 점검은 `internal_error`다.
+3. 점검 결과를 모두 모은 뒤 묶음 하나를 쓴다. 묶음은 늘 쓴다. 점검을 끝내지 못했거나 사실 칸을 읽지
+   못해도 그 자리에 까닭을 적는다. 쓰는 일은 스레드에서 돌아 밖에서 취소할 수 없다. 쓰는 중에
+   끊기면 끊겼다고 알려, 폴더 어댑터가 최종 이름을 걸기 전이면 임시 파일을 지우고 그만두게 한다.
+   이름을 건 뒤에는 그만둘 수 없어 묶음이 남는다.
+
+예외의 글은 묶음, 돌려주는 값, 로그 어디에도 싣지 않는다. 남기는 것은 점검의 이름과 예외의 클래스
+이름뿐이다(원칙 V). 점검을 끝내지 못한 일의 로그는 부르는 쪽(어댑터 층)이 `DiagBundleCreated`로
+남긴다.
+"""
+
+import asyncio
+import json
+import threading
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from rag_engine.domain.diag_bundles import (
+    DIAG_BUNDLE_FORMAT,
+    DiagBundleVia,
+    DiagBundleWritten,
+    DiagFolderError,
+    iso_utc,
+)
+from rag_engine.domain.diag_checks import (
+    CheckName,
+    CheckResult,
+    CheckStatus,
+    ResultCode,
+    cause_sentence,
+    total_limit_seconds,
+)
+from rag_engine.domain.entities import JsonValue
+from rag_engine.domain.ports import DiagBundleFolder, ServiceReach
+from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS
+
+type CheckRunner = Callable[[], Awaitable[CheckResult]]
+
+
+@dataclass(frozen=True, slots=True)
+class CreateDiagBundleDeps:
+    """묶음을 짓는 데 드는 포트와 설정에서 읽은 값. `database_url`은 닿아 볼 데이터베이스 주소이고
+    묶음에는 호스트와 포트만 실린다. `release`는 `--version`이 찍는 줄이다. `clock`은 지금 시각을
+    내는 함수다."""
+
+    reach: ServiceReach
+    folder: DiagBundleFolder
+    database_url: str
+    release: Sequence[str]
+    clock: Callable[[], datetime]
+
+
+@dataclass(frozen=True, slots=True)
+class CheckFailure:
+    """예상하지 못한 오류로 끝난 점검. 점검의 이름과 예외의 클래스 이름만 든다."""
+
+    name: CheckName
+    error_class: str
+
+
+@dataclass(frozen=True, slots=True)
+class DiagBundleCreated:
+    """묶음을 쓴 결과. `size_bytes`는 쓴 파일의 크기이고 `removed_partials`는 이 생성이 시작하며
+    치운 낡은 임시 파일의 이름이다. `partial_cleanup_failed`가 참이면 치우려다 폴더를 훑지
+    못했다."""
+
+    written: DiagBundleWritten
+    size_bytes: int
+    checks: tuple[CheckResult, ...]
+    failures: tuple[CheckFailure, ...] = ()
+    removed_partials: tuple[str, ...] = ()
+    partial_cleanup_failed: bool = False
+
+
+async def create_diag_bundle(
+    deps: CreateDiagBundleDeps,
+    via: DiagBundleVia,
+    *,
+    total_limit: float | None = None,
+    check_limit: float = REACH_LIMIT_SECONDS,
+) -> DiagBundleCreated:
+    """묶음 하나를 짓고 묶음 폴더에 쓴다. `total_limit`(초)은 생성 전체의 한도이고 비우면 만든 길의
+    기본값(화면 20초, 명령 300초)이다. `check_limit`은 점검마다의 한도다. 묶음을 쓰지 못하면
+    `DiagFolderError`를 올린다."""
+    limit = total_limit_seconds(via) if total_limit is None else total_limit
+    created_at = deps.clock()
+    removed, cleanup_failed = await _remove_stale_partials(deps.folder)
+    checks, failures = await _run_checks(deps, via, limit, check_limit)
+
+    def render(moment: datetime) -> bytes:
+        return render_bundle(moment, via, checks, deps.release)
+
+    # 쓰는 일은 스레드에서 돌아 밖에서 취소할 수 없다. 끊기면 그 사실을 알려, 어댑터가 최종 이름을
+    # 걸기 전에 그만두게 한다(명세 "관리 명령").
+    abandoned = threading.Event()
+    try:
+        written = await asyncio.to_thread(
+            deps.folder.write, created_at, via, render, abandoned.is_set
+        )
+    except asyncio.CancelledError:
+        abandoned.set()
+        raise
+    # 이름이 겹쳐 시각이 늦춰졌으면 늦춘 시각으로 지은 내용이 쓰였다. 같은 입력에서 같은 바이트가
+    # 나오므로 그 시각으로 다시 지어 크기를 낸다.
+    size_bytes = len(render(written.name.created_at))
+    return DiagBundleCreated(
+        written=written,
+        size_bytes=size_bytes,
+        checks=checks,
+        failures=failures,
+        removed_partials=removed,
+        partial_cleanup_failed=cleanup_failed,
+    )
+
+
+def render_bundle(
+    created_at: datetime,
+    via: DiagBundleVia,
+    checks: Sequence[CheckResult],
+    release: Sequence[str],
+) -> bytes:
+    """묶음 파일의 내용. UTF-8이고 두 칸씩 들여쓴 JSON이며 한글을 `\\u` 꼴로 바꾸지 않는다. 맨 위
+    칸의 차례는 `format`, `created_at`, `created_via`, `checks`이고 이어서 사실 칸이다.
+    `created_at`은 파일 이름에 든 시각이다. 같은 입력에서 같은 바이트가 나온다."""
+    document: dict[str, JsonValue] = {
+        "format": DIAG_BUNDLE_FORMAT,
+        "created_at": iso_utc(created_at),
+        "created_via": via.value,
+        "checks": [_check_document(check) for check in checks],
+        "release": list(release),
+    }
+    return (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def _check_document(check: CheckResult) -> dict[str, JsonValue]:
+    return {
+        "name": check.name.value,
+        "status": check.status.value,
+        "code": check.code.value,
+        "message": check.message,
+        "details": dict(check.details),
+    }
+
+
+async def _remove_stale_partials(folder: DiagBundleFolder) -> tuple[tuple[str, ...], bool]:
+    """낡은 임시 파일을 치운다. 폴더를 훑지 못하면 치운 것 없이 실패를 알리고 넘어간다. 쓰기가
+    가능하면 묶음은 써야 하기 때문이다."""
+    try:
+        return await asyncio.to_thread(folder.remove_stale_partials), False
+    except DiagFolderError:
+        return (), True
+
+
+async def _run_checks(
+    deps: CreateDiagBundleDeps, via: DiagBundleVia, total_limit: float, check_limit: float
+) -> tuple[tuple[CheckResult, ...], tuple[CheckFailure, ...]]:
+    """점검을 함께 돌려 결과를 점검의 차례대로 모은다. 생성 전체의 한도가 지나면 끝내지 못한 점검을
+    `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다."""
+    runners: list[tuple[CheckName, CheckRunner]] = [
+        (CheckName.DATABASE, lambda: _check_database(deps, check_limit)),
+    ]
+    tasks = [asyncio.create_task(_guarded(name, runner)) for name, runner in runners]
+    try:
+        await asyncio.wait(tasks, timeout=total_limit)
+    finally:
+        # 끊겼거나 한도가 지났다. 끝나지 않은 호출을 취소하고 기다리지 않는다.
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+    finished = [
+        task.result() if task.done() and not task.cancelled() else (_timed_out(name, via), None)
+        for (name, _), task in zip(runners, tasks, strict=True)
+    ]
+    results = tuple(result for result, _ in finished)
+    failures = tuple(failure for _, failure in finished if failure is not None)
+    return results, failures
+
+
+async def _guarded(name: CheckName, runner: CheckRunner) -> tuple[CheckResult, CheckFailure | None]:
+    """점검 하나를 돌려 결과와 실패를 낸다. 예상하지 못한 오류는 `internal_error`로 바꾸고 실패에
+    점검의 이름과 예외의 클래스 이름만 싣는다. 예외의 글은 읽지 않는다."""
+    try:
+        return await runner(), None
+    except Exception as error:
+        result = CheckResult(
+            name=name,
+            status=CheckStatus.UNCHECKED,
+            code=ResultCode.INTERNAL_ERROR,
+            message=cause_sentence(ResultCode.INTERNAL_ERROR),
+            details={},
+        )
+        return result, CheckFailure(name, type(error).__name__)
+
+
+def _timed_out(name: CheckName, via: DiagBundleVia) -> CheckResult:
+    return CheckResult(
+        name=name,
+        status=CheckStatus.UNCHECKED,
+        code=ResultCode.TIMED_OUT,
+        message=cause_sentence(ResultCode.TIMED_OUT, via=via),
+        details={},
+    )
+
+
+async def _check_database(deps: CreateDiagBundleDeps, check_limit: float) -> CheckResult:
+    """설정의 데이터베이스 주소로 닿아 본다. 묶음에 싣는 것은 호스트와 포트와 갈래뿐이다. 사용자
+    이름, 비밀번호, 데이터베이스 이름, 질의 인자는 싣지 않는다."""
+    reached = await deps.reach.reach_database(deps.database_url, limit=check_limit)
+    details: Mapping[str, JsonValue] = {
+        "host": reached.host,
+        "port": reached.port,
+        "stage": None if reached.reason is None else reached.reason.value,
+    }
+    if reached.reason is None:
+        return CheckResult(
+            name=CheckName.DATABASE,
+            status=CheckStatus.OK,
+            code=ResultCode.OK,
+            message=cause_sentence(ResultCode.OK),
+            details=details,
+        )
+    return CheckResult(
+        name=CheckName.DATABASE,
+        status=CheckStatus.PROBLEM,
+        code=ResultCode.DATABASE_UNREACHABLE,
+        message=cause_sentence(
+            ResultCode.DATABASE_UNREACHABLE,
+            host=reached.host,
+            port=reached.port,
+            reason=reached.reason,
+        ),
+        details=details,
+    )

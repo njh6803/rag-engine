@@ -1507,17 +1507,23 @@ class DiagBundleFolder(Protocol):
         ...
 
     def write(
-        self, created_at: datetime, via: DiagBundleVia, render: Callable[[datetime], bytes]
+        self,
+        created_at: datetime,
+        via: DiagBundleVia,
+        render: Callable[[datetime], bytes],
+        abandoned: Callable[[], bool] | None = None,
     ) -> DiagBundleWritten:
         """묶음 하나를 쓴다. 임시 이름을 새로 만들기만 하는 방식으로 열고, `render`가 지은 내용을
         쓰고, 디스크에 내려쓴 뒤, 이미 있는 파일을 덮어쓰지 않는 방식으로 최종 이름으로 바꾼다. 최종
         이름이나 임시 이름이 이미 있으면 시각을 1초씩 늦춰 다시 한다. `render`는 실제로 쓸 이름의
         시각(UTC)을 받아 파일의 내용을 낸다(`created_at`이 이름의 시각과 같아야 해서다). 이름이
         겹쳐 시각을 늦추면 `render`는 늦춘 시각으로 다시 불리므로 부르는 쪽이 한 번만 불린다고 믿지
-        않아야 한다. 이름을
-        바꾼 뒤 이름 차례로 앞의 묶음부터 지워 `KEPT_BUNDLE_COUNT`개를 남기되 방금 쓴 묶음은 지우지
-        않는다. 쓰지 못하면 `DiagFolderError`이고 임시 파일을 지우며 아무것도 지우지 않는다. 낡은
-        묶음을 지우지 못한 것은 오류가 아니라 결과에 담는다."""
+        않아야 한다. `abandoned`가 있으면 임시 파일을 열기 전과 최종 이름을 걸기 직전에 불러, 참이면
+        임시 파일을 지우고 `DiagBundleAbandonedError`로 그만둔다(스레드는 밖에서 취소할 수 없어서
+        부르는 쪽이 끊김을 알리는 길이다). 이름을 바꾼 뒤에는 그만둘 수 없다. 이름을 바꾼 뒤 이름
+        차례로 앞의 묶음부터 지워 `KEPT_BUNDLE_COUNT`개를 남기되 방금 쓴 묶음은 지우지 않는다. 쓰지
+        못하면 `DiagFolderError`이고 임시 파일을 지우며 아무것도 지우지 않는다. 낡은 묶음을 지우지
+        못한 것은 오류가 아니라 결과에 담는다."""
         ...
 
     def read(self, name: DiagBundleName) -> bytes:

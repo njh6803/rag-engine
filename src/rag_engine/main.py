@@ -5,8 +5,9 @@
 서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만들며
 `rag-engine backup restore` 가 백업 파일로 데이터베이스와 원본 문서를 되돌리고
 `rag-engine backup list` 가 백업 폴더의 백업을 찍고 `rag-engine backup delete` 가 백업 하나를
-지우며 `rag-engine diag list` 가 묶음 폴더의 진단 묶음을 찍고 `rag-engine diag delete` 가 진단 묶음
-하나를 지운다."""
+지우며 `rag-engine diag create` 가 서버 기계에서 설치를 점검해 진단 묶음 하나를 만들고
+`rag-engine diag list` 가 묶음 폴더의 진단 묶음을 찍고 `rag-engine diag delete` 가 진단 묶음 하나를
+지운다."""
 
 import argparse
 import asyncio
@@ -29,6 +30,7 @@ from rag_engine.adapters.backup_manage_command import (
     list_backups_command,
     refuse_bad_name,
 )
+from rag_engine.adapters.diag_create_command import create_diag_command, interrupted
 from rag_engine.adapters.diag_manage_command import delete_diag_command, list_diag_command
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
@@ -154,6 +156,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     diag = commands.add_parser("diag", help="진단 묶음을 다룬다")
     diag_commands = diag.add_subparsers(dest="diag_command", required=True)
     diag_commands.add_parser(
+        "create",
+        help="서버 기계에서 설치를 점검해 진단 묶음 하나를 만들고 그 이름을 한 줄 찍는다",
+    )
+    diag_commands.add_parser(
         "list", help="묶음 볼륨의 진단 묶음을 최근 것부터 줄마다 이름과 바이트 수로 찍는다"
     )
     diag_delete = diag_commands.add_parser("delete", help="진단 묶음 하나를 이름으로 지운다")
@@ -165,6 +171,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             _exit_unless_ok(
                 _with_settings(lambda settings: delete_diag_command(settings, diag_name))
             )
+        elif args.diag_command == "create":
+            _exit_unless_ok(_diag_create())
         else:
             _exit_unless_ok(_with_settings(list_diag_command))
         return
@@ -286,6 +294,21 @@ def _backup_create() -> int:
         # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
         # (ADR 0011).
         return run_in_selector_loop(_create_backup_with_signals(settings))
+
+    return _with_settings(run)
+
+
+def _diag_create() -> int:
+    def run(settings: Settings) -> int:
+        # 줄을 짓는 일은 서버 층의 몫이라 입구가 넘긴다(`adapters`는 `server`를 import하지 못한다).
+        # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
+        # (ADR 0011). Ctrl+C는 `asyncio.Runner`가 만들던 일을 취소하고 `KeyboardInterrupt`로 올린다.
+        try:
+            return run_in_selector_loop(
+                create_diag_command(settings, version_lines(read_release_info()))
+            )
+        except KeyboardInterrupt:
+            return interrupted()
 
     return _with_settings(run)
 
