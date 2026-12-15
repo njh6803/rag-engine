@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] 시작할 때와 병합하기 직전에 하네스 티켓 `.scratch/harness/issues/review-bot-contract-version-exception.md`가 dev에서 done인지 본다. dev를 합친 뒤 그 파일의 `**Status:**`로 가른다. done이 아니면 이 티켓을 병합하지 않는다(ADR 0031 "첫 티켓이 함께 고치는 것"의 끝, 명세 "헌법 원칙 VII과 첫 티켓"). 리뷰 봇 지시문(`.github/workflows/claude-code-review.yml`)은 이 티켓이 고치지 않는다.
+- [ ] 시작할 때와 병합하기 직전에 하네스 티켓 `.scratch/harness/issues/review-bot-contract-version-exception.md`가 dev에서 done인지 본다. dev를 합친 뒤 그 파일의 `**Status:**`로 가른다. 그 파일이 dev에 아직 없거나 done이 아니면 이 티켓을 병합하지 않는다(그 파일은 리뷰 봇 지시문을 고치는 PR이 티켓 세션 일지의 초안으로 쓴다)(ADR 0031 "첫 티켓이 함께 고치는 것"의 끝, 명세 "헌법 원칙 VII과 첫 티켓"). 리뷰 봇 지시문(`.github/workflows/claude-code-review.yml`)은 이 티켓이 고치지 않는다.
 - [ ] 원칙 VII의 둘째 문장과 셋째 문장 사이에 ADR 0031 "원칙 VII에 더할 문장"의 두 문장을 글자 그대로 더한다. 다른 문장은 그대로다. 고친 뒤의 원칙 VII이 그 ADR의 "고친 뒤의 원칙 VII은 이렇게 읽힌다"와 같은지 맞대 본다.
 - [ ] 헌법 버전을 앞자리로 올린다. 지금 `2.0.10`이면 `3.0.0`이다(`docs/constitution/README.md`의 `Version`과 `Last Amended`). 이 티켓보다 먼저 다른 변경이 헌법 버전을 올렸으면 그때의 가장 높은 버전에서 앞자리를 올린다(ADR 0031 Consequences). 커밋 전에 `uv run python tools/sibling_overlap.py`로 형제 브랜치와 열린 PR의 헌법 버전을 대 본다.
 - [ ] `docs/PRD.md`의 "스펙이 충돌할 때의 우선순위" 셋째 줄 끝에 ADR 0031 "PRD에 더할 문장"을 글자 그대로 더한다.
