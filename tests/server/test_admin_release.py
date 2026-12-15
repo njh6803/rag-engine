@@ -16,6 +16,7 @@ from rag_engine.main import main
 from rag_engine.server.tool_models import FORMAT_VERSION
 
 PATH: Final = "/api/v1/admin/release"
+LOGIN_PATH: Final = "/api/v1/auth/login"
 
 
 def _version_output(
@@ -52,7 +53,11 @@ def test_응답의_값과_차례가_version_명령의_출력과_같다(
     body = httpx.get(world.server.base_url + PATH, headers=logged_in_cookie(world, "alice")).json()
     # 서버는 응답을 보낸 뒤에 `http_request` 줄을 찍고, 서버와 시험이 한 프로세스라 그 줄이 같은
     # stdout에 늦게 섞인다. 이 시험이 보낸 두 요청(로그인과 릴리스 조회)의 줄이 모두 온 뒤에 부른다.
-    log_capture.events("http_request", count=2)
+    # 개수만 세면 앞선 요청의 줄이 모자란 몫을 채우므로, 온 줄이 그 두 요청의 것인지도 본다.
+    logged = log_capture.events("http_request", count=2)
+    assert {line["path"] for line in logged} == {LOGIN_PATH, PATH}, (
+        f"기다린 로그 줄이 이 시험의 두 요청이 아니다: {logged!r}"
+    )
 
     lines = _version_output(capsys, monkeypatch)
 
