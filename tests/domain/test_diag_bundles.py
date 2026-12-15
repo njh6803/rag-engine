@@ -85,6 +85,17 @@ def test_꼴은_맞아도_없는_시각이면_거절한다() -> None:
     assert parse_diag_bundle_name("rag-engine-diag-20261213T256105Z-screen.json") is None
 
 
+def test_천년_앞의_연도도_네_자리로_채워_읽은_이름과_같은_이름을_짓는다() -> None:
+    # 폴더에 사람이 직접 넣은 파일의 이름이다. 일부 환경의 `strftime("%Y")`은 연도 1을 `1`로 적어,
+    # 읽은 이름과 다른 이름이 지어지면 `read`와 `delete`가 그 파일을 못 찾는다.
+    old = "rag-engine-diag-00010101T000000Z-screen.json"
+
+    parsed = parse_diag_bundle_name(old)
+
+    assert parsed is not None
+    assert parsed.text == old
+
+
 def test_꼴의_글은_명세의_정규식_그대로이고_이름_전체가_맞아야_한다() -> None:
     assert (
         DIAG_BUNDLE_NAME_PATTERN == r"^rag-engine-diag-[0-9]{8}T[0-9]{6}Z-(screen|command)\.json$"

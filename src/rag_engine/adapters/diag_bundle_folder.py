@@ -95,8 +95,11 @@ def _entry_of(entry: os.DirEntry[str]) -> DiagBundleEntry | None:
         if not entry.is_file(follow_symlinks=False):
             return None
         size = entry.stat(follow_symlinks=False).st_size
-    except OSError:
+    except FileNotFoundError:
         return None  # 훑는 사이에 사라진 파일이다.
+    except OSError:
+        # 사라진 것이 아니라 읽지 못한 파일을 조용히 빼면 빠진 목록이 성공처럼 나간다.
+        raise DiagFolderError("진단 묶음 파일의 상태를 읽지 못했다") from None
     return DiagBundleEntry(name, size)
 
 
@@ -253,9 +256,15 @@ class LocalDiagBundleFolder:
         if not _regular_file(path):
             raise DiagBundleNotFoundError("그 이름의 진단 묶음이 없다")
         # 위 검사와 여는 사이에 이름이 링크로 바뀌어도 따라가지 않도록, 열 때도 링크를 따라가지 않고
-        # 연 파일이 보통 파일인지 그 파일에서 다시 본다. Windows에는 `O_NOFOLLOW`가 없어 위 검사만
-        # 남는다.
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        # 연 파일이 보통 파일인지 그 파일에서 다시 본다. 쓰는 쪽 없는 FIFO로 바뀌어도 열다가 멈추지
+        # 않도록 기다리지 않고 연다(보통 파일은 영향이 없다). Windows에는 `O_NOFOLLOW`와
+        # `O_NONBLOCK`이 없어 위 검사만 남는다.
+        flags = (
+            os.O_RDONLY
+            | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_NONBLOCK", 0)
+            | getattr(os, "O_BINARY", 0)
+        )
         try:
             descriptor = os.open(path, flags)
         except FileNotFoundError:

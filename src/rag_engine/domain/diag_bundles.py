@@ -79,7 +79,13 @@ class DiagBundleName:
 
     @property
     def text(self) -> str:
-        stamp = self.created_at.strftime(_NAME_TIME_FORMAT)
+        # `strftime("%Y")`은 환경에 따라 1000년 앞의 연도를 네 자리로 채우지 않아, 읽은 이름과 다른
+        # 이름이 지어질 수 있다. 직접 채워 적는다.
+        moment = self.created_at
+        stamp = (
+            f"{moment.year:04d}{moment.month:02d}{moment.day:02d}"
+            f"T{moment.hour:02d}{moment.minute:02d}{moment.second:02d}Z"
+        )
         return f"{_NAME_PREFIX}{stamp}-{self.via.value}{_NAME_SUFFIX}"
 
     @property

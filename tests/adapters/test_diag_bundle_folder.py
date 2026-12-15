@@ -6,6 +6,7 @@
 선례는 `tests/adapters/test_backup_folder_check.py`와 `test_backup_folder_deleting.py`다.
 """
 
+import errno
 import logging
 import os
 from collections.abc import Callable, Generator
@@ -249,6 +250,39 @@ def test_훑는_도중에_사라진_파일은_목록에서_뺀다(
     monkeypatch.setattr("rag_engine.adapters.diag_bundle_folder.os.scandir", scandir_with_vanished)
 
     assert [entry.name for entry in folder.scan()] == [_name(0)]
+
+
+class _UnreadableEntry:
+    """사라진 것이 아니라 상태를 읽다가 운영체제 오류가 난 파일."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def is_file(self, *, follow_symlinks: bool = True) -> bool:
+        return True
+
+    def stat(self, *, follow_symlinks: bool = True) -> os.stat_result:
+        raise OSError(errno.EIO, "입출력 오류")
+
+
+def test_사라진_것이_아니라_상태를_읽지_못한_파일이_있으면_빠진_목록을_내지_않고_오류로_올린다(
+    root: Path, folder: LocalDiagBundleFolder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _put(root, _name(0))
+    original = os.scandir
+
+    @contextmanager
+    def scandir_with_unreadable(path: Path) -> Generator[list[object]]:
+        with original(path) as entries:
+            yield [*entries, _UnreadableEntry(_name(-10).text)]
+
+    monkeypatch.setattr(
+        "rag_engine.adapters.diag_bundle_folder.os.scandir", scandir_with_unreadable
+    )
+
+    with pytest.raises(DiagFolderError) as raised:
+        folder.scan()
+    assert not isinstance(raised.value, DiagBundleNotFoundError)
 
 
 # ---------------------------------------------------------------- 쓰기
@@ -565,6 +599,29 @@ def test_읽기는_파일을_끝까지_읽는다(root: Path, folder: LocalDiagBu
     _put(root, _name(0), "내용 전부".encode())
 
     assert folder.read(_name(0)) == "내용 전부".encode()
+
+
+def test_읽기는_쓰는_쪽_없는_FIFO로_바뀐_이름에서_멈추지_않도록_기다리지_않고_연다(
+    root: Path, folder: LocalDiagBundleFolder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # FIFO는 리눅스에만 있어 윈도에서는 만들 수 없다. 이 PC에서도 같이 도는 시험이 되도록, 이 환경에
+    # 없는 `O_NONBLOCK`을 표지 값으로 심고 읽기가 그 값을 열기 플래그에 싣는지 본다. 실제 열기에는
+    # 표지 값을 빼고 넘긴다.
+    marker = 0x40000000
+    monkeypatch.setattr(os, "O_NONBLOCK", marker, raising=False)
+    _put(root, _name(0), b"{}")
+    seen: list[int] = []
+    original = os.open
+
+    def spy(path: str | os.PathLike[str], flags: int, mode: int = 0o777) -> int:
+        seen.append(flags)
+        return original(path, flags & ~marker, mode)
+
+    monkeypatch.setattr("rag_engine.adapters.diag_bundle_folder.os.open", spy)
+
+    assert folder.read(_name(0)) == b"{}"
+    assert seen
+    assert all(flags & marker for flags in seen)
 
 
 def test_없는_묶음은_읽을_수도_지울_수도_없다(folder: LocalDiagBundleFolder) -> None:
