@@ -237,6 +237,17 @@ old = '''    if url.count("@") > 1:'''
 new = '''    if url.count("@") > 9:'''
 
 [[mutation]]
+name = "호스트를 싣지 못해도 읽힌 포트를 싣는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["{'port': 5432} != {'port': 0}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    port = reached.port if host else 0'''
+new = '''    port = reached.port'''
+
+[[mutation]]
 name = "임시 파일을 열기 전에 끊겼는지 보지 않는다"
 tests = ["tests/adapters/test_diag_bundle_folder.py"]
 expect = "red"

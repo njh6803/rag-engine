@@ -164,6 +164,7 @@ def test_사용자_이름이나_비밀번호가_섞였을_수_있는_호스트�
         "postgresql://rag:p@a@s@db/rag",
         "postgresql://rag:p@ss?x@db/rag",
         "postgresql://rag:p@ss#x@db/rag",
+        "postgresql+psycopg://rag:pa?ss@SECRET/x@db/rag",
         "postgresql://rag:pw@db/rag?options=-c%20x@y",
     ],
 )

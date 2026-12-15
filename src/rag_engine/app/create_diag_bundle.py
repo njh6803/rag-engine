@@ -221,9 +221,13 @@ async def _check_database(deps: CreateDiagBundleDeps, check_limit: float) -> Che
     이름, 비밀번호, 데이터베이스 이름, 질의 인자는 싣지 않는다."""
     reached = await deps.reach.reach_database(deps.database_url, limit=check_limit)
     host = reportable_host(reached.host, url=deps.database_url)
+    # 호스트를 싣지 못하는 주소는 비밀번호의 일부가 호스트와 포트로 읽힌 것일 수 있다
+    # (`rag:pa@ss:6543/x@db`는 호스트 `ss`, 포트 `6543`). 호스트를 알 수 없을 때의 약속인
+    # 빈 글자와 0을 따라 포트도 0으로 닫는다.
+    port = reached.port if host else 0
     details: Mapping[str, JsonValue] = {
         "host": host,
-        "port": reached.port,
+        "port": port,
         "stage": None if reached.reason is None else reached.reason.value,
     }
     if reached.reason is None:
@@ -241,7 +245,7 @@ async def _check_database(deps: CreateDiagBundleDeps, check_limit: float) -> Che
         message=cause_sentence(
             ResultCode.DATABASE_UNREACHABLE,
             host=host,
-            port=reached.port,
+            port=port,
             reason=reached.reason,
         ),
         details=details,

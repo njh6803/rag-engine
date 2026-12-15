@@ -569,7 +569,7 @@ async def test_주소를_읽는_쪽이_비밀번호_뒷부분을_호스트로_�
     await create_diag_bundle(_deps(FakeReach(leaked), folder), DiagBundleVia.COMMAND)
 
     check = _checks(_document(folder))[0]
-    assert check["details"] == {"host": "", "port": 5432, "stage": "name_not_found"}
+    assert check["details"] == {"host": "", "port": 0, "stage": "name_not_found"}
     assert "ss@db" not in next(iter(folder.files.values())).decode()
 
 
@@ -589,5 +589,24 @@ async def test_비밀번호_안의_구분자가_뒷부분을_멀쩡한_호스트
     created = await create_diag_bundle(deps, DiagBundleVia.COMMAND)
 
     check = _checks(_document(folder))[0]
-    assert check["details"] == {"host": "", "port": 5432, "stage": "name_not_found"}
+    assert check["details"] == {"host": "", "port": 0, "stage": "name_not_found"}
     assert "(ss:" not in created.checks[0].message
+
+
+async def test_호스트를_싣지_못하는_주소는_비밀번호에서_읽힌_포트도_싣지_않는다() -> None:
+    # `rag:pa@ss:6543/x@db:5432/rag`의 비밀번호는 `pa@ss:6543/x`다. 읽는 쪽은 호스트 `ss`와
+    # 포트 `6543`으로 읽는다.
+    async def leaked() -> ReachResult:
+        return ReachResult(reason=UnreachableReason.REFUSED, host="ss", port=6543)
+
+    folder = FakeFolder()
+    deps = dataclasses.replace(
+        _deps(FakeReach(leaked), folder),
+        database_url="postgresql+psycopg://rag:pa@ss:6543/x@db:5432/rag",
+    )
+
+    await create_diag_bundle(deps, DiagBundleVia.COMMAND)
+
+    check = _checks(_document(folder))[0]
+    assert check["details"] == {"host": "", "port": 0, "stage": "refused"}
+    assert "6543" not in next(iter(folder.files.values())).decode()
