@@ -9,6 +9,7 @@ from typing import Final
 
 import httpx
 import pytest
+from tests.harness import LogCapture
 from tests.support.login_world import World, logged_in_cookie
 
 from rag_engine.main import main
@@ -43,9 +44,15 @@ def test_시스템_관리자의_쿠키로_부르면_200과_릴리스_번호와_�
 
 
 def test_응답의_값과_차례가_version_명령의_출력과_같다(
-    world: World, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    world: World,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    log_capture: LogCapture,
 ) -> None:
     body = httpx.get(world.server.base_url + PATH, headers=logged_in_cookie(world, "alice")).json()
+    # 서버는 응답을 보낸 뒤에 `http_request` 줄을 찍고, 서버와 시험이 한 프로세스라 그 줄이 같은
+    # stdout에 늦게 섞인다. 이 시험이 보낸 두 요청(로그인과 릴리스 조회)의 줄이 모두 온 뒤에 부른다.
+    log_capture.events("http_request", count=2)
 
     lines = _version_output(capsys, monkeypatch)
 
