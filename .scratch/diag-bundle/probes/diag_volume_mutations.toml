@@ -1,0 +1,40 @@
+# diag-bundle 01(묶음 볼륨, RAG_DIAG_DIR, RAG_ADMIN_PAGE_URL)의 변이. 설정 시험의 "비워 주면 없는 것" 줄은
+# 구현 전에 빨강을 보지 못했다(필드가 없어 속성 오류로 빨갰을 뿐이다). 그래서 시험이 지키는 코드에 변이를 넣어
+# 빨강을 본다. compose와 이미지를 맞대는 정합 시험은 같은 파일의 변이 시험(`정합_변이`)이 이미 한 칸씩 어긋낸다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/diag-bundle/probes/diag_volume_mutations.toml
+# 빨강의 표지는 시험 파일에 있으면 안 된다(도구가 거른다).
+
+[[mutation]]
+name = "묶음 폴더의 빈 값이 현재 폴더가 된다"
+tests = ["tests/adapters/test_settings.py"]
+expect = "red"
+expect_output = ["('.') is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/settings.py"
+old = '''"default_reranker_url", "default_min_score", "diag_dir", "admin_page_url", mode="before"'''
+new = '''"default_reranker_url", "default_min_score", "admin_page_url", mode="before"'''
+
+[[mutation]]
+name = "관리자 페이지 주소의 빈 값이 빈 글자로 남는다"
+tests = ["tests/adapters/test_settings.py"]
+expect = "red"
+expect_output = ["assert '' is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/settings.py"
+old = '''"default_reranker_url", "default_min_score", "diag_dir", "admin_page_url", mode="before"'''
+new = '''"default_reranker_url", "default_min_score", "diag_dir", mode="before"'''
+
+[[mutation]]
+name = "묶음 폴더에 기본값이 생긴다"
+tests = ["tests/adapters/test_settings.py"]
+expect = "red"
+expect_output = ["('/diag') is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/settings.py"
+old = '''    diag_dir: Path | None = None
+'''
+new = '''    diag_dir: Path | None = Path("/diag")
+'''

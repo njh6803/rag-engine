@@ -63,13 +63,15 @@ FROM ${PYTHON_IMAGE} AS runtime
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini \
  && rm -rf /var/lib/apt/lists/*
-# 컨테이너는 root 가 아닌 사용자로 돈다(tech.md). uid·gid 10001 의 rag 사용자이고 쓰는 자리는 파일 저장소(/data)와
-# 백업 볼륨(/backups) 둘이다. 새 볼륨은 0:0 755 로 붙어 쓰기가 막히므로 두 폴더를 미리 이 사용자의 것으로 만들어
-# 둔다(backup-upgrade 프로브 standalone-bundle).
+# 컨테이너는 root 가 아닌 사용자로 돈다(tech.md). uid·gid 10001 의 rag 사용자이고 쓰는 자리는 파일 저장소(/data),
+# 백업 볼륨(/backups), 진단 묶음 볼륨(/diag) 셋이다. 새 볼륨은 0:0 755 로 붙어 쓰기가 막히므로 세 폴더를 미리 이
+# 사용자의 것으로 만들어 둔다(backup-upgrade 프로브 standalone-bundle 이 /backups 로 쟀다. /diag 는 diag-bundle
+# 티켓 01 이 손으로 봤고 그 명령과 결과는 티켓의 Comments 에 있다). /diag 는 서버만 볼륨을 붙이지만 두 이미지가
+# 이 단계를 함께 쓴다.
 RUN groupadd --gid 10001 rag \
  && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin rag \
- && mkdir -p /data /backups \
- && chown 10001:10001 /data /backups
+ && mkdir -p /data /backups /diag \
+ && chown 10001:10001 /data /backups /diag
 # 데이터베이스를 파일로 떠내고 푸는 도구 셋과 그것이 기대는 라이브러리를 데이터베이스 이미지에서 파일로 옮긴다
 # (backup-upgrade 명세 "이미지와 단독 compose"). 실행 파일은 /usr/bin 의 링크(펄 스크립트 pg_wrapper 로 가는 것)가
 # 아니라 /usr/lib/postgresql/18/bin 의 것이다. 라이브러리는 이 이미지에 없는 열 개이고, 로더가 찾는 이름으로 적는다
