@@ -162,9 +162,12 @@ def test_사용자_이름이나_비밀번호가_섞였을_수_있는_호스트�
         "postgresql://rag:pa@ss/x@db/rag",
         "postgresql://rag:pa@ss@db/rag",
         "postgresql://rag:p@a@s@db/rag",
+        "postgresql://rag:p@ss?x@db/rag",
+        "postgresql://rag:p@ss#x@db/rag",
+        "postgresql://rag:pw@db/rag?options=-c%20x@y",
     ],
 )
-def test_주소에_인코딩하지_않은_골뱅이가_둘_이상이면_호스트가_멀쩡해도_비운다(url: str) -> None:
+def test_주소_어디든_인코딩하지_않은_골뱅이가_둘_이상이면_멀쩡해_보여도_비운다(url: str) -> None:
     assert reportable_host("ss", url=url) == ""
 
 
@@ -172,12 +175,11 @@ def test_주소에_인코딩하지_않은_골뱅이가_둘_이상이면_호스�
     "url",
     [
         "postgresql://rag:pa%40ss@db/rag",
-        "postgresql://rag:pw@db/rag?options=-c%20x@y",
-        "postgresql://rag:pw@db/rag#a@b",
+        "postgresql://rag:pw@db/rag?options=-c%20x",
         "postgresql://db/rag",
     ],
 )
-def test_골뱅이가_하나이거나_인코딩했거나_질의에만_있으면_호스트를_싣는다(url: str) -> None:
+def test_골뱅이가_하나이거나_인코딩했으면_호스트를_싣는다(url: str) -> None:
     assert reportable_host("db", url=url) == "db"
 
 
