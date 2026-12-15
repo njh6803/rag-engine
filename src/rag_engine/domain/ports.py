@@ -85,6 +85,7 @@ from rag_engine.domain.operators import (
     RefreshTarget,
     SigningKey,
 )
+from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
 # 지식베이스의 임베딩 모델, 차원, 청킹 설정에서 색인 판의 요소 넷을 계산한다. 청킹 해시와 토크나이저
 # 판이 문장 분리기와 키워드 토크나이저의 판을 읽으므로 구현은 `adapters`에 있다.
@@ -1459,6 +1460,27 @@ class RestoreProbe(Protocol):
     async def other_connections(self) -> int:
         """그 데이터베이스에 이 읽기 자신 말고 붙어 있는 접속의 수(확인 8). 이름으로 가르지 않고
         수로만 본다."""
+        ...
+
+
+class ServiceReach(Protocol):
+    """다른 서비스에 닿아 보는 포트(diag-bundle 명세 "층과 의존성", "닿지 못함의 갈래").
+
+    세 단계를 차례로 해 본다. 호스트 이름을 주소로 풀고, 그 주소와 포트에 TCP로 연결하고, 그 위에서
+    요청을 보낸다. 어느 단계에서 막혔는지가 갈래다. 한도(`limit`, 초)는 이름 풀기까지 넣어 바깥에서
+    걸고, 한도가 지난 호출은 기다리지 않는다. 닿지 못해도 예외를 올리지 않고 `ReachResult`로 알리며,
+    라이브러리가 낸 예외의 글은 읽지도 싣지도 않는다."""
+
+    async def reach_http(self, url: str, *, limit: float = REACH_LIMIT_SECONDS) -> ReachResult:
+        """요청을 보낼 주소 전체(스킴, 호스트, 포트, 경로)로 GET을 보낸다. 200이면 닿은 것이고
+        200이 아닌 답은 `bad_status`다. 다른 주소로 넘기는 답(3xx)은 따라가지 않는다."""
+        ...
+
+    async def reach_database(
+        self, database_url: str, *, limit: float = REACH_LIMIT_SECONDS
+    ) -> ReachResult:
+        """설정의 데이터베이스 주소로 접속해 `SELECT 1`을 돌린다. TCP 연결 뒤의 접속이나 질의가
+        실패하면 `rejected`다."""
         ...
 
 

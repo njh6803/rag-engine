@@ -300,7 +300,7 @@ CLI 0.7.5, `Seat: not assigned`(Free)로 `review_completed`까지 돌았다. 범
 
 PR 192를 병합한 뒤 이어받은 구현 세션(티켓 01)이 적는다. 앞 세션이 지시문으로 넘긴 사실이고, 그 사실이 이 일지에 빠져 있어서 더한다. 요청과 리뷰의 시각, 요약 댓글이 본 커밋 범위, 스레드의 해결 상태는 `gh api`로 다시 읽어 맞았다. 한도에 걸렸다는 답의 글은 다시 읽지 못했고 앞 세션이 넘긴 말을 옮긴다.
 
-- **CodeRabbit.** 첫 리뷰(`cc17725`, 11:25Z)가 그 시간의 한도를 썼고, 반영 커밋 `fd766bd`를 푸시한 직후 12:01Z에 남긴 `@coderabbitai review`는 한도에 걸렸다(앞 세션이 넘긴 말로, 15분 뒤에 풀린다는 답이었다). 세션은 16분쯤 기다려 12:18Z에 다시 요청했고, CodeRabbit의 요약 댓글이 12:25Z에 갱신되어 `cc17725`부터 `fd766bd`까지를 보았고 지적이 없었다("No actionable comments were generated in the recent review"). 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 6회차다(4회차 PR 160처럼 기다려서 반영 커밋의 리뷰를 받았다). 대기열 승인 줄에 이 세션이 더했다.
+- **CodeRabbit.** 첫 리뷰(`cc17725`, 11:25Z)가 그 시간의 한도를 썼고, 반영 커밋 `fd766bd`를 푸시한 직후 12:01Z에 남긴 `@coderabbitai review`는 한도에 걸렸다(앞 세션이 넘긴 말로, 15분 뒤에 풀린다는 답이었다). 세션은 16분쯤 기다려 12:18Z에 다시 요청했고, CodeRabbit의 요약 댓글이 12:25Z에 갱신되어 `cc17725`부터 `fd766bd`까지를 보았고 지적이 없었다("No actionable comments were generated in the recent review"). 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`에 더한 회차다(4회차 PR 160처럼 기다려서 반영 커밋의 리뷰를 받았다. 처음에는 6회차로 적었으나 PR 196을 dev에 합치며 다른 PR들의 회차 뒤에 붙어 9회차가 되었다). 대기열 승인 줄에 이 세션이 더했다.
 - **claude-review.** 12:02Z에 `fd766bd`를 보고 지적이 없었다.
 - **보류한 지적.** 14번 티켓 14행의 명령 절(`cp`) 지적은 이 PR이 남긴 이유(명세 422행)를 답글(12:01Z)로 달았고, CodeRabbit이 12:04Z에 그 스레드를 거두었다(스레드가 해결로 바뀌었다). 같은 시각 10번 티켓의 `hourly` 경계 스레드는 고쳤는데도 열린 채 남았다. 병합에는 영향이 없었다.
 

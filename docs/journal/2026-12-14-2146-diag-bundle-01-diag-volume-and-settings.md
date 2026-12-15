@@ -5,7 +5,7 @@
 ## 준비
 
 - 주 체크아웃에서 시작해 지시문대로 세션 제목을 브랜치 이름으로 바꾸고 `tidy-checkouts`를 먼저 돌았다. 루트 dev를 `c8019d5`에서 `08591a0`(PR 192의 병합)으로 당겼고, 병합된 워크트리 `diag-bundle-spec`과 브랜치 `docs/diag-bundle-spec`을 지웠다(쉬는 세션의 프로세스를 `end-holders`로 끝낸 뒤였다). 사람에게 넘길 것은 두 가지로, 워크트리 `14-reindex-version-switch`(병합된 PR의 머리와 브랜치 끝이 다르다)와 등록 없는 폴더 `02-release-info-route`(`.git`이 있다. 나란히 도는 티켓 02 세션이 방금 만든 워크트리로 보인다)다. 답을 기다리지 않고 이 티켓을 이었다. `.tidy-trash`에는 다른 체크아웃의 python.exe(pid 80700)가 쥔 `.venv`가 둘 남았다. 그 프로세스가 끝난 뒤의 정리가 다시 비운다.
-- 지시문이 넘긴 일 둘을 했다. (1) 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄에 6회차(PR 192)를 더했다. (2) PR 192의 봇 2회차를 `2026-12-14-1839-diag-bundle-tickets.md`의 새 절 "봇 2회차(fd766bd)"에 적었다. 두 사실은 `gh api`로 시각과 요약 댓글이 본 범위와 스레드의 해결 상태를 다시 읽어 맞췄다. 한도에 걸렸다는 답의 글은 다시 읽지 못했다.
+- 지시문이 넘긴 일 둘을 했다. (1) 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄에 PR 192의 회차를 더했다(처음에는 6회차로 적었고 dev를 합치는 사이 9회차가 되었다. 아래 "봇 2회차" 뒤의 합치기를 본다). (2) PR 192의 봇 2회차를 `2026-12-14-1839-diag-bundle-tickets.md`의 새 절 "봇 2회차(fd766bd)"에 적었다. 두 사실은 `gh api`로 시각과 요약 댓글이 본 범위와 스레드의 해결 상태를 다시 읽어 맞췄다. 한도에 걸렸다는 답의 글은 다시 읽지 못했다.
 
 ## 한 일
 
@@ -66,7 +66,7 @@ CLI가 끝까지 돌아 `review_completed`로 끝났고 지적은 0건이었다(
 ## 커밋과 PR
 
 - 첫 커밋 시도는 커밋 훅 `check-mutations`가 막았다. 변이 표의 `expect_output` 표지 둘(`Path('.')`, `Path('/diag')`)이 pytest의 단언 풀이 줄에 흔한 호출 한 토막 꼴이라 고른 단언이 빨개졌다는 표지가 못 된다는 것이다(대기열 579의 규칙). 변이를 손으로 넣어 실제 실패 출력을 보고 `('.') is None`, `('/diag') is None`으로 바꿨다. 윈도의 `WindowsPath`와 리눅스의 `PosixPath`가 모두 이 꼴로 끝나 플랫폼에 기대지 않는다. 인용 대조의 경고 넷도 따옴표를 떼어 고쳤다.
-- 커밋 `e1dc8c5`를 만들고 `origin/dev`를 합쳤다. 그 사이 티켓 02(#194)와 group-kb 명세(#193)가 dev에 들어와, 두 번 합쳤다. 두 번째 합침은 대기열 항목 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄에서 충돌했다. PR 193이 같은 줄에 6회차를 더했기 때문이다. PR 192를 6회차, PR 193을 7회차로 이어 붙였다.
+- 커밋 `e1dc8c5`를 만들고 `origin/dev`를 합쳤다. 그 사이 티켓 02(#194)와 group-kb 명세(#193)가 dev에 들어와, 두 번 합쳤다. 두 번째 합침은 대기열 항목 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄에서 충돌했다. PR 193이 같은 줄에 6회차를 더했기 때문이다. 그때는 PR 192를 6회차, PR 193을 7회차로 이어 붙였다. 그 뒤 PR 195와 PR 197이 같은 줄에 7회차와 8회차를 더해 한 번 더 충돌했고, 그 풀이는 "봇 2회차" 뒤의 "dev를 다시 합침" 절에 있다.
 - 합치며 스크립트의 `write_text`가 윈도에서 파일의 줄 끝을 CRLF로 바꾼 것을 훅이 알렸다. 바이트로 LF를 되돌렸고 `check_line_separators.py`가 통과했다.
 - PR 196을 열었다(base `dev`, 제목에 느낌표). 지난 한 시간 안에 이 저장소의 CodeRabbit 리뷰가 없어(마지막은 16:44Z, PR 195) 바로 `@coderabbitai review`를 요청했다.
 
@@ -84,7 +84,15 @@ CLI가 끝까지 돌아 `review_completed`로 끝났고 지적은 0건이었다(
 - CI의 `python` 잡이 시험 둘로 빨갰고(7542개 통과, 2개 실패) 그 탓에 필수 검사 `verify`도 빨갰다. 두 시험 모두 이 변경이 건드린 파일(compose, Dockerfile, `settings.py`, 정합 시험)과 닿지 않는다.
   - `tests/server/test_admin_release.py::test_응답의_값과_차례가_version_명령의_출력과_같다`: `version` 명령의 출력 첫 줄이 `rag-engine 0.0.0`이 아니라 서버의 요청 로그 한 줄(`GET /api/v1/admin/release`, 상태 200)이었다. 시험이 요청을 보낸 뒤 서버의 로그가 늦게 찍혀 `capsys`가 받은 것으로 보인다(어림. 원인을 재 보지는 않았다). 티켓 02(PR 194)가 dev에 더한 시험이다.
   - `tests/tools/test_hook_push_behind_main.py::test_dev의_유무를_조회하다_시간을_넘기면_재지_않는다`: 조회가 시간을 넘긴 뒤 기준이 `None`이어야 하는데 `dev`였다. 시간 단언이라 부하에 약한 종류로 보인다(어림).
-- 같은 헤드에서 실패한 잡만 다시 돌렸다(`gh run rerun --failed`).
+- 같은 헤드에서 실패한 잡만 다시 돌렸다(`gh run rerun --failed`). 일지 푸시(`ecd5085`)의 CI에서는 `test_hook_push_behind_main.py`의 시간 단언이 통과했고 `test_admin_release.py`의 시험만 다시 빨갰다(7543개 통과, 1개 실패). dev의 `cf40271` CI도 같은 시험 하나로 빨갰으므로 이 변경이 낸 실패가 아니다. 이 PR을 `verify` 우회 없이 병합하려고 시험만 고치는 PR 198을 별도 세션이 열었다.
+
+## dev를 다시 합침 (PR 198 병합 뒤, `b84c824`)
+
+- PR 198(`fix: 버전 시험의 로그 섞임을 막는다`)이 dev에 병합됐다(병합 커밋 `b84c824`). 원인은 그 세션의 보고로는 시험과 uvicorn 서버가 한 프로세스에 있어, 서버가 응답을 보낸 뒤에 찍는 `http_request` 로그 줄이 `--version` 출력의 첫 줄로 섞이는 것이었다. 그 세션은 제품 코드의 로그 직전에 임시로 0.005초 지연을 넣어 고치기 전 시험이 CI와 같은 `명령의 첫 줄이 다르다`로 빨개지는 것을 보았다고 보고했다(그 세션의 보고이고 이 세션이 다시 재 보지는 않았다).
+- `origin/dev`를 합치니 충돌 둘이 났다. 프로브 폴더 `README.md`의 표에서는 03의 `httpx-resolve` 줄과 이 티켓의 `diag_volume_mutations.toml` 줄이 맞부딪쳤다. 두 줄을 모두 남겼다(예상한 충돌이다).
+- 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄이 다시 충돌했다. dev에는 그 사이 PR 193(6회차), PR 195(7회차), PR 197(8회차)이 차례로 들어와 있었다. 다른 PR의 일지가 그 회차를 이미 가리키고 있어 번호를 다시 매기지 않고, PR 192의 사건을 9회차로 뒤에 붙였다(사건의 시각은 PR 193보다 앞서지만 이 PR이 dev에 더 늦게 들어온다). 앞서 이 일지와 `2026-12-14-1839-diag-bundle-tickets.md`에 6회차라고 적은 문장은 이 결과에 맞게 고쳤다.
+- 같은 줄이 이 PR에서만 두 번째로 충돌했다. 대기열 `queue-round-collision-after-expiry`에 4회차를 더했다.
+- 합치기 커밋의 첫 시도는 pre-commit의 pytest가 2531.67초 끝에 시험 여덟 개 실패(7593개 통과)로 막았다. `tests/server/test_admin_dashboard.py` 셋, `tests/contract/test_read_tools.py` 하나, `test_search_complete.py` 셋, `test_search_min_score.py` 하나이고, 출력에서 사유를 읽은 것은 `httpx.ReadTimeout` 몇 건이다. 여덟 모두의 사유를 읽지는 않았다. 이 변경은 대시보드, 검색, 읽기 도구를 건드리지 않았고 그 시험들은 dev에서 온 코드의 것이다. 이 PC에서 다른 세션이 여럿 돌고 있었다. 열린 대기열 `server-test-readtimeout-under-load`에 6회차로 더했다(이 항목은 chore 배치 조건이 이미 찼다). 같은 커밋을 다시 시도한다.
 
 ## 회고
 
@@ -94,7 +102,7 @@ CLI가 끝까지 돌아 `review_completed`로 끝났고 지적은 0건이었다(
 
 - **변이 표의 표지가 새 표의 첫 커밋에서야 거부됐다.** 첫 커밋 시도에서 전체 pytest(1254.5초)가 든 `parallel-checks`가 다 돈 뒤에야 `mutation tables`(`check-mutations`)가 새 표의 `expect_output` 표지 둘을 호출 한 토막 꼴이라며 막았다. 열린 `precommit-mutations-after-tests`가 이미 처방한 사건(훅 순서)이라 그 항목의 승인 줄에 15회차를 더했다. 같은 사건을 표지 쪽에서 푸는 `mutate-check-new-table-marker-quality`는 닫혀 있고 이 세션의 사건은 그 처방이 막는 길과 다르다(표지 품질은 `--staged`에서만 보인다). 처방은 그대로 훅 순서이고 chore 배치 조건에 이미 들어 있다.
 - **Git Bash가 컨테이너 안 경로를 윈도 경로로 바꿨다.** 서버 이미지의 `/data`, `/backups`, `/diag` 소유자를 보려고 친 `docker run … stat /data …`가 실패했다. 열린 `docker-msys-path-conversion`이 이미 처방한 사건이라 그 항목의 승인 줄에 2회차를 더했다(더하는 것이라 다섯 번째에 반영한다).
-- **나란히 병합되는 두 PR이 같은 승인 줄에서 충돌했다.** PR 192(내 쪽)와 PR 193이 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄에 6회차와 7회차를 더했고, 뒤에 합치는 쪽이 한 줄을 손으로 이어 붙였다. 같은 사건을 다룬 `queue-round-collision-in-parallel-prs`는 2회차에서 2026-12-10에 만료했다. 만료한 항목에서 이어 새 항목 `queue-round-collision-after-expiry`를 쓰고 승인 줄에 `queue-round-collision-in-parallel-prs의 3회차`로 적었다. 처방은 그 항목과 같다. 이 세션의 일지가 남기지 않은 것은 `tools/sibling_overlap.py`가 PR 193이 병합되기 전에 이 충돌을 미리 알렸는지다(PR을 열기 전에 쳤고 그때는 PR 193이 열려 있지 않았을 수 있다. 쳤을 때의 출력을 남기지 않아 알지 못한다).
+- **나란히 병합되는 두 PR이 같은 승인 줄에서 충돌했다.** PR 192(내 쪽)와 PR 193이 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 승인 줄에 6회차를 더했고, 뒤에 합치는 쪽(이 PR)이 한 줄을 손으로 이어 붙였다. 같은 줄이 PR 195와 PR 197의 회차 때문에 두 번째로 충돌했다(아래 "dev를 다시 합침" 절). 같은 사건을 다룬 `queue-round-collision-in-parallel-prs`는 2회차에서 2026-12-10에 만료했다. 만료한 항목에서 이어 새 항목 `queue-round-collision-after-expiry`를 쓰고 승인 줄에 `queue-round-collision-in-parallel-prs의 3회차`로 적었다. 처방은 그 항목과 같다. 이 세션의 일지가 남기지 않은 것은 `tools/sibling_overlap.py`가 PR 193이 병합되기 전에 이 충돌을 미리 알렸는지다(PR을 열기 전에 쳤고 그때는 PR 193이 열려 있지 않았을 수 있다. 쳤을 때의 출력을 남기지 않아 알지 못한다).
 
 기각:
 
@@ -114,4 +122,4 @@ CLI가 끝까지 돌아 `review_completed`로 끝났고 지적은 0건이었다(
 - **합치기에서 볼 곳.** 03 세션도 프로브 폴더의 `README.md`(`.scratch/diag-bundle/probes/README.md`)를 고치므로 먼저 병합되는 쪽의 표에 줄이 더해져 뒤에 병합하는 쪽이 그 표에서 충돌할 수 있다. 두 줄을 모두 남긴다.
 - **설치 안내(`deploy/standalone/README.md`)의 볼륨 목록에 `diag`는 아직 없다.** 티켓 01이 15번 티켓 몫으로 미뤘다. 04나 05 세션이 먼저 고치지 않는다.
 - **단독 compose 시험의 흔들림.** 위 검증 절의 사례는 원인을 밝히지 않았다. 다음 티켓이 단독 compose 시험을 손으로 돌릴 때 같은 시험이 빨개도 이 티켓의 변경 탓으로 단정하지 않고 티켓 01의 Comments 4번 절과 견준다.
-- **대기열.** 회고가 둘의 회차를 더하고 하나를 새로 썼다(위 회고 절). `precommit-mutations-after-tests`는 15회차(chore 배치 조건), `docker-msys-path-conversion`은 2회차이고, 새 항목 `queue-round-collision-after-expiry`는 만료한 항목에서 이어 3회차다. 앞의 것은 하네스를 바꾸는 일이라 이 기능의 PR에 싣지 않고 기능의 마지막 티켓 뒤 chore 배치로 둔다.
+- **대기열.** 회고가 둘의 회차를 더하고 하나를 새로 썼다(위 회고 절). `precommit-mutations-after-tests`는 15회차(chore 배치 조건), `docker-msys-path-conversion`은 2회차이고, 새 항목 `queue-round-collision-after-expiry`는 만료한 항목에서 이어 3회차로 썼고, 이 PR이 dev를 다시 합치며 같은 줄에서 또 충돌해 4회차가 되었다. dev를 합친 뒤 `server-test-readtimeout-under-load`에도 6회차를 더했다(위 "dev를 다시 합침" 절). 앞의 것은 하네스를 바꾸는 일이라 이 기능의 PR에 싣지 않고 기능의 마지막 티켓 뒤 chore 배치로 둔다.
