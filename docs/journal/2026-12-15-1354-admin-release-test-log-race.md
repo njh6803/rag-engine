@@ -35,6 +35,13 @@
 
 고친 것 줄에서 PR 직전 리뷰에 밀 주장(새로 쓴 사실 문장 원문): ① "이 시험이 보낸 요청은 둘뿐이라 둘이 오면 응답 뒤에 늦게 찍히는 줄이 더 남지 않는다. 이것은 코드를 읽은 것이다(읽은 커밋 `117583c`)", ② "그 밖의 서버 로그(`request_failed` 등)는 실패할 때만 찍힌다", ③ "항목은 PR 195의 푸시 `bef51c6`에서 한 번 났다고 적고, 이 티켓이 본 `cf40271`의 실행과 합쳐 같은 시험이 두 번 빨갰다(둘 다 CI 출력을 읽은 것이다)".
 
+## PR 직전 리뷰
+
+`coderabbit-review` 서브에이전트가 CodeRabbit CLI(0.7.5, `Seat: not assigned`, 리뷰는 끝까지 돌았다)를 `--base origin/dev`로 돌렸다. 결과는 `review_completed`에 지적 0건이다. 밀어 달라고 넘긴 사실 문장 다섯(응답 뒤에 찍히는 줄은 `http_request` 하나뿐이고 기동과 `world` 준비에서는 안 찍힌다, `request_failed`는 예외 때만, `LOGIN_PATH`가 로그인 줄의 `path`와 같은 글자, `LogCapture.events`의 기다림과 실패, 집합 단언이 같은 경로 줄이 더 와도 맞는 것)는 모두 코드와 맞다고 보고했다(보고가 읽은 파일: `request_context.py`, `auth_api.py`, `app/login.py`, `admin_release_api.py`, `tests/conftest.py`, `tests/server/conftest.py`, `tests/harness.py`).
+
+- [Minor, 선택] 시험에 요청을 더하면 `count=2`도 같이 올려야 한다는 것을 주석이 말하지 않는다. 판정: 보류, 더하지 않는다. 시험 주석이 이미 "개수만 세면 앞선 요청의 줄이 모자란 몫을 채우므로 온 줄이 그 두 요청의 것인지도 본다"고 적고, 요청이 늘어 개수가 모자라면 경로 집합 단언이 소리 내어 실패한다. 조용히 어긋나는 길이 아니다.
+- 작업 트리의 `stall_boot_race_out.txt` 수정 표시는 위 검사 절의 줄 끝 상태 캐시다. 커밋에 없다.
+
 ## 회고
 
 낸 후보 넷, 판정은 승인 0, 기각 4, 넘김 0이다. 승인한 것이 없어 대기열에 더한 항목과 만료한 항목도 없다(`uv run python tools/queue_open_rows.py`의 "만료할 항목"이 없음).
