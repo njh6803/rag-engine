@@ -1,0 +1,9 @@
+-- 1. 이름 그대로 요청(localhost):
+   상태 200 getaddrinfo 호출 [("b'localhost'", 'asyncio_0')]
+-- 2. 푼 주소로 요청, Host는 원래 이름:
+   상태 200 getaddrinfo 호출 []
+-- 3. https: 푼 주소로 잇고 SNI와 인증서 검증은 원래 이름(svc.reach.test):
+   SNI를 원래 이름으로: 상태 200
+   SNI를 주지 않음(주소로 검증): 실패 ConnectError
+   서버가 본 SNI ['svc.reach.test', None]
+python 3.12.10 httpx 0.28.1
