@@ -18,6 +18,7 @@ from rag_engine.domain.diag_checks import (
     CheckStatus,
     ResultCode,
     cause_sentence,
+    reportable_host,
 )
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.service_reach import UnreachableReason
@@ -138,3 +139,31 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
         assert "<" not in sentence, (code, via, reason)
         assert "{" not in sentence, (code, via, reason)
         assert "None" not in sentence, (code, via, reason)
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["postgres", "db.example.com", "10.0.0.5", "::1", "fe80::1%eth0", "db_1", "데이터베이스"],
+)
+def test_호스트_이름과_주소로_읽히는_글은_그대로_싣는다(host: str) -> None:
+    assert reportable_host(host) == host
+
+
+@pytest.mark.parametrize(
+    "host", ["ss@db", "user:pw@db", "db/rag", "db?x=1", "db#frag", "a b", "db\n", " "]
+)
+def test_사용자_이름이나_비밀번호가_섞였을_수_있는_호스트는_빈_글자로_닫는다(host: str) -> None:
+    assert reportable_host(host) == ""
+
+
+def test_호스트가_비면_문장에서_주소_괄호를_뺀다() -> None:
+    sentence = cause_sentence(
+        ResultCode.DATABASE_UNREACHABLE,
+        host=reportable_host("ss@db"),
+        port=5432,
+        reason=UnreachableReason.NAME_NOT_FOUND,
+    )
+
+    assert "ss" not in sentence
+    assert "@" not in sentence
+    assert sentence.startswith("데이터베이스에 연결하지 못했습니다(이름을 찾지 못함).")

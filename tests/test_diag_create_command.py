@@ -176,8 +176,9 @@ def test_묶음_파일의_권한은_주인만_읽고_쓴다(
     _run(capfd, "create")
 
     mode = _bundles(diag_dir)[0].stat().st_mode & 0o777
-    # Windows는 권한 비트를 `0o666`으로 보인다. 그 밖에서는 `0600`이다.
-    assert mode in (0o600, 0o666)
+    # Windows는 권한 비트를 `0o666`으로 보인다. 그 밖에서는 `0600`이어야 한다.
+    expected = 0o666 if os.name == "nt" else 0o600
+    assert mode == expected
 
 
 def test_데이터베이스에_닿으면_정상으로_찍는다(

@@ -65,3 +65,22 @@
 
 - 변이 열일곱 전체 실행: 모두 기대한 이유로 빨갰다(리팩터링으로 원문이 사라진 두 변이는 새 코드에 맞춰 고쳤다). `tools/mutate.py --check`도 통과했다.
 - `tools/run_checks.py` 전체: 모든 검사가 통과했다(pytest 821초).
+
+## PR 직전 리뷰
+
+`coderabbit-review` 에이전트가 CodeRabbit CLI(`--base origin/dev`)로 돌렸다. CodeRabbit의 지적은 둘(유효 1, 오탐 1)이고 에이전트가 직접 손으로 잰 지적이 셋 더 있다. 보고 내용:
+
+- Major: `@`가 인코딩되지 않은 비밀번호(`postgresql+psycopg://rag:pa@ss@db/rag`)에서 SQLAlchemy `make_url`이 `host='ss@db'`, `password='pa'`를 내고, `SocketServiceReach().reach_database()`가 그 `ss@db`를 호스트로 돌려줘 비밀번호 뒷부분이 묶음 파일과 표준 오류의 원인 문장에 실린다. 비밀번호에 `:`가 있는 꼴은 `make_url`이 `ValueError`를 내 호스트가 빈 글자라 새지 않는다. 연결이 실패하는 주소라서 진단 묶음을 만들 일이 바로 이 설정에서 생긴다. 로그에는 호스트가 없어 새지 않는다. 제안은 호스트에 호스트 이름과 IP에 쓰는 글자(영숫자, `.`, `-`, `:`, `%`)만 있는지 보고 아니면 호스트를 비우는 것이다.
+- Minor: `tests/test_diag_create_command.py`의 권한 단언이 `mode in (0o600, 0o666)`라 Linux에서 0o666이 나와도 통과한다(CodeRabbit 지적, 유효).
+- Minor: Windows에서는 Ctrl+C가 이벤트 루프가 다음에 깰 때까지 먹지 않는다(3초 대기 점검에 0.7초에 SIGINT를 줬더니 `KeyboardInterrupt`가 3.02초에 올랐다. Selector 루프가 Windows에서 시그널로 깨지 않는다). 점검의 한도가 5초라 최대 5초쯤 늦고, 쓰는 단계는 몇 밀리초라 영향이 없다. 명령은 서버의 Linux 컨테이너에서 도는 것이 주 경로다.
+- Minor: 묶음 쓰기가 실패하면 `diag_partial_cleanup_failed`도 로그에 남지 않는다(`DiagBundleCreated`가 없어 `log_created`가 안 불린다). Comments 6번은 점검별 로그가 없다는 것만 적었다.
+- 오탐: CodeRabbit의 "취소를 무시하는 점검을 `Runner`가 닫을 때 기다려 멈춘다"는 지적. 닿아 보는 이름 풀기는 기본 스레드 풀이 아니라 새로 띄운 daemon 스레드(`service_reach.py`의 `_call_in_thread`)에서 돌아 20초짜리 이름 풀기에 0.7초에 SIGINT를 줘도 0.77초에 끝났고 폴더는 비어 있었다.
+- 겨눈 주장 다섯은 모두 맞았다. 쓰다 끊기는 갈래를 실제 `asyncio.Runner`로 SIGINT를 줘 밟았다(이름을 걸기 전에 끊긴 두 갈래는 폴더가 비었고, 링크 뒤 정리가 느린 갈래는 최종 이름만 남고 `.partial`은 없었다). `assert_never`는 복사본에 결과 코드만 더하자 pyright가 걸었다. 로그 이벤트 다섯과 크기 계산(이름이 겹친 경우도 613바이트로 같다)도 맞았다. Ctrl+C가 이름을 건 뒤 출력 직전에 닿으면 묶음은 있는데 종료 코드 1에 표준 출력이 빈다는 점도 짚었다. `INTERRUPTED` 문구가 `diag list`로 확인하라고 안내하니 문서와 어긋나지는 않는다.
+
+PR 직전 리뷰에서 고친 것:
+- Major(호스트 자리로 새는 비밀번호): 도메인에 `reportable_host`를 두어 호스트 이름이나 주소로 읽히는 글(`[\w.:%-]+`와 전체 일치)만 싣고 아니면 빈 글자로 닫았다. 유스케이스가 `details.host`와 원인 문장 모두에 이 값을 쓴다. 이 PC에서 `make_url("postgresql+psycopg://rag:pa@ss@db/rag")`를 쳐 `host='ss@db'`, `password='pa'`가 나오는 것을 직접 확인했다. 시험은 도메인(`@`, `:`, `/`, `?`, `#`, 공백, 줄바꿈이 든 호스트와 한글 호스트 포함 열다섯 입력)과 유스케이스(가짜가 `ss@db`를 돌려줘도 묶음에 없고 `details`가 `host: ""`이다)에 더했고, 호스트 거르기를 빼는 변이 하나를 표에 더해 빨개지는 것을 보았다(변이는 이제 열여덟).
+- Minor(권한 단언): `mode in (0o600, 0o666)`를 `os.name == "nt"`로 갈라 Linux는 `0o600`만 받게 했다.
+- Minor(Windows의 끊기 지연)과 Minor(쓰기 실패에서 `diag_partial_cleanup_failed`가 남지 않는 것): 고치지 않고 받아들였다. 앞의 것은 명령의 주 경로가 서버의 Linux 컨테이너이고 지연이 점검 한도(5초) 안이며, 쓰는 단계는 몇 밀리초라서다. 뒤의 것은 점검별 로그와 같은 뿌리라 12번 티켓이 서버 경로를 지을 때 함께 본다. 둘 다 티켓 Comments 5번과 6번과 명령 독스트링에 적었다.
+- 오탐으로 판정한 것: CodeRabbit의 "취소를 무시하는 점검을 `Runner`가 닫을 때 기다려 멈춘다"는 지적. 닿아 보는 이름 풀기는 daemon 스레드에서 돌고 에이전트가 20초짜리 이름 풀기에 0.7초에 SIGINT를 줘 0.77초에 끝나는 것을 쟀다.
+
+PR 직전 리뷰를 반영한 뒤 다시 돌린 것: 변이 열여덟 전체(모두 기대한 이유로 빨강, `--check` 통과), `ruff check`, `ruff format`, `pyright`(0 errors), `lint-imports`(계약 둘 유지), `tools/run_checks.py` 전체(모든 검사 통과, pytest 1039초).

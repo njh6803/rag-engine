@@ -107,7 +107,7 @@ expect_output = ["'host': 'postgresql+psycopg://rag:SECRET-PASSWORD@postgres:543
 
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
-old = '''        "host": reached.host,'''
+old = '''        "host": host,'''
 new = '''        "host": deps.database_url,'''
 
 [[mutation]]
@@ -213,6 +213,17 @@ file = "src/rag_engine/adapters/diag_bundle_folder.py"
 old = '''            _give_up_if(abandoned)
             linked = self._link(partial, final)'''
 new = '''            linked = self._link(partial, final)'''
+
+[[mutation]]
+name = "호스트 자리에 새는 비밀번호를 거르지 않는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["{'host': 'ss@db'} != {'host': ''}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    host = reportable_host(reached.host)'''
+new = '''    host = reached.host'''
 
 [[mutation]]
 name = "임시 파일을 열기 전에 끊겼는지 보지 않는다"

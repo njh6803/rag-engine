@@ -557,3 +557,16 @@ async def test_돌려주는_값에_점검의_결과와_크기가_든다() -> Non
     assert created.failures == ()
     assert created.partial_cleanup_failed is False
     assert created.removed_partials == ()
+
+
+async def test_주소를_읽는_쪽이_비밀번호_뒷부분을_호스트로_내도_묶음에_싣지_않는다() -> None:
+    async def leaked() -> ReachResult:
+        return ReachResult(reason=UnreachableReason.NAME_NOT_FOUND, host="ss@db", port=5432)
+
+    folder = FakeFolder()
+
+    await create_diag_bundle(_deps(FakeReach(leaked), folder), DiagBundleVia.COMMAND)
+
+    check = _checks(_document(folder))[0]
+    assert check["details"] == {"host": "", "port": 5432, "stage": "name_not_found"}
+    assert "ss@db" not in next(iter(folder.files.values())).decode()

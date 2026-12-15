@@ -41,6 +41,7 @@ from rag_engine.domain.diag_checks import (
     CheckStatus,
     ResultCode,
     cause_sentence,
+    reportable_host,
     total_limit_seconds,
 )
 from rag_engine.domain.entities import JsonValue
@@ -219,8 +220,9 @@ async def _check_database(deps: CreateDiagBundleDeps, check_limit: float) -> Che
     """설정의 데이터베이스 주소로 닿아 본다. 묶음에 싣는 것은 호스트와 포트와 갈래뿐이다. 사용자
     이름, 비밀번호, 데이터베이스 이름, 질의 인자는 싣지 않는다."""
     reached = await deps.reach.reach_database(deps.database_url, limit=check_limit)
+    host = reportable_host(reached.host)
     details: Mapping[str, JsonValue] = {
-        "host": reached.host,
+        "host": host,
         "port": reached.port,
         "stage": None if reached.reason is None else reached.reason.value,
     }
@@ -238,7 +240,7 @@ async def _check_database(deps: CreateDiagBundleDeps, check_limit: float) -> Che
         code=ResultCode.DATABASE_UNREACHABLE,
         message=cause_sentence(
             ResultCode.DATABASE_UNREACHABLE,
-            host=reached.host,
+            host=host,
             port=reached.port,
             reason=reached.reason,
         ),

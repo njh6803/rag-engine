@@ -10,6 +10,7 @@
 말, 한도의 초뿐이다. 폴더 경로, 접속 주소의 다른 부분, 예외의 글은 넣지 않는다(원칙 V).
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -80,6 +81,7 @@ _REASON_WORDS: Final = {
     UnreachableReason.OTHER: "그 밖의 오류",
 }
 _OTHER_WORD: Final = _REASON_WORDS[UnreachableReason.OTHER]
+_HOST_PATTERN: Final = re.compile(r"[\w.:%-]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +93,14 @@ class CheckResult:
     code: ResultCode
     message: str
     details: Mapping[str, JsonValue]
+
+
+def reportable_host(host: str) -> str:
+    """묶음과 문장에 실어도 되는 호스트. 호스트 이름과 주소에 쓰는 글자(글자와 숫자, `.`, `-`, `:`,
+    `%`, `_`)만 있으면 그대로 내고, 아니면 빈 글자다. 인코딩하지 않은 `@`가 든 비밀번호
+    (`rag:pa@ss@db`)는 주소를 읽는 쪽이 비밀번호의 뒷부분(`ss@db`)을 호스트로 내므로, 사용자 이름과
+    비밀번호가 호스트 자리에 새지 않게 닫는다(원칙 V)."""
+    return host if _HOST_PATTERN.fullmatch(host) else ""
 
 
 def _address(host: str, port: int) -> str:
