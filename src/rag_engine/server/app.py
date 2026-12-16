@@ -34,6 +34,7 @@ from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
 from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
 from rag_engine.adapters.password_hasher import Argon2PasswordHasher
+from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.adapters.postgres.migrate import revision_chain
@@ -376,6 +377,7 @@ def assemble_app(
             folder=diag_folder,
             # 서버가 이미 가진 엔진을 쓴다. 엔진은 아래 lifespan이 닫으므로 읽기 쪽은 닫지 않는다.
             schema=PostgresSchemaRevisionReader(lambda: engine),
+            activity=PostgresDiagActivityReader(lambda: engine),
             migration_chain=revision_chain(),
             database_url=settings.database_url,
             release=version_lines(read_release_info()),

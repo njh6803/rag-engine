@@ -6,12 +6,22 @@ interface DownloadLinkProps {
   readonly href: string;
   /** 서버가 이름을 보내지 못했을 때 쓸 이름. 서버의 `Content-Disposition` 이 우선한다. */
   readonly fileName: string;
+  /**
+   * 화면 읽기용 이름. 같은 글자의 링크가 여러 줄에 서는 목록에서 줄을 가리려고 쓴다(시스템 화면의 "12-13 10:20 진단 묶음
+   * 내려받기"). 보이는 글을 이름에 포함해야 한다. 없으면 보이는 글이 이름이다.
+   */
+  readonly label?: string;
   readonly children: string;
 }
 
-export function DownloadLink({ href, fileName, children }: DownloadLinkProps) {
+export function DownloadLink({ href, fileName, label, children }: DownloadLinkProps) {
   return (
-    <a href={href} download={fileName} className={linkButtonClass("secondary")}>
+    <a
+      href={href}
+      download={fileName}
+      {...(label === undefined ? {} : { "aria-label": label })}
+      className={linkButtonClass("secondary")}
+    >
       {children}
     </a>
   );
