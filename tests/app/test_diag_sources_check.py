@@ -47,6 +47,7 @@ from rag_engine.domain.diag_checks import (
     CheckStatus,
     database_read_timed_out_sentence,
 )
+from rag_engine.domain.diag_settings import SettingsReport
 from rag_engine.domain.diag_sources import (
     SOURCE_CHECK_CONCURRENCY,
     SOURCE_CHECK_LIMIT_SECONDS,
@@ -139,6 +140,8 @@ def _deps(
         database_url=DATABASE_URL,
         default_embedding_url=None,
         default_reranker_url=None,
+        admin_page_url=None,
+        settings=SettingsReport(values=(), withheld=()),
         release=RELEASE,
         clock=lambda: NOW,
     )
@@ -214,6 +217,7 @@ async def test_원천_폴더_점검은_리랭커_뒤에_오고_사실_칸은_릴
         "sources",
         "search_latency",
         "login_events",
+        "settings",
         "job_queue",
     ]
     checks = document["checks"]
@@ -225,6 +229,7 @@ async def test_원천_폴더_점검은_리랭커_뒤에_오고_사실_칸은_릴
         "embedding",
         "reranker",
         "sources",
+        "admin_page",
     ]
 
 

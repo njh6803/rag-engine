@@ -146,6 +146,40 @@ def test_데이터베이스에_닿지_못해도_묶음을_쓰고_0으로_끝나�
     ) in err.splitlines()
 
 
+def test_명령은_설정의_관리자_페이지_주소로_닿아_보고_분류한_설정을_사실_칸에_싣는다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 명령이 `RAG_ADMIN_PAGE_URL`과 환경 변수를 묶음을 짓는 유스케이스에 넘기는지 본다(티켓 11의
+    # 배선).
+    monkeypatch.setenv("RAG_ADMIN_PAGE_URL", UNREACHABLE_SERVICE)
+    monkeypatch.setenv("RAG_SOURCES_DIR", "/mnt/sources")
+
+    code, _, _ = _run(capfd, "create")
+
+    assert code == 0
+    document = _document(_bundles(diag_dir)[0])
+    checks = document["checks"]
+    assert isinstance(checks, list)
+    admin_page = checks[6]
+    assert isinstance(admin_page, dict)
+    assert (admin_page["name"], admin_page["status"], admin_page["code"]) == (
+        "admin_page",
+        "problem",
+        "admin_page_unreachable",
+    )
+    settings = document["settings"]
+    assert isinstance(settings, dict)
+    values = settings["values"]
+    assert isinstance(values, list)
+    by_name = {entry["name"]: entry["value"] for entry in values if isinstance(entry, dict)}
+    assert by_name["RAG_ADMIN_PAGE_URL"] == "127.0.0.1:1"
+    assert by_name["RAG_SOURCES_DIR"] == "/mnt/sources"
+    withheld = settings["withheld"]
+    assert isinstance(withheld, list)
+    assert "RAG_DATABASE_URL" in withheld
+    assert "SECRET-PASSWORD" not in json.dumps(document, ensure_ascii=False)
+
+
 def test_시작_문구가_점검_결과보다_먼저_나온다(
     diag_dir: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
@@ -173,6 +207,7 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
         "sources",
         "search_latency",
         "login_events",
+        "settings",
         "job_queue",
     ]
     assert document["format"] == 1
@@ -182,7 +217,7 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
     assert document["sources"] == {"unavailable": "blocked_by_database"}
     checks = document["checks"]
     assert isinstance(checks, list)
-    assert len(checks) == 6
+    assert len(checks) == 7
     check = checks[0]
     assert isinstance(check, dict)
     assert check["name"] == "database"
@@ -768,6 +803,7 @@ def test_로그에_묶음의_이름과_만든_길과_크기와_점검마다의_�
         ("embedding", "problem", "embedding_unreachable"),
         ("reranker", "unused", "unused"),
         ("sources", "unchecked", "blocked_by_database"),
+        ("admin_page", "unchecked", "not_configured"),
     ]
 
 

@@ -1,0 +1,53 @@
+# diag-bundle 11: 관리자 페이지 컨테이너 점검, 설정 칸, 묶음이 다 찼는지 · 2026-12-17
+
+`diag-bundle` 티켓 묶음의 열한째 티켓(`.scratch/diag-bundle/issues/11-admin-page-check-settings-fact-and-bundle-completeness.md`)을 `/implement`로 구현한 세션의 기록이다(Sonnet 5.5 / high). 브랜치는 `feature/11-admin-page-check-settings-fact-and-bundle-completeness`이고 기준은 `origin/dev`다. 범위는 PR과 병합까지다.
+
+## 준비
+
+- 새 세션에서 `tidy-checkouts`를 먼저 돌고(주 체크아웃은 추적하지 않는 파일 `.claude/.scratch_s2.log` 때문에 당기지 못했고 6커밋 뒤처진 채였다) `EnterWorktree`로 워크트리에 들어가 브랜치를 티켓 이름에 맞췄다.
+- 컨텍스트가 한 번 압축되어 중간부터는 요약을 이어받아 일했다.
+- 이 PC에서 무거운 실행(전체 pytest, 전체 pre-commit, 변이 전체 실행)은 중재 세션(`커밋 실패 중재 처리`)에 슬롯을 받고 돈다. 전체 검사 러너는 슬롯을 받아 한 번 돌았다.
+
+## 셀프 리뷰
+
+범위는 기준 SHA `e127eec6`(= `origin/dev`), 수정 13개, 미추적 8곳, 커밋 0개다. 표준 축(sonnet·high)과 명세 축이 따로 봤다.
+
+표준 축 보고(Major 1, Minor 3, 기준선 5):
+- Major 1: `adapters/diag_settings.py`의 `_host_port`가 `httpx.InvalidURL`만 잡는다. `RAG_ADMIN_PAGE_URL=http://xn--a:1`은 설정이 받아 주는데 `diag_settings_report`가 `idna.InvalidCodepoint`(`UnicodeError`)로 터져 서버 조립과 `diag create`가 죽는다. 이 입력을 거는 시험도 없다.
+- Minor 2: 새 변이 표가 `mutate.py --check`에서 종료 코드 2로 빨갛다. 변이 모두 `expect_output`이 없다(대기열 350).
+- Minor 3: 티켓의 비밀 시험 칸은 `[x]`인데 운영자 계정의 비밀번호 해시를 묶음에서 심지 못한다. 또 `_settings_report()`는 표지 없는 손으로 만든 보고라 settings 칸에 표지를 심지 않는다.
+- Minor 4: `test_원인_문장_표의_모든_코드가…`는 `ValueError`를 삼키고 아무 점검으로든 문장 하나만 지으면 통과한다.
+- 기준선: `_admin_page_sentence`와 `_service_sentence`의 `bad_status` 검사 모양이 같다(Duplicated Code 후보). `_host_port('http://h:0')`이 `h:80`을 낸다. `_variable_name`이 `"RAG_"`를 박았다. `check_admin_page`는 설정에 `/login`이 붙어 있으면 `/login/login`으로 닿는다. `diag_settings_report(handling=...)`는 시험용 틈이다. `create_diag_bundle.py` 독스트링의 줄 바꿈이 짧게 끊겼다.
+- 통과한 주장: 설정 46칸과 분류 3+2+41, 변이 23과 20, `RAG_SOURCES_DIR`의 값, `@`가 둘인 주소, 티켓 11의 미래형 문장 잔존 없음, 시험의 타입 우회 없음.
+
+명세 축 보고(범위 넘침 없음):
+- (a) 1: 비밀 시험이 표지 여섯 가지 가운데 운영자 계정의 비밀번호 해시를 심지 않았고 settings 칸에도 표지가 없다. 박스는 `[x]`다.
+- (a) 2: 실제 서버 조립(`server/app.py`)과 명령(`diag_create_command.py`)이 `admin_page_url`과 `settings`를 넘기는지 보는 시험이 없다. 서버 시험과 명령 시험은 `admin_page`가 `not_configured`인 것만 본다.
+- (a) 3: 변이 표가 `--check`에서 빨갛다(표지 없음, 어댑터 변경으로 한 변이의 원문이 0번). 표는 변이 25인데 Comment 8은 23이라고 적었다.
+- (c) 1: 비밀 시험의 `reach` 변이 맵은 키가 실제 호출 주소와 맞지 않아 한 번도 적중하지 않는 죽은 코드다.
+- (c) 2: 실행 차례 시험은 관리자 페이지와 임베딩의 차례만 본다. 마이그레이션 차례는 기존 시험이 본다(분산).
+- (c) 3: `not_configured`의 `details`가 `{}`다. 임베딩의 같은 코드와 같은 선례다.
+- (c) 4: Comment 2의 "묶음을 짓기 전에 한 번"은 서버에서는 조립 때 한 번이다.
+- (c) 5: `RAG_SOURCES_DIR`가 비면 `value`가 `null`인데 실제 커넥터는 `/sources`를 쓴다(Comment 4가 알린 결정).
+- 통과한 주장: 설정 분류 이름 대조, 원인 문장 셋의 글자, 결과 코드 22개, Comment 6이 든 시험 이름, 변이 20.
+
+받는 본 세션에게: 일지를 쓰는 세션이면 이 보고를 받은 이 턴에 일지로 옮긴다. 고친 것과 남긴 것은 지적마다 판정한 턴에 옮긴다(code-review 6단계 끝).
+
+### 셀프 리뷰 반영
+
+고친 것:
+- Major 1: `_host_port`가 `parsed.host`를 읽는 자리까지 `try`에 넣고 `UnicodeError`도 잡아 읽히지 않는 주소는 `null`로 내린다. `http://xn--a:1` 시험을 먼저 더해 빨강을 보고 고쳤다. 기준선이 짚은 포트 0도 `http://h:0`이 `h:0`을 싣게 고쳤다.
+- 변이 표: 25건 모두에 `expect_output`을 달았다. 표지는 변이가 낸 받은 값의 diff 줄이다(대기열 417, 517). `--check` 초록, 실제 실행은 25건 모두 "기대 빨강, 결과 빨강"이다. 티켓 Comment 8을 25로 고쳤다.
+- 비밀 시험: 표지를 심은 실제 `Settings`를 `diag_settings_report`에 통과시켜 settings 칸에 표지가 실제로 닿는지 본다. `reach`의 죽은 변이 맵은 버렸다.
+- 배선 시험: 서버 시험(`run_server(admin_page_url=...)`로 점검이 `/login`에 닿고 settings 칸이 실린다)과 명령 시험(환경 변수 두 개가 점검과 칸으로 간다)을 더했다.
+- 티켓 Comment 2·5·6·8, 새 Comment 10, `create_diag_bundle.py` 독스트링의 줄 바꿈.
+
+남긴 것과 이유:
+- 표준 Minor 4(원인 문장 표 시험이 `ValueError`를 삼킨다): `cause_sentence`가 코드와 점검이 맞지 않으면 `ValueError`를 내므로 모든 점검을 돌며 맞는 쌍만 모으는 시험의 모양이다. 문장이 하나도 없으면 그 코드는 떨어진다.
+- 운영자 계정의 해시는 이 시험이 심지 않는다. 티켓 10의 어댑터 시험이 본다(Comment 6에 적었다).
+- 표준 기준선의 `_variable_name`의 `"RAG_"`와 `bad_status` 검사 모양의 중복은 판단 항목이고 두 번째 반복이 아니라 대기열에서 센다. `diag_settings_report(handling=...)`는 분류 목록의 빠뜨림을 시험하려는 틈이다.
+- 명세 (c)2·3·5: 마이그레이션 차례는 기존 시험이 본다. `not_configured`의 `details={}`는 임베딩과 같은 선례다. `RAG_SOURCES_DIR`가 비면 `null`인 것은 Comment 4가 알린 결정이다.
+
+PR 직전 리뷰에 밀 주장(원문): `_host_port` 독스트링의 "주소로 읽히지 않으면 `None`", 티켓 Comment 5("`http://xn--a:1`은 … 읽히지 않는 주소로 내려 `null`로 둔다. 포트를 `0`으로 적은 주소는 … `0` 그대로 싣게 고쳤다"), Comment 6("비밀 시험은 표지를 실제 설정 어댑터에 통과시켜 settings 칸으로 보낸다"), Comment 8("변이 25 … `--check`도 초록"), Comment 10.
+
+다시 돌린 명령: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0건), `uv run lint-imports`(2 kept), `tests/test_diag_create_command.py` 34건 통과, 관련 시험(설정 분류, 완전성, 관리자 페이지 점검, 서버 생성)은 앞서 통과했다. 전체 pytest와 변이 전체는 커밋 뒤 pre-commit이 돈다.

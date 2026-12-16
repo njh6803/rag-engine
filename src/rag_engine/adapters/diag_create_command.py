@@ -19,6 +19,7 @@
 """
 
 import logging
+import os
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -29,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_log import log_created, log_write_failed
 from rag_engine.adapters.diag_manage_command import EXIT_FAILED, EXIT_OK, note, writable_folder
+from rag_engine.adapters.diag_settings import diag_settings_report
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.log_format import configure_logging
 from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
@@ -115,6 +117,9 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         database_url=settings.database_url,
         default_embedding_url=settings.default_embedding_url,
         default_reranker_url=settings.default_reranker_url,
+        admin_page_url=settings.admin_page_url,
+        # 명령을 띄운 컨테이너가 읽은 설정과 환경 변수다. 작업자의 값은 싣지 못한다.
+        settings=diag_settings_report(settings, os.environ),
         release=release,
         clock=_now,
     )

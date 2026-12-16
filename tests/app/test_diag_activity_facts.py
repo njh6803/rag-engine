@@ -42,6 +42,7 @@ from rag_engine.domain.diag_bundles import (
     DiagBundleVia,
     DiagBundleWritten,
 )
+from rag_engine.domain.diag_settings import SettingsReport
 from rag_engine.domain.entities import JsonValue
 from rag_engine.domain.ports import SchemaRevisionReader
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult, UnreachableReason
@@ -49,6 +50,8 @@ from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult, Un
 NOW: Final = datetime(2026, 12, 16, 5, 0, 0, tzinfo=UTC)
 CHAIN: Final = ["aa11", "bb22", "cc33"]
 MARKER: Final = "표지-ZXQ-비밀"
+# 이 파일이 다루는 사실 칸(`FactName`)과 묶음에 실리는 차례. 설정 칸은 로그인 기록과 작업 대기열
+# 사이에 든다.
 FACT_KEYS: Final = ["search_latency", "login_events", "job_queue"]
 SMALL_LIMIT: Final = 0.05
 
@@ -146,6 +149,8 @@ async def _create(
         database_url="postgresql+psycopg://rag:SECRET@postgres:5432/ragdb",
         default_embedding_url=None,
         default_reranker_url=None,
+        admin_page_url=None,
+        settings=SettingsReport(values=(), withheld=()),
         release=["rag-engine 0.1.0"],
         clock=lambda: NOW,
     )
@@ -185,7 +190,10 @@ async def test_사실_칸_셋은_릴리스_뒤에_정해_둔_차례로_실린다
         "release",
         "knowledge_bases",
         "sources",
-        *FACT_KEYS,
+        "search_latency",
+        "login_events",
+        "settings",
+        "job_queue",
     ]
 
 
@@ -373,6 +381,7 @@ async def test_한_칸을_읽는_일이_한도를_넘기면_그_칸만_timed_out
         "unchecked",
         "unused",
         "ok",
+        "unchecked",
     ]
     assert activity.cancelled == ["login_events"], "한도가 지난 읽기는 취소한다"
 
