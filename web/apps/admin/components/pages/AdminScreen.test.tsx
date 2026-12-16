@@ -125,7 +125,7 @@ describe("탐색의 백업 항목", () => {
     return { calls: () => calls };
   }
 
-  test("시스템 관리자의 탐색에는 토큰과 계정 사이에 백업 항목이 있다", async () => {
+  test("시스템 관리자의 탐색에는 토큰과 계정 사이에 백업 항목이 있고 맨 끝에 시스템이 있다", async () => {
     signedIn({ tier: "system_admin" });
     renderScreen();
     await screen.findByText("화면의 본문");
@@ -134,8 +134,27 @@ describe("탐색의 백업 항목", () => {
     const names = within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent);
-    expect(names).toEqual(["대시보드", "원천", "문서", "검색 시험", "토큰", "백업", "계정"]);
+    expect(names).toEqual([
+      "대시보드",
+      "원천",
+      "문서",
+      "검색 시험",
+      "토큰",
+      "백업",
+      "계정",
+      "시스템",
+    ]);
     expect(within(nav).getByRole("link", { name: "백업" }).getAttribute("href")).toBe("/backups");
+    expect(within(nav).getByRole("link", { name: "시스템" }).getAttribute("href")).toBe("/system");
+  });
+
+  test("관리자의 탐색에는 시스템 항목이 없다", async () => {
+    signedIn({ tier: "admin" });
+    renderScreen();
+    await screen.findByText("화면의 본문");
+
+    const nav = screen.getByRole("navigation", { name: "관리자 페이지" });
+    expect(within(nav).queryByRole("link", { name: "시스템" })).toBeNull();
   });
 
   test("경고가 없으면 항목의 이름은 백업 그대로이고 세모가 없다", async () => {
