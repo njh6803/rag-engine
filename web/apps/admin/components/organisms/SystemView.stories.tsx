@@ -1,7 +1,9 @@
-// 시스템 화면 본문의 견본(보드 sys-b, Main, sys-empty, sys-m). 틀(AdminFrame) 안에서 그린다. 문제가 있는 묶음(기본), 확인 못 함이 든
-// 묶음, 모두 정상, 가장 최근 묶음을 읽지 못함, 묶음 없음(처음), 묶음 폴더 없음, 줄 끝 메뉴를 연 화면, 읽는 중, 읽지 못한 화면이다.
+// 시스템 화면 본문의 견본(보드 sys-b, Main, sys-empty, sys-m, sys-creating, sys-timeout, sys-cmd). 틀(AdminFrame) 안에서 그린다. 문제가 있는
+// 묶음(기본), 확인 못 함이 든 묶음, 모두 정상, 가장 최근 묶음을 읽지 못함, 묶음 없음(처음), 묶음 폴더 없음, 줄 끝 메뉴를 연 화면, 읽는
+// 중, 읽지 못한 화면, 그리고 묶음을 만드는 중, 시간 초과, 이미 생성하는 중, 파일을 쓰지 못함, 명령으로 생성하는 절을 편 화면이다.
 // 좁은 폭(보드는 375, 사진은 320)은 사진 비교가 같은 견본을 두 폭으로 찍어 따로 두지 않는다. 시각 글자는 서버가 알려 준 시간대(Asia/Seoul)로
-// 쓰므로 어느 곳에서 열어도 같다. 누르면 일어나는 일(삭제)은 화면 시험(`pages/SystemPage.test`)이 본다.
+// 쓰므로 어느 곳에서 열어도 같다. 누르면 일어나는 일(생성, 삭제)은 화면 시험(`pages/SystemPage.test`)이 본다. 만드는 중과 실패한
+// 모양은 사진이 클릭하기 전의 그림이라 `preview` 로 미리 준다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
@@ -9,6 +11,7 @@ import {
   aBundle,
   aBundleList,
   aCommandBundle,
+  aCreated,
   aLatest,
   aRelease,
   databaseDownChecks,
@@ -66,7 +69,7 @@ const meta = {
     reading: false,
     release: aRelease(),
     releaseReading: false,
-    actions: { remove: fn(async () => {}) },
+    actions: { create: fn(() => Promise.resolve(aCreated())), remove: fn(async () => {}) },
     onRefresh: fn(),
   },
 } satisfies Meta<typeof SystemView>;
@@ -161,6 +164,85 @@ export const MenuOpen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("menuitem", { name: "삭제" })).toBeVisible();
+  },
+};
+
+/** 묶음을 만드는 중(보드 sys-creating). "진단 묶음 생성"이 꺼지고 글자 자리에 도는 표시가 서며, 그 아래에 "점검하는 중입니다"가 선다. */
+export const Creating: Story = {
+  args: { preview: { creating: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("점검하는 중입니다. 30초까지 걸릴 수 있습니다.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "진단 묶음 생성" })).toBeDisabled();
+  },
+};
+
+/** 30초 안에 답을 받지 못했다(보드 sys-timeout). 머리 아래에 경고 알림이 서고 끝의 링크가 명령 절을 편다. */
+export const TimedOut: Story = {
+  args: { preview: { createFailure: new RequestFailure(500, null) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("30초 안에 답을 받지 못했습니다")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "명령으로 생성하는 법" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "진단 묶음 생성" })).toBeEnabled();
+  },
+};
+
+/** 앞선 생성이 아직 돈다(스토리 22). 정보 알림이 같은 자리에 선다. */
+export const AlreadyCreating: Story = {
+  args: {
+    preview: {
+      createFailure: new RequestFailure(409, {
+        type: "about:blank",
+        title: "이미 생성하는 중입니다",
+        status: 409,
+        code: "diagnostic_bundle_in_progress",
+        request_id: "0190f2c1-0000-7000-8000-000000000001",
+      }),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("이미 진단 묶음을 생성하는 중입니다. 잠시 뒤 '새로 고침'을 누르세요."),
+    ).toBeVisible();
+  },
+};
+
+/** 점검은 끝났으나 파일을 쓰지 못했다. 위험 알림이 같은 자리에 선다. */
+export const WriteFailed: Story = {
+  args: {
+    preview: {
+      createFailure: new RequestFailure(503, {
+        type: "about:blank",
+        title: "진단 묶음 파일을 쓰지 못했습니다",
+        status: 503,
+        code: "diagnostic_bundle_write_failed",
+        request_id: "0190f2c1-0000-7000-8000-000000000001",
+      }),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText(
+        "진단 묶음 파일을 쓰지 못했습니다. 서버의 디스크에 남은 자리가 있는지 보세요.",
+      ),
+    ).toBeVisible();
+  },
+};
+
+/** "명령으로 생성" 절을 편 화면(보드 sys-cmd). 네 단계가 글, 명령, "명령 복사"와 함께 서고 넷째 단계 아래에 로그의 주의가 붙는다. */
+export const CommandOpen: Story = {
+  args: { preview: { commandOpen: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("button", { name: "명령 복사" })).toHaveLength(5);
+    await expect(
+      canvas.getByText(
+        "로그에는 문서의 파일 경로와 접속 주소가 실릴 수 있습니다. 보내기 전에 훑어보세요.",
+      ),
+    ).toBeVisible();
   },
 };
 

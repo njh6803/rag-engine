@@ -3,6 +3,7 @@
 // 서버는 `diagnosticServer.ts` 에 있다.
 
 import type {
+  CreatedDiagnosticBundle,
   DiagnosticBundle,
   DiagnosticBundleList,
   DiagnosticCheck,
@@ -98,6 +99,20 @@ export function aCommandBundle(overrides: Partial<DiagnosticBundle> = {}): Diagn
     size_bytes: 14 * KB,
     ...overrides,
   });
+}
+
+/** 화면에서 방금 만든 묶음의 201 응답. 12-13 12:00(서울)이고 점검은 모두 정상이다. */
+export function aCreated(
+  overrides: Partial<CreatedDiagnosticBundle> = {},
+): CreatedDiagnosticBundle {
+  return {
+    name: "rag-engine-diag-20261213-0300.json",
+    created_at: "2026-12-13T03:00:00Z",
+    created_via: "screen",
+    size_bytes: 98 * KB,
+    checks: allOkChecks(),
+    ...overrides,
+  };
 }
 
 /** 가장 최근 묶음의 점검 결과. 이름과 시각은 목록의 첫 줄(`aBundle`)과 맞춘다. */
