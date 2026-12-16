@@ -72,7 +72,10 @@ async def list_diag_bundles(folder: DiagBundleFolder) -> DiagBundleListing:
             continue
         except DiagFolderError:
             return DiagBundleListing(tuple(remaining), LatestBundle(newest, None))
-        return DiagBundleListing(tuple(remaining), LatestBundle(newest, read_checks(content)))
+        # 사람이 폴더에 넣은 아주 큰 파일을 파싱하는 동안 이벤트 루프가 막히지 않게 스레드에서
+        # 읽는다.
+        checks = await asyncio.to_thread(read_checks, content)
+        return DiagBundleListing(tuple(remaining), LatestBundle(newest, checks))
     return DiagBundleListing((), None)
 
 

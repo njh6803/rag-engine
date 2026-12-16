@@ -74,4 +74,11 @@ def _read_known_check(name: str, entry: dict[str, JsonValue]) -> ReadCheck | Non
         parsed_status = CheckStatus(status)
     except ValueError:
         return None
+    # JSON의 `\ud800` 같은 짝 없는 서로게이트는 파이썬 글로는 읽히지만 UTF-8로 쓸 수 없어, 그대로
+    # 응답에 실으면 응답을 내보내다 500이 난다. 읽지 못한 파일로 센다.
+    try:
+        code.encode("utf-8")
+        message.encode("utf-8")
+    except UnicodeEncodeError:
+        return None
     return ReadCheck(name=name, status=parsed_status, code=code, message=message)

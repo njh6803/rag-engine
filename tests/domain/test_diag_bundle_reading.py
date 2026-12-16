@@ -114,6 +114,16 @@ def test_상태_넷은_모두_받는다(status: str) -> None:
         pytest.param(_bundle(checks={"database": {}}), id="checks가객체"),
         pytest.param(_bundle(checks="없음"), id="checks가글"),
         pytest.param(_bundle(checks=None), id="checks가null"),
+        # 기본 `ensure_ascii`는 서로게이트를 `\ud800` 이스케이프로 쓴다. 파이썬 글로는 읽히지만
+        # UTF-8로 쓸 수 없는 글이라, 그대로 응답에 실으면 응답을 내보내다 500이 난다.
+        pytest.param(
+            json.dumps({"format": 1, "checks": [_check(message="\ud800")]}).encode(),
+            id="message에짝없는서로게이트",
+        ),
+        pytest.param(
+            json.dumps({"format": 1, "checks": [_check(code="\udfff")]}).encode(),
+            id="code에짝없는서로게이트",
+        ),
     ],
 )
 def test_읽을_수_없는_파일은_None이다(content: bytes) -> None:

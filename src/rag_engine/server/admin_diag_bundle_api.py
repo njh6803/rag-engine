@@ -13,7 +13,7 @@
 작업자가 뜨지 않은 설치에서도 된다) 점검해 묶음을 만들고 201로 새 묶음의 이름과 점검 결과를 낸다.
 점검에 문제가 있어도 묶음을 썼으면 201이다. 앞선 생성이 서버 프로세스 안에서 아직 돌면 409
 `diagnostic_bundle_in_progress`이고, 폴더 확인을 지난 뒤 쓰기가 실패하면 503
-`diagnostic_bundle_write_failed`이다. 생성 전체의 한도는 20초다.
+`diagnostic_bundle_write_failed`이다. 점검 전체의 한도는 20초다(묶음을 쓰는 일은 그 한도 밖이다).
 
 `GET /diagnostic-bundles/{name}`은 파일을 끝까지 읽은 뒤 그 바이트를 그대로 내려받게 한다. 없으면
 404 `diagnostic_bundle_not_found`이다. `DELETE`는 지우고 204이며 없으면 404다. 이름의 꼴이 틀리면

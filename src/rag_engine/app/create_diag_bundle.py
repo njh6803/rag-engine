@@ -88,9 +88,9 @@ class DiagBundleCreated:
 
 
 class DiagBundleNotWrittenError(DiagFolderError):
-    """점검은 끝났으나 묶음을 쓰지 못했다. 부르는 쪽이 점검별 로그와 낡은 임시 파일을 치운 일의
-    로그를 쓰지 못한 묶음에도 남기도록 점검 결과를 싣는다. 원인 문장과 `details`는 싣지 않고 폴더
-    오류의 글도 옮기지 않는다(원칙 V). `DiagFolderError`이므로 쓰지 못한 일만 아는 쪽은 그대로
+    """점검은 끝났으나 묶음을 쓰지 못했다. 부르는 쪽이 점검별 로그와 낡은 임시 파일을 치우지 못한
+    일의 로그를 쓰지 못한 묶음에도 남기도록 점검 결과를 싣는다. 원인 문장과 `details`는 싣지 않고
+    폴더 오류의 글도 옮기지 않는다(원칙 V). `DiagFolderError`이므로 쓰지 못한 일만 아는 쪽은 그대로
     받는다."""
 
     def __init__(

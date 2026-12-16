@@ -408,6 +408,10 @@ def test_이름을_아는_점검이_빠진_묶음은_남은_점검으로_읽는�
             json.dumps({"format": 1, "checks": [{**_check(), "code": 7}]}).encode(),
             id="code가글아님",
         ),
+        pytest.param(
+            json.dumps({"format": 1, "checks": [{**_check(), "message": "\ud800"}]}).encode(),
+            id="message에짝없는서로게이트",
+        ),
     ],
 )
 def test_깨진_파일이_가장_최근이면_checks만_null이고_목록은_그대로다(

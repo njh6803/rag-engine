@@ -147,3 +147,16 @@ expect_output = ["maximum recursion depth exceeded"]
 file = "src/rag_engine/domain/diag_bundle_reading.py"
 old = '''    except (ValueError, RecursionError):'''
 new = '''    except ValueError:'''
+
+[[mutation]]
+name = "읽는 쪽이 짝 없는 서로게이트 글을 읽은 점검으로 받는다"
+tests = ["tests/domain/test_diag_bundle_reading.py", "tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ['"checks": [{"name": "databa']
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_bundle_reading.py"
+old = '''        code.encode("utf-8")
+        message.encode("utf-8")'''
+new = '''        code.strip()
+        message.strip()'''
