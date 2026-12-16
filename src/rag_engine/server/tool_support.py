@@ -9,6 +9,7 @@ JSON 문자열이다. SDK는 도구가 올린 예외 메시지에 `Error executi
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Final
+from uuid import UUID
 
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, TextContent
@@ -24,6 +25,15 @@ logger = logging.getLogger(__name__)
 
 # 도메인의 `JsonValue`와 pydantic의 `JsonValue`는 다른 별칭이라 모델에 넣기 전에 검증해 옮긴다.
 METADATA: Final = TypeAdapter(dict[str, JsonValue])
+
+
+def parse_uuid(value: str, argument: str) -> UUID:
+    """도구 인자로 받은 글을 UUID로 읽는다. 읽을 수 없으면 `invalid_argument`이고 오류에 입력 값을
+    싣지 않는다(이름을 적어 보낸 옛 호출이 조용히 다른 결과를 받지 않게 한다)."""
+    try:
+        return UUID(value)
+    except ValueError:
+        raise RequestError(ErrorCode.INVALID_ARGUMENT, f"{argument}가 UUID 형식이 아니다") from None
 
 
 def tool_error(code: ErrorCode, scope: Scope) -> CallToolResult:

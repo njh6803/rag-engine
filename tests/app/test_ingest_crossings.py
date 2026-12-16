@@ -62,7 +62,7 @@ async def test_그룹이_바뀐_뒤_셋째_단계에_든_작업은_옛_조각을
     ingested = await pipeline.ingest(휴가)
 
     async def change_group() -> None:
-        await pipeline.ingest(휴가, group="팀B")
+        await pipeline.ingest(휴가, group=moved.id)
 
     first = await index_document(
         pipeline.deps(embedder_for=interrupting_embedder_for(pipeline.pool, change_group)),

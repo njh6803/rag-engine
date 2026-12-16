@@ -26,7 +26,13 @@ export async function readTokens(): Promise<readonly Token[]> {
   return data.tokens;
 }
 
-/** 발급하는 값. 만료가 `null` 이면 회수할 때까지 쓴다. 지식베이스가 비면 전부다(`admin` 은 늘 비운다). */
+/** 토큰 범위의 지식베이스 하나. 지운 지식베이스는 UUID 만 남고 `name` 이 `null` 이다. */
+export type ScopedKnowledgeBase = components["schemas"]["ScopedKnowledgeBaseResponse"];
+
+/**
+ * 발급하는 값. 만료가 `null` 이면 회수할 때까지 쓴다. 지식베이스는 이름이 아니라 UUID 로 가리키고, 비면 전부다(`admin` 은 늘
+ * 비운다).
+ */
 export interface NewToken {
   readonly name: string;
   readonly role: TokenRole;
@@ -66,8 +72,14 @@ export async function revokeToken(id: string): Promise<void> {
   }
 }
 
-/** 발급 창의 지식베이스 칸이 고를 이름들. */
-export async function readKnowledgeBaseNames(): Promise<readonly string[]> {
+/** 발급 창의 지식베이스 칸이 고를 지식베이스. 이름으로 보이고 UUID 를 보낸다. 기본 지식베이스는 `isDefault` 가 참이다. */
+export interface KnowledgeBaseOption {
+  readonly id: string;
+  readonly name: string;
+  readonly isDefault: boolean;
+}
+
+export async function readKnowledgeBaseOptions(): Promise<readonly KnowledgeBaseOption[]> {
   const { data, error, response } = await adminClient()
     .GET("/api/v1/admin/knowledge-bases")
     .catch((cause: unknown) => {
@@ -76,5 +88,9 @@ export async function readKnowledgeBaseNames(): Promise<readonly string[]> {
   if (data === undefined) {
     throw failureOf(response.status, error);
   }
-  return data.knowledge_bases.map((knowledgeBase) => knowledgeBase.name);
+  return data.knowledge_bases.map((knowledgeBase) => ({
+    id: knowledgeBase.id,
+    name: knowledgeBase.name,
+    isDefault: knowledgeBase.is_default,
+  }));
 }

@@ -31,6 +31,14 @@ def create_pull(
     )
 
 
+def default_group_id(server: RunningServer) -> str:
+    """기본 그룹의 UUID. 그룹 목록에서 이름이 `default`인 항목을 찾는다. 서버는 UUID만 받는다."""
+    groups = request(server, "GET", "/api/v1/admin/groups").json()["groups"]
+    (found,) = [group["id"] for group in groups if group["name"] == "default"]
+    identifier: str = found
+    return identifier
+
+
 def errors(response: httpx.Response) -> list[tuple[object, object]]:
     """422 응답의 오류 목록에서 (`loc`의 마지막 토막, `type`)을 뽑는다."""
     return [(issue["loc"][-1], issue["type"]) for issue in response.json()["errors"]]

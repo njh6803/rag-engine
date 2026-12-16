@@ -15,6 +15,7 @@ import {
   settle,
 } from "../../testing/folderServer";
 import { aFolder, aFolderList } from "../../testing/folders";
+import { aGroupId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn, visited } from "../../testing/session";
@@ -73,7 +74,7 @@ describe("폴더를 골라 만든다", () => {
           kind: "pull",
           connector: "server_path",
           config: { folder: "manuals/2026" },
-          group: "engineering",
+          group: aGroupId("engineering"),
           exclude_patterns: [],
           schedule: "0 2 * * *",
         },
@@ -105,7 +106,7 @@ describe("폴더를 골라 만든다", () => {
       kind: "pull",
       connector: "server_path",
       config: { folder: "manuals" },
-      group: "sales",
+      group: aGroupId("sales"),
       exclude_patterns: ["**/~$*", "*.tmp"],
       schedule: "0 3 * * 5",
     });

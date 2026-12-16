@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
 import { aKnowledgeBase } from "../../testing/dashboard";
+import { aKnowledgeBaseId } from "../../testing/ids";
 import { api, network } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { aHit, aSearchResponse } from "../../testing/search";
@@ -45,7 +46,28 @@ describe("검색한다", () => {
 
     expect(await screen.findByRole("heading", { name: "결과 4건, 182ms 걸림" })).toBeTruthy();
     expect(server.bodies).toEqual([
-      { query: "월간 점검에서 확인할 항목", knowledge_base: "default", top_k: 10 },
+      {
+        query: "월간 점검에서 확인할 항목",
+        knowledge_base: aKnowledgeBaseId("default"),
+        top_k: 10,
+      },
+    ]);
+  });
+
+  test("처음 고른 지식베이스는 이름이 아니라 기본 표시(is_default)로 정한다", async () => {
+    const server = open({
+      knowledgeBases: [
+        aKnowledgeBase({ name: "default", is_default: false }),
+        aKnowledgeBase({ name: "인사 규정", is_default: true }),
+      ],
+    });
+
+    await ask("월간 점검");
+    await search();
+
+    await screen.findByRole("heading", { name: "결과 4건, 182ms 걸림" });
+    expect(server.bodies).toEqual([
+      { query: "월간 점검", knowledge_base: aKnowledgeBaseId("인사 규정"), top_k: 10 },
     ]);
   });
 
@@ -104,7 +126,7 @@ describe("검색한다", () => {
     expect(server.bodies).toEqual([
       {
         query: "월간 점검",
-        knowledge_base: "default",
+        knowledge_base: aKnowledgeBaseId("default"),
         top_k: 3,
         min_score: 0.5,
         updated_after: new Date(2026, 10, 1).toISOString(),
@@ -113,7 +135,7 @@ describe("검색한다", () => {
     ]);
   });
 
-  test("지식베이스가 여럿이면 고른 지식베이스의 이름으로 찾는다", async () => {
+  test("지식베이스가 여럿이면 고른 지식베이스의 UUID 로 찾는다", async () => {
     const server = open({
       knowledgeBases: [aKnowledgeBase(), aKnowledgeBase({ name: "handbook" })],
     });
@@ -125,7 +147,9 @@ describe("검색한다", () => {
     await search();
 
     await screen.findByRole("heading", { name: "결과 4건, 182ms 걸림" });
-    expect(server.bodies).toEqual([{ query: "월간 점검", knowledge_base: "handbook", top_k: 10 }]);
+    expect(server.bodies).toEqual([
+      { query: "월간 점검", knowledge_base: aKnowledgeBaseId("handbook"), top_k: 10 },
+    ]);
   });
 
   test("화면은 서버가 준 차례와 순위를 그대로 보이고 점수로 다시 늘어놓지 않는다", async () => {

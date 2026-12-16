@@ -2,8 +2,9 @@
 // 회수를 연다. 토큰 하나가 한 줄이다. 만료된 토큰은 만료 시각 옆에 "만료됨" 표지가 붙는다(회수한 토큰은 쓰는 쪽이 미리 뺀다).
 //
 // 이 부품은 서버 요청을 모른다. 회수는 처리기로 받고, 만료됨을 가르는 지금 시각도 props 로 받는다.
+import { Icon } from "@rag-engine/ui";
 import type { Token } from "../../api/tokens";
-import { isExpired, scopeText } from "../../format/tokens";
+import { isExpired, scopeOf, scopeText, shortId } from "../../format/tokens";
 import { fullTime } from "../../format/time";
 import { ScrollRegion } from "../molecules/ScrollRegion";
 import { StateBadge } from "../molecules/StateBadge";
@@ -14,6 +15,38 @@ const CELL = "px-3";
 
 function Mono({ children }: { readonly children: string }) {
   return <span className="font-mono text-mono">{children}</span>;
+}
+
+/**
+ * 지식베이스 칸. 범위가 비면 "전부"다. 이름 있는 지식베이스는 쉼표로 잇고, 삭제된 지식베이스는 흐린 글과 `circle-off` 표지로
+ * 따로 선다(그려 둔 보드 tok-list). 삭제된 것이 하나뿐이고 이름 있는 것이 없으면 UUID 앞부분을 함께 보여 어느 것이었는지
+ * 알아보게 한다.
+ */
+function ScopeCell({ token }: { readonly token: Token }) {
+  const { names, deleted } = scopeOf(token);
+  const [only] = deleted;
+  if (deleted.length === 0) {
+    return <>{scopeText(token)}</>;
+  }
+  const mark = <Icon name="circle-off" size="16" />;
+  if (names.length === 0 && deleted.length === 1 && only !== undefined) {
+    return (
+      <span className="flex flex-wrap items-center gap-2 text-text-muted">
+        {mark}
+        <span>삭제된 지식베이스</span>
+        <Mono>{shortId(only)}</Mono>
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {names.length === 0 ? null : <span>{`${names.join(", ")},`}</span>}
+      <span className="flex items-center gap-1 text-text-muted">
+        {mark}
+        {`삭제된 지식베이스 ${String(deleted.length)}개`}
+      </span>
+    </span>
+  );
 }
 
 interface TokenRowProps {
@@ -36,7 +69,7 @@ function TokenRow({ token, now, last, menuOpen, onRevoke }: TokenRowProps) {
         <Mono>{token.role}</Mono>
       </td>
       <td className={CELL}>
-        {token.knowledge_bases.length === 0 ? scopeText(token) : <Mono>{scopeText(token)}</Mono>}
+        <ScopeCell token={token} />
       </td>
       <td className={CELL}>
         {token.expires_at === null ? (

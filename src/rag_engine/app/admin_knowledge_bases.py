@@ -75,10 +75,10 @@ async def list_knowledge_base_reports(
 
 
 async def get_knowledge_base_detail(
-    unit_of_work: UnitOfWork, compute_elements: ComputeIndexElements, name: str
+    unit_of_work: UnitOfWork, compute_elements: ComputeIndexElements, knowledge_base_id: UUID
 ) -> KnowledgeBaseDetail:
     async with unit_of_work.begin() as transaction:
-        knowledge_base = await transaction.catalog.get_knowledge_base(name)
+        knowledge_base = await transaction.catalog.get_knowledge_base_by_id(knowledge_base_id)
         if knowledge_base is None:
             raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "지식베이스를 찾을 수 없다")
         # 번호표와 판 목록이 한 번 읽은 같은 목록에서 나와야 한다. 두 번 읽으면 그 사이에 재색인이

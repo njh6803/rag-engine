@@ -105,7 +105,8 @@ async def test_get_document는_문서_정보와_조각_수를_싣고_글은_요�
         metadata=json.dumps({"부서": "인사"}, ensure_ascii=False),
         updated_at="2026-03-01T09:00:00+09:00",
     )
-    searched = output(await round_trip.search("연차휴가")).results
+    searched_output = output(await round_trip.search("연차휴가"))
+    searched = searched_output.results
 
     without_text = document_output(await round_trip.get_document(document_id))
     with_text = document_output(await round_trip.get_document(document_id, include_text=True))
@@ -121,7 +122,11 @@ async def test_get_document는_문서_정보와_조각_수를_싣고_글은_요�
     assert without_text.size_bytes > 0
     assert without_text.metadata == {"부서": "인사"}
     assert without_text.updated_at.isoformat() == "2026-03-01T00:00:00+00:00"
-    assert without_text.chunk_counts == {"default": len(searched)}
+    assert [(item.knowledge_base, item.chunk_count) for item in without_text.chunk_counts] == [
+        ("default", len(searched))
+    ]
+    assert without_text.chunk_counts[0].knowledge_base_id == searched_output.knowledge_base_id
+    assert without_text.group_id == round_trip.group_id("default")
     assert (without_text.text, without_text.next_offset) == (None, None)
     assert without_text.text_length == len(휴가_전문)
     assert (with_text.text, with_text.next_offset) == (휴가_전문, None)
@@ -310,7 +315,8 @@ async def test_범위_밖_지식베이스는_chunk_counts와_목록에_이름도
     only_isolated = await round_trip.issue_reader("격리")
 
     async def counts(token: str) -> dict[str, int]:
-        return document_output(await round_trip.get_document(document_id, token=token)).chunk_counts
+        document = document_output(await round_trip.get_document(document_id, token=token))
+        return {item.knowledge_base: item.chunk_count for item in document.chunk_counts}
 
     async def names(token: str) -> list[str]:
         listed = knowledge_bases_output(await round_trip.list_knowledge_bases(token=token))
@@ -356,3 +362,39 @@ async def test_list_knowledge_bases는_문서_수와_기본_표시를_싣고_색
         } == {"default": (2, True), "비어있음": (0, False)}
     default = next(item for item in after_work.knowledge_bases if item.name == "default")
     assert default.description == ""
+
+
+async def test_list_knowledge_bases는_UUID와_그_지식베이스에_든_그룹을_싣는다(
+    round_trip: RoundTrip,
+) -> None:
+    round_trip.add_group("인사", "default")
+    round_trip.add_knowledge_base("비어있음")
+
+    listed = knowledge_bases_output(await round_trip.list_knowledge_bases())
+
+    by_name = {item.name: item for item in listed.knowledge_bases}
+    default = by_name["default"]
+    assert default.id == round_trip.knowledge_base_id("default")
+    # 순서는 데이터베이스의 이름 정렬을 따르므로 집합으로 비교한다.
+    assert {(group.id, group.name) for group in default.groups} == {
+        (round_trip.group_id("default"), "default"),
+        (round_trip.group_id("인사"), "인사"),
+    }
+    assert by_name["비어있음"].id == round_trip.knowledge_base_id("비어있음")
+    assert by_name["비어있음"].groups == []
+    assert FORMAT_VERSION == listed.format_version == "1.1.0"
+
+
+async def test_범위_밖_지식베이스의_UUID는_chunk_counts와_목록에_없다(
+    round_trip: RoundTrip,
+) -> None:
+    round_trip.add_knowledge_base("격리")
+    document_id = await _document_id(round_trip, *휴가)
+    only_default = await round_trip.issue_reader("default")
+    hidden_id = round_trip.knowledge_base_id("격리")
+
+    document = document_output(await round_trip.get_document(document_id, token=only_default))
+    listed = knowledge_bases_output(await round_trip.list_knowledge_bases(token=only_default))
+
+    assert hidden_id not in {item.knowledge_base_id for item in document.chunk_counts}
+    assert hidden_id not in {item.id for item in listed.knowledge_bases}

@@ -200,7 +200,7 @@ export const ReindexFailed: Story = {
     ],
     reindex: {
       pending: false,
-      failure: { name: "default", error: new RequestFailure(null, null) },
+      failure: { id: aKnowledgeBase().id, error: new RequestFailure(null, null) },
       onStart: fn(),
     },
   },

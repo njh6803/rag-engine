@@ -9,11 +9,12 @@ PostgreSQL을 쓴다. 돌아오지 않는 폴더는 폴더를 여는 호출을 �
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from uuid import UUID
 
 import httpx
 import pytest
 from tests.harness import LogCapture, RunningServer
-from tests.support.pull_source_http import SOURCES, create_pull, request
+from tests.support.pull_source_http import SOURCES, create_pull, default_group_id, request
 from tests.support.stuck_folders import STUCK, Gate, install_gate
 
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
@@ -302,12 +303,14 @@ def test_요청_로그에_경로의_값이_실리지_않는다(
     assert "비밀" not in text
 
 
-def test_그룹_이름_목록은_기본_그룹을_이름순으로_낸다(server: RunningServer) -> None:
+def test_그룹_목록은_기본_그룹을_UUID와_함께_이름순으로_낸다(server: RunningServer) -> None:
     response = _get(server, GROUPS)
 
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"groups"}
     assert [(group["name"], set(group)) for group in body["groups"]] == [
-        ("default", {"name", "description"})
+        ("default", {"id", "name", "description"})
     ]
+    assert str(UUID(body["groups"][0]["id"])) == body["groups"][0]["id"]
+    assert body["groups"][0]["id"] == default_group_id(server)

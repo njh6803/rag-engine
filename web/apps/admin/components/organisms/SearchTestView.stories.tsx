@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
 import { EMPTY_DRAFT } from "../../format/search";
+import { aKnowledgeBaseId } from "../../testing/ids";
 import { aSearchResponse } from "../../testing/search";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -23,7 +24,11 @@ const account = (
   />
 );
 
-const ASKED = { ...EMPTY_DRAFT, query: "월간 점검에서 확인할 항목", knowledgeBase: "default" };
+const ASKED = {
+  ...EMPTY_DRAFT,
+  query: "월간 점검에서 확인할 항목",
+  knowledgeBase: aKnowledgeBaseId("default"),
+};
 
 const meta = {
   title: "organisms/SearchTestView",
@@ -43,7 +48,10 @@ const meta = {
   args: {
     draft: ASKED,
     onChange: fn(),
-    knowledgeBases: ["default", "handbook"],
+    knowledgeBases: [
+      { id: aKnowledgeBaseId("default"), name: "default" },
+      { id: aKnowledgeBaseId("handbook"), name: "handbook" },
+    ],
     noCurrentVersion: false,
     issues: {},
     pending: false,
@@ -69,7 +77,7 @@ export const Results: Story = {
 
 /** 아직 검색하지 않았다. 질문 칸과 조건만 서고 결과 자리에는 안내가 선다. */
 export const BeforeSearch: Story = {
-  args: { draft: { ...EMPTY_DRAFT, knowledgeBase: "default" }, response: null },
+  args: { draft: { ...EMPTY_DRAFT, knowledgeBase: aKnowledgeBaseId("default") }, response: null },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText(

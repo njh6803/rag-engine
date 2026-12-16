@@ -5,10 +5,12 @@
 // 1.51.0 의 `dist/esm/shared/src/build/buildLucideIconNode.mjs`).
 // import 는 아이콘 하나짜리 서브패스다(ADR 0024. 세트를 통째로 import 하는 것은 ESLint 가 막는다).
 import Check from "lucide-react/dist/esm/icons/check";
+import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import ChevronsUpDown from "lucide-react/dist/esm/icons/chevrons-up-down";
 import Circle from "lucide-react/dist/esm/icons/circle";
 import CircleCheck from "lucide-react/dist/esm/icons/circle-check";
 import CircleMinus from "lucide-react/dist/esm/icons/circle-minus";
+import CircleOff from "lucide-react/dist/esm/icons/circle-off";
 import CirclePause from "lucide-react/dist/esm/icons/circle-pause";
 import CircleX from "lucide-react/dist/esm/icons/circle-x";
 import Copy from "lucide-react/dist/esm/icons/copy";
@@ -56,12 +58,15 @@ const GLYPHS = {
   copy: Copy,
   lock: Lock,
   circle: Circle,
+  "chevron-down": ChevronDown,
+  "circle-off": CircleOff,
 };
 
 /**
  * 디자인 파일의 아이콘 열여섯, 관리 화면 탐색의 `settings`(admin-style 명세), 운영자 로그인(admin-login 명세)의 일곱
  * (대화 `message-square`, 계정 `users`, 계정 메뉴 열기 `chevrons-up-down`, 로그아웃 `log-out`, 링크 복사 `copy`, 잠김
- * `lock`, 상태 점 `circle`)이다. 불러오는 중의 `loader-circle` 은 컴포넌트 안에서만 쓰고 여기 들지 않는다.
+ * `lock`, 상태 점 `circle`), 그룹과 지식베이스의 UUID(group-kb 02)가 더한 둘(여러 개 고르기 칸을 여는 `chevron-down`,
+ * 지운 지식베이스 표지 `circle-off`)이다. 불러오는 중의 `loader-circle` 은 컴포넌트 안에서만 쓰고 여기 들지 않는다.
  */
 export type IconName = keyof typeof GLYPHS;
 export const ICON_NAMES = Object.keys(GLYPHS).filter((name): name is IconName => name in GLYPHS);

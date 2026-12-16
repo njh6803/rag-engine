@@ -1,9 +1,12 @@
 """지식베이스 관리 API(명세 "관리 API", 스토리 33, 티켓 14).
 
-`GET /api/v1/admin/knowledge-bases`와 `GET .../{name}`은 "재색인 필요"와 건설 중인 판의 진행을 내고,
-`POST .../{name}/reindex`는 새 판을 만들어 202로 답한다. 실제 uvicorn 서버와 실제 작업자(한 번
+`GET /api/v1/admin/knowledge-bases`와 `GET .../{knowledge_base_id}`는 "재색인 필요"와 건설 중인 판의
+진행을 내고, `POST .../{knowledge_base_id}/reindex`는 새 판을 만들어 202로 답한다. 주소의
+지식베이스는 UUID만 받는다. 실제 uvicorn 서버와 실제 작업자(한 번
 돌기)를 쓰고 임베딩 서버만 스텁이다. 오류 응답은 `application/problem+json`이다.
 """
+
+from uuid import uuid4
 
 import httpx
 import psycopg
@@ -35,6 +38,11 @@ def _post(server: RunningServer, path: str, token: str | None = None) -> httpx.R
     return httpx.post(server.base_url + path, headers=_headers(server, token))
 
 
+def _path(round_trip: RoundTrip, name: str = "default", tail: str = "") -> str:
+    """지식베이스 하나의 주소. 서버는 UUID만 받아서 이름은 데이터베이스에서 UUID로 바꾼다."""
+    return f"{KNOWLEDGE_BASES}/{round_trip.knowledge_base_id(name)}{tail}"
+
+
 def _default(server: RunningServer) -> KnowledgeBaseResponse:
     response = _get(server, KNOWLEDGE_BASES)
     assert response.status_code == 200
@@ -43,7 +51,7 @@ def _default(server: RunningServer) -> KnowledgeBaseResponse:
     return default
 
 
-async def test_목록은_이름_설명_문서_수_현재_판_재색인_필요_진행을_낸다(
+async def test_목록은_UUID_이름_설명_문서_수_현재_판_재색인_필요_진행을_낸다(
     round_trip: RoundTrip,
 ) -> None:
     await round_trip.ingest(*휴가)
@@ -52,8 +60,12 @@ async def test_목록은_이름_설명_문서_수_현재_판_재색인_필요_�
     response = _get(round_trip.server, KNOWLEDGE_BASES)
 
     (raw,) = [item for item in response.json()["knowledge_bases"] if item["name"] == "default"]
+    assert raw["id"] == str(round_trip.knowledge_base_id())
+    assert raw["is_default"] is True
     assert set(raw) == {
+        "id",
         "name",
+        "is_default",
         "description",
         "document_count",
         "chunk_count",
@@ -94,13 +106,14 @@ async def test_지식베이스_설정이_현재_판과_다르면_재색인_필�
 
 async def test_상세는_목록의_칸에_설정과_모든_색인_판을_더한다(round_trip: RoundTrip) -> None:
     round_trip.change_settings(NEW_CHUNK_TOKENS)
-    started = _post(round_trip.server, f"{KNOWLEDGE_BASES}/default/reindex")
+    started = _post(round_trip.server, _path(round_trip, tail="/reindex"))
     assert started.status_code == 202
 
-    response = _get(round_trip.server, f"{KNOWLEDGE_BASES}/default")
+    response = _get(round_trip.server, _path(round_trip))
 
     assert response.status_code == 200
     body = response.json()
+    assert body["id"] == str(round_trip.knowledge_base_id())
     assert body["settings"]["chunking"] == {
         "strategy": "structure_first",
         "max_tokens": NEW_CHUNK_TOKENS,
@@ -118,7 +131,7 @@ async def test_재색인을_시작하면_202와_새_판_ID를_내고_진행을_�
     round_trip.change_settings(NEW_CHUNK_TOKENS)
     assert _default(round_trip.server).reindex_needed is True
 
-    response = _post(round_trip.server, f"{KNOWLEDGE_BASES}/default/reindex")
+    response = _post(round_trip.server, _path(round_trip, tail="/reindex"))
 
     assert response.status_code == 202
     body = response.json()
@@ -147,25 +160,45 @@ async def test_건설_중인_판이_있으면_재색인은_409_reindex_in_progre
     await round_trip.ingest(*휴가)
     await round_trip.work()
     round_trip.change_settings(NEW_CHUNK_TOKENS)
-    assert _post(round_trip.server, f"{KNOWLEDGE_BASES}/default/reindex").status_code == 202
+    assert _post(round_trip.server, _path(round_trip, tail="/reindex")).status_code == 202
 
-    response = _post(round_trip.server, f"{KNOWLEDGE_BASES}/default/reindex")
+    response = _post(round_trip.server, _path(round_trip, tail="/reindex"))
 
     assert response.status_code == 409
     assert response.headers["content-type"].startswith("application/problem+json")
     assert response.json()["code"] == "reindex_in_progress"
 
 
-async def test_모르는_지식베이스는_404_knowledge_base_not_found다(round_trip: RoundTrip) -> None:
+async def test_없는_지식베이스의_UUID는_404_knowledge_base_not_found다(
+    round_trip: RoundTrip,
+) -> None:
     server = round_trip.server
+    missing = uuid4()
 
     for response in (
-        _get(server, f"{KNOWLEDGE_BASES}/없음"),
-        _post(server, f"{KNOWLEDGE_BASES}/없음/reindex"),
+        _get(server, f"{KNOWLEDGE_BASES}/{missing}"),
+        _post(server, f"{KNOWLEDGE_BASES}/{missing}/reindex"),
     ):
         assert response.status_code == 404
         assert response.headers["content-type"].startswith("application/problem+json")
         assert response.json()["code"] == "knowledge_base_not_found"
+
+
+async def test_지식베이스를_이름으로_부르면_422_validation_error이고_재색인을_시작하지_않는다(
+    round_trip: RoundTrip,
+) -> None:
+    server = round_trip.server
+    round_trip.change_settings(NEW_CHUNK_TOKENS)
+
+    for response in (
+        _get(server, f"{KNOWLEDGE_BASES}/default"),
+        _post(server, f"{KNOWLEDGE_BASES}/default/reindex"),
+    ):
+        assert response.status_code == 422
+        body = response.json()
+        assert body["code"] == "validation_error"
+        assert [error["loc"] for error in body["errors"]] == [["path", "knowledge_base_id"]]
+    assert _default(server).building is None
 
 
 async def test_토큰이_없으면_401이고_reader_토큰은_403이다(round_trip: RoundTrip) -> None:
@@ -174,7 +207,7 @@ async def test_토큰이_없으면_401이고_reader_토큰은_403이다(round_tr
 
     without = httpx.get(server.base_url + KNOWLEDGE_BASES)
     as_reader = httpx.get(server.base_url + KNOWLEDGE_BASES, headers=_headers(server, reader))
-    reindex_as_reader = _post(server, f"{KNOWLEDGE_BASES}/default/reindex", reader)
+    reindex_as_reader = _post(server, _path(round_trip, tail="/reindex"), reader)
 
     assert without.status_code == 401
     assert as_reader.status_code == 403
@@ -190,10 +223,10 @@ async def test_현재_판의_조각_수와_색인_판의_번호는_만든_차례
     assert first.current_index_version is not None
     assert (first.chunk_count, first.current_index_version.number) == (1, 1)
     round_trip.change_settings(NEW_CHUNK_TOKENS)
-    assert _post(round_trip.server, f"{KNOWLEDGE_BASES}/default/reindex").status_code == 202
+    assert _post(round_trip.server, _path(round_trip, tail="/reindex")).status_code == 202
     await round_trip.work()
 
-    detail = _get(round_trip.server, f"{KNOWLEDGE_BASES}/default").json()
+    detail = _get(round_trip.server, _path(round_trip)).json()
 
     # 물러난 판의 줄은 지워지지 않아 번호가 당겨지지 않는다. 목록은 최근 순이다.
     assert [(version["number"], version["status"]) for version in detail["index_versions"]] == [
@@ -316,7 +349,7 @@ async def test_현재_판이_없어도_문서가_없으면_까닭은_빈_목록�
 ) -> None:
     round_trip.add_knowledge_base("empty")
 
-    response = _get(round_trip.server, f"{KNOWLEDGE_BASES}/empty")
+    response = _get(round_trip.server, _path(round_trip, "empty"))
 
     body = response.json()
     assert (body["reindex_reasons"], body["reindex_needed"]) == ([], True)
@@ -325,7 +358,7 @@ async def test_현재_판이_없어도_문서가_없으면_까닭은_빈_목록�
 async def test_상세도_까닭을_낸다(round_trip: RoundTrip) -> None:
     _alter_current_version(round_trip.server, tokenizer_version="옛-분석기")
 
-    body = _get(round_trip.server, f"{KNOWLEDGE_BASES}/default").json()
+    body = _get(round_trip.server, _path(round_trip)).json()
 
     assert body["reindex_reasons"] == ["tokenizer_changed"]
 

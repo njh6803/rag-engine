@@ -3,7 +3,7 @@
 from uuid import UUID
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from rag_engine.domain.errors import PROBLEM_ERROR_CODES, TOOL_ERROR_CODES, ErrorCode
 from rag_engine.server.problems import (
@@ -14,9 +14,27 @@ from rag_engine.server.problems import (
     ToolError,
     ValidationIssue,
     ValidationProblem,
+    validation_issue_of,
 )
 
 _REQUEST_ID = UUID("0198f4a0-0000-7000-8000-000000000002")
+
+
+class _WithUuid(BaseModel):
+    group: UUID
+
+
+def test_UUID가_아닌_입력의_오류_글은_보낸_글자를_싣지_않는다() -> None:
+    # pydantic의 UUID 오류 글은 `found `m` at 0`처럼 보낸 글자와 길이를 되울린다(원칙 V, ADR 0015).
+    with pytest.raises(ValidationError) as caught:
+        _WithUuid.model_validate({"group": "my-secret-name"})
+
+    issue = validation_issue_of(caught.value.errors()[0])
+
+    assert issue.type == "uuid_parsing"
+    assert issue.msg == "Input should be a valid UUID"
+    assert "secret" not in issue.msg
+    assert "found" not in issue.msg
 
 
 def test_미디어_타입은_application_problem_json이다() -> None:

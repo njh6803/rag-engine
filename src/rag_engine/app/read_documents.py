@@ -12,21 +12,32 @@ from uuid import UUID
 
 from rag_engine.app.document_text import text_length, text_window
 from rag_engine.app.scope import is_in_scope
-from rag_engine.domain.entities import Block, Document, KnowledgeBase
+from rag_engine.domain.entities import Block, Document, Group, KnowledgeBase
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.ports import Transaction, UnitOfWork
 
 
 @dataclass(frozen=True, slots=True)
+class ChunkCount:
+    """지식베이스 하나의 현재 판에 든 문서의 조각 수. 현재 판이 없으면 0이다."""
+
+    knowledge_base_id: UUID
+    knowledge_base: str
+    chunk_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class DocumentView:
-    """`get_document`가 내는 문서. `chunk_counts`는 토큰 범위 안 지식베이스의 이름마다 현재 판의
-    조각 수다. `text_length`는 지금 내용의 파싱 결과가 있을 때만 있고, `text`와 `next_offset`은
-    거기에 글을 요청했을 때만 있다(`next_offset`은 전문이 그 창에서 끝나면 `None`)."""
+    """`get_document`가 내는 문서. `chunk_counts`는 토큰 범위 안 지식베이스마다 현재 판의 조각
+    수다(항목마다 지식베이스의 UUID와 이름을 함께 싣는다). `text_length`는 지금 내용의 파싱 결과가
+    있을 때만 있고, `text`와 `next_offset`은 거기에 글을 요청했을 때만 있다(`next_offset`은 전문이
+    그 창에서 끝나면 `None`)."""
 
     document: Document
     source: str
+    group_id: UUID
     group: str
-    chunk_counts: dict[str, int]
+    chunk_counts: tuple[ChunkCount, ...]
     text_length: int | None
     text: str | None
     next_offset: int | None
@@ -34,8 +45,12 @@ class DocumentView:
 
 @dataclass(frozen=True, slots=True)
 class KnowledgeBaseView:
+    """`list_knowledge_bases`가 내는 지식베이스 하나. `groups`는 그 지식베이스에 든 그룹을 이름
+    순으로 낸다."""
+
     knowledge_base: KnowledgeBase
     document_count: int
+    groups: tuple[Group, ...]
 
 
 async def get_document(
@@ -88,6 +103,7 @@ async def get_document(
         return DocumentView(
             document=document,
             source=source.name,
+            group_id=group.id,
             group=group.name,
             chunk_counts=await _chunk_counts(transaction, document, visible),
             text_length=length,
@@ -104,6 +120,7 @@ async def list_knowledge_bases(
             KnowledgeBaseView(
                 knowledge_base,
                 await transaction.documents.count_live_documents(knowledge_base.id),
+                tuple(await transaction.catalog.list_groups_of_knowledge_base(knowledge_base.id)),
             )
             for knowledge_base in await transaction.catalog.list_knowledge_bases()
             if is_in_scope(allowed_knowledge_base_ids, knowledge_base.id)
@@ -116,17 +133,23 @@ def _not_found() -> RequestError:
 
 async def _chunk_counts(
     transaction: Transaction, document: Document, knowledge_bases: list[KnowledgeBase]
-) -> dict[str, int]:
+) -> tuple[ChunkCount, ...]:
     """지식베이스마다 현재 판의 조각 수다. 현재 판이 없는 지식베이스는 0이다."""
-    counts: dict[str, int] = {}
+    counts: list[ChunkCount] = []
     for knowledge_base in knowledge_bases:
         version_id = knowledge_base.current_index_version_id
-        counts[knowledge_base.name] = (
-            0
-            if version_id is None
-            else await transaction.index.count_chunks(document.id, version_id)
+        counts.append(
+            ChunkCount(
+                knowledge_base_id=knowledge_base.id,
+                knowledge_base=knowledge_base.name,
+                chunk_count=(
+                    0
+                    if version_id is None
+                    else await transaction.index.count_chunks(document.id, version_id)
+                ),
+            )
         )
-    return counts
+    return tuple(counts)
 
 
 async def _parsed_blocks(transaction: Transaction, document: Document) -> tuple[Block, ...] | None:

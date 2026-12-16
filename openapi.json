@@ -744,16 +744,17 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "이 그룹 이름의 문서만",
+              "description": "이 그룹 UUID의 문서만",
               "title": "Group"
             },
-            "description": "이 그룹 이름의 문서만"
+            "description": "이 그룹 UUID의 문서만"
           },
           {
             "name": "source",
@@ -1623,7 +1624,7 @@
             }
           },
           "404": {
-            "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
+            "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1874,16 +1875,17 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다",
+              "description": "이 지식베이스(UUID)의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다",
               "title": "Knowledge Base"
             },
-            "description": "이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다"
+            "description": "이 지식베이스(UUID)의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다"
           },
           {
             "name": "limit",
@@ -1931,7 +1933,7 @@
             }
           },
           "404": {
-            "description": "그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`)",
+            "description": "그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스의 UUID이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2151,7 +2153,7 @@
             }
           },
           "404": {
-            "description": "그 이름의 그룹이 없다(`group_not_found`)",
+            "description": "그 UUID의 그룹이 없다(`group_not_found`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2934,18 +2936,19 @@
         }
       }
     },
-    "/api/v1/admin/knowledge-bases/{name}": {
+    "/api/v1/admin/knowledge-bases/{knowledge_base_id}": {
       "get": {
         "summary": "Knowledge Base",
         "operationId": "get_knowledge_base",
         "parameters": [
           {
-            "name": "name",
+            "name": "knowledge_base_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Name"
+              "format": "uuid",
+              "title": "Knowledge Base Id"
             }
           }
         ],
@@ -2961,7 +2964,7 @@
             }
           },
           "404": {
-            "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
+            "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2983,18 +2986,19 @@
         }
       }
     },
-    "/api/v1/admin/knowledge-bases/{name}/reindex": {
+    "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex": {
       "post": {
         "summary": "Reindex",
         "operationId": "reindex_knowledge_base",
         "parameters": [
           {
-            "name": "name",
+            "name": "knowledge_base_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Name"
+              "format": "uuid",
+              "title": "Knowledge Base Id"
             }
           }
         ],
@@ -3010,7 +3014,7 @@
             }
           },
           "404": {
-            "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
+            "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4245,14 +4249,15 @@
           "group": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Group",
-            "description": "문서가 드는 그룹 이름. 적지 않으면 기본 그룹"
+            "description": "문서가 드는 그룹의 UUID. 적지 않으면 기본 그룹"
           },
           "exclude_patterns": {
             "items": {
@@ -4578,6 +4583,12 @@
             "type": "string",
             "title": "Source"
           },
+          "group_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Group Id",
+            "description": "문서가 속한 그룹의 UUID"
+          },
           "group": {
             "type": "string",
             "title": "Group"
@@ -4669,6 +4680,7 @@
           "key",
           "title",
           "source",
+          "group_id",
           "group",
           "mime",
           "size_bytes",
@@ -4864,6 +4876,12 @@
       },
       "GroupResponse": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "그룹의 UUID. 수집 API의 `group`, 문서 목록의 `group`, 원천 만들기의 `group`에 적는다"
+          },
           "name": {
             "type": "string",
             "title": "Name",
@@ -4877,11 +4895,12 @@
         },
         "type": "object",
         "required": [
+          "id",
           "name",
           "description"
         ],
         "title": "GroupResponse",
-        "description": "그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다."
+        "description": "그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다."
       },
       "IndexStateStatus": {
         "type": "string",
@@ -4894,6 +4913,12 @@
       },
       "IndexStatusResponse": {
         "properties": {
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id",
+            "description": "지식베이스의 UUID"
+          },
           "knowledge_base": {
             "type": "string",
             "title": "Knowledge Base",
@@ -4933,6 +4958,7 @@
         },
         "type": "object",
         "required": [
+          "knowledge_base_id",
           "knowledge_base",
           "index_version",
           "status",
@@ -5066,14 +5092,15 @@
           "group": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Group",
-            "description": "그룹 이름. 없으면 기본 그룹이다"
+            "description": "그룹의 UUID. 없으면 기본 그룹이다"
           },
           "metadata": {
             "additionalProperties": {
@@ -5151,11 +5178,12 @@
           },
           "knowledge_bases": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
             },
             "type": "array",
             "title": "Knowledge Bases",
-            "description": "`reader`가 볼 지식베이스 이름. 비면 전부. `admin`에는 줄 수 없다"
+            "description": "`reader`가 볼 지식베이스의 UUID. 비면 전부. `admin`에는 줄 수 없다"
           },
           "expires_at": {
             "anyOf": [
@@ -5195,10 +5223,11 @@
           },
           "knowledge_bases": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ScopedKnowledgeBaseResponse"
             },
             "type": "array",
-            "title": "Knowledge Bases"
+            "title": "Knowledge Bases",
+            "description": "토큰이 닿는 지식베이스. 비면 전부에 닿는다"
           },
           "expires_at": {
             "anyOf": [
@@ -5446,6 +5475,12 @@
       "JsonValue": {},
       "KnowledgeBaseDetailResponse": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "지식베이스의 UUID. 지식베이스를 가리키는 모든 요청이 이 값을 쓴다"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -5453,6 +5488,11 @@
           "description": {
             "type": "string",
             "title": "Description"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "description": "기본 지식베이스인지. 지식베이스를 적지 않은 호출이 쓴다"
           },
           "document_count": {
             "type": "integer",
@@ -5513,8 +5553,10 @@
         },
         "type": "object",
         "required": [
+          "id",
           "name",
           "description",
+          "is_default",
           "document_count",
           "chunk_count",
           "current_index_version",
@@ -5544,6 +5586,12 @@
       },
       "KnowledgeBaseResponse": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "지식베이스의 UUID. 지식베이스를 가리키는 모든 요청이 이 값을 쓴다"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -5551,6 +5599,11 @@
           "description": {
             "type": "string",
             "title": "Description"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "description": "기본 지식베이스인지. 지식베이스를 적지 않은 호출이 쓴다"
           },
           "document_count": {
             "type": "integer",
@@ -5600,8 +5653,10 @@
         },
         "type": "object",
         "required": [
+          "id",
           "name",
           "description",
+          "is_default",
           "document_count",
           "chunk_count",
           "current_index_version",
@@ -5933,6 +5988,35 @@
         ],
         "title": "ReleaseInfoResponse"
       },
+      "ScopedKnowledgeBaseResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "지식베이스의 UUID"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "지식베이스의 이름. 그 지식베이스를 지웠으면 null이다(범위의 UUID는 남는다)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ScopedKnowledgeBaseResponse",
+        "description": "토큰 범위의 지식베이스 하나."
+      },
       "SearchLatencyResponse": {
         "properties": {
           "window_hours": {
@@ -6143,9 +6227,9 @@
           },
           "knowledge_base": {
             "type": "string",
-            "minLength": 1,
+            "format": "uuid",
             "title": "Knowledge Base",
-            "description": "찾을 지식베이스의 이름"
+            "description": "찾을 지식베이스의 UUID"
           },
           "top_k": {
             "anyOf": [
@@ -6208,6 +6292,12 @@
       },
       "SearchTestResponse": {
         "properties": {
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id",
+            "description": "검색에 쓴 지식베이스의 UUID"
+          },
           "knowledge_base": {
             "type": "string",
             "title": "Knowledge Base",
@@ -6229,6 +6319,7 @@
         },
         "type": "object",
         "required": [
+          "knowledge_base_id",
           "knowledge_base",
           "results",
           "took_ms"
@@ -6496,6 +6587,19 @@
             "title": "Config",
             "description": "가져오는 원천의 커넥터 설정"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id",
+            "description": "가져오는 원천의 문서가 드는 그룹의 UUID"
+          },
           "group": {
             "anyOf": [
               {
@@ -6604,6 +6708,7 @@
           "kind",
           "connector",
           "config",
+          "group_id",
           "group",
           "schedule",
           "next_run_at",
@@ -6944,10 +7049,11 @@
           },
           "knowledge_bases": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ScopedKnowledgeBaseResponse"
             },
             "type": "array",
-            "title": "Knowledge Bases"
+            "title": "Knowledge Bases",
+            "description": "토큰이 닿는 지식베이스. 비면 전부에 닿는다"
           },
           "expires_at": {
             "anyOf": [

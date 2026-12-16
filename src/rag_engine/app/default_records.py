@@ -7,6 +7,7 @@
 
 from dataclasses import dataclass, replace
 from datetime import datetime
+from uuid import UUID
 
 from rag_engine.domain.entities import (
     MAX_EMBEDDING_DIMENSIONS,
@@ -18,11 +19,26 @@ from rag_engine.domain.entities import (
     Source,
     SourceKind,
 )
-from rag_engine.domain.errors import ConfigurationError
+from rag_engine.domain.errors import ConfigurationError, ErrorCode, RequestError
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Catalog, ComputeIndexElements, LockMode, UnitOfWork
 
 DEFAULT_NAME = "default"
+
+
+async def require_group(catalog: Catalog, group_id: UUID | None) -> Group:
+    """UUID로 가리킨 그룹을 읽는다. 적지 않았으면(`None`) 기본 그룹이다. 그 UUID의 그룹이 없으면
+    404 `group_not_found`다. 수집과 가져오는 원천 만들기가 함께 쓴다."""
+    found = (
+        await catalog.get_group(DEFAULT_NAME)
+        if group_id is None
+        else await catalog.get_group_by_id(group_id)
+    )
+    if found is None:
+        raise RequestError(ErrorCode.GROUP_NOT_FOUND, "그 UUID의 그룹이 없다")
+    return found
+
+
 # 관리자 페이지가 파일을 올릴 때 수집 API의 `source`에 적는 밀어 넣는 원천이다(source-sync 명세
 # "따르는 것과 범위"). 업로드에 끝점을 따로 두지 않는다.
 UPLOAD_NAME = "upload"

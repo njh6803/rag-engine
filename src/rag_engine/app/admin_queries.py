@@ -34,6 +34,7 @@ class IndexReport:
     """지식베이스 하나의 살아 있는 판 하나에 대한 문서의 색인 상태. `state`가 `None`이면 그 판에
     색인 상태 행이 없다. `chunk_count`는 그 판의 조각 수다."""
 
+    knowledge_base_id: UUID
     knowledge_base: str
     version: IndexVersionStatus
     state: IndexStateStatus | None
@@ -133,21 +134,15 @@ async def list_document_reports(
     state: DocumentState | None,
     overall_statuses: tuple[OverallStatus, ...] = (),
     text: str | None = None,
-    group: str | None,
+    group: UUID | None,
     source: str | None,
     key: str | None,
     limit: int,
     after: UUID | None,
 ) -> DocumentPage:
-    """없는 그룹 이름과 없는 원천 이름은 오류가 아니라 맞는 문서가 없는 것이다(검색의 그룹 필터와
+    """없는 그룹 UUID와 없는 원천 이름은 오류가 아니라 맞는 문서가 없는 것이다(검색의 그룹 필터와
     같다). `source`를 적지 않고 `key`만 적으면 모든 원천에서 그 키의 문서를 찾는다."""
     async with unit_of_work.begin() as transaction:
-        group_id: UUID | None = None
-        if group is not None:
-            found = await transaction.catalog.get_group(group)
-            if found is None:
-                return DocumentPage([], 0)
-            group_id = found.id
         source_id: UUID | None = None
         if source is not None:
             found_source = await transaction.catalog.get_source(source)
@@ -156,7 +151,7 @@ async def list_document_reports(
             source_id = found_source.id
         query = DocumentQuery(
             state=state,
-            group_id=group_id,
+            group_id=group,
             key=key,
             limit=limit,
             after=after,
@@ -222,9 +217,9 @@ def _visible_indexes(indexes: tuple[IndexReport, ...]) -> list[IndexReport]:
     """지식베이스마다 볼 판 하나. 한 지식베이스 안에서 현재 판이 건설 중인 판보다 앞이므로 처음 만난
     판이 현재 판이고, 현재 판이 없으면 건설 중인 판이다. 재색인으로 건설 중인 판이 따로 있어도 그
     판의 진행은 문서의 상태를 바꾸지 않는다."""
-    first: dict[str, IndexReport] = {}
+    first: dict[UUID, IndexReport] = {}
     for index in indexes:
-        first.setdefault(index.knowledge_base, index)
+        first.setdefault(index.knowledge_base_id, index)
     return list(first.values())
 
 
@@ -242,6 +237,7 @@ async def _indexes(transaction: Transaction, document: Document) -> tuple[IndexR
             state = await transaction.index.get_state(document.id, version.id)
             reports.append(
                 IndexReport(
+                    knowledge_base_id=knowledge_base.id,
                     knowledge_base=knowledge_base.name,
                     version=version.status,
                     state=None if state is None else state.status,

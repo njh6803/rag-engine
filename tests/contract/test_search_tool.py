@@ -4,6 +4,8 @@
 클라이언트로 HTTP 접속해 본다(`.claude/rules/tests.md`).
 """
 
+from uuid import uuid4
+
 import httpx2
 import psycopg
 from mcp import Client
@@ -39,6 +41,23 @@ async def test_search_도구는_읽기_전용_표지와_출력_스키마를_공�
     assert "format_version" in schema["required"]
 
 
+async def test_search_도구의_설명은_UUID를_지식베이스_목록_도구에서_얻는다고_적는다(
+    round_trip: RoundTrip,
+) -> None:
+    tools = await _tools(round_trip)
+
+    description = getattr(tools["search"], "description")  # noqa: B009
+    schema = getattr(tools["search"], "input_schema")  # noqa: B009
+    groups = schema["$defs"]["SearchFilterInput"]["properties"]["groups"]["description"]
+    assert "list_knowledge_bases" in description
+    assert "이름이 아니라 UUID로 가리키고" in description
+    assert "그룹의 UUID" in groups
+    assert "list_knowledge_bases의 groups" in groups
+    knowledge_base = schema["properties"]["knowledge_base"]["description"]
+    assert "지식베이스의 UUID" in knowledge_base
+    assert "list_knowledge_bases에서 얻는다" in knowledge_base
+
+
 async def test_결과는_출력_스키마와_형식의_버전_1_1_0에_맞는다(round_trip: RoundTrip) -> None:
     await round_trip.ingest("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
     await round_trip.work()
@@ -56,6 +75,7 @@ async def test_현재_판이_없는_지식베이스는_빈_결과를_낸다(roun
     found = output(await round_trip.search("연차휴가"))
 
     assert (found.knowledge_base, found.results) == ("default", [])
+    assert found.knowledge_base_id == round_trip.knowledge_base_id("default")
 
 
 async def test_토큰_범위_밖_지식베이스는_없는_지식베이스와_같은_오류를_낸다(
@@ -63,9 +83,12 @@ async def test_토큰_범위_밖_지식베이스는_없는_지식베이스와_�
 ) -> None:
     round_trip.add_knowledge_base("비공개")
     reader = await round_trip.issue_reader("default")
+    hidden_id = str(round_trip.knowledge_base_id("비공개"))
 
-    hidden = error_body(await round_trip.search("연차휴가", token=reader, knowledge_base="비공개"))
-    missing = error_body(await round_trip.search("연차휴가", token=reader, knowledge_base="없음"))
+    hidden = error_body(await round_trip.search("연차휴가", token=reader, knowledge_base=hidden_id))
+    missing = error_body(
+        await round_trip.search("연차휴가", token=reader, knowledge_base=str(uuid4()))
+    )
 
     assert hidden["code"] == missing["code"] == "knowledge_base_not_found"
     assert (hidden["status"], hidden["title"]) == (missing["status"], missing["title"])
