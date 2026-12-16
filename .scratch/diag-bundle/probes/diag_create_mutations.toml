@@ -21,11 +21,27 @@ expect_output = ["<built-in function monotonic>"]
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
 old = '''        await asyncio.wait(
-            [database, migration, sources, sources_fact_task, *activity.values()],
+            [
+                database,
+                migration,
+                knowledge_bases,
+                index,
+                sources,
+                sources_fact_task,
+                *activity.values(),
+            ],
             timeout=limits.total,
         )'''
 new = '''        await asyncio.wait(
-            [database, migration, sources, sources_fact_task, *activity.values()],
+            [
+                database,
+                migration,
+                knowledge_bases,
+                index,
+                sources,
+                sources_fact_task,
+                *activity.values(),
+            ],
             timeout=limits.total * 100,
         )'''
 
@@ -52,13 +68,29 @@ expect_output = ["TimeoutError"]
 file = "src/rag_engine/app/create_diag_bundle.py"
 old = '''    try:
         await asyncio.wait(
-            [database, migration, sources, sources_fact_task, *activity.values()],
+            [
+                database,
+                migration,
+                knowledge_bases,
+                index,
+                sources,
+                sources_fact_task,
+                *activity.values(),
+            ],
             timeout=limits.total,
         )
     finally:'''
 new = '''    try:
         await asyncio.wait(
-            [database, migration, sources, sources_fact_task, *activity.values()],
+            [
+                database,
+                migration,
+                knowledge_bases,
+                index,
+                sources,
+                sources_fact_task,
+                *activity.values(),
+            ],
             timeout=limits.total,
         )
     except ZeroDivisionError:

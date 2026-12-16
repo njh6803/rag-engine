@@ -24,17 +24,22 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Final
 
+from sqlalchemy.ext.asyncio import AsyncEngine
+
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_log import log_created, log_write_failed
 from rag_engine.adapters.diag_manage_command import EXIT_FAILED, EXIT_OK, note, writable_folder
+from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.log_format import configure_logging
 from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import revision_chain
 from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
 from rag_engine.adapters.postgres.source_snapshot import PostgresSourceSnapshotReader
+from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
+from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps, create_diag_bundle
 from rag_engine.domain.diag_bundles import DiagBundleVia, DiagFolderError
 from rag_engine.domain.diag_checks import CHECK_SCREEN_NAMES, STATUS_WORDS, CheckResult
@@ -57,6 +62,25 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+class _SharedEngine:
+    """데이터베이스 엔진을 처음 쓸 때 한 번 만들어 점검들이 나눠 쓰게 하고, 끝에 한 번 닫는다.
+    만들지 못하면 그 오류가 읽는 쪽으로 올라가 그 점검이 `internal_error`가 된다."""
+
+    def __init__(self, database_url: str) -> None:
+        self._database_url = database_url
+        self._engine: AsyncEngine | None = None
+
+    def get(self) -> AsyncEngine:
+        if self._engine is None:
+            self._engine = create_engine(self._database_url)
+        return self._engine
+
+    async def dispose(self) -> None:
+        """만든 엔진이 있으면 닫는다. 만든 적이 없으면 할 일이 없다."""
+        if self._engine is not None:
+            await self._engine.dispose()
+
+
 def interrupted() -> int:
     """끊긴 것을 알리고 종료 코드를 낸다. 표준 출력에는 아무것도 찍지 않는다."""
     note(INTERRUPTED)
@@ -71,17 +95,20 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
     if folder is None:
         return EXIT_FAILED
     note(START_TEXT)
-    # 엔진은 점검이 처음 읽을 때 만든다. 주소를 읽지 못하는 설치에서도 묶음은 써야 한다.
-    schema = PostgresSchemaRevisionReader(lambda: create_engine(settings.database_url))
-    activity = PostgresDiagActivityReader(lambda: create_engine(settings.database_url))
-    sources = PostgresSourceSnapshotReader(lambda: create_engine(settings.database_url))
+    # 엔진은 점검이 처음 읽을 때 만든다. 주소를 읽지 못하는 설치에서도 묶음은 써야 한다. 모양 번호,
+    # 활동 사실 칸, 원천, 지식베이스 보고를 읽는 일이 같은 엔진을 나눠 쓰므로 읽는 쪽의 `dispose`는
+    # 부르지 않고 끝에 이 엔진을 한 번 닫는다.
+    engine = _SharedEngine(settings.database_url)
     deps = CreateDiagBundleDeps(
         reach=SocketServiceReach(),
         folder=folder,
-        schema=schema,
-        activity=activity,
-        sources=sources,
+        schema=PostgresSchemaRevisionReader(engine.get),
+        activity=PostgresDiagActivityReader(engine.get),
+        sources=PostgresSourceSnapshotReader(engine.get),
         connectors=EntryPointConnectorRegistry(),
+        knowledge_base_reports=lambda: list_knowledge_base_reports(
+            PostgresUnitOfWork(engine.get()), compute_index_elements
+        ),
         migration_chain=revision_chain(),
         database_url=settings.database_url,
         release=release,
@@ -100,13 +127,7 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         note(WRITE_FAILED)
         return EXIT_FAILED
     finally:
-        try:
-            await schema.dispose()
-        finally:
-            try:
-                await activity.dispose()
-            finally:
-                await sources.dispose()
+        await engine.dispose()
     log_created(
         _LOGGER,
         created,

@@ -65,6 +65,15 @@ PR을 열기 전에 `origin/dev`로 rebase했다. `dev`는 티켓 12(#203)와 10
 - `dev`가 이미 깨져 있었다: `server/app.py`가 `CreateDiagBundleDeps`를 만들며 `activity`를 빠뜨렸다(티켓 12와 10을 따로 병합한 결과). `uv run pyright`가 짚어 이 PR이 `activity`와 `sources`, `connectors`를 함께 채웠다.
 - 변이 표 셋의 원문 세 곳이 합친 코드와 어긋나 고쳤고 `--check`가 여덟 표 모두 통과한다.
 
+PR을 연 뒤 봇 회차를 기다리는 사이 `dev`에 티켓 07(#208)과 #207, #206이 병합되어 `origin/dev`를 이 브랜치에 병합했다(리베이스가 아니라 병합 커밋이다. 이미 푸시한 브랜치라서다). 충돌은 `create_diag_bundle.py`(열), `diag_checks.py`(아홉), `diag_create_command.py`(넷), `server/app.py`(하나)와 시험 여섯 파일이었다. 풀이:
+
+- 점검은 명세의 차례(`database`, `migration`, `index`, `sources`)로 넷이 됐다. `CheckName`과 `CHECK_SCREEN_NAMES`의 선언 차례도 `index`가 `sources`보다 앞이다. 처음에 반대로 합쳤다가 `test_점검의_차례는_…`가 빨개져 바로잡았다.
+- 티켓 07의 `_read_knowledge_bases`와 `_check_index`, 사실 칸 `knowledge_bases`를 그대로 살리고 원천 읽기와 나란히 돌린다. 생성 전체의 한도가 차면 기다리는 목록과 취소 목록 모두에 두 태스크(`knowledge_bases`, `index`)가 든다. 사실 칸의 차례(`FACT_ORDER`)는 `knowledge_bases`가 `sources`보다 앞이다.
+- 명령은 티켓 07이 `_SharedEngine`으로 엔진을 하나만 만들어 나눠 쓰고 끝에 한 번 닫는다. 그래서 이 PR이 어댑터마다 `dispose`를 부르던 중첩 `try`는 걷고, `PostgresSourceSnapshotReader`도 같은 엔진을 쓴다(아래 "다음"의 엔진 줄은 이 병합으로 풀렸다).
+- `CreateDiagBundleDeps`는 `sources`, `connectors`, `knowledge_base_reports`를 모두 가진다. `diag_checks.cause_sentence`는 `sources`와 `knowledge_bases`·`reindex_reasons`·`other_knowledge_bases`를 함께 받는다.
+- 점검이 둘에서 넷으로 늘어난 것을 세던 시험의 기대(`[TIMED_OUT] * 4`, 네 점검의 이름과 코드, `len(checks) == 4`)와 변이 표 `diag_create_mutations.toml`의 두 변이(기다리는 목록을 한 줄로 적은 원문)를 고쳤다. `tools/mutate.py --check`는 아홉 표 가운데 이 PR이 건드린 다섯과 나머지 넷 모두 통과했다.
+- 스태시에 둔 리뷰 반영(아래 "PR 봇 회차")은 병합 도중에는 적용할 수 없어, 스태시의 차이를 읽어 병합한 코드에 손으로 옮겼다.
+
 ## 회고
 
 후보 여섯, 승인 1, 기각 5, 넘김 0이다. 사용자에게 넘긴 것은 없다. 대기열을 찾은 결과 만료할 항목은 없었다.
@@ -76,9 +85,15 @@ PR을 열기 전에 `origin/dev`로 rebase했다. `dev`는 티켓 12(#203)와 10
 - 기각: 셀프 리뷰가 문서의 낡은 말과 틀린 주장(일지의 "넷", 티켓 Comments 10의 "두 시험의 가짜", 근거 없는 `shield` 서술)과 회수 함수의 중복을 잡았다. 리뷰가 잡도록 둔 기준(`code-review`의 주장 검증 목록, smell baseline)이라 리뷰가 제 몫을 한 것이다.
 - 기각(일지에만): 전체 `tools/run_checks.py`에서 시간 한도를 재는 시험 12건이 부하로 실패한 것(따로 돌리면 통과). 부하 시간 시험 종류는 사용자가 닫은 채 두기로 한 종류라(2026-11-15) 새 사례는 일지에만 적는다.
 
+## PR 봇 회차
+
+PR #205의 첫 회차다. 검사 열셋(`verify` 포함)이 모두 통과했다. `claude-review`는 "지적 없음"이었고 CodeRabbit(Finished)은 Minor 하나를 냈다.
+
+- 고친다(CodeRabbit Minor, `create_diag_bundle.py`): 사실 칸 `sources`를 짓다 예외가 나면 칸은 `internal_error`로 적히지만 `CheckFailure`가 로그에 남지 않았다. 명세 "점검의 한도"가 `internal_error`로 끝난 사실 칸도 이름과 예외의 클래스 이름을 로그에 남기라고 정했으므로 명세 누락이다. `_sources_fact`가 `FactOutcome`(값과 실패)을 내게 하고 칸을 짓다 난 예외만 `CheckFailure(CheckName.SOURCES, <클래스 이름>)`으로 싣는다. 읽는 일의 오류는 같은 읽기를 쓰는 원천 폴더 점검이 이미 실패로 남기므로 두 번 싣지 않는다. 시험(`test_사실_칸을_짓다_예상하지_못한_오류가_나도_…`)이 `created.failures`와 예외 글이 묶음에도 없는 것을 본다. 고치기 전에 그 단언이 빨강인 것을 보았고, 변이 표 11번의 원문을 새 반환 꼴에 맞춰 다시 돌려 기대대로임을 보았다.
+
 ## 다음
 
 - 서버 조립(`server/app.py`)은 이 PR이 `activity`, `sources`, `connectors` 셋을 모두 채웠다(`PostgresDiagActivityReader(lambda: engine)`, `PostgresSourceSnapshotReader(lambda: engine)`, 서버가 이미 가진 `registry`). 공유 엔진이라 `dispose`는 부르지 않는다. 티켓 10(#204)과 12(#203)가 따로 병합되어 `origin/dev`의 `CreateDiagBundleDeps` 호출이 `activity`를 빠뜨린 채였다(`uv run pyright`가 그 자리를 짚었다).
-- 티켓 07, 08은 `_run_checks`가 돌려주는 `facts`(칸 이름 문자열로 고른 칸, 차례는 `FACT_ORDER`)와 `read_sources`처럼 연결·마이그레이션 결과를 받아 읽는 길을 같은 모양으로 쓴다. `_run_checks`와 `render_bundle`의 같은 자리를 고치므로 병합 순서에 따라 충돌이 난다.
+- 티켓 08은 `_run_checks`가 돌려주는 `facts`(칸 이름 문자열로 고른 칸, 차례는 `FACT_ORDER`)와 `read_sources`나 `_read_knowledge_bases`처럼 연결·마이그레이션 결과를 받아 읽는 길을 같은 모양으로 쓴다. 점검은 이제 넷(`database`, `migration`, `index`, `sources`)이고 08이 `embedding`, `reranker`를 `index`와 `sources` 사이에 끼운다. `_run_checks`의 기다리는 목록과 취소 목록, 점검 차례(`named`)가 같은 자리다.
 - 명세 "층과 의존성"의 "새로 두는 이음매는 둘이다"는 모양 번호를 읽는 포트(06)에 이어 연결 확인 포트와 원천을 읽는 포트가 더해져 다섯이 됐다. 명세 쪽 문장을 고쳐야 한다.
-- 명령은 이제 어댑터마다 엔진을 하나씩 연다(모양 번호 읽기, 원천 읽기). 뒤 티켓이 읽는 어댑터를 더하면 엔진을 하나로 모을지 정해야 한다.
+- 명령의 엔진은 티켓 07의 `_SharedEngine`이 하나로 모아 쓴다. 뒤 티켓이 읽는 어댑터를 더하면 `engine.get`을 넘기고 `dispose`는 부르지 않는다.

@@ -19,6 +19,7 @@ from tests.app.test_create_diag_bundle import (
     RELEASE,
     FakeFolder,
     FakeReach,
+    FakeReports,
     FakeSchema,
 )
 from tests.support.diag_activity import FakeActivity
@@ -131,6 +132,7 @@ def _deps(
         activity=FakeActivity(),
         sources=sources,
         connectors=connections,
+        knowledge_base_reports=FakeReports(),
         migration_chain=CHAIN,
         database_url=DATABASE_URL,
         release=RELEASE,
@@ -195,7 +197,7 @@ async def _never() -> None:
 # ---------------------------------------------------------------- 묶음에서 점검의 자리
 
 
-async def test_원천_폴더_점검은_마이그레이션_뒤에_오고_사실_칸은_릴리스_뒤에_온다() -> None:
+async def test_원천_폴더_점검은_색인_뒤에_오고_사실_칸은_릴리스_뒤에_온다() -> None:
     _, document, _, _ = await _run([])
 
     assert list(document) == [
@@ -204,6 +206,7 @@ async def test_원천_폴더_점검은_마이그레이션_뒤에_오고_사실_�
         "created_via",
         "checks",
         "release",
+        "knowledge_bases",
         "sources",
         "search_latency",
         "login_events",
@@ -214,6 +217,7 @@ async def test_원천_폴더_점검은_마이그레이션_뒤에_오고_사실_�
     assert [check["name"] for check in checks if isinstance(check, dict)] == [
         "database",
         "migration",
+        "index",
         "sources",
     ]
 
@@ -324,8 +328,8 @@ async def test_연결_확인의_사유가_점검의_코드와_문장이_된다(
         "unchecked": 0,
         "sources": [{"name": "docs", "connector": "server_path", "code": code}],
     }
-    assert created.checks[2].name is CheckName.SOURCES
-    assert created.checks[2].status is CheckStatus.PROBLEM
+    assert created.checks[3].name is CheckName.SOURCES
+    assert created.checks[3].status is CheckStatus.PROBLEM
 
 
 async def test_연결이_정상인_원천은_정상으로_적는다() -> None:
@@ -548,7 +552,7 @@ async def test_생성_전체의_한도가_차기_전에_읽지_못한_원천_목
     assert check["code"] == "timed_out"
     assert check["details"] == {}
     assert document["sources"] == {"unavailable": "timed_out"}
-    assert created.checks[2].status is CheckStatus.UNCHECKED
+    assert created.checks[3].status is CheckStatus.UNCHECKED
     # 끊긴 읽기를 기다리지 않고 취소만 걸므로 취소가 닿을 틈을 준다.
     await asyncio.sleep(0.1)
     assert sources.cancelled == 1
@@ -680,11 +684,14 @@ async def test_사실_칸을_짓다_예상하지_못한_오류가_나도_묶음�
 
     monkeypatch.setattr("rag_engine.app.create_diag_bundle.sources_fact", broken)
 
-    _, document, _, _ = await _run([_snapshot("docs")])
+    created, document, _, _ = await _run([_snapshot("docs")])
 
     assert document["sources"] == {"unavailable": "internal_error"}
     assert _check(document, "sources")["code"] == "ok"
     assert MARKER not in json.dumps(document, ensure_ascii=False)
+    # 사실 칸이 internal_error로 끝나도 로그에 이름과 예외의 클래스 이름이 남는다.
+    assert created.failures == (CheckFailure(CheckName.SOURCES, "RuntimeError"),)
+    assert MARKER not in repr(created)
 
 
 async def _failing_read() -> list[SourceSnapshot]:

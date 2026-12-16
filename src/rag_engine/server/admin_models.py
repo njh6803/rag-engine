@@ -1,10 +1,12 @@
 """작업·문서·그룹 이름 조회의 응답 모델(명세 "관리 API"). 경로의 `v1`이 버전이다(원칙 VII).
 
-칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 시각은 UTC `Z`로 낸다(ADR 0015).
-`status`는 문서에서는 `received`, `parsed`, `failed`, `skipped`, `deleted` 다섯이고, 색인 상태에서는
-`pending`, `indexed`, `failed`이거나 그 판에 색인 상태 행이 없으면 null이다. 건너뜀(`skipped`)은
-실패가 아니다. 암호가 걸렸거나(`encrypted`) 색인할 글이 없어서(`no_text`) 색인할 것이 없는 문서이고,
-까닭은 문서의 `skip_reason`에 실린다. 건너뛴 문서의 색인 상태는 조각 0개인 `indexed`다.
+칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 다만 정식 릴리스에 아직 실리지
+않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 `v1` 그대로 지우거나 뜻을 바꾼다
+(원칙 VII, ADR 0031). 시각은 UTC `Z`로 낸다(ADR 0015). `status`는 문서에서는 `received`, `parsed`,
+`failed`, `skipped`, `deleted` 다섯이고, 색인 상태에서는 `pending`, `indexed`, `failed`이거나 그
+판에 색인 상태 행이 없으면 null이다. 건너뜀(`skipped`)은 실패가 아니다. 암호가 걸렸거나(`encrypted`)
+색인할 글이 없어서(`no_text`) 색인할 것이 없는 문서이고, 까닭은 문서의 `skip_reason`에 실린다.
+건너뛴 문서의 색인 상태는 조각 0개인 `indexed`다.
 """
 
 from datetime import UTC, datetime

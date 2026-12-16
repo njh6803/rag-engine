@@ -4,7 +4,7 @@
 이 모듈은 값의 모양만 안다. 시각은 시간대가 붙은 `datetime`(UTC)이다(ADR 0015).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
@@ -59,6 +59,13 @@ class ReindexReason(StrEnum):
     TOKENIZER_CHANGED = "tokenizer_changed"
     SCHEMA_CHANGED = "schema_changed"
     NO_CURRENT_VERSION = "no_current_version"
+
+
+def reindex_reasons_text(reasons: Iterable[ReindexReason]) -> str:
+    """재색인 까닭의 말. 준비 명령(`migrate`)이 지식베이스마다 찍는 한 줄과 진단 묶음의 색인
+    점검 문장이 같은 글을 쓰게 한 곳에서 짓는다. 까닭 코드를 한국어로 옮기지 않고 쉼표와
+    빈칸(`, `)으로 잇는다. 까닭이 없으면 빈 글자다."""
+    return ", ".join(reasons)
 
 
 class DocumentStatus(StrEnum):

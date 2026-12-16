@@ -18,12 +18,14 @@ from psycopg import sql
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
+from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import revision_chain, upgrade_to_head
 from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
+from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps, create_diag_bundle
 from rag_engine.app.diag_database_read import DatabaseReadTimedOutError, read_within_limit
 from rag_engine.domain.diag_activity import LOGIN_EVENTS_ROW_LIMIT, LatencyStage, LatencyWindow
@@ -155,6 +157,9 @@ async def test_진짜_어댑터가_세_칸을_읽고_운영자_계정의_해시�
         activity=PostgresDiagActivityReader(lambda: engine),
         sources=FakeSources(),
         connectors=FakeConnections(),
+        knowledge_base_reports=lambda: list_knowledge_base_reports(
+            PostgresUnitOfWork(engine), compute_index_elements
+        ),
         migration_chain=revision_chain(),
         database_url="postgresql://rag:pw@postgres:5432/ragdb",
         release=["rag-engine 0.1.0"],

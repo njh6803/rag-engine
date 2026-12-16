@@ -8,7 +8,7 @@
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Final
 
@@ -21,6 +21,7 @@ from tests.support.diag_activity import (
 )
 from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
+from rag_engine.app.admin_knowledge_bases import KnowledgeBaseReport
 from rag_engine.app.create_diag_bundle import (
     CheckFailure,
     CreateDiagBundleDeps,
@@ -108,6 +109,11 @@ class _Folder:
         return ()
 
 
+async def _no_reports() -> Sequence[KnowledgeBaseReport]:
+    """이 시험은 사실 칸 셋만 본다. 지식베이스는 하나도 없다."""
+    return []
+
+
 async def _create(
     activity: FakeActivity,
     *,
@@ -124,6 +130,7 @@ async def _create(
         activity=activity,
         sources=FakeSources(),
         connectors=FakeConnections(),
+        knowledge_base_reports=_no_reports,
         migration_chain=CHAIN,
         database_url="postgresql+psycopg://rag:SECRET@postgres:5432/ragdb",
         release=["rag-engine 0.1.0"],
@@ -163,6 +170,7 @@ async def test_사실_칸_셋은_릴리스_뒤에_정해_둔_차례로_실린다
         "created_via",
         "checks",
         "release",
+        "knowledge_bases",
         "sources",
         *FACT_KEYS,
     ]
@@ -345,7 +353,7 @@ async def test_한_칸을_읽는_일이_한도를_넘기면_그_칸만_timed_out
     assert document["login_events"] == {"unavailable": "timed_out"}
     assert document["search_latency"] != {"unavailable": "timed_out"}
     assert document["job_queue"] != {"unavailable": "timed_out"}
-    assert [check.status.value for check in created.checks] == ["ok", "ok", "ok"]
+    assert [check.status.value for check in created.checks] == ["ok", "ok", "ok", "ok"]
     assert activity.cancelled == ["login_events"], "한도가 지난 읽기는 취소한다"
 
 

@@ -4,15 +4,16 @@
 표는 이 모듈 한 자리에 둔다. 점검을 짓는 티켓이 자기 점검의 줄을 채운다. 지금은 모든 점검에 드는
 줄(`ok`, 생성 전체의 한도가 찼을 때의 `timed_out`, `internal_error`), 데이터베이스 연결의 줄
 (`database_unreachable`), 마이그레이션의 줄(`migration_not_run`, `migration_behind`,
-`migration_unknown`)과 앞 점검이 막았을 때의 줄(`blocked_by_database`, `blocked_by_migration`),
+`migration_unknown`), 색인의 줄(`no_current_version`, `reindex_needed`, `no_documents`),
 원천 폴더의 줄(`source_unreadable`, `source_path_rejected`, `connector_unavailable`,
-`connector_error`, `source_sync_unreadable`)이 있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌
-목록이다. 같은 뜻의 오류 코드가 이미 있으면 글자만 같게 쓴다.
+`connector_error`, `source_sync_unreadable`)과 앞 점검이 막았을 때의 줄(`blocked_by_database`,
+`blocked_by_migration`)이 있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌 목록이다. 같은
+뜻의 오류 코드가 이미 있으면 글자만 같게 쓴다.
 
 원인 문장은 서버가 짓고 화면은 받은 문장을 그대로 보인다. 문장에 넣는 값은 호스트와 포트, 갈래의
-말, 한도의 초, 마이그레이션 번호(데이터베이스에 적힌 값 그대로이고 모양은 거르지 않는다)와
-문제가 있는 대상의 이름과 주소(원천의 이름처럼 문장이 대상을 가리킬 때 들고, 여럿이면 "외 N개"로
-줄인다)다. 폴더 경로, 접속 주소의 다른 부분, 예외의 글은
+말, 한도의 초, 마이그레이션 번호(데이터베이스에 적힌 값 그대로이고 모양은 거르지 않는다),
+재색인 까닭(닫힌 목록의 코드)과 문제가 있는 대상의 이름과 주소(원천의 이름처럼 문장이 대상을
+가리킬 때 들고, 여럿이면 "외 N개"로 줄인다)다. 폴더 경로, 접속 주소의 다른 부분, 예외의 글은
 넣지 않는다(원칙 V).
 """
 
@@ -23,7 +24,7 @@ from enum import StrEnum
 from typing import Final, assert_never
 
 from rag_engine.domain.diag_bundles import DiagBundleVia
-from rag_engine.domain.entities import JsonValue
+from rag_engine.domain.entities import JsonValue, ReindexReason, reindex_reasons_text
 from rag_engine.domain.service_reach import UnreachableReason
 
 # 생성 전체의 한도(초). 화면은 서버가 20초 안에 끝내고, 명령은 300초까지 기다린다(명세 "점검의
@@ -47,6 +48,7 @@ class CheckName(StrEnum):
 
     DATABASE = "database"
     MIGRATION = "migration"
+    INDEX = "index"
     SOURCES = "sources"
 
 
@@ -77,6 +79,9 @@ class ResultCode(StrEnum):
     CONNECTOR_UNAVAILABLE = "connector_unavailable"
     CONNECTOR_ERROR = "connector_error"
     SOURCE_SYNC_UNREADABLE = "source_sync_unreadable"
+    NO_CURRENT_VERSION = "no_current_version"
+    REINDEX_NEEDED = "reindex_needed"
+    NO_DOCUMENTS = "no_documents"
 
 
 # 결과 코드가 정하는 점검의 상태(명세 "점검과 결과 코드"의 표). 쓰지 않음(`unused`)은 리랭커의
@@ -96,6 +101,9 @@ _CODE_STATUS: Final = {
     ResultCode.CONNECTOR_UNAVAILABLE: CheckStatus.PROBLEM,
     ResultCode.CONNECTOR_ERROR: CheckStatus.PROBLEM,
     ResultCode.SOURCE_SYNC_UNREADABLE: CheckStatus.PROBLEM,
+    ResultCode.NO_CURRENT_VERSION: CheckStatus.PROBLEM,
+    ResultCode.REINDEX_NEEDED: CheckStatus.PROBLEM,
+    ResultCode.NO_DOCUMENTS: CheckStatus.PROBLEM,
 }
 
 
@@ -116,6 +124,7 @@ STATUS_WORDS: Final = {
 CHECK_SCREEN_NAMES: Final = {
     CheckName.DATABASE: "데이터베이스 연결",
     CheckName.MIGRATION: "마이그레이션",
+    CheckName.INDEX: "색인",
     CheckName.SOURCES: "원천 폴더",
 }
 
@@ -249,6 +258,34 @@ def _source_sentence(code: ResultCode, sources: Sequence[str]) -> str:
     )
 
 
+def _index_sentence(
+    code: ResultCode,
+    knowledge_bases: Sequence[str],
+    reindex_reasons: Sequence[ReindexReason],
+    other_knowledge_bases: int,
+) -> str:
+    """색인 점검의 문장. 점검의 코드에 해당하는 지식베이스만 이름으로 들고(이름 차례로 셋까지,
+    더 있으면 "외 N개"), 다른 코드에 해당하는 지식베이스가 더 있으면 그 수를 끝에 붙인다."""
+    names = name_list(knowledge_bases)
+    if code is ResultCode.NO_CURRENT_VERSION:
+        sentence = (
+            f"{names} 지식베이스에 검색이 찾아볼 색인 버전이 없습니다."
+            " 대시보드에서 재색인을 시작하세요."
+        )
+    elif code is ResultCode.REINDEX_NEEDED:
+        if not reindex_reasons:
+            raise ValueError("reindex_needed의 문장은 재색인 까닭이 있어야 짓는다")
+        sentence = (
+            f"{names} 지식베이스를 다시 색인해야 합니다({reindex_reasons_text(reindex_reasons)})."
+            " 대시보드에서 '재색인 시작'을 누르세요."
+        )
+    else:
+        sentence = (
+            f"{names} 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
+        )
+    return append_other_problems(sentence, other_knowledge_bases)
+
+
 def cause_sentence(
     code: ResultCode,
     *,
@@ -259,13 +296,19 @@ def cause_sentence(
     applied: str | None = None,
     expected: str = "",
     sources: Sequence[str] = (),
+    knowledge_bases: Sequence[str] = (),
+    reindex_reasons: Sequence[ReindexReason] = (),
+    other_knowledge_bases: int = 0,
 ) -> str:
     """결과 코드와 그 코드가 기대는 사실로 원인 문장을 짓는다. `timed_out`은 생성 전체의 한도가
     찬 문장이라 만든 길(`via`)이 있어야 한다(읽기 하나의 한도가 찬 문장은
     `database_read_timed_out_sentence`다). `database_unreachable`은 닿아 본 호스트와 포트와
     갈래(`reason`)가, `migration_behind`와 `migration_unknown`은 적용된 번호(`applied`)가 있어야
-    하고 앞의 것은 기대하는 번호(`expected`)도 든다. 원천 폴더의 다섯 코드는 그 코드에 해당하는
-    원천의 이름(`sources`)이 하나는 있어야 한다. 없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
+    하고 앞의 것은 기대하는 번호(`expected`)도 든다. 색인의 세 코드는 점검의 코드에 해당하는
+    지식베이스의 이름(`knowledge_bases`)이 하나는 있어야 하고, `reindex_needed`는 그
+    지식베이스들의 재색인 까닭(`reindex_reasons`)도 든다. 다른 코드의 지식베이스가 더 있으면
+    그 수가 `other_knowledge_bases`다. 원천 폴더의 다섯 코드는 그 코드에 해당하는 원천의
+    이름(`sources`)이 하나는 있어야 한다. 없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
     if code is ResultCode.OK:
         return "정상입니다."
     if code is ResultCode.INTERNAL_ERROR:
@@ -299,6 +342,8 @@ def cause_sentence(
         ResultCode.SOURCE_SYNC_UNREADABLE,
     ):
         return _source_sentence(code, sources)
+    if code in (ResultCode.NO_CURRENT_VERSION, ResultCode.REINDEX_NEEDED, ResultCode.NO_DOCUMENTS):
+        return _index_sentence(code, knowledge_bases, reindex_reasons, other_knowledge_bases)
     # 결과 코드를 더하고 문장을 빠뜨리면 여기서 타입 검사가 걸린다.
     assert_never(code)
 

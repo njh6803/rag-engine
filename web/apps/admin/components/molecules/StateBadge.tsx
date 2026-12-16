@@ -21,7 +21,11 @@ export type BadgeState =
   | "restoring"
   | "not_started"
   | "expired"
-  | "backing_up";
+  | "backing_up"
+  // 진단 묶음의 점검 결과(시스템 화면, 보드 cmp-badge 의 `ok`, `problem`, `unchecked`).
+  | "ok"
+  | "problem"
+  | "unchecked";
 
 interface Look {
   readonly text: string;
@@ -100,20 +104,29 @@ const LOOKS = {
   expired: { text: "만료됨", color: "text-warning", icon: CLOCK },
   // 백업 화면에서 만드는 중인 백업(티켓 13). 보드 cmp-badge 의 `backing-up` 이다.
   backing_up: { text: "백업 중", color: "text-info", icon: REFRESH },
+  ok: { text: "정상", color: "text-success", icon: <Icon name="circle-check" size="14" /> },
+  problem: { text: "문제", color: "text-danger", icon: <Icon name="circle-x" size="14" /> },
+  unchecked: {
+    text: "확인 못 함",
+    color: "text-text-muted",
+    icon: <Icon name="circle-minus" size="14" />,
+  },
 } as const satisfies Record<BadgeState, Look>;
 
 interface StateBadgeProps {
   readonly state: BadgeState;
+  /** 상태의 글 대신 보일 글. 점검 결과의 표지가 개수를 붙일 때("문제 2") 쓴다. */
+  readonly label?: string;
 }
 
-export function StateBadge({ state }: StateBadgeProps) {
+export function StateBadge({ state, label }: StateBadgeProps) {
   const look = LOOKS[state];
   return (
     <span
       className={`inline-flex h-badge w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-s border border-border bg-transparent pr-2 pl-badge-start text-badge ${look.color}`}
     >
       {look.icon}
-      {look.text}
+      {label ?? look.text}
     </span>
   );
 }

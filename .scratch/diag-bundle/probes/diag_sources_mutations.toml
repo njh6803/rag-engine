@@ -141,9 +141,9 @@ expect_output = ["[] == {'unavailable"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
-old = '''        return unavailable(read.block)
+old = '''        return unavailable(read.block), None
     try:'''
-new = '''        return sources_fact(())
+new = '''        return sources_fact(()), None
     try:'''
 
 [[mutation]]

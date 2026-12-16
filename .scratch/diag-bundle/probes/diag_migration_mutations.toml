@@ -75,14 +75,14 @@ new = '''    if database.status is CheckStatus.PROBLEM:
 name = "데이터베이스 연결이 정상이 아니어도 모양 번호를 읽는다"
 tests = ["tests/app/test_create_diag_bundle.py"]
 expect = "red"
-expect_output = ["읽은 횟수: 1"]
+expect_output = ["At index 1 diff: <ResultCode.OK: 'ok'> != <ResultCode.BLOCKED_BY_DATABASE: 'blocked_by_database'>"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
 old = '''    if connection.status is not CheckStatus.OK:
-        return _blocked_by_database(CheckName.MIGRATION)'''
+        return _blocked(CheckName.MIGRATION, ResultCode.BLOCKED_BY_DATABASE)'''
 new = '''    if connection.status is CheckStatus.UNUSED:
-        return _blocked_by_database(CheckName.MIGRATION)'''
+        return _blocked(CheckName.MIGRATION, ResultCode.BLOCKED_BY_DATABASE)'''
 
 [[mutation]]
 name = "읽기가 한도를 넘겨도 시간이 찼다고 적지 않는다"

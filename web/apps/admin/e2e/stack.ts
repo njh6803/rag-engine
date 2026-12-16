@@ -150,12 +150,15 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     // 서버와 작업자가 뜰 때 쓸 수 있는 폴더인지 보므로 백업 폴더를 미리 만든다.
     const backupDir = join(work, "backups");
     mkdirSync(backupDir);
+    // 진단 묶음 폴더도 미리 만든다. 시스템 장면이 쓴다.
+    const diagDir = join(work, "diag");
+    mkdirSync(diagDir);
     // 서버 폴더 원천의 부모 폴더. 그 아래 빈 하위 폴더 둘(`manuals` 는 원천 장면, `acceptance-manuals` 는 수락 장면이 쓴다)이 있어
     // 동기화가 읽을 폴더가 된다. 안이 비어 임베딩 서버가 필요 없다(두 이름은 env.ts).
     const sourcesDir = join(work, "sources");
     mkdirSync(join(sourcesDir, ADMIN_SOURCE_FOLDER), { recursive: true });
     mkdirSync(join(sourcesDir, ACCEPTANCE_SOURCE_FOLDER), { recursive: true });
-    const env = serverEnv(databaseUrls.e2e, dataDir, backupDir, sourcesDir);
+    const env = serverEnv(databaseUrls.e2e, dataDir, backupDir, diagDir, sourcesDir);
     runPython(
       ["-c", RUN_COMMAND, "migrate"],
       work,
@@ -170,6 +173,16 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       "rag-engine create-system-admin 이 실패했다",
       databaseUrls.e2e,
       `${ACCOUNT_PASSWORD}\n`,
+    );
+
+    // 시스템 장면이 내려받고 지울 진단 묶음 하나를 명령으로 미리 만든다(`created_via` 가 "명령"인 묶음이다). 데이터베이스가
+    // 이미 올라 있고 임베딩 스텁이 떠 있으므로 점검은 끝까지 돈다. 점검에 문제가 있어도 이 명령은 0으로 끝난다.
+    runPython(
+      ["-c", RUN_COMMAND, "diag", "create"],
+      work,
+      env,
+      "rag-engine diag create 가 실패했다",
+      databaseUrls.e2e,
     );
 
     const serve = launch(
@@ -240,6 +253,7 @@ function serverEnv(
   databaseUrl: string,
   dataDir: string,
   backupDir: string,
+  diagDir: string,
   sourcesDir: string,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -254,6 +268,7 @@ function serverEnv(
     RAG_DATABASE_URL: databaseUrl,
     RAG_DATA_DIR: dataDir,
     RAG_BACKUP_DIR: backupDir,
+    RAG_DIAG_DIR: diagDir,
     RAG_SOURCES_DIR: sourcesDir,
     RAG_ALLOWED_HOSTS: "127.0.0.1",
     RAG_DEFAULT_EMBEDDING_URL: EMBEDDING_URL,
