@@ -87,6 +87,9 @@ CLI가 못 돌아 문서가 정한 대체를 돌렸다. `bug-perf-review` 에이
 - 합친 뒤 내 시험이 점검을 위치로 골라(`checks[2]`) 새로 끼어든 색인 점검을 조용히 가리키고 있었다. 이름 순서를 단언하는 목록 시험 다섯(`test_점검의_차례는_…`, 쓰지 못한 폴더 오류 둘, 사실 칸 한도, 명령의 정상 시험)도 기대 목록이 셋이어서 빨갰다. 모두 다섯 점검에 맞췄다.
 - 변이 표 18번은 이미 위에서 고쳤다.
 - 합친 뒤의 첫 커밋 시도는 20분 22초에 8173개 통과, 1개 실패로 막혔다(부하가 낮은 때였고 형제 세션이 차례를 내 주었다). 실패는 `tests/server/test_admin_diag_bundles.py`의 생성 시험이다. 티켓 12의 서버 시험은 "서버가 닿아 보는 포트의 가짜"가 `reach_http`에서 `AssertionError("이 티켓의 점검은 HTTP에 닿아 보지 않는다")`를 던지게 두었는데, 이제 임베딩 점검이 HTTP에 닿아 보므로 두 점검이 `internal_error`가 되었다. 합치기 전에는 어느 쪽 시험도 이 가짜와 새 점검을 함께 돌린 적이 없었다. 가짜가 닿은 것(200)으로 답하고 주소를 적게 고쳤고, 기대는 다섯 점검(`embedding`, `reranker` 모두 `ok`. 시험 데이터베이스의 기본 지식베이스가 리랭커를 쓰고 있다)과 건강 확인이 두 번 이상 불린 것으로 바꿨다. 같은 파일의 시험 47개가 모두 통과한다.
+- 그 뒤 기능 커밋 `f7f6714b`는 pre-commit 전체를 통과했다(04:41:45부터 05:01:40까지 약 20분). 그 사이 dev에 그룹과 지식베이스를 UUID로 받는 변경(#211)이 들어와 다시 합쳤다. 충돌은 없었고 양쪽이 함께 고친 파일은 `domain/ports.py` 하나였다. 병합 커밋 `2da9240b`도 pre-commit 전체를 통과했다(05:05:01부터 05:21:42까지 16분 41초). 합치기 전에 `pyright`, `ruff`, `lint-imports`를 돌려 초록을 보았다.
+- 티켓 09(PR #205)는 이 PR보다 늦게 병합될 것으로 보여 점검 목록을 세는 시험 다섯 곳(`tests/server/test_admin_diag_bundles.py`, `tests/app/test_create_diag_bundle.py`, `tests/app/test_diag_activity_facts.py`, `tests/test_diag_create_command.py`, 09의 `tests/app/test_diag_sources_check.py`)이 합칠 때 다시 어긋난다. 09 세션이 알려 준 대로 점검 차례는 연결, 마이그레이션, 색인, 임베딩, 리랭커, 원천 폴더다.
+- 변이 표 실행은 완주하지 못했다. 형제 세션이 PC의 메모리가 모자란다며 시험 실행을 보류해 달라고 해서 서비스 표 2번에서 멈췄다. 서비스 표 1번은 기대대로 빨강이었고, 멈추며 소스에 남은 2번 변이는 원문으로 되돌렸다(두 표 모두 `--check`로 원문이 한 번씩 있음을 확인했다). 서비스 표 나머지와 티켓 05 표 전체의 실행은 PR을 연 뒤에 한다.
 
 ## 회고
 
@@ -105,8 +108,9 @@ CLI가 못 돌아 문서가 정한 대체를 돌렸다. `bug-perf-review` 에이
 
 ## 다음
 
-- 서버 쪽 조립(`server/app.py`)의 `CreateDiagBundleDeps`는 이 PR이 새 필수 칸 `addresses`(`PostgresServiceAddressReader(lambda: engine)`. 서버가 가진 엔진을 쓰므로 `dispose`는 부르지 않는다), `default_embedding_url`, `default_reranker_url`(설정의 같은 이름 값)을 채웠다. 티켓 12가 먼저 병합되어 있었기 때문이다. 아직 병합하지 않은 형제 티켓(09, 10)이 `CreateDiagBundleDeps(`를 더 짓는 곳을 만들면 그쪽이 같은 세 칸을 채워야 한다.
-- 티켓 09, 10은 같은 `_run_checks`에 점검을 더한다. 읽기는 `read_within_limit`으로 감싸고 앞 점검의 태스크는 `asyncio.shield`로 기다린다(이 PR의 `_read_block`이 그 모양이다). 점검의 차례는 연결, 마이그레이션, 색인, 임베딩, 리랭커다. 시험에서 점검을 위치(`checks[3]`)로 고르면 점검이 더해질 때 조용히 다른 점검을 가리키니 이름으로 고른다.
+- 서버 쪽 조립(`server/app.py`)의 `CreateDiagBundleDeps`는 이 PR이 새 필수 칸 `addresses`(`PostgresServiceAddressReader(lambda: engine)`. 서버가 가진 엔진을 쓰므로 `dispose`는 부르지 않는다), `default_embedding_url`, `default_reranker_url`(설정의 같은 이름 값)을 채웠다. 티켓 12가 먼저 병합되어 있었기 때문이다. 아직 병합하지 않은 형제 티켓 09가 `CreateDiagBundleDeps(`를 더 짓는 곳을 만들면 그쪽이 같은 세 칸을 채워야 한다.
+- 변이 표 실행을 마친다. 서비스 표(`diag_service_mutations.toml`)는 2번부터, 티켓 05의 표(`diag_create_mutations.toml`)는 전체를 돈다. 앞 실행이 형제 세션의 요청으로 멈췄다(위 "origin/dev를 합친 뒤").
+- 티켓 09는 같은 `_run_checks`에 점검을 더한다. 읽기는 `read_within_limit`으로 감싸고 앞 점검의 태스크는 `asyncio.shield`로 기다린다(이 PR의 `_read_block`이 그 모양이다). 점검의 차례는 연결, 마이그레이션, 색인, 임베딩, 리랭커다. 시험에서 점검을 위치(`checks[3]`)로 고르면 점검이 더해질 때 조용히 다른 점검을 가리키니 이름으로 고른다.
 - 명세 "층과 의존성"의 "새로 두는 이음매는 둘이다"는 이 변경까지 넷이 됐다(모양 번호를 읽는 포트 06, 주소를 읽는 포트 08). 명세 쪽 문장을 고쳐야 한다.
 - 지식베이스가 하나도 없을 때 임베딩 점검이 설정의 주소로 물러나는 것은 명세의 닫힌 목록 밖이다(티켓 Comments 3, 14). 이때의 `not_configured` 문장은 읽기를 했다는 사정과 맞지 않지만 명세 표의 글자 그대로라 명세 쪽에서 정한다.
 - 명세의 `bad_status` 문장은 `<상태 코드>로`라 `503로`처럼 조사가 맞지 않게 읽힌다. 명세 쪽에서 정할 일이다.
