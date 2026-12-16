@@ -73,6 +73,7 @@ PR을 연 뒤 봇 회차를 기다리는 사이 `dev`에 티켓 07(#208)과 #207
 - `CreateDiagBundleDeps`는 `sources`, `connectors`, `knowledge_base_reports`를 모두 가진다. `diag_checks.cause_sentence`는 `sources`와 `knowledge_bases`·`reindex_reasons`·`other_knowledge_bases`를 함께 받는다.
 - 점검이 둘에서 넷으로 늘어난 것을 세던 시험의 기대(`[TIMED_OUT] * 4`, 네 점검의 이름과 코드, `len(checks) == 4`)와 변이 표 `diag_create_mutations.toml`의 두 변이(기다리는 목록을 한 줄로 적은 원문)를 고쳤다. `tools/mutate.py --check`는 아홉 표 가운데 이 PR이 건드린 다섯과 나머지 넷 모두 통과했다.
 - 스태시에 둔 리뷰 반영(아래 "PR 봇 회차")은 병합 도중에는 적용할 수 없어, 스태시의 차이를 읽어 병합한 코드에 손으로 옮겼다.
+- 봇 회차를 기다리는 사이 `dev`에 그룹과 지식베이스를 UUID로 받는 변경(group-kb 02, #211)이 병합되어 한 번 더 병합했다. `pull_sources.py`와 `ports.py`가 이 PR과 같은 파일이었지만 글자 충돌은 없었다. `uv run pyright`, `ruff check`, `lint-imports`가 초록이고 진단 점검과 원천 연결 확인을 지나는 시험 358건(`tests/domain`, `tests/app`의 진단 시험, `test_source_snapshot_reader.py`, `test_admin_diag_bundles.py`, `test_admin_pull_sources.py`, `test_diag_create_command.py`)이 통과했다.
 
 ## 회고
 
