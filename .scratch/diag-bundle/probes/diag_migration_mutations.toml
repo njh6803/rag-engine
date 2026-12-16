@@ -75,14 +75,14 @@ new = '''    if database.status is CheckStatus.PROBLEM:
 name = "데이터베이스 연결이 정상이 아니어도 모양 번호를 읽는다"
 tests = ["tests/app/test_create_diag_bundle.py"]
 expect = "red"
-expect_output = ["읽은 횟수: 1"]
+expect_output = ["At index 1 diff: <ResultCode.OK: 'ok'> != <ResultCode.BLOCKED_BY_DATABASE: 'blocked_by_database'>"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
 old = '''    if connection.status is not CheckStatus.OK:
-        return _blocked_by_database(CheckName.MIGRATION)'''
+        return _blocked(CheckName.MIGRATION, ResultCode.BLOCKED_BY_DATABASE)'''
 new = '''    if connection.status is CheckStatus.UNUSED:
-        return _blocked_by_database(CheckName.MIGRATION)'''
+        return _blocked(CheckName.MIGRATION, ResultCode.BLOCKED_BY_DATABASE)'''
 
 [[mutation]]
 name = "읽기가 한도를 넘겨도 시간이 찼다고 적지 않는다"
@@ -194,7 +194,7 @@ new = ''''''
 name = "명령이 마이그레이션 사슬을 엉뚱한 목록으로 넘긴다"
 tests = ["tests/test_diag_create_command.py"]
 expect = "red"
-expect_output = ["이 릴리스가 모르는 마이그레이션(0007)이 적용돼"]
+expect_output = ["더 새 릴리스가 쓰던 데이터베이스에 옛 릴리스를 띄웠을 수 있습니다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/diag_create_command.py"
