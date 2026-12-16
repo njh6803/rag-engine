@@ -9,9 +9,17 @@ import {
   bundleRow,
   bundleVia,
   CHECK_ORDER,
+  COMMAND_FILE_NAME_SLOT,
+  COMMAND_STEPS,
+  CREATING_NOTE,
+  DIAGNOSTIC_COMMANDS,
+  IN_PROGRESS_NOTICE,
   latestResult,
+  LOG_WARNING,
   retentionNote,
   splitBackticks,
+  TIMEOUT_NOTICE,
+  WRITE_FAILED_NOTICE,
 } from "./diagnostics";
 
 function check(
@@ -276,6 +284,67 @@ describe("원인 문장의 백틱", () => {
 
   test("빈 글은 빈 목록이다", () => {
     expect(splitBackticks("")).toEqual([]);
+  });
+});
+
+describe("명령으로 생성하는 법", () => {
+  test("명령 글자는 이 상수에 적힌 대로다", () => {
+    expect(DIAGNOSTIC_COMMANDS).toEqual({
+      create: "docker compose run --rm --no-deps server rag-engine diag create",
+      list: "docker compose run --rm --no-deps server rag-engine diag list",
+      eject: "docker compose cp server:/diag/<파일 이름> ./",
+      status: "docker compose ps -a",
+      logs: "docker compose logs --tail 200",
+    });
+  });
+
+  test("꺼내는 명령의 파일 이름 자리는 둘째 단계에서 본 이름을 넣으라는 표시다", () => {
+    expect(DIAGNOSTIC_COMMANDS.eject).toContain(COMMAND_FILE_NAME_SLOT);
+    expect(COMMAND_FILE_NAME_SLOT).toBe("<파일 이름>");
+  });
+
+  test("단계는 넷이고 단계마다 글과 명령이 있다", () => {
+    expect(COMMAND_STEPS.map((step) => step.commands)).toEqual([
+      [DIAGNOSTIC_COMMANDS.create],
+      [DIAGNOSTIC_COMMANDS.list],
+      [DIAGNOSTIC_COMMANDS.eject],
+      [DIAGNOSTIC_COMMANDS.status, DIAGNOSTIC_COMMANDS.logs],
+    ]);
+    expect(COMMAND_STEPS.map((step) => step.text)).toEqual([
+      "진단 묶음을 생성합니다. 데이터베이스가 꺼져 있어도 됩니다.",
+      "생성한 묶음의 이름을 봅니다.",
+      "묶음을 서버 밖으로 꺼냅니다. <파일 이름> 자리에 앞에서 본 이름을 넣습니다.",
+      "컨테이너의 상태와 로그도 함께 보냅니다. 진단 묶음에는 로그가 담기지 않습니다.",
+    ]);
+  });
+
+  test("로그를 보내기 전에 훑어보라는 주의 한 줄이 있다", () => {
+    expect(LOG_WARNING).toBe(
+      "로그에는 문서의 파일 경로와 접속 주소가 실릴 수 있습니다. 보내기 전에 훑어보세요.",
+    );
+  });
+});
+
+describe("생성의 글", () => {
+  test("생성하는 중에는 30초까지 걸릴 수 있다고 알린다", () => {
+    expect(CREATING_NOTE).toBe("점검하는 중입니다. 30초까지 걸릴 수 있습니다.");
+  });
+
+  test("시간 초과의 제목과 본문은 명세의 글이다", () => {
+    expect(TIMEOUT_NOTICE).toEqual({
+      title: "30초 안에 답을 받지 못했습니다",
+      body: "서버가 아직 점검하는 중일 수 있습니다. 잠시 뒤 '새로 고침'을 눌러 목록에 새 묶음이 생겼는지 보세요. 생기지 않았다면 서버에서 명령으로 생성하세요.",
+      link: "명령으로 생성하는 법",
+    });
+  });
+
+  test("이미 생성하는 중과 파일을 쓰지 못함의 글은 명세의 글이다", () => {
+    expect(IN_PROGRESS_NOTICE.body).toBe(
+      "이미 진단 묶음을 생성하는 중입니다. 잠시 뒤 '새로 고침'을 누르세요.",
+    );
+    expect(WRITE_FAILED_NOTICE.body).toBe(
+      "진단 묶음 파일을 쓰지 못했습니다. 서버의 디스크에 남은 자리가 있는지 보세요.",
+    );
   });
 });
 

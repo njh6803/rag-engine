@@ -1,15 +1,18 @@
-// 시스템 화면(`/system`, diag-bundle 명세 "화면", 티켓 13). 시스템 관리자만 열고, 이 화면은 스스로 다시 읽지 않으며, 삭제는 응답 뒤에
-// 목록을 다시 읽는다. 묶음을 만드는 단추와 명령 절은 티켓 14의 몫이라 여기서 보지 않는다. 화면을 jsdom 에 그리고 HTTP 만 MSW 가 받는다.
+// 시스템 화면(`/system`, diag-bundle 명세 "화면", 티켓 13, 14). 시스템 관리자만 열고, 이 화면은 스스로 다시 읽지 않는다. 묶음을 만들거나
+// 삭제하면 응답 뒤에 목록을 다시 읽는다. 머리의 "진단 묶음 생성"과 그 실패 알림 셋, 아래의 "명령으로 생성" 절도 여기서 본다. 화면을
+// jsdom 에 그리고 HTTP 만 MSW 가 받는다. 30초를 실제로 기다리지 않고, 가짜 서버가 문제 응답 모양이 아닌 500 을 내게 해서 시간 초과를 본다.
 
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
+import { DIAGNOSTIC_COMMANDS } from "../../format/diagnostics";
 import {
   aBundle,
   aBundleList,
   aCheck,
   aCommandBundle,
+  aCreated,
   aLatest,
   allOkChecks,
   aRelease,
@@ -17,14 +20,18 @@ import {
   problemChecks,
 } from "../../testing/diagnostics";
 import {
+  creatingDiagnosticBundle,
   type DiagnosticServer,
+  failingWith,
   refusingBundleGone,
+  relayTimedOut,
   type Served,
   serveDiagnostics,
   withoutDiagnosticFolder,
 } from "../../testing/diagnosticServer";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
+import { scrollIntoView } from "../../testing/scroll";
 import { signedIn } from "../../testing/session";
 import { SystemPage } from "./SystemPage";
 
@@ -444,5 +451,330 @@ describe("삭제", () => {
 
     expect(await within(dialog).findByText("진단 묶음을 삭제하지 못했습니다")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "진단 묶음을 삭제합니다" })).toBeTruthy();
+  });
+});
+
+describe("진단 묶음 생성", () => {
+  const CREATE = "진단 묶음 생성";
+  const CREATING = "점검하는 중입니다. 30초까지 걸릴 수 있습니다.";
+  const TIMEOUT_TITLE = "30초 안에 답을 받지 못했습니다";
+  const IN_PROGRESS = "이미 진단 묶음을 생성하는 중입니다. 잠시 뒤 '새로 고침'을 누르세요.";
+  const WRITE_FAILED =
+    "진단 묶음 파일을 쓰지 못했습니다. 서버의 디스크에 남은 자리가 있는지 보세요.";
+
+  /** 시스템 화면을 열고 목록이 서기를 기다린 뒤 생성 단추를 돌려준다. */
+  async function openReady(): Promise<HTMLElement> {
+    await open();
+    await table();
+    return screen.getByRole("button", { name: CREATE });
+  }
+
+  test("누르면 새 묶음이 목록 맨 위에 오고 점검 결과 상자가 그 묶음의 결과로 바뀐다", async () => {
+    const server = serving({ created: aCreated({ checks: problemChecks() }) });
+    const user = userEvent.setup();
+    const button = await openReady();
+    expect(screen.queryByText("문제 2")).toBeNull();
+
+    await user.click(button);
+
+    await waitFor(() => {
+      expect(screen.getByText("3개")).toBeTruthy();
+    });
+    expect(server.writes).toEqual(["POST /diagnostic-bundles"]);
+    const list = await table();
+    const rows = within(list).getAllByRole("row");
+    const created = rowWith(list, "12-13 12:00");
+    expect(rows.indexOf(created)).toBe(1);
+    expect(created.textContent).toContain("화면");
+    expect(created.textContent).toContain("rag-engine-diag-20261213-0300.json");
+    expect(screen.getByText("문제 2")).toBeTruthy();
+    expect(screen.getByText("가장 최근 묶음의 점검 결과").parentElement?.textContent).toContain(
+      "12-13 12:00 생성",
+    );
+  });
+
+  test("도는 동안 단추가 꺼지고 점검하는 중이라는 글이 서며, 끝나면 단추가 다시 켜지고 글이 사라진다", async () => {
+    serving();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    creatingDiagnosticBundle(() => HttpResponse.json(aCreated(), { status: 201 }), gate);
+    const user = userEvent.setup();
+    const button = await openReady();
+    expect(screen.queryByText(CREATING)).toBeNull();
+
+    await user.click(button);
+
+    expect(await screen.findByText(CREATING)).toBeTruthy();
+    expect(screen.getByRole("button", { name: CREATE }).hasAttribute("disabled")).toBe(true);
+
+    release();
+
+    await waitFor(() => {
+      expect(screen.queryByText(CREATING)).toBeNull();
+    });
+    expect(screen.getByRole("button", { name: CREATE }).hasAttribute("disabled")).toBe(false);
+  });
+
+  test("본문이 글자뿐인 500 이면 시간 초과 알림이 서고 목록을 다시 읽지 않는다", async () => {
+    const server = serving();
+    creatingDiagnosticBundle(relayTimedOut());
+    const user = userEvent.setup();
+    const button = await openReady();
+    const before = server.reads().list;
+
+    await user.click(button);
+
+    expect(await screen.findByText(TIMEOUT_TITLE)).toBeTruthy();
+    expect(screen.getByText(/서버가 아직 점검하는 중일 수 있습니다\./).textContent).toContain(
+      "서버가 아직 점검하는 중일 수 있습니다. 잠시 뒤 '새로 고침'을 눌러 목록에 새 묶음이 생겼는지 보세요. 생기지 않았다면 서버에서 명령으로 생성하세요.",
+    );
+    expect(screen.getByRole("link", { name: "명령으로 생성하는 법" })).toBeTruthy();
+    expect(server.reads().list).toBe(before);
+    expect(screen.getByRole("button", { name: CREATE }).hasAttribute("disabled")).toBe(false);
+  });
+
+  test("연결이 끊겨 답을 받지 못해도 시간 초과 알림이 선다", async () => {
+    serving();
+    creatingDiagnosticBundle(() => HttpResponse.error());
+    const user = userEvent.setup();
+    const button = await openReady();
+
+    await user.click(button);
+
+    expect(await screen.findByText(TIMEOUT_TITLE)).toBeTruthy();
+  });
+
+  test("알림의 링크가 접힌 명령 절을 펴고 그 자리로 내려간다", async () => {
+    serving();
+    creatingDiagnosticBundle(relayTimedOut());
+    const user = userEvent.setup();
+    const button = await openReady();
+    await user.click(button);
+    const link = await screen.findByRole("link", { name: "명령으로 생성하는 법" });
+    const details = screen.getByText("명령으로 생성하는 법 보기").closest("details");
+    expect(details?.open).toBe(false);
+    scrollIntoView.mockClear();
+
+    await user.click(link);
+
+    expect(details?.open).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      screen.getByRole("heading", { level: 2, name: "명령으로 생성" }),
+    );
+  });
+
+  test("이미 생성하는 중이면 정보 알림이 서고 파일을 쓰지 못하면 새 알림으로 바뀐다", async () => {
+    serving();
+    creatingDiagnosticBundle(failingWith("diagnostic_bundle_in_progress", 409));
+    const user = userEvent.setup();
+    const button = await openReady();
+
+    await user.click(button);
+
+    expect(await screen.findByText(IN_PROGRESS)).toBeTruthy();
+    expect(screen.queryByText(TIMEOUT_TITLE)).toBeNull();
+
+    creatingDiagnosticBundle(failingWith("diagnostic_bundle_write_failed", 503));
+    await user.click(screen.getByRole("button", { name: CREATE }));
+
+    expect(await screen.findByText(WRITE_FAILED)).toBeTruthy();
+    // 새 실패가 오면 바뀐다. 한 번에 하나만 보인다.
+    expect(screen.queryByText(IN_PROGRESS)).toBeNull();
+  });
+
+  test("알림은 새로 고침이나 다시 생성을 누르면 사라진다", async () => {
+    serving();
+    creatingDiagnosticBundle(relayTimedOut());
+    const user = userEvent.setup();
+    const button = await openReady();
+    await user.click(button);
+    await screen.findByText(TIMEOUT_TITLE);
+
+    await user.click(screen.getByRole("button", { name: "새로 고침" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(TIMEOUT_TITLE)).toBeNull();
+    });
+
+    creatingDiagnosticBundle(relayTimedOut());
+    await user.click(screen.getByRole("button", { name: CREATE }));
+    await screen.findByText(TIMEOUT_TITLE);
+
+    creatingDiagnosticBundle(() => HttpResponse.json(aCreated(), { status: 201 }));
+    await user.click(screen.getByRole("button", { name: CREATE }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(TIMEOUT_TITLE)).toBeNull();
+    });
+  });
+
+  test("묶음 폴더를 쓸 수 없다는 답이 오면 폴더 알림이 서고 단추가 꺼진다", async () => {
+    const server = serving();
+    creatingDiagnosticBundle(failingWith("diagnostic_folder_unavailable", 503));
+    const user = userEvent.setup();
+    const button = await openReady();
+    const before = server.reads().list;
+
+    await user.click(button);
+
+    expect(await screen.findByText("진단 묶음을 둘 폴더가 없습니다")).toBeTruthy();
+    expect(screen.getByRole("button", { name: CREATE }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByText(TIMEOUT_TITLE)).toBeNull();
+    // 폴더가 없다는 답은 이 설치의 상태라서 목록도 같은 답을 받도록 다시 읽는다.
+    await waitFor(() => {
+      expect(server.reads().list).toBe(before + 1);
+    });
+  });
+
+  test("폴더가 없다는 답 뒤에 새로 고침을 눌러도 목록이 되살아나지 않고 단추는 꺼진 채다", async () => {
+    serving();
+    creatingDiagnosticBundle(failingWith("diagnostic_folder_unavailable", 503));
+    const user = userEvent.setup();
+    const button = await openReady();
+    await user.click(button);
+    await screen.findByText("진단 묶음을 둘 폴더가 없습니다");
+    // 서버라면 목록도 같은 답을 한다.
+    withoutDiagnosticFolder();
+    await user.click(screen.getByRole("button", { name: "새로 고침" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("table")).toBeNull();
+    });
+    expect(screen.getByText("진단 묶음을 둘 폴더가 없습니다")).toBeTruthy();
+    expect(screen.getByRole("button", { name: CREATE }).hasAttribute("disabled")).toBe(true);
+  });
+
+  test("읽기 실패 알림과 생성 실패 알림이 함께 나면 둘 다 보인다", async () => {
+    serving();
+    creatingDiagnosticBundle(relayTimedOut());
+    const user = userEvent.setup();
+    const button = await openReady();
+    network.use(
+      http.get(api("/admin/release"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "새로 고침" }));
+    expect(await screen.findByText(/읽지 못했습니다/)).toBeTruthy();
+
+    await user.click(button);
+
+    expect(await screen.findByText(TIMEOUT_TITLE)).toBeTruthy();
+    expect(screen.getByText(/읽지 못했습니다/)).toBeTruthy();
+  });
+
+  test("목록이 묶음 폴더가 없다고 답했으면 처음부터 단추가 꺼져 있다", async () => {
+    serving();
+    withoutDiagnosticFolder();
+    await open();
+    await screen.findByText("진단 묶음을 둘 폴더가 없습니다");
+
+    expect(screen.getByRole("button", { name: CREATE }).hasAttribute("disabled")).toBe(true);
+  });
+
+  test("그 밖의 실패는 다른 화면이 쓰는 실패 알림이다", async () => {
+    serving();
+    creatingDiagnosticBundle(() =>
+      HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+    );
+    const user = userEvent.setup();
+    const button = await openReady();
+
+    await user.click(button);
+
+    expect(await screen.findByText("진단 묶음을 생성하지 못했습니다")).toBeTruthy();
+    expect(screen.queryByText(TIMEOUT_TITLE)).toBeNull();
+    expect(screen.queryByText(IN_PROGRESS)).toBeNull();
+    expect(screen.queryByText(WRITE_FAILED)).toBeNull();
+  });
+});
+
+describe("명령으로 생성", () => {
+  const SUMMARY = "명령으로 생성하는 법 보기";
+
+  function detailsOf(): HTMLDetailsElement {
+    const details = screen.getByText(SUMMARY).closest("details");
+    if (details === null) {
+      throw new Error("명령 절의 details 가 없습니다");
+    }
+    return details;
+  }
+
+  test("릴리스 절 아래에 접힌 채로 서고 머리의 글이 보인다", async () => {
+    serving();
+    await open();
+    await table();
+
+    const heading = screen.getByRole("heading", { level: 2, name: "명령으로 생성" });
+    expect(
+      screen.getByRole("heading", { level: 2, name: "릴리스" }).compareDocumentPosition(heading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "데이터베이스가 꺼져 로그인할 수 없거나 관리자 페이지가 뜨지 않으면, 서버에서 명령으로 진단 묶음을 생성합니다. 명령으로 생성한 묶음도 이 목록에 보입니다.",
+      ),
+    ).toBeTruthy();
+    expect(detailsOf().open).toBe(false);
+  });
+
+  test("펴면 네 단계가 글, 명령, 명령 복사와 함께 선다", async () => {
+    serving();
+    const user = userEvent.setup();
+    await open();
+    await table();
+
+    await user.click(screen.getByText(SUMMARY));
+
+    expect(detailsOf().open).toBe(true);
+    const steps = within(detailsOf()).getAllByRole("listitem");
+    expect(steps).toHaveLength(4);
+    expect(steps[0]?.textContent).toContain(
+      "진단 묶음을 생성합니다. 데이터베이스가 꺼져 있어도 됩니다.",
+    );
+    expect(steps[0]?.textContent).toContain(DIAGNOSTIC_COMMANDS.create);
+    expect(steps[1]?.textContent).toContain("생성한 묶음의 이름을 봅니다.");
+    expect(steps[1]?.textContent).toContain(DIAGNOSTIC_COMMANDS.list);
+    expect(steps[2]?.textContent).toContain(
+      "묶음을 서버 밖으로 꺼냅니다. <파일 이름> 자리에 앞에서 본 이름을 넣습니다.",
+    );
+    expect(steps[2]?.textContent).toContain(DIAGNOSTIC_COMMANDS.eject);
+    expect(steps[3]?.textContent).toContain(
+      "컨테이너의 상태와 로그도 함께 보냅니다. 진단 묶음에는 로그가 담기지 않습니다.",
+    );
+    expect(steps[3]?.textContent).toContain(DIAGNOSTIC_COMMANDS.status);
+    expect(steps[3]?.textContent).toContain(DIAGNOSTIC_COMMANDS.logs);
+    expect(within(detailsOf()).getAllByRole("button", { name: "명령 복사" })).toHaveLength(5);
+    expect(
+      screen.getByText(
+        "로그에는 문서의 파일 경로와 접속 주소가 실릴 수 있습니다. 보내기 전에 훑어보세요.",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("명령 복사를 누르면 명령 글자를 그대로 클립보드에 넣는다", async () => {
+    serving();
+    const user = userEvent.setup();
+    await open();
+    await table();
+    await user.click(screen.getByText(SUMMARY));
+
+    const buttons = within(detailsOf()).getAllByRole("button", { name: "명령 복사" });
+    await user.click(buttons[2] ?? document.body);
+
+    expect(await screen.findByText("복사했습니다")).toBeTruthy();
+    expect(await navigator.clipboard.readText()).toBe(DIAGNOSTIC_COMMANDS.eject);
+  });
+
+  test("묶음 폴더가 없어도 명령 절은 그대로 보인다", async () => {
+    serving();
+    withoutDiagnosticFolder();
+    await open();
+    await screen.findByText("진단 묶음을 둘 폴더가 없습니다");
+
+    expect(screen.getByText(SUMMARY)).toBeTruthy();
   });
 });

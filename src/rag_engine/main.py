@@ -53,7 +53,7 @@ from rag_engine.app.system_admin import (
     SystemAdminConflictReason,
     SystemAdminOutcome,
 )
-from rag_engine.domain.entities import ReindexReason
+from rag_engine.domain.entities import ReindexReason, reindex_reasons_text
 from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.operators import (
     PASSWORD_MAX_LENGTH,
@@ -367,7 +367,7 @@ def reindex_notice_line(name: str, reasons: Sequence[ReindexReason]) -> str:
     필요하면 운영자가 어디서 누르는지를 알린다(명세 "업그레이드와 재색인 알림")."""
     if not reasons:
         return f"색인을 그대로 씁니다: {name}"
-    codes = ", ".join(reasons)
+    codes = reindex_reasons_text(reasons)
     return f"재색인 필요: {name} ({codes}). 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요."
 
 

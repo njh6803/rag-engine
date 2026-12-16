@@ -2,7 +2,8 @@
 // `RequestFailure` 를 던진다(응답을 받지 못한 것도 포함). 이 함수들은 SWR 의 읽기 함수나 이벤트 처리기에서만 부른다(클라이언트가
 // `location` 을 읽으므로 브라우저에서만 선다). 이 파일은 계약 파일을 고치지 않고 12번 티켓이 만든 생성 클라이언트를 쓴다.
 //
-// 묶음을 만드는 요청(`POST /diagnostic-bundles`)은 이 티켓이 부르지 않는다. 14번 티켓이 더한다.
+// 묶음을 만드는 요청(`POST /diagnostic-bundles`, 티켓 14)은 서버가 그 자리에서 점검을 끝내고 답한다. 서버는 20초에 점검을
+// 끊지만 관리자 페이지의 중계는 30초 남짓에 본문이 글자뿐인 500 을 내므로, 그런 실패는 `createFailureKind` 가 시간 초과로 본다.
 
 import type { components } from "@rag-engine/api-client";
 import { failureOf, RequestFailure, unreachable } from "../failure";
@@ -10,6 +11,7 @@ import { adminClient } from "../session";
 
 export type DiagnosticBundleList = components["schemas"]["DiagnosticBundleListResponse"];
 export type DiagnosticBundle = components["schemas"]["DiagnosticBundleResponse"];
+export type CreatedDiagnosticBundle = components["schemas"]["DiagnosticBundleCreatedResponse"];
 export type LatestDiagnosticBundle = components["schemas"]["LatestDiagnosticBundleResponse"];
 export type DiagnosticCheck = components["schemas"]["DiagnosticCheckResponse"];
 export type ReleaseInfo = components["schemas"]["ReleaseInfoResponse"];
@@ -23,6 +25,34 @@ export function isFolderUnavailable(cause: unknown): boolean {
     cause.problem !== null &&
     cause.problem.code === "diagnostic_folder_unavailable"
   );
+}
+
+/** 묶음을 만들다 실패한 갈래. 화면이 보일 글을 이것으로 고른다. */
+export type CreateFailureKind =
+  "timeout" | "in_progress" | "write_failed" | "folder_unavailable" | "other";
+
+/**
+ * 묶음을 만드는 요청의 실패를 가른다. 문제 응답 모양의 실패는 오류 코드로 가른다. 문제 응답 모양이 아닌 실패는 응답을 받지 못한
+ * 것(연결이 끊김)과 본문이 글자뿐인 5xx(중계의 한도를 넘긴 500, 프록시의 504)이고, 모두 서버가 아직 점검하는 중일 수 있어
+ * 시간 초과로 본다. 문제 응답 모양이 아닌 4xx 는 시간 초과와 닮지 않아 다른 실패다.
+ */
+export function createFailureKind(cause: unknown): CreateFailureKind {
+  if (!(cause instanceof RequestFailure)) {
+    return "other";
+  }
+  if (cause.problem === null) {
+    return cause.status === null || cause.status >= 500 ? "timeout" : "other";
+  }
+  switch (cause.problem.code) {
+    case "diagnostic_bundle_in_progress":
+      return "in_progress";
+    case "diagnostic_bundle_write_failed":
+      return "write_failed";
+    case "diagnostic_folder_unavailable":
+      return "folder_unavailable";
+    default:
+      return "other";
+  }
 }
 
 /** 묶음의 내려받기 경로. 화면 안의 링크가 같은 출처로 연다(쿠키 요청). 이름의 꼴은 서버가 거른다. */
@@ -50,6 +80,23 @@ export async function readDiagnosticBundles(): Promise<DiagnosticBundleList> {
 export async function readReleaseInfo(): Promise<ReleaseInfo> {
   const { data, error, response } = await adminClient()
     .GET("/api/v1/admin/release")
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
+/**
+ * 진단 묶음을 만든다(`POST /api/v1/admin/diagnostic-bundles`). 본문은 없다. 201 이면 새 묶음의 이름과 점검 결과를 돌려준다. 이미
+ * 만드는 중이면 409 `diagnostic_bundle_in_progress`, 묶음 폴더를 쓸 수 없으면 503 `diagnostic_folder_unavailable`, 파일을 쓰지
+ * 못하면 503 `diagnostic_bundle_write_failed` 를 던진다.
+ */
+export async function createDiagnosticBundle(): Promise<CreatedDiagnosticBundle> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/diagnostic-bundles")
     .catch((cause: unknown) => {
       throw unreachable(cause);
     });

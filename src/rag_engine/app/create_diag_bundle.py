@@ -9,12 +9,13 @@
 
 1. 낡은 `.partial`을 먼저 치운다. 치우지 못해도 묶음은 쓴다(쓰지 못해도 치운 것은 그대로다).
 2. 점검과 사실 칸 읽기를 함께 돌린다. 데이터베이스 연결이 먼저이고 마이그레이션이 이어서 돌며,
-   사실 칸 읽기 셋(검색 지연, 로그인 기록, 작업 대기열)은 그 둘의 결과를 기다려 읽어도 되는지 본
-   뒤에 읽는다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을 `timed_out`으로 적는다.
-   한도가 지난 호출은 취소하고 기다리지 않으며, 취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난
-   결과는 쓰지 않는다. 점검하다 예상하지 못한 오류가 나면 그 점검은 `internal_error`다.
-   데이터베이스를 읽는 일은 읽기 하나마다 한도가 따로 있고(`app/diag_database_read.py`), 넘기면 그
-   점검이나 사실 칸만 `timed_out`이다.
+   지식베이스 보고를 읽는 일(색인 점검과 사실 칸 `knowledge_bases`가 나눠 쓴다)과 사실 칸 읽기
+   셋(검색 지연, 로그인 기록, 작업 대기열)은 그 둘의 결과를 기다려 읽어도 되는지 본 뒤에 읽는다.
+   생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을 `timed_out`으로 적는다. 한도가 지난
+   호출은 취소하고 기다리지 않으며, 취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난 결과는 쓰지
+   않는다. 점검하다 예상하지 못한 오류가 나면 그 점검은 `internal_error`다. 데이터베이스를 읽는
+   일은 읽기 하나마다 한도가 따로 있고(`app/diag_database_read.py`), 넘기면 그 점검이나 사실
+   칸만 `timed_out`이다.
 3. 점검 결과를 모두 모은 뒤 묶음 하나를 쓴다. 묶음은 늘 쓴다. 점검을 끝내지 못했거나 사실 칸을 읽지
    못해도 그 자리에 까닭을 적는다. 쓰는 일은 스레드에서 돌아 밖에서 취소할 수 없다. 쓰는 중에
    끊기면 끊겼다고 알려, 폴더 어댑터가 최종 이름을 걸기 전이면 임시 파일을 지우고 그만두게 한다.
@@ -22,7 +23,10 @@
 
 마이그레이션이 정상이 아니면 제품의 표를 읽지 않는다. 그 판정은 `domain/diag_checks.py`의
 `table_read_block`이 낸다. 사실 칸 셋은 `_guarded_fact`가 연결과 마이그레이션의 태스크를 받아 그
-결과로 부른다. 뒤에 더할 점검이 같은 방식으로 부른다.
+결과로 부른다. 지식베이스 보고를 읽는 `_read_knowledge_bases`도 같은 판정으로 읽을지 가르고, 읽은
+결과(`KnowledgeBaseRead`)를 색인 점검(`_check_index`)과 사실 칸 `knowledge_bases`가 나눠 쓴다.
+보고를 한 번만 읽으므로 점검과 사실 칸이 서로 다른 답을 내지 않는다. 읽지 못한 사실 칸에는 값
+대신 까닭(`{"unavailable": ...}`)을 적는다. 뒤에 더할 점검이 같은 방식으로 부른다.
 
 예외의 글은 묶음, 돌려주는 값, 로그 어디에도 싣지 않는다. 남기는 것은 점검의 이름과 예외의 클래스
 이름뿐이다(원칙 V). 점검을 끝내지 못한 일의 로그는 부르는 쪽(어댑터 층)이 남긴다. 묶음을 썼으면
@@ -45,6 +49,15 @@ from rag_engine.app.diag_activity_facts import (
     unavailable,
 )
 from rag_engine.app.diag_database_read import DatabaseReadTimedOutError, read_within_limit
+from rag_engine.app.diag_index import (
+    KnowledgeBaseRead,
+    KnowledgeBaseReports,
+    ReadBlocked,
+    ReadTimedOut,
+    ReportsRead,
+    index_check,
+    knowledge_bases_fact_of,
+)
 from rag_engine.domain.diag_activity import (
     LOGIN_EVENTS_DAYS,
     LOGIN_EVENTS_ROW_LIMIT,
@@ -102,13 +115,16 @@ class CreateDiagBundleDeps:
     """묶음을 짓는 데 드는 포트와 설정에서 읽은 값. `database_url`은 닿아 볼 데이터베이스 주소이고
     묶음에는 호스트와 포트만 실린다. `schema`는 데이터베이스의 모양 번호를 읽는 포트이고
     `migration_chain`은 이 릴리스의 마이그레이션 번호를 오래된 것부터 끝까지 담은 목록이다.
-    `activity`는 검색 지연, 로그인 기록, 작업 대기열을 읽는 포트다. `release`는 `--version`이 찍는
-    줄이다. `clock`은 지금 시각을 내는 함수다."""
+    `activity`는 검색 지연, 로그인 기록, 작업 대기열을 읽는 포트다. `knowledge_base_reports`는
+    지식베이스 보고를 읽는 일이다. 대시보드와 지식베이스 화면이 쓰는 유스케이스
+    (`list_knowledge_base_reports`)를 그대로 묶어 넘겨 화면과 묶음이 다른 답을 내지 않게 한다.
+    `release`는 `--version`이 찍는 줄이다. `clock`은 지금 시각을 내는 함수다."""
 
     reach: ServiceReach
     folder: DiagBundleFolder
     schema: SchemaRevisionReader
     activity: DiagActivityReader
+    knowledge_base_reports: KnowledgeBaseReports
     migration_chain: Sequence[str]
     database_url: str
     release: Sequence[str]
@@ -264,21 +280,35 @@ async def _run_checks(
 ) -> tuple[tuple[CheckResult, ...], dict[str, JsonValue], tuple[CheckFailure, ...]]:
     """점검과 데이터베이스를 읽는 사실 칸을 함께 돌려 결과를 모은다. 점검은 점검의 차례대로, 사실
     칸은 이름과 값의 짝으로 모은다. 데이터베이스 연결이 먼저이고 마이그레이션은 그 결과를 받아
-    이어서 돌며, 사실 칸은 둘의 결과를 받아 읽어도 되는지 본 뒤 함께 읽는다. 생성 전체의 한도가
-    지나면 끝내지 못한 점검과 사실 칸을 `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다."""
+    이어서 돌며, 사실 칸은 둘의 결과를 받아 읽어도 되는지 본 뒤 함께 읽는다. 색인 점검과 사실 칸
+    `knowledge_bases`는 지식베이스 보고를 한 번 읽고 나눠 쓴다. 생성 전체의 한도가 지나면 끝내지
+    못한 점검과 사실 칸을 `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다."""
     database = asyncio.create_task(
         _guarded(CheckName.DATABASE, lambda: _check_database(deps, check_limit))
     )
     migration = asyncio.create_task(
         _guarded(CheckName.MIGRATION, lambda: _check_migration(deps, database, read_limit))
     )
-    named = [(CheckName.DATABASE, database), (CheckName.MIGRATION, migration)]
+    knowledge_bases = asyncio.create_task(
+        _read_knowledge_bases(deps, database, migration, read_limit)
+    )
+    index = asyncio.create_task(_guarded(CheckName.INDEX, lambda: _check_index(knowledge_bases)))
+    named = [
+        (CheckName.DATABASE, database),
+        (CheckName.MIGRATION, migration),
+        (CheckName.INDEX, index),
+    ]
     facts = {
         name: asyncio.create_task(_guarded_fact(name, read, database, migration, read_limit))
         for name, read in _activity_readers(deps, created_at).items()
     }
-    tasks: list[asyncio.Task[CheckOutcome] | asyncio.Task[FactOutcome]] = [
-        *(task for _, task in named),
+    tasks: list[
+        asyncio.Task[CheckOutcome] | asyncio.Task[FactOutcome] | asyncio.Task[KnowledgeBaseRead]
+    ] = [
+        database,
+        migration,
+        knowledge_bases,
+        index,
         *facts.values(),
     ]
     try:
@@ -302,7 +332,9 @@ async def _run_checks(
     failures = tuple(
         failure for _, failure in [*finished, *read_facts.values()] if failure is not None
     )
-    return results, {name: value for name, (value, _) in read_facts.items()}, failures
+    document_facts: dict[str, JsonValue] = {name: value for name, (value, _) in read_facts.items()}
+    document_facts["knowledge_bases"] = _knowledge_bases_fact(knowledge_bases)
+    return results, document_facts, failures
 
 
 def _activity_readers(
@@ -353,6 +385,22 @@ async def _guarded_fact(
         return unavailable(ResultCode.INTERNAL_ERROR), CheckFailure(name, type(error).__name__)
 
 
+def _knowledge_bases_fact(task: asyncio.Task[KnowledgeBaseRead]) -> JsonValue:
+    """보고를 읽는 태스크의 결과가 사실 칸 `knowledge_bases`에 적는 값. 끝내지 못했으면 생성 전체의
+    한도가 찬 것이고, 오류로 끝났으면 `internal_error`다. 읽기 자체가 실패한 오류는 점검 쪽이 같은
+    읽기를 기다리다 예외의 클래스 이름으로 이미 기록하므로 여기서는 읽지 않고 까닭만 적는다. 읽은
+    값을 칸으로 옮기다 예상하지 못한 오류가 나도 묶음은 써야 하므로 그 칸만 `internal_error`로
+    적는다. 이 갈래의 오류는 칸에만 남고 점검의 실패 기록과 로그에는 오르지 않는다."""
+    if not task.done() or task.cancelled():
+        return unavailable(ResultCode.TIMED_OUT)
+    if task.exception() is not None:
+        return unavailable(ResultCode.INTERNAL_ERROR)
+    try:
+        return knowledge_bases_fact_of(task.result())
+    except Exception:
+        return unavailable(ResultCode.INTERNAL_ERROR)
+
+
 async def _guarded(name: CheckName, runner: CheckRunner) -> tuple[CheckResult, CheckFailure | None]:
     """점검 하나를 돌려 결과와 실패를 낸다. 예상하지 못한 오류는 `internal_error`로 바꾸고 실패에
     점검의 이름과 예외의 클래스 이름만 싣는다. 예외의 글은 읽지 않는다."""
@@ -379,10 +427,9 @@ def _timed_out(name: CheckName, via: DiagBundleVia) -> CheckResult:
     )
 
 
-def _blocked_by_database(name: CheckName) -> CheckResult:
-    """데이터베이스 연결이 정상이 아니라 읽지 않은 점검의 결과. 닿아 본 사실이 없어 `details`는 빈
-    객체다."""
-    code = ResultCode.BLOCKED_BY_DATABASE
+def _blocked(name: CheckName, code: ResultCode) -> CheckResult:
+    """앞 점검이 막아 제품의 표를 읽지 않은 점검의 결과. `code`는 `blocked_by_database`나
+    `blocked_by_migration`이다. 읽어 본 사실이 없어 `details`는 빈 객체다."""
     return CheckResult(
         name=name, status=status_of(code), code=code, message=cause_sentence(code), details={}
     )
@@ -412,7 +459,7 @@ async def _check_migration(
     않게 하려는 것이다."""
     connection, _ = await asyncio.shield(database)
     if connection.status is not CheckStatus.OK:
-        return _blocked_by_database(CheckName.MIGRATION)
+        return _blocked(CheckName.MIGRATION, ResultCode.BLOCKED_BY_DATABASE)
     try:
         applied = await read_within_limit(deps.schema.read_schema_revision, read_limit)
     except DatabaseReadTimedOutError:
@@ -426,6 +473,41 @@ async def _check_migration(
         message=cause_sentence(code, applied=applied, expected=expected),
         details={"applied": applied, "expected": expected},
     )
+
+
+async def _read_knowledge_bases(
+    deps: CreateDiagBundleDeps,
+    database: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+    migration: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+    read_limit: float,
+) -> KnowledgeBaseRead:
+    """연결과 마이그레이션 점검이 끝나기를 기다린 뒤, 제품의 표를 읽어도 되면 지식베이스 보고를
+    한 번 읽는다. 색인 점검과 사실 칸이 이 결과를 나눠 쓴다. 두 점검 태스크는 `_check_migration`처럼
+    `shield`로 기다린다. 이 읽기만 취소돼도 다른 점검의 결과가 취소되지 않게 하는 방어다. 지금은
+    생성 전체의 한도가 모든 태스크를 함께 취소하므로 있든 없든 결과가 같다. 읽는 일이 한도를
+    넘기면 `ReadTimedOut`이고, 읽다 낸 오류는 그대로 올라온다."""
+    connection, _ = await asyncio.shield(database)
+    migrated, _ = await asyncio.shield(migration)
+    blocked = table_read_block(connection, migrated)
+    if blocked is not None:
+        return ReadBlocked(blocked)
+    try:
+        reports = await read_within_limit(deps.knowledge_base_reports, read_limit)
+    except DatabaseReadTimedOutError:
+        return ReadTimedOut()
+    return ReportsRead(tuple(reports))
+
+
+async def _check_index(read: asyncio.Task[KnowledgeBaseRead]) -> CheckResult:
+    """지식베이스 보고를 읽은 결과로 색인 점검의 결과를 낸다. 읽기를 `shield`로 기다려, 이 점검만
+    취소돼도 같은 읽기를 나눠 쓰는 사실 칸이 취소되지 않게 하는 방어다. 지금은 한도가 모든 태스크를
+    함께 취소하므로 있든 없든 결과가 같다."""
+    outcome = await asyncio.shield(read)
+    if isinstance(outcome, ReportsRead):
+        return index_check(outcome.reports)
+    if isinstance(outcome, ReadBlocked):
+        return _blocked(CheckName.INDEX, outcome.code)
+    return _read_timed_out(CheckName.INDEX)
 
 
 async def _check_database(deps: CreateDiagBundleDeps, check_limit: float) -> CheckResult:
