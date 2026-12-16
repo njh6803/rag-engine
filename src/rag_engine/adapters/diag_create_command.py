@@ -26,6 +26,7 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_log import log_created, log_write_failed
 from rag_engine.adapters.diag_manage_command import EXIT_FAILED, EXIT_OK, note, writable_folder
 from rag_engine.adapters.index_elements import compute_index_elements
@@ -34,6 +35,7 @@ from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivi
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import revision_chain
 from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
+from rag_engine.adapters.postgres.source_snapshot import PostgresSourceSnapshotReader
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
@@ -94,7 +96,7 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         return EXIT_FAILED
     note(START_TEXT)
     # 엔진은 점검이 처음 읽을 때 만든다. 주소를 읽지 못하는 설치에서도 묶음은 써야 한다. 모양 번호,
-    # 활동 사실 칸, 지식베이스 보고를 읽는 일이 같은 엔진을 나눠 쓰므로 읽는 쪽의 `dispose`는
+    # 활동 사실 칸, 원천, 지식베이스 보고를 읽는 일이 같은 엔진을 나눠 쓰므로 읽는 쪽의 `dispose`는
     # 부르지 않고 끝에 이 엔진을 한 번 닫는다.
     engine = _SharedEngine(settings.database_url)
     deps = CreateDiagBundleDeps(
@@ -102,6 +104,8 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         folder=folder,
         schema=PostgresSchemaRevisionReader(engine.get),
         activity=PostgresDiagActivityReader(engine.get),
+        sources=PostgresSourceSnapshotReader(engine.get),
+        connectors=EntryPointConnectorRegistry(),
         knowledge_base_reports=lambda: list_knowledge_base_reports(
             PostgresUnitOfWork(engine.get()), compute_index_elements
         ),

@@ -4,14 +4,17 @@
 표는 이 모듈 한 자리에 둔다. 점검을 짓는 티켓이 자기 점검의 줄을 채운다. 지금은 모든 점검에 드는
 줄(`ok`, 생성 전체의 한도가 찼을 때의 `timed_out`, `internal_error`), 데이터베이스 연결의 줄
 (`database_unreachable`), 마이그레이션의 줄(`migration_not_run`, `migration_behind`,
-`migration_unknown`), 색인의 줄(`no_current_version`, `reindex_needed`, `no_documents`)과 앞
-점검이 막았을 때의 줄(`blocked_by_database`, `blocked_by_migration`)이 있다. 결과 코드는 관리 API의
-오류 코드와 따로 둔 닫힌 목록이다. 같은 뜻의 오류 코드가 이미 있으면 글자만 같게 쓴다.
+`migration_unknown`), 색인의 줄(`no_current_version`, `reindex_needed`, `no_documents`),
+원천 폴더의 줄(`source_unreadable`, `source_path_rejected`, `connector_unavailable`,
+`connector_error`, `source_sync_unreadable`)과 앞 점검이 막았을 때의 줄(`blocked_by_database`,
+`blocked_by_migration`)이 있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌 목록이다. 같은
+뜻의 오류 코드가 이미 있으면 글자만 같게 쓴다.
 
 원인 문장은 서버가 짓고 화면은 받은 문장을 그대로 보인다. 문장에 넣는 값은 호스트와 포트, 갈래의
 말, 한도의 초, 마이그레이션 번호(데이터베이스에 적힌 값 그대로이고 모양은 거르지 않는다),
-재색인 까닭(닫힌 목록의 코드)과 대상이 여럿일 때 점검이 더하는 이름과 주소다. 폴더 경로, 접속 주소의
-다른 부분, 예외의 글은 넣지 않는다(원칙 V).
+재색인 까닭(닫힌 목록의 코드)과 문제가 있는 대상의 이름과 주소(원천의 이름처럼 문장이 대상을
+가리킬 때 들고, 여럿이면 "외 N개"로 줄인다)다. 폴더 경로, 접속 주소의 다른 부분, 예외의 글은
+넣지 않는다(원칙 V).
 """
 
 import re
@@ -46,6 +49,7 @@ class CheckName(StrEnum):
     DATABASE = "database"
     MIGRATION = "migration"
     INDEX = "index"
+    SOURCES = "sources"
 
 
 class CheckStatus(StrEnum):
@@ -70,6 +74,11 @@ class ResultCode(StrEnum):
     MIGRATION_NOT_RUN = "migration_not_run"
     MIGRATION_BEHIND = "migration_behind"
     MIGRATION_UNKNOWN = "migration_unknown"
+    SOURCE_UNREADABLE = "source_unreadable"
+    SOURCE_PATH_REJECTED = "source_path_rejected"
+    CONNECTOR_UNAVAILABLE = "connector_unavailable"
+    CONNECTOR_ERROR = "connector_error"
+    SOURCE_SYNC_UNREADABLE = "source_sync_unreadable"
     NO_CURRENT_VERSION = "no_current_version"
     REINDEX_NEEDED = "reindex_needed"
     NO_DOCUMENTS = "no_documents"
@@ -87,6 +96,11 @@ _CODE_STATUS: Final = {
     ResultCode.MIGRATION_NOT_RUN: CheckStatus.PROBLEM,
     ResultCode.MIGRATION_BEHIND: CheckStatus.PROBLEM,
     ResultCode.MIGRATION_UNKNOWN: CheckStatus.PROBLEM,
+    ResultCode.SOURCE_UNREADABLE: CheckStatus.PROBLEM,
+    ResultCode.SOURCE_PATH_REJECTED: CheckStatus.PROBLEM,
+    ResultCode.CONNECTOR_UNAVAILABLE: CheckStatus.PROBLEM,
+    ResultCode.CONNECTOR_ERROR: CheckStatus.PROBLEM,
+    ResultCode.SOURCE_SYNC_UNREADABLE: CheckStatus.PROBLEM,
     ResultCode.NO_CURRENT_VERSION: CheckStatus.PROBLEM,
     ResultCode.REINDEX_NEEDED: CheckStatus.PROBLEM,
     ResultCode.NO_DOCUMENTS: CheckStatus.PROBLEM,
@@ -111,6 +125,7 @@ CHECK_SCREEN_NAMES: Final = {
     CheckName.DATABASE: "데이터베이스 연결",
     CheckName.MIGRATION: "마이그레이션",
     CheckName.INDEX: "색인",
+    CheckName.SOURCES: "원천 폴더",
 }
 
 # 닿지 못한 갈래를 사람이 읽게 부르는 말(명세 "원인 문장"). `bad_status`는 HTTP 점검만 내므로
@@ -215,6 +230,34 @@ def _migration_sentence(code: ResultCode, applied: str | None, expected: str) ->
     )
 
 
+def _source_sentence(code: ResultCode, sources: Sequence[str]) -> str:
+    """원천 폴더 점검의 문장. 문장에 드는 것은 원천의 이름뿐이고 폴더 경로는 넣지 않는다."""
+    if not sources:
+        raise ValueError(f"{code.value}의 문장은 원천의 이름이 있어야 짓는다")
+    names = name_list(sources)
+    if code is ResultCode.SOURCE_UNREADABLE:
+        return (
+            f"원천 {names}의 폴더를 읽을 수 없습니다. 공유 폴더가 서버와 작업자에 붙었는지 보세요."
+        )
+    if code is ResultCode.SOURCE_PATH_REJECTED:
+        return f"원천 {names}의 폴더가 허용된 자리 밖을 가리킵니다. 원천 화면에서 폴더를 고치세요."
+    if code is ResultCode.CONNECTOR_UNAVAILABLE:
+        return (
+            f"원천 {names}이 쓰는 커넥터를 이 서버에서 쓸 수 없습니다."
+            " 커넥터가 설치돼 있는지 보세요."
+        )
+    if code is ResultCode.CONNECTOR_ERROR:
+        return (
+            f"원천 {names}의 커넥터가 연결 확인에서 오류를 냈습니다."
+            " `docker compose logs --tail 200 server`를 보세요."
+        )
+    return (
+        f"원천 {names}의 폴더는 지금 서버에서 읽히지만, 가장 최근 동기화가 폴더를 읽지 못해"
+        " 실패했습니다. 폴더가 비어 있지 않은지와 작업자 컨테이너에도 붙었는지 보고"
+        " 동기화를 다시 시작하세요."
+    )
+
+
 def _index_sentence(
     code: ResultCode,
     knowledge_bases: Sequence[str],
@@ -252,6 +295,7 @@ def cause_sentence(
     reason: UnreachableReason | None = None,
     applied: str | None = None,
     expected: str = "",
+    sources: Sequence[str] = (),
     knowledge_bases: Sequence[str] = (),
     reindex_reasons: Sequence[ReindexReason] = (),
     other_knowledge_bases: int = 0,
@@ -261,9 +305,10 @@ def cause_sentence(
     `database_read_timed_out_sentence`다). `database_unreachable`은 닿아 본 호스트와 포트와
     갈래(`reason`)가, `migration_behind`와 `migration_unknown`은 적용된 번호(`applied`)가 있어야
     하고 앞의 것은 기대하는 번호(`expected`)도 든다. 색인의 세 코드는 점검의 코드에 해당하는
-    지식베이스의 이름(`knowledge_bases`)이 하나는 있어야 하고, `reindex_needed`는 그 지식베이스들의
-    재색인 까닭(`reindex_reasons`)도 든다. 다른 코드의 지식베이스가 더 있으면 그 수가
-    `other_knowledge_bases`다. 없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
+    지식베이스의 이름(`knowledge_bases`)이 하나는 있어야 하고, `reindex_needed`는 그
+    지식베이스들의 재색인 까닭(`reindex_reasons`)도 든다. 다른 코드의 지식베이스가 더 있으면
+    그 수가 `other_knowledge_bases`다. 원천 폴더의 다섯 코드는 그 코드에 해당하는 원천의
+    이름(`sources`)이 하나는 있어야 한다. 없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
     if code is ResultCode.OK:
         return "정상입니다."
     if code is ResultCode.INTERNAL_ERROR:
@@ -289,6 +334,14 @@ def cause_sentence(
         ResultCode.MIGRATION_UNKNOWN,
     ):
         return _migration_sentence(code, applied, expected)
+    if code in (
+        ResultCode.SOURCE_UNREADABLE,
+        ResultCode.SOURCE_PATH_REJECTED,
+        ResultCode.CONNECTOR_UNAVAILABLE,
+        ResultCode.CONNECTOR_ERROR,
+        ResultCode.SOURCE_SYNC_UNREADABLE,
+    ):
+        return _source_sentence(code, sources)
     if code in (ResultCode.NO_CURRENT_VERSION, ResultCode.REINDEX_NEEDED, ResultCode.NO_DOCUMENTS):
         return _index_sentence(code, knowledge_bases, reindex_reasons, other_knowledge_bases)
     # 결과 코드를 더하고 문장을 빠뜨리면 여기서 타입 검사가 걸린다.

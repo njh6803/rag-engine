@@ -20,8 +20,30 @@ expect_output = ["<built-in function monotonic>"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
-old = '''        await asyncio.wait(tasks, timeout=total_limit)'''
-new = '''        await asyncio.wait(tasks, timeout=total_limit * 100)'''
+old = '''        await asyncio.wait(
+            [
+                database,
+                migration,
+                knowledge_bases,
+                index,
+                sources,
+                sources_fact_task,
+                *activity.values(),
+            ],
+            timeout=limits.total,
+        )'''
+new = '''        await asyncio.wait(
+            [
+                database,
+                migration,
+                knowledge_bases,
+                index,
+                sources,
+                sources_fact_task,
+                *activity.values(),
+            ],
+            timeout=limits.total * 100,
+        )'''
 
 [[mutation]]
 name = "한도가 지난 호출을 취소하지 않는다"
@@ -45,10 +67,32 @@ expect_output = ["TimeoutError"]
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
 old = '''    try:
-        await asyncio.wait(tasks, timeout=total_limit)
+        await asyncio.wait(
+            [
+                database,
+                migration,
+                knowledge_bases,
+                index,
+                sources,
+                sources_fact_task,
+                *activity.values(),
+            ],
+            timeout=limits.total,
+        )
     finally:'''
 new = '''    try:
-        await asyncio.wait(tasks, timeout=total_limit)
+        await asyncio.wait(
+            [
+                database,
+                migration,
+                knowledge_bases,
+                index,
+                sources,
+                sources_fact_task,
+                *activity.values(),
+            ],
+            timeout=limits.total,
+        )
     except ZeroDivisionError:
         raise
     else:'''

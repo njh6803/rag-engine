@@ -139,6 +139,7 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
         "checks",
         "release",
         "knowledge_bases",
+        "sources",
         "search_latency",
         "login_events",
         "job_queue",
@@ -146,9 +147,11 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
     assert document["format"] == 1
     assert document["created_via"] == "command"
     assert document["release"] == lines
+    # 데이터베이스에 닿지 못해 원천을 읽지 않았다.
+    assert document["sources"] == {"unavailable": "blocked_by_database"}
     checks = document["checks"]
     assert isinstance(checks, list)
-    assert len(checks) == 3
+    assert len(checks) == 4
     check = checks[0]
     assert isinstance(check, dict)
     assert check["name"] == "database"
@@ -163,6 +166,20 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
         "blocked_by_database",
     )
     assert blocked["details"] == {}
+    index = checks[2]
+    assert isinstance(index, dict)
+    assert (index["name"], index["status"], index["code"]) == (
+        "index",
+        "unchecked",
+        "blocked_by_database",
+    )
+    sources = checks[3]
+    assert isinstance(sources, dict)
+    assert (sources["name"], sources["status"], sources["code"]) == (
+        "sources",
+        "unchecked",
+        "blocked_by_database",
+    )
 
 
 def test_데이터베이스에_닿지_못하면_마이그레이션은_막힌_것으로_찍는다(
@@ -597,6 +614,7 @@ def test_로그에_묶음의_이름과_만든_길과_크기와_점검마다의_�
         ("database", "problem", "database_unreachable"),
         ("migration", "unchecked", "blocked_by_database"),
         ("index", "unchecked", "blocked_by_database"),
+        ("sources", "unchecked", "blocked_by_database"),
     ]
 
 

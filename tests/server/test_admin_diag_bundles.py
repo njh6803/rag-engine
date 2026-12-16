@@ -162,12 +162,14 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
     body = response.json()
     assert list(body) == ["name", "created_at", "created_via", "size_bytes", "checks"]
     assert body["created_via"] == "screen"
-    # 점검은 데이터베이스, 마이그레이션, 색인 셋이다(티켓 06, 07). 서버가 가진 엔진으로 시험 DB의
-    # 모양 번호와 지식베이스 보고를 읽는다. 기본 지식베이스에 문서가 없어 색인 점검이 문제다.
+    # 점검은 데이터베이스, 마이그레이션, 색인, 원천 폴더 넷이다(티켓 06, 07, 09). 서버가 가진
+    # 엔진으로 시험 DB의 모양 번호, 지식베이스 보고, 원천을 읽는다. 기본 지식베이스에 문서가
+    # 없어 색인 점검이 문제다.
     assert [(check["name"], check["status"], check["code"]) for check in body["checks"]] == [
         ("database", "ok", "ok"),
         ("migration", "ok", "ok"),
         ("index", "problem", "no_documents"),
+        ("sources", "ok", "ok"),
     ]
     assert all(set(check) == {"name", "status", "code", "message"} for check in body["checks"])
     assert all(check["message"] != "" for check in body["checks"])

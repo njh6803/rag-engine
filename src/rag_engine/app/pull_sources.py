@@ -57,6 +57,7 @@ from rag_engine.domain.errors import (
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import (
     Catalog,
+    ConnectionChecker,
     ConnectorRegistry,
     ScheduleCalculator,
     Transaction,
@@ -287,7 +288,7 @@ class PullSources:
                 request_id=request_id,
                 now=now,
             )
-        code = await self._check_code(connector, config, name)
+        code = await connection_check_code(self._registry, connector, config, name)
         return PullRestoration(requested.job_id, ConnectionCheck(ok=code is None, code=code))
 
     async def _survey_own_folder(
@@ -335,26 +336,8 @@ class PullSources:
             source = await require_pull_source(transaction, name)
         if source.connector is None or source.config is None:
             raise RuntimeError("가져오는 원천에 커넥터나 설정이 없다")
-        code = await self._check_code(source.connector, source.config, name)
+        code = await connection_check_code(self._registry, source.connector, source.config, name)
         return ConnectionCheck(ok=code is None, code=code)
-
-    async def _check_code(
-        self, connector: str, config: Mapping[str, JsonValue], source: str
-    ) -> ConnectionCheckCode | None:
-        failure = ConnectionCheckCode.CONNECTOR_ERROR
-        try:
-            await self._registry.check_connection(connector, config, source)
-        except ConnectorUnavailableError:
-            failure = ConnectionCheckCode.CONNECTOR_UNAVAILABLE
-        except ConnectorError as error:
-            failure = _check_failure(error.reason)
-        except (ConnectorCallTimedOutError, ConnectorCallBlockedError):
-            failure = ConnectionCheckCode.SOURCE_UNREADABLE
-        except ConnectorBrokenError:
-            failure = ConnectionCheckCode.CONNECTOR_ERROR
-        else:
-            return None
-        return failure
 
     def _validate(self, connector: str, config: Mapping[str, JsonValue]) -> None:
         """커넥터를 만들어 본다. 설치되지 않았거나 인터페이스가 맞지 않으면 `connector`가, 설정이
@@ -442,6 +425,28 @@ def _stored_config(
     if location is None:
         return config
     return {**config, "folder": location.folder}
+
+
+async def connection_check_code(
+    checker: ConnectionChecker, connector: str, config: Mapping[str, JsonValue], source: str
+) -> ConnectionCheckCode | None:
+    """원천 하나의 연결 확인을 돌려 읽을 수 없는 까닭의 코드를 낸다. 읽을 수 있으면 `None`이다.
+    관리 API의 연결 확인과 진단 묶음의 원천 폴더 점검이 같은 일을 하도록 한 자리에 둔다. 커넥터의
+    예외 글은 읽지 않는다."""
+    failure = ConnectionCheckCode.CONNECTOR_ERROR
+    try:
+        await checker.check_connection(connector, config, source)
+    except ConnectorUnavailableError:
+        failure = ConnectionCheckCode.CONNECTOR_UNAVAILABLE
+    except ConnectorError as error:
+        failure = _check_failure(error.reason)
+    except (ConnectorCallTimedOutError, ConnectorCallBlockedError):
+        failure = ConnectionCheckCode.SOURCE_UNREADABLE
+    except ConnectorBrokenError:
+        failure = ConnectionCheckCode.CONNECTOR_ERROR
+    else:
+        return None
+    return failure
 
 
 def _check_failure(reason: ConnectorFailureReason) -> ConnectionCheckCode:
