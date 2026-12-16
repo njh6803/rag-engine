@@ -1,0 +1,52 @@
+# diag-bundle 12: 진단 묶음의 관리 API 경로 넷 · 2026-12-16
+
+`diag-bundle` 티켓 묶음의 열두째 티켓(`.scratch/diag-bundle/issues/12-diagnostic-bundle-routes.md`)을 `/implement`로 구현한 세션의 기록이다(Sonnet 5.5 / high). 브랜치는 `feature/12-diagnostic-bundle-routes`이고 작업은 같은 이름의 워크트리에서 했다. 일이 일어난 차례대로 절을 덧붙인다.
+
+## 준비
+
+- 주 체크아웃이 아니라 새 세션에서 `EnterWorktree`로 워크트리에 먼저 들어간 뒤 브랜치를 티켓 이름에 맞췄다. 이 세션은 `tidy-checkouts`를 돌지 않았다(첫 세션이 돈다).
+- 05 일지 끝의 "다음"과 05 티켓의 `## Comments`를 읽고 시작했다. 05가 넘긴 일(쓰기가 실패해 `DiagFolderError`가 올라오면 점검별 로그와 `diag_partial_cleanup_failed`가 남지 않는다)을 시작할 때 수용 기준 한 줄로 더했다.
+- 컨텍스트가 한 번 압축되어 중간부터는 요약을 이어받아 일했다.
+
+## 한 일
+
+- 도메인: 오류 코드 넷(`diagnostic_bundle_not_found` 404, `diagnostic_bundle_in_progress` 409, `diagnostic_folder_unavailable` 503, `diagnostic_bundle_write_failed` 503)을 `errors.py`에 더하고 `problems.py`에 HTTP 코드와 제목을 달았다. 새 파일 `domain/diag_bundle_reading.py`는 가장 최근 묶음을 너그럽게 읽는다. 모르는 칸과 이름을 모르는 점검은 넘기고, 읽을 수 없는 파일(JSON이 아님, `format`이 1이 아님, `checks`가 목록이 아님, 아는 점검의 모양이 틀림)은 `None`을 낸다.
+- 유스케이스: 새 파일 `app/manage_diag_bundles.py`에 폴더 확인, 목록(훑은 뒤 열기 전에 사라진 묶음은 빼고 그다음 묶음을 연다), 내려받기, 삭제, 생성 잠금(`CreationGate`)을 두었다. 폴더 오류는 503으로, 없는 묶음은 404로 바꾼다. `create_diag_bundle`은 묶음 쓰기가 실패하면 점검 결과만 실은 `DiagBundleNotWrittenError`(`DiagFolderError`의 하위)를 올린다. 원인 문장과 예외의 글은 싣지 않는다.
+- 어댑터: `diag_bundle_log.py`의 `log_write_failed`가 그 오류에서 점검별 로그와 `diag_partial_cleanup_failed`를 먼저 남기고 `diag_bundle_failed`로 끝낸다. 서버 경로와 `diag create` 명령이 같은 도우미를 쓴다.
+- 서버: 새 파일 `server/admin_diag_bundle_api.py`에 경로 넷(`list_diagnostic_bundles`, `create_diagnostic_bundle`(201), `download_diagnostic_bundle`, `delete_diagnostic_bundle`(204))을 두고 `app.py`가 `manage_system` 권한으로 조립한다. 요청마다 폴더를 먼저 확인하고, 이름은 폴더를 보기 전에 꼴로 거른다. `create_app`에 `service_reach`를 시험이 바꿔 끼우는 자리로 더했다.
+- 계약과 화면: `openapi.json`과 화면 API 코드를 다시 만들었고(계약 시험의 `OPERATION_COUNT` 59에서 63), `contract.test-d.ts`에 경로, 스키마를 더하고 `messages.ts`에 오류 코드 넷의 화면 문구를 더했다.
+
+## 검증
+
+- 시험은 가짜 폴더로 도는 단위 시험과 실제 uvicorn과 테스트 PostgreSQL로 도는 서버 시험이다. 구현을 먼저 짓고 시험을 뒤에 썼다. 그래서 `tools/mutate.py`로 변이를 넣어 빨강을 확인했다(표 `.scratch/diag-bundle/probes/diag_bundle_routes_mutations.toml`, 변이 열한 개).
+- 변이가 잡은 것: 시스템 권한을 관리자 쿠키와 인증 토큰에 여는 것, 권한 표의 줄 하나를 빼는 것, `nosniff` 머리를 빼는 것, 이름 꼴을 거르기 전에 폴더부터 보는 것, 쓰기 실패 때 점검별 로그를 빼는 것, 점검 완료 로그에 원인 문장을 싣는 것, 사라진 묶음을 목록에 남기는 것, 잠금에서 `finally`를 빼는 것, `format`의 참거짓을 1로 받는 것, 깊은 중첩 JSON의 `RecursionError`를 잡지 않는 것이다.
+- 전체 러너(`tools/run_checks.py`)는 7903개가 통과하고 하나가 실패했다. 권한 표 시험(`test_표대로_시스템_관리자의_쿠키는_모든_줄을_연다`)이 진단 묶음 폴더가 설정에 없는 서버에서 목록을 불러 503을 받았다. 서버 시험의 공용 `world`(`tests/server/conftest.py`)가 진단 묶음 폴더를 임시 폴더로 주게 고쳐 통과시켰다.
+
+## 셀프 리뷰
+
+범위는 기준 `4d781dc`, 수정한 파일 17개, 미추적 9개, 커밋 0개다. 표준 축은 sonnet, high로, 명세 축은 세션의 모델로 돌렸다.
+
+### 표준 축의 지적과 판정
+
+- **Major, 깊게 중첩한 JSON이 `RecursionError`를 낸다.** `read_checks`가 `ValueError`만 잡아, 사람이 폴더에 넣은 파일이 가장 최근이면 목록이 500이 된다. 두 축이 모두 냈다. → 고쳤다. `(ValueError, RecursionError)`로 잡고 시험 둘(최상위와 `checks` 안의 깊은 중첩)을 더했다. 변이 하나가 그 시험의 빨강을 잰다.
+- **Minor, `create_app` 독스트링의 "일곱"과 `service_reach` 설명 없음.** → "여덟"로 고치고 설명을 더했다.
+- **Minor, `domain/diag_bundles.py`에 남은 미래형**("12번 티켓은 ... 쓰게 된다", "글로도 쓰게 되므로"). → 현재형으로 고쳤다.
+- **Minor, 화면 문구가 명세와 다르다**(`diagnostic_bundle_in_progress`). 명세 475행은 "이미 진단 묶음을 생성하는 중입니다. 잠시 뒤 '새로 고침'을 누르세요."이고 사용자가 화면 동작 말을 "생성"으로 정했다(기억 `feedback-screen-action-words`). → 화면 문구를 명세 그대로로 고치고 서버의 제목과 잠금의 오류 글(`problems.py`, `CreationGate`)도 "생성하는 중"으로 맞췄다. 변이 표의 표지도 바꿨다.
+- **Minor, 폴더 밖 이름 시험이 상태 코드만 본다.** 404나 422만 받아 이름이 폴더까지 갔는지는 가리지 못했다. → 폴더 어댑터의 `read`와 `delete`를 감시해, 폴더에 닿은 호출이 0임을 단언한다.
+- **Minor, 티켓 항목에 시험이 없다**("읽은 뒤에 지워져도 답은 잘리지 않는다"). → 남겼다. 답은 파일을 바이트로 다 읽은 뒤 `Response(content=바이트)`로 내므로 읽은 뒤의 삭제가 답에 닿을 길이 없다. 그 길을 밟는 시험은 텅 빈 단언이 된다.
+- **기준선 냄새.** 같은 `except DiagFolderError`를 503으로 바꾸는 줄이 네 번 나오는 것은 `_unavailable()`로 모았다. `DiagBundleNotWrittenError.removed_partials`는 지금 시험만 읽지만 `DiagBundleCreated`와 같은 네 칸을 나르는 자리라 남겼다. 계정 심기 코드가 같은 `world`와 `unavailable_world`도 남겼다(고칠 이득이 작다).
+- 원칙 V(예외의 글이 새는 길), 층 경계, 이름 꼴의 거절(끝의 줄바꿈, 없는 날짜, 유니코드 숫자), 오류 코드 수 마흔여섯과 오퍼레이션 수 63의 잔존은 통과했다.
+
+### 명세 축의 지적과 판정
+
+- **(c) 깊은 중첩 JSON의 500.** 표준 축과 같다. 위에서 고쳤다.
+- **(c) 가장 최근 묶음을 읽다 폴더 오류가 나면 `checks`가 `null`이다.** 명세가 `null`로 답하는 경우로 든 넷에 없는 확장이다. → 남기고 `manage_diag_bundles.py` 독스트링에 적었다. 폴더는 요청 앞에서 이미 확인했고, 한 묶음의 읽기 실패로 목록 전체를 막지 않으려는 것이다. 티켓 `## Comments`에도 적는다.
+- **(b) 독스트링이 반쪽이다.** `create_diag_bundle.py`는 점검 로그를 `DiagBundleCreated`가 싣는다고만 적었고, `manage_diag_bundles.py` 머리는 503이 목록의 가장 최근 읽기에는 해당하지 않는다는 말이 없었다. → 둘 다 고쳤다.
+- **(b) 변이 표 머리가 "구현을 먼저 짓고 나서 썼다"고 적었다.** 원칙 I을 어긴 사실이다. → 그대로 둔다. 정직한 기록이고 그래서 변이로 빨강을 확인했다.
+- **(d) 생성 중에 끊겨 `CancelledError`가 나면, 쓰기 스레드가 이름을 건 뒤라면 그대로 끝나고 잠금은 풀린다.** 그 틈에 들어온 둘째 생성과 겹쳐 돌 수 있다. 이름은 덮어쓰지 않고 다음 초로 밀리며 임시 파일은 한 시간 전에는 치우지 않아 데이터는 안전하다. 명세가 "끊겨도 잠금은 풀린다"로 허용한 틈이다. → 남겼다.
+- **(d) 가장 최근이 아닌 묶음이 훑은 뒤 사라지면 `items`에 남는다.** 열지 않는 항목이라 응답에서 관측되지 않는다. 명세의 "훑는 도중에 사라진 파일은 뺀다"는 폴더 어댑터의 훑기가 이미 지킨다. → 남겼다.
+- 경로 넷의 메서드, 경로, 상태 코드, 응답 칸의 이름과 차례, 권한, 응답 머리 넷, 20초 한도, 폴더 없음 문구는 명세와 맞았다.
+
+### 다시 돌린 명령
+
+- `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), 고친 자리의 시험 167개, `pnpm -C web verify`(58 파일, 1691 시험)가 초록이다.

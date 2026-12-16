@@ -28,6 +28,7 @@ from rag_engine.adapters import disk_space
 from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobStore
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
+from rag_engine.adapters.diag_bundle_folder import LocalDiagBundleFolder
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
@@ -40,10 +41,12 @@ from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
+from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
+from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps, settle_timing_writes
@@ -55,6 +58,7 @@ from rag_engine.domain.ports import (
     FreeSpaceReader,
     PasswordHasher,
     SearchTimingStore,
+    ServiceReach,
     TokenStore,
 )
 from rag_engine.server.account_api import build_account_router
@@ -62,6 +66,7 @@ from rag_engine.server.admin_api import build_admin_query_router
 from rag_engine.server.admin_backup_api import build_admin_backup_router
 from rag_engine.server.admin_backup_schedule_api import build_admin_backup_schedule_router
 from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
+from rag_engine.server.admin_diag_bundle_api import build_admin_diag_bundle_router
 from rag_engine.server.admin_document_api import build_admin_document_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
 from rag_engine.server.admin_release_api import build_admin_release_router
@@ -76,6 +81,7 @@ from rag_engine.server.permissions import check_permission
 from rag_engine.server.problem_response import problem_response, validation_response
 from rag_engine.server.problems import ValidationIssue, validation_issue_of
 from rag_engine.server.read_tools import register_read_tools
+from rag_engine.server.release_info import read_release_info, version_lines
 from rag_engine.server.request_context import RequestContextMiddleware, request_id_of
 from rag_engine.server.search_tool import register_search_tool
 from rag_engine.server.signing_key_cache import DEFAULT_RELOAD_TIMEOUT_SECONDS, SigningKeyCache
@@ -172,14 +178,16 @@ def create_app(
     signing_key_reload_timeout: float | None = None,
     search_timing_store: SearchTimingStore | None = None,
     backup_free_space: FreeSpaceReader | None = None,
+    service_reach: ServiceReach | None = None,
 ) -> ASGIApp:
-    """시험이 바꿔 끼우는 자리는 일곱이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
+    """시험이 바꿔 끼우는 자리는 여덟이다. `connector_registry`는 가짜 커넥터와 짧은 한도, `clock`은
     잠금과 유지 시간과 서명 키를 다시 읽는 간격을 움직이는 시계, `hasher`는 견줌에서 멈추거나 부른
     횟수를 세는 가짜 해셔, `signing_key_reader`는 서명 키를 다시 읽는 일을 붙잡거나 실패시키는 가짜,
     `signing_key_reload_timeout`은 그 읽기를 기다리는 한도(초), `search_timing_store`는 쓰지 못하는
-    가짜 저장, `backup_free_space`는 백업 폴더의 남은 자리로 정한 값을 내는 함수다. 주지 않으면
+    가짜 저장, `backup_free_space`는 백업 폴더의 남은 자리로 정한 값을 내는 함수, `service_reach`는
+    진단 묶음의 점검이 데이터베이스에 닿아 보는 일을 붙잡거나 실패시키는 가짜다. 주지 않으면
     entry point로 커넥터를 찾는 레지스트리, 현재 시각(UTC), Argon2id, 저장된 키를 읽는 읽기, 5초,
-    PostgreSQL의 검색 시간 표, 운영체제에 묻는 남은 자리를 쓴다."""
+    PostgreSQL의 검색 시간 표, 운영체제에 묻는 남은 자리, 소켓으로 닿아 보는 어댑터를 쓴다."""
     assembly = assemble_app(
         settings,
         connector_registry=connector_registry,
@@ -189,6 +197,7 @@ def create_app(
         signing_key_reload_timeout=signing_key_reload_timeout,
         search_timing_store=search_timing_store,
         backup_free_space=backup_free_space,
+        service_reach=service_reach,
     )
     return RequestContextMiddleware(
         AuthMiddleware(assembly.app, assembly.token_store, assembly.login), assembly.routes
@@ -205,6 +214,7 @@ def assemble_app(
     signing_key_reload_timeout: float | None = None,
     search_timing_store: SearchTimingStore | None = None,
     backup_free_space: FreeSpaceReader | None = None,
+    service_reach: ServiceReach | None = None,
 ) -> RestAssembly:
     """엔진과 어댑터를 만들고 FastAPI 앱에 REST 경로와 MCP 하위 앱을 붙인다. 미들웨어는 씌우지
     않는다. 엔진은 연결을 늦게 열어서, 데이터베이스가 없어도 계약 파일을 내보낼 수 있다."""
@@ -355,6 +365,19 @@ def assemble_app(
         settings.schedule_timezone,
     )
     admin_release_router = build_admin_release_router()
+    # 진단 묶음 폴더는 요청을 받을 때마다 보므로(기동 때 보지 않는다) 설정이 없어도 라우터는 선다.
+    diag_folder = LocalDiagBundleFolder(settings.diag_dir)
+    admin_diag_bundle_router = build_admin_diag_bundle_router(
+        diag_folder,
+        CreateDiagBundleDeps(
+            reach=service_reach if service_reach is not None else SocketServiceReach(),
+            folder=diag_folder,
+            database_url=settings.database_url,
+            release=version_lines(read_release_info()),
+            clock=login_clock,
+        ),
+        settings.schedule_timezone,
+    )
     app.include_router(admin_query_router, dependencies=guard)
     admin_search_router = build_admin_search_router(
         search_deps, default_top_k=settings.search_default_top_k
@@ -363,6 +386,7 @@ def assemble_app(
     app.include_router(admin_backup_router, dependencies=guard)
     app.include_router(admin_backup_schedule_router, dependencies=guard)
     app.include_router(admin_release_router, dependencies=guard)
+    app.include_router(admin_diag_bundle_router, dependencies=guard)
     app.include_router(admin_search_router, dependencies=guard)
     app.include_router(admin_document_router, dependencies=guard)
     app.include_router(admin_source_router, dependencies=guard)
@@ -386,6 +410,7 @@ def assemble_app(
             *admin_backup_router.routes,
             *admin_backup_schedule_router.routes,
             *admin_release_router.routes,
+            *admin_diag_bundle_router.routes,
             *admin_search_router.routes,
             *admin_document_router.routes,
             *admin_source_router.routes,

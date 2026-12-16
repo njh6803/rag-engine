@@ -8,7 +8,7 @@
 
 이름의 꼴은 `DIAG_BUNDLE_NAME_PATTERN` 하나다. 파이썬 코드(폴더의 어댑터와 관리 명령)가 이 꼴로
 이름을 맞출 때는 `parse_diag_bundle_name`을 거치고, 그 함수가 안에서 `fullmatch`를 쓴다. 관리 API의
-경로 인자(12번 티켓)는 이 상수를 직접 쓰게 된다. `re.match`는 `$`가 끝의 줄바꿈 앞에서도 맞아 끝에
+경로 인자는 이 상수를 직접 쓴다. `re.match`는 `$`가 끝의 줄바꿈 앞에서도 맞아 끝에
 줄바꿈이 붙은 이름을 받는다. 숫자는 `\\d`가 아니라 `[0-9]`다. `\\d`는 파이썬의 정규식이 아라비아
 숫자 밖의 유니코드 숫자도 받는다.
 """
@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Final
 
-# 이름 전체의 꼴. 관리 API가 경로 인자에 거는 글로도 쓰게 되므로 `^…$`를 갖춘 글로 둔다.
+# 이름 전체의 꼴. 관리 API가 경로 인자에 거는 글로도 쓰므로 `^…$`를 갖춘 글로 둔다.
 DIAG_BUNDLE_NAME_PATTERN: Final = r"^rag-engine-diag-[0-9]{8}T[0-9]{6}Z-(screen|command)\.json$"
 # 쓰다 끊긴 파일의 이름 끝. 목록, 남길 개수, 내려받기, 삭제 어디에도 들지 않는다.
 PARTIAL_SUFFIX: Final = ".partial"

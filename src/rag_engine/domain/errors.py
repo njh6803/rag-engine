@@ -122,6 +122,15 @@ class ErrorCode(StrEnum):
     # `backup_schedule_not_found`(404), 예약의 이름이 겹치면 `backup_schedule_name_taken`(409)이다.
     BACKUP_SCHEDULE_NOT_FOUND = "backup_schedule_not_found"
     BACKUP_SCHEDULE_NAME_TAKEN = "backup_schedule_name_taken"
+    # 진단 묶음을 다루는 관리 API의 HTTP 코드 넷(diag-bundle 명세 "오류 코드와 로그"). 그 이름의
+    # 묶음이 없으면 `diagnostic_bundle_not_found`(404), 앞선 생성이 아직 돌면
+    # `diagnostic_bundle_in_progress`(409), 묶음 폴더가 없거나 쓸 수 없으면
+    # `diagnostic_folder_unavailable`(503), 폴더 확인을 지난 뒤 묶음을 쓰지 못하면
+    # `diagnostic_bundle_write_failed`(503)다. 점검의 결과 코드는 이 목록이 아니다.
+    DIAGNOSTIC_BUNDLE_NOT_FOUND = "diagnostic_bundle_not_found"
+    DIAGNOSTIC_BUNDLE_IN_PROGRESS = "diagnostic_bundle_in_progress"
+    DIAGNOSTIC_FOLDER_UNAVAILABLE = "diagnostic_folder_unavailable"
+    DIAGNOSTIC_BUNDLE_WRITE_FAILED = "diagnostic_bundle_write_failed"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -213,10 +222,10 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 마흔둘. `source_unreadable`은 작업 코드이기도 한데
+# Problem Details 의 `code`로 낼 수 있는 값 마흔여섯. `source_unreadable`은 작업 코드이기도 한데
 # 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
-# 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 끝의 넷은 백업과 백업
-# 예약을 다루는 요청의 코드다.
+# 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업
+# 예약을 다루는 요청의 코드이고, 끝의 넷은 진단 묶음을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -261,6 +270,10 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.BACKUP_IN_PROGRESS,
         ErrorCode.BACKUP_SCHEDULE_NOT_FOUND,
         ErrorCode.BACKUP_SCHEDULE_NAME_TAKEN,
+        ErrorCode.DIAGNOSTIC_BUNDLE_NOT_FOUND,
+        ErrorCode.DIAGNOSTIC_BUNDLE_IN_PROGRESS,
+        ErrorCode.DIAGNOSTIC_FOLDER_UNAVAILABLE,
+        ErrorCode.DIAGNOSTIC_BUNDLE_WRITE_FAILED,
     }
 )
 

@@ -553,6 +553,45 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/diagnostic-bundles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Bundles */
+    get: operations["list_diagnostic_bundles"];
+    put?: never;
+    /**
+     * Create
+     * @description 본문 없이 서버가 그 자리에서 점검해 묶음 하나를 만든다. 작업 대기열을 거치지 않는다.
+     */
+    post: operations["create_diagnostic_bundle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/diagnostic-bundles/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download */
+    get: operations["download_diagnostic_bundle"];
+    put?: never;
+    post?: never;
+    /** Remove */
+    delete: operations["delete_diagnostic_bundle"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/search": {
     parameters: {
       query?: never;
@@ -1281,6 +1320,12 @@ export interface components {
        */
       new_password: string;
     };
+    /**
+     * CheckStatus
+     * @description 점검 하나의 상태. 묶음의 `status` 값이다.
+     * @enum {string}
+     */
+    CheckStatus: "ok" | "problem" | "unchecked" | "unused";
     /** ChunkListResponse */
     ChunkListResponse: {
       /**
@@ -1494,6 +1539,108 @@ export interface components {
       /** @description 백업 경고와 서버의 일정 시간대 이름. 디스크의 자리 두 칸은 늘 빈 값이다 */
       backup: components["schemas"]["BackupStatusResponse"];
     };
+    /**
+     * DiagBundleVia
+     * @description 묶음을 만든 길. `screen`은 시스템 화면, `command`는 관리 명령이다.
+     * @enum {string}
+     */
+    DiagBundleVia: "screen" | "command";
+    /**
+     * DiagnosticBundleCreatedResponse
+     * @description 새 묶음의 이름과 점검 결과(201).
+     */
+    DiagnosticBundleCreatedResponse: {
+      /**
+       * Name
+       * @description 새 묶음 파일의 이름
+       */
+      name: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+      /** @description 만든 길. 이 경로는 늘 `screen`이다 */
+      created_via: components["schemas"]["DiagBundleVia"];
+      /**
+       * Size Bytes
+       * @description 파일 크기(바이트)
+       */
+      size_bytes: number;
+      /**
+       * Checks
+       * @description 점검마다의 결과
+       */
+      checks: components["schemas"]["DiagnosticCheckResponse"][];
+    };
+    /** DiagnosticBundleListResponse */
+    DiagnosticBundleListResponse: {
+      /**
+       * Items
+       * @description 묶음 목록. 최근 것부터
+       */
+      items: components["schemas"]["DiagnosticBundleResponse"][];
+      /**
+       * Retention
+       * @description 남기는 묶음의 수
+       */
+      retention: number;
+      /**
+       * Timezone
+       * @description 서버의 일정 시간대 이름
+       */
+      timezone: string;
+      /** @description 가장 최근 묶음의 점검 결과. 묶음이 없으면 `null` */
+      latest: components["schemas"]["LatestDiagnosticBundleResponse"] | null;
+    };
+    /**
+     * DiagnosticBundleResponse
+     * @description 목록의 묶음 하나. 시각과 만든 길은 파일 이름에서, 크기는 파일에서 읽었다.
+     */
+    DiagnosticBundleResponse: {
+      /**
+       * Name
+       * @description 묶음 파일의 이름
+       */
+      name: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+      /** @description 만든 길. 시스템 화면(`screen`)이나 명령 */
+      created_via: components["schemas"]["DiagBundleVia"];
+      /**
+       * Size Bytes
+       * @description 파일 크기(바이트)
+       */
+      size_bytes: number;
+    };
+    /**
+     * DiagnosticCheckResponse
+     * @description 점검 하나의 결과. `details`와 사실 칸은 싣지 않는다.
+     */
+    DiagnosticCheckResponse: {
+      /**
+       * Name
+       * @description 점검의 이름
+       */
+      name: string;
+      /** @description 정상, 문제, 확인 못 함, 쓰지 않음 */
+      status: components["schemas"]["CheckStatus"];
+      /**
+       * Code
+       * @description 결과 코드. 모르는 코드도 그대로 보인다
+       */
+      code: string;
+      /**
+       * Message
+       * @description 원인 문장
+       */
+      message: string;
+    };
     /** DocumentCountsResponse */
     DocumentCountsResponse: {
       /**
@@ -1696,6 +1843,10 @@ export interface components {
       | "backup_in_progress"
       | "backup_schedule_not_found"
       | "backup_schedule_name_taken"
+      | "diagnostic_bundle_not_found"
+      | "diagnostic_bundle_in_progress"
+      | "diagnostic_folder_unavailable"
+      | "diagnostic_bundle_write_failed"
       | "judge_unavailable"
       | "judge_rejected";
     /** GroupListResponse */
@@ -2065,6 +2216,28 @@ export interface components {
       started_at: string;
       /** @description 다 됨이나 실패 */
       status: components["schemas"]["BackupOutcome"];
+    };
+    /**
+     * LatestDiagnosticBundleResponse
+     * @description 가장 최근 묶음의 점검 결과. 묶음을 읽지 못하면 `checks`만 `null`이다.
+     */
+    LatestDiagnosticBundleResponse: {
+      /**
+       * Name
+       * @description 묶음 파일의 이름
+       */
+      name: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+      /**
+       * Checks
+       * @description 점검마다의 결과. 묶음 파일을 읽지 못하면 `null`
+       */
+      checks: components["schemas"]["DiagnosticCheckResponse"][] | null;
     };
     /** LoginRequest */
     LoginRequest: {
@@ -3980,6 +4153,171 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReleaseInfoResponse"];
+        };
+      };
+    };
+  };
+  list_diagnostic_bundles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DiagnosticBundleListResponse"];
+        };
+      };
+      /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_diagnostic_bundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DiagnosticBundleCreatedResponse"];
+        };
+      };
+      /** @description 앞선 생성이 이 서버 프로세스 안에서 아직 돈다(`diagnostic_bundle_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`)거나 폴더를 확인한 뒤 묶음을 쓰지 못했다(`diagnostic_bundle_write_failed`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  download_diagnostic_bundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 진단 묶음 파일의 이름. `rag-engine-diag-<YYYYMMDDTHHMMSSZ>-<screen|command>.json` 꼴이어야 한다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 묶음 파일의 바이트 그대로다. `attachment`이고 `nosniff`이며 캐시하지 않는다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": Blob;
+        };
+      };
+      /** @description 그 이름의 묶음이 없다(`diagnostic_bundle_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+      /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  delete_diagnostic_bundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 진단 묶음 파일의 이름. `rag-engine-diag-<YYYYMMDDTHHMMSSZ>-<screen|command>.json` 꼴이어야 한다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 이름의 묶음이 없다(`diagnostic_bundle_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+      /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
     };

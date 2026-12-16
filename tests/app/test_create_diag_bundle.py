@@ -18,6 +18,7 @@ import pytest
 from rag_engine.app.create_diag_bundle import (
     CreateDiagBundleDeps,
     DiagBundleCreated,
+    DiagBundleNotWrittenError,
     create_diag_bundle,
 )
 from rag_engine.domain.diag_bundles import (
@@ -480,11 +481,46 @@ async def test_낡은_임시_파일을_치우지_못해도_묶음은_쓴다() ->
     assert len(folder.files) == 1
 
 
-async def test_쓰지_못하면_폴더_오류가_그대로_올라온다() -> None:
-    folder = FakeFolder(write_error=DiagFolderError("진단 묶음 폴더에 쓰지 못했다"))
+async def test_쓰지_못하면_폴더_오류가_올라오고_점검_결과를_싣는다() -> None:
+    partial = "rag-engine-diag-20261201T000000Z-screen.json.partial"
+    folder = FakeFolder(
+        write_error=DiagFolderError("진단 묶음 폴더에 쓰지 못했다"), removed=(partial,)
+    )
 
-    with pytest.raises(DiagFolderError):
+    with pytest.raises(DiagBundleNotWrittenError) as caught:
         await create_diag_bundle(_deps(FakeReach(), folder), DiagBundleVia.COMMAND)
+
+    error = caught.value
+    assert isinstance(error, DiagFolderError), (
+        "부르는 쪽의 `except DiagFolderError`가 그대로 받는다"
+    )
+    assert [(check.name, check.code) for check in error.checks] == [
+        (CheckName.DATABASE, ResultCode.OK)
+    ]
+    assert error.failures == ()
+    assert error.removed_partials == (partial,)
+    assert error.partial_cleanup_failed is False
+
+
+async def test_쓰지_못한_오류에도_예상하지_못한_오류와_치우지_못한_일이_실린다() -> None:
+    folder = FakeFolder(
+        write_error=DiagFolderError("진단 묶음 폴더에 쓰지 못했다"),
+        cleanup_error=DiagFolderError("훑지 못했다"),
+    )
+
+    async def explode() -> ReachResult:
+        raise RuntimeError(MARKER)
+
+    with pytest.raises(DiagBundleNotWrittenError) as caught:
+        await create_diag_bundle(_deps(FakeReach(explode), folder), DiagBundleVia.COMMAND)
+
+    error = caught.value
+    assert error.partial_cleanup_failed is True
+    assert [(failure.name, failure.error_class) for failure in error.failures] == [
+        (CheckName.DATABASE, "RuntimeError")
+    ]
+    assert [check.code for check in error.checks] == [ResultCode.INTERNAL_ERROR]
+    assert MARKER not in str(error), "예외의 글을 옮기지 않는다"
 
 
 async def test_점검을_하다_끊기면_아무것도_쓰지_않는다() -> None:
