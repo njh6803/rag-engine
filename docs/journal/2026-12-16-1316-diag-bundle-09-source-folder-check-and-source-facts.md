@@ -91,8 +91,14 @@ PR #205의 첫 회차다. 검사 열셋(`verify` 포함)이 모두 통과했다.
 
 - 고친다(CodeRabbit Minor, `create_diag_bundle.py`): 사실 칸 `sources`를 짓다 예외가 나면 칸은 `internal_error`로 적히지만 `CheckFailure`가 로그에 남지 않았다. 명세 "점검의 한도"가 `internal_error`로 끝난 사실 칸도 이름과 예외의 클래스 이름을 로그에 남기라고 정했으므로 명세 누락이다. `_sources_fact`가 `FactOutcome`(값과 실패)을 내게 하고 칸을 짓다 난 예외만 `CheckFailure(CheckName.SOURCES, <클래스 이름>)`으로 싣는다. 읽는 일의 오류는 같은 읽기를 쓰는 원천 폴더 점검이 이미 실패로 남기므로 두 번 싣지 않는다. 시험(`test_사실_칸을_짓다_예상하지_못한_오류가_나도_…`)이 `created.failures`와 예외 글이 묶음에도 없는 것을 본다. 고치기 전에 그 단언이 빨강인 것을 보았고, 변이 표 11번의 원문을 새 반환 꼴에 맞춰 다시 돌려 기대대로임을 보았다.
 
+둘째 회차(병합 커밋을 푸시한 머리 `507db7b1`): 검사 열셋이 모두 통과했다. CodeRabbit은 `53c8893`부터 `507db7b1`까지를 보고 새 지적 없이 끝났고, `claude-review`(이 PR에서 둘째 회차)는 Critical·Major 없이 둘을 냈다. 둘째 회차는 Critical·Major만 고치므로 둘 다 고치지 않고 PR 코멘트에 이유를 남겼다.
+
+- 남긴다(Minor): `_run_checks`가 기다릴 목록(`asyncio.wait`), 취소할 목록(`pending`), 점검 차례(`named`)를 따로 손으로 적어 태스크를 더할 때 셋을 모두 고쳐야 한다. 지금 고치면 티켓 08이 같은 자리를 고치는 변경과 글자 충돌이 커지고, 이 PR의 범위(점검 하나와 사실 칸 하나)를 넘는 정리다. 티켓 08이 병합된 뒤 한 번에 묶는 것이 맞아 아래 "다음"에 적는다.
+- 남긴다(Nit): `SourcesCheck.run`이 상태를 바꾸면서 결과도 돌려준다(CQS). 끊겼을 때 `partial_result`가 그 상태를 읽는 설계이고 독스트링에 이유가 적혀 있다.
+
 ## 다음
 
+- 티켓 08 병합 뒤: `create_diag_bundle._run_checks`의 기다릴 목록, 취소 목록, 점검 차례 `named`를 태스크 묶음 하나에서 만들어 세 목록이 같은 출처를 쓰게 정리한다(`claude-review`의 Minor). 08이 `embedding`, `reranker`를 같은 자리에 더하므로 그 뒤에 해야 글자 충돌이 크지 않다.
 - 서버 조립(`server/app.py`)은 이 PR이 `activity`, `sources`, `connectors` 셋을 모두 채웠다(`PostgresDiagActivityReader(lambda: engine)`, `PostgresSourceSnapshotReader(lambda: engine)`, 서버가 이미 가진 `registry`). 공유 엔진이라 `dispose`는 부르지 않는다. 티켓 10(#204)과 12(#203)가 따로 병합되어 `origin/dev`의 `CreateDiagBundleDeps` 호출이 `activity`를 빠뜨린 채였다(`uv run pyright`가 그 자리를 짚었다).
 - 티켓 08은 `_run_checks`가 돌려주는 `facts`(칸 이름 문자열로 고른 칸, 차례는 `FACT_ORDER`)와 `read_sources`나 `_read_knowledge_bases`처럼 연결·마이그레이션 결과를 받아 읽는 길을 같은 모양으로 쓴다. 점검은 이제 넷(`database`, `migration`, `index`, `sources`)이고 08이 `embedding`, `reranker`를 `index`와 `sources` 사이에 끼운다. `_run_checks`의 기다리는 목록과 취소 목록, 점검 차례(`named`)가 같은 자리다.
 - 명세 "층과 의존성"의 "새로 두는 이음매는 둘이다"는 모양 번호를 읽는 포트(06)에 이어 연결 확인 포트와 원천을 읽는 포트가 더해져 다섯이 됐다. 명세 쪽 문장을 고쳐야 한다.
