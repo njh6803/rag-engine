@@ -34,6 +34,7 @@ from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
 from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
 from rag_engine.adapters.password_hasher import Argon2PasswordHasher
+from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.adapters.postgres.migrate import revision_chain
@@ -46,6 +47,7 @@ from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
+from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps
@@ -376,6 +378,11 @@ def assemble_app(
             folder=diag_folder,
             # 서버가 이미 가진 엔진을 쓴다. 엔진은 아래 lifespan이 닫으므로 읽기 쪽은 닫지 않는다.
             schema=PostgresSchemaRevisionReader(lambda: engine),
+            activity=PostgresDiagActivityReader(lambda: engine),
+            # 대시보드와 같은 보고를 읽어 화면과 묶음이 다른 답을 내지 않게 한다.
+            knowledge_base_reports=lambda: list_knowledge_base_reports(
+                unit_of_work, compute_index_elements
+            ),
             migration_chain=revision_chain(),
             database_url=settings.database_url,
             release=version_lines(read_release_info()),

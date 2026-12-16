@@ -12,12 +12,14 @@ import inspect
 import json
 import threading
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from tests.records import make_index_version, make_knowledge_base
 from tests.support.diag_activity import FakeActivity
 
+from rag_engine.app.admin_knowledge_bases import KnowledgeBaseReport
 from rag_engine.app.create_diag_bundle import (
     CheckFailure,
     CreateDiagBundleDeps,
@@ -45,7 +47,7 @@ from rag_engine.domain.diag_checks import (
     table_read_block,
     total_limit_seconds,
 )
-from rag_engine.domain.entities import JsonValue
+from rag_engine.domain.entities import IndexVersionStatus, JsonValue, ReindexReason
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult, UnreachableReason
 
 NOW = datetime(2026, 12, 16, 5, 0, 0, tzinfo=UTC)
@@ -189,14 +191,63 @@ class FakeSchema:
             raise
 
 
+def _report(
+    name: str = "default", *, documents: int = 3, reasons: Sequence[ReindexReason] = ()
+) -> KnowledgeBaseReport:
+    """현재 판이 있는 지식베이스의 보고 하나. `reasons`가 있으면 그 까닭으로 재색인이 필요하다."""
+    knowledge_base = make_knowledge_base(name)
+    current = make_index_version(knowledge_base, IndexVersionStatus.CURRENT)
+    return KnowledgeBaseReport(
+        knowledge_base=knowledge_base,
+        document_count=documents,
+        current=current,
+        building=None,
+        reindex_needed=bool(reasons),
+        reindex_reasons=tuple(reasons),
+        chunk_count=7,
+        numbers={current.id: 1},
+    )
+
+
+type ReportsBehavior = Callable[[], Awaitable[Sequence[KnowledgeBaseReport]]]
+
+
+class FakeReports:
+    """지식베이스 보고를 읽는 일의 가짜. 읽은 횟수를 세고 정해 둔 동작을 한다."""
+
+    def __init__(
+        self,
+        reports: Sequence[KnowledgeBaseReport] | None = None,
+        behavior: ReportsBehavior | None = None,
+    ) -> None:
+        self.reads = 0
+        self.cancelled = 0
+        self._reports = [_report()] if reports is None else list(reports)
+        self._behavior = behavior
+
+    async def __call__(self) -> Sequence[KnowledgeBaseReport]:
+        self.reads += 1
+        if self._behavior is None:
+            return self._reports
+        try:
+            return await self._behavior()
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+
+
 def _deps(
-    reach: FakeReach, folder: FakeFolder, schema: FakeSchema | None = None
+    reach: FakeReach,
+    folder: FakeFolder,
+    schema: FakeSchema | None = None,
+    reports: FakeReports | None = None,
 ) -> CreateDiagBundleDeps:
     return CreateDiagBundleDeps(
         reach=reach,
         folder=folder,
         schema=schema or FakeSchema(),
         activity=FakeActivity(),
+        knowledge_base_reports=reports or FakeReports(),
         migration_chain=CHAIN,
         database_url=DATABASE_URL,
         release=RELEASE,
@@ -243,6 +294,7 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
         "created_via",
         "checks",
         "release",
+        "knowledge_bases",
         "search_latency",
         "login_events",
         "job_queue",
@@ -265,6 +317,13 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
             "code": "ok",
             "message": "정상입니다.",
             "details": {"applied": "cc33", "expected": "cc33"},
+        },
+        {
+            "name": "index",
+            "status": "ok",
+            "code": "ok",
+            "message": "정상입니다.",
+            "details": {"knowledge_bases": [{"name": "default", "code": "ok"}]},
         },
     ]
     assert created.written.name == DiagBundleName.at(NOW, DiagBundleVia.COMMAND)
@@ -550,6 +609,7 @@ async def test_쓰지_못하면_폴더_오류가_올라오고_점검_결과를_�
     assert [(check.name, check.code) for check in error.checks] == [
         (CheckName.DATABASE, ResultCode.OK),
         (CheckName.MIGRATION, ResultCode.OK),
+        (CheckName.INDEX, ResultCode.OK),
     ]
     assert error.failures == ()
     assert error.removed_partials == (partial,)
@@ -573,9 +633,10 @@ async def test_쓰지_못한_오류에도_예상하지_못한_오류와_치우�
     assert [(failure.name, failure.error_class) for failure in error.failures] == [
         (CheckName.DATABASE, "RuntimeError")
     ]
-    # 데이터베이스 점검이 터지면 마이그레이션 점검은 읽지 않고 막힌 것으로 낸다(티켓 06).
+    # 데이터베이스 점검이 터지면 마이그레이션과 색인 점검은 읽지 않고 막힌 것으로 낸다(티켓 06, 07).
     assert [check.code for check in error.checks] == [
         ResultCode.INTERNAL_ERROR,
+        ResultCode.BLOCKED_BY_DATABASE,
         ResultCode.BLOCKED_BY_DATABASE,
     ]
     assert MARKER not in str(error), "예외의 글을 옮기지 않는다"
@@ -647,7 +708,11 @@ async def test_돌려주는_값에_점검의_결과와_크기가_든다() -> Non
         _deps(FakeReach(), folder), DiagBundleVia.COMMAND
     )
 
-    assert [check.name for check in created.checks] == [CheckName.DATABASE, CheckName.MIGRATION]
+    assert [check.name for check in created.checks] == [
+        CheckName.DATABASE,
+        CheckName.MIGRATION,
+        CheckName.INDEX,
+    ]
     assert created.size_bytes == len(next(iter(folder.files.values())))
     assert created.failures == ()
     assert created.partial_cleanup_failed is False
@@ -710,7 +775,11 @@ async def test_호스트를_싣지_못하는_주소는_비밀번호에서_읽힌
 
 
 def _migration(created: DiagBundleCreated) -> CheckResult:
-    assert [check.name for check in created.checks] == [CheckName.DATABASE, CheckName.MIGRATION]
+    assert [check.name for check in created.checks] == [
+        CheckName.DATABASE,
+        CheckName.MIGRATION,
+        CheckName.INDEX,
+    ]
     return created.checks[1]
 
 
@@ -922,7 +991,7 @@ async def test_생성_전체의_한도가_먼저_차면_연결_점검과_마이�
         check_limit=30.0,
     )
 
-    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT, ResultCode.TIMED_OUT]
+    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT] * 3
     assert created.checks[1].message == created.checks[0].message  # 생성 전체의 한도 문장
     assert schema.reads == 0
 
@@ -941,3 +1010,235 @@ async def test_읽는_중에_생성_전체의_한도가_차면_읽기를_취소�
     assert _migration(created).code is ResultCode.TIMED_OUT
     assert _migration(created).message.startswith("정해 둔 시간(300초) 안에 끝나지 않아")
     assert schema.cancelled == 1
+
+
+# ---------------------------------------------------------------- 색인 점검과 사실 칸(티켓 07)
+
+
+def _index(created: DiagBundleCreated) -> CheckResult:
+    assert created.checks[2].name is CheckName.INDEX
+    return created.checks[2]
+
+
+def _facts(folder: FakeFolder) -> JsonValue:
+    return _document(folder)["knowledge_bases"]
+
+
+async def _never_reports() -> Sequence[KnowledgeBaseReport]:
+    await asyncio.Event().wait()
+    raise AssertionError("끝나지 않는 가짜가 끝났다")
+
+
+async def test_문서가_없는_설치는_색인_점검이_문서_없음이고_사실_칸에_지식베이스가_든다() -> None:
+    folder = FakeFolder()
+    reports = FakeReports([_report("default", documents=0)])
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, reports=reports), DiagBundleVia.SCREEN
+    )
+
+    index = _index(created)
+    assert (index.status, index.code) == (CheckStatus.PROBLEM, ResultCode.NO_DOCUMENTS)
+    assert index.message == (
+        "default 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
+    )
+    fact = _facts(folder)
+    assert isinstance(fact, list)
+    entry = fact[0]
+    assert isinstance(entry, dict)
+    assert (entry["name"], entry["document_count"], entry["current_version"]) == ("default", 0, 1)
+
+
+async def test_다시_색인해야_하는_설치는_재색인_필요와_까닭을_적는다() -> None:
+    reports = FakeReports([_report(reasons=[ReindexReason.EMBEDDING_CHANGED])])
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), FakeFolder(), reports=reports), DiagBundleVia.COMMAND
+    )
+
+    index = _index(created)
+    assert index.code is ResultCode.REINDEX_NEEDED
+    assert index.message == (
+        "default 지식베이스를 다시 색인해야 합니다(embedding_changed)."
+        " 대시보드에서 '재색인 시작'을 누르세요."
+    )
+
+
+async def test_지식베이스_보고는_한_번만_읽어_점검과_사실_칸이_나눠_쓴다() -> None:
+    reports = FakeReports([_report("a"), _report("b", documents=0)])
+    folder = FakeFolder()
+
+    await create_diag_bundle(_deps(FakeReach(), folder, reports=reports), DiagBundleVia.COMMAND)
+
+    assert reports.reads == 1
+    fact = _facts(folder)
+    assert isinstance(fact, list)
+    assert [entry["name"] for entry in fact if isinstance(entry, dict)] == ["a", "b"]
+
+
+async def test_보고는_연결과_마이그레이션_점검이_끝난_뒤에_읽는다() -> None:
+    events: list[str] = []
+
+    async def slow_revision() -> str | None:
+        await asyncio.sleep(0.05)
+        events.append("migration_read")
+        return "cc33"
+
+    async def read_reports() -> Sequence[KnowledgeBaseReport]:
+        events.append("reports_read")
+        return [_report()]
+
+    await create_diag_bundle(
+        _deps(
+            FakeReach(),
+            FakeFolder(),
+            FakeSchema(behavior=slow_revision),
+            FakeReports(behavior=read_reports),
+        ),
+        DiagBundleVia.COMMAND,
+    )
+
+    assert events == ["migration_read", "reports_read"]
+
+
+async def test_데이터베이스_연결이_문제이면_보고를_읽지_않고_막힌_것으로_적는다() -> None:
+    async def refused() -> ReachResult:
+        return _unreachable(UnreachableReason.REFUSED)
+
+    folder = FakeFolder()
+    reports = FakeReports()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(refused), folder, reports=reports), DiagBundleVia.COMMAND
+    )
+
+    index = _index(created)
+    assert (index.status, index.code) == (CheckStatus.UNCHECKED, ResultCode.BLOCKED_BY_DATABASE)
+    assert index.message == "데이터베이스에 연결하지 못해 확인하지 못했습니다."
+    assert index.details == {}
+    assert reports.reads == 0
+    assert _facts(folder) == {"unavailable": "blocked_by_database"}
+
+
+@pytest.mark.parametrize("revision", ["aa11", "zz99", None])
+async def test_마이그레이션이_문제이면_보고를_읽지_않고_사실_칸이_읽지_못한_것으로_적힌다(
+    revision: str | None,
+) -> None:
+    folder = FakeFolder()
+    reports = FakeReports()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, FakeSchema(revision), reports), DiagBundleVia.COMMAND
+    )
+
+    index = _index(created)
+    assert (index.status, index.code) == (CheckStatus.UNCHECKED, ResultCode.BLOCKED_BY_MIGRATION)
+    assert index.message == "마이그레이션이 정상으로 확인되지 않아 확인하지 못했습니다."
+    assert reports.reads == 0
+    assert _facts(folder) == {"unavailable": "blocked_by_migration"}
+
+
+async def test_마이그레이션을_확인하지_못해도_보고를_읽지_않는다() -> None:
+    folder = FakeFolder()
+    reports = FakeReports()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, FakeSchema(behavior=_never_read), reports),
+        DiagBundleVia.COMMAND,
+        read_limit=0.05,
+    )
+
+    assert _migration(created).code is ResultCode.TIMED_OUT
+    assert _index(created).code is ResultCode.BLOCKED_BY_MIGRATION
+    assert reports.reads == 0
+    assert _facts(folder) == {"unavailable": "blocked_by_migration"}
+
+
+async def test_보고를_읽는_일이_한도를_넘기면_색인_점검과_사실_칸만_timed_out이다() -> None:
+    folder = FakeFolder()
+    reports = FakeReports(behavior=_never_reports)
+    started = time.monotonic()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, reports=reports), DiagBundleVia.COMMAND, read_limit=0.05
+    )
+
+    assert time.monotonic() - started < 3.0  # 끝나지 않는 읽기를 기다리지 않는다
+    assert created.checks[0].code is ResultCode.OK
+    assert _migration(created).code is ResultCode.OK
+    index = _index(created)
+    assert (index.status, index.code) == (CheckStatus.UNCHECKED, ResultCode.TIMED_OUT)
+    assert index.message == (
+        "데이터베이스가 5초 안에 답하지 않아 확인하지 못했습니다."
+        " `docker compose logs --tail 200 postgres`를 보세요."
+    )
+    assert index.details == {}
+    assert reports.cancelled == 1  # 쥐고 있던 연결을 돌려주게 취소한다
+    assert _facts(folder) == {"unavailable": "timed_out"}
+    assert len(folder.files) == 1  # 묶음은 그래도 쓴다
+
+
+async def test_보고_읽기가_오류를_내면_internal_error이고_예외의_글을_싣지_않는다() -> None:
+    async def broken() -> Sequence[KnowledgeBaseReport]:
+        raise RuntimeError(MARKER)
+
+    folder = FakeFolder()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, reports=FakeReports(behavior=broken)), DiagBundleVia.COMMAND
+    )
+
+    index = _index(created)
+    assert (index.status, index.code) == (CheckStatus.UNCHECKED, ResultCode.INTERNAL_ERROR)
+    assert created.failures == (CheckFailure(CheckName.INDEX, "RuntimeError"),)
+    assert _facts(folder) == {"unavailable": "internal_error"}
+    assert MARKER not in next(iter(folder.files.values())).decode("utf-8")
+
+
+async def test_읽은_보고를_칸으로_옮기다_오류가_나도_묶음은_쓰고_그_칸만_internal_error다() -> None:
+    # 현재 판이 있는데 그 번호가 표에 없는 어긋난 보고다. 점검은 번호를 쓰지 않아 정상이다.
+    broken = dataclasses.replace(_report(), numbers={})
+    folder = FakeFolder()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, reports=FakeReports([broken])), DiagBundleVia.COMMAND
+    )
+
+    assert _index(created).code is ResultCode.OK
+    assert _facts(folder) == {"unavailable": "internal_error"}
+    assert len(folder.files) == 1
+
+
+async def test_생성_전체의_한도가_먼저_차면_색인_점검과_사실_칸이_timed_out이다() -> None:
+    folder = FakeFolder()
+    reports = FakeReports()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(_never), folder, reports=reports),
+        DiagBundleVia.SCREEN,
+        total_limit=0.05,
+        check_limit=30.0,
+    )
+
+    index = _index(created)
+    assert index.code is ResultCode.TIMED_OUT
+    assert index.message == created.checks[0].message  # 생성 전체의 한도 문장
+    assert reports.reads == 0
+    assert _facts(folder) == {"unavailable": "timed_out"}
+
+
+async def test_보고를_읽는_중_생성_전체의_한도가_차면_취소하고_timed_out이다() -> None:
+    folder = FakeFolder()
+    reports = FakeReports(behavior=_never_reports)
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, reports=reports),
+        DiagBundleVia.COMMAND,
+        total_limit=0.1,
+        read_limit=30.0,
+    )
+
+    assert _index(created).code is ResultCode.TIMED_OUT
+    assert _index(created).message.startswith("정해 둔 시간(300초) 안에 끝나지 않아")
+    assert reports.cancelled == 1
+    assert _facts(folder) == {"unavailable": "timed_out"}
