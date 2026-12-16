@@ -1490,6 +1490,17 @@ class ServiceReach(Protocol):
         ...
 
 
+class SchemaRevisionReader(Protocol):
+    """데이터베이스에 적힌 모양 번호(마이그레이션 판)를 읽는 포트(diag-bundle 명세 "점검과 결과
+    코드"). 한도는 부르는 쪽이 건다. 한도가 지나면 부르는 쪽이 이 호출을 취소하므로, 취소를
+    받으면 쥐고 있던 연결을 돌려주거나 닫아야 한다."""
+
+    async def read_schema_revision(self) -> str | None:
+        """데이터베이스의 모양 번호. 번호를 적는 표가 없거나 줄이 없으면 `None`이다. 데이터베이스에
+        닿지 못하면 드라이버의 오류가 그대로 올라온다."""
+        ...
+
+
 class DiagBundleFolder(Protocol):
     """진단 묶음 폴더(`RAG_DIAG_DIR`)의 포트(diag-bundle 명세 "층과 의존성", "묶음 폴더와 묶음의
     생애"). 이름이 묶음의 꼴에 맞는 보통 파일만 다루고, 다른 이름의 파일과 하위 폴더와 링크는

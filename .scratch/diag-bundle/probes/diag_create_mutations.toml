@@ -143,8 +143,8 @@ expect_output = ['''있습니다.' in '{"time"''']
 [[mutation.edit]]
 file = "src/rag_engine/adapters/diag_create_command.py"
 old = '''    note(START_TEXT)
-    deps ='''
-new = '''    deps ='''
+    # 엔진은 점검이 처음 읽을 때 만든다. 주소를 읽지 못하는 설치에서도 묶음은 써야 한다.'''
+new = '''    # 엔진은 점검이 처음 읽을 때 만든다. 주소를 읽지 못하는 설치에서도 묶음은 써야 한다.'''
 
 [[mutation]]
 name = "점검의 상태가 문제여도 1로 끝낸다"

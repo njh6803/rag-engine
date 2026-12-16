@@ -2,16 +2,20 @@
 "원인 문장").
 
 표는 이 모듈 한 자리에 둔다. 점검을 짓는 티켓이 자기 점검의 줄을 채운다. 지금은 모든 점검에 드는
-줄(`ok`, 생성 전체의 한도가 찼을 때의 `timed_out`, `internal_error`)과 데이터베이스 연결의 줄
-(`database_unreachable`)이 있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌 목록이다. 같은 뜻의
-오류 코드가 이미 있으면 글자만 같게 쓴다.
+줄(`ok`, 생성 전체의 한도가 찼을 때의 `timed_out`, `internal_error`), 데이터베이스 연결의 줄
+(`database_unreachable`), 마이그레이션의 줄(`migration_not_run`, `migration_behind`,
+`migration_unknown`)과 앞 점검이 막았을 때의 줄(`blocked_by_database`, `blocked_by_migration`)이
+있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌 목록이다. 같은 뜻의 오류 코드가 이미 있으면
+글자만 같게 쓴다.
 
 원인 문장은 서버가 짓고 화면은 받은 문장을 그대로 보인다. 문장에 넣는 값은 호스트와 포트, 갈래의
-말, 한도의 초뿐이다. 폴더 경로, 접속 주소의 다른 부분, 예외의 글은 넣지 않는다(원칙 V).
+말, 한도의 초, 마이그레이션 번호(데이터베이스에 적힌 값 그대로이고 모양은 거르지 않는다)와
+대상이 여럿일 때 점검이 더하는 이름과 주소다. 폴더 경로, 접속 주소의 다른 부분, 예외의 글은
+넣지 않는다(원칙 V).
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, assert_never
@@ -24,6 +28,9 @@ from rag_engine.domain.service_reach import UnreachableReason
 # 한도").
 SCREEN_TOTAL_LIMIT_SECONDS: Final = 20.0
 COMMAND_TOTAL_LIMIT_SECONDS: Final = 300.0
+# 데이터베이스를 읽는 일은 읽기 하나마다의 한도(초)다. 연결은 받는데 제품의 표를 읽는 질의에
+# 답하지 않는 설치에서, 명령이 그 질의 하나를 300초 동안 기다리지 않게 한다(명세 "점검의 한도").
+DATABASE_READ_LIMIT_SECONDS: Final = 5.0
 
 
 def total_limit_seconds(via: DiagBundleVia) -> float:
@@ -37,6 +44,7 @@ class CheckName(StrEnum):
     """점검의 이름. 묶음의 `name` 값이다. 점검을 짓는 티켓이 자기 이름을 더한다."""
 
     DATABASE = "database"
+    MIGRATION = "migration"
 
 
 class CheckStatus(StrEnum):
@@ -56,6 +64,31 @@ class ResultCode(StrEnum):
     TIMED_OUT = "timed_out"
     INTERNAL_ERROR = "internal_error"
     DATABASE_UNREACHABLE = "database_unreachable"
+    BLOCKED_BY_DATABASE = "blocked_by_database"
+    BLOCKED_BY_MIGRATION = "blocked_by_migration"
+    MIGRATION_NOT_RUN = "migration_not_run"
+    MIGRATION_BEHIND = "migration_behind"
+    MIGRATION_UNKNOWN = "migration_unknown"
+
+
+# 결과 코드가 정하는 점검의 상태(명세 "점검과 결과 코드"의 표). 쓰지 않음(`unused`)은 리랭커의
+# 코드가 들어올 때 더한다.
+_CODE_STATUS: Final = {
+    ResultCode.OK: CheckStatus.OK,
+    ResultCode.TIMED_OUT: CheckStatus.UNCHECKED,
+    ResultCode.INTERNAL_ERROR: CheckStatus.UNCHECKED,
+    ResultCode.BLOCKED_BY_DATABASE: CheckStatus.UNCHECKED,
+    ResultCode.BLOCKED_BY_MIGRATION: CheckStatus.UNCHECKED,
+    ResultCode.DATABASE_UNREACHABLE: CheckStatus.PROBLEM,
+    ResultCode.MIGRATION_NOT_RUN: CheckStatus.PROBLEM,
+    ResultCode.MIGRATION_BEHIND: CheckStatus.PROBLEM,
+    ResultCode.MIGRATION_UNKNOWN: CheckStatus.PROBLEM,
+}
+
+
+def status_of(code: ResultCode) -> CheckStatus:
+    """결과 코드가 정하는 점검의 상태."""
+    return _CODE_STATUS[code]
 
 
 # 터미널과 화면이 점검의 상태를 부르는 말.
@@ -69,6 +102,7 @@ STATUS_WORDS: Final = {
 # 점검의 화면 이름. 터미널의 줄(`[문제] 데이터베이스 연결: …`)이 쓴다.
 CHECK_SCREEN_NAMES: Final = {
     CheckName.DATABASE: "데이터베이스 연결",
+    CheckName.MIGRATION: "마이그레이션",
 }
 
 # 닿지 못한 갈래를 사람이 읽게 부르는 말(명세 "원인 문장"). `bad_status`는 HTTP 점검만 내므로
@@ -141,6 +175,38 @@ def _database_sentence(host: str, port: int, reason: UnreachableReason) -> str:
     )
 
 
+def database_read_timed_out_sentence() -> str:
+    """데이터베이스를 읽는 일이 읽기 하나의 한도를 넘겼을 때의 원인 문장. 생성 전체의 한도가
+    찬 `timed_out`(`cause_sentence`)과 코드는 같고 문장이 달라 따로 낸다."""
+    seconds = int(DATABASE_READ_LIMIT_SECONDS)
+    return (
+        f"데이터베이스가 {seconds}초 안에 답하지 않아 확인하지 못했습니다."
+        " `docker compose logs --tail 200 postgres`를 보세요."
+    )
+
+
+def _migration_sentence(code: ResultCode, applied: str | None, expected: str) -> str:
+    if code is ResultCode.MIGRATION_NOT_RUN:
+        return (
+            "데이터베이스에 마이그레이션이 적용되지 않았습니다."
+            " `docker compose up -d --wait`로 다시 띄워 준비 명령(migrate)이 돌게 하고,"
+            " 실패하면 `docker compose logs migrate`를 보세요."
+        )
+    if applied is None:
+        raise ValueError(f"{code.value}의 문장은 적용된 번호가 있어야 짓는다")
+    if code is ResultCode.MIGRATION_BEHIND:
+        return (
+            "데이터베이스가 이 릴리스가 기대하는 것보다 옛 모양입니다"
+            f"(적용된 번호 {applied}, 기대하는 번호 {expected})."
+            " `docker compose logs migrate`로 준비 명령(migrate)이 끝났는지 보세요."
+        )
+    return (
+        f"데이터베이스에 이 릴리스가 모르는 마이그레이션({applied})이 적용돼 있습니다."
+        " 더 새 릴리스가 쓰던 데이터베이스에 옛 릴리스를 띄웠을 수 있습니다."
+        " 설치 안내의 '되돌리기'를 보세요."
+    )
+
+
 def cause_sentence(
     code: ResultCode,
     *,
@@ -148,10 +214,14 @@ def cause_sentence(
     host: str = "",
     port: int = 0,
     reason: UnreachableReason | None = None,
+    applied: str | None = None,
+    expected: str = "",
 ) -> str:
-    """결과 코드와 그 코드가 기대는 사실로 원인 문장을 짓는다. `timed_out`은 만든 길(`via`)이,
-    `database_unreachable`은 닿아 본 호스트와 포트와 갈래(`reason`)가 있어야 한다. 없으면
-    `ValueError`다(부르는 쪽의 잘못이다)."""
+    """결과 코드와 그 코드가 기대는 사실로 원인 문장을 짓는다. `timed_out`은 생성 전체의 한도가
+    찬 문장이라 만든 길(`via`)이 있어야 한다(읽기 하나의 한도가 찬 문장은
+    `database_read_timed_out_sentence`다). `database_unreachable`은 닿아 본 호스트와 포트와
+    갈래(`reason`)가, `migration_behind`와 `migration_unknown`은 적용된 번호(`applied`)가 있어야
+    하고 앞의 것은 기대하는 번호(`expected`)도 든다. 없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
     if code is ResultCode.OK:
         return "정상입니다."
     if code is ResultCode.INTERNAL_ERROR:
@@ -163,9 +233,80 @@ def cause_sentence(
         if via is None:
             raise ValueError("timed_out의 문장은 만든 길이 있어야 짓는다")
         return _timed_out_sentence(via)
+    if code is ResultCode.BLOCKED_BY_DATABASE:
+        return "데이터베이스에 연결하지 못해 확인하지 못했습니다."
+    if code is ResultCode.BLOCKED_BY_MIGRATION:
+        return "마이그레이션이 정상으로 확인되지 않아 확인하지 못했습니다."
     if code is ResultCode.DATABASE_UNREACHABLE:
         if reason is None:
             raise ValueError("database_unreachable의 문장은 닿지 못한 갈래가 있어야 짓는다")
         return _database_sentence(host, port, reason)
+    if code in (
+        ResultCode.MIGRATION_NOT_RUN,
+        ResultCode.MIGRATION_BEHIND,
+        ResultCode.MIGRATION_UNKNOWN,
+    ):
+        return _migration_sentence(code, applied, expected)
     # 결과 코드를 더하고 문장을 빠뜨리면 여기서 타입 검사가 걸린다.
     assert_never(code)
+
+
+def judge_migration(applied: str | None, chain: Sequence[str]) -> ResultCode:
+    """데이터베이스에 적힌 모양 번호(`applied`. 표가 없거나 줄이 없으면 `None`)를 이 릴리스의
+    마이그레이션 사슬(`chain`. 오래된 것부터 끝까지)과 견준다(명세 "점검과 결과 코드"). 사슬의
+    끝과 같으면 정상, 번호가 없으면 `migration_not_run`, 사슬 안의 옛 번호면 `migration_behind`,
+    사슬에 없는 번호면 `migration_unknown`이다."""
+    if applied is None:
+        return ResultCode.MIGRATION_NOT_RUN
+    if applied == chain[-1]:
+        return ResultCode.OK
+    if applied in chain:
+        return ResultCode.MIGRATION_BEHIND
+    return ResultCode.MIGRATION_UNKNOWN
+
+
+def table_read_block(database: CheckResult, migration: CheckResult) -> ResultCode | None:
+    """제품의 표를 읽어도 되는지(명세 "점검과 결과 코드"). 데이터베이스 연결이 정상이 아니면
+    `blocked_by_database`, 연결은 정상인데 마이그레이션이 정상이 아니면(문제일 때와 확인하지
+    못했을 때 모두) `blocked_by_migration`, 읽어도 되면 `None`이다. 색인과 원천 폴더 점검과
+    데이터베이스를 읽는 사실 칸이 제품의 표를 읽기 전에 이 판정을 먼저 받는다."""
+    if database.status is not CheckStatus.OK:
+        return ResultCode.BLOCKED_BY_DATABASE
+    if migration.status is not CheckStatus.OK:
+        return ResultCode.BLOCKED_BY_MIGRATION
+    return None
+
+
+# 대상이 여럿일 때의 문장 규칙(명세 "원인 문장"). 점검의 코드에 해당하는 대상만 문장에 들고,
+# 전부는 `details`에 있다.
+_LISTED_NAMES: Final = 3
+
+
+def name_list(names: Sequence[str]) -> str:
+    """이름을 이름 차례로 셋까지 쉼표로 잇고 더 있으면 "외 N개"를 붙인다(`a, b, c 외 2개`).
+    받은 차례와 상관없이 같은 글을 낸다."""
+    if not names:
+        raise ValueError("이름 목록에 대상이 하나는 있어야 문장을 짓는다")
+    ordered = sorted(names)
+    listed = ", ".join(ordered[:_LISTED_NAMES])
+    rest = len(ordered) - _LISTED_NAMES
+    return f"{listed} 외 {rest}개" if rest > 0 else listed
+
+
+def address_list(addresses: Sequence[tuple[str, int]]) -> str:
+    """주소는 받은 차례의 첫 주소 하나를 `호스트:포트`로 들고 더 있으면 "외 N곳"을 붙인다."""
+    if not addresses:
+        raise ValueError("주소 목록에 대상이 하나는 있어야 문장을 짓는다")
+    host, port = addresses[0]
+    rest = len(addresses) - 1
+    first = f"{host}:{port}"
+    return f"{first} 외 {rest}곳" if rest > 0 else first
+
+
+def append_other_problems(sentence: str, other_count: int) -> str:
+    """점검의 코드와 다른 코드에 해당하는 대상이 더 있으면 문장 끝에 그 수를 붙인다."""
+    if other_count < 0:
+        raise ValueError("다른 문제의 수가 음수일 수 없다")
+    if other_count == 0:
+        return sentence
+    return f"{sentence} 다른 문제가 있는 것이 {other_count}개 더 있습니다."

@@ -1,12 +1,14 @@
 """진단 묶음을 짓는 유스케이스(diag-bundle 티켓 05, 명세 "묶음 파일", "점검의 한도", "예외의 글을
 묶음에 싣지 않는다", "단위 시험").
 
-닿아 보는 포트와 묶음 폴더의 포트에 가짜를 끼우고 작은 한도를 인자로 넣는다. 20초나 300초를 실제로
-기다리지 않는다. 시계는 `created_at`을 짓는 데만 쓰이고 기다림은 시계를 보지 않는다.
+닿아 보는 포트, 모양 번호를 읽는 포트, 묶음 폴더의 포트에 가짜를 끼우고 작은 한도를 인자로
+넣는다. 20초나 300초를 실제로 기다리지 않는다. 시계는 `created_at`을 짓는 데만 쓰이고 기다림은
+시계를 보지 않는다.
 """
 
 import asyncio
 import dataclasses
+import inspect
 import json
 import threading
 import time
@@ -16,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from rag_engine.app.create_diag_bundle import (
+    CheckFailure,
     CreateDiagBundleDeps,
     DiagBundleCreated,
     create_diag_bundle,
@@ -31,10 +34,13 @@ from rag_engine.domain.diag_bundles import (
 )
 from rag_engine.domain.diag_checks import (
     COMMAND_TOTAL_LIMIT_SECONDS,
+    DATABASE_READ_LIMIT_SECONDS,
     SCREEN_TOTAL_LIMIT_SECONDS,
     CheckName,
+    CheckResult,
     CheckStatus,
     ResultCode,
+    table_read_block,
     total_limit_seconds,
 )
 from rag_engine.domain.entities import JsonValue
@@ -156,10 +162,39 @@ class FakeFolder:
         return self._removed
 
 
-def _deps(reach: FakeReach, folder: FakeFolder) -> CreateDiagBundleDeps:
+CHAIN = ["aa11", "bb22", "cc33"]
+
+type RevisionBehavior = Callable[[], Awaitable[str | None]]
+
+
+class FakeSchema:
+    """데이터베이스에 적힌 모양 번호를 읽는 포트의 가짜. 읽은 횟수를 세고 정해 둔 동작을 한다."""
+
+    def __init__(self, revision: str | None = "cc33", behavior: RevisionBehavior | None = None):
+        self.reads = 0
+        self.cancelled = 0
+        self._revision = revision
+        self._behavior = behavior
+
+    async def read_schema_revision(self) -> str | None:
+        self.reads += 1
+        if self._behavior is None:
+            return self._revision
+        try:
+            return await self._behavior()
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+
+
+def _deps(
+    reach: FakeReach, folder: FakeFolder, schema: FakeSchema | None = None
+) -> CreateDiagBundleDeps:
     return CreateDiagBundleDeps(
         reach=reach,
         folder=folder,
+        schema=schema or FakeSchema(),
+        migration_chain=CHAIN,
         database_url=DATABASE_URL,
         release=RELEASE,
         clock=lambda: NOW,
@@ -211,7 +246,14 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
             "code": "ok",
             "message": "정상입니다.",
             "details": {"host": "postgres", "port": 5432, "stage": None},
-        }
+        },
+        {
+            "name": "migration",
+            "status": "ok",
+            "code": "ok",
+            "message": "정상입니다.",
+            "details": {"applied": "cc33", "expected": "cc33"},
+        },
     ]
     assert created.written.name == DiagBundleName.at(NOW, DiagBundleVia.COMMAND)
     assert list(folder.files) == ["rag-engine-diag-20261216T050000Z-command.json"]
@@ -553,7 +595,7 @@ async def test_돌려주는_값에_점검의_결과와_크기가_든다() -> Non
         _deps(FakeReach(), folder), DiagBundleVia.COMMAND
     )
 
-    assert [check.name for check in created.checks] == [CheckName.DATABASE]
+    assert [check.name for check in created.checks] == [CheckName.DATABASE, CheckName.MIGRATION]
     assert created.size_bytes == len(next(iter(folder.files.values())))
     assert created.failures == ()
     assert created.partial_cleanup_failed is False
@@ -610,3 +652,240 @@ async def test_호스트를_싣지_못하는_주소는_비밀번호에서_읽힌
     check = _checks(_document(folder))[0]
     assert check["details"] == {"host": "", "port": 0, "stage": "refused"}
     assert "6543" not in next(iter(folder.files.values())).decode()
+
+
+# ---------------------------------------------------------------- 마이그레이션 점검(티켓 06)
+
+
+def _migration(created: DiagBundleCreated) -> CheckResult:
+    assert [check.name for check in created.checks] == [CheckName.DATABASE, CheckName.MIGRATION]
+    return created.checks[1]
+
+
+@pytest.mark.parametrize(
+    ("revision", "code", "applied", "sentence_start"),
+    [
+        (
+            None,
+            ResultCode.MIGRATION_NOT_RUN,
+            None,
+            "데이터베이스에 마이그레이션이 적용되지 않았습니다.",
+        ),
+        ("aa11", ResultCode.MIGRATION_BEHIND, "aa11", "데이터베이스가 이 릴리스가 기대하는 것보다"),
+        ("zz99", ResultCode.MIGRATION_UNKNOWN, "zz99", "데이터베이스에 이 릴리스가 모르는"),
+    ],
+)
+async def test_모양_번호가_사슬의_끝이_아니면_문제로_적고_번호를_싣는다(
+    revision: str | None, code: ResultCode, applied: str | None, sentence_start: str
+) -> None:
+    folder = FakeFolder()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, FakeSchema(revision)), DiagBundleVia.COMMAND
+    )
+
+    migration = _migration(created)
+    assert migration.status is CheckStatus.PROBLEM
+    assert migration.code is code
+    assert migration.message.startswith(sentence_start)
+    assert migration.details == {"applied": applied, "expected": "cc33"}
+    assert _checks(_document(folder))[1]["details"] == {"applied": applied, "expected": "cc33"}
+
+
+async def test_번호가_모르는_번호여도_문장에_든_값은_모양_번호와_안내뿐이다() -> None:
+    created = await create_diag_bundle(
+        _deps(FakeReach(), FakeFolder(), FakeSchema("zz99")), DiagBundleVia.COMMAND
+    )
+
+    assert _migration(created).message == (
+        "데이터베이스에 이 릴리스가 모르는 마이그레이션(zz99)이 적용돼 있습니다."
+        " 더 새 릴리스가 쓰던 데이터베이스에 옛 릴리스를 띄웠을 수 있습니다."
+        " 설치 안내의 '되돌리기'를 보세요."
+    )
+
+
+async def test_데이터베이스_연결이_문제이면_마이그레이션은_읽지_않고_막힌_것으로_적는다() -> None:
+    schema = FakeSchema()
+    folder = FakeFolder()
+
+    async def refused() -> ReachResult:
+        return _unreachable(UnreachableReason.REFUSED)
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(refused), folder, schema), DiagBundleVia.COMMAND
+    )
+
+    migration = _migration(created)
+    assert schema.reads == 0, f"연결이 문제인데 모양 번호를 읽은 횟수: {schema.reads}"
+    assert migration.status is CheckStatus.UNCHECKED
+    assert migration.code is ResultCode.BLOCKED_BY_DATABASE
+    assert migration.message == "데이터베이스에 연결하지 못해 확인하지 못했습니다."
+    assert migration.details == {}
+    assert table_read_block(created.checks[0], migration) is ResultCode.BLOCKED_BY_DATABASE
+
+
+async def test_데이터베이스_연결을_확인하지_못해도_마이그레이션은_막힌_것이다() -> None:
+    schema = FakeSchema()
+
+    async def broken() -> ReachResult:
+        raise RuntimeError(MARKER)
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(broken), FakeFolder(), schema), DiagBundleVia.COMMAND
+    )
+
+    assert created.checks[0].code is ResultCode.INTERNAL_ERROR
+    assert _migration(created).code is ResultCode.BLOCKED_BY_DATABASE
+    assert schema.reads == 0
+
+
+async def test_데이터베이스_연결이_정상일_때만_모양_번호를_한_번_읽는다() -> None:
+    schema = FakeSchema()
+
+    await create_diag_bundle(_deps(FakeReach(), FakeFolder(), schema), DiagBundleVia.COMMAND)
+
+    assert schema.reads == 1
+
+
+async def test_데이터베이스_연결_점검이_끝난_뒤에_마이그레이션을_읽는다() -> None:
+    events: list[str] = []
+
+    async def slow_reach() -> ReachResult:
+        await asyncio.sleep(0.05)
+        events.append("연결 점검 끝")
+        return _reached()
+
+    async def read() -> str | None:
+        events.append("모양 번호 읽기")
+        return "cc33"
+
+    await create_diag_bundle(
+        _deps(FakeReach(slow_reach), FakeFolder(), FakeSchema(behavior=read)),
+        DiagBundleVia.COMMAND,
+    )
+
+    assert events == ["연결 점검 끝", "모양 번호 읽기"]
+
+
+async def test_마이그레이션이_문제이면_제품의_표를_읽지_않는_판정이_나온다() -> None:
+    created = await create_diag_bundle(
+        _deps(FakeReach(), FakeFolder(), FakeSchema(None)), DiagBundleVia.COMMAND
+    )
+
+    assert table_read_block(created.checks[0], _migration(created)) is (
+        ResultCode.BLOCKED_BY_MIGRATION
+    )
+
+
+async def test_마이그레이션이_정상이면_제품의_표를_읽어도_된다() -> None:
+    created = await create_diag_bundle(_deps(FakeReach(), FakeFolder()), DiagBundleVia.COMMAND)
+
+    assert table_read_block(created.checks[0], _migration(created)) is None
+
+
+# ---------------------------------------------------------------- 데이터베이스를 읽는 일의 한도
+
+
+async def _never_read() -> str | None:
+    await asyncio.Event().wait()
+    raise AssertionError("끝나지 않는 가짜가 끝났다")
+
+
+async def test_읽기가_한도를_넘기면_그_점검만_timed_out이고_나머지는_끝까지_돈다() -> None:
+    schema = FakeSchema(behavior=_never_read)
+    folder = FakeFolder()
+    started = time.monotonic()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, schema), DiagBundleVia.COMMAND, read_limit=0.05
+    )
+
+    assert time.monotonic() - started < 3.0  # 끝나지 않는 읽기를 기다리지 않는다
+    assert created.checks[0].code is ResultCode.OK  # 데이터베이스 연결 점검은 그대로 정상이다
+    migration = _migration(created)
+    assert migration.status is CheckStatus.UNCHECKED
+    assert migration.code is ResultCode.TIMED_OUT
+    assert migration.message == (
+        "데이터베이스가 5초 안에 답하지 않아 확인하지 못했습니다."
+        " `docker compose logs --tail 200 postgres`를 보세요."
+    )
+    assert migration.details == {}
+    assert len(folder.files) == 1  # 묶음은 그래도 쓴다
+    assert table_read_block(created.checks[0], migration) is ResultCode.BLOCKED_BY_MIGRATION
+
+
+async def test_한도를_넘긴_읽기는_취소해서_쥐고_있던_것을_돌려주게_한다() -> None:
+    schema = FakeSchema(behavior=_never_read)
+
+    await create_diag_bundle(
+        _deps(FakeReach(), FakeFolder(), schema), DiagBundleVia.COMMAND, read_limit=0.05
+    )
+
+    assert schema.cancelled == 1
+
+
+async def test_읽기의_한도는_점검마다의_한도와_따로_받는다() -> None:
+    reach = FakeReach()
+
+    await create_diag_bundle(
+        _deps(reach, FakeFolder()), DiagBundleVia.COMMAND, check_limit=1.5, read_limit=0.05
+    )
+
+    assert reach.calls == [(DATABASE_URL, 1.5)]
+
+
+def test_읽기_한도의_기본값은_5초다() -> None:
+    default = inspect.signature(create_diag_bundle).parameters["read_limit"].default
+
+    assert default == DATABASE_READ_LIMIT_SECONDS == 5.0
+
+
+async def test_읽기가_예상하지_못한_오류를_내면_internal_error이고_예외의_글을_싣지_않는다() -> (
+    None
+):
+    async def broken() -> str | None:
+        raise RuntimeError(MARKER)
+
+    folder = FakeFolder()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, FakeSchema(behavior=broken)), DiagBundleVia.COMMAND
+    )
+
+    migration = _migration(created)
+    assert migration.status is CheckStatus.UNCHECKED
+    assert migration.code is ResultCode.INTERNAL_ERROR
+    assert created.failures == (CheckFailure(CheckName.MIGRATION, "RuntimeError"),)
+    assert MARKER not in next(iter(folder.files.values())).decode("utf-8")
+    assert table_read_block(created.checks[0], migration) is ResultCode.BLOCKED_BY_MIGRATION
+
+
+async def test_생성_전체의_한도가_먼저_차면_연결_점검과_마이그레이션_모두_timed_out이다() -> None:
+    schema = FakeSchema()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(_never), FakeFolder(), schema),
+        DiagBundleVia.SCREEN,
+        total_limit=0.05,
+        check_limit=30.0,
+    )
+
+    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT, ResultCode.TIMED_OUT]
+    assert created.checks[1].message == created.checks[0].message  # 생성 전체의 한도 문장
+    assert schema.reads == 0
+
+
+async def test_읽는_중에_생성_전체의_한도가_차면_읽기를_취소하고_timed_out으로_적는다() -> None:
+    schema = FakeSchema(behavior=_never_read)
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), FakeFolder(), schema),
+        DiagBundleVia.COMMAND,
+        total_limit=0.1,
+        read_limit=30.0,
+    )
+
+    assert created.checks[0].code is ResultCode.OK
+    assert _migration(created).code is ResultCode.TIMED_OUT
+    assert _migration(created).message.startswith("정해 둔 시간(300초) 안에 끝나지 않아")
+    assert schema.cancelled == 1
