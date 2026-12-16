@@ -6,6 +6,9 @@ import { expect, test } from "@playwright/test";
 import { makeTokenizerOutdated } from "./database";
 import { expectFrame, logIn } from "./screen";
 
+const REINDEX_PATH =
+  /\/api\/v1\/admin\/knowledge-bases\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/reindex$/u;
+
 test("낱말 분석기가 바뀐 지식베이스는 확인 필요 상자에 서고 재색인 시작을 누르면 시작된다", async ({
   page,
 }) => {
@@ -23,10 +26,10 @@ test("낱말 분석기가 바뀐 지식베이스는 확인 필요 상자에 서�
   await expect(box).toContainText("조각의 키워드 토큰만 다시 만듭니다.");
 
   // 재색인 시작을 누르면 서버가 202 로 답하고 경고 줄이 걷힌다(진행 줄이 서거나, 이미 끝났으면 상자가 사라진다).
+  // 경로는 이름이 아니라 지식베이스의 UUID 를 담는다.
   const started = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/v1/admin/knowledge-bases/default/reindex") &&
-      response.request().method() === "POST",
+      REINDEX_PATH.test(new URL(response.url()).pathname) && response.request().method() === "POST",
   );
   await box.getByRole("button", { name: "재색인 시작" }).click();
   expect((await started).status()).toBe(202);

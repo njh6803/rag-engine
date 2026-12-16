@@ -92,17 +92,17 @@ class SearchDeps:
 class SearchRequest:
     """검색 요청. `allowed_knowledge_base_ids`가 비면 토큰 범위는 전부다.
 
-    `groups`는 그룹 이름이다. `None`이나 빈 묶음이면 그룹으로 거르지 않고, 없는 이름은 아무
-    문서에도 맞지 않는다. `updated_after`는 그 시각을 포함하고 `updated_before`는 포함하지 않으며
-    오프셋이 있는 시각이다. `min_score`는 요청이 준 최소 점수이고 `None`이면 지식베이스의 기본값을
-    따른다.
+    `knowledge_base`는 지식베이스의 UUID이고 `None`이면 기본 지식베이스다. `groups`는 그룹의
+    UUID다. `None`이나 빈 묶음이면 그룹으로 거르지 않고, 없는 그룹의 UUID는 아무 문서에도 맞지
+    않는다. `updated_after`는 그 시각을 포함하고 `updated_before`는 포함하지 않으며 오프셋이 있는
+    시각이다. `min_score`는 요청이 준 최소 점수이고 `None`이면 지식베이스의 기본값을 따른다.
     """
 
     query: str
     top_k: int
-    knowledge_base: str | None
+    knowledge_base: UUID | None
     allowed_knowledge_base_ids: tuple[UUID, ...]
-    groups: tuple[str, ...] | None = None
+    groups: tuple[UUID, ...] | None = None
     updated_after: datetime | None = None
     updated_before: datetime | None = None
     min_score: float | None = None
@@ -128,10 +128,11 @@ class SearchOutcome(Enum):
 
 @dataclass(frozen=True, slots=True)
 class SearchResults:
-    """쓴 지식베이스의 이름과 점수 순의 후보(`top_k`개까지). 순위는 목록의 자리에 1을 더한
+    """쓴 지식베이스의 UUID와 이름, 점수 순의 후보(`top_k`개까지). 순위는 목록의 자리에 1을 더한
     값이다. `outcome`이 `NO_CURRENT_VERSION`이면 현재 색인 판이 없어 검색하지 않고 빈 결과를 낸
     것이다."""
 
+    knowledge_base_id: UUID
     knowledge_base: str
     hits: tuple[SearchHit, ...]
     timings: SearchTimings
@@ -210,11 +211,12 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
         async with deps.unit_of_work.begin() as transaction:
             knowledge_base = await _pick_knowledge_base(transaction.catalog, request)
             version = await _current_version(transaction.catalog, knowledge_base)
-            group_ids = await _group_ids(transaction.catalog, request.groups)
+        group_ids = _group_ids(request.groups)
         reranker = deps.reranker_for(knowledge_base)
         min_score = _effective_min_score(request, knowledge_base, reranker)
         if version is None:
             return SearchResults(
+                knowledge_base.id,
                 knowledge_base.name,
                 (),
                 SearchTimings(0.0, 0.0, 0.0),
@@ -253,6 +255,7 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
             # 후보가 없으면 `_rank`는 리랭커를 부르지 않는다. 부르지 않은 검색은 리랭커 칸을 비운다.
             reranked = reranker is not None and bool(found.hits)
             return SearchResults(
+                knowledge_base.id,
                 knowledge_base.name,
                 _at_least(hits, min_score)[: request.top_k],
                 SearchTimings(embedding_ms, sql_ms, rerank_ms),
@@ -316,10 +319,10 @@ async def _rerank(
 
 
 async def _pick_knowledge_base(catalog: Catalog, request: SearchRequest) -> KnowledgeBase:
-    """이름이 없으면 기본 지식베이스다. 없거나 토큰 범위 밖이면 같은 오류를 내 범위 밖 지식베이스의
+    """UUID가 없으면 기본 지식베이스다. 없거나 토큰 범위 밖이면 같은 오류를 내 범위 밖 지식베이스의
     존재를 드러내지 않는다."""
     if request.knowledge_base is not None:
-        found = await catalog.get_knowledge_base(request.knowledge_base)
+        found = await catalog.get_knowledge_base_by_id(request.knowledge_base)
     else:
         found = next(
             (
@@ -342,13 +345,12 @@ async def _current_version(catalog: Catalog, knowledge_base: KnowledgeBase) -> I
     return next((version for version in versions if version.id == current_id), None)
 
 
-async def _group_ids(catalog: Catalog, names: tuple[str, ...] | None) -> tuple[UUID, ...] | None:
-    """그룹 이름을 식별자로 푼다. 없는 이름은 빠지고 아무 문서에도 맞지 않는다. 이름을 주지 않았거나
+def _group_ids(groups: tuple[UUID, ...] | None) -> tuple[UUID, ...] | None:
+    """거를 그룹의 UUID. 없는 그룹의 UUID는 그대로 두어도 아무 문서에도 맞지 않는다. 주지 않았거나
     빈 묶음이면 그룹으로 거르지 않는다(`None`)."""
-    if not names:
+    if not groups:
         return None
-    groups = [await catalog.get_group(name) for name in dict.fromkeys(names)]
-    return tuple(group.id for group in groups if group is not None)
+    return tuple(dict.fromkeys(groups))
 
 
 async def _embed_query(deps: SearchDeps, version: IndexVersion, query: str) -> tuple[float, ...]:

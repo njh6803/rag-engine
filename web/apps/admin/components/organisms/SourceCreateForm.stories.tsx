@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { draftOf } from "../../format/schedule";
 import { aFolder, aFolderList } from "../../testing/folders";
+import { aGroupId } from "../../testing/ids";
 import { FolderPicker } from "./FolderPicker";
 import { SourceCreateForm, type SourceCreateValue } from "./SourceCreateForm";
 
@@ -18,16 +19,17 @@ const EMPTY: SourceCreateValue = {
 const FILLED: SourceCreateValue = {
   name: "nas-contracts",
   folder: "contracts/2026",
-  group: "legal",
+  // 고른 그룹은 이름이 아니라 UUID 다. 칸에는 이름이 보인다.
+  group: aGroupId("legal"),
   excludeText: "**/~$*\n*.tmp",
   schedule: { ...draftOf(null), kind: "weekly" },
 };
 
-const GROUPS = [
-  { name: "engineering", description: "" },
-  { name: "legal", description: "" },
-  { name: "sales", description: "" },
-];
+const GROUPS = ["engineering", "legal", "sales"].map((name) => ({
+  id: aGroupId(name),
+  name,
+  description: "",
+}));
 
 function picker(selected: string) {
   return (
@@ -89,9 +91,12 @@ export const Default: Story = {
 export const Filled: Story = {
   args: { value: FILLED, picker: picker("contracts/2026") },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("combobox", { name: "그룹" })).toHaveProperty(
-      "value",
-      "legal",
+    // 칸의 값은 UUID 이고 사람에게는 이름이 보인다.
+    const select = within(canvasElement).getByRole("combobox", { name: "그룹" });
+    await expect(select).toHaveProperty("value", aGroupId("legal"));
+    await expect(within(select).getByRole("option", { name: "legal" })).toHaveProperty(
+      "selected",
+      true,
     );
   },
 };

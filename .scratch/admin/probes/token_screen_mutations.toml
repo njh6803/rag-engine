@@ -54,8 +54,10 @@ expect_output = ["expected '' to be '전부' // Object.is equality"]
 
 [[mutation.edit]]
 file = "web/apps/admin/format/tokens.ts"
-old = '''  return token.knowledge_bases.length === 0 ? "전부" : token.knowledge_bases.join(", ");'''
-new = '''  return token.knowledge_bases.length === 0 ? "" : token.knowledge_bases.join(", ");'''
+old = '''  if (token.knowledge_bases.length === 0) {
+    return "전부";'''
+new = '''  if (token.knowledge_bases.length === 0) {
+    return "";'''
 
 [[mutation]]
 name = "지금과 같은 만료 시각을 앞날로 받는다"
@@ -148,8 +150,8 @@ expect_output = ["to match object { role: 'admin', knowledge_bases: [] }"]
 
 [[mutation.edit]]
 file = "web/apps/admin/components/pages/TokensPage.tsx"
-old = '''value.role === "admin" || value.knowledgeBase === "" ? [] : [value.knowledgeBase];'''
-new = '''value.knowledgeBase === "" ? [] : [value.knowledgeBase];'''
+old = '''value.role === "admin" ? [] : value.knowledgeBases;'''
+new = '''value.knowledgeBases;'''
 
 [[mutation]]
 name = "회수 확인 창이 확인을 눌러도 회수를 보내지 않는다"

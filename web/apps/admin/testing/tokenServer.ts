@@ -25,7 +25,7 @@ export interface TokenServer {
 
 interface Served {
   readonly tokens?: readonly Token[];
-  /** 지식베이스 이름들. 기본은 `default` 하나다. */
+  /** 지식베이스 이름들. UUID 는 이름에서 정한다(`aKnowledgeBaseId`). 기본은 `default` 하나다. */
   readonly knowledgeBases?: readonly string[];
 }
 
@@ -36,23 +36,24 @@ export function serveTokens(served: Served = {}): TokenServer {
   const calls: TokenServerCall[] = [];
   let current: readonly Token[] = served.tokens ?? [];
   let reads = 0;
+  const known = (served.knowledgeBases ?? ["default"]).map(aKnowledgeBase);
   network.use(
     http.get(api("/admin/tokens"), () => {
       reads += 1;
       return HttpResponse.json({ tokens: current });
     }),
-    http.get(api("/admin/knowledge-bases"), () =>
-      HttpResponse.json({
-        knowledge_bases: (served.knowledgeBases ?? ["default"]).map(aKnowledgeBase),
-      }),
-    ),
+    http.get(api("/admin/knowledge-bases"), () => HttpResponse.json({ knowledge_bases: known })),
     http.post<never, IssueBody>(api("/admin/tokens"), async ({ request }) => {
       const body = await request.json();
       calls.push({ method: "POST", path: new URL(request.url).pathname, body });
       const summary = aToken({
         name: body.name,
         role: body.role,
-        knowledge_bases: body.knowledge_bases ?? [],
+        // 서버처럼 UUID 마다 이름을 붙여 응답한다. 목록에 없는 UUID 는 삭제된 지식베이스다.
+        knowledge_bases: (body.knowledge_bases ?? []).map((id) => ({
+          id,
+          name: known.find((knowledgeBase) => knowledgeBase.id === id)?.name ?? null,
+        })),
         expires_at: body.expires_at ?? null,
       });
       current = [...current, summary];

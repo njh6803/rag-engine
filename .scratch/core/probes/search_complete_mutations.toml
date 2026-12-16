@@ -60,15 +60,15 @@ old = '''    if not 1 <= request.top_k <= deps.max_top_k:'''
 new = '''    if not 1 <= request.top_k:'''
 
 [[mutation]]
-name = "없는 그룹 이름만 주면 그룹으로 거르지 않는다"
+name = "없는 그룹의 UUID만 주면 그룹으로 거르지 않는다"
 tests = ["tests/app/test_search_documents.py"]
 expect = "red"
 expect_output = ['''Extra items in the left set:''']
 
 [[mutation.edit]]
 file = "src/rag_engine/app/search.py"
-old = '''    return tuple(group.id for group in groups if group is not None)'''
-new = '''    return tuple(group.id for group in groups if group is not None) or None'''
+old = '''    return tuple(dict.fromkeys(groups))'''
+new = '''    return None'''
 
 [[mutation]]
 name = "필터가 있어도 iterative_scan을 켜지 않는다"
@@ -196,11 +196,9 @@ expect = "red"
 expect_output = ['''At index 0 diff: 'document_not_found'''']
 
 [[mutation.edit]]
-file = "src/rag_engine/server/read_tools.py"
-old = '''    except ValueError:
-        raise RequestError(ErrorCode.INVALID_ARGUMENT, "document_id가 UUID 형식이 아니다") from None'''
-new = '''    except ValueError:
-        raise RequestError(ErrorCode.DOCUMENT_NOT_FOUND, "document_id가 UUID 형식이 아니다") from None'''
+file = "src/rag_engine/server/tool_support.py"
+old = '''        raise RequestError(ErrorCode.INVALID_ARGUMENT, f"{argument}가 UUID 형식이 아니다") from None'''
+new = '''        raise RequestError(ErrorCode.DOCUMENT_NOT_FOUND, f"{argument}가 UUID 형식이 아니다") from None'''
 
 # get_document의 전문 창(명세 "MCP 도구"): 제목 표시, 길이, 창을 자르는 규칙, 범위 검증.
 

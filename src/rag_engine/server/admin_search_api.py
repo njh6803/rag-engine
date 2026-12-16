@@ -8,6 +8,7 @@
 import logging
 import time
 from typing import Final
+from uuid import UUID
 
 from fastapi import APIRouter, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -27,7 +28,7 @@ _MS_PER_SECOND: Final = 1000.0
 _RESPONSES: dict[int | str, dict[str, object]] = {
     404: {
         "model": ProblemDetails,
-        "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
+        "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
     },
     503: {
         "model": ProblemDetails,
@@ -49,7 +50,7 @@ class SearchTestRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     query: str = Field(min_length=1, description="찾을 질문. 저장하지도 로그에 남기지도 않는다")
-    knowledge_base: str = Field(min_length=1, description="찾을 지식베이스의 이름")
+    knowledge_base: UUID = Field(description="찾을 지식베이스의 UUID")
     top_k: int | None = Field(default=None, description="결과 수의 상한. 비우면 서버의 기본값")
     min_score: float | None = Field(
         default=None,
@@ -67,6 +68,7 @@ class SearchTestRequest(BaseModel):
 class SearchTestResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    knowledge_base_id: UUID = Field(description="검색에 쓴 지식베이스의 UUID")
     knowledge_base: str = Field(description="검색에 쓴 지식베이스의 이름")
     results: list[SearchResult] = Field(
         description=(
@@ -114,6 +116,7 @@ def build_admin_search_router(deps: SearchDeps, *, default_top_k: int) -> APIRou
             rerank_ms=found.timings.rerank_ms,
         )
         return SearchTestResponse(
+            knowledge_base_id=found.knowledge_base_id,
             knowledge_base=found.knowledge_base,
             results=[search_result_of(hit, rank) for rank, hit in enumerate(found.hits, start=1)],
             took_ms=took_ms,

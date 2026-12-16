@@ -68,16 +68,25 @@ async def test_그룹을_바꿔_넣으면_옛_지식베이스에서_바로_빠�
         "규정.docx"
     ]
 
-    moved = await round_trip.ingest_bytes(data, fields={"group": "팀B"})
+    moved = await round_trip.ingest_bytes(data, fields={"group": str(round_trip.group_id("팀B"))})
 
     assert moved.status_code == 202
     body = moved.json()
     assert (body["action"], body["document_id"]) == ("updated", first.json()["document_id"])
     assert body["job_id"] is not None
     assert output(await round_trip.search("연차휴가")).results == []
-    assert output(await round_trip.search("연차휴가", knowledge_base="b")).results == []
+    assert (
+        output(
+            await round_trip.search(
+                "연차휴가", knowledge_base=str(round_trip.knowledge_base_id("b"))
+            )
+        ).results
+        == []
+    )
     assert await round_trip.work() == 1
-    found = output(await round_trip.search("연차휴가", knowledge_base="b"))
+    found = output(
+        await round_trip.search("연차휴가", knowledge_base=str(round_trip.knowledge_base_id("b")))
+    )
     assert [item.key for item in found.results] == ["규정.docx"]
     assert output(await round_trip.search("연차휴가")).results == []
 
@@ -92,7 +101,7 @@ async def test_내용과_그룹을_바꾼_직후_파싱_전의_get_document는_�
     parsed = document_output(await round_trip.get_document(document_id, include_text=True))
     assert parsed.text is not None and "연차휴가" in parsed.text
 
-    await round_trip.ingest(*출장, fields={"group": "팀B"})
+    await round_trip.ingest(*출장, fields={"group": str(round_trip.group_id("팀B"))})
 
     pending = document_output(await round_trip.get_document(document_id, include_text=True))
     assert (pending.text_length, pending.text, pending.next_offset) == (None, None, None)
@@ -171,7 +180,7 @@ async def test_requeued와_그룹만_바뀐_갱신_뒤에는_새_원본이_남�
     assert requeued.json()["action"] == "requeued"
     assert _blobs(round_trip.server, document_id) == [original]
     await round_trip.work()
-    moved = await round_trip.ingest_bytes(data, fields={"group": "팀B"})
+    moved = await round_trip.ingest_bytes(data, fields={"group": str(round_trip.group_id("팀B"))})
 
     assert moved.json()["action"] == "updated"
     assert _blobs(round_trip.server, document_id) == [original]

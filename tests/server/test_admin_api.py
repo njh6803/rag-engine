@@ -5,7 +5,7 @@
 임베딩 서버만 스텁이다. 오류 응답은 `application/problem+json`이다.
 """
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from tests.harness import RunningServer
@@ -65,6 +65,7 @@ async def test_수집_직후의_작업_조회는_대기_작업과_받음_상태�
     assert (document["status"], document["error_code"]) == ("received", None)
     assert document["indexes"] == [
         {
+            "knowledge_base_id": str(round_trip.knowledge_base_id()),
             "knowledge_base": "default",
             "index_version": "current",
             "status": None,
@@ -184,6 +185,7 @@ async def test_문서_조회는_원천_그룹_메타데이터와_색인_상태�
         "key",
         "title",
         "source",
+        "group_id",
         "group",
         "mime",
         "size_bytes",
@@ -199,12 +201,15 @@ async def test_문서_조회는_원천_그룹_메타데이터와_색인_상태�
         "indexes",
     }
     assert (body["key"], body["source"], body["group"]) == ("규정.docx", "default", "default")
+    assert body["group_id"] == str(round_trip.group_id())
     assert body["metadata"] == {"부서": "기획팀"}
     assert body["status"] == "parsed"
     assert (body["overall_status"], body["overall_error_code"]) == ("indexed", None)
     assert body["deleted_at"] is None
     assert body["updated_at"].endswith("Z")
-    assert [(i["knowledge_base"], i["status"]) for i in body["indexes"]] == [("default", "indexed")]
+    assert [
+        (i["knowledge_base_id"], i["knowledge_base"], i["status"]) for i in body["indexes"]
+    ] == [(str(round_trip.knowledge_base_id()), "default", "indexed")]
 
 
 async def test_그룹이_여러_지식베이스에_들면_지식베이스마다_색인_상태를_낸다(
@@ -213,15 +218,21 @@ async def test_그룹이_여러_지식베이스에_들면_지식베이스마다_
     round_trip.drop_reranker()
     await round_trip.add_group_with_knowledge_base("팀B", "b")
     round_trip.link_group("팀B", "default")
-    ingested = (await round_trip.ingest(*휴가, fields={"group": "팀B"})).json()
+    ingested = (
+        await round_trip.ingest(*휴가, fields={"group": str(round_trip.group_id("팀B"))})
+    ).json()
     await round_trip.work()
 
     body = _get(round_trip.server, f"{DOCUMENTS}/{ingested['document_id']}").json()
 
-    assert [(i["knowledge_base"], i["index_version"], i["status"]) for i in body["indexes"]] == [
-        ("b", "current", "indexed"),
-        ("default", "current", "indexed"),
+    assert [
+        (i["knowledge_base_id"], i["knowledge_base"], i["index_version"], i["status"])
+        for i in body["indexes"]
+    ] == [
+        (str(round_trip.knowledge_base_id("b")), "b", "current", "indexed"),
+        (str(round_trip.knowledge_base_id()), "default", "current", "indexed"),
     ]
+    assert body["group_id"] == str(round_trip.group_id("팀B"))
     assert all(index["chunk_count"] > 0 for index in body["indexes"])
 
 
@@ -250,7 +261,8 @@ async def test_문서_목록은_키_상태_그룹으로_거르고_최근_순이�
 ) -> None:
     round_trip.add_group("팀B")
     first = (await round_trip.ingest(*휴가, filename="휴가.docx")).json()
-    second = (await round_trip.ingest(*출장, filename="출장.docx", fields={"group": "팀B"})).json()
+    team_b = str(round_trip.group_id("팀B"))
+    second = (await round_trip.ingest(*출장, filename="출장.docx", fields={"group": team_b})).json()
     await round_trip.work()
     await round_trip.delete("출장.docx")
     server = round_trip.server
@@ -264,14 +276,14 @@ async def test_문서_목록은_키_상태_그룹으로_거르고_최근_순이�
     assert ids(key="휴가.docx") == [first["document_id"]]
     assert ids(status="deleted") == [second["document_id"]]
     assert ids(status="parsed") == [first["document_id"]]
-    assert ids(group="팀B") == [second["document_id"]]
-    assert ids(group="없는 그룹") == []
+    assert ids(group=team_b) == [second["document_id"]]
+    assert ids(group=str(uuid4())) == []
     assert ids(limit=1) == [second["document_id"]]
     assert ids(after=second["document_id"]) == [first["document_id"]]
 
 
 async def test_문서_목록의_잘못된_조건은_422다(server: RunningServer) -> None:
-    for params in ({"status": "없는상태"}, {"limit": 0}, {"after": "아님"}):
+    for params in ({"status": "없는상태"}, {"limit": 0}, {"after": "아님"}, {"group": "팀B"}):
         response = _get(server, DOCUMENTS, **params)
 
         assert response.status_code == 422, params

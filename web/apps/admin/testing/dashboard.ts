@@ -3,6 +3,7 @@
 // `dashboardServer.ts` 에 있다.
 
 import type { BackupStatus, BackupWarning, Dashboard, KnowledgeBase } from "../api/dashboard";
+import { aKnowledgeBaseId } from "./ids";
 
 /** 백업 경고 하나. 기본은 마지막 백업 실패(보드 dash-a)다. 대시보드가 싣는 경고라 크기 칸은 늘 null 이다. */
 export function aBackupWarning(overrides: Partial<BackupWarning> = {}): BackupWarning {
@@ -50,9 +51,16 @@ export function anEmptyDashboard(): Dashboard {
   };
 }
 
+/**
+ * 지식베이스 하나. 이름을 덮으면 UUID(`id`)도 그 이름에서 새로 정한다. 기본 지식베이스(`default`)만 `is_default` 가 참이다.
+ * 화면은 이름이 아니라 이 UUID 를 서버에 보낸다.
+ */
 export function aKnowledgeBase(overrides: Partial<KnowledgeBase> = {}): KnowledgeBase {
+  const name = overrides.name ?? "default";
   return {
-    name: "default",
+    id: aKnowledgeBaseId(name),
+    name,
+    is_default: name === "default",
     description: "",
     document_count: 1284,
     chunk_count: 18902,

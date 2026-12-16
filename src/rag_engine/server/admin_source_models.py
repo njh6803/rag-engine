@@ -1,7 +1,8 @@
 """원천 관리 API의 요청·응답 모델(source-sync 명세 "관리 API"). 경로의 `v1`이 버전이다(원칙 VII).
 
 원천 응답의 칸은 목록과 하나 보기가 같다. 밀어 넣는 원천에서는 가져오는 원천만 쓰는 칸(`connector`,
-`config`, `group`, `schedule`, `next_run_at`, `paused`, `exclude_patterns`)이 null이다.
+`config`, `group_id`, `group`, `schedule`, `next_run_at`, `paused`, `exclude_patterns`)이
+null이다.
 `last_sync`는 가장 최근 동기화 기록이고 기록이 없으면 null이다. 시각은 UTC `Z`로 낸다(ADR 0015).
 """
 
@@ -59,8 +60,8 @@ class CreatePullSourceRequest(BaseModel):
     config: dict[str, JsonValue] = Field(
         description="커넥터 설정(JSON 객체). 비밀 값을 넣지 않는다. 서버 경로 원천은 `folder` 하나"
     )
-    group: str | None = Field(
-        default=None, description="문서가 드는 그룹 이름. 적지 않으면 기본 그룹"
+    group: UUID | None = Field(
+        default=None, description="문서가 드는 그룹의 UUID. 적지 않으면 기본 그룹"
     )
     exclude_patterns: list[str] = Field(
         default_factory=list, description="이 패턴에 맞는 키는 동기화에서 거른다"
@@ -155,6 +156,7 @@ class SourceResponse(BaseModel):
     kind: SourceKind
     connector: str | None = Field(description="가져오는 원천의 커넥터 이름")
     config: dict[str, JsonValue] | None = Field(description="가져오는 원천의 커넥터 설정")
+    group_id: UUID | None = Field(description="가져오는 원천의 문서가 드는 그룹의 UUID")
     group: str | None = Field(description="가져오는 원천의 문서가 드는 그룹 이름")
     schedule: str | None = Field(description="가져오는 원천의 일정 표현식. 일정이 없으면 null")
     next_run_at: UtcTime | None = Field(description="다음 동기화 시각")
@@ -182,6 +184,7 @@ class SourceResponse(BaseModel):
             kind=source.kind,
             connector=source.connector,
             config=None if source.config is None else _CONFIG.validate_python(source.config),
+            group_id=source.group_id,
             group=report.group,
             schedule=source.schedule,
             next_run_at=source.next_run_at,

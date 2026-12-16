@@ -1,8 +1,8 @@
 """작업·문서·그룹 이름 조회의 관리 API(명세 "관리 API", 스토리 7, 8과 "화면이 쓰는 조회"). 모두
 `admin` 토큰의 몫이다(인증 미들웨어가 `reader`의 REST를 막는다).
 
-목록은 최근 순이고 커서는 마지막으로 본 ID다(UUIDv7이 시간순이라 ID 비교로 한다). 없는 그룹 이름으로
-거른 문서 목록은 오류가 아니라 빈 목록이고 없는 원천 이름도 같다.
+목록은 최근 순이고 커서는 마지막으로 본 ID다(UUIDv7이 시간순이라 ID 비교로 한다). 그룹은 UUID로
+거르고, 없는 그룹의 UUID로 거른 문서 목록은 오류가 아니라 빈 목록이고 없는 원천 이름도 같다.
 """
 
 from typing import Annotated, Final
@@ -72,7 +72,7 @@ def build_admin_query_router(unit_of_work: UnitOfWork) -> APIRouter:
     @router.get("/documents", operation_id="list_documents")
     async def documents(
         status: Annotated[DocumentState | None, Query(description="이 상태의 문서만")] = None,
-        group: Annotated[str | None, Query(description="이 그룹 이름의 문서만")] = None,
+        group: Annotated[UUID | None, Query(description="이 그룹 UUID의 문서만")] = None,
         source: Annotated[str | None, Query(description="이 원천 이름의 문서만")] = None,
         key: Annotated[
             str | None,

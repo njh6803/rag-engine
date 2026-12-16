@@ -4,12 +4,13 @@
 """
 
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from tests.harness import RunningServer
 
 PATH = "/api/v1/admin/tokens"
+KNOWLEDGE_BASES = "/api/v1/admin/knowledge-bases"
 
 
 def _auth(server: RunningServer) -> dict[str, str]:
@@ -47,14 +48,43 @@ def test_발급하면_201과_원문을_한_번_돌려주고_그_토큰으로_접
     assert listed.status_code == 200
 
 
-def test_목록은_원문_없이_지식베이스_이름과_만료를_낸다(server: RunningServer) -> None:
+def _default_knowledge_base_id(server: RunningServer) -> str:
+    """기본 지식베이스의 UUID. 서버는 범위를 UUID로만 받는다."""
+    response = httpx.get(server.base_url + KNOWLEDGE_BASES, headers=_auth(server))
+    (found,) = [item["id"] for item in response.json()["knowledge_bases"] if item["is_default"]]
+    identifier: str = found
+    return identifier
+
+
+def test_발급_응답은_범위를_UUID와_이름의_항목으로_낸다(server: RunningServer) -> None:
+    default_id = _default_knowledge_base_id(server)
+
+    response = _post(server, {"name": "읽기", "role": "reader", "knowledge_bases": [default_id]})
+
+    assert response.status_code == 201
+    assert response.json()["knowledge_bases"] == [{"id": default_id, "name": "default"}]
+
+
+def test_범위의_UUID가_겹치면_하나로_저장한다(server: RunningServer) -> None:
+    default_id = _default_knowledge_base_id(server)
+
+    response = _post(
+        server, {"name": "읽기", "role": "reader", "knowledge_bases": [default_id, default_id]}
+    )
+
+    assert response.status_code == 201
+    assert response.json()["knowledge_bases"] == [{"id": default_id, "name": "default"}]
+
+
+def test_목록은_원문_없이_지식베이스의_UUID와_이름과_만료를_낸다(server: RunningServer) -> None:
     expires_at = (datetime.now(UTC) + timedelta(days=1)).replace(microsecond=0)
+    default_id = _default_knowledge_base_id(server)
     created = _post(
         server,
         {
             "name": "읽기",
             "role": "reader",
-            "knowledge_bases": ["default"],
+            "knowledge_bases": [default_id],
             "expires_at": expires_at.isoformat(),
         },
     ).json()
@@ -67,14 +97,17 @@ def test_목록은_원문_없이_지식베이스_이름과_만료를_낸다(serv
     assert all("token" not in token for token in tokens)
     reader = tokens[1]
     assert reader["id"] == created["id"]
-    assert reader["knowledge_bases"] == ["default"]
+    assert reader["knowledge_bases"] == [{"id": default_id, "name": "default"}]
     assert reader["expires_at"] == expires_at.isoformat().replace("+00:00", "Z")
     assert [token["revoked_at"] for token in tokens] == [None, None]
     assert created["token"] not in response.text
 
 
 def test_admin_토큰에_범위를_주면_422이고_어느_칸인지_알린다(server: RunningServer) -> None:
-    response = _post(server, {"name": "범위", "role": "admin", "knowledge_bases": ["default"]})
+    response = _post(
+        server,
+        {"name": "범위", "role": "admin", "knowledge_bases": [_default_knowledge_base_id(server)]},
+    )
 
     assert response.status_code == 422
     assert response.headers["content-type"] == "application/problem+json"
@@ -142,14 +175,25 @@ def test_시각에_오프셋이_없으면_422이다(server: RunningServer) -> No
     assert [error["loc"] for error in response.json()["errors"]] == [["body", "expires_at"]]
 
 
-def test_없는_지식베이스를_범위로_주면_404이다(server: RunningServer) -> None:
-    response = _post(
-        server, {"name": "없음", "role": "reader", "knowledge_bases": ["없는_지식베이스"]}
-    )
+def test_없는_지식베이스의_UUID를_범위로_주면_404이다(server: RunningServer) -> None:
+    response = _post(server, {"name": "없음", "role": "reader", "knowledge_bases": [str(uuid4())]})
 
     assert response.status_code == 404
     assert response.json()["code"] == "knowledge_base_not_found"
     assert response.headers["content-type"] == "application/problem+json"
+
+
+def test_지식베이스를_이름으로_범위에_주면_422이고_토큰을_만들지_않는다(
+    server: RunningServer,
+) -> None:
+    response = _post(server, {"name": "이름", "role": "reader", "knowledge_bases": ["default"]})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert [error["loc"] for error in body["errors"]] == [["body", "knowledge_bases", 0]]
+    listed = httpx.get(server.base_url + PATH, headers=_auth(server)).json()["tokens"]
+    assert [token["name"] for token in listed] == ["시험"]
 
 
 def test_회수하면_204이고_다시_회수해도_204이다(server: RunningServer) -> None:

@@ -13,7 +13,7 @@ import { useState } from "react";
 import { type IssuedToken, issueToken, revokeToken, type Token } from "../../api/tokens";
 import { expiryOf, liveTokens } from "../../format/tokens";
 import { issuesOf, type TokenIssues } from "../../format/tokenIssues";
-import { useKnowledgeBaseNames, useTokenAction, useTokens } from "../../hooks/queries/tokens";
+import { useKnowledgeBaseOptions, useTokenAction, useTokens } from "../../hooks/queries/tokens";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import {
@@ -25,16 +25,16 @@ import {
 import { TokensView } from "../organisms/TokensView";
 import { AdminScreen } from "./AdminScreen";
 
-const EMPTY: IssueValue = { name: "", role: "reader", knowledgeBase: "", expiryText: "" };
+const EMPTY: IssueValue = { name: "", role: "reader", knowledgeBases: [], expiryText: "" };
 
 interface IssueDialogProps {
   readonly onIssued: (issued: IssuedToken) => void;
   readonly onClose: () => void;
 }
 
-/** 발급 창. 창이 열려 있는 동안만 지식베이스 이름을 읽고, 칸의 값과 거절의 말은 창이 든다. */
+/** 발급 창. 창이 열려 있는 동안만 지식베이스 목록을 읽고, 칸의 값과 거절의 말은 창이 든다. 지식베이스는 UUID 로 보낸다. */
 function IssueDialog({ onIssued, onClose }: IssueDialogProps) {
-  const knowledgeBases = useKnowledgeBaseNames();
+  const knowledgeBases = useKnowledgeBaseOptions();
   const action = useTokenAction();
   const [value, setValue] = useState<IssueValue>(EMPTY);
   const [issues, setIssues] = useState<TokenIssues>({});
@@ -55,7 +55,8 @@ function IssueDialog({ onIssued, onClose }: IssueDialogProps) {
       return;
     }
     setIssues({});
-    const scope = value.role === "admin" || value.knowledgeBase === "" ? [] : [value.knowledgeBase];
+    // admin 은 범위를 늘 비운다. 고른 뒤 그 사이 지워진 지식베이스는 서버가 404 로 거절하고 칸 아래에 그 말이 선다.
+    const scope = value.role === "admin" ? [] : value.knowledgeBases;
     void action
       .run(() =>
         issueToken({

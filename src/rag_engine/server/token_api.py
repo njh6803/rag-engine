@@ -13,6 +13,11 @@ from rag_engine.domain.ports import TokenStore, UnitOfWork
 from rag_engine.server.api_version import API_VERSION
 
 
+def _no_knowledge_bases() -> list[UUID]:
+    """범위를 주지 않은 발급 요청의 기본값. 비면 모든 지식베이스다."""
+    return []
+
+
 class IssueTokenRequest(BaseModel):
     # 모르는 키를 버리면 `knowledge_base` 같은 오타가 빈 범위("비면 전부")로 읽혀 더 넓은
     # 토큰이 나온다(원칙 V).
@@ -20,12 +25,21 @@ class IssueTokenRequest(BaseModel):
 
     name: str = Field(min_length=1, max_length=200, description="토큰의 이름")
     role: TokenRole = Field(description="`admin`은 REST와 MCP 전부, `reader`는 MCP만")
-    knowledge_bases: list[str] = Field(
-        default_factory=list,
-        description="`reader`가 볼 지식베이스 이름. 비면 전부. `admin`에는 줄 수 없다",
+    knowledge_bases: list[UUID] = Field(
+        default_factory=_no_knowledge_bases,
+        description="`reader`가 볼 지식베이스의 UUID. 비면 전부. `admin`에는 줄 수 없다",
     )
     expires_at: AwareDatetime | None = Field(
         default=None, description="만료 시각(오프셋이 붙은 ISO 8601). 지난 시각이면 422"
+    )
+
+
+class ScopedKnowledgeBaseResponse(BaseModel):
+    """토큰 범위의 지식베이스 하나."""
+
+    id: UUID = Field(description="지식베이스의 UUID")
+    name: str | None = Field(
+        description="지식베이스의 이름. 그 지식베이스를 지웠으면 null이다(범위의 UUID는 남는다)"
     )
 
 
@@ -33,7 +47,9 @@ class TokenSummary(BaseModel):
     id: UUID
     name: str
     role: TokenRole
-    knowledge_bases: list[str]
+    knowledge_bases: list[ScopedKnowledgeBaseResponse] = Field(
+        description="토큰이 닿는 지식베이스. 비면 전부에 닿는다"
+    )
     expires_at: datetime | None
     revoked_at: datetime | None = Field(
         description="회수한 시각. 회수하지 않았으면 null. 회수한 토큰도 목록에 남는다"
@@ -59,7 +75,9 @@ def _summary(view: TokenView) -> TokenSummary:
         id=token.id,
         name=token.name,
         role=token.role,
-        knowledge_bases=list(view.knowledge_base_names),
+        knowledge_bases=[
+            ScopedKnowledgeBaseResponse(id=item.id, name=item.name) for item in view.knowledge_bases
+        ],
         expires_at=_utc(token.expires_at),
         revoked_at=_utc(token.revoked_at),
         created_at=token.created_at.astimezone(UTC),
@@ -76,11 +94,11 @@ def build_token_router(token_store: TokenStore, unit_of_work: UnitOfWork) -> API
             unit_of_work,
             name=body.name,
             role=body.role,
-            knowledge_base_names=body.knowledge_bases,
+            knowledge_base_ids=body.knowledge_bases,
             expires_at=body.expires_at,
             now=datetime.now(UTC),
         )
-        view = TokenView(issued.token, tuple(dict.fromkeys(body.knowledge_bases)))
+        view = TokenView(issued.token, issued.knowledge_bases)
         return IssuedTokenResponse(**_summary(view).model_dump(), token=issued.raw)
 
     @router.get("/tokens", operation_id="list_tokens")

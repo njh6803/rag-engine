@@ -98,7 +98,7 @@ _NOT_FOUND: dict[int | str, dict[str, object]] = {
     404: {"model": ProblemDetails, "description": "그 이름의 원천이 없다(`source_not_found`)"},
 }
 _CREATE_PROBLEMS: dict[int | str, dict[str, object]] = {
-    404: {"model": ProblemDetails, "description": "그 이름의 그룹이 없다(`group_not_found`)"},
+    404: {"model": ProblemDetails, "description": "그 UUID의 그룹이 없다(`group_not_found`)"},
     409: {
         "model": ProblemDetails,
         "description": (

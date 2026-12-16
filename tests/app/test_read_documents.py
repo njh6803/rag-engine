@@ -90,8 +90,11 @@ async def test_문서_정보는_원천과_그룹의_이름과_현재_판의_조�
     view = await _get(pipeline, document_id)
 
     assert (view.source, view.group, view.document.key) == ("default", "default", "규정.docx")
-    assert view.chunk_counts == {"default": len(await pipeline.chunk_texts(document_id))}
-    assert view.chunk_counts["default"] > 0
+    assert view.group_id == pipeline.group.id
+    counts = {item.knowledge_base: item for item in view.chunk_counts}
+    assert counts["default"].knowledge_base_id == pipeline.knowledge_base.id
+    assert counts["default"].chunk_count == len(await pipeline.chunk_texts(document_id))
+    assert counts["default"].chunk_count > 0
 
 
 async def test_글을_요청하지_않아도_전문의_길이는_내고_글과_next_offset은_null이다(
@@ -246,7 +249,7 @@ async def test_범위_밖에만_든_문서는_찾을_수_없고_범위_안_지�
 
     async def view_with(*scope: KnowledgeBase) -> list[str]:
         view = await _get(pipeline, document_id, scope=tuple(item.id for item in scope))
-        return sorted(view.chunk_counts)
+        return sorted(item.knowledge_base for item in view.chunk_counts)
 
     assert await view_with() == ["default", "추가"]
     assert await view_with(pipeline.knowledge_base) == ["default"]
@@ -279,7 +282,7 @@ async def test_현재_판이_없는_지식베이스의_조각_수는_0이다(pip
 
     view = await _get(pipeline, document_id)
 
-    assert view.chunk_counts["추가"] == 0
+    assert {item.knowledge_base: item.chunk_count for item in view.chunk_counts}["추가"] == 0
 
 
 async def test_지식베이스_목록은_문서_수와_기본_표시를_싣고_범위_밖은_뺀다(

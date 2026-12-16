@@ -2,8 +2,8 @@
 // 시각 읽기를 본다.
 
 import { describe, expect, test } from "vitest";
-import { aToken } from "../testing/tokens";
-import { expiryOf, isExpired, liveTokens, scopeText } from "./tokens";
+import { aDeletedScope, aScope, aToken } from "../testing/tokens";
+import { expiryOf, isExpired, liveTokens, pointsOnlyAtDeleted, scopeOf, scopeText } from "./tokens";
 
 const NOW = new Date(2026, 11, 2, 12, 0, 0);
 
@@ -45,7 +45,37 @@ describe("liveTokens", () => {
 describe("scopeText", () => {
   test("범위가 비면 전부이고 있으면 이름을 쉼표로 잇는다", () => {
     expect(scopeText(aToken({ knowledge_bases: [] }))).toBe("전부");
-    expect(scopeText(aToken({ knowledge_bases: ["default", "wiki"] }))).toBe("default, wiki");
+    expect(scopeText(aToken({ knowledge_bases: [aScope("default"), aScope("wiki")] }))).toBe(
+      "default, wiki",
+    );
+  });
+
+  test("삭제된 지식베이스가 하나뿐이면 UUID 앞부분을 적고 다른 것과 섞이면 개수로 센다", () => {
+    const gone = aDeletedScope("0193c4a3-5b24-7000-8000-000000000001");
+    const other = aDeletedScope("0193c4a3-5b24-7000-8000-000000000002");
+
+    expect(scopeText(aToken({ knowledge_bases: [gone] }))).toBe("삭제된 지식베이스 0193c4a3-5b24…");
+    expect(scopeText(aToken({ knowledge_bases: [aScope("dev"), gone] }))).toBe(
+      "dev, 삭제된 지식베이스 1개",
+    );
+    expect(scopeText(aToken({ knowledge_bases: [gone, other] }))).toBe("삭제된 지식베이스 2개");
+  });
+});
+
+describe("scopeOf와 pointsOnlyAtDeleted", () => {
+  test("이름이 null 인 것은 삭제된 지식베이스의 UUID 로 가른다", () => {
+    const gone = aDeletedScope("0193c4a3-5b24-7000-8000-000000000001");
+    const token = aToken({ knowledge_bases: [aScope("dev"), gone] });
+
+    expect(scopeOf(token)).toEqual({ names: ["dev"], deleted: [gone.id] });
+    expect(pointsOnlyAtDeleted(token)).toBe(false);
+  });
+
+  test("삭제된 것만 가리키는 토큰만 아무것도 찾지 못한다고 가른다", () => {
+    const gone = aDeletedScope("0193c4a3-5b24-7000-8000-000000000001");
+
+    expect(pointsOnlyAtDeleted(aToken({ knowledge_bases: [gone] }))).toBe(true);
+    expect(pointsOnlyAtDeleted(aToken({ knowledge_bases: [] }))).toBe(false);
   });
 });
 

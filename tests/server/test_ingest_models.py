@@ -77,10 +77,23 @@ def test_metadata의_값과_키에_NUL이_있으면_거부한다(raw: str) -> No
         IngestFields.model_validate({"metadata": raw})
 
 
-@pytest.mark.parametrize("name", ["key", "group"])
-def test_key와_group에_NUL이_있으면_거부한다(name: str) -> None:
+def test_key에_NUL이_있으면_거부한다() -> None:
     with pytest.raises(ValidationError, match="NUL 문자"):
-        IngestFields.model_validate({name: "a\x00b"})
+        IngestFields.model_validate({"key": "a\x00b"})
+
+
+@pytest.mark.parametrize("name", ["default", "a\x00b", "", "123"])
+def test_group은_UUID_모양이_아니면_거부한다(name: str) -> None:
+    with pytest.raises(ValidationError, match="UUID") as caught:
+        IngestFields.model_validate({"group": name})
+
+    assert [error["loc"] for error in caught.value.errors()] == [("group",)]
+
+
+def test_group은_UUID_글을_받아_UUID로_읽는다() -> None:
+    fields = IngestFields.model_validate({"group": str(_ID)})
+
+    assert fields.group == _ID
 
 
 def test_updated_at은_오프셋이_있는_ISO_8601을_받는다() -> None:

@@ -3,6 +3,7 @@
 import re
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
 
@@ -12,6 +13,7 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.app.tokens import (
     TOKEN_PREFIX,
     IssuedToken,
+    ScopedKnowledgeBase,
     authenticate,
     bootstrap_admin_token,
     hash_token,
@@ -20,7 +22,7 @@ from rag_engine.app.tokens import (
     new_token_text,
     revoke_token,
 )
-from rag_engine.domain.entities import TokenRole
+from rag_engine.domain.entities import Token, TokenRole
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
 from rag_engine.domain.identifiers import new_id
 
@@ -42,7 +44,7 @@ async def _issue(
     pair: tuple[PostgresTokenStore, PostgresUnitOfWork],
     *,
     role: TokenRole = TokenRole.ADMIN,
-    knowledge_bases: tuple[str, ...] = (),
+    knowledge_bases: tuple[UUID, ...] = (),
     expires_at: datetime | None = None,
 ) -> IssuedToken:
     store, unit_of_work = pair
@@ -51,7 +53,7 @@ async def _issue(
         unit_of_work,
         name="시험 토큰",
         role=role,
-        knowledge_base_names=knowledge_bases,
+        knowledge_base_ids=knowledge_bases,
         expires_at=expires_at,
         now=NOW,
     )
@@ -86,26 +88,34 @@ async def test_발급한_토큰은_원문과_해시로_저장되고_원문은_�
     assert issued.raw not in repr(stored)
 
 
-async def test_지식베이스_이름의_범위는_id로_바뀌어_저장된다(
-    store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
-) -> None:
-    _, unit_of_work = store_and_unit_of_work
+async def _default_id(pair: tuple[PostgresTokenStore, PostgresUnitOfWork]) -> UUID:
+    _, unit_of_work = pair
     async with unit_of_work.begin() as transaction:
         default = await transaction.catalog.get_knowledge_base("default")
     assert default is not None
+    return default.id
+
+
+async def test_범위의_UUID는_중복을_빼고_그대로_저장되고_이름과_함께_발급_결과에_실린다(
+    store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
+) -> None:
+    default_id = await _default_id(store_and_unit_of_work)
 
     issued = await _issue(
-        store_and_unit_of_work, role=TokenRole.READER, knowledge_bases=("default", "default")
+        store_and_unit_of_work, role=TokenRole.READER, knowledge_bases=(default_id, default_id)
     )
 
-    assert issued.token.knowledge_base_ids == (default.id,)
+    assert issued.token.knowledge_base_ids == (default_id,)
+    assert issued.knowledge_bases == (ScopedKnowledgeBase(default_id, "default"),)
 
 
 async def test_admin_토큰에_범위를_주면_거부한다(
     store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
 ) -> None:
+    default_id = await _default_id(store_and_unit_of_work)
+
     with pytest.raises(InvalidInput) as caught:
-        await _issue(store_and_unit_of_work, knowledge_bases=("default",))
+        await _issue(store_and_unit_of_work, knowledge_bases=(default_id,))
 
     assert caught.value.code is ErrorCode.VALIDATION_ERROR
     assert caught.value.loc == ("knowledge_bases",)
@@ -124,7 +134,7 @@ async def test_없는_지식베이스를_범위로_주면_지식베이스_없음
     store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
 ) -> None:
     with pytest.raises(RequestError) as caught:
-        await _issue(store_and_unit_of_work, role=TokenRole.READER, knowledge_bases=("없음",))
+        await _issue(store_and_unit_of_work, role=TokenRole.READER, knowledge_bases=(new_id(),))
 
     assert caught.value.code is ErrorCode.KNOWLEDGE_BASE_NOT_FOUND
 
@@ -187,19 +197,43 @@ async def test_없는_토큰을_회수하면_토큰_없음이다(
     assert caught.value.code is ErrorCode.TOKEN_NOT_FOUND
 
 
-async def test_목록의_범위는_지식베이스_이름으로_나온다(
+async def test_목록의_범위는_지식베이스의_UUID와_이름으로_나온다(
     store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
 ) -> None:
     store, unit_of_work = store_and_unit_of_work
-    await _issue(store_and_unit_of_work, role=TokenRole.READER, knowledge_bases=("default",))
+    default_id = await _default_id(store_and_unit_of_work)
+    await _issue(store_and_unit_of_work, role=TokenRole.READER, knowledge_bases=(default_id,))
     await _issue(store_and_unit_of_work)
 
     views = await list_tokens(store, unit_of_work)
 
-    assert [(view.token.role, view.knowledge_base_names) for view in views] == [
-        (TokenRole.READER, ("default",)),
+    assert [(view.token.role, view.knowledge_bases) for view in views] == [
+        (TokenRole.READER, (ScopedKnowledgeBase(default_id, "default"),)),
         (TokenRole.ADMIN, ()),
     ]
+
+
+async def test_지운_지식베이스를_가리키는_범위는_UUID가_남고_이름이_null이다(
+    store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
+) -> None:
+    store, unit_of_work = store_and_unit_of_work
+    gone = new_id()
+    await store.add(
+        Token(
+            id=new_id(),
+            name="지운 범위",
+            token_hash=hash_token("rag_지운_범위"),
+            role=TokenRole.READER,
+            knowledge_base_ids=(gone,),
+            expires_at=None,
+            revoked_at=None,
+            created_at=NOW,
+        )
+    )
+
+    [view] = await list_tokens(store, unit_of_work)
+
+    assert view.knowledge_bases == (ScopedKnowledgeBase(gone, None),)
 
 
 async def test_첫_관리_토큰은_살아_있는_admin_토큰이_없을_때만_발급한다(

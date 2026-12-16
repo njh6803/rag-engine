@@ -75,7 +75,7 @@ class IngestFields(BaseModel):
         default=None,
         description="문서를 넣을 밀어 넣는 원천의 이름. 없으면 `default`다",
     )
-    group: str | None = Field(default=None, description="그룹 이름. 없으면 기본 그룹이다")
+    group: UUID | None = Field(default=None, description="그룹의 UUID. 없으면 기본 그룹이다")
     metadata: dict[str, JsonValue] = Field(
         default_factory=dict, description="문서의 메타데이터(JSON 객체 문자열로 받는다)"
     )
@@ -102,7 +102,7 @@ class IngestFields(BaseModel):
             raise ValueError("metadata는 NUL 문자(\\u0000)를 담을 수 없다")
         return value
 
-    @field_validator("key", "group")
+    @field_validator("key")
     @classmethod
     def _text_has_no_nul(cls, value: str | None) -> str | None:
         if value is not None and _NUL in value:
