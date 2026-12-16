@@ -16,8 +16,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
+from rag_engine.domain.diag_activity import LoginEventsReport
 from rag_engine.domain.operators import (
     LoginEvent,
+    LoginEventKind,
     LoginSession,
     OperatorAccount,
     OperatorAccountConflict,
@@ -369,4 +371,44 @@ class PostgresOperatorStore:
                 actor_account=event.actor_account,
                 remote_address=event.remote_address,
             )
+        )
+
+    async def login_events_report(self, since: datetime, limit: int) -> LoginEventsReport:
+        """`since` 이후의 줄을 최근 것부터 `limit`줄까지 읽고, 같은 기간 전체의 종류별 건수를 센다.
+        건수가 줄보다 많은 만큼이 빠진 줄이다. 두 질의는 한 스냅샷이 아니라서 그 사이에 줄이 들거나
+        지워지면 어긋날 수 있고, 음수는 0으로 적는다. 읽는 칸은 다섯뿐이고 계정의 비밀번호 해시와
+        갱신용 번호, 비밀번호 링크는 읽지 않는다."""
+        events = tables.login_events
+        in_range = events.c.occurred_at >= since
+        rows = await self._connection.execute(
+            sa.select(
+                events.c.occurred_at,
+                events.c.kind,
+                events.c.target_account,
+                events.c.actor_account,
+                events.c.remote_address,
+            )
+            .where(in_range)
+            .order_by(events.c.occurred_at.desc(), events.c.id.desc())
+            .limit(limit)
+        )
+        counted = await self._connection.execute(
+            sa.select(events.c.kind, sa.func.count()).where(in_range).group_by(events.c.kind)
+        )
+        counts = {LoginEventKind(kind): count for kind, count in counted}
+        listed = [
+            LoginEvent(
+                occurred_at=occurred_at,
+                kind=LoginEventKind(kind),
+                target_account=target_account,
+                actor_account=actor_account,
+                remote_address=remote_address,
+            )
+            for occurred_at, kind, target_account, actor_account, remote_address in rows
+        ]
+        return LoginEventsReport(
+            since=since,
+            rows=listed,
+            omitted_count=max(0, sum(counts.values()) - len(listed)),
+            counts_by_kind={kind: counts.get(kind, 0) for kind in LoginEventKind},
         )

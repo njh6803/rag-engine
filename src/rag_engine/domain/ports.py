@@ -44,6 +44,7 @@ from rag_engine.domain.connectors import (
     FolderTarget,
     SourceReader,
 )
+from rag_engine.domain.diag_activity import JobQueueReport, LoginEventsReport, SearchLatencyReport
 from rag_engine.domain.diag_bundles import (
     DiagBundleEntry,
     DiagBundleName,
@@ -670,6 +671,13 @@ class JobQueue(Protocol):
         본다. 원천을 지우거나 복구하는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
         ...
 
+    async def queue_report(self, now: datetime) -> JobQueueReport:
+        """진단 묶음의 작업 대기열 집계(diag-bundle 명세 "사실 칸"). 작업 표에 남은 줄 전체를 종류와
+        상태의 짝마다, 마지막 오류 코드마다 세고, 대기 상태인 작업 가운데 가장 먼저 넣은 것이
+        `now`까지 기다린 초와 작업의 시작 시각 가운데 가장 늦은 것을 낸다. 작업의 옵션, 문서와
+        원천의 ID는 읽지 않는다."""
+        ...
+
     async def has_running_backup(self) -> bool:
         """도는 상태(`running`)의 `backup` 작업이 있는지 본다. 작업 담당 기록의 기한이 지났어도
         센다. 끊긴 백업은 닫힐 때까지 원본 지우기를 미루기 때문이다. 대기(`queued`) 중인 `backup`
@@ -859,6 +867,12 @@ class SearchTimingStore(Protocol):
 
     async def delete_before(self, cutoff: datetime) -> int:
         """`cutoff`보다 앞선 줄을 지우고 지운 수를 낸다."""
+        ...
+
+    async def latency_report(self, end: datetime) -> SearchLatencyReport:
+        """진단 묶음의 검색 지연(diag-bundle 명세 "사실 칸")을 `end`를 끝으로 센다. 최근 1시간,
+        24시간, 7일마다 단계별 건수와 가운데값, 느린 쪽 값, 가장 느린 값, 그리고 `end`가 든 UTC
+        정시까지 168시간의 건수와 느린 쪽 값이다. 백분위는 데이터베이스가 계산한다."""
         ...
 
 
@@ -1165,6 +1179,12 @@ class OperatorStore(Protocol):
         ...
 
     async def add_login_event(self, event: LoginEvent) -> None: ...
+
+    async def login_events_report(self, since: datetime, limit: int) -> LoginEventsReport:
+        """`since` 이후의 로그인 기록을 최근 것부터 `limit`줄까지 낸다. 넘쳐서 빠진 줄의 수와
+        `since` 이후 전체의 종류별 건수도 함께 낸다(진단 묶음의 `login_events`). 비밀번호 해시와
+        갱신용 번호, 비밀번호 링크는 읽지 않는다."""
+        ...
 
 
 class BackupScheduleStore(Protocol):
@@ -1498,6 +1518,26 @@ class SchemaRevisionReader(Protocol):
     async def read_schema_revision(self) -> str | None:
         """데이터베이스의 모양 번호. 번호를 적는 표가 없거나 줄이 없으면 `None`이다. 데이터베이스에
         닿지 못하면 드라이버의 오류가 그대로 올라온다."""
+        ...
+
+
+class DiagActivityReader(Protocol):
+    """진단 묶음의 사실 칸 가운데 데이터베이스가 쌓은 활동 기록 셋(검색 지연, 로그인 기록, 작업
+    대기열)을 읽는 포트(diag-bundle 명세 "사실 칸", "층과 의존성"). 한도는 부르는 쪽이 건다. 한도가
+    지나면 부르는 쪽이 이 호출을 취소하므로, 취소를 받으면 쥐고 있던 연결을 돌려주거나 닫아야 한다.
+    읽지 못하면 예외가 올라온다. 어떤 예외인지(드라이버의 오류이거나 작업 단위가 바꾼 일시 실패)는
+    구현이 정하므로 부르는 쪽은 종류를 가리지 않고 그 칸만 읽지 못한 것으로 다룬다."""
+
+    async def read_search_latency(self, end: datetime) -> SearchLatencyReport:
+        """`end`를 끝으로 센 검색 지연."""
+        ...
+
+    async def read_login_events(self, since: datetime, limit: int) -> LoginEventsReport:
+        """`since` 이후의 로그인 기록. 최근 것부터 `limit`줄까지 낸다."""
+        ...
+
+    async def read_job_queue(self, now: datetime) -> JobQueueReport:
+        """`now`를 기준으로 센 작업 대기열."""
         ...
 
 

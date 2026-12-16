@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
 from rag_engine.adapters.postgres.migrate import head_revision
 from rag_engine.domain.diag_bundles import DiagFolderError
 from rag_engine.domain.entities import JsonValue
@@ -131,7 +132,16 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
 
     document = _document(_bundles(diag_dir)[0])
 
-    assert list(document) == ["format", "created_at", "created_via", "checks", "release"]
+    assert list(document) == [
+        "format",
+        "created_at",
+        "created_via",
+        "checks",
+        "release",
+        "search_latency",
+        "login_events",
+        "job_queue",
+    ]
     assert document["format"] == 1
     assert document["created_via"] == "command"
     assert document["release"] == lines
@@ -260,6 +270,66 @@ def test_표가_없는_빈_데이터베이스에서는_마이그레이션이_돌
         "migration_not_run",
     )
     assert migration["details"] == {"applied": None, "expected": head_revision()}
+
+
+FACT_KEYS = ["search_latency", "login_events", "job_queue"]
+
+
+def test_데이터베이스에_닿지_못하면_사실_칸_셋은_그_까닭으로_읽지_못했다고_적는다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code, _, _ = _run(capfd, "create")
+
+    assert code == 0
+    document = _document(_bundles(diag_dir)[0])
+    for key in FACT_KEYS:
+        assert document[key] == {"unavailable": "blocked_by_database"}, key
+
+
+def test_표가_없는_빈_데이터베이스에서는_사실_칸_셋이_마이그레이션_때문에_막혔다고_적는다(
+    command_environment: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "diag-facts-empty"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+
+    code, _, _ = _run(capfd, "create")
+
+    assert code == 0
+    document = _document(_bundles(folder)[0])
+    for key in FACT_KEYS:
+        assert document[key] == {"unavailable": "blocked_by_migration"}, key
+
+
+def test_올린_데이터베이스에서는_사실_칸_셋이_빈_기록으로_읽힌다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "diag-facts-ok"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+
+    code, _, _ = _run(capfd, "create")
+
+    assert code == 0
+    document = _document(_bundles(folder)[0])
+    for key in FACT_KEYS:
+        value = document[key]
+        assert isinstance(value, dict)
+        assert "unavailable" not in value, f"{key}: {value}"
+    latency = document["search_latency"]
+    assert isinstance(latency, dict)
+    hourly = latency["hourly"]
+    assert isinstance(hourly, list)
+    assert len(hourly) == 168
+    queue = document["job_queue"]
+    assert isinstance(queue, dict)
+    assert queue["oldest_queued_seconds"] is None
 
 
 def test_데이터베이스_엔진을_만들지_못하는_주소여도_묶음을_쓰고_마이그레이션만_internal_error다(
@@ -451,6 +521,34 @@ def test_표지를_넣은_예외가_나도_묶음과_출력과_로그에_표지�
     ) in err.splitlines()
     failed = [e for e in _log_events(err) if e.get("event") == "diag_check_failed"]
     assert [(e["check"], e["error_class"]) for e in failed] == [("database", "RuntimeError")]
+
+
+def test_사실_칸을_읽다_표지를_넣은_예외가_나도_그_칸만_internal_error이고_로그엔_클래스뿐이다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "diag-fact-error"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+
+    async def explode(*_: object, **__: object) -> object:
+        raise RuntimeError(f"읽기 실패 {MARKER} {UNREACHABLE_DATABASE}")
+
+    monkeypatch.setattr(PostgresDiagActivityReader, "read_job_queue", explode)
+
+    code, out, err = _run(capfd, "create")
+
+    assert code == 0
+    document = _document(_bundles(folder)[0])
+    assert document["job_queue"] == {"unavailable": "internal_error"}
+    assert document["search_latency"] != {"unavailable": "internal_error"}
+    for text in (_bundles(folder)[0].read_text(encoding="utf-8"), out, err):
+        assert MARKER not in text
+        assert "SECRET-PASSWORD" not in text
+    failed = [e for e in _log_events(err) if e.get("event") == "diag_check_failed"]
+    assert [(e["check"], e["error_class"]) for e in failed] == [("job_queue", "RuntimeError")]
 
 
 def test_묶음과_출력에_접속_주소의_사용자_이름과_비밀번호와_데이터베이스_이름이_없다(

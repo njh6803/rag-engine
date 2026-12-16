@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from tests.support.diag_activity import FakeActivity
 
 from rag_engine.app.create_diag_bundle import (
     CheckFailure,
@@ -194,6 +195,7 @@ def _deps(
         reach=reach,
         folder=folder,
         schema=schema or FakeSchema(),
+        activity=FakeActivity(),
         migration_chain=CHAIN,
         database_url=DATABASE_URL,
         release=RELEASE,
@@ -234,7 +236,16 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
     created = await create_diag_bundle(_deps(reach, folder), DiagBundleVia.COMMAND)
 
     document = _document(folder)
-    assert list(document) == ["format", "created_at", "created_via", "checks", "release"]
+    assert list(document) == [
+        "format",
+        "created_at",
+        "created_via",
+        "checks",
+        "release",
+        "search_latency",
+        "login_events",
+        "job_queue",
+    ]
     assert document["format"] == 1
     assert document["created_at"] == "2026-12-16T05:00:00Z"
     assert document["created_via"] == "command"
@@ -483,7 +494,7 @@ async def test_한글은_u_꼴이_아니라_글자_그대로_쓰고_두_칸_들�
 
     content = next(iter(folder.files.values()))
     text = content.decode("utf-8")
-    assert "정상입니다." in text
+    assert "정상입니다." in text, f"글자 그대로 쓰지 않았다: {text[:1500]!r}"
     assert "\\u" not in text
     assert text.startswith('{\n  "format": 1,\n  "created_at"')
     assert text.endswith("}\n")

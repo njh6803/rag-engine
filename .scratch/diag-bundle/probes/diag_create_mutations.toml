@@ -81,7 +81,7 @@ new = '''    except ZeroDivisionError as error:
 name = "한글을 u 꼴로 바꾼다"
 tests = ["tests/app/test_create_diag_bundle.py", "tests/test_diag_create_command.py"]
 expect = "red"
-expect_output = ['\\ud615\\uc2dd']
+expect_output = ['\\uc815\\uc0c1\\uc785\\ub2c8\\ub2e4']
 
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
@@ -118,8 +118,8 @@ expect_output = ["'2026-12-16T05:00:00Z' == '2026-12-16T05:00:02Z'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/create_diag_bundle.py"
-old = '''        return render_bundle(moment, via, checks, deps.release)'''
-new = '''        return render_bundle(deps.clock(), via, checks, deps.release)'''
+old = '''        return render_bundle(moment, via, checks, deps.release, facts)'''
+new = '''        return render_bundle(deps.clock(), via, checks, deps.release, facts)'''
 
 [[mutation]]
 name = "쓰지 못해도 0으로 끝낸다"
