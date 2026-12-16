@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from rag_engine.adapters.postgres.migrate import head_revision
 from rag_engine.domain.diag_bundles import DiagFolderError
 from rag_engine.domain.entities import JsonValue
 from rag_engine.domain.service_reach import ReachResult
@@ -136,13 +137,31 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
     assert document["release"] == lines
     checks = document["checks"]
     assert isinstance(checks, list)
-    assert len(checks) == 1
+    assert len(checks) == 2
     check = checks[0]
     assert isinstance(check, dict)
     assert check["name"] == "database"
     assert check["status"] == "problem"
     assert check["code"] == "database_unreachable"
     assert check["details"] == {"host": "127.0.0.1", "port": 1, "stage": "refused"}
+    blocked = checks[1]
+    assert isinstance(blocked, dict)
+    assert (blocked["name"], blocked["status"], blocked["code"]) == (
+        "migration",
+        "unchecked",
+        "blocked_by_database",
+    )
+    assert blocked["details"] == {}
+
+
+def test_데이터베이스에_닿지_못하면_마이그레이션은_막힌_것으로_찍는다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _, _, err = _run(capfd, "create")
+
+    assert (
+        "[확인 못 함] 마이그레이션: 데이터베이스에 연결하지 못해 확인하지 못했습니다."
+    ) in err.splitlines()
 
 
 def test_묶음의_시각과_만든_길은_파일_이름과_같다(
@@ -204,6 +223,76 @@ def test_데이터베이스에_닿으면_정상으로_찍는다(
     details = first["details"]
     assert isinstance(details, dict)
     assert details["stage"] is None
+    assert "[정상] 마이그레이션: 정상입니다." in err.splitlines()
+    second = check[1]
+    assert isinstance(second, dict)
+    assert (second["name"], second["status"], second["code"]) == ("migration", "ok", "ok")
+    assert second["details"] == {"applied": head_revision(), "expected": head_revision()}
+
+
+def test_표가_없는_빈_데이터베이스에서는_마이그레이션이_돌지_않았다고_적고_0으로_끝난다(
+    command_environment: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "diag-empty"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+
+    code, out, err = _run(capfd, "create")
+
+    assert code == 0, f"종료 코드가 {code}이다"
+    assert out == _bundles(folder)[0].name + "\n"
+    assert "[정상] 데이터베이스 연결: 정상입니다." in err.splitlines()
+    assert (
+        "[문제] 마이그레이션: 데이터베이스에 마이그레이션이 적용되지 않았습니다."
+        " `docker compose up -d --wait`로 다시 띄워 준비 명령(migrate)이 돌게 하고,"
+        " 실패하면 `docker compose logs migrate`를 보세요."
+    ) in err.splitlines()
+    checks = _document(_bundles(folder)[0])["checks"]
+    assert isinstance(checks, list)
+    migration = checks[1]
+    assert isinstance(migration, dict)
+    assert (migration["name"], migration["status"], migration["code"]) == (
+        "migration",
+        "problem",
+        "migration_not_run",
+    )
+    assert migration["details"] == {"applied": None, "expected": head_revision()}
+
+
+def test_데이터베이스_엔진을_만들지_못하는_주소여도_묶음을_쓰고_마이그레이션만_internal_error다(
+    command_environment: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    # 닿아 보는 쪽은 받는 `+psycopg` 꼴이지만 엔진을 만드는 쪽은 받지 않는 주소다. 연결 점검은
+    # 정상이라 마이그레이션이 읽으려 하고, 그때 엔진 생성이 터진다.
+    folder = tmp_path / "diag-bad-scheme"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+    url = os.environ["RAG_DATABASE_URL"]
+    assert url.startswith("postgresql://")
+    monkeypatch.setenv("RAG_DATABASE_URL", url.replace("postgresql://", "postgresql+psycopg://", 1))
+
+    code, out, err = _run(capfd, "create")
+
+    assert code == 0, f"종료 코드가 {code}이다"
+    assert out == _bundles(folder)[0].name + "\n"
+    assert "[정상] 데이터베이스 연결: 정상입니다." in err.splitlines()
+    checks = _document(_bundles(folder)[0])["checks"]
+    assert isinstance(checks, list)
+    migration = checks[1]
+    assert isinstance(migration, dict)
+    assert (migration["name"], migration["status"], migration["code"]) == (
+        "migration",
+        "unchecked",
+        "internal_error",
+    )
+    assert migration["details"] == {}
+    assert "접속 문자열" not in err  # 예외의 글은 어디에도 싣지 않는다
 
 
 # ---------------------------------------------------------------- 남길 개수와 임시 파일
@@ -394,7 +483,8 @@ def test_로그에_묶음의_이름과_만든_길과_크기와_점검마다의_�
     assert duration >= 0
     finished = [e for e in events if e.get("event") == "diag_check_finished"]
     assert [(e["check"], e["status"], e["code"]) for e in finished] == [
-        ("database", "problem", "database_unreachable")
+        ("database", "problem", "database_unreachable"),
+        ("migration", "unchecked", "blocked_by_database"),
     ]
 
 

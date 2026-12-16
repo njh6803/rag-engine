@@ -162,15 +162,14 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
     body = response.json()
     assert list(body) == ["name", "created_at", "created_via", "size_bytes", "checks"]
     assert body["created_via"] == "screen"
-    assert body["checks"] == [
-        {
-            "name": "database",
-            "status": "ok",
-            "code": "ok",
-            "message": body["checks"][0]["message"],
-        }
+    # 점검은 데이터베이스와 마이그레이션 둘이다(티켓 06). 서버가 가진 엔진으로 시험 DB의 모양 번호를
+    # 읽는다.
+    assert [(check["name"], check["status"], check["code"]) for check in body["checks"]] == [
+        ("database", "ok", "ok"),
+        ("migration", "ok", "ok"),
     ]
-    assert body["checks"][0]["message"] != ""
+    assert all(set(check) == {"name", "status", "code", "message"} for check in body["checks"])
+    assert all(check["message"] != "" for check in body["checks"])
     written = folder / body["name"]
     assert written.is_file(), f"묶음 파일이 폴더에 없다: {sorted(p.name for p in folder.iterdir())}"
     assert written.stat().st_size == body["size_bytes"]

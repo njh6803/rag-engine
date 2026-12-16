@@ -36,6 +36,8 @@ from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
 from rag_engine.adapters.password_hasher import Argon2PasswordHasher
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
+from rag_engine.adapters.postgres.migrate import revision_chain
+from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
@@ -372,6 +374,9 @@ def assemble_app(
         CreateDiagBundleDeps(
             reach=service_reach if service_reach is not None else SocketServiceReach(),
             folder=diag_folder,
+            # 서버가 이미 가진 엔진을 쓴다. 엔진은 아래 lifespan이 닫으므로 읽기 쪽은 닫지 않는다.
+            schema=PostgresSchemaRevisionReader(lambda: engine),
+            migration_chain=revision_chain(),
             database_url=settings.database_url,
             release=version_lines(read_release_info()),
             clock=login_clock,

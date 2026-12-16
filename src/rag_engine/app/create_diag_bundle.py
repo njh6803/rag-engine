@@ -8,13 +8,19 @@
 차례는 다음과 같다.
 
 1. 낡은 `.partial`을 먼저 치운다. 치우지 못해도 묶음은 쓴다(쓰지 못해도 치운 것은 그대로다).
-2. 점검을 함께 돌린다. 생성 전체의 한도가 지나면 끝내지 못한 점검을 `timed_out`으로 적는다. 한도가
-   지난 호출은 취소하고 기다리지 않으며, 취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난 결과는 쓰지
-   않는다. 점검하다 예상하지 못한 오류가 나면 그 점검은 `internal_error`다.
+2. 점검을 함께 돌린다. 데이터베이스 연결이 먼저이고 마이그레이션이 이어서 돈다. 생성 전체의 한도가
+   지나면 끝내지 못한 점검을 `timed_out`으로 적는다. 한도가 지난 호출은 취소하고 기다리지 않으며,
+   취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난 결과는 쓰지 않는다. 점검하다 예상하지 못한 오류가
+   나면 그 점검은 `internal_error`다. 데이터베이스를 읽는 일은 읽기 하나마다 한도가 따로 있고
+   (`app/diag_database_read.py`), 넘기면 그 점검만 `timed_out`이다.
 3. 점검 결과를 모두 모은 뒤 묶음 하나를 쓴다. 묶음은 늘 쓴다. 점검을 끝내지 못했거나 사실 칸을 읽지
    못해도 그 자리에 까닭을 적는다. 쓰는 일은 스레드에서 돌아 밖에서 취소할 수 없다. 쓰는 중에
    끊기면 끊겼다고 알려, 폴더 어댑터가 최종 이름을 걸기 전이면 임시 파일을 지우고 그만두게 한다.
    이름을 건 뒤에는 그만둘 수 없어 묶음이 남는다.
+
+마이그레이션이 정상이 아니면 제품의 표를 읽지 않는다. 그 판정은 `domain/diag_checks.py`의
+`table_read_block`이 낸다. 뒤에 더할 점검과 사실 칸이 `_check_migration`처럼 연결과 마이그레이션의
+태스크를 받아 그 결과로 부른다(아직 부르는 점검은 없다).
 
 예외의 글은 묶음, 돌려주는 값, 로그 어디에도 싣지 않는다. 남기는 것은 점검의 이름과 예외의 클래스
 이름뿐이다(원칙 V). 점검을 끝내지 못한 일의 로그는 부르는 쪽(어댑터 층)이 남긴다. 묶음을 썼으면
@@ -29,6 +35,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from rag_engine.app.diag_database_read import DatabaseReadTimedOutError, read_within_limit
 from rag_engine.domain.diag_bundles import (
     DIAG_BUNDLE_FORMAT,
     DiagBundleVia,
@@ -37,16 +44,20 @@ from rag_engine.domain.diag_bundles import (
     iso_utc,
 )
 from rag_engine.domain.diag_checks import (
+    DATABASE_READ_LIMIT_SECONDS,
     CheckName,
     CheckResult,
     CheckStatus,
     ResultCode,
     cause_sentence,
+    database_read_timed_out_sentence,
+    judge_migration,
     reportable_host,
+    status_of,
     total_limit_seconds,
 )
 from rag_engine.domain.entities import JsonValue
-from rag_engine.domain.ports import DiagBundleFolder, ServiceReach
+from rag_engine.domain.ports import DiagBundleFolder, SchemaRevisionReader, ServiceReach
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS
 
 type CheckRunner = Callable[[], Awaitable[CheckResult]]
@@ -55,11 +66,14 @@ type CheckRunner = Callable[[], Awaitable[CheckResult]]
 @dataclass(frozen=True, slots=True)
 class CreateDiagBundleDeps:
     """묶음을 짓는 데 드는 포트와 설정에서 읽은 값. `database_url`은 닿아 볼 데이터베이스 주소이고
-    묶음에는 호스트와 포트만 실린다. `release`는 `--version`이 찍는 줄이다. `clock`은 지금 시각을
-    내는 함수다."""
+    묶음에는 호스트와 포트만 실린다. `schema`는 데이터베이스의 모양 번호를 읽는 포트이고
+    `migration_chain`은 이 릴리스의 마이그레이션 번호를 오래된 것부터 끝까지 담은 목록이다.
+    `release`는 `--version`이 찍는 줄이다. `clock`은 지금 시각을 내는 함수다."""
 
     reach: ServiceReach
     folder: DiagBundleFolder
+    schema: SchemaRevisionReader
+    migration_chain: Sequence[str]
     database_url: str
     release: Sequence[str]
     clock: Callable[[], datetime]
@@ -114,14 +128,16 @@ async def create_diag_bundle(
     *,
     total_limit: float | None = None,
     check_limit: float = REACH_LIMIT_SECONDS,
+    read_limit: float = DATABASE_READ_LIMIT_SECONDS,
 ) -> DiagBundleCreated:
     """묶음 하나를 짓고 묶음 폴더에 쓴다. `total_limit`(초)은 생성 전체의 한도이고 비우면 만든 길의
-    기본값(화면 20초, 명령 300초)이다. `check_limit`은 점검마다의 한도다. 묶음을 쓰지 못하면
-    점검 결과를 실은 `DiagBundleNotWrittenError`(`DiagFolderError`)를 올린다."""
+    기본값(화면 20초, 명령 300초)이다. `check_limit`은 다른 서비스에 닿아 보는 점검마다의 한도이고
+    `read_limit`은 데이터베이스를 읽는 일 하나마다의 한도다. 묶음을 쓰지 못하면 점검 결과를 실은
+    `DiagBundleNotWrittenError`(`DiagFolderError`)를 올린다."""
     limit = total_limit_seconds(via) if total_limit is None else total_limit
     created_at = deps.clock()
     removed, cleanup_failed = await _remove_stale_partials(deps.folder)
-    checks, failures = await _run_checks(deps, via, limit, check_limit)
+    checks, failures = await _run_checks(deps, via, limit, check_limit, read_limit)
 
     def render(moment: datetime) -> bytes:
         return render_bundle(moment, via, checks, deps.release)
@@ -196,14 +212,23 @@ async def _remove_stale_partials(folder: DiagBundleFolder) -> tuple[tuple[str, .
 
 
 async def _run_checks(
-    deps: CreateDiagBundleDeps, via: DiagBundleVia, total_limit: float, check_limit: float
+    deps: CreateDiagBundleDeps,
+    via: DiagBundleVia,
+    total_limit: float,
+    check_limit: float,
+    read_limit: float,
 ) -> tuple[tuple[CheckResult, ...], tuple[CheckFailure, ...]]:
-    """점검을 함께 돌려 결과를 점검의 차례대로 모은다. 생성 전체의 한도가 지나면 끝내지 못한 점검을
-    `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다."""
-    runners: list[tuple[CheckName, CheckRunner]] = [
-        (CheckName.DATABASE, lambda: _check_database(deps, check_limit)),
-    ]
-    tasks = [asyncio.create_task(_guarded(name, runner)) for name, runner in runners]
+    """점검을 함께 돌려 결과를 점검의 차례대로 모은다. 데이터베이스 연결이 먼저이고 마이그레이션은
+    그 결과를 받아 이어서 돈다. 생성 전체의 한도가 지나면 끝내지 못한 점검을 `timed_out`으로 적고
+    그 호출은 취소하되 기다리지 않는다."""
+    database = asyncio.create_task(
+        _guarded(CheckName.DATABASE, lambda: _check_database(deps, check_limit))
+    )
+    migration = asyncio.create_task(
+        _guarded(CheckName.MIGRATION, lambda: _check_migration(deps, database, read_limit))
+    )
+    named = [(CheckName.DATABASE, database), (CheckName.MIGRATION, migration)]
+    tasks = [task for _, task in named]
     try:
         await asyncio.wait(tasks, timeout=total_limit)
     finally:
@@ -213,7 +238,7 @@ async def _run_checks(
                 task.cancel()
     finished = [
         task.result() if task.done() and not task.cancelled() else (_timed_out(name, via), None)
-        for (name, _), task in zip(runners, tasks, strict=True)
+        for name, task in named
     ]
     results = tuple(result for result, _ in finished)
     failures = tuple(failure for _, failure in finished if failure is not None)
@@ -243,6 +268,55 @@ def _timed_out(name: CheckName, via: DiagBundleVia) -> CheckResult:
         code=ResultCode.TIMED_OUT,
         message=cause_sentence(ResultCode.TIMED_OUT, via=via),
         details={},
+    )
+
+
+def _blocked_by_database(name: CheckName) -> CheckResult:
+    """데이터베이스 연결이 정상이 아니라 읽지 않은 점검의 결과. 닿아 본 사실이 없어 `details`는 빈
+    객체다."""
+    code = ResultCode.BLOCKED_BY_DATABASE
+    return CheckResult(
+        name=name, status=status_of(code), code=code, message=cause_sentence(code), details={}
+    )
+
+
+def _read_timed_out(name: CheckName) -> CheckResult:
+    """데이터베이스를 읽는 일이 읽기 하나의 한도를 넘긴 점검의 결과."""
+    code = ResultCode.TIMED_OUT
+    return CheckResult(
+        name=name,
+        status=status_of(code),
+        code=code,
+        message=database_read_timed_out_sentence(),
+        details={},
+    )
+
+
+async def _check_migration(
+    deps: CreateDiagBundleDeps,
+    database: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+    read_limit: float,
+) -> CheckResult:
+    """데이터베이스에 적힌 모양 번호를 읽어 이 릴리스의 마이그레이션 사슬과 견준다. 데이터베이스
+    연결이 정상이 아니면 읽지 않고 막힌 것으로 적는다. 읽는 일이 한도를 넘기면 이 점검만
+    `timed_out`이다. `details`는 적힌 번호(없으면 `null`)와 사슬의 끝이다. 연결 점검 태스크는
+    `shield`로 기다린다. 이 점검만 취소돼도 같이 기다리는 다른 점검과 연결 점검의 결과가 취소되지
+    않게 하려는 것이다."""
+    connection, _ = await asyncio.shield(database)
+    if connection.status is not CheckStatus.OK:
+        return _blocked_by_database(CheckName.MIGRATION)
+    try:
+        applied = await read_within_limit(deps.schema.read_schema_revision, read_limit)
+    except DatabaseReadTimedOutError:
+        return _read_timed_out(CheckName.MIGRATION)
+    expected = deps.migration_chain[-1]
+    code = judge_migration(applied, deps.migration_chain)
+    return CheckResult(
+        name=CheckName.MIGRATION,
+        status=status_of(code),
+        code=code,
+        message=cause_sentence(code, applied=applied, expected=expected),
+        details={"applied": applied, "expected": expected},
     )
 
 

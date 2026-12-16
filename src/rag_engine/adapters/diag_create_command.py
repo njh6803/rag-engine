@@ -14,8 +14,8 @@
 닫을 때 기다린다) 그 스레드는 최종 이름을 걸기 직전에 끊겼는지 보고 그만둔다. 이름을 건 묶음은
 지우지 않는다. 이름을 건 뒤 출력 직전에 끊기면 묶음은 있는데 종료 코드는 1이고 표준 출력은
 비어 있으므로, 끊김 안내문이 `diag list`로 확인하라고 알린다. Windows의 이벤트 루프는 시그널로
-깨지 않아 끊기가 다음에 깰 때(점검의 한도 5초 안)에야 먹는다. 명령은 서버의 Linux 컨테이너에서 도는
-것이 주 경로라 두었다.
+깨지 않아 끊기가 다음에 깰 때(점검의 한도 5초와 끊은 읽기를 정리하는 1초 안)에야 먹는다. 명령은
+서버의 Linux 컨테이너에서 도는 것이 주 경로라 두었다.
 """
 
 import logging
@@ -27,6 +27,9 @@ from typing import Final
 from rag_engine.adapters.diag_bundle_log import log_created, log_write_failed
 from rag_engine.adapters.diag_manage_command import EXIT_FAILED, EXIT_OK, note, writable_folder
 from rag_engine.adapters.log_format import configure_logging
+from rag_engine.adapters.postgres.engine import create_engine
+from rag_engine.adapters.postgres.migrate import revision_chain
+from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps, create_diag_bundle
@@ -65,9 +68,13 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
     if folder is None:
         return EXIT_FAILED
     note(START_TEXT)
+    # 엔진은 점검이 처음 읽을 때 만든다. 주소를 읽지 못하는 설치에서도 묶음은 써야 한다.
+    schema = PostgresSchemaRevisionReader(lambda: create_engine(settings.database_url))
     deps = CreateDiagBundleDeps(
         reach=SocketServiceReach(),
         folder=folder,
+        schema=schema,
+        migration_chain=revision_chain(),
         database_url=settings.database_url,
         release=release,
         clock=_now,
@@ -84,6 +91,8 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         )
         note(WRITE_FAILED)
         return EXIT_FAILED
+    finally:
+        await schema.dispose()
     log_created(
         _LOGGER,
         created,

@@ -72,3 +72,9 @@
 ### 반영 뒤 다시 돌린 명령
 
 - 서로게이트 시험 셋(도메인 둘, 서버 하나)과 열두 번째 변이(`diag_bundle_routes_mutations.toml` 12번, 기대 빨강·결과 빨강)를 더했다. `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`(계약 2 유지)가 초록이다. 영향받는 시험 파일 여덟 개(진단 묶음 읽기·관리·생성·로그·관리 API·계약·권한 표·오류 코드)는 193개가 모두 통과했다. 웹은 이 반영에서 바뀌지 않아 다시 돌리지 않았다. 전체 검사는 커밋의 pre-commit이 돌린다.
+
+### origin/dev 합치기(티켓 06의 병합 뒤)
+
+- 푸시 직전 `origin/dev`에 티켓 06(#202)이 들어와 합쳤다. 글자 충돌은 `create_diag_bundle.py`의 `create_diag_bundle` 독스트링 한 곳이었고, 06의 `read_limit` 설명과 이 티켓의 `DiagBundleNotWrittenError` 문장을 한 문장으로 이었다.
+- 글자 충돌 밖의 어긋남 둘을 고쳤다. 06이 `CreateDiagBundleDeps`에 `schema`와 `migration_chain`을 필수 칸으로 더해 서버 조립(`server/app.py`)이 타입 오류가 됐다. 06이 독스트링으로 일러 둔 대로 서버가 이미 가진 엔진을 돌려주는 `PostgresSchemaRevisionReader(lambda: engine)`와 `revision_chain()`을 넘기고 `dispose`는 부르지 않는다(엔진은 서버의 lifespan이 닫는다). 둘째로 점검이 하나에서 둘(데이터베이스, 마이그레이션)이 되어, 점검이 하나라고 가정한 내 시험 셋(`test_create_diag_bundle.py` 둘, `test_admin_diag_bundles.py` 하나)을 둘로 고쳤다.
+- 합친 뒤 `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`가 초록이고, 관련 시험(`tests/app`, `tests/domain`, 서버 관리 시험 셋, 명령 시험) 1564개 가운데 위 셋만 실패해 고쳤으며 고친 두 파일 98개가 통과했다.

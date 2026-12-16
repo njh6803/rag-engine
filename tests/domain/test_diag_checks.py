@@ -13,12 +13,21 @@ import pytest
 from rag_engine.domain.diag_bundles import DiagBundleVia
 from rag_engine.domain.diag_checks import (
     CHECK_SCREEN_NAMES,
+    DATABASE_READ_LIMIT_SECONDS,
     STATUS_WORDS,
     CheckName,
+    CheckResult,
     CheckStatus,
     ResultCode,
+    address_list,
+    append_other_problems,
     cause_sentence,
+    database_read_timed_out_sentence,
+    judge_migration,
+    name_list,
     reportable_host,
+    status_of,
+    table_read_block,
 )
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.service_reach import UnreachableReason
@@ -125,20 +134,32 @@ def test_필요한_사실이_없으면_문장을_짓지_않는다() -> None:
 
 def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채우지_않은_자리를_내지_않는다() -> None:
     # 뒤의 티켓이 닫힌 목록에 코드를 더하고 문장을 빠뜨리면 이 시험이 떨어진다.
-    for code, via, reason in itertools.product(
-        ResultCode, DiagBundleVia, [None, *UnreachableReason]
+    for code, via, reason, applied in itertools.product(
+        ResultCode, DiagBundleVia, [None, *UnreachableReason], [None, "a1b2"]
     ):
+        label = (code, via, reason, applied)
         try:
-            sentence = cause_sentence(code, via=via, host="postgres", port=5432, reason=reason)
+            sentence = cause_sentence(
+                code,
+                via=via,
+                host="postgres",
+                port=5432,
+                reason=reason,
+                applied=applied,
+                expected="c3d4",
+            )
         except ValueError:
-            # 갈래가 꼭 필요한 코드를 갈래 없이 불렀다. 갈래가 있는 조합이 같은 코드를 덮는다.
-            assert reason is None
-            assert code is ResultCode.DATABASE_UNREACHABLE
+            # 사실이 꼭 필요한 코드를 사실 없이 불렀다. 사실이 있는 조합이 같은 코드를 덮는다.
+            if code is ResultCode.DATABASE_UNREACHABLE:
+                assert reason is None, label
+            else:
+                assert code in (ResultCode.MIGRATION_BEHIND, ResultCode.MIGRATION_UNKNOWN), label
+                assert applied is None, label
             continue
-        assert sentence.strip(), (code, via, reason)
-        assert "<" not in sentence, (code, via, reason)
-        assert "{" not in sentence, (code, via, reason)
-        assert "None" not in sentence, (code, via, reason)
+        assert sentence.strip(), label
+        assert "<" not in sentence, label
+        assert "{" not in sentence, label
+        assert "None" not in sentence, label
 
 
 @pytest.mark.parametrize(
@@ -195,3 +216,234 @@ def test_호스트가_비면_문장에서_주소_괄호를_뺀다() -> None:
     assert "ss" not in sentence
     assert "@" not in sentence
     assert sentence.startswith("데이터베이스에 연결하지 못했습니다(이름을 찾지 못함).")
+
+
+# ---------------------------------------------------------------- 마이그레이션 점검(티켓 06)
+
+CHAIN = ["aa11", "bb22", "cc33"]
+
+
+def test_마이그레이션_점검의_이름과_화면_이름과_결과_코드의_글자() -> None:
+    assert CheckName.MIGRATION.value == "migration"
+    assert CHECK_SCREEN_NAMES[CheckName.MIGRATION] == "마이그레이션"
+    assert {
+        ResultCode.BLOCKED_BY_DATABASE.value,
+        ResultCode.BLOCKED_BY_MIGRATION.value,
+        ResultCode.MIGRATION_NOT_RUN.value,
+        ResultCode.MIGRATION_BEHIND.value,
+        ResultCode.MIGRATION_UNKNOWN.value,
+    } == {
+        "blocked_by_database",
+        "blocked_by_migration",
+        "migration_not_run",
+        "migration_behind",
+        "migration_unknown",
+    }
+
+
+def test_데이터베이스를_읽는_일의_한도는_5초다() -> None:
+    assert DATABASE_READ_LIMIT_SECONDS == 5.0
+
+
+def test_모양_번호가_사슬의_끝과_같으면_정상이다() -> None:
+    assert judge_migration("cc33", CHAIN) is ResultCode.OK
+
+
+def test_번호가_없으면_마이그레이션이_돌지_않은_것이다() -> None:
+    assert judge_migration(None, CHAIN) is ResultCode.MIGRATION_NOT_RUN
+
+
+@pytest.mark.parametrize("applied", ["aa11", "bb22"])
+def test_사슬_안의_옛_번호는_뒤처진_것이다(applied: str) -> None:
+    assert judge_migration(applied, CHAIN) is ResultCode.MIGRATION_BEHIND
+
+
+@pytest.mark.parametrize("applied", ["zz99", "", "CC33", "cc33 "])
+def test_사슬에_없는_번호는_모르는_번호다(applied: str) -> None:
+    assert judge_migration(applied, CHAIN) is ResultCode.MIGRATION_UNKNOWN
+
+
+def test_사슬이_하나뿐이어도_끝과_같으면_정상이다() -> None:
+    assert judge_migration("aa11", ["aa11"]) is ResultCode.OK
+
+
+def test_마이그레이션이_돌지_않은_문장은_준비_명령을_다시_돌리라고_알린다() -> None:
+    assert cause_sentence(ResultCode.MIGRATION_NOT_RUN) == (
+        "데이터베이스에 마이그레이션이 적용되지 않았습니다."
+        " `docker compose up -d --wait`로 다시 띄워 준비 명령(migrate)이 돌게 하고,"
+        " 실패하면 `docker compose logs migrate`를 보세요."
+    )
+
+
+def test_뒤처진_문장은_적용된_번호와_기대하는_번호를_든다() -> None:
+    assert cause_sentence(ResultCode.MIGRATION_BEHIND, applied="aa11", expected="cc33") == (
+        "데이터베이스가 이 릴리스가 기대하는 것보다 옛 모양입니다"
+        "(적용된 번호 aa11, 기대하는 번호 cc33)."
+        " `docker compose logs migrate`로 준비 명령(migrate)이 끝났는지 보세요."
+    )
+
+
+def test_모르는_번호의_문장은_적용된_번호와_되돌리기_안내를_든다() -> None:
+    assert cause_sentence(ResultCode.MIGRATION_UNKNOWN, applied="zz99", expected="cc33") == (
+        "데이터베이스에 이 릴리스가 모르는 마이그레이션(zz99)이 적용돼 있습니다."
+        " 더 새 릴리스가 쓰던 데이터베이스에 옛 릴리스를 띄웠을 수 있습니다."
+        " 설치 안내의 '되돌리기'를 보세요."
+    )
+
+
+def test_데이터베이스와_마이그레이션이_막은_문장() -> None:
+    assert cause_sentence(ResultCode.BLOCKED_BY_DATABASE) == (
+        "데이터베이스에 연결하지 못해 확인하지 못했습니다."
+    )
+    assert cause_sentence(ResultCode.BLOCKED_BY_MIGRATION) == (
+        "마이그레이션이 정상으로 확인되지 않아 확인하지 못했습니다."
+    )
+
+
+def test_데이터베이스를_읽는_일의_한도가_차면_5초와_로그_안내를_든다() -> None:
+    assert database_read_timed_out_sentence() == (
+        "데이터베이스가 5초 안에 답하지 않아 확인하지 못했습니다."
+        " `docker compose logs --tail 200 postgres`를 보세요."
+    )
+
+
+def test_읽는_일의_한도_문장은_생성_전체의_한도_문장과_다르다() -> None:
+    for via in DiagBundleVia:
+        assert database_read_timed_out_sentence() != cause_sentence(ResultCode.TIMED_OUT, via=via)
+
+
+def test_모양_번호가_필요한_문장은_번호가_없으면_짓지_않는다() -> None:
+    with pytest.raises(ValueError, match="적용된 번호"):
+        cause_sentence(ResultCode.MIGRATION_BEHIND, expected="cc33")
+    with pytest.raises(ValueError, match="적용된 번호"):
+        cause_sentence(ResultCode.MIGRATION_UNKNOWN)
+
+
+def test_모든_결과_코드는_점검의_상태가_있다() -> None:
+    assert {code: status_of(code) for code in ResultCode} == {
+        ResultCode.OK: CheckStatus.OK,
+        ResultCode.TIMED_OUT: CheckStatus.UNCHECKED,
+        ResultCode.INTERNAL_ERROR: CheckStatus.UNCHECKED,
+        ResultCode.BLOCKED_BY_DATABASE: CheckStatus.UNCHECKED,
+        ResultCode.BLOCKED_BY_MIGRATION: CheckStatus.UNCHECKED,
+        ResultCode.DATABASE_UNREACHABLE: CheckStatus.PROBLEM,
+        ResultCode.MIGRATION_NOT_RUN: CheckStatus.PROBLEM,
+        ResultCode.MIGRATION_BEHIND: CheckStatus.PROBLEM,
+        ResultCode.MIGRATION_UNKNOWN: CheckStatus.PROBLEM,
+    }
+
+
+# ------------------------------------------------ 제품의 표를 읽어도 되는지(티켓 06)
+
+
+def _result(name: CheckName, code: ResultCode) -> CheckResult:
+    return CheckResult(
+        name=name, status=status_of(code), code=code, message=cause_sentence(code), details={}
+    )
+
+
+def test_데이터베이스와_마이그레이션이_모두_정상이면_표를_읽어도_된다() -> None:
+    database = _result(CheckName.DATABASE, ResultCode.OK)
+    migration = _result(CheckName.MIGRATION, ResultCode.OK)
+
+    assert table_read_block(database, migration) is None
+
+
+@pytest.mark.parametrize("code", [ResultCode.DATABASE_UNREACHABLE, ResultCode.TIMED_OUT])
+def test_데이터베이스_연결이_정상이_아니면_데이터베이스가_막는다(code: ResultCode) -> None:
+    database = CheckResult(
+        name=CheckName.DATABASE,
+        status=status_of(code),
+        code=code,
+        message="문제",
+        details={},
+    )
+    migration = _result(CheckName.MIGRATION, ResultCode.BLOCKED_BY_DATABASE)
+
+    assert table_read_block(database, migration) is ResultCode.BLOCKED_BY_DATABASE
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        ResultCode.MIGRATION_NOT_RUN,
+        ResultCode.MIGRATION_BEHIND,
+        ResultCode.MIGRATION_UNKNOWN,
+        ResultCode.TIMED_OUT,
+        ResultCode.INTERNAL_ERROR,
+    ],
+)
+def test_마이그레이션이_문제이거나_확인하지_못했으면_마이그레이션이_막는다(
+    code: ResultCode,
+) -> None:
+    database = _result(CheckName.DATABASE, ResultCode.OK)
+    migration = CheckResult(
+        name=CheckName.MIGRATION, status=status_of(code), code=code, message="문제", details={}
+    )
+
+    assert table_read_block(database, migration) is ResultCode.BLOCKED_BY_MIGRATION
+
+
+# ------------------------------------------------ 대상이 여럿일 때의 문장 규칙(티켓 06)
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["a"], "a"),
+        (["b", "a"], "a, b"),
+        (["c", "a", "b"], "a, b, c"),
+        (["e", "c", "a", "d", "b"], "a, b, c 외 2개"),
+        (["d", "c", "b", "a"], "a, b, c 외 1개"),
+        (["나", "가", "다", "라"], "가, 나, 다 외 1개"),
+    ],
+)
+def test_이름은_이름_차례로_셋까지_잇고_더_있으면_외_N개를_붙인다(
+    names: list[str], expected: str
+) -> None:
+    assert name_list(names) == expected
+
+
+def test_받은_이름의_차례를_바꾸지_않고_같은_문장을_낸다() -> None:
+    names = ["z", "y", "x", "w"]
+
+    assert name_list(names) == name_list(list(reversed(names)))
+    assert names == ["z", "y", "x", "w"]
+
+
+@pytest.mark.parametrize(
+    ("addresses", "expected"),
+    [
+        ([("emb", 80)], "emb:80"),
+        ([("emb", 80), ("emb2", 81)], "emb:80 외 1곳"),
+        ([("emb", 80), ("a", 1), ("b", 2), ("c", 3)], "emb:80 외 3곳"),
+    ],
+)
+def test_주소는_첫_주소_하나만_들고_더_있으면_외_N곳을_붙인다(
+    addresses: list[tuple[str, int]], expected: str
+) -> None:
+    assert address_list(addresses) == expected
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [
+        (0, "원천 a의 폴더를 읽을 수 없습니다."),
+        (1, "원천 a의 폴더를 읽을 수 없습니다. 다른 문제가 있는 것이 1개 더 있습니다."),
+        (4, "원천 a의 폴더를 읽을 수 없습니다. 다른 문제가 있는 것이 4개 더 있습니다."),
+    ],
+)
+def test_다른_코드의_대상이_있으면_문장_끝에_개수를_붙인다(count: int, expected: str) -> None:
+    assert append_other_problems("원천 a의 폴더를 읽을 수 없습니다.", count) == expected
+
+
+def test_다른_코드의_대상_수가_음수이면_문장을_짓지_않는다() -> None:
+    with pytest.raises(ValueError, match="음수"):
+        append_other_problems("문장.", -1)
+
+
+def test_빈_이름_목록이나_주소_목록은_문장을_짓지_않는다() -> None:
+    with pytest.raises(ValueError, match="대상"):
+        name_list([])
+    with pytest.raises(ValueError, match="대상"):
+        address_list([])
