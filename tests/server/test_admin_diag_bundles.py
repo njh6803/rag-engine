@@ -167,16 +167,17 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
     body = response.json()
     assert list(body) == ["name", "created_at", "created_via", "size_bytes", "checks"]
     assert body["created_via"] == "screen"
-    # 점검은 데이터베이스, 마이그레이션, 색인, 임베딩, 리랭커 다섯이다(티켓 06, 07, 08). 서버가
-    # 가진 엔진으로 시험 DB의 모양 번호, 지식베이스 보고, 지식베이스에 적힌 주소를 읽는다. 기본
-    # 지식베이스에 문서가 없어 색인 점검이 문제이고, 임베딩 서버와 리랭커는 가짜가 닿은 것으로
-    # 답한다.
+    # 점검은 데이터베이스, 마이그레이션, 색인, 임베딩, 리랭커, 원천 폴더 여섯이다(티켓 06~09).
+    # 서버가 가진 엔진으로 시험 DB의 모양 번호, 지식베이스 보고, 지식베이스에 적힌 주소, 원천을
+    # 읽는다. 기본 지식베이스에 문서가 없어 색인 점검이 문제이고, 임베딩 서버와 리랭커는 가짜가
+    # 닿은 것으로 답한다.
     assert [(check["name"], check["status"], check["code"]) for check in body["checks"]] == [
         ("database", "ok", "ok"),
         ("migration", "ok", "ok"),
         ("index", "problem", "no_documents"),
         ("embedding", "ok", "ok"),
         ("reranker", "ok", "ok"),
+        ("sources", "ok", "ok"),
     ]
     assert len(reach.http_urls) >= 2, "임베딩 서버와 리랭커의 건강 확인에 닿아 봤다"
     assert all(set(check) == {"name", "status", "code", "message"} for check in body["checks"])

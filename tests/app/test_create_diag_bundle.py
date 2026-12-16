@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import pytest
 from tests.records import make_index_version, make_knowledge_base
 from tests.support.diag_activity import FakeActivity
+from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
 from rag_engine.app.admin_knowledge_bases import KnowledgeBaseReport
 from rag_engine.app.create_diag_bundle import (
@@ -62,6 +63,7 @@ ALL_CHECKS = [
     CheckName.INDEX,
     CheckName.EMBEDDING,
     CheckName.RERANKER,
+    CheckName.SOURCES,
 ]
 
 type Behavior = Callable[[], Awaitable[ReachResult]]
@@ -303,6 +305,8 @@ def _deps(
         folder=folder,
         schema=schema or FakeSchema(),
         activity=FakeActivity(),
+        sources=FakeSources(),
+        connectors=FakeConnections(),
         knowledge_base_reports=reports or FakeReports(),
         migration_chain=CHAIN,
         addresses=addresses or FakeAddresses(),
@@ -354,6 +358,7 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
         "checks",
         "release",
         "knowledge_bases",
+        "sources",
         "search_latency",
         "login_events",
         "job_queue",
@@ -408,7 +413,15 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
             "message": "리랭커는 쓰지 않습니다.",
             "details": {},
         },
+        {
+            "name": "sources",
+            "status": "ok",
+            "code": "ok",
+            "message": "정상입니다.",
+            "details": {"checked": 0, "problems": 0, "unchecked": 0, "sources": []},
+        },
     ]
+    assert document["sources"] == []
     assert created.written.name == DiagBundleName.at(NOW, DiagBundleVia.COMMAND)
     assert list(folder.files) == ["rag-engine-diag-20261216T050000Z-command.json"]
 
@@ -695,6 +708,7 @@ async def test_쓰지_못하면_폴더_오류가_올라오고_점검_결과를_�
         (CheckName.INDEX, ResultCode.OK),
         (CheckName.EMBEDDING, ResultCode.OK),
         (CheckName.RERANKER, ResultCode.UNUSED),
+        (CheckName.SOURCES, ResultCode.OK),
     ]
     assert error.failures == ()
     assert error.removed_partials == (partial,)
@@ -718,15 +732,16 @@ async def test_쓰지_못한_오류에도_예상하지_못한_오류와_치우�
     assert [(failure.name, failure.error_class) for failure in error.failures] == [
         (CheckName.DATABASE, "RuntimeError")
     ]
-    # 데이터베이스 점검이 터지면 마이그레이션과 색인 점검은 읽지 않고 막힌 것으로 낸다(티켓 06, 07).
-    # 임베딩과 리랭커는 주소를 읽지 못해도 설정의 주소로 물러서고, 설정에 없으면 설정되지 않음과
-    # 쓰지 않음으로 낸다(티켓 08).
+    # 데이터베이스 점검이 터지면 마이그레이션, 색인, 원천 폴더 점검은 읽지 않고 막힌 것으로 낸다
+    # (티켓 06, 07, 09). 임베딩과 리랭커는 주소를 읽지 못해도 설정의 주소로 물러서고, 설정에
+    # 없으면 설정되지 않음과 쓰지 않음으로 낸다(티켓 08).
     assert [check.code for check in error.checks] == [
         ResultCode.INTERNAL_ERROR,
         ResultCode.BLOCKED_BY_DATABASE,
         ResultCode.BLOCKED_BY_DATABASE,
         ResultCode.NOT_CONFIGURED,
         ResultCode.UNUSED,
+        ResultCode.BLOCKED_BY_DATABASE,
     ]
     assert MARKER not in str(error), "예외의 글을 옮기지 않는다"
 
@@ -1062,7 +1077,7 @@ async def test_읽기가_예상하지_못한_오류를_내면_internal_error이�
     assert table_read_block(created.checks[0], migration) is ResultCode.BLOCKED_BY_MIGRATION
 
 
-async def test_생성_전체의_한도가_먼저_차면_다섯_점검_모두_timed_out이다() -> None:
+async def test_생성_전체의_한도가_먼저_차면_여섯_점검_모두_timed_out이다() -> None:
     schema = FakeSchema()
 
     created = await create_diag_bundle(
@@ -1072,8 +1087,9 @@ async def test_생성_전체의_한도가_먼저_차면_다섯_점검_모두_tim
         check_limit=30.0,
     )
 
-    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT] * 5
-    assert created.checks[1].message == created.checks[0].message  # 생성 전체의 한도 문장
+    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT] * 6
+    # 모두 생성 전체의 한도 문장이다.
+    assert {check.message for check in created.checks} == {created.checks[0].message}
     assert schema.reads == 0
 
 

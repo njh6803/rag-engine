@@ -33,6 +33,14 @@ from rag_engine.domain.entities import ReindexReason, reindex_reasons_text
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.service_reach import UnreachableReason
 
+SOURCE_PROBLEM_CODES = (
+    ResultCode.SOURCE_UNREADABLE,
+    ResultCode.SOURCE_PATH_REJECTED,
+    ResultCode.CONNECTOR_UNAVAILABLE,
+    ResultCode.CONNECTOR_ERROR,
+    ResultCode.SOURCE_SYNC_UNREADABLE,
+)
+
 _INDEX_CODES = (
     ResultCode.NO_CURRENT_VERSION,
     ResultCode.REINDEX_NEEDED,
@@ -165,12 +173,13 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
                 check=check,
                 addresses=[("embedding", 80)],
                 http_status=http_status,
+                sources=names,
             )
         except ValueError:
             # 사실이 꼭 필요한 코드를 사실 없이 불렀다. 사실이 있는 조합이 같은 코드를 덮는다.
             if code is ResultCode.DATABASE_UNREACHABLE:
                 assert reason is None, label
-            elif code in _INDEX_CODES:
+            elif code in (*SOURCE_PROBLEM_CODES, *_INDEX_CODES):
                 assert not names, label
             elif code in (ResultCode.EMBEDDING_UNREACHABLE, ResultCode.RERANKER_UNREACHABLE):
                 assert reason is None or (
@@ -373,6 +382,11 @@ def test_모든_결과_코드는_점검의_상태가_있다() -> None:
         ResultCode.MIGRATION_NOT_RUN: CheckStatus.PROBLEM,
         ResultCode.MIGRATION_BEHIND: CheckStatus.PROBLEM,
         ResultCode.MIGRATION_UNKNOWN: CheckStatus.PROBLEM,
+        ResultCode.SOURCE_UNREADABLE: CheckStatus.PROBLEM,
+        ResultCode.SOURCE_PATH_REJECTED: CheckStatus.PROBLEM,
+        ResultCode.CONNECTOR_UNAVAILABLE: CheckStatus.PROBLEM,
+        ResultCode.CONNECTOR_ERROR: CheckStatus.PROBLEM,
+        ResultCode.SOURCE_SYNC_UNREADABLE: CheckStatus.PROBLEM,
         ResultCode.NO_CURRENT_VERSION: CheckStatus.PROBLEM,
         ResultCode.REINDEX_NEEDED: CheckStatus.PROBLEM,
         ResultCode.NO_DOCUMENTS: CheckStatus.PROBLEM,
@@ -512,13 +526,14 @@ def test_색인_점검의_이름과_화면_이름과_결과_코드의_글자() -
     }
 
 
-def test_점검의_차례는_데이터베이스_연결_마이그레이션_색인_임베딩_리랭커다() -> None:
+def test_점검의_차례는_데이터베이스_연결_마이그레이션_색인_임베딩_리랭커_원천_폴더다() -> None:
     assert [name.value for name in CheckName] == [
         "database",
         "migration",
         "index",
         "embedding",
         "reranker",
+        "sources",
     ]
 
 

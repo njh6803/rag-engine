@@ -220,7 +220,7 @@ expect_output = ["Task exception was never retrieved"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/diag_database_read.py"
-old = '''    task.add_done_callback(_discard)
+old = '''    task.add_done_callback(discard_outcome)
     try:'''
 new = '''    try:'''
 

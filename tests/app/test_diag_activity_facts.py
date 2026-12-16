@@ -19,6 +19,7 @@ from tests.support.diag_activity import (
     never,
     queue_report,
 )
+from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
 from rag_engine.app.admin_knowledge_bases import KnowledgeBaseReport
 from rag_engine.app.create_diag_bundle import (
@@ -137,6 +138,8 @@ async def _create(
         folder=folder,
         schema=schema or _Schema(),
         activity=activity,
+        sources=FakeSources(),
+        connectors=FakeConnections(),
         knowledge_base_reports=_no_reports,
         migration_chain=CHAIN,
         addresses=_NoAddresses(),
@@ -181,6 +184,7 @@ async def test_사실_칸_셋은_릴리스_뒤에_정해_둔_차례로_실린다
         "checks",
         "release",
         "knowledge_bases",
+        "sources",
         *FACT_KEYS,
     ]
 
@@ -368,6 +372,7 @@ async def test_한_칸을_읽는_일이_한도를_넘기면_그_칸만_timed_out
         "ok",
         "unchecked",
         "unused",
+        "ok",
     ]
     assert activity.cancelled == ["login_events"], "한도가 지난 읽기는 취소한다"
 

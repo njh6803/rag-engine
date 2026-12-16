@@ -41,6 +41,7 @@ from rag_engine.adapters.postgres.migrate import revision_chain
 from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.service_addresses import PostgresServiceAddressReader
+from rag_engine.adapters.postgres.source_snapshot import PostgresSourceSnapshotReader
 from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
@@ -380,6 +381,8 @@ def assemble_app(
             # 서버가 이미 가진 엔진을 쓴다. 엔진은 아래 lifespan이 닫으므로 읽기 쪽은 닫지 않는다.
             schema=PostgresSchemaRevisionReader(lambda: engine),
             activity=PostgresDiagActivityReader(lambda: engine),
+            sources=PostgresSourceSnapshotReader(lambda: engine),
+            connectors=registry,
             # 대시보드와 같은 보고를 읽어 화면과 묶음이 다른 답을 내지 않게 한다.
             knowledge_base_reports=lambda: list_knowledge_base_reports(
                 unit_of_work, compute_index_elements

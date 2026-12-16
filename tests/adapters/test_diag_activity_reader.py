@@ -16,6 +16,7 @@ import psycopg
 import pytest
 from psycopg import sql
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
@@ -155,6 +156,8 @@ async def test_진짜_어댑터가_세_칸을_읽고_운영자_계정의_해시�
         folder=folder,
         schema=PostgresSchemaRevisionReader(lambda: engine),
         activity=PostgresDiagActivityReader(lambda: engine),
+        sources=FakeSources(),
+        connectors=FakeConnections(),
         knowledge_base_reports=lambda: list_knowledge_base_reports(
             PostgresUnitOfWork(engine), compute_index_elements
         ),

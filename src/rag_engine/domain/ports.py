@@ -51,6 +51,7 @@ from rag_engine.domain.diag_bundles import (
     DiagBundleVia,
     DiagBundleWritten,
 )
+from rag_engine.domain.diag_sources import SourceSnapshot
 from rag_engine.domain.entities import (
     Block,
     CandidateScan,
@@ -1562,6 +1563,31 @@ class ServiceAddressReader(Protocol):
     async def read_reranker_addresses(self) -> list[str]:
         """지식베이스에 적힌 리랭커 주소들(지식베이스의 이름 차례). 리랭커를 쓰지 않는 지식베이스는
         뺀다. 같은 주소가 여러 번 나올 수 있다."""
+        ...
+
+
+class ConnectionChecker(Protocol):
+    """원천의 연결 확인을 돌리는 포트(diag-bundle 명세 "점검과 결과 코드"). `ConnectorRegistry`의
+    `check_connection`과 같은 모양이라 레지스트리가 그대로 이 포트가 된다. 진단 묶음의 원천 폴더
+    점검은 관리 API의 연결 확인과 같은 일을 이 포트로 한다."""
+
+    async def check_connection(
+        self, name: str, config: Mapping[str, JsonValue], source: str
+    ) -> None:
+        """커넥터의 `check()`를 호출 장치를 지나 부른다. 올리는 예외는
+        `ConnectorRegistry.check_connection`과 같다."""
+        ...
+
+
+class SourceSnapshotReader(Protocol):
+    """지우지 않은 원천과 원천마다의 최근 동기화 기록을 읽는 포트(diag-bundle 명세 "사실 칸").
+    한도는 부르는 쪽이 건다. 한도가 지나면 부르는 쪽이 이 호출을 취소하므로, 취소를 받으면
+    쥐고 있던 연결을 돌려주거나 닫아야 한다."""
+
+    async def read_sources(self, records_per_source: int) -> list[SourceSnapshot]:
+        """지우지 않은 원천(가져오는 원천과 밀어 넣는 원천 모두)을 이름 차례로 읽고, 원천마다 동기화
+        기록을 최근 것부터 `records_per_source`건까지 붙인다. 데이터베이스에 닿지 못하면 드라이버의
+        오류가 그대로 올라온다."""
         ...
 
 

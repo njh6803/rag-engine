@@ -1,0 +1,169 @@
+# diag-bundle 09(원천 폴더 점검과 원천 칸)가 더한 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다.
+# 이 티켓의 시험은 구현보다 먼저 쓴 것이 많아 그때의 빨강은 이름이 없어서였다. 그래서 점검의 대상을
+# 고르는 판정, 가장 최근에 끝난 동기화를 보는 판정, 점검의 코드를 고르는 차례, 원천 하나의 한도와
+# 동시 수, 생성 전체의 한도가 찼을 때 남기는 결과, 사실 칸의 허용 목록, 막힌 까닭을 사실 칸에 적는 길,
+# 서버 쪽 읽기의 거름과 건수를 일부러 깨뜨려 그 규칙을 보는 시험이 따로 있는지 잰다. 표지는 시험
+# 원문에 없고 그 단언이 빨개질 때만 찍히는 글(값의 `repr`)이다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/diag-bundle/probes/diag_sources_mutations.toml
+
+[[mutation]]
+name = "밀어 넣는 원천도 점검의 대상으로 본다"
+tests = ["tests/domain/test_diag_sources.py"]
+expect = "red"
+expect_output = ["records=())] == [SourceSnapsh"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_sources.py"
+old = '''    pulls = [snapshot for snapshot in snapshots if snapshot.source.kind is SourceKind.PULL]'''
+new = '''    pulls = [snapshot for snapshot in snapshots]'''
+
+[[mutation]]
+name = "끝나지 않은 기록도 가장 최근에 끝난 동기화로 본다"
+tests = ["tests/domain/test_diag_sources.py"]
+expect = "red"
+expect_output = ["None is <ResultCode.SOURCE_SYNC_UNREADABLE: 'source_sync_unreadable'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_sources.py"
+old = '''        if record.status in _FINISHED:'''
+new = '''        if True:'''
+
+[[mutation]]
+name = "어떤 이유로 실패했든 폴더를 읽지 못한 실패로 본다"
+tests = ["tests/domain/test_diag_sources.py"]
+expect = "red"
+expect_output = ["<ResultCode.SOURCE_SYNC_UNREADABLE: 'source_sync_unreadable'> is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_sources.py"
+old = '''                and record.failure_code == ErrorCode.SOURCE_UNREADABLE.value'''
+new = '''                and record.failure_code is not None'''
+
+[[mutation]]
+name = "점검의 코드를 고르는 차례에서 앞의 둘을 맞바꾼다"
+tests = ["tests/domain/test_diag_sources.py"]
+expect = "red"
+expect_output = ["<ResultCode.SOURCE_PATH_REJECTED: 'source_path_rejected'> is <ResultCode.SOURCE_UNREADABLE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_sources.py"
+old = '''    ResultCode.SOURCE_UNREADABLE,
+    ResultCode.SOURCE_PATH_REJECTED,
+    ResultCode.CONNECTOR_UNAVAILABLE,'''
+new = '''    ResultCode.SOURCE_PATH_REJECTED,
+    ResultCode.SOURCE_UNREADABLE,
+    ResultCode.CONNECTOR_UNAVAILABLE,'''
+
+[[mutation]]
+name = "사실 칸에 원천의 설정을 싣는다"
+tests = ["tests/domain/test_diag_sources.py", "tests/adapters/test_source_snapshot_reader.py"]
+expect = "red"
+expect_output = ["At index 6 diff: 'config' != 'exclude_pattern_count'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_sources.py"
+old = '''        "paused": source.paused,
+        "exclude_pattern_count": len(source.exclude_patterns),'''
+new = '''        "paused": source.paused,
+        "config": dict(source.config or {}),
+        "exclude_pattern_count": len(source.exclude_patterns),'''
+
+[[mutation]]
+name = "사실 칸에 동기화 기록의 옵션을 싣는다"
+tests = ["tests/domain/test_diag_sources.py", "tests/adapters/test_source_snapshot_reader.py"]
+expect = "red"
+expect_output = ["'options': {'reread': '표지-ZXQ-비밀'}}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_sources.py"
+old = '''        "processed": record.processed,
+    }'''
+new = '''        "processed": record.processed,
+        "options": dict(record.options),
+    }'''
+
+[[mutation]]
+name = "연결 확인이 한도를 넘겨도 폴더를 읽을 수 있는 것으로 적는다"
+tests = ["tests/app/test_diag_sources_check.py"]
+expect = "red"
+expect_output = ["+ ok"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_sources.py"
+old = '''                task.cancel()
+        return ResultCode.SOURCE_UNREADABLE'''
+new = '''                task.cancel()
+        return None'''
+
+[[mutation]]
+name = "함께 보는 원천의 수를 막지 않는다"
+tests = ["tests/app/test_diag_sources_check.py"]
+expect = "red"
+expect_output = ["FakeConnections object at"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_sources.py"
+old = '''        gate = asyncio.Semaphore(self._concurrency)'''
+new = '''        gate = asyncio.Semaphore(1000)'''
+
+[[mutation]]
+name = "문제는 없고 보지 못한 원천만 있을 때 정상으로 적는다"
+tests = ["tests/app/test_diag_sources_check.py"]
+expect = "red"
+expect_output = ["- unchecked"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_sources.py"
+old = '''        if unchecked:
+            code = ResultCode.TIMED_OUT'''
+new = '''        if False:
+            code = ResultCode.TIMED_OUT'''
+
+[[mutation]]
+name = "생성 전체의 한도가 차면 그때까지 본 원천의 결과를 버린다"
+tests = ["tests/app/test_diag_sources_check.py"]
+expect = "red"
+expect_output = ["Right contains 4 more items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        if partial is not None:
+            return partial'''
+new = '''        if False:
+            return partial'''
+
+[[mutation]]
+name = "원천을 읽지 못해도 사실 칸에 막힌 까닭을 적지 않는다"
+tests = ["tests/app/test_diag_sources_check.py"]
+expect = "red"
+expect_output = ["[] == {'unavailable"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        return unavailable(read.block), None
+    try:'''
+new = '''        return sources_fact(()), None
+    try:'''
+
+[[mutation]]
+name = "서버 쪽 읽기가 지운 원천도 읽는다"
+tests = ["tests/adapters/test_source_snapshot_reader.py"]
+expect = "red"
+expect_output = ["At index 2 diff: 'gone-docs' != 'push-docs'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/source_snapshot.py"
+old = '''source for source in await catalog.list_sources() if source.deleted_at is None'''
+new = '''source for source in await catalog.list_sources()'''
+
+[[mutation]]
+name = "서버 쪽 읽기가 넘겨받은 건수를 쓰지 않고 한 건만 읽는다"
+tests = ["tests/adapters/test_source_snapshot_reader.py"]
+expect = "red"
+expect_output = ["where 1 = len"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/source_snapshot.py"
+old = '''await records.list_for_source(source.id, records_per_source, None)'''
+new = '''await records.list_for_source(source.id, 1, None)'''
