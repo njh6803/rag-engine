@@ -29,8 +29,15 @@ from rag_engine.domain.diag_checks import (
     status_of,
     table_read_block,
 )
+from rag_engine.domain.entities import ReindexReason, reindex_reasons_text
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.service_reach import UnreachableReason
+
+_INDEX_CODES = (
+    ResultCode.NO_CURRENT_VERSION,
+    ResultCode.REINDEX_NEEDED,
+    ResultCode.NO_DOCUMENTS,
+)
 
 
 def test_점검의_상태는_닫힌_넷이고_화면의_말이_있다() -> None:
@@ -134,10 +141,10 @@ def test_필요한_사실이_없으면_문장을_짓지_않는다() -> None:
 
 def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채우지_않은_자리를_내지_않는다() -> None:
     # 뒤의 티켓이 닫힌 목록에 코드를 더하고 문장을 빠뜨리면 이 시험이 떨어진다.
-    for code, via, reason, applied in itertools.product(
-        ResultCode, DiagBundleVia, [None, *UnreachableReason], [None, "a1b2"]
+    for code, via, reason, applied, names in itertools.product(
+        ResultCode, DiagBundleVia, [None, *UnreachableReason], [None, "a1b2"], [(), ("default",)]
     ):
-        label = (code, via, reason, applied)
+        label = (code, via, reason, applied, names)
         try:
             sentence = cause_sentence(
                 code,
@@ -147,11 +154,15 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
                 reason=reason,
                 applied=applied,
                 expected="c3d4",
+                knowledge_bases=names,
+                reindex_reasons=[ReindexReason.EMBEDDING_CHANGED],
             )
         except ValueError:
             # 사실이 꼭 필요한 코드를 사실 없이 불렀다. 사실이 있는 조합이 같은 코드를 덮는다.
             if code is ResultCode.DATABASE_UNREACHABLE:
                 assert reason is None, label
+            elif code in _INDEX_CODES:
+                assert not names, label
             else:
                 assert code in (ResultCode.MIGRATION_BEHIND, ResultCode.MIGRATION_UNKNOWN), label
                 assert applied is None, label
@@ -330,6 +341,9 @@ def test_모든_결과_코드는_점검의_상태가_있다() -> None:
         ResultCode.MIGRATION_NOT_RUN: CheckStatus.PROBLEM,
         ResultCode.MIGRATION_BEHIND: CheckStatus.PROBLEM,
         ResultCode.MIGRATION_UNKNOWN: CheckStatus.PROBLEM,
+        ResultCode.NO_CURRENT_VERSION: CheckStatus.PROBLEM,
+        ResultCode.REINDEX_NEEDED: CheckStatus.PROBLEM,
+        ResultCode.NO_DOCUMENTS: CheckStatus.PROBLEM,
     }
 
 
@@ -447,3 +461,81 @@ def test_빈_이름_목록이나_주소_목록은_문장을_짓지_않는다() -
         name_list([])
     with pytest.raises(ValueError, match="대상"):
         address_list([])
+
+
+# ------------------------------------------------ 색인 점검의 이름과 코드와 문장(티켓 07)
+
+
+def test_색인_점검의_이름과_화면_이름과_결과_코드의_글자() -> None:
+    assert CheckName.INDEX.value == "index"
+    assert CHECK_SCREEN_NAMES[CheckName.INDEX] == "색인"
+    assert {code.value for code in _INDEX_CODES} == {
+        "no_current_version",
+        "reindex_needed",
+        "no_documents",
+    }
+
+
+def test_점검의_차례는_데이터베이스_연결_마이그레이션_색인이다() -> None:
+    assert [name.value for name in CheckName] == ["database", "migration", "index"]
+
+
+def test_현재_판이_없는_문장은_이름과_재색인_안내를_든다() -> None:
+    sentence = cause_sentence(ResultCode.NO_CURRENT_VERSION, knowledge_bases=["default"])
+
+    assert sentence == (
+        "default 지식베이스에 검색이 찾아볼 색인 버전이 없습니다. 대시보드에서 재색인을 시작하세요."
+    )
+
+
+def test_다시_색인해야_하는_문장은_까닭의_말을_쉼표로_잇고_시작_버튼을_알린다() -> None:
+    sentence = cause_sentence(
+        ResultCode.REINDEX_NEEDED,
+        knowledge_bases=["default"],
+        reindex_reasons=[ReindexReason.EMBEDDING_CHANGED, ReindexReason.SCHEMA_CHANGED],
+    )
+
+    assert sentence == (
+        "default 지식베이스를 다시 색인해야 합니다(embedding_changed, schema_changed)."
+        " 대시보드에서 '재색인 시작'을 누르세요."
+    )
+
+
+def test_문서가_없는_문장은_올리거나_동기화하라고_알린다() -> None:
+    sentence = cause_sentence(ResultCode.NO_DOCUMENTS, knowledge_bases=["default"])
+
+    assert sentence == (
+        "default 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
+    )
+
+
+def test_지식베이스가_여럿이면_이름_차례로_셋까지_들고_더_있으면_외_N개를_붙인다() -> None:
+    sentence = cause_sentence(ResultCode.NO_DOCUMENTS, knowledge_bases=["d", "b", "e", "a", "c"])
+
+    assert sentence.startswith("a, b, c 외 2개 지식베이스에 문서가 하나도 없습니다.")
+
+
+def test_다른_코드의_지식베이스가_더_있으면_문장_끝에_그_수를_붙인다() -> None:
+    sentence = cause_sentence(
+        ResultCode.NO_DOCUMENTS, knowledge_bases=["a"], other_knowledge_bases=2
+    )
+
+    assert sentence == (
+        "a 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
+        " 다른 문제가 있는 것이 2개 더 있습니다."
+    )
+
+
+def test_색인_문장은_대상_지식베이스가_없으면_짓지_않는다() -> None:
+    for code in _INDEX_CODES:
+        with pytest.raises(ValueError, match="대상"):
+            cause_sentence(code, knowledge_bases=[])
+
+
+def test_재색인_까닭은_준비_명령과_같은_글로_쉼표와_빈칸으로_잇는다() -> None:
+    assert reindex_reasons_text([]) == ""
+    assert reindex_reasons_text([ReindexReason.NO_CURRENT_VERSION]) == "no_current_version"
+    assert (
+        reindex_reasons_text([ReindexReason.EMBEDDING_CHANGED, ReindexReason.CHUNKER_CHANGED])
+        == "embedding_changed, chunker_changed"
+    )

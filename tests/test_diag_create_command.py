@@ -138,6 +138,7 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
         "created_via",
         "checks",
         "release",
+        "knowledge_bases",
         "search_latency",
         "login_events",
         "job_queue",
@@ -147,7 +148,7 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
     assert document["release"] == lines
     checks = document["checks"]
     assert isinstance(checks, list)
-    assert len(checks) == 2
+    assert len(checks) == 3
     check = checks[0]
     assert isinstance(check, dict)
     assert check["name"] == "database"
@@ -282,7 +283,7 @@ def test_데이터베이스에_닿지_못하면_사실_칸_셋은_그_까닭으�
 
     assert code == 0
     document = _document(_bundles(diag_dir)[0])
-    for key in FACT_KEYS:
+    for key in ["knowledge_bases", *FACT_KEYS]:
         assert document[key] == {"unavailable": "blocked_by_database"}, key
 
 
@@ -300,7 +301,7 @@ def test_표가_없는_빈_데이터베이스에서는_사실_칸_셋이_마이�
 
     assert code == 0
     document = _document(_bundles(folder)[0])
-    for key in FACT_KEYS:
+    for key in ["knowledge_bases", *FACT_KEYS]:
         assert document[key] == {"unavailable": "blocked_by_migration"}, key
 
 
@@ -362,6 +363,18 @@ def test_데이터베이스_엔진을_만들지_못하는_주소여도_묶음을
         "internal_error",
     )
     assert migration["details"] == {}
+    # 마이그레이션을 확인하지 못했으니 제품의 표를 읽지 않고 색인 점검과 사실 칸이 막힌 것으로
+    # 적힌다.
+    index = checks[2]
+    assert isinstance(index, dict)
+    assert (index["name"], index["status"], index["code"]) == (
+        "index",
+        "unchecked",
+        "blocked_by_migration",
+    )
+    document = _document(_bundles(folder)[0])
+    for key in ["knowledge_bases", *FACT_KEYS]:
+        assert document[key] == {"unavailable": "blocked_by_migration"}, key
     assert "접속 문자열" not in err  # 예외의 글은 어디에도 싣지 않는다
 
 
@@ -583,6 +596,7 @@ def test_로그에_묶음의_이름과_만든_길과_크기와_점검마다의_�
     assert [(e["check"], e["status"], e["code"]) for e in finished] == [
         ("database", "problem", "database_unreachable"),
         ("migration", "unchecked", "blocked_by_database"),
+        ("index", "unchecked", "blocked_by_database"),
     ]
 
 
@@ -597,3 +611,79 @@ def test_로그에_원인_문장과_세부_사실을_남기지_않는다(
             assert "details" not in event
             assert "host" not in event
             assert "port" not in event
+
+
+# ---------------------------------------------------------------- 색인 점검과 지식베이스 칸
+
+
+def _index_check(folder: Path) -> Mapping[str, JsonValue]:
+    checks = _document(_bundles(folder)[0])["checks"]
+    assert isinstance(checks, list)
+    check = checks[2]
+    assert isinstance(check, dict)
+    return check
+
+
+def test_문서를_하나도_넣지_않은_설치는_색인이_문서_없음이고_지식베이스_칸을_싣는다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "diag-index"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+
+    code, _, err = _run(capfd, "create")
+
+    assert code == 0
+    assert (
+        "[문제] 색인: default 지식베이스에 문서가 하나도 없습니다."
+        " 문서를 올리거나 원천을 동기화하세요."
+    ) in err.splitlines()
+    check = _index_check(folder)
+    assert (check["name"], check["status"], check["code"]) == ("index", "problem", "no_documents")
+    assert check["details"] == {"knowledge_bases": [{"name": "default", "code": "no_documents"}]}
+    facts = _document(_bundles(folder)[0])["knowledge_bases"]
+    assert isinstance(facts, list)
+    entry = facts[0]
+    assert isinstance(entry, dict)
+    assert (entry["name"], entry["document_count"], entry["chunk_count"]) == ("default", 0, 0)
+    assert entry["reindex_reasons"] == []
+    assert "http://" not in json.dumps(facts)  # 임베딩 서버의 주소는 싣지 않는다
+
+
+def test_표가_없는_빈_데이터베이스에서는_색인이_마이그레이션이_막은_것으로_적힌다(
+    command_environment: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "diag-index-empty"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+
+    code, _, err = _run(capfd, "create")
+
+    assert code == 0
+    assert (
+        "[확인 못 함] 색인: 마이그레이션이 정상으로 확인되지 않아 확인하지 못했습니다."
+    ) in err.splitlines()
+    assert _index_check(folder)["code"] == "blocked_by_migration"
+    assert _document(_bundles(folder)[0])["knowledge_bases"] == {
+        "unavailable": "blocked_by_migration"
+    }
+
+
+def test_데이터베이스에_닿지_못하면_색인은_막히고_지식베이스_칸은_읽지_못했다고_적는다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _, _, err = _run(capfd, "create")
+
+    assert (
+        "[확인 못 함] 색인: 데이터베이스에 연결하지 못해 확인하지 못했습니다."
+    ) in err.splitlines()
+    assert _index_check(diag_dir)["code"] == "blocked_by_database"
+    assert _document(_bundles(diag_dir)[0])["knowledge_bases"] == {
+        "unavailable": "blocked_by_database"
+    }
