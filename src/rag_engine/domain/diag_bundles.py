@@ -28,6 +28,9 @@ KEPT_BUNDLE_COUNT: Final = 10
 # 쓰다 끊긴 파일을 치우는 나이(초). 명령의 한도 300초보다 넉넉히 길어, 다른 컨테이너가 지금 쓰는
 # 중인 파일을 지우지 않는다.
 STALE_PARTIAL_SECONDS: Final = 3600
+# 묶음 파일 맨 위 칸 `format`의 값. 칸을 더하는 것은 같은 번호에서 하고, 칸을 지우거나 뜻을 바꾸면
+# 번호를 올린다(명세 "묶음 파일").
+DIAG_BUNDLE_FORMAT: Final = 1
 # 이름에 적는 시각의 꼴. 백업 파일의 이름과 같다.
 _NAME_TIME_FORMAT: Final = "%Y%m%dT%H%M%SZ"
 _NAME_PATTERN: Final = re.compile(DIAG_BUNDLE_NAME_PATTERN)
@@ -52,6 +55,11 @@ class DiagFolderError(Exception):
 class DiagFolderUnavailableError(DiagFolderError):
     """묶음 폴더를 쓸 수 없다고 본다. 설정 `RAG_DIAG_DIR`이 없거나, 그 경로가 없거나, 폴더가
     아니거나, 쓸 수 없다(명세 "묶음 폴더가 없거나 쓸 수 없을 때")."""
+
+
+class DiagBundleAbandonedError(DiagFolderError):
+    """쓰는 도중에 부르는 쪽이 끊어 최종 이름을 걸기 전에 그만두었다. 임시 파일은 지웠고 묶음은
+    남기지 않았다(명세 "관리 명령")."""
 
 
 class DiagBundleNotFoundError(DiagFolderError):
@@ -96,6 +104,16 @@ class DiagBundleName:
     def delayed(self, seconds: int) -> "DiagBundleName":
         """시각만 `seconds`초 늦춘 이름. 같은 이름이 이미 있을 때 빈 이름을 잡는 데 쓴다."""
         return DiagBundleName(self.created_at + timedelta(seconds=seconds), self.via)
+
+
+def iso_utc(moment: datetime) -> str:
+    """묶음 안에 적는 UTC 시각(ISO 8601, 끝이 `Z`). 이름에 든 시각과 같은 값이다. 연도를 네 자리로
+    직접 채워 환경에 따라 달라지지 않게 한다."""
+    utc = moment.astimezone(UTC)
+    return (
+        f"{utc.year:04d}-{utc.month:02d}-{utc.day:02d}"
+        f"T{utc.hour:02d}:{utc.minute:02d}:{utc.second:02d}Z"
+    )
 
 
 def parse_diag_bundle_name(name: str) -> DiagBundleName | None:

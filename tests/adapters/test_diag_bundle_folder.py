@@ -20,6 +20,7 @@ from rag_engine.adapters.diag_bundle_folder import LocalDiagBundleFolder
 from rag_engine.domain.diag_bundles import (
     KEPT_BUNDLE_COUNT,
     STALE_PARTIAL_SECONDS,
+    DiagBundleAbandonedError,
     DiagBundleEntry,
     DiagBundleName,
     DiagBundleNotFoundError,
@@ -435,6 +436,46 @@ def test_내용을_짓다가_예외가_나도_임시_파일을_남기지_않는�
         folder.write(NOW, SCREEN, broken)
 
     assert _names(root) == []
+
+
+def test_끊겼다고_이미_알리면_내용을_짓지도_임시_파일을_열지도_않고_그만둔다(
+    root: Path, folder: LocalDiagBundleFolder
+) -> None:
+    rendered: list[datetime] = []
+
+    def render(created_at: datetime) -> bytes:
+        rendered.append(created_at)
+        return b"{}"
+
+    with pytest.raises(DiagBundleAbandonedError):
+        folder.write(NOW, COMMAND, render, lambda: True)
+
+    assert rendered == []
+    assert _names(root) == []
+
+
+def test_내려쓴_뒤_이름을_걸기_직전에_끊겼다고_알리면_임시_파일을_지우고_묶음을_남기지_않는다(
+    root: Path, folder: LocalDiagBundleFolder
+) -> None:
+    for second in range(-3, 0):
+        _put(root, _name(second))
+    before = _names(root)
+    answers = iter([False, True])  # 열기 전은 아직, 이름을 걸기 직전은 끊김
+
+    with pytest.raises(DiagBundleAbandonedError):
+        folder.write(NOW, COMMAND, _fixed(), lambda: next(answers))
+
+    assert _names(root) == before
+
+
+def test_이름을_건_뒤에는_끊겼다고_알려도_묶음을_지우지_않는다(
+    root: Path, folder: LocalDiagBundleFolder
+) -> None:
+    answers = iter([False, False, True])  # 세 번째 물음은 이름을 건 뒤라 오지 않는다
+
+    written = folder.write(NOW, COMMAND, _fixed(), lambda: next(answers))
+
+    assert _names(root) == [written.name.text]
 
 
 # ---------------------------------------------------------------- 남길 개수

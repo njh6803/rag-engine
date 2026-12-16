@@ -33,6 +33,7 @@ from rag_engine.domain.diag_bundles import (
     KEPT_BUNDLE_COUNT,
     PARTIAL_SUFFIX,
     STALE_PARTIAL_SECONDS,
+    DiagBundleAbandonedError,
     DiagBundleEntry,
     DiagBundleName,
     DiagBundleNotFoundError,
@@ -110,6 +111,12 @@ def _discard(path: Path) -> None:
         os.unlink(path)
 
 
+def _give_up_if(abandoned: Callable[[], bool] | None) -> None:
+    """부르는 쪽이 끊었다고 알렸으면 쓰기를 그만둔다."""
+    if abandoned is not None and abandoned():
+        raise DiagBundleAbandonedError("부르는 쪽이 끊어 진단 묶음을 쓰다 그만두었다")
+
+
 class LocalDiagBundleFolder:
     """운영체제의 폴더 하나를 진단 묶음 폴더로 쓰는 어댑터. `root`가 `None`이면 설정
     `RAG_DIAG_DIR`이 없는 것이라 모든 메서드가 `DiagFolderUnavailableError`를 올린다. `clock`은 지금
@@ -154,24 +161,34 @@ class LocalDiagBundleFolder:
         return found
 
     def write(
-        self, created_at: datetime, via: DiagBundleVia, render: Callable[[datetime], bytes]
+        self,
+        created_at: datetime,
+        via: DiagBundleVia,
+        render: Callable[[datetime], bytes],
+        abandoned: Callable[[], bool] | None = None,
     ) -> DiagBundleWritten:
         root = self._require_root()
         first = DiagBundleName.at(created_at, via)
         for delay in range(_MAX_NAME_TRIES):
             candidate = first.delayed(delay)
-            if self._write_once(root, candidate, render):
+            if self._write_once(root, candidate, render, abandoned):
                 return self._trim_excess(root, candidate)
         raise DiagFolderError("진단 묶음의 빈 이름을 찾지 못했다")
 
     def _write_once(
-        self, root: Path, name: DiagBundleName, render: Callable[[datetime], bytes]
+        self,
+        root: Path,
+        name: DiagBundleName,
+        render: Callable[[datetime], bytes],
+        abandoned: Callable[[], bool] | None,
     ) -> bool:
-        """그 이름으로 한 번 써 본다. 최종 이름이나 임시 이름이 이미 있어 쓰지 못했으면 거짓이다."""
+        """그 이름으로 한 번 써 본다. 최종 이름이나 임시 이름이 이미 있어 쓰지 못했으면 거짓이다.
+        `abandoned`가 참이면 임시 파일을 열기 전과 최종 이름을 걸기 직전에 그만둔다."""
         final = root / name.text
         partial = root / name.partial_text
         if os.path.lexists(final):
             return False
+        _give_up_if(abandoned)
         # 내용은 실제로 쓸 이름의 시각으로 먼저 짓는다. 지으면서 난 예외가 열린 파일을 남기지 않게
         # 한다.
         content = render(name.created_at)
@@ -184,6 +201,7 @@ class LocalDiagBundleFolder:
             raise _folder_error_of(error) from None
         try:
             self._write_content(descriptor, content)
+            _give_up_if(abandoned)
             linked = self._link(partial, final)
         finally:
             _discard(partial)

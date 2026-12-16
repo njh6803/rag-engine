@@ -1,0 +1,411 @@
+"""`rag-engine diag create`(diag-bundle 티켓 05, 명세 "관리 명령", "묶음 폴더가 없거나 쓸 수 없을
+때", "예외의 글을 묶음에 싣지 않는다", 스토리 33, 36, 37, 40, 43, 49, 50, 60, 69).
+
+관리 명령을 실제로 실행한다(선례 `tests/test_backup_create_command.py`). 폴더는 진짜이고,
+데이터베이스는 아무것도 듣지 않는 포트를 가리켜 닿지 못하는 경우를 만든다. 닿는 경우는 테스트
+PostgreSQL로 본다. 표준 출력은 만든 묶음의 이름 한 줄만의 것이고 점검 결과와 진행과 로그는 표준
+오류로 간다.
+"""
+
+import json
+import os
+import time
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+
+from rag_engine.domain.diag_bundles import DiagFolderError
+from rag_engine.domain.entities import JsonValue
+from rag_engine.domain.service_reach import ReachResult
+from rag_engine.main import main
+
+# 아무것도 듣지 않는 포트. 닿아 보면 연결 거부로 끝난다.
+UNREACHABLE_DATABASE = "postgresql+psycopg://rag:SECRET-PASSWORD@127.0.0.1:1/ragdb"
+NAME_PATTERN = r"rag-engine-diag-\d{8}T\d{6}Z-command\.json"
+UNAVAILABLE_TEXT = (
+    "진단 묶음을 둘 폴더가 없습니다. compose.yaml을 새 배포 파일 묶음의 것으로 바꾸세요."
+    " 이미 바꿨다면 서버가 진단 묶음 볼륨에 쓸 수 있는지 보세요."
+)
+START_TEXT = "설치를 점검하는 중입니다. 5분까지 걸릴 수 있습니다."
+WRITE_FAILED_TEXT = "진단 묶음 파일을 쓰지 못했습니다. 서버의 디스크에 남은 자리가 있는지 보세요."
+MARKER = "표지-ZXQ-예외의-글"
+
+
+@pytest.fixture
+def diag_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """묶음 폴더를 가리키는 관리 명령의 환경. 데이터베이스는 닿지 않는 주소이고 백업 폴더는 없는
+    경로다(이 명령은 백업 폴더를 보지 않는다)."""
+    for name in [name for name in os.environ if name.startswith("RAG_")]:
+        monkeypatch.delenv(name)
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    folder = tmp_path / "diag"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DATABASE_URL", UNREACHABLE_DATABASE)
+    monkeypatch.setenv("RAG_DATA_DIR", "/data")
+    monkeypatch.setenv("RAG_BACKUP_DIR", str(tmp_path / "없는-백업-폴더"))
+    monkeypatch.setenv("RAG_ALLOWED_HOSTS", "localhost")
+    monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", "http://tei:80")
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+    return folder
+
+
+def _run(capfd: pytest.CaptureFixture[str], *arguments: str) -> tuple[int, str, str]:
+    """명령을 돌려 종료 코드, 표준 출력, 표준 오류를 낸다."""
+    try:
+        main(["diag", *arguments])
+        code = 0
+    except SystemExit as exit_:
+        code = exit_.code if isinstance(exit_.code, int) else 1
+    captured = capfd.readouterr()
+    return code, captured.out, captured.err
+
+
+def _bundles(folder: Path) -> list[Path]:
+    return sorted(folder.glob("rag-engine-diag-*-command.json"))
+
+
+def _document(path: Path) -> dict[str, JsonValue]:
+    loaded: JsonValue = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def _log_events(err: str) -> list[Mapping[str, JsonValue]]:
+    """표준 오류의 JSON 줄에서 로그 이벤트를 읽는다."""
+    events: list[Mapping[str, JsonValue]] = []
+    for line in err.splitlines():
+        try:
+            loaded: JsonValue = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(loaded, Mapping):
+            events.append(loaded)
+    return events
+
+
+def _version_lines(capfd: pytest.CaptureFixture[str]) -> list[str]:
+    capfd.readouterr()
+    with pytest.raises(SystemExit):
+        main(["--version"])
+    return capfd.readouterr().out.splitlines()
+
+
+# ---------------------------------------------------------------- 성공의 모양
+
+
+def test_데이터베이스에_닿지_못해도_묶음을_쓰고_0으로_끝나며_표준_출력은_이름_한_줄이다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _run(capfd, "create")
+
+    assert code == 0, f"종료 코드가 {code}이다"
+    bundles = _bundles(diag_dir)
+    assert len(bundles) == 1
+    assert out == bundles[0].name + "\n"
+    assert out.count("\n") == 1
+    assert START_TEXT in err
+    assert (
+        "[문제] 데이터베이스 연결: 데이터베이스(127.0.0.1:1)에 연결하지 못했습니다(연결 거부)."
+        " `docker compose ps`로 postgres 컨테이너가 떠 있는지 보세요."
+    ) in err.splitlines()
+
+
+def test_시작_문구가_점검_결과보다_먼저_나온다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _, _, err = _run(capfd, "create")
+
+    lines = err.splitlines()
+    assert lines.index(START_TEXT) < next(i for i, line in enumerate(lines) if "[문제]" in line)
+
+
+def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_싣는다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _run(capfd, "create")
+    lines = _version_lines(capfd)
+
+    document = _document(_bundles(diag_dir)[0])
+
+    assert list(document) == ["format", "created_at", "created_via", "checks", "release"]
+    assert document["format"] == 1
+    assert document["created_via"] == "command"
+    assert document["release"] == lines
+    checks = document["checks"]
+    assert isinstance(checks, list)
+    assert len(checks) == 1
+    check = checks[0]
+    assert isinstance(check, dict)
+    assert check["name"] == "database"
+    assert check["status"] == "problem"
+    assert check["code"] == "database_unreachable"
+    assert check["details"] == {"host": "127.0.0.1", "port": 1, "stage": "refused"}
+
+
+def test_묶음의_시각과_만든_길은_파일_이름과_같다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _run(capfd, "create")
+
+    path = _bundles(diag_dir)[0]
+    document = _document(path)
+    stamp = path.name.removeprefix("rag-engine-diag-").removesuffix("-command.json")
+    created_at = document["created_at"]
+    assert isinstance(created_at, str)
+    compact = created_at.replace("-", "").replace(":", "")
+    assert compact == stamp
+    assert document["created_via"] == "command"
+
+
+def test_묶음의_한글은_u_꼴이_아니라_글자_그대로다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _run(capfd, "create")
+
+    text = _bundles(diag_dir)[0].read_bytes().decode("utf-8")
+    assert "데이터베이스" in text
+    assert "\\u" not in text
+
+
+def test_묶음_파일의_권한은_주인만_읽고_쓴다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _run(capfd, "create")
+
+    mode = _bundles(diag_dir)[0].stat().st_mode & 0o777
+    # Windows는 권한 비트를 `0o666`으로 보인다. 그 밖에서는 `0600`이어야 한다.
+    expected = 0o666 if os.name == "nt" else 0o600
+    assert mode == expected
+
+
+def test_데이터베이스에_닿으면_정상으로_찍는다(
+    seeded_command_environment: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "diag-ok"
+    folder.mkdir()
+    monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
+
+    code, out, err = _run(capfd, "create")
+
+    assert code == 0
+    assert out == _bundles(folder)[0].name + "\n"
+    assert "[정상] 데이터베이스 연결: 정상입니다." in err.splitlines()
+    check = _document(_bundles(folder)[0])["checks"]
+    assert isinstance(check, list)
+    first = check[0]
+    assert isinstance(first, dict)
+    assert (first["status"], first["code"]) == ("ok", "ok")
+    details = first["details"]
+    assert isinstance(details, dict)
+    assert details["stage"] is None
+
+
+# ---------------------------------------------------------------- 남길 개수와 임시 파일
+
+
+def test_묶음이_열_개를_넘으면_낡은_것부터_지워_열_개를_남긴다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    olds = [f"rag-engine-diag-2026120{day}T000000Z-screen.json" for day in range(1, 10)]
+    olds.append("rag-engine-diag-20261210T000000Z-command.json")
+    for name in olds:
+        (diag_dir / name).write_bytes(b"{}")
+
+    code, out, _ = _run(capfd, "create")
+
+    assert code == 0
+    remaining = sorted(path.name for path in diag_dir.iterdir())
+    assert len(remaining) == 10
+    assert olds[0] not in remaining  # 가장 낡은 것
+    assert out.strip() in remaining
+
+
+def test_생성이_시작할_때_낡은_임시_파일만_치운다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    stale = diag_dir / "rag-engine-diag-20261201T000000Z-screen.json.partial"
+    fresh = diag_dir / "rag-engine-diag-20261202T000000Z-screen.json.partial"
+    foreign = diag_dir / "notes.partial"
+    for path in (stale, fresh, foreign):
+        path.write_bytes(b"half")
+    old = time.time() - 2 * 3600
+    os.utime(stale, (old, old))
+    os.utime(foreign, (old, old))
+
+    code, _, err = _run(capfd, "create")
+
+    assert code == 0
+    assert not stale.exists()
+    assert fresh.exists()
+    assert foreign.exists()
+    removed = [e for e in _log_events(err) if e.get("event") == "diag_partial_removed"]
+    assert [event["name"] for event in removed] == [stale.name]
+
+
+# ---------------------------------------------------------------- 폴더와 설정
+
+
+def test_묶음_폴더가_없으면_까닭을_알리고_1로_끝나며_표준_출력은_비운다(
+    diag_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("RAG_DIAG_DIR", str(tmp_path / "없는-폴더"))
+
+    code, out, err = _run(capfd, "create")
+
+    assert (code, out) == (1, "")
+    assert UNAVAILABLE_TEXT in err.splitlines()
+    assert START_TEXT not in err
+    assert str(tmp_path) not in err
+
+
+def test_설정_RAG_DIAG_DIR이_없어도_같은_글로_1이다(
+    diag_dir: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("RAG_DIAG_DIR")
+
+    code, out, err = _run(capfd, "create")
+
+    assert (code, out) == (1, "")
+    assert UNAVAILABLE_TEXT in err.splitlines()
+
+
+def test_필수_설정이_없으면_설정_오류로_1이고_표준_출력은_비운다(
+    diag_dir: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("RAG_DATABASE_URL")
+
+    code, out, err = _run(capfd, "create")
+
+    assert (code, out) == (1, "")
+    assert "설정 오류" in err
+    assert _bundles(diag_dir) == []
+
+
+def test_쓰지_못하면_까닭_한_줄과_1이고_표준_출력은_비우며_묶음을_남기지_않는다(
+    diag_dir: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise DiagFolderError("진단 묶음 폴더에 남은 자리가 없다")
+
+    monkeypatch.setattr(
+        "rag_engine.adapters.diag_bundle_folder.LocalDiagBundleFolder.write", refuse
+    )
+
+    code, out, err = _run(capfd, "create")
+
+    assert (code, out) == (1, "")
+    assert WRITE_FAILED_TEXT in err.splitlines()
+    assert "남은 자리가 없다" not in err  # 폴더 오류의 글을 옮기지 않는다
+    assert str(diag_dir) not in err
+    assert _bundles(diag_dir) == []
+
+
+def test_틀린_인자는_2로_끝난다(diag_dir: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    code, out, err = _run(capfd, "create", "여분")
+
+    assert (code, out) == (2, "")
+    assert "error:" in err
+    assert _bundles(diag_dir) == []
+
+
+def test_끊으면_1로_끝나고_표준_출력은_비운다(
+    diag_dir: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    def interrupted(coroutine: object) -> int:
+        close = getattr(coroutine, "close", None)
+        assert callable(close)
+        close()  # 돌지 않은 코루틴을 닫아 경고가 나지 않게 한다
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("rag_engine.main.run_in_selector_loop", interrupted)
+
+    code, out, err = _run(capfd, "create")
+
+    assert (code, out) == (1, "")
+    assert "끊" in err
+    assert _bundles(diag_dir) == []
+
+
+# ---------------------------------------------------------------- 비밀과 예외의 글
+
+
+def test_표지를_넣은_예외가_나도_묶음과_출력과_로그에_표지가_없고_점검은_internal_error다(
+    diag_dir: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    async def explode(*_: object, **__: object) -> ReachResult:
+        raise RuntimeError(f"접속 실패 {MARKER} {UNREACHABLE_DATABASE}")
+
+    monkeypatch.setattr(
+        "rag_engine.adapters.service_reach.SocketServiceReach.reach_database", explode
+    )
+
+    code, out, err = _run(capfd, "create")
+
+    assert code == 0
+    assert out == _bundles(diag_dir)[0].name + "\n"
+    bundle_text = _bundles(diag_dir)[0].read_text(encoding="utf-8")
+    for text in (bundle_text, out, err):
+        assert MARKER not in text
+        assert "SECRET-PASSWORD" not in text
+    assert (
+        "[확인 못 함] 데이터베이스 연결: 점검하다 예상하지 못한 오류가 나 확인하지 못했습니다."
+        " `docker compose logs --tail 200 server`를 보세요."
+    ) in err.splitlines()
+    failed = [e for e in _log_events(err) if e.get("event") == "diag_check_failed"]
+    assert [(e["check"], e["error_class"]) for e in failed] == [("database", "RuntimeError")]
+
+
+def test_묶음과_출력에_접속_주소의_사용자_이름과_비밀번호와_데이터베이스_이름이_없다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _run(capfd, "create")
+
+    assert code == 0
+    everything = _bundles(diag_dir)[0].read_text(encoding="utf-8") + out + err
+    assert "SECRET-PASSWORD" not in everything
+    assert "ragdb" not in everything
+
+
+# ---------------------------------------------------------------- 로그
+
+
+def test_로그에_묶음의_이름과_만든_길과_크기와_점검마다의_상태와_결과_코드를_남긴다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _, out, err = _run(capfd, "create")
+
+    events = _log_events(err)
+    created = [e for e in events if e.get("event") == "diag_bundle_created"]
+    assert len(created) == 1
+    assert created[0]["bundle"] == out.strip()
+    assert created[0]["via"] == "command"
+    assert created[0]["size_bytes"] == _bundles(diag_dir)[0].stat().st_size
+    duration = created[0]["duration_ms"]
+    assert isinstance(duration, int | float)
+    assert duration >= 0
+    finished = [e for e in events if e.get("event") == "diag_check_finished"]
+    assert [(e["check"], e["status"], e["code"]) for e in finished] == [
+        ("database", "problem", "database_unreachable")
+    ]
+
+
+def test_로그에_원인_문장과_세부_사실을_남기지_않는다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _, _, err = _run(capfd, "create")
+
+    for event in _log_events(err):
+        if str(event.get("event", "")).startswith("diag_"):
+            assert "message" not in event
+            assert "details" not in event
+            assert "host" not in event
+            assert "port" not in event
