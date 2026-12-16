@@ -2,10 +2,11 @@
 
 출력 스키마는 이 pydantic 모델에서 나오고 MCP 도구 목록의 outputSchema로 공개된다. 버전은 결과
 객체의 `format_version` 칸(semver 문자열)이고, 칸을 더하면 minor, 칸을 지우거나 뜻을 바꾸면
-major다(원칙 VII, ADR 0015). 도구는 결과를 만들 때 `FORMAT_VERSION`을 직접 넣는다. 칸에 기본값이
-없어 outputSchema의 `required`에 들고, 클라이언트는 이 칸이 늘 있다고 읽는다. 스키마와 버전은
-`tests/server/test_tool_models.py`가 보고, 도구가 이 모델로 답하는지는 도구를 구현하는 티켓이
-`tests/contract/`에 더한다. 도구 이름은 고정이다.
+major다(원칙 VII, ADR 0015). 다만 정식 릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이
+받던 결과를 바꾸지 않는 한 버전을 올리지 않고 지우거나 뜻을 바꾼다(원칙 VII, ADR 0031). 도구는
+결과를 만들 때 `FORMAT_VERSION`을 직접 넣는다. 칸에 기본값이 없어 outputSchema의 `required`에 들고,
+클라이언트는 이 칸이 늘 있다고 읽는다. 스키마와 버전은 `tests/server/test_tool_models.py`가 보고,
+도구가 이 모델로 답하는지는 도구를 구현하는 티켓이 `tests/contract/`에 더한다. 도구 이름은 고정이다.
 """
 
 from datetime import UTC, date, datetime
@@ -38,7 +39,9 @@ def _to_utc(value: datetime) -> datetime:
 type UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
 
 _VERSION_DESCRIPTION: Final = (
-    "이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다"
+    "이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다. 다만 정식 "
+    "릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 버전을 "
+    "올리지 않고 지우거나 뜻을 바꾼다"
 )
 
 
