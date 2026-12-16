@@ -32,6 +32,14 @@ from rag_engine.domain.diag_checks import (
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.service_reach import UnreachableReason
 
+SOURCE_PROBLEM_CODES = (
+    ResultCode.SOURCE_UNREADABLE,
+    ResultCode.SOURCE_PATH_REJECTED,
+    ResultCode.CONNECTOR_UNAVAILABLE,
+    ResultCode.CONNECTOR_ERROR,
+    ResultCode.SOURCE_SYNC_UNREADABLE,
+)
+
 
 def test_점검의_상태는_닫힌_넷이고_화면의_말이_있다() -> None:
     assert {status.value for status in CheckStatus} == {"ok", "problem", "unchecked", "unused"}
@@ -134,10 +142,14 @@ def test_필요한_사실이_없으면_문장을_짓지_않는다() -> None:
 
 def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채우지_않은_자리를_내지_않는다() -> None:
     # 뒤의 티켓이 닫힌 목록에 코드를 더하고 문장을 빠뜨리면 이 시험이 떨어진다.
-    for code, via, reason, applied in itertools.product(
-        ResultCode, DiagBundleVia, [None, *UnreachableReason], [None, "a1b2"]
+    for code, via, reason, applied, sources in itertools.product(
+        ResultCode,
+        DiagBundleVia,
+        [None, *UnreachableReason],
+        [None, "a1b2"],
+        [(), ("docs", "wiki")],
     ):
-        label = (code, via, reason, applied)
+        label = (code, via, reason, applied, sources)
         try:
             sentence = cause_sentence(
                 code,
@@ -147,11 +159,14 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
                 reason=reason,
                 applied=applied,
                 expected="c3d4",
+                sources=sources,
             )
         except ValueError:
             # 사실이 꼭 필요한 코드를 사실 없이 불렀다. 사실이 있는 조합이 같은 코드를 덮는다.
             if code is ResultCode.DATABASE_UNREACHABLE:
                 assert reason is None, label
+            elif code in SOURCE_PROBLEM_CODES:
+                assert not sources, label
             else:
                 assert code in (ResultCode.MIGRATION_BEHIND, ResultCode.MIGRATION_UNKNOWN), label
                 assert applied is None, label
@@ -330,6 +345,11 @@ def test_모든_결과_코드는_점검의_상태가_있다() -> None:
         ResultCode.MIGRATION_NOT_RUN: CheckStatus.PROBLEM,
         ResultCode.MIGRATION_BEHIND: CheckStatus.PROBLEM,
         ResultCode.MIGRATION_UNKNOWN: CheckStatus.PROBLEM,
+        ResultCode.SOURCE_UNREADABLE: CheckStatus.PROBLEM,
+        ResultCode.SOURCE_PATH_REJECTED: CheckStatus.PROBLEM,
+        ResultCode.CONNECTOR_UNAVAILABLE: CheckStatus.PROBLEM,
+        ResultCode.CONNECTOR_ERROR: CheckStatus.PROBLEM,
+        ResultCode.SOURCE_SYNC_UNREADABLE: CheckStatus.PROBLEM,
     }
 
 

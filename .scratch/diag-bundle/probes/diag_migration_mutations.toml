@@ -194,7 +194,7 @@ new = ''''''
 name = "명령이 마이그레이션 사슬을 엉뚱한 목록으로 넘긴다"
 tests = ["tests/test_diag_create_command.py"]
 expect = "red"
-expect_output = ["이 릴리스가 모르는 마이그레이션(0007)이 적용돼"]
+expect_output = ["더 새 릴리스가 쓰던 데이터베이스에 옛 릴리스를 띄웠을 수 있습니다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/diag_create_command.py"
@@ -220,7 +220,7 @@ expect_output = ["Task exception was never retrieved"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/diag_database_read.py"
-old = '''    task.add_done_callback(_discard)
+old = '''    task.add_done_callback(discard_outcome)
     try:'''
 new = '''    try:'''
 

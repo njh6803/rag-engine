@@ -9,20 +9,22 @@
 
 1. 낡은 `.partial`을 먼저 치운다. 치우지 못해도 묶음은 쓴다(쓰지 못해도 치운 것은 그대로다).
 2. 점검과 사실 칸 읽기를 함께 돌린다. 데이터베이스 연결이 먼저이고 마이그레이션이 이어서 돌며,
-   사실 칸 읽기 셋(검색 지연, 로그인 기록, 작업 대기열)은 그 둘의 결과를 기다려 읽어도 되는지 본
-   뒤에 읽는다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을 `timed_out`으로 적는다.
-   한도가 지난 호출은 취소하고 기다리지 않으며, 취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난
-   결과는 쓰지 않는다. 점검하다 예상하지 못한 오류가 나면 그 점검은 `internal_error`다.
-   데이터베이스를 읽는 일은 읽기 하나마다 한도가 따로 있고(`app/diag_database_read.py`), 넘기면 그
-   점검이나 사실 칸만 `timed_out`이다.
+   사실 칸 읽기 셋(검색 지연, 로그인 기록, 작업 대기열)과 원천을 읽는 일은 그 둘의 결과를 기다려
+   읽어도 되는지 본 뒤에 읽는다. 원천은 한 번만 읽고 원천 폴더 점검과 사실 칸 `sources`가 그
+   결과를 함께 쓴다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을 `timed_out`으로
+   적는다(원천 폴더 점검은 그때까지 본 원천의 결과를 남긴다). 한도가 지난 호출은 취소하고
+   기다리지 않으며, 취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난 결과는 쓰지 않는다. 점검하다
+   예상하지 못한 오류가 나면 그 점검은 `internal_error`다. 데이터베이스를 읽는 일은 읽기 하나마다
+   한도가 따로 있고(`app/diag_database_read.py`), 넘기면 그 점검이나 사실 칸만 `timed_out`이다.
 3. 점검 결과를 모두 모은 뒤 묶음 하나를 쓴다. 묶음은 늘 쓴다. 점검을 끝내지 못했거나 사실 칸을 읽지
    못해도 그 자리에 까닭을 적는다. 쓰는 일은 스레드에서 돌아 밖에서 취소할 수 없다. 쓰는 중에
    끊기면 끊겼다고 알려, 폴더 어댑터가 최종 이름을 걸기 전이면 임시 파일을 지우고 그만두게 한다.
    이름을 건 뒤에는 그만둘 수 없어 묶음이 남는다.
 
 마이그레이션이 정상이 아니면 제품의 표를 읽지 않는다. 그 판정은 `domain/diag_checks.py`의
-`table_read_block`이 낸다. 사실 칸 셋은 `_guarded_fact`가 연결과 마이그레이션의 태스크를 받아 그
-결과로 부른다. 뒤에 더할 점검이 같은 방식으로 부른다.
+`table_read_block`이 낸다. 사실 칸 셋은 `_guarded_fact`가, 원천을 읽는 일은 `app/diag_sources.py`의
+`read_sources`가 연결과 마이그레이션의 태스크를 받아 그 결과로 부른다. 뒤에 더할 읽기도 같은 길을
+쓴다.
 
 예외의 글은 묶음, 돌려주는 값, 로그 어디에도 싣지 않는다. 남기는 것은 점검의 이름과 예외의 클래스
 이름뿐이다(원칙 V). 점검을 끝내지 못한 일의 로그는 부르는 쪽(어댑터 층)이 남긴다. 묶음을 썼으면
@@ -44,7 +46,12 @@ from rag_engine.app.diag_activity_facts import (
     search_latency_document,
     unavailable,
 )
-from rag_engine.app.diag_database_read import DatabaseReadTimedOutError, read_within_limit
+from rag_engine.app.diag_database_read import (
+    DatabaseReadTimedOutError,
+    discard_outcome,
+    read_within_limit,
+)
+from rag_engine.app.diag_sources import SourcesCheck, SourcesRead, read_sources
 from rag_engine.domain.diag_activity import (
     LOGIN_EVENTS_DAYS,
     LOGIN_EVENTS_ROW_LIMIT,
@@ -71,12 +78,19 @@ from rag_engine.domain.diag_checks import (
     table_read_block,
     total_limit_seconds,
 )
+from rag_engine.domain.diag_sources import (
+    SOURCE_CHECK_CONCURRENCY,
+    SOURCE_CHECK_LIMIT_SECONDS,
+    sources_fact,
+)
 from rag_engine.domain.entities import JsonValue
 from rag_engine.domain.ports import (
+    ConnectionChecker,
     DiagActivityReader,
     DiagBundleFolder,
     SchemaRevisionReader,
     ServiceReach,
+    SourceSnapshotReader,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS
 
@@ -87,9 +101,10 @@ type FactOutcome = tuple[JsonValue, CheckFailure | None]
 
 # 사실 칸을 묶음에 적는 차례(명세 "묶음 파일"). 릴리스는 늘 첫째이고 나머지는 읽은 것만 이 차례로
 # 적는다. 칸을 더하는 티켓이 자기 이름을 이 차례에 이미 둔 자리로 채운다.
+SOURCES_FACT: Final = "sources"
 FACT_ORDER: Final = (
     "knowledge_bases",
-    "sources",
+    SOURCES_FACT,
     FactName.SEARCH_LATENCY.value,
     FactName.LOGIN_EVENTS.value,
     "settings",
@@ -102,13 +117,16 @@ class CreateDiagBundleDeps:
     """묶음을 짓는 데 드는 포트와 설정에서 읽은 값. `database_url`은 닿아 볼 데이터베이스 주소이고
     묶음에는 호스트와 포트만 실린다. `schema`는 데이터베이스의 모양 번호를 읽는 포트이고
     `migration_chain`은 이 릴리스의 마이그레이션 번호를 오래된 것부터 끝까지 담은 목록이다.
-    `activity`는 검색 지연, 로그인 기록, 작업 대기열을 읽는 포트다. `release`는 `--version`이 찍는
-    줄이다. `clock`은 지금 시각을 내는 함수다."""
+    `activity`는 검색 지연, 로그인 기록, 작업 대기열을 읽는 포트다. `sources`는 원천과 원천마다의
+    동기화 기록을 읽는 포트이고 `connectors`는 원천의 연결 확인을 돌리는 포트다(커넥터 레지스트리가
+    그대로 맞는다). `release`는 `--version`이 찍는 줄이다. `clock`은 지금 시각을 내는 함수다."""
 
     reach: ServiceReach
     folder: DiagBundleFolder
     schema: SchemaRevisionReader
     activity: DiagActivityReader
+    sources: SourceSnapshotReader
+    connectors: ConnectionChecker
     migration_chain: Sequence[str]
     database_url: str
     release: Sequence[str]
@@ -165,17 +183,24 @@ async def create_diag_bundle(
     total_limit: float | None = None,
     check_limit: float = REACH_LIMIT_SECONDS,
     read_limit: float = DATABASE_READ_LIMIT_SECONDS,
+    source_limit: float = SOURCE_CHECK_LIMIT_SECONDS,
+    source_concurrency: int = SOURCE_CHECK_CONCURRENCY,
 ) -> DiagBundleCreated:
     """묶음 하나를 짓고 묶음 폴더에 쓴다. `total_limit`(초)은 생성 전체의 한도이고 비우면 만든 길의
     기본값(화면 20초, 명령 300초)이다. `check_limit`은 다른 서비스에 닿아 보는 점검마다의 한도이고
-    `read_limit`은 데이터베이스를 읽는 일 하나마다의 한도다. 묶음을 쓰지 못하면 점검 결과를 실은
-    `DiagBundleNotWrittenError`(`DiagFolderError`)를 올린다."""
-    limit = total_limit_seconds(via) if total_limit is None else total_limit
+    `read_limit`은 데이터베이스를 읽는 일 하나마다의 한도다. `source_limit`은 원천 하나의 연결
+    확인을 기다리는 한도이고 `source_concurrency`는 한 번에 함께 보는 원천의 수다. 묶음을 쓰지
+    못하면 점검 결과를 실은 `DiagBundleNotWrittenError`(`DiagFolderError`)를 올린다."""
+    limits = _Limits(
+        total=total_limit_seconds(via) if total_limit is None else total_limit,
+        check=check_limit,
+        read=read_limit,
+        source=source_limit,
+        source_concurrency=source_concurrency,
+    )
     created_at = deps.clock()
     removed, cleanup_failed = await _remove_stale_partials(deps.folder)
-    checks, facts, failures = await _run_checks(
-        deps, via, created_at, limit, check_limit, read_limit
-    )
+    checks, facts, failures = await _run_checks(deps, via, created_at, limits)
 
     def render(moment: datetime) -> bytes:
         return render_bundle(moment, via, checks, deps.release, facts)
@@ -254,55 +279,112 @@ async def _remove_stale_partials(folder: DiagBundleFolder) -> tuple[tuple[str, .
         return (), True
 
 
+@dataclass(frozen=True, slots=True)
+class _Limits:
+    """점검에 거는 한도와 동시 수. `total`은 생성 전체, `check`는 다른 서비스에 닿아 보는 점검마다,
+    `read`는 데이터베이스를 읽는 일 하나마다, `source`는 원천 하나의 연결 확인이다."""
+
+    total: float
+    check: float
+    read: float
+    source: float
+    source_concurrency: int
+
+
+type _CheckTask = asyncio.Task[tuple[CheckResult, CheckFailure | None]]
+
+
 async def _run_checks(
-    deps: CreateDiagBundleDeps,
-    via: DiagBundleVia,
-    created_at: datetime,
-    total_limit: float,
-    check_limit: float,
-    read_limit: float,
+    deps: CreateDiagBundleDeps, via: DiagBundleVia, created_at: datetime, limits: _Limits
 ) -> tuple[tuple[CheckResult, ...], dict[str, JsonValue], tuple[CheckFailure, ...]]:
     """점검과 데이터베이스를 읽는 사실 칸을 함께 돌려 결과를 모은다. 점검은 점검의 차례대로, 사실
     칸은 이름과 값의 짝으로 모은다. 데이터베이스 연결이 먼저이고 마이그레이션은 그 결과를 받아
-    이어서 돌며, 사실 칸은 둘의 결과를 받아 읽어도 되는지 본 뒤 함께 읽는다. 생성 전체의 한도가
-    지나면 끝내지 못한 점검과 사실 칸을 `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다."""
-    database = asyncio.create_task(
-        _guarded(CheckName.DATABASE, lambda: _check_database(deps, check_limit))
+    이어서 돈다. 사실 칸 셋은 둘의 결과를 받아 읽어도 되는지 본 뒤 읽고, 원천은 한 번만 읽어
+    원천 폴더 점검과 사실 칸 `sources`가 그 결과를 함께 쓴다. 생성 전체의 한도가 지나면 끝내지
+    못한 점검과 사실 칸을 `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다. 원천 폴더
+    점검만은 그때까지 본 원천의 결과를 남긴다."""
+    database: _CheckTask = asyncio.create_task(
+        _guarded(CheckName.DATABASE, lambda: _check_database(deps, limits.check))
     )
-    migration = asyncio.create_task(
-        _guarded(CheckName.MIGRATION, lambda: _check_migration(deps, database, read_limit))
+    migration: _CheckTask = asyncio.create_task(
+        _guarded(CheckName.MIGRATION, lambda: _check_migration(deps, database, limits.read))
     )
-    named = [(CheckName.DATABASE, database), (CheckName.MIGRATION, migration)]
-    facts = {
-        name: asyncio.create_task(_guarded_fact(name, read, database, migration, read_limit))
+    # 두 결과를 기다리는 일은 태스크로 띄운다. 읽기가 첫 기다림에서 끊겨도 코루틴이 기다려지지 않은
+    # 채로 버려지지 않게 하려는 것이다.
+    connection_result = asyncio.ensure_future(_result_of(database))
+    migration_result = asyncio.ensure_future(_result_of(migration))
+    sources_read = asyncio.create_task(
+        read_sources(
+            deps.sources,
+            connection=connection_result,
+            migration=migration_result,
+            limit=limits.read,
+        )
+    )
+    # 두 소비자가 모두 끊겨도 읽기의 오류를 어디에도 싣지 않는다.
+    sources_read.add_done_callback(discard_outcome)
+    sources_run = SourcesCheck(
+        deps.connectors,
+        via=via,
+        concurrency=limits.source_concurrency,
+        limit=limits.source,
+    )
+    sources: _CheckTask = asyncio.create_task(
+        _guarded(CheckName.SOURCES, lambda: _check_sources(sources_run, sources_read))
+    )
+    sources_fact_task = asyncio.create_task(_sources_fact(sources_read))
+    activity = {
+        name: asyncio.create_task(_guarded_fact(name, read, database, migration, limits.read))
         for name, read in _activity_readers(deps, created_at).items()
     }
-    tasks: list[asyncio.Task[CheckOutcome] | asyncio.Task[FactOutcome]] = [
-        *(task for _, task in named),
-        *facts.values(),
+    named = [
+        (CheckName.DATABASE, database),
+        (CheckName.MIGRATION, migration),
+        (CheckName.SOURCES, sources),
     ]
     try:
-        await asyncio.wait(tasks, timeout=total_limit)
+        await asyncio.wait(
+            [database, migration, sources, sources_fact_task, *activity.values()],
+            timeout=limits.total,
+        )
     finally:
         # 끊겼거나 한도가 지났다. 끝나지 않은 호출을 취소하고 기다리지 않는다.
-        for task in tasks:
+        pending = (
+            database,
+            migration,
+            sources,
+            sources_fact_task,
+            sources_read,
+            connection_result,
+            migration_result,
+            *activity.values(),
+        )
+        for task in pending:
             if not task.done():
                 task.cancel()
     finished = [
-        task.result() if task.done() and not task.cancelled() else (_timed_out(name, via), None)
+        task.result()
+        if task.done() and not task.cancelled()
+        else (_interrupted(name, via, sources_run), None)
         for name, task in named
     ]
     read_facts = {
         name.value: task.result()
         if task.done() and not task.cancelled()
         else (unavailable(ResultCode.TIMED_OUT), None)
-        for name, task in facts.items()
+        for name, task in activity.items()
     }
     results = tuple(result for result, _ in finished)
     failures = tuple(
         failure for _, failure in [*finished, *read_facts.values()] if failure is not None
     )
-    return results, {name: value for name, (value, _) in read_facts.items()}, failures
+    facts = {name: value for name, (value, _) in read_facts.items()}
+    facts[SOURCES_FACT] = (
+        sources_fact_task.result()
+        if sources_fact_task.done() and not sources_fact_task.cancelled()
+        else unavailable(ResultCode.TIMED_OUT)
+    )
+    return results, facts, failures
 
 
 def _activity_readers(
@@ -353,6 +435,22 @@ async def _guarded_fact(
         return unavailable(ResultCode.INTERNAL_ERROR), CheckFailure(name, type(error).__name__)
 
 
+async def _result_of(task: _CheckTask) -> CheckResult:
+    """다른 점검의 태스크가 끝나기를 기다려 그 결과를 낸다. `shield`로 기다려, 기다리는 쪽이
+    취소돼도 그 점검이 같이 취소되지 않게 한다."""
+    result, _ = await asyncio.shield(task)
+    return result
+
+
+def _interrupted(name: CheckName, via: DiagBundleVia, sources_run: SourcesCheck) -> CheckResult:
+    """끊긴 점검의 결과. 원천 폴더 점검은 그때까지 본 원천이 있으면 그 결과를 남긴다."""
+    if name is CheckName.SOURCES:
+        partial = sources_run.partial_result()
+        if partial is not None:
+            return partial
+    return _timed_out(name, via)
+
+
 async def _guarded(name: CheckName, runner: CheckRunner) -> tuple[CheckResult, CheckFailure | None]:
     """점검 하나를 돌려 결과와 실패를 낸다. 예상하지 못한 오류는 `internal_error`로 바꾸고 실패에
     점검의 이름과 예외의 클래스 이름만 싣는다. 예외의 글은 읽지 않는다."""
@@ -379,13 +477,46 @@ def _timed_out(name: CheckName, via: DiagBundleVia) -> CheckResult:
     )
 
 
-def _blocked_by_database(name: CheckName) -> CheckResult:
-    """데이터베이스 연결이 정상이 아니라 읽지 않은 점검의 결과. 닿아 본 사실이 없어 `details`는 빈
-    객체다."""
-    code = ResultCode.BLOCKED_BY_DATABASE
+def _blocked(name: CheckName, code: ResultCode) -> CheckResult:
+    """제품의 표를 읽지 않은 점검의 결과. 닿아 본 사실이 없어 `details`는 빈 객체다."""
     return CheckResult(
         name=name, status=status_of(code), code=code, message=cause_sentence(code), details={}
     )
+
+
+def _blocked_by_database(name: CheckName) -> CheckResult:
+    """데이터베이스 연결이 정상이 아니라 읽지 않은 점검의 결과."""
+    return _blocked(name, ResultCode.BLOCKED_BY_DATABASE)
+
+
+async def _check_sources(run: SourcesCheck, read_task: asyncio.Task[SourcesRead]) -> CheckResult:
+    """원천 폴더 점검. 원천을 읽는 일의 결과를 `shield`로 기다린다(사실 칸과 함께 쓰는 읽기라 이
+    점검이 취소돼도 읽기가 같이 취소되지 않게 한다). 제품의 표를 읽어도 되는지 본 판정이 막았으면
+    읽지 않은 것으로 적고, 읽는 일이 한도를 넘겼으면 이 점검만 `timed_out`이다."""
+    try:
+        read = await asyncio.shield(read_task)
+    except DatabaseReadTimedOutError:
+        return _read_timed_out(CheckName.SOURCES)
+    if read.block is not None:
+        return _blocked(CheckName.SOURCES, read.block)
+    return await run.run(read.snapshots)
+
+
+async def _sources_fact(read_task: asyncio.Task[SourcesRead]) -> JsonValue:
+    """사실 칸 `sources`. 읽지 못한 까닭이 있으면 `{"unavailable": 까닭}`을 낸다. 예외의 글은
+    읽지 않는다."""
+    try:
+        read = await asyncio.shield(read_task)
+    except DatabaseReadTimedOutError:
+        return unavailable(ResultCode.TIMED_OUT)
+    except Exception:
+        return unavailable(ResultCode.INTERNAL_ERROR)
+    if read.block is not None:
+        return unavailable(read.block)
+    try:
+        return sources_fact(read.snapshots)
+    except Exception:
+        return unavailable(ResultCode.INTERNAL_ERROR)
 
 
 def _read_timed_out(name: CheckName) -> CheckResult:

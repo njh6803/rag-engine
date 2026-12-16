@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from tests.support.diag_activity import FakeActivity
+from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
 from rag_engine.app.create_diag_bundle import (
     CheckFailure,
@@ -197,6 +198,8 @@ def _deps(
         folder=folder,
         schema=schema or FakeSchema(),
         activity=FakeActivity(),
+        sources=FakeSources(),
+        connectors=FakeConnections(),
         migration_chain=CHAIN,
         database_url=DATABASE_URL,
         release=RELEASE,
@@ -243,6 +246,7 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
         "created_via",
         "checks",
         "release",
+        "sources",
         "search_latency",
         "login_events",
         "job_queue",
@@ -266,7 +270,15 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
             "message": "정상입니다.",
             "details": {"applied": "cc33", "expected": "cc33"},
         },
+        {
+            "name": "sources",
+            "status": "ok",
+            "code": "ok",
+            "message": "정상입니다.",
+            "details": {"checked": 0, "problems": 0, "unchecked": 0, "sources": []},
+        },
     ]
+    assert document["sources"] == []
     assert created.written.name == DiagBundleName.at(NOW, DiagBundleVia.COMMAND)
     assert list(folder.files) == ["rag-engine-diag-20261216T050000Z-command.json"]
 
@@ -550,6 +562,7 @@ async def test_쓰지_못하면_폴더_오류가_올라오고_점검_결과를_�
     assert [(check.name, check.code) for check in error.checks] == [
         (CheckName.DATABASE, ResultCode.OK),
         (CheckName.MIGRATION, ResultCode.OK),
+        (CheckName.SOURCES, ResultCode.OK),
     ]
     assert error.failures == ()
     assert error.removed_partials == (partial,)
@@ -576,6 +589,7 @@ async def test_쓰지_못한_오류에도_예상하지_못한_오류와_치우�
     # 데이터베이스 점검이 터지면 마이그레이션 점검은 읽지 않고 막힌 것으로 낸다(티켓 06).
     assert [check.code for check in error.checks] == [
         ResultCode.INTERNAL_ERROR,
+        ResultCode.BLOCKED_BY_DATABASE,
         ResultCode.BLOCKED_BY_DATABASE,
     ]
     assert MARKER not in str(error), "예외의 글을 옮기지 않는다"
@@ -647,7 +661,11 @@ async def test_돌려주는_값에_점검의_결과와_크기가_든다() -> Non
         _deps(FakeReach(), folder), DiagBundleVia.COMMAND
     )
 
-    assert [check.name for check in created.checks] == [CheckName.DATABASE, CheckName.MIGRATION]
+    assert [check.name for check in created.checks] == [
+        CheckName.DATABASE,
+        CheckName.MIGRATION,
+        CheckName.SOURCES,
+    ]
     assert created.size_bytes == len(next(iter(folder.files.values())))
     assert created.failures == ()
     assert created.partial_cleanup_failed is False
@@ -710,7 +728,10 @@ async def test_호스트를_싣지_못하는_주소는_비밀번호에서_읽힌
 
 
 def _migration(created: DiagBundleCreated) -> CheckResult:
-    assert [check.name for check in created.checks] == [CheckName.DATABASE, CheckName.MIGRATION]
+    assert [check.name for check in created.checks][:2] == [
+        CheckName.DATABASE,
+        CheckName.MIGRATION,
+    ]
     return created.checks[1]
 
 
@@ -922,8 +943,9 @@ async def test_생성_전체의_한도가_먼저_차면_연결_점검과_마이�
         check_limit=30.0,
     )
 
-    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT, ResultCode.TIMED_OUT]
-    assert created.checks[1].message == created.checks[0].message  # 생성 전체의 한도 문장
+    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT] * 3
+    # 셋 모두 생성 전체의 한도 문장이다.
+    assert {check.message for check in created.checks} == {created.checks[0].message}
     assert schema.reads == 0
 
 

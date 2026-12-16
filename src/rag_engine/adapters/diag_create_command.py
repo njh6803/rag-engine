@@ -24,6 +24,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Final
 
+from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_log import log_created, log_write_failed
 from rag_engine.adapters.diag_manage_command import EXIT_FAILED, EXIT_OK, note, writable_folder
 from rag_engine.adapters.log_format import configure_logging
@@ -31,6 +32,7 @@ from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivi
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import revision_chain
 from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
+from rag_engine.adapters.postgres.source_snapshot import PostgresSourceSnapshotReader
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps, create_diag_bundle
@@ -72,11 +74,14 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
     # 엔진은 점검이 처음 읽을 때 만든다. 주소를 읽지 못하는 설치에서도 묶음은 써야 한다.
     schema = PostgresSchemaRevisionReader(lambda: create_engine(settings.database_url))
     activity = PostgresDiagActivityReader(lambda: create_engine(settings.database_url))
+    sources = PostgresSourceSnapshotReader(lambda: create_engine(settings.database_url))
     deps = CreateDiagBundleDeps(
         reach=SocketServiceReach(),
         folder=folder,
         schema=schema,
         activity=activity,
+        sources=sources,
+        connectors=EntryPointConnectorRegistry(),
         migration_chain=revision_chain(),
         database_url=settings.database_url,
         release=release,
@@ -98,7 +103,10 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         try:
             await schema.dispose()
         finally:
-            await activity.dispose()
+            try:
+                await activity.dispose()
+            finally:
+                await sources.dispose()
     log_created(
         _LOGGER,
         created,

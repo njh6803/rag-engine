@@ -23,7 +23,7 @@ class DatabaseReadTimedOutError(Exception):
     """데이터베이스를 읽는 일이 한도를 넘겼다. 읽기가 스스로 낸 시간 초과와 다르다."""
 
 
-def _discard[T](task: asyncio.Future[T]) -> None:
+def discard_outcome[T](task: asyncio.Future[T]) -> None:
     """버려둔 읽기가 뒤늦게 끝나면 값을 내려놓고, 오류로 끝났어도 어디에도 싣지 않는다."""
     if not task.cancelled():
         task.exception()
@@ -38,7 +38,7 @@ async def read_within_limit[T](
     task = asyncio.ensure_future(read())
     # 읽기가 오류로 끝난 바로 그 순간 바깥이 취소되면 아무도 그 오류를 읽지 않는다. 처음부터 걸어
     # 두어야 오류의 글이 asyncio의 로그로 새지 않는다.
-    task.add_done_callback(_discard)
+    task.add_done_callback(discard_outcome)
     try:
         done, _ = await asyncio.wait({task}, timeout=limit)
         if task in done:
