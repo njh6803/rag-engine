@@ -1,9 +1,9 @@
 """진단 묶음을 짓는 유스케이스(diag-bundle 티켓 05, 명세 "묶음 파일", "점검의 한도", "예외의 글을
 묶음에 싣지 않는다", "단위 시험").
 
-닿아 보는 포트, 모양 번호를 읽는 포트, 묶음 폴더의 포트에 가짜를 끼우고 작은 한도를 인자로
-넣는다. 20초나 300초를 실제로 기다리지 않는다. 시계는 `created_at`을 짓는 데만 쓰이고 기다림은
-시계를 보지 않는다.
+닿아 보는 포트, 모양 번호를 읽는 포트, 주소를 읽는 포트, 묶음 폴더의 포트에 가짜를 끼우고 작은
+한도를 인자로 넣는다. 20초나 300초를 실제로 기다리지 않는다. 시계는 `created_at`을 짓는 데만 쓰이고
+기다림은 시계를 보지 않는다.
 """
 
 import asyncio
@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 import pytest
 from tests.records import make_index_version, make_knowledge_base
@@ -55,6 +56,15 @@ NOW = datetime(2026, 12, 16, 5, 0, 0, tzinfo=UTC)
 RELEASE = ["rag-engine 0.1.0", "검색 도구의 형식 1.0.0", "색인 형식의 스키마 3"]
 DATABASE_URL = "postgresql+psycopg://rag:SECRET-PASSWORD@postgres:5432/ragdb"
 MARKER = "표지-ZXQ-비밀"
+# 점검의 차례(명세 "점검과 결과 코드"의 `checks`).
+ALL_CHECKS = [
+    CheckName.DATABASE,
+    CheckName.MIGRATION,
+    CheckName.INDEX,
+    CheckName.EMBEDDING,
+    CheckName.RERANKER,
+    CheckName.SOURCES,
+]
 
 type Behavior = Callable[[], Awaitable[ReachResult]]
 
@@ -70,16 +80,27 @@ def _unreachable(reason: UnreachableReason) -> ReachResult:
 class FakeReach:
     """닿아 보는 포트의 가짜. 데이터베이스에 닿아 본 호출의 인자를 적어 두고 정해 둔 동작을 한다."""
 
-    def __init__(self, behavior: Behavior | None = None) -> None:
+    def __init__(
+        self,
+        behavior: Behavior | None = None,
+        http_outcomes: dict[str, ReachResult] | None = None,
+    ) -> None:
         self.calls: list[tuple[str, float]] = []
+        self.http_calls: list[tuple[str, float]] = []
         self._behavior = behavior or self._reach_at_once
+        self._http_outcomes = http_outcomes or {}
 
     @staticmethod
     async def _reach_at_once() -> ReachResult:
         return _reached()
 
     async def reach_http(self, url: str, *, limit: float = REACH_LIMIT_SECONDS) -> ReachResult:
-        raise AssertionError("이 티켓의 점검은 HTTP에 닿아 보지 않는다")
+        """주소마다 정해 둔 결과를 낸다. 정해 두지 않은 주소는 200으로 닿는다."""
+        self.http_calls.append((url, limit))
+        parts = urlsplit(url)
+        return self._http_outcomes.get(url) or ReachResult(
+            None, parts.hostname or "", parts.port or 80, 200
+        )
 
     async def reach_database(
         self, database_url: str, *, limit: float = REACH_LIMIT_SECONDS
@@ -237,11 +258,47 @@ class FakeReports:
             raise
 
 
+class FakeAddresses:
+    """임베딩 서버와 리랭커의 주소를 읽는 포트의 가짜. 읽은 횟수를 세고 정해 둔 동작을 한다."""
+
+    def __init__(
+        self,
+        embedding: list[str] | None = None,
+        reranker: list[str] | None = None,
+        behavior: Callable[[], Awaitable[list[str]]] | None = None,
+    ) -> None:
+        self.reads = 0
+        self.cancelled = 0
+        self._embedding = ["http://embedding:80"] if embedding is None else embedding
+        self._reranker = [] if reranker is None else reranker
+        self._behavior = behavior
+
+    async def _read(self, addresses: list[str]) -> list[str]:
+        self.reads += 1
+        if self._behavior is None:
+            return list(addresses)
+        try:
+            return await self._behavior()
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+
+    async def read_embedding_addresses(self) -> list[str]:
+        return await self._read(self._embedding)
+
+    async def read_reranker_addresses(self) -> list[str]:
+        return await self._read(self._reranker)
+
+
 def _deps(
     reach: FakeReach,
     folder: FakeFolder,
     schema: FakeSchema | None = None,
     reports: FakeReports | None = None,
+    addresses: FakeAddresses | None = None,
+    *,
+    default_embedding_url: str | None = None,
+    default_reranker_url: str | None = None,
 ) -> CreateDiagBundleDeps:
     return CreateDiagBundleDeps(
         reach=reach,
@@ -252,7 +309,10 @@ def _deps(
         connectors=FakeConnections(),
         knowledge_base_reports=reports or FakeReports(),
         migration_chain=CHAIN,
+        addresses=addresses or FakeAddresses(),
         database_url=DATABASE_URL,
+        default_embedding_url=default_embedding_url,
+        default_reranker_url=default_reranker_url,
         release=RELEASE,
         clock=lambda: NOW,
     )
@@ -328,6 +388,30 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
             "code": "ok",
             "message": "정상입니다.",
             "details": {"knowledge_bases": [{"name": "default", "code": "ok"}]},
+        },
+        {
+            "name": "embedding",
+            "status": "ok",
+            "code": "ok",
+            "message": "정상입니다.",
+            "details": {
+                "addresses": [
+                    {
+                        "host": "embedding",
+                        "port": 80,
+                        "stage": None,
+                        "http_status": 200,
+                        "address_from": "knowledge_base",
+                    }
+                ]
+            },
+        },
+        {
+            "name": "reranker",
+            "status": "unused",
+            "code": "unused",
+            "message": "리랭커는 쓰지 않습니다.",
+            "details": {},
         },
         {
             "name": "sources",
@@ -622,6 +706,8 @@ async def test_쓰지_못하면_폴더_오류가_올라오고_점검_결과를_�
         (CheckName.DATABASE, ResultCode.OK),
         (CheckName.MIGRATION, ResultCode.OK),
         (CheckName.INDEX, ResultCode.OK),
+        (CheckName.EMBEDDING, ResultCode.OK),
+        (CheckName.RERANKER, ResultCode.UNUSED),
         (CheckName.SOURCES, ResultCode.OK),
     ]
     assert error.failures == ()
@@ -647,11 +733,14 @@ async def test_쓰지_못한_오류에도_예상하지_못한_오류와_치우�
         (CheckName.DATABASE, "RuntimeError")
     ]
     # 데이터베이스 점검이 터지면 마이그레이션, 색인, 원천 폴더 점검은 읽지 않고 막힌 것으로 낸다
-    # (티켓 06, 07, 09).
+    # (티켓 06, 07, 09). 임베딩과 리랭커는 주소를 읽지 못해도 설정의 주소로 물러서고, 설정에
+    # 없으면 설정되지 않음과 쓰지 않음으로 낸다(티켓 08).
     assert [check.code for check in error.checks] == [
         ResultCode.INTERNAL_ERROR,
         ResultCode.BLOCKED_BY_DATABASE,
         ResultCode.BLOCKED_BY_DATABASE,
+        ResultCode.NOT_CONFIGURED,
+        ResultCode.UNUSED,
         ResultCode.BLOCKED_BY_DATABASE,
     ]
     assert MARKER not in str(error), "예외의 글을 옮기지 않는다"
@@ -723,12 +812,7 @@ async def test_돌려주는_값에_점검의_결과와_크기가_든다() -> Non
         _deps(FakeReach(), folder), DiagBundleVia.COMMAND
     )
 
-    assert [check.name for check in created.checks] == [
-        CheckName.DATABASE,
-        CheckName.MIGRATION,
-        CheckName.INDEX,
-        CheckName.SOURCES,
-    ]
+    assert [check.name for check in created.checks] == ALL_CHECKS
     assert created.size_bytes == len(next(iter(folder.files.values())))
     assert created.failures == ()
     assert created.partial_cleanup_failed is False
@@ -791,12 +875,7 @@ async def test_호스트를_싣지_못하는_주소는_비밀번호에서_읽힌
 
 
 def _migration(created: DiagBundleCreated) -> CheckResult:
-    assert [check.name for check in created.checks] == [
-        CheckName.DATABASE,
-        CheckName.MIGRATION,
-        CheckName.INDEX,
-        CheckName.SOURCES,
-    ]
+    assert [check.name for check in created.checks] == ALL_CHECKS
     return created.checks[1]
 
 
@@ -998,7 +1077,7 @@ async def test_읽기가_예상하지_못한_오류를_내면_internal_error이�
     assert table_read_block(created.checks[0], migration) is ResultCode.BLOCKED_BY_MIGRATION
 
 
-async def test_생성_전체의_한도가_먼저_차면_연결_점검과_마이그레이션_모두_timed_out이다() -> None:
+async def test_생성_전체의_한도가_먼저_차면_여섯_점검_모두_timed_out이다() -> None:
     schema = FakeSchema()
 
     created = await create_diag_bundle(
@@ -1008,7 +1087,7 @@ async def test_생성_전체의_한도가_먼저_차면_연결_점검과_마이�
         check_limit=30.0,
     )
 
-    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT] * 4
+    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT] * 6
     # 모두 생성 전체의 한도 문장이다.
     assert {check.message for check in created.checks} == {created.checks[0].message}
     assert schema.reads == 0
@@ -1260,3 +1339,288 @@ async def test_보고를_읽는_중_생성_전체의_한도가_차면_취소하�
     assert _index(created).message.startswith("정해 둔 시간(300초) 안에 끝나지 않아")
     assert reports.cancelled == 1
     assert _facts(folder) == {"unavailable": "timed_out"}
+
+
+# ------------------------------------------------ 임베딩 서버와 리랭커 점검(티켓 08)
+
+
+def _services(created: DiagBundleCreated) -> tuple[CheckResult, CheckResult]:
+    assert [check.name for check in created.checks] == ALL_CHECKS
+    return created.checks[3], created.checks[4]
+
+
+def _refused(url: str) -> dict[str, ReachResult]:
+    parts = urlsplit(url)
+    result = ReachResult(UnreachableReason.REFUSED, parts.hostname or "", parts.port or 80)
+    return {f"{url}/health": result}
+
+
+async def test_임베딩_서버에_닿지_못해도_묶음을_쓰고_다른_점검은_끝까지_돈다() -> None:
+    folder = FakeFolder()
+    reach = FakeReach(http_outcomes=_refused("http://embedding:80"))
+
+    created = await create_diag_bundle(_deps(reach, folder), DiagBundleVia.COMMAND)
+
+    embedding, reranker = _services(created)
+    assert embedding.status is CheckStatus.PROBLEM
+    assert embedding.code is ResultCode.EMBEDDING_UNREACHABLE
+    assert embedding.message.startswith("임베딩 서버(embedding:80)에 닿지 못했습니다(연결 거부).")
+    assert reranker.code is ResultCode.UNUSED
+    assert [check.code for check in created.checks[:2]] == [ResultCode.OK, ResultCode.OK]
+    assert _checks(_document(folder))[3]["code"] == "embedding_unreachable"
+
+
+async def test_데이터베이스_연결과_마이그레이션이_정상일_때만_지식베이스에서_주소를_읽는다() -> (
+    None
+):
+    addresses = FakeAddresses(embedding=["http://kb-tei:80"], reranker=["http://kb-rer:80"])
+    reach = FakeReach()
+
+    created = await create_diag_bundle(
+        _deps(
+            reach,
+            FakeFolder(),
+            addresses=addresses,
+            default_embedding_url="http://settings-tei:80",
+            default_reranker_url="http://settings-rer:80",
+        ),
+        DiagBundleVia.COMMAND,
+    )
+
+    assert [url for url, _ in reach.http_calls] == [
+        "http://kb-tei:80/health",
+        "http://kb-rer:80/health",
+    ]
+    embedding, reranker = _services(created)
+    assert embedding.details == {
+        "addresses": [
+            {
+                "host": "kb-tei",
+                "port": 80,
+                "stage": None,
+                "http_status": 200,
+                "address_from": "knowledge_base",
+            }
+        ]
+    }
+    assert reranker.code is ResultCode.OK
+
+
+async def test_데이터베이스_연결이_문제이면_주소를_읽지_않고_설정의_주소로_두_점검을_한다() -> None:
+    addresses = FakeAddresses()
+    reach_refused = FakeReach(behavior=_refuse_database)
+
+    created = await create_diag_bundle(
+        _deps(
+            reach_refused,
+            FakeFolder(),
+            addresses=addresses,
+            default_embedding_url="http://tei:80",
+            default_reranker_url="http://rer:80",
+        ),
+        DiagBundleVia.COMMAND,
+    )
+
+    embedding, reranker = _services(created)
+    assert addresses.reads == 0, f"연결이 문제인데 주소를 읽은 횟수: {addresses.reads}"
+    assert [url for url, _ in reach_refused.http_calls] == [
+        "http://tei:80/health",
+        "http://rer:80/health",
+    ]
+    assert (embedding.code, reranker.code) == (ResultCode.OK, ResultCode.OK)
+    assert embedding.details == {
+        "addresses": [
+            {
+                "host": "tei",
+                "port": 80,
+                "stage": None,
+                "http_status": 200,
+                "address_from": "settings",
+            }
+        ]
+    }
+
+
+async def _refuse_database() -> ReachResult:
+    return _unreachable(UnreachableReason.REFUSED)
+
+
+@pytest.mark.parametrize("revision", [None, "aa11", "zz99"])
+async def test_마이그레이션이_정상이_아니면_주소를_읽지_않고_설정의_주소로_점검한다(
+    revision: str | None,
+) -> None:
+    addresses = FakeAddresses()
+    reach = FakeReach()
+
+    created = await create_diag_bundle(
+        _deps(
+            reach,
+            FakeFolder(),
+            FakeSchema(revision),
+            addresses=addresses,
+            default_embedding_url="http://tei:80",
+        ),
+        DiagBundleVia.COMMAND,
+    )
+
+    embedding, reranker = _services(created)
+    assert _migration(created).status is CheckStatus.PROBLEM
+    assert addresses.reads == 0
+    assert [url for url, _ in reach.http_calls] == ["http://tei:80/health"]
+    assert embedding.code is ResultCode.OK
+    assert (reranker.status, reranker.code) == (CheckStatus.UNUSED, ResultCode.UNUSED)
+
+
+async def test_마이그레이션을_확인하지_못해도_주소를_읽지_않고_설정의_주소로_점검한다() -> None:
+    addresses = FakeAddresses()
+
+    created = await create_diag_bundle(
+        _deps(
+            FakeReach(),
+            FakeFolder(),
+            FakeSchema(behavior=_never_read),
+            addresses=addresses,
+            default_embedding_url="http://tei:80",
+        ),
+        DiagBundleVia.COMMAND,
+        read_limit=0.05,
+    )
+
+    embedding, _ = _services(created)
+    assert _migration(created).code is ResultCode.TIMED_OUT
+    assert addresses.reads == 0
+    assert embedding.code is ResultCode.OK
+
+
+async def test_주소를_읽는_일이_한도를_넘기면_timed_out이_아니라_설정의_주소로_점검한다() -> None:
+    async def never() -> list[str]:
+        await asyncio.Event().wait()
+        raise AssertionError("끝나지 않는 가짜가 끝났다")
+
+    addresses = FakeAddresses(behavior=never)
+    folder = FakeFolder()
+    started = time.monotonic()
+
+    created = await create_diag_bundle(
+        _deps(
+            FakeReach(),
+            folder,
+            addresses=addresses,
+            default_embedding_url="http://tei:80",
+            default_reranker_url="http://rer:80",
+        ),
+        DiagBundleVia.COMMAND,
+        read_limit=0.05,
+    )
+
+    embedding, reranker = _services(created)
+    assert time.monotonic() - started < 3.0  # 끝나지 않는 읽기를 기다리지 않는다
+    assert (embedding.code, reranker.code) == (ResultCode.OK, ResultCode.OK)
+    assert [check.code for check in created.checks[:2]] == [ResultCode.OK, ResultCode.OK]
+    assert addresses.cancelled == 2
+    assert len(folder.files) == 1
+
+
+async def test_설정에도_주소가_없으면_임베딩_서버는_확인_못_함이고_리랭커는_쓰지_않음이다() -> None:
+    created = await create_diag_bundle(
+        _deps(FakeReach(behavior=_refuse_database), FakeFolder()), DiagBundleVia.COMMAND
+    )
+
+    embedding, reranker = _services(created)
+    assert (embedding.status, embedding.code) == (CheckStatus.UNCHECKED, ResultCode.NOT_CONFIGURED)
+    assert (reranker.status, reranker.code) == (CheckStatus.UNUSED, ResultCode.UNUSED)
+
+
+async def test_주소마다_닿아_보는_한도는_점검마다의_한도로_받는다() -> None:
+    reach = FakeReach()
+
+    await create_diag_bundle(
+        _deps(reach, FakeFolder(), addresses=FakeAddresses(reranker=["http://rer:80"])),
+        DiagBundleVia.COMMAND,
+        check_limit=1.5,
+    )
+
+    assert [limit for _, limit in reach.http_calls] == [1.5, 1.5]
+
+
+async def test_주소를_읽기_전에_데이터베이스_연결과_마이그레이션이_끝나기를_기다린다() -> None:
+    events: list[str] = []
+
+    async def slow_reach() -> ReachResult:
+        await asyncio.sleep(0.05)
+        events.append("연결 점검 끝")
+        return _reached()
+
+    async def read_revision() -> str | None:
+        await asyncio.sleep(0.05)
+        events.append("모양 번호 읽기 끝")
+        return "cc33"
+
+    async def read_addresses() -> list[str]:
+        events.append("주소 읽기")
+        return ["http://embedding:80"]
+
+    await create_diag_bundle(
+        _deps(
+            FakeReach(slow_reach),
+            FakeFolder(),
+            FakeSchema(behavior=read_revision),
+            addresses=FakeAddresses(behavior=read_addresses),
+        ),
+        DiagBundleVia.COMMAND,
+    )
+
+    assert events == ["연결 점검 끝", "모양 번호 읽기 끝", "주소 읽기", "주소 읽기"]
+
+
+async def test_생성_전체의_한도가_차면_임베딩_서버와_리랭커도_timed_out이다() -> None:
+    async def never_http() -> list[str]:
+        await asyncio.Event().wait()
+        raise AssertionError("끝나지 않는 가짜가 끝났다")
+
+    addresses = FakeAddresses(behavior=never_http)
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), FakeFolder(), addresses=addresses),
+        DiagBundleVia.SCREEN,
+        total_limit=0.1,
+        read_limit=30.0,
+    )
+
+    embedding, reranker = _services(created)
+    assert (embedding.code, reranker.code) == (ResultCode.TIMED_OUT, ResultCode.TIMED_OUT)
+    assert embedding.message.startswith("정해 둔 시간(20초) 안에 끝나지 않아")
+    assert addresses.cancelled == 2
+
+
+async def test_닿아_보다_오류가_나면_그_점검만_internal_error이고_글을_싣지_않는다() -> None:
+    class Exploding(FakeReach):
+        async def reach_http(self, url: str, *, limit: float = REACH_LIMIT_SECONDS) -> ReachResult:
+            del url, limit
+            raise RuntimeError(MARKER)
+
+    folder = FakeFolder()
+
+    created = await create_diag_bundle(_deps(Exploding(), folder), DiagBundleVia.COMMAND)
+
+    embedding, _ = _services(created)
+    assert (embedding.status, embedding.code) == (CheckStatus.UNCHECKED, ResultCode.INTERNAL_ERROR)
+    assert created.failures == (CheckFailure(CheckName.EMBEDDING, "RuntimeError"),)
+    assert created.checks[0].code is ResultCode.OK
+    assert MARKER not in next(iter(folder.files.values())).decode("utf-8")
+
+
+async def test_주소를_읽다_오류가_나면_두_점검이_internal_error이고_글을_싣지_않는다() -> None:
+    async def broken() -> list[str]:
+        raise RuntimeError(MARKER)
+
+    folder = FakeFolder()
+
+    created = await create_diag_bundle(
+        _deps(FakeReach(), folder, addresses=FakeAddresses(behavior=broken)),
+        DiagBundleVia.COMMAND,
+    )
+
+    embedding, reranker = _services(created)
+    assert (embedding.code, reranker.code) == (ResultCode.INTERNAL_ERROR, ResultCode.INTERNAL_ERROR)
+    assert MARKER not in next(iter(folder.files.values())).decode("utf-8")

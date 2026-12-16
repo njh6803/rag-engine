@@ -4,17 +4,18 @@
 표는 이 모듈 한 자리에 둔다. 점검을 짓는 티켓이 자기 점검의 줄을 채운다. 지금은 모든 점검에 드는
 줄(`ok`, 생성 전체의 한도가 찼을 때의 `timed_out`, `internal_error`), 데이터베이스 연결의 줄
 (`database_unreachable`), 마이그레이션의 줄(`migration_not_run`, `migration_behind`,
-`migration_unknown`), 색인의 줄(`no_current_version`, `reindex_needed`, `no_documents`),
+`migration_unknown`), 색인의 줄(`no_current_version`, `reindex_needed`, `no_documents`), 임베딩
+서버와 리랭커의 줄(`embedding_unreachable`, `reranker_unreachable`, `not_configured`, `unused`),
 원천 폴더의 줄(`source_unreadable`, `source_path_rejected`, `connector_unavailable`,
 `connector_error`, `source_sync_unreadable`)과 앞 점검이 막았을 때의 줄(`blocked_by_database`,
 `blocked_by_migration`)이 있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌 목록이다. 같은
 뜻의 오류 코드가 이미 있으면 글자만 같게 쓴다.
 
 원인 문장은 서버가 짓고 화면은 받은 문장을 그대로 보인다. 문장에 넣는 값은 호스트와 포트, 갈래의
-말, 한도의 초, 마이그레이션 번호(데이터베이스에 적힌 값 그대로이고 모양은 거르지 않는다),
-재색인 까닭(닫힌 목록의 코드)과 문제가 있는 대상의 이름과 주소(원천의 이름처럼 문장이 대상을
-가리킬 때 들고, 여럿이면 "외 N개"로 줄인다)다. 폴더 경로, 접속 주소의 다른 부분, 예외의 글은
-넣지 않는다(원칙 V).
+말, 한도의 초, HTTP 상태 코드, 마이그레이션 번호(데이터베이스에 적힌 값 그대로이고 모양은 거르지
+않는다), 재색인 까닭(닫힌 목록의 코드)과 문제가 있는 대상의 이름과 주소(원천의 이름처럼 문장이
+대상을 가리킬 때 들고, 여럿이면 점검이 "외 N곳"이나 "외 N개"로 줄인다)다. 폴더 경로, 접속 주소의
+다른 부분, 예외의 글은 넣지 않는다(원칙 V).
 """
 
 import re
@@ -25,7 +26,7 @@ from typing import Final, assert_never
 
 from rag_engine.domain.diag_bundles import DiagBundleVia
 from rag_engine.domain.entities import JsonValue, ReindexReason, reindex_reasons_text
-from rag_engine.domain.service_reach import UnreachableReason
+from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, UnreachableReason
 
 # 생성 전체의 한도(초). 화면은 서버가 20초 안에 끝내고, 명령은 300초까지 기다린다(명세 "점검의
 # 한도").
@@ -49,6 +50,8 @@ class CheckName(StrEnum):
     DATABASE = "database"
     MIGRATION = "migration"
     INDEX = "index"
+    EMBEDDING = "embedding"
+    RERANKER = "reranker"
     SOURCES = "sources"
 
 
@@ -82,10 +85,13 @@ class ResultCode(StrEnum):
     NO_CURRENT_VERSION = "no_current_version"
     REINDEX_NEEDED = "reindex_needed"
     NO_DOCUMENTS = "no_documents"
+    NOT_CONFIGURED = "not_configured"
+    UNUSED = "unused"
+    EMBEDDING_UNREACHABLE = "embedding_unreachable"
+    RERANKER_UNREACHABLE = "reranker_unreachable"
 
 
-# 결과 코드가 정하는 점검의 상태(명세 "점검과 결과 코드"의 표). 쓰지 않음(`unused`)은 리랭커의
-# 코드가 들어올 때 더한다.
+# 결과 코드가 정하는 점검의 상태(명세 "점검과 결과 코드"의 표).
 _CODE_STATUS: Final = {
     ResultCode.OK: CheckStatus.OK,
     ResultCode.TIMED_OUT: CheckStatus.UNCHECKED,
@@ -104,6 +110,10 @@ _CODE_STATUS: Final = {
     ResultCode.NO_CURRENT_VERSION: CheckStatus.PROBLEM,
     ResultCode.REINDEX_NEEDED: CheckStatus.PROBLEM,
     ResultCode.NO_DOCUMENTS: CheckStatus.PROBLEM,
+    ResultCode.NOT_CONFIGURED: CheckStatus.UNCHECKED,
+    ResultCode.UNUSED: CheckStatus.UNUSED,
+    ResultCode.EMBEDDING_UNREACHABLE: CheckStatus.PROBLEM,
+    ResultCode.RERANKER_UNREACHABLE: CheckStatus.PROBLEM,
 }
 
 
@@ -125,12 +135,13 @@ CHECK_SCREEN_NAMES: Final = {
     CheckName.DATABASE: "데이터베이스 연결",
     CheckName.MIGRATION: "마이그레이션",
     CheckName.INDEX: "색인",
+    CheckName.EMBEDDING: "임베딩 서버",
+    CheckName.RERANKER: "리랭커",
     CheckName.SOURCES: "원천 폴더",
 }
 
 # 닿지 못한 갈래를 사람이 읽게 부르는 말(명세 "원인 문장"). `bad_status`는 HTTP 점검만 내므로
-# 여기서는 다른 서비스를 짓는 티켓의 문장이 따로 다룬다. 데이터베이스에는 없는 갈래라 "그 밖의
-# 오류"로 둔다.
+# 임베딩 서버와 리랭커의 문장이 따로 다룬다. 데이터베이스에는 없는 갈래라 "그 밖의 오류"로 둔다.
 _REASON_WORDS: Final = {
     UnreachableReason.NAME_NOT_FOUND: "이름을 찾지 못함",
     UnreachableReason.REFUSED: "연결 거부",
@@ -159,10 +170,14 @@ def reportable_host(host: str, *, url: str) -> str:
     비밀번호가 호스트 자리에 새지 않게 닫는다(원칙 V). 글자만 보면 `rag:pa@ss/x@db`나
     `rag:pa@ss?x@db`처럼 `/`나 `?`가 비밀번호 안에 있어 뒷부분이 `ss`라는 멀쩡한 호스트로 읽히는
     꼴을 거르지 못한다. 어디서 끊어 읽는지는 읽는 쪽마다 달라 주소에서 따로 가를 수 없으므로,
-    주소 전체에 `@`가 둘 이상이면 호스트를 읽을 수 없다고 보고 비운다. 질의에 `@`가 든 멀쩡한
-    주소도 비우는 쪽으로 틀리고(호스트 칸만 비고 점검은 그대로다), 인코딩한 `%40`은 `@`로 세지
-    않는다."""
-    if url.count("@") > 1:
+    주소 전체에 `@`가 둘 이상이면 호스트를 읽을 수 없다고 보고 비운다. `@`가 하나여도 첫 `/`,
+    `?`, `#` 뒤에 있으면(`rag:123/abc@db:80`은 `/`에서 끊어 `rag`를 호스트로, `123`을 포트로
+    읽는 쪽이 있다) 같은 까닭으로 비운다. 경로나 질의에 `@`가 든 멀쩡한 주소도 비우는 쪽으로
+    틀리고(호스트 칸만 비고 점검은 그대로다), 인코딩한 `%40`은 `@`로 세지 않는다."""
+    after_scheme = url.split("://", 1)[-1]
+    ends = [after_scheme.find(mark) for mark in "/?#"]
+    authority_end = min((end for end in ends if end >= 0), default=len(after_scheme))
+    if url.count("@") > 1 or "@" in after_scheme[authority_end:]:
         return ""
     return host if _HOST_PATTERN.fullmatch(host) else ""
 
@@ -286,6 +301,50 @@ def _index_sentence(
     return append_other_problems(sentence, other_knowledge_bases)
 
 
+def _service_where(addresses: Sequence[tuple[str, int]]) -> str:
+    """임베딩 서버와 리랭커 이름 뒤에 붙는 `(호스트:포트)`. 문제가 있는 주소가 여럿이면 첫 주소
+    하나를 들고 "외 N곳"을 붙인다. 첫 주소의 호스트를 읽지 못했으면 괄호째 뺀다."""
+    if not addresses or not addresses[0][0]:
+        return ""
+    return f"({address_list(addresses)})"
+
+
+def _service_sentence(
+    name: str,
+    folder: str,
+    addresses: Sequence[tuple[str, int]],
+    reason: UnreachableReason,
+    http_status: int | None,
+) -> str:
+    """임베딩 서버(`name`이 "임베딩 서버", `folder`가 `embedding`)와 리랭커(`name`이 "리랭커",
+    `folder`가 `reranker`)가 건강 확인에 닿지 못했을 때의 원인 문장. 리랭커의 문장은 임베딩 서버의
+    문장에서 이름과 폴더만 바꾼 것이다(명세 "원인 문장")."""
+    where = _service_where(addresses)
+    if reason is UnreachableReason.TIMEOUT:
+        seconds = int(REACH_LIMIT_SECONDS)
+        return (
+            f"{name}{where}가 {seconds}초 안에 답하지 않았습니다(시간 초과)."
+            f" {name}가 멈췄거나 일이 밀려 있을 수 있습니다."
+            f" `docker compose logs --tail 200 {folder}`을 보세요."
+        )
+    if reason is UnreachableReason.BAD_STATUS:
+        if http_status is None:
+            raise ValueError("bad_status의 문장은 HTTP 상태 코드가 있어야 짓는다")
+        return (
+            f"{name}{where}가 건강 확인에 {http_status}로 답했습니다."
+            " 모델을 아직 올리는 중일 수 있습니다. 잠시 뒤 다시 생성해 보세요."
+        )
+    if reason in (UnreachableReason.NAME_NOT_FOUND, UnreachableReason.REFUSED):
+        return (
+            f"{name}{where}에 닿지 못했습니다({_REASON_WORDS[reason]})."
+            f" 모델 폴더 models/{folder}/이 비어 {name}가 다시 뜨기를 되풀이하는지 먼저 보세요."
+        )
+    return (
+        f"{name}{where}에 닿지 못했습니다({_OTHER_WORD})."
+        f" `docker compose logs --tail 200 {folder}`을 보세요."
+    )
+
+
 def cause_sentence(
     code: ResultCode,
     *,
@@ -299,6 +358,9 @@ def cause_sentence(
     knowledge_bases: Sequence[str] = (),
     reindex_reasons: Sequence[ReindexReason] = (),
     other_knowledge_bases: int = 0,
+    check: CheckName | None = None,
+    addresses: Sequence[tuple[str, int]] = (),
+    http_status: int | None = None,
 ) -> str:
     """결과 코드와 그 코드가 기대는 사실로 원인 문장을 짓는다. `timed_out`은 생성 전체의 한도가
     찬 문장이라 만든 길(`via`)이 있어야 한다(읽기 하나의 한도가 찬 문장은
@@ -307,7 +369,10 @@ def cause_sentence(
     하고 앞의 것은 기대하는 번호(`expected`)도 든다. 색인의 세 코드는 점검의 코드에 해당하는
     지식베이스의 이름(`knowledge_bases`)이 하나는 있어야 하고, `reindex_needed`는 그
     지식베이스들의 재색인 까닭(`reindex_reasons`)도 든다. 다른 코드의 지식베이스가 더 있으면
-    그 수가 `other_knowledge_bases`다. 원천 폴더의 다섯 코드는 그 코드에 해당하는 원천의
+    그 수가 `other_knowledge_bases`다. `embedding_unreachable`과 `reranker_unreachable`은 갈래가
+    있어야 하고, 문제가 있는 주소들(`addresses`. 호스트와 포트의 짝이고 첫 주소를 문장에 든다)과
+    `bad_status`일 때의 HTTP 상태 코드(`http_status`)를 받는다. `not_configured`는 어느 점검의
+    문장인지(`check`)가 있어야 한다. 원천 폴더의 다섯 코드는 그 코드에 해당하는 원천의
     이름(`sources`)이 하나는 있어야 한다. 없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
     if code is ResultCode.OK:
         return "정상입니다."
@@ -344,6 +409,21 @@ def cause_sentence(
         return _source_sentence(code, sources)
     if code in (ResultCode.NO_CURRENT_VERSION, ResultCode.REINDEX_NEEDED, ResultCode.NO_DOCUMENTS):
         return _index_sentence(code, knowledge_bases, reindex_reasons, other_knowledge_bases)
+    if code in (ResultCode.EMBEDDING_UNREACHABLE, ResultCode.RERANKER_UNREACHABLE):
+        if reason is None:
+            raise ValueError(f"{code.value}의 문장은 닿지 못한 갈래가 있어야 짓는다")
+        if code is ResultCode.EMBEDDING_UNREACHABLE:
+            return _service_sentence("임베딩 서버", "embedding", addresses, reason, http_status)
+        return _service_sentence("리랭커", "reranker", addresses, reason, http_status)
+    if code is ResultCode.NOT_CONFIGURED:
+        if check is CheckName.EMBEDDING:
+            return (
+                "데이터베이스에서 임베딩 서버의 주소를 읽지 못했고"
+                " 설정(RAG_DEFAULT_EMBEDDING_URL)에도 없어 확인하지 못했습니다."
+            )
+        raise ValueError("not_configured의 문장은 그 코드를 내는 점검의 이름이 있어야 짓는다")
+    if code is ResultCode.UNUSED:
+        return "리랭커는 쓰지 않습니다."
     # 결과 코드를 더하고 문장을 빠뜨리면 여기서 타입 검사가 걸린다.
     assert_never(code)
 

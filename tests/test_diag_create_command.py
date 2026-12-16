@@ -9,8 +9,11 @@ PostgreSQL로 본다. 표준 출력은 만든 묶음의 이름 한 줄만의 것
 
 import json
 import os
+import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -24,6 +27,8 @@ from rag_engine.main import main
 
 # 아무것도 듣지 않는 포트. 닿아 보면 연결 거부로 끝난다.
 UNREACHABLE_DATABASE = "postgresql+psycopg://rag:SECRET-PASSWORD@127.0.0.1:1/ragdb"
+# 임베딩 서버와 리랭커도 아무것도 듣지 않는 포트를 가리키게 할 때 쓴다.
+UNREACHABLE_SERVICE = "http://127.0.0.1:1"
 NAME_PATTERN = r"rag-engine-diag-\d{8}T\d{6}Z-command\.json"
 UNAVAILABLE_TEXT = (
     "진단 묶음을 둘 폴더가 없습니다. compose.yaml을 새 배포 파일 묶음의 것으로 바꾸세요."
@@ -49,7 +54,8 @@ def diag_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("RAG_DATA_DIR", "/data")
     monkeypatch.setenv("RAG_BACKUP_DIR", str(tmp_path / "없는-백업-폴더"))
     monkeypatch.setenv("RAG_ALLOWED_HOSTS", "localhost")
-    monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", "http://tei:80")
+    # 아무것도 듣지 않는 포트라 닿아 보면 연결 거부로 끝난다(이름을 푸는 일을 기다리지 않는다).
+    monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", UNREACHABLE_SERVICE)
     monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
     return folder
 
@@ -86,6 +92,31 @@ def _log_events(err: str) -> list[Mapping[str, JsonValue]]:
         if isinstance(loaded, Mapping):
             events.append(loaded)
     return events
+
+
+@contextmanager
+def _health_server(status: int) -> Generator[str]:
+    """`/health`에 `status`로 답하는 로컬 서버를 세워 `호스트:포트`를 낸다. 닿아 보는 일이 실제
+    소켓으로 도는지 보려는 것이다."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 (표준 라이브러리가 정한 이름)
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            del format, args
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 def _version_lines(capfd: pytest.CaptureFixture[str]) -> list[str]:
@@ -151,7 +182,7 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
     assert document["sources"] == {"unavailable": "blocked_by_database"}
     checks = document["checks"]
     assert isinstance(checks, list)
-    assert len(checks) == 4
+    assert len(checks) == 6
     check = checks[0]
     assert isinstance(check, dict)
     assert check["name"] == "database"
@@ -173,7 +204,7 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
         "unchecked",
         "blocked_by_database",
     )
-    sources = checks[3]
+    sources = checks[5]
     assert isinstance(sources, dict)
     assert (sources["name"], sources["status"], sources["code"]) == (
         "sources",
@@ -190,6 +221,117 @@ def test_데이터베이스에_닿지_못하면_마이그레이션은_막힌_것
     assert (
         "[확인 못 함] 마이그레이션: 데이터베이스에 연결하지 못해 확인하지 못했습니다."
     ) in err.splitlines()
+
+
+def test_데이터베이스에_닿지_못하면_설정의_주소로_임베딩_서버에_닿아_보고_리랭커는_쓰지_않음이다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code, _, err = _run(capfd, "create")
+
+    assert code == 0
+    checks = _document(_bundles(diag_dir)[0])["checks"]
+    assert isinstance(checks, list)
+    embedding, reranker = checks[3], checks[4]
+    assert isinstance(embedding, dict)
+    assert isinstance(reranker, dict)
+    assert embedding["code"] == "embedding_unreachable", f"임베딩 점검의 코드: {embedding['code']}"
+    assert (embedding["name"], embedding["status"]) == ("embedding", "problem")
+    lines = err.splitlines()
+    assert (
+        "[문제] 임베딩 서버: 임베딩 서버(127.0.0.1:1)에 닿지 못했습니다(연결 거부)."
+        " 모델 폴더 models/embedding/이 비어 임베딩 서버가 다시 뜨기를 되풀이하는지 먼저 보세요."
+    ) in lines
+    assert "[쓰지 않음] 리랭커: 리랭커는 쓰지 않습니다." in lines
+    assert embedding["details"] == {
+        "addresses": [
+            {
+                "host": "127.0.0.1",
+                "port": 1,
+                "stage": "refused",
+                "http_status": None,
+                "address_from": "settings",
+            }
+        ]
+    }
+    assert (reranker["name"], reranker["status"], reranker["code"]) == (
+        "reranker",
+        "unused",
+        "unused",
+    )
+    assert reranker["details"] == {}
+
+
+def test_설정에_임베딩_주소가_있고_그_서버가_답하면_정상으로_찍는다(
+    diag_dir: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    with _health_server(200) as address:
+        monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", f"http://{address}")
+        monkeypatch.setenv("RAG_DEFAULT_RERANKER_URL", f"http://{address}/비밀-경로")
+        code, _, err = _run(capfd, "create")
+
+    assert code == 0
+    assert "[정상] 임베딩 서버: 정상입니다." in err.splitlines()
+    assert "[정상] 리랭커: 정상입니다." in err.splitlines()
+    checks = _document(_bundles(diag_dir)[0])["checks"]
+    assert isinstance(checks, list)
+    host, _, port = address.partition(":")
+    expected = {
+        "addresses": [
+            {
+                "host": host,
+                "port": int(port),
+                "stage": None,
+                "http_status": 200,
+                "address_from": "settings",
+            }
+        ]
+    }
+    for check in checks[3:5]:
+        assert isinstance(check, dict)
+        assert (check["status"], check["code"]) == ("ok", "ok")
+        assert check["details"] == expected
+
+
+def test_닿은_서버가_정상이_아닌_상태로_답하면_그_상태_코드를_문장과_묶음에_적는다(
+    diag_dir: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    with _health_server(503) as address:
+        monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", f"http://{address}")
+        code, _, err = _run(capfd, "create")
+
+    assert code == 0
+    assert (
+        f"[문제] 임베딩 서버: 임베딩 서버({address})가 건강 확인에 503로 답했습니다."
+        " 모델을 아직 올리는 중일 수 있습니다. 잠시 뒤 다시 생성해 보세요."
+    ) in err.splitlines()
+    checks = _document(_bundles(diag_dir)[0])["checks"]
+    assert isinstance(checks, list)
+    embedding = checks[3]
+    assert isinstance(embedding, dict)
+    details = embedding["details"]
+    assert isinstance(details, dict)
+    addresses = details["addresses"]
+    assert isinstance(addresses, list)
+    entry = addresses[0]
+    assert isinstance(entry, dict)
+    assert (entry["stage"], entry["http_status"]) == ("bad_status", 503)
+
+
+def test_설정의_주소에_사용자_이름과_비밀번호와_경로가_있어도_호스트와_포트만_싣는다(
+    diag_dir: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    secret_url = "http://tei-user:SECRET-PASSWORD@127.0.0.1:1/비밀-경로/v1"
+    monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", secret_url)
+    monkeypatch.setenv("RAG_DEFAULT_RERANKER_URL", secret_url)
+
+    code, out, err = _run(capfd, "create")
+
+    assert code == 0
+    everything = _bundles(diag_dir)[0].read_text(encoding="utf-8") + out + err
+    for text in ("SECRET-PASSWORD", "tei-user", "비밀-경로"):
+        assert text not in everything
+    assert "임베딩 서버(127.0.0.1:1)" in err
+    assert "리랭커(127.0.0.1:1)" in err
 
 
 def test_묶음의_시각과_만든_길은_파일_이름과_같다(
@@ -252,6 +394,15 @@ def test_데이터베이스에_닿으면_정상으로_찍는다(
     assert isinstance(details, dict)
     assert details["stage"] is None
     assert "[정상] 마이그레이션: 정상입니다." in err.splitlines()
+    embedding = check[3]
+    assert isinstance(embedding, dict)
+    details_of_embedding = embedding["details"]
+    assert isinstance(details_of_embedding, dict)
+    listed = details_of_embedding["addresses"]
+    assert isinstance(listed, list)
+    origins = [item["address_from"] for item in listed if isinstance(item, dict)]
+    # 연결과 마이그레이션이 정상이라 주소를 지식베이스에서 읽었다(설정으로 물러나지 않았다).
+    assert origins == ["knowledge_base"], f"임베딩 점검이 주소를 읽은 곳: {origins}"
     second = check[1]
     assert isinstance(second, dict)
     assert (second["name"], second["status"], second["code"]) == ("migration", "ok", "ok")
@@ -614,6 +765,8 @@ def test_로그에_묶음의_이름과_만든_길과_크기와_점검마다의_�
         ("database", "problem", "database_unreachable"),
         ("migration", "unchecked", "blocked_by_database"),
         ("index", "unchecked", "blocked_by_database"),
+        ("embedding", "problem", "embedding_unreachable"),
+        ("reranker", "unused", "unused"),
         ("sources", "unchecked", "blocked_by_database"),
     ]
 

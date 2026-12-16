@@ -26,6 +26,8 @@ old = '''        await asyncio.wait(
                 migration,
                 knowledge_bases,
                 index,
+                embedding,
+                reranker,
                 sources,
                 sources_fact_task,
                 *activity.values(),
@@ -38,6 +40,8 @@ new = '''        await asyncio.wait(
                 migration,
                 knowledge_bases,
                 index,
+                embedding,
+                reranker,
                 sources,
                 sources_fact_task,
                 *activity.values(),
@@ -73,6 +77,8 @@ old = '''    try:
                 migration,
                 knowledge_bases,
                 index,
+                embedding,
+                reranker,
                 sources,
                 sources_fact_task,
                 *activity.values(),
@@ -87,6 +93,8 @@ new = '''    try:
                 migration,
                 knowledge_bases,
                 index,
+                embedding,
+                reranker,
                 sources,
                 sources_fact_task,
                 *activity.values(),
@@ -277,8 +285,8 @@ expect_output = ["{'host': 'ss'} != {'host': ''}"]
 
 [[mutation.edit]]
 file = "src/rag_engine/domain/diag_checks.py"
-old = '''    if url.count("@") > 1:'''
-new = '''    if url.count("@") > 9:'''
+old = '''    if url.count("@") > 1 or "@" in after_scheme[authority_end:]:'''
+new = '''    if url.count("@") > 9 and "@" in after_scheme[authority_end:]:'''
 
 [[mutation]]
 name = "호스트를 싣지 못해도 읽힌 포트를 싣는다"

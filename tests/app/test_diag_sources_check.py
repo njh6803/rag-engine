@@ -17,6 +17,7 @@ from tests.app.test_create_diag_bundle import (
     CHAIN,
     DATABASE_URL,
     RELEASE,
+    FakeAddresses,
     FakeFolder,
     FakeReach,
     FakeReports,
@@ -134,7 +135,10 @@ def _deps(
         connectors=connections,
         knowledge_base_reports=FakeReports(),
         migration_chain=CHAIN,
+        addresses=FakeAddresses(),
         database_url=DATABASE_URL,
+        default_embedding_url=None,
+        default_reranker_url=None,
         release=RELEASE,
         clock=lambda: NOW,
     )
@@ -197,7 +201,7 @@ async def _never() -> None:
 # ---------------------------------------------------------------- 묶음에서 점검의 자리
 
 
-async def test_원천_폴더_점검은_색인_뒤에_오고_사실_칸은_릴리스_뒤에_온다() -> None:
+async def test_원천_폴더_점검은_리랭커_뒤에_오고_사실_칸은_릴리스_뒤에_온다() -> None:
     _, document, _, _ = await _run([])
 
     assert list(document) == [
@@ -218,6 +222,8 @@ async def test_원천_폴더_점검은_색인_뒤에_오고_사실_칸은_릴리
         "database",
         "migration",
         "index",
+        "embedding",
+        "reranker",
         "sources",
     ]
 
@@ -328,8 +334,8 @@ async def test_연결_확인의_사유가_점검의_코드와_문장이_된다(
         "unchecked": 0,
         "sources": [{"name": "docs", "connector": "server_path", "code": code}],
     }
-    assert created.checks[3].name is CheckName.SOURCES
-    assert created.checks[3].status is CheckStatus.PROBLEM
+    assert created.checks[5].name is CheckName.SOURCES
+    assert created.checks[5].status is CheckStatus.PROBLEM
 
 
 async def test_연결이_정상인_원천은_정상으로_적는다() -> None:
@@ -552,7 +558,7 @@ async def test_생성_전체의_한도가_차기_전에_읽지_못한_원천_목
     assert check["code"] == "timed_out"
     assert check["details"] == {}
     assert document["sources"] == {"unavailable": "timed_out"}
-    assert created.checks[3].status is CheckStatus.UNCHECKED
+    assert created.checks[5].status is CheckStatus.UNCHECKED
     # 끊긴 읽기를 기다리지 않고 취소만 걸므로 취소가 닿을 틈을 준다.
     await asyncio.sleep(0.1)
     assert sources.cancelled == 1

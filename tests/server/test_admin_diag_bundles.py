@@ -16,6 +16,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Final
+from urllib.parse import urlsplit
 
 import httpx
 import psycopg
@@ -56,9 +57,13 @@ class FakeReach:
         self.entered = threading.Event()
         self.release = threading.Event()
         self.calls = 0
+        self.http_urls: list[str] = []
 
     async def reach_http(self, url: str, *, limit: float = REACH_LIMIT_SECONDS) -> ReachResult:
-        raise AssertionError("이 티켓의 점검은 HTTP에 닿아 보지 않는다")
+        """임베딩 서버와 리랭커의 건강 확인(티켓 08)이 부른다. 닿은 것으로 답하고 주소를 적는다."""
+        self.http_urls.append(url)
+        parts = urlsplit(url)
+        return ReachResult(None, parts.hostname or "", parts.port or 80, 200)
 
     async def reach_database(
         self, database_url: str, *, limit: float = REACH_LIMIT_SECONDS
@@ -152,7 +157,7 @@ def _jobs(world: World) -> int:
 
 
 def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴더에_파일이_생긴다(
-    world: World, folder: Path
+    world: World, folder: Path, reach: FakeReach
 ) -> None:
     jobs_before = _jobs(world)
 
@@ -162,15 +167,19 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
     body = response.json()
     assert list(body) == ["name", "created_at", "created_via", "size_bytes", "checks"]
     assert body["created_via"] == "screen"
-    # 점검은 데이터베이스, 마이그레이션, 색인, 원천 폴더 넷이다(티켓 06, 07, 09). 서버가 가진
-    # 엔진으로 시험 DB의 모양 번호, 지식베이스 보고, 원천을 읽는다. 기본 지식베이스에 문서가
-    # 없어 색인 점검이 문제다.
+    # 점검은 데이터베이스, 마이그레이션, 색인, 임베딩, 리랭커, 원천 폴더 여섯이다(티켓 06~09).
+    # 서버가 가진 엔진으로 시험 DB의 모양 번호, 지식베이스 보고, 지식베이스에 적힌 주소, 원천을
+    # 읽는다. 기본 지식베이스에 문서가 없어 색인 점검이 문제이고, 임베딩 서버와 리랭커는 가짜가
+    # 닿은 것으로 답한다.
     assert [(check["name"], check["status"], check["code"]) for check in body["checks"]] == [
         ("database", "ok", "ok"),
         ("migration", "ok", "ok"),
         ("index", "problem", "no_documents"),
+        ("embedding", "ok", "ok"),
+        ("reranker", "ok", "ok"),
         ("sources", "ok", "ok"),
     ]
+    assert len(reach.http_urls) >= 2, "임베딩 서버와 리랭커의 건강 확인에 닿아 봤다"
     assert all(set(check) == {"name", "status", "code", "message"} for check in body["checks"])
     assert all(check["message"] != "" for check in body["checks"])
     written = folder / body["name"]

@@ -1548,6 +1548,24 @@ class DiagActivityReader(Protocol):
         ...
 
 
+class ServiceAddressReader(Protocol):
+    """임베딩 서버와 리랭커의 주소를 데이터베이스에서 읽는 포트(diag-bundle 명세 "점검과 결과
+    코드"). 한도는 부르는 쪽이 건다. 한도가 지나면 부르는 쪽이 이 호출을 취소하므로, 취소를 받으면
+    쥐고 있던 연결을 돌려주거나 닫아야 한다. 데이터베이스에 닿지 못하면 드라이버의 오류가 그대로
+    올라온다. 주소는 접속 정보가 든 채로 읽히므로 부르는 쪽이 호스트와 포트만 묶음에 싣는다."""
+
+    async def read_embedding_addresses(self) -> list[str]:
+        """지식베이스와 살아 있는 색인 판(현재 판과 만드는 중인 판)에 적힌 임베딩 주소들.
+        지식베이스의 이름 차례로, 지식베이스 자신의 주소 다음에 그 지식베이스의 살아 있는 판의
+        주소를 적는다. 같은 주소가 여러 번 나올 수 있다."""
+        ...
+
+    async def read_reranker_addresses(self) -> list[str]:
+        """지식베이스에 적힌 리랭커 주소들(지식베이스의 이름 차례). 리랭커를 쓰지 않는 지식베이스는
+        뺀다. 같은 주소가 여러 번 나올 수 있다."""
+        ...
+
+
 class ConnectionChecker(Protocol):
     """원천의 연결 확인을 돌리는 포트(diag-bundle 명세 "점검과 결과 코드"). `ConnectorRegistry`의
     `check_connection`과 같은 모양이라 레지스트리가 그대로 이 포트가 된다. 진단 묶음의 원천 폴더
