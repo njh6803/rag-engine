@@ -1,6 +1,6 @@
 # read-main-checkout-path-from-worktree: 워크트리 세션이 티켓을 주 체크아웃의 절대 경로로 읽어 낡은 파일(`Status: ready-for-agent`)을 본다
 
-**상태:** 열림
+**상태:** 만료 2026-12-17
 **어디로:** `tools/`의 PreToolUse 훅(워크트리 세션에서 Read·Edit·Write의 대상이 주 체크아웃의 같은 저장소 경로이면 알린다. 층은 훅이다)
 **승인:** 자체 승인 2026-12-02, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-02-2000-admin-dashboard.md, ADR 불필요
 

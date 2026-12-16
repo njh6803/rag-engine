@@ -67,3 +67,40 @@
 ### 반영한 뒤 돌린 것
 
 - `pnpm -C web exec vitest run`(`SystemPage`, `api/diagnostics`, `format/diagnostics`) 3 파일 78 시험이 통과했다. 새 시험이 걸려 있는지 변형으로 봤다. 폴더 없음을 `create` 응답에서 가려내는 줄(`folderGone`), "새로 고침"이 알림을 걷는 줄, 실패 뒤 다시 읽지 않는 줄, 폴더 없음 뒤의 다시 읽기를 각각 망가뜨리자 시험이 하나씩 빨강이 되었다.
+
+### 커밋과 합치기
+
+- 커밋 `cf071a13`의 pre-commit 전체 검사는 한 번에 통과했다(부하 시간 초과 없음). 커밋 뒤 `origin/dev`에 문서 PR(#207, 헌법 원칙 VII의 예외)이 더 들어와 이 브랜치가 뒤처졌고, 합친 뒤(`cbb033f1`) `tests/test_plan_status.py` 13개가 통과했다. `tools/sibling_overlap.py`는 번호와 파일 겹침이 없다고 했다.
+
+## PR 직전 리뷰
+
+커밋 `cf071a13`과 합친 커밋 `cbb033f1`을 CodeRabbit CLI 리뷰(`coderabbit-review` 서브에이전트)에 넘겼다. CLI 0.7.5의 `Seat:`은 `not assigned`(Plan: Free)였지만 `coderabbit review --agent --include-untracked --base-commit f9df0fbb`는 끝까지 돌았고(`review_completed`, `findings: 0`) 파일 수 한도에도 걸리지 않았다. CLI 축이 살아 있었으므로 내장 `/security-review`와 `bug-perf-review`는 돌리지 않았다. CLI 호출에는 밀 주장을 넘기는 인자가 없어, 셀프 리뷰 반영으로 새로 쓴 문장(위 "반영한 뒤 돌린 것"과 훅 주석 둘)은 이 층에서 겨냥되지 않았다. 서브에이전트가 요청한 네 자리(훅의 다시 읽기, `SystemView`의 알림 갈래, `createFailureKind`, 제어형 `details`)를 직접 읽었고 문제는 없다고 했다.
+
+- **보류, Minor: `createFailureKind`는 서버에 닿지 못해 중계가 바로 낸 글자뿐인 500도 시간 초과로 본다.** 그 경우에도 "30초 안에 답을 받지 못했습니다"가 뜬다. 중계는 서버에 닿지 못했을 때와 한도를 넘겼을 때 모두 글자뿐인 500을 내므로(`api/failure/index.ts` 머리 주석) 응답만으로는 두 경우를 가를 수 없다. 두 경우 모두 안내하는 다음 행동(새로 고침, 명령으로 생성)이 맞다. → 남긴다. 표준 축의 같은 Nit과 같은 판정이다.
+
+## 회고
+
+후보 다섯을 냈고 승인 0, 기각 5, 넘김 0이다. 이 세션에는 손상(잃은 작업, 밖으로 나간 비밀, 깨진 main과 dev, 다른 체크아웃의 망가진 상태)이 없었다. 대기열에서 이 사건들을 찾는 말(`vitest`, `location.is.not.defined`, `pnpm.--filter`)로 찾았고 같은 일을 다룬 열린 항목은 없었다. 걸린 둘(`documents-page-count-test-races-list-fetch`, 닫힌 `load-readtimeout-flake`)은 시험이 CI나 부하에서 빨갰던 일이라 이번 사건(시험을 돌리는 위치를 잘못 고른 일)과 다르다.
+
+- **기각, 훅이 그 자리에서 막은 것(Bash의 하위 폴더 `cd`와 40줄이 넘는 heredoc).** 막힐 때마다 `-C`와 절대 경로, Edit으로 바꿔 일했다. 이미 있는 훅이 판정한 사건이라 4단계의 기각 조건에 든다.
+- **기각, 사이에 낀 글이 한국어가 아니라는 훅의 알림.** 알림을 받은 뒤 한국어로 바꿨다. 훅이 알린 사건이다.
+- **기각, `pnpm --filter @rag-engine/admin exec vitest`로 화면 시험을 돌리자 `location is not defined`로 빨갰다.** 정답 길은 환경이 이미 갖고 있다. `web/package.json`의 `test` 스크립트(`vitest run --project "!admin-storybook-*"`)와 `pnpm -C web verify`다. 이 세션이 앱 폴더에서 직접 부르는 길을 골라 한 번 헛돌았고 웹 루트에서 다시 돌려 풀렸다. 비용은 재실행 한 번이다. 같은 실수의 첫 사건이고 문장을 더하는 처방이라 다섯 번째에 반영하는 종류인데, 지침을 더하기보다 환경이 이미 주는 길을 쓰면 되고 열린 항목이 63개나 쌓여 있어 항목을 새로 열지 않는다. 같은 일이 다시 나면 그때 `queue_open_rows.py --search vitest`로 이 일지를 찾아 회차로 잇는다.
+- **기각, 명세 축 (d)가 낸 전이 교차 결함(폴더 없음 답 뒤에 "새로 고침"이 옛 목록을 되살린다).** 4단계는 리뷰가 잡도록 둔 기준을 어겨 리뷰가 잡은 사건을 회차로 세지 않는다고 정한다. 이번에는 `code-review`의 (d) 한 줄이 설계대로 이 결함을 잡았다. `spec-transition-crossing-missed-after-brief`는 그 줄이 있는데도 놓친 사건을 세는 항목이라 이번은 놓치지 않았으므로 회차를 더하지 않는다.
+- **기각, 다른 세션과 겹치는 무거운 실행을 중재 세션에 슬롯으로 요청하는 일.** 사용자가 정한 운영이고 이 세션에서 실수나 비용이 난 일이 없다. 사건이 없다.
+
+### 만료
+
+`uv run python tools/queue_open_rows.py`를 주 체크아웃 기준과 `--ref origin/dev` 기준으로 두 번 돌렸고 두 출력에 모두 오른 둘을 닫았다(승인 줄의 가장 늦은 날짜가 2026-12-02라 15일이 지났다). 둘 다 상태 줄을 `만료 2026-12-17`로 고쳤다.
+
+- `probe-stub-own-limit-confounds`
+- `read-main-checkout-path-from-worktree`
+
+만료는 고쳐졌다는 판정이 아니라 목록에서 내리는 것이다. 같은 일이 다시 나면 `<식별자>의 k회차`로 이어 센다.
+
+## 다음
+
+- **티켓 15(설치 안내와 일곱 장면)가 이어받을 자리.** 15는 14에 막혀 있었고(`Blocked by: 11, 14`) 이제 풀린다. 정합 시험은 `DIAGNOSTIC_COMMANDS`(`web/apps/admin/format/diagnostics.ts`)를 안내와 맞댄다. 상수는 한 줄에 `이름: "명령",` 꼴이라 `tests/tools/test_deploy_guide.py`의 정규식(`^\s+(\w+): [`"](.*)[`"],$`)이 읽는다. 다만 그 시험은 지금 `format/backups.ts`만 읽고 안내의 `docker compose cp`를 백업 꺼내기 하나만 허용한다. 15가 진단 상수도 읽게 고치고 진단 묶음을 꺼내는 명령(`docker compose cp server:/diag/<파일 이름> ./`)도 받게 고친다.
+- **명령 상수의 이름.** `create`, `list`, `eject`, `status`, `logs` 다섯이다. 꺼내는 명령의 `<파일 이름>` 자리 글자는 `COMMAND_FILE_NAME_SLOT`이다. 넷째 단계 아래의 주의 글은 `LOG_WARNING`이고 안내의 같은 문장과 한 글자도 다르면 안 된다(티켓 15가 그 문장을 인용한다).
+- **서버가 쓰는 묶음 이름 꼴.** `rag-engine-diag-<YYYYMMDDTHHMMSSZ>-<screen|command>.json`이다. 견본과 시험의 표본 이름(`rag-engine-diag-20261213-0120.json`)은 보드의 옛 꼴이라 화면이 이름을 해석하지 않아 무해하지만, 안내의 예와는 다르다.
+- **화면 쪽으로 남긴 것(급하지 않다).** 생성이 도는 중에 다른 화면으로 갔다 돌아오면 단추가 거짓으로 켜질 수 있다(누르면 409 정보 알림). 알림 갈래 넷은 `createKind` 비교로 나란히 서 있어 갈래가 늘면 맵으로 바꾼다.
+- **이 PC의 부하.** 다른 세션과 겹치는 무거운 실행(전체 pytest, 커밋의 pre-commit, 사진 비교 정답 갱신)은 한 번에 한 세션만 돌리도록 사용자가 중재 세션을 두었다(세션 제목 "커밋 실패 중재 처리"). 무거운 실행 전에 그 세션에 슬롯을 요청한다.
