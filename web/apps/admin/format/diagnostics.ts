@@ -176,6 +176,78 @@ export function splitBackticks(text: string): readonly CauseSegment[] {
   return segments;
 }
 
+/** 꺼내는 명령의 파일 이름 자리. 둘째 단계에서 본 이름을 넣으라는 표시이고 이 글이 그대로 보인다. */
+export const COMMAND_FILE_NAME_SLOT = "<파일 이름>";
+
+/**
+ * 명령 절이 적는 명령의 글자(명세 "화면", "설치 안내"). 이 한 자리에만 둔다. 설치 안내의 명령과 글자가 같아야 하고 정합 시험(티켓
+ * 15)이 이 상수를 안내와 맞댄다. 한 줄에 `이름: "명령",` 꼴로 적는 것은 그 시험이 줄 모양으로 읽기 때문이다(백업 화면의
+ * `restoreCommands` 선례).
+ */
+export const DIAGNOSTIC_COMMANDS = {
+  create: "docker compose run --rm --no-deps server rag-engine diag create",
+  list: "docker compose run --rm --no-deps server rag-engine diag list",
+  eject: "docker compose cp server:/diag/<파일 이름> ./",
+  status: "docker compose ps -a",
+  logs: "docker compose logs --tail 200",
+} as const;
+
+/** 명령 절의 단계 하나. 글 아래에 명령마다 "명령 복사"가 선다. */
+export interface CommandStep {
+  readonly text: string;
+  readonly commands: readonly string[];
+}
+
+/** 명령 절의 네 단계. 375 폭에서도 같은 네 단계다. */
+export const COMMAND_STEPS: readonly CommandStep[] = [
+  {
+    text: "진단 묶음을 생성합니다. 데이터베이스가 꺼져 있어도 됩니다.",
+    commands: [DIAGNOSTIC_COMMANDS.create],
+  },
+  { text: "생성한 묶음의 이름을 봅니다.", commands: [DIAGNOSTIC_COMMANDS.list] },
+  {
+    text: `묶음을 서버 밖으로 꺼냅니다. ${COMMAND_FILE_NAME_SLOT} 자리에 앞에서 본 이름을 넣습니다.`,
+    commands: [DIAGNOSTIC_COMMANDS.eject],
+  },
+  {
+    text: "컨테이너의 상태와 로그도 함께 보냅니다. 진단 묶음에는 로그가 담기지 않습니다.",
+    commands: [DIAGNOSTIC_COMMANDS.status, DIAGNOSTIC_COMMANDS.logs],
+  },
+];
+
+/** 넷째 단계 아래의 주의. 로그는 묶음에 담기지 않아 운영자가 훑어보고 보낸다("함께 보내는 로그"). */
+export const LOG_WARNING =
+  "로그에는 문서의 파일 경로와 접속 주소가 실릴 수 있습니다. 보내기 전에 훑어보세요.";
+
+/** 머리의 "진단 묶음 생성"이 도는 동안 단추 아래에 보이는 글. 서버는 20초에 점검을 끊고 관리자 페이지의 중계는 30초 남짓에 끊는다. */
+export const CREATING_NOTE = "점검하는 중입니다. 30초까지 걸릴 수 있습니다.";
+
+/** 생성이 시간 초과일 때의 알림(경고). 끝의 링크는 같은 화면의 명령 절을 펼친다. */
+export const TIMEOUT_NOTICE = {
+  title: "30초 안에 답을 받지 못했습니다",
+  body: "서버가 아직 점검하는 중일 수 있습니다. 잠시 뒤 '새로 고침'을 눌러 목록에 새 묶음이 생겼는지 보세요. 생기지 않았다면 서버에서 명령으로 생성하세요.",
+  link: "명령으로 생성하는 법",
+} as const;
+
+/**
+ * 생성이 실패했다는 알림의 제목. 파일을 쓰지 못했을 때와 그 밖의 실패(까닭은 다른 화면이 쓰는 실패 알림이 적는다)가 같이 쓴다.
+ * 명세는 알림의 본문만 정했고, 이 제목과 아래 "새로 생성하지 않았습니다"는 이 화면이 백업 화면의 제목("백업을 시작하지 않았습니다",
+ * "백업을 시작하지 못했습니다")을 본떠 지었다.
+ */
+export const CREATE_FAILED_TITLE = "진단 묶음을 생성하지 못했습니다";
+
+/** 앞선 생성이 아직 돌 때의 알림(정보). */
+export const IN_PROGRESS_NOTICE = {
+  title: "진단 묶음을 새로 생성하지 않았습니다",
+  body: "이미 진단 묶음을 생성하는 중입니다. 잠시 뒤 '새로 고침'을 누르세요.",
+} as const;
+
+/** 점검 뒤 파일을 쓰지 못했을 때의 알림(위험). */
+export const WRITE_FAILED_NOTICE = {
+  title: CREATE_FAILED_TITLE,
+  body: "진단 묶음 파일을 쓰지 못했습니다. 서버의 디스크에 남은 자리가 있는지 보세요.",
+} as const;
+
 /** 생성 방법의 글. `screen` 은 "화면", `command` 는 "명령" 이다. */
 export function bundleVia(via: DiagnosticBundle["created_via"]): string {
   return via === "screen" ? "화면" : "명령";

@@ -3,12 +3,17 @@
 // 그대로다(남은 묶음으로 옮겨 가지 않는다). 본문은 모두 생성 타입의 값이다.
 
 import { http, HttpResponse } from "msw";
-import type { DiagnosticBundle, DiagnosticBundleList, ReleaseInfo } from "../api/diagnostics";
-import { aBundleList, aRelease } from "./diagnostics";
+import type {
+  CreatedDiagnosticBundle,
+  DiagnosticBundle,
+  DiagnosticBundleList,
+  ReleaseInfo,
+} from "../api/diagnostics";
+import { aBundleList, aCreated, aRelease } from "./diagnostics";
 import { api, network, problem } from "./network";
 
 export interface DiagnosticServer {
-  /** 화면이 보낸 쓰기 요청들(`DELETE /diagnostic-bundles/<이름>`). 읽기는 세지 않는다. */
+  /** 화면이 보낸 쓰기 요청들(`POST /diagnostic-bundles`, `DELETE /diagnostic-bundles/<이름>`). 읽기는 세지 않는다. */
   readonly writes: string[];
   /** 목록과 릴리스를 읽은 수. */
   readonly reads: () => { readonly list: number; readonly release: number };
@@ -17,6 +22,8 @@ export interface DiagnosticServer {
 export interface Served {
   /** 목록 응답. 기본은 모두 정상인 가장 최근 묶음과 줄 둘이다. */
   readonly list?: DiagnosticBundleList;
+  /** 묶음을 만들면 받는 201 응답. 기본은 모두 정상인 새 묶음이다. */
+  readonly created?: CreatedDiagnosticBundle;
   readonly release?: ReleaseInfo;
 }
 
@@ -35,6 +42,18 @@ export function serveDiagnostics(served: Served = {}): DiagnosticServer {
       release += 1;
       return HttpResponse.json(served.release ?? aRelease());
     }),
+    // 서버처럼 새 묶음을 맨 위에 두고 가장 최근 묶음의 점검 결과를 그 묶음의 것으로 바꾼다.
+    http.post(api("/admin/diagnostic-bundles"), () => {
+      writes.push("POST /diagnostic-bundles");
+      const created = served.created ?? aCreated();
+      const { checks, ...row } = created;
+      current = {
+        ...current,
+        items: [row, ...current.items],
+        latest: { name: created.name, created_at: created.created_at, checks: [...checks] },
+      };
+      return HttpResponse.json(created, { status: 201 });
+    }),
     http.delete(api("/admin/diagnostic-bundles/:name"), ({ params }) => {
       const name = String(params["name"]);
       writes.push(`DELETE /diagnostic-bundles/${name}`);
@@ -48,6 +67,33 @@ export function serveDiagnostics(served: Served = {}): DiagnosticServer {
     }),
   );
   return { writes, reads: () => ({ list, release }) };
+}
+
+/** 묶음을 만드는 요청이 시험이 정한 응답을 받게 한다. 응답을 늦추려면 `gate` 를 준다(풀기 전까지 응답하지 않는다). */
+export function creatingDiagnosticBundle(
+  respond: () => Response,
+  gate: Promise<void> = Promise.resolve(),
+): void {
+  network.use(
+    http.post(api("/admin/diagnostic-bundles"), async () => {
+      await gate;
+      return respond();
+    }),
+  );
+}
+
+/** 서버가 문제 응답 모양으로 답한 실패. 만드는 요청이 쓰는 코드마다 시험이 이것으로 답하게 한다. */
+export function failingWith(code: Parameters<typeof problem>[0], status: number): () => Response {
+  return () => HttpResponse.json(problem(code, "진단 묶음 생성 실패", status), { status });
+}
+
+/** 관리자 페이지의 중계가 한도를 넘긴 요청에 30.1초 만에 내는 응답: 본문이 글자뿐인 500(admin 프로브 `admin_port_relay`). */
+export function relayTimedOut(): () => Response {
+  return () =>
+    new HttpResponse("Internal Server Error", {
+      status: 500,
+      headers: { "content-type": "text/plain" },
+    });
 }
 
 /** 목록을 읽을 때 묶음 폴더가 없다고 답하게 한다(503 `diagnostic_folder_unavailable`). */
