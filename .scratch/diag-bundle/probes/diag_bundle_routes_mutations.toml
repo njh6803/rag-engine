@@ -1,0 +1,162 @@
+# diag-bundle 12(진단 묶음의 관리 API 경로 넷)가 더한 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을
+# 본다. 이 티켓의 시험은 구현을 먼저 짓고 나서 썼다. 그래서 시스템 권한의 두 문, 가장 최근 묶음이 사라지는
+# 사이의 처리, 읽는 쪽의 `format` 판정, 생성 잠금이 끊겨도 풀리는 것, 이름 꼴을 폴더보다 먼저 거르는 차례,
+# 내려받기의 응답 머리, 쓰기 실패 때 남기는 점검 로그, 원인 문장을 로그에 싣지 않는 것을 일부러 깨뜨려
+# 그 규칙을 보는 시험이 따로 있는지 잰다. 표지는 시험이 값을 끼워 만든 실패 메시지이거나 소스에 없는
+# 글(코드가 내는 오류 글, 러너가 찍는 글)이다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/diag-bundle/probes/diag_bundle_routes_mutations.toml
+
+[[mutation]]
+name = "시스템 화면의 권한을 관리자의 쿠키에도 연다"
+tests = ["tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ["관리자의 쿠키가 열었다: 200"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''    {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS, CookieAccess.MANAGE_SYSTEM}'''
+new = '''    {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS}'''
+
+[[mutation]]
+name = "시스템 화면의 권한을 인증 토큰에도 연다"
+tests = ["tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ["인증 토큰이 열었다: 200"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''_MANAGE_SYSTEM_COOKIE: Final = Permission(CookieAccess.MANAGE_SYSTEM, token=False)'''
+new = '''_MANAGE_SYSTEM_COOKIE: Final = Permission(CookieAccess.MANAGE_SYSTEM, token=True)'''
+
+[[mutation]]
+name = "권한 표에서 내려받기의 줄을 뺀다(기본이 닫힘이라 시스템 관리자도 막힌다)"
+tests = ["tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ["이 계정으로는 할 수 없습니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''    "download_diagnostic_bundle": _MANAGE_SYSTEM_COOKIE,
+'''
+new = ''''''
+
+[[mutation]]
+name = "내려받기가 nosniff 머리를 빼고 답한다"
+tests = ["tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ["KeyError: 'x-content-type-options'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_diag_bundle_api.py"
+old = '''                "X-Content-Type-Options": "nosniff",
+'''
+new = ''''''
+
+[[mutation]]
+name = "이름 꼴을 거르기 전에 폴더부터 본다"
+tests = ["tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ["폴더를 먼저 봤다: 503"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_diag_bundle_api.py"
+old = '''        parsed = _bundle_name(name)
+        await ensure_folder_writable(folder)
+        content = await read_diag_bundle(folder, parsed)'''
+new = '''        await ensure_folder_writable(folder)
+        parsed = _bundle_name(name)
+        content = await read_diag_bundle(folder, parsed)'''
+
+[[mutation]]
+name = "쓰기가 실패하면 점검별 로그를 남기지 않는다"
+tests = ["tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ["diag_check_finished 이벤트가 1개 오지 않았다(0개)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_bundle_log.py"
+old = '''    if isinstance(error, DiagBundleNotWrittenError):
+        _log_checks('''
+new = '''    if isinstance(error, DiagBundleNotWrittenError) and False:
+        _log_checks('''
+
+[[mutation]]
+name = "점검 완료 로그에 원인 문장을 싣는다"
+tests = ["tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ["원인 문장이 로그에 실렸다: '"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_bundle_log.py"
+old = '''            status=check.status.value,
+            code=check.code.value,
+        )'''
+new = '''            status=check.status.value,
+            code=check.code.value,
+            message=check.message,
+        )'''
+
+[[mutation]]
+name = "가장 최근 묶음이 열기 전에 사라지면 그 묶음을 목록에 둔 채 checks만 비운다"
+tests = ["tests/app/test_manage_diag_bundles.py"]
+expect = "red"
+expect_output = ["사라진 묶음이 목록에 남았다: ["]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/manage_diag_bundles.py"
+old = '''        except DiagBundleNotFoundError:
+            remaining.pop(0)  # 목록을 훑은 뒤 열기 전에 사라졌다.
+            continue'''
+new = '''        except DiagBundleNotFoundError:
+            return DiagBundleListing(tuple(remaining), LatestBundle(newest, None))'''
+
+[[mutation]]
+name = "생성 잠금을 예외가 나면 풀지 않는다(finally를 뺀다)"
+tests = ["tests/app/test_manage_diag_bundles.py"]
+expect = "red"
+expect_output = ["이미 진단 묶음을 생성하는 중이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/manage_diag_bundles.py"
+old = '''        try:
+            yield
+        finally:
+            self._held = False'''
+new = '''        yield
+        self._held = False'''
+
+[[mutation]]
+name = "읽는 쪽이 format의 참거짓과 실수를 1로 받는다"
+tests = ["tests/domain/test_diag_bundle_reading.py"]
+expect = "red"
+expect_output = ["읽지 못해야 할 파일을 읽었다: b'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_bundle_reading.py"
+old = '''    if type(format_number) is not int or format_number != DIAG_BUNDLE_FORMAT:'''
+new = '''    if format_number != DIAG_BUNDLE_FORMAT:'''
+
+[[mutation]]
+name = "읽는 쪽이 너무 깊은 중첩 JSON의 재귀 오류를 잡지 않는다"
+tests = ["tests/domain/test_diag_bundle_reading.py"]
+expect = "red"
+expect_output = ["maximum recursion depth exceeded"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_bundle_reading.py"
+old = '''    except (ValueError, RecursionError):'''
+new = '''    except ValueError:'''
+
+[[mutation]]
+name = "읽는 쪽이 짝 없는 서로게이트 글을 읽은 점검으로 받는다"
+tests = ["tests/domain/test_diag_bundle_reading.py", "tests/server/test_admin_diag_bundles.py"]
+expect = "red"
+expect_output = ['"checks": [{"name": "databa']
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_bundle_reading.py"
+old = '''        code.encode("utf-8")
+        message.encode("utf-8")'''
+new = '''        code.strip()
+        message.strip()'''

@@ -85,9 +85,12 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
     started = time.monotonic()
     try:
         created = await create_diag_bundle(deps, DiagBundleVia.COMMAND)
-    except DiagFolderError:
+    except DiagFolderError as error:
         log_write_failed(
-            _LOGGER, via=DiagBundleVia.COMMAND, duration_ms=(time.monotonic() - started) * 1000
+            _LOGGER,
+            via=DiagBundleVia.COMMAND,
+            duration_ms=(time.monotonic() - started) * 1000,
+            error=error,
         )
         note(WRITE_FAILED)
         return EXIT_FAILED

@@ -25,8 +25,9 @@
 결과로 부른다. 뒤에 더할 점검이 같은 방식으로 부른다.
 
 예외의 글은 묶음, 돌려주는 값, 로그 어디에도 싣지 않는다. 남기는 것은 점검의 이름과 예외의 클래스
-이름뿐이다(원칙 V). 점검을 끝내지 못한 일의 로그는 부르는 쪽(어댑터 층)이 `DiagBundleCreated`로
-남긴다.
+이름뿐이다(원칙 V). 점검을 끝내지 못한 일의 로그는 부르는 쪽(어댑터 층)이 남긴다. 묶음을 썼으면
+`DiagBundleCreated`가, 쓰지 못해 `DiagFolderError`가 올라오면 그 하위 `DiagBundleNotWrittenError`가
+같은 정보(점검 결과, 예상하지 못한 오류로 끝난 점검, 치운 임시 파일, 치우지 못한 일)를 싣는다.
 """
 
 import asyncio
@@ -136,6 +137,27 @@ class DiagBundleCreated:
     partial_cleanup_failed: bool = False
 
 
+class DiagBundleNotWrittenError(DiagFolderError):
+    """점검은 끝났으나 묶음을 쓰지 못했다. 부르는 쪽이 점검별 로그와 낡은 임시 파일을 치우지 못한
+    일의 로그를 쓰지 못한 묶음에도 남기도록 점검 결과를 싣는다. 원인 문장과 `details`는 싣지 않고
+    폴더 오류의 글도 옮기지 않는다(원칙 V). `DiagFolderError`이므로 쓰지 못한 일만 아는 쪽은 그대로
+    받는다."""
+
+    def __init__(
+        self,
+        *,
+        checks: tuple[CheckResult, ...],
+        failures: tuple[CheckFailure, ...],
+        removed_partials: tuple[str, ...],
+        partial_cleanup_failed: bool,
+    ) -> None:
+        super().__init__("진단 묶음을 쓰지 못했다")
+        self.checks = checks
+        self.failures = failures
+        self.removed_partials = removed_partials
+        self.partial_cleanup_failed = partial_cleanup_failed
+
+
 async def create_diag_bundle(
     deps: CreateDiagBundleDeps,
     via: DiagBundleVia,
@@ -146,8 +168,8 @@ async def create_diag_bundle(
 ) -> DiagBundleCreated:
     """묶음 하나를 짓고 묶음 폴더에 쓴다. `total_limit`(초)은 생성 전체의 한도이고 비우면 만든 길의
     기본값(화면 20초, 명령 300초)이다. `check_limit`은 다른 서비스에 닿아 보는 점검마다의 한도이고
-    `read_limit`은 데이터베이스를 읽는 일 하나마다의 한도다. 묶음을 쓰지 못하면
-    `DiagFolderError`를 올린다."""
+    `read_limit`은 데이터베이스를 읽는 일 하나마다의 한도다. 묶음을 쓰지 못하면 점검 결과를 실은
+    `DiagBundleNotWrittenError`(`DiagFolderError`)를 올린다."""
     limit = total_limit_seconds(via) if total_limit is None else total_limit
     created_at = deps.clock()
     removed, cleanup_failed = await _remove_stale_partials(deps.folder)
@@ -168,6 +190,14 @@ async def create_diag_bundle(
     except asyncio.CancelledError:
         abandoned.set()
         raise
+    except DiagFolderError:
+        # 폴더 오류의 글은 옮기지 않는다. 점검 결과는 쓰지 못한 묶음의 로그에 쓰이도록 싣는다.
+        raise DiagBundleNotWrittenError(
+            checks=checks,
+            failures=failures,
+            removed_partials=removed,
+            partial_cleanup_failed=cleanup_failed,
+        ) from None
     # 이름이 겹쳐 시각이 늦춰졌으면 늦춘 시각으로 지은 내용이 쓰였다. 같은 입력에서 같은 바이트가
     # 나오므로 그 시각으로 다시 지어 크기를 낸다.
     size_bytes = len(render(written.name.created_at))

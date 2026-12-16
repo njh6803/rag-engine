@@ -85,9 +85,13 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "get_backup_status": _MANAGE_BACKUPS_COOKIE,
     # 시스템 화면(시스템 관리자만, 토큰은 403). 권한의 이름이 하는 일을 가리키게 하고, 뒤에 백업만
     # 맡는 단계가 생겨도 로그인 기록이 든 진단 묶음이 딸려 가지 않게 백업의 권한에 얹지 않는다.
-    # 릴리스 정보도 쓰는 곳이 시스템 화면 하나뿐이라 같은 권한이다. 뒤에 진단 묶음 경로를 더하는
-    # 티켓도 이 권한으로 줄을 더한다(diag-bundle 명세 "권한").
+    # 릴리스 정보와 진단 묶음 경로 넷도 쓰는 곳이 시스템 화면 하나뿐이라 같은 권한이다(diag-bundle
+    # 명세 "권한").
     "get_release_info": _MANAGE_SYSTEM_COOKIE,
+    "list_diagnostic_bundles": _MANAGE_SYSTEM_COOKIE,
+    "create_diagnostic_bundle": _MANAGE_SYSTEM_COOKIE,
+    "download_diagnostic_bundle": _MANAGE_SYSTEM_COOKIE,
+    "delete_diagnostic_bundle": _MANAGE_SYSTEM_COOKIE,
     "list_tokens": _OPERATE_BY_ANY,
     "create_token": _OPERATE_BY_ANY,
     "delete_token": _OPERATE_BY_ANY,

@@ -32,6 +32,10 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "preview_backup_schedule"
   | "get_backup_status"
   | "get_release_info"
+  | "list_diagnostic_bundles"
+  | "create_diagnostic_bundle"
+  | "download_diagnostic_bundle"
+  | "delete_diagnostic_bundle"
   | "list_tokens"
   | "create_token"
   | "delete_token"
@@ -90,6 +94,8 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/backup-schedule-previews"
   | "/api/v1/admin/backup-status"
   | "/api/v1/admin/release"
+  | "/api/v1/admin/diagnostic-bundles"
+  | "/api/v1/admin/diagnostic-bundles/{name}"
   | "/api/v1/admin/tokens"
   | "/api/v1/admin/tokens/{token_id}"
   | "/api/v1/admin/jobs/{job_id}"
@@ -158,6 +164,33 @@ expectTypeOf<keyof components["schemas"]["ReleaseInfoResponse"]>().toEqualTypeOf
 >();
 expectTypeOf<keyof components["schemas"]["ContractVersionResponse"]>().toEqualTypeOf<
   "name" | "version"
+>();
+
+// 진단 묶음의 목록은 묶음 목록, 남기는 개수, 일정 시간대, 가장 최근 묶음의 점검 결과다. 점검 결과의 `details`와
+// 사실 칸은 싣지 않는다. 가장 최근 묶음을 읽지 못하면 `checks` 만 `null` 이다(diag-bundle 12).
+expectTypeOf<keyof components["schemas"]["DiagnosticBundleListResponse"]>().toEqualTypeOf<
+  "items" | "retention" | "timezone" | "latest"
+>();
+expectTypeOf<keyof components["schemas"]["DiagnosticBundleResponse"]>().toEqualTypeOf<
+  "name" | "created_at" | "created_via" | "size_bytes"
+>();
+expectTypeOf<keyof components["schemas"]["LatestDiagnosticBundleResponse"]>().toEqualTypeOf<
+  "name" | "created_at" | "checks"
+>();
+expectTypeOf<components["schemas"]["LatestDiagnosticBundleResponse"]["checks"]>().toEqualTypeOf<
+  components["schemas"]["DiagnosticCheckResponse"][] | null
+>();
+expectTypeOf<keyof components["schemas"]["DiagnosticCheckResponse"]>().toEqualTypeOf<
+  "name" | "status" | "code" | "message"
+>();
+expectTypeOf<components["schemas"]["DiagnosticCheckResponse"]["status"]>().toEqualTypeOf<
+  "ok" | "problem" | "unchecked" | "unused"
+>();
+expectTypeOf<components["schemas"]["DiagnosticBundleResponse"]["created_via"]>().toEqualTypeOf<
+  "screen" | "command"
+>();
+expectTypeOf<keyof components["schemas"]["DiagnosticBundleCreatedResponse"]>().toEqualTypeOf<
+  "name" | "created_at" | "created_via" | "size_bytes" | "checks"
 >();
 
 // 요청 본문의 기본값이 있는 칸은 보내지 않아도 된다. 서버는 `{"reread": true}` 하나만 받는다.

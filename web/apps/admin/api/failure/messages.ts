@@ -59,6 +59,13 @@ const MESSAGES: Readonly<Record<string, string>> = {
   backup_in_progress: "지금 만들고 있는 백업입니다. 끝난 뒤에 지울 수 있습니다.",
   backup_schedule_not_found: "그 예약이 이미 없습니다. 목록을 새로 고쳐 보세요.",
   backup_schedule_name_taken: "같은 이름의 예약이 이미 있습니다. 다른 이름으로 생성하세요.",
+  diagnostic_bundle_not_found: "그 진단 묶음이 이미 없습니다. 목록을 새로 고쳐 보세요.",
+  diagnostic_bundle_in_progress:
+    "이미 진단 묶음을 생성하는 중입니다. 잠시 뒤 '새로 고침'을 누르세요.",
+  diagnostic_folder_unavailable:
+    "진단 묶음을 둘 폴더가 없습니다. compose.yaml을 새 배포 파일 묶음의 것으로 바꾸세요. 이미 바꿨다면 서버가 진단 묶음 볼륨에 쓸 수 있는지 보세요.",
+  diagnostic_bundle_write_failed:
+    "진단 묶음 파일을 쓰지 못했습니다. 서버의 디스크에 남은 자리가 있는지 보세요.",
   // 서버가 일을 못 한 것.
   source_unreadable: "원천의 폴더를 읽을 수 없습니다. 폴더가 연결돼 있는지 확인하세요.",
   search_unavailable: "지금은 검색을 쓸 수 없습니다. 잠시 뒤에 다시 하세요.",
