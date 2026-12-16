@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
+from rag_engine.domain.diag_activity import ErrorCodeCount, JobCount, JobQueueReport
 from rag_engine.domain.entities import NON_INDEX_JOB_KINDS, Job, JobKind, JobStatus, JsonValue
 from rag_engine.domain.errors import AttemptLostError, ErrorCode
 from rag_engine.domain.identifiers import new_id
@@ -298,6 +299,41 @@ class PostgresJobQueue:
             tables.jobs.c.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
         )
         return bool(await self._connection.scalar(sa.select(active.exists())))
+
+    async def queue_report(self, now: datetime) -> JobQueueReport:
+        """작업 표에 남은 줄 전체의 집계. 읽는 칸은 종류, 상태, 마지막 오류 코드, 넣은 시각, 시작
+        시각뿐이고 작업의 옵션과 문서와 원천의 ID는 읽지 않는다. 종류와 상태, 코드는 이름 차례로
+        낸다."""
+        jobs = tables.jobs
+        counted = await self._connection.execute(
+            sa.select(jobs.c.kind, jobs.c.status, sa.func.count())
+            .group_by(jobs.c.kind, jobs.c.status)
+            .order_by(jobs.c.kind, jobs.c.status)
+        )
+        coded = await self._connection.execute(
+            sa.select(jobs.c.last_error_code, sa.func.count())
+            .where(jobs.c.last_error_code.is_not(None))
+            .group_by(jobs.c.last_error_code)
+            .order_by(jobs.c.last_error_code)
+        )
+        oldest, last_started = (
+            await self._connection.execute(
+                sa.select(
+                    sa.func.min(jobs.c.created_at).filter(jobs.c.status == JobStatus.QUEUED.value),
+                    sa.func.max(jobs.c.started_at),
+                )
+            )
+        ).one()
+        return JobQueueReport(
+            counts=[
+                JobCount(JobKind(kind), JobStatus(status), count) for kind, status, count in counted
+            ],
+            error_codes=[ErrorCodeCount(code, count) for code, count in coded],
+            oldest_queued_seconds=None
+            if oldest is None
+            else max(0, int((now - oldest).total_seconds())),
+            last_started_at=last_started,
+        )
 
     async def has_running_backup(self) -> bool:
         running = sa.select(tables.jobs.c.id).where(

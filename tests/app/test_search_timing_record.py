@@ -25,6 +25,7 @@ from rag_engine.app.search import (
     search_documents,
     settle_timing_writes,
 )
+from rag_engine.domain.diag_activity import SearchLatencyReport
 from rag_engine.domain.entities import SearchLatency, SearchTiming
 from rag_engine.domain.errors import ErrorCode, RagEngineError, TransientFailure
 from rag_engine.domain.ports import Embedder, Reranker
@@ -56,6 +57,9 @@ class _Store:
 
     async def delete_before(self, cutoff: datetime) -> int:
         raise AssertionError("이 시험은 지우지 않는다")
+
+    async def latency_report(self, end: datetime) -> SearchLatencyReport:
+        raise AssertionError("이 시험은 진단 묶음의 집계를 부르지 않는다")
 
 
 class _Reranker:

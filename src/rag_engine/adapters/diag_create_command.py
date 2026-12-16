@@ -27,6 +27,7 @@ from typing import Final
 from rag_engine.adapters.diag_bundle_log import log_created, log_write_failed
 from rag_engine.adapters.diag_manage_command import EXIT_FAILED, EXIT_OK, note, writable_folder
 from rag_engine.adapters.log_format import configure_logging
+from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import revision_chain
 from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
@@ -70,10 +71,12 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
     note(START_TEXT)
     # 엔진은 점검이 처음 읽을 때 만든다. 주소를 읽지 못하는 설치에서도 묶음은 써야 한다.
     schema = PostgresSchemaRevisionReader(lambda: create_engine(settings.database_url))
+    activity = PostgresDiagActivityReader(lambda: create_engine(settings.database_url))
     deps = CreateDiagBundleDeps(
         reach=SocketServiceReach(),
         folder=folder,
         schema=schema,
+        activity=activity,
         migration_chain=revision_chain(),
         database_url=settings.database_url,
         release=release,
@@ -89,7 +92,10 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         note(WRITE_FAILED)
         return EXIT_FAILED
     finally:
-        await schema.dispose()
+        try:
+            await schema.dispose()
+        finally:
+            await activity.dispose()
     log_created(
         _LOGGER,
         created,
