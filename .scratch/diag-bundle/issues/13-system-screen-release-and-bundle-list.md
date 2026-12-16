@@ -23,3 +23,4 @@
 - [x] 사진 비교가 이 티켓의 상태를 본다. 문제가 있는 묶음, 모두 정상, 처음 상태, 묶음 폴더 없음, 가장 최근 묶음을 읽지 못함, 거절 화면, 삭제 확인 창, 375 폭이다. 가짜 서버는 백업 화면의 것과 같은 방법으로 짓는다(선례 `web/apps/admin/testing/backupServer.ts`). 14가 머리에 단추를 더하면 이 사진들이 바뀐다.
 - [x] 브라우저 시험(선례 `web/apps/admin/e2e/backups.e2e.ts`)이 시스템 관리자로 "시스템"을 열어 릴리스 번호를 보고, 명령으로 미리 만든 묶음을 내려받아 JSON으로 읽히는지 보고, 삭제하는 흐름을 밟는다. 관리자 계정에서는 탐색에 "시스템"이 없고(스토리 29) 주소를 열면 거절 화면이 뜨는지 본다. e2e가 띄우는 스택에 `RAG_DIAG_DIR`과 쓸 수 있는 임시 폴더를 준다. 백업 폴더를 주는 자리(`web/apps/admin/e2e/stack.ts`의 `serverEnv`, 읽은 커밋 `00d7da3`)가 선례다.
 - [x] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 `pnpm -C web verify`가 초록이다.
+- [x] 회고 반영: `.claude/skills/next-session/merge.md`에 병합 뒤 기준 브랜치의 푸시 실행을 보는 단락을 더했다(대기열 `post-merge-base-push-ci-unchecked`의 2회차), 일지 `2026-12-16-1530-diag-bundle-13-system-screen-release-and-bundle-list.md`.
