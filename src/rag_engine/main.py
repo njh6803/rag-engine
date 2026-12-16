@@ -18,6 +18,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TextIO
+from uuid import UUID
 
 import uvicorn
 from sqlalchemy.exc import SQLAlchemyError
@@ -67,6 +68,15 @@ from rag_engine.server import create_app
 from rag_engine.server.release_info import read_release_info, version_lines
 from rag_engine.worker.assembly import run_worker
 from rag_engine.worker.signals import stop_on_signals
+
+
+def _uuid(text: str) -> UUID:
+    """`--group`은 그룹의 UUID만 받는다. 이름을 적으면 조용히 다른 그룹에 넣지 않고 인자 오류로
+    끝난다. 오류 글에 입력 값을 싣지 않는다."""
+    try:
+        return UUID(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("UUID 모양으로 적는다(이름은 받지 않는다)") from None
 
 
 def _seconds(text: str) -> float:
@@ -121,7 +131,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     commands.add_parser("rotate-signing-key", help="로그인 증표의 서명 키를 새로 바꾼다")
     ingest = commands.add_parser("ingest", help="파일이나 폴더를 서버 없이 수집한다")
     ingest.add_argument("path", type=Path, help="수집할 파일이나 폴더")
-    ingest.add_argument("--group", default=None, help="문서를 넣을 접근 그룹의 이름")
+    ingest.add_argument(
+        "--group",
+        type=_uuid,
+        default=None,
+        help="문서를 넣을 그룹의 UUID. 적지 않으면 기본 그룹이다",
+    )
     ingest.add_argument("--wait", action="store_true", help="색인이 끝날 때까지 기다린다")
     ingest.add_argument(
         "--timeout",
@@ -191,7 +206,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if args.command == "ingest":
         path: Path = args.path
-        group: str | None = args.group
+        group: UUID | None = args.group
         wait: bool = args.wait
         timeout: float = args.timeout
         _exit_unless_ok(_ingest(path, group, timeout if wait else None))
@@ -366,7 +381,7 @@ def _migrate() -> int:
     return _with_settings(run)
 
 
-def _ingest(path: Path, group: str | None, wait_timeout_seconds: float | None) -> int:
+def _ingest(path: Path, group: UUID | None, wait_timeout_seconds: float | None) -> int:
     def run(settings: Settings) -> int:
         return ingest_path(settings, path, group=group, wait_timeout_seconds=wait_timeout_seconds)
 

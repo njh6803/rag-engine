@@ -165,7 +165,7 @@ async def test_다른_그룹으로_복구하면_대상이_아닌_판의_보관_�
     await _work(pipeline)
     await pipeline.delete()
 
-    restored = await pipeline.ingest(휴가, group="팀B")
+    restored = await pipeline.ingest(휴가, group=moved.id)
 
     assert (restored.action, restored.document_id) == (IngestAction.RESTORED, ingested.document_id)
     assert restored.job_id is not None

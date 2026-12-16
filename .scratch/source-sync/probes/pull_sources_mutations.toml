@@ -28,9 +28,9 @@ expect_output = ["DID NOT RAISE RequestError"]
 file = "src/rag_engine/app/pull_sources.py"
 old = '''            if location is not None:
                 await catalog.lock_source_folders()
-            found = await catalog.get_group(DEFAULT_NAME if group is None else group)
+            found = await require_group(catalog, group)
 '''
-new = '''            found = await catalog.get_group(DEFAULT_NAME if group is None else group)
+new = '''            found = await require_group(catalog, group)
 '''
 
 [[mutation]]

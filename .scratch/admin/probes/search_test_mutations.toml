@@ -32,9 +32,11 @@ expect_output = [''''연차휴가' is contained here:''']
 [[mutation.edit]]
 file = "src/rag_engine/server/admin_search_api.py"
 old = '''        return SearchTestResponse(
+            knowledge_base_id=found.knowledge_base_id,
             knowledge_base=found.knowledge_base,'''
 new = '''        logger.info("search %s", body.query)
         return SearchTestResponse(
+            knowledge_base_id=found.knowledge_base_id,
             knowledge_base=found.knowledge_base,'''
 
 [[mutation]]

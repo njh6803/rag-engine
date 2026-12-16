@@ -413,7 +413,7 @@ describe("확인 필요 상자", () => {
           ],
         }),
       ),
-      http.post(api("/admin/knowledge-bases/default/reindex"), async () => {
+      http.post(api(`/admin/knowledge-bases/${NEEDS_REINDEX.id}/reindex`), async () => {
         await held;
         started = true;
         return HttpResponse.json(
@@ -438,7 +438,7 @@ describe("확인 필요 상자", () => {
     signedIn();
     serveDashboard({ knowledgeBases: [NEEDS_REINDEX] });
     network.use(
-      http.post(api("/admin/knowledge-bases/default/reindex"), () =>
+      http.post(api(`/admin/knowledge-bases/${NEEDS_REINDEX.id}/reindex`), () =>
         HttpResponse.json(problem("reindex_in_progress", "재색인 중", 409), { status: 409 }),
       ),
     );
@@ -487,7 +487,7 @@ describe("확인 필요 상자", () => {
           ],
         }),
       ),
-      http.post(api("/admin/knowledge-bases/default/reindex"), () => {
+      http.post(api(`/admin/knowledge-bases/${NEEDS_REINDEX.id}/reindex`), () => {
         // 다른 곳에서 먼저 시작한 재색인이 있어 거절되고, 그 뒤 읽기에는 진행 줄이 선다.
         running = true;
         return HttpResponse.json(problem("reindex_in_progress", "재색인 중", 409), {

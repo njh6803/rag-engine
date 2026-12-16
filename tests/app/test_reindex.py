@@ -57,7 +57,7 @@ async def test_모르는_지식베이스는_재색인을_시작하지_못한다(
             pipeline.unit_of_work,
             PostgresIndexMaintenance(pipeline.engine),
             compute_index_elements,
-            "없는-지식베이스",
+            new_id(),
             request_id=new_id(),
             now=NOW,
         )
@@ -420,7 +420,7 @@ async def test_건설_중인_판의_진행은_색인_상태를_상태마다_센�
 
     assert raised.value.code is ErrorCode.PARSE_FAILED, f"오류 코드가 {raised.value.code}로 나왔다"
     detail = await get_knowledge_base_detail(
-        pipeline.unit_of_work, compute_index_elements, pipeline.knowledge_base.name
+        pipeline.unit_of_work, compute_index_elements, pipeline.knowledge_base.id
     )
 
     building = detail.report.building

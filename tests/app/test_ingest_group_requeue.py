@@ -91,7 +91,7 @@ async def test_그룹을_바꾸면_빠지는_지식베이스의_조각과_색인
     moved = await pipeline.add_group("팀B")
     _, other = await pipeline.add_knowledge_base("b", moved)
 
-    result = await pipeline.ingest(휴가, group="팀B")
+    result = await pipeline.ingest(휴가, group=moved.id)
 
     assert result.action is IngestAction.UPDATED
     assert result.document_id == ingested.document_id
@@ -115,7 +115,7 @@ async def test_그룹이_바뀌어도_두_그룹이_모두_든_지식베이스�
         shared.id,
     }
 
-    await pipeline.ingest(휴가, group="팀B")
+    await pipeline.ingest(휴가, group=moved.id)
 
     assert await _chunk_groups(pipeline, ingested.document_id) == [(shared.id, moved.id)]
     state = await _state(pipeline, ingested.document_id, shared)
@@ -147,7 +147,7 @@ async def test_그룹이_바뀌면_물러난_판의_조각도_복사_칸을_새_
             {"retired": retired.id, "id": ingested.document_id, "shared": shared.id},
         )
 
-    await pipeline.ingest(휴가, group="팀B")
+    await pipeline.ingest(휴가, group=moved.id)
 
     groups = await _chunk_groups(pipeline, ingested.document_id)
     assert {group for _, group in groups} == {moved.id}
@@ -165,7 +165,7 @@ async def test_빠지는_지식베이스에_건설_중인_판이_있으면_그_�
         pipeline,
         replace(_failed(document, building), status=IndexStateStatus.PENDING, error_code=None),
     )
-    await pipeline.add_group("팀B")
+    moved = await pipeline.add_group("팀B")
     checked: list[IndexVersion] = []
 
     async def record_check(_transaction: object, version: IndexVersion) -> None:
@@ -173,7 +173,7 @@ async def test_빠지는_지식베이스에_건설_중인_판이_있으면_그_�
 
     monkeypatch.setattr(ingest_module, "check_version_switch", record_check)
 
-    await pipeline.ingest(휴가, group="팀B")
+    await pipeline.ingest(휴가, group=moved.id)
 
     assert await _state(pipeline, ingested.document_id, building) is None
     assert [version.id for version in checked] == [building.id]
@@ -199,7 +199,7 @@ async def test_그룹을_바꿔도_들어오는_지식베이스의_건설_중인
 
     monkeypatch.setattr(ingest_module, "check_version_switch", record_check)
 
-    await pipeline.ingest(휴가, group="팀B")
+    await pipeline.ingest(휴가, group=moved.id)
 
     assert checked == []
     assert await _state(pipeline, ingested.document_id, building) is None
@@ -213,7 +213,7 @@ async def test_그룹과_내용을_함께_바꾸면_새_원본을_가리키고_�
     moved = await pipeline.add_group("팀B")
     await pipeline.add_knowledge_base("b", moved)
 
-    result = await pipeline.ingest(출장, group="팀B")
+    result = await pipeline.ingest(출장, group=moved.id)
 
     assert result.action is IngestAction.UPDATED
     document = await _document(pipeline, ingested.document_id)
@@ -231,7 +231,7 @@ async def test_그룹만_바뀐_갱신은_새_원본을_지우고_문서_행은_
     moved = await pipeline.add_group("팀B")
     await pipeline.add_knowledge_base("b", moved)
 
-    result = await pipeline.ingest(휴가, group="팀B")
+    result = await pipeline.ingest(휴가, group=moved.id)
 
     assert result.action is IngestAction.UPDATED
     document = await _document(pipeline, ingested.document_id)
@@ -247,7 +247,7 @@ async def test_그룹만_바뀐_갱신은_파싱을_건너뛰고_새_지식베�
     await _work(pipeline)
     moved = await pipeline.add_group("팀B")
     _, other = await pipeline.add_knowledge_base("b", moved)
-    await pipeline.ingest(휴가, group="팀B")
+    await pipeline.ingest(휴가, group=moved.id)
 
     await _work(pipeline)
 
@@ -269,7 +269,7 @@ async def test_그룹을_바꾸는_수집은_빠지는_지식베이스_행의_�
         other.execute(
             "SELECT 1 FROM knowledge_bases WHERE id = %s FOR SHARE", [pipeline.knowledge_base.id]
         )
-        task = asyncio.ensure_future(pipeline.ingest(휴가, group="팀B"))
+        task = asyncio.ensure_future(pipeline.ingest(휴가, group=moved.id))
         done, _ = await asyncio.wait({task}, timeout=1.0)
         assert not done
         other.rollback()

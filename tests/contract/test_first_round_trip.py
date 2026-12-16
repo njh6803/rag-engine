@@ -5,8 +5,11 @@
 설정으로 한 번 돈다. 임베딩 서버만 스텁이다.
 """
 
+import json
+from uuid import uuid4
+
 from tests.harness import LogCapture
-from tests.support.round_trip import RoundTrip, output
+from tests.support.round_trip import RoundTrip, error_body, output
 
 from rag_engine.server.tool_models import FORMAT_VERSION
 
@@ -26,6 +29,8 @@ async def test_수집한_DOCX가_작업자_한_번_뒤_근거_위치와_함께_�
     found = output(await round_trip.search("연차휴가"))
 
     assert (found.format_version, found.knowledge_base) == (FORMAT_VERSION, "default")
+    assert FORMAT_VERSION == "1.1.0"
+    assert found.knowledge_base_id == round_trip.knowledge_base_id("default")
     first = found.results[0]
     assert "연차휴가" in first.text
     assert (first.key, first.source, first.rank) == ("규정.docx", "default", 1)
@@ -85,19 +90,38 @@ async def test_개수를_주면_그만큼만_낸다(round_trip: RoundTrip) -> No
     assert [item.rank for item in found.results] == [1]
 
 
-async def test_지식베이스를_이름으로_고르고_안_고르면_기본_지식베이스를_쓴다(
+async def test_지식베이스를_UUID로_고르고_안_고르면_기본_지식베이스를_쓴다(
     round_trip: RoundTrip,
 ) -> None:
     await round_trip.ingest(*휴가)
     await round_trip.work()
+    default_id = round_trip.knowledge_base_id("default")
 
     by_default = output(await round_trip.search("연차휴가"))
-    by_name = output(await round_trip.search("연차휴가", knowledge_base="default"))
+    by_id = output(await round_trip.search("연차휴가", knowledge_base=str(default_id)))
 
-    assert by_default.knowledge_base == by_name.knowledge_base == "default"
+    assert by_default.knowledge_base == by_id.knowledge_base == "default"
+    assert by_default.knowledge_base_id == by_id.knowledge_base_id == default_id
     assert [item.chunk_id for item in by_default.results] == [
-        item.chunk_id for item in by_name.results
+        item.chunk_id for item in by_id.results
     ]
+
+
+async def test_지식베이스에_이름을_적으면_invalid_argument이고_이름은_오류에_싣지_않는다(
+    round_trip: RoundTrip,
+) -> None:
+    body = error_body(await round_trip.search("연차휴가", knowledge_base="default"))
+
+    assert (body["code"], body["status"]) == ("invalid_argument", 422)
+    assert "default" not in json.dumps(body)
+
+
+async def test_없는_지식베이스의_UUID는_knowledge_base_not_found다(
+    round_trip: RoundTrip,
+) -> None:
+    body = error_body(await round_trip.search("연차휴가", knowledge_base=str(uuid4())))
+
+    assert (body["code"], body["status"]) == ("knowledge_base_not_found", 404)
 
 
 async def test_수집_요청_ID가_작업자_로그의_요청_ID로_이어진다(

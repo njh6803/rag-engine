@@ -26,7 +26,8 @@ async def _keys(round_trip: RoundTrip, query: str, knowledge_base: str | None = 
     if knowledge_base is None:
         found = output(await round_trip.search(query))
     else:
-        found = output(await round_trip.search(query, knowledge_base=knowledge_base))
+        base_id = str(round_trip.knowledge_base_id(knowledge_base))
+        found = output(await round_trip.search(query, knowledge_base=base_id))
     return list(dict.fromkeys(item.key for item in found.results if query in item.text))
 
 
@@ -36,7 +37,8 @@ async def _top_text(round_trip: RoundTrip, query: str) -> str:
 
 def _detail(round_trip: RoundTrip, name: str = "default") -> KnowledgeBaseDetailResponse:
     response = httpx.get(
-        round_trip.server.base_url + f"/api/v1/admin/knowledge-bases/{name}",
+        round_trip.server.base_url
+        + f"/api/v1/admin/knowledge-bases/{round_trip.knowledge_base_id(name)}",
         headers=round_trip.auth(),
     )
     assert response.status_code == 200
@@ -96,7 +98,7 @@ async def test_재색인_중_그룹을_바꿔_빠진_문서는_전환을_막지_
     assert (await round_trip.reindex()).status_code == 202
     assert _detail(round_trip).building is not None
 
-    moved = await round_trip.ingest_bytes(data, fields={"group": "팀B"})
+    moved = await round_trip.ingest_bytes(data, fields={"group": str(round_trip.group_id("팀B"))})
 
     assert moved.status_code == 202
     # 문서가 빠져 pending이 사라진 순간 같은 작업 단위에서 판이 전환됐다. 작업을 돌리기 전이다.

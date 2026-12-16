@@ -8,6 +8,7 @@
 """
 
 import time
+from uuid import UUID, uuid4
 
 import httpx
 from tests.harness import LogCapture, RunningServer
@@ -17,7 +18,7 @@ DOCUMENTS = "/api/v1/admin/documents"
 문단들 = tuple(f"{번호}번째 문단이다. " + "가나다라마바사 " * 200 for 번호 in range(1, 13))
 
 
-def _get(server: RunningServer, path: str, **params: str | int) -> httpx.Response:
+def _get(server: RunningServer, path: str, **params: str | int | UUID) -> httpx.Response:
     return httpx.get(
         server.base_url + path,
         headers={"Authorization": f"Bearer {server.admin_token}"},
@@ -104,7 +105,11 @@ async def test_knowledge_base를_비우면_그룹이_든_지식베이스_가운�
     server = round_trip.server
 
     unnamed = _get(server, f"{DOCUMENTS}/{document_id}/chunks").json()
-    default = _get(server, f"{DOCUMENTS}/{document_id}/chunks", knowledge_base="default").json()
+    default = _get(
+        server,
+        f"{DOCUMENTS}/{document_id}/chunks",
+        knowledge_base=round_trip.knowledge_base_id("default"),
+    ).json()
 
     assert unnamed["knowledge_base"] == "a-kb"
     assert default["knowledge_base"] == "default"
@@ -118,11 +123,30 @@ async def test_그_문서의_그룹이_들지_않은_지식베이스나_없는_�
     document_id = await _indexed_document(round_trip)
     server = round_trip.server
 
-    other = _get(server, f"{DOCUMENTS}/{document_id}/chunks", knowledge_base="b")
-    missing = _get(server, f"{DOCUMENTS}/{document_id}/chunks", knowledge_base="없는 것")
+    other = _get(
+        server,
+        f"{DOCUMENTS}/{document_id}/chunks",
+        knowledge_base=round_trip.knowledge_base_id("b"),
+    )
+    missing = _get(server, f"{DOCUMENTS}/{document_id}/chunks", knowledge_base=uuid4())
 
     assert (other.status_code, other.json()["code"]) == (404, "knowledge_base_not_found")
     assert (missing.status_code, missing.json()["code"]) == (404, "knowledge_base_not_found")
+
+
+async def test_knowledge_base에_이름을_적으면_422_validation_error다(
+    round_trip: RoundTrip,
+) -> None:
+    document_id = await _indexed_document(round_trip)
+
+    response = _get(
+        round_trip.server, f"{DOCUMENTS}/{document_id}/chunks", knowledge_base="default"
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert [issue["loc"] for issue in body["errors"]] == [["query", "knowledge_base"]]
 
 
 async def test_임시_삭제한_문서의_조각_목록은_비어_있다(round_trip: RoundTrip) -> None:

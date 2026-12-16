@@ -7,11 +7,12 @@
 import os
 import unicodedata
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
 from tests.harness import RunningServer
-from tests.support.pull_source_http import SOURCES, errors, request
+from tests.support.pull_source_http import SOURCES, default_group_id, errors, request
 from tests.support.server_path_faults import hide_entry_info, refuse_listing
 
 JOBS = "/api/v1/admin/jobs"
@@ -21,6 +22,7 @@ PULL_FIELDS = {
     "kind",
     "connector",
     "config",
+    "group_id",
     "group",
     "schedule",
     "next_run_at",
@@ -69,6 +71,7 @@ def test_가져오는_원천을_만들면_201과_가져오는_원천의_칸이_�
     assert (body["name"], body["kind"]) == ("wiki", "pull")
     assert (body["connector"], body["config"]) == ("server_path", {"folder": FOLDER})
     assert (body["group"], body["schedule"], body["next_run_at"]) == ("default", None, None)
+    assert body["group_id"] == default_group_id(server)
     assert (body["paused"], body["exclude_patterns"]) == (False, [])
     assert body["documents"] == {"total": 0, "failed": 0, "skipped": 0}
     assert (body["deleted_at"], body["last_sync"], body["change"]) == (None, None, None)
@@ -105,15 +108,40 @@ def test_끝의_슬래시는_떼고_여러_단계의_폴더를_받는다(server:
     assert response.json()["config"] == {"folder": f"{FOLDER}/인사"}
 
 
-def test_그룹을_적지_않으면_기본_그룹이고_없는_그룹이면_404다(
+def test_그룹을_적지_않으면_기본_그룹이고_없는_그룹의_UUID면_404다(
     server: RunningServer, parent: Path
 ) -> None:
     (parent / FOLDER).mkdir()
 
-    response = _create(server, group="없는그룹")
+    response = _create(server, group=str(uuid4()))
 
     assert response.status_code == 404
     assert response.json()["code"] == "group_not_found"
+    assert request(server, "GET", f"{SOURCES}/wiki").status_code == 404
+
+
+def test_그룹을_적은_UUID로_만들면_그_그룹이_응답에_실린다(
+    server: RunningServer, parent: Path
+) -> None:
+    (parent / FOLDER).mkdir()
+    group_id = default_group_id(server)
+
+    response = _create(server, group=group_id)
+
+    assert response.status_code == 201
+    assert (response.json()["group_id"], response.json()["group"]) == (group_id, "default")
+
+
+def test_그룹을_이름으로_적으면_422_validation_error이고_원천을_만들지_않는다(
+    server: RunningServer, parent: Path
+) -> None:
+    (parent / FOLDER).mkdir()
+
+    response = _create(server, group="default")
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert errors(response) == [("group", "uuid_parsing")]
     assert request(server, "GET", f"{SOURCES}/wiki").status_code == 404
 
 

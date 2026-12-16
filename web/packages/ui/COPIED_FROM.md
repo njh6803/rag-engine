@@ -20,6 +20,8 @@
 2. 정답 사진 폴더 `visual/snapshots/`를 복사하지 않았다(아래 "정답 사진").
 3. `src/markdown/cases/cite.ts`의 주석이 가리키는 agent-os의 일지 이름(`2026-11-11-1057`)을 코드 스팬으로 감쌌다. 이 저장소에는 그 일지가 없어, 어디에도 없는 일지를 가리킨 인용을 알리는 검사(`tools/sibling_overlap.py`)가 걸리기 때문이다.
 
+4. 아이콘 둘을 더했다(group-kb 02, 2026-12-17). `src/components/atoms/Icon.tsx`의 이름에 `chevron-down`(여러 개 고르기 칸을 여는 화살표)과 `circle-off`(삭제된 지식베이스 표지)를 더하고 `Icon.md`와 `Icon.stories.tsx`의 이름 개수를 스물넷에서 스물여섯으로 고쳤다. 모양과 선은 그려 둔 보드(`.scratch/group-kb/design/cmp-multi`, `tok-list`)를 따른다.
+
 복사하지 않고 이 저장소 쪽에서 맞춘 곳도 있다.
 
 - 아이콘(`src/components/atoms/Icon.tsx`)이 쓰는 경로 참조(`/// <reference path>`)를 린트가 막는다. 파일을 고치지 않고 `web/eslint.config.mjs`에 이 파일 한 곳만 그 규칙을 푸는 예외를 뒀다. 원본도 같은 예외를 두었다.

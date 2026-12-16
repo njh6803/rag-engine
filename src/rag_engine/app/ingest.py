@@ -42,7 +42,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.app.blob_deferral import backup_is_running
-from rag_engine.app.default_records import DEFAULT_NAME
+from rag_engine.app.default_records import require_group
 from rag_engine.app.document_outcome import index_failure_code
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.restore_chunks import restore_chunks
@@ -78,12 +78,12 @@ _MAX_ATTEMPTS: Final = 2
 @dataclass(frozen=True, slots=True)
 class IngestRequest:
     """수집 요청의 입력. `key`, `group`, `source`를 주지 않으면 파일 이름, 기본 그룹, 기본 원천
-    `default`다."""
+    `default`다. `group`은 그룹의 UUID다."""
 
     filename: str | None
     data: bytes
     key: str | None
-    group: str | None
+    group: UUID | None
     metadata: Mapping[str, JsonValue]
     updated_at: datetime | None
     source: str | None = None
@@ -146,10 +146,10 @@ def ensure_within_upload_limit(size_bytes: int, max_upload_bytes: int) -> None:
         raise RequestError(ErrorCode.UPLOAD_TOO_LARGE, "업로드가 크기 상한을 넘었다")
 
 
-async def group_exists(unit_of_work: UnitOfWork, name: str) -> bool:
-    """이름의 그룹이 있는가. 파일을 여럿 넣는 쪽이 아무 파일도 넣기 전에 먼저 묻는다."""
+async def group_exists(unit_of_work: UnitOfWork, group_id: UUID) -> bool:
+    """그 UUID의 그룹이 있는가. 파일을 여럿 넣는 쪽이 아무 파일도 넣기 전에 먼저 묻는다."""
     async with unit_of_work.begin() as transaction:
-        return await transaction.catalog.get_group(name) is not None
+        return await transaction.catalog.get_group_by_id(group_id) is not None
 
 
 async def ingest_document(
@@ -256,9 +256,7 @@ async def _locate(unit_of_work: UnitOfWork, request: IngestRequest, key: str, mi
     거부한다."""
     async with unit_of_work.begin() as transaction:
         source = await require_push_source(transaction, request.source)
-        group = await transaction.catalog.get_group(request.group or DEFAULT_NAME)
-        if group is None:
-            raise RequestError(ErrorCode.GROUP_NOT_FOUND, "그 이름의 그룹이 없다")
+        group = await require_group(transaction.catalog, request.group)
         existing = await transaction.documents.get_by_key(source.id, key)
     document_id = new_id() if existing is None else existing.id
     return _Upload(

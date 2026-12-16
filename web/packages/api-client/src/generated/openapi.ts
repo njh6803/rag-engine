@@ -901,7 +901,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/admin/knowledge-bases/{name}": {
+  "/api/v1/admin/knowledge-bases/{knowledge_base_id}": {
     parameters: {
       query?: never;
       header?: never;
@@ -918,7 +918,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/admin/knowledge-bases/{name}/reindex": {
+  "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex": {
     parameters: {
       query?: never;
       header?: never;
@@ -1501,7 +1501,7 @@ export interface components {
       };
       /**
        * Group
-       * @description 문서가 드는 그룹 이름. 적지 않으면 기본 그룹
+       * @description 문서가 드는 그룹의 UUID. 적지 않으면 기본 그룹
        */
       group?: string | null;
       /**
@@ -1696,6 +1696,12 @@ export interface components {
       title: string;
       /** Source */
       source: string;
+      /**
+       * Group Id
+       * Format: uuid
+       * @description 문서가 속한 그룹의 UUID
+       */
+      group_id: string;
       /** Group */
       group: string;
       /** Mime */
@@ -1856,9 +1862,15 @@ export interface components {
     };
     /**
      * GroupResponse
-     * @description 그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다.
+     * @description 그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다.
      */
     GroupResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 그룹의 UUID. 수집 API의 `group`, 문서 목록의 `group`, 원천 만들기의 `group`에 적는다
+       */
+      id: string;
       /**
        * Name
        * @description 그룹 이름
@@ -1880,6 +1892,12 @@ export interface components {
      * @description 문서가 지식베이스 하나의 살아 있는 판 하나에 반영된 모양.
      */
     IndexStatusResponse: {
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       * @description 지식베이스의 UUID
+       */
+      knowledge_base_id: string;
       /**
        * Knowledge Base
        * @description 지식베이스 이름
@@ -1955,7 +1973,7 @@ export interface components {
       source?: components["schemas"]["SourceName"] | null;
       /**
        * Group
-       * @description 그룹 이름. 없으면 기본 그룹이다
+       * @description 그룹의 UUID. 없으면 기본 그룹이다
        */
       group?: string | null;
       /**
@@ -2004,7 +2022,7 @@ export interface components {
       role: components["schemas"]["TokenRole"];
       /**
        * Knowledge Bases
-       * @description `reader`가 볼 지식베이스 이름. 비면 전부. `admin`에는 줄 수 없다
+       * @description `reader`가 볼 지식베이스의 UUID. 비면 전부. `admin`에는 줄 수 없다
        */
       knowledge_bases?: string[];
       /**
@@ -2023,8 +2041,11 @@ export interface components {
       /** Name */
       name: string;
       role: components["schemas"]["TokenRole"];
-      /** Knowledge Bases */
-      knowledge_bases: string[];
+      /**
+       * Knowledge Bases
+       * @description 토큰이 닿는 지식베이스. 비면 전부에 닿는다
+       */
+      knowledge_bases: components["schemas"]["ScopedKnowledgeBaseResponse"][];
       /** Expires At */
       expires_at: string | null;
       /**
@@ -2115,10 +2136,21 @@ export interface components {
     JsonValue: unknown;
     /** KnowledgeBaseDetailResponse */
     KnowledgeBaseDetailResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 지식베이스의 UUID. 지식베이스를 가리키는 모든 요청이 이 값을 쓴다
+       */
+      id: string;
       /** Name */
       name: string;
       /** Description */
       description: string;
+      /**
+       * Is Default
+       * @description 기본 지식베이스인지. 지식베이스를 적지 않은 호출이 쓴다
+       */
+      is_default: boolean;
       /**
        * Document Count
        * @description 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
@@ -2157,10 +2189,21 @@ export interface components {
     };
     /** KnowledgeBaseResponse */
     KnowledgeBaseResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 지식베이스의 UUID. 지식베이스를 가리키는 모든 요청이 이 값을 쓴다
+       */
+      id: string;
       /** Name */
       name: string;
       /** Description */
       description: string;
+      /**
+       * Is Default
+       * @description 기본 지식베이스인지. 지식베이스를 적지 않은 호출이 쓴다
+       */
+      is_default: boolean;
       /**
        * Document Count
        * @description 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
@@ -2381,6 +2424,23 @@ export interface components {
       contracts: components["schemas"]["ContractVersionResponse"][];
     };
     /**
+     * ScopedKnowledgeBaseResponse
+     * @description 토큰 범위의 지식베이스 하나.
+     */
+    ScopedKnowledgeBaseResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 지식베이스의 UUID
+       */
+      id: string;
+      /**
+       * Name
+       * @description 지식베이스의 이름. 그 지식베이스를 지웠으면 null이다(범위의 UUID는 남는다)
+       */
+      name: string | null;
+    };
+    /**
      * SearchLatencyResponse
      * @description 최근 `window_hours`시간의 검색 건수와 전체 시간(ms)의 가운데값과 느린 쪽의 값. 한 건도 없으면
      *     `count`가 0이고 둘은 null이다.
@@ -2509,7 +2569,8 @@ export interface components {
       query: string;
       /**
        * Knowledge Base
-       * @description 찾을 지식베이스의 이름
+       * Format: uuid
+       * @description 찾을 지식베이스의 UUID
        */
       knowledge_base: string;
       /**
@@ -2535,6 +2596,12 @@ export interface components {
     };
     /** SearchTestResponse */
     SearchTestResponse: {
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       * @description 검색에 쓴 지식베이스의 UUID
+       */
+      knowledge_base_id: string;
       /**
        * Knowledge Base
        * @description 검색에 쓴 지식베이스의 이름
@@ -2709,6 +2776,11 @@ export interface components {
       config: {
         [key: string]: components["schemas"]["JsonValue"];
       } | null;
+      /**
+       * Group Id
+       * @description 가져오는 원천의 문서가 드는 그룹의 UUID
+       */
+      group_id: string | null;
       /**
        * Group
        * @description 가져오는 원천의 문서가 드는 그룹 이름
@@ -2913,8 +2985,11 @@ export interface components {
       /** Name */
       name: string;
       role: components["schemas"]["TokenRole"];
-      /** Knowledge Bases */
-      knowledge_bases: string[];
+      /**
+       * Knowledge Bases
+       * @description 토큰이 닿는 지식베이스. 비면 전부에 닿는다
+       */
+      knowledge_bases: components["schemas"]["ScopedKnowledgeBaseResponse"][];
       /** Expires At */
       expires_at: string | null;
       /**
@@ -3664,7 +3739,7 @@ export interface operations {
       query?: {
         /** @description 이 상태의 문서만 */
         status?: components["schemas"]["DocumentState"] | null;
-        /** @description 이 그룹 이름의 문서만 */
+        /** @description 이 그룹 UUID의 문서만 */
         group?: string | null;
         /** @description 이 원천 이름의 문서만 */
         source?: string | null;
@@ -4344,7 +4419,7 @@ export interface operations {
           "application/json": components["schemas"]["SearchTestResponse"];
         };
       };
-      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -4533,7 +4608,7 @@ export interface operations {
   list_document_chunks: {
     parameters: {
       query?: {
-        /** @description 이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다 */
+        /** @description 이 지식베이스(UUID)의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다 */
         knowledge_base?: string | null;
         /** @description 한 번에 낼 개수(기본 50) */
         limit?: number;
@@ -4557,7 +4632,7 @@ export interface operations {
           "application/json": components["schemas"]["ChunkListResponse"];
         };
       };
-      /** @description 그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`) */
+      /** @description 그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스의 UUID이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -4729,7 +4804,7 @@ export interface operations {
           "application/json": components["schemas"]["SourceResponse"];
         };
       };
-      /** @description 그 이름의 그룹이 없다(`group_not_found`) */
+      /** @description 그 UUID의 그룹이 없다(`group_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -5310,7 +5385,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        name: string;
+        knowledge_base_id: string;
       };
       cookie?: never;
     };
@@ -5325,7 +5400,7 @@ export interface operations {
           "application/json": components["schemas"]["KnowledgeBaseDetailResponse"];
         };
       };
-      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -5350,7 +5425,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        name: string;
+        knowledge_base_id: string;
       };
       cookie?: never;
     };
@@ -5365,7 +5440,7 @@ export interface operations {
           "application/json": components["schemas"]["ReindexResponse"];
         };
       };
-      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;

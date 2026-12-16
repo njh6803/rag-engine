@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import LiteralString
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import psycopg
@@ -97,23 +97,31 @@ def test_원본은_문서_UUID_아래_원본_UUID_경로에_그대로_저장된�
     assert blob_path == f"blobs/{body['document_id']}/{blob.name}"
 
 
+def _default_group_id(server: RunningServer) -> UUID:
+    ((identifier,),) = _query(server.settings, "SELECT id FROM groups WHERE name = 'default'")
+    assert isinstance(identifier, UUID)
+    return identifier
+
+
 def test_폼_칸의_키와_그룹과_메타데이터와_갱신일이_문서에_실린다(server: RunningServer) -> None:
+    default_group = _default_group_id(server)
     body = _post(
         server,
         filename="upload.pdf",
         data={
             "key": "규정/인사.pdf",
-            "group": "default",
+            "group": str(default_group),
             "metadata": json.dumps({"title": "인사 규정", "부서": "기획팀"}, ensure_ascii=False),
             "updated_at": "2026-01-02T03:04:05+09:00",
         },
     ).json()
 
-    ((key, title, metadata, updated_at),) = _query(
+    ((key, title, metadata, updated_at, group_id),) = _query(
         server.settings,
-        "SELECT key, title, metadata, updated_at FROM documents WHERE id = %s",
+        "SELECT key, title, metadata, updated_at, group_id FROM documents WHERE id = %s",
         UUID(body["document_id"]),
     )
+    assert group_id == default_group
     assert key == "규정/인사.pdf"
     assert title == "인사 규정"
     assert metadata == {"title": "인사 규정", "부서": "기획팀"}
@@ -263,11 +271,25 @@ def test_지원하지_않는_형식은_415이고_작업도_원본도_만들지_�
     assert _query(server.settings, "SELECT count(*) FROM documents") == [(0,)]
 
 
-def test_없는_그룹_이름은_404이고_작업도_원본도_만들지_않는다(server: RunningServer) -> None:
-    response = _post(server, data={"group": "없는 그룹"})
+def test_없는_그룹의_UUID는_404이고_작업도_원본도_만들지_않는다(server: RunningServer) -> None:
+    response = _post(server, data={"group": str(uuid4())})
 
     assert response.status_code == 404
     assert response.json()["code"] == "group_not_found"
+    assert _blobs(server.settings) == []
+    assert _query(server.settings, "SELECT count(*) FROM jobs") == [(0,)]
+    assert _query(server.settings, "SELECT count(*) FROM documents") == [(0,)]
+
+
+def test_그룹을_이름으로_적으면_422_validation_error이고_작업도_원본도_만들지_않는다(
+    server: RunningServer,
+) -> None:
+    response = _post(server, data={"group": "default"})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert [issue["loc"][-1] for issue in body["errors"]] == ["group"]
     assert _blobs(server.settings) == []
     assert _query(server.settings, "SELECT count(*) FROM jobs") == [(0,)]
     assert _query(server.settings, "SELECT count(*) FROM documents") == [(0,)]

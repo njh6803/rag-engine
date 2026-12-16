@@ -34,13 +34,14 @@ function Content() {
   const [edited, setEdited] = useState(false);
 
   const known = knowledgeBases.data ?? [];
-  // 아직 고르지 않았으면 이름이 "default" 인 지식베이스, 없으면 목록의 첫 지식베이스다.
+  // 아직 고르지 않았으면 기본 지식베이스(`is_default`), 없으면 목록의 첫 지식베이스다. 이름이 "default" 인지로 가르지 않는다.
+  // 이름은 바뀔 수 있고 지식베이스는 UUID 로 가리킨다.
   const chosen =
     draft.knowledgeBase !== ""
       ? draft.knowledgeBase
-      : (known.find((item) => item.name === "default")?.name ?? known[0]?.name ?? "");
+      : (known.find((item) => item.is_default)?.id ?? known[0]?.id ?? "");
   const effective: SearchDraft = { ...draft, knowledgeBase: chosen };
-  const selected = known.find((item) => item.name === chosen);
+  const selected = known.find((item) => item.id === chosen);
   const noCurrentVersion = selected !== undefined && selected.current_index_version === null;
 
   const submit = (): void => {
@@ -93,7 +94,7 @@ function Content() {
           setIssues({});
           setEdited(true);
         }}
-        knowledgeBases={known.map((item) => item.name)}
+        knowledgeBases={known}
         noCurrentVersion={noCurrentVersion}
         issues={shownIssues}
         pending={search.pending}

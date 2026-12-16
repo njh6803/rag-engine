@@ -8,6 +8,7 @@ import json
 import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 from tests.harness import LogCapture, RunningServer
@@ -72,21 +73,36 @@ async def test_메타데이터와_갱신일이_결과에_실리고_바꾼_값이
     assert after.document_id == before.document_id
 
 
-async def test_그룹_필터는_그_그룹의_문서만_내고_없는_그룹_이름은_빈_결과다(
+async def test_그룹_필터는_그_그룹의_문서만_내고_없는_그룹_UUID는_빈_결과다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.add_group("인사", "default")
-    await _index_both(round_trip, 휴가={"group": "인사"})
+    hr = str(round_trip.group_id("인사"))
+    await _index_both(round_trip, 휴가={"group": hr})
+    default = str(round_trip.group_id("default"))
+    missing = str(uuid4())
 
     async def keys(*groups: str) -> list[str]:
         found = output(await round_trip.search("규정", filter={"groups": list(groups)}))
         return sorted(_keys(found))
 
-    assert await keys("인사") == ["휴가.docx"]
-    assert await keys("default") == ["출장.docx"]
-    assert await keys("인사", "default") == ["출장.docx", "휴가.docx"]
-    assert await keys("없는그룹") == []
-    assert await keys("없는그룹", "인사") == ["휴가.docx"]
+    assert await keys(hr) == ["휴가.docx"]
+    assert await keys(default) == ["출장.docx"]
+    assert await keys(hr, default) == ["출장.docx", "휴가.docx"]
+    assert await keys(missing) == []
+    assert await keys(missing, hr) == ["휴가.docx"]
+
+
+async def test_그룹_필터에_이름을_적으면_invalid_argument이고_안_적으면_모든_그룹이다(
+    round_trip: RoundTrip,
+) -> None:
+    await _index_both(round_trip)
+
+    named = error_body(await round_trip.search("규정", filter={"groups": ["default"]}))
+    unfiltered = output(await round_trip.search("규정"))
+
+    assert (named["code"], named["status"]) == ("invalid_argument", 422)
+    assert sorted(_keys(unfiltered)) == ["출장.docx", "휴가.docx"]
 
 
 async def test_갱신일_기간은_이후를_포함하고_이전을_포함하지_않는다(round_trip: RoundTrip) -> None:
@@ -256,7 +272,9 @@ async def test_search_로그_이벤트는_단계별_지연만_싣는다(
 ) -> None:
     await _index_both(round_trip)
 
-    await round_trip.search("연차휴가", top_k=1, knowledge_base="default")
+    await round_trip.search(
+        "연차휴가", top_k=1, knowledge_base=str(round_trip.knowledge_base_id("default"))
+    )
 
     (searched,) = log_capture.events("search", count=1)
     standard = {"time", "level", "logger", "event", "request_id"}

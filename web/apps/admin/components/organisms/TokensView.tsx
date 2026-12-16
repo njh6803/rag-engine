@@ -3,6 +3,7 @@
 // 이 부품은 읽는 중 표시만 그린다. 회수한 토큰은 쓰는 쪽이 미리 빼서 넘긴다.
 import { Progress } from "@rag-engine/ui";
 import type { Token } from "../../api/tokens";
+import { pointsOnlyAtDeleted } from "../../format/tokens";
 import { TokenTable } from "./TokenTable";
 
 interface TokensViewProps {
@@ -27,6 +28,11 @@ export function TokensView({ tokens, reading, now, openMenuOf, onRevoke }: Token
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <TokenTable tokens={tokens} now={now} openMenuOf={openMenuOf} onRevoke={onRevoke} />
+      {tokens.some(pointsOnlyAtDeleted) ? (
+        <p className="text-small text-text-muted">
+          삭제된 지식베이스만 가리키는 토큰은 아무것도 찾지 못합니다. 회수하고 새로 발급하세요.
+        </p>
+      ) : null}
       <p className="text-small text-text-muted">
         reader는 MCP의 검색 도구만, admin은 관리 API와 수집 API와 MCP를 모두 부릅니다. 회수한 토큰은
         목록에서 빠집니다.

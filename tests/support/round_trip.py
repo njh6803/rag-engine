@@ -11,6 +11,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Final
+from uuid import UUID
 
 import httpx
 import httpx2
@@ -175,11 +176,31 @@ class RoundTrip:
             )
         self.point_knowledge_bases_at_stub()
 
+    def knowledge_base_id(self, name: str = "default") -> UUID:
+        """지식베이스의 UUID를 데이터베이스에서 읽는다. 서버의 입력은 UUID뿐이라 이름으로 쓴
+        시험이 이 값을 거친다."""
+        with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
+            row = connection.execute("SELECT id FROM knowledge_bases WHERE name = %s", [name])
+            found = row.fetchone()
+        assert found is not None, f"{name} 지식베이스가 없다"
+        identifier: UUID = found[0]
+        return identifier
+
+    def group_id(self, name: str = "default") -> UUID:
+        """그룹의 UUID를 데이터베이스에서 읽는다."""
+        with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
+            row = connection.execute("SELECT id FROM groups WHERE name = %s", [name])
+            found = row.fetchone()
+        assert found is not None, f"{name} 그룹이 없다"
+        identifier: UUID = found[0]
+        return identifier
+
     async def reindex(self, name: str = "default") -> httpx.Response:
-        """관리 API의 재색인 시작."""
+        """관리 API의 재색인 시작. 지식베이스는 이름으로 받아 UUID로 부른다."""
         async with httpx.AsyncClient() as http:
             return await http.post(
-                self.server.base_url + f"/api/v1/admin/knowledge-bases/{name}/reindex",
+                self.server.base_url
+                + f"/api/v1/admin/knowledge-bases/{self.knowledge_base_id(name)}/reindex",
                 headers=self.auth(),
             )
 
@@ -191,12 +212,13 @@ class RoundTrip:
             )
 
     async def issue_reader(self, *knowledge_bases: str) -> str:
-        """지식베이스 범위를 단 `reader` 토큰의 원문."""
+        """지식베이스 범위를 단 `reader` 토큰의 원문. 범위는 이름으로 받아 UUID로 보낸다."""
+        scope = [str(self.knowledge_base_id(name)) for name in knowledge_bases]
         async with httpx.AsyncClient() as http:
             response = await http.post(
                 self.server.base_url + TOKEN_PATH,
                 headers=self.auth(),
-                json={"name": "범위", "role": "reader", "knowledge_bases": list(knowledge_bases)},
+                json={"name": "범위", "role": "reader", "knowledge_bases": scope},
             )
         assert response.status_code == 201
         raw: str = response.json()["token"]

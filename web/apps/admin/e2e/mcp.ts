@@ -43,11 +43,15 @@ export function isRecord(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** 이 토큰으로 `search` 도구를 불러 결과의 문서 키와 식별자를 순서대로 낸다. */
+/**
+ * 이 토큰으로 `search` 도구를 불러 결과의 문서 키와 식별자를 순서대로 낸다. `knowledgeBase` 는 지식베이스의 UUID 다(이름이
+ * 아니다). 주지 않으면 서버가 토큰이 볼 수 있는 기본 지식베이스를 고른다.
+ */
 export async function searchHits(
   token: string,
   query: string,
   target: McpTarget = LOCAL_MCP,
+  knowledgeBase?: string,
 ): Promise<readonly SearchHit[]> {
   const baseHeaders: Record<string, string> = {
     authorization: `Bearer ${token}`,
@@ -82,7 +86,10 @@ export async function searchHits(
     jsonrpc: "2.0",
     id: 2,
     method: "tools/call",
-    params: { name: "search", arguments: { query } },
+    params: {
+      name: "search",
+      arguments: knowledgeBase === undefined ? { query } : { query, knowledge_base: knowledgeBase },
+    },
   });
   const message = messageOf(called, 2);
   const result = isRecord(message) ? message.result : undefined;

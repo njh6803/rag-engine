@@ -4,6 +4,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { documentRow } from "../../testing/documents";
+import { aKnowledgeBaseId } from "../../testing/ids";
 import { Pager } from "../molecules/Pager";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { AdminFrame } from "../templates/AdminFrame";
@@ -28,6 +29,7 @@ const DOCUMENTS = [
     updated_at: "2026-11-25T14:02:00",
     indexes: [
       {
+        knowledge_base_id: aKnowledgeBaseId("default"),
         knowledge_base: "default",
         index_version: "current",
         status: "indexed",

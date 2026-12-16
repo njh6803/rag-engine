@@ -41,10 +41,10 @@ export function useDashboardKnowledgeBases(): PolledRead<readonly KnowledgeBase[
 export interface ReindexAction {
   /** 요청이 가는 동안 참이다. */
   readonly pending: boolean;
-  /** 마지막 요청의 실패와 그 요청이 겨눈 지식베이스. 다음 요청을 보내면 걷힌다. */
-  readonly failure: { readonly name: string; readonly error: RequestFailure } | null;
-  /** 그 지식베이스의 재색인을 시작한다. 성공하면 `onStarted` 를 부른다. */
-  readonly start: (name: string) => void;
+  /** 마지막 요청의 실패와 그 요청이 겨눈 지식베이스(UUID). 다음 요청을 보내면 걷힌다. */
+  readonly failure: { readonly id: string; readonly error: RequestFailure } | null;
+  /** 그 지식베이스(UUID)의 재색인을 시작한다. 성공하면 `onStarted` 를 부른다. */
+  readonly start: (id: string) => void;
 }
 
 /**
@@ -65,16 +65,16 @@ export function useReindexAction(
       return;
     }
     const stillNeeded = attentionRows(knowledgeBases).some(
-      (row) => row.kind === "needed" && row.knowledgeBase.name === attempted,
+      (row) => row.kind === "needed" && row.knowledgeBase.id === attempted,
     );
     if (!stillNeeded) {
       clear();
     }
   }, [failure, attempted, knowledgeBases, clear]);
   const start = useCallback(
-    (name: string) => {
-      setAttempted(name);
-      void run(() => startReindex(name)).then((failed) => {
+    (id: string) => {
+      setAttempted(id);
+      void run(() => startReindex(id)).then((failed) => {
         if (failed === null) {
           onStarted();
         }
@@ -84,7 +84,7 @@ export function useReindexAction(
   );
   return {
     pending,
-    failure: failure === null || attempted === null ? null : { name: attempted, error: failure },
+    failure: failure === null || attempted === null ? null : { id: attempted, error: failure },
     start,
   };
 }

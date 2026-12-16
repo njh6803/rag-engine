@@ -10,7 +10,8 @@ import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn } from "../../testing/session";
 import { serveTokens } from "../../testing/tokenServer";
-import { aToken, anIssued, RAW_TOKEN } from "../../testing/tokens";
+import { aKnowledgeBaseId } from "../../testing/ids";
+import { aDeletedScope, aScope, aToken, anIssued, RAW_TOKEN } from "../../testing/tokens";
 import { TokensPage } from "./TokensPage";
 
 // 만료됨 판정과 지난 시각 검사가 시계를 쓰므로 날짜를 고정한다. 타이머는 진짜다.
@@ -34,7 +35,7 @@ const SCENE = [
   }),
   aToken({
     name: "support-bot",
-    knowledge_bases: ["default"],
+    knowledge_bases: [aScope("default")],
     expires_at: new Date(2026, 0, 1, 0, 0).toISOString(),
     created_at: new Date(2026, 10, 12, 9, 30).toISOString(),
   }),
@@ -102,6 +103,37 @@ describe("토큰 목록", () => {
     expect(push.getByText("admin")).toBeTruthy();
     expect(push.getByText("2027-05-31 00:00")).toBeTruthy();
     expect(within(rowOf("support-bot")).getByText("default")).toBeTruthy();
+  });
+
+  test("삭제된 지식베이스는 UUID 앞부분과 함께 삭제됨으로 보이고, 그것만 가리키면 안내가 선다", async () => {
+    signedIn();
+    serveTokens({
+      tokens: [
+        aToken({
+          name: "old-sales-bot",
+          knowledge_bases: [aDeletedScope("0193c4a3-5b24-7000-8000-000000000001")],
+        }),
+        aToken({
+          name: "dev-assistant",
+          knowledge_bases: [aScope("dev"), aDeletedScope("0193c4a3-5b24-7000-8000-000000000002")],
+        }),
+      ],
+    });
+
+    renderPage(<TokensPage />);
+    await screen.findByRole("table", { name: "토큰" });
+
+    const only = within(rowOf("old-sales-bot"));
+    expect(only.getByText("삭제된 지식베이스")).toBeTruthy();
+    expect(only.getByText("0193c4a3-5b24…")).toBeTruthy();
+    const mixed = within(rowOf("dev-assistant"));
+    expect(mixed.getByText("dev,")).toBeTruthy();
+    expect(mixed.getByText("삭제된 지식베이스 1개")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "삭제된 지식베이스만 가리키는 토큰은 아무것도 찾지 못합니다. 회수하고 새로 발급하세요.",
+      ),
+    ).toBeTruthy();
   });
 
   test("만료된 토큰은 목록에 남고 만료됨 표지가 붙는다", async () => {
@@ -231,7 +263,7 @@ describe("토큰 발급", () => {
     const reader = dialog.getByRole("radio", { name: /reader/ });
     expect(reader).toHaveProperty("checked", true);
     expect(dialog.getByRole("radio", { name: /admin/ })).toHaveProperty("checked", false);
-    expect(dialog.getByRole("combobox", { name: "지식베이스" })).toBeTruthy();
+    expect(dialog.getByRole("button", { name: /지식베이스 고르기/ })).toBeTruthy();
     expect(dialog.getByRole("textbox", { name: /만료 시각/ })).toBeTruthy();
   });
 
@@ -268,15 +300,16 @@ describe("토큰 발급", () => {
     });
   });
 
-  test("지식베이스를 고르고 만료 시각을 적으면 그대로 보낸다", async () => {
+  test("지식베이스를 여럿 고르고 만료 시각을 적으면 이름이 아니라 UUID 로 보낸다", async () => {
     signedIn();
-    const server = serveTokens({ tokens: SCENE, knowledgeBases: ["default", "wiki"] });
+    const server = serveTokens({ tokens: SCENE, knowledgeBases: ["default", "wiki", "legal"] });
     renderPage(<TokensPage />);
     const { user, dialog } = await openIssue();
 
     await user.type(dialog.getByRole("textbox", { name: "이름" }), "support-bot-2");
-    await dialog.findByRole("option", { name: "wiki" });
-    await user.selectOptions(dialog.getByRole("combobox", { name: "지식베이스" }), "wiki");
+    await user.click(dialog.getByRole("button", { name: /지식베이스 고르기/ }));
+    await user.click(await dialog.findByRole("checkbox", { name: "wiki" }));
+    await user.click(dialog.getByRole("checkbox", { name: "legal" }));
     await user.type(dialog.getByRole("textbox", { name: /만료 시각/ }), "2027-05-31 09:30");
     await user.click(dialog.getByRole("button", { name: "발급" }));
 
@@ -288,7 +321,7 @@ describe("토큰 발급", () => {
           body: {
             name: "support-bot-2",
             role: "reader",
-            knowledge_bases: ["wiki"],
+            knowledge_bases: [aKnowledgeBaseId("wiki"), aKnowledgeBaseId("legal")],
             expires_at: new Date(2027, 4, 31, 9, 30).toISOString(),
           },
         },
@@ -301,13 +334,13 @@ describe("토큰 발급", () => {
     const server = serveTokens({ tokens: SCENE, knowledgeBases: ["default"] });
     renderPage(<TokensPage />);
     const { user, dialog } = await openIssue();
-    await dialog.findByRole("option", { name: "default" });
-    await user.selectOptions(dialog.getByRole("combobox", { name: "지식베이스" }), "default");
+    await user.click(dialog.getByRole("button", { name: /지식베이스 고르기/ }));
+    await user.click(await dialog.findByRole("checkbox", { name: "default" }));
 
     await user.click(dialog.getByRole("radio", { name: /admin/ }));
 
-    const select = dialog.getByRole("combobox", { name: "지식베이스" });
-    expect(select).toHaveProperty("disabled", true);
+    const trigger = dialog.getByRole("button", { name: /지식베이스 고르기/ });
+    expect(trigger).toHaveProperty("disabled", true);
     await user.type(dialog.getByRole("textbox", { name: "이름" }), "ops-script");
     await user.click(dialog.getByRole("button", { name: "발급" }));
     await waitFor(() => {

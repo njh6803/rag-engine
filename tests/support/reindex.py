@@ -40,7 +40,7 @@ async def start(pipeline: Pipeline) -> ReindexStarted:
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
         compute_index_elements,
-        pipeline.knowledge_base.name,
+        pipeline.knowledge_base.id,
         request_id=new_id(),
         now=NOW,
     )
@@ -133,7 +133,7 @@ async def paused_reindex(pipeline: Pipeline) -> AsyncGenerator[None]:
             pausing,
             PostgresIndexMaintenance(pipeline.engine),
             compute_index_elements,
-            pipeline.knowledge_base.name,
+            pipeline.knowledge_base.id,
             request_id=new_id(),
             now=NOW,
         )

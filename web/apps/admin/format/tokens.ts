@@ -1,7 +1,7 @@
 // 토큰 화면의 값 규칙(admin 명세 "토큰", 티켓 12). 목록에서 보일 토큰 거르기, 만료됨 판정, 지식베이스 범위의 글, 발급 창의 만료
 // 시각 읽기다. 서버 요청은 모른다.
 
-import type { Token } from "../api/tokens";
+import type { ScopedKnowledgeBase, Token } from "../api/tokens";
 
 /** 목록에 보일 토큰. 회수한 토큰은 뺀다. 만료된 토큰은 남겨 두고 화면이 표지를 단다(운영자가 보고 회수하거나 새로 발급한다). */
 export function liveTokens(tokens: readonly Token[]): readonly Token[] {
@@ -13,9 +13,65 @@ export function isExpired(token: Token, now: Date): boolean {
   return token.expires_at !== null && new Date(token.expires_at).getTime() <= now.getTime();
 }
 
-/** 지식베이스 범위의 글. 비면 전부다. */
-export function scopeText(token: Token): string {
-  return token.knowledge_bases.length === 0 ? "전부" : token.knowledge_bases.join(", ");
+/** 범위를 가진 값. 목록의 토큰과 발급 응답이 모두 이 모양이다. */
+interface Scoped {
+  readonly knowledge_bases: readonly ScopedKnowledgeBase[];
+}
+
+/**
+ * 토큰 범위를 이름이 있는 것과 삭제된 것으로 가른다. 지운 지식베이스는 UUID 만 남고 이름이 `null` 이다. 삭제는 토큰 범위에서
+ * 지워지지 않고 UUID 로 남기 때문에, 화면이 "삭제된 지식베이스"로 알린다.
+ */
+export interface Scope {
+  /** 이름이 있는 지식베이스의 이름들. 서버가 준 차례다. */
+  readonly names: readonly string[];
+  /** 삭제된 지식베이스의 UUID 들. */
+  readonly deleted: readonly string[];
+}
+
+export function scopeOf(token: Scoped): Scope {
+  const names: string[] = [];
+  const deleted: string[] = [];
+  for (const knowledgeBase of token.knowledge_bases) {
+    if (knowledgeBase.name === null) {
+      deleted.push(knowledgeBase.id);
+    } else {
+      names.push(knowledgeBase.name);
+    }
+  }
+  return { names, deleted };
+}
+
+/** 삭제된 지식베이스를 가리키기만 하는 토큰인가. 이 토큰은 아무것도 찾지 못한다. */
+export function pointsOnlyAtDeleted(token: Scoped): boolean {
+  const { names, deleted } = scopeOf(token);
+  return names.length === 0 && deleted.length > 0;
+}
+
+/** UUID 의 앞 열세 글자와 말줄임표. 목록에서 삭제된 지식베이스 하나를 알아볼 만큼만 보인다. */
+export function shortId(id: string): string {
+  return id.length > 13 ? `${id.slice(0, 13)}…` : id;
+}
+
+/**
+ * 지식베이스 범위의 글. 비면 전부다. 삭제된 것이 하나뿐이고 이름 있는 것이 없으면 그 UUID 를 줄여 적고, 그 밖에는
+ * "삭제된 지식베이스 N개" 로 센다.
+ */
+export function scopeText(token: Scoped): string {
+  if (token.knowledge_bases.length === 0) {
+    return "전부";
+  }
+  const { names, deleted } = scopeOf(token);
+  const gone = deleted.length === 0 ? [] : [deletedText(names, deleted)];
+  return [...names, ...gone].join(", ");
+}
+
+function deletedText(names: readonly string[], deleted: readonly string[]): string {
+  const [only] = deleted;
+  if (names.length === 0 && deleted.length === 1 && only !== undefined) {
+    return `삭제된 지식베이스 ${shortId(only)}`;
+  }
+  return `삭제된 지식베이스 ${String(deleted.length)}개`;
 }
 
 /** 발급 창에 적은 만료 시각을 읽은 결과. */

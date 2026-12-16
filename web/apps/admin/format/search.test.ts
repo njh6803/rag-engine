@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from "vitest";
 import { RequestFailure } from "../api/failure";
+import { aKnowledgeBaseId } from "../testing/ids";
 import {
   EMPTY_DRAFT,
   bodyOf,
@@ -12,9 +13,18 @@ import {
   type SearchDraft,
 } from "./search";
 
+// 칸의 값은 이름이 아니라 지식베이스의 UUID 다.
+const KNOWLEDGE_BASE = aKnowledgeBaseId("default");
+
 function draft(changes: Partial<SearchDraft> = {}): SearchDraft {
   // 화면의 기본 결과 수(10)는 비운 채로 두어 시험이 적은 칸만 본다.
-  return { ...EMPTY_DRAFT, query: "월간 점검", knowledgeBase: "default", topK: "", ...changes };
+  return {
+    ...EMPTY_DRAFT,
+    query: "월간 점검",
+    knowledgeBase: KNOWLEDGE_BASE,
+    topK: "",
+    ...changes,
+  };
 }
 
 function rejected(field: string, type = "value_error"): RequestFailure {
@@ -30,40 +40,42 @@ function rejected(field: string, type = "value_error"): RequestFailure {
 
 describe("입력 칸을 요청 본문으로 바꾼다", () => {
   test("질문과 지식베이스만 있으면 그 둘만 보낸다", () => {
-    expect(bodyOf(draft())).toEqual({ body: { query: "월간 점검", knowledge_base: "default" } });
+    expect(bodyOf(draft())).toEqual({
+      body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE },
+    });
   });
 
   test("화면이 처음 채워 둔 결과 수는 그대로 보낸다", () => {
     expect(EMPTY_DRAFT.topK).toBe("10");
-    expect(bodyOf({ ...EMPTY_DRAFT, query: "월간 점검", knowledgeBase: "default" })).toEqual({
-      body: { query: "월간 점검", knowledge_base: "default", top_k: 10 },
+    expect(bodyOf({ ...EMPTY_DRAFT, query: "월간 점검", knowledgeBase: KNOWLEDGE_BASE })).toEqual({
+      body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE, top_k: 10 },
     });
   });
 
   test("질문은 적은 그대로 보내고 앞뒤 공백을 자르지 않는다", () => {
     expect(bodyOf(draft({ query: "  월간 점검 " }))).toEqual({
-      body: { query: "  월간 점검 ", knowledge_base: "default" },
+      body: { query: "  월간 점검 ", knowledge_base: KNOWLEDGE_BASE },
     });
   });
 
   test("결과 수와 최소 점수는 숫자로 바꿔 보낸다", () => {
     expect(bodyOf(draft({ topK: "5", minScore: "0.5" }))).toEqual({
-      body: { query: "월간 점검", knowledge_base: "default", top_k: 5, min_score: 0.5 },
+      body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE, top_k: 5, min_score: 0.5 },
     });
   });
 
   test("최소 점수 0은 거르지 않겠다는 값이라 보낸다", () => {
     expect(bodyOf(draft({ minScore: "0" }))).toEqual({
-      body: { query: "월간 점검", knowledge_base: "default", min_score: 0 },
+      body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE, min_score: 0 },
     });
   });
 
   test("서버가 판정할 범위 밖의 값은 막지 않고 그대로 보낸다", () => {
     expect(bodyOf(draft({ topK: "0", minScore: "1.5" }))).toEqual({
-      body: { query: "월간 점검", knowledge_base: "default", top_k: 0, min_score: 1.5 },
+      body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE, top_k: 0, min_score: 1.5 },
     });
     expect(bodyOf(draft({ topK: "-1" }))).toEqual({
-      body: { query: "월간 점검", knowledge_base: "default", top_k: -1 },
+      body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE, top_k: -1 },
     });
   });
 
@@ -73,7 +85,7 @@ describe("입력 칸을 요청 본문으로 바꾼다", () => {
     expect(result).toEqual({
       body: {
         query: "월간 점검",
-        knowledge_base: "default",
+        knowledge_base: KNOWLEDGE_BASE,
         updated_after: new Date(2026, 10, 1).toISOString(),
         updated_before: new Date(2026, 10, 30).toISOString(),
       },

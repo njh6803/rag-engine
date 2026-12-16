@@ -113,7 +113,10 @@ export async function resumeSource(name: string): Promise<void> {
 
 export type ConnectionCheck = components["schemas"]["ConnectionCheckResponse"];
 
-/** 가져오는 원천(서버 폴더)을 만드는 값. 그룹은 고른 이름이고 일정은 다섯 칸 표현식이다. 일정을 `null` 로 두면 일정이 없다. */
+/**
+ * 가져오는 원천(서버 폴더)을 만드는 값. 그룹은 고른 그룹의 UUID(`null` 이면 기본 그룹)이고 일정은 다섯 칸 표현식이다. 일정을
+ * `null` 로 두면 일정이 없다.
+ */
 export interface NewFolderSource {
   readonly name: string;
   readonly folder: string;

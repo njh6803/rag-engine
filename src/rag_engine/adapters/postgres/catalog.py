@@ -343,11 +343,32 @@ class PostgresCatalog:
         )
 
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None:
-        result = await self._connection.execute(
-            sa.select(tables.knowledge_bases).where(tables.knowledge_bases.c.name == name)
-        )
+        return await self._knowledge_base_where(tables.knowledge_bases.c.name == name)
+
+    async def get_knowledge_base_by_id(self, knowledge_base_id: UUID) -> KnowledgeBase | None:
+        return await self._knowledge_base_where(tables.knowledge_bases.c.id == knowledge_base_id)
+
+    async def _knowledge_base_where(
+        self, condition: sa.ColumnElement[bool]
+    ) -> KnowledgeBase | None:
+        result = await self._connection.execute(sa.select(tables.knowledge_bases).where(condition))
         row = result.mappings().one_or_none()
         return None if row is None else _knowledge_base(row)
+
+    async def list_groups_of_knowledge_base(self, knowledge_base_id: UUID) -> list[Group]:
+        result = await self._connection.execute(
+            sa.select(tables.groups)
+            .join(
+                tables.knowledge_base_groups,
+                tables.knowledge_base_groups.c.group_id == tables.groups.c.id,
+            )
+            .where(tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id)
+            .order_by(tables.groups.c.name)
+        )
+        return [
+            Group(id=row["id"], name=row["name"], description=row["description"])
+            for row in result.mappings()
+        ]
 
     async def list_knowledge_bases(self) -> list[KnowledgeBase]:
         result = await self._connection.execute(

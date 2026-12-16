@@ -4,7 +4,12 @@
 
 import { useCallback, useState } from "react";
 import { RequestFailure } from "../../../api/failure";
-import { readKnowledgeBaseNames, readTokens, type Token } from "../../../api/tokens";
+import {
+  type KnowledgeBaseOption,
+  readKnowledgeBaseOptions,
+  readTokens,
+  type Token,
+} from "../../../api/tokens";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
 
 /** 토큰 목록. 회수한 토큰도 읽고 어느 것을 보일지는 화면이 거른다. */
@@ -12,9 +17,9 @@ export function useTokens(): PolledRead<readonly Token[]> {
   return usePolledRead(["tokens"], readTokens);
 }
 
-/** 발급 창의 지식베이스 칸이 고를 이름들. 창이 열려 있는 동안만 읽는다(창이 이 훅을 쓰는 부품을 그릴 때 선다). */
-export function useKnowledgeBaseNames(): PolledRead<readonly string[]> {
-  return usePolledRead(["knowledge-base-names"], readKnowledgeBaseNames);
+/** 발급 창의 지식베이스 칸이 고를 지식베이스. 창이 열려 있는 동안만 읽는다(창이 이 훅을 쓰는 부품을 그릴 때 선다). */
+export function useKnowledgeBaseOptions(): PolledRead<readonly KnowledgeBaseOption[]> {
+  return usePolledRead(["knowledge-base-options"], readKnowledgeBaseOptions);
 }
 
 /** 쓰기 요청 하나의 상태. */
