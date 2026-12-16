@@ -226,7 +226,7 @@ export function MultiSelectField({
               >{`${String(picked.length)}개 고름`}</span>
               <button
                 type="button"
-                disabled={picked.length === 0}
+                disabled={value.length === 0}
                 onClick={() => {
                   onChange([]);
                 }}

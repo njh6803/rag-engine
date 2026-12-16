@@ -101,6 +101,17 @@ describe("MultiSelectField", () => {
     expect(spy).toHaveBeenLastCalledWith([]);
   });
 
+  test("목록에 없는 UUID 만 남았어도 모두 빼기로 비울 수 있다", async () => {
+    // 고른 뒤 그 지식베이스가 지워져 목록에서 사라진 경우. 칩도 없고 개수는 0이지만 값에는 남아 있다.
+    const spy = vi.fn<(value: readonly string[]) => void>();
+    render(<Harness initial={[aKnowledgeBaseId("gone")]} spy={spy} />);
+    await userEvent.click(screen.getByRole("button", { name: /지식베이스 고르기/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "모두 빼기" }));
+
+    expect(spy).toHaveBeenLastCalledWith([]);
+  });
+
   test("꺼진 칸은 열리지 않는다", async () => {
     render(<Harness disabled spy={vi.fn<(value: readonly string[]) => void>()} />);
 

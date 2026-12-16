@@ -162,16 +162,21 @@ class ValidationIssue(BaseModel):
 
 
 _UNION_TAG_ISSUES: Final = frozenset({"union_tag_not_found", "union_tag_invalid"})
+_UUID_ISSUE_MESSAGE: Final = "Input should be a valid UUID"
 
 
 def validation_issue_of(issue: ErrorDetails) -> ValidationIssue:
     """pydantic의 검증 오류 하나를 응답의 오류 하나로 옮긴다. 판별 유니온의 갈래 칸이 없거나
     틀린 오류는 위치가 `body`에서 끝난다. 그래서 위치 끝에 칸 이름을 더한다. 칸이 틀린 오류
     (`union_tag_invalid`)는 글이 클라이언트가 보낸 갈래 값을 되울리므로 그 값 대신 받을 수 있는
-    값을 싣는다. 칸이 없는 오류(`union_tag_not_found`)의 글에는 보낸 값이 없어 그대로 둔다."""
+    값을 싣는다. 칸이 없는 오류(`union_tag_not_found`)의 글에는 보낸 값이 없어 그대로 둔다.
+    UUID가 아닌 입력(`uuid_parsing`)의 글도 `found `m` at 0`처럼 보낸 글자와 길이를 되울리므로
+    고정 문구로 바꾼다(원칙 V)."""
     location = list(issue["loc"])
     message = issue["msg"]
     context = issue.get("ctx")
+    if issue["type"] == "uuid_parsing":
+        message = _UUID_ISSUE_MESSAGE
     if issue["type"] in _UNION_TAG_ISSUES and context is not None:
         # pydantic은 칸 이름과 받을 수 있는 값을 따옴표로 감싸 싣는다(`'kind'`, `'push', 'pull'`).
         location.append(str(context.get("discriminator", "")).strip("'"))

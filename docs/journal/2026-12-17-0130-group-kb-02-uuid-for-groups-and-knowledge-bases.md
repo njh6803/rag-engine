@@ -30,13 +30,15 @@
 
 ## 회고
 
-후보 넷을 냈다. 승인 0, 기각 4, 넘김 0이다. 셀프 리뷰 두 축의 보고와 반영은 받는 턴에 이 일지에 옮기고, 그 결과는 이 절 뒤의 "셀프 리뷰" 절에 적는다.
+후보 다섯을 냈다. 승인 0, 기각 5, 넘김 0이다. 셀프 리뷰 두 축의 보고와 반영은 받는 턴에 이 일지에 옮기고, 그 결과는 이 절 뒤의 "셀프 리뷰" 절에 적는다.
 
 1. **[Minor] 이 세션의 전체 시험이 다른 세션과 겹쳐 32분 7초가 걸렸고, 중재 세션이 겹친 실행을 알렸다.** 기각. 사건은 두 가지다. 내가 맡긴 웹 작업자가 사진 비교 정답을 갱신하는 동안 전체 pytest를 함께 띄운 것과, 그 사이 여유 메모리가 1.3GB까지 내려간 것이다. 시험은 한 건도 실패하지 않았고 잃은 작업도 없다. 같은 처방(세션 사이 한 번에 하나만 돌리기)을 든 열린 항목 `precommit-oom-under-sibling-sessions`가 프로세스가 죽는 쪽만 세고(앞 회고의 판정), 이번에는 죽은 프로세스도 흔들린 시험도 없어 회차를 더하지 않았다. 중재 세션의 슬롯 요청 규칙을 사용자가 정했으므로 그 규칙대로 따랐다.
 2. **[Nit] 손으로 친 전체 pytest 뒤에 커밋의 pre-commit이 전체를 다시 돈다.** 기각. 열린 항목 `manual-full-pytest-sequential`은 병렬 없이 돌아 한 시간 가까이 걸린 일을 센다. 이번에는 `-n 4`를 붙여 돌렸고 `implement` 스킬이 끝에 전체 한 번을 요구한다. 이 항목이 세는 사건이 아니다.
 3. **[Nit] 편집 도중 pyright 진단이 낡은 상태로 떴다(정의되지 않은 이름, 쓰지 않은 변수).** 기각. 낡았다고 판정하고 마지막 pyright 실행(오류 0)으로 확인했다. 열린 항목 `stale-editor-pyright-diagnostics`가 이미 같은 일을 다루고 이번에는 그 진단을 따라 잘못 고친 일이 없어 회차 사건이 아니다.
 
 4. **[Minor] 첫 커밋 시도가 `check-mutations` 훅에서 실패했다(변이 표 일곱 항목의 `old`가 깨짐).** 기각. 훅이 커밋 자리에서 그 일을 막아 제 몫을 했고 잃은 작업도 없다. 비용은 19분의 커밋 슬롯 하나다. `implement` 스킬이 커밋 전에 `mutate.py --staged`를 시키는 문장이 이미 있어 새 지침이나 검사가 처방이 아니고, 이 세션이 그 문장을 놓친 것이다. 같은 실수의 첫 사건이라 대기열에 올리지 않고 일지에만 남긴다.
+
+5. **[Minor] pydantic의 검증 오류 글이 보낸 입력의 글자를 되울린다(UUID 파싱 오류 `found `m` at 0`).** 기각. PR 직전 리뷰가 잡았고 이 변경에서 `validation_issue_of`에 고정 문구와 시험을 더해 고쳤다(위 "PR 직전 리뷰"). 같은 꼴(`union_tag_invalid`)은 앞서 같은 함수에서 고쳐졌고, 대기열에 이 일을 다룬 항목은 없다(`tools/queue_open_rows.py`가 맞은 항목 없음). 리뷰가 제 몫을 한 첫 사건이라 대기열에 올리지 않는다. pydantic 오류 글을 되울리는 세 번째 꼴이 나오면 입력을 실을 수 있는 `type` 목록을 검사로 세운다.
 
 그 밖에 `sleep` 뒤 `tail`로 기다리는 명령과 `git` 복합 명령을 앱 가드가 그 자리에서 막았다(둘 다 나눠서 다시 쳤다). 막은 가드가 제 몫을 한 일이라 기각이다.
 
@@ -50,14 +52,27 @@
 - 고친 것: `domain/entities.py`의 `SearchFilter` 독스트링(없는 그룹 이름만 준 경우를 UUID로), `Icon.stories.tsx`의 "스물넷"(스물여섯으로), `MultiSelectField.tsx` 머리 주석의 "같은 이름이 둘일 수 있어"(이름 칸은 `unique`라 사실이 아니다. 이름은 바뀔 수 있어 `id`로 가른다고 고쳤다), `app/admin_groups.py` 독스트링과 `GroupResponse.id` 설명(원천 만들기의 `group`을 더했다. 계약 파일과 웹 API 코드를 다시 만들었다), `admin_queries.py`의 쓸모없는 별칭 `group_id = group`, `read_documents.py`의 `ChunkCount`를 쓰기 전에 정의(문자열 주석이 없어졌다).
 - 중복 코드: 기본 그룹이면 `get_group(DEFAULT_NAME)`, 아니면 `get_group_by_id`로 가르고 없으면 `group_not_found`를 내던 분기가 `app/ingest.py`와 `app/pull_sources.py`에 되풀이되어 `app/default_records.py`의 `require_group` 하나로 뽑았다. 03이 "기본" 표시 칸을 더하면 이 한 곳만 고치면 된다.
 - 업그레이드 원고: "고칠 곳은 다섯이다"를 "넷"으로 고쳤고(그룹이나 지식베이스를 적지 않은 호출은 고칠 것이 없다는 문장으로 내렸다), "다른 항목을 가리킬 수 있다"는 ADR 0030 Consequences와 어긋나 그 문장을 그대로 따라 고쳤다(그 UUID의 항목이 없으면 지식베이스와 수집의 그룹은 "없다" 오류, 검색의 그룹 거르기는 오류 없이 빈 결과). 원고가 길다는 지적은 한 단락 안에서 번호 붙은 넷으로 줄였다.
-- 남긴 것: 웹 `TokenTable.ScopeCell`이 `format/tokens.ts`의 `deletedText`와 같은 판정("삭제된 것이 하나뿐이고 이름 있는 것이 없다")을 따로 한다(Minor). 웹 코드를 고치면 사진 비교를 다시 돌려야 해서(약 15분, 슬롯) 이 PR에서는 두고, 삭제된 지식베이스의 화면을 짓는 티켓 10의 메모에 넘겼다. `tests/support/round_trip.py`와 `test_admin_search.py`와 `pull_source_http.py`의 "표 이름만 다른" 도우미 셋, 지식베이스 목록의 그룹 조회가 지식베이스마다 한 번씩인 것(기존 `count_live_documents`도 같은 꼴)은 Nit이라 남긴다.
+- 남긴 것: 웹 `TokenTable.ScopeCell`이 `format/tokens.ts`의 `deletedText`와 같은 판정(삭제된 것이 하나뿐이고 이름 있는 것이 없는가)을 따로 한다(Minor). 웹 코드를 고치면 사진 비교를 다시 돌려야 해서(약 15분, 슬롯) 이 PR에서는 두고, 삭제된 지식베이스의 화면을 짓는 티켓 10의 메모에 넘겼다. `tests/support/round_trip.py`와 `test_admin_search.py`와 `pull_source_http.py`의 "표 이름만 다른" 도우미 셋, 지식베이스 목록의 그룹 조회가 지식베이스마다 한 번씩인 것(기존 `count_live_documents`도 같은 꼴)은 Nit이라 남긴다.
 
 **명세 축.** Critical·Major 없음.
 - 확인한 것: 입력 아홉 곳이 모두 UUID만 받고(REST 422, MCP `invalid_argument`, CLI 인자 오류), 출력 칸과 모양 바뀐 칸, 설명 글, 범위 밖 지식베이스 규칙이 있다. `format_version` 1.1.0, `/api/v1`, `operation_id` 63개가 그대로다. 교차(d)에서 틀린 동작이 나는 자리는 없었다.
 - 고친 것: 검색 시험 화면의 첫 선택이 `is_default`로 정해지는지 고정하는 시험이 없었다(시험 견본이 이름 `default`만 기본으로 만들어, 코드가 이름으로 되돌아가도 초록이었다). 기본 지식베이스의 이름을 `default`가 아닌 것으로 둔 시험을 `SearchTestPage.test.tsx`에 더했다. 수집 API의 빈 `group` 칸이 예전에는 기본 그룹이었고 지금은 422인 것(`test_ingest_models.py`가 빈 글자를 거부하는 것은 이미 본다)은 업그레이드 원고에 한 문장으로 적었다. `adapters/ingest_command.py` 독스트링은 core 명세와 이 기능 명세를 나눠 인용하게 고쳤다.
-- 남긴 것: 티켓의 14번 항목(이름 뒤에 UUID를 괄호로 붙이는 로그와 그 꼴의 단위 시험)은 붙일 자리가 없어 `[x]`에 그 사실을 적었다. 토큰 목록의 삭제된 지식베이스 표시와 새 아이콘 `circle-off`는 티켓 문장(그 표시는 10이 짓는다)을 넘은 범위다. 응답의 `name`이 `null`이면 화면이 무엇이든 그려야 하고 그림(tok-list)이 있어 지었다. 이 PR에서 걷어 내면 사진 정답도 다시 만들어야 해서 두고, 10 티켓 끝에 "새로 짓지 말고 맞는지 보고 시험을 더한다"는 메모를 달았다.
+- 남긴 것: 티켓의 14번 항목(이름 뒤에 UUID를 괄호로 붙이는 로그와 그 꼴의 단위 시험)은 붙일 자리가 없어 `[x]`에 그 사실을 적었다. 토큰 목록의 삭제된 지식베이스 표시와 새 아이콘 `circle-off`는 티켓 문장(그 표시는 10이 짓는다)을 넘은 범위다. 응답의 `name`이 `null`이면 화면이 무엇이든 그려야 하고 그림(tok-list)이 있어 지었다. 이 PR에서 걷어 내면 사진 정답도 다시 만들어야 해서 두고, 10 티켓 끝에 새로 짓지 말고 맞는지 보고 시험만 더하라는 메모를 달았다.
 
-다시 돌린 명령: `ruff check`, `ruff format`, `pyright`, `lint-imports`가 초록이다(독스트링과 `require_group` 반영 뒤). 고친 웹 시험 한 파일(`SearchTestPage.test.tsx`)은 26개가 통과했다. 커밋의 pre-commit이 전체를 다시 돌므로 그 결과는 커밋 뒤에 더한다.
+다시 돌린 명령: `ruff check`, `ruff format`, `pyright`, `lint-imports`가 초록이다(독스트링과 `require_group` 반영 뒤). 고친 웹 시험 한 파일(`SearchTestPage.test.tsx`)은 26개가 통과했다. 커밋 8cc8bfcc의 pre-commit이 전체를 돌렸고 통과했다(병렬 검사 923초 안에 pytest 923초, web 395초, pyright 49초, 변이 표 점검 포함. 첫 시도는 `check-mutations`에서 막혔고 위 "확인한 것"에 적었다).
+
+## PR 직전 리뷰
+
+`coderabbit-review` 서브에이전트(CodeRabbit CLI 0.7.5, `Seat: not assigned`, `Plan: Free`)가 `review_completed`로 끝까지 돌았다. 범위는 base `f9df0fbb` 이후 커밋 8cc8bfcc 하나다. CodeRabbit의 지적 5건 가운데 유효 1건, 오탐 4건이었고 서브에이전트가 직접 찾은 2건을 더해 유효 3건이다. Critical·Major는 없다. 권한 경계(범위 밖 UUID로 조각 수, 그룹, 문서가 새는지), UUID 모양 이름이 다른 항목을 가리키는지, `require_group`·`_group_ids`·`parse_uuid`는 통과였다.
+
+- 고친 것(Minor, 둘):
+  - UUID가 아닌 입력의 422 오류 글에 pydantic이 `found `m` at 0`처럼 보낸 글자와 길이를 되울린다(`server/problems.py`의 `validation_issue_of`). 원칙 V와 ADR 0015의 "입력 값은 싣지 않는다"에 어긋난다. 직접 돌려 확인했다(입력 `my-secret-name`이 `found `m` at 0`으로 돌아왔다). 갈래 값을 되울리는 `union_tag_invalid`를 같은 함수가 이미 고정 문구로 바꾸고 있어 같은 자리에 `uuid_parsing`을 더했다. 시험(`tests/server/test_problems.py`)을 먼저 써서 빨강을 보고 고쳤다. 이름 칸이 UUID 타입이 되며 노출면이 넓어졌으므로 이 PR에서 고친다.
+  - `MultiSelectField`의 모두 빼기가 `picked.length === 0`이면 꺼져, 값에는 있지만 목록에 없는 UUID(고른 뒤 지워진 지식베이스)만 남으면 비울 수 없었다. 기준을 `value.length === 0`으로 고쳤다. 시험을 먼저 써서 빨강을 보고 고쳤다. 이야기(stories)의 값은 모두 목록 안에 있어 사진 정답은 바뀌지 않는다.
+- 남긴 것: `list_knowledge_bases`가 지식베이스마다 `count_live_documents`와 `list_groups_of_knowledge_base`를 따로 부르는 N+1(Minor). 기존 `count_live_documents`가 이미 같은 꼴이고 지식베이스 수가 적어 두었다. 한 장소에 모아 부르는 일은 지식베이스 목록을 다시 만지는 티켓에서 한다.
+- 오탐 넷: 그룹 생략이 문자열 `default`로 넘는다는 것(`default_records.py`, 진입점이 `None`을 넘긴다), `admin_knowledge_bases.py`에 이름이 넘어온다는 것(호출부가 `UUID`를 넘긴다), `chunk_counts` 소비자가 안 바뀌었다는 것(`read_tools.py`가 `ChunkCountItem`으로 옮긴다), 검색 시험 화면이 이름을 보낸다는 것(`known`과 `chosen` 모두 `id`로 간다).
+- 서브에이전트가 짚은 참고: `UUID()`는 중괄호, `urn:uuid:`, 하이픈 없는 32자도 받아 한 UUID에 표기가 여럿이다. 무해해서 두었다.
+
+고친 뒤 다시 돌린 것: `tests/server/test_problems.py` 16개와 `MultiSelectField.test.tsx` 8개가 통과했다. 커밋의 pre-commit 전체는 이 고침을 싣는 두 번째 커밋이 돌고, 그 결과는 PR 본문에 적는다.
 
 ## 다음
 
