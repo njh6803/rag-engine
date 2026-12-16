@@ -28,9 +28,9 @@
 표준 축 보고(Critical·Major 없음, Minor 6, Nit 2):
 - Minor: `cause_sentence(..., database_read: bool)`와 `_unchecked(..., database_read: bool)`는 `TIMED_OUT`일 때만 뜻이 있는 불리언 플래그 인자다(`CODING_STANDARDS.md` "불리언 플래그 인자를 만들지 않는다").
 - Minor: 프로브 README가 "8초쯤 걸린다"고 적었는데 서브에이전트가 돌렸더니 16초였다. 코드로 세어도 취소 세 회차 약 4초, 버림 세 회차 3초, 남은 읽기를 기다리는 7초쯤이라 14~16초다.
-- Minor: `diag_database_read.py` 모듈 독스트링의 "SQLAlchemy가 연결을 닫아 풀로 돌려주는 것을 프로브가 보였다"는 잰 것보다 많다. 프로브는 빌려 간 연결 0과 질의를 돌리는 접속 0만 쟀다.
+- Minor: `diag_database_read.py` 모듈 독스트링의 `SQLAlchemy가 연결을 닫아 풀로 돌려주는 것을 프로브가 보였다`는 잰 것보다 많다. 프로브는 빌려 간 연결 0과 질의를 돌리는 접속 0만 쟀다.
 - Minor: `test_취소에_응하지_않는_읽기는…`의 주석은 "오류도 새지 않는다"고 하는데 가짜는 값만 낸다(`_discard`의 오류 경로는 시험이 없다). `PostgresSchemaRevisionReader`의 늦은 엔진 생성과 `dispose`도 시험이 없다.
-- Minor: `create_diag_bundle.py` 머리말이 "뒤에 오는 점검과 사실 칸이 같은 판정을 받는다"를 현재형으로 적었는데 `table_read_block`을 부르는 `src` 코드는 아직 없다.
+- Minor: `create_diag_bundle.py` 머리말이 `뒤에 오는 점검과 사실 칸이 같은 판정을 받는다`를 현재형으로 적었는데 `table_read_block`을 부르는 `src` 코드는 아직 없다.
 - Nit: 시험 이름이 본문보다 넓은 것(`test_한도_인자가_음수이거나_0이면…`은 0만 본다), 표를 베낀 시험(`test_모든_결과_코드는_점검의_상태가_있다`), 상수가 상수와 같은지만 보는 시험. 프로브 `README.md` 머리말의 "진단 묶음의 코드는 아직 없어서"는 05부터 거짓이다.
 - smell: "확인 못 함, 빈 `details`" 결과를 만드는 곳이 넷이다(`_timed_out`, `_guarded`, `_unchecked`, `_check_database`). `applied`와 `expected`가 함께 다니는 Data Clumps(Nit). `name_list` 등을 부르는 `src` 코드가 아직 없는 Speculative Generality는 티켓이 시킨 것이라 접는다.
 
@@ -40,14 +40,14 @@
 - (b) 명세 "층과 의존성"의 "새로 두는 이음매는 둘이다"와 달리 포트 `SchemaRevisionReader`가 셋째가 됐다(응용 층이 어댑터를 import하지 못해 불가피). `status_of`, `_CODE_STATUS`, `cancel_grace`, `dispose()`는 요구에 없던 공개 면이다.
 - (c) `_check_migration`이 공유 태스크 `database`를 직접 `await`해서, 마이그레이션 태스크만 취소되면 연결 점검 태스크까지 취소된다(재현: `shared cancelled: True`). 지금은 전체 한도에서만 취소돼 무해하다.
 - (c) 명세 "한도가 지난 호출은 기다리지 않는다"와 달리 `read_within_limit`이 정리를 최대 1초 더 기다린다(읽기 하나가 최대 6초). 문장은 상수로 "5초"를 적는다.
-- (c) `domain/diag_checks.py` 머리 독스트링의 "문장에 넣는 값은 호스트와 포트, 갈래의 말, 한도의 초뿐이다"와 "지금은 … 연결의 줄이 있다"가 낡았다. `test_create_diag_bundle.py` 머리의 "닿아 보는 포트와 묶음 폴더의 포트에 가짜를"에 `schema` 포트가 빠졌다.
-- (c) 티켓 Comments 5번의 "주소 형식이 틀려도 엔진 생성이 점검 밖에서 터지지 않는다"는 시험이 없다. 실제 `PostgresSchemaRevisionReader`를 취소하는 시험도 없다. 프로브 `run.py` 독스트링의 따옴표 인용은 티켓 원문에 없다(말바꿈 인용).
+- (c) `domain/diag_checks.py` 머리 독스트링의 `문장에 넣는 값은 호스트와 포트, 갈래의 말, 한도의 초뿐이다`와 "지금은 … 연결의 줄이 있다"가 낡았다. `test_create_diag_bundle.py` 머리의 `닿아 보는 포트와 묶음 폴더의 포트에 가짜를`에 `schema` 포트가 빠졌다.
+- (c) 티켓 Comments 5번의 `주소 형식이 틀려도 엔진 생성이 점검 밖에서 터지지 않는다`는 시험이 없다. 실제 `PostgresSchemaRevisionReader`를 취소하는 시험도 없다. 프로브 `run.py` 독스트링의 따옴표 인용은 티켓 원문에 없다(말바꿈 인용).
 - (c) `name_list`는 코드 포인트순으로 정렬한다. 빈 사슬이면 `judge_migration`이 `IndexError`다.
 
 판정(이 턴에 정함):
 - 고친다: 표준 축의 독스트링 둘과 프로브 README 둘(소요 시간 16초, "그때는 코드가 없어서"), 명세 축의 낡은 독스트링 둘, `_check_migration`의 직접 `await`(`asyncio.shield`로 바꾸고 마이그레이션 태스크만 취소해도 연결 점검 태스크가 남는 시험을 더한다), `cause_sentence`와 `_unchecked`의 불리언 플래그(읽기의 한도 문장을 따로 내는 함수로 가른다), 엔진을 늦게 만드는 어댑터의 시험(만드는 때와 `dispose`), 틀린 주소의 명령 시험, 프로브 독스트링의 인용, 시험 주석의 "오류도 새지 않는다".
 - 고친 것(위 판정대로 모두 반영했다): `cause_sentence`의 `database_read` 인자와 `_unchecked`의 같은 인자를 없애고 읽기 한도 문장을 `database_read_timed_out_sentence()`로 갈랐다(`_blocked_by_database`, `_read_timed_out`이 결과를 짓는다). `_check_migration`이 연결 점검 태스크를 `asyncio.shield`로 기다린다(공개 API로는 이 차이가 드러나지 않아 이 줄의 시험은 없다). 어댑터 시험 둘(엔진을 처음 읽을 때 한 번 만들고 `dispose`가 그 엔진의 연결을 닫는다, 만들지 못하면 읽기의 오류로 올라온다)과 명령 시험 하나(`+psycopg` 꼴 주소에서 마이그레이션만 `internal_error`이고 0으로 끝난다)를 더했고, 이 시험을 받치는 변이(어댑터를 만들 때 엔진을 만든다)를 표에 더했다(변이 18개). 독스트링과 시험 주석, 프로브 README와 `run.py` 독스트링의 낡은 말과 잰 것보다 많이 말한 곳을 바로잡았다.
-- 새로 쓴 사실 문장(PR 직전 리뷰에 밀 주장): "프로브 `database-read-cancel`은 16초쯤 걸린다"(서브에이전트가 돌려 16초), "공유 태스크를 직접 `await`하면 마이그레이션 태스크만 취소돼도 연결 점검 태스크까지 취소된다"(명세 축이 `shared cancelled: True`로 재현), 티켓 Comments 2번의 "읽기 하나는 최대 6초", Comments 5번의 시험 둘 서술, `diag_checks.py` 머리 독스트링의 "문장에 넣는 값은 호스트와 포트, 갈래의 말, 한도의 초, 마이그레이션 번호뿐이다".
+- 새로 쓴 사실 문장(PR 직전 리뷰에 밀 주장): 프로브 `database-read-cancel`이 16초쯤 걸린다는 문장(서브에이전트가 돌려 16초), 공유 태스크를 직접 `await`하면 마이그레이션 태스크만 취소돼도 연결 점검 태스크까지 취소된다는 문장(명세 축이 `shared cancelled: True`로 재현), 티켓 Comments 2번의 "읽기 하나는 최대 6초", Comments 5번의 시험 둘 서술, `diag_checks.py` 머리 독스트링에서 문장에 넣는 값을 호스트와 포트, 갈래의 말, 한도의 초, 마이그레이션 번호뿐이라고 적은 문장.
 - 남긴다: 규칙을 도메인 함수로 둔 것(티켓이 "그들이 기댈 판정의 자리"만 지으라 했고 07~10이 부른다. Comments 6번에 뒤 점검이 앞 태스크의 결과를 받는 길을 적는다), 티켓 12의 새 칸(티켓 12는 06과 나란히 돌아 그 문서를 고치면 글자 충돌이 나기 쉽다. PR 본문과 일지의 "다음"에 적고 나중에 병합하는 쪽이 맞춘다), 정리를 기다리는 1초(티켓의 다섯째 체크박스가 연결을 돌려받으라 했고 Comments 2번에 적혀 있다. 문장의 "5초"는 명세의 글이다), 이음매가 셋째가 된 것(명세 쪽 문장의 일이라 Comments에 적는다), `name_list`의 코드 포인트순과 빈 사슬(사슬은 비지 않고 이름은 영문 키라 접는다), 실제 어댑터를 취소하는 시험(읽는 질의가 느리게 만들 수 없는 표라 서버 시험이 같은 `engine.connect()` 모양의 `pg_sleep` 읽기로 대신한다), Nit의 시험 이름과 표를 베낀 시험, 빈 `details`를 만드는 곳이 넷인 Duplicated Code(Minor. 07~10이 같은 모양을 더 만들면 그때 모은다).
 
 ## PR 직전 리뷰
@@ -66,11 +66,12 @@ CodeRabbit CLI(`coderabbit-review` 에이전트)가 `review_completed`로 끝까
 판정:
 - 고친 것: Major는 `task.add_done_callback(_discard)`를 읽기를 만든 직후로 옮겼다. 같은 순서를 재현하는 시험(`test_읽기가_오류로_끝난_순간_바깥이_취소돼도_그_오류가_로그에_실리지_않는다`)을 먼저 써서 `Task exception was never retrieved`로 빨간 것을 보고 고쳤다. 이 줄을 받치는 변이를 표에 더했다(변이 19개). 머리 독스트링의 "뿐"을 "마이그레이션 번호(데이터베이스에 적힌 값 그대로이고 모양은 거르지 않는다)와 대상이 여럿일 때 점검이 더하는 이름과 주소"로 정직하게 고쳤다. `diag_create_command.py`의 "5초 안"을 "5초와 끊은 읽기를 정리하는 1초 안"으로, 프로브 README의 소요 시간을 15초로 바로잡았고, 일지의 줄바꿈과 "다음" 절을 더했다.
 - 남긴 것: `applied`의 모양 검사. 값은 이 설치의 데이터베이스 소유자가 적은 alembic 번호이지 사용자 문서나 접속 정보가 아니고, 사슬 밖의 값은 `migration_unknown`으로만 적힌다. 모양 검사는 명세의 원인 문장(번호를 그대로 싣는다)을 바꾸는 일이라 이 PR에서 하지 않고, 필요하면 07~11이나 따로 정한다. 읽기 태스크 자신이 `CancelledError`로 끝나는 갈래(Nit)는 `_run_checks`가 그 점검을 `timed_out`으로 적고 실제 드라이버에서 드물어 접는다. 오탐 셋은 위 근거로 접는다.
-- 새로 쓴 사실 문장(PR 봇 리뷰 때 겨냥할 것): "읽기가 오류로 끝난 순간 바깥이 취소돼도 이제 오류는 로그에 실리지 않는다"(시험이 지킨다), 머리 독스트링의 "모양은 거르지 않는다", 프로브 README의 "15초쯤".
+- 새로 쓴 사실 문장(PR 봇 리뷰 때 겨냥할 것): 읽기가 오류로 끝난 순간 바깥이 취소돼도 이제 그 오류가 로그에 실리지 않는다는 문장(시험이 지킨다), 머리 독스트링의 "모양은 거르지 않는다", 프로브 README의 "15초쯤".
 
 ## 검증 결과
 
-- 전체 검사(`tools/run_checks.py`)가 통과했다(pytest 1624초). 그 뒤 셀프 리뷰와 PR 직전 리뷰의 반영을 고쳤으므로 커밋이 부르는 pre-commit이 같은 검사를 다시 돈다. 그 결과는 커밋 뒤에 적는다.
+- 손으로 돌린 전체 검사(`tools/run_checks.py`)는 통과했지만(pytest 1624초) 그 뒤 셀프 리뷰와 PR 직전 리뷰의 반영을 고쳤으므로 낡은 결과다. 커밋 `4f9f9a1b`의 pre-commit이 같은 검사를 처음부터 다시 돌아 모두 통과했다(ruff 점검과 서식, 검사 러너의 열한 가지, 표·줄 구분자·변이 표 검사, 커밋 메시지 검사). pytest는 1354.1초였고 pyright(리눅스 포함)와 `lint-imports`, `check-type-escapes`, `check-instructions`도 초록이다. 변이 표 검사(`tools/mutate.py --staged`)는 통과했다.
+- 인용 대조(경고만 내는 훅)는 이 일지의 따옴표 인용 아홉 건을 저장소에서 찾지 못했다고 알렸다. 모두 이미 고친 옛 문구이거나 이 일지의 판정 줄이 새로 쓴 문장이라 저장소에 글자 그대로 없는 것이 당연했다. 후속 커밋에서 따옴표를 걷고 코드 서식이나 풀어 쓴 문장으로 바꿨다.
 - 린트와 서식, `uv run pyright`(0 errors), `uv run lint-imports`(계약 둘 유지)는 반영 뒤에도 초록이다. 변이 표 둘(19개, 20개)은 모두 기대대로다.
 - `uv run python tools/sibling_overlap.py`는 번호 겹침 없음이다. 병합 순서에 따라 티켓 12(`12-diagnostic-bundle-routes`)와 `src/rag_engine/adapters/diag_create_command.py`, `src/rag_engine/app/create_diag_bundle.py`, `tests/app/test_create_diag_bundle.py`에서, `glossary-release-number-names`와 `src/rag_engine/domain/ports.py`에서 글자 충돌이 날 수 있다.
 
