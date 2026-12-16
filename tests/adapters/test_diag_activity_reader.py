@@ -23,6 +23,7 @@ from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import revision_chain, upgrade_to_head
 from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
+from rag_engine.adapters.postgres.service_addresses import PostgresServiceAddressReader
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps, create_diag_bundle
@@ -158,7 +159,10 @@ async def test_진짜_어댑터가_세_칸을_읽고_운영자_계정의_해시�
             PostgresUnitOfWork(engine), compute_index_elements
         ),
         migration_chain=revision_chain(),
+        addresses=PostgresServiceAddressReader(lambda: engine),
         database_url="postgresql://rag:pw@postgres:5432/ragdb",
+        default_embedding_url=None,
+        default_reranker_url=None,
         release=["rag-engine 0.1.0"],
         clock=lambda: NOW,
     )

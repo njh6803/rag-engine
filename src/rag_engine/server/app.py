@@ -40,6 +40,7 @@ from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintena
 from rag_engine.adapters.postgres.migrate import revision_chain
 from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionReader
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
+from rag_engine.adapters.postgres.service_addresses import PostgresServiceAddressReader
 from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
@@ -384,7 +385,10 @@ def assemble_app(
                 unit_of_work, compute_index_elements
             ),
             migration_chain=revision_chain(),
+            addresses=PostgresServiceAddressReader(lambda: engine),
             database_url=settings.database_url,
+            default_embedding_url=settings.default_embedding_url,
+            default_reranker_url=settings.default_reranker_url,
             release=version_lines(read_release_info()),
             clock=login_clock,
         ),

@@ -11,11 +11,12 @@
 2. 점검과 사실 칸 읽기를 함께 돌린다. 데이터베이스 연결이 먼저이고 마이그레이션이 이어서 돌며,
    지식베이스 보고를 읽는 일(색인 점검과 사실 칸 `knowledge_bases`가 나눠 쓴다)과 사실 칸 읽기
    셋(검색 지연, 로그인 기록, 작업 대기열)은 그 둘의 결과를 기다려 읽어도 되는지 본 뒤에 읽는다.
-   생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을 `timed_out`으로 적는다. 한도가 지난
-   호출은 취소하고 기다리지 않으며, 취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난 결과는 쓰지
-   않는다. 점검하다 예상하지 못한 오류가 나면 그 점검은 `internal_error`다. 데이터베이스를 읽는
-   일은 읽기 하나마다 한도가 따로 있고(`app/diag_database_read.py`), 넘기면 그 점검이나 사실
-   칸만 `timed_out`이다.
+   임베딩 서버와 리랭커 점검(`app/diag_service_checks.py`)도 그 둘의 결과를 받아 돌고, 막히면
+   주소를 읽지 않고 설정의 주소로 물러난다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을
+   `timed_out`으로 적는다. 한도가 지난 호출은 취소하고 기다리지 않으며, 취소가 듣지 않는 호출은
+   버려둔다. 뒤늦게 끝난 결과는 쓰지 않는다. 점검하다 예상하지 못한 오류가 나면 그 점검은
+   `internal_error`다. 데이터베이스를 읽는 일은 읽기 하나마다 한도가 따로
+   있고(`app/diag_database_read.py`), 넘기면 그 점검이나 사실 칸만 `timed_out`이다.
 3. 점검 결과를 모두 모은 뒤 묶음 하나를 쓴다. 묶음은 늘 쓴다. 점검을 끝내지 못했거나 사실 칸을 읽지
    못해도 그 자리에 까닭을 적는다. 쓰는 일은 스레드에서 돌아 밖에서 취소할 수 없다. 쓰는 중에
    끊기면 끊겼다고 알려, 폴더 어댑터가 최종 이름을 걸기 전이면 임시 파일을 지우고 그만두게 한다.
@@ -26,7 +27,8 @@
 결과로 부른다. 지식베이스 보고를 읽는 `_read_knowledge_bases`도 같은 판정으로 읽을지 가르고, 읽은
 결과(`KnowledgeBaseRead`)를 색인 점검(`_check_index`)과 사실 칸 `knowledge_bases`가 나눠 쓴다.
 보고를 한 번만 읽으므로 점검과 사실 칸이 서로 다른 답을 내지 않는다. 읽지 못한 사실 칸에는 값
-대신 까닭(`{"unavailable": ...}`)을 적는다. 뒤에 더할 점검이 같은 방식으로 부른다.
+대신 까닭(`{"unavailable": ...}`)을 적는다. 임베딩 서버와 리랭커 점검은 `_read_block`으로 같은
+판정을 받는다. 뒤에 더할 점검이 같은 방식으로 부른다.
 
 예외의 글은 묶음, 돌려주는 값, 로그 어디에도 싣지 않는다. 남기는 것은 점검의 이름과 예외의 클래스
 이름뿐이다(원칙 V). 점검을 끝내지 못한 일의 로그는 부르는 쪽(어댑터 층)이 남긴다. 묶음을 썼으면
@@ -58,6 +60,7 @@ from rag_engine.app.diag_index import (
     index_check,
     knowledge_bases_fact_of,
 )
+from rag_engine.app.diag_service_checks import check_embedding, check_reranker
 from rag_engine.domain.diag_activity import (
     LOGIN_EVENTS_DAYS,
     LOGIN_EVENTS_ROW_LIMIT,
@@ -89,6 +92,7 @@ from rag_engine.domain.ports import (
     DiagActivityReader,
     DiagBundleFolder,
     SchemaRevisionReader,
+    ServiceAddressReader,
     ServiceReach,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS
@@ -118,7 +122,9 @@ class CreateDiagBundleDeps:
     `activity`는 검색 지연, 로그인 기록, 작업 대기열을 읽는 포트다. `knowledge_base_reports`는
     지식베이스 보고를 읽는 일이다. 대시보드와 지식베이스 화면이 쓰는 유스케이스
     (`list_knowledge_base_reports`)를 그대로 묶어 넘겨 화면과 묶음이 다른 답을 내지 않게 한다.
-    `release`는 `--version`이 찍는 줄이다. `clock`은 지금 시각을 내는 함수다."""
+    `addresses`는 임베딩 서버와 리랭커의 주소를 지식베이스에서 읽는 포트이고,
+    `default_embedding_url`과 `default_reranker_url`은 그 주소를 읽지 못할 때 물러날 설정의
+    주소다. `release`는 `--version`이 찍는 줄이다. `clock`은 지금 시각을 내는 함수다."""
 
     reach: ServiceReach
     folder: DiagBundleFolder
@@ -126,7 +132,10 @@ class CreateDiagBundleDeps:
     activity: DiagActivityReader
     knowledge_base_reports: KnowledgeBaseReports
     migration_chain: Sequence[str]
+    addresses: ServiceAddressReader
     database_url: str
+    default_embedding_url: str | None
+    default_reranker_url: str | None
     release: Sequence[str]
     clock: Callable[[], datetime]
 
@@ -281,8 +290,9 @@ async def _run_checks(
     """점검과 데이터베이스를 읽는 사실 칸을 함께 돌려 결과를 모은다. 점검은 점검의 차례대로, 사실
     칸은 이름과 값의 짝으로 모은다. 데이터베이스 연결이 먼저이고 마이그레이션은 그 결과를 받아
     이어서 돌며, 사실 칸은 둘의 결과를 받아 읽어도 되는지 본 뒤 함께 읽는다. 색인 점검과 사실 칸
-    `knowledge_bases`는 지식베이스 보고를 한 번 읽고 나눠 쓴다. 생성 전체의 한도가 지나면 끝내지
-    못한 점검과 사실 칸을 `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다."""
+    `knowledge_bases`는 지식베이스 보고를 한 번 읽고 나눠 쓴다. 임베딩 서버와 리랭커 점검은 연결과
+    마이그레이션의 결과를 받아 이어서 돈다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을
+    `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다."""
     database = asyncio.create_task(
         _guarded(CheckName.DATABASE, lambda: _check_database(deps, check_limit))
     )
@@ -293,10 +303,24 @@ async def _run_checks(
         _read_knowledge_bases(deps, database, migration, read_limit)
     )
     index = asyncio.create_task(_guarded(CheckName.INDEX, lambda: _check_index(knowledge_bases)))
+    embedding = asyncio.create_task(
+        _guarded(
+            CheckName.EMBEDDING,
+            lambda: _check_embedding(deps, database, migration, check_limit, read_limit),
+        )
+    )
+    reranker = asyncio.create_task(
+        _guarded(
+            CheckName.RERANKER,
+            lambda: _check_reranker(deps, database, migration, check_limit, read_limit),
+        )
+    )
     named = [
         (CheckName.DATABASE, database),
         (CheckName.MIGRATION, migration),
         (CheckName.INDEX, index),
+        (CheckName.EMBEDDING, embedding),
+        (CheckName.RERANKER, reranker),
     ]
     facts = {
         name: asyncio.create_task(_guarded_fact(name, read, database, migration, read_limit))
@@ -309,6 +333,8 @@ async def _run_checks(
         migration,
         knowledge_bases,
         index,
+        embedding,
+        reranker,
         *facts.values(),
     ]
     try:
@@ -508,6 +534,53 @@ async def _check_index(read: asyncio.Task[KnowledgeBaseRead]) -> CheckResult:
     if isinstance(outcome, ReadBlocked):
         return _blocked(CheckName.INDEX, outcome.code)
     return _read_timed_out(CheckName.INDEX)
+
+
+async def _read_block(
+    database: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+    migration: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+) -> ResultCode | None:
+    """제품의 표를 읽어도 되는지의 판정. 앞 점검의 태스크를 `shield`로 기다려, 이 점검만 취소돼도
+    같이 기다리는 다른 점검의 결과가 취소되지 않게 한다."""
+    connection, _ = await asyncio.shield(database)
+    schema, _ = await asyncio.shield(migration)
+    return table_read_block(connection, schema)
+
+
+async def _check_embedding(
+    deps: CreateDiagBundleDeps,
+    database: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+    migration: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+    check_limit: float,
+    read_limit: float,
+) -> CheckResult:
+    """임베딩 서버의 `/health`에 닿아 본다(`app/diag_service_checks.py`)."""
+    return await check_embedding(
+        block=await _read_block(database, migration),
+        addresses=deps.addresses,
+        reach=deps.reach,
+        default_url=deps.default_embedding_url,
+        check_limit=check_limit,
+        read_limit=read_limit,
+    )
+
+
+async def _check_reranker(
+    deps: CreateDiagBundleDeps,
+    database: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+    migration: asyncio.Task[tuple[CheckResult, CheckFailure | None]],
+    check_limit: float,
+    read_limit: float,
+) -> CheckResult:
+    """리랭커의 `/health`에 닿아 본다(`app/diag_service_checks.py`)."""
+    return await check_reranker(
+        block=await _read_block(database, migration),
+        addresses=deps.addresses,
+        reach=deps.reach,
+        default_url=deps.default_reranker_url,
+        check_limit=check_limit,
+        read_limit=read_limit,
+    )
 
 
 async def _check_database(deps: CreateDiagBundleDeps, check_limit: float) -> CheckResult:

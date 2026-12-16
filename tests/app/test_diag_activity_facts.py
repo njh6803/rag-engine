@@ -76,6 +76,16 @@ class _Schema:
         return self._revision
 
 
+class _NoAddresses:
+    """이 시험은 사실 칸 셋만 본다. 임베딩 서버와 리랭커의 주소는 하나도 없다."""
+
+    async def read_embedding_addresses(self) -> list[str]:
+        return []
+
+    async def read_reranker_addresses(self) -> list[str]:
+        return []
+
+
 class _Folder:
     """쓴 내용을 메모리에 두는 묶음 폴더의 가짜."""
 
@@ -129,7 +139,10 @@ async def _create(
         activity=activity,
         knowledge_base_reports=_no_reports,
         migration_chain=CHAIN,
+        addresses=_NoAddresses(),
         database_url="postgresql+psycopg://rag:SECRET@postgres:5432/ragdb",
+        default_embedding_url=None,
+        default_reranker_url=None,
         release=["rag-engine 0.1.0"],
         clock=lambda: NOW,
     )
@@ -349,7 +362,13 @@ async def test_한_칸을_읽는_일이_한도를_넘기면_그_칸만_timed_out
     assert document["login_events"] == {"unavailable": "timed_out"}
     assert document["search_latency"] != {"unavailable": "timed_out"}
     assert document["job_queue"] != {"unavailable": "timed_out"}
-    assert [check.status.value for check in created.checks] == ["ok", "ok", "ok"]
+    assert [check.status.value for check in created.checks] == [
+        "ok",
+        "ok",
+        "ok",
+        "unchecked",
+        "unused",
+    ]
     assert activity.cancelled == ["login_events"], "한도가 지난 읽기는 취소한다"
 
 

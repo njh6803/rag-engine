@@ -141,10 +141,16 @@ def test_필요한_사실이_없으면_문장을_짓지_않는다() -> None:
 
 def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채우지_않은_자리를_내지_않는다() -> None:
     # 뒤의 티켓이 닫힌 목록에 코드를 더하고 문장을 빠뜨리면 이 시험이 떨어진다.
-    for code, via, reason, applied, names in itertools.product(
-        ResultCode, DiagBundleVia, [None, *UnreachableReason], [None, "a1b2"], [(), ("default",)]
+    for code, via, reason, applied, names, check, http_status in itertools.product(
+        ResultCode,
+        DiagBundleVia,
+        [None, *UnreachableReason],
+        [None, "a1b2"],
+        [(), ("default",)],
+        [None, *CheckName],
+        [None, 503],
     ):
-        label = (code, via, reason, applied, names)
+        label = (code, via, reason, applied, names, check, http_status)
         try:
             sentence = cause_sentence(
                 code,
@@ -156,6 +162,9 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
                 expected="c3d4",
                 knowledge_bases=names,
                 reindex_reasons=[ReindexReason.EMBEDDING_CHANGED],
+                check=check,
+                addresses=[("embedding", 80)],
+                http_status=http_status,
             )
         except ValueError:
             # 사실이 꼭 필요한 코드를 사실 없이 불렀다. 사실이 있는 조합이 같은 코드를 덮는다.
@@ -163,6 +172,12 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
                 assert reason is None, label
             elif code in _INDEX_CODES:
                 assert not names, label
+            elif code in (ResultCode.EMBEDDING_UNREACHABLE, ResultCode.RERANKER_UNREACHABLE):
+                assert reason is None or (
+                    reason is UnreachableReason.BAD_STATUS and http_status is None
+                ), label
+            elif code is ResultCode.NOT_CONFIGURED:
+                assert check is not CheckName.EMBEDDING, label
             else:
                 assert code in (ResultCode.MIGRATION_BEHIND, ResultCode.MIGRATION_UNKNOWN), label
                 assert applied is None, label
@@ -214,6 +229,23 @@ def test_주소_어디든_인코딩하지_않은_골뱅이가_둘_이상이면_�
 )
 def test_골뱅이가_하나이거나_인코딩했으면_호스트를_싣는다(url: str) -> None:
     assert reportable_host("db", url=url) == "db"
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        ("http://rag:123/abc@db:80", "rag"),
+        ("http://secret:99/x@db", "secret"),
+        ("http://rag:12345/pa@ss", "rag"),
+        ("http://rag:pw?x@db:80", "rag"),
+        ("http://rag:pw#x@db:80", "rag"),
+    ],
+)
+def test_골뱅이_하나가_권한부_뒤의_경로나_질의에_있으면_앞쪽을_호스트로_읽어도_비운다(
+    url: str, host: str
+) -> None:
+    """`/`나 `?`에서 권한부를 끊어 읽는 쪽은 비밀번호의 앞부분을 호스트로 읽는다."""
+    assert reportable_host(host, url=url) == "", f"실린 호스트: {host}"
 
 
 def test_호스트가_비면_문장에서_주소_괄호를_뺀다() -> None:
@@ -344,6 +376,10 @@ def test_모든_결과_코드는_점검의_상태가_있다() -> None:
         ResultCode.NO_CURRENT_VERSION: CheckStatus.PROBLEM,
         ResultCode.REINDEX_NEEDED: CheckStatus.PROBLEM,
         ResultCode.NO_DOCUMENTS: CheckStatus.PROBLEM,
+        ResultCode.NOT_CONFIGURED: CheckStatus.UNCHECKED,
+        ResultCode.UNUSED: CheckStatus.UNUSED,
+        ResultCode.EMBEDDING_UNREACHABLE: CheckStatus.PROBLEM,
+        ResultCode.RERANKER_UNREACHABLE: CheckStatus.PROBLEM,
     }
 
 
@@ -476,8 +512,14 @@ def test_색인_점검의_이름과_화면_이름과_결과_코드의_글자() -
     }
 
 
-def test_점검의_차례는_데이터베이스_연결_마이그레이션_색인이다() -> None:
-    assert [name.value for name in CheckName] == ["database", "migration", "index"]
+def test_점검의_차례는_데이터베이스_연결_마이그레이션_색인_임베딩_리랭커다() -> None:
+    assert [name.value for name in CheckName] == [
+        "database",
+        "migration",
+        "index",
+        "embedding",
+        "reranker",
+    ]
 
 
 def test_현재_판이_없는_문장은_이름과_재색인_안내를_든다() -> None:
@@ -539,3 +581,170 @@ def test_재색인_까닭은_준비_명령과_같은_글로_쉼표와_빈칸으�
         reindex_reasons_text([ReindexReason.EMBEDDING_CHANGED, ReindexReason.CHUNKER_CHANGED])
         == "embedding_changed, chunker_changed"
     )
+
+
+# ------------------------------------------------ 임베딩 서버와 리랭커 점검(티켓 08)
+
+EMBEDDING_FOLDER_HINT = (
+    "모델 폴더 models/embedding/이 비어 임베딩 서버가 다시 뜨기를 되풀이하는지 먼저 보세요."
+)
+
+
+def test_임베딩_서버와_리랭커_점검의_이름과_화면_이름과_결과_코드의_글자() -> None:
+    assert CheckName.EMBEDDING.value == "embedding"
+    assert CheckName.RERANKER.value == "reranker"
+    assert CHECK_SCREEN_NAMES[CheckName.EMBEDDING] == "임베딩 서버"
+    assert CHECK_SCREEN_NAMES[CheckName.RERANKER] == "리랭커"
+    assert {
+        ResultCode.EMBEDDING_UNREACHABLE.value,
+        ResultCode.RERANKER_UNREACHABLE.value,
+        ResultCode.NOT_CONFIGURED.value,
+        ResultCode.UNUSED.value,
+    } == {"embedding_unreachable", "reranker_unreachable", "not_configured", "unused"}
+
+
+@pytest.mark.parametrize(
+    ("reason", "word"),
+    [
+        (UnreachableReason.NAME_NOT_FOUND, "이름을 찾지 못함"),
+        (UnreachableReason.REFUSED, "연결 거부"),
+    ],
+)
+def test_임베딩_서버에_이름을_찾지_못하거나_연결을_거부당하면_모델_폴더를_첫_후보로_든다(
+    reason: UnreachableReason, word: str
+) -> None:
+    sentence = cause_sentence(
+        ResultCode.EMBEDDING_UNREACHABLE, reason=reason, addresses=[("embedding", 80)]
+    )
+
+    assert sentence == (
+        f"임베딩 서버(embedding:80)에 닿지 못했습니다({word}). {EMBEDDING_FOLDER_HINT}"
+    )
+
+
+def test_임베딩_서버가_5초_안에_답하지_않으면_시간_초과의_문장이다() -> None:
+    sentence = cause_sentence(
+        ResultCode.EMBEDDING_UNREACHABLE,
+        reason=UnreachableReason.TIMEOUT,
+        addresses=[("embedding", 80)],
+    )
+
+    assert sentence == (
+        "임베딩 서버(embedding:80)가 5초 안에 답하지 않았습니다(시간 초과)."
+        " 임베딩 서버가 멈췄거나 일이 밀려 있을 수 있습니다."
+        " `docker compose logs --tail 200 embedding`을 보세요."
+    )
+
+
+def test_임베딩_서버가_200이_아닌_상태로_답하면_그_상태_코드를_든다() -> None:
+    sentence = cause_sentence(
+        ResultCode.EMBEDDING_UNREACHABLE,
+        reason=UnreachableReason.BAD_STATUS,
+        addresses=[("embedding", 80)],
+        http_status=503,
+    )
+
+    assert sentence == (
+        "임베딩 서버(embedding:80)가 건강 확인에 503로 답했습니다."
+        " 모델을 아직 올리는 중일 수 있습니다. 잠시 뒤 다시 생성해 보세요."
+    )
+
+
+@pytest.mark.parametrize("reason", [UnreachableReason.OTHER, UnreachableReason.REJECTED])
+def test_임베딩_서버에_그_밖의_이유로_닿지_못하면_로그를_보라고_알린다(
+    reason: UnreachableReason,
+) -> None:
+    sentence = cause_sentence(
+        ResultCode.EMBEDDING_UNREACHABLE, reason=reason, addresses=[("embedding", 80)]
+    )
+
+    assert sentence == (
+        "임베딩 서버(embedding:80)에 닿지 못했습니다(그 밖의 오류)."
+        " `docker compose logs --tail 200 embedding`을 보세요."
+    )
+
+
+@pytest.mark.parametrize("reason", list(UnreachableReason))
+def test_리랭커의_문장은_임베딩_서버의_문장에서_이름과_폴더만_바꾼_것이다(
+    reason: UnreachableReason,
+) -> None:
+    addresses = [("host", 80), ("other", 81)]
+
+    embedding = cause_sentence(
+        ResultCode.EMBEDDING_UNREACHABLE, reason=reason, addresses=addresses, http_status=503
+    )
+    reranker = cause_sentence(
+        ResultCode.RERANKER_UNREACHABLE, reason=reason, addresses=addresses, http_status=503
+    )
+
+    assert reranker == embedding.replace("임베딩 서버", "리랭커").replace("embedding", "reranker")
+    assert "임베딩" not in reranker
+    assert "embedding" not in reranker
+
+
+def test_리랭커가_이름을_찾지_못하면_리랭커_모델_폴더를_든다() -> None:
+    sentence = cause_sentence(
+        ResultCode.RERANKER_UNREACHABLE,
+        reason=UnreachableReason.NAME_NOT_FOUND,
+        addresses=[("reranker", 80)],
+    )
+
+    assert sentence == (
+        "리랭커(reranker:80)에 닿지 못했습니다(이름을 찾지 못함)."
+        " 모델 폴더 models/reranker/이 비어 리랭커가 다시 뜨기를 되풀이하는지 먼저 보세요."
+    )
+
+
+def test_문제가_있는_주소가_여럿이면_첫_주소_하나를_들고_외_N곳을_붙인다() -> None:
+    sentence = cause_sentence(
+        ResultCode.EMBEDDING_UNREACHABLE,
+        reason=UnreachableReason.REFUSED,
+        addresses=[("a", 80), ("b", 81), ("c", 82)],
+    )
+
+    assert sentence.startswith("임베딩 서버(a:80 외 2곳)에 닿지 못했습니다(연결 거부).")
+
+
+def test_첫_주소의_호스트를_읽지_못했으면_주소_괄호를_뺀다() -> None:
+    sentence = cause_sentence(
+        ResultCode.EMBEDDING_UNREACHABLE,
+        reason=UnreachableReason.OTHER,
+        addresses=[("", 0), ("b", 81)],
+    )
+
+    assert sentence.startswith("임베딩 서버에 닿지 못했습니다(그 밖의 오류).")
+    assert ":0" not in sentence
+
+
+def test_상태_코드가_없으면_건강_확인_응답의_문장을_짓지_않는다() -> None:
+    with pytest.raises(ValueError, match="상태 코드"):
+        cause_sentence(
+            ResultCode.EMBEDDING_UNREACHABLE,
+            reason=UnreachableReason.BAD_STATUS,
+            addresses=[("embedding", 80)],
+        )
+
+
+def test_닿지_못한_갈래가_없으면_닿지_못했다는_문장을_짓지_않는다() -> None:
+    with pytest.raises(ValueError, match="갈래"):
+        cause_sentence(ResultCode.EMBEDDING_UNREACHABLE, addresses=[("embedding", 80)])
+    with pytest.raises(ValueError, match="갈래"):
+        cause_sentence(ResultCode.RERANKER_UNREACHABLE, addresses=[("reranker", 80)])
+
+
+def test_임베딩_주소를_알_수_없을_때의_문장은_설정_이름을_든다() -> None:
+    assert cause_sentence(ResultCode.NOT_CONFIGURED, check=CheckName.EMBEDDING) == (
+        "데이터베이스에서 임베딩 서버의 주소를 읽지 못했고"
+        " 설정(RAG_DEFAULT_EMBEDDING_URL)에도 없어 확인하지 못했습니다."
+    )
+
+
+def test_어느_점검의_문장인지_모르면_알_수_없음의_문장을_짓지_않는다() -> None:
+    with pytest.raises(ValueError, match="점검의 이름"):
+        cause_sentence(ResultCode.NOT_CONFIGURED)
+    with pytest.raises(ValueError, match="점검의 이름"):
+        cause_sentence(ResultCode.NOT_CONFIGURED, check=CheckName.DATABASE)
+
+
+def test_리랭커를_쓰지_않으면_쓰지_않는다고_적는다() -> None:
+    assert cause_sentence(ResultCode.UNUSED) == "리랭커는 쓰지 않습니다."
