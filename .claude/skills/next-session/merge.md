@@ -32,11 +32,13 @@ next-session `SKILL.md` 순서 1의 본문이다. PR을 연 세션과 인계로 
 
 기준 브랜치가 dev인 티켓 PR은 dev에 strict가 없어 뒤처진 채로도 병합된다. 나란히 도는 티켓 PR이 각자 초록으로 병합된 뒤 dev가 빨개질 수 있으므로, 병합 직전에 `git fetch origin`을 치고 `git merge-base --is-ancestor origin/dev HEAD`가 1이면 `origin/dev`를 이 브랜치에 합치고 `uv run pytest tests/test_plan_status.py`를 직접 돌린 뒤 푸시한다(`docs/constitution/operations.md` 브랜치와 병합). 푸시하면 머리 SHA가 바뀌므로 위 2(봇 회차)의 대기부터 다시 한다.
 
+병합한 뒤에도 같은 위험이 남는다. 병합 직전의 확인과 병합 명령 사이에 다른 PR이 먼저 병합되면 각자 초록이던 두 변경이 합쳐져 빨개질 수 있다. diag-bundle 티켓 10과 12는 2분쯤 사이로 병합돼 dev의 `pyright`, `image`, `e2e`가 빨개졌고(실행 49730691021, 티켓 12가 서버 조립에서 티켓 10의 필수 칸 `activity`를 빠뜨렸다), dev는 빨간 채로 남아 다음 티켓이 서버를 띄우다 찾았다(대기열 `post-merge-base-push-ci-unchecked`의 2회차). 그래서 티켓 PR과 핫픽스를 병합한 세션은 다음 작업을 열기 전에 기준 브랜치의 푸시 실행을 본다. `gh pr view <번호> --json mergeCommit`의 `oid`와 `headSha`가 같은 실행을 `gh run list --branch <기준 브랜치> --workflow ci.yml --event push --json databaseId,headSha,status,conclusion`에서 찾는다(병합 직후에는 아직 등록 전일 수 있으니 몇 초 뒤 다시 읽는다). 돌고 있으면 Bash 도구의 `run_in_background`로 `gh run watch <databaseId> --exit-status --compact`를 띄우고 턴을 끝낸다. 끝난 실행이 초록이 아니면 `gh run view <databaseId> --json jobs`로 실패한 잡과 스텝을 읽어 보고에 적고 사용자에게 알린다. 병합한 PR의 내용 때문이면 고치는 PR을 이어서 연다. 시간 제한 취소처럼 코드와 상관없으면 그 까닭을 적는다. 초록을 본 뒤에 다음 세션을 연다. 출시 PR과 운영에서 개발로 합치기 PR은 이 확인 대신 아래 각 절의 기다림을 따른다.
+
 티켓 PR과 핫픽스는 squash로 티켓 하나가 커밋 하나인 이력을 지킨다. 출시 PR과 운영에서 개발로 합치기 PR을 squash하면 두 브랜치에 같은 변경이 서로 다른 커밋으로 남아, 다음 합치기가 같은 변경을 다시 싣고 충돌한다. 그래서 둘은 merge 커밋이다.
 
 출시 PR과 운영에서 개발로 합치기 PR은 보호 설정에 걸리면 병합하지 않고 사용자에게 넘긴다. 보호 설정은 main이 `tools/protection.json`, dev가 `tools/protection-dev.json`이고(dev는 티켓 `04-dev-branch-create`가 2026-11-12에 따고 만들었다), 두 브랜치 모두 선형 이력을 강제하지 않아 merge 커밋을 받는다(ADR 0016). dev는 strict가 아니라 머리가 main인 운영에서 개발로 합치기 PR이 뒤처진 것으로 막히지 않는다. main은 strict를 그대로 둔다(사용자가 2026-11-13에 티켓 `05-dev-release-pr-step`에서 정했다). main이 strict라 출시 PR은 dev가 main의 머리를 품어야 병합되는데, 앞 출시 PR의 merge 커밋은 dev에 없으므로 운영에서 개발로 합치지 않으면 둘째 출시 PR부터 `BEHIND`가 날 것으로 본다(커밋 관계로 따진 어림이고 이 저장소에서는 출시 PR로 재 보지 않았다). 그래서 출시 PR을 병합한 세션이 바로 main을 dev에 합친다(아래 "출시 PR"의 병합 뒤). 보호 설정을 바꾸는 두 길(출시 PR만 `gh pr merge --admin`으로 병합하기, main의 strict 끄기)은 사용자가 고르지 않았으므로 출시 PR에 `--admin`을 붙이지 않는다. 필수 검사 `verify`의 출처는 main이 `app_id` null이고 dev가 15368로 다르지만 그대로 둔다(두 JSON을 `checks`로 쓰면 맞출 수 있다. 같은 날 사용자가 맞추지 않기로 했다). 저장소의 자동 삭제(`delete_branch_on_merge`)는 2026-11-12에 `gh api`로 읽은 값이 꺼짐(false)이라 머리(dev, main)가 지워지지 않는다. 두 파일은 모두 삭제도 막는다(`allow_deletions: false`).
 
-끝: PR이 병합됐고, 뒤로 넘긴 봇 지적의 일이 병합된 일지 "다음"이나 다음 지시문의 "이어받을 상태"에 있고, 뒷단계가 남아 있지 않다. 핫픽스였으면 "운영에서 개발로 합치기"의 끝 줄과 "릴리스를 기다린다"의 끝 줄까지 찼다.
+끝: PR이 병합됐고, 티켓 PR과 핫픽스면 병합 커밋의 푸시 실행이 초록이거나 그 빨강이 보고에 있고, 뒤로 넘긴 봇 지적의 일이 병합된 일지 "다음"이나 다음 지시문의 "이어받을 상태"에 있고, 뒷단계가 남아 있지 않다. 핫픽스였으면 "운영에서 개발로 합치기"의 끝 줄과 "릴리스를 기다린다"의 끝 줄까지 찼다.
 
 ## 워크트리에서 병합할 때
 

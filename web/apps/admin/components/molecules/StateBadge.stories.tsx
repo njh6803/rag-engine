@@ -1,4 +1,4 @@
-// 원천과 동기화 기록의 상태 배지 견본(보드 cmp-badge). 상태 열세 가지를 글자와 아이콘으로 함께 보인다(만료됨은 토큰 화면이, 백업 중은 백업 화면이 쓴다). 색만으로 상태를 가르지 않는다.
+// 원천과 동기화 기록의 상태 배지 견본(보드 cmp-badge). 상태 열여섯 가지를 글자와 아이콘으로 함께 보인다(만료됨은 토큰 화면이, 백업 중은 백업 화면이, 문제와 확인 못 함은 시스템 화면의 점검 결과가 쓴다. 정상은 점검 결과 상자가 지금은 쓰지 않고(모두 정상이면 한 문장이다) 보드 cmp-badge의 모양을 견본으로만 둔다). 색만으로 상태를 가르지 않는다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { StateBadge } from "./StateBadge";
@@ -26,9 +26,12 @@ const TEXTS = [
   ["not_started", "건너뜀"],
   ["expired", "만료됨"],
   ["backing_up", "백업 중"],
+  ["ok", "정상"],
+  ["problem", "문제"],
+  ["unchecked", "확인 못 함"],
 ] as const;
 
-/** 상태 열세 가지를 한 줄에 하나씩 늘어놓는다. */
+/** 상태 열여섯 가지를 한 줄에 하나씩 늘어놓는다. */
 export const All: Story = {
   render: () => (
     <div className="flex flex-col items-start gap-2 p-4">
@@ -42,5 +45,20 @@ export const All: Story = {
     for (const [, text] of TEXTS) {
       await expect(canvas.getByText(text)).toBeTruthy();
     }
+  },
+};
+
+/** 점검 결과의 표지는 상태의 글 대신 개수를 붙인 글을 보인다("문제 2"). 아이콘과 색은 상태의 것 그대로다. */
+export const Counted: Story = {
+  render: () => (
+    <div className="flex flex-col items-start gap-2 p-4">
+      <StateBadge state="problem" label="문제 2" />
+      <StateBadge state="unchecked" label="확인 못 함 1" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("문제 2")).toBeTruthy();
+    await expect(canvas.getByText("확인 못 함 1")).toBeTruthy();
   },
 };
