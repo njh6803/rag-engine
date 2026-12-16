@@ -284,6 +284,8 @@ describe("릴리스", () => {
     await open();
 
     const heading = await screen.findByRole("heading", { level: 2, name: "릴리스" });
+    // 제목은 응답 전에도 그려지므로, 값이 그려질 때까지 기다린 뒤에 용어와 값을 읽는다.
+    await screen.findByText("릴리스 번호");
     const section = heading.closest("section");
     expect(section).not.toBeNull();
     if (section === null) {
