@@ -78,3 +78,20 @@
 - 푸시 직전 `origin/dev`에 티켓 06(#202)이 들어와 합쳤다. 글자 충돌은 `create_diag_bundle.py`의 `create_diag_bundle` 독스트링 한 곳이었고, 06의 `read_limit` 설명과 이 티켓의 `DiagBundleNotWrittenError` 문장을 한 문장으로 이었다.
 - 글자 충돌 밖의 어긋남 둘을 고쳤다. 06이 `CreateDiagBundleDeps`에 `schema`와 `migration_chain`을 필수 칸으로 더해 서버 조립(`server/app.py`)이 타입 오류가 됐다. 06이 독스트링으로 일러 둔 대로 서버가 이미 가진 엔진을 돌려주는 `PostgresSchemaRevisionReader(lambda: engine)`와 `revision_chain()`을 넘기고 `dispose`는 부르지 않는다(엔진은 서버의 lifespan이 닫는다). 둘째로 점검이 하나에서 둘(데이터베이스, 마이그레이션)이 되어, 점검이 하나라고 가정한 내 시험 셋(`test_create_diag_bundle.py` 둘, `test_admin_diag_bundles.py` 하나)을 둘로 고쳤다.
 - 합친 뒤 `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`(0 오류), `uv run lint-imports`가 초록이고, 관련 시험(`tests/app`, `tests/domain`, 서버 관리 시험 셋, 명령 시험) 1564개 가운데 위 셋만 실패해 고쳤으며 고친 두 파일 98개가 통과했다.
+
+## 회고
+
+후보 여섯을 냈다. 승인 넷(회차 둘, 새 항목 둘), 기각 둘, 넘김 없음. 만료할 항목은 없었다.
+
+- **승인: `stale-editor-pyright-diagnostics`의 3회차.** 사건: 파일을 고칠 때마다, 그리고 `origin/dev`를 합친 뒤에 편집기가 `reportUnknown*`, `Attribute "MIGRATION" is unknown`, `is not defined` 같은 진단을 수십 줄 붙였다. `uv run pyright`는 매번 0 오류였다. 층: 검사가 판정하는 것이 아니라 읽는 쪽의 판단이라 `CLAUDE.md` 환경 함정 한 줄 후보로 두고 다섯 번째에 반영한다. 되돌림: 항목 파일의 승인 줄이다.
+- **승인: `server-test-readtimeout-under-load`의 9회차.** 사건: 병합 커밋의 pre-commit pytest가 `test_admin_backup_schedules.py`의 시험 하나(`httpcore.ReadTimeout`)로 26분 끝에 막았고, 그 파일만 홀로 돌리자 통과했다. 이 항목은 이미 8회차라 chore 계기다. 이 PR은 기능 PR이라 시험을 고쳐 싣지 않았다.
+- **승인: 새 항목 `precommit-oom-under-sibling-sessions`(만료한 `concurrent-checks-exhaust-memory`의 4회차).** 사건: 둘째 시도에서 `pyright-linux`가 Node 메모리 부족으로, `run-hooks`가 종료 코드 3221225773으로, `pytest`가 `access violation`과 4200초 한도로 죽었다. 실패한 시험은 없었는데 70분이 갔고 셋째 시도에서 같은 변경이 통과했다. 층: `tools/run_checks.py`가 부하를 알리는 한 줄(막지 않는다). 되돌림: 새 파일 하나다.
+- **승인: 새 항목 `human-file-parse-exception-gaps`(3회차).** 사건: 사람이 폴더에 둘 수 있는 파일을 읽는 `read_checks`가 `RecursionError`(셀프 리뷰 두 축)와 짝 없는 서로게이트(PR 직전 `bug-perf-review`)를 빠뜨렸다. 같은 꼴을 backup-upgrade 05의 셀프 리뷰도 잡았다(`tests/adapters/test_backup_folder_deep_json.py` 독스트링). 층: 검사로 옮기면 `json.loads`가 받는 바이트의 출처를 몰라 거짓 양성이 많아, `CODING_STANDARDS.md`의 판단 기준 한 줄 후보로 둔다. 되돌림: 새 파일 하나다.
+- **기각: 병합으로 들어온 06이 `CreateDiagBundleDeps`에 필수 칸을 더해 서버 조립이 어긋나고, 점검이 하나에서 둘이 되어 내 시험 셋이 깨진 것.** 글자 충돌은 한 곳이었고 나머지는 `uv run pyright`와 pytest가 합친 직후 바로 잡았다. 이미 있는 검사가 그 자리에서 알렸다.
+- **기각: 독스트링과 주석을 고친 뒤 줄 길이(E501)가 두 번 넘친 것.** 편집 뒤 훅이 그 자리에서 알렸고 `tools/rewrap_comments.py`로 바로 고쳤다.
+
+## 다음
+
+- **티켓 13이 시스템 화면의 릴리스와 묶음 목록을 그린다.** 이 PR의 목록 응답(`latest.checks`가 `null`이면 "가장 최근 묶음을 읽지 못함")과 오류 코드 넷(`diagnostic_folder_unavailable`, `diagnostic_bundle_not_found`, `diagnostic_bundle_in_progress`, `diagnostic_bundle_write_failed`)의 화면 문구가 이미 `web/apps/admin/api/failure/messages.ts`에 있다. 14가 생성과 명령 절을, 15가 설치 안내와 일곱 장면을 이어 한다(15는 11도 기다린다).
+- **후속 후보(Minor): 사람이 폴더에 넣은 큰 파일의 크기 상한.** 목록이 가장 최근 묶음을, 내려받기가 고른 묶음을 통째로 읽는다(67MB는 파싱에 약 1.1초이고 지금은 스레드에서 돈다). 상한의 값을 명세가 정하지 않아 명세 결정이 먼저다. 서버가 만든 묶음은 약 400바이트라 사람이 넣은 파일일 때만 생긴다.
+- **회차 5 이상 대기열 항목은 chore 배치 계기로 이미 서 있다**(`server-test-readtimeout-under-load` 9회차를 포함해 스물일곱 개). 이 기능의 마지막 티켓(15)을 닫은 뒤에 `next-session`이 고른다.
