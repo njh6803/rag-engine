@@ -122,8 +122,8 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/sources/{name}/pause"
   | "/api/v1/admin/sources/{name}/resume"
   | "/api/v1/admin/knowledge-bases"
-  | "/api/v1/admin/knowledge-bases/{name}"
-  | "/api/v1/admin/knowledge-bases/{name}/reindex"
+  | "/api/v1/admin/knowledge-bases/{knowledge_base_id}"
+  | "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex"
   | "/api/v1/ingest/documents"
 >();
 
@@ -135,6 +135,28 @@ expectTypeOf<keyof components["schemas"]["IssuedTokenResponse"]>().toEqualTypeOf
 expectTypeOf<keyof components["schemas"]["TokenListResponse"]>().toEqualTypeOf<"tokens">();
 // 목록의 토큰은 회수한 시각을 싣는다. 회수한 토큰도 목록에 남아 화면이 그 칸으로 가른다(티켓 12).
 expectTypeOf<components["schemas"]["TokenSummary"]["revoked_at"]>().toEqualTypeOf<string | null>();
+
+// 그룹과 지식베이스는 이름이 아니라 UUID로 가리킨다(group-kb 02). 응답이 그 UUID를 싣는다.
+expectTypeOf<keyof components["schemas"]["GroupResponse"]>().toEqualTypeOf<
+  "id" | "name" | "description"
+>();
+expectTypeOf<components["schemas"]["KnowledgeBaseResponse"]["id"]>().toEqualTypeOf<string>();
+expectTypeOf<
+  components["schemas"]["KnowledgeBaseResponse"]["is_default"]
+>().toEqualTypeOf<boolean>();
+// 토큰 범위의 지운 지식베이스는 UUID만 남고 이름이 `null`이다.
+expectTypeOf<keyof components["schemas"]["ScopedKnowledgeBaseResponse"]>().toEqualTypeOf<
+  "id" | "name"
+>();
+expectTypeOf<components["schemas"]["ScopedKnowledgeBaseResponse"]["name"]>().toEqualTypeOf<
+  string | null
+>();
+expectTypeOf<components["schemas"]["TokenSummary"]["knowledge_bases"]>().toEqualTypeOf<
+  components["schemas"]["ScopedKnowledgeBaseResponse"][]
+>();
+expectTypeOf<components["schemas"]["IssueTokenRequest"]["knowledge_bases"]>().toEqualTypeOf<
+  string[] | undefined
+>();
 
 // 백업 목록의 줄은 빈 값을 칸마다 `null`로 싣고 칸은 늘 있다(backup-upgrade 08). 상태는 셋이다.
 expectTypeOf<keyof components["schemas"]["BackupResponse"]>().toEqualTypeOf<

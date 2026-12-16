@@ -3,6 +3,7 @@
 
 import type { DocumentRow, SourceRow } from "../api/documents";
 import type { BlockRow, ChunkRow } from "../api/documents/view";
+import { aGroupId, aKnowledgeBaseId } from "./ids";
 
 let counter = 0;
 
@@ -15,6 +16,7 @@ export function documentRow(overrides: Partial<DocumentRow> = {}): DocumentRow {
     key: `문서-${String(counter)}.pdf`,
     title: `문서-${String(counter)}.pdf`,
     source: "upload",
+    group_id: aGroupId("default"),
     group: "default",
     mime: "application/pdf",
     size_bytes: 3_200_000,
@@ -29,6 +31,7 @@ export function documentRow(overrides: Partial<DocumentRow> = {}): DocumentRow {
     deleted_at: null,
     indexes: [
       {
+        knowledge_base_id: aKnowledgeBaseId("default"),
         knowledge_base: "default",
         index_version: "current",
         status: "indexed",
@@ -71,6 +74,7 @@ export function sourceRow(name: string, kind: SourceRow["kind"] = "push"): Sourc
     kind,
     connector: kind === "pull" ? "server_path" : null,
     config: null,
+    group_id: null,
     group: null,
     schedule: null,
     next_run_at: null,

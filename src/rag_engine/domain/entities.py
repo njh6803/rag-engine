@@ -554,7 +554,7 @@ class SearchFilter:
     """검색 결과를 거르는 조건. 칸마다 `None`이면 그 조건은 없다.
 
     `group_ids`는 조각에 복사한 그룹이 이 가운데 하나인 조각만 남긴다. 비어 있으면 어떤 조각도 맞지
-    않는다(없는 그룹 이름만 준 경우). `updated_after`는 그 시각을 포함하고 `updated_before`는
+    않는다(없는 그룹의 UUID만 준 경우). `updated_after`는 그 시각을 포함하고 `updated_before`는
     포함하지 않는다. 시각은 오프셋이 있는 값이다.
     """
 

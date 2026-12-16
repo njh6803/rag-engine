@@ -1,12 +1,14 @@
 """지식베이스 관리 API(명세 "관리 API", 스토리 33). 모두 `admin` 토큰의 몫이다(인증 미들웨어가
 `reader`의 REST를 막는다).
 
-`GET /knowledge-bases`와 `GET /knowledge-bases/{name}`은 "재색인 필요"와 건설 중인 판의 진행을 낸다.
-`POST /knowledge-bases/{name}/reindex`는 새 판을 만들고 문서마다 작업을 넣어 202로 답한다. 이미
-건설 중인 판이 있으면 409 `reindex_in_progress`다.
+`GET /knowledge-bases`와 `GET /knowledge-bases/{knowledge_base_id}`는 "재색인 필요"와 건설 중인
+판의 진행을 낸다. 지식베이스는 이름이 아니라 UUID로 가리킨다. `POST
+/knowledge-bases/{knowledge_base_id}/reindex`는 새 판을 만들고 문서마다 작업을 넣어 202로
+답한다. 이미 건설 중인 판이 있으면 409 `reindex_in_progress`다.
 """
 
 from datetime import UTC, datetime
+from uuid import UUID
 
 from fastapi import APIRouter, Request
 
@@ -29,7 +31,7 @@ from rag_engine.server.request_context import request_id_of
 _NOT_FOUND: dict[int | str, dict[str, object]] = {
     404: {
         "model": ProblemDetails,
-        "description": "그 이름의 지식베이스가 없다(`knowledge_base_not_found`)",
+        "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
     },
 }
 _REINDEX_RESPONSES: dict[int | str, dict[str, object]] = {
@@ -53,23 +55,27 @@ def build_admin_knowledge_base_router(
             knowledge_bases=[KnowledgeBaseResponse.of(report) for report in found]
         )
 
-    @router.get("/knowledge-bases/{name}", responses=_NOT_FOUND, operation_id="get_knowledge_base")
-    async def knowledge_base(name: str) -> KnowledgeBaseDetailResponse:
-        detail = await get_knowledge_base_detail(unit_of_work, compute_elements, name)
+    @router.get(
+        "/knowledge-bases/{knowledge_base_id}",
+        responses=_NOT_FOUND,
+        operation_id="get_knowledge_base",
+    )
+    async def knowledge_base(knowledge_base_id: UUID) -> KnowledgeBaseDetailResponse:
+        detail = await get_knowledge_base_detail(unit_of_work, compute_elements, knowledge_base_id)
         return KnowledgeBaseDetailResponse.detail_of(detail)
 
     @router.post(
-        "/knowledge-bases/{name}/reindex",
+        "/knowledge-bases/{knowledge_base_id}/reindex",
         status_code=202,
         responses=_REINDEX_RESPONSES,
         operation_id="reindex_knowledge_base",
     )
-    async def reindex(name: str, request: Request) -> ReindexResponse:
+    async def reindex(knowledge_base_id: UUID, request: Request) -> ReindexResponse:
         started = await start_reindex(
             unit_of_work,
             maintenance,
             compute_elements,
-            name,
+            knowledge_base_id,
             request_id=request_id_of(request.scope),
             now=datetime.now(UTC),
         )

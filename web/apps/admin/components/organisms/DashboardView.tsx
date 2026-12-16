@@ -36,8 +36,8 @@ interface DashboardViewProps {
     /** 시작 요청이 가는 중이다. */
     readonly pending: boolean;
     /** 마지막 시작 요청의 실패와 그 요청이 겨눈 지식베이스. */
-    readonly failure: { readonly name: string; readonly error: RequestFailure } | null;
-    readonly onStart: (name: string) => void;
+    readonly failure: { readonly id: string; readonly error: RequestFailure } | null;
+    readonly onStart: (id: string) => void;
   };
 }
 

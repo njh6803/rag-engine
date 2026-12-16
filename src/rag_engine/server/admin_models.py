@@ -43,6 +43,7 @@ class IndexStatusResponse(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    knowledge_base_id: UUID = Field(description="지식베이스의 UUID")
     knowledge_base: str = Field(description="지식베이스 이름")
     index_version: IndexVersionStatus = Field(
         description="`current`(현재 판)나 `building`(건설 중인 판)"
@@ -54,6 +55,7 @@ class IndexStatusResponse(BaseModel):
     @staticmethod
     def of(report: IndexReport) -> "IndexStatusResponse":
         return IndexStatusResponse(
+            knowledge_base_id=report.knowledge_base_id,
             knowledge_base=report.knowledge_base,
             index_version=report.version,
             status=report.state,
@@ -69,6 +71,7 @@ class DocumentResponse(BaseModel):
     key: str
     title: str
     source: str
+    group_id: UUID = Field(description="문서가 속한 그룹의 UUID")
     group: str
     mime: str
     size_bytes: int
@@ -105,6 +108,7 @@ class DocumentResponse(BaseModel):
             key=document.key,
             title=document.title,
             source=report.source,
+            group_id=document.group_id,
             group=report.group,
             mime=document.mime,
             size_bytes=document.size_bytes,
@@ -212,16 +216,21 @@ class JobDetailResponse(BaseModel):
 
 
 class GroupResponse(BaseModel):
-    """그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다."""
+    """그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다."""
 
     model_config = ConfigDict(frozen=True)
 
+    id: UUID = Field(
+        description=(
+            "그룹의 UUID. 수집 API의 `group`, 문서 목록의 `group`, 원천 만들기의 `group`에 적는다"
+        )
+    )
     name: str = Field(description="그룹 이름")
     description: str = Field(description="그룹의 설명. 적지 않았으면 빈 글자")
 
     @staticmethod
     def of(group: Group) -> "GroupResponse":
-        return GroupResponse(name=group.name, description=group.description)
+        return GroupResponse(id=group.id, name=group.name, description=group.description)
 
 
 class GroupListResponse(BaseModel):

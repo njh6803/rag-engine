@@ -1,5 +1,22 @@
 import { describe, expect, test } from "vitest";
-import { withInstrumentParticle, withObjectParticle, withSubjectParticle } from "./korean";
+import {
+  withCompanionParticle,
+  withInstrumentParticle,
+  withObjectParticle,
+  withSubjectParticle,
+} from "./korean";
+
+describe("이름 뒤에 함께 조사를 붙인다", () => {
+  test.each([
+    // 받침이 있으면 과, 없으면 와다.
+    ["그룹", "그룹과"],
+    ["영업 지원", "영업 지원과"],
+    ["지식베이스", "지식베이스와"],
+    ["개발 문서", "개발 문서와"],
+  ])("%s 는 %s", (name, expected) => {
+    expect(withCompanionParticle(name)).toBe(expected);
+  });
+});
 
 describe("이름 뒤에 주격 조사를 붙인다", () => {
   test.each([

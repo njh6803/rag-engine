@@ -31,6 +31,14 @@
   --spacing-conditions: 272px;
   /* 검색 시험의 결과 열이 줄을 바꾸기 전에 지키는 최소 폭. */
   --spacing-results: 320px;
+  /*
+   * 여러 개 고르기 칸의 치수(그려 둔 보드 cmp-multi). 고른 항목은 높이 26px 의 칩이고, 칩의 빼기 단추는 20px 의 정사각형이다.
+   * 목록은 240px 를 넘으면 안에서 밀리고, 열기 단추는 줄 바꿈 전에 120px 의 폭을 지킨다.
+   */
+  --spacing-chip: 26px;
+  --spacing-chip-x: 20px;
+  --spacing-multi-list: 240px;
+  --spacing-multi-trigger: 120px;
 }
 
 /*

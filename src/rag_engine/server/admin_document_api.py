@@ -54,8 +54,8 @@ _CHUNKS_PROBLEMS: dict[int | str, dict[str, object]] = {
     404: {
         "model": ProblemDetails,
         "description": (
-            "그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스이거나"
-            " 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`)"
+            "그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스의"
+            " UUID이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`)"
         ),
     },
 }
@@ -177,10 +177,10 @@ def build_admin_document_router(
     async def chunks(
         document_id: UUID,
         knowledge_base: Annotated[
-            str | None,
+            UUID | None,
             Query(
-                description="이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스"
-                " 가운데 이름순으로 첫째다"
+                description="이 지식베이스(UUID)의 조각을 읽는다. 비우면 그 문서의 그룹이 든"
+                " 지식베이스 가운데 이름순으로 첫째다"
             ),
         ] = None,
         limit: Limit = DEFAULT_LIMIT,

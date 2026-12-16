@@ -11,12 +11,14 @@ export type BackupStatus = components["schemas"]["BackupStatusResponse"];
 export type BackupWarning = components["schemas"]["BackupWarningResponse"];
 
 /**
- * 지식베이스의 재색인을 시작한다. 서버가 새 색인 판을 만들고 문서마다 작업을 넣은 뒤 202 로 답한다. 건설 중인 판이 이미 있으면
- * 409 `reindex_in_progress` 를 던진다.
+ * 지식베이스의 재색인을 시작한다. 지식베이스는 이름이 아니라 UUID(`id`)로 가리킨다. 서버가 새 색인 판을 만들고 문서마다 작업을
+ * 넣은 뒤 202 로 답한다. 건설 중인 판이 이미 있으면 409 `reindex_in_progress` 를 던진다.
  */
-export async function startReindex(name: string): Promise<void> {
+export async function startReindex(knowledgeBaseId: string): Promise<void> {
   const { error, response } = await adminClient()
-    .POST("/api/v1/admin/knowledge-bases/{name}/reindex", { params: { path: { name } } })
+    .POST("/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex", {
+      params: { path: { knowledge_base_id: knowledgeBaseId } },
+    })
     .catch((cause: unknown) => {
       throw unreachable(cause);
     });

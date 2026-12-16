@@ -7,6 +7,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi } from "vitest";
 import type { DocumentRow, SourceRow } from "../../api/documents";
 import { documentRow, sourceRow } from "../../testing/documents";
+import { aKnowledgeBaseId } from "../../testing/ids";
 import { useNodeMultipart } from "../../testing/multipart";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
@@ -196,6 +197,7 @@ describe("문서 줄", () => {
       source: "nas-manuals",
       indexes: [
         {
+          knowledge_base_id: aKnowledgeBaseId("a"),
           knowledge_base: "a",
           index_version: "current",
           status: "indexed",
@@ -203,6 +205,7 @@ describe("문서 줄", () => {
           error_code: null,
         },
         {
+          knowledge_base_id: aKnowledgeBaseId("b"),
           knowledge_base: "b",
           index_version: "current",
           status: "indexed",

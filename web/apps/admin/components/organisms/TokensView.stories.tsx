@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
-import { aToken } from "../../testing/tokens";
+import { aDeletedScope, aScope, aToken } from "../../testing/tokens";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { AdminFrame } from "../templates/AdminFrame";
@@ -36,7 +36,7 @@ const SCENE = [
   }),
   aToken({
     name: "support-bot",
-    knowledge_bases: ["default"],
+    knowledge_bases: [aScope("default")],
     expires_at: new Date(2026, 11, 31, 0, 0).toISOString(),
     created_at: new Date(2026, 10, 12, 9, 30).toISOString(),
   }),
@@ -87,7 +87,7 @@ export const WithExpired: Story = {
       ...SCENE.slice(0, 2),
       aToken({
         name: "support-bot",
-        knowledge_bases: ["default"],
+        knowledge_bases: [aScope("default")],
         expires_at: new Date(2026, 10, 30, 0, 0).toISOString(),
         created_at: new Date(2026, 10, 12, 9, 30).toISOString(),
       }),
@@ -95,6 +95,39 @@ export const WithExpired: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getAllByText("만료됨")).toHaveLength(1);
+  },
+};
+
+/**
+ * 지운 지식베이스가 범위에 남은 토큰(보드 tok-list). 지운 것만 가리키면 "삭제된 지식베이스"와 UUID 앞부분이 서고, 살아 있는 것과
+ * 섞이면 "삭제된 지식베이스 1개" 가 서며, 지운 것만 가리키는 토큰이 있으면 표 아래에 회수하고 새로 발급하라는 안내가 선다.
+ */
+export const WithDeletedKnowledgeBases: Story = {
+  args: {
+    tokens: [
+      ...SCENE.slice(0, 3),
+      aToken({
+        name: "old-sales-bot",
+        knowledge_bases: [aDeletedScope("0193c4a3-5b24-7000-8000-000000000001")],
+        created_at: new Date(2026, 9, 20, 15, 10).toISOString(),
+      }),
+      aToken({
+        name: "dev-assistant",
+        knowledge_bases: [aScope("dev"), aDeletedScope("0193c4a3-5b24-7000-8000-000000000002")],
+        expires_at: new Date(2027, 2, 31, 0, 0).toISOString(),
+        created_at: new Date(2026, 10, 20, 11, 45).toISOString(),
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("0193c4a3-5b24…")).toBeTruthy();
+    await expect(canvas.getByText("삭제된 지식베이스 1개")).toBeTruthy();
+    await expect(
+      canvas.getByText(
+        "삭제된 지식베이스만 가리키는 토큰은 아무것도 찾지 못합니다. 회수하고 새로 발급하세요.",
+      ),
+    ).toBeTruthy();
   },
 };
 

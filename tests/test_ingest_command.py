@@ -1,4 +1,4 @@
-"""`rag-engine ingest <경로> [--group 이름] [--wait] [--timeout 초]`(명세 "관리 명령", 스토리 9).
+"""`rag-engine ingest <경로> [--group UUID] [--wait] [--timeout 초]`(명세 "관리 명령", 스토리 9).
 
 파일 하나나 폴더를 서버 없이 수집한다. 폴더면 지원 확장자의 파일을 재귀로 걷고 키는 폴더 기준 상대
 경로(POSIX 구분자)다. `--wait`는 넣은 문서마다 작업이 없어질 때까지 기다리고, 색인이 실패한 문서가
@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import LiteralString
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -34,6 +34,8 @@ PDF = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\n"
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
 출장 = docx_bytes("제2조 출장", "출장비는 실비로 정산한다.")
 DEFAULT_DIMENSIONS = 1024
+# argparse가 값을 거부하면 끝나는 코드다.
+ARGUMENT_ERROR = 2
 WORKER_PAUSE_SECONDS = 0.2
 WORKER_STOP_SECONDS = 60
 WAIT_ROWS_SECONDS = 60
@@ -169,11 +171,15 @@ def test_같은_폴더를_다시_넣으면_unchanged를_한_줄씩_찍는다(
     assert _query(ingest_database_url, "SELECT count(*) FROM documents") == [(3,)]
 
 
-def test_group을_주면_그_그룹의_문서로_넣는다(ingest_database_url: str, docs: Path) -> None:
+def test_group에_UUID를_주면_그_그룹의_문서로_넣는다(ingest_database_url: str, docs: Path) -> None:
     with psycopg.connect(ingest_database_url, autocommit=True) as connection:
-        connection.execute("INSERT INTO groups (id, name) VALUES (gen_random_uuid(), '팀B')")
+        row = connection.execute(
+            "INSERT INTO groups (id, name) VALUES (gen_random_uuid(), '팀B') RETURNING id"
+        ).fetchone()
+    assert row is not None
+    group_id: UUID = row[0]
 
-    assert _run([str(docs), "--group", "팀B"]) == 0
+    assert _run([str(docs), "--group", str(group_id)]) == 0
 
     groups = _query(
         ingest_database_url,
@@ -182,13 +188,39 @@ def test_group을_주면_그_그룹의_문서로_넣는다(ingest_database_url: 
     assert groups == [("팀B",)]
 
 
-def test_없는_그룹_이름이면_아무_파일도_넣지_않고_종료_코드_1이다(
+def test_group을_적지_않으면_기본_그룹의_문서로_넣는다(
+    ingest_database_url: str, docs: Path
+) -> None:
+    assert _run([str(docs)]) == 0
+
+    groups = _query(
+        ingest_database_url,
+        "SELECT DISTINCT g.name FROM documents d JOIN groups g ON g.id = d.group_id",
+    )
+    assert groups == [("default",)]
+
+
+def test_group에_이름을_적으면_인자_오류로_끝나고_아무_파일도_넣지_않는다(
     ingest_database_url: str, docs: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert _run([str(docs), "--group", "없는그룹"]) == 1
+    assert _run([str(docs), "--group", "default"]) == ARGUMENT_ERROR
 
     output = capsys.readouterr()
-    assert "없는그룹" in output.err
+    assert "UUID" in output.err
+    assert output.out == ""
+    assert _query(ingest_database_url, "SELECT count(*) FROM documents") == [(0,)]
+    assert _query(ingest_database_url, "SELECT count(*) FROM jobs") == [(0,)]
+
+
+def test_없는_그룹_UUID면_아무_파일도_넣지_않고_종료_코드_1이다(
+    ingest_database_url: str, docs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = uuid4()
+
+    assert _run([str(docs), "--group", str(missing)]) == 1
+
+    output = capsys.readouterr()
+    assert str(missing) in output.err
     assert output.out == ""
     assert _query(ingest_database_url, "SELECT count(*) FROM documents") == [(0,)]
     assert _query(ingest_database_url, "SELECT count(*) FROM jobs") == [(0,)]

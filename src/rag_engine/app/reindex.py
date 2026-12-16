@@ -38,13 +38,13 @@ async def start_reindex(
     unit_of_work: UnitOfWork,
     maintenance: IndexMaintenance,
     compute_elements: ComputeIndexElements,
-    name: str,
+    knowledge_base_id: UUID,
     *,
     request_id: UUID,
     now: datetime,
 ) -> ReindexStarted:
     async with unit_of_work.begin() as transaction:
-        found = await transaction.catalog.get_knowledge_base(name)
+        found = await transaction.catalog.get_knowledge_base_by_id(knowledge_base_id)
     if found is None:
         raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "지식베이스를 찾을 수 없다")
     await clean_retired_versions(maintenance, found.id)
