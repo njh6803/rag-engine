@@ -89,3 +89,5 @@ CodeRabbit 축: Minor 셋, 모두 유효했다.
 - 15번 티켓(`ready-for-agent`)이 11을 기다렸다. 이 티켓이 병합되면 15를 시작한다.
 - 이월 후보(받는 티켓은 아직 없고 이 일지가 기록이다): 주소의 질의·조각과 `/login`으로 끝난 주소가 `/login` 결합에서 어긋나는 것, 건강 확인의 동시 수, 명세 "층과 의존성"의 이음매 수 문장.
 - IPv6 주소의 `<호스트>:<포트>`가 대괄호를 잃는다. 설정이 IPv6를 받게 될 때 다시 본다.
+- 비 UTF-8 경로가 묶음 생성 전체를 죽인다(PR 봇 첫 회차 Minor). Linux에서 `RAG_SOURCES_DIR` 같은 경로 설정에 비 UTF-8 바이트가 있으면 `os.environ`이 surrogateescape 글자를 내고, `render_bundle`(`app/create_diag_bundle.py`)의 UTF-8 인코딩이 `UnicodeEncodeError`를 낸다. 원천 칸이 싣는 경로도 같은 위험이라 직렬화 공통 지점에서 고치는 별도 작은 변경으로 한다(surrogate만 `\udcXX`로 쓰고 정상 한글은 그대로).
+- `reach_http`(`adapters/service_reach.py`)가 `.host`를 읽는 자리가 `try` 밖이라 `http://xn--a:1` 같은 주소는 `UnicodeError`가 새어 나가 점검이 `internal_error`가 된다(PR 봇 첫 회차 Minor). 임베딩·리랭커·관리자 페이지 점검이 함께 쓰는 포트라 호출자 모두를 시험하는 별도 작은 변경으로 한다(변환 실패는 `OTHER`).
