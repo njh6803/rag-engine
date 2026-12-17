@@ -61,9 +61,11 @@ jobs:
     # 시험과 서버를 죽이고 다시 만드는 시험 10분에 브라우저로 관리 포트의 수락 장면을 밟는 시험의 상한 45분(tests/standalone 의
     # BROWSER_SECONDS, 재지 않은 상한이다)을 더한 85분, 점검(Grype 의 취약점 DB 를 실행마다 새로 받는다. 이미지가
     # 하나 늘어 2분을 더했다. 이것도 재지 않은 어림이다) 12분, 올리기(같은 빌더의 캐시로 다시 짓고 증명과 함께 올린다) 10분, 대조와 아티팩트 5분이다.
-    # 합이 135분이라 140분으로 둔다.
+    # 합이 135분이다. 단독 compose 시험에 진단 묶음의 장면 일곱(diag-bundle 15)이 더해져 ci.yml 의 standalone 잡과 같이 10분을
+    # 얹은 145분이라 150분으로 둔다(장면 일곱은 개발 PC 에서 손으로 본 2분 34초에 정리 21초이고 티켓 Comments 에 있다. 러너에서 몇 배
+    # 걸릴지는 재지 않은 어림이다).
     # agent-os 의 짓는 잡 30분을 옮기지 않았다. 1800초의 기다림보다 잡이 먼저 끝난다.
-    timeout-minutes: 140
+    timeout-minutes: 150
     environment: release
     env:
       PYTHONUTF8: "1"
@@ -157,7 +159,7 @@ jobs:
       - name: 파이썬 의존성
         if: steps.plan.outputs.release == 'true'
         run: uv sync --frozen
-      # 단독 compose 시험이 브라우저로 관리 포트의 수락 장면을 밟는다(tests/standalone 의 마지막 시험, 장면은
+      # 단독 compose 시험이 브라우저로 관리 포트의 수락 장면을 밟는다(tests/standalone 의 브라우저 시험, 장면은
       # web/apps/admin/e2e/installed/). 그 시험에 Node 24 와 pnpm 과 Playwright 의 Chromium 이 든다. pnpm 은 ci.yml 처럼 corepack 으로
       # 켜고(버전은 web/package.json 의 packageManager), 캐시는 쓰지 않는다(위 uv 와 같은 까닭). 의존성은 잠금 파일 그대로 받고 설치 스크립트는
       # 돌리지 않는다. 비밀 값을 받는 환경 안이고, 시험에 드는 것은 Playwright 뿐이라 그 스크립트가 필요하지 않다.
