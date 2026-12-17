@@ -47,6 +47,13 @@
 - 남긴 것: 없다.
 - 다음 층(PR 봇)에 밀 새 문장: 위 고친 문장 `닫힘 (…, grilling 스킬의 사실 찾기 문단 끝에 보고를 옮길 때 파일과 행을 함께 옮기라는 문장들을 더했다)`.
 
+## PR 봇 회차
+
+PR #217을 연 뒤 `@coderabbitai review`를 남기고 `tools/wait_ci.py 217`로 기다렸다. 검사 열셋(CodeRabbit, `claude-review`, `e2e`, `eval-fast`, `eval-full`, `image`, `python`, `standalone`, `ticket`, `title`, `verify`, `visual`, `web`)이 헤드 `0cbd52a`에서 모두 통과했다. CodeRabbit이 리뷰했고(`Finished`) 인라인 지적이 하나 있었다. `claude-review`는 지적 없음이었다(경계 축을 봤고 제목 접두와 계약 영향 "없음"을 맞다고 적었다. `gh api repos/njh6803/rag-engine/issues/217/comments`로 읽었다).
+
+- 첫 회차의 Minor를 고쳤다(CodeRabbit, `.scratch/harness/issues/grilling-evidence-file-carry.md` 6행). 새 문장 "명세는 본문이 아니라 Further Notes에 모은다"가 `docs/agents/issue-tracker.md` 25행(프로브를 근거를 드는 자리에서 파일 이름으로 가린다)과 어긋났다. Further Notes로 모으는 규칙은 31행이 "코드를 읽은 근거"에만 건다. 스킬 23행과 티켓을 같은 범위로 줄였다. 두 줄을 열어 맞는 지적임을 확인했다(손으로 읽었다).
+- 다음 층에 밀 새 문장: 스킬의 `명세에서 코드를 읽은 근거 파일은 본문이 아니라 Further Notes에 모으고, 프로브 파일은 근거를 드는 자리에서 파일 이름으로 가리킨다`.
+
 ## 회고
 
 후보 일곱, 승인 0, 기각 7, 넘김 0. 만료할 항목은 없었다(`uv run python tools/queue_open_rows.py`가 "만료할 항목: (없음)"을 냈다. 워크트리라 `--ref origin/dev`로 한 번 더 돌리지 않았다. 만료로 닫을 항목이 없을 때는 두 출력을 견줄 일이 없기 때문이다).
