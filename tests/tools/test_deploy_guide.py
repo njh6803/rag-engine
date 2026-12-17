@@ -40,6 +40,7 @@ MODELS_NOTE = STANDALONE / "models" / "README.txt"
 SOURCES_NOTE = STANDALONE / "sources" / "README.txt"
 STANDALONE_TEST = REPO / "tests" / "standalone" / "test_standalone_compose.py"
 WEB_BACKUPS = REPO / "web" / "apps" / "admin" / "format" / "backups.ts"
+WEB_DIAGNOSTICS = REPO / "web" / "apps" / "admin" / "format" / "diagnostics.ts"
 SERVER_DOCKERFILE = REPO / "deploy" / "images" / "Dockerfile"
 
 # 명세 "설치 안내"와 03의 일지가 넘긴 문장에서 안내가 반드시 가져야 할 낱말. 낱말마다 그 낱말이
@@ -148,6 +149,14 @@ REQUIRED: dict[str, str] = {
     "tar tzf": "떠 둔 파일을 끝까지 읽어 보는 명령",
     "docker compose config --images": "떠 둔 볼륨 명령이 쓸 데이터베이스 이미지를 읽는 명령",
     "docker compose logs migrate": "올린 뒤 재색인이 필요한지 한 줄을 보는 명령",
+    "rag-engine_diag": "진단 묶음 볼륨의 이름",
+    "rag-engine diag create": "명령으로 진단 묶음을 만드는 명령",
+    "rag-engine diag list": "진단 묶음의 목록을 보는 명령",
+    "rag-engine diag delete": "진단 묶음을 지우는 명령",
+    "docker compose cp server:/diag/": "진단 묶음을 서버 밖으로 꺼내는 명령",
+    "no container found": "서버 컨테이너가 없을 때 꺼내기가 내는 오류",
+    "docker compose up --no-start --no-deps server": "서버 컨테이너를 만들기만 하는 명령",
+    "docker compose logs --tail 200": "묶음과 함께 보낼 로그를 받는 명령",
 }
 
 # 운영자는 쓰지 않는 저장소 안의 말. 안내와 두 폴더의 설명에 새면 운영자가 뜻을 알 수 없다.
@@ -166,7 +175,7 @@ INTERNAL_WORDS = (
 
 # 설치 안내의 `docker compose` 명령이 서비스 이름을 받는 동사와, 그 동사가 값을 받는 옵션.
 SERVICE_VERBS = ("exec", "run", "stop", "logs", "restart")
-VALUE_OPTIONS = ("-v", "-e", "--user", "-u", "--entrypoint", "-p", "-f", "--profile")
+VALUE_OPTIONS = ("-v", "-e", "--user", "-u", "--entrypoint", "-p", "-f", "--profile", "--tail")
 
 
 def 없는_항목(guide: str) -> list[str]:
@@ -421,6 +430,7 @@ class 묶음_파일(NamedTuple):
     sources_note: str
     bake: str
     web_backups: str
+    web_diagnostics: str
     server_dockerfile: str
 
 
@@ -439,6 +449,7 @@ def 묶음_파일_읽기() -> 묶음_파일:
         sources_note=read(SOURCES_NOTE),
         bake=read(REPO / "deploy" / "images" / "docker-bake.hcl"),
         web_backups=read(WEB_BACKUPS),
+        web_diagnostics=read(WEB_DIAGNOSTICS),
         server_dockerfile=read(SERVER_DOCKERFILE),
     )
 
@@ -979,8 +990,9 @@ def 백업_명령_어긋남(files: 묶음_파일) -> list[str]:
         for index in range(len(words) - 1):
             if words[index : index + 2] == ("rag-engine", "backup") and words not in allowed:
                 problems.append(f"시험에 명령 상수가 없는 백업 명령이다: {' '.join(words)}")
-        if words[:3] == ("docker", "compose", "cp") and words != 시험의_명령(
-            "BACKUP_EJECT_COMMAND"
+        if words[:3] == ("docker", "compose", "cp") and words not in (
+            시험의_명령("BACKUP_EJECT_COMMAND"),
+            시험의_명령("DIAG_EJECT_COMMAND"),
         ):
             problems.append(f"안내하지 않는 docker compose cp 명령이다: {' '.join(words)}")
 
@@ -1061,6 +1073,99 @@ def 진단_묶음_볼륨_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+# 안내가 bash 블록으로 적는 진단 묶음의 명령. 이름은 단독 compose 시험의 최상위 상수다.
+DIAG_GUIDE_COMMANDS = (
+    "DIAG_CREATE_COMMAND",
+    "DIAG_LIST_COMMAND",
+    "DIAG_EJECT_COMMAND",
+    "DIAG_DELETE_COMMAND",
+    "DIAG_CONTAINER_CREATE_COMMAND",
+    "CONTAINER_STATUS_COMMAND",
+    "CONTAINER_LOGS_COMMAND",
+)
+# 안내가 적어도 되는 `rag-engine diag …` 명령. 이 밖의 꼴은 시험이 치지 않은 명령이다.
+DIAG_ALLOWED_COMMANDS = ("DIAG_CREATE_COMMAND", "DIAG_LIST_COMMAND", "DIAG_DELETE_COMMAND")
+# 화면의 명령 상수(`DIAGNOSTIC_COMMANDS`)의 키와, 그 키가 안내와 같아야 하는 시험의 상수.
+WEB_DIAGNOSTIC_COMMANDS = {
+    "create": "DIAG_CREATE_COMMAND",
+    "list": "DIAG_LIST_COMMAND",
+    "eject": "DIAG_EJECT_COMMAND",
+    "status": "CONTAINER_STATUS_COMMAND",
+    "logs": "CONTAINER_LOGS_COMMAND",
+}
+
+
+def 화면의_진단_명령(web: str) -> dict[str, str]:
+    """`DIAGNOSTIC_COMMANDS`가 줄마다 `이름: "명령",` 꼴로 적은 명령. 같은 파일의 다른 상수와 섞이지
+    않게 그 상수의 중괄호 안만 읽는다."""
+    block = re.search(r"export const DIAGNOSTIC_COMMANDS = \{\n(.*?)\n\} as const;", web, re.DOTALL)
+    assert block is not None, "화면에 DIAGNOSTIC_COMMANDS 가 없다"
+    found = re.findall(r"^\s+(\w+): \"(.*)\",$", block.group(1), flags=re.MULTILINE)
+    return dict(found)
+
+
+def 화면의_로그_주의(web: str) -> str:
+    """화면이 넷째 단계 아래에 보이는 `LOG_WARNING`의 글."""
+    found = re.search(r"export const LOG_WARNING =\s*\"(.*)\";", web)
+    assert found is not None, "화면에 LOG_WARNING 이 없다"
+    return found.group(1)
+
+
+def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
+    """안내 17절의 진단 명령이 단독 compose 시험의 명령 상수와 화면의 명령
+    상수(`DIAGNOSTIC_COMMANDS`)와 어긋난 곳(diag-bundle 15, 스토리 73). 셋이 글자 하나까지 같아야
+    한다. 꺼내는 명령이 가리키는 서버 안의 폴더가 compose의 묶음 볼륨이 붙는 자리와 같은지, 안내가
+    적는 로그 주의가 화면의 글과 같은지도 본다. 상수를 맞대는 것이지 그 명령을 모두 실행한다는 뜻은
+    아니다. 시험이 실제로 밟는 것은 만들기, 꺼내기, 서버 컨테이너가 없을 때의 두 단계, 상태와 로그를
+    받는 명령이다."""
+    problems: list[str] = []
+    commands = 안내의_낱말_명령(files.guide)
+
+    for name in DIAG_GUIDE_COMMANDS:
+        if 시험의_명령(name) not in commands:
+            problems.append(f"안내에 시험의 {name} 명령이 없다: {' '.join(시험의_명령(name))}")
+
+    allowed = {시험의_명령(name) for name in DIAG_ALLOWED_COMMANDS}
+    container_create = 시험의_명령("DIAG_CONTAINER_CREATE_COMMAND")
+    for words in commands:
+        for index in range(len(words) - 1):
+            if words[index : index + 2] == ("rag-engine", "diag") and words not in allowed:
+                problems.append(f"시험에 명령 상수가 없는 진단 명령이다: {' '.join(words)}")
+        if words[:4] == ("docker", "compose", "up", "--no-start") and words != container_create:
+            problems.append(f"시험에 명령 상수가 없는 컨테이너 만들기 명령이다: {' '.join(words)}")
+        # 꺼내는 명령은 안내에 둘이다(서버 컨테이너가 있을 때와 두 단계). 하나만 어긋나도 잡으려고
+        # 백업과 진단 묶음의 꺼내기 말고는 `docker compose cp`를 받지 않는다.
+        if words[:3] == ("docker", "compose", "cp") and words not in (
+            시험의_명령("BACKUP_EJECT_COMMAND"),
+            시험의_명령("DIAG_EJECT_COMMAND"),
+        ):
+            problems.append(f"시험에 명령 상수가 없는 꺼내기 명령이다: {' '.join(words)}")
+
+    screen = 화면의_진단_명령(files.web_diagnostics)
+    for key, name in WEB_DIAGNOSTIC_COMMANDS.items():
+        if screen.get(key) != " ".join(시험의_명령(name)):
+            problems.append(f"화면의 {key} 명령이 시험과 다르다: {screen.get(key)}")
+    if set(screen) != set(WEB_DIAGNOSTIC_COMMANDS):
+        problems.append(f"화면의 명령 키가 시험이 맞대는 키와 다르다: {sorted(screen)}")
+
+    slot = 시험의_글("FILE_NAME_SLOT")
+    if f'COMMAND_FILE_NAME_SLOT = "{slot}"' not in files.web_diagnostics:
+        problems.append(f"화면의 파일 이름 자리가 {slot} 가 아니다")
+
+    source = next(
+        (word for word in 시험의_명령("DIAG_EJECT_COMMAND") if word.startswith("server:")), ""
+    )
+    if source.removeprefix("server:") != f"{DIAG_DIR}/{slot}":
+        problems.append(
+            f"꺼내는 명령이 compose 의 묶음 볼륨 {DIAG_DIR} 를 가리키지 않는다: {source}"
+        )
+
+    warning = 화면의_로그_주의(files.web_diagnostics)
+    if warning not in files.guide:
+        problems.append(f"안내에 화면의 로그 주의가 없다: {warning}")
+    return problems
+
+
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
 정합_검사: dict[str, Callable[[묶음_파일], list[str]]] = {
     "인증서 이름": 인증서_이름_어긋남,
@@ -1078,6 +1183,7 @@ def 진단_묶음_볼륨_어긋남(files: 묶음_파일) -> list[str]:
     "관리 포트 리스너": 관리_포트_리스너_어긋남,
     "백업 명령": 백업_명령_어긋남,
     "진단 묶음 볼륨": 진단_묶음_볼륨_어긋남,
+    "진단 명령": 진단_명령_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
@@ -1331,6 +1437,86 @@ def 진단_묶음_볼륨_어긋남(files: 묶음_파일) -> list[str]:
     ("진단 묶음 볼륨", "compose", "      - data:/data\n", "      - diag:/data\n"),
     # 관리자 페이지가 받는 포트를 바꾼다(서버가 닿는 주소와 어긋난다).
     ("진단 묶음 볼륨", "compose", "http://127.0.0.1:3000/login", "http://127.0.0.1:3001/login"),
+    # 진단 명령. 안내의 명령과 로그 주의, 화면의 명령 상수와 로그 주의를 한 글자씩 어긋낸다.
+    ("진단 명령", "guide", "rag-engine diag create", "rag-engine diag make"),
+    ("진단 명령", "guide", "rag-engine diag list\n```", "rag-engine diag ls\n```"),
+    (
+        "진단 명령",
+        "guide",
+        "docker compose run --rm --no-deps server rag-engine diag delete",
+        "docker compose run --rm --no-deps server rag-engine diag remove",
+    ),
+    (
+        "진단 명령",
+        "guide",
+        "docker compose cp server:/diag/<파일 이름> ./\n```\n\n한 번도",
+        "docker compose cp server:/dg/<파일 이름> ./\n```\n\n한 번도",
+    ),
+    (
+        "진단 명령",
+        "guide",
+        "docker compose up --no-start --no-deps server",
+        "docker compose up --no-deps server",
+    ),
+    (
+        "진단 명령",
+        "guide",
+        "docker compose ps -a\ndocker compose logs --tail 200\n",
+        "docker compose ps\ndocker compose logs --tail 200\n",
+    ),
+    (
+        "진단 명령",
+        "guide",
+        "docker compose ps -a\ndocker compose logs --tail 200\n",
+        "docker compose ps -a\ndocker compose logs --tail 100\n",
+    ),
+    ("진단 명령", "guide", "보내기 전에 훑어보세요.", "보내기 전에 읽어 보세요."),
+    (
+        # 필수 명령은 그대로 두고 허용된 꼴 밖의 `rag-engine diag` 명령 한 줄만 더한다.
+        "진단 명령",
+        "guide",
+        "rag-engine diag list\n```",
+        "rag-engine diag list\ndocker compose run --rm --no-deps server rag-engine diag purge\n```",
+    ),
+    (
+        # 필수 명령은 그대로 두고 허용된 꼴 밖의 `docker compose cp` 한 줄만 더한다.
+        "진단 명령",
+        "guide",
+        "docker compose cp server:/diag/<파일 이름> ./\n```\n\n한 번도",
+        "docker compose cp server:/diag/<파일 이름> ./\n"
+        "docker compose cp ./<파일 이름> server:/diag/\n```\n\n한 번도",
+    ),
+    (
+        "진단 명령",
+        "web_diagnostics",
+        "docker compose run --rm --no-deps server rag-engine diag create",
+        "docker compose run --rm --no-deps server rag-engine diag make",
+    ),
+    (
+        "진단 명령",
+        "web_diagnostics",
+        'eject: "docker compose cp server:/diag/<파일 이름> ./"',
+        'eject: "docker compose cp server:/dg/<파일 이름> ./"',
+    ),
+    (
+        "진단 명령",
+        "web_diagnostics",
+        'logs: "docker compose logs --tail 200"',
+        'logs: "docker compose logs --tail 100"',
+    ),
+    (
+        "진단 명령",
+        "web_diagnostics",
+        'status: "docker compose ps -a"',
+        'status: "docker compose ps"',
+    ),
+    ("진단 명령", "web_diagnostics", "보내기 전에 훑어보세요.", "보내기 전에 읽어 보세요."),
+    (
+        "진단 명령",
+        "web_diagnostics",
+        'COMMAND_FILE_NAME_SLOT = "<파일 이름>"',
+        'COMMAND_FILE_NAME_SLOT = "<이름>"',
+    ),
 )
 
 

@@ -46,11 +46,19 @@ compose가 갈린다. 관리자 페이지는 관리 포트(8443)로 닿고, 시�
 복원하는 차례"를 글자 그대로 밟아 되살린다(모델 폴더와 `.env`와 인증서는 호스트 폴더라 남는다).
 뒤의 시험은 복원해 되살린 스택에서 돈다. 끝쪽에는 서버를 죽이거나 다시 만들거나 멈추는 시험이 모여
 있다. 다시 만들거나 멈추는 둘은 `finally`에서 되돌리고, 죽이는 시험은 재시작 정책이 서버를
-되살린다. 맨 마지막 시험은 되살아난 스택에서 브라우저로 관리 포트를 밟는다. 그 시험에는 Node 24와
+되살린다. 브라우저 시험은 되살아난 스택에서 브라우저로 관리 포트를 밟는다. 그 시험에는 Node 24와
 corepack으로 켠 pnpm과 Playwright의 Chromium이 든다.
+
+브라우저 시험 앞에는 일부러 깨뜨린 설치의 장면 넷(진단 묶음, diag-bundle 15)이 있다. 원천 폴더를
+지우고, `.env`의 임베딩 모델 이름을 바꾸고, `admin`과 `postgres`를 멈춘 채 묶음을 만들어 꺼내 점검
+결과를 본 뒤, 장면마다 되돌린다. 되돌린 스택에서 브라우저 시험이 도므로 되돌림이 틀리면 거기서
+드러난다. 브라우저 시험 뒤의 장면 셋(마이그레이션을 돌리지 않음, 문서를 하나도 넣지 않음, 임베딩
+모델 파일 없음)은 같은 설치 폴더에서 프로젝트 이름만 달리한 둘째 설치에서 돈다. 호스트의 443과
+8443을 비우려고 주 스택의 `proxy`만 멈추고, 둘째 설치를 내린 뒤 다시 켠다.
 """
 
 import asyncio
+import contextlib
 import http.client
 import json
 import os
@@ -65,7 +73,7 @@ import tarfile
 import threading
 import time
 import warnings
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Generator, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -137,6 +145,31 @@ ALL_UP_COMMAND: Final = ("docker", "compose", "up", "-d", "--wait")
 ROTATE_SIGNING_KEY_COMMAND: Final = (
     "docker", "compose", "exec", "server", "rag-engine", "rotate-signing-key",
 )  # fmt: skip
+# 설치 안내 17절 "문제가 생겼을 때"의 명령이다. 설치 안내 시험(tests/tools/test_deploy_guide.py)이
+# 이 상수들과 안내와 화면의 명령 상수(web/apps/admin/format/diagnostics.ts의
+# `DIAGNOSTIC_COMMANDS`)를 같은 글자로 맞대어 본다. 일곱 장면은 이 명령을 터미널 없이 치려고 `run`
+# 뒤에 `-T`를 더하고 (`unattended`), 프로젝트 이름(`-p`)을 더해 쳐서 묶음을 만들고 꺼낸다. 서버
+# 컨테이너가 없을 때의 두 단계는 `DIAG_CONTAINER_CREATE_COMMAND` 뒤에 `DIAG_EJECT_COMMAND`를 친다.
+# 장면이 치는 것은 만들기, 목록, 꺼내기, 컨테이너 만들기다. `DIAG_DELETE_COMMAND`와
+# `CONTAINER_STATUS_COMMAND`, `CONTAINER_LOGS_COMMAND`는 안내와 글자를 맞대는 데만 쓰고 장면은 치지
+# 않는다(지우는 명령의 동작은 `tests/test_diag_list_delete_command.py`가 본다).
+DIAG_DIR: Final = "/diag"
+DIAG_CREATE_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "server", "rag-engine", "diag", "create",
+)  # fmt: skip
+DIAG_LIST_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "server", "rag-engine", "diag", "list",
+)  # fmt: skip
+DIAG_EJECT_COMMAND: Final = ("docker", "compose", "cp", f"server:{DIAG_DIR}/{FILE_NAME_SLOT}", "./")
+DIAG_DELETE_COMMAND: Final = (
+    "docker", "compose", "run", "--rm", "--no-deps", "server", "rag-engine", "diag", "delete",
+    FILE_NAME_SLOT,
+)  # fmt: skip
+DIAG_CONTAINER_CREATE_COMMAND: Final = (
+    "docker", "compose", "up", "--no-start", "--no-deps", "server",
+)  # fmt: skip
+CONTAINER_STATUS_COMMAND: Final = ("docker", "compose", "ps", "-a")
+CONTAINER_LOGS_COMMAND: Final = ("docker", "compose", "logs", "--tail", "200")
 # 프록시 컨테이너 안의 주 설정. compose의 `proxy` 서비스가 `command`의 `-c`로 주는 경로다. 설치
 # 안내의 `nginx -t -c`와 `nginx -s reload -c`가 같은 경로를 쓴다.
 PROXY_MAIN_CONFIG: Final = "/etc/rag-engine/proxy/nginx.conf"
@@ -1660,6 +1693,236 @@ def test_서버가_멈춘_동안에도_질의_문자열의_표지가_관리자_�
     assert marker not in log
 
 
+# ------------------------------ 일부러 깨뜨린 설치의 장면(진단 묶음) ------------------------------
+#
+# 장면마다 묶음을 만들어 안내의 `docker compose cp`로 꺼내고, 꺼낸 묶음의 `checks`에서 기대한 점검의
+# 상태와 결과 코드를 본다(명세 "단독 compose 시험"). 갈래와 원인 문장은 보지 않는다. 문장은 단위
+# 시험이 본다. 사실 칸은 "색인 판이 설정과 다름" 하나에서만 본다.
+#
+# 어느 쪽으로 되돌리나(티켓 15의 정함). 이미 떠 있는 스택에서 되돌릴 수 있는 장면 넷은 이 스택에서
+# 깨뜨리고 장면 안의 `finally`로 되돌린다. 브라우저 시험이 그 뒤에 돌므로 되돌림이 틀리면 거기서
+# 드러난다. 되돌릴 수 없는 것(마이그레이션을 돌리기 전, 문서를 넣기 전, 모델 폴더가 쓸 수 없는 채로
+# 처음 뜨는 것)은 브라우저 시험 뒤에 둘째 설치(프로젝트 이름만 다른 같은 폴더)로 보인다.
+
+BUNDLE_NAME_PATTERN: Final = r"rag-engine-diag-\d{8}T\d{6}Z-(screen|command)\.json"
+DIAGNOSTIC_CREATE_PATH: Final = "/api/v1/admin/diagnostic-bundles"
+# 명령은 이 시간까지 점검을 기다린다(300초). 그 한도에 닿아도 돌아오게 여유를 둔다.
+DIAG_COMMAND_SECONDS: Final = 360.0
+# 원천 폴더 장면이 만드는 원천과 그 폴더. 폴더는 장면이 만들고 지우고 다시 만든다.
+VANISHING_FOLDER: Final = "vanishing-manuals"
+# 색인 판 장면이 `.env`에 더하는 임베딩 모델 이름. 임베딩 서버가 올린 모델(`BAAI/bge-m3`)과 다르다.
+RENAMED_EMBEDDING_MODEL: Final = "e2e/renamed-embedding-model"
+
+
+@contextlib.contextmanager
+def timed(scene: str) -> Generator[None]:
+    """장면이 걸린 초를 표준 오류에 한 줄로 남긴다. CI 시간 한도를 셀 때 읽는다(티켓 15)."""
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        print(
+            f"SCENE-SECONDS {scene} {time.monotonic() - started:.1f}", file=sys.stderr, flush=True
+        )
+
+
+def unattended(template: Sequence[str]) -> list[str]:
+    """안내의 `run` 명령에 터미널 없이 치는 `-T`를 더한다(`run`이 아닌 명령은 그대로)."""
+    words = list(template)
+    if words[2:3] == ["run"]:
+        words.insert(words.index("--no-deps") + 1, "-T")
+    return words
+
+
+def secrets_of(stack: Stack) -> list[str]:
+    """꺼낸 묶음에 글로 들어 있으면 안 되는 이 실행의 비밀. 데이터베이스 비밀번호와 인증 토큰과 첫
+    계정의 비밀번호다."""
+    env = (stack.directory / ".env").read_text(encoding="utf-8")
+    password = next(
+        (
+            line.partition("=")[2]
+            for line in env.splitlines()
+            if line.startswith("POSTGRES_PASSWORD=")
+        ),
+        "",
+    )
+    # 둘째 설치는 인증 토큰을 발급하지 않아 `stack.token`이 빈 문자열이고, 그 설치의 묶음에서는 이
+    # 비밀을 거를 수 없다(아래 `if value`가 뺀다). 토큰은 주 스택의 장면에서만 본다.
+    found = [password, stack.token, stack.admin_password]
+    assert found[0], "`.env`에 데이터베이스 비밀번호가 없다"
+    return [value for value in found if value]
+
+
+def eject_bundle(stack: Stack, name: str) -> dict[str, object]:
+    """안내의 `docker compose cp`로 묶음을 꺼내 읽는다. 이 실행의 비밀이 글로 들어 있지 않은지도
+    본다(명세 "단독 compose 시험")."""
+    backup_run(stack, DIAG_EJECT_COMMAND, name)
+    text = (stack.directory / name).read_text(encoding="utf-8")
+    for secret in secrets_of(stack):
+        assert secret not in text, f"꺼낸 묶음 {name}에 비밀이 글로 들어 있다"
+    return json_object(text)
+
+
+def create_by_command(stack: Stack) -> str:
+    """안내의 명령으로 묶음을 만들고 `diag list`에도 나오는지 본 뒤 그 이름을 낸다. 표준 출력은 이름
+    한 줄이다."""
+    created = backup_run(stack, unattended(DIAG_CREATE_COMMAND), timeout=DIAG_COMMAND_SECONDS)
+    name = created.stdout.strip()
+    assert re.fullmatch(BUNDLE_NAME_PATTERN, name) and name.endswith("-command.json"), created
+    listed = backup_run(stack, unattended(DIAG_LIST_COMMAND))
+    assert name in listed.stdout, listed.stdout
+    return name
+
+
+def bundle_by_command(stack: Stack) -> dict[str, object]:
+    """안내의 명령으로 묶음을 만들어 꺼낸다. 서버 컨테이너가 있는 설치의 꺼내기다."""
+    bundle = eject_bundle(stack, create_by_command(stack))
+    assert bundle["created_via"] == "command", bundle
+    return bundle
+
+
+def bundle_by_command_in_two_steps(stack: Stack) -> dict[str, object]:
+    """서버 컨테이너가 없는 설치의 꺼내기. 첫 `cp`가 `no container found`로 실패하는 것을 보고,
+    `docker compose up --no-start --no-deps server`로 컨테이너만 만든 뒤 다시 꺼낸다(명세 "꺼내는
+    길")."""
+    name = create_by_command(stack)
+    early = backup_run(stack, DIAG_EJECT_COMMAND, name, check=False)
+    assert early.returncode != 0 and "no container found" in early.stderr, early
+    backup_run(stack, DIAG_CONTAINER_CREATE_COMMAND)
+    bundle = eject_bundle(stack, name)
+    assert bundle["created_via"] == "command", bundle
+    return bundle
+
+
+def bundle_by_screen(stack: Stack) -> dict[str, object]:
+    """관리 포트로 로그인해 생성 경로를 부르고(화면의 경로), 만든 묶음을 안내의 명령으로 꺼낸다."""
+    status, _, body = admin_request(
+        stack,
+        "POST",
+        DIAGNOSTIC_CREATE_PATH,
+        headers={"Cookie": log_in(stack)},
+        timeout=60,
+    )
+    assert status == 201, body
+    created = json_object(body.decode("utf-8"))
+    name = str(created["name"])
+    assert re.fullmatch(BUNDLE_NAME_PATTERN, name) and created["created_via"] == "screen", created
+    bundle = eject_bundle(stack, name)
+    assert bundle["created_via"] == "screen", bundle
+    return bundle
+
+
+def read_checks(bundle: Mapping[str, object]) -> dict[str, tuple[str, str]]:
+    """점검 이름마다 (상태, 결과 코드)."""
+    return {
+        str(check["name"]): (str(check["status"]), str(check["code"]))
+        for check in _OBJECTS.validate_python(bundle["checks"])
+    }
+
+
+def test_장면_원천_폴더_없음_원천_폴더가_source_unreadable이다(stack: Stack) -> None:
+    # 서버 경로 원천을 만든 뒤 서버 기계에서 그 폴더를 지운다. 화면의 경로로 묶음을 만든다.
+    folder = stack.directory / "sources" / VANISHING_FOLDER
+    folder.mkdir()
+    folder.chmod(0o755)
+    created, _, body = request(
+        "POST",
+        "/api/v1/admin/sources",
+        headers=bearer(stack) | {"Content-Type": "application/json"},
+        body=json.dumps(
+            {
+                "name": VANISHING_FOLDER,
+                "kind": "pull",
+                "connector": "server_path",
+                "config": {"folder": VANISHING_FOLDER},
+            }
+        ).encode(),
+        cafile=stack.directory / "tls" / "fullchain.pem",
+    )
+    assert created == 201, body
+    try:
+        shutil.rmtree(folder)
+        with timed("원천 폴더 없음"):
+            checks = read_checks(bundle_by_screen(stack))
+    finally:
+        # 폴더를 다시 만들어 원천이 읽히게 한다. 원천은 남아도 뒤의 시험에 해가 없다.
+        folder.mkdir(exist_ok=True)
+        folder.chmod(0o755)
+
+    assert checks["sources"] == ("problem", "source_unreadable"), checks
+    assert checks["database"] == ("ok", "ok"), checks
+
+
+def test_장면_색인_판이_설정과_다름_색인이_reindex_needed이고_까닭에_embedding_changed가_있다(
+    stack: Stack,
+) -> None:
+    # 문서가 든 설치에서 `.env`의 임베딩 모델 이름을 바꾸고 다시 띄운다. 이름이 임베딩 서버가 올린
+    # 모델과 달라도 서버와 준비 명령이 뜨는지는 이 장면이 처음 돌려 본다(티켓 15).
+    env_file = stack.directory / ".env"
+    original = env_file.read_text(encoding="utf-8")
+    try:
+        # 원본 끝에 개행이 없어도 앞 줄에 붙지 않도록 줄을 먼저 바꾼다.
+        env_file.write_text(
+            original + f"\nRAG_DEFAULT_EMBEDDING_MODEL={RENAMED_EMBEDDING_MODEL}\n",
+            encoding="utf-8",
+        )
+        backup_run(stack, ALL_UP_COMMAND, timeout=UP_TIMEOUT)
+        assert until_ready(stack, 120) is not None
+        migrate_log = service_logs(stack, "migrate")
+        with timed("색인 판이 설정과 다름"):
+            bundle = bundle_by_screen(stack)
+    finally:
+        env_file.write_text(original, encoding="utf-8")
+        backup_run(stack, ALL_UP_COMMAND, timeout=UP_TIMEOUT)
+    assert until_ready(stack, 120) is not None
+    # 되돌린 준비 명령은 임베딩 모델을 설정 값으로 되돌리고 재색인이 필요하다고 하지 않는다.
+    assert "재색인 필요" not in service_logs(stack, "migrate")
+
+    assert "재색인 필요" in migrate_log and "embedding_changed" in migrate_log, migrate_log
+    assert read_checks(bundle)["index"] == ("problem", "reindex_needed")
+    facts = _OBJECTS.validate_python(bundle["knowledge_bases"])
+    needed = [fact for fact in facts if fact["reindex_needed"] is True]
+    assert needed, facts
+    assert all("embedding_changed" in _as_list(fact["reindex_reasons"]) for fact in needed), needed
+
+
+_LIST: Final = TypeAdapter(list[object])
+
+
+def _as_list(value: object) -> list[object]:
+    return _LIST.validate_python(value)
+
+
+def test_장면_관리자_페이지_컨테이너_꺼짐_관리자_페이지가_admin_page_unreachable이다(
+    stack: Stack,
+) -> None:
+    try:
+        compose(stack, "stop", "admin")
+        with timed("관리자 페이지 컨테이너 꺼짐"):
+            checks = read_checks(bundle_by_command(stack))
+    finally:
+        compose(stack, "up", "-d", "--wait", "--no-deps", "admin", timeout=UP_TIMEOUT)
+
+    assert checks["admin_page"] == ("problem", "admin_page_unreachable"), checks
+    assert checks["database"] == ("ok", "ok"), checks
+
+
+def test_장면_데이터베이스_꺼짐_연결이_database_unreachable이고_셋이_blocked_by_database이다(
+    stack: Stack,
+) -> None:
+    try:
+        compose(stack, "stop", "postgres")
+        with timed("데이터베이스 꺼짐"):
+            checks = read_checks(bundle_by_command(stack))
+    finally:
+        backup_run(stack, DATABASE_ONLY_UP_COMMAND, timeout=UP_TIMEOUT)
+        assert until_ready(stack, 120) is not None
+
+    assert checks["database"] == ("problem", "database_unreachable"), checks
+    for name in ("migration", "index", "sources"):
+        assert checks[name] == ("unchecked", "blocked_by_database"), (name, checks)
+
+
 # ------------------------------ 브라우저로 밟는 수락 장면 ------------------------------
 
 
@@ -1727,3 +1990,118 @@ def test_관리_포트로_연_브라우저가_수락_장면을_밟고_상한보�
     # 실패하면 Playwright의 출력 끝(실패한 걸음과 오류)을 싣는다. 계정 비밀번호는 시험마다 새로
     # 만드는 일회용이라 출력에 실려도 스택과 함께 쓸모가 없어진다.
     assert done.returncode == 0, output[-6000:]
+
+
+# ------------------------------ 둘째 설치의 장면(진단 묶음) ------------------------------
+#
+# 같은 설치 폴더에서 프로젝트 이름만 달리해 새로 띄운 설치다. 볼륨이 새것이라 마이그레이션을 돌리기
+# 전과 문서를 넣기 전의 상태를 만들 수 있다. 장면의 차례가 상태를 잇는다. 마이그레이션을 돌리지
+# 않음 → 문서를 하나도 넣지 않음 → 임베딩 모델 파일 없음이다. 뒤 장면은 앞 장면이 만든 상태를 멱등
+# 명령(`second_up`)으로 다시 갖추므로 혼자 돌려도 된다. 둘째 설치의 프록시가 호스트의 443과 8443을
+# 써야 해서 `second` 픽스처가 주 스택의 프록시를 멈추고 끝나면 다시 켠다. 브라우저 시험 뒤에 돌므로
+# 주 스택의 프록시가 멈춘 채 도는 시험은 없다.
+
+BROKEN_MODELS_FILE: Final = "compose.broken-models.yaml"
+# 임베딩 서버의 모델 폴더(`/data`) 자리에 새 이름 있는 볼륨을 붙인다. 새 볼륨은 root 소유라 사용자
+# 번호 10001인 임베딩 서버가 쓰지 못한다(release-image 프로브 `standalone/run_download_out.txt`).
+# 묶음의 compose는 고치지 않고 덧씌우는 파일만 더한다.
+BROKEN_MODELS_OVERRIDE: Final = """\
+services:
+  embedding:
+    volumes:
+      - broken-models:/data
+volumes:
+  broken-models:
+"""
+SECOND_UP_COMMAND: Final = ("docker", "compose", "up", "-d", "--wait", "server", "admin", "proxy")
+EMBEDDING_DOWN_SECONDS: Final = 120.0
+
+
+def second_compose(second: Stack, *args: str, timeout: float = COMPOSE_TIMEOUT) -> None:
+    """둘째 설치에 덧씌우는 파일까지 얹어 compose를 친다."""
+    run(
+        ["docker", "compose", "-p", second.project, "-f", "compose.yaml", "-f", BROKEN_MODELS_FILE,
+         *args],
+        cwd=second.directory,
+        env=clean_environment(),
+        timeout=timeout,
+    )  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def second(stack: Stack) -> Iterator[Stack]:
+    project = PROJECT_PREFIX + "b-" + secrets.token_hex(4)
+    refuse_existing(project)
+    (stack.directory / BROKEN_MODELS_FILE).write_text(BROKEN_MODELS_OVERRIDE, encoding="utf-8")
+    built = Stack(project, stack.directory, stack.namespace, stack.version, "", (None, 0.0))
+    try:
+        compose(stack, "stop", "proxy")
+        yield built
+    finally:
+        try:
+            second_compose(built, "down", "-v", "--remove-orphans", timeout=UP_TIMEOUT)
+        finally:
+            leftovers = run(
+                ["docker", "volume", "ls", "-q", "--filter", f"name={project}_"], check=False
+            ).stdout.split()
+            if leftovers:
+                run(["docker", "volume", "rm", "-f", *leftovers], check=False)
+            # 둘째 설치가 443을 쥐고 남아 주 프록시가 못 뜨면 조용히 꺼진 채 두지 않고 실패로
+            # 드러낸다.
+            compose(stack, "start", "proxy")
+
+
+def second_up(second: Stack) -> None:
+    """둘째 설치의 서버, 관리자 페이지, 프록시를 띄우고 첫 계정을 만든다. 이미 떠 있으면 아무것도
+    바꾸지 않는다. 서버가 기다리는 마이그레이션과 데이터베이스가 함께 뜬다. 임베딩 서버와 작업자는
+    띄우지 않는다."""
+    backup_run(second, SECOND_UP_COMMAND, timeout=UP_TIMEOUT)
+    assert until_ready(second, 120) is not None
+    if not second.admin_password:
+        second.admin_password = create_first_account(second)
+
+
+def test_장면_마이그레이션을_돌리지_않음_색인과_원천_폴더가_blocked_by_migration이다(
+    second: Stack,
+) -> None:
+    # 새 프로젝트에서 `postgres`만 띄운다. 서버 컨테이너가 없어 꺼내기는 두 단계다.
+    with timed("마이그레이션을 돌리지 않음"):
+        backup_run(
+            second, ("docker", "compose", "up", "-d", "--wait", "postgres"), timeout=UP_TIMEOUT
+        )
+        checks = read_checks(bundle_by_command_in_two_steps(second))
+
+    assert checks["database"] == ("ok", "ok"), checks
+    assert checks["migration"] == ("problem", "migration_not_run"), checks
+    for name in ("index", "sources"):
+        assert checks[name] == ("unchecked", "blocked_by_migration"), (name, checks)
+
+
+def test_장면_문서를_하나도_넣지_않음_색인이_no_documents이다(second: Stack) -> None:
+    # 띄우기만 하고 문서를 넣지 않는다. 화면의 경로로 만든다.
+    second_up(second)
+    with timed("문서를 하나도 넣지 않음"):
+        checks = read_checks(bundle_by_screen(second))
+
+    assert checks["migration"] == ("ok", "ok"), checks
+    assert checks["index"] == ("problem", "no_documents"), checks
+
+
+def test_장면_임베딩_모델_파일_없음_임베딩_서버가_embedding_unreachable이다(second: Stack) -> None:
+    # 모델 폴더 자리에 사용자 번호 10001이 쓸 수 없는 빈 볼륨을 붙여 임베딩 서버만 띄운다. 기다리지
+    # 않는다. 건강해지지 않기 때문이다. 작업자는 띄우지 않는다.
+    second_up(second)
+    second_compose(second, "up", "-d", "--no-deps", "embedding", timeout=UP_TIMEOUT)
+    started = time.monotonic()
+    while time.monotonic() - started < EMBEDDING_DOWN_SECONDS:
+        states = {
+            str(service["Service"]): str(service.get("State"))
+            for service in json_objects(compose(second, "ps", "-a", "--format", "json").stdout)
+        }
+        if states.get("embedding") in ("exited", "restarting"):
+            break
+        time.sleep(2)
+    with timed("임베딩 모델 파일 없음"):
+        checks = read_checks(bundle_by_screen(second))
+
+    assert checks["embedding"] == ("problem", "embedding_unreachable"), checks
