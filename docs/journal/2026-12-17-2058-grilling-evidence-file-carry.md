@@ -37,6 +37,16 @@
 - 다시 돌린 것: `uv run python tools/check_instructions.py`(아래 확인에 적는다). 포맷, 타입, 경계, 전체 시험은 커밋의 pre-commit이 갈음한다.
 - 다음 층에 밀 새 문장: 위 고친 것의 `SKILL.md` 새 문장 중 "라이브러리 소스면 설치한 버전", "`tools/extract_asks.py agents`로 그 보고를 되살리거나", "명세는 본문이 아니라 Further Notes에 모은다".
 
+## PR 직전 리뷰
+
+커밋 `6f0605bf`(기준 `origin/dev`는 이 브랜치의 조상이라 합칠 것 없음)에 `coderabbit-review`를 돌렸다. 문서만 바뀐 PR도 면제가 아니라서 돌렸다.
+
+- CLI 결과: `Seat: not assigned`(`Plan: Free`, CLI 0.7.5)였지만 리뷰는 끝까지 돌았고(`review_completed`) 지적은 0건이다. 검토한 파일은 바뀐 파일 넷과 같다.
+- 서브에이전트가 직접 읽고 대 본 것: 새 문장 셋(읽은 커밋과 설치한 버전, 명세는 Further Notes, `tools/extract_asks.py agents`)이 `docs/agents/issue-tracker.md` 31행, `.claude/skills/to-spec/SKILL.md` 65행, 같은 스킬 17행과 모순 없다. 일지가 인용한 줄 번호와 `uv run pytest tests/tools/test_check_instructions.py tests/test_plan_status.py`의 171개 통과도 서브에이전트가 다시 돌려 맞는다고 했다.
+- 고친 것: 대기열 항목의 상태 줄이 "한 줄을 더했다"로 남아 있었다(Minor). 티켓과 머리 주석은 "문장들"로 고쳤는데 이 줄만 빠졌다. "문장들을 더했다"로 맞췄다.
+- 남긴 것: 없다.
+- 다음 층(PR 봇)에 밀 새 문장: 위 고친 문장 `닫힘 (…, grilling 스킬의 사실 찾기 문단 끝에 보고를 옮길 때 파일과 행을 함께 옮기라는 문장들을 더했다)`.
+
 ## 회고
 
 후보 일곱, 승인 0, 기각 7, 넘김 0. 만료할 항목은 없었다(`uv run python tools/queue_open_rows.py`가 "만료할 항목: (없음)"을 냈다. 워크트리라 `--ref origin/dev`로 한 번 더 돌리지 않았다. 만료로 닫을 항목이 없을 때는 두 출력을 견줄 일이 없기 때문이다).
