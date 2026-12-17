@@ -120,8 +120,10 @@ def _current(settings: Settings, dumped: Mapping[str, JsonValue], field: str) ->
 
 
 def _host_port(address: JsonValue) -> str | None:
-    """주소에서 `<호스트>:<포트>`만 낸다. 주소로 읽히지 않거나 호스트를 믿을 수 없으면 `None`이다.
-    사용자 이름, 비밀번호, 경로, 질의 인자는 싣지 않는다(원칙 V)."""
+    """주소에서 `<호스트>:<포트>`만 낸다. 스킴이 `http`나 `https`가 아니거나, 주소로 읽히지 않거나
+    호스트를 믿을 수 없으면 `None`이다. 포트는 적힌 그대로 싣고(`0`이나 65535를 넘는 값도 거르지
+    않는다), 적지 않았으면 스킴의 기본 포트다. 사용자 이름, 비밀번호, 경로, 질의 인자는 싣지
+    않는다(원칙 V)."""
     if not isinstance(address, str):
         return None
     try:
