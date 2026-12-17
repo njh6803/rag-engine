@@ -49,6 +49,7 @@ from rag_engine.domain.diag_checks import (
     table_read_block,
     total_limit_seconds,
 )
+from rag_engine.domain.diag_settings import SettingsReport
 from rag_engine.domain.entities import IndexVersionStatus, JsonValue, ReindexReason
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult, UnreachableReason
 
@@ -64,6 +65,7 @@ ALL_CHECKS = [
     CheckName.EMBEDDING,
     CheckName.RERANKER,
     CheckName.SOURCES,
+    CheckName.ADMIN_PAGE,
 ]
 
 type Behavior = Callable[[], Awaitable[ReachResult]]
@@ -299,6 +301,7 @@ def _deps(
     *,
     default_embedding_url: str | None = None,
     default_reranker_url: str | None = None,
+    admin_page_url: str | None = None,
 ) -> CreateDiagBundleDeps:
     return CreateDiagBundleDeps(
         reach=reach,
@@ -313,6 +316,8 @@ def _deps(
         database_url=DATABASE_URL,
         default_embedding_url=default_embedding_url,
         default_reranker_url=default_reranker_url,
+        admin_page_url=admin_page_url,
+        settings=SettingsReport(values=(), withheld=()),
         release=RELEASE,
         clock=lambda: NOW,
     )
@@ -361,6 +366,7 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
         "sources",
         "search_latency",
         "login_events",
+        "settings",
         "job_queue",
     ]
     assert document["format"] == 1
@@ -419,6 +425,15 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
             "code": "ok",
             "message": "정상입니다.",
             "details": {"checked": 0, "problems": 0, "unchecked": 0, "sources": []},
+        },
+        {
+            "name": "admin_page",
+            "status": "unchecked",
+            "code": "not_configured",
+            "message": (
+                "설정에 관리자 페이지의 주소(RAG_ADMIN_PAGE_URL)가 없어 확인하지 못했습니다."
+            ),
+            "details": {},
         },
     ]
     assert document["sources"] == []
@@ -709,6 +724,7 @@ async def test_쓰지_못하면_폴더_오류가_올라오고_점검_결과를_�
         (CheckName.EMBEDDING, ResultCode.OK),
         (CheckName.RERANKER, ResultCode.UNUSED),
         (CheckName.SOURCES, ResultCode.OK),
+        (CheckName.ADMIN_PAGE, ResultCode.NOT_CONFIGURED),
     ]
     assert error.failures == ()
     assert error.removed_partials == (partial,)
@@ -742,6 +758,7 @@ async def test_쓰지_못한_오류에도_예상하지_못한_오류와_치우�
         ResultCode.NOT_CONFIGURED,
         ResultCode.UNUSED,
         ResultCode.BLOCKED_BY_DATABASE,
+        ResultCode.NOT_CONFIGURED,
     ]
     assert MARKER not in str(error), "예외의 글을 옮기지 않는다"
 
@@ -1077,19 +1094,22 @@ async def test_읽기가_예상하지_못한_오류를_내면_internal_error이�
     assert table_read_block(created.checks[0], migration) is ResultCode.BLOCKED_BY_MIGRATION
 
 
-async def test_생성_전체의_한도가_먼저_차면_여섯_점검_모두_timed_out이다() -> None:
+async def test_생성_전체의_한도가_먼저_차면_데이터베이스를_기다리는_여섯_점검만_timed_out이다() -> (
+    None
+):
     schema = FakeSchema()
 
     created = await create_diag_bundle(
-        _deps(FakeReach(_never), FakeFolder(), schema),
+        _deps(FakeReach(_never), FakeFolder(), schema, admin_page_url="http://admin:3000"),
         DiagBundleVia.SCREEN,
         total_limit=0.05,
         check_limit=30.0,
     )
 
-    assert [check.code for check in created.checks] == [ResultCode.TIMED_OUT] * 6
-    # 모두 생성 전체의 한도 문장이다.
-    assert {check.message for check in created.checks} == {created.checks[0].message}
+    # 관리자 페이지 점검은 데이터베이스를 기다리지 않아 한도 안에 끝난다(티켓 11).
+    assert [check.code for check in created.checks] == [*[ResultCode.TIMED_OUT] * 6, ResultCode.OK]
+    # 끝내지 못한 여섯은 모두 생성 전체의 한도 문장이다.
+    assert {check.message for check in created.checks[:6]} == {created.checks[0].message}
     assert schema.reads == 0
 
 

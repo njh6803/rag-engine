@@ -29,6 +29,7 @@ from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobStore
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_folder import LocalDiagBundleFolder
+from rag_engine.adapters.diag_settings import diag_settings_report
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
@@ -392,6 +393,9 @@ def assemble_app(
             database_url=settings.database_url,
             default_embedding_url=settings.default_embedding_url,
             default_reranker_url=settings.default_reranker_url,
+            admin_page_url=settings.admin_page_url,
+            # 돌고 있는 서버가 읽은 설정과 환경 변수다. 작업자의 값은 싣지 못한다.
+            settings=diag_settings_report(settings, os.environ),
             release=version_lines(read_release_info()),
             clock=login_clock,
         ),

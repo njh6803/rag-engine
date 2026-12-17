@@ -38,6 +38,7 @@ from rag_engine.domain.operators import OperatorTier
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult, UnreachableReason
 
 BASE: Final = "/api/v1/admin/diagnostic-bundles"
+ADMIN_PAGE_URL: Final = "http://admin:3000"
 OLD: Final = "rag-engine-diag-20261201T000000Z-screen.json"
 MIDDLE: Final = "rag-engine-diag-20261202T030405Z-command.json"
 NEW: Final = "rag-engine-diag-20261203T120000Z-screen.json"
@@ -103,7 +104,13 @@ def world(
     monkeypatch.setenv("RAG_SOURCES_DIR", str(sources))
     clock = FakeClock()
     hasher = RecordingHasher()
-    server = run_server(clock=clock, hasher=hasher, diag_dir=folder, service_reach=reach)
+    server = run_server(
+        clock=clock,
+        hasher=hasher,
+        diag_dir=folder,
+        admin_page_url=ADMIN_PAGE_URL,
+        service_reach=reach,
+    )
     seed_account(server.settings, "alice", STRONG_PASSWORD, tier=OperatorTier.SYSTEM_ADMIN)
     seed_account(server.settings, "bob", STRONG_PASSWORD, tier=OperatorTier.ADMIN)
     return World(server, clock, hasher)
@@ -167,10 +174,10 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
     body = response.json()
     assert list(body) == ["name", "created_at", "created_via", "size_bytes", "checks"]
     assert body["created_via"] == "screen"
-    # 점검은 데이터베이스, 마이그레이션, 색인, 임베딩, 리랭커, 원천 폴더 여섯이다(티켓 06~09).
-    # 서버가 가진 엔진으로 시험 DB의 모양 번호, 지식베이스 보고, 지식베이스에 적힌 주소, 원천을
-    # 읽는다. 기본 지식베이스에 문서가 없어 색인 점검이 문제이고, 임베딩 서버와 리랭커는 가짜가
-    # 닿은 것으로 답한다.
+    # 점검은 데이터베이스, 마이그레이션, 색인, 임베딩, 리랭커, 원천 폴더, 관리자 페이지
+    # 일곱이다(티켓 06~09, 11). 서버가 가진 엔진으로 시험 DB의 모양 번호, 지식베이스 보고,
+    # 지식베이스에 적힌 주소, 원천을 읽는다. 기본 지식베이스에 문서가 없어 색인 점검이 문제이고,
+    # 임베딩 서버와 리랭커는 가짜가 닿은 것으로 답한다.
     assert [(check["name"], check["status"], check["code"]) for check in body["checks"]] == [
         ("database", "ok", "ok"),
         ("migration", "ok", "ok"),
@@ -178,8 +185,10 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
         ("embedding", "ok", "ok"),
         ("reranker", "ok", "ok"),
         ("sources", "ok", "ok"),
+        ("admin_page", "ok", "ok"),
     ]
     assert len(reach.http_urls) >= 2, "임베딩 서버와 리랭커의 건강 확인에 닿아 봤다"
+    assert f"{ADMIN_PAGE_URL}/login" in reach.http_urls, "서버가 설정의 관리자 페이지 주소로 닿았다"
     assert all(set(check) == {"name", "status", "code", "message"} for check in body["checks"])
     assert all(check["message"] != "" for check in body["checks"])
     written = folder / body["name"]
@@ -187,6 +196,11 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
     assert written.stat().st_size == body["size_bytes"]
     assert [path.name for path in folder.iterdir()] == [body["name"]], "임시 파일이 남지 않는다"
     assert _jobs(world) == jobs_before, "작업 대기열에 줄을 넣지 않는다"
+    # 사실 칸 settings는 서버가 읽은 설정을 분류해 싣는다(티켓 11의 배선).
+    document = json.loads(written.read_text(encoding="utf-8"))
+    values = {entry["name"]: entry["value"] for entry in document["settings"]["values"]}
+    assert values["RAG_ADMIN_PAGE_URL"] == "admin:3000"
+    assert "RAG_DATABASE_URL" in document["settings"]["withheld"]
 
 
 def test_작업자를_띄우지_않은_서버도_생성에_바로_201이다(world: World, reach: FakeReach) -> None:

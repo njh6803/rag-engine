@@ -181,12 +181,16 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
                 assert reason is None, label
             elif code in (*SOURCE_PROBLEM_CODES, *_INDEX_CODES):
                 assert not names, label
-            elif code in (ResultCode.EMBEDDING_UNREACHABLE, ResultCode.RERANKER_UNREACHABLE):
+            elif code in (
+                ResultCode.EMBEDDING_UNREACHABLE,
+                ResultCode.RERANKER_UNREACHABLE,
+                ResultCode.ADMIN_PAGE_UNREACHABLE,
+            ):
                 assert reason is None or (
                     reason is UnreachableReason.BAD_STATUS and http_status is None
                 ), label
             elif code is ResultCode.NOT_CONFIGURED:
-                assert check is not CheckName.EMBEDDING, label
+                assert check not in (CheckName.EMBEDDING, CheckName.ADMIN_PAGE), label
             else:
                 assert code in (ResultCode.MIGRATION_BEHIND, ResultCode.MIGRATION_UNKNOWN), label
                 assert applied is None, label
@@ -394,6 +398,7 @@ def test_모든_결과_코드는_점검의_상태가_있다() -> None:
         ResultCode.UNUSED: CheckStatus.UNUSED,
         ResultCode.EMBEDDING_UNREACHABLE: CheckStatus.PROBLEM,
         ResultCode.RERANKER_UNREACHABLE: CheckStatus.PROBLEM,
+        ResultCode.ADMIN_PAGE_UNREACHABLE: CheckStatus.PROBLEM,
     }
 
 
@@ -526,7 +531,7 @@ def test_색인_점검의_이름과_화면_이름과_결과_코드의_글자() -
     }
 
 
-def test_점검의_차례는_데이터베이스_연결_마이그레이션_색인_임베딩_리랭커_원천_폴더다() -> None:
+def test_점검의_차례는_연결_마이그레이션_색인_임베딩_리랭커_원천_폴더_관리자_페이지다() -> None:
     assert [name.value for name in CheckName] == [
         "database",
         "migration",
@@ -534,6 +539,7 @@ def test_점검의_차례는_데이터베이스_연결_마이그레이션_색인
         "embedding",
         "reranker",
         "sources",
+        "admin_page",
     ]
 
 
@@ -763,3 +769,101 @@ def test_어느_점검의_문장인지_모르면_알_수_없음의_문장을_짓
 
 def test_리랭커를_쓰지_않으면_쓰지_않는다고_적는다() -> None:
     assert cause_sentence(ResultCode.UNUSED) == "리랭커는 쓰지 않습니다."
+
+
+# ------------------------------------------------ 관리자 페이지 컨테이너 점검(티켓 11)
+
+
+def test_관리자_페이지_점검의_이름과_화면_이름과_결과_코드의_글자() -> None:
+    assert CheckName.ADMIN_PAGE.value == "admin_page"
+    assert CHECK_SCREEN_NAMES[CheckName.ADMIN_PAGE] == "관리자 페이지 컨테이너"
+    assert ResultCode.ADMIN_PAGE_UNREACHABLE.value == "admin_page_unreachable"
+
+
+@pytest.mark.parametrize(
+    ("reason", "word"),
+    [
+        (UnreachableReason.NAME_NOT_FOUND, "이름을 찾지 못함"),
+        (UnreachableReason.REFUSED, "연결 거부"),
+        (UnreachableReason.TIMEOUT, "시간 초과"),
+        (UnreachableReason.OTHER, "그 밖의 오류"),
+    ],
+)
+def test_관리자_페이지에_닿지_못한_문장은_호스트와_포트와_갈래의_말과_컨테이너_확인을_든다(
+    reason: UnreachableReason, word: str
+) -> None:
+    sentence = cause_sentence(
+        ResultCode.ADMIN_PAGE_UNREACHABLE, host="admin", port=3000, reason=reason
+    )
+
+    assert sentence == (
+        f"관리자 페이지(admin:3000)에 닿지 못했습니다({word})."
+        " `docker compose ps`로 admin 컨테이너가 떠 있는지 보세요."
+    )
+
+
+def test_관리자_페이지가_200이_아닌_상태로_답하면_그_상태_코드와_로그_안내를_든다() -> None:
+    sentence = cause_sentence(
+        ResultCode.ADMIN_PAGE_UNREACHABLE,
+        host="admin",
+        port=3000,
+        reason=UnreachableReason.BAD_STATUS,
+        http_status=502,
+    )
+
+    assert sentence == (
+        "관리자 페이지(admin:3000)가 로그인 화면에 502로 답했습니다."
+        " `docker compose logs --tail 200 admin`을 보세요."
+    )
+
+
+def test_관리자_페이지의_호스트를_읽지_못했으면_주소_괄호를_뺀다() -> None:
+    sentence = cause_sentence(ResultCode.ADMIN_PAGE_UNREACHABLE, reason=UnreachableReason.OTHER)
+
+    assert sentence.startswith("관리자 페이지에 닿지 못했습니다(그 밖의 오류).")
+
+
+def test_관리자_페이지_문장은_갈래와_상태_코드가_없으면_짓지_않는다() -> None:
+    with pytest.raises(ValueError, match="갈래"):
+        cause_sentence(ResultCode.ADMIN_PAGE_UNREACHABLE, host="admin", port=3000)
+    with pytest.raises(ValueError, match="상태 코드"):
+        cause_sentence(
+            ResultCode.ADMIN_PAGE_UNREACHABLE,
+            host="admin",
+            port=3000,
+            reason=UnreachableReason.BAD_STATUS,
+        )
+
+
+def test_관리자_페이지_주소를_알_수_없을_때의_문장은_설정_이름을_든다() -> None:
+    assert cause_sentence(ResultCode.NOT_CONFIGURED, check=CheckName.ADMIN_PAGE) == (
+        "설정에 관리자 페이지의 주소(RAG_ADMIN_PAGE_URL)가 없어 확인하지 못했습니다."
+    )
+
+
+def test_결과_코드의_닫힌_목록은_명세의_표와_같은_스물둘이다() -> None:
+    assert {code.value for code in ResultCode} == {
+        "ok",
+        "unused",
+        "blocked_by_database",
+        "blocked_by_migration",
+        "timed_out",
+        "not_configured",
+        "internal_error",
+        "database_unreachable",
+        "migration_not_run",
+        "migration_behind",
+        "migration_unknown",
+        "no_current_version",
+        "reindex_needed",
+        "no_documents",
+        "embedding_unreachable",
+        "reranker_unreachable",
+        "source_unreadable",
+        "source_path_rejected",
+        "connector_unavailable",
+        "connector_error",
+        "source_sync_unreadable",
+        "admin_page_unreachable",
+    }
+    assert len(ResultCode) == 22

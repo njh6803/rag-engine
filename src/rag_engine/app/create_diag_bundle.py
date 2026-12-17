@@ -13,9 +13,12 @@
    셋(검색 지연, 로그인 기록, 작업 대기열)과 원천을 읽는 일은 그 둘의 결과를 기다려 읽어도 되는지
    본 뒤에 읽는다. 원천은 한 번만 읽고 원천 폴더 점검과 사실 칸 `sources`가 그 결과를 함께 쓴다.
    임베딩 서버와 리랭커 점검(`app/diag_service_checks.py`)도 그 둘의 결과를 받아 돌고, 막히면
-   주소를 읽지 않고 설정의 주소로 물러난다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을
-   `timed_out`으로 적는다(원천 폴더 점검은 그때까지 본 원천의 결과를 남긴다). 한도가 지난 호출은
-   취소하고 기다리지 않으며, 취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난 결과는 쓰지 않는다.
+   주소를 읽지 않고 설정의 주소로 물러난다. 관리자 페이지 컨테이너 점검(`app/diag_admin_page.py`)은
+   데이터베이스를 읽지 않아 그 둘을 기다리지 않고 처음부터 함께 돈다. 사실 칸 `settings`는
+   데이터베이스를 읽지 않으므로 분류를 거친 설정(`CreateDiagBundleDeps.settings`)을 그대로
+   싣는다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실 칸을 `timed_out`으로 적는다(원천
+   폴더 점검은 그때까지 본 원천의 결과를 남긴다). 한도가 지난 호출은 취소하고 기다리지 않으며,
+   취소가 듣지 않는 호출은 버려둔다. 뒤늦게 끝난 결과는 쓰지 않는다.
    점검하다 예상하지 못한 오류가 나면 그 점검은 `internal_error`다. 데이터베이스를 읽는 일은 읽기
    하나마다 한도가 따로 있고 (`app/diag_database_read.py`), 넘기면 그 점검이나 사실 칸만
    `timed_out`이다.
@@ -53,6 +56,7 @@ from rag_engine.app.diag_activity_facts import (
     search_latency_document,
     unavailable,
 )
+from rag_engine.app.diag_admin_page import check_admin_page
 from rag_engine.app.diag_database_read import (
     DatabaseReadTimedOutError,
     discard_outcome,
@@ -95,6 +99,7 @@ from rag_engine.domain.diag_checks import (
     table_read_block,
     total_limit_seconds,
 )
+from rag_engine.domain.diag_settings import SettingsReport, settings_document
 from rag_engine.domain.diag_sources import (
     SOURCE_CHECK_CONCURRENCY,
     SOURCE_CHECK_LIMIT_SECONDS,
@@ -120,12 +125,13 @@ type FactOutcome = tuple[JsonValue, CheckFailure | None]
 # 사실 칸을 묶음에 적는 차례(명세 "묶음 파일"). 릴리스는 늘 첫째이고 나머지는 읽은 것만 이 차례로
 # 적는다. 칸을 더하는 티켓이 자기 이름을 이 차례에 이미 둔 자리로 채운다.
 SOURCES_FACT: Final = "sources"
+SETTINGS_FACT: Final = "settings"
 FACT_ORDER: Final = (
     "knowledge_bases",
     SOURCES_FACT,
     FactName.SEARCH_LATENCY.value,
     FactName.LOGIN_EVENTS.value,
-    "settings",
+    SETTINGS_FACT,
     FactName.JOB_QUEUE.value,
 )
 
@@ -141,7 +147,9 @@ class CreateDiagBundleDeps:
     지식베이스 화면이 쓰는 유스케이스(`list_knowledge_base_reports`)를 그대로 묶어 넘겨 화면과
     묶음이 다른 답을 내지 않게 한다. `addresses`는 임베딩 서버와 리랭커의 주소를 지식베이스에서
     읽는 포트이고, `default_embedding_url`과 `default_reranker_url`은 그 주소를 읽지 못할 때 물러날
-    설정의 주소다. `release`는 `--version`이 찍는 줄이다. `clock`은 지금 시각을 내는 함수다."""
+    설정의 주소다. `admin_page_url`은 서버에서 관리자 페이지 컨테이너에 닿는 설정의 주소이고
+    `settings`는 분류를 거친 설정이다(`adapters/diag_settings.py`가 만든다). `release`는
+    `--version`이 찍는 줄이다. `clock`은 지금 시각을 내는 함수다."""
 
     reach: ServiceReach
     folder: DiagBundleFolder
@@ -155,6 +163,8 @@ class CreateDiagBundleDeps:
     database_url: str
     default_embedding_url: str | None
     default_reranker_url: str | None
+    admin_page_url: str | None
+    settings: SettingsReport
     release: Sequence[str]
     clock: Callable[[], datetime]
 
@@ -373,6 +383,14 @@ async def _run_checks(
     reranker: _CheckTask = asyncio.create_task(
         _guarded(CheckName.RERANKER, lambda: _check_reranker(deps, database, migration, limits))
     )
+    # 관리자 페이지 컨테이너 점검은 데이터베이스를 읽지 않으므로 앞 점검을 기다리지 않고 처음부터
+    # 함께 돈다.
+    admin_page: _CheckTask = asyncio.create_task(
+        _guarded(
+            CheckName.ADMIN_PAGE,
+            lambda: check_admin_page(deps.reach, deps.admin_page_url, limit=limits.check),
+        )
+    )
     activity = {
         name: asyncio.create_task(_guarded_fact(name, read, database, migration, limits.read))
         for name, read in _activity_readers(deps, created_at).items()
@@ -384,6 +402,7 @@ async def _run_checks(
         (CheckName.EMBEDDING, embedding),
         (CheckName.RERANKER, reranker),
         (CheckName.SOURCES, sources),
+        (CheckName.ADMIN_PAGE, admin_page),
     ]
     try:
         await asyncio.wait(
@@ -395,6 +414,7 @@ async def _run_checks(
                 embedding,
                 reranker,
                 sources,
+                admin_page,
                 sources_fact_task,
                 *activity.values(),
             ],
@@ -410,6 +430,7 @@ async def _run_checks(
             embedding,
             reranker,
             sources,
+            admin_page,
             sources_fact_task,
             sources_read,
             connection_result,
@@ -445,6 +466,8 @@ async def _run_checks(
     facts = {name: value for name, (value, _) in read_facts.items()}
     facts["knowledge_bases"] = _knowledge_bases_fact(knowledge_bases)
     facts[SOURCES_FACT] = sources_outcome[0]
+    # 설정은 데이터베이스를 읽지 않고 이미 분류를 거친 값이라 늘 실린다.
+    facts[SETTINGS_FACT] = settings_document(deps.settings)
     return results, facts, failures
 
 

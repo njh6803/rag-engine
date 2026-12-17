@@ -7,9 +7,10 @@
 `migration_unknown`), 색인의 줄(`no_current_version`, `reindex_needed`, `no_documents`), 임베딩
 서버와 리랭커의 줄(`embedding_unreachable`, `reranker_unreachable`, `not_configured`, `unused`),
 원천 폴더의 줄(`source_unreadable`, `source_path_rejected`, `connector_unavailable`,
-`connector_error`, `source_sync_unreadable`)과 앞 점검이 막았을 때의 줄(`blocked_by_database`,
-`blocked_by_migration`)이 있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌 목록이다. 같은
-뜻의 오류 코드가 이미 있으면 글자만 같게 쓴다.
+`connector_error`, `source_sync_unreadable`), 관리자 페이지 컨테이너의
+줄(`admin_page_unreachable`)과 앞 점검이 막았을 때의 줄(`blocked_by_database`,
+`blocked_by_migration`)이 있다. 결과 코드는 관리 API의 오류 코드와 따로 둔 닫힌 목록이다. 같은 뜻의
+오류 코드가 이미 있으면 글자만 같게 쓴다.
 
 원인 문장은 서버가 짓고 화면은 받은 문장을 그대로 보인다. 문장에 넣는 값은 호스트와 포트, 갈래의
 말, 한도의 초, HTTP 상태 코드, 마이그레이션 번호(데이터베이스에 적힌 값 그대로이고 모양은 거르지
@@ -53,6 +54,7 @@ class CheckName(StrEnum):
     EMBEDDING = "embedding"
     RERANKER = "reranker"
     SOURCES = "sources"
+    ADMIN_PAGE = "admin_page"
 
 
 class CheckStatus(StrEnum):
@@ -89,6 +91,7 @@ class ResultCode(StrEnum):
     UNUSED = "unused"
     EMBEDDING_UNREACHABLE = "embedding_unreachable"
     RERANKER_UNREACHABLE = "reranker_unreachable"
+    ADMIN_PAGE_UNREACHABLE = "admin_page_unreachable"
 
 
 # 결과 코드가 정하는 점검의 상태(명세 "점검과 결과 코드"의 표).
@@ -114,6 +117,7 @@ _CODE_STATUS: Final = {
     ResultCode.UNUSED: CheckStatus.UNUSED,
     ResultCode.EMBEDDING_UNREACHABLE: CheckStatus.PROBLEM,
     ResultCode.RERANKER_UNREACHABLE: CheckStatus.PROBLEM,
+    ResultCode.ADMIN_PAGE_UNREACHABLE: CheckStatus.PROBLEM,
 }
 
 
@@ -138,6 +142,7 @@ CHECK_SCREEN_NAMES: Final = {
     CheckName.EMBEDDING: "임베딩 서버",
     CheckName.RERANKER: "리랭커",
     CheckName.SOURCES: "원천 폴더",
+    CheckName.ADMIN_PAGE: "관리자 페이지 컨테이너",
 }
 
 # 닿지 못한 갈래를 사람이 읽게 부르는 말(명세 "원인 문장"). `bad_status`는 HTTP 점검만 내므로
@@ -345,6 +350,25 @@ def _service_sentence(
     )
 
 
+def _admin_page_sentence(
+    host: str, port: int, reason: UnreachableReason, http_status: int | None
+) -> str:
+    """관리자 페이지 컨테이너가 로그인 화면에 닿지 못했을 때의 원인 문장."""
+    where = _address(host, port)
+    if reason is UnreachableReason.BAD_STATUS:
+        if http_status is None:
+            raise ValueError("bad_status의 문장은 HTTP 상태 코드가 있어야 짓는다")
+        return (
+            f"관리자 페이지{where}가 로그인 화면에 {http_status}로 답했습니다."
+            " `docker compose logs --tail 200 admin`을 보세요."
+        )
+    word = _REASON_WORDS.get(reason, _OTHER_WORD)
+    return (
+        f"관리자 페이지{where}에 닿지 못했습니다({word})."
+        " `docker compose ps`로 admin 컨테이너가 떠 있는지 보세요."
+    )
+
+
 def cause_sentence(
     code: ResultCode,
     *,
@@ -415,12 +439,18 @@ def cause_sentence(
         if code is ResultCode.EMBEDDING_UNREACHABLE:
             return _service_sentence("임베딩 서버", "embedding", addresses, reason, http_status)
         return _service_sentence("리랭커", "reranker", addresses, reason, http_status)
+    if code is ResultCode.ADMIN_PAGE_UNREACHABLE:
+        if reason is None:
+            raise ValueError("admin_page_unreachable의 문장은 닿지 못한 갈래가 있어야 짓는다")
+        return _admin_page_sentence(host, port, reason, http_status)
     if code is ResultCode.NOT_CONFIGURED:
         if check is CheckName.EMBEDDING:
             return (
                 "데이터베이스에서 임베딩 서버의 주소를 읽지 못했고"
                 " 설정(RAG_DEFAULT_EMBEDDING_URL)에도 없어 확인하지 못했습니다."
             )
+        if check is CheckName.ADMIN_PAGE:
+            return "설정에 관리자 페이지의 주소(RAG_ADMIN_PAGE_URL)가 없어 확인하지 못했습니다."
         raise ValueError("not_configured의 문장은 그 코드를 내는 점검의 이름이 있어야 짓는다")
     if code is ResultCode.UNUSED:
         return "리랭커는 쓰지 않습니다."

@@ -37,6 +37,7 @@ from rag_engine.domain.diag_bundles import (
     DiagBundleVia,
     DiagBundleWritten,
 )
+from rag_engine.domain.diag_settings import SettingsReport
 from rag_engine.domain.entities import JobKind, JobStatus, SearchTiming
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.operators import (
@@ -166,6 +167,8 @@ async def test_진짜_어댑터가_세_칸을_읽고_운영자_계정의_해시�
         database_url="postgresql://rag:pw@postgres:5432/ragdb",
         default_embedding_url=None,
         default_reranker_url=None,
+        admin_page_url=None,
+        settings=SettingsReport(values=(), withheld=()),
         release=["rag-engine 0.1.0"],
         clock=lambda: NOW,
     )
