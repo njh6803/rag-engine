@@ -1,0 +1,65 @@
+# diag-bundle 02(릴리스 정보 경로와 시스템 권한)가 더한 시험이 정말 그 동작을 재는지 코드를 깨뜨려
+# 빨강을 본다. 이 티켓의 시험은 코드를 쓰기 전에 먼저 썼지만 그때의 빨강은 모듈이 없어서였다. 그래서
+# 시스템 권한의 두 문(관리자의 쿠키, 인증 토큰)과 표의 줄, 응답의 계약 차례, `--version`의 줄을
+# 일부러 깨뜨려 그 규칙을 보는 시험이 따로 있는지 잰다. 표지는 시험이 값을 끼워 만든 실패 메시지라
+# 시험의 소스에 글자 그대로 있지 않다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/diag-bundle/probes/release_route_mutations.toml
+
+[[mutation]]
+name = "시스템 화면의 권한을 관리자의 쿠키에도 연다"
+tests = ["tests/server/test_admin_release.py"]
+expect = "red"
+expect_output = ["관리자의 쿠키가 시스템 경로를 열었다: 200"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''    {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS, CookieAccess.MANAGE_SYSTEM}'''
+new = '''    {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS}'''
+
+[[mutation]]
+name = "시스템 화면의 권한을 인증 토큰에도 연다"
+tests = ["tests/server/test_admin_release.py"]
+expect = "red"
+expect_output = ["인증 토큰이 시스템 경로를 열었다: 200"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''_MANAGE_SYSTEM_COOKIE: Final = Permission(CookieAccess.MANAGE_SYSTEM, token=False)'''
+new = '''_MANAGE_SYSTEM_COOKIE: Final = Permission(CookieAccess.MANAGE_SYSTEM, token=True)'''
+
+[[mutation]]
+name = "권한 표에서 릴리스 정보의 줄을 뺀다(기본이 닫힘이라 시스템 관리자도 막힌다)"
+tests = ["tests/server/test_admin_release.py"]
+expect = "red"
+expect_output = ["시스템 관리자의 쿠키가 거절됐다: 403"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/permissions.py"
+old = '''    "get_release_info": _MANAGE_SYSTEM_COOKIE,
+'''
+new = ''''''
+
+[[mutation]]
+name = "응답의 계약을 거꾸로 낸다"
+tests = ["tests/server/test_admin_release.py"]
+expect = "red"
+expect_output = ["명령의 계약 줄이 응답과 다르다: ['검색 도구의 형식 1.1.0'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_release_api.py"
+old = '''                for contract in info.contracts
+            ],'''
+new = '''                for contract in reversed(info.contracts)
+            ],'''
+
+[[mutation]]
+name = "--version이 첫 줄(릴리스 번호)을 빼고 찍는다"
+tests = ["tests/server/test_admin_release.py"]
+expect = "red"
+expect_output = ["명령의 첫 줄이 다르다: '검색 도구의 형식 1.1.0'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''        print("\n".join(version_lines(read_release_info())))'''
+new = '''        print("\n".join(version_lines(read_release_info())[1:]))'''

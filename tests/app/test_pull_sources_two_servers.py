@@ -23,9 +23,9 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.domain.entities import Group, JsonValue, Source
 from rag_engine.domain.errors import ErrorCode, RequestError
-from rag_engine.domain.identifiers import new_id
 
 GROUP = "모임"
+GROUP_ID = UUID("00000000-0000-7000-8000-0000000000a1")
 WAIT_SECONDS = 15
 
 
@@ -34,7 +34,7 @@ async def _create(server: PullSources, name: str, folder: str) -> None:
         name=name,
         connector="server_path",
         config={"folder": folder},
-        group=GROUP,
+        group=GROUP_ID,
         exclude_patterns=(),
         schedule=None,
         now=NOW,
@@ -49,7 +49,7 @@ async def test_서버_둘이_겹치는_폴더를_동시에_만들면_하나만_�
     monkeypatch.setenv("RAG_SOURCES_DIR", str(parent))
     unit_of_work = PostgresUnitOfWork(engine)
     async with unit_of_work.begin() as transaction:
-        await transaction.catalog.add_group(Group(new_id(), GROUP, ""))
+        await transaction.catalog.add_group(Group(GROUP_ID, GROUP, ""))
     entered = asyncio.Event()
     release = asyncio.Event()
     real_create_source = PostgresCatalog.create_source
@@ -92,7 +92,7 @@ async def test_서버_둘에서_폴더를_고치는_요청과_겹치는_폴더�
     monkeypatch.setenv("RAG_SOURCES_DIR", str(parent))
     unit_of_work = PostgresUnitOfWork(engine)
     async with unit_of_work.begin() as transaction:
-        await transaction.catalog.add_group(Group(new_id(), GROUP, ""))
+        await transaction.catalog.add_group(Group(GROUP_ID, GROUP, ""))
     registry = EntryPointConnectorRegistry()
     first_server = PullSources(unit_of_work, registry, SEOUL_CALCULATOR)
     second_server = PullSources(unit_of_work, registry, SEOUL_CALCULATOR)

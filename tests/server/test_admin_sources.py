@@ -4,6 +4,8 @@
 보기가 같고, 가져오는 원천만 쓰는 칸은 밀어 넣는 원천에서 null이다. 실제 uvicorn 서버를 쓴다.
 """
 
+from uuid import UUID
+
 import httpx
 import pytest
 from tests.harness import RunningServer
@@ -15,6 +17,7 @@ SOURCE_FIELDS = {
     "kind",
     "connector",
     "config",
+    "group_id",
     "group",
     "schedule",
     "next_run_at",
@@ -67,6 +70,7 @@ def test_밀어_넣는_원천에서는_가져오는_원천만_쓰는_칸이_모�
         for name in (
             "connector",
             "config",
+            "group_id",
             "group",
             "schedule",
             "next_run_at",
@@ -77,6 +81,7 @@ def test_밀어_넣는_원천에서는_가져오는_원천만_쓰는_칸이_모�
     } == {
         "connector": None,
         "config": None,
+        "group_id": None,
         "group": None,
         "schedule": None,
         "next_run_at": None,
@@ -182,7 +187,7 @@ def test_알_수_없는_갈래는_kind에서_422이고_보낸_값을_응답에_�
     [
         ("connector", "server-path"),
         ("config", {"folder": "규정집"}),
-        ("group", "default"),
+        ("group", str(UUID(int=1))),
         ("schedule", "0 2 * * *"),
         ("exclude_patterns", ["임시/"]),
     ],

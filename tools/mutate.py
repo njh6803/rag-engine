@@ -17,7 +17,8 @@ LLM 테스트가 대상이면 `PYTHONUTF8=1 uv run --env-file .env python tools/
 파일 여럿(`.toml` 로 끝나는 인자)을 받고, 그때는 이름·번호·`--since` 를 섞지 않는다. 고르지 않고
 주면 줄마다 그 파일의 경로가 붙고 읽지 못한 파일이 있어도 나머지를 본다. 이름·번호·`--since` 로
 고른 `--check` 와 변이를 돌리는 실행은 표지의 메아리(아래 표지 절)도 본다. 고른 `--check` 는 표지의
-품질(표지 없는 빨강, 단언 풀이 줄 표지, 호출 한 토막 표지)도 본다.
+품질(표지 없는 빨강, 단언 풀이 줄 표지, 호출 한 토막 표지)도 본다. 고르지 않은 `--check` 는 표마다
+베이스(기준 브랜치)에 없던 변이를 가려 그 변이에만 표지의 메아리와 품질을 본다(아래 표지의 품질 절).
 
 `--staged` 는 커밋에 들 내용(색인)에서 원문을 보고, pre-commit 이 커밋마다 띄운다. 이 커밋이
 더하거나 고친 표(`*_mutations.toml`)는 모든 원문을 보고, 그 표에서 어느 부모 버전과도 다른 변이는
@@ -162,19 +163,32 @@ mutate-marker-discovery)을 없앤다. 이 변이는 어긋난 반복이 없어 
 알린다. 시험 함수 이름은 실패 머리에, 기대 값의 글자는 실패 줄 둘레의 코드 조각에 늘 실려, 그
 시험의 어느 단언이 빨개져도 표지가 맞는다. 표지 스물여덟을 시험 함수 이름으로 골랐고, 기대 배열의
 글자가 코드 조각에 실린 일도 있었다(대기열 417). 원문만 보는 확인은 이름·번호·`--since` 로 고른
-`--check` 와 `--staged` 의 새 변이만 본다. 옛 변이는 소급하지 않고 그 변이를 고칠 때 본다. 변이를
-돌리는 실행(전체와 고른 것)은 돌릴 변이를 모두 1단계에서 보고, 걸리면 기준선 전에 끝낸다. 다시
-돌리는 변이는 지금 재는 것이다. 실행만 메아리를 보지 않아, 표지 열여덟이 시험 함수 이름인 채로 표
-전부가 기대대로를 찍었다(대기열 502). 초록을 기대한 변이는
+`--check` 와 `--staged` 와 고르지 않은 `--check` 의 새 변이만 본다. 옛 변이는 소급하지 않고 그
+변이를 고칠 때 본다. 변이를 돌리는 실행(전체와 고른 것)은 돌릴 변이를 모두 1단계에서 보고, 걸리면
+기준선 전에 끝낸다. 다시 돌리는 변이는 지금 재는 것이다. 실행만 메아리를 보지 않아, 표지 열여덟이
+시험 함수 이름인 채로 표 전부가 기대대로를 찍었다(대기열 502). 초록을 기대한 변이는
 실패 머리와 코드 조각을 찍지 않아 보지 않는다. 못 보는 것: 파일 단위로 맞대어, 같은 파일의 다른
 시험에만 있는 글자도 알린다(거짓 양성, 그 시험이 빨개질 때는 실리지 않는다). 폴더 인자는 그 안의
 파일을 보지 않는다(거짓 음성). 원문의 이스케이프(`\\"`)와 출력의 글자가 달라 글자 그대로 맞지 않는
 메아리는 놓친다.
 
 표지의 품질. 빨강(`expect = "red"`)을 기대한 변이의 표지에서 셋을 더 알린다. 고른 `--check` 와
-`--staged` 의 새 변이만 보고 변이를 돌리는 실행에는 걸지 않는다. 옛 표 3613 변이 가운데 빨강을
-기대하고 표지가 없는 것이 1883, 단언 풀이 줄 표지를 든 빨강이 176이라(`.scratch/**/*_mutations.toml`
-을 `tomllib` 로 읽어 손으로 셌다) 돌리는 실행에 걸면 옛 표를 다시 돌릴 때마다 멈춘다.
+`--staged` 와 고르지 않은 `--check` 의 새 변이만 보고 변이를 돌리는 실행에는 걸지 않는다. 이
+규칙은 agent-os 에서 옛 표 3613 변이 가운데 빨강을 기대하고 표지가 없는 것이 1883, 단언 풀이 줄
+표지를 든 빨강이 176이라(그 저장소의 `.scratch/**/*_mutations.toml` 을 `tomllib` 로 읽어 손으로
+셌다) 돌리는 실행에 걸면 옛 표를 다시 돌릴 때마다 멈춰서 정했다. 이 저장소의 표 63개 변이 1041개는
+2026-12-11 에 `_quality_problems` 를 모든 표에 걸어 손으로 보았고 문제가 0이었다(표지 없는 빨강은
+`tomllib` 로 읽어 센 것도 0이다. 커밋한 프로브가 없는 손으로 본 것이다). 그래서 지금 이 저장소에서는
+옛 표에 걸어도 멈추지 않지만, 소급하지 않는 규칙은 그대로 둔다. 표가 늘면 옛 변이가 아니라 새 변이를
+고치는 자리에서 본다.
+고르지 않은 `--check`(이름·번호·`--since` 없이, 표 여럿도 된다)의 새 변이는 베이스에 없던 변이다.
+베이스는 기준 브랜치로, 브랜치 이름이 `hotfix/` 로 시작하면 `origin/main`, 그 밖에는 `origin/dev`,
+없으면 `origin/main` 이다. 베이스에 그 표가 없으면 모든 변이가 새것이고, 있으면 `--since` 가 쓰는
+견줌(`changed_since`)으로 더했거나 달라진 변이다. 이 확인이 없던 때는 새 표를 이름 없이 `--check` 해
+"원문이 한 번씩 있다" 를 받고도 커밋의 `--staged` 가 표지를 거부했다(대기열
+mutate-check-new-table-marker-quality). 표마다 `표지 점검: 베이스 <ref> 에 없던 변이 N 개의 …` 줄이
+나온다. 베이스를 가리지 못하면(git 저장소 밖, 베이스 ref 없음, 베이스의 표를 지금의 도구로 읽지
+못함) `표지 점검 못 함: <까닭>` 줄을 내고 원문만 본다. 종료 코드는 달라지지 않는다.
 - `expect_output` 이 없다. 다른 까닭으로 빨개져도 기대와 맞아, `wait_ci` 변이 열다섯이 표지 없이
   두 리뷰를 지났다(대기열 350). 초록과 처리하지 않은 에러를 기대한 변이는 보지 않는다.
 - 러너의 판정이 pytest 인데 표지가 pytest 가 단언을 풀어 쓴 줄(`where 1 = run()`,
@@ -198,7 +212,11 @@ mutate-marker-discovery)을 없앤다. 이 변이는 어긋난 반복이 없어 
 받는다(거짓 음성). 반대로 단언에 싣는 메시지가 `assert 결과 == 'done'` 처럼 `assert` 로 시작해 `==`
 를 들면 풀이 줄과 갈라 볼 수 없어 알린다(거짓 양성). pytest 가 아닌 판정의 표지는 보지 않는다.
 판정이 exit 인 러너의 명령이 pytest 여도 보지 않는다. 표지가 있어도 고른 단언이 빨개졌다는
-표지인지는 가를 수 없다(이 확인은 없거나 알려진 나쁜 모양만 본다).
+표지인지는 가를 수 없다(이 확인은 없거나 알려진 나쁜 모양만 본다). 고르지 않은 `--check` 의
+베이스는 이 클론의 `origin/dev`(없으면 `origin/main`) 추적 ref 라 `git fetch origin` 전이면 옛
+베이스와 견주어 그 사이 dev 에 든 변이를 새것으로 읽는다. 베이스에 그 이름의 표가 없으면 이름을
+바꿔 옮긴 옛 표도 모든 변이가 새것이라(`--staged` 가 `--no-renames` 로 보는 것과 같다) 그 표의
+옛 표지가 모두 걸린다.
 
 하는 일, 차례대로:
 1. 변이 파일의 모양과 러너·판정의 짝을 보고, 변이마다 원문이 파일에 정확히 한 번 있는지, 러너의
@@ -335,6 +353,11 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+if __package__ in (None, ""):  # 스크립트로 부르면 저장소 루트가 import 경로에 없다
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tools import base_rule  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TIMEOUT = 600  # 명령 한 번의 시간 제한(초). 변이마다 `timeout` 으로 바꾼다
 _DRAIN_SECONDS = 10  # 끊은 뒤 출력 파이프가 닫히기를 기다리는 시간
@@ -391,6 +414,10 @@ _VERDICT_WORDS: dict[JudgeName, frozenset[str]] = {
 
 class SpecError(Exception):
     """변이 파일을 읽지 못했거나 틀렸다. 아무 파일도 쓰기 전에 난다."""
+
+
+class _OldTableError(SpecError):
+    """`--since` 커밋에 있던 표를 지금의 도구로 읽지 못했다. git 이 안 돌아서 난 오류와 가른다."""
 
 
 class RestoreError(Exception):
@@ -766,7 +793,7 @@ def changed_since(path: Path, spec: Spec, ref: str) -> list[str]:
     try:
         old = load_spec(shown.stdout)
     except SpecError as error:
-        raise SpecError(
+        raise _OldTableError(
             f"--since {ref}: 그 커밋의 표를 지금의 도구로 읽지 못했다."
             f" 번호나 이름으로 고른다\n{error}"
         ) from error
@@ -947,7 +974,8 @@ _CALL_FRAGMENT_NOTE = (
 def _quality_problems(spec: Spec) -> list[str]:
     """빨강을 기대한 변이의 표지 품질. 표지가 없거나(대기열 350), pytest 판정인데 표지가 단언을 풀어
     쓴 줄이거나(대기열 517) 줄 머리가 호출 한 토막이다(대기열 579). 파일을 읽지 않는다. 옛 변이를
-    소급하지 않으려고 고른 `--check` 와 `--staged` 의 새 변이에만 쓰고 변이를 돌리는 실행에는 걸지
+    소급하지 않으려고 고른 `--check` 와 `--staged` 와 고르지 않은 `--check` 의 새 변이에만 쓰고
+    변이를 돌리는 실행에는 걸지
     않는다(티켓 041)."""
     runners = _runners(spec)
     problems: list[str] = []
@@ -1367,14 +1395,79 @@ def run_command(argv: Sequence[str], cwd: Path, timeout: int) -> CommandResult:
     return CommandResult(process.returncode, stdout + stderr)
 
 
+_UNCHECKED = "표지 점검 못 함"  # 베이스를 가리지 못해 표지 품질을 보지 않았다는 줄의 머리
+
+
+class _Base(NamedTuple):
+    """표를 견준 베이스와 그 베이스에 없던(이름이 같은 변이면 달라진) 변이의 이름."""
+
+    ref: str
+    fresh: list[str]
+
+
+def _new_since_base(path: Path, spec: Spec) -> _Base | str:
+    """표에서 베이스에 없던 변이를 가린다. 가리지 못하면 그 까닭을 글로 낸다. 표가 git 저장소
+    밖이거나 베이스 ref 가 하나도 없거나 베이스의 표를 지금의 도구로 읽지 못하는 경우다. 읽지
+    못한 표를 모두 새것으로 읽지 않는다. 옛 표 전체에 표지 품질을 걸면 멈춘다."""
+    try:
+        return _judge_base(path, spec)
+    except SpecError as error:
+        return str(error).splitlines()[0]
+
+
+def _judge_base(path: Path, spec: Spec) -> _Base | str:
+    """베이스는 `tools/base_rule.py` 의 기준 브랜치 규칙이 정한다(`hotfix/*` 는 `origin/main`, 그
+    밖은 `origin/dev` 의 추적 ref 가 있으면 그것, 없으면 `origin/main`). 그 ref 가 없으면 가리지
+    못한다."""
+    where = path.resolve().parent
+    inside = _git(where, "rev-parse", "--is-inside-work-tree")
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        return f"{where} 가 git 저장소 안이 아니다"
+    ref = base_rule.base_ref(where, base_rule.current_branch(where))
+    if not base_rule.has_ref(where, ref.removeprefix(f"{base_rule.REMOTE}/")):
+        return f"베이스 {ref} 를 이 저장소에서 찾지 못했다"
+    try:
+        return _Base(ref, changed_since(path, spec, ref))
+    except _OldTableError:  # git 이 안 돈 오류는 올려, 원문 까닭이 `_new_since_base` 로 나온다
+        return f"베이스 {ref} 의 표를 지금의 도구로 읽지 못했다"
+
+
+def _check_table(path: str, *, root: Path, lines: list[str]) -> int:
+    """표 하나의 원문 확인과, 베이스에 없던 변이의 표지 확인. `lines` 에 줄을 더하고 종료 코드를
+    낸다. 변이 파일 오류는 `SpecError` 로 올린다."""
+    spec = read_spec(Path(path))
+    problems = _file_problems(root, spec)
+    base = _new_since_base(Path(path), spec)
+    if isinstance(base, str):
+        lines.append(
+            f"{_UNCHECKED}: {base}. 표지의 품질은 보지 않았다. 이름·번호·--since 로 고르면 본다"
+        )
+    elif base.fresh:
+        names = set(base.fresh)
+        kept = [m for m in spec.mutation if m.name in names]
+        fresh = Spec(runner=spec.runner, mutation=kept)
+        problems += _echo_problems(root, fresh) + _quality_problems(fresh)
+        lines.append(
+            f"표지 점검: 베이스 {base.ref} 에 없던 변이 {len(base.fresh)} 개의"
+            " 표지(메아리, 품질)도 봤다"
+        )
+    else:
+        lines.append(f"표지 점검: 베이스 {base.ref} 와 같아 새 변이가 없다")
+    return _report_check(spec, problems, lines.append)
+
+
 def _check_files(paths: Sequence[str], *, root: Path, out: Callable[[str], None]) -> int:
     """변이 파일 여럿의 원문을 본다. 줄마다 앞에 그 파일의 경로를 붙이고, 읽지 못한 파일이 있어도
-    나머지를 본다. 모두 맞으면 0, 하나라도 틀리면 2."""
+    나머지를 본다. 모두 맞으면 0, 하나라도 틀리면 2.
+
+    표마다 베이스(`_judge_base`)에 없던 변이를 가려 그 변이에만 표지의 메아리와 품질을 더한다.
+    옛 변이는 소급하지 않는다. 가리지 못하면 표지 품질을 보지 않았다고 알리고 원문만 본다(막지
+    않는다). 말없이 건너뛰면 "원문이 한 번씩 있다" 가 표지까지 괜찮다는 말로 읽힌다."""
     code = 0
     for path in paths:
         lines: list[str] = []
         try:
-            code = max(code, check(read_spec(Path(path)), root=root, out=lines.append))
+            code = max(code, _check_table(path, root=root, lines=lines))
         except SpecError as error:
             lines.append(f"!! 변이 파일 오류: {error}")
             code = 2

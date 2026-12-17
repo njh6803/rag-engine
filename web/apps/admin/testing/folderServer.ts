@@ -5,6 +5,7 @@ import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
 import type { FolderList, Group } from "../api/folders";
 import type { Source } from "../api/sources";
+import { aGroupId } from "./ids";
 import { api, network, problem } from "./network";
 import type { Call } from "./sourceServer";
 import { aSource } from "./sources";
@@ -45,9 +46,9 @@ export function failFolders(): void {
   );
 }
 
-/** 그룹 이름 목록. */
+/** 그룹 목록. UUID 는 이름에서 정한다(`aGroupId`). */
 export function serveGroups(names: readonly string[]): void {
-  const groups: Group[] = names.map((name) => ({ name, description: "" }));
+  const groups: Group[] = names.map((name) => ({ id: aGroupId(name), name, description: "" }));
   network.use(http.get(api("/admin/groups"), () => HttpResponse.json({ groups })));
 }
 

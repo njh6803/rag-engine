@@ -1,6 +1,6 @@
 # worktree-venv-half-installed-pywin32: 새 워크트리의 `.venv`에 `pywin32`가 반쪽만 깔려 `uv sync`가 초록인데 `pytest`가 `pywintypes`를 못 불러온다
 
-**상태:** 열림
+**상태:** 만료 2026-12-16
 **어디로:** `CLAUDE.md`(환경 함정 절에 한 줄: 새 워크트리에서 `import pywintypes`가 실패하면 `uv sync --reinstall-package pywin32`. 더하는 문장이라 다섯 번째에 반영한다. 도구로 잡으려면 워크트리 진입 훅이나 `tools/`의 점검이 닿는 자리다)
 **승인:** 자체 승인 2026-12-01, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-01-2344-admin-sync-cancel-and-progress.md, ADR 불필요
 

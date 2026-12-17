@@ -6,15 +6,15 @@
 // 사람의 말로 보인다(`issues`). 결과는 `children` 으로 받아 검색 조건 열 옆의 같은 줄에 놓는다.
 import { Button, Icon, TextField } from "@rag-engine/ui";
 import type { ReactNode } from "react";
-import type { SearchDraft, SearchIssues } from "../../format/search";
+import type { KnowledgeBaseChoice, SearchDraft, SearchIssues } from "../../format/search";
 import { DateField } from "../molecules/DateField";
 import { SelectField } from "../molecules/SelectField";
 
 interface SearchFormProps {
   readonly draft: SearchDraft;
   readonly onChange: (draft: SearchDraft) => void;
-  /** 고를 수 있는 지식베이스의 이름들. 아직 읽지 못했으면 빈 목록이다. */
-  readonly knowledgeBases: readonly string[];
+  /** 고를 수 있는 지식베이스. 이름으로 보이고 UUID 를 돌려준다. 아직 읽지 못했으면 빈 목록이다. */
+  readonly knowledgeBases: readonly KnowledgeBaseChoice[];
   /** 지식베이스 목록을 아직 읽는 중이거나 읽지 못했다. 거짓인데 목록이 비면 읽었더니 하나도 없는 것이다. */
   readonly unreadable: boolean;
   readonly issues: SearchIssues;
@@ -41,7 +41,7 @@ export function SearchForm({
   const set = (changes: Partial<SearchDraft>): void => {
     onChange({ ...draft, ...changes });
   };
-  const options = knowledgeBases.map((name) => ({ value: name, label: name }));
+  const options = knowledgeBases.map(({ id, name }) => ({ value: id, label: name }));
   const emptyLabel = unreadable ? "읽는 중" : "지식베이스가 없습니다";
   return (
     <form

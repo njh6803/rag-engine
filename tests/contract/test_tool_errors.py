@@ -3,6 +3,9 @@
 서버는 실제 uvicorn이고 도구는 공식 MCP SDK의 클라이언트로 HTTP 접속해 부른다.
 """
 
+import json
+from uuid import uuid4
+
 import psycopg
 from tests.harness import LogCapture
 from tests.support.round_trip import RoundTrip, error_body
@@ -15,9 +18,11 @@ async def test_도구_오류는_코드마다_JSON_글_하나이고_detail이_없
     await round_trip.ingest(*휴가)
     await round_trip.work()
     round_trip.reranker_stub.fail("/rerank", 500)
-    not_found = await round_trip.search("연차휴가", knowledge_base="없는지식베이스")
+    not_found = await round_trip.search("연차휴가", knowledge_base=str(uuid4()))
     no_document = await round_trip.get_document("00000000-0000-7000-8000-000000000000")
     invalid = await round_trip.search("")
+    invalid_name = await round_trip.search("연차휴가", knowledge_base="default")
+    invalid_group = await round_trip.search("연차휴가", filter={"groups": ["default"]})
     unavailable = await round_trip.search("연차휴가")
     with psycopg.connect(round_trip.server.settings.database_url, autocommit=True) as connection:
         connection.execute("ALTER TABLE chunks RENAME TO chunks_removed")
@@ -35,19 +40,25 @@ async def test_도구_오류는_코드마다_JSON_글_하나이고_detail이_없
         assert (body["code"], body["status"]) == (code, status), code
         assert set(body) == _PROBLEM_FIELDS, code
         assert len(result.content) == 1, code
+    # 이름을 적은 지식베이스와 그룹은 UUID가 아니라서 같은 오류이고, 적은 값을 오류에 싣지 않는다.
+    for result in (invalid_name, invalid_group):
+        body = error_body(result)
+        assert (body["code"], body["status"]) == ("invalid_argument", 422)
+        assert "default" not in json.dumps(body)
 
 
 async def test_로그에는_질의와_문서의_글_키_제목과_토큰_원문이_없다(
     round_trip: RoundTrip, log_capture: LogCapture
 ) -> None:
     reader = await round_trip.issue_reader("default")
+    missing_knowledge_base = str(uuid4())
     ingested = await round_trip.ingest(*휴가, filename="비밀규정.docx")
     await round_trip.work()
 
     await round_trip.search("연차휴가", token=reader)
     await round_trip.get_document(ingested.json()["document_id"], include_text=True, token=reader)
     await round_trip.list_knowledge_bases(token=reader)
-    await round_trip.search("연차휴가", token=reader, knowledge_base="없는지식베이스")
+    await round_trip.search("연차휴가", token=reader, knowledge_base=missing_knowledge_base)
     round_trip.reranker_stub.fail("/rerank", 500)
     await round_trip.search("연차휴가", token=reader)
 
@@ -60,7 +71,7 @@ async def test_로그에는_질의와_문서의_글_키_제목과_토큰_원문�
         "입사 일 년",
         "제1조 휴가",
         "비밀규정.docx",
-        "없는지식베이스",
+        missing_knowledge_base,
         reader,
         round_trip.server.admin_token,
     ]

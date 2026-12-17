@@ -9,7 +9,9 @@ from pydantic import BaseModel
 from rag_engine.domain.entities import BlockKind
 from rag_engine.server.tool_models import (
     FORMAT_VERSION,
+    ChunkCountItem,
     DocumentOutput,
+    GroupSummary,
     KnowledgeBasesOutput,
     KnowledgeBaseSummary,
     SearchLocation,
@@ -53,14 +55,18 @@ def test_세_도구의_출력_스키마는_format_version을_필수로_공개한
         assert "format_version" in schema["required"]
 
 
-def test_검색_출력은_버전과_쓴_지식베이스와_결과를_담는다() -> None:
+def test_검색_출력은_버전과_쓴_지식베이스의_UUID_이름과_결과를_담는다() -> None:
     output = SearchOutput(
-        format_version=FORMAT_VERSION, knowledge_base="default", results=[_result()]
+        format_version=FORMAT_VERSION,
+        knowledge_base_id=_ID,
+        knowledge_base="default",
+        results=[_result()],
     )
 
     dumped = output.model_dump(mode="json")
 
     assert dumped["format_version"] == "1.1.0"
+    assert dumped["knowledge_base_id"] == str(_ID)
     assert dumped["knowledge_base"] == "default"
     assert set(dumped["results"][0]) == {
         "chunk_id",
@@ -151,28 +157,50 @@ def test_문서_조회의_text는_기본이_null이다() -> None:
         source="default",
         key="k",
         title="t",
+        group_id=_ID,
         group="default",
         mime="application/pdf",
         size_bytes=10,
         updated_at=_NOW,
         metadata={},
-        chunk_counts={"default": 3},
+        chunk_counts=[
+            ChunkCountItem(knowledge_base_id=_ID, knowledge_base="default", chunk_count=3)
+        ],
     )
 
+    dumped = output.model_dump(mode="json")
+
     assert output.text is None
-    assert output.model_dump(mode="json")["chunk_counts"] == {"default": 3}
+    assert dumped["group_id"] == str(_ID)
+    assert dumped["chunk_counts"] == [
+        {"knowledge_base_id": str(_ID), "knowledge_base": "default", "chunk_count": 3}
+    ]
 
 
-def test_지식베이스_목록은_이름_설명_문서_수_기본_여부를_담는다() -> None:
+def test_지식베이스_목록은_UUID_이름_설명_문서_수_기본_여부와_그룹을_담는다() -> None:
     output = KnowledgeBasesOutput(
         format_version=FORMAT_VERSION,
         knowledge_bases=[
-            KnowledgeBaseSummary(name="default", description="", document_count=2, is_default=True)
+            KnowledgeBaseSummary(
+                id=_ID,
+                name="default",
+                description="",
+                document_count=2,
+                is_default=True,
+                groups=[GroupSummary(id=_ID, name="default", description="기본")],
+            )
         ],
     )
 
     assert output.model_dump(mode="json")["knowledge_bases"] == [
-        {"name": "default", "description": "", "document_count": 2, "is_default": True}
+        {
+            "id": str(_ID),
+            "name": "default",
+            "description": "",
+            "document_count": 2,
+            "is_default": True,
+            "groups": [{"id": str(_ID), "name": "default", "description": "기본"}],
+        }
     ]
 
 

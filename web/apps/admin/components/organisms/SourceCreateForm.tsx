@@ -16,7 +16,7 @@ import { LinkButton } from "../molecules/LinkButton";
 import { SelectField } from "../molecules/SelectField";
 import { SchedulePicker } from "./SchedulePicker";
 
-/** 양식의 값. 그룹이 빈 글자이면 목록의 첫 그룹을 고른 것으로 본다(`effectiveGroup`). */
+/** 양식의 값. 그룹은 고른 그룹의 UUID 이고, 빈 글자이면 목록의 첫 그룹을 고른 것으로 본다(`effectiveGroup`). */
 export interface SourceCreateValue {
   readonly name: string;
   readonly folder: string;
@@ -26,9 +26,9 @@ export interface SourceCreateValue {
   readonly schedule: ScheduleDraft;
 }
 
-/** 칸에 보이는 그룹. 아직 고르지 않았으면 목록의 첫 그룹이고, 목록이 비었으면 빈 글자다. */
+/** 칸에 보이는 그룹의 UUID. 아직 고르지 않았으면 목록의 첫 그룹이고, 목록이 비었으면 빈 글자다. */
 export function effectiveGroup(value: SourceCreateValue, groups: readonly Group[]): string {
-  return value.group !== "" ? value.group : (groups[0]?.name ?? "");
+  return value.group !== "" ? value.group : (groups[0]?.id ?? "");
 }
 
 interface SourceCreateFormProps {
@@ -60,7 +60,8 @@ export function SourceCreateForm({
   const set = (changes: Partial<SourceCreateValue>): void => {
     onChange({ ...value, ...changes });
   };
-  const options = (groups ?? []).map((group) => ({ value: group.name, label: group.name }));
+  // 사람에게는 이름이 보이고 서버에는 UUID 가 간다.
+  const options = (groups ?? []).map((group) => ({ value: group.id, label: group.name }));
   return (
     <form
       noValidate

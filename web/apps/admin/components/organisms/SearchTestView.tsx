@@ -6,14 +6,14 @@
 import { Alert } from "@rag-engine/ui";
 import type { ReactNode } from "react";
 import type { SearchResponse } from "../../api/search";
-import type { SearchDraft, SearchIssues } from "../../format/search";
+import type { KnowledgeBaseChoice, SearchDraft, SearchIssues } from "../../format/search";
 import { SearchForm } from "./SearchForm";
 import { SearchResults } from "./SearchResults";
 
 interface SearchTestViewProps {
   readonly draft: SearchDraft;
   readonly onChange: (draft: SearchDraft) => void;
-  readonly knowledgeBases: readonly string[];
+  readonly knowledgeBases: readonly KnowledgeBaseChoice[];
   /** 고른 지식베이스에 현재 색인 버전이 없다. 지식베이스 목록의 응답에서 가른다. */
   readonly noCurrentVersion: boolean;
   readonly issues: SearchIssues;
@@ -38,6 +38,8 @@ export function SearchTestView({
   failure,
   onSubmit,
 }: SearchTestViewProps) {
+  // 알림 제목에는 사람이 읽는 이름을 쓴다. draft 의 값은 UUID 다.
+  const chosenName = knowledgeBases.find((item) => item.id === draft.knowledgeBase)?.name ?? "";
   return (
     <SearchForm
       draft={draft}
@@ -53,7 +55,7 @@ export function SearchTestView({
         <div className="min-w-0 flex-1 basis-results">
           <Alert
             tone="warning"
-            title={`지식베이스 ${draft.knowledgeBase}에는 아직 현재 색인 버전이 없습니다`}
+            title={`지식베이스 ${chosenName}에는 아직 현재 색인 버전이 없습니다`}
           >
             <p>
               색인을 다 만들기 전이라 검색할 수 없습니다. MCP 클라이언트가 같은 질문을 보내도 결과를

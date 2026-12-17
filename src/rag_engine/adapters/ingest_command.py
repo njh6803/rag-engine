@@ -1,4 +1,5 @@
-"""`ingest <경로> [--group 이름] [--wait] [--timeout 초]`의 조립(명세 "관리 명령", 스토리 9).
+"""`ingest <경로> [--group UUID] [--wait] [--timeout 초]`의 조립(core 명세 "관리 명령"의 스토리 9와
+group-kb 명세 "수집 API와 관리 명령"의 스토리 65).
 
 서버 없이 파일 하나나 폴더를 수집한다. 폴더면 지원 확장자의 파일을 재귀로 걷고 키는 폴더 기준 상대
 경로(POSIX 구분자)이며, 파일 하나면 키를 주지 않아 파일 이름이 키가 된다. 파일마다 수집 유스케이스를
@@ -64,7 +65,7 @@ class _Entry:
 
 
 def ingest_path(
-    settings: Settings, path: Path, *, group: str | None, wait_timeout_seconds: float | None
+    settings: Settings, path: Path, *, group: UUID | None, wait_timeout_seconds: float | None
 ) -> int:
     """종료 코드를 낸다. `wait_timeout_seconds`가 `None`이면 기다리지 않고, 0이면 끝날 때까지
     기다린다."""
@@ -111,7 +112,7 @@ async def _ingest_entry(
     unit_of_work: UnitOfWork,
     blob_store: LocalBlobStore,
     entry: _Entry,
-    group: str | None,
+    group: UUID | None,
     request_id: UUID,
     max_upload_bytes: int,
 ) -> IngestResult | str:
@@ -140,7 +141,7 @@ async def _ingest_entry(
 
 
 async def _ingest(
-    settings: Settings, path: Path, group: str | None, wait_timeout_seconds: float | None
+    settings: Settings, path: Path, group: UUID | None, wait_timeout_seconds: float | None
 ) -> int:
     if not path.exists():
         print(f"경로가 없다: {path}", file=sys.stderr)
@@ -161,12 +162,12 @@ async def _ingest_with(
     unit_of_work: UnitOfWork,
     settings: Settings,
     path: Path,
-    group: str | None,
+    group: UUID | None,
     wait_timeout_seconds: float | None,
     request_id: UUID,
 ) -> int:
     if group is not None and not await group_exists(unit_of_work, group):
-        print(f"그룹이 없다: {group}", file=sys.stderr)
+        print(f"그룹이 없다(UUID {group})", file=sys.stderr)
         return EXIT_FAILED
     entries = await asyncio.to_thread(_collect, path)
     if not entries:

@@ -7,7 +7,7 @@
 import hashlib
 import secrets
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Final
 from uuid import UUID
@@ -22,19 +22,30 @@ _RANDOM_BYTES: Final = 32
 
 
 @dataclass(frozen=True, slots=True)
+class ScopedKnowledgeBase:
+    """토큰 범위의 지식베이스 하나. 삭제된 지식베이스를 가리키는 범위는 `name`이 `None`이다.
+    이름만 내면 삭제된 지식베이스만 가리키는 토큰과 범위가 없는 토큰을 가를 수 없다."""
+
+    id: UUID
+    name: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class IssuedToken:
-    """발급 결과. `raw`는 이 값 말고는 어디에도 남지 않는 토큰 원문이다."""
+    """발급 결과. `raw`는 이 값 말고는 어디에도 남지 않는 토큰 원문이다. `knowledge_bases`는
+    범위로 준 지식베이스를 UUID와 이름으로 푼 것이다."""
 
     token: Token
     raw: str
+    knowledge_bases: tuple[ScopedKnowledgeBase, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class TokenView:
-    """목록에 낼 토큰. 지식베이스 범위는 id가 아니라 이름이다."""
+    """목록에 낼 토큰. 지식베이스 범위는 UUID와 이름이다."""
 
     token: Token
-    knowledge_base_names: tuple[str, ...]
+    knowledge_bases: tuple[ScopedKnowledgeBase, ...]
 
 
 def new_token_text() -> str:
@@ -47,11 +58,11 @@ def hash_token(raw: str) -> str:
 
 def _require_valid_scope_and_expiry(
     role: TokenRole,
-    knowledge_base_names: Sequence[str],
+    knowledge_base_ids: Sequence[UUID],
     expires_at: datetime | None,
     now: datetime,
 ) -> None:
-    if role is TokenRole.ADMIN and knowledge_base_names:
+    if role is TokenRole.ADMIN and knowledge_base_ids:
         raise InvalidInput(
             ("knowledge_bases",),
             "value_error",
@@ -61,19 +72,21 @@ def _require_valid_scope_and_expiry(
         raise InvalidInput(("expires_at",), "value_error", "만료 시각이 이미 지났다")
 
 
-async def _resolve_knowledge_base_ids(
-    unit_of_work: UnitOfWork, names: Sequence[str]
-) -> tuple[UUID, ...]:
-    ids: list[UUID] = []
+async def _resolve_knowledge_bases(
+    unit_of_work: UnitOfWork, knowledge_base_ids: Sequence[UUID]
+) -> tuple[ScopedKnowledgeBase, ...]:
+    """범위로 준 UUID가 모두 있는 지식베이스인지 보고 이름을 붙인다. 하나라도 없으면 아무것도
+    발급하지 않는다."""
+    scoped: list[ScopedKnowledgeBase] = []
     async with unit_of_work.begin() as transaction:
-        for name in dict.fromkeys(names):
-            knowledge_base = await transaction.catalog.get_knowledge_base(name)
+        for knowledge_base_id in dict.fromkeys(knowledge_base_ids):
+            knowledge_base = await transaction.catalog.get_knowledge_base_by_id(knowledge_base_id)
             if knowledge_base is None:
                 raise RequestError(
                     ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "범위에 준 지식베이스가 없다"
                 )
-            ids.append(knowledge_base.id)
-    return tuple(ids)
+            scoped.append(ScopedKnowledgeBase(knowledge_base.id, knowledge_base.name))
+    return tuple(scoped)
 
 
 def _new_token(
@@ -104,15 +117,15 @@ async def issue_token(
     *,
     name: str,
     role: TokenRole,
-    knowledge_base_names: Sequence[str],
+    knowledge_base_ids: Sequence[UUID],
     expires_at: datetime | None,
     now: datetime,
 ) -> IssuedToken:
-    _require_valid_scope_and_expiry(role, knowledge_base_names, expires_at, now)
-    knowledge_base_ids = await _resolve_knowledge_base_ids(unit_of_work, knowledge_base_names)
-    issued = _new_token(name, role, knowledge_base_ids, expires_at, now)
+    _require_valid_scope_and_expiry(role, knowledge_base_ids, expires_at, now)
+    scoped = await _resolve_knowledge_bases(unit_of_work, knowledge_base_ids)
+    issued = _new_token(name, role, tuple(item.id for item in scoped), expires_at, now)
     await store.add(issued.token)
-    return issued
+    return replace(issued, knowledge_bases=scoped)
 
 
 async def authenticate(store: TokenStore, raw: str | None, now: datetime) -> Token:
@@ -133,8 +146,9 @@ async def list_tokens(store: TokenStore, unit_of_work: UnitOfWork) -> list[Token
     return [
         TokenView(
             token=token,
-            knowledge_base_names=tuple(
-                names_by_id[kb_id] for kb_id in token.knowledge_base_ids if kb_id in names_by_id
+            knowledge_bases=tuple(
+                ScopedKnowledgeBase(kb_id, names_by_id.get(kb_id))
+                for kb_id in token.knowledge_base_ids
             ),
         )
         for token in tokens

@@ -8,6 +8,7 @@ import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Final
+from uuid import UUID, uuid4
 
 import httpx
 import psycopg
@@ -20,6 +21,8 @@ from rag_engine.server.tool_models import SearchResult
 
 SEARCH: Final = "/api/v1/admin/search"
 DASHBOARD: Final = "/api/v1/admin/dashboard"
+KNOWLEDGE_BASES: Final = "/api/v1/admin/knowledge-bases"
+SOME_ID: Final = str(UUID(int=1))
 휴가 = ("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
 출장 = ("제2조 출장", "출장비는 실비로 정산한다.")
 _WAIT_SECONDS: Final = 10.0
@@ -35,8 +38,20 @@ def _post(
     )
 
 
+def _default_knowledge_base_id(server: RunningServer) -> str:
+    """기본 지식베이스의 UUID. 검색 시험은 지식베이스를 UUID로만 받는다."""
+    response = httpx.get(
+        server.base_url + KNOWLEDGE_BASES, headers={"Authorization": f"Bearer {server.admin_token}"}
+    )
+    (found,) = [item["id"] for item in response.json()["knowledge_bases"] if item["is_default"]]
+    identifier: str = found
+    return identifier
+
+
 def _ask(server: RunningServer, query: str, **fields: object) -> httpx.Response:
-    return _post(server, {"query": query, "knowledge_base": "default", **fields})
+    return _post(
+        server, {"query": query, "knowledge_base": _default_knowledge_base_id(server), **fields}
+    )
 
 
 def _wait_for_request_lines(
@@ -72,7 +87,7 @@ async def test_같은_질문의_결과가_MCP_검색_도구와_차례와_점수�
     assert [item.model_dump() for item in tried] == [item.model_dump() for item in searched]
 
 
-async def test_응답은_지식베이스와_결과와_걸린_시간만_싣고_형식_버전은_싣지_않는다(
+async def test_응답은_지식베이스의_UUID와_이름과_결과와_걸린_시간만_싣고_형식_버전은_싣지_않는다(
     round_trip: RoundTrip,
 ) -> None:
     await round_trip.ingest(*휴가)
@@ -81,7 +96,8 @@ async def test_응답은_지식베이스와_결과와_걸린_시간만_싣고_�
     response = _ask(round_trip.server, "연차휴가")
 
     body = response.json()
-    assert set(body) == {"knowledge_base", "results", "took_ms"}
+    assert set(body) == {"knowledge_base_id", "knowledge_base", "results", "took_ms"}
+    assert body["knowledge_base_id"] == str(round_trip.knowledge_base_id())
     assert body["knowledge_base"] == "default"
     assert body["took_ms"] > 0
     assert body["results"] != []
@@ -132,10 +148,16 @@ async def test_현재_판이_없는_지식베이스는_빈_결과이고_목록�
             "UPDATE knowledge_bases SET chunking_strategy = 'structure_first' WHERE name = '새것'"
         )
 
-    response = _post(round_trip.server, {"query": "연차휴가", "knowledge_base": "새것"})
+    new_id = str(round_trip.knowledge_base_id("새것"))
+
+    response = _post(round_trip.server, {"query": "연차휴가", "knowledge_base": new_id})
 
     assert response.status_code == 200
-    assert (response.json()["knowledge_base"], response.json()["results"]) == ("새것", [])
+    assert (response.json()["knowledge_base_id"], response.json()["knowledge_base"]) == (
+        new_id,
+        "새것",
+    )
+    assert response.json()["results"] == []
     listed = httpx.get(
         round_trip.server.base_url + "/api/v1/admin/knowledge-bases",
         headers=round_trip.auth(),
@@ -143,31 +165,50 @@ async def test_현재_판이_없는_지식베이스는_빈_결과이고_목록�
     assert {item["name"]: item["current_index_version"] is None for item in listed}["새것"]
 
 
-async def test_없는_지식베이스는_404_knowledge_base_not_found다(round_trip: RoundTrip) -> None:
-    response = _post(round_trip.server, {"query": "연차휴가", "knowledge_base": "없음"})
+async def test_없는_지식베이스의_UUID는_404_knowledge_base_not_found다(
+    round_trip: RoundTrip,
+) -> None:
+    response = _post(round_trip.server, {"query": "연차휴가", "knowledge_base": str(uuid4())})
 
     assert response.status_code == 404
     assert response.json()["code"] == "knowledge_base_not_found"
 
 
+async def test_지식베이스를_이름으로_적으면_422_validation_error이고_검색하지_않는다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+    embedding_calls = round_trip.stub.count("/v1/embeddings")
+
+    response = _post(round_trip.server, {"query": "연차휴가", "knowledge_base": "default"})
+
+    assert response.status_code == 422
+    problem = response.json()
+    assert problem["code"] == "validation_error"
+    assert [issue["loc"] for issue in problem["errors"]] == [["body", "knowledge_base"]]
+    assert round_trip.stub.count("/v1/embeddings") == embedding_calls
+
+
 @pytest.mark.parametrize(
     ("body", "field"),
     [
-        ({"query": "", "knowledge_base": "default"}, "query"),
-        ({"query": "   ", "knowledge_base": "default"}, "query"),
-        ({"knowledge_base": "default"}, "query"),
+        ({"query": "", "knowledge_base": SOME_ID}, "query"),
+        ({"query": "   ", "knowledge_base": SOME_ID}, "query"),
+        ({"knowledge_base": SOME_ID}, "query"),
         ({"query": "연차휴가", "knowledge_base": ""}, "knowledge_base"),
+        ({"query": "연차휴가", "knowledge_base": "default"}, "knowledge_base"),
         ({"query": "연차휴가"}, "knowledge_base"),
-        ({"query": "연차휴가", "knowledge_base": "default", "top_k": 0}, "top_k"),
-        ({"query": "연차휴가", "knowledge_base": "default", "top_k": 51}, "top_k"),
-        ({"query": "연차휴가", "knowledge_base": "default", "min_score": 1.5}, "min_score"),
-        ({"query": "연차휴가", "knowledge_base": "default", "min_score": -0.1}, "min_score"),
+        ({"query": "연차휴가", "knowledge_base": SOME_ID, "top_k": 0}, "top_k"),
+        ({"query": "연차휴가", "knowledge_base": SOME_ID, "top_k": 51}, "top_k"),
+        ({"query": "연차휴가", "knowledge_base": SOME_ID, "min_score": 1.5}, "min_score"),
+        ({"query": "연차휴가", "knowledge_base": SOME_ID, "min_score": -0.1}, "min_score"),
         (
-            {"query": "연차휴가", "knowledge_base": "default", "updated_after": "2026-01-01T00:00"},
+            {"query": "연차휴가", "knowledge_base": SOME_ID, "updated_after": "2026-01-01T00:00"},
             "updated_after",
         ),
         (
-            {"query": "연차휴가", "knowledge_base": "default", "updated_before": "어제"},
+            {"query": "연차휴가", "knowledge_base": SOME_ID, "updated_before": "어제"},
             "updated_before",
         ),
     ],
@@ -215,9 +256,9 @@ async def test_질의는_로그에도_오류_본문에도_남지_않고_지연�
 
     found = _ask(round_trip.server, "연차휴가")
     rejected = _ask(round_trip.server, "연차휴가", top_k=0)
-    missing = _post(round_trip.server, {"query": "연차휴가", "knowledge_base": "없음"})
+    missing = _post(round_trip.server, {"query": "연차휴가", "knowledge_base": SOME_ID})
     # 질문 칸이 틀린 형식이면 검증 오류가 입력값을 되울릴 수 있다. 그 자리에도 질문이 없어야 한다.
-    malformed = _post(round_trip.server, {"query": ["연차휴가"], "knowledge_base": "default"})
+    malformed = _post(round_trip.server, {"query": ["연차휴가"], "knowledge_base": SOME_ID})
     round_trip.stub.fail("/v1/embeddings", 503)
     round_trip.stub.fail("/tokenize", 503)
     unavailable = _ask(round_trip.server, "연차휴가")
@@ -263,7 +304,7 @@ async def test_검색_시험의_검색도_걸린_시간의_표에_적힌다(roun
 
 async def test_읽기_토큰은_403이고_토큰_없는_요청은_401이다(round_trip: RoundTrip) -> None:
     reader = await round_trip.issue_reader()
-    body = {"query": "연차휴가", "knowledge_base": "default"}
+    body = {"query": "연차휴가", "knowledge_base": str(round_trip.knowledge_base_id())}
 
     assert _post(round_trip.server, body, reader).status_code == 403
     assert httpx.post(round_trip.server.base_url + SEARCH, json=body).status_code == 401

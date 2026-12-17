@@ -536,6 +536,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/release": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Release Info */
+    get: operations["get_release_info"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/diagnostic-bundles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Bundles */
+    get: operations["list_diagnostic_bundles"];
+    put?: never;
+    /**
+     * Create
+     * @description 본문 없이 서버가 그 자리에서 점검해 묶음 하나를 만든다. 작업 대기열을 거치지 않는다.
+     */
+    post: operations["create_diagnostic_bundle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/diagnostic-bundles/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download */
+    get: operations["download_diagnostic_bundle"];
+    put?: never;
+    post?: never;
+    /** Remove */
+    delete: operations["delete_diagnostic_bundle"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/search": {
     parameters: {
       query?: never;
@@ -845,7 +901,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/admin/knowledge-bases/{name}": {
+  "/api/v1/admin/knowledge-bases/{knowledge_base_id}": {
     parameters: {
       query?: never;
       header?: never;
@@ -862,7 +918,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/admin/knowledge-bases/{name}/reindex": {
+  "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex": {
     parameters: {
       query?: never;
       header?: never;
@@ -1264,6 +1320,12 @@ export interface components {
        */
       new_password: string;
     };
+    /**
+     * CheckStatus
+     * @description 점검 하나의 상태. 묶음의 `status` 값이다.
+     * @enum {string}
+     */
+    CheckStatus: "ok" | "problem" | "unchecked" | "unused";
     /** ChunkListResponse */
     ChunkListResponse: {
       /**
@@ -1367,6 +1429,16 @@ export interface components {
        */
       total: number;
     };
+    /** ContractVersionResponse */
+    ContractVersionResponse: {
+      /**
+       * Name
+       * @description 계약의 이름. `rag-engine --version`이 찍는 한국어 이름 그대로다
+       */
+      name: string;
+      /** Version */
+      version: string;
+    };
     /** CreateAccountRequest */
     CreateAccountRequest: {
       /**
@@ -1429,7 +1501,7 @@ export interface components {
       };
       /**
        * Group
-       * @description 문서가 드는 그룹 이름. 적지 않으면 기본 그룹
+       * @description 문서가 드는 그룹의 UUID. 적지 않으면 기본 그룹
        */
       group?: string | null;
       /**
@@ -1466,6 +1538,108 @@ export interface components {
       search_latency: components["schemas"]["SearchLatencyResponse"];
       /** @description 백업 경고와 서버의 일정 시간대 이름. 디스크의 자리 두 칸은 늘 빈 값이다 */
       backup: components["schemas"]["BackupStatusResponse"];
+    };
+    /**
+     * DiagBundleVia
+     * @description 묶음을 만든 길. `screen`은 시스템 화면, `command`는 관리 명령이다.
+     * @enum {string}
+     */
+    DiagBundleVia: "screen" | "command";
+    /**
+     * DiagnosticBundleCreatedResponse
+     * @description 새 묶음의 이름과 점검 결과(201).
+     */
+    DiagnosticBundleCreatedResponse: {
+      /**
+       * Name
+       * @description 새 묶음 파일의 이름
+       */
+      name: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+      /** @description 만든 길. 이 경로는 늘 `screen`이다 */
+      created_via: components["schemas"]["DiagBundleVia"];
+      /**
+       * Size Bytes
+       * @description 파일 크기(바이트)
+       */
+      size_bytes: number;
+      /**
+       * Checks
+       * @description 점검마다의 결과
+       */
+      checks: components["schemas"]["DiagnosticCheckResponse"][];
+    };
+    /** DiagnosticBundleListResponse */
+    DiagnosticBundleListResponse: {
+      /**
+       * Items
+       * @description 묶음 목록. 최근 것부터
+       */
+      items: components["schemas"]["DiagnosticBundleResponse"][];
+      /**
+       * Retention
+       * @description 남기는 묶음의 수
+       */
+      retention: number;
+      /**
+       * Timezone
+       * @description 서버의 일정 시간대 이름
+       */
+      timezone: string;
+      /** @description 가장 최근 묶음의 점검 결과. 묶음이 없으면 `null` */
+      latest: components["schemas"]["LatestDiagnosticBundleResponse"] | null;
+    };
+    /**
+     * DiagnosticBundleResponse
+     * @description 목록의 묶음 하나. 시각과 만든 길은 파일 이름에서, 크기는 파일에서 읽었다.
+     */
+    DiagnosticBundleResponse: {
+      /**
+       * Name
+       * @description 묶음 파일의 이름
+       */
+      name: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+      /** @description 만든 길. 시스템 화면(`screen`)이나 명령 */
+      created_via: components["schemas"]["DiagBundleVia"];
+      /**
+       * Size Bytes
+       * @description 파일 크기(바이트)
+       */
+      size_bytes: number;
+    };
+    /**
+     * DiagnosticCheckResponse
+     * @description 점검 하나의 결과. `details`와 사실 칸은 싣지 않는다.
+     */
+    DiagnosticCheckResponse: {
+      /**
+       * Name
+       * @description 점검의 이름
+       */
+      name: string;
+      /** @description 정상, 문제, 확인 못 함, 쓰지 않음 */
+      status: components["schemas"]["CheckStatus"];
+      /**
+       * Code
+       * @description 결과 코드. 모르는 코드도 그대로 보인다
+       */
+      code: string;
+      /**
+       * Message
+       * @description 원인 문장
+       */
+      message: string;
     };
     /** DocumentCountsResponse */
     DocumentCountsResponse: {
@@ -1522,6 +1696,12 @@ export interface components {
       title: string;
       /** Source */
       source: string;
+      /**
+       * Group Id
+       * Format: uuid
+       * @description 문서가 속한 그룹의 UUID
+       */
+      group_id: string;
       /** Group */
       group: string;
       /** Mime */
@@ -1669,6 +1849,10 @@ export interface components {
       | "backup_in_progress"
       | "backup_schedule_not_found"
       | "backup_schedule_name_taken"
+      | "diagnostic_bundle_not_found"
+      | "diagnostic_bundle_in_progress"
+      | "diagnostic_folder_unavailable"
+      | "diagnostic_bundle_write_failed"
       | "judge_unavailable"
       | "judge_rejected";
     /** GroupListResponse */
@@ -1678,9 +1862,15 @@ export interface components {
     };
     /**
      * GroupResponse
-     * @description 그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다.
+     * @description 그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다.
      */
     GroupResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 그룹의 UUID. 수집 API의 `group`, 문서 목록의 `group`, 원천 만들기의 `group`에 적는다
+       */
+      id: string;
       /**
        * Name
        * @description 그룹 이름
@@ -1702,6 +1892,12 @@ export interface components {
      * @description 문서가 지식베이스 하나의 살아 있는 판 하나에 반영된 모양.
      */
     IndexStatusResponse: {
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       * @description 지식베이스의 UUID
+       */
+      knowledge_base_id: string;
       /**
        * Knowledge Base
        * @description 지식베이스 이름
@@ -1777,7 +1973,7 @@ export interface components {
       source?: components["schemas"]["SourceName"] | null;
       /**
        * Group
-       * @description 그룹 이름. 없으면 기본 그룹이다
+       * @description 그룹의 UUID. 없으면 기본 그룹이다
        */
       group?: string | null;
       /**
@@ -1826,7 +2022,7 @@ export interface components {
       role: components["schemas"]["TokenRole"];
       /**
        * Knowledge Bases
-       * @description `reader`가 볼 지식베이스 이름. 비면 전부. `admin`에는 줄 수 없다
+       * @description `reader`가 볼 지식베이스의 UUID. 비면 전부. `admin`에는 줄 수 없다
        */
       knowledge_bases?: string[];
       /**
@@ -1845,8 +2041,11 @@ export interface components {
       /** Name */
       name: string;
       role: components["schemas"]["TokenRole"];
-      /** Knowledge Bases */
-      knowledge_bases: string[];
+      /**
+       * Knowledge Bases
+       * @description 토큰이 닿는 지식베이스. 비면 전부에 닿는다
+       */
+      knowledge_bases: components["schemas"]["ScopedKnowledgeBaseResponse"][];
       /** Expires At */
       expires_at: string | null;
       /**
@@ -1937,10 +2136,21 @@ export interface components {
     JsonValue: unknown;
     /** KnowledgeBaseDetailResponse */
     KnowledgeBaseDetailResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 지식베이스의 UUID. 지식베이스를 가리키는 모든 요청이 이 값을 쓴다
+       */
+      id: string;
       /** Name */
       name: string;
       /** Description */
       description: string;
+      /**
+       * Is Default
+       * @description 기본 지식베이스인지. 지식베이스를 적지 않은 호출이 쓴다
+       */
+      is_default: boolean;
       /**
        * Document Count
        * @description 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
@@ -1979,10 +2189,21 @@ export interface components {
     };
     /** KnowledgeBaseResponse */
     KnowledgeBaseResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 지식베이스의 UUID. 지식베이스를 가리키는 모든 요청이 이 값을 쓴다
+       */
+      id: string;
       /** Name */
       name: string;
       /** Description */
       description: string;
+      /**
+       * Is Default
+       * @description 기본 지식베이스인지. 지식베이스를 적지 않은 호출이 쓴다
+       */
+      is_default: boolean;
       /**
        * Document Count
        * @description 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
@@ -2038,6 +2259,28 @@ export interface components {
       started_at: string;
       /** @description 다 됨이나 실패 */
       status: components["schemas"]["BackupOutcome"];
+    };
+    /**
+     * LatestDiagnosticBundleResponse
+     * @description 가장 최근 묶음의 점검 결과. 묶음을 읽지 못하면 `checks`만 `null`이다.
+     */
+    LatestDiagnosticBundleResponse: {
+      /**
+       * Name
+       * @description 묶음 파일의 이름
+       */
+      name: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+      /**
+       * Checks
+       * @description 점검마다의 결과. 묶음 파일을 읽지 못하면 `null`
+       */
+      checks: components["schemas"]["DiagnosticCheckResponse"][] | null;
     };
     /** LoginRequest */
     LoginRequest: {
@@ -2166,6 +2409,36 @@ export interface components {
        * @description 새로 넣은 작업 수. 대기 작업이 이미 있던 문서는 그 작업이 맡아 세지 않는다
        */
       jobs_enqueued: number;
+    };
+    /** ReleaseInfoResponse */
+    ReleaseInfoResponse: {
+      /**
+       * Release
+       * @description 릴리스 번호의 글
+       */
+      release: string;
+      /**
+       * Contracts
+       * @description 계약마다의 이름과 버전. `rag-engine --version`이 찍는 차례와 같다
+       */
+      contracts: components["schemas"]["ContractVersionResponse"][];
+    };
+    /**
+     * ScopedKnowledgeBaseResponse
+     * @description 토큰 범위의 지식베이스 하나.
+     */
+    ScopedKnowledgeBaseResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 지식베이스의 UUID
+       */
+      id: string;
+      /**
+       * Name
+       * @description 지식베이스의 이름. 그 지식베이스를 지웠으면 null이다(범위의 UUID는 남는다)
+       */
+      name: string | null;
     };
     /**
      * SearchLatencyResponse
@@ -2296,7 +2569,8 @@ export interface components {
       query: string;
       /**
        * Knowledge Base
-       * @description 찾을 지식베이스의 이름
+       * Format: uuid
+       * @description 찾을 지식베이스의 UUID
        */
       knowledge_base: string;
       /**
@@ -2322,6 +2596,12 @@ export interface components {
     };
     /** SearchTestResponse */
     SearchTestResponse: {
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       * @description 검색에 쓴 지식베이스의 UUID
+       */
+      knowledge_base_id: string;
       /**
        * Knowledge Base
        * @description 검색에 쓴 지식베이스의 이름
@@ -2496,6 +2776,11 @@ export interface components {
       config: {
         [key: string]: components["schemas"]["JsonValue"];
       } | null;
+      /**
+       * Group Id
+       * @description 가져오는 원천의 문서가 드는 그룹의 UUID
+       */
+      group_id: string | null;
       /**
        * Group
        * @description 가져오는 원천의 문서가 드는 그룹 이름
@@ -2700,8 +2985,11 @@ export interface components {
       /** Name */
       name: string;
       role: components["schemas"]["TokenRole"];
-      /** Knowledge Bases */
-      knowledge_bases: string[];
+      /**
+       * Knowledge Bases
+       * @description 토큰이 닿는 지식베이스. 비면 전부에 닿는다
+       */
+      knowledge_bases: components["schemas"]["ScopedKnowledgeBaseResponse"][];
       /** Expires At */
       expires_at: string | null;
       /**
@@ -3451,7 +3739,7 @@ export interface operations {
       query?: {
         /** @description 이 상태의 문서만 */
         status?: components["schemas"]["DocumentState"] | null;
-        /** @description 이 그룹 이름의 문서만 */
+        /** @description 이 그룹 UUID의 문서만 */
         group?: string | null;
         /** @description 이 원천 이름의 문서만 */
         source?: string | null;
@@ -3924,6 +4212,191 @@ export interface operations {
       };
     };
   };
+  get_release_info: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseInfoResponse"];
+        };
+      };
+    };
+  };
+  list_diagnostic_bundles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DiagnosticBundleListResponse"];
+        };
+      };
+      /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_diagnostic_bundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DiagnosticBundleCreatedResponse"];
+        };
+      };
+      /** @description 앞선 생성이 이 서버 프로세스 안에서 아직 돈다(`diagnostic_bundle_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`)거나 폴더를 확인한 뒤 묶음을 쓰지 못했다(`diagnostic_bundle_write_failed`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  download_diagnostic_bundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 진단 묶음 파일의 이름. `rag-engine-diag-<YYYYMMDDTHHMMSSZ>-<screen|command>.json` 꼴이어야 한다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 묶음 파일의 바이트 그대로다. `attachment`이고 `nosniff`이며 캐시하지 않는다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": Blob;
+        };
+      };
+      /** @description 그 이름의 묶음이 없다(`diagnostic_bundle_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+      /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  delete_diagnostic_bundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description 진단 묶음 파일의 이름. `rag-engine-diag-<YYYYMMDDTHHMMSSZ>-<screen|command>.json` 꼴이어야 한다 */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 이름의 묶음이 없다(`diagnostic_bundle_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+      /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   search_documents: {
     parameters: {
       query?: never;
@@ -3946,7 +4419,7 @@ export interface operations {
           "application/json": components["schemas"]["SearchTestResponse"];
         };
       };
-      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -4135,7 +4608,7 @@ export interface operations {
   list_document_chunks: {
     parameters: {
       query?: {
-        /** @description 이 지식베이스의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다 */
+        /** @description 이 지식베이스(UUID)의 조각을 읽는다. 비우면 그 문서의 그룹이 든 지식베이스 가운데 이름순으로 첫째다 */
         knowledge_base?: string | null;
         /** @description 한 번에 낼 개수(기본 50) */
         limit?: number;
@@ -4159,7 +4632,7 @@ export interface operations {
           "application/json": components["schemas"]["ChunkListResponse"];
         };
       };
-      /** @description 그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`) */
+      /** @description 그 ID의 문서가 없다(`document_not_found`)거나 `knowledge_base`가 없는 지식베이스의 UUID이거나 그 문서의 그룹이 들지 않은 지식베이스다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -4331,7 +4804,7 @@ export interface operations {
           "application/json": components["schemas"]["SourceResponse"];
         };
       };
-      /** @description 그 이름의 그룹이 없다(`group_not_found`) */
+      /** @description 그 UUID의 그룹이 없다(`group_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -4912,7 +5385,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        name: string;
+        knowledge_base_id: string;
       };
       cookie?: never;
     };
@@ -4927,7 +5400,7 @@ export interface operations {
           "application/json": components["schemas"]["KnowledgeBaseDetailResponse"];
         };
       };
-      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -4952,7 +5425,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        name: string;
+        knowledge_base_id: string;
       };
       cookie?: never;
     };
@@ -4967,7 +5440,7 @@ export interface operations {
           "application/json": components["schemas"]["ReindexResponse"];
         };
       };
-      /** @description 그 이름의 지식베이스가 없다(`knowledge_base_not_found`) */
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;

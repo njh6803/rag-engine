@@ -387,16 +387,16 @@ async def _keys_found(pipeline: Pipeline, **filter_fields: object) -> set[str]:
 async def test_그룹_필터는_그_그룹의_문서만_내고_없는_그룹_이름은_아무_문서에도_맞지_않는다(
     pipeline: Pipeline,
 ) -> None:
-    await _add_group(pipeline, "인사")
+    personnel = await _add_group(pipeline, "인사")
     await pipeline.ingest(휴가, "휴가.docx")
-    await pipeline.ingest(출장, "출장.docx", group="인사")
+    await pipeline.ingest(출장, "출장.docx", group=personnel.id)
     await run_once(pipeline.deps(), worker_id="worker-1", lease_seconds=LEASE_SECONDS)
     await run_once(pipeline.deps(), worker_id="worker-1", lease_seconds=LEASE_SECONDS)
 
     unfiltered = await _keys_found(pipeline)
-    only_personnel = await _keys_found(pipeline, groups=("인사",))
-    mixed = await _keys_found(pipeline, groups=("default", "없는그룹"))
-    unknown = await _keys_found(pipeline, groups=("없는그룹",))
+    only_personnel = await _keys_found(pipeline, groups=(personnel.id,))
+    mixed = await _keys_found(pipeline, groups=(pipeline.group.id, new_id()))
+    unknown = await _keys_found(pipeline, groups=(new_id(),))
     empty_list = await _keys_found(pipeline, groups=())
 
     assert unfiltered == {"휴가.docx", "출장.docx"}

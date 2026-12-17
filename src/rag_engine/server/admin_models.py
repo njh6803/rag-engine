@@ -1,10 +1,12 @@
 """작업·문서·그룹 이름 조회의 응답 모델(명세 "관리 API"). 경로의 `v1`이 버전이다(원칙 VII).
 
-칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 시각은 UTC `Z`로 낸다(ADR 0015).
-`status`는 문서에서는 `received`, `parsed`, `failed`, `skipped`, `deleted` 다섯이고, 색인 상태에서는
-`pending`, `indexed`, `failed`이거나 그 판에 색인 상태 행이 없으면 null이다. 건너뜀(`skipped`)은
-실패가 아니다. 암호가 걸렸거나(`encrypted`) 색인할 글이 없어서(`no_text`) 색인할 것이 없는 문서이고,
-까닭은 문서의 `skip_reason`에 실린다. 건너뛴 문서의 색인 상태는 조각 0개인 `indexed`다.
+칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 다만 정식 릴리스에 아직 실리지
+않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 `v1` 그대로 지우거나 뜻을 바꾼다
+(원칙 VII, ADR 0031). 시각은 UTC `Z`로 낸다(ADR 0015). `status`는 문서에서는 `received`, `parsed`,
+`failed`, `skipped`, `deleted` 다섯이고, 색인 상태에서는 `pending`, `indexed`, `failed`이거나 그
+판에 색인 상태 행이 없으면 null이다. 건너뜀(`skipped`)은 실패가 아니다. 암호가 걸렸거나(`encrypted`)
+색인할 글이 없어서(`no_text`) 색인할 것이 없는 문서이고, 까닭은 문서의 `skip_reason`에 실린다.
+건너뛴 문서의 색인 상태는 조각 0개인 `indexed`다.
 """
 
 from datetime import UTC, datetime
@@ -41,6 +43,7 @@ class IndexStatusResponse(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    knowledge_base_id: UUID = Field(description="지식베이스의 UUID")
     knowledge_base: str = Field(description="지식베이스 이름")
     index_version: IndexVersionStatus = Field(
         description="`current`(현재 판)나 `building`(건설 중인 판)"
@@ -52,6 +55,7 @@ class IndexStatusResponse(BaseModel):
     @staticmethod
     def of(report: IndexReport) -> "IndexStatusResponse":
         return IndexStatusResponse(
+            knowledge_base_id=report.knowledge_base_id,
             knowledge_base=report.knowledge_base,
             index_version=report.version,
             status=report.state,
@@ -67,6 +71,7 @@ class DocumentResponse(BaseModel):
     key: str
     title: str
     source: str
+    group_id: UUID = Field(description="문서가 속한 그룹의 UUID")
     group: str
     mime: str
     size_bytes: int
@@ -103,6 +108,7 @@ class DocumentResponse(BaseModel):
             key=document.key,
             title=document.title,
             source=report.source,
+            group_id=document.group_id,
             group=report.group,
             mime=document.mime,
             size_bytes=document.size_bytes,
@@ -210,16 +216,21 @@ class JobDetailResponse(BaseModel):
 
 
 class GroupResponse(BaseModel):
-    """그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 고른다."""
+    """그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다."""
 
     model_config = ConfigDict(frozen=True)
 
+    id: UUID = Field(
+        description=(
+            "그룹의 UUID. 수집 API의 `group`, 문서 목록의 `group`, 원천 만들기의 `group`에 적는다"
+        )
+    )
     name: str = Field(description="그룹 이름")
     description: str = Field(description="그룹의 설명. 적지 않았으면 빈 글자")
 
     @staticmethod
     def of(group: Group) -> "GroupResponse":
-        return GroupResponse(name=group.name, description=group.description)
+        return GroupResponse(id=group.id, name=group.name, description=group.description)
 
 
 class GroupListResponse(BaseModel):

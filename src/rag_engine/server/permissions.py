@@ -1,9 +1,11 @@
 """경로마다 필요한 권한을 적은 표와 그것으로 검사하는 의존성(admin 명세 "권한 표").
 
 표의 열쇠는 오퍼레이션의 `operationId`다. 줄마다 쿠키 요청에 필요한 것과 토큰 요청으로 열리는지를
-적는다. 시스템 관리자는 모든 일과 계정 관리와 백업 다루기를, 관리자는 계정 관리와 백업 다루기만
-빼고 모든 일을 한다. 권한의 이름은 셋이다. `operate`는 계정 관리와 백업 다루기 밖의 모든 일이고
-`manage_accounts`는 계정 관리이며 `manage_backups`는 백업 다루기다(backup-upgrade 명세 "권한").
+적는다. 시스템 관리자는 모든 일과 계정 관리와 백업 다루기와 시스템 화면을, 관리자는 계정 관리와
+백업 다루기와 시스템 화면만 빼고 모든 일을 한다. 권한의 이름은 넷이다. `operate`는 계정 관리와 백업
+다루기와 시스템 화면 밖의 모든 일이고 `manage_accounts`는 계정 관리이며 `manage_backups`는 백업
+다루기이고(backup-upgrade 명세 "권한") `manage_system`은 시스템 화면, 곧 진단 묶음과 릴리스 정보다
+(diag-bundle 명세 "권한").
 
 검사는 경로를 찾은 뒤 라우터에 건 의존성(`check_permission`) 하나가 한다. 자격(토큰 요청과 쿠키
 요청의 짧은 JWT)은 그 앞에서 인증 미들웨어가 가려 두었다. `/mcp`는 하위 앱이라 표에 없다(판정 차례
@@ -29,9 +31,10 @@ FORBIDDEN_FOR_ACCOUNT = "이 계정으로는 할 수 없습니다"
 class CookieAccess(StrEnum):
     PUBLIC = "public"  # 로그인 없이 연다
     LOGGED_IN = "logged_in"  # 로그인만 하면 된다
-    OPERATE = "operate"  # 계정 관리와 백업 다루기 밖의 모든 일
+    OPERATE = "operate"  # 계정 관리와 백업 다루기와 시스템 화면 밖의 모든 일
     MANAGE_ACCOUNTS = "manage_accounts"  # 계정 관리(시스템 관리자만)
     MANAGE_BACKUPS = "manage_backups"  # 백업 다루기(시스템 관리자만)
+    MANAGE_SYSTEM = "manage_system"  # 시스템 화면(진단 묶음과 릴리스 정보. 시스템 관리자만)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +50,7 @@ _PUBLIC_ONLY_COOKIE: Final = Permission(CookieAccess.PUBLIC, token=False)
 _LOGGED_IN_COOKIE: Final = Permission(CookieAccess.LOGGED_IN, token=False)
 _MANAGE_ACCOUNTS_COOKIE: Final = Permission(CookieAccess.MANAGE_ACCOUNTS, token=False)
 _MANAGE_BACKUPS_COOKIE: Final = Permission(CookieAccess.MANAGE_BACKUPS, token=False)
+_MANAGE_SYSTEM_COOKIE: Final = Permission(CookieAccess.MANAGE_SYSTEM, token=False)
 
 PERMISSIONS: Final[dict[str, Permission]] = {
     "get_health": Permission(CookieAccess.PUBLIC, token=True),
@@ -79,6 +83,15 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "delete_backup_schedule": _MANAGE_BACKUPS_COOKIE,
     "preview_backup_schedule": _MANAGE_BACKUPS_COOKIE,
     "get_backup_status": _MANAGE_BACKUPS_COOKIE,
+    # 시스템 화면(시스템 관리자만, 토큰은 403). 권한의 이름이 하는 일을 가리키게 하고, 뒤에 백업만
+    # 맡는 단계가 생겨도 로그인 기록이 든 진단 묶음이 딸려 가지 않게 백업의 권한에 얹지 않는다.
+    # 릴리스 정보와 진단 묶음 경로 넷도 쓰는 곳이 시스템 화면 하나뿐이라 같은 권한이다(diag-bundle
+    # 명세 "권한").
+    "get_release_info": _MANAGE_SYSTEM_COOKIE,
+    "list_diagnostic_bundles": _MANAGE_SYSTEM_COOKIE,
+    "create_diagnostic_bundle": _MANAGE_SYSTEM_COOKIE,
+    "download_diagnostic_bundle": _MANAGE_SYSTEM_COOKIE,
+    "delete_diagnostic_bundle": _MANAGE_SYSTEM_COOKIE,
     "list_tokens": _OPERATE_BY_ANY,
     "create_token": _OPERATE_BY_ANY,
     "delete_token": _OPERATE_BY_ANY,
@@ -129,8 +142,14 @@ PUBLIC_ENDPOINTS: Final = frozenset(
 )
 
 
+# 시스템 관리자만 지나는 권한. 새 권한을 더하면 여기에 넣는다(빠뜨리면 관리자도 지난다).
+_SYSTEM_ADMIN_ONLY: Final = frozenset(
+    {CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS, CookieAccess.MANAGE_SYSTEM}
+)
+
+
 def _allows_tier(access: CookieAccess, tier: OperatorTier) -> bool:
-    if access in (CookieAccess.MANAGE_ACCOUNTS, CookieAccess.MANAGE_BACKUPS):
+    if access in _SYSTEM_ADMIN_ONLY:
         return tier is OperatorTier.SYSTEM_ADMIN
     return True
 

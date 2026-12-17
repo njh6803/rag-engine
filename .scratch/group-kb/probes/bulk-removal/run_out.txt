@@ -1,0 +1,314 @@
+== 0. 환경 ==
+  잰 때: 2026-12-14T10:56:50+00:00
+  Docker 클라이언트와 엔진: 29.9.2 29.9.2
+  이미지: pgvector/pgvector:0.8.7-pg18-trixie sha256:51dcadca82d9bf5a3b19a104723733d87a83eb1d2a69d5b19b26d09c6c0b0d0c
+  컨테이너의 마운트: volume /var/lib/postgresql;
+  저장소 커밋: c8019d579dca6731f6021b6f2a30ce18f8fad1ac
+  스키마의 판(alembic head): 0007
+  PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+  shared_buffers = 128MB
+  maintenance_work_mem = 64MB
+  max_wal_size = 1GB
+  synchronous_commit = on
+  fsync = on
+  max_parallel_maintenance_workers = 2
+  색인을 짓는 동안의 maintenance_work_mem(데이터베이스마다 따로 준 값) = 2GB
+
+== 규모: 살아 있는 문서 2000건 x 문서마다 조각 10개 = 조각 20000개(지식베이스 둘이 절반씩), 임시 삭제 문서 200건 ==
+-- 1. 씨 뿌리기 --
+  조각 넣기(살아 있는 문서): 11.559초, 행 10000
+  삭제 보관함 조각 넣기(임시 삭제 문서): 0.924초, 행 1000
+  색인 상태 넣기: 0.045초, 행 1000
+  조각 넣기(살아 있는 문서): 12.738초, 행 10000
+  삭제 보관함 조각 넣기(임시 삭제 문서): 1.008초, 행 1000
+  색인 상태 넣기: 0.050초, 행 1000
+  HNSW 부분 색인 만들기(제품 어댑터, 조각이 든 판): 50.832초
+  HNSW 부분 색인 만들기(제품 어댑터, 조각이 든 판): 10.028초
+  표 documents: 행 2200, 본표 524288바이트, 색인과 TOAST 포함 835584바이트
+  표 document_index_states: 행 2000, 본표 237568바이트, 색인과 TOAST 포함 450560바이트
+  표 chunks: 행 20000, 본표 40960000바이트, 색인과 TOAST 포함 409083904바이트
+  표 archived_chunks: 행 2000, 본표 4096000바이트, 색인과 TOAST 포함 16769024바이트
+  표 jobs: 행 0, 본표 0바이트, 색인과 TOAST 포함 49152바이트
+-- 2. 새 지식베이스의 첫 색인 판 세우기(제품 어댑터) --
+  조각이 없는 새 판의 HNSW 부분 색인 만들기: 2.817초
+  작업 단위 전체(지식베이스 행, 판 행, 색인, 전환, 커밋): 2.889초
+-- 3. 재색인 시작(제품의 start_reindex, probe-a) --
+  start_reindex 전체: 5.496초, 넣은 작업 1000건
+  새 판의 pending 행 1000, 대기 작업 행 1000
+-- 4. 빈 그룹 삭제(SQL) --
+    계획| Delete on groups (actual time=0.132..0.133 rows=0.00 loops=1)
+    계획|   Buffers: shared hit=20
+    계획|   ->  Index Scan using pk_groups on groups (actual time=0.012..0.012 rows=1.00 loops=1)
+    계획|         Index Cond: (id = '01a27434-4020-7ead-a8ee-46a82ff44a6d'::uuid)
+    계획|         Index Searches: 1
+    계획|         Buffers: shared hit=2
+    계획| Planning:
+    계획|   Buffers: shared hit=32
+    계획| Planning Time: 0.290 ms
+    계획| Trigger for constraint fk_knowledge_base_groups_group_id_groups: time=0.340 calls=1
+    계획| Trigger for constraint fk_documents_group_id_groups: time=0.540 calls=1
+    계획| Trigger for constraint fk_chunks_group_id_groups: time=17.037 calls=1
+    계획| Trigger for constraint fk_archived_chunks_group_id_groups: time=4.531 calls=1
+    계획| Trigger for constraint fk_sources_group_id_groups: time=0.831 calls=1
+    계획| Execution Time: 23.535 ms
+  DELETE FROM groups(외래 키 검사 포함): 0.027초
+  커밋: 0.020초
+-- 5. 지식베이스에서 그룹 빼기(SQL, 트랜잭션 하나, probe-a에서 그룹 1) --
+  살아 있는 판 2개(현재 판과 3에서 생긴 건설 중인 판)
+    계획| Delete on chunks
+    계획|   ->  Seq Scan on chunks
+    계획|         Filter: ((index_version_id = ANY ('{01a27432-ba8a-76e0-83a4-8ef3b808c1cf,01a27434-2ac8-7f88-b7d5-2950e6b0a8fc}'::uuid[])) AND (group_id = '01a27432-ba86-7c1b-8803-706c091bed53'::uuid))
+    계획| Delete on document_index_states s
+    계획|   ->  Hash Join
+    계획|         Hash Cond: (s.document_id = d.id)
+    계획|         ->  Seq Scan on document_index_states s
+    계획|               Filter: (index_version_id = ANY ('{01a27432-ba8a-76e0-83a4-8ef3b808c1cf,01a27434-2ac8-7f88-b7d5-2950e6b0a8fc}'::uuid[]))
+    계획|         ->  Hash
+    계획|               ->  Seq Scan on documents d
+    계획|                     Filter: (group_id = '01a27432-ba86-7c1b-8803-706c091bed53'::uuid)
+  지식베이스 행 잠그기: 0.002초, 행 1
+  조각 지우기: 0.065초, 행 5000
+  색인 상태 지우기: 0.002초, 행 1000
+  소속 행 지우기: 0.001초, 행 1
+  커밋: 0.067초
+  트랜잭션 전체: 0.138초
+-- 6. 지식베이스 삭제를 트랜잭션 하나로(SQL, probe-a) --
+    계획| Delete on chunks
+    계획|   ->  Seq Scan on chunks
+    계획|         Filter: (index_version_id = ANY ('{01a27432-ba8a-76e0-83a4-8ef3b808c1cf,01a27434-2ac8-7f88-b7d5-2950e6b0a8fc}'::uuid[]))
+    계획| Delete on archived_chunks
+    계획|   ->  Seq Scan on archived_chunks
+    계획|         Filter: (index_version_id = ANY ('{01a27432-ba8a-76e0-83a4-8ef3b808c1cf,01a27434-2ac8-7f88-b7d5-2950e6b0a8fc}'::uuid[]))
+    계획| Delete on document_index_states
+    계획|   ->  Seq Scan on document_index_states
+    계획|         Filter: (index_version_id = ANY ('{01a27432-ba8a-76e0-83a4-8ef3b808c1cf,01a27434-2ac8-7f88-b7d5-2950e6b0a8fc}'::uuid[]))
+  지식베이스 행 잠그기: 0.002초, 행 1
+  조각 지우기: 0.083초, 행 5000
+  삭제 보관함 조각 지우기: 0.012초, 행 1000
+  색인 상태 지우기: 0.002초, 행 1000
+  현재 판 참조 비우기: 0.001초, 행 1
+  색인 판 행 지우기(외래 키 검사 포함): 0.011초, 행 2
+  소속 행 지우기: 0.001초, 행 1
+  지식베이스 행 지우기: 0.001초, 행 1
+  색인을 지우기 전, 다른 접속의 조각 표 읽기: 바로 읽었다
+  HNSW 부분 색인 지우기(트랜잭션 안의 DROP INDEX): 0.001초, 행 -1
+  HNSW 부분 색인 지우기(트랜잭션 안의 DROP INDEX): 0.001초, 행 -1
+  색인을 지운 뒤 커밋 전, 다른 접속의 조각 표 읽기: 잠금을 500ms 기다리다 끊겼다(LockNotAvailable)
+  커밋: 0.055초
+  트랜잭션 전체(다른 접속의 읽기 확인 포함): 0.724초
+-- 7. 지식베이스 삭제를 묶음으로(probe-b) --
+  HNSW 부분 색인 지우기(제품 어댑터, DROP INDEX CONCURRENTLY): 0.138초
+  조각 지우기(제품 어댑터, 묶음 1000개씩): 묶음 10번, 조각 10000개, 모두 1.281초, 가장 오래 걸린 묶음 0.431초
+  삭제 보관함 조각 지우기: 0.020초, 행 1000
+  색인 상태 지우기: 0.002초, 행 1000
+  현재 판 참조 비우기: 0.002초, 행 1
+  색인 판 행 지우기(외래 키 검사 포함): 0.017초, 행 1
+  소속 행 지우기: 0.001초, 행 2
+  지식베이스 행 지우기: 0.001초, 행 1
+  커밋: 0.073초
+  남은 행을 지운 트랜잭션 전체: 0.117초
+  표 documents: 행 2200, 본표 524288바이트, 색인과 TOAST 포함 835584바이트
+  표 document_index_states: 행 0, 본표 319488바이트, 색인과 TOAST 포함 573440바이트
+  표 chunks: 행 0, 본표 40960000바이트, 색인과 TOAST 포함 245243904바이트
+  표 archived_chunks: 행 0, 본표 4096000바이트, 색인과 TOAST 포함 16769024바이트
+  표 jobs: 행 1000, 본표 147456바이트, 색인과 TOAST 포함 344064바이트
+
+== 규모: 살아 있는 문서 10000건 x 문서마다 조각 10개 = 조각 100000개(지식베이스 둘이 절반씩), 임시 삭제 문서 1000건 ==
+-- 1. 씨 뿌리기 --
+  조각 넣기(살아 있는 문서): 135.148초, 행 50000
+  삭제 보관함 조각 넣기(임시 삭제 문서): 9.449초, 행 5000
+  색인 상태 넣기: 0.147초, 행 5000
+  조각 넣기(살아 있는 문서): 476.211초, 행 50000
+  삭제 보관함 조각 넣기(임시 삭제 문서): 10.391초, 행 5000
+  색인 상태 넣기: 0.633초, 행 5000
+  HNSW 부분 색인 만들기(제품 어댑터, 조각이 든 판): 135.070초
+  HNSW 부분 색인 만들기(제품 어댑터, 조각이 든 판): 126.289초
+  표 documents: 행 11000, 본표 2646016바이트, 색인과 TOAST 포함 4022272바이트
+  표 document_index_states: 행 10000, 본표 1171456바이트, 색인과 TOAST 포함 1974272바이트
+  표 chunks: 행 100000, 본표 204800000바이트, 색인과 TOAST 포함 2093981696바이트
+  표 archived_chunks: 행 10000, 본표 20480000바이트, 색인과 TOAST 포함 83369984바이트
+  표 jobs: 행 0, 본표 0바이트, 색인과 TOAST 포함 49152바이트
+-- 2. 새 지식베이스의 첫 색인 판 세우기(제품 어댑터) --
+  조각이 없는 새 판의 HNSW 부분 색인 만들기: 7.224초
+  작업 단위 전체(지식베이스 행, 판 행, 색인, 전환, 커밋): 7.389초
+-- 3. 재색인 시작(제품의 start_reindex, probe-a) --
+  start_reindex 전체: 24.000초, 넣은 작업 5000건
+  새 판의 pending 행 5000, 대기 작업 행 5000
+-- 4. 빈 그룹 삭제(SQL) --
+    계획| Delete on groups (actual time=0.172..0.172 rows=0.00 loops=1)
+    계획|   Buffers: shared hit=20
+    계획|   ->  Index Scan using pk_groups on groups (actual time=0.012..0.013 rows=1.00 loops=1)
+    계획|         Index Cond: (id = '01a27443-e64e-7ba3-b27f-aedcb5c816c6'::uuid)
+    계획|         Index Searches: 1
+    계획|         Buffers: shared hit=2
+    계획| Planning:
+    계획|   Buffers: shared hit=32
+    계획| Planning Time: 0.333 ms
+    계획| Trigger for constraint fk_knowledge_base_groups_group_id_groups: time=0.302 calls=1
+    계획| Trigger for constraint fk_documents_group_id_groups: time=1.862 calls=1
+    계획| Trigger for constraint fk_chunks_group_id_groups: time=69.410 calls=1
+    계획| Trigger for constraint fk_archived_chunks_group_id_groups: time=10.592 calls=1
+    계획| Trigger for constraint fk_sources_group_id_groups: time=0.895 calls=1
+    계획| Execution Time: 83.363 ms
+  DELETE FROM groups(외래 키 검사 포함): 0.090초
+  커밋: 0.026초
+-- 5. 지식베이스에서 그룹 빼기(SQL, 트랜잭션 하나, probe-a에서 그룹 1) --
+  살아 있는 판 2개(현재 판과 3에서 생긴 건설 중인 판)
+    계획| Delete on chunks
+    계획|   ->  Seq Scan on chunks
+    계획|         Filter: ((index_version_id = ANY ('{01a27434-543d-7e0e-955a-df159b5948da,01a27443-88bc-74d4-aefc-c4b74fb694fa}'::uuid[])) AND (group_id = '01a27434-5439-7812-b6f3-2f1b736f0f1d'::uuid))
+    계획| Delete on document_index_states s
+    계획|   ->  Hash Join
+    계획|         Hash Cond: (s.document_id = d.id)
+    계획|         ->  Seq Scan on document_index_states s
+    계획|               Filter: (index_version_id = ANY ('{01a27434-543d-7e0e-955a-df159b5948da,01a27443-88bc-74d4-aefc-c4b74fb694fa}'::uuid[]))
+    계획|         ->  Hash
+    계획|               ->  Seq Scan on documents d
+    계획|                     Filter: (group_id = '01a27434-5439-7812-b6f3-2f1b736f0f1d'::uuid)
+  지식베이스 행 잠그기: 0.002초, 행 1
+  조각 지우기: 5.664초, 행 25000
+  색인 상태 지우기: 0.028초, 행 5000
+  소속 행 지우기: 0.002초, 행 1
+  커밋: 0.200초
+  트랜잭션 전체: 5.896초
+-- 6. 지식베이스 삭제를 트랜잭션 하나로(SQL, probe-a) --
+    계획| Delete on chunks
+    계획|   ->  Seq Scan on chunks
+    계획|         Filter: (index_version_id = ANY ('{01a27434-543d-7e0e-955a-df159b5948da,01a27443-88bc-74d4-aefc-c4b74fb694fa}'::uuid[]))
+    계획| Delete on archived_chunks
+    계획|   ->  Seq Scan on archived_chunks
+    계획|         Filter: (index_version_id = ANY ('{01a27434-543d-7e0e-955a-df159b5948da,01a27443-88bc-74d4-aefc-c4b74fb694fa}'::uuid[]))
+    계획| Delete on document_index_states
+    계획|   ->  Seq Scan on document_index_states
+    계획|         Filter: (index_version_id = ANY ('{01a27434-543d-7e0e-955a-df159b5948da,01a27443-88bc-74d4-aefc-c4b74fb694fa}'::uuid[]))
+  지식베이스 행 잠그기: 0.002초, 행 1
+  조각 지우기: 6.087초, 행 25000
+  삭제 보관함 조각 지우기: 1.767초, 행 5000
+  색인 상태 지우기: 0.008초, 행 5000
+  현재 판 참조 비우기: 0.002초, 행 1
+  색인 판 행 지우기(외래 키 검사 포함): 0.065초, 행 2
+  소속 행 지우기: 0.002초, 행 1
+  지식베이스 행 지우기: 0.002초, 행 1
+  색인을 지우기 전, 다른 접속의 조각 표 읽기: 바로 읽었다
+  HNSW 부분 색인 지우기(트랜잭션 안의 DROP INDEX): 0.006초, 행 -1
+  HNSW 부분 색인 지우기(트랜잭션 안의 DROP INDEX): 0.001초, 행 -1
+  색인을 지운 뒤 커밋 전, 다른 접속의 조각 표 읽기: 잠금을 500ms 기다리다 끊겼다(LockNotAvailable)
+  커밋: 4.981초
+  트랜잭션 전체(다른 접속의 읽기 확인 포함): 13.498초
+-- 7. 지식베이스 삭제를 묶음으로(probe-b) --
+  HNSW 부분 색인 지우기(제품 어댑터, DROP INDEX CONCURRENTLY): 0.215초
+  조각 지우기(제품 어댑터, 묶음 1000개씩): 묶음 50번, 조각 50000개, 모두 15.103초, 가장 오래 걸린 묶음 0.815초
+  삭제 보관함 조각 지우기: 1.256초, 행 5000
+  색인 상태 지우기: 0.006초, 행 5000
+  현재 판 참조 비우기: 0.002초, 행 1
+  색인 판 행 지우기(외래 키 검사 포함): 0.059초, 행 1
+  소속 행 지우기: 0.001초, 행 2
+  지식베이스 행 지우기: 0.001초, 행 1
+  커밋: 0.419초
+  남은 행을 지운 트랜잭션 전체: 1.745초
+  표 documents: 행 11000, 본표 2646016바이트, 색인과 TOAST 포함 4022272바이트
+  표 document_index_states: 행 0, 본표 1597440바이트, 색인과 TOAST 포함 2646016바이트
+  표 chunks: 행 0, 본표 204800000바이트, 색인과 TOAST 포함 1274781696바이트
+  표 archived_chunks: 행 0, 본표 20480000바이트, 색인과 TOAST 포함 83369984바이트
+  표 jobs: 행 5000, 본표 712704바이트, 색인과 TOAST 포함 1302528바이트
+
+== 규모: 살아 있는 문서 20000건 x 문서마다 조각 10개 = 조각 200000개(지식베이스 둘이 절반씩), 임시 삭제 문서 2000건 ==
+-- 1. 씨 뿌리기 --
+  조각 넣기(살아 있는 문서): 594.199초, 행 100000
+  삭제 보관함 조각 넣기(임시 삭제 문서): 3.966초, 행 10000
+  색인 상태 넣기: 0.294초, 행 10000
+  조각 넣기(살아 있는 문서): 4117.606초, 행 100000
+  삭제 보관함 조각 넣기(임시 삭제 문서): 9.910초, 행 10000
+  색인 상태 넣기: 1.184초, 행 10000
+  HNSW 부분 색인 만들기(제품 어댑터, 조각이 든 판): 148.148초
+  HNSW 부분 색인 만들기(제품 어댑터, 조각이 든 판): 105.537초
+  표 documents: 행 22000, 본표 5308416바이트, 색인과 TOAST 포함 7987200바이트
+  표 document_index_states: 행 20000, 본표 2342912바이트, 색인과 TOAST 포함 3883008바이트
+  표 chunks: 행 200000, 본표 409600000바이트, 색인과 TOAST 포함 4030496768바이트
+  표 archived_chunks: 행 20000, 본표 40960000바이트, 색인과 TOAST 포함 166625280바이트
+  표 jobs: 행 0, 본표 0바이트, 색인과 TOAST 포함 49152바이트
+-- 2. 새 지식베이스의 첫 색인 판 세우기(제품 어댑터) --
+  조각이 없는 새 판의 HNSW 부분 색인 만들기: 2.702초
+  작업 단위 전체(지식베이스 행, 판 행, 색인, 전환, 커밋): 2.794초
+-- 3. 재색인 시작(제품의 start_reindex, probe-a) --
+  start_reindex 전체: 43.182초, 넣은 작업 10000건
+  새 판의 pending 행 10000, 대기 작업 행 10000
+-- 4. 빈 그룹 삭제(SQL) --
+    계획| Delete on groups (actual time=0.146..0.146 rows=0.00 loops=1)
+    계획|   Buffers: shared hit=20
+    계획|   ->  Index Scan using pk_groups on groups (actual time=0.014..0.015 rows=1.00 loops=1)
+    계획|         Index Cond: (id = '01a27491-e4d0-70b4-bf76-2cebfbe75628'::uuid)
+    계획|         Index Searches: 1
+    계획|         Buffers: shared hit=2
+    계획| Planning:
+    계획|   Buffers: shared hit=32
+    계획| Planning Time: 0.264 ms
+    계획| Trigger for constraint fk_knowledge_base_groups_group_id_groups: time=0.321 calls=1
+    계획| Trigger for constraint fk_documents_group_id_groups: time=3.906 calls=1
+    계획| Trigger for constraint fk_chunks_group_id_groups: time=144.678 calls=1
+    계획| Trigger for constraint fk_archived_chunks_group_id_groups: time=14.981 calls=1
+    계획| Trigger for constraint fk_sources_group_id_groups: time=0.920 calls=1
+    계획| Execution Time: 165.080 ms
+  DELETE FROM groups(외래 키 검사 포함): 0.171초
+  커밋: 0.022초
+-- 5. 지식베이스에서 그룹 빼기(SQL, 트랜잭션 하나, probe-a에서 그룹 1) --
+  살아 있는 판 2개(현재 판과 3에서 생긴 건설 중인 판)
+    계획| Delete on chunks
+    계획|   ->  Seq Scan on chunks
+    계획|         Filter: ((index_version_id = ANY ('{01a27444-86e2-7c07-b15f-ce25670ce896,01a27491-3c28-7235-b8d9-96f084c7e94e}'::uuid[])) AND (group_id = '01a27444-86de-75af-8cc3-937613d6932c'::uuid))
+    계획| Delete on document_index_states s
+    계획|   ->  Hash Join
+    계획|         Hash Cond: (s.document_id = d.id)
+    계획|         ->  Seq Scan on document_index_states s
+    계획|               Filter: (index_version_id = ANY ('{01a27444-86e2-7c07-b15f-ce25670ce896,01a27491-3c28-7235-b8d9-96f084c7e94e}'::uuid[]))
+    계획|         ->  Hash
+    계획|               ->  Seq Scan on documents d
+    계획|                     Filter: (group_id = '01a27444-86de-75af-8cc3-937613d6932c'::uuid)
+  지식베이스 행 잠그기: 0.002초, 행 1
+  조각 지우기: 19.381초, 행 50000
+  색인 상태 지우기: 0.023초, 행 10000
+  소속 행 지우기: 0.002초, 행 1
+  커밋: 0.257초
+  트랜잭션 전체: 19.665초
+-- 6. 지식베이스 삭제를 트랜잭션 하나로(SQL, probe-a) --
+    계획| Delete on chunks
+    계획|   ->  Seq Scan on chunks
+    계획|         Filter: (index_version_id = ANY ('{01a27444-86e2-7c07-b15f-ce25670ce896,01a27491-3c28-7235-b8d9-96f084c7e94e}'::uuid[]))
+    계획| Delete on archived_chunks
+    계획|   ->  Seq Scan on archived_chunks
+    계획|         Filter: (index_version_id = ANY ('{01a27444-86e2-7c07-b15f-ce25670ce896,01a27491-3c28-7235-b8d9-96f084c7e94e}'::uuid[]))
+    계획| Delete on document_index_states
+    계획|   ->  Seq Scan on document_index_states
+    계획|         Filter: (index_version_id = ANY ('{01a27444-86e2-7c07-b15f-ce25670ce896,01a27491-3c28-7235-b8d9-96f084c7e94e}'::uuid[]))
+  지식베이스 행 잠그기: 0.002초, 행 1
+  조각 지우기: 13.415초, 행 50000
+  삭제 보관함 조각 지우기: 3.354초, 행 10000
+  색인 상태 지우기: 0.018초, 행 10000
+  현재 판 참조 비우기: 0.013초, 행 1
+  색인 판 행 지우기(외래 키 검사 포함): 0.123초, 행 2
+  소속 행 지우기: 0.002초, 행 1
+  지식베이스 행 지우기: 0.001초, 행 1
+  색인을 지우기 전, 다른 접속의 조각 표 읽기: 바로 읽었다
+  HNSW 부분 색인 지우기(트랜잭션 안의 DROP INDEX): 0.089초, 행 -1
+  HNSW 부분 색인 지우기(트랜잭션 안의 DROP INDEX): 0.001초, 행 -1
+  색인을 지운 뒤 커밋 전, 다른 접속의 조각 표 읽기: 잠금을 500ms 기다리다 끊겼다(LockNotAvailable)
+  커밋: 0.162초
+  트랜잭션 전체(다른 접속의 읽기 확인 포함): 17.738초
+-- 7. 지식베이스 삭제를 묶음으로(probe-b) --
+  HNSW 부분 색인 지우기(제품 어댑터, DROP INDEX CONCURRENTLY): 0.278초
+  조각 지우기(제품 어댑터, 묶음 1000개씩): 묶음 100번, 조각 100000개, 모두 63.422초, 가장 오래 걸린 묶음 9.862초
+  삭제 보관함 조각 지우기: 9.316초, 행 10000
+  색인 상태 지우기: 0.010초, 행 10000
+  현재 판 참조 비우기: 0.002초, 행 1
+  색인 판 행 지우기(외래 키 검사 포함): 0.112초, 행 1
+  소속 행 지우기: 0.001초, 행 2
+  지식베이스 행 지우기: 0.001초, 행 1
+  커밋: 0.200초
+  남은 행을 지운 트랜잭션 전체: 9.644초
+  표 documents: 행 22000, 본표 5308416바이트, 색인과 TOAST 포함 7987200바이트
+  표 document_index_states: 행 0, 본표 2342912바이트, 색인과 TOAST 포함 4374528바이트
+  표 chunks: 행 0, 본표 409600000바이트, 색인과 TOAST 포함 2392096768바이트
+  표 archived_chunks: 행 0, 본표 40960000바이트, 색인과 TOAST 포함 166625280바이트
+  표 jobs: 행 10000, 본표 1417216바이트, 색인과 TOAST 포함 2473984바이트
+
+== 치우기: docker rm -f -v rag-groupkb-probe-c0bdd717 종료 코드 0 ==

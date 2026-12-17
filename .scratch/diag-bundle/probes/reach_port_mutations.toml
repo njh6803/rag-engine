@@ -1,0 +1,350 @@
+# diag-bundle 03(다른 서비스에 닿아 보는 부품)이 더한 시험이 정말 그 동작을 재는지 코드를 깨뜨려
+# 빨강을 본다. 이 티켓의 시험은 어댑터를 짓기 전에 먼저 썼지만 그때의 빨강은 모듈이 없어서였다. 그래서
+# 이름 풀기를 어디서 돌리는지, 한도가 이름 풀기까지 덮는지, 3xx를 따라가지 않는지, 푼 주소로 잇는지,
+# 사용자 정보와 예외의 글이 로그에 남지 않는지, 요청 주소의 경로와 질의가 httpx의 요청 로그에 남지
+# 않는지, 프록시와 인증서 환경 변수를 어떻게 다루는지, 주소가 여럿일 때 차례로 이어 보는지를 일부러
+# 깨뜨려 그 규칙을 보는 시험이 따로 있는지 잰다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/diag-bundle/probes/reach_port_mutations.toml
+#
+# 소켓을 닫는지(`시험 연결은_받고_답하지_않으면_한도에서_timeout이고_소켓을_닫는다`)는 변이로 잡지 못한다.
+# httpx가 취소된 요청의 연결을 스스로 닫아 어느 변이도 닫기를 빼지 못하기 때문이다. 대신 시험 도구가 요청
+# 없이 닫힌 연결에는 `closed`를 켜지 않음을 시험이 따로 본다(`요청을_보내지_않고_닫힌_연결은_closed를_켜지_않는다`).
+# 앞의 까닭은 변이를 넣어 본 것이 아니라 코드를 읽고 한 어림이다.
+
+[[mutation]]
+name = "이름 풀기를 기본 스레드 풀에서 돌린다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["assert 20.0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            addresses = await _call_in_thread(
+                lambda: self._resolver(target.resolve_name, target.port)
+            )'''
+new = '''            addresses = await asyncio.to_thread(
+                self._resolver, target.resolve_name, target.port
+            )'''
+
+[[mutation]]
+name = "한도를 걸지 않는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["reason: <UnreachableReason.REFUSED: 'refused'> != <UnreachableReason.TIMEOUT: 'timeout'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            async with asyncio.timeout(limit):'''
+new = '''            async with asyncio.timeout(None):'''
+
+[[mutation]]
+name = "3xx 답을 따라간다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["assert <UnreachableReason.OTHER: 'other'> is <UnreachableReason.BAD_STATUS: 'bad_status'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''follow_redirects=False, timeout=limit'''
+new = '''follow_redirects=True, timeout=limit'''
+
+[[mutation]]
+name = "3xx 답을 정상으로 센다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["assert None is <UnreachableReason.BAD_STATUS: 'bad_status'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        if status == 200:'''
+new = '''        if status < 400:'''
+
+[[mutation]]
+name = "요청 머리의 Host를 원래 이름으로 두지 않는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["host: 127.0.0.1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    headers = {"Host": url.netloc.decode("ascii")}'''
+new = '''    headers = {"Host": address}'''
+
+[[mutation]]
+name = "https에서 TLS 서버 이름을 원래 이름으로 두지 않는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["Right contains 1 more item"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''if url.scheme == "https" else {}'''
+new = '''if url.scheme == "never" else {}'''
+
+[[mutation]]
+name = "요청에 주소의 사용자 정보를 싣는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["Authorization: Basic c3ZjLXVzZXItMTpzdmMtcGFzcy0x"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''url.copy_with(host=address, userinfo=b"")'''
+new = '''url.copy_with(host=address)'''
+
+[[mutation]]
+name = "연결 거부를 그 밖의 오류로 적는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["reason: <UnreachableReason.OTHER: 'other'> != <UnreachableReason.REFUSED: 'refused'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            failure = failure or UnreachableReason.REFUSED'''
+new = '''            failure = failure or UnreachableReason.OTHER'''
+
+[[mutation]]
+name = "이름 풀기 실패를 그 밖의 오류로 적는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["reason: <UnreachableReason.OTHER: 'other'> != <UnreachableReason.NAME_NOT_FOUND: 'name_not_found'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        except socket.gaierror:'''
+new = '''        except ZeroDivisionError:'''
+
+[[mutation]]
+name = "그 밖의 실패를 로그에 예외의 글로 남긴다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["r_type': 'SECRET-MARKER-7f3a'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            error_type=type(error).__name__,'''
+new = '''            error_type=str(error),'''
+
+[[mutation]]
+name = "한도가 지난 뒤 늦게 끝난 이름 풀기의 결과를 쓴다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["Exception in callback _call_in_thread"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    def set_result(value: T) -> None:
+        if not future.done():
+            future.set_result(value)'''
+new = '''    def set_result(value: T) -> None:
+        future.set_result(value)'''
+
+[[mutation]]
+name = "포트가 없는 주소를 80으로만 읽는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["At index 1 diff: 80 != 443"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        port = _port_or(parsed.port, _DEFAULT_PORTS.get(parsed.scheme, 0))'''
+new = '''        port = _port_or(parsed.port, 80)'''
+
+[[mutation]]
+name = "요청을 보낼 수 없는 주소도 이름을 푼다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["Left contains one more item: ''"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        if parsed.scheme not in _DEFAULT_PORTS or not target.host:
+            return target.result(UnreachableReason.OTHER)'''
+new = '''        if False:
+            return target.result(UnreachableReason.OTHER)'''
+
+[[mutation]]
+name = "환경 변수의 프록시를 읽는다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["status=502).reason"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''timeout=limit, trust_env=False, verify=context'''
+new = '''timeout=limit, trust_env=True, verify=context'''
+
+[[mutation]]
+name = "주소가 여럿이어도 첫 주소만 이어 본다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["reason: <UnreachableReason.OTHER: 'other'> != None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    for address in addresses:
+        try:
+            _, writer'''
+new = '''    for address in addresses[:1]:
+        try:
+            _, writer'''
+
+[[mutation]]
+name = "주소가 모두 실패하면 첫 실패가 아니라 마지막 실패를 돌려준다"
+tests = ["tests/adapters/test_service_reach.py"]
+expect = "red"
+expect_output = ["assert <UnreachableReason.REFUSED: 'refused'> is <UnreachableReason.OTHER: 'other'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            failure = failure or UnreachableReason.REFUSED'''
+new = '''            failure = UnreachableReason.REFUSED'''
+
+[[mutation]]
+name = "https의 SSL 컨텍스트를 이벤트 루프에서 짓는다"
+tests = ["tests/adapters/test_service_reach.py::test_https의_SSL_컨텍스트는_이벤트_루프가_아니라_따로_띄운_daemon_스레드에서_짓는다"]
+expect = "red"
+expect_output = ["assert <_MainThread(MainThread"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        return await _call_in_thread(httpx.create_ssl_context)'''
+new = '''        return httpx.create_ssl_context()'''
+
+[[mutation]]
+name = "http도 인증서 묶음을 읽는다"
+tests = ["tests/adapters/test_service_reach.py::test_http는_인증서를_읽지_않는다"]
+expect = "red"
+expect_output = ["Left contains one more item: <Thread(service-reach-resolver"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    if scheme == "https":
+        return await _call_in_thread(httpx.create_ssl_context)'''
+new = '''    if scheme != "never":
+        return await _call_in_thread(httpx.create_ssl_context)'''
+
+[[mutation]]
+name = "https의 인증서 묶음이 환경 변수 SSL_CERT_FILE을 읽지 않는다"
+tests = ["tests/adapters/test_service_reach.py::test_https의_인증서_묶음은_환경_변수_SSL_CERT_FILE을_읽는다"]
+expect = "red"
+expect_output = ["DID NOT RAISE OSError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        return await _call_in_thread(httpx.create_ssl_context)'''
+new = '''        return await _call_in_thread(lambda: httpx.create_ssl_context(trust_env=False))'''
+
+[[mutation]]
+name = "데이터베이스 접속에 푼 주소를 hostaddr로 넘기지 않는다"
+tests = ["tests/adapters/test_service_reach_database.py"]
+expect = "red"
+expect_output = ["reason: <UnreachableReason.REJECTED: 'rejected'> != None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    arguments["hostaddr"] = address
+'''
+new = ''''''
+
+[[mutation]]
+name = "데이터베이스 주소의 질의 인자가 푼 주소와 이름과 포트를 덮는다"
+tests = ["tests/adapters/test_service_reach_database.py"]
+expect = "red"
+expect_output = ["+ evil2"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    arguments = {
+        key: value if isinstance(value, str) else value[-1] for key, value in url.query.items()
+    }
+    arguments["host"] = url.host or ""
+    arguments["hostaddr"] = address
+    arguments["port"] = str(_port_or(url.port, _DEFAULT_DATABASE_PORT))'''
+new = '''    arguments = {
+        "host": url.host or "",
+        "hostaddr": address,
+        "port": str(_port_or(url.port, _DEFAULT_DATABASE_PORT)),
+    }
+    arguments.update(
+        {key: value if isinstance(value, str) else value[-1] for key, value in url.query.items()}
+    )'''
+
+[[mutation]]
+name = "데이터베이스 접속 실패를 그 밖의 오류로 적는다"
+tests = ["tests/adapters/test_service_reach_database.py"]
+expect = "red"
+expect_output = ["reason: <UnreachableReason.OTHER: 'other'> != <UnreachableReason.REJECTED: 'rejected'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''            return target.result(UnreachableReason.REJECTED)'''
+new = '''            return target.result(UnreachableReason.OTHER)'''
+
+[[mutation]]
+name = "HTTP 주소의 포트 0을 기본 포트로 바꾼다"
+tests = ["tests/adapters/test_service_reach.py::test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다"]
+expect = "red"
+expect_output = ["At index 0 diff: 80 != 0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        port = _port_or(parsed.port, _DEFAULT_PORTS.get(parsed.scheme, 0))'''
+new = '''        port = parsed.port or _DEFAULT_PORTS.get(parsed.scheme, 0)'''
+
+[[mutation]]
+name = "데이터베이스 주소의 포트 0을 기본 포트로 바꾼다"
+tests = ["tests/adapters/test_service_reach_database.py::test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다"]
+expect = "red"
+expect_output = ["At index 0 diff: 5432 != 0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        target = _Target(host, host, _port_or(parsed.port, _DEFAULT_DATABASE_PORT))'''
+new = '''        target = _Target(host, host, parsed.port or _DEFAULT_DATABASE_PORT)'''
+
+[[mutation]]
+name = "데이터베이스 접속 인자의 포트 0을 기본 포트로 바꾼다"
+tests = ["tests/adapters/test_service_reach_database.py::test_주소에_적은_포트_0은_기본_포트로_바꾸지_않고_그대로_쓴다"]
+expect = "red"
+expect_output = ["+ 5432"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    arguments["port"] = str(_port_or(url.port, _DEFAULT_DATABASE_PORT))'''
+new = '''    arguments["port"] = str(url.port or _DEFAULT_DATABASE_PORT)'''
+
+[[mutation]]
+name = "httpx의 요청 로그를 거르는 막을 달지 않는다"
+tests = ["tests/adapters/test_service_reach.py::test_점검이_보낸_요청의_경로와_질의_값은_httpx의_요청_로그에_남지_않는다"]
+expect = "red"
+expect_output = ["HTTP Request: GET http://127.0.0.1:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    _guard_request_log()
+    marker = _sending_probe_request.set(True)'''
+new = '''    marker = _sending_probe_request.set(True)'''
+
+[[mutation]]
+name = "점검이 요청을 보내는 동안이라는 표시를 켜지 않는다"
+tests = ["tests/adapters/test_service_reach.py::test_점검이_보낸_요청의_경로와_질의_값은_httpx의_요청_로그에_남지_않는다"]
+expect = "red"
+expect_output = ["HTTP Request: GET http://127.0.0.1:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''    marker = _sending_probe_request.set(True)'''
+new = '''    marker = _sending_probe_request.set(False)'''
+
+[[mutation]]
+name = "점검 밖의 httpx 로그 줄까지 버린다"
+tests = ["tests/adapters/test_service_reach.py::test_점검이_아닌_httpx_요청_로그는_막지_않는다"]
+expect = "red"
+expect_output = ["남은 로그 줄: []"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/service_reach.py"
+old = '''        return not _sending_probe_request.get()'''
+new = '''        return False'''

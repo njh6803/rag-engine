@@ -25,8 +25,10 @@ from rag_engine.app.search import (
     search_documents,
     settle_timing_writes,
 )
+from rag_engine.domain.diag_activity import SearchLatencyReport
 from rag_engine.domain.entities import SearchLatency, SearchTiming
 from rag_engine.domain.errors import ErrorCode, RagEngineError, TransientFailure
+from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Embedder, Reranker
 from rag_engine.worker.processing import run_once
 
@@ -56,6 +58,9 @@ class _Store:
 
     async def delete_before(self, cutoff: datetime) -> int:
         raise AssertionError("이 시험은 지우지 않는다")
+
+    async def latency_report(self, end: datetime) -> SearchLatencyReport:
+        raise AssertionError("이 시험은 진단 묶음의 집계를 부르지 않는다")
 
 
 class _Reranker:
@@ -144,7 +149,7 @@ async def test_맞는_조각이_없는_검색도_검색을_했으므로_적는�
             top_k=5,
             knowledge_base=None,
             allowed_knowledge_base_ids=(),
-            groups=("없는그룹",),
+            groups=(new_id(),),
         ),
     )
     await settle_timing_writes()
@@ -168,7 +173,7 @@ async def test_리랭커가_있어도_후보가_없어_부르지_않았으면_�
             top_k=5,
             knowledge_base=None,
             allowed_knowledge_base_ids=(),
-            groups=("없는그룹",),
+            groups=(new_id(),),
         ),
     )
     await settle_timing_writes()

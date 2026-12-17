@@ -31,6 +31,11 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "delete_backup_schedule"
   | "preview_backup_schedule"
   | "get_backup_status"
+  | "get_release_info"
+  | "list_diagnostic_bundles"
+  | "create_diagnostic_bundle"
+  | "download_diagnostic_bundle"
+  | "delete_diagnostic_bundle"
   | "list_tokens"
   | "create_token"
   | "delete_token"
@@ -88,6 +93,9 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/backup-schedules/{name}/disable"
   | "/api/v1/admin/backup-schedule-previews"
   | "/api/v1/admin/backup-status"
+  | "/api/v1/admin/release"
+  | "/api/v1/admin/diagnostic-bundles"
+  | "/api/v1/admin/diagnostic-bundles/{name}"
   | "/api/v1/admin/tokens"
   | "/api/v1/admin/tokens/{token_id}"
   | "/api/v1/admin/jobs/{job_id}"
@@ -114,8 +122,8 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/sources/{name}/pause"
   | "/api/v1/admin/sources/{name}/resume"
   | "/api/v1/admin/knowledge-bases"
-  | "/api/v1/admin/knowledge-bases/{name}"
-  | "/api/v1/admin/knowledge-bases/{name}/reindex"
+  | "/api/v1/admin/knowledge-bases/{knowledge_base_id}"
+  | "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex"
   | "/api/v1/ingest/documents"
 >();
 
@@ -127,6 +135,28 @@ expectTypeOf<keyof components["schemas"]["IssuedTokenResponse"]>().toEqualTypeOf
 expectTypeOf<keyof components["schemas"]["TokenListResponse"]>().toEqualTypeOf<"tokens">();
 // 목록의 토큰은 회수한 시각을 싣는다. 회수한 토큰도 목록에 남아 화면이 그 칸으로 가른다(티켓 12).
 expectTypeOf<components["schemas"]["TokenSummary"]["revoked_at"]>().toEqualTypeOf<string | null>();
+
+// 그룹과 지식베이스는 이름이 아니라 UUID로 가리킨다(group-kb 02). 응답이 그 UUID를 싣는다.
+expectTypeOf<keyof components["schemas"]["GroupResponse"]>().toEqualTypeOf<
+  "id" | "name" | "description"
+>();
+expectTypeOf<components["schemas"]["KnowledgeBaseResponse"]["id"]>().toEqualTypeOf<string>();
+expectTypeOf<
+  components["schemas"]["KnowledgeBaseResponse"]["is_default"]
+>().toEqualTypeOf<boolean>();
+// 토큰 범위의 지운 지식베이스는 UUID만 남고 이름이 `null`이다.
+expectTypeOf<keyof components["schemas"]["ScopedKnowledgeBaseResponse"]>().toEqualTypeOf<
+  "id" | "name"
+>();
+expectTypeOf<components["schemas"]["ScopedKnowledgeBaseResponse"]["name"]>().toEqualTypeOf<
+  string | null
+>();
+expectTypeOf<components["schemas"]["TokenSummary"]["knowledge_bases"]>().toEqualTypeOf<
+  components["schemas"]["ScopedKnowledgeBaseResponse"][]
+>();
+expectTypeOf<components["schemas"]["IssueTokenRequest"]["knowledge_bases"]>().toEqualTypeOf<
+  string[] | undefined
+>();
 
 // 백업 목록의 줄은 빈 값을 칸마다 `null`로 싣고 칸은 늘 있다(backup-upgrade 08). 상태는 셋이다.
 expectTypeOf<keyof components["schemas"]["BackupResponse"]>().toEqualTypeOf<
@@ -148,6 +178,41 @@ expectTypeOf<components["schemas"]["BackupWarningResponse"]["kind"]>().toEqualTy
 >();
 expectTypeOf<components["schemas"]["DashboardResponse"]["backup"]>().toEqualTypeOf<
   components["schemas"]["BackupStatusResponse"]
+>();
+
+// 릴리스 정보는 릴리스 번호와, 계약마다 이름과 버전을 적은 목록이다(diag-bundle 02).
+expectTypeOf<keyof components["schemas"]["ReleaseInfoResponse"]>().toEqualTypeOf<
+  "release" | "contracts"
+>();
+expectTypeOf<keyof components["schemas"]["ContractVersionResponse"]>().toEqualTypeOf<
+  "name" | "version"
+>();
+
+// 진단 묶음의 목록은 묶음 목록, 남기는 개수, 일정 시간대, 가장 최근 묶음의 점검 결과다. 점검 결과의 `details`와
+// 사실 칸은 싣지 않는다. 가장 최근 묶음을 읽지 못하면 `checks` 만 `null` 이다(diag-bundle 12).
+expectTypeOf<keyof components["schemas"]["DiagnosticBundleListResponse"]>().toEqualTypeOf<
+  "items" | "retention" | "timezone" | "latest"
+>();
+expectTypeOf<keyof components["schemas"]["DiagnosticBundleResponse"]>().toEqualTypeOf<
+  "name" | "created_at" | "created_via" | "size_bytes"
+>();
+expectTypeOf<keyof components["schemas"]["LatestDiagnosticBundleResponse"]>().toEqualTypeOf<
+  "name" | "created_at" | "checks"
+>();
+expectTypeOf<components["schemas"]["LatestDiagnosticBundleResponse"]["checks"]>().toEqualTypeOf<
+  components["schemas"]["DiagnosticCheckResponse"][] | null
+>();
+expectTypeOf<keyof components["schemas"]["DiagnosticCheckResponse"]>().toEqualTypeOf<
+  "name" | "status" | "code" | "message"
+>();
+expectTypeOf<components["schemas"]["DiagnosticCheckResponse"]["status"]>().toEqualTypeOf<
+  "ok" | "problem" | "unchecked" | "unused"
+>();
+expectTypeOf<components["schemas"]["DiagnosticBundleResponse"]["created_via"]>().toEqualTypeOf<
+  "screen" | "command"
+>();
+expectTypeOf<keyof components["schemas"]["DiagnosticBundleCreatedResponse"]>().toEqualTypeOf<
+  "name" | "created_at" | "created_via" | "size_bytes" | "checks"
 >();
 
 // 요청 본문의 기본값이 있는 칸은 보내지 않아도 된다. 서버는 `{"reread": true}` 하나만 받는다.

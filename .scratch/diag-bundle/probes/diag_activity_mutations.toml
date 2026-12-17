@@ -1,0 +1,221 @@
+# diag-bundle 10(검색 지연, 로그인 기록, 작업 대기열 칸)이 더한 시험이 정말 그 동작을 재는지 코드를
+# 깨뜨려 빨강을 본다. 저장소 메서드의 시험은 구현 뒤에 처음 돌려 봤기에(첫 실행이 곧 초록이었다) 그
+# 빨강이 이름 없는 것이 아닌지 따로 잰다. 기간의 경계와 끝 뒤의 줄, 백분위, 빈 값의 제외, 빠진 줄의
+# 수, 기간 밖의 줄, 0인 종류, 대기 중인 작업만의 나이, 정상이 아닐 때 읽지 않는 것, 한도의 이름,
+# 예외의 글을 싣지 않는 것을 일부러 깨뜨려 그 규칙을 보는 시험이 따로 있는지 본다. 표지는 시험 원문에
+# 없고 그 단언이 빨개질 때만 찍히는 글이다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/diag-bundle/probes/diag_activity_mutations.toml
+
+[[mutation]]
+name = "추이의 첫 줄을 168시간이 아니라 169시간 전에서 시작한다"
+tests = ["tests/adapters/test_search_timing_latency_report.py"]
+expect = "red"
+expect_output = ["hour=datetime.datetime(2026, 12, 9, 5, 0, tzinfo=datetime.timezone.utc), count=0, p95_ms=None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''    first_hour = _hour_start(end) - timedelta(hours=HOURLY_ROWS - 1)'''
+new = '''    first_hour = _hour_start(end) - timedelta(hours=HOURLY_ROWS)'''
+
+[[mutation]]
+name = "기간 셋의 위쪽 끝을 열어 끝 뒤의 검색도 센다"
+tests = ["tests/adapters/test_search_timing_latency_report.py"]
+expect = "red"
+expect_output = ["{<LatencyWindow.WEEK: '7d'>: 4} != {<LatencyWindow.WEEK: '7d'>: 3}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''searched_at >= end - LatencyWindow.WEEK.length, searched_at <= end'''
+new = '''searched_at >= end - LatencyWindow.WEEK.length'''
+
+[[mutation]]
+name = "백분위 배열의 차례를 바꿔 가운데값과 느린 쪽 값을 맞바꾼다"
+tests = ["tests/adapters/test_search_timing_latency_report.py"]
+expect = "red"
+expect_output = ["Obtained: 480.0", "Expected: 300.0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''ARRAY[{_MEDIAN}, {_SLOW}]::double precision[]'''
+new = '''ARRAY[{_SLOW}, {_MEDIAN}]::double precision[]'''
+
+[[mutation]]
+name = "리랭커 칸이 빈 줄도 건수에 센다"
+tests = ["tests/adapters/test_search_timing_latency_report.py"]
+expect = "red"
+expect_output = ["리랭커를 쓰지 않은 줄까지 3건으로 센다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''            columns.append(sa.func.count(column).filter(in_window))'''
+new = '''            columns.append(sa.func.count().filter(in_window))'''
+
+[[mutation]]
+name = "로그인 기록에서 빠진 줄의 수를 세지 않는다"
+tests = ["tests/adapters/test_operator_store_login_events_report.py"]
+expect = "red"
+expect_output = ["빠진 줄의 수가 0건이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/operator_store.py"
+old = '''            omitted_count=max(0, sum(counts.values()) - len(listed)),'''
+new = '''            omitted_count=0,'''
+
+[[mutation]]
+name = "종류별 건수를 기간 밖의 줄까지 센다"
+tests = ["tests/adapters/test_operator_store_login_events_report.py"]
+expect = "red"
+expect_output = ["기간 안의 실패는 2건인데 3건으로 센다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/operator_store.py"
+old = '''            sa.select(events.c.kind, sa.func.count()).where(in_range).group_by(events.c.kind)'''
+new = '''            sa.select(events.c.kind, sa.func.count()).group_by(events.c.kind)'''
+
+[[mutation]]
+name = "줄이 없는 종류는 건수에서 뺀다"
+tests = ["tests/adapters/test_operator_store_login_events_report.py"]
+expect = "red"
+expect_output = ["Right contains 14 more items, first extra item: <LoginEventKind.LOGIN_SUCCEEDED: 'login_succeeded'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/operator_store.py"
+old = '''            counts_by_kind={kind: counts.get(kind, 0) for kind in LoginEventKind},'''
+new = '''            counts_by_kind=dict(counts),'''
+
+[[mutation]]
+name = "가장 오래 기다린 작업을 대기 중이 아닌 작업까지 포함해 센다"
+tests = ["tests/adapters/test_job_queue_report.py"]
+expect = "red"
+expect_output = ["가장 오래 기다린 나이가 259200초이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''                    sa.func.min(jobs.c.created_at).filter(jobs.c.status == JobStatus.QUEUED.value),'''
+new = '''                    sa.func.min(jobs.c.created_at),'''
+
+[[mutation]]
+name = "오류 코드가 없는 작업도 오류 코드 묶음에 센다"
+tests = ["tests/adapters/test_job_queue_report.py"]
+expect = "red"
+expect_output = ["Left contains one more item: ErrorCodeCount(code=None, count=1)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''            .where(jobs.c.last_error_code.is_not(None))
+'''
+new = ''''''
+
+[[mutation]]
+name = "연결이 정상이 아니어도 사실 칸을 읽는다"
+tests = ["tests/app/test_diag_activity_facts.py"]
+expect = "red"
+expect_output = ["{'count': 0, 'hour': '2026-12-09T09:00:00Z', 'p95_ms': None},"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    if blocked is not None:
+        return unavailable(blocked), None
+    try:
+        return await read_within_limit(read, read_limit), None'''
+new = '''    if False:
+        return unavailable(blocked), None
+    try:
+        return await read_within_limit(read, read_limit), None'''
+
+[[mutation]]
+name = "한도를 넘긴 읽기를 내부 오류로 적는다"
+tests = ["tests/app/test_diag_activity_facts.py"]
+expect = "red"
+expect_output = ["{'unavailable': 'internal_error'} != {'unavailable': 'timed_out'}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    except DatabaseReadTimedOutError:
+        return unavailable(ResultCode.TIMED_OUT), None
+    except Exception as error:'''
+new = '''    except DatabaseReadTimedOutError:
+        return unavailable(ResultCode.INTERNAL_ERROR), None
+    except Exception as error:'''
+
+[[mutation]]
+name = "오류의 클래스 이름 대신 오류의 글을 실패에 싣는다"
+tests = ["tests/app/test_diag_activity_facts.py"]
+expect = "red"
+expect_output = ["error_class='표지-ZXQ-비밀'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        return unavailable(ResultCode.INTERNAL_ERROR), CheckFailure(name, type(error).__name__)'''
+new = '''        return unavailable(ResultCode.INTERNAL_ERROR), CheckFailure(name, str(error))'''
+
+[[mutation]]
+name = "로그인 기록의 기간을 30일이 아니라 7일로 읽는다"
+tests = ["tests/app/test_diag_activity_facts.py"]
+expect = "red"
+expect_output = ["+ 2026-12-09T05:00:00Z"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        since = created_at - timedelta(days=LOGIN_EVENTS_DAYS)'''
+new = '''        since = created_at - timedelta(days=7)'''
+
+[[mutation]]
+name = "로그인 기록의 줄 상한을 2000이 아니라 100으로 넘긴다"
+tests = ["tests/app/test_diag_activity_facts.py"]
+expect = "red"
+expect_output = ["tzinfo=datetime.timezone.utc), 100) != ("]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        report = await deps.activity.read_login_events(since, LOGIN_EVENTS_ROW_LIMIT)'''
+new = '''        report = await deps.activity.read_login_events(since, 100)'''
+
+[[mutation]]
+name = "묶음의 글에 빠진 줄의 수를 0으로 적는다"
+tests = ["tests/app/test_diag_activity_facts.py"]
+expect = "red"
+expect_output = ["묶음에 적힌 빠진 줄의 수가 0이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_activity_facts.py"
+old = '''        "omitted_count": report.omitted_count,'''
+new = '''        "omitted_count": 0,'''
+
+[[mutation]]
+name = "가장 오래 기다린 나이가 음수여도 그대로 적는다"
+tests = ["tests/adapters/test_job_queue_report.py"]
+expect = "red"
+expect_output = ["나이가 -5초이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''            else max(0, int((now - oldest).total_seconds())),'''
+new = '''            else int((now - oldest).total_seconds()),'''
+
+[[mutation]]
+name = "가장 오래 기다린 나이의 소수점 아래를 반올림한다"
+tests = ["tests/adapters/test_job_queue_report.py"]
+expect = "red"
+expect_output = ["나이가 91초이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''            else max(0, int((now - oldest).total_seconds())),'''
+new = '''            else max(0, round((now - oldest).total_seconds())),'''
+
+[[mutation]]
+name = "로그인 기록의 줄 상한을 하나 넘겨 읽는다"
+tests = ["tests/adapters/test_operator_store_login_events_report.py::test_진짜_상한인_이천_줄을_넘는_한_줄은_빠진_줄로_센다"]
+expect = "red"
+expect_output = ["싣은 줄이 2001개이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/operator_store.py"
+old = '''            .limit(limit)
+        )
+        counted'''
+new = '''            .limit(limit + 1)
+        )
+        counted'''

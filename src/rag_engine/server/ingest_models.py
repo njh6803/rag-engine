@@ -1,7 +1,9 @@
 """수집 API의 요청·응답 모델. 경로의 `v1`이 버전이다(원칙 VII, 명세 "수집 API").
 
-칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 요청은 multipart이고 파일 `file`은
-경로 처리기가 받는다. 아래 `IngestFields`는 나머지 폼 칸이다.
+칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 다만 정식 릴리스에 아직 실리지
+않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 `v1` 그대로 지우거나 뜻을 바꾼다
+(원칙 VII, ADR 0031). 요청은 multipart이고 파일 `file`은 경로 처리기가 받는다. 아래 `IngestFields`는
+나머지 폼 칸이다.
 """
 
 import math
@@ -73,7 +75,7 @@ class IngestFields(BaseModel):
         default=None,
         description="문서를 넣을 밀어 넣는 원천의 이름. 없으면 `default`다",
     )
-    group: str | None = Field(default=None, description="그룹 이름. 없으면 기본 그룹이다")
+    group: UUID | None = Field(default=None, description="그룹의 UUID. 없으면 기본 그룹이다")
     metadata: dict[str, JsonValue] = Field(
         default_factory=dict, description="문서의 메타데이터(JSON 객체 문자열로 받는다)"
     )
@@ -100,7 +102,7 @@ class IngestFields(BaseModel):
             raise ValueError("metadata는 NUL 문자(\\u0000)를 담을 수 없다")
         return value
 
-    @field_validator("key", "group")
+    @field_validator("key")
     @classmethod
     def _text_has_no_nul(cls, value: str | None) -> str | None:
         if value is not None and _NUL in value:

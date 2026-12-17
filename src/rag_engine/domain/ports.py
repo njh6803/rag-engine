@@ -44,6 +44,14 @@ from rag_engine.domain.connectors import (
     FolderTarget,
     SourceReader,
 )
+from rag_engine.domain.diag_activity import JobQueueReport, LoginEventsReport, SearchLatencyReport
+from rag_engine.domain.diag_bundles import (
+    DiagBundleEntry,
+    DiagBundleName,
+    DiagBundleVia,
+    DiagBundleWritten,
+)
+from rag_engine.domain.diag_sources import SourceSnapshot
 from rag_engine.domain.entities import (
     Block,
     CandidateScan,
@@ -85,6 +93,7 @@ from rag_engine.domain.operators import (
     RefreshTarget,
     SigningKey,
 )
+from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
 # 지식베이스의 임베딩 모델, 차원, 청킹 설정에서 색인 판의 요소 넷을 계산한다. 청킹 해시와 토크나이저
 # 판이 문장 분리기와 키워드 토크나이저의 판을 읽으므로 구현은 `adapters`에 있다.
@@ -291,9 +300,15 @@ class Catalog(Protocol):
 
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None: ...
 
+    async def get_knowledge_base_by_id(self, knowledge_base_id: UUID) -> KnowledgeBase | None: ...
+
     async def list_knowledge_bases(self) -> list[KnowledgeBase]: ...
 
     async def list_knowledge_bases_of_group(self, group_id: UUID) -> list[KnowledgeBase]: ...
+
+    async def list_groups_of_knowledge_base(self, knowledge_base_id: UUID) -> list[Group]:
+        """그 지식베이스에 든 그룹을 이름 순으로 낸다."""
+        ...
 
     async def lock_knowledge_bases(
         self, knowledge_base_ids: Sequence[UUID], mode: LockMode
@@ -663,6 +678,13 @@ class JobQueue(Protocol):
         본다. 원천을 지우거나 복구하는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
         ...
 
+    async def queue_report(self, now: datetime) -> JobQueueReport:
+        """진단 묶음의 작업 대기열 집계(diag-bundle 명세 "사실 칸"). 작업 표에 남은 줄 전체를 종류와
+        상태의 짝마다, 마지막 오류 코드마다 세고, 대기 상태인 작업 가운데 가장 먼저 넣은 것이
+        `now`까지 기다린 초와 작업의 시작 시각 가운데 가장 늦은 것을 낸다. 작업의 옵션, 문서와
+        원천의 ID는 읽지 않는다."""
+        ...
+
     async def has_running_backup(self) -> bool:
         """도는 상태(`running`)의 `backup` 작업이 있는지 본다. 작업 담당 기록의 기한이 지났어도
         센다. 끊긴 백업은 닫힐 때까지 원본 지우기를 미루기 때문이다. 대기(`queued`) 중인 `backup`
@@ -852,6 +874,12 @@ class SearchTimingStore(Protocol):
 
     async def delete_before(self, cutoff: datetime) -> int:
         """`cutoff`보다 앞선 줄을 지우고 지운 수를 낸다."""
+        ...
+
+    async def latency_report(self, end: datetime) -> SearchLatencyReport:
+        """진단 묶음의 검색 지연(diag-bundle 명세 "사실 칸")을 `end`를 끝으로 센다. 최근 1시간,
+        24시간, 7일마다 단계별 건수와 가운데값, 느린 쪽 값, 가장 느린 값, 그리고 `end`가 든 UTC
+        정시까지 168시간의 건수와 느린 쪽 값이다. 백분위는 데이터베이스가 계산한다."""
         ...
 
 
@@ -1159,6 +1187,12 @@ class OperatorStore(Protocol):
 
     async def add_login_event(self, event: LoginEvent) -> None: ...
 
+    async def login_events_report(self, since: datetime, limit: int) -> LoginEventsReport:
+        """`since` 이후의 로그인 기록을 최근 것부터 `limit`줄까지 낸다. 넘쳐서 빠진 줄의 수와
+        `since` 이후 전체의 종류별 건수도 함께 낸다(진단 묶음의 `login_events`). 비밀번호 해시와
+        갱신용 번호, 비밀번호 링크는 읽지 않는다."""
+        ...
+
 
 class BackupScheduleStore(Protocol):
     """백업 예약의 표(`backup_schedules`)."""
@@ -1459,6 +1493,153 @@ class RestoreProbe(Protocol):
     async def other_connections(self) -> int:
         """그 데이터베이스에 이 읽기 자신 말고 붙어 있는 접속의 수(확인 8). 이름으로 가르지 않고
         수로만 본다."""
+        ...
+
+
+class ServiceReach(Protocol):
+    """다른 서비스에 닿아 보는 포트(diag-bundle 명세 "층과 의존성", "닿지 못함의 갈래").
+
+    세 단계를 차례로 해 본다. 호스트 이름을 주소로 풀고, 그 주소와 포트에 TCP로 연결하고, 그 위에서
+    요청을 보낸다. 어느 단계에서 막혔는지가 갈래다. 한도(`limit`, 초)는 이름 풀기까지 넣어 바깥에서
+    걸고, 한도가 지난 호출은 기다리지 않는다. 닿지 못해도 예외를 올리지 않고 `ReachResult`로 알리며,
+    라이브러리가 낸 예외의 글은 읽지도 싣지도 않는다."""
+
+    async def reach_http(self, url: str, *, limit: float = REACH_LIMIT_SECONDS) -> ReachResult:
+        """요청을 보낼 주소 전체(스킴, 호스트, 포트, 경로)로 GET을 보낸다. 200이면 닿은 것이고
+        200이 아닌 답은 `bad_status`다. 다른 주소로 넘기는 답(3xx)은 따라가지 않는다."""
+        ...
+
+    async def reach_database(
+        self, database_url: str, *, limit: float = REACH_LIMIT_SECONDS
+    ) -> ReachResult:
+        """설정의 데이터베이스 주소로 접속해 `SELECT 1`을 돌린다. TCP 연결 뒤의 접속이나 질의가
+        실패하면 `rejected`다."""
+        ...
+
+
+class SchemaRevisionReader(Protocol):
+    """데이터베이스에 적힌 모양 번호(마이그레이션 판)를 읽는 포트(diag-bundle 명세 "점검과 결과
+    코드"). 한도는 부르는 쪽이 건다. 한도가 지나면 부르는 쪽이 이 호출을 취소하므로, 취소를
+    받으면 쥐고 있던 연결을 돌려주거나 닫아야 한다."""
+
+    async def read_schema_revision(self) -> str | None:
+        """데이터베이스의 모양 번호. 번호를 적는 표가 없거나 줄이 없으면 `None`이다. 데이터베이스에
+        닿지 못하면 드라이버의 오류가 그대로 올라온다."""
+        ...
+
+
+class DiagActivityReader(Protocol):
+    """진단 묶음의 사실 칸 가운데 데이터베이스가 쌓은 활동 기록 셋(검색 지연, 로그인 기록, 작업
+    대기열)을 읽는 포트(diag-bundle 명세 "사실 칸", "층과 의존성"). 한도는 부르는 쪽이 건다. 한도가
+    지나면 부르는 쪽이 이 호출을 취소하므로, 취소를 받으면 쥐고 있던 연결을 돌려주거나 닫아야 한다.
+    읽지 못하면 예외가 올라온다. 어떤 예외인지(드라이버의 오류이거나 작업 단위가 바꾼 일시 실패)는
+    구현이 정하므로 부르는 쪽은 종류를 가리지 않고 그 칸만 읽지 못한 것으로 다룬다."""
+
+    async def read_search_latency(self, end: datetime) -> SearchLatencyReport:
+        """`end`를 끝으로 센 검색 지연."""
+        ...
+
+    async def read_login_events(self, since: datetime, limit: int) -> LoginEventsReport:
+        """`since` 이후의 로그인 기록. 최근 것부터 `limit`줄까지 낸다."""
+        ...
+
+    async def read_job_queue(self, now: datetime) -> JobQueueReport:
+        """`now`를 기준으로 센 작업 대기열."""
+        ...
+
+
+class ServiceAddressReader(Protocol):
+    """임베딩 서버와 리랭커의 주소를 데이터베이스에서 읽는 포트(diag-bundle 명세 "점검과 결과
+    코드"). 한도는 부르는 쪽이 건다. 한도가 지나면 부르는 쪽이 이 호출을 취소하므로, 취소를 받으면
+    쥐고 있던 연결을 돌려주거나 닫아야 한다. 데이터베이스에 닿지 못하면 드라이버의 오류가 그대로
+    올라온다. 주소는 접속 정보가 든 채로 읽히므로 부르는 쪽이 호스트와 포트만 묶음에 싣는다."""
+
+    async def read_embedding_addresses(self) -> list[str]:
+        """지식베이스와 살아 있는 색인 판(현재 판과 만드는 중인 판)에 적힌 임베딩 주소들.
+        지식베이스의 이름 차례로, 지식베이스 자신의 주소 다음에 그 지식베이스의 살아 있는 판의
+        주소를 적는다. 같은 주소가 여러 번 나올 수 있다."""
+        ...
+
+    async def read_reranker_addresses(self) -> list[str]:
+        """지식베이스에 적힌 리랭커 주소들(지식베이스의 이름 차례). 리랭커를 쓰지 않는 지식베이스는
+        뺀다. 같은 주소가 여러 번 나올 수 있다."""
+        ...
+
+
+class ConnectionChecker(Protocol):
+    """원천의 연결 확인을 돌리는 포트(diag-bundle 명세 "점검과 결과 코드"). `ConnectorRegistry`의
+    `check_connection`과 같은 모양이라 레지스트리가 그대로 이 포트가 된다. 진단 묶음의 원천 폴더
+    점검은 관리 API의 연결 확인과 같은 일을 이 포트로 한다."""
+
+    async def check_connection(
+        self, name: str, config: Mapping[str, JsonValue], source: str
+    ) -> None:
+        """커넥터의 `check()`를 호출 장치를 지나 부른다. 올리는 예외는
+        `ConnectorRegistry.check_connection`과 같다."""
+        ...
+
+
+class SourceSnapshotReader(Protocol):
+    """지우지 않은 원천과 원천마다의 최근 동기화 기록을 읽는 포트(diag-bundle 명세 "사실 칸").
+    한도는 부르는 쪽이 건다. 한도가 지나면 부르는 쪽이 이 호출을 취소하므로, 취소를 받으면
+    쥐고 있던 연결을 돌려주거나 닫아야 한다."""
+
+    async def read_sources(self, records_per_source: int) -> list[SourceSnapshot]:
+        """지우지 않은 원천(가져오는 원천과 밀어 넣는 원천 모두)을 이름 차례로 읽고, 원천마다 동기화
+        기록을 최근 것부터 `records_per_source`건까지 붙인다. 데이터베이스에 닿지 못하면 드라이버의
+        오류가 그대로 올라온다."""
+        ...
+
+
+class DiagBundleFolder(Protocol):
+    """진단 묶음 폴더(`RAG_DIAG_DIR`)의 포트(diag-bundle 명세 "층과 의존성", "묶음 폴더와 묶음의
+    생애"). 이름이 묶음의 꼴에 맞는 보통 파일만 다루고, 다른 이름의 파일과 하위 폴더와 링크는
+    건드리지 않는다. 모든 메서드는 부르는 동안 스레드가 막히므로 이벤트 루프 밖의 스레드에서 부른다.
+    운영체제의 오류는 `DiagFolderError`로 바꿔 올리고 메시지에 경로를 싣지 않는다."""
+
+    def check_writable(self) -> None:
+        """폴더를 쓸 수 있는지 본다. 설정이 없거나 경로가 없거나 폴더가 아니거나 쓸 수 없으면
+        `DiagFolderUnavailableError`다."""
+        ...
+
+    def scan(self) -> list[DiagBundleEntry]:
+        """묶음을 이름 차례의 반대(최근 것부터)로 낸다. 묶음을 열지 않고 시각과 만든 길은 이름에서,
+        크기는 파일에서 읽는다. 훑는 도중에 사라진 파일은 뺀다. 훑지 못하면 `DiagFolderError`다."""
+        ...
+
+    def write(
+        self,
+        created_at: datetime,
+        via: DiagBundleVia,
+        render: Callable[[datetime], bytes],
+        abandoned: Callable[[], bool] | None = None,
+    ) -> DiagBundleWritten:
+        """묶음 하나를 쓴다. 임시 이름을 새로 만들기만 하는 방식으로 열고, `render`가 지은 내용을
+        쓰고, 디스크에 내려쓴 뒤, 이미 있는 파일을 덮어쓰지 않는 방식으로 최종 이름으로 바꾼다. 최종
+        이름이나 임시 이름이 이미 있으면 시각을 1초씩 늦춰 다시 한다. `render`는 실제로 쓸 이름의
+        시각(UTC)을 받아 파일의 내용을 낸다(`created_at`이 이름의 시각과 같아야 해서다). 이름이
+        겹쳐 시각을 늦추면 `render`는 늦춘 시각으로 다시 불리므로 부르는 쪽이 한 번만 불린다고 믿지
+        않아야 한다. `abandoned`가 있으면 임시 파일을 열기 전과 최종 이름을 걸기 직전에 불러, 참이면
+        임시 파일을 지우고 `DiagBundleAbandonedError`로 그만둔다(스레드는 밖에서 취소할 수 없어서
+        부르는 쪽이 끊김을 알리는 길이다). 이름을 바꾼 뒤에는 그만둘 수 없다. 이름을 바꾼 뒤 이름
+        차례로 앞의 묶음부터 지워 `KEPT_BUNDLE_COUNT`개를 남기되 방금 쓴 묶음은 지우지 않는다. 쓰지
+        못하면 `DiagFolderError`이고 임시 파일을 지우며 아무것도 지우지 않는다. 낡은 묶음을 지우지
+        못한 것은 오류가 아니라 결과에 담는다."""
+        ...
+
+    def read(self, name: DiagBundleName) -> bytes:
+        """묶음 하나를 끝까지 읽는다. 없으면 `DiagBundleNotFoundError`다."""
+        ...
+
+    def delete(self, name: DiagBundleName) -> None:
+        """묶음 하나를 지운다. 없으면 `DiagBundleNotFoundError`다(지우기가 겹치면 뒤에 온 쪽이
+        그렇게 끝난다). 지우지 못하면 `DiagFolderError`다."""
+        ...
+
+    def remove_stale_partials(self) -> tuple[str, ...]:
+        """묶음 이름 뒤에 `.partial`이 붙은 보통 파일 가운데 고쳐진 지 `STALE_PARTIAL_SECONDS`가
+        넘은 것을 치우고 치운 이름을 낸다. 앞이 묶음 이름의 꼴이 아닌 `.partial`은 건드리지
+        않는다. 폴더를 훑지 못하면 `DiagFolderError`다."""
         ...
 
 

@@ -31,9 +31,10 @@ interface DashboardAttentionProps {
   readonly canManageBackups: boolean;
   /** 재색인을 시작하는 요청이 가는 중이다. 이 동안 단추를 누를 수 없다. */
   readonly pending: boolean;
-  /** 마지막 재색인 시작 요청의 실패와 그 요청이 겨눈 지식베이스. 그 지식베이스의 경고 줄이 서 있을 때만 보인다. */
-  readonly failure: { readonly name: string; readonly error: RequestFailure } | null;
-  readonly onStart: (name: string) => void;
+  /** 마지막 재색인 시작 요청의 실패와 그 요청이 겨눈 지식베이스(UUID). 그 지식베이스의 경고 줄이 서 있을 때만 보인다. */
+  readonly failure: { readonly id: string; readonly error: RequestFailure } | null;
+  /** 단추를 누른 지식베이스의 UUID 로 부른다. 서버는 이름이 아니라 UUID 로 지식베이스를 가린다. */
+  readonly onStart: (id: string) => void;
 }
 
 // 화면 읽기 프로그램에만 읽히는 접두. 아이콘의 뜻을 글로 알린다.
@@ -90,7 +91,7 @@ function NeededRow({
 }: {
   readonly knowledgeBase: KnowledgeBase;
   readonly pending: boolean;
-  readonly onStart: (name: string) => void;
+  readonly onStart: (id: string) => void;
 }) {
   const reasons = knowledgeBase.reindex_reasons;
   const sentences = [
@@ -120,7 +121,7 @@ function NeededRow({
             disabled={pending}
             aria-describedby={headingId}
             onClick={() => {
-              onStart(knowledgeBase.name);
+              onStart(knowledgeBase.id);
             }}
           >
             재색인 시작
@@ -164,7 +165,7 @@ function Row({
 }: {
   readonly row: AttentionRow;
   readonly pending: boolean;
-  readonly onStart: (name: string) => void;
+  readonly onStart: (id: string) => void;
 }) {
   return (
     <li className="flex items-start gap-3 border-t border-border px-4 py-3">
@@ -195,7 +196,7 @@ export function DashboardAttention({
   // 진행 줄을 세운 때처럼) 옛 실패는 더 이상 맞지 않는다.
   const shownFailure =
     failure !== null &&
-    rows.some((row) => row.kind === "needed" && row.knowledgeBase.name === failure.name)
+    rows.some((row) => row.kind === "needed" && row.knowledgeBase.id === failure.id)
       ? failure
       : null;
   const failureText = shownFailure === null ? null : describeFailure(shownFailure.error);
@@ -226,7 +227,7 @@ export function DashboardAttention({
           </li>
         ))}
         {rows.map((row) => (
-          <Row key={row.knowledgeBase.name} row={row} pending={pending} onStart={onStart} />
+          <Row key={row.knowledgeBase.id} row={row} pending={pending} onStart={onStart} />
         ))}
       </ul>
     </section>

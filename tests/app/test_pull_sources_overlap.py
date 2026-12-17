@@ -8,6 +8,7 @@
 
 import unicodedata
 from collections.abc import Mapping, Sequence
+from uuid import UUID
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -31,6 +32,7 @@ from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.identifiers import new_id
 
 GROUP = "모임"
+GROUP_ID = UUID("00000000-0000-7000-8000-0000000000a1")
 
 
 class _FolderRegistry:
@@ -86,7 +88,7 @@ async def _existing(engine: AsyncEngine, name: str, folder: str) -> PostgresUnit
     async with unit_of_work.begin() as transaction:
         found = await transaction.catalog.get_group(GROUP)
         if found is None:
-            group = Group(new_id(), GROUP, "")
+            group = Group(GROUP_ID, GROUP, "")
             await transaction.catalog.add_group(group)
             group_id = group.id
         else:
@@ -111,7 +113,7 @@ async def _create(server: PullSources, name: str, folder: str) -> None:
         name=name,
         connector="server_path",
         config={"folder": folder},
-        group=GROUP,
+        group=GROUP_ID,
         exclude_patterns=(),
         schedule=None,
         now=NOW,

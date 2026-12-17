@@ -12,6 +12,7 @@ from typing import Annotated, Final
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from pydantic import Field
 from starlette.types import Scope
 
 from rag_engine.adapters.log_format import log_event
@@ -27,7 +28,7 @@ from rag_engine.server.tool_models import (
     SearchOutput,
     SearchResult,
 )
-from rag_engine.server.tool_support import METADATA, request_scope, run_guarded
+from rag_engine.server.tool_support import METADATA, parse_uuid, request_scope, run_guarded
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ TOOL_NAME: Final = "search"
 _DESCRIPTION: Final = (
     "지식베이스에서 질의와 가까운 문서 조각을 찾는다. 결과마다 근거 위치(쪽, 절, 블록)와"
     " 문서의 갱신일, 점수가 붙고 점수가 큰 순서다. 지식베이스를 주지 않으면 기본 지식베이스를 쓴다."
+    " 지식베이스와 그룹은 이름이 아니라 UUID로 가리키고, 그 UUID는 list_knowledge_bases에서 얻는다."
     " filter로 그룹과 갱신일 기간을 좁힐 수 있다."
     " min_score(0 이상 1 이하)를 주면 리랭크 점수가 그 값보다 낮은 조각을 결과에서 뺀다."
     " 같은 점수는 남고, 남은 조각이 없으면 오류가 아니라 빈 결과다."
@@ -73,6 +75,7 @@ def search_result_of(hit: SearchHit, rank: int) -> SearchResult:
 def _output(found: SearchResults) -> CallToolResult:
     output = SearchOutput(
         format_version=FORMAT_VERSION,
+        knowledge_base_id=found.knowledge_base_id,
         knowledge_base=found.knowledge_base,
         results=[search_result_of(hit, rank) for rank, hit in enumerate(found.hits, start=1)],
     )
@@ -110,9 +113,15 @@ def _request(
     return SearchRequest(
         query=query,
         top_k=top_k,
-        knowledge_base=knowledge_base,
+        knowledge_base=None
+        if knowledge_base is None
+        else parse_uuid(knowledge_base, "knowledge_base"),
         allowed_knowledge_base_ids=authenticated_token(scope).knowledge_base_ids,
-        groups=None if given.groups is None else tuple(given.groups),
+        groups=(
+            None
+            if given.groups is None
+            else tuple(parse_uuid(group, "filter.groups") for group in given.groups)
+        ),
         updated_after=_instant(given.updated_after),
         updated_before=_instant(given.updated_before),
         min_score=min_score,
@@ -134,7 +143,16 @@ def register_search_tool(mcp: MCPServer, deps: SearchDeps, *, default_top_k: int
         query: str,
         ctx: Context,
         top_k: int | None = None,
-        knowledge_base: str | None = None,
+        knowledge_base: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "찾을 지식베이스의 UUID. 주지 않으면 기본 지식베이스를 쓴다. UUID 모양이 "
+                    "아니면 invalid_argument이고, 없는 UUID는 knowledge_base_not_found다. "
+                    "UUID는 list_knowledge_bases에서 얻는다"
+                )
+            ),
+        ] = None,
         filter: SearchFilterInput | None = None,
         min_score: float | None = None,
     ) -> Annotated[CallToolResult, SearchOutput]:

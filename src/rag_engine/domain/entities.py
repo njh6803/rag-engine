@@ -4,7 +4,7 @@
 이 모듈은 값의 모양만 안다. 시각은 시간대가 붙은 `datetime`(UTC)이다(ADR 0015).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
@@ -59,6 +59,13 @@ class ReindexReason(StrEnum):
     TOKENIZER_CHANGED = "tokenizer_changed"
     SCHEMA_CHANGED = "schema_changed"
     NO_CURRENT_VERSION = "no_current_version"
+
+
+def reindex_reasons_text(reasons: Iterable[ReindexReason]) -> str:
+    """재색인 까닭의 말. 준비 명령(`migrate`)이 지식베이스마다 찍는 한 줄과 진단 묶음의 색인
+    점검 문장이 같은 글을 쓰게 한 곳에서 짓는다. 까닭 코드를 한국어로 옮기지 않고 쉼표와
+    빈칸(`, `)으로 잇는다. 까닭이 없으면 빈 글자다."""
+    return ", ".join(reasons)
 
 
 class DocumentStatus(StrEnum):
@@ -547,7 +554,7 @@ class SearchFilter:
     """검색 결과를 거르는 조건. 칸마다 `None`이면 그 조건은 없다.
 
     `group_ids`는 조각에 복사한 그룹이 이 가운데 하나인 조각만 남긴다. 비어 있으면 어떤 조각도 맞지
-    않는다(없는 그룹 이름만 준 경우). `updated_after`는 그 시각을 포함하고 `updated_before`는
+    않는다(없는 그룹의 UUID만 준 경우). `updated_after`는 그 시각을 포함하고 `updated_before`는
     포함하지 않는다. 시각은 오프셋이 있는 값이다.
     """
 

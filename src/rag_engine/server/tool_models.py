@@ -2,10 +2,11 @@
 
 출력 스키마는 이 pydantic 모델에서 나오고 MCP 도구 목록의 outputSchema로 공개된다. 버전은 결과
 객체의 `format_version` 칸(semver 문자열)이고, 칸을 더하면 minor, 칸을 지우거나 뜻을 바꾸면
-major다(원칙 VII, ADR 0015). 도구는 결과를 만들 때 `FORMAT_VERSION`을 직접 넣는다. 칸에 기본값이
-없어 outputSchema의 `required`에 들고, 클라이언트는 이 칸이 늘 있다고 읽는다. 스키마와 버전은
-`tests/server/test_tool_models.py`가 보고, 도구가 이 모델로 답하는지는 도구를 구현하는 티켓이
-`tests/contract/`에 더한다. 도구 이름은 고정이다.
+major다(원칙 VII, ADR 0015). 다만 정식 릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이
+받던 결과를 바꾸지 않는 한 버전을 올리지 않고 지우거나 뜻을 바꾼다(원칙 VII, ADR 0031). 도구는
+결과를 만들 때 `FORMAT_VERSION`을 직접 넣는다. 칸에 기본값이 없어 outputSchema의 `required`에 들고,
+클라이언트는 이 칸이 늘 있다고 읽는다. 스키마와 버전은 `tests/server/test_tool_models.py`가 보고,
+도구가 이 모델로 답하는지는 도구를 구현하는 티켓이 `tests/contract/`에 더한다. 도구 이름은 고정이다.
 """
 
 from datetime import UTC, date, datetime
@@ -38,7 +39,9 @@ def _to_utc(value: datetime) -> datetime:
 type UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
 
 _VERSION_DESCRIPTION: Final = (
-    "이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다"
+    "이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다. 다만 정식 "
+    "릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 버전을 "
+    "올리지 않고 지우거나 뜻을 바꾼다"
 )
 
 
@@ -74,8 +77,9 @@ class SearchFilterInput(BaseModel):
     groups: list[str] | None = Field(
         default=None,
         description=(
-            "그룹 이름. 주면 이 그룹의 문서에서만 찾는다(빈 배열은 그룹으로 거르지 않는다). "
-            "없는 그룹 이름은 오류가 아니고 아무 문서에도 맞지 않는다"
+            "그룹의 UUID. 주면 이 그룹의 문서에서만 찾는다(빈 배열은 그룹으로 거르지 않는다). "
+            "UUID 모양이 아니면 invalid_argument이고, 없는 그룹의 UUID는 오류가 아니고 아무 "
+            "문서에도 맞지 않는다. 그룹의 UUID는 list_knowledge_bases의 groups에서 얻는다"
         ),
     )
     updated_after: str | None = Field(
@@ -114,12 +118,24 @@ class SearchOutput(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     format_version: str = Field(description=_VERSION_DESCRIPTION)
+    knowledge_base_id: UUID = Field(description="검색에 쓴 지식베이스의 UUID")
     knowledge_base: str = Field(description="검색에 쓴 지식베이스의 이름")
     results: list[SearchResult] = Field(description="점수 순의 결과. 현재 판이 없으면 빈 배열")
 
 
+class ChunkCountItem(BaseModel):
+    """토큰 범위 안 지식베이스 하나의 현재 판에 든 문서의 조각 수."""
+
+    model_config = ConfigDict(frozen=True)
+
+    knowledge_base_id: UUID = Field(description="지식베이스의 UUID")
+    knowledge_base: str = Field(description="지식베이스의 이름")
+    chunk_count: int = Field(description="그 지식베이스의 현재 판에 든 이 문서의 조각 수")
+
+
 class DocumentOutput(BaseModel):
-    """`get_document`의 결과. 토큰 범위 밖 지식베이스는 `chunk_counts`에 이름도 내지 않는다."""
+    """`get_document`의 결과. 토큰 범위 밖 지식베이스는 `chunk_counts`에 UUID도 이름도 내지
+    않는다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -128,12 +144,15 @@ class DocumentOutput(BaseModel):
     source: str = Field(description="원천의 이름")
     key: str = Field(description="원천 안의 문서 키")
     title: str = Field(description="문서의 제목")
+    group_id: UUID = Field(description="문서가 속한 그룹의 UUID")
     group: str = Field(description="문서가 속한 그룹의 이름")
     mime: str = Field(description="문서의 MIME 형식")
     size_bytes: int = Field(description="원본의 바이트 수")
     updated_at: UtcDatetime = Field(description="문서의 갱신일(UTC)")
     metadata: dict[str, JsonValue] = Field(description="문서의 메타데이터")
-    chunk_counts: dict[str, int] = Field(description="토큰 범위 안의 지식베이스 이름마다 조각 수")
+    chunk_counts: list[ChunkCountItem] = Field(
+        description="토큰 범위 안의 지식베이스마다 조각 수. 항목에 지식베이스의 UUID와 이름이 든다"
+    )
     text_length: int | None = Field(
         default=None,
         description=(
@@ -159,15 +178,27 @@ class DocumentOutput(BaseModel):
     )
 
 
+class GroupSummary(BaseModel):
+    """지식베이스에 든 그룹 하나."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID = Field(description="그룹의 UUID. search의 filter.groups에 이 값을 적는다")
+    name: str = Field(description="그룹의 이름")
+    description: str = Field(description="그룹의 설명")
+
+
 class KnowledgeBaseSummary(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    id: UUID = Field(description="지식베이스의 UUID. search의 knowledge_base에 이 값을 적는다")
     name: str = Field(description="지식베이스의 이름")
     description: str = Field(description="지식베이스의 설명")
     document_count: int = Field(
         description="그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수"
     )
     is_default: bool = Field(description="기본 지식베이스인지")
+    groups: list[GroupSummary] = Field(description="그 지식베이스에 든 그룹. 이름 순")
 
 
 class KnowledgeBasesOutput(BaseModel):

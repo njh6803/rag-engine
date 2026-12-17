@@ -1,0 +1,1088 @@
+
+== 0. 환경
+잰 때: 2026-12-13 22:19 +0900
+호스트: Windows-10-10.0.19045-SP0
+$ docker version --format 'client {{.Client.Version}} / engine {{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}'
+  out| client 29.9.2 / engine 29.9.2 linux/amd64
+  종료 코드 0 (0.1초)
+$ docker compose version
+  out| Docker Compose version v5.6.1
+  종료 코드 0 (0.2초)
+$ docker info --format '{{.OperatingSystem}} / kernel {{.KernelVersion}} / storage {{.Driver}} / mem {{.MemTotal}}'
+  out| Docker Desktop / kernel 6.18.58.1-microsoft-standard-WSL2 / storage overlay2 / mem 16733040640
+  종료 코드 0 (0.5초)
+$ git -c core.longpaths=true -C '<저장소>' rev-parse HEAD
+  out| 1a990a7382969f4fa2da274987009a2db81588c0
+  종료 코드 0 (0.0초)
+이 실행의 Docker 프로젝트 이름: rag-diag-logs-8a921b0d
+-- 표지(갈래 = 밑말: 뜻). 장면마다 밑말 뒤에 장면의 낱말을 붙여 쓴다
+  QMARK = QMARKTRGHBAUN: 질문
+  DMARK = DMARKZASLQEXH: 문서 본문
+  KMARK = KMARKLIJZZJJR: 문서 키
+  FMARK = FMARKNFZOOLOS: 파일 이름(문서 제목이 된다)
+  MMARK = MMARKSSJTGEZT: 문서 메타데이터의 값
+  UMARK = UMARKTTHGSCIB: 요청 경로
+  GMARK = GMARKHZCSWRVX: 질의 문자열
+  YMARK = YMARKPZZVEWRT: 프록시에 보낸 요청 본문과 깨진 요청 줄
+  EMARK = EMARKJGUULFXD: 임베딩 서버에 바로 보낸 요청의 글
+  NMARK = NMARKCJTKLKSD: 임베딩 서버에 바로 보낸 요청의 model 칸
+  WMARK = WMARKHOWXIOJX: 데이터베이스에 접속하며 준 틀린 비밀번호
+  smark = smarkrdjhwdkx: 원천 이름
+  amark = amarkvmcuppwk: 계정 이름
+  bmark = bmarkocsmjjpd: 백업 예약 이름
+  rmark = rmarkbfpdhzoh: 데이터베이스에 접속하며 준 없는 역할 이름
+  xmark = xmarkmzunwpnx: 데이터베이스에 접속하며 준 없는 데이터베이스 이름
+  한글 = 연차휴가: 질문과 문서 본문에 든 낱말. 이스케이프 꼴(\uc5f0\ucc28\ud734\uac00)도 센다
+
+== 0-1. 배포 파일 묶음을 풀고 .env 와 인증서를 만든다
+$ python tools/release.py bundle --number 0.1.0-rc.1 --namespace rag-engine-test --out '<작업>'
+  out| <작업>\rag-engine-0.1.0-rc.1.tar.gz
+  종료 코드 0 (0.3초)
+묶음의 compose.yaml 이 저장소의 deploy/standalone/compose.yaml 과 같은가: True
+묶음의 proxy/nginx.conf 이 저장소의 deploy/standalone/proxy/nginx.conf 과 같은가: True
+묶음의 proxy/site.conf 이 저장소의 deploy/standalone/proxy/site.conf 과 같은가: True
+.env 에 채운 칸: RAG_ENGINE_NAMESPACE, RAG_ENGINE_VERSION, RAG_ALLOWED_HOSTS, POSTGRES_PASSWORD (비밀번호는 실행마다 새로 지은 버릴 값이다)
+그 밖의 칸은 .env.example 그대로다. RAG_SEARCH_TIMEOUT_SECONDS 는 주지 않았다(기본값 20초)
+-- 이미지(docker image inspect 의 Id 와 라벨 org.opencontainers.image.revision). 받지 않는다
+  postgres: pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 id=sha256:51dcadca82d9bf5a3b19a104723733d87a83eb1d2a69d5b19b26d09c6c0b0d0c revision=(라벨 없음)
+  embedding: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d id=sha256:8ce0330d3eae11511627a5b3eeef7001f76970ad3633d771147b57915c021dd7 revision=e80ef225ed0e6cb1717ce632a6a84b6cf211bb67
+  proxy: nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 id=sha256:1390db6b01a8b0c865b157c7f036b0772534418b1701f598737de546d208b6e4 revision=(라벨 없음)
+  server: rag-engine-test/rag-engine-server:0.1.0-rc.1 id=sha256:2f798da72665fb3e8d6504fe24e68ba228fac4d974fbc8363b0a28c8093f3771 revision=00739029a8e8e47b80b6ef75aa297f14426e0144
+  worker: rag-engine-test/rag-engine-worker:0.1.0-rc.1 id=sha256:ac90f369d3723430677cf347d596eebc31b92eb59176d9a20ea5bb9d0f0c90f0 revision=00739029a8e8e47b80b6ef75aa297f14426e0144
+  admin: rag-engine-test/rag-engine-admin:0.1.0-rc.1 id=sha256:469eac59211fe01968f68c60303e9b41873f2b90c8470fbadb4ab11ebe003b8f revision=00739029a8e8e47b80b6ef75aa297f14426e0144
+$ git -c core.longpaths=true -C '<저장소>' diff --stat 00739029a8e8e47b80b6ef75aa297f14426e0144 HEAD -- src web deploy
+  out|  deploy/standalone/README.md | 5 +++++
+  out|  1 file changed, 5 insertions(+)
+  종료 코드 0 (0.0초)
+-- 버릴 자체 서명 인증서(서버 이미지의 openssl 로 만든다. 이름은 rag.example.test, proxy, localhost)
+$ docker run --rm --network none --user 0 -v '<묶음>\tls:/tls' --entrypoint sh rag-engine-test/rag-engine-server:0.1.0-rc.1 -c 'openssl req -x509 -newkey rsa:2048 -nodes -days 7 -keyout /tls/privkey.pem -out /tls/fullchain.pem -subj /CN=rag.example.test -addext "subjectAltName=DNS:rag.example.test,DNS:proxy,DNS:localhost" 2>/dev/null && { chown 0:101 /tls/privkey.pem; chmod 0640 /tls/privkey.pem; chmod 0644 /tls/fullchain.pem; ls -ln /tls; }'
+  out| total 12
+  out| -rwxrwxrwx 1 0   0 1272 Jan  1  1970 README.txt
+  out| -rw-r--r-- 1 0   0 1200 Dec 13 13:19 fullchain.pem
+  out| -rw-r----- 1 0 101 1708 Dec 13 13:19 privkey.pem
+  종료 코드 0 (2.2초)
+
+== 0-2. 모델이 든 Docker 볼륨을 고른다
+$ docker run --rm --network none -v rag-engine-test_tei:/from:ro --entrypoint ls pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 -1 /from
+  종료 코드 0 (2.5초)
+$ docker run --rm --network none -v rag-latency-probe_tei-data:/from:ro --entrypoint ls pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 -1 /from
+  out| models--BAAI--bge-m3
+  out| models--BAAI--bge-reranker-v2-m3
+  종료 코드 0 (2.4초)
+고른 볼륨: rag-latency-probe_tei-data (models--BAAI--bge-m3 가 들었다). embedding 의 /data 에 읽기 전용으로 붙인다
+
+== 0-3. 스택을 띄운다
+-- 덮어쓰기를 얹은 뒤의 세 서비스(docker compose config 에서 읽는다)
+  postgres: image=pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+    command=None ports=None
+    volumes=['volume:postgres→/var/lib/postgresql'] logging=None
+  embedding: image=ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d
+    command=['--model-id', 'BAAI/bge-m3', '--port', '80', '--max-batch-tokens', '4096'] ports=None
+    volumes=['volume:probe-model→/data(읽기 전용)'] logging=None
+  proxy: image=nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311
+    command=['nginx', '-c', '/etc/rag-engine/proxy/nginx.conf', '-g', 'daemon off;'] ports=None
+    volumes=['bind:C:\\Users\\User\\AppData\\Local\\Temp\\rag-diag-logs-8a921b0d\\unpacked\\rag-engine-0.1.0-rc.1\\proxy→/etc/rag-engine/proxy(읽기 전용)', 'bind:C:\\Users\\User\\AppData\\Local\\Temp\\rag-diag-logs-8a921b0d\\unpacked\\rag-engine-0.1.0-rc.1\\tls→/etc/nginx/tls(읽기 전용)'] logging=None
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' up -d --pull never --wait --wait-timeout 900
+  종료 코드 0 (34.5초)
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+$ docker inspect --format '{{.Name}} log={{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Config}}' ca1726c9f982273a511b581909bc5c0110457d7c2ce7aef066cf6584a95aaa0a
+  out| /rag-diag-logs-8a921b0d-postgres-1 log=local map[]
+  종료 코드 0 (0.1초)
+$ docker inspect --format '{{.Name}} log={{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Config}}' 8d60cdfa7f84877d094ae5defe3b559da06279acfc2fb0fc9efca8d9e06772cf
+  out| /rag-diag-logs-8a921b0d-embedding-1 log=local map[]
+  종료 코드 0 (0.1초)
+$ docker inspect --format '{{.Name}} log={{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Config}}' 3e1bbe647bef7b4f134e6b3eb90ed154fe2da3647590cc5dcb40e009314729be
+  out| /rag-diag-logs-8a921b0d-proxy-1 log=local map[]
+  종료 코드 0 (0.1초)
+-- PostgreSQL 의 로그 설정(postgres 컨테이너 안의 psql 로 pg_settings 를 읽는다)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' exec -T -e PGAPPNAME=probe postgres psql -X -q -At -v ON_ERROR_STOP=1 -U rag -d rag
+  stdin| SELECT name || '=' || setting FROM pg_settings WHERE name IN (
+  stdin|   'log_statement',
+  stdin|   'log_min_error_statement',
+  stdin|   'log_min_duration_statement',
+  stdin|   'log_parameter_max_length',
+  stdin|   'log_parameter_max_length_on_error',
+  stdin|   'log_connections',
+  stdin|   'log_error_verbosity',
+  stdin|   'log_line_prefix',
+  stdin|   'log_min_messages',
+  stdin|   'log_destination',
+  stdin|   'logging_collector'
+  stdin| ) ORDER BY name;
+  stdin| SELECT 'server_version=' || current_setting('server_version');
+  out| log_connections=
+  out| log_destination=stderr
+  out| log_error_verbosity=default
+  out| logging_collector=off
+  out| log_line_prefix=%m [%p] 
+  out| log_min_duration_statement=-1
+  out| log_min_error_statement=error
+  out| log_min_messages=warning
+  out| log_parameter_max_length=-1
+  out| log_parameter_max_length_on_error=0
+  out| log_statement=none
+  out| server_version=18.6 (Debian 18.6-1.pgdg13+2)
+  종료 코드 0 (0.3초)
+-- 요청을 보낼 버릴 컨테이너(프로젝트 네트워크에 붙인 서버 이미지)
+$ docker run -d --name rag-diag-logs-8a921b0d-client --network rag-diag-logs-8a921b0d_default -v '<작업>\client:/probe:ro' --entrypoint python rag-engine-test/rag-engine-server:0.1.0-rc.1 -c 'import time; time.sleep(86400)'
+  종료 코드 0 (1.8초)
+$ docker inspect --format '요청용 컨테이너의 주소 {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' rag-diag-logs-8a921b0d-client
+  out| 요청용 컨테이너의 주소 172.18.0.8
+  종료 코드 0 (0.1초)
+
+== 0-4. 토큰, 첫 계정, 밀어 넣는 원천
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' exec -T server rag-engine bootstrap-token
+  out| ***
+  err| 이 토큰은 다시 볼 수 없다. 안전한 곳에 보관한다
+  종료 코드 0 (2.2초)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' exec -T server rag-engine create-system-admin amarkvmcuppwkprep
+  stdin| (비밀번호 한 줄)
+  out| 시스템 관리자 계정 amarkvmcuppwkprep을 만들었다
+  종료 코드 0 (2.2초)
+> [관리 포트 자리] POST /api/v1/auth/login (첫 계정으로 로그인) → 상태 204
+> [443 자리] POST /api/v1/admin/sources (token) 밀어 넣는 원천을 만든다
+  상태 201 (0.1초) 본문 298자: {"name":"smarkrdjhwdkxprep","kind":"push","connector":null,"config":null,"group":null,"schedule":null,"next_run_at":null,"paused":null,"exclude_patterns":null,"created_at":"2026-12-13T13:20:11.524670Z","deleted_at":null,"documents":{"total":0,"failed":0,"skipp
+> [443 자리] GET /api/v1/admin/knowledge-bases (token)
+  상태 200 (0.0초) 본문 677자: (찍지 않는다)
+지식베이스: ['default']
+-- 이 장면 동안의 로그(처음 부터 2026-12-13T13:20:15.409393696Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=56 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=24 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=34 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=9 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=5 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=5 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+
+== 장면 0. 정상
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+시작 시각(Docker 데몬의 시계): 2026-12-13T13:20:15.409393696Z
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 3개의 DOCX, 파일 이름 FMARKNFZOOLOSZERO.docx, 키 KMARKLIJZZJJRZERO/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTZERO"}, 본문 첫 문단: DMARKZASLQEXHZERO 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 202 (0.1초) 본문 121자: {"action":"created","document_id":"01a26f8f-b0c5-764e-ab61-1ebfa36f43aa","job_id":"01a26f8f-b0e4-7237-868b-254029c8172d"}
+  문서 01a26f8f-b0c5-764e-ab61-1ebfa36f43aa 의 상태: ingesting → indexed (4초)
+> [443 자리] MCP search (질문 표지가 든 질문. 질문 29자, 앞 60자: QMARKTRGHBAUNZERO 연차휴가는 며칠인가요)
+  is_error=False 결과 1개 (0.98초) 도구가 낸 글 앞: {"format_version":"1.1.0","knowledge_base":"default","results":[{"chunk_id":"01a26f8f-ba11-727c-b5b4-2229064f396b","document_id":"01a26f8f-b0c5-764e-ab61-1ebfa3
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRZERO/leave.docx 글 DMARKZASLQEXHZERO 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다. ⏎  ⏎ DMARKZASLQEXHZERO 연차휴가는 입사 1년 뒤 15일이다. 1번째 문단이다. ⏎  ⏎ DMARKZASLQEXHZERO 연차
+  (본문의 query 는 30자, 앞 60자: QMARKTRGHBAUNZEROB 연차휴가는 며칠인가요)
+> [관리 포트 자리] POST /api/v1/admin/search (cookie) 관리자 페이지의 검색 시험 경로
+  상태 200 (0.1초) 본문 671자: {"knowledge_base":"default","results":[{"chunk_id":"01a26f8f-ba11-727c-b5b4-2229064f396b","document_id":"01a26f8f-b0c5-764e-ab61-1ebfa36f43aa","source":"smarkrdjhwdkxprep","key":"KMARKLIJZZJJRZERO/leave.docx","title":"FMARKNFZOOLOSZERO","text":"DMARKZASLQEXHZE
+> [443 자리] GET /api/v1/admin/sources/smarkrdjhwdkxprep (token) 경로에 원천 이름
+  상태 200 (0.0초) 본문 298자: {"name":"smarkrdjhwdkxprep","kind":"push","connector":null,"config":null,"group":null,"schedule":null,"next_run_at":null,"paused":null,"exclude_patterns":null,"created_at":"2026-12-13T13:20:11.524670Z","deleted_at":null,"documents":{"total":1,"failed":0,"skipp
+> [443 자리] GET /api/v1/admin/documents?source=smarkrdjhwdkxprep&key=KMARKLIJZZJJRZERO%2Fleave.docx (token) 질의 문자열에 원천 이름과 키
+  상태 200 (0.0초) 본문 653자: (찍지 않는다)
+장면 0: 측정. 문서의 끝 상태는 indexed 이고, MCP 검색의 첫 결과에 문서 표지가 들었는가: True
+-- 이 장면 동안의 로그(2026-12-13T13:20:15.409393696Z 부터 2026-12-13T13:20:27.813420871Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=3 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=10 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=1 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=16 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=13 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy 에서 표지나 비밀 값이 나온 줄 1개
+    [smark] 2026-12-13T13:20:23+00:00 172.18.0.8 GET /api/v1/admin/sources/smarkrdjhwdkxprep 200 0.009
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 3}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 3개
+    | 2026-12-13T13:20:19.971021Z  INFO openai_embed{total_time="282.647791ms" tokenization_time="313.437µs" queue_time="4.529126ms" inference_time="273.85667ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:20:22.674053Z  INFO openai_embed{total_time="133.128444ms" tokenization_time="270.731µs" queue_time="316.937µs" inference_time="132.453266ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:20:23.447180Z  INFO openai_embed{total_time="75.464355ms" tokenization_time="238.028µs" queue_time="3.745435ms" inference_time="71.305272ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+  proxy 가 이 장면 동안 남긴 줄 10개
+    | 2026-12-13T13:20:17+00:00 172.18.0.8 POST /api/v1/ingest/documents 202 0.066
+    | 2026-12-13T13:20:18+00:00 172.18.0.8 GET /api/v1/admin/documents/01a26f8f-b0c5-764e-ab61-1ebfa36f43aa 200 0.012
+    | 2026-12-13T13:20:19+00:00 172.18.0.8 GET /api/v1/admin/documents/01a26f8f-b0c5-764e-ab61-1ebfa36f43aa 200 0.008
+    | 2026-12-13T13:20:21+00:00 172.18.0.8 GET /api/v1/admin/documents/01a26f8f-b0c5-764e-ab61-1ebfa36f43aa 200 0.008
+    | 2026-12-13T13:20:22+00:00 172.18.0.8 POST /mcp 200 0.003
+    | 2026-12-13T13:20:22+00:00 172.18.0.8 POST /mcp 200 0.176
+    | 2026-12-13T13:20:22+00:00 172.18.0.8 POST /mcp 200 0.015
+    | 2026-12-13T13:20:23+00:00 172.18.0.8 POST /api/v1/admin/search 200 0.098
+    | 2026-12-13T13:20:23+00:00 172.18.0.8 GET /api/v1/admin/sources/smarkrdjhwdkxprep 200 0.009
+    | 2026-12-13T13:20:24+00:00 172.18.0.8 GET /api/v1/admin/documents 200 0.010
+
+== 장면 1. 임베딩 서버가 거절하는 긴 질문
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+시작 시각(Docker 데몬의 시계): 2026-12-13T13:20:27.813420871Z
+> [embedding:80 에 바로] POST /tokenize (질문 한 번의 토큰 수를 센다. 본문 74자, 앞 80자: {"inputs": ["QMARKTRGHBAUNONE 연차휴가는 며칠인가요 "], "add_special_tokens": false})
+  상태 200 (0.0초) 본문 1031자: [[{"id":2396,"text":"Q","special":false,"start":0,"stop":1},{"id":125662,"text":"MARK","special":false,"start":1,"stop":5},{"id":28981,"text":"TR","special":false,"start":5,"stop":7},{"id":41877,"text":"GH","special":false,"start":7,"stop":9},{"id":8031,"text"
+질문 한 번은 17 토큰이고 1500번 되풀이하면 25500 토큰이다(한도 8192)
+-- (가) 토큰 한도(8192)를 넘는 질문
+> [embedding:80 에 바로] POST /v1/embeddings (같은 질문을 임베딩 서버에 바로 보내 거절하는지 본다. 본문 43539자, 앞 80자: {"input": ["QMARKTRGHBAUNONE 연차휴가는 며칠인가요 QMARKTRGHBAUNONE 연차휴가는 며칠인가요 QMARKTRGHB)
+  상태 200 (16.1초) 본문 12949자: (찍지 않는다)
+  임베딩 서버가 응답에 적은 usage: {'prompt_tokens': 4096, 'total_tokens': 4096}
+> [443 자리] MCP search (토큰 한도를 넘는 질문. 질문 43500자, 앞 60자: QMARKTRGHBAUNONE 연차휴가는 며칠인가요 QMARKTRGHBAUNONE 연차휴가는 며칠인가요 QM)
+  is_error=False 결과 1개 (20.85초) 도구가 낸 글 앞: {"format_version":"1.1.0","knowledge_base":"default","results":[{"chunk_id":"01a26f8f-ba11-727c-b5b4-2229064f396b","document_id":"01a26f8f-b0c5-764e-ab61-1ebfa3
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRZERO/leave.docx 글 DMARKZASLQEXHZERO 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다. ⏎  ⏎ DMARKZASLQEXHZERO 연차휴가는 입사 1년 뒤 15일이다. 1번째 문단이다. ⏎  ⏎ DMARKZASLQEXHZERO 연차
+  (본문의 query 는 43500자, 앞 60자: QMARKTRGHBAUNONE 연차휴가는 며칠인가요 QMARKTRGHBAUNONE 연차휴가는 며칠인가요 QM)
+> [관리 포트 자리] POST /api/v1/admin/search (cookie) 같은 질문을 검색 시험 경로로
+  상태 200 (16.6초) 본문 672자: {"knowledge_base":"default","results":[{"chunk_id":"01a26f8f-ba11-727c-b5b4-2229064f396b","document_id":"01a26f8f-b0c5-764e-ab61-1ebfa36f43aa","source":"smarkrdjhwdkxprep","key":"KMARKLIJZZJJRZERO/leave.docx","title":"FMARKNFZOOLOSZERO","text":"DMARKZASLQEXHZE
+임베딩 서버가 밀린 일을 끝내기를 기다렸다: 표지 없는 짧은 요청이 상태 200 로 0.1초 만에 돌아왔다 
+장면 1(가): 측정 아님. 임베딩 서버에 바로 보낸 같은 질문의 상태는 200 다(200 이면 거절하지 않은 것이다). MCP 검색이 실패로 끝났는가: False
+-- 이 장면 동안의 로그(2026-12-13T13:20:27.813420871Z 부터 2026-12-13T13:21:29.119602443Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=4 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=6 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=10 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 4}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 4개
+    | 2026-12-13T13:20:46.573897Z  INFO openai_embed{total_time="16.129974891s" tokenization_time="11.798238ms" queue_time="474.748µs" inference_time="16.117634398s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:21:04.582870Z  INFO openai_embed{total_time="16.591362328s" tokenization_time="11.646627ms" queue_time="3.528262ms" inference_time="16.576024927s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:21:24.881084Z  INFO openai_embed{total_time="16.212053126s" tokenization_time="20.51137ms" queue_time="522.646µs" inference_time="16.190920502s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:21:25.766017Z  INFO openai_embed{total_time="48.949486ms" tokenization_time="160.712µs" queue_time="368.929µs" inference_time="48.353539ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+-- (나) 임베딩 서버의 본문 한도(2000000바이트)를 넘는 질문
+질문의 크기: 2200050바이트
+> [443 자리] MCP search (본문 한도를 넘는 질문. 질문 1320030자, 앞 60자: QMARKTRGHBAUNONEB 연차휴가는 며칠인가요 QMARKTRGHBAUNONEB 연차휴가는 며칠인가요 )
+  is_error=True 결과 0개 (0.84초) 도구가 낸 글 앞: {"type":"about:blank","title":"검색을 쓸 수 없다","status":503,"code":"search_unavailable","request_id":"01a26f90-d2cc-7f99-ba9b-d71d271d860a"}
+> [embedding:80 에 바로] POST /v1/embeddings (본문 한도를 넘는 글을 임베딩 서버에 바로. 본문 1632303자, 앞 80자: {"input": ["EMARKJGUULFXDONEB 연차휴가 EMARKJGUULFXDONEB 연차휴가 EMARKJGUULFXDONEB 연차휴가)
+  상태 413 (0.0초) 본문 56자: Failed to buffer the request body: length limit exceeded
+임베딩 서버가 밀린 일을 끝내기를 기다렸다: 표지 없는 짧은 요청이 상태 200 로 0.1초 만에 돌아왔다 
+장면 1(나): 측정. 본문 한도를 넘는 질문의 MCP 검색이 실패로 끝났는가: True. 임베딩 서버에 바로 보낸 본문 한도를 넘는 요청의 상태는 413 다
+-- 이 장면 동안의 로그(2026-12-13T13:21:29.119602443Z 부터 2026-12-13T13:21:36.675711223Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=1 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=3 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=4 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 1}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 1개
+    | 2026-12-13T13:21:33.299856Z  INFO openai_embed{total_time="103.470614ms" tokenization_time="186.212µs" queue_time="1.799821ms" inference_time="101.381574ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+-- (다) 임베딩 서버에 바로 보낸 요청(서버와 작업자는 이런 요청을 보내지 않는다)
+> [embedding:80 에 바로] POST /embed (칸의 꼴이 틀린 본문. 본문 75자, 앞 80자: {"inputs": ["EMARKJGUULFXDONE 연차휴가"], "normalize": "EMARKJGUULFXDONE 연차휴가"})
+  상태 422 (0.0초) 본문 153자: Failed to deserialize the JSON body into the target type: normalize: invalid type: string "EMARKJGUULFXDONE 연차휴가", expected a boolean at line 1 column 90
+> [embedding:80 에 바로] POST /v1/embeddings (끊긴 JSON. 본문 33자, 앞 80자: {"input": ["EMARKJGUULFXDONE 연차휴가)
+  상태 400 (0.0초) 본문 98자: Failed to parse the request body as JSON: input[0]: EOF while parsing a string at line 1 column 41
+> [embedding:80 에 바로] POST /v1/embeddings (모르는 model. 본문 65자, 앞 80자: {"input": ["EMARKJGUULFXDONE 연차휴가"], "model": "NMARKCJTKLKSDONE"})
+  상태 200 (0.1초) 본문 12882자: {"object":"list","data":[{"object":"embedding","embedding":[-0.037687667,0.00065621367,-0.014162301,-0.040254388,-0.015085909,-0.016234279,0.014918879,0.005595762,0.016564434,-0.004218769,0.049034625,0.03037658,-0.05080974,-0.0035908273,0.008776511,-0.05221852
+> [embedding:80 에 바로] POST /v1/embeddings (글 33개. 본문 949자, 앞 80자: {"input": ["EMARKJGUULFXDONE 연차휴가 0", "EMARKJGUULFXDONE 연차휴가 1", "EMARKJGUULFXDO)
+  상태 422 (0.0초) 본문 90자: {"message":"batch size 33 > maximum allowed batch size 32","code":422,"type":"Validation"}
+> [embedding:80 에 바로] POST /v1/embeddings (빈 글. 본문 72자, 앞 80자: {"input": [""], "model": "BAAI/bge-m3", "user": "EMARKJGUULFXDONE 연차휴가"})
+  상태 400 (0.0초) 본문 88자: {"message":"Input validation error: `inputs` cannot be empty","code":400,"type":"Empty"}
+-- 이 장면 동안의 로그(2026-12-13T13:21:36.675711223Z 부터 2026-12-13T13:21:44.132815992Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=4 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=1 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding 에서 표지나 비밀 값이 나온 줄 1개
+    [NMARK] 2026-12-13T13:21:39.621652Z  WARN openai_embed: text_embeddings_router::http::server: router/src/http/server.rs:1159: The provided `model=NMARKCJTKLKSDONE` has not been found, the `model` parameter should be provided either empty or with `model=BAAI/bge-m3` instead.
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'ERROR': 2, 'INFO': 1, 'WARN': 1}
+  embedding 의 INFO 아닌 줄 3개
+    | 2026-12-13T13:21:39.621652Z  WARN openai_embed: text_embeddings_router::http::server: router/src/http/server.rs:1159: The provided `model=NMARKCJTKLKSDONE` has not been found, the `model` parameter should be provided either empty or with `model=BAAI/bge-m3` instead.
+    | 2026-12-13T13:21:40.270294Z ERROR openai_embed: text_embeddings_router::http::server: router/src/http/server.rs:1231: batch size 33 > maximum allowed batch size 32
+    | 2026-12-13T13:21:40.802783Z ERROR openai_embed:embed_pooled{truncate=true truncation_direction=Right prompt_name=None normalize=true dimensions=None}: text_embeddings_core::infer: core/src/infer.rs:355: Input validation error: `inputs` cannot be empty
+  embedding 의 INFO 줄(앞의 여섯까지) 1개
+    | 2026-12-13T13:21:39.747095Z  INFO openai_embed{total_time="125.38937ms" tokenization_time="248.516µs" queue_time="252.817µs" inference_time="124.834534ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+
+== 장면 2. 검색 도중 데이터베이스 오류
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+시작 시각(Docker 데몬의 시계): 2026-12-13T13:21:44.132815992Z
+검색 시간 제한은 기본값 20초다(.env 에 RAG_SEARCH_TIMEOUT_SECONDS 를 주지 않았다)
+-- (가) pause postgres 를 건 채 검색을 보내고, 시간 제한이 지난 뒤 unpause 한다
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' pause postgres
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Paused 
+  종료 코드 0 (0.3초)
+> [443 자리] MCP search 를 뒤에서 보낸다(postgres 가 멈춘 동안. 질문 앞 60자: QMARKTRGHBAUNTWO 연차휴가는 며칠인가요)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' unpause postgres
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Unpaused 
+  종료 코드 0 (0.4초)
+  is_error=False 결과 1개 (27.99초) 도구가 낸 글 앞: {"format_version":"1.1.0","knowledge_base":"default","results":[{"chunk_id":"01a26f8f-ba11-727c-b5b4-2229064f396b","document_id":"01a26f8f-b0c5-764e-ab61-1ebfa3
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRZERO/leave.docx 글 DMARKZASLQEXHZERO 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다. ⏎  ⏎ DMARKZASLQEXHZERO 연차휴가는 입사 1년 뒤 15일이다. 1번째 문단이다. ⏎  ⏎ DMARKZASLQEXHZERO 연차
+장면 2(가): 측정 아님. postgres 가 멈춘 동안 보낸 검색이 실패로 끝났는가: False (어느 문장이 멈춰 있었는지는 이 조건으로 정하지 못한다)
+> [443 자리] GET /health (none) unpause 뒤
+  상태 200 (0.0초) 본문 15자: {"status":"ok"}
+-- 이 장면 동안의 로그(2026-12-13T13:21:44.132815992Z 부터 2026-12-13T13:22:18.343298975Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=1 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=7 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=13 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 1}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 1개
+    | 2026-12-13T13:22:14.317657Z  INFO openai_embed{total_time="131.93938ms" tokenization_time="232.213µs" queue_time="1.972713ms" inference_time="129.639848ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+-- (나) 검색이 인증을 지난 뒤에 postgres 가 멈추게 한다. 임베딩 서버를 먼저 멈춰 검색이 임베딩을 기다리게 하고, postgres 를 멈춘 뒤 임베딩 서버를 푼다
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' pause embedding
+  err|  Container rag-diag-logs-8a921b0d-embedding-1 Paused 
+  종료 코드 0 (0.3초)
+> [443 자리] MCP search 를 뒤에서 보낸다(임베딩 서버가 멈춘 동안. 질문 앞 60자: QMARKTRGHBAUNTWOB 연차휴가는 며칠인가요)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' pause postgres
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Paused 
+  종료 코드 0 (0.3초)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' unpause embedding
+  err|  Container rag-diag-logs-8a921b0d-embedding-1 Unpaused 
+  종료 코드 0 (0.3초)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' unpause postgres
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Unpaused 
+  종료 코드 0 (0.3초)
+  is_error=True 결과 0개 (30.73초) 도구가 낸 글 앞: {"type":"about:blank","title":"검색을 쓸 수 없다","status":503,"code":"search_unavailable","request_id":"01a26f91-9392-7412-937e-188ef0b852d6"}
+장면 2(나): 측정. 임베딩을 기다리던 검색이 멈춘 postgres 를 만나 실패로 끝났는가: True. 그 뒤 postgres 로그의 ERROR 줄 0개, STATEMENT 줄 0개
+> [443 자리] GET /health (none) unpause 뒤
+  상태 200 (0.0초) 본문 15자: {"status":"ok"}
+임베딩 서버가 밀린 일을 끝내기를 기다렸다: 표지 없는 짧은 요청이 상태 200 로 0.1초 만에 돌아왔다 
+-- 이 장면 동안의 로그(2026-12-13T13:22:18.343298975Z 부터 2026-12-13T13:22:57.762586552Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=4 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=7 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 2}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 2개
+    | 2026-12-13T13:22:26.620346Z  INFO openai_embed{total_time="67.707885ms" tokenization_time="210.212µs" queue_time="3.155881ms" inference_time="64.235385ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:22:54.418372Z  INFO openai_embed{total_time="49.400285ms" tokenization_time="173.91µs" queue_time="477.027µs" inference_time="48.671943ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+  (대조) server 가 실패를 알린 줄(간추림) 2개
+    | time=2026-12-13T13:22:46.204Z level=warning logger=psycopg event=query cancellation failed: cancellation timeout expired
+    | time=2026-12-13T13:22:51.205Z level=warning logger=psycopg event=query not terminated after cancellation: closing connection
+-- (다) 표 chunks 를 잠근 채 검색을 보낸다. 검색 문장이 잠금을 기다리다 시간 제한에 걸린다
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' exec -T -e PGAPPNAME=probe-holder postgres psql -X -q -At -v ON_ERROR_STOP=1 -U rag -d rag   (뒤에서 돈다. 트랜잭션을 연 채 둔다)
+  stdin| BEGIN; LOCK TABLE chunks IN ACCESS EXCLUSIVE MODE;
+  잠금을 쥔 세션 수(idle in transaction): 1
+> [443 자리] MCP search 를 뒤에서 보낸다(chunks 가 잠긴 동안. 질문 앞 60자: QMARKTRGHBAUNTWOC 연차휴가는 며칠인가요)
+  잠금을 기다리는 세션: pid=1152 wait_event=relation 문장=WITH vec AS (SELECT c.id, row_number() OVER (ORDER BY c.embedding::vector(1024) <=> CAST($1 AS vector)) AS rank FROM chunks c WHERE c.index_version_id = '01a26f8f-46fd-7b58-87ab-8dd9215c9f37' AND c.group_id IN (SELECT gr
+  is_error=True 결과 0개 (20.73초) 도구가 낸 글 앞: {"type":"about:blank","title":"검색을 쓸 수 없다","status":503,"code":"search_unavailable","request_id":"01a26f92-2e6d-72ec-8a6f-fbdfbc9136ef"}
+  잠금을 쥔 세션을 ROLLBACK 으로 닫았다(종료 코드 0)
+장면 2(다): 측정. 검색 문장이 잠금을 기다리는 것을 봤는가: True(문장의 앞: WITH vec AS (SELECT c.id, row_number() OVER (ORDER), 그 검색이 실패로 끝났는가: True
+> [443 자리] GET /health (none) 잠금을 푼 뒤
+  상태 200 (0.0초) 본문 15자: {"status":"ok"}
+-- 이 장면 동안의 로그(2026-12-13T13:22:57.762586552Z 부터 2026-12-13T13:23:24.808158195Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=1 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=4 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=5 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 2개
+    | 2026-12-13 13:23:20.856 UTC [1152] ERROR:  canceling statement due to user request
+    | 2026-12-13 13:23:20.856 UTC [1152] STATEMENT:  WITH vec AS (SELECT c.id, row_number() OVER (ORDER BY c.embedding::vector(1024) <=> CAST($1 AS vector)) AS rank FROM chunks c WHERE c.index_version_id = '01a26f8f-46fd-7b58-87ab-8dd9215c9f37' AND c.group_id IN (SELECT group_id FROM knowledge_base_groups
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 1}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 1개
+    | 2026-12-13T13:23:00.921327Z  INFO openai_embed{total_time="61.218039ms" tokenization_time="244.414µs" queue_time="328.419µs" inference_time="60.575801ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+
+== 장면 3. 색인 도중 데이터베이스 오류
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+시작 시각(Docker 데몬의 시계): 2026-12-13T13:23:24.808158195Z
+-- (가) 작업자가 색인하는 동안 pause postgres 를 20초 걸었다가 푼다
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 500개의 DOCX, 파일 이름 FMARKNFZOOLOSTHREE.docx, 키 KMARKLIJZZJJRTHREE/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTTHREE"}, 본문 첫 문단: DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 202 (0.1초) 본문 121자: {"action":"created","document_id":"01a26f92-9492-7d6d-a7b1-4b467983658e","job_id":"01a26f92-9498-7b59-9aee-d9430e05cc16"}
+  문서 01a26f92-9492-7d6d-a7b1-4b467983658e 의 상태: ingesting (1초)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' pause postgres
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Paused 
+  종료 코드 0 (0.6초)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' unpause postgres
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Unpaused 
+  종료 코드 0 (0.6초)
+  문서 01a26f92-9492-7d6d-a7b1-4b467983658e 의 상태: ingesting → indexed (4초)
+장면 3(가): 측정. 색인 중에 멈췄다. 푼 직후의 문서 상태는 ingesting, 끝 상태는 indexed. 그 동안 postgres 로그의 ERROR 줄 0개, FATAL 줄 0개
+-- 이 장면 동안의 로그(2026-12-13T13:23:24.808158195Z 부터 2026-12-13T13:23:59.934299565Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=7 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=7 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=156 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 2}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 2개
+    | 2026-12-13T13:23:53.194182Z  INFO openai_embed{total_time="23.381515314s" tokenization_time="1.005771ms" queue_time="9.171624366s" inference_time="4.799750902s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:23:54.904732Z  INFO openai_embed{total_time="1.703015914s" tokenization_time="646.054µs" queue_time="166.806µs" inference_time="1.7021218s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+-- (나) 작업자가 색인하는 동안 kill -s SIGKILL postgres 뒤 다시 띄운다
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 500개의 DOCX, 파일 이름 FMARKNFZOOLOSTHREEB.docx, 키 KMARKLIJZZJJRTHREEB/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTTHREEB"}, 본문 첫 문단: DMARKZASLQEXHTHREEB 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 202 (0.1초) 본문 121자: {"action":"created","document_id":"01a26f93-1ce7-7795-a8d8-2d7a5d3ad759","job_id":"01a26f93-1cee-7290-9dee-66bee1c56d08"}
+  문서 01a26f93-1ce7-7795-a8d8-2d7a5d3ad759 의 상태: ingesting (1초)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' kill -s SIGKILL postgres
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Killing 
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Killed 
+  종료 코드 0 (1.3초)
+떠 있는 서비스: postgres=exited embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' start postgres
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Starting 
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Started 
+  종료 코드 0 (1.5초)
+  postgres 가 running/healthy 가 됐다(8초)
+  문서 01a26f93-1ce7-7795-a8d8-2d7a5d3ad759 의 상태: ingesting → indexed (17초)
+장면 3(나): 측정. 색인 중에 죽였다. 다시 띄운 직후의 문서 상태는 (상태 500 ), 끝 상태는 indexed. 그 동안 postgres 로그의 ERROR 줄 0개, FATAL 줄 15개
+> [443 자리] GET /health (none) postgres 를 다시 띄운 뒤
+  상태 200 (0.0초) 본문 15자: {"status":"ok"}
+-- 이 장면 동안의 로그(2026-12-13T13:23:59.934299565Z 부터 2026-12-13T13:24:38.371078068Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=34 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=15 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=16 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=167 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 32개
+    | 2026-12-13 13:24:04.910 UTC [254] FATAL:  terminating connection due to unexpected postmaster exit
+    | 2026-12-13 13:24:04.910 UTC [253] FATAL:  terminating connection due to unexpected postmaster exit
+    | 2026-12-13 13:24:04.910 UTC [426] FATAL:  terminating connection due to unexpected postmaster exit
+    | 2026-12-13 13:24:04.911 UTC [251] FATAL:  terminating connection due to unexpected postmaster exit
+    | 2026-12-13 13:24:04.911 UTC [1362] FATAL:  terminating connection due to unexpected postmaster exit
+    | 2026-12-13 13:24:04.915 UTC [252] FATAL:  terminating connection due to unexpected postmaster exit
+    | 
+    | PostgreSQL Database directory appears to contain a database; Skipping initialization
+    | 
+    | 2026-12-13 13:24:07.975 UTC [1] LOG:  starting PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+    | 2026-12-13 13:24:07.975 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+    | 2026-12-13 13:24:07.975 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+    | 2026-12-13 13:24:08.081 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+    | 2026-12-13 13:24:08.196 UTC [31] LOG:  database system was interrupted; last known up at 2026-12-13 13:19:42 UTC
+    | 2026-12-13 13:24:08.868 UTC [39] FATAL:  the database system is starting up
+    | 2026-12-13 13:24:08.949 UTC [40] FATAL:  the database system is starting up
+    | 2026-12-13 13:24:08.963 UTC [41] FATAL:  the database system is starting up
+    | 2026-12-13 13:24:10.055 UTC [48] FATAL:  the database system is starting up
+    | 2026-12-13 13:24:10.245 UTC [49] FATAL:  the database system is starting up
+    | 2026-12-13 13:24:10.975 UTC [31] LOG:  database system was not properly shut down; automatic recovery in progress
+    | 2026-12-13 13:24:11.034 UTC [31] LOG:  redo starts at 0/1BA1C50
+    | 2026-12-13 13:24:11.078 UTC [31] LOG:  invalid record length at 0/1EE47E8: expected at least 24, got 0
+    | 2026-12-13 13:24:11.079 UTC [31] LOG:  redo done at 0/1EE47C0 system usage: CPU: user: 0.01 s, system: 0.01 s, elapsed: 0.04 s
+    | 2026-12-13 13:24:11.195 UTC [57] FATAL:  the database system is not yet accepting connections
+    | 2026-12-13 13:24:11.195 UTC [57] DETAIL:  Consistent recovery state has not been yet reached.
+    | 2026-12-13 13:24:11.256 UTC [58] FATAL:  the database system is not yet accepting connections
+    | 2026-12-13 13:24:11.256 UTC [58] DETAIL:  Consistent recovery state has not been yet reached.
+    | 2026-12-13 13:24:12.270 UTC [65] FATAL:  the database system is not yet accepting connections
+    | 2026-12-13 13:24:12.270 UTC [65] DETAIL:  Consistent recovery state has not been yet reached.
+    | 2026-12-13 13:24:12.353 UTC [67] FATAL:  the database system is not yet accepting connections
+    | 2026-12-13 13:24:12.353 UTC [67] DETAIL:  Consistent recovery state has not been yet reached.
+    | 2026-12-13 13:24:12.511 UTC [1] LOG:  database system is ready to accept connections
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 2}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 2개
+    | 2026-12-13T13:24:31.057001Z  INFO openai_embed{total_time="26.555427634s" tokenization_time="990.974µs" queue_time="9.9200869s" inference_time="5.857543049s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:24:32.223361Z  INFO openai_embed{total_time="1.117061468s" tokenization_time="433.124µs" queue_time="96.095955ms" inference_time="558.127861ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+  (대조) server 가 실패를 알린 줄(간추림) 2개
+    | time=2026-12-13T13:24:16.797Z level=error logger=rag_engine.server.http event=request_failed status=500 exception.type=sqlalchemy.exc.OperationalError
+    | time=2026-12-13T13:24:16.836Z level=info logger=rag_engine.server.http event=http_request status=500
+  (대조) worker 가 실패를 알린 줄(간추림) 10개
+    | time=2026-12-13T13:24:04.914Z level=warning logger=rag_engine.adapters.postgres.notifications event=job_listener_disconnected
+    | time=2026-12-13T13:24:05.628Z level=warning logger=rag_engine.worker.schedule_loop event=schedule_check_failed error_code=database_unavailable check=sources
+    | time=2026-12-13T13:24:08.940Z level=warning logger=rag_engine.worker.schedule_loop event=schedule_check_failed error_code=database_unavailable check=cleanup
+    | time=2026-12-13T13:24:08.954Z level=warning logger=rag_engine.worker.schedule_loop event=schedule_check_failed error_code=database_unavailable check=backups
+    | time=2026-12-13T13:24:08.966Z level=warning logger=rag_engine.worker.schedule_loop event=backup_closing_failed error_code=database_unavailable
+    | time=2026-12-13T13:24:09.229Z level=warning logger=rag_engine.adapters.postgres.notifications event=job_listener_disconnected
+    | time=2026-12-13T13:24:10.246Z level=warning logger=rag_engine.adapters.postgres.notifications event=job_listener_disconnected
+    | time=2026-12-13T13:24:10.258Z level=warning logger=rag_engine.worker.service event=worker_database_unavailable error_code=database_unavailable
+    ... (외 2줄)
+-- (다) 문서를 넣은 직후 groups 의 행을 잠가, 조각을 넣는 문장(INSERT INTO chunks)이 외래 키 확인에서 기다리게 한 뒤 pg_cancel_backend 을 부른다
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 150개의 DOCX, 파일 이름 FMARKNFZOOLOSTHREEC.docx, 키 KMARKLIJZZJJRTHREEC/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTTHREEC"}, 본문 첫 문단: DMARKZASLQEXHTHREEC 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 202 (0.1초) 본문 121자: {"action":"created","document_id":"01a26f93-b31f-7adb-ac75-030ba3c54ecc","job_id":"01a26f93-b325-7294-b62d-1920f8cb23e8"}
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' exec -T -e PGAPPNAME=probe-holder postgres psql -X -q -At -v ON_ERROR_STOP=1 -U rag -d rag   (뒤에서 돈다. 트랜잭션을 연 채 둔다)
+  stdin| BEGIN; SELECT count(*) FROM (SELECT 1 FROM groups FOR UPDATE) AS held;
+  잠금을 쥔 세션 수(idle in transaction): 1
+  잠금을 기다리는 세션: pid=72 wait_event=transactionid 문장=INSERT INTO chunks (id, document_id, index_version_id, ordinal, text, token_count, location, embedding, keywords, source_content_hash, group_id, updated_at, effective_date, access_groups) VALUES ($1::UUID, $2::UUID, $3::
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' exec -T -e PGAPPNAME=probe postgres psql -X -q -At -v ON_ERROR_STOP=1 -U rag -d rag
+  stdin| SELECT 'pg_cancel_backend=' || pg_cancel_backend(72);
+  out| pg_cancel_backend=true
+  종료 코드 0 (0.2초)
+  잠금을 쥔 세션을 ROLLBACK 으로 닫았다(종료 코드 0)
+  out| 1
+  문서 01a26f93-b31f-7adb-ac75-030ba3c54ecc 의 상태: failed (1초)
+장면 3(다): 측정. 잠금을 기다린 문장의 앞: INSERT INTO chunks (id, document_id, index_version. pg_cancel_backend 을 부른 뒤 문서의 끝 상태는 failed
+-- 이 장면 동안의 로그(2026-12-13T13:24:38.371078068Z 부터 2026-12-13T13:24:57.307859867Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=4 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=1 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=50 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 3개
+    | 2026-12-13 13:24:51.440 UTC [72] ERROR:  canceling statement due to user request
+    | 2026-12-13 13:24:51.440 UTC [72] CONTEXT:  while locking tuple (0,1) in relation "groups" ⏎ SQL statement "SELECT 1 FROM ONLY "public"."groups" x WHERE "id" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    | 2026-12-13 13:24:51.440 UTC [72] STATEMENT:  INSERT INTO chunks (id, document_id, index_version_id, ordinal, text, token_count, location, embedding, keywords, source_content_hash, group_id, updated_at, effective_date, access_groups) VALUES ($1::UUID, $2::UUID, $3::UUID, $4::INTEGER, $5::VARCHAR, $6:
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 1}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 1개
+    | 2026-12-13T13:24:50.478216Z  INFO openai_embed{total_time="7.791434848s" tokenization_time="625.444µs" queue_time="2.351848181s" inference_time="2.962242815s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+  (대조) worker 가 실패를 알린 줄(간추림) 2개
+    | time=2026-12-13T13:24:51.442Z level=error logger=rag_engine.worker.processing event=job_crashed exception.type=sqlalchemy.exc.OperationalError
+    | time=2026-12-13T13:24:51.551Z level=warning logger=rag_engine.worker.processing event=job_finished result=failed error_code=internal_error attempts=1 kind=index_document
+-- (라) 문서를 넣은 직후 groups 의 행을 잠가, 조각을 넣는 문장(INSERT INTO chunks)이 외래 키 확인에서 기다리게 한 뒤 pg_terminate_backend 을 부른다
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 150개의 DOCX, 파일 이름 FMARKNFZOOLOSTHREED.docx, 키 KMARKLIJZZJJRTHREED/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTTHREED"}, 본문 첫 문단: DMARKZASLQEXHTHREED 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 202 (0.0초) 본문 121자: {"action":"created","document_id":"01a26f93-fcd6-7ad5-8d6b-2471c88b67e7","job_id":"01a26f93-fcdc-770d-8c5c-9dc96e8c80cc"}
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' exec -T -e PGAPPNAME=probe-holder postgres psql -X -q -At -v ON_ERROR_STOP=1 -U rag -d rag   (뒤에서 돈다. 트랜잭션을 연 채 둔다)
+  stdin| BEGIN; SELECT count(*) FROM (SELECT 1 FROM groups FOR UPDATE) AS held;
+  잠금을 쥔 세션 수(idle in transaction): 1
+  잠금을 기다리는 세션: pid=72 wait_event=transactionid 문장=INSERT INTO chunks (id, document_id, index_version_id, ordinal, text, token_count, location, embedding, keywords, source_content_hash, group_id, updated_at, effective_date, access_groups) VALUES ($1::UUID, $2::UUID, $3::
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' exec -T -e PGAPPNAME=probe postgres psql -X -q -At -v ON_ERROR_STOP=1 -U rag -d rag
+  stdin| SELECT 'pg_terminate_backend=' || pg_terminate_backend(72);
+  out| pg_terminate_backend=true
+  종료 코드 0 (0.2초)
+  잠금을 쥔 세션을 ROLLBACK 으로 닫았다(종료 코드 0)
+  out| 1
+  문서 01a26f93-fcd6-7ad5-8d6b-2471c88b67e7 의 상태: ingesting → indexed (37초)
+장면 3(라): 측정. 잠금을 기다린 문장의 앞: INSERT INTO chunks (id, document_id, index_version. pg_terminate_backend 을 부른 뒤 문서의 끝 상태는 indexed
+-- 이 장면 동안의 로그(2026-12-13T13:24:57.307859867Z 부터 2026-12-13T13:25:53.126606375Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=4 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=25 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=25 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=98 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 3개
+    | 2026-12-13 13:25:10.281 UTC [72] FATAL:  terminating connection due to administrator command
+    | 2026-12-13 13:25:10.281 UTC [72] CONTEXT:  while locking tuple (0,1) in relation "groups" ⏎ SQL statement "SELECT 1 FROM ONLY "public"."groups" x WHERE "id" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    | 2026-12-13 13:25:10.281 UTC [72] STATEMENT:  INSERT INTO chunks (id, document_id, index_version_id, ordinal, text, token_count, location, embedding, keywords, source_content_hash, group_id, updated_at, effective_date, access_groups) VALUES ($1::UUID, $2::UUID, $3::UUID, $4::INTEGER, $5::VARCHAR, $6:
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 2}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 2개
+    | 2026-12-13T13:25:09.514816Z  INFO openai_embed{total_time="7.990641947s" tokenization_time="515.448µs" queue_time="2.390934157s" inference_time="3.549840809s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:25:48.429737Z  INFO openai_embed{total_time="7.908135488s" tokenization_time="559.171µs" queue_time="2.392434669s" inference_time="3.319997006s"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+  (대조) worker 가 실패를 알린 줄(간추림) 1개
+    | time=2026-12-13T13:25:10.327Z level=warning logger=rag_engine.worker.processing event=job_finished result=queued error_code=database_unavailable attempts=1 kind=index_document
+
+== 장면 4. 겹치는 값
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+시작 시각(Docker 데몬의 시계): 2026-12-13T13:25:53.126606375Z
+-- (가) 같은 키의 문서를 다시 넣는다(같은 내용, 이어서 다른 내용)
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 3개의 DOCX, 파일 이름 FMARKNFZOOLOSFOUR.docx, 키 KMARKLIJZZJJRFOUR/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTFOUR"}, 본문 첫 문단: DMARKZASLQEXHFOUR 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 202 (0.1초) 본문 121자: {"action":"created","document_id":"01a26f94-d7d7-71ba-837a-d423af548306","job_id":"01a26f94-d7dc-7e7c-ad28-574fddc70b76"}
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 3개의 DOCX, 파일 이름 FMARKNFZOOLOSFOUR.docx, 키 KMARKLIJZZJJRFOUR/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTFOUR"}, 본문 첫 문단: DMARKZASLQEXHFOUR 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 200 (0.0초) 본문 89자: {"action":"unchanged","document_id":"01a26f94-d7d7-71ba-837a-d423af548306","job_id":null}
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 3개의 DOCX, 파일 이름 FMARKNFZOOLOSFOUR.docx, 키 KMARKLIJZZJJRFOUR/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTFOUR"}, 본문 첫 문단: DMARKZASLQEXHFOUR 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 202 (0.1초) 본문 121자: {"action":"updated","document_id":"01a26f94-d7d7-71ba-837a-d423af548306","job_id":"01a26f94-dc71-7259-97ff-de0e3e7f4f84"}
+-- (나) 새 키 하나로 내용이 다른 문서 열둘을 한꺼번에 넣는다
+> POST /api/v1/ingest/documents 키 KMARKLIJZZJJRFOURB/leave.docx (요청 12개를 한꺼번에)
+  받은 상태(상태: 개수) {202: 12} 
+-- (다) 같은 이름의 원천을 다시 만든다. 이어서 새 이름 하나를 여덟이 한꺼번에 만든다
+> [443 자리] POST /api/v1/admin/sources (token) 이미 있는 이름
+  상태 409 (0.0초) 본문 173자: {"type":"about:blank","title":"같은 이름의 원천이 이미 있다","status":409,"code":"source_already_exists","request_id":"01a26f94-e421-7584-8ff6-67db20571689","detail":"같은 이름의 원천이 이미 있다"}
+> POST /api/v1/admin/sources 이름 smarkrdjhwdkxfourb (요청 8개를 한꺼번에)
+  받은 상태(상태: 개수) {201: 1, 409: 7} 
+-- (라) 같은 이름의 계정을 다시 만든다. 이어서 새 이름 하나를 여섯이 한꺼번에 만든다
+> [관리 포트 자리] POST /api/v1/auth/login (첫 계정으로 로그인) → 상태 204
+> [관리 포트 자리] POST /api/v1/accounts (cookie) 이름 amarkvmcuppwkfour
+  상태 201 (0.1초) 본문 135자: (찍지 않는다)
+> [관리 포트 자리] POST /api/v1/accounts (cookie) 이름 amarkvmcuppwkfour
+  상태 409 (0.0초) 본문 176자: (찍지 않는다)
+> [관리 포트 자리] POST /api/v1/accounts (cookie) 첫 계정의 이름
+  상태 409 (0.0초) 본문 176자: (찍지 않는다)
+> POST /api/v1/accounts 이름 amarkvmcuppwkfourb (요청 6개를 한꺼번에)
+  받은 상태(상태: 개수) {201: 1, 409: 5} 
+-- (마) 같은 이름의 백업 예약을 다시 만든다(꺼진 채로 만들고 끝에 지운다)
+> [관리 포트 자리] POST /api/v1/admin/backup-schedules (cookie)
+  상태 201 (0.0초) 본문 100자: {"name":"bmarkocsmjjpdfour","schedule":"0 3 1 1 *","retention":7,"enabled":false,"next_run_at":null}
+> [관리 포트 자리] POST /api/v1/admin/backup-schedules (cookie)
+  상태 409 (0.0초) 본문 184자: {"type":"about:blank","title":"같은 이름의 백업 예약이 이미 있다","status":409,"code":"backup_schedule_name_taken","request_id":"01a26f94-f63a-7c21-9825-a274dc86b4a1","detail":"같은 이름의 백업 예약이 이미 있다"}
+> [관리 포트 자리] DELETE /api/v1/admin/backup-schedules/bmarkocsmjjpdfour (cookie)
+  상태 204 (0.0초) 본문 0자: 
+  문서 01a26f94-d7d7-71ba-837a-d423af548306 의 상태: indexed (0초)
+장면 4: 측정. 이 장면 동안 postgres 의 로그에 ERROR 줄이 24개 있다
+-- 이 장면 동안의 로그(2026-12-13T13:25:53.126606375Z 부터 2026-12-13T13:26:07.701169183Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=72 | QMARK=0 DMARK=0 KMARK=8 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=8 amark=7 bmark=1 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=39 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=1 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=39 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=20 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 에서 표지나 비밀 값이 나온 줄 24개
+    [KMARK] 2026-12-13 13:25:57.493 UTC [106] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    [KMARK] 2026-12-13 13:25:57.493 UTC [1017] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    [KMARK] 2026-12-13 13:25:57.493 UTC [1018] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    [KMARK] 2026-12-13 13:25:57.493 UTC [1019] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    [KMARK] 2026-12-13 13:25:57.494 UTC [1011] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    [KMARK] 2026-12-13 13:25:57.494 UTC [1010] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    [KMARK] 2026-12-13 13:25:57.494 UTC [1012] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    [KMARK] 2026-12-13 13:25:57.494 UTC [1013] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    [smark] 2026-12-13 13:25:58.437 UTC [1021] DETAIL:  Key (name)=(smarkrdjhwdkxprep) already exists.
+    [smark] 2026-12-13 13:25:59.165 UTC [1021] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    [smark] 2026-12-13 13:25:59.165 UTC [1019] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    [smark] 2026-12-13 13:25:59.165 UTC [1026] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    [smark] 2026-12-13 13:25:59.165 UTC [1017] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    [smark] 2026-12-13 13:25:59.179 UTC [1021] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    [smark] 2026-12-13 13:25:59.180 UTC [1027] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    [smark] 2026-12-13 13:25:59.180 UTC [1019] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    [amark] 2026-12-13 13:26:00.908 UTC [1021] DETAIL:  Key (name)=(amarkvmcuppwkfour) already exists.
+    [amark] 2026-12-13 13:26:01.529 UTC [1026] DETAIL:  Key (name)=(amarkvmcuppwkprep) already exists.
+    [amark] 2026-12-13 13:26:02.044 UTC [1026] DETAIL:  Key (name)=(amarkvmcuppwkfourb) already exists.
+    [amark] 2026-12-13 13:26:02.044 UTC [1063] DETAIL:  Key (name)=(amarkvmcuppwkfourb) already exists.
+    [amark] 2026-12-13 13:26:02.044 UTC [1038] DETAIL:  Key (name)=(amarkvmcuppwkfourb) already exists.
+    [amark] 2026-12-13 13:26:02.044 UTC [1027] DETAIL:  Key (name)=(amarkvmcuppwkfourb) already exists.
+    [amark] 2026-12-13 13:26:02.044 UTC [1021] DETAIL:  Key (name)=(amarkvmcuppwkfourb) already exists.
+    [bmark] 2026-12-13 13:26:03.068 UTC [1026] DETAIL:  Key (name)=(bmarkocsmjjpdfour) already exists.
+  proxy 에서 표지나 비밀 값이 나온 줄 1개
+    [bmark] 2026-12-13T13:26:03+00:00 172.18.0.8 DELETE /api/v1/admin/backup-schedules/bmarkocsmjjpdfour 204 0.031
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 72개
+    | 2026-12-13 13:25:57.493 UTC [106] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    | 2026-12-13 13:25:57.493 UTC [106] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    | 2026-12-13 13:25:57.493 UTC [106] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, ski
+    | 2026-12-13 13:25:57.493 UTC [1017] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    | 2026-12-13 13:25:57.493 UTC [1017] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    | 2026-12-13 13:25:57.493 UTC [1017] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, sk
+    | 2026-12-13 13:25:57.493 UTC [1018] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    | 2026-12-13 13:25:57.493 UTC [1018] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    | 2026-12-13 13:25:57.493 UTC [1018] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, sk
+    | 2026-12-13 13:25:57.493 UTC [1019] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    | 2026-12-13 13:25:57.493 UTC [1019] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    | 2026-12-13 13:25:57.493 UTC [1019] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, sk
+    | 2026-12-13 13:25:57.494 UTC [1011] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    | 2026-12-13 13:25:57.494 UTC [1011] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    | 2026-12-13 13:25:57.494 UTC [1011] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, sk
+    | 2026-12-13 13:25:57.494 UTC [1010] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    | 2026-12-13 13:25:57.494 UTC [1010] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    | 2026-12-13 13:25:57.494 UTC [1010] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, sk
+    | 2026-12-13 13:25:57.494 UTC [1012] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    | 2026-12-13 13:25:57.494 UTC [1012] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    | 2026-12-13 13:25:57.494 UTC [1012] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, sk
+    | 2026-12-13 13:25:57.494 UTC [1013] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    | 2026-12-13 13:25:57.494 UTC [1013] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    | 2026-12-13 13:25:57.494 UTC [1013] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, sk
+    | 2026-12-13 13:25:58.437 UTC [1021] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    | 2026-12-13 13:25:58.437 UTC [1021] DETAIL:  Key (name)=(smarkrdjhwdkxprep) already exists.
+    | 2026-12-13 13:25:58.437 UTC [1021] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    | 2026-12-13 13:25:59.165 UTC [1021] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    | 2026-12-13 13:25:59.165 UTC [1021] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    | 2026-12-13 13:25:59.165 UTC [1021] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    | 2026-12-13 13:25:59.165 UTC [1019] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    | 2026-12-13 13:25:59.165 UTC [1019] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    | 2026-12-13 13:25:59.165 UTC [1019] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    | 2026-12-13 13:25:59.165 UTC [1026] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    | 2026-12-13 13:25:59.165 UTC [1026] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    | 2026-12-13 13:25:59.165 UTC [1026] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    | 2026-12-13 13:25:59.165 UTC [1017] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    | 2026-12-13 13:25:59.165 UTC [1017] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    | 2026-12-13 13:25:59.165 UTC [1017] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    | 2026-12-13 13:25:59.179 UTC [1021] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    | 2026-12-13 13:25:59.179 UTC [1021] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    | 2026-12-13 13:25:59.179 UTC [1021] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    | 2026-12-13 13:25:59.180 UTC [1027] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    | 2026-12-13 13:25:59.180 UTC [1027] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    | 2026-12-13 13:25:59.180 UTC [1027] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    | 2026-12-13 13:25:59.180 UTC [1019] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    | 2026-12-13 13:25:59.180 UTC [1019] DETAIL:  Key (name)=(smarkrdjhwdkxfourb) already exists.
+    | 2026-12-13 13:25:59.180 UTC [1019] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    | 2026-12-13 13:26:00.908 UTC [1021] ERROR:  duplicate key value violates unique constraint "pk_operator_accounts"
+    | 2026-12-13 13:26:00.908 UTC [1021] DETAIL:  Key (name)=(amarkvmcuppwkfour) already exists.
+    | 2026-12-13 13:26:00.908 UTC [1021] STATEMENT:  INSERT INTO operator_accounts (name, tier, password_hash, disabled_at, failed_attempts, locked_until, created_at) VALUES ($1::VARCHAR, $2::VARCHAR, $3::VARCHAR, $4::TIMESTAMP WITH TIME ZONE, $5::INTEGER, $6::TIMESTAMP WITH TIME ZONE, $7::TIMESTAMP WITH 
+    | 2026-12-13 13:26:01.529 UTC [1026] ERROR:  duplicate key value violates unique constraint "pk_operator_accounts"
+    | 2026-12-13 13:26:01.529 UTC [1026] DETAIL:  Key (name)=(amarkvmcuppwkprep) already exists.
+    | 2026-12-13 13:26:01.529 UTC [1026] STATEMENT:  INSERT INTO operator_accounts (name, tier, password_hash, disabled_at, failed_attempts, locked_until, created_at) VALUES ($1::VARCHAR, $2::VARCHAR, $3::VARCHAR, $4::TIMESTAMP WITH TIME ZONE, $5::INTEGER, $6::TIMESTAMP WITH TIME ZONE, $7::TIMESTAMP WITH 
+    | 2026-12-13 13:26:02.044 UTC [1026] ERROR:  duplicate key value violates unique constraint "pk_operator_accounts"
+    | 2026-12-13 13:26:02.044 UTC [1026] DETAIL:  Key (name)=(amarkvmcuppwkfourb) already exists.
+    | 2026-12-13 13:26:02.044 UTC [1026] STATEMENT:  INSERT INTO operator_accounts (name, tier, password_hash, disabled_at, failed_attempts, locked_until, created_at) VALUES ($1::VARCHAR, $2::VARCHAR, $3::VARCHAR, $4::TIMESTAMP WITH TIME ZONE, $5::INTEGER, $6::TIMESTAMP WITH TIME ZONE, $7::TIMESTAMP WITH 
+    | 2026-12-13 13:26:02.044 UTC [1063] ERROR:  duplicate key value violates unique constraint "pk_operator_accounts"
+    | 2026-12-13 13:26:02.044 UTC [1063] DETAIL:  Key (name)=(amarkvmcuppwkfourb) already exists.
+    | 2026-12-13 13:26:02.044 UTC [1063] STATEMENT:  INSERT INTO operator_accounts (name, tier, password_hash, disabled_at, failed_attempts, locked_until, created_at) VALUES ($1::VARCHAR, $2::VARCHAR, $3::VARCHAR, $4::TIMESTAMP WITH TIME ZONE, $5::INTEGER, $6::TIMESTAMP WITH TIME ZONE, $7::TIMESTAMP WITH 
+    ... (외 12줄)
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 2}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 2개
+    | 2026-12-13T13:25:58.998939Z  INFO openai_embed{total_time="306.829668ms" tokenization_time="343.119µs" queue_time="3.444092ms" inference_time="302.952352ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:26:01.364295Z  INFO openai_embed{total_time="190.229882ms" tokenization_time="234.613µs" queue_time="286.215µs" inference_time="189.64795ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+-- (바) 값을 되찍는 오류를 노린 입력(덧붙임)
+> [443 자리] MCP search (tsquery 연산자 글자가 든 질문. 질문 40자, 앞 60자: QMARKTRGHBAUNFOURF & | ! ( ) <-> :* 연차휴가)
+  is_error=False 결과 10개 (0.91초) 도구가 낸 글 앞: {"format_version":"1.1.0","knowledge_base":"default","results":[{"chunk_id":"01a26f93-02a8-77aa-97f9-a3e60d15d315","document_id":"01a26f92-9492-7d6d-a7b1-4b4679
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRTHREE/leave.docx 글 DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 1번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRTHREE/leave.docx 글 45번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 46번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 47번째 문단이다. ⏎  ⏎ DMAR
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRTHREE/leave.docx 글 15번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 16번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 17번째 문단이다. ⏎  ⏎ DMAR
+> [443 자리] MCP search (작은따옴표와 역빗금이 든 질문. 질문 35자, 앞 60자: QMARKTRGHBAUNFOURF's \ '' 연차휴가' | ')
+  is_error=False 결과 10개 (0.87초) 도구가 낸 글 앞: {"format_version":"1.1.0","knowledge_base":"default","results":[{"chunk_id":"01a26f93-02a8-77aa-97f9-a3e60d15d315","document_id":"01a26f92-9492-7d6d-a7b1-4b4679
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRTHREE/leave.docx 글 DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 1번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRTHREE/leave.docx 글 DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 481번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 482번째 문단이다. ⏎  ⏎ DMARKZASLQEXHT
+    결과| 원천 smarkrdjhwdkxprep 키 KMARKLIJZZJJRTHREE/leave.docx 글 DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 436번째 문단이다. ⏎  ⏎ DMARKZASLQEXHTHREE 연차휴가는 입사 1년 뒤 15일이다. 437번째 문단이다. ⏎  ⏎ DMARKZASLQEXHT
+> [443 자리] POST /api/v1/ingest/documents (token) 메타데이터 {"\ubd80\uc11c": "MMARKSSJTGEZTFOURF\u0000\ub05d"}
+  상태 422 (0.0초) 본문 251자: {"type":"about:blank","title":"입력이 올바르지 않다","status":422,"code":"validation_error","request_id":"01a26f95-1b4c-75ff-a81d-61d2381b5d26","errors":[{"loc":["body","metadata"],"type":"value_error","msg":"Value error, metadata는 NUL 문자(\\u0000)를 담을 수 없다"}]}
+> [443 자리] GET /api/v1/admin/documents/QMARKTRGHBAUNFOURF (token) 문서 식별자 자리에 표지
+  상태 422 (0.0초) 본문 271자: {"type":"about:blank","title":"입력이 올바르지 않다","status":422,"code":"validation_error","request_id":"01a26f95-1d3a-77f3-8900-98c484a5e3ff","errors":[{"loc":["path","document_id"],"type":"uuid_parsing","msg":"Input should be a valid UUID, invalid character: found `
+장면 4(바): 측정. 두 질문의 검색이 오류 없이 돌아왔는가: [True, True], NUL 이 든 메타데이터의 상태는 422. 그 동안 postgres 로그의 ERROR 줄 0개
+-- 이 장면 동안의 로그(2026-12-13T13:26:07.701169183Z 부터 2026-12-13T13:26:16.599068937Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=2 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=8 | QMARK=1 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=12 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy 에서 표지나 비밀 값이 나온 줄 1개
+    [QMARK] 2026-12-13T13:26:13+00:00 172.18.0.8 GET /api/v1/admin/documents/QMARKTRGHBAUNFOURF 422 0.003
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 2}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 2개
+    | 2026-12-13T13:26:10.384313Z  INFO openai_embed{total_time="76.6881ms" tokenization_time="214.612µs" queue_time="5.00798ms" inference_time="71.399004ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    | 2026-12-13T13:26:11.855920Z  INFO openai_embed{total_time="85.330985ms" tokenization_time="234.013µs" queue_time="250.114µs" inference_time="84.771954ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+
+== 장면 5. 색인 도중 임베딩 서버 오류
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+시작 시각(Docker 데몬의 시계): 2026-12-13T13:26:16.599068937Z
+> [443 자리] POST /api/v1/ingest/documents (token) 문단 500개의 DOCX, 파일 이름 FMARKNFZOOLOSFIVE.docx, 키 KMARKLIJZZJJRFIVE/leave.docx, 원천 smarkrdjhwdkxprep, 메타데이터 {"부서": "MMARKSSJTGEZTFIVE"}, 본문 첫 문단: DMARKZASLQEXHFIVE 연차휴가는 입사 1년 뒤 15일이다. 0번째 문단이다.
+  상태 202 (0.1초) 본문 121자: {"action":"created","document_id":"01a26f95-336b-72dd-9ab4-05019975e888","job_id":"01a26f95-336f-723e-80a4-cb37e0b8e58b"}
+  문서 01a26f95-336b-72dd-9ab4-05019975e888 의 상태: ingesting (1초)
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' kill embedding
+  err|  Container rag-diag-logs-8a921b0d-embedding-1 Killing 
+  err|  Container rag-diag-logs-8a921b0d-embedding-1 Killed 
+  종료 코드 0 (1.8초)
+떠 있는 서비스: postgres=running/healthy embedding=exited proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+장면 5: 측정. 색인 중에 임베딩 서버를 죽였다. 죽인 직후의 문서 상태는 ingesting
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' start embedding
+  err|  Container rag-diag-logs-8a921b0d-embedding-1 Starting 
+  err|  Container rag-diag-logs-8a921b0d-embedding-1 Started 
+  종료 코드 0 (1.0초)
+  embedding 가 running/healthy 가 됐다(25초)
+  문서 01a26f95-336b-72dd-9ab4-05019975e888 의 상태: ingesting → indexed (36초)
+임베딩 서버를 다시 띄운 뒤 문서의 끝 상태: indexed
+-- 이 장면 동안의 로그(2026-12-13T13:26:16.599068937Z 부터 2026-12-13T13:27:33.282985229Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=26 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=20 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=20 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=310 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 0개
+  embedding 이 이 장면 동안 남긴 줄의 수준: {'INFO': 22, 'WARN': 4}
+  embedding 의 INFO 아닌 줄 4개
+    | 2026-12-13T13:26:29.424118Z  WARN text_embeddings_router: router/src/lib.rs:227: The maximum input length is `8192` which exceeds `--max-batch-tokens=4096`. Input sequences will be truncated to `4096` tokens, as `--auto-truncate` is either not provided (defaults to true) or provided as true. To avoi
+    | 2026-12-13T13:26:53.370871Z  WARN text_embeddings_router: router/src/lib.rs:316: Backend does not support a batch size > 8
+    | 2026-12-13T13:26:53.370899Z  WARN text_embeddings_router: router/src/lib.rs:317: forcing `max_batch_requests=8`
+    | 2026-12-13T13:26:53.372507Z  WARN text_embeddings_router: router/src/lib.rs:367: Invalid hostname, defaulting to 0.0.0.0
+  embedding 의 INFO 줄(앞의 여섯까지) 22개
+    | 2026-12-13T13:26:28.705170Z  INFO text_embeddings_router: router/src/main.rs:216: Args { model_id: "BAA*/**e-m3", revision: None, tokenization_workers: None, dtype: None, served_model_name: None, pooling: None, max_concurrent_requests: 512, max_batch_tokens: 4096, max_batch_requests: None, max_clien
+    | 2026-12-13T13:26:28.834689Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:42: Starting download
+    | 2026-12-13T13:26:28.834726Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `1_Pooling/config.json`
+    | 2026-12-13T13:26:28.834794Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `sentence_bert_config.json`
+    | 2026-12-13T13:26:28.834840Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `config_sentence_transformers.json`
+    | 2026-12-13T13:26:28.834861Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `config.json`
+    ... (외 16줄)
+  (대조) worker 가 실패를 알린 줄(간추림) 1개
+    | time=2026-12-13T13:26:23.477Z level=warning logger=rag_engine.worker.processing event=job_finished result=queued error_code=embedding_unavailable attempts=1 kind=index_document
+
+== 장면 6. 프록시
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+시작 시각(Docker 데몬의 시계): 2026-12-13T13:27:33.282985229Z
+-- (가) 질의 문자열과 경로의 표지
+> [443 자리] GET /api/v1/admin/documents?key=GMARKHZCSWRVXSIX&limit=1 (token) 허용된 경로
+  상태 200 (0.0초) 본문 26자: (찍지 않는다)
+> [443 자리] GET /nope/UMARKTTHGSCIBSIX/x?probe=GMARKHZCSWRVXSIX (token) 허용 목록 밖의 경로
+  상태 404 (0.0초) 본문 146자: <html> <head><title>404 Not Found</title></head> <body> <center><h1>404 Not Found</h1></center> <hr><center>nginx</center> </body> </html> 
+> [관리 포트 자리] GET /api/v1/admin/documents?key=GMARKHZCSWRVXSIX&limit=1 (cookie)
+  상태 200 (0.0초) 본문 26자: (찍지 않는다)
+> [관리 포트 자리] GET /nope/UMARKTTHGSCIBSIX/x?probe=GMARKHZCSWRVXSIX (cookie)
+  상태 404 (0.1초) 본문 7544자: (찍지 않는다)
+> [관리 포트 자리] POST /api/v1/accounts/amarkvmcuppwksix/unlock (cookie) 경로에 계정 이름(없는 계정)
+  상태 404 (0.0초) 본문 162자: {"type":"about:blank","title":"계정을 찾을 수 없다","status":404,"code":"account_not_found","request_id":"01a26f96-6880-7aec-9f71-992dba540558","detail":"그 이름의 계정이 없습니다"}
+-- 이 장면 동안의 로그(2026-12-13T13:27:33.282985229Z 부터 2026-12-13T13:27:41.22947315Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=6 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=2 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=1 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=4 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy 에서 표지나 비밀 값이 나온 줄 3개
+    [UMARK] 2026-12-13T13:27:35+00:00 172.18.0.8 GET /nope/UMARKTTHGSCIBSIX/x 404 0.000
+    [UMARK] 2026-12-13T13:27:37+00:00 172.18.0.8 GET /nope/UMARKTTHGSCIBSIX/x 404 0.024
+    [amark] 2026-12-13T13:27:37+00:00 172.18.0.8 POST /api/v1/accounts/amarkvmcuppwksix/unlock 404 0.005
+  proxy 가 이 장면 동안 남긴 줄 6개
+    | 2026-12-13T13:27:33+00:00 127.0.0.1 GET / 404 0.000
+    | 2026-12-13T13:27:35+00:00 172.18.0.8 GET /api/v1/admin/documents 200 0.005
+    | 2026-12-13T13:27:35+00:00 172.18.0.8 GET /nope/UMARKTTHGSCIBSIX/x 404 0.000
+    | 2026-12-13T13:27:36+00:00 172.18.0.8 GET /api/v1/admin/documents 200 0.007
+    | 2026-12-13T13:27:37+00:00 172.18.0.8 GET /nope/UMARKTTHGSCIBSIX/x 404 0.024
+    | 2026-12-13T13:27:37+00:00 172.18.0.8 POST /api/v1/accounts/amarkvmcuppwksix/unlock 404 0.005
+-- (나) 서버를 멈춘 채 보내는 요청
+> [관리 포트 자리] POST /api/v1/auth/login (첫 계정으로 로그인) → 상태 204
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' stop server
+  err|  Container rag-diag-logs-8a921b0d-server-1 Stopping 
+  err|  Container rag-diag-logs-8a921b0d-server-1 Stopped 
+  종료 코드 0 (1.4초)
+> [443 자리] GET /api/v1/admin/documents?key=GMARKHZCSWRVXSIXB&limit=1 (token) 서버가 멈춘 동안
+  상태 504 (60.0초) 본문 160자: <html> <head><title>504 Gateway Time-out</title></head> <body> <center><h1>504 Gateway Time-out</h1></center> <hr><center>nginx</center> </body> </html> 
+> [관리 포트 자리] GET /api/v1/admin/documents?key=GMARKHZCSWRVXSIXB&limit=1 (cookie) 서버가 멈춘 동안
+  상태 500 (3.3초) 본문 21자: Internal Server Error
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' start server
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Waiting 
+  err|  Container rag-diag-logs-8a921b0d-postgres-1 Healthy 
+  err|  Container rag-diag-logs-8a921b0d-migrate-1 Starting 
+  err|  Container rag-diag-logs-8a921b0d-migrate-1 Started 
+  err|  Container rag-diag-logs-8a921b0d-migrate-1 Waiting 
+  err|  Container rag-diag-logs-8a921b0d-migrate-1 Exited 
+  err|  Container rag-diag-logs-8a921b0d-server-1 Starting 
+  err|  Container rag-diag-logs-8a921b0d-server-1 Started 
+  종료 코드 0 (6.4초)
+  server 가 running/healthy 가 됐다(7초)
+> [443 자리] GET /health (none) 서버를 다시 띄운 뒤
+  상태 200 (0.0초) 본문 15자: {"status":"ok"}
+장면 6(나): 측정. 서버가 멈춘 동안 443 자리로 보낸 요청의 상태는 504 다
+-- 이 장면 동안의 로그(2026-12-13T13:27:41.22947315Z 부터 2026-12-13T13:29:07.699284964Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=15 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=13 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=8 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy 가 이 장면 동안 남긴 줄 15개
+    | 2026-12-13T13:27:43+00:00 172.18.0.8 POST /api/v1/auth/login 204 0.072
+    | 2026/12/13 13:27:51 [error] 22#22: server could not be resolved (3: Host not found)
+    | 2026/12/13 13:28:01 [error] 22#22: server could not be resolved (3: Host not found)
+    | 2026-12-13T13:28:03+00:00 127.0.0.1 GET / 404 0.000
+    | 2026/12/13 13:28:10 [error] 22#22: server could not be resolved (3: Host not found)
+    | 2026/12/13 13:28:19 [error] 22#22: server could not be resolved (3: Host not found)
+    | 2026/12/13 13:28:29 [error] 22#22: server could not be resolved (3: Host not found)
+    | 2026-12-13T13:28:33+00:00 127.0.0.1 GET / 404 0.000
+    | 2026/12/13 13:28:38 [error] 22#22: server could not be resolved (3: Host not found)
+    | 2026-12-13T13:28:45+00:00 172.18.0.8 GET /api/v1/admin/documents 504 60.010
+    | 2026/12/13 13:28:47 [error] 22#22: server could not be resolved (3: Host not found)
+    | 2026-12-13T13:28:49+00:00 172.18.0.8 GET /api/v1/admin/documents 500 3.304
+    | 2026/12/13 13:28:56 [error] 22#22: server could not be resolved (3: Host not found)
+    | 2026-12-13T13:29:03+00:00 172.18.0.8 GET /health 200 0.002
+    | 2026-12-13T13:29:03+00:00 127.0.0.1 GET / 404 0.000
+-- (다) 관리 포트 자리에 1MiB 를 넘는 본문
+> [관리 포트 자리] POST /api/v1/auth/login (none) 본문 2MiB, 앞에 YMARKPZZVEWRTSIX
+  상태 413 (0.0초) 본문 176자: <html> <head><title>413 Request Entity Too Large</title></head> <body> <center><h1>413 Request Entity Too Large</h1></center> <hr><center>nginx</center> </body> </html> 
+장면 6(다): 측정. 관리 포트 자리에 보낸 1MiB 를 넘는 본문의 상태는 413 다
+-- 이 장면 동안의 로그(2026-12-13T13:29:07.699284964Z 부터 2026-12-13T13:29:14.659431562Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=1 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=1 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy 가 이 장면 동안 남긴 줄 1개
+    | 2026-12-13T13:29:10+00:00 172.18.0.8 POST /api/v1/auth/login 413 0.008
+-- (라) 깨진 요청 줄과 TLS 없이 보낸 요청
+> [443 자리] 소켓에 바로 쓴다(TLS 를 맺고 요청 줄이 아닌 글): 'YMARKPZZVEWRTSIXGARBAGE /UMARKTTHGSCIBSIX\r\n\r\n'
+  응답의 앞: '<html>\r\n<head><title>400 Bad Request</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n<hr><center>ngin'
+> [443 자리] 소켓에 바로 쓴다(TLS 를 맺고 빈칸이 든 경로): 'GET /UMARKTTHGSCIBSIX bad HTTP/1.1\r\n\r\n'
+  응답의 앞: 'HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: Sun, 13 Dec 2026 13:29:18 GMT\r\nContent-Type: text/html\r\nContent-Length: 1'
+> [443 자리] 소켓에 바로 쓴다(TLS 없이): 'GET /plain/UMARKTTHGSCIBSIX?probe=GMARKHZCSWRVXSIXB HTTP/1.1\r\nHost: x\r\n\r\n'
+  응답의 앞: 'HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: Sun, 13 Dec 2026 13:29:19 GMT\r\nContent-Type: text/html\r\nContent-Length: 2'
+-- 이 장면 동안의 로그(2026-12-13T13:29:14.659431562Z 부터 2026-12-13T13:29:23.824017538Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=3 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=1 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy 에서 표지나 비밀 값이 나온 줄 1개
+    [UMARK] 2026-12-13T13:29:19+00:00 172.18.0.8 GET /plain/UMARKTTHGSCIBSIX 400 0.000
+  proxy 가 이 장면 동안 남긴 줄 3개
+    | 2026-12-13T13:29:17+00:00 172.18.0.8 - - 400 0.001
+    | 2026-12-13T13:29:18+00:00 172.18.0.8 - - 400 0.000
+    | 2026-12-13T13:29:19+00:00 172.18.0.8 GET /plain/UMARKTTHGSCIBSIX 400 0.000
+
+== 장면 7. 데이터베이스 접속 실패(덧붙임)
+떠 있는 서비스: postgres=running/healthy embedding=running/healthy proxy=running/healthy server=running/healthy worker=running admin=running/healthy migrate=exited
+시작 시각(Docker 데몬의 시계): 2026-12-13T13:29:23.824017538Z
+> [postgres:5432 에 바로] psycopg 접속(역할 rag 에 틀린 비밀번호): user=rag dbname=rag password=WMARKHOWXIOJXSEVEN
+  ok=False OperationalError: connection failed: connection to server at "172.18.0.4", port 5432 failed: FATAL:  password authentication failed for user "rag"
+> [postgres:5432 에 바로] psycopg 접속(없는 역할): user=rmarkbfpdhzohseven dbname=rag password=WMARKHOWXIOJXSEVEN
+  ok=False OperationalError: connection failed: connection to server at "172.18.0.4", port 5432 failed: FATAL:  password authentication failed for user "rmarkbfpdhzohseven"
+> [postgres:5432 에 바로] psycopg 접속(없는 데이터베이스(비밀번호는 맞다)): user=rag dbname=xmarkmzunwpnxseven password=(맞는 비밀번호)
+  ok=False OperationalError: connection failed: connection to server at "172.18.0.4", port 5432 failed: FATAL:  database "xmarkmzunwpnxseven" does not exist
+장면 7: 측정. 이 장면 동안 postgres 의 로그에 FATAL 줄이 3개 있다
+-- 이 장면 동안의 로그(2026-12-13T13:29:23.824017538Z 부터 2026-12-13T13:29:33.783191796Z 까지). 값은 그 글자가 든 줄 수
+  postgres: 줄=6 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=2 xmark=1 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  embedding: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  proxy: 줄=1 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  server: 줄=1 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  worker: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  admin: 줄=0 | QMARK=0 DMARK=0 KMARK=0 FMARK=0 MMARK=0 UMARK=0 GMARK=0 YMARK=0 EMARK=0 NMARK=0 WMARK=0 smark=0 amark=0 bmark=0 rmark=0 xmark=0 한글=0 한글(이스케이프)=0 DB 비밀번호=0 토큰=0 계정 비밀번호=0 쿠키 값=0
+  postgres 에서 표지나 비밀 값이 나온 줄 3개
+    [rmark] 2026-12-13 13:29:27.348 UTC [2557] FATAL:  password authentication failed for user "rmarkbfpdhzohseven"
+    [rmark] 2026-12-13 13:29:27.348 UTC [2557] DETAIL:  Role "rmarkbfpdhzohseven" does not exist.
+    [xmark] 2026-12-13 13:29:28.124 UTC [2566] FATAL:  database "xmarkmzunwpnxseven" does not exist
+  postgres 가 이 장면 동안 남긴 항목(checkpoint 줄을 뺀 것) 5개
+    | 2026-12-13 13:29:26.609 UTC [2548] FATAL:  password authentication failed for user "rag"
+    | 2026-12-13 13:29:26.609 UTC [2548] DETAIL:  Connection matched file "/var/lib/postgresql/18/docker/pg_hba.conf" line 128: "host all all all scram-sha-256"
+    | 2026-12-13 13:29:27.348 UTC [2557] FATAL:  password authentication failed for user "rmarkbfpdhzohseven"
+    | 2026-12-13 13:29:27.348 UTC [2557] DETAIL:  Role "rmarkbfpdhzohseven" does not exist. ⏎ Connection matched file "/var/lib/postgresql/18/docker/pg_hba.conf" line 128: "host all all all scram-sha-256"
+    | 2026-12-13 13:29:28.124 UTC [2566] FATAL:  database "xmarkmzunwpnxseven" does not exist
+  embedding 이 이 장면 동안 남긴 줄의 수준: {}
+  embedding 의 INFO 아닌 줄 0개
+  embedding 의 INFO 줄(앞의 여섯까지) 0개
+
+== 로그 줄의 모양(스택을 띄운 때부터 지금까지의 로그 전체)
+-- postgres: 줄 머리의 종류마다 줄 수, 그리고 종류마다 서로 다른 모양의 예를 다섯까지
+  전체 179줄. 종류마다: {'(머리 없는 줄)': 46, '(이어지는 줄)': 3, 'CONTEXT': 2, 'DETAIL': 30, 'ERROR': 26, 'FATAL': 19, 'LOG': 26, 'STATEMENT': 27}
+  ERROR: 항목 26개, 모양 5가지
+    (×2) 2026-12-13 13:23:20.856 UTC [1152] ERROR:  canceling statement due to user request
+    (×8) 2026-12-13 13:25:57.493 UTC [106] ERROR:  duplicate key value violates unique constraint "uq_documents_source_id_key"
+    (×8) 2026-12-13 13:25:58.437 UTC [1021] ERROR:  duplicate key value violates unique constraint "uq_sources_name"
+    (×7) 2026-12-13 13:26:00.908 UTC [1021] ERROR:  duplicate key value violates unique constraint "pk_operator_accounts"
+    (×1) 2026-12-13 13:26:03.068 UTC [1026] ERROR:  duplicate key value violates unique constraint "uq_backup_schedules_name"
+  DETAIL: 항목 30개, 모양 5가지
+    (×4) 2026-12-13 13:24:11.195 UTC [57] DETAIL:  Consistent recovery state has not been yet reached.
+    (×8) 2026-12-13 13:25:57.493 UTC [106] DETAIL:  Key (source_id, key)=(01a26f8f-9904-7553-9ec1-140d5efdaba1, KMARKLIJZZJJRFOURB/leave.docx) already exists.
+    (×16) 2026-12-13 13:25:58.437 UTC [1021] DETAIL:  Key (name)=(smarkrdjhwdkxprep) already exists.
+    (×1) 2026-12-13 13:29:26.609 UTC [2548] DETAIL:  Connection matched file "/var/lib/postgresql/18/docker/pg_hba.conf" line 128: "host all all all scram-sha-256"
+    (×1) 2026-12-13 13:29:27.348 UTC [2557] DETAIL:  Role "rmarkbfpdhzohseven" does not exist. ⏎ Connection matched file "/var/lib/postgresql/18/docker/pg_hba.conf" line 128: "host all all all scram-sha-256"
+  STATEMENT: 항목 27개, 모양 6가지
+    (×1) 2026-12-13 13:23:20.856 UTC [1152] STATEMENT:  WITH vec AS (SELECT c.id, row_number() OVER (ORDER BY c.embedding::vector(1024) <=> CAST($1 AS vector)) AS rank FROM chunks c WHERE c.index_version_id = '01a26f8f-46fd-7b58-87ab-8dd9215c9f37' AND c.group_id IN (SELECT group_id FROM knowledge_base_groups
+    (×2) 2026-12-13 13:24:51.440 UTC [72] STATEMENT:  INSERT INTO chunks (id, document_id, index_version_id, ordinal, text, token_count, location, embedding, keywords, source_content_hash, group_id, updated_at, effective_date, access_groups) VALUES ($1::UUID, $2::UUID, $3::UUID, $4::INTEGER, $5::VARCHAR, $6:
+    (×8) 2026-12-13 13:25:57.493 UTC [106] STATEMENT:  INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes, content_hash, blob_path, metadata, updated_at, effective_date, access_groups, status, error_code, generation, deleted_at, purged_at, created_at, modified_at, change_marker, ski
+    (×8) 2026-12-13 13:25:58.437 UTC [1021] STATEMENT:  INSERT INTO sources (id, name, kind, connector, config, group_id, schedule, next_run_at, paused, exclude_patterns, deleted_at, created_at) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR, NULL, $5::UUID, $6::VARCHAR, $7::TIMESTAMP WITH TIME ZONE
+    (×7) 2026-12-13 13:26:00.908 UTC [1021] STATEMENT:  INSERT INTO operator_accounts (name, tier, password_hash, disabled_at, failed_attempts, locked_until, created_at) VALUES ($1::VARCHAR, $2::VARCHAR, $3::VARCHAR, $4::TIMESTAMP WITH TIME ZONE, $5::INTEGER, $6::TIMESTAMP WITH TIME ZONE, $7::TIMESTAMP WITH 
+  FATAL: 항목 19개, 모양 7가지
+    (×6) 2026-12-13 13:24:04.910 UTC [254] FATAL:  terminating connection due to unexpected postmaster exit
+    (×5) 2026-12-13 13:24:08.868 UTC [39] FATAL:  the database system is starting up
+    (×4) 2026-12-13 13:24:11.195 UTC [57] FATAL:  the database system is not yet accepting connections
+    (×1) 2026-12-13 13:25:10.281 UTC [72] FATAL:  terminating connection due to administrator command
+    (×1) 2026-12-13 13:29:26.609 UTC [2548] FATAL:  password authentication failed for user "rag"
+  LOG: 항목 26개, 모양 18가지
+    (×3) 2026-12-13 13:19:39.273 UTC [68] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+    (×2) 2026-12-13 13:19:39.454 UTC [80] LOG:  database system was shut down at 2026-12-13 13:19:36 UTC
+    (×3) 2026-12-13 13:19:39.520 UTC [68] LOG:  database system is ready to accept connections
+    (×1) 2026-12-13 13:19:40.429 UTC [68] LOG:  background worker "logical replication launcher" (PID 84) exited with exit code 1
+    (×1) 2026-12-13 13:19:40.429 UTC [78] LOG:  shutting down
+  CONTEXT: 항목 2개, 모양 1가지
+    (×2) 2026-12-13 13:24:51.440 UTC [72] CONTEXT:  while locking tuple (0,1) in relation "groups" ⏎ SQL statement "SELECT 1 FROM ONLY "public"."groups" x WHERE "id" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+  STATEMENT 항목 27개: 가장 긴 것은 2520자, `$n` 자리는 모두 615개, 작은따옴표로 싼 글은 모두 27개
+  그 작은따옴표로 싼 글(모양: 개수, 서른까지) {"'simple'": 21, "'<uuid>'": 6}
+  머리 없는 줄 가운데 빈 줄이 아닌 것(앞의 다섯까지) 32개
+    | The files belonging to this database system will be owned by user "postgres".
+    | This user must also own the server process.
+    | The database cluster will be initialized with locale "en_US.utf8".
+    | The default database encoding has accordingly been set to "UTF8".
+    | The default text search configuration will be set to "english".
+    ... (외 27줄)
+-- embedding: 서로 다른 모양의 줄. 처음 뜰 때(첫 Ready 줄까지)의 줄과 그 뒤의 줄을 따로, 저마다 열다섯까지
+  전체 77줄. 첫 Ready 줄은 24번째 줄이다
+  처음 뜰 때: 24줄, 모양 24가지
+    (×1) 2026-12-13T13:19:33.837297Z  INFO text_embeddings_router: router/src/main.rs:216: Args { model_id: "BAA*/**e-m3", revision: None, tokenization_workers: None, dtype: None, served_model_name: None, pooling: None, max_concurrent_requests: 512, max_batch_tokens: 4096, max_batch_requests: None, max_clien
+    (×1) 2026-12-13T13:19:33.968561Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:42: Starting download
+    (×1) 2026-12-13T13:19:33.968591Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `1_Pooling/config.json`
+    (×1) 2026-12-13T13:19:33.968635Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `sentence_bert_config.json`
+    (×1) 2026-12-13T13:19:33.968648Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `config_sentence_transformers.json`
+    (×1) 2026-12-13T13:19:33.968660Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `config.json`
+    (×1) 2026-12-13T13:19:33.968672Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `tokenizer.json`
+    (×1) 2026-12-13T13:19:33.968689Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:72: Model artifacts downloaded in 130.506µs
+    (×1) 2026-12-13T13:19:34.526965Z  WARN text_embeddings_router: router/src/lib.rs:227: The maximum input length is `8192` which exceeds `--max-batch-tokens=4096`. Input sequences will be truncated to `4096` tokens, as `--auto-truncate` is either not provided (defaults to true) or provided as true. To avoi
+    (×1) 2026-12-13T13:19:34.526997Z  INFO text_embeddings_router: router/src/lib.rs:234: Maximum number of tokens per request: 4096
+    (×1) 2026-12-13T13:19:34.527173Z  INFO text_embeddings_core::tokenization: core/src/tokenization.rs:38: Starting 15 tokenization workers
+    (×1) 2026-12-13T13:19:34.527299Z  INFO text_embeddings_router: router/src/lib.rs:284: Starting model backend
+    (×1) 2026-12-13T13:19:34.767480Z  INFO text_embeddings_backend: backends/src/lib.rs:751: Downloading `onnx/model.onnx`
+    (×1) 2026-12-13T13:19:34.767474Z  INFO text_embeddings_backend: backends/src/lib.rs:751: Downloading `onnx/model.onnx_data`
+    (×1) 2026-12-13T13:19:34.767598Z  INFO text_embeddings_backend: backends/src/lib.rs:755: Successfully downloaded `onnx/model.onnx_data` in 0.000030802 s
+  그 뒤(처음 뜰 때 없던 모양만): 53줄, 모양 4가지
+    (×26) 2026-12-13T13:20:19.971021Z  INFO openai_embed{total_time="282.647791ms" tokenization_time="313.437µs" queue_time="4.529126ms" inference_time="273.85667ms"}: text_embeddings_router::http::server: router/src/http/server.rs:1316: Success
+    (×1) 2026-12-13T13:21:39.621652Z  WARN openai_embed: text_embeddings_router::http::server: router/src/http/server.rs:1159: The provided `model=NMARKCJTKLKSDONE` has not been found, the `model` parameter should be provided either empty or with `model=BAAI/bge-m3` instead.
+    (×1) 2026-12-13T13:21:40.270294Z ERROR openai_embed: text_embeddings_router::http::server: router/src/http/server.rs:1231: batch size 33 > maximum allowed batch size 32
+    (×1) 2026-12-13T13:21:40.802783Z ERROR openai_embed:embed_pooled{truncate=true truncation_direction=Right prompt_name=None normalize=true dimensions=None}: text_embeddings_core::infer: core/src/infer.rs:355: Input validation error: `inputs` cannot be empty
+  뜰 때 설정을 찍는 줄(Args)의 전체 772자: 2026-12-13T13:19:33.837297Z  INFO text_embeddings_router: router/src/main.rs:216: Args { model_id: "BAA*/**e-m3", revision: None, tokenization_workers: None, dtype: None, served_model_name: None, pooling: None, max_concurrent_requests: 512, max_batch_tokens: 4096, max_batch_requests: None, max_client_batch_size: 32, auto_truncate: true, default_prompt_name: None, default_prompt: None, dense_path: None, hf_api_token: None, hf_token: None, hostname: "8d60cdfa7f84", port: 80, uds_path: "/tmp/text-embeddings-inference-server", huggingface_hub_cache: Some("/data"), payload_limit: 2000000, api_key: None, json_output: false, disable_spans: false, otlp_endpoint: None, otlp_service_name: "text-embeddings-inference.server", prometheus_port: 9000, cors_allow_origin: None }
+-- proxy: 접근 로그 줄을 다섯까지(상태 코드가 서로 다른 것부터), 그 밖의 줄은 모양마다
+  전체 210줄. 접근 로그 172줄, 그 밖 38줄
+  접근 로그의 접속 주소(주소: 줄 수) {'127.0.0.1': 20, '172.18.0.8': 152}
+  접근 로그의 상태 코드(코드: 줄 수) {'200': 94, '201': 5, '202': 21, '204': 4, '400': 3, '404': 23, '409': 16, '413': 1, '422': 2, '500': 2, '504': 1}
+    | 2026-12-13T13:20:11+00:00 172.18.0.8 POST /api/v1/auth/login 204 0.122
+    | 2026-12-13T13:20:11+00:00 172.18.0.8 POST /api/v1/admin/sources 201 0.060
+    | 2026-12-13T13:20:12+00:00 172.18.0.8 GET /api/v1/admin/knowledge-bases 200 0.013
+    | 2026-12-13T13:20:17+00:00 172.18.0.8 POST /api/v1/ingest/documents 202 0.066
+    | 2026-12-13T13:24:16+00:00 172.18.0.8 GET /api/v1/admin/documents/01a26f93-1ce7-7795-a8d8-2d7a5d3ad759 500 0.044
+  접속 주소가 127.0.0.1 인 줄의 예(컨테이너 안의 건강 확인): 2026-12-13T13:20:02+00:00 127.0.0.1 GET / 404 0.000
+  그 밖의 줄의 모양 16가지(스물다섯까지 찍는다)
+    (×1) /docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+    (×1) /docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+    (×1) /docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+    (×1) 10-listen-on-ipv6-by-default.sh: info: can not modify /etc/nginx/conf.d/default.conf (read-only file system?)
+    (×1) /docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+    (×1) /docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+    (×1) /docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+    (×1) /docker-entrypoint.sh: Configuration complete; ready for start up
+    (×1) 2026/12/13 13:20:00 [notice] 7#7: using the "epoll" event method
+    (×1) 2026/12/13 13:20:00 [notice] 7#7: nginx/1.30.6
+    (×1) 2026/12/13 13:20:00 [notice] 7#7: built by gcc 15.2.0 (Alpine 15.2.0) 
+    (×1) 2026/12/13 13:20:00 [notice] 7#7: OS: Linux 6.18.58.1-microsoft-standard-WSL2
+    (×1) 2026/12/13 13:20:00 [notice] 7#7: getrlimit(RLIMIT_NOFILE): 1048576:1048576
+    (×1) 2026/12/13 13:20:00 [notice] 7#7: start worker processes
+    (×16) 2026/12/13 13:20:00 [notice] 7#7: start worker process 22
+    (×8) 2026/12/13 13:27:51 [error] 22#22: server could not be resolved (3: Host not found)
+
+== 치우기
+$ docker compose -p rag-diag-logs-8a921b0d -f compose.yaml -f '<프로브>\compose.probe.yaml' down -v --remove-orphans
+  종료 코드 0 (6.8초)
+$ docker ps -a --filter name=rag-diag-logs --format '{{.Names}}'
+  종료 코드 0 (0.1초)
+$ docker volume ls --filter name=rag-diag-logs --format '{{.Name}}'
+  종료 코드 0 (0.1초)
+$ docker network ls --filter name=rag-diag-logs --format '{{.Name}}'
+  종료 코드 0 (0.1초)
+작업 폴더가 남았는가: False
+
+== 간추림
+모든 단계를 끝까지 돌았는가: True (돈 장면: 모두)
+-- 장면마다 측정인지
+  장면 0: 측정. 문서의 끝 상태는 indexed 이고, MCP 검색의 첫 결과에 문서 표지가 들었는가: True
+  장면 1(가): 측정 아님. 임베딩 서버에 바로 보낸 같은 질문의 상태는 200 다(200 이면 거절하지 않은 것이다). MCP 검색이 실패로 끝났는가: False
+  장면 1(나): 측정. 본문 한도를 넘는 질문의 MCP 검색이 실패로 끝났는가: True. 임베딩 서버에 바로 보낸 본문 한도를 넘는 요청의 상태는 413 다
+  장면 2(가): 측정 아님. postgres 가 멈춘 동안 보낸 검색이 실패로 끝났는가: False (어느 문장이 멈춰 있었는지는 이 조건으로 정하지 못한다)
+  장면 2(나): 측정. 임베딩을 기다리던 검색이 멈춘 postgres 를 만나 실패로 끝났는가: True. 그 뒤 postgres 로그의 ERROR 줄 0개, STATEMENT 줄 0개
+  장면 2(다): 측정. 검색 문장이 잠금을 기다리는 것을 봤는가: True(문장의 앞: WITH vec AS (SELECT c.id, row_number() OVER (ORDER), 그 검색이 실패로 끝났는가: True
+  장면 3(가): 측정. 색인 중에 멈췄다. 푼 직후의 문서 상태는 ingesting, 끝 상태는 indexed. 그 동안 postgres 로그의 ERROR 줄 0개, FATAL 줄 0개
+  장면 3(나): 측정. 색인 중에 죽였다. 다시 띄운 직후의 문서 상태는 (상태 500 ), 끝 상태는 indexed. 그 동안 postgres 로그의 ERROR 줄 0개, FATAL 줄 15개
+  장면 3(다): 측정. 잠금을 기다린 문장의 앞: INSERT INTO chunks (id, document_id, index_version. pg_cancel_backend 을 부른 뒤 문서의 끝 상태는 failed
+  장면 3(라): 측정. 잠금을 기다린 문장의 앞: INSERT INTO chunks (id, document_id, index_version. pg_terminate_backend 을 부른 뒤 문서의 끝 상태는 indexed
+  장면 4: 측정. 이 장면 동안 postgres 의 로그에 ERROR 줄이 24개 있다
+  장면 4(바): 측정. 두 질문의 검색이 오류 없이 돌아왔는가: [True, True], NUL 이 든 메타데이터의 상태는 422. 그 동안 postgres 로그의 ERROR 줄 0개
+  장면 5: 측정. 색인 중에 임베딩 서버를 죽였다. 죽인 직후의 문서 상태는 ingesting
+  장면 6(나): 측정. 서버가 멈춘 동안 443 자리로 보낸 요청의 상태는 504 다
+  장면 6(다): 측정. 관리 포트 자리에 보낸 1MiB 를 넘는 본문의 상태는 413 다
+  장면 7: 측정. 이 장면 동안 postgres 의 로그에 FATAL 줄이 3개 있다
+-- 장면마다 바깥 서비스의 로그에서 0 이 아닌 것(값은 그 글자가 든 줄 수)
+  준비 / postgres: 줄=56 | 표지와 비밀 값 0
+  준비 / embedding: 줄=24 | 표지와 비밀 값 0
+  준비 / proxy: 줄=34 | 표지와 비밀 값 0
+  0 정상 / postgres: 줄=0 | 표지와 비밀 값 0
+  0 정상 / embedding: 줄=3 | 표지와 비밀 값 0
+  0 정상 / proxy: 줄=10 | smark=1
+  1(가) 토큰 한도를 넘는 질문 / postgres: 줄=0 | 표지와 비밀 값 0
+  1(가) 토큰 한도를 넘는 질문 / embedding: 줄=4 | 표지와 비밀 값 0
+  1(가) 토큰 한도를 넘는 질문 / proxy: 줄=6 | 표지와 비밀 값 0
+  1(나) 본문 한도를 넘는 질문 / postgres: 줄=0 | 표지와 비밀 값 0
+  1(나) 본문 한도를 넘는 질문 / embedding: 줄=1 | 표지와 비밀 값 0
+  1(나) 본문 한도를 넘는 질문 / proxy: 줄=3 | 표지와 비밀 값 0
+  1(다) 임베딩 서버에 바로 보낸 요청 / postgres: 줄=0 | 표지와 비밀 값 0
+  1(다) 임베딩 서버에 바로 보낸 요청 / embedding: 줄=4 | NMARK=1
+  1(다) 임베딩 서버에 바로 보낸 요청 / proxy: 줄=0 | 표지와 비밀 값 0
+  2(가) postgres 를 멈춘 채 검색 / postgres: 줄=0 | 표지와 비밀 값 0
+  2(가) postgres 를 멈춘 채 검색 / embedding: 줄=1 | 표지와 비밀 값 0
+  2(가) postgres 를 멈춘 채 검색 / proxy: 줄=7 | 표지와 비밀 값 0
+  2(나) 임베딩 뒤에 postgres 가 멈춘 검색 / postgres: 줄=0 | 표지와 비밀 값 0
+  2(나) 임베딩 뒤에 postgres 가 멈춘 검색 / embedding: 줄=2 | 표지와 비밀 값 0
+  2(나) 임베딩 뒤에 postgres 가 멈춘 검색 / proxy: 줄=4 | 표지와 비밀 값 0
+  2(다) chunks 를 잠근 채 검색 / postgres: 줄=2 | 표지와 비밀 값 0
+  2(다) chunks 를 잠근 채 검색 / embedding: 줄=1 | 표지와 비밀 값 0
+  2(다) chunks 를 잠근 채 검색 / proxy: 줄=4 | 표지와 비밀 값 0
+  3(가) 색인 도중 pause / postgres: 줄=0 | 표지와 비밀 값 0
+  3(가) 색인 도중 pause / embedding: 줄=2 | 표지와 비밀 값 0
+  3(가) 색인 도중 pause / proxy: 줄=7 | 표지와 비밀 값 0
+  3(나) 색인 도중 SIGKILL / postgres: 줄=34 | 표지와 비밀 값 0
+  3(나) 색인 도중 SIGKILL / embedding: 줄=2 | 표지와 비밀 값 0
+  3(나) 색인 도중 SIGKILL / proxy: 줄=15 | 표지와 비밀 값 0
+  3(다) 조각을 넣는 문장에 pg_cancel_backend / postgres: 줄=4 | 표지와 비밀 값 0
+  3(다) 조각을 넣는 문장에 pg_cancel_backend / embedding: 줄=1 | 표지와 비밀 값 0
+  3(다) 조각을 넣는 문장에 pg_cancel_backend / proxy: 줄=2 | 표지와 비밀 값 0
+  3(라) 조각을 넣는 문장에 pg_terminate_backend / postgres: 줄=4 | 표지와 비밀 값 0
+  3(라) 조각을 넣는 문장에 pg_terminate_backend / embedding: 줄=2 | 표지와 비밀 값 0
+  3(라) 조각을 넣는 문장에 pg_terminate_backend / proxy: 줄=25 | 표지와 비밀 값 0
+  4 겹치는 값 / postgres: 줄=72 | KMARK=8 smark=8 amark=7 bmark=1
+  4 겹치는 값 / embedding: 줄=2 | 표지와 비밀 값 0
+  4 겹치는 값 / proxy: 줄=39 | bmark=1
+  4(바) 값을 되찍는 오류를 노린 입력 / postgres: 줄=0 | 표지와 비밀 값 0
+  4(바) 값을 되찍는 오류를 노린 입력 / embedding: 줄=2 | 표지와 비밀 값 0
+  4(바) 값을 되찍는 오류를 노린 입력 / proxy: 줄=8 | QMARK=1
+  5 색인 도중 임베딩 오류 / postgres: 줄=0 | 표지와 비밀 값 0
+  5 색인 도중 임베딩 오류 / embedding: 줄=26 | 표지와 비밀 값 0
+  5 색인 도중 임베딩 오류 / proxy: 줄=20 | 표지와 비밀 값 0
+  6(가) 질의 문자열과 경로 / postgres: 줄=0 | 표지와 비밀 값 0
+  6(가) 질의 문자열과 경로 / embedding: 줄=0 | 표지와 비밀 값 0
+  6(가) 질의 문자열과 경로 / proxy: 줄=6 | UMARK=2 amark=1
+  6(나) 서버를 멈춘 채 / postgres: 줄=0 | 표지와 비밀 값 0
+  6(나) 서버를 멈춘 채 / embedding: 줄=0 | 표지와 비밀 값 0
+  6(나) 서버를 멈춘 채 / proxy: 줄=15 | 표지와 비밀 값 0
+  6(다) 1MiB 를 넘는 본문 / postgres: 줄=1 | 표지와 비밀 값 0
+  6(다) 1MiB 를 넘는 본문 / embedding: 줄=0 | 표지와 비밀 값 0
+  6(다) 1MiB 를 넘는 본문 / proxy: 줄=1 | 표지와 비밀 값 0
+  6(라) 깨진 요청 / postgres: 줄=0 | 표지와 비밀 값 0
+  6(라) 깨진 요청 / embedding: 줄=0 | 표지와 비밀 값 0
+  6(라) 깨진 요청 / proxy: 줄=3 | UMARK=1
+  7 DB 접속 실패 / postgres: 줄=6 | rmark=2 xmark=1
+  7 DB 접속 실패 / embedding: 줄=0 | 표지와 비밀 값 0
+  7 DB 접속 실패 / proxy: 줄=1 | 표지와 비밀 값 0

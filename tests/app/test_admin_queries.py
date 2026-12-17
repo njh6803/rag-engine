@@ -198,7 +198,7 @@ async def test_문서_목록은_상태_그룹_키_필터를_따르고_없는_그
     unit_of_work = pipeline.unit_of_work
 
     async def keys(
-        *, state: DocumentState | None = None, group: str | None = None, key: str | None = None
+        *, state: DocumentState | None = None, group: UUID | None = None, key: str | None = None
     ) -> list[str]:
         page = await list_document_reports(
             unit_of_work, state=state, group=group, source=None, key=key, limit=50, after=None
@@ -209,5 +209,5 @@ async def test_문서_목록은_상태_그룹_키_필터를_따르고_없는_그
     assert await keys(state=DocumentState.DELETED) == ["출장.docx"]
     assert await keys(state=DocumentState.PARSED) == ["휴가.docx"]
     assert await keys(key="휴가.docx") == ["휴가.docx"]
-    assert await keys(group="default") == ["출장.docx", "휴가.docx"]
-    assert await keys(group="없는 그룹") == []
+    assert await keys(group=pipeline.group.id) == ["출장.docx", "휴가.docx"]
+    assert await keys(group=new_id()) == []

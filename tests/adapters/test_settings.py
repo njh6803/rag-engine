@@ -59,6 +59,8 @@ OPTIONAL_SETTINGS = [
     ("RAG_LOGIN_IDLE_MINUTES", "10", "login_idle_minutes", 10),
     ("RAG_LOGIN_TOTAL_MINUTES", "600", "login_total_minutes", 600),
     ("RAG_PG_TOOLS_PREFIX", '["python", "도우미.py"]', "pg_tools_prefix", ["python", "도우미.py"]),
+    ("RAG_DIAG_DIR", "/diag", "diag_dir", Path("/diag")),
+    ("RAG_ADMIN_PAGE_URL", "http://admin:3000", "admin_page_url", "http://admin:3000"),
 ]
 
 
@@ -119,6 +121,23 @@ def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_en
     assert settings.login_idle_minutes == 30
     assert settings.login_total_minutes == 480
     assert settings.pg_tools_prefix == []
+    assert settings.diag_dir is None
+    assert settings.admin_page_url is None
+
+
+@pytest.mark.parametrize(
+    "name", ["RAG_DIAG_DIR", "RAG_ADMIN_PAGE_URL"], ids=["묶음 폴더", "관리자 페이지 주소"]
+)
+def test_진단_묶음_설정은_비워_주어도_없는_것으로_읽고_시작한다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    # 빈 값을 폴더 경로로 읽으면 현재 폴더(`.`)가 되어 "설정이 없다"가 "현재 폴더에 쓴다"로 바뀐다.
+    monkeypatch.setenv(name, "")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.diag_dir is None
+    assert settings.admin_page_url is None
 
 
 @pytest.mark.parametrize(

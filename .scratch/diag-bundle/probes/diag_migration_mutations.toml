@@ -1,0 +1,236 @@
+# diag-bundle 06(마이그레이션 점검과 데이터베이스 읽기의 한도)이 더한 시험이 정말 그 동작을 재는지
+# 코드를 깨뜨려 빨강을 본다. 이 티켓의 시험은 구현보다 먼저 썼지만 그때의 빨강은 이름이 없어서였다.
+# 그래서 모양 번호를 사슬과 견주는 판정, 제품의 표를 읽어도 되는지의 판정, 연결이 정상이 아니면
+# 읽지 않는 것, 읽기의 한도와 취소, 대상이 여럿일 때의 문장 규칙을 일부러 깨뜨려 그 규칙을 보는
+# 시험이 따로 있는지 잰다. 표지는 시험 원문에 없고 그 단언이 빨개질 때만 찍히는 글(값의 `repr`)이다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/diag-bundle/probes/diag_migration_mutations.toml
+
+[[mutation]]
+name = "사슬 안의 옛 번호도 정상으로 본다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["<ResultCode.MIGRATION_BEHIND: 'migration_behind'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    if applied == chain[-1]:'''
+new = '''    if applied in chain:'''
+
+[[mutation]]
+name = "사슬에 없는 번호를 뒤처진 것으로 본다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["<ResultCode.MIGRATION_UNKNOWN: 'migration_unknown'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    if applied in chain:
+        return ResultCode.MIGRATION_BEHIND'''
+new = '''    if True:
+        return ResultCode.MIGRATION_BEHIND'''
+
+[[mutation]]
+name = "번호가 없는 것을 모르는 번호로 본다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["<ResultCode.MIGRATION_NOT_RUN: 'migration_not_run'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    if applied is None:
+        return ResultCode.MIGRATION_NOT_RUN
+    if applied == chain[-1]:'''
+new = '''    if applied is None:
+        return ResultCode.MIGRATION_UNKNOWN
+    if applied == chain[-1]:'''
+
+[[mutation]]
+name = "마이그레이션이 확인되지 않아도 표를 읽게 둔다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["<ResultCode.BLOCKED_BY_MIGRATION: 'blocked_by_migration'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    if migration.status is not CheckStatus.OK:
+        return ResultCode.BLOCKED_BY_MIGRATION'''
+new = '''    if migration.status is CheckStatus.PROBLEM:
+        return ResultCode.BLOCKED_BY_MIGRATION'''
+
+[[mutation]]
+name = "연결이 정상이 아니어도 마이그레이션이 막았다고 한다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["<ResultCode.BLOCKED_BY_DATABASE: 'blocked_by_database'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    if database.status is not CheckStatus.OK:
+        return ResultCode.BLOCKED_BY_DATABASE'''
+new = '''    if database.status is CheckStatus.PROBLEM:
+        return ResultCode.BLOCKED_BY_DATABASE'''
+
+[[mutation]]
+name = "데이터베이스 연결이 정상이 아니어도 모양 번호를 읽는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["At index 1 diff: <ResultCode.OK: 'ok'> != <ResultCode.BLOCKED_BY_DATABASE: 'blocked_by_database'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    if connection.status is not CheckStatus.OK:
+        return _blocked(CheckName.MIGRATION, ResultCode.BLOCKED_BY_DATABASE)'''
+new = '''    if connection.status is CheckStatus.UNUSED:
+        return _blocked(CheckName.MIGRATION, ResultCode.BLOCKED_BY_DATABASE)'''
+
+[[mutation]]
+name = "읽기가 한도를 넘겨도 시간이 찼다고 적지 않는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["<ResultCode.INTERNAL_ERROR: 'internal_error'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''    except DatabaseReadTimedOutError:
+        return _read_timed_out(CheckName.MIGRATION)'''
+new = '''    except KeyError:
+        return _read_timed_out(CheckName.MIGRATION)'''
+
+[[mutation]]
+name = "읽기의 한도 문장 대신 생성 전체의 한도 문장을 쓴다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["300초) 안에 끝나지 않아 확인하지"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        message=database_read_timed_out_sentence(),'''
+new = '''        message=cause_sentence(code, via=DiagBundleVia.COMMAND),'''
+
+[[mutation]]
+name = "한도가 지나도 읽기를 취소하지 않는다"
+tests = ["tests/app/test_diag_database_read.py"]
+expect = "red"
+expect_output = ["assert False"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_database_read.py"
+old = '''            task.cancel()
+            await _wait_for_cleanup(task, cancel_grace)'''
+new = '''            await _wait_for_cleanup(task, cancel_grace)'''
+
+[[mutation]]
+name = "취소한 읽기의 정리를 기다리지 않는다"
+tests = ["tests/app/test_diag_database_read.py"]
+expect = "red"
+expect_output = ["assert False"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_database_read.py"
+old = '''            await _wait_for_cleanup(task, cancel_grace)'''
+new = '''            pass'''
+
+[[mutation]]
+name = "읽기가 스스로 낸 오류도 시간이 찬 것으로 바꾼다"
+tests = ["tests/app/test_diag_database_read.py"]
+expect = "red"
+expect_output = ["diag_database_read.DatabaseReadTimedOutError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_database_read.py"
+old = '''        if task in done:
+            return task.result()'''
+new = '''        if task in done and task.exception() is None:
+            return task.result()'''
+
+[[mutation]]
+name = "이름을 이름 차례로 세우지 않는다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["+ b, a"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    ordered = sorted(names)'''
+new = '''    ordered = list(names)'''
+
+[[mutation]]
+name = "이름을 넷까지 든다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["+ a, b, c, d 외 1개"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''_LISTED_NAMES: Final = 3'''
+new = '''_LISTED_NAMES: Final = 4'''
+
+[[mutation]]
+name = "주소의 나머지 수를 하나 모자라게 센다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["+ emb:80"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    rest = len(addresses) - 1'''
+new = '''    rest = len(addresses) - 2'''
+
+[[mutation]]
+name = "다른 문제의 수가 0이어도 문장을 붙인다"
+tests = ["tests/domain/test_diag_checks.py"]
+expect = "red"
+expect_output = ["'원천 a의 폴더를 읽을 수 없습니다.'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/diag_checks.py"
+old = '''    if other_count == 0:
+        return sentence
+'''
+new = ''''''
+
+[[mutation]]
+name = "명령이 마이그레이션 사슬을 엉뚱한 목록으로 넘긴다"
+tests = ["tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["더 새 릴리스가 쓰던 데이터베이스에 옛 릴리스를 띄웠을 수 있습니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_create_command.py"
+old = '''        migration_chain=revision_chain(),'''
+new = '''        migration_chain=["엉뚱한-번호"],'''
+
+[[mutation]]
+name = "마이그레이션의 details에 적힌 번호를 싣지 않는다"
+tests = ["tests/app/test_create_diag_bundle.py"]
+expect = "red"
+expect_output = ["'applied': None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/create_diag_bundle.py"
+old = '''        details={"applied": applied, "expected": expected},'''
+new = '''        details={"applied": None, "expected": expected},'''
+
+[[mutation]]
+name = "읽기가 오류로 끝난 순간 바깥이 취소돼도 오류를 회수하도록 처음부터 걸어 두지 않는다"
+tests = ["tests/app/test_diag_database_read.py"]
+expect = "red"
+expect_output = ["Task exception was never retrieved"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_database_read.py"
+old = '''    task.add_done_callback(discard_outcome)
+    try:'''
+new = '''    try:'''
+
+[[mutation]]
+name = "엔진을 처음 읽을 때가 아니라 어댑터를 만들 때 만든다"
+tests = ["tests/test_diag_create_command.py", "tests/adapters/test_diag_database_read_connections.py"]
+expect = "red"
+expect_output = ["접속 문자열은 postgresql:// 로 시작해야 한다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/schema_revision.py"
+old = '''        self._engine: AsyncEngine | None = None'''
+new = '''        self._engine: AsyncEngine | None = engine_factory()'''

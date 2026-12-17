@@ -2,6 +2,7 @@
 // 시험이 필요한 칸만 덮는다.
 
 import type { Source, SyncRecord } from "../api/sources";
+import { aGroupId } from "./ids";
 
 const T0 = new Date(2026, 10, 26, 17, 36, 0);
 
@@ -42,6 +43,7 @@ export function aSource(overrides: Partial<Source> = {}): Source {
     kind: "pull",
     connector: "server_path",
     config: { folder: "manuals" },
+    group_id: aGroupId("engineering"),
     group: "engineering",
     schedule: "0 2 * * *",
     next_run_at: at(11, 27, 2, 0),
@@ -63,6 +65,7 @@ export function aPushSource(name: string, documents = 8): Source {
     kind: "push",
     connector: null,
     config: null,
+    group_id: null,
     group: null,
     schedule: null,
     next_run_at: null,

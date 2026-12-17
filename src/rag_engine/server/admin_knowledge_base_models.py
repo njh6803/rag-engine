@@ -1,6 +1,8 @@
 """지식베이스 관리 API의 응답 모델(명세 "관리 API"). 경로의 `v1`이 버전이다(원칙 VII).
 
-칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 시각은 UTC `Z`로 낸다(ADR 0015).
+칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 다만 정식 릴리스에 아직 실리지
+않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 `v1` 그대로 지우거나 뜻을 바꾼다
+(원칙 VII, ADR 0031). 시각은 UTC `Z`로 낸다(ADR 0015).
 """
 
 from uuid import UUID
@@ -98,8 +100,12 @@ class BuildProgressResponse(BaseModel):
 class KnowledgeBaseResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    id: UUID = Field(
+        description="지식베이스의 UUID. 지식베이스를 가리키는 모든 요청이 이 값을 쓴다"
+    )
     name: str
     description: str
+    is_default: bool = Field(description="기본 지식베이스인지. 지식베이스를 적지 않은 호출이 쓴다")
     document_count: int = Field(description="그룹 집합에 드는 그룹의, 지워지지 않은 문서 수")
     chunk_count: int = Field(description="현재 색인 판에 든 조각의 수. 현재 판이 없으면 0")
     current_index_version: IndexVersionResponse | None = Field(
@@ -119,8 +125,10 @@ class KnowledgeBaseResponse(BaseModel):
     @staticmethod
     def of(report: KnowledgeBaseReport) -> "KnowledgeBaseResponse":
         return KnowledgeBaseResponse(
+            id=report.knowledge_base.id,
             name=report.knowledge_base.name,
             description=report.knowledge_base.description,
+            is_default=report.knowledge_base.is_default,
             document_count=report.document_count,
             chunk_count=report.chunk_count,
             current_index_version=None

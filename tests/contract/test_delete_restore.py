@@ -44,7 +44,8 @@ async def _found(
     """지식베이스를 주지 않으면 기본 지식베이스에서 찾는다."""
     if knowledge_base is None:
         return output(await round_trip.search(query)).results
-    return output(await round_trip.search(query, knowledge_base=knowledge_base)).results
+    base_id = str(round_trip.knowledge_base_id(knowledge_base))
+    return output(await round_trip.search(query, knowledge_base=base_id)).results
 
 
 async def _keys(
@@ -157,7 +158,9 @@ async def test_다른_그룹으로_복구하면_새_그룹의_지식베이스에
     await round_trip.work()
     await round_trip.delete("규정.docx")
 
-    restored = await round_trip.ingest_bytes(data, fields={"group": "팀B"})
+    restored = await round_trip.ingest_bytes(
+        data, fields={"group": str(round_trip.group_id("팀B"))}
+    )
 
     body = restored.json()
     assert (body["action"], body["document_id"]) == ("restored", first.json()["document_id"])
@@ -177,10 +180,12 @@ async def test_갱신한_내용이_색인되기_전에_지웠다_같은_내용�
     await round_trip.ingest(*휴가)
     await round_trip.work()
     new_data = docx_bytes(*출장)
-    await round_trip.ingest_bytes(new_data, fields={"group": "팀B"})
+    await round_trip.ingest_bytes(new_data, fields={"group": str(round_trip.group_id("팀B"))})
     await round_trip.delete("규정.docx")
 
-    restored = await round_trip.ingest_bytes(new_data, fields={"group": "팀B"})
+    restored = await round_trip.ingest_bytes(
+        new_data, fields={"group": str(round_trip.group_id("팀B"))}
+    )
 
     assert restored.json()["action"] == "restored" and restored.json()["job_id"] is not None
     for knowledge_base in ("default", "b"):

@@ -130,7 +130,7 @@ class Pipeline:
         data: bytes,
         key: str = "규정.docx",
         *,
-        group: str | None = None,
+        group: UUID | None = None,
         updated_at: datetime | None = None,
     ) -> IngestResult:
         return await ingest_document(

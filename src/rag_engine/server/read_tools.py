@@ -5,7 +5,6 @@
 """
 
 from typing import Annotated, Final
-from uuid import UUID
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
@@ -16,16 +15,17 @@ from rag_engine.app.read_documents import (
     get_document,
     list_knowledge_bases,
 )
-from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.ports import UnitOfWork
 from rag_engine.server.auth import authenticated_token
 from rag_engine.server.tool_models import (
     FORMAT_VERSION,
+    ChunkCountItem,
     DocumentOutput,
+    GroupSummary,
     KnowledgeBasesOutput,
     KnowledgeBaseSummary,
 )
-from rag_engine.server.tool_support import METADATA, request_scope, run_guarded
+from rag_engine.server.tool_support import METADATA, parse_uuid, request_scope, run_guarded
 
 GET_DOCUMENT: Final = "get_document"
 LIST_KNOWLEDGE_BASES: Final = "list_knowledge_bases"
@@ -42,12 +42,20 @@ def _document_output(view: DocumentView) -> CallToolResult:
         source=view.source,
         key=document.key,
         title=document.title,
+        group_id=view.group_id,
         group=view.group,
         mime=document.mime,
         size_bytes=document.size_bytes,
         updated_at=document.updated_at,
         metadata=METADATA.validate_python(document.metadata),
-        chunk_counts=view.chunk_counts,
+        chunk_counts=[
+            ChunkCountItem(
+                knowledge_base_id=count.knowledge_base_id,
+                knowledge_base=count.knowledge_base,
+                chunk_count=count.chunk_count,
+            )
+            for count in view.chunk_counts
+        ],
         text_length=view.text_length,
         text=view.text,
         next_offset=view.next_offset,
@@ -60,10 +68,15 @@ def _knowledge_bases_output(views: list[KnowledgeBaseView]) -> CallToolResult:
         format_version=FORMAT_VERSION,
         knowledge_bases=[
             KnowledgeBaseSummary(
+                id=view.knowledge_base.id,
                 name=view.knowledge_base.name,
                 description=view.knowledge_base.description,
                 document_count=view.document_count,
                 is_default=view.knowledge_base.is_default,
+                groups=[
+                    GroupSummary(id=group.id, name=group.name, description=group.description)
+                    for group in view.groups
+                ],
             )
             for view in views
         ],
@@ -77,22 +90,15 @@ def _result(text: str, structured: dict[str, object]) -> CallToolResult:
     )
 
 
-def _document_id(value: str) -> UUID:
-    """문서 식별자를 읽는다. 읽을 수 없으면 `invalid_argument`이고 오류에 입력 값을 싣지 않는다."""
-    try:
-        return UUID(value)
-    except ValueError:
-        raise RequestError(ErrorCode.INVALID_ARGUMENT, "document_id가 UUID 형식이 아니다") from None
-
-
 def register_read_tools(mcp: MCPServer, unit_of_work: UnitOfWork, *, max_text_chars: int) -> None:
     @mcp.tool(
         name=GET_DOCUMENT,
         description=(
-            "문서 하나의 정보를 낸다. 원천, 키, 제목, 그룹, 형식, 갱신일, 메타데이터, 토큰이 닿는"
-            " 지식베이스마다의 조각 수와 전문의 길이(text_length)가 든다. include_text를 참으로"
-            " 주면 전문의 offset부터 max_chars 안의 창(text)과 다음 창의 offset(next_offset)도"
-            " 싣는다. next_offset이 null이 아니면 그 값을 offset으로 넘겨 이어서 읽는다."
+            "문서 하나의 정보를 낸다. 원천, 키, 제목, 그룹(UUID와 이름), 형식, 갱신일, 메타데이터,"
+            " 토큰이 닿는 지식베이스마다의 조각 수와 전문의 길이(text_length)가 든다."
+            " include_text를 참으로 주면 전문의 offset부터 max_chars 안의 창(text)과"
+            " 다음 창의 offset(next_offset)도 싣는다."
+            " next_offset이 null이 아니면 그 값을 offset으로 넘겨 이어서 읽는다."
             f" max_chars는 1부터 {max_text_chars}까지이고 주지 않으면 {max_text_chars}다."
             " offset은 0 이상이고 전문의 길이를 넘으면 오류다."
         ),
@@ -111,7 +117,7 @@ def register_read_tools(mcp: MCPServer, unit_of_work: UnitOfWork, *, max_text_ch
         async def call() -> CallToolResult:
             view = await get_document(
                 unit_of_work,
-                _document_id(document_id),
+                parse_uuid(document_id, "document_id"),
                 allowed_knowledge_base_ids=authenticated_token(scope).knowledge_base_ids,
                 include_text=include_text,
                 offset=offset,
@@ -126,7 +132,9 @@ def register_read_tools(mcp: MCPServer, unit_of_work: UnitOfWork, *, max_text_ch
         name=LIST_KNOWLEDGE_BASES,
         description=(
             "토큰이 닿는 지식베이스의 목록을 낸다. "
-            "이름, 설명, 문서 수와 기본 지식베이스인지가 든다."
+            "UUID, 이름, 설명, 문서 수, 기본 지식베이스인지와 그 지식베이스에 든 그룹"
+            "(UUID, 이름, 설명)이 든다. search의 knowledge_base와 filter.groups에 적을"
+            " UUID는 여기서 얻는다."
         ),
         annotations=_READ_ONLY,
     )

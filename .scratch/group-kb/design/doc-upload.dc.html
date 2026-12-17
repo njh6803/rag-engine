@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>파일 올리기 창: 그룹 고르기</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="doc-list" hint-size="100%,600px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--spacing-4);">
+<div role="dialog" aria-modal="true" aria-labelledby="up-title" class="shadow-float flex flex-col gap-4" style="box-sizing: border-box; width: 100%; max-width: 480px; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex items-center justify-between gap-2"><h2 id="up-title" class="text-body font-semibold" style="margin: 0;">파일 올리기</h2><x-import component-from-global-scope="AgentOsUi.IconButton" icon="x" label="닫기" size="s"></x-import></div>
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">그룹</span><select value="{{ group }}" onChange="{{ pickGroup }}" aria-describedby="up-group-warn up-group-help" class="text-body" style="width: 100%; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option value="전사 공통">전사 공통 (기본)</option><option>인사 규정</option><option>법무</option><option>영업 자료</option><option>설계 문서</option><option>신규 사업</option><option>2027 기획</option></select></label>
+<sc-if value="{{ noKb }}" hint-placeholder-val="{{ true }}">
+<p id="up-group-warn" class="flex items-start gap-2 text-small" style="margin: 0;"><span style="display: inline-flex; color: var(--warning); padding-top: 1px; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="14" label="경고"></x-import></span><span>{{ warnText }}</span></p>
+</sc-if>
+<p id="up-group-help" class="text-small text-text-muted" style="margin: 0;">올린 문서가 들어갈 그룹입니다. 이 그룹이 든 지식베이스에서 검색됩니다.</p>
+</div>
+<div class="flex flex-col items-center gap-3 text-center" style="padding: var(--spacing-8) var(--spacing-4); border: 1px dashed var(--border-control); border-radius: var(--radius-m); background: var(--bg);">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--text-muted);"><path vector-effect="non-scaling-stroke" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline vector-effect="non-scaling-stroke" points="17 8 12 3 7 8"></polyline><line vector-effect="non-scaling-stroke" x1="12" x2="12" y1="3" y2="15"></line></svg>
+<span class="text-body">파일을 여기에 끌어 놓으세요</span>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">파일 고르기</x-import>
+</div>
+<p class="text-small text-text-muted" style="margin: 0;">PDF, DOCX, HWPX 파일을 하나에 100MB까지 받습니다. 올린 문서는 원천 <span class="font-mono text-mono">upload</span>에 들어갑니다.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const group = (this.state && this.state.group) || '신규 사업';
+    const noKbGroups = ['신규 사업', '2027 기획'];
+    return {
+      group,
+      pickGroup: (e) => this.setState({ group: e.target.value }),
+      noKb: noKbGroups.indexOf(group) !== -1,
+      warnText: group + ' 그룹은 어느 지식베이스에도 들어 있지 않아 올린 문서가 검색되지 않습니다.'
+    };
+  }
+}
+</script>
+</body>
+</html>

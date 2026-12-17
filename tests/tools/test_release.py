@@ -36,7 +36,8 @@ from tools.run_hooks import REPO_LOCATION_VARS
 _GIT_TIMEOUT = 120
 DIGEST_A = "sha256:" + "a" * 64
 DIGEST_B = "sha256:" + "b" * 64
-# `rag-engine --version` 의 둘째 줄부터와 같은 꼴이다(`src/rag_engine/main.py` 의 `version_lines`).
+# `rag-engine --version` 의 둘째 줄부터와 같은 꼴이다(`src/rag_engine/server/release_info.py` 의
+# `version_lines`).
 CONTRACT = (
     "검색 도구의 형식 1.1.0\n"
     "수집 API와 관리 API의 경로 v1\n"

@@ -9,13 +9,13 @@
 import { Alert, Button, TextField } from "@rag-engine/ui";
 import { useId, useState } from "react";
 import { describeFailure, type RequestFailure } from "../../api/failure";
-import type { IssuedToken, TokenRole } from "../../api/tokens";
+import type { IssuedToken, KnowledgeBaseOption, TokenRole } from "../../api/tokens";
 import { fullTime } from "../../format/time";
 import type { TokenIssues } from "../../format/tokenIssues";
 import { scopeText } from "../../format/tokens";
 import { Dialog } from "../molecules/Dialog";
 import { FailureAlert } from "../molecules/FailureAlert";
-import { SelectField } from "../molecules/SelectField";
+import { MultiSelectField } from "../molecules/MultiSelectField";
 
 function Mono({ children }: { readonly children: string }) {
   return <span className="font-mono text-mono">{children}</span>;
@@ -38,11 +38,11 @@ function DialogFailure({
   return <FailureAlert title={title} message={chosen ?? message} requestId={requestId} />;
 }
 
-/** 발급 양식의 값. 지식베이스가 빈 글자이면 전부다. */
+/** 발급 양식의 값. 지식베이스는 고른 것의 UUID 들이고, 비면 전부다. */
 export interface IssueValue {
   readonly name: string;
   readonly role: TokenRole;
-  readonly knowledgeBase: string;
+  readonly knowledgeBases: readonly string[];
   /** 만료 시각 칸에 적은 글. 비면 만료가 없다. */
   readonly expiryText: string;
 }
@@ -95,27 +95,28 @@ function RolePicker({ value, disabled, onChange }: RolePickerProps) {
 }
 
 /**
- * 지식베이스 칸의 도움말. 이름을 아직 읽지 못했으면(읽는 중이거나 읽기가 실패했다) 고를 수 있는 것이 "전부"뿐이라, 지금 발급하면
- * 의도보다 넓은 토큰이 나올 수 있다고 알린다(원칙 V).
+ * 지식베이스 칸의 도움말. 목록을 아직 읽지 못했으면(읽는 중이거나 읽기가 실패했다) 고를 수 있는 것이 "전부"뿐이라, 지금 발급하면
+ * 의도보다 넓은 토큰이 나올 수 있다고 알린다(원칙 V). 고르지 않으면 전부이고 나중에 생성한 지식베이스도 든다는 것은 그려 둔
+ * 보드(tok-issue)의 말이다.
  */
-function scopeHelp(isAdmin: boolean, knowledgeBases: readonly string[] | null): string {
+function scopeHelp(
+  isAdmin: boolean,
+  knowledgeBases: readonly KnowledgeBaseOption[] | null,
+): string {
   if (isAdmin) {
     return "admin 토큰은 지식베이스를 가리지 않습니다.";
   }
   if (knowledgeBases === null) {
     return "지식베이스 목록을 읽는 중이거나 읽지 못했습니다. 그동안 발급하면 모든 지식베이스를 검색하는 토큰이 됩니다.";
   }
-  if (knowledgeBases.length === 0) {
-    return "reader가 검색할 지식베이스입니다.";
-  }
-  return `reader가 검색할 지식베이스입니다. 지금은 ${knowledgeBases.join(", ")}입니다.`;
+  return "reader가 검색할 지식베이스입니다. 고르지 않으면 모든 지식베이스를 검색하며, 나중에 생성한 지식베이스도 포함됩니다.";
 }
 
 interface IssueTokenDialogProps {
   readonly value: IssueValue;
   readonly onChange: (value: IssueValue) => void;
-  /** 읽은 지식베이스 이름들. 아직 읽지 못했으면 null 이다. */
-  readonly knowledgeBases: readonly string[] | null;
+  /** 읽은 지식베이스. 이름으로 보이고 UUID 를 돌려준다. 아직 읽지 못했으면 null 이다. */
+  readonly knowledgeBases: readonly KnowledgeBaseOption[] | null;
   readonly issues: TokenIssues;
   readonly pending: boolean;
   /** 칸을 가리지 못한 실패. 창 위쪽의 알림으로 보인다. */
@@ -138,7 +139,7 @@ export function IssueTokenDialog({
   const set = (changes: Partial<IssueValue>): void => {
     onChange({ ...value, ...changes });
   };
-  const names = knowledgeBases ?? [];
+  const options = knowledgeBases ?? [];
   const isAdmin = value.role === "admin";
   const help = scopeHelp(isAdmin, knowledgeBases);
   return (
@@ -185,18 +186,16 @@ export function IssueTokenDialog({
             set({ role });
           }}
         />
-        <SelectField
+        <MultiSelectField
           label="지식베이스"
-          value={isAdmin ? "" : value.knowledgeBase}
-          options={[
-            { value: "", label: "전부" },
-            ...names.map((name) => ({ value: name, label: name })),
-          ]}
+          noun="지식베이스"
+          options={options}
+          value={isAdmin ? [] : value.knowledgeBases}
           disabled={pending || isAdmin}
           help={help}
           error={issues.knowledgeBases ?? null}
-          onChange={(knowledgeBase) => {
-            set({ knowledgeBase });
+          onChange={(chosen) => {
+            set({ knowledgeBases: chosen });
           }}
         />
         <TextField

@@ -1,6 +1,6 @@
 # crlf-found-only-by-full-pytest: 작업 사본의 CRLF 줄 끝이 59분짜리 전체 pytest의 끝에서야 보였고, 같은 검사를 손으로 치면 몇 초에 끝난다
 
-**상태:** 열림
+**상태:** 닫힘 (`.scratch/harness/issues/crlf-hook-bash-script-edits.md`, 2026-12-11, 계기 훅으로 갔다: `tools/hook_line_separators.py`가 Write·Edit 뒤에 쓴 파일의 CRLF를 알리고, Bash·PowerShell 뒤에는 `git status`가 낸 바뀐 파일에서 CRLF 텍스트 파일을 세션·에이전트마다 한 번만 알린다(`.claude/settings.json`의 `Bash|PowerShell` 묶음). 안 닿은 자리: pre-commit에서 `check-line-separators`를 앞으로 옮기는 것은 앞 훅이 실패해도 나머지를 도는 pre-commit이라 기다리는 시간을 줄이지 못해 하지 않았고, `run_checks`의 `CHECKS`에 넣는 것은 백그라운드로 돌리면 끝나야 읽어 이 사건을 줄이지 못해 하지 않았다. `git status`가 LF에서 CRLF로만 바뀐 파일과 커밋된 뒤 깨끗한 파일을 어떻게 내는지는 git 버전에 기대 시험으로 고정하지 못했고 git 2.32.0(Windows)에서 손으로 봤다)
 **어디로:** `tools/hook_line_separators.py`(Write·Edit 뒤의 계기 훅이 그 파일의 CRLF를 알린다. 닫힌 `crlf-from-script-edits`의 "안 닿은 자리"가 편집 도구에서 같은 사건이 나면 훅 후보로 올리라고 적은 자리다). 훅이 막지 않고 알리기만 하는 계기 훅이라 `.claude/rules/tools.md`의 계기 훅·막는 훅 가름을 따른다
 **승인:** 자체 승인 2026-12-09, `crlf-from-script-edits`의 12회차(더하는 것이라 다섯 번째에 반영한다. 이미 그 항목이 11회차이므로 chore 배치 조건이다), 일지 2026-12-09-0655-backup-upgrade-06-backup-create-command.md, 2026-12-09-1656-backup-upgrade-10-backup-schedule-api.md(13회차), 2026-12-09-1758-backup-upgrade-15-upgrade-test-and-rc3-sample.md(14회차: 스크래치 파이썬이 `write_text`로 쓴 견본 질의 파일 `queries.json`이 열 줄 CRLF였고 `git add`의 `CRLF will be replaced by LF` 경고로 알았다. 커밋 전에 LF로 바꿔 다시 스테이징했고 전체 pytest까지 가지 않았다. 13회차와 같은 스크립트 갈래다), 2026-12-09-1706-backup-upgrade-09-backup-now-and-worker-backups.md(15회차, 2026-12-09: 시험 파일을 파이썬 `write_text`로 고쳤더니 윈도에서 CRLF가 되어 커밋 전에 LF로 되돌렸다. 편집 도구가 아니라 스크립트가 원인이다), ADR 불필요
 

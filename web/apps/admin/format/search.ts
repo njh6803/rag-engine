@@ -5,9 +5,16 @@
 import type { RequestFailure } from "../api/failure";
 import type { SearchBody } from "../api/search";
 
-/** 입력 칸의 글. 모두 사람이 적은 그대로다. */
+/** 고르기 칸의 지식베이스 하나. 사람에게는 이름이 보이고 서버에는 UUID 가 간다. */
+export interface KnowledgeBaseChoice {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** 입력 칸의 글. 모두 사람이 적은 그대로다. 단 `knowledgeBase` 는 이름이 아니라 고른 지식베이스의 UUID 다. */
 export interface SearchDraft {
   readonly query: string;
+  /** 고른 지식베이스의 UUID. 비어 있으면 아직 고르지 않은 것이다. */
   readonly knowledgeBase: string;
   /** 비우면 서버의 기본값이다. */
   readonly topK: string;

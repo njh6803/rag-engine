@@ -5,6 +5,8 @@
 서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만들며
 `rag-engine backup restore` 가 백업 파일로 데이터베이스와 원본 문서를 되돌리고
 `rag-engine backup list` 가 백업 폴더의 백업을 찍고 `rag-engine backup delete` 가 백업 하나를
+지우며 `rag-engine diag create` 가 서버 기계에서 설치를 점검해 진단 묶음 하나를 만들고
+`rag-engine diag list` 가 묶음 폴더의 진단 묶음을 찍고 `rag-engine diag delete` 가 진단 묶음 하나를
 지운다."""
 
 import argparse
@@ -16,6 +18,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TextIO
+from uuid import UUID
 
 import uvicorn
 from sqlalchemy.exc import SQLAlchemyError
@@ -28,7 +31,8 @@ from rag_engine.adapters.backup_manage_command import (
     list_backups_command,
     refuse_bad_name,
 )
-from rag_engine.adapters.index_elements import SCHEMA_VERSION
+from rag_engine.adapters.diag_create_command import create_diag_command, interrupted
+from rag_engine.adapters.diag_manage_command import delete_diag_command, list_diag_command
 from rag_engine.adapters.ingest_command import ingest_path
 from rag_engine.adapters.postgres.bootstrap import (
     OperatorSchemaNotReady,
@@ -41,7 +45,6 @@ from rag_engine.adapters.postgres.bootstrap import (
     set_system_admin_account,
 )
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
-from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.restore_command import restore_backup_command
 from rag_engine.adapters.settings import Settings, load_settings
 from rag_engine.app.signing_key import SIGNING_KEY_MISSING_MESSAGE
@@ -50,8 +53,7 @@ from rag_engine.app.system_admin import (
     SystemAdminConflictReason,
     SystemAdminOutcome,
 )
-from rag_engine.domain.connectors import CONNECTOR_INTERFACE_VERSION
-from rag_engine.domain.entities import ReindexReason
+from rag_engine.domain.entities import ReindexReason, reindex_reasons_text
 from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.operators import (
     PASSWORD_MAX_LENGTH,
@@ -62,12 +64,19 @@ from rag_engine.domain.operators import (
     PasswordRuleViolation,
     validate_account_name,
 )
-from rag_engine.domain.parsing import PARSER_INTERFACE_VERSION
 from rag_engine.server import create_app
-from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.tool_models import FORMAT_VERSION
+from rag_engine.server.release_info import read_release_info, version_lines
 from rag_engine.worker.assembly import run_worker
 from rag_engine.worker.signals import stop_on_signals
+
+
+def _uuid(text: str) -> UUID:
+    """`--group`은 그룹의 UUID만 받는다. 이름을 적으면 조용히 다른 그룹에 넣지 않고 인자 오류로
+    끝난다. 오류 글에 입력 값을 싣지 않는다."""
+    try:
+        return UUID(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("UUID 모양으로 적는다(이름은 받지 않는다)") from None
 
 
 def _seconds(text: str) -> float:
@@ -81,25 +90,11 @@ def _seconds(text: str) -> float:
     return seconds
 
 
-def version_lines() -> list[str]:
-    """`--version`이 찍는 줄. 첫 줄이 릴리스 번호이고, 이어서 지금 버전이 붙은 계약마다
-    `<계약의 이름> <버전>`을 한 줄씩 싣는다. 버전의 값은 그 계약을 정한 코드의 값을 읽는다. 릴리스
-    노트의 "계약 버전" 절이 둘째 줄부터를 그대로 옮기므로 사람이 읽는 글로 쓴다. 원칙 VII이 드는
-    계약에 버전이 더 붙으면 줄을 더한다."""
-    return [
-        f"rag-engine {release_number()}",
-        f"검색 도구의 형식 {FORMAT_VERSION}",
-        f"수집 API와 관리 API의 경로 {API_VERSION}",
-        f"파서 인터페이스 {PARSER_INTERFACE_VERSION}",
-        f"커넥터 인터페이스 {CONNECTOR_INTERFACE_VERSION}",
-        f"색인 형식의 스키마 {SCHEMA_VERSION}",
-    ]
-
-
 class _VersionAction(argparse.Action):
     """`--version`은 필수 설정을 읽지 않고 번호와 계약 버전을 찍은 뒤 종료 코드 0으로 끝난다. 하위
     명령이 없어도 되고, 다른 명령은 모두 필수 설정을 검증하지만 이 옵션은 데이터베이스 주소 같은
-    설정이 없는 이미지에서도 돌아야 한다(릴리스 워크플로가 이미지에서 번호를 읽는다)."""
+    설정이 없는 이미지에서도 돌아야 한다(릴리스 워크플로가 이미지에서 번호를 읽는다). 줄을 짓는 일은
+    서버 층의 `version_lines`가 하고, 릴리스 정보의 관리 API가 같은 값을 쓴다."""
 
     def __init__(self, option_strings: Sequence[str], dest: str, help: str | None = None) -> None:
         super().__init__(option_strings, dest, nargs=0, default=argparse.SUPPRESS, help=help)
@@ -111,7 +106,7 @@ class _VersionAction(argparse.Action):
         values: str | Sequence[object] | None,
         option_string: str | None = None,
     ) -> None:
-        print("\n".join(version_lines()))
+        print("\n".join(version_lines(read_release_info())))
         parser.exit()
 
 
@@ -136,7 +131,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     commands.add_parser("rotate-signing-key", help="로그인 증표의 서명 키를 새로 바꾼다")
     ingest = commands.add_parser("ingest", help="파일이나 폴더를 서버 없이 수집한다")
     ingest.add_argument("path", type=Path, help="수집할 파일이나 폴더")
-    ingest.add_argument("--group", default=None, help="문서를 넣을 접근 그룹의 이름")
+    ingest.add_argument(
+        "--group",
+        type=_uuid,
+        default=None,
+        help="문서를 넣을 그룹의 UUID. 적지 않으면 기본 그룹이다",
+    )
     ingest.add_argument("--wait", action="store_true", help="색인이 끝날 때까지 기다린다")
     ingest.add_argument(
         "--timeout",
@@ -168,7 +168,29 @@ def main(argv: Sequence[str] | None = None) -> None:
         "delete", help="다 된 백업이나 실패 기록을 이름으로 지운다(만드는 중인 백업은 거절한다)"
     )
     backup_delete.add_argument("name", help="`backup list`가 찍은 백업의 이름")
+    diag = commands.add_parser("diag", help="진단 묶음을 다룬다")
+    diag_commands = diag.add_subparsers(dest="diag_command", required=True)
+    diag_commands.add_parser(
+        "create",
+        help="서버 기계에서 설치를 점검해 진단 묶음 하나를 만들고 그 이름을 한 줄 찍는다",
+    )
+    diag_commands.add_parser(
+        "list", help="묶음 볼륨의 진단 묶음을 최근 것부터 줄마다 이름과 바이트 수로 찍는다"
+    )
+    diag_delete = diag_commands.add_parser("delete", help="진단 묶음 하나를 이름으로 지운다")
+    diag_delete.add_argument("name", help="`diag list`가 찍은 진단 묶음의 이름")
     args = parser.parse_args(argv)
+    if args.command == "diag":
+        if args.diag_command == "delete":
+            diag_name: str = args.name
+            _exit_unless_ok(
+                _with_settings(lambda settings: delete_diag_command(settings, diag_name))
+            )
+        elif args.diag_command == "create":
+            _exit_unless_ok(_diag_create())
+        else:
+            _exit_unless_ok(_with_settings(list_diag_command))
+        return
     if args.command == "backup":
         if args.backup_command == "list":
             _exit_unless_ok(_backup_list())
@@ -184,7 +206,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if args.command == "ingest":
         path: Path = args.path
-        group: str | None = args.group
+        group: UUID | None = args.group
         wait: bool = args.wait
         timeout: float = args.timeout
         _exit_unless_ok(_ingest(path, group, timeout if wait else None))
@@ -291,6 +313,21 @@ def _backup_create() -> int:
     return _with_settings(run)
 
 
+def _diag_create() -> int:
+    def run(settings: Settings) -> int:
+        # 줄을 짓는 일은 서버 층의 몫이라 입구가 넘긴다(`adapters`는 `server`를 import하지 못한다).
+        # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
+        # (ADR 0011). Ctrl+C는 `asyncio.Runner`가 만들던 일을 취소하고 `KeyboardInterrupt`로 올린다.
+        try:
+            return run_in_selector_loop(
+                create_diag_command(settings, version_lines(read_release_info()))
+            )
+        except KeyboardInterrupt:
+            return interrupted()
+
+    return _with_settings(run)
+
+
 def _backup_restore(name: str, *, assume_yes: bool) -> int:
     def run(settings: Settings) -> int:
         # 폴더가 없거나 쓸 수 없으면 데이터베이스에 손대기 전에 까닭부터 알린다(`backup create`와
@@ -330,7 +367,7 @@ def reindex_notice_line(name: str, reasons: Sequence[ReindexReason]) -> str:
     필요하면 운영자가 어디서 누르는지를 알린다(명세 "업그레이드와 재색인 알림")."""
     if not reasons:
         return f"색인을 그대로 씁니다: {name}"
-    codes = ", ".join(reasons)
+    codes = reindex_reasons_text(reasons)
     return f"재색인 필요: {name} ({codes}). 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요."
 
 
@@ -344,7 +381,7 @@ def _migrate() -> int:
     return _with_settings(run)
 
 
-def _ingest(path: Path, group: str | None, wait_timeout_seconds: float | None) -> int:
+def _ingest(path: Path, group: UUID | None, wait_timeout_seconds: float | None) -> int:
     def run(settings: Settings) -> int:
         return ingest_path(settings, path, group=group, wait_timeout_seconds=wait_timeout_seconds)
 
