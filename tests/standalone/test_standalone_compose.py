@@ -2041,14 +2041,16 @@ def second(stack: Stack) -> Iterator[Stack]:
         try:
             second_compose(built, "down", "-v", "--remove-orphans", timeout=UP_TIMEOUT)
         finally:
-            leftovers = run(
-                ["docker", "volume", "ls", "-q", "--filter", f"name={project}_"], check=False
-            ).stdout.split()
-            if leftovers:
-                run(["docker", "volume", "rm", "-f", *leftovers], check=False)
-            # 둘째 설치가 443을 쥐고 남아 주 프록시가 못 뜨면 조용히 꺼진 채 두지 않고 실패로
-            # 드러낸다.
-            compose(stack, "start", "proxy")
+            try:
+                leftovers = run(
+                    ["docker", "volume", "ls", "-q", "--filter", f"name={project}_"], check=False
+                ).stdout.split()
+                if leftovers:
+                    run(["docker", "volume", "rm", "-f", *leftovers], check=False)
+            finally:
+                # 둘째 설치가 443을 쥐고 남아 주 프록시가 못 뜨면 조용히 꺼진 채 두지 않고 실패로
+                # 드러낸다.
+                compose(stack, "start", "proxy")
 
 
 def second_up(second: Stack) -> None:
