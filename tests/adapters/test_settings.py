@@ -274,19 +274,19 @@ def test_기본_지식베이스의_최소_점수는_리랭커가_있으면_실�
     assert (given, empty) == (0.3, None)
 
 
-def test_리랭커가_없는데_최소_점수가_있으면_값이_아니라_변수_이름만_싣고_거부한다(
+def test_리랭커가_없는데_최소_점수가_있어도_설정을_읽는_자리는_거부하지_않는다(
     required_environment: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # 이 짝의 거부는 기본 지식베이스를 처음 만들 때만 한다. 그 뒤에는 설정의 최소 점수 값이 쓰이지
+    # 않으므로 리랭커를 뺀 운영자가 쓰이지도 않는 값 때문에 서버가 뜨지 않으면 안 된다(그 거부는
+    # `tests/test_migrate_command.py`가 본다).
     monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", "http://emb:80")
     monkeypatch.setenv("RAG_DEFAULT_RERANKER_URL", "")
     monkeypatch.setenv("RAG_DEFAULT_MIN_SCORE", "0.37")
 
-    with pytest.raises(ConfigurationError) as caught:
-        Settings(_env_file=None).default_knowledge_base()
+    default = Settings(_env_file=None).default_knowledge_base()
 
-    assert "RAG_DEFAULT_MIN_SCORE" in str(caught.value)
-    assert "RAG_DEFAULT_RERANKER_URL" in str(caught.value)
-    assert "0.37" not in str(caught.value)
+    assert (default.reranker_url, default.min_score) == (None, 0.37)
 
 
 @pytest.mark.parametrize("value", ["-0.01", "1.01", "nan", "inf", "-inf", "abc"])

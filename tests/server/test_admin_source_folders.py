@@ -310,7 +310,8 @@ def test_그룹_목록은_기본_그룹을_UUID와_함께_이름순으로_낸다
     body = response.json()
     assert set(body) == {"groups"}
     assert [(group["name"], set(group)) for group in body["groups"]] == [
-        ("default", {"id", "name", "description"})
+        ("default", {"id", "name", "description", "is_default"})
     ]
     assert str(UUID(body["groups"][0]["id"])) == body["groups"][0]["id"]
     assert body["groups"][0]["id"] == default_group_id(server)
+    assert body["groups"][0]["is_default"] is True

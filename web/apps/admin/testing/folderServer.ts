@@ -46,9 +46,17 @@ export function failFolders(): void {
   );
 }
 
-/** 그룹 목록. UUID 는 이름에서 정한다(`aGroupId`). */
-export function serveGroups(names: readonly string[]): void {
-  const groups: Group[] = names.map((name) => ({ id: aGroupId(name), name, description: "" }));
+/** 그룹 목록. UUID 는 이름에서 정한다(`aGroupId`). 기본 그룹은 `defaultName` 이고 적지 않으면 첫 이름이다. */
+export function serveGroups(
+  names: readonly string[],
+  defaultName: string | undefined = names[0],
+): void {
+  const groups: Group[] = names.map((name) => ({
+    id: aGroupId(name),
+    name,
+    description: "",
+    is_default: name === defaultName,
+  }));
   network.use(http.get(api("/admin/groups"), () => HttpResponse.json({ groups })));
 }
 

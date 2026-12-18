@@ -195,9 +195,13 @@ class Source:
 
 @dataclass(frozen=True, slots=True)
 class Group:
+    """그룹. `is_default`는 기본 그룹의 표시이고 표시가 선 그룹은 하나뿐이다. 기본 그룹은 이름이
+    아니라 이 표시로 찾는다(ADR 0029)."""
+
     id: UUID
     name: str
     description: str
+    is_default: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,9 +227,12 @@ class KnowledgeBase:
     current_index_version_id: UUID | None
     is_default: bool
     # 검색의 최소 점수 기본값(0 이상 1 이하). 요청 인자가 없을 때 쓰고 `None`이면 거르지 않는다.
-    # 리랭크 점수에 거는 값이라 리랭커가 없는 지식베이스에는 둘 수 없다. 색인 판의 요소가 아니다
-    # (ADR 0017).
+    # 리랭크 점수에 거는 값이라 리랭커가 없는 지식베이스에서는 쓸 수 없고, 값이 남은 채 리랭커가
+    # 빠지면 그 지식베이스의 검색은 `search_unavailable`이다. 색인 판의 요소가 아니다(ADR 0017).
     min_score: float | None
+    # 이 지식베이스가 리랭커를 쓰기로 했는지. 설치에서 리랭커를 뺐다가 다시 넣어도 기억한다. 리랭커
+    # 주소와 모델은 설치가 정하고 이 값이 참일 때만 적힌다(ADR 0029).
+    reranker_enabled: bool
 
 
 @dataclass(frozen=True, slots=True)

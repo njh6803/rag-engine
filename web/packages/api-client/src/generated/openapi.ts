@@ -1881,6 +1881,11 @@ export interface components {
        * @description 그룹의 설명. 적지 않았으면 빈 글자
        */
       description: string;
+      /**
+       * Is Default
+       * @description 기본 그룹인지. 그룹을 적지 않은 수집과 원천 만들기가 이 그룹을 쓴다
+       */
+      is_default: boolean;
     };
     /**
      * IndexStateStatus

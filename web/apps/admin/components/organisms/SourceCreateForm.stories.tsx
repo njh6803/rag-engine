@@ -29,6 +29,7 @@ const GROUPS = ["engineering", "legal", "sales"].map((name) => ({
   id: aGroupId(name),
   name,
   description: "",
+  is_default: name === "engineering",
 }));
 
 function picker(selected: string) {

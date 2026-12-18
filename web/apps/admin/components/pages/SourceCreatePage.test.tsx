@@ -29,9 +29,9 @@ const TREE = {
   manuals: aFolderList("manuals", [aFolder("2026", { path: "manuals/2026" })]),
 };
 
-function open(): void {
+function open(defaultGroup?: string): void {
   signedIn();
-  serveGroups(["engineering", "sales"]);
+  serveGroups(["engineering", "sales"], defaultGroup);
   renderPage(<SourceCreatePage />);
 }
 
@@ -85,6 +85,21 @@ describe("폴더를 골라 만든다", () => {
       { path: "", forSource: null },
       { path: "manuals", forSource: null },
     ]);
+  });
+
+  test("그룹을 고르지 않으면 이름순 첫 그룹이 아니라 기본 그룹을 보내고 칸에도 보인다", async () => {
+    serveFolders(TREE);
+    const calls = serveEdits();
+    open("sales");
+
+    await name("nas-default");
+    await pick("manuals");
+    const select = await screen.findByRole("combobox", { name: "그룹" });
+    expect(select).toHaveProperty("value", aGroupId("sales"));
+    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+
+    await screen.findByRole("button", { name: "만들기" });
+    expect(calls[0]?.body).toMatchObject({ group: aGroupId("sales") });
   });
 
   test("그룹, 일정, 제외 패턴을 고르고 적으면 본문에 그대로 실린다", async () => {

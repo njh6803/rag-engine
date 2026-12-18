@@ -95,9 +95,26 @@ def test_지식베이스의_재색인_까닭이_견본의_기대와_같다(
 ) -> None:
     found = read_reindex_reasons(make_settings(migrated.database_url))
 
-    assert {name: tuple(str(reason) for reason in reasons) for name, reasons in found} == dict(
+    assert {name: tuple(str(reason) for reason in reasons) for name, _, reasons in found} == dict(
         migrated.expectations.reindex_reasons
     )
+
+
+def test_기본_그룹과_기본_지식베이스에_기본_표시가_서고_리랭커_사용은_주소의_유무를_따른다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0008 앞의 판이다. 올라온 뒤에도 이름이 `default`인 둘이 그대로 기본으로
+    # 남고, 리랭커 사용은 견본의 리랭커 주소가 있었는지를 따른다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        groups = connection.execute("SELECT name, is_default FROM groups").fetchall()
+        knowledge_bases = connection.execute(
+            "SELECT name, is_default, reranker_enabled, reranker_endpoint IS NOT NULL"
+            " FROM knowledge_bases"
+        ).fetchall()
+
+    assert [name for name, marked in groups if marked] == ["default"]
+    assert [name for name, marked, _, _ in knowledge_bases if marked] == ["default"]
+    assert all(enabled == has_endpoint for _, _, enabled, has_endpoint in knowledge_bases)
 
 
 async def test_정해_둔_질의에_정해_둔_조각이_차례대로_나온다(migrated: MigratedSample) -> None:

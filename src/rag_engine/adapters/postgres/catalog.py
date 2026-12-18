@@ -29,6 +29,8 @@ from rag_engine.domain.ports import LockMode
 _LIVE_STATUSES: Final = (IndexVersionStatus.CURRENT.value, IndexVersionStatus.BUILDING.value)
 # 폴더를 정하는 요청끼리 차례로 지나게 하는 자문 잠금의 열쇠. 이 저장소가 쓰는 임의의 고정 정수다.
 _SOURCE_FOLDERS_LOCK_KEY: Final = 0x52414701
+# 지식베이스의 설정을 설치의 값으로 맞추는 작업 단위끼리 차례로 지나게 하는 자문 잠금의 열쇠다.
+KNOWLEDGE_BASE_SETTINGS_LOCK_KEY: Final = 0x52414702
 
 
 def _source(row: sa.RowMapping) -> Source:
@@ -67,6 +69,15 @@ def _source_values(source: Source) -> dict[str, object]:
     }
 
 
+def _group(row: sa.RowMapping) -> Group:
+    return Group(
+        id=row["id"],
+        name=row["name"],
+        description=row["description"],
+        is_default=row["is_default"],
+    )
+
+
 def _knowledge_base(row: sa.RowMapping) -> KnowledgeBase:
     return KnowledgeBase(
         id=row["id"],
@@ -85,6 +96,7 @@ def _knowledge_base(row: sa.RowMapping) -> KnowledgeBase:
         current_index_version_id=row["current_index_version_id"],
         is_default=row["is_default"],
         min_score=row["min_score"],
+        reranker_enabled=row["reranker_enabled"],
     )
 
 
@@ -102,6 +114,7 @@ def _knowledge_base_values(knowledge_base: KnowledgeBase) -> dict[str, object]:
         "chunk_overlap_tokens": knowledge_base.chunking.overlap_tokens,
         "is_default": knowledge_base.is_default,
         "min_score": knowledge_base.min_score,
+        "reranker_enabled": knowledge_base.reranker_enabled,
     }
 
 
@@ -284,21 +297,26 @@ class PostgresCatalog:
     async def add_group(self, group: Group) -> None:
         await self._connection.execute(
             insert(tables.groups)
-            .values(id=group.id, name=group.name, description=group.description)
+            .values(
+                id=group.id,
+                name=group.name,
+                description=group.description,
+                is_default=group.is_default,
+            )
             .on_conflict_do_nothing(index_elements=["name"])
         )
 
     async def get_group(self, name: str) -> Group | None:
         return await self._group_where(tables.groups.c.name == name)
 
+    async def get_default_group(self) -> Group | None:
+        return await self._group_where(tables.groups.c.is_default)
+
     async def list_groups(self) -> list[Group]:
         result = await self._connection.execute(
             sa.select(tables.groups).order_by(tables.groups.c.name)
         )
-        return [
-            Group(id=row["id"], name=row["name"], description=row["description"])
-            for row in result.mappings()
-        ]
+        return [_group(row) for row in result.mappings()]
 
     async def get_source_by_id(self, source_id: UUID) -> Source | None:
         result = await self._connection.execute(
@@ -313,9 +331,7 @@ class PostgresCatalog:
     async def _group_where(self, condition: sa.ColumnElement[bool]) -> Group | None:
         result = await self._connection.execute(sa.select(tables.groups).where(condition))
         row = result.mappings().one_or_none()
-        if row is None:
-            return None
-        return Group(id=row["id"], name=row["name"], description=row["description"])
+        return None if row is None else _group(row)
 
     async def add_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
         await self._connection.execute(
@@ -345,6 +361,14 @@ class PostgresCatalog:
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None:
         return await self._knowledge_base_where(tables.knowledge_bases.c.name == name)
 
+    async def get_default_knowledge_base(self) -> KnowledgeBase | None:
+        return await self._knowledge_base_where(tables.knowledge_bases.c.is_default)
+
+    async def lock_knowledge_base_settings(self) -> None:
+        await self._connection.execute(
+            sa.select(sa.func.pg_advisory_xact_lock(KNOWLEDGE_BASE_SETTINGS_LOCK_KEY))
+        )
+
     async def get_knowledge_base_by_id(self, knowledge_base_id: UUID) -> KnowledgeBase | None:
         return await self._knowledge_base_where(tables.knowledge_bases.c.id == knowledge_base_id)
 
@@ -365,10 +389,7 @@ class PostgresCatalog:
             .where(tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id)
             .order_by(tables.groups.c.name)
         )
-        return [
-            Group(id=row["id"], name=row["name"], description=row["description"])
-            for row in result.mappings()
-        ]
+        return [_group(row) for row in result.mappings()]
 
     async def list_knowledge_bases(self) -> list[KnowledgeBase]:
         result = await self._connection.execute(

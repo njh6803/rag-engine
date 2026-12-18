@@ -227,10 +227,18 @@ class GroupResponse(BaseModel):
     )
     name: str = Field(description="그룹 이름")
     description: str = Field(description="그룹의 설명. 적지 않았으면 빈 글자")
+    is_default: bool = Field(
+        description="기본 그룹인지. 그룹을 적지 않은 수집과 원천 만들기가 이 그룹을 쓴다"
+    )
 
     @staticmethod
     def of(group: Group) -> "GroupResponse":
-        return GroupResponse(id=group.id, name=group.name, description=group.description)
+        return GroupResponse(
+            id=group.id,
+            name=group.name,
+            description=group.description,
+            is_default=group.is_default,
+        )
 
 
 class GroupListResponse(BaseModel):

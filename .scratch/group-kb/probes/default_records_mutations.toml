@@ -1,0 +1,104 @@
+# 티켓 03(기본 표시와 준비 명령)이 더한 준비 명령 시험의 변이. 시험을 구현과 함께 써서 먼저 빨강을 보지 못했으므로
+# 변이마다 빨강을 따로 본다. 표지는 pytest가 단언이 어긋날 때 찍는 차이 문구나 예외의 이름이다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/group-kb/probes/default_records_mutations.toml
+
+[[mutation]]
+name = "다시 돌릴 때마다 기본 그룹과 지식베이스를 다시 잇는다"
+tests = ["tests/test_migrate_command.py", "-k", "다시_잇지"]
+expect = "red"
+expect_output = ['''AssertionError: assert 1 == 0''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/default_records.py"
+old = '''        if created_group or created_knowledge_base:'''
+new = '''        if True:'''
+
+[[mutation]]
+name = "기본 그룹을 표시가 아니라 이름으로 찾는다"
+tests = ["tests/test_migrate_command.py", "-k", "새로_생기지_않는다"]
+expect = "red"
+expect_output = ['''Key (is_default)=(t) already exists.''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/default_records.py"
+old = '''    """ "기본" 표시가 선 그룹을 낸다. 없으면 이름 `default`로 만든다. 만들었는지를 함께 낸다."""
+    found = await catalog.get_default_group()'''
+new = '''    """ "기본" 표시가 선 그룹을 낸다. 없으면 이름 `default`로 만든다. 만들었는지를 함께 낸다."""
+    found = await catalog.get_group(DEFAULT_NAME)'''
+
+[[mutation]]
+name = "임베딩 서버의 값을 기본 지식베이스에만 맞춘다"
+tests = ["tests/test_migrate_command.py", "-k", "모든_지식베이스에_맞춰진다"]
+expect = "red"
+expect_output = ['''At index 0 diff: 'http://old-tei:80' != 'http://new-tei:80''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/default_records.py"
+old = '''    for knowledge_base in locked:
+        wanted = _with_installation_values(knowledge_base, settings)'''
+new = '''    for knowledge_base in [found for found in locked if found.is_default]:
+        wanted = _with_installation_values(knowledge_base, settings)'''
+
+[[mutation]]
+name = "리랭커 사용을 보지 않고 모든 지식베이스에 리랭커 주소를 적는다"
+tests = ["tests/test_migrate_command.py", "-k", "리랭커_사용이_참인"]
+expect = "red"
+expect_output = ['''At index 1 diff: 'http://reranker:80' != None''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/default_records.py"
+old = '''    if knowledge_base.reranker_enabled:
+        return replace('''
+new = '''    if True:
+        return replace('''
+
+[[mutation]]
+name = "옮겨 간 임베딩 끝점을 살아 있는 판이 따르지 않는다"
+tests = ["tests/test_migrate_command.py", "-k", "살아_있는_판의_주소"]
+expect = "red"
+expect_output = ['''Extra items in the right set:''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/default_records.py"
+old = '''        if same_model and version.embedding_endpoint != settings.embedding_url:'''
+new = '''        if False:'''
+
+[[mutation]]
+name = "처음 만든 기본 지식베이스의 리랭커 사용을 켜지 않는다"
+tests = ["tests/test_migrate_command.py", "-k", "리랭커_사용이_켜진다"]
+expect = "red"
+expect_output = ['''assert False is True''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/default_records.py"
+old = '''        reranker_enabled=has_reranker,'''
+new = '''        reranker_enabled=False,'''
+
+[[mutation]]
+name = "다시 돌릴 때마다 청킹을 설정 파일의 값으로 되돌린다"
+tests = ["tests/test_migrate_command.py", "-k", "처음_만들_때만_쓰인다"]
+expect = "red"
+expect_output = ['''At index 0 diff: 128 != 1024''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/default_records.py"
+old = '''        embedding_dimensions=settings.embedding_dimensions,
+    )
+    if settings.reranker_url is None:'''
+new = '''        embedding_dimensions=settings.embedding_dimensions,
+        chunking=settings.chunking,
+    )
+    if settings.reranker_url is None:'''
+
+[[mutation]]
+name = "준비 명령이 지식베이스 설정의 잠금을 잡지 않는다"
+tests = ["tests/test_migrate_command.py", "-k", "잠금"]
+expect = "red"
+expect_output = ['''Extra items in the left set:''']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/default_records.py"
+old = '''        await catalog.lock_knowledge_base_settings()
+'''
+new = ''''''
