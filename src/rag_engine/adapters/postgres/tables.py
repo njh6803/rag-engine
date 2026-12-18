@@ -272,7 +272,7 @@ jobs = sa.Table(
     sa.Column("finished_at", _timestamp()),
     sa.CheckConstraint(
         "kind IN ('index_document', 'sync_source', 'delete_source', 'restore_source', 'cleanup',"
-        " 'backup')",
+        " 'backup', 'reconcile_knowledge_base')",
         name="kind",
     ),
     sa.CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
@@ -280,7 +280,8 @@ jobs = sa.Table(
         "(kind = 'index_document' AND document_id IS NOT NULL AND source_id IS NULL)"
         " OR (kind IN ('sync_source', 'delete_source', 'restore_source')"
         " AND source_id IS NOT NULL AND document_id IS NULL)"
-        " OR (kind IN ('cleanup', 'backup') AND source_id IS NULL AND document_id IS NULL)",
+        " OR (kind IN ('cleanup', 'backup', 'reconcile_knowledge_base')"
+        " AND source_id IS NULL AND document_id IS NULL)",
         name="references_match_kind",
     ),
     sa.CheckConstraint("jsonb_typeof(options) = 'object'", name="options_is_object"),
@@ -299,14 +300,27 @@ jobs = sa.Table(
         postgresql_where=sa.text("status IN ('queued', 'running')"),
     ),
     # 같은 원천의 같은 종류 작업은 대기 중이거나 실행 중일 때 하나뿐이다. 원천이 빈 정리 작업도
-    # 하나로 보려고 빈 값끼리 같은 값으로 친다.
+    # 하나로 보려고 빈 값끼리 같은 값으로 친다. 맞추기 작업은 실행 중인 것 옆에 대기 작업이 하나
+    # 있을 수 있어 뺀다(바로 아래 색인이 맡는다).
     sa.Index(
         "uq_jobs_source_id_kind_active",
         "source_id",
         "kind",
         unique=True,
         postgresql_nulls_not_distinct=True,
-        postgresql_where=sa.text("document_id IS NULL AND status IN ('queued', 'running')"),
+        postgresql_where=sa.text(
+            "document_id IS NULL AND status IN ('queued', 'running')"
+            " AND kind <> 'reconcile_knowledge_base'"
+        ),
+    ),
+    # 같은 지식베이스의 대기 중인 맞추기 작업은 하나다. 지식베이스 UUID는 옵션에 담겨 있고, UUID가
+    # 빈 작업(주인 없는 판만 비우는 것)끼리도 같은 것으로 센다.
+    sa.Index(
+        "uq_jobs_reconcile_knowledge_base_queued",
+        sa.text("(options ->> 'knowledge_base_id')"),
+        unique=True,
+        postgresql_nulls_not_distinct=True,
+        postgresql_where=sa.text("kind = 'reconcile_knowledge_base' AND status = 'queued'"),
     ),
     # 색인 작업이 아닌 작업을 꺼내는 질의를 받는다.
     sa.Index(

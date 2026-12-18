@@ -222,6 +222,46 @@ class PostgresDocumentStore:
         )
         return 0 if count is None else count
 
+    async def list_document_ids_missing_state(
+        self, knowledge_base_id: UUID, after: UUID | None, limit: int
+    ) -> list[UUID]:
+        documents = tables.documents
+        versions = tables.index_versions
+        states = tables.document_index_states
+        has_state = (
+            sa.select(sa.literal(1))
+            .where(
+                states.c.document_id == documents.c.id, states.c.index_version_id == versions.c.id
+            )
+            # 문서는 바깥 질의에서, 판은 바로 바깥의 서브쿼리에서 받는다. 한 단계 건너 문서를
+            # 자동으로 받지 못해 명시하지 않으면 모든 문서를 훑는 곱집합이 되어 어느 한 문서의
+            # 상태가 모든 문서에 있는 것으로 읽힌다.
+            .correlate(documents, versions)
+            .exists()
+        )
+        lacks_state_in_a_live_version = (
+            sa.select(sa.literal(1))
+            .select_from(versions)
+            .correlate(documents)
+            .where(
+                versions.c.knowledge_base_id == knowledge_base_id,
+                versions.c.status.in_(
+                    [IndexVersionStatus.CURRENT.value, IndexVersionStatus.BUILDING.value]
+                ),
+                ~has_state,
+            )
+            .exists()
+        )
+        query = (
+            sa.select(documents.c.id)
+            .where(*self._live_in(knowledge_base_id), lacks_state_in_a_live_version)
+            .order_by(documents.c.id)
+            .limit(limit)
+        )
+        if after is not None:
+            query = query.where(documents.c.id > after)
+        return list(await self._connection.scalars(query))
+
     async def list_live_document_ids(self, knowledge_base_id: UUID) -> list[UUID]:
         rows = await self._connection.scalars(
             sa.select(tables.documents.c.id)

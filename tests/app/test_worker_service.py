@@ -23,6 +23,9 @@ from tests.support.pipeline import LEASE_SECONDS, Pipeline
 from rag_engine.adapters.log_format import JsonLinesFormatter
 from rag_engine.adapters.postgres.notifications import JobNotificationListener
 from rag_engine.app.index_document import IndexDocumentDeps
+from rag_engine.app.schedule_check import check_cleanup
+from rag_engine.domain.entities import JobKind, JobStatus
+from rag_engine.domain.ports import JobOutcome
 from rag_engine.worker.service import JobListener, WorkerConfig, serve
 
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
@@ -186,11 +189,26 @@ async def test_시작할_때_이미_쌓인_작업을_바로_처리한다(
     await worker.finish()
 
 
+async def _finish_todays_cleanup(pipeline: Pipeline) -> None:
+    """작업자가 켜질 때 일정 확인이 넣는 오늘치 정리 작업을 미리 끝난 것으로 해 둔다. 정리 작업은
+    지식베이스마다 맞추기 작업을 넣고, 맞추기 작업은 색인 작업보다 먼저 꺼내져 작업자 칸을 차지한다.
+    칸 수를 세는 시험이 그 작업에 흔들리지 않게 한다."""
+    schedules = pipeline.schedules()
+    await check_cleanup(schedules.unit_of_work, schedules.calculator, now=schedules.now())
+    cleanup = await pipeline.claim()
+    assert cleanup.kind is JobKind.CLEANUP
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.finish(
+            cleanup, JobOutcome(JobStatus.SUCCEEDED, None), pipeline.clock[0]
+        )
+
+
 async def test_동시_처리_수만큼_작업을_함께_처리한다(
     pipeline: Pipeline, start_worker: Callable[..., _Running]
 ) -> None:
     first = await pipeline.ingest(휴가)
     second = await pipeline.ingest(출장, "출장.docx")
+    await _finish_todays_cleanup(pipeline)
     arrived = 0
     both_arrived = asyncio.Event()
 

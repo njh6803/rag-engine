@@ -430,6 +430,15 @@ class DocumentStore(Protocol):
         """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 색인 상태와 상관없다."""
         ...
 
+    async def list_document_ids_missing_state(
+        self, knowledge_base_id: UUID, after: UUID | None, limit: int
+    ) -> list[UUID]:
+        """`list_live_document_ids`가 고르는 문서(그 지식베이스에 든 그룹의 지워지지 않은 문서)
+        가운데 그 지식베이스의 살아 있는 판(현재 판과 건설 중인 판) 어디에든 색인 상태가 없는 문서의
+        ID를 `after`보다 큰 것부터 ID 순으로 `limit`개 낸다(맞추기 작업의 둘째 일). 색인 상태가
+        실패로 적힌 문서는 상태가 있어 든다."""
+        ...
+
     async def list_live_document_ids(self, knowledge_base_id: UUID) -> list[UUID]:
         """`count_live_documents`가 세는 문서의 ID를 낸다. 재색인 시작이 문서마다 `pending`을
         쓴다."""
@@ -530,10 +539,22 @@ class VectorIndex(Protocol):
         """판의 HNSW 부분 색인을 만든다(판 행을 만드는 작업 단위의 커밋 직전)."""
         ...
 
+    async def has_version_index(self, index_version_id: UUID) -> bool:
+        """판의 HNSW 부분 색인이 있는지 본다(맞추기 작업의 첫째 일)."""
+        ...
+
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
     ) -> None:
         """그 (문서, 판)의 옛 조각을 지우고 새 조각을 넣는다."""
+        ...
+
+    async def delete_chunks_outside_groups(
+        self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
+    ) -> int:
+        """`index_version_ids`의 판에서 조각의 그룹이 그 지식베이스에 들어 있지 않은 조각을 최대
+        `limit`개 지우고 지운 수를 낸다(맞추기 작업의 셋째 일). 다른 작업 단위가 잠근 조각은
+        건너뛴다 (`FOR UPDATE SKIP LOCKED`). 소속은 이 문장이 도는 때에 읽는다."""
         ...
 
     async def update_chunk_copies(self, document: Document) -> None:
@@ -655,6 +676,17 @@ class JobQueue(Protocol):
         일과 넣는 일이 한 문장(`INSERT … ON CONFLICT DO NOTHING`)이어야 같은 원천에 동시에 넣어도
         하나만 들어가므로 조회와 변경을 나누지 않고 `Job`이나 `None`을
         돌려준다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다)."""
+        ...
+
+    async def enqueue_reconcile(
+        self, knowledge_base_id: UUID | None, request_id: UUID, now: datetime
+    ) -> Job:
+        """맞추기 작업(`reconcile_knowledge_base`)을 넣는다. `knowledge_base_id`는 옵션에 담고,
+        비우면 주인 없는 판만 비우는 작업이다. 같은 지식베이스(둘 다 비운 것도 같은 것이다)에 대기
+        중인 작업이 이미 있으면 새 행 없이 그 작업을 다시 써서 낸다(요청 ID를 바꾸고 실행 시각을
+        앞으로만 당긴다). 그 행은 이 작업 단위가 끝날 때까지 잠겨, 작업자는 요청이 커밋한 뒤에야 그
+        작업을 꺼낸다. 실행 중인 작업은 대기 중인 것으로 세지 않는다. 있는지 보는 일과 넣는 일이 한
+        문장이어야 해서 조회와 변경을 나누지 않고 `Job`을 돌려준다."""
         ...
 
     async def enqueue_cleanup(self, since: datetime, request_id: UUID, now: datetime) -> Job | None:
@@ -852,7 +884,12 @@ class JobQueue(Protocol):
         있거나 이 시도가 쓴 작업 행이 아니면 아무것도 쓰지 않고 `False`다. 같은 문서의 대기 작업은
         부분 유일 색인으로 하나라서, 되돌리는 일과 다른 대기 작업을 보는 일이 한 문장이어야 해
         조회와 변경을 나누지 않는다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다). 문서 행과
-        지식베이스 행(`SHARE`)을 잠근 뒤 `hold_attempt` 다음에 부른다."""
+        지식베이스 행(`SHARE`)을 잠근 뒤 `hold_attempt` 다음에 부른다.
+
+        맞추기 작업은 문서가 아니라 옵션의 지식베이스 UUID(비운 것끼리도 같은 것이다)가 같은 대기
+        맞추기 작업을 본다. 같은 지식베이스에 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 이 쓰기가
+        유일 제약에 걸려 그 쪽의 커밋을 기다린 뒤 위반으로 끝난다. 그 위반도 다른 대기 작업이 있는
+        것과 같으니 아무것도 쓰지 않고 `False`다(작업 단위는 그대로 이어 쓸 수 있다)."""
         ...
 
     async def has_other_job_from_start(self, document_id: UUID, excluding_job_id: UUID) -> bool:

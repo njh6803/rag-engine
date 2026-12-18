@@ -57,6 +57,8 @@ PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장의 원문):
 - `admin_group_api.py`: 기본 그룹은 지울 수 없다(`group_protected`, 본문은 `ProblemDetails`). … 남았다(`group_not_empty`, 본문은 `GroupNotEmptyProblem`이라 남은 것의 수 넷과 보관 기간이 끝나는 때를 싣는다)
 - `DocumentsPage.tsx`: 고른 그룹이 목록에 없으면(그사이 삭제됐다) 고르지 않은 것으로 보아 기본 그룹을 쓴다.
 
+pre-commit 결과: 네 번째 시도가 통과했다(커밋 `ecf82d8d`, 약 20분. pytest 전체, 웹 검증, pyright, 경계 검사 포함). 앞의 세 시도는 시간 안의 기다림 시험, 병렬 시험의 무작위 식별자, 옛 탐침 파일의 CRLF와 계약 시험의 `title`로 빨강이었고 모두 고쳤다.
+
 다시 돌린 명령: `ruff check`, `ruff format --check`, `pyright`(오류 0), `lint-imports`(2 kept), `pnpm -C web run typecheck`, `pnpm -C web run lint`가 초록이다. 웹 전체 검증(1864개 중 탐색 순서 시험 하나가 빨강이어서 고쳤다)과 사진 정답 갱신(622개 통과)을 이 PC의 슬롯에서 한 번씩 돌렸다. 리뷰 반영 뒤의 pytest와 vitest는 슬롯을 다시 받아 돌리고, 전체는 커밋이 부르는 pre-commit의 결과로 갈음한다.
 
 ## PR 직전 리뷰
@@ -81,5 +83,5 @@ PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장의 원문):
 이어받을 상태:
 - 06은 그룹 하나 화면의 "든 지식베이스" 이름(지금은 링크 없는 글자)을 지식베이스 하나 화면으로 가는 링크로 바꾼다(티켓 05의 일곱째 수용 기준).
 - 06과 08은 같은 그룹 행 잠금(`lock_group_shared`)을 건다(티켓 05의 넷째 수용 기준). 그룹 목록 조회 `Catalog.list_groups`는 지금 REST 경로가 쓰지 않는다. 06이 같은 조회를 쓰지 않으면 지운다.
-- 형제 세션 `group-kb-04`와 `ports.py`, `entities.py`, `document_store.py`, `openapi.json`을 함께 고쳤다. 나중에 병합하는 쪽이 `OPERATION_COUNT`와 `openapi.json`, 웹 API 코드(`contract.test-d.ts` 포함)를 `origin/dev`에 맞춰 다시 센다.
+- 형제 세션 `group-kb-04`(PR 219)가 먼저 병합돼 `origin/dev`를 이 브랜치에 병합했다. 글자 충돌은 없었다. `ports.py`, `entities.py`, `document_store.py`, `openapi.json`, 웹 API 코드를 합친 뒤 `export_openapi.py`와 `generate:api-client`로 다시 만들어 보니 차이가 없었고, 04는 오퍼레이션을 더하지 않아 `OPERATION_COUNT`는 67 그대로다.
 - 이 PC의 무거운 실행(전체 pytest, 커밋의 pre-commit, 웹 검증, 사진 정답 갱신)은 한 번에 한 세션만 돈다. 슬롯은 중재 세션(`커밋 실패 중재 처리`)에 요청한다.
