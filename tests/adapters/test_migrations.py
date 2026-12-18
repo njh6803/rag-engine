@@ -65,7 +65,7 @@ BACKUP_TABLES = {"backup_schedules"}
 # (`test_migrations_default_marks.py`).
 
 # 마이그레이션 판을 더하면 이 값이 마지막 판을 따라간다.
-HEAD_REVISION = "0008"
+HEAD_REVISION = "0009"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
@@ -696,9 +696,17 @@ def test_가져오는_원천의_문서는_원본_경로가_비어_있을_수_있
 
 @pytest.mark.parametrize(
     "kind",
-    ["index_document", "sync_source", "delete_source", "restore_source", "cleanup", "backup"],
+    [
+        "index_document",
+        "sync_source",
+        "delete_source",
+        "restore_source",
+        "cleanup",
+        "backup",
+        "reconcile_knowledge_base",
+    ],
 )
-def test_작업의_종류는_여섯이다(migrated_url: str, kind: str) -> None:
+def test_작업의_종류는_일곱이다(migrated_url: str, kind: str) -> None:
     with _connect(migrated_url) as connection:
         source_id = _pull_source(connection)
         document_id = _document(connection, _source(connection), _group(connection))
@@ -709,6 +717,7 @@ def test_작업의_종류는_여섯이다(migrated_url: str, kind: str) -> None:
             "restore_source": source_id,
             "cleanup": None,
             "backup": None,
+            "reconcile_knowledge_base": None,
         }
         if kind == "index_document":
             _job_row(connection, kind, document_id=references[kind])

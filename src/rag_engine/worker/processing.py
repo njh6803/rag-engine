@@ -47,6 +47,11 @@ from rag_engine.app.index_document import (
     index_document,
 )
 from rag_engine.app.job_failure import exhaust, settle_transient_failure
+from rag_engine.app.reconcile_knowledge_base import (
+    ReconcileCounts,
+    ReconcileDeps,
+    run_reconcile,
+)
 from rag_engine.app.restore_source import restore_source_documents
 from rag_engine.app.retire_cleanup import clean_retired_versions
 from rag_engine.app.sync_source import (
@@ -265,7 +270,7 @@ async def _dispatch(
 ) -> IndexResult:
     """작업의 종류로 유스케이스를 고른다. 색인 작업은 `index_document`, 동기화 작업은
     `sync_source`, 원천 삭제 작업은 `delete_source_documents`, 원천 복구 작업은
-    `restore_source_documents`, 정리 작업은 `run_cleanup`이다."""
+    `restore_source_documents`, 정리 작업은 `run_cleanup`, 맞추기 작업은 `run_reconcile`이다."""
     if job.kind is JobKind.INDEX_DOCUMENT:
         return await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
     if job.kind is JobKind.SYNC_SOURCE:
@@ -301,6 +306,12 @@ async def _dispatch(
         )
         _log_cleanup(job, counts)
         return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
+    if job.kind is JobKind.RECONCILE_KNOWLEDGE_BASE:
+        reconciled = await _leased(
+            deps, job, lease_seconds, lambda: run_reconcile(_reconcile_deps(deps), job)
+        )
+        _log_reconcile(job, reconciled)
+        return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
     raise RuntimeError("이 작업자가 처리하지 못하는 종류의 작업이다")
 
 
@@ -329,6 +340,28 @@ def _log_cleanup(job: Job, counts: CleanupCounts) -> None:
         sync_records_deleted=counts.sync_records_deleted,
         jobs_requeued=counts.jobs_requeued,
         search_timings_deleted=counts.search_timings_deleted,
+        reconcile_jobs_requested=counts.reconcile_jobs_requested,
+    )
+
+
+def _reconcile_deps(deps: IndexDocumentDeps) -> ReconcileDeps:
+    return ReconcileDeps(unit_of_work=deps.unit_of_work, maintenance=deps.maintenance, now=deps.now)
+
+
+def _log_reconcile(job: Job, counts: ReconcileCounts) -> None:
+    """맞추기 작업이 끝에 남기는 한 줄. 개수만 싣고 문서의 키, 그룹과 지식베이스의 이름은 싣지
+    않는다(원칙 V)."""
+    log_event(
+        logger,
+        "reconcile_finished",
+        request_id=job.request_id,
+        job_id=str(job.id),
+        knowledge_base_id=_text(job.reconcile_knowledge_base_id),
+        knowledge_base_found=counts.knowledge_base_found,
+        vector_indexes_created=counts.vector_indexes_created,
+        index_jobs_enqueued=counts.index_jobs_enqueued,
+        chunks_deleted=counts.chunks_deleted,
+        versions_cleaned=counts.versions_cleaned,
     )
 
 

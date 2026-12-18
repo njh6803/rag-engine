@@ -117,6 +117,24 @@ def test_기본_그룹과_기본_지식베이스에_기본_표시가_서고_리�
     assert all(enabled == has_endpoint for _, _, enabled, has_endpoint in knowledge_bases)
 
 
+def test_작업_표에_맞추기_작업의_대기_유일_색인이_서고_맞추기_작업_행은_아직_없다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0009 앞의 판이다. 올라온 뒤에도 새 종류의 작업 행은 없고(하루 한 번 도는
+    # 정리 작업이 처음 돌 때 넣는다), 지식베이스마다 대기 중인 맞추기 작업 하나라는 제약만 선다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        indexes = connection.execute(
+            "SELECT indexname FROM pg_indexes"
+            " WHERE tablename = 'jobs' AND indexname = 'uq_jobs_reconcile_knowledge_base_queued'"
+        ).fetchall()
+        reconcile_jobs = connection.execute(
+            "SELECT count(*) FROM jobs WHERE kind = 'reconcile_knowledge_base'"
+        ).fetchall()
+
+    assert indexes == [("uq_jobs_reconcile_knowledge_base_queued",)]
+    assert reconcile_jobs == [(0,)]
+
+
 async def test_정해_둔_질의에_정해_둔_조각이_차례대로_나온다(migrated: MigratedSample) -> None:
     assert migrated.queries.queries, "견본에 질의가 하나도 없다"
     embedder = VectorEmbedder(migrated.queries)

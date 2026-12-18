@@ -293,6 +293,30 @@ class PostgresVectorIndex:
             )
         )
 
+    async def has_version_index(self, index_version_id: UUID) -> bool:
+        found = await self._connection.scalar(
+            sa.select(sa.func.to_regclass(version_index_name(index_version_id)).is_not(None))
+        )
+        return bool(found)
+
+    async def delete_chunks_outside_groups(
+        self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
+    ) -> int:
+        chunks = tables.chunks
+        members = sa.select(tables.knowledge_base_groups.c.group_id).where(
+            tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id
+        )
+        batch = (
+            sa.select(chunks.c.id)
+            .where(
+                chunks.c.index_version_id.in_(index_version_ids), chunks.c.group_id.not_in(members)
+            )
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        result = await self._connection.execute(sa.delete(chunks).where(chunks.c.id.in_(batch)))
+        return result.rowcount
+
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
     ) -> None:
