@@ -114,9 +114,11 @@ class IndexStateStatus(StrEnum):
 
 
 class JobKind(StrEnum):
-    """작업의 종류 여섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
-    `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)과 백업 작업(`backup`)은 둘 다
-    가리키지 않는다. 작업자가 색인 작업보다 먼저 꺼내는 다섯은 `NON_INDEX_JOB_KINDS`다."""
+    """작업의 종류 일곱. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+    `delete_source`, `restore_source`)은 원천을 가리킨다. 정리 작업(`cleanup`), 백업 작업(`backup`),
+    맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기 작업은 지식베이스의
+    UUID를 옵션에 담는다. 작업자가 색인 작업보다 먼저 꺼내는
+    여섯은 `NON_INDEX_JOB_KINDS`다."""
 
     INDEX_DOCUMENT = "index_document"
     SYNC_SOURCE = "sync_source"
@@ -124,6 +126,7 @@ class JobKind(StrEnum):
     RESTORE_SOURCE = "restore_source"
     CLEANUP = "cleanup"
     BACKUP = "backup"
+    RECONCILE_KNOWLEDGE_BASE = "reconcile_knowledge_base"
 
 
 # 작업자가 색인 작업보다 먼저 꺼내는 작업(명세 "작업 대기열").
@@ -134,8 +137,12 @@ NON_INDEX_JOB_KINDS: Final = frozenset(
         JobKind.RESTORE_SOURCE,
         JobKind.CLEANUP,
         JobKind.BACKUP,
+        JobKind.RECONCILE_KNOWLEDGE_BASE,
     }
 )
+
+# 맞추기 작업이 지식베이스의 UUID를 담는 옵션의 키.
+RECONCILE_KNOWLEDGE_BASE_OPTION: Final = "knowledge_base_id"
 
 
 class JobStatus(StrEnum):
@@ -510,6 +517,15 @@ class Job:
         if self.source_id is None:
             raise ValueError("원천을 가리키지 않는 작업이다")
         return self.source_id
+
+    @property
+    def reconcile_knowledge_base_id(self) -> UUID | None:
+        """맞추기 작업이 옵션에 담은 지식베이스의 UUID. 비어 있으면 주인 없는 판만 비우는 작업이다.
+        맞추기 작업이 아닌 작업에서 부르면 코드의 잘못이다."""
+        if self.kind is not JobKind.RECONCILE_KNOWLEDGE_BASE:
+            raise ValueError("맞추기 작업이 아니다")
+        value = self.options.get(RECONCILE_KNOWLEDGE_BASE_OPTION)
+        return None if value is None else UUID(str(value))
 
 
 @dataclass(frozen=True, slots=True)

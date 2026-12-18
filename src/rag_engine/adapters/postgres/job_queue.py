@@ -14,13 +14,22 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
+import psycopg
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
 from rag_engine.domain.diag_activity import ErrorCodeCount, JobCount, JobQueueReport
-from rag_engine.domain.entities import NON_INDEX_JOB_KINDS, Job, JobKind, JobStatus, JsonValue
+from rag_engine.domain.entities import (
+    NON_INDEX_JOB_KINDS,
+    RECONCILE_KNOWLEDGE_BASE_OPTION,
+    Job,
+    JobKind,
+    JobStatus,
+    JsonValue,
+)
 from rag_engine.domain.errors import AttemptLostError, ErrorCode
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import JobOutcome
@@ -39,7 +48,14 @@ _CLEANUP: Final[sa.ColumnClause[str]] = sa.literal_column(
 # 원천 단위 작업의 부분 유일 색인(`uq_jobs_source_id_kind_active`)의 술어. 같은 까닭으로 글자로
 # 적는다. 바인드 값으로 적은 문장은 같은 연결에서 되풀이하다 `42P10`으로 실패했다(명세 "작업
 # 대기열").
-_SOURCE_JOB_ACTIVE: Final = sa.text("document_id IS NULL AND status IN ('queued', 'running')")
+_SOURCE_JOB_ACTIVE: Final = sa.text(
+    "document_id IS NULL AND status IN ('queued', 'running') AND kind <> 'reconcile_knowledge_base'"
+)
+# 맞추기 작업의 부분 유일 색인(`uq_jobs_reconcile_knowledge_base_queued`)의 추론 식과 술어. 같은
+# 까닭으로 글자로 적는다.
+_RECONCILE_KEY: Final = sa.text("(options ->> 'knowledge_base_id')")
+_RECONCILE_QUEUED: Final = sa.text("kind = 'reconcile_knowledge_base' AND status = 'queued'")
+_RECONCILE_UNIQUE_INDEX: Final = "uq_jobs_reconcile_knowledge_base_queued"
 _NON_INDEX_KINDS: Final = sorted(kind.value for kind in NON_INDEX_JOB_KINDS)
 
 
@@ -129,6 +145,37 @@ class PostgresJobQueue:
         row = (await self._connection.execute(statement)).mappings().one_or_none()
         if row is None:
             return None
+        await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
+        return _job(row)
+
+    async def enqueue_reconcile(
+        self, knowledge_base_id: UUID | None, request_id: UUID, now: datetime
+    ) -> Job:
+        jobs = tables.jobs
+        options: dict[str, JsonValue] = (
+            {}
+            if knowledge_base_id is None
+            else {RECONCILE_KNOWLEDGE_BASE_OPTION: str(knowledge_base_id)}
+        )
+        insertion = insert(jobs).values(
+            id=new_id(),
+            kind=JobKind.RECONCILE_KNOWLEDGE_BASE.value,
+            options=options,
+            status=JobStatus.QUEUED.value,
+            run_after=now,
+            request_id=request_id,
+            created_at=now,
+        )
+        statement = insertion.on_conflict_do_update(
+            index_elements=[_RECONCILE_KEY],
+            index_where=_RECONCILE_QUEUED,
+            # 실행 시각은 앞으로만 당긴다. 백오프로 미뤄 둔 작업을 더 늦추지 않는다.
+            set_={
+                "run_after": sa.func.least(jobs.c.run_after, insertion.excluded.run_after),
+                "request_id": request_id,
+            },
+        ).returning(jobs)
+        row = (await self._connection.execute(statement)).mappings().one()
         await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
         return _job(row)
 
@@ -494,12 +541,23 @@ class PostgresJobQueue:
     async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
         jobs = tables.jobs
         other = jobs.alias("other")
+        if job.kind is JobKind.RECONCILE_KNOWLEDGE_BASE:
+            # 맞추기 작업은 문서가 아니라 옵션의 지식베이스 UUID로 같은 대기 작업을 찾는다. 빈
+            # 값끼리도 같은 것이다.
+            same_target = other.c.options[
+                RECONCILE_KNOWLEDGE_BASE_OPTION
+            ].astext.is_not_distinct_from(jobs.c.options[RECONCILE_KNOWLEDGE_BASE_OPTION].astext)
+            same_kind = other.c.kind == JobKind.RECONCILE_KNOWLEDGE_BASE.value
+        else:
+            same_target = other.c.document_id == jobs.c.document_id
+            same_kind = sa.true()
         no_other_queued = ~sa.exists().where(
-            other.c.document_id == jobs.c.document_id,
+            same_target,
+            same_kind,
             other.c.status == JobStatus.QUEUED.value,
             other.c.id != jobs.c.id,
         )
-        rescheduled = await self._connection.execute(
+        statement = (
             sa.update(jobs)
             .where(*_attempt_of(job), no_other_queued)
             .values(
@@ -512,6 +570,23 @@ class PostgresJobQueue:
             )
             .returning(jobs.c.id)
         )
+        if job.kind is not JobKind.RECONCILE_KNOWLEDGE_BASE:
+            return (await self._connection.execute(statement)).first() is not None
+        # 같은 지식베이스에 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 위 조건은 그 작업을 보지
+        # 못하고, 쓰기가 유일 색인에서 그 쪽의 커밋을 기다렸다가 위반으로 끝난다. 그 위반은 다른
+        # 대기 작업이 있는 것과 같은 결과라 저장점으로 되돌려 `False`로 알린다. 이 작업 단위는
+        # 이어서 이 작업을 실패로 끝낼 수 있다.
+        try:
+            async with self._connection.begin_nested():
+                rescheduled = await self._connection.execute(statement)
+        except IntegrityError as error:
+            original = error.orig
+            if (
+                isinstance(original, psycopg.errors.UniqueViolation)
+                and original.diag.constraint_name == _RECONCILE_UNIQUE_INDEX
+            ):
+                return False
+            raise
         return rescheduled.first() is not None
 
     async def has_other_job_from_start(self, document_id: UUID, excluding_job_id: UUID) -> bool:

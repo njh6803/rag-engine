@@ -175,9 +175,11 @@ expect_output = ["Right contains one more item: 'rag_jobs'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''        row = (await self._connection.execute(statement)).mappings().one()
+old = '''        ).returning(tables.jobs)
+        row = (await self._connection.execute(statement)).mappings().one()
         await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))'''
-new = '''        row = (await self._connection.execute(statement)).mappings().one()
+new = '''        ).returning(tables.jobs)
+        row = (await self._connection.execute(statement)).mappings().one()
         pass'''
 
 [[mutation]]
