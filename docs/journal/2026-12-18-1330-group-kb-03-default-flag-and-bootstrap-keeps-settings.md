@@ -40,6 +40,8 @@
 6. **[Nit] 새 셸에서 `RAG_TEST_DATABASE_URL` 없이 pytest를 쳐 한 번 오류가 났다.** 기각. 오류 문구가 값을 그대로 알려 주었다.
 7. **[Nit] 앱 가드가 세 번 막았다.** 도구 호출 사이의 문장이 한국어가 아니었던 것(훅), Grep의 부정 glob이 `.env`에 닿은 것(훅), `git` 복합 명령(워크트리 가드). 모두 그 자리에서 알려 제 몫을 했고 나눠서 다시 쳤다.
 
+PR 218의 둘째 푸시(머리 `c8e22bb`, 문서만 바꿈)에서 `web`과 `verify`가 빨갰다. 진단: 실패는 `DocumentsPage.test.tsx` 120행의 시험 하나(`Unable to find an element with the text: 1,284`, 63개 파일 가운데 1개)이고, 같은 웹 코드의 앞 머리는 초록이었으며 내 PC의 전체 웹 검증도 통과했다. 제목을 기다린 뒤 목록 응답이 와야 그려지는 수를 바로 찾는 시험이라 열린 항목 `documents-page-count-test-races-list-fetch`와 같은 사건이다. 같은 일이라 새 항목을 쓰지 않고 그 항목의 승인 줄에 7회차를 더했다(6회차였고 회차 5 이상이라 chore 배치 조건에 이미 들어 있다). 이 PR은 기능 PR이라 그 시험을 고쳐 싣지 않고 chore 배치에 맡긴다.
+
 일지에만 남기는 것: 만료한 항목 하나(`submit-reentry-guard-unstated`. `tools/queue_open_rows.py`와 `--ref origin/dev`가 모두 가리켰다. 상태 줄을 `만료 2026-12-18`로 고쳤다).
 
 ## 셀프 리뷰
