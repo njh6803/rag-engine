@@ -65,6 +65,8 @@ function reasonOfFailure(error: RequestFailure, maxUploadMb: number): string {
 interface UploadQueueOptions {
   /** 올릴 수 있는 파일의 크기 상한(MB). "지금 누구인지"가 알려 준 값이다. */
   readonly maxUploadMb: number;
+  /** 문서가 들어갈 그룹의 UUID. null 이면 그룹을 싣지 않아 서버가 기본 그룹에 넣는다. */
+  readonly group: string | null;
   /** 서버가 파일 하나를 받을 때마다 부른다. 문서 목록을 다시 읽는 데 쓴다. */
   readonly onReceived: () => void;
 }
@@ -79,7 +81,11 @@ export interface UploadQueue {
   readonly abort: () => void;
 }
 
-export function useUploadQueue({ maxUploadMb, onReceived }: UploadQueueOptions): UploadQueue {
+export function useUploadQueue({
+  maxUploadMb,
+  group,
+  onReceived,
+}: UploadQueueOptions): UploadQueue {
   const [items, setItems] = useState<readonly UploadItem[]>([]);
   const controller = useRef<AbortController | null>(null);
   const counter = useRef(0);
@@ -97,7 +103,7 @@ export function useUploadQueue({ maxUploadMb, onReceived }: UploadQueueOptions):
       for (const [index, { id, file }] of queue.entries()) {
         patch([id], { kind: "uploading" });
         try {
-          await uploadDocument(file, signal);
+          await uploadDocument(file, signal, group);
           patch([id], { kind: "received" });
           received.current();
         } catch (error: unknown) {
@@ -122,7 +128,7 @@ export function useUploadQueue({ maxUploadMb, onReceived }: UploadQueueOptions):
         }
       }
     },
-    [patch, maxUploadMb],
+    [patch, maxUploadMb, group],
   );
 
   const add = useCallback(

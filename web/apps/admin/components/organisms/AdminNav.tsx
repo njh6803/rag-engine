@@ -1,11 +1,19 @@
 // 관리자 페이지의 탐색 항목(admin 명세 "화면", 보드 cmp-nav). 틀(AdminFrame)의 `nav` 슬롯에 들고, 넓은 폭에서는 옆 탐색, 좁은
-// 폭에서는 위 막대에 선다. 차례는 대시보드, 원천, 문서, 검색 시험, 토큰, 백업, 계정, 시스템이다. 지어진 화면만 둔다. 화면을 짓는
+// 폭에서는 위 막대에 선다. 차례는 대시보드, 원천, 문서, 그룹, 검색 시험, 토큰, 백업, 계정, 시스템이다. 지어진 화면만 둔다. 화면을 짓는
 // 티켓이 자기 항목을 이 목록에 더한다. 백업, 계정, 시스템은 시스템 관리자에게만 보인다.
 import { NavGlyph, NavItem } from "../molecules/NavItem";
 
 /** 탐색이 가리키는 화면. */
 export type Section =
-  "dashboard" | "sources" | "documents" | "search" | "tokens" | "backups" | "accounts" | "system";
+  | "dashboard"
+  | "sources"
+  | "documents"
+  | "groups"
+  | "search"
+  | "tokens"
+  | "backups"
+  | "accounts"
+  | "system";
 
 const SOURCES_ICON = (
   <NavGlyph>
@@ -36,6 +44,18 @@ const DOCUMENTS_ICON = (
     <path d="M10 9H8" vectorEffect="non-scaling-stroke" />
     <path d="M16 13H8" vectorEffect="non-scaling-stroke" />
     <path d="M16 17H8" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
+// 그룹 줄의 아이콘은 보드 cmp-nav 의 겹친 판 모양이다(lucide `layers`). 부품 패키지에 없어 같은 선(1.5px)으로 직접 그린다.
+const GROUPS_ICON = (
+  <NavGlyph>
+    <path
+      d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"
+      vectorEffect="non-scaling-stroke"
+    />
+    <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" vectorEffect="non-scaling-stroke" />
+    <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" vectorEffect="non-scaling-stroke" />
   </NavGlyph>
 );
 
@@ -124,6 +144,9 @@ export function AdminNav({
       </NavItem>
       <NavItem href="/documents" icon={DOCUMENTS_ICON} current={current === "documents"}>
         문서
+      </NavItem>
+      <NavItem href="/groups" icon={GROUPS_ICON} current={current === "groups"}>
+        그룹
       </NavItem>
       <NavItem href="/search" icon={SEARCH_ICON} current={current === "search"}>
         검색 시험

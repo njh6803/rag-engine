@@ -464,6 +464,15 @@ class PostgresDocumentStore:
         )
         await self.update(replace(document, blob_path=None, purged_at=purged_at))
 
+    async def move_purged_documents(self, from_group_id: UUID, to_group_id: UUID) -> int:
+        documents = tables.documents
+        result = await self._connection.execute(
+            sa.update(documents)
+            .where(documents.c.group_id == from_group_id, documents.c.purged_at.is_not(None))
+            .values(group_id=to_group_id)
+        )
+        return result.rowcount
+
     async def list_ids_of_source(self, source_id: UUID, limit: int) -> list[UUID]:
         documents = tables.documents
         rows = await self._connection.scalars(

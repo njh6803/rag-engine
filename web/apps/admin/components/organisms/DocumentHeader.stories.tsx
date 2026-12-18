@@ -3,9 +3,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { documentRow } from "../../testing/documents";
+import { aGroupId } from "../../testing/ids";
 import { DocumentHeader } from "./DocumentHeader";
 
 const INDEXED = documentRow({
+  group: "설비 매뉴얼",
+  group_id: aGroupId("설비 매뉴얼"),
   id: "0190f2c1-0000-7000-8000-000000000101",
   title: "장비 점검 매뉴얼 v4.pdf",
   key: "manuals/점검/장비 점검 매뉴얼 v4.pdf",
@@ -47,6 +50,10 @@ export const Indexed: Story = {
     ).toBeTruthy();
     await expect(screen.getByText("성공")).toBeTruthy();
     await expect(screen.getByText("2.4MB")).toBeTruthy();
+    // 그룹 이름은 그 그룹의 화면으로 가는 링크다(사실 칸의 맨 앞).
+    await expect(screen.getByRole("link", { name: "설비 매뉴얼" }).getAttribute("href")).toBe(
+      `/groups/${aGroupId("설비 매뉴얼")}`,
+    );
     await expect(screen.getByText(/색인 버전 3에서 검색됩니다/u)).toBeTruthy();
     await expect(screen.getByRole("link", { name: "문서 목록" }).getAttribute("href")).toBe(
       "/documents",

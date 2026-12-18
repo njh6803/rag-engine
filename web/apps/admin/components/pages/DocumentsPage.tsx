@@ -1,6 +1,6 @@
 "use client";
 
-// 문서 화면(`/documents`, admin 명세 "화면", 보드 doc-list, doc-upload, doc-delete). 문서를 원천과 상태로 거르고 제목이나 키로 찾고,
+// 문서 화면(`/documents`, admin 명세 "화면", 보드 doc-list, doc-upload, doc-delete). 문서를 원천, 그룹, 상태로 거르고 제목이나 키로 찾고,
 // 실패한 문서의 사유를 보고, 파일을 올리고, 올린 문서를 지우고 복구한다. 대기나 수집 중인 문서가 보이면 5초마다 다시 읽는다
 // (`hooks/usePolledRead`).
 //
@@ -16,6 +16,8 @@ import {
   PAGE_SIZE,
 } from "../../api/documents";
 import { describeFailure } from "../../api/failure";
+import { defaultGroupOf, groupParamOf } from "../../format/groups";
+import { useGroups } from "../../hooks/queries/groups";
 import {
   useDeleteDocument,
   useDocuments,
@@ -42,17 +44,38 @@ const COUNT = new Intl.NumberFormat("ko-KR");
 
 interface Filters {
   readonly source: string | null;
+  /** 고른 그룹의 UUID. 주소의 `group` 질의와 같이 움직인다(그룹 화면의 "문서 목록에서 보기"가 이 주소로 온다). */
+  readonly group: string | null;
   readonly status: OverallStatus | null;
   readonly includeDeleted: boolean;
 }
 
+/** 이 화면은 로그인 뒤 브라우저에서만 그려지므로 주소를 바로 읽는다(`AdminScreen`). */
+function groupFromAddress(): string | null {
+  return typeof location === "undefined" ? null : groupParamOf(location.search);
+}
+
+/** 고른 그룹을 주소에 싣는다. 새로 고치거나 주소를 건네도 같은 거르기가 남는다. 기록은 쌓지 않는다. */
+function writeGroupToAddress(group: string | null): void {
+  const url = new URL(location.href);
+  if (group === null) {
+    url.searchParams.delete("group");
+  } else {
+    url.searchParams.set("group", group);
+  }
+  history.replaceState(history.state, "", url);
+}
+
 function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<Filters>({
+  const [filters, setFilters] = useState<Filters>(() => ({
     source: null,
+    group: groupFromAddress(),
     status: null,
     includeDeleted: false,
-  });
+  }));
+  // 파일 올리기 창에서 사람이 고른 그룹. 고르지 않았으면 기본 그룹이다.
+  const [uploadChoice, setUploadChoice] = useState<string | null>(null);
   // 지나온 쪽의 `after` 를 쌓는다. 첫 쪽은 비어 있고, 둘째 쪽은 첫 쪽의 마지막 문서의 식별자 하나다.
   const [trail, setTrail] = useState<readonly string[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -66,9 +89,20 @@ function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
 
   const documents = useDocuments(query);
   const sources = useSources();
+  const groups = useGroups();
+  const groupList = groups.data;
+  // 올릴 그룹. 고른 그룹이 목록에 없으면(그사이 삭제됐다) 고르지 않은 것으로 보아 기본 그룹을 쓴다. 목록을 아직 읽지
+  // 못했으면 그룹을 싣지 않고 서버가 기본 그룹에 넣게 한다.
+  const chosenGroup =
+    uploadChoice !== null && groupList?.some((entry) => entry.id === uploadChoice) === true
+      ? uploadChoice
+      : null;
+  const uploadGroup =
+    chosenGroup ?? (groupList === undefined ? null : (defaultGroupOf(groupList)?.id ?? null));
   const refresh = useRefreshDocuments();
   const upload = useUploadQueue({
     maxUploadMb,
+    group: uploadGroup,
     onReceived: () => {
       void refresh();
     },
@@ -107,7 +141,11 @@ function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
   const to = list === undefined || from === 0 ? 0 : from + list.documents.length - 1;
   const lastId = list?.documents.at(-1)?.id;
   const failed = documents.failure === null ? null : describeFailure(documents.failure.error);
-  const narrowed = settledSearch !== "" || filters.source !== null || filters.status !== null;
+  const narrowed =
+    settledSearch !== "" ||
+    filters.source !== null ||
+    filters.group !== null ||
+    filters.status !== null;
 
   return (
     <>
@@ -136,6 +174,12 @@ function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
         source={filters.source}
         onSource={(source) => {
           change({ source });
+        }}
+        groups={groupList ?? null}
+        group={filters.group}
+        onGroup={(group) => {
+          writeGroupToAddress(group);
+          change({ group });
         }}
         status={filters.status}
         onStatus={(status) => {
@@ -228,6 +272,9 @@ function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
           items={upload.items}
           active={upload.active}
           maxUploadMb={maxUploadMb}
+          groups={groupList ?? null}
+          group={uploadGroup}
+          onGroup={setUploadChoice}
           onPick={upload.add}
           onClose={closeUpload}
         />

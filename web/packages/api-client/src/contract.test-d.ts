@@ -44,6 +44,10 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "get_dashboard"
   | "search_documents"
   | "list_groups"
+  | "create_group"
+  | "get_group"
+  | "update_group"
+  | "delete_group"
   | "get_document"
   | "list_documents"
   | "restore_document"
@@ -103,6 +107,7 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/dashboard"
   | "/api/v1/admin/search"
   | "/api/v1/admin/groups"
+  | "/api/v1/admin/groups/{group_id}"
   | "/api/v1/admin/documents/{document_id}"
   | "/api/v1/admin/documents"
   | "/api/v1/admin/documents/{document_id}/restore"
@@ -139,9 +144,37 @@ expectTypeOf<components["schemas"]["TokenSummary"]["revoked_at"]>().toEqualTypeO
 // 그룹과 지식베이스는 이름이 아니라 UUID로 가리킨다(group-kb 02). 응답이 그 UUID를 싣는다.
 // 기본 그룹은 이름이 아니라 `is_default` 표시로 찾는다(group-kb 03).
 expectTypeOf<keyof components["schemas"]["GroupResponse"]>().toEqualTypeOf<
-  "id" | "name" | "description" | "is_default"
+  | "id"
+  | "name"
+  | "description"
+  | "is_default"
+  | "knowledge_bases"
+  | "document_count"
+  | "source_count"
 >();
 expectTypeOf<components["schemas"]["GroupResponse"]["is_default"]>().toEqualTypeOf<boolean>();
+// 그룹 하나의 응답은 삭제 창이 쓰는 수와 보관 기간이 끝나는 때를 더 싣는다(group-kb 05). 없으면 `null`이다.
+expectTypeOf<keyof components["schemas"]["GroupDetailResponse"]>().toEqualTypeOf<
+  | keyof components["schemas"]["GroupResponse"]
+  | "deleted_document_count"
+  | "deleted_source_count"
+  | "retention_ends_at"
+>();
+expectTypeOf<components["schemas"]["GroupDetailResponse"]["retention_ends_at"]>().toEqualTypeOf<
+  string | null
+>();
+expectTypeOf<keyof components["schemas"]["KnowledgeBaseRefResponse"]>().toEqualTypeOf<
+  "id" | "name"
+>();
+// 삭제가 거부된 응답(`group_not_empty`)은 남은 것의 수 넷과 날짜를 싣는다.
+expectTypeOf<keyof components["schemas"]["GroupNotEmptyProblem"]>().toEqualTypeOf<
+  | keyof components["schemas"]["ProblemDetails"]
+  | "document_count"
+  | "deleted_document_count"
+  | "source_count"
+  | "deleted_source_count"
+  | "retention_ends_at"
+>();
 expectTypeOf<components["schemas"]["KnowledgeBaseResponse"]["id"]>().toEqualTypeOf<string>();
 expectTypeOf<
   components["schemas"]["KnowledgeBaseResponse"]["is_default"]

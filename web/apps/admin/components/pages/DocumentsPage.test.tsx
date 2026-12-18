@@ -6,8 +6,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi } from "vitest";
 import type { DocumentRow, SourceRow } from "../../api/documents";
+import type { Group } from "../../api/groups";
 import { documentRow, sourceRow } from "../../testing/documents";
-import { aKnowledgeBaseId } from "../../testing/ids";
+import { aGroup, inKnowledgeBases } from "../../testing/groups";
+import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
 import { useNodeMultipart } from "../../testing/multipart";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
@@ -22,29 +24,38 @@ const SOURCES: readonly SourceRow[] = [
   sourceRow("groupware-push", "push"),
 ];
 
+/** 기본 그룹은 지식베이스에 들어 있고, "보관 문서"는 어느 지식베이스에도 들지 않았다. */
+const GROUPS: readonly Group[] = [
+  aGroup("기본", { is_default: true, knowledge_bases: inKnowledgeBases("전사 지식베이스") }),
+  aGroup("설비 매뉴얼", { knowledge_bases: inKnowledgeBases("설비 지식베이스") }),
+  aGroup("보관 문서"),
+];
+
 interface Served {
   /** 목록 요청의 질의 글자들. 보낸 차례다. */
   readonly listQueries: () => URLSearchParams[];
-  /** 올리기 요청에서 읽은 칸들. 보낸 차례다. */
+  /** 올리기 요청에서 읽은 칸들. 보낸 차례다. `group` 은 싣지 않았으면 빈 글이다. */
   readonly uploads: () => {
     readonly key: string;
     readonly source: string;
+    readonly group: string;
     readonly file: string;
   }[];
   readonly deletes: () => URLSearchParams[];
   readonly restores: () => string[];
 }
 
-/** 문서 목록과 원천 목록에 답한다. `pages` 가 있으면 `after` 에 따라 쪽을 고른다. */
+/** 문서 목록, 원천 목록, 그룹 목록에 답한다. `pages` 가 있으면 `after` 에 따라 쪽을 고른다. */
 function serve(
   documents: readonly DocumentRow[],
   {
     total = documents.length,
     sources = SOURCES,
-  }: { total?: number; sources?: readonly SourceRow[] } = {},
+    groups = GROUPS,
+  }: { total?: number; sources?: readonly SourceRow[]; groups?: readonly Group[] } = {},
 ): Served {
   const listQueries: URLSearchParams[] = [];
-  const uploads: { key: string; source: string; file: string }[] = [];
+  const uploads: { key: string; source: string; group: string; file: string }[] = [];
   const deletes: URLSearchParams[] = [];
   const restores: string[] = [];
   signedIn();
@@ -54,12 +65,14 @@ function serve(
       return HttpResponse.json({ documents, total });
     }),
     http.get(api("/admin/sources"), () => HttpResponse.json({ sources })),
+    http.get(api("/admin/groups"), () => HttpResponse.json({ groups })),
     http.post(api("/ingest/documents"), async ({ request }) => {
       const form = await request.formData();
       const file = form.get("file");
       uploads.push({
         key: textOf(form, "key"),
         source: textOf(form, "source"),
+        group: textOf(form, "group"),
         file: file instanceof File ? file.name : "",
       });
       return HttpResponse.json(
@@ -133,6 +146,7 @@ describe("목록의 상태", () => {
     signedIn();
     network.use(
       http.get(api("/admin/sources"), () => HttpResponse.json({ sources: SOURCES })),
+      http.get(api("/admin/groups"), () => HttpResponse.json({ groups: GROUPS })),
       http.get(api("/admin/documents"), async () => {
         await held;
         return HttpResponse.json({
@@ -176,6 +190,7 @@ describe("목록의 상태", () => {
     signedIn();
     network.use(
       http.get(api("/admin/sources"), () => HttpResponse.json({ sources: SOURCES })),
+      http.get(api("/admin/groups"), () => HttpResponse.json({ groups: GROUPS })),
       http.get(api("/admin/documents"), () =>
         HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
       ),
@@ -765,6 +780,192 @@ describe("지우기와 복구", () => {
   });
 });
 
+describe("파일 올리기의 그룹 칸", () => {
+  test("첫 선택은 기본 그룹이고 기본 그룹 옆에 (기본)이 붙는다", async () => {
+    serve([documentRow()]);
+    const user = userEvent.setup();
+    renderPage(<DocumentsPage />);
+    const dialog = await openUpload(user);
+
+    await within(dialog).findByRole("option", { name: "기본 (기본)" });
+
+    const field = within(dialog).getByLabelText<HTMLSelectElement>("그룹");
+    expect(field.value).toBe(aGroupId("기본"));
+    expect(
+      within(field)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["기본 (기본)", "설비 매뉴얼", "보관 문서"]);
+    expect(
+      within(dialog).getByText(
+        "올린 문서가 들어갈 그룹입니다. 이 그룹이 든 지식베이스에서 검색됩니다.",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/검색되지 않습니다/u)).toBeNull();
+  });
+
+  test("어느 지식베이스에도 들지 않은 그룹을 고르면 칸 아래에 검색되지 않는다는 경고가 뜬다", async () => {
+    serve([documentRow()]);
+    const user = userEvent.setup();
+    renderPage(<DocumentsPage />);
+    const dialog = await openUpload(user);
+    await within(dialog).findByRole("option", { name: "보관 문서" });
+
+    await user.selectOptions(within(dialog).getByLabelText("그룹"), "보관 문서");
+
+    expect(
+      within(dialog).getByText(
+        "보관 문서 그룹은 어느 지식베이스에도 들어 있지 않아 올린 문서가 검색되지 않습니다.",
+      ),
+    ).toBeTruthy();
+    // 지식베이스에 든 그룹으로 되돌리면 경고가 걷힌다.
+    await user.selectOptions(within(dialog).getByLabelText("그룹"), "설비 매뉴얼");
+    expect(within(dialog).queryByText(/검색되지 않습니다/u)).toBeNull();
+  });
+
+  test("고른 그룹의 UUID 가 수집 API 의 group 칸에 실린다", async () => {
+    const served = serve([documentRow()]);
+    const user = userEvent.setup();
+    renderPage(<DocumentsPage />);
+    const dialog = await openUpload(user);
+    await within(dialog).findByRole("option", { name: "설비 매뉴얼" });
+
+    await user.selectOptions(within(dialog).getByLabelText("그룹"), "설비 매뉴얼");
+    await user.upload(within(dialog).getByLabelText("올릴 파일"), pdf("점검 일지.pdf"));
+
+    await within(dialog).findByText("올렸습니다. 차례가 오면 수집합니다.");
+    expect(served.uploads().map((upload) => upload.group)).toEqual([aGroupId("설비 매뉴얼")]);
+  });
+
+  test("고른 그룹이 그사이 삭제되면 목록을 다시 읽은 뒤 기본 그룹으로 올린다", async () => {
+    const served = serve([documentRow()]);
+    const user = userEvent.setup();
+    renderPage(<DocumentsPage />);
+    const dialog = await openUpload(user);
+    await within(dialog).findByRole("option", { name: "설비 매뉴얼" });
+    await user.selectOptions(within(dialog).getByLabelText("그룹"), "설비 매뉴얼");
+
+    network.use(
+      http.get(api("/admin/groups"), () =>
+        HttpResponse.json({ groups: GROUPS.filter((entry) => entry.name !== "설비 매뉴얼") }),
+      ),
+    );
+    // SWR 은 방금 읽은 2초 안의 포커스 읽기를 겹침으로 거른다. 그 간격이 지난 뒤 포커스를 준다.
+    await new Promise((resolve) => setTimeout(resolve, 2_200));
+    fireEvent.focus(window);
+    await waitFor(() => {
+      expect(within(dialog).queryByRole("option", { name: "설비 매뉴얼" })).toBeNull();
+    });
+    await user.upload(within(dialog).getByLabelText("올릴 파일"), pdf("점검 일지.pdf"));
+
+    await within(dialog).findByText("올렸습니다. 차례가 오면 수집합니다.");
+    expect(served.uploads().map((upload) => upload.group)).toEqual([aGroupId("기본")]);
+  }, 15_000);
+
+  test("올리는 동안에는 그룹을 바꾸지 못한다", async () => {
+    serve([documentRow()]);
+    // 고정한 지연 대신 응답을 직접 풀어, 부하가 있는 실행에서도 올리는 도중의 모습을 놓치지 않는다.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    network.use(
+      http.post(api("/ingest/documents"), async () => {
+        await held;
+        return HttpResponse.json(
+          { action: "created", document_id: "0190f2c1-0000-7000-8000-00000000ffff", job_id: null },
+          { status: 202 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(<DocumentsPage />);
+    const dialog = await openUpload(user);
+    await within(dialog).findByRole("option", { name: "기본 (기본)" });
+
+    await user.upload(within(dialog).getByLabelText("올릴 파일"), pdf("가.pdf"));
+
+    expect(within(dialog).getByLabelText<HTMLSelectElement>("그룹").disabled).toBe(true);
+    release();
+    await within(dialog).findByText("올렸습니다. 차례가 오면 수집합니다.");
+    expect(within(dialog).getByLabelText<HTMLSelectElement>("그룹").disabled).toBe(false);
+  });
+});
+
+describe("그룹 열과 그룹 거르기", () => {
+  test("표에 그룹 열이 있고 문서의 그룹 이름이 보인다", async () => {
+    serve([
+      documentRow({
+        title: "점검 일지.pdf",
+        group: "설비 매뉴얼",
+        group_id: aGroupId("설비 매뉴얼"),
+      }),
+    ]);
+    renderPage(<DocumentsPage />);
+
+    const table = await screen.findByRole("table", { name: "문서" });
+
+    const headers = within(table)
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent);
+    expect(headers).toEqual(["제목", "원천", "그룹", "상태", "조각", "갱신", "동작"]);
+    expect(within(table).getByText("설비 매뉴얼")).toBeTruthy();
+  });
+
+  test("그룹 선택지는 그룹 목록의 이름이고 첫째는 모든 그룹이다", async () => {
+    serve([documentRow()]);
+    renderPage(<DocumentsPage />);
+    await screen.findByRole("table", { name: "문서" });
+
+    await waitFor(() => {
+      const options = within(screen.getByLabelText("그룹"))
+        .getAllByRole("option")
+        .map((option) => option.textContent);
+      expect(options).toEqual(["모든 그룹", "기본", "설비 매뉴얼", "보관 문서"]);
+    });
+  });
+
+  test("그룹을 고르면 그 UUID 로 읽고 주소의 질의도 바뀐다", async () => {
+    const served = serve([documentRow()]);
+    const user = userEvent.setup();
+    renderPage(<DocumentsPage />);
+    await screen.findByRole("table", { name: "문서" });
+    await within(screen.getByLabelText("그룹")).findByRole("option", { name: "설비 매뉴얼" });
+
+    await user.selectOptions(screen.getByLabelText("그룹"), "설비 매뉴얼");
+
+    await waitFor(() => {
+      expect(served.listQueries().at(-1)?.get("group")).toBe(aGroupId("설비 매뉴얼"));
+    });
+    expect(location.search).toBe(`?group=${aGroupId("설비 매뉴얼")}`);
+    // 모든 그룹으로 되돌리면 주소의 질의도 지운다. 같은 거르기는 앞서 읽은 결과를 다시 쓰므로 요청 수가 아니라 선택값으로 본다.
+    await user.selectOptions(screen.getByLabelText("그룹"), "모든 그룹");
+    expect(location.search).toBe("");
+    expect(screen.getByLabelText<HTMLSelectElement>("그룹").value).toBe("");
+  });
+
+  test("주소의 group 질의로 열면 그 그룹으로 걸러 읽고 선택지에도 보인다", async () => {
+    history.replaceState(null, "", `/documents?group=${aGroupId("설비 매뉴얼")}`);
+    const served = serve([documentRow()]);
+    renderPage(<DocumentsPage />);
+    await screen.findByRole("table", { name: "문서" });
+
+    expect(served.listQueries()[0]?.get("group")).toBe(aGroupId("설비 매뉴얼"));
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLSelectElement>("그룹").value).toBe(aGroupId("설비 매뉴얼"));
+    });
+  });
+
+  test("UUID 모양이 아닌 group 질의는 무시하고 모든 그룹으로 읽는다", async () => {
+    history.replaceState(null, "", "/documents?group=설비");
+    const served = serve([documentRow()]);
+    renderPage(<DocumentsPage />);
+    await screen.findByRole("table", { name: "문서" });
+
+    expect(served.listQueries()[0]?.has("group")).toBe(false);
+  });
+});
+
 describe("파일 올리기", () => {
   test("창을 열면 끌어 놓는 자리와 파일 고르기, 상한과 원천 안내가 보인다", async () => {
     serve([documentRow()]);
@@ -784,13 +985,21 @@ describe("파일 올리기", () => {
     const user = userEvent.setup();
     renderPage(<DocumentsPage />);
     const dialog = await openUpload(user);
+    // 그룹 목록은 따로 읽으므로 기본 그룹이 선택지에 설 때까지 기다린다.
+    await within(dialog).findByRole("option", { name: "기본 (기본)" });
     const readsBefore = served.listQueries().length;
 
     await user.upload(within(dialog).getByLabelText("올릴 파일"), pdf("점검 일지 2026-11.pdf"));
 
     expect(await within(dialog).findByText("올렸습니다. 차례가 오면 수집합니다.")).toBeTruthy();
+    // 그룹을 고르지 않았으면 첫 선택인 기본 그룹의 UUID 가 간다.
     expect(served.uploads()).toEqual([
-      { key: "점검 일지 2026-11.pdf", source: "upload", file: "점검 일지 2026-11.pdf" },
+      {
+        key: "점검 일지 2026-11.pdf",
+        source: "upload",
+        group: aGroupId("기본"),
+        file: "점검 일지 2026-11.pdf",
+      },
     ]);
     await waitFor(() => {
       expect(served.listQueries().length).toBeGreaterThan(readsBefore);

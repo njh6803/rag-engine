@@ -34,6 +34,8 @@ export interface DocumentQuery {
   readonly search: string;
   /** 원천 이름. null 이면 모든 원천이다. */
   readonly source: string | null;
+  /** 그룹의 UUID. null 이면 모든 그룹이다. 서버의 `group` 질의는 UUID 만 받는다. */
+  readonly group: string | null;
   /** 화면의 문서 상태 하나. null 이면 모든 상태다. */
   readonly status: OverallStatus | null;
   /** 임시 삭제한 문서도 보는가. */
@@ -53,6 +55,7 @@ export function documentQueryOf(query: DocumentQuery) {
   return {
     overall_status: overall,
     source: query.source ?? undefined,
+    group: query.group ?? undefined,
     q: query.search === "" ? undefined : query.search,
     after: query.after ?? undefined,
     limit: PAGE_SIZE,
@@ -112,14 +115,19 @@ export function ingestForm(body: IngestBody): FormData {
 }
 
 /**
- * 파일 하나를 올린다(`POST /api/v1/ingest/documents`, 원천 `upload`, 키는 파일 이름). 서버가 받았으면(202나 200) 돌아온다.
+ * 파일 하나를 올린다(`POST /api/v1/ingest/documents`, 원천 `upload`, 키는 파일 이름, 고른 그룹의 UUID). 그룹이 null 이면 그룹을
+ * 싣지 않아 서버가 기본 그룹에 넣는다. 서버가 받았으면(202나 200) 돌아온다.
  * 실패는 RequestFailure 로 던진다(413, 415, 서버에 닿지 못함 등). `signal` 로 끊으면 요청이 끊기고 그 오류를 그대로 던진다.
  * 끊은 쪽이 `signal.aborted` 로 가려 읽는다.
  */
-export async function uploadDocument(file: File, signal: AbortSignal): Promise<void> {
+export async function uploadDocument(
+  file: File,
+  signal: AbortSignal,
+  group: string | null,
+): Promise<void> {
   const { error, response } = await adminClient()
     .POST("/api/v1/ingest/documents", {
-      body: { file, key: file.name, source: UPLOAD_SOURCE },
+      body: { file, key: file.name, source: UPLOAD_SOURCE, ...(group === null ? {} : { group }) },
       bodySerializer: ingestForm,
       signal,
     })

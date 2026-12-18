@@ -3,9 +3,8 @@
 // 연결 확인은 눌렀을 때 한 번 보내고 결과를 그 자리에 남긴다.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type FolderList, readFolders, readGroups, type Group } from "../../../api/folders";
+import { type FolderList, readFolders } from "../../../api/folders";
 import { RequestFailure, unreachable } from "../../../api/failure";
-import { type PolledRead, usePolledRead } from "../../usePolledRead";
 
 /** 폴더 한 단계를 읽은 모양. 읽는 중이거나, 목록이 왔거나, 실패했다. */
 export type FolderListState =
@@ -66,11 +65,6 @@ export function useFolderBrowser(forSource: string | null): FolderBrowser {
     open: setPath,
     reload,
   };
-}
-
-/** 그룹 이름 목록. 원천 만들기 창의 그룹 칸이 고른다. */
-export function useGroups(): PolledRead<readonly Group[]> {
-  return usePolledRead(["groups"], readGroups);
 }
 
 /** 연결 확인의 결과. 읽었거나 읽지 못했고, 확인한 때가 붙는다. */

@@ -200,6 +200,9 @@ export const InFrame: Story = {
           sources={["nas-manuals", "nas-handbook", "nas-policies", "groupware-push", "upload"]}
           source={null}
           onSource={() => undefined}
+          groups={[]}
+          group={null}
+          onGroup={() => undefined}
           status={null}
           onStatus={() => undefined}
           includeDeleted={false}

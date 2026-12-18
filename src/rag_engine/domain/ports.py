@@ -64,6 +64,7 @@ from rag_engine.domain.entities import (
     DocumentCounts,
     DocumentQuery,
     Group,
+    GroupUsage,
     IndexElements,
     IndexState,
     IndexStateStatus,
@@ -286,6 +287,35 @@ class Catalog(Protocol):
         """모든 그룹을 이름 순으로 낸다."""
         ...
 
+    async def create_group(self, group: Group) -> None:
+        """그룹을 더한다. 같은 이름의 그룹이 이미 있으면 `GroupNameTakenError`를 올린다."""
+        ...
+
+    async def update_group(self, group_id: UUID, name: str, description: str) -> None:
+        """그룹의 이름과 설명을 쓴다. 다른 그룹이 그 이름을 쓰면 `GroupNameTakenError`를 올린다.
+        부르기 전에 `lock_group`을 `LockMode.UPDATE`로 잡는다."""
+        ...
+
+    async def lock_group(self, group_id: UUID, mode: LockMode) -> Group | None:
+        """그 그룹의 행을 잠그고 잠근 뒤의 값을 낸다(`LockMode.UPDATE`는 고치는 잠금, `SHARE`는
+        함께 읽는 잠금). 없으면 `None`이다. 그룹을 지우는 작업 단위는 고치는 잠금으로, 그 그룹에
+        문서나 원천을 넣는 작업 단위는 함께 읽는 잠금으로 잡는다. 잠금 순서는 원천 행, 그룹 행, 문서
+        행, 지식베이스 행, 작업 행이다."""
+        ...
+
+    async def delete_group(self, group_id: UUID) -> None:
+        """그룹의 지식베이스 소속을 지우고 그룹 행을 지운다. 부르기 전에 `lock_group`을
+        `LockMode.UPDATE`로 잡고 비어 있음을 확인한다."""
+        ...
+
+    async def list_group_usages(self) -> list[GroupUsage]:
+        """모든 그룹을 이름 순으로 그 그룹에 걸린 수와 함께 낸다."""
+        ...
+
+    async def get_group_usage(self, group_id: UUID) -> GroupUsage | None:
+        """그룹 하나를 그 그룹에 걸린 수와 함께 낸다. 없으면 `None`이다."""
+        ...
+
     async def get_source_by_id(self, source_id: UUID) -> Source | None: ...
 
     async def get_group_by_id(self, group_id: UUID) -> Group | None: ...
@@ -389,6 +419,12 @@ class DocumentStore(Protocol):
     async def get_content(self, document_id: UUID) -> DocumentContent | None: ...
 
     async def save_content(self, content: DocumentContent) -> None: ...
+
+    async def move_purged_documents(self, from_group_id: UUID, to_group_id: UUID) -> int:
+        """`from_group_id` 그룹을 가리키는, 완전히 지운 문서의 삭제 기록 행(조각도 원본도 없다)이
+        `to_group_id` 그룹을 가리키게 하고 옮긴 행의 수를 낸다. 그룹을 삭제하는 작업 단위가 그룹을
+        지우기 전에 부른다."""
+        ...
 
     async def count_live_documents(self, knowledge_base_id: UUID) -> int:
         """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 색인 상태와 상관없다."""

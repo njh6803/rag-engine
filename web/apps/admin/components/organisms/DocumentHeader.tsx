@@ -1,5 +1,5 @@
 // 문서 하나의 화면 머리(admin 명세 "화면", 그려 둔 보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, "원천 x, 키 y"
-// 줄, 사실 칸(형식, 크기, 갱신, 지식베이스)이다. 실패하거나 건너뛴 문서는 그 사유를 알림으로 붙인다. 서버가 준 글(제목, 원천, 키)은
+// 줄, 사실 칸(그룹, 형식, 크기, 갱신, 지식베이스)이다. 그룹 이름은 그 그룹의 화면(`/groups/<UUID>`)으로 가는 링크다. 실패하거나 건너뛴 문서는 그 사유를 알림으로 붙인다. 서버가 준 글(제목, 원천, 키)은
 // 글자로만 그린다. 실패하거나 건너뛴 문서에만 "다시 수집" 단추를 오른쪽에 둔다(admin 17). 원본 내려받기는 원본 탭(admin 18)이 낸다.
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
@@ -132,6 +132,17 @@ export function DocumentHeader({
       )}
       <section aria-label="문서 정보">
         <dl className="flex flex-wrap rounded-l border border-border bg-bg-raised text-body">
+          <div className={FACT}>
+            <dt className="text-small text-text-muted">그룹</dt>
+            <dd>
+              <Link
+                href={`/groups/${document.group_id}`}
+                className="text-accent wrap-anywhere hover:text-text"
+              >
+                {document.group}
+              </Link>
+            </dd>
+          </div>
           <div className={FACT}>
             <dt className="text-small text-text-muted">형식</dt>
             <dd>{fileTypeOf(document.mime)}</dd>
