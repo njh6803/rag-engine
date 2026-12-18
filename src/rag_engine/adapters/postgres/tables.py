@@ -76,6 +76,15 @@ groups = sa.Table(
     _id_column(),
     sa.Column("name", sa.Text, nullable=False, unique=True),
     sa.Column("description", sa.Text, nullable=False, server_default=""),
+    # 기본 그룹의 표시(마이그레이션 0008). 기본 그룹은 이름이 아니라 이 표시로 찾는다.
+    sa.Column("is_default", sa.Boolean, nullable=False, server_default=sa.false()),
+    # 기본 그룹 표시가 참인 행은 하나뿐이다.
+    sa.Index(
+        "uq_groups_is_default",
+        "is_default",
+        unique=True,
+        postgresql_where=sa.text("is_default"),
+    ),
 )
 
 knowledge_bases = sa.Table(
@@ -100,6 +109,9 @@ knowledge_bases = sa.Table(
     sa.Column("is_default", sa.Boolean, nullable=False, server_default=sa.false()),
     # 검색의 최소 점수 기본값. 널이면 거르지 않는다(마이그레이션 0003).
     sa.Column("min_score", sa.Float),
+    # 이 지식베이스가 리랭커를 쓰기로 했는지(마이그레이션 0008). 설치에서 리랭커를 뺐다가 다시
+    # 넣어도 이 선택을 기억한다. 리랭커 주소는 설치가 정하고 이 칸이 참일 때만 적힌다.
+    sa.Column("reranker_enabled", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.CheckConstraint("min_score >= 0 AND min_score <= 1", name="min_score_in_unit_range"),
     # 기본 지식베이스 표시가 참인 행은 하나뿐이다.
     sa.Index(

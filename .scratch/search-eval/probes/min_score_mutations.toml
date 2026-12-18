@@ -81,15 +81,15 @@ old = '''    if knowledge_base.min_score is not None:'''
 new = '''    if False:'''
 
 [[mutation]]
-name = "기본 지식베이스 설정이 리랭커 없는 최소 점수를 거부하지 않는다"
-tests = ["tests/adapters/test_settings.py"]
+name = "기본 지식베이스를 처음 만들 때 리랭커 없는 최소 점수를 거부하지 않는다"
+tests = ["tests/test_migrate_command.py"]
 expect = "red"
 expect_output = ['''DID NOT RAISE''']
 
 [[mutation.edit]]
-file = "src/rag_engine/adapters/settings.py"
-old = '''        if self.default_min_score is not None and not has_reranker:'''
-new = '''        if False:'''
+file = "src/rag_engine/app/default_records.py"
+old = '''    if settings.min_score is not None and settings.reranker_url is None:'''
+new = '''    if False:'''
 
 [[mutation]]
 name = "카탈로그가 최소 점수를 쓰지 않는다"
@@ -104,22 +104,20 @@ old = '''        "min_score": knowledge_base.min_score,
 new = ''''''
 
 [[mutation]]
-name = "migrate를 다시 돌려도 지식베이스의 최소 점수를 설정에 맞추지 않는다"
+name = "migrate를 다시 돌릴 때마다 지식베이스의 최소 점수를 설정 파일의 값으로 되돌린다"
 tests = ["tests/test_migrate_command.py"]
 expect = "red"
-expect_output = ['''At index 1 diff: None != 0.3''']
+expect_output = ['''At index 2 diff: 0.1 != 0.8''']
 
 [[mutation.edit]]
 file = "src/rag_engine/app/default_records.py"
-old = '''        min_score=settings.min_score,
+old = '''        embedding_dimensions=settings.embedding_dimensions,
     )
-
-
-async def _lock_default_knowledge_base'''
-new = '''    )
-
-
-async def _lock_default_knowledge_base'''
+    if settings.reranker_url is None:'''
+new = '''        embedding_dimensions=settings.embedding_dimensions,
+        min_score=settings.min_score,
+    )
+    if settings.reranker_url is None:'''
 
 [[mutation]]
 name = "도구가 min_score를 요청에 싣지 않는다"

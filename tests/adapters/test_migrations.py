@@ -61,8 +61,11 @@ ADMIN_TABLES = {
 # 0007이 백업 예약의 표를 더한다(`test_migrations_backup.py`).
 BACKUP_TABLES = {"backup_schedules"}
 
+# 0008이 그룹의 "기본" 표시와 지식베이스의 "리랭커 사용" 칸을 더한다
+# (`test_migrations_default_marks.py`).
+
 # 마이그레이션 판을 더하면 이 값이 마지막 판을 따라간다.
-HEAD_REVISION = "0007"
+HEAD_REVISION = "0008"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 

@@ -277,6 +277,11 @@ class Catalog(Protocol):
 
     async def get_group(self, name: str) -> Group | None: ...
 
+    async def get_default_group(self) -> Group | None:
+        """ "기본" 표시가 선 그룹을 낸다. 이름이 아니라 표시로 찾으므로 이름을 고친 뒤에도 같은
+        그룹이 나온다. 없으면 `None`이다."""
+        ...
+
     async def list_groups(self) -> list[Group]:
         """모든 그룹을 이름 순으로 낸다."""
         ...
@@ -299,6 +304,17 @@ class Catalog(Protocol):
         ...
 
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None: ...
+
+    async def get_default_knowledge_base(self) -> KnowledgeBase | None:
+        """ "기본" 표시가 선 지식베이스를 낸다. 행을 잠그지 않는다. 없으면 `None`이다."""
+        ...
+
+    async def lock_knowledge_base_settings(self) -> None:
+        """지식베이스의 설정을 설치의 값으로 맞추는 작업 단위끼리 차례를 정하는 어드바이저리 잠금을
+        이 트랜잭션이 끝날 때까지 잡는다. 같은 잠금을 잡은 다른 작업 단위가 있으면 그것이 끝나기를
+        기다린다. 부르는 쪽은 작업 단위의 맨 앞에서 부르고, 그 뒤의 새 문장에서 지식베이스 목록을
+        읽는다."""
+        ...
 
     async def get_knowledge_base_by_id(self, knowledge_base_id: UUID) -> KnowledgeBase | None: ...
 

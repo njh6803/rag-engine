@@ -137,9 +137,11 @@ expectTypeOf<keyof components["schemas"]["TokenListResponse"]>().toEqualTypeOf<"
 expectTypeOf<components["schemas"]["TokenSummary"]["revoked_at"]>().toEqualTypeOf<string | null>();
 
 // 그룹과 지식베이스는 이름이 아니라 UUID로 가리킨다(group-kb 02). 응답이 그 UUID를 싣는다.
+// 기본 그룹은 이름이 아니라 `is_default` 표시로 찾는다(group-kb 03).
 expectTypeOf<keyof components["schemas"]["GroupResponse"]>().toEqualTypeOf<
-  "id" | "name" | "description"
+  "id" | "name" | "description" | "is_default"
 >();
+expectTypeOf<components["schemas"]["GroupResponse"]["is_default"]>().toEqualTypeOf<boolean>();
 expectTypeOf<components["schemas"]["KnowledgeBaseResponse"]["id"]>().toEqualTypeOf<string>();
 expectTypeOf<
   components["schemas"]["KnowledgeBaseResponse"]["is_default"]

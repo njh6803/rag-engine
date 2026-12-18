@@ -8,14 +8,17 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import UUID
 
 import psycopg
 import pytest
 from psycopg import sql
 
 from rag_engine.adapters.index_elements import compute_index_elements
-from rag_engine.adapters.postgres.bootstrap import migrate_database
+from rag_engine.adapters.postgres.bootstrap import migrate_database, read_reindex_reasons
+from rag_engine.adapters.postgres.catalog import KNOWLEDGE_BASE_SETTINGS_LOCK_KEY
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.postgres.vector_index import version_index_name
@@ -104,7 +107,7 @@ async def test_다시_돌려도_같은_상태이고_판은_하나뿐이다(
     ]
 
 
-async def test_설정을_바꾸고_다시_돌리면_지식베이스가_새_값을_들고_판_요소는_현재_판과_달라진다(
+async def test_임베딩_모델과_차원을_바꾸고_다시_돌리면_새_값을_들고_판_요소가_현재_판과_달라진다(
     empty_database_url: str, make_settings: SettingsFactory
 ) -> None:
     await asyncio.to_thread(migrate_database, make_settings(empty_database_url))
@@ -112,7 +115,6 @@ async def test_설정을_바꾸고_다시_돌리면_지식베이스가_새_값�
         empty_database_url,
         default_embedding_model="org/other-model",
         default_embedding_dimensions=768,
-        default_chunk_tokens=256,
     )
 
     await asyncio.to_thread(migrate_database, changed)
@@ -122,7 +124,6 @@ async def test_설정을_바꾸고_다시_돌리면_지식베이스가_새_값�
         "org/other-model",
         768,
     )
-    assert knowledge_base.chunking.max_tokens == 256
     assert len(versions) == 1
     current = versions[0]
     wanted = compute_index_elements(
@@ -130,7 +131,7 @@ async def test_설정을_바꾸고_다시_돌리면_지식베이스가_새_값�
     )
     assert wanted != current.elements
     assert wanted.embedding_model != current.elements.embedding_model
-    assert wanted.chunking_hash != current.elements.chunking_hash
+    assert wanted.chunking_hash == current.elements.chunking_hash
 
 
 async def test_끝점만_바뀐_설정은_살아_있는_판의_끝점을_고치고_재색인_요소는_그대로다(
@@ -190,22 +191,143 @@ async def test_차원이_2000을_넘으면_설정_오류로_지식베이스를_�
     assert await _read(ok) == before
 
 
-async def test_설정의_최소_점수가_기본_지식베이스에_쓰이고_비우고_다시_돌리면_비워진다(
+async def _by_id(database_url: str, knowledge_base_id: UUID) -> KnowledgeBase:
+    engine = create_engine(database_url)
+    try:
+        async with PostgresUnitOfWork(engine).begin() as transaction:
+            found = await transaction.catalog.get_knowledge_base_by_id(knowledge_base_id)
+    finally:
+        await engine.dispose()
+    assert found is not None
+    return found
+
+
+async def _edit_knowledge_base(database_url: str, name: str, **columns: object) -> None:
+    """지식베이스의 칸을 직접 고쳐 화면에서 고친 값을 흉내 낸다."""
+    assignments = sql.SQL(", ").join(
+        sql.SQL("{} = %s").format(sql.Identifier(column)) for column in columns
+    )
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        connection.execute(
+            sql.SQL("UPDATE knowledge_bases SET {} WHERE name = %s").format(assignments),
+            [*columns.values(), name],
+        )
+
+
+async def _insert_second_knowledge_base(
+    database_url: str, name: str = "second", **columns: object
+) -> UUID:
+    """기본 지식베이스 말고 하나를 더 넣는다. 둘째 지식베이스를 만드는 길은 뒤의 티켓이 연다."""
+    values: dict[str, object] = {
+        "id": new_id(),
+        "name": name,
+        "embedding_endpoint": "http://old-tei:80",
+        "embedding_model": "old/model",
+        "embedding_dimensions": 16,
+        "chunking_strategy": "structure_first",
+        "chunk_tokens": 512,
+        "chunk_overlap_tokens": 0,
+    }
+    values.update(columns)
+    statement = sql.SQL("INSERT INTO knowledge_bases ({}) VALUES ({})").format(
+        sql.SQL(", ").join(sql.Identifier(column) for column in values),
+        sql.SQL(", ").join(sql.Placeholder() for _ in values),
+    )
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        connection.execute(statement, list(values.values()))
+    identifier = values["id"]
+    assert isinstance(identifier, UUID)
+    return identifier
+
+
+async def _insert_current_version(database_url: str, knowledge_base_id: UUID) -> UUID:
+    """둘째 지식베이스에 현재 판 하나를 넣는다. 주소만 옛 값인 판을 흉내 낸다."""
+    knowledge_base = await _by_id(database_url, knowledge_base_id)
+    elements = compute_index_elements(
+        knowledge_base.embedding_model, knowledge_base.embedding_dimensions, knowledge_base.chunking
+    )
+    version = IndexVersion(
+        id=new_id(),
+        knowledge_base_id=knowledge_base_id,
+        schema_version=elements.schema_version,
+        embedding_endpoint=knowledge_base.embedding_endpoint,
+        embedding_model=elements.embedding_model,
+        embedding_dimensions=elements.embedding_dimensions,
+        chunking=knowledge_base.chunking,
+        chunking_hash=elements.chunking_hash,
+        tokenizer_version=elements.tokenizer_version,
+        status=IndexVersionStatus.CURRENT,
+        created_at=datetime(2026, 12, 17, tzinfo=UTC),
+        retired_at=None,
+    )
+    engine = create_engine(database_url)
+    try:
+        async with PostgresUnitOfWork(engine).begin() as transaction:
+            await transaction.catalog.add_index_version(version)
+            await transaction.catalog.switch_current_version(knowledge_base_id, version.id)
+    finally:
+        await engine.dispose()
+    return version.id
+
+
+async def _reranker_columns(
+    database_url: str, knowledge_base_id: UUID
+) -> tuple[bool, str | None, str | None]:
+    found = await _by_id(database_url, knowledge_base_id)
+    return (found.reranker_enabled, found.reranker_endpoint, found.reranker_model)
+
+
+async def test_설정의_청킹과_최소_점수는_기본_지식베이스를_처음_만들_때만_쓰인다(
     empty_database_url: str, make_settings: SettingsFactory
 ) -> None:
-    await asyncio.to_thread(migrate_database, make_settings(empty_database_url))
-    unset = (await _read(make_settings(empty_database_url)))[0].min_score
+    first = make_settings(
+        empty_database_url,
+        default_chunk_tokens=256,
+        default_chunk_overlap_tokens=32,
+        default_min_score=0.3,
+    )
+    await asyncio.to_thread(migrate_database, first)
+    at_first = (await _read(first))[0]
+    # 화면에서 고친 값을 흉내 낸다. 이 티켓에는 고치는 경로가 없어 데이터베이스 어댑터로 고친다.
+    await _edit_knowledge_base(
+        empty_database_url, "default", chunk_tokens=1024, chunk_overlap_tokens=128, min_score=0.8
+    )
+    second_id = await _insert_second_knowledge_base(empty_database_url, chunk_tokens=700)
+
+    changed = make_settings(
+        empty_database_url,
+        default_chunk_tokens=128,
+        default_chunk_overlap_tokens=16,
+        default_min_score=0.1,
+    )
+    await asyncio.to_thread(migrate_database, changed)
+
+    after, _ = await _read(changed)
+    assert (at_first.chunking.max_tokens, at_first.chunking.overlap_tokens, at_first.min_score) == (
+        256,
+        32,
+        0.3,
+    )
+    assert (after.chunking.max_tokens, after.chunking.overlap_tokens, after.min_score) == (
+        1024,
+        128,
+        0.8,
+    )
+    assert (await _by_id(empty_database_url, second_id)).chunking.max_tokens == 700
+
+
+async def test_설정의_최소_점수를_비우고_다시_돌려도_기본_지식베이스의_값은_남는다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
     given = make_settings(empty_database_url, default_min_score=0.3)
-
     await asyncio.to_thread(migrate_database, given)
-    set_to = (await _read(given))[0].min_score
+
     await asyncio.to_thread(migrate_database, make_settings(empty_database_url))
-    cleared = (await _read(given))[0].min_score
 
-    assert (unset, set_to, cleared) == (None, 0.3, None)
+    assert (await _read(given))[0].min_score == 0.3
 
 
-async def test_리랭커가_없는데_최소_점수가_있으면_설정_오류로_지식베이스를_만들지_않는다(
+async def test_리랭커가_없는데_최소_점수가_있으면_설정_오류로_기본_지식베이스를_만들지_않는다(
     empty_database_url: str, make_settings: SettingsFactory
 ) -> None:
     without_reranker = make_settings(
@@ -216,11 +338,202 @@ async def test_리랭커가_없는데_최소_점수가_있으면_설정_오류�
         await asyncio.to_thread(migrate_database, without_reranker)
 
     assert "0.37" not in str(caught.value)
+    assert [
+        _count(empty_database_url, table) for table in ("knowledge_bases", "groups", "sources")
+    ] == [0, 0, 0]
+
+
+async def test_리랭커를_빼면서_최소_점수를_비우지_않은_설정도_이미_만든_뒤에는_거부되지_않는다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    await asyncio.to_thread(migrate_database, make_settings(empty_database_url))
+    without_reranker = make_settings(
+        empty_database_url, default_reranker_url=None, default_min_score=0.37
+    )
+
+    await asyncio.to_thread(migrate_database, without_reranker)
+
+    knowledge_base, _ = await _read(without_reranker)
+    assert (knowledge_base.reranker_endpoint, knowledge_base.reranker_model) == (None, None)
+
+
+async def test_준비_명령은_다른_연결이_지식베이스_설정의_잠금을_쥔_동안_기다리고_풀리면_끝낸다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    settings = make_settings(empty_database_url)
+    await asyncio.to_thread(migrate_database, settings)
+
+    async with await psycopg.AsyncConnection.connect(empty_database_url) as holder:
+        # 지식베이스를 만드는 요청이나 리랭커 사용을 끄는 수정이 쥐는 잠금과 같은 키다.
+        await holder.execute(
+            "SELECT pg_advisory_xact_lock(%s)", (KNOWLEDGE_BASE_SETTINGS_LOCK_KEY,)
+        )
+        waiting = asyncio.create_task(asyncio.to_thread(migrate_database, settings))
+
+        finished, _ = await asyncio.wait({waiting}, timeout=3)
+        assert finished == set()
+
+        await holder.commit()
+    await asyncio.wait_for(waiting, timeout=120)
+
+
+async def test_임베딩_서버의_주소와_모델과_차원이_모든_지식베이스에_맞춰진다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    await asyncio.to_thread(migrate_database, make_settings(empty_database_url))
+    second_id = await _insert_second_knowledge_base(empty_database_url)
+    moved = make_settings(
+        empty_database_url,
+        default_embedding_url="http://new-tei:80",
+        default_embedding_model="org/other-model",
+        default_embedding_dimensions=768,
+    )
+
+    await asyncio.to_thread(migrate_database, moved)
+
+    default, _ = await _read(moved)
+    second = await _by_id(empty_database_url, second_id)
+    for knowledge_base in (default, second):
+        assert (
+            knowledge_base.embedding_endpoint,
+            knowledge_base.embedding_model,
+            knowledge_base.embedding_dimensions,
+        ) == ("http://new-tei:80", "org/other-model", 768)
+
+
+async def test_주소만_바뀌면_모든_지식베이스의_살아_있는_판의_주소가_바뀌고_재색인은_필요하지_않다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    settings = make_settings(empty_database_url)
+    await asyncio.to_thread(migrate_database, settings)
+    second_id = await _insert_second_knowledge_base(
+        empty_database_url, embedding_model="BAAI/bge-m3", embedding_dimensions=1024
+    )
+    second_version_id = await _insert_current_version(empty_database_url, second_id)
+
+    moved = make_settings(empty_database_url, default_embedding_url="http://new-tei:80")
+    await asyncio.to_thread(migrate_database, moved)
+
     with psycopg.connect(empty_database_url, autocommit=True) as connection:
-        tables = connection.execute(
-            "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'"
+        endpoints = connection.execute(
+            "SELECT id, embedding_endpoint FROM index_versions"
         ).fetchall()
-    assert tables == [(0,)]
+    assert {endpoint for _, endpoint in endpoints} == {"http://new-tei:80"}
+    assert second_version_id in {identifier for identifier, _ in endpoints}
+    reasons = await asyncio.to_thread(read_reindex_reasons, moved)
+    assert [(name, found) for name, _, found in reasons] == [("default", ()), ("second", ())]
+
+
+async def test_리랭커를_뺐다가_다시_넣으면_리랭커_사용이_참인_지식베이스에만_주소가_돌아온다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    with_reranker = make_settings(empty_database_url)
+    await asyncio.to_thread(migrate_database, with_reranker)
+    enabled_id = await _insert_second_knowledge_base(
+        empty_database_url,
+        name="켠것",
+        reranker_enabled=True,
+        reranker_endpoint="http://reranker:80",
+        reranker_model="BAAI/bge-reranker-v2-m3",
+    )
+    disabled_id = await _insert_second_knowledge_base(empty_database_url, name="끈것")
+
+    without = make_settings(empty_database_url, default_reranker_url=None)
+    await asyncio.to_thread(migrate_database, without)
+    removed = [
+        await _reranker_columns(empty_database_url, identifier)
+        for identifier in (enabled_id, disabled_id)
+    ]
+    default_removed = (await _read(without))[0]
+    await asyncio.to_thread(migrate_database, with_reranker)
+
+    assert removed == [(True, None, None), (False, None, None)]
+    assert (default_removed.reranker_endpoint, default_removed.reranker_model) == (None, None)
+    assert await _reranker_columns(empty_database_url, enabled_id) == (
+        True,
+        "http://reranker:80",
+        "BAAI/bge-reranker-v2-m3",
+    )
+    assert await _reranker_columns(empty_database_url, disabled_id) == (False, None, None)
+    restored_default = (await _read(with_reranker))[0]
+    assert restored_default.reranker_endpoint == "http://reranker:80"
+    assert restored_default.reranker_enabled is True
+
+
+async def test_처음_만든_기본_지식베이스는_설치에_리랭커가_있으면_리랭커_사용이_켜진다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    settings = make_settings(empty_database_url)
+
+    await asyncio.to_thread(migrate_database, settings)
+
+    assert (await _read(settings))[0].reranker_enabled is True
+
+
+async def test_처음_만든_기본_지식베이스는_설치에_리랭커가_없으면_리랭커_사용이_꺼진다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    settings = make_settings(empty_database_url, default_reranker_url=None)
+
+    await asyncio.to_thread(migrate_database, settings)
+
+    assert (await _read(settings))[0].reranker_enabled is False
+
+
+async def test_기본_지식베이스에서_기본_그룹을_뺀_뒤_다시_돌려도_다시_잇지_않는다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    settings = make_settings(empty_database_url)
+    await asyncio.to_thread(migrate_database, settings)
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        connection.execute("DELETE FROM knowledge_base_groups")
+
+    await asyncio.to_thread(migrate_database, settings)
+
+    assert _count(empty_database_url, "knowledge_base_groups") == 0
+
+
+async def test_기본_그룹과_지식베이스의_이름을_바꾼_뒤_다시_돌려도_default가_새로_생기지_않는다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    settings = make_settings(empty_database_url)
+    await asyncio.to_thread(migrate_database, settings)
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        connection.execute("UPDATE groups SET name = '전체' WHERE is_default")
+        connection.execute("UPDATE knowledge_bases SET name = '사규' WHERE is_default")
+
+    await asyncio.to_thread(migrate_database, settings)
+
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        groups = connection.execute("SELECT name, is_default FROM groups").fetchall()
+        knowledge_bases = connection.execute(
+            "SELECT name, is_default FROM knowledge_bases"
+        ).fetchall()
+        links = connection.execute("SELECT count(*) FROM knowledge_base_groups").fetchone()
+    assert groups == [("전체", True)]
+    assert knowledge_bases == [("사규", True)]
+    assert links == (1,)
+
+
+async def test_기본_그룹이_없으면_새로_만들고_지식베이스가_이미_있으면_둘을_이어_준다(
+    empty_database_url: str, make_settings: SettingsFactory
+) -> None:
+    settings = make_settings(empty_database_url)
+    await asyncio.to_thread(migrate_database, settings)
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        connection.execute("DELETE FROM knowledge_base_groups")
+        # 0007 이전의 옛 설치처럼 기본 그룹이 아직 표시 없이 이름만 `default`인 상태는
+        # 마이그레이션이 표시를 세우므로 시험할 수 없다. 여기서는 기본 그룹을 통째로 잃은 설치를
+        # 본다.
+        connection.execute("DELETE FROM groups")
+
+    await asyncio.to_thread(migrate_database, settings)
+
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        groups = connection.execute("SELECT name, is_default FROM groups").fetchall()
+        links = connection.execute("SELECT count(*) FROM knowledge_base_groups").fetchone()
+    assert groups == [("default", True)]
+    assert links == (1,)
 
 
 async def test_2000차원은_받는다(empty_database_url: str, make_settings: SettingsFactory) -> None:
@@ -257,6 +570,14 @@ def _alter_current_version(database_url: str, **columns: object) -> None:
         )
 
 
+def _default_knowledge_base_id(database_url: str) -> UUID:
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        row = connection.execute("SELECT id FROM knowledge_bases WHERE is_default").fetchone()
+    assert row is not None
+    identifier: UUID = row[0]
+    return identifier
+
+
 def test_migrate_명령은_색인을_그대로_쓰면_지식베이스마다_그_한_줄을_찍는다(
     command_environment: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -277,7 +598,8 @@ def test_migrate_명령은_재색인이_필요하면_까닭_코드들과_할_일
     main(["migrate"])
 
     assert capsys.readouterr().out.splitlines() == [
-        "재색인 필요: default (chunker_changed, tokenizer_changed)."
+        f"재색인 필요: default ({_default_knowledge_base_id(empty_database_url)})"
+        " (chunker_changed, tokenizer_changed)."
         " 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요."
     ]
 
@@ -300,8 +622,8 @@ def test_migrate_명령은_지식베이스마다_한_줄씩_찍고_재색인을_
 
     assert sorted(capsys.readouterr().out.splitlines()) == [
         "색인을 그대로 씁니다: second",
-        "재색인 필요: default (schema_changed)."
-        " 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요.",
+        f"재색인 필요: default ({_default_knowledge_base_id(empty_database_url)})"
+        " (schema_changed). 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요.",
     ]
     with psycopg.connect(empty_database_url, autocommit=True) as connection:
         statuses = connection.execute("SELECT status FROM index_versions").fetchall()
@@ -373,11 +695,7 @@ def test_migrate_명령은_리랭커가_없는데_최소_점수가_있으면_변
     assert caught.value.code == 1
     assert "RAG_DEFAULT_MIN_SCORE" in error
     assert "0.37" not in error
-    with psycopg.connect(empty_database_url, autocommit=True) as connection:
-        tables = connection.execute(
-            "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'"
-        ).fetchall()
-    assert tables == [(0,)]
+    assert _count(empty_database_url, "knowledge_bases") == 0
 
 
 def test_migrate_명령은_필수_설정이_없으면_값을_찍지_않고_종료_코드_1이다(

@@ -215,5 +215,6 @@ def test_백업_작업이_남아_있으면_0007을_내리다_멈추고_판은_�
     with _connect(empty_database_url) as connection:
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
         tables = _table_names(connection)
-    assert version == [("0007",)]
+    # 내리기는 한 트랜잭션이라 0008을 내린 것도 함께 되돌아가 판은 머리(0008)로 남는다.
+    assert version == [("0008",)]
     assert "backup_schedules" in tables

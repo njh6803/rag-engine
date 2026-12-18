@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
+import psycopg
 import pytest
 from tests.harness import RunningServer
 from tests.support.pull_source_http import SOURCES, default_group_id, errors, request
@@ -118,6 +119,20 @@ def test_그룹을_적지_않으면_기본_그룹이고_없는_그룹의_UUID면
     assert response.status_code == 404
     assert response.json()["code"] == "group_not_found"
     assert request(server, "GET", f"{SOURCES}/wiki").status_code == 404
+
+
+def test_기본_그룹의_이름을_바꿔도_그룹을_적지_않은_원천은_그_그룹에_든다(
+    server: RunningServer, parent: Path
+) -> None:
+    (parent / FOLDER).mkdir()
+    group_id = default_group_id(server)
+    with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
+        connection.execute("UPDATE groups SET name = '전체' WHERE is_default")
+
+    response = _create(server)
+
+    assert response.status_code == 201
+    assert (response.json()["group_id"], response.json()["group"]) == (group_id, "전체")
 
 
 def test_그룹을_적은_UUID로_만들면_그_그룹이_응답에_실린다(
