@@ -176,6 +176,35 @@ describe("설정", () => {
     expect(screen.getByText(aGroupId("빈 그룹"))).toBeTruthy();
   });
 
+  test("이름을 고치는 사이 다른 운영자가 설명을 바꿔도 저장은 이름만 보낸다", async () => {
+    const server = open("빈 그룹");
+    const user = userEvent.setup();
+    const name = await screen.findByLabelText<HTMLInputElement>(/이름/u);
+    await user.type(name, "추가");
+
+    network.use(
+      http.get(api("/admin/groups/:id"), () =>
+        HttpResponse.json(aGroupDetail("빈 그룹", { description: "다른 운영자가 고친 설명" })),
+      ),
+    );
+    // SWR 은 방금 읽은 2초 안의 포커스 읽기를 겹침으로 거른다. 그 간격이 지난 뒤 포커스를 준다.
+    await new Promise((resolve) => setTimeout(resolve, 2_200));
+    fireEvent.focus(window);
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>(/설명/u).value).toBe(
+        "다른 운영자가 고친 설명",
+      );
+    });
+    expect(name.value).toBe("빈 그룹추가");
+
+    await user.click(screen.getByRole("button", { name: "저장" }));
+
+    await waitFor(() => {
+      expect(server.calls).toHaveLength(1);
+    });
+    expect(server.calls[0]?.body).toEqual({ name: "빈 그룹추가" });
+  }, 15_000);
+
   test("되돌리기는 읽은 값으로 칸을 되돌린다", async () => {
     open("빈 그룹");
     const user = userEvent.setup();

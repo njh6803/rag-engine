@@ -4,8 +4,8 @@
 // 설정(이름과 설명 수정), 삭제를 보인다. 이름을 수정해도 주소가 그대로다(UUID 로 가리킨다). 없는 UUID 의 주소를 열면 "그룹을 찾을 수
 // 없습니다" 와 목록으로 가는 링크를 보인다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보인다.
 //
-// 설정의 칸은 서버에서 읽은 값에서 시작하고, 사람이 고치면 그 값을 따로 든다. 저장하면 고친 칸만 보내고, 응답으로 화면의 값을
-// 바꾼 뒤 칸을 다시 읽은 값에 맞춘다. 삭제는 목록 화면과 같은 순서(`GroupDelete`)를 거치고 지우면 목록으로 간다.
+// 설정의 칸은 서버에서 읽은 값에서 시작하고, 사람이 고친 칸만 그 값을 따로 든다. 고치지 않은 칸은 주기 읽기가 가져온 최신 값을
+// 따라간다. 저장하면 읽은 값과 다른 칸만 보내고, 응답으로 화면의 값을 바꾼 뒤 칸을 다시 읽은 값에 맞춘다. 삭제는 목록 화면과 같은 순서(`GroupDelete`)를 거치고 지우면 목록으로 간다.
 
 import { useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
@@ -28,13 +28,17 @@ interface LoadedProps {
 
 function Loaded({ group, onSaved }: LoadedProps) {
   const action = useGroupAction();
-  // 사람이 고친 값. 건드리지 않았으면 null 이고 칸은 읽은 값을 그대로 보인다.
-  const [edited, setEdited] = useState<GroupSettingsValue | null>(null);
+  // 사람이 고친 칸의 값. 칸마다 따로 든다. 건드리지 않은 칸은 없고, 그 칸은 주기 읽기가 가져온 최신 값을
+  // 보인다(이름만 고치는 사이 다른 운영자가 바꾼 설명이 저장 때 옛 값으로 되돌아가지 않게 한다).
+  const [edited, setEdited] = useState<Partial<GroupSettingsValue>>({});
   const [issues, setIssues] = useState<GroupIssues>({});
   const [deleting, setDeleting] = useState(false);
 
   const read: GroupSettingsValue = { name: group.name, description: group.description };
-  const settings = edited ?? read;
+  const settings: GroupSettingsValue = {
+    name: edited.name ?? read.name,
+    description: edited.description ?? read.description,
+  };
   const dirty = settings.name !== read.name || settings.description !== read.description;
 
   const save = (): void => {
@@ -53,14 +57,14 @@ function Loaded({ group, onSaved }: LoadedProps) {
       ...(settings.description === read.description ? {} : { description: settings.description }),
     };
     if (Object.keys(changes).length === 0) {
-      setEdited(null);
+      setEdited({});
       return;
     }
     void action
       .run(() => updateGroup(group.id, changes))
       .then((result) => {
         if ("value" in result) {
-          setEdited(null);
+          setEdited({});
           onSaved(result.value);
         } else {
           setIssues(issuesOf(result));
@@ -74,7 +78,12 @@ function Loaded({ group, onSaved }: LoadedProps) {
         group={group}
         settings={settings}
         onSettings={(next) => {
-          setEdited(next);
+          // 값이 바뀐 칸만 고친 칸으로 든다.
+          setEdited((before) => ({
+            ...before,
+            ...(next.name === settings.name ? {} : { name: next.name }),
+            ...(next.description === settings.description ? {} : { description: next.description }),
+          }));
           setIssues({});
         }}
         issues={issues}
@@ -83,7 +92,7 @@ function Loaded({ group, onSaved }: LoadedProps) {
         dirty={dirty}
         onSave={save}
         onReset={() => {
-          setEdited(null);
+          setEdited({});
           setIssues({});
           action.clear();
         }}

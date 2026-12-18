@@ -864,9 +864,14 @@ describe("파일 올리기의 그룹 칸", () => {
 
   test("올리는 동안에는 그룹을 바꾸지 못한다", async () => {
     serve([documentRow()]);
+    // 고정한 지연 대신 응답을 직접 풀어, 부하가 있는 실행에서도 올리는 도중의 모습을 놓치지 않는다.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     network.use(
       http.post(api("/ingest/documents"), async () => {
-        await new Promise((resolve) => setTimeout(resolve, 200));
+        await held;
         return HttpResponse.json(
           { action: "created", document_id: "0190f2c1-0000-7000-8000-00000000ffff", job_id: null },
           { status: 202 },
@@ -881,6 +886,7 @@ describe("파일 올리기의 그룹 칸", () => {
     await user.upload(within(dialog).getByLabelText("올릴 파일"), pdf("가.pdf"));
 
     expect(within(dialog).getByLabelText<HTMLSelectElement>("그룹").disabled).toBe(true);
+    release();
     await within(dialog).findByText("올렸습니다. 차례가 오면 수집합니다.");
     expect(within(dialog).getByLabelText<HTMLSelectElement>("그룹").disabled).toBe(false);
   });
