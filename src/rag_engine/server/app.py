@@ -59,7 +59,7 @@ from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps, settle_timing_writes
 from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_reader
 from rag_engine.app.source_folders import SourceFolders
-from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
+from rag_engine.domain.errors import ErrorCode, GroupNotEmptyError, InvalidInput, RequestError
 from rag_engine.domain.ports import (
     ConnectorRegistry,
     FreeSpaceReader,
@@ -75,6 +75,7 @@ from rag_engine.server.admin_backup_schedule_api import build_admin_backup_sched
 from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_diag_bundle_api import build_admin_diag_bundle_router
 from rag_engine.server.admin_document_api import build_admin_document_router
+from rag_engine.server.admin_group_api import build_admin_group_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
 from rag_engine.server.admin_release_api import build_admin_release_router
 from rag_engine.server.admin_search_api import build_admin_search_router
@@ -85,7 +86,11 @@ from rag_engine.server.ingest_api import build_ingest_router
 from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.openapi_problems import install_problem_contract
 from rag_engine.server.permissions import check_permission
-from rag_engine.server.problem_response import problem_response, validation_response
+from rag_engine.server.problem_response import (
+    group_not_empty_response,
+    problem_response,
+    validation_response,
+)
 from rag_engine.server.problems import ValidationIssue, validation_issue_of
 from rag_engine.server.read_tools import register_read_tools
 from rag_engine.server.release_info import read_release_info, version_lines
@@ -128,6 +133,10 @@ def _install_error_handlers(app: FastAPI) -> None:
         issue = ValidationIssue(loc=["body", *error.loc], type=error.kind, msg=str(error))
         return validation_response(request_id_of(request.scope), [issue])
 
+    async def on_group_not_empty(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, GroupNotEmptyError)
+        return group_not_empty_response(error, request_id_of(request.scope))
+
     async def on_request_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestError)
         # 401에는 미들웨어의 401처럼 `WWW-Authenticate`를 싣는다. 글 없이 올린 오류는 `detail`이
@@ -148,6 +157,7 @@ def _install_error_handlers(app: FastAPI) -> None:
 
     app.add_exception_handler(RequestValidationError, on_validation_error)
     app.add_exception_handler(InvalidInput, on_invalid_input)
+    app.add_exception_handler(GroupNotEmptyError, on_group_not_empty)
     app.add_exception_handler(RequestError, on_request_error)
     app.add_exception_handler(Exception, on_unhandled)
 
@@ -402,6 +412,8 @@ def assemble_app(
         settings.schedule_timezone,
     )
     app.include_router(admin_query_router, dependencies=guard)
+    admin_group_router = build_admin_group_router(unit_of_work, settings.deleted_retention_days)
+    app.include_router(admin_group_router, dependencies=guard)
     admin_search_router = build_admin_search_router(
         search_deps, default_top_k=settings.search_default_top_k
     )
@@ -429,6 +441,7 @@ def assemble_app(
             *auth_router.routes,
             *account_router.routes,
             *admin_query_router.routes,
+            *admin_group_router.routes,
             *admin_dashboard_router.routes,
             *admin_backup_router.routes,
             *admin_backup_schedule_router.routes,

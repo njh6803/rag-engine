@@ -1,0 +1,60 @@
+"""그룹과 지식베이스가 함께 쓰는 이름 규칙(group-kb 명세 "이름과 식별자").
+
+이름은 사람이 읽는 글자라서 한글과 공백을 쓴다. 저장하기 전에 유니코드 정규화(NFC)로 같은
+글자의 여러 표현을 하나로 맞추고, 앞뒤 공백을 떼고, 이어진 공백을 하나로 줄인다. 다듬은 이름은
+1자 이상 50자 이하이고, 줄 바꿈과 탭 같은 제어 문자가 든 이름과 UUID로 읽히는 글자는 받지
+않는다(사람과 클라이언트가 이름과 UUID를 헷갈리지 않게 하려는 것이다). 대소문자는 가리므로
+`Sales`와 `sales`는 다른 이름이다. 설명은 500자 이하이고 비어도 된다. 규칙은 만들 때와 이름을
+고칠 때만 걸고 이미 저장된 이름은 그대로 둔다.
+"""
+
+import re
+import unicodedata
+from typing import Final
+from uuid import UUID
+
+NAME_MAX_LENGTH: Final = 50
+DESCRIPTION_MAX_LENGTH: Final = 500
+
+_WHITESPACE_RUN: Final = re.compile(r"\s+")
+_CONTROL_CATEGORY: Final = "Cc"
+
+NAME_RULE_MESSAGE: Final = (
+    f"이름은 1자 이상 {NAME_MAX_LENGTH}자 이하로 적는다. 줄 바꿈과 UUID 모양의 글자는 쓸 수 없다"
+)
+DESCRIPTION_RULE_MESSAGE: Final = (
+    f"설명은 {DESCRIPTION_MAX_LENGTH}자 이하로 적는다. 널 문자(NUL)는 쓸 수 없다"
+)
+
+
+class InvalidResourceName(ValueError):
+    """이름이나 설명이 규칙에 어긋난다. 글은 이 저장소가 쓴 것이고 받은 값을 되울리지 않는다."""
+
+
+def normalize_name(raw: str) -> str:
+    """이름을 규칙대로 다듬어 낸다. 규칙에 어긋나면 `InvalidResourceName`을 올린다."""
+    composed = unicodedata.normalize("NFC", raw)
+    if any(unicodedata.category(char) == _CONTROL_CATEGORY for char in composed):
+        raise InvalidResourceName(NAME_RULE_MESSAGE)
+    trimmed = _WHITESPACE_RUN.sub(" ", composed.strip())
+    if not 1 <= len(trimmed) <= NAME_MAX_LENGTH or _reads_as_uuid(trimmed):
+        raise InvalidResourceName(NAME_RULE_MESSAGE)
+    return trimmed
+
+
+def check_description(raw: str) -> str:
+    """설명이 500자 이하이고 NUL이 없는지 본다. 비어도 되고 줄 바꿈을 품어도 된다.
+
+    PostgreSQL의 text 칸은 NUL을 담지 못하므로 저장 전에 막아 500 대신 422가 나게 한다.
+    """
+    if len(raw) > DESCRIPTION_MAX_LENGTH or "\x00" in raw:
+        raise InvalidResourceName(DESCRIPTION_RULE_MESSAGE)
+    return raw
+
+
+def _reads_as_uuid(text: str) -> bool:
+    try:
+        UUID(text)
+    except ValueError:
+        return False
+    return True

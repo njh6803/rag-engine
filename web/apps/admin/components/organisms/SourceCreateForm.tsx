@@ -7,7 +7,7 @@
 // 이 부품은 서버 요청을 모른다. 칸의 값은 쓰는 쪽이 들고(`value`), 바뀔 때마다 `onChange` 로 새 값을 받는다.
 import { Button, TextField } from "@rag-engine/ui";
 import type { ReactNode } from "react";
-import type { Group } from "../../api/folders";
+import type { Group } from "../../api/groups";
 import type { ScheduleDraft } from "../../format/schedule";
 import type { SourceIssues } from "../../format/sourceIssues";
 import type { CheckOutcome } from "../../hooks/queries/sources/folders";

@@ -369,11 +369,31 @@ export interface paths {
     /** Groups */
     get: operations["list_groups"];
     put?: never;
-    post?: never;
+    /** Create */
+    post: operations["create_group"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/groups/{group_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Group */
+    get: operations["get_group"];
+    put?: never;
+    post?: never;
+    /** Delete */
+    delete: operations["delete_group"];
+    options?: never;
+    head?: never;
+    /** Update */
+    patch: operations["update_group"];
     trace?: never;
   };
   "/api/v1/admin/dashboard": {
@@ -1477,6 +1497,23 @@ export interface components {
       enabled?: boolean;
     };
     /**
+     * CreateGroupRequest
+     * @description 그룹 생성의 본문.
+     */
+    CreateGroupRequest: {
+      /**
+       * Name
+       * @description 그룹 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). 다듬은 이름은 1자 이상 50자 이하이고 줄 바꿈이나 UUID 모양의 글자를 담지 않는다. 같은 이름의 그룹이 있으면 409다. 대소문자는 가린다
+       */
+      name: string;
+      /**
+       * Description
+       * @description 그룹의 설명. 500자 이하이고 비어도 된다
+       * @default
+       */
+      description?: string;
+    };
+    /**
      * CreatePullSourceRequest
      * @description 가져오는 원천을 만드는 본문. `schedule`은 다섯 칸 cron 표현식이고 적지 않으면 일정이 없다.
      */
@@ -1801,6 +1838,9 @@ export interface components {
       | "document_not_found"
       | "knowledge_base_not_found"
       | "group_not_found"
+      | "group_name_taken"
+      | "group_not_empty"
+      | "group_protected"
       | "job_not_found"
       | "token_not_found"
       | "upload_too_large"
@@ -1855,14 +1895,132 @@ export interface components {
       | "diagnostic_bundle_write_failed"
       | "judge_unavailable"
       | "judge_rejected";
+    /**
+     * GroupDetailResponse
+     * @description 그룹 하나의 응답. 삭제 창이 쓰는 수를 더 싣는다.
+     */
+    GroupDetailResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 그룹의 UUID. 수집 API의 `group`, 문서 목록의 `group`, 원천 만들기의 `group`에 적는다
+       */
+      id: string;
+      /**
+       * Name
+       * @description 그룹 이름
+       */
+      name: string;
+      /**
+       * Description
+       * @description 그룹의 설명. 적지 않았으면 빈 글자
+       */
+      description: string;
+      /**
+       * Is Default
+       * @description 기본 그룹인지. 그룹을 적지 않은 수집과 원천 만들기가 이 그룹을 쓴다
+       */
+      is_default: boolean;
+      /**
+       * Knowledge Bases
+       * @description 이 그룹이 든 지식베이스(UUID와 이름). 이름 순이다. 어느 지식베이스에도 들지 않았으면 비어 있다
+       */
+      knowledge_bases: components["schemas"]["KnowledgeBaseRefResponse"][];
+      /**
+       * Document Count
+       * @description 지워지지 않은 문서의 수
+       */
+      document_count: number;
+      /**
+       * Source Count
+       * @description 지워지지 않은 가져오는 원천의 수. 밀어 넣는 원천은 세지 않는다
+       */
+      source_count: number;
+      /**
+       * Deleted Document Count
+       * @description 임시 삭제했고 아직 완전히 지우지 않은 문서의 수
+       */
+      deleted_document_count: number;
+      /**
+       * Deleted Source Count
+       * @description 지운 뒤 보관 중인 가져오는 원천의 수
+       */
+      deleted_source_count: number;
+      /**
+       * Retention Ends At
+       * @description 보관 중인 문서와 원천이 가장 늦게 보관 기간을 마치는 때. 없으면 null
+       */
+      retention_ends_at: string | null;
+    };
     /** GroupListResponse */
     GroupListResponse: {
       /** Groups */
       groups: components["schemas"]["GroupResponse"][];
     };
     /**
+     * GroupNotEmptyProblem
+     * @description 409 `group_not_empty` 응답. 삭제하려던 그룹에 남은 것의 수 넷과 보관 기간이 가장 늦게 끝나는
+     *     때를 싣는다(group-kb 명세 "관리 API").
+     */
+    GroupNotEmptyProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+      /**
+       * Document Count
+       * @description 지워지지 않은 문서의 수
+       */
+      document_count: number;
+      /**
+       * Deleted Document Count
+       * @description 임시 삭제했고 아직 완전히 지우지 않은 문서의 수
+       */
+      deleted_document_count: number;
+      /**
+       * Source Count
+       * @description 지워지지 않은 가져오는 원천의 수
+       */
+      source_count: number;
+      /**
+       * Deleted Source Count
+       * @description 지운 뒤 보관 중인 가져오는 원천의 수
+       */
+      deleted_source_count: number;
+      /**
+       * Retention Ends At
+       * @description 그 문서와 원천 가운데 보관 기간이 가장 늦게 끝나는 때. 없으면 null
+       */
+      retention_ends_at: string | null;
+    };
+    /**
      * GroupResponse
-     * @description 그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다.
+     * @description 그룹 하나와 그 그룹에 걸린 수. 그룹 목록과 원천 만들기 창의 그룹 칸이 쓴다.
      */
     GroupResponse: {
       /**
@@ -1886,6 +2044,21 @@ export interface components {
        * @description 기본 그룹인지. 그룹을 적지 않은 수집과 원천 만들기가 이 그룹을 쓴다
        */
       is_default: boolean;
+      /**
+       * Knowledge Bases
+       * @description 이 그룹이 든 지식베이스(UUID와 이름). 이름 순이다. 어느 지식베이스에도 들지 않았으면 비어 있다
+       */
+      knowledge_bases: components["schemas"]["KnowledgeBaseRefResponse"][];
+      /**
+       * Document Count
+       * @description 지워지지 않은 문서의 수
+       */
+      document_count: number;
+      /**
+       * Source Count
+       * @description 지워지지 않은 가져오는 원천의 수. 밀어 넣는 원천은 세지 않는다
+       */
+      source_count: number;
     };
     /**
      * IndexStateStatus
@@ -2191,6 +2364,23 @@ export interface components {
     KnowledgeBaseListResponse: {
       /** Knowledge Bases */
       knowledge_bases: components["schemas"]["KnowledgeBaseResponse"][];
+    };
+    /**
+     * KnowledgeBaseRefResponse
+     * @description 지식베이스 하나를 가리키는 짧은 값.
+     */
+    KnowledgeBaseRefResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 지식베이스의 UUID
+       */
+      id: string;
+      /**
+       * Name
+       * @description 지식베이스 이름
+       */
+      name: string;
     };
     /** KnowledgeBaseResponse */
     KnowledgeBaseResponse: {
@@ -3025,6 +3215,22 @@ export interface components {
       retention?: number | null;
     };
     /**
+     * UpdateGroupRequest
+     * @description 그룹 수정의 본문. 보낸 칸만 고친다.
+     */
+    UpdateGroupRequest: {
+      /**
+       * Name
+       * @description 새 이름. 규칙은 생성과 같다. 적지 않으면 그대로 둔다
+       */
+      name?: string | null;
+      /**
+       * Description
+       * @description 새 설명. 빈 글자는 설명을 비운다. 적지 않으면 그대로 둔다
+       */
+      description?: string | null;
+    };
+    /**
      * UpdateSourceRequest
      * @description 가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터, 그룹은 받지 않는다.
      *     `schedule`은 적지 않으면 그대로 두고, `null`로 적으면 일정을 없앤다(`schedule_given`).
@@ -3105,7 +3311,6 @@ export interface components {
       /**
        * Detail
        * @description 자세한 설명(선택)
-       * @default null
        */
       detail?: string | null;
       /**
@@ -3801,6 +4006,189 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["GroupListResponse"];
+        };
+      };
+    };
+  };
+  create_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateGroupRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GroupDetailResponse"];
+        };
+      };
+      /** @description 같은 이름의 그룹이 이미 있다(`group_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 이름이 1자 이상 50자 이하가 아니거나 줄 바꿈이나 UUID 모양의 글자를 담았다. 설명이 500자를 넘었다(`validation_error`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GroupDetailResponse"];
+        };
+      };
+      /** @description 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 기본 그룹은 지울 수 없다(`group_protected`, 본문은 `ProblemDetails`). 문서(임시 삭제해 보관 중인 것 포함)나 가져오는 원천(지운 뒤 보관 중인 것 포함)이 남았다(`group_not_empty`, 본문은 `GroupNotEmptyProblem`이라 남은 것의 수 넷과 보관 기간이 끝나는 때를 싣는다) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            components["schemas"]["GroupNotEmptyProblem"] | components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  update_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateGroupRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GroupDetailResponse"];
+        };
+      };
+      /** @description 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 같은 이름의 그룹이 이미 있다(`group_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 이름이 1자 이상 50자 이하가 아니거나 줄 바꿈이나 UUID 모양의 글자를 담았다. 설명이 500자를 넘었다(`validation_error`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };

@@ -15,10 +15,11 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
+from rag_engine.app.admin_groups import retention_ends_at
 from rag_engine.app.admin_queries import DocumentReport, IndexReport, JobReport
 from rag_engine.domain.entities import (
     DocumentState,
-    Group,
+    GroupUsage,
     IndexStateStatus,
     IndexVersionStatus,
     Job,
@@ -215,8 +216,17 @@ class JobDetailResponse(BaseModel):
         )
 
 
+class KnowledgeBaseRefResponse(BaseModel):
+    """지식베이스 하나를 가리키는 짧은 값."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID = Field(description="지식베이스의 UUID")
+    name: str = Field(description="지식베이스 이름")
+
+
 class GroupResponse(BaseModel):
-    """그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다."""
+    """그룹 하나와 그 그룹에 걸린 수. 그룹 목록과 원천 만들기 창의 그룹 칸이 쓴다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -231,13 +241,48 @@ class GroupResponse(BaseModel):
         description="기본 그룹인지. 그룹을 적지 않은 수집과 원천 만들기가 이 그룹을 쓴다"
     )
 
+    knowledge_bases: list[KnowledgeBaseRefResponse] = Field(
+        description="이 그룹이 든 지식베이스(UUID와 이름). 이름 순이다. 어느 지식베이스에도 들지"
+        " 않았으면 비어 있다"
+    )
+    document_count: int = Field(description="지워지지 않은 문서의 수")
+    source_count: int = Field(
+        description="지워지지 않은 가져오는 원천의 수. 밀어 넣는 원천은 세지 않는다"
+    )
+
     @staticmethod
-    def of(group: Group) -> "GroupResponse":
+    def of(usage: GroupUsage) -> "GroupResponse":
         return GroupResponse(
-            id=group.id,
-            name=group.name,
-            description=group.description,
-            is_default=group.is_default,
+            id=usage.group.id,
+            name=usage.group.name,
+            description=usage.group.description,
+            is_default=usage.group.is_default,
+            knowledge_bases=[
+                KnowledgeBaseRefResponse(id=ref.id, name=ref.name) for ref in usage.knowledge_bases
+            ],
+            document_count=usage.document_count,
+            source_count=usage.source_count,
+        )
+
+
+class GroupDetailResponse(GroupResponse):
+    """그룹 하나의 응답. 삭제 창이 쓰는 수를 더 싣는다."""
+
+    deleted_document_count: int = Field(
+        description="임시 삭제했고 아직 완전히 지우지 않은 문서의 수"
+    )
+    deleted_source_count: int = Field(description="지운 뒤 보관 중인 가져오는 원천의 수")
+    retention_ends_at: datetime | None = Field(
+        description="보관 중인 문서와 원천이 가장 늦게 보관 기간을 마치는 때. 없으면 null"
+    )
+
+    @staticmethod
+    def detail_of(usage: GroupUsage, retention_days: int) -> "GroupDetailResponse":
+        return GroupDetailResponse(
+            **GroupResponse.of(usage).model_dump(),
+            deleted_document_count=usage.deleted_document_count,
+            deleted_source_count=usage.deleted_source_count,
+            retention_ends_at=retention_ends_at(usage, retention_days),
         )
 
 

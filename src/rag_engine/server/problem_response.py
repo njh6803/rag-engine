@@ -6,11 +6,12 @@ from uuid import UUID
 
 from starlette.responses import JSONResponse
 
-from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.errors import ErrorCode, GroupNotEmptyError
 from rag_engine.server.problems import (
     ERROR_STATUS,
     ERROR_TITLE,
     PROBLEM_MEDIA_TYPE,
+    GroupNotEmptyProblem,
     ProblemDetails,
     ValidationIssue,
     ValidationProblem,
@@ -35,6 +36,28 @@ def problem_response(
         problem.model_dump(mode="json", exclude_none=True),
         status_code=problem.status,
         headers=headers,
+        media_type=PROBLEM_MEDIA_TYPE,
+    )
+
+
+def group_not_empty_response(error: GroupNotEmptyError, request_id: UUID) -> JSONResponse:
+    """409 `group_not_empty` 응답. 남은 것의 수 넷과 보관 기간이 끝나는 때를 본문에 싣는다."""
+    code = ErrorCode.GROUP_NOT_EMPTY
+    problem = GroupNotEmptyProblem(
+        title=ERROR_TITLE[code],
+        status=ERROR_STATUS[code],
+        code=code,
+        request_id=request_id,
+        detail=str(error),
+        document_count=error.document_count,
+        deleted_document_count=error.deleted_document_count,
+        source_count=error.source_count,
+        deleted_source_count=error.deleted_source_count,
+        retention_ends_at=error.retention_ends_at,
+    )
+    return JSONResponse(
+        problem.model_dump(mode="json"),
+        status_code=problem.status,
         media_type=PROBLEM_MEDIA_TYPE,
     )
 

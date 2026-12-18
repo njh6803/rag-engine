@@ -47,6 +47,14 @@ describe("오류 코드의 말", () => {
     expect(stale, "계약에 없는 코드(api/failure/messages.ts 에서 뺀다)").toEqual([]);
   });
 
+  test("그룹의 새 코드 셋은 화면이 정한 문장을 가졌다", () => {
+    expect(messageOfCode("group_name_taken")).toBe("같은 이름의 그룹이 이미 있습니다.");
+    expect(messageOfCode("group_not_empty")).toBe(
+      "문서나 원천이 남은 그룹은 삭제할 수 없습니다. 비운 뒤에 삭제하세요.",
+    );
+    expect(messageOfCode("group_protected")).toBe("기본 그룹은 삭제할 수 없습니다.");
+  });
+
   test("계약을 읽었다면 코드가 하나 이상이다", () => {
     expect(contractCodes().length).toBeGreaterThan(0);
   });

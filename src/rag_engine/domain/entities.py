@@ -205,6 +205,42 @@ class Group:
 
 
 @dataclass(frozen=True, slots=True)
+class KnowledgeBaseRef:
+    """지식베이스 하나를 가리키는 짧은 값(UUID와 이름). 그룹의 응답이 든 지식베이스를 이렇게
+    싣는다."""
+
+    id: UUID
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class GroupUsage:
+    """그룹과 그 그룹에 걸린 것의 수(group-kb 명세 "관리 API"). `document_count`는 지워지지 않은
+    문서, `source_count`는 지워지지 않은 가져오는 원천이다(밀어 넣는 원천은 그룹에 속하지 않아
+    세지 않는다). 삭제 창이 쓰는 `deleted_document_count`(임시 삭제했고 아직 완전히 지우지 않은
+    문서)와 `deleted_source_count`(지운 뒤 보관 중인 원천)는 지운 시각 가운데 가장 늦은 때
+    `last_deleted_at`과 함께 읽는다. 보관 기간이 끝나는 때는 이 시각에 보관 일수를 더한 것이다."""
+
+    group: Group
+    knowledge_bases: tuple[KnowledgeBaseRef, ...]
+    document_count: int
+    source_count: int
+    deleted_document_count: int
+    deleted_source_count: int
+    last_deleted_at: datetime | None
+
+    @property
+    def is_empty(self) -> bool:
+        """문서(보관 중인 것 포함)와 가져오는 원천(보관 중인 것 포함)이 하나도 없는가."""
+        return not (
+            self.document_count
+            or self.source_count
+            or self.deleted_document_count
+            or self.deleted_source_count
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ChunkingConfig:
     """청킹 설정의 원본. 색인 판은 해시만이 아니라 이 원본도 적어 둔다."""
 

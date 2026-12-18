@@ -105,6 +105,9 @@ SPEC_PROBLEM_CODES = {
     "diagnostic_bundle_in_progress",
     "diagnostic_folder_unavailable",
     "diagnostic_bundle_write_failed",
+    "group_name_taken",
+    "group_not_empty",
+    "group_protected",
 }
 
 # 도구 오류의 코드(명세 "MCP 도구").
@@ -121,7 +124,7 @@ def test_작업_코드_스물아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_마흔여섯이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_마흔아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 

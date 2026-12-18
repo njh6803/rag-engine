@@ -25,7 +25,7 @@ CONTRACT_FILE = ROOT / "openapi.json"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
 # 지금 서버가 여는 REST 오퍼레이션의 수다. 경로를 더하거나 지우면 이 수와 웹의
 # `contract.test-d.ts`를 함께 고친다.
-OPERATION_COUNT = 63
+OPERATION_COUNT = 67
 # 동사와 대상의 소문자 밑줄 꼴이다(`list_tokens`, `create_source`).
 NAME_SHAPE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
@@ -203,13 +203,32 @@ def test_422_본문_모델은_errors_배열과_code와_request_id를_가진다()
     assert set(issue) == {"loc", "type", "msg"}
 
 
+def _ref(name: str) -> dict[str, object]:
+    return {"$ref": f"#/components/schemas/{name}"}
+
+
+# 코드에 따라 본문이 다른 오류 응답. 그 밖의 오류 응답은 모두 `ProblemDetails`다. 그룹 삭제의 409는
+# 남은 것이 있으면(`group_not_empty`) 수를 더 싣고 기본 그룹이면(`group_protected`) 싣지 않는다.
+EXTENDED_PROBLEMS: dict[tuple[str, str, str], dict[str, object]] = {
+    ("delete", "/api/v1/admin/groups/{group_id}", "409"): {
+        "anyOf": [_ref("GroupNotEmptyProblem"), _ref("ProblemDetails")]
+    },
+}
+
+
+def _schema_without_title(schema: object) -> dict[str, object]:
+    # 모델이 둘 이상이면 FastAPI가 응답마다 제목을 스스로 붙인다. 제목은 계약이 아니다.
+    fields = TypeAdapter(dict[str, object]).validate_python(schema)
+    return {key: value for key, value in fields.items() if key != "title"}
+
+
 def test_422_밖의_오류_응답의_본문은_ProblemDetails다() -> None:
     wrong = [
         f"{method} {path} {status}"
         for path, method, status, response in _error_responses(contract_document())
         if status != "422"
-        and _content(response)[PROBLEM_MEDIA_TYPE]["schema"]
-        != {"$ref": "#/components/schemas/ProblemDetails"}
+        and _schema_without_title(_content(response)[PROBLEM_MEDIA_TYPE]["schema"])
+        != EXTENDED_PROBLEMS.get((method, path, status), _ref("ProblemDetails"))
     ]
 
     assert wrong == []

@@ -9,6 +9,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { DocumentRow, SourceRow } from "../../api/documents";
 import type { BlockRow, ChunkRow } from "../../api/documents/view";
 import { blockRow, chunkRow, documentRow } from "../../testing/documents";
+import { aGroupId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { scrollIntoView } from "../../testing/scroll";
@@ -190,7 +191,8 @@ describe("화면의 틀", () => {
   });
 
   test("사실 칸에 형식, 크기, 갱신 시각, 검색되는 지식베이스와 색인 버전을 보인다", async () => {
-    serve();
+    // 문서의 그룹 이름이 지식베이스 이름과 같으면 글로 찾을 때 겹치므로 다른 이름의 그룹에 둔다.
+    serve({ document: { ...DOCUMENT, group: "설비 매뉴얼", group_id: aGroupId("설비 매뉴얼") } });
 
     render();
 
@@ -201,6 +203,22 @@ describe("화면의 틀", () => {
     expect(await within(facts).findByText("default")).toBeTruthy();
     expect(await within(facts).findByText(/색인 버전 3에서 검색됩니다/u)).toBeTruthy();
     expect(within(facts).getByText(/^\d\d-\d\d \d\d:\d\d$/u)).toBeTruthy();
+  });
+
+  test("그룹 칸은 맨 앞에 있고 그 그룹의 화면으로 가는 링크다", async () => {
+    serve({
+      document: { ...DOCUMENT, group: "설비 매뉴얼", group_id: aGroupId("설비 매뉴얼") },
+    });
+
+    render();
+
+    const facts = await screen.findByRole("region", { name: "문서 정보" });
+    const link = within(facts).getByRole("link", { name: "설비 매뉴얼" });
+    expect(link.getAttribute("href")).toBe(`/groups/${aGroupId("설비 매뉴얼")}`);
+    const labels = within(facts)
+      .getAllByRole("term")
+      .map((term) => term.textContent);
+    expect(labels).toEqual(["그룹", "형식", "크기", "갱신", "지식베이스"]);
   });
 
   test("지식베이스가 없으면 어느 지식베이스에도 들지 않았다고 알린다", async () => {

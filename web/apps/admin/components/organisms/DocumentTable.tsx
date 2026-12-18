@@ -1,6 +1,6 @@
 "use client";
 
-// 문서 목록의 표(admin 명세 "화면", 보드 doc-list). 열은 제목, 원천, 상태, 조각, 갱신, 동작이다. 제목은 문서 화면(`/documents/<식별자>`)으로
+// 문서 목록의 표(admin 명세 "화면", 보드 doc-list). 열은 제목, 원천, 그룹, 상태, 조각, 갱신, 동작이다. 제목은 문서 화면(`/documents/<식별자>`)으로
 // 가는 링크이고, 상태는 상태 배지 하나로 보이며 실패와 건너뜀에는 사유가 옆에 붙는다. 서버가 준 글(제목, 원천, 키)은 글자로만
 // 그린다.
 //
@@ -151,6 +151,9 @@ export function DocumentTable({
               원천
             </th>
             <th scope="col" className={`${HEAD} text-left`}>
+              그룹
+            </th>
+            <th scope="col" className={`${HEAD} text-left`}>
               상태
             </th>
             <th scope="col" className={`${HEAD} text-right`}>
@@ -180,6 +183,9 @@ export function DocumentTable({
                 </td>
                 <td className={CELL}>
                   <span className="font-mono text-mono wrap-anywhere">{document.source}</span>
+                </td>
+                <td className={CELL}>
+                  <span className="wrap-anywhere">{document.group}</span>
                 </td>
                 <td className={CELL}>
                   <div className="flex flex-wrap items-center gap-2">

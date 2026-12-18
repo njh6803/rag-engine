@@ -2,6 +2,7 @@
 "포트 열셋과 그 값"). 작업 단위가 연 연결 위에서 돈다."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 from uuid import UUID
@@ -16,14 +17,16 @@ from rag_engine.adapters.postgres import tables
 from rag_engine.domain.entities import (
     ChunkingConfig,
     Group,
+    GroupUsage,
     IndexVersion,
     IndexVersionStatus,
     JsonValue,
     KnowledgeBase,
+    KnowledgeBaseRef,
     Source,
     SourceKind,
 )
-from rag_engine.domain.errors import SourceAlreadyExistsError
+from rag_engine.domain.errors import GroupNameTakenError, SourceAlreadyExistsError
 from rag_engine.domain.ports import LockMode
 
 _LIVE_STATUSES: Final = (IndexVersionStatus.CURRENT.value, IndexVersionStatus.BUILDING.value)
@@ -67,6 +70,32 @@ def _source_values(source: Source) -> dict[str, object]:
         "paused": source.paused,
         "exclude_patterns": list(source.exclude_patterns),
     }
+
+
+@dataclass(frozen=True, slots=True)
+class _Numbers:
+    """그룹 하나에 걸린 문서나 원천의 수. `live`는 지워지지 않은 것, `deleted`는 지운 뒤 보관 중인
+    것이고 `last_deleted_at`은 보관 중인 것을 지운 때 가운데 가장 늦은 때다."""
+
+    live: int
+    deleted: int
+    last_deleted_at: datetime | None
+
+
+_NO_NUMBERS: Final = _Numbers(0, 0, None)
+
+
+def _latest(first: datetime | None, second: datetime | None) -> datetime | None:
+    if first is None or second is None:
+        return first or second
+    return max(first, second)
+
+
+def _name_taken_or_raise(error: IntegrityError) -> Exception:
+    """유일 제약의 위반이면 `GroupNameTakenError`, 그 밖이면 받은 오류를 그대로 낸다."""
+    if isinstance(error.orig, psycopg.errors.UniqueViolation):
+        return GroupNameTakenError("같은 이름의 그룹이 이미 있다")
+    return error
 
 
 def _group(row: sa.RowMapping) -> Group:
@@ -317,6 +346,137 @@ class PostgresCatalog:
             sa.select(tables.groups).order_by(tables.groups.c.name)
         )
         return [_group(row) for row in result.mappings()]
+
+    async def create_group(self, group: Group) -> None:
+        try:
+            await self._connection.execute(
+                sa.insert(tables.groups).values(
+                    id=group.id,
+                    name=group.name,
+                    description=group.description,
+                    is_default=group.is_default,
+                )
+            )
+        except IntegrityError as error:
+            raise _name_taken_or_raise(error) from None
+
+    async def update_group(self, group_id: UUID, name: str, description: str) -> None:
+        try:
+            await self._connection.execute(
+                sa.update(tables.groups)
+                .where(tables.groups.c.id == group_id)
+                .values(name=name, description=description)
+            )
+        except IntegrityError as error:
+            raise _name_taken_or_raise(error) from None
+
+    async def lock_group(self, group_id: UUID, mode: LockMode) -> Group | None:
+        result = await self._connection.execute(
+            sa.select(tables.groups)
+            .where(tables.groups.c.id == group_id)
+            .with_for_update(read=mode is LockMode.SHARE)
+        )
+        row = result.mappings().one_or_none()
+        return None if row is None else _group(row)
+
+    async def delete_group(self, group_id: UUID) -> None:
+        await self._connection.execute(
+            sa.delete(tables.knowledge_base_groups).where(
+                tables.knowledge_base_groups.c.group_id == group_id
+            )
+        )
+        await self._connection.execute(
+            sa.delete(tables.groups).where(tables.groups.c.id == group_id)
+        )
+
+    async def list_group_usages(self) -> list[GroupUsage]:
+        return await self._group_usages(None)
+
+    async def get_group_usage(self, group_id: UUID) -> GroupUsage | None:
+        found = await self._group_usages(group_id)
+        return found[0] if found else None
+
+    async def _group_usages(self, group_id: UUID | None) -> list[GroupUsage]:
+        """그룹마다 든 지식베이스와 문서·원천의 수를 모아 이름 순으로 낸다. 쿼리는 넷(그룹,
+        지식베이스 소속, 문서, 원천)이고 그룹 수가 아니라 표의 수만큼 돈다."""
+        groups_query = sa.select(tables.groups).order_by(tables.groups.c.name)
+        if group_id is not None:
+            groups_query = groups_query.where(tables.groups.c.id == group_id)
+        groups = [_group(row) for row in (await self._connection.execute(groups_query)).mappings()]
+        members = await self._group_members(group_id)
+        document_numbers = await self._document_numbers(group_id)
+        source_numbers = await self._source_numbers(group_id)
+        usages: list[GroupUsage] = []
+        for group in groups:
+            documents = document_numbers.get(group.id, _NO_NUMBERS)
+            sources = source_numbers.get(group.id, _NO_NUMBERS)
+            usages.append(
+                GroupUsage(
+                    group=group,
+                    knowledge_bases=tuple(members.get(group.id, ())),
+                    document_count=documents.live,
+                    source_count=sources.live,
+                    deleted_document_count=documents.deleted,
+                    deleted_source_count=sources.deleted,
+                    last_deleted_at=_latest(documents.last_deleted_at, sources.last_deleted_at),
+                )
+            )
+        return usages
+
+    async def _group_members(self, group_id: UUID | None) -> dict[UUID, list[KnowledgeBaseRef]]:
+        query = (
+            sa.select(
+                tables.knowledge_base_groups.c.group_id,
+                tables.knowledge_bases.c.id,
+                tables.knowledge_bases.c.name,
+            )
+            .join(
+                tables.knowledge_bases,
+                tables.knowledge_bases.c.id == tables.knowledge_base_groups.c.knowledge_base_id,
+            )
+            .order_by(tables.knowledge_bases.c.name)
+        )
+        if group_id is not None:
+            query = query.where(tables.knowledge_base_groups.c.group_id == group_id)
+        members: dict[UUID, list[KnowledgeBaseRef]] = {}
+        for row in await self._connection.execute(query):
+            members.setdefault(row[0], []).append(KnowledgeBaseRef(row[1], row[2]))
+        return members
+
+    async def _document_numbers(self, group_id: UUID | None) -> dict[UUID, "_Numbers"]:
+        documents = tables.documents
+        deleted = sa.and_(documents.c.deleted_at.is_not(None), documents.c.purged_at.is_(None))
+        query = sa.select(
+            documents.c.group_id,
+            sa.func.count().filter(documents.c.deleted_at.is_(None)),
+            sa.func.count().filter(deleted),
+            sa.func.max(documents.c.deleted_at).filter(deleted),
+        ).group_by(documents.c.group_id)
+        if group_id is not None:
+            query = query.where(documents.c.group_id == group_id)
+        return {
+            row[0]: _Numbers(row[1], row[2], row[3])
+            for row in await self._connection.execute(query)
+        }
+
+    async def _source_numbers(self, group_id: UUID | None) -> dict[UUID, "_Numbers"]:
+        sources = tables.sources
+        query = (
+            sa.select(
+                sources.c.group_id,
+                sa.func.count().filter(sources.c.deleted_at.is_(None)),
+                sa.func.count().filter(sources.c.deleted_at.is_not(None)),
+                sa.func.max(sources.c.deleted_at),
+            )
+            .where(sources.c.group_id.is_not(None))
+            .group_by(sources.c.group_id)
+        )
+        if group_id is not None:
+            query = query.where(sources.c.group_id == group_id)
+        return {
+            row[0]: _Numbers(row[1], row[2], row[3])
+            for row in await self._connection.execute(query)
+        }
 
     async def get_source_by_id(self, source_id: UUID) -> Source | None:
         result = await self._connection.execute(

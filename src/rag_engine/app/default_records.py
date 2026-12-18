@@ -43,8 +43,10 @@ DEFAULT_NAME = "default"
 
 
 async def require_group(catalog: Catalog, group_id: UUID | None) -> Group:
-    """UUID로 가리킨 그룹을 읽는다. 적지 않았으면(`None`) "기본" 표시가 선 기본 그룹이다. 그 UUID의
-    그룹이 없으면 404 `group_not_found`다. 수집과 가져오는 원천 만들기가 함께 쓴다."""
+    """UUID로 가리킨 그룹을 읽고 그 행을 함께 읽는 잠금(`FOR SHARE`)으로 잡는다. 적지 않았으면
+    (`None`) "기본" 표시가 선 기본 그룹이다. 그 UUID의 그룹이 없으면 404 `group_not_found`다. 그룹을
+    지우는 작업 단위가 고치는 잠금으로 잡고 있으면 그것이 끝나기를 기다린 뒤 없는 그룹을
+    받는다(group-kb 명세 "그룹"). 수집과 가져오는 원천 만들기가 함께 쓴다."""
     found = (
         await catalog.get_default_group()
         if group_id is None
@@ -52,7 +54,17 @@ async def require_group(catalog: Catalog, group_id: UUID | None) -> Group:
     )
     if found is None:
         raise RequestError(ErrorCode.GROUP_NOT_FOUND, "그 UUID의 그룹이 없다")
-    return found
+    return await lock_group_shared(catalog, found.id)
+
+
+async def lock_group_shared(catalog: Catalog, group_id: UUID) -> Group:
+    """그룹 행을 함께 읽는 잠금으로 잡고 잠근 뒤의 값을 낸다. 지워졌으면 404 `group_not_found`다.
+    그룹을 새로 골라 쓰는 작업 단위는 문서나 원천을 쓰기 전에 이 잠금으로 그룹이 아직 있는지 본다.
+    잠금 순서는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 작업 행이다."""
+    locked = await catalog.lock_group(group_id, LockMode.SHARE)
+    if locked is None:
+        raise RequestError(ErrorCode.GROUP_NOT_FOUND, "그 UUID의 그룹이 없다")
+    return locked
 
 
 # 관리자 페이지가 파일을 올릴 때 수집 API의 `source`에 적는 밀어 넣는 원천이다(source-sync 명세

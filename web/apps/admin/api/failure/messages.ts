@@ -23,6 +23,10 @@ const MESSAGES: Readonly<Record<string, string>> = {
   document_not_found: "문서를 찾을 수 없습니다.",
   knowledge_base_not_found: "지식베이스를 찾을 수 없습니다.",
   group_not_found: "그룹을 찾을 수 없습니다.",
+  // 그룹을 만들고 고치고 지울 때의 거절(group-kb 05). 지울 때 남은 것의 수는 응답 본문의 다른 칸에 실려 창이 따로 보인다.
+  group_name_taken: "같은 이름의 그룹이 이미 있습니다.",
+  group_not_empty: "문서나 원천이 남은 그룹은 삭제할 수 없습니다. 비운 뒤에 삭제하세요.",
+  group_protected: "기본 그룹은 삭제할 수 없습니다.",
   job_not_found: "작업을 찾을 수 없습니다.",
   token_not_found: "토큰을 찾을 수 없습니다.",
   source_not_found: "원천을 찾을 수 없습니다.",

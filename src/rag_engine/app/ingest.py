@@ -42,7 +42,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.app.blob_deferral import backup_is_running
-from rag_engine.app.default_records import require_group
+from rag_engine.app.default_records import lock_group_shared, require_group
 from rag_engine.app.document_outcome import index_failure_code
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.restore_chunks import restore_chunks
@@ -364,6 +364,7 @@ async def _record_in(
     transaction: Transaction, upload: _Upload, request_id: UUID, now: datetime
 ) -> _Recorded:
     await lock_live_source(transaction, upload.source_id)
+    await lock_group_shared(transaction.catalog, upload.group_id)
     existing = await transaction.documents.get_by_key(upload.source_id, upload.key)
     if existing is None:
         return await _create(transaction, upload, request_id, now)

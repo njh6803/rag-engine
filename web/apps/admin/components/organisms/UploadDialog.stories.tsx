@@ -3,7 +3,19 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import type { UploadItem } from "../../hooks/queries/documents";
+import { aGroup, inKnowledgeBases } from "../../testing/groups";
 import { UploadDialog } from "./UploadDialog";
+
+const DEFAULT_GROUP = aGroup("기본", {
+  is_default: true,
+  knowledge_bases: inKnowledgeBases("전사 지식베이스"),
+});
+const UNUSED_GROUP = aGroup("보관 문서");
+const GROUPS = [
+  DEFAULT_GROUP,
+  aGroup("설비 매뉴얼", { knowledge_bases: inKnowledgeBases("설비") }),
+  UNUSED_GROUP,
+];
 
 const meta = {
   title: "organisms/UploadDialog",
@@ -13,6 +25,9 @@ const meta = {
     items: [],
     active: false,
     maxUploadMb: 100,
+    groups: GROUPS,
+    group: DEFAULT_GROUP.id,
+    onGroup: fn(),
     onPick: fn(),
     onClose: fn(),
   },
@@ -32,6 +47,32 @@ export const Empty: Story = {
     const dialog = within(canvasElement).getByRole("dialog", { name: "파일 올리기" });
     await expect(within(dialog).getByText("파일을 여기에 끌어 놓으세요")).toBeTruthy();
     await expect(within(dialog).getByText(/하나에 100MB까지 받습니다/u)).toBeTruthy();
+    // 첫 선택은 기본 그룹이고, 지식베이스에 든 그룹이라 경고는 없다.
+    const field = within(dialog).getByLabelText<HTMLSelectElement>("그룹");
+    await expect(field.value).toBe(DEFAULT_GROUP.id);
+    await expect(within(dialog).queryByText(/검색되지 않습니다/u)).toBeNull();
+  },
+};
+
+/** 어느 지식베이스에도 들지 않은 그룹을 고르면 칸 아래에 검색되지 않는다는 경고가 뜬다(보드 doc-upload). */
+export const UnusedGroup: Story = {
+  args: { group: UNUSED_GROUP.id },
+  play: async ({ canvasElement }) => {
+    const dialog = within(canvasElement).getByRole("dialog", { name: "파일 올리기" });
+    await expect(
+      within(dialog).getByText(
+        "보관 문서 그룹은 어느 지식베이스에도 들어 있지 않아 올린 문서가 검색되지 않습니다.",
+      ),
+    ).toBeTruthy();
+  },
+};
+
+/** 그룹을 바꾸면 고른 그룹의 UUID 를 알린다. */
+export const ChooseGroup: Story = {
+  play: async ({ canvasElement, args }) => {
+    const dialog = within(canvasElement).getByRole("dialog", { name: "파일 올리기" });
+    await userEvent.selectOptions(within(dialog).getByLabelText("그룹"), "설비 매뉴얼");
+    await expect(args.onGroup).toHaveBeenCalledWith(GROUPS[1]?.id);
   },
 };
 
