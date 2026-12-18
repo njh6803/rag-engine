@@ -69,12 +69,24 @@
   - (b) 회고가 고친 대기열 항목 둘(`submit-reentry-guard-unstated`, `manual-full-pytest-sequential`)이 이 변경에 들었다. 일지에 적혀 있고 별도 PR로 나누지 않는다.
   - (d) 값 맞추기와 재색인 시작이 겹치면 서로 기다린다. 명세가 인정한 비용이다. `_follow_moved_endpoint`는 모델과 차원이 같은 판만 고쳐 재색인 중인 옛 판의 주소는 그대로다. 되살아나는 값은 없다.
 
-다시 돌린 명령: `ruff check`, `ruff format --check`가 초록이고, 변이 표 둘은 모두 기대대로 빨강이다. 소스가 바뀐 뒤의 전체 pytest, `pyright`, `lint-imports`, 웹 검증은 커밋이 부르는 pre-commit의 결과로 갈음한다(결과는 커밋 뒤 일지와 PR 본문에 적는다).
+다시 돌린 명령: `ruff check`, `ruff format --check`가 초록이고, 변이 표 둘은 모두 기대대로 빨강이다. 소스가 바뀐 뒤의 전체 pytest, `pyright`, `lint-imports`, 웹 검증은 커밋이 부르는 pre-commit의 결과로 갈음한다.
+
+커밋 `2e289bac`의 pre-commit 결과: 전체 통과. 병렬 검사 1020초(pytest 1019.9초, web 358.7초, pyright 48.6초), 실패한 검사 없음. 따옴표 경고 하나는 막지 않는 경고다.
+
+## PR 직전 리뷰
+
+`coderabbit-review`(CLI 0.7.5, `coderabbit review --agent --committed --base origin/dev`)를 돌렸다. `Seat: not assigned`(`Plan: Free`)에서도 리뷰가 `review_completed`로 끝까지 돌았고 파일 40개에 지적 2건이었다. 처음 시도는 `--committed`와 `--include-untracked`를 함께 쓸 수 없다는 오류로 즉시 끝나 한도를 쓰지 않았다(작업 트리가 깨끗해 뒤의 것을 뺐다). 밀어 본 주장 다섯(잠금 먼저, 리랭커 사용에 따른 주소 쓰기, 임베딩 주소만 옮겼을 때의 따르기, 0008의 올리기와 내리기, 새 줄 모양)은 코드를 읽어 모두 맞다고 확인했다(시험은 돌리지 않았다).
+- 고친 것:
+  - Minor, `.scratch/backup-upgrade/spec.md` 345행이 옛 줄 모양(`재색인 필요: <이름> (<까닭 코드들>)`)을 적고 있었다. 살아 있는 명세라 새 모양(UUID 포함)으로 고치고, UUID를 더한 까닭은 `.scratch/group-kb/spec.md` "이름과 식별자"(147행)를 가리키게 했다. `git grep --untracked`로 본 나머지 잔존은 닫힌 티켓 `backup-upgrade/issues/02`(기록)와 이 변경의 새 모양뿐이다.
+- 남긴 것:
+  - Minor, `default_records.py`의 `_with_installation_values`는 리랭커 사용이 꺼진 지식베이스에 리랭커 주소가 남아 있어도 비우지 않는다. 지금은 그 상태가 생기는 길이 없다(0008이 주소나 최소 점수가 있는 행을 참으로 세우고, 사용을 끄는 수정은 아직 없다). 받는 쪽은 티켓 07의 12번째 줄("끄면 비운다")과 11번째 줄(수정과 준비 명령이 겹쳐도 끈 지식베이스에 주소가 다시 적히지 않는 시험)이고, 07은 06을 거쳐 04·05에 막혀 있다.
+  - Minor, 빈 DB에서 준비 명령 둘이 동시에 돌아 기본 그룹이 하나만 남는지를 보는 시험이 없다. 잠금 시험은 이미 준비된 DB에서 잠금을 쥔 연결을 기다리는지만 본다. 잠금이 첫 문장이고 변이 표가 잠금 줄을 지우면 빨강이 됨을 확인했으므로 두었다.
+  - 오탐 하나: 목록을 읽은 뒤 새로 만들어진 지식베이스가 이번 맞추기에서 빠질 수 있다는 지적. 이 브랜치에서 지식베이스를 만드는 길은 준비 명령 하나뿐이다. 새 행에 설정값을 베끼는 일과 겹침 시험은 티켓 06이 맡는다(`.scratch/group-kb/issues/06-knowledge-base-create-and-view.md`).
 
 ## 다음
 
 **다음 작업은 group-kb 04다**(`.scratch/group-kb/issues/04-reconcile-knowledge-base-job.md`). 03이 병합되면 04와 05가 막힌 것이 없다.
 
 이어받을 상태:
-- 이 브랜치는 커밋 전이다. 커밋은 제목에 `!`를 붙이고(마이그레이션이 든다), 커밋 전에 `/code-review`로 셀프 리뷰를 하고, 커밋 훅은 중재 세션에 슬롯을 요청한 뒤 한 번만 돌린다(`uv run python tools/mutate.py --staged`를 먼저 돌려 변이 표가 깨지지 않았는지 본다. 02에서 이 훅이 한 번 막았다).
+- 이 브랜치는 커밋 `2e289bac`(제목 `feat!:`) 뒤에 PR 직전 리뷰의 반영 커밋을 하나 더 얹어 PR로 연다. 병합은 사용자가 요청했다.
 - 이 PC에서 무거운 실행(전체 pytest, 커밋의 pre-commit, 웹 검증, 사진 정답 갱신)은 한 번에 한 세션만 돈다. 슬롯은 중재 세션(`커밋 실패 중재 처리`)에 요청한다.
