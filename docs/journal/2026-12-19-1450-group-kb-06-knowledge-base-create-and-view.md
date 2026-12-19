@@ -12,6 +12,7 @@
 - 시험 도우미: 둘째 그룹(`RoundTrip.add_group`)과 둘째 지식베이스(`add_group_with_knowledge_base`)를 관리 API로 만든다. 지식베이스는 만든 직후 맞추기 작업을 한 번 돌려 끝낸다. 현재 판이 없는 행(`add_knowledge_base`)과 소속(`link_group`)은 API가 없거나 08번 티켓이라 SQL로 남는다.
 - 화면(포크 서브에이전트가 짰다): `/knowledge-bases`(목록, 생성 창), `/knowledge-bases/{UUID}`(정보, 설정 읽기, 재색인 경고와 시작, 든 그룹), 없는 UUID 안내, 탐색의 "지식베이스", 그룹 하나 화면의 지식베이스 링크, 대시보드 색인 표를 지식베이스마다 한 줄로, "확인 필요"에 검색 멈춤과 모델 변경, 문서 하나 화면의 지식베이스별 색인 상태와 조각 목록의 지식베이스 고르기, 오류 코드 문장 셋.
 - 시험: 규칙 표(경계값), 응용(생성, 끼어들기 셋: 준비 명령이 잠금을 쥔 때, 생성이 쥔 때, 재색인 시작이 기본 지식베이스 행을 쥔 때), 조각 수 합산, 서버(생성의 성공과 실패, 리랭커 없는 서버, 검색 멈춤), 화면 단위(`KnowledgeBasesPage`, `KnowledgeBasePage`, `DocumentPageKnowledgeBases`, `format/knowledgeBases`, 대시보드와 문서 형식), 새 스토리 스물다섯.
+- 05가 넘긴 정리: 그룹 이름을 읽는 `Catalog.list_groups`(포트와 어댑터)와 그 시험 파일(`tests/adapters/test_catalog_list_groups.py`)을 지웠다. `src`에서 아무도 부르지 않고 시험 하나만 쓰던 것이다(`git grep "\\.list_groups()"`). REST의 `list_groups` 경로는 따로 있다. 05 일지 "다음"이 "06이 같은 조회를 쓰지 않으면 지운다"고 넘긴 일이다.
 
 ## 확인한 것
 
@@ -19,6 +20,7 @@
   - 빨간 2건은 시험 쪽 결함이었다. 하나는 시험 자료가 현재 판의 청킹 전략(`heading`)과 다른 값(`structure_first`)으로 덮어 "청킹 전략" 변경 문장이 하나 더 붙은 것이고, 하나는 `getAllByRole("option", { selected: true })`가 지식베이스를 고르는 `<select>`의 선택된 `<option>`까지 센 것이다(조각 목록 `listbox` 안으로 범위를 좁혔다).
   - 사진 정답은 `pnpm -C web visual:admin:update`로 갱신했다(22분 34초). 새 스토리 정답 64장과 탐색에 "지식베이스" 항목이 생겨 바뀐 기존 정답 432장이다. 갱신 중 `KnowledgeBaseDetailView` 스토리 아홉이 "디자인 토큰에 없는 클래스를 그렸다: 임의값 클래스 `grid-cols-[…]`"로 그리다 예외가 났다. vitest는 이 검사를 보지 않아 사진 단계에서야 드러났다. 설정과 설치 절의 `dl`을 그룹 하나 화면과 같은 행(`flex flex-wrap` 안에 `min-w-cell-min` 항목 이름)으로 바꾸고 그 스토리만 다시 찍었다. 비교 모드(`visual:admin -g knowledgebase`) 44건이 통과했다. 정답 전체를 비교 모드로 한 번 더 돌리지는 않았다(CI의 `visual` 잡이 본다).
   - 변이 프로브 3·4(`diag_index_mutations.toml`)를 돌려 둘 다 기대대로 빨개졌다. 변이 3의 `expect_output`이 시험이 실제로 찍는 글이 아니어서 `At index 0 diff: <CheckStatus.PROBLEM: 'problem'> != <CheckStatus.OK: 'ok'>`로 고쳤다.
+- 커밋의 pre-commit(훅 건너뛰기 없음): 첫 커밋 `16af685b`은 21분 50초(전체 pytest 1287초, 웹 525초)로 모두 통과했다. 리뷰 반영 커밋은 첫 시도가 변이 표 검사(`mutation tables`)에서 막혔다. 표지가 pytest가 단언을 풀어 쓴 줄이라 다른 까닭의 빨강과 가려지지 않는다는 규칙이다. 단언에 받은 값이 든 메시지를 싣고 그 글을 표지로 고쳐 다시 돌려 통과했다(전체 pytest 1285초). 둘째 커밋은 `e7f72a71`(원천이 지워진 문서 건)이다. 셋째 커밋(`list_groups` 정리와 일지 마무리)의 pre-commit 결과는 일지에 적을 수 없어 PR 본문에 적는다.
 - 시험 서버를 `run_server`로 띄우는 길은 이벤트 루프를 돌리므로 비동기 시험 안에서 부르면 `Runner.run() cannot be called from a running event loop`가 난다. 리랭커 없는 서버는 동기 픽스처에서 띄운다.
 - 수집 API의 `group` 칸은 이름이 아니라 UUID를 받는다. 이름을 넣은 시험은 422였다.
 - `start_reindex`의 두 번째 `begin()`이 기본 지식베이스 행을 고치는 잠금으로 쥔다. 끼어들기 시험은 그 작업 단위를 `pause_on=2`로 멈춘다.
@@ -78,3 +80,17 @@ CodeRabbit CLI 0.7.5(`coderabbit-review` 서브에이전트). 한 번에 보는 
 
 PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장의 원문):
 - `document_store.py`·`vector_index.py`·`ports.py`: 문서의 원천이 지워졌으면 문서 행이 그대로여도 `count_live_documents`·`count_live_documents_by_group`·`sum_chunks_by_group`의 수에 들지 않는다. 대시보드의 문서 상태 집계(`_is_live`)와 같은 기준이다.
+
+## 다음
+
+**다음 작업은 group-kb 07이다**(`.scratch/group-kb/issues/07-knowledge-base-settings-edit.md`. 지식베이스의 이름과 설정 수정). 06이 병합되면 07, 08, 12, 13의 막힘이 풀린다. 09(그룹 빼기), 10(삭제), 11(원천의 그룹 옮기기)은 08, 09, 10을 차례로 기다린다. 14(설치 안내와 수락 장면)는 07과 10을 포함한 앞 티켓 뒤다.
+
+이어받을 상태:
+- 07은 수정 요청이 리랭커 규칙(`check_reranker_rules`)을 같은 모양으로 받는다. 지금 `NewKnowledgeBase.reranker_enabled: bool | None`(세 값)과 청킹 세 값이 풀렸다 다시 묶이는 것을 그때 함께 다듬는다(일지 "셀프 리뷰"의 남긴 것).
+- 07은 목록 응답에 `min_score`를 더할지 정한다. 대시보드 "검색이 멈췄습니다" 줄에 최소 점수 값(그림은 0.25)을 싣지 못하는 까닭이다. 같은 줄과 재색인 줄이 함께 서는 문장도 그때 정한다(일지 "PR 직전 리뷰"의 보류).
+- 08은 `RoundTrip.link_group`(시험 도우미의 SQL 소속 삽입)과 맞추기 작업이 끝내 실패해 벡터 색인이 없는 지식베이스를 다시 잇는 길을 맡는다. `add_knowledge_base`(현재 판이 없는 행)는 관리 API로 만들 수 없어 SQL로 남는다.
+- 09의 수용 기준에 문서 하나 화면의 `picked`·`trail`을 비우는 일을 적었다(PR 직전 리뷰가 낸 Minor를 넘긴 것이다).
+- 06에서 이어진 화면 모양 하나: 지식베이스 하나 화면 설정 절에서 "최소 점수 기본값"이 항목 이름 칸의 최소 폭(`cell-min` 96px)보다 길어 값 열이 몇 픽셀 밀린다. 사진 정답에 그대로 있다. 설정 칸을 여는 07이 이 절을 다시 그릴 때 고칠 수 있다.
+- 형제 워크트리 `glossary-release-number-names`가 `catalog.py`, `vector_index.py`, `admin_knowledge_bases.py`, `ports.py`, `admin_knowledge_base_api.py`, `admin_knowledge_base_models.py`, `tests/adapters/test_read_queries.py`, `tests/server/test_admin_knowledge_bases.py`, `tests/support/round_trip.py`를 함께 고친다(`tools/sibling_overlap.py`가 알렸다). 나중에 병합하는 쪽에서 글자 충돌이 날 수 있다.
+- 이 PC의 무거운 실행(전체 pytest, 커밋의 pre-commit, 웹 검증, 사진 정답 갱신)은 한 번에 한 세션만 돈다. 슬롯은 중재 세션(`커밋 실패 중재 처리`)에 요청한다. 이번에 실제로 걸린 시간은 전체 pytest 21분 41초, `pnpm -C web verify` 6분, 사진 정답 갱신 22분 34초, 커밋의 pre-commit 약 21분이다.
+- 사진 정답을 새로 찍을 때 `KnowledgeBaseDetailView`의 임의값 클래스(`grid-cols-[…]`)처럼 vitest가 보지 않고 스토리 렌더에서만 걸리는 디자인 토큰 검사가 있다. 화면을 새로 그리면 사진 정답 전체를 찍기 전에 새 스토리 하나를 `pnpm -C web visual:admin -g <스토리 이름>`으로 먼저 돌려 본다(전체는 22분 걸리고 이 검사는 그 안에서 처음 드러났다).

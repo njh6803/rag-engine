@@ -345,12 +345,6 @@ class PostgresCatalog:
     async def get_default_group(self) -> Group | None:
         return await self._group_where(tables.groups.c.is_default)
 
-    async def list_groups(self) -> list[Group]:
-        result = await self._connection.execute(
-            sa.select(tables.groups).order_by(tables.groups.c.name)
-        )
-        return [_group(row) for row in result.mappings()]
-
     async def create_group(self, group: Group) -> None:
         try:
             await self._connection.execute(

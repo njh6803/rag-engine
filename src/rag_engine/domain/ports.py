@@ -283,10 +283,6 @@ class Catalog(Protocol):
         그룹이 나온다. 없으면 `None`이다."""
         ...
 
-    async def list_groups(self) -> list[Group]:
-        """모든 그룹을 이름 순으로 낸다."""
-        ...
-
     async def create_group(self, group: Group) -> None:
         """그룹을 더한다. 같은 이름의 그룹이 이미 있으면 `GroupNameTakenError`를 올린다."""
         ...
