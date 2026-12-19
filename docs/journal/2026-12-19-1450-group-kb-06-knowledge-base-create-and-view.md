@@ -61,3 +61,20 @@ PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장의 원문):
 - `diag_checks.py`: `no_documents`는 설치 전체의 코드라 이름도 `other_knowledge_bases`도 받지 않는다. 다른 코드가 하나라도 있으면 점검의 코드가 되지 않는다.
 - `format/dashboard.ts`: 임베딩 모델이 바뀐 까닭이 든 지식베이스에는 "재색인하는 동안 검색은 지금의 색인 버전으로 답합니다" 문장을 붙이지 않는다. 그 까닭의 문장이 검색이 어떻게 되는지까지 말한다.
 - 계약 설명: 지식베이스의 `chunk_count`와 대시보드의 `chunks`는 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수(색인 상태에 적힌 수)의 합이다.
+
+## PR 직전 리뷰
+
+CodeRabbit CLI 0.7.5(`coderabbit-review` 서브에이전트). 한 번에 보는 파일 150개 한도(변경 파일 622개, 사진 정답 532장)로 `--committed --base origin/dev --dir <폴더>`를 폴더 여덟(`src/rag_engine`, `tests`, `web/apps/admin`의 `components`·`api`·`format`·`hooks`·`testing`·`app`)에 돌렸고 모두 `review_completed`로 끝났다. 좌석 `Seat: not assigned`에서도 끝까지 돌았다. 보고의 요약은 열두 건(Critical 1, Major 6, Minor 5) 가운데 유효 셋, 보류 둘, 오탐 일곱이라 적었으나 본문에 오른 오탐은 여섯이다(건수가 하나 맞지 않는 까닭은 확인하지 못했다). `--dir`가 닿지 않은 몫은 `web/packages/api-client`(생성 코드), `openapi.json`, `.scratch`, 일지다. 앞의 둘은 계약 파일을 내보내는 명령이 만든 생성물이고, 이 PR의 `openapi.json` 변경은 본 세션이 `v0.1.0-rc.5`의 계약 파일과 오퍼레이션·스키마 칸 단위로 견줘 봤다(PR 본문 "계약 영향"). 남은 몫이 생성물과 문서뿐이라 대체 둘(`/security-review`, `bug-perf-review`)은 돌리지 않았다.
+
+- 고친 것:
+  - [Major] `count_live_documents`, `count_live_documents_by_group`, `sum_chunks_by_group`가 `documents.deleted_at`만 보고 원천에 지움 표시가 선 문서(`of_deleted_source`)를 셌다. 대시보드의 문서 상태 집계(`overall_status._is_live`)와 어긋나 원천을 지운 뒤 정리가 돌기 전까지 지식베이스 목록과 하나 화면의 문서 수와 조각 수가 많게 나온다. 세 곳에 `~of_deleted_source()`를 더하고 포트 독스트링(`domain/ports.py`)에 같은 뜻을 적었다. 어댑터 시험 셋(`tests/adapters/test_read_queries.py`의 `test_삭제된_원천의_문서는_…`)을 더하고 조건을 지워 빨강을 보는 변이 프로브(`.scratch/group-kb/probes/read_counts_mutations.toml`)를 남겼다. CodeRabbit은 앞의 둘만 짚었고 `count_live_documents`는 서브에이전트가 같은 구멍으로 확인해 더했다.
+- 남긴 것:
+  - [Minor] `DocumentPage.tsx`: 고른 지식베이스가 문서의 목록에서 사라지면(다른 곳에서 그 그룹을 옮긴 경우) `trail`(쪽 커서)과 `picked`가 이전 지식베이스의 것인 채로 남는다. 문서가 든 지식베이스가 목록에서 빠지는 길은 지식베이스에서 그룹 빼기(티켓 09), 지식베이스 삭제(10), 원천의 그룹 옮기기(11)이고 이 PR에는 그 길이 없다. 그 티켓들이 길을 열 때 함께 비운다(09가 첫 번째라 09의 수용 기준에 받는 쪽으로 적는다).
+  - [Minor] `tests/app/test_create_knowledge_base.py`의 끼어들기 시험 셋이 `release.set()`과 작업 회수를 `try/finally`로 묶지 않았다. 같은 도우미를 쓰는 기존 시험(`tests/adapters/test_reconcile_interleaving.py`)이 모두 이 모양이라 그 관례를 따랐다. 중간 단언이 실패하면 정리가 멈출 수 있으나 평소 초록일 때는 영향이 없다.
+  - [보류, Minor] `format/dashboard.ts`의 `reindexSearchText`는 검색이 멈춘(`search_blocked`) 지식베이스에도 "재색인하는 동안 검색은 지금의 색인 버전 N으로 답합니다"를 붙인다. 바로 아래에 "검색이 멈췄습니다" 줄이 따로 선다. 이 문장은 이 티켓 앞에 이미 있던 대시보드 줄이고(옛 문장도 같았다), 멈춘 까닭(최소 점수는 있는데 리랭커가 없음)과 재색인은 서로 상관이 없어 두 줄이 같이 서도 거짓말은 아니다. 두 줄을 한 줄로 합치는 것은 07이 목록 응답에 `min_score`를 더하며 함께 정한다.
+  - [보류, Minor] `strategyLabel`과 `strategyHelp`가 `Record`를 키로 바로 조회해 `"constructor"` 같은 상속 속성이 나올 수 있다. 전략 이름은 서버가 주는 값이고 지금은 `structure_first` 하나뿐이라 닿지 않는다. 전략이 늘 때(`installation.chunking_strategies`) `Map`으로 바꾼다.
+  - 오탐 여섯(근거는 서브에이전트가 코드에서 확인해 보고에 적은 것이다): 오류 문장에 연결 문자열이 샌다는 Critical(알려진 코드는 `messages.ts`의 고정 문장이고 `problems.py`가 `detail`에 질의나 문서 내용을 넣지 않는다), 식별자를 두 번 푼다는 지적(같은 꼴이 `groups/[id]/page.tsx`에 있고 UUID에는 `%`가 없다), UUID를 바꿀 때 이전 데이터가 남는다는 지적(`usePolledRead`가 키별로 값을 둔다), `add_group`이 그룹을 `default` 지식베이스에 자동으로 잇는다는 지적(연결은 `add_group_to_knowledge_base`뿐이고 그룹 생성 API는 잇지 않는다), `add_group_with_knowledge_base`의 `work()`가 수집 작업을 먼저 처리한다는 지적(호출처 다섯을 확인했고 모두 수집 전이다), 대시보드 시험이 구현의 상수를 기대값에 다시 쓴다는 지적(문장을 한 곳에서 공유하는 것이 의도다).
+- 다시 돌린 명령과 결과: 정적 검사(ruff, pyright)가 통과했다. 변이 프로브 `read_counts_mutations.toml`은 셋 모두 기대 빨강이다. 이 변경이 닿는 시험(`tests/adapters/test_read_queries.py`, `tests/app/test_knowledge_base_chunk_counts.py`, `tests/server/test_admin_knowledge_bases.py`, `tests/server/test_admin_knowledge_base_create.py`, `tests/server/test_admin_api.py`) 68건이 통과했다(4분 54초). 전체 pytest는 이 수정 뒤 다시 돌리지 않고 커밋의 pre-commit(`pytest` 전체 포함)이 갈음한다.
+
+PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장의 원문):
+- `document_store.py`·`vector_index.py`·`ports.py`: 문서의 원천이 지워졌으면 문서 행이 그대로여도 `count_live_documents`·`count_live_documents_by_group`·`sum_chunks_by_group`의 수에 들지 않는다. 대시보드의 문서 상태 집계(`_is_live`)와 같은 기준이다.

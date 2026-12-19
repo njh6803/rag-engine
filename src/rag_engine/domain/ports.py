@@ -432,12 +432,13 @@ class DocumentStore(Protocol):
         ...
 
     async def count_live_documents(self, knowledge_base_id: UUID) -> int:
-        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 색인 상태와 상관없다."""
+        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 문서의 원천이 지워졌으면
+        문서 행이 그대로여도 센 수에 들지 않는다. 색인 상태와 상관없다."""
         ...
 
     async def count_live_documents_by_group(self, group_ids: Sequence[UUID]) -> dict[UUID, int]:
-        """그룹마다 지워지지 않은 문서 수. 문서가 없는 그룹은 키로 들지 않는다. 색인 상태와
-        상관없다."""
+        """그룹마다 지워지지 않은 문서 수. 문서의 원천이 지워졌으면 문서 행이 그대로여도 세지
+        않는다. 문서가 없는 그룹은 키로 들지 않는다. 색인 상태와 상관없다."""
         ...
 
     async def list_document_ids_missing_state(
@@ -602,9 +603,9 @@ class VectorIndex(Protocol):
     async def sum_chunks_by_group(
         self, index_version_id: UUID, group_ids: Sequence[UUID]
     ) -> dict[UUID, int]:
-        """그 판에서 그룹마다 지워지지 않은 문서가 가진 조각 수의 합. 조각 표를 세지 않고 색인
-        상태에 적힌 조각 수를 더한다(group-kb 명세 "관리 API"의 끝). 조각이 없는 그룹은 키로 들지
-        않는다."""
+        """그 판에서 그룹마다 지워지지 않은 문서가 가진 조각 수의 합. 문서의 원천이 지워졌으면
+        그 문서의 수는 더하지 않는다. 조각 표를 세지 않고 색인 상태에 적힌 조각 수를 더한다
+        (group-kb 명세 "관리 API"의 끝). 조각이 없는 그룹은 키로 들지 않는다."""
         ...
 
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:

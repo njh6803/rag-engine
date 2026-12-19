@@ -30,6 +30,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
+from rag_engine.adapters.postgres.overall_status import of_deleted_source
 from rag_engine.domain.entities import (
     BlockKind,
     CandidateScan,
@@ -425,6 +426,7 @@ class PostgresVectorIndex:
             .where(
                 states.c.index_version_id == index_version_id,
                 documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
                 documents.c.group_id.in_(group_ids),
             )
             .group_by(documents.c.group_id)
