@@ -8,6 +8,7 @@
 // "재색인 시작" 은 이 지식베이스의 UUID 로 부른다. 눌러서 성공하든 실패하든(다른 운영자가 먼저 시작했으면 409 로 거절된다) 화면을
 // 서버에서 바로 다시 읽어 지금의 상태를 보인다.
 
+import { useEffect } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
 import { startReindex } from "../../api/knowledgeBases";
 import { isGone, isUuidShape } from "../../format/knowledgeBases";
@@ -21,6 +22,15 @@ import { AdminScreen } from "./AdminScreen";
 function Content({ id }: { readonly id: string }) {
   const knowledgeBase = useKnowledgeBase(id);
   const action = useKnowledgeBaseAction();
+  // 거절된 뒤 읽기가 다른 운영자의 재색인을 보이면 옛 거절은 맞지 않는다. 화면이 알림을 가리는 데 그치면 그 재색인이 끝나는
+  // 순간 옛 알림이 되살아나므로, 진행 줄이 서는 때 페이지가 그 실패를 걷는다.
+  const building = (knowledgeBase.data?.building ?? null) !== null;
+  const { failure: rejection, clear: clearRejection } = action;
+  useEffect(() => {
+    if (building && rejection !== null) {
+      clearRejection();
+    }
+  }, [building, rejection, clearRejection]);
   const error = knowledgeBase.failure?.error;
   // 처음 읽을 때 없던 지식베이스도, 화면을 연 사이 삭제된 지식베이스도 같은 안내 화면이다(낡은 값을 남기지 않는다).
   if (isGone(error instanceof RequestFailure ? error : null)) {

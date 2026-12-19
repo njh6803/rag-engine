@@ -69,7 +69,10 @@ export function reindexScopeText(reasons: readonly ReindexReason[]): string {
  */
 export function reindexSearchText(knowledgeBase: KnowledgeBase): string | null {
   const version = knowledgeBase.current_index_version;
-  return version === null || knowledgeBase.reindex_reasons.includes("embedding_changed")
+  // 검색이 멈춘 지식베이스는 지금의 색인 버전으로도 답하지 못하므로 답한다는 말을 하지 않는다.
+  return version === null ||
+    knowledgeBase.search_blocked ||
+    knowledgeBase.reindex_reasons.includes("embedding_changed")
     ? null
     : `재색인하는 동안 검색은 지금의 ${withInstrumentParticle(`색인 버전 ${String(version.number)}`)} 답합니다.`;
 }
@@ -92,7 +95,7 @@ export function rebuildingText(
   const making = `${withObjectParticle(`색인 버전 ${String(building.number)}`)} 만듭니다.`;
   const ending = "끝나면 이 표시가 사라집니다.";
   const note =
-    current === null
+    current === null || knowledgeBase.search_blocked
       ? `${making} ${ending}`
       : `${making} 그동안 검색은 ${withInstrumentParticle(`색인 버전 ${String(current.number)}`)} 답합니다. ${ending}`;
   return {

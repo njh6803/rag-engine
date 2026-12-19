@@ -279,12 +279,13 @@ export function chunkingChanges(
 /**
  * 지식베이스 하나 화면의 재색인 경고(화면 16)의 둘째 줄. 까닭마다 정해진 차례의 문장을 잇고, 청킹 설정이 바뀐 까닭에는 바뀐
  * 값을 괄호로 붙인다. 임베딩 모델이 바뀌었으면 그 문장이 검색이 어떻게 되는지까지 말하므로 "지금의 색인 버전으로 답합니다" 문장은
- * 붙이지 않는다. 재색인이 필요 없으면 null 이다.
+ * 붙이지 않는다. 검색이 멈춘 지식베이스(`search_blocked`)는 지금의 색인 버전으로도 답하지 못하므로 그 문장을 붙이지 않는다.
+ * 재색인이 필요 없으면 null 이다.
  */
 export function reindexWarningText(
   knowledgeBase: Pick<
     KnowledgeBaseDetail,
-    "reindex_reasons" | "settings" | "current_index_version"
+    "reindex_reasons" | "settings" | "current_index_version" | "search_blocked"
   >,
 ): string | null {
   const reasons = knowledgeBase.reindex_reasons;
@@ -298,7 +299,7 @@ export function reindexWarningText(
       : REINDEX_REASON_TEXT[reason],
   );
   const version = knowledgeBase.current_index_version;
-  if (version !== null && !reasons.includes("embedding_changed")) {
+  if (version !== null && !knowledgeBase.search_blocked && !reasons.includes("embedding_changed")) {
     sentences.push(
       `재색인하는 동안 검색은 지금의 ${withInstrumentParticle(`색인 버전 ${String(version.number)}`)} 답합니다.`,
     );

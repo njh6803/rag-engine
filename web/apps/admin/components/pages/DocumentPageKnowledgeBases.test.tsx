@@ -2,10 +2,10 @@
 // 지식베이스마다 색인 상태가 한 줄씩 서고, 조각 목록 위에 조각을 읽을 지식베이스를 고르는 칸이 선다. 한 지식베이스에만 든 문서는
 // 지금의 모양 그대로이고 지식베이스 목록도 읽지 않는다. 화면을 jsdom 에 그리고 HTTP 만 MSW 가 받는다.
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { DocumentRow } from "../../api/documents";
 import type { ChunkRow } from "../../api/documents/view";
 import { blockRow, chunkRow, documentRow } from "../../testing/documents";
@@ -233,6 +233,44 @@ describe("조각을 읽을 지식베이스 고르기", () => {
 
     await screen.findByText("전사 청킹의 한 조각이다.");
     expect(selectedChunks()).toHaveLength(0);
+  });
+
+  test("고른 지식베이스가 문서의 목록에서 빠지면 고른 조각을 비우고 서버가 다시 고르게 한다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const served = serve();
+      let current: DocumentRow = TWO;
+      network.use(http.get(api("/admin/documents/:id"), () => HttpResponse.json(current)));
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render();
+      const picker = await screen.findByRole("combobox", { name: "지식베이스" });
+      await screen.findByText("설비 청킹의 첫 조각이다.");
+      await user.selectOptions(picker, aKnowledgeBaseId(COMPANY));
+      await user.click(await screen.findByText("전사 청킹의 한 조각이다."));
+      const selectedChunks = () =>
+        within(screen.getByRole("listbox", { name: "조각" })).queryAllByRole("option", {
+          selected: true,
+        });
+      await waitFor(() => {
+        expect(selectedChunks()).toHaveLength(1);
+      });
+
+      // 같은 문서를 다른 그룹으로 다시 수집해 전사 지식베이스에서 빠진다. 문서는 30초마다 다시 읽힌다.
+      current = documentRow({
+        id: DOCUMENT_ID,
+        title: TWO.title,
+        indexes: [indexOf(EQUIPMENT, { chunk_count: 3 })],
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_500);
+      });
+
+      await screen.findByText("설비 청킹의 첫 조각이다.");
+      expect(selectedChunks()).toHaveLength(0);
+      expect(served.chunkQueries().at(-1)?.has("knowledge_base")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

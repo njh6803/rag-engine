@@ -71,6 +71,10 @@ describe("검색 문장", () => {
 
     expect(reindexSearchText(changed)).toBeNull();
   });
+
+  test("검색이 멈춘 지식베이스는 지금의 색인 버전으로 답한다고 쓰지 않는다", () => {
+    expect(reindexSearchText(aKnowledgeBase({ search_blocked: true }))).toBeNull();
+  });
 });
 
 describe("건설 중인 줄의 문장", () => {
@@ -88,6 +92,11 @@ describe("건설 중인 줄의 문장", () => {
       aKnowledgeBase({ current_index_version: null, building: { ...BUILDING, number: 1 } }),
     );
     expect(row?.note).toBe("색인 버전 1을 만듭니다. 끝나면 이 표시가 사라집니다.");
+  });
+
+  test("검색이 멈춘 지식베이스는 그동안 검색이 답한다는 안내를 뺀다", () => {
+    const row = rebuildingText(aKnowledgeBase({ building: BUILDING, search_blocked: true }));
+    expect(row?.note).toBe("색인 버전 4를 만듭니다. 끝나면 이 표시가 사라집니다.");
   });
 
   test("문서가 없으면 비율은 0이다", () => {

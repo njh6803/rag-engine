@@ -157,6 +157,13 @@ function Loaded({
   const knowledgeBases = indexedKnowledgeBases(row.indexes);
   const [chosen, setChosen] = useState<string | null>(null);
   const chosenNow = knowledgeBases.some((candidate) => candidate.id === chosen) ? chosen : null;
+  if (chosen !== null && chosenNow === null) {
+    // 같은 문서를 다른 그룹으로 다시 수집해 고른 지식베이스에서 빠졌다. 지나온 쪽과 고른 조각은 그 지식베이스의 것이라, 서버가
+    // 고른 다른 지식베이스의 조각에 이어 쓰지 않도록 렌더 중에 비운다(그 지식베이스의 쪽 커서로 다른 지식베이스를 읽지 않는다).
+    setChosen(null);
+    setTrail([]);
+    setPicked(null);
+  }
   const sources = useSources();
   const chunks = useChunks(
     { documentId: row.id, after: trail.at(-1) ?? null, knowledgeBase: chosenNow },

@@ -85,10 +85,26 @@ function MinScoreField({
   );
 }
 
+/** 넣을 그룹 칸 아래의 안내. 그룹 목록을 읽지 못한 동안에는 그 사실을, 읽었으면 넣은 그룹이 어떻게 되는지를 말한다. */
+function groupsHelp(status: "reading" | "failed" | undefined): string {
+  if (status === "reading") {
+    return "그룹을 읽는 중입니다.";
+  }
+  if (status === "failed") {
+    return "그룹을 읽지 못했습니다. 그룹 없이도 생성할 수 있고, 그룹은 나중에 넣을 수 있습니다.";
+  }
+  return "넣은 그룹의 문서는 생성한 뒤 저절로 색인되어 이 지식베이스의 검색에 나옵니다. 나중에 넣고 뺄 수 있습니다.";
+}
+
 interface KnowledgeBaseCreateDialogProps {
   readonly installation: Installation;
   /** 넣을 그룹의 후보. 아직 읽지 못했으면 null 이다. */
   readonly groups: readonly Group[] | null;
+  /**
+   * 그룹 목록을 읽지 못한 동안의 상태. 읽는 중이거나 읽기가 실패했으면 그 사실을 알리고 그룹 고르기를 막는다(그룹이 없다고
+   * 말하지 않는다). 읽었으면 비운다. 그룹 없이도 생성할 수 있다.
+   */
+  readonly groupsStatus?: "reading" | "failed";
   readonly value: KnowledgeBaseForm;
   readonly onChange: (value: KnowledgeBaseForm) => void;
   readonly issues: KnowledgeBaseIssues;
@@ -105,6 +121,7 @@ interface KnowledgeBaseCreateDialogProps {
 export function KnowledgeBaseCreateDialog({
   installation,
   groups,
+  groupsStatus,
   value,
   onChange,
   issues,
@@ -188,8 +205,8 @@ export function KnowledgeBaseCreateDialog({
             isDefault: group.is_default,
           }))}
           value={value.groups}
-          disabled={pending}
-          help="넣은 그룹의 문서는 생성한 뒤 저절로 색인되어 이 지식베이스의 검색에 나옵니다. 나중에 넣고 뺄 수 있습니다."
+          disabled={pending || groupsStatus !== undefined}
+          help={groupsHelp(groupsStatus)}
           error={issues.groups ?? null}
           initiallyOpen={groupsInitiallyOpen}
           onChange={(selected) => {

@@ -430,6 +430,8 @@ class PostgresVectorIndex:
                 documents.c.group_id.in_(group_ids),
             )
             .group_by(documents.c.group_id)
+            # 포트는 조각이 없는 그룹을 맵에서 뺀다고 정한다. 합이 0이면 담지 않는다.
+            .having(sa.func.sum(states.c.chunk_count) > 0)
         )
         return {row[0]: int(row[1]) for row in rows}
 

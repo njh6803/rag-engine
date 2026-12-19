@@ -318,6 +318,16 @@ describe("재색인 경고", () => {
     expect(text?.indexOf("임베딩 모델")).toBeLessThan(text?.indexOf("낱말 분석기") ?? -1);
   });
 
+  test("검색이 멈춘 지식베이스는 지금의 색인 버전으로 답한다는 문장이 붙지 않는다", () => {
+    const text = reindexWarningText({
+      ...base,
+      search_blocked: true,
+      reindex_reasons: ["chunker_changed"],
+    });
+    expect(text).toContain("조각 나누기");
+    expect(text).not.toContain("지금의 색인 버전");
+  });
+
   test("현재 판이 없으면 지금의 색인 버전 문장이 붙지 않는다", () => {
     const text = reindexWarningText({
       ...base,

@@ -245,6 +245,31 @@ async def test_삭제된_원천의_문서는_그룹의_조각_수에_들지_않�
     assert sums == {group.id: 3}, f"원천이 지워진 문서의 조각이 그룹의 조각 수에 들었다({sums})"
 
 
+async def test_조각이_하나도_없는_그룹은_조각_수의_합계에_들지_않는다(engine: AsyncEngine) -> None:
+    unit_of_work = PostgresUnitOfWork(engine)
+    source, group = await seed_source_and_group(unit_of_work)
+    other = Group(new_id(), "다른", "")
+    async with unit_of_work.begin() as transaction:
+        await transaction.catalog.add_group(other)
+    _, version = await _knowledge_base(unit_of_work, "빈 그룹", group, other)
+    empty = await _add(unit_of_work, source, group, "비었다.docx")
+    filled = await _add(unit_of_work, source, other, "있다.docx")
+
+    async with unit_of_work.begin() as transaction:
+        for document, chunks in ((empty, 0), (filled, 2)):
+            await transaction.index.save_state(
+                IndexState(
+                    document.id, version.id, IndexStateStatus.INDEXED, chunks, None, None, NOW
+                )
+            )
+
+    async with unit_of_work.begin() as transaction:
+        sums = await transaction.index.sum_chunks_by_group(version.id, [group.id, other.id])
+
+    # 포트는 조각이 없는 그룹을 맵에서 뺀다고 정한다. 문서가 있어도 조각이 0이면 0으로 담지 않는다.
+    assert sums == {other.id: 2}, f"조각이 0 인 그룹이 합계에 들었다({sums})"
+
+
 async def test_원천과_그룹을_식별자로_찾고_없으면_None이다(engine: AsyncEngine) -> None:
     unit_of_work = PostgresUnitOfWork(engine)
     source, group = await seed_source_and_group(unit_of_work, "인사")

@@ -66,7 +66,7 @@ new = '''_ORDER: Final = (
 name = "문장이 점검의 코드가 아닌 지식베이스도 든다"
 tests = ["tests/app/test_diag_index.py"]
 expect = "red"
-expect_output = ["docs, faq, wiki 지식베이스에 검색이"]
+expect_output = ["문장의 대상이 점검의 코드가 아닌 지식베이스까지 들었다(faq, wiki 지식베이스에 검색이"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/diag_index.py"

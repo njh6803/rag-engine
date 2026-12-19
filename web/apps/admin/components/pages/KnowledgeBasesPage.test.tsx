@@ -1,10 +1,10 @@
 // 지식베이스 목록 화면(`/knowledge-bases`, group-kb 티켓 06). 탐색 줄, 표, 생성 창(처음 값, 리랭커 서버가 없는 설치, 생성이 성공하면
 // 새 지식베이스의 화면으로 감, 칸마다의 거절과 규칙 문장)의 순서를 본다. 화면을 jsdom 에 그리고 HTTP 만 MSW 가 받는다.
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { Installation } from "../../api/knowledgeBases";
 import { serveGroupsApi } from "../../testing/groupServer";
 import { aGroupDetail } from "../../testing/groups";
@@ -241,6 +241,81 @@ describe("지식베이스 생성", () => {
         },
       },
     ]);
+  });
+
+  test("그룹 목록을 읽지 못하면 그룹이 없다고 하지 않고 읽지 못했다고 알리며 그룹 없이도 생성할 수 있다", async () => {
+    const server = open();
+    network.use(
+      http.get(api("/admin/groups"), () =>
+        HttpResponse.json(problem("internal_error", "서버에 문제가 있습니다", 500), {
+          status: 500,
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+
+    expect(await within(dialog).findByText(/그룹을 읽지 못했습니다/u)).toBeTruthy();
+    expect(
+      within(dialog)
+        .getByRole("button", { name: /그룹 고르기/u })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    await user.type(within(dialog).getByLabelText(/이름/u), "그룹 없이");
+    await user.click(within(dialog).getByRole("button", { name: "생성" }));
+
+    await waitFor(() => {
+      expect(server.calls).toHaveLength(1);
+    });
+    expect(server.calls[0]?.body).toMatchObject({ name: "그룹 없이", groups: [] });
+  });
+
+  test("고른 그룹을 다른 운영자가 지워 목록에서 사라지면 그 그룹은 요청에 싣지 않는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const server = open();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const dialog = await openDialog(user);
+      await user.click(within(dialog).getByRole("button", { name: /그룹 고르기/u }));
+      await user.click(await within(dialog).findByRole("checkbox", { name: "설비 매뉴얼" }));
+      expect(within(dialog).getByRole("button", { name: "설비 매뉴얼 빼기" })).toBeTruthy();
+
+      // 다른 운영자가 그 그룹을 지웠다. 그룹 목록은 30초마다 다시 읽힌다.
+      let rereads = 0;
+      network.use(
+        http.get(api("/admin/groups"), () => {
+          rereads += 1;
+          return HttpResponse.json({
+            groups: GROUPS.filter((group) => group.name !== "설비 매뉴얼").map((group) => ({
+              ...group,
+            })),
+          });
+        }),
+      );
+      // 지식베이스 목록은 5초마다 다시 읽혀 창을 다시 그리고, 그릴 때마다 SWR 이 그룹 목록의 주기 타이머를 처음부터 다시 건다.
+      // 그래서 주기로는 읽히지 않는다. 운영자가 다른 탭에 갔다 돌아오면(포커스) 바로 읽는 길로 시험한다. 방금 읽은 2초 안은
+      // SWR 이 겹침으로 거르므로 그 시간을 흘린 뒤에 돌아온다.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_500);
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => {
+        expect(rereads).toBeGreaterThan(0);
+      });
+      await waitFor(() => {
+        expect(within(dialog).queryByRole("button", { name: "설비 매뉴얼 빼기" })).toBeNull();
+      });
+      // 그룹 목록이 열려 있어 그 안의 검색 칸 이름에도 "이름" 이 들므로 칸을 역할과 이름으로 가린다.
+      await user.type(within(dialog).getByRole("textbox", { name: /^이름/u }), "현장 점검");
+      await user.click(within(dialog).getByRole("button", { name: "생성" }));
+
+      await waitFor(() => {
+        expect(server.calls).toHaveLength(1);
+      });
+      expect(server.calls[0]?.body).toMatchObject({ name: "현장 점검", groups: [] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("청킹과 최소 점수를 고쳐 적으면 그 값으로 요청한다", async () => {

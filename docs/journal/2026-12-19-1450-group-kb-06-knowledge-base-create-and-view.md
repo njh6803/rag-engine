@@ -72,15 +72,34 @@ CodeRabbit CLI 0.7.5(`coderabbit-review` 서브에이전트). 한 번에 보는 
 - 고친 것:
   - [Major] `count_live_documents`, `count_live_documents_by_group`, `sum_chunks_by_group`가 `documents.deleted_at`만 보고 원천에 지움 표시가 선 문서(`of_deleted_source`)를 셌다. 대시보드의 문서 상태 집계(`overall_status._is_live`)와 어긋나 원천을 지운 뒤 정리가 돌기 전까지 지식베이스 목록과 하나 화면의 문서 수와 조각 수가 많게 나온다. 세 곳에 `~of_deleted_source()`를 더하고 포트 독스트링(`domain/ports.py`)에 같은 뜻을 적었다. 어댑터 시험 셋(`tests/adapters/test_read_queries.py`의 `test_삭제된_원천의_문서는_…`)을 더하고 조건을 지워 빨강을 보는 변이 프로브(`.scratch/group-kb/probes/read_counts_mutations.toml`)를 남겼다. CodeRabbit은 앞의 둘만 짚었고 `count_live_documents`는 서브에이전트가 같은 구멍으로 확인해 더했다.
 - 남긴 것:
-  - [Minor] `DocumentPage.tsx`: 고른 지식베이스가 문서의 목록에서 사라지면(다른 곳에서 그 그룹을 옮긴 경우) `trail`(쪽 커서)과 `picked`가 이전 지식베이스의 것인 채로 남는다. 문서가 든 지식베이스가 목록에서 빠지는 길은 지식베이스에서 그룹 빼기(티켓 09), 지식베이스 삭제(10), 원천의 그룹 옮기기(11)이고 이 PR에는 그 길이 없다. 그 티켓들이 길을 열 때 함께 비운다(09가 첫 번째라 09의 수용 기준에 받는 쪽으로 적는다).
+  - [Minor, 뒤에 고침] `DocumentPage.tsx`: 고른 지식베이스가 문서의 목록에서 사라지면 `trail`(쪽 커서)과 `picked`가 이전 지식베이스의 것인 채로 남는다. 여기서는 "이 PR에는 그 길이 없다"며 09로 넘겼으나 틀렸다. 같은 문서를 다른 그룹으로 다시 수집하면(`ingest`의 그룹 바꾸기) 지금도 그 길이 열린다. PR 봇 리뷰가 다시 짚어 이 PR에서 고쳤다(아래 "PR 봇 리뷰").
   - [Minor] `tests/app/test_create_knowledge_base.py`의 끼어들기 시험 셋이 `release.set()`과 작업 회수를 `try/finally`로 묶지 않았다. 같은 도우미를 쓰는 기존 시험(`tests/adapters/test_reconcile_interleaving.py`)이 모두 이 모양이라 그 관례를 따랐다. 중간 단언이 실패하면 정리가 멈출 수 있으나 평소 초록일 때는 영향이 없다.
-  - [보류, Minor] `format/dashboard.ts`의 `reindexSearchText`는 검색이 멈춘(`search_blocked`) 지식베이스에도 "재색인하는 동안 검색은 지금의 색인 버전 N으로 답합니다"를 붙인다. 바로 아래에 "검색이 멈췄습니다" 줄이 따로 선다. 이 문장은 이 티켓 앞에 이미 있던 대시보드 줄이고(옛 문장도 같았다), 멈춘 까닭(최소 점수는 있는데 리랭커가 없음)과 재색인은 서로 상관이 없어 두 줄이 같이 서도 거짓말은 아니다. 두 줄을 한 줄로 합치는 것은 07이 목록 응답에 `min_score`를 더하며 함께 정한다.
+  - [보류, Minor. 뒤에 PR 봇 리뷰가 다시 짚어 고침] `format/dashboard.ts`의 `reindexSearchText`는 검색이 멈춘(`search_blocked`) 지식베이스에도 "재색인하는 동안 검색은 지금의 색인 버전 N으로 답합니다"를 붙인다. 바로 아래에 "검색이 멈췄습니다" 줄이 따로 선다. 이 문장은 이 티켓 앞에 이미 있던 대시보드 줄이고(옛 문장도 같았다), 멈춘 까닭(최소 점수는 있는데 리랭커가 없음)과 재색인은 서로 상관이 없어 두 줄이 같이 서도 거짓말은 아니다. 두 줄을 한 줄로 합치는 것은 07이 목록 응답에 `min_score`를 더하며 함께 정한다.
   - [보류, Minor] `strategyLabel`과 `strategyHelp`가 `Record`를 키로 바로 조회해 `"constructor"` 같은 상속 속성이 나올 수 있다. 전략 이름은 서버가 주는 값이고 지금은 `structure_first` 하나뿐이라 닿지 않는다. 전략이 늘 때(`installation.chunking_strategies`) `Map`으로 바꾼다.
   - 오탐 여섯(근거는 서브에이전트가 코드에서 확인해 보고에 적은 것이다): 오류 문장에 연결 문자열이 샌다는 Critical(알려진 코드는 `messages.ts`의 고정 문장이고 `problems.py`가 `detail`에 질의나 문서 내용을 넣지 않는다), 식별자를 두 번 푼다는 지적(같은 꼴이 `groups/[id]/page.tsx`에 있고 UUID에는 `%`가 없다), UUID를 바꿀 때 이전 데이터가 남는다는 지적(`usePolledRead`가 키별로 값을 둔다), `add_group`이 그룹을 `default` 지식베이스에 자동으로 잇는다는 지적(연결은 `add_group_to_knowledge_base`뿐이고 그룹 생성 API는 잇지 않는다), `add_group_with_knowledge_base`의 `work()`가 수집 작업을 먼저 처리한다는 지적(호출처 다섯을 확인했고 모두 수집 전이다), 대시보드 시험이 구현의 상수를 기대값에 다시 쓴다는 지적(문장을 한 곳에서 공유하는 것이 의도다).
 - 다시 돌린 명령과 결과: 정적 검사(ruff, pyright)가 통과했다. 변이 프로브 `read_counts_mutations.toml`은 셋 모두 기대 빨강이다. 이 변경이 닿는 시험(`tests/adapters/test_read_queries.py`, `tests/app/test_knowledge_base_chunk_counts.py`, `tests/server/test_admin_knowledge_bases.py`, `tests/server/test_admin_knowledge_base_create.py`, `tests/server/test_admin_api.py`) 68건이 통과했다(4분 54초). 전체 pytest는 이 수정 뒤 다시 돌리지 않고 커밋의 pre-commit(`pytest` 전체 포함)이 갈음한다.
 
 PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장의 원문):
 - `document_store.py`·`vector_index.py`·`ports.py`: 문서의 원천이 지워졌으면 문서 행이 그대로여도 `count_live_documents`·`count_live_documents_by_group`·`sum_chunks_by_group`의 수에 들지 않는다. 대시보드의 문서 상태 집계(`_is_live`)와 같은 기준이다.
+
+## PR 봇 리뷰
+
+PR [#221](https://github.com/njh6803/rag-engine/pull/221). 봇은 CodeRabbit(리뷰를 요청해야 돈다)과 claude-review다. 첫 회차는 지적마다 Minor·Nit도 판정하고, 둘째 회차부터는 Critical·Major만 고친다.
+
+- CodeRabbit 1회차(열두 건, 모두 Minor). 고친 것:
+  - 조각 수의 합계가 0인 그룹을 맵에 담았다. 포트는 조각이 없는 그룹을 맵에서 뺀다고 정한다. `sum_chunks_by_group`에 `HAVING sum(chunk_count) > 0`을 더했다(`tests/adapters/test_read_queries.py`의 `test_조각이_하나도_없는_그룹은_…`이 0으로 담김에서 빨강이었다).
+  - 검색이 멈춘(`search_blocked`) 지식베이스에 "지금의 색인 버전" 문장을 붙이던 두 곳(`format/dashboard.ts`의 `reindexSearchText`와 `rebuildingText`, `format/knowledgeBases.ts`의 `reindexWarningText`)이 그 문장을 빼게 했다. 앞서 "보류"로 남겼던 대시보드 줄의 판단을 바꾼 것이다(멈춘 지식베이스는 지금의 색인으로 답하지 않는다).
+  - 재색인 시작이 409로 거절된 뒤 읽기가 다른 운영자의 재색인(진행 줄)을 보이면 옛 거절을 걷는다. 걷지 않으면 그 재색인이 끝나는 순간 옛 알림이 되살아난다(`KnowledgeBasePage.test.tsx`).
+  - 문서 하나 화면에서 고른 지식베이스가 문서의 목록에서 빠지면 고른 값과 쪽 커서를 비운다(`DocumentPageKnowledgeBases.test.tsx`).
+  - 생성 창이 그룹 목록을 읽지 못했을 때 "그룹이 없습니다"라 하지 않고 "그룹을 읽지 못했습니다"를 보이며 그룹 고르기를 막는다(그룹 없이도 생성할 수 있다). 읽는 중에도 같다(`KnowledgeBasesPage.test.tsx`).
+  - 고른 그룹을 다른 운영자가 지워 목록에서 사라지면 창의 칩과 요청에서 뺀다(`KnowledgeBasesPage.test.tsx`).
+  - 진단 변이 프로브(`diag_index_mutations.toml`)의 기대 문구가 시험 출력이 바뀐 뒤 어긋나 있었다. 단언 메시지에 받은 값을 넣고 그 문구를 기대값으로 삼았다(열여섯 변이 모두 기대 빨강).
+- CodeRabbit 1회차에서 보류한 것:
+  - [Minor] 생성 경로의 422(`min_score_requires_reranker`, `reranker_not_installed`)를 계약 파일에 선언하자는 지적. 계약 시험이 모든 422를 `ValidationProblem`으로 고정하고(`tests/server/test_openapi_contract.py`) 오류 문서를 심는 `install_problem_contract`는 409의 다중 모양만 선례가 있다. 수정 경로(07)가 같은 두 거부를 내므로 둘을 한 방식으로 07이 선언한다(07의 수용 기준에 받는 쪽으로 적었다).
+  - [Minor] 재색인 줄의 색인 버전 번호가 응답에 없어 화면이 `current_index_version`의 번호로 말한다는 지적. 번호를 응답에 싣는 것은 계약 칸을 더하는 일이라 이 PR 밖이다. 아래 "다음"에 적었다.
+  - [Minor] `BLOCKED_TEXT`(검색이 멈췄다는 문장)를 한 곳에서 공유하자는 지적. 07이 설정 절에서 같은 문장을 다시 쓰므로 그때 합친다(07의 수용 기준 15번이 문장을 이미 정했다).
+- claude-review(마지막 리뷰 2d078d8): Critical·Major 없음. Minor·Nit은 보류한다. `RerankerServer`가 `create_knowledge_base` 모듈에 있는 것은 07이 그 모듈을 다시 열 때 옮긴다. `reranker_enabled: bool | None` 세 값과 첫 판 조립의 중복은 07~10이 수정·그룹 넣기 길을 지으며 함께 다듬는다(아래 "다음"에 이미 적었다). `RuntimeError("기본 지식베이스가 없다")` 문장이 두 곳(`create_knowledge_base.py`, `installation.py`)에 같이 있는 Nit은 같은 이유로 그때 합친다.
+- 이번에 새로 안 사실: SWR은 `refreshInterval`을 함수로 받으면 그릴 때마다 주기 타이머를 처음부터 다시 건다(SWR 2.5.1 `use-swr`의 효과가 그 함수를 의존 목록에 둔다). `usePolledRead`가 함수를 넘기므로 부모가 주기보다 자주 다시 그리면 그 읽기는 주기로는 읽히지 않는다. 생성 창의 그룹 목록이 그렇다(뒤의 지식베이스 목록이 5초마다 창을 다시 그린다). 탭에 돌아올 때의 읽기는 되므로 이 PR은 그 길로 시험했고 고치지는 않았다.
 
 ## 다음
 
@@ -90,7 +109,10 @@ PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장의 원문):
 - 07은 수정 요청이 리랭커 규칙(`check_reranker_rules`)을 같은 모양으로 받는다. 지금 `NewKnowledgeBase.reranker_enabled: bool | None`(세 값)과 청킹 세 값이 풀렸다 다시 묶이는 것을 그때 함께 다듬는다(일지 "셀프 리뷰"의 남긴 것).
 - 07은 목록 응답에 `min_score`를 더할지 정한다. 대시보드 "검색이 멈췄습니다" 줄에 최소 점수 값(그림은 0.25)을 싣지 못하는 까닭이다. 같은 줄과 재색인 줄이 함께 서는 문장도 그때 정한다(일지 "PR 직전 리뷰"의 보류).
 - 08은 `RoundTrip.link_group`(시험 도우미의 SQL 소속 삽입)과 맞추기 작업이 끝내 실패해 벡터 색인이 없는 지식베이스를 다시 잇는 길을 맡는다. `add_knowledge_base`(현재 판이 없는 행)는 관리 API로 만들 수 없어 SQL로 남는다.
-- 09의 수용 기준에 문서 하나 화면의 `picked`·`trail`을 비우는 일을 적었다(PR 직전 리뷰가 낸 Minor를 넘긴 것이다).
+- 문서 하나 화면의 `picked`·`trail` 비우기는 06이 지었다. 09의 수용 기준은 그 시험이 그룹을 빼는 길에서도 초록인지만 본다.
+- 07은 생성과 수정의 리랭커 거부 422를 계약 파일에 함께 선언한다(07의 수용 기준에 적었다).
+- 지식베이스 하나 화면의 재색인 줄이 "색인 버전 N"의 번호를 현재 색인 판의 값에서 가져와 말한다. 건설 중인 판의 번호와 현재 판의 번호가 서로 다르게 읽힐 수 있는 자리가 남아 있다. 번호를 응답 칸으로 싣는 일은 계약 칸을 더하는 일이라 07~10 가운데 응답 모양을 건드리는 티켓이 정한다.
+- `usePolledRead`의 `refreshInterval`이 그릴 때마다 새 함수라 부모가 자주 다시 그리면 주기 읽기가 밀린다("PR 봇 리뷰"의 새로 안 사실). 화면 읽기를 만지는 티켓이 `useCallback`으로 고정할지 정한다.
 - 06에서 이어진 화면 모양 하나: 지식베이스 하나 화면 설정 절에서 "최소 점수 기본값"이 항목 이름 칸의 최소 폭(`cell-min` 96px)보다 길어 값 열이 몇 픽셀 밀린다. 사진 정답에 그대로 있다. 설정 칸을 여는 07이 이 절을 다시 그릴 때 고칠 수 있다.
 - 형제 워크트리 `glossary-release-number-names`가 `catalog.py`, `vector_index.py`, `admin_knowledge_bases.py`, `ports.py`, `admin_knowledge_base_api.py`, `admin_knowledge_base_models.py`, `tests/adapters/test_read_queries.py`, `tests/server/test_admin_knowledge_bases.py`, `tests/support/round_trip.py`를 함께 고친다(`tools/sibling_overlap.py`가 알렸다). 나중에 병합하는 쪽에서 글자 충돌이 날 수 있다.
 - 이 PC의 무거운 실행(전체 pytest, 커밋의 pre-commit, 웹 검증, 사진 정답 갱신)은 한 번에 한 세션만 돈다. 슬롯은 중재 세션(`커밋 실패 중재 처리`)에 요청한다. 이번에 실제로 걸린 시간은 전체 pytest 21분 41초, `pnpm -C web verify` 6분, 사진 정답 갱신 22분 34초, 커밋의 pre-commit 약 21분이다.

@@ -38,12 +38,20 @@ function CreateDialog({
   const [form, setForm] = useState<KnowledgeBaseForm>(() => initialForm(installation));
   const [issues, setIssues] = useState<KnowledgeBaseIssues>({});
 
+  // 다른 운영자가 그룹을 지우면 그 그룹은 다시 읽은 목록에서 빠진다. 고른 채 남은 그 UUID 를 요청에 실으면 서버가 거절하므로,
+  // 창에 보이는 칩과 요청에는 지금 목록에 있는 그룹만 쓴다. 목록을 아직 읽지 못했으면 고를 수 없어 고른 그룹도 없다.
+  const known = groups.data;
+  const current: KnowledgeBaseForm =
+    known === undefined
+      ? form
+      : { ...form, groups: form.groups.filter((id) => known.some((group) => group.id === id)) };
+
   const submit = (): void => {
     // 생성은 되풀이하면 같은 이름이 겹쳐 거절당한다. 단추는 요청 중에 막혀 있지만 제출 이벤트가 겹쳐 와도 하나만 보낸다.
     if (action.pending) {
       return;
     }
-    const request = requestOf(form);
+    const request = requestOf(current);
     if ("issues" in request) {
       setIssues(request.issues);
       return;
@@ -65,7 +73,10 @@ function CreateDialog({
     <KnowledgeBaseCreateDialog
       installation={installation}
       groups={groups.data ?? null}
-      value={form}
+      groupsStatus={
+        groups.data !== undefined ? undefined : groups.failure === null ? "reading" : "failed"
+      }
+      value={current}
       onChange={(next) => {
         setForm(next);
         setIssues({});

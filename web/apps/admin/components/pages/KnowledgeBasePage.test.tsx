@@ -1,15 +1,16 @@
 // 지식베이스 하나의 화면(`/knowledge-bases/<UUID>`, group-kb 티켓 06). 이름과 설명과 UUID, 색인(재색인 경고와 시작, 진행), 든 그룹,
 // 설정, 설치가 정하는 것의 순서와 없는 UUID 의 안내를 본다. 화면을 jsdom 에 그리고 HTTP 만 MSW 가 받는다.
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
 import { serveKnowledgeBasesApi } from "../../testing/knowledgeBaseServer";
 import {
   aKnowledgeBaseDetail,
   aKnowledgeBaseGroup,
+  anInstallation,
   anInstallationWithoutReranker,
 } from "../../testing/knowledgeBases";
 import { api, network, problem } from "../../testing/network";
@@ -215,6 +216,48 @@ describe("재색인", () => {
     // 거절된 뒤 화면은 바로 다시 읽는다. 이 서버는 건설 중인 판을 두지 않았으므로 경고와 알림이 함께 선다.
     expect(await screen.findByText("재색인을 시작하지 못했습니다")).toBeTruthy();
     expect(server.detailReads()).toBeGreaterThanOrEqual(2);
+  });
+
+  test("거절된 뒤 다른 운영자의 재색인이 끝나도 옛 거절 알림이 다시 나타나지 않는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      open("재색인 필요");
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const start = await screen.findByRole("button", { name: "재색인 시작" });
+      // 거절된 뒤의 읽기는 다른 운영자가 시작한 재색인을 보이고, 5초 뒤의 읽기는 그 재색인이 끝난 지식베이스를 보인다.
+      let finished = false;
+      network.use(
+        http.post(api("/admin/knowledge-bases/:id/reindex"), () =>
+          HttpResponse.json(problem("reindex_in_progress", "재색인이 돌고 있습니다", 409), {
+            status: 409,
+          }),
+        ),
+        http.get(api("/admin/knowledge-bases/:id"), () =>
+          HttpResponse.json({
+            ...(finished
+              ? { ...NEEDS_REINDEX, reindex_needed: false, reindex_reasons: [] }
+              : { ...NEEDS_REINDEX, building: BUILDING.building }),
+            installation: anInstallation(),
+          }),
+        ),
+      );
+
+      await user.click(start);
+      expect(await screen.findByText("다시 색인하는 중입니다")).toBeTruthy();
+      expect(screen.queryByText("재색인을 시작하지 못했습니다")).toBeNull();
+
+      finished = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_500);
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByText("다시 색인하는 중입니다")).toBeNull();
+      });
+      expect(screen.queryByText("재색인을 시작하지 못했습니다")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("재색인이 도는 지식베이스는 경고 대신 진행 줄을 보이고 단추가 없다", async () => {

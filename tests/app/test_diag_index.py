@@ -200,9 +200,12 @@ def test_현재_판이_없는_지식베이스가_있으면_점검의_코드가_�
     )
 
     assert check.code is ResultCode.NO_CURRENT_VERSION
-    assert check.message == (
+    expected = (
         "wiki 지식베이스에 검색이 찾아볼 색인 버전이 없습니다."
         " 대시보드에서 재색인을 시작하세요. 다른 문제가 있는 것이 1개 더 있습니다."
+    )
+    assert check.message == expected, (
+        f"문장의 대상이 점검의 코드가 아닌 지식베이스까지 들었다({check.message})"
     )
     assert check.details == {
         "knowledge_bases": [
