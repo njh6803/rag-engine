@@ -6,8 +6,12 @@
 조립하는 쪽(`diag create` 명령)이 `KnowledgeBaseReports`로 묶어 넘기므로 화면과 묶음이 다른 답을
 내지 않는다. 재색인이 필요한지는 보고의 참/거짓 값(`reindex_needed`)이
 아니라 까닭의 목록으로 가른다. 참/거짓 값은 현재 판이 없으면 문서가 없어도 참이고, 까닭
-`no_current_version`은 문서가 있을 때만 목록에 든다. 그래서 현재 판도 문서도 없는 지식베이스는
-`no_documents`다.
+`no_current_version`은 문서가 있을 때만 목록에 든다.
+
+`no_documents`는 지식베이스마다의 코드가 아니라 점검 전체의 코드다. 지식베이스마다는 현재 판이
+없는지와 재색인이 필요한지만 보고, 그 둘에 걸린 지식베이스가 없고 모든 지식베이스의 문서 수가 0일
+때만 점검의 코드가 `no_documents`다. 막 만든 빈 지식베이스가 있어도 문서가 든 지식베이스가 하나라도
+있으면 문제가 아니다(group-kb 명세 "진단 묶음과의 관계").
 
 보고를 읽는 일은 점검과 사실 칸이 한 번만 하고(`KnowledgeBaseRead`) 두 곳이 그 결과를 나눠 쓴다.
 읽기가 막혔거나 한도를 넘겼을 때를 포함해 두 곳이 같은 사실을 보게 하려는 것이다.
@@ -60,22 +64,20 @@ type KnowledgeBaseRead = ReportsRead | ReadBlocked | ReadTimedOut
 _ORDER: Final = (
     ResultCode.NO_CURRENT_VERSION,
     ResultCode.REINDEX_NEEDED,
-    ResultCode.NO_DOCUMENTS,
 )
 _OK_WORD: Final = ResultCode.OK.value
 
 
 def knowledge_base_code(report: KnowledgeBaseReport) -> ResultCode | None:
     """지식베이스 하나의 코드. 문제가 없으면 `None`이다. 까닭의 목록에 `no_current_version`이
-    있으면 `no_current_version`, 그 밖의 까닭이 하나라도 있으면 `reindex_needed`, 문서가 하나도
-    없으면 `no_documents`다."""
+    있으면 `no_current_version`, 그 밖의 까닭이 하나라도 있으면 `reindex_needed`다. 문서가 없는
+    것은 지식베이스 하나의 문제가 아니라 설치 전체의 문제라서 여기서 가르지
+    않는다(`index_check`)."""
     reasons = report.reindex_reasons
     if ReindexReason.NO_CURRENT_VERSION in reasons:
         return ResultCode.NO_CURRENT_VERSION
     if reasons:
         return ResultCode.REINDEX_NEEDED
-    if report.document_count == 0:
-        return ResultCode.NO_DOCUMENTS
     return None
 
 
@@ -86,9 +88,15 @@ def _by_name(reports: Sequence[KnowledgeBaseReport]) -> list[KnowledgeBaseReport
 def index_check(reports: Sequence[KnowledgeBaseReport]) -> CheckResult:
     """색인 점검의 결과. `details`는 지식베이스마다 `name`과 `code`(문제가 없으면 `ok`)의 목록이다.
     문장은 점검의 코드에 해당하는 지식베이스만 들고 다른 코드의 지식베이스가 더 있으면 그 수를
-    적는다. 재색인 까닭은 그 지식베이스들의 까닭을 모아 선언 차례로 잇는다. 지식베이스가 하나도
-    없으면 이름을 들 대상이 없어 문제로 적지 않는다."""
+    적는다. 재색인 까닭은 그 지식베이스들의 까닭을 모아 선언 차례로 잇는다. 현재 판이 없는
+    지식베이스도 재색인이 필요한 지식베이스도 없고 모든 지식베이스의 문서 수가 0이면 점검의 코드가
+    `no_documents`이고, 이때는 모든 지식베이스가 `no_documents`다(문장은 이름을 넣지 않는다). 문서가
+    든 지식베이스가 하나라도 있으면 문서 없는 지식베이스는 `ok`다. 지식베이스가 하나도 없으면 문제로
+    적지 않는다."""
     judged = [(report, knowledge_base_code(report)) for report in _by_name(reports)]
+    none_has_documents = bool(judged) and all(report.document_count == 0 for report, _ in judged)
+    if none_has_documents and all(code is None for _, code in judged):
+        return _no_documents_check(judged)
     details: dict[str, JsonValue] = {
         "knowledge_bases": [
             {
@@ -122,6 +130,23 @@ def index_check(reports: Sequence[KnowledgeBaseReport]) -> CheckResult:
             other_knowledge_bases=others,
         ),
         details=details,
+    )
+
+
+def _no_documents_check(
+    judged: Sequence[tuple[KnowledgeBaseReport, ResultCode | None]],
+) -> CheckResult:
+    return CheckResult(
+        name=CheckName.INDEX,
+        status=status_of(ResultCode.NO_DOCUMENTS),
+        code=ResultCode.NO_DOCUMENTS,
+        message=cause_sentence(ResultCode.NO_DOCUMENTS),
+        details={
+            "knowledge_bases": [
+                {"name": report.knowledge_base.name, "code": ResultCode.NO_DOCUMENTS.value}
+                for report, _ in judged
+            ]
+        },
     )
 
 

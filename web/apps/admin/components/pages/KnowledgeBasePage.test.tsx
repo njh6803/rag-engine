@@ -1,0 +1,267 @@
+// 지식베이스 하나의 화면(`/knowledge-bases/<UUID>`, group-kb 티켓 06). 이름과 설명과 UUID, 색인(재색인 경고와 시작, 진행), 든 그룹,
+// 설정, 설치가 정하는 것의 순서와 없는 UUID 의 안내를 본다. 화면을 jsdom 에 그리고 HTTP 만 MSW 가 받는다.
+
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, test } from "vitest";
+import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
+import { serveKnowledgeBasesApi } from "../../testing/knowledgeBaseServer";
+import {
+  aKnowledgeBaseDetail,
+  aKnowledgeBaseGroup,
+  anInstallationWithoutReranker,
+} from "../../testing/knowledgeBases";
+import { api, network, problem } from "../../testing/network";
+import { renderPage } from "../../testing/render";
+import { signedIn } from "../../testing/session";
+import { KnowledgeBasePage } from "./KnowledgeBasePage";
+
+const SETTINGS_CHUNKING = { strategy: "structure_first", max_tokens: 512, overlap_tokens: 64 };
+
+const DEFAULT = aKnowledgeBaseDetail("default", {
+  groups: [aKnowledgeBaseGroup("기본", { is_default: true, document_count: 12 })],
+});
+const FILLED = aKnowledgeBaseDetail("설비 지식베이스", {
+  description: "설비 매뉴얼과 점검 기록",
+  document_count: 312,
+  chunk_count: 4710,
+  groups: [
+    aKnowledgeBaseGroup("설비 매뉴얼", { document_count: 300 }),
+    aKnowledgeBaseGroup("점검 기록", { document_count: 12 }),
+  ],
+});
+const EMPTY = aKnowledgeBaseDetail("보관", { groups: [], document_count: 0, chunk_count: 0 });
+const NEEDS_REINDEX = aKnowledgeBaseDetail("재색인 필요", {
+  reindex_needed: true,
+  reindex_reasons: ["chunking_settings_changed"],
+  settings: {
+    ...aKnowledgeBaseDetail("재색인 필요").settings,
+    chunking: { strategy: "heading", max_tokens: 768, overlap_tokens: 96 },
+  },
+});
+const EMBEDDING_CHANGED = aKnowledgeBaseDetail("임베딩 바뀜", {
+  reindex_needed: true,
+  reindex_reasons: ["embedding_changed"],
+});
+const BUILDING = aKnowledgeBaseDetail("만드는 중", {
+  reindex_needed: true,
+  reindex_reasons: ["chunker_changed"],
+  building: {
+    index_version_id: "0190f2c1-0000-7000-8000-0000000000d4",
+    number: 4,
+    total: 10,
+    pending: 5,
+    indexed: 5,
+    failed: 0,
+  },
+});
+
+const ALL = [DEFAULT, FILLED, EMPTY, NEEDS_REINDEX, EMBEDDING_CHANGED, BUILDING];
+
+function open(name: string, knowledgeBases = ALL) {
+  signedIn();
+  const server = serveKnowledgeBasesApi(knowledgeBases);
+  renderPage(<KnowledgeBasePage id={aKnowledgeBaseId(name)} />);
+  return server;
+}
+
+describe("지식베이스의 정보", () => {
+  test("경로 줄, 제목, 설명, UUID 를 보인다. 경로의 지식베이스는 목록으로 가는 링크다", async () => {
+    open("설비 지식베이스");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "설비 지식베이스" })).toBeTruthy();
+    const path = screen.getByRole("navigation", { name: "경로" });
+    expect(within(path).getByRole("link", { name: "지식베이스" }).getAttribute("href")).toBe(
+      "/knowledge-bases",
+    );
+    expect(screen.getByText("설비 매뉴얼과 점검 기록")).toBeTruthy();
+    expect(screen.getByText(aKnowledgeBaseId("설비 지식베이스"))).toBeTruthy();
+  });
+
+  test("기본 지식베이스에는 기본 표지가 붙는다", async () => {
+    open("default");
+
+    await screen.findByRole("heading", { level: 1, name: "default" });
+    expect(screen.getAllByText("기본").length).toBeGreaterThan(0);
+  });
+
+  test("색인 절은 현재 색인 버전과 문서와 조각의 수를 보인다", async () => {
+    open("설비 지식베이스");
+
+    const section = (await screen.findByRole("heading", { name: "색인" })).closest("section");
+    expect(section?.textContent).toContain("3");
+    expect(section?.textContent).toContain("312");
+    expect(section?.textContent).toContain("4,710");
+  });
+
+  test("든 그룹의 이름은 그 그룹 화면으로 가는 링크이고 문서 수가 붙는다", async () => {
+    open("설비 지식베이스");
+
+    const list = await screen.findByRole("list", { name: "든 그룹" });
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["설비 매뉴얼", `/groups/${aGroupId("설비 매뉴얼")}`],
+      ["점검 기록", `/groups/${aGroupId("점검 기록")}`],
+    ]);
+    expect(within(list).getByText("300")).toBeTruthy();
+  });
+
+  test("든 그룹이 없으면 그 사실을 알린다", async () => {
+    open("보관");
+
+    expect(await screen.findByText("든 그룹이 없습니다.")).toBeTruthy();
+  });
+
+  test("설정은 읽기만 한다. 청킹과 리랭커와 최소 점수 기본값을 보인다", async () => {
+    open("설비 지식베이스", [
+      {
+        ...FILLED,
+        settings: { ...FILLED.settings, chunking: SETTINGS_CHUNKING, min_score: 0.3 },
+      },
+    ]);
+
+    const settings = (await screen.findByRole("heading", { name: "설정" })).closest("section");
+    expect(settings?.textContent).toContain("구조 우선");
+    expect(settings?.textContent).toContain("512 토큰");
+    expect(settings?.textContent).toContain("64 토큰");
+    expect(settings?.textContent).toContain("켜짐");
+    expect(settings?.textContent).toContain("0.3");
+    expect(within(settings ?? document.body).queryByRole("textbox")).toBeNull();
+  });
+
+  test("설치가 정하는 임베딩 모델과 리랭커 모델을 보인다", async () => {
+    open("설비 지식베이스");
+
+    const install = (await screen.findByRole("heading", { name: "설치가 정하는 것" })).closest(
+      "section",
+    );
+    expect(install?.textContent).toContain("BAAI/bge-m3");
+    expect(install?.textContent).toContain("1024");
+    expect(install?.textContent).toContain("BAAI/bge-reranker-v2-m3");
+  });
+
+  test("설치에 리랭커 서버가 없으면 그 사실을 알린다", async () => {
+    signedIn();
+    serveKnowledgeBasesApi([FILLED], { installation: anInstallationWithoutReranker() });
+    renderPage(<KnowledgeBasePage id={aKnowledgeBaseId("설비 지식베이스")} />);
+
+    expect(await screen.findByText("설치에 리랭커 서버가 없습니다.")).toBeTruthy();
+  });
+});
+
+describe("재색인", () => {
+  test("재색인이 필요 없으면 경고가 없다", async () => {
+    open("설비 지식베이스");
+
+    await screen.findByRole("heading", { level: 1, name: "설비 지식베이스" });
+    expect(screen.queryByText("다시 색인해야 합니다")).toBeNull();
+    expect(screen.queryByRole("button", { name: "재색인 시작" })).toBeNull();
+  });
+
+  test("청킹을 바꿨으면 바뀐 값이 든 경고와 시작 단추를 보인다", async () => {
+    open("재색인 필요");
+
+    expect(await screen.findByText("다시 색인해야 합니다")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "청킹 설정을 바꿨습니다(조각 최대 크기 512 → 768, 겹침 64 → 96). 재색인하는 동안 검색은 지금의 색인 버전 3으로 답합니다.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "재색인 시작" })).toBeTruthy();
+  });
+
+  test("임베딩 모델이 바뀌었으면 검색이 맞지 않을 수 있다는 경고를 보인다", async () => {
+    open("임베딩 바뀜");
+
+    expect(await screen.findByText(/설치의 임베딩 모델이 바뀌었습니다/u)).toBeTruthy();
+    expect(screen.queryByText(/지금의 색인 버전/u)).toBeNull();
+  });
+
+  test("시작을 누르면 이 지식베이스의 UUID 로 요청하고 진행 줄로 바뀐다", async () => {
+    const server = open("재색인 필요");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "재색인 시작" }));
+
+    expect(await screen.findByText("다시 색인하는 중입니다")).toBeTruthy();
+    expect(server.calls).toEqual([
+      {
+        method: "POST",
+        path: `/api/v1/admin/knowledge-bases/${aKnowledgeBaseId("재색인 필요")}/reindex`,
+        body: null,
+      },
+    ]);
+    expect(screen.queryByRole("button", { name: "재색인 시작" })).toBeNull();
+  });
+
+  test("다른 운영자가 먼저 시작해 거절되면 알림을 보이고 화면을 서버에서 다시 읽는다", async () => {
+    const server = open("재색인 필요");
+    const user = userEvent.setup();
+    const start = await screen.findByRole("button", { name: "재색인 시작" });
+    network.use(
+      http.post(api("/admin/knowledge-bases/:id/reindex"), () =>
+        HttpResponse.json(problem("reindex_in_progress", "재색인이 돌고 있습니다", 409), {
+          status: 409,
+        }),
+      ),
+    );
+
+    await user.click(start);
+
+    // 거절된 뒤 화면은 바로 다시 읽는다. 이 서버는 건설 중인 판을 두지 않았으므로 경고와 알림이 함께 선다.
+    expect(await screen.findByText("재색인을 시작하지 못했습니다")).toBeTruthy();
+    expect(server.detailReads()).toBeGreaterThanOrEqual(2);
+  });
+
+  test("재색인이 도는 지식베이스는 경고 대신 진행 줄을 보이고 단추가 없다", async () => {
+    open("만드는 중");
+
+    expect(await screen.findByText("다시 색인하는 중입니다")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "재색인 진행" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "재색인 시작" })).toBeNull();
+    expect(screen.queryByText("다시 색인해야 합니다")).toBeNull();
+  });
+});
+
+describe("없는 UUID", () => {
+  test("지식베이스를 찾을 수 없다고 알리고 목록으로 가는 링크를 둔다", async () => {
+    open("없는 지식베이스", [DEFAULT]);
+
+    expect(
+      await screen.findByRole("heading", { name: "지식베이스를 찾을 수 없습니다" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "지식베이스 목록으로" }).getAttribute("href")).toBe(
+      "/knowledge-bases",
+    );
+  });
+
+  test("UUID 모양이 아닌 주소는 서버에 묻지 않고 찾을 수 없다고 알린다", async () => {
+    signedIn();
+    const server = serveKnowledgeBasesApi([DEFAULT]);
+    renderPage(<KnowledgeBasePage id="설비-지식베이스" />);
+
+    expect(
+      await screen.findByRole("heading", { name: "지식베이스를 찾을 수 없습니다" }),
+    ).toBeTruthy();
+    expect(server.detailReads()).toBe(0);
+  });
+
+  test("읽다가 서버가 오류를 내면 없는 지식베이스가 아니라 읽지 못했다고 알린다", async () => {
+    signedIn();
+    network.use(
+      http.get(api("/admin/knowledge-bases/:id"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    renderPage(<KnowledgeBasePage id={aKnowledgeBaseId("설비 지식베이스")} />);
+
+    expect(await screen.findByText("지식베이스를 읽지 못했습니다")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText("지식베이스를 찾을 수 없습니다")).toBeNull();
+    });
+  });
+});

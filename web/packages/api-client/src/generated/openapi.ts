@@ -914,7 +914,8 @@ export interface paths {
     /** Knowledge Bases */
     get: operations["list_knowledge_bases"];
     put?: never;
-    post?: never;
+    /** Create */
+    post: operations["create_knowledge_base"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1410,6 +1411,27 @@ export interface components {
       token_count: number;
       location: components["schemas"]["ChunkLocationResponse"];
     };
+    /**
+     * ChunkingRequest
+     * @description 청킹의 세 값. 전략은 지금 구조 우선(`structure_first`) 하나뿐이다.
+     */
+    ChunkingRequest: {
+      /**
+       * Strategy
+       * @description 청킹 전략. 설치 정보의 `chunking_strategies` 중 하나
+       */
+      strategy: string;
+      /**
+       * Max Tokens
+       * @description 조각 최대 크기. 64 이상 8192 이하
+       */
+      max_tokens: number;
+      /**
+       * Overlap Tokens
+       * @description 조각 사이의 겹침. 0 이상이고 조각 최대 크기의 절반 이하
+       */
+      overlap_tokens: number;
+    };
     /** ChunkingResponse */
     ChunkingResponse: {
       /** Strategy */
@@ -1514,6 +1536,40 @@ export interface components {
       description?: string;
     };
     /**
+     * CreateKnowledgeBaseRequest
+     * @description 지식베이스 생성의 본문. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다(ADR 0029).
+     */
+    CreateKnowledgeBaseRequest: {
+      /**
+       * Name
+       * @description 지식베이스 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). 다듬은 이름은 1자 이상 50자 이하이고 줄 바꿈이나 UUID 모양의 글자를 담지 않는다. 같은 이름이 있으면 409다. 대소문자는 가린다
+       */
+      name: string;
+      /**
+       * Description
+       * @description 설명. 500자 이하이고 비어도 된다
+       * @default
+       */
+      description?: string;
+      /**
+       * Groups
+       * @description 처음부터 넣을 그룹의 UUID 목록. 없는 그룹이 있으면 404
+       */
+      groups?: string[];
+      /** @description 청킹. 적지 않으면 제품의 기본값(구조 우선, 512, 64) */
+      chunking?: components["schemas"]["ChunkingRequest"] | null;
+      /**
+       * Reranker Enabled
+       * @description 리랭커 사용. 적지 않으면 설치에 리랭커 서버가 있을 때 켜고 없을 때 끈다
+       */
+      reranker_enabled?: boolean | null;
+      /**
+       * Min Score
+       * @description 검색의 최소 점수 기본값. 0 이상 1 이하. 적지 않으면 비운다
+       */
+      min_score?: number | null;
+    };
+    /**
      * CreatePullSourceRequest
      * @description 가져오는 원천을 만드는 본문. `schedule`은 다섯 칸 cron 표현식이고 적지 않으면 일정이 없다.
      */
@@ -1569,7 +1625,7 @@ export interface components {
       documents: components["schemas"]["DocumentTotalsResponse"];
       /**
        * Chunks
-       * @description 지식베이스마다의 현재 색인 판에 든 조각의 합
+       * @description 지식베이스마다 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합을 더한 값
        */
       chunks: number;
       search_latency: components["schemas"]["SearchLatencyResponse"];
@@ -1841,6 +1897,9 @@ export interface components {
       | "group_name_taken"
       | "group_not_empty"
       | "group_protected"
+      | "knowledge_base_name_taken"
+      | "min_score_requires_reranker"
+      | "reranker_not_installed"
       | "job_not_found"
       | "token_not_found"
       | "upload_too_large"
@@ -2189,6 +2248,33 @@ export interface components {
        */
       job_id: string | null;
     };
+    /**
+     * InstallationResponse
+     * @description 설치가 정하는 값. 화면의 "설치가 정하는 것" 절과 지식베이스 생성 창이 쓴다.
+     */
+    InstallationResponse: {
+      /** Embedding Model */
+      embedding_model: string;
+      /** Embedding Dimensions */
+      embedding_dimensions: number;
+      /**
+       * Reranker Installed
+       * @description 설치에 리랭커 서버가 있는지
+       */
+      reranker_installed: boolean;
+      /**
+       * Reranker Model
+       * @description 리랭커 서버의 모델. 서버가 없으면 null
+       */
+      reranker_model: string | null;
+      /** @description 생성 창이 처음 채울 청킹 값 */
+      default_chunking: components["schemas"]["ChunkingResponse"];
+      /**
+       * Chunking Strategies
+       * @description 고를 수 있는 청킹 전략
+       */
+      chunking_strategies: string[];
+    };
     /** IssueTokenRequest */
     IssueTokenRequest: {
       /**
@@ -2344,7 +2430,7 @@ export interface components {
       document_count: number;
       /**
        * Chunk Count
-       * @description 현재 색인 판에 든 조각의 수. 현재 판이 없으면 0
+       * @description 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 판이 없으면 0
        */
       chunk_count: number;
       /** @description 현재 색인 판. 아직 없으면 null */
@@ -2361,17 +2447,54 @@ export interface components {
       reindex_reasons: components["schemas"]["ReindexReason"][];
       /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
+      /**
+       * Groups
+       * @description 든 그룹. 이름 순
+       */
+      groups: components["schemas"]["KnowledgeBaseGroupResponse"][];
+      /**
+       * Search Blocked
+       * @description 최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로 거부되는 상태면 참
+       */
+      search_blocked: boolean;
       settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
       /**
        * Index Versions
        * @description 물러난 판까지 모든 색인 판. 최근 순
        */
       index_versions: components["schemas"]["IndexVersionResponse"][];
+      installation: components["schemas"]["InstallationResponse"];
+    };
+    /**
+     * KnowledgeBaseGroupResponse
+     * @description 지식베이스에 든 그룹 하나. 문서와 조각의 수는 그 그룹만의 수다.
+     */
+    KnowledgeBaseGroupResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Is Default */
+      is_default: boolean;
+      /**
+       * Document Count
+       * @description 그 그룹의 지워지지 않은 문서 수
+       */
+      document_count: number;
+      /**
+       * Chunk Count
+       * @description 그 그룹의 문서가 현재 색인 판에 가진 조각 수. 색인 상태에 적힌 수의 합이다
+       */
+      chunk_count: number;
     };
     /** KnowledgeBaseListResponse */
     KnowledgeBaseListResponse: {
       /** Knowledge Bases */
       knowledge_bases: components["schemas"]["KnowledgeBaseResponse"][];
+      installation: components["schemas"]["InstallationResponse"];
     };
     /**
      * KnowledgeBaseRefResponse
@@ -2414,7 +2537,7 @@ export interface components {
       document_count: number;
       /**
        * Chunk Count
-       * @description 현재 색인 판에 든 조각의 수. 현재 판이 없으면 0
+       * @description 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 판이 없으면 0
        */
       chunk_count: number;
       /** @description 현재 색인 판. 아직 없으면 null */
@@ -2431,6 +2554,16 @@ export interface components {
       reindex_reasons: components["schemas"]["ReindexReason"][];
       /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
+      /**
+       * Groups
+       * @description 든 그룹. 이름 순
+       */
+      groups: components["schemas"]["KnowledgeBaseGroupResponse"][];
+      /**
+       * Search Blocked
+       * @description 최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로 거부되는 상태면 참
+       */
+      search_blocked: boolean;
     };
     /**
      * KnowledgeBaseSettingsResponse
@@ -2448,6 +2581,16 @@ export interface components {
       /** Reranker Model */
       reranker_model: string | null;
       chunking: components["schemas"]["ChunkingResponse"];
+      /**
+       * Reranker Enabled
+       * @description 리랭커 사용. 설치에서 리랭커를 뺐다가 다시 넣어도 이 선택은 남는다
+       */
+      reranker_enabled: boolean;
+      /**
+       * Min Score
+       * @description 검색의 최소 점수 기본값. 비어 있으면 거르지 않는다(null)
+       */
+      min_score: number | null;
     };
     /**
      * LastBackupResponse
@@ -5777,6 +5920,57 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["KnowledgeBaseListResponse"];
+        };
+      };
+    };
+  };
+  create_knowledge_base: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateKnowledgeBaseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeBaseDetailResponse"];
+        };
+      };
+      /** @description 적은 그룹 가운데 없는 것이 있다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 이름이나 설명이 규칙에 어긋나거나 청킹과 최소 점수가 범위를 벗어났다(`validation_error`). 최소 점수 기본값이 있는데 리랭커를 껐다(`min_score_requires_reranker`). 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적었다(`reranker_not_installed`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };

@@ -1,0 +1,158 @@
+// 지식베이스 화면 시험의 가짜 서버(MSW 처리기). 시험이 서버가 든 지식베이스를 값으로 정하고, 화면이 보낸 쓰기 요청을 `calls` 에
+// 남겨 본다. 서버처럼 만들면 목록에 더하고(201), 이름이 겹치면 409 `knowledge_base_name_taken`, 최소 점수 기본값이 있는데 리랭커를
+// 끄면 422 `min_score_requires_reranker`, 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적으면 422
+// `reranker_not_installed`, 재색인을 시작하면 건설 중인 판을 둔다(이미 있으면 409 `reindex_in_progress`). 본문은 모두 생성 타입의
+// 값이라 계약이 바뀌면 컴파일에서 깨진다. 다르게 답할 시험은 뒤에 `network.use` 로 덮는다.
+
+import { http, HttpResponse } from "msw";
+import type { Installation, KnowledgeBaseDetail } from "../api/knowledgeBases";
+import { aGroupId } from "./ids";
+import { aKnowledgeBaseDetail, anInstallation, summaryOf } from "./knowledgeBases";
+import { api, network, problem } from "./network";
+import type { Call } from "./sourceServer";
+
+export interface KnowledgeBaseServer {
+  /** 화면이 보낸 쓰기 요청들(읽기는 세지 않는다). */
+  readonly calls: Call[];
+  /** 지금 서버가 든 지식베이스들(차례대로). */
+  readonly knowledgeBases: () => readonly KnowledgeBaseDetail[];
+  /** 지식베이스 하나 읽기(`GET /admin/knowledge-bases/{id}`)의 수. */
+  readonly detailReads: () => number;
+}
+
+interface Served {
+  readonly installation?: Installation;
+}
+
+/** 요청 본문에서 화면이 보낸 생성 칸을 읽는다. */
+function createdFields(body: unknown): {
+  name: string;
+  description: string;
+  chunking: KnowledgeBaseDetail["settings"]["chunking"] | null;
+  rerankerEnabled: boolean | null;
+  minScore: number | null;
+} {
+  const read = (source: unknown, key: string): unknown => {
+    if (typeof source === "object" && source !== null) {
+      return Reflect.get(source, key);
+    }
+    return undefined;
+  };
+  const name = read(body, "name");
+  const description = read(body, "description");
+  const chunking = read(body, "chunking");
+  const reranker = read(body, "reranker_enabled");
+  const minScore = read(body, "min_score");
+  const strategy = read(chunking, "strategy");
+  const maxTokens = read(chunking, "max_tokens");
+  const overlap = read(chunking, "overlap_tokens");
+  return {
+    name: typeof name === "string" ? name.trim() : "",
+    description: typeof description === "string" ? description : "",
+    chunking:
+      typeof strategy === "string" && typeof maxTokens === "number" && typeof overlap === "number"
+        ? { strategy, max_tokens: maxTokens, overlap_tokens: overlap }
+        : null,
+    rerankerEnabled: typeof reranker === "boolean" ? reranker : null,
+    minScore: typeof minScore === "number" ? minScore : null,
+  };
+}
+
+/** 지식베이스를 읽고 만들고 재색인하는 서버. 정하지 않은 UUID 의 읽기와 재색인은 404 `knowledge_base_not_found` 다. */
+export function serveKnowledgeBasesApi(
+  initial: readonly KnowledgeBaseDetail[],
+  { installation = anInstallation() }: Served = {},
+): KnowledgeBaseServer {
+  const calls: Call[] = [];
+  let current: readonly KnowledgeBaseDetail[] = initial;
+  let detailReads = 0;
+  const notFound = HttpResponse.json(
+    problem("knowledge_base_not_found", "지식베이스가 없습니다", 404),
+    { status: 404 },
+  );
+  const find = (id: unknown): KnowledgeBaseDetail | undefined =>
+    current.find((knowledgeBase) => knowledgeBase.id === id);
+  const record = (request: Request, body: unknown): void => {
+    calls.push({ method: request.method, path: new URL(request.url).pathname, body });
+  };
+
+  network.use(
+    http.get(api("/admin/knowledge-bases"), () =>
+      HttpResponse.json({ knowledge_bases: current.map(summaryOf), installation }),
+    ),
+    http.get(api("/admin/knowledge-bases/:id"), ({ params }) => {
+      detailReads += 1;
+      const found = find(params["id"]);
+      return found === undefined ? notFound : HttpResponse.json({ ...found, installation });
+    }),
+    http.post(api("/admin/knowledge-bases"), async ({ request }) => {
+      const body: unknown = await request.json();
+      record(request, body);
+      const fields = createdFields(body);
+      if (current.some((knowledgeBase) => knowledgeBase.name === fields.name)) {
+        return HttpResponse.json(
+          problem("knowledge_base_name_taken", "같은 이름이 있습니다", 409),
+          { status: 409 },
+        );
+      }
+      const enabled = fields.rerankerEnabled ?? installation.reranker_installed;
+      if (!installation.reranker_installed && (enabled || fields.minScore !== null)) {
+        return HttpResponse.json(problem("reranker_not_installed", "리랭커 서버가 없습니다", 422), {
+          status: 422,
+        });
+      }
+      if (fields.minScore !== null && !enabled) {
+        return HttpResponse.json(
+          problem("min_score_requires_reranker", "리랭커가 필요합니다", 422),
+          { status: 422 },
+        );
+      }
+      const base = aKnowledgeBaseDetail(fields.name, {
+        description: fields.description,
+        is_default: false,
+        document_count: 0,
+        chunk_count: 0,
+      });
+      const created: KnowledgeBaseDetail = {
+        ...base,
+        settings: {
+          ...base.settings,
+          chunking: fields.chunking ?? installation.default_chunking,
+          reranker_enabled: enabled,
+          min_score: fields.minScore,
+        },
+        groups: [],
+      };
+      current = [...current, created];
+      return HttpResponse.json({ ...created, installation }, { status: 201 });
+    }),
+    http.post(api("/admin/knowledge-bases/:id/reindex"), ({ request, params }) => {
+      record(request, null);
+      const found = find(params["id"]);
+      if (found === undefined) {
+        return notFound;
+      }
+      if (found.building !== null) {
+        return HttpResponse.json(problem("reindex_in_progress", "재색인이 돌고 있습니다", 409), {
+          status: 409,
+        });
+      }
+      const building = {
+        index_version_id: aGroupId(`building:${found.id}`),
+        number: (found.current_index_version?.number ?? 0) + 1,
+        total: found.document_count,
+        pending: found.document_count,
+        indexed: 0,
+        failed: 0,
+      };
+      current = current.map((knowledgeBase) =>
+        knowledgeBase.id === found.id ? { ...knowledgeBase, building } : knowledgeBase,
+      );
+      return HttpResponse.json(
+        { index_version_id: building.index_version_id, jobs_enqueued: found.document_count },
+        { status: 202 },
+      );
+    }),
+  );
+  return { calls, knowledgeBases: () => current, detailReads: () => detailReads };
+}

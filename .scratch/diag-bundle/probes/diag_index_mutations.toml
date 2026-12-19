@@ -35,33 +35,29 @@ new = '''    if False:
         return ResultCode.REINDEX_NEEDED'''
 
 [[mutation]]
-name = "문서가 하나도 없어도 문제로 보지 않는다"
+name = "문서가 든 지식베이스가 있어도 문서 없음으로 본다"
 tests = ["tests/app/test_diag_index.py"]
 expect = "red"
-expect_output = ["<ResultCode.NO_DOCUMENTS: 'no_documents'>"]
+expect_output = ["At index 0 diff: <CheckStatus.PROBLEM: 'problem'> != <CheckStatus.OK: 'ok'>"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/diag_index.py"
-old = '''    if report.document_count == 0:
-        return ResultCode.NO_DOCUMENTS'''
-new = '''    if False:
-        return ResultCode.NO_DOCUMENTS'''
+old = '''    none_has_documents = bool(judged) and all(report.document_count == 0 for report, _ in judged)'''
+new = '''    none_has_documents = bool(judged) and any(report.document_count == 0 for report, _ in judged)'''
 
 [[mutation]]
-name = "점검의 코드를 고르는 차례에서 문서 없음을 앞에 둔다"
+name = "점검의 코드를 고르는 차례에서 재색인 필요를 현재 판 없음 앞에 둔다"
 tests = ["tests/app/test_diag_index.py"]
 expect = "red"
-expect_output = ["<ResultCode.NO_DOCUMENTS: 'no_documents'>"]
+expect_output = ["<ResultCode.REINDEX_NEEDED: 'reindex_needed'>"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/diag_index.py"
 old = '''_ORDER: Final = (
     ResultCode.NO_CURRENT_VERSION,
     ResultCode.REINDEX_NEEDED,
-    ResultCode.NO_DOCUMENTS,
 )'''
 new = '''_ORDER: Final = (
-    ResultCode.NO_DOCUMENTS,
     ResultCode.REINDEX_NEEDED,
     ResultCode.NO_CURRENT_VERSION,
 )'''

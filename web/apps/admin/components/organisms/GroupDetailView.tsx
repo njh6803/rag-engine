@@ -2,7 +2,7 @@
 
 // 그룹 하나의 본문(group-kb 명세 "화면", 그려 둔 보드 group). 경로 줄, 제목과 설명과 UUID, 든 지식베이스, 문서와 원천, 설정(이름과
 // 설명, 저장과 되돌리기), 삭제 절이 위에서 아래로 한 열로 선다. 좁은 폭(375)도 같은 한 열이라 따로 배치를 두지 않는다. 든
-// 지식베이스의 이름은 이 티켓에서는 링크 없이 글자로 보인다(지식베이스 하나 화면은 다음 티켓이 연다).
+// 지식베이스의 이름은 그 지식베이스 하나 화면으로 가는 링크다(티켓 06).
 //
 // 이 부품은 서버 요청을 모른다. 설정의 값은 쓰는 쪽이 들고, 저장과 삭제는 처리기로 받는다.
 import { Button, TextField } from "@rag-engine/ui";
@@ -10,6 +10,7 @@ import Link from "next/link";
 import { describeFailure, type RequestFailure } from "../../api/failure";
 import type { GroupDetail } from "../../api/groups";
 import type { GroupIssues } from "../../format/groups";
+import { knowledgeBaseHref } from "../../format/knowledgeBases";
 import { count } from "../../format/time";
 import { DefaultBadge } from "../atoms/DefaultBadge";
 import { CopyUuid } from "../molecules/CopyUuid";
@@ -111,7 +112,12 @@ export function GroupDetailView({
                 key={knowledgeBase.id}
                 className="min-h-row border-b border-border px-4 py-2 last:border-b-0"
               >
-                <span className="wrap-anywhere">{knowledgeBase.name}</span>
+                <Link
+                  href={knowledgeBaseHref(knowledgeBase.id)}
+                  className="text-accent wrap-anywhere hover:text-text"
+                >
+                  {knowledgeBase.name}
+                </Link>
               </li>
             ))}
           </ul>

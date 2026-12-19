@@ -62,13 +62,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 지식베이스에 든 그룹. 든 지식베이스의 이름은 링크 없이 글자로 선다. 고치지 않았으니 저장과 되돌리기가 꺼져 있다. */
+/** 지식베이스에 든 그룹. 든 지식베이스의 이름은 그 지식베이스 화면으로 가는 링크다. 고치지 않았으니 저장과 되돌리기가 꺼져 있다. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "설비 매뉴얼" })).toBeTruthy();
     await expect(canvas.getByRole("link", { name: "문서 목록에서 보기" })).toBeTruthy();
-    await expect(canvas.queryByRole("link", { name: "설비 지식베이스" })).toBeNull();
+    await expect(canvas.getByRole("link", { name: "설비 지식베이스" })).toBeTruthy();
     await expect(canvas.getByRole("button", { name: "저장" }).hasAttribute("disabled")).toBe(true);
     await expect(canvas.getByRole("button", { name: "그룹 삭제" }).hasAttribute("disabled")).toBe(
       false,

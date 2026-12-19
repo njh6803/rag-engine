@@ -55,6 +55,16 @@ describe("오류 코드의 말", () => {
     expect(messageOfCode("group_protected")).toBe("기본 그룹은 삭제할 수 없습니다.");
   });
 
+  test("지식베이스를 생성할 때의 새 코드 셋은 화면이 정한 문장을 가졌다", () => {
+    expect(messageOfCode("knowledge_base_name_taken")).toBe(
+      "같은 이름의 지식베이스가 이미 있습니다.",
+    );
+    expect(messageOfCode("min_score_requires_reranker")).toBe(
+      "최소 점수 기본값이 있는 지식베이스는 리랭커를 끌 수 없습니다. 최소 점수 기본값을 비우거나 리랭커를 켜 두세요.",
+    );
+    expect(messageOfCode("reranker_not_installed")).toBe("설치에 리랭커 서버가 없습니다.");
+  });
+
   test("계약을 읽었다면 코드가 하나 이상이다", () => {
     expect(contractCodes().length).toBeGreaterThan(0);
   });

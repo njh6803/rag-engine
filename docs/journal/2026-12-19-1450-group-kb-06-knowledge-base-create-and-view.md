@@ -1,0 +1,63 @@
+# group-kb 06: 지식베이스를 화면에서 생성하고 목록과 하나 화면에서 본다 · 2026-12-19
+
+`group-kb` 기능의 여섯째 티켓(`.scratch/group-kb/issues/06-knowledge-base-create-and-view.md`)을 구현한 세션의 기록이다(Sonnet 5.5). 브랜치는 `feature/06-knowledge-base-create-and-view`이고 기준은 `origin/dev`(501e8a3d)다. 웹 화면은 포크 서브에이전트가 짰고, 시험 실행은 중재 세션 `커밋 실패 중재 처리`의 슬롯 규칙에 따라 한 번에 돌린다.
+
+## 한 일
+
+- 규칙(`domain/knowledge_base_rules.py`): 청킹(전략 `structure_first`, 조각 최대 크기 64~8192, 겹침 0~최대의 절반), 최소 점수 0~1(`nan`과 무한대 거부), 리랭커 규칙(`reranker_not_installed`, `min_score_requires_reranker`), `search_blocked`. 두 값을 건드리지 않은 요청은 받는다. 오류 코드 셋(`knowledge_base_name_taken` 409, 나머지 둘 422)을 `errors.py`와 `server/problems.py`에 더했다.
+- 생성(`app/create_knowledge_base.py`): 작업 단위 맨 앞에서 준비 명령과 같은 어드바이저리 잠금을 잡고, 그룹 행을 `FOR SHARE`로 잠가 있는지 본 뒤, 기본 지식베이스의 임베딩 값(주소, 모델, 차원)을 잠금 없이 읽어 베낀다. 지식베이스와 첫 현재 판, 소속, 맞추기 작업을 한 작업 단위에서 만든다. 벡터 색인은 맞추기 작업이 만든다. 같은 이름은 `Catalog.create_knowledge_base`의 고유 키 위반을 `knowledge_base_name_taken`으로 바꾼다.
+- 읽기: 지식베이스 응답에 `groups`(그룹마다 문서 수와 조각 수)와 `search_blocked`, 설정에 `reranker_enabled`와 `min_score`, 목록과 하나의 응답에 `installation`(`app/installation.py`)을 더했다. 조각 수는 조각 표를 세지 않고 `document_index_states.chunk_count`의 합이다(`DocumentStore.count_live_documents_by_group`, `VectorIndex.sum_chunks_by_group`). 지식베이스의 `chunk_count`, 그룹마다의 수, 대시보드의 `chunks`가 같은 합을 쓴다.
+- API: `POST /api/v1/admin/knowledge-bases`(201, `create_knowledge_base`)를 더하고 권한 표, 계약 파일, 웹 API 코드, 오퍼레이션 수(68)를 맞췄다.
+- 진단 묶음: 색인 점검이 `no_documents`를 지식베이스마다가 아니라 설치 전체로 가린다(모든 지식베이스의 문서 수가 0이고 다른 문제가 없을 때만). 문장은 이름 없이 "설치에 문서가 하나도 없습니다. …"다. `diag-bundle` 명세의 해당 줄도 고쳤다.
+- 시험 도우미: 둘째 그룹(`RoundTrip.add_group`)과 둘째 지식베이스(`add_group_with_knowledge_base`)를 관리 API로 만든다. 지식베이스는 만든 직후 맞추기 작업을 한 번 돌려 끝낸다. 현재 판이 없는 행(`add_knowledge_base`)과 소속(`link_group`)은 API가 없거나 08번 티켓이라 SQL로 남는다.
+- 화면(포크 서브에이전트가 짰다): `/knowledge-bases`(목록, 생성 창), `/knowledge-bases/{UUID}`(정보, 설정 읽기, 재색인 경고와 시작, 든 그룹), 없는 UUID 안내, 탐색의 "지식베이스", 그룹 하나 화면의 지식베이스 링크, 대시보드 색인 표를 지식베이스마다 한 줄로, "확인 필요"에 검색 멈춤과 모델 변경, 문서 하나 화면의 지식베이스별 색인 상태와 조각 목록의 지식베이스 고르기, 오류 코드 문장 셋.
+- 시험: 규칙 표(경계값), 응용(생성, 끼어들기 셋: 준비 명령이 잠금을 쥔 때, 생성이 쥔 때, 재색인 시작이 기본 지식베이스 행을 쥔 때), 조각 수 합산, 서버(생성의 성공과 실패, 리랭커 없는 서버, 검색 멈춤), 화면 단위(`KnowledgeBasesPage`, `KnowledgeBasePage`, `DocumentPageKnowledgeBases`, `format/knowledgeBases`, 대시보드와 문서 형식), 새 스토리 스물다섯.
+
+## 확인한 것
+
+- 슬롯 안에서 순서대로 돌렸다(중재 세션 `커밋 실패 중재 처리`의 신호). 전체 pytest(`-n 8`)는 8606건이 모두 통과했다(21분 41초). `pnpm -C web verify`는 처음에 vitest 2건이 빨개서 고친 뒤 다시 돌려 71개 파일 1969건이 통과했다(6분 5초).
+  - 빨간 2건은 시험 쪽 결함이었다. 하나는 시험 자료가 현재 판의 청킹 전략(`heading`)과 다른 값(`structure_first`)으로 덮어 "청킹 전략" 변경 문장이 하나 더 붙은 것이고, 하나는 `getAllByRole("option", { selected: true })`가 지식베이스를 고르는 `<select>`의 선택된 `<option>`까지 센 것이다(조각 목록 `listbox` 안으로 범위를 좁혔다).
+  - 사진 정답은 `pnpm -C web visual:admin:update`로 갱신했다(22분 34초). 새 스토리 정답 64장과 탐색에 "지식베이스" 항목이 생겨 바뀐 기존 정답 432장이다. 갱신 중 `KnowledgeBaseDetailView` 스토리 아홉이 "디자인 토큰에 없는 클래스를 그렸다: 임의값 클래스 `grid-cols-[…]`"로 그리다 예외가 났다. vitest는 이 검사를 보지 않아 사진 단계에서야 드러났다. 설정과 설치 절의 `dl`을 그룹 하나 화면과 같은 행(`flex flex-wrap` 안에 `min-w-cell-min` 항목 이름)으로 바꾸고 그 스토리만 다시 찍었다. 비교 모드(`visual:admin -g knowledgebase`) 44건이 통과했다. 정답 전체를 비교 모드로 한 번 더 돌리지는 않았다(CI의 `visual` 잡이 본다).
+  - 변이 프로브 3·4(`diag_index_mutations.toml`)를 돌려 둘 다 기대대로 빨개졌다. 변이 3의 `expect_output`이 시험이 실제로 찍는 글이 아니어서 `At index 0 diff: <CheckStatus.PROBLEM: 'problem'> != <CheckStatus.OK: 'ok'>`로 고쳤다.
+- 시험 서버를 `run_server`로 띄우는 길은 이벤트 루프를 돌리므로 비동기 시험 안에서 부르면 `Runner.run() cannot be called from a running event loop`가 난다. 리랭커 없는 서버는 동기 픽스처에서 띄운다.
+- 수집 API의 `group` 칸은 이름이 아니라 UUID를 받는다. 이름을 넣은 시험은 422였다.
+- `start_reindex`의 두 번째 `begin()`이 기본 지식베이스 행을 고치는 잠금으로 쥔다. 끼어들기 시험은 그 작업 단위를 `pause_on=2`로 멈춘다.
+
+## 셀프 리뷰
+
+범위: base `501e8a3d`(origin/dev와 같다), 변경 파일 54개(추적), 미추적 28줄(폴더 포함), 커밋 0개. 표준 축(sonnet·high)과 명세 축을 나란히 돌렸다.
+
+**표준 축.** 확정에 가까운 것 넷, 냄새(판단) 여럿.
+- 고친 것:
+  - 지식베이스 하나 화면의 설정 절 문장 "설정을 고치는 칸은 이어서 열립니다."가 아직 없는 티켓 07을 화면에서 약속했다. 문장을 지웠다(`KnowledgeBaseDetailView.tsx`).
+  - 낡은 미래형 둘: `.scratch/diag-bundle/spec.md`의 "어느 쪽이 먼저 지어질지는 정해지지 않았고 …"와 `.scratch/diag-bundle/plan.md`의 "…판정을 짓거나 고치는 티켓이 함께 한다". 07이 먼저 지어졌고 06이 판정을 고쳤다는 말로 바꿨다.
+  - `cause_sentence(NO_DOCUMENTS, other_knowledge_bases=2)`가 "설치에 문서가 하나도 없습니다 … 다른 문제가 있는 것이 2개 더 있습니다."를 냈다. `no_documents`는 다른 코드가 하나도 없을 때만 점검의 코드가 되므로 모순이다. 이 코드에서는 "더 있다"를 붙이지 않게 고치고 독스트링과 시험(`test_문서가_없는_문장은_이름_없이_…`)을 맞췄다.
+  - `check_reranker_rules`의 독스트링과 명세("이미 어긋난 지식베이스에서 이름만 고치는 요청은 받는다")가 코드와 어긋났다. 리랭커가 있는 설치에서는 이름만 고쳐도 `min_score_requires_reranker`로 거부됐다. 두 값을 건드리지 않은 요청은 설치와 상관없이 받게 고치고 표 시험에 줄 셋을 더했다.
+- 남긴 것:
+  - Duplicated Code: 첫 판 `IndexVersion(...)` 조립(`create_knowledge_base`와 `default_records`), 그룹별 조각 수 합산 3줄(`admin_dashboard`와 `_report`. 대시보드는 지식베이스마다 질의한다), 제품 기본 청킹 512/64가 `DEFAULT_CHUNKING`과 `adapters/settings.py`에 둘 다 있는 것, 화면 `format/knowledgeBases.ts`와 `format/groups.ts`의 뼈대. 07~10이 같은 자리를 다시 만지므로 그때 묶는다. 기본 청킹 둘은 뜻이 다르다(설정 파일의 값은 기본 지식베이스를 처음 만들 때만 쓰고 제품 기본값은 생성 창이 채운다).
+  - `NewKnowledgeBase.reranker_enabled: bool | None`(세 값), 청킹 세 값이 풀렸다 다시 묶이는 것: 07이 수정 요청을 같은 모양으로 받을 때 함께 다듬는다.
+  - `create_knowledge_base` 한 함수가 검증, 기본값, 트랜잭션, 엔티티 조립을 다 한다(Minor).
+  - `_no_documents_check`가 코드를 버리고 이름만 쓰는 것(Nit).
+
+**명세 축.** (a) 다섯, (b) 하나, (c) 넷, (d) 틈 없음.
+- 고친 것:
+  - 대시보드 "확인 필요"가 임베딩 모델이 바뀐 까닭에 옛 문장("임베딩 모델 설정이 바뀌었습니다.")에 "지금의 색인 버전으로 답합니다"를 붙였다. 명세는 화면 16의 경고와 같은 글을 쓰라고 한다. `EMBEDDING_CHANGED_TEXT` 한 상수를 두 화면이 쓰고, 그 까닭이 든 지식베이스에는 검색 문장을 붙이지 않게 했다(`format/dashboard.ts`, `format/knowledgeBases.ts`와 시험).
+  - 생성 때 이미 문서가 든 그룹의 문서가 작업자가 돈 뒤 새 지식베이스의 검색에 나오는지 보는 서버 시험이 없었다. `test_생성_때_이미_문서가_든_그룹의_문서가_…`를 더했다.
+  - 둘째 그룹 도우미 `RoundTrip.add_group`이 SQL 직접 삽입이었다. 관리 API(`POST /groups`)로 만들게 바꾸고 호출 셋(`test_admin_api`, `test_search_complete`, `test_read_tools`)에 `await`를 붙였다. 소속을 넣는 `link_group`은 그 API가 08번 티켓이라 SQL로 남는다.
+  - 범위 넘침 (b): 설정 절의 "설정을 고치는 칸은 이어서 열립니다."를 지웠다(표준 축 첫째와 같다).
+  - 낡은 설명: 지식베이스 응답의 `chunk_count`, 대시보드의 `chunks`가 "현재 판에 든 조각"이라고 적혀 계약 설명에도 실렸다. 그룹 문서의 색인 상태 합이라고 고치고 계약 파일과 웹 API 코드를 다시 내보냈다(`check:api-client` 통과).
+- 남긴 것:
+  - (a) 대시보드의 "검색이 멈췄습니다" 줄에 최소 점수 값(그림은 0.25)을 싣지 않는다. 목록 응답에 `min_score`가 없어서다. 값을 싣자면 목록 응답에 칸을 더해야 한다. 지식베이스 하나 화면에는 값이 보이므로 링크로 이어 본다. 설정 수정을 짓는 07이 목록 응답을 다시 만지며 정한다.
+  - (a) 문서 하나 화면은 지식베이스가 둘 이상에 든 문서에서만 판 번호와 고르기를 보인다. 하나에만 든 문서는 이전 모양 그대로다. 그림(`doc-view.dc.html`)이 한 지식베이스일 때를 따로 그리지 않아 이전 모양을 유지했다.
+  - (a) `add_knowledge_base`(현재 판이 없는 지식베이스 행)는 관리 API로 만들 수 없다. 이 API는 첫 현재 판을 함께 만든다. 범위 판정과 "현재 판 없음" 시험이 쓰므로 SQL로 남긴다.
+  - (c) `.scratch/diag-bundle/probes/diag_index_mutations.toml`의 변이 3·4가 옛 판정 코드를 `old`로 찾아 더는 맞지 않았다. 새 코드(`none_has_documents`, 두 칸의 `_ORDER`)에 맞게 고쳤다. 슬롯 안에서 `uv run python tools/mutate.py <표> 3 4`로 돌려 둘 다 기대 빨강을 봤다("확인한 것").
+  - 지식베이스 하나 화면 설정 절에서 가장 긴 항목 이름 "최소 점수 기본값"이 항목 이름 칸의 최소 폭 토큰(`cell-min` 96px)보다 길어 값 열이 몇 픽셀 밀린다(사진 정답에 그대로 있다). 폭 토큰을 새로 만들 만한 차이가 아니라 남긴다.
+  - (c) `min_score: true`가 1.0으로 받아지고 `-0.0`이 저장된다. 영향이 없는 값이라 남긴다.
+  - (c) 리랭커 없는 설치의 생성 창에서 최소 점수 칸이 켜져 있다. 입력하면 서버가 `reranker_not_installed`로 거부한다. 명세가 이 칸의 모양을 정하지 않았다.
+  - (d) 맞추기 작업이 끝내 실패하면 새 지식베이스는 벡터 색인이 없는 채로 남는다. 다시 잇는 길(그룹 다시 넣기)은 티켓 08이다. 201 응답은 커밋 뒤 따로 읽으므로 그사이 삭제되면 404다. 지식베이스 삭제는 아직 없다.
+
+PR 직전 리뷰에 밀 주장(반영으로 새로 쓴 사실 문장의 원문):
+- `knowledge_base_rules.py`: 두 값(리랭커 사용, 최소 점수)을 건드리지 않은 요청은 설치에 리랭커가 있든 없든 받는다. 최소 점수가 있는데 리랭커가 꺼져 있고 두 값 가운데 하나를 건드렸으면 `min_score_requires_reranker`다.
+- `diag_checks.py`: `no_documents`는 설치 전체의 코드라 이름도 `other_knowledge_bases`도 받지 않는다. 다른 코드가 하나라도 있으면 점검의 코드가 되지 않는다.
+- `format/dashboard.ts`: 임베딩 모델이 바뀐 까닭이 든 지식베이스에는 "재색인하는 동안 검색은 지금의 색인 버전으로 답합니다" 문장을 붙이지 않는다. 그 까닭의 문장이 검색이 어떻게 되는지까지 말한다.
+- 계약 설명: 지식베이스의 `chunk_count`와 대시보드의 `chunks`는 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수(색인 상태에 적힌 수)의 합이다.

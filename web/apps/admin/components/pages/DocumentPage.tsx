@@ -21,8 +21,15 @@ import {
 import { CONTENT_WINDOW, type ChunkRow } from "../../api/documents/view";
 import { describeFailure } from "../../api/failure";
 import { folderOf } from "../../format/sources";
-import { chunkNumber, emptyChunksMessage, emptyContentMessage } from "../../format/documents";
+import {
+  chunkNumber,
+  emptyChunksMessage,
+  emptyContentMessage,
+  indexedKnowledgeBases,
+  type KnowledgeBaseVersions,
+} from "../../format/documents";
 import { useSources } from "../../hooks/queries/documents";
+import { useKnowledgeBaseList } from "../../hooks/queries/knowledgeBases";
 import { useOriginalProbe } from "../../hooks/queries/documents/original";
 import {
   isUnfinished,
@@ -36,6 +43,7 @@ import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ChunkPanel } from "../organisms/ChunkPanel";
 import { BackToDocuments, DocumentHeader, type Searchable } from "../organisms/DocumentHeader";
+import { ChunkKnowledgeBasePicker, DocumentIndexLines } from "../organisms/DocumentIndexes";
 import { OriginalPanel } from "../organisms/OriginalPanel";
 import {
   type DocumentTab,
@@ -104,6 +112,27 @@ function OriginalTab({
   );
 }
 
+/**
+ * 문서가 지식베이스 둘 이상에 든 때 머리의 지식베이스 칸에 서는 줄들. 판 번호는 문서에 없어 지식베이스 목록에서 읽는다. 이
+ * 부품은 그때만 서므로 한 지식베이스에만 든 문서의 화면은 지식베이스 목록을 읽지 않는다. 목록을 읽는 동안이나 읽지 못했을 때는 번호
+ * 없이 "현재 색인 버전"이라 쓴다.
+ */
+function IndexNote({ indexes }: { readonly indexes: DocumentRow["indexes"] }) {
+  const read = useKnowledgeBaseList();
+  const versions = new Map<string, KnowledgeBaseVersions>(
+    (read.data?.knowledgeBases ?? []).map((knowledgeBase) => [
+      knowledgeBase.id,
+      {
+        current: knowledgeBase.current_index_version?.number ?? null,
+        building: knowledgeBase.building?.number ?? null,
+      },
+    ]),
+  );
+  return (
+    <DocumentIndexLines indexes={indexes} versions={read.data === undefined ? null : versions} />
+  );
+}
+
 function Loaded({
   row,
   readFailure,
@@ -123,8 +152,16 @@ function Loaded({
   const [start, setStart] = useState(0);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [tab, setTab] = useState<DocumentTab>("parsed");
+  // 조각을 읽을 지식베이스. 운영자가 고르기 전에는 null 이고, 서버가 이름순 첫째를 고른다. 문서가 한 지식베이스에만 들면 고를 칸이
+  // 없다. 고른 지식베이스가 문서의 목록에서 사라지면(그룹을 옮겼다) 다시 서버가 고르게 한다.
+  const knowledgeBases = indexedKnowledgeBases(row.indexes);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const chosenNow = knowledgeBases.some((candidate) => candidate.id === chosen) ? chosen : null;
   const sources = useSources();
-  const chunks = useChunks({ documentId: row.id, after: trail.at(-1) ?? null }, unfinished);
+  const chunks = useChunks(
+    { documentId: row.id, after: trail.at(-1) ?? null, knowledgeBase: chosenNow },
+    unfinished,
+  );
   const content = useContent(row.id, start, unfinished);
 
   // 수집이 끝난 순간 조각과 파싱 결과를 바로 다시 읽는다. 이 효과가 없을 때 "수집 중이던 문서가 끝나면 5초 안에" 시험이 읽기 0회로
@@ -211,6 +248,7 @@ function Loaded({
       <DocumentHeader
         document={row}
         searchable={facts}
+        indexNote={knowledgeBases.length >= 2 ? <IndexNote indexes={row.indexes} /> : undefined}
         reingesting={reingest.pending}
         onReingest={() => {
           void reingest.run();
@@ -250,6 +288,20 @@ function Loaded({
           canPrevious={trail.length > 0}
           canNext={last !== undefined && list !== undefined && chunkNumber(last) < list.total}
           busy={chunks.isValidating}
+          picker={
+            knowledgeBases.length >= 2 ? (
+              <ChunkKnowledgeBasePicker
+                knowledgeBases={knowledgeBases}
+                value={chosenNow ?? knowledgeBases[0]?.id ?? ""}
+                onChange={(id) => {
+                  // 지식베이스마다 조각이 다르다. 지나온 쪽과 고른 조각은 다른 지식베이스의 것이라 비운다.
+                  setChosen(id);
+                  setTrail([]);
+                  setPicked(null);
+                }}
+              />
+            ) : undefined
+          }
           onSelect={pick}
           onPrevious={() => {
             setTrail((current) => current.slice(0, -1));

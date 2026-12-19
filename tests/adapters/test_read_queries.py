@@ -20,6 +20,8 @@ from rag_engine.domain.entities import (
     Document,
     DocumentStatus,
     Group,
+    IndexState,
+    IndexStateStatus,
     IndexVersion,
     IndexVersionStatus,
     KnowledgeBase,
@@ -119,6 +121,67 @@ async def test_문서의_조각_수는_판마다_센다(engine: AsyncEngine) -> 
         ]
 
     assert counts == [3, 1, 0]
+
+
+async def test_그룹마다_지워지지_않은_문서_수를_센다(engine: AsyncEngine) -> None:
+    unit_of_work = PostgresUnitOfWork(engine)
+    source, group = await seed_source_and_group(unit_of_work)
+    other = Group(new_id(), "다른", "")
+    empty = Group(new_id(), "빈", "")
+    async with unit_of_work.begin() as transaction:
+        await transaction.catalog.add_group(other)
+        await transaction.catalog.add_group(empty)
+    await _add(unit_of_work, source, group, "하나.docx")
+    await _add(unit_of_work, source, group, "둘.docx")
+    await _add(unit_of_work, source, group, "지움.docx", deleted_at=NOW)
+    await _add(unit_of_work, source, other, "다른.docx")
+
+    async with unit_of_work.begin() as transaction:
+        counts = await transaction.documents.count_live_documents_by_group(
+            [group.id, other.id, empty.id]
+        )
+        none = await transaction.documents.count_live_documents_by_group([])
+
+    assert counts == {group.id: 2, other.id: 1}
+    assert none == {}
+
+
+async def test_그룹마다_조각_수는_색인_상태에_적힌_수를_더한다(engine: AsyncEngine) -> None:
+    unit_of_work = PostgresUnitOfWork(engine)
+    source, group = await seed_source_and_group(unit_of_work)
+    other = Group(new_id(), "다른", "")
+    async with unit_of_work.begin() as transaction:
+        await transaction.catalog.add_group(other)
+    _, version = await _knowledge_base(unit_of_work, "합산", group, other)
+    _, elsewhere = await _knowledge_base(unit_of_work, "딴곳", group)
+    first = await _add(unit_of_work, source, group, "하나.docx")
+    second = await _add(unit_of_work, source, group, "둘.docx")
+    deleted = await _add(unit_of_work, source, group, "지움.docx", deleted_at=NOW)
+    third = await _add(unit_of_work, source, other, "다른.docx")
+
+    def indexed(document: Document, index_version: IndexVersion, chunks: int) -> IndexState:
+        return IndexState(
+            document.id, index_version.id, IndexStateStatus.INDEXED, chunks, None, None, NOW
+        )
+
+    async with unit_of_work.begin() as transaction:
+        for state in (
+            indexed(first, version, 3),
+            indexed(second, version, 4),
+            indexed(deleted, version, 9),
+            indexed(third, version, 5),
+            indexed(first, elsewhere, 7),
+        ):
+            await transaction.index.save_state(state)
+
+    async with unit_of_work.begin() as transaction:
+        sums = await transaction.index.sum_chunks_by_group(version.id, [group.id, other.id])
+        only_group = await transaction.index.sum_chunks_by_group(version.id, [group.id])
+        none = await transaction.index.sum_chunks_by_group(version.id, [])
+
+    assert sums == {group.id: 7, other.id: 5}
+    assert only_group == {group.id: 7}
+    assert none == {}
 
 
 async def test_원천과_그룹을_식별자로_찾고_없으면_None이다(engine: AsyncEngine) -> None:

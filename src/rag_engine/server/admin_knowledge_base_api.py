@@ -8,30 +8,59 @@
 """
 
 from datetime import UTC, datetime
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.admin_knowledge_bases import (
     get_knowledge_base_detail,
     list_knowledge_base_reports,
 )
+from rag_engine.app.create_knowledge_base import (
+    NewKnowledgeBase,
+    RerankerServer,
+    create_knowledge_base,
+)
+from rag_engine.app.installation import read_installation
 from rag_engine.app.reindex import start_reindex
+from rag_engine.domain.entities import ChunkingConfig
 from rag_engine.domain.ports import ComputeIndexElements, IndexMaintenance, UnitOfWork
 from rag_engine.server.admin_knowledge_base_models import (
+    InstallationResponse,
     KnowledgeBaseDetailResponse,
     KnowledgeBaseListResponse,
     KnowledgeBaseResponse,
     ReindexResponse,
 )
 from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.problems import ProblemDetails
+from rag_engine.server.problems import ProblemDetails, ValidationProblem
 from rag_engine.server.request_context import request_id_of
 
 _NOT_FOUND: dict[int | str, dict[str, object]] = {
     404: {
         "model": ProblemDetails,
         "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
+    },
+}
+_CREATE_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": "적은 그룹 가운데 없는 것이 있다(`group_not_found`)",
+    },
+    409: {
+        "model": ProblemDetails,
+        "description": "같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`)",
+    },
+    422: {
+        "model": ValidationProblem,
+        "description": (
+            "이름이나 설명이 규칙에 어긋나거나 청킹과 최소 점수가 범위를 벗어났다"
+            "(`validation_error`). 최소 점수 기본값이 있는데 리랭커를 껐다"
+            "(`min_score_requires_reranker`). 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 "
+            "점수 기본값을 적었다(`reranker_not_installed`)"
+        ),
     },
 }
 _REINDEX_RESPONSES: dict[int | str, dict[str, object]] = {
@@ -43,8 +72,64 @@ _REINDEX_RESPONSES: dict[int | str, dict[str, object]] = {
 }
 
 
+class ChunkingRequest(BaseModel):
+    """청킹의 세 값. 전략은 지금 구조 우선(`structure_first`) 하나뿐이다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: Annotated[
+        str, Field(description="청킹 전략. 설치 정보의 `chunking_strategies` 중 하나")
+    ]
+    max_tokens: Annotated[int, Field(description="조각 최대 크기. 64 이상 8192 이하")]
+    overlap_tokens: Annotated[
+        int, Field(description="조각 사이의 겹침. 0 이상이고 조각 최대 크기의 절반 이하")
+    ]
+
+
+class CreateKnowledgeBaseRequest(BaseModel):
+    """지식베이스 생성의 본문. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다(ADR 0029)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[
+        str,
+        Field(
+            description=(
+                "지식베이스 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). "
+                "다듬은 이름은 1자 이상 50자 이하이고 줄 바꿈이나 UUID 모양의 글자를 담지 "
+                "않는다. 같은 이름이 있으면 409다. 대소문자는 가린다"
+            )
+        ),
+    ]
+    description: Annotated[str, Field(description="설명. 500자 이하이고 비어도 된다")] = ""
+    groups: Annotated[
+        list[UUID],
+        Field(
+            default_factory=list,
+            description="처음부터 넣을 그룹의 UUID 목록. 없는 그룹이 있으면 404",
+        ),
+    ]
+    chunking: Annotated[
+        ChunkingRequest | None,
+        Field(description="청킹. 적지 않으면 제품의 기본값(구조 우선, 512, 64)"),
+    ] = None
+    reranker_enabled: Annotated[
+        bool | None,
+        Field(
+            description="리랭커 사용. 적지 않으면 설치에 리랭커 서버가 있을 때 켜고 없을 때 끈다"
+        ),
+    ] = None
+    min_score: Annotated[
+        float | None,
+        Field(description="검색의 최소 점수 기본값. 0 이상 1 이하. 적지 않으면 비운다"),
+    ] = None
+
+
 def build_admin_knowledge_base_router(
-    unit_of_work: UnitOfWork, maintenance: IndexMaintenance, compute_elements: ComputeIndexElements
+    unit_of_work: UnitOfWork,
+    maintenance: IndexMaintenance,
+    compute_elements: ComputeIndexElements,
+    reranker: RerankerServer,
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
@@ -52,7 +137,43 @@ def build_admin_knowledge_base_router(
     async def knowledge_bases() -> KnowledgeBaseListResponse:
         found = await list_knowledge_base_reports(unit_of_work, compute_elements)
         return KnowledgeBaseListResponse(
-            knowledge_bases=[KnowledgeBaseResponse.of(report) for report in found]
+            knowledge_bases=[KnowledgeBaseResponse.of(report) for report in found],
+            installation=InstallationResponse.of(await read_installation(unit_of_work, reranker)),
+        )
+
+    @router.post(
+        "/knowledge-bases",
+        status_code=201,
+        responses=_CREATE_PROBLEMS,
+        operation_id="create_knowledge_base",
+    )
+    async def create(
+        body: CreateKnowledgeBaseRequest, request: Request
+    ) -> KnowledgeBaseDetailResponse:
+        created_id = await create_knowledge_base(
+            unit_of_work,
+            compute_elements,
+            NewKnowledgeBase(
+                name=body.name,
+                description=body.description,
+                group_ids=tuple(body.groups),
+                chunking=None
+                if body.chunking is None
+                else ChunkingConfig(
+                    body.chunking.strategy,
+                    body.chunking.max_tokens,
+                    body.chunking.overlap_tokens,
+                ),
+                reranker_enabled=body.reranker_enabled,
+                min_score=body.min_score,
+            ),
+            reranker=reranker,
+            request_id=request_id_of(request.scope),
+            now=datetime.now(UTC),
+        )
+        detail = await get_knowledge_base_detail(unit_of_work, compute_elements, created_id)
+        return KnowledgeBaseDetailResponse.detail_of(
+            detail, await read_installation(unit_of_work, reranker)
         )
 
     @router.get(
@@ -62,7 +183,9 @@ def build_admin_knowledge_base_router(
     )
     async def knowledge_base(knowledge_base_id: UUID) -> KnowledgeBaseDetailResponse:
         detail = await get_knowledge_base_detail(unit_of_work, compute_elements, knowledge_base_id)
-        return KnowledgeBaseDetailResponse.detail_of(detail)
+        return KnowledgeBaseDetailResponse.detail_of(
+            detail, await read_installation(unit_of_work, reranker)
+        )
 
     @router.post(
         "/knowledge-bases/{knowledge_base_id}/reindex",

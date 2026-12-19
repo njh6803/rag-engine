@@ -1,0 +1,134 @@
+"use client";
+
+// 지식베이스 목록 화면(`/knowledge-bases`, group-kb 명세 "화면", 그려 둔 보드 kb-list, kb-create). 지식베이스마다 이름과 설명, 든 그룹,
+// 문서와 조각의 수, 현재 색인 버전을 보고, 지식베이스를 생성한다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보인다.
+//
+// 쓰기 요청은 창 부품이 들고 하나씩 보낸다. 생성이 성공하면 그 지식베이스의 화면으로 옮긴다(옮기면 화면이 서버에서 다시 읽는다).
+// 이름과 설명을 수정하는 창(티켓 07)과 삭제하는 창(티켓 10)은 그 일을 짓는 티켓이 더한다.
+
+import { Button } from "@rag-engine/ui";
+import { useState } from "react";
+import { createKnowledgeBase, type Installation } from "../../api/knowledgeBases";
+import { goTo } from "../../api/session";
+import {
+  initialForm,
+  issuesOf,
+  type KnowledgeBaseForm,
+  type KnowledgeBaseIssues,
+  knowledgeBaseHref,
+  requestOf,
+} from "../../format/knowledgeBases";
+import { useGroups } from "../../hooks/queries/groups";
+import { useKnowledgeBaseAction, useKnowledgeBaseList } from "../../hooks/queries/knowledgeBases";
+import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
+import { ScreenHeader } from "../molecules/ScreenHeader";
+import { KnowledgeBaseCreateDialog } from "../organisms/KnowledgeBaseCreateDialog";
+import { KnowledgeBasesView } from "../organisms/KnowledgeBasesView";
+import { AdminScreen } from "./AdminScreen";
+
+function CreateDialog({
+  installation,
+  onClose,
+}: {
+  readonly installation: Installation;
+  readonly onClose: () => void;
+}) {
+  const action = useKnowledgeBaseAction();
+  const groups = useGroups();
+  const [form, setForm] = useState<KnowledgeBaseForm>(() => initialForm(installation));
+  const [issues, setIssues] = useState<KnowledgeBaseIssues>({});
+
+  const submit = (): void => {
+    // 생성은 되풀이하면 같은 이름이 겹쳐 거절당한다. 단추는 요청 중에 막혀 있지만 제출 이벤트가 겹쳐 와도 하나만 보낸다.
+    if (action.pending) {
+      return;
+    }
+    const request = requestOf(form);
+    if ("issues" in request) {
+      setIssues(request.issues);
+      return;
+    }
+    setIssues({});
+    void action
+      .run(() => createKnowledgeBase(request.body))
+      .then((result) => {
+        if ("value" in result) {
+          // 서버에는 이미 만들어졌다. 그 지식베이스의 화면으로 옮긴다.
+          goTo(knowledgeBaseHref(result.value.id));
+        } else {
+          setIssues(issuesOf(result));
+        }
+      });
+  };
+
+  return (
+    <KnowledgeBaseCreateDialog
+      installation={installation}
+      groups={groups.data ?? null}
+      value={form}
+      onChange={(next) => {
+        setForm(next);
+        setIssues({});
+      }}
+      issues={issues}
+      pending={action.pending}
+      failure={action.failure}
+      onSubmit={submit}
+      onClose={onClose}
+    />
+  );
+}
+
+function Content() {
+  const list = useKnowledgeBaseList();
+  const [creating, setCreating] = useState(false);
+  const installation = list.data?.installation;
+
+  return (
+    <>
+      <ScreenHeader
+        title="지식베이스"
+        description="지식베이스마다 넣은 그룹의 문서로 색인을 만듭니다. 검색은 지식베이스 하나를 골라 찾습니다."
+        action={
+          <Button
+            variant="primary"
+            // 청킹의 처음 값과 고를 전략은 목록 응답이 싣는 설치의 값이라, 목록을 읽기 전에는 창을 열 수 없다.
+            disabled={installation === undefined}
+            onClick={() => {
+              setCreating(true);
+            }}
+          >
+            지식베이스 생성
+          </Button>
+        }
+      />
+      {list.failure === null ? null : (
+        <ReadFailureAlert
+          since={list.failure.since}
+          readAt={list.readAt}
+          error={list.failure.error}
+        />
+      )}
+      <KnowledgeBasesView
+        knowledgeBases={list.data?.knowledgeBases ?? null}
+        reading={list.failure === null}
+      />
+      {creating && installation !== undefined ? (
+        <CreateDialog
+          installation={installation}
+          onClose={() => {
+            setCreating(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function KnowledgeBasesPage() {
+  return (
+    <AdminScreen current="knowledgeBases">
+      <Content />
+    </AdminScreen>
+  );
+}

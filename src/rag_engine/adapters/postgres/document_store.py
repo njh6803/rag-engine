@@ -222,6 +222,15 @@ class PostgresDocumentStore:
         )
         return 0 if count is None else count
 
+    async def count_live_documents_by_group(self, group_ids: Sequence[UUID]) -> dict[UUID, int]:
+        documents = tables.documents
+        rows = await self._connection.execute(
+            sa.select(documents.c.group_id, sa.func.count())
+            .where(documents.c.deleted_at.is_(None), documents.c.group_id.in_(group_ids))
+            .group_by(documents.c.group_id)
+        )
+        return {row[0]: row[1] for row in rows}
+
     async def list_document_ids_missing_state(
         self, knowledge_base_id: UUID, after: UUID | None, limit: int
     ) -> list[UUID]:

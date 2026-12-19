@@ -14,6 +14,7 @@ import {
   anEmptyDashboard,
 } from "../../testing/dashboard";
 import { serveDashboard } from "../../testing/dashboardServer";
+import { aKnowledgeBaseId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn } from "../../testing/session";
@@ -228,21 +229,48 @@ describe("원천 표", () => {
 });
 
 describe("색인 칸", () => {
-  test("지식베이스의 이름과 현재 색인 버전과 조각 수를 보이고 만드는 중이 없으면 그렇게 쓴다", async () => {
+  test("지식베이스마다 한 줄씩 이름, 현재 색인 버전, 조각 수를 보인다. 이름은 그 지식베이스의 화면으로 가는 링크다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [
+        aKnowledgeBase(),
+        aKnowledgeBase({ name: "legal", chunk_count: 6210, current_index_version: null }),
+      ],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const table = await screen.findByRole("table", { name: "색인" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    const first = within(rows[1] ?? table);
+    expect(first.getByRole("link", { name: "default" }).getAttribute("href")).toBe(
+      `/knowledge-bases/${aKnowledgeBaseId("default")}`,
+    );
+    expect(first.getByText("기본")).toBeTruthy();
+    expect(first.getByText("3")).toBeTruthy();
+    expect(first.getByText("18,902")).toBeTruthy();
+    const second = within(rows[2] ?? table);
+    expect(second.getByRole("link", { name: "legal" }).getAttribute("href")).toBe(
+      `/knowledge-bases/${aKnowledgeBaseId("legal")}`,
+    );
+    expect(second.getByText("아직 없음")).toBeTruthy();
+    expect(second.getByText("6,210")).toBeTruthy();
+  });
+
+  test("색인 칸 아래에 지식베이스 화면으로 가는 링크가 있다", async () => {
     signedIn();
     serveDashboard();
 
     renderPage(<DashboardPage />);
 
     const index = await screen.findByRole("region", { name: "색인" });
-    const view = within(index);
-    expect(view.getByText("default")).toBeTruthy();
-    expect(view.getByText("현재 색인 버전").nextElementSibling?.textContent).toBe("3");
-    expect(view.getByText("조각").nextElementSibling?.textContent).toBe("18,902");
-    expect(view.getByText("만드는 중인 색인 버전이 없습니다.")).toBeTruthy();
+    expect(
+      within(index).getByRole("link", { name: "지식베이스 화면으로" }).getAttribute("href"),
+    ).toBe("/knowledge-bases");
   });
 
-  test("색인 버전을 만드는 중이면 그 진행을 쓴다", async () => {
+  test("색인 버전을 만드는 중이면 그 진행을 이름 아래에 쓴다", async () => {
     signedIn();
     serveDashboard({
       knowledgeBases: [
@@ -268,6 +296,20 @@ describe("색인 칸", () => {
     ).toBeTruthy();
   });
 
+  test("다시 색인해야 하는 지식베이스의 줄에는 경고 표지가 붙는다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [
+        aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["chunker_changed"] }),
+      ],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const table = await screen.findByRole("table", { name: "색인" });
+    expect(within(table).getByRole("img", { name: "재색인 필요" })).toBeTruthy();
+  });
+
   test("현재 색인 버전이 아직 없으면 아직 없음이라고 쓴다", async () => {
     signedIn();
     serveDashboard({
@@ -276,11 +318,83 @@ describe("색인 칸", () => {
 
     renderPage(<DashboardPage />);
 
-    const index = await screen.findByRole("region", { name: "색인" });
-    expect(within(index).getByText("현재 색인 버전").nextElementSibling?.textContent).toBe(
-      "아직 없음",
+    const table = await screen.findByRole("table", { name: "색인" });
+    expect(within(table).getByText("아직 없음")).toBeTruthy();
+  });
+});
+
+describe("확인 필요 상자의 지식베이스 줄", () => {
+  test("검색이 멈춘 지식베이스는 이름과 그 화면으로 가는 링크가 든 경고 줄로 선다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [aKnowledgeBase({ name: "sales", search_blocked: true })],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("sales 지식베이스의 검색이 멈췄습니다")).toBeTruthy();
+    expect(
+      box.getByText(
+        "최소 점수 기본값이 남아 있는데 설치에 리랭커가 없습니다. 지식베이스 설정에서 최소 점수를 비우면 검색이 돌아옵니다.",
+      ),
+    ).toBeTruthy();
+    expect(box.getByRole("link", { name: "지식베이스 설정으로" }).getAttribute("href")).toBe(
+      `/knowledge-bases/${aKnowledgeBaseId("sales")}`,
+    );
+    expect(box.getByText("1건")).toBeTruthy();
+  });
+
+  test("임베딩 모델이 바뀐 지식베이스의 줄에는 그 화면으로 가는 링크가 붙는다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [
+        aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["embedding_changed"] }),
+      ],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByRole("link", { name: "지식베이스 화면으로" }).getAttribute("href")).toBe(
+      `/knowledge-bases/${aKnowledgeBaseId("default")}`,
     );
   });
+
+  test("임베딩 모델이 바뀌지 않은 재색인 줄에는 그 링크가 없다", async () => {
+    signedIn();
+    serveDashboard({ knowledgeBases: [NEEDS_REINDEX_CHUNKER] });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.queryByRole("link", { name: "지식베이스 화면으로" })).toBeNull();
+  });
+
+  test("재색인과 검색 멈춤이 겹친 지식베이스는 줄 둘을 세운다", async () => {
+    signedIn();
+    serveDashboard({
+      knowledgeBases: [
+        aKnowledgeBase({
+          reindex_needed: true,
+          reindex_reasons: ["chunker_changed"],
+          search_blocked: true,
+        }),
+      ],
+    });
+
+    renderPage(<DashboardPage />);
+
+    const box = within(await screen.findByRole("region", { name: "확인 필요" }));
+    expect(box.getByText("default 지식베이스를 다시 색인해야 합니다")).toBeTruthy();
+    expect(box.getByText("default 지식베이스의 검색이 멈췄습니다")).toBeTruthy();
+    expect(box.getByText("2건")).toBeTruthy();
+  });
+});
+
+const NEEDS_REINDEX_CHUNKER = aKnowledgeBase({
+  reindex_needed: true,
+  reindex_reasons: ["chunker_changed"],
 });
 
 const BUILDING = {

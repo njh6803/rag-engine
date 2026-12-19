@@ -414,11 +414,22 @@ class PostgresVectorIndex:
         )
         return 0 if count is None else count
 
-    async def count_version_chunks(self, index_version_id: UUID) -> int:
-        count = await self._connection.scalar(
-            sa.select(sa.func.count()).where(tables.chunks.c.index_version_id == index_version_id)
+    async def sum_chunks_by_group(
+        self, index_version_id: UUID, group_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        states = tables.document_index_states
+        documents = tables.documents
+        rows = await self._connection.execute(
+            sa.select(documents.c.group_id, sa.func.sum(states.c.chunk_count))
+            .join(documents, documents.c.id == states.c.document_id)
+            .where(
+                states.c.index_version_id == index_version_id,
+                documents.c.deleted_at.is_(None),
+                documents.c.group_id.in_(group_ids),
+            )
+            .group_by(documents.c.group_id)
         )
-        return 0 if count is None else count
+        return {row[0]: int(row[1]) for row in rows}
 
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         chunks = tables.chunks

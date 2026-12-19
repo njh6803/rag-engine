@@ -81,6 +81,8 @@ export function aKnowledgeBase(overrides: Partial<KnowledgeBase> = {}): Knowledg
     reindex_needed: false,
     reindex_reasons: [],
     building: null,
+    groups: [],
+    search_blocked: false,
     ...overrides,
   };
 }

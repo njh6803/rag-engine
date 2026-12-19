@@ -29,6 +29,8 @@ interface ChunkPanelProps {
   readonly onSelect: (chunk: ChunkRow) => void;
   readonly onPrevious: () => void;
   readonly onNext: () => void;
+  /** 조각을 읽을 지식베이스를 고르는 칸. 문서가 지식베이스 둘 이상에 든 때만 넘기고, 머리 아래에 선다. */
+  readonly picker?: ReactNode;
 }
 
 /** 위아래 화살표로 이웃 조각에 초점을 옮기고, Enter 와 Space 로 고른다. */
@@ -63,6 +65,7 @@ export function ChunkPanel({
   onSelect,
   onPrevious,
   onNext,
+  picker,
 }: ChunkPanelProps) {
   const first = chunks?.at(0);
   const last = chunks?.at(-1);
@@ -83,6 +86,7 @@ export function ChunkPanel({
           <span className="text-small text-text-muted">고르면 왼쪽이 그 자리로 갑니다</span>
         ) : null}
       </div>
+      {picker === undefined ? null : <div className="px-4 py-3">{picker}</div>}
       {notice === null ? null : <div className="px-4 py-3">{notice}</div>}
       {chunks === null ? (
         reading ? (

@@ -3157,6 +3157,62 @@
             }
           }
         }
+      },
+      "post": {
+        "summary": "Create",
+        "operationId": "create_knowledge_base",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKnowledgeBaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "적은 그룹 가운데 없는 것이 있다(`group_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "이름이나 설명이 규칙에 어긋나거나 청킹과 최소 점수가 범위를 벗어났다(`validation_error`). 최소 점수 기본값이 있는데 리랭커를 껐다(`min_score_requires_reranker`). 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적었다(`reranker_not_installed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/knowledge-bases/{knowledge_base_id}": {
@@ -4289,6 +4345,34 @@
         ],
         "title": "ChunkResponse"
       },
+      "ChunkingRequest": {
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "title": "Strategy",
+            "description": "청킹 전략. 설치 정보의 `chunking_strategies` 중 하나"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "title": "Max Tokens",
+            "description": "조각 최대 크기. 64 이상 8192 이하"
+          },
+          "overlap_tokens": {
+            "type": "integer",
+            "title": "Overlap Tokens",
+            "description": "조각 사이의 겹침. 0 이상이고 조각 최대 크기의 절반 이하"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "strategy",
+          "max_tokens",
+          "overlap_tokens"
+        ],
+        "title": "ChunkingRequest",
+        "description": "청킹의 세 값. 전략은 지금 구조 우선(`structure_first`) 하나뿐이다."
+      },
       "ChunkingResponse": {
         "properties": {
           "strategy": {
@@ -4466,6 +4550,72 @@
         "title": "CreateGroupRequest",
         "description": "그룹 생성의 본문."
       },
+      "CreateKnowledgeBaseRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "지식베이스 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). 다듬은 이름은 1자 이상 50자 이하이고 줄 바꿈이나 UUID 모양의 글자를 담지 않는다. 같은 이름이 있으면 409다. 대소문자는 가린다"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "설명. 500자 이하이고 비어도 된다",
+            "default": ""
+          },
+          "groups": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Groups",
+            "description": "처음부터 넣을 그룹의 UUID 목록. 없는 그룹이 있으면 404"
+          },
+          "chunking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChunkingRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "청킹. 적지 않으면 제품의 기본값(구조 우선, 512, 64)"
+          },
+          "reranker_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Enabled",
+            "description": "리랭커 사용. 적지 않으면 설치에 리랭커 서버가 있을 때 켜고 없을 때 끈다"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score",
+            "description": "검색의 최소 점수 기본값. 0 이상 1 이하. 적지 않으면 비운다"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "CreateKnowledgeBaseRequest",
+        "description": "지식베이스 생성의 본문. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다(ADR 0029)."
+      },
       "CreatePullSourceRequest": {
         "properties": {
           "name": {
@@ -4565,7 +4715,7 @@
           "chunks": {
             "type": "integer",
             "title": "Chunks",
-            "description": "지식베이스마다의 현재 색인 판에 든 조각의 합"
+            "description": "지식베이스마다 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합을 더한 값"
           },
           "search_latency": {
             "$ref": "#/components/schemas/SearchLatencyResponse"
@@ -5049,6 +5199,9 @@
           "group_name_taken",
           "group_not_empty",
           "group_protected",
+          "knowledge_base_name_taken",
+          "min_score_requires_reranker",
+          "reranker_not_installed",
           "job_not_found",
           "token_not_found",
           "upload_too_large",
@@ -5608,6 +5761,58 @@
         "title": "IngestResponse",
         "description": "수집 응답. `job_id`는 작업이 없으면 null이다.\n\n작업이 없는 경우는 `unchanged`와, 보관 조각이 대상 판을 모두 채운 `restored`와, 조각이 없는\n건너뜀 문서의 `restored`다."
       },
+      "InstallationResponse": {
+        "properties": {
+          "embedding_model": {
+            "type": "string",
+            "title": "Embedding Model"
+          },
+          "embedding_dimensions": {
+            "type": "integer",
+            "title": "Embedding Dimensions"
+          },
+          "reranker_installed": {
+            "type": "boolean",
+            "title": "Reranker Installed",
+            "description": "설치에 리랭커 서버가 있는지"
+          },
+          "reranker_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Model",
+            "description": "리랭커 서버의 모델. 서버가 없으면 null"
+          },
+          "default_chunking": {
+            "$ref": "#/components/schemas/ChunkingResponse",
+            "description": "생성 창이 처음 채울 청킹 값"
+          },
+          "chunking_strategies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chunking Strategies",
+            "description": "고를 수 있는 청킹 전략"
+          }
+        },
+        "type": "object",
+        "required": [
+          "embedding_model",
+          "embedding_dimensions",
+          "reranker_installed",
+          "reranker_model",
+          "default_chunking",
+          "chunking_strategies"
+        ],
+        "title": "InstallationResponse",
+        "description": "설치가 정하는 값. 화면의 \"설치가 정하는 것\" 절과 지식베이스 생성 창이 쓴다."
+      },
       "IssueTokenRequest": {
         "properties": {
           "name": {
@@ -5948,7 +6153,7 @@
           "chunk_count": {
             "type": "integer",
             "title": "Chunk Count",
-            "description": "현재 색인 판에 든 조각의 수. 현재 판이 없으면 0"
+            "description": "현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 판이 없으면 0"
           },
           "current_index_version": {
             "anyOf": [
@@ -5985,6 +6190,19 @@
             ],
             "description": "건설 중인 판의 진행. 재색인 중이 아니면 null"
           },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBaseGroupResponse"
+            },
+            "type": "array",
+            "title": "Groups",
+            "description": "든 그룹. 이름 순"
+          },
+          "search_blocked": {
+            "type": "boolean",
+            "title": "Search Blocked",
+            "description": "최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로 거부되는 상태면 참"
+          },
           "settings": {
             "$ref": "#/components/schemas/KnowledgeBaseSettingsResponse"
           },
@@ -5995,6 +6213,9 @@
             "type": "array",
             "title": "Index Versions",
             "description": "물러난 판까지 모든 색인 판. 최근 순"
+          },
+          "installation": {
+            "$ref": "#/components/schemas/InstallationResponse"
           }
         },
         "type": "object",
@@ -6009,10 +6230,50 @@
           "reindex_needed",
           "reindex_reasons",
           "building",
+          "groups",
+          "search_blocked",
           "settings",
-          "index_versions"
+          "index_versions",
+          "installation"
         ],
         "title": "KnowledgeBaseDetailResponse"
+      },
+      "KnowledgeBaseGroupResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "document_count": {
+            "type": "integer",
+            "title": "Document Count",
+            "description": "그 그룹의 지워지지 않은 문서 수"
+          },
+          "chunk_count": {
+            "type": "integer",
+            "title": "Chunk Count",
+            "description": "그 그룹의 문서가 현재 색인 판에 가진 조각 수. 색인 상태에 적힌 수의 합이다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_default",
+          "document_count",
+          "chunk_count"
+        ],
+        "title": "KnowledgeBaseGroupResponse",
+        "description": "지식베이스에 든 그룹 하나. 문서와 조각의 수는 그 그룹만의 수다."
       },
       "KnowledgeBaseListResponse": {
         "properties": {
@@ -6022,11 +6283,15 @@
             },
             "type": "array",
             "title": "Knowledge Bases"
+          },
+          "installation": {
+            "$ref": "#/components/schemas/InstallationResponse"
           }
         },
         "type": "object",
         "required": [
-          "knowledge_bases"
+          "knowledge_bases",
+          "installation"
         ],
         "title": "KnowledgeBaseListResponse"
       },
@@ -6081,7 +6346,7 @@
           "chunk_count": {
             "type": "integer",
             "title": "Chunk Count",
-            "description": "현재 색인 판에 든 조각의 수. 현재 판이 없으면 0"
+            "description": "현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 판이 없으면 0"
           },
           "current_index_version": {
             "anyOf": [
@@ -6117,6 +6382,19 @@
               }
             ],
             "description": "건설 중인 판의 진행. 재색인 중이 아니면 null"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBaseGroupResponse"
+            },
+            "type": "array",
+            "title": "Groups",
+            "description": "든 그룹. 이름 순"
+          },
+          "search_blocked": {
+            "type": "boolean",
+            "title": "Search Blocked",
+            "description": "최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로 거부되는 상태면 참"
           }
         },
         "type": "object",
@@ -6130,7 +6408,9 @@
           "current_index_version",
           "reindex_needed",
           "reindex_reasons",
-          "building"
+          "building",
+          "groups",
+          "search_blocked"
         ],
         "title": "KnowledgeBaseResponse"
       },
@@ -6172,6 +6452,23 @@
           },
           "chunking": {
             "$ref": "#/components/schemas/ChunkingResponse"
+          },
+          "reranker_enabled": {
+            "type": "boolean",
+            "title": "Reranker Enabled",
+            "description": "리랭커 사용. 설치에서 리랭커를 뺐다가 다시 넣어도 이 선택은 남는다"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score",
+            "description": "검색의 최소 점수 기본값. 비어 있으면 거르지 않는다(null)"
           }
         },
         "type": "object",
@@ -6181,7 +6478,9 @@
           "embedding_dimensions",
           "reranker_endpoint",
           "reranker_model",
-          "chunking"
+          "chunking",
+          "reranker_enabled",
+          "min_score"
         ],
         "title": "KnowledgeBaseSettingsResponse",
         "description": "지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다."

@@ -4,6 +4,7 @@
 import type { BackupStatus, BackupWarning, Dashboard, KnowledgeBase } from "../api/dashboard";
 import type { Source } from "../api/sources";
 import { backupFailureBase } from "./backups";
+import { EMBEDDING_CHANGED_TEXT } from "./knowledgeBases";
 import { withInstrumentParticle, withObjectParticle } from "./korean";
 import { count, monthDayTimeIn } from "./time";
 
@@ -31,7 +32,7 @@ export type ReindexReason = KnowledgeBase["reindex_reasons"][number];
 
 // 까닭 문장과 그 차례. 서버가 주는 차례와 같지만 화면이 차례를 스스로 지켜, 서버가 차례를 바꿔도 문장이 흔들리지 않게 한다.
 const REASON_TEXT = {
-  embedding_changed: "임베딩 모델 설정이 바뀌었습니다.",
+  embedding_changed: EMBEDDING_CHANGED_TEXT,
   chunking_settings_changed: "조각 나누기 설정이 바뀌었습니다.",
   chunker_changed: "새 릴리스가 조각 나누기를 바꿨습니다.",
   tokenizer_changed: "새 릴리스가 낱말 분석기를 바꿨습니다.",
@@ -62,10 +63,13 @@ export function reindexScopeText(reasons: readonly ReindexReason[]): string {
     : "문서를 처음부터 다시 색인합니다. 문서가 많으면 오래 걸립니다.";
 }
 
-/** 재색인하는 동안 검색이 어느 색인 버전으로 답하는지. 현재 색인 버전이 없으면 null 이다. */
+/**
+ * 재색인하는 동안 검색이 어느 색인 버전으로 답하는지. 현재 색인 버전이 없으면 null 이다. 임베딩 모델이 바뀐 까닭의
+ * 문장이 검색이 어떻게 되는지까지 말하므로 그 까닭이 든 지식베이스에는 붙이지 않는다(null).
+ */
 export function reindexSearchText(knowledgeBase: KnowledgeBase): string | null {
   const version = knowledgeBase.current_index_version;
-  return version === null
+  return version === null || knowledgeBase.reindex_reasons.includes("embedding_changed")
     ? null
     : `재색인하는 동안 검색은 지금의 ${withInstrumentParticle(`색인 버전 ${String(version.number)}`)} 답합니다.`;
 }
@@ -98,20 +102,37 @@ export function rebuildingText(
   };
 }
 
-/** 확인 필요 상자의 줄 하나. 재색인이 돌면 그 지식베이스는 진행 줄 하나만 서고, 아니면 까닭이 있을 때 필요 줄이 선다. */
+/**
+ * 확인 필요 상자의 줄 하나. 재색인이 돌면 그 지식베이스는 진행 줄 하나만 서고, 아니면 까닭이 있을 때 필요 줄이 선다. 검색이 멈춘
+ * 지식베이스(`blocked`)는 그 줄 아래에 따로 선다. 재색인과 상관없는 일이라 같은 지식베이스에 두 줄이 설 수 있다.
+ */
 export interface AttentionRow {
-  readonly kind: "needed" | "building";
+  readonly kind: "needed" | "building" | "blocked";
   readonly knowledgeBase: KnowledgeBase;
 }
 
 export function attentionRows(knowledgeBases: readonly KnowledgeBase[]): readonly AttentionRow[] {
   return knowledgeBases.flatMap((knowledgeBase): readonly AttentionRow[] => {
-    if (knowledgeBase.building !== null) {
-      return [{ kind: "building", knowledgeBase }];
-    }
-    return knowledgeBase.reindex_reasons.length > 0 ? [{ kind: "needed", knowledgeBase }] : [];
+    const reindex: readonly AttentionRow[] =
+      knowledgeBase.building !== null
+        ? [{ kind: "building", knowledgeBase }]
+        : knowledgeBase.reindex_reasons.length > 0
+          ? [{ kind: "needed", knowledgeBase }]
+          : [];
+    return knowledgeBase.search_blocked
+      ? [...reindex, { kind: "blocked", knowledgeBase }]
+      : reindex;
   });
 }
+
+/** 검색이 멈춘 지식베이스의 줄 제목. 최소 점수 기본값이 남아 있는데 설치에 리랭커가 없는 때다. */
+export function blockedTitle(knowledgeBase: Pick<KnowledgeBase, "name">): string {
+  return `${knowledgeBase.name} 지식베이스의 검색이 멈췄습니다`;
+}
+
+/** 검색이 멈춘 까닭과 되돌리는 길. 최소 점수 기본값의 값은 목록 응답에 없어 싣지 않는다. */
+export const BLOCKED_TEXT =
+  "최소 점수 기본값이 남아 있는데 설치에 리랭커가 없습니다. 지식베이스 설정에서 최소 점수를 비우면 검색이 돌아옵니다.";
 
 /**
  * 확인 필요 상자의 백업 경고 줄 하나(보드 dash-a, dash-admin, dash-first, dash-m). `danger` 는 빨간 표시와 읽기 머리말 "위험: ",

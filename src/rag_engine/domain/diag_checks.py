@@ -285,7 +285,11 @@ def _index_sentence(
     other_knowledge_bases: int,
 ) -> str:
     """색인 점검의 문장. 점검의 코드에 해당하는 지식베이스만 이름으로 들고(이름 차례로 셋까지,
-    더 있으면 "외 N개"), 다른 코드에 해당하는 지식베이스가 더 있으면 그 수를 끝에 붙인다."""
+    더 있으면 "외 N개"), 다른 코드에 해당하는 지식베이스가 더 있으면 그 수를 끝에 붙인다.
+    `no_documents`는 설치 전체의 코드라 지식베이스 이름을 넣지 않는다(group-kb 명세 "진단 묶음과의
+    관계")."""
+    if code is ResultCode.NO_DOCUMENTS:
+        return "설치에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
     names = name_list(knowledge_bases)
     if code is ResultCode.NO_CURRENT_VERSION:
         sentence = (
@@ -300,9 +304,7 @@ def _index_sentence(
             " 대시보드에서 '재색인 시작'을 누르세요."
         )
     else:
-        sentence = (
-            f"{names} 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
-        )
+        raise ValueError(f"색인 점검의 코드가 아니다: {code.value}")
     return append_other_problems(sentence, other_knowledge_bases)
 
 
@@ -390,13 +392,15 @@ def cause_sentence(
     찬 문장이라 만든 길(`via`)이 있어야 한다(읽기 하나의 한도가 찬 문장은
     `database_read_timed_out_sentence`다). `database_unreachable`은 닿아 본 호스트와 포트와
     갈래(`reason`)가, `migration_behind`와 `migration_unknown`은 적용된 번호(`applied`)가 있어야
-    하고 앞의 것은 기대하는 번호(`expected`)도 든다. 색인의 세 코드는 점검의 코드에 해당하는
-    지식베이스의 이름(`knowledge_bases`)이 하나는 있어야 하고, `reindex_needed`는 그
-    지식베이스들의 재색인 까닭(`reindex_reasons`)도 든다. 다른 코드의 지식베이스가 더 있으면
-    그 수가 `other_knowledge_bases`다. `embedding_unreachable`과 `reranker_unreachable`은 갈래가
-    있어야 하고, 문제가 있는 주소들(`addresses`. 호스트와 포트의 짝이고 첫 주소를 문장에 든다)과
-    `bad_status`일 때의 HTTP 상태 코드(`http_status`)를 받는다. `not_configured`는 어느 점검의
-    문장인지(`check`)가 있어야 한다. 원천 폴더의 다섯 코드는 그 코드에 해당하는 원천의
+    하고 앞의 것은 기대하는 번호(`expected`)도 든다. 색인의 `no_current_version`과
+    `reindex_needed`는 점검의 코드에 해당하는 지식베이스의 이름(`knowledge_bases`)이 하나는 있어야
+    하고, `reindex_needed`는 그 지식베이스들의 재색인 까닭(`reindex_reasons`)도 든다.
+    `no_documents`는 설치 전체의 코드라 이름도 `other_knowledge_bases`도 받지 않는다(다른 코드가
+    하나라도 있으면 점검의 코드가 되지 않는다). 그 밖의 색인 코드에서는 다른 코드의 지식베이스가
+    더 있을 때 그 수가 `other_knowledge_bases`다. `embedding_unreachable`과 `reranker_unreachable`은
+    갈래가 있어야 하고, 문제가 있는 주소들(`addresses`. 호스트와 포트의 짝이고 첫 주소를 문장에
+    든다)과 `bad_status`일 때의 HTTP 상태 코드(`http_status`)를 받는다. `not_configured`는 어느
+    점검의 문장인지(`check`)가 있어야 한다. 원천 폴더의 다섯 코드는 그 코드에 해당하는 원천의
     이름(`sources`)이 하나는 있어야 한다. 없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
     if code is ResultCode.OK:
         return "정상입니다."

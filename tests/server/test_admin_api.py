@@ -259,7 +259,7 @@ async def test_지운_문서는_삭제됨_상태이고_색인_상태가_없다(r
 async def test_문서_목록은_키_상태_그룹으로_거르고_최근_순이며_커서를_따른다(
     round_trip: RoundTrip,
 ) -> None:
-    round_trip.add_group("팀B")
+    await round_trip.add_group("팀B")
     first = (await round_trip.ingest(*휴가, filename="휴가.docx")).json()
     team_b = str(round_trip.group_id("팀B"))
     second = (await round_trip.ingest(*출장, filename="출장.docx", fields={"group": team_b})).json()

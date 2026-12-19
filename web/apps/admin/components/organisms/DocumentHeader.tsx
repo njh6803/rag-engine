@@ -3,6 +3,7 @@
 // 글자로만 그린다. 실패하거나 건너뛴 문서에만 "다시 수집" 단추를 오른쪽에 둔다(admin 17). 원본 내려받기는 원본 탭(admin 18)이 낸다.
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { DocumentRow } from "../../api/documents";
 import { fileTypeOf, sizeOf } from "../../format/documents";
 import { badgeOf, reasonOf, shortTime } from "./DocumentTable";
@@ -26,6 +27,11 @@ interface DocumentHeaderProps {
   readonly onReingest: () => void;
   /** 다시 수집 요청이 가는 중이다. 단추가 눌림을 막고 진행을 보인다. */
   readonly reingesting: boolean;
+  /**
+   * 문서가 지식베이스 둘 이상에 든 때 지식베이스 칸에 쓸 지식베이스마다의 색인 상태. 없으면 칸은 한 지식베이스의 검색 모양
+   * (`searchable`)을 쓴다.
+   */
+  readonly indexNote?: ReactNode;
 }
 
 /** 다시 수집할 수 있는 문서인가. 서버도 실패하거나 건너뛴 문서만 받는다(`document_not_retryable`). */
@@ -94,6 +100,7 @@ export function DocumentHeader({
   searchable,
   onReingest,
   reingesting,
+  indexNote,
 }: DocumentHeaderProps) {
   const reason = reasonOf(document);
   return (
@@ -158,7 +165,7 @@ export function DocumentHeader({
           <div className={FACT}>
             <dt className="text-small text-text-muted">지식베이스</dt>
             <dd>
-              <SearchableText searchable={searchable} />
+              {indexNote === undefined ? <SearchableText searchable={searchable} /> : indexNote}
             </dd>
           </div>
         </dl>

@@ -26,7 +26,11 @@ from rag_engine.domain.entities import (
     Source,
     SourceKind,
 )
-from rag_engine.domain.errors import GroupNameTakenError, SourceAlreadyExistsError
+from rag_engine.domain.errors import (
+    GroupNameTakenError,
+    KnowledgeBaseNameTakenError,
+    SourceAlreadyExistsError,
+)
 from rag_engine.domain.ports import LockMode
 
 _LIVE_STATUSES: Final = (IndexVersionStatus.CURRENT.value, IndexVersionStatus.BUILDING.value)
@@ -503,6 +507,20 @@ class PostgresCatalog:
             )
             .on_conflict_do_nothing(index_elements=["name"])
         )
+
+    async def create_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
+        try:
+            await self._connection.execute(
+                sa.insert(tables.knowledge_bases).values(
+                    id=knowledge_base.id,
+                    name=knowledge_base.name,
+                    **_knowledge_base_values(knowledge_base),
+                )
+            )
+        except IntegrityError as error:
+            if isinstance(error.orig, psycopg.errors.UniqueViolation):
+                raise KnowledgeBaseNameTakenError("같은 이름의 지식베이스가 이미 있다") from None
+            raise
 
     async def update_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
         await self._connection.execute(
