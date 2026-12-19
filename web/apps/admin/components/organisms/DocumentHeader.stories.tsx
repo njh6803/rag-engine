@@ -3,8 +3,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { documentRow } from "../../testing/documents";
-import { aGroupId } from "../../testing/ids";
+import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
 import { DocumentHeader } from "./DocumentHeader";
+import { DocumentIndexLines } from "./DocumentIndexes";
 
 const INDEXED = documentRow({
   group: "설비 매뉴얼",
@@ -165,5 +166,58 @@ export const LongNames: Story = {
       key: "reports/2026/h2/설비-통합-점검/결과-보고서-부속-서류-모음/최종본-수정-3차-확정.pdf",
       source: "groupware-push",
     }),
+  },
+};
+
+const TWO_INDEXES = documentRow({
+  indexes: [
+    {
+      knowledge_base_id: aKnowledgeBaseId("설비 지식베이스"),
+      knowledge_base: "설비 지식베이스",
+      index_version: "current",
+      status: "indexed",
+      chunk_count: 86,
+      error_code: null,
+    },
+    {
+      knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
+      knowledge_base: "전사 지식베이스",
+      index_version: "current",
+      status: "indexed",
+      chunk_count: 0,
+      error_code: null,
+    },
+    {
+      knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
+      knowledge_base: "전사 지식베이스",
+      index_version: "building",
+      status: "pending",
+      chunk_count: 0,
+      error_code: null,
+    },
+  ],
+});
+
+/** 문서가 지식베이스 둘에 든다. 지식베이스 칸에 지식베이스마다 현재 판과 만드는 중인 판의 상태가 한 줄씩 선다. */
+export const InTwoKnowledgeBases: Story = {
+  args: {
+    document: TWO_INDEXES,
+    indexNote: (
+      <DocumentIndexLines
+        indexes={TWO_INDEXES.indexes}
+        versions={
+          new Map([
+            [aKnowledgeBaseId("설비 지식베이스"), { current: 3, building: null }],
+            [aKnowledgeBaseId("전사 지식베이스"), { current: 2, building: 3 }],
+          ])
+        }
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByText(/색인 버전 3에서 검색됩니다/u)).toBeTruthy();
+    await expect(screen.getByText(/색인 버전 2에 없어 검색되지 않습니다/u)).toBeTruthy();
+    await expect(screen.getByText(/새 색인 버전에 반영하는 중입니다/u)).toBeTruthy();
   },
 };

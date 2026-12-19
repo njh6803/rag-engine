@@ -564,33 +564,38 @@ def test_다시_색인해야_하는_문장은_까닭의_말을_쉼표로_잇고_
     )
 
 
-def test_문서가_없는_문장은_올리거나_동기화하라고_알린다() -> None:
-    sentence = cause_sentence(ResultCode.NO_DOCUMENTS, knowledge_bases=["default"])
+def test_문서가_없는_문장은_이름_없이_올리거나_동기화하라고_알린다() -> None:
+    expected = "설치에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
 
-    assert sentence == (
-        "default 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
-    )
+    assert cause_sentence(ResultCode.NO_DOCUMENTS) == expected
+    assert cause_sentence(ResultCode.NO_DOCUMENTS, knowledge_bases=["default", "a"]) == expected
+    # 다른 코드가 하나라도 있으면 `no_documents`가 점검의 코드가 되지 않아 "더 있다"는 말을 붙이지
+    # 않는다.
+    assert cause_sentence(ResultCode.NO_DOCUMENTS, other_knowledge_bases=2) == expected
 
 
 def test_지식베이스가_여럿이면_이름_차례로_셋까지_들고_더_있으면_외_N개를_붙인다() -> None:
-    sentence = cause_sentence(ResultCode.NO_DOCUMENTS, knowledge_bases=["d", "b", "e", "a", "c"])
+    sentence = cause_sentence(
+        ResultCode.NO_CURRENT_VERSION, knowledge_bases=["d", "b", "e", "a", "c"]
+    )
 
-    assert sentence.startswith("a, b, c 외 2개 지식베이스에 문서가 하나도 없습니다.")
+    assert sentence.startswith("a, b, c 외 2개 지식베이스에 검색이 찾아볼 색인 버전이 없습니다.")
 
 
 def test_다른_코드의_지식베이스가_더_있으면_문장_끝에_그_수를_붙인다() -> None:
     sentence = cause_sentence(
-        ResultCode.NO_DOCUMENTS, knowledge_bases=["a"], other_knowledge_bases=2
+        ResultCode.NO_CURRENT_VERSION, knowledge_bases=["a"], other_knowledge_bases=2
     )
 
     assert sentence == (
-        "a 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
-        " 다른 문제가 있는 것이 2개 더 있습니다."
+        "a 지식베이스에 검색이 찾아볼 색인 버전이 없습니다."
+        " 대시보드에서 재색인을 시작하세요. 다른 문제가 있는 것이 2개 더 있습니다."
     )
 
 
 def test_색인_문장은_대상_지식베이스가_없으면_짓지_않는다() -> None:
-    for code in _INDEX_CODES:
+    # `no_documents`는 설치 전체의 코드라 이름이 없어도 짓는다.
+    for code in (ResultCode.NO_CURRENT_VERSION, ResultCode.REINDEX_NEEDED):
         with pytest.raises(ValueError, match="대상"):
             cause_sentence(code, knowledge_bases=[])
 

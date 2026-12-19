@@ -9,7 +9,7 @@
 import json
 from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
@@ -20,15 +20,10 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 from tests.harness import RunningServer
-from tests.records import make_index_version, make_knowledge_base
 from tests.support.docx_files import docx_bytes
 from tests.support.tei_server import serve_stub
 from tests.support.tei_stub import TeiStub
 
-from rag_engine.adapters.postgres.engine import create_engine
-from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
-from rag_engine.domain.entities import Group, IndexVersionStatus
-from rag_engine.domain.identifiers import new_id
 from rag_engine.server.tool_models import DocumentOutput, KnowledgeBasesOutput, SearchOutput
 from rag_engine.worker.assembly import run_once_with_settings
 
@@ -118,34 +113,34 @@ class RoundTrip:
                 [name],
             )
 
-    def add_group(self, name: str, *knowledge_bases: str) -> None:
-        """그룹을 더하고 이름을 준 지식베이스의 그룹 집합에 넣는다."""
-        with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
-            connection.execute(
-                "INSERT INTO groups (id, name) VALUES (gen_random_uuid(), %s)", [name]
-            )
+    async def add_group(self, name: str, *knowledge_bases: str) -> None:
+        """그룹을 관리 API로 만들고 이름을 준 지식베이스의 그룹 집합에 넣는다. 소속은 이 티켓에 넣는
+        API가 없어 `link_group`이 데이터베이스에 쓴다."""
+        async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
+            created = await http.post("/api/v1/admin/groups", json={"name": name})
+        assert created.status_code == 201, created.text
         self.link_group(name, *knowledge_bases)
 
     async def add_group_with_knowledge_base(self, group: str, knowledge_base: str) -> None:
-        """그룹 하나와 그 그룹만 든 지식베이스(첫 현재 판 포함)를 `Catalog` 어댑터로 만든다. 임베딩
-        끝점은 기본 판과 같은 스텁이고 리랭커는 없다."""
-        engine = create_engine(self.server.settings.database_url)
-        try:
-            unit_of_work = PostgresUnitOfWork(engine)
-            new_group = Group(new_id(), group, "")
-            base = replace(
-                make_knowledge_base(knowledge_base), embedding_endpoint=self.embedding_endpoint
+        """그룹 하나와 그 그룹만 든 지식베이스(첫 현재 판 포함)를 관리 API로 만든다. 리랭커는 끈다.
+        새 지식베이스는 기본 지식베이스의 임베딩 끝점을 베끼므로, 만든 뒤 모든 판과 지식베이스 행의
+        끝점을 기본 판과 같은 스텁으로 맞춘다. 벡터 색인은 맞추기 작업이 만드는데, 시험이 처리한
+        작업 수를 세지 않도록 그 작업을 여기서 한 번 돌려 끝낸다."""
+        async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
+            created_group = await http.post("/api/v1/admin/groups", json={"name": group})
+            assert created_group.status_code == 201, created_group.text
+            created = await http.post(
+                "/api/v1/admin/knowledge-bases",
+                json={
+                    "name": knowledge_base,
+                    "groups": [created_group.json()["id"]],
+                    "reranker_enabled": False,
+                },
             )
-            version = make_index_version(base, IndexVersionStatus.CURRENT)
-            async with unit_of_work.begin() as transaction:
-                await transaction.catalog.add_group(new_group)
-                await transaction.catalog.add_knowledge_base(base)
-                await transaction.catalog.add_group_to_knowledge_base(base.id, new_group.id)
-                await transaction.catalog.add_index_version(version)
-                await transaction.index.create_version_index(version)
-                await transaction.catalog.switch_current_version(base.id, version.id)
-        finally:
-            await engine.dispose()
+            assert created.status_code == 201, created.text
+        point_default_version_at(self.server, self.embedding_endpoint)
+        self.point_knowledge_bases_at_stub()
+        await self.work()
 
     def link_group(self, group: str, *knowledge_bases: str) -> None:
         """있는 그룹을 이름을 준 지식베이스의 그룹 집합에 넣는다."""

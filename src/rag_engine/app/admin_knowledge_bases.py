@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from rag_engine.domain.entities import (
+    Group,
     IndexElements,
     IndexStateStatus,
     IndexVersion,
@@ -40,10 +41,22 @@ class BuildProgress:
 
 
 @dataclass(frozen=True, slots=True)
+class KnowledgeBaseGroupLine:
+    """지식베이스에 든 그룹 하나와 그 그룹의 지워지지 않은 문서 수, 현재 판의 조각 수(현재 판이
+    없으면 0)."""
+
+    group: Group
+    document_count: int
+    chunk_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class KnowledgeBaseReport:
     """`chunk_count`는 현재 판에 든 조각의 수(현재 판이 없으면 0)이고, `numbers`는 그 지식베이스의
     색인 판마다의 번호다. 번호는 판을 만든 시각의 차례로 1부터 세고, 물러난 판의 줄은 지워지지
-    않아 당겨지지 않는다."""
+    않아 당겨지지 않는다. `groups`는 든 그룹을 이름 순으로 낸 것이다. 조각 수는 지식베이스의 그룹
+    집합에 드는 그룹의 색인 상태에 적힌 조각 수를 더한 값이라, 그룹을 빼 낸 직후 아직 비우지 못한
+    조각이 섞이지 않는다."""
 
     knowledge_base: KnowledgeBase
     document_count: int
@@ -53,6 +66,7 @@ class KnowledgeBaseReport:
     reindex_reasons: tuple[ReindexReason, ...]
     chunk_count: int
     numbers: Mapping[UUID, int]
+    groups: tuple[KnowledgeBaseGroupLine, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +117,14 @@ async def _report(
     )
     document_count = await transaction.documents.count_live_documents(knowledge_base.id)
     numbers = _numbers(versions)
+    groups = await transaction.catalog.list_groups_of_knowledge_base(knowledge_base.id)
+    group_ids = [group.id for group in groups]
+    documents_by_group = await transaction.documents.count_live_documents_by_group(group_ids)
+    chunks_by_group = (
+        {}
+        if current is None
+        else await transaction.index.sum_chunks_by_group(current.id, group_ids)
+    )
     return KnowledgeBaseReport(
         knowledge_base=knowledge_base,
         document_count=document_count,
@@ -114,10 +136,16 @@ async def _report(
         ),
         reindex_needed=current is None or current.elements != wanted,
         reindex_reasons=reindex_reasons(knowledge_base, current, wanted, document_count),
-        chunk_count=(
-            0 if current is None else await transaction.index.count_version_chunks(current.id)
-        ),
+        chunk_count=sum(chunks_by_group.values()),
         numbers=numbers,
+        groups=tuple(
+            KnowledgeBaseGroupLine(
+                group=group,
+                document_count=documents_by_group.get(group.id, 0),
+                chunk_count=chunks_by_group.get(group.id, 0),
+            )
+            for group in groups
+        ),
     )
 
 

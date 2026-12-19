@@ -7,7 +7,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
 import { aGroupDetail, inKnowledgeBases } from "../../testing/groups";
 import { serveGroupsApi } from "../../testing/groupServer";
-import { aGroupId } from "../../testing/ids";
+import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn, visited } from "../../testing/session";
@@ -58,7 +58,7 @@ describe("그룹의 정보", () => {
     expect(screen.getByText(aGroupId("빈 그룹"))).toBeTruthy();
   });
 
-  test("든 지식베이스의 이름은 링크 없이 글자로 보인다", async () => {
+  test("든 지식베이스의 이름은 그 지식베이스 하나 화면으로 가는 링크다", async () => {
     open("설비 매뉴얼");
 
     const list = await screen.findByRole("list", { name: "든 지식베이스" });
@@ -67,7 +67,14 @@ describe("그룹의 정보", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["설비 지식베이스", "전사 지식베이스"]);
-    expect(within(list).queryByRole("link")).toBeNull();
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["설비 지식베이스", `/knowledge-bases/${aKnowledgeBaseId("설비 지식베이스")}`],
+      ["전사 지식베이스", `/knowledge-bases/${aKnowledgeBaseId("전사 지식베이스")}`],
+    ]);
   });
 
   test("어느 지식베이스에도 들지 않았으면 그 사실을 알린다", async () => {

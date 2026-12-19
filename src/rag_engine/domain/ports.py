@@ -283,10 +283,6 @@ class Catalog(Protocol):
         그룹이 나온다. 없으면 `None`이다."""
         ...
 
-    async def list_groups(self) -> list[Group]:
-        """모든 그룹을 이름 순으로 낸다."""
-        ...
-
     async def create_group(self, group: Group) -> None:
         """그룹을 더한다. 같은 이름의 그룹이 이미 있으면 `GroupNameTakenError`를 올린다."""
         ...
@@ -322,6 +318,11 @@ class Catalog(Protocol):
 
     async def add_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
         """같은 이름의 지식베이스가 이미 있으면 아무것도 하지 않는다."""
+        ...
+
+    async def create_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
+        """운영자가 만든 지식베이스를 더한다. 같은 이름이 이미 있으면 `add_knowledge_base`와 달리
+        조용히 넘기지 않고 `KnowledgeBaseNameTakenError`를 올린다."""
         ...
 
     async def update_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
@@ -427,7 +428,13 @@ class DocumentStore(Protocol):
         ...
 
     async def count_live_documents(self, knowledge_base_id: UUID) -> int:
-        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 색인 상태와 상관없다."""
+        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 문서의 원천이 지워졌으면
+        문서 행이 그대로여도 센 수에 들지 않는다. 색인 상태와 상관없다."""
+        ...
+
+    async def count_live_documents_by_group(self, group_ids: Sequence[UUID]) -> dict[UUID, int]:
+        """그룹마다 지워지지 않은 문서 수. 문서의 원천이 지워졌으면 문서 행이 그대로여도 세지
+        않는다. 문서가 없는 그룹은 키로 들지 않는다. 색인 상태와 상관없다."""
         ...
 
     async def list_document_ids_missing_state(
@@ -589,8 +596,12 @@ class VectorIndex(Protocol):
         """그 (문서, 판)의 조각 수."""
         ...
 
-    async def count_version_chunks(self, index_version_id: UUID) -> int:
-        """그 판에 든 조각의 수. 삭제 보관함의 조각은 세지 않는다."""
+    async def sum_chunks_by_group(
+        self, index_version_id: UUID, group_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        """그 판에서 그룹마다 지워지지 않은 문서가 가진 조각 수의 합. 문서의 원천이 지워졌으면
+        그 문서의 수는 더하지 않는다. 조각 표를 세지 않고 색인 상태에 적힌 조각 수를 더한다
+        (group-kb 명세 "관리 API"의 끝). 조각이 없는 그룹은 키로 들지 않는다."""
         ...
 
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:

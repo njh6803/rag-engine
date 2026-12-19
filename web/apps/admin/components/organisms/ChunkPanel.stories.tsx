@@ -5,6 +5,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import { BOARD_CHUNKS } from "../../testing/documentView";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ChunkPanel } from "./ChunkPanel";
+import { ChunkKnowledgeBasePicker } from "./DocumentIndexes";
 
 const SELECTED = BOARD_CHUNKS[2];
 
@@ -105,5 +106,27 @@ export const ReadFailed: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("조각을 읽지 못했습니다")).toBeTruthy();
+  },
+};
+
+/** 문서가 지식베이스 둘에 든다. 머리 아래에 조각을 읽을 지식베이스를 고르는 칸이 서고, 지식베이스마다 청킹이 달라 조각이 다르다고 알린다. */
+export const WithKnowledgeBasePicker: Story = {
+  args: {
+    picker: (
+      <ChunkKnowledgeBasePicker
+        knowledgeBases={[
+          { id: "0190f2c1-0000-7000-8000-0000000000a1", name: "설비 지식베이스", chunkCount: 86 },
+          { id: "0190f2c1-0000-7000-8000-0000000000a2", name: "전사 지식베이스", chunkCount: 41 },
+        ]}
+        value="0190f2c1-0000-7000-8000-0000000000a1"
+        onChange={fn()}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByRole("combobox", { name: "지식베이스" })).toBeTruthy();
+    await expect(screen.getByText("지식베이스마다 청킹이 달라 조각이 다릅니다.")).toBeTruthy();
+    await expect(screen.getByRole("option", { name: "전사 지식베이스 (조각 41)" })).toBeTruthy();
   },
 };

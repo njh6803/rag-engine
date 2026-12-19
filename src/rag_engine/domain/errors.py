@@ -45,6 +45,14 @@ class ErrorCode(StrEnum):
     GROUP_NAME_TAKEN = "group_name_taken"
     GROUP_NOT_EMPTY = "group_not_empty"
     GROUP_PROTECTED = "group_protected"
+    # 지식베이스를 만드는 요청이 거절하는 HTTP 코드 셋(group-kb 명세 "관리 API", "리랭커와 최소
+    # 점수"). 이름이 겹치면 `knowledge_base_name_taken`(409), 최소 점수 기본값은 있는데 리랭커
+    # 사용이 꺼지면 `min_score_requires_reranker`(422), 리랭커 서버가 없는 설치에서 리랭커 사용을
+    # 켜거나 최소 점수 기본값을 두면 `reranker_not_installed`(422)다. 모두 Problem Details에만
+    # 쓰인다.
+    KNOWLEDGE_BASE_NAME_TAKEN = "knowledge_base_name_taken"
+    MIN_SCORE_REQUIRES_RERANKER = "min_score_requires_reranker"
+    RERANKER_NOT_INSTALLED = "reranker_not_installed"
     JOB_NOT_FOUND = "job_not_found"
     TOKEN_NOT_FOUND = "token_not_found"
     UPLOAD_TOO_LARGE = "upload_too_large"
@@ -229,8 +237,8 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 마흔아홉(그룹을 만들고 고치고 지우는 요청의 코드
-# 셋을 포함한다). `source_unreadable`은 작업 코드이기도 한데
+# Problem Details 의 `code`로 낼 수 있는 값 쉰둘(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# 지식베이스를 만드는 요청의 코드 셋을 포함한다). `source_unreadable`은 작업 코드이기도 한데
 # 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
 # 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업
 # 예약을 다루는 요청의 코드이고, 끝의 넷은 진단 묶음을 다루는 요청의 코드다.
@@ -246,6 +254,9 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.GROUP_NAME_TAKEN,
         ErrorCode.GROUP_NOT_EMPTY,
         ErrorCode.GROUP_PROTECTED,
+        ErrorCode.KNOWLEDGE_BASE_NAME_TAKEN,
+        ErrorCode.MIN_SCORE_REQUIRES_RERANKER,
+        ErrorCode.RERANKER_NOT_INSTALLED,
         ErrorCode.JOB_NOT_FOUND,
         ErrorCode.TOKEN_NOT_FOUND,
         ErrorCode.UPLOAD_TOO_LARGE,
@@ -399,6 +410,11 @@ class GroupNameTakenError(Exception):
     """같은 이름의 그룹이 이미 있다. `Catalog.create_group`과 `Catalog.update_group`이 유일 제약의
     위반을 이 예외로 바꿔 올린다. 응답으로 바꾸는 일은 그룹을 만들고 고치는 유스케이스가 한다. 오류
     코드를 드는 `RagEngineError` 밖에 둔다."""
+
+
+class KnowledgeBaseNameTakenError(Exception):
+    """같은 이름의 지식베이스가 이미 있다. `Catalog.create_knowledge_base`가 유일 제약의 위반을 이
+    예외로 바꿔 올린다. 응답으로 바꾸는 일은 지식베이스를 만드는 유스케이스가 한다."""
 
 
 class GroupNotEmptyError(RequestError):

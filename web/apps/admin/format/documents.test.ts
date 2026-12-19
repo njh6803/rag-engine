@@ -2,7 +2,133 @@
 
 import { describe, expect, test } from "vitest";
 import type { ChunkRow } from "../api/documents/view";
-import { chunkNumber, fileTypeOf, locationLine, sizeOf } from "./documents";
+import { documentRow } from "../testing/documents";
+import {
+  chunkNumber,
+  chunkPickerLabel,
+  type DocumentIndex,
+  fileTypeOf,
+  indexedKnowledgeBases,
+  indexStatusText,
+  locationLine,
+  sizeOf,
+} from "./documents";
+
+function indexRow(overrides: Partial<DocumentIndex> = {}): DocumentIndex {
+  return {
+    knowledge_base_id: "0190f2c1-0000-7000-8000-0000000000a1",
+    knowledge_base: "설비",
+    index_version: "current",
+    status: "indexed",
+    chunk_count: 12,
+    error_code: null,
+    ...overrides,
+  };
+}
+
+describe("지식베이스마다의 색인 상태 줄", () => {
+  test("현재 판에 조각이 있으면 그 판에서 검색된다고 쓴다", () => {
+    expect(indexStatusText(indexRow(), 3)).toBe("색인 버전 3에서 검색됩니다");
+  });
+
+  test("색인했는데 조각이 없으면 검색되지 않는다고 쓴다", () => {
+    expect(indexStatusText(indexRow({ chunk_count: 0 }), 3)).toBe(
+      "색인 버전 3에 없어 검색되지 않습니다",
+    );
+  });
+
+  test("아직 반영 중이거나 색인 상태 행이 없으면 반영하는 중이라고 쓴다", () => {
+    expect(indexStatusText(indexRow({ status: "pending", chunk_count: 0 }), 3)).toBe(
+      "색인 버전 3에 반영하는 중입니다",
+    );
+    expect(indexStatusText(indexRow({ status: null, chunk_count: 0 }), 3)).toBe(
+      "색인 버전 3에 반영하는 중입니다",
+    );
+  });
+
+  test("색인에 실패했으면 실패했다고 쓴다", () => {
+    expect(indexStatusText(indexRow({ status: "failed", chunk_count: 0 }), 3)).toBe(
+      "색인 버전 3 색인에 실패했습니다",
+    );
+  });
+
+  test("만드는 중인 판은 새 색인 버전이라 부른다", () => {
+    expect(indexStatusText(indexRow({ index_version: "building", status: "pending" }), 4)).toBe(
+      "새 색인 버전에 반영하는 중입니다",
+    );
+    expect(indexStatusText(indexRow({ index_version: "building" }), 4)).toBe(
+      "새 색인 버전에 반영했습니다",
+    );
+  });
+
+  test("판 번호를 모르면 번호 없이 현재 색인 버전이라 쓴다", () => {
+    expect(indexStatusText(indexRow(), null)).toBe("현재 색인 버전에서 검색됩니다");
+  });
+});
+
+describe("문서가 든 지식베이스", () => {
+  const A = "0190f2c1-0000-7000-8000-0000000000a1";
+  const B = "0190f2c1-0000-7000-8000-0000000000a2";
+
+  test("같은 지식베이스의 두 판은 한 번만 세고 서버가 준 차례를 지킨다", () => {
+    const { indexes } = documentRow({
+      indexes: [
+        {
+          knowledge_base_id: A,
+          knowledge_base: "설비",
+          index_version: "current",
+          status: "indexed",
+          chunk_count: 86,
+          error_code: null,
+        },
+        {
+          knowledge_base_id: A,
+          knowledge_base: "설비",
+          index_version: "building",
+          status: "pending",
+          chunk_count: 0,
+          error_code: null,
+        },
+        {
+          knowledge_base_id: B,
+          knowledge_base: "전사",
+          index_version: "current",
+          status: "indexed",
+          chunk_count: 41,
+          error_code: null,
+        },
+      ],
+    });
+    expect(indexedKnowledgeBases(indexes)).toEqual([
+      { id: A, name: "설비", chunkCount: 86 },
+      { id: B, name: "전사", chunkCount: 41 },
+    ]);
+  });
+
+  test("현재 판이 없는 지식베이스의 조각 수는 0이다", () => {
+    const { indexes } = documentRow({
+      indexes: [
+        {
+          knowledge_base_id: A,
+          knowledge_base: "설비",
+          index_version: "building",
+          status: "pending",
+          chunk_count: 7,
+          error_code: null,
+        },
+      ],
+    });
+    expect(indexedKnowledgeBases(indexes)).toEqual([{ id: A, name: "설비", chunkCount: 0 }]);
+  });
+
+  test("지식베이스에 들지 않은 문서는 빈 목록이다", () => {
+    expect(indexedKnowledgeBases([])).toEqual([]);
+  });
+
+  test("고르는 칸의 글은 이름 뒤에 조각 수를 붙인다", () => {
+    expect(chunkPickerLabel({ id: A, name: "설비", chunkCount: 86 })).toBe("설비 (조각 86)");
+  });
+});
 
 describe("형식 이름", () => {
   test("아는 형식은 짧은 이름이고 모르는 형식은 서버가 준 글자 그대로다", () => {

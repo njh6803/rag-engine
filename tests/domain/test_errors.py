@@ -66,6 +66,9 @@ SPEC_PROBLEM_CODES = {
     "document_not_found",
     "knowledge_base_not_found",
     "group_not_found",
+    "knowledge_base_name_taken",
+    "min_score_requires_reranker",
+    "reranker_not_installed",
     "job_not_found",
     "token_not_found",
     "upload_too_large",
@@ -124,7 +127,7 @@ def test_작업_코드_스물아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_마흔아홉이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_쉰둘이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 

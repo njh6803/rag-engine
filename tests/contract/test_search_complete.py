@@ -76,7 +76,7 @@ async def test_메타데이터와_갱신일이_결과에_실리고_바꾼_값이
 async def test_그룹_필터는_그_그룹의_문서만_내고_없는_그룹_UUID는_빈_결과다(
     round_trip: RoundTrip,
 ) -> None:
-    round_trip.add_group("인사", "default")
+    await round_trip.add_group("인사", "default")
     hr = str(round_trip.group_id("인사"))
     await _index_both(round_trip, 휴가={"group": hr})
     default = str(round_trip.group_id("default"))

@@ -1,9 +1,9 @@
 """대시보드 집계의 관리 API(명세 "화면이 쓰는 조회", 스토리 28, 30). 경로의 `v1`이 버전이다(원칙
 VII).
 
-`GET /api/v1/admin/dashboard`는 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값, 현재 판의 조각
-합, 최근 24시간의 검색 지연, 백업 경고(`backup`)를 낸다. 원천 표와 색인 칸은 원천 목록과
-지식베이스 목록으로 그린다.
+`GET /api/v1/admin/dashboard`는 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값, 지식베이스마다
+현재 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합, 최근 24시간의 검색 지연, 백업
+경고(`backup`)를 낸다. 원천 표와 색인 칸은 원천 목록과 지식베이스 목록으로 그린다.
 """
 
 import logging
@@ -53,7 +53,12 @@ class DashboardResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     documents: DocumentTotalsResponse
-    chunks: int = Field(description="지식베이스마다의 현재 색인 판에 든 조각의 합")
+    chunks: int = Field(
+        description=(
+            "지식베이스마다 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합을"
+            " 더한 값"
+        )
+    )
     search_latency: SearchLatencyResponse
     backup: BackupStatusResponse = Field(
         description="백업 경고와 서버의 일정 시간대 이름. 디스크의 자리 두 칸은 늘 빈 값이다"

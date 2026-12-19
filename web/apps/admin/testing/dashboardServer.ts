@@ -6,6 +6,7 @@ import { http, HttpResponse } from "msw";
 import type { Dashboard, KnowledgeBase } from "../api/dashboard";
 import type { Source } from "../api/sources";
 import { aDashboard, aKnowledgeBase } from "./dashboard";
+import { anInstallation } from "./knowledgeBases";
 import { api, network } from "./network";
 
 interface Served {
@@ -29,7 +30,10 @@ export function serveDashboard(served: Served = {}): DashboardServer {
     }),
     http.get(api("/admin/sources"), () => HttpResponse.json({ sources: served.sources ?? [] })),
     http.get(api("/admin/knowledge-bases"), () =>
-      HttpResponse.json({ knowledge_bases: served.knowledgeBases ?? [aKnowledgeBase()] }),
+      HttpResponse.json({
+        knowledge_bases: served.knowledgeBases ?? [aKnowledgeBase()],
+        installation: anInstallation(),
+      }),
     ),
   );
   return { reads: () => reads };

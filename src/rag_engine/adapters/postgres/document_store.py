@@ -204,13 +204,15 @@ class PostgresDocumentStore:
 
     @staticmethod
     def _live_in(knowledge_base_id: UUID) -> list[sa.ColumnElement[bool]]:
-        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서를 고르는 조건."""
+        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서를 고르는 조건. 문서의 원천에
+        지움 표시가 서 있으면 문서 행이 그대로여도 지워진 문서로 본다(`of_deleted_source`)."""
         documents = tables.documents
         groups_of_knowledge_base = sa.select(tables.knowledge_base_groups.c.group_id).where(
             tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id
         )
         return [
             documents.c.deleted_at.is_(None),
+            ~of_deleted_source(),
             documents.c.group_id.in_(groups_of_knowledge_base),
         ]
 
@@ -221,6 +223,19 @@ class PostgresDocumentStore:
             .where(*self._live_in(knowledge_base_id))
         )
         return 0 if count is None else count
+
+    async def count_live_documents_by_group(self, group_ids: Sequence[UUID]) -> dict[UUID, int]:
+        documents = tables.documents
+        rows = await self._connection.execute(
+            sa.select(documents.c.group_id, sa.func.count())
+            .where(
+                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+                documents.c.group_id.in_(group_ids),
+            )
+            .group_by(documents.c.group_id)
+        )
+        return {row[0]: row[1] for row in rows}
 
     async def list_document_ids_missing_state(
         self, knowledge_base_id: UUID, after: UUID | None, limit: int

@@ -106,7 +106,8 @@ export const Default: Story = {
     await expect(canvas.getByRole("link", { name: "실패한 문서 2 건 보기" })).toBeTruthy();
     await expect(canvas.getByText("182ms")).toBeTruthy();
     await expect(canvas.getByText("12분째")).toBeTruthy();
-    await expect(canvas.getByText("만드는 중인 색인 버전이 없습니다.")).toBeTruthy();
+    await expect(canvas.getByRole("table", { name: "색인" })).toBeTruthy();
+    await expect(canvas.getByRole("link", { name: "default" })).toBeTruthy();
   },
 };
 
@@ -174,6 +175,38 @@ export const ReindexNeededManyReasons: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/문서를 처음부터 다시 색인합니다/)).toBeTruthy();
+  },
+};
+
+/** 지식베이스가 셋이다. 색인 표가 한 줄씩 서고, 임베딩이 바뀐 지식베이스의 경고 줄에는 그 화면으로 가는 링크가 붙는다. */
+export const ThreeKnowledgeBases: Story = {
+  args: {
+    knowledgeBases: [
+      aKnowledgeBase({ name: "전사 지식" }),
+      aKnowledgeBase({
+        name: "영업 지원",
+        chunk_count: 6210,
+        document_count: 614,
+        search_blocked: true,
+      }),
+      aKnowledgeBase({
+        name: "개발 문서",
+        chunk_count: 9876,
+        document_count: 1104,
+        reindex_needed: true,
+        reindex_reasons: ["embedding_changed"],
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      within(canvas.getByRole("table", { name: "색인" })).getAllByRole("row"),
+    ).toHaveLength(4);
+    await expect(canvas.getByText("영업 지원 지식베이스의 검색이 멈췄습니다")).toBeTruthy();
+    await expect(canvas.getByRole("link", { name: "지식베이스 설정으로" })).toBeTruthy();
+    // 하나는 임베딩이 바뀐 지식베이스의 경고 줄, 하나는 색인 칸 아래의 링크다.
+    await expect(canvas.getAllByRole("link", { name: "지식베이스 화면으로" })).toHaveLength(2);
   },
 };
 

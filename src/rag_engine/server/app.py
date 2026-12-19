@@ -54,6 +54,7 @@ from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps
+from rag_engine.app.create_knowledge_base import RerankerServer
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps, settle_timing_writes
@@ -336,7 +337,13 @@ def assemble_app(
     ingest_router = build_ingest_router(unit_of_work, blob_store, max_upload_bytes)
     admin_query_router = build_admin_query_router(unit_of_work)
     knowledge_base_router = build_admin_knowledge_base_router(
-        unit_of_work, PostgresIndexMaintenance(engine), compute_index_elements
+        unit_of_work,
+        PostgresIndexMaintenance(engine),
+        compute_index_elements,
+        RerankerServer(
+            settings.default_reranker_url,
+            None if settings.default_reranker_url is None else settings.default_reranker_model,
+        ),
     )
     auth_router = build_auth_router(
         login_runtime, unit_of_work, max_upload_mb=settings.max_upload_mb

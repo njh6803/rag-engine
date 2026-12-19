@@ -5,11 +5,14 @@ import { aBackupStatus, aBackupWarning, aKnowledgeBase } from "../testing/dashbo
 import {
   attentionRows,
   backupWarningRows,
+  BLOCKED_TEXT,
+  blockedTitle,
   reindexReasonText,
   reindexScopeText,
   reindexSearchText,
   rebuildingText,
 } from "./dashboard";
+import { EMBEDDING_CHANGED_TEXT } from "./knowledgeBases";
 
 const BUILDING = {
   index_version_id: "0190f2c1-0000-7000-8000-0000000000d4",
@@ -22,7 +25,7 @@ const BUILDING = {
 
 describe("까닭 문장", () => {
   test.each([
-    ["embedding_changed", "임베딩 모델 설정이 바뀌었습니다."],
+    ["embedding_changed", EMBEDDING_CHANGED_TEXT],
     ["chunking_settings_changed", "조각 나누기 설정이 바뀌었습니다."],
     ["chunker_changed", "새 릴리스가 조각 나누기를 바꿨습니다."],
     ["tokenizer_changed", "새 릴리스가 낱말 분석기를 바꿨습니다."],
@@ -34,7 +37,7 @@ describe("까닭 문장", () => {
 
   test("까닭이 여럿이면 정해진 차례로 이어 쓴다", () => {
     expect(reindexReasonText(["tokenizer_changed", "embedding_changed"])).toBe(
-      "임베딩 모델 설정이 바뀌었습니다. 새 릴리스가 낱말 분석기를 바꿨습니다.",
+      `${EMBEDDING_CHANGED_TEXT} 새 릴리스가 낱말 분석기를 바꿨습니다.`,
     );
   });
 });
@@ -62,6 +65,16 @@ describe("검색 문장", () => {
   test("현재 색인 버전이 없으면 쓰지 않는다", () => {
     expect(reindexSearchText(aKnowledgeBase({ current_index_version: null }))).toBeNull();
   });
+
+  test("임베딩 모델이 바뀐 까닭의 문장이 검색을 말하므로 쓰지 않는다", () => {
+    const changed = aKnowledgeBase({ reindex_reasons: ["embedding_changed"] });
+
+    expect(reindexSearchText(changed)).toBeNull();
+  });
+
+  test("검색이 멈춘 지식베이스는 지금의 색인 버전으로 답한다고 쓰지 않는다", () => {
+    expect(reindexSearchText(aKnowledgeBase({ search_blocked: true }))).toBeNull();
+  });
 });
 
 describe("건설 중인 줄의 문장", () => {
@@ -79,6 +92,11 @@ describe("건설 중인 줄의 문장", () => {
       aKnowledgeBase({ current_index_version: null, building: { ...BUILDING, number: 1 } }),
     );
     expect(row?.note).toBe("색인 버전 1을 만듭니다. 끝나면 이 표시가 사라집니다.");
+  });
+
+  test("검색이 멈춘 지식베이스는 그동안 검색이 답한다는 안내를 뺀다", () => {
+    const row = rebuildingText(aKnowledgeBase({ building: BUILDING, search_blocked: true }));
+    expect(row?.note).toBe("색인 버전 4를 만듭니다. 끝나면 이 표시가 사라집니다.");
   });
 
   test("문서가 없으면 비율은 0이다", () => {
@@ -123,6 +141,34 @@ describe("확인 필요 줄", () => {
       aKnowledgeBase({ name: "c", building: BUILDING }),
     ]);
     expect(rows.map((row) => row.knowledgeBase.name)).toEqual(["a", "c"]);
+  });
+
+  test("검색이 멈춘 지식베이스는 재색인과 상관없이 멈춤 줄이 선다", () => {
+    const rows = attentionRows([aKnowledgeBase({ name: "sales", search_blocked: true })]);
+    expect(rows.map((row) => [row.kind, row.knowledgeBase.name])).toEqual([["blocked", "sales"]]);
+  });
+
+  test("재색인이 필요하면서 검색도 멈췄으면 재색인 줄 다음에 멈춤 줄이 선다", () => {
+    const rows = attentionRows([
+      aKnowledgeBase({
+        reindex_needed: true,
+        reindex_reasons: ["chunker_changed"],
+        search_blocked: true,
+      }),
+    ]);
+    expect(rows.map((row) => row.kind)).toEqual(["needed", "blocked"]);
+  });
+
+  test("재색인이 돌면서 검색도 멈췄으면 진행 줄 다음에 멈춤 줄이 선다", () => {
+    const rows = attentionRows([aKnowledgeBase({ building: BUILDING, search_blocked: true })]);
+    expect(rows.map((row) => row.kind)).toEqual(["building", "blocked"]);
+  });
+
+  test("멈춤 줄의 제목은 지식베이스 이름을 쓰고 까닭과 되돌리는 길을 말한다", () => {
+    expect(blockedTitle({ name: "sales" })).toBe("sales 지식베이스의 검색이 멈췄습니다");
+    expect(BLOCKED_TEXT).toBe(
+      "최소 점수 기본값이 남아 있는데 설치에 리랭커가 없습니다. 지식베이스 설정에서 최소 점수를 비우면 검색이 돌아옵니다.",
+    );
   });
 });
 

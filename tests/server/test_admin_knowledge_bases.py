@@ -73,6 +73,8 @@ async def test_목록은_UUID_이름_설명_문서_수_현재_판_재색인_필�
         "reindex_needed",
         "reindex_reasons",
         "building",
+        "groups",
+        "search_blocked",
     }
     assert raw["reindex_reasons"] == []
     assert set(raw["current_index_version"]) == {

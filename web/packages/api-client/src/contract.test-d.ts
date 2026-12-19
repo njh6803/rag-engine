@@ -70,6 +70,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "pause_source"
   | "resume_source"
   | "list_knowledge_bases"
+  | "create_knowledge_base"
   | "get_knowledge_base"
   | "reindex_knowledge_base"
   | "ingest_document"

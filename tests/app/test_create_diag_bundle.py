@@ -1156,9 +1156,7 @@ async def test_문서가_없는_설치는_색인_점검이_문서_없음이고_�
 
     index = _index(created)
     assert (index.status, index.code) == (CheckStatus.PROBLEM, ResultCode.NO_DOCUMENTS)
-    assert index.message == (
-        "default 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
-    )
+    assert index.message == "설치에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
     fact = _facts(folder)
     assert isinstance(fact, list)
     entry = fact[0]
