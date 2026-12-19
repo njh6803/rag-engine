@@ -74,7 +74,10 @@ export const CreateFilled: Story = {
     },
   },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("설비 매뉴얼")).toBeTruthy();
+    // 목록을 연 채라 같은 이름이 고른 칩과 목록 항목에 함께 선다. 칩의 빼기 단추는 이름이 하나뿐이다.
+    await expect(
+      within(canvasElement).getByRole("button", { name: "설비 매뉴얼 빼기" }),
+    ).toBeTruthy();
   },
 };
 
