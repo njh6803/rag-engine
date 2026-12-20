@@ -644,8 +644,9 @@ class SearchQuery:
 
 @dataclass(frozen=True, slots=True)
 class SearchHit:
-    """후보 하나. 조각의 칸에 문서와 원천에서 읽은 칸을 더한 것이고 `rrf_score`는 벡터와 키워드
-    순위를 합친 점수다. `rerank_score`는 리랭커가 매긴 점수이고 리랭크하지 않았으면 `None`이다."""
+    """후보 하나. 조각의 칸에 문서와 원천과 그룹에서 읽은 칸을 더한 것이고 `rrf_score`는 벡터와
+    키워드 순위를 합친 점수다. `rerank_score`는 리랭커가 매긴 점수이고 리랭크하지 않았으면
+    `None`이다. `group_id`와 `group`(이름)은 조각이 속한 그룹이다."""
 
     chunk_id: UUID
     document_id: UUID
@@ -658,6 +659,8 @@ class SearchHit:
     effective_date: date | None
     access_groups: tuple[str, ...]
     metadata: Mapping[str, JsonValue]
+    group_id: UUID
+    group: str
     rrf_score: float
     rerank_score: float | None = None
 

@@ -13,6 +13,7 @@ import { describeFailure } from "../../api/failure";
 import {
   bodyOf,
   EMPTY_DRAFT,
+  groupsWithin,
   issuesOfFailure,
   type SearchDraft,
   type SearchIssues,
@@ -40,8 +41,13 @@ function Content() {
     draft.knowledgeBase !== ""
       ? draft.knowledgeBase
       : (known.find((item) => item.is_default)?.id ?? known[0]?.id ?? "");
-  const effective: SearchDraft = { ...draft, knowledgeBase: chosen };
   const selected = known.find((item) => item.id === chosen);
+  // 고른 그룹 가운데 고른 지식베이스에 아직 든 것만 거르기로 쓴다. 목록을 다시 읽다가 그룹이 빠졌을 때 낡은 값이 요청에 남지 않게 한다.
+  const effective: SearchDraft = {
+    ...draft,
+    knowledgeBase: chosen,
+    groups: groupsWithin(draft.groups, selected),
+  };
   const noCurrentVersion = selected !== undefined && selected.current_index_version === null;
 
   const submit = (): void => {

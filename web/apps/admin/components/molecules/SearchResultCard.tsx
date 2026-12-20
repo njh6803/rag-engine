@@ -1,7 +1,7 @@
 "use client";
 
-// 검색 결과 카드 하나(admin 명세 "검색 시험", 보드 try). 순위와 점수, 문서 제목(문서 화면으로 가는 링크), 원천과 문서 키, 근거 위치, 조각
-// 글, 문서의 갱신 시각이다. 조각 글은 세 줄까지만 보이고 "더 보기"로 펼친다. 펼치면 "문서 화면에서 이 조각 보기" 링크가 선다.
+// 검색 결과 카드 하나(admin 명세 "검색 시험", 보드 try). 순위와 점수, 문서 제목(문서 화면으로 가는 링크), 원천과 문서 키, 근거 위치와 조각이
+// 속한 그룹 이름, 조각 글, 문서의 갱신 시각이다. 조각 글은 세 줄까지만 보이고 "더 보기"로 펼친다. 펼치면 "문서 화면에서 이 조각 보기" 링크가 선다.
 // 펼침은 카드마다 화면 안의 상태이고 저장하지 않는다. 서버가 준 글은 글자로만 그린다.
 import { Card } from "@rag-engine/ui";
 import Link from "next/link";
@@ -35,7 +35,10 @@ export function SearchResultCard({ hit }: SearchResultCardProps) {
         <span className="font-mono text-mono">{hit.source}</span>, 키{" "}
         <span className="font-mono text-mono">{hit.key}</span>
       </p>
-      {where === "" ? null : <p className="text-small wrap-anywhere">{where}</p>}
+      <p className="flex flex-wrap items-center gap-3 text-small wrap-anywhere">
+        {where === "" ? null : <span>{where}</span>}
+        <span className="text-text-muted">{hit.group}</span>
+      </p>
       <p className={`text-body wrap-anywhere ${open ? "" : "line-clamp-3"}`}>{hit.text}</p>
       <div className="flex flex-wrap items-center gap-4 text-small">
         {open ? (

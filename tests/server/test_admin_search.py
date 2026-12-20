@@ -17,6 +17,7 @@ from tests.harness import LogCapture, RunningServer
 from tests.support.round_trip import RoundTrip, output
 
 from rag_engine.server.admin_dashboard_api import DashboardResponse
+from rag_engine.server.admin_search_api import SearchTestResult
 from rag_engine.server.tool_models import SearchResult
 
 SEARCH: Final = "/api/v1/admin/search"
@@ -68,9 +69,14 @@ def _wait_for_request_lines(
         time.sleep(0.02)
 
 
-def _results(response: httpx.Response) -> list[SearchResult]:
+def _results(response: httpx.Response) -> list[SearchTestResult]:
     assert response.status_code == 200, response.text
-    return [SearchResult.model_validate(item) for item in response.json()["results"]]
+    return [SearchTestResult.model_validate(item) for item in response.json()["results"]]
+
+
+def _without_group(item: SearchTestResult) -> dict[str, object]:
+    """MCP 결과 항목과 견주려고 검색 시험이 더한 두 칸을 뺀다."""
+    return item.model_dump(exclude={"group_id", "group"})
 
 
 async def test_같은_질문의_결과가_MCP_검색_도구와_차례와_점수까지_같다(
@@ -84,7 +90,7 @@ async def test_같은_질문의_결과가_MCP_검색_도구와_차례와_점수�
     searched = output(await round_trip.search("연차휴가")).results
 
     assert tried != []
-    assert [item.model_dump() for item in tried] == [item.model_dump() for item in searched]
+    assert [_without_group(item) for item in tried] == [item.model_dump() for item in searched]
 
 
 async def test_응답은_지식베이스의_UUID와_이름과_결과와_걸린_시간만_싣고_형식_버전은_싣지_않는다(
@@ -102,6 +108,79 @@ async def test_응답은_지식베이스의_UUID와_이름과_결과와_걸린_�
     assert body["took_ms"] > 0
     assert body["results"] != []
     assert all("format_version" not in item for item in body["results"])
+
+
+async def test_결과_항목은_MCP_결과_항목의_칸에_그룹의_UUID와_이름을_더해_싣는다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.add_group("인사", "default")
+    인사 = str(round_trip.group_id("인사"))
+    await round_trip.ingest(*휴가, fields={"group": 인사})
+    await round_trip.work()
+
+    (item,) = _ask(round_trip.server, "연차휴가").json()["results"]
+
+    assert set(item) == set(SearchResult.model_fields) | {"group_id", "group"}
+    assert (item["group_id"], item["group"]) == (인사, "인사")
+    # MCP 검색 도구의 결과에는 그룹을 싣지 않는다.
+    (mcp_item,) = output(await round_trip.search("연차휴가")).results
+    assert not {"group_id", "group"} & set(mcp_item.model_dump())
+
+
+async def test_그룹을_주면_그_그룹의_문서에서만_찾고_결과마다_그_그룹을_싣는다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.add_group("인사", "default")
+    인사 = str(round_trip.group_id("인사"))
+    기본 = str(round_trip.group_id())
+    await round_trip.ingest(*휴가, filename="휴가.docx", fields={"group": 인사})
+    await round_trip.ingest(*출장, filename="출장.docx")
+    await round_trip.work()
+
+    everywhere = _results(_ask(round_trip.server, "연차휴가 출장"))
+    only_personnel = _results(_ask(round_trip.server, "연차휴가 출장", groups=[인사]))
+    only_default = _results(_ask(round_trip.server, "연차휴가 출장", groups=[기본]))
+    both = _results(_ask(round_trip.server, "연차휴가 출장", groups=[인사, 기본]))
+
+    assert {(str(item.group_id), item.group) for item in everywhere} == {
+        (인사, "인사"),
+        (기본, "default"),
+    }
+    assert {(str(item.group_id), item.group) for item in only_personnel} == {(인사, "인사")}
+    assert {(str(item.group_id), item.group) for item in only_default} == {(기본, "default")}
+    assert {item.chunk_id for item in both} == {item.chunk_id for item in everywhere}
+
+
+async def test_그룹을_비우거나_안_주면_그_지식베이스의_모든_그룹에서_찾는다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.add_group("인사", "default")
+    인사 = str(round_trip.group_id("인사"))
+    await round_trip.ingest(*휴가, filename="휴가.docx", fields={"group": 인사})
+    await round_trip.ingest(*출장, filename="출장.docx")
+    await round_trip.work()
+
+    unfiltered = _results(_ask(round_trip.server, "연차휴가 출장"))
+
+    assert len(unfiltered) == 2
+    assert _results(_ask(round_trip.server, "연차휴가 출장", groups=[])) == unfiltered
+    assert _results(_ask(round_trip.server, "연차휴가 출장", groups=None)) == unfiltered
+
+
+async def test_없는_그룹의_UUID는_오류_없이_빈_결과다(round_trip: RoundTrip) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+
+    assert _results(_ask(round_trip.server, "연차휴가", groups=[str(uuid4())])) == []
+
+
+async def test_그룹을_UUID가_아닌_글로_주면_422이고_그_칸을_가리킨다(round_trip: RoundTrip) -> None:
+    response = _ask(round_trip.server, "연차휴가", groups=["인사"])
+
+    assert response.status_code == 422
+    problem = response.json()
+    assert problem["code"] == "validation_error"
+    assert [issue["loc"][:2] for issue in problem["errors"]] == [["body", "groups"]]
 
 
 async def test_결과_수를_주면_그만큼만_낸다(round_trip: RoundTrip) -> None:

@@ -130,7 +130,7 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
 
 
 def _final_select(query: SearchQuery, extra_columns: str, order_by: str) -> str:
-    """합친 `fused` CTE에 조각, 문서, 원천의 칸을 붙이고 질의한 판이 현재 판인지 읽는 마지막
+    """합친 `fused` CTE에 조각, 문서, 원천, 그룹의 칸을 붙이고 질의한 판이 현재 판인지 읽는 마지막
     `SELECT`. 후보가 없어도 `is_current`를 읽도록 한 줄은 늘 나온다.
 
     지움 표시가 선 원천의 조각은 안쪽 `JOIN`에서 빠진다(원천을 지운 순간부터 그 원천의 문서는 지워진
@@ -142,10 +142,12 @@ def _final_select(query: SearchQuery, extra_columns: str, order_by: str) -> str:
         f" FROM knowledge_bases WHERE id = '{query.knowledge_base_id}') AS is_current, r.*"
         " FROM (SELECT 1) AS one LEFT JOIN ("
         "SELECT c.id, c.document_id, s.name AS source, d.key, d.title, c.text, c.location,"
-        " c.updated_at, c.effective_date, c.access_groups, d.metadata, f.score"
+        " c.updated_at, c.effective_date, c.access_groups, d.metadata, f.score,"
+        " c.group_id, g.name AS group_name"
         + extra_columns
         + " FROM fused f JOIN chunks c ON c.id = f.id"
         " JOIN documents d ON d.id = c.document_id"
+        " JOIN groups g ON g.id = c.group_id"
         " JOIN sources s ON s.id = d.source_id AND s.deleted_at IS NULL"
         ") r ON true"
         f" ORDER BY {order_by}"
@@ -706,5 +708,7 @@ class PostgresVectorIndex:
             effective_date=row["effective_date"],
             access_groups=tuple(row["access_groups"]),
             metadata=row["metadata"],
+            group_id=row["group_id"],
+            group=row["group_name"],
             rrf_score=row["score"],
         )
