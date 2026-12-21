@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 class DocumentTotalsResponse(BaseModel):
-    """임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 다섯의 합이다."""
+    """임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 여섯의 합이다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -33,6 +33,9 @@ class DocumentTotalsResponse(BaseModel):
     waiting: int = Field(description="받았고 색인 작업이 돌고 있지 않은 문서")
     ingesting: int = Field(description="색인 작업이 돌고 있거나 볼 판의 색인이 끝나지 않은 문서")
     indexed: int
+    no_knowledge_base: int = Field(
+        description="파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서"
+    )
     skipped: int
     failed: int
 
@@ -74,6 +77,7 @@ class DashboardResponse(BaseModel):
                 waiting=documents.waiting,
                 ingesting=documents.ingesting,
                 indexed=documents.indexed,
+                no_knowledge_base=documents.no_knowledge_base,
                 skipped=documents.skipped,
                 failed=documents.failed,
             ),

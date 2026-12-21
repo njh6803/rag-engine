@@ -34,6 +34,8 @@ export function badgeOf(document: DocumentRow): BadgeState {
       return "running";
     case "indexed":
       return "indexed";
+    case "no_knowledge_base":
+      return "no_knowledge_base";
     case "skipped":
       return "skipped";
     case "failed":

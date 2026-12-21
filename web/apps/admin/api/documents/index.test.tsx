@@ -36,9 +36,9 @@ const FIRST_PAGE: DocumentQuery = {
 const GROUP_ID = "0190f2c1-0000-7000-8000-0000000000a1";
 
 describe("문서 목록의 질의 칸", () => {
-  test("모든 상태이고 지운 문서를 가리면 지우지 않은 다섯 상태를 모두 적는다", () => {
+  test("모든 상태이고 지운 문서를 가리면 지우지 않은 여섯 상태를 모두 적는다", () => {
     expect(documentQueryOf(FIRST_PAGE)).toEqual({
-      overall_status: ["waiting", "ingesting", "indexed", "skipped", "failed"],
+      overall_status: ["waiting", "ingesting", "indexed", "no_knowledge_base", "skipped", "failed"],
       source: undefined,
       group: undefined,
       q: undefined,

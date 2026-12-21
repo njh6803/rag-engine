@@ -37,8 +37,9 @@ export function chunkNumber(chunk: Pick<ChunkRow, "ordinal">): number {
 }
 
 /**
- * 조각 목록이 비었을 때 그 까닭을 사람의 말로 쓴다. 문서의 상태가 까닭을 가르고, 색인을 마친 문서는 지식베이스가 없어서인지
- * 아직 이 판에 색인하지 않아서인지를 가른다.
+ * 조각 목록이 비었을 때 그 까닭을 사람의 말로 쓴다. 문서의 상태가 까닭을 가르고, 색인을 마친 문서는 읽은 지식베이스가 없어서인지
+ * 아직 이 판에 색인하지 않아서인지를 가른다. 지식베이스 없음인 문서의 문서 화면은 이 글 대신 알림 칸(`NoKnowledgeBasePanel`)을
+ * 그리므로 그 갈래는 모든 상태를 빠짐없이 가르려고 둔 것이다.
  */
 export function emptyChunksMessage(
   status: DocumentRow["overall_status"],
@@ -54,6 +55,8 @@ export function emptyChunksMessage(
       return "건너뛴 문서라 조각이 없습니다.";
     case "deleted":
       return "임시 삭제한 문서라 조각이 없습니다.";
+    case "no_knowledge_base":
+      return "이 문서의 그룹이 어느 지식베이스에도 들어 있지 않아 조각이 없습니다.";
     case "indexed":
       return knowledgeBase === null
         ? "이 문서의 그룹이 든 지식베이스가 없어 조각이 없습니다."
@@ -74,6 +77,7 @@ export function emptyContentMessage(status: DocumentRow["overall_status"]): stri
     case "deleted":
       return "임시 삭제한 문서라 파싱 결과가 없습니다.";
     case "indexed":
+    case "no_knowledge_base":
       return "이 문서의 파싱 결과가 없습니다.";
   }
 }

@@ -20,11 +20,12 @@ export const UPLOAD_SOURCE = "upload";
 /** 올릴 수 있는 확장자(소문자). 서버는 키의 확장자로 형식을 가린다(`domain/media_types`). */
 export const SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".hwpx"] as const;
 
-/** "모든 상태"일 때 지운 문서를 뺀 다섯. 임시 삭제는 따로 둔 스위치로만 보인다. */
+/** "모든 상태"일 때 지운 문서를 뺀 여섯. 임시 삭제는 따로 둔 스위치로만 보인다. */
 const LIVE_STATUSES: readonly OverallStatus[] = [
   "waiting",
   "ingesting",
   "indexed",
+  "no_knowledge_base",
   "skipped",
   "failed",
 ];

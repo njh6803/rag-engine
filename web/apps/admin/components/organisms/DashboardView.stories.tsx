@@ -355,3 +355,25 @@ export const Loading: Story = {
     ).toBeTruthy();
   },
 };
+
+/** 지식베이스 없음인 문서가 있다. 숫자 카드에 점선 원 아이콘과 수가 서고 문서 화면으로 가는 링크다. */
+export const WithNoKnowledgeBaseDocuments: Story = {
+  args: {
+    dashboard: aDashboard({
+      documents: {
+        total: 1296,
+        waiting: 1,
+        ingesting: 2,
+        indexed: 1277,
+        no_knowledge_base: 12,
+        skipped: 2,
+        failed: 2,
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("link", { name: "지식베이스 없음 문서 12 건 보기" }),
+    ).toBeTruthy();
+  },
+};

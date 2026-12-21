@@ -1,7 +1,7 @@
 "use client";
 
 // 문서 목록의 거르기(admin 명세 "화면", 보드 doc-list). 제목이나 키로 찾는 칸, 원천 고르기, 그룹 고르기, 상태 고르기, "지운 문서도 보기"
-// 스위치다. 상태는 화면의 문서 상태 다섯(대기, 수집 중, 성공, 건너뜀, 실패)이고 임시 삭제는 따로 둔 스위치로만 본다.
+// 스위치다. 상태는 화면의 문서 상태 여섯(대기, 수집 중, 성공, 지식베이스 없음, 건너뜀, 실패)이고 임시 삭제는 따로 둔 스위치로만 본다.
 import { Switch, TextField } from "@rag-engine/ui";
 import type { OverallStatus } from "../../api/documents";
 import type { Group } from "../../api/groups";
@@ -14,6 +14,7 @@ const STATUS_OPTIONS: readonly SelectOption[] = [
   { value: "waiting", label: "대기" },
   { value: "ingesting", label: "수집 중" },
   { value: "indexed", label: "성공" },
+  { value: "no_knowledge_base", label: "지식베이스 없음" },
   { value: "skipped", label: "건너뜀" },
   { value: "failed", label: "실패" },
 ];
@@ -24,6 +25,7 @@ export function statusOf(value: string): OverallStatus | null {
     case "waiting":
     case "ingesting":
     case "indexed":
+    case "no_knowledge_base":
     case "skipped":
     case "failed":
       return value;

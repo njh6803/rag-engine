@@ -292,6 +292,26 @@ describe("문서 줄", () => {
     expect(within(rowOf("실패 문서.hwpx")).getByText("없음")).toBeTruthy();
   });
 
+  test("지식베이스 없음인 문서는 지식베이스 없음 배지와 조각 없음으로 보인다", async () => {
+    serve([
+      documentRow({
+        title: "신사업 검토 보고서.pdf",
+        overall_status: "no_knowledge_base",
+        indexes: [],
+      }),
+    ]);
+
+    renderPage(<DocumentsPage />);
+
+    const table = await screen.findByRole("table", { name: "문서" });
+    const row = within(table).getByRole("link", { name: "신사업 검토 보고서.pdf" }).closest("tr");
+    if (row === null) {
+      throw new Error("신사업 검토 보고서.pdf 의 줄이 없다");
+    }
+    expect(within(row).getByText("지식베이스 없음")).toBeTruthy();
+    expect(within(row).getByText("없음")).toBeTruthy();
+  });
+
   test("서버가 준 제목은 글자로만 그린다", async () => {
     serve([documentRow({ title: "<img src=x onerror=alert(1)>.pdf" })]);
 
@@ -337,7 +357,7 @@ describe("다시 읽기", () => {
 });
 
 describe("거르기", () => {
-  test("처음에는 지운 문서를 뺀 다섯 상태를 한 쪽 50건으로 읽는다", async () => {
+  test("처음에는 지운 문서를 뺀 여섯 상태를 한 쪽 50건으로 읽는다", async () => {
     const served = serve([documentRow()]);
 
     renderPage(<DocumentsPage />);
@@ -348,6 +368,7 @@ describe("거르기", () => {
       "waiting",
       "ingesting",
       "indexed",
+      "no_knowledge_base",
       "skipped",
       "failed",
     ]);
@@ -387,7 +408,7 @@ describe("거르기", () => {
     });
   });
 
-  test("상태 선택지는 다섯 상태이고 임시 삭제는 들지 않는다", async () => {
+  test("상태 선택지는 여섯 상태이고 임시 삭제는 들지 않는다", async () => {
     serve([documentRow()]);
     renderPage(<DocumentsPage />);
     await screen.findByRole("table", { name: "문서" });
@@ -396,7 +417,28 @@ describe("거르기", () => {
       .getAllByRole("option")
       .map((option) => option.textContent);
 
-    expect(options).toEqual(["모든 상태", "대기", "수집 중", "성공", "건너뜀", "실패"]);
+    expect(options).toEqual([
+      "모든 상태",
+      "대기",
+      "수집 중",
+      "성공",
+      "지식베이스 없음",
+      "건너뜀",
+      "실패",
+    ]);
+  });
+
+  test("지식베이스 없음을 고르면 그 상태만 읽는다", async () => {
+    const served = serve([documentRow()]);
+    const user = userEvent.setup();
+    renderPage(<DocumentsPage />);
+    await screen.findByRole("table", { name: "문서" });
+
+    await user.selectOptions(screen.getByLabelText("상태"), "지식베이스 없음");
+
+    await waitFor(() => {
+      expect(served.listQueries().at(-1)?.getAll("overall_status")).toEqual(["no_knowledge_base"]);
+    });
   });
 
   test("지운 문서도 보기를 켜면 상태로 거르지 않고 지운 문서가 임시 삭제로 보인다", async () => {
@@ -954,6 +996,61 @@ describe("그룹 열과 그룹 거르기", () => {
     await waitFor(() => {
       expect(screen.getByLabelText<HTMLSelectElement>("그룹").value).toBe(aGroupId("설비 매뉴얼"));
     });
+  });
+
+  test("어느 지식베이스에도 들지 않은 그룹으로 거르면 까닭과 지식베이스 목록으로 가는 링크를 보인다", async () => {
+    history.replaceState(null, "", `/documents?group=${aGroupId("보관 문서")}`);
+    serve([
+      documentRow({
+        title: "신사업 검토 보고서.pdf",
+        group: "보관 문서",
+        overall_status: "no_knowledge_base",
+        indexes: [],
+      }),
+    ]);
+
+    renderPage(<DocumentsPage />);
+
+    await screen.findByRole("table", { name: "문서" });
+    expect(
+      await screen.findByText(
+        "보관 문서 그룹은 어느 지식베이스에도 들어 있지 않아 이 문서들이 검색되지 않습니다.",
+      ),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "그룹을 지식베이스에 넣기" });
+    expect(link.getAttribute("href")).toBe("/knowledge-bases");
+  });
+
+  test("상태까지 걸러 목록이 비어도 지식베이스에 들지 않은 그룹의 안내는 남는다", async () => {
+    history.replaceState(null, "", `/documents?group=${aGroupId("보관 문서")}`);
+    serve([]);
+
+    renderPage(<DocumentsPage />);
+
+    expect(await screen.findByText("조건에 맞는 문서가 없습니다.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "보관 문서 그룹은 어느 지식베이스에도 들어 있지 않아 이 문서들이 검색되지 않습니다.",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("지식베이스에 든 그룹으로 거르거나 그룹으로 거르지 않으면 그 안내가 없다", async () => {
+    history.replaceState(null, "", `/documents?group=${aGroupId("설비 매뉴얼")}`);
+    serve([documentRow({ group: "설비 매뉴얼" })]);
+    renderPage(<DocumentsPage />);
+    await screen.findByRole("table", { name: "문서" });
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLSelectElement>("그룹").value).toBe(aGroupId("설비 매뉴얼"));
+    });
+    expect(screen.queryByRole("link", { name: "그룹을 지식베이스에 넣기" })).toBeNull();
+  });
+
+  test("그룹으로 거르지 않으면 지식베이스 없음인 문서가 있어도 그 안내가 없다", async () => {
+    serve([documentRow({ overall_status: "no_knowledge_base", indexes: [] })]);
+    renderPage(<DocumentsPage />);
+    await screen.findByRole("table", { name: "문서" });
+    expect(screen.queryByRole("link", { name: "그룹을 지식베이스에 넣기" })).toBeNull();
   });
 
   test("UUID 모양이 아닌 group 질의는 무시하고 모든 그룹으로 읽는다", async () => {

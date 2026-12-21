@@ -88,7 +88,7 @@ def _has_running_job() -> sa.ColumnElement[bool]:
 
 
 def overall_status_condition(status: OverallStatus) -> sa.ColumnElement[bool]:
-    """그 화면 상태인 문서를 고르는 조건. 상태 여섯은 서로 겹치지 않고 문서를 빠짐없이 나눈다."""
+    """그 화면 상태인 문서를 고르는 조건. 상태 일곱은 서로 겹치지 않고 문서를 빠짐없이 나눈다."""
     row_status = _documents.c.status
     match status:
         case OverallStatus.DELETED:
@@ -123,6 +123,13 @@ def overall_status_condition(status: OverallStatus) -> sa.ColumnElement[bool]:
             return sa.and_(
                 _is_live(),
                 row_status == DocumentStatus.PARSED.value,
+                _has_visible_version(sa.true()),
                 ~_has_unfinished_version(),
                 ~_has_failed_version(),
+            )
+        case OverallStatus.NO_KNOWLEDGE_BASE:
+            return sa.and_(
+                _is_live(),
+                row_status == DocumentStatus.PARSED.value,
+                ~_has_visible_version(sa.true()),
             )

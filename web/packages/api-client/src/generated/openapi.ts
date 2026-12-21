@@ -1805,7 +1805,7 @@ export interface components {
       status: components["schemas"]["DocumentState"];
       /** @description 파싱이 영구 실패한 문서의 오류 코드 */
       error_code: components["schemas"]["ErrorCode"] | null;
-      /** @description 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다 */
+      /** @description 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다 */
       overall_status: components["schemas"]["OverallStatus"];
       /** @description `overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의 오류 코드다 */
       overall_error_code: components["schemas"]["ErrorCode"] | null;
@@ -1846,7 +1846,7 @@ export interface components {
     DocumentState: "received" | "parsed" | "failed" | "skipped" | "deleted";
     /**
      * DocumentTotalsResponse
-     * @description 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 다섯의 합이다.
+     * @description 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 여섯의 합이다.
      */
     DocumentTotalsResponse: {
       /** Total */
@@ -1863,6 +1863,11 @@ export interface components {
       ingesting: number;
       /** Indexed */
       indexed: number;
+      /**
+       * No Knowledge Base
+       * @description 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서
+       */
+      no_knowledge_base: number;
       /** Skipped */
       skipped: number;
       /** Failed */
@@ -2670,11 +2675,13 @@ export interface components {
     OperatorTier: "system_admin" | "admin";
     /**
      * OverallStatus
-     * @description 화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인
-     *     작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는 조회").
+     * @description 화면이 보이는 문서 상태 일곱(대기, 수집 중, 성공, 지식베이스 없음, 건너뜀, 실패, 삭제됨).
+     *     문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는
+     *     조회"). 지식베이스 없음은 파싱을 마쳤지만 볼 판이 하나도 없어 검색에 나오지 않는 문서다.
      * @enum {string}
      */
-    OverallStatus: "waiting" | "ingesting" | "indexed" | "skipped" | "failed" | "deleted";
+    OverallStatus:
+      "waiting" | "ingesting" | "indexed" | "no_knowledge_base" | "skipped" | "failed" | "deleted";
     /** PasswordLinkResponse */
     PasswordLinkResponse: {
       /** Name */

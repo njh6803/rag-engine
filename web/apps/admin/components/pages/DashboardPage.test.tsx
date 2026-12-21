@@ -77,7 +77,15 @@ describe("숫자 카드", () => {
     signedIn();
     serveDashboard({
       dashboard: aDashboard({
-        documents: { total: 10, waiting: 1, ingesting: 2, indexed: 7, skipped: 0, failed: 0 },
+        documents: {
+          total: 10,
+          waiting: 1,
+          ingesting: 2,
+          indexed: 7,
+          no_knowledge_base: 0,
+          skipped: 0,
+          failed: 0,
+        },
       }),
     });
 
@@ -97,11 +105,53 @@ describe("숫자 카드", () => {
     expect(await screen.findByRole("link", { name: "실패한 문서 2 건 보기" })).toBeTruthy();
   });
 
+  test("지식베이스 없음인 문서가 있으면 그 수가 문서 화면으로 가는 링크다", async () => {
+    signedIn();
+    serveDashboard({
+      dashboard: aDashboard({
+        documents: {
+          total: 14,
+          waiting: 0,
+          ingesting: 0,
+          indexed: 2,
+          no_knowledge_base: 12,
+          skipped: 0,
+          failed: 0,
+        },
+      }),
+    });
+
+    renderPage(<DashboardPage />);
+
+    const link = await screen.findByRole("link", { name: "지식베이스 없음 문서 12 건 보기" });
+    expect(link.textContent).toBe("12");
+    expect(link.getAttribute("href")).toBe("/documents");
+  });
+
+  test("지식베이스 없음인 문서가 없으면 그 카드는 링크 없이 0만 보인다", async () => {
+    signedIn();
+    serveDashboard();
+
+    renderPage(<DashboardPage />);
+
+    await screen.findByRole("region", { name: "숫자" });
+    expect(within(card("지식베이스 없음")).getByText("0")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /지식베이스 없음 문서/ })).toBeNull();
+  });
+
   test("수집 대기도 실패도 없으면 링크 없이 0만 보인다", async () => {
     signedIn();
     serveDashboard({
       dashboard: aDashboard({
-        documents: { total: 10, waiting: 0, ingesting: 0, indexed: 10, skipped: 0, failed: 0 },
+        documents: {
+          total: 10,
+          waiting: 0,
+          ingesting: 0,
+          indexed: 10,
+          no_knowledge_base: 0,
+          skipped: 0,
+          failed: 0,
+        },
       }),
     });
 

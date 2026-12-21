@@ -44,6 +44,7 @@ import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ChunkPanel } from "../organisms/ChunkPanel";
 import { BackToDocuments, DocumentHeader, type Searchable } from "../organisms/DocumentHeader";
 import { ChunkKnowledgeBasePicker, DocumentIndexLines } from "../organisms/DocumentIndexes";
+import { NoKnowledgeBasePanel } from "../organisms/NoKnowledgeBasePanel";
 import { OriginalPanel } from "../organisms/OriginalPanel";
 import {
   type DocumentTab,
@@ -285,40 +286,44 @@ function Loaded({
             ) : null
           }
         />
-        <ChunkPanel
-          chunks={list?.chunks ?? null}
-          total={list?.total ?? 0}
-          selectedId={picked?.chunk.id ?? null}
-          reading={chunks.failure === null}
-          emptyMessage={emptyChunksMessage(row.overall_status, list?.knowledge_base ?? null)}
-          notice={notice(chunks, "조각을 읽지 못했습니다")}
-          canPrevious={trail.length > 0}
-          canNext={last !== undefined && list !== undefined && chunkNumber(last) < list.total}
-          busy={chunks.isValidating}
-          picker={
-            knowledgeBases.length >= 2 ? (
-              <ChunkKnowledgeBasePicker
-                knowledgeBases={knowledgeBases}
-                value={chosenNow ?? knowledgeBases[0]?.id ?? ""}
-                onChange={(id) => {
-                  // 지식베이스마다 조각이 다르다. 지나온 쪽과 고른 조각은 다른 지식베이스의 것이라 비운다.
-                  setChosen(id);
-                  setTrail([]);
-                  setPicked(null);
-                }}
-              />
-            ) : undefined
-          }
-          onSelect={pick}
-          onPrevious={() => {
-            setTrail((current) => current.slice(0, -1));
-          }}
-          onNext={() => {
-            if (last !== undefined) {
-              setTrail((current) => [...current, last.ordinal]);
+        {row.overall_status === "no_knowledge_base" ? (
+          <NoKnowledgeBasePanel group={row.group} />
+        ) : (
+          <ChunkPanel
+            chunks={list?.chunks ?? null}
+            total={list?.total ?? 0}
+            selectedId={picked?.chunk.id ?? null}
+            reading={chunks.failure === null}
+            emptyMessage={emptyChunksMessage(row.overall_status, list?.knowledge_base ?? null)}
+            notice={notice(chunks, "조각을 읽지 못했습니다")}
+            canPrevious={trail.length > 0}
+            canNext={last !== undefined && list !== undefined && chunkNumber(last) < list.total}
+            busy={chunks.isValidating}
+            picker={
+              knowledgeBases.length >= 2 ? (
+                <ChunkKnowledgeBasePicker
+                  knowledgeBases={knowledgeBases}
+                  value={chosenNow ?? knowledgeBases[0]?.id ?? ""}
+                  onChange={(id) => {
+                    // 지식베이스마다 조각이 다르다. 지나온 쪽과 고른 조각은 다른 지식베이스의 것이라 비운다.
+                    setChosen(id);
+                    setTrail([]);
+                    setPicked(null);
+                  }}
+                />
+              ) : undefined
             }
-          }}
-        />
+            onSelect={pick}
+            onPrevious={() => {
+              setTrail((current) => current.slice(0, -1));
+            }}
+            onNext={() => {
+              if (last !== undefined) {
+                setTrail((current) => [...current, last.ordinal]);
+              }
+            }}
+          />
+        )}
       </div>
     </>
   );
