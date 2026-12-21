@@ -212,7 +212,13 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
             knowledge_base = await _pick_knowledge_base(transaction.catalog, request)
             version = await _current_version(transaction.catalog, knowledge_base)
         group_ids = _group_ids(request.groups)
-        reranker = deps.reranker_for(knowledge_base)
+        # 리랭커가 재는 조각의 길이는 색인된 판의 청킹이다. 설정의 청킹은 재색인 전에 먼저 바뀔
+        # 수 있어(티켓 07), 그 값으로 리랭커 서버의 입력 한도를 검사하면 옛 색인 검색이 실패한다.
+        reranker = deps.reranker_for(
+            knowledge_base
+            if version is None
+            else replace(knowledge_base, chunking=version.chunking)
+        )
         min_score = _effective_min_score(request, knowledge_base, reranker)
         if version is None:
             return SearchResults(

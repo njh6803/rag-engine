@@ -110,6 +110,12 @@ def test_최소_점수가_범위_밖이면_받지_않는다(value: float) -> Non
         (True, False, 0.4, False, 0.4, None),
         (False, False, 0.4, False, 0.4, None),
         (True, False, 0.4, False, 0.7, ErrorCode.MIN_SCORE_REQUIRES_RERANKER),
+        # 값을 비우는 요청과 리랭커 사용을 끄는 요청은 설치에 리랭커가 없어도 받는다
+        (False, False, 0.4, False, None, None),
+        (True, True, 0.4, True, None, None),
+        (False, True, None, False, None, None),
+        # 어긋난 지식베이스에서 리랭커를 켜 다시 점수를 두는 요청은 서버가 없는 설치에서 거부한다
+        (False, False, 0.4, True, 0.4, ErrorCode.RERANKER_NOT_INSTALLED),
     ],
 )
 def test_리랭커_규칙의_표(

@@ -20,6 +20,8 @@ export type IndexVersion = components["schemas"]["IndexVersionResponse"];
 export type Installation = components["schemas"]["InstallationResponse"];
 /** 지식베이스를 생성하는 요청의 본문. */
 export type CreateKnowledgeBaseBody = components["schemas"]["CreateKnowledgeBaseRequest"];
+/** 지식베이스의 이름과 설정을 고치는 요청의 본문. 적은 칸만 고친다(`min_score` 는 null 이면 비운다). */
+export type UpdateKnowledgeBaseBody = components["schemas"]["UpdateKnowledgeBaseRequest"];
 /** 재색인이 필요한 까닭. */
 export type ReindexReason = KnowledgeBaseSummary["reindex_reasons"][number];
 
@@ -66,6 +68,30 @@ export async function createKnowledgeBase(
 ): Promise<KnowledgeBaseDetail> {
   const { data, error, response } = await adminClient()
     .POST("/api/v1/admin/knowledge-bases", { body })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
+/**
+ * 지식베이스의 이름과 설정을 고친다(`PATCH`, 200). 본문에 적은 칸만 고치므로 다른 운영자가 그사이 고친 다른 칸을 덮어쓰지 않는다.
+ * 돌려주는 값은 고친 뒤의 지식베이스 하나(재색인 필요 여부와 검색이 멈췄는지까지)다. 이름이 겹치면 409
+ * `knowledge_base_name_taken`, 값이 범위를 벗어나면 422 `validation_error`, 리랭커 규칙에 어긋나면 422
+ * `min_score_requires_reranker` 나 `reranker_not_installed`, 없는 지식베이스면 404 `knowledge_base_not_found` 다.
+ */
+export async function updateKnowledgeBase(
+  knowledgeBaseId: string,
+  body: UpdateKnowledgeBaseBody,
+): Promise<KnowledgeBaseDetail> {
+  const { data, error, response } = await adminClient()
+    .PATCH("/api/v1/admin/knowledge-bases/{knowledge_base_id}", {
+      params: { path: { knowledge_base_id: knowledgeBaseId } },
+      body,
+    })
     .catch((cause: unknown) => {
       throw unreachable(cause);
     });

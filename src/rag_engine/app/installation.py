@@ -8,10 +8,21 @@
 
 from dataclasses import dataclass
 
-from rag_engine.app.create_knowledge_base import RerankerServer
 from rag_engine.domain.entities import ChunkingConfig
 from rag_engine.domain.knowledge_base_rules import CHUNKING_STRATEGIES, DEFAULT_CHUNKING
 from rag_engine.domain.ports import UnitOfWork
+
+
+@dataclass(frozen=True, slots=True)
+class RerankerServer:
+    """서버가 읽는 설정의 리랭커 서버. 주소가 있으면 설치에 리랭커 서버가 있는 것이다."""
+
+    url: str | None
+    model: str | None
+
+    @property
+    def installed(self) -> bool:
+        return self.url is not None
 
 
 @dataclass(frozen=True, slots=True)

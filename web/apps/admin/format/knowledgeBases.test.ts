@@ -13,23 +13,35 @@ import {
 import {
   chunkingChanges,
   currentVersionText,
+  editsOf,
+  fixFieldsText,
   groupsText,
   initialForm,
+  isDeletionOf,
+  isEdited,
   isEmbeddingChanged,
   isGone,
   issuesOf,
   knowledgeBaseHref,
   MAX_TOKENS_RULE,
+  minScoreEntryOf,
+  minScoreFieldText,
   minScoreOf,
-  minScoreText,
+  MIN_SCORE_BLOCKS_SEARCH,
   MIN_SCORE_NEEDS_RERANKER,
   MIN_SCORE_RULE,
   NAME_TAKEN,
   OVERLAP_RULE,
   RERANKER_NOT_INSTALLED,
+  RERANKER_ON_BUT_NOT_INSTALLED,
   reindexWarningText,
   requestOf,
+  rerankerSwitchOf,
+  settingsFormOf,
+  shownForm,
+  updateRequestOf,
   type KnowledgeBaseForm,
+  type SettingsForm,
 } from "./knowledgeBases";
 import { GROUP_DELETED, NAME_RULE } from "./groups";
 
@@ -272,10 +284,8 @@ describe("groupsText", () => {
   });
 });
 
-describe("minScoreText와 currentVersionText", () => {
-  test("최소 점수가 비면 비어 있음, 현재 판이 없으면 아직 없음이다", () => {
-    expect(minScoreText(null)).toBe("비어 있음");
-    expect(minScoreText(0.3)).toBe("0.3");
+describe("currentVersionText", () => {
+  test("현재 판이 없으면 아직 없음이다", () => {
     const base = aKnowledgeBaseDetail("설비");
     expect(currentVersionText(base)).toBe("3");
     expect(currentVersionText({ ...base, current_index_version: null })).toBe("아직 없음");
@@ -340,5 +350,185 @@ describe("재색인 경고", () => {
   test("임베딩 모델이 바뀐 까닭을 가려낸다", () => {
     expect(isEmbeddingChanged({ reindex_reasons: ["embedding_changed"] })).toBe(true);
     expect(isEmbeddingChanged({ reindex_reasons: ["chunker_changed"] })).toBe(false);
+  });
+});
+
+// ---- 설정 절(티켓 07) ----
+
+const KNOWLEDGE_BASE = aKnowledgeBaseDetail("설비", {
+  description: "설비 매뉴얼",
+  settings: {
+    ...aKnowledgeBaseDetail("설비").settings,
+    chunking: { strategy: "structure_first", max_tokens: 512, overlap_tokens: 64 },
+    reranker_enabled: true,
+    min_score: 0.3,
+  },
+});
+const BASELINE = settingsFormOf(KNOWLEDGE_BASE);
+
+/** 읽은 값에서 `change` 만 고친 칸이 요청이 되는 결과. */
+function updateOf(change: Partial<SettingsForm>) {
+  return updateRequestOf(BASELINE, editsOf(BASELINE, { ...BASELINE, ...change }));
+}
+
+describe("settingsFormOf와 editsOf", () => {
+  test("읽은 지식베이스가 칸의 글이 된다. 최소 점수가 없으면 빈 글이다", () => {
+    expect(BASELINE).toEqual({
+      name: "설비",
+      description: "설비 매뉴얼",
+      strategy: "structure_first",
+      maxTokens: "512",
+      overlapTokens: "64",
+      rerankerEnabled: true,
+      minScore: "0.3",
+    });
+    expect(
+      settingsFormOf({
+        ...KNOWLEDGE_BASE,
+        settings: { ...KNOWLEDGE_BASE.settings, min_score: null },
+      }).minScore,
+    ).toBe("");
+  });
+
+  test("읽은 값과 다른 칸만 고친 칸으로 담는다", () => {
+    expect(editsOf(BASELINE, BASELINE)).toEqual({});
+    expect(editsOf(BASELINE, { ...BASELINE, name: "설비 통합", rerankerEnabled: false })).toEqual({
+      name: "설비 통합",
+      rerankerEnabled: false,
+    });
+  });
+
+  test("고치지 않은 칸은 마지막으로 읽은 값이 보인다. 읽은 값이 바뀌면 그 칸은 새 값이 된다", () => {
+    const edits = editsOf(BASELINE, { ...BASELINE, name: "설비 통합" });
+    const reread = { ...BASELINE, description: "다른 운영자가 고친 설명", name: "설비" };
+
+    expect(shownForm(reread, edits)).toEqual({
+      ...reread,
+      name: "설비 통합",
+    });
+    expect(isEdited(edits)).toBe(true);
+    expect(isEdited({})).toBe(false);
+  });
+});
+
+describe("updateRequestOf", () => {
+  test("고친 칸만 본문에 싣는다", () => {
+    expect(updateOf({ name: "  설비 통합  " })).toEqual({ body: { name: "설비 통합" } });
+    expect(updateOf({ description: "" })).toEqual({ body: { description: "" } });
+    expect(updateOf({ rerankerEnabled: false })).toEqual({ body: { reranker_enabled: false } });
+  });
+
+  test("청킹은 한 값만 고쳐도 세 값을 한 묶음으로 싣는다", () => {
+    expect(updateOf({ maxTokens: "768" })).toEqual({
+      body: { chunking: { strategy: "structure_first", max_tokens: 768, overlap_tokens: 64 } },
+    });
+    expect(updateOf({ overlapTokens: "96" })).toEqual({
+      body: { chunking: { strategy: "structure_first", max_tokens: 512, overlap_tokens: 96 } },
+    });
+  });
+
+  test("최소 점수는 수로 싣고 비우면 null 로 싣는다", () => {
+    expect(updateOf({ minScore: "0.5" })).toEqual({ body: { min_score: 0.5 } });
+    expect(updateOf({ minScore: "" })).toEqual({ body: { min_score: null } });
+  });
+
+  test("고친 값이 읽은 값과 같은 수이면 싣지 않아 본문이 빈다", () => {
+    expect(updateOf({ minScore: "0.30" })).toEqual({ body: {} });
+    expect(updateOf({ maxTokens: "0512" })).toEqual({ body: {} });
+    expect(updateOf({ name: "설비" })).toEqual({ body: {} });
+  });
+
+  test("이름이 비면 이름 규칙 문장이 서고 청킹과 최소 점수는 고친 칸만 본다", () => {
+    expect(updateOf({ name: "  " })).toEqual({ issues: { name: NAME_RULE } });
+    expect(updateOf({ maxTokens: "10" })).toEqual({ issues: { maxTokens: MAX_TOKENS_RULE } });
+    expect(updateOf({ overlapTokens: "300" })).toEqual({ issues: { overlapTokens: OVERLAP_RULE } });
+    expect(updateOf({ minScore: "2" })).toEqual({ issues: { minScore: MIN_SCORE_RULE } });
+  });
+
+  test("고치지 않은 칸의 값이 맞지 않아도 거르지 않는다(서버에서 읽은 값은 그대로 두는 값이다)", () => {
+    const odd = { ...BASELINE, maxTokens: "10" };
+
+    expect(updateRequestOf(odd, editsOf(odd, { ...odd, name: "설비 통합" }))).toEqual({
+      body: { name: "설비 통합" },
+    });
+  });
+});
+
+describe("minScoreFieldText", () => {
+  test("지수 꼴이 되는 아주 작은 값도 minScoreOf가 읽는 소수로 쓴다", () => {
+    expect(minScoreFieldText(0.35)).toBe("0.35");
+    expect(minScoreFieldText(0)).toBe("0");
+    expect(minScoreFieldText(1e-7)).toBe("0.0000001");
+    expect(minScoreOf(minScoreFieldText(1e-7))).toBe(1e-7);
+  });
+});
+
+describe("isDeletionOf", () => {
+  test("글자를 지우기만 한 글은 받고 다른 글을 더하거나 바꾼 글은 받지 않는다", () => {
+    expect(isDeletionOf("0.3", "0.35")).toBe(true);
+    expect(isDeletionOf("0.5", "0.35")).toBe(true);
+    expect(isDeletionOf("", "0.35")).toBe(true);
+    expect(isDeletionOf("0.35", "0.35")).toBe(true);
+    expect(isDeletionOf("0.355", "0.35")).toBe(false);
+    expect(isDeletionOf("0.4", "0.35")).toBe(false);
+    expect(isDeletionOf("1", "0.35")).toBe(false);
+  });
+});
+
+describe("리랭커 서버가 없는 설치의 칸", () => {
+  test("서버가 있으면 스위치는 언제나 눌리고 글이 없다", () => {
+    const installation = anInstallation();
+
+    expect(rerankerSwitchOf(installation, true)).toEqual({ disabled: false, note: null });
+    expect(rerankerSwitchOf(installation, false)).toEqual({ disabled: false, note: null });
+    expect(minScoreEntryOf(installation, "0.3")).toEqual({
+      disabled: false,
+      clearOnly: false,
+      note: null,
+    });
+  });
+
+  test("꺼진 지식베이스는 꺼진 채 눌리지 않고 서버가 없다는 글이 선다", () => {
+    expect(rerankerSwitchOf(anInstallationWithoutReranker(), false)).toEqual({
+      disabled: true,
+      note: RERANKER_NOT_INSTALLED,
+    });
+  });
+
+  test("켜진 채 기억된 지식베이스는 끌 수 있고 지금은 리랭커 없이 검색한다는 글이 선다", () => {
+    expect(rerankerSwitchOf(anInstallationWithoutReranker(), true)).toEqual({
+      disabled: false,
+      note: RERANKER_ON_BUT_NOT_INSTALLED,
+    });
+    expect(RERANKER_ON_BUT_NOT_INSTALLED).toBe(
+      "설치에 리랭커 서버가 없어 지금은 리랭커 없이 검색합니다. 리랭커 서버를 다시 띄우면 이 설정대로 쓰입니다.",
+    );
+  });
+
+  test("최소 점수가 남았으면 비울 수만 있고 검색이 멈춘 이유가 선다. 비우면 칸이 막힌다", () => {
+    const installation = anInstallationWithoutReranker();
+
+    expect(minScoreEntryOf(installation, "0.3")).toEqual({
+      disabled: false,
+      clearOnly: true,
+      note: MIN_SCORE_BLOCKS_SEARCH,
+    });
+    expect(MIN_SCORE_BLOCKS_SEARCH).toBe(
+      "설치에 리랭커 서버가 없어 이 값 때문에 검색이 멈춰 있습니다. 비우면 검색이 돌아옵니다.",
+    );
+    expect(minScoreEntryOf(installation, "")).toEqual({
+      disabled: true,
+      clearOnly: false,
+      note: null,
+    });
+  });
+});
+
+describe("fixFieldsText", () => {
+  test("고칠 칸의 수를 말한다. 다섯을 넘으면 숫자로 쓴다", () => {
+    expect(fixFieldsText(1)).toBe("고칠 칸 하나가 있습니다.");
+    expect(fixFieldsText(2)).toBe("고칠 칸 둘이 있습니다.");
+    expect(fixFieldsText(5)).toBe("고칠 칸 다섯이 있습니다.");
+    expect(fixFieldsText(6)).toBe("고칠 칸이 6개 있습니다.");
   });
 });

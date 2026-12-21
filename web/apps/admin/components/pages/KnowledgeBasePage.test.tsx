@@ -117,7 +117,7 @@ describe("지식베이스의 정보", () => {
     expect(await screen.findByText("든 그룹이 없습니다.")).toBeTruthy();
   });
 
-  test("설정은 읽기만 한다. 청킹과 리랭커와 최소 점수 기본값을 보인다", async () => {
+  test("설정 칸이 읽은 청킹과 리랭커와 최소 점수 기본값으로 서 있다(고치는 흐름은 설정 시험이 본다)", async () => {
     open("설비 지식베이스", [
       {
         ...FILLED,
@@ -126,12 +126,18 @@ describe("지식베이스의 정보", () => {
     ]);
 
     const settings = (await screen.findByRole("heading", { name: "설정" })).closest("section");
-    expect(settings?.textContent).toContain("구조 우선");
-    expect(settings?.textContent).toContain("512 토큰");
-    expect(settings?.textContent).toContain("64 토큰");
-    expect(settings?.textContent).toContain("켜짐");
-    expect(settings?.textContent).toContain("0.3");
-    expect(within(settings ?? document.body).queryByRole("textbox")).toBeNull();
+    const section = within(settings ?? document.body);
+    expect(section.getByRole("combobox", { name: "청킹 전략" }).textContent).toContain("구조 우선");
+    expect(
+      section.getByRole("textbox", { name: "조각 최대 크기(토큰)" }).getAttribute("value"),
+    ).toBe("512");
+    expect(section.getByRole("textbox", { name: "겹침(토큰)" }).getAttribute("value")).toBe("64");
+    expect(section.getByRole("switch", { name: "리랭커 사용" }).getAttribute("aria-checked")).toBe(
+      null,
+    );
+    expect(section.getByRole("textbox", { name: /^최소 점수 기본값/u }).getAttribute("value")).toBe(
+      "0.3",
+    );
   });
 
   test("설치가 정하는 임베딩 모델과 리랭커 모델을 보인다", async () => {
