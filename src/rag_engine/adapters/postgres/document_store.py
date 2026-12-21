@@ -22,7 +22,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
-from rag_engine.adapters.postgres.overall_status import of_deleted_source, overall_status_condition
+from rag_engine.adapters.postgres.overall_status import (
+    of_deleted_source,
+    overall_statuses_condition,
+)
 from rag_engine.domain.entities import (
     Block,
     BlockKind,
@@ -300,9 +303,7 @@ class PostgresDocumentStore:
                 documents.c.status == query.state.value,
             ]
         if query.overall_statuses:
-            conditions.append(
-                sa.or_(*(overall_status_condition(status) for status in query.overall_statuses))
-            )
+            conditions.append(overall_statuses_condition(query.overall_statuses))
         if query.text is not None:
             conditions.append(
                 sa.or_(

@@ -285,3 +285,38 @@ async def test_목록은_그_상태의_문서만_내고_수도_같다(
     assert sorted(report.document.key for report in page.reports) == expected
     assert {report.overall_status for report in page.reports} == {status}
     assert page.total == len(expected)
+
+
+@pytest.mark.parametrize(
+    "statuses",
+    [
+        pytest.param(
+            tuple(status for status in OverallStatus if status is not OverallStatus.DELETED),
+            id="지운 문서를 뺀 여섯",
+        ),
+        pytest.param(tuple(OverallStatus), id="일곱 모두"),
+        pytest.param((OverallStatus.INDEXED, OverallStatus.NO_KNOWLEDGE_BASE), id="둘만"),
+    ],
+)
+async def test_상태를_여럿_고르면_그_상태_문서의_합집합과_수를_낸다(
+    engine: AsyncEngine, statuses: tuple[OverallStatus, ...]
+) -> None:
+    """여섯을 모두 고르는 "모든 상태"는 조건을 이어 붙이지 않고 하나로
+    줄이므로(`overall_statuses_condition`) 줄인 길과 상태마다 이은 길이 같은 문서를 내는지 본다."""
+    unit_of_work, _ = await _seed(engine)
+
+    page = await list_document_reports(
+        unit_of_work,
+        state=None,
+        overall_statuses=statuses,
+        text=None,
+        group=None,
+        source=None,
+        key=None,
+        limit=50,
+        after=None,
+    )
+
+    expected = sorted(case.key for case in CASES if case.expected in statuses)
+    assert sorted(report.document.key for report in page.reports) == expected
+    assert page.total == len(expected)
