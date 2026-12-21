@@ -2,7 +2,7 @@
 // 값이다. 견본(Storybook)은 브라우저에서 도므로 이 파일은 `msw` 를 가져오지 않는다. 가짜 서버는 `searchServer.ts` 에 있다.
 
 import type { SearchHit, SearchResponse } from "../api/search";
-import { aKnowledgeBaseId } from "./ids";
+import { aGroupId, aKnowledgeBaseId } from "./ids";
 
 export function aHit(overrides: Partial<SearchHit> = {}): SearchHit {
   return {
@@ -24,6 +24,8 @@ export function aHit(overrides: Partial<SearchHit> = {}): SearchHit {
     metadata: {},
     score: 0.82,
     rank: 1,
+    group_id: aGroupId("인사 규정"),
+    group: "인사 규정",
     ...overrides,
   };
 }

@@ -2832,10 +2832,80 @@ export interface components {
       block_range: [number, number];
     };
     /**
-     * SearchResult
-     * @description 검색 결과 하나. 같은 문서의 조각 여럿이 나와도 합치지 않는다.
+     * SearchTestRequest
+     * @description 검색 시험의 본문. 칸의 뜻과 값의 범위 판정은 MCP `search` 도구의 입력을 따르지만 입력의
+     *     모양은 같지 않다. 거르는 조건이 `filter` 객체가 아니라 평평한 칸이고(그룹은 `groups`),
+     *     `knowledge_base`는 비울 수 없고, 시각 칸이 받는 글의 꼴이 MCP 도구와 달라 오프셋이 붙은
+     *     시각으로 보낸다. 결과 수 `top_k`를 비우면 서버의 기본값을 쓴다. `min_score`를 비우면
+     *     지식베이스의 기본값을 따른다.
      */
-    SearchResult: {
+    SearchTestRequest: {
+      /**
+       * Query
+       * @description 찾을 질문. 저장하지도 로그에 남기지도 않는다
+       */
+      query: string;
+      /**
+       * Knowledge Base
+       * Format: uuid
+       * @description 찾을 지식베이스의 UUID
+       */
+      knowledge_base: string;
+      /**
+       * Groups
+       * @description 이 그룹의 문서에서만 찾는다. 그룹의 UUID는 지식베이스 목록의 groups에서 얻는다. 비우거나 주지 않으면 그 지식베이스의 모든 그룹에서 찾는다. 없는 그룹의 UUID는 오류 없이 어느 문서에도 맞지 않는다(없는 UUID만 주면 빈 결과다). 뜻은 MCP 검색 도구의 filter.groups와 같다
+       */
+      groups?: string[] | null;
+      /**
+       * Top K
+       * @description 결과 수의 상한. 비우면 서버의 기본값
+       */
+      top_k?: number | null;
+      /**
+       * Min Score
+       * @description 이 값보다 리랭크 점수가 낮은 결과를 뺀다(0 이상 1 이하). 비우면 기본값
+       */
+      min_score?: number | null;
+      /**
+       * Updated After
+       * @description 문서의 갱신일이 이 시각 이후(포함)인 결과만. 오프셋이 붙은 시각
+       */
+      updated_after?: string | null;
+      /**
+       * Updated Before
+       * @description 문서의 갱신일이 이 시각 이전(제외)인 결과만. 오프셋이 붙은 시각
+       */
+      updated_before?: string | null;
+    };
+    /** SearchTestResponse */
+    SearchTestResponse: {
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       * @description 검색에 쓴 지식베이스의 UUID
+       */
+      knowledge_base_id: string;
+      /**
+       * Knowledge Base
+       * @description 검색에 쓴 지식베이스의 이름
+       */
+      knowledge_base: string;
+      /**
+       * Results
+       * @description 점수 순의 결과. MCP 검색 도구의 결과 항목의 칸에 그룹(group_id, group)을 더한 모델이다. 현재 색인 판이 없으면 빈 배열이다
+       */
+      results: components["schemas"]["SearchTestResult"][];
+      /**
+       * Took Ms
+       * @description 서버가 잰 검색 전체 시간(ms)
+       */
+      took_ms: number;
+    };
+    /**
+     * SearchTestResult
+     * @description 검색 시험의 결과 항목. MCP 검색 도구의 결과 항목에 조각이 속한 그룹을 더한 것이다.
+     */
+    SearchTestResult: {
       /**
        * Chunk Id
        * Format: uuid
@@ -2899,71 +2969,17 @@ export interface components {
        * @description 순위. 1부터
        */
       rank: number;
-    };
-    /**
-     * SearchTestRequest
-     * @description 검색 시험의 본문. 칸의 뜻과 값의 범위 판정은 MCP `search` 도구의 입력을 따르지만 입력의
-     *     모양은 같지 않다. 거르는 조건이 `filter` 객체가 아니라 평평한 칸이고, 그룹으로 거르는 칸은
-     *     없고, `knowledge_base`는 비울 수 없고, 시각 칸이 받는 글의 꼴이 MCP 도구와 달라 오프셋이
-     *     붙은 시각으로 보낸다. 결과 수 `top_k`를 비우면 서버의 기본값을 쓴다. `min_score`를 비우면
-     *     지식베이스의 기본값을 따른다.
-     */
-    SearchTestRequest: {
       /**
-       * Query
-       * @description 찾을 질문. 저장하지도 로그에 남기지도 않는다
-       */
-      query: string;
-      /**
-       * Knowledge Base
+       * Group Id
        * Format: uuid
-       * @description 찾을 지식베이스의 UUID
+       * @description 조각이 속한 그룹의 UUID
        */
-      knowledge_base: string;
+      group_id: string;
       /**
-       * Top K
-       * @description 결과 수의 상한. 비우면 서버의 기본값
+       * Group
+       * @description 조각이 속한 그룹의 이름
        */
-      top_k?: number | null;
-      /**
-       * Min Score
-       * @description 이 값보다 리랭크 점수가 낮은 결과를 뺀다(0 이상 1 이하). 비우면 기본값
-       */
-      min_score?: number | null;
-      /**
-       * Updated After
-       * @description 문서의 갱신일이 이 시각 이후(포함)인 결과만. 오프셋이 붙은 시각
-       */
-      updated_after?: string | null;
-      /**
-       * Updated Before
-       * @description 문서의 갱신일이 이 시각 이전(제외)인 결과만. 오프셋이 붙은 시각
-       */
-      updated_before?: string | null;
-    };
-    /** SearchTestResponse */
-    SearchTestResponse: {
-      /**
-       * Knowledge Base Id
-       * Format: uuid
-       * @description 검색에 쓴 지식베이스의 UUID
-       */
-      knowledge_base_id: string;
-      /**
-       * Knowledge Base
-       * @description 검색에 쓴 지식베이스의 이름
-       */
-      knowledge_base: string;
-      /**
-       * Results
-       * @description 점수 순의 결과. MCP 검색 도구의 결과 항목과 같은 모델이다. 현재 색인 판이 없으면 빈 배열이다
-       */
-      results: components["schemas"]["SearchResult"][];
-      /**
-       * Took Ms
-       * @description 서버가 잰 검색 전체 시간(ms)
-       */
-      took_ms: number;
+      group: string;
     };
     /** SetAccountActiveRequest */
     SetAccountActiveRequest: {

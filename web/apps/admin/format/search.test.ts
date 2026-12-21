@@ -3,10 +3,11 @@
 
 import { describe, expect, test } from "vitest";
 import { RequestFailure } from "../api/failure";
-import { aKnowledgeBaseId } from "../testing/ids";
+import { aGroupId, aKnowledgeBaseId } from "../testing/ids";
 import {
   EMPTY_DRAFT,
   bodyOf,
+  groupsWithin,
   issuesOfFailure,
   resultsHeading,
   scoreText,
@@ -43,6 +44,33 @@ describe("입력 칸을 요청 본문으로 바꾼다", () => {
     expect(bodyOf(draft())).toEqual({
       body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE },
     });
+  });
+
+  test("그룹을 고르면 그 UUID 들을 보내고 비어 있으면 칸을 싣지 않는다", () => {
+    const personnel = aGroupId("인사 규정");
+    const common = aGroupId("개발 공통");
+
+    expect(bodyOf(draft({ groups: [personnel, common] }))).toEqual({
+      body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE, groups: [personnel, common] },
+    });
+    expect(bodyOf(draft({ groups: [] }))).toEqual({
+      body: { query: "월간 점검", knowledge_base: KNOWLEDGE_BASE },
+    });
+  });
+
+  test("고른 그룹 가운데 고른 지식베이스에 든 것만 남긴다", () => {
+    const knowledgeBase = {
+      id: KNOWLEDGE_BASE,
+      name: "default",
+      groups: [
+        { id: aGroupId("인사 규정"), name: "인사 규정", is_default: true, document_count: 12 },
+      ],
+    };
+
+    expect(groupsWithin([aGroupId("인사 규정"), aGroupId("개발 공통")], knowledgeBase)).toEqual([
+      aGroupId("인사 규정"),
+    ]);
+    expect(groupsWithin([aGroupId("인사 규정")], undefined)).toEqual([]);
   });
 
   test("화면이 처음 채워 둔 결과 수는 그대로 보낸다", () => {

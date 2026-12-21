@@ -4,8 +4,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
 import { EMPTY_DRAFT } from "../../format/search";
-import { aKnowledgeBaseId } from "../../testing/ids";
-import { aSearchResponse } from "../../testing/search";
+import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
+import { aHit, aSearchResponse } from "../../testing/search";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
@@ -49,8 +49,21 @@ const meta = {
     draft: ASKED,
     onChange: fn(),
     knowledgeBases: [
-      { id: aKnowledgeBaseId("default"), name: "default" },
-      { id: aKnowledgeBaseId("handbook"), name: "handbook" },
+      {
+        id: aKnowledgeBaseId("default"),
+        name: "default",
+        groups: [
+          { id: aGroupId("인사 규정"), name: "인사 규정", is_default: true, document_count: 312 },
+          { id: aGroupId("개발 공통"), name: "개발 공통", is_default: false, document_count: 87 },
+        ],
+      },
+      {
+        id: aKnowledgeBaseId("handbook"),
+        name: "handbook",
+        groups: [
+          { id: aGroupId("개발 공통"), name: "개발 공통", is_default: false, document_count: 87 },
+        ],
+      },
     ],
     noCurrentVersion: false,
     issues: {},
@@ -72,6 +85,26 @@ export const Results: Story = {
     await expect(canvas.getByRole("heading", { name: "결과 4건, 182ms 걸림" })).toBeTruthy();
     await expect(canvas.getAllByRole("article")).toHaveLength(4);
     await expect(canvas.getByText("질문은 저장하지 않습니다.")).toBeTruthy();
+  },
+};
+
+/** 그룹 하나로 걸러 찾은 화면(화면 11). 그룹 거르기에 칩이 서고, 결과 카드마다 그 조각의 그룹 이름이 보인다. */
+export const GroupFiltered: Story = {
+  args: {
+    draft: { ...ASKED, groups: [aGroupId("인사 규정")] },
+    response: aSearchResponse({
+      results: [
+        aHit(),
+        aHit({ chunk_id: "0190f2c1-0000-7000-8000-0000000000c2", rank: 2, score: 0.7 }),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("그룹 거르기")).toBeTruthy();
+    await expect(canvas.getAllByRole("article")).toHaveLength(2);
+    // 칩 하나와 결과 카드 둘에 그룹 이름이 보인다.
+    await expect(canvas.getAllByText("인사 규정")).toHaveLength(3);
   },
 };
 
