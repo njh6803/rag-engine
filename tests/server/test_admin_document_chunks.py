@@ -100,7 +100,9 @@ async def test_knowledge_base를_비우면_그룹이_든_지식베이스_가운�
     round_trip: RoundTrip,
 ) -> None:
     await round_trip.add_group_with_knowledge_base("팀B", "a-kb")
-    round_trip.link_group("default", "a-kb")
+    await round_trip.link_group("default", "a-kb")
+    # 그룹 넣기가 맞추기 작업을 넣으므로 문서 수를 세기 전에 그 작업을 마친다.
+    await round_trip.work()
     document_id = await _indexed_document(round_trip)
     server = round_trip.server
 

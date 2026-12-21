@@ -102,6 +102,26 @@ export async function updateKnowledgeBase(
 }
 
 /**
+ * 지식베이스에 그룹을 넣는다(204, 본문 없음). 이미 든 그룹을 다시 넣어도 204 다. 넣은 그룹의 문서는 서버가 뒤에서 색인한다. 그
+ * UUID 의 지식베이스가 없으면 404 `knowledge_base_not_found`, 그룹이 없으면 404 `group_not_found` 를 던진다.
+ */
+export async function addKnowledgeBaseGroup(
+  knowledgeBaseId: string,
+  groupId: string,
+): Promise<void> {
+  const { error, response } = await adminClient()
+    .PUT("/api/v1/admin/knowledge-bases/{knowledge_base_id}/groups/{group_id}", {
+      params: { path: { knowledge_base_id: knowledgeBaseId, group_id: groupId } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (!response.ok) {
+    throw failureOf(response.status, error);
+  }
+}
+
+/**
  * 지식베이스의 재색인을 시작한다. 지식베이스는 이름이 아니라 UUID(`id`)로 가리킨다. 서버가 새 색인 판을 만들고 문서마다 작업을
  * 넣은 뒤 202 로 답한다. 건설 중인 판이 이미 있으면 409 `reindex_in_progress` 를 던진다.
  */

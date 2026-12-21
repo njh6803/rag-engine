@@ -112,6 +112,39 @@ describe("MultiSelectField", () => {
     expect(spy).toHaveBeenLastCalledWith([]);
   });
 
+  test("고를 수 없는 항목은 체크된 채 눌리지 않고 칩으로 서지 않으며 개수에 들지 않는다", async () => {
+    const spy = vi.fn<(value: readonly string[]) => void>();
+    render(
+      <MultiSelectField
+        label="그룹"
+        noun="그룹"
+        options={[
+          {
+            id: aKnowledgeBaseId("member"),
+            name: "든 그룹",
+            note: "이미 들어 있음",
+            disabled: true,
+          },
+          { id: aKnowledgeBaseId("other"), name: "다른 그룹" },
+        ]}
+        value={[aKnowledgeBaseId("other")]}
+        onChange={spy}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /그룹 고르기/ }));
+
+    const member = screen.getByRole("checkbox", { name: "든 그룹" });
+    await userEvent.click(member);
+
+    expect(member).toHaveProperty("checked", true);
+    expect(member).toHaveProperty("disabled", true);
+    expect(screen.getByText("이미 들어 있음")).toBeTruthy();
+    expect(spy).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "든 그룹 빼기" })).toBeNull();
+    expect(screen.getByRole("button", { name: "다른 그룹 빼기" })).toBeTruthy();
+    expect(screen.getByText("1개 고름")).toBeTruthy();
+  });
+
   test("꺼진 칸은 열리지 않는다", async () => {
     render(<Harness disabled spy={vi.fn<(value: readonly string[]) => void>()} />);
 

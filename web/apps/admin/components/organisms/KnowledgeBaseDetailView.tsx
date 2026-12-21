@@ -3,7 +3,8 @@
 // 지식베이스 하나의 본문(group-kb 명세 "화면", 그려 둔 보드 kb-page, kb-reindex, kb-default). 경로 줄, 제목과 "기본" 표지와 설명과
 // UUID, 색인(재색인 경고나 진행 줄, 현재 색인 버전과 문서와 조각의 수), 든 그룹, 설정, 설치가 정하는 것이 위에서 아래로 한 열로
 // 선다. 설정 절은 이름, 설명, 청킹(전략, 조각 최대 크기, 겹침), 리랭커 사용, 최소 점수 기본값을 고치는 칸과 "저장", "되돌리기"를
-// 둔다(화면 20, 21, 31). 그룹을 넣고 빼는 단추(티켓 08, 09)와 삭제 절(티켓 10)은 그 일을 짓는 티켓이 더한다.
+// 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기" 단추는 창을 여는 처리기로 받고(티켓 08), 그룹을 빼는 단추(티켓 09)와 삭제
+// 절(티켓 10)은 그 일을 짓는 티켓이 더한다.
 //
 // 이 부품은 서버 요청을 모른다. 재색인 시작과 설정 저장은 처리기로 받고, 요청이 가는 중인지와 실패, 고친 칸의 값은 화면(pages)이
 // 내려 준다. 설정 칸의 값은 `settings.form` 이고 칸을 고칠 때마다 `settings.onChange` 로 새 값을 올린다.
@@ -59,6 +60,8 @@ interface KnowledgeBaseDetailViewProps {
   /** 마지막 재색인 시작 요청의 실패. 없으면 null 이다. */
   readonly reindexFailure: RequestFailure | null;
   readonly onStartReindex: () => void;
+  /** "그룹 넣기" 단추를 눌렀다. 창은 쓰는 쪽(pages)이 연다. */
+  readonly onAddGroups: () => void;
 }
 
 const SECTION = "flex flex-col gap-3";
@@ -356,6 +359,7 @@ export function KnowledgeBaseDetailView({
   reindexPending,
   reindexFailure,
   onStartReindex,
+  onAddGroups,
 }: KnowledgeBaseDetailViewProps) {
   const { installation } = knowledgeBase;
   const building = knowledgeBase.building !== null;
@@ -413,11 +417,18 @@ export function KnowledgeBaseDetailView({
       </section>
 
       <section aria-labelledby="kb-groups" className={SECTION}>
-        <div className="flex items-center gap-2">
-          <h2 id="kb-groups" className="text-body font-semibold">
-            든 그룹
-          </h2>
-          <span className="font-mono text-mono text-text-muted">{knowledgeBase.groups.length}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <h2 id="kb-groups" className="text-body font-semibold">
+              든 그룹
+            </h2>
+            <span className="font-mono text-mono text-text-muted">
+              {knowledgeBase.groups.length}
+            </span>
+          </div>
+          <Button variant="secondary" onClick={onAddGroups}>
+            그룹 넣기
+          </Button>
         </div>
         {knowledgeBase.groups.length === 0 ? (
           <p className="text-body text-text-muted">든 그룹이 없습니다.</p>
