@@ -50,4 +50,5 @@ CodeRabbit CLI는 이 PC에서 로그인이 없어 돌지 못했다. 그래서 �
 
 - 이 티켓은 기능의 마지막이 아니다(14번 설치 안내와 수락 장면이 남는다). 기능 단락과 `끝` 줄은 14번이 닫을 때 싣는다.
 - 형제 07·08·12도 `openapi.json`과 `web/packages/api-client/src/generated/openapi.ts`를 고친다(`tools/sibling_overlap.py`가 알렸다). 나중에 병합하는 쪽이 dev를 합친 뒤 `uv run python tools/export_openapi.py`와 `pnpm -C web run generate:api-client`로 다시 만들어 푼다. `entities.py`와 `vector_index.py`는 `glossary-release-number-names`도 고친다.
+- PR 봇(CodeRabbit 첫 회차, Minor)의 지적을 뒤로 넘겼다. 그룹 거르기 목록의 "이름으로 찾기" 칸(`MultiSelectField`)에서 Enter를 누르면 감싼 `<form>`이 제출되어 검색이 한 번 더 나간다. 읽기 검색 한 번이 늘 뿐이고 값은 어긋나지 않는다. 같은 부품을 쓰는 토큰 대화상자와 지식베이스 만들기 대화상자(`TokenDialogs.tsx`, `KnowledgeBaseCreateDialog.tsx`)에서도 똑같이 일어나므로 이 티켓에서 한 화면만 고치지 않고, 부품에서 Enter의 기본 동작을 막는 고침을 한 번에 한다. 새 티켓이나 대기열 항목으로 올릴 일이다.
 - `.scratch/admin/spec.md`의 115·607줄("group-kb가 짓는다")은 14번까지 지나야 지난 일이 되므로 그대로 두었다.
