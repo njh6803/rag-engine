@@ -25,7 +25,7 @@ CONTRACT_FILE = ROOT / "openapi.json"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
 # 지금 서버가 여는 REST 오퍼레이션의 수다. 경로를 더하거나 지우면 이 수와 웹의
 # `contract.test-d.ts`를 함께 고친다.
-OPERATION_COUNT = 68
+OPERATION_COUNT = 69
 # 동사와 대상의 소문자 밑줄 꼴이다(`list_tokens`, `create_source`).
 NAME_SHAPE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
@@ -176,16 +176,30 @@ def test_오류_응답의_본문은_모두_problem_json이다() -> None:
     assert wrong == []
 
 
+# 칸의 규칙(`validation_error`) 말고 리랭커 규칙의 거부(`min_score_requires_reranker`,
+# `reranker_not_installed`)도 422로 내는 경로. 본문은 두 모양 가운데 하나다(409의
+# `EXTENDED_PROBLEMS`와 같은 방식이다).
+EXTENDED_422: set[tuple[str, str]] = {
+    ("post", "/api/v1/admin/knowledge-bases"),
+    ("patch", "/api/v1/admin/knowledge-bases/{knowledge_base_id}"),
+}
+
+
 def test_422는_모두_검증_문제_모델이고_FastAPI_기본_모델이_남지_않는다() -> None:
     document = contract_document()
     responses_422 = [
-        response for _, _, status, response in _error_responses(document) if status == "422"
+        (path, method, response)
+        for path, method, status, response in _error_responses(document)
+        if status == "422"
     ]
 
     assert responses_422, "422를 적은 경로가 없다"
-    for response in responses_422:
-        schema = _content(response)[PROBLEM_MEDIA_TYPE]["schema"]
-        assert schema == {"$ref": "#/components/schemas/ValidationProblem"}
+    for path, method, response in responses_422:
+        schema = _schema_without_title(_content(response)[PROBLEM_MEDIA_TYPE]["schema"])
+        if (method, path) in EXTENDED_422:
+            assert schema == {"anyOf": [_ref("ValidationProblem"), _ref("ProblemDetails")]}
+        else:
+            assert schema == {"$ref": "#/components/schemas/ValidationProblem"}
     schemas = _schemas(document)
     assert "HTTPValidationError" not in schemas
     assert "ValidationError" not in schemas

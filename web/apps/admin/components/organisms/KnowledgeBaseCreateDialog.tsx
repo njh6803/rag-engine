@@ -22,68 +22,9 @@ import {
 import { count } from "../../format/time";
 import { Dialog } from "../molecules/Dialog";
 import { FailureAlert } from "../molecules/FailureAlert";
+import { MinScoreField } from "../molecules/MinScoreField";
 import { MultiSelectField } from "../molecules/MultiSelectField";
 import { SelectField } from "../molecules/SelectField";
-
-interface MinScoreFieldProps {
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-  readonly disabled: boolean;
-  /** 칸에 걸린 오류 문장. 리랭커 규칙의 거절이면 문장은 스위치 아래에 서고 이 칸은 위험 테두리만 가진다. */
-  readonly error: string | null;
-  readonly invalid: boolean;
-  /** 리랭커 규칙의 거절 문장이 선 요소의 id. 칸의 설명에 함께 잇는다. */
-  readonly rerankerNoteId: string | null;
-}
-
-/** 최소 점수 기본값 칸. 오류 문장이 칸 아래에 서는 경우와 스위치 아래에 서는 경우가 있어 글 입력 칸(`TextField`)을 쓰지 않고 짓는다. */
-function MinScoreField({
-  value,
-  onChange,
-  disabled,
-  error,
-  invalid,
-  rerankerNoteId,
-}: MinScoreFieldProps) {
-  const id = useId();
-  const helpId = `${id}-help`;
-  const errorId = `${id}-error`;
-  const describedBy = [error === null ? null : errorId, helpId, rerankerNoteId]
-    .filter((part) => part !== null)
-    .join(" ");
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex min-w-0 flex-col gap-2">
-        <label htmlFor={id} className="text-small font-medium text-text">
-          최소 점수 기본값 <span className="inline-block font-regular text-text-muted">선택</span>
-        </label>
-        <input
-          id={id}
-          type="text"
-          inputMode="decimal"
-          value={value}
-          placeholder="예: 0.30"
-          disabled={disabled}
-          aria-invalid={invalid ? true : undefined}
-          aria-describedby={describedBy}
-          onChange={(event) => {
-            onChange(event.currentTarget.value);
-          }}
-          className={`block h-control w-cell-min rounded-m border bg-bg-raised px-3 font-mono text-mono text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:border-border disabled:bg-bg-disabled disabled:text-text-disabled ${invalid ? "border-danger" : "border-border-control hover:border-text-muted"}`}
-        />
-      </div>
-      {error === null ? null : (
-        <p id={errorId} className="flex items-center gap-1 text-small text-danger">
-          <Icon name="circle-x" size="14" />
-          {error}
-        </p>
-      )}
-      <p id={helpId} className="text-small text-text-muted">
-        리랭커 점수가 이보다 낮은 조각은 검색 결과에서 뺍니다. 리랭커를 쓸 때만 둘 수 있습니다.
-      </p>
-    </div>
-  );
-}
 
 /** 넣을 그룹 칸 아래의 안내. 그룹 목록을 읽지 못한 동안에는 그 사실을, 읽었으면 넣은 그룹이 어떻게 되는지를 말한다. */
 function groupsHelp(status: "reading" | "failed" | undefined): string {
@@ -283,6 +224,7 @@ export function KnowledgeBaseCreateDialog({
               )}
             </div>
             <MinScoreField
+              optional
               value={value.minScore}
               disabled={pending}
               error={issues.minScore ?? null}

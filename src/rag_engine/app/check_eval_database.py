@@ -14,7 +14,6 @@
 드러내지 않기 위해서다.
 """
 
-from rag_engine.app.default_records import DEFAULT_NAME
 from rag_engine.domain.entities import (
     MAX_EMBEDDING_DIMENSIONS,
     ChunkingConfig,
@@ -53,7 +52,7 @@ async def check_eval_database(
             if len(page) < _PAGE:
                 break
             after = page[-1].id
-        knowledge_base = await transaction.catalog.get_knowledge_base(DEFAULT_NAME)
+        knowledge_base = await transaction.catalog.get_default_knowledge_base()
         version: IndexVersion | None = None
         if knowledge_base is not None and knowledge_base.current_index_version_id is not None:
             version = await transaction.catalog.get_index_version(

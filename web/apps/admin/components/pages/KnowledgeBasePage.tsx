@@ -7,11 +7,28 @@
 //
 // "재색인 시작" 은 이 지식베이스의 UUID 로 부른다. 눌러서 성공하든 실패하든(다른 운영자가 먼저 시작했으면 409 로 거절된다) 화면을
 // 서버에서 바로 다시 읽어 지금의 상태를 보인다.
+//
+// 설정 절의 칸은 고친 칸만 이 화면이 든다(`edits`). 고치지 않은 칸은 서버에서 마지막으로 읽은 값이 그대로 보이므로, 그사이 다른
+// 운영자가 고친 칸은 다음 읽기에서 새 값으로 바뀐다. "저장" 은 고친 칸만 요청에 싣고(그래서 그 다른 칸을 덮어쓰지 않는다), 성공하면
+// 서버가 돌려준 지식베이스를 그대로 화면의 값으로 둔다(재색인 경고도 그 값으로 선다). "되돌리기" 는 고친 칸을 버려 마지막으로 읽은
+// 값으로 돌아간다.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
-import { startReindex } from "../../api/knowledgeBases";
-import { isGone, isUuidShape } from "../../format/knowledgeBases";
+import { startReindex, updateKnowledgeBase } from "../../api/knowledgeBases";
+import {
+  editsOf,
+  isEdited,
+  isGone,
+  isUuidShape,
+  issuesOf,
+  type KnowledgeBaseIssues,
+  type SettingsEdits,
+  type SettingsForm,
+  settingsFormOf,
+  shownForm,
+  updateRequestOf,
+} from "../../format/knowledgeBases";
 import { useKnowledgeBase, useKnowledgeBaseAction } from "../../hooks/queries/knowledgeBases";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -22,6 +39,10 @@ import { AdminScreen } from "./AdminScreen";
 function Content({ id }: { readonly id: string }) {
   const knowledgeBase = useKnowledgeBase(id);
   const action = useKnowledgeBaseAction();
+  const save = useKnowledgeBaseAction();
+  const [edits, setEdits] = useState<SettingsEdits>({});
+  // 보내기 전에 화면이 먼저 본 칸의 말. 서버가 거절한 말은 `save.failure` 에서 푼다.
+  const [localIssues, setLocalIssues] = useState<KnowledgeBaseIssues>({});
   // 거절된 뒤 읽기가 다른 운영자의 재색인을 보이면 옛 거절은 맞지 않는다. 화면이 알림을 가리는 데 그치면 그 재색인이 끝나는
   // 순간 옛 알림이 되살아나므로, 진행 줄이 서는 때 페이지가 그 실패를 걷는다.
   const building = (knowledgeBase.data?.building ?? null) !== null;
@@ -49,6 +70,40 @@ function Content({ id }: { readonly id: string }) {
     }
     return <p className="text-body text-text-muted">지식베이스를 읽는 중입니다.</p>;
   }
+  const baseline = settingsFormOf(knowledgeBase.data);
+  const changeSettings = (next: SettingsForm): void => {
+    setEdits(editsOf(baseline, next));
+    setLocalIssues({});
+    save.clear();
+  };
+  const revertSettings = (): void => {
+    setEdits({});
+    setLocalIssues({});
+    save.clear();
+  };
+  const saveSettings = (): void => {
+    if (save.pending || !isEdited(edits)) {
+      return;
+    }
+    const request = updateRequestOf(baseline, edits);
+    if ("issues" in request) {
+      setLocalIssues(request.issues);
+      return;
+    }
+    if (Object.keys(request.body).length === 0) {
+      // 고친 값이 읽은 값과 같은 수이면(`0.30` 과 `0.3`) 보낼 것이 없다.
+      revertSettings();
+      return;
+    }
+    void save
+      .run(() => updateKnowledgeBase(id, request.body))
+      .then((result) => {
+        if (!(result instanceof RequestFailure)) {
+          knowledgeBase.set(result.value);
+          setEdits({});
+        }
+      });
+  };
   const start = (): void => {
     if (action.pending) {
       return;
@@ -70,6 +125,16 @@ function Content({ id }: { readonly id: string }) {
       )}
       <KnowledgeBaseDetailView
         knowledgeBase={knowledgeBase.data}
+        settings={{
+          form: shownForm(baseline, edits),
+          edited: isEdited(edits),
+          issues: save.failure === null ? localIssues : issuesOf(save.failure),
+          pending: save.pending,
+          failure: save.failure,
+          onChange: changeSettings,
+          onSave: saveSettings,
+          onRevert: revertSettings,
+        }}
         reindexPending={action.pending}
         reindexFailure={action.failure}
         onStartReindex={start}
@@ -81,7 +146,7 @@ function Content({ id }: { readonly id: string }) {
 export function KnowledgeBasePage({ id }: { readonly id: string }) {
   return (
     <AdminScreen current="knowledgeBases">
-      {isUuidShape(id) ? <Content id={id} /> : <KnowledgeBaseNotFound />}
+      {isUuidShape(id) ? <Content key={id} id={id} /> : <KnowledgeBaseNotFound />}
     </AdminScreen>
   );
 }

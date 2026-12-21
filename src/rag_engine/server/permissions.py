@@ -130,6 +130,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "list_knowledge_bases": _OPERATE_BY_ANY,
     "create_knowledge_base": _OPERATE_BY_ANY,
     "get_knowledge_base": _OPERATE_BY_ANY,
+    "update_knowledge_base": _OPERATE_BY_ANY,
     "reindex_knowledge_base": _OPERATE_BY_ANY,
     "ingest_document": _OPERATE_BY_ANY,
     "delete_ingested_document": _OPERATE_BY_ANY,

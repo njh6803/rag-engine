@@ -54,7 +54,7 @@ from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps
-from rag_engine.app.create_knowledge_base import RerankerServer
+from rag_engine.app.installation import RerankerServer
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps, settle_timing_writes

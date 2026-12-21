@@ -18,13 +18,14 @@ from rag_engine.app.admin_knowledge_bases import (
     get_knowledge_base_detail,
     list_knowledge_base_reports,
 )
-from rag_engine.app.create_knowledge_base import (
-    NewKnowledgeBase,
-    RerankerServer,
-    create_knowledge_base,
-)
-from rag_engine.app.installation import read_installation
+from rag_engine.app.create_knowledge_base import NewKnowledgeBase, create_knowledge_base
+from rag_engine.app.installation import RerankerServer, read_installation
 from rag_engine.app.reindex import start_reindex
+from rag_engine.app.update_knowledge_base import (
+    NOT_SENT,
+    KnowledgeBaseChanges,
+    update_knowledge_base,
+)
 from rag_engine.domain.entities import ChunkingConfig
 from rag_engine.domain.ports import ComputeIndexElements, IndexMaintenance, UnitOfWork
 from rag_engine.server.admin_knowledge_base_models import (
@@ -44,24 +45,33 @@ _NOT_FOUND: dict[int | str, dict[str, object]] = {
         "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
     },
 }
+# 칸의 규칙(`validation_error`)은 `ValidationProblem`이고, 리랭커 규칙의 두 거부는
+# `ProblemDetails`다.
+_WRITE_422: dict[str, object] = {
+    "model": ValidationProblem | ProblemDetails,
+    "description": (
+        "이름이나 설명이 규칙에 어긋나거나 청킹과 최소 점수가 범위를 벗어났다"
+        "(`validation_error`). 최소 점수 기본값이 있는데 리랭커를 껐다"
+        "(`min_score_requires_reranker`). 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 "
+        "점수 기본값을 적었다(`reranker_not_installed`)"
+    ),
+}
+_NAME_TAKEN: dict[str, object] = {
+    "model": ProblemDetails,
+    "description": "같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`)",
+}
 _CREATE_PROBLEMS: dict[int | str, dict[str, object]] = {
     404: {
         "model": ProblemDetails,
         "description": "적은 그룹 가운데 없는 것이 있다(`group_not_found`)",
     },
-    409: {
-        "model": ProblemDetails,
-        "description": "같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`)",
-    },
-    422: {
-        "model": ValidationProblem,
-        "description": (
-            "이름이나 설명이 규칙에 어긋나거나 청킹과 최소 점수가 범위를 벗어났다"
-            "(`validation_error`). 최소 점수 기본값이 있는데 리랭커를 껐다"
-            "(`min_score_requires_reranker`). 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 "
-            "점수 기본값을 적었다(`reranker_not_installed`)"
-        ),
-    },
+    409: _NAME_TAKEN,
+    422: _WRITE_422,
+}
+_UPDATE_PROBLEMS: dict[int | str, dict[str, object]] = {
+    **_NOT_FOUND,
+    409: _NAME_TAKEN,
+    422: _WRITE_422,
 }
 _REINDEX_RESPONSES: dict[int | str, dict[str, object]] = {
     **_NOT_FOUND,
@@ -84,6 +94,9 @@ class ChunkingRequest(BaseModel):
     overlap_tokens: Annotated[
         int, Field(description="조각 사이의 겹침. 0 이상이고 조각 최대 크기의 절반 이하")
     ]
+
+    def to_config(self) -> ChunkingConfig:
+        return ChunkingConfig(self.strategy, self.max_tokens, self.overlap_tokens)
 
 
 class CreateKnowledgeBaseRequest(BaseModel):
@@ -125,6 +138,49 @@ class CreateKnowledgeBaseRequest(BaseModel):
     ] = None
 
 
+class UpdateKnowledgeBaseRequest(BaseModel):
+    """지식베이스 수정의 본문. 보낸 칸만 고치고 보내지 않은 칸은 그대로 둔다. `min_score`에 `null`을
+    보내면 비운다. 그룹은 넣기와 빼기로만 바꾼다. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다
+    (ADR 0029)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[
+        str | None,
+        Field(
+            description=(
+                "지식베이스 이름. 생성의 이름 규칙과 같다. 같은 이름이 있으면 409다. "
+                "UUID와 화면의 주소는 그대로다. 보내지 않으면(또는 null이면) 그대로 둔다"
+            )
+        ),
+    ] = None
+    description: Annotated[
+        str | None,
+        Field(description="설명. 500자 이하이고 비어도 된다. 보내지 않으면 그대로 둔다"),
+    ] = None
+    chunking: Annotated[
+        ChunkingRequest | None,
+        Field(
+            description="청킹. 세 값을 한 묶음으로 바꾸고, 바꾸면 재색인이 필요해진다."
+            " 보내지 않으면 그대로 둔다"
+        ),
+    ] = None
+    reranker_enabled: Annotated[
+        bool | None,
+        Field(
+            description="리랭커 사용. 켜면 서버가 자기 설정의 리랭커 주소와 모델을"
+            " 적고 끄면 비운다. 보내지 않으면 그대로 둔다"
+        ),
+    ] = None
+    min_score: Annotated[
+        float | None,
+        Field(
+            description="검색의 최소 점수 기본값. 0 이상 1 이하. 보내지 않으면 그대로 두고 null을"
+            " 보내면 비운다"
+        ),
+    ] = None
+
+
 def build_admin_knowledge_base_router(
     unit_of_work: UnitOfWork,
     maintenance: IndexMaintenance,
@@ -157,13 +213,7 @@ def build_admin_knowledge_base_router(
                 name=body.name,
                 description=body.description,
                 group_ids=tuple(body.groups),
-                chunking=None
-                if body.chunking is None
-                else ChunkingConfig(
-                    body.chunking.strategy,
-                    body.chunking.max_tokens,
-                    body.chunking.overlap_tokens,
-                ),
+                chunking=None if body.chunking is None else body.chunking.to_config(),
                 reranker_enabled=body.reranker_enabled,
                 min_score=body.min_score,
             ),
@@ -182,6 +232,31 @@ def build_admin_knowledge_base_router(
         operation_id="get_knowledge_base",
     )
     async def knowledge_base(knowledge_base_id: UUID) -> KnowledgeBaseDetailResponse:
+        detail = await get_knowledge_base_detail(unit_of_work, compute_elements, knowledge_base_id)
+        return KnowledgeBaseDetailResponse.detail_of(
+            detail, await read_installation(unit_of_work, reranker)
+        )
+
+    @router.patch(
+        "/knowledge-bases/{knowledge_base_id}",
+        responses=_UPDATE_PROBLEMS,
+        operation_id="update_knowledge_base",
+    )
+    async def update(
+        knowledge_base_id: UUID, body: UpdateKnowledgeBaseRequest
+    ) -> KnowledgeBaseDetailResponse:
+        await update_knowledge_base(
+            unit_of_work,
+            knowledge_base_id,
+            KnowledgeBaseChanges(
+                name=body.name,
+                description=body.description,
+                chunking=None if body.chunking is None else body.chunking.to_config(),
+                reranker_enabled=body.reranker_enabled,
+                min_score=body.min_score if "min_score" in body.model_fields_set else NOT_SENT,
+            ),
+            reranker=reranker,
+        )
         detail = await get_knowledge_base_detail(unit_of_work, compute_elements, knowledge_base_id)
         return KnowledgeBaseDetailResponse.detail_of(
             detail, await read_installation(unit_of_work, reranker)
