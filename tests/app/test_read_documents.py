@@ -82,7 +82,7 @@ async def _add_knowledge_base(pipeline: Pipeline, name: str, *groups: Group) -> 
     return knowledge_base
 
 
-async def test_문서_정보는_원천과_그룹의_이름과_현재_판의_조각_수를_싣는다(
+async def test_문서_정보는_원천과_그룹의_이름과_현재_버전의_조각_수를_싣는다(
     pipeline: Pipeline,
 ) -> None:
     document_id = await _index(pipeline)
@@ -276,7 +276,7 @@ async def test_볼_수_없는_문서는_offset이_길이를_넘어도_찾을_수
     assert code is ErrorCode.DOCUMENT_NOT_FOUND
 
 
-async def test_현재_판이_없는_지식베이스의_조각_수는_0이다(pipeline: Pipeline) -> None:
+async def test_현재_버전이_없는_지식베이스의_조각_수는_0이다(pipeline: Pipeline) -> None:
     document_id = await _index(pipeline)
     await _add_knowledge_base(pipeline, "추가", pipeline.group)
 

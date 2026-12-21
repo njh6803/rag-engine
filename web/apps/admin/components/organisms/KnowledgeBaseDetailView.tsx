@@ -143,7 +143,7 @@ function ReindexProgress({ knowledgeBase }: { readonly knowledgeBase: KnowledgeB
   );
 }
 
-/** 청킹을 고쳤을 때 저장하면 어떻게 되는지의 알림(화면 20). 현재 색인 버전이 있고 검색이 멈추지 않았으면 그 판으로 답한다고 덧붙인다. */
+/** 청킹을 고쳤을 때 저장하면 어떻게 되는지의 알림(화면 20). 현재 색인 버전이 있고 검색이 멈추지 않았으면 그 버전으로 답한다고 덧붙인다. */
 function ChunkingNotice({ knowledgeBase }: { readonly knowledgeBase: KnowledgeBaseDetail }) {
   const version = knowledgeBase.current_index_version;
   const answering =

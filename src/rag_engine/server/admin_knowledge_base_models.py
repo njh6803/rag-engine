@@ -31,13 +31,14 @@ class ChunkingResponse(BaseModel):
 
 
 class IndexVersionResponse(BaseModel):
-    """색인 판. 요소 넷은 스키마 판, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 판이다."""
+    """색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다."""
 
     model_config = ConfigDict(frozen=True)
 
     id: UUID
     number: int = Field(
-        description="그 지식베이스에서 판을 만든 시각의 차례(1부터). 화면의 '색인 버전 3'의 번호다"
+        description="그 지식베이스에서 버전을 만든 시각의 차례(1부터)."
+        " 화면의 '색인 버전 3'의 번호다"
     )
     status: IndexVersionStatus
     schema_version: int
@@ -73,14 +74,14 @@ class IndexVersionResponse(BaseModel):
 
 
 class BuildProgressResponse(BaseModel):
-    """건설 중인 판의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에 든
-    문서는 건설 중인 판에 색인 상태가 없어 세지 않는다."""
+    """만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에
+    든 문서는 만드는 중인 버전에 색인 상태가 없어 세지 않는다."""
 
     model_config = ConfigDict(frozen=True)
 
     index_version_id: UUID
     number: int = Field(
-        description="만드는 중인 판의 번호. 현재 판의 번호와 같은 차례로 센다."
+        description="만드는 중인 버전의 번호. 현재 버전의 번호와 같은 차례로 센다."
         " 화면의 '색인 버전 4를 만듭니다'의 번호다"
     )
     total: int
@@ -110,7 +111,7 @@ class KnowledgeBaseGroupResponse(BaseModel):
     is_default: bool
     document_count: int = Field(description="그 그룹의 지워지지 않은 문서 수")
     chunk_count: int = Field(
-        description="그 그룹의 문서가 현재 색인 판에 가진 조각 수. 색인 상태에 적힌 수의 합이다"
+        description="그 그룹의 문서가 현재 색인 버전에 가진 조각 수. 색인 상태에 적힌 수의 합이다"
     )
 
     @staticmethod
@@ -163,21 +164,21 @@ class KnowledgeBaseResponse(BaseModel):
     is_default: bool = Field(description="기본 지식베이스인지. 지식베이스를 적지 않은 호출이 쓴다")
     document_count: int = Field(description="그룹 집합에 드는 그룹의, 지워지지 않은 문서 수")
     chunk_count: int = Field(
-        description="현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합"
-        "(색인 상태에 적힌 수). 현재 판이 없으면 0"
+        description="현재 색인 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합"
+        "(색인 상태에 적힌 수). 현재 버전이 없으면 0"
     )
     current_index_version: IndexVersionResponse | None = Field(
-        description="현재 색인 판. 아직 없으면 null"
+        description="현재 색인 버전. 아직 없으면 null"
     )
     reindex_needed: bool = Field(
-        description="지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참"
+        description="지식베이스의 지금 설정에서 계산한 버전 요소가 현재 버전과 다르면 참"
     )
     reindex_reasons: list[ReindexReason] = Field(
-        description="다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고"
+        description="다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 버전이 없고"
         " 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다"
     )
     building: BuildProgressResponse | None = Field(
-        description="건설 중인 판의 진행. 재색인 중이 아니면 null"
+        description="만드는 중인 버전의 진행. 재색인 중이 아니면 null"
     )
     groups: list[KnowledgeBaseGroupResponse] = Field(description="든 그룹. 이름 순")
     search_blocked: bool = Field(
@@ -211,7 +212,7 @@ class KnowledgeBaseListResponse(BaseModel):
 
 
 class KnowledgeBaseSettingsResponse(BaseModel):
-    """지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다."""
+    """지식베이스의 지금 설정. 다음 재색인이 새 버전에 적는 값이다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -232,7 +233,7 @@ class KnowledgeBaseSettingsResponse(BaseModel):
 class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
     settings: KnowledgeBaseSettingsResponse
     index_versions: list[IndexVersionResponse] = Field(
-        description="물러난 판까지 모든 색인 판. 최근 순"
+        description="물러난 버전까지 모든 색인 버전. 최근 순"
     )
     installation: InstallationResponse
 
@@ -269,7 +270,7 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
 class ReindexResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    index_version_id: UUID = Field(description="새로 만든 건설 중인 색인 판의 ID")
+    index_version_id: UUID = Field(description="새로 만든 색인 버전(만드는 중이다)의 ID")
     jobs_enqueued: int = Field(
         description="새로 넣은 작업 수. 대기 작업이 이미 있던 문서는 그 작업이 맡아 세지 않는다"
     )

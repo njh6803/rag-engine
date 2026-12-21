@@ -40,7 +40,7 @@ class ChunkResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     id: UUID
-    ordinal: int = Field(description="그 판 안의 조각 차례(0부터). `after`가 이 값을 받는다")
+    ordinal: int = Field(description="그 버전 안의 조각 차례(0부터). `after`가 이 값을 받는다")
     text: str
     token_count: int
     location: ChunkLocationResponse
@@ -64,13 +64,15 @@ class ChunkListResponse(BaseModel):
         " 그 문서의 그룹이 어느 지식베이스에도 들지 않았으면 null"
     )
     index_version: int | None = Field(
-        description="읽은 판의 번호(그 지식베이스에서 만든 차례, 1부터). 현재 판이 있으면 그 판이고"
-        " 없으면 건설 중인 판이다. 살아 있는 판이 없으면 null"
+        description="읽은 버전의 번호(그 지식베이스에서 만든 차례, 1부터). 현재 버전이 있으면"
+        " 그 버전이고 없으면 만드는 중인 버전이다. 살아 있는 버전이 없으면 null"
     )
     chunks: list[ChunkResponse] = Field(
         description="`ordinal` 순이다. 임시 삭제한 문서와 아직 색인하지 않은 문서는 빈 목록이다"
     )
-    total: int = Field(description="그 판에 든 그 문서의 조각 수. `limit`과 `after`는 보지 않는다")
+    total: int = Field(
+        description="그 버전에 든 그 문서의 조각 수. `limit`과 `after`는 보지 않는다"
+    )
 
     @staticmethod
     def of(page: ChunkPage) -> "ChunkListResponse":

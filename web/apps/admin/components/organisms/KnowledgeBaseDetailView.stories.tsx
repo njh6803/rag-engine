@@ -40,7 +40,7 @@ const GROUPS = [
   aKnowledgeBaseGroup("점검 기록", { document_count: 48, chunk_count: 960 }),
 ];
 
-// 설치가 고르게 하는 전략(구조 우선)으로 현재 판과 설정의 청킹을 맞춘다. 재색인이 필요 없는 지식베이스다.
+// 설치가 고르게 하는 전략(구조 우선)으로 현재 버전과 설정의 청킹을 맞춘다. 재색인이 필요 없는 지식베이스다.
 const CHUNKING = { strategy: "structure_first", max_tokens: 512, overlap_tokens: 64 };
 const FILLED_BASE = aKnowledgeBaseDetail("설비 지식베이스", {
   description: "설비 매뉴얼과 점검 기록",

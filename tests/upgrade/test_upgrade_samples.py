@@ -103,7 +103,7 @@ def test_지식베이스의_재색인_까닭이_견본의_기대와_같다(
 def test_기본_그룹과_기본_지식베이스에_기본_표시가_서고_리랭커_사용은_주소의_유무를_따른다(
     migrated: MigratedSample,
 ) -> None:
-    # 견본은 마이그레이션 0008 앞의 판이다. 올라온 뒤에도 이름이 `default`인 둘이 그대로 기본으로
+    # 견본은 마이그레이션 0008 앞의 버전이다. 올라온 뒤에도 이름이 `default`인 둘이 그대로 기본으로
     # 남고, 리랭커 사용은 견본의 리랭커 주소가 있었는지를 따른다.
     with psycopg.connect(migrated.database_url, autocommit=True) as connection:
         groups = connection.execute("SELECT name, is_default FROM groups").fetchall()
@@ -120,7 +120,7 @@ def test_기본_그룹과_기본_지식베이스에_기본_표시가_서고_리�
 def test_작업_표에_맞추기_작업의_대기_유일_색인이_서고_맞추기_작업_행은_아직_없다(
     migrated: MigratedSample,
 ) -> None:
-    # 견본은 마이그레이션 0009 앞의 판이다. 올라온 뒤에도 새 종류의 작업 행은 없고(하루 한 번 도는
+    # 견본은 마이그레이션 0009 앞의 버전이다. 올라온 뒤에도 새 종류의 작업 행은 없고(하루 한 번 도는
     # 정리 작업이 처음 돌 때 넣는다), 지식베이스마다 대기 중인 맞추기 작업 하나라는 제약만 선다.
     with psycopg.connect(migrated.database_url, autocommit=True) as connection:
         indexes = connection.execute(

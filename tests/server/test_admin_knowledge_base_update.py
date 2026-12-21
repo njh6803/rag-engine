@@ -181,7 +181,7 @@ def test_범위를_벗어난_값은_422이고_그_칸을_가리킨다(round_trip
         assert response.json()["errors"][0]["loc"] == location, body
 
 
-def test_청킹을_고치면_재색인이_필요해지고_현재_판은_그대로다(round_trip: RoundTrip) -> None:
+def test_청킹을_고치면_재색인이_필요해지고_현재_버전은_그대로다(round_trip: RoundTrip) -> None:
     server = round_trip.server
     created = _create(server, {"name": "인사"}).json()
 

@@ -468,8 +468,8 @@ function changedValue(label: string, before: string | number, after: string | nu
 }
 
 /**
- * 지금 설정과 현재 판의 청킹을 견줘 바뀐 값을 적는다(`조각 최대 크기 512 → 768, 겹침 64 → 96`). 현재 판이 없거나 바뀐 값이 없으면
- * 빈 글이다(재색인 필요의 까닭이 청킹 설정이어도 서버가 계산하는 판 요소는 해시라 값이 같을 수 있다).
+ * 지금 설정과 현재 버전의 청킹을 견줘 바뀐 값을 적는다(`조각 최대 크기 512 → 768, 겹침 64 → 96`). 현재 버전이 없거나 바뀐 값이 없으면
+ * 빈 글이다(재색인 필요의 까닭이 청킹 설정이어도 서버가 계산하는 버전 요소는 해시라 값이 같을 수 있다).
  */
 export function chunkingChanges(
   knowledgeBase: Pick<KnowledgeBaseDetail, "settings" | "current_index_version">,
@@ -525,7 +525,7 @@ export function reindexWarningText(
   return sentences.join(" ");
 }
 
-/** 지식베이스 하나 화면의 현재 색인 버전 칸. 현재 판이 없으면 "아직 없음"이다. */
+/** 지식베이스 하나 화면의 현재 색인 버전 칸. 현재 버전이 없으면 "아직 없음"이다. */
 export function currentVersionText(
   knowledgeBase: Pick<KnowledgeBaseSummary, "current_index_version">,
 ): string {

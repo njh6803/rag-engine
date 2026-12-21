@@ -2,8 +2,8 @@
 
 실제 uvicorn 서버(기본 레코드가 든 데이터베이스)에 REST로 수집하고, 작업자는 같은 설정으로 한 번
 돌리며, 검색은 공식 MCP SDK의 클라이언트로 `/mcp`에 HTTP 접속해 부른다. 임베딩 서버만 `TeiStub`이고,
-서버와 작업자가 각자 클라이언트로 접속하도록 실제 HTTP 포트에 띄운다. 기본 판의 끝점을 그 주소로
-고친다.
+서버와 작업자가 각자 클라이언트로 접속하도록 실제 HTTP 포트에 띄운다. 기본 색인 버전의 끝점을 그
+주소로 고친다.
 """
 
 import json
@@ -29,7 +29,8 @@ from rag_engine.worker.assembly import run_once_with_settings
 
 INGEST_PATH: Final = "/api/v1/ingest/documents"
 TOKEN_PATH: Final = "/api/v1/admin/tokens"
-# 기본 판의 차원은 `RAG_DEFAULT_EMBEDDING_DIMENSIONS`의 기본값이다. 스텁이 같은 차원으로 낸다.
+# 기본 색인 버전의 차원은 `RAG_DEFAULT_EMBEDDING_DIMENSIONS`의 기본값이다. 스텁이 같은 차원으로
+# 낸다.
 DEFAULT_DIMENSIONS: Final = 1024
 
 
@@ -43,7 +44,8 @@ def new_reranker_stub() -> TeiStub:
 
 
 def point_default_version_at(server: RunningServer, endpoint: str) -> None:
-    """기본 판에 적힌 임베딩 끝점을 스텁 주소로 고친다. 서버와 작업자는 판에 적힌 끝점을 쓴다."""
+    """기본 색인 버전에 적힌 임베딩 끝점을 스텁 주소로 고친다. 서버와 작업자는 버전에 적힌 끝점을
+    쓴다."""
     with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
         connection.execute("UPDATE index_versions SET embedding_endpoint = %s", [endpoint])
 
@@ -103,7 +105,7 @@ class RoundTrip:
         return await run_once_with_settings(self.server.settings)
 
     def add_knowledge_base(self, name: str) -> None:
-        """현재 판이 없는 지식베이스 행을 더한다. 범위 판정 시험이 이름만 필요로 한다."""
+        """현재 버전이 없는 지식베이스 행을 더한다. 범위 판정 시험이 이름만 필요로 한다."""
         with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
             connection.execute(
                 "INSERT INTO knowledge_bases (id, name, embedding_endpoint, embedding_model,"
@@ -121,10 +123,10 @@ class RoundTrip:
         await self.link_group(name, *knowledge_bases)
 
     async def add_group_with_knowledge_base(self, group: str, knowledge_base: str) -> None:
-        """그룹 하나와 그 그룹만 든 지식베이스(첫 현재 판 포함)를 관리 API로 만든다. 리랭커는 끈다.
-        새 지식베이스는 기본 지식베이스의 임베딩 끝점을 베끼므로, 만든 뒤 모든 판과 지식베이스 행의
-        끝점을 기본 판과 같은 스텁으로 맞춘다. 벡터 색인은 맞추기 작업이 만드는데, 시험이 처리한
-        작업 수를 세지 않도록 그 작업을 여기서 한 번 돌려 끝낸다."""
+        """그룹 하나와 그 그룹만 든 지식베이스(첫 현재 버전 포함)를 관리 API로 만든다. 리랭커는
+        끈다. 새 지식베이스는 기본 지식베이스의 임베딩 끝점을 베끼므로, 만든 뒤 모든 버전과
+        지식베이스 행의 끝점을 기본 색인 버전과 같은 스텁으로 맞춘다. 벡터 색인은 맞추기 작업이
+        만드는데, 시험이 처리한 작업 수를 세지 않도록 그 작업을 여기서 한 번 돌려 끝낸다."""
         async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
             created_group = await http.post("/api/v1/admin/groups", json={"name": group})
             assert created_group.status_code == 201, created_group.text
@@ -155,8 +157,8 @@ class RoundTrip:
                 assert response.status_code == 204, response.text
 
     def point_knowledge_bases_at_stub(self) -> None:
-        """모든 지식베이스 행의 임베딩 끝점을 스텁 주소로 맞춘다. 재색인이 만드는 새 판은 지식베이스
-        행의 끝점을 쓰는데, `wire_stubs`는 옛 판의 끝점만 고쳐 두기 때문이다."""
+        """모든 지식베이스 행의 임베딩 끝점을 스텁 주소로 맞춘다. 재색인이 만드는 새 버전은
+        지식베이스 행의 끝점을 쓰는데, `wire_stubs`는 옛 버전의 끝점만 고쳐 두기 때문이다."""
         with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
             connection.execute(
                 "UPDATE knowledge_bases SET embedding_endpoint = %s", [self.embedding_endpoint]
@@ -247,8 +249,8 @@ class RoundTrip:
 
 @contextmanager
 def wire_stubs(server: RunningServer) -> Generator[RoundTrip]:
-    """임베딩 스텁과 리랭커 스텁을 실제 포트에 띄우고 서버의 기본 판과 기본 지식베이스가 그 주소를
-    쓰게 한 왕복 도우미를 낸다. 블록을 나가면 스텁을 내린다."""
+    """임베딩 스텁과 리랭커 스텁을 실제 포트에 띄우고 서버의 기본 색인 버전과 기본 지식베이스가 그
+    주소를 쓰게 한 왕복 도우미를 낸다. 블록을 나가면 스텁을 내린다."""
     stub = new_stub()
     reranker_stub = new_reranker_stub()
     with serve_stub(stub) as endpoint, serve_stub(reranker_stub) as reranker_endpoint:

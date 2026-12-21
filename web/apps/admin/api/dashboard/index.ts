@@ -27,7 +27,7 @@ export async function readDashboard(): Promise<Dashboard> {
   return data;
 }
 
-/** 지식베이스 목록. 지식베이스마다 현재 색인 판의 번호와 조각 수, 건설 중인 판의 진행이 든다. */
+/** 지식베이스 목록. 지식베이스마다 현재 색인 버전의 번호와 조각 수, 만드는 중인 버전의 진행이 든다. */
 export async function readKnowledgeBases(): Promise<readonly KnowledgeBase[]> {
   return (await readKnowledgeBaseList()).knowledgeBases;
 }

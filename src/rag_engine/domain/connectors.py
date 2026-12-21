@@ -38,7 +38,7 @@ CONNECTOR_INTERFACE_VERSION: Final = "1.0.0"
 
 class ConnectorFailureReason(StrEnum):
     """`ConnectorError`가 드는 닫힌 사유 값 다섯. 1.0을 낸 뒤에 값을 더하면 1.0을 아는 서버가 모르는
-    값을 받으므로 첫 판에 모두 정한다."""
+    값을 받으므로 첫 버전에 모두 정한다."""
 
     INVALID_CONFIG = (
         "invalid_config"  # 원천의 설정이 그 커넥터가 받는 모양이 아니다. 만들 때만 난다

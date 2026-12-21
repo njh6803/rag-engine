@@ -1,7 +1,7 @@
 """평가 도구 `tools/search_eval.py`의 `index`와 `validate --indexed`(티켓 search-eval 03).
 
 뒤에는 실제 테스트 PostgreSQL과 TEI 스텁을 붙이고 도구의 `main(argv)`를 부른다. "아무것도 쓰지
-않는다"와 "스키마도 올리지 않는다"는 바깥에서 본다. 표의 행 전체와 스키마의 판 표와 데이터 폴더가
+않는다"와 "스키마도 올리지 않는다"는 바깥에서 본다. 표의 행 전체와 스키마의 버전 표와 데이터 폴더가
 그대로인지 견준다(명세 Testing Decisions). 데이터베이스는 `rag_eval_<난수>`로 짓는다.
 """
 
@@ -71,7 +71,7 @@ type Snapshot = dict[str, list[tuple[object, ...]]]
 
 
 def _snapshot(database_url: str) -> Snapshot:
-    """데이터베이스의 모든 표와 그 행 전체. 스키마의 판 표(`alembic_version`)도 든다."""
+    """데이터베이스의 모든 표와 그 행 전체. 스키마의 버전 표(`alembic_version`)도 든다."""
     with psycopg.connect(database_url, autocommit=True) as connection:
         names = [
             row[0]
@@ -277,7 +277,7 @@ def test_키는_같고_내용_해시가_다른_문서가_든_데이터베이스�
     assert (_snapshot(world.database_url), _files(world.data_dir)) == before
 
 
-def test_스키마의_판이_이_체크아웃과_다르면_올리지_않고_거부한다(
+def test_스키마의_버전이_이_체크아웃과_다르면_올리지_않고_거부한다(
     world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     upgrade_to_head(world.database_url)
@@ -291,7 +291,7 @@ def test_스키마의_판이_이_체크아웃과_다르면_올리지_않고_거�
     assert (_snapshot(world.database_url), _files(world.data_dir)) == before
 
 
-def test_스키마의_판_표가_없는데_다른_표가_든_데이터베이스는_거부한다(
+def test_스키마의_버전_표가_없는데_다른_표가_든_데이터베이스는_거부한다(
     world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with psycopg.connect(world.database_url, autocommit=True) as connection:
@@ -344,7 +344,7 @@ def test_검색_경로의_첫_스키마가_비어_있어도_뒤의_스키마에_
     ],
     ids=["청킹", "임베딩 모델", "차원"],
 )
-def test_현재_판의_요소가_구성과_다르면_아무것도_쓰지_않고_1이다(
+def test_현재_버전의_요소가_구성과_다르면_아무것도_쓰지_않고_1이다(
     world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str], change: dict[str, JsonValue]
 ) -> None:
     assert _index(_bundle(tmp_path)) == 0

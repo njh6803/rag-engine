@@ -2,7 +2,7 @@
 
 실제 uvicorn 서버와 실제 작업자(한 번 돌기), 공식 MCP 클라이언트의 `search`를 쓰고 임베딩 서버만
 스텁이다. 지운 문서를 관리 API 호출 하나로 복구하면 임베딩을 다시 하지 않고 검색에 돌아오고, 그사이
-색인 판이 바뀌었으면 색인 작업이 들어가 작업자를 돌린 뒤 검색에 나온다. 거절 넷도 HTTP로 본다.
+색인 버전이 바뀌었으면 색인 작업이 들어가 작업자를 돌린 뒤 검색에 나온다. 거절 넷도 HTTP로 본다.
 """
 
 import httpx
@@ -66,14 +66,14 @@ async def test_지운_문서를_복구하면_임베딩_없이_검색에_돌아�
     assert await round_trip.work() == 0
 
 
-async def test_그_사이_색인_판이_바뀌었으면_색인_작업이_들어가고_작업자_뒤에_검색에_나온다(
+async def test_그_사이_색인_버전이_바뀌었으면_색인_작업이_들어가고_작업자_뒤에_검색에_나온다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.drop_reranker()
     first = await round_trip.ingest(*휴가)
     document_id = first.json()["document_id"]
     await round_trip.work()
-    # 살아 있는 문서가 하나 더 있어야 재색인이 새 판을 건설 중으로 두고 작업을 넣는다.
+    # 살아 있는 문서가 하나 더 있어야 재색인이 새 버전을 만드는 중으로 두고 작업을 넣는다.
     await round_trip.ingest(*휴가, fields={"key": "남는.docx"})
     await round_trip.work()
     assert (await round_trip.delete("규정.docx")).status_code == 204

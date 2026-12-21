@@ -2,8 +2,9 @@
 세운다.
 
 `python -m tests.support.tei_stub_main <포트>`를 저장소 루트에서 친다. `/info`, `/v1/embeddings`,
-`/tokenize`, `/rerank`를 `127.0.0.1`에서 낸다. 차원은 기본 판의 차원(`DEFAULT_DIMENSIONS`)이다.
-시험이 쓰는 스텁(`tests/support/tei_stub.py`)과 같은 코드이고 프로세스로만 띄운다.
+`/tokenize`, `/rerank`를 `127.0.0.1`에서 낸다. 차원은 기본 색인 버전의
+차원(`DEFAULT_DIMENSIONS`)이다. 시험이 쓰는 스텁(`tests/support/tei_stub.py`)과 같은 코드이고
+프로세스로만 띄운다.
 
 환경 변수 `TEI_STUB_EMBED_DELAY_SECONDS`가 0보다 크면 임베딩 요청마다 그만큼 기다린 뒤 답한다. 올린
 문서의 상태가 "수집 중"으로 머무는 시간을 만들어 브라우저 시험이 그 상태를 놓치지 않게 한다.

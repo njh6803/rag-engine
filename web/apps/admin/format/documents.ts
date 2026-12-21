@@ -38,7 +38,7 @@ export function chunkNumber(chunk: Pick<ChunkRow, "ordinal">): number {
 
 /**
  * 조각 목록이 비었을 때 그 까닭을 사람의 말로 쓴다. 문서의 상태가 까닭을 가르고, 색인을 마친 문서는 읽은 지식베이스가 없어서인지
- * 아직 이 판에 색인하지 않아서인지를 가른다. 지식베이스 없음인 문서의 문서 화면은 이 글 대신 알림 칸(`NoKnowledgeBasePanel`)을
+ * 아직 이 버전에 색인하지 않아서인지를 가른다. 지식베이스 없음인 문서의 문서 화면은 이 글 대신 알림 칸(`NoKnowledgeBasePanel`)을
  * 그리므로 그 갈래는 모든 상태를 빠짐없이 가르려고 둔 것이다.
  */
 export function emptyChunksMessage(
@@ -111,7 +111,7 @@ export function locationLine(location: ChunkRow["location"]): string {
 /** 문서가 지식베이스 하나에 가진 색인 상태 한 줄(문서의 `indexes` 한 칸). */
 export type DocumentIndex = DocumentRow["indexes"][number];
 
-/** 지식베이스 하나의 판 번호. 지식베이스 목록에서 읽고, 목록을 아직 읽지 못했으면 둘 다 null 이다. */
+/** 지식베이스 하나의 버전 번호. 지식베이스 목록에서 읽고, 목록을 아직 읽지 못했으면 둘 다 null 이다. */
 export interface KnowledgeBaseVersions {
   readonly current: number | null;
   readonly building: number | null;
@@ -121,7 +121,7 @@ export interface KnowledgeBaseVersions {
 export interface IndexedKnowledgeBase {
   readonly id: string;
   readonly name: string;
-  /** 현재 판에 든 이 문서의 조각 수. */
+  /** 현재 버전에 든 이 문서의 조각 수. */
   readonly chunkCount: number;
 }
 
@@ -148,8 +148,8 @@ export function indexedKnowledgeBases(
 }
 
 /**
- * 문서가 지식베이스 하나의 판 하나에 반영된 모양을 한 줄로 쓴다. 현재 판에 조각이 있으면 "검색됩니다", 색인했는데 조각이 없으면
- * "검색되지 않습니다", 새로 만드는 판이면 "새 색인 버전"에 반영한 모양이다. 판 번호를 모르면 번호 없이 "현재 색인 버전"이라 쓴다.
+ * 문서가 지식베이스 하나의 버전 하나에 반영된 모양을 한 줄로 쓴다. 현재 버전에 조각이 있으면 "검색됩니다", 색인했는데 조각이 없으면
+ * "검색되지 않습니다", 새로 만드는 버전이면 "새 색인 버전"에 반영한 모양이다. 버전 번호를 모르면 번호 없이 "현재 색인 버전"이라 쓴다.
  */
 export function indexStatusText(index: DocumentIndex, versionNumber: number | null): string {
   const building = index.index_version === "building";

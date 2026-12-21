@@ -29,7 +29,7 @@ def fit_section(
 ) -> tuple[str, ...]:
     """절 경로 줄이 상한의 4분의 1 안이 될 때까지 바깥 제목부터 뺀다. 안쪽 제목 하나는 늘 남는다.
     `line_tokens`는 `section_candidates`가 낸 줄의 토큰 수다. 청킹이 조각을 지을 때와 토크나이저
-    판만 다른 판이 조각을 복사하며 글을 되지을 때 같은 규칙을 쓰도록 한 자리에 둔다."""
+    버전만 다른 버전이 조각을 복사하며 글을 되지을 때 같은 규칙을 쓰도록 한 자리에 둔다."""
     limit = section_token_limit(max_tokens)
     for start in range(len(full)):
         candidate = full[start:]

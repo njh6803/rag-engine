@@ -1,10 +1,10 @@
 """지식베이스 관리 API(명세 "관리 API", 스토리 33). 모두 `admin` 토큰의 몫이다(인증 미들웨어가
 `reader`의 REST를 막는다).
 
-`GET /knowledge-bases`와 `GET /knowledge-bases/{knowledge_base_id}`는 "재색인 필요"와 건설 중인
-판의 진행을 낸다. 지식베이스는 이름이 아니라 UUID로 가리킨다. `POST
-/knowledge-bases/{knowledge_base_id}/reindex`는 새 판을 만들고 문서마다 작업을 넣어 202로
-답한다. 이미 건설 중인 판이 있으면 409 `reindex_in_progress`다.
+`GET /knowledge-bases`와 `GET /knowledge-bases/{knowledge_base_id}`는 "재색인 필요"와 만드는 중인
+버전의 진행을 낸다. 지식베이스는 이름이 아니라 UUID로 가리킨다. `POST
+/knowledge-bases/{knowledge_base_id}/reindex`는 새 버전을 만들고 문서마다 작업을 넣어 202로
+답한다. 이미 만드는 중인 버전이 있으면 409 `reindex_in_progress`다.
 """
 
 from datetime import UTC, datetime
@@ -87,7 +87,7 @@ _REINDEX_RESPONSES: dict[int | str, dict[str, object]] = {
     **_NOT_FOUND,
     409: {
         "model": ProblemDetails,
-        "description": "건설 중인 색인 판이 이미 있다(`reindex_in_progress`)",
+        "description": "만드는 중인 색인 버전이 이미 있다(`reindex_in_progress`)",
     },
 }
 

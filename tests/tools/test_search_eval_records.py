@@ -128,7 +128,7 @@ def _write_all(bundle: Path, out: Path, reranker_url: str) -> None:
     assert _run(bundle, out, "--records", "write", *DEVICE, through="rerank") == 0
 
 
-def test_write가_기록을_만들고_장치와_판과_요청_지문을_records_json에_적는다(
+def test_write가_기록을_만들고_장치와_버전과_요청_지문을_records_json에_적는다(
     world: World, tmp_path: Path
 ) -> None:
     bundle = _bundle(tmp_path)
@@ -460,7 +460,7 @@ def test_write는_요청_지문이_다른_파일의_옛_값을_옮기지_않고_
     del world
 
 
-def test_tei_판만_바꾼_뒤의_write는_그_파일의_옛_값을_옮기지_않는다(
+def test_tei_버전만_바꾼_뒤의_write는_그_파일의_옛_값을_옮기지_않는다(
     world: World, tei_stub: TeiStub, tmp_path: Path
 ) -> None:
     bundle = _bundle(tmp_path)
@@ -473,7 +473,7 @@ def test_tei_판만_바꾼_뒤의_write는_그_파일의_옛_값을_옮기지_�
 
     # 그 실행이 쓴 열쇠의 수(질의 둘)만큼 다시 계산한다.
     sent = _embedded_texts(tei_stub)
-    assert sent == 2, f"TEI 판이 다른 기록 뒤 다시 계산한 글 수: {sent}"
+    assert sent == 2, f"TEI 버전이 다른 기록 뒤 다시 계산한 글 수: {sent}"
     entry = _entries(bundle)["query-embeddings"]
     assert isinstance(entry, dict)
     assert entry["tei_version"] == "1.9.5"
@@ -644,7 +644,7 @@ def test_validate는_요청_지문이_다르면_실패하고_다시_만들_기�
     del world
 
 
-def test_validate는_records_json의_tei_판이_구성과_다르면_실패한다(
+def test_validate는_records_json의_tei_버전이_구성과_다르면_실패한다(
     world: World, reranker_url: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bundle = _bundle(tmp_path)
@@ -660,7 +660,7 @@ def test_validate는_records_json의_tei_판이_구성과_다르면_실패한다
     del world
 
 
-def test_validate는_구성의_tei_판이_compose의_이미지_태그와_다르면_실패한다(
+def test_validate는_구성의_tei_버전이_compose의_이미지_태그와_다르면_실패한다(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bundle = _bundle(tmp_path)

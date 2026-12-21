@@ -1,6 +1,6 @@
 """묶음의 내용 해시(티켓 search-eval 04, 명세 "보고서"의 내용 해시 항목).
 
-같은 해시는 같은 검색 구성과 같은 질문을 뜻해야 한다. 판정 모델이나 지시문의 판만 바뀐 묶음은 같은
+같은 해시는 같은 검색 구성과 같은 질문을 뜻해야 한다. 판정 모델이나 지시문의 버전만 바뀐 묶음은 같은
 해시이고, 검색의 숫자에 닿는 입력이 바뀐 묶음은 다른 해시이다.
 """
 
@@ -43,9 +43,9 @@ def test_같은_묶음은_같은_해시이고_해시는_소문자_16진_예순�
 @pytest.mark.parametrize(
     "change",
     [{"judge_model": "다른-판정-모델"}, {"judge_prompt_version": "2"}],
-    ids=["판정 모델", "판정 지시문의 판"],
+    ids=["판정 모델", "판정 지시문의 버전"],
 )
-def test_판정_모델과_지시문의_판만_바뀐_묶음은_같은_해시다(
+def test_판정_모델과_지시문의_버전만_바뀐_묶음은_같은_해시다(
     tmp_path: Path, change: dict[str, JsonValue]
 ) -> None:
     root = write_bundle(tmp_path / "bundle")
@@ -64,7 +64,7 @@ def test_판정_모델과_지시문의_판만_바뀐_묶음은_같은_해시다(
         {"embedding_model": "다른/모델"},
         {"chunking": {"strategy": "structure_first", "max_tokens": 256, "overlap_tokens": 64}},
     ],
-    ids=["TEI 판", "후보 수", "임베딩 모델", "청킹"],
+    ids=["TEI 버전", "후보 수", "임베딩 모델", "청킹"],
 )
 def test_검색의_숫자에_닿는_구성이_바뀐_묶음은_다른_해시다(
     tmp_path: Path, change: dict[str, JsonValue]

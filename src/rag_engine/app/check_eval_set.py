@@ -111,8 +111,8 @@ def _query_problems(
         problems.append(
             EvalProblem(
                 where,
-                "filter의 groups는 이 판에서 쓰지 못한다. 그룹 필터는 아무 문서에도 맞지 않거나 "
-                "거르지 않는 것과 같다",
+                "filter의 groups는 이 묶음 버전에서 쓰지 못한다. "
+                "그룹 필터는 아무 문서에도 맞지 않거나 거르지 않는 것과 같다",
             )
         )
     if item is not None:

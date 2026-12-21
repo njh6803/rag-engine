@@ -128,7 +128,7 @@ async def test_건너뛴_문서는_받은_상태로_돌아가고_건너뜀_사�
 
 
 async def test_색인_상태만_실패한_문서도_받는다(pipeline: Pipeline) -> None:
-    """문서 행은 `parsed`인데 판 하나의 색인이 실패해 화면이 `failed`로 보이는 문서다."""
+    """문서 행은 `parsed`인데 버전 하나의 색인이 실패해 화면이 `failed`로 보이는 문서다."""
     ingested = await pipeline.ingest(휴가)
     await _work(pipeline)
     async with pipeline.engine.begin() as connection:

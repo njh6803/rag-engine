@@ -1,9 +1,9 @@
-"""재색인 시작과 판 전환, 물러난 판의 정리, 토크나이저 판만 다른 재색인(명세 "수집 파이프라인과
-작업", 티켓 14).
+"""재색인 시작과 버전 전환, 물러난 버전의 정리, 토크나이저 버전만 다른 재색인(명세 "수집
+파이프라인과 작업", 티켓 14).
 
 실제 테스트 PostgreSQL, 실제 파서 자식 프로세스, 실제 청커와 Kiwi 위에서 돈다. 임베딩 서버만
 `TeiStub`이다. "재색인 필요"는 지식베이스 행의 청킹 설정을 직접 고치거나(청킹 해시가 달라진다)
-키워드 규칙 판 상수를 바꿔(토크나이저 판만 달라진다) 만든다.
+키워드 규칙 버전 상수를 바꿔(토크나이저 버전만 달라진다) 만든다.
 """
 
 import asyncio
@@ -65,7 +65,9 @@ async def test_모르는_지식베이스는_재색인을_시작하지_못한다(
     assert raised.value.code is ErrorCode.KNOWLEDGE_BASE_NOT_FOUND
 
 
-async def test_문서가_없으면_새_판을_만들자마자_전환하고_옛_판을_물린다(pipeline: Pipeline) -> None:
+async def test_문서가_없으면_새_버전을_만들자마자_전환하고_옛_버전을_물린다(
+    pipeline: Pipeline,
+) -> None:
     await set_chunk_tokens(pipeline, NEW_CHUNK_TOKENS)
 
     started = await start(pipeline)
@@ -99,7 +101,7 @@ async def test_살아_있는_문서마다_pending과_작업을_넣고_지운_문
     assert (await pipeline.job_statuses(kept))[-1] == "queued"
 
 
-async def test_대기_작업이_있는_문서에는_작업을_더_넣지_않고_그_작업이_새_판도_채운다(
+async def test_대기_작업이_있는_문서에는_작업을_더_넣지_않고_그_작업이_새_버전도_채운다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -116,12 +118,12 @@ async def test_대기_작업이_있는_문서에는_작업을_더_넣지_않고_
     await index_document(pipeline.deps(), await pipeline.claim())
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
     assert current is not None and current.id == building.id, (
-        f"마지막 색인 뒤에도 현재 판이 옛 판이다: {await _statuses(pipeline)}"
+        f"마지막 색인 뒤에도 현재 버전이 옛 버전이다: {await _statuses(pipeline)}"
     )
     assert await pipeline.chunk_texts(ingested.document_id, current) != []
 
 
-async def test_건설_중인_판이_있으면_두_번째_재색인은_거절한다(pipeline: Pipeline) -> None:
+async def test_만드는_중인_버전이_있으면_두_번째_재색인은_거절한다(pipeline: Pipeline) -> None:
     await ingest_and_index(pipeline, 휴가)
     await set_chunk_tokens(pipeline, NEW_CHUNK_TOKENS)
     await start(pipeline)
@@ -133,7 +135,7 @@ async def test_건설_중인_판이_있으면_두_번째_재색인은_거절한�
     assert len(await versions_of(pipeline)) == 2
 
 
-async def test_마지막_pending이_사라지면_새_판이_현재가_되고_옛_판은_물러난다(
+async def test_마지막_pending이_사라지면_새_버전이_현재가_되고_옛_버전은_물러난다(
     pipeline: Pipeline,
 ) -> None:
     first = await ingest_and_index(pipeline, 휴가, "휴가.docx")
@@ -165,8 +167,8 @@ async def test_전환한_뒤에_옛_상태로_전환_검사를_불러도_아무�
     building = await version_of(pipeline, IndexVersionStatus.BUILDING)
     assert building is not None
     await index_all_queued(pipeline)
-    # 두 번째 재색인까지 끝나면 처음 건설 중이던 판은 물러난 판이다. 옛 상태로 부른 검사가 그 판을
-    # 현재 판으로 되살리지 않아야 한다.
+    # 두 번째 재색인까지 끝나면 처음 만드는 중이던 버전은 물러난 버전이다. 옛 상태로 부른 검사가 그
+    # 버전을 현재 버전으로 되살리지 않아야 한다.
     await set_chunk_tokens(pipeline, NEW_CHUNK_TOKENS * 2)
     await start(pipeline)
     await index_all_queued(pipeline)
@@ -177,7 +179,7 @@ async def test_전환한_뒤에_옛_상태로_전환_검사를_불러도_아무�
         await check_version_switch(transaction, building)
 
     assert await _statuses(pipeline) == before, (
-        f"옛 상태의 검사가 판을 바꿨다: {await _statuses(pipeline)}"
+        f"옛 상태의 검사가 버전을 바꿨다: {await _statuses(pipeline)}"
     )
 
 
@@ -215,7 +217,7 @@ async def test_문서가_영구_실패해도_pending이_없으면_전환하고_f
     assert await state_status(pipeline, ingested, current) is IndexStateStatus.FAILED
 
 
-async def test_물러난_판의_조각과_색인은_정리가_지우고_다시_불러도_아무것도_하지_않는다(
+async def test_물러난_버전의_조각과_색인은_정리가_지우고_다시_불러도_아무것도_하지_않는다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await ingest_and_index(pipeline, 휴가, "휴가.docx")
@@ -236,16 +238,18 @@ async def test_물러난_판의_조각과_색인은_정리가_지우고_다시_�
         f"묶음 정리가 지운 조각 {[count for _, count in deleted]}개, 저장된 조각 {stored}개"
     )
     left = await chunk_count(pipeline, old)
-    assert left == 0, f"정리한 뒤에도 물러난 판에 조각 {left}개가 남았다"
+    assert left == 0, f"정리한 뒤에도 물러난 버전에 조각 {left}개가 남았다"
     still = await index_exists(pipeline, old)
-    assert not still, f"정리한 뒤에도 물러난 판의 HNSW 색인이 남았다: {still}"
+    assert not still, f"정리한 뒤에도 물러난 버전의 HNSW 색인이 남았다: {still}"
     assert await clean_retired_versions(maintenance) == []
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
     assert current is not None and await pipeline.chunk_texts(ingested, current) != []
     assert await index_exists(pipeline, current)
 
 
-async def test_작업자가_마지막_작업을_끝내면_물러난_판을_바로_정리한다(pipeline: Pipeline) -> None:
+async def test_작업자가_마지막_작업을_끝내면_물러난_버전을_바로_정리한다(
+    pipeline: Pipeline,
+) -> None:
     await ingest_and_index(pipeline, 휴가)
     await set_chunk_tokens(pipeline, NEW_CHUNK_TOKENS)
     await start(pipeline)
@@ -256,7 +260,7 @@ async def test_작업자가_마지막_작업을_끝내면_물러난_판을_바�
     assert not await index_exists(pipeline, pipeline.version)
 
 
-async def test_판마다_자기_청킹_설정으로_조각을_낸다(pipeline: Pipeline) -> None:
+async def test_버전마다_자기_청킹_설정으로_조각을_낸다(pipeline: Pipeline) -> None:
     paragraphs = [f"{n}번째 규정은 휴가를 신청하는 절차와 승인 기준을 설명한다." for n in range(40)]
     ingested = await ingest_and_index(pipeline, docx_bytes("제1조 휴가", *paragraphs))
     await set_chunk_tokens(pipeline, NEW_CHUNK_TOKENS)
@@ -269,11 +273,11 @@ async def test_판마다_자기_청킹_설정으로_조각을_낸다(pipeline: P
     old_count = len(await pipeline.chunk_texts(ingested, pipeline.version))
     new_count = len(await pipeline.chunk_texts(ingested, current))
     assert old_count >= 1 and new_count > old_count, (
-        f"새 판의 조각이 더 많지 않다: 옛 판 {old_count}개, 새 판 {new_count}개"
+        f"새 버전의 조각이 더 많지 않다: 옛 버전 {old_count}개, 새 버전 {new_count}개"
     )
 
 
-async def test_토크나이저_판만_다르면_조각과_임베딩을_복사하고_키워드만_다시_만든다(
+async def test_토크나이저_버전만_다르면_조각과_임베딩을_복사하고_키워드만_다시_만든다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingested = await ingest_and_index(pipeline, 휴가)
@@ -288,8 +292,8 @@ async def test_토크나이저_판만_다르면_조각과_임베딩을_복사하
 
     await index_document(pipeline.deps(), await pipeline.claim())
 
-    # 작업은 살아 있는 판마다 재료를 만들므로 현재 판은 평소대로 임베딩을 한 번 부른다.
-    # 복사하는 건설 중인 판은 임베딩을 부르지 않는다.
+    # 작업은 살아 있는 버전마다 재료를 만들므로 현재 버전은 평소대로 임베딩을 한 번 부른다.
+    # 복사하는 만드는 중인 버전은 임베딩을 부르지 않는다.
     assert pipeline.stub.count(EMBEDDINGS) == embedded_before + 1
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
     assert current is not None and current.id == building.id
@@ -302,7 +306,7 @@ async def test_토크나이저_판만_다르면_조각과_임베딩을_복사하
     assert await state_status(pipeline, ingested, current) is IndexStateStatus.INDEXED
 
 
-async def test_복사한_조각의_임베딩과_위치는_옛_판과_같다(
+async def test_복사한_조각의_임베딩과_위치는_옛_버전과_같다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingested = await ingest_and_index(pipeline, 휴가)
@@ -331,7 +335,7 @@ async def test_복사한_조각의_임베딩과_위치는_옛_판과_같다(
     assert by_version[current.id] == by_version[pipeline.version.id] != []
 
 
-async def test_옛_판의_조각이_옛_내용이면_복사하지_않고_새로_청킹하고_임베딩한다(
+async def test_옛_버전의_조각이_옛_내용이면_복사하지_않고_새로_청킹하고_임베딩한다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingested = await ingest_and_index(pipeline, 휴가)
@@ -342,7 +346,7 @@ async def test_옛_판의_조각이_옛_내용이면_복사하지_않고_새로_
 
     await index_document(pipeline.deps(), await pipeline.claim())
 
-    # 현재 판과 건설 중인 판이 각자 임베딩을 한 번씩 부른다.
+    # 현재 버전과 만드는 중인 버전이 각자 임베딩을 한 번씩 부른다.
     calls = pipeline.stub.count(EMBEDDINGS) - embedded_before
     assert calls == 2, f"임베딩 호출이 {calls}번 늘어 기대한 2번과 다르다"
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
@@ -351,7 +355,9 @@ async def test_옛_판의_조각이_옛_내용이면_복사하지_않고_새로_
     assert any("출장비" in text for text in texts)
 
 
-async def test_다음_재색인_시작이_물러난_판에_남은_조각을_먼저_정리한다(pipeline: Pipeline) -> None:
+async def test_다음_재색인_시작이_물러난_버전에_남은_조각을_먼저_정리한다(
+    pipeline: Pipeline,
+) -> None:
     await ingest_and_index(pipeline, 휴가)
     await set_chunk_tokens(pipeline)
     await start(pipeline)
@@ -363,7 +369,7 @@ async def test_다음_재색인_시작이_물러난_판에_남은_조각을_먼�
     await start(pipeline)
 
     left = await chunk_count(pipeline, old)
-    assert left == 0, f"다시 시작한 뒤에도 물러난 판에 조각 {left}개가 남았다"
+    assert left == 0, f"다시 시작한 뒤에도 물러난 버전에 조각 {left}개가 남았다"
     assert not await index_exists(pipeline, old)
 
 
@@ -407,7 +413,7 @@ async def test_정리를_겹쳐_돌려도_오류_없이_조각을_한_번씩만_
     assert not await index_exists(pipeline, old)
 
 
-async def test_건설_중인_판의_진행은_색인_상태를_상태마다_센다(pipeline: Pipeline) -> None:
+async def test_만드는_중인_버전의_진행은_색인_상태를_상태마다_센다(pipeline: Pipeline) -> None:
     await ingest_and_index(pipeline, 휴가, "휴가.docx")
     await ingest_and_index(pipeline, 출장, "출장.docx")
     await set_chunk_tokens(pipeline)

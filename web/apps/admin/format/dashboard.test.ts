@@ -1,4 +1,4 @@
-// 확인 필요 상자의 문장 규칙(티켓 02 "재색인 알림"). 서버가 주는 까닭 코드와 건설 중인 판의 진행을 화면의 말로 바꾼다.
+// 확인 필요 상자의 문장 규칙(티켓 02 "재색인 알림"). 서버가 주는 까닭 코드와 만드는 중인 버전의 진행을 화면의 말로 바꾼다.
 
 import { describe, expect, test } from "vitest";
 import { aBackupStatus, aBackupWarning, aKnowledgeBase } from "../testing/dashboard";
@@ -77,8 +77,8 @@ describe("검색 문장", () => {
   });
 });
 
-describe("건설 중인 줄의 문장", () => {
-  test("처리한 수와 전체를 천 단위로 끊고 만드는 판 번호와 검색 안내를 쓴다", () => {
+describe("만드는 중인 줄의 문장", () => {
+  test("처리한 수와 전체를 천 단위로 끊고 만드는 버전 번호와 검색 안내를 쓴다", () => {
     const row = rebuildingText(aKnowledgeBase({ building: BUILDING }));
     expect(row?.counts).toBe("12,410 / 18,902 문서");
     expect(row?.note).toBe(
@@ -106,13 +106,13 @@ describe("건설 중인 줄의 문장", () => {
     expect(row?.ratio).toBe(0);
   });
 
-  test("건설 중인 판이 없으면 null 이다", () => {
+  test("만드는 중인 버전이 없으면 null 이다", () => {
     expect(rebuildingText(aKnowledgeBase())).toBeNull();
   });
 });
 
 describe("확인 필요 줄", () => {
-  test("까닭이 없고 건설 중도 아니면 줄이 없다", () => {
+  test("까닭이 없고 만드는 중도 아니면 줄이 없다", () => {
     expect(attentionRows([aKnowledgeBase()])).toEqual([]);
   });
 
@@ -123,7 +123,7 @@ describe("확인 필요 줄", () => {
     expect(rows.map((row) => [row.kind, row.knowledgeBase.name])).toEqual([["needed", "default"]]);
   });
 
-  test("건설 중이면 까닭이 남아 있어도 진행 줄 하나만 선다", () => {
+  test("만드는 중이면 까닭이 남아 있어도 진행 줄 하나만 선다", () => {
     const rows = attentionRows([
       aKnowledgeBase({
         reindex_needed: true,

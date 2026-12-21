@@ -1,7 +1,7 @@
 """커밋된 공공 문서 묶음 `evals/public-docs/`의 저장소 상태 시험(티켓 search-eval 10, 명세 Testing
 Decisions의 "저장소 상태의 시험").
 
-하나는 지금 통과함을 재는 시험이다. 묶음이 `validate`의 파일 검사(형식, 해시, 용량, 기록의 판과
+하나는 지금 통과함을 재는 시험이다. 묶음이 `validate`의 파일 검사(형식, 해시, 용량, 기록의 버전과
 크기와 요청 지문)를 지나야 한다. 다른 하나는 위반을 잡는 변이 시험이다. 묶음을 임시 폴더에
 복사해 한 곳을 어기면 같은 검사가 그것을 까닭과 함께 잡아야 한다. 훑은 범위가 비면 위반 0으로
 조용히 초록이므로 문서와 기대 근거와 기록 파일의 수가 비지 않은 것도 함께 본다.
@@ -86,7 +86,7 @@ def test_기대_근거가_목록에_없는_문서를_가리키면_파일_검사�
     )
 
 
-def test_추론_기록의_판이_구성과_다르면_파일_검사가_잡는다(tmp_path: Path) -> None:
+def test_추론_기록의_버전이_구성과_다르면_파일_검사가_잡는다(tmp_path: Path) -> None:
     copy = _copy_bundle(tmp_path)
     manifest = copy / "records" / "records.json"
     text = manifest.read_text(encoding="utf-8")

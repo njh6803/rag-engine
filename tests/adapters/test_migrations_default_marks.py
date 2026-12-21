@@ -1,5 +1,5 @@
 """마이그레이션 0008이 더하는 그룹의 "기본" 표시와 지식베이스의 "리랭커 사용" 칸(group-kb 명세
-"데이터 모델과 마이그레이션"). 지금 행의 값은 0007 판에 행을 넣어 둔 뒤 올려서 본다.
+"데이터 모델과 마이그레이션"). 지금 행의 값은 0007 버전에 행을 넣어 둔 뒤 올려서 본다.
 """
 
 from typing import Literal
@@ -151,7 +151,7 @@ def test_지식베이스를_새로_넣을_때_리랭커_사용을_적지_않으�
     assert row == (False,)
 
 
-def test_올려도_색인_판과_지식베이스의_다른_칸은_그대로다(at_0007: str) -> None:
+def test_올려도_색인_버전과_지식베이스의_다른_칸은_그대로다(at_0007: str) -> None:
     with _connect(at_0007) as connection:
         knowledge_base_id = _knowledge_base(connection, "default", is_default=True, min_score=0.2)
         _insert(

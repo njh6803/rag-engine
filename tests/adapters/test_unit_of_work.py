@@ -138,7 +138,7 @@ async def test_네_속성의_쓰기는_한_번에_커밋되고_작업이_그_문
         assert await transaction.documents.get(document.id) == document
 
 
-async def test_조각의_복사_칸은_문서_행의_지금_값으로_모든_판에서_고쳐진다(
+async def test_조각의_복사_칸은_문서_행의_지금_값으로_모든_버전에서_고쳐진다(
     engine: AsyncEngine, empty_database_url: str
 ) -> None:
     unit_of_work = PostgresUnitOfWork(engine)
@@ -183,7 +183,7 @@ async def test_조각의_복사_칸은_문서_행의_지금_값으로_모든_판
         )
 
 
-async def test_판의_HNSW_부분_색인은_판마다_코사인_거리로_만들어져_카탈로그에_있다(
+async def test_버전의_HNSW_부분_색인은_버전마다_코사인_거리로_만들어져_카탈로그에_있다(
     engine: AsyncEngine, empty_database_url: str
 ) -> None:
     unit_of_work = PostgresUnitOfWork(engine)
@@ -281,7 +281,7 @@ async def test_지식베이스_행을_잠그면_잠근_뒤의_행을_ID_순으�
     assert locked_for_share == locked_for_update
 
 
-async def test_첫_판으로_바꾸면_현재_판_참조와_상태가_함께_바뀐다(engine: AsyncEngine) -> None:
+async def test_첫_버전으로_바꾸면_현재_버전_참조와_상태가_함께_바뀐다(engine: AsyncEngine) -> None:
     unit_of_work = PostgresUnitOfWork(engine)
     knowledge_base = make_knowledge_base()
     version = make_index_version(knowledge_base, IndexVersionStatus.BUILDING)

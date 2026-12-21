@@ -14,7 +14,7 @@
 재시도 소진은 지식베이스 행을 `FOR UPDATE`로 잠가 재색인 시작이 쓴 `pending`과 작업을 보고
 판정한다. 문서가 지워지지 않았고, 같은 문서를 처음부터 맡을 다른 작업이 없고, 세대가 마지막
 시도가 올린 값 그대로일 때만(올린 값이 없으면 다른 작업만 본다) 지금 내용으로 색인되지 않은 살아
-있는 판에서 그 문서의 조각을 지우고 색인 상태를 마지막 오류 코드로 `failed`로 쓴다. 문서 상태는
+있는 버전에서 그 문서의 조각을 지우고 색인 상태를 마지막 오류 코드로 `failed`로 쓴다. 문서 상태는
 바꾸지 않는다.
 """
 
@@ -98,7 +98,7 @@ async def _exhaust_source_job(deps: IndexDocumentDeps, job: Job, outcome: JobOut
 async def _lock_knowledge_bases(
     transaction: Transaction, group_id: UUID, mode: LockMode
 ) -> list[IndexVersion]:
-    """그 그룹이 든 지식베이스 행을 ID 순으로 잠그고, 잠근 뒤에 읽은 살아 있는 판을 낸다."""
+    """그 그룹이 든 지식베이스 행을 ID 순으로 잠그고, 잠근 뒤에 읽은 살아 있는 버전을 낸다."""
     listed = await transaction.catalog.list_knowledge_bases_of_group(group_id)
     locked = await transaction.catalog.lock_knowledge_bases([row.id for row in listed], mode)
     return await _live_versions(transaction, [row.id for row in locked])
@@ -123,7 +123,7 @@ async def _owns_failure(transaction: Transaction, job: Job, document: Document) 
 
 
 async def _is_stale(transaction: Transaction, document: Document, version: IndexVersion) -> bool:
-    """문서가 그 판에 지금 내용으로 색인되어 있지 않은가. 색인 상태가 `pending`이거나 없거나,
+    """문서가 그 버전에 지금 내용으로 색인되어 있지 않은가. 색인 상태가 `pending`이거나 없거나,
     `indexed`인데 만든 내용 해시가 문서의 내용 해시와 다르면 그렇다."""
     state = await transaction.index.get_state(document.id, version.id)
     if state is None or state.status is IndexStateStatus.PENDING:

@@ -1,13 +1,13 @@
-"""`VectorIndex` 어댑터. 판마다의 HNSW 부분 색인과 조각, 색인 상태, 검색 질의를 맡는다(명세 "데이터
-모델과 스키마", "검색 흐름").
+"""`VectorIndex` 어댑터. 버전마다의 HNSW 부분 색인과 조각, 색인 상태, 검색 질의를 맡는다(명세
+"데이터 모델과 스키마", "검색 흐름").
 
-벡터 열은 차원을 적지 않은 `vector`라서 색인은 판마다 부분 표현식 색인이다. 질의도 같은 캐스트
+벡터 열은 차원을 적지 않은 `vector`라서 색인은 버전마다 부분 표현식 색인이다. 질의도 같은 캐스트
 `embedding::vector(D)`를 써야 이 색인을 탄다. 거리는 코사인이다.
 
-검색 질의는 판과 차원을 문장에 리터럴로 렌더링한다. PostgreSQL 18 문서의 부분 색인 절(11.8)은 색인의
-술어를 계획 시점에 맞추므로 `index_version_id = $1`처럼 매개변수인 조건은 일반 계획에서 부분 색인을
-쓰지 못한다. 문장 하나에 판 하나가 들어가면 psycopg가 같은 문장을 다섯 번 넘게 돌려 서버에
-준비시키고 일반 계획을 골라도 술어가 상수라 색인을 쓴다. 판 UUID와 차원은 데이터베이스가 낸 UUID와
+검색 질의는 버전과 차원을 문장에 리터럴로 렌더링한다. PostgreSQL 18 문서의 부분 색인 절(11.8)은
+색인의 술어를 계획 시점에 맞추므로 `index_version_id = $1`처럼 매개변수인 조건은 일반 계획에서 부분
+색인을 쓰지 못한다. 문장 하나에 버전 하나가 들어가면 psycopg가 같은 문장을 다섯 번 넘게 돌려 서버에
+준비시키고 일반 계획을 골라도 술어가 상수라 색인을 쓴다. 버전 UUID와 차원은 데이터베이스가 낸 UUID와
 정수라 문자열에 바깥 글이 끼지 않는다. 질의 벡터와 키워드와 후보 수는 매개변수다.
 
 삭제 보관함(`archived_chunks`)은 조각 표의 칸에 보관 시각만 더한 것이다. 보관(`archive_chunks`)은
@@ -130,8 +130,8 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
 
 
 def _final_select(query: SearchQuery, extra_columns: str, order_by: str) -> str:
-    """합친 `fused` CTE에 조각, 문서, 원천, 그룹의 칸을 붙이고 질의한 판이 현재 판인지 읽는 마지막
-    `SELECT`. 후보가 없어도 `is_current`를 읽도록 한 줄은 늘 나온다.
+    """합친 `fused` CTE에 조각, 문서, 원천, 그룹의 칸을 붙이고 질의한 버전이 현재 버전인지 읽는
+    마지막 `SELECT`. 후보가 없어도 `is_current`를 읽도록 한 줄은 늘 나온다.
 
     지움 표시가 선 원천의 조각은 안쪽 `JOIN`에서 빠진다(원천을 지운 순간부터 그 원천의 문서는 지워진
     문서로 읽힌다. 후보를 뽑는 질의는 조각 표만 읽는다). 안쪽 결과를 `LEFT JOIN`으로 붙여 한 줄을
@@ -286,7 +286,7 @@ class PostgresVectorIndex:
         self._connection = connection
 
     async def create_version_index(self, version: IndexVersion) -> None:
-        # DDL은 바인딩 값을 받지 못한다. 차원은 정수, 판은 UUID라 문자열에 바깥 글이 끼지 않는다.
+        # DDL은 바인딩 값을 받지 못한다. 차원은 정수, 버전은 UUID라 문자열에 바깥 글이 끼지 않는다.
         await self._connection.execute(
             sa.text(
                 f'CREATE INDEX "{version_index_name(version.id)}" ON chunks'
@@ -641,7 +641,7 @@ class PostgresVectorIndex:
         return SearchDiagnosis(is_current=is_current, hits=lines)
 
     async def explain_diagnosis(self, query: SearchQuery, *, scan: CandidateScan) -> str:
-        """진단 문장의 계획을 글로 낸다. 시험이 `scan`마다 판의 HNSW 부분 색인을 쓰는지 본다.
+        """진단 문장의 계획을 글로 낸다. 시험이 `scan`마다 버전의 HNSW 부분 색인을 쓰는지 본다.
         `INDEX`는 작은 표에서도 색인을 고르게 `explain_search`처럼 순차 스캔을 끄고 트랜잭션이
         끝날 때까지 그대로 둔다. `EXACT`는 실제 호출과 같은 설정으로 계획을 보려고 순차 스캔을
         끄지 않는다. 그래서 `INDEX`의 계획을 본 뒤 같은 트랜잭션에서 `EXACT`의 계획을 보면 안
@@ -656,7 +656,7 @@ class PostgresVectorIndex:
         return plan
 
     async def explain_search(self, query: SearchQuery) -> str:
-        """검색 문장의 계획을 글로 낸다. 시험이 판의 HNSW 부분 색인을 쓰는지 본다. 작은 표에서도
+        """검색 문장의 계획을 글로 낸다. 시험이 버전의 HNSW 부분 색인을 쓰는지 본다. 작은 표에서도
         색인을 고르게 순차 스캔을 끈다."""
         await self._connection.execute(sa.text("SET LOCAL enable_seqscan = off"))
         rows = await self._connection.execute(

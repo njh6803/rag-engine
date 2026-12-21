@@ -89,9 +89,9 @@ new = '''False'''
 
 [[mutation]]
 name = "write가 TEI 판이 다른 파일의 옛 값을 옮긴다"
-tests = ["tests/tools/test_search_eval_records.py::test_tei_판만_바꾼_뒤의_write는_그_파일의_옛_값을_옮기지_않는다"]
+tests = ["tests/tools/test_search_eval_records.py::test_tei_버전만_바꾼_뒤의_write는_그_파일의_옛_값을_옮기지_않는다"]
 expect = "red"
-expect_output = ["TEI 판이 다른 기록 뒤 다시 계산한 글 수: 0"]
+expect_output = ["TEI 버전이 다른 기록 뒤 다시 계산한 글 수: 0"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/inference_records.py"
@@ -249,7 +249,7 @@ new = '''if False:'''
 
 [[mutation]]
 name = "validate가 records.json의 TEI 판 불일치를 지나친다"
-tests = ["tests/tools/test_search_eval_records.py::test_validate는_records_json의_tei_판이_구성과_다르면_실패한다"]
+tests = ["tests/tools/test_search_eval_records.py::test_validate는_records_json의_tei_버전이_구성과_다르면_실패한다"]
 expect = "red"
 expect_output = ["의 오류 1건"]
 

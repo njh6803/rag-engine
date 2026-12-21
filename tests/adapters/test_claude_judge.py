@@ -52,7 +52,7 @@ def _text(value: str) -> JsonValue:
     return {"type": "text", "text": value}
 
 
-def test_지시문의_판은_1부터의_정수다() -> None:
+def test_지시문의_버전은_1부터의_정수다() -> None:
     assert PROMPT_VERSION == 1
 
 

@@ -46,8 +46,8 @@ FAILED = IndexStateStatus.FAILED
 
 @dataclass(frozen=True)
 class Case:
-    """문서 하나. `states`는 판의 이름(`k1`, `k1+`, `k2`, `k3+`)에 칸마다 색인 상태를 짝지은 것이다.
-    `k1+`처럼 `+`가 붙은 이름은 그 지식베이스의 건설 중인 판이다."""
+    """문서 하나. `states`는 버전의 이름(`k1`, `k1+`, `k2`, `k3+`)에 칸마다 색인 상태를 짝지은
+    것이다. `k1+`처럼 `+`가 붙은 이름은 그 지식베이스의 만드는 중인 버전이다."""
 
     key: str
     group: str
@@ -90,7 +90,7 @@ CASES = (
     Case("색인 대기", "g1", OverallStatus.INGESTING, states=(("k1", PENDING),)),
     Case("성공", "g1", OverallStatus.INDEXED, states=(("k1", INDEXED),)),
     Case(
-        "판 실패",
+        "버전 실패",
         "g1",
         OverallStatus.FAILED,
         states=(("k1", FAILED),),
@@ -98,16 +98,16 @@ CASES = (
     ),
     Case("재색인 중 대기", "g1", OverallStatus.INDEXED, states=(("k1", INDEXED), ("k1+", PENDING))),
     Case("재색인 중 실패", "g1", OverallStatus.INDEXED, states=(("k1", INDEXED), ("k1+", FAILED))),
-    # 현재 판의 상태가 먼저고 건설 중인 판이 성공이어도 그것을 가리지 못한다.
+    # 현재 버전의 상태가 먼저고 만드는 중인 버전이 성공이어도 그것을 가리지 못한다.
     Case(
-        "현재 판 실패 건설 중 성공",
+        "현재 버전 실패 만드는 중 성공",
         "g1",
         OverallStatus.FAILED,
         states=(("k1", FAILED), ("k1+", INDEXED)),
         expected_error_code=ErrorCode.EMBEDDING_UNAVAILABLE,
     ),
     Case(
-        "현재 판 대기 건설 중 성공",
+        "현재 버전 대기 만드는 중 성공",
         "g1",
         OverallStatus.INGESTING,
         states=(("k1", PENDING), ("k1+", INDEXED)),
@@ -121,16 +121,16 @@ CASES = (
     ),
     Case("실패와 대기", "g2", OverallStatus.INGESTING, states=(("k1", FAILED), ("k2", PENDING))),
     Case("한쪽 행 없음", "g2", OverallStatus.INGESTING, states=(("k1", INDEXED),)),
-    Case("건설 중인 판뿐 성공", "g3", OverallStatus.INDEXED, states=(("k3+", INDEXED),)),
-    Case("건설 중인 판뿐 행 없음", "g3", OverallStatus.INGESTING),
-    # 그룹이 어느 지식베이스에도 들지 않으면 볼 판이 없다. 파싱을 마친 문서만 "지식베이스 없음"이고,
-    # 파싱에서 건너뛰었거나 실패한 문서와 대기 중인 문서, 지운 문서는 제 상태 그대로다.
+    Case("만드는 중인 버전뿐 성공", "g3", OverallStatus.INDEXED, states=(("k3+", INDEXED),)),
+    Case("만드는 중인 버전뿐 행 없음", "g3", OverallStatus.INGESTING),
+    # 그룹이 어느 지식베이스에도 들지 않으면 볼 버전이 없다. 파싱을 마친 문서만 "지식베이스
+    # 없음"이고, 파싱에서 건너뛰었거나 실패한 문서와 대기 중인 문서, 지운 문서는 제 상태 그대로다.
     Case("지식베이스 없음", "g4", OverallStatus.NO_KNOWLEDGE_BASE),
-    Case("현재 판 없는 지식베이스만 든 그룹", "g5", OverallStatus.NO_KNOWLEDGE_BASE),
-    Case("폐기된 판뿐인 지식베이스만 든 그룹", "g7", OverallStatus.NO_KNOWLEDGE_BASE),
-    # 지식베이스 둘에 든 그룹은 판이 있는 쪽만 본다. 판이 없는 쪽은 색인할 행도 없다.
-    Case("판 있는 쪽만 성공", "g6", OverallStatus.INDEXED, states=(("k2", INDEXED),)),
-    Case("판 있는 쪽 행 없음", "g6", OverallStatus.INGESTING),
+    Case("현재 버전 없는 지식베이스만 든 그룹", "g5", OverallStatus.NO_KNOWLEDGE_BASE),
+    Case("폐기된 버전뿐인 지식베이스만 든 그룹", "g7", OverallStatus.NO_KNOWLEDGE_BASE),
+    # 지식베이스 둘에 든 그룹은 버전이 있는 쪽만 본다. 버전이 없는 쪽은 색인할 행도 없다.
+    Case("버전 있는 쪽만 성공", "g6", OverallStatus.INDEXED, states=(("k2", INDEXED),)),
+    Case("버전 있는 쪽 행 없음", "g6", OverallStatus.INGESTING),
     Case("지식베이스 없음 건너뜀", "g4", OverallStatus.SKIPPED, status=DocumentStatus.SKIPPED),
     Case(
         "지식베이스 없음 문서 실패",
@@ -184,10 +184,12 @@ async def _seed(engine: AsyncEngine) -> tuple[PostgresUnitOfWork, dict[str, UUID
         for name in ("g2", "g3", "g4", "g5", "g6", "g7"):
             groups[name] = Group(new_id(), name, "")
             await transaction.catalog.add_group(groups[name])
-        # k1: g1과 g2, 현재 판과 건설 중인 판. k2: g2와 g6, 현재 판. k3: g3, 건설 중인 판뿐.
-        # k4: g5와 g6, 판이 하나도 없다. k5: g7, 폐기된 판뿐이다.
+        # k1: g1과 g2, 현재 버전과 만드는 중인 버전. k2: g2와 g6, 현재 버전. k3: g3, 만드는 중인
+        # 버전뿐.
+        # k4: g5와 g6, 버전이 하나도 없다. k5: g7, 폐기된 버전뿐이다.
         # g4는 어느 지식베이스에도 들지 않는다.
-        # 현재 판이 아닌 판은 이름 뒤에 +를 붙여 담는다(k5+는 폐기된 판이고 시험이 부르지 않는다).
+        # 현재 버전이 아닌 버전은 이름 뒤에 +를 붙여 담는다(k5+는 폐기된 버전이고 시험이 부르지
+        # 않는다).
         for name, members, live in (
             ("k1", ("g1", "g2"), (IndexVersionStatus.CURRENT, IndexVersionStatus.BUILDING)),
             ("k2", ("g2", "g6"), (IndexVersionStatus.CURRENT,)),

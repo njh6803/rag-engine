@@ -1,8 +1,9 @@
 """수집에서 색인까지 이어 보는 시험 세계(티켓 07).
 
-실제 테스트 PostgreSQL 위에 원천, 그룹, 지식베이스(현재 판 하나)를 세우고, 실제 `ingest_document`로
-DOCX를 넣고, 실제 파서 자식 프로세스와 실제 청커·Kiwi로 `index_document`를 돌린다. 임베딩 서버만
-`TeiStub`이다(명세 Testing Decisions). 시험은 이 세계에 끼어들 곳(임베딩 직전)만 바꿔 끼운다.
+실제 테스트 PostgreSQL 위에 원천, 그룹, 지식베이스(현재 버전 하나)를 세우고, 실제
+`ingest_document`로 DOCX를 넣고, 실제 파서 자식 프로세스와 실제 청커·Kiwi로 `index_document`를
+돌린다. 임베딩 서버만 `TeiStub`이다(명세 Testing Decisions). 시험은 이 세계에 끼어들 곳(임베딩
+직전)만 바꿔 끼운다.
 """
 
 import asyncio
@@ -172,8 +173,9 @@ class Pipeline:
             return [JobRow(row[0], row[1], row[2], row[3]) for row in rows]
 
     async def states(self, document_id: UUID) -> dict[UUID, IndexState]:
-        """그 문서의 색인 상태를 판 ID로 묶어 낸다. 물러난 판도 든다. 건설 중인 판에 `pending`이
-        없으면 작업이 끝나는 순간 그 판이 현재 판이 되어 옛 판이 물러나기 때문이다."""
+        """그 문서의 색인 상태를 버전 ID로 묶어 낸다. 물러난 버전도 든다. 만드는 중인 버전에
+        `pending`이 없으면 작업이 끝나는 순간 그 버전이 현재 버전이 되어 옛 버전이 물러나기
+        때문이다."""
         found: dict[UUID, IndexState] = {}
         async with self.unit_of_work.begin() as transaction:
             for version in await transaction.catalog.list_index_versions(self.knowledge_base.id):
@@ -229,7 +231,7 @@ class Pipeline:
             await asyncio.sleep(CLAIM_RETRY_PAUSE_SECONDS)
 
     async def add_building_version(self) -> IndexVersion:
-        """같은 지식베이스의 건설 중인 판 하나를 더한다."""
+        """같은 지식베이스의 만드는 중인 버전 하나를 더한다."""
         version = replace(
             make_index_version(self.knowledge_base, IndexVersionStatus.BUILDING),
             embedding_dimensions=DIMENSIONS,
@@ -240,9 +242,10 @@ class Pipeline:
         return version
 
     async def keep_pending(self, version: IndexVersion) -> None:
-        """자리 표시 문서 하나를 이 판에서 계속 `pending`으로 둔다. 건설 중인 판은 `pending`이
-        없으면 전환 검사가 도는 첫 순간(색인, 삭제 등)에 현재 판이 되므로, 전환하지 않는 건설 중인
-        판이 필요한 시험이 쓴다. 자리 표시 문서의 작업은 지워 아무도 그 문서를 색인하지 않는다."""
+        """자리 표시 문서 하나를 이 버전에서 계속 `pending`으로 둔다. 만드는 중인 버전은 `pending`이
+        없으면 전환 검사가 도는 첫 순간(색인, 삭제 등)에 현재 버전이 되므로, 전환하지 않는
+        만드는 중인 버전이 필요한 시험이 쓴다. 자리 표시 문서의 작업은 지워 아무도 그 문서를
+        색인하지 않는다."""
         held = await self.ingest(docx_bytes("자리 표시", "전환을 막는 문서다."), "자리표시.docx")
         async with self.unit_of_work.begin() as transaction:
             await transaction.jobs.delete_queued(held.document_id)
@@ -268,7 +271,7 @@ class Pipeline:
     async def add_knowledge_base(
         self, name: str, *groups: Group
     ) -> tuple[KnowledgeBase, IndexVersion]:
-        """첫 현재 판이 있는 지식베이스를 `Catalog`로 만들고 그룹을 넣는다. 끝점은 이 세계의
+        """첫 현재 버전이 있는 지식베이스를 `Catalog`로 만들고 그룹을 넣는다. 끝점은 이 세계의
         스텁이다."""
         knowledge_base = replace(make_knowledge_base(name), embedding_dimensions=DIMENSIONS)
         version = replace(

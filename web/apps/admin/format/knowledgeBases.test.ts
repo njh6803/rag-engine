@@ -285,7 +285,7 @@ describe("groupsText", () => {
 });
 
 describe("currentVersionText", () => {
-  test("현재 판이 없으면 아직 없음이다", () => {
+  test("현재 버전이 없으면 아직 없음이다", () => {
     const base = aKnowledgeBaseDetail("설비");
     expect(currentVersionText(base)).toBe("3");
     expect(currentVersionText({ ...base, current_index_version: null })).toBe("아직 없음");
@@ -338,7 +338,7 @@ describe("재색인 경고", () => {
     expect(text).not.toContain("지금의 색인 버전");
   });
 
-  test("현재 판이 없으면 지금의 색인 버전 문장이 붙지 않는다", () => {
+  test("현재 버전이 없으면 지금의 색인 버전 문장이 붙지 않는다", () => {
     const text = reindexWarningText({
       ...base,
       current_index_version: null,

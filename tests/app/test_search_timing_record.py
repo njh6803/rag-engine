@@ -194,7 +194,7 @@ async def test_실패한_검색은_적지_않는다(pipeline: Pipeline) -> None:
     assert store.rows == []
 
 
-async def test_현재_색인_판이_없는_지식베이스의_빈_검색은_적지_않는다(pipeline: Pipeline) -> None:
+async def test_현재_색인_버전이_없는_지식베이스의_빈_검색은_적지_않는다(pipeline: Pipeline) -> None:
     store = _Store()
     async with pipeline.engine.begin() as connection:
         await connection.execute(

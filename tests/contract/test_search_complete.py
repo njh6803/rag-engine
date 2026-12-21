@@ -226,7 +226,7 @@ async def test_리랭커의_모델이_지식베이스_설정과_다르면_search
     assert round_trip.reranker_stub.count("/rerank") == 0
 
 
-async def test_임베딩_끝점의_모델이_판에_적힌_모델과_다르면_search_unavailable이다(
+async def test_임베딩_끝점의_모델이_버전에_적힌_모델과_다르면_search_unavailable이다(
     round_trip: RoundTrip,
 ) -> None:
     await _index_both(round_trip)

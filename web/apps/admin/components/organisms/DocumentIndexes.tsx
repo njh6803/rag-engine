@@ -1,7 +1,7 @@
 // 문서 하나의 화면에서 그 문서가 든 지식베이스가 둘 이상일 때 보이는 두 부품(group-kb 티켓 06, 그려 둔 보드 doc-view). 하나는 머리의
 // 지식베이스 칸에 서는 "지식베이스마다의 색인 상태" 줄들이고(`DocumentIndexLines`), 하나는 조각 목록 위에 서서 조각을 읽을
 // 지식베이스를 고르는 칸이다(`ChunkKnowledgeBasePicker`). 지식베이스마다 청킹이 달라 같은 문서라도 조각이 다르다. 둘 다 서버 요청을
-// 모른다. 판 번호는 문서의 `indexes` 에 없어 지식베이스 목록에서 읽은 값을 받는다(`versions`).
+// 모른다. 버전 번호는 문서의 `indexes` 에 없어 지식베이스 목록에서 읽은 값을 받는다(`versions`).
 import type {
   DocumentIndex,
   IndexedKnowledgeBase,
@@ -12,7 +12,7 @@ import { SelectField } from "../molecules/SelectField";
 
 interface DocumentIndexLinesProps {
   readonly indexes: readonly DocumentIndex[];
-  /** 지식베이스 UUID 마다의 판 번호. 지식베이스 목록을 아직 읽지 못했으면 null 이고, 그동안 번호 없이 쓴다. */
+  /** 지식베이스 UUID 마다의 버전 번호. 지식베이스 목록을 아직 읽지 못했으면 null 이고, 그동안 번호 없이 쓴다. */
   readonly versions: ReadonlyMap<string, KnowledgeBaseVersions> | null;
 }
 
@@ -27,7 +27,7 @@ function versionNumberOf(
   return index.index_version === "building" ? known.building : known.current;
 }
 
-/** 지식베이스마다 한 줄씩. 이름 다음에 현재 판과 만드는 중인 판의 상태를 쓴다. 이름은 글자로만 그린다. */
+/** 지식베이스마다 한 줄씩. 이름 다음에 현재 버전과 만드는 중인 버전의 상태를 쓴다. 이름은 글자로만 그린다. */
 export function DocumentIndexLines({ indexes, versions }: DocumentIndexLinesProps) {
   return (
     <ul className="flex flex-col gap-1">

@@ -1,13 +1,13 @@
 """문서 화면이 읽는 조각 목록과 파싱 결과(명세 "화면이 쓰는 조회", 스토리 37).
 
-조각 목록은 지식베이스 하나의 볼 판(현재 판, 없으면 건설 중인 판)에 든 그 문서의 조각을 차례대로
-낸다. `knowledge_base`는 지식베이스의 UUID이고, 비우면 그 문서의 그룹이 든 지식베이스 가운데
-이름순으로 첫째를 본다. 임시 삭제한 문서(지움 표시가 선 원천의 문서 포함)는 조각이 삭제 보관함에
-있고 검색되지 않으므로 빈 목록이다. 파싱 결과는 문서의 최신 파싱 결과 행에서 블록을 차례대로 낸다.
-파싱하기 전의 문서는 빈 목록이고, 임시 삭제한 문서도 그 행이 남아 있어 그대로 읽는다. 삭제 보관
-기간이 지나 영구 삭제한 문서(`purge`)는 그 행도 지워져 빈 목록이다. 두 조회 모두 토큰의 지식베이스
-범위를 보지 않는다(관리 API는 `admin` 토큰의 몫이다). 조각과 파싱 결과의 글은 문서의 내용이라
-로그에 남기지 않는다(원칙 V).
+조각 목록은 지식베이스 하나의 볼 버전(현재 버전, 없으면 만드는 중인 버전)에 든 그 문서의 조각을
+차례대로 낸다. `knowledge_base`는 지식베이스의 UUID이고, 비우면 그 문서의 그룹이 든 지식베이스
+가운데 이름순으로 첫째를 본다. 임시 삭제한 문서(지움 표시가 선 원천의 문서 포함)는 조각이 삭제
+보관함에 있고 검색되지 않으므로 빈 목록이다. 파싱 결과는 문서의 최신 파싱 결과 행에서 블록을
+차례대로 낸다. 파싱하기 전의 문서는 빈 목록이고, 임시 삭제한 문서도 그 행이 남아 있어 그대로 읽는다.
+삭제 보관 기간이 지나 영구 삭제한 문서(`purge`)는 그 행도 지워져 빈 목록이다. 두 조회 모두 토큰의
+지식베이스 범위를 보지 않는다(관리 API는 `admin` 토큰의 몫이다). 조각과 파싱 결과의 글은 문서의
+내용이라 로그에 남기지 않는다(원칙 V).
 """
 
 from dataclasses import dataclass
@@ -27,9 +27,9 @@ from rag_engine.domain.ports import Transaction, UnitOfWork
 
 @dataclass(frozen=True, slots=True)
 class ChunkPage:
-    """조각 목록의 한 쪽. 볼 지식베이스나 판이 없으면 `knowledge_base`나 `index_version`이
-    `None`이다. `index_version`은 그 지식베이스에서 판을 만든 차례(1부터)이고 `total`은 `limit`과
-    `after`를 보지 않은, 그 판에 든 그 문서의 조각 수다."""
+    """조각 목록의 한 쪽. 볼 지식베이스나 버전이 없으면 `knowledge_base`나 `index_version`이
+    `None`이다. `index_version`은 그 지식베이스에서 버전을 만든 차례(1부터)이고 `total`은 `limit`과
+    `after`를 보지 않은, 그 버전에 든 그 문서의 조각 수다."""
 
     knowledge_base: str | None
     index_version: int | None
@@ -121,7 +121,7 @@ async def _knowledge_base_to_see(
 async def _version_to_see(
     transaction: Transaction, knowledge_base: KnowledgeBase
 ) -> IndexVersion | None:
-    """현재 판이고, 없으면 건설 중인 판이다. 둘 다 없으면 `None`이다."""
+    """현재 버전이고, 없으면 만드는 중인 버전이다. 둘 다 없으면 `None`이다."""
     live = await transaction.catalog.list_live_index_versions(knowledge_base.id)
     for version in live:
         if version.status is IndexVersionStatus.CURRENT:
@@ -132,6 +132,6 @@ async def _version_to_see(
 async def _version_number(
     transaction: Transaction, knowledge_base: KnowledgeBase, version: IndexVersion
 ) -> int:
-    """그 지식베이스에서 판을 만든 차례(1부터). 판 목록이 ID의 내림차순이라 끝에서부터 센다."""
+    """그 지식베이스에서 버전을 만든 차례(1부터). 버전 목록이 ID의 내림차순이라 끝에서부터 센다."""
     versions = await transaction.catalog.list_index_versions(knowledge_base.id)
     return len(versions) - [found.id for found in versions].index(version.id)

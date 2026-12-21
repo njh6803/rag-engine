@@ -4,9 +4,9 @@
 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 `v1` 그대로 지우거나 뜻을 바꾼다
 (원칙 VII, ADR 0031). 시각은 UTC `Z`로 낸다(ADR 0015). `status`는 문서에서는 `received`, `parsed`,
 `failed`, `skipped`, `deleted` 다섯이고, 색인 상태에서는 `pending`, `indexed`, `failed`이거나 그
-판에 색인 상태 행이 없으면 null이다. 건너뜀(`skipped`)은 실패가 아니다. 암호가 걸렸거나(`encrypted`)
-색인할 글이 없어서(`no_text`) 색인할 것이 없는 문서이고, 까닭은 문서의 `skip_reason`에 실린다.
-건너뛴 문서의 색인 상태는 조각 0개인 `indexed`다.
+버전에 색인 상태 행이 없으면 null이다. 건너뜀(`skipped`)은 실패가 아니다. 암호가
+걸렸거나(`encrypted`) 색인할 글이 없어서(`no_text`) 색인할 것이 없는 문서이고, 까닭은 문서의
+`skip_reason`에 실린다. 건너뛴 문서의 색인 상태는 조각 0개인 `indexed`다.
 """
 
 from datetime import UTC, datetime
@@ -40,17 +40,17 @@ type UtcTime = Annotated[datetime, AfterValidator(_utc)]
 
 
 class IndexStatusResponse(BaseModel):
-    """문서가 지식베이스 하나의 살아 있는 판 하나에 반영된 모양."""
+    """문서가 지식베이스 하나의 살아 있는 버전 하나에 반영된 모양."""
 
     model_config = ConfigDict(frozen=True)
 
     knowledge_base_id: UUID = Field(description="지식베이스의 UUID")
     knowledge_base: str = Field(description="지식베이스 이름")
     index_version: IndexVersionStatus = Field(
-        description="`current`(현재 판)나 `building`(건설 중인 판)"
+        description="`current`(현재 버전)나 `building`(만드는 중인 버전)"
     )
-    status: IndexStateStatus | None = Field(description="그 판에 색인 상태 행이 없으면 null")
-    chunk_count: int = Field(description="그 판에 든 그 문서의 조각 수")
+    status: IndexStateStatus | None = Field(description="그 버전에 색인 상태 행이 없으면 null")
+    chunk_count: int = Field(description="그 버전에 든 그 문서의 조각 수")
     error_code: ErrorCode | None = Field(description="색인이 실패했을 때의 오류 코드")
 
     @staticmethod
@@ -83,11 +83,11 @@ class DocumentResponse(BaseModel):
         " 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이"
         " 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은"
         " `skipped`,"
-        " 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가"
-        " 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다"
+        " 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태로 서버가"
+        " 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다"
     )
     overall_error_code: ErrorCode | None = Field(
-        description="`overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의"
+        description="`overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 버전의"
         " 오류 코드다"
     )
     skip_reason: SkipReason | None = Field(
@@ -99,7 +99,7 @@ class DocumentResponse(BaseModel):
     created_at: UtcTime
     deleted_at: UtcTime | None
     indexes: list[IndexStatusResponse] = Field(
-        description="지식베이스 이름 순이고 한 지식베이스 안에서는 현재 판이 먼저다."
+        description="지식베이스 이름 순이고 한 지식베이스 안에서는 현재 버전이 먼저다."
         " 지운 문서는 비어 있다"
     )
 
@@ -136,7 +136,7 @@ class DocumentListResponse(BaseModel):
 
 
 class DocumentRestoredResponse(BaseModel):
-    """문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 판이 있어 색인 작업을 넣었으면
+    """문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 버전이 있어 색인 작업을 넣었으면
     그 작업의 식별자다(`GET /jobs/{id}`로 본다)."""
 
     model_config = ConfigDict(frozen=True)

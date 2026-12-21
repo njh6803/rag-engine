@@ -115,7 +115,7 @@ async def test_파싱이_영구_실패한_문서는_오류_코드와_함께_실�
     assert failed == [(ingested.document_id, ErrorCode.PARSE_FAILED)]
 
 
-async def test_파싱은_됐고_판의_임베딩만_거부당한_문서도_실패로_낸다(pipeline: Pipeline) -> None:
+async def test_파싱은_됐고_버전의_임베딩만_거부당한_문서도_실패로_낸다(pipeline: Pipeline) -> None:
     ingested = await pipeline.ingest(휴가)
     rejecting = rejecting_embedder_for(
         pipeline.pool, {pipeline.version.id}, ErrorCode.EMBEDDING_REJECTED

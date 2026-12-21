@@ -63,7 +63,7 @@ async def test_수집_직후의_작업_조회는_받음_상태와_색인_전과_
     assert index.chunk_count == 0
 
 
-async def test_색인이_끝난_작업_조회는_파싱됨_상태와_판마다의_조각_수를_낸다(
+async def test_색인이_끝난_작업_조회는_파싱됨_상태와_버전마다의_조각_수를_낸다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -82,7 +82,7 @@ async def test_색인이_끝난_작업_조회는_파싱됨_상태와_판마다�
     assert index.error_code is None
 
 
-async def test_파싱이_영구_실패한_작업_조회는_실패_상태와_오류_코드를_문서와_판에_낸다(
+async def test_파싱이_영구_실패한_작업_조회는_실패_상태와_오류_코드를_문서와_버전에_낸다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -174,7 +174,7 @@ async def test_지운_문서는_삭제됨_상태이고_색인_상태를_내지_�
     assert report.indexes == ()
 
 
-async def test_건설_중인_판의_색인_상태도_판마다_따로_낸다(pipeline: Pipeline) -> None:
+async def test_만드는_중인_버전의_색인_상태도_버전마다_따로_낸다(pipeline: Pipeline) -> None:
     ingested = await pipeline.ingest(휴가)
     await _work(pipeline)
     building = await pipeline.add_building_version()

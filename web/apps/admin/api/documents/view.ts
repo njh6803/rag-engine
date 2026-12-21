@@ -61,7 +61,7 @@ function chunkOf(raw: RawChunk): ChunkRow {
   return { ...raw, location: { ...raw.location, block_range: [first, last] } };
 }
 
-/** 문서의 조각 한 쪽과 그 판의 조각 수를 읽는다(`GET /api/v1/admin/documents/{document_id}/chunks`). */
+/** 문서의 조각 한 쪽과 그 버전의 조각 수를 읽는다(`GET /api/v1/admin/documents/{document_id}/chunks`). */
 export async function readChunks({
   documentId,
   after,

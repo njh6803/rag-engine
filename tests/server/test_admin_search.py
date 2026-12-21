@@ -219,11 +219,11 @@ async def test_최소_점수보다_낮은_결과는_빠진다(round_trip: RoundT
     assert dropped == []
 
 
-async def test_현재_판이_없는_지식베이스는_빈_결과이고_목록의_현재_판_칸이_비어_있다(
+async def test_현재_버전이_없는_지식베이스는_빈_결과이고_목록의_현재_버전_칸이_비어_있다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.add_knowledge_base("새것")
-    # 도우미가 적은 청킹 전략 이름은 목록이 판의 요소를 계산할 때 모르는 이름이라 알려진 이름으로
+    # 도우미가 적은 청킹 전략 이름은 목록이 버전의 요소를 계산할 때 모르는 이름이라 알려진 이름으로
     # 고친다.
     with psycopg.connect(round_trip.server.settings.database_url, autocommit=True) as connection:
         connection.execute(

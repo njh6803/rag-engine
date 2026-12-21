@@ -4,9 +4,9 @@
 파이썬으로 옮긴 것이 `rag_engine.app.admin_queries`의 문서 응답이고, 두 쪽이 같은 값을 내는지는
 `tests/app/test_overall_status.py`의 한 표가 지킨다. 규칙의 원천은 명세 "화면이 쓰는 조회"다.
 
-볼 판은 문서의 그룹이 든 지식베이스마다의 현재 판이고, 현재 판이 없는 지식베이스는 건설 중인 판이다.
-지식베이스마다 건설 중인 판이 하나라는 것은 데이터베이스의 제약이 아니라 재색인
-시작(`start_reindex`)의 검사가 지키는 전제다. 어기면 파이썬(처음 만난 판만 본다)과 이 조건(모두
+볼 버전은 문서의 그룹이 든 지식베이스마다의 현재 버전이고, 현재 버전이 없는 지식베이스는 만드는 중인
+버전이다. 지식베이스마다 만드는 중인 버전이 하나라는 것은 데이터베이스의 제약이 아니라 재색인
+시작(`start_reindex`)의 검사가 지키는 전제다. 어기면 파이썬(처음 만난 버전만 본다)과 이 조건(모두
 본다)이 갈릴 수 있다.
 """
 
@@ -41,7 +41,7 @@ def _is_live() -> sa.ColumnElement[bool]:
 
 
 def _has_visible_version(state_condition: sa.ColumnElement[bool]) -> sa.ColumnElement[bool]:
-    """볼 판 가운데 색인 상태가 `state_condition`을 만족하는 것이 있다. 색인 상태 행이 없는 판은
+    """볼 버전 가운데 색인 상태가 `state_condition`을 만족하는 것이 있다. 색인 상태 행이 없는 버전은
     칸이 모두 비므로 `states.c.status.is_(None)`으로 가린다."""
     versions = tables.index_versions
     states = tables.document_index_states
@@ -75,7 +75,7 @@ def _has_visible_version(state_condition: sa.ColumnElement[bool]) -> sa.ColumnEl
 
 
 def _has_unfinished_version() -> sa.ColumnElement[bool]:
-    """볼 판 가운데 색인이 `pending`이거나 색인 상태 행이 아직 없는 것이 있다."""
+    """볼 버전 가운데 색인이 `pending`이거나 색인 상태 행이 아직 없는 것이 있다."""
     status = tables.document_index_states.c.status
     return _has_visible_version(sa.or_(status.is_(None), status == IndexStateStatus.PENDING.value))
 

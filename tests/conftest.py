@@ -205,7 +205,7 @@ async def engine(empty_database_url: str) -> AsyncIterator[AsyncEngine]:
 @pytest.fixture
 def round_trip(server: RunningServer) -> Iterator[RoundTrip]:
     """수집 → 작업자 한 번 → `search`의 왕복 도우미. 임베딩 스텁과 리랭커 스텁을 실제 포트에 띄우고
-    서버의 기본 판과 기본 지식베이스가 그 주소를 쓰게 한다(`tests/support/round_trip.py`)."""
+    서버의 기본 색인 버전과 기본 지식베이스가 그 주소를 쓰게 한다(`tests/support/round_trip.py`)."""
     with wire_stubs(server) as wired:
         yield wired
 

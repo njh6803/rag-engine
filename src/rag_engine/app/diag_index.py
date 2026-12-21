@@ -5,10 +5,10 @@
 그 보고를 만드는 유스케이스(`admin_knowledge_bases.list_knowledge_base_reports`)를 부르는 일은
 조립하는 쪽(`diag create` 명령)이 `KnowledgeBaseReports`로 묶어 넘기므로 화면과 묶음이 다른 답을
 내지 않는다. 재색인이 필요한지는 보고의 참/거짓 값(`reindex_needed`)이
-아니라 까닭의 목록으로 가른다. 참/거짓 값은 현재 판이 없으면 문서가 없어도 참이고, 까닭
+아니라 까닭의 목록으로 가른다. 참/거짓 값은 현재 버전이 없으면 문서가 없어도 참이고, 까닭
 `no_current_version`은 문서가 있을 때만 목록에 든다.
 
-`no_documents`는 지식베이스마다의 코드가 아니라 점검 전체의 코드다. 지식베이스마다는 현재 판이
+`no_documents`는 지식베이스마다의 코드가 아니라 점검 전체의 코드다. 지식베이스마다는 현재 버전이
 없는지와 재색인이 필요한지만 보고, 그 둘에 걸린 지식베이스가 없고 모든 지식베이스의 문서 수가 0일
 때만 점검의 코드가 `no_documents`다. 막 만든 빈 지식베이스가 있어도 문서가 든 지식베이스가 하나라도
 있으면 문제가 아니다(group-kb 명세 "진단 묶음과의 관계").
@@ -88,7 +88,7 @@ def _by_name(reports: Sequence[KnowledgeBaseReport]) -> list[KnowledgeBaseReport
 def index_check(reports: Sequence[KnowledgeBaseReport]) -> CheckResult:
     """색인 점검의 결과. `details`는 지식베이스마다 `name`과 `code`(문제가 없으면 `ok`)의 목록이다.
     문장은 점검의 코드에 해당하는 지식베이스만 들고 다른 코드의 지식베이스가 더 있으면 그 수를
-    적는다. 재색인 까닭은 그 지식베이스들의 까닭을 모아 선언 차례로 잇는다. 현재 판이 없는
+    적는다. 재색인 까닭은 그 지식베이스들의 까닭을 모아 선언 차례로 잇는다. 현재 버전이 없는
     지식베이스도 재색인이 필요한 지식베이스도 없고 모든 지식베이스의 문서 수가 0이면 점검의 코드가
     `no_documents`이고, 이때는 모든 지식베이스가 `no_documents`다(문장은 이름을 넣지 않는다). 문서가
     든 지식베이스가 하나라도 있으면 문서 없는 지식베이스는 `ok`다. 지식베이스가 하나도 없으면 문제로

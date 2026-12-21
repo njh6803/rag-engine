@@ -1,6 +1,6 @@
 """조각 수를 색인 상태에 적힌 수의 합으로 센다(group-kb 명세 "관리 API"의 끝, 티켓 06).
 
-지식베이스의 `chunk_count`, 그룹마다의 `chunk_count`, 대시보드의 `chunks`가 모두 "현재 판에서 그
+지식베이스의 `chunk_count`, 그룹마다의 `chunk_count`, 대시보드의 `chunks`가 모두 "현재 버전에서 그
 지식베이스에 든 그룹의 문서가 가진 조각 수의 합"이다. 조각 표를 세지 않으므로, 그룹을 지식베이스에서
 빼 낸 직후 아직 비우지 못한 조각이 수에 섞이지 않는다. 실제 테스트 PostgreSQL 위에서 돈다.
 """
@@ -138,7 +138,7 @@ async def test_지운_문서의_조각은_수에_세지_않는다(pipeline: Pipe
     assert (line.document_count, line.chunk_count) == (1, 3)
 
 
-async def test_건설_중인_판의_조각은_세지_않는다(pipeline: Pipeline) -> None:
+async def test_만드는_중인_버전의_조각은_세지_않는다(pipeline: Pipeline) -> None:
     team = await pipeline.add_group("팀A")
     knowledge_base, version = await pipeline.add_knowledge_base("a", team)
     await _indexed_document(pipeline, team, "하나.docx", version, 3)

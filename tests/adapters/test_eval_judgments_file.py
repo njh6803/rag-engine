@@ -151,7 +151,7 @@ def test_정렬해_다시_쓸_때_파일이_없으면_아무것도_만들지_않
     assert not (tmp_path / "judgments.jsonl").exists()
 
 
-def test_prune은_지금의_모델과_지시문_판에_맞지_않는_줄만_지우고_지운_수를_낸다(
+def test_prune은_지금의_모델과_지시문_버전에_맞지_않는_줄만_지우고_지운_수를_낸다(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "judgments.jsonl"

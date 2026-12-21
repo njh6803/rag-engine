@@ -356,9 +356,9 @@ class _ClientCache:
 
 
 class TeiEmbedderPool:
-    """색인 판에 적힌 끝점·모델·차원으로 `TeiEmbedder`를 하나씩 만들어 돌려쓴다. 어댑터가 첫
-    호출에서 `/info`를 확인하므로 판마다 새로 만들면 글 묶음마다 확인을 되풀이한다. 키가 판의 ID가
-    아니라 그 네 값인 까닭은 `migrate`가 판에 적힌 끝점만 고칠 수 있어서다."""
+    """색인 버전에 적힌 끝점·모델·차원으로 `TeiEmbedder`를 하나씩 만들어 돌려쓴다. 어댑터가 첫
+    호출에서 `/info`를 확인하므로 버전마다 새로 만들면 글 묶음마다 확인을 되풀이한다. 키가 버전의
+    ID가 아니라 그 네 값인 까닭은 `migrate`가 버전에 적힌 끝점만 고칠 수 있어서다."""
 
     def __init__(self, client_for: Callable[[str], httpx.AsyncClient], *, batch_size: int) -> None:
         self._clients = _ClientCache(client_for)

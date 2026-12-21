@@ -1,9 +1,9 @@
 """지식베이스 관리 API(명세 "관리 API", 스토리 33, 티켓 14).
 
-`GET /api/v1/admin/knowledge-bases`와 `GET .../{knowledge_base_id}`는 "재색인 필요"와 건설 중인 판의
-진행을 내고, `POST .../{knowledge_base_id}/reindex`는 새 판을 만들어 202로 답한다. 주소의
+`GET /api/v1/admin/knowledge-bases`와 `GET .../{knowledge_base_id}`는 "재색인 필요"와 만드는 중인
+버전의 진행을 내고, `POST .../{knowledge_base_id}/reindex`는 새 버전을 만들어 202로 답한다. 주소의
 지식베이스는 UUID만 받는다. 실제 uvicorn 서버와 실제 작업자(한 번
-돌기)를 쓰고 임베딩 서버만 스텁이다. 오류 응답은 `application/problem+json`이다.
+번 돌기)를 쓰고 임베딩 서버만 스텁이다. 오류 응답은 `application/problem+json`이다.
 """
 
 from uuid import uuid4
@@ -51,7 +51,7 @@ def _default(server: RunningServer) -> KnowledgeBaseResponse:
     return default
 
 
-async def test_목록은_UUID_이름_설명_문서_수_현재_판_재색인_필요_진행을_낸다(
+async def test_목록은_UUID_이름_설명_문서_수_현재_버전_재색인_필요_진행을_낸다(
     round_trip: RoundTrip,
 ) -> None:
     await round_trip.ingest(*휴가)
@@ -97,7 +97,7 @@ async def test_목록은_UUID_이름_설명_문서_수_현재_판_재색인_필�
     assert default.current_index_version.status.value == "current"
 
 
-async def test_지식베이스_설정이_현재_판과_다르면_재색인_필요가_참이다(
+async def test_지식베이스_설정이_현재_버전과_다르면_재색인_필요가_참이다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.change_settings(NEW_CHUNK_TOKENS)
@@ -106,7 +106,7 @@ async def test_지식베이스_설정이_현재_판과_다르면_재색인_필�
     assert needed is True, f"설정을 바꿨는데 재색인 필요가 {needed}로 나왔다"
 
 
-async def test_상세는_목록의_칸에_설정과_모든_색인_판을_더한다(round_trip: RoundTrip) -> None:
+async def test_상세는_목록의_칸에_설정과_모든_색인_버전을_더한다(round_trip: RoundTrip) -> None:
     round_trip.change_settings(NEW_CHUNK_TOKENS)
     started = _post(round_trip.server, _path(round_trip, tail="/reindex"))
     assert started.status_code == 202
@@ -126,7 +126,7 @@ async def test_상세는_목록의_칸에_설정과_모든_색인_판을_더한�
     assert body["reindex_needed"] is False
 
 
-async def test_재색인을_시작하면_202와_새_판_ID를_내고_진행을_센다(round_trip: RoundTrip) -> None:
+async def test_재색인을_시작하면_202와_새_버전_ID를_내고_진행을_센다(round_trip: RoundTrip) -> None:
     await round_trip.ingest(*휴가)
     await round_trip.ingest(*출장, filename="출장.docx")
     await round_trip.work()
@@ -142,7 +142,7 @@ async def test_재색인을_시작하면_202와_새_판_ID를_내고_진행을_�
     building = _default(round_trip.server).building
     assert building is not None
     assert (str(building.index_version_id), building.total) == (body["index_version_id"], 2)
-    # 만드는 중인 판의 번호는 현재 판(1) 다음이다. 화면이 "색인 버전 2를 만듭니다"로 보인다.
+    # 만드는 중인 버전의 번호는 현재 버전(1) 다음이다. 화면이 "색인 버전 2를 만듭니다"로 보인다.
     assert building == BuildProgressResponse(
         index_version_id=building.index_version_id,
         number=2,
@@ -156,7 +156,7 @@ async def test_재색인을_시작하면_202와_새_판_ID를_내고_진행을_�
     assert (after.building, after.reindex_needed) == (None, False)
 
 
-async def test_건설_중인_판이_있으면_재색인은_409_reindex_in_progress다(
+async def test_만드는_중인_버전이_있으면_재색인은_409_reindex_in_progress다(
     round_trip: RoundTrip,
 ) -> None:
     await round_trip.ingest(*휴가)
@@ -216,7 +216,7 @@ async def test_토큰이_없으면_401이고_reader_토큰은_403이다(round_tr
     assert reindex_as_reader.status_code == 403
 
 
-async def test_현재_판의_조각_수와_색인_판의_번호는_만든_차례로_1부터_센다(
+async def test_현재_버전의_조각_수와_색인_버전의_번호는_만든_차례로_1부터_센다(
     round_trip: RoundTrip,
 ) -> None:
     await round_trip.ingest(*휴가)
@@ -230,7 +230,7 @@ async def test_현재_판의_조각_수와_색인_판의_번호는_만든_차례
 
     detail = _get(round_trip.server, _path(round_trip)).json()
 
-    # 물러난 판의 줄은 지워지지 않아 번호가 당겨지지 않는다. 목록은 최근 순이다.
+    # 물러난 버전의 줄은 지워지지 않아 번호가 당겨지지 않는다. 목록은 최근 순이다.
     assert [(version["number"], version["status"]) for version in detail["index_versions"]] == [
         (2, "current"),
         (1, "retired"),
@@ -243,7 +243,7 @@ async def test_현재_판의_조각_수와_색인_판의_번호는_만든_차례
 
 
 def _alter_current_version(server: RunningServer, **columns: object) -> None:
-    """현재 판의 칸을 직접 고쳐 "옛 릴리스가 만든 판"을 흉내 낸다."""
+    """현재 버전의 칸을 직접 고쳐 "옛 릴리스가 만든 버전"을 흉내 낸다."""
     assignments = sql.SQL(", ").join(
         sql.SQL("{} = %s").format(sql.Identifier(name)) for name in columns
     )
@@ -268,7 +268,7 @@ async def test_까닭이_없으면_빈_목록이다(round_trip: RoundTrip) -> No
     assert _reasons(round_trip.server) == []
 
 
-async def test_임베딩_모델이나_차원이_현재_판과_다르면_embedding_changed다(
+async def test_임베딩_모델이나_차원이_현재_버전과_다르면_embedding_changed다(
     round_trip: RoundTrip,
 ) -> None:
     _alter_current_version(round_trip.server, embedding_model="org/old-model")
@@ -280,7 +280,7 @@ async def test_임베딩_모델이나_차원이_현재_판과_다르면_embeddin
     assert _reasons(round_trip.server) == ["embedding_changed"]
 
 
-async def test_조각_나누기_설정이_현재_판과_다르면_chunking_settings_changed_하나뿐이다(
+async def test_조각_나누기_설정이_현재_버전과_다르면_chunking_settings_changed_하나뿐이다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.change_settings(NEW_CHUNK_TOKENS)
@@ -297,7 +297,7 @@ async def test_설정은_같고_조각_나누기_해시만_다르면_chunker_cha
     assert _reasons(round_trip.server) == ["chunker_changed"]
 
 
-async def test_낱말_분석기의_판이_다르면_tokenizer_changed다(round_trip: RoundTrip) -> None:
+async def test_낱말_분석기의_버전이_다르면_tokenizer_changed다(round_trip: RoundTrip) -> None:
     _alter_current_version(round_trip.server, tokenizer_version="옛-분석기")
 
     assert _reasons(round_trip.server) == ["tokenizer_changed"]
@@ -336,7 +336,7 @@ async def test_까닭이_여럿이면_문장의_차례대로_낸다(round_trip: 
     ]
 
 
-async def test_현재_판이_없고_지워지지_않은_문서가_있으면_no_current_version이다(
+async def test_현재_버전이_없고_지워지지_않은_문서가_있으면_no_current_version이다(
     round_trip: RoundTrip,
 ) -> None:
     await round_trip.ingest(*휴가)
@@ -346,7 +346,7 @@ async def test_현재_판이_없고_지워지지_않은_문서가_있으면_no_c
     assert _reasons(round_trip.server, "late") == ["no_current_version"]
 
 
-async def test_현재_판이_없어도_문서가_없으면_까닭은_빈_목록이고_재색인_필요만_참이다(
+async def test_현재_버전이_없어도_문서가_없으면_까닭은_빈_목록이고_재색인_필요만_참이다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.add_knowledge_base("empty")
@@ -365,7 +365,7 @@ async def test_상세도_까닭을_낸다(round_trip: RoundTrip) -> None:
     assert body["reindex_reasons"] == ["tokenizer_changed"]
 
 
-async def test_까닭이_있는_동안에도_검색은_현재_판으로_조각을_낸다(round_trip: RoundTrip) -> None:
+async def test_까닭이_있는_동안에도_검색은_현재_버전으로_조각을_낸다(round_trip: RoundTrip) -> None:
     await round_trip.ingest(*휴가)
     await round_trip.work()
     _alter_current_version(

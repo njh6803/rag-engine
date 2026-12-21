@@ -347,7 +347,7 @@ def test_보고서_자리에_보고서_폴더를_주면_그_안의_report_json�
 
 
 def test_compare는_묶음의_records_json을_읽지_않는다(tmp_path: Path) -> None:
-    """요청 지문과 TEI 판의 불일치는 `validate`의 몫이다(빠른 게이트는 `validate`를 `run`보다
+    """요청 지문과 TEI 버전의 불일치는 `validate`의 몫이다(빠른 게이트는 `validate`를 `run`보다
     앞에 둔다). `compare`는 보고서에 적힌 기록 파일의 해시만 견준다."""
     bundle, report = _setup(tmp_path, _report(FUSED_80), _report(FUSED_80))
     (bundle / "records").mkdir()

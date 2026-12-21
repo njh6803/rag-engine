@@ -1,7 +1,7 @@
 """지식베이스에 그룹을 넣는 유스케이스(group-kb 명세 "지식베이스에 그룹을 넣고 빼기", 티켓 08).
 
 실제 테스트 PostgreSQL 위에서 돈다. 소속과 맞추기 작업, 이미 든 그룹을 다시 넣는 일, 오류, 넣은
-그룹의 문서가 색인되어 새 지식베이스에 채워지는 일, 재색인 중에 넣은 그룹의 문서가 살아 있는 판
+그룹의 문서가 색인되어 새 지식베이스에 채워지는 일, 재색인 중에 넣은 그룹의 문서가 살아 있는 버전
 둘에 채워지는 일, 재색인 시작과 그룹 넣기가 같은 지식베이스 행 잠금에서 차례로 도는 일, 그룹
 삭제와 그룹 넣기가 그룹 행 잠금에서 차례로 도는 일을 본다.
 """
@@ -82,7 +82,7 @@ async def _group_with_unindexed_document(
     pipeline: Pipeline, name: str, data: bytes
 ) -> tuple[Group, UUID]:
     """어느 지식베이스에도 들지 않은 그룹과 그 그룹의 문서를 만든다. 문서의 색인 작업은 소속이
-    없어 아무 판에도 쓰지 않고 끝난다."""
+    없어 아무 버전에도 쓰지 않고 끝난다."""
     group = await pipeline.add_group(name)
     ingested = await pipeline.ingest(data, f"{name}.docx", group=group.id)
     await process_job(pipeline.deps(), await pipeline.claim())
@@ -148,7 +148,7 @@ async def test_넣은_그룹의_문서는_맞추기_뒤_새_지식베이스에_�
     before = await pipeline.chunk_texts(kept)
 
     await _add(pipeline, knowledge_base.id, other)
-    # 넣은 직후 그 그룹의 문서는 새 지식베이스의 판에 색인 상태가 없다("수집 중").
+    # 넣은 직후 그 그룹의 문서는 새 지식베이스의 버전에 색인 상태가 없다("수집 중").
     assert await state_status(pipeline, moved, version) is None
     await _work_until_idle(pipeline)
 
@@ -196,19 +196,19 @@ async def test_색인_상태가_실패로_적힌_문서는_다시_넣어도_다�
     assert await pipeline.chunk_texts(failed, version) == []
 
 
-async def test_재색인_중에_넣은_그룹의_문서는_살아_있는_판_둘에_채워진다(
+async def test_재색인_중에_넣은_그룹의_문서는_살아_있는_버전_둘에_채워진다(
     pipeline: Pipeline,
 ) -> None:
     held = await ingest_and_index(pipeline, 휴가, "휴가.docx")
     other, moved = await _group_with_unindexed_document(pipeline, "영업", 출장)
     await set_chunk_tokens(pipeline)
     await start(pipeline)
-    # 건설 중인 판이 전환되지 않게 휴가 문서의 색인 작업을 지워 그 문서를 `pending`으로 남긴다.
+    # 만드는 중인 버전이 전환되지 않게 휴가 문서의 색인 작업을 지워 그 문서를 `pending`으로 남긴다.
     async with pipeline.unit_of_work.begin() as transaction:
         await transaction.jobs.delete_queued(held)
     building = await building_version(pipeline)
     current = await current_version(pipeline)
-    # 건설 중인 판에 넣은 그룹의 문서의 색인 상태를 미리 적어 두지 않는다.
+    # 만드는 중인 버전에 넣은 그룹의 문서의 색인 상태를 미리 적어 두지 않는다.
 
     await _add(pipeline, pipeline.knowledge_base.id, other)
     assert await state_status(pipeline, moved, building) is None
@@ -220,7 +220,7 @@ async def test_재색인_중에_넣은_그룹의_문서는_살아_있는_판_둘
     assert await pipeline.chunk_texts(moved, building) != []
 
 
-async def test_판이_먼저_전환돼도_넣은_그룹의_남은_문서는_새_현재_판에_이어서_채워진다(
+async def test_버전이_먼저_전환돼도_넣은_그룹의_남은_문서는_새_현재_버전에_이어서_채워진다(
     pipeline: Pipeline,
 ) -> None:
     await ingest_and_index(pipeline, 휴가, "휴가.docx")
@@ -234,7 +234,7 @@ async def test_판이_먼저_전환돼도_넣은_그룹의_남은_문서는_새_
 
     await _add(pipeline, pipeline.knowledge_base.id, other)
     await process_job(pipeline.deps(), await pipeline.claim())  # 맞추기 작업
-    # 재색인이 시작할 때 넣은 문서(휴가)의 색인 작업이 먼저 돌아 건설 중인 판이 전환된다.
+    # 재색인이 시작할 때 넣은 문서(휴가)의 색인 작업이 먼저 돌아 만드는 중인 버전이 전환된다.
     held_job = await pipeline.claim()
     assert held_job.document_id not in {first, second}
     await process_job(pipeline.deps(), held_job)

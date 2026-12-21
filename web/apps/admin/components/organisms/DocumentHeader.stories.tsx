@@ -1,5 +1,5 @@
 // 문서 하나의 화면 머리 견본(보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, 원천과 키 줄, 사실 칸이다. 실패한
-// 문서와 건너뛴 문서에는 사유 알림이 붙고, 지식베이스 칸은 검색되는 판, 아직 읽는 중, 어느 지식베이스에도 들지 않음으로 갈린다.
+// 문서와 건너뛴 문서에는 사유 알림이 붙고, 지식베이스 칸은 검색되는 버전, 아직 읽는 중, 어느 지식베이스에도 들지 않음으로 갈린다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { documentRow } from "../../testing/documents";
@@ -37,7 +37,7 @@ const meta = {
   },
 } satisfies Meta<typeof DocumentHeader>;
 
-// 서버는 실패하거나 건너뛴 문서, 임시 삭제한 문서에도 볼 판의 번호를 채우고 조각만 비워 답한다.
+// 서버는 실패하거나 건너뛴 문서, 임시 삭제한 문서에도 볼 버전의 번호를 채우고 조각만 비워 답한다.
 const WITHOUT_CHUNKS = { knowledgeBase: "default", indexVersion: 3, chunkTotal: 0 } as const;
 
 export default meta;
@@ -96,7 +96,7 @@ export const Reingesting: Story = {
   },
 };
 
-/** 판은 있는데 아직 만드는 중이거나 현재 판이 없어 검색되는 판이 없는 지식베이스. */
+/** 버전은 있는데 아직 만드는 중이거나 현재 버전이 없어 검색되는 버전이 없는 지식베이스. */
 export const NoIndexVersion: Story = {
   args: { searchable: { knowledgeBase: "default", indexVersion: null, chunkTotal: 0 } },
   play: async ({ canvasElement }) => {
@@ -198,7 +198,7 @@ const TWO_INDEXES = documentRow({
   ],
 });
 
-/** 문서가 지식베이스 둘에 든다. 지식베이스 칸에 지식베이스마다 현재 판과 만드는 중인 판의 상태가 한 줄씩 선다. */
+/** 문서가 지식베이스 둘에 든다. 지식베이스 칸에 지식베이스마다 현재 버전과 만드는 중인 버전의 상태가 한 줄씩 선다. */
 export const InTwoKnowledgeBases: Story = {
   args: {
     document: TWO_INDEXES,

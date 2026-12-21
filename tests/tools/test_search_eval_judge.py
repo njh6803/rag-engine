@@ -459,7 +459,7 @@ def test_RAG_JUDGE_MODEL이_config의_judge_model과_다르면_부르지_않고_
     del world, claude_url
 
 
-def test_지시문의_판이_config의_judge_prompt_version과_다르면_부르지_않고_이름을_낸다(
+def test_지시문의_버전이_config의_judge_prompt_version과_다르면_부르지_않고_이름을_낸다(
     world: World,
     claude_url: str,
     claude_stub: ClaudeStub,
@@ -477,7 +477,7 @@ def test_지시문의_판이_config의_judge_prompt_version과_다르면_부르�
     del world, claude_url
 
 
-def test_prune은_지금의_모델과_지시문_판에_맞지_않는_줄만_지우고_고르지_않으면_두는_것이다(
+def test_prune은_지금의_모델과_지시문_버전에_맞지_않는_줄만_지우고_고르지_않으면_두는_것이다(
     world: World,
     claude_url: str,
     claude_stub: ClaudeStub,
@@ -699,7 +699,7 @@ def test_run은_질의의_글이_바뀐_쌍을_판정_없음으로_세고_분모
     del world, claude_url
 
 
-def test_run은_지시문의_판이_바뀌면_옛_판정을_쓰지_않고_llm이_null이다(
+def test_run은_지시문의_버전이_바뀌면_옛_판정을_쓰지_않고_llm이_null이다(
     world: World, claude_url: str, claude_stub: ClaudeStub, tmp_path: Path
 ) -> None:
     bundle = _judged(tmp_path, claude_stub)

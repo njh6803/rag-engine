@@ -3,12 +3,12 @@
 
 둘을 본다. 데이터베이스에 든 문서의 키가 모두 묶음의 문서 목록에 있고 그 내용 해시가 목록의
 `sha256`과 글자 그대로 같은지(수집이 내는 내용 해시는 원본 바이트의 sha256 16진 소문자 글이다),
-그리고 기본 지식베이스가 이미 있으면 그 현재 판의 요소(스키마 판, 임베딩 모델과 차원, 청킹 설정
-해시, 토크나이저 판)가 구성(묶음의 `config.json`이나 `--config`로 준 파일)에서 계산한 것과
+그리고 기본 지식베이스가 이미 있으면 그 현재 버전의 요소(스키마 버전, 임베딩 모델과 차원, 청킹 설정
+해시, 토크나이저 버전)가 구성(묶음의 `config.json`이나 `--config`로 준 파일)에서 계산한 것과
 같은지다. 앞의 것은 `judge`가 상위 조각의 글을
 바깥에 보내고 `index --records write`가 조각의 벡터를 공개 저장소에 커밋하는 파일에 쓰므로, 묶음
 밖의 문서가 든 데이터베이스에서 그 내용이 밖으로 나가는 것을 막는다. 뒤의 것은 `migrate`와 같은
-코드가 기본 지식베이스의 설정을 덮어써 이미 쓰는 데이터베이스에서 판 전환을 일으키는 것을 막는다.
+코드가 기본 지식베이스의 설정을 덮어써 이미 쓰는 데이터베이스에서 버전 전환을 일으키는 것을 막는다.
 
 오류 문장은 묶음 밖의 문서의 키를 싣지 않고 수만 싣는다. 데이터베이스에 든 남의 문서의 이름도
 드러내지 않기 위해서다.
@@ -32,7 +32,7 @@ DATABASE_SUBJECT = "데이터베이스"
 async def check_eval_database(
     unit_of_work: UnitOfWork, eval_set: EvalSet, compute_elements: ComputeIndexElements
 ) -> tuple[EvalProblem, ...]:
-    """문서의 소속과 현재 판의 요소를 보고 오류를 모두 낸다. 문제가 없으면 빈 튜플이다."""
+    """문서의 소속과 현재 버전의 요소를 보고 오류를 모두 낸다. 문제가 없으면 빈 튜플이다."""
     expected = {document.key: document.sha256 for document in eval_set.documents}
     foreign = 0
     changed: list[str] = []
@@ -80,7 +80,7 @@ async def check_eval_database(
             problems.append(
                 EvalProblem(
                     "기본 지식베이스",
-                    f"현재 판의 요소({', '.join(differing)})가 config.json과 다르다."
+                    f"현재 버전의 요소({', '.join(differing)})가 config.json과 다르다."
                     " 구성을 바꾼 실험은 데이터베이스를 새로 만들어 돌린다",
                 )
             )
@@ -125,10 +125,10 @@ def _differing_elements(
 ) -> list[str]:
     wanted = _wanted_elements(eval_set, compute_elements)
     pairs = (
-        ("스키마 판", version.schema_version, wanted.schema_version),
+        ("스키마 버전", version.schema_version, wanted.schema_version),
         ("임베딩 모델", version.embedding_model, wanted.embedding_model),
         ("임베딩 차원", version.embedding_dimensions, wanted.embedding_dimensions),
         ("청킹 설정", version.chunking_hash, wanted.chunking_hash),
-        ("토크나이저 판", version.tokenizer_version, wanted.tokenizer_version),
+        ("토크나이저 버전", version.tokenizer_version, wanted.tokenizer_version),
     )
     return [name for name, actual, expected in pairs if actual != expected]

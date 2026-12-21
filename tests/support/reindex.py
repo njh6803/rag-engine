@@ -1,4 +1,4 @@
-"""재색인 시험이 함께 쓰는 도우미(티켓 14). `Pipeline` 세계 위에서 재색인을 시작하고 판의 상태를
+"""재색인 시험이 함께 쓰는 도우미(티켓 14). `Pipeline` 세계 위에서 재색인을 시작하고 버전의 상태를
 읽는다."""
 
 import asyncio
@@ -125,7 +125,7 @@ async def chunk_count(pipeline: Pipeline, version: IndexVersion) -> int:
 @asynccontextmanager
 async def paused_reindex(pipeline: Pipeline) -> AsyncGenerator[None]:
     """재색인 시작의 작업 단위를 모든 쓰기를 마친 뒤 커밋 직전에 멈춰 둔다(둘째 작업 단위가
-    지식베이스 행을 잠그고 판과 작업을 쓰는 쪽이다). 블록을 나가면 풀어 주고 재색인이 끝나기를
+    지식베이스 행을 잠그고 버전과 작업을 쓰는 쪽이다). 블록을 나가면 풀어 주고 재색인이 끝나기를
     기다린다."""
     pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=2)
     reindex = asyncio.create_task(

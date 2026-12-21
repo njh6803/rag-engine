@@ -71,7 +71,7 @@ async def _seed(pipeline: Pipeline, *keys: str) -> tuple[Source, ScriptedFolder,
 
 
 async def _is_searchable(pipeline: Pipeline, source: Source, key: str) -> bool:
-    """문서가 지워지지 않았고 현재 판에 조각이 있으면 검색에 나온다."""
+    """문서가 지워지지 않았고 현재 버전에 조각이 있으면 검색에 나온다."""
     document = await _document(pipeline, source, key)
     return document.deleted_at is None and bool(await pipeline.chunk_texts(document.id))
 

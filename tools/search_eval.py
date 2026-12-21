@@ -41,10 +41,10 @@
 
 `judge`는 `run`과 같은 평가를 돌려 마지막 단계의 상위 10개 조각과 질의의 쌍 가운데 판정 파일에 없는
 것만 Claude 판정기로 판정해 판정 파일에 쌓는다. 판정기의 설정 `RAG_JUDGE_URL`, `RAG_JUDGE_MODEL`,
-`RAG_JUDGE_API_KEY`를 셋 모두 환경 변수에 둬야 돌고, `RAG_JUDGE_MODEL`과 지시문의 판이
+`RAG_JUDGE_API_KEY`를 셋 모두 환경 변수에 둬야 돌고, `RAG_JUDGE_MODEL`과 지시문의 버전이
 구성(`config.json`이나 `--config`로 준 파일)의 `judge_model`, `judge_prompt_version`과 같아야 한다.
-`--yes`가 없으면 부를 건수와 비용의 어림만 찍고 부르지 않는다. `--prune`은 지금의 모델과 지시문 판에
-맞지 않는 줄을 판정 파일에서 지운다.
+`--yes`가 없으면 부를 건수와 비용의 어림만 찍고 부르지 않는다. `--prune`은 지금의 모델과 지시문
+버전에 맞지 않는 줄을 판정 파일에서 지운다.
 
 `inspect`는 질의 하나를 `run`과 같은 길로 돌려 그 질의의 글, 기대 근거, 단계마다의 상위 조각의 글을
 표준 출력에만 찍는다. 파일은 쓰지 않는다. `--through`는 `fused`(기본)와 `rerank` 가운데 하나다.
@@ -71,7 +71,7 @@
 데이터베이스에서만 돈다. `off`는 기록을 읽지도 쓰지도 않는다. 어느 장치(CPU나 GPU)의 TEI가
 계산했는지 평가 도구가 알아내는 길은 두지 않았다(TEI의 `/info`로 알 수 있는지는 재 보지 않았다).
 그래서 `write`는 `--tei-device`로 장치를 받아 `records.json`에 적는다. `validate`는 기록의 크기와
-판, 요청 지문, TEI의 판을 본다.
+버전, 요청 지문, TEI의 버전을 본다.
 
 `compare`는 데이터베이스와 TEI 없이 `run`이 쓴 보고서(`report.json`이나 그것이 든 폴더)를 묶음
 폴더의 기준 보고서와 견준다. `--gate fast`는 `baseline-fast.json`의 합친 뒤 줄과, `--gate full`은
@@ -81,7 +81,7 @@
 기록 파일(조각과 질의의 임베딩, 전체 게이트는 리랭크 점수도)의 해시가 다르거나 기준 보고서가 없으면
 숫자를 견주지 않고 1로 끝나며 기준 보고서를 갱신해야 한다고 알린다. 하락폭 넘게 오른 숫자는
 통과시키되 기준 보고서를 갱신하라고 알린다. 보고서의 `meta`는 견주지 않는다. `compare`는 기록 파일의
-해시만 견주고 요청 지문과 TEI 판의 불일치는 보지 않는다. 그것은 `validate`의 몫이라 빠른 게이트는
+해시만 견주고 요청 지문과 TEI 버전의 불일치는 보지 않는다. 그것은 `validate`의 몫이라 빠른 게이트는
 `validate`를 `run`보다 앞에 둔다.
 
 종료 코드. 0은 문제 없음, 1은 묶음이나 색인의 오류(없는 폴더, 빠진 환경 변수도 든다)나 게이트 실패,
@@ -167,7 +167,7 @@ def _parser() -> argparse.ArgumentParser:
     judge.add_argument(
         "--prune",
         action="store_true",
-        help="지금의 모델과 지시문 판에 맞지 않는 줄을 판정 파일에서 지운다",
+        help="지금의 모델과 지시문 버전에 맞지 않는 줄을 판정 파일에서 지운다",
     )
     _add_config(judge)
     inspect = commands.add_parser(

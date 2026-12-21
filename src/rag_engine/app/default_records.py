@@ -1,5 +1,5 @@
 """기본 레코드 보장(명세 "관리 명령"의 `migrate`). 마이그레이션 뒤 기본 원천 둘(`default`,
-`upload`)과 기본 그룹·지식베이스, 첫 현재 색인 판이 있게 하고, 모든 지식베이스의 임베딩 서버와
+`upload`)과 기본 그룹·지식베이스, 첫 현재 색인 버전이 있게 하고, 모든 지식베이스의 임베딩 서버와
 리랭커 서버의 값을 설정 파일의 값으로 맞춘다. 멱등이다. 원천 둘은 모두 밀어 넣는 원천이다.
 
 기본 그룹과 기본 지식베이스는 이름이 아니라 "기본" 표시로 찾고, 표시가 선 것이 없을 때만 만든다.
@@ -133,7 +133,7 @@ async def ensure_default_records(
             )
             await catalog.add_index_version(version)
             await catalog.switch_current_version(default.id, version.id)
-            # 판 행을 만드는 작업 단위가 조각 표에 쓸 것을 다 쓴 뒤 커밋 직전에 만든다.
+            # 버전 행을 만드는 작업 단위가 조각 표에 쓸 것을 다 쓴 뒤 커밋 직전에 만든다.
             await transaction.index.create_version_index(version)
 
 
@@ -232,8 +232,8 @@ def _with_installation_values(
 async def _follow_moved_endpoint(
     catalog: Catalog, knowledge_base: KnowledgeBase, settings: DefaultKnowledgeBaseSettings
 ) -> None:
-    """임베딩 모델과 차원이 설정과 같고 끝점만 다른 살아 있는 판(건설 중인 판 포함)의 끝점을 고친다.
-    같은 모델이 다른 주소로 옮긴 것이라 재색인이 아니다."""
+    """임베딩 모델과 차원이 설정과 같고 끝점만 다른 살아 있는 버전(만드는 중인 버전 포함)의 끝점을
+    고친다. 같은 모델이 다른 주소로 옮긴 것이라 재색인이 아니다."""
     for version in await catalog.list_live_index_versions(knowledge_base.id):
         same_model = (
             version.embedding_model == settings.embedding_model

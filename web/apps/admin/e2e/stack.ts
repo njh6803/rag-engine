@@ -132,7 +132,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     );
     state.databaseCreated = true;
 
-    // 임베딩 스텁이 먼저 서야 한다. `migrate` 가 이 주소를 기본 판에 적고, 서버와 작업자가 일이 올 때 부른다.
+    // 임베딩 스텁이 먼저 서야 한다. `migrate` 가 이 주소를 기본 색인 버전에 적고, 서버와 작업자가 일이 올 때 부른다.
     const embedding = launch(
       "embedding",
       interpreter(),

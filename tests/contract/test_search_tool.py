@@ -68,7 +68,7 @@ async def test_결과는_출력_스키마와_형식의_버전_1_1_0에_맞는다
     assert found.results != []
 
 
-async def test_현재_판이_없는_지식베이스는_빈_결과를_낸다(round_trip: RoundTrip) -> None:
+async def test_현재_버전이_없는_지식베이스는_빈_결과를_낸다(round_trip: RoundTrip) -> None:
     with psycopg.connect(round_trip.server.settings.database_url, autocommit=True) as connection:
         connection.execute("UPDATE knowledge_bases SET current_index_version_id = NULL")
 

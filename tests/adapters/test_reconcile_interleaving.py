@@ -1,6 +1,6 @@
 """맞추기 작업이 다른 작업 단위와 엇갈리는 순간(group-kb 티켓 04, 명세 "맞추기 작업").
 
-- 같은 지식베이스의 맞추기 작업 둘이 같은 판의 벡터 색인을 함께 만들려 해도 뒤의 작업이 실패하지
+- 같은 지식베이스의 맞추기 작업 둘이 같은 버전의 벡터 색인을 함께 만들려 해도 뒤의 작업이 실패하지
   않고 색인은 하나뿐이다. 둘째 작업은 첫째 작업의 작업 단위가 끝나기를 지식베이스 행 잠금에서
   기다린 뒤 이미 만들어진 색인을 본다.
 - 일시 실패한 맞추기 작업을 다시 예약하는 작업 단위와, 같은 지식베이스에 맞추기 작업을 넣는 아직
@@ -44,7 +44,7 @@ async def _reconcile_rows(pipeline: Pipeline) -> list[tuple[str, int]]:
         return [(row.status, row.attempts) for row in rows]
 
 
-async def test_두_맞추기_작업이_같은_판의_색인을_함께_만들어도_뒤의_작업이_실패하지_않는다(
+async def test_두_맞추기_작업이_같은_버전의_색인을_함께_만들어도_뒤의_작업이_실패하지_않는다(
     pipeline: Pipeline,
 ) -> None:
     building = await version_without_index(pipeline, IndexVersionStatus.BUILDING)

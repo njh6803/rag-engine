@@ -62,7 +62,7 @@ class TeiStub:
     # `/rerank`가 답하기 전에 기다리는 시간(초). 서버의 시간 제한을 넘기는 시험이 쓴다.
     rerank_delay_seconds: float = 0.0
     # `/v1/embeddings` 요청을 받을 때마다 지금까지 받은 임베딩 요청의 수(이번 요청 포함)를 넘겨
-    # 부른다. 평가 도중 판이 바뀌는 시험이 질의 사이에 판을 바꾸는 걸이다(티켓 search-eval 04).
+    # 부른다. 평가 도중 버전이 바뀌는 시험이 질의 사이에 버전을 바꾸는 걸이다(티켓 search-eval 04).
     on_embeddings: Callable[[int], None] | None = None
     # 시험이 글마다 임베딩을 직접 정한다. 후보 목록의 순서를 정확히 짜야 하는 시험이 쓴다(티켓
     # search-eval 06). 없으면 낱말 주머니 벡터다.

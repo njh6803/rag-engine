@@ -5,10 +5,10 @@
 외래 키가 어긋나지 않는지는 시험이 대 본다(`tests/adapters/test_migrations.py`). 칸의 타입, 서버
 기본값, CHECK 제약은 그 비교가 보지 않으므로 마이그레이션을 고칠 때 이 파일도 손으로 맞춘다.
 
-제약 이름의 규칙(`NAMING_CONVENTION`)은 마이그레이션이 이름을 짓는 데도 쓰인다. 이미 적용된 판과
+제약 이름의 규칙(`NAMING_CONVENTION`)은 마이그레이션이 이름을 짓는 데도 쓰인다. 이미 적용된 버전과
 이름이 달라지므로 바꾸지 않는다.
 
-벡터 열은 차원을 적지 않은 `vector`이고 판마다의 HNSW 부분 색인은 판을 만드는 쪽이 만든다(명세).
+벡터 열은 차원을 적지 않은 `vector`이고 버전마다의 HNSW 부분 색인은 버전을 만드는 쪽이 만든다(명세).
 키워드 열의 GIN 색인은 표 전체에 하나다.
 """
 
@@ -236,7 +236,7 @@ chunks = sa.Table(
     *_chunk_columns(),
     sa.UniqueConstraint("index_version_id", "document_id", "ordinal"),
     sa.Index("ix_chunks_document_id", "document_id"),
-    # 키워드의 GIN 색인은 표 전체에 하나다. 조건에 색인 판 참조가 함께 들어 GIN 뒤의 필터로
+    # 키워드의 GIN 색인은 표 전체에 하나다. 조건에 색인 버전 참조가 함께 들어 GIN 뒤의 필터로
     # 좁혀진다.
     sa.Index("ix_chunks_keywords", "keywords", postgresql_using="gin"),
 )
@@ -314,7 +314,7 @@ jobs = sa.Table(
         ),
     ),
     # 같은 지식베이스의 대기 중인 맞추기 작업은 하나다. 지식베이스 UUID는 옵션에 담겨 있고, UUID가
-    # 빈 작업(주인 없는 판만 비우는 것)끼리도 같은 것으로 센다.
+    # 빈 작업(주인 없는 버전만 비우는 것)끼리도 같은 것으로 센다.
     sa.Index(
         "uq_jobs_reconcile_knowledge_base_queued",
         sa.text("(options ->> 'knowledge_base_id')"),

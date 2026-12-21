@@ -232,7 +232,7 @@ describe("화면의 틀", () => {
   });
 
   test("조각이 없는 문서는 그 색인 버전에 없어 검색되지 않는다고 알린다", async () => {
-    // 서버는 실패하거나 임시 삭제한 문서에도 볼 판의 번호를 채우고 조각만 비워 답한다.
+    // 서버는 실패하거나 임시 삭제한 문서에도 볼 버전의 번호를 채우고 조각만 비워 답한다.
     serve({
       document: documentRow({
         overall_status: "failed",
@@ -980,7 +980,7 @@ describe("조각 없음", () => {
     expect(screen.getByRole("heading", { name: "조각이 없습니다" })).toBeTruthy();
   });
 
-  test("색인을 마쳤는데 조각이 없으면 지식베이스에 든 판이 없다고 알린다", async () => {
+  test("색인을 마쳤는데 조각이 없으면 지식베이스에 든 버전이 없다고 알린다", async () => {
     serve({ chunks: [], knowledgeBase: null, indexVersion: null });
 
     render();

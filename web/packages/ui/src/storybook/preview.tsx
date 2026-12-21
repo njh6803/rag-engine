@@ -74,7 +74,7 @@ function shadowOf(globals: Record<string, unknown>): ShadowMode | null {
   return SHADOW_MODES.find((mode) => mode === value) ?? null;
 }
 
-// lucide-react 가 svg 에 스스로 붙이는 클래스(`lucide`, `lucide-<아이콘 이름>`). React 판은 그것을 끄는 길이 없고
+// lucide-react 가 svg 에 스스로 붙이는 클래스(`lucide`, `lucide-<아이콘 이름>`). React 버전은 그것을 끄는 길이 없고
 // 규칙도 없다(1.51.0 의 Icon.mjs·buildLucideIconNode.mjs 를 읽었다). 우리가 쓴 클래스가 아니라 판정에서 뺀다.
 const LIBRARY_CLASS = /^lucide(?:-[a-z0-9-]+)?$/;
 
