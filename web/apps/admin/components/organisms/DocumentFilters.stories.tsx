@@ -48,7 +48,7 @@ export const Default: Story = {
       within(screen.getByLabelText("상태"))
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["모든 상태", "대기", "수집 중", "성공", "건너뜀", "실패"]);
+    ).toEqual(["모든 상태", "대기", "수집 중", "성공", "지식베이스 없음", "건너뜀", "실패"]);
     await expect(screen.getByRole("switch", { name: "지운 문서도 보기" })).toBeTruthy();
   },
 };

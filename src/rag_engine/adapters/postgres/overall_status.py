@@ -10,6 +10,8 @@
 본다)이 갈릴 수 있다.
 """
 
+from collections.abc import Collection
+
 import sqlalchemy as sa
 
 from rag_engine.adapters.postgres import tables
@@ -22,6 +24,9 @@ from rag_engine.domain.entities import (
 )
 
 _documents = tables.documents
+_LIVE_STATUSES = frozenset(
+    status for status in OverallStatus if status is not OverallStatus.DELETED
+)
 
 
 def of_deleted_source() -> sa.ColumnElement[bool]:
@@ -87,8 +92,19 @@ def _has_running_job() -> sa.ColumnElement[bool]:
     )
 
 
+def overall_statuses_condition(statuses: Collection[OverallStatus]) -> sa.ColumnElement[bool]:
+    """그 화면 상태 가운데 하나인 문서를 고르는 조건. 지워지지 않은 상태 여섯을 모두 고르면(화면의
+    "모든 상태") 상태마다의 조건을 이어 붙이지 않고 `_is_live()` 하나로 둔다. 상태는 문서를 빠짐없이
+    나누므로 같은 문서가 나온다. 이어 붙인 조건은 PostgreSQL이 아주 비싼 질의로 어림해 JIT 컴파일에
+    1초 넘게 쓰게 했다(CI의 e2e에서 문서 목록 응답이 1.8초였다)."""
+    wanted = set(statuses)
+    if wanted >= _LIVE_STATUSES:
+        return sa.true() if OverallStatus.DELETED in wanted else _is_live()
+    return sa.or_(*(overall_status_condition(status) for status in statuses))
+
+
 def overall_status_condition(status: OverallStatus) -> sa.ColumnElement[bool]:
-    """그 화면 상태인 문서를 고르는 조건. 상태 여섯은 서로 겹치지 않고 문서를 빠짐없이 나눈다."""
+    """그 화면 상태인 문서를 고르는 조건. 상태 일곱은 서로 겹치지 않고 문서를 빠짐없이 나눈다."""
     row_status = _documents.c.status
     match status:
         case OverallStatus.DELETED:
@@ -123,6 +139,13 @@ def overall_status_condition(status: OverallStatus) -> sa.ColumnElement[bool]:
             return sa.and_(
                 _is_live(),
                 row_status == DocumentStatus.PARSED.value,
+                _has_visible_version(sa.true()),
                 ~_has_unfinished_version(),
                 ~_has_failed_version(),
+            )
+        case OverallStatus.NO_KNOWLEDGE_BASE:
+            return sa.and_(
+                _is_live(),
+                row_status == DocumentStatus.PARSED.value,
+                ~_has_visible_version(sa.true()),
             )

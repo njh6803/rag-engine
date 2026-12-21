@@ -16,7 +16,7 @@ import {
   PAGE_SIZE,
 } from "../../api/documents";
 import { describeFailure } from "../../api/failure";
-import { defaultGroupOf, groupParamOf } from "../../format/groups";
+import { defaultGroupOf, groupParamOf, isUnused } from "../../format/groups";
 import { useGroups } from "../../hooks/queries/groups";
 import {
   useDeleteDocument,
@@ -29,6 +29,7 @@ import {
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { Pager } from "../molecules/Pager";
+import { NoKnowledgeBaseNote } from "../molecules/NoKnowledgeBaseNote";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { DeleteDocumentDialog } from "../organisms/DeleteDocumentDialog";
@@ -141,6 +142,12 @@ function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
   const to = list === undefined || from === 0 ? 0 : from + list.documents.length - 1;
   const lastId = list?.documents.at(-1)?.id;
   const failed = documents.failure === null ? null : describeFailure(documents.failure.error);
+  // 그룹으로 거르고 그 그룹이 어느 지식베이스에도 들지 않았으면 문서들이 검색되지 않는다는 안내를 보인다. 상태 거르기나 쪽
+  // 넘김과 상관없이 고른 그룹으로 판정한다. 그룹 목록을 아직 읽지 못했으면 보이지 않는다.
+  const filteredGroup =
+    filters.group === null ? undefined : groupList?.find((entry) => entry.id === filters.group);
+  const noKnowledgeBaseGroup =
+    filteredGroup !== undefined && isUnused(filteredGroup) ? filteredGroup.name : null;
   const narrowed =
     settledSearch !== "" ||
     filters.source !== null ||
@@ -214,6 +221,9 @@ function DocumentsScreen({ maxUploadMb }: { readonly maxUploadMb: number }) {
           message={describeFailure(restore.failure).message}
           requestId={describeFailure(restore.failure).requestId}
         />
+      )}
+      {list === undefined || noKnowledgeBaseGroup === null ? null : (
+        <NoKnowledgeBaseNote group={noKnowledgeBaseGroup} />
       )}
       {list === undefined ? (
         failed === null ? (

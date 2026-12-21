@@ -26,7 +26,15 @@ export function aBackupStatus(warnings: readonly BackupWarning[] = []): BackupSt
 
 export function aDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   return {
-    documents: { total: 1284, waiting: 1, ingesting: 2, indexed: 1277, skipped: 2, failed: 2 },
+    documents: {
+      total: 1284,
+      waiting: 1,
+      ingesting: 2,
+      indexed: 1277,
+      no_knowledge_base: 0,
+      skipped: 2,
+      failed: 2,
+    },
     chunks: 18902,
     search_latency: { window_hours: 24, count: 340, p50_ms: 182.4, p95_ms: 640.2 },
     backup: aBackupStatus(),
@@ -37,7 +45,15 @@ export function aDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
 /** 문서가 하나도 없는 첫 설치의 집계. 켜진 백업 예약도 아직 없어서 그 경고가 선다(보드 dash-first). */
 export function anEmptyDashboard(): Dashboard {
   return {
-    documents: { total: 0, waiting: 0, ingesting: 0, indexed: 0, skipped: 0, failed: 0 },
+    documents: {
+      total: 0,
+      waiting: 0,
+      ingesting: 0,
+      indexed: 0,
+      no_knowledge_base: 0,
+      skipped: 0,
+      failed: 0,
+    },
     chunks: 0,
     search_latency: { window_hours: 24, count: 0, p50_ms: null, p95_ms: null },
     backup: aBackupStatus([

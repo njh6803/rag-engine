@@ -221,3 +221,22 @@ export const InTwoKnowledgeBases: Story = {
     await expect(screen.getByText(/새 색인 버전에 반영하는 중입니다/u)).toBeTruthy();
   },
 };
+
+/** 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않은 문서. 배지가 점선 테두리의 "지식베이스 없음"이고 다시 수집 단추는 없다. */
+export const NoKnowledgeBaseStatus: Story = {
+  args: {
+    document: documentRow({
+      group: "신규 사업",
+      group_id: aGroupId("신규 사업"),
+      title: "신사업 검토 보고서.pdf",
+      overall_status: "no_knowledge_base",
+      indexes: [],
+    }),
+    searchable: { knowledgeBase: null, indexVersion: null, chunkTotal: 0 },
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getAllByText("지식베이스 없음").length).toBeGreaterThan(0);
+    await expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
+  },
+};

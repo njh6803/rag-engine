@@ -19,6 +19,7 @@ _COUNTED: Final = (
     OverallStatus.WAITING,
     OverallStatus.INGESTING,
     OverallStatus.INDEXED,
+    OverallStatus.NO_KNOWLEDGE_BASE,
     OverallStatus.SKIPPED,
     OverallStatus.FAILED,
 )
@@ -26,12 +27,13 @@ _COUNTED: Final = (
 
 @dataclass(frozen=True, slots=True)
 class DocumentTotals:
-    """임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 다섯의 합이다."""
+    """임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 여섯의 합이다."""
 
     total: int
     waiting: int
     ingesting: int
     indexed: int
+    no_knowledge_base: int
     skipped: int
     failed: int
 
@@ -77,6 +79,7 @@ async def read_dashboard(
             waiting=counts[OverallStatus.WAITING],
             ingesting=counts[OverallStatus.INGESTING],
             indexed=counts[OverallStatus.INDEXED],
+            no_knowledge_base=counts[OverallStatus.NO_KNOWLEDGE_BASE],
             skipped=counts[OverallStatus.SKIPPED],
             failed=counts[OverallStatus.FAILED],
         ),

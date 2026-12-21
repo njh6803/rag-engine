@@ -927,6 +927,59 @@ describe("조각 없음", () => {
     expect(await screen.findByText("임시 삭제한 문서라 조각이 없습니다.")).toBeTruthy();
   });
 
+  test("지식베이스 없음인 문서는 까닭과 지식베이스 목록으로 가는 단추를 보이고 다시 수집은 열지 않는다", async () => {
+    serve({
+      document: documentRow({
+        overall_status: "no_knowledge_base",
+        group: "신규 사업",
+        indexes: [],
+      }),
+      chunks: [],
+      knowledgeBase: null,
+      indexVersion: null,
+    });
+
+    render();
+
+    expect(await screen.findByRole("heading", { name: "조각이 없습니다" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "이 문서의 그룹(신규 사업)이 어느 지식베이스에도 들어 있지 않습니다. 그룹을 지식베이스에 넣으면 조각을 만들어 검색됩니다.",
+      ),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "그룹을 지식베이스에 넣기" });
+    expect(link.getAttribute("href")).toBe("/knowledge-bases");
+    expect(screen.getAllByText("지식베이스 없음").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
+    // 왼쪽의 파싱 결과는 그대로 보인다.
+    expect(await screen.findByText("3. 점검 주기")).toBeTruthy();
+  });
+
+  test("지식베이스 없음인 문서의 조각을 읽지 못하면 안내 패널과 함께 읽지 못했다고 알린다", async () => {
+    serve({
+      document: documentRow({
+        overall_status: "no_knowledge_base",
+        group: "신규 사업",
+        indexes: [],
+      }),
+      chunks: [],
+      knowledgeBase: null,
+      indexVersion: null,
+    });
+    network.use(
+      http.get(api("/admin/documents/:id/chunks"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+
+    render();
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("조각을 읽지 못했습니다")).toBeTruthy();
+    // 안내 패널은 조각을 읽지 못해도 그대로 서 있다.
+    expect(screen.getByRole("heading", { name: "조각이 없습니다" })).toBeTruthy();
+  });
+
   test("색인을 마쳤는데 조각이 없으면 지식베이스에 든 판이 없다고 알린다", async () => {
     serve({ chunks: [], knowledgeBase: null, indexVersion: null });
 
