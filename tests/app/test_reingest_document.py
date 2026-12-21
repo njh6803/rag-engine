@@ -177,6 +177,20 @@ async def test_수집_중인_문서는_document_not_retryable이다(pipeline: Pi
     assert await pipeline.job_statuses(ingested.document_id) == ["running"]
 
 
+async def test_지식베이스_없음인_문서는_document_not_retryable이다(pipeline: Pipeline) -> None:
+    group = await pipeline.add_group("무소속")
+    ingested = await pipeline.ingest(휴가, group=group.id)
+    await _work(pipeline)
+    report = await _report(pipeline, ingested.document_id)
+    assert report.overall_status is OverallStatus.NO_KNOWLEDGE_BASE
+    before = await _document(pipeline, ingested.document_id)
+
+    assert await _refused(pipeline, ingested.document_id) is ErrorCode.DOCUMENT_NOT_RETRYABLE
+
+    assert await _document(pipeline, ingested.document_id) == before
+    assert await pipeline.job_statuses(ingested.document_id) == ["succeeded"]
+
+
 async def test_임시_삭제한_문서는_실패했던_것이라도_document_not_retryable이다(
     pipeline: Pipeline,
 ) -> None:

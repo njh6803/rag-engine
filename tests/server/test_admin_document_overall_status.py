@@ -149,6 +149,24 @@ async def test_재색인으로_건설_중인_판이_있어도_성공한_문서�
     assert _listed(round_trip.server, overall_status="indexed") == (["규정.docx"], 1)
 
 
+async def test_그룹이_어느_지식베이스에도_들지_않은_문서는_지식베이스_없음이고_목록이_따른다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.add_group("무소속")
+    group = str(round_trip.group_id("무소속"))
+    ungrouped = (
+        await round_trip.ingest(*휴가, filename="휴가.docx", fields={"group": group})
+    ).json()
+    await round_trip.ingest(*출장, filename="출장.docx")
+    await round_trip.work()
+    server = round_trip.server
+
+    assert _status_of(server, ungrouped["document_id"]) == ("no_knowledge_base", None)
+    assert _listed(server, overall_status="no_knowledge_base") == (["휴가.docx"], 1)
+    assert _listed(server, overall_status="indexed") == (["출장.docx"], 1)
+    assert _listed(server, overall_status=["no_knowledge_base", "indexed"])[1] == 2
+
+
 def test_요청_로그에_q의_값이_없다(server: RunningServer, log_capture: LogCapture) -> None:
     response = _get(server, DOCUMENTS, q="비밀 검색어")
 

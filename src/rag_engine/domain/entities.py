@@ -96,12 +96,14 @@ class DocumentState(StrEnum):
 
 
 class OverallStatus(StrEnum):
-    """화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인
-    작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는 조회")."""
+    """화면이 보이는 문서 상태 일곱(대기, 수집 중, 성공, 지식베이스 없음, 건너뜀, 실패, 삭제됨).
+    문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는
+    조회"). 지식베이스 없음은 파싱을 마쳤지만 볼 판이 하나도 없어 검색에 나오지 않는 문서다."""
 
     WAITING = "waiting"
     INGESTING = "ingesting"
     INDEXED = "indexed"
+    NO_KNOWLEDGE_BASE = "no_knowledge_base"
     SKIPPED = "skipped"
     FAILED = "failed"
     DELETED = "deleted"

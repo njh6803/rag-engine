@@ -205,6 +205,8 @@ def _overall_status(
     if document.status is DocumentStatus.RECEIVED:
         return (OverallStatus.INGESTING if job_active else OverallStatus.WAITING), None
     visible = _visible_indexes(indexes)
+    if not visible:
+        return OverallStatus.NO_KNOWLEDGE_BASE, None
     if any(index.state in (None, IndexStateStatus.PENDING) for index in visible):
         return OverallStatus.INGESTING, None
     for index in visible:
