@@ -18,6 +18,7 @@
 - 슬롯 안에서 순서대로 돌렸다(중재 세션 `커밋 실패 중재 처리`의 신호). 선택 pytest 다섯 파일(`-n` 없이)은 112건이 통과했다(90초). `pnpm -C web verify`는 72개 파일 2008건이 통과했다(315초). `pnpm -C web visual:admin:update`는 682건이 통과했다(약 21분).
   - 사진 정답은 `KnowledgeBaseDetailView` 이야기의 것만 바뀌었다. 기존 이야기 아홉 개가 갱신되고(설정 절이 입력 칸이 되었다) 새 이야기 다섯(`editing-chunking`, `no-reranker-but-remembered-on`, `no-reranker-min-score-left`, `settings-rejected`, `settings-saving`)이 폭 둘(320, 1280)과 밝기 둘로 찍혔다(바뀐 36장, 새 20장). 다른 화면의 사진은 바뀌지 않았다. 320 폭에서 칸이 세로로 쌓여 잘림이 없고 거부 문구가 칸 바로 아래에 붙는 것을 눈으로 봤다. 티켓이 말한 375 폭 전용 사진은 없다(사진 비교의 폭은 320과 1280).
   - 새 이야기의 `play` 단언은 사진 비교나 `verify`에 들지 않으므로 `pnpm -C web exec vitest run --project "admin-storybook-*" KnowledgeBaseDetailView.stories`로 그 파일만 따로 돌려 30건 통과를 봤다(06이 넘긴 주의).
+- 커밋 `12210433`의 pre-commit(훅 건너뛰기 없음)은 전체가 통과했다. 주요 시간은 pytest 1325초, web 622초, pyright 67초다(전체 약 22분). 같은 슬롯에서 푸시까지 마쳤다. 첫 시도에서 막힌 검사는 없었다.
 
 ## 셀프 리뷰
 
@@ -68,6 +69,10 @@ CodeRabbit CLI 0.7.5(`coderabbit-review` 서브에이전트). `--include-untrack
 - 오탐 둘(근거는 서브에이전트가 코드에서 확인한 것이다):
   - 준비 명령이 잠금 전에 읽은 행으로 계산해 PATCH를 덮어쓴다는 Major: `default_records._match_installation_values`는 id만 목록으로 얻고 `lock_knowledge_bases(…, UPDATE)`가 돌려준 행으로 계산한다. 수정 쪽도 잠금이 돌려준 `locked[0]` 위에 계산하고, 두 교차 시험이 양쪽 순서를 본다.
   - 청킹 최대 크기만 고쳐도 겹침을 덮어쓴다는 Major: 설계된 동작이다. API의 `ChunkingRequest`는 세 칸이 모두 필수이고 겹침 상한(`max_tokens`의 절반) 검사가 세 값을 함께 봐야 해 묶음으로 바꾼다. 쪼개려면 계약을 바꿔야 한다.
+
+## PR 봇 리뷰
+
+PR 224(머리 `12210433`)의 검사는 `verify`, `python`, `web`, `visual`, `e2e`, `image`, `standalone`, `ticket`, `eval-fast`, `eval-full`이 모두 초록이었다. `claude-review`는 첫 회차에 "지적 없음"이었다(경계, 유지보수성, 제목 접두, 계약 영향의 칸을 봤다고 적었다). CodeRabbit은 `@coderabbitai review`를 남겼으나 무료 한도(`Review limit reached`, 35분 뒤 재개)에 걸려 PR에서는 리뷰가 없었다. 그 몫은 PR 직전의 CLI 리뷰(위)가 변경 전체를 한 번에 봤다. 고친 것도 남긴 것도 없다.
 
 ## 다음
 
