@@ -286,15 +286,21 @@ export function serveKnowledgeBasesApi(
         return notFound;
       }
       const groupId = String(params["groupId"]);
-      // 들지 않은 그룹을 빼도 서버처럼 204 다.
-      current = current.map((knowledgeBase) =>
-        knowledgeBase.id === found.id
-          ? {
-              ...knowledgeBase,
-              groups: knowledgeBase.groups.filter((member) => member.id !== groupId),
-            }
-          : knowledgeBase,
-      );
+      // 들지 않은 그룹을 빼도 서버처럼 204 이고 아무것도 바뀌지 않는다. 서버는 문서 수와 조각 수를
+      // 지금 든 그룹에서 세므로 그룹을 빼면 두 총계도 남은 그룹의 합으로 줄어든다.
+      if (found.groups.some((member) => member.id === groupId)) {
+        const remaining = found.groups.filter((member) => member.id !== groupId);
+        current = current.map((knowledgeBase) =>
+          knowledgeBase.id === found.id
+            ? {
+                ...knowledgeBase,
+                groups: remaining,
+                document_count: remaining.reduce((sum, member) => sum + member.document_count, 0),
+                chunk_count: remaining.reduce((sum, member) => sum + member.chunk_count, 0),
+              }
+            : knowledgeBase,
+        );
+      }
       return new HttpResponse(null, { status: 204 });
     }),
     http.post(api("/admin/knowledge-bases/:id/reindex"), ({ request, params }) => {

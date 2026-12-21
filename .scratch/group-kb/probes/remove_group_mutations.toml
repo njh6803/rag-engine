@@ -164,3 +164,28 @@ old = '''    return (await transaction.jobs.enqueue(document_id, request_id, now
 '''
 new = '''    return document_id
 '''
+
+[[mutation]]
+name = "그룹을 옮기는 수집이 잠근 뒤에 새 그룹의 소속을 다시 읽지 않는다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "새_그룹이_빠지면"]
+expect = "red"
+expect_output = ["남았다(<IndexStateStatus.PENDING"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/ingest.py"
+old = '''    modes = {
+        knowledge_base.id: LockMode.SHARE
+        for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id)
+    }
+'''
+new = '''    first = await catalog.list_knowledge_bases_of_group(group_id)
+    modes = {knowledge_base.id: LockMode.SHARE for knowledge_base in first}
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/ingest.py"
+old = '''    containing = await catalog.list_knowledge_bases_of_group(group_id)
+    staying = {knowledge_base.id for knowledge_base in containing}
+'''
+new = '''    staying = {knowledge_base.id for knowledge_base in first}
+'''

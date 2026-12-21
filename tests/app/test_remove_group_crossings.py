@@ -24,6 +24,8 @@ from tests.support.interleaving import (
 from tests.support.pipeline import Pipeline
 from tests.support.reindex import (
     MOMENT_SECONDS,
+    building_version,
+    current_version,
     ingest_and_index,
     set_chunk_tokens,
     start,
@@ -290,6 +292,57 @@ async def test_행을_잠근_바로_뒤_그룹이_다른_지식베이스에_들�
     )
     statuses = await pipeline.job_statuses(ingested.document_id)
     assert statuses == ["running", "queued"], f"그 문서의 대기 작업이 서지 않았다({statuses})"
+
+
+async def test_수집이_행을_잠그기_전에_새_그룹이_빠지면_옛_그룹의_아직_안_됨을_걷고_전환된다(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    moved = await pipeline.add_group("팀B")
+    await add_knowledge_base_group(
+        pipeline.unit_of_work,
+        pipeline.knowledge_base.id,
+        moved.id,
+        request_id=new_id(),
+        now=pipeline.clock[0],
+    )
+    # 그룹을 넣을 때 들어간 맞추기 작업을 먼저 돌려 비운다(문서가 아직 없어 할 일이 없다).
+    await process_job(pipeline.deps(), await pipeline.claim())
+    document = await ingest_and_index(pipeline, 휴가)
+    await set_chunk_tokens(pipeline)
+    await start(pipeline)
+    building = await building_version(pipeline)
+    assert await state_status(pipeline, document, building) is IndexStateStatus.PENDING
+    removed: list[bool] = []
+    real_lock = PostgresCatalog.lock_knowledge_bases
+
+    async def remove_then_lock(
+        self: PostgresCatalog, knowledge_base_ids: Sequence[UUID], mode: LockMode
+    ) -> list[KnowledgeBase]:
+        if not removed:
+            # 수집이 소속을 읽은 뒤 지식베이스 행을 잠그기 전에 다른 요청이 새 그룹을 이
+            # 지식베이스에서 뺀다. 수집이 읽은 소속에서는 이 지식베이스가 두 그룹을 모두 가진
+            # "남는" 곳이다.
+            removed.append(True)
+            await remove_knowledge_base_group(
+                pipeline.unit_of_work,
+                pipeline.knowledge_base.id,
+                moved.id,
+                request_id=new_id(),
+                now=pipeline.clock[0],
+            )
+        return await real_lock(self, knowledge_base_ids, mode)
+
+    monkeypatch.setattr(PostgresCatalog, "lock_knowledge_bases", remove_then_lock)
+
+    await pipeline.ingest(휴가, group=moved.id)
+
+    assert removed, "수집이 지식베이스 행을 잠그지 않았다"
+    # 문서는 이제 이 지식베이스에 들지 않는 그룹이다. 잠근 뒤에 소속을 다시 읽으면 이 지식베이스에서
+    # 빠지는 곳으로 보아 만드는 중인 버전의 "아직 안 됨"을 걷고 전환 검사를 부른다.
+    status = await state_status(pipeline, document, building)
+    assert status is None, f"옮긴 문서의 색인 상태가 남았다({status!r})"
+    current = await current_version(pipeline)
+    assert current.id == building.id, "만드는 중인 버전이 전환되지 않았다"
 
 
 async def test_그룹_빼기가_행을_쥐면_재색인_시작은_기다린_뒤_그_그룹_문서에_상태를_쓰지_않는다(

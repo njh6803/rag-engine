@@ -521,6 +521,12 @@ async function openRemoveDialog(user: ReturnType<typeof userEvent.setup>, group 
   return screen.findByRole("dialog", { name: `영업 지원에서 ${group} 그룹을 뺍니다` });
 }
 
+/** 지식베이스 정보의 수치 칸(용어 `dt` 다음의 값). 같은 글자가 사이드바 링크에도 있어 `dt` 만 고른다. */
+function factOf(term: string): string | null | undefined {
+  return screen.getAllByText(term).find((element) => element.tagName === "DT")?.nextElementSibling
+    ?.textContent;
+}
+
 /** 창 본문 목록의 줄들. 수를 읽기 전에는 목록이 서지 않아 읽을 때까지 기다린다. */
 async function bodyLines(dialog: HTMLElement): Promise<readonly (string | null)[]> {
   const list = await within(dialog).findByRole("list");
@@ -683,6 +689,11 @@ describe("그룹 빼기", () => {
           .map((link) => link.textContent),
       ).toEqual(["영업 자료"]);
     });
+    // 문서 수와 조각 수도 남은 그룹(영업 자료)의 값으로 다시 읽힌다.
+    await waitFor(() => {
+      expect(factOf("문서")).toBe("12");
+    });
+    expect(factOf("조각")).toBe("150");
   });
 
   test("빼기에 실패하면 창이 열린 채 남고 위쪽 알림에 까닭이 선다", async () => {
