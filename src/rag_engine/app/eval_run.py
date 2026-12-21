@@ -19,7 +19,7 @@
 
 검색 유스케이스를 부르지 않고 같은 준비(지식베이스와 현재 판 읽기, 질의 임베딩)를 이 모듈에서
 따로 한다. 검색 유스케이스는 `top_k`로 자른 결과만 돌려주어 단계의 순위를 주지 못하고, 시간
-제한은 평가가 재는 것(품질)이 아니다. 지식베이스는 기본 지식베이스(`DEFAULT_NAME`)의 현재 판
+제한은 평가가 재는 것(품질)이 아니다. 지식베이스는 기본 지식베이스("기본" 표시가 선 것)의 현재 판
 하나다. 질의를 임베딩하는 끝점은 호출하는 쪽이 건넨 `embedder_for`가 정한다. 평가는 판에 적힌
 끝점이 아니라 환경의 끝점을 쓴다. `inspect`(`eval_inspect`)는 `Evaluator`(`open_evaluator`)를
 거쳐 같은 준비 함수(`read_evaluation_index`, `prepare_query`, `diagnose`, `rerank_candidates`)를
@@ -456,7 +456,7 @@ async def read_evaluation_index(deps: EvalRunDeps, eval_set: EvalSet) -> Evaluat
     pages: dict[str, dict[int, int | None]] = {}
     async with deps.unit_of_work.begin() as transaction:
         catalog = transaction.catalog
-        knowledge_base = await catalog.get_knowledge_base(DEFAULT_NAME)
+        knowledge_base = await catalog.get_default_knowledge_base()
         source = await catalog.get_source(DEFAULT_NAME)
         current_id = None if knowledge_base is None else knowledge_base.current_index_version_id
         version = None if current_id is None else await catalog.get_index_version(current_id)

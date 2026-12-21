@@ -16,15 +16,12 @@ from tests.support.reconcile_world import claim_reconcile, has_index, reconcile_
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.app.admin_knowledge_bases import KnowledgeBaseDetail, get_knowledge_base_detail
-from rag_engine.app.create_knowledge_base import (
-    NewKnowledgeBase,
-    RerankerServer,
-    create_knowledge_base,
-)
+from rag_engine.app.create_knowledge_base import NewKnowledgeBase, create_knowledge_base
 from rag_engine.app.default_records import (
     DefaultKnowledgeBaseSettings,
     ensure_default_records,
 )
+from rag_engine.app.installation import RerankerServer
 from rag_engine.app.reconcile_knowledge_base import run_reconcile
 from rag_engine.app.reindex import start_reindex
 from rag_engine.domain.entities import ChunkingConfig, IndexVersionStatus, KnowledgeBase

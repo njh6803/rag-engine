@@ -287,7 +287,10 @@ function Loaded({
           }
         />
         {row.overall_status === "no_knowledge_base" ? (
-          <NoKnowledgeBasePanel group={row.group} />
+          <NoKnowledgeBasePanel
+            group={row.group}
+            notice={notice(chunks, "조각을 읽지 못했습니다")}
+          />
         ) : (
           <ChunkPanel
             chunks={list?.chunks ?? null}

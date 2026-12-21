@@ -936,7 +936,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Update */
+    patch: operations["update_knowledge_base"];
     trace?: never;
   };
   "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex": {
@@ -3403,6 +3404,36 @@ export interface components {
        * @description 새 설명. 빈 글자는 설명을 비운다. 적지 않으면 그대로 둔다
        */
       description?: string | null;
+    };
+    /**
+     * UpdateKnowledgeBaseRequest
+     * @description 지식베이스 수정의 본문. 보낸 칸만 고치고 보내지 않은 칸은 그대로 둔다. `min_score`에 `null`을
+     *     보내면 비운다. 그룹은 넣기와 빼기로만 바꾼다. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다
+     *     (ADR 0029).
+     */
+    UpdateKnowledgeBaseRequest: {
+      /**
+       * Name
+       * @description 지식베이스 이름. 생성의 이름 규칙과 같다. 같은 이름이 있으면 409다. UUID와 화면의 주소는 그대로다. 보내지 않으면(또는 null이면) 그대로 둔다
+       */
+      name?: string | null;
+      /**
+       * Description
+       * @description 설명. 500자 이하이고 비어도 된다. 보내지 않으면 그대로 둔다
+       */
+      description?: string | null;
+      /** @description 청킹. 세 값을 한 묶음으로 바꾸고, 바꾸면 재색인이 필요해진다. 보내지 않으면 그대로 둔다 */
+      chunking?: components["schemas"]["ChunkingRequest"] | null;
+      /**
+       * Reranker Enabled
+       * @description 리랭커 사용. 켜면 서버가 자기 설정의 리랭커 주소와 모델을 적고 끄면 비운다. 보내지 않으면 그대로 둔다
+       */
+      reranker_enabled?: boolean | null;
+      /**
+       * Min Score
+       * @description 검색의 최소 점수 기본값. 0 이상 1 이하. 보내지 않으면 그대로 두고 null을 보내면 비운다
+       */
+      min_score?: number | null;
     };
     /**
      * UpdateSourceRequest
@@ -5993,7 +6024,8 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["ValidationProblem"];
+          "application/problem+json":
+            components["schemas"]["ValidationProblem"] | components["schemas"]["ProblemDetails"];
         };
       };
     };
@@ -6034,6 +6066,60 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  update_knowledge_base: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        knowledge_base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateKnowledgeBaseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeBaseDetailResponse"];
+        };
+      };
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 이름이나 설명이 규칙에 어긋나거나 청킹과 최소 점수가 범위를 벗어났다(`validation_error`). 최소 점수 기본값이 있는데 리랭커를 껐다(`min_score_requires_reranker`). 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적었다(`reranker_not_installed`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            components["schemas"]["ValidationProblem"] | components["schemas"]["ProblemDetails"];
         };
       };
     };

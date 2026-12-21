@@ -326,8 +326,9 @@ class Catalog(Protocol):
         ...
 
     async def update_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
-        """이름과 현재 판 참조를 뺀 설정을 고친다. 현재 판 참조는 `switch_current_version`의
-        몫이다."""
+        """현재 판 참조를 뺀 이름과 설정을 고친다. 현재 판 참조는 `switch_current_version`의
+        몫이다. 다른 지식베이스가 쓰는 이름으로 고치면 `KnowledgeBaseNameTakenError`를 올린다.
+        부르기 전에 `lock_knowledge_bases`로 그 행을 `LockMode.UPDATE`로 잡는다."""
         ...
 
     async def add_group_to_knowledge_base(self, knowledge_base_id: UUID, group_id: UUID) -> None:

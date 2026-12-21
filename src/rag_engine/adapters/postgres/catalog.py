@@ -134,7 +134,8 @@ def _knowledge_base(row: sa.RowMapping) -> KnowledgeBase:
 
 
 def _knowledge_base_values(knowledge_base: KnowledgeBase) -> dict[str, object]:
-    """이름과 현재 판 참조를 뺀 칸. 이름은 바꾸지 않고, 현재 판 참조는 판 전환이 쓴다."""
+    """이름과 현재 판 참조를 뺀 칸. 이름은 만들 때와 `update_knowledge_base`가 따로 쓰고, 현재 판
+    참조는 판 전환이 쓴다."""
     return {
         "description": knowledge_base.description,
         "embedding_endpoint": knowledge_base.embedding_endpoint,
@@ -517,11 +518,16 @@ class PostgresCatalog:
             raise
 
     async def update_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
-        await self._connection.execute(
-            sa.update(tables.knowledge_bases)
-            .where(tables.knowledge_bases.c.id == knowledge_base.id)
-            .values(**_knowledge_base_values(knowledge_base))
-        )
+        try:
+            await self._connection.execute(
+                sa.update(tables.knowledge_bases)
+                .where(tables.knowledge_bases.c.id == knowledge_base.id)
+                .values(name=knowledge_base.name, **_knowledge_base_values(knowledge_base))
+            )
+        except IntegrityError as error:
+            if isinstance(error.orig, psycopg.errors.UniqueViolation):
+                raise KnowledgeBaseNameTakenError("같은 이름의 지식베이스가 이미 있다") from None
+            raise
 
     async def add_group_to_knowledge_base(self, knowledge_base_id: UUID, group_id: UUID) -> None:
         await self._connection.execute(

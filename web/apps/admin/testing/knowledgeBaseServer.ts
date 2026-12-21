@@ -1,7 +1,8 @@
 // 지식베이스 화면 시험의 가짜 서버(MSW 처리기). 시험이 서버가 든 지식베이스를 값으로 정하고, 화면이 보낸 쓰기 요청을 `calls` 에
 // 남겨 본다. 서버처럼 만들면 목록에 더하고(201), 이름이 겹치면 409 `knowledge_base_name_taken`, 최소 점수 기본값이 있는데 리랭커를
 // 끄면 422 `min_score_requires_reranker`, 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적으면 422
-// `reranker_not_installed`, 재색인을 시작하면 건설 중인 판을 둔다(이미 있으면 409 `reindex_in_progress`). 본문은 모두 생성 타입의
+// `reranker_not_installed`, 재색인을 시작하면 건설 중인 판을 둔다(이미 있으면 409 `reindex_in_progress`). 수정(`PATCH`)은 적은
+// 칸만 바꾸고 같은 거절을 낸다. 본문은 모두 생성 타입의
 // 값이라 계약이 바뀌면 컴파일에서 깨진다. 다르게 답할 시험은 뒤에 `network.use` 로 덮는다.
 
 import { http, HttpResponse } from "msw";
@@ -58,7 +59,50 @@ function createdFields(body: unknown): {
   };
 }
 
-/** 지식베이스를 읽고 만들고 재색인하는 서버. 정하지 않은 UUID 의 읽기와 재색인은 404 `knowledge_base_not_found` 다. */
+/** 요청 본문의 칸 하나를 읽는다. */
+function readKey(source: unknown, key: string): unknown {
+  if (typeof source === "object" && source !== null) {
+    return Reflect.get(source, key);
+  }
+  return undefined;
+}
+
+/**
+ * 수정 요청이 적은 칸. 적지 않은 칸(또는 null)은 `undefined` 이고 그대로 둔다. 최소 점수 기본값만 null 이 "비움" 이라
+ * 적지 않았을 때(`undefined`)와 가른다.
+ */
+function updatedFields(body: unknown): {
+  name: string | undefined;
+  description: string | undefined;
+  chunking: KnowledgeBaseDetail["settings"]["chunking"] | undefined;
+  rerankerEnabled: boolean | undefined;
+  minScore: number | null | undefined;
+} {
+  const name = readKey(body, "name");
+  const description = readKey(body, "description");
+  const chunking = readKey(body, "chunking");
+  const reranker = readKey(body, "reranker_enabled");
+  const minScore = readKey(body, "min_score");
+  const strategy = readKey(chunking, "strategy");
+  const maxTokens = readKey(chunking, "max_tokens");
+  const overlap = readKey(chunking, "overlap_tokens");
+  return {
+    name: typeof name === "string" ? name.trim() : undefined,
+    description: typeof description === "string" ? description : undefined,
+    chunking:
+      typeof strategy === "string" && typeof maxTokens === "number" && typeof overlap === "number"
+        ? { strategy, max_tokens: maxTokens, overlap_tokens: overlap }
+        : undefined,
+    rerankerEnabled: typeof reranker === "boolean" ? reranker : undefined,
+    minScore: typeof minScore === "number" ? minScore : minScore === null ? null : undefined,
+  };
+}
+
+/**
+ * 지식베이스를 읽고 만들고 고치고 재색인하는 서버. 정하지 않은 UUID 의 읽기와 수정, 재색인은 404 `knowledge_base_not_found` 다.
+ * 수정은 적은 칸만 바꾸고(청킹을 바꾸면 재색인이 필요해지고, 최소 점수 기본값이 남았는데 리랭커 서버가 없으면 검색이 멈춘다),
+ * 고친 지식베이스를 돌려준다.
+ */
 export function serveKnowledgeBasesApi(
   initial: readonly KnowledgeBaseDetail[],
   { installation = anInstallation() }: Served = {},
@@ -125,6 +169,68 @@ export function serveKnowledgeBasesApi(
       };
       current = [...current, created];
       return HttpResponse.json({ ...created, installation }, { status: 201 });
+    }),
+    http.patch(api("/admin/knowledge-bases/:id"), async ({ request, params }) => {
+      const body: unknown = await request.json();
+      record(request, body);
+      const found = find(params["id"]);
+      if (found === undefined) {
+        return notFound;
+      }
+      const fields = updatedFields(body);
+      if (
+        fields.name !== undefined &&
+        current.some(
+          (knowledgeBase) => knowledgeBase.id !== found.id && knowledgeBase.name === fields.name,
+        )
+      ) {
+        return HttpResponse.json(
+          problem("knowledge_base_name_taken", "같은 이름이 있습니다", 409),
+          { status: 409 },
+        );
+      }
+      const enabled = fields.rerankerEnabled ?? found.settings.reranker_enabled;
+      const minScore = fields.minScore === undefined ? found.settings.min_score : fields.minScore;
+      if (
+        !installation.reranker_installed &&
+        (fields.rerankerEnabled === true || typeof fields.minScore === "number")
+      ) {
+        return HttpResponse.json(problem("reranker_not_installed", "리랭커 서버가 없습니다", 422), {
+          status: 422,
+        });
+      }
+      if (minScore !== null && !enabled) {
+        return HttpResponse.json(
+          problem("min_score_requires_reranker", "리랭커가 필요합니다", 422),
+          { status: 422 },
+        );
+      }
+      const chunkingChanged =
+        fields.chunking !== undefined &&
+        (fields.chunking.strategy !== found.settings.chunking.strategy ||
+          fields.chunking.max_tokens !== found.settings.chunking.max_tokens ||
+          fields.chunking.overlap_tokens !== found.settings.chunking.overlap_tokens);
+      const reasons = found.reindex_reasons.includes("chunking_settings_changed")
+        ? found.reindex_reasons
+        : [...found.reindex_reasons, "chunking_settings_changed" as const];
+      const updated: KnowledgeBaseDetail = {
+        ...found,
+        name: fields.name ?? found.name,
+        description: fields.description ?? found.description,
+        reindex_needed: found.reindex_needed || chunkingChanged,
+        reindex_reasons: chunkingChanged ? reasons : found.reindex_reasons,
+        search_blocked: !installation.reranker_installed && minScore !== null,
+        settings: {
+          ...found.settings,
+          chunking: fields.chunking ?? found.settings.chunking,
+          reranker_enabled: enabled,
+          min_score: minScore,
+        },
+      };
+      current = current.map((knowledgeBase) =>
+        knowledgeBase.id === found.id ? updated : knowledgeBase,
+      );
+      return HttpResponse.json({ ...updated, installation });
     }),
     http.post(api("/admin/knowledge-bases/:id/reindex"), ({ request, params }) => {
       record(request, null);

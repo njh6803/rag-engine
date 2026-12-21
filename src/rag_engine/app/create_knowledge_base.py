@@ -20,6 +20,13 @@ from datetime import datetime
 from uuid import UUID
 
 from rag_engine.app.default_records import lock_group_shared
+from rag_engine.app.installation import RerankerServer
+from rag_engine.app.knowledge_base_checks import (
+    checked_chunking,
+    checked_description,
+    checked_min_score,
+    checked_name,
+)
 from rag_engine.domain.entities import (
     ChunkingConfig,
     IndexVersion,
@@ -28,37 +35,16 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.errors import (
     ErrorCode,
-    InvalidInput,
     KnowledgeBaseNameTakenError,
     RequestError,
 )
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.knowledge_base_rules import (
     DEFAULT_CHUNKING,
-    InvalidKnowledgeBaseSetting,
     RerankerRuleViolation,
-    check_chunking,
-    check_min_score,
     check_reranker_rules,
 )
 from rag_engine.domain.ports import ComputeIndexElements, UnitOfWork
-from rag_engine.domain.resource_names import InvalidResourceName, check_description, normalize_name
-
-_NAME_KIND = "invalid_name"
-_DESCRIPTION_KIND = "invalid_description"
-_SETTING_KIND = "invalid_setting"
-
-
-@dataclass(frozen=True, slots=True)
-class RerankerServer:
-    """서버가 읽는 설정의 리랭커 서버. 주소가 있으면 설치에 리랭커 서버가 있는 것이다."""
-
-    url: str | None
-    model: str | None
-
-    @property
-    def installed(self) -> bool:
-        return self.url is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,21 +73,10 @@ async def create_knowledge_base(
     `validation_error`(`loc`이 어긋난 칸)이고, 리랭커 규칙을 어기면 422
     `min_score_requires_reranker`나 `reranker_not_installed`다. 같은 이름이 있으면 409
     `knowledge_base_name_taken`, 없는 그룹을 적으면 404 `group_not_found`다."""
-    name = _checked_name(request.name)
-    description = _checked_description(request.description)
-    try:
-        chunking = (
-            DEFAULT_CHUNKING
-            if request.chunking is None
-            else check_chunking(
-                request.chunking.strategy,
-                request.chunking.max_tokens,
-                request.chunking.overlap_tokens,
-            )
-        )
-        min_score = check_min_score(request.min_score)
-    except InvalidKnowledgeBaseSetting as error:
-        raise InvalidInput(error.loc, _SETTING_KIND, str(error)) from None
+    name = checked_name(request.name)
+    description = checked_description(request.description)
+    chunking = DEFAULT_CHUNKING if request.chunking is None else checked_chunking(request.chunking)
+    min_score = checked_min_score(request.min_score)
     enabled = reranker.installed if request.reranker_enabled is None else request.reranker_enabled
     try:
         check_reranker_rules(
@@ -176,17 +151,3 @@ def _first_version(
         created_at=now,
         retired_at=None,
     )
-
-
-def _checked_name(name: str) -> str:
-    try:
-        return normalize_name(name)
-    except InvalidResourceName as error:
-        raise InvalidInput(("name",), _NAME_KIND, str(error)) from None
-
-
-def _checked_description(description: str) -> str:
-    try:
-        return check_description(description)
-    except InvalidResourceName as error:
-        raise InvalidInput(("description",), _DESCRIPTION_KIND, str(error)) from None

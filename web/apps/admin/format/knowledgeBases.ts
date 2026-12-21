@@ -10,6 +10,7 @@ import type {
   KnowledgeBaseGroup,
   KnowledgeBaseSummary,
   ReindexReason,
+  UpdateKnowledgeBaseBody,
 } from "../api/knowledgeBases";
 import { DESCRIPTION_RULE, GROUP_DELETED, NAME_RULE } from "./groups";
 import { withInstrumentParticle } from "./korean";
@@ -36,6 +37,12 @@ export const MIN_SCORE_RULE = "0 이상 1 이하의 숫자로 적거나 비워 �
 export const MIN_SCORE_NEEDS_RERANKER =
   "최소 점수 기본값이 있는 지식베이스는 리랭커를 끌 수 없습니다. 최소 점수 기본값을 비우거나 리랭커를 켜 두세요.";
 export const RERANKER_NOT_INSTALLED = "설치에 리랭커 서버가 없습니다.";
+/** 리랭커 서버가 없는 설치에서 리랭커 사용이 켜진 채 기억된 지식베이스의 스위치 아래 글(명세 "리랭커와 최소 점수"). */
+export const RERANKER_ON_BUT_NOT_INSTALLED =
+  "설치에 리랭커 서버가 없어 지금은 리랭커 없이 검색합니다. 리랭커 서버를 다시 띄우면 이 설정대로 쓰입니다.";
+/** 리랭커 서버가 없는 설치에 최소 점수 기본값이 남았을 때 그 칸 아래의 위험색 글. */
+export const MIN_SCORE_BLOCKS_SEARCH =
+  "설치에 리랭커 서버가 없어 이 값 때문에 검색이 멈춰 있습니다. 비우면 검색이 돌아옵니다.";
 /** 창이나 화면을 연 사이 지식베이스가 삭제됐을 때(서버는 404 `knowledge_base_not_found`). */
 export const KNOWLEDGE_BASE_DELETED = "이 지식베이스가 삭제되었습니다. 목록을 다시 확인하세요.";
 
@@ -147,31 +154,55 @@ export function minScoreOf(text: string): number | null | undefined {
   return value >= 0 && value <= 1 ? value : undefined;
 }
 
-/** 칸을 서버에 보내기 전에 화면이 먼저 본다(서버도 같은 범위로 422 를 낸다). 맞으면 요청 본문, 아니면 칸마다의 말이다. */
-export function requestOf(
-  form: KnowledgeBaseForm,
-): { readonly body: CreateKnowledgeBaseBody } | { readonly issues: KnowledgeBaseIssues } {
-  const name = form.name.trim();
-  const maxTokens = wholeNumber(form.maxTokens);
-  const overlapTokens = wholeNumber(form.overlapTokens);
-  const minScore = minScoreOf(form.minScore);
+/**
+ * 서버가 준 최소 점수를 칸의 글로 쓴다. 아주 작은 값(1e-7)을 `String`이 지수 꼴로 쓰면 `minScoreOf`가 맞지 않는 글로
+ * 읽으므로 지수 없는 소수로 쓴다.
+ */
+export function minScoreFieldText(value: number): string {
+  const plain = String(value);
+  return plain.includes("e") ? value.toFixed(20).replace(/0+$/u, "") : plain;
+}
+
+/** 청킹 세 값의 요청 본문. */
+type ChunkingBody = NonNullable<UpdateKnowledgeBaseBody["chunking"]>;
+
+/** 청킹 세 칸을 서버에 보내기 전에 본다. 맞으면 세 값 묶음, 아니면 맞지 않는 칸의 말이다. */
+function chunkingOf(
+  strategy: string,
+  maxText: string,
+  overlapText: string,
+): { readonly chunking: ChunkingBody } | { readonly issues: KnowledgeBaseIssues } {
+  const maxTokens = wholeNumber(maxText);
+  const overlapTokens = wholeNumber(overlapText);
   const maxOk =
     maxTokens !== null && maxTokens >= MAX_TOKENS_LIMITS.min && maxTokens <= MAX_TOKENS_LIMITS.max;
   // 조각 최대 크기가 맞지 않으면 그 절반을 알 수 없으므로 겹침은 0 이상의 정수인지만 본다.
   const overlapOk =
     overlapTokens !== null && (!maxOk || overlapTokens <= Math.floor(maxTokens / 2));
+  if (!maxOk || !overlapOk) {
+    return {
+      issues: {
+        ...(maxOk ? {} : { maxTokens: MAX_TOKENS_RULE }),
+        ...(overlapOk ? {} : { overlapTokens: OVERLAP_RULE }),
+      },
+    };
+  }
+  return { chunking: { strategy, max_tokens: maxTokens, overlap_tokens: overlapTokens } };
+}
+
+/** 칸을 서버에 보내기 전에 화면이 먼저 본다(서버도 같은 범위로 422 를 낸다). 맞으면 요청 본문, 아니면 칸마다의 말이다. */
+export function requestOf(
+  form: KnowledgeBaseForm,
+): { readonly body: CreateKnowledgeBaseBody } | { readonly issues: KnowledgeBaseIssues } {
+  const name = form.name.trim();
+  const minScore = minScoreOf(form.minScore);
+  const chunking = chunkingOf(form.strategy, form.maxTokens, form.overlapTokens);
   const issues: KnowledgeBaseIssues = {
     ...(name === "" ? { name: NAME_RULE } : {}),
-    ...(maxOk ? {} : { maxTokens: MAX_TOKENS_RULE }),
-    ...(overlapOk ? {} : { overlapTokens: OVERLAP_RULE }),
+    ...("issues" in chunking ? chunking.issues : {}),
     ...(minScore === undefined ? { minScore: MIN_SCORE_RULE } : {}),
   };
-  if (
-    Object.keys(issues).length > 0 ||
-    maxTokens === null ||
-    overlapTokens === null ||
-    minScore === undefined
-  ) {
+  if (Object.keys(issues).length > 0 || "issues" in chunking || minScore === undefined) {
     return { issues };
   }
   return {
@@ -179,15 +210,182 @@ export function requestOf(
       name,
       description: form.description,
       groups: [...form.groups],
-      chunking: {
-        strategy: form.strategy,
-        max_tokens: maxTokens,
-        overlap_tokens: overlapTokens,
-      },
+      chunking: chunking.chunking,
       reranker_enabled: form.rerankerEnabled,
       min_score: minScore,
     },
   };
+}
+
+// ---- 설정 절의 칸(화면 20, 21) ----
+
+/** 설정 절이 다루는 칸의 값. 숫자 칸은 사람이 적는 글 그대로 든다. 처음 값은 서버에서 마지막으로 읽은 값이다. */
+export interface SettingsForm {
+  readonly name: string;
+  readonly description: string;
+  readonly strategy: string;
+  readonly maxTokens: string;
+  readonly overlapTokens: string;
+  readonly rerankerEnabled: boolean;
+  /** 비어 있으면 최소 점수 기본값이 없다. */
+  readonly minScore: string;
+}
+
+/** 운영자가 고친 칸만 든다. 고치지 않은 칸은 서버에서 마지막으로 읽은 값이 그대로 보인다. */
+export type SettingsEdits = Partial<SettingsForm>;
+
+/** 서버에서 읽은 지식베이스의 칸 값. */
+export function settingsFormOf(
+  knowledgeBase: Pick<KnowledgeBaseDetail, "name" | "description" | "settings">,
+): SettingsForm {
+  const { settings } = knowledgeBase;
+  return {
+    name: knowledgeBase.name,
+    description: knowledgeBase.description,
+    strategy: settings.chunking.strategy,
+    maxTokens: String(settings.chunking.max_tokens),
+    overlapTokens: String(settings.chunking.overlap_tokens),
+    rerankerEnabled: settings.reranker_enabled,
+    minScore: settings.min_score === null ? "" : minScoreFieldText(settings.min_score),
+  };
+}
+
+/** 화면에 보일 칸 값. 고친 칸은 고친 값이고, 나머지는 마지막으로 읽은 값이다. */
+export function shownForm(baseline: SettingsForm, edits: SettingsEdits): SettingsForm {
+  return { ...baseline, ...edits };
+}
+
+/**
+ * 칸을 고친 뒤의 값에서 읽은 값과 다른 칸만 골라 담는다. 고치지 않은 칸을 담지 않으므로, 그사이 다른 운영자가 그 칸을 고쳐
+ * 다음 읽기가 새 값을 가져오면 그 칸은 새 값으로 보이고 저장에도 실리지 않는다.
+ */
+export function editsOf(baseline: SettingsForm, form: SettingsForm): SettingsEdits {
+  return {
+    ...(form.name === baseline.name ? {} : { name: form.name }),
+    ...(form.description === baseline.description ? {} : { description: form.description }),
+    ...(form.strategy === baseline.strategy ? {} : { strategy: form.strategy }),
+    ...(form.maxTokens === baseline.maxTokens ? {} : { maxTokens: form.maxTokens }),
+    ...(form.overlapTokens === baseline.overlapTokens ? {} : { overlapTokens: form.overlapTokens }),
+    ...(form.rerankerEnabled === baseline.rerankerEnabled
+      ? {}
+      : { rerankerEnabled: form.rerankerEnabled }),
+    ...(form.minScore === baseline.minScore ? {} : { minScore: form.minScore }),
+  };
+}
+
+/** 고친 칸이 있는가. */
+export function isEdited(edits: SettingsEdits): boolean {
+  return Object.keys(edits).length > 0;
+}
+
+/**
+ * 고친 칸을 요청 본문으로 만든다. 고친 칸만 싣고, 청킹은 세 값을 한 묶음으로 싣는다(하나만 고쳐도 셋을 함께 보낸다).
+ * 최소 점수 기본값을 비웠으면 `min_score` 에 null 을 실어 값을 지우게 한다. 쓰기 전에 화면이 먼저 본 칸이 맞지 않으면
+ * 요청 본문 대신 칸마다의 말을 돌려준다. 고친 값이 읽은 값과 같은 수이면(`0.30` 과 `0.3`) 싣지 않아, 본문이 빌 수 있다.
+ */
+export function updateRequestOf(
+  baseline: SettingsForm,
+  edits: SettingsEdits,
+): { readonly body: UpdateKnowledgeBaseBody } | { readonly issues: KnowledgeBaseIssues } {
+  const form = shownForm(baseline, edits);
+  const name = form.name.trim();
+  const minScore = minScoreOf(form.minScore);
+  const chunkingEdited =
+    edits.strategy !== undefined ||
+    edits.maxTokens !== undefined ||
+    edits.overlapTokens !== undefined;
+  const chunking = chunkingEdited
+    ? chunkingOf(form.strategy, form.maxTokens, form.overlapTokens)
+    : null;
+  const issues: KnowledgeBaseIssues = {
+    ...(edits.name !== undefined && name === "" ? { name: NAME_RULE } : {}),
+    ...(chunking !== null && "issues" in chunking ? chunking.issues : {}),
+    ...(edits.minScore !== undefined && minScore === undefined ? { minScore: MIN_SCORE_RULE } : {}),
+  };
+  if (Object.keys(issues).length > 0) {
+    return { issues };
+  }
+  const chunkingBody =
+    chunking !== null && "chunking" in chunking && !sameChunking(baseline, chunking.chunking)
+      ? chunking.chunking
+      : null;
+  const minScoreChanged =
+    edits.minScore !== undefined && minScore !== minScoreOf(baseline.minScore);
+  return {
+    body: {
+      ...(edits.name !== undefined && name !== baseline.name ? { name } : {}),
+      ...(edits.description === undefined ? {} : { description: form.description }),
+      ...(chunkingBody === null ? {} : { chunking: chunkingBody }),
+      ...(edits.rerankerEnabled === undefined ? {} : { reranker_enabled: form.rerankerEnabled }),
+      ...(minScoreChanged && minScore !== undefined ? { min_score: minScore } : {}),
+    },
+  };
+}
+
+/** 주격 조사를 붙인 고칠 칸의 수. 다섯을 넘으면 숫자로 쓴다. */
+const COUNT_SUBJECTS = ["", "하나가", "둘이", "셋이", "넷이", "다섯이"] as const;
+
+/** 저장이 거절됐을 때 설정 절 위쪽 알림의 둘째 줄(화면 21). 고칠 칸이 몇인지 말한다. */
+export function fixFieldsText(count: number): string {
+  const subject = COUNT_SUBJECTS[count];
+  return subject === undefined || subject === ""
+    ? `고칠 칸이 ${String(count)}개 있습니다.`
+    : `고칠 칸 ${subject} 있습니다.`;
+}
+
+/**
+ * 리랭커 사용 스위치의 모양(명세 "리랭커와 최소 점수"). 설치에 리랭커 서버가 있으면 늘 누를 수 있다. 없으면 꺼진 지식베이스는
+ * 꺼진 채 눌리지 않고, 켜진 채 기억된 지식베이스는 켜진 모양으로 두되 끌 수만 있다(끈 뒤에는 꺼진 채 눌리지 않는다).
+ */
+export function rerankerSwitchOf(
+  installation: Pick<Installation, "reranker_installed">,
+  enabled: boolean,
+): { readonly disabled: boolean; readonly note: string | null } {
+  if (installation.reranker_installed) {
+    return { disabled: false, note: null };
+  }
+  return enabled
+    ? { disabled: false, note: RERANKER_ON_BUT_NOT_INSTALLED }
+    : { disabled: true, note: RERANKER_NOT_INSTALLED };
+}
+
+/**
+ * 최소 점수 기본값 칸의 제한. 설치에 리랭커 서버가 없으면 값을 새로 적을 수 없다. 값이 남았으면 비울 수만 있고 그 아래에 검색이
+ * 멈춰 있다는 위험색 글이 선다. 비운 뒤에는 칸을 쓸 수 없다.
+ */
+export function minScoreEntryOf(
+  installation: Pick<Installation, "reranker_installed">,
+  text: string,
+): { readonly disabled: boolean; readonly clearOnly: boolean; readonly note: string | null } {
+  if (installation.reranker_installed) {
+    return { disabled: false, clearOnly: false, note: null };
+  }
+  return text.trim() === ""
+    ? { disabled: true, clearOnly: false, note: null }
+    : { disabled: false, clearOnly: true, note: MIN_SCORE_BLOCKS_SEARCH };
+}
+
+/**
+ * 새 글이 옛 글에서 글자를 지우기만 해서 나온 것인가(글자 순서를 지키는 부분 글). 값이 남은 채 리랭커 서버가 없는 설치의
+ * 최소 점수 칸은 이런 입력만 받는다. 전체를 선택해 더 짧은 다른 값을 쓰는 것은 지우기가 아니다.
+ */
+export function isDeletionOf(next: string, previous: string): boolean {
+  let kept = 0;
+  for (const char of previous) {
+    if (kept < next.length && next[kept] === char) {
+      kept += 1;
+    }
+  }
+  return kept === next.length;
+}
+
+/** 고친 청킹이 읽은 값과 같은가(`0512` 와 `512` 처럼 글은 달라도 수가 같으면 같다). */
+function sameChunking(baseline: SettingsForm, chunking: ChunkingBody): boolean {
+  return (
+    chunking.strategy === baseline.strategy &&
+    chunking.max_tokens === wholeNumber(baseline.maxTokens) &&
+    chunking.overlap_tokens === wholeNumber(baseline.overlapTokens)
+  );
 }
 
 // ---- 목록과 하나 화면의 글 ----
@@ -215,11 +413,6 @@ export function groupsText(groups: readonly Pick<KnowledgeBaseGroup, "name">[]):
   const names = groups.map((group) => group.name);
   const shown = names.slice(0, 2).join(", ");
   return names.length > 2 ? `${shown} 외 ${String(names.length - 2)}` : shown;
-}
-
-/** 최소 점수 기본값을 글로 쓴다. 비어 있으면 거르지 않는다는 뜻이다. */
-export function minScoreText(minScore: number | null): string {
-  return minScore === null ? "비어 있음" : String(minScore);
 }
 
 /** 임베딩 모델이 바뀐 까닭의 문장. 지식베이스 화면의 경고와 대시보드의 확인 필요가 같은 글을 쓴다. */

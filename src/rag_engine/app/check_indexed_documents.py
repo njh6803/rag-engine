@@ -71,7 +71,7 @@ async def _default_source_and_version(
     """기본 원천과 기본 지식베이스의 현재 판. 둘 가운데 하나라도 없으면 `None`이다."""
     catalog = transaction.catalog
     source = await catalog.get_source(DEFAULT_NAME)
-    knowledge_base = await catalog.get_knowledge_base(DEFAULT_NAME)
+    knowledge_base = await catalog.get_default_knowledge_base()
     if source is None or knowledge_base is None or knowledge_base.current_index_version_id is None:
         return None
     version = await catalog.get_index_version(knowledge_base.current_index_version_id)
