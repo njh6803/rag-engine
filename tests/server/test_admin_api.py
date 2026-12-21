@@ -217,7 +217,7 @@ async def test_그룹이_여러_지식베이스에_들면_지식베이스마다_
 ) -> None:
     round_trip.drop_reranker()
     await round_trip.add_group_with_knowledge_base("팀B", "b")
-    round_trip.link_group("팀B", "default")
+    await round_trip.link_group("팀B", "default")
     ingested = (
         await round_trip.ingest(*휴가, fields={"group": str(round_trip.group_id("팀B"))})
     ).json()

@@ -1,14 +1,22 @@
 // 지식베이스 화면 시험의 가짜 서버(MSW 처리기). 시험이 서버가 든 지식베이스를 값으로 정하고, 화면이 보낸 쓰기 요청을 `calls` 에
 // 남겨 본다. 서버처럼 만들면 목록에 더하고(201), 이름이 겹치면 409 `knowledge_base_name_taken`, 최소 점수 기본값이 있는데 리랭커를
 // 끄면 422 `min_score_requires_reranker`, 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적으면 422
-// `reranker_not_installed`, 재색인을 시작하면 건설 중인 판을 둔다(이미 있으면 409 `reindex_in_progress`). 수정(`PATCH`)은 적은
-// 칸만 바꾸고 같은 거절을 낸다. 본문은 모두 생성 타입의
+// `reranker_not_installed`, 그룹을 넣으면 든 그룹에 더하고(204. 서버에 없는 그룹은 404 `group_not_found`), 재색인을 시작하면
+// 건설 중인 판을 둔다(이미 있으면 409 `reindex_in_progress`). 수정(`PATCH`)은 적은 칸만 바꾸고 같은 거절을 낸다. 본문은 모두
+// 생성 타입의
 // 값이라 계약이 바뀌면 컴파일에서 깨진다. 다르게 답할 시험은 뒤에 `network.use` 로 덮는다.
 
+import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
+import type { Group } from "../api/groups";
 import type { Installation, KnowledgeBaseDetail } from "../api/knowledgeBases";
 import { aGroupId } from "./ids";
-import { aKnowledgeBaseDetail, anInstallation, summaryOf } from "./knowledgeBases";
+import {
+  aKnowledgeBaseDetail,
+  aKnowledgeBaseGroup,
+  anInstallation,
+  summaryOf,
+} from "./knowledgeBases";
 import { api, network, problem } from "./network";
 import type { Call } from "./sourceServer";
 
@@ -23,6 +31,12 @@ export interface KnowledgeBaseServer {
 
 interface Served {
   readonly installation?: Installation;
+  /** 서버에 있는 그룹들. 그룹 넣기가 성공하면 이 중에서 찾아 지식베이스의 든 그룹에 더한다. 없는 그룹은 404 `group_not_found` 다. */
+  readonly groups?: readonly Group[];
+  /** 그룹 UUID 마다 그룹 넣기를 거절할 오류 코드와 상태. 시험이 실패한 까닭을 고른다. */
+  readonly rejected?: Readonly<
+    Record<string, { readonly code: components["schemas"]["ErrorCode"]; readonly status: number }>
+  >;
 }
 
 /** 요청 본문에서 화면이 보낸 생성 칸을 읽는다. */
@@ -105,7 +119,7 @@ function updatedFields(body: unknown): {
  */
 export function serveKnowledgeBasesApi(
   initial: readonly KnowledgeBaseDetail[],
-  { installation = anInstallation() }: Served = {},
+  { installation = anInstallation(), groups = [], rejected = {} }: Served = {},
 ): KnowledgeBaseServer {
   const calls: Call[] = [];
   let current: readonly KnowledgeBaseDetail[] = initial;
@@ -231,6 +245,38 @@ export function serveKnowledgeBasesApi(
         knowledgeBase.id === found.id ? updated : knowledgeBase,
       );
       return HttpResponse.json({ ...updated, installation });
+    }),
+    http.put(api("/admin/knowledge-bases/:id/groups/:groupId"), ({ request, params }) => {
+      record(request, null);
+      const found = find(params["id"]);
+      if (found === undefined) {
+        return notFound;
+      }
+      const groupId = String(params["groupId"]);
+      const refusal = rejected[groupId];
+      if (refusal !== undefined) {
+        return HttpResponse.json(problem(refusal.code, "거절", refusal.status), {
+          status: refusal.status,
+        });
+      }
+      const group = groups.find((candidate) => candidate.id === groupId);
+      if (group === undefined) {
+        return HttpResponse.json(problem("group_not_found", "그룹이 없습니다", 404), {
+          status: 404,
+        });
+      }
+      if (!found.groups.some((member) => member.id === group.id)) {
+        const member = aKnowledgeBaseGroup(group.name, {
+          is_default: group.is_default,
+          document_count: group.document_count,
+        });
+        current = current.map((knowledgeBase) =>
+          knowledgeBase.id === found.id
+            ? { ...knowledgeBase, groups: [...knowledgeBase.groups, member] }
+            : knowledgeBase,
+        );
+      }
+      return new HttpResponse(null, { status: 204 });
     }),
     http.post(api("/admin/knowledge-bases/:id/reindex"), ({ request, params }) => {
       record(request, null);

@@ -3349,6 +3349,60 @@
         }
       }
     },
+    "/api/v1/admin/knowledge-bases/{knowledge_base_id}/groups/{group_id}": {
+      "put": {
+        "summary": "Add Group",
+        "description": "그룹을 지식베이스에 넣는다. 이미 든 그룹을 다시 넣어도 204다. 그 지식베이스의 맞추기\n작업을 넣으며, 그룹 문서의 색인은 작업자가 이어서 한다.",
+        "operationId": "add_knowledge_base_group",
+        "parameters": [
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Knowledge Base Id"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)거나 그 UUID의 그룹이 없다(`group_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex": {
       "post": {
         "summary": "Reindex",

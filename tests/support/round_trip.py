@@ -114,12 +114,11 @@ class RoundTrip:
             )
 
     async def add_group(self, name: str, *knowledge_bases: str) -> None:
-        """그룹을 관리 API로 만들고 이름을 준 지식베이스의 그룹 집합에 넣는다. 소속은 이 티켓에 넣는
-        API가 없어 `link_group`이 데이터베이스에 쓴다."""
+        """그룹을 관리 API로 만들고 이름을 준 지식베이스의 그룹 집합에 넣는다."""
         async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
             created = await http.post("/api/v1/admin/groups", json={"name": name})
         assert created.status_code == 201, created.text
-        self.link_group(name, *knowledge_bases)
+        await self.link_group(name, *knowledge_bases)
 
     async def add_group_with_knowledge_base(self, group: str, knowledge_base: str) -> None:
         """그룹 하나와 그 그룹만 든 지식베이스(첫 현재 판 포함)를 관리 API로 만든다. 리랭커는 끈다.
@@ -142,16 +141,18 @@ class RoundTrip:
         self.point_knowledge_bases_at_stub()
         await self.work()
 
-    def link_group(self, group: str, *knowledge_bases: str) -> None:
-        """있는 그룹을 이름을 준 지식베이스의 그룹 집합에 넣는다."""
-        with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
+    async def link_group(self, group: str, *knowledge_bases: str) -> None:
+        """있는 그룹을 이름을 준 지식베이스의 그룹 집합에 관리 API(그룹 넣기)로 넣는다. 그
+        지식베이스의 맞추기 작업이 대기하므로 다음 `work()`가 그 작업을 함께 처리한다."""
+        group_id = self.group_id(group)
+        async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
             for knowledge_base in knowledge_bases:
-                connection.execute(
-                    "INSERT INTO knowledge_base_groups (knowledge_base_id, group_id)"
-                    " SELECT knowledge_bases.id, groups.id FROM knowledge_bases, groups"
-                    " WHERE knowledge_bases.name = %s AND groups.name = %s",
-                    [knowledge_base, group],
+                path = (
+                    f"/api/v1/admin/knowledge-bases/{self.knowledge_base_id(knowledge_base)}"
+                    f"/groups/{group_id}"
                 )
+                response = await http.put(path)
+                assert response.status_code == 204, response.text
 
     def point_knowledge_bases_at_stub(self) -> None:
         """모든 지식베이스 행의 임베딩 끝점을 스텁 주소로 맞춘다. 재색인이 만드는 새 판은 지식베이스

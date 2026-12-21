@@ -12,16 +12,27 @@
 // 운영자가 고친 칸은 다음 읽기에서 새 값으로 바뀐다. "저장" 은 고친 칸만 요청에 싣고(그래서 그 다른 칸을 덮어쓰지 않는다), 성공하면
 // 서버가 돌려준 지식베이스를 그대로 화면의 값으로 둔다(재색인 경고도 그 값으로 선다). "되돌리기" 는 고친 칸을 버려 마지막으로 읽은
 // 값으로 돌아간다.
+//
+// "그룹 넣기" 는 창을 열어 넣을 그룹을 여럿 고르게 하고, 고른 그룹마다 넣는 요청을 하나씩 차례로 보낸다. 전부 들어가면 창을 닫고
+// 화면을 다시 읽는다. 일부가 실패하면 창을 연 채 실패한 그룹의 이름과 까닭을 보이고, 지식베이스가 삭제됐으면 거기서 멈춘다.
 
 import { useEffect, useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
-import { startReindex, updateKnowledgeBase } from "../../api/knowledgeBases";
 import {
+  addKnowledgeBaseGroup,
+  type KnowledgeBaseDetail,
+  startReindex,
+  updateKnowledgeBase,
+} from "../../api/knowledgeBases";
+import {
+  type AddGroupFailure,
+  addGroupMessage,
   editsOf,
   isEdited,
   isGone,
   isUuidShape,
   issuesOf,
+  KNOWLEDGE_BASE_DELETED,
   type KnowledgeBaseIssues,
   type SettingsEdits,
   type SettingsForm,
@@ -29,12 +40,118 @@ import {
   shownForm,
   updateRequestOf,
 } from "../../format/knowledgeBases";
+import { useGroups } from "../../hooks/queries/groups";
 import { useKnowledgeBase, useKnowledgeBaseAction } from "../../hooks/queries/knowledgeBases";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
+import { KnowledgeBaseAddGroupDialog } from "../organisms/KnowledgeBaseAddGroupDialog";
 import { KnowledgeBaseDetailView } from "../organisms/KnowledgeBaseDetailView";
 import { KnowledgeBaseNotFound } from "../organisms/KnowledgeBaseNotFound";
 import { AdminScreen } from "./AdminScreen";
+
+function AddGroupDialog({
+  knowledgeBase,
+  onDone,
+  onSomeAdded,
+  onClose,
+}: {
+  readonly knowledgeBase: KnowledgeBaseDetail;
+  /** 고른 그룹을 모두 넣었다. 창을 닫고 화면을 서버에서 다시 읽게 한다. */
+  readonly onDone: () => void;
+  /** 일부만 넣었다. 창은 열린 채 두고 뒤 화면만 다시 읽게 한다. */
+  readonly onSomeAdded: () => void;
+  readonly onClose: () => void;
+}) {
+  const groups = useGroups();
+  const [selected, setSelected] = useState<readonly string[]>([]);
+  const [added, setAdded] = useState<readonly string[]>([]);
+  const [failures, setFailures] = useState<readonly AddGroupFailure[]>([]);
+  const [alert, setAlert] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  // 이미 든 그룹은 서버가 준 소속과 이 창에서 방금 넣은 그룹이다. 다른 운영자가 그룹을 지워 목록에서 빠졌으면 고른 채 남은 그
+  // UUID 를 요청에 싣지 않는다. 목록을 아직 읽지 못했으면 고를 수 없어 고른 그룹도 없다.
+  const memberIds = [...knowledgeBase.groups.map((group) => group.id), ...added];
+  const known = groups.data;
+  const chosen =
+    known === undefined
+      ? []
+      : selected.filter(
+          (groupId) => !memberIds.includes(groupId) && known.some((group) => group.id === groupId),
+        );
+
+  const submit = async (): Promise<void> => {
+    // 제출이 겹쳐 와도 요청 한 줄만 간다.
+    if (pending || known === undefined || chosen.length === 0) {
+      return;
+    }
+    setPending(true);
+    setFailures([]);
+    setAlert(null);
+    const done: string[] = [];
+    const failed: AddGroupFailure[] = [];
+    let gone = false;
+    try {
+      // 고른 순서대로 하나씩 보낸다. 지식베이스가 삭제됐으면 남은 그룹도 넣을 수 없어 거기서 멈춘다.
+      for (const groupId of chosen) {
+        try {
+          await addKnowledgeBaseGroup(knowledgeBase.id, groupId);
+          done.push(groupId);
+        } catch (error: unknown) {
+          if (!(error instanceof RequestFailure)) {
+            throw error;
+          }
+          if (error.problem?.code === "knowledge_base_not_found") {
+            gone = true;
+            break;
+          }
+          failed.push({
+            groupId,
+            name: known.find((group) => group.id === groupId)?.name ?? groupId,
+            message: addGroupMessage(error),
+          });
+        }
+      }
+    } finally {
+      setPending(false);
+    }
+    setAdded((before) => [...before, ...done]);
+    setSelected((before) => before.filter((groupId) => !done.includes(groupId)));
+    if (!gone && failed.length === 0) {
+      onDone();
+      return;
+    }
+    setFailures(failed);
+    setAlert(gone ? KNOWLEDGE_BASE_DELETED : null);
+    if (!gone && done.length > 0) {
+      onSomeAdded();
+    }
+  };
+
+  return (
+    <KnowledgeBaseAddGroupDialog
+      knowledgeBaseName={knowledgeBase.name}
+      groups={known ?? null}
+      groupsStatus={
+        known !== undefined ? undefined : groups.failure === null ? "reading" : "failed"
+      }
+      memberIds={memberIds}
+      value={chosen}
+      onChange={(next) => {
+        setSelected(next);
+        setFailures([]);
+        setAlert(null);
+      }}
+      pending={pending}
+      failures={failures}
+      alert={alert}
+      onSubmit={() => {
+        void submit();
+      }}
+      onClose={onClose}
+    />
+  );
+}
 
 function Content({ id }: { readonly id: string }) {
   const knowledgeBase = useKnowledgeBase(id);
@@ -43,6 +160,7 @@ function Content({ id }: { readonly id: string }) {
   const [edits, setEdits] = useState<SettingsEdits>({});
   // 보내기 전에 화면이 먼저 본 칸의 말. 서버가 거절한 말은 `save.failure` 에서 푼다.
   const [localIssues, setLocalIssues] = useState<KnowledgeBaseIssues>({});
+  const [adding, setAdding] = useState(false);
   // 거절된 뒤 읽기가 다른 운영자의 재색인을 보이면 옛 거절은 맞지 않는다. 화면이 알림을 가리는 데 그치면 그 재색인이 끝나는
   // 순간 옛 알림이 되살아나므로, 진행 줄이 서는 때 페이지가 그 실패를 걷는다.
   const building = (knowledgeBase.data?.building ?? null) !== null;
@@ -138,7 +256,23 @@ function Content({ id }: { readonly id: string }) {
         reindexPending={action.pending}
         reindexFailure={action.failure}
         onStartReindex={start}
+        onAddGroups={() => {
+          setAdding(true);
+        }}
       />
+      {adding ? (
+        <AddGroupDialog
+          knowledgeBase={knowledgeBase.data}
+          onDone={() => {
+            setAdding(false);
+            knowledgeBase.refresh();
+          }}
+          onSomeAdded={knowledgeBase.refresh}
+          onClose={() => {
+            setAdding(false);
+          }}
+        />
+      ) : null}
     </>
   );
 }

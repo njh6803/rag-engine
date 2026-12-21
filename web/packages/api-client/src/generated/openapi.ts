@@ -940,6 +940,27 @@ export interface paths {
     patch: operations["update_knowledge_base"];
     trace?: never;
   };
+  "/api/v1/admin/knowledge-bases/{knowledge_base_id}/groups/{group_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Add Group
+     * @description 그룹을 지식베이스에 넣는다. 이미 든 그룹을 다시 넣어도 204다. 그 지식베이스의 맞추기
+     *     작업을 넣으며, 그룹 문서의 색인은 작업자가 이어서 한다.
+     */
+    put: operations["add_knowledge_base_group"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex": {
     parameters: {
       query?: never;
@@ -6113,6 +6134,45 @@ export interface operations {
         content: {
           "application/problem+json":
             components["schemas"]["ValidationProblem"] | components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  add_knowledge_base_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        knowledge_base_id: string;
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)거나 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };

@@ -96,6 +96,7 @@ const meta = {
     reindexPending: false,
     reindexFailure: null,
     onStartReindex: fn(),
+    onAddGroups: fn(),
   },
 } satisfies Meta<typeof KnowledgeBaseDetailView>;
 

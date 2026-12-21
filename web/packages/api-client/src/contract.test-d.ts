@@ -74,6 +74,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "get_knowledge_base"
   | "update_knowledge_base"
   | "reindex_knowledge_base"
+  | "add_knowledge_base_group"
   | "ingest_document"
   | "delete_ingested_document"
 >();
@@ -131,6 +132,7 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/knowledge-bases"
   | "/api/v1/admin/knowledge-bases/{knowledge_base_id}"
   | "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex"
+  | "/api/v1/admin/knowledge-bases/{knowledge_base_id}/groups/{group_id}"
   | "/api/v1/ingest/documents"
 >();
 

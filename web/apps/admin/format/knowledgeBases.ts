@@ -96,6 +96,31 @@ export function issuesOf(failure: RequestFailure): KnowledgeBaseIssues {
   }
 }
 
+/** 그룹 넣기 창이 이미 든 그룹의 항목 옆에 보이는 글. */
+export const ALREADY_IN = "이미 들어 있음";
+
+/** 그룹 넣기 요청 하나의 실패. 실패한 그룹의 UUID 와 이름, 창에 보일 말이다. */
+export interface AddGroupFailure {
+  readonly groupId: string;
+  readonly name: string;
+  readonly message: string;
+}
+
+/**
+ * 그룹 하나를 넣다 실패한 까닭의 말. 그 사이 그룹이나 지식베이스가 삭제됐으면 정해 둔 문장이고, 그 밖의 실패는 오류 코드의 말
+ * (서버가 준 글을 그대로 보이지 않는다)이다.
+ */
+export function addGroupMessage(failure: RequestFailure): string {
+  switch (failure.problem?.code) {
+    case "group_not_found":
+      return GROUP_DELETED;
+    case "knowledge_base_not_found":
+      return KNOWLEDGE_BASE_DELETED;
+    default:
+      return describeFailure(failure).message;
+  }
+}
+
 /** 읽다가 없는 지식베이스로 알게 된 것인가(처음 읽을 때 없던 것도, 화면을 연 사이 삭제된 것도 같다). */
 export function isGone(failure: RequestFailure | null): boolean {
   return failure?.problem?.code === "knowledge_base_not_found";

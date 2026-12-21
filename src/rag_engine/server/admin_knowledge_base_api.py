@@ -11,9 +11,10 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from rag_engine.app.add_knowledge_base_group import add_knowledge_base_group
 from rag_engine.app.admin_knowledge_bases import (
     get_knowledge_base_detail,
     list_knowledge_base_reports,
@@ -72,6 +73,15 @@ _UPDATE_PROBLEMS: dict[int | str, dict[str, object]] = {
     **_NOT_FOUND,
     409: _NAME_TAKEN,
     422: _WRITE_422,
+}
+_ADD_GROUP_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": (
+            "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)거나 그 UUID의 그룹이 없다"
+            "(`group_not_found`)"
+        ),
+    },
 }
 _REINDEX_RESPONSES: dict[int | str, dict[str, object]] = {
     **_NOT_FOUND,
@@ -261,6 +271,24 @@ def build_admin_knowledge_base_router(
         return KnowledgeBaseDetailResponse.detail_of(
             detail, await read_installation(unit_of_work, reranker)
         )
+
+    @router.put(
+        "/knowledge-bases/{knowledge_base_id}/groups/{group_id}",
+        status_code=204,
+        responses=_ADD_GROUP_PROBLEMS,
+        operation_id="add_knowledge_base_group",
+    )
+    async def add_group(knowledge_base_id: UUID, group_id: UUID, request: Request) -> Response:
+        """그룹을 지식베이스에 넣는다. 이미 든 그룹을 다시 넣어도 204다. 그 지식베이스의 맞추기
+        작업을 넣으며, 그룹 문서의 색인은 작업자가 이어서 한다."""
+        await add_knowledge_base_group(
+            unit_of_work,
+            knowledge_base_id,
+            group_id,
+            request_id=request_id_of(request.scope),
+            now=datetime.now(UTC),
+        )
+        return Response(status_code=204)
 
     @router.post(
         "/knowledge-bases/{knowledge_base_id}/reindex",

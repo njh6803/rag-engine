@@ -341,7 +341,7 @@ async def test_현재_판이_없고_지워지지_않은_문서가_있으면_no_c
 ) -> None:
     await round_trip.ingest(*휴가)
     round_trip.add_knowledge_base("late")
-    round_trip.link_group("default", "late")
+    await round_trip.link_group("default", "late")
 
     assert _reasons(round_trip.server, "late") == ["no_current_version"]
 
