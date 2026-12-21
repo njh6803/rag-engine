@@ -5,7 +5,8 @@
 //
 // 이 부품은 서버 요청을 모른다. 고른 그룹과 요청이 가는 중인지는 쓰는 쪽이 들고, 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지
 // 않는다. 일부만 성공하면 창이 열린 채 남고 실패한 그룹의 이름과 까닭이 위쪽의 위험 알림에 서며, 성공한 그룹은 이미 든 그룹으로
-// 바뀐다. 알림의 까닭은 오류 코드마다 정해 둔 한국어 문장이다(서버가 낸 글을 그대로 보이지 않는다).
+// 바뀐다. 알림의 까닭은 오류 코드마다 정해 둔 한국어 문장이고, 화면이 모르는 코드이면 서버가 준 제목과 문구다. 응답이 없었으면
+// "서버에 닿지 못했습니다" 다.
 import { Alert, Button } from "@rag-engine/ui";
 import type { Group } from "../../api/groups";
 import { ALREADY_IN, type AddGroupFailure } from "../../format/knowledgeBases";

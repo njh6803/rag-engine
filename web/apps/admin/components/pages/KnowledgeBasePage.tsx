@@ -14,7 +14,9 @@
 // 값으로 돌아간다.
 //
 // "그룹 넣기" 는 창을 열어 넣을 그룹을 여럿 고르게 하고, 고른 그룹마다 넣는 요청을 하나씩 차례로 보낸다. 전부 들어가면 창을 닫고
-// 화면을 다시 읽는다. 일부가 실패하면 창을 연 채 실패한 그룹의 이름과 까닭을 보이고, 지식베이스가 삭제됐으면 거기서 멈춘다.
+// 화면을 다시 읽는다. 일부가 실패하면 창을 연 채 실패한 그룹의 이름과 까닭을 보이고, 지식베이스가 삭제됐으면 거기서 멈춘다. 다 넣지
+// 못한 채 끝나면(일부만 넣었거나, 모두 실패했거나, 삭제됐거나, 응답이 끊겼거나) 창은 두고 뒤 화면을 다시 읽고, 실패가 있으면 그룹
+// 목록도 다시 읽는다.
 
 import { useEffect, useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
@@ -52,14 +54,14 @@ import { AdminScreen } from "./AdminScreen";
 function AddGroupDialog({
   knowledgeBase,
   onDone,
-  onSomeAdded,
+  onUnfinished,
   onClose,
 }: {
   readonly knowledgeBase: KnowledgeBaseDetail;
   /** 고른 그룹을 모두 넣었다. 창을 닫고 화면을 서버에서 다시 읽게 한다. */
   readonly onDone: () => void;
-  /** 일부만 넣었다. 창은 열린 채 두고 뒤 화면만 다시 읽게 한다. */
-  readonly onSomeAdded: () => void;
+  /** 다 넣지 못한 채 끝났다(일부만 넣었거나, 모두 실패했거나, 삭제됐다). 창은 열린 채 두고 뒤 화면만 다시 읽게 한다. */
+  readonly onUnfinished: () => void;
   readonly onClose: () => void;
 }) {
   const groups = useGroups();
@@ -123,8 +125,12 @@ function AddGroupDialog({
     }
     setFailures(failed);
     setAlert(gone ? KNOWLEDGE_BASE_DELETED : null);
-    if (!gone && done.length > 0) {
-      onSomeAdded();
+    // 다 넣지 못한 채 끝났으면 서버의 지금 상태를 모른다(일부를 넣었거나, 삭제됐거나, 응답이 끊겨 서버는 이미 넣었을 수 있다).
+    // 뒤 화면을 다시 읽어 맞추고(삭제됐으면 "찾을 수 없습니다" 화면이 선다), 실패가 있으면 그룹 목록도 다시 읽어 그 사이 지워진
+    // 그룹을 고를 수 없게 한다.
+    onUnfinished();
+    if (failed.length > 0) {
+      groups.refresh();
     }
   };
 
@@ -267,7 +273,7 @@ function Content({ id }: { readonly id: string }) {
             setAdding(false);
             knowledgeBase.refresh();
           }}
-          onSomeAdded={knowledgeBase.refresh}
+          onUnfinished={knowledgeBase.refresh}
           onClose={() => {
             setAdding(false);
           }}

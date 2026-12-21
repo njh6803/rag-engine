@@ -107,8 +107,8 @@ export interface AddGroupFailure {
 }
 
 /**
- * 그룹 하나를 넣다 실패한 까닭의 말. 그 사이 그룹이나 지식베이스가 삭제됐으면 정해 둔 문장이고, 그 밖의 실패는 오류 코드의 말
- * (서버가 준 글을 그대로 보이지 않는다)이다.
+ * 그룹 하나를 넣다 실패한 까닭의 말. 그 사이 그룹이나 지식베이스가 삭제됐으면 정해 둔 문장이고, 그 밖의 실패는 `describeFailure`
+ * 의 말이다(오류 코드마다 정해 둔 문장, 화면이 모르는 코드는 서버가 준 제목과 문구, 응답이 없었으면 "서버에 닿지 못했습니다").
  */
 export function addGroupMessage(failure: RequestFailure): string {
   switch (failure.problem?.code) {

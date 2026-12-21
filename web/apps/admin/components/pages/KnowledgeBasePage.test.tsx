@@ -306,13 +306,23 @@ async function openAddDialog(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole("dialog", { name: "설비 지식베이스에 그룹 넣기" });
 }
 
+/** 그룹 목록을 읽는 동안은 "그룹 고르기" 단추가 비활성이라, 활성이 되기를 기다린 뒤 눌러 목록을 연다. */
+async function openGroupList(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+  const trigger = await waitFor(() => {
+    const button = within(dialog).getByRole("button", { name: /그룹 고르기/u });
+    expect(button.hasAttribute("disabled")).toBe(false);
+    return button;
+  });
+  await user.click(trigger);
+}
+
 /** 목록을 열고 이름의 그룹을 고른다. 그룹 목록을 읽는 동안은 체크 상자가 서지 않아 기다린다. */
 async function pick(
   user: ReturnType<typeof userEvent.setup>,
   dialog: HTMLElement,
   ...names: readonly string[]
 ) {
-  await user.click(within(dialog).getByRole("button", { name: /그룹 고르기/u }));
+  await openGroupList(user, dialog);
   for (const name of names) {
     await user.click(await within(dialog).findByRole("checkbox", { name }));
   }
@@ -324,7 +334,7 @@ describe("그룹 넣기", () => {
     const user = userEvent.setup();
 
     const dialog = await openAddDialog(user);
-    await user.click(within(dialog).getByRole("button", { name: /그룹 고르기/u }));
+    await openGroupList(user, dialog);
 
     const member = await within(dialog).findByRole("checkbox", { name: "설비 매뉴얼" });
     if (!(member instanceof HTMLInputElement)) {
@@ -395,7 +405,7 @@ describe("그룹 넣기", () => {
     // 넣은 그룹은 이미 든 그룹이 되어 빼기 칩이 사라지고, 넣지 못한 그룹은 고른 채 남아 다시 시도할 수 있다.
     expect(within(dialog).queryByRole("button", { name: "안전 규정 빼기" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "교육 자료 빼기" })).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: /그룹 고르기/u }));
+    await openGroupList(user, dialog);
     const added = await within(dialog).findByRole("checkbox", { name: "안전 규정" });
     expect(added.hasAttribute("disabled")).toBe(true);
     await waitFor(() => {
@@ -419,6 +429,37 @@ describe("그룹 넣기", () => {
     expect(await within(dialog).findByText("그룹을 넣지 못했습니다")).toBeTruthy();
     expect(within(dialog).getByText(KNOWLEDGE_BASE_DELETED)).toBeTruthy();
     expect(server.calls).toHaveLength(1);
+    // 삭제됐다는 알림만 두지 않고 뒤 화면도 서버에서 다시 읽어, 삭제된 지식베이스를 옛 모습으로 남기지 않는다.
+    await waitFor(() => {
+      expect(server.detailReads()).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  test("하나도 넣지 못하고 끝나도 뒤 화면과 그룹 목록을 다시 읽어 지워진 그룹을 고를 수 없게 한다", async () => {
+    const server = openToAdd({
+      [aGroupId("안전 규정")]: { code: "group_not_found", status: 404 },
+    });
+    let listReads = 0;
+    // 값을 돌려주지 않으면 MSW 가 다음 처리기(그룹 서버)로 넘기므로 읽은 횟수만 센다.
+    network.use(
+      http.get(api("/admin/groups"), () => {
+        listReads += 1;
+      }),
+    );
+    const user = userEvent.setup();
+    const dialog = await openAddDialog(user);
+
+    await pick(user, dialog, "안전 규정");
+    await user.click(within(dialog).getByRole("button", { name: "그룹 넣기" }));
+
+    expect(await within(dialog).findByText("일부 그룹을 넣지 못했습니다")).toBeTruthy();
+    expect(server.calls).toHaveLength(1);
+    await waitFor(() => {
+      expect(server.detailReads()).toBeGreaterThanOrEqual(2);
+    });
+    await waitFor(() => {
+      expect(listReads).toBeGreaterThanOrEqual(2);
+    });
   });
 
   test("취소하면 요청 없이 창이 닫힌다", async () => {
