@@ -30,7 +30,7 @@
 - 한글 두 칸 폭 때문에 길어진 주석과 독스트링은 `tools/rewrap_comments.py`와 `ruff format`으로 다시 감았고, 줄 길이 때문에 시험 이름 다섯은 손으로 줄였다.
 
 **이번에 바꾸지 않는 것.**
-- 기록. 일지, ADR 본문, `.scratch/<기능>/`의 명세·티켓·계획·프로브·`design/`(끝난 기능과 아직 열린 기능 모두. 명세와 티켓은 설계의 기록이라 상태가 `ready-for-agent`여도 고치지 않고 새 이름으로 읽는다. 열린 기능의 티켓은 그 기능을 구현하는 세션이 맞닥뜨릴 때 고친다), 병합된 티켓, 닫힌 항목, `.scratch/glossary-names-input.md`, `.scratch/kickoff-input.md`, `.scratch/core/design/`의 조사 글, 디자인 README 표의 칸 이름 "디자인 시스템 판"(`ui-design` 스킬은 새 표부터 "디자인 시스템 버전"으로 쓴다).
+- 기록. 일지, ADR 본문, `.scratch/<기능>/`의 명세·티켓·계획·프로브(시험 이름을 맞대는 변이 표 일곱은 위 "고치는 곳"대로 예외로 고쳤다)·`design/`(끝난 기능과 아직 열린 기능 모두. 명세와 티켓은 설계의 기록이라 상태가 `ready-for-agent`여도 고치지 않고 새 이름으로 읽는다. 열린 기능의 티켓은 그 기능을 구현하는 세션이 맞닥뜨릴 때 고친다), 병합된 티켓, 닫힌 항목, `.scratch/glossary-names-input.md`, `.scratch/kickoff-input.md`, `.scratch/core/design/`의 조사 글, 디자인 README 표의 칸 이름 "디자인 시스템 판"(`ui-design` 스킬은 새 표부터 "디자인 시스템 버전"으로 쓴다).
 - 파다(掘)의 활용인 판 일곱 줄(`.claude/skills/open-session/SKILL.md`, `tests/tools/test_check_instructions.py` 두 줄, `tests/tools/test_hook_worktree_skill_overrides.py`, `tools/check_instructions.py`, `tools/hook_payloads.toml`, `tools/tidy_checkouts.py`).
 - 남의 결정 이름 인용. `release.yml`과 `operations.md` 31·66·75행의 agent-os ADR 0056 결정 이름(`판마다 나오는 것`, `판 내기의 차례와 실패`), `operations.md` 82행의 옛 이름 설명.
 - 명세 제목 인용 둘(`tests/conftest.py`, `tests/test_template_database.py`의 명세 절 이름 "테스트 데이터베이스와 이미지 판"). 끝난 기능의 명세 제목이라 기록이다.

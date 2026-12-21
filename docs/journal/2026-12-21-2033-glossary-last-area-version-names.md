@@ -34,8 +34,8 @@ UTF-8로 `git ls-files`를 읽고 정규식 `(?<![가-힣])판(?![정단별매�
 - 표준 축 Minor. 용어집 `_Avoid_`의 날짜 "2026-11-21"은 커밋된 적 없는 스테이지본의 날짜라 이 PR을 내는 날 2026-12-21로 바꿨다(티켓에도 적었다). 용어집 버전 항목은 풀이가 일곱 문장이라 이미지·도구 번호를 첫 문장에 합치고 API "버전" 칸 예외를 릴리스 문장의 괄호로 옮겨 줄였다.
 - 표준 축 Minor. 업그레이드 노트의 "데이터베이스 스키마 버전"은 용어집에서 색인 형식의 정수를 가리키는 "스키마 버전"과 겹쳐 "데이터베이스 마이그레이션 번호"로 바꿨다.
 - 명세 축 (a). 용어집 항목 이름 "물러난 버전 정리"의 옛 이름이 `_Avoid_`에 없어 더했다.
-- 명세 축 (c). `deploy/standalone/README.md` 429행의 "지금 버전에는"은 제품의 릴리스를 뜻해 "릴리스"로 고쳤다. 티켓의 "시험 이름 셋은 손으로 줄였다"는 다섯으로 고쳤다. ADR 0016 새 이력의 "operations.md의 두 곳만 바뀌었다"는 README의 버전 줄도 바뀐 사실을 적도록 고쳤다.
-- 명세 축 Nit. `admin_knowledge_base_models.py`의 "새로 만든 만드는 중인 색인 버전의 ID"는 "새로 만든 색인 버전(만드는 중이다)의 ID"로 고치고 `openapi.json`과 API 코드를 다시 만들었다.
+- 명세 축 (c). `deploy/standalone/README.md` 429행의 "지금 버전에는"은 제품의 릴리스를 뜻해 "릴리스"로 고쳤다. 티켓의 "시험 이름 셋은 손으로 줄였다"는 다섯으로 고쳤다. ADR 0016 새 이력은 operations.md의 두 곳만 바뀌었다고 적었던 것을 README의 버전 줄도 바뀐 사실까지 적도록 고쳤다.
+- 명세 축 Nit. `admin_knowledge_base_models.py`의 `ReindexResponse` 칸 설명에서 "만든"과 "만드는 중인"이 겹친 말을 "새로 만든 색인 버전(만드는 중이다)의 ID"로 고치고 `openapi.json`과 API 코드를 다시 만들었다.
 
 **남긴 것과 이유.**
 - 열린 기능(group-kb 티켓 09·10·11·14, core 명세, admin·backup-upgrade·diag-bundle 명세)과 디자인 README의 "디자인 시스템 판" 칸 이름. 설계의 기록이라 고치지 않고 새 이름으로 읽는다. 형제 워크트리 `group-kb-09-remove-group`이 같은 티켓 폴더를 고치는 중이라 병합 충돌을 피하는 까닭도 있다. 티켓의 "바꾸지 않는 것"과 대기열 문단에 적었다.
@@ -47,3 +47,17 @@ UTF-8로 `git ls-files`를 읽고 정규식 `(?<![가-힣])판(?![정단별매�
 - ADR 0016 새 이력: 헌법 문서에서 본문이 바뀐 곳은 `operations.md`의 두 곳뿐이다.
 
 **다시 돌린 명령.** `ruff check`, `ruff format --check`, `export_openapi.py`와 `check:api-client`가 반영 뒤 통과했다. 나머지는 슬롯에서 도는 전체 검사와 pre-commit이 갈음한다.
+
+## 커밋
+
+커밋 `690bd89e`(240개 파일, +1249/−1090). pre-commit 한 번으로 전체 검사를 갈음했다. 별도 pytest와 `pnpm -C web verify`는 돌리지 않았다. 중재 세션의 슬롯 안에서 `web` 543.5초, `pytest` 1121.4초, `pyright` 67.8초를 포함해 모든 훅이 Passed였고 실패한 검사는 없다. 인용 대조 경고 둘(이 일지의 고친 것 줄)은 따옴표를 풀어 쓰는 쪽으로 고쳤다.
+
+## PR 직전 리뷰
+
+`bug-perf-review`(기준 52b76f21, 커밋 690bd89e)와 내장 보안 리뷰를 돌렸다. Critical과 Major는 없었다.
+
+- 버그·성능 축: 바뀐 `.py` 전체를 옛 AST와 새 AST로 맞댔다. 코드 식별자 변경은 0건이고 문자열 변경은 오류 메시지와 API 칸 설명 약 49쌍(모두 판을 버전으로 바꾼 것)이었다. 시험의 기대 문자열은 새 메시지와 모두 맞고, 변이 표의 `expect_output`과 `tests` 이름도 맞는다. 마이그레이션 변경은 0건이고, `export_openapi.py`로 다시 내보낸 결과가 커밋된 `openapi.json`과 같다. 밀 주장 셋(용어집 버전 항목, 티켓의 시험 이름 다섯과 열린 기능 미변경, ADR 0016의 헌법 본문 두 곳)은 모두 맞았다.
+- 보안 축: 보안에 민감한 파일(`server_path.py`, `tei.py`, `migrate.py`, `vector_index.py`, `admin_search_api.py`, `Markdown.tsx`)의 변경 줄이 주석·독스트링·문구뿐이라 보고할 것이 없었다.
+- 고친 것(Nit 둘): 용어집 버전 항목이 "이미지의 번호"를 버전이라 불러, 릴리스 항목(제품 이미지의 번호는 릴리스)과 겹쳤다. "외부 이미지(PostgreSQL, TEI)"로 좁혔다. 티켓의 "바꾸지 않는 것"이 프로브를 통째로 들어 변이 표를 고친 "고치는 곳"과 어긋나, 변이 표는 예외라고 적었다.
+- 남긴 것(Nit 하나): `match="판"`을 `match="버전"`으로 바꾼 두 시험(`test_search_eval.py`, `test_inference_record_files.py`)은 변별력이 약간 줄었지만 동작 오류가 아니라 두었다. 둘 다 메시지 전체가 맞는지는 이미 다른 단언이 본다고 판단했다.
+- 리뷰가 `web/packages/api-client/src/generated/openapi.ts`를 다시 만들어 보지 못했다고 했으나, 이 PR 준비 중 `pnpm -C web run generate:api-client`로 다시 만들고 `check:api-client`가 통과했고 커밋의 web 검사(543.5초)도 Passed였다.
