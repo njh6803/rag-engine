@@ -336,6 +336,13 @@ class Catalog(Protocol):
         """이미 들어 있으면 아무것도 하지 않는다."""
         ...
 
+    async def remove_group_from_knowledge_base(
+        self, knowledge_base_id: UUID, group_id: UUID
+    ) -> None:
+        """소속을 지운다. 들어 있지 않으면 아무것도 하지 않는다. 부르기 전에
+        `lock_knowledge_bases`로 그 지식베이스 행을 `LockMode.UPDATE`로 잡는다."""
+        ...
+
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None: ...
 
     async def get_default_knowledge_base(self) -> KnowledgeBase | None:
@@ -641,6 +648,11 @@ class VectorIndex(Protocol):
 
     async def delete_states(self, document_id: UUID) -> None:
         """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도)."""
+        ...
+
+    async def delete_states_of_group(self, index_version_id: UUID, group_id: UUID) -> None:
+        """그 버전에서 그 그룹의 문서가 가진 색인 상태를 모두 지운다(그룹 빼기). 조각 행은 지우지
+        않는다. 조각이 차지한 자리는 맞추기 작업이 뒤에서 묶음으로 비운다."""
         ...
 
     async def search_candidates(self, query: SearchQuery) -> SearchCandidates:

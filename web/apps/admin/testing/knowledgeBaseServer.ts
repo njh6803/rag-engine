@@ -1,8 +1,9 @@
 // 지식베이스 화면 시험의 가짜 서버(MSW 처리기). 시험이 서버가 든 지식베이스를 값으로 정하고, 화면이 보낸 쓰기 요청을 `calls` 에
 // 남겨 본다. 서버처럼 만들면 목록에 더하고(201), 이름이 겹치면 409 `knowledge_base_name_taken`, 최소 점수 기본값이 있는데 리랭커를
 // 끄면 422 `min_score_requires_reranker`, 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적으면 422
-// `reranker_not_installed`, 그룹을 넣으면 든 그룹에 더하고(204. 서버에 없는 그룹은 404 `group_not_found`), 재색인을 시작하면
-// 만드는 중인 버전을 둔다(이미 있으면 409 `reindex_in_progress`). 수정(`PATCH`)은 적은 칸만 바꾸고 같은 거절을 낸다. 본문은 모두
+// `reranker_not_installed`, 그룹을 넣으면 든 그룹에 더하고(204. 서버에 없는 그룹은 404 `group_not_found`), 그룹을 빼면
+// 든 그룹에서 덜어 내고(204. 들지 않은 그룹을 빼도 204), 재색인을 시작하면 만드는 중인 버전을 둔다(이미 있으면 409
+// `reindex_in_progress`). 수정(`PATCH`)은 적은 칸만 바꾸고 같은 거절을 낸다. 본문은 모두
 // 생성 타입의
 // 값이라 계약이 바뀌면 컴파일에서 깨진다. 다르게 답할 시험은 뒤에 `network.use` 로 덮는다.
 
@@ -273,6 +274,30 @@ export function serveKnowledgeBasesApi(
         current = current.map((knowledgeBase) =>
           knowledgeBase.id === found.id
             ? { ...knowledgeBase, groups: [...knowledgeBase.groups, member] }
+            : knowledgeBase,
+        );
+      }
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.delete(api("/admin/knowledge-bases/:id/groups/:groupId"), ({ request, params }) => {
+      record(request, null);
+      const found = find(params["id"]);
+      if (found === undefined) {
+        return notFound;
+      }
+      const groupId = String(params["groupId"]);
+      // 들지 않은 그룹을 빼도 서버처럼 204 이고 아무것도 바뀌지 않는다. 서버는 문서 수와 조각 수를
+      // 지금 든 그룹에서 세므로 그룹을 빼면 두 총계도 남은 그룹의 합으로 줄어든다.
+      if (found.groups.some((member) => member.id === groupId)) {
+        const remaining = found.groups.filter((member) => member.id !== groupId);
+        current = current.map((knowledgeBase) =>
+          knowledgeBase.id === found.id
+            ? {
+                ...knowledgeBase,
+                groups: remaining,
+                document_count: remaining.reduce((sum, member) => sum + member.document_count, 0),
+                chunk_count: remaining.reduce((sum, member) => sum + member.chunk_count, 0),
+              }
             : knowledgeBase,
         );
       }

@@ -602,24 +602,39 @@ async def _schedule(
 async def _lock_knowledge_bases(
     transaction: Transaction, previous_group_id: UUID, group_id: UUID
 ) -> list[KnowledgeBase]:
-    """문서가 드는 지식베이스는 `FOR SHARE`로, 그룹이 바뀌어 문서가 빠지는 지식베이스는 `FOR
-    UPDATE`로 잠그고 빠지는 지식베이스를 낸다. 둘을 합쳐 ID 순으로 하나씩 잠가 다른 수집과 교착하지
-    않는다. 잠금이 풀리길 기다리는 일은 있다."""
+    """문서가 드는 지식베이스는 `FOR SHARE`로 잠근다. 그룹이 바뀌면 이전 그룹이 든 지식베이스는
+    모두 `FOR UPDATE`로 잠근다. 잠그는 사이에 새 그룹이 그 지식베이스에서 빠지면 문서가 빠지는
+    곳이 되기 때문이다. 잠근 뒤에 소속을 다시 읽어(`lock_targets`와 같은 차례) 문서가 빠지는
+    지식베이스를 낸다. 소속을 처음 읽은 뒤 이전 그룹이 새로 든 지식베이스는 잠그지 못했으므로
+    빠지는 곳으로 치지 않는다. 이것은 알려진 틈이다. 그룹을 넣는 요청은 색인 상태를 쓰지
+    않지만, 그 지식베이스에서 재색인이 시작되면 만드는 중인 버전에 이 문서의 `pending`이 들어간다.
+    재색인 시작은 문서 행을 잠그지 않아 이 수집이 끝난 뒤에 쓰기 때문이다. 그러면 이 문서가 그
+    지식베이스에 속하지 않는데도 그 버전의 전환이 막힌다. 이 `pending`을 걷는 길은 확인하지
+    못했다. 막으려면 처음 읽은 뒤 새로 든 지식베이스를 다시 잠가야 하고, 그러면 지식베이스를
+    ID 순으로만 잠가 교착을 피하는 규칙과 부딪쳐 설계 결정이 필요하다. 모두 ID 순으로 하나씩 잠가
+    다른 수집과 교착하지 않는다. 잠금이 풀리길 기다리는 일은 있다."""
     catalog = transaction.catalog
-    containing = await catalog.list_knowledge_bases_of_group(group_id)
-    departing: list[KnowledgeBase] = []
+    modes = {
+        knowledge_base.id: LockMode.SHARE
+        for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id)
+    }
+    # 그룹이 바뀌면 이전 그룹이 든 지식베이스가 문서가 빠지는 곳의 후보다. 잠근 것만 후보로 친다.
+    leaving: set[UUID] = set()
     if previous_group_id != group_id:
-        staying = {knowledge_base.id for knowledge_base in containing}
-        departing = [
-            knowledge_base
-            for knowledge_base in await catalog.list_knowledge_bases_of_group(previous_group_id)
-            if knowledge_base.id not in staying
-        ]
-    modes = {knowledge_base.id: LockMode.SHARE for knowledge_base in containing}
-    modes.update({knowledge_base.id: LockMode.UPDATE for knowledge_base in departing})
+        previous = await catalog.list_knowledge_bases_of_group(previous_group_id)
+        leaving = {knowledge_base.id for knowledge_base in previous}
+        modes.update({knowledge_base_id: LockMode.UPDATE for knowledge_base_id in leaving})
     for knowledge_base_id in sorted(modes):
         await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-    return departing
+    if not leaving:
+        return []
+    containing = await catalog.list_knowledge_bases_of_group(group_id)
+    staying = {knowledge_base.id for knowledge_base in containing}
+    return [
+        knowledge_base
+        for knowledge_base in await catalog.list_knowledge_bases_of_group(previous_group_id)
+        if knowledge_base.id not in staying and knowledge_base.id in leaving
+    ]
 
 
 async def _leave_knowledge_bases(

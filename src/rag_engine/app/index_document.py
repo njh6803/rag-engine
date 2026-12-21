@@ -8,8 +8,11 @@
 2. 파싱 결과가 없거나, 파싱한 내용 해시가 다르거나, 파서 버전이 바뀌었으면 원본을 파싱해 파싱 결과
    행을 쓰고 문서 상태를 `parsed`로 쓴다.
 3. 살아 있는 버전을 대상 버전으로 읽어 버전마다 청킹, 토큰 세기, 임베딩, 키워드 토큰화를 한 뒤, 작업
-   단위 하나에서 문서 행을 다시 잠그고 세대를 대조한다. 같을 때만 그 (문서, 버전)의 옛 조각을 지우고
-   새 조각과 색인 상태 `indexed`를 쓴다. 이 한 번의 작업 단위가 문서 단위 원자 교체(ADR 0008)다.
+   단위 하나에서 문서 행을 다시 잠그고 세대를 대조한다. 같으면 그 문서의 그룹이 든 지식베이스 행을
+   잠근 뒤에 소속과 살아 있는 버전을 다시 읽고(`lock_targets`), 준비해 둔 버전 가운데 지금도 대상인
+   버전에만 그 (문서, 버전)의 옛 조각을 지우고 새 조각과 색인 상태 `indexed`를 쓴다. 준비하지 못한
+   대상 버전이 생겼으면 쓰지 않고 이 문서의 대기 작업을 하나 넣는다. 이 한 번의 작업 단위가 문서
+   단위 원자 교체(ADR 0008)다.
    토크나이저 버전만 다른 만드는 중인 버전은 청킹과 임베딩 대신 현재 버전의 조각을 복사하고 키워드만
    다시 만든다(`keyword_copy`). 만드는 중인 버전에 쓰면 같은 작업 단위에서 전환 검사를 부른다.
 4. 작업을 `succeeded`로 끝낸다. 끝내는 일은 호출한 쪽(작업자)이 한다.
@@ -51,6 +54,7 @@ from rag_engine.app.index_failure import mark_version_failed
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.keyword_copy import read_copy_sources, rebuild_keywords
 from rag_engine.app.live_versions import live_index_versions
+from rag_engine.app.lock_targets import Exclusive, follow_up, lock_targets
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.connectors import (
@@ -87,7 +91,6 @@ from rag_engine.domain.ports import (
     IndexMaintenance,
     JobOutcome,
     KeywordTokenizer,
-    LockMode,
     SearchTimingStore,
     UnitOfWork,
 )
@@ -357,14 +360,11 @@ async def _record_skipped(
     같다."""
     async with deps.unit_of_work.begin() as transaction:
         document = await transaction.documents.lock(job.index_document_id)
-        versions = await live_index_versions(transaction, claim.group_id)
-        building = sorted(
-            {v.knowledge_base_id for v in versions if v.status is IndexVersionStatus.BUILDING}
-        )
-        await transaction.catalog.lock_knowledge_bases(building, LockMode.UPDATE)
-        await hold_attempt(transaction, job)
         if document is None or document.generation != claim.generation:
+            await hold_attempt(transaction, job)
             return
+        targets = await lock_targets(transaction, claim.group_id, Exclusive.BUILDING)
+        await hold_attempt(transaction, job)
         await transaction.documents.update(
             replace(
                 document,
@@ -374,7 +374,9 @@ async def _record_skipped(
                 modified_at=deps.now(),
             )
         )
-        for version in versions:
+        if targets.unreached:
+            await follow_up(transaction, document.id, job.request_id, deps.now())
+        for version in targets.writable:
             await transaction.index.delete_chunks(document.id, version.id)
             await transaction.index.save_state(
                 IndexState(
@@ -401,18 +403,16 @@ async def _record_permanent_failure(
     끝난다."""
     async with deps.unit_of_work.begin() as transaction:
         document = await transaction.documents.lock(job.index_document_id)
-        versions = await live_index_versions(transaction, claim.group_id)
-        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
-        # `FOR UPDATE`로 잠그므로, 잠금 순서(문서 행, 지식베이스 행, 작업 행)를 지키려고 만드는 중인
-        # 버전이 든 지식베이스만 작업 행 앞에서 ID 순으로 잠근다. 읽은 뒤에 버전이 바뀌어도 전환
-        # 검사가 잠근 채로 버전을 다시 읽으므로 이 목록으로 충분하다.
-        building = sorted(
-            {v.knowledge_base_id for v in versions if v.status is IndexVersionStatus.BUILDING}
-        )
-        await transaction.catalog.lock_knowledge_bases(building, LockMode.UPDATE)
-        await hold_attempt(transaction, job)
         if document is None or document.generation != claim.generation:
+            await hold_attempt(transaction, job)
             return
+        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
+        # `FOR UPDATE`로 잠그므로 만드는 중인 버전이 든 지식베이스는 처음부터 고치는 잠금으로
+        # 잡는다. 잠근 뒤에 소속과 버전을 다시 읽는다(`lock_targets`).
+        targets = await lock_targets(transaction, claim.group_id, Exclusive.BUILDING)
+        await hold_attempt(transaction, job)
+        if targets.unreached:
+            await follow_up(transaction, document.id, job.request_id, deps.now())
         await transaction.documents.update(
             replace(
                 document,
@@ -426,7 +426,7 @@ async def _record_permanent_failure(
                 ),
             )
         )
-        for version in versions:
+        for version in targets.writable:
             await mark_version_failed(transaction, document.id, version, failure.code, deps.now())
 
 
@@ -480,13 +480,30 @@ async def _replace_chunks(
     try:
         async with deps.unit_of_work.begin() as transaction:
             document = await transaction.documents.lock(job.index_document_id)
-            # 만드는 중인 버전에 쓰면 전환 검사가 그 지식베이스 행을 `FOR UPDATE`로 잠그므로, 작업
-            # 행 앞에서 먼저 잠근다(잠금 순서는 문서 행, 지식베이스 행, 작업 행이다). 만드는 중인
-            # 버전이 없으면 잠그지 않아 평소의 색인 쓰기가 지식베이스 행에서 줄을 서지 않는다.
-            await transaction.catalog.lock_knowledge_bases(sorted(building), LockMode.UPDATE)
-            await hold_attempt(transaction, job)
             if document is None or document.generation != claim.generation:
+                await hold_attempt(transaction, job)
                 return failure_code
+            # 잠금 순서는 문서 행, 지식베이스 행, 작업 행이다. 소속 지식베이스를 잠근 뒤에 소속과
+            # 버전을 다시 읽어 그룹을 뺐거나 버전이 물러난 곳에는 쓰지 않는다(`lock_targets`).
+            # 만드는 중인 버전에 쓰면 전환 검사가 그 행을 `FOR UPDATE`로 잠그므로 그런 지식베이스는
+            # 고치는 잠금으로 잡고, 나머지는 함께 읽는 잠금이라 평소의 색인 쓰기끼리는 줄을 서지
+            # 않는다.
+            targets = await lock_targets(
+                transaction, claim.group_id, Exclusive.BUILDING, also_exclusive=building
+            )
+            await hold_attempt(transaction, job)
+            writable = {version.id: version for version in targets.writable}
+            prepared_ids = {material.version.id for material in prepared}
+            rejected_ids = {version.id for version, _ in rejected}
+            if targets.unreached or not writable.keys() <= prepared_ids | rejected_ids:
+                # 처음 읽을 때는 없었는데 지금은 대상인 버전이 있다. 재료를 준비하지 못한 버전에는
+                # 쓰지 않고, 다음 작업이 채우게 이 문서의 대기 작업을 하나 넣는다.
+                await follow_up(transaction, document.id, job.request_id, deps.now())
+            # 영구 실패한 버전이 그사이 대상에서 빠졌으면(그룹을 뺐거나 버전이 물러났다) 그 실패로
+            # 작업을 끝내지 않는다. 쓸 버전 가운데 마지막으로 영구 실패한 버전의 코드만 낸다.
+            failure_code = next(
+                (code for version, code in reversed(rejected) if version.id in writable), None
+            )
             if document.status is not DocumentStatus.PARSED:
                 await transaction.documents.update(
                     replace(
@@ -498,13 +515,19 @@ async def _replace_chunks(
                     )
                 )
             for version, code in rejected:
-                await mark_version_failed(transaction, document.id, version, code, deps.now())
+                if version.id in writable:
+                    await mark_version_failed(
+                        transaction, document.id, writable[version.id], code, deps.now()
+                    )
             for material in prepared:
+                target = writable.get(material.version.id)
+                if target is None:
+                    continue
                 chunks = [
                     Chunk(
                         id=new_id(),
                         document_id=document.id,
-                        index_version_id=material.version.id,
+                        index_version_id=target.id,
                         ordinal=ordinal,
                         text=draft.text,
                         token_count=draft.token_count,
@@ -519,11 +542,11 @@ async def _replace_chunks(
                     )
                     for ordinal, draft in enumerate(material.drafts)
                 ]
-                await transaction.index.replace_chunks(document.id, material.version.id, chunks)
+                await transaction.index.replace_chunks(document.id, target.id, chunks)
                 await transaction.index.save_state(
                     IndexState(
                         document_id=document.id,
-                        index_version_id=material.version.id,
+                        index_version_id=target.id,
                         status=IndexStateStatus.INDEXED,
                         chunk_count=len(chunks),
                         built_content_hash=document.content_hash,
@@ -531,8 +554,8 @@ async def _replace_chunks(
                         updated_at=deps.now(),
                     )
                 )
-                if material.version.status is IndexVersionStatus.BUILDING:
-                    await check_version_switch(transaction, material.version)
+                if target.status is IndexVersionStatus.BUILDING:
+                    await check_version_switch(transaction, target)
     finally:
         timer.write_ms += _elapsed_ms(started)
     return failure_code

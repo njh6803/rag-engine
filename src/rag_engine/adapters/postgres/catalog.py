@@ -536,6 +536,16 @@ class PostgresCatalog:
             .on_conflict_do_nothing()
         )
 
+    async def remove_group_from_knowledge_base(
+        self, knowledge_base_id: UUID, group_id: UUID
+    ) -> None:
+        member = tables.knowledge_base_groups
+        await self._connection.execute(
+            sa.delete(member).where(
+                member.c.knowledge_base_id == knowledge_base_id, member.c.group_id == group_id
+            )
+        )
+
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None:
         return await self._knowledge_base_where(tables.knowledge_bases.c.name == name)
 

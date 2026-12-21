@@ -590,6 +590,15 @@ class PostgresVectorIndex:
         states = tables.document_index_states
         await self._connection.execute(sa.delete(states).where(states.c.document_id == document_id))
 
+    async def delete_states_of_group(self, index_version_id: UUID, group_id: UUID) -> None:
+        states = tables.document_index_states
+        of_group = sa.select(tables.documents.c.id).where(tables.documents.c.group_id == group_id)
+        await self._connection.execute(
+            sa.delete(states).where(
+                states.c.index_version_id == index_version_id, states.c.document_id.in_(of_group)
+            )
+        )
+
     async def _set_local(self, name: str, value: str) -> None:
         await self._connection.execute(sa.select(sa.func.set_config(name, value, sa.true())))
 

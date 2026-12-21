@@ -97,6 +97,7 @@ const meta = {
     reindexFailure: null,
     onStartReindex: fn(),
     onAddGroups: fn(),
+    onRemoveGroup: fn(),
   },
 } satisfies Meta<typeof KnowledgeBaseDetailView>;
 
@@ -109,6 +110,9 @@ export const Default: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "설비 지식베이스" })).toBeTruthy();
     await expect(canvas.getByRole("link", { name: "설비 매뉴얼" })).toBeTruthy();
+    // 든 그룹마다 "빼기" 단추가 있다.
+    await expect(canvas.getByRole("button", { name: "설비 매뉴얼 그룹 빼기" })).toBeTruthy();
+    await expect(canvas.getByRole("button", { name: "점검 기록 그룹 빼기" })).toBeTruthy();
     await expect(canvas.queryByText("다시 색인해야 합니다")).toBeNull();
     // 고친 칸이 없으면 저장과 되돌리기를 누를 수 없다.
     await expect(canvas.getByRole("button", { name: "저장" }).hasAttribute("disabled")).toBe(true);

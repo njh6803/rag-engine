@@ -22,6 +22,7 @@ from rag_engine.app.admin_knowledge_bases import (
 from rag_engine.app.create_knowledge_base import NewKnowledgeBase, create_knowledge_base
 from rag_engine.app.installation import RerankerServer, read_installation
 from rag_engine.app.reindex import start_reindex
+from rag_engine.app.remove_knowledge_base_group import remove_knowledge_base_group
 from rag_engine.app.update_knowledge_base import (
     NOT_SENT,
     KnowledgeBaseChanges,
@@ -282,6 +283,26 @@ def build_admin_knowledge_base_router(
         """그룹을 지식베이스에 넣는다. 이미 든 그룹을 다시 넣어도 204다. 그 지식베이스의 맞추기
         작업을 넣으며, 그룹 문서의 색인은 작업자가 이어서 한다."""
         await add_knowledge_base_group(
+            unit_of_work,
+            knowledge_base_id,
+            group_id,
+            request_id=request_id_of(request.scope),
+            now=datetime.now(UTC),
+        )
+        return Response(status_code=204)
+
+    @router.delete(
+        "/knowledge-bases/{knowledge_base_id}/groups/{group_id}",
+        status_code=204,
+        responses=_NOT_FOUND,
+        operation_id="remove_knowledge_base_group",
+    )
+    async def remove_group(knowledge_base_id: UUID, group_id: UUID, request: Request) -> Response:
+        """그룹을 지식베이스에서 뺀다. 들지 않은 그룹을 빼도 204다. 빼면 그 그룹 문서의 조각이 그
+        지식베이스의 검색에서 바로 빠지고 지식베이스 화면의 문서 수와 조각 수도 바로 줄어든다.
+        조각이 차지한 자리는 작업자가 뒤에서 비운다. 같은 그룹이 든 다른 지식베이스는 영향이
+        없다."""
+        await remove_knowledge_base_group(
             unit_of_work,
             knowledge_base_id,
             group_id,
