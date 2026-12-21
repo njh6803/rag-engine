@@ -8,7 +8,7 @@
 1. 평가 전용 환경(전체 실행은 리랭커 끝점도), 묶음의 목록과 문서 파일(`run`과 같은
    `prepare_evaluation`. 구성은 `--config`로 준 파일이거나 묶음의 `config.json`이다), 판정기의
    설정 셋(`RAG_JUDGE_*`. 일부만 있으면 빠진 이름만 알린다).
-2. `RAG_JUDGE_MODEL`이 `config.json`의 `judge_model`과, 어댑터의 지시문 판이
+2. `RAG_JUDGE_MODEL`이 `config.json`의 `judge_model`과, 어댑터의 지시문 버전이
    `judge_prompt_version`과 같은지. 어긋난 둘의 이름을 알린다. 판정 파일의 열쇠가 이 둘이라, 어긋난
    채 쌓으면 `run`이 읽지 못하는 줄이 쌓인다.
 3. 판정 파일의 경로(묶음 밖을 가리키는 링크는 쓰기를 돌릴 수 있어 읽는 파일과 같이 판정한다)와
@@ -16,7 +16,7 @@
 4. 데이터베이스가 이 묶음의 것인지와 문서가 모두 색인되어 있는지(`run`과 같은 판정). 판정기에는
    조각의 글이 나가므로 묶음 밖 문서가 든 데이터베이스에서는 아무것도 부르지 않는다(원칙 V).
 
-`--prune`은 4 뒤에 바로, 지금의 모델과 지시문 판에 맞지 않는 줄을 지운다. `--yes`가 있든 없든
+`--prune`은 4 뒤에 바로, 지금의 모델과 지시문 버전에 맞지 않는 줄을 지운다. `--yes`가 있든 없든
 지우고, 뒤이은 평가가 실패해도 이미 지운 뒤다(사람이 고른 명령이라 승인을 따로 묻지 않는다).
 `--yes`가 없으면 부를 건수와 비용의 어림만 찍고 0으로 끝나며 판정기를 부르지 않는다. 판정을
 끝낸 뒤에는 판정 파일을 열쇠 순으로 정렬해 다시 쓴다.
@@ -132,7 +132,7 @@ def _judge_bundle(
         return EXIT_FAILED
     if prune:
         removed = prune_judgments(path, model=model, prompt_version=version)
-        print(f"{JUDGMENTS_FILE}에서 지금의 모델과 지시문 판에 맞지 않는 {removed}줄을 지웠다")
+        print(f"{JUDGMENTS_FILE}에서 지금의 모델과 지시문 버전에 맞지 않는 {removed}줄을 지웠다")
         existing = [
             item for item in existing if item.model == model and item.prompt_version == version
         ]
@@ -162,8 +162,8 @@ def _pending(
 
 
 def _mismatches(settings: JudgeSettings, config: EvalConfig) -> list[str]:
-    """`RAG_JUDGE_MODEL`과 어댑터의 지시문 판이 `config.json`의 열쇠와 어긋난 곳. 값은 비밀이 아니라
-    싣는다(모델 이름과 버전 번호)."""
+    """`RAG_JUDGE_MODEL`과 어댑터의 지시문 버전이 `config.json`의 열쇠와 어긋난 곳. 값은 비밀이
+    아니라 싣는다(모델 이름과 버전 번호)."""
     found: list[str] = []
     if settings.model != config.judge_model:
         found.append(
@@ -172,9 +172,9 @@ def _mismatches(settings: JudgeSettings, config: EvalConfig) -> list[str]:
         )
     if str(PROMPT_VERSION) != config.judge_prompt_version:
         found.append(
-            f"어댑터의 지시문 판 {PROMPT_VERSION}이 쓴 구성(--config 또는 묶음의 config.json)의"
+            f"어댑터의 지시문 버전 {PROMPT_VERSION}이 쓴 구성(--config 또는 묶음의 config.json)의"
             f" judge_prompt_version={config.judge_prompt_version}과 다르다."
-            " 판을 올렸으면 그 구성도 올린다"
+            " 버전을 올렸으면 그 구성도 올린다"
         )
     return found
 

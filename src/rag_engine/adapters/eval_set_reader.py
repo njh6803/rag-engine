@@ -235,12 +235,12 @@ def _read_header(paths: BundlePaths) -> _Header:
     header = _parse(HEADER_FILE, _read_text(paths, HEADER_FILE, None), _Header)
     major = _major_of(header.format_version)
     if major is None:
-        raise _fail(HEADER_FILE, f"format_version {header.format_version}은(는) 판 꼴이 아니다")
+        raise _fail(HEADER_FILE, f"format_version {header.format_version}은(는) 버전 꼴이 아니다")
     if major != SUPPORTED_FORMAT_MAJOR:
         raise _fail(
             HEADER_FILE,
-            f"format_version {header.format_version}은(는) 이 도구가 읽는 판이 아니다."
-            f" major {SUPPORTED_FORMAT_MAJOR}의 판만 읽는다",
+            f"format_version {header.format_version}은(는) 이 도구가 읽는 버전이 아니다."
+            f" major {SUPPORTED_FORMAT_MAJOR}의 버전만 읽는다",
         )
     return header
 

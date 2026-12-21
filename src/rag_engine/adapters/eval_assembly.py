@@ -3,7 +3,7 @@
 
 준비(`prepare_evaluation`)는 평가 전용 환경, 묶음, 구성 파일, 목록과 문서 파일의 판정을 지난다.
 하나라도 어기면 오류를 표준 오류에 적고 `None`을 낸다. 그다음 데이터베이스를 읽는
-판정(`check_ready`)은 스키마가 올라 있고, 이 묶음의 데이터베이스이고, 묶음의 문서가 모두 현재 판에
+판정(`check_ready`)은 스키마가 올라 있고, 이 묶음의 데이터베이스이고, 묶음의 문서가 모두 현재 버전에
 지금 내용으로 색인되어 있는지를 본다. 조립(`evaluation_deps`)은 평가 끝점으로 질의를 임베딩하는
 의존성과, 전체 실행이면 리랭커를 지어 건네고 끝나면 연결을 닫는다. 오류 문장은 연결 문자열이 아니라
 오류의 종류만 싣는다(원칙 V).
@@ -200,8 +200,8 @@ async def evaluate(prepared: PreparedEvaluation) -> EvalRunResult:
 async def evaluation_deps(
     prepared: PreparedEvaluation,
 ) -> AsyncGenerator[tuple[EvalRunDeps, Reranker | None]]:
-    """질의를 환경의 `RAG_EVAL_EMBEDDING_URL`로 임베딩하는 의존성을 짓는다. 판에 적힌 끝점이 아니라
-    환경의 끝점을 쓴다. `reranker_url`이 있으면 그 끝점의 리랭커도 짓는다. 리랭커의 모델은
+    """질의를 환경의 `RAG_EVAL_EMBEDDING_URL`로 임베딩하는 의존성을 짓는다. 버전에 적힌 끝점이
+    아니라 환경의 끝점을 쓴다. `reranker_url`이 있으면 그 끝점의 리랭커도 짓는다. 리랭커의 모델은
     지식베이스가 아니라 구성의 `reranker_model`이다. 질의의 임베딩과 리랭크는 추론 기록기
     (`prepared.records_run`)를 거치고, 리랭크 기록기가 있는 전체 실행은 끝점이 없어도 기록에 있는
     쌍으로만 도는 리랭커를 낸다. 나올 때 연결을 닫는다."""

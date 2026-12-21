@@ -27,7 +27,7 @@ function indexRow(overrides: Partial<DocumentIndex> = {}): DocumentIndex {
 }
 
 describe("지식베이스마다의 색인 상태 줄", () => {
-  test("현재 판에 조각이 있으면 그 판에서 검색된다고 쓴다", () => {
+  test("현재 버전에 조각이 있으면 그 버전에서 검색된다고 쓴다", () => {
     expect(indexStatusText(indexRow(), 3)).toBe("색인 버전 3에서 검색됩니다");
   });
 
@@ -52,7 +52,7 @@ describe("지식베이스마다의 색인 상태 줄", () => {
     );
   });
 
-  test("만드는 중인 판은 새 색인 버전이라 부른다", () => {
+  test("만드는 중인 버전은 새 색인 버전이라 부른다", () => {
     expect(indexStatusText(indexRow({ index_version: "building", status: "pending" }), 4)).toBe(
       "새 색인 버전에 반영하는 중입니다",
     );
@@ -61,7 +61,7 @@ describe("지식베이스마다의 색인 상태 줄", () => {
     );
   });
 
-  test("판 번호를 모르면 번호 없이 현재 색인 버전이라 쓴다", () => {
+  test("버전 번호를 모르면 번호 없이 현재 색인 버전이라 쓴다", () => {
     expect(indexStatusText(indexRow(), null)).toBe("현재 색인 버전에서 검색됩니다");
   });
 });
@@ -70,7 +70,7 @@ describe("문서가 든 지식베이스", () => {
   const A = "0190f2c1-0000-7000-8000-0000000000a1";
   const B = "0190f2c1-0000-7000-8000-0000000000a2";
 
-  test("같은 지식베이스의 두 판은 한 번만 세고 서버가 준 차례를 지킨다", () => {
+  test("같은 지식베이스의 두 버전은 한 번만 세고 서버가 준 차례를 지킨다", () => {
     const { indexes } = documentRow({
       indexes: [
         {
@@ -105,7 +105,7 @@ describe("문서가 든 지식베이스", () => {
     ]);
   });
 
-  test("현재 판이 없는 지식베이스의 조각 수는 0이다", () => {
+  test("현재 버전이 없는 지식베이스의 조각 수는 0이다", () => {
     const { indexes } = documentRow({
       indexes: [
         {

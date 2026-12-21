@@ -2,7 +2,7 @@
 VII).
 
 `GET /api/v1/admin/dashboard`는 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값, 지식베이스마다
-현재 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합, 최근 24시간의 검색 지연, 백업
+현재 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합, 최근 24시간의 검색 지연, 백업
 경고(`backup`)를 낸다. 원천 표와 색인 칸은 원천 목록과 지식베이스 목록으로 그린다.
 """
 
@@ -31,7 +31,7 @@ class DocumentTotalsResponse(BaseModel):
 
     total: int
     waiting: int = Field(description="받았고 색인 작업이 돌고 있지 않은 문서")
-    ingesting: int = Field(description="색인 작업이 돌고 있거나 볼 판의 색인이 끝나지 않은 문서")
+    ingesting: int = Field(description="색인 작업이 돌고 있거나 볼 버전의 색인이 끝나지 않은 문서")
     indexed: int
     no_knowledge_base: int = Field(
         description="파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서"
@@ -58,7 +58,7 @@ class DashboardResponse(BaseModel):
     documents: DocumentTotalsResponse
     chunks: int = Field(
         description=(
-            "지식베이스마다 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합을"
+            "지식베이스마다 현재 색인 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합을"
             " 더한 값"
         )
     )

@@ -46,8 +46,8 @@ export function aKnowledgeBaseGroup(
 }
 
 /**
- * 지식베이스 하나의 응답. 목록의 한 줄(`aKnowledgeBase`)에 지금 설정과 색인 판 기록, 설치가 정하는 값을 더한다. 지금 설정은 현재
- * 판의 청킹과 같아 재색인이 필요하지 않은 지식베이스다. 넘긴 칸만 바뀐다.
+ * 지식베이스 하나의 응답. 목록의 한 줄(`aKnowledgeBase`)에 지금 설정과 색인 버전 기록, 설치가 정하는 값을 더한다. 지금 설정은 현재
+ * 버전의 청킹과 같아 재색인이 필요하지 않은 지식베이스다. 넘긴 칸만 바뀐다.
  */
 export function aKnowledgeBaseDetail(
   name: string,
@@ -77,7 +77,7 @@ export function aKnowledgeBaseDetail(
   };
 }
 
-/** 지식베이스 하나의 응답에서 목록의 한 줄을 뽑는다. 목록은 설정과 판 기록과 설치의 값을 싣지 않는다. */
+/** 지식베이스 하나의 응답에서 목록의 한 줄을 뽑는다. 목록은 설정과 버전 기록과 설치의 값을 싣지 않는다. */
 export function summaryOf(detail: KnowledgeBaseDetail): KnowledgeBaseSummary {
   return {
     id: detail.id,

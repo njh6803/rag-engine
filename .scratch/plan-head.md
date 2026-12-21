@@ -29,12 +29,12 @@ src/rag_engine/
   main.py                  관리 명령(argparse). serve → server. core 가 worker, migrate, bootstrap-token, ingest <경로> 를 더한다(ADR 0007·0011·0014). admin 03 이 create-system-admin, rotate-signing-key 를 더한다(ADR 0025)
   server/                  create_app() 하나가 FastAPI 앱을 조립한다(app.py). /health, REST(/api/v1/admin, /api/v1/ingest, ADR 0015), MCP 하위 앱(/mcp, ADR 0005). 조립만 하고 유스케이스는 app 에. MCP 출력 모델과 format_version(tool_models.py), 수집 API 모델(ingest_models.py), Problem Details(problems.py)는 core 02 가 둔다
   worker/                  슬라이스 1. 작업자 조립. 작업 대기열에서 작업을 꺼내 수집 파이프라인을 돈다(ADR 0009). server 와 독립 형제다
-  adapters/                슬라이스 1. PostgreSQL(SQLAlchemy·alembic·pgvector·Kiwi), TEI, 파서, 커넥터, 작업 대기열, 파일 저장소(ADR 0006·0010·0011·0013). 표 정의와 alembic 첫 판은 adapters/postgres 에 core 02 가 둔다
+  adapters/                슬라이스 1. PostgreSQL(SQLAlchemy·alembic·pgvector·Kiwi), TEI, 파서, 커넥터, 작업 대기열, 파일 저장소(ADR 0006·0010·0011·0013). 표 정의와 alembic 첫 버전은 adapters/postgres 에 core 02 가 둔다
   app/                     슬라이스 1. 유스케이스(수집, 동기화, 검색, 재색인, 삭제, 토큰). 포트만 부른다
   domain/                  슬라이스 1. 엔티티, 포트 Protocol, 예외와 오류 코드, 파서 인터페이스(ADR 0007·0008·0012). core 02 가 계약을 둔다. 층의 경계는 import-linter 계약
 tests/contract/            MCP 계약 시험. core 가 검색 도구의 형식(format_version, ADR 0015)과 쓰기 도구 없음을 더한다(원칙 VII, ADR 0001)
 compose.eval.yml           슬라이스 2. 검색 평가 전용 PostgreSQL(데이터베이스 이름 rag_eval)과 임베딩 TEI(--max-batch-tokens 4096). 머리 주석이 평가 전용 환경 변수 넷의 값을 적는다(search-eval 03)
-compose.test.yml           슬라이스 1. 테스트 PostgreSQL(pgvector/pgvector:0.8.7-pg18-trixie, 운영과 같은 판). 검사 러너가 없으면 띄운다(core 01)
+compose.test.yml           슬라이스 1. 테스트 PostgreSQL(pgvector/pgvector:0.8.7-pg18-trixie, 운영과 같은 버전). 검사 러너가 없으면 띄운다(core 01)
 evals/public-docs/         슬라이스 2. 검색 평가의 공공 문서 묶음. 문서 파일 폴더 `documents/`, 문서 목록 `documents.json`, 머리 `eval-set.json`, 구성 `config.json`(search-eval 09). 기대 근거 `evidence.jsonl`, 질의 목록 `queries-human.jsonl`과 `queries-keyword.jsonl`, 추론 기록 `records/`(search-eval 10)
 tools/search_eval.py       슬라이스 2. 검색 평가 도구의 명령줄 입구(search-eval 02). 인자 해석과 조립만 하고 묶음의 읽기·쓰기는 adapters, 값과 판정은 domain·app 에 둔다. search-eval 03이 `index`와 `validate --indexed`를, 04가 `run --through fused`를 더했고, 나머지 하위 명령은 05 이후가 더한다
 deploy/images/             이미지 짓기. Dockerfile 하나와 bake 설정(`docker-bake.hcl`)으로 서버와 작업자 둘을, `admin.Dockerfile`로 관리자 페이지 하나를 짓는다(ADR 0007, 0026, release-image 01, admin 21). 슬라이스 2의 release-image 가 버전 태그, 단독 compose(프록시, 서버, 작업자, PostgreSQL, 임베딩 TEI. 리랭커 TEI는 켜는 설치의 프로필, ADR 0010 이력 2026-11-17. 프록시와 밖으로 여는 포트는 ADR 0020), SBOM과 CVE 스캔을 더한다

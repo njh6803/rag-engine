@@ -251,7 +251,7 @@ class PostgresDocumentStore:
             .where(
                 states.c.document_id == documents.c.id, states.c.index_version_id == versions.c.id
             )
-            # 문서는 바깥 질의에서, 판은 바로 바깥의 서브쿼리에서 받는다. 한 단계 건너 문서를
+            # 문서는 바깥 질의에서, 버전은 바로 바깥의 서브쿼리에서 받는다. 한 단계 건너 문서를
             # 자동으로 받지 못해 명시하지 않으면 모든 문서를 훑는 곱집합이 되어 어느 한 문서의
             # 상태가 모든 문서에 있는 것으로 읽힌다.
             .correlate(documents, versions)

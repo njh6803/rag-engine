@@ -32,7 +32,7 @@ new = '''if False:'''
 
 [[mutation]]
 name = "현재 판의 요소가 config.json과 달라도 받는다"
-tests = ["tests/tools/test_search_eval_index.py::test_현재_판의_요소가_구성과_다르면_아무것도_쓰지_않고_1이다"]
+tests = ["tests/tools/test_search_eval_index.py::test_현재_버전의_요소가_구성과_다르면_아무것도_쓰지_않고_1이다"]
 expect = "red"
 expect_output = ["unchanged	a.docx"]
 
@@ -43,7 +43,7 @@ new = '''if False:'''
 
 [[mutation]]
 name = "스키마의 판이 다른 데이터베이스를 받는다"
-tests = ["tests/tools/test_search_eval_index.py::test_스키마의_판이_이_체크아웃과_다르면_올리지_않고_거부한다"]
+tests = ["tests/tools/test_search_eval_index.py::test_스키마의_버전이_이_체크아웃과_다르면_올리지_않고_거부한다"]
 expect = "red"
 expect_output = ["데이터베이스를 쓰지 못했다(ProgrammingError)"]
 
@@ -56,7 +56,7 @@ new = '''        if False:
 
 [[mutation]]
 name = "데이터베이스 판정을 스키마를 올린 뒤로 미룬다"
-tests = ["tests/tools/test_search_eval_index.py::test_스키마의_판이_이_체크아웃과_다르면_올리지_않고_거부한다"]
+tests = ["tests/tools/test_search_eval_index.py::test_스키마의_버전이_이_체크아웃과_다르면_올리지_않고_거부한다"]
 expect = "red"
 expect_output = ["데이터베이스를 쓰지 못했다(ProgrammingError)"]
 

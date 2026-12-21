@@ -80,7 +80,7 @@ def _chunk(document: Document, version: IndexVersion, ordinal: int) -> Chunk:
 async def write_chunks(
     pipeline: Pipeline, document: Document, version: IndexVersion, count: int
 ) -> None:
-    """그 (문서, 판)의 조각을 `count`개로 바꿔 쓴다. 조각의 그룹은 문서의 그룹이다."""
+    """그 (문서, 버전)의 조각을 `count`개로 바꿔 쓴다. 조각의 그룹은 문서의 그룹이다."""
     async with pipeline.unit_of_work.begin() as transaction:
         await transaction.index.replace_chunks(
             document.id, version.id, [_chunk(document, version, n) for n in range(count)]
@@ -122,7 +122,7 @@ async def claim_reconcile(pipeline: Pipeline, knowledge_base_id: UUID | None) ->
 
 
 async def version_without_index(pipeline: Pipeline, status: IndexVersionStatus) -> IndexVersion:
-    """그 지식베이스의 판 하나를 벡터 색인 없이 더한다."""
+    """그 지식베이스의 버전 하나를 벡터 색인 없이 더한다."""
     version = replace(
         make_index_version(pipeline.knowledge_base, status), embedding_dimensions=DIMENSIONS
     )

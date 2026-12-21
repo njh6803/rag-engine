@@ -543,7 +543,7 @@ def test_점검의_차례는_연결_마이그레이션_색인_임베딩_리랭�
     ]
 
 
-def test_현재_판이_없는_문장은_이름과_재색인_안내를_든다() -> None:
+def test_현재_버전이_없는_문장은_이름과_재색인_안내를_든다() -> None:
     sentence = cause_sentence(ResultCode.NO_CURRENT_VERSION, knowledge_bases=["default"])
 
     assert sentence == (

@@ -10,13 +10,13 @@ import { badgeOf, reasonOf, shortTime } from "./DocumentTable";
 import { StateBadge } from "../atoms/StateBadge";
 
 /**
- * 그 문서의 조각을 읽은 지식베이스와 판. 아직 읽지 못했으면 null 이다. 서버는 실패하거나 임시 삭제한 문서에도 볼 판의 번호를
- * 채우고 조각만 비워 답하므로, 검색되는지는 그 판에 든 조각 수(`chunkTotal`)로 가른다.
+ * 그 문서의 조각을 읽은 지식베이스와 버전. 아직 읽지 못했으면 null 이다. 서버는 실패하거나 임시 삭제한 문서에도 볼 버전의 번호를
+ * 채우고 조각만 비워 답하므로, 검색되는지는 그 버전에 든 조각 수(`chunkTotal`)로 가른다.
  */
 export interface Searchable {
   readonly knowledgeBase: string | null;
   readonly indexVersion: number | null;
-  /** 그 판에 든 그 문서의 조각 수. */
+  /** 그 버전에 든 그 문서의 조각 수. */
   readonly chunkTotal: number;
 }
 

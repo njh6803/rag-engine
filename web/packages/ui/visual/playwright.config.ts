@@ -1,4 +1,4 @@
-// 사진 비교(design-system 명세의 "사진 비교 게이트", ADR 0026). Storybook 정적 빌드(`../storybook-static`)를 판을
+// 사진 비교(design-system 명세의 "사진 비교 게이트", ADR 0026). Storybook 정적 빌드(`../storybook-static`)를 버전을
 // 고정한 Playwright 이미지 안에서 찍어 이 폴더의 정답 사진(`snapshots/`)과 비교한다. 정답 사진도 그 이미지 안에서만
 // 만든다. 같은 이미지의 컨테이너 둘은 바이트까지 같은 사진을 냈고(측정 visual_docker, tokens/visual.mjs), Windows
 // 호스트는 스토리 사진 14장 모두 바이트가 달랐다(tokens/visual.mjs). 그래서 이미지 밖에서는 돌지 않는다. 이미지의 표지

@@ -218,7 +218,7 @@ class FakeSchema:
 def _report(
     name: str = "default", *, documents: int = 3, reasons: Sequence[ReindexReason] = ()
 ) -> KnowledgeBaseReport:
-    """현재 판이 있는 지식베이스의 보고 하나. `reasons`가 있으면 그 까닭으로 재색인이 필요하다."""
+    """현재 버전이 있는 지식베이스의 보고 하나. `reasons`가 있으면 그 까닭으로 재색인이 필요하다."""
     knowledge_base = make_knowledge_base(name)
     current = make_index_version(knowledge_base, IndexVersionStatus.CURRENT)
     return KnowledgeBaseReport(
@@ -1311,7 +1311,7 @@ async def test_보고_읽기가_오류를_내면_internal_error이고_예외의_
 
 
 async def test_읽은_보고를_칸으로_옮기다_오류가_나도_묶음은_쓰고_그_칸만_internal_error다() -> None:
-    # 현재 판이 있는데 그 번호가 표에 없는 어긋난 보고다. 점검은 번호를 쓰지 않아 정상이다.
+    # 현재 버전이 있는데 그 번호가 표에 없는 어긋난 보고다. 점검은 번호를 쓰지 않아 정상이다.
     broken = dataclasses.replace(_report(), numbers={})
     folder = FakeFolder()
 

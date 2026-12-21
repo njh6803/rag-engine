@@ -1,6 +1,6 @@
 """지식베이스를 만드는 유스케이스(group-kb 명세 "지식베이스의 생성과 수정", 티켓 06).
 
-실제 테스트 PostgreSQL 위에서 돈다. 만든 직후의 현재 판, 임베딩 값 베끼기, 청킹과 리랭커와 최소
+실제 테스트 PostgreSQL 위에서 돈다. 만든 직후의 현재 버전, 임베딩 값 베끼기, 청킹과 리랭커와 최소
 점수의 기본값과 거부, 이름 겹침, 소속과 맞추기 작업, 그룹 행 잠금과의 끼어들기를 본다.
 """
 
@@ -80,7 +80,7 @@ async def _failure(
     return caught.value
 
 
-async def test_만든_직후에_첫_현재_판이_있고_임베딩_값을_기본_지식베이스에서_베낀다(
+async def test_만든_직후에_첫_현재_버전이_있고_임베딩_값을_기본_지식베이스에서_베낀다(
     pipeline: Pipeline,
 ) -> None:
     detail = await _detail(pipeline, _request())

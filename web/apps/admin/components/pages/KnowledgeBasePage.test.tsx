@@ -224,7 +224,7 @@ describe("재색인", () => {
 
     await user.click(start);
 
-    // 거절된 뒤 화면은 바로 다시 읽는다. 이 서버는 건설 중인 판을 두지 않았으므로 경고와 알림이 함께 선다.
+    // 거절된 뒤 화면은 바로 다시 읽는다. 이 서버는 만드는 중인 버전을 두지 않았으므로 경고와 알림이 함께 선다.
     expect(await screen.findByText("재색인을 시작하지 못했습니다")).toBeTruthy();
     expect(server.detailReads()).toBeGreaterThanOrEqual(2);
   });

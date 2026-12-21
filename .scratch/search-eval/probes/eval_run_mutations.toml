@@ -52,7 +52,7 @@ new = '''s.first_rank < cutoff'''
 
 [[mutation]]
 name = "평가 도중 판이 바뀌어도 질의를 끝까지 평가한다"
-tests = ["tests/tools/test_search_eval_run.py::test_평가_도중_판이_바뀌면_보고서를_쓰지_않고_1이다"]
+tests = ["tests/tools/test_search_eval_run.py::test_평가_도중_버전이_바뀌면_보고서를_쓰지_않고_1이다"]
 expect = "red"
 expect_output = ["보고서를 썼다"]
 
@@ -74,7 +74,7 @@ new = '''    if False:'''
 
 [[mutation]]
 name = "질의를 판에 적힌 끝점으로 임베딩한다"
-tests = ["tests/tools/test_search_eval_run.py::test_run은_판에_적힌_끝점이_아니라_RAG_EVAL_EMBEDDING_URL로_질의를_임베딩한다"]
+tests = ["tests/tools/test_search_eval_run.py::test_run은_버전에_적힌_끝점이_아니라_RAG_EVAL_EMBEDDING_URL로_질의를_임베딩한다"]
 expect = "red"
 expect_output = ["보고서를 썼다"]
 
@@ -107,7 +107,7 @@ new = '''hit.fused_rank <= candidates + 99'''
 
 [[mutation]]
 name = "내용 해시가 판정 모델과 지시문의 판을 넣는다"
-tests = ["tests/adapters/test_eval_bundle_hash.py::test_판정_모델과_지시문의_판만_바뀐_묶음은_같은_해시다"]
+tests = ["tests/adapters/test_eval_bundle_hash.py::test_판정_모델과_지시문의_버전만_바뀐_묶음은_같은_해시다"]
 expect = "red"
 expect_output = ["AssertionError: assert '"]
 

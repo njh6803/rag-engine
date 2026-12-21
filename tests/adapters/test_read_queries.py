@@ -83,7 +83,7 @@ async def test_지식베이스의_문서_수는_그_그룹_집합의_지워지�
     assert counts == [2, 1]
 
 
-async def test_문서의_조각_수는_판마다_센다(engine: AsyncEngine) -> None:
+async def test_문서의_조각_수는_버전마다_센다(engine: AsyncEngine) -> None:
     unit_of_work = PostgresUnitOfWork(engine)
     source, group = await seed_source_and_group(unit_of_work)
     _, first = await _knowledge_base(unit_of_work, "첫째", group)

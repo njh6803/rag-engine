@@ -76,7 +76,7 @@ async def test_삭제하면_조각이_삭제_보관함으로_옮겨지고_색인
     assert "queued" not in await pipeline.job_statuses(ingested.document_id)
 
 
-async def test_삭제는_건설_중인_판의_색인_상태를_지우고_그_판의_전환_검사를_부른다(
+async def test_삭제는_만드는_중인_버전의_색인_상태를_지우고_그_버전의_전환_검사를_부른다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -156,7 +156,7 @@ async def test_같은_내용을_복구하면_보관_조각이_돌아와_임베�
     assert len(_blobs(tmp_path)) == 1
 
 
-async def test_다른_그룹으로_복구하면_대상이_아닌_판의_보관_조각을_지우고_새_판에_pending을_쓴다(
+async def test_다른_그룹으로_복구하면_대상_밖_버전의_보관_조각을_지우고_새_버전에_pending을_쓴다(
     pipeline: Pipeline,
 ) -> None:
     moved = await pipeline.add_group("팀B")
@@ -180,7 +180,7 @@ async def test_다른_그룹으로_복구하면_대상이_아닌_판의_보관_�
     assert await pipeline.chunk_texts(ingested.document_id, other) != []
 
 
-async def test_되돌릴_조각이_없는_판이_건설_중이면_작업만_넣고_pending을_쓰지_않는다(
+async def test_되돌릴_조각이_없는_버전이_만드는_중이면_작업만_넣고_pending을_쓰지_않는다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -198,12 +198,12 @@ async def test_되돌릴_조각이_없는_판이_건설_중이면_작업만_넣�
     assert await pipeline.chunk_texts(ingested.document_id) != []
 
 
-async def test_건설_중인_판에_보관_조각이_돌아오면_indexed를_쓰고_전환_검사는_부르지_않는다(
+async def test_만드는_중인_버전에_보관_조각이_돌아오면_indexed를_쓰고_전환_검사는_부르지_않는다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     building = await pipeline.add_building_version()
-    # 건설 중인 판이 `pending` 문서 없이 색인이나 삭제를 만나면 곧바로 현재 판이 된다. 복구할 때까지
-    # 건설 중인 판으로 두려고 자리 표시 문서가 `pending`을 붙들게 한다.
+    # 만드는 중인 버전이 `pending` 문서 없이 색인이나 삭제를 만나면 곧바로 현재 버전이 된다. 복구할
+    # 때까지 만드는 중인 버전으로 두려고 자리 표시 문서가 `pending`을 붙들게 한다.
     await pipeline.keep_pending(building)
     ingested = await pipeline.ingest(휴가)
     await _work(pipeline)

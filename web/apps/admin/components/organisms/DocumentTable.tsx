@@ -67,7 +67,7 @@ export function reasonOf(document: DocumentRow): string | null {
   return null;
 }
 
-/** 조각 수. 색인한 판마다의 조각 수를 더한다. 없으면 null 이다. */
+/** 조각 수. 색인한 버전마다의 조각 수를 더한다. 없으면 null 이다. */
 export function chunkCountOf(document: DocumentRow): number | null {
   const total = document.indexes.reduce((sum, index) => sum + index.chunk_count, 0);
   return total === 0 ? null : total;

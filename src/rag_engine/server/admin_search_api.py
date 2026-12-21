@@ -91,7 +91,7 @@ class SearchTestResponse(BaseModel):
     results: list[SearchTestResult] = Field(
         description=(
             "점수 순의 결과. MCP 검색 도구의 결과 항목의 칸에 그룹(group_id, group)을 더한"
-            " 모델이다. 현재 색인 판이 없으면 빈 배열이다"
+            " 모델이다. 현재 색인 버전이 없으면 빈 배열이다"
         )
     )
     took_ms: float = Field(description="서버가 잰 검색 전체 시간(ms)")

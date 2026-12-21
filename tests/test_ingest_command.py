@@ -129,7 +129,7 @@ def _background_worker() -> Generator[None]:
 
 @contextmanager
 def _embedding_stub(database_url: str) -> Generator[None]:
-    """기본 판의 임베딩 끝점을 스텁 주소로 고친다."""
+    """기본 색인 버전의 임베딩 끝점을 스텁 주소로 고친다."""
     with serve_stub(TeiStub(dimensions=DEFAULT_DIMENSIONS)) as endpoint:
         with psycopg.connect(database_url, autocommit=True) as connection:
             connection.execute("UPDATE index_versions SET embedding_endpoint = %s", [endpoint])

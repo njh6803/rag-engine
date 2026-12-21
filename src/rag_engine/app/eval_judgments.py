@@ -5,8 +5,8 @@
 판정기는 포트(`RelevanceJudge`)로만 부른다. 판정 파일을 읽고 쓰는 일과 끝점에 붙는 일은
 `adapters`의 몫이다.
 
-판정의 열쇠는 질의 글의 해시, 판정기에 보낸 글의 해시, 모델, 지시문의 판 넷이다. 질의의 글이나
-조각의 글이 바뀌거나 모델이나 판이 바뀌면 옛 판정은 열쇠가 달라져 판정 없음으로 센다.
+판정의 열쇠는 질의 글의 해시, 판정기에 보낸 글의 해시, 모델, 지시문의 버전 넷이다. 질의의 글이나
+조각의 글이 바뀌거나 모델이나 버전이 바뀌면 옛 판정은 열쇠가 달라져 판정 없음으로 센다.
 
 숫자의 분모. 관련 비율과 기대 근거에 닿은 조각의 일치 비율은 판정이 있는 조합만이 분모이고, 판정
 없음의 비율은 판정 여부와 관계없이 마지막 단계의 상위 10개 조합 전체가 분모다(PR #38 봇 첫 회차의
@@ -122,7 +122,7 @@ def pending_pairs(
     model: str,
     prompt_version: str,
 ) -> list[JudgmentPair]:
-    """상위 10개의 쌍 가운데 판정 파일에 지금의 모델과 지시문 판으로 없는 것을 첫 등장 순으로
+    """상위 10개의 쌍 가운데 판정 파일에 지금의 모델과 지시문 버전으로 없는 것을 첫 등장 순으로
     중복 없이 낸다. 같은 질의의 글과 같은 조각의 글은 질의 목록이 달라도 한 쌍이다."""
     known = {judgment.key for judgment in judgments}
     seen: set[tuple[str, str]] = set()
@@ -155,7 +155,7 @@ def llm_summary(
     if not verdicts:
         return LlmUnavailable(
             f"{JUDGMENTS_FILE}에 쓴 구성(--config 또는 묶음의 config.json)의 judge_model과"
-            " judge_prompt_version에 맞는 줄이 없다. 모델이나 지시문의 판을 바꿨으면 judge로"
+            " judge_prompt_version에 맞는 줄이 없다. 모델이나 지시문의 버전을 바꿨으면 judge로"
             " 다시 판정하고, 판정을 --config로 했으면 run에도 같은 구성을 준다"
         )
     pairs = judged = relevant = reached_judged = reached_relevant = 0

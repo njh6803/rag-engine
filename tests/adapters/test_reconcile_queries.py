@@ -1,10 +1,10 @@
 """맞추기 작업이 쓰는 세 질의(group-kb 티켓 04).
 
 - `DocumentStore.list_document_ids_missing_state`: 그 지식베이스에 든 그룹의 지워지지 않은 문서
-  가운데 살아 있는 판(현재, 건설 중) 어딘가에 색인 상태가 없는 문서의 ID를 ID 차례로 낸다. 색인
+  가운데 살아 있는 버전(현재, 만드는 중) 어딘가에 색인 상태가 없는 문서의 ID를 ID 차례로 낸다. 색인
   상태가 `failed`로 적힌 문서는 상태가 있으므로 내지 않는다.
-- `VectorIndex.has_version_index`: 그 판의 벡터 색인이 만들어져 있는지 본다.
-- `VectorIndex.delete_chunks_outside_groups`: 주어진 판의 조각 가운데 그룹이 그 지식베이스에 들어
+- `VectorIndex.has_version_index`: 그 버전의 벡터 색인이 만들어져 있는지 본다.
+- `VectorIndex.delete_chunks_outside_groups`: 주어진 버전의 조각 가운데 그룹이 그 지식베이스에 들어
   있지 않은 것을 묶음씩 지운다. 다른 작업 단위가 잠근 조각은 건너뛴다.
 """
 
@@ -71,12 +71,12 @@ async def test_다른_지식베이스의_문서는_내지_않는다(pipeline: Pi
     assert await _missing(pipeline) == []
 
 
-async def test_살아_있는_판_어딘가에_상태가_없으면_낸다(pipeline: Pipeline) -> None:
+async def test_살아_있는_버전_어딘가에_상태가_없으면_낸다(pipeline: Pipeline) -> None:
     document = await add_document(pipeline, pipeline.group, "가.docx")
     building = await pipeline.add_building_version()
     await save_state(pipeline, document, pipeline.version, IndexStateStatus.INDEXED)
 
-    # 현재 판에는 상태가 있어도 건설 중인 판에 없으면 아직 맞춰지지 않은 문서다.
+    # 현재 버전에는 상태가 있어도 만드는 중인 버전에 없으면 아직 맞춰지지 않은 문서다.
     assert await _missing(pipeline) == [document.id]
 
     await save_state(pipeline, document, building, IndexStateStatus.INDEXED)
@@ -84,7 +84,7 @@ async def test_살아_있는_판_어딘가에_상태가_없으면_낸다(pipelin
     assert await _missing(pipeline) == []
 
 
-async def test_물러난_판의_상태는_세지_않는다(pipeline: Pipeline) -> None:
+async def test_물러난_버전의_상태는_세지_않는다(pipeline: Pipeline) -> None:
     document = await add_document(pipeline, pipeline.group, "가.docx")
     retired = replace(
         make_index_version(pipeline.knowledge_base, IndexVersionStatus.RETIRED),
@@ -112,7 +112,7 @@ async def test_커서와_개수로_나눠_낸다(pipeline: Pipeline) -> None:
 # has_version_index ----------------------------------------------------------------------
 
 
-async def test_벡터_색인이_만들어진_판만_있다고_답한다(pipeline: Pipeline) -> None:
+async def test_벡터_색인이_만들어진_버전만_있다고_답한다(pipeline: Pipeline) -> None:
     fresh = replace(
         make_index_version(pipeline.knowledge_base, IndexVersionStatus.BUILDING),
         embedding_dimensions=DIMENSIONS,
@@ -161,7 +161,7 @@ async def test_한_번에_묶음_크기까지만_지운다(pipeline: Pipeline) -
     assert await chunk_count(pipeline, outside_document) == 3
 
 
-async def test_주어진_판이_아닌_판의_조각은_지우지_않는다(pipeline: Pipeline) -> None:
+async def test_주어진_버전이_아닌_버전의_조각은_지우지_않는다(pipeline: Pipeline) -> None:
     outside = await pipeline.add_group("밖")
     outside_document = await add_document(pipeline, outside, "밖.docx")
     building = await pipeline.add_building_version()

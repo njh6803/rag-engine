@@ -1,8 +1,8 @@
 """`rag-engine migrate` 는 스키마를 올리고 기본 레코드를 설정값으로 보장한다(명세 "관리 명령").
 
-시험은 빈 데이터베이스에서 시작한다. 판 요소의 비교로 "재색인 필요" 를 판정하는 것(관리 API의
+시험은 빈 데이터베이스에서 시작한다. 버전 요소의 비교로 "재색인 필요" 를 판정하는 것(관리 API의
 `reindex_needed` 표시)은 `tests/server/test_admin_knowledge_bases.py`가 보고, 여기서는 요소가 현재
-판과 달라지는지까지만 본다.
+버전과 달라지는지까지만 본다.
 """
 
 import asyncio
@@ -57,7 +57,7 @@ def _count(database_url: str, table: str) -> int:
     return count
 
 
-async def test_빈_데이터베이스에_기본_원천과_그룹과_지식베이스와_첫_현재_판을_만든다(
+async def test_빈_데이터베이스에_기본_원천과_그룹과_지식베이스와_첫_현재_버전을_만든다(
     empty_database_url: str, make_settings: SettingsFactory
 ) -> None:
     settings = make_settings(empty_database_url)
@@ -88,7 +88,7 @@ async def test_빈_데이터베이스에_기본_원천과_그룹과_지식베이
         ).fetchall() == [(version_index_name(versions[0].id),)]
 
 
-async def test_다시_돌려도_같은_상태이고_판은_하나뿐이다(
+async def test_다시_돌려도_같은_상태이고_버전은_하나뿐이다(
     empty_database_url: str, make_settings: SettingsFactory
 ) -> None:
     settings = make_settings(empty_database_url)
@@ -107,7 +107,7 @@ async def test_다시_돌려도_같은_상태이고_판은_하나뿐이다(
     ]
 
 
-async def test_임베딩_모델과_차원을_바꾸고_다시_돌리면_새_값을_들고_판_요소가_현재_판과_달라진다(
+async def test_모델과_차원을_바꾸고_다시_돌리면_새_값을_들고_버전_요소가_현재_버전과_달라진다(
     empty_database_url: str, make_settings: SettingsFactory
 ) -> None:
     await asyncio.to_thread(migrate_database, make_settings(empty_database_url))
@@ -134,7 +134,7 @@ async def test_임베딩_모델과_차원을_바꾸고_다시_돌리면_새_값�
     assert wanted.chunking_hash == current.elements.chunking_hash
 
 
-async def test_끝점만_바뀐_설정은_살아_있는_판의_끝점을_고치고_재색인_요소는_그대로다(
+async def test_끝점만_바뀐_설정은_살아_있는_버전의_끝점을_고치고_재색인_요소는_그대로다(
     empty_database_url: str, make_settings: SettingsFactory
 ) -> None:
     settings = make_settings(empty_database_url)
@@ -241,7 +241,7 @@ async def _insert_second_knowledge_base(
 
 
 async def _insert_current_version(database_url: str, knowledge_base_id: UUID) -> UUID:
-    """둘째 지식베이스에 현재 판 하나를 넣는다. 주소만 옛 값인 판을 흉내 낸다."""
+    """둘째 지식베이스에 현재 버전 하나를 넣는다. 주소만 옛 값인 버전을 흉내 낸다."""
     knowledge_base = await _by_id(database_url, knowledge_base_id)
     elements = compute_index_elements(
         knowledge_base.embedding_model, knowledge_base.embedding_dimensions, knowledge_base.chunking
@@ -401,7 +401,7 @@ async def test_임베딩_서버의_주소와_모델과_차원이_모든_지식�
         ) == ("http://new-tei:80", "org/other-model", 768)
 
 
-async def test_주소만_바뀌면_모든_지식베이스의_살아_있는_판의_주소가_바뀌고_재색인은_필요하지_않다(
+async def test_주소만_바뀌면_모든_지식베이스의_살아_있는_버전_주소가_바뀌고_재색인은_필요하지_않다(
     empty_database_url: str, make_settings: SettingsFactory
 ) -> None:
     settings = make_settings(empty_database_url)
@@ -559,7 +559,7 @@ def test_migrate_명령은_성공하면_기본_지식베이스를_만들고_정�
 
 
 def _alter_current_version(database_url: str, **columns: object) -> None:
-    """현재 판의 칸을 직접 고쳐 옛 릴리스가 만든 판을 흉내 낸다."""
+    """현재 버전의 칸을 직접 고쳐 옛 릴리스가 만든 버전을 흉내 낸다."""
     assignments = sql.SQL(", ").join(
         sql.SQL("{} = %s").format(sql.Identifier(name)) for name in columns
     )

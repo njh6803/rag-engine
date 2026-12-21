@@ -6,15 +6,15 @@ import type { components } from "@rag-engine/api-client";
 import { failureOf, unreachable } from "../failure";
 import { adminClient } from "../session";
 
-/** 지식베이스 목록의 한 줄. 든 그룹과 현재 판, 재색인이 필요한지와 까닭, 건설 중인 판의 진행, 검색이 멈췄는지를 싣는다. */
+/** 지식베이스 목록의 한 줄. 든 그룹과 현재 버전, 재색인이 필요한지와 까닭, 만드는 중인 버전의 진행, 검색이 멈췄는지를 싣는다. */
 export type KnowledgeBaseSummary = components["schemas"]["KnowledgeBaseResponse"];
-/** 지식베이스 하나. 목록의 한 줄에 지금 설정과 색인 판 기록, 설치가 정하는 값을 더 싣는다. */
+/** 지식베이스 하나. 목록의 한 줄에 지금 설정과 색인 버전 기록, 설치가 정하는 값을 더 싣는다. */
 export type KnowledgeBaseDetail = components["schemas"]["KnowledgeBaseDetailResponse"];
 /** 지식베이스에 든 그룹 하나. 문서와 조각의 수는 그 그룹만의 수다. */
 export type KnowledgeBaseGroup = components["schemas"]["KnowledgeBaseGroupResponse"];
-/** 지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다. */
+/** 지식베이스의 지금 설정. 다음 재색인이 새 버전에 적는 값이다. */
 export type KnowledgeBaseSettings = components["schemas"]["KnowledgeBaseSettingsResponse"];
-/** 색인 판 하나. */
+/** 색인 버전 하나. */
 export type IndexVersion = components["schemas"]["IndexVersionResponse"];
 /** 설치가 정하는 값(임베딩 모델, 리랭커 서버, 청킹의 처음 값과 고를 전략). */
 export type Installation = components["schemas"]["InstallationResponse"];
@@ -122,8 +122,8 @@ export async function addKnowledgeBaseGroup(
 }
 
 /**
- * 지식베이스의 재색인을 시작한다. 지식베이스는 이름이 아니라 UUID(`id`)로 가리킨다. 서버가 새 색인 판을 만들고 문서마다 작업을
- * 넣은 뒤 202 로 답한다. 건설 중인 판이 이미 있으면 409 `reindex_in_progress` 를 던진다.
+ * 지식베이스의 재색인을 시작한다. 지식베이스는 이름이 아니라 UUID(`id`)로 가리킨다. 서버가 새 색인 버전을 만들고 문서마다 작업을
+ * 넣은 뒤 202 로 답한다. 만드는 중인 버전이 이미 있으면 409 `reindex_in_progress` 를 던진다.
  */
 export async function startReindex(knowledgeBaseId: string): Promise<void> {
   const { error, response } = await adminClient()

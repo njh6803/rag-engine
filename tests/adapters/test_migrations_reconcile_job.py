@@ -208,7 +208,7 @@ def test_지식베이스_UUID를_빈_값끼리도_같은_값으로_보는_부분
     assert "queued" in definition and "running" not in definition
 
 
-def test_맞추기_작업이_남아_있으면_0009를_내리다_멈추고_판은_그대로다(
+def test_맞추기_작업이_남아_있으면_0009를_내리다_멈추고_버전은_그대로다(
     empty_database_url: str,
 ) -> None:
     _alembic(empty_database_url, "upgrade", "head")

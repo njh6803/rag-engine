@@ -240,7 +240,7 @@ async def test_다른_대기_작업이_있으면_다시_예약하지_않고_이�
     assert await pipeline.states(ingested.document_id) == {}
 
 
-async def test_한_판의_임베딩_영구_실패_뒤에도_남은_대상_판을_처리하고_작업은_failed다(
+async def test_한_버전의_임베딩_영구_실패_뒤에도_남은_대상_버전을_처리하고_작업은_failed다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -264,7 +264,7 @@ async def test_한_판의_임베딩_영구_실패_뒤에도_남은_대상_판을
     assert await pipeline.chunk_texts(ingested.document_id, building) != []
 
 
-async def test_영구_실패한_판은_옛_조각을_지운다(pipeline: Pipeline) -> None:
+async def test_영구_실패한_버전은_옛_조각을_지운다(pipeline: Pipeline) -> None:
     document_id = await _index(pipeline, 휴가)
     await pipeline.ingest(출장)
     job = await pipeline.claim()
@@ -279,7 +279,7 @@ async def test_영구_실패한_판은_옛_조각을_지운다(pipeline: Pipelin
     assert state.error_code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
 
 
-async def test_남은_판에서_일시_실패가_나면_그_시도는_일시_실패로_다룬다(
+async def test_남은_버전에서_일시_실패가_나면_그_시도는_일시_실패로_다룬다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -398,15 +398,15 @@ async def test_세대가_다르고_다른_작업이_없으면_재시도_소진�
     assert await pipeline.states(ingested.document_id) == {}
 
 
-async def test_재시도_소진은_지금_내용으로_색인된_판의_조각과_상태를_건드리지_않는다(
+async def test_재시도_소진은_지금_내용으로_색인된_버전의_조각과_상태를_건드리지_않는다(
     pipeline: Pipeline,
 ) -> None:
     document_id = await _index(pipeline, 휴가)
     indexed_chunks = await pipeline.chunk_texts(document_id)
     building = await pipeline.add_building_version()
     await _save_pending(pipeline, document_id, building.id)
-    # 건설 중인 판에 pending이 이 문서 하나뿐이면 소진이 failed를 쓰는 순간 판이 전환되고 옛 판의
-    # 조각이 정리된다. 소진 자체가 조각을 건드리지 않는지 보려고 pending을 하나 더 남긴다.
+    # 만드는 중인 버전에 pending이 이 문서 하나뿐이면 소진이 failed를 쓰는 순간 버전이 전환되고 옛
+    # 버전의 조각이 정리된다. 소진 자체가 조각을 건드리지 않는지 보려고 pending을 하나 더 남긴다.
     other = (await pipeline.ingest(출장, "출장.docx")).document_id
     async with pipeline.unit_of_work.begin() as transaction:
         await transaction.jobs.delete_queued(other)
@@ -426,7 +426,7 @@ async def test_재시도_소진은_지금_내용으로_색인된_판의_조각�
     assert await pipeline.chunk_texts(document_id) == indexed_chunks
 
 
-async def test_지운_문서는_첫째_단계_전에_재시도를_다_써도_건설_중인_판의_상태를_쓰지_않는다(
+async def test_지운_문서는_첫째_단계_전에_재시도를_다_써도_만드는_중인_버전의_상태를_쓰지_않는다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -441,7 +441,7 @@ async def test_지운_문서는_첫째_단계_전에_재시도를_다_써도_건
     assert await pipeline.states(ingested.document_id) == {}
 
 
-async def test_재시도_소진이_건설_중인_판을_failed로_쓰면_그_판만_전환_검사를_부른다(
+async def test_재시도_소진이_만드는_중인_버전을_failed로_쓰면_그_버전만_전환_검사를_부른다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingested = await pipeline.ingest(휴가)

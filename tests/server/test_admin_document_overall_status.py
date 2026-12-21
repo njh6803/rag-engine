@@ -1,9 +1,9 @@
 """화면이 보이는 문서 상태와 문서 목록의 거르기(명세 "화면이 쓰는 조회", admin 티켓 08).
 
 실제 uvicorn 서버와 실제 작업자(한 번 돌기)를 쓰고 임베딩 서버만 스텁이다. 문서를 올리고 작업자를
-단계마다 멈춰 가며 `overall_status`가 바뀌는 것, 그 상태와 `q`로 거른 목록과 `total`, 실패한 판의
-오류 코드, 재색인으로 건설 중인 판이 상태를 바꾸지 않는 것, 요청 로그에 `q`의 값이 실리지 않는 것을
-HTTP 응답과 로그로 판정한다.
+단계마다 멈춰 가며 `overall_status`가 바뀌는 것, 그 상태와 `q`로 거른 목록과 `total`, 실패한 버전의
+오류 코드, 재색인으로 만드는 중인 버전이 상태를 바꾸지 않는 것, 요청 로그에 `q`의 값이 실리지 않는
+것을 HTTP 응답과 로그로 판정한다.
 """
 
 import httpx
@@ -116,7 +116,7 @@ async def test_total은_한도와_커서를_보지_않고_걸러진_문서의_�
     assert second == (["휴가.docx"], 2)
 
 
-async def test_색인이_실패한_판이_있는_문서의_사유는_그_판의_오류_코드다(
+async def test_색인이_실패한_버전이_있는_문서의_사유는_그_버전의_오류_코드다(
     round_trip: RoundTrip,
 ) -> None:
     ingested = (await round_trip.ingest(*휴가)).json()
@@ -133,7 +133,7 @@ async def test_색인이_실패한_판이_있는_문서의_사유는_그_판의_
     assert _listed(round_trip.server, overall_status="failed") == (["규정.docx"], 1)
 
 
-async def test_재색인으로_건설_중인_판이_있어도_성공한_문서의_상태는_그대로다(
+async def test_재색인으로_만드는_중인_버전이_있어도_성공한_문서의_상태는_그대로다(
     round_trip: RoundTrip,
 ) -> None:
     ingested = (await round_trip.ingest(*휴가)).json()

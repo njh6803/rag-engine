@@ -29,7 +29,7 @@ def normalize_text(text: str) -> str:
 
 
 async def document_body(blocks: Sequence[Block], max_tokens: int, tokens: TokenMeter) -> str:
-    """파싱 결과의 블록에서 본문을 짓는다. `max_tokens`는 색인 판의 조각 상한이다."""
+    """파싱 결과의 블록에서 본문을 짓는다. `max_tokens`는 색인 버전의 조각 상한이다."""
     texts = [block.text.strip() for block in blocks]
     candidates = [
         index

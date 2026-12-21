@@ -19,7 +19,7 @@ import { signedIn } from "../../testing/session";
 import { KnowledgeBasePage } from "./KnowledgeBasePage";
 
 const BASE = aKnowledgeBaseDetail("설비 지식베이스", { description: "설비 매뉴얼과 점검 기록" });
-// 현재 판의 청킹(견본의 처음 값)과 설정의 청킹을 같게 두어 재색인이 필요 없는 지식베이스다. 전략은 설치가 고르게 하는 것이다.
+// 현재 버전의 청킹(견본의 처음 값)과 설정의 청킹을 같게 두어 재색인이 필요 없는 지식베이스다. 전략은 설치가 고르게 하는 것이다.
 const FILLED = {
   ...BASE,
   settings: {

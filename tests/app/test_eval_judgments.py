@@ -109,9 +109,9 @@ def test_판정_쌍은_판정_파일에_없는_것만_첫_등장_순으로_중�
 @pytest.mark.parametrize(
     "stale",
     [{"model": "다른-모델"}, {"version": "2"}],
-    ids=["다른 모델", "다른 지시문 판"],
+    ids=["다른 모델", "다른 지시문 버전"],
 )
-def test_모델이나_지시문_판이_다른_옛_판정은_판정_없음으로_센다(stale: dict[str, str]) -> None:
+def test_모델이나_지시문_버전이_다른_옛_판정은_판정_없음으로_센다(stale: dict[str, str]) -> None:
     outcomes, (a1, *_) = _two_outcomes()
 
     pairs = pending_pairs(
@@ -269,7 +269,7 @@ class _FlakyJudge:
         return True
 
 
-async def test_판정은_쌍마다_하나씩_받는_대로_기록하고_모델과_판과_날짜를_붙인다() -> None:
+async def test_판정은_쌍마다_하나씩_받는_대로_기록하고_모델과_버전과_날짜를_붙인다() -> None:
     recorded: list[Judgment] = []
     judge = FakeRelevanceJudge({"글1": True})
 

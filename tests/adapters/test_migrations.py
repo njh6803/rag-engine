@@ -1,4 +1,4 @@
-"""alembic 판이 색인 형식을 만든다(명세 "데이터 모델과 스키마", source-sync 명세 "데이터 모델과
+"""alembic 버전이 색인 형식을 만든다(명세 "데이터 모델과 스키마", source-sync 명세 "데이터 모델과
 스키마").
 
 `upgrade_to_head`는 자기 이벤트 루프를 열어 도므로 이 시험들은 동기 함수다. 제약은 위반하는 행을
@@ -64,7 +64,7 @@ BACKUP_TABLES = {"backup_schedules"}
 # 0008이 그룹의 "기본" 표시와 지식베이스의 "리랭커 사용" 칸을 더한다
 # (`test_migrations_default_marks.py`).
 
-# 마이그레이션 판을 더하면 이 값이 마지막 판을 따라간다.
+# 마이그레이션 버전을 더하면 이 값이 마지막 버전을 따라간다.
 HEAD_REVISION = "0009"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
@@ -81,8 +81,8 @@ def _connect(url: str) -> psycopg.Connection:
 
 
 def _alembic(url: str, action: Literal["upgrade", "downgrade"], revision: str) -> None:
-    """`upgrade_to_head`가 쓰는 설정으로 판 하나를 올리거나 내린다. 판을 지정해 옛 스키마에 데이터를
-    만들어 두는 시험이 쓴다."""
+    """`upgrade_to_head`가 쓰는 설정으로 버전 하나를 올리거나 내린다. 버전을 지정해 옛 스키마에
+    데이터를 만들어 두는 시험이 쓴다."""
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
     config.attributes["url"] = async_database_url(url)
@@ -262,7 +262,7 @@ def _chunk(
     )
 
 
-def test_판을_모두_올리면_표_스물하나와_alembic_판_표를_만든다(migrated_url: str) -> None:
+def test_버전을_모두_올리면_표_스물하나와_alembic_버전_표를_만든다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         rows = connection.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
@@ -407,7 +407,7 @@ def test_문서의_메타데이터는_JSON_객체여야_한다(migrated_url: str
     assert caught.value.diag.constraint_name == "ck_documents_metadata_is_object"
 
 
-def test_같은_색인_판의_같은_문서에_같은_순번의_조각은_둘_수_없다(migrated_url: str) -> None:
+def test_같은_색인_버전의_같은_문서에_같은_순번의_조각은_둘_수_없다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         document_id = _document(connection, _source(connection), _group(connection))
         group_id = _group(connection)
@@ -436,7 +436,7 @@ def test_벡터_열은_차원을_적지_않아_다른_차원의_벡터를_함께
     assert dimensions == [(3,), (5,)]
 
 
-def test_지식베이스의_현재_판_참조는_실제_색인_판을_가리켜야_한다(migrated_url: str) -> None:
+def test_지식베이스의_현재_버전_참조는_실제_색인_버전을_가리켜야_한다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         knowledge_base_id = _knowledge_base(connection, "kb", is_default=True)
         version_id = _index_version(connection, knowledge_base_id)
@@ -1012,7 +1012,7 @@ def test_동기화_기록은_작업_행을_지울_때_기록을_찾는_색인을
     assert "(job_id)" in definition
 
 
-def test_마지막_판을_내리면_이_기능의_표와_칸과_제약이_모두_사라지고_다시_올라간다(
+def test_마지막_버전을_내리면_이_기능의_표와_칸과_제약이_모두_사라지고_다시_올라간다(
     empty_database_url: str,
 ) -> None:
     _alembic(empty_database_url, "upgrade", "head")
@@ -1067,7 +1067,7 @@ def test_마지막_판을_내리면_이_기능의_표와_칸과_제약이_모두
 
 
 def _assert_downgrade_halted_and_head_kept(url: str) -> None:
-    """내리기가 멈췄고 한 트랜잭션이 되돌려져 판과 이 기능의 표가 그대로인지 본다."""
+    """내리기가 멈췄고 한 트랜잭션이 되돌려져 버전과 이 기능의 표가 그대로인지 본다."""
     with _connect(url) as connection:
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
         tables = {
@@ -1081,7 +1081,7 @@ def _assert_downgrade_halted_and_head_kept(url: str) -> None:
     assert "sync_records" in tables
 
 
-def test_가져오는_원천이_남아_있으면_판을_내리다_멈추고_판은_그대로다(
+def test_가져오는_원천이_남아_있으면_버전을_내리다_멈추고_버전은_그대로다(
     empty_database_url: str,
 ) -> None:
     _alembic(empty_database_url, "upgrade", "head")
@@ -1094,7 +1094,7 @@ def test_가져오는_원천이_남아_있으면_판을_내리다_멈추고_판�
     _assert_downgrade_halted_and_head_kept(empty_database_url)
 
 
-def test_색인이_아닌_작업이_남아_있으면_판을_내리다_멈추고_판은_그대로다(
+def test_색인이_아닌_작업이_남아_있으면_버전을_내리다_멈추고_버전은_그대로다(
     empty_database_url: str,
 ) -> None:
     _alembic(empty_database_url, "upgrade", "head")
@@ -1207,7 +1207,7 @@ def test_암호_실패와_글이_없는_파싱은_건너뜀으로_옮기고_색�
     }
 
 
-def test_건너뜀으로_옮긴_판을_내리면_암호_실패와_글이_없는_파싱으로_되돌아간다(
+def test_건너뜀으로_옮긴_버전을_내리면_암호_실패와_글이_없는_파싱으로_되돌아간다(
     empty_database_url: str,
 ) -> None:
     documents = _seed_before_skipping(empty_database_url)

@@ -9,7 +9,7 @@
 
 [[mutation]]
 name = "판정 쌍을 고를 때 모델과 지시문의 판을 열쇠에서 뺀다"
-tests = ["tests/app/test_eval_judgments.py::test_모델이나_지시문_판이_다른_옛_판정은_판정_없음으로_센다"]
+tests = ["tests/app/test_eval_judgments.py::test_모델이나_지시문_버전이_다른_옛_판정은_판정_없음으로_센다"]
 expect = "red"
 expect_output = ["test_eval_judgments.py:118: AssertionError"]
 
@@ -194,7 +194,7 @@ new = '''ordered = judgments'''
 
 [[mutation]]
 name = "prune이 맞는 줄까지 지운다"
-tests = ["tests/adapters/test_eval_judgments_file.py::test_prune은_지금의_모델과_지시문_판에_맞지_않는_줄만_지우고_지운_수를_낸다"]
+tests = ["tests/adapters/test_eval_judgments_file.py::test_prune은_지금의_모델과_지시문_버전에_맞지_않는_줄만_지우고_지운_수를_낸다"]
 expect = "red"
 expect_output = ["test_eval_judgments_file.py:143: AssertionError"]
 

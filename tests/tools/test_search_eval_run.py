@@ -206,7 +206,7 @@ def test_조각_하나가_기대_근거_둘에_닿아_nDCG가_잘린_질의가_�
     assert row.ndcg_truncated == 1
 
 
-def test_report_md는_report_json의_판과_해시와_질의_목록을_표로_옮긴다(
+def test_report_md는_report_json의_버전과_해시와_질의_목록을_표로_옮긴다(
     world: World, tmp_path: Path
 ) -> None:
     bundle = make_bundle(tmp_path, keyword=[{"evidence_id": "q1", "query": "연차휴가 입사 발생"}])
@@ -250,7 +250,7 @@ def test_작업_폴더의_env가_있어도_보고서가_같다(world: World, tmp
     assert after.model_copy(update={"meta": before.meta}) == before
 
 
-def test_run은_판에_적힌_끝점이_아니라_RAG_EVAL_EMBEDDING_URL로_질의를_임베딩한다(
+def test_run은_버전에_적힌_끝점이_아니라_RAG_EVAL_EMBEDDING_URL로_질의를_임베딩한다(
     world: World, tei_stub: TeiStub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bundle = make_bundle(tmp_path)
@@ -267,14 +267,14 @@ def test_run은_판에_적힌_끝점이_아니라_RAG_EVAL_EMBEDDING_URL로_질�
     del world
 
 
-def test_평가_도중_판이_바뀌면_보고서를_쓰지_않고_1이다(
+def test_평가_도중_버전이_바뀌면_보고서를_쓰지_않고_1이다(
     world: World,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """판을 바꾸는 걸이는 TEI 스텁의 응답 순번이다. 평가의 둘째 질의를 임베딩하는 요청을 받을 때
-    현재 판을 없애, 그 질의의 진단용 검색이 `is_current` 거짓을 읽게 한다."""
+    """버전을 바꾸는 걸이는 TEI 스텁의 응답 순번이다. 평가의 둘째 질의를 임베딩하는 요청을 받을 때
+    현재 버전을 없애, 그 질의의 진단용 검색이 `is_current` 거짓을 읽게 한다."""
     bundle = make_bundle(tmp_path)
     assert run_index(bundle) == 0
     switching = TeiStub()
@@ -295,7 +295,7 @@ def test_평가_도중_판이_바뀌면_보고서를_쓰지_않고_1이다(
 
     assert code == 1
     assert seen[:2] == [1, 2]
-    assert "판이 바뀌었다" in capsys.readouterr().err
+    assert "버전이 바뀌었다" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
 
 
@@ -579,7 +579,7 @@ def test_리랭커가_실패하면_보고서를_쓰지_않고_서버의_메시�
     ],
     ids=["임베딩 모델", "차원", "청킹"],
 )
-def test_현재_판의_요소가_구성과_다르면_평가하지_않고_1이다(
+def test_현재_버전의_요소가_구성과_다르면_평가하지_않고_1이다(
     world: World,
     tei_stub: TeiStub,
     tmp_path: Path,

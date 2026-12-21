@@ -77,12 +77,12 @@ export function reindexSearchText(knowledgeBase: KnowledgeBase): string | null {
     : `재색인하는 동안 검색은 지금의 ${withInstrumentParticle(`색인 버전 ${String(version.number)}`)} 답합니다.`;
 }
 
-/** 건설 중인 판이 처리한 문서의 수. 색인했거나 실패한 문서다. */
+/** 만드는 중인 버전이 처리한 문서의 수. 색인했거나 실패한 문서다. */
 function processedDocuments(building: NonNullable<KnowledgeBase["building"]>): number {
   return building.indexed + building.failed;
 }
 
-/** 재색인 중인 줄의 진행. 처리한 문서는 색인했거나 실패한 문서다. 건설 중인 판이 없으면 null 이다. */
+/** 재색인 중인 줄의 진행. 처리한 문서는 색인했거나 실패한 문서다. 만드는 중인 버전이 없으면 null 이다. */
 export function rebuildingText(
   knowledgeBase: KnowledgeBase,
 ): { readonly counts: string; readonly note: string; readonly ratio: number } | null {
@@ -195,7 +195,7 @@ export function backupWarningRows(backup: BackupStatus): readonly BackupWarningR
   return backup.warnings.map((warning, index) => backupWarningRow(warning, index, backup.timezone));
 }
 
-/** 색인 칸의 건설 중 문구. 건설 중인 판이 없으면 null 이다. 처리한 문서는 색인했거나 실패한 문서다. */
+/** 색인 칸의 만드는 중 문구. 만드는 중인 버전이 없으면 null 이다. 처리한 문서는 색인했거나 실패한 문서다. */
 export function buildingText(knowledgeBase: KnowledgeBase): string | null {
   const building = knowledgeBase.building;
   if (building === null) {

@@ -13,7 +13,7 @@ import { RangeNav } from "../molecules/RangeNav";
 interface ChunkPanelProps {
   /** 지금 쪽의 조각. 아직 읽지 못했으면 null 이다. */
   readonly chunks: readonly ChunkRow[] | null;
-  /** 그 판의 조각 전체 수. */
+  /** 그 버전의 조각 전체 수. */
   readonly total: number;
   /** 고른 조각의 식별자. 고르지 않았으면 null 이다. 지금 쪽에 없는 조각일 수도 있다. */
   readonly selectedId: string | null;

@@ -1,9 +1,9 @@
 """Kiwi 형태소 분석기 어댑터: 키워드 토큰과 문장 분리(명세 "키워드 토큰", ADR 0006).
 
 조각과 질의가 같은 함수(`tokenize_keywords`)를 지나야 같은 토큰을 낸다. 규칙(품사 집합, 전처리,
-`normalize_coda`)의 판은 `index_elements.KEYWORD_RULES_VERSION`이고, 규칙을 바꾸면 그 상수를 올려
-토크나이저 판이 달라지게 한다. 문장 분리는 청킹이 문장 경계를 얻는 자리이고 그 판은 설치된
-kiwipiepy의 판이다(`index_elements`가 청킹 해시에 넣는다).
+`normalize_coda`)의 버전은 `index_elements.KEYWORD_RULES_VERSION`이고, 규칙을 바꾸면 그 상수를 올려
+토크나이저 버전이 달라지게 한다. 문장 분리는 청킹이 문장 경계를 얻는 자리이고 그 버전은 설치된
+kiwipiepy의 버전이다(`index_elements`가 청킹 해시에 넣는다).
 """
 
 import re

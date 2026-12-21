@@ -8,9 +8,9 @@
 
 `.keys`는 열쇠를 사전 순으로 한 줄에 하나씩, `.f32`는 같은 순서의 벡터를 float32 리틀 엔디언으로
 이어 붙인 것, `rerank.jsonl`은 열쇠 순의 열쇠와 점수다. 정렬해 쓰므로 같은 내용은 같은 바이트다.
-`records.json`은 `format_version`(첫 판 `"1.0.0"`)과 기록 파일마다의 항목(모델 이름, 차원, 수, 만든
-TEI의 판과 장치, 요청 지문)을 정렬해 적는다. 임베딩 값은 float32로 쓰이므로 계산한 값과 읽은 값이
-조금 다르다. 읽은 값은 다시 써도 같은 바이트다.
+`records.json`은 `format_version`(첫 버전 `"1.0.0"`)과 기록 파일마다의 항목(모델 이름, 차원, 수,
+만든 TEI의 버전과 장치, 요청 지문)을 정렬해 적는다. 임베딩 값은 float32로 쓰이므로 계산한 값과 읽은
+값이 조금 다르다. 읽은 값은 다시 써도 같은 바이트다.
 
 기록 파일을 읽고 쓰는 경로는 임시 파일(`<이름>.tmp`)까지 묶음의 경로 판정(`BundlePaths`)을 지난다.
 `records/`의 크기를 세는 `records_size`만 자식 파일을 판정 없이 훑고 크기만 읽는다. 오류 문장은
@@ -103,7 +103,7 @@ def record_files(kind: RecordKind) -> tuple[str, ...]:
 
 
 def read_manifest(paths: BundlePaths) -> Manifest | None:
-    """`records.json`을 읽는다. 없으면 `None`이다. 형식이 틀렸거나 major가 다른 판이면
+    """`records.json`을 읽는다. 없으면 `None`이다. 형식이 틀렸거나 major가 다른 버전이면
     `RecordsFormatError`이고, 경로가 묶음 밖을 가리키면 `BundlePathError`다."""
     path = paths.resolve(f"{RECORDS_FOLDER}/{MANIFEST_NAME}")
     if not path.is_file():
@@ -114,8 +114,8 @@ def read_manifest(paths: BundlePaths) -> Manifest | None:
         raise RecordsFormatError(f"{MANIFEST_NAME}의 형식이 맞지 않는다") from None
     if manifest.format_version.split(".")[0] != SUPPORTED_MAJOR:
         raise RecordsFormatError(
-            f"{MANIFEST_NAME}의 판 {manifest.format_version}은"
-            f" 이 도구가 읽는 판(major {SUPPORTED_MAJOR})이 아니다"
+            f"{MANIFEST_NAME}의 버전 {manifest.format_version}은"
+            f" 이 도구가 읽는 버전(major {SUPPORTED_MAJOR})이 아니다"
         )
     return manifest
 

@@ -60,8 +60,8 @@ class QueriesFile(_Frozen):
 
 
 class ExpectationsFile(_Frozen):
-    """지금 코드가 견본을 읽은 결과. 색인 판의 요소(조각 나누기의 구현, 낱말 분석기, 색인의 형식)를
-    바꾸는 PR이 모든 견본의 이 파일을 함께 고친다."""
+    """지금 코드가 견본을 읽은 결과. 색인 버전의 요소(조각 나누기의 구현, 낱말 분석기, 색인의
+    형식)를 바꾸는 PR이 모든 견본의 이 파일을 함께 고친다."""
 
     migrate_lines: tuple[str, ...]
     reindex_reasons: Mapping[str, tuple[str, ...]]

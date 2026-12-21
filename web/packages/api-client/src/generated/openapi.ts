@@ -1327,8 +1327,8 @@ export interface components {
     } & components["schemas"]["IngestFields"];
     /**
      * BuildProgressResponse
-     * @description 건설 중인 판의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에 든
-     *     문서는 건설 중인 판에 색인 상태가 없어 세지 않는다.
+     * @description 만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에
+     *     든 문서는 만드는 중인 버전에 색인 상태가 없어 세지 않는다.
      */
     BuildProgressResponse: {
       /**
@@ -1338,7 +1338,7 @@ export interface components {
       index_version_id: string;
       /**
        * Number
-       * @description 만드는 중인 판의 번호. 현재 판의 번호와 같은 차례로 센다. 화면의 '색인 버전 4를 만듭니다'의 번호다
+       * @description 만드는 중인 버전의 번호. 현재 버전의 번호와 같은 차례로 센다. 화면의 '색인 버전 4를 만듭니다'의 번호다
        */
       number: number;
       /** Total */
@@ -1378,7 +1378,7 @@ export interface components {
       knowledge_base: string | null;
       /**
        * Index Version
-       * @description 읽은 판의 번호(그 지식베이스에서 만든 차례, 1부터). 현재 판이 있으면 그 판이고 없으면 건설 중인 판이다. 살아 있는 판이 없으면 null
+       * @description 읽은 버전의 번호(그 지식베이스에서 만든 차례, 1부터). 현재 버전이 있으면 그 버전이고 없으면 만드는 중인 버전이다. 살아 있는 버전이 없으면 null
        */
       index_version: number | null;
       /**
@@ -1388,7 +1388,7 @@ export interface components {
       chunks: components["schemas"]["ChunkResponse"][];
       /**
        * Total
-       * @description 그 판에 든 그 문서의 조각 수. `limit`과 `after`는 보지 않는다
+       * @description 그 버전에 든 그 문서의 조각 수. `limit`과 `after`는 보지 않는다
        */
       total: number;
     };
@@ -1424,7 +1424,7 @@ export interface components {
       id: string;
       /**
        * Ordinal
-       * @description 그 판 안의 조각 차례(0부터). `after`가 이 값을 받는다
+       * @description 그 버전 안의 조각 차례(0부터). `after`가 이 값을 받는다
        */
       ordinal: number;
       /** Text */
@@ -1647,7 +1647,7 @@ export interface components {
       documents: components["schemas"]["DocumentTotalsResponse"];
       /**
        * Chunks
-       * @description 지식베이스마다 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합을 더한 값
+       * @description 지식베이스마다 현재 색인 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합을 더한 값
        */
       chunks: number;
       search_latency: components["schemas"]["SearchLatencyResponse"];
@@ -1827,9 +1827,9 @@ export interface components {
       status: components["schemas"]["DocumentState"];
       /** @description 파싱이 영구 실패한 문서의 오류 코드 */
       error_code: components["schemas"]["ErrorCode"] | null;
-      /** @description 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다 */
+      /** @description 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태로 서버가 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다 */
       overall_status: components["schemas"]["OverallStatus"];
-      /** @description `overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의 오류 코드다 */
+      /** @description `overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 버전의 오류 코드다 */
       overall_error_code: components["schemas"]["ErrorCode"] | null;
       /** @description 문서를 건너뛴 까닭(`encrypted`, `no_text`). 건너뛴 문서에만 있다. 건너뛴 문서를 지우면 상태가 `deleted`로 보여도 까닭은 남는다 */
       skip_reason: components["schemas"]["SkipReason"] | null;
@@ -1842,13 +1842,13 @@ export interface components {
       deleted_at: components["schemas"]["UtcTime"] | null;
       /**
        * Indexes
-       * @description 지식베이스 이름 순이고 한 지식베이스 안에서는 현재 판이 먼저다. 지운 문서는 비어 있다
+       * @description 지식베이스 이름 순이고 한 지식베이스 안에서는 현재 버전이 먼저다. 지운 문서는 비어 있다
        */
       indexes: components["schemas"]["IndexStatusResponse"][];
     };
     /**
      * DocumentRestoredResponse
-     * @description 문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 판이 있어 색인 작업을 넣었으면
+     * @description 문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 버전이 있어 색인 작업을 넣었으면
      *     그 작업의 식별자다(`GET /jobs/{id}`로 본다).
      */
     DocumentRestoredResponse: {
@@ -1880,7 +1880,7 @@ export interface components {
       waiting: number;
       /**
        * Ingesting
-       * @description 색인 작업이 돌고 있거나 볼 판의 색인이 끝나지 않은 문서
+       * @description 색인 작업이 돌고 있거나 볼 버전의 색인이 끝나지 않은 문서
        */
       ingesting: number;
       /** Indexed */
@@ -2153,7 +2153,7 @@ export interface components {
     IndexStateStatus: "pending" | "indexed" | "failed";
     /**
      * IndexStatusResponse
-     * @description 문서가 지식베이스 하나의 살아 있는 판 하나에 반영된 모양.
+     * @description 문서가 지식베이스 하나의 살아 있는 버전 하나에 반영된 모양.
      */
     IndexStatusResponse: {
       /**
@@ -2167,13 +2167,13 @@ export interface components {
        * @description 지식베이스 이름
        */
       knowledge_base: string;
-      /** @description `current`(현재 판)나 `building`(건설 중인 판) */
+      /** @description `current`(현재 버전)나 `building`(만드는 중인 버전) */
       index_version: components["schemas"]["IndexVersionStatus"];
-      /** @description 그 판에 색인 상태 행이 없으면 null */
+      /** @description 그 버전에 색인 상태 행이 없으면 null */
       status: components["schemas"]["IndexStateStatus"] | null;
       /**
        * Chunk Count
-       * @description 그 판에 든 그 문서의 조각 수
+       * @description 그 버전에 든 그 문서의 조각 수
        */
       chunk_count: number;
       /** @description 색인이 실패했을 때의 오류 코드 */
@@ -2181,7 +2181,7 @@ export interface components {
     };
     /**
      * IndexVersionResponse
-     * @description 색인 판. 요소 넷은 스키마 판, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 판이다.
+     * @description 색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다.
      */
     IndexVersionResponse: {
       /**
@@ -2191,7 +2191,7 @@ export interface components {
       id: string;
       /**
        * Number
-       * @description 그 지식베이스에서 판을 만든 시각의 차례(1부터). 화면의 '색인 버전 3'의 번호다
+       * @description 그 지식베이스에서 버전을 만든 시각의 차례(1부터). 화면의 '색인 버전 3'의 번호다
        */
       number: number;
       status: components["schemas"]["IndexVersionStatus"];
@@ -2213,7 +2213,8 @@ export interface components {
     };
     /**
      * IndexVersionStatus
-     * @description 색인 판의 상태. 현재 판과 건설 중인 판을 합쳐 살아 있는 판이라 부른다(GLOSSARY.md).
+     * @description 색인 버전의 상태. 현재 버전과 만드는 중인 버전을 합쳐 살아 있는 버전이라
+     *     부른다(GLOSSARY.md).
      * @enum {string}
      */
     IndexVersionStatus: "building" | "current" | "retired";
@@ -2257,7 +2258,7 @@ export interface components {
      * IngestResponse
      * @description 수집 응답. `job_id`는 작업이 없으면 null이다.
      *
-     *     작업이 없는 경우는 `unchanged`와, 보관 조각이 대상 판을 모두 채운 `restored`와, 조각이 없는
+     *     작업이 없는 경우는 `unchanged`와, 보관 조각이 대상 버전을 모두 채운 `restored`와, 조각이 없는
      *     건너뜀 문서의 `restored`다.
      */
     IngestResponse: {
@@ -2457,22 +2458,22 @@ export interface components {
       document_count: number;
       /**
        * Chunk Count
-       * @description 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 판이 없으면 0
+       * @description 현재 색인 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 버전이 없으면 0
        */
       chunk_count: number;
-      /** @description 현재 색인 판. 아직 없으면 null */
+      /** @description 현재 색인 버전. 아직 없으면 null */
       current_index_version: components["schemas"]["IndexVersionResponse"] | null;
       /**
        * Reindex Needed
-       * @description 지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참
+       * @description 지식베이스의 지금 설정에서 계산한 버전 요소가 현재 버전과 다르면 참
        */
       reindex_needed: boolean;
       /**
        * Reindex Reasons
-       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
+       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 버전이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
        */
       reindex_reasons: components["schemas"]["ReindexReason"][];
-      /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
+      /** @description 만드는 중인 버전의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
       /**
        * Groups
@@ -2487,7 +2488,7 @@ export interface components {
       settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
       /**
        * Index Versions
-       * @description 물러난 판까지 모든 색인 판. 최근 순
+       * @description 물러난 버전까지 모든 색인 버전. 최근 순
        */
       index_versions: components["schemas"]["IndexVersionResponse"][];
       installation: components["schemas"]["InstallationResponse"];
@@ -2513,7 +2514,7 @@ export interface components {
       document_count: number;
       /**
        * Chunk Count
-       * @description 그 그룹의 문서가 현재 색인 판에 가진 조각 수. 색인 상태에 적힌 수의 합이다
+       * @description 그 그룹의 문서가 현재 색인 버전에 가진 조각 수. 색인 상태에 적힌 수의 합이다
        */
       chunk_count: number;
     };
@@ -2564,22 +2565,22 @@ export interface components {
       document_count: number;
       /**
        * Chunk Count
-       * @description 현재 색인 판에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 판이 없으면 0
+       * @description 현재 색인 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 버전이 없으면 0
        */
       chunk_count: number;
-      /** @description 현재 색인 판. 아직 없으면 null */
+      /** @description 현재 색인 버전. 아직 없으면 null */
       current_index_version: components["schemas"]["IndexVersionResponse"] | null;
       /**
        * Reindex Needed
-       * @description 지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참
+       * @description 지식베이스의 지금 설정에서 계산한 버전 요소가 현재 버전과 다르면 참
        */
       reindex_needed: boolean;
       /**
        * Reindex Reasons
-       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
+       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 버전이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
        */
       reindex_reasons: components["schemas"]["ReindexReason"][];
-      /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
+      /** @description 만드는 중인 버전의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
       /**
        * Groups
@@ -2594,7 +2595,7 @@ export interface components {
     };
     /**
      * KnowledgeBaseSettingsResponse
-     * @description 지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다.
+     * @description 지식베이스의 지금 설정. 다음 재색인이 새 버전에 적는 값이다.
      */
     KnowledgeBaseSettingsResponse: {
       /** Embedding Endpoint */
@@ -2698,8 +2699,8 @@ export interface components {
     /**
      * OverallStatus
      * @description 화면이 보이는 문서 상태 일곱(대기, 수집 중, 성공, 지식베이스 없음, 건너뜀, 실패, 삭제됨).
-     *     문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는
-     *     조회"). 지식베이스 없음은 파싱을 마쳤지만 볼 판이 하나도 없어 검색에 나오지 않는 문서다.
+     *     문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는
+     *     조회"). 지식베이스 없음은 파싱을 마쳤지만 볼 버전이 하나도 없어 검색에 나오지 않는 문서다.
      * @enum {string}
      */
     OverallStatus:
@@ -2776,7 +2777,7 @@ export interface components {
       /**
        * Index Version Id
        * Format: uuid
-       * @description 새로 만든 건설 중인 색인 판의 ID
+       * @description 새로 만든 색인 버전(만드는 중이다)의 ID
        */
       index_version_id: string;
       /**
@@ -2920,7 +2921,7 @@ export interface components {
       knowledge_base: string;
       /**
        * Results
-       * @description 점수 순의 결과. MCP 검색 도구의 결과 항목의 칸에 그룹(group_id, group)을 더한 모델이다. 현재 색인 판이 없으면 빈 배열이다
+       * @description 점수 순의 결과. MCP 검색 도구의 결과 항목의 칸에 그룹(group_id, group)을 더한 모델이다. 현재 색인 버전이 없으면 빈 배열이다
        */
       results: components["schemas"]["SearchTestResult"][];
       /**
@@ -6213,7 +6214,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 건설 중인 색인 판이 이미 있다(`reindex_in_progress`) */
+      /** @description 만드는 중인 색인 버전이 이미 있다(`reindex_in_progress`) */
       409: {
         headers: {
           [name: string]: unknown;

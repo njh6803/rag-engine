@@ -1,8 +1,8 @@
 """`VectorIndex`와 `DocumentStore`의 07 몫(명세 "데이터 모델과 스키마", "검색 흐름").
 
-조각 쓰기는 그 (문서, 판)의 옛 조각을 지우고 새 조각을 넣는다. 색인 상태와 파싱 결과는 덮어쓴다.
+조각 쓰기는 그 (문서, 버전)의 옛 조각을 지우고 새 조각을 넣는다. 색인 상태와 파싱 결과는 덮어쓴다.
 검색 질의는 벡터와 키워드 후보를 SQL 하나로 모아 RRF(`1/(60+순위)`의 합)로 합치고, 벡터 질의는 03이
-만든 판의 HNSW 부분 색인을 탄다(같은 캐스트 `embedding::vector(D)`).
+만든 버전의 HNSW 부분 색인을 탄다(같은 캐스트 `embedding::vector(D)`).
 
 끝의 진단용 검색 시험은 search-eval 01 몫이다(명세 "진단용 검색과 단계"). 진단용 검색은 같은 SQL
 뼈대에서 합친 뒤의 자르기만 빼고 단계마다의 순위를 싣는다. 계획을 고르는 `CandidateScan.EXACT`는
@@ -158,7 +158,7 @@ async def test_조각을_쓰면_옛_조각이_지워지고_새_조각만_남는�
     assert [hit.text for hit in hits.hits] == ["새 글"]
 
 
-async def test_판을_정해_지우면_그_판의_조각만_지우고_정하지_않으면_모든_판의_조각을_지운다(
+async def test_버전을_정해_지우면_그_버전의_조각만_지우고_정하지_않으면_모든_버전의_조각을_지운다(
     engine: AsyncEngine, empty_database_url: str
 ) -> None:
     world = await _world(engine)
@@ -311,7 +311,7 @@ async def test_후보_수만큼만_모은다(engine: AsyncEngine) -> None:
     assert len(found.hits) == 2
 
 
-async def test_다른_판의_조각은_후보에_들지_않는다(engine: AsyncEngine) -> None:
+async def test_다른_버전의_조각은_후보에_들지_않는다(engine: AsyncEngine) -> None:
     world = await _world(engine)
     document = await world.document()
     other = replace(world.version, id=new_id(), status=IndexVersionStatus.BUILDING)
@@ -330,7 +330,7 @@ async def test_다른_판의_조각은_후보에_들지_않는다(engine: AsyncE
     assert found.hits == ()
 
 
-async def test_질의한_판이_현재_판이면_is_current가_참이고_전환되면_거짓이다(
+async def test_질의한_버전이_현재_버전이면_is_current가_참이고_전환되면_거짓이다(
     engine: AsyncEngine,
 ) -> None:
     world = await _world(engine)
@@ -363,7 +363,7 @@ async def test_바인딩_매개변수_상한을_넘는_수의_조각도_한_번�
     assert _count(empty_database_url, document.id) == 5000
 
 
-async def test_벡터_질의는_판의_HNSW_부분_색인을_탄다(engine: AsyncEngine) -> None:
+async def test_벡터_질의는_버전의_HNSW_부분_색인을_탄다(engine: AsyncEngine) -> None:
     world = await _world(engine)
     document = await world.document()
     await world.write(
@@ -377,7 +377,7 @@ async def test_벡터_질의는_판의_HNSW_부분_색인을_탄다(engine: Asyn
     assert f"ix_chunks_hnsw_{world.version.id.hex}" in plan
 
 
-async def test_일반_계획으로도_판의_HNSW_부분_색인을_쓴다(engine: AsyncEngine) -> None:
+async def test_일반_계획으로도_버전의_HNSW_부분_색인을_쓴다(engine: AsyncEngine) -> None:
     # psycopg는 같은 문장을 다섯 번 넘게 돌리면 서버에 준비시키고, 서버는 그때 일반 계획을 고를 수
     # 있다. 일반 계획을 강제해 그 계획이 부분 색인을 타는지 본다.
     world = await _world(engine)
@@ -569,7 +569,7 @@ def _archived(database_url: str, document_id: UUID) -> list[tuple[str, object]]:
         ).fetchall()
 
 
-async def test_조각을_보관하면_모든_판의_조각이_검색_표에서_삭제_보관함으로_옮겨진다(
+async def test_조각을_보관하면_모든_버전의_조각이_검색_표에서_삭제_보관함으로_옮겨진다(
     engine: AsyncEngine, empty_database_url: str
 ) -> None:
     world = await _world(engine)
@@ -604,7 +604,7 @@ async def test_조각을_보관하면_모든_판의_조각이_검색_표에서_�
     assert [hit.text for hit in hits.hits] == ["남는 글"]
 
 
-async def test_보관_조각을_되돌리면_대상_판의_같은_내용_조각만_문서의_지금_복사_칸으로_돌아온다(
+async def test_보관_조각을_되돌리면_대상_버전의_같은_내용_조각만_문서의_지금_복사_칸으로_돌아온다(
     engine: AsyncEngine, empty_database_url: str
 ) -> None:
     world = await _world(engine)
@@ -667,7 +667,7 @@ async def test_보관_조각을_지우면_그_문서의_보관_조각만_사라�
     assert _archived(empty_database_url, other.id) == [("남는 글", NOW)]
 
 
-async def test_색인_상태를_모두_지우면_판과_상관없이_그_문서의_상태_행이_사라진다(
+async def test_색인_상태를_모두_지우면_버전과_상관없이_그_문서의_상태_행이_사라진다(
     engine: AsyncEngine, empty_database_url: str
 ) -> None:
     world = await _world(engine)
@@ -870,7 +870,7 @@ async def _twenty_chunks(engine: AsyncEngine) -> _World:
     return world
 
 
-async def test_정확_스캔의_계획에는_판의_HNSW_부분_색인이_없고_색인_스캔의_계획에는_있다(
+async def test_정확_스캔의_계획에는_버전의_HNSW_부분_색인이_없고_색인_스캔의_계획에는_있다(
     engine: AsyncEngine,
 ) -> None:
     world = await _twenty_chunks(engine)
@@ -920,7 +920,7 @@ async def test_정확_스캔의_벡터_순위는_거리_순과_같다(engine: As
     assert [line.vector_rank for line in ranked] == list(range(1, 11))
 
 
-async def test_진단용_검색도_질의한_판이_전환되면_is_current가_거짓이다(
+async def test_진단용_검색도_질의한_버전이_전환되면_is_current가_거짓이다(
     engine: AsyncEngine,
 ) -> None:
     world = await _world(engine)
@@ -940,7 +940,7 @@ async def test_진단용_검색도_질의한_판이_전환되면_is_current가_�
 
 
 def _index_scans(database_url: str, version: IndexVersion) -> int:
-    """판의 HNSW 부분 색인이 지금까지 스캔된 횟수(통계 보기)."""
+    """버전의 HNSW 부분 색인이 지금까지 스캔된 횟수(통계 보기)."""
     with psycopg.connect(database_url, autocommit=True) as connection:
         row = connection.execute(
             "SELECT idx_scan FROM pg_stat_user_indexes WHERE indexrelname = %s",

@@ -1,7 +1,7 @@
 """맞추기 작업의 네 가지 일(group-kb 명세 "맞추기 작업", 티켓 04).
 
 작업 하나가 지식베이스 하나의 색인을 그 지식베이스에 지금 든 그룹에 맞춘다. 벡터 색인 만들기, 색인
-상태가 없는 문서에 색인 작업 넣기, 소속 밖 그룹의 조각 지우기, 물러난 판 비우기를 차례로 한다.
+상태가 없는 문서에 색인 작업 넣기, 소속 밖 그룹의 조각 지우기, 물러난 버전 비우기를 차례로 한다.
 묶음 크기를 작게 넣어 묶음이 여럿 도는 모양을 만들고, 시험은 시간을 재지 않는다.
 """
 
@@ -69,7 +69,7 @@ class _FailsOnBegin:
 # 첫째 일 ----------------------------------------------------------------------------------
 
 
-async def test_색인이_없는_살아_있는_판에만_벡터_색인을_만든다(pipeline: Pipeline) -> None:
+async def test_색인이_없는_살아_있는_버전에만_벡터_색인을_만든다(pipeline: Pipeline) -> None:
     building = await version_without_index(pipeline, IndexVersionStatus.BUILDING)
     retired = await version_without_index(pipeline, IndexVersionStatus.RETIRED)
 
@@ -215,7 +215,7 @@ async def _retired_with_chunks(pipeline: Pipeline) -> IndexVersion:
     return retired
 
 
-async def test_물러난_판의_색인과_조각을_비운다(pipeline: Pipeline) -> None:
+async def test_물러난_버전의_색인과_조각을_비운다(pipeline: Pipeline) -> None:
     retired = await _retired_with_chunks(pipeline)
 
     counts = await _reconcile(pipeline, chunk_batch=2)
@@ -227,7 +227,7 @@ async def test_물러난_판의_색인과_조각을_비운다(pipeline: Pipeline
 @pytest.mark.parametrize(
     "knowledge_base_id", [None, new_id()], ids=["주인_없음", "삭제된_지식베이스"]
 )
-async def test_지식베이스가_없어도_물러난_판은_비운다(
+async def test_지식베이스가_없어도_물러난_버전은_비운다(
     pipeline: Pipeline, knowledge_base_id: UUID | None
 ) -> None:
     retired = await _retired_with_chunks(pipeline)

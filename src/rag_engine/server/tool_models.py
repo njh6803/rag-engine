@@ -120,17 +120,17 @@ class SearchOutput(BaseModel):
     format_version: str = Field(description=_VERSION_DESCRIPTION)
     knowledge_base_id: UUID = Field(description="검색에 쓴 지식베이스의 UUID")
     knowledge_base: str = Field(description="검색에 쓴 지식베이스의 이름")
-    results: list[SearchResult] = Field(description="점수 순의 결과. 현재 판이 없으면 빈 배열")
+    results: list[SearchResult] = Field(description="점수 순의 결과. 현재 버전이 없으면 빈 배열")
 
 
 class ChunkCountItem(BaseModel):
-    """토큰 범위 안 지식베이스 하나의 현재 판에 든 문서의 조각 수."""
+    """토큰 범위 안 지식베이스 하나의 현재 버전에 든 문서의 조각 수."""
 
     model_config = ConfigDict(frozen=True)
 
     knowledge_base_id: UUID = Field(description="지식베이스의 UUID")
     knowledge_base: str = Field(description="지식베이스의 이름")
-    chunk_count: int = Field(description="그 지식베이스의 현재 판에 든 이 문서의 조각 수")
+    chunk_count: int = Field(description="그 지식베이스의 현재 버전에 든 이 문서의 조각 수")
 
 
 class DocumentOutput(BaseModel):

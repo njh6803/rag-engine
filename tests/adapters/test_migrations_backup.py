@@ -201,7 +201,7 @@ def test_0007을_내리면_백업_예약의_표가_사라지고_백업_종류가
         _job(connection, "backup")
 
 
-def test_백업_작업이_남아_있으면_0007을_내리다_멈추고_판은_그대로다(
+def test_백업_작업이_남아_있으면_0007을_내리다_멈추고_버전은_그대로다(
     empty_database_url: str,
 ) -> None:
     _alembic(empty_database_url, "upgrade", "head")
@@ -215,6 +215,6 @@ def test_백업_작업이_남아_있으면_0007을_내리다_멈추고_판은_�
     with _connect(empty_database_url) as connection:
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
         tables = _table_names(connection)
-    # 내리기는 한 트랜잭션이라 0008과 0009를 내린 것도 함께 되돌아가 판은 머리(0009)로 남는다.
+    # 내리기는 한 트랜잭션이라 0008과 0009를 내린 것도 함께 되돌아가 버전은 머리(0009)로 남는다.
     assert version == [("0009",)]
     assert "backup_schedules" in tables

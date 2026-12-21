@@ -1,7 +1,7 @@
 """평가 보고서의 새 칸(티켓 search-eval 06, 명세 "보고서").
 
 `by_tag`, `filtered`, `misses`, `miss_counts`, `human_causes`는 마지막 단계에 대한 값이고, 칸을
-더해도 보고서의 판은 그대로다. 보고서는 질의의 글과 조각의 글을 싣지 않고 식별자만 싣는다.
+더해도 보고서의 버전은 그대로다. 보고서는 질의의 글과 조각의 글을 싣지 않고 식별자만 싣는다.
 """
 
 import json
@@ -131,7 +131,7 @@ def _fast_report_values() -> dict[str, JsonValue]:
     return report_json(report)
 
 
-def test_새_칸을_더해도_보고서의_판은_그대로다() -> None:
+def test_새_칸을_더해도_보고서의_버전은_그대로다() -> None:
     values = _fast_report_values()
 
     assert values["format_version"] == REPORT_FORMAT_VERSION == "1.0.0"

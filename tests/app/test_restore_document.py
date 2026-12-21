@@ -1,7 +1,7 @@
 """문서 복구(source-sync 티켓 13, 명세 "문서 되살리기").
 
 실제 테스트 PostgreSQL, 실제 DOCX 파서 자식 프로세스, 실제 청커와 Kiwi 위에서 돈다. 임베딩 서버만
-`TeiStub`이다. 복구 한 건이 작업 단위 하나에서 조각을 돌려놓는지, 되돌릴 조각이 없는 판에만 작업을
+`TeiStub`이다. 복구 한 건이 작업 단위 하나에서 조각을 돌려놓는지, 되돌릴 조각이 없는 버전에만 작업을
 넣는지, 건너뜀 문서는 색인 상태만 다시 쓰는지, 거절하는 넷과 잠금 순서를 본다.
 """
 
@@ -87,12 +87,12 @@ async def _make_skipped(pipeline: Pipeline, document_id: UUID) -> None:
 
 
 async def _live_states(pipeline: Pipeline, document_id: UUID) -> dict[UUID, tuple[str, int]]:
-    """판마다 (색인 상태, 조각 수)."""
+    """버전마다 (색인 상태, 조각 수)."""
     states = await pipeline.states(document_id)
     return {version: (state.status.value, state.chunk_count) for version, state in states.items()}
 
 
-async def test_같은_내용이고_판이_그대로면_조각이_돌아오고_작업도_임베딩도_없다(
+async def test_같은_내용이고_버전이_그대로면_조각이_돌아오고_작업도_임베딩도_없다(
     pipeline: Pipeline,
 ) -> None:
     document_id = await _indexed_and_deleted(pipeline)
@@ -130,7 +130,7 @@ async def test_그룹_제목_메타데이터는_문서_행의_것_그대로다(p
     )
 
 
-async def test_지운_뒤에_생긴_판에는_되돌릴_조각이_없어_작업이_들어가고_pending은_쓰지_않는다(
+async def test_지운_뒤에_생긴_버전에는_되돌릴_조각이_없어_작업이_들어가고_pending은_쓰지_않는다(
     pipeline: Pipeline,
 ) -> None:
     document_id = await _indexed_and_deleted(pipeline)
@@ -146,7 +146,7 @@ async def test_지운_뒤에_생긴_판에는_되돌릴_조각이_없어_작업�
     assert await pipeline.chunk_texts(document_id) != []
 
 
-async def test_잠근_뒤에_그룹에_붙은_지식베이스의_판에는_상태도_작업도_쓰지_않는다(
+async def test_잠근_뒤에_그룹에_붙은_지식베이스의_버전에는_상태도_작업도_쓰지_않는다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     document_id = await _indexed_and_deleted(pipeline)
@@ -175,7 +175,7 @@ async def test_잠근_뒤에_그룹에_붙은_지식베이스의_판에는_상�
     assert "queued" not in await pipeline.job_statuses(document_id)
 
 
-async def test_내용이_색인되기_전에_지운_문서는_현재_판에도_pending이_들어가고_작업이_색인한다(
+async def test_내용이_색인되기_전에_지운_문서는_현재_버전에도_pending이_들어가고_작업이_색인한다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -191,7 +191,7 @@ async def test_내용이_색인되기_전에_지운_문서는_현재_판에도_p
     assert await pipeline.chunk_texts(ingested.document_id) != []
 
 
-async def test_건너뜀_문서는_조각이_없어_대상_판마다_색인_상태만_다시_쓰고_작업을_넣지_않는다(
+async def test_건너뜀_문서는_조각이_없어_대상_버전마다_색인_상태만_다시_쓰고_작업을_넣지_않는다(
     pipeline: Pipeline,
 ) -> None:
     document_id = await _indexed_and_deleted(pipeline)

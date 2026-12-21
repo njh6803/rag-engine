@@ -75,7 +75,7 @@ async def test_수집_직후의_작업_조회는_대기_작업과_받음_상태�
     ]
 
 
-async def test_색인이_끝난_작업_조회는_파싱됨_상태와_판의_조각_수를_낸다(
+async def test_색인이_끝난_작업_조회는_파싱됨_상태와_버전의_조각_수를_낸다(
     round_trip: RoundTrip,
 ) -> None:
     ingested = (await round_trip.ingest(*휴가)).json()
@@ -91,7 +91,7 @@ async def test_색인이_끝난_작업_조회는_파싱됨_상태와_판의_조�
     assert index["chunk_count"] > 0
 
 
-async def test_파싱이_실패한_작업_조회는_작업과_문서와_판의_오류_코드를_낸다(
+async def test_파싱이_실패한_작업_조회는_작업과_문서와_버전의_오류_코드를_낸다(
     round_trip: RoundTrip,
 ) -> None:
     broken = (await round_trip.ingest_bytes(b"PK\x03\x04 broken", "깨짐.docx")).json()

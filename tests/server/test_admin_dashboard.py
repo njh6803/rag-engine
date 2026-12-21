@@ -140,7 +140,7 @@ async def test_문서_상태마다_하나씩_둔_문서의_일곱_칸과_조각�
         await round_trip.ingest(
             f"제{title}조", f"{title} 문서의 본문이다.", filename=f"{title}.docx"
         )
-    # 어느 지식베이스에도 들지 않은 그룹의 문서는 파싱을 마쳐도 색인할 판이 없다.
+    # 어느 지식베이스에도 들지 않은 그룹의 문서는 파싱을 마쳐도 색인할 버전이 없다.
     await round_trip.add_group("무소속")
     await round_trip.ingest(
         "제사조",
@@ -180,7 +180,7 @@ async def test_문서_상태마다_하나씩_둔_문서의_일곱_칸과_조각�
         "skipped": 1,
         "failed": 1,
     }
-    # 지운 문서의 조각은 삭제 보관함으로 옮겨져 현재 판의 조각이 아니다. 문서 하나가 조각 하나다.
+    # 지운 문서의 조각은 삭제 보관함으로 옮겨져 현재 버전의 조각이 아니다. 문서 하나가 조각 하나다.
     assert body["chunks"] == 3
 
 

@@ -1,5 +1,5 @@
-// 사진 비교의 이미지 고정(visual.ts)의 테스트. 저장소 상태를 web/ 과 .github/ 에서 잰다. 이미지의 판은 Playwright
-// 판과 함께 올리고, 로컬 명령과 CI 잡이 같은 이미지를 쓴다.
+// 사진 비교의 이미지 고정(visual.ts)의 테스트. 저장소 상태를 web/ 과 .github/ 에서 잰다. 이미지의 버전은 Playwright
+// 버전과 함께 올리고, 로컬 명령과 CI 잡이 같은 이미지를 쓴다.
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,7 +28,7 @@ describe("사진 비교의 이미지", () => {
     expect(IMAGE).toMatch(PINNED);
   });
 
-  test("태그의 판이 web 에 깔린 Playwright 패키지의 판과 모두 같다", () => {
+  test("태그의 버전이 web 에 깔린 Playwright 패키지의 버전과 모두 같다", () => {
     const installed = [
       ...Object.values(playwrightPackages(join(WEB, "packages", "ui"))),
       ...Object.values(playwrightPackages(join(WEB, "apps", "admin"))),

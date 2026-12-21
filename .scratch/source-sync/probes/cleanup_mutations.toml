@@ -97,7 +97,7 @@ new = '''        last = len(ids) == 0'''
 name = "옮기지 못한 문서의 색인 상태가 사라져도 건설 중인 판의 전환 검사를 하지 않는다"
 tests = ["tests/app/test_cleanup.py"]
 expect = "red"
-expect_output = ["tests/app/test_cleanup.py::test_옮기지_못한_문서의_색인_상태가_사라지면_건설_중인_판이_전환된다"]
+expect_output = ["tests/app/test_cleanup.py::test_옮기지_못한_문서의_색인_상태가_사라지면_만드는_중인_버전이_전환된다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/cleanup.py"

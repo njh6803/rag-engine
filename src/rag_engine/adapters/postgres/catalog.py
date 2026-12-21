@@ -1,4 +1,4 @@
-"""`Catalog` 어댑터. 원천, 그룹, 지식베이스(그룹과의 다대다 포함), 색인 판 레코드를 맡는다(명세
+"""`Catalog` 어댑터. 원천, 그룹, 지식베이스(그룹과의 다대다 포함), 색인 버전 레코드를 맡는다(명세
 "포트 열셋과 그 값"). 작업 단위가 연 연결 위에서 돈다."""
 
 from collections.abc import Mapping, Sequence
@@ -134,8 +134,8 @@ def _knowledge_base(row: sa.RowMapping) -> KnowledgeBase:
 
 
 def _knowledge_base_values(knowledge_base: KnowledgeBase) -> dict[str, object]:
-    """이름과 현재 판 참조를 뺀 칸. 이름은 만들 때와 `update_knowledge_base`가 따로 쓰고, 현재 판
-    참조는 판 전환이 쓴다."""
+    """이름과 현재 버전 참조를 뺀 칸. 이름은 만들 때와 `update_knowledge_base`가 따로 쓰고, 현재
+    버전 참조는 버전 전환이 쓴다."""
     return {
         "description": knowledge_base.description,
         "embedding_endpoint": knowledge_base.embedding_endpoint,
@@ -172,7 +172,7 @@ def index_version_of(row: sa.RowMapping) -> IndexVersion:
         or not isinstance(max_tokens, int)
         or not isinstance(overlap_tokens, int)
     ):
-        raise RuntimeError("색인 판의 청킹 설정 모양이 어긋난다")
+        raise RuntimeError("색인 버전의 청킹 설정 모양이 어긋난다")
     return IndexVersion(
         id=row["id"],
         knowledge_base_id=row["knowledge_base_id"],

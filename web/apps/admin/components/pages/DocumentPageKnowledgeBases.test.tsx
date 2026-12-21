@@ -105,7 +105,7 @@ async function knowledgeBaseFact(): Promise<HTMLElement> {
 }
 
 describe("지식베이스 둘에 든 문서의 머리", () => {
-  test("지식베이스마다 한 줄씩, 판 번호와 검색되는지를 보인다", async () => {
+  test("지식베이스마다 한 줄씩, 버전 번호와 검색되는지를 보인다", async () => {
     serve();
 
     render();
@@ -131,7 +131,7 @@ describe("지식베이스 둘에 든 문서의 머리", () => {
     expect(await fact.findByText(/색인 버전 2에 없어 검색되지 않습니다/u)).toBeTruthy();
   });
 
-  test("만드는 중인 판은 새 색인 버전에 반영하는 중이라고 쓴다", async () => {
+  test("만드는 중인 버전은 새 색인 버전에 반영하는 중이라고 쓴다", async () => {
     serve(
       documentRow({
         id: DOCUMENT_ID,
