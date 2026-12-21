@@ -149,6 +149,9 @@ async def test_그룹을_주면_그_그룹의_문서에서만_찾고_결과마�
     assert {(str(item.group_id), item.group) for item in only_personnel} == {(인사, "인사")}
     assert {(str(item.group_id), item.group) for item in only_default} == {(기본, "default")}
     assert {item.chunk_id for item in both} == {item.chunk_id for item in everywhere}
+    # 없는 UUID가 섞여도 있는 그룹의 결과는 그대로 나온다.
+    with_unknown = _results(_ask(round_trip.server, "연차휴가 출장", groups=[인사, str(uuid4())]))
+    assert {item.chunk_id for item in with_unknown} == {item.chunk_id for item in only_personnel}
 
 
 async def test_그룹을_비우거나_안_주면_그_지식베이스의_모든_그룹에서_찾는다(

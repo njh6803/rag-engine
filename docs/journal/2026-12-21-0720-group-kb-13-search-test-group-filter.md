@@ -30,6 +30,15 @@
 
 리뷰 반영 뒤 화면에 더한 것: 그룹 고르기 목록의 이름 옆에 "문서 N건"(그림 `try.dc.html`의 `groupItems`). 시험은 카드마다 다른 그룹을 서버가 돌려주고 각 카드가 자기 그룹을 보이는지 본다.
 
+## PR 직전 리뷰
+
+CodeRabbit CLI는 이 PC에서 로그인이 없어 돌지 못했다. 그래서 내장 `/security-review`(보안)와 `bug-perf-review` 서브에이전트(버그·성능)를 대신 돌렸다.
+
+- 보안: 지적 없음. SQL에는 사용자 글이 닿지 않고(`groups`는 `list[UUID]`), 권한 범위는 넓어지지 않고, 화면은 그룹 이름을 글자로만 그린다.
+- 버그·성능: Critical·Major 없음. 겨냥한 주장 넷(없는 UUID, MCP 결과에 그룹 칸 없음, JOIN이 조각을 잃지 않음, 지식베이스를 바꾸면 그룹이 빔)이 모두 맞다고 봤다.
+- Minor 둘을 고쳤다. 명세 `.scratch/admin/spec.md` 401줄의 본문 칸 목록에 `groups`를 넣고 모순되던 "두지 않는다" 문장을 풀어 썼다. 시험에 "없는 UUID가 섞여도 있는 그룹의 결과는 그대로 나온다"를 더했다(`tests/server/test_admin_search.py`, 그 시험 초록).
+- Nit 하나는 남긴다. `groups`에 길이 상한이 없다. 서로 다른 UUID를 수천 개 줘도 SQL 배열이 될 뿐이고, 로그인한 운영자와 관리 토큰만 닿는 경로라 영향이 작다.
+
 ## 확인한 것
 
 - 서버: `tests/server/test_admin_search.py` 30개 초록(약 4분). 새 시험 다섯(결과 칸, 그룹으로 거르기, 비우거나 안 줌, 없는 UUID, UUID가 아닌 글 422).
