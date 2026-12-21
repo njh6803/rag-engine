@@ -45,6 +45,8 @@ def _hit(
             effective_date=None,
             access_groups=(),
             metadata={},
+            group_id=uuid4(),
+            group="기본",
             rrf_score=0.0,
         ),
         ordinal=0,

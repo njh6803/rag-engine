@@ -1,13 +1,15 @@
 "use client";
 
 // 검색 시험의 질문 칸과 검색 조건(admin 명세 "검색 시험", 보드 try). 위에 질문 칸과 검색 단추, 그 아래 "질문은 저장하지 않습니다."가
-// 서고, 왼쪽 열에 지식베이스, 결과 수, 최소 점수, 갱신일 범위가 선다. 좁은 폭에서는 조건이 질문 아래 한 줄로 쌓인다. 이 부품은 서버
+// 서고, 왼쪽 열에 지식베이스, 그룹 거르기, 결과 수, 최소 점수, 갱신일 범위가 선다. 좁은 폭에서는 조건이 질문 아래 한 줄로 쌓인다. 이 부품은 서버
 // 요청을 모른다. 칸의 값은 쓰는 쪽이 들고(`draft`), 바뀔 때마다 `onChange` 로 새 값을 받는다. 서버가 거절한 까닭은 그 칸 아래에
 // 사람의 말로 보인다(`issues`). 결과는 `children` 으로 받아 검색 조건 열 옆의 같은 줄에 놓는다.
 import { Button, Icon, TextField } from "@rag-engine/ui";
 import type { ReactNode } from "react";
 import type { KnowledgeBaseChoice, SearchDraft, SearchIssues } from "../../format/search";
+import { count } from "../../format/time";
 import { DateField } from "../molecules/DateField";
+import { MultiSelectField } from "../molecules/MultiSelectField";
 import { SelectField } from "../molecules/SelectField";
 
 interface SearchFormProps {
@@ -42,6 +44,14 @@ export function SearchForm({
     onChange({ ...draft, ...changes });
   };
   const options = knowledgeBases.map(({ id, name }) => ({ value: id, label: name }));
+  const groupOptions = (
+    knowledgeBases.find((item) => item.id === draft.knowledgeBase)?.groups ?? []
+  ).map(({ id, name, is_default, document_count }) => ({
+    id,
+    name,
+    isDefault: is_default,
+    note: `문서 ${count(document_count)}건`,
+  }));
   const emptyLabel = unreadable ? "읽는 중" : "지식베이스가 없습니다";
   return (
     <form
@@ -92,7 +102,19 @@ export function SearchForm({
             options={options.length === 0 ? [{ value: "", label: emptyLabel }] : options}
             disabled={options.length === 0}
             onChange={(knowledgeBase) => {
-              set({ knowledgeBase });
+              // 그룹 거르기의 목록은 고른 지식베이스에 든 그룹이라, 지식베이스를 바꾸면 거르기를 비운다.
+              set({ knowledgeBase, groups: [] });
+            }}
+          />
+          <MultiSelectField
+            label="그룹 거르기"
+            noun="그룹"
+            options={groupOptions}
+            value={draft.groups}
+            disabled={groupOptions.length === 0}
+            help="고른 그룹의 문서에서만 찾습니다. 비우면 이 지식베이스의 모든 그룹에서 찾습니다. 고를 수 있는 그룹은 이 지식베이스에 든 그룹입니다."
+            onChange={(groups) => {
+              set({ groups });
             }}
           />
           <TextField
