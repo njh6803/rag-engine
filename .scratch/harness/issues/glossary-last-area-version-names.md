@@ -42,14 +42,14 @@
 
 **대기열:** glossary-plain-names-left
 
-**Status:** in-progress
+**Status:** done
 
-- [ ] 위 고치는 곳의 파일에서 홀로 쓰인 판과 색인 판 계열이 뜻을 가려 바뀌었고, 파다의 활용과 남의 결정 이름과 명세 제목 인용은 남았다
-- [ ] 헌법 버전이 3.0.1이고 `docs/constitution/README.md`, ADR 0016과 0008의 이력, `tools/sibling_overlap.py`의 출력이 맞는다
-- [ ] 추적 파일에서 홀로 쓰인 판을 앞뒤 글자와 함께 다시 훑었고(UTF-8), 남은 자리가 모두 바꾸지 않는 것이다. 훑은 명령과 결과는 일지에 있다
-- [ ] 바꾸기 전과 뒤에 시험 이름을 맞대는 곳(변이 표, 프로브, 문서)을 grep했고 옛 이름 잔존이 살아 있는 글에서 0이다
-- [ ] `uv run pytest`, `ruff check`, `ruff format --check`, `pyright`, `lint-imports`, `tools/check_instructions.py`, `tools/check_type_escapes.py`, `tools/plan_table.py --check`, `pnpm -C web verify`가 초록이다
-- [ ] 셀프 리뷰(`/code-review`)의 Critical·Major를 고쳤고 결과가 일지에 있다
+- [x] 위 고치는 곳의 파일에서 홀로 쓰인 판과 색인 판 계열이 뜻을 가려 바뀌었고, 파다의 활용과 남의 결정 이름과 명세 제목 인용은 남았다
+- [x] 헌법 버전이 3.0.1이고 `docs/constitution/README.md`, ADR 0016과 0008의 이력, `tools/sibling_overlap.py`의 출력이 맞는다
+- [x] 추적 파일에서 홀로 쓰인 판을 앞뒤 글자와 함께 다시 훑었고(UTF-8), 남은 자리가 모두 바꾸지 않는 것이다. 훑은 명령과 결과는 일지에 있다
+- [x] 바꾸기 전과 뒤에 시험 이름을 맞대는 곳(변이 표, 프로브, 문서)을 grep했고 옛 이름 잔존이 살아 있는 글에서 0이다
+- [x] `uv run pytest`, `ruff check`, `ruff format --check`, `pyright`, `lint-imports`, `tools/check_instructions.py`, `tools/check_type_escapes.py`, `tools/plan_table.py --check`, `pnpm -C web verify`가 초록이다
+- [x] 셀프 리뷰(`/code-review`)의 Critical·Major를 고쳤고 결과가 일지에 있다
 
 ## Comments
 
