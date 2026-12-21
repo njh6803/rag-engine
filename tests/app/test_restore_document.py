@@ -15,6 +15,7 @@ import sqlalchemy as sa
 from tests.records import NOW, make_document
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import Pipeline
+from tests.support.reindex import state_status
 
 from rag_engine.adapters.postgres.catalog import PostgresCatalog
 from rag_engine.app.index_document import index_document
@@ -146,7 +147,7 @@ async def test_지운_뒤에_생긴_버전에는_되돌릴_조각이_없어_작�
     assert await pipeline.chunk_texts(document_id) != []
 
 
-async def test_잠근_뒤에_그룹에_붙은_지식베이스의_버전에는_상태도_작업도_쓰지_않는다(
+async def test_잠근_뒤에_그룹에_붙은_지식베이스의_버전은_쓰지_않고_그_문서의_작업을_하나_넣는다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     document_id = await _indexed_and_deleted(pipeline)
@@ -168,11 +169,15 @@ async def test_잠근_뒤에_그룹에_붙은_지식베이스의_버전에는_�
     restored = await _restore(pipeline, document_id)
 
     assert attached
-    assert restored.job_id is None
+    # 잠그지 못한 새 버전은 쓰지 않고, 그 문서의 작업이 하나 서서 그 버전을 채운다(group-kb 티켓
+    # 09). 잠근 지금 버전은 되돌린 조각으로 `indexed`다.
+    assert restored.job_id is not None
     states = await pipeline.states(document_id)
-    assert attached[0].id not in states
     assert pipeline.version.id in states
-    assert "queued" not in await pipeline.job_statuses(document_id)
+    # `states`는 기본 지식베이스의 버전만 담으므로 뒤에 붙은 지식베이스의 버전은 따로 본다.
+    attached_status = await state_status(pipeline, document_id, attached[0])
+    assert attached_status is None, f"잠그지 못한 버전에 상태가 써졌다({attached_status!r})"
+    assert (await pipeline.job_statuses(document_id)).count("queued") == 1
 
 
 async def test_내용이_색인되기_전에_지운_문서는_현재_버전에도_pending이_들어가고_작업이_색인한다(

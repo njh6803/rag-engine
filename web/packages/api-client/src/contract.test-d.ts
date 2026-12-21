@@ -75,6 +75,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "update_knowledge_base"
   | "reindex_knowledge_base"
   | "add_knowledge_base_group"
+  | "remove_knowledge_base_group"
   | "ingest_document"
   | "delete_ingested_document"
 >();

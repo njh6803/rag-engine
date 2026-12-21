@@ -35,6 +35,7 @@ import {
   RERANKER_NOT_INSTALLED,
   RERANKER_ON_BUT_NOT_INSTALLED,
   reindexWarningText,
+  removeGroupMessage,
   requestOf,
   rerankerSwitchOf,
   settingsFormOf,
@@ -131,6 +132,23 @@ describe("issuesOf", () => {
   test("그 밖의 실패는 칸을 가리지 못한 실패로 서버의 요청 문장을 쓴다", () => {
     const issues = issuesOf(unreachable(new Error("network")));
     expect(Object.keys(issues)).toEqual(["rest"]);
+  });
+});
+
+describe("removeGroupMessage", () => {
+  test("창을 연 사이 지식베이스가 삭제된 404 는 정해 둔 문장이다", () => {
+    expect(removeGroupMessage(coded(404, "knowledge_base_not_found"))).toBe(
+      "이 지식베이스가 삭제되었습니다. 목록을 다시 확인하세요.",
+    );
+  });
+
+  test("그 밖의 실패는 오류 코드마다 정해 둔 문장이고, 응답이 없었으면 서버에 닿지 못했다는 문장이다", () => {
+    expect(removeGroupMessage(coded(500, "internal_error"))).toBe(
+      "서버에 문제가 생겼습니다. 잠시 뒤에 다시 하세요.",
+    );
+    expect(removeGroupMessage(unreachable(new Error("network")))).toBe(
+      "서버에 닿지 못했습니다. 잠시 뒤에 다시 하세요.",
+    );
   });
 });
 

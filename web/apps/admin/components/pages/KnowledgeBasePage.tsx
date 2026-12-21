@@ -17,12 +17,20 @@
 // 화면을 다시 읽는다. 일부가 실패하면 창을 연 채 실패한 그룹의 이름과 까닭을 보이고, 지식베이스가 삭제됐으면 거기서 멈춘다. 다 넣지
 // 못한 채 끝나면(일부만 넣었거나, 모두 실패했거나, 삭제됐거나, 응답이 끊겼거나) 창은 두고 뒤 화면을 다시 읽고, 실패가 있으면 그룹
 // 목록도 다시 읽는다.
+//
+// 든 그룹 줄의 "빼기" 는 확인 창(화면 23)을 연다. 창은 열 때 지식베이스 하나를 서버에서 다시 읽어 그 그룹의 문서 수와 조각 수를
+// 보이고(읽는 동안과 읽지 못했을 때는 "그룹 빼기" 를 누를 수 없다), 누르면 빼는 요청을 보낸다. 성공하면 창을 닫고 화면을 다시
+// 읽는다. 실패하면 창이 열린 채 위쪽 알림에 까닭이 서고, 그 사이 지식베이스가 삭제됐으면(창을 열 때 읽다가 알았든, 빼다가
+// 알았든) 삭제됐다는 알림을 보이며 뒤 화면을 다시 읽어 "찾을 수 없습니다" 화면이 서게 한다.
 
 import { useEffect, useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
 import {
   addKnowledgeBaseGroup,
   type KnowledgeBaseDetail,
+  type KnowledgeBaseGroup,
+  readKnowledgeBase,
+  removeKnowledgeBaseGroup,
   startReindex,
   updateKnowledgeBase,
 } from "../../api/knowledgeBases";
@@ -36,6 +44,7 @@ import {
   issuesOf,
   KNOWLEDGE_BASE_DELETED,
   type KnowledgeBaseIssues,
+  removeGroupMessage,
   type SettingsEdits,
   type SettingsForm,
   settingsFormOf,
@@ -49,6 +58,11 @@ import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { KnowledgeBaseAddGroupDialog } from "../organisms/KnowledgeBaseAddGroupDialog";
 import { KnowledgeBaseDetailView } from "../organisms/KnowledgeBaseDetailView";
 import { KnowledgeBaseNotFound } from "../organisms/KnowledgeBaseNotFound";
+import {
+  KnowledgeBaseRemoveGroupDialog,
+  type RemovalCounts,
+  type RemovalStatus,
+} from "../organisms/KnowledgeBaseRemoveGroupDialog";
 import { AdminScreen } from "./AdminScreen";
 
 function AddGroupDialog({
@@ -159,6 +173,107 @@ function AddGroupDialog({
   );
 }
 
+function RemoveGroupDialog({
+  knowledgeBase,
+  group,
+  onDone,
+  onUnfinished,
+  onClose,
+}: {
+  readonly knowledgeBase: KnowledgeBaseDetail;
+  readonly group: KnowledgeBaseGroup;
+  /** 그룹을 뺐다. 창을 닫고 화면을 서버에서 다시 읽게 한다. */
+  readonly onDone: () => void;
+  /** 지금의 서버 상태를 화면이 모른다(지식베이스가 삭제됐거나, 이미 뺀 그룹이다). 창은 두고 뒤 화면만 다시 읽게 한다. */
+  readonly onUnfinished: () => void;
+  readonly onClose: () => void;
+}) {
+  // 문서 수와 조각 수는 창을 열 때 지식베이스 하나를 다시 읽어 그 응답의 `groups` 에서 얻는다(화면이 마지막으로 읽은 값은 그사이
+  // 달라졌을 수 있다). 읽는 동안에는 수도 상태도 없다.
+  const [counts, setCounts] = useState<RemovalCounts | null>(null);
+  const [status, setStatus] = useState<RemovalStatus>("reading");
+  const [alert, setAlert] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const knowledgeBaseId = knowledgeBase.id;
+  const groupId = group.id;
+
+  useEffect(() => {
+    let current = true;
+    void readKnowledgeBase(knowledgeBaseId).then(
+      (read) => {
+        if (!current) {
+          return;
+        }
+        const found = read.groups.find((member) => member.id === groupId);
+        if (found === undefined) {
+          // 다른 운영자가 먼저 뺐다. 뺄 것이 없고, 뒤 화면의 든 그룹 목록은 낡았으니 다시 읽는다.
+          setStatus("removed");
+          onUnfinished();
+          return;
+        }
+        setCounts({ documents: found.document_count, chunks: found.chunk_count });
+      },
+      (error: unknown) => {
+        if (!current) {
+          return;
+        }
+        setStatus("failed");
+        if (isGone(error instanceof RequestFailure ? error : null)) {
+          setAlert(KNOWLEDGE_BASE_DELETED);
+          onUnfinished();
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [knowledgeBaseId, groupId, onUnfinished]);
+
+  const submit = async (): Promise<void> => {
+    // 제출이 겹쳐 와도 요청 한 줄만 간다. 수를 읽기 전에는 무엇이 지워지는지 모르므로 보내지 않는다.
+    if (pending || counts === null) {
+      return;
+    }
+    setPending(true);
+    setAlert(null);
+    let failure: RequestFailure | null = null;
+    try {
+      await removeKnowledgeBaseGroup(knowledgeBaseId, groupId);
+    } catch (error: unknown) {
+      if (!(error instanceof RequestFailure)) {
+        throw error;
+      }
+      failure = error;
+    } finally {
+      setPending(false);
+    }
+    if (failure === null) {
+      onDone();
+      return;
+    }
+    setAlert(removeGroupMessage(failure));
+    if (isGone(failure)) {
+      // 삭제됐다는 알림만 두지 않고 뒤 화면도 다시 읽어 "찾을 수 없습니다" 화면이 서게 한다.
+      onUnfinished();
+    }
+  };
+
+  return (
+    <KnowledgeBaseRemoveGroupDialog
+      knowledgeBaseName={knowledgeBase.name}
+      groupName={group.name}
+      counts={counts}
+      status={status}
+      pending={pending}
+      alert={alert}
+      onSubmit={() => {
+        void submit();
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
 function Content({ id }: { readonly id: string }) {
   const knowledgeBase = useKnowledgeBase(id);
   const action = useKnowledgeBaseAction();
@@ -167,6 +282,7 @@ function Content({ id }: { readonly id: string }) {
   // 보내기 전에 화면이 먼저 본 칸의 말. 서버가 거절한 말은 `save.failure` 에서 푼다.
   const [localIssues, setLocalIssues] = useState<KnowledgeBaseIssues>({});
   const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<KnowledgeBaseGroup | null>(null);
   // 거절된 뒤 읽기가 다른 운영자의 재색인을 보이면 옛 거절은 맞지 않는다. 화면이 알림을 가리는 데 그치면 그 재색인이 끝나는
   // 순간 옛 알림이 되살아나므로, 진행 줄이 서는 때 페이지가 그 실패를 걷는다.
   const building = (knowledgeBase.data?.building ?? null) !== null;
@@ -265,6 +381,7 @@ function Content({ id }: { readonly id: string }) {
         onAddGroups={() => {
           setAdding(true);
         }}
+        onRemoveGroup={setRemoving}
       />
       {adding ? (
         <AddGroupDialog
@@ -279,6 +396,21 @@ function Content({ id }: { readonly id: string }) {
           }}
         />
       ) : null}
+      {removing === null ? null : (
+        <RemoveGroupDialog
+          key={removing.id}
+          knowledgeBase={knowledgeBase.data}
+          group={removing}
+          onDone={() => {
+            setRemoving(null);
+            knowledgeBase.refresh();
+          }}
+          onUnfinished={knowledgeBase.refresh}
+          onClose={() => {
+            setRemoving(null);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -4,7 +4,8 @@
 
 부르는 쪽이 문서 행을 먼저 잠그고(원천이 걸린 길이면 그 앞에 원천 행을 공유 잠금으로 잡는다), 복구할
 문서(`deleted_at`을 비우고 세대와 수정 시각을 올린 것)를 준다. 이 단계가 지식베이스 행을
-`FOR SHARE`로 잠그고 문서 행을 쓴다. 잠금 순서는 원천 행, 문서 행, 지식베이스 행, 작업 행이다.
+`FOR SHARE`로 잠그고 잠근 뒤에 소속과 살아 있는 버전을 다시 읽은 다음(`lock_targets`) 문서 행을
+쓴다. 잠금 순서는 원천 행, 문서 행, 지식베이스 행, 작업 행이다.
 `restore_locked_document`는 이미 잠근 지운 문서를 문서 행의 그룹과 내용 그대로 복구하는 겉껍질이다.
 """
 
@@ -12,6 +13,7 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
+from rag_engine.app.lock_targets import Exclusive, follow_up, lock_targets
 from rag_engine.domain.entities import (
     Document,
     DocumentStatus,
@@ -20,14 +22,15 @@ from rag_engine.domain.entities import (
     IndexVersion,
     IndexVersionStatus,
 )
-from rag_engine.domain.ports import LockMode, Transaction
+from rag_engine.domain.ports import Transaction
 
 
 async def restore_chunks(
     transaction: Transaction, document: Document, request_id: UUID, now: datetime
 ) -> UUID | None:
-    """대상 버전은 문서의 그룹이 든 지식베이스 가운데 이 단계가 잠근 행의 살아 있는 버전이다(잠근
-    뒤에 그룹에 붙은 지식베이스의 버전은 잠기지 않았으므로 대상이 아니다). 만든 내용 해시가 같은
+    """대상 버전은 이 단계가 지식베이스 행을 잠근 뒤에 다시 읽은 소속의 살아 있는 버전이다. 잠그기
+    전에 읽은 뒤에 그룹을 뺀 지식베이스의 버전은 대상이 아니고, 그룹이 새로 든 지식베이스의 버전은
+    잠기지 않았으므로 쓰지 않고 이 문서의 작업을 넣어 그 작업이 채우게 한다. 만든 내용 해시가 같은
     보관 조각을 대상 버전의 검색 표로 되돌리고 그 버전에 `indexed`를 쓴다. 보관 조각은 되돌렸든
     아니든 모두 지운다. 되돌릴 조각이 없는 대상 버전이 있으면 작업을 넣고, 그 버전이 만드는 중인
     버전이 아니면 `pending`을 쓴다(만드는 중인 버전에 `pending`을 쓰면 그 문서의 작업이 끝날 때까지
@@ -41,21 +44,19 @@ async def restore_chunks(
     건너뜀 문서는 조각이 없어 되돌릴 것이 없다. 작업을 넣지 않고 대상 버전마다 조각 0개인
     `indexed`만 다시 쓴다(만드는 중인 버전도 같다. source-sync 명세 "문서 되살리기"가 정한 길이다.
     그래서 재색인 도중에 복구한 건너뜀 문서는 그 재색인의 다시 보기를 받지 않고, 다음 재색인이
-    본다).
+    본다). 다만 잠그지 못한 대상 버전이 있으면(`unreached`) 건너뜀 문서도 그 문서의 작업을 하나
+    넣는다.
 
     문서 행은 새 원본을 가리키지 않는다. 낸 값은 넣은 작업의 식별자이고 작업이 없으면 `None`이다."""
-    listed = await transaction.catalog.list_knowledge_bases_of_group(document.group_id)
-    locked = await transaction.catalog.lock_knowledge_bases(
-        [knowledge_base.id for knowledge_base in listed], LockMode.SHARE
-    )
-    versions: list[IndexVersion] = []
-    for knowledge_base in locked:
-        versions.extend(await transaction.catalog.list_live_index_versions(knowledge_base.id))
+    targets = await lock_targets(transaction, document.group_id, Exclusive.NONE)
+    versions = targets.writable
     if document.status is DocumentStatus.SKIPPED:
         await transaction.documents.update(document)
         await transaction.index.delete_archived_chunks(document.id)
         for version in versions:
             await transaction.index.save_state(_restored_state(document, version, 0, now))
+        if targets.unreached:
+            return await follow_up(transaction, document.id, request_id, now)
         return None
     restored = await transaction.index.restore_archived_chunks(
         document, [version.id for version in versions]
@@ -70,7 +71,7 @@ async def restore_chunks(
                 _restored_state(document, version, restored[version.id], now)
             )
     unrestored = [version for version in versions if version.id not in restored]
-    if not unrestored:
+    if not unrestored and not targets.unreached:
         return None
     for version in unrestored:
         if version.status is not IndexVersionStatus.BUILDING:

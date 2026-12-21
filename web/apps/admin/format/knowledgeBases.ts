@@ -121,6 +121,16 @@ export function addGroupMessage(failure: RequestFailure): string {
   }
 }
 
+/**
+ * 그룹을 빼다 실패한 까닭의 말. 그 사이 지식베이스가 삭제됐으면 정해 둔 문장이고, 그 밖의 실패는 `describeFailure` 의 말이다
+ * (오류 코드마다 정해 둔 문장, 화면이 모르는 코드는 서버가 준 제목과 문구, 응답이 없었으면 "서버에 닿지 못했습니다").
+ */
+export function removeGroupMessage(failure: RequestFailure): string {
+  return failure.problem?.code === "knowledge_base_not_found"
+    ? KNOWLEDGE_BASE_DELETED
+    : describeFailure(failure).message;
+}
+
 /** 읽다가 없는 지식베이스로 알게 된 것인가(처음 읽을 때 없던 것도, 화면을 연 사이 삭제된 것도 같다). */
 export function isGone(failure: RequestFailure | null): boolean {
   return failure?.problem?.code === "knowledge_base_not_found";

@@ -186,21 +186,23 @@ async def test_영구_실패_기록은_만드는_중인_버전이_있으면_작�
     assert building is not None and building.id != pipeline.version.id
 
 
-async def test_영구_실패_기록은_만드는_중인_버전이_없으면_지식베이스_행을_기다리지_않는다(
+async def test_영구_실패_기록은_만드는_중인_버전이_없어도_지식베이스_행을_기다린다(
     pipeline: Pipeline,
 ) -> None:
+    # group-kb 티켓 09부터 살아 있는 버전에 색인 상태를 쓰는 작업 단위는 만드는 중인 버전이 없어도
+    # 지식베이스 행을 잠근 뒤 소속을 다시 읽는다(그룹을 빼는 요청과 겹쳐도 뺀 그룹의 상태가
+    # 되살아나지 않게). 고치는 잠금을 쥔 다른 연결이 있으면 함께 읽는 잠금도 기다린다.
     ingested = await pipeline.ingest(휴가)
     job = await pipeline.claim()
 
     async with held_knowledge_base_lock(pipeline):
-        with pytest.raises(PermanentFailure):
-            await asyncio.wait_for(
-                index_document(
-                    pipeline.deps(parse_runner=FailingRunner(ErrorCode.PARSE_FAILED)), job
-                ),
-                timeout=MOMENT_SECONDS,
-            )
+        failing = asyncio.create_task(
+            index_document(pipeline.deps(parse_runner=FailingRunner(ErrorCode.PARSE_FAILED)), job)
+        )
+        await wait_for_lock_waiter(pipeline, failing)
 
+    with pytest.raises(PermanentFailure):
+        await asyncio.wait_for(failing, timeout=MOMENT_SECONDS)
     assert await state_status(pipeline, ingested.document_id, pipeline.version) is (
         IndexStateStatus.FAILED
     )

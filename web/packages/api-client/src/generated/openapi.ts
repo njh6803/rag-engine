@@ -955,7 +955,14 @@ export interface paths {
      */
     put: operations["add_knowledge_base_group"];
     post?: never;
-    delete?: never;
+    /**
+     * Remove Group
+     * @description 그룹을 지식베이스에서 뺀다. 들지 않은 그룹을 빼도 204다. 빼면 그 그룹 문서의 조각이 그
+     *     지식베이스의 검색에서 바로 빠지고 지식베이스 화면의 문서 수와 조각 수도 바로 줄어든다.
+     *     조각이 차지한 자리는 작업자가 뒤에서 비운다. 같은 그룹이 든 다른 지식베이스는 영향이
+     *     없다.
+     */
+    delete: operations["remove_knowledge_base_group"];
     options?: never;
     head?: never;
     patch?: never;
@@ -6166,6 +6173,45 @@ export interface operations {
         content?: never;
       };
       /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)거나 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  remove_knowledge_base_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        knowledge_base_id: string;
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;

@@ -18,12 +18,12 @@
 바꾸지 않는다.
 """
 
-from collections.abc import Sequence
 from uuid import UUID
 
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.index_failure import mark_version_failed
 from rag_engine.app.job_attempt import hold_attempt
+from rag_engine.app.lock_targets import Exclusive, follow_up, lock_targets
 from rag_engine.app.sync_source import fail_record
 from rag_engine.domain.entities import (
     Document,
@@ -51,7 +51,7 @@ async def reschedule(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobO
         if job.document_id is not None:
             document = await transaction.documents.lock(job.document_id)
             if document is not None:
-                await _lock_knowledge_bases(transaction, document.group_id, LockMode.SHARE)
+                await _lock_share(transaction, document.group_id)
         await hold_attempt(transaction, job)
         run_after = deps.now() + deps.retry.backoff(job.attempts)
         if await transaction.jobs.reschedule(job, run_after, code):
@@ -67,14 +67,22 @@ async def exhaust(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobOutc
         return await _exhaust_source_job(deps, job, outcome)
     async with deps.unit_of_work.begin() as transaction:
         document = await transaction.documents.lock(job.document_id)
-        versions: list[IndexVersion] = []
-        if document is not None:
-            versions = await _lock_knowledge_bases(transaction, document.group_id, LockMode.UPDATE)
+        targets = (
+            None
+            if document is None
+            else await lock_targets(transaction, document.group_id, Exclusive.ALL)
+        )
         await hold_attempt(transaction, job)
-        if document is not None and await _owns_failure(transaction, job, document):
-            for version in versions:
+        if (
+            document is not None
+            and targets is not None
+            and await _owns_failure(transaction, job, document)
+        ):
+            for version in targets.writable:
                 if await _is_stale(transaction, document, version):
                     await mark_version_failed(transaction, document.id, version, code, deps.now())
+            if targets.unreached:
+                await follow_up(transaction, document.id, job.request_id, deps.now())
         await transaction.jobs.finish(job, outcome, deps.now())
     return outcome
 
@@ -95,20 +103,11 @@ async def _exhaust_source_job(deps: IndexDocumentDeps, job: Job, outcome: JobOut
     return outcome
 
 
-async def _lock_knowledge_bases(
-    transaction: Transaction, group_id: UUID, mode: LockMode
-) -> list[IndexVersion]:
-    """그 그룹이 든 지식베이스 행을 ID 순으로 잠그고, 잠근 뒤에 읽은 살아 있는 버전을 낸다."""
+async def _lock_share(transaction: Transaction, group_id: UUID) -> None:
+    """그 그룹이 든 지식베이스 행을 ID 순으로 함께 읽는 잠금으로 잡는다(다시 예약하는 작업 단위는
+    조각도 색인 상태도 쓰지 않으므로 소속을 다시 읽지 않는다)."""
     listed = await transaction.catalog.list_knowledge_bases_of_group(group_id)
-    locked = await transaction.catalog.lock_knowledge_bases([row.id for row in listed], mode)
-    return await _live_versions(transaction, [row.id for row in locked])
-
-
-async def _live_versions(transaction: Transaction, ids: Sequence[UUID]) -> list[IndexVersion]:
-    versions: list[IndexVersion] = []
-    for knowledge_base_id in ids:
-        versions.extend(await transaction.catalog.list_live_index_versions(knowledge_base_id))
-    return versions
+    await transaction.catalog.lock_knowledge_bases([row.id for row in listed], LockMode.SHARE)
 
 
 async def _owns_failure(transaction: Transaction, job: Job, document: Document) -> bool:

@@ -156,10 +156,11 @@ expect = "red"
 expect_output = ["작업 행이 비었나: False"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/index_document.py"
-old = '''            await transaction.catalog.lock_knowledge_bases(sorted(building), LockMode.UPDATE)
+file = "src/rag_engine/app/lock_targets.py"
+old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
 '''
-new = '''            _ = building
+new = '''        locked.add(knowledge_base_id)
 '''
 
 [[mutation]]
@@ -170,8 +171,8 @@ expect_output = ["마지막 색인 뒤에도 현재 버전이 옛 버전이다: 
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
-old = '''                if material.version.status is IndexVersionStatus.BUILDING:
-                    await check_version_switch(transaction, material.version)
+old = '''                if target.status is IndexVersionStatus.BUILDING:
+                    await check_version_switch(transaction, target)
 '''
 new = ''''''
 

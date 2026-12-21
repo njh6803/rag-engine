@@ -6,6 +6,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi } from "vitest";
+import type { KnowledgeBaseDetail } from "../../api/knowledgeBases";
 import { GROUP_DELETED } from "../../format/groups";
 import { KNOWLEDGE_BASE_DELETED } from "../../format/knowledgeBases";
 import { serveGroupsApi } from "../../testing/groupServer";
@@ -473,6 +474,277 @@ describe("그룹 넣기", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(server.calls).toEqual([]);
+  });
+});
+
+const LEGAL = aKnowledgeBaseGroup("법무", { document_count: 86, chunk_count: 1020 });
+const SALES_DOCS = aKnowledgeBaseGroup("영업 자료", { document_count: 12, chunk_count: 150 });
+const SALES = aKnowledgeBaseDetail("영업 지원", {
+  document_count: 98,
+  chunk_count: 1170,
+  groups: [LEGAL, SALES_DOCS],
+});
+
+/** 영업 지원 지식베이스(든 그룹은 법무와 영업 자료)의 화면을 연다. */
+function openToRemove() {
+  signedIn();
+  const server = serveKnowledgeBasesApi([DEFAULT, SALES]);
+  renderPage(<KnowledgeBasePage id={aKnowledgeBaseId("영업 지원")} />);
+  return server;
+}
+
+/** 서버가 지식베이스 하나를 이 값으로 답하게 한다. 화면이 이미 읽은 값과 다른 값을 내려 창이 다시 읽는지 보는 데 쓴다. */
+function readAs(detail: KnowledgeBaseDetail): void {
+  network.use(
+    http.get(api("/admin/knowledge-bases/:id"), () =>
+      HttpResponse.json({ ...detail, installation: anInstallation() }),
+    ),
+  );
+}
+
+/** 서버가 지식베이스 하나의 읽기와 그룹 빼기를 모두 "삭제됨"으로 답하게 한다. 읽기는 `gate` 가 풀릴 때까지 붙잡는다. */
+function deleteBehindGate(gate: Promise<void>): void {
+  const gone = problem("knowledge_base_not_found", "지식베이스가 없습니다", 404);
+  network.use(
+    http.get(api("/admin/knowledge-bases/:id"), async () => {
+      await gate;
+      return HttpResponse.json(gone, { status: 404 });
+    }),
+    http.delete(api("/admin/knowledge-bases/:id/groups/:groupId"), () =>
+      HttpResponse.json(gone, { status: 404 }),
+    ),
+  );
+}
+
+async function openRemoveDialog(user: ReturnType<typeof userEvent.setup>, group = "법무") {
+  await user.click(await screen.findByRole("button", { name: `${group} 그룹 빼기` }));
+  return screen.findByRole("dialog", { name: `영업 지원에서 ${group} 그룹을 뺍니다` });
+}
+
+/** 창 본문 목록의 줄들. 수를 읽기 전에는 목록이 서지 않아 읽을 때까지 기다린다. */
+async function bodyLines(dialog: HTMLElement): Promise<readonly (string | null)[]> {
+  const list = await within(dialog).findByRole("list");
+  return within(list)
+    .getAllByRole("listitem")
+    .map((item) => item.textContent);
+}
+
+describe("그룹 빼기", () => {
+  test("든 그룹마다 빼기 단추가 있다", async () => {
+    openToRemove();
+
+    const list = await screen.findByRole("list", { name: "든 그룹" });
+    expect(
+      within(list)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["빼기", "빼기"]);
+    expect(screen.getByRole("button", { name: "법무 그룹 빼기" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "영업 자료 그룹 빼기" })).toBeTruthy();
+  });
+
+  test("누르면 확인 창이 열리고 문서 수와 조각 수가 지식베이스 응답의 값과 같다", async () => {
+    const server = openToRemove();
+    const user = userEvent.setup();
+
+    const dialog = await openRemoveDialog(user);
+
+    expect(await bodyLines(dialog)).toEqual([
+      "법무 그룹의 문서 86건의 조각 1,020개를 이 지식베이스에서 바로 지웁니다.",
+      "문서와 원본, 다른 지식베이스의 조각은 그대로입니다.",
+      "다시 넣으면 조각을 새로 만듭니다.",
+    ]);
+    expect(within(dialog).getByRole("button", { name: "취소" })).toBeTruthy();
+    const confirm = within(dialog).getByRole("button", { name: "그룹 빼기" });
+    expect(confirm.hasAttribute("disabled")).toBe(false);
+    // 열기만 해서는 아무것도 지우지 않는다.
+    expect(server.calls).toEqual([]);
+  });
+
+  test("창을 열 때 지식베이스 하나의 응답을 다시 읽어 그 사이 바뀐 수를 보인다", async () => {
+    openToRemove();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "법무 그룹 빼기" });
+    readAs({
+      ...SALES,
+      groups: [aKnowledgeBaseGroup("법무", { document_count: 90, chunk_count: 12345 }), SALES_DOCS],
+    });
+
+    const dialog = await openRemoveDialog(user);
+
+    expect((await bodyLines(dialog))[0]).toBe(
+      "법무 그룹의 문서 90건의 조각 12,345개를 이 지식베이스에서 바로 지웁니다.",
+    );
+  });
+
+  test("수를 읽는 동안은 읽는 중이라고 알리고 그룹 빼기를 누를 수 없다", async () => {
+    openToRemove();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "법무 그룹 빼기" });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    network.use(
+      http.get(api("/admin/knowledge-bases/:id"), async () => {
+        await gate;
+        return HttpResponse.json({ ...SALES, installation: anInstallation() });
+      }),
+    );
+
+    const dialog = await openRemoveDialog(user);
+
+    expect(within(dialog).getByText("문서와 조각 수를 읽는 중입니다.")).toBeTruthy();
+    expect(within(dialog).queryByRole("list")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "그룹 빼기" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+    release();
+    expect((await bodyLines(dialog))[0]).toContain("문서 86건의 조각 1,020개");
+    expect(within(dialog).getByRole("button", { name: "그룹 빼기" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+  });
+
+  test("수를 읽지 못하면 창을 닫고 다시 열라고 알리고 그룹 빼기를 누를 수 없다", async () => {
+    openToRemove();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "법무 그룹 빼기" });
+    network.use(
+      http.get(api("/admin/knowledge-bases/:id"), () =>
+        HttpResponse.json(problem("internal_error", "문제", 500), { status: 500 }),
+      ),
+    );
+
+    const dialog = await openRemoveDialog(user);
+
+    expect(
+      await within(dialog).findByText("문서와 조각 수를 읽지 못했습니다. 창을 닫고 다시 여세요."),
+    ).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "그룹 빼기" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
+
+  test("그 사이 다른 운영자가 이미 뺀 그룹이면 그렇게 알리고 그룹 빼기를 누를 수 없다", async () => {
+    openToRemove();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "법무 그룹 빼기" });
+    readAs({ ...SALES, groups: [SALES_DOCS] });
+
+    const dialog = await openRemoveDialog(user);
+
+    expect(
+      await within(dialog).findByText("이 그룹은 이미 이 지식베이스에서 빠져 있습니다."),
+    ).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "그룹 빼기" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
+
+  test("취소하면 요청 없이 창이 닫힌다", async () => {
+    const server = openToRemove();
+    const user = userEvent.setup();
+    const dialog = await openRemoveDialog(user);
+    await bodyLines(dialog);
+
+    await user.click(within(dialog).getByRole("button", { name: "취소" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(server.calls).toEqual([]);
+    expect(screen.getByRole("button", { name: "법무 그룹 빼기" })).toBeTruthy();
+  });
+
+  test("빼기에 성공하면 창이 닫히고 그 그룹이 든 그룹 목록에서 사라진다", async () => {
+    const server = openToRemove();
+    const user = userEvent.setup();
+    const dialog = await openRemoveDialog(user);
+    await bodyLines(dialog);
+
+    await user.click(within(dialog).getByRole("button", { name: "그룹 빼기" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(server.calls).toEqual([
+      {
+        method: "DELETE",
+        path: `/api/v1/admin/knowledge-bases/${aKnowledgeBaseId("영업 지원")}/groups/${aGroupId("법무")}`,
+        body: null,
+      },
+    ]);
+    const list = await screen.findByRole("list", { name: "든 그룹" });
+    await waitFor(() => {
+      expect(
+        within(list)
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual(["영업 자료"]);
+    });
+  });
+
+  test("빼기에 실패하면 창이 열린 채 남고 위쪽 알림에 까닭이 선다", async () => {
+    const server = openToRemove();
+    const user = userEvent.setup();
+    const dialog = await openRemoveDialog(user);
+    await bodyLines(dialog);
+    network.use(
+      http.delete(api("/admin/knowledge-bases/:id/groups/:groupId"), () =>
+        HttpResponse.json(problem("internal_error", "문제", 500), { status: 500 }),
+      ),
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "그룹 빼기" }));
+
+    expect(await within(dialog).findByText("그룹을 빼지 못했습니다")).toBeTruthy();
+    expect(
+      within(dialog).getByText("서버에 문제가 생겼습니다. 잠시 뒤에 다시 하세요."),
+    ).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    // 실패한 뒤에도 다시 시도할 수 있다.
+    expect(within(dialog).getByRole("button", { name: "그룹 빼기" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+    expect(server.calls).toEqual([]);
+    expect(screen.getByRole("list", { name: "든 그룹" })).toBeTruthy();
+  });
+
+  test("창을 연 사이 지식베이스가 삭제됐으면 삭제됐다고 알리고 찾을 수 없습니다 화면이 선다", async () => {
+    openToRemove();
+    const user = userEvent.setup();
+    const dialog = await openRemoveDialog(user);
+    await bodyLines(dialog);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    deleteBehindGate(gate);
+
+    await user.click(within(dialog).getByRole("button", { name: "그룹 빼기" }));
+
+    // 뒤 화면을 다시 읽는 응답이 오기 전에는 창이 삭제됐다는 알림을 보인다.
+    expect(await within(dialog).findByText(KNOWLEDGE_BASE_DELETED)).toBeTruthy();
+    release();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "지식베이스를 찾을 수 없습니다" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("창을 열 때 이미 삭제된 지식베이스이면 찾을 수 없습니다 화면이 선다", async () => {
+    openToRemove();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "법무 그룹 빼기" });
+    deleteBehindGate(Promise.resolve());
+
+    await user.click(screen.getByRole("button", { name: "법무 그룹 빼기" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "지식베이스를 찾을 수 없습니다" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

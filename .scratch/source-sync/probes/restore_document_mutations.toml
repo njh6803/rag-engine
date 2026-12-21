@@ -166,11 +166,11 @@ new = '''document=DocumentResponse.of(report), job_id=None'''
 name = "판을 잠근 행이 아니라 잠근 뒤의 그룹 연결에서 읽는다"
 tests = ["tests/app/test_restore_document.py"]
 expect = "red"
-expect_output = ["assert UUID("]
+expect_output = ["써졌다(<IndexStateStatus."]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/restore_chunks.py"
-old = '''    for knowledge_base in locked:
-        versions.extend(await transaction.catalog.list_live_index_versions(knowledge_base.id))'''
-new = '''    for knowledge_base in await transaction.catalog.list_knowledge_bases_of_group(document.group_id):
-        versions.extend(await transaction.catalog.list_live_index_versions(knowledge_base.id))'''
+file = "src/rag_engine/app/lock_targets.py"
+old = '''        if knowledge_base.id not in locked:
+            unreached = True
+            continue'''
+new = '''        pass'''
