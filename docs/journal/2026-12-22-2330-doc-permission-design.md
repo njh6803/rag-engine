@@ -926,6 +926,7 @@ Critical과 Major가 없어 커밋을 막는 지적은 없었지만 아홉(겹�
 
 - 옛 말 잔존: `git grep --untracked -n -F`로 "적지 않은 설치", "적지 않았을 때", "검사를 끄고", "적었을 때만", "대상을 적으라"를 일지와 대기열을 빼고 다시 찾았다. 증명의 대상을 두고 한 말은 ADR 0034의 고르지 않은 안(79행)과 "명세가 정하는 것"(89행), 프로브 글이 처음 안을 가리키는 문장뿐이고 모두 지금 결정과 맞는다. 그 밖에 걸린 줄은 다른 기능의 글이다.
 - `uv run ruff check .`, `uv run ruff format --check .`(1614 files already formatted), `tools/check_instructions.py`, `tools/check_type_escapes.py`, `tools/check_ticket.py`, `tools/check_notes.py`, `tools/check_md_tables.py`, `tools/check_quotes.py`, `tools/check_adr_pointers.py`, `tools/plan_table.py --check`, `tools/sibling_overlap.py`(함께 고친 파일 없음), `uv run pytest -q -x -k "adr_pointers or plan_table or repo_state"`(54 passed)가 모두 종료 0이다. 전체 시험은 위 "검증"에 적은 까닭으로 이 세션에서 돌리지 못했고 PR의 CI가 돈다.
+- 개발 브랜치 합치기: 셋째 커밋(`9708164`)을 푸시하려 하자 훅이 이 브랜치가 `origin/dev`보다 한 커밋 뒤처졌다고 막았다. 그사이 PR #232(group-kb 티켓 15)가 dev에 병합됐다(`fbac957`). `git merge origin/dev`로 합쳤고 충돌은 없었다. 그 PR이 고친 파일과 이 브랜치가 고친 파일은 겹치지 않는다. 합친 뒤 위 명령들과 `uv run pyright`(0 errors), `uv run lint-imports`(2 kept, 0 broken), `tools/run_hooks.py`(어긋남 0건), `tools/check_line_separators.py`, `uv run pytest tests/test_plan_status.py`(13 passed)를 돌렸고 모두 종료 0이다.
 
 ## 다음
 
@@ -933,4 +934,4 @@ Critical과 Major가 없어 커밋을 막는 지적은 없었지만 아홉(겹�
 - **명세가 받을 것.** ADR 0033과 0034의 Consequences에 있는 "명세가 정하는 것"과 ADR 0014 이력의 "명세가 정하는 것"이다.
 - **첫 티켓.** 헌법 원칙 V의 문장과 헌법 버전(`3.0.1`에서 `3.0.2`), 그 문장을 옮겨 적었거나 접근 그룹을 옛 뜻으로 적은 리뷰 문서 넷을 고친다. 고칠 글자는 ADR 0034의 "원칙 V의 문장"에 있다.
 - **0.1 릴리스 기능.** 검색 결과의 `access_groups` 칸을 0.1.0 전에 빼는 일을 그 기능 계획에 넘겼다. 그 기능의 명세를 쓰는 세션이 읽어 티켓으로 옮긴다.
-- **따로 올린 작업 제안.** 인터뷰 중에 본 화면 글 둘(`web/apps/admin/components/organisms/GroupDetailView.tsx` 149행, `GroupDialogs.tsx` 212행 언저리)과 깨진 독스트링 하나(`src/rag_engine/domain/ports.py` 576~580행)는 이 설계와 무관한 고침이라 작업 제안 카드로 올렸다. 커밋한 뒤 열린 PR 목록을 보니 같은 세 자리를 고치는 PR #232(group-kb 티켓 15)가 열려 있다. 이 PR과 함께 고친 파일은 없다.
+- **따로 올린 작업 제안.** 인터뷰 중에 본 화면 글 둘(`web/apps/admin/components/organisms/GroupDetailView.tsx` 149행, `GroupDialogs.tsx` 212행 언저리)과 깨진 독스트링 하나(`src/rag_engine/domain/ports.py` 576~580행)는 이 설계와 무관한 고침이라 작업 제안 카드로 올렸다. 같은 세 자리를 고치는 PR #232(group-kb 티켓 15)가 2026-12-23에 dev에 병합돼(`fbac957`) 할 일이 남지 않았고, 올린 작업 제안은 거뒀다.
