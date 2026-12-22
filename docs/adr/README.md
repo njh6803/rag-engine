@@ -36,4 +36,4 @@
 | [0030](0030-groups-and-knowledge-bases-are-pointed-to-by-uuid-only-and-names-can-change.md) | 그룹과 지식베이스는 UUID로만 가리키고, 이름은 한글도 쓰며 만든 뒤에도 수정할 수 있다 | accepted | 2026-12-12 |
 | [0031](0031-search-tool-format-and-ingest-api-firm-up-once-shipped-in-a-stable-release.md) | 검색 도구의 형식과 수집 API는 정식 릴리스에 실린 것부터 굳고, 그 전의 것은 버전을 올리지 않고 바꾸며, 원칙 VII에 그 조항을 더한다 | accepted | 2026-12-12 |
 | [0032](0032-diagnostic-bundles-are-one-json-file-in-a-docker-volume-made-on-the-spot-by-the-server-or-a-command.md) | 진단 묶음은 서버나 관리 명령이 그 자리에서 점검해 JSON 파일 하나로 만들어 전용 Docker 볼륨에 두고, 관리자 페이지의 시스템 화면은 시스템 관리자만 다룬다 | accepted | 2026-12-12 |
-| [0035](0035-stale-documents-are-flagged-by-a-per-group-review-interval-and-cleared-by-operator-review.md) | 오래됨은 그룹마다 정한 확인 주기로 가르고 운영자의 확인으로 끄며, 검색 결과에는 표시만 싣고, 시행일은 원천이 보낸 값을 먼저 쓴다 | proposed | 2026-12-23 |
+| [0035](0035-stale-documents-are-flagged-by-a-per-group-review-interval-and-cleared-by-operator-review.md) | 오래됨은 그룹마다 정한 확인 주기로 가르고 운영자의 확인으로 끄며, 검색 결과에는 표시만 싣고, 시행일은 원천이 보낸 값을 먼저 쓴다 | accepted | 2026-12-23 |
