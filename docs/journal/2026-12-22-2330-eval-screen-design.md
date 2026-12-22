@@ -912,12 +912,29 @@ PR 직전 리뷰에 밀 주장으로 넘길 새 문장은 위 a7, c1, c4, d2, d5
 
 승인받을 때 이 ADR의 번호는 0033이었다. 커밋 직전에 파일 이름의 번호만 0036으로 옮겼고(위 "형제와 겹침 확인"의 끝) ADR 본문의 글자는 고치지 않았다.
 
+## 커밋
+
+2026-12-23에 중재 세션(다른 세션들의 무거운 실행이 겹치지 않게 차례를 정하는 세션)에 슬롯을 요청했고 01:42에 시작 신호를 받았다. 번호를 옮기는 편집(위 "형제와 겹침 확인"의 끝)을 마친 뒤 01:48:07에 `git commit`을 한 번 돌렸고 02:06:19에 끝났다(18분 12초). 커밋은 `6f2850e6`이고 파일은 102개다. 훅은 건너뛰지 않았다. 시작이 6분 늦어진다고 알리자 중재 세션이 다른 세션을 먼저 돌리겠다는 안내를 보냈다가 철회했는데, 두 안내는 커밋이 시작된 뒤에 함께 도착했고 순서는 바뀌지 않았다.
+
+테스트 DB는 기본 포트 55432가 이 PC의 Windows 예약 범위(55424~55523)에 들어 있어서, `compose.test.yml`에 포트만 바꾸는 덧붙임 파일(저장소 밖의 임시 파일)을 얹어 프로젝트 이름 `rag-engine-test-evalscreen`으로 127.0.0.1:45433에 띄우고 `RAG_TEST_DATABASE_URL`로 넘겼다.
+
+pre-commit의 결과는 아래와 같다. 커밋의 출력을 옮긴 것이고, 셀프 리뷰의 "반영 뒤의 세 줄"이 pre-commit으로 갈음한다고 적은 명령들의 결과가 이것이다.
+
+- ruff check, ruff format: Passed
+- parallel-checks(`tools/run_checks.py`의 `CHECKS`): Passed, 1083.31초. 그 안의 검사는 test-db Passed(0.0초), check-ticket Passed(0.9초), zizmor Passed(1.0초), check-notes Passed(1.1초), lint-imports Passed(1.3초), check-instructions Passed(7.0초), check-type-escapes Passed(11.1초), pyright Passed(59.9초), run-hooks Passed(62.8초), pyright-linux Passed(64.6초), pytest Passed(1083.0초)다.
+- markdown tables, line separators, mutation tables: Passed
+- constitution version: Skipped(볼 파일이 없다. 이 브랜치는 헌법 파일을 고치지 않았다)
+- quotes: Passed(경고만 내는 검사다). 인용 216건 가운데 경고가 87건이고 모두 이 일지의 줄이다. 137~619행의 85건은 "물은 것과 답" 절에 있는 인터뷰의 글(질문, 선택지 라벨, 대화의 글)로, 세션의 화면에 있던 글이라 저장소의 다른 자리에는 없다. 나머지 둘은 665행("합의 요약" 절)과 805행("셀프 리뷰" 절)이다. 커밋 전에 이 검사를 손으로 돌렸을 때와 같은 종류의 경고이고, 이번 출력의 87건을 하나씩 다시 대 보지는 않았다.
+- commit message: Passed
+
+이 출력은 pytest가 지났다는 것과 걸린 시간만 찍는다. 통과한 시험과 건너뛴 시험의 수는 이 기록에 없다. `pnpm -C web verify`는 돌리지 않았다(이 브랜치는 `web/`을 고치지 않았다).
+
 ## 다음
 
 - ADR 0036 초안은 위 "승인"대로 승인받았다.
 - 셀프 리뷰는 위 "셀프 리뷰"대로 돌려 반영했다. 옮겨 온 그래프 프로브 가운데 이 세션이 전문을 읽지 않은 소스가 있고, 두 축이 그 소스를 줄마다 읽었는지는 보고에 없다.
-- 중재 세션에 "슬롯 요청"을 보내 신호를 받은 뒤 커밋한다. 커밋 전에 `git branch --show-current`와 `uv run python tools/sibling_overlap.py`를 다시 본다.
-- PR과 병합은 사용자에게 묻는다(지시문의 범위).
+- 설계 문서 묶음은 위 "커밋"대로 `6f2850e6`으로 커밋했다. "커밋" 절과 이 절을 적은 문서 커밋이 그 뒤에 하나 더 있다. 아직 푸시하지 않았다.
+- PR과 병합은 사용자에게 묻는다(지시문의 범위). PR을 열게 되면 PR 직전 리뷰의 브리프에 위 "셀프 리뷰"의 밀 주장을 넘기고, PR 본문에 위 "커밋"의 pre-commit 결과를 적는다.
 - 열린 PR #233과 #234가 `GLOSSARY.md`와 `docs/adr/README.md`를, #234가 대기열 `grilling-premise-check`도 함께 고친다. 그쪽이 먼저 병합되면 이 브랜치가 충돌을 풀고 `grilling-premise-check`의 회차 수를 다시 센다. `origin/dev`는 `fbac9571`로 옮겨 갔고 이 브랜치는 아직 `5bf1c0d0` 위에 있다.
 - 회고는 위 "회고"대로 돌렸다. `.claude/rules/adr.md` 8행의 번호 겹침은 대기열 `adr-rule-cites-agent-os-adr-number`가 들고 다음 하네스 chore가 고친다.
 - 이 기능의 다음 단계는 화면 그림이다(ADR 0026). 기능은 group-kb에 막혀 있고(`**Blocked by:**` 줄은 그대로다) group-kb의 티켓 11과 14가 남았다.
