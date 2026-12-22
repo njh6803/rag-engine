@@ -84,6 +84,9 @@ CodeRabbit CLI가 이 컨테이너에 없어(`which coderabbit`이 종료 1) `bu
 | `origin/dev`(`fbac957`) 합치기 `e609c20` | 01:31 | 충돌 없음 |
 | 둘째 커밋 `2a6c9af`(문서) | 01:32 | 성공. 훅이 pytest를 문서 시험 여섯으로 좁혀 돌았다(검사 러너 67.7초) |
 | 검사 러너 손 실행(둘째 커밋 뒤, `uv run python tools/run_checks.py`) | 01:57 | 성공. 검사 열(test-db, check-ticket, zizmor, check-notes, lint-imports, check-instructions, check-type-escapes, run-hooks, pyright, pytest)이 모두 Passed였다. pytest는 1431.2초였다 |
+| 셋째 커밋 `b2c27c5`(문서) | 01:59 | 성공. 훅이 pytest를 문서 시험 여섯으로 좁혀 돌았다 |
+| 푸시 | 02:00쯤 | 훅이 막았다. `origin/dev`가 한 커밋(`b9b65e0`, 문서만 든 PR 233) 앞서 있었다 |
+| `origin/dev`(`b9b65e0`) 합치기 | 02:03쯤 | 충돌 한 곳. 대기열 `cloud-session-manual-setup`의 승인 줄에 두 세션이 같은 2회차를 적었다. 이 세션의 것을 3회차로 고쳐 풀었다 |
 
 러너가 끝난 뒤 변이 표를 한 번 더 돌렸다(`PYTHONUTF8=1 uv run python tools/mutate.py .scratch/harness/probes/rewrap_write_failure_mutations.toml`). 기준선은 초록이고 변이 2 모두 기대대로 빨강이었으며 종료 0이었다.
 
@@ -97,9 +100,11 @@ CodeRabbit CLI가 이 컨테이너에 없어(`which coderabbit`이 종료 1) `bu
 
 ## 회고
 
-낸 후보 8, 승인 4, 기각 4, 넘김 0. 만료할 항목은 없었다.
+낸 후보 9, 승인 5, 기각 4, 넘김 0. 만료할 항목은 없었다. 아홉째 후보(같은 회차의 충돌)는 회고를 적은 뒤 푸시 직전에 `origin/dev`를 두 번째로 합치다 나서 더했다.
 
-- 승인(회차 누적): 클라우드 컨테이너에서 손으로 맞춘 것. 대기열 `cloud-session-manual-setup`의 2회차다. 열린 항목이 이미 처방한 사건이라 회차를 센다. 더하는 것이고 다섯 번째 전이라 이번에는 반영하지 않는다. 그 항목의 넷 가운데 셋이 다시 났다. 커밋 훅이 없어 첫 커밋이 검사 없이 만들어졌고, 데몬이 30분 제한에 꺼져 20분 넘게 돈 pytest를 버렸고, `origin/HEAD`가 없었다. 새로 난 것은 Docker Hub의 429와 미러다(위 "갈린 곳").
+- 승인(회차 누적): 나란히 병합되는 두 PR이 같은 대기열 항목의 승인 줄에 같은 회차를 적어 합칠 때 충돌했다. 대기열 `queue-round-collision-after-expiry`의 5회차다. 사건은 위 "커밋 시도"의 마지막 줄이고, 충돌은 git이 알렸고 잃은 작업이 없어 손상이 아니다. 열린 항목이 이미 처방한 사건이라 회차를 센다. 다섯 번째에 이르렀지만 처방(`tools/sibling_overlap.py`)이 이 티켓의 범위 밖이라 다음 chore에 싣는다.
+
+- 승인(회차 누적): 클라우드 컨테이너에서 손으로 맞춘 것. 대기열 `cloud-session-manual-setup`의 3회차다(처음에는 2회차로 적었다. 같은 날 병합된 PR 233의 doc-freshness 설계 세션이 2회차를 먼저 적어, `origin/dev`를 두 번째로 합치며 3회차로 고쳤다). 열린 항목이 이미 처방한 사건이라 회차를 센다. 더하는 것이고 다섯 번째 전이라 이번에는 반영하지 않는다. 그 항목의 넷 가운데 셋이 다시 났다. 커밋 훅이 없어 첫 커밋이 검사 없이 만들어졌고, 데몬이 30분 제한에 꺼져 20분 넘게 돈 pytest를 버렸고, `origin/HEAD`가 없었다. 새로 난 것은 Docker Hub의 429와 미러다(위 "갈린 곳").
 - 승인(대기열): 일지 이름이 UTC로 지어졌다. `journal-name-from-container-utc` 1회차. 사건은 위 "갈린 곳"의 일지 이름이고, 고침이지만 시험 하나를 고치는 이 티켓의 범위 밖이라 다음 chore에 싣는다.
 - 승인(대기열): 표지로 단언 풀이 줄의 가운데 토막을 골라도 `tools/mutate.py --check`를 지났다. `mutate-marker-where-line-fragment`이고 닫힌 `mutate-check-new-table-marker-quality`의 19회차로 잇는다. 구현 때 읽는 도구 독스트링의 지침(단언에 싣는 메시지로 고른다)을 어겨 셀프 리뷰가 잡은 사건이라 회차를 센다. 층은 검사(`tools/mutate.py`)다.
 - 승인(대기열): `tests/tools/test_mutate.py`의 독스트링이 이 저장소에 없는 프로브를 근거로 든다. `test-mutate-docstring-missing-probe` 1회차. 셀프 리뷰 표준 축이 diff 밖에서 본 깨진 경로이고, 고침이지만 이 티켓의 범위 밖이다.
@@ -108,11 +113,11 @@ CodeRabbit CLI가 이 컨테이너에 없어(`which coderabbit`이 종료 1) `bu
 - 기각: 훅이 그 자리에서 막거나 알린 넷(파이프 뒤의 판정, 40줄을 넘는 heredoc, 체크아웃 밖으로 가는 `cd`, 100자를 넘는 독스트링 줄).
 - 기각: 브랜치 이름. 첫 턴 훅과 커밋 검사가 이미 `chore/<티켓 stem>`으로 이끈다.
 
-일지에만 남기는 것: `tools/hook_report.py`는 돌리지 않았다. 회차가 기준에 이른 `mutate-marker-where-line-fragment`는 새 훅이 아니라 있는 검사를 넓히는 것이고, 이 컨테이너에는 이 세션의 기록뿐이라 그 도구가 훅을 가를 자료가 없다.
+일지에만 남기는 것: `tools/hook_report.py`는 돌리지 않았다. 회차가 기준에 이른 `mutate-marker-where-line-fragment`와 `queue-round-collision-after-expiry`는 새 훅이 아니라 있는 검사와 도구를 넓히는 것이고, 이 컨테이너에는 이 세션의 기록뿐이라 그 도구가 훅을 가를 자료가 없다.
 
 ## 다음
 
 - PR의 봇 회차와 병합은 사용자의 답을 기다린다. 답이 오면 `next-session`의 `merge.md` 2(봇 회차)부터 잇는다.
-- 대기열 `mutate-marker-where-line-fragment`가 19회차라 chore 배치 조건(회차 5 이상)에 든다.
+- 대기열 `mutate-marker-where-line-fragment`(19회차)와 `queue-round-collision-after-expiry`(5회차)가 chore 배치 조건(회차 5 이상)에 든다.
 - 클라우드 세션은 첫 커밋 전에 `.git/hooks/pre-commit`이 있는지 본다. 없으면 커밋이 검사 없이 만들어진다(대기열 `cloud-session-manual-setup`).
 - 다음 차례 티켓은 앞 일지 `2026-12-22-2301-group-kb-15-group-screen-text-matches-behavior.md`의 "다음"이 적는다.
