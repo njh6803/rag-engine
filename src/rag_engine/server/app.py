@@ -344,6 +344,7 @@ def assemble_app(
             settings.default_reranker_url,
             None if settings.default_reranker_url is None else settings.default_reranker_model,
         ),
+        token_store,
     )
     auth_router = build_auth_router(
         login_runtime, unit_of_work, max_upload_mb=settings.max_upload_mb

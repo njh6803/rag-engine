@@ -73,6 +73,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "create_knowledge_base"
   | "get_knowledge_base"
   | "update_knowledge_base"
+  | "delete_knowledge_base"
   | "reindex_knowledge_base"
   | "add_knowledge_base_group"
   | "remove_knowledge_base_group"

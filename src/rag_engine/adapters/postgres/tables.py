@@ -133,7 +133,8 @@ index_versions = sa.Table(
     "index_versions",
     metadata,
     _id_column(),
-    sa.Column("knowledge_base_id", sa.Uuid, sa.ForeignKey("knowledge_bases.id"), nullable=False),
+    # 비면 주인 없는 버전이다(삭제한 지식베이스의 버전. 작업자가 조각을 비운 뒤 행을 지운다).
+    sa.Column("knowledge_base_id", sa.Uuid, sa.ForeignKey("knowledge_bases.id")),
     sa.Column("schema_version", sa.Integer, nullable=False),
     sa.Column("embedding_endpoint", sa.Text, nullable=False),
     sa.Column("embedding_model", sa.Text, nullable=False),

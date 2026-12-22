@@ -236,10 +236,16 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
         description="물러난 버전까지 모든 색인 버전. 최근 순"
     )
     installation: InstallationResponse
+    reader_token_count: int = Field(
+        description=(
+            "이 지식베이스를 범위에 적은, 회수되지 않은 읽기 토큰의 수. 범위를 적지 않은 토큰은"
+            " 세지 않는다"
+        )
+    )
 
     @staticmethod
     def detail_of(
-        detail: KnowledgeBaseDetail, installation: Installation
+        detail: KnowledgeBaseDetail, installation: Installation, reader_token_count: int
     ) -> "KnowledgeBaseDetailResponse":
         base = KnowledgeBaseResponse.of(detail.report)
         knowledge_base = detail.report.knowledge_base
@@ -264,6 +270,7 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
                 for version in detail.versions
             ],
             installation=InstallationResponse.of(installation),
+            reader_token_count=reader_token_count,
         )
 
 

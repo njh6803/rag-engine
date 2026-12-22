@@ -120,8 +120,8 @@ class JobKind(StrEnum):
     """작업의 종류 일곱. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
     `delete_source`, `restore_source`)은 원천을 가리킨다. 정리 작업(`cleanup`), 백업 작업(`backup`),
     맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기 작업은 지식베이스의
-    UUID를 옵션에 담는다. 작업자가 색인 작업보다 먼저 꺼내는
-    여섯은 `NON_INDEX_JOB_KINDS`다."""
+    UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다). 작업자가 색인 작업보다 먼저
+    꺼내는 여섯은 `NON_INDEX_JOB_KINDS`다."""
 
     INDEX_DOCUMENT = "index_document"
     SYNC_SOURCE = "sync_source"
@@ -295,10 +295,11 @@ class IndexElements:
 
 @dataclass(frozen=True, slots=True)
 class IndexVersion:
-    """색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다."""
+    """색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다.
+    `knowledge_base_id`가 비면 삭제한 지식베이스의 버전, 곧 주인 없는 버전이다(상태는 `retired`)."""
 
     id: UUID
-    knowledge_base_id: UUID
+    knowledge_base_id: UUID | None
     schema_version: int
     embedding_endpoint: str
     embedding_model: str

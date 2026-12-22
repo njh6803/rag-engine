@@ -63,6 +63,12 @@ class _World:
         self.group = group
         self.version = version
 
+    @property
+    def knowledge_base_id(self) -> UUID:
+        """픽스처의 버전은 지식베이스에 든 것이다(주인 없는 버전이 아니다)."""
+        assert self.version.knowledge_base_id is not None
+        return self.version.knowledge_base_id
+
     async def document(self, key: str = "규정.docx", **overrides: object) -> Document:
         document = make_document(self.source, self.group, key=key, **overrides)
         async with self.unit_of_work.begin() as transaction:
@@ -104,7 +110,7 @@ class _World:
 
     def query(self, vector: tuple[float, ...], keywords: tuple[str, ...]) -> SearchQuery:
         return SearchQuery(
-            knowledge_base_id=self.version.knowledge_base_id,
+            knowledge_base_id=self.knowledge_base_id,
             index_version_id=self.version.id,
             dimensions=DIMENSIONS,
             vector=vector,
@@ -341,7 +347,7 @@ async def test_질의한_버전이_현재_버전이면_is_current가_참이고_�
 
     async with world.unit_of_work.begin() as transaction:
         before = await transaction.index.search_candidates(world.query((1.0, 0.0, 0.0), ()))
-        await transaction.catalog.switch_current_version(world.version.knowledge_base_id, other.id)
+        await transaction.catalog.switch_current_version(world.knowledge_base_id, other.id)
     async with world.unit_of_work.begin() as transaction:
         after = await transaction.index.search_candidates(world.query((1.0, 0.0, 0.0), ()))
 
@@ -459,9 +465,7 @@ async def _other_group(world: _World, name: str) -> Group:
     group = Group(new_id(), name, "")
     async with world.unit_of_work.begin() as transaction:
         await transaction.catalog.add_group(group)
-        await transaction.catalog.add_group_to_knowledge_base(
-            world.version.knowledge_base_id, group.id
-        )
+        await transaction.catalog.add_group_to_knowledge_base(world.knowledge_base_id, group.id)
     return group
 
 
@@ -930,7 +934,7 @@ async def test_진단용_검색도_질의한_버전이_전환되면_is_current�
         before = await transaction.index.diagnose_candidates(
             world.query((1.0, 0.0, 0.0), ()), scan=CandidateScan.EXACT
         )
-        await transaction.catalog.switch_current_version(world.version.knowledge_base_id, other.id)
+        await transaction.catalog.switch_current_version(world.knowledge_base_id, other.id)
     async with world.unit_of_work.begin() as transaction:
         after = await transaction.index.diagnose_candidates(
             world.query((1.0, 0.0, 0.0), ()), scan=CandidateScan.EXACT

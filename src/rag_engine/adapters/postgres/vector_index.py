@@ -13,6 +13,12 @@
 삭제 보관함(`archived_chunks`)은 조각 표의 칸에 보관 시각만 더한 것이다. 보관(`archive_chunks`)은
 문서의 조각을 삭제 보관함으로 옮기고, 되돌림(`restore_archived_chunks`)은 만든 내용 해시가 같은
 보관 조각을 복사 칸을 문서의 지금 값으로 쓰며 검색 표로 복사한다.
+
+보관은 복사 전에 따로 한 문장으로 그 문서의 조각이 가리키는 색인 버전 행을 `FOR KEY SHARE`로
+잡는다(group-kb 명세 "일이 겹칠 때"). 주인 없는 버전은 작업자가 조각을 비운 뒤 행을 지우는데, 잡지
+않으면 읽을 때는 있던 버전 행이 복사 문장이 끝나기 전에 사라져 외래 키 검사가 실패한다(문장의
+끝에서 검사한다). 버전의 상태만 바꾸는 `UPDATE`는 키를 고치지 않아 이 잠금과 함께 된다. 잠금의
+차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 작업 행이다.
 """
 
 import re
@@ -358,6 +364,19 @@ class PostgresVectorIndex:
         # 삭제 보관함은 조각 표의 칸에 보관 시각만 더한 것이라 칸 이름이 같다.
         names = [column.name for column in tables.chunks.c]
         stamp = sa.cast(sa.literal(archived_at), tables.archived_chunks.c.archived_at.type)
+        versions = tables.index_versions
+        await self._connection.execute(
+            sa.select(versions.c.id)
+            .where(
+                versions.c.id.in_(
+                    sa.select(tables.chunks.c.index_version_id).where(
+                        tables.chunks.c.document_id == document_id
+                    )
+                )
+            )
+            .order_by(versions.c.id)
+            .with_for_update(read=True, key_share=True)
+        )
         await self._connection.execute(
             sa.insert(tables.archived_chunks).from_select(
                 [*names, "archived_at"],
@@ -589,6 +608,12 @@ class PostgresVectorIndex:
     async def delete_states(self, document_id: UUID) -> None:
         states = tables.document_index_states
         await self._connection.execute(sa.delete(states).where(states.c.document_id == document_id))
+
+    async def delete_states_of_version(self, index_version_id: UUID) -> None:
+        states = tables.document_index_states
+        await self._connection.execute(
+            sa.delete(states).where(states.c.index_version_id == index_version_id)
+        )
 
     async def delete_states_of_group(self, index_version_id: UUID, group_id: UUID) -> None:
         states = tables.document_index_states

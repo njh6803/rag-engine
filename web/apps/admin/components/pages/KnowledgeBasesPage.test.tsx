@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi } from "vitest";
 import type { Installation } from "../../api/knowledgeBases";
+import { KNOWLEDGE_BASE_DELETED } from "../../format/knowledgeBases";
 import { serveGroupsApi } from "../../testing/groupServer";
 import { aGroupDetail } from "../../testing/groups";
 import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
@@ -13,7 +14,9 @@ import { serveKnowledgeBasesApi } from "../../testing/knowledgeBaseServer";
 import {
   aKnowledgeBaseDetail,
   aKnowledgeBaseGroup,
+  anInstallation,
   anInstallationWithoutReranker,
+  summaryOf,
 } from "../../testing/knowledgeBases";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
@@ -168,6 +171,93 @@ describe("지식베이스 표", () => {
     expect(screen.getByRole("button", { name: "지식베이스 생성" }).hasAttribute("disabled")).toBe(
       true,
     );
+  });
+});
+
+/** 그 지식베이스 줄의 ⋯ 메뉴를 연다. */
+async function openRowMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole("button", { name: `${name} 메뉴` }));
+  return screen.getByRole("menu", { name: `${name} 메뉴` });
+}
+
+async function openDeleteFromMenu(user: ReturnType<typeof userEvent.setup>) {
+  const menu = await openRowMenu(user, "설비 지식베이스");
+  await user.click(within(menu).getByRole("menuitem", { name: "삭제" }));
+  return screen.findByRole("dialog", { name: "설비 지식베이스 지식베이스를 삭제합니다" });
+}
+
+describe("지식베이스 줄의 메뉴", () => {
+  test("수정은 그 지식베이스 화면으로 가는 링크다", async () => {
+    open();
+    const user = userEvent.setup();
+
+    const menu = await openRowMenu(user, "설비 지식베이스");
+
+    expect(within(menu).getByRole("menuitem", { name: "수정" }).getAttribute("href")).toBe(
+      `/knowledge-bases/${aKnowledgeBaseId("설비 지식베이스")}`,
+    );
+  });
+
+  test("기본 지식베이스의 삭제는 눌리지 않고 까닭을 보인다", async () => {
+    open();
+    const user = userEvent.setup();
+
+    const menu = await openRowMenu(user, "default");
+
+    const remove = within(menu).getByRole("menuitem", { name: "삭제" });
+    expect(remove.hasAttribute("disabled")).toBe(true);
+    expect(within(menu).getByText("기본 지식베이스는 삭제할 수 없습니다")).toBeTruthy();
+  });
+
+  test("삭제를 고르면 확인 창이 열리고, 삭제하면 창이 닫히며 목록에서 사라진다", async () => {
+    const server = open();
+    const user = userEvent.setup();
+    const dialog = await openDeleteFromMenu(user);
+    await within(dialog).findAllByRole("term");
+
+    await user.click(within(dialog).getByRole("button", { name: "지식베이스 삭제" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "설비 지식베이스" })).toBeNull();
+    });
+    expect(server.calls).toEqual([
+      {
+        method: "DELETE",
+        path: `/api/v1/admin/knowledge-bases/${aKnowledgeBaseId("설비 지식베이스")}`,
+        body: null,
+      },
+    ]);
+  });
+
+  test("창을 연 사이 지식베이스가 삭제됐으면 삭제됐다고 알리고 목록을 다시 읽는다", async () => {
+    open();
+    const user = userEvent.setup();
+    const dialog = await openDeleteFromMenu(user);
+    await within(dialog).findAllByRole("term");
+    // 다른 운영자가 먼저 삭제했다. 뒤 화면이 다시 읽는 목록에는 그 지식베이스가 없다.
+    network.use(
+      http.delete(api("/admin/knowledge-bases/:id"), () =>
+        HttpResponse.json(problem("knowledge_base_not_found", "지식베이스가 없습니다", 404), {
+          status: 404,
+        }),
+      ),
+      http.get(api("/admin/knowledge-bases"), () =>
+        HttpResponse.json({
+          knowledge_bases: [summaryOf(DEFAULT)],
+          installation: anInstallation(),
+        }),
+      ),
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "지식베이스 삭제" }));
+
+    expect(await within(dialog).findByText(KNOWLEDGE_BASE_DELETED)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "설비 지식베이스" })).toBeNull();
+    });
   });
 });
 

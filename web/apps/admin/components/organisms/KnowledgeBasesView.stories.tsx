@@ -1,5 +1,6 @@
 // 지식베이스 목록 화면의 견본(보드 kb-list). 틀(AdminFrame) 안에서 그린다. 기본 목록(기본 지식베이스, 재색인이 필요한 줄, 재색인이
-// 도는 줄, 든 그룹이 없는 줄), 화면의 상태 셋(읽는 중, 빈 목록, 읽지 못함)이다. 좁은 폭의 사진은 사진 비교가 폭 320 으로도 찍는다.
+// 도는 줄, 든 그룹이 없는 줄), 줄의 ⋯ 메뉴를 연 모습 둘(마지막 줄, 기본 지식베이스), 화면의 상태 셋(읽는 중, 빈 목록, 읽지
+// 못함)이다. 좁은 폭의 사진은 사진 비교가 폭 320 으로도 찍는다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
@@ -79,7 +80,7 @@ const meta = {
       </AdminFrame>
     ),
   ],
-  args: { knowledgeBases: SCENE, reading: false },
+  args: { knowledgeBases: SCENE, reading: false, onDelete: fn() },
 } satisfies Meta<typeof KnowledgeBasesView>;
 
 export default meta;
@@ -94,6 +95,30 @@ export const Default: Story = {
     await expect(canvas.getByText("설비 매뉴얼, 점검 기록")).toBeTruthy();
     await expect(canvas.getByText("인사 규정, 보안 지침 외 1")).toBeTruthy();
     await expect(canvas.getByText("든 그룹이 없습니다")).toBeTruthy();
+  },
+};
+
+/** 마지막 줄의 메뉴를 연 채다(마지막 줄이라 메뉴가 단추 위로 열린다). */
+export const RowMenu: Story = {
+  args: { openMenuOf: "보관 지식베이스" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("menuitem", { name: "수정" })).toBeTruthy();
+    await expect(canvas.getByRole("menuitem", { name: "삭제" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+  },
+};
+
+/** 기본 지식베이스의 메뉴. 삭제는 눌리지 않고 그 아래에 까닭이 선다. */
+export const DefaultRowMenu: Story = {
+  args: { openMenuOf: "default" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("menuitem", { name: "삭제" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+    await expect(canvas.getByText("기본 지식베이스는 삭제할 수 없습니다")).toBeTruthy();
   },
 };
 

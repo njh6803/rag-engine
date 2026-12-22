@@ -32,6 +32,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   min_score_requires_reranker:
     "최소 점수 기본값이 있는 지식베이스는 리랭커를 끌 수 없습니다. 최소 점수 기본값을 비우거나 리랭커를 켜 두세요.",
   reranker_not_installed: "설치에 리랭커 서버가 없습니다.",
+  // 지식베이스를 삭제할 때의 거절(group-kb 10).
+  knowledge_base_protected: "기본 지식베이스는 삭제할 수 없습니다.",
   job_not_found: "작업을 찾을 수 없습니다.",
   token_not_found: "토큰을 찾을 수 없습니다.",
   source_not_found: "원천을 찾을 수 없습니다.",

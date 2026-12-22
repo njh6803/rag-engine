@@ -20,6 +20,9 @@ async def check_version_switch(transaction: Transaction, version: IndexVersion) 
     `pending`으로 보고 둘 다 전환하지 않는 일이 없다. 부르는 쪽이 들고 있는 `version`은 잠그기 전에
     읽은 것일 수 있어, 잠근 뒤에 버전의 상태를 다시 읽는다(그사이 다른 쪽이 전환했으면 아무것도 하지
     않는다)."""
+    if version.knowledge_base_id is None:
+        # 주인 없는 버전은 만드는 중일 수 없다(지식베이스 삭제가 `retired`로 돌린다).
+        return
     await transaction.catalog.lock_knowledge_bases([version.knowledge_base_id], LockMode.UPDATE)
     locked = await transaction.catalog.get_index_version(version.id)
     if locked is None or locked.status is not IndexVersionStatus.BUILDING:

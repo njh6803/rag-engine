@@ -1,14 +1,19 @@
 "use client";
 
 // 지식베이스 목록 화면(`/knowledge-bases`, group-kb 명세 "화면", 그려 둔 보드 kb-list, kb-create). 지식베이스마다 이름과 설명, 든 그룹,
-// 문서와 조각의 수, 현재 색인 버전을 보고, 지식베이스를 생성한다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보인다.
+// 문서와 조각의 수, 현재 색인 버전을 보고, 지식베이스를 생성하고 삭제한다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보인다.
 //
 // 쓰기 요청은 창 부품이 들고 하나씩 보낸다. 생성이 성공하면 그 지식베이스의 화면으로 옮긴다(옮기면 화면이 서버에서 다시 읽는다).
-// 이름과 설명을 수정하는 창(티켓 07)과 삭제하는 창(티켓 10)은 그 일을 짓는 티켓이 더한다.
+// 줄의 ⋯ 메뉴에서 "삭제" 를 고르면 확인 창(화면 24)이 열리고, 성공하면 창을 닫고 목록을 다시 읽는다. 이름과 설정의 수정은 지식베이스
+// 하나 화면이 한다(메뉴의 "수정" 은 그 화면으로 가는 링크다).
 
 import { Button } from "@rag-engine/ui";
 import { useState } from "react";
-import { createKnowledgeBase, type Installation } from "../../api/knowledgeBases";
+import {
+  createKnowledgeBase,
+  type Installation,
+  type KnowledgeBaseSummary,
+} from "../../api/knowledgeBases";
 import { goTo } from "../../api/session";
 import {
   initialForm,
@@ -25,6 +30,7 @@ import { ScreenHeader } from "../molecules/ScreenHeader";
 import { KnowledgeBaseCreateDialog } from "../organisms/KnowledgeBaseCreateDialog";
 import { KnowledgeBasesView } from "../organisms/KnowledgeBasesView";
 import { AdminScreen } from "./AdminScreen";
+import { KnowledgeBaseDelete } from "./KnowledgeBaseDelete";
 
 function CreateDialog({
   installation,
@@ -93,6 +99,7 @@ function CreateDialog({
 function Content() {
   const list = useKnowledgeBaseList();
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<KnowledgeBaseSummary | null>(null);
   const installation = list.data?.installation;
 
   return (
@@ -123,7 +130,23 @@ function Content() {
       <KnowledgeBasesView
         knowledgeBases={list.data?.knowledgeBases ?? null}
         reading={list.failure === null}
+        onDelete={setDeleting}
       />
+      {deleting === null ? null : (
+        <KnowledgeBaseDelete
+          key={deleting.id}
+          id={deleting.id}
+          name={deleting.name}
+          onDeleted={() => {
+            setDeleting(null);
+            list.refresh();
+          }}
+          onUnfinished={list.refresh}
+          onClose={() => {
+            setDeleting(null);
+          }}
+        />
+      )}
       {creating && installation !== undefined ? (
         <CreateDialog
           installation={installation}
