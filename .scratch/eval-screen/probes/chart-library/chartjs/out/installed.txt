@@ -1,0 +1,13 @@
+기록 시각 2026-12-22T11:38:23.861Z, Node v24.19.0
+후보 chart.js@4.6.3 | 라이선스 MIT | peerDependencies {} | 선택 peer [] | 설치 스크립트 [] | type module | sideEffects ["./auto/auto.js","./auto/auto.cjs","./dist/chart.umd.min.js","./dist/chart.umd.js"]
+후보 react-chartjs-2@6.0.2 | 라이선스 MIT | peerDependencies {"chart.js":"^4.1.1","react":"^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0"} | 선택 peer [] | 설치 스크립트 [] | type module | sideEffects false
+후보가 끌고 오는 패키지 3개, 6.52 MB
+라이선스별 수 {"MIT":3}
+허용 범위(MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0) 밖 []
+설치 스크립트가 있는 패키지 []
+node_modules 전체 12개, 41.29 MB, 파일 541개
+OSV 권고 []
+닫힘의 패키지(큰 것부터):
+  chart.js@4.6.3 | MIT | 6442 KB | 라이선스 파일 ["LICENSE.md"]
+  @kurkle/color@0.6.6 | MIT | 199 KB | 라이선스 파일 ["LICENSE"]
+  react-chartjs-2@6.0.2 | MIT | 31 KB | 라이선스 파일 ["LICENSE","LICENSE.md"]

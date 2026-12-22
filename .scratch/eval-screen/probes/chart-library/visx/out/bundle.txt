@@ -1,0 +1,29 @@
+돌린 시각: 2026-12-22T11:47:02.418Z, esbuild 0.25.12
+묶은 것: src/EvalTrendChart.tsx (react, react-dom, react/jsx-runtime 제외, minify, esm, browser)
+줄인 크기 70.3 KB, gzip 25.2 KB, brotli 22.3 KB
+경고 0개
+패키지별 묶음 안 크기(큰 것부터, 줄인 뒤 바이트):
+  math-expression-evaluator: 11.6 KB
+  d3-color: 9.9 KB
+  d3-format: 4.7 KB
+  @visx/axis: 4.7 KB
+  d3-scale: 4.4 KB
+  @visx/scale: 4.2 KB
+  d3-interpolate: 3.9 KB
+  d3-time: 3.6 KB
+  d3-shape: 3.2 KB
+  @visx/shape: 3.0 KB
+  @visx/text: 2.6 KB
+  @visx/tooltip: 2.2 KB
+  (부품 자신): 2.1 KB
+  d3-path: 2.0 KB
+  d3-array: 1.7 KB
+  reduce-css-calc: 1.2 KB
+  balanced-match: 1.2 KB
+  @visx/bounds: 0.8 KB
+  reduce-function-call: 0.7 KB
+  classnames: 0.7 KB
+  internmap: 0.6 KB
+  @visx/group: 0.3 KB
+  @visx/point: 0.1 KB
+  @visx/vendor: 0.0 KB

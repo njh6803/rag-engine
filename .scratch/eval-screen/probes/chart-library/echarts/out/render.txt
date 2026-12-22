@@ -1,0 +1,7 @@
+돌린 시각: 2026-12-22T11:44:32.780Z, Node v24.19.0
+1) 옮기기: tsc -p tsconfig.emit.json -> 종료 코드 0
+(출력 없음)
+2) 그리기: node dist/render.js out -> 종료 코드 0
+React 부품: SVG 도 canvas 도 없는 빈 상자다
+ECharts 서버 그리기: 선이 든 SVG 다(점이 여럿인 path 2개)
+{"cssVariables":["var(--accent)","var(--border)","var(--border-control)","var(--info)","var(--text-muted)","var(--warning)"],"tags":{"svg":1,"path":36,"line":0,"circle":0,"text":13,"canvas":0,"div":0,"title":0,"desc":0}}
