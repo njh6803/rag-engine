@@ -1,0 +1,36 @@
+{
+  "node": "v24.19.0",
+  "jsdom": "30.1.1",
+  "error": null,
+  "hasResizeObserver": false,
+  "messages": [
+    "jsdomError: Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package",
+    "console.error: Failed to create chart: can't acquire context from the given item"
+  ],
+  "verdict": "빈 canvas 요소만 나왔다(그림은 브라우저에서 그린다)",
+  "length": 118,
+  "tags": {
+    "svg": 0,
+    "path": 0,
+    "line": 0,
+    "circle": 0,
+    "text": 0,
+    "canvas": 1,
+    "div": 0,
+    "title": 0,
+    "desc": 0
+  },
+  "linePathCount": 0,
+  "pathDataHeads": [],
+  "classNames": [],
+  "cssVariables": [],
+  "inlineStyleCount": 0,
+  "roles": [
+    "img"
+  ],
+  "ariaAttributes": [
+    "aria-label"
+  ],
+  "tabindexCount": 0,
+  "head": "<canvas role=\"img\" height=\"320\" width=\"640\" aria-label=\"검색 평가 지표의 흐름\"><p>평가를 돌린 날마다의 적중률@5 와 MRR, 그리고 기준값</p></canvas>"
+}

@@ -1,0 +1,3 @@
+# 설치 스크립트를 돌리지 않는다. esbuild 는 스크립트 없이도 바이너리가 동작한다(저장소의 web/pnpm-workspace.yaml 과 같은 설정).
+allowBuilds:
+  esbuild: false

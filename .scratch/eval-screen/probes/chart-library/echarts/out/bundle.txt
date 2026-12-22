@@ -1,0 +1,12 @@
+돌린 시각: 2026-12-22T11:47:00.346Z, esbuild 0.25.12
+묶은 것: src/EvalTrendChart.tsx (react, react-dom, react/jsx-runtime 제외, minify, esm, browser)
+줄인 크기 540.5 KB, gzip 186.0 KB, brotli 157.2 KB
+경고 0개
+패키지별 묶음 안 크기(큰 것부터, 줄인 뒤 바이트):
+  echarts: 344.2 KB
+  zrender: 182.5 KB
+  echarts-for-react: 3.7 KB
+  size-sensor: 3.6 KB
+  tslib: 2.9 KB
+  (부품 자신): 1.2 KB
+  fast-deep-equal: 0.7 KB

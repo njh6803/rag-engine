@@ -1,0 +1,6 @@
+돌린 시각: 2026-12-22T11:44:25.606Z, Node v24.19.0
+1) 옮기기: tsc -p tsconfig.emit.json -> 종료 코드 0
+(출력 없음)
+2) 그리기: node dist/render.js out -> 종료 코드 0
+SVG 도 canvas 도 없는 빈 상자다
+{"tags":{"svg":0,"path":0,"line":0,"circle":0,"text":0,"canvas":0,"div":1,"title":0,"desc":0},"cssVariables":[]}
