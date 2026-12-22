@@ -1,0 +1,1754 @@
+{
+  "fetchedAt": "2026-12-22T11:33:09.393Z",
+  "packages": [
+    {
+      "name": "recharts",
+      "registryUrl": "https://registry.npmjs.org/recharts",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/recharts",
+      "distTags": {
+        "alpha": "3.0.0-alpha.9",
+        "beta": "3.0.0-beta.2",
+        "canary": "3.11.0-canary.10",
+        "latest": "3.11.3"
+      },
+      "latest": "3.11.3",
+      "latestPublishedAt": "2026-11-29T12:53:10.340Z",
+      "firstPublishedAt": "2015-08-07T07:04:41.432Z",
+      "recentVersions": [
+        {
+          "version": "3.11.3",
+          "time": "2026-11-29T12:53:10.340Z"
+        },
+        {
+          "version": "3.11.2",
+          "time": "2026-11-27T11:03:37.951Z"
+        },
+        {
+          "version": "3.11.1",
+          "time": "2026-11-23T20:25:42.474Z"
+        },
+        {
+          "version": "3.11.0",
+          "time": "2026-11-17T16:54:56.373Z"
+        },
+        {
+          "version": "3.11.0-canary.10",
+          "time": "2026-11-16T14:27:56.979Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0",
+        "react-is": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0",
+        "react-dom": "^16.0.0 || ^17.0.0 || ^18.0.0 || ^19.0.0",
+        "@types/react": "*"
+      },
+      "peerDependenciesMeta": {
+        "@types/react": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "immer": "^11.1.8",
+        "reselect": "5.2.0",
+        "es-toolkit": "^1.39.3",
+        "react-redux": "8.x.x || 9.x.x",
+        "eventemitter3": "^5.0.1",
+        "tiny-invariant": "^1.3.3",
+        "victory-vendor": "^38.1.1",
+        "@reduxjs/toolkit": "^1.9.0 || 2.x.x",
+        "decimal.js-light": "^2.5.1",
+        "use-sync-external-store": "^1.2.2"
+      },
+      "unpackedSize": 8951517,
+      "fileCount": 923,
+      "types": "types/index.d.ts",
+      "module": "es6/index.js",
+      "main": "lib/index.js",
+      "hasExports": false,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "nikolasrieble",
+        "ckifer",
+        "corkscreewe"
+      ],
+      "repository": {
+        "url": "git+https://github.com/recharts/recharts.git",
+        "type": "git"
+      },
+      "weeklyDownloads": 71638341,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@visx/visx",
+      "registryUrl": "https://registry.npmjs.org/@visx%2Fvisx",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@visx/visx",
+      "distTags": {
+        "alpha": "0.0.200-alpha.0",
+        "prerelease": "1.3.0-alpha.0",
+        "latest": "4.0.0",
+        "next": "4.0.0-alpha.18"
+      },
+      "latest": "4.0.0",
+      "latestPublishedAt": "2026-06-11T21:40:31.140Z",
+      "firstPublishedAt": "2020-09-16T22:50:47.100Z",
+      "recentVersions": [
+        {
+          "version": "4.0.0",
+          "time": "2026-06-11T21:40:31.140Z"
+        },
+        {
+          "version": "4.0.0-alpha.18",
+          "time": "2026-06-11T20:41:54.538Z"
+        },
+        {
+          "version": "4.0.0-alpha.17",
+          "time": "2026-06-11T19:33:56.806Z"
+        },
+        {
+          "version": "4.0.0-alpha.16",
+          "time": "2026-06-11T19:16:03.945Z"
+        },
+        {
+          "version": "4.0.0-alpha.15",
+          "time": "2026-06-11T16:37:03.346Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "@types/react": "^18.0.0 || ^19.0.0",
+        "@types/react-dom": "^18.0.0 || ^19.0.0",
+        "react": "^18.0.0 || ^19.0.0",
+        "react-dom": "^18.0.0 || ^19.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@types/react": {
+          "optional": true
+        },
+        "@types/react-dom": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "@visx/annotation": "4.0.0",
+        "@visx/axis": "4.0.0",
+        "@visx/bounds": "4.0.0",
+        "@visx/brush": "4.0.0",
+        "@visx/clip-path": "4.0.0",
+        "@visx/curve": "4.0.0",
+        "@visx/delaunay": "4.0.0",
+        "@visx/drag": "4.0.0",
+        "@visx/event": "4.0.0",
+        "@visx/geo": "4.0.0",
+        "@visx/glyph": "4.0.0",
+        "@visx/gradient": "4.0.0",
+        "@visx/grid": "4.0.0",
+        "@visx/group": "4.0.0",
+        "@visx/heatmap": "4.0.0",
+        "@visx/hierarchy": "4.0.0",
+        "@visx/legend": "4.0.0",
+        "@visx/marker": "4.0.0",
+        "@visx/mock-data": "4.0.0",
+        "@visx/network": "4.0.0",
+        "@visx/pattern": "4.0.0",
+        "@visx/point": "4.0.0",
+        "@visx/responsive": "4.0.0",
+        "@visx/sankey": "4.0.0",
+        "@visx/scale": "4.0.0",
+        "@visx/shape": "4.0.0",
+        "@visx/text": "4.0.0",
+        "@visx/threshold": "4.0.0",
+        "@visx/tooltip": "4.0.0",
+        "@visx/voronoi": "4.0.0",
+        "@visx/wordcloud": "4.0.0",
+        "@visx/xychart": "4.0.0",
+        "@visx/zoom": "4.0.0"
+      },
+      "unpackedSize": 12286,
+      "fileCount": 8,
+      "types": "./lib/index.d.ts",
+      "module": "esm/index.js",
+      "main": "lib/index.js",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "vx-hshoff",
+        "hshoff",
+        "christopher.card.williams"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/airbnb/visx.git"
+      },
+      "weeklyDownloads": 86619,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@visx/shape",
+      "registryUrl": "https://registry.npmjs.org/@visx%2Fshape",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@visx/shape",
+      "distTags": {
+        "alpha": "0.0.200-alpha.0",
+        "prerelease": "1.3.0-alpha.0",
+        "latest": "4.0.0",
+        "next": "4.0.0-alpha.18"
+      },
+      "latest": "4.0.0",
+      "latestPublishedAt": "2026-06-11T21:39:08.829Z",
+      "firstPublishedAt": "2020-09-16T22:50:27.793Z",
+      "recentVersions": [
+        {
+          "version": "4.0.0",
+          "time": "2026-06-11T21:39:08.829Z"
+        },
+        {
+          "version": "4.0.0-alpha.18",
+          "time": "2026-06-11T20:40:32.492Z"
+        },
+        {
+          "version": "4.0.0-alpha.17",
+          "time": "2026-06-11T19:32:30.370Z"
+        },
+        {
+          "version": "4.0.0-alpha.16",
+          "time": "2026-06-11T19:14:39.543Z"
+        },
+        {
+          "version": "4.0.0-alpha.15",
+          "time": "2026-06-11T16:35:37.908Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "@types/react": "^18.0.0 || ^19.0.0",
+        "react": "^18.0.0 || ^19.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@types/react": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "@visx/curve": "4.0.0",
+        "@visx/group": "4.0.0",
+        "@visx/scale": "4.0.0",
+        "@visx/vendor": "4.0.0",
+        "classnames": "^2.3.1"
+      },
+      "unpackedSize": 226827,
+      "fileCount": 200,
+      "types": "lib/index.d.ts",
+      "module": "esm/index.js",
+      "main": "lib/index.js",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "vx-hshoff",
+        "hshoff",
+        "christopher.card.williams"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/airbnb/visx.git"
+      },
+      "weeklyDownloads": 12940194,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@visx/scale",
+      "registryUrl": "https://registry.npmjs.org/@visx%2Fscale",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@visx/scale",
+      "distTags": {
+        "alpha": "0.0.200-alpha.0",
+        "prerelease": "1.3.0-alpha.0",
+        "latest": "4.0.0",
+        "next": "4.0.0-alpha.18"
+      },
+      "latest": "4.0.0",
+      "latestPublishedAt": "2026-06-11T21:38:36.669Z",
+      "firstPublishedAt": "2020-09-16T22:50:21.550Z",
+      "recentVersions": [
+        {
+          "version": "4.0.0",
+          "time": "2026-06-11T21:38:36.669Z"
+        },
+        {
+          "version": "4.0.0-alpha.18",
+          "time": "2026-06-11T20:40:00.363Z"
+        },
+        {
+          "version": "4.0.0-alpha.17",
+          "time": "2026-06-11T19:31:56.084Z"
+        },
+        {
+          "version": "4.0.0-alpha.16",
+          "time": "2026-06-11T19:14:06.538Z"
+        },
+        {
+          "version": "4.0.0-alpha.15",
+          "time": "2026-06-11T16:35:05.562Z"
+        }
+      ],
+      "license": "MIT",
+      "dependencies": {
+        "@visx/vendor": "4.0.0"
+      },
+      "unpackedSize": 139031,
+      "fileCount": 184,
+      "types": "lib/index.d.ts",
+      "module": "esm/index.js",
+      "main": "lib/index.js",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "vx-hshoff",
+        "hshoff",
+        "christopher.card.williams"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/airbnb/visx.git"
+      },
+      "weeklyDownloads": 13129800,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@visx/axis",
+      "registryUrl": "https://registry.npmjs.org/@visx%2Faxis",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@visx/axis",
+      "distTags": {
+        "alpha": "0.0.200-alpha.0",
+        "prerelease": "1.3.0-alpha.0",
+        "latest": "4.0.0",
+        "next": "4.0.0-alpha.18"
+      },
+      "latest": "4.0.0",
+      "latestPublishedAt": "2026-06-11T21:39:33.655Z",
+      "firstPublishedAt": "2020-09-16T22:50:34.287Z",
+      "recentVersions": [
+        {
+          "version": "4.0.0",
+          "time": "2026-06-11T21:39:33.655Z"
+        },
+        {
+          "version": "4.0.0-alpha.18",
+          "time": "2026-06-11T20:40:56.227Z"
+        },
+        {
+          "version": "4.0.0-alpha.17",
+          "time": "2026-06-11T19:32:55.642Z"
+        },
+        {
+          "version": "4.0.0-alpha.16",
+          "time": "2026-06-11T19:15:03.382Z"
+        },
+        {
+          "version": "4.0.0-alpha.15",
+          "time": "2026-06-11T16:36:02.639Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "@types/react": "^18.0.0 || ^19.0.0",
+        "react": "^18.0.0 || ^19.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@types/react": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "@visx/group": "4.0.0",
+        "@visx/point": "4.0.0",
+        "@visx/scale": "4.0.0",
+        "@visx/shape": "4.0.0",
+        "@visx/text": "4.0.0",
+        "classnames": "^2.3.1"
+      },
+      "unpackedSize": 56155,
+      "fileCount": 64,
+      "types": "lib/index.d.ts",
+      "module": "esm/index.js",
+      "main": "lib/index.js",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "vx-hshoff",
+        "hshoff",
+        "christopher.card.williams"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/airbnb/visx.git"
+      },
+      "weeklyDownloads": 2257247,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@visx/group",
+      "registryUrl": "https://registry.npmjs.org/@visx%2Fgroup",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@visx/group",
+      "distTags": {
+        "alpha": "0.0.200-alpha.0",
+        "latest": "4.0.0",
+        "next": "4.0.0-alpha.18"
+      },
+      "latest": "4.0.0",
+      "latestPublishedAt": "2026-06-11T21:35:59.627Z",
+      "firstPublishedAt": "2020-09-16T22:50:13.892Z",
+      "recentVersions": [
+        {
+          "version": "4.0.0",
+          "time": "2026-06-11T21:35:59.627Z"
+        },
+        {
+          "version": "4.0.0-alpha.18",
+          "time": "2026-06-11T20:37:24.559Z"
+        },
+        {
+          "version": "4.0.0-alpha.17",
+          "time": "2026-06-11T19:29:09.102Z"
+        },
+        {
+          "version": "4.0.0-alpha.16",
+          "time": "2026-06-11T19:11:30.857Z"
+        },
+        {
+          "version": "4.0.0-alpha.15",
+          "time": "2026-06-11T16:32:28.951Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "@types/react": "^18.0.0 || ^19.0.0",
+        "react": "^18.0.0 || ^19.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@types/react": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "classnames": "^2.3.1"
+      },
+      "unpackedSize": 5760,
+      "fileCount": 12,
+      "types": "lib/index.d.ts",
+      "module": "esm/index.js",
+      "main": "lib/index.js",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "vx-hshoff",
+        "hshoff",
+        "christopher.card.williams"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/airbnb/visx.git"
+      },
+      "weeklyDownloads": 13088407,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@visx/tooltip",
+      "registryUrl": "https://registry.npmjs.org/@visx%2Ftooltip",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@visx/tooltip",
+      "distTags": {
+        "alpha": "0.0.200-alpha.0",
+        "latest": "4.0.0",
+        "next": "4.0.0-alpha.18"
+      },
+      "latest": "4.0.0",
+      "latestPublishedAt": "2026-06-11T21:37:07.680Z",
+      "firstPublishedAt": "2020-09-16T22:50:22.193Z",
+      "recentVersions": [
+        {
+          "version": "4.0.0",
+          "time": "2026-06-11T21:37:07.680Z"
+        },
+        {
+          "version": "4.0.0-alpha.18",
+          "time": "2026-06-11T20:38:29.387Z"
+        },
+        {
+          "version": "4.0.0-alpha.17",
+          "time": "2026-06-11T19:30:21.337Z"
+        },
+        {
+          "version": "4.0.0-alpha.16",
+          "time": "2026-06-11T19:12:36.933Z"
+        },
+        {
+          "version": "4.0.0-alpha.15",
+          "time": "2026-06-11T16:33:35.489Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "@types/react": "^18.0.0 || ^19.0.0",
+        "@types/react-dom": "^18.0.0 || ^19.0.0",
+        "react": "^18.0.0 || ^19.0.0",
+        "react-dom": "^18.0.0 || ^19.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@types/react": {
+          "optional": true
+        },
+        "@types/react-dom": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "@visx/bounds": "4.0.0",
+        "classnames": "^2.3.1",
+        "react-use-measure": "^2.0.4"
+      },
+      "unpackedSize": 53399,
+      "fileCount": 36,
+      "types": "lib/index.d.ts",
+      "module": "esm/index.js",
+      "main": "lib/index.js",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "vx-hshoff",
+        "hshoff",
+        "christopher.card.williams"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/airbnb/visx.git"
+      },
+      "weeklyDownloads": 1688157,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@visx/xychart",
+      "registryUrl": "https://registry.npmjs.org/@visx%2Fxychart",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@visx/xychart",
+      "distTags": {
+        "prerelease": "1.3.0-alpha.0",
+        "latest": "4.0.0",
+        "next": "4.0.0-alpha.18"
+      },
+      "latest": "4.0.0",
+      "latestPublishedAt": "2026-06-11T21:40:23.345Z",
+      "firstPublishedAt": "2020-12-09T21:48:06.479Z",
+      "recentVersions": [
+        {
+          "version": "4.0.0",
+          "time": "2026-06-11T21:40:23.345Z"
+        },
+        {
+          "version": "4.0.0-alpha.18",
+          "time": "2026-06-11T20:41:46.190Z"
+        },
+        {
+          "version": "4.0.0-alpha.17",
+          "time": "2026-06-11T19:33:48.773Z"
+        },
+        {
+          "version": "4.0.0-alpha.16",
+          "time": "2026-06-11T19:15:55.426Z"
+        },
+        {
+          "version": "4.0.0-alpha.15",
+          "time": "2026-06-11T16:36:55.164Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "@react-spring/web": "^9.7.5 || ^10.0.0",
+        "@types/react": "^18.0.0 || ^19.0.0",
+        "@types/react-dom": "^18.0.0 || ^19.0.0",
+        "react": "^18.0.0 || ^19.0.0",
+        "react-dom": "^18.0.0 || ^19.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@types/react": {
+          "optional": true
+        },
+        "@types/react-dom": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "@visx/annotation": "4.0.0",
+        "@visx/axis": "4.0.0",
+        "@visx/event": "4.0.0",
+        "@visx/glyph": "4.0.0",
+        "@visx/grid": "4.0.0",
+        "@visx/react-spring": "4.0.0",
+        "@visx/responsive": "4.0.0",
+        "@visx/scale": "4.0.0",
+        "@visx/shape": "4.0.0",
+        "@visx/text": "4.0.0",
+        "@visx/tooltip": "4.0.0",
+        "@visx/vendor": "4.0.0",
+        "@visx/voronoi": "4.0.0",
+        "classnames": "^2.3.1",
+        "d3-interpolate-path": "2.2.1",
+        "mitt": "^2.1.0"
+      },
+      "unpackedSize": 430992,
+      "fileCount": 352,
+      "types": "lib/index.d.ts",
+      "module": "esm/index.js",
+      "main": "lib/index.js",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "vx-hshoff",
+        "hshoff",
+        "christopher.card.williams"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/airbnb/visx.git"
+      },
+      "weeklyDownloads": 612489,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "chart.js",
+      "registryUrl": "https://registry.npmjs.org/chart.js",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/chart.js",
+      "distTags": {
+        "next": "4.0.0-release",
+        "latest": "4.6.3"
+      },
+      "latest": "4.6.3",
+      "latestPublishedAt": "2026-12-06T18:12:23.116Z",
+      "firstPublishedAt": "2014-07-08T22:30:18.422Z",
+      "recentVersions": [
+        {
+          "version": "4.6.3",
+          "time": "2026-12-06T18:12:23.116Z"
+        },
+        {
+          "version": "4.6.2",
+          "time": "2026-11-23T19:22:58.868Z"
+        },
+        {
+          "version": "4.6.1",
+          "time": "2026-10-22T17:23:24.755Z"
+        },
+        {
+          "version": "4.5.1",
+          "time": "2025-10-13T08:54:35.850Z"
+        },
+        {
+          "version": "4.5.0",
+          "time": "2025-06-14T20:42:08.165Z"
+        }
+      ],
+      "license": "MIT",
+      "dependencies": {
+        "@kurkle/color": "^0.6.6"
+      },
+      "unpackedSize": 6596820,
+      "fileCount": 117,
+      "types": "./dist/types.d.ts",
+      "module": "./dist/chart.js",
+      "main": "./dist/chart.cjs",
+      "type": "module",
+      "hasExports": true,
+      "sideEffects": [
+        "./auto/auto.js",
+        "./auto/auto.cjs",
+        "./dist/chart.umd.min.js",
+        "./dist/chart.umd.js"
+      ],
+      "hasInstallScripts": [],
+      "maintainers": [
+        "nnnick",
+        "tannerlinsley",
+        "etimberg",
+        "simonbrunel",
+        "chartjs-ci"
+      ],
+      "repository": {
+        "url": "git+https://github.com/chartjs/Chart.js.git",
+        "type": "git"
+      },
+      "weeklyDownloads": 18836893,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "react-chartjs-2",
+      "registryUrl": "https://registry.npmjs.org/react-chartjs-2",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/react-chartjs-2",
+      "distTags": {
+        "latest": "6.0.2"
+      },
+      "latest": "6.0.2",
+      "latestPublishedAt": "2026-12-19T17:45:27.279Z",
+      "firstPublishedAt": "2016-05-06T22:05:27.639Z",
+      "recentVersions": [
+        {
+          "version": "6.0.2",
+          "time": "2026-12-19T17:45:27.279Z"
+        },
+        {
+          "version": "6.0.1",
+          "time": "2026-12-17T20:45:09.297Z"
+        },
+        {
+          "version": "6.0.0",
+          "time": "2026-11-30T22:47:07.650Z"
+        },
+        {
+          "version": "5.3.1",
+          "time": "2025-10-27T16:41:52.213Z"
+        },
+        {
+          "version": "5.3.0",
+          "time": "2025-01-01T12:27:26.143Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0",
+        "chart.js": "^4.1.1"
+      },
+      "unpackedSize": 32032,
+      "fileCount": 16,
+      "types": "./dist/index.d.ts",
+      "type": "module",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "dangreen",
+        "gor181",
+        "jerairrest",
+        "igorlukanin"
+      ],
+      "repository": {
+        "url": "https://github.com/reactchartjs/react-chartjs-2.git",
+        "type": "git"
+      },
+      "weeklyDownloads": 6468360,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "echarts",
+      "registryUrl": "https://registry.npmjs.org/echarts",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/echarts",
+      "distTags": {
+        "alpha": "5.0.0-alpha.2",
+        "beta": "6.0.0-beta.1",
+        "latest": "6.1.0",
+        "rc": "6.1.0-rc.2"
+      },
+      "latest": "6.1.0",
+      "latestPublishedAt": "2026-05-19T17:52:11.076Z",
+      "firstPublishedAt": "2015-07-08T06:33:08.851Z",
+      "recentVersions": [
+        {
+          "version": "6.1.0",
+          "time": "2026-05-19T17:52:11.076Z"
+        },
+        {
+          "version": "6.1.0-rc.2",
+          "time": "2026-05-13T16:03:26.281Z"
+        },
+        {
+          "version": "6.1.0-rc.1",
+          "time": "2026-05-12T12:35:16.618Z"
+        },
+        {
+          "version": "6.0.0",
+          "time": "2025-07-30T02:38:34.897Z"
+        },
+        {
+          "version": "6.0.0-rc.2",
+          "time": "2025-07-24T09:31:23.582Z"
+        }
+      ],
+      "license": "Apache-2.0",
+      "dependencies": {
+        "tslib": "2.3.0",
+        "zrender": "6.1.0"
+      },
+      "unpackedSize": 60297703,
+      "fileCount": 1347,
+      "types": "types/dist/echarts.d.cts",
+      "module": "index.js",
+      "main": "dist/echarts.js",
+      "type": "module",
+      "hasExports": true,
+      "sideEffects": [
+        "index.js",
+        "index.blank.js",
+        "index.common.js",
+        "index.simple.js",
+        "lib/echarts.js",
+        "lib/chart/*.js",
+        "lib/component/*.js",
+        "extension/**/*.js",
+        "theme/*.js",
+        "i18n/*.js"
+      ],
+      "hasInstallScripts": [],
+      "maintainers": [
+        "lang",
+        "errorrik",
+        "wfsheep",
+        "ovilia",
+        "plainheart",
+        "susiwen8",
+        "100pah",
+        "apache-echarts",
+        "jiawulin"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/apache/echarts.git"
+      },
+      "weeklyDownloads": 12592811,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "echarts-for-react",
+      "registryUrl": "https://registry.npmjs.org/echarts-for-react",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/echarts-for-react",
+      "distTags": {
+        "beta": "3.0.4",
+        "latest": "3.1.0"
+      },
+      "latest": "3.1.0",
+      "latestPublishedAt": "2026-11-17T11:25:42.928Z",
+      "firstPublishedAt": "2016-06-03T05:53:36.311Z",
+      "recentVersions": [
+        {
+          "version": "3.1.0",
+          "time": "2026-11-17T11:25:42.928Z"
+        },
+        {
+          "version": "3.2.7",
+          "time": "2026-05-19T02:06:00.194Z"
+        },
+        {
+          "version": "3.1.7",
+          "time": "2026-05-19T01:56:44.075Z"
+        },
+        {
+          "version": "3.0.7",
+          "time": "2026-05-19T01:47:12.979Z"
+        },
+        {
+          "version": "3.0.6",
+          "time": "2026-01-21T04:38:21.243Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "react": "^15.0.0 || >=16.0.0",
+        "echarts": "^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0"
+      },
+      "dependencies": {
+        "tslib": "^2.3.0",
+        "size-sensor": "^1.0.1",
+        "fast-deep-equal": "^3.1.3"
+      },
+      "unpackedSize": 98810,
+      "fileCount": 52,
+      "types": "lib/index.d.ts",
+      "module": "esm/index.js",
+      "main": "lib/index.js",
+      "hasExports": true,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "atool"
+      ],
+      "repository": {
+        "url": "git+https://github.com/hustcc/echarts-for-react.git",
+        "type": "git"
+      },
+      "weeklyDownloads": 2416430,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "zrender",
+      "registryUrl": "https://registry.npmjs.org/zrender",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/zrender",
+      "distTags": {
+        "alpha": "5.0.0-alpha.3",
+        "beta": "5.0.0-beta.2",
+        "v4-stable": "4.3.3",
+        "rc": "6.0.0-rc.1",
+        "latest": "6.1.0"
+      },
+      "latest": "6.1.0",
+      "latestPublishedAt": "2026-05-04T09:43:16.692Z",
+      "firstPublishedAt": "2014-08-29T06:10:04.848Z",
+      "recentVersions": [
+        {
+          "version": "6.1.0",
+          "time": "2026-05-04T09:43:16.692Z"
+        },
+        {
+          "version": "6.0.0",
+          "time": "2025-07-23T06:22:13.704Z"
+        },
+        {
+          "version": "6.0.0-rc.1",
+          "time": "2025-06-25T10:58:55.927Z"
+        },
+        {
+          "version": "5.6.1",
+          "time": "2024-12-11T03:11:54.227Z"
+        },
+        {
+          "version": "4.3.3",
+          "time": "2024-12-06T15:08:51.688Z"
+        }
+      ],
+      "license": "BSD-3-Clause",
+      "dependencies": {
+        "tslib": "2.3.0"
+      },
+      "unpackedSize": 4301388,
+      "fileCount": 376,
+      "types": "index.d.ts",
+      "module": "index.js",
+      "main": "dist/zrender.js",
+      "type": "module",
+      "hasExports": true,
+      "sideEffects": [
+        "lib/canvas/canvas.js",
+        "lib/svg/svg.js",
+        "lib/all.js"
+      ],
+      "hasInstallScripts": [],
+      "maintainers": [
+        "ecomfe-core",
+        "leeight",
+        "gdjinbo",
+        "luyuan",
+        "ksky521",
+        "lang",
+        "100pah",
+        "jinzhan",
+        "ovilia",
+        "gkiwi001",
+        "zttonly",
+        "okaychen",
+        "xdbobname",
+        "fuqiang15",
+        "ecomfe-admin",
+        "kaivean",
+        "errorrik",
+        "otakustay",
+        "justineo",
+        "hixuanxuan"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/ecomfe/zrender.git"
+      },
+      "weeklyDownloads": 12554761,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@nivo/line",
+      "registryUrl": "https://registry.npmjs.org/@nivo%2Fline",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@nivo/line",
+      "distTags": {
+        "next": "0.34.0-1",
+        "latest": "0.99.0"
+      },
+      "latest": "0.99.0",
+      "latestPublishedAt": "2025-05-23T14:58:03.476Z",
+      "firstPublishedAt": "2017-12-05T15:02:40.558Z",
+      "recentVersions": [
+        {
+          "version": "0.99.0",
+          "time": "2025-05-23T14:58:03.476Z"
+        },
+        {
+          "version": "0.98.0",
+          "time": "2025-05-16T21:28:25.109Z"
+        },
+        {
+          "version": "0.97.0",
+          "time": "2025-05-16T15:17:07.271Z"
+        },
+        {
+          "version": "0.96.0",
+          "time": "2025-05-13T04:11:20.482Z"
+        },
+        {
+          "version": "0.95.0",
+          "time": "2025-05-12T10:48:59.166Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "react": "^16.14 || ^17.0 || ^18.0 || ^19.0"
+      },
+      "dependencies": {
+        "@nivo/annotations": "0.99.0",
+        "@nivo/axes": "0.99.0",
+        "@nivo/colors": "0.99.0",
+        "@nivo/core": "0.99.0",
+        "@nivo/legends": "0.99.0",
+        "@nivo/scales": "0.99.0",
+        "@nivo/theming": "0.99.0",
+        "@nivo/tooltip": "0.99.0",
+        "@nivo/voronoi": "0.99.0",
+        "@react-spring/web": "9.4.5 || ^9.7.2 || ^10.0",
+        "@types/d3-shape": "^3.1.6",
+        "d3-shape": "^3.2.0"
+      },
+      "unpackedSize": 371442,
+      "fileCount": 42,
+      "types": "./dist/types/index.d.ts",
+      "module": "./dist/nivo-line.mjs",
+      "main": "./dist/nivo-line.cjs.js",
+      "hasExports": true,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "plouc"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/plouc/nivo.git",
+        "directory": "packages/line"
+      },
+      "weeklyDownloads": 1252055,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@nivo/core",
+      "registryUrl": "https://registry.npmjs.org/@nivo%2Fcore",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@nivo/core",
+      "distTags": {
+        "next": "0.34.0-1",
+        "latest": "0.99.0"
+      },
+      "latest": "0.99.0",
+      "latestPublishedAt": "2025-05-23T14:57:56.178Z",
+      "firstPublishedAt": "2017-12-05T15:02:27.951Z",
+      "recentVersions": [
+        {
+          "version": "0.99.0",
+          "time": "2025-05-23T14:57:56.178Z"
+        },
+        {
+          "version": "0.98.0",
+          "time": "2025-05-16T21:28:16.083Z"
+        },
+        {
+          "version": "0.97.0",
+          "time": "2025-05-16T15:17:00.041Z"
+        },
+        {
+          "version": "0.96.0",
+          "time": "2025-05-13T04:11:13.259Z"
+        },
+        {
+          "version": "0.95.0",
+          "time": "2025-05-12T10:48:51.954Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "react": "^16.14 || ^17.0 || ^18.0 || ^19.0"
+      },
+      "dependencies": {
+        "@nivo/theming": "0.99.0",
+        "@nivo/tooltip": "0.99.0",
+        "@react-spring/web": "9.4.5 || ^9.7.2 || ^10.0",
+        "@types/d3-shape": "^3.1.6",
+        "d3-color": "^3.1.0",
+        "d3-format": "^1.4.4",
+        "d3-interpolate": "^3.0.1",
+        "d3-scale": "^4.0.2",
+        "d3-scale-chromatic": "^3.0.0",
+        "d3-shape": "^3.2.0",
+        "d3-time-format": "^3.0.0",
+        "lodash": "^4.17.21",
+        "react-virtualized-auto-sizer": "^1.0.26",
+        "use-debounce": "^10.0.4"
+      },
+      "unpackedSize": 254394,
+      "fileCount": 8,
+      "types": "./index.d.ts",
+      "module": "./dist/nivo-core.mjs",
+      "main": "./dist/nivo-core.cjs.js",
+      "hasExports": true,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "plouc"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/plouc/nivo.git",
+        "directory": "packages/core"
+      },
+      "weeklyDownloads": 2081763,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@mui/x-charts",
+      "registryUrl": "https://registry.npmjs.org/@mui%2Fx-charts",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@mui/x-charts",
+      "distTags": {
+        "latest-v7": "7.29.1",
+        "next": "9.0.0-rc.0",
+        "latest": "9.20.0",
+        "latest-v8": "8.29.7"
+      },
+      "latest": "9.20.0",
+      "latestPublishedAt": "2026-12-18T10:51:01.187Z",
+      "firstPublishedAt": "2023-06-22T13:41:57.254Z",
+      "recentVersions": [
+        {
+          "version": "9.20.0",
+          "time": "2026-12-18T10:51:01.187Z"
+        },
+        {
+          "version": "8.29.7",
+          "time": "2026-12-18T10:41:25.762Z"
+        },
+        {
+          "version": "9.19.0",
+          "time": "2026-12-03T11:37:45.375Z"
+        },
+        {
+          "version": "9.18.1",
+          "time": "2026-11-16T12:37:50.424Z"
+        },
+        {
+          "version": "9.18.0",
+          "time": "2026-11-13T10:34:42.447Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "react": "^17.0.0 || ^18.0.0 || ^19.0.0",
+        "react-dom": "^17.0.0 || ^18.0.0 || ^19.0.0",
+        "@mui/system": "^7.3.0 || ^9.0.0",
+        "@mui/material": "^7.3.0 || ^9.0.0",
+        "@emotion/react": "^11.9.0",
+        "@emotion/styled": "^11.8.1"
+      },
+      "peerDependenciesMeta": {
+        "@emotion/react": {
+          "optional": true
+        },
+        "@emotion/styled": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "clsx": "^2.1.1",
+        "@mui/utils": "^9.6.0",
+        "prop-types": "^15.8.1",
+        "bezier-easing": "^3.2.0",
+        "@babel/runtime": "^7.29.7 || ^8.0.0",
+        "@base-ui/utils": "^0.5.0",
+        "@mui/x-internals": "9.19.0",
+        "@mui/x-charts-vendor": "9.19.0",
+        "@mui/x-internal-gestures": "9.19.0"
+      },
+      "unpackedSize": 7790249,
+      "fileCount": 3006,
+      "types": "./index.d.ts",
+      "main": "./index.js",
+      "type": "commonjs",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "cherniavskii",
+        "lukastyla",
+        "alexandrefauquette",
+        "danailh",
+        "flaviendelangle",
+        "oliviertassinari",
+        "mbilalshafi",
+        "jcquintas",
+        "kyusuf",
+        "michelengelen",
+        "noraleonte",
+        "arminmeh",
+        "romgrk",
+        "bernardobelchior",
+        "rita-codes",
+        "janpotoms"
+      ],
+      "repository": {
+        "url": "git+https://github.com/mui/mui-x.git",
+        "type": "git",
+        "directory": "packages/x-charts"
+      },
+      "weeklyDownloads": 1940561,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@mui/x-charts-pro",
+      "registryUrl": "https://registry.npmjs.org/@mui%2Fx-charts-pro",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@mui/x-charts-pro",
+      "distTags": {
+        "latest-v7": "7.29.1",
+        "next": "9.0.0-rc.0",
+        "latest": "9.20.0",
+        "latest-v8": "8.29.7"
+      },
+      "latest": "9.20.0",
+      "latestPublishedAt": "2026-12-18T10:51:49.628Z",
+      "firstPublishedAt": "2024-08-09T13:21:35.972Z",
+      "recentVersions": [
+        {
+          "version": "9.20.0",
+          "time": "2026-12-18T10:51:49.628Z"
+        },
+        {
+          "version": "8.29.7",
+          "time": "2026-12-18T10:40:05.058Z"
+        },
+        {
+          "version": "9.19.0",
+          "time": "2026-12-03T11:39:46.573Z"
+        },
+        {
+          "version": "9.18.1",
+          "time": "2026-11-16T12:37:54.890Z"
+        },
+        {
+          "version": "9.18.0",
+          "time": "2026-11-13T10:34:46.176Z"
+        }
+      ],
+      "license": "SEE LICENSE IN LICENSE",
+      "peerDependencies": {
+        "react": "^17.0.0 || ^18.0.0 || ^19.0.0",
+        "react-dom": "^17.0.0 || ^18.0.0 || ^19.0.0",
+        "@mui/system": "^7.3.0 || ^9.0.0",
+        "@mui/material": "^7.3.0 || ^9.0.0",
+        "@emotion/react": "^11.9.0",
+        "@emotion/styled": "^11.8.1"
+      },
+      "peerDependenciesMeta": {
+        "@emotion/react": {
+          "optional": true
+        },
+        "@emotion/styled": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "clsx": "^2.1.1",
+        "@mui/utils": "^9.6.0",
+        "prop-types": "^15.8.1",
+        "@mui/x-charts": "^9.20.0",
+        "@babel/runtime": "^7.29.7 || ^8.0.0",
+        "@base-ui/utils": "^0.5.0",
+        "@mui/x-license": "^9.20.0",
+        "@mui/x-internals": "9.19.0",
+        "@mui/x-charts-vendor": "9.19.0",
+        "@mui/x-internal-gestures": "9.19.0"
+      },
+      "unpackedSize": 1999957,
+      "fileCount": 1133,
+      "types": "./index.d.ts",
+      "main": "./index.js",
+      "type": "commonjs",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "cherniavskii",
+        "lukastyla",
+        "alexandrefauquette",
+        "danailh",
+        "flaviendelangle",
+        "oliviertassinari",
+        "mbilalshafi",
+        "jcquintas",
+        "kyusuf",
+        "michelengelen",
+        "noraleonte",
+        "arminmeh",
+        "romgrk",
+        "bernardobelchior",
+        "rita-codes",
+        "janpotoms"
+      ],
+      "repository": {
+        "url": "git+https://github.com/mui/mui-x.git",
+        "type": "git",
+        "directory": "packages/x-charts-pro"
+      },
+      "weeklyDownloads": 422590,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@mui/material",
+      "registryUrl": "https://registry.npmjs.org/@mui%2Fmaterial",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@mui/material",
+      "distTags": {
+        "canary": "6.1.1-dev.20240919-130050-82a6448768",
+        "latest-v5": "5.18.0",
+        "latest-v6": "6.5.0",
+        "latest-v7": "7.3.11",
+        "latest": "9.6.0",
+        "next": "10.0.0-alpha.0"
+      },
+      "latest": "9.6.0",
+      "latestPublishedAt": "2026-11-23T08:54:07.414Z",
+      "firstPublishedAt": "2021-09-02T07:46:48.738Z",
+      "recentVersions": [
+        {
+          "version": "9.6.0",
+          "time": "2026-11-23T08:54:07.414Z"
+        },
+        {
+          "version": "10.0.0-alpha.0",
+          "time": "2026-10-12T10:32:05.584Z"
+        },
+        {
+          "version": "9.5.0",
+          "time": "2026-10-09T09:12:59.956Z"
+        },
+        {
+          "version": "9.4.0",
+          "time": "2026-08-27T15:17:01.745Z"
+        },
+        {
+          "version": "9.3.1",
+          "time": "2026-08-06T09:30:28.365Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "react": "^17.0.0 || ^18.0.0 || ^19.0.0",
+        "react-dom": "^17.0.0 || ^18.0.0 || ^19.0.0",
+        "@types/react": "^17.0.0 || ^18.0.0 || ^19.0.0",
+        "@emotion/react": "^11.5.0",
+        "@emotion/styled": "^11.3.0",
+        "@mui/material-pigment-css": "^9.6.0"
+      },
+      "peerDependenciesMeta": {
+        "@types/react": {
+          "optional": true
+        },
+        "@emotion/react": {
+          "optional": true
+        },
+        "@emotion/styled": {
+          "optional": true
+        },
+        "@mui/material-pigment-css": {
+          "optional": true
+        }
+      },
+      "dependencies": {
+        "clsx": "^2.1.1",
+        "csstype": "^3.2.3",
+        "react-is": "^19.3.0",
+        "@mui/types": "^9.6.0",
+        "@mui/utils": "^9.6.0",
+        "prop-types": "^15.8.1",
+        "@mui/system": "^9.6.0",
+        "@babel/runtime": "^7.29.7 || ^8.0.5",
+        "@popperjs/core": "^2.11.8",
+        "react-transition-group": "^4.4.5",
+        "@mui/core-downloads-tracker": "^9.6.0",
+        "@types/react-transition-group": "^4.4.12"
+      },
+      "unpackedSize": 8703158,
+      "fileCount": 2756,
+      "types": "./index.d.ts",
+      "main": "./index.js",
+      "type": "commonjs",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "diegoandai",
+        "brijeshb42",
+        "michaldudak",
+        "mnajdova",
+        "siriwatknp",
+        "aarongarciah",
+        "atomiks",
+        "oliviertassinari",
+        "silviuaavram",
+        "janpotoms"
+      ],
+      "repository": {
+        "url": "git+https://github.com/mui/material-ui.git",
+        "type": "git",
+        "directory": "packages/mui-material"
+      },
+      "weeklyDownloads": 15449671,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "victory",
+      "registryUrl": "https://registry.npmjs.org/victory",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/victory",
+      "distTags": {
+        "next": "38.0.1-canary-20261107172208",
+        "latest": "38.2.1"
+      },
+      "latest": "38.2.1",
+      "latestPublishedAt": "2026-12-17T19:40:07.247Z",
+      "firstPublishedAt": "2015-07-02T23:08:54.819Z",
+      "recentVersions": [
+        {
+          "version": "38.2.1",
+          "time": "2026-12-17T19:40:07.247Z"
+        },
+        {
+          "version": "38.2.0",
+          "time": "2026-12-11T05:43:41.024Z"
+        },
+        {
+          "version": "38.1.1",
+          "time": "2026-11-20T23:34:54.097Z"
+        },
+        {
+          "version": "38.1.0",
+          "time": "2026-11-12T20:27:07.628Z"
+        },
+        {
+          "version": "38.0.1",
+          "time": "2026-11-08T16:37:36.511Z"
+        }
+      ],
+      "license": "MIT",
+      "peerDependencies": {
+        "react": ">=18"
+      },
+      "dependencies": {
+        "victory-bar": "38.2.1",
+        "victory-pie": "38.2.1",
+        "victory-area": "38.2.1",
+        "victory-axis": "38.2.1",
+        "victory-core": "38.2.1",
+        "victory-line": "38.2.1",
+        "victory-chart": "38.2.1",
+        "victory-group": "38.2.1",
+        "victory-stack": "38.2.1",
+        "victory-canvas": "38.2.1",
+        "victory-legend": "38.2.1",
+        "victory-scatter": "38.2.1",
+        "victory-tooltip": "38.2.1",
+        "victory-voronoi": "38.2.1",
+        "victory-box-plot": "38.2.1",
+        "victory-errorbar": "38.2.1",
+        "victory-histogram": "38.2.1",
+        "victory-brush-line": "38.2.1",
+        "victory-polar-axis": "38.2.1",
+        "victory-candlestick": "38.2.1",
+        "victory-shared-events": "38.2.1",
+        "victory-zoom-container": "38.2.1",
+        "victory-brush-container": "38.2.1",
+        "victory-create-container": "38.2.1",
+        "victory-cursor-container": "38.2.1",
+        "victory-voronoi-container": "38.2.1",
+        "victory-selection-container": "38.2.1"
+      },
+      "unpackedSize": 30182,
+      "fileCount": 8,
+      "types": "./dist/index.d.cts",
+      "module": "./dist/index.mjs",
+      "main": "./dist/index.cjs",
+      "hasExports": true,
+      "sideEffects": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "sarmeyer",
+        "mariano-formidable",
+        "ryan.roemer",
+        "formidable-owner",
+        "formidablelabs",
+        "sarahformidable",
+        "ceceppa",
+        "victory-ci",
+        "bmathews",
+        "coopy",
+        "boygirl",
+        "chrisbolin",
+        "david-davidson"
+      ],
+      "repository": {
+        "url": "https://github.com/FormidableLabs/victory",
+        "type": "git"
+      },
+      "weeklyDownloads": 791852,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "uplot",
+      "registryUrl": "https://registry.npmjs.org/uplot",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/uplot",
+      "distTags": {
+        "latest": "1.6.32"
+      },
+      "latest": "1.6.32",
+      "latestPublishedAt": "2025-03-14T02:51:47.242Z",
+      "firstPublishedAt": "2020-03-10T06:01:51.537Z",
+      "recentVersions": [
+        {
+          "version": "1.6.32",
+          "time": "2025-03-14T02:51:47.242Z"
+        },
+        {
+          "version": "1.6.31",
+          "time": "2024-09-28T03:08:04.610Z"
+        },
+        {
+          "version": "1.6.30",
+          "time": "2024-01-29T20:42:59.466Z"
+        },
+        {
+          "version": "1.6.29",
+          "time": "2024-01-29T02:44:20.162Z"
+        },
+        {
+          "version": "1.6.28",
+          "time": "2023-12-29T19:16:13.942Z"
+        }
+      ],
+      "license": "MIT",
+      "unpackedSize": 545468,
+      "fileCount": 9,
+      "types": "./dist/uPlot.d.ts",
+      "module": "./dist/uPlot.esm.js",
+      "main": "./dist/uPlot.cjs.js",
+      "hasExports": false,
+      "hasInstallScripts": [],
+      "maintainers": [
+        "leeoniya"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/leeoniya/uPlot.git"
+      },
+      "weeklyDownloads": 1318004,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    },
+    {
+      "name": "@unovis/react",
+      "registryUrl": "https://registry.npmjs.org/@unovis%2Freact",
+      "downloadsUrl": "https://api.npmjs.org/downloads/point/last-week/@unovis/react",
+      "distTags": {
+        "beta": "1.9.1-beta.20261219.ge48d25eb8ede",
+        "latest": "1.9.0"
+      },
+      "latest": "1.9.0",
+      "latestPublishedAt": "2026-12-18T22:01:14.119Z",
+      "firstPublishedAt": "2022-09-07T21:34:50.943Z",
+      "recentVersions": [
+        {
+          "version": "1.9.1-beta.20261219.ge48d25eb8ede",
+          "time": "2026-12-19T12:52:28.428Z"
+        },
+        {
+          "version": "1.9.0",
+          "time": "2026-12-18T22:01:14.119Z"
+        },
+        {
+          "version": "1.8.2-beta.20261215.g800417e53e93",
+          "time": "2026-12-15T12:58:19.025Z"
+        },
+        {
+          "version": "1.8.2-beta.20261211.g7453b12586d1",
+          "time": "2026-12-11T15:50:58.900Z"
+        },
+        {
+          "version": "1.8.2-beta.20261208.g3c81ccd2d97f",
+          "time": "2026-12-08T12:55:01.900Z"
+        }
+      ],
+      "license": "Apache-2.0",
+      "peerDependencies": {
+        "react": ">=16.8.0 || ^17 || ^18 || ^19",
+        "react-dom": ">=16.8.0 || ^17 || ^18 || ^19",
+        "@unovis/ts": "1.9.0"
+      },
+      "unpackedSize": 230730,
+      "fileCount": 121,
+      "types": "./index.d.ts",
+      "main": "./index.js",
+      "type": "module",
+      "hasExports": true,
+      "sideEffects": [
+        "composites/time-series/style.module.css.js",
+        "dist/composites/time-series/style.module.css.js"
+      ],
+      "hasInstallScripts": [],
+      "maintainers": [
+        "rokotyan",
+        "lee00678",
+        "suryatejahanumandla"
+      ],
+      "repository": {
+        "url": "git+https://github.com/f5/unovis.git",
+        "type": "git",
+        "directory": "packages/react"
+      },
+      "weeklyDownloads": 41807,
+      "weeklyDownloadsRange": "2026-12-15 ~ 2026-12-21"
+    }
+  ],
+  "repos": [
+    {
+      "repo": "recharts/recharts",
+      "url": "https://api.github.com/repos/recharts/recharts",
+      "fullName": "recharts/recharts",
+      "stars": 27950,
+      "forks": 2153,
+      "openIssues": 549,
+      "license": "MIT",
+      "pushedAt": "2026-12-22T09:23:50Z",
+      "archived": false,
+      "owner": "recharts",
+      "ownerType": "Organization"
+    },
+    {
+      "repo": "airbnb/visx",
+      "url": "https://api.github.com/repos/airbnb/visx",
+      "fullName": "airbnb/visx",
+      "stars": 21145,
+      "forks": 787,
+      "openIssues": 177,
+      "license": "MIT",
+      "pushedAt": "2026-06-22T14:25:22Z",
+      "archived": false,
+      "owner": "airbnb",
+      "ownerType": "Organization"
+    },
+    {
+      "repo": "chartjs/Chart.js",
+      "url": "https://api.github.com/repos/chartjs/Chart.js",
+      "fullName": "chartjs/Chart.js",
+      "stars": 67901,
+      "forks": 12015,
+      "openIssues": 527,
+      "license": "MIT",
+      "pushedAt": "2026-12-21T18:40:46Z",
+      "archived": false,
+      "owner": "chartjs",
+      "ownerType": "Organization"
+    },
+    {
+      "repo": "reactchartjs/react-chartjs-2",
+      "url": "https://api.github.com/repos/reactchartjs/react-chartjs-2",
+      "fullName": "reactchartjs/react-chartjs-2",
+      "stars": 6941,
+      "forks": 2415,
+      "openIssues": 5,
+      "license": "MIT",
+      "pushedAt": "2026-12-19T23:01:26Z",
+      "archived": false,
+      "owner": "reactchartjs",
+      "ownerType": "Organization"
+    },
+    {
+      "repo": "apache/echarts",
+      "url": "https://api.github.com/repos/apache/echarts",
+      "fullName": "apache/echarts",
+      "stars": 68018,
+      "forks": 19908,
+      "openIssues": 1555,
+      "license": "Apache-2.0",
+      "pushedAt": "2026-12-15T19:12:25Z",
+      "archived": false,
+      "owner": "apache",
+      "ownerType": "Organization"
+    },
+    {
+      "repo": "hustcc/echarts-for-react",
+      "url": "https://api.github.com/repos/hustcc/echarts-for-react",
+      "fullName": "hustcc/echarts-for-react",
+      "stars": 5010,
+      "forks": 647,
+      "openIssues": 45,
+      "license": "MIT",
+      "pushedAt": "2026-11-17T11:22:09Z",
+      "archived": false,
+      "owner": "hustcc",
+      "ownerType": "User"
+    },
+    {
+      "repo": "plouc/nivo",
+      "url": "https://api.github.com/repos/plouc/nivo",
+      "fullName": "plouc/nivo",
+      "stars": 14153,
+      "forks": 1080,
+      "openIssues": 83,
+      "license": "MIT",
+      "pushedAt": "2026-07-21T02:46:40Z",
+      "archived": false,
+      "owner": "plouc",
+      "ownerType": "User"
+    },
+    {
+      "repo": "mui/mui-x",
+      "url": "https://api.github.com/repos/mui/mui-x",
+      "fullName": "mui/mui-x",
+      "stars": 5894,
+      "forks": 1887,
+      "openIssues": 1242,
+      "pushedAt": "2026-12-22T10:30:21Z",
+      "archived": false,
+      "owner": "mui",
+      "ownerType": "Organization"
+    },
+    {
+      "repo": "FormidableLabs/victory",
+      "url": "https://api.github.com/repos/FormidableLabs/victory",
+      "fullName": "FormidableLabs/victory",
+      "stars": 11286,
+      "forks": 542,
+      "openIssues": 96,
+      "license": "NOASSERTION",
+      "pushedAt": "2026-12-17T19:38:53Z",
+      "archived": false,
+      "owner": "FormidableLabs",
+      "ownerType": "Organization"
+    },
+    {
+      "repo": "leeoniya/uPlot",
+      "url": "https://api.github.com/repos/leeoniya/uPlot",
+      "fullName": "leeoniya/uPlot",
+      "stars": 10752,
+      "forks": 476,
+      "openIssues": 68,
+      "license": "MIT",
+      "pushedAt": "2026-12-22T07:18:15Z",
+      "archived": false,
+      "owner": "leeoniya",
+      "ownerType": "User"
+    },
+    {
+      "repo": "f5/unovis",
+      "url": "https://api.github.com/repos/f5/unovis",
+      "fullName": "f5/unovis",
+      "stars": 2879,
+      "forks": 76,
+      "openIssues": 100,
+      "license": "Apache-2.0",
+      "pushedAt": "2026-12-18T22:15:55Z",
+      "archived": false,
+      "owner": "f5",
+      "ownerType": "Organization"
+    }
+  ]
+}

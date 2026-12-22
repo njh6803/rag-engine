@@ -1,0 +1,32 @@
+{
+  "node": "v24.19.0",
+  "error": null,
+  "verdict": "SVG 도 canvas 도 없는 빈 상자다",
+  "length": 108,
+  "tags": {
+    "svg": 0,
+    "path": 0,
+    "line": 0,
+    "circle": 0,
+    "text": 0,
+    "canvas": 0,
+    "div": 1,
+    "title": 0,
+    "desc": 0
+  },
+  "linePathCount": 0,
+  "pathDataHeads": [],
+  "classNames": [
+    "echarts-for-react"
+  ],
+  "cssVariables": [],
+  "inlineStyleCount": 1,
+  "roles": [
+    "img"
+  ],
+  "ariaAttributes": [
+    "aria-label"
+  ],
+  "tabindexCount": 0,
+  "head": "<div style=\"height:320px;width:640px\" class=\"echarts-for-react \" role=\"img\" aria-label=\"검색 평가 지표의 흐름\"></div>"
+}
