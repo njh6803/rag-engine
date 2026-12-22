@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>검색 시험: 결과 카드의 오래됨과 확인한 날</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="try" admin="{{ yes }}" hint-size="232px,320px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--spacing-8);">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-6);">
+<header class="flex flex-col gap-1">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">검색 시험</h1>
+<p class="text-body text-text-muted" style="margin: 0;">MCP 클라이언트가 같은 질문으로 검색하면 받는 결과입니다.</p>
+</header>
+
+<form role="search" class="flex flex-col gap-2" style="margin: 0;" onSubmit="{{ noSubmit }}">
+<div class="flex items-start gap-2">
+<div style="flex: 1 1 auto; min-width: 0;"><x-import component-from-global-scope="AgentOsUi.TextField" label="질문" hide-label="{{ yes }}" value="육아휴직 신청 기간" placeholder="찾을 내용을 적으세요"></x-import></div>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="submit">검색</x-import>
+</div>
+<p class="flex items-center gap-1 text-small text-text-muted" style="margin: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="lock" size="14"></x-import>질문은 저장하지 않습니다.</p>
+</form>
+
+<div class="flex flex-wrap items-start" style="gap: var(--spacing-8);">
+<aside aria-labelledby="cond-title" class="flex flex-col" style="flex: 0 0 272px; box-sizing: border-box; gap: var(--spacing-4); padding: var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<h2 id="cond-title" class="text-body font-semibold" style="margin: 0;">검색 조건</h2>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">지식베이스</span><select value="{{ kb }}" onChange="{{ pickKb }}" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option value="전사 지식">전사 지식 (기본)</option><option>영업 지원</option><option>개발 문서</option></select></label>
+<dc-import name="cmp-multi" label="그룹 거르기" noun="그룹" items="{{ groupItems }}" open="{{ no }}" query="" help="고른 그룹의 문서에서만 찾습니다. 비우면 이 지식베이스의 모든 그룹에서 찾습니다. 고를 수 있는 그룹은 이 지식베이스에 든 그룹입니다." hint-size="240px,150px"></dc-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="결과 수" type="number" value="10"></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="최소 점수" optional="{{ yes }}" placeholder="예: 0.5" help="이 점수보다 낮은 조각은 빼고 보입니다."></x-import>
+<fieldset class="flex flex-col" style="gap: var(--spacing-3); margin: 0; padding: var(--spacing-4) 0 0; border: 0; border-top: 1px solid var(--border); min-width: 0;">
+<legend class="text-small font-medium" style="float: left; width: 100%; padding: 0; margin: 0 0 var(--spacing-1);">갱신일 <span class="text-text-muted" style="font-weight: normal;">선택</span></legend>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이후" type="date"></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이전" type="date"></x-import>
+<p class="text-small text-text-muted" style="margin: 0;">문서가 마지막으로 고쳐진 날입니다. 서버 폴더는 파일의 수정 시각입니다. MCP 클라이언트가 최근 문서만 찾을 때 넣는 조건과 같습니다.</p>
+</fieldset>
+</aside>
+
+<section aria-labelledby="result-title" class="flex flex-col gap-3" style="flex: 1 1 480px; min-width: 0;">
+<h2 id="result-title" class="text-body font-semibold" style="margin: 0;">결과 3건, <span class="font-mono text-mono">164ms</span> 걸림</h2>
+
+<x-import component-from-global-scope="AgentOsUi.Card" padding="4">
+<article class="flex flex-col gap-2">
+<div class="flex items-center gap-3 text-small"><span class="font-mono text-mono font-medium">1위</span><span class="font-mono text-mono">점수 0.84</span></div>
+<a href="#" class="text-body font-medium" style="width: fit-content;">2026 취업 규칙.pdf</a>
+<p class="text-small text-text-muted" style="margin: 0;"><span class="font-mono text-mono">nas-policies</span>, 키 <span class="font-mono text-mono">policies/취업 규칙/2026 취업 규칙.pdf</span></p>
+<p class="flex items-center gap-3 flex-wrap text-small" style="margin: 0;"><span>18쪽, 제7장 휴직 &gt; 제42조 육아휴직, 문단</span><span class="text-text-muted">인사 규정</span></p>
+<p class="text-body" style="margin: 0;">직원은 만 8세 이하 자녀를 양육하기 위해 육아휴직을 신청할 수 있다. 신청은 휴직 시작 30일 전까지 인사팀에 서면으로 한다. 휴직 기간은 자녀 1명당 1년 이내로 하고 두 번까지 나누어 쓸 수 있다.</p>
+<div class="flex items-center gap-4 flex-wrap text-small"><a href="#">문서 화면에서 이 조각 보기</a><span class="text-text-muted">갱신 <span class="font-mono text-mono">2025-12-01</span></span><span class="text-text-muted">확인 <span class="font-mono text-mono">2026-10-02</span></span><button type="button" class="text-small" style="margin-left: auto; padding: 0; border: 0; background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">접기</button></div>
+</article>
+</x-import>
+
+<x-import component-from-global-scope="AgentOsUi.Card" padding="4">
+<article class="flex flex-col gap-2">
+<div class="flex items-center gap-3 text-small"><span class="font-mono text-mono font-medium">2위</span><span class="font-mono text-mono">점수 0.71</span></div>
+<a href="#" class="text-body font-medium" style="width: fit-content;">복리후생 안내.docx</a>
+<p class="text-small text-text-muted" style="margin: 0;"><span class="font-mono text-mono">nas-policies</span>, 키 <span class="font-mono text-mono">policies/복리후생/복리후생 안내.docx</span></p>
+<p class="flex items-center gap-3 flex-wrap text-small" style="margin: 0;"><span>육아 지원 &gt; 육아휴직 급여, 문단</span><span class="text-text-muted">인사 규정</span></p>
+<p class="text-body" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">육아휴직 기간에는 고용보험의 육아휴직 급여를 받는다. 회사는 복직 후 6개월을 근무하면 휴직 기간의 급여 차액 일부를 복직 지원금으로 준다.</p>
+<div class="flex items-center gap-4 text-small"><button type="button" class="text-small" style="padding: 0; border: 0; background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">더 보기</button><dc-import name="cmp-stale" hint-size="54px,20px"></dc-import><span class="text-text-muted">갱신 <span class="font-mono text-mono">2025-06-02</span></span><span class="text-text-muted">확인한 날 없음</span></div>
+</article>
+</x-import>
+
+<x-import component-from-global-scope="AgentOsUi.Card" padding="4">
+<article class="flex flex-col gap-2">
+<div class="flex items-center gap-3 text-small"><span class="font-mono text-mono font-medium">3위</span><span class="font-mono text-mono">점수 0.63</span></div>
+<a href="#" class="text-body font-medium" style="width: fit-content;">육아휴직 신청 안내</a>
+<p class="text-small text-text-muted" style="margin: 0;"><span class="font-mono text-mono">groupware-push</span>, 키 <span class="font-mono text-mono">board/notice/1842</span></p>
+<p class="flex items-center gap-3 flex-wrap text-small" style="margin: 0;"><span>신청 방법, 문단</span><span class="text-text-muted">전사 공통</span></p>
+<p class="text-body" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">육아휴직을 쓰려는 직원은 그룹웨어의 전자결재에서 육아휴직 신청서를 올린다. 휴직 시작 30일 전까지 올리고, 가족관계증명서를 함께 붙인다.</p>
+<div class="flex items-center gap-4 text-small"><button type="button" class="text-small" style="padding: 0; border: 0; background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">더 보기</button><span class="text-text-muted">갱신 <span class="font-mono text-mono">2023-08-21</span></span><span class="text-text-muted">확인 주기 없음</span></div>
+</article>
+</x-import>
+
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1140}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      yes: true,
+      no: false,
+      kb: (this.state && this.state.kb) || '전사 지식',
+      pickKb: (e) => this.setState({ kb: e.target.value }),
+      noSubmit: (e) => e.preventDefault(),
+      groupItems: [
+        { name: '인사 규정', sub: '문서 312건' },
+        { name: '전사 공통', sub: '문서 1,240건', isDefault: true },
+        { name: '법무', sub: '문서 86건' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
