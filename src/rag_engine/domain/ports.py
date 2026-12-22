@@ -680,8 +680,14 @@ class VectorIndex(Protocol):
         """(문서, 버전)의 색인 상태를 지운다. 없으면 아무것도 하지 않는다."""
         ...
 
-    async def delete_states(self, document_id: UUID) -> None:
-        """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도)."""
+    async def list_pending_versions(self, document_id: UUID) -> list[IndexVersion]:
+        """만드는 중인 버전 가운데 그 문서의 색인 상태가 `pending`인 것을 버전 ID 순으로 낸다."""
+        ...
+
+    async def delete_states(self, document_id: UUID) -> list[IndexVersion]:
+        """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도). 지운 것 가운데
+        `pending`이 있던 만드는 중인 버전을 버전 ID 순으로 낸다. 지우는 문장이 본 것이라,
+        `list_pending_versions`로 먼저 읽은 뒤에 커밋된 `pending`도 든다."""
         ...
 
     async def delete_states_of_version(self, index_version_id: UUID) -> None:

@@ -36,6 +36,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
+from rag_engine.adapters.postgres.catalog import index_version_of
 from rag_engine.adapters.postgres.overall_status import of_deleted_source
 from rag_engine.domain.entities import (
     BlockKind,
@@ -48,6 +49,7 @@ from rag_engine.domain.entities import (
     IndexState,
     IndexStateStatus,
     IndexVersion,
+    IndexVersionStatus,
     SearchCandidates,
     SearchDiagnosis,
     SearchFilter,
@@ -612,9 +614,40 @@ class PostgresVectorIndex:
             )
         )
 
-    async def delete_states(self, document_id: UUID) -> None:
+    async def list_pending_versions(self, document_id: UUID) -> list[IndexVersion]:
         states = tables.document_index_states
-        await self._connection.execute(sa.delete(states).where(states.c.document_id == document_id))
+        versions = tables.index_versions
+        result = await self._connection.execute(
+            sa.select(versions)
+            .join(states, states.c.index_version_id == versions.c.id)
+            .where(
+                states.c.document_id == document_id,
+                states.c.status == IndexStateStatus.PENDING.value,
+                versions.c.status == IndexVersionStatus.BUILDING.value,
+            )
+            .order_by(versions.c.id)
+        )
+        return [index_version_of(row) for row in result.mappings()]
+
+    async def delete_states(self, document_id: UUID) -> list[IndexVersion]:
+        states = tables.document_index_states
+        versions = tables.index_versions
+        deleted = (
+            sa.delete(states)
+            .where(states.c.document_id == document_id)
+            .returning(states.c.index_version_id, states.c.status)
+            .cte("deleted")
+        )
+        result = await self._connection.execute(
+            sa.select(versions)
+            .join(deleted, deleted.c.index_version_id == versions.c.id)
+            .where(
+                deleted.c.status == IndexStateStatus.PENDING.value,
+                versions.c.status == IndexVersionStatus.BUILDING.value,
+            )
+            .order_by(versions.c.id)
+        )
+        return [index_version_of(row) for row in result.mappings()]
 
     async def delete_states_of_version(self, index_version_id: UUID) -> None:
         states = tables.document_index_states

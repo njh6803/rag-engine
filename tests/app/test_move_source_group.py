@@ -5,6 +5,7 @@
 작업을 먼저 꺼내므로, `pipeline.claim()`은 옮기기 작업이 넣어져 있으면 그것을 먼저 낸다.
 """
 
+import asyncio
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -13,9 +14,16 @@ import sqlalchemy as sa
 from tests.app.test_cleanup import run_cleanup_at
 from tests.records import NOW
 from tests.support.docx_files import docx_bytes
-from tests.support.interleaving import interrupting_embedder_for
-from tests.support.pipeline import LEASE_SECONDS, Pipeline
-from tests.support.reindex import set_chunk_tokens, start, versions_of
+from tests.support.interleaving import PausingUnitOfWork, interrupting_embedder_for
+from tests.support.pipeline import LEASE_SECONDS, MAX_UPLOAD_BYTES, Pipeline
+from tests.support.reindex import (
+    MOMENT_SECONDS,
+    ingest_and_index,
+    set_chunk_tokens,
+    start,
+    versions_of,
+    wait_for_lock_waiter,
+)
 from tests.support.schedule_sources import SEOUL_CALCULATOR
 from tests.support.scripted_connectors import ScriptedFolder, ScriptedRegistry
 from tests.support.sync_world import make_pull_source, run_sync
@@ -24,9 +32,12 @@ from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.app import group_move
+from rag_engine.app.add_knowledge_base_group import add_knowledge_base_group
 from rag_engine.app.admin_sources import SourceChange, SourceReport, source_report
+from rag_engine.app.delete_document import delete_document
 from rag_engine.app.delete_source import request_source_deletion
 from rag_engine.app.index_document import index_document
+from rag_engine.app.ingest import IngestRequest, ingest_document
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.reindex import start_reindex
 from rag_engine.app.search import SearchDeps, SearchRequest, search_documents
@@ -34,6 +45,7 @@ from rag_engine.app.sync_requests import request_sync
 from rag_engine.domain.entities import (
     Document,
     Group,
+    IndexStateStatus,
     IndexVersion,
     IndexVersionStatus,
     JobKind,
@@ -41,9 +53,14 @@ from rag_engine.domain.entities import (
     KnowledgeBase,
     Source,
 )
-from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
+from rag_engine.domain.errors import (
+    ErrorCode,
+    InvalidInput,
+    RequestError,
+    TransientFailure,
+)
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import JobOutcome
+from rag_engine.domain.ports import JobOutcome, UnitOfWork
 from rag_engine.worker.processing import process_job, run_once
 
 
@@ -501,3 +518,253 @@ async def test_재시도를_다_쓰고_멈춘_옮기기_작업을_정리_작업�
     await _work(pipeline, world.folder)
     assert (await _document(pipeline, world.source, "a.docx")).group_id == world.new.id
     assert (await run_cleanup_at(pipeline)).jobs_requeued == 0
+
+
+async def _status_and_state(
+    pipeline: Pipeline, knowledge_base_id: UUID, building_id: UUID, document_id: UUID
+) -> tuple[IndexVersionStatus, IndexStateStatus | None]:
+    """재색인이 만든 버전의 상태와 그 버전에 남은 문서의 색인 상태."""
+    async with pipeline.unit_of_work.begin() as transaction:
+        version = await transaction.catalog.get_index_version(building_id)
+        state = await transaction.index.get_state(document_id, building_id)
+    assert version is not None
+    assert version.knowledge_base_id == knowledge_base_id
+    return version.status, None if state is None else state.status
+
+
+async def _reindex(
+    pipeline: Pipeline, knowledge_base_id: UUID, unit_of_work: UnitOfWork | None = None
+) -> UUID:
+    started = await start_reindex(
+        unit_of_work or pipeline.unit_of_work,
+        PostgresIndexMaintenance(pipeline.engine),
+        compute_index_elements,
+        knowledge_base_id,
+        request_id=new_id(),
+        now=NOW,
+    )
+    return started.index_version_id
+
+
+async def _join(unit_of_work: UnitOfWork, knowledge_base_id: UUID, group_id: UUID) -> None:
+    await add_knowledge_base_group(
+        unit_of_work, knowledge_base_id, group_id, request_id=new_id(), now=NOW
+    )
+
+
+async def test_옮기는_중에_이전_그룹을_넣고_재색인해도_옮겨진_문서가_전환을_막지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    source, folder, new, _, _ = await _make_shared_world(pipeline, "a.docx")
+    other = await pipeline.add_group("영업")
+    joining, _ = await pipeline.add_knowledge_base("인사", other)
+    document = await _document(pipeline, source, "a.docx")
+    await _change_group(pipeline, source, new.id)
+    move_job = await pipeline.claim("worker-move")
+    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=1)
+    moving = asyncio.create_task(group_move.move_source_documents(pausing, move_job, lambda: NOW))
+    await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
+
+    # 옮기는 쪽은 "인사"를 잠그지 않았고, 재색인은 커밋 전의 문서를 옛 그룹으로 읽는다.
+    await _join(pipeline.unit_of_work, joining.id, pipeline.group.id)
+    starting = asyncio.create_task(_reindex(pipeline, joining.id))
+    # 재색인 시작은 `pending`을 쓴 뒤 색인을 만들면서 옮기는 쪽의 커밋을 기다린다.
+    await wait_for_lock_waiter(pipeline, starting)
+    pausing.release.set()
+    await asyncio.wait_for(moving, timeout=MOMENT_SECONDS)
+    building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
+    assert await _status_and_state(pipeline, joining.id, building_id, document.id) == (
+        IndexVersionStatus.BUILDING,
+        IndexStateStatus.PENDING,
+    )
+    await _work(pipeline, folder)
+
+    assert await _status_and_state(pipeline, joining.id, building_id, document.id) == (
+        IndexVersionStatus.CURRENT,
+        None,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Stranded:
+    """그룹이 바뀐 문서가, 이전 그룹을 그사이 새로 든 지식베이스의 만드는 중인 버전에 `pending`으로
+    남은 자리."""
+
+    document_id: UUID
+    new: Group
+    knowledge_base_id: UUID
+    building_id: UUID
+
+
+async def _reupload_while_reindexing(
+    pipeline: Pipeline, reindex_unit_of_work: UnitOfWork | None = None
+) -> tuple[UUID, Group, UUID, "asyncio.Task[UUID]"]:
+    """밀어 넣은 문서를 다른 그룹으로 다시 올리는 작업 단위가 커밋하기 직전에, 이전 그룹을
+    지식베이스 "인사"에 넣고 재색인을 시작한다. 다시 올리기는 커밋된 채로, 문서 ID, 새 그룹,
+    "인사"의 ID, 재색인 시작의 태스크를 낸다."""
+    data = _docx("휴가")
+    document_id = await ingest_and_index(pipeline, data, "휴가.docx")
+    new = await pipeline.add_group("팀B")
+    other = await pipeline.add_group("영업")
+    joining, _ = await pipeline.add_knowledge_base("인사", other)
+    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=2)
+    reupload = asyncio.create_task(
+        ingest_document(
+            pausing,
+            pipeline.blob_store,
+            IngestRequest(
+                filename="휴가.docx",
+                data=data,
+                key=None,
+                group=new.id,
+                metadata={},
+                updated_at=None,
+            ),
+            request_id=new_id(),
+            now=NOW,
+            max_upload_bytes=MAX_UPLOAD_BYTES,
+        )
+    )
+    await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
+
+    await _join(pipeline.unit_of_work, joining.id, pipeline.group.id)
+    starting = asyncio.create_task(_reindex(pipeline, joining.id, reindex_unit_of_work))
+    # 다시 올리는 쪽이 같은 문서의 색인 작업을 넣어 두어, 재색인 시작은 그 커밋을 기다린다.
+    await wait_for_lock_waiter(pipeline, starting)
+    pausing.release.set()
+    await asyncio.wait_for(reupload, timeout=MOMENT_SECONDS)
+    return document_id, new, joining.id, starting
+
+
+async def _strand_by_reupload(pipeline: Pipeline) -> _Stranded:
+    document_id, new, joining_id, starting = await _reupload_while_reindexing(pipeline)
+    building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
+    assert await _status_and_state(pipeline, joining_id, building_id, document_id) == (
+        IndexVersionStatus.BUILDING,
+        IndexStateStatus.PENDING,
+    )
+    return _Stranded(document_id, new, joining_id, building_id)
+
+
+async def test_그룹을_바꿔_다시_올리는_중에_이전_그룹을_넣고_재색인해도_전환을_막지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    stranded = await _strand_by_reupload(pipeline)
+
+    await _work(pipeline, ScriptedFolder())
+
+    assert await _status_and_state(
+        pipeline, stranded.knowledge_base_id, stranded.building_id, stranded.document_id
+    ) == (IndexVersionStatus.CURRENT, None)
+
+
+async def test_전환을_막고_남은_문서를_색인_전에_삭제해도_재색인이_전환한다(
+    pipeline: Pipeline,
+) -> None:
+    stranded = await _strand_by_reupload(pipeline)
+
+    await pipeline.delete("휴가.docx")
+    await _work(pipeline, ScriptedFolder())
+
+    assert await _status_and_state(
+        pipeline, stranded.knowledge_base_id, stranded.building_id, stranded.document_id
+    ) == (IndexVersionStatus.CURRENT, None)
+
+
+async def test_커밋_전의_재색인이_쓴_대기를_삭제가_지우면_그_재색인이_전환한다(
+    pipeline: Pipeline,
+) -> None:
+    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=2)
+    document_id, _, joining_id, starting = await _reupload_while_reindexing(pipeline, pausing)
+    await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
+
+    # 삭제는 커밋 전의 `pending`을 보지 못하고, 조각을 지우면서 재색인의 커밋을 기다린다.
+    deleting = asyncio.create_task(pipeline.delete("휴가.docx"))
+    await wait_for_lock_waiter(pipeline, deleting)
+    pausing.release.set()
+    building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
+    await asyncio.wait_for(deleting, timeout=MOMENT_SECONDS)
+
+    assert await _status_and_state(pipeline, joining_id, building_id, document_id) == (
+        IndexVersionStatus.CURRENT,
+        None,
+    )
+
+
+async def test_삭제가_커밋하기_전에_재색인이_쓴_대기를_색인_작업이_걷는다(
+    pipeline: Pipeline,
+) -> None:
+    document_id = await ingest_and_index(pipeline, _docx("휴가"), "휴가.docx")
+    other = await pipeline.add_group("영업")
+    joining, _ = await pipeline.add_knowledge_base("인사", other)
+    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=1)
+    deleting = asyncio.create_task(delete_document(pausing, "휴가.docx", source_name=None, now=NOW))
+    await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
+
+    # 삭제는 "인사"를 잠그지 않았고, 재색인은 커밋 전의 문서를 살아 있는 것으로 읽는다.
+    await _join(pipeline.unit_of_work, joining.id, pipeline.group.id)
+    starting = asyncio.create_task(_reindex(pipeline, joining.id))
+    await wait_for_lock_waiter(pipeline, starting)
+    pausing.release.set()
+    await asyncio.wait_for(deleting, timeout=MOMENT_SECONDS)
+    building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
+    assert await _status_and_state(pipeline, joining.id, building_id, document_id) == (
+        IndexVersionStatus.BUILDING,
+        IndexStateStatus.PENDING,
+    )
+    await _work(pipeline, ScriptedFolder())
+
+    assert await _status_and_state(pipeline, joining.id, building_id, document_id) == (
+        IndexVersionStatus.CURRENT,
+        None,
+    )
+
+
+async def _embedding_unavailable() -> None:
+    raise TransientFailure(ErrorCode.EMBEDDING_UNAVAILABLE, "시험용 일시 실패")
+
+
+async def test_색인_작업은_문서의_그룹이_든_지식베이스의_대기를_남긴다(
+    pipeline: Pipeline,
+) -> None:
+    await pipeline.ingest(_docx("휴가"), "휴가.docx")
+    indexing = await pipeline.claim()
+    building_id = await _reindex(pipeline, pipeline.knowledge_base.id)
+    failing = pipeline.deps(
+        embedder_for=interrupting_embedder_for(pipeline.pool, _embedding_unavailable)
+    )
+
+    with pytest.raises(TransientFailure, match="시험용 일시 실패"):
+        await index_document(failing, indexing)
+
+    assert await _status_and_state(
+        pipeline, pipeline.knowledge_base.id, building_id, indexing.index_document_id
+    ) == (IndexVersionStatus.BUILDING, IndexStateStatus.PENDING)
+
+
+async def test_남은_대기를_치우려는_사이에_문서의_그룹이_들어오면_대기를_남긴다(
+    pipeline: Pipeline,
+) -> None:
+    stranded = await _strand_by_reupload(pipeline)
+    reconciling = await pipeline.claim()
+    assert reconciling.kind is JobKind.RECONCILE_KNOWLEDGE_BASE
+    await process_job(pipeline.deps(), reconciling)
+    indexing = await pipeline.claim()
+    assert indexing.index_document_id == stranded.document_id
+    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=1)
+    joining = asyncio.create_task(_join(pausing, stranded.knowledge_base_id, stranded.new.id))
+    await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
+    failing = pipeline.deps(
+        embedder_for=interrupting_embedder_for(pipeline.pool, _embedding_unavailable)
+    )
+
+    running = asyncio.create_task(index_document(failing, indexing))
+    await wait_for_lock_waiter(pipeline, running)
+    pausing.release.set()
+    await asyncio.wait_for(joining, timeout=MOMENT_SECONDS)
+    with pytest.raises(TransientFailure, match="시험용 일시 실패"):
+        await asyncio.wait_for(running, timeout=MOMENT_SECONDS)
+
+    assert await _status_and_state(
+        pipeline, stranded.knowledge_base_id, stranded.building_id, stranded.document_id
+    ) == (IndexVersionStatus.BUILDING, IndexStateStatus.PENDING)
