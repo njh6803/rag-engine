@@ -4,7 +4,7 @@
 
 - `tests/tools/test_rewrap_comments.py`의 `test_고쳐_쓰지_못하면_2로_알리고_다음_파일로_간다`를 고쳤다. 파일을 읽기 전용으로 바꾸던 `locked.chmod(stat.S_IREAD)`를 걷고, 도구가 파일을 쓰는 호출(`Path.write_bytes`)을 `monkeypatch`로 바꿔 끼워 그 파일에서만 `PermissionError`를 내게 했다. 도구(`tools/rewrap_comments.py`)에서 파일을 쓰는 자리는 `_rewrap_file`의 그 호출 하나다. 넷째 단언에는 메시지(`막힌 파일 뒤의 파일을 감지 않았다`)를 달았다. 도구와 제품 코드는 바꾸지 않았다.
 - 변이 표 `.scratch/harness/probes/rewrap_write_failure_mutations.toml`을 더하고 README 표에 행을 더했다. 변이는 둘이다. 쓰기를 try 밖으로 뺀 옛 버그와, 고쳐 쓰지 못한 파일에서 멈추는 버그다.
-- 2026-12-22 클라우드 컨테이너(root)에서 손으로 봤다. 고치기 전의 시험은 root에서 `assert 0 == 2`로 실패했고 uid 1000에서는 통과했다. 고친 시험은 root 그대로, 파일 권한을 무시하는 능력을 뺀 실행(`setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-dac_override,-dac_read_search uv run pytest -q -p no:cacheprovider "<시험>"`), uid 1000(`setpriv --reuid=1000 --regid=1000 --clear-groups`)에서 모두 `1 passed`였다.
+- 2026-12-23(한국 시각) 클라우드 컨테이너(root)에서 손으로 봤다. 고치기 전의 시험은 root에서 `assert 0 == 2`로 실패했고 uid 1000에서는 통과했다. 고친 시험은 root 그대로, 파일 권한을 무시하는 능력을 뺀 실행(`setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-dac_override,-dac_read_search uv run pytest -q -p no:cacheprovider "<시험>"`), uid 1000(`setpriv --reuid=1000 --regid=1000 --clear-groups`)에서 모두 `1 passed`였다.
 - 같은 꼴(읽기 전용 권한으로 쓰기를 막는 시험)을 `git grep -n -E 'chmod|S_IREAD|S_IWRITE' -- tests`로 찾았다. 이 시험 하나뿐이었다. 줄마다 읽은 결과는 티켓의 Comments에 있다.
 
 ## 셀프 리뷰
