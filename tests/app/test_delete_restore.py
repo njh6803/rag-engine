@@ -15,7 +15,7 @@ from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import Pipeline
 
 from rag_engine.app import delete_document as delete_module
-from rag_engine.app import ingest as ingest_module
+from rag_engine.app import group_move as group_move_module
 from rag_engine.app import restore_chunks as restore_chunks_module
 from rag_engine.app.index_document import index_document
 from rag_engine.domain.entities import (
@@ -213,7 +213,8 @@ async def test_만드는_중인_버전에_보관_조각이_돌아오면_indexed�
     async def record(transaction: Transaction, version: IndexVersion) -> None:
         checked.append(version)
 
-    monkeypatch.setattr(ingest_module, "check_version_switch", record)
+    # 수집이 지식베이스에서 조각을 빼는 일은 `group_move`가 하고, 그 모듈의 전환 검사를 기록한다.
+    monkeypatch.setattr(group_move_module, "check_version_switch", record)
     # 조각을 되돌리는 단계는 `restore_chunks`로 옮겨 갔고 이 모듈은 전환 검사를 부르지 않는다.
     # 그래서 모듈에 그 이름이 없는 것이 맞고, 누가 그 단계에서 검사를 부르기 시작하면 이 기록이
     # 잡는다.

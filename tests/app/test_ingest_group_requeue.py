@@ -16,7 +16,7 @@ from tests.records import NOW, make_index_version
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import Pipeline
 
-from rag_engine.app import ingest as ingest_module
+from rag_engine.app import group_move
 from rag_engine.app.index_document import index_document
 from rag_engine.domain.entities import (
     Document,
@@ -171,7 +171,7 @@ async def test_빠지는_지식베이스에_만드는_중인_버전이_있으면
     async def record_check(_transaction: object, version: IndexVersion) -> None:
         checked.append(version)
 
-    monkeypatch.setattr(ingest_module, "check_version_switch", record_check)
+    monkeypatch.setattr(group_move, "check_version_switch", record_check)
 
     await pipeline.ingest(휴가, group=moved.id)
 
@@ -197,7 +197,7 @@ async def test_그룹을_바꿔도_들어오는_지식베이스의_만드는_중
     async def record_check(_transaction: object, version: IndexVersion) -> None:
         checked.append(version)
 
-    monkeypatch.setattr(ingest_module, "check_version_switch", record_check)
+    monkeypatch.setattr(group_move, "check_version_switch", record_check)
 
     await pipeline.ingest(휴가, group=moved.id)
 

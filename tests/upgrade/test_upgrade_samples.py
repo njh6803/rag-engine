@@ -135,6 +135,24 @@ def test_작업_표에_맞추기_작업의_대기_유일_색인이_서고_맞추
     assert reconcile_jobs == [(0,)]
 
 
+def test_작업_표의_제약이_그룹_옮기기_작업을_받고_그_작업_행은_아직_없다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0011 앞의 버전이다. 올라온 뒤에도 그룹 옮기기 작업 행은 없고(원천의 그룹을
+    # 바꾸는 요청만 넣는다), 종류를 적은 제약 둘이 새 종류를 받는다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        constraints = connection.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+            " WHERE conrelid = 'jobs'::regclass AND contype = 'c'"
+        ).fetchall()
+        move_jobs = connection.execute(
+            "SELECT count(*) FROM jobs WHERE kind = 'move_source_group'"
+        ).fetchall()
+
+    assert sum("move_source_group" in str(row) for row in constraints) == 2
+    assert move_jobs == [(0,)]
+
+
 def test_색인_버전의_지식베이스_칸은_비울_수_있게_되고_주인_없는_버전은_아직_없다(
     migrated: MigratedSample,
 ) -> None:

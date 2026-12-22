@@ -23,6 +23,7 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.app.pull_sources import PullSources
 from rag_engine.domain.entities import Group, JsonValue, Source
 from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.identifiers import new_id
 
 GROUP = "모임"
 GROUP_ID = UUID("00000000-0000-7000-8000-0000000000a1")
@@ -116,7 +117,13 @@ async def test_서버_둘에서_폴더를_고치는_요청과_겹치는_폴더�
 
     first = asyncio.create_task(
         first_server.update(
-            "first", config={"folder": "x/y"}, exclude_patterns=None, schedule=None, now=NOW
+            "first",
+            config={"folder": "x/y"},
+            exclude_patterns=None,
+            schedule=None,
+            group=None,
+            request_id=new_id(),
+            now=NOW,
         )
     )
     await asyncio.wait_for(entered.wait(), WAIT_SECONDS)

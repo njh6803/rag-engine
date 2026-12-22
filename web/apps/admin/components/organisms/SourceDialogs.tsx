@@ -1,6 +1,7 @@
-// 원천 화면의 확인 창 셋(admin 명세 "화면", 그려 둔 보드 src-sync, src-cancel, src-delete). 지금 동기화(옵션 둘), 동기화 취소,
-// 원천 지우기다. 서버 요청은 모르고 처리기로 받는다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다. 요청이 실패하면
-// 창 안에 알림이 서고 창은 그대로 둔다(쓰는 쪽이 닫을 때만 닫는다).
+// 원천 화면의 확인 창 넷(admin 명세 "화면", 그려 둔 보드 src-sync, src-cancel, src-delete, src-group-confirm). 지금 동기화(옵션
+// 둘), 동기화 취소, 원천 지우기, 원천의 그룹 바꾸기다. 서버 요청은 모르고 처리기로 받는다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다. 요청이 실패하면
+// 창 안에 알림이 서고 창은 그대로 둔다(쓰는 쪽이 닫을 때만 닫는다). 그룹 바꾸기 창은 예외로, 누르면 쓰는 쪽이 바로 닫고
+// 저장의 결과는 설정 화면이 알린다.
 import { Button } from "@rag-engine/ui";
 import { useState } from "react";
 import { describeFailure, type RequestFailure } from "../../api/failure";
@@ -222,6 +223,43 @@ export function DeleteSourceDialog({
         문서와 함께 완전히 지웁니다.
       </p>
       <DialogFailure title="원천을 지우지 못했습니다" failure={failure} />
+    </Dialog>
+  );
+}
+
+interface MoveGroupDialogProps {
+  readonly name: string;
+  /** 옮길 문서 수와 지식베이스마다의 일(`format/groups.ts` 의 `moveLinesOf`). */
+  readonly lines: readonly string[];
+  readonly onConfirm: () => void;
+  readonly onClose: () => void;
+}
+
+export function MoveGroupDialog({ name, lines, onConfirm, onClose }: MoveGroupDialogProps) {
+  return (
+    <Dialog
+      title={
+        <>
+          <Mono>{name}</Mono>의 그룹을 바꿉니다
+        </>
+      }
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            취소
+          </Button>
+          <Button variant="primary" onClick={onConfirm}>
+            그룹 바꾸기
+          </Button>
+        </>
+      }
+    >
+      <ul className="m-0 flex list-disc flex-col gap-2 pl-4 text-body">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
     </Dialog>
   );
 }

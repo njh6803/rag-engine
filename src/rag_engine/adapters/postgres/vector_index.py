@@ -354,6 +354,13 @@ class PostgresVectorIndex:
             )
         )
 
+    async def set_archived_chunk_group(self, document_id: UUID, group_id: UUID) -> None:
+        await self._connection.execute(
+            sa.update(tables.archived_chunks)
+            .where(tables.archived_chunks.c.document_id == document_id)
+            .values(group_id=group_id)
+        )
+
     async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
         conditions = [tables.chunks.c.document_id == document_id]
         if index_version_id is not None:

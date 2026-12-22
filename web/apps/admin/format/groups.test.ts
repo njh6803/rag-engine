@@ -15,6 +15,7 @@ import {
   isUuidShape,
   issuesOf,
   knowledgeBaseNames,
+  moveLinesOf,
   NAME_RULE,
   NAME_TAKEN,
   unsearchableWarning,
@@ -170,5 +171,26 @@ describe("groupParamOf", () => {
     expect(groupParamOf("?group=")).toBeNull();
     expect(groupParamOf("?group=설비")).toBeNull();
     expect(groupParamOf(`?group=${ID}x`)).toBeNull();
+  });
+});
+
+describe("원천 그룹 바꾸기 확인 창의 줄", () => {
+  const from = aGroup("전사 공통", { knowledge_bases: inKnowledgeBases("전사 지식") });
+
+  test("새 그룹만 든 지식베이스가 없으면 수집 중이라고 말하지 않는다", () => {
+    const to = aGroup("platform", { knowledge_bases: inKnowledgeBases("전사 지식") });
+
+    expect(moveLinesOf(12, from, to)).toEqual([
+      "문서 12건이 전사 공통에서 platform 그룹으로 옮겨집니다.",
+      "전사 지식 지식베이스에는 두 그룹이 모두 들어 있어 이 문서들이 그대로 검색됩니다.",
+    ]);
+  });
+
+  test("새 그룹만 든 지식베이스가 있으면 새로 만드는 동안 수집 중이라고 알린다", () => {
+    const to = aGroup("engineering", { knowledge_bases: inKnowledgeBases("개발 문서") });
+
+    expect(moveLinesOf(12, from, to).at(-1)).toBe(
+      "옮기는 동안 이 문서들이 수집 중으로 보이고, 개발 문서에서는 새 조각이 다 생길 때까지 일부가 검색에 나오지 않습니다.",
+    );
   });
 });

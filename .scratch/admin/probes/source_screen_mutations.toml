@@ -56,9 +56,9 @@ expect_output = ["expected { kind: 'deleted' } to deeply equal { kind: 'deleting
 
 [[mutation.edit]]
 file = "web/apps/admin/format/sources.ts"
-old = '''  if (source.change !== null) {
+old = '''  if (source.change !== null && source.change.kind !== "move_group") {
     return {'''
-new = '''  if (source.change !== null && source.deleted_at === null) {
+new = '''  if (source.change !== null && source.change.kind !== "move_group" && source.deleted_at === null) {
     return {'''
 
 [[mutation]]
