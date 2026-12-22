@@ -1,6 +1,6 @@
 # coderabbit-review-turn-limit: PR 직전 리뷰 서브에이전트가 트리아지를 하다 40턴 한도에 걸려 보고를 내지 못하고 멈췄다
 
-**상태:** 열림
+**상태:** 만료 2026-12-23
 **어디로:** `.claude/agents/coderabbit-review.md`의 절차 4(트리아지)에 턴 예산 한 줄(`maxTurns: 40`의 끝 몇 턴을 보고에 남기고, 그 앞에서 새 조사를 멈추고 읽은 만큼으로 보고를 낸다)
 **승인:** 자체 승인 2026-11-20, 1회차(더하는 것이라 다섯 번째 전이거나 손상이 나기 전에는 회차만 센다. 이 사건은 작업을 잃지 않았다), 일지 2026-11-20-1652-release-image-08-ci-releases-from-main.md, 2026-12-03-0100-admin-search-test.md(2회차: `coderabbit-review`가 40턴 한도에서 보고 없이 멈춰 `SendMessage`로 보고를 내라고 이어 부른 뒤에야 받았다. 도구 호출은 49번, 경과 시간은 약 1000초였고 보고는 이어 받은 뒤 새 읽기 없이 냈다. 첫 실행은 출력을 `tail`로 잘라 지적 본문을 잃어 CLI를 세 번 돌렸다. 잃은 작업은 없다), 2026-12-08-1653-backup-upgrade-01-backup-volume-and-schedule-table.md(3회차: `coderabbit-review`가 도구 호출 50번째에 40턴 한도로 보고 없이 멈췄고(경과 약 547초) `SendMessage`로 보고를 내라고 이어 부른 뒤에야 받았다. 그 보고에는 CLI 결과가 없었다(분류기가 CLI 호출을 거절했다). 잃은 작업은 없다), ADR 불필요
 
