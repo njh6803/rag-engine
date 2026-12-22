@@ -914,6 +914,16 @@ PR 직전 리뷰에 밀 주장으로 넘길 새 문장은 위 a7, c1, c4, d2, d5
 
 같은 일을 다룬 항목은 `uv run python tools/queue_open_rows.py --search decision-word-residue --search spec-transition-crossing --search meaning-change`로 찾았다(종료 0, 맞은 항목 넷).
 
+### PR을 연 뒤에 더한 것 (2026-12-23)
+
+PR을 연 뒤에 CI와 봇 회차에서 난 사건을 같은 기준으로 봤다. 낸 후보는 셋이고 승인 셋이다(둘은 회차다). 번호는 위에서 잇는다.
+
+18. **승인. 이 PR과 무관한 작업자 시험이 CI에서 색인 작업 둘을 보고 실패했다.** 아래 "PR을 연 뒤"의 실패다. 사건이 있고, 시험이나 제품의 버그를 고치는 일이며, PR 하나로 되돌릴 수 있다. 문서만 바꾼 이 PR에서 고칠 일이 아니고 원인도 찾지 않아 대기열에 둔다. 간 자리: 새 항목 대기열 `worker-command-test-two-index-jobs`, 1회차. 부하에서만 빨간 시간 시험의 종류(닫힌 항목 `token-expiry-test-load-margin`)로 세지 않았다. 기한을 늘려도 지나지 않는 실패이기 때문이다.
+19. **승인(회차). CodeRabbit이 리뷰하지 않은 PR에서 `tools/wait_ci.py`가 리뷰가 요청되지 않았다고 끝나 다시 요청하라고 안내했다.** 아래 "PR을 연 뒤"의 두 요청이다. 열린 항목이 이미 처방한 사건이라 회차로 센다. 간 자리: 대기열 `wait-ci-coderabbit-file-limit`, 더한 뒤 5회차.
+20. **승인(회차). 변경 파일이 105개인 PR에 `@coderabbitai review`를 두 번 남겼고 리뷰도 답도 받지 못했다.** 파일 수를 먼저 세지 않았다. 만료된 항목 `coderabbit-file-limit-request-wasted`(2회차)가 처방한 사건이라 새 항목으로 잇는다. 간 자리: 새 항목 대기열 `coderabbit-request-on-over-100-file-pr`, `coderabbit-file-limit-request-wasted`의 3회차. 까닭이 파일 수 한도인지는 답이 없어 확인하지 못했다.
+
+같은 일을 다룬 항목은 `uv run python tools/queue_open_rows.py --search test_worker_command --search 60초.안에`(종료 0, 맞은 항목 없음)와 `--search index_document --search test_worker --search worker.command`(종료 0, 맞은 항목 하나는 `decision-word-residue-after-fix`이고 다른 일이다)로 찾았다. 후보 19와 20의 항목은 `--search 무료.리뷰 --search Review.limit --search rate.limited --search 요청되지.않았다 --search Trigger.review`(종료 0, 맞은 항목 셋)와 `--search coderabbit-file-limit-request-wasted --search 100개를.넘 --search exceed.the.limit`(종료 0, 맞은 항목 둘)로 찾았다. 만료된 항목을 이미 이은 새 항목은 없었다.
+
 ## 승인
 
 2026-12-23에 ADR 0036 초안의 요지, 위 "합의 요약 뒤에 달라진 것"을 여덟 가지로 묶은 것, 셀프 리뷰의 두 보고와 세 줄, 회고의 결과, 확인하지 못한 것 다섯을 보이고 초안의 승인과 커밋을 물었다. 고른 설명에 없던 말을 이 세션이 메운 자리 아홉은 하나씩 적어 보였고, 다르게 정할 것이 있으면 말해 달라고 했다.
@@ -1074,16 +1084,42 @@ PR 직전 리뷰의 반영을 마친 뒤 손으로 돌린 가벼운 검사는 �
 
 합친 뒤 손으로 돌린 검사와 둘째 합치는 커밋의 pre-commit 결과는 PR 본문에 적는다.
 
+## PR을 연 뒤
+
+둘째 합치는 커밋은 `63541e0c`다. 04:05:27에 시작해 04:23:05에 끝났고(17분 38초) `git commit`의 종료 코드는 0이었다. 그 결과와 그 뒤 손으로 돌린 ruff 둘은 PR 본문의 "확인 방법"에 적었다. 04:23에 45434의 테스트 DB를 내리고 중재 세션에 차례를 반납했다. 푸시 직전의 `tools/sibling_overlap.py`는 0으로 끝났다.
+
+브랜치를 푸시하고 04:25에 PR #238(base dev)을 열었다. 04:27에 `@coderabbitai review` 코멘트를 남겼다.
+
+**봇 첫 회차 (머리 `63541e0c`).**
+
+- claude-review: 지적이 없다. 코멘트는 바뀐 파일이 `docs/`, `GLOSSARY.md`, `.scratch/`뿐임을 봤다고 적었다. PR 본문에 이미지 태그 물음의 답이 없다는 말도 있는데, 이 PR이 칸을 지우거나 뜻을 바꾸지 않아 병합을 막지 않는다고 함께 적었다. PR 틀은 그 물음을 검색 도구의 형식이나 수집 API의 칸을 지우거나 뜻을 바꿨을 때 적으라고 하므로(`.github/PULL_REQUEST_TEMPLATE.md` 29~33행) 본문을 고치지 않았다.
+- CodeRabbit: 리뷰하지 않았다. 04:46까지 요청 코멘트에 반응이 없었고 검사 줄은 `Review skipped: manual review required for this OSS repository` 그대로였다. PR #237의 CodeRabbit 코멘트는 무료 리뷰 한도가 58분 뒤에 풀린다고 적었고, 그 PR의 병합 전 기록은 그 답이 04:03에 왔다고 적었다. 이 PR의 요청이 한도 때문에 버려졌는지는 확인하지 못했다.
+
+**CI.** 실행 51148545643에서 `python` 잡이 실패했고 `verify`가 따라서 빨갰다. 나머지(e2e, web, visual, image, ticket, eval-fast, eval-full, standalone)는 통과했다. 실패한 시험은 하나다(`1 failed, 8766 passed`). `tests/test_worker_command.py::test_worker가_알림으로_깨어나_작업을_처리하고_종료_신호에_나간다`가 `작업이 60초 안에 succeeded가 되지 않았다: [('succeeded',), ('succeeded',)]`로 끝났다. 기다리는 함수는 색인 작업의 상태 목록이 `['succeeded']`와 같을 때만 돌아오므로(이 세션이 읽었다. 커밋 `63541e0c`의 `tests/test_worker_command.py` 191~205행) 색인 작업이 둘이면 기한까지 기다리다 실패한다. 색인 작업이 왜 둘이었는지는 찾지 않았다. 이 PR은 dev와 견주어 문서와 프로브만 바꿨고, 같은 나무의 dev 푸시 실행 51137612401은 통과했다. 04:45에 `gh run rerun 51148545643 --failed`로 실패한 잡만 다시 돌렸다. 위 회고의 후보 18이다. 다시 돌린 `python` 잡은 통과했고 `verify`도 초록이 됐다(05:00에 `tools/wait_ci.py`의 출력으로 읽었다. 그때 PR은 `MERGEABLE`, `CLEAN`이었다). 시험을 고치지 않고 다시 돌려 지나간 실패다.
+
+**CodeRabbit을 다시 불렀다.** 04:27의 요청은 05:00까지 검사 줄을 바꾸지 못했고 `tools/wait_ci.py`가 종료 4(`CodeRabbit 리뷰가 요청되지 않았다`)로 끝났다. PR #237이 적은 한도가 풀릴 시각이 지난 05:01에 `@coderabbitai review`를 한 번 더 남겼다. 이 요청에도 반응이 없었고 05:03에 `tools/wait_ci.py`가 같은 종료 4로 끝났다. CodeRabbit의 첫 코멘트는 그대로이고 답 코멘트도 달리지 않았다.
+
+그 뒤에 파일 수를 셌다. 이 PR의 변경 파일은 105개이고(`gh pr view 238 --json changedFiles`) 그 가운데 83개가 `.scratch/eval-screen/probes/chart-library` 아래다. PR 127과 PR 130에서는 CodeRabbit이 파일이 100개를 넘는다며 리뷰를 건너뛰었다(대기열 `wait-ci-coderabbit-file-limit`과 `coderabbit-file-limit-request-wasted`의 본문). 이번에는 답이 없어서 까닭이 파일 수 한도인지 시간당 한도인지 가르지 못했다. 더 요청하지 않는다. CodeRabbit이 이 PR에서 본 것은 PR을 열기 전 CLI 리뷰의 범위(처음 두 커밋)뿐이고, 그 뒤에 고친 글은 claude-review만 봤다. 위 회고의 후보 19와 20이다.
+
+**dev가 다시 옮겨 갔다.** 04:44쯤의 `git fetch origin`에서 `origin/dev`가 `7e7b9924`(PR #237)였다. 그 PR이 고친 여섯 파일 가운데 이 브랜치도 고친 것은 대기열 `coderabbit-review-turn-limit` 하나이고, 두 쪽이 상태 줄을 똑같이 `만료 2026-12-23`으로 고쳤다. GitHub는 이 PR을 충돌 없음(`MERGEABLE`)으로 본다. dev를 이 브랜치에 합치는 일은 병합 직전에 한다(`next-session` `merge.md`의 "병합 방법").
+
+**병합 승인.** CodeRabbit이 리뷰하지 않은 것, 그 까닭의 어림, CLI 리뷰가 본 범위를 알린 뒤 사용자에게 물었다. 물은 말은 "CodeRabbit의 PR 리뷰 없이, dev를 한 번 더 합친 뒤 이 PR을 dev 브랜치에 병합할까요?"이다.
+
+> 사용자: "응, 병합해"
+
+**dev를 세 번째로 합쳤다.** 05:20의 `git fetch origin`에서 `origin/dev`는 `7e7b9924` 그대로였다. `git merge --no-commit --no-ff origin/dev`가 충돌 없이 끝났다. 든 커밋은 PR #237 하나이고 파일은 여섯이다(`.claude/skills/open-session/SKILL.md`, harness 티켓 하나, 일지 하나, `tests/tools/test_open_session.py`, `tools/open_session.ps1`, 대기열 `coderabbit-review-turn-limit`). 그 대기열 항목은 두 쪽이 같은 줄을 같은 값으로 고쳐 충돌이 없었고, 회차를 다시 셀 항목은 없었다. 이 합치는 커밋에 이 절과 위 회고의 후보 18~20, 대기열의 새 항목 둘, 회차를 더한 항목 하나를 함께 싣는다. 코드와 시험 파일이 들어 pre-commit이 전체로 돈다. 그 결과는 PR 코멘트에 적는다.
+
 ## 다음
 
 - ADR 0036 초안은 위 "승인"대로 승인받았다.
 - 셀프 리뷰는 위 "셀프 리뷰"대로 돌려 반영했다. 옮겨 온 그래프 프로브 가운데 이 세션이 전문을 읽지 않은 소스가 있고, 두 축이 그 소스를 줄마다 읽었는지는 보고에 없다.
-- 설계 문서 묶음은 위 "커밋"대로 `6f2850e6`으로 커밋했다. "커밋" 절과 이 절을 적은 문서 커밋(`9edb5722`)이 그 뒤에 있다. 사용자가 푸시와 PR을 승인했다. 위 "PR을 열기 전에 dev를 합친 것"대로 dev를 합쳤고, 위 "PR 직전 리뷰"대로 리뷰를 돌려 사용자의 답을 받아 반영했다. 반영은 위 "합치는 커밋"대로 `e0a5f8f7`에 함께 실었다. 남은 일은 푸시와 dev로 가는 PR 열기다.
+- 설계 문서 묶음은 위 "커밋"대로 `6f2850e6`으로 커밋했다. "커밋" 절과 이 절을 적은 문서 커밋(`9edb5722`)이 그 뒤에 있다. 사용자가 푸시와 PR을 승인했다. 위 "PR을 열기 전에 dev를 합친 것"대로 dev를 합쳤고, 위 "PR 직전 리뷰"대로 리뷰를 돌려 사용자의 답을 받아 반영했다. 반영은 위 "합치는 커밋"대로 `e0a5f8f7`에 함께 실었다. 푸시와 PR 열기는 위 "PR을 연 뒤"대로 마쳤다(PR #238).
 - 병합은 사용자에게 묻는다(지시문의 범위). PR 직전 리뷰는 CLI로 돌아 셀프 리뷰의 밀 주장을 넘기지 못했다. 그래서 PR 본문의 리뷰어 참고에 셀프 리뷰와 PR 직전 리뷰의 반영으로 새로 쓴 사실 문장을 겨냥해 달라고 적는다. PR 본문에는 위 "커밋"과 "합치는 커밋"의 pre-commit 결과를 적는다.
 - PR 직전 리뷰가 본 범위는 처음 두 커밋이다. dev를 합치며 고친 두 자리와 그 리뷰를 반영하며 ADR 0036에 새로 쓴 문장은 어느 리뷰도 보지 않았다. PR 봇의 지적이 오면 그 문장부터 본다.
-- 이 브랜치는 위 "dev를 다시 합친 것"대로 dev를 `8448009b`(PR #233)까지 합친다. 그 합치는 커밋이 맺어지면 푸시하고 PR을 연다.
+- 이 브랜치는 위 "dev를 다시 합친 것"대로 dev를 `8448009b`(PR #233)까지 합쳤다(`63541e0c`). 그 뒤 dev가 `7e7b9924`(PR #237)로 옮겨 갔다. 병합 직전에 dev를 한 번 더 합치고, 그 커밋에 위 "PR을 연 뒤" 절과 대기열의 새 항목 둘, 회차를 더한 항목 하나를 함께 싣는다. 푸시한 뒤에 `@coderabbitai review`는 다시 남기지 않는다(변경 파일이 100개를 넘는다). CodeRabbit이 PR을 리뷰하지 못한 채 병합할지는 사용자에게 병합과 함께 묻고, 병합 전에 PR 코멘트로 기록한다.
+- PR #238의 CI에서 실패한 `python` 잡은 다시 돌렸다(위 "PR을 연 뒤"). 그 결과와 CodeRabbit이 리뷰했는지는 PR 코멘트에 적는다. 작업자 시험의 실패는 대기열 `worker-command-test-two-index-jobs`가 든다.
 - doc-permission 설계(ADR 0033·0034)와 닿는 자리 하나(평가의 검색을 누구의 눈으로 돌릴지)를 기능 계획에 적어 명세에 넘겼다(위 "dev를 다시 합친 것").
-- PR #234와 PR #233은 dev에 병합됐고 그 충돌은 위 "PR을 열기 전에 dev를 합친 것"과 "dev를 다시 합친 것"대로 풀었다. 열린 PR 둘이 이 브랜치와 같은 파일을 고친다. PR #236은 `GLOSSARY.md`와 대기열 `coderabbit-review-turn-limit`을, PR #237은 대기열 `coderabbit-review-turn-limit`을 고친다(2026-12-23 03:59의 `tools/sibling_overlap.py` 출력). 그쪽이 먼저 병합되면 이 브랜치가 dev를 다시 합쳐 충돌을 풀고 대기열의 회차를 다시 센다.
+- PR #234와 PR #233은 dev에 병합됐고 그 충돌은 위 "PR을 열기 전에 dev를 합친 것"과 "dev를 다시 합친 것"대로 풀었다. PR #237도 그 뒤에 dev에 병합됐다(위 "PR을 연 뒤"). 열린 PR #236이 이 브랜치와 같은 파일인 `GLOSSARY.md`와 대기열 `coderabbit-review-turn-limit`을 고친다(2026-12-23 04:24쯤 푸시 직전의 `tools/sibling_overlap.py` 출력). 그쪽이 먼저 병합되면 이 브랜치가 dev를 다시 합쳐 충돌을 풀고 대기열의 회차를 다시 센다.
 - 회고는 위 "회고"대로 돌렸고, PR 직전 리뷰가 낸 사건은 그 절의 끝에 더했다. `.claude/rules/adr.md` 8행의 번호 겹침은 대기열 `adr-rule-cites-agent-os-adr-number`가 들고 다음 하네스 chore가 고친다.
 - 이 기능의 다음 단계는 화면 그림이다(ADR 0026). 기능은 group-kb에 막혀 있고(`**Blocked by:**` 줄은 그대로다) group-kb의 티켓 11과 14가 남았다.
 - 사진 비교에서 Recharts의 그림이 흔들리지 않는지는 그래프를 들이는 티켓이 확인한다.
