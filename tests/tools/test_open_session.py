@@ -313,6 +313,46 @@ def test_켜진_폴더를_확실히_읽지_못하면_그_까닭을_던진다() -
         assert answer.startswith("열림=False '폴더' 하위 메뉴에 켜진 항목이 없거나")
 
 
+def test_지시문은_글_전체가_그대로일_때만_그대로라고_본다() -> None:
+    prompt = "/implement 티켓\n\n브랜치: chore/a\n모델: Opus"
+    needle = "/implement 티켓"
+    cases = [
+        (prompt, prompt, True),
+        # 앱이 첫 `/` 를 전각으로 바꿔 넣은 글
+        ("／" + prompt[1:], "／" + prompt[1:], True),
+        (prompt, prompt.replace("chore/a", "chore/b"), False),
+        # 입력창에 잘못 닿은 글자는 대개 끝에 붙는다
+        (prompt, prompt + "o", False),
+        (prompt, prompt.replace("Opus", "opus"), False),
+        # 눈에 보이지 않는 글자
+        (prompt, prompt + "\u200b", False),
+        (prompt, "", False),
+        # 읽지 못했거나, 견주기 전에 이미 다른 글이었다
+        ("", "", False),
+        ("다른 글", "다른 글", False),
+    ]
+
+    answers = _run(
+        ["Normalize-Slash", "Test-Needle", "Test-PromptKept"],
+        "Test-PromptKept $given.before $given.after $given.needle",
+        [{"before": before, "after": after, "needle": needle} for before, after, _ in cases],
+    )
+
+    assert answers == [str(kept) for *_, kept in cases]
+
+
+def test_보내기는_메뉴를_만지기_전의_지시문과_견준다() -> None:
+    text = _function_text("Send-Prompt")
+    read = "$kept = Get-EditValue $box"
+    compare = "Test-PromptKept $kept (Get-EditValue $box) $needle"
+
+    for touch in ("Read-ShownFolders $win $box", "Set-ComposerModel $win $box"):
+        at = text.index(touch)
+        # 메뉴를 만지는 줄의 바로 앞 기억과 바로 뒤 견줌이 짝이다
+        assert compare not in text[text.rindex(read, 0, at) : at]
+        assert read not in text[at : text.index(compare, at)]
+
+
 def test_보내기는_메뉴로_읽은_폴더를_견준_뒤에만_모델을_고른다() -> None:
     text = _function_text("Send-Prompt")
 

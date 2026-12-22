@@ -309,6 +309,7 @@ function Send-Prompt {
     # 메뉴의 폴더 하위 메뉴에서 읽는다. 그것도 못 읽으면 까닭을 멈춤 문구에 덧붙이고 보내지 않는다.
     # 멈춘 호출이 있으면(Invoke-PatternTimed 가 시간을 넘겨 스레드를 남겼다) 다시 펼치지 않는다. 남은 호출 위에 또 부르면 같은 곳에서 또 멈춘다.
     $menuNote = ''
+    $kept = Get-EditValue $box
     for ($i = 0; $i -lt 2 -and $shown.Count -eq 0; $i++) {
         if ($i -gt 0) { Start-Sleep -Milliseconds 500 }
         $menuNote = ''
@@ -321,7 +322,7 @@ function Send-Prompt {
     }
     $pickNote = if ($pick) { " 모델은 아직 고르지 않았다. 보내기 전에 모델 버튼에서 지시문의 모델 줄대로 '$($pick.Model) / $($pick.Effort)' 도 고른다." } else { '' }
     # 메뉴를 열고 닫는 동안 지시문이 든 입력창이 바뀌었으면 보내지 않는다. 읽기는 패턴만 쓰고 키를 보내지 않지만 확인은 싸다.
-    if (-not (Test-Needle (Get-EditValue $box) $needle)) { throw "폴더를 읽는 사이 입력창의 지시문이 바뀌었다. 보내지 않았다. 사람이 입력창을 본다.$menuNote$pickNote" }
+    if (-not (Test-PromptKept $kept (Get-EditValue $box) $needle)) { throw "폴더를 읽는 사이 입력창의 지시문이 바뀌었다. 보내지 않았다. 사람이 입력창을 본다.$menuNote$pickNote" }
     $mismatch = Get-FolderMismatch $shown $Folder
     if ($mismatch -and $menuNote) { $mismatch += $menuNote }
     # 화면에서 폴더를 읽었는데 -Folder 가 아니면 환경 버튼으로 -Folder 를 고르고 다시 읽는다. 폴더를 읽지 못했으면(앱이 화면의 모양을
@@ -349,10 +350,11 @@ function Send-Prompt {
     $draft = $null
     try {
         if ($pick) {
+            $kept = Get-EditValue $box
             $draft = Read-DraftDefaults $box
             Set-ComposerModel $win $box $pick $draft
             # 메뉴를 여닫는 키가 입력창에 닿지 않았는지 본다. 지시문이 바뀌었으면 보내지 않는다.
-            if (-not (Test-Needle (Get-EditValue $box) $needle)) { throw '모델을 고르는 사이 입력창의 지시문이 바뀌었다. 보내지 않았다. 사람이 입력창을 본다.' }
+            if (-not (Test-PromptKept $kept (Get-EditValue $box) $needle)) { throw '모델을 고르는 사이 입력창의 지시문이 바뀌었다. 보내지 않았다. 사람이 입력창을 본다.' }
         }
 
         # 앱은 링크로 온 슬래시 명령을 그대로 실행하지 않는다. 첫 `/` 를 전각 `／`(U+FF0F)로 바꿔 넣어,
@@ -421,6 +423,13 @@ function Test-Needle([string] $s, [string] $needle) {
     # needle 비교는 여기 한 곳이다. 쏘기 전 스냅숏, 화면 확인, 입력창 찾기, 제출 확인이 모두 부른다. 규칙이
     # 네 자리에 흩어지면 하나를 빠뜨린 자리가 곧 다음 실패다 — 전각 슬래시 버그가 바로 그 모양이었다.
     return [bool]($s -and (Normalize-Slash $s).StartsWith($needle))
+}
+
+# 메뉴를 만지기 전과 뒤의 입력창 글이 글자까지 같은가. 앞머리(Test-Needle)만 보면 둘째 줄이 바뀌거나 끝에 글자가 더해져도 그대로
+# 보낸다(PR #230 의 CodeRabbit). 읽지 못한 글과 처음부터 지시문이 아니던 글도 그대로가 아니다. `-ceq` 는 보이지 않는 글자의
+# 차이를 놓칠 수 있어 Ordinal 로 견준다. 순수하다.
+function Test-PromptKept([string] $before, [string] $after, [string] $needle) {
+    return (Test-Needle $before $needle) -and [string]::Equals($before, $after, [StringComparison]::Ordinal)
 }
 
 # 지시문이 든 입력창. 이름은 로케일에 따르므로 이름이 아니라 값으로 고른다. 값을 못 읽는 요소는 후보가 아니다.
