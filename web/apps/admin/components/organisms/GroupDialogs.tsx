@@ -3,7 +3,8 @@
 // 그룹 화면의 창 넷(group-kb 명세 "화면", 그려 둔 보드 group-create, group-edit, group-delete-denied, group-delete). 생성 창(화면 25),
 // 수정 창(26), 삭제 거부 창(27), 삭제 확인 창(28)이다. 서버 요청은 모르고 처리기로 받는다. 요청이 가는 동안 단추는 `loading` 이고
 // 창은 닫히지 않는다. 요청이 실패하면 창 안에 알림이 서고 창은 그대로 둔다(쓰는 쪽이 닫을 때만 닫는다). 칸에 걸리는 거절(이름
-// 규칙, 이름 겹침)은 그 칸 아래에, 그 밖의 거절은 창 위쪽의 위험 알림으로 보인다.
+// 규칙, 이름 겹침)은 그 칸 아래에, 그 밖의 거절은 창 위쪽의 위험 알림으로 보인다. 삭제 거부 창의 본문은 그려 둔 보드와 다르다. 보드는
+// 삭제와 함께 문서를 다른 그룹으로 보내는 길도 안내하는데, 화면에 문서를 골라 그룹을 바꾸는 단추가 없어 삭제만 안내한다(티켓 15).
 import { Button, TextField } from "@rag-engine/ui";
 import Link from "next/link";
 import { type ReactNode, useId } from "react";
@@ -209,8 +210,7 @@ export function GroupDeniedDialog({
       }
     >
       <p className="text-body">
-        문서와 원천이 남은 그룹은 삭제하지 않습니다. 문서를 다른 그룹으로 옮기거나 삭제해 그룹을
-        비운 뒤 삭제하세요.
+        문서와 원천이 남은 그룹은 삭제하지 않습니다. 문서와 원천을 삭제해 그룹을 비운 뒤 삭제하세요.
       </p>
       <ul
         aria-label="남은 것"
