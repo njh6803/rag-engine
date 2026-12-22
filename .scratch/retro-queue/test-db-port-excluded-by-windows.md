@@ -2,6 +2,8 @@
 
 **상태:** 열림
 **어디로:** `compose.test.yml`의 포트 줄(환경 변수로 바꿀 수 있게 하고 기본값은 그대로 둔다)
-**승인:** 자체 승인 2026-12-22, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-22-1547-group-kb-10-delete-knowledge-base.md, 2026-12-22-1941-open-session-window-title.md(2회차), ADR 불필요
+**승인:** 자체 승인 2026-12-22, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-22-1547-group-kb-10-delete-knowledge-base.md, 2026-12-22-1941-open-session-window-title.md(2회차), 2026-12-22-2042-default-models-5-6.md(3회차), ADR 불필요
 
 이번에는 저장소를 고치지 않고 별도 compose 프로젝트를 다른 포트에 띄워 `RAG_TEST_DATABASE_URL`로 넘겼다. 예약 범위는 `netsh interface ipv4 show excludedportrange protocol=tcp`로 본다.
+
+`test-db` 가 실패해도 러너는 나머지 검사를 돌리므로(`tools/run_checks.py` 독스트링), 3회차에서는 pytest가 328.9초를 더 쓴 뒤에 커밋이 실패했다.
