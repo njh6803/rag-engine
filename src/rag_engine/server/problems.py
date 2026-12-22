@@ -108,7 +108,7 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
     ErrorCode.SOURCE_DELETED: "지운 원천이다",
     ErrorCode.SOURCE_PROTECTED: "지울 수 없는 원천이다",
     ErrorCode.SOURCE_NOT_DELETED: "지워지지 않은 원천이다",
-    ErrorCode.SOURCE_CHANGE_IN_PROGRESS: "원천을 지우거나 복구하는 작업이 끝나지 않았다",
+    ErrorCode.SOURCE_CHANGE_IN_PROGRESS: "원천의 앞선 삭제, 복구, 그룹 옮기기 작업이 끝나지 않았다",
     ErrorCode.SOURCE_RETENTION_EXPIRED: "보관 기간이 지나 복구할 수 없다",
     ErrorCode.DOCUMENT_NOT_DELETED: "지워지지 않은 문서다",
     ErrorCode.DOCUMENT_NOT_RETRYABLE: "다시 수집할 수 없는 문서다",

@@ -233,6 +233,13 @@ class PostgresCatalog:
             sa.update(tables.sources).where(tables.sources.c.id == source_id).values(**values)
         )
 
+    async def set_source_group(self, source_id: UUID, group_id: UUID) -> None:
+        await self._connection.execute(
+            sa.update(tables.sources)
+            .where(tables.sources.c.id == source_id)
+            .values(group_id=group_id)
+        )
+
     async def set_source_paused(self, source_id: UUID, *, paused: bool) -> None:
         await self._connection.execute(
             sa.update(tables.sources).where(tables.sources.c.id == source_id).values(paused=paused)

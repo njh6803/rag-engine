@@ -1,5 +1,5 @@
-// 원천의 설정 화면이 양식의 값과 서버가 가진 값을 오가는 규칙(admin 명세 "화면", 티켓 20). 폴더, 제외 패턴, 일정만 고치고 바뀐 칸만
-// 보낸다. 제외 패턴은 한 줄에 하나씩 쓴 글이고 빈 줄과 앞뒤 공백은 버린다.
+// 원천의 설정 화면이 양식의 값과 서버가 가진 값을 오가는 규칙(admin 명세 "화면", 티켓 20, group-kb 티켓 11). 폴더, 제외 패턴, 일정,
+// 그룹을 고치고 바뀐 칸만 보낸다. 제외 패턴은 한 줄에 하나씩 쓴 글이고 빈 줄과 앞뒤 공백은 버린다.
 
 import type { Source, SourceSettingsChange } from "../api/sources";
 import { draftOf, expressionOf, type ScheduleDraft } from "./schedule";
@@ -11,6 +11,8 @@ export interface SettingsValue {
   /** 한 줄에 하나씩 쓴 제외 패턴. */
   readonly excludeText: string;
   readonly schedule: ScheduleDraft;
+  /** 고른 그룹의 UUID. 설정 양식이 서는 가져오는 원천에는 늘 있고, 없으면 빈 글이다. */
+  readonly groupId: string;
 }
 
 /** 쓴 글을 패턴 목록으로 나눈다. */
@@ -27,6 +29,7 @@ export function settingsOf(source: Source): SettingsValue {
     folder: folderOf(source) ?? "",
     excludeText: (source.exclude_patterns ?? []).join("\n"),
     schedule: draftOf(source.schedule),
+    groupId: source.group_id ?? "",
   };
 }
 
@@ -42,5 +45,6 @@ export function changeOf(source: Source, value: SettingsValue): SourceSettingsCh
     ...(value.folder === (folderOf(source) ?? "") ? {} : { folder: value.folder }),
     ...(sameList(patterns, source.exclude_patterns ?? []) ? {} : { excludePatterns: patterns }),
     ...(schedule === source.schedule ? {} : { schedule }),
+    ...(value.groupId === (source.group_id ?? "") ? {} : { group: value.groupId }),
   };
 }

@@ -153,9 +153,11 @@ export interface SourceSettingsChange {
   readonly folder?: string;
   readonly excludePatterns?: readonly string[];
   readonly schedule?: string | null;
+  /** 옮겨 갈 그룹의 UUID. 저장하면 서버가 이 원천의 문서를 그 그룹으로 옮긴다. */
+  readonly group?: string;
 }
 
-/** 원천의 폴더, 제외 패턴, 일정을 고친다. 적지 않은 칸은 그대로다. */
+/** 원천의 폴더, 제외 패턴, 일정, 그룹을 고친다. 적지 않은 칸은 그대로다. */
 export async function updateSource(source: Source, change: SourceSettingsChange): Promise<Source> {
   const { data, error, response } = await adminClient()
     .PATCH("/api/v1/admin/sources/{name}", {
@@ -168,6 +170,7 @@ export async function updateSource(source: Source, change: SourceSettingsChange)
           ? {}
           : { exclude_patterns: [...change.excludePatterns] }),
         ...(change.schedule === undefined ? {} : { schedule: change.schedule }),
+        ...(change.group === undefined ? {} : { group: change.group }),
       },
     })
     .catch((cause: unknown) => {

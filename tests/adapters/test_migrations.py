@@ -65,7 +65,7 @@ BACKUP_TABLES = {"backup_schedules"}
 # (`test_migrations_default_marks.py`).
 
 # 마이그레이션 버전을 더하면 이 값이 마지막 버전을 따라간다.
-HEAD_REVISION = "0010"
+HEAD_REVISION = "0011"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
@@ -474,7 +474,7 @@ def test_색인_버전의_지식베이스_칸은_비울_수_있고_0009로_내�
     with _connect(empty_database_url) as connection:
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
         connection.execute("DELETE FROM index_versions WHERE id = %s", [version_id])
-    assert version == [("0010",)]
+    assert version == [(HEAD_REVISION,)]
 
     _alembic(empty_database_url, "downgrade", "0009")
     with _connect(empty_database_url) as connection:
@@ -742,9 +742,10 @@ def test_가져오는_원천의_문서는_원본_경로가_비어_있을_수_있
         "cleanup",
         "backup",
         "reconcile_knowledge_base",
+        "move_source_group",
     ],
 )
-def test_작업의_종류는_일곱이다(migrated_url: str, kind: str) -> None:
+def test_작업의_종류는_여덟이다(migrated_url: str, kind: str) -> None:
     with _connect(migrated_url) as connection:
         source_id = _pull_source(connection)
         document_id = _document(connection, _source(connection), _group(connection))
@@ -756,6 +757,7 @@ def test_작업의_종류는_일곱이다(migrated_url: str, kind: str) -> None:
             "cleanup": None,
             "backup": None,
             "reconcile_knowledge_base": None,
+            "move_source_group": source_id,
         }
         if kind == "index_document":
             _job_row(connection, kind, document_id=references[kind])
@@ -789,7 +791,9 @@ def test_색인_작업은_문서만_가리키고_원천을_가리키면_거부�
     assert _constraint_name(without_document) == "ck_jobs_references_match_kind"
 
 
-@pytest.mark.parametrize("kind", ["sync_source", "delete_source", "restore_source"])
+@pytest.mark.parametrize(
+    "kind", ["sync_source", "delete_source", "restore_source", "move_source_group"]
+)
 def test_원천_단위_작업은_원천만_가리키고_문서를_가리키거나_원천이_없으면_거부한다(
     migrated_url: str, kind: str
 ) -> None:
@@ -1141,6 +1145,19 @@ def test_색인이_아닌_작업이_남아_있으면_버전을_내리다_멈추�
 
     with pytest.raises(IntegrityError):
         _alembic(empty_database_url, "downgrade", "0003")
+
+    _assert_downgrade_halted_and_head_kept(empty_database_url)
+
+
+def test_그룹_옮기기_작업이_남아_있으면_0011을_내리다_멈추고_버전은_그대로다(
+    empty_database_url: str,
+) -> None:
+    _alembic(empty_database_url, "upgrade", "head")
+    with _connect(empty_database_url) as connection:
+        _job_row(connection, "move_source_group", source_id=_pull_source(connection))
+
+    with pytest.raises(IntegrityError, match="ck_jobs_"):
+        _alembic(empty_database_url, "downgrade", "0010")
 
     _assert_downgrade_halted_and_head_kept(empty_database_url)
 

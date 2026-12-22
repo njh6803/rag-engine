@@ -20,10 +20,11 @@
    폴더(`RAG_SOURCES_DIR`)와 그 밖의 파일은 건드리지 않는다.
 4. 끝난 지 `RAG_SYNC_RECORD_RETENTION_DAYS`가 지난 동기화 기록을 지운다. 끝나지 않은 기록과
    원천마다 가장 최근 기록 하나는 남긴다.
-5. 재시도를 다 쓰고 멈춘 원천 삭제 작업과 원천 복구 작업을 다시 넣는다. 지운 원천은 지워지지
-   않은 문서가 남았을 때, 지우지 않은 원천은 원천과 함께 지워졌다는 표시가 남은 문서가 있거나
-   가장 나중 원천 복구 작업이 실패로 끝났을 때다. 대기 중이거나 실행 중인 작업이 있으면 넣지
-   않는다.
+5. 재시도를 다 쓰고 멈춘 원천 삭제, 원천 복구, 그룹 옮기기 작업을 다시 넣는다. 지운 원천은
+   지워지지 않은 문서가 남았을 때 원천 삭제 작업을 넣는다. 지우지 않은 원천은 원천과 함께
+   지워졌다는 표시가 남은 문서가 있거나 가장 나중 원천 복구 작업이 실패로 끝났으면 원천 복구
+   작업을, 그렇지 않고 원천의 그룹이 아닌 문서가 남았으면 그룹 옮기기 작업을 넣는다. 대기 중이거나
+   실행 중인 작업이 있으면 넣지 않는다.
 
 작업 단위의 잠금 순서는 원천 행, 문서 행(ID 순), 지식베이스 행(ID 순), 작업 행이다. 쓰는 작업
 단위는 끝에서 `hold_attempt`로 작업 담당 기록을 잃지 않았는지 보고, 잃었으면 그 작업 단위를
@@ -283,6 +284,12 @@ async def _requeue_if_stalled(deps: CleanupDeps, job: Job, source_id: UUID) -> b
             stalled = await transaction.documents.has_documents_deleted_with_source(
                 source.id
             ) or await _last_job_failed(transaction, source.id, kind)
+            if not stalled and source.group_id is not None:
+                kind = JobKind.MOVE_SOURCE_GROUP
+                outside = await transaction.documents.count_of_source_outside_group(
+                    source.id, source.group_id
+                )
+                stalled = outside > 0
         if not stalled:
             return False
         # 대기 중이거나 실행 중인 작업이 있으면 `enqueue_source_job`이 넣지 않고 `None`을 낸다.

@@ -7,7 +7,7 @@ import { usePopupMenu } from "../../hooks/usePopupMenu";
 
 interface SourceMenuProps {
   readonly name: string;
-  /** 지울 수 없는가. 지우거나 복구하는 작업이 돌고 있다. */
+  /** 지울 수 없는가. 지우거나 복구하거나 그룹을 옮기는 작업이 돌고 있다. */
   readonly disabled: boolean;
   readonly onDelete: () => void;
 }
