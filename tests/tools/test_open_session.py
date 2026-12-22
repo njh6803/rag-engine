@@ -1,12 +1,13 @@
 """tools/open_session.ps1 의 창 찾기와 폴더 읽기. 스크립트에서 함수만 떼어 pwsh 로 부른다.
 
 딥링크를 쏘고 앱의 접근성 트리를 누르는 부분은 실제 앱에서 손으로 확인한다. 여기서는 그 안의
-판정을 잰다. 스크립트 전체를 돌리면 창을 찾고 딥링크를 쏘므로 파워셸 AST 에서 이름으로 고른 함수만
-정의한다. 앱을 만지는 함수는 시험 본문이 같은 이름의 가짜로 바꾼다. pwsh 를 띄우는 데 1초 안팎이
-들어 시험 하나가 사례 여럿을 한 번에 넘긴다. pwsh 가 없으면 건너뛰지 않고 실패한다.
+판정과 멈추는 차례를 잰다. 스크립트 전체를 돌리면 창을 찾고 딥링크를 쏘므로 파워셸 AST 에서 이름으로
+고른 함수만 정의한다. 앱을 만지는 함수는 시험 본문이 같은 이름의 가짜로 바꾼다. pwsh 를 띄우는 데
+1초 안팎이 들어 시험 하나가 사례 여럿을 한 번에 넘긴다. pwsh 가 없으면 건너뛰지 않고 실패한다.
 
-agent-os 의 같은 이름 시험에서 이 저장소로 옮긴 두 고침(harness 티켓 open-session-window-title)의
-몫만 옮겨 다시 썼다. 스크립트의 나머지 함수(모델 줄, 잠금, 경로 검사)의 시험은 agent-os 에 있다.
+agent-os 의 같은 이름 시험에서 이 저장소로 옮긴 고침(harness 티켓 open-session-window-title 과
+open-session-kept-prompt-and-one-collapse)의 몫만 옮겨 다시 썼다. 스크립트의 나머지 함수(모델 줄,
+잠금, 경로 검사)의 시험은 agent-os 에 있다.
 """
 
 from __future__ import annotations
@@ -208,14 +209,18 @@ function Read-ShownFoldersFromMenu($win, $box) { return @('메뉴에서 읽음')
 
 
 # 앱을 만지는 함수의 가짜. 환경 버튼(부모)과 폴더 하위 메뉴가 열렸는지를 흉내 낸다. `sub` 는 하위
-# 메뉴 펼치기의 답이고, `stuck` 이면 접기를 불러도 닫히지 않는다. `unread` 는 버튼의 상태를 읽지
-# 못하는 횟수이고, `vanishes` 면 하위 메뉴가 읽힌 뒤 접기 없이 사라진다.
+# 메뉴 펼치기의 답이고, `stuck` 이면 접기를 불러도 닫히지 않고, `hangs` 면 접기가 제한 시간을
+# 넘기고, `slow` 면 접은 뒤 상태를 그 횟수만큼 읽어야 닫힌다. `unread` 는 버튼의 상태를 읽지 못하는
+# 횟수이고, `vanishes` 면 하위 메뉴가 읽힌 뒤 접기 없이 사라진다.
 _FAKE_MENU = """
 class FakeTypes { static [string] $MenuItem = 'item'; static [string] $Menu = 'menu' }
 $Types = [FakeTypes]
 function Start-Sleep { }
 function Find-ComposerButton($box, $prefix) { if (-not $given.no_button) { 'button' } }
 function Get-ExpandState($el) {
+    if ($script:closing -gt 0 -and (--$script:closing) -eq 0) {
+        $script:parentOpen = $script:menuOpen = $false
+    }
     if ($script:unread-- -gt 0) { throw '읽지 못했다' }
     if ($script:parentOpen) { 'Expanded' } else { 'Collapsed' }
 }
@@ -234,6 +239,9 @@ function Find-FolderByName($win, $type, $name) {
 }
 function Invoke-PatternTimed($el, $action) {
     if ($action -eq 'collapse') {
+        $script:collapses++
+        if ($given.hangs) { $script:HungCalls++; return 'collapse-hung' }
+        if ($given.slow) { $script:closing = [int]$given.slow; return 'ok' }
         if (-not $given.stuck) { $script:parentOpen = $script:menuOpen = $false }
         return 'ok'
     }
@@ -247,6 +255,7 @@ function Invoke-PatternTimed($el, $action) {
 _READ_MENU = """
 $script:parentOpen = $script:menuOpen = $false
 $script:unread = [int]$given.unread
+$script:HungCalls = $script:collapses = $script:closing = 0
 $read = try { @(Read-ShownFoldersFromMenu 'win' 'box') -join '|' } catch { $_.Exception.Message }
 "열림=$($script:parentOpen) $read"
 """
@@ -298,6 +307,23 @@ def test_버튼의_상태를_읽지_못하면_메뉴가_접힌_것으로_치지_
     assert read_later == f"열림=False {_REPO}"
 
 
+def test_접기는_멈추거나_먹지_않아도_한_번만_부른다() -> None:
+    base: dict[str, object] = {"items": [_item(_REPO)], "sub": "ok"}
+    closed, slow, stuck, hung = _run(
+        ["Read-ShownFoldersFromMenu", "Select-CheckedFolderPaths"],
+        _READ_MENU + '"접기=$($script:collapses)"',
+        [base, {**base, "slow": 3}, {**base, "stuck": True}, {**base, "hangs": True}],
+        _FAKE_MENU,
+    )
+
+    assert closed == f"열림=False {_REPO} 접기=1"
+    # 늦게 닫히는 동안 또 부르지 않고, 닫히면 읽은 값을 낸다
+    assert slow == f"열림=False {_REPO} 접기=1", f"늦게 닫히는 메뉴를 기다리지 않는다: {slow}"
+    for read in (stuck, hung):
+        assert "사라지지 않았다" in read
+        assert read.endswith(" 접기=1"), f"접기를 부른 횟수가 다르다: {read}"
+
+
 def test_켜진_폴더를_확실히_읽지_못하면_그_까닭을_던진다() -> None:
     answers = _run(
         ["Read-ShownFoldersFromMenu", "Select-CheckedFolderPaths"],
@@ -341,16 +367,136 @@ def test_지시문은_글_전체가_그대로일_때만_그대로라고_본다()
     assert answers == [str(kept) for *_, kept in cases]
 
 
-def test_보내기는_메뉴를_만지기_전의_지시문과_견준다() -> None:
-    text = _function_text("Send-Prompt")
-    read = "$kept = Get-EditValue $box"
-    compare = "Test-PromptKept $kept (Get-EditValue $box) $needle"
+# `Send-Prompt` 가 부르는 것의 가짜. 딥링크를 쏘지 않고 창도 만지지 않는다. `folder` 는 메뉴에서
+# 읽히는 폴더다. `changed` 는 입력창의 글이 바뀌는 때다(read: 폴더를 읽는 동안, repair: 폴더를
+# 고치는 동안, model: 모델을 고르는 동안, gap: 폴더를 읽은 뒤의 견줌 바로 뒤). `unreadable_once` 면
+# 폴더를 처음 읽을 때 던지고, `repair_fails` 면 폴더를 고치지 못한다.
+_FAKE_APP = r"""
+class FakeAuto { static [string] $ControlTypeProperty = 'type' }
+class FakeTypes { static [string] $Text = 'text'; static [string] $Button = 'button' }
+class FakeScope { static [string] $Descendants = 'all' }
+$Auto = [FakeAuto]
+$Types = [FakeTypes]
+$Scope = [FakeScope]
+$Folder = 'C:\project\rag-engine'
+$PromptFile = 'prompt.md'
+function New-Object { }
+function Start-Process { }
+function Start-Sleep { }
+function Get-Content { return $given.prompt }
+function Get-RepoRoots { }
+function Test-RepoFolder { }
+function Get-PromptRoot { }
+function Resolve-PromptFile { return 'prompt.md' }
+function Convert-StartLine($line, $root) { return $line }
+function Read-ModelLine {
+    if (-not $given.no_model) { [pscustomobject]@{ Model = 'Opus'; Effort = 'high' } }
+}
+function Get-AppQuitMarker { }
+function Get-ClaudeWindow {
+    [pscustomobject]@{} | Add-Member -PassThru -MemberType ScriptMethod -Name FindAll -Value { }
+}
+function Find-ByName { }
+function Wait-For { return 'element' }
+function Change-Prompt($when) { if ($given.changed -eq $when) { $script:text += ' 끼어든 글' } }
+function Get-EditValue {
+    $value = $script:text
+    if (++$script:values -eq 2) { Change-Prompt 'gap' }
+    return $value
+}
+function Read-ShownFolderTexts { }
+function Read-ShownFolders {
+    if (++$script:reads -eq 1) {
+        Change-Prompt 'read'
+        if ($given.unreadable_once) { throw '아직 그려지지 않았다' }
+    }
+    if ($given.folder) { $given.folder } else { $Folder }
+}
+function Repair-ShownFolder {
+    Change-Prompt 'repair'
+    if ($given.repair_fails) { throw '환경 항목이 없다' }
+    return [pscustomobject]@{ Box = 'element'; Shown = @($Folder) }
+}
+function Read-DraftDefaults { }
+function Set-ComposerModel { $script:picked = $true; Change-Prompt 'model' }
+function Find-EnabledSendButton { }
+function Press-Element { $script:pressed = $true; return 'invoke' }
+function Get-PendingRestoreLine { }
+function Restore-DraftDefaults { }
+"""
 
-    for touch in ("Read-ShownFolders $win $box", "Set-ComposerModel $win $box"):
-        at = text.index(touch)
-        # 메뉴를 만지는 줄의 바로 앞 기억과 바로 뒤 견줌이 짝이다
-        assert compare not in text[text.rindex(read, 0, at) : at]
-        assert read not in text[at : text.index(compare, at)]
+_SEND = """
+$script:text = $given.prompt
+$script:pressed = $script:picked = $false
+$script:values = $script:reads = $script:HungCalls = 0
+$said = try { @(Send-Prompt) -join ' ' } catch { $_.Exception.Message }
+"보냄=$($script:pressed) 모델=$($script:picked) $said"
+"""
+
+_OTHER = "D:\\other\\rag-engine"
+
+
+def _send(cases: Sequence[dict[str, object]]) -> list[str]:
+    prompt = "티켓을 구현한다\n\n모델: Opus / high"
+    return _run(
+        ["Send-Prompt", "Normalize-Slash", "Test-Needle", "Test-PromptKept", "Get-FolderMismatch"],
+        _SEND,
+        [{"prompt": prompt, **case} for case in cases],
+        _FAKE_APP,
+    )
+
+
+def test_보내기는_지시문이_그대로이고_폴더가_맞을_때_보낸다() -> None:
+    plain, no_model, read_later, repaired, unrepaired = _send(
+        [
+            {},
+            {"no_model": True},
+            {"unreadable_once": True},
+            {"folder": _OTHER},
+            {"folder": _OTHER, "repair_fails": True},
+        ]
+    )
+
+    assert plain.startswith("보냄=True 모델=True "), plain
+    assert no_model.startswith("보냄=True 모델=False "), no_model
+    assert read_later.startswith("보냄=True 모델=True "), read_later
+    assert repaired.startswith("보냄=True 모델=True "), repaired
+    assert f"folder-fixed={_OTHER} -> {_REPO}" in repaired
+    assert unrepaired.startswith("보냄=False 모델=False "), unrepaired
+    assert "환경 항목이 없다" in unrepaired
+    assert "지시문이 바뀌" not in unrepaired
+
+
+def test_보내기는_메뉴를_만지는_동안_지시문이_바뀌면_보내지_않는다() -> None:
+    cases: list[tuple[dict[str, object], str]] = [
+        ({"changed": "read"}, "모델=False 폴더를 읽는 사이"),
+        # 다시 읽는 회차가 바뀐 글을 새 기준으로 삼지 않는다
+        ({"changed": "read", "unreadable_once": True}, "모델=False 폴더를 읽는 사이"),
+        ({"changed": "repair", "folder": _OTHER}, "모델=False 폴더를 고치는 사이"),
+        (
+            {"changed": "repair", "folder": _OTHER, "no_model": True},
+            "모델=False 폴더를 고치는 사이",
+        ),
+        # 폴더를 고치지 못해 멈출 때도 사람이 이어서 보내므로 글이 바뀐 것을 앞세운다
+        (
+            {"changed": "repair", "folder": _OTHER, "repair_fails": True},
+            "모델=False 폴더를 고치는 사이",
+        ),
+        ({"changed": "model"}, "모델=True 모델을 고르는 사이"),
+        # 견줌과 견줌 사이에 바뀐 글도 처음 읽은 글과 견주면 드러난다
+        ({"changed": "gap"}, "모델=True 모델을 고르는 사이"),
+    ]
+    answers = _send([given for given, _ in cases])
+
+    for (given, stopped), answer in zip(cases, answers, strict=True):
+        assert answer.startswith(f"보냄=False {stopped}"), f"멈춤이 다르다: {given}: {answer}"
+    # 폴더가 어떻게 됐는지도 함께 알린다
+    fixed, unfixed = answers[2], answers[4]
+    assert "앱의 마지막 폴더도 바뀌었다" in fixed
+    assert "환경 항목이 없다" in unfixed
+    # 폴더 쪽 문구의 "고른 뒤 보낸다"가 마지막 안내로 남지 않는다
+    for stopped in (fixed, unfixed):
+        assert stopped.endswith("확인하기 전에는 보내지 않는다."), f"끝 안내가 다르다: {stopped}"
 
 
 def test_보내기는_메뉴로_읽은_폴더를_견준_뒤에만_모델을_고른다() -> None:
