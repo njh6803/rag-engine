@@ -309,6 +309,8 @@ function Send-Prompt {
     # 메뉴의 폴더 하위 메뉴에서 읽는다. 그것도 못 읽으면 까닭을 멈춤 문구에 덧붙이고 보내지 않는다.
     # 멈춘 호출이 있으면(Invoke-PatternTimed 가 시간을 넘겨 스레드를 남겼다) 다시 펼치지 않는다. 남은 호출 위에 또 부르면 같은 곳에서 또 멈춘다.
     $menuNote = ''
+    # 메뉴를 처음 만지기 전의 지시문. 메뉴를 만진 뒤 이어 가기 전마다, 그리고 폴더를 고치지 못해 멈출 때 이것과 견준다. 도중에 다시
+    # 읽으면 그 전에 바뀐 글이 기준이 된다. 모델을 고르다 던지는 길에서는 견주지 않는다(보내지 않고 멈춘다).
     $kept = Get-EditValue $box
     for ($i = 0; $i -lt 2 -and $shown.Count -eq 0; $i++) {
         if ($i -gt 0) { Start-Sleep -Milliseconds 500 }
@@ -339,6 +341,10 @@ function Send-Prompt {
         } catch {
             $mismatch += " 스크립트가 환경 버튼으로 폴더를 고치려다 멈췄다: $($_.Exception.Message)"
         }
+        # 고치느라 환경 메뉴를 또 만졌고, 고쳤으면 입력창도 다시 찾았다. 고치지 못했을 때도 견준다. 그 멈춤 문구를 본 사람이 폴더만
+        # 고르고 보내면 바뀐 글이 나간다. 폴더가 어떻게 됐는지는 문구 뒤에 붙인다.
+        $folderNote = if ($mismatch) { " $mismatch" } else { " 폴더는 '$Folder' 로 이미 고쳤고 앱의 마지막 폴더도 바뀌었다." }
+        if (-not (Test-PromptKept $kept (Get-EditValue $box) $needle)) { throw "폴더를 고치는 사이 입력창의 지시문이 바뀌었거나 그 글을 읽지 못했다. 보내지 않았다. 사람이 입력창을 본다.$folderNote$pickNote 입력창의 글을 확인하기 전에는 보내지 않는다." }
     }
     if ($mismatch -and $pick) { $mismatch += $pickNote }
     if ($mismatch) { throw $mismatch }
@@ -350,7 +356,6 @@ function Send-Prompt {
     $draft = $null
     try {
         if ($pick) {
-            $kept = Get-EditValue $box
             $draft = Read-DraftDefaults $box
             Set-ComposerModel $win $box $pick $draft
             # 메뉴를 여닫는 키가 입력창에 닿지 않았는지 본다. 지시문이 바뀌었으면 보내지 않는다.
@@ -632,13 +637,14 @@ function Read-ShownFoldersFromMenu($win, $box) {
             # 접힌 메뉴가 트리에서 사라질 때까지 기다린다. 읽은 직후에 본 회차에서 하위 메뉴 요소가 남아 있었다(agent-os 프로브의
             # menu-closed=False). 부모 환경 버튼까지 접혔는지도 본다. 하위 메뉴 펼치기가 실패해 하위 메뉴가 없고 부모 접기도 실패하면
             # 부모가 열린 채 닫힘이 된다. 버튼의 상태를 읽지 못하면 접힌 것으로 치지 않고, 앱이 버튼을 다시 그렸을 수 있어 새로 찾아
-            # 다음 회차에 다시 본다. 접기가 멈췄으면(HungCalls 가 늘었다) 다시 부르지 않는다.
-            $hungBefore = $script:HungCalls
+            # 다음 회차에 다시 본다. 접기는 한 번만 부른다. 화면의 상태가 늦게 바뀌는 동안 다시 부르면 이미 접힌 메뉴에 부르는
+            # 것일 수 있고, 그때 앱이 어떻게 하는지는 모른다.
+            $asked = $false
             for ($i = 0; $i -lt 10 -and -not $closed; $i++) {
                 try {
                     $state = Get-ExpandState $button
                     if ($state -eq 'Expanded') {
-                        if ($script:HungCalls -eq $hungBefore) { Invoke-PatternTimed $button 'collapse' | Out-Null }
+                        if (-not $asked) { $asked = $true; Invoke-PatternTimed $button 'collapse' | Out-Null }
                     } elseif ($state -eq 'Collapsed' -and -not (Find-FolderByName $win $Types::Menu '폴더')) { $closed = $true; break }
                 } catch {
                     try { $again = Find-ComposerButton $box '환경:'; if ($again) { $button = $again } } catch { }
