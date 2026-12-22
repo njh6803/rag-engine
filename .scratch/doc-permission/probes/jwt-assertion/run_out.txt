@@ -1,0 +1,221 @@
+== 0. 환경 ==
+  잰 때: 2026-12-22T14:31:00+00:00
+  운영체제: Linux-6.18.44-fc-v4990-x86_64-with-glibc2.39
+  파이썬: 3.12.3 (cpython)
+  PyJWT: 2.15.1 (배포판 메타데이터의 버전 2.15.1)
+  cryptography: 50.0.2
+  저장소 커밋: 5bf1c0d0ca1b7844da2ace403914ae4a19fa17e6
+  시작할 때 있던 프록시 환경 변수의 이름(값은 찍지 않는다): ['https_proxy', 'HTTPS_PROXY', 'no_proxy', 'NO_PROXY']
+  이 프로세스 안에서는 그 변수를 치우고 no_proxy=127.0.0.1,localhost 로 돈다(4-7 제외)
+
+== 1. 공개 키로 서명 확인 ==
+  확인의 인자: algorithms=['RS256', 'ES256'], audience='rag-engine', issuer='https://login.example.test',
+  options={'require': ['exp', 'iss', 'aud', 'sub']}. 키는 cryptography의 공개 키 객체로 준다
+-- 1-RS256 --
+  맞는 키로 서명한 토큰: 통과 sub=user-1 groups=['eng', 'ops']
+  다른 키로 서명한 토큰: 거부 jwt.exceptions.InvalidSignatureError [InvalidTokenError 계열] 글: Signature verification failed
+  만료된 토큰(exp가 10초 전): 거부 jwt.exceptions.ExpiredSignatureError [InvalidTokenError 계열] 글: Signature has expired
+  발급자(iss)가 다른 토큰: 거부 jwt.exceptions.InvalidIssuerError [InvalidTokenError 계열] 글: Invalid issuer
+  대상(aud)이 다른 토큰: 거부 jwt.exceptions.InvalidAudienceError [InvalidTokenError 계열] 글: Audience doesn't match
+  exp가 없는 토큰: 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "exp" claim
+  aud가 없는 토큰: 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "aud" claim
+  iss가 없는 토큰: 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "iss" claim
+  sub가 없는 토큰: 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "sub" claim
+  exp가 없는 토큰을 require 없이(options={'require': []}) 확인: 통과 sub=user-1 groups=['eng', 'ops']
+-- 1-ES256 --
+  맞는 키로 서명한 토큰: 통과 sub=user-1 groups=['eng', 'ops']
+  다른 키로 서명한 토큰: 거부 jwt.exceptions.InvalidSignatureError [InvalidTokenError 계열] 글: Signature verification failed
+  만료된 토큰(exp가 10초 전): 거부 jwt.exceptions.ExpiredSignatureError [InvalidTokenError 계열] 글: Signature has expired
+  발급자(iss)가 다른 토큰: 거부 jwt.exceptions.InvalidIssuerError [InvalidTokenError 계열] 글: Invalid issuer
+  대상(aud)이 다른 토큰: 거부 jwt.exceptions.InvalidAudienceError [InvalidTokenError 계열] 글: Audience doesn't match
+  exp가 없는 토큰: 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "exp" claim
+  aud가 없는 토큰: 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "aud" claim
+  iss가 없는 토큰: 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "iss" claim
+  sub가 없는 토큰: 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "sub" claim
+  exp가 없는 토큰을 require 없이(options={'require': []}) 확인: 통과 sub=user-1 groups=['eng', 'ops']
+-- 1-요청자 칸의 모양(RS256. 서명과 표준 칸은 맞다) --
+  groups가 문자열 하나: 서명과 칸 확인은 통과, 요청자 모양이 어긋나 프로브의 requester_of가 None
+  groups에 숫자가 섞임: 서명과 칸 확인은 통과, 요청자 모양이 어긋나 프로브의 requester_of가 None
+  groups가 빈 목록: 통과 sub=user-1 groups=[]
+  groups 칸이 없음: 서명과 칸 확인은 통과, 요청자 모양이 어긋나 프로브의 requester_of가 None
+-- 1-키의 종류와 머리의 alg가 엇갈릴 때(허용 목록은 RS256과 ES256 둘 다) --
+  RS256 토큰을 EC 공개 키로(키 객체): 거부 TypeError [PyJWTError 계열 아님] 글: Expecting a PEM-formatted key.
+  RS256 토큰을 EC 공개 키로(PEM 바이트): 거부 jwt.exceptions.InvalidKeyError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Expected one of <generator object Algorithm.check_crypto_key_type.<locals>.<genexpr> at 0x7f984131d180>, got: ECPublicKey. Invalid Key type for RSAAlgorithm
+  RS256 토큰을 EC 공개 키로(PyJWK): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: Token algorithm 'RS256' does not match the key's algorithm 'ES256'
+  ES256 토큰을 RSA 공개 키로(키 객체): 거부 TypeError [PyJWTError 계열 아님] 글: Expecting a PEM-formatted key.
+  ES256 토큰을 RSA 공개 키로(PEM 바이트): 거부 jwt.exceptions.InvalidKeyError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Expected one of <generator object Algorithm.check_crypto_key_type.<locals>.<genexpr> at 0x7f984131d240>, got: RSAPublicKey. Invalid Key type for ECAlgorithm
+  ES256 토큰을 RSA 공개 키로(PyJWK): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: Token algorithm 'ES256' does not match the key's algorithm 'RS256'
+
+== 2. 알고리즘 혼동 ==
+-- 2-1. 허용 목록 algorithms=['RS256', 'ES256'] --
+  머리의 alg가 none인 토큰(키 객체): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: The specified alg value is not allowed
+  머리의 alg가 none인 토큰(PEM 바이트): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: The specified alg value is not allowed
+  머리의 alg가 none인 토큰(PyJWK): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: The specified alg value is not allowed
+  공개 키 PEM 글자를 비밀로 HS256 서명한 토큰(키 객체): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: The specified alg value is not allowed
+  공개 키 PEM 글자를 비밀로 HS256 서명한 토큰(PEM 바이트): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: The specified alg value is not allowed
+  공개 키 PEM 글자를 비밀로 HS256 서명한 토큰(PyJWK): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: The specified alg value is not allowed
+-- 2-2. 허용 목록에 HS256을 잘못 넣었을 때 algorithms=['RS256', 'ES256', 'HS256'] --
+  공개 키 PEM 글자를 비밀로 HS256 서명한 토큰(키 객체): 거부 TypeError [PyJWTError 계열 아님] 글: Expected a string or bytes value
+  공개 키 PEM 글자를 비밀로 HS256 서명한 토큰(PEM 바이트): 거부 jwt.exceptions.InvalidKeyError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: The specified key is an asymmetric key or x509 certificate and should not be used as an HMAC secret.
+  공개 키 PEM 글자를 비밀로 HS256 서명한 토큰(PyJWK): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: Token algorithm 'HS256' does not match the key's algorithm 'RS256'
+-- 2-3. algorithms를 주지 않았을 때(None) --
+  맞는 RS256 토큰(키 객체): 거부 jwt.exceptions.DecodeError [InvalidTokenError 계열] 글: It is required that you pass in a value for the "algorithms" argument when calling decode().
+  맞는 RS256 토큰(PEM 바이트): 거부 jwt.exceptions.DecodeError [InvalidTokenError 계열] 글: It is required that you pass in a value for the "algorithms" argument when calling decode().
+  맞는 RS256 토큰(PyJWK): 통과 sub=user-1 groups=['eng', 'ops']
+  머리의 alg가 none인 토큰(키 객체): 거부 jwt.exceptions.DecodeError [InvalidTokenError 계열] 글: It is required that you pass in a value for the "algorithms" argument when calling decode().
+  머리의 alg가 none인 토큰(PEM 바이트): 거부 jwt.exceptions.DecodeError [InvalidTokenError 계열] 글: It is required that you pass in a value for the "algorithms" argument when calling decode().
+  머리의 alg가 none인 토큰(PyJWK): 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: The specified alg value is not allowed
+
+== 3. 공개 키 묶음과 PEM 공개 키를 파일에서 읽기 ==
+  묶음에 쓴 항목 rsa-1의 칸 이름: ['alg', 'e', 'kid', 'kty', 'n', 'use']
+  묶음에 쓴 항목 ec-1의 칸 이름: ['crv', 'kid', 'kty', 'use', 'x', 'y']
+-- 3-1. PyJWKSet.from_json(파일의 글) --
+  읽은 키: kid=rsa-1 kty=RSA algorithm_name=RS256 use=sig
+  읽은 키: kid=ec-1 kty=EC algorithm_name=ES256 use=sig
+  머리의 kid(rsa-1)로 고른 PyJWK로 RS256 확인: 통과 sub=user-1 groups=['eng', 'ops']
+  머리의 kid(ec-1)로 고른 PyJWK로 ES256 확인: 통과 sub=user-1 groups=['eng', 'ops']
+-- 3-2. PyJWKSet.from_dict(json.loads(파일의 글)) --
+  머리의 kid(ec-1)로 고른 PyJWK로 ES256 확인: 통과 sub=user-1 groups=['eng', 'ops']
+-- 3-3. 묶음에서 키를 고르지 못하는 토큰 --
+  묶음에 없는 kid(rsa-9): 거부 KeyError [PyJWTError 계열 아님] 글: 'keyset has no key for kid: rsa-9'
+  머리에 kid가 없는 토큰: 머리에 kid가 없어 프로브가 키를 고르지 않았다
+  RS256 토큰의 kid가 EC 키(ec-1)를 가리킴: 거부 jwt.exceptions.InvalidAlgorithmError [InvalidTokenError 계열] 글: Token algorithm 'RS256' does not match the key's algorithm 'ES256'
+-- 3-4. 읽을 수 없는 묶음 파일의 글 --
+  빈 묶음 {'keys': []}: 거부 jwt.exceptions.PyJWKSetError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: The JWK Set did not contain any keys
+  keys 칸이 없는 객체 {}: 거부 jwt.exceptions.PyJWKSetError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: The JWK Set did not contain any keys
+  모르는 kty만 든 묶음: 거부 jwt.exceptions.PyJWKSetError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: The JWK Set did not contain any usable keys. Perhaps 'cryptography' is not installed?
+  쓸 수 있는 키 하나와 모르는 kty 하나: 읽음. 키 1개, kid ['rsa-1']
+  객체가 아닌 JSON []: 거부 AttributeError [PyJWTError 계열 아님] 글: 'list' object has no attribute 'get'
+  JSON이 아닌 글: 거부 json.decoder.JSONDecodeError [PyJWTError 계열 아님] 글: Expecting value: line 1 column 1 (char 0)
+-- 3-5. PEM 공개 키 파일 하나 --
+  rsa-1.pem의 첫 줄: -----BEGIN PUBLIC KEY-----
+  PEM 바이트를 그대로 key로 RS256 확인: 통과 sub=user-1 groups=['eng', 'ops']
+  load_pem_public_key로 읽은 키 객체로 RS256 확인: 통과 sub=user-1 groups=['eng', 'ops'] (읽은 키의 클래스 RSAPublicKey)
+  ec-1.pem의 첫 줄: -----BEGIN PUBLIC KEY-----
+  PEM 바이트를 그대로 key로 ES256 확인: 통과 sub=user-1 groups=['eng', 'ops']
+  load_pem_public_key로 읽은 키 객체로 ES256 확인: 통과 sub=user-1 groups=['eng', 'ops'] (읽은 키의 클래스 ECPublicKey)
+  임시 폴더가 남았는가: False
+
+== 4. 공개 키 묶음을 주소에서 받기(jwt.PyJWKClient) ==
+-- 4-0. PyJWKClient의 생성자 인자와 호출의 모양 --
+  uri: 기본값 (없음, 필수), 주해 str
+  cache_keys: 기본값 False, 주해 bool
+  max_cached_keys: 기본값 16, 주해 int
+  cache_jwk_set: 기본값 True, 주해 bool
+  lifespan: 기본값 300, 주해 float
+  headers: 기본값 None, 주해 dict[str, Any] | None
+  timeout: 기본값 30, 주해 float
+  ssl_context: 기본값 None, 주해 SSLContext | None
+  cooldown_duration: 기본값 30, 주해 float
+  fetch_data: 코루틴 함수인가 False
+  get_jwk_set: 코루틴 함수인가 False
+  get_signing_key: 코루틴 함수인가 False
+  get_signing_key_from_jwt: 코루틴 함수인가 False
+-- 4-1. 기본 설정의 요청 횟수 --
+  서버가 내는 kid ['rsa-1', 'ec-1']. 클라이언트를 만든 직후 서버가 받은 요청 0
+  처음 확인(kid rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 0 -> 1 | 12ms
+  같은 kid의 새 토큰으로 다시 확인: 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 1 | 0ms
+  같은 묶음의 다른 kid(ec-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 1 | 0ms
+  서버가 본 요청: ['GET /jwks.json (User-Agent Python-urllib/3.12)']
+-- 4-2. 캐시 설정마다의 누적 요청(확인 차례: rsa-1, rsa-1, ec-1, rsa-1) --
+  cache_jwk_set=True, cache_keys=False: 누적 요청 [1, 1, 1, 1], 통과 4/4
+  cache_jwk_set=False, cache_keys=False: 누적 요청 [1, 2, 3, 4], 통과 4/4
+  cache_jwk_set=False, cache_keys=True: 누적 요청 [1, 1, 2, 2], 통과 4/4
+  cache_jwk_set=True, cache_keys=True: 누적 요청 [1, 1, 1, 1], 통과 4/4
+-- 4-3. 묶음 캐시의 수명(lifespan=1초로 줄여서) --
+  처음 확인: 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 0 -> 1 | 9ms
+  바로 다시: 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 1 | 0ms
+  1.2초 뒤(수명 1초가 지남): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 2 | 9ms
+  [상태를 바꿈] 서버를 내렸다(연결 거부)
+  서버를 내린 직후(받아 온 지 1초 안): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 2 -> 2 | 1ms
+  서버를 내린 채 1.2초 뒤(수명이 지남): 거부 jwt.exceptions.PyJWKClientConnectionError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Fail to fetch data from the url, err: "<urlopen error [Errno 111] Connection refused>" | 서버가 받은 요청 2 -> 2 | 8ms
+-- 4-4. 키 교체, 기본 설정(cooldown_duration 30초, lifespan 300초) --
+  교체 전, 옛 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 0 -> 1 | 7ms
+  [상태를 바꿈] 서버가 내는 묶음을 ['rsa-2']로 바꿨다(옛 kid rsa-1을 뺐다)
+  교체 직후, 새 kid(rsa-2): 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-2" | 서버가 받은 요청 1 -> 1 | 0ms
+  교체 직후, 옛 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 1 | 0ms
+  교체 직후, 서버에 없는 kid(rsa-9) 1번째: 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-9" | 서버가 받은 요청 1 -> 1 | 0ms
+  교체 직후, 서버에 없는 kid(rsa-9) 2번째: 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-9" | 서버가 받은 요청 1 -> 1 | 0ms
+  교체 직후, 서버에 없는 kid(rsa-9) 3번째: 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-9" | 서버가 받은 요청 1 -> 1 | 0ms
+  [기다림] 처음 받아 온 때부터 31.0초가 지났다
+  기다린 뒤, 새 kid(rsa-2): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 2 | 8ms
+  그 뒤, 옛 kid(rsa-1): 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-1" | 서버가 받은 요청 2 -> 2 | 0ms
+-- 4-5. 키 교체, cooldown_duration=0 --
+  교체 전, 옛 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 0 -> 1 | 8ms
+  [상태를 바꿈] 서버가 내는 묶음을 ['rsa-1', 'rsa-2']로 바꿨다(옛 키와 새 키를 함께 낸다)
+  새 kid(rsa-2): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 2 | 7ms
+  옛 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 2 -> 2 | 0ms
+  [상태를 바꿈] 서버가 내는 묶음을 ['rsa-2']로 바꿨다(옛 kid rsa-1을 뺐다)
+  새 kid(rsa-2): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 2 -> 2 | 0ms
+  뺀 옛 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 2 -> 2 | 0ms
+  서버에 없는 kid(rsa-9) 1번째: 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-9" | 서버가 받은 요청 2 -> 3 | 7ms
+  서버에 없는 kid(rsa-9) 2번째: 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-9" | 서버가 받은 요청 3 -> 4 | 7ms
+  서버에 없는 kid(rsa-9) 3번째: 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-9" | 서버가 받은 요청 4 -> 5 | 7ms
+  그 뒤, 뺀 옛 kid(rsa-1): 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-1" | 서버가 받은 요청 5 -> 6 | 16ms
+-- 4-6. 서버를 내린 뒤, 그리고 답하지 않는 서버 --
+  [기본 설정(cooldown_duration 30초)]
+  서버가 떠 있을 때 처음 확인: 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 0 -> 1 | 8ms
+  [상태를 바꿈] 서버를 내렸다(연결 거부)
+  캐시에 있는 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 1 | 0ms
+  캐시에 없는 kid(rsa-9): 거부 jwt.exceptions.PyJWKClientError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Unable to find a signing key that matches: "rsa-9" | 서버가 받은 요청 1 -> 1 | 0ms
+  그 뒤, 캐시에 있는 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 1 | 0ms
+  [cooldown_duration=0]
+  서버가 떠 있을 때 처음 확인: 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 0 -> 1 | 7ms
+  [상태를 바꿈] 서버를 내렸다(연결 거부)
+  캐시에 있는 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 1 | 0ms
+  캐시에 없는 kid(rsa-9): 거부 jwt.exceptions.PyJWKClientConnectionError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Fail to fetch data from the url, err: "<urlopen error [Errno 111] Connection refused>" | 서버가 받은 요청 1 -> 1 | 6ms
+  그 뒤, 캐시에 있는 kid(rsa-1): 통과 sub=user-1 groups=['eng', 'ops'] | 서버가 받은 요청 1 -> 1 | 0ms
+  [한 번도 받아 오지 못한 클라이언트, 서버는 처음부터 내려 있다]
+  처음 확인: 거부 jwt.exceptions.PyJWKClientConnectionError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Fail to fetch data from the url, err: "<urlopen error [Errno 111] Connection refused>" | 서버가 받은 요청 0 -> 0 | 8ms
+  [연결은 받되 답하지 않는 소켓, timeout=1]
+  처음 확인: 거부 jwt.exceptions.PyJWKClientConnectionError [PyJWTError 계열이고 InvalidTokenError 계열은 아님] 글: Fail to fetch data from the url, err: "timed out" | 1.01초
+-- 4-7. 프록시 환경 변수(둘째 로컬 서버를 프록시 자리에 둔다) --
+  http_proxy=둘째 서버, no_proxy 없음: 통과 sub=user-1 groups=['eng', 'ops'] | 묶음 서버가 받은 요청 0 -> 0, 둘째 서버가 받은 요청 0 -> 1
+  http_proxy=둘째 서버, no_proxy=127.0.0.1: 통과 sub=user-1 groups=['eng', 'ops'] | 묶음 서버가 받은 요청 0 -> 1, 둘째 서버가 받은 요청 1 -> 1
+  HTTP_PROXY(대문자)=둘째 서버, no_proxy 없음: 통과 sub=user-1 groups=['eng', 'ops'] | 묶음 서버가 받은 요청 1 -> 1, 둘째 서버가 받은 요청 1 -> 2
+  둘째 서버가 본 요청: ['GET http://127.0.0.1:<묶음 서버 포트>/jwks.json (User-Agent Python-urllib/3.12)', 'GET http://127.0.0.1:<묶음 서버 포트>/jwks.json (User-Agent Python-urllib/3.12)']
+-- 4-8. asyncio 루프 안에서 부를 때(서버가 답을 0.5초 늦춘다) --
+  루프에서 get_signing_key를 바로 부름: 0.01초 틱의 가장 긴 간격 0.519초, 서버가 받은 요청 1
+  asyncio.to_thread로 부름: 0.01초 틱의 가장 긴 간격 0.013초, 서버가 받은 요청 2
+  캐시가 빈 클라이언트 하나를 asyncio.to_thread 다섯이 한꺼번에 부름: 서버가 받은 요청 2 -> 3, 전체 0.513초
+
+== 5. 타입 검사 ==
+  이 폴더의 파이썬 파일: ['no_crypto_child.py', 'reveal_types.py', 'run.py']
+  pyrightconfig.json: {"include": ["."], "exclude": [], "pythonVersion": "3.12", "typeCheckingMode": "strict", "venvPath": "../../../..", "venv": ".venv", "extraPaths": ["../../../..", "../../../../src"]}
+  명령: python -m pyright -p <이 폴더>/pyrightconfig.json --outputjson, 종료 코드 0
+  pyright 버전: 1.1.414
+  검사한 파일 3개, 오류 0, 경고 0, 알림 16
+  reveal_types.py:18 [information] Type of "jwt.decode(token, key, algorithms=["RS256"])" is "dict[str, Any]"
+  reveal_types.py:19 [information] Type of "jwt.decode_complete(token, key, algorithms=["RS256"])" is "dict[str, Any]"
+  reveal_types.py:20 [information] Type of "jwt.get_unverified_header(token)" is "dict[str, Any]"
+  reveal_types.py:21 [information] Type of "key.key" is "Any"
+  reveal_types.py:22 [information] Type of "key.key_id" is "str | None"
+  reveal_types.py:23 [information] Type of "key.algorithm_name" is "str"
+  reveal_types.py:24 [information] Type of "key_set.keys" is "list[PyJWK]"
+  reveal_types.py:25 [information] Type of "key_set["kid"]" is "PyJWK"
+  reveal_types.py:26 [information] Type of "client.get_signing_key_from_jwt(token)" is "PyJWK"
+  reveal_types.py:27 [information] Type of "client.get_signing_key("kid")" is "PyJWK"
+  reveal_types.py:28 [information] Type of "client.get_jwk_set()" is "PyJWKSet"
+  reveal_types.py:29 [information] Type of "client.fetch_data()" is "Any"
+  reveal_types.py:37 [information] Type of "groups" is "bool | int | float | str | Sequence[bool | int | float | str | ... | Mapping[str, JsonValue] | None] | Mapping[str, bool | int | float | str | Sequence[JsonValue] | ... | None] | None"
+  reveal_types.py:40 [information] Type of "groups" is "list[bool | int | float | str | Sequence[JsonValue] | Mapping[str, JsonValue] | None]"
+  reveal_types.py:42 [information] Type of "names" is "list[str]"
+  reveal_types.py:50 [information] Type of "subject" is "object | None"
+  원칙 II 판정자 escapes_in(no_crypto_child.py): 0건 []
+  원칙 II 판정자 escapes_in(reveal_types.py): 0건 []
+  원칙 II 판정자 escapes_in(run.py): 0건 []
+  대조. 같은 판정자를 설치된 jwt/api_jwt.py에 걸면: 26건
+
+== 6. cryptography가 없을 때 ==
+  이 프로세스(cryptography 있음): has_crypto=True, 등록된 알고리즘 ['ES256', 'ES256K', 'ES384', 'ES512', 'ES521', 'EdDSA', 'HS256', 'HS384', 'HS512', 'PS256', 'PS384', 'PS512', 'RS256', 'RS384', 'RS512', 'none']
+  설치된 PyJWT 메타데이터의 Provides-Extra: ['crypto']
+  설치된 PyJWT 메타데이터의 Requires-Dist: ['typing_extensions>=4.0; python_version < "3.11"', 'cryptography>=3.4.0; extra == "crypto"']
+  설치된 mcp 2.3.0 메타데이터의 Requires-Dist 가운데 pyjwt: ['pyjwt[crypto]>=2.10.1']
+  [자식 프로세스. cryptography를 지우지 않고 import만 막아 흉내 낸 조건] 종료 코드 0
+    import cryptography: 거부 ModuleNotFoundError 글: No module named 'cryptography'
+    jwt.__version__=2.15.1, jwt.algorithms.has_crypto=False
+    등록된 알고리즘: ['HS256', 'HS384', 'HS512', 'none']
+    jwt.algorithms에 RSAAlgorithm이 있는가: False
+    RS256 토큰을 PEM 공개 키로 확인(algorithms=['RS256', 'ES256']): 거부 jwt.exceptions.InvalidAlgorithmError 글: Algorithm not supported
+    공개 키 묶음 읽기(PyJWKSet.from_json): 거부 jwt.exceptions.MissingCryptographyError 글: RS256 requires 'cryptography' to be installed.
+    대조. HS256으로 서명하고 확인: 통과 sub=user-1
