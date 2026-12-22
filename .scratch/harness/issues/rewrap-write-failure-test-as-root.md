@@ -6,13 +6,13 @@
 
 **대기열:** readonly-permission-test-fails-as-root
 
-**Status:** in-progress
+**Status:** done
 
-- [ ] 고치기 전에 그 시험이 root로 빨갛다(`assert 0 == 2`)
-- [ ] 고친 시험이 root로도, 파일 권한을 무시하는 능력을 뺀 실행으로도, root가 아닌 사용자로도 통과한다
-- [ ] 쓰기를 try 밖으로 뺀 옛 버그를 `tools/mutate.py`로 넣으면 그 시험이 빨갛고, 변이 표가 `.scratch/harness/probes/`에 있으며 README 표에 행이 있다
-- [ ] 읽기 전용 권한에 기대어 root로 지는 시험이 `tests/` 아래에 더 있는지 `chmod`, `S_IREAD`, `S_IWRITE`로 찾아본 결과를 적는다
-- [ ] `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run python tools/run_checks.py`가 통과한다
+- [x] 고치기 전에 그 시험이 root로 빨갛다(`assert 0 == 2`)
+- [x] 고친 시험이 root로도, 파일 권한을 무시하는 능력을 뺀 실행으로도, root가 아닌 사용자로도 통과한다
+- [x] 쓰기를 try 밖으로 뺀 옛 버그를 `tools/mutate.py`로 넣으면 그 시험이 빨갛고, 변이 표가 `.scratch/harness/probes/`에 있으며 README 표에 행이 있다
+- [x] 읽기 전용 권한에 기대어 root로 지는 시험이 `tests/` 아래에 더 있는지 `chmod`, `S_IREAD`, `S_IWRITE`로 찾아본 결과를 적는다
+- [x] `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run python tools/run_checks.py`가 통과한다
 
 ## Comments
 
