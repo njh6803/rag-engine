@@ -1,6 +1,6 @@
 # open-session-send-window-not-found: `open_session.ps1`이 새 세션을 열지 못했다(새 세션 화면의 폴더 경로를 읽지 못했고, 그 뒤에는 이름이 `Claude`인 창을 찾지 못했다)
 
-**상태:** 열림
+**상태:** 닫힘 (.scratch/harness/issues/open-session-window-title.md, 2026-12-22, 창을 제목의 끝과 프로세스 이름으로 찾고, 폴더 경로를 환경 메뉴에서도 읽게 했다. 실제 앱에서는 창 찾기만 봤고 `send`를 끝까지 돌려 보지는 않았다)
 **어디로:** `tools/open_session.ps1`의 창 찾기와 폴더 읽기. 원인을 먼저 가른 뒤 고친다(스크립트는 agent-os 판과 해시를 맞춘 것이라 두 저장소의 판을 함께 정한다)
 **승인:** 자체 승인 2026-12-22, 1회차(고침이라 사건 하나로 반영한다), 일지 2026-12-22-1547-group-kb-10-delete-knowledge-base.md, ADR 불필요
 
