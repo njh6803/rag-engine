@@ -87,7 +87,7 @@ CodeRabbit CLI는 이 컨테이너에 깔려 있지 않아(`coderabbit` 명령�
 - 첫 커밋 시도는 커밋 훅의 검사 러너에서 막혔다. 러너의 다른 검사(`lint-imports`, `pyright`, `web`, `check-ticket`, `check-notes` 등)는 통과했고 pytest가 8767개 가운데 8766개 통과, 1개 실패였다(25분 55초). 실패한 것은 `tests/tools/test_rewrap_comments.py::test_고쳐_쓰지_못하면_2로_알리고_다음_파일로_간다`이고, 이 브랜치는 `tools/`와 `tests/`를 고치지 않았다(`git diff --cached --stat -- tools tests`가 비었다).
 - 까닭은 이 클라우드 컨테이너가 root로 도는 것이다. 그 시험은 파일을 읽기 전용으로 바꾼 뒤 도구가 그 파일을 고쳐 쓰지 못하는 것을 기대하는데, root는 읽기 전용 파일에도 쓴다. 그 시험 하나를 root 그대로 돌리면 실패했고, root의 파일 권한 무시 능력 둘(`CAP_DAC_OVERRIDE`, `CAP_DAC_READ_SEARCH`)만 뺀 채(`setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-dac_override,-dac_read_search`) 돌리면 통과했다(손으로 한 번씩 봤다).
 - 그래서 둘째 시도는 검사를 건너뛰지 않고, 같은 능력을 뺀 채 `git commit`을 돌려 훅의 검사 전체를 다시 돌렸다. 러너의 검사 열하나가 모두 통과했고(pytest 1616.5초, `web` 336.4초, `pyright` 81.3초) 커밋 `cf454bd`가 만들어졌다. 그 커밋을 `origin/feature/15-group-screen-text-matches-behavior`로 올렸다.
-- 이 일지의 둘째 커밋(보안 축 보고와 이 절의 결과)은 문서만 바꿔 러너가 pytest를 돌리지 않는다.
+- 이 일지의 둘째 커밋(`c191842`, 보안 축 보고와 이 절의 결과)은 문서만 바꿔 러너가 pytest를 문서 시험 여섯으로 좁혀 돌렸고 통과했다(73.4초). 앞서 이 줄에 러너가 pytest를 돌리지 않는다고 적은 것은 틀려 셋째 커밋에서 바로잡았다.
 - 첫 시도의 인용 대조 경고 1건(이 일지가 고치기 전의 티켓 문장을 따옴표로 옮긴 줄)은 따옴표를 떼어 고쳤다.
 
 ## 다음
