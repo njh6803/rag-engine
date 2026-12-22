@@ -58,7 +58,7 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 | 2 | [source-sync](source-sync/plan.md) | 원천(업로드, 서버 경로, 수집 API)과 동기화. 원천에서 더하고 고치고 지운 문서가 다음 동기화 뒤 검색에 반영된다 | core, release-image | done |
 | 3 | [change-log](change-log/plan.md) | 관리 변경 기록. 누가 언제 문서, 원천, 설정, 그룹의 공개 범위를 바꿨는지 남기고 조회하고 내보낸다 | admin, release-0-1 | todo |
 | 3 | [db-source](db-source/plan.md) | SQL 커넥터. 운영자가 쓴 질의와 매핑으로 데이터베이스에 든 글과 그 첨부를 문서로 수집한다 | source-sync, release-0-1 | todo |
-| 3 | [doc-freshness](doc-freshness/plan.md) | 문서의 갱신일과 시행일을 관리하고, 기한이 지난 문서의 조각에 "오래됨"을 표시한다 | admin, release-0-1 | todo |
+| 3 | [doc-freshness](doc-freshness/plan.md) | 그룹마다 정한 확인 주기가 지나도록 고치지도 확인하지도 않은 문서를 목록으로 보이고 검색 결과에 "오래됨"을 표시하며, 문서의 시행일을 채운다 | admin, release-0-1 | todo |
 | 3 | [doc-permission](doc-permission/plan.md) | 그룹의 공개 범위와 볼 수 있는 대상으로 MCP 읽기 도구를 거르고, 공개 범위를 좁힌 그룹이 있는 설치에서는 요청자가 없는 MCP 도구 호출을 거부한다 | admin, release-0-1 | todo |
 | 3 | [hwp-binary](hwp-binary/plan.md) | HWP 5.0 바이너리(표 포함)를 파싱해 본문과 표의 칸이 근거 위치와 함께 검색된다 | admin, release-0-1 | todo |
 
