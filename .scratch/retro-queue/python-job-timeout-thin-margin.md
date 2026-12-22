@@ -1,6 +1,6 @@
 # python-job-timeout-thin-margin: CI의 `python` 잡이 평소에도 11~14분이 걸려, 러너가 조금 느리면 15분 제한에 걸려 취소된다(PR 233에서 세 번, PR 235에서 한 번)
 
-**상태:** 열림
+**상태:** 닫힘 (`.scratch/harness/issues/ci-python-job-timeout-margin.md`, 2026-12-23, `python` 잡의 제한을 15분에서 25분으로 올렸다. 최근 시도 80개의 잡 기록을 읽어 값을 정했고 표는 그 티켓에 있다. 제한이 이미 본 시간의 합보다 긴지 보는 시험을 `tests/tools/test_run_checks_database.py`에 더했다. 시험을 더 나누거나 가장 긴 시험을 줄이는 일은 하지 않았다)
 **어디로:** `.github/workflows/ci.yml`(`python` 잡의 `timeout-minutes`. 제한을 늘릴지, pytest를 더 나눠 시간을 줄일지, 가장 긴 시험을 줄일지는 반영하는 chore가 가른다)
 **승인:** 자체 승인 2026-12-23, 2회차(고침이라 사건 하나로 반영한다. `.github/`를 고치는 일이라 티켓 없는 설계 PR에는 싣지 못했다), 일지 2026-12-22-2330-doc-permission-design.md, 2026-12-23-0055-rewrap-write-failure-test-as-root.md(2회차: PR 235), ADR 불필요
 
