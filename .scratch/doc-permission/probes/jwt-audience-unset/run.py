@@ -1,9 +1,10 @@
-"""doc-permission 설계의 프로브. 증명의 대상(`aud`)을 설정에 적지 않은 설치에서 `aud`가 든 증명이
-통과하는지를 잰다.
+"""doc-permission 설계의 프로브. 확인할 때 대상(`aud`)을 주는지에 따라 `aud`가 든 증명과 없는
+증명이 통과하는지를 잰다.
 
     uv run python .scratch/doc-permission/probes/jwt-audience-unset/run.py [--out <출력 파일>]
 
-ADR 0034는 증명의 대상을 설정에 적었을 때만 검사한다고 정했다. PR 직전 리뷰가, 확인할 때 대상을 주지
+ADR 0034의 처음 안은 증명의 대상을 설정에 적었을 때만 검사하는 것이었다(그 뒤 꼭 적게 바뀌었다.
+이 폴더의 README). PR 직전 리뷰가, 확인할 때 대상을 주지
 않으면 `aud`가 든 증명이 거부된다고 짚었다. 이 프로브는 증명에 `aud`가 있는 것과 없는 것을, 확인할
 때 대상을 준 호출과 주지 않은 호출과 주지 않고 대상 검사를 끈 호출로 확인해 결과를 그대로 찍는다.
 미리 적은 기대와 견주지 않는다.
@@ -97,7 +98,7 @@ TOKENS: Final[Mapping[str, str | list[str] | None]] = {
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="대상을 설정에 적지 않았을 때 aud가 든 증명의 확인을 재는 프로브"
+        description="확인할 때 대상을 주는지에 따라 aud가 든 증명과 없는 증명의 확인을 재는 프로브"
     )
     parser.add_argument("--out", type=Path, default=HERE / "run_out.txt")
     arguments = parser.parse_args()
