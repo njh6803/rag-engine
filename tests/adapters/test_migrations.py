@@ -65,7 +65,7 @@ BACKUP_TABLES = {"backup_schedules"}
 # (`test_migrations_default_marks.py`).
 
 # 마이그레이션 버전을 더하면 이 값이 마지막 버전을 따라간다.
-HEAD_REVISION = "0009"
+HEAD_REVISION = "0010"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
@@ -455,6 +455,44 @@ def test_지식베이스의_현재_버전_참조는_실제_색인_버전을_가�
         caught.value.diag.constraint_name
         == "fk_knowledge_bases_current_index_version_id_index_versions"
     )
+
+
+def test_색인_버전의_지식베이스_칸은_비울_수_있고_0009로_내리면_다시_못_비운다(
+    empty_database_url: str,
+) -> None:
+    _alembic(empty_database_url, "upgrade", "head")
+    with _connect(empty_database_url) as connection:
+        knowledge_base_id = _knowledge_base(connection, "kb", is_default=True)
+        version_id = _index_version(connection, knowledge_base_id)
+        connection.execute(
+            "UPDATE index_versions SET knowledge_base_id = NULL WHERE id = %s", [version_id]
+        )
+        # 주인 없는 버전이 남으면 내리기가 그 행에서 멈춘다.
+    with pytest.raises(IntegrityError, match="knowledge_base_id"):
+        _alembic(empty_database_url, "downgrade", "0009")
+
+    with _connect(empty_database_url) as connection:
+        version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
+        connection.execute("DELETE FROM index_versions WHERE id = %s", [version_id])
+    assert version == [("0010",)]
+
+    _alembic(empty_database_url, "downgrade", "0009")
+    with _connect(empty_database_url) as connection:
+        with pytest.raises(errors.NotNullViolation, match="knowledge_base_id"):
+            _insert(
+                connection,
+                "index_versions",
+                knowledge_base_id=None,
+                schema_version=1,
+                embedding_endpoint="http://tei:80",
+                embedding_model="BAAI/bge-m3",
+                embedding_dimensions=1024,
+                chunking_config=Jsonb({"strategy": "structure_first"}),
+                chunking_hash="h",
+                tokenizer_version="t",
+                status="retired",
+                created_at=NOW,
+            )
 
 
 def test_키워드의_GIN_색인은_조각_표_전체에_하나이고_HNSW_색인은_만들지_않는다(

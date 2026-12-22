@@ -1,5 +1,5 @@
 // 지식베이스 하나 화면의 견본(보드 kb-page, kb-reindex, kb-default, kb-chunk-edit, kb-rejected, kb-m). 틀(AdminFrame) 안에서 그린다. 경로 줄,
-// 제목과 UUID, 색인, 든 그룹, 설정, 설치가 정하는 것이 위에서 아래로 한 열로 서므로 좁은 폭(사진 비교의 폭 320)도 같은 구조다. 처음
+// 제목과 UUID, 색인, 든 그룹, 설정, 설치가 정하는 것, 삭제가 위에서 아래로 한 열로 서므로 좁은 폭(사진 비교의 폭 320)도 같은 구조다. 처음
 // 모습, 기본 지식베이스, 재색인이 필요한 경우(청킹을 바꿈, 임베딩 모델이 바뀜), 재색인이 도는 경우, 시작 요청의 실패, 든 그룹이 없는
 // 경우, 설정을 고치는 경우(청킹을 바꾼 상태, 저장이 거절된 상태, 저장하는 중), 리랭커 서버가 없는 설치(리랭커가 꺼진 경우, 켜진 채
 // 기억된 경우, 최소 점수 기본값이 남은 경우), 없는 UUID 의 안내다.
@@ -98,6 +98,7 @@ const meta = {
     onStartReindex: fn(),
     onAddGroups: fn(),
     onRemoveGroup: fn(),
+    onDelete: fn(),
   },
 } satisfies Meta<typeof KnowledgeBaseDetailView>;
 
@@ -122,7 +123,7 @@ export const Default: Story = {
   },
 };
 
-/** 기본 지식베이스. 이름 옆에 "기본" 표지가 선다. */
+/** 기본 지식베이스. 이름 옆에 "기본" 표지가 서고, 삭제 단추는 눌리지 않고 까닭이 선다. */
 export const DefaultKnowledgeBase: Story = {
   args: shown(
     aKnowledgeBaseDetail("default", {
@@ -130,7 +131,12 @@ export const DefaultKnowledgeBase: Story = {
     }),
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getAllByText("기본").length).toBeGreaterThan(0);
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText("기본").length).toBeGreaterThan(0);
+    await expect(
+      canvas.getByRole("button", { name: "지식베이스 삭제" }).hasAttribute("disabled"),
+    ).toBe(true);
+    await expect(canvas.getByText(/기본 지식베이스는 삭제할 수 없습니다/u)).toBeTruthy();
   },
 };
 

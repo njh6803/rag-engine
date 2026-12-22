@@ -135,6 +135,27 @@ def test_작업_표에_맞추기_작업의_대기_유일_색인이_서고_맞추
     assert reconcile_jobs == [(0,)]
 
 
+def test_색인_버전의_지식베이스_칸은_비울_수_있게_되고_주인_없는_버전은_아직_없다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0010 앞의 버전이다. 올라온 버전은 모두 지식베이스를 그대로 가리키고,
+    # 그 칸은 이제 빈 값을 받는다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        nullable = connection.execute(
+            "SELECT is_nullable FROM information_schema.columns"
+            " WHERE table_name = 'index_versions' AND column_name = 'knowledge_base_id'"
+        ).fetchall()
+        versions = connection.execute(
+            "SELECT count(knowledge_base_id), count(*) FROM index_versions"
+        ).fetchone()
+
+    assert nullable == [("YES",)]
+    assert versions is not None
+    owned, total = versions
+    assert total > 0, "견본에 색인 버전이 없어 아무것도 보지 않았다"
+    assert owned == total, f"올라온 뒤에 주인 없는 버전이 생겼다({total - owned}개)"
+
+
 async def test_정해_둔_질의에_정해_둔_조각이_차례대로_나온다(migrated: MigratedSample) -> None:
     assert migrated.queries.queries, "견본에 질의가 하나도 없다"
     embedder = VectorEmbedder(migrated.queries)

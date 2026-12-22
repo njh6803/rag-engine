@@ -184,7 +184,7 @@ async def _clean_retired_versions(deps: IndexDocumentDeps, job: Job) -> None:
             "retired_version_cleaned",
             request_id=job.request_id,
             index_version_id=str(version.index_version_id),
-            knowledge_base_id=str(version.knowledge_base_id),
+            knowledge_base_id=_text(version.knowledge_base_id),
             chunks_deleted=version.chunks_deleted,
         )
 

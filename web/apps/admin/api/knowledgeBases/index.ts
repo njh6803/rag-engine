@@ -143,6 +143,24 @@ export async function removeKnowledgeBaseGroup(
 }
 
 /**
+ * 지식베이스를 삭제한다(`DELETE`, 204, 본문 없음). 되돌릴 수 없다. 요청이 끝난 순간부터 그 UUID 의 검색과 조회가 없는 지식베이스가
+ * 되고, 조각이 차지한 자리는 서버가 뒤에서 비운다. 기본 지식베이스면 409 `knowledge_base_protected`, 없는 지식베이스면 404
+ * `knowledge_base_not_found` 를 던진다.
+ */
+export async function deleteKnowledgeBase(knowledgeBaseId: string): Promise<void> {
+  const { error, response } = await adminClient()
+    .DELETE("/api/v1/admin/knowledge-bases/{knowledge_base_id}", {
+      params: { path: { knowledge_base_id: knowledgeBaseId } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (!response.ok) {
+    throw failureOf(response.status, error);
+  }
+}
+
+/**
  * 지식베이스의 재색인을 시작한다. 지식베이스는 이름이 아니라 UUID(`id`)로 가리킨다. 서버가 새 색인 버전을 만들고 문서마다 작업을
  * 넣은 뒤 202 로 답한다. 만드는 중인 버전이 이미 있으면 409 `reindex_in_progress` 를 던진다.
  */

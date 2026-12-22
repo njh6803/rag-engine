@@ -473,7 +473,7 @@ async def _replace_chunks(
     building = {
         version.knowledge_base_id
         for version in [material.version for material in prepared] + [v for v, _ in rejected]
-        if version.status is IndexVersionStatus.BUILDING
+        if version.status is IndexVersionStatus.BUILDING and version.knowledge_base_id is not None
     }
 
     started = time.perf_counter()

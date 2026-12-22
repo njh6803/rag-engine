@@ -21,7 +21,7 @@ import {
 } from "../../testing/knowledgeBases";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
-import { signedIn } from "../../testing/session";
+import { signedIn, visited } from "../../testing/session";
 import { KnowledgeBasePage } from "./KnowledgeBasePage";
 
 const SETTINGS_CHUNKING = { strategy: "structure_first", max_tokens: 512, overlap_tokens: 64 };
@@ -751,6 +751,256 @@ describe("그룹 빼기", () => {
     deleteBehindGate(Promise.resolve());
 
     await user.click(screen.getByRole("button", { name: "법무 그룹 빼기" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "지식베이스를 찾을 수 없습니다" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+/** 삭제 확인 창의 이름과 값. 용어(`dt`)마다 바로 뒤의 값(`dd`)을 짝짓는다. 수를 읽기 전에는 없어 읽을 때까지 기다린다. */
+async function facts(dialog: HTMLElement): Promise<readonly (readonly (string | null)[])[]> {
+  const terms = await within(dialog).findAllByRole("term");
+  return terms.map((term) => [term.textContent, term.nextElementSibling?.textContent ?? null]);
+}
+
+const SALES_TO_DELETE = { ...SALES, chunk_count: 6210, reader_token_count: 1 };
+const BOUND_GROUPS_TEXT =
+  "문서와 원본 파일, 그룹(법무, 영업 자료)은 남습니다. 같은 설정으로 다시 생성하고 그룹을 넣으면 색인을 다시 만듭니다.";
+
+/** 영업 지원 지식베이스(조각 6,210개, reader 토큰 1개)의 화면을 연다. */
+function openToDelete(target: KnowledgeBaseDetail = SALES_TO_DELETE) {
+  signedIn();
+  const server = serveKnowledgeBasesApi([DEFAULT, target]);
+  renderPage(<KnowledgeBasePage id={aKnowledgeBaseId("영업 지원")} />);
+  return server;
+}
+
+async function openDeleteDialog(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "지식베이스 삭제" }));
+  return screen.findByRole("dialog", { name: "영업 지원 지식베이스를 삭제합니다" });
+}
+
+function confirmButton(dialog: HTMLElement): HTMLElement {
+  return within(dialog).getByRole("button", { name: "지식베이스 삭제" });
+}
+
+const DELETE_PATH = `/api/v1/admin/knowledge-bases/${aKnowledgeBaseId("영업 지원")}`;
+
+describe("지식베이스 삭제", () => {
+  test("삭제 절은 무엇이 지워지고 무엇이 남는지 보인다", async () => {
+    openToDelete();
+
+    const section = (await screen.findByRole("heading", { name: "삭제" })).closest("section");
+    expect(
+      within(section ?? document.body)
+        .getByRole("button", { name: "지식베이스 삭제" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    expect(section?.textContent).toContain(
+      "지식베이스와 그 조각을 지웁니다. 문서, 원본 파일, 그룹은 남습니다.",
+    );
+  });
+
+  test("기본 지식베이스의 삭제 단추는 눌리지 않고 까닭을 보인다", async () => {
+    open("default");
+    const user = userEvent.setup();
+
+    const button = await screen.findByRole("button", { name: "지식베이스 삭제" });
+
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(
+      screen.getByText(
+        "기본 지식베이스는 삭제할 수 없습니다. 지식베이스를 적지 않은 검색이 이 지식베이스를 씁니다.",
+      ),
+    ).toBeTruthy();
+    await user.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("누르면 확인 창이 조각 수, 토큰 수, 현재 색인 버전과 남는 것을 보인다", async () => {
+    const server = openToDelete();
+    const user = userEvent.setup();
+
+    const dialog = await openDeleteDialog(user);
+
+    expect(await facts(dialog)).toEqual([
+      ["지워지는 조각", "6,210개"],
+      ["이 지식베이스를 가리키는 reader 토큰", "1개"],
+      ["현재 색인 버전", "3"],
+    ]);
+    expect(
+      within(dialog).getByText("지식베이스와 그 조각을 바로 지웁니다. 되돌릴 수 없습니다."),
+    ).toBeTruthy();
+    expect(
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      BOUND_GROUPS_TEXT,
+      "이 지식베이스를 가리키던 토큰은 남지만 이 지식베이스를 더는 찾지 못합니다. 토큰 화면에서 회수하거나 새로 발급하세요.",
+    ]);
+    expect(within(dialog).getByRole("button", { name: "취소" })).toBeTruthy();
+    expect(confirmButton(dialog).hasAttribute("disabled")).toBe(false);
+    // 열기만 해서는 아무것도 지우지 않는다.
+    expect(server.calls).toEqual([]);
+  });
+
+  test("창을 열 때 지식베이스 하나의 응답을 다시 읽어 그 사이 바뀐 수를 보인다", async () => {
+    openToDelete();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "지식베이스 삭제" });
+    readAs({
+      ...SALES_TO_DELETE,
+      chunk_count: 7001,
+      reader_token_count: 4,
+      current_index_version: null,
+      groups: [],
+    });
+
+    const dialog = await openDeleteDialog(user);
+
+    expect(await facts(dialog)).toEqual([
+      ["지워지는 조각", "7,001개"],
+      ["이 지식베이스를 가리키는 reader 토큰", "4개"],
+      ["현재 색인 버전", "아직 없음"],
+    ]);
+    // 든 그룹이 없으면 괄호 없이 적는다.
+    expect(within(dialog).getAllByRole("listitem")[0]?.textContent).toBe(
+      "문서와 원본 파일, 그룹은 남습니다. 같은 설정으로 다시 생성하고 그룹을 넣으면 색인을 다시 만듭니다.",
+    );
+  });
+
+  test("수를 읽는 동안은 읽는 중이라고 알리고 삭제를 누를 수 없다", async () => {
+    openToDelete();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "지식베이스 삭제" });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    network.use(
+      http.get(api("/admin/knowledge-bases/:id"), async () => {
+        await gate;
+        return HttpResponse.json({ ...SALES_TO_DELETE, installation: anInstallation() });
+      }),
+    );
+
+    const dialog = await openDeleteDialog(user);
+
+    expect(within(dialog).getByText("지워지는 것의 수를 읽는 중입니다.")).toBeTruthy();
+    expect(confirmButton(dialog).hasAttribute("disabled")).toBe(true);
+    release();
+    expect((await facts(dialog))[0]).toEqual(["지워지는 조각", "6,210개"]);
+    expect(confirmButton(dialog).hasAttribute("disabled")).toBe(false);
+  });
+
+  test("수를 읽지 못하면 창을 닫고 다시 열라고 알리고 삭제를 누를 수 없다", async () => {
+    openToDelete();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "지식베이스 삭제" });
+    network.use(
+      http.get(api("/admin/knowledge-bases/:id"), () =>
+        HttpResponse.json(problem("internal_error", "문제", 500), { status: 500 }),
+      ),
+    );
+
+    const dialog = await openDeleteDialog(user);
+
+    expect(
+      await within(dialog).findByText("지워지는 것의 수를 읽지 못했습니다. 창을 닫고 다시 여세요."),
+    ).toBeTruthy();
+    expect(confirmButton(dialog).hasAttribute("disabled")).toBe(true);
+  });
+
+  test("취소하면 요청 없이 창이 닫힌다", async () => {
+    const server = openToDelete();
+    const user = userEvent.setup();
+    const dialog = await openDeleteDialog(user);
+    await facts(dialog);
+
+    await user.click(within(dialog).getByRole("button", { name: "취소" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(server.calls).toEqual([]);
+  });
+
+  test("삭제에 성공하면 지식베이스 목록으로 간다", async () => {
+    const server = openToDelete();
+    const user = userEvent.setup();
+    const dialog = await openDeleteDialog(user);
+    await facts(dialog);
+
+    await user.click(confirmButton(dialog));
+
+    await waitFor(() => {
+      expect(visited()).toEqual(["/knowledge-bases"]);
+    });
+    expect(server.calls).toEqual([{ method: "DELETE", path: DELETE_PATH, body: null }]);
+  });
+
+  test("삭제에 실패하면 창이 열린 채 남고 위쪽 알림에 까닭이 선다", async () => {
+    openToDelete();
+    const user = userEvent.setup();
+    const dialog = await openDeleteDialog(user);
+    await facts(dialog);
+    network.use(
+      http.delete(api("/admin/knowledge-bases/:id"), () =>
+        HttpResponse.json(problem("internal_error", "문제", 500), { status: 500 }),
+      ),
+    );
+
+    await user.click(confirmButton(dialog));
+
+    expect(await within(dialog).findByText("지식베이스를 삭제하지 못했습니다")).toBeTruthy();
+    expect(
+      within(dialog).getByText("서버에 문제가 생겼습니다. 잠시 뒤에 다시 하세요."),
+    ).toBeTruthy();
+    expect(confirmButton(dialog).hasAttribute("disabled")).toBe(false);
+    expect(visited()).toEqual([]);
+  });
+
+  test("창을 연 사이 지식베이스가 삭제됐으면 삭제됐다고 알리고 찾을 수 없습니다 화면이 선다", async () => {
+    openToDelete();
+    const user = userEvent.setup();
+    const dialog = await openDeleteDialog(user);
+    await facts(dialog);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gone = problem("knowledge_base_not_found", "지식베이스가 없습니다", 404);
+    network.use(
+      http.get(api("/admin/knowledge-bases/:id"), async () => {
+        await gate;
+        return HttpResponse.json(gone, { status: 404 });
+      }),
+      http.delete(api("/admin/knowledge-bases/:id"), () =>
+        HttpResponse.json(gone, { status: 404 }),
+      ),
+    );
+
+    await user.click(confirmButton(dialog));
+
+    expect(await within(dialog).findByText(KNOWLEDGE_BASE_DELETED)).toBeTruthy();
+    release();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "지식베이스를 찾을 수 없습니다" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(visited()).toEqual([]);
+  });
+
+  test("창을 열 때 이미 삭제된 지식베이스이면 찾을 수 없습니다 화면이 선다", async () => {
+    openToDelete();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "지식베이스 삭제" });
+    deleteBehindGate(Promise.resolve());
+
+    await user.click(screen.getByRole("button", { name: "지식베이스 삭제" }));
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "지식베이스를 찾을 수 없습니다" }),

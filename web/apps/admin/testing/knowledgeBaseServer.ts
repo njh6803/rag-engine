@@ -2,7 +2,8 @@
 // 남겨 본다. 서버처럼 만들면 목록에 더하고(201), 이름이 겹치면 409 `knowledge_base_name_taken`, 최소 점수 기본값이 있는데 리랭커를
 // 끄면 422 `min_score_requires_reranker`, 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적으면 422
 // `reranker_not_installed`, 그룹을 넣으면 든 그룹에 더하고(204. 서버에 없는 그룹은 404 `group_not_found`), 그룹을 빼면
-// 든 그룹에서 덜어 내고(204. 들지 않은 그룹을 빼도 204), 재색인을 시작하면 만드는 중인 버전을 둔다(이미 있으면 409
+// 든 그룹에서 덜어 내고(204. 들지 않은 그룹을 빼도 204), 지식베이스를 삭제하면 목록에서 덜어 내고(204. 기본 지식베이스는 409
+// `knowledge_base_protected`), 재색인을 시작하면 만드는 중인 버전을 둔다(이미 있으면 409
 // `reindex_in_progress`). 수정(`PATCH`)은 적은 칸만 바꾸고 같은 거절을 낸다. 본문은 모두
 // 생성 타입의
 // 값이라 계약이 바뀌면 컴파일에서 깨진다. 다르게 답할 시험은 뒤에 `network.use` 로 덮는다.
@@ -246,6 +247,21 @@ export function serveKnowledgeBasesApi(
         knowledgeBase.id === found.id ? updated : knowledgeBase,
       );
       return HttpResponse.json({ ...updated, installation });
+    }),
+    http.delete(api("/admin/knowledge-bases/:id"), ({ request, params }) => {
+      record(request, null);
+      const found = find(params["id"]);
+      if (found === undefined) {
+        return notFound;
+      }
+      if (found.is_default) {
+        return HttpResponse.json(
+          problem("knowledge_base_protected", "기본 지식베이스입니다", 409),
+          { status: 409 },
+        );
+      }
+      current = current.filter((knowledgeBase) => knowledgeBase.id !== found.id);
+      return new HttpResponse(null, { status: 204 });
     }),
     http.put(api("/admin/knowledge-bases/:id/groups/:groupId"), ({ request, params }) => {
       record(request, null);
