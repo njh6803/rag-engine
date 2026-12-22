@@ -46,7 +46,26 @@
 - 다시 한 커밋은 pre-commit 전체를 통과했다(`a5739fc9`, pytest 1044초).
 - 사용자가 2026-12-22에 용어집 초안을 승인해 `GLOSSARY.md`에 "주인 없는 버전"을 더하고 "물러난 버전", "정리 작업", "맞추기 작업", "물러난 버전 정리"의 풀이를 고쳤다. 티켓을 `done`으로 바꿨다.
 
+## PR 직전 리뷰 (2026-12-22)
+
+사용자가 2026-12-22에 PR 생성과 병합을 요청해 이 단계부터 이어 갔다. `coderabbit review --agent --include-untracked --base origin/dev`(CLI 0.7.5)가 `review_completed`로 끝났다(`Seat: not assigned`, `Plan: Free`). 변경 파일이 모두 실려 `--dir`로 좁히지 않았다. 지적 2건, 유효 0건.
+
+- [CLI major, 오탐] `adapters/postgres/catalog.py`의 삭제 문장들이 원자적인지: 한 작업 단위의 연결 하나(`PostgresUnitOfWork.begin()`)에서 모두 돈다.
+- [CLI major, 오탐] `KnowledgeBaseDelete.tsx`의 효과(46~73줄)가 `onUnfinished` 참조가 바뀌면 거듭 조회한다는 것: 두 호출부가 넘기는 `refresh`는 `useCallback`으로 고정돼 있고 SWR의 bound mutate는 참조가 바뀌지 않는다.
+
+## 회고
+
+후보 5건: 승인 2, 기각 3, 넘김 0.
+
+- 승인: 시험용 DB의 기본 포트 55432가 Windows 예약 범위에 들어 컨테이너를 띄우지 못했다(사건 있음, 층은 compose 파일의 설정, PR 하나로 되돌린다). 더하는 것이라 대기열 `test-db-port-excluded-by-windows`(1회차)에 둔다.
+- 승인: `next-session`의 결정표와 지시문 규칙에 옛 모델 이름이 남았다(틀린 사실인 고침). 다른 세션 `default-model-update`가 맡는다고 중재 세션에서 들었고 이 저장소에서는 그 커밋이 아직 보이지 않아, 대기열 `next-session-old-model-names`(1회차)에 둔다.
+- 기각: 첫 커밋 시도에서 기대 목록 셋과 `openapi.json`을 갱신하지 않았다. 이미 있는 pytest가 커밋 자리에서 막았다.
+- 기각: 삭제 확인 창의 임의값 클래스. 이미 있는 디자인 토큰 검사가 막았다.
+- 기각: 업그레이드 시험의 기대값 누락과 조각 보기의 500. 리뷰가 잡도록 둔 기준이고 셀프 리뷰가 잡았다.
+
+`open_session.ps1`의 실패는 위 "한 일"의 대기열 항목으로 이미 올렸다. 만료: `review-report-carries-account-name`, `screen-action-words`, `spec-component-differs-from-design`(`origin/dev` 기준으로도 만료 대상이었다).
+
 ## 다음
 
-1. PR을 연다. 제목에 느낌표를 붙인다(마이그레이션 0010). 본문에 커밋의 검사 결과를 적는다. 회고는 PR 단계에서 돈다. 이번 세션의 범위는 커밋까지였다.
-2. 범위 밖에서 본 것: `next-session` 스킬의 결정표에 옛 모델 이름이 남아 있다. 시험용 DB의 기본 포트 55432가 이 PC에서는 Windows 예약 범위에 든다. 폭 320px에서 지식베이스 목록과 그룹 목록의 줄 메뉴 오른쪽이 잘린다.
+1. 티켓 10의 PR이 dev에 병합되면 `.scratch/group-kb/issues/11-move-source-group.md`(가져오는 원천의 그룹을 바꾸면 문서가 새 그룹으로 옮겨진다)를 구현한다. 14는 11을 기다린다.
+2. 범위 밖에서 본 것: 폭 320px에서 지식베이스 목록과 그룹 목록의 줄 메뉴 오른쪽이 잘린다.
