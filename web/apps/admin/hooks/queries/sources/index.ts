@@ -1,5 +1,5 @@
 // 원천 화면의 훅(admin 명세 "화면", 티켓 19). 읽기는 `usePolledRead` 로 주기를 두고, 도는 것이 있으면 5초마다 읽는다. 도는 것은
-// 도는 동기화(대기 중이거나 돌고 있는 기록)와 지우거나 복구하는 작업(`change`)이다. 쓰기(동기화, 취소, 일시 중지, 지우기, 복구)는
+// 도는 동기화(대기 중이거나 돌고 있는 기록)와 지우거나 복구하거나 옮기는 작업(`change`)이다. 쓰기(동기화, 취소, 일시 중지, 지우기, 복구)는
 // 한 번에 하나만 가고, 끝나면 읽기를 바로 다시 해 화면이 서버의 값을 따라가게 한다.
 
 import { useCallback, useState } from "react";
@@ -27,7 +27,7 @@ export const sourceKeys = {
   records: (name: string) => ["sync-records", name] as const,
 };
 
-/** 원천에 도는 것이 있는가. 도는 동기화나 지우거나 복구하는 작업이다. */
+/** 원천에 도는 것이 있는가. 도는 동기화나 지우거나 복구하거나 옮기는 작업이다. */
 export function isBusy(source: Source): boolean {
   return source.change !== null || isActive(source.last_sync);
 }

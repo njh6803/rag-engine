@@ -25,9 +25,10 @@ from rag_engine.domain.ports import Transaction, UnitOfWork
 
 @dataclass(frozen=True, slots=True)
 class SourceChange:
-    """원천을 지우거나 복구하는 작업이 아직 끝나지 않은 동안의 진행(admin 명세 "원천 삭제와 복구의
-    진행"). `kind`는 그 작업의 종류(`delete_source`나 `restore_source`)이고 `status`는 대기
-    (`queued`)나 실행 중(`running`)이다. `remaining_documents`는 아직 옮기지 않은 문서의 수다."""
+    """원천을 지우거나 복구하거나 새 그룹으로 옮기는 작업이 아직 끝나지 않은 동안의 진행(admin 명세
+    "원천 삭제와 복구의 진행", group-kb 명세 "가져오는 원천의 그룹 바꾸기"). `kind`는 그 작업의
+    종류(`delete_source`, `restore_source`, `move_source_group`)이고 `status`는 대기(`queued`)나
+    실행 중(`running`)이다. `remaining_documents`는 아직 옮기지 않은 문서의 수다."""
 
     kind: JobKind
     job_id: UUID
@@ -38,7 +39,8 @@ class SourceChange:
 @dataclass(frozen=True, slots=True)
 class SourceReport:
     """원천 보기. `group`은 가져오는 원천의 그룹 이름이고 밀어 넣는 원천에서는 `None`이다.
-    `change`는 원천 삭제나 복구 작업이 대기 중이거나 도는 동안만 있고 그 밖에는 `None`이다."""
+    `change`는 원천 삭제, 복구, 그룹 옮기기 작업이 대기 중이거나 도는 동안만 있고 그 밖에는
+    `None`이다."""
 
     source: Source
     documents: DocumentCounts
@@ -96,15 +98,24 @@ async def _source_change(
     transaction: Transaction, source: Source, documents: DocumentCounts
 ) -> SourceChange | None:
     job = await transaction.jobs.find_active_source_job(
-        source.id, (JobKind.DELETE_SOURCE, JobKind.RESTORE_SOURCE)
+        source.id, (JobKind.DELETE_SOURCE, JobKind.RESTORE_SOURCE, JobKind.MOVE_SOURCE_GROUP)
     )
     if job is None:
         return None
-    # 지우는 작업은 지워지지 않은 문서를 옮기고, 복구 작업은 원천과 함께 지워졌다는 표시가 남은
-    # 문서를 옮긴다. 작업을 시작할 때의 전체 수는 어디에도 적어 두지 않으므로 그때그때 센다.
-    remaining = (
-        documents.total
-        if job.kind is JobKind.DELETE_SOURCE
-        else await transaction.documents.count_deleted_with_source(source.id)
-    )
+    # 작업을 시작할 때의 전체 수는 어디에도 적어 두지 않으므로 그때그때 센다.
+    remaining = await _remaining_documents(transaction, source, documents, job.kind)
     return SourceChange(job.kind, job.id, job.status, remaining)
+
+
+async def _remaining_documents(
+    transaction: Transaction, source: Source, documents: DocumentCounts, kind: JobKind
+) -> int:
+    """지우는 작업은 지워지지 않은 문서를, 복구 작업은 원천과 함께 지워졌다는 표시가 남은 문서를,
+    그룹 옮기기 작업은 원천의 그룹이 아닌 문서를 옮긴다."""
+    if kind is JobKind.DELETE_SOURCE:
+        return documents.total
+    if kind is JobKind.RESTORE_SOURCE:
+        return await transaction.documents.count_deleted_with_source(source.id)
+    if source.group_id is None:
+        raise RuntimeError("그룹 옮기기 작업이 가리키는 원천에 그룹이 없다")
+    return await transaction.documents.count_of_source_outside_group(source.id, source.group_id)

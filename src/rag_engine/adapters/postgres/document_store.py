@@ -126,6 +126,16 @@ def _mutable_values(document: Document) -> dict[str, object]:
     }
 
 
+def _outside_group(source_id: UUID, group_id: UUID) -> list[sa.ColumnElement[bool]]:
+    """원천의 문서 가운데 그룹이 `group_id`가 아닌 것(삭제 기록 행은 뺀다)."""
+    documents = tables.documents
+    return [
+        documents.c.source_id == source_id,
+        documents.c.group_id != group_id,
+        documents.c.purged_at.is_(None),
+    ]
+
+
 class PostgresDocumentStore:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
@@ -349,6 +359,26 @@ class PostgresDocumentStore:
             .limit(limit)
         )
         return list(rows)
+
+    async def list_ids_of_source_outside_group(
+        self, source_id: UUID, group_id: UUID, limit: int
+    ) -> list[UUID]:
+        documents = tables.documents
+        rows = await self._connection.scalars(
+            sa.select(documents.c.id)
+            .where(*_outside_group(source_id, group_id))
+            .order_by(documents.c.id)
+            .limit(limit)
+        )
+        return list(rows)
+
+    async def count_of_source_outside_group(self, source_id: UUID, group_id: UUID) -> int:
+        count = await self._connection.scalar(
+            sa.select(sa.func.count())
+            .select_from(tables.documents)
+            .where(*_outside_group(source_id, group_id))
+        )
+        return 0 if count is None else count
 
     async def list_held_keys_of_source(self, source_id: UUID) -> dict[str, UUID]:
         documents = tables.documents

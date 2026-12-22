@@ -222,6 +222,11 @@ class Catalog(Protocol):
         커밋한 칸을 되돌리지 않는다. 이름, 갈래, 커넥터, 그룹은 바꾸지 않는다."""
         ...
 
+    async def set_source_group(self, source_id: UUID, group_id: UUID) -> None:
+        """가져오는 원천의 `group_id` 칸만 바꾼다. 원천의 문서는 그대로이고, 옮기는 일은 그룹 옮기기
+        작업(`move_source_group`)이 한다."""
+        ...
+
     async def set_source_paused(self, source_id: UUID, *, paused: bool) -> None:
         """가져오는 원천의 `paused` 칸만 바꾼다. 다른 칸은 건드리지 않는다."""
         ...
@@ -526,6 +531,19 @@ class DocumentStore(Protocol):
         정리 작업이 멈춘 원천 복구 작업을 찾는 데 쓴다."""
         ...
 
+    async def list_ids_of_source_outside_group(
+        self, source_id: UUID, group_id: UUID, limit: int
+    ) -> list[UUID]:
+        """그 원천의 문서 가운데 그룹이 `group_id`가 아닌 것(지워지지 않은 문서와 임시 삭제 문서.
+        삭제 기록 행은 아니다)의 ID를 ID 순으로 `limit`개까지 낸다. 그룹 옮기기 작업이 묶음을
+        고르는 데 쓴다. 옮긴 문서는 다음에 부를 때 빠지므로 되풀이해 부르면 끝에 이른다."""
+        ...
+
+    async def count_of_source_outside_group(self, source_id: UUID, group_id: UUID) -> int:
+        """`list_ids_of_source_outside_group`이 낼 문서의 수 전부. 그룹 옮기기 작업이 아직 옮기지
+        않은 문서의 수다."""
+        ...
+
     async def has_undeleted_documents(self, source_id: UUID) -> bool:
         """그 원천에 지워지지 않은 문서가 하나라도 있는가. 정리 작업이 멈춘 원천 삭제 작업을 찾는 데
         쓴다."""
@@ -588,6 +606,11 @@ class VectorIndex(Protocol):
         """그 문서의 모든 버전의 조각(물러난 버전의 것도)에서 복사 칸(그룹, 갱신일, 시행일, 접근
         그룹)을 문서 행의 지금 값으로 고친다. 삭제 보관함은 복구가 문서 행의 값으로 다시 쓰므로
         건드리지 않는다."""
+        ...
+
+    async def set_archived_chunk_group(self, document_id: UUID, group_id: UUID) -> None:
+        """삭제 보관함에 있는 그 문서의 조각의 그룹만 바꾼다. 복구는 문서 행의 값으로 다시 쓰지만,
+        보관 조각이 옛 그룹을 가리키면 그 그룹을 삭제할 수 없어 그룹 옮기기가 함께 바꾼다."""
         ...
 
     async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
@@ -657,8 +680,14 @@ class VectorIndex(Protocol):
         """(문서, 버전)의 색인 상태를 지운다. 없으면 아무것도 하지 않는다."""
         ...
 
-    async def delete_states(self, document_id: UUID) -> None:
-        """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도)."""
+    async def list_pending_versions(self, document_id: UUID) -> list[IndexVersion]:
+        """만드는 중인 버전 가운데 그 문서의 색인 상태가 `pending`인 것을 버전 ID 순으로 낸다."""
+        ...
+
+    async def delete_states(self, document_id: UUID) -> list[IndexVersion]:
+        """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도). 지운 것 가운데
+        `pending`이 있던 만드는 중인 버전을 버전 ID 순으로 낸다. 지우는 문장이 본 것이라,
+        `list_pending_versions`로 먼저 읽은 뒤에 커밋된 `pending`도 든다."""
         ...
 
     async def delete_states_of_version(self, index_version_id: UUID) -> None:
@@ -712,7 +741,8 @@ class JobQueue(Protocol):
         request_id: UUID,
         now: datetime,
     ) -> Job | None:
-        """원천 단위 작업(`sync_source`, `delete_source`, `restore_source`)을 넣는다. 같은 원천의
+        """원천 단위 작업(`sync_source`, `delete_source`, `restore_source`, `move_source_group`)을
+        넣는다. 같은 원천의
         같은 종류 작업이 대기 중이거나 실행 중이면 아무것도 넣지 않고 `None`을 낸다. 있는지 보는
         일과 넣는 일이 한 문장(`INSERT … ON CONFLICT DO NOTHING`)이어야 같은 원천에 동시에 넣어도
         하나만 들어가므로 조회와 변경을 나누지 않고 `Job`이나 `None`을
@@ -750,8 +780,8 @@ class JobQueue(Protocol):
         ...
 
     async def delete_jobs_of_source(self, source_id: UUID) -> None:
-        """그 원천을 가리키는 작업 행(동기화, 원천 삭제, 원천 복구)을 상태와 상관없이 모두
-        지운다. 원천 행을 지우기 전에 부른다."""
+        """그 원천을 가리키는 작업 행(동기화, 원천 삭제, 원천 복구, 그룹 옮기기)을 상태와
+        상관없이 모두 지운다. 원천 행을 지우기 전에 부른다."""
         ...
 
     async def delete_queued(self, document_id: UUID) -> None:
@@ -800,7 +830,7 @@ class JobQueue(Protocol):
 
     async def has_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> bool:
         """그 원천에 `kinds` 가운데 한 종류의 작업이 대기(`queued`)나 실행 중(`running`)인지
-        본다. 원천을 지우거나 복구하는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
+        본다. 원천을 지우거나 복구하거나 그룹을 바꾸는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
         ...
 
     async def queue_report(self, now: datetime) -> JobQueueReport:

@@ -6,7 +6,7 @@
 쪽의 예외를 어떻게 옮기는지를 본다.
 """
 
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from rag_engine.domain.connectors import (
@@ -45,6 +45,8 @@ class ScriptedFolder:
     repeat_first_key: bool = False
     # 파일을 읽는 순간에 부르는 걸이. 시험이 읽는 사이에 파일을 바꾸는 데 쓴다.
     on_fetch: Callable[[str], None] | None = None
+    # 파일 바이트를 내기 전에 기다리는 걸이. 시험이 읽는 사이에 데이터베이스를 바꾸는 데 쓴다.
+    before_fetch: Callable[[str], Awaitable[None]] | None = None
 
     def put(self, key: str, data: bytes, marker: str, size: int | None = None) -> None:
         self.files[key] = ScriptedFile(data, marker, size if size is not None else len(data))
@@ -68,6 +70,8 @@ class _ScriptedReader:
         folder.fetches.append(key)
         if folder.on_fetch is not None:
             folder.on_fetch(key)
+        if folder.before_fetch is not None:
+            await folder.before_fetch(key)
         if key in folder.fetch_errors:
             raise folder.fetch_errors[key]
         file = folder.files.get(key)

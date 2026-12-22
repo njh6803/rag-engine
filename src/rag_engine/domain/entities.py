@@ -117,16 +117,17 @@ class IndexStateStatus(StrEnum):
 
 
 class JobKind(StrEnum):
-    """작업의 종류 일곱. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
-    `delete_source`, `restore_source`)은 원천을 가리킨다. 정리 작업(`cleanup`), 백업 작업(`backup`),
-    맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기 작업은 지식베이스의
-    UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다). 작업자가 색인 작업보다 먼저
-    꺼내는 여섯은 `NON_INDEX_JOB_KINDS`다."""
+    """작업의 종류 여덟. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+    `delete_source`, `restore_source`, `move_source_group`)은 원천을 가리킨다. 정리 작업(`cleanup`),
+    백업 작업(`backup`), 맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기
+    작업은 지식베이스의 UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다).
+    작업자가 색인 작업보다 먼저 꺼내는 일곱은 `NON_INDEX_JOB_KINDS`다."""
 
     INDEX_DOCUMENT = "index_document"
     SYNC_SOURCE = "sync_source"
     DELETE_SOURCE = "delete_source"
     RESTORE_SOURCE = "restore_source"
+    MOVE_SOURCE_GROUP = "move_source_group"
     CLEANUP = "cleanup"
     BACKUP = "backup"
     RECONCILE_KNOWLEDGE_BASE = "reconcile_knowledge_base"
@@ -138,6 +139,7 @@ NON_INDEX_JOB_KINDS: Final = frozenset(
         JobKind.SYNC_SOURCE,
         JobKind.DELETE_SOURCE,
         JobKind.RESTORE_SOURCE,
+        JobKind.MOVE_SOURCE_GROUP,
         JobKind.CLEANUP,
         JobKind.BACKUP,
         JobKind.RECONCILE_KNOWLEDGE_BASE,
