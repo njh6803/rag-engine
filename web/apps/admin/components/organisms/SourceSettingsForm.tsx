@@ -49,12 +49,14 @@ function GroupField({
   groups,
   groupId,
   disabled,
+  error,
   onGroup,
 }: {
   readonly source: Source;
   readonly groups: readonly Group[] | null;
   readonly groupId: string;
   readonly disabled: boolean;
+  readonly error: string | null;
   readonly onGroup: (groupId: string) => void;
 }) {
   const options: readonly SelectOption[] =
@@ -76,6 +78,7 @@ function GroupField({
         options={options}
         disabled={disabled || groups === null}
         help="이 원천이 가져온 문서가 속하는 그룹입니다."
+        error={error}
         onChange={onGroup}
       />
       {chosen === null || groupId === source.group_id ? null : (
@@ -188,6 +191,7 @@ export function SourceSettingsForm({
       </div>
 
       <GroupField
+        error={issues.group ?? null}
         source={source}
         groups={groups}
         groupId={value.groupId}

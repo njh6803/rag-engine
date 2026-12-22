@@ -498,6 +498,22 @@ describe("그룹 바꾸기", () => {
     ]);
   });
 
+  test("고른 그룹이 그사이 삭제되면 그룹 칸에 까닭을 보인다", async () => {
+    serveEdits();
+    network.use(
+      http.patch(api("/admin/sources/:name"), () =>
+        HttpResponse.json(problem("group_not_found", "그룹이 없습니다", 404), { status: 404 }),
+      ),
+    );
+    open();
+
+    await chooseGroup("platform");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    await userEvent.click(screen.getByRole("button", { name: "그룹 바꾸기" }));
+
+    expect(await screen.findByText("그 그룹이 없습니다. 목록에서 다시 고르세요.")).toBeTruthy();
+  });
+
   test("그룹을 바꾸지 않은 저장은 확인 창 없이 보낸다", async () => {
     const calls = serveEdits({ updated: () => aSource({ exclude_patterns: ["*.tmp"] }) });
     open();
