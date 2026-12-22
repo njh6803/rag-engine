@@ -9,15 +9,15 @@
 
 `DELETE /sources/{name}`은 지움 표시를 쓰고 원천 삭제 작업을 넣어 202와 그 작업의 식별자로
 답한다. 문서를 옮기는 일은 작업자가 뒤에서 한다. `default`와 `upload`는 409 `source_protected`다.
-원천 삭제나 복구 작업이 끝나지 않았으면 409 `source_change_in_progress`다. 지운 원천은 보기,
-복구, 동기화 기록 보기만 받고, 고치기, 지우기, 연결 확인, 지금 동기화, 일시 중지, 다시 시작은
+원천 삭제, 복구, 그룹 옮기기 작업이 끝나지 않았으면 409 `source_change_in_progress`다. 지운 원천은
+보기, 복구, 동기화 기록 보기만 받고, 고치기, 지우기, 연결 확인, 지금 동기화, 일시 중지, 다시 시작은
 409 `source_deleted`다.
 
 `POST /sources/{name}/restore`는 보관 기간(`RAG_DELETED_RETENTION_DAYS`) 안의 지운 원천을 복구한다.
 지움 표시를 걷고 원천 복구 작업을 넣어 202와 그 작업의 식별자로 답한다. 가져오는 원천은
 복구한 직후의 연결 확인(`connection_check`)도 함께 낸다. 지운 원천이 아니면 409
-`source_not_deleted`, 보관 기간이 지났으면 409 `source_retention_expired`, 원천 삭제나 복구
-작업이 끝나지 않았으면 409 `source_change_in_progress`, 서버 경로 원천의 폴더가 그사이 다른
+`source_not_deleted`, 보관 기간이 지났으면 409 `source_retention_expired`, 원천 삭제, 복구, 그룹
+옮기기 작업이 끝나지 않았으면 409 `source_change_in_progress`, 서버 경로 원천의 폴더가 그사이 다른
 원천과 겹치게 됐으면 409 `source_folder_overlap`이다.
 
 `PATCH /sources/{name}`, `POST /sources/{name}/check`, `/sync`, `/pause`, `/resume`은 가져오는
@@ -117,6 +117,23 @@ _PULL_ONLY_PROBLEMS: dict[int | str, dict[str, object]] = {
         ),
     },
 }
+_UPDATE_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": (
+            "그 이름의 원천이 없다(`source_not_found`)거나 그 UUID의 그룹이 없다(`group_not_found`)"
+        ),
+    },
+    409: {
+        "model": ProblemDetails,
+        "description": (
+            "밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 "
+            "다른 원천의 폴더와 겹친다(`source_folder_overlap`). 그룹을 바꿀 때 원천의 문서를 "
+            "옮기는 작업이나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다"
+            "(`source_change_in_progress`)"
+        ),
+    },
+}
 _SYNC_PROBLEMS: dict[int | str, dict[str, object]] = {
     404: {"model": ProblemDetails, "description": "그 이름의 원천이 없다(`source_not_found`)"},
     409: {
@@ -149,7 +166,7 @@ _DELETE_PROBLEMS: dict[int | str, dict[str, object]] = {
         "model": ProblemDetails,
         "description": (
             "`default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다"
-            "(`source_deleted`). 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다"
+            "(`source_deleted`). 원천을 지우거나 복구하거나 옮기는 작업이 아직 끝나지 않았다"
             "(`source_change_in_progress`)"
         ),
     },
@@ -160,7 +177,8 @@ _RESTORE_PROBLEMS: dict[int | str, dict[str, object]] = {
         "model": ProblemDetails,
         "description": (
             "지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다"
-            "(`source_retention_expired`)거나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다"
+            "(`source_retention_expired`)거나 원천을 지우거나 복구하거나 옮기는 작업이 아직 "
+            "끝나지 않았다"
             "(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`)"
         ),
     },
@@ -283,13 +301,15 @@ def build_admin_source_router(
         )
         return SourceRestorationResponse.of_push(requested)
 
-    @router.patch("/sources/{name}", responses=_PULL_ONLY_PROBLEMS, operation_id="update_source")
-    async def update(name: str, body: UpdateSourceRequest) -> SourceResponse:
+    @router.patch("/sources/{name}", responses=_UPDATE_PROBLEMS, operation_id="update_source")
+    async def update(name: str, body: UpdateSourceRequest, request: Request) -> SourceResponse:
         report = await pull_sources.update(
             name,
             config=body.config,
             exclude_patterns=body.exclude_patterns,
             schedule=ScheduleChange(body.schedule) if body.schedule_given else None,
+            group=body.group,
+            request_id=request_id_of(request.scope),
             now=datetime.now(UTC),
         )
         return SourceResponse.of(report)

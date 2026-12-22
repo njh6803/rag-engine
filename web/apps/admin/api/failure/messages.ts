@@ -49,7 +49,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   source_deleted: "지운 원천입니다.",
   source_protected: "기본으로 있는 원천이라 지울 수 없습니다.",
   source_not_deleted: "지우지 않은 원천입니다.",
-  source_change_in_progress: "앞선 지우기나 복구가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
+  source_change_in_progress:
+    "앞선 지우기, 복구, 그룹 옮기기가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
   source_retention_expired: "보관 기간이 지나 복구할 수 없습니다.",
   document_not_deleted: "지우지 않은 문서입니다.",
   document_not_retryable:

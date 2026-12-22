@@ -1,0 +1,97 @@
+# 티켓 11이 지은 그룹 옮기기의 시험은 대부분 구현 전에 요청의 칸과 모듈이 없어 실패하는 것만 봤다.
+# 하는 일을 하나씩 지우거나 약하게 바꿔 그 일을 지키는 시험이 빨개지는지 본다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/group-kb/probes/move_source_group_mutations.toml
+
+[[mutation]]
+name = "동기화의 문서 쓰기가 원천의 지금 그룹을 읽지 않는다"
+tests = ["tests/app/test_move_source_group.py", "-k", "뒤에_쓰는_문서"]
+expect = "red"
+expect_output = ["새것.docx 파일이 옛 그룹에 들었다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/ingest.py"
+old = '''    if source.group_id is not None:
+'''
+new = '''    if False:
+'''
+
+[[mutation]]
+name = "옮기기가 세대를 올리지 않는다"
+tests = ["tests/app/test_move_source_group.py", "-k", "돌던_색인_작업은"]
+expect = "red"
+expect_output = ["조각이 든 색인 버전 2개"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/group_move.py"
+old = '''            moved = replace(moved, generation=document.generation + 1)
+'''
+new = '''            pass
+'''
+
+[[mutation]]
+name = "색인이 끝나지 않은 문서에도 새 곳이 없으면 작업을 넣지 않는다"
+tests = ["tests/app/test_move_source_group.py", "-k", "다시_넣어_새_내용을"]
+expect = "red"
+expect_output = ["색인된 글: ["]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/group_move.py"
+old = '''    if document.status not in (DocumentStatus.PARSED, DocumentStatus.SKIPPED):
+'''
+new = '''    if True:
+        return False
+    if document.status not in (DocumentStatus.PARSED, DocumentStatus.SKIPPED):
+'''
+
+[[mutation]]
+name = "새로 만들 곳이 없어도 색인 작업을 넣는다"
+tests = ["tests/app/test_move_source_group.py", "-k", "색인_작업_없이"]
+expect = "red"
+expect_output = ["Left contains one more item: 'succeeded'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/group_move.py"
+old = '''            if await _needs_indexing(transaction, moved, document.group_id):
+'''
+new = '''            if True:
+'''
+
+[[mutation]]
+name = "임시 삭제 문서의 보관 조각 그룹을 바꾸지 않는다"
+tests = ["tests/app/test_move_source_group.py", "-k", "임시_삭제_문서도"]
+expect = "red"
+expect_output = ["지움.docx 문서의 보관 조각이"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/group_move.py"
+old = '''                await transaction.index.set_archived_chunk_group(moved.id, source.group_id)
+'''
+new = '''                pass
+'''
+
+[[mutation]]
+name = "옮기기 작업이 도는 원천의 그룹 변경과 삭제를 받는다"
+tests = ["tests/app/test_move_source_group.py", "-k", "끝나기_전의_그룹_변경"]
+expect = "red"
+expect_output = ["진행 중인 작업이 없는 원천에 그룹 옮기기 작업이 이미 있다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/source_lookup.py"
+old = '''        source_id, (JobKind.DELETE_SOURCE, JobKind.RESTORE_SOURCE, JobKind.MOVE_SOURCE_GROUP)
+'''
+new = '''        source_id, (JobKind.DELETE_SOURCE, JobKind.RESTORE_SOURCE)
+'''
+
+[[mutation]]
+name = "정리 작업이 멈춘 옮기기를 다시 넣지 않는다"
+tests = ["tests/app/test_move_source_group.py", "-k", "정리_작업이_다시"]
+expect = "red"
+expect_output = ["다시 넣은 작업 0개"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = '''                stalled = outside > 0
+'''
+new = '''                stalled = outside < 0
+'''

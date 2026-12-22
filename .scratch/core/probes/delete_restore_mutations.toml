@@ -38,9 +38,10 @@ expect_output = ['error_code=None, updated_at=datetime.datetime(2026, 11, 11, 9'
 
 [[mutation.edit]]
 file = "src/rag_engine/app/delete_document.py"
-old = '''    await transaction.index.delete_states(document.id)
+old = '''    for version in await transaction.index.delete_states(document.id):
 '''
-new = ''
+new = '''    for version in []:
+'''
 
 [[mutation]]
 name = "삭제가 건설 중인 판에 전환 검사를 부르지 않는다"

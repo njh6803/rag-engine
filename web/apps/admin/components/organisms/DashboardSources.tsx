@@ -19,7 +19,8 @@ function LastSyncCell({ source, now }: { readonly source: Source; readonly now: 
   if (source.kind === "push") {
     return <Muted>일정 없음</Muted>;
   }
-  if (source.change !== null) {
+  // 그룹을 옮기는 작업은 원천의 상태를 바꾸지 않아 아래의 동기화 상태가 그대로 보인다.
+  if (source.change !== null && source.change.kind !== "move_group") {
     return <StateBadge state={source.change.kind === "delete" ? "deleting" : "restoring"} />;
   }
   const last = source.last_sync;

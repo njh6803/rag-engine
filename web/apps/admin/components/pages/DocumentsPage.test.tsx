@@ -799,7 +799,7 @@ describe("지우기와 복구", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(
-      await within(dialog).findByText(/앞선 지우기나 복구가 아직 끝나지 않았습니다/u),
+      await within(dialog).findByText(/앞선 지우기, 복구, 그룹 옮기기가 아직 끝나지 않았습니다/u),
     ).toBeTruthy();
   });
 

@@ -25,10 +25,15 @@ from datetime import datetime
 from uuid import UUID
 
 from rag_engine.app.admin_sources import SourceReport, source_report
-from rag_engine.app.default_records import require_group
+from rag_engine.app.default_records import lock_group_shared, require_group
 from rag_engine.app.restore_source import apply_restoration, lock_restorable_source
 from rag_engine.app.source_folders import folder_of, live_server_path_config, text_overlaps
-from rag_engine.app.source_lookup import ensure_not_deleted, require_pull_source, require_source
+from rag_engine.app.source_lookup import (
+    ensure_no_change_in_progress,
+    ensure_not_deleted,
+    require_pull_source,
+    require_source,
+)
 from rag_engine.domain.connectors import (
     SERVER_PATH_CONNECTOR,
     ConnectionCheckCode,
@@ -43,6 +48,7 @@ from rag_engine.domain.connectors import (
 )
 from rag_engine.domain.entities import (
     DocumentCounts,
+    JobKind,
     JsonValue,
     Source,
     SourceKind,
@@ -114,6 +120,29 @@ def _invalid_config() -> InvalidInput:
 
 def _connector_unavailable() -> InvalidInput:
     return InvalidInput(("connector",), "connector_unavailable", "그 커넥터를 쓸 수 없다")
+
+
+def _ensure_group_allowed(source: Source) -> None:
+    """그룹은 가져오는 원천에만 있다. 밀어 넣는 원천의 문서는 수집 API가 그룹을 정한다. 지운 원천은
+    뒤의 확인이 409 `source_deleted`로 답한다."""
+    if source.deleted_at is None and source.kind is SourceKind.PUSH:
+        raise InvalidInput(("group",), "invalid", "밀어 넣는 원천에는 그룹을 줄 수 없다")
+
+
+async def _change_group(
+    transaction: Transaction, source_id: UUID, group_id: UUID, request_id: UUID, now: datetime
+) -> None:
+    """원천 행을 고치는 잠금으로 잡은 작업 단위에서 원천의 그룹을 바꾸고 문서를 옮기는 작업을
+    넣는다. 새 그룹 행을 함께 읽는 잠금으로 잡아 그사이 삭제되지 않게 한다(없으면 404
+    `group_not_found`). 문서를 옮기는 작업이 끝나기 전에는 그룹을 다시 바꿀 수 없다."""
+    await ensure_no_change_in_progress(transaction, source_id)
+    await lock_group_shared(transaction.catalog, group_id)
+    await transaction.catalog.set_source_group(source_id, group_id)
+    job = await transaction.jobs.enqueue_source_job(
+        JobKind.MOVE_SOURCE_GROUP, source_id, {}, request_id, now
+    )
+    if job is None:
+        raise RuntimeError("진행 중인 작업이 없는 원천에 그룹 옮기기 작업이 이미 있다")
 
 
 class PullSources:
@@ -199,12 +228,17 @@ class PullSources:
         config: Mapping[str, JsonValue] | None,
         exclude_patterns: Sequence[str] | None,
         schedule: ScheduleChange | None,
+        group: UUID | None,
+        request_id: UUID,
         now: datetime,
     ) -> SourceReport:
         """적은 칸만 고친다. 설정을 고치면 만들 때와 같은 확인을 다시 한다. `schedule`을 주면 일정을
         바꾸고(`expression`이 없으면 없애고), 다음 실행 시각을 `now` 다음의 시각으로 다시 계산한다.
-        일시 중지한 원천은 시각이 빈 채로 둔다."""
+        일시 중지한 원천은 시각이 빈 채로 둔다. `group`이 지금 그룹과 다르면 원천의 그룹을 바꾸고
+        문서를 옮기는 작업을 넣는다(`_change_group`). 밀어 넣는 원천에 `group`을 주면 422다."""
         async with self._unit_of_work.begin() as transaction:
+            if group is not None:
+                _ensure_group_allowed(await require_source(transaction, name))
             current = await require_pull_source(transaction, name)
         if schedule is not None:
             self._check_schedule(schedule.expression)
@@ -224,9 +258,12 @@ class PullSources:
                     await catalog.lock_source_folders()
                 latest = await require_pull_source(transaction, name)
                 # 원천을 지우는 요청과 겹치면 잠금을 기다린 뒤 지움 표시를 다시 본다.
-                ensure_not_deleted(await catalog.lock_source(latest.id) or latest)
+                locked = await catalog.lock_source(latest.id) or latest
+                ensure_not_deleted(locked)
                 if location is not None and stored is not None:
                     await self._reject_overlap(catalog, stored, location, own=latest.id)
+                if group is not None and group != locked.group_id:
+                    await _change_group(transaction, locked.id, group, request_id, now)
                 await catalog.update_pull_source(
                     latest.id, config=stored, exclude_patterns=exclude_patterns
                 )

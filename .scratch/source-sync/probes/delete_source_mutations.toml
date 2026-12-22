@@ -47,9 +47,10 @@ expect_output = ["Left contains one more item: '가.docx'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/ingest.py"
-old = '''    await lock_live_source(transaction, upload.source_id)
+old = '''    source = await lock_live_source(transaction, upload.source_id)
 '''
-new = '''    pass
+new = '''    source = await transaction.catalog.get_source_by_id(upload.source_id)
+    assert source is not None
 '''
 
 [[mutation]]

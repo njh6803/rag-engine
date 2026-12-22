@@ -2387,11 +2387,11 @@ export interface components {
     };
     /**
      * JobKind
-     * @description 작업의 종류 일곱. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
-     *     `delete_source`, `restore_source`)은 원천을 가리킨다. 정리 작업(`cleanup`), 백업 작업(`backup`),
-     *     맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기 작업은 지식베이스의
-     *     UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다). 작업자가 색인 작업보다 먼저
-     *     꺼내는 여섯은 `NON_INDEX_JOB_KINDS`다.
+     * @description 작업의 종류 여덟. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+     *     `delete_source`, `restore_source`, `move_source_group`)은 원천을 가리킨다. 정리 작업(`cleanup`),
+     *     백업 작업(`backup`), 맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기
+     *     작업은 지식베이스의 UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다).
+     *     작업자가 색인 작업보다 먼저 꺼내는 일곱은 `NON_INDEX_JOB_KINDS`다.
      * @enum {string}
      */
     JobKind:
@@ -2399,6 +2399,7 @@ export interface components {
       | "sync_source"
       | "delete_source"
       | "restore_source"
+      | "move_source_group"
       | "cleanup"
       | "backup"
       | "reconcile_knowledge_base";
@@ -3067,16 +3068,16 @@ export interface components {
     SkipReason: "encrypted" | "no_text";
     /**
      * SourceChangeResponse
-     * @description 원천을 지우거나 복구하는 작업이 대기 중이거나 도는 동안의 진행. 시작할 때의 전체 수는
-     *     어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다.
+     * @description 원천을 지우거나 복구하거나 새 그룹으로 옮기는 작업이 대기 중이거나 도는 동안의 진행.
+     *     시작할 때의 전체 수는 어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다.
      */
     SourceChangeResponse: {
       /**
        * Kind
-       * @description 지우는 중이면 `delete`, 복구하는 중이면 `restore`
+       * @description 지우는 중이면 `delete`, 복구하는 중이면 `restore`, 문서를 새 그룹으로 옮기는 중이면 `move_group`
        * @enum {string}
        */
-      kind: "delete" | "restore";
+      kind: "delete" | "restore" | "move_group";
       /**
        * Job Id
        * Format: uuid
@@ -3221,7 +3222,7 @@ export interface components {
       documents: components["schemas"]["DocumentCountsResponse"];
       /** @description 가장 최근 동기화 기록. 동기화 기록이 없으면 null */
       last_sync: components["schemas"]["SyncRecordResponse"] | null;
-      /** @description 원천 삭제나 복구 작업이 대기 중이거나 도는 동안의 진행. 그 밖에는 null이고, 작업이 다시 시도를 다 쓰고 멈춘 동안에도 null이다 */
+      /** @description 원천 삭제, 복구, 그룹 옮기기 작업이 대기 중이거나 도는 동안의 진행. 그 밖에는 null이고, 작업이 다시 시도를 다 쓰고 멈춘 동안에도 null이다 */
       change: components["schemas"]["SourceChangeResponse"] | null;
     };
     /**
@@ -3479,7 +3480,7 @@ export interface components {
     };
     /**
      * UpdateSourceRequest
-     * @description 가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터, 그룹은 받지 않는다.
+     * @description 가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터는 받지 않는다.
      *     `schedule`은 적지 않으면 그대로 두고, `null`로 적으면 일정을 없앤다(`schedule_given`).
      */
     UpdateSourceRequest: {
@@ -3495,6 +3496,11 @@ export interface components {
        * @description 새 제외 패턴 목록
        */
       exclude_patterns?: string[] | null;
+      /**
+       * Group
+       * @description 새 그룹의 UUID. 적지 않거나 `null`이면 그대로다. 지금 그룹과 다르면 원천의 문서를 새 그룹으로 옮기는 작업을 넣는다
+       */
+      group?: string | null;
       /**
        * Schedule
        * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식(예: `0 2 * * *`). 시각은 서버 설정의 시간대(`RAG_SCHEDULE_TIMEZONE`)로 읽는다 `null`로 적으면 일정을 없앤다. 적지 않으면 그대로다.
@@ -5542,7 +5548,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description `default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다(`source_deleted`). 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`) */
+      /** @description `default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다(`source_deleted`). 원천을 지우거나 복구하거나 옮기는 작업이 아직 끝나지 않았다(`source_change_in_progress`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5586,7 +5592,7 @@ export interface operations {
           "application/json": components["schemas"]["SourceResponse"];
         };
       };
-      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      /** @description 그 이름의 원천이 없다(`source_not_found`)거나 그 UUID의 그룹이 없다(`group_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -5595,7 +5601,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
+      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 다른 원천의 폴더와 겹친다(`source_folder_overlap`). 그룹을 바꿀 때 원천의 문서를 옮기는 작업이나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5644,7 +5650,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다(`source_retention_expired`)거나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`) */
+      /** @description 지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다(`source_retention_expired`)거나 원천을 지우거나 복구하거나 옮기는 작업이 아직 끝나지 않았다(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`) */
       409: {
         headers: {
           [name: string]: unknown;

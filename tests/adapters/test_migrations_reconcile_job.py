@@ -222,8 +222,8 @@ def test_맞추기_작업이_남아_있으면_0009를_내리다_멈추고_버전
     with _connect(empty_database_url) as connection:
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
         definition = _index_definition(connection, UNIQUE_INDEX)
-    # 0010을 내린 것도 함께 되돌아간다.
-    assert version == [("0010",)]
+    # 0010과 0011을 내린 것도 함께 되돌아간다.
+    assert version == [("0011",)]
     assert "UNIQUE" in definition
 
 

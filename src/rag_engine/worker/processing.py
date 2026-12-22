@@ -39,6 +39,7 @@ from uuid import UUID
 from rag_engine.adapters.log_format import log_event, log_event_fields
 from rag_engine.app.cleanup import CleanupCounts, CleanupDeps, run_cleanup
 from rag_engine.app.delete_source import delete_source_documents
+from rag_engine.app.group_move import move_source_documents
 from rag_engine.app.index_document import (
     IndexDocumentDeps,
     IndexResult,
@@ -270,7 +271,8 @@ async def _dispatch(
 ) -> IndexResult:
     """작업의 종류로 유스케이스를 고른다. 색인 작업은 `index_document`, 동기화 작업은
     `sync_source`, 원천 삭제 작업은 `delete_source_documents`, 원천 복구 작업은
-    `restore_source_documents`, 정리 작업은 `run_cleanup`, 맞추기 작업은 `run_reconcile`이다."""
+    `restore_source_documents`, 그룹 옮기기 작업은
+    `move_source_documents`, 정리 작업은 `run_cleanup`, 맞추기 작업은 `run_reconcile`이다."""
     if job.kind is JobKind.INDEX_DOCUMENT:
         return await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
     if job.kind is JobKind.SYNC_SOURCE:
@@ -298,6 +300,14 @@ async def _dispatch(
             job,
             lease_seconds,
             lambda: restore_source_documents(deps.unit_of_work, job, deps.now),
+        )
+        return IndexResult(outcome=outcome, timings=timer.timings())
+    if job.kind is JobKind.MOVE_SOURCE_GROUP:
+        outcome = await _leased(
+            deps,
+            job,
+            lease_seconds,
+            lambda: move_source_documents(deps.unit_of_work, job, deps.now),
         )
         return IndexResult(outcome=outcome, timings=timer.timings())
     if job.kind is JobKind.CLEANUP:

@@ -273,13 +273,13 @@ jobs = sa.Table(
     sa.Column("finished_at", _timestamp()),
     sa.CheckConstraint(
         "kind IN ('index_document', 'sync_source', 'delete_source', 'restore_source', 'cleanup',"
-        " 'backup', 'reconcile_knowledge_base')",
+        " 'backup', 'reconcile_knowledge_base', 'move_source_group')",
         name="kind",
     ),
     sa.CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
     sa.CheckConstraint(
         "(kind = 'index_document' AND document_id IS NOT NULL AND source_id IS NULL)"
-        " OR (kind IN ('sync_source', 'delete_source', 'restore_source')"
+        " OR (kind IN ('sync_source', 'delete_source', 'restore_source', 'move_source_group')"
         " AND source_id IS NOT NULL AND document_id IS NULL)"
         " OR (kind IN ('cleanup', 'backup', 'reconcile_knowledge_base')"
         " AND source_id IS NULL AND document_id IS NULL)",
