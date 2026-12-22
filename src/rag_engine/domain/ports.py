@@ -586,7 +586,7 @@ class VectorIndex(Protocol):
 
     async def update_chunk_copies(self, document: Document) -> None:
         """그 문서의 모든 버전의 조각(물러난 버전의 것도)에서 복사 칸(그룹, 갱신일, 시행일, 접근
-        문서 행의 지금 값으로 고친다. 삭제 보관함은 복구가 문서 행의 값으로 다시 쓰므로 건드리지
+        그룹)을 문서 행의 지금 값으로 고친다. 삭제 보관함은 복구가 문서 행의 값으로 다시 쓰므로
         건드리지 않는다."""
         ...
 
