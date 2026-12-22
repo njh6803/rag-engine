@@ -7,11 +7,11 @@
 
 ## 순서
 
-core 다음은 release-image와 search-eval이다. 릴리스 번호를 고정한 이미지가 있어야 클라이언트가 실제 서버로 시험할 수 있고, 공개 문서 묶음을 넣은 공개 시연을 동기화와 관리자 페이지보다 먼저 열 수 있기 때문이다. 공개 시연은 관리 명령으로 문서를 한 번 넣고 동기화를 쓰지 않으므로, core, search-eval, release-image 셋이면 된다. 그래서 source-sync는 release-image 뒤에 서고, 뒤에 오는 행은 release-image가 정한 버전 태그와 단독 compose의 규칙으로 자기 몫(source-sync는 원천 폴더의 볼륨, admin은 관리자 페이지의 이미지)을 더한다. backup-upgrade와 diag-bundle은 원천 설정과 동기화 기록을 다루므로 source-sync 뒤에 선다. diag-bundle은 admin이 짓는 검색에 걸린 시간의 표도 읽으므로 admin 뒤에도 선다(ADR 0024). backup-upgrade도 관리자 페이지에 백업 화면을 더하므로 admin 뒤에 선다(ADR 0028).
+core 다음은 release-image와 search-eval이다. 릴리스 번호를 고정한 이미지가 있어야 클라이언트가 실제 서버로 시험할 수 있기 때문이다. 이 차례를 정할 때는 공개 시연을 동기화와 관리자 페이지보다 먼저 열려는 까닭도 있었다. 2026-12-23에 공개 시연이 0.1 뒤로 가서 그 까닭은 없어졌지만(ADR 0020 이력 2026-12-23), search-eval, release-image, source-sync, admin이 이미 끝나 차례는 바뀌지 않는다. source-sync는 release-image 뒤에 서고, 뒤에 오는 행은 release-image가 정한 버전 태그와 단독 compose의 규칙으로 자기 몫(source-sync는 원천 폴더의 볼륨, admin은 관리자 페이지의 이미지)을 더한다. backup-upgrade와 diag-bundle은 원천 설정과 동기화 기록을 다루므로 source-sync 뒤에 선다. diag-bundle은 admin이 짓는 검색에 걸린 시간의 표도 읽으므로 admin 뒤에도 선다(ADR 0024). backup-upgrade도 관리자 페이지에 백업 화면을 더하므로 admin 뒤에 선다(ADR 0028).
 
 release-image가 끝난 뒤로는 main이 움직일 때 지난 릴리스 뒤로 제품 변경이 있으면 CI가 릴리스를 내고, 정식 릴리스 0.1.0 전에는 출시 후보(`0.1.0-rc.N`)만 난다(ADR 0020). 첫 정식 릴리스는 release-0-1이 낸다. release-0-1은 release-image와 admin, group-kb, eval-screen, backup-upgrade, diag-bundle이 모두 끝나야 열리고, 슬라이스 3의 기능은 release-0-1을 기다린다. 0.1.0에 실리는 것이 슬라이스 2까지와 맞게 하기 위해서다. group-kb(그룹과 지식베이스 관리)와 eval-screen(검색 평가 화면)은 admin 설계가 admin에서 갈라 낸 기능이고, admin, group-kb, eval-screen의 차례로 선다(ADR 0024).
 
-이정표는 `docs/PRD.md`의 성공의 정의가 원천이다. 공개 시연(2027-01 초)은 core, search-eval, release-image이고 그때의 릴리스는 출시 후보다. 0.1(2027-03 초 무렵)은 슬라이스 2까지이고 release-0-1이 정식 릴리스로 낸다. 1.0(2027년 상반기, 어림)은 슬라이스 3까지다.
+이정표는 `docs/PRD.md`의 성공의 정의가 원천이다. 0.1(2027-03 초 무렵)은 슬라이스 2까지이고 release-0-1이 정식 릴리스로 낸다. 공개 시연은 0.1을 낸 뒤에 정식 릴리스로 열고, 날짜도 그 뒤에 정한다. 공개 시연은 0.1의 조건이 아니고, 이 저장소에 공개 시연만을 위해 짓는 기능은 없다. 1.0(2027년 상반기, 어림)은 슬라이스 3까지다.
 
 core부터 테스트는 Docker로 띄운 PostgreSQL(pgvector)이 있어야 돌고 없으면 실패하므로(`docs/constitution/tech.md` 테스트 칸), 검사 러너가 테스트 DB를 띄우는 변경은 core의 첫 티켓(core 01)이고 나머지 core 티켓은 그 티켓 뒤에 선다(설계 일지는 하네스 티켓으로 적었지만 2026-11-10 티켓 세션에서 사용자가 core 01로 골랐다. core 명세 Further Notes). 러너가 pytest를 always_run으로 돌리므로 그 변경 뒤에는 코드나 설정을 바꾸는 커밋(하네스 chore 포함)에 테스트 PostgreSQL이 필요하다. 스테이징한 파일이 전부 문서인 커밋은 러너가 pytest를 데이터베이스를 쓰지 않는 시험 여섯으로 좁히고 서버를 띄우지 않는다(하네스 티켓 `docs-only-commit-narrow-pytest`와 `docs-only-six-state-tests`). 러너가 Docker로 띄우거나 `RAG_TEST_DATABASE_URL`이 이미 닿는 서버를 가리켜야 하므로, 둘 다 없는 클라우드 세션은 코드나 설정을 바꾸는 커밋을 할 수 없다. 이 분기는 core 01이 next-session 결정표 아래의 Docker 갈래로 더했다.
 
