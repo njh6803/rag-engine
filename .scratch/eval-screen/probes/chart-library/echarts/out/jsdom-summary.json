@@ -1,0 +1,82 @@
+{
+  "node": "v24.19.0",
+  "jsdom": "30.1.1",
+  "error": null,
+  "hasResizeObserver": false,
+  "messages": [
+    "jsdomError: Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package"
+  ],
+  "verdict": "선이 든 SVG 다(점이 여럿인 path 2개)",
+  "length": 8046,
+  "tags": {
+    "svg": 1,
+    "path": 36,
+    "line": 0,
+    "circle": 0,
+    "text": 13,
+    "canvas": 0,
+    "div": 3,
+    "title": 0,
+    "desc": 0
+  },
+  "linePathCount": 2,
+  "pathDataHeads": [
+    "M40 288.5L616 288.5",
+    "M40 233.5L616 233.5",
+    "M40 179.5L616 179.5",
+    "M40 125.5L616 125.5",
+    "M40 70.5L616 70.5",
+    "M40 16.5L616 16.5",
+    "M40 288.5L616 288.5",
+    "M64 75.84L112 70.4L160 67.68L208 73.12L256 62.24L304 59.52L3",
+    "M64 122.08L112 116.64L160 113.92L208 119.36L256 108.48L304 1",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M1 0A1 1 0 1 1 1 -0.0001",
+    "M40 70.5L616 70.5",
+    "M39 15l578 0l0 274l-578 0Z",
+    "M39 15l578 0l0 274l-578 0Z"
+  ],
+  "classNames": [
+    "echarts-for-react",
+    "size-sensor-object"
+  ],
+  "cssVariables": [
+    "var(--accent)",
+    "var(--border)",
+    "var(--border-control)",
+    "var(--info)",
+    "var(--text-muted)",
+    "var(--warning)"
+  ],
+  "inlineStyleCount": 17,
+  "roles": [
+    "img"
+  ],
+  "ariaAttributes": [
+    "aria-label"
+  ],
+  "tabindexCount": 1,
+  "head": "<div style=\"height: 320px; width: 640px; position: relative;\" class=\"echarts-for-react \" role=\"img\" aria-label=\"검색 평가 지표의 흐름\" _echarts_instance_=\"ec_1797940143191\" size-sensor-id=\"1\"><div style=\"position: relative; overflow: hidden; width: 640px; height: 320px;\"><svg width=\"640\" height=\"320\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" version=\"1.1\" baseProfile=\"fu"
+}

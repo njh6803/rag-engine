@@ -36,3 +36,4 @@
 | [0030](0030-groups-and-knowledge-bases-are-pointed-to-by-uuid-only-and-names-can-change.md) | 그룹과 지식베이스는 UUID로만 가리키고, 이름은 한글도 쓰며 만든 뒤에도 수정할 수 있다 | accepted | 2026-12-12 |
 | [0031](0031-search-tool-format-and-ingest-api-firm-up-once-shipped-in-a-stable-release.md) | 검색 도구의 형식과 수집 API는 정식 릴리스에 실린 것부터 굳고, 그 전의 것은 버전을 올리지 않고 바꾸며, 원칙 VII에 그 조항을 더한다 | accepted | 2026-12-12 |
 | [0032](0032-diagnostic-bundles-are-one-json-file-in-a-docker-volume-made-on-the-spot-by-the-server-or-a-command.md) | 진단 묶음은 서버나 관리 명령이 그 자리에서 점검해 JSON 파일 하나로 만들어 전용 Docker 볼륨에 두고, 관리자 페이지의 시스템 화면은 시스템 관리자만 다룬다 | accepted | 2026-12-12 |
+| [0036](0036-search-evaluation-runs-on-the-admin-page-and-keeps-sets-and-results-in-the-product-database.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 보며, 평가 세트와 결과를 조각의 글까지 제품 데이터베이스에 둔다 | accepted | 2026-12-22 |
