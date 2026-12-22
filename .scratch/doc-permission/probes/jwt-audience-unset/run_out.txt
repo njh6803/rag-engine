@@ -1,0 +1,26 @@
+== 0. 환경 ==
+  잰 때: 2026-12-22T15:43:30+00:00
+  운영체제: Linux-6.18.44-fc-v4990-x86_64-with-glibc2.39
+  파이썬: 3.12.3
+  PyJWT: 2.15.1
+  cryptography: 50.0.2
+  저장소 커밋: fabf84c2097b3ffd9c50d5c5713cb05f71dd6cd5
+
+== 1. 증명의 aud와 확인할 때 준 대상 ==
+  공통 인자: algorithms=['RS256'], issuer='https://login.example.test'. 키는 RSA 공개 키 객체
+-- aud가 설정과 같은 증명 --
+  대상을 준다(audience='rag-engine'): 통과
+  대상을 주지 않는다: 거부 jwt.exceptions.InvalidAudienceError [InvalidTokenError 계열] 글: Invalid audience
+  대상을 주지 않고 대상 검사를 끈다(options={'verify_aud': False}): 통과
+-- aud가 다른 값인 증명 --
+  대상을 준다(audience='rag-engine'): 거부 jwt.exceptions.InvalidAudienceError [InvalidTokenError 계열] 글: Audience doesn't match
+  대상을 주지 않는다: 거부 jwt.exceptions.InvalidAudienceError [InvalidTokenError 계열] 글: Invalid audience
+  대상을 주지 않고 대상 검사를 끈다(options={'verify_aud': False}): 통과
+-- aud가 목록이고 설정의 값이 든 증명 --
+  대상을 준다(audience='rag-engine'): 통과
+  대상을 주지 않는다: 거부 jwt.exceptions.InvalidAudienceError [InvalidTokenError 계열] 글: Invalid audience
+  대상을 주지 않고 대상 검사를 끈다(options={'verify_aud': False}): 통과
+-- aud가 없는 증명 --
+  대상을 준다(audience='rag-engine'): 거부 jwt.exceptions.MissingRequiredClaimError [InvalidTokenError 계열] 글: Token is missing the "aud" claim
+  대상을 주지 않는다: 통과
+  대상을 주지 않고 대상 검사를 끈다(options={'verify_aud': False}): 통과
