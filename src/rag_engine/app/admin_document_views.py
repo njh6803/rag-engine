@@ -10,6 +10,7 @@
 내용이라 로그에 남기지 않는다(원칙 V).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -58,10 +59,13 @@ async def get_document_chunks(
         base = await _knowledge_base_to_see(transaction, document, knowledge_base)
         if base is None:
             return ChunkPage(None, None, [], 0)
-        version = await _version_to_see(transaction, base)
+        # 볼 버전과 번호를 한 번 읽은 같은 목록에서 낸다. 두 번 읽으면 그 사이에 지식베이스 삭제가
+        # 커밋돼, 고른 버전이 없는 목록에서 번호를 찾는다.
+        versions = await transaction.catalog.list_index_versions(base.id)
+        version = _version_to_see(versions)
         if version is None:
             return ChunkPage(base.name, None, [], 0)
-        number = await _version_number(transaction, base, version)
+        number = _version_number(versions, version)
         if await _is_deleted(transaction, document):
             return ChunkPage(base.name, number, [], 0)
         return ChunkPage(
@@ -118,20 +122,15 @@ async def _knowledge_base_to_see(
     )
 
 
-async def _version_to_see(
-    transaction: Transaction, knowledge_base: KnowledgeBase
-) -> IndexVersion | None:
+def _version_to_see(versions: Sequence[IndexVersion]) -> IndexVersion | None:
     """현재 버전이고, 없으면 만드는 중인 버전이다. 둘 다 없으면 `None`이다."""
-    live = await transaction.catalog.list_live_index_versions(knowledge_base.id)
-    for version in live:
-        if version.status is IndexVersionStatus.CURRENT:
-            return version
-    return live[0] if live else None
+    for status in (IndexVersionStatus.CURRENT, IndexVersionStatus.BUILDING):
+        for version in versions:
+            if version.status is status:
+                return version
+    return None
 
 
-async def _version_number(
-    transaction: Transaction, knowledge_base: KnowledgeBase, version: IndexVersion
-) -> int:
+def _version_number(versions: Sequence[IndexVersion], version: IndexVersion) -> int:
     """그 지식베이스에서 버전을 만든 차례(1부터). 버전 목록이 ID의 내림차순이라 끝에서부터 센다."""
-    versions = await transaction.catalog.list_index_versions(knowledge_base.id)
     return len(versions) - [found.id for found in versions].index(version.id)

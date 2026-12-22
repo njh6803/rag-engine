@@ -72,6 +72,7 @@ export function aKnowledgeBaseDetail(
       min_score: null,
     },
     index_versions: version === null ? [] : [version],
+    reader_token_count: 0,
     installation: anInstallation(),
     ...overrides,
   };

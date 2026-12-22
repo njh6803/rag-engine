@@ -53,6 +53,9 @@ class ErrorCode(StrEnum):
     KNOWLEDGE_BASE_NAME_TAKEN = "knowledge_base_name_taken"
     MIN_SCORE_REQUIRES_RERANKER = "min_score_requires_reranker"
     RERANKER_NOT_INSTALLED = "reranker_not_installed"
+    # 기본 지식베이스를 삭제하는 요청을 거절한다(group-kb 명세 "지식베이스 삭제", 409).
+    # Problem Details에만 쓰인다.
+    KNOWLEDGE_BASE_PROTECTED = "knowledge_base_protected"
     JOB_NOT_FOUND = "job_not_found"
     TOKEN_NOT_FOUND = "token_not_found"
     UPLOAD_TOO_LARGE = "upload_too_large"
@@ -237,11 +240,12 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 쉰둘(그룹을 만들고 고치고 지우는 요청의 코드 셋과
-# 지식베이스를 만드는 요청의 코드 셋을 포함한다). `source_unreadable`은 작업 코드이기도 한데
-# 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
-# 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업
-# 예약을 다루는 요청의 코드이고, 끝의 넷은 진단 묶음을 다루는 요청의 코드다.
+# Problem Details 의 `code`로 낼 수 있는 값 쉰셋(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# 지식베이스를 만드는 요청의 코드 셋과 지식베이스를 삭제하는 요청의 코드 하나를 포함한다).
+# `source_unreadable`은 작업 코드이기도 한데 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가
+# 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자
+# 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업 예약을 다루는 요청의 코드이고, 끝의 넷은 진단
+# 묶음을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -257,6 +261,7 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.KNOWLEDGE_BASE_NAME_TAKEN,
         ErrorCode.MIN_SCORE_REQUIRES_RERANKER,
         ErrorCode.RERANKER_NOT_INSTALLED,
+        ErrorCode.KNOWLEDGE_BASE_PROTECTED,
         ErrorCode.JOB_NOT_FOUND,
         ErrorCode.TOKEN_NOT_FOUND,
         ErrorCode.UPLOAD_TOO_LARGE,

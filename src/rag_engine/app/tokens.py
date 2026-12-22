@@ -155,6 +155,19 @@ async def list_tokens(store: TokenStore, unit_of_work: UnitOfWork) -> list[Token
     ]
 
 
+async def count_reader_tokens(store: TokenStore, knowledge_base_id: UUID) -> int:
+    """그 지식베이스를 범위에 적은, 회수되지 않은 읽기 토큰의 수(group-kb 명세 "관리 API"의
+    `reader_token_count`). 범위를 적지 않은 토큰은 모든 지식베이스를 보지만 세지 않는다. 만료된
+    토큰도 회수하지 않았으면 센다."""
+    return sum(
+        1
+        for token in await store.list_tokens()
+        if token.role is TokenRole.READER
+        and token.revoked_at is None
+        and knowledge_base_id in token.knowledge_base_ids
+    )
+
+
 async def revoke_token(store: TokenStore, token_id: UUID, now: datetime) -> None:
     if await store.get(token_id) is None:
         raise RequestError(ErrorCode.TOKEN_NOT_FOUND, "그 토큰이 없다")

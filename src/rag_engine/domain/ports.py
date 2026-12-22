@@ -343,6 +343,17 @@ class Catalog(Protocol):
         `lock_knowledge_bases`로 그 지식베이스 행을 `LockMode.UPDATE`로 잡는다."""
         ...
 
+    async def delete_knowledge_base(self, knowledge_base_id: UUID, now: datetime) -> None:
+        """지식베이스의 소속을 모두 지우고, 그 색인 버전들을 주인 없는 버전으로 돌린 뒤(지식베이스를
+        가리키는 칸을 비우고 상태를 `retired`로, 물러난 때가 없으면 `now`로 적는다) 지식베이스 행을
+        지운다. 색인 상태는 부르기 전에 `delete_states_of_version`으로 지운다. 부르기 전에
+        `lock_knowledge_bases`로 그 행을 `LockMode.UPDATE`로 잡는다."""
+        ...
+
+    async def has_ownerless_index_version(self) -> bool:
+        """주인 없는 버전이 하나라도 있는지 본다(정리 작업이 맞추기 작업을 넣을지 정한다)."""
+        ...
+
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None: ...
 
     async def get_default_knowledge_base(self) -> KnowledgeBase | None:
@@ -650,6 +661,10 @@ class VectorIndex(Protocol):
         """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도)."""
         ...
 
+    async def delete_states_of_version(self, index_version_id: UUID) -> None:
+        """그 버전의 색인 상태를 모두 지운다(지식베이스 삭제). 조각 행은 지우지 않는다."""
+        ...
+
     async def delete_states_of_group(self, index_version_id: UUID, group_id: UUID) -> None:
         """그 버전에서 그 그룹의 문서가 가진 색인 상태를 모두 지운다(그룹 빼기). 조각 행은 지우지
         않는다. 조각이 차지한 자리는 맞추기 작업이 뒤에서 묶음으로 비운다."""
@@ -941,7 +956,8 @@ class IndexMaintenance(Protocol):
         self, knowledge_base_id: UUID | None = None
     ) -> list[IndexVersion]:
         """물러난 버전 가운데 HNSW 색인이나 조각이 남은 것. 지식베이스를 주면 그 지식베이스의
-        것만이다."""
+        것만이다. 주지 않으면 주인 없는 버전은 남은 것이 없어도 행이 있는 동안 늘 낸다(조각과
+        벡터 색인을 비운 뒤 행을 지우기 전에 멈춘 작업을 다음 정리가 끝까지 하게 한다)."""
         ...
 
     async def drop_version_index(self, index_version_id: UUID) -> None:
@@ -950,6 +966,17 @@ class IndexMaintenance(Protocol):
 
     async def delete_version_chunks(self, index_version_id: UUID, limit: int) -> int:
         """버전의 조각을 최대 `limit`개 지우고 지운 수를 낸다. 한 번이 한 트랜잭션이다."""
+        ...
+
+    async def delete_version_archived_chunks(self, index_version_id: UUID, limit: int) -> int:
+        """버전의 삭제 보관함 조각을 최대 `limit`개 지우고 지운 수를 낸다. 한 번이 한
+        트랜잭션이다(주인 없는 버전을 비울 때만 부른다)."""
+        ...
+
+    async def delete_ownerless_version(self, index_version_id: UUID) -> None:
+        """주인 없는 버전의 행을 지운다. 그 행을 고치는 잠금으로 잡은 뒤 조각과 삭제 보관함의
+        조각이 남았는지 다시 보고, 남았으면 지우지 않는다(다음 정리가 다시 비운다). 그 버전을
+        가리키는 색인 상태를 함께 지운다. 한 트랜잭션이다."""
         ...
 
 

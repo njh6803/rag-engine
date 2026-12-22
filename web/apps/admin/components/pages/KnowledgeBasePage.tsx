@@ -22,6 +22,8 @@
 // 보이고(읽는 동안과 읽지 못했을 때는 "그룹 빼기" 를 누를 수 없다), 누르면 빼는 요청을 보낸다. 성공하면 창을 닫고 화면을 다시
 // 읽는다. 실패하면 창이 열린 채 위쪽 알림에 까닭이 서고, 그 사이 지식베이스가 삭제됐으면(창을 열 때 읽다가 알았든, 빼다가
 // 알았든) 삭제됐다는 알림을 보이며 뒤 화면을 다시 읽어 "찾을 수 없습니다" 화면이 서게 한다.
+//
+// 삭제 절의 "지식베이스 삭제" 는 확인 창(화면 24)을 연다(순서는 `KnowledgeBaseDelete`). 성공하면 지식베이스 목록으로 간다.
 
 import { useEffect, useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
@@ -34,6 +36,7 @@ import {
   startReindex,
   updateKnowledgeBase,
 } from "../../api/knowledgeBases";
+import { goTo } from "../../api/session";
 import {
   type AddGroupFailure,
   addGroupMessage,
@@ -64,6 +67,7 @@ import {
   type RemovalStatus,
 } from "../organisms/KnowledgeBaseRemoveGroupDialog";
 import { AdminScreen } from "./AdminScreen";
+import { KnowledgeBaseDelete } from "./KnowledgeBaseDelete";
 
 function AddGroupDialog({
   knowledgeBase,
@@ -283,6 +287,7 @@ function Content({ id }: { readonly id: string }) {
   const [localIssues, setLocalIssues] = useState<KnowledgeBaseIssues>({});
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<KnowledgeBaseGroup | null>(null);
+  const [deleting, setDeleting] = useState(false);
   // 거절된 뒤 읽기가 다른 운영자의 재색인을 보이면 옛 거절은 맞지 않는다. 화면이 알림을 가리는 데 그치면 그 재색인이 끝나는
   // 순간 옛 알림이 되살아나므로, 진행 줄이 서는 때 페이지가 그 실패를 걷는다.
   const building = (knowledgeBase.data?.building ?? null) !== null;
@@ -382,7 +387,23 @@ function Content({ id }: { readonly id: string }) {
           setAdding(true);
         }}
         onRemoveGroup={setRemoving}
+        onDelete={() => {
+          setDeleting(true);
+        }}
       />
+      {deleting ? (
+        <KnowledgeBaseDelete
+          id={id}
+          name={knowledgeBase.data.name}
+          onDeleted={() => {
+            goTo("/knowledge-bases");
+          }}
+          onUnfinished={knowledgeBase.refresh}
+          onClose={() => {
+            setDeleting(false);
+          }}
+        />
+      ) : null}
       {adding ? (
         <AddGroupDialog
           knowledgeBase={knowledgeBase.data}

@@ -1,9 +1,9 @@
 // 지식베이스 목록의 표(group-kb 명세 "화면", 그려 둔 보드 kb-list, kbs-m). 열은 이름(설명이 그 아래), 든 그룹, 문서, 조각, 현재 색인
 // 버전이다. 지식베이스 하나가 한 줄이다. 기본 지식베이스에는 이름 옆에 "기본" 표지가 붙는다. 다시 색인해야 하는 지식베이스는
-// 현재 색인 버전 옆에 경고 표지와 "재색인 필요"가, 재색인이 도는 지식베이스는 "재색인 중"이 선다. 끝 칸의 ⋯ 메뉴(수정, 삭제)는
-// 그 일을 짓는 티켓(07, 10)이 더한다.
+// 현재 색인 버전 옆에 경고 표지와 "재색인 필요"가, 재색인이 도는 지식베이스는 "재색인 중"이 선다. 끝 칸의 ⋯ 메뉴가 수정(지식베이스
+// 하나 화면)과 삭제를 연다.
 //
-// 이 부품은 서버 요청을 모른다.
+// 이 부품은 서버 요청을 모른다. 삭제는 처리기로 받는다.
 import { Icon } from "@rag-engine/ui";
 import Link from "next/link";
 import type { KnowledgeBaseSummary } from "../../api/knowledgeBases";
@@ -12,6 +12,7 @@ import { count } from "../../format/time";
 import { CircleDashed } from "../atoms/CircleDashed";
 import { DefaultBadge } from "../atoms/DefaultBadge";
 import { ScrollRegion } from "../molecules/ScrollRegion";
+import { KnowledgeBaseMenu } from "./KnowledgeBaseMenu";
 
 const HEAD = "h-row whitespace-nowrap px-3 text-small font-medium text-text-muted";
 const CELL = "px-3 py-2";
@@ -34,11 +35,18 @@ function VersionNote({ knowledgeBase }: { readonly knowledgeBase: KnowledgeBaseS
   return null;
 }
 
+interface KnowledgeBaseTableProps {
+  readonly knowledgeBases: readonly KnowledgeBaseSummary[];
+  /** 메뉴를 처음부터 연 채 그릴 지식베이스의 이름. 사진 비교의 견본이 쓴다. */
+  readonly openMenuOf?: string | undefined;
+  readonly onDelete: (knowledgeBase: KnowledgeBaseSummary) => void;
+}
+
 export function KnowledgeBaseTable({
   knowledgeBases,
-}: {
-  readonly knowledgeBases: readonly KnowledgeBaseSummary[];
-}) {
+  openMenuOf,
+  onDelete,
+}: KnowledgeBaseTableProps) {
   return (
     <ScrollRegion label="지식베이스 표">
       <table aria-label="지식베이스" className="w-full border-collapse text-table">
@@ -59,10 +67,13 @@ export function KnowledgeBaseTable({
             <th scope="col" className={`${HEAD} text-left`}>
               현재 색인 버전
             </th>
+            <th scope="col" className="relative w-0 px-3">
+              <span className="sr-only">메뉴</span>
+            </th>
           </tr>
         </thead>
         <tbody>
-          {knowledgeBases.map((knowledgeBase) => (
+          {knowledgeBases.map((knowledgeBase, index) => (
             <tr key={knowledgeBase.id} className="border-b border-border last:border-b-0">
               <td className={`${CELL} min-h-row`}>
                 <div className="flex flex-col">
@@ -107,6 +118,18 @@ export function KnowledgeBaseTable({
                   </span>
                   <VersionNote knowledgeBase={knowledgeBase} />
                 </span>
+              </td>
+              <td className="px-3 text-right">
+                <KnowledgeBaseMenu
+                  id={knowledgeBase.id}
+                  name={knowledgeBase.name}
+                  isDefault={knowledgeBase.is_default}
+                  above={index === knowledgeBases.length - 1 && knowledgeBases.length > 1}
+                  initiallyOpen={knowledgeBase.name === openMenuOf}
+                  onDelete={() => {
+                    onDelete(knowledgeBase);
+                  }}
+                />
               </td>
             </tr>
           ))}

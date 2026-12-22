@@ -933,7 +933,14 @@ export interface paths {
     get: operations["get_knowledge_base"];
     put?: never;
     post?: never;
-    delete?: never;
+    /**
+     * Delete
+     * @description 지식베이스를 삭제한다. 되돌릴 수 없다. 그 지식베이스의 검색과 조회는 바로
+     *     `knowledge_base_not_found`가 되고 조각이 차지한 자리는 작업자가 뒤에서 비운다. 기본
+     *     지식베이스는 409 `knowledge_base_protected`다. 그 지식베이스를 범위에 적은 인증 토큰의
+     *     범위는 그대로 남아 아무것도 더 보지 못한다.
+     */
+    delete: operations["delete_knowledge_base"];
     options?: never;
     head?: never;
     /** Update */
@@ -1934,6 +1941,7 @@ export interface components {
       | "knowledge_base_name_taken"
       | "min_score_requires_reranker"
       | "reranker_not_installed"
+      | "knowledge_base_protected"
       | "job_not_found"
       | "token_not_found"
       | "upload_too_large"
@@ -2382,8 +2390,8 @@ export interface components {
      * @description 작업의 종류 일곱. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
      *     `delete_source`, `restore_source`)은 원천을 가리킨다. 정리 작업(`cleanup`), 백업 작업(`backup`),
      *     맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기 작업은 지식베이스의
-     *     UUID를 옵션에 담는다. 작업자가 색인 작업보다 먼저 꺼내는
-     *     여섯은 `NON_INDEX_JOB_KINDS`다.
+     *     UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다). 작업자가 색인 작업보다 먼저
+     *     꺼내는 여섯은 `NON_INDEX_JOB_KINDS`다.
      * @enum {string}
      */
     JobKind:
@@ -2499,6 +2507,11 @@ export interface components {
        */
       index_versions: components["schemas"]["IndexVersionResponse"][];
       installation: components["schemas"]["InstallationResponse"];
+      /**
+       * Reader Token Count
+       * @description 이 지식베이스를 범위에 적은, 회수되지 않은 읽기 토큰의 수. 범위를 적지 않은 토큰은 세지 않는다
+       */
+      reader_token_count: number;
     };
     /**
      * KnowledgeBaseGroupResponse
@@ -6081,6 +6094,53 @@ export interface operations {
       };
       /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_knowledge_base: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        knowledge_base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 기본 지식베이스다(`knowledge_base_protected`) */
+      409: {
         headers: {
           [name: string]: unknown;
         };

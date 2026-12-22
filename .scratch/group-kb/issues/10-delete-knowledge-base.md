@@ -4,7 +4,7 @@
 
 **Blocked by:** 09(지식베이스에서 그룹을 빼고, 일이 겹쳐도 뺀 그룹의 조각이 되살아나지 않게 한다)
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] 마이그레이션으로 색인 판이 지식베이스를 가리키는 칸을 비울 수 있게 한다(명세 "데이터 모델과 마이그레이션"). PR 제목에 느낌표를 붙이고 업그레이드 원고(마이그레이션이 들어 업그레이드 전에 백업하라는 것)와 업그레이드 시험의 기대값을 싣는다. 마이그레이션 시험(선례 `tests/adapters/test_migrations.py`)이 그 칸이 빈 값을 받는지 본다.
 - [ ] 관리 API에 지식베이스 삭제(`delete_knowledge_base`, 204)를 더한다. 기본 지식베이스는 409 `knowledge_base_protected`다(선례 `source_protected`). 권한 표의 줄, 계약 파일, 화면의 API 코드, 계약 시험의 오퍼레이션 수를 함께 고친다.

@@ -3347,6 +3347,58 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete",
+        "description": "지식베이스를 삭제한다. 되돌릴 수 없다. 그 지식베이스의 검색과 조회는 바로\n`knowledge_base_not_found`가 되고 조각이 차지한 자리는 작업자가 뒤에서 비운다. 기본\n지식베이스는 409 `knowledge_base_protected`다. 그 지식베이스를 범위에 적은 인증 토큰의\n범위는 그대로 남아 아무것도 더 보지 못한다.",
+        "operationId": "delete_knowledge_base",
+        "parameters": [
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Knowledge Base Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "기본 지식베이스다(`knowledge_base_protected`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/knowledge-bases/{knowledge_base_id}/groups/{group_id}": {
@@ -5398,6 +5450,7 @@
           "knowledge_base_name_taken",
           "min_score_requires_reranker",
           "reranker_not_installed",
+          "knowledge_base_protected",
           "job_not_found",
           "token_not_found",
           "upload_too_large",
@@ -6166,7 +6219,7 @@
           "reconcile_knowledge_base"
         ],
         "title": "JobKind",
-        "description": "작업의 종류 일곱. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,\n`delete_source`, `restore_source`)은 원천을 가리킨다. 정리 작업(`cleanup`), 백업 작업(`backup`),\n맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기 작업은 지식베이스의\nUUID를 옵션에 담는다. 작업자가 색인 작업보다 먼저 꺼내는\n여섯은 `NON_INDEX_JOB_KINDS`다."
+        "description": "작업의 종류 일곱. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,\n`delete_source`, `restore_source`)은 원천을 가리킨다. 정리 작업(`cleanup`), 백업 작업(`backup`),\n맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기 작업은 지식베이스의\nUUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다). 작업자가 색인 작업보다 먼저\n꺼내는 여섯은 `NON_INDEX_JOB_KINDS`다."
       },
       "JobListResponse": {
         "properties": {
@@ -6412,6 +6465,11 @@
           },
           "installation": {
             "$ref": "#/components/schemas/InstallationResponse"
+          },
+          "reader_token_count": {
+            "type": "integer",
+            "title": "Reader Token Count",
+            "description": "이 지식베이스를 범위에 적은, 회수되지 않은 읽기 토큰의 수. 범위를 적지 않은 토큰은 세지 않는다"
           }
         },
         "type": "object",
@@ -6430,7 +6488,8 @@
           "search_blocked",
           "settings",
           "index_versions",
-          "installation"
+          "installation",
+          "reader_token_count"
         ],
         "title": "KnowledgeBaseDetailResponse"
       },

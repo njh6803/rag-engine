@@ -62,6 +62,18 @@ describe("scopeText", () => {
   });
 });
 
+describe("삭제된 지식베이스만 가리키게 된 토큰", () => {
+  test("범위가 빈 토큰처럼 전부로 보이지 않는다(삭제가 권한을 넓히지 않는다)", () => {
+    const gone = aDeletedScope("0193c4a3-5b24-7000-8000-000000000001");
+    const other = aDeletedScope("0193c4a3-5b24-7000-8000-000000000002");
+
+    for (const scope of [[gone], [gone, other]]) {
+      expect(scopeText(aToken({ knowledge_bases: scope }))).not.toContain("전부");
+      expect(scopeText(aToken({ knowledge_bases: scope }))).toContain("삭제된 지식베이스");
+    }
+  });
+});
+
 describe("scopeOf와 pointsOnlyAtDeleted", () => {
   test("이름이 null 인 것은 삭제된 지식베이스의 UUID 로 가른다", () => {
     const gone = aDeletedScope("0193c4a3-5b24-7000-8000-000000000001");

@@ -50,9 +50,11 @@ async def start_reindex(
         raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "지식베이스를 찾을 수 없다")
     await clean_retired_versions(maintenance, found.id)
     async with unit_of_work.begin() as transaction:
-        (knowledge_base,) = await transaction.catalog.lock_knowledge_bases(
-            [found.id], LockMode.UPDATE
-        )
+        locked = await transaction.catalog.lock_knowledge_bases([found.id], LockMode.UPDATE)
+        if not locked:
+            # 읽은 뒤 잠그기 전에 삭제됐다.
+            raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "지식베이스를 찾을 수 없다")
+        (knowledge_base,) = locked
         live = await transaction.catalog.list_live_index_versions(knowledge_base.id)
         if any(version.status is IndexVersionStatus.BUILDING for version in live):
             raise RequestError(ErrorCode.REINDEX_IN_PROGRESS, "이 지식베이스는 재색인 중이다")

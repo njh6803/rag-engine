@@ -4,7 +4,9 @@
 `GET /knowledge-bases`와 `GET /knowledge-bases/{knowledge_base_id}`는 "재색인 필요"와 만드는 중인
 버전의 진행을 낸다. 지식베이스는 이름이 아니라 UUID로 가리킨다. `POST
 /knowledge-bases/{knowledge_base_id}/reindex`는 새 버전을 만들고 문서마다 작업을 넣어 202로
-답한다. 이미 만드는 중인 버전이 있으면 409 `reindex_in_progress`다.
+답한다. 이미 만드는 중인 버전이 있으면 409 `reindex_in_progress`다. `DELETE
+/knowledge-bases/{knowledge_base_id}`는 지식베이스를 삭제하고 204다. 기본 지식베이스면 409
+`knowledge_base_protected`다.
 """
 
 from datetime import UTC, datetime
@@ -20,16 +22,23 @@ from rag_engine.app.admin_knowledge_bases import (
     list_knowledge_base_reports,
 )
 from rag_engine.app.create_knowledge_base import NewKnowledgeBase, create_knowledge_base
+from rag_engine.app.delete_knowledge_base import delete_knowledge_base
 from rag_engine.app.installation import RerankerServer, read_installation
 from rag_engine.app.reindex import start_reindex
 from rag_engine.app.remove_knowledge_base_group import remove_knowledge_base_group
+from rag_engine.app.tokens import count_reader_tokens
 from rag_engine.app.update_knowledge_base import (
     NOT_SENT,
     KnowledgeBaseChanges,
     update_knowledge_base,
 )
 from rag_engine.domain.entities import ChunkingConfig
-from rag_engine.domain.ports import ComputeIndexElements, IndexMaintenance, UnitOfWork
+from rag_engine.domain.ports import (
+    ComputeIndexElements,
+    IndexMaintenance,
+    TokenStore,
+    UnitOfWork,
+)
 from rag_engine.server.admin_knowledge_base_models import (
     InstallationResponse,
     KnowledgeBaseDetailResponse,
@@ -61,6 +70,13 @@ _WRITE_422: dict[str, object] = {
 _NAME_TAKEN: dict[str, object] = {
     "model": ProblemDetails,
     "description": "같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`)",
+}
+_DELETE_PROBLEMS: dict[int | str, dict[str, object]] = {
+    **_NOT_FOUND,
+    409: {
+        "model": ProblemDetails,
+        "description": "기본 지식베이스다(`knowledge_base_protected`)",
+    },
 }
 _CREATE_PROBLEMS: dict[int | str, dict[str, object]] = {
     404: {
@@ -197,8 +213,17 @@ def build_admin_knowledge_base_router(
     maintenance: IndexMaintenance,
     compute_elements: ComputeIndexElements,
     reranker: RerankerServer,
+    token_store: TokenStore,
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
+
+    async def detail_response(knowledge_base_id: UUID) -> KnowledgeBaseDetailResponse:
+        detail = await get_knowledge_base_detail(unit_of_work, compute_elements, knowledge_base_id)
+        return KnowledgeBaseDetailResponse.detail_of(
+            detail,
+            await read_installation(unit_of_work, reranker),
+            await count_reader_tokens(token_store, knowledge_base_id),
+        )
 
     @router.get("/knowledge-bases", operation_id="list_knowledge_bases")
     async def knowledge_bases() -> KnowledgeBaseListResponse:
@@ -232,10 +257,7 @@ def build_admin_knowledge_base_router(
             request_id=request_id_of(request.scope),
             now=datetime.now(UTC),
         )
-        detail = await get_knowledge_base_detail(unit_of_work, compute_elements, created_id)
-        return KnowledgeBaseDetailResponse.detail_of(
-            detail, await read_installation(unit_of_work, reranker)
-        )
+        return await detail_response(created_id)
 
     @router.get(
         "/knowledge-bases/{knowledge_base_id}",
@@ -243,10 +265,7 @@ def build_admin_knowledge_base_router(
         operation_id="get_knowledge_base",
     )
     async def knowledge_base(knowledge_base_id: UUID) -> KnowledgeBaseDetailResponse:
-        detail = await get_knowledge_base_detail(unit_of_work, compute_elements, knowledge_base_id)
-        return KnowledgeBaseDetailResponse.detail_of(
-            detail, await read_installation(unit_of_work, reranker)
-        )
+        return await detail_response(knowledge_base_id)
 
     @router.patch(
         "/knowledge-bases/{knowledge_base_id}",
@@ -268,10 +287,26 @@ def build_admin_knowledge_base_router(
             ),
             reranker=reranker,
         )
-        detail = await get_knowledge_base_detail(unit_of_work, compute_elements, knowledge_base_id)
-        return KnowledgeBaseDetailResponse.detail_of(
-            detail, await read_installation(unit_of_work, reranker)
+        return await detail_response(knowledge_base_id)
+
+    @router.delete(
+        "/knowledge-bases/{knowledge_base_id}",
+        status_code=204,
+        responses=_DELETE_PROBLEMS,
+        operation_id="delete_knowledge_base",
+    )
+    async def delete(knowledge_base_id: UUID, request: Request) -> Response:
+        """지식베이스를 삭제한다. 되돌릴 수 없다. 그 지식베이스의 검색과 조회는 바로
+        `knowledge_base_not_found`가 되고 조각이 차지한 자리는 작업자가 뒤에서 비운다. 기본
+        지식베이스는 409 `knowledge_base_protected`다. 그 지식베이스를 범위에 적은 인증 토큰의
+        범위는 그대로 남아 아무것도 더 보지 못한다."""
+        await delete_knowledge_base(
+            unit_of_work,
+            knowledge_base_id,
+            request_id=request_id_of(request.scope),
+            now=datetime.now(UTC),
         )
+        return Response(status_code=204)
 
     @router.put(
         "/knowledge-bases/{knowledge_base_id}/groups/{group_id}",

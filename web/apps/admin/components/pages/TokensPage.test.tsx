@@ -136,6 +136,34 @@ describe("토큰 목록", () => {
     ).toBeTruthy();
   });
 
+  test("삭제된 지식베이스만 가리키게 된 토큰은 전부로 보이지 않는다", async () => {
+    signedIn();
+    serveTokens({
+      tokens: [
+        aToken({
+          name: "one-gone",
+          knowledge_bases: [aDeletedScope("0193c4a3-5b24-7000-8000-000000000001")],
+        }),
+        aToken({
+          name: "two-gone",
+          knowledge_bases: [
+            aDeletedScope("0193c4a3-5b24-7000-8000-000000000002"),
+            aDeletedScope("0193c4a3-5b24-7000-8000-000000000003"),
+          ],
+        }),
+      ],
+    });
+
+    renderPage(<TokensPage />);
+    await screen.findByRole("table", { name: "토큰" });
+
+    for (const name of ["one-gone", "two-gone"]) {
+      expect(within(rowOf(name)).queryByText("전부")).toBeNull();
+    }
+    expect(within(rowOf("one-gone")).getByText("삭제된 지식베이스")).toBeTruthy();
+    expect(within(rowOf("two-gone")).getByText("삭제된 지식베이스 2개")).toBeTruthy();
+  });
+
   test("만료된 토큰은 목록에 남고 만료됨 표지가 붙는다", async () => {
     signedIn();
     serveTokens({ tokens: SCENE });

@@ -1,10 +1,10 @@
 "use client";
 
 // 지식베이스 하나의 본문(group-kb 명세 "화면", 그려 둔 보드 kb-page, kb-reindex, kb-default). 경로 줄, 제목과 "기본" 표지와 설명과
-// UUID, 색인(재색인 경고나 진행 줄, 현재 색인 버전과 문서와 조각의 수), 든 그룹, 설정, 설치가 정하는 것이 위에서 아래로 한 열로
+// UUID, 색인(재색인 경고나 진행 줄, 현재 색인 버전과 문서와 조각의 수), 든 그룹, 설정, 설치가 정하는 것, 삭제가 위에서 아래로 한 열로
 // 선다. 설정 절은 이름, 설명, 청킹(전략, 조각 최대 크기, 겹침), 리랭커 사용, 최소 점수 기본값을 고치는 칸과 "저장", "되돌리기"를
-// 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기" 단추(티켓 08)와 그룹마다의 "빼기" 단추(티켓 09)는 창을 여는 처리기로
-// 받고, 삭제 절(티켓 10)은 그 일을 짓는 티켓이 더한다.
+// 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기" 단추(티켓 08)와 그룹마다의 "빼기" 단추(티켓 09), 삭제 절의 "지식베이스 삭제"
+// 단추(티켓 10)는 창을 여는 처리기로 받는다. 기본 지식베이스의 삭제 단추는 눌리지 않고 까닭이 선다(화면 15).
 //
 // 이 부품은 서버 요청을 모른다. 재색인 시작과 설정 저장은 처리기로 받고, 요청이 가는 중인지와 실패, 고친 칸의 값은 화면(pages)이
 // 내려 준다. 설정 칸의 값은 `settings.form` 이고 칸을 고칠 때마다 `settings.onChange` 로 새 값을 올린다.
@@ -64,6 +64,8 @@ interface KnowledgeBaseDetailViewProps {
   readonly onAddGroups: () => void;
   /** 든 그룹 줄의 "빼기" 단추를 눌렀다. 확인 창은 쓰는 쪽(pages)이 연다. */
   readonly onRemoveGroup: (group: KnowledgeBaseGroup) => void;
+  /** 삭제 절의 "지식베이스 삭제" 단추를 눌렀다. 확인 창은 쓰는 쪽(pages)이 연다. */
+  readonly onDelete: () => void;
 }
 
 const SECTION = "flex flex-col gap-3";
@@ -363,6 +365,7 @@ export function KnowledgeBaseDetailView({
   onStartReindex,
   onAddGroups,
   onRemoveGroup,
+  onDelete,
 }: KnowledgeBaseDetailViewProps) {
   const { installation } = knowledgeBase;
   const building = knowledgeBase.building !== null;
@@ -500,6 +503,25 @@ export function KnowledgeBaseDetailView({
         </dl>
         <p className="text-small text-text-muted">
           설치의 설정 파일이 정합니다. 바꾸려면 설정 파일을 고치고 서버를 다시 띄운 뒤 재색인합니다.
+        </p>
+      </section>
+
+      <section
+        aria-labelledby="kb-delete"
+        className={`${SECTION} rounded-l border border-danger/40 p-4`}
+      >
+        <h2 id="kb-delete" className="text-body font-semibold">
+          삭제
+        </h2>
+        <div>
+          <Button variant="danger" disabled={knowledgeBase.is_default} onClick={onDelete}>
+            지식베이스 삭제
+          </Button>
+        </div>
+        <p className="text-small text-text-muted">
+          {knowledgeBase.is_default
+            ? "기본 지식베이스는 삭제할 수 없습니다. 지식베이스를 적지 않은 검색이 이 지식베이스를 씁니다."
+            : "지식베이스와 그 조각을 지웁니다. 문서, 원본 파일, 그룹은 남습니다."}
         </p>
       </section>
     </>

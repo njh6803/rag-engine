@@ -546,6 +546,32 @@ class PostgresCatalog:
             )
         )
 
+    async def delete_knowledge_base(self, knowledge_base_id: UUID, now: datetime) -> None:
+        member = tables.knowledge_base_groups
+        await self._connection.execute(
+            sa.delete(member).where(member.c.knowledge_base_id == knowledge_base_id)
+        )
+        versions = tables.index_versions
+        await self._connection.execute(
+            sa.update(versions)
+            .where(versions.c.knowledge_base_id == knowledge_base_id)
+            .values(
+                knowledge_base_id=None,
+                status=IndexVersionStatus.RETIRED.value,
+                retired_at=sa.func.coalesce(versions.c.retired_at, now),
+            )
+        )
+        await self._connection.execute(
+            sa.delete(tables.knowledge_bases).where(
+                tables.knowledge_bases.c.id == knowledge_base_id
+            )
+        )
+
+    async def has_ownerless_index_version(self) -> bool:
+        versions = tables.index_versions
+        ownerless = sa.select(versions.c.id).where(versions.c.knowledge_base_id.is_(None)).exists()
+        return bool(await self._connection.scalar(sa.select(ownerless)))
+
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None:
         return await self._knowledge_base_where(tables.knowledge_bases.c.name == name)
 
