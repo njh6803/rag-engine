@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-import stat
+import errno
 import subprocess
 import sys
 import unicodedata
@@ -356,24 +356,34 @@ def test_감지_못한_줄이_남으면_1로_끝난다(
 
 
 def test_고쳐_쓰지_못하면_2로_알리고_다음_파일로_간다(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """쓰기가 try 밖에 있어 traceback 과 종료 1(넘친 줄이 남았다)로 끝나고 뒤의 파일을 건너뛰었다(PR
-    직전 버그·성능 리뷰가 손으로 재현했다)."""
+    직전 버그·성능 리뷰가 손으로 재현했다).
+
+    권한(`chmod` 읽기 전용)으로 막으면 파일 권한을 무시하는 사용자(클라우드 컨테이너의 root)는
+    쓰기가 통해, 그 컨테이너에서 이 시험이 종료 0 을 받아 빨갰다(harness 티켓
+    rewrap-write-failure-test-as-root). 그래서 도구가 파일을 쓰는 호출을 바꿔 끼워 그 파일에서만
+    권한 오류를 낸다."""
     data = ("# " + " ".join(["가나"] * 30) + "\n").encode()
     locked = _설정_아래에_쓴다(tmp_path, data)
     other = tmp_path / "other.py"
     other.write_bytes(data)
-    locked.chmod(stat.S_IREAD)
-    try:
-        status = main([str(locked), str(other)])
-    finally:
-        locked.chmod(stat.S_IREAD | stat.S_IWRITE)
+    real_write = Path.write_bytes
+
+    def 막힌_쓰기(self: Path, content: bytes) -> int:
+        if self == locked:
+            raise PermissionError(errno.EACCES, "쓰기를 막았다", str(self))
+        return real_write(self, content)
+
+    monkeypatch.setattr(Path, "write_bytes", 막힌_쓰기)
+
+    status = main([str(locked), str(other)])
 
     assert status == 2
     assert "고쳐 쓰지 못했다" in capsys.readouterr().out
     assert locked.read_bytes() == data
-    assert other.read_bytes() != data
+    assert other.read_bytes() != data, "막힌 파일 뒤의 파일을 감지 않았다"
 
 
 def test_ruff_설정_밖의_파일과_읽지_못하는_설정은_고치지_않고_2로_끝난다(
