@@ -1042,15 +1042,27 @@ PR 직전 리뷰의 반영을 마친 뒤 손으로 돌린 가벼운 검사는 �
 
 03:30쯤 `git fetch origin`을 다시 쳤더니 `origin/dev`가 `b9b65e00`에서 `ab0fba69`로 한 커밋(PR #235) 옮겨 가 있었다. 그 커밋이 고친 파일 열하나를 이 브랜치의 커밋 둘이 고친 파일 102개와 이번에 손댄 파일 여섯에 `git diff --name-only`로 대 봤고 겹치는 파일이 없었다. 그래서 진행 중인 병합은 `b9b65e00`으로 그대로 맺고, 그 커밋은 이 브랜치에 들이지 않는다. 같은 때 `uv run python tools/sibling_overlap.py`는 종료 0이었고 번호 겹침이 없었다(새 번호 ADR 0036).
 
-합치는 커밋의 pre-commit 결과는 그 커밋 뒤에 이 절에 이어 적는다.
+03:32쯤 중재 세션에 차례를 다시 요청했고, 시작 신호를 받은 뒤 03:36에 테스트 DB를 45434 포트에 띄웠다(`docker compose -p rag-engine-test-evalscreen`, 종료 0).
+
+합치는 커밋은 `e0a5f8f7`이다(부모는 `9edb5722`와 `b9b65e00`). 03:37:01에 시작해 03:55:31에 끝났고(18분 30초) `git commit`의 종료 코드는 0이었다. 로그는 스크래치패드의 `merge_commit.log`다. 커밋이 부른 pre-commit의 결과는 다음과 같다.
+
+- 검사 러너(`parallel-checks`, 1104.42초)는 Passed였다. 그 안의 열둘이 모두 Passed다. test-db, check-notes, check-ticket, lint-imports, zizmor, check-instructions, check-type-escapes, run-hooks(53.0초), pyright-linux(61.8초), pyright(61.9초), web(512.4초), pytest(1104.1초)다. 첫 커밋 때는 없던 web 검사가 돌았다. 병합에 dev의 `web/` 변경이 스테이징되어 있었기 때문으로 보인다(러너의 코드를 열어 확인하지는 않았다). pytest는 전체로 돌았고, 출력이 통과와 걸린 시간만 찍어 통과한 시험과 건너뛴 시험의 수는 이번에도 확인하지 못했다.
+- 표 검사, 줄 끝 검사, 변이 표 검사, 커밋 메시지 검사는 Passed였다.
+- ruff check와 ruff format은 `(no files to check)Skipped`였다. pre-commit이 첫 줄에 `[INFO] Checking merge-conflict files only.`를 찍었고, 두 훅에 넘어간 파이썬 파일이 없었다. 건너뛴 것은 실행이 아니므로(원칙 I), ruff 둘의 근거는 위 "PR을 열기 전에 dev를 합친 것"에 적은 손으로 친 결과(dev를 합친 작업 트리에서 둘 다 종료 0)다. 그 뒤로 이 세션은 파이썬 파일을 고치지 않았다.
+- 헌법 버전 검사도 `(no files to check)Skipped`였다. 헌법 파일을 고치지 않았다.
+- 인용 대조는 경고 4건(인용 15건 가운데)이고 막지 않았다. 셋은 위에서 세션 기록과 대 본 호출 21의 질문과 라벨이다. 하나는 "쓴 뒤에 바로잡은 문장"에 옮긴 고치기 전의 문장이라, 저장소의 다른 자리에 없는 것이 맞다.
+
+이 절의 위 문단들과 "다음" 절을 적은 문서 커밋은 같은 차례 안에서 이어서 맺는다. 그 결과는 PR 본문에 적는다.
 
 ## 다음
 
 - ADR 0036 초안은 위 "승인"대로 승인받았다.
 - 셀프 리뷰는 위 "셀프 리뷰"대로 돌려 반영했다. 옮겨 온 그래프 프로브 가운데 이 세션이 전문을 읽지 않은 소스가 있고, 두 축이 그 소스를 줄마다 읽었는지는 보고에 없다.
-- 설계 문서 묶음은 위 "커밋"대로 `6f2850e6`으로 커밋했다. "커밋" 절과 이 절을 적은 문서 커밋(`9edb5722`)이 그 뒤에 있다. 사용자가 푸시와 PR을 승인했다. 위 "PR을 열기 전에 dev를 합친 것"대로 dev를 합쳤고, 위 "PR 직전 리뷰"대로 리뷰를 돌려 사용자의 답을 받아 반영했다. 반영은 합치는 커밋에 함께 싣는다.
-- 병합은 사용자에게 묻는다(지시문의 범위). PR 직전 리뷰는 CLI로 돌아 셀프 리뷰의 밀 주장을 넘기지 못했다. 그래서 PR 본문의 리뷰어 참고에 셀프 리뷰와 PR 직전 리뷰의 반영으로 새로 쓴 사실 문장을 겨냥해 달라고 적는다. PR 본문에는 위 "커밋"과 합치는 커밋의 pre-commit 결과를 적는다.
-- PR #234는 dev에 병합됐고 그 충돌은 위 "PR을 열기 전에 dev를 합친 것"대로 풀었다. 열린 PR #233은 `GLOSSARY.md`와 `docs/adr/README.md`를 함께 고친다. 그쪽이 먼저 병합되면 이 브랜치가 dev를 다시 합쳐 충돌을 푼다.
+- 설계 문서 묶음은 위 "커밋"대로 `6f2850e6`으로 커밋했다. "커밋" 절과 이 절을 적은 문서 커밋(`9edb5722`)이 그 뒤에 있다. 사용자가 푸시와 PR을 승인했다. 위 "PR을 열기 전에 dev를 합친 것"대로 dev를 합쳤고, 위 "PR 직전 리뷰"대로 리뷰를 돌려 사용자의 답을 받아 반영했다. 반영은 위 "합치는 커밋"대로 `e0a5f8f7`에 함께 실었다. 남은 일은 푸시와 dev로 가는 PR 열기다.
+- 병합은 사용자에게 묻는다(지시문의 범위). PR 직전 리뷰는 CLI로 돌아 셀프 리뷰의 밀 주장을 넘기지 못했다. 그래서 PR 본문의 리뷰어 참고에 셀프 리뷰와 PR 직전 리뷰의 반영으로 새로 쓴 사실 문장을 겨냥해 달라고 적는다. PR 본문에는 위 "커밋"과 "합치는 커밋"의 pre-commit 결과를 적는다.
+- PR 직전 리뷰가 본 범위는 처음 두 커밋이다. dev를 합치며 고친 두 자리와 그 리뷰를 반영하며 ADR 0036에 새로 쓴 문장은 어느 리뷰도 보지 않았다. PR 봇의 지적이 오면 그 문장부터 본다.
+- 이 브랜치는 dev를 `b9b65e00`까지 합쳤고, dev는 그 뒤 `ab0fba69`(PR #235)로 한 커밋 더 갔다. 겹치는 파일은 없었다(위 "합치는 커밋").
+- PR #234는 dev에 병합됐고 그 충돌은 위 "PR을 열기 전에 dev를 합친 것"대로 풀었다. 열린 PR 셋이 이 브랜치와 같은 파일을 고친다. PR #233은 `GLOSSARY.md`, `docs/adr/README.md`, 대기열 항목 넷(`decision-word-residue-after-fix`, `grilling-premise-check`, `measured-claim-conditions-after-guideline`, `summary-drops-chosen-option-condition`)을, PR #236은 `GLOSSARY.md`와 대기열 `coderabbit-review-turn-limit`을, PR #237은 대기열 `coderabbit-review-turn-limit`을 고친다(2026-12-23 03:30의 `tools/sibling_overlap.py` 출력). 그쪽이 먼저 병합되면 이 브랜치가 dev를 다시 합쳐 충돌을 풀고 대기열의 회차를 다시 센다.
 - 회고는 위 "회고"대로 돌렸고, PR 직전 리뷰가 낸 사건은 그 절의 끝에 더했다. `.claude/rules/adr.md` 8행의 번호 겹침은 대기열 `adr-rule-cites-agent-os-adr-number`가 들고 다음 하네스 chore가 고친다.
 - 이 기능의 다음 단계는 화면 그림이다(ADR 0026). 기능은 group-kb에 막혀 있고(`**Blocked by:**` 줄은 그대로다) group-kb의 티켓 11과 14가 남았다.
 - 사진 비교에서 Recharts의 그림이 흔들리지 않는지는 그래프를 들이는 티켓이 확인한다.
