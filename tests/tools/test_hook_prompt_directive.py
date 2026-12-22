@@ -167,7 +167,8 @@ ROOT = "C:\\project\\agent"
 
 def _opened(root: str = ROOT, skill: str = "implement") -> str:
     """Convert-StartLine 이 만드는 모양의 첫 줄로 DIRECTIVE 를 연다. 모양의 원천은 ps1 이고, 그
-    함수를 pwsh 로 불러 이 훅에 넘기는 대조는 tests/tools/test_open_session.py 에 있다."""
+    함수를 pwsh 로 불러 이 훅에 넘기는 대조는 agent-os 의 tests/tools/test_open_session.py 에
+    있다."""
     first = (
         f".claude/skills/{skill}/SKILL.md 를 읽어 그대로 따른다. "
         f"이 세션을 연 저장소는 `{root}`이고 "
