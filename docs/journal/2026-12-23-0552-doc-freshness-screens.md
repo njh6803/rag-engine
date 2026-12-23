@@ -13,7 +13,7 @@
 
 지시문이 일지에 없다고 넘긴 셋이다.
 
-- **PR 234를 CodeRabbit이 한 번도 리뷰하지 못했다.** 두 번 요청했고 두 번 다 한도에 걸렸다. claude-review는 두 회차 모두 지적이 없었다. 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`에 12회차로 더했다.
+- **PR 234를 CodeRabbit이 한 번도 리뷰하지 못했다.** 두 번 요청했고 두 번 다 한도에 걸렸다. claude-review는 두 회차 모두 지적이 없었다. 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`에 더했다(처음에 12회차로 적었고, 병합 전에 13회차로 옮겼다. 아래 "PR과 봇 회차").
 - **원격 브랜치 남음: `docs/doc-freshness-design`.** 클라우드 세션의 git 프록시가 삭제 푸시를 HTTP 403으로 거절했다. 이 세션이 `git ls-remote`로 다시 본 결과는 아래 "원격에 남은 브랜치"에 적는다.
 - **클라우드 세션에서 `tools/tidy_checkouts.py judge`가 종료 3으로 끝났다.** `gh pr list`가 GraphQL이라 403이 났다. 대기열 `cloud-session-manual-setup`과 대 보니 같은 종류가 아니다. 그 항목은 컨테이너에서 손으로 맞추면 풀리는 것(커밋 훅, Node, Docker, `origin/HEAD`)이고, 이것은 도구가 부르는 길이 막혀 손으로 풀 수 없다. `.claude/rules/tools.md`는 이 갈래를 코드를 읽어 적고 클라우드에서 돌려 보지는 않았다고 했는데, 이번이 처음 본 기록이다. 판정은 아래 회고에 있다.
 
@@ -143,6 +143,18 @@ PR 240을 base `dev`로 열었다(머리 `24584543`). CI는 모두 통과했다.
   - `journal-counts-stale-after-late-edits`의 승인 줄 머리가 8회차로 남았다. **고쳤다.** 대 보다가 더 큰 어긋남을 찾았다. `tools/queue_open_rows.py`는 승인 줄에서 가장 큰 회차를 읽는데, 이 세션이 쓴 설명에 다른 항목의 회차 번호가 들어 이 항목이 12회차로 읽혔다. 번호를 빼고 다시 쓰니 9회차로 읽힌다.
   - 목록의 거부 알림에서 "문서 화면" 링크가 `#`이라 새 내용으로 가지 못한다. **그림은 둔다.** 셀프 리뷰 명세 축 (d)가 `doc-view-refused`로 잇는 것이 틀렸다고 해서 바꾼 것이다. 지을 때 어디로 가는지를 README에 적었다.
 
+둘째 회차(반영 커밋 `3beb4c26`):
+
+- claude-review: 지적 없음. dev를 합친 `cd5de5ea`에서도 없었다.
+- CodeRabbit: 리뷰하지 못했다. 요청 셋이 모두 무료 한도에 걸렸다. 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 14회차다.
+- CI의 `python` 잡이 15분 제한에 걸려 취소됐다(15분 5초). 실패한 잡만 다시 돌려 14분 11초에 통과했다. 이 제한은 그 뒤 PR 241이 25분으로 올렸다.
+
+병합을 기다리는 동안 dev가 세 번 앞서 나갔다(PR 238, 236, 241).
+
+- 앞의 둘은 충돌 없이 합쳤고, 합칠 때마다 `tests/test_plan_status.py`를 돌려 통과했다(13 passed).
+- 셋째에서 위 대기열 항목의 승인 줄이 충돌했다. PR 241이 같은 줄에 12회차를 먼저 더해서다. 충돌을 손으로 풀어 커밋하면 dev에서 온 파이썬 파일까지 스테이지되어 전체 시험이 돈다. 그래서 그 줄을 dev의 것으로 합치고(`git merge -X theirs`), 이 세션의 회차를 13회차로 옮겨 문서 커밋으로 다시 더했다. 충돌한 파일은 그 하나였고, 합친 뒤 그 파일이 dev와 같은 것을 `git diff`로 봤다.
+- 이 충돌은 대기열 `queue-round-collision-after-expiry`의 8회차다.
+
 ## 회고
 
 후보 여덟을 냈다. 승인 5, 기각 3, 넘김 0이다.
@@ -164,7 +176,7 @@ PR 240을 base `dev`로 열었다(머리 `24584543`). CI는 모두 통과했다.
 일지에만 남기는 것:
 
 - 첫 커밋의 `ReadTimeout` 여덟은 닫은 채 두기로 한 종류(부하에서만 빨간 시간 시험)라 대기열에 잇지 않는다.
-- 시험 DB 포트 55432가 Windows 예약 범위에 든 일을 이 세션도 겪었다. 대기열 `test-db-port-excluded-by-windows`는 열린 PR 236이 4회차를 적고 있어, 같은 줄이 충돌하지 않게 이 브랜치에서는 고치지 않았다. 이 세션의 몫이 5회차이고, 그러면 반영할 차례다(아래 "다음").
+- 시험 DB 포트 55432가 Windows 예약 범위에 든 일을 이 세션도 겪었다. 대기열 `test-db-port-excluded-by-windows`는 열린 PR 236이 4회차를 적고 있어, 같은 줄이 충돌하지 않게 이 브랜치에서는 고치지 않았다. PR 236이 병합된 뒤에는 열린 PR 242가 같은 줄에 5회차를 더하고 있어 또 미뤘다. 이 세션의 몫은 6회차이고, 5회차부터 반영할 차례다(아래 "다음").
 - 만료할 항목은 없었다.
 - 대기열 항목의 승인 줄에 다른 항목의 회차를 적으면 도구가 그 수로 읽는다(위 "PR과 봇 회차"). 회차를 더한 뒤 `tools/queue_open_rows.py`의 출력에서 그 항목의 회차를 보면 드러난다. 처음 본 일이라 여기에만 적는다.
 
@@ -173,5 +185,5 @@ PR 240을 base `dev`로 열었다(머리 `24584543`). CI는 모두 통과했다.
 - 다음 단계는 명세다(`next-session` 결정표의 명세 줄. 기능 계획에 `**설계:**` 줄이 있고 `spec.md`가 없으며, 이제 `design/README.md`에 그릴 화면의 줄이 모두 있다). 시작 프롬프트는 `/to-spec`이고 기능은 `doc-freshness`다.
 - 명세가 정할 것은 두 곳에 있다. ADR 0035 Consequences의 "명세에 넘긴 것"과 `.scratch/doc-freshness/design/README.md`의 "명세가 정할 것"이다. 그림과 다르게 지을 곳은 같은 README의 "프롬프트와 다르게 그린 것"에 있다.
 - 명세가 화면을 근거로 읽기 전에 `/ui-design`의 "웹 편집 확인"을 한다. 옮긴 그림은 아티팩트 버전 `1797973537-c128`이다.
-- 대기열 `test-db-port-excluded-by-windows`는 PR 236이 병합된 뒤 이 세션의 몫을 5회차로 더하고 반영한다(`compose.test.yml`의 포트를 환경 변수로 바꿀 수 있게 하고 기본값은 그대로 둔다).
+- 대기열 `test-db-port-excluded-by-windows`는 PR 242가 병합된 뒤 이 세션의 몫을 6회차로 더하고 반영한다(`compose.test.yml`의 포트를 환경 변수로 바꿀 수 있게 하고 기본값은 그대로 둔다).
 - 대기열 `tidy-checkouts-gh-graphql-in-cloud`는 고침이라 사건 하나로 반영할 수 있다.
