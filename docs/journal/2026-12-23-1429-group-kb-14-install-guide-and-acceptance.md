@@ -82,6 +82,19 @@ CodeRabbit CLI 0.7.5(`Plan: Free`, `Seat: not assigned`), 스테이지한 13개 
 
 고친 것: 삭제를 `finally`에 두었다. 이 고침은 손으로 돌린 e2e 뒤의 것이고 뒷정리만 바꾼다. 손으로 다시 돌리지 않았고 PR의 CI `e2e` 잡이 돌린다.
 
+## 회고
+
+후보 8개: 승인 6(회차 3, 새 항목 3), 기각 2, 넘김 0. 반영은 모두 대기열에 둔다(더하는 것이고 추가 기준 횟수 전이거나, 이미 chore를 기다리는 항목이다). 만료할 항목은 없었다.
+
+- 승인: 화면을 만든 뒤에도 "화면이 없다"는 문장이 남았다(업그레이드 원고 세 문장, `e2e/database.ts` 머리). 사건: 셀프 리뷰 두 축. 층: 이미 있는 작업 규약 4를 어긴 것이라 회차를 센다. `decision-word-residue-after-fix` 22회차.
+- 승인: Git Bash가 도커의 컨테이너 경로를 윈도 경로로 바꿨다. `docker-msys-path-conversion` 3회차.
+- 승인: 55432가 Windows 예약에 걸려 임시 컨테이너를 따로 띄웠다. 열린 항목이 처방한 사건이다. `test-db-port-excluded-by-windows` 6회차.
+- 승인: 장면의 `save()`가 요청 중의 `aria-disabled`를 저장 완료로 읽었다. 사건: 셀프 리뷰 명세 축. 층: 린트는 거짓 양성이 나서 지침. 새 항목 `e2e-wait-on-disabled-counts-pending` 1회차.
+- 승인: `merge.md`가 Read 상한을 넘어 나눠 받았다. 새 항목 `merge-md-exceeds-read-cap` 1회차.
+- 승인: `tools/` 파일 하나를 읽자 훅 시간 기록이 대부분인 `rules/tools.md`가 실렸다. 새 항목 `tools-md-hook-timings-load-on-tool-read` 1회차.
+- 기각: heredoc 83줄을 `hook_bash_heredoc`이 막았다. 이미 있는 훅이 그 자리에서 알렸다.
+- 기각: 장면의 헛도는 h1 단언, 뒷정리 틈(셀프 리뷰와 CodeRabbit). 시험 품질을 리뷰가 잡은 것이라 리뷰가 제 몫을 했다.
+
 ## 다음
 
 - `group-kb` 기능은 이 티켓으로 끝났다. 전체 계획의 프론티어는 `eval-screen`이고 다음 작업은 병합 뒤 next-session 지시문이 정한다.
