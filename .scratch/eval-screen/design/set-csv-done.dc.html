@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>CSV를 올린 뒤</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="set" hint-size="100%,900px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: var(--spacing-8) var(--spacing-4);">
+<dialog open aria-labelledby="dlg-done" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 520px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-done" class="text-body font-semibold" style="margin: 0;">올렸습니다</h2>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><dt class="text-text-muted">받은 줄</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">356</span>줄</dd><dt class="text-text-muted">질의</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">324</span>건</dd><dt class="text-text-muted">기대 근거</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">356</span>건, 그 가운데 문서만 적은 것 <span class="font-mono text-mono">21</span>건</dd><dt class="text-text-muted">서버가 채운 문체</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">118</span>건</dd><dt class="text-text-muted">확인 필요</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">3</span>건, 문서를 찾지 못함</dd></dl>
+<p class="text-body" style="margin: 0;">문서를 찾지 못한 질의도 저장했습니다. 그 문서가 들어오면 표시가 사라집니다.</p>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">확인 필요 3건 보기</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">닫기</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {"yes": true, "no": false};
+  }
+}
+</script>
+</body>
+</html>

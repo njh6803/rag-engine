@@ -73,6 +73,8 @@ Critical과 Major, 빠진 요구, 범위 넘침은 없다고 했다. 아래는 �
 
 - 커밋하기 전에 `git merge --ff-only origin/dev`로 `63d3c2e8`까지 당겼다. 이 브랜치에 커밋이 없었고 겹치는 파일도 없었다.
 - `44003da9`(파일 8개). pre-commit은 한 번에 지나갔다. ruff 둘, 검사 러너의 test-db, check-notes, check-ticket, lint-imports, zizmor, check-instructions, check-type-escapes, run-hooks, pyright, pyright-linux, pytest(1120.1초)와 표, 줄 구분 문자, 변이 표, 인용, 커밋 메시지가 Passed였다. 헌법 버전은 대상 파일이 없어 Skipped였다. 고친 시험이 pytest로 돈 것은 이 커밋이 처음이다.
+- `4f1ab0d4`(이 일지와 티켓). 문서 시험 여섯만 돌아 82초에 한 번에 지나갔다.
+- PR을 열기 전에 `origin/dev`(`776377b1`)를 합쳤다. 먼저 병합된 PR과 같은 대기열 항목의 승인 줄이 충돌해 회차를 모두 남겼다.
 - PR은 사용자에게 물었고 "응"이라고 답했다. 같은 답으로 eval-screen 화면의 PR 245를 병합했다.
 
 ## PR 직전 리뷰 (coderabbit-review)
@@ -91,7 +93,7 @@ CodeRabbit CLI(0.7.5, `Seat: not assigned`, `Plan: Free`)가 파일 8개를 끝�
 
 낸 후보 5, 승인 3(회차 누적 1, 새 항목 2), 기각 2, 넘김 0. 만료할 항목은 없었다(`uv run python tools/queue_open_rows.py`).
 
-- 승인(회차 누적): 화면 그림을 여는 시험을 찾지 못했다고 적은 근거가 거짓이었다(표준 축의 Major, 명세 축의 Minor). 찾은 방법인 grep이 경로 글자만 덮는데 "여는 시험"을 다 본 것처럼 적었다. 대기열 `measured-claim-conditions-after-guideline`의 27회차다. 이미 있는 지침을 어겨 리뷰가 잡은 사건이라 회차를 센다. 다섯 번째를 이미 넘은 항목이고 이 세션에서 반영하지 않는다. 새 훅의 모양을 정하는 chore의 몫이다.
+- 승인(회차 누적): 화면 그림을 여는 시험을 찾지 못했다고 적은 근거가 거짓이었다(표준 축의 Major, 명세 축의 Minor). 찾은 방법인 grep이 경로 글자만 덮는데 "여는 시험"을 다 본 것처럼 적었다. 대기열 `measured-claim-conditions-after-guideline`의 29회차다(처음에 27회차로 적었다. 다른 PR이 그 수를 먼저 적어 병합돼 `origin/dev`를 합치며 옮겼다). 이미 있는 지침을 어겨 리뷰가 잡은 사건이라 회차를 센다. 다섯 번째를 이미 넘은 항목이고 이 세션에서 반영하지 않는다. 새 훅의 모양을 정하는 chore의 몫이다.
 - 승인(새 항목): 독스트링의 못 보는 것에 항목 (4)를 더하면서 시험으로 고정하지 않았다(표준 축의 Minor). `.claude/rules/tools.md`가 이미 시키는 일이라 회차를 센다. 대기열 `blind-spot-note-without-test`의 1회차다. 그 항목은 지웠다.
 - 승인(새 항목): eval-screen 워크트리에서 `git worktree add`에 상대 경로를 주어 새 워크트리가 그 안에 생겼다. `git worktree list`로 바로 알아채고, 비어 있는 것(`git status --porcelain`이 0줄)을 본 뒤 `git worktree remove`로 지우고 주 체크아웃의 `.claude/worktrees/` 아래에 다시 만들었다. 잃은 것은 없고, eval-screen의 스테이지 70개도 그대로였다. 대기열 `worktree-add-relative-path-nests`의 1회차다.
 - 기각: 40줄을 넘는 heredoc을 훅이 그 자리에서 막았다. 파일로 써서 돌렸다.
