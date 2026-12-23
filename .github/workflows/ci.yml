@@ -40,7 +40,11 @@ jobs:
     # ubuntu-latest 가 26.04(ripgrep 15)로 넘어가 rg 14 의 동작을 가정한 tests/tools/test_hook_env_read_rg.py 가
     # agent-os 에서 깨졌다. 그 시험을 그대로 복사했으므로 24.04 에 고정한다.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 제한이 15분일 때 통과한 실행도 642~889초가 걸렸고, 시도 80개 가운데 23개가 제한에 걸려 취소됐다(그 가운데 6개는
+    # pytest 스텝이 통과한 뒤였다). 끝까지 돈 pytest 스텝 가운데 가장 긴 것이 826초였고, 25분이면 준비와 뒤의 스텝을
+    # 가장 길게 잡아도 pytest 에 그 약 1.6배가 남는다. 값은 잡 기록을 `gh api` 로 읽어 손으로 본 것이고 표는
+    # .scratch/harness/issues/ci-python-job-timeout-margin.md 에 있다.
+    timeout-minutes: 25
     env:
       PYTHONUTF8: "1"
       RAG_TEST_DATABASE_URL: postgresql://rag_test:rag_test@127.0.0.1:5432/rag_test
@@ -74,7 +78,7 @@ jobs:
       - run: uv run pyright
       - run: uv run lint-imports
       - run: command -v rg > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ripgrep; }
-      # 한 프로세스로 돌린 pytest 스텝이 13분 반 안팎이라 잡의 제한 15분을 넘긴 실행이 나왔다(.scratch/harness/issues/
+      # 한 프로세스로 돌린 pytest 스텝이 13분 반 안팎이라 그때의 제한 15분을 넘긴 실행이 나왔다(.scratch/harness/issues/
       # ci-pytest-parallel.md). 시험은 작업자마다 템플릿 데이터베이스를 만들고 시험마다 이름이 다른 복제본을 쓰므로 나눠
       # 돌아도 데이터가 부딪히지 않는다. 로컬 pre-commit 의 검사 러너(tools/run_checks.py)는 논리 CPU 의 절반으로 나누고,
       # 이 스텝은 러너의 CPU 전부(auto)를 쓴다. 부하로 간헐히 지는 시험이 늘면 작업자 수를 줄인다.
