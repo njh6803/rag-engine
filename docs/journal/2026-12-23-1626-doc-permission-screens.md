@@ -135,6 +135,8 @@
 - `.dc.html`이 문서로 읽히지 않아 전체 pytest가 돈다(`tools/run_checks.py`의 `is_doc_path`). 시험 PostgreSQL의 기본 포트 55432가 Windows 예약 범위(55424~55523)에 들어, 이 세션 전용 컨테이너(`rag-engine-test-docperm`, 127.0.0.1:45632)를 `compose.test.yml`과 같은 이미지와 설정으로 띄우고 `RAG_TEST_DATABASE_URL`로 넘긴다.
 - 차례를 기다리는 동안 먼저 돌린 것: 전체 시험을 뺀 pre-commit 훅은 종료 0이다. 문서를 읽는 시험 여섯(`DOC_STATE_TESTS`)은 107 passed(62.30초)다. 인용 경고 가운데 그림에서 옮긴 것은 화면 파일에 글자 그대로 있고, 나머지는 고치기 전의 글과 줄여 옮긴 글이다.
 - 무거운 실행의 차례는 중재 세션("커밋 실패 중재 처리")에 요청해 받는다. 기다리는 동안 `dev`가 세 커밋 앞서, 20:46에 `git merge --ff-only origin/dev`로 `cf65f20a`를 받았다. 겹친 대기열 파일 셋은 내 변경을 스크래치패드에 두고 되돌린 뒤 받고 다시 더했다. 셀프 리뷰는 받기 전(`ca0004a9`)의 것이다.
+- 22:11에 차례를 받아 커밋했다. `4151519c`(45개 파일)이고, pre-commit은 종료 0이며 한 번에 지나갔다. 걸린 시간은 1198초이고 그중 전체 pytest가 1191.0초다. `dev`는 그때도 `cf65f20a`라 새로 받을 것이 없었고, `chore/design-screens-docs-only-commit`은 아직 병합되지 않아 전체 시험으로 커밋했다. 인용 경고 12건은 막지 않는 경고다. 이 줄은 문서만 담은 다음 커밋에 들었다.
+- 컨테이너를 처음 띄울 때 Git Bash가 `--tmpfs /var/lib/postgresql`의 경로를 윈도 경로로 바꿔 docker가 거절했다. `MSYS_NO_PATHCONV=1`을 주니 떴다.
 
 ## 회고
 
