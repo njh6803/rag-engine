@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>평가 실행 삭제 확인: 기준 실행일 때</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="pair" hint-size="100%,480px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: var(--spacing-8) var(--spacing-4);">
+<dialog open aria-labelledby="dlg-rund" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 640px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-rund" class="text-body font-semibold" style="margin: 0;">평가 실행을 삭제합니다</h2>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><dt class="text-text-muted">시작</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">12-02 14:10</span></dd><dt class="text-text-muted">적중률@5</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">0.901</span></dd><dt class="text-text-muted">MRR</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">0.781</span></dd></dl>
+<p class="text-body" style="margin: 0;">기준 실행입니다. 삭제하면 이 짝에 기준이 없어져, 새 기준을 정할 때까지 오르내림과 하락 알림이 보이지 않습니다. 되돌릴 수 없습니다.</p>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="danger" type="button">평가 실행 삭제</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {"yes": true, "no": false};
+  }
+}
+</script>
+</body>
+</html>

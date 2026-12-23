@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>일정 생성 창: 기준 실행이 없을 때, 직접 쓰기</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="pair-nobase" hint-size="100%,1400px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: var(--spacing-8) var(--spacing-4);">
+<dialog open aria-labelledby="dlg-schn" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 560px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-schn" class="text-body font-semibold" style="margin: 0;">평가 일정 생성</h2>
+<div role="status" class="flex items-start gap-3 flex-wrap" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--info) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);"><span style="display: inline-flex; color: var(--info); padding-top: 2px;"><span style="display: inline-flex; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="16" label="알림"></x-import></span></span><div class="flex flex-col gap-1 flex-1" style="min-width: 220px;"><span class="text-body font-semibold">기준 실행이 없습니다</span><span class="text-small text-text-muted">일정은 돌지만 기준이 없어 떨어졌는지 알리지 못합니다. 이 짝의 화면에서 기준 실행을 정하세요.</span></div></div>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><dt class="text-text-muted">평가 세트</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;">개발 문서 질의, 120건</dd><dt class="text-text-muted">지식베이스</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;">개발 문서</dd></dl>
+<dc-import name="cmp-schedule" mode="cron" hint-size="100%,400px"></dc-import>
+<div class="flex flex-col gap-1"><label class="flex items-start gap-2 text-body" style="color: var(--text);"><input type="checkbox" checked="{{ yes }}" style="width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex-shrink: 0;"><span class="flex flex-col gap-1"><span>리랭크까지 재기</span></span></label><p class="text-small text-text-muted" style="margin: 0; padding-left: var(--spacing-6);">리랭크 단계까지 재면 오래 걸립니다. 끄면 합친 뒤 단계까지만 잽니다.</p></div>
+<div class="flex flex-col gap-1"><div style="max-width: 160px;"><x-import component-from-global-scope="AgentOsUi.TextField" label="알리는 하락 폭" value="0.02"></x-import></div><p class="text-small text-text-muted" style="margin: 0;">적중률@5나 MRR이 기준 실행보다 이 폭 넘게 내려가면 대시보드와 이 화면에 알립니다. 0.02면 0.915가 0.895보다 낮아졌을 때입니다.</p></div>
+<div class="flex flex-col gap-1"><label class="flex items-start gap-2 text-body" style="color: var(--text-disabled);"><input type="checkbox" disabled="{{ yes }}" style="width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex-shrink: 0;"><span class="flex flex-col gap-1"><span>끝나면 LLM으로 판정하기</span></span></label><p class="text-small text-text-muted" style="margin: 0; padding-left: var(--spacing-6);">개발 문서 지식베이스가 LLM으로 내보내기를 허용하지 않아 고를 수 없습니다. <a href="kb-export.dc.html">지식베이스 설정으로</a></p></div>
+<p class="text-small text-text-muted" style="margin: 0;">이 짝의 앞 평가가 아직 대기 중이거나 돌고 있으면 그 회차는 시작하지 않고, 지난 평가 실행 목록에 그렇게 남깁니다.</p>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">일정 생성</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1400}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {"yes": true, "no": false};
+  }
+}
+</script>
+</body>
+</html>

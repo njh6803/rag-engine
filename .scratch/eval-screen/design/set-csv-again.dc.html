@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>CSV 다시 올리기 창: 모두 바꾸기와 덧붙이기</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="set" hint-size="100%,900px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: var(--spacing-8) var(--spacing-4);">
+<dialog open aria-labelledby="dlg-again" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 560px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-again" class="text-body font-semibold" style="margin: 0;">사내 규정 질의에 CSV 올리기</h2>
+<div class="flex flex-col gap-2"><span class="text-small font-medium">파일</span><div class="flex items-center justify-between gap-3 flex-wrap" style="padding: var(--spacing-3) var(--spacing-4); border: 1px dashed var(--border-control); border-radius: var(--radius-m); background: var(--bg);"><span class="flex items-center gap-2" style="min-width: 0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="M12 3v12"></path><path vector-effect="non-scaling-stroke" d="m17 8-5-5-5 5"></path><path vector-effect="non-scaling-stroke" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path></svg><span class="font-mono text-mono" style="overflow-wrap: anywhere;">사내-규정-질의-12월.csv</span><span class="text-small text-text-muted">91 KB</span></span><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">다른 파일 고르기</x-import></div></div>
+<fieldset class="flex flex-col gap-2" style="margin: 0; padding: 0; border: 0;"><legend class="text-small font-medium" style="padding: 0; margin-bottom: var(--spacing-2);">지금 있는 질의 310건을</legend><div class="flex flex-col gap-2"><label class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--accent); border-radius: var(--radius-m);"><input type="radio" name="how" checked="{{ yes }}" style="width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); flex-shrink: 0;"><span class="flex flex-col gap-1"><span class="text-body font-medium">모두 바꾸기</span><span class="text-small text-text-muted">지금 있는 질의를 삭제하고 파일의 질의만 남깁니다.</span></span></label><label class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-m);"><input type="radio" name="how" style="width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); flex-shrink: 0;"><span class="flex flex-col gap-1"><span class="text-body font-medium">덧붙이기</span><span class="text-small text-text-muted">지금 있는 질의를 그대로 두고 파일의 질의를 뒤에 더합니다. 같은 질의가 있어도 합치지 않습니다.</span></span></label></div></fieldset>
+<div role="status" class="flex items-start gap-3 flex-wrap" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--info) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);"><span style="display: inline-flex; color: var(--info); padding-top: 2px;"><span style="display: inline-flex; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="16" label="알림"></x-import></span></span><div class="flex flex-col gap-1 flex-1" style="min-width: 220px;"><span class="text-body font-semibold">앞의 평가와 그대로 견주기 어려워집니다</span><span class="text-small text-text-muted">지난 평가의 결과는 그때의 질의로 남습니다. 비교는 두 평가에 함께 든 질의만으로 합니다.</span></div></div>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">올리기</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {"yes": true, "no": false};
+  }
+}
+</script>
+</body>
+</html>
