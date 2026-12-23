@@ -5,3 +5,5 @@
 **승인:** 자체 승인 2026-12-13, 1회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-13-1159-diag-bundle-screens.md, ADR 불필요
 
 diag-bundle 화면 세션은 쪽 2를 다 올린 뒤 그림을 보려고 내장 브라우저로 아티팩트 주소를 열었다. claude.ai 로그인 화면이 떠 보지 못하고 탭을 닫았다. 같은 기능의 충돌 목록 `.scratch/diag-bundle/design/frontend-design-conflicts.md`도 "사람이 청할 때만 렌더하거나 찍는다"를 적고 있었다.
+
+이웃 항목은 ui-design-board-height-unmeasured다. 같은 문장을 따르느라 재지 않은 화면의 잘림을 사람이 찾은 일이라, 반영할 때 함께 본다.

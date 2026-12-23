@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>기대 근거에 추가하는 창</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cands" hint-size="100%,1040px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: var(--spacing-8) var(--spacing-4);">
+<dialog open aria-labelledby="dlg-add" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 600px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-add" class="text-body font-semibold" style="margin: 0;">기대 근거에 추가</h2>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><dt class="text-text-muted">질의</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;">경조금 지급 기준 <span class="text-small text-text-muted">키워드형</span></dd><dt class="text-text-muted">조각</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><div class="flex flex-col gap-1 " style="min-width: 0; "><span><a href="#">신규 입사자 안내.hwpx</a></span><span class="text-small text-text-muted">5. 복리후생 &gt; 경조금</span></div></dd><dt class="text-text-muted">지금의 기대 근거</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><div class="flex flex-col gap-1 " style="min-width: 0; "><span><a href="#"><span class="font-mono text-mono" style="overflow-wrap: anywhere;">policies/복리후생/복리후생 안내.docx</span></a></span><span class="text-small text-text-muted">문서만</span></div></dd></dl>
+<fieldset class="flex flex-col gap-2" style="margin: 0; padding: 0; border: 0;"><legend class="text-small font-medium" style="padding: 0; margin-bottom: var(--spacing-2);">추가하는 방식</legend><div class="flex gap-4 flex-wrap"><label class="flex items-center gap-2 text-body"><input type="radio" name="how" checked="{{ yes }}" style="width: 16px; height: 16px; margin: 0; accent-color: var(--accent);">글귀를 골라 추가</label><label class="flex items-center gap-2 text-body"><input type="radio" name="how" style="width: 16px; height: 16px; margin: 0; accent-color: var(--accent);">문서만으로 추가</label></div></fieldset>
+<div class="flex flex-col gap-2"><span class="text-small font-medium">조각의 글</span><p class="text-body" style="margin: 0; padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><mark style="background: color-mix(in srgb, var(--accent) 18%, transparent); color: inherit; padding: 1px 0;">본인 결혼은 500,000원, 자녀 결혼은 300,000원을 지급합니다</mark>. 사유가 생긴 날부터 30일 안에 신청합니다.</p><span class="text-small text-text-muted">글을 끌어 고르면 아래 칸에 들어갑니다.</span></div>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="글귀" value="본인 결혼은 500,000원, 자녀 결혼은 300,000원을 지급합니다" help="칸에서 바로 다듬을 수도 있습니다. 저장할 때 문서에 있는지 확인합니다."></x-import>
+<p class="text-small text-text-muted" style="margin: 0;">사내 규정 질의 평가 세트의 이 질의에 기대 근거가 하나 더해집니다. 지금 보는 평가의 숫자는 바뀌지 않습니다.</p>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">추가</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {"yes": true, "no": false};
+  }
+}
+</script>
+</body>
+</html>
