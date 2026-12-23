@@ -9,7 +9,9 @@
  * 3. `rag-engine migrate`, 그리고 표준 입력으로 비밀번호를 준 `rag-engine create-system-admin`.
  * 4. 임베딩 서버 스텁(`tests/support/tei_stub_main.py`, 8110)을 띄운다. 올린 문서의 수집과 MCP 검색이 벡터를 얻는 곳이다.
  *    `migrate` 가 기본 지식베이스에 이 주소를 적는다. 스텁은 임베딩 요청마다 잠깐(`EMBEDDING_DELAY_SECONDS`) 기다려, 올린
- *    문서가 "대기"나 "수집 중"으로 머무는 시간을 만든다. 리랭커는 두지 않는다(기본 지식베이스는 리랭커 없이 검색한다).
+ *    문서가 "대기"나 "수집 중"으로 머무는 시간을 만든다. 리랭커 자리에도 같은 스텁을 리랭커 모델 이름으로 하나 더
+ *    띄운다(8111). 지식베이스에 최소 점수를 두려면 설치에 리랭커 서버가 있어야 한다. 설정 파일 자리의 환경 변수에는
+ *    청킹과 최소 점수(0, 아무 조각도 거르지 않는다)를 적는다. 장면이 화면에서 고치는 값과 다르게 둔다(`serverEnv`).
  * 5. `rag-engine serve`(8000)와 `rag-engine worker`.
  * 6. 원본 탭의 PDF 뷰어(pdf.js)를 받아 `public/pdfjs/` 에 푼다(`web/tools/fetch-pdfjs.ts`. 이미 풀려 있으면 받지 않는다).
  *    관리자 페이지를 지은 뒤(`next build`. 이미 지어 둔 것은 소스보다 오래됐을 수 있어 매번 짓는다) `next start` 로 띄운다(3000).
@@ -42,6 +44,9 @@ import {
   EMBEDDING_DELAY_SECONDS,
   EMBEDDING_PORT,
   EMBEDDING_URL,
+  RERANKER_MODEL,
+  RERANKER_PORT,
+  RERANKER_URL,
   SERVER_PORT,
   SERVER_URL,
   TEST_DATABASE_ENV,
@@ -73,6 +78,8 @@ const RECREATE_DATABASE = [
   "    connection.execute(sql.SQL('CREATE DATABASE {}').format(name))",
 ].join("\n");
 const RUN_COMMAND = "import sys; from rag_engine.main import main; main(sys.argv[1:])";
+// 준비가 만든 작업 폴더를 시험 프로세스에 알리는 환경 변수. Playwright 는 `globalSetup` 이 `process.env` 에 둔 값을 시험에 넘긴다.
+const WORK_DIR_ENV = "E2E_WORK_DIR";
 
 interface Launched {
   readonly name: string;
@@ -145,27 +152,32 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       (await answers(`${EMBEDDING_URL}/info`)) ? true : null,
     );
 
-    const dataDir = join(work, "data");
-    mkdirSync(dataDir);
+    // 리랭커 자리. 검색이 이 주소를 부른다. 기다림은 두지 않는다.
+    const reranker = launch(
+      "reranker",
+      interpreter(),
+      ["-m", "tests.support.tei_stub_main", String(RERANKER_PORT), RERANKER_MODEL],
+      REPO,
+      { ...process.env, PYTHONUTF8: "1" },
+    );
+    launched.push(reranker);
+    await until(reranker, "리랭커 서버 스텁이 서지 않았다", async () =>
+      (await answers(`${RERANKER_URL}/info`)) ? true : null,
+    );
+
+    const folders = workFolders(work);
+    mkdirSync(folders.data);
     // 서버와 작업자가 뜰 때 쓸 수 있는 폴더인지 보므로 백업 폴더를 미리 만든다.
-    const backupDir = join(work, "backups");
-    mkdirSync(backupDir);
+    mkdirSync(folders.backups);
     // 진단 묶음 폴더도 미리 만든다. 시스템 장면이 쓴다.
-    const diagDir = join(work, "diag");
-    mkdirSync(diagDir);
+    mkdirSync(folders.diag);
     // 서버 폴더 원천의 부모 폴더. 그 아래 빈 하위 폴더 둘(`manuals` 는 원천 장면, `acceptance-manuals` 는 수락 장면이 쓴다)이 있어
     // 동기화가 읽을 폴더가 된다. 안이 비어 임베딩 서버가 필요 없다(두 이름은 env.ts).
-    const sourcesDir = join(work, "sources");
-    mkdirSync(join(sourcesDir, ADMIN_SOURCE_FOLDER), { recursive: true });
-    mkdirSync(join(sourcesDir, ACCEPTANCE_SOURCE_FOLDER), { recursive: true });
-    const env = serverEnv(databaseUrls.e2e, dataDir, backupDir, diagDir, sourcesDir);
-    runPython(
-      ["-c", RUN_COMMAND, "migrate"],
-      work,
-      env,
-      "rag-engine migrate 가 실패했다",
-      databaseUrls.e2e,
-    );
+    mkdirSync(join(folders.sources, ADMIN_SOURCE_FOLDER), { recursive: true });
+    mkdirSync(join(folders.sources, ACCEPTANCE_SOURCE_FOLDER), { recursive: true });
+    const env = serverEnv(work);
+    process.env[WORK_DIR_ENV] = work;
+    migrate(work, env);
     runPython(
       ["-c", RUN_COMMAND, "create-system-admin", ACCOUNT_NAME],
       work,
@@ -248,31 +260,73 @@ function adminEnv(adminUrl: string): NodeJS.ProcessEnv {
   };
 }
 
-/** 서버와 작업자와 관리 명령의 환경. 셸에 남은 `RAG_*` 가 이 e2e 를 바꾸지 못하게 지우고 필요한 값만 준다. */
-function serverEnv(
-  databaseUrl: string,
-  dataDir: string,
-  backupDir: string,
-  diagDir: string,
-  sourcesDir: string,
-): NodeJS.ProcessEnv {
+/** 작업 폴더 아래의 폴더들. 준비와 `rerunMigrate` 가 같은 자리를 쓴다. */
+function workFolders(work: string): {
+  readonly data: string;
+  readonly backups: string;
+  readonly diag: string;
+  readonly sources: string;
+} {
+  return {
+    data: join(work, "data"),
+    backups: join(work, "backups"),
+    diag: join(work, "diag"),
+    sources: join(work, "sources"),
+  };
+}
+
+/**
+ * 서버와 작업자와 관리 명령의 환경. 셸에 남은 `RAG_*` 가 이 e2e 를 바꾸지 못하게 지우고 필요한 값만 준다. 청킹과 최소 점수는
+ * 설정 파일에 적는 값 자리이고, 장면(group-kb.e2e.ts)이 화면에서 고치는 값과 다르게 둔다. 같으면 `migrate` 가 화면에서 고친
+ * 값을 덮어써도 장면이 알아채지 못한다. 최소 점수 0 은 어느 조각도 거르지 않는다. 다만 리랭커 주소를 주므로 다른 장면의
+ * 기본 지식베이스 검색도 리랭커 스텁을 지난다.
+ */
+function serverEnv(work: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of Object.keys(env)) {
     if (name.toUpperCase().startsWith("RAG_")) {
       Reflect.deleteProperty(env, name);
     }
   }
+  const folders = workFolders(work);
   return {
     ...env,
     PYTHONUTF8: "1",
-    RAG_DATABASE_URL: databaseUrl,
-    RAG_DATA_DIR: dataDir,
-    RAG_BACKUP_DIR: backupDir,
-    RAG_DIAG_DIR: diagDir,
-    RAG_SOURCES_DIR: sourcesDir,
+    RAG_DATABASE_URL: databaseAddresses().e2e,
+    RAG_DATA_DIR: folders.data,
+    RAG_BACKUP_DIR: folders.backups,
+    RAG_DIAG_DIR: folders.diag,
+    RAG_SOURCES_DIR: folders.sources,
     RAG_ALLOWED_HOSTS: "127.0.0.1",
     RAG_DEFAULT_EMBEDDING_URL: EMBEDDING_URL,
+    RAG_DEFAULT_RERANKER_URL: RERANKER_URL,
+    RAG_DEFAULT_RERANKER_MODEL: RERANKER_MODEL,
+    RAG_DEFAULT_CHUNK_TOKENS: "512",
+    RAG_DEFAULT_CHUNK_OVERLAP_TOKENS: "64",
+    RAG_DEFAULT_MIN_SCORE: "0",
   };
+}
+
+function migrate(work: string, env: NodeJS.ProcessEnv): void {
+  runPython(
+    ["-c", RUN_COMMAND, "migrate"],
+    work,
+    env,
+    "rag-engine migrate 가 실패했다",
+    databaseAddresses().e2e,
+  );
+}
+
+/**
+ * 준비 명령(`rag-engine migrate`)을 준비가 처음 돌린 것과 같은 설정으로 한 번 더 돌린다. 장면이 부른다. 업그레이드한 설치에서
+ * 준비 명령이 다시 도는 것과 같은 자리다.
+ */
+export function rerunMigrate(): void {
+  const work = process.env[WORK_DIR_ENV];
+  if (work === undefined) {
+    throw new Error(`${WORK_DIR_ENV} 가 없다. 준비(globalSetup)가 돌기 전이다`);
+  }
+  migrate(work, serverEnv(work));
 }
 
 /** 관리자 페이지(빌드와 start)의 환경. 중계 대상은 지을 때 굳는다. */
@@ -344,7 +398,7 @@ function redact(text: string, databaseUrl?: string): string {
 
 /** 서버와 관리자 페이지의 포트가 비어 있어야 한다. 남은 프로세스가 가로채면 다른 것을 시험하게 된다. */
 async function requireFreePorts(): Promise<void> {
-  for (const port of [SERVER_PORT, ADMIN_PORT, EMBEDDING_PORT]) {
+  for (const port of [SERVER_PORT, ADMIN_PORT, EMBEDDING_PORT, RERANKER_PORT]) {
     if (await accepts(port)) {
       throw new Error(
         `포트 ${String(port)} 를 이미 다른 프로세스가 쓰고 있다. 남은 rag-engine 이나 next 프로세스를 먼저 닫는다`,

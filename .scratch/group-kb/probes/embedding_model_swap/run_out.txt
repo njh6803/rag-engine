@@ -1,0 +1,4 @@
+before: model=BAAI/bge-m3 chunks=1
+first: job=failed attempts=6 error=embedding_unavailable backoff_total=6150s switched=True current_model=org/other-model state=failed chunks=0
+second-after-chunking-change: job=succeeded attempts=1 error=None backoff_total=0s switched=True current_model=org/other-model state=indexed chunks=1
+1 passed in 6.38s

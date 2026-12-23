@@ -15,6 +15,14 @@ export const EMBEDDING_PORT = 8110;
 export const EMBEDDING_URL = `http://127.0.0.1:${String(EMBEDDING_PORT)}`;
 
 /**
+ * 리랭커 서버 자리에 세우는 같은 스텁의 포트와 그 스텁이 알리는 모델 이름. 지식베이스에 최소 점수를 두려면 설치에 리랭커 서버가
+ * 있어야 한다(group-kb 명세 "브라우저 장면"). 모델 이름은 서버의 `RAG_DEFAULT_RERANKER_MODEL`과 같아야 어댑터가 받는다.
+ */
+export const RERANKER_PORT = 8111;
+export const RERANKER_URL = `http://127.0.0.1:${String(RERANKER_PORT)}`;
+export const RERANKER_MODEL = "BAAI/bge-reranker-v2-m3";
+
+/**
  * 스텁이 임베딩 요청마다 기다리는 시간(초). 올린 문서가 "대기"나 "수집 중"으로 보이는 시간을 만들어, 시험이 상태가 성공으로
  * 바뀌는 것을 놓치지 않고 보게 한다. 환경 변수로 스텁에 넘긴다.
  */
