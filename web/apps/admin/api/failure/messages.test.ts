@@ -47,6 +47,43 @@ describe("오류 코드의 말", () => {
     expect(stale, "계약에 없는 코드(api/failure/messages.ts 에서 뺀다)").toEqual([]);
   });
 
+  test("그룹의 새 코드 셋은 화면이 정한 문장을 가졌다", () => {
+    expect(messageOfCode("group_name_taken")).toBe("같은 이름의 그룹이 이미 있습니다.");
+    expect(messageOfCode("group_not_empty")).toBe(
+      "문서나 원천이 남은 그룹은 삭제할 수 없습니다. 비운 뒤에 삭제하세요.",
+    );
+    expect(messageOfCode("group_protected")).toBe("기본 그룹은 삭제할 수 없습니다.");
+  });
+
+  test("지식베이스를 생성할 때의 새 코드 셋은 화면이 정한 문장을 가졌다", () => {
+    expect(messageOfCode("knowledge_base_name_taken")).toBe(
+      "같은 이름의 지식베이스가 이미 있습니다.",
+    );
+    expect(messageOfCode("min_score_requires_reranker")).toBe(
+      "최소 점수 기본값이 있는 지식베이스는 리랭커를 끌 수 없습니다. 최소 점수 기본값을 비우거나 리랭커를 켜 두세요.",
+    );
+    expect(messageOfCode("reranker_not_installed")).toBe("설치에 리랭커 서버가 없습니다.");
+  });
+
+  test("기본 지식베이스를 삭제하려 할 때의 새 코드는 화면이 정한 문장을 가졌다", () => {
+    expect(messageOfCode("knowledge_base_protected")).toBe("기본 지식베이스는 삭제할 수 없습니다.");
+  });
+
+  test("group-kb 의 새 오류 코드 일곱이 모두 계약과 표에 있다", () => {
+    const added = [
+      "group_name_taken",
+      "group_not_empty",
+      "group_protected",
+      "knowledge_base_name_taken",
+      "min_score_requires_reranker",
+      "reranker_not_installed",
+      "knowledge_base_protected",
+    ];
+
+    expect(added.filter((code) => !contractCodes().includes(code))).toEqual([]);
+    expect(added.filter((code) => messageOfCode(code) === null)).toEqual([]);
+  });
+
   test("계약을 읽었다면 코드가 하나 이상이다", () => {
     expect(contractCodes().length).toBeGreaterThan(0);
   });

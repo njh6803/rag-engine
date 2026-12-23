@@ -11,10 +11,10 @@ timeout = 300
 
 [[mutation.edit]]
 file = "src/rag_engine/domain/entities.py"
-old = '''        JobKind.CLEANUP,
-        JobKind.BACKUP,
+old = '''        JobKind.BACKUP,
+        JobKind.RECONCILE_KNOWLEDGE_BASE,
     }'''
-new = '''        JobKind.CLEANUP,
+new = '''        JobKind.RECONCILE_KNOWLEDGE_BASE,
     }'''
 
 [[mutation]]

@@ -38,7 +38,8 @@ class IngestAction(StrEnum):
 
 
 class IndexVersionStatus(StrEnum):
-    """색인 판의 상태. 현재 판과 건설 중인 판을 합쳐 살아 있는 판이라 부른다(GLOSSARY.md)."""
+    """색인 버전의 상태. 현재 버전과 만드는 중인 버전을 합쳐 살아 있는 버전이라
+    부른다(GLOSSARY.md)."""
 
     BUILDING = "building"
     CURRENT = "current"
@@ -96,12 +97,14 @@ class DocumentState(StrEnum):
 
 
 class OverallStatus(StrEnum):
-    """화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인
-    작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는 조회")."""
+    """화면이 보이는 문서 상태 일곱(대기, 수집 중, 성공, 지식베이스 없음, 건너뜀, 실패, 삭제됨).
+    문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는
+    조회"). 지식베이스 없음은 파싱을 마쳤지만 볼 버전이 하나도 없어 검색에 나오지 않는 문서다."""
 
     WAITING = "waiting"
     INGESTING = "ingesting"
     INDEXED = "indexed"
+    NO_KNOWLEDGE_BASE = "no_knowledge_base"
     SKIPPED = "skipped"
     FAILED = "failed"
     DELETED = "deleted"
@@ -114,16 +117,20 @@ class IndexStateStatus(StrEnum):
 
 
 class JobKind(StrEnum):
-    """작업의 종류 여섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
-    `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)과 백업 작업(`backup`)은 둘 다
-    가리키지 않는다. 작업자가 색인 작업보다 먼저 꺼내는 다섯은 `NON_INDEX_JOB_KINDS`다."""
+    """작업의 종류 여덟. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+    `delete_source`, `restore_source`, `move_source_group`)은 원천을 가리킨다. 정리 작업(`cleanup`),
+    백업 작업(`backup`), 맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기
+    작업은 지식베이스의 UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다).
+    작업자가 색인 작업보다 먼저 꺼내는 일곱은 `NON_INDEX_JOB_KINDS`다."""
 
     INDEX_DOCUMENT = "index_document"
     SYNC_SOURCE = "sync_source"
     DELETE_SOURCE = "delete_source"
     RESTORE_SOURCE = "restore_source"
+    MOVE_SOURCE_GROUP = "move_source_group"
     CLEANUP = "cleanup"
     BACKUP = "backup"
+    RECONCILE_KNOWLEDGE_BASE = "reconcile_knowledge_base"
 
 
 # 작업자가 색인 작업보다 먼저 꺼내는 작업(명세 "작업 대기열").
@@ -132,10 +139,15 @@ NON_INDEX_JOB_KINDS: Final = frozenset(
         JobKind.SYNC_SOURCE,
         JobKind.DELETE_SOURCE,
         JobKind.RESTORE_SOURCE,
+        JobKind.MOVE_SOURCE_GROUP,
         JobKind.CLEANUP,
         JobKind.BACKUP,
+        JobKind.RECONCILE_KNOWLEDGE_BASE,
     }
 )
+
+# 맞추기 작업이 지식베이스의 UUID를 담는 옵션의 키.
+RECONCILE_KNOWLEDGE_BASE_OPTION: Final = "knowledge_base_id"
 
 
 class JobStatus(StrEnum):
@@ -195,14 +207,54 @@ class Source:
 
 @dataclass(frozen=True, slots=True)
 class Group:
+    """그룹. `is_default`는 기본 그룹의 표시이고 표시가 선 그룹은 하나뿐이다. 기본 그룹은 이름이
+    아니라 이 표시로 찾는다(ADR 0029)."""
+
     id: UUID
     name: str
     description: str
+    is_default: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class KnowledgeBaseRef:
+    """지식베이스 하나를 가리키는 짧은 값(UUID와 이름). 그룹의 응답이 든 지식베이스를 이렇게
+    싣는다."""
+
+    id: UUID
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class GroupUsage:
+    """그룹과 그 그룹에 걸린 것의 수(group-kb 명세 "관리 API"). `document_count`는 지워지지 않은
+    문서, `source_count`는 지워지지 않은 가져오는 원천이다(밀어 넣는 원천은 그룹에 속하지 않아
+    세지 않는다). 삭제 창이 쓰는 `deleted_document_count`(임시 삭제했고 아직 완전히 지우지 않은
+    문서)와 `deleted_source_count`(지운 뒤 보관 중인 원천)는 지운 시각 가운데 가장 늦은 때
+    `last_deleted_at`과 함께 읽는다. 보관 기간이 끝나는 때는 이 시각에 보관 일수를 더한 것이다."""
+
+    group: Group
+    knowledge_bases: tuple[KnowledgeBaseRef, ...]
+    document_count: int
+    source_count: int
+    deleted_document_count: int
+    deleted_source_count: int
+    last_deleted_at: datetime | None
+
+    @property
+    def is_empty(self) -> bool:
+        """문서(보관 중인 것 포함)와 가져오는 원천(보관 중인 것 포함)이 하나도 없는가."""
+        return not (
+            self.document_count
+            or self.source_count
+            or self.deleted_document_count
+            or self.deleted_source_count
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class ChunkingConfig:
-    """청킹 설정의 원본. 색인 판은 해시만이 아니라 이 원본도 적어 둔다."""
+    """청킹 설정의 원본. 색인 버전은 해시만이 아니라 이 원본도 적어 둔다."""
 
     strategy: str
     max_tokens: int
@@ -223,14 +275,17 @@ class KnowledgeBase:
     current_index_version_id: UUID | None
     is_default: bool
     # 검색의 최소 점수 기본값(0 이상 1 이하). 요청 인자가 없을 때 쓰고 `None`이면 거르지 않는다.
-    # 리랭크 점수에 거는 값이라 리랭커가 없는 지식베이스에는 둘 수 없다. 색인 판의 요소가 아니다
-    # (ADR 0017).
+    # 리랭크 점수에 거는 값이라 리랭커가 없는 지식베이스에서는 쓸 수 없고, 값이 남은 채 리랭커가
+    # 빠지면 그 지식베이스의 검색은 `search_unavailable`이다. 색인 버전의 요소가 아니다(ADR 0017).
     min_score: float | None
+    # 이 지식베이스가 리랭커를 쓰기로 했는지. 설치에서 리랭커를 뺐다가 다시 넣어도 기억한다. 리랭커
+    # 주소와 모델은 설치가 정하고 이 값이 참일 때만 적힌다(ADR 0029).
+    reranker_enabled: bool
 
 
 @dataclass(frozen=True, slots=True)
 class IndexElements:
-    """색인 판의 요소 넷. 지식베이스의 현재 설정에서 계산한 넷이 현재 판의 넷과 다르면 "재색인
+    """색인 버전의 요소 넷. 지식베이스의 현재 설정에서 계산한 넷이 현재 버전의 넷과 다르면 "재색인
     필요"다(ADR 0008). 임베딩 끝점은 요소가 아니다."""
 
     schema_version: int
@@ -242,10 +297,11 @@ class IndexElements:
 
 @dataclass(frozen=True, slots=True)
 class IndexVersion:
-    """색인 판. 요소 넷은 스키마 판, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 판이다."""
+    """색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다.
+    `knowledge_base_id`가 비면 삭제한 지식베이스의 버전, 곧 주인 없는 버전이다(상태는 `retired`)."""
 
     id: UUID
-    knowledge_base_id: UUID
+    knowledge_base_id: UUID | None
     schema_version: int
     embedding_endpoint: str
     embedding_model: str
@@ -409,7 +465,7 @@ class ChunkDraft:
 
 @dataclass(frozen=True, slots=True)
 class Chunk:
-    """색인 판 하나에 든 조각. 필터를 위해 문서에서 복사한 칸(그룹, 갱신일, 시행일, 접근 그룹)을
+    """색인 버전 하나에 든 조각. 필터를 위해 문서에서 복사한 칸(그룹, 갱신일, 시행일, 접근 그룹)을
     든다."""
 
     id: UUID
@@ -431,7 +487,7 @@ class Chunk:
 @dataclass(frozen=True, slots=True)
 class StoredChunk:
     """저장한 조각에서 읽은 칸. 키워드는 `tsvector`로 저장돼 만든 글이 없으므로 `Chunk`와 다르다.
-    토크나이저 판만 다른 판이 임베딩을 그대로 복사하고 키워드만 다시 만들 때 쓴다.
+    토크나이저 버전만 다른 버전이 임베딩을 그대로 복사하고 키워드만 다시 만들 때 쓴다.
     `source_content_hash`는 조각을 만든 원본의 내용 해시다."""
 
     ordinal: int
@@ -455,7 +511,7 @@ class ChunkListing:
 
 @dataclass(frozen=True, slots=True)
 class IndexState:
-    """문서 하나가 색인 판 하나에 반영됐는지 적은 값. `built_content_hash`는 `indexed`일 때만
+    """문서 하나가 색인 버전 하나에 반영됐는지 적은 값. `built_content_hash`는 `indexed`일 때만
     있다."""
 
     document_id: UUID
@@ -503,6 +559,15 @@ class Job:
         if self.source_id is None:
             raise ValueError("원천을 가리키지 않는 작업이다")
         return self.source_id
+
+    @property
+    def reconcile_knowledge_base_id(self) -> UUID | None:
+        """맞추기 작업이 옵션에 담은 지식베이스의 UUID. 비어 있으면 주인 없는 버전만 비우는
+        작업이다. 맞추기 작업이 아닌 작업에서 부르면 코드의 잘못이다."""
+        if self.kind is not JobKind.RECONCILE_KNOWLEDGE_BASE:
+            raise ValueError("맞추기 작업이 아니다")
+        value = self.options.get(RECONCILE_KNOWLEDGE_BASE_OPTION)
+        return None if value is None else UUID(str(value))
 
 
 @dataclass(frozen=True, slots=True)
@@ -571,7 +636,7 @@ class SearchFilter:
 
 @dataclass(frozen=True, slots=True)
 class SearchQuery:
-    """후보를 모으는 질의 하나. 벡터는 현재 판에 적힌 모델로 임베딩한 것이고, 키워드는 조각과 같은
+    """후보를 모으는 질의 하나. 벡터는 현재 버전에 적힌 모델로 임베딩한 것이고, 키워드는 조각과 같은
     토크나이저가 뽑은 토큰이다(비면 키워드 검색을 건너뛴다)."""
 
     knowledge_base_id: UUID
@@ -585,8 +650,9 @@ class SearchQuery:
 
 @dataclass(frozen=True, slots=True)
 class SearchHit:
-    """후보 하나. 조각의 칸에 문서와 원천에서 읽은 칸을 더한 것이고 `rrf_score`는 벡터와 키워드
-    순위를 합친 점수다. `rerank_score`는 리랭커가 매긴 점수이고 리랭크하지 않았으면 `None`이다."""
+    """후보 하나. 조각의 칸에 문서와 원천과 그룹에서 읽은 칸을 더한 것이고 `rrf_score`는 벡터와
+    키워드 순위를 합친 점수다. `rerank_score`는 리랭커가 매긴 점수이고 리랭크하지 않았으면
+    `None`이다. `group_id`와 `group`(이름)은 조각이 속한 그룹이다."""
 
     chunk_id: UUID
     document_id: UUID
@@ -599,6 +665,8 @@ class SearchHit:
     effective_date: date | None
     access_groups: tuple[str, ...]
     metadata: Mapping[str, JsonValue]
+    group_id: UUID
+    group: str
     rrf_score: float
     rerank_score: float | None = None
 
@@ -610,8 +678,8 @@ class SearchHit:
 
 @dataclass(frozen=True, slots=True)
 class SearchCandidates:
-    """후보 모으기의 결과. `is_current`는 같은 문장에서 읽은 "질의한 판이 아직 현재 판인가"이다.
-    아니면 그사이 판이 전환된 것이라 호출한 쪽이 결과를 버린다."""
+    """후보 모으기의 결과. `is_current`는 같은 문장에서 읽은 "질의한 버전이 아직 현재 버전인가"이다.
+    아니면 그사이 버전이 전환된 것이라 호출한 쪽이 결과를 버린다."""
 
     is_current: bool
     hits: tuple[SearchHit, ...]
@@ -619,7 +687,7 @@ class SearchCandidates:
 
 class CandidateScan(StrEnum):
     """진단용 검색이 벡터 후보를 뽑는 계획(명세 "진단용 검색과 단계"). `INDEX`는 실제 검색과 같은
-    판의 HNSW 색인 계획이다. `EXACT`는 그 색인을 쓰지 않아 모든 조각과의 거리로 정확히 뽑는다.
+    버전의 HNSW 색인 계획이다. `EXACT`는 그 색인을 쓰지 않아 모든 조각과의 거리로 정확히 뽑는다.
     HNSW 색인은 지을 때마다 다른 후보를 낼 수 있어 평가는 `EXACT`로 단계의 순위를 낸다."""
 
     INDEX = "index"

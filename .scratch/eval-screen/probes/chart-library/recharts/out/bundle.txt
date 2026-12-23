@@ -1,0 +1,27 @@
+돌린 시각: 2026-12-22T11:46:56.666Z, esbuild 0.25.12
+묶은 것: src/EvalTrendChart.tsx (react, react-dom, react/jsx-runtime 제외, minify, esm, browser)
+줄인 크기 426.6 KB, gzip 124.5 KB, brotli 104.2 KB
+경고 0개
+패키지별 묶음 안 크기(큰 것부터, 줄인 뒤 바이트):
+  recharts: 280.9 KB
+  d3-shape: 21.1 KB
+  d3-scale: 14.1 KB
+  es-toolkit: 13.8 KB
+  decimal.js-light: 12.8 KB
+  immer: 12.3 KB
+  @reduxjs/toolkit: 11.5 KB
+  d3-color: 10.0 KB
+  d3-time-format: 9.1 KB
+  d3-interpolate: 6.4 KB
+  d3-array: 5.7 KB
+  d3-format: 4.8 KB
+  d3-time: 4.5 KB
+  redux: 2.8 KB
+  eventemitter3: 2.8 KB
+  react-redux: 2.5 KB
+  d3-path: 2.4 KB
+  reselect: 2.3 KB
+  use-sync-external-store: 1.7 KB
+  (부품 자신): 1.4 KB
+  victory-vendor: 0.6 KB
+  redux-thunk: 0.1 KB

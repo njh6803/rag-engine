@@ -45,7 +45,7 @@ class InterruptingEmbedder:
 
 
 def interrupting_embedder_for(embedder_for: EmbedderFor, interrupt: Interloper) -> EmbedderFor:
-    """임베딩 직전에 한 번 끼어드는 임베더를 판마다 낸다."""
+    """임베딩 직전에 한 번 끼어드는 임베더를 버전마다 낸다."""
 
     def make(version: IndexVersion) -> Embedder:
         return InterruptingEmbedder(embedder_for(version), interrupt)
@@ -146,7 +146,7 @@ class RejectingEmbedder:
 def rejecting_embedder_for(
     embedder_for: EmbedderFor, rejected: Collection[UUID], code: ErrorCode
 ) -> EmbedderFor:
-    """`rejected`에 든 판의 임베딩만 영구 실패로 거부한다."""
+    """`rejected`에 든 버전의 임베딩만 영구 실패로 거부한다."""
 
     def make(version: IndexVersion) -> Embedder:
         inner = embedder_for(version)

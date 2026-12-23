@@ -1,7 +1,7 @@
 """`copy_source_of`의 판정(명세 "수집 파이프라인과 작업"의 셋째 단계, 티켓 14).
 
-건설 중인 판은 같은 지식베이스의 현재 판과 판 스키마, 임베딩 모델, 차원, 청킹 해시가 모두 같을
-때만 조각을 복사해 온다. 토크나이저 판과 임베딩 끝점은 보지 않는다.
+만드는 중인 버전은 같은 지식베이스의 현재 버전과 스키마 버전, 임베딩 모델, 차원, 청킹 해시가 모두
+같을 때만 조각을 복사해 온다. 토크나이저 버전과 임베딩 끝점은 보지 않는다.
 """
 
 from collections.abc import Sequence
@@ -36,13 +36,13 @@ def _source(version: IndexVersion, live: list[IndexVersion]) -> UUID | None:
     return None if found is None else found.id
 
 
-def test_요소가_같고_토크나이저_판만_다르면_현재_판에서_복사한다() -> None:
+def test_요소가_같고_토크나이저_버전만_다르면_현재_버전에서_복사한다() -> None:
     source = _source(BUILDING, [CURRENT, BUILDING])
 
     assert source == CURRENT.id, f"복사 원본이 {source}로 나왔다"
 
 
-def test_임베딩_끝점이_달라도_현재_판에서_복사한다() -> None:
+def test_임베딩_끝점이_달라도_현재_버전에서_복사한다() -> None:
     moved = replace(BUILDING, embedding_endpoint="http://다른-서버:80")
 
     source = _source(moved, [CURRENT, moved])
@@ -69,21 +69,21 @@ def test_복사_조건_하나라도_다르면_복사하지_않는다(field: str,
 
 
 @pytest.mark.parametrize("status", [IndexVersionStatus.BUILDING, IndexVersionStatus.RETIRED])
-def test_현재_판이_아닌_판에서는_복사하지_않는다(status: IndexVersionStatus) -> None:
+def test_현재_버전이_아닌_버전에서는_복사하지_않는다(status: IndexVersionStatus) -> None:
     not_current = replace(CURRENT, status=status)
 
     source = _source(BUILDING, [not_current, BUILDING])
 
-    assert source is None, f"{status.value} 판이 복사 원본 {source}로 나왔다"
+    assert source is None, f"{status.value} 버전이 복사 원본 {source}로 나왔다"
 
 
 @pytest.mark.parametrize("status", [IndexVersionStatus.CURRENT, IndexVersionStatus.RETIRED])
-def test_건설_중인_판이_아니면_복사하지_않는다(status: IndexVersionStatus) -> None:
+def test_만드는_중인_버전이_아니면_복사하지_않는다(status: IndexVersionStatus) -> None:
     not_building = replace(BUILDING, status=status)
 
     source = _source(not_building, [CURRENT, not_building])
 
-    assert source is None, f"{status.value} 판이 복사 원본 {source}를 받았다"
+    assert source is None, f"{status.value} 버전이 복사 원본 {source}를 받았다"
 
 
 class _CharEmbedder(CharMeter):

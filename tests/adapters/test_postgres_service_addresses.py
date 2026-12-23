@@ -1,8 +1,8 @@
 """임베딩 서버와 리랭커의 주소를 읽는 어댑터(diag-bundle 티켓 08, 명세 "점검과 결과 코드").
 
-테스트 PostgreSQL에 지식베이스와 색인 판을 넣고, 점검이 닿아 볼 주소가 어떤 차례로 어디서 나오는지
-본다. 임베딩 주소는 지식베이스 이름 차례로 지식베이스에 적힌 주소 다음에 살아 있는 판(현재 판과
-만드는 중인 판)의 주소가 오고, 물러난 판의 주소는 나오지 않는다. 리랭커 주소는 지식베이스에
+테스트 PostgreSQL에 지식베이스와 색인 버전을 넣고, 점검이 닿아 볼 주소가 어떤 차례로 어디서 나오는지
+본다. 임베딩 주소는 지식베이스 이름 차례로 지식베이스에 적힌 주소 다음에 살아 있는 버전(현재 버전과
+만드는 중인 버전)의 주소가 오고, 물러난 버전의 주소는 나오지 않는다. 리랭커 주소는 지식베이스에
 적힌 것만 나온다.
 """
 
@@ -53,7 +53,7 @@ async def test_지식베이스가_없으면_두_목록이_모두_비어_있다(e
     assert await reader.read_reranker_addresses() == []
 
 
-async def test_임베딩_주소는_이름_차례로_지식베이스의_주소_다음에_살아_있는_판의_주소다(
+async def test_임베딩_주소는_이름_차례로_지식베이스의_주소_다음에_살아_있는_버전의_주소다(
     engine: AsyncEngine,
 ) -> None:
     second = replace(make_knowledge_base("b"), embedding_endpoint="http://b-kb:80")
@@ -73,7 +73,7 @@ async def test_임베딩_주소는_이름_차례로_지식베이스의_주소_�
     assert addresses == ["http://a-kb:80", "http://a-building:80", "http://b-kb:80"]
 
 
-async def test_현재_판의_주소도_나온다(engine: AsyncEngine) -> None:
+async def test_현재_버전의_주소도_나온다(engine: AsyncEngine) -> None:
     knowledge_base = replace(make_knowledge_base("a"), embedding_endpoint="http://kb:80")
     await _put(engine, knowledge_base)
     version = replace(
@@ -89,7 +89,7 @@ async def test_현재_판의_주소도_나온다(engine: AsyncEngine) -> None:
     assert addresses == ["http://kb:80", "http://current:80"]
 
 
-async def test_물러난_판의_주소는_나오지_않는다(engine: AsyncEngine) -> None:
+async def test_물러난_버전의_주소는_나오지_않는다(engine: AsyncEngine) -> None:
     knowledge_base = replace(make_knowledge_base("a"), embedding_endpoint="http://kb:80")
     await _put(engine, knowledge_base)
     retired = replace(

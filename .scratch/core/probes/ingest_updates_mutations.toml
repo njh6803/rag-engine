@@ -9,7 +9,7 @@ expect = "red"
 expect_output = ["Left contains one more item: '연차휴가는 입사 일 년 뒤부터 발생한다.'"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/ingest.py"
+file = "src/rag_engine/app/group_move.py"
 old = '''            await transaction.index.delete_chunks(document.id, version.id)
 '''
 new = ''
@@ -21,7 +21,7 @@ expect = "red"
 expect_output = ["error_code=None, updated_at=datetime.datetime(2026, 11, 11, 9, 0"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/ingest.py"
+file = "src/rag_engine/app/group_move.py"
 old = '''            await transaction.index.delete_state(document.id, version.id)
 '''
 new = ''
@@ -33,7 +33,7 @@ expect = "red"
 expect_output = ["Right contains one more item: UUID("]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/ingest.py"
+file = "src/rag_engine/app/group_move.py"
 old = '''            await transaction.index.delete_state(document.id, version.id)
             if version.status is IndexVersionStatus.BUILDING:
                 await check_version_switch(transaction, version)
@@ -61,10 +61,10 @@ expect = "red"
 expect_output = ["<Task finished name="]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/ingest.py"
-old = '''    modes.update({knowledge_base.id: LockMode.UPDATE for knowledge_base in departing})
+file = "src/rag_engine/app/group_move.py"
+old = '''        modes.update(dict.fromkeys(leaving[previous_group_id], LockMode.UPDATE))
 '''
-new = '''    modes.update({knowledge_base.id: LockMode.SHARE for knowledge_base in departing})
+new = '''        modes.update(dict.fromkeys(leaving[previous_group_id], LockMode.SHARE))
 '''
 
 [[mutation]]
@@ -190,15 +190,13 @@ expect_output = ["Left contains one more item: '연차휴가는 입사 일 년 �
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
-old = '''            await hold_attempt(transaction, job)
-            if document is None or document.generation != claim.generation:
+old = '''            if document is None or document.generation != claim.generation:
+                await hold_attempt(transaction, job)
                 return failure_code
-            if document.status is not DocumentStatus.PARSED:
 '''
-new = '''            await hold_attempt(transaction, job)
-            if document is None:
+new = '''            if document is None:
+                await hold_attempt(transaction, job)
                 return failure_code
-            if document.status is not DocumentStatus.PARSED:
 '''
 
 [[mutation]]
@@ -210,16 +208,12 @@ expect_output = ["At index 0 diff: <DocumentStatus.FAILED: 'failed'> != <Documen
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
 old = '''        if document is None or document.generation != claim.generation:
+            await hold_attempt(transaction, job)
             return
-        await transaction.documents.update(
-            replace(
-                document,
-                status=DocumentStatus.FAILED,
+        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
 '''
 new = '''        if document is None:
+            await hold_attempt(transaction, job)
             return
-        await transaction.documents.update(
-            replace(
-                document,
-                status=DocumentStatus.FAILED,
+        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
 '''

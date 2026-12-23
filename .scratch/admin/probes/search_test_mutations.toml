@@ -18,9 +18,9 @@ expect_output = ['''AssertionError: assert [{'chunk_id':''']
 
 [[mutation.edit]]
 file = "src/rag_engine/server/admin_search_api.py"
-old = '''            results=[search_result_of(hit, rank) for rank, hit in enumerate(found.hits, start=1)],'''
+old = '''            results=[_result_of(hit, rank) for rank, hit in enumerate(found.hits, start=1)],'''
 new = '''            results=[
-                search_result_of(hit, rank) for rank, hit in enumerate(reversed(found.hits), start=1)
+                _result_of(hit, rank) for rank, hit in enumerate(reversed(found.hits), start=1)
             ],'''
 
 [[mutation]]

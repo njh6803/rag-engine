@@ -75,7 +75,7 @@ async def test_수집_직후의_작업_조회는_대기_작업과_받음_상태�
     ]
 
 
-async def test_색인이_끝난_작업_조회는_파싱됨_상태와_판의_조각_수를_낸다(
+async def test_색인이_끝난_작업_조회는_파싱됨_상태와_버전의_조각_수를_낸다(
     round_trip: RoundTrip,
 ) -> None:
     ingested = (await round_trip.ingest(*휴가)).json()
@@ -91,7 +91,7 @@ async def test_색인이_끝난_작업_조회는_파싱됨_상태와_판의_조�
     assert index["chunk_count"] > 0
 
 
-async def test_파싱이_실패한_작업_조회는_작업과_문서와_판의_오류_코드를_낸다(
+async def test_파싱이_실패한_작업_조회는_작업과_문서와_버전의_오류_코드를_낸다(
     round_trip: RoundTrip,
 ) -> None:
     broken = (await round_trip.ingest_bytes(b"PK\x03\x04 broken", "깨짐.docx")).json()
@@ -217,7 +217,7 @@ async def test_그룹이_여러_지식베이스에_들면_지식베이스마다_
 ) -> None:
     round_trip.drop_reranker()
     await round_trip.add_group_with_knowledge_base("팀B", "b")
-    round_trip.link_group("팀B", "default")
+    await round_trip.link_group("팀B", "default")
     ingested = (
         await round_trip.ingest(*휴가, fields={"group": str(round_trip.group_id("팀B"))})
     ).json()
@@ -259,7 +259,7 @@ async def test_지운_문서는_삭제됨_상태이고_색인_상태가_없다(r
 async def test_문서_목록은_키_상태_그룹으로_거르고_최근_순이며_커서를_따른다(
     round_trip: RoundTrip,
 ) -> None:
-    round_trip.add_group("팀B")
+    await round_trip.add_group("팀B")
     first = (await round_trip.ingest(*휴가, filename="휴가.docx")).json()
     team_b = str(round_trip.group_id("팀B"))
     second = (await round_trip.ingest(*출장, filename="출장.docx", fields={"group": team_b})).json()

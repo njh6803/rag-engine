@@ -1,18 +1,24 @@
-"""`VectorIndex` 어댑터. 판마다의 HNSW 부분 색인과 조각, 색인 상태, 검색 질의를 맡는다(명세 "데이터
-모델과 스키마", "검색 흐름").
+"""`VectorIndex` 어댑터. 버전마다의 HNSW 부분 색인과 조각, 색인 상태, 검색 질의를 맡는다(명세
+"데이터 모델과 스키마", "검색 흐름").
 
-벡터 열은 차원을 적지 않은 `vector`라서 색인은 판마다 부분 표현식 색인이다. 질의도 같은 캐스트
+벡터 열은 차원을 적지 않은 `vector`라서 색인은 버전마다 부분 표현식 색인이다. 질의도 같은 캐스트
 `embedding::vector(D)`를 써야 이 색인을 탄다. 거리는 코사인이다.
 
-검색 질의는 판과 차원을 문장에 리터럴로 렌더링한다. PostgreSQL 18 문서의 부분 색인 절(11.8)은 색인의
-술어를 계획 시점에 맞추므로 `index_version_id = $1`처럼 매개변수인 조건은 일반 계획에서 부분 색인을
-쓰지 못한다. 문장 하나에 판 하나가 들어가면 psycopg가 같은 문장을 다섯 번 넘게 돌려 서버에
-준비시키고 일반 계획을 골라도 술어가 상수라 색인을 쓴다. 판 UUID와 차원은 데이터베이스가 낸 UUID와
+검색 질의는 버전과 차원을 문장에 리터럴로 렌더링한다. PostgreSQL 18 문서의 부분 색인 절(11.8)은
+색인의 술어를 계획 시점에 맞추므로 `index_version_id = $1`처럼 매개변수인 조건은 일반 계획에서 부분
+색인을 쓰지 못한다. 문장 하나에 버전 하나가 들어가면 psycopg가 같은 문장을 다섯 번 넘게 돌려 서버에
+준비시키고 일반 계획을 골라도 술어가 상수라 색인을 쓴다. 버전 UUID와 차원은 데이터베이스가 낸 UUID와
 정수라 문자열에 바깥 글이 끼지 않는다. 질의 벡터와 키워드와 후보 수는 매개변수다.
 
 삭제 보관함(`archived_chunks`)은 조각 표의 칸에 보관 시각만 더한 것이다. 보관(`archive_chunks`)은
 문서의 조각을 삭제 보관함으로 옮기고, 되돌림(`restore_archived_chunks`)은 만든 내용 해시가 같은
 보관 조각을 복사 칸을 문서의 지금 값으로 쓰며 검색 표로 복사한다.
+
+보관은 복사 전에 따로 한 문장으로 그 문서의 조각이 가리키는 색인 버전 행을 `FOR KEY SHARE`로
+잡는다(group-kb 명세 "일이 겹칠 때"). 주인 없는 버전은 작업자가 조각을 비운 뒤 행을 지우는데, 잡지
+않으면 읽을 때는 있던 버전 행이 복사 문장이 끝나기 전에 사라져 외래 키 검사가 실패한다(문장의
+끝에서 검사한다). 버전의 상태만 바꾸는 `UPDATE`는 키를 고치지 않아 이 잠금과 함께 된다. 잠금의
+차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 작업 행이다.
 """
 
 import re
@@ -30,6 +36,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
+from rag_engine.adapters.postgres.catalog import index_version_of
+from rag_engine.adapters.postgres.overall_status import of_deleted_source
 from rag_engine.domain.entities import (
     BlockKind,
     CandidateScan,
@@ -41,6 +49,7 @@ from rag_engine.domain.entities import (
     IndexState,
     IndexStateStatus,
     IndexVersion,
+    IndexVersionStatus,
     SearchCandidates,
     SearchDiagnosis,
     SearchFilter,
@@ -129,8 +138,8 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
 
 
 def _final_select(query: SearchQuery, extra_columns: str, order_by: str) -> str:
-    """합친 `fused` CTE에 조각, 문서, 원천의 칸을 붙이고 질의한 판이 현재 판인지 읽는 마지막
-    `SELECT`. 후보가 없어도 `is_current`를 읽도록 한 줄은 늘 나온다.
+    """합친 `fused` CTE에 조각, 문서, 원천, 그룹의 칸을 붙이고 질의한 버전이 현재 버전인지 읽는
+    마지막 `SELECT`. 후보가 없어도 `is_current`를 읽도록 한 줄은 늘 나온다.
 
     지움 표시가 선 원천의 조각은 안쪽 `JOIN`에서 빠진다(원천을 지운 순간부터 그 원천의 문서는 지워진
     문서로 읽힌다. 후보를 뽑는 질의는 조각 표만 읽는다). 안쪽 결과를 `LEFT JOIN`으로 붙여 한 줄을
@@ -141,10 +150,12 @@ def _final_select(query: SearchQuery, extra_columns: str, order_by: str) -> str:
         f" FROM knowledge_bases WHERE id = '{query.knowledge_base_id}') AS is_current, r.*"
         " FROM (SELECT 1) AS one LEFT JOIN ("
         "SELECT c.id, c.document_id, s.name AS source, d.key, d.title, c.text, c.location,"
-        " c.updated_at, c.effective_date, c.access_groups, d.metadata, f.score"
+        " c.updated_at, c.effective_date, c.access_groups, d.metadata, f.score,"
+        " c.group_id, g.name AS group_name"
         + extra_columns
         + " FROM fused f JOIN chunks c ON c.id = f.id"
         " JOIN documents d ON d.id = c.document_id"
+        " JOIN groups g ON g.id = c.group_id"
         " JOIN sources s ON s.id = d.source_id AND s.deleted_at IS NULL"
         ") r ON true"
         f" ORDER BY {order_by}"
@@ -283,7 +294,7 @@ class PostgresVectorIndex:
         self._connection = connection
 
     async def create_version_index(self, version: IndexVersion) -> None:
-        # DDL은 바인딩 값을 받지 못한다. 차원은 정수, 판은 UUID라 문자열에 바깥 글이 끼지 않는다.
+        # DDL은 바인딩 값을 받지 못한다. 차원은 정수, 버전은 UUID라 문자열에 바깥 글이 끼지 않는다.
         await self._connection.execute(
             sa.text(
                 f'CREATE INDEX "{version_index_name(version.id)}" ON chunks'
@@ -292,6 +303,30 @@ class PostgresVectorIndex:
                 f" WHERE index_version_id = '{version.id}'"
             )
         )
+
+    async def has_version_index(self, index_version_id: UUID) -> bool:
+        found = await self._connection.scalar(
+            sa.select(sa.func.to_regclass(version_index_name(index_version_id)).is_not(None))
+        )
+        return bool(found)
+
+    async def delete_chunks_outside_groups(
+        self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
+    ) -> int:
+        chunks = tables.chunks
+        members = sa.select(tables.knowledge_base_groups.c.group_id).where(
+            tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id
+        )
+        batch = (
+            sa.select(chunks.c.id)
+            .where(
+                chunks.c.index_version_id.in_(index_version_ids), chunks.c.group_id.not_in(members)
+            )
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        result = await self._connection.execute(sa.delete(chunks).where(chunks.c.id.in_(batch)))
+        return result.rowcount
 
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
@@ -321,6 +356,13 @@ class PostgresVectorIndex:
             )
         )
 
+    async def set_archived_chunk_group(self, document_id: UUID, group_id: UUID) -> None:
+        await self._connection.execute(
+            sa.update(tables.archived_chunks)
+            .where(tables.archived_chunks.c.document_id == document_id)
+            .values(group_id=group_id)
+        )
+
     async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
         conditions = [tables.chunks.c.document_id == document_id]
         if index_version_id is not None:
@@ -331,6 +373,19 @@ class PostgresVectorIndex:
         # 삭제 보관함은 조각 표의 칸에 보관 시각만 더한 것이라 칸 이름이 같다.
         names = [column.name for column in tables.chunks.c]
         stamp = sa.cast(sa.literal(archived_at), tables.archived_chunks.c.archived_at.type)
+        versions = tables.index_versions
+        await self._connection.execute(
+            sa.select(versions.c.id)
+            .where(
+                versions.c.id.in_(
+                    sa.select(tables.chunks.c.index_version_id).where(
+                        tables.chunks.c.document_id == document_id
+                    )
+                )
+            )
+            .order_by(versions.c.id)
+            .with_for_update(read=True, key_share=True)
+        )
         await self._connection.execute(
             sa.insert(tables.archived_chunks).from_select(
                 [*names, "archived_at"],
@@ -390,11 +445,25 @@ class PostgresVectorIndex:
         )
         return 0 if count is None else count
 
-    async def count_version_chunks(self, index_version_id: UUID) -> int:
-        count = await self._connection.scalar(
-            sa.select(sa.func.count()).where(tables.chunks.c.index_version_id == index_version_id)
+    async def sum_chunks_by_group(
+        self, index_version_id: UUID, group_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        states = tables.document_index_states
+        documents = tables.documents
+        rows = await self._connection.execute(
+            sa.select(documents.c.group_id, sa.func.sum(states.c.chunk_count))
+            .join(documents, documents.c.id == states.c.document_id)
+            .where(
+                states.c.index_version_id == index_version_id,
+                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+                documents.c.group_id.in_(group_ids),
+            )
+            .group_by(documents.c.group_id)
+            # 포트는 조각이 없는 그룹을 맵에서 뺀다고 정한다. 합이 0이면 담지 않는다.
+            .having(sa.func.sum(states.c.chunk_count) > 0)
         )
-        return 0 if count is None else count
+        return {row[0]: int(row[1]) for row in rows}
 
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         chunks = tables.chunks
@@ -545,9 +614,55 @@ class PostgresVectorIndex:
             )
         )
 
-    async def delete_states(self, document_id: UUID) -> None:
+    async def list_pending_versions(self, document_id: UUID) -> list[IndexVersion]:
         states = tables.document_index_states
-        await self._connection.execute(sa.delete(states).where(states.c.document_id == document_id))
+        versions = tables.index_versions
+        result = await self._connection.execute(
+            sa.select(versions)
+            .join(states, states.c.index_version_id == versions.c.id)
+            .where(
+                states.c.document_id == document_id,
+                states.c.status == IndexStateStatus.PENDING.value,
+                versions.c.status == IndexVersionStatus.BUILDING.value,
+            )
+            .order_by(versions.c.id)
+        )
+        return [index_version_of(row) for row in result.mappings()]
+
+    async def delete_states(self, document_id: UUID) -> list[IndexVersion]:
+        states = tables.document_index_states
+        versions = tables.index_versions
+        deleted = (
+            sa.delete(states)
+            .where(states.c.document_id == document_id)
+            .returning(states.c.index_version_id, states.c.status)
+            .cte("deleted")
+        )
+        result = await self._connection.execute(
+            sa.select(versions)
+            .join(deleted, deleted.c.index_version_id == versions.c.id)
+            .where(
+                deleted.c.status == IndexStateStatus.PENDING.value,
+                versions.c.status == IndexVersionStatus.BUILDING.value,
+            )
+            .order_by(versions.c.id)
+        )
+        return [index_version_of(row) for row in result.mappings()]
+
+    async def delete_states_of_version(self, index_version_id: UUID) -> None:
+        states = tables.document_index_states
+        await self._connection.execute(
+            sa.delete(states).where(states.c.index_version_id == index_version_id)
+        )
+
+    async def delete_states_of_group(self, index_version_id: UUID, group_id: UUID) -> None:
+        states = tables.document_index_states
+        of_group = sa.select(tables.documents.c.id).where(tables.documents.c.group_id == group_id)
+        await self._connection.execute(
+            sa.delete(states).where(
+                states.c.index_version_id == index_version_id, states.c.document_id.in_(of_group)
+            )
+        )
 
     async def _set_local(self, name: str, value: str) -> None:
         await self._connection.execute(sa.select(sa.func.set_config(name, value, sa.true())))
@@ -600,7 +715,7 @@ class PostgresVectorIndex:
         return SearchDiagnosis(is_current=is_current, hits=lines)
 
     async def explain_diagnosis(self, query: SearchQuery, *, scan: CandidateScan) -> str:
-        """진단 문장의 계획을 글로 낸다. 시험이 `scan`마다 판의 HNSW 부분 색인을 쓰는지 본다.
+        """진단 문장의 계획을 글로 낸다. 시험이 `scan`마다 버전의 HNSW 부분 색인을 쓰는지 본다.
         `INDEX`는 작은 표에서도 색인을 고르게 `explain_search`처럼 순차 스캔을 끄고 트랜잭션이
         끝날 때까지 그대로 둔다. `EXACT`는 실제 호출과 같은 설정으로 계획을 보려고 순차 스캔을
         끄지 않는다. 그래서 `INDEX`의 계획을 본 뒤 같은 트랜잭션에서 `EXACT`의 계획을 보면 안
@@ -615,7 +730,7 @@ class PostgresVectorIndex:
         return plan
 
     async def explain_search(self, query: SearchQuery) -> str:
-        """검색 문장의 계획을 글로 낸다. 시험이 판의 HNSW 부분 색인을 쓰는지 본다. 작은 표에서도
+        """검색 문장의 계획을 글로 낸다. 시험이 버전의 HNSW 부분 색인을 쓰는지 본다. 작은 표에서도
         색인을 고르게 순차 스캔을 끈다."""
         await self._connection.execute(sa.text("SET LOCAL enable_seqscan = off"))
         rows = await self._connection.execute(
@@ -667,5 +782,7 @@ class PostgresVectorIndex:
             effective_date=row["effective_date"],
             access_groups=tuple(row["access_groups"]),
             metadata=row["metadata"],
+            group_id=row["group_id"],
+            group=row["group_name"],
             rrf_score=row["score"],
         )

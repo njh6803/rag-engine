@@ -64,6 +64,7 @@ from rag_engine.domain.entities import (
     DocumentCounts,
     DocumentQuery,
     Group,
+    GroupUsage,
     IndexElements,
     IndexState,
     IndexStateStatus,
@@ -95,16 +96,16 @@ from rag_engine.domain.operators import (
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
-# 지식베이스의 임베딩 모델, 차원, 청킹 설정에서 색인 판의 요소 넷을 계산한다. 청킹 해시와 토크나이저
-# 판이 문장 분리기와 키워드 토크나이저의 판을 읽으므로 구현은 `adapters`에 있다.
+# 지식베이스의 임베딩 모델, 차원, 청킹 설정에서 색인 버전의 요소 넷을 계산한다. 청킹 해시와
+# 토크나이저 버전이 문장 분리기와 키워드 토크나이저의 버전을 읽으므로 구현은 `adapters`에 있다.
 type ComputeIndexElements = Callable[[str, int, ChunkingConfig], IndexElements]
 
 # 글에서 키워드 토큰을 뽑는다(명세 "키워드 토큰"). 조각과 질의가 같은 함수를 지나야 같은 토큰을
 # 낸다. 형태소 분석기는 `adapters`에 있어 `app`은 이 모양으로만 부른다.
 type KeywordTokenizer = Callable[[str], list[str]]
 
-# 색인 판에 적힌 끝점·모델·차원으로 임베딩하는 자를 낸다(명세 "수집 파이프라인과 작업" 셋째 단계).
-# 같은 판은 같은 자를 돌려써 끝점 확인(`/info`)을 한 번만 한다. 구현은 `adapters`에 있다.
+# 색인 버전에 적힌 끝점·모델·차원으로 임베딩하는 자를 낸다(명세 "수집 파이프라인과 작업" 셋째 단계).
+# 같은 버전은 같은 자를 돌려써 끝점 확인(`/info`)을 한 번만 한다. 구현은 `adapters`에 있다.
 type EmbedderFor = Callable[[IndexVersion], Embedder]
 
 # 임베더를 내는 함수를 감싸 다른 임베더를 내는 함수를 낸다. 작업자의 조립이 걸이로 받고, 평가
@@ -120,8 +121,9 @@ type RerankerFor = Callable[[KnowledgeBase], Reranker | None]
 
 
 class LockMode(StrEnum):
-    """지식베이스 행의 잠금(명세 잠금 규칙). 재색인 시작·삭제·판 전환은 `UPDATE`이고, 수집은 문서가
-    드는 지식베이스를 `SHARE`로, 그룹이 바뀌어 문서가 빠지는 지식베이스를 `UPDATE`로 잠근다."""
+    """지식베이스 행의 잠금(명세 잠금 규칙). 재색인 시작·삭제·버전 전환은 `UPDATE`이고, 수집은
+    문서가 드는 지식베이스를 `SHARE`로, 그룹이 바뀌어 문서가 빠지는 지식베이스를 `UPDATE`로
+    잠근다."""
 
     SHARE = "share"
     UPDATE = "update"
@@ -191,7 +193,7 @@ class BlobStore(Protocol):
 
 
 class Catalog(Protocol):
-    """원천, 그룹, 지식베이스(그룹과의 다대다 포함), 색인 판 레코드. 작업 단위 안에서 얻는다."""
+    """원천, 그룹, 지식베이스(그룹과의 다대다 포함), 색인 버전 레코드. 작업 단위 안에서 얻는다."""
 
     async def add_source(self, source: Source) -> None:
         """같은 이름의 원천이 이미 있으면 아무것도 하지 않는다(`migrate`가 겹쳐 돌아도 멱등이다)."""
@@ -218,6 +220,11 @@ class Catalog(Protocol):
         """가져오는 원천의 `config`와 `exclude_patterns` 가운데 `None`이 아닌 칸만 바꾼다. 다른
         칸은 읽어 둔 값으로 다시 쓰지 않으므로, 같은 원천을 동시에 바꾸는 다른 요청(일시 중지 등)이
         커밋한 칸을 되돌리지 않는다. 이름, 갈래, 커넥터, 그룹은 바꾸지 않는다."""
+        ...
+
+    async def set_source_group(self, source_id: UUID, group_id: UUID) -> None:
+        """가져오는 원천의 `group_id` 칸만 바꾼다. 원천의 문서는 그대로이고, 옮기는 일은 그룹 옮기기
+        작업(`move_source_group`)이 한다."""
         ...
 
     async def set_source_paused(self, source_id: UUID, *, paused: bool) -> None:
@@ -277,8 +284,38 @@ class Catalog(Protocol):
 
     async def get_group(self, name: str) -> Group | None: ...
 
-    async def list_groups(self) -> list[Group]:
-        """모든 그룹을 이름 순으로 낸다."""
+    async def get_default_group(self) -> Group | None:
+        """ "기본" 표시가 선 그룹을 낸다. 이름이 아니라 표시로 찾으므로 이름을 고친 뒤에도 같은
+        그룹이 나온다. 없으면 `None`이다."""
+        ...
+
+    async def create_group(self, group: Group) -> None:
+        """그룹을 더한다. 같은 이름의 그룹이 이미 있으면 `GroupNameTakenError`를 올린다."""
+        ...
+
+    async def update_group(self, group_id: UUID, name: str, description: str) -> None:
+        """그룹의 이름과 설명을 쓴다. 다른 그룹이 그 이름을 쓰면 `GroupNameTakenError`를 올린다.
+        부르기 전에 `lock_group`을 `LockMode.UPDATE`로 잡는다."""
+        ...
+
+    async def lock_group(self, group_id: UUID, mode: LockMode) -> Group | None:
+        """그 그룹의 행을 잠그고 잠근 뒤의 값을 낸다(`LockMode.UPDATE`는 고치는 잠금, `SHARE`는
+        함께 읽는 잠금). 없으면 `None`이다. 그룹을 지우는 작업 단위는 고치는 잠금으로, 그 그룹에
+        문서나 원천을 넣는 작업 단위는 함께 읽는 잠금으로 잡는다. 잠금 순서는 원천 행, 그룹 행, 문서
+        행, 지식베이스 행, 작업 행이다."""
+        ...
+
+    async def delete_group(self, group_id: UUID) -> None:
+        """그룹의 지식베이스 소속을 지우고 그룹 행을 지운다. 부르기 전에 `lock_group`을
+        `LockMode.UPDATE`로 잡고 비어 있음을 확인한다."""
+        ...
+
+    async def list_group_usages(self) -> list[GroupUsage]:
+        """모든 그룹을 이름 순으로 그 그룹에 걸린 수와 함께 낸다."""
+        ...
+
+    async def get_group_usage(self, group_id: UUID) -> GroupUsage | None:
+        """그룹 하나를 그 그룹에 걸린 수와 함께 낸다. 없으면 `None`이다."""
         ...
 
     async def get_source_by_id(self, source_id: UUID) -> Source | None: ...
@@ -289,16 +326,51 @@ class Catalog(Protocol):
         """같은 이름의 지식베이스가 이미 있으면 아무것도 하지 않는다."""
         ...
 
+    async def create_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
+        """운영자가 만든 지식베이스를 더한다. 같은 이름이 이미 있으면 `add_knowledge_base`와 달리
+        조용히 넘기지 않고 `KnowledgeBaseNameTakenError`를 올린다."""
+        ...
+
     async def update_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
-        """이름과 현재 판 참조를 뺀 설정을 고친다. 현재 판 참조는 `switch_current_version`의
-        몫이다."""
+        """현재 버전 참조를 뺀 이름과 설정을 고친다. 현재 버전 참조는 `switch_current_version`의
+        몫이다. 다른 지식베이스가 쓰는 이름으로 고치면 `KnowledgeBaseNameTakenError`를 올린다.
+        부르기 전에 `lock_knowledge_bases`로 그 행을 `LockMode.UPDATE`로 잡는다."""
         ...
 
     async def add_group_to_knowledge_base(self, knowledge_base_id: UUID, group_id: UUID) -> None:
         """이미 들어 있으면 아무것도 하지 않는다."""
         ...
 
+    async def remove_group_from_knowledge_base(
+        self, knowledge_base_id: UUID, group_id: UUID
+    ) -> None:
+        """소속을 지운다. 들어 있지 않으면 아무것도 하지 않는다. 부르기 전에
+        `lock_knowledge_bases`로 그 지식베이스 행을 `LockMode.UPDATE`로 잡는다."""
+        ...
+
+    async def delete_knowledge_base(self, knowledge_base_id: UUID, now: datetime) -> None:
+        """지식베이스의 소속을 모두 지우고, 그 색인 버전들을 주인 없는 버전으로 돌린 뒤(지식베이스를
+        가리키는 칸을 비우고 상태를 `retired`로, 물러난 때가 없으면 `now`로 적는다) 지식베이스 행을
+        지운다. 색인 상태는 부르기 전에 `delete_states_of_version`으로 지운다. 부르기 전에
+        `lock_knowledge_bases`로 그 행을 `LockMode.UPDATE`로 잡는다."""
+        ...
+
+    async def has_ownerless_index_version(self) -> bool:
+        """주인 없는 버전이 하나라도 있는지 본다(정리 작업이 맞추기 작업을 넣을지 정한다)."""
+        ...
+
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None: ...
+
+    async def get_default_knowledge_base(self) -> KnowledgeBase | None:
+        """ "기본" 표시가 선 지식베이스를 낸다. 행을 잠그지 않는다. 없으면 `None`이다."""
+        ...
+
+    async def lock_knowledge_base_settings(self) -> None:
+        """지식베이스의 설정을 설치의 값으로 맞추는 작업 단위끼리 차례를 정하는 어드바이저리 잠금을
+        이 트랜잭션이 끝날 때까지 잡는다. 같은 잠금을 잡은 다른 작업 단위가 있으면 그것이 끝나기를
+        기다린다. 부르는 쪽은 작업 단위의 맨 앞에서 부르고, 그 뒤의 새 문장에서 지식베이스 목록을
+        읽는다."""
+        ...
 
     async def get_knowledge_base_by_id(self, knowledge_base_id: UUID) -> KnowledgeBase | None: ...
 
@@ -317,23 +389,23 @@ class Catalog(Protocol):
         ...
 
     async def list_live_index_versions(self, knowledge_base_id: UUID) -> list[IndexVersion]:
-        """현재 판과 건설 중인 판을 낸다."""
+        """현재 버전과 만드는 중인 버전을 낸다."""
         ...
 
     async def get_index_version(self, version_id: UUID) -> IndexVersion | None: ...
 
     async def list_index_versions(self, knowledge_base_id: UUID) -> list[IndexVersion]:
-        """물러난 판까지 모든 판을 만든 순서의 역순(ID의 내림차순)으로 낸다."""
+        """물러난 버전까지 모든 버전을 만든 순서의 역순(ID의 내림차순)으로 낸다."""
         ...
 
     async def add_index_version(self, version: IndexVersion) -> None: ...
 
     async def update_index_version_endpoint(self, version_id: UUID, endpoint: str) -> None:
-        """판에 적어 둔 임베딩 끝점만 고친다. 끝점은 판의 요소가 아니라 주소다."""
+        """버전에 적어 둔 임베딩 끝점만 고친다. 끝점은 버전의 요소가 아니라 주소다."""
         ...
 
     async def switch_current_version(self, knowledge_base_id: UUID, new_version_id: UUID) -> None:
-        """현재 판 참조를 새 판으로 바꾸고 새 판을 `current`, 옛 판을 `retired`로 쓴다."""
+        """현재 버전 참조를 새 버전으로 바꾸고 새 버전을 `current`, 옛 버전을 `retired`로 쓴다."""
         ...
 
     async def list_purgeable_source_ids(self, deleted_before: datetime, limit: int) -> list[UUID]:
@@ -374,8 +446,29 @@ class DocumentStore(Protocol):
 
     async def save_content(self, content: DocumentContent) -> None: ...
 
+    async def move_purged_documents(self, from_group_id: UUID, to_group_id: UUID) -> int:
+        """`from_group_id` 그룹을 가리키는, 완전히 지운 문서의 삭제 기록 행(조각도 원본도 없다)이
+        `to_group_id` 그룹을 가리키게 하고 옮긴 행의 수를 낸다. 그룹을 삭제하는 작업 단위가 그룹을
+        지우기 전에 부른다."""
+        ...
+
     async def count_live_documents(self, knowledge_base_id: UUID) -> int:
-        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 색인 상태와 상관없다."""
+        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 문서의 원천이 지워졌으면
+        문서 행이 그대로여도 센 수에 들지 않는다. 색인 상태와 상관없다."""
+        ...
+
+    async def count_live_documents_by_group(self, group_ids: Sequence[UUID]) -> dict[UUID, int]:
+        """그룹마다 지워지지 않은 문서 수. 문서의 원천이 지워졌으면 문서 행이 그대로여도 세지
+        않는다. 문서가 없는 그룹은 키로 들지 않는다. 색인 상태와 상관없다."""
+        ...
+
+    async def list_document_ids_missing_state(
+        self, knowledge_base_id: UUID, after: UUID | None, limit: int
+    ) -> list[UUID]:
+        """`list_live_document_ids`가 고르는 문서(그 지식베이스에 든 그룹의 지워지지 않은 문서)
+        가운데 그 지식베이스의 살아 있는 버전(현재 버전과 만드는 중인 버전) 어디에든 색인 상태가
+        없는 문서의 ID를 `after`보다 큰 것부터 ID 순으로 `limit`개 낸다(맞추기 작업의 둘째 일). 색인
+        상태가 실패로 적힌 문서는 상태가 있어 든다."""
         ...
 
     async def list_live_document_ids(self, knowledge_base_id: UUID) -> list[UUID]:
@@ -415,11 +508,11 @@ class DocumentStore(Protocol):
 
     async def list_stalled_ids_of_source(self, source_id: UUID, limit: int) -> list[UUID]:
         """그 원천의, 지워지지 않은 문서 가운데 색인이 멈춘 문서의 ID를 ID 순으로 `limit`개까지
-        낸다. 색인이 멈춘 문서는 대상 판(그룹이 든 지식베이스의 현재 판과 건설 중인 판) 가운데 그
-        문서의 지금 내용으로 색인되지 않은 판이 있는데 그 문서의 색인 작업이 대기 중도 실행 중도
-        아닌 문서다. 지금 내용으로 색인되지 않은 판은 색인 상태가 `pending`이거나 상태 행이 없거나,
-        `indexed`인데 만든 내용 해시가 문서의 내용 해시와 다른 판이다. `failed`는 정착한 것으로
-        본다. 색인 작업을 넣으면 다음에 부를 때 빠진다."""
+        낸다. 색인이 멈춘 문서는 대상 버전(그룹이 든 지식베이스의 현재 버전과 만드는 중인 버전)
+        가운데 그 문서의 지금 내용으로 색인되지 않은 버전이 있는데 그 문서의 색인 작업이 대기 중도
+        실행 중도 아닌 문서다. 지금 내용으로 색인되지 않은 버전은 색인 상태가 `pending`이거나 상태
+        행이 없거나, `indexed`인데 만든 내용 해시가 문서의 내용 해시와 다른 버전이다. `failed`는
+        정착한 것으로 본다. 색인 작업을 넣으면 다음에 부를 때 빠진다."""
         ...
 
     async def has_documents_held_by_source(self, source_id: UUID) -> bool:
@@ -436,6 +529,19 @@ class DocumentStore(Protocol):
     async def has_documents_deleted_with_source(self, source_id: UUID) -> bool:
         """그 원천에 원천과 함께 지워졌다는 표시가 남은 문서(삭제 기록 행이 아닌 것)가 있는가.
         정리 작업이 멈춘 원천 복구 작업을 찾는 데 쓴다."""
+        ...
+
+    async def list_ids_of_source_outside_group(
+        self, source_id: UUID, group_id: UUID, limit: int
+    ) -> list[UUID]:
+        """그 원천의 문서 가운데 그룹이 `group_id`가 아닌 것(지워지지 않은 문서와 임시 삭제 문서.
+        삭제 기록 행은 아니다)의 ID를 ID 순으로 `limit`개까지 낸다. 그룹 옮기기 작업이 묶음을
+        고르는 데 쓴다. 옮긴 문서는 다음에 부를 때 빠지므로 되풀이해 부르면 끝에 이른다."""
+        ...
+
+    async def count_of_source_outside_group(self, source_id: UUID, group_id: UUID) -> int:
+        """`list_ids_of_source_outside_group`이 낼 문서의 수 전부. 그룹 옮기기 작업이 아직 옮기지
+        않은 문서의 수다."""
         ...
 
     async def has_undeleted_documents(self, source_id: UUID) -> bool:
@@ -471,41 +577,58 @@ class DocumentStore(Protocol):
 
 
 class VectorIndex(Protocol):
-    """조각, 보관 조각, 색인 상태. 색인 판마다의 HNSW 부분 색인을 맡는다. 작업 단위 안에서
+    """조각, 보관 조각, 색인 상태. 색인 버전마다의 HNSW 부분 색인을 맡는다. 작업 단위 안에서
     얻는다."""
 
     async def create_version_index(self, version: IndexVersion) -> None:
-        """판의 HNSW 부분 색인을 만든다(판 행을 만드는 작업 단위의 커밋 직전)."""
+        """버전의 HNSW 부분 색인을 만든다(버전 행을 만드는 작업 단위의 커밋 직전)."""
+        ...
+
+    async def has_version_index(self, index_version_id: UUID) -> bool:
+        """버전의 HNSW 부분 색인이 있는지 본다(맞추기 작업의 첫째 일)."""
         ...
 
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
     ) -> None:
-        """그 (문서, 판)의 옛 조각을 지우고 새 조각을 넣는다."""
+        """그 (문서, 버전)의 옛 조각을 지우고 새 조각을 넣는다."""
+        ...
+
+    async def delete_chunks_outside_groups(
+        self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
+    ) -> int:
+        """`index_version_ids`의 버전에서 조각의 그룹이 그 지식베이스에 들어 있지 않은 조각을 최대
+        `limit`개 지우고 지운 수를 낸다(맞추기 작업의 셋째 일). 다른 작업 단위가 잠근 조각은
+        건너뛴다 (`FOR UPDATE SKIP LOCKED`). 소속은 이 문장이 도는 때에 읽는다."""
         ...
 
     async def update_chunk_copies(self, document: Document) -> None:
-        """그 문서의 모든 판의 조각(물러난 판의 것도)에서 복사 칸(그룹, 갱신일, 시행일, 접근 그룹)을
-        문서 행의 지금 값으로 고친다. 삭제 보관함은 복구가 문서 행의 값으로 다시 쓰므로 건드리지
-        않는다."""
+        """그 문서의 모든 버전의 조각(물러난 버전의 것도)에서 복사 칸(그룹, 갱신일, 시행일, 접근
+        그룹)을 문서 행의 지금 값으로 고친다. 삭제 보관함은 복구가 문서 행의 값으로 다시 쓰므로
+        건드리지 않는다."""
+        ...
+
+    async def set_archived_chunk_group(self, document_id: UUID, group_id: UUID) -> None:
+        """삭제 보관함에 있는 그 문서의 조각의 그룹만 바꾼다. 복구는 문서 행의 값으로 다시 쓰지만,
+        보관 조각이 옛 그룹을 가리키면 그 그룹을 삭제할 수 없어 그룹 옮기기가 함께 바꾼다."""
         ...
 
     async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
-        """그 문서의 조각을 지운다. 판을 주지 않으면 모든 판의 것이다."""
+        """그 문서의 조각을 지운다. 버전을 주지 않으면 모든 버전의 것이다."""
         ...
 
     async def archive_chunks(self, document_id: UUID, archived_at: datetime) -> None:
-        """그 문서의 모든 판의 조각을 삭제 보관함으로 옮긴다. 검색 표에는 남기지 않는다."""
+        """그 문서의 모든 버전의 조각을 삭제 보관함으로 옮긴다. 검색 표에는 남기지 않는다."""
         ...
 
     async def restore_archived_chunks(
         self, document: Document, index_version_ids: Sequence[UUID]
     ) -> dict[UUID, int]:
-        """보관 조각 가운데 `index_version_ids`의 판의 것이면서 만든 내용 해시가 문서의 내용 해시와
-        같은 것을 복사 칸(그룹, 갱신일, 시행일, 접근 그룹)을 문서의 지금 값으로 쓴 채 검색 표로
-        되돌리고, 조각이 돌아온 판마다 돌아온 수를 낸다. 돌아온 판만 키로 든다. 삭제 보관함은
-        건드리지 않는다(`delete_archived_chunks`가 지운다). 되돌리는 일과 센 수가 한 문장이어야
-        해서 조회와 변경을 나누지 않고 수를 돌려준다."""
+        """보관 조각 가운데 `index_version_ids`의 버전의 것이면서 만든 내용 해시가 문서의 내용
+        해시와 같은 것을 복사 칸(그룹, 갱신일, 시행일, 접근 그룹)을 문서의 지금 값으로 쓴 채 검색
+        표로 되돌리고, 조각이 돌아온 버전마다 돌아온 수를 낸다. 돌아온 버전만 키로 든다. 삭제
+        보관함은 건드리지 않는다(`delete_archived_chunks`가 지운다). 되돌리는 일과 센 수가 한
+        문장이어야 해서 조회와 변경을 나누지 않고 수를 돌려준다."""
         ...
 
     async def delete_archived_chunks(self, document_id: UUID) -> None:
@@ -513,52 +636,72 @@ class VectorIndex(Protocol):
         ...
 
     async def count_chunks(self, document_id: UUID, index_version_id: UUID) -> int:
-        """그 (문서, 판)의 조각 수."""
+        """그 (문서, 버전)의 조각 수."""
         ...
 
-    async def count_version_chunks(self, index_version_id: UUID) -> int:
-        """그 판에 든 조각의 수. 삭제 보관함의 조각은 세지 않는다."""
+    async def sum_chunks_by_group(
+        self, index_version_id: UUID, group_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        """그 버전에서 그룹마다 지워지지 않은 문서가 가진 조각 수의 합. 문서의 원천이 지워졌으면
+        그 문서의 수는 더하지 않는다. 조각 표를 세지 않고 색인 상태에 적힌 조각 수를 더한다
+        (group-kb 명세 "관리 API"의 끝). 조각이 없는 그룹은 키로 들지 않는다."""
         ...
 
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
-        """그 (문서, 판)의 조각을 순번 순으로 낸다(토크나이저 판만 다른 판이 복사해 갈 재료)."""
+        """그 (문서, 버전)의 조각을 순번 순으로 낸다(토크나이저 버전만 다른 버전이 복사해 갈
+        재료)."""
         ...
 
     async def list_chunk_page(
         self, document_id: UUID, index_version_id: UUID, after: int | None, limit: int
     ) -> list[ChunkListing]:
-        """그 (문서, 판)의 조각을 순번 순으로 `limit`개 낸다. `after`를 주면 그 순번보다 큰 것부터다
-        (관리 화면의 조각 목록)."""
+        """그 (문서, 버전)의 조각을 순번 순으로 `limit`개 낸다. `after`를 주면 그 순번보다 큰
+        것부터다 (관리 화면의 조각 목록)."""
         ...
 
     async def count_states(self, index_version_id: UUID) -> dict[IndexStateStatus, int]:
-        """그 판의 색인 상태를 상태마다 센다. 행이 없는 상태는 키로 들지 않는다(재색인의 진행과
+        """그 버전의 색인 상태를 상태마다 센다. 행이 없는 상태는 키로 들지 않는다(재색인의 진행과
         전환 검사)."""
         ...
 
     async def create_pending_states(
         self, index_version_id: UUID, document_ids: Sequence[UUID], now: datetime
     ) -> None:
-        """그 판에 문서마다 색인 상태 `pending`을 쓴다(재색인 시작)."""
+        """그 버전에 문서마다 색인 상태 `pending`을 쓴다(재색인 시작)."""
         ...
 
     async def get_state(self, document_id: UUID, index_version_id: UUID) -> IndexState | None: ...
 
     async def save_state(self, state: IndexState) -> None:
-        """(문서, 판)의 색인 상태를 쓴다. 이미 있으면 덮는다."""
+        """(문서, 버전)의 색인 상태를 쓴다. 이미 있으면 덮는다."""
         ...
 
     async def delete_state(self, document_id: UUID, index_version_id: UUID) -> None:
-        """(문서, 판)의 색인 상태를 지운다. 없으면 아무것도 하지 않는다."""
+        """(문서, 버전)의 색인 상태를 지운다. 없으면 아무것도 하지 않는다."""
         ...
 
-    async def delete_states(self, document_id: UUID) -> None:
-        """그 문서의 색인 상태를 모든 판에서 지운다(물러난 판의 것도)."""
+    async def list_pending_versions(self, document_id: UUID) -> list[IndexVersion]:
+        """만드는 중인 버전 가운데 그 문서의 색인 상태가 `pending`인 것을 버전 ID 순으로 낸다."""
+        ...
+
+    async def delete_states(self, document_id: UUID) -> list[IndexVersion]:
+        """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도). 지운 것 가운데
+        `pending`이 있던 만드는 중인 버전을 버전 ID 순으로 낸다. 지우는 문장이 본 것이라,
+        `list_pending_versions`로 먼저 읽은 뒤에 커밋된 `pending`도 든다."""
+        ...
+
+    async def delete_states_of_version(self, index_version_id: UUID) -> None:
+        """그 버전의 색인 상태를 모두 지운다(지식베이스 삭제). 조각 행은 지우지 않는다."""
+        ...
+
+    async def delete_states_of_group(self, index_version_id: UUID, group_id: UUID) -> None:
+        """그 버전에서 그 그룹의 문서가 가진 색인 상태를 모두 지운다(그룹 빼기). 조각 행은 지우지
+        않는다. 조각이 차지한 자리는 맞추기 작업이 뒤에서 묶음으로 비운다."""
         ...
 
     async def search_candidates(self, query: SearchQuery) -> SearchCandidates:
-        """벡터와 키워드 후보를 SQL 하나로 모아 RRF로 합친다. 같은 문장에서 질의한 판이 아직
-        현재 판인지도 읽는다. 벡터 질의는 판의 HNSW 부분 색인을 탄다."""
+        """벡터와 키워드 후보를 SQL 하나로 모아 RRF로 합친다. 같은 문장에서 질의한 버전이 아직
+        현재 버전인지도 읽는다. 벡터 질의는 버전의 HNSW 부분 색인을 탄다."""
         ...
 
     async def diagnose_candidates(
@@ -598,11 +741,23 @@ class JobQueue(Protocol):
         request_id: UUID,
         now: datetime,
     ) -> Job | None:
-        """원천 단위 작업(`sync_source`, `delete_source`, `restore_source`)을 넣는다. 같은 원천의
+        """원천 단위 작업(`sync_source`, `delete_source`, `restore_source`, `move_source_group`)을
+        넣는다. 같은 원천의
         같은 종류 작업이 대기 중이거나 실행 중이면 아무것도 넣지 않고 `None`을 낸다. 있는지 보는
         일과 넣는 일이 한 문장(`INSERT … ON CONFLICT DO NOTHING`)이어야 같은 원천에 동시에 넣어도
         하나만 들어가므로 조회와 변경을 나누지 않고 `Job`이나 `None`을
         돌려준다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다)."""
+        ...
+
+    async def enqueue_reconcile(
+        self, knowledge_base_id: UUID | None, request_id: UUID, now: datetime
+    ) -> Job:
+        """맞추기 작업(`reconcile_knowledge_base`)을 넣는다. `knowledge_base_id`는 옵션에 담고,
+        비우면 주인 없는 버전만 비우는 작업이다. 같은 지식베이스(둘 다 비운 것도 같은 것이다)에 대기
+        중인 작업이 이미 있으면 새 행 없이 그 작업을 다시 써서 낸다(요청 ID를 바꾸고 실행 시각을
+        앞으로만 당긴다). 그 행은 이 작업 단위가 끝날 때까지 잠겨, 작업자는 요청이 커밋한 뒤에야 그
+        작업을 꺼낸다. 실행 중인 작업은 대기 중인 것으로 세지 않는다. 있는지 보는 일과 넣는 일이 한
+        문장이어야 해서 조회와 변경을 나누지 않고 `Job`을 돌려준다."""
         ...
 
     async def enqueue_cleanup(self, since: datetime, request_id: UUID, now: datetime) -> Job | None:
@@ -625,8 +780,8 @@ class JobQueue(Protocol):
         ...
 
     async def delete_jobs_of_source(self, source_id: UUID) -> None:
-        """그 원천을 가리키는 작업 행(동기화, 원천 삭제, 원천 복구)을 상태와 상관없이 모두
-        지운다. 원천 행을 지우기 전에 부른다."""
+        """그 원천을 가리키는 작업 행(동기화, 원천 삭제, 원천 복구, 그룹 옮기기)을 상태와
+        상관없이 모두 지운다. 원천 행을 지우기 전에 부른다."""
         ...
 
     async def delete_queued(self, document_id: UUID) -> None:
@@ -675,7 +830,7 @@ class JobQueue(Protocol):
 
     async def has_active_source_job(self, source_id: UUID, kinds: Sequence[JobKind]) -> bool:
         """그 원천에 `kinds` 가운데 한 종류의 작업이 대기(`queued`)나 실행 중(`running`)인지
-        본다. 원천을 지우거나 복구하는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
+        본다. 원천을 지우거나 복구하거나 그룹을 바꾸는 요청이 앞의 작업이 끝났는지 볼 때 쓴다."""
         ...
 
     async def queue_report(self, now: datetime) -> JobQueueReport:
@@ -738,7 +893,7 @@ class JobQueue(Protocol):
         하나(`SKIP LOCKED`)라서 두 쪽이 함께 봐도 한쪽만 가져간다. 먹으면 담당과 시도 횟수가 바뀌고
         기한이 `lease_seconds` 뒤로 새로 잡힌다. 가져간 작업은 `finish`나 `update_options`로 닫는다.
         없으면 `None`이다. 백업을 다시 만들라는 뜻이 아니다. 작업자의 `claim`은 이 작업을 꺼내지
-        않는다."""
+        건드리지 않는다."""
         ...
 
     async def update_options(self, job: Job, options: Mapping[str, JsonValue]) -> bool:
@@ -800,7 +955,12 @@ class JobQueue(Protocol):
         있거나 이 시도가 쓴 작업 행이 아니면 아무것도 쓰지 않고 `False`다. 같은 문서의 대기 작업은
         부분 유일 색인으로 하나라서, 되돌리는 일과 다른 대기 작업을 보는 일이 한 문장이어야 해
         조회와 변경을 나누지 않는다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다). 문서 행과
-        지식베이스 행(`SHARE`)을 잠근 뒤 `hold_attempt` 다음에 부른다."""
+        지식베이스 행(`SHARE`)을 잠근 뒤 `hold_attempt` 다음에 부른다.
+
+        맞추기 작업은 문서가 아니라 옵션의 지식베이스 UUID(비운 것끼리도 같은 것이다)가 같은 대기
+        맞추기 작업을 본다. 같은 지식베이스에 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 이 쓰기가
+        유일 제약에 걸려 그 쪽의 커밋을 기다린 뒤 위반으로 끝난다. 그 위반도 다른 대기 작업이 있는
+        것과 같으니 아무것도 쓰지 않고 `False`다(작업 단위는 그대로 이어 쓸 수 있다)."""
         ...
 
     async def has_other_job_from_start(self, document_id: UUID, excluding_job_id: UUID) -> bool:
@@ -817,24 +977,36 @@ class JobQueue(Protocol):
 
 
 class IndexMaintenance(Protocol):
-    """물러난 판의 정리. 작업 단위 밖에서 부른다. `DROP INDEX CONCURRENTLY`는 트랜잭션 안에서 부를
+    """물러난 버전의 정리. 작업 단위 밖에서 부른다. `DROP INDEX CONCURRENTLY`는 트랜잭션 안에서 부를
     수 없고(`25001`), 조각은 묶음마다 별도 트랜잭션에서 지워 큰 지식베이스에서도 한 트랜잭션을 길게
-    하지 않는다(명세 "수집 파이프라인과 작업"의 판 전환 항목). 정리는 여러 작업자가 겹쳐 돌아도
+    하지 않는다(명세 "수집 파이프라인과 작업"의 버전 전환 항목). 정리는 여러 작업자가 겹쳐 돌아도
     안전하다."""
 
     async def list_versions_to_clean(
         self, knowledge_base_id: UUID | None = None
     ) -> list[IndexVersion]:
-        """물러난 판 가운데 HNSW 색인이나 조각이 남은 것. 지식베이스를 주면 그 지식베이스의
-        것만이다."""
+        """물러난 버전 가운데 HNSW 색인이나 조각이 남은 것. 지식베이스를 주면 그 지식베이스의
+        것만이다. 주지 않으면 주인 없는 버전은 남은 것이 없어도 행이 있는 동안 늘 낸다(조각과
+        벡터 색인을 비운 뒤 행을 지우기 전에 멈춘 작업을 다음 정리가 끝까지 하게 한다)."""
         ...
 
     async def drop_version_index(self, index_version_id: UUID) -> None:
-        """판의 HNSW 부분 색인을 `DROP INDEX CONCURRENTLY IF EXISTS`로 지운다."""
+        """버전의 HNSW 부분 색인을 `DROP INDEX CONCURRENTLY IF EXISTS`로 지운다."""
         ...
 
     async def delete_version_chunks(self, index_version_id: UUID, limit: int) -> int:
-        """판의 조각을 최대 `limit`개 지우고 지운 수를 낸다. 한 번이 한 트랜잭션이다."""
+        """버전의 조각을 최대 `limit`개 지우고 지운 수를 낸다. 한 번이 한 트랜잭션이다."""
+        ...
+
+    async def delete_version_archived_chunks(self, index_version_id: UUID, limit: int) -> int:
+        """버전의 삭제 보관함 조각을 최대 `limit`개 지우고 지운 수를 낸다. 한 번이 한
+        트랜잭션이다(주인 없는 버전을 비울 때만 부른다)."""
+        ...
+
+    async def delete_ownerless_version(self, index_version_id: UUID) -> None:
+        """주인 없는 버전의 행을 지운다. 그 행을 고치는 잠금으로 잡은 뒤 조각과 삭제 보관함의
+        조각이 남았는지 다시 보고, 남았으면 지우지 않는다(다음 정리가 다시 비운다). 그 버전을
+        가리키는 색인 상태를 함께 지운다. 한 트랜잭션이다."""
         ...
 
 
@@ -1119,7 +1291,7 @@ class OperatorStore(Protocol):
 
     async def mark_refresh_token_used(self, token_hash: str, used_at: datetime) -> None:
         """그 번호를 쓴 것으로 적는다. 쓴 시각은 처음 쓴 때 한 번만 적고, 이미 적혀 있으면 바꾸지
-        않는다."""
+        건드리지 않는다."""
         ...
 
     async def add_refresh_token(
@@ -1518,7 +1690,7 @@ class ServiceReach(Protocol):
 
 
 class SchemaRevisionReader(Protocol):
-    """데이터베이스에 적힌 모양 번호(마이그레이션 판)를 읽는 포트(diag-bundle 명세 "점검과 결과
+    """데이터베이스에 적힌 모양 번호(마이그레이션 버전)를 읽는 포트(diag-bundle 명세 "점검과 결과
     코드"). 한도는 부르는 쪽이 건다. 한도가 지나면 부르는 쪽이 이 호출을 취소하므로, 취소를
     받으면 쥐고 있던 연결을 돌려주거나 닫아야 한다."""
 
@@ -1555,8 +1727,8 @@ class ServiceAddressReader(Protocol):
     올라온다. 주소는 접속 정보가 든 채로 읽히므로 부르는 쪽이 호스트와 포트만 묶음에 싣는다."""
 
     async def read_embedding_addresses(self) -> list[str]:
-        """지식베이스와 살아 있는 색인 판(현재 판과 만드는 중인 판)에 적힌 임베딩 주소들.
-        지식베이스의 이름 차례로, 지식베이스 자신의 주소 다음에 그 지식베이스의 살아 있는 판의
+        """지식베이스와 살아 있는 색인 버전(현재 버전과 만드는 중인 버전)에 적힌 임베딩 주소들.
+        지식베이스의 이름 차례로, 지식베이스 자신의 주소 다음에 그 지식베이스의 살아 있는 버전의
         주소를 적는다. 같은 주소가 여러 번 나올 수 있다."""
         ...
 

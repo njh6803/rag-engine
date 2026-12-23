@@ -1,4 +1,4 @@
-"""색인 판 요소 넷을 설정에서 계산하는 함수(명세 "데이터 모델과 스키마"의 색인 판 요소)."""
+"""색인 버전 요소 넷을 설정에서 계산하는 함수(명세 "데이터 모델과 스키마"의 색인 버전 요소)."""
 
 from dataclasses import replace
 from importlib.metadata import version
@@ -23,7 +23,7 @@ def test_같은_설정은_같은_요소를_낸다() -> None:
     )
 
 
-def test_스키마_판과_임베딩_모델과_차원을_요소에_싣는다() -> None:
+def test_스키마_버전과_임베딩_모델과_차원을_요소에_싣는다() -> None:
     elements = compute_index_elements("BAAI/bge-m3", 1024, CHUNKING)
 
     assert elements.schema_version == 1
@@ -47,7 +47,7 @@ def test_청킹_설정이_바뀌면_청킹_해시가_바뀐다(changed: Chunking
     assert after.tokenizer_version == before.tokenizer_version
 
 
-def test_토크나이저_판은_kiwipiepy와_모델과_키워드_규칙의_판을_붙인다() -> None:
+def test_토크나이저_버전은_kiwipiepy와_모델과_키워드_규칙의_버전을_붙인다() -> None:
     elements = compute_index_elements("BAAI/bge-m3", 1024, CHUNKING)
 
     assert version("kiwipiepy") in elements.tokenizer_version
@@ -55,7 +55,7 @@ def test_토크나이저_판은_kiwipiepy와_모델과_키워드_규칙의_판�
     assert f"keyword-rules {index_elements.KEYWORD_RULES_VERSION}" in elements.tokenizer_version
 
 
-def test_문장_분리기_판이_바뀌면_청킹_해시가_바뀐다(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_문장_분리기_버전이_바뀌면_청킹_해시가_바뀐다(monkeypatch: pytest.MonkeyPatch) -> None:
     before = compute_index_elements("BAAI/bge-m3", 1024, CHUNKING)
     monkeypatch.setattr(index_elements, "_installed_version", _newer_version)
 
@@ -65,7 +65,7 @@ def test_문장_분리기_판이_바뀌면_청킹_해시가_바뀐다(monkeypatc
     assert after.tokenizer_version != before.tokenizer_version
 
 
-def test_구조_우선_전략의_구현_판이_바뀌면_청킹_해시만_바뀐다(
+def test_구조_우선_전략의_구현_버전이_바뀌면_청킹_해시만_바뀐다(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     before = compute_index_elements("BAAI/bge-m3", 1024, CHUNKING)
@@ -77,7 +77,9 @@ def test_구조_우선_전략의_구현_판이_바뀌면_청킹_해시만_바뀐
     assert after.tokenizer_version == before.tokenizer_version
 
 
-def test_키워드_규칙의_판이_바뀌면_토크나이저_판만_바뀐다(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_키워드_규칙의_버전이_바뀌면_토크나이저_버전만_바뀐다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     before = compute_index_elements("BAAI/bge-m3", 1024, CHUNKING)
     monkeypatch.setattr(index_elements, "KEYWORD_RULES_VERSION", "2")
 

@@ -465,7 +465,7 @@ async def test_상한이_절_경로와_특수_토큰을_담기에_너무_작으�
         await chunk(blocks, 8, meter=CharMeter(special=7))
 
 
-# 전략 이름과 판.
+# 전략 이름과 버전.
 
 
 async def test_구조_우선이_아닌_전략_이름은_설정_오류다() -> None:
@@ -481,7 +481,7 @@ def test_전략_이름으로_구현을_고르고_모르는_이름은_설정_오�
         chunker_for("semantic")
 
 
-def test_청킹이_아는_전략_이름은_색인_판_요소_계산도_안다() -> None:
+def test_청킹이_아는_전략_이름은_색인_버전_요소_계산도_안다() -> None:
     for strategy in STRATEGIES:
         compute_index_elements(
             "BAAI/bge-m3",
@@ -490,9 +490,9 @@ def test_청킹이_아는_전략_이름은_색인_판_요소_계산도_안다() 
         )
 
 
-async def test_구조_우선_전략_판_1의_표본은_고정된_조각을_낸다() -> None:
+async def test_구조_우선_전략_버전_1의_표본은_고정된_조각을_낸다() -> None:
     # 이 표본이 달라지면 전략의 규칙이 바뀐 것이다. 규칙을 바꾸면 `STRUCTURE_FIRST_VERSION`을 올리고
-    # 이 표본의 기대를 새 판 것으로 고친다(청킹 해시가 달라져 "재색인 필요"로 드러난다).
+    # 이 표본의 기대를 새 버전의 것으로 고친다(청킹 해시가 달라져 "재색인 필요"로 드러난다).
     assert STRUCTURE_FIRST_VERSION == "1"
     blocks = blocks_of(
         ("h1", "제3조 정의", 1),

@@ -7,7 +7,7 @@
 // 이 부품은 서버 요청을 모른다. 칸의 값은 쓰는 쪽이 들고(`value`), 바뀔 때마다 `onChange` 로 새 값을 받는다.
 import { Button, TextField } from "@rag-engine/ui";
 import type { ReactNode } from "react";
-import type { Group } from "../../api/folders";
+import type { Group } from "../../api/groups";
 import type { ScheduleDraft } from "../../format/schedule";
 import type { SourceIssues } from "../../format/sourceIssues";
 import type { CheckOutcome } from "../../hooks/queries/sources/folders";
@@ -16,7 +16,7 @@ import { LinkButton } from "../molecules/LinkButton";
 import { SelectField } from "../molecules/SelectField";
 import { SchedulePicker } from "./SchedulePicker";
 
-/** 양식의 값. 그룹은 고른 그룹의 UUID 이고, 빈 글자이면 목록의 첫 그룹을 고른 것으로 본다(`effectiveGroup`). */
+/** 양식의 값. 그룹은 고른 그룹의 UUID 이고, 빈 글자이면 기본 그룹을 고른 것으로 본다(`effectiveGroup`). */
 export interface SourceCreateValue {
   readonly name: string;
   readonly folder: string;
@@ -26,9 +26,15 @@ export interface SourceCreateValue {
   readonly schedule: ScheduleDraft;
 }
 
-/** 칸에 보이는 그룹의 UUID. 아직 고르지 않았으면 목록의 첫 그룹이고, 목록이 비었으면 빈 글자다. */
+/**
+ * 칸에 보이는 그룹의 UUID. 아직 고르지 않았으면 기본 그룹이다(이름순 첫 그룹이 아니다). 목록에 기본
+ * 그룹이 없으면 첫 그룹이고, 목록이 비었으면 빈 글자다.
+ */
 export function effectiveGroup(value: SourceCreateValue, groups: readonly Group[]): string {
-  return value.group !== "" ? value.group : (groups[0]?.id ?? "");
+  if (value.group !== "") {
+    return value.group;
+  }
+  return (groups.find((group) => group.is_default) ?? groups[0])?.id ?? "";
 }
 
 interface SourceCreateFormProps {

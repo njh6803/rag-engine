@@ -29,17 +29,17 @@ def async_database_url(database_url: str) -> str:
 
 
 def head_revision() -> str:
-    """이 체크아웃이 올리는 스키마의 판(alembic 판의 머리). 데이터베이스에는 닿지 않는다."""
+    """이 체크아웃이 올리는 스키마의 버전(alembic 버전의 머리). 데이터베이스에는 닿지 않는다."""
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
     head = ScriptDirectory.from_config(config).get_current_head()
     if head is None:
-        raise RuntimeError("alembic 판이 하나도 없다")
+        raise RuntimeError("alembic 버전이 하나도 없다")
     return head
 
 
 def revision_chain() -> list[str]:
-    """이 체크아웃이 아는 alembic 판의 번호를 오래된 것부터 머리까지 차례로 낸다. 복원이 백업의
+    """이 체크아웃이 아는 alembic 버전의 번호를 오래된 것부터 머리까지 차례로 낸다. 복원이 백업의
     모양 번호가 이 서버의 사슬에 있는지 가릴 때 쓴다. 데이터베이스에는 닿지 않는다."""
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))

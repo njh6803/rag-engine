@@ -4,9 +4,9 @@
 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 `v1` 그대로 지우거나 뜻을 바꾼다
 (원칙 VII, ADR 0031). 시각은 UTC `Z`로 낸다(ADR 0015). `status`는 문서에서는 `received`, `parsed`,
 `failed`, `skipped`, `deleted` 다섯이고, 색인 상태에서는 `pending`, `indexed`, `failed`이거나 그
-판에 색인 상태 행이 없으면 null이다. 건너뜀(`skipped`)은 실패가 아니다. 암호가 걸렸거나(`encrypted`)
-색인할 글이 없어서(`no_text`) 색인할 것이 없는 문서이고, 까닭은 문서의 `skip_reason`에 실린다.
-건너뛴 문서의 색인 상태는 조각 0개인 `indexed`다.
+버전에 색인 상태 행이 없으면 null이다. 건너뜀(`skipped`)은 실패가 아니다. 암호가
+걸렸거나(`encrypted`) 색인할 글이 없어서(`no_text`) 색인할 것이 없는 문서이고, 까닭은 문서의
+`skip_reason`에 실린다. 건너뛴 문서의 색인 상태는 조각 0개인 `indexed`다.
 """
 
 from datetime import UTC, datetime
@@ -15,10 +15,11 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
+from rag_engine.app.admin_groups import retention_ends_at
 from rag_engine.app.admin_queries import DocumentReport, IndexReport, JobReport
 from rag_engine.domain.entities import (
     DocumentState,
-    Group,
+    GroupUsage,
     IndexStateStatus,
     IndexVersionStatus,
     Job,
@@ -39,17 +40,17 @@ type UtcTime = Annotated[datetime, AfterValidator(_utc)]
 
 
 class IndexStatusResponse(BaseModel):
-    """문서가 지식베이스 하나의 살아 있는 판 하나에 반영된 모양."""
+    """문서가 지식베이스 하나의 살아 있는 버전 하나에 반영된 모양."""
 
     model_config = ConfigDict(frozen=True)
 
     knowledge_base_id: UUID = Field(description="지식베이스의 UUID")
     knowledge_base: str = Field(description="지식베이스 이름")
     index_version: IndexVersionStatus = Field(
-        description="`current`(현재 판)나 `building`(건설 중인 판)"
+        description="`current`(현재 버전)나 `building`(만드는 중인 버전)"
     )
-    status: IndexStateStatus | None = Field(description="그 판에 색인 상태 행이 없으면 null")
-    chunk_count: int = Field(description="그 판에 든 그 문서의 조각 수")
+    status: IndexStateStatus | None = Field(description="그 버전에 색인 상태 행이 없으면 null")
+    chunk_count: int = Field(description="그 버전에 든 그 문서의 조각 수")
     error_code: ErrorCode | None = Field(description="색인이 실패했을 때의 오류 코드")
 
     @staticmethod
@@ -79,12 +80,14 @@ class DocumentResponse(BaseModel):
     error_code: ErrorCode | None = Field(description="파싱이 영구 실패한 문서의 오류 코드")
     overall_status: OverallStatus = Field(
         description="화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이"
-        " 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 건너뜀은 `skipped`,"
-        " 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가"
-        " 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다"
+        " 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이"
+        " 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은"
+        " `skipped`,"
+        " 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태로 서버가"
+        " 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다"
     )
     overall_error_code: ErrorCode | None = Field(
-        description="`overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의"
+        description="`overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 버전의"
         " 오류 코드다"
     )
     skip_reason: SkipReason | None = Field(
@@ -96,7 +99,7 @@ class DocumentResponse(BaseModel):
     created_at: UtcTime
     deleted_at: UtcTime | None
     indexes: list[IndexStatusResponse] = Field(
-        description="지식베이스 이름 순이고 한 지식베이스 안에서는 현재 판이 먼저다."
+        description="지식베이스 이름 순이고 한 지식베이스 안에서는 현재 버전이 먼저다."
         " 지운 문서는 비어 있다"
     )
 
@@ -133,7 +136,7 @@ class DocumentListResponse(BaseModel):
 
 
 class DocumentRestoredResponse(BaseModel):
-    """문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 판이 있어 색인 작업을 넣었으면
+    """문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 버전이 있어 색인 작업을 넣었으면
     그 작업의 식별자다(`GET /jobs/{id}`로 본다)."""
 
     model_config = ConfigDict(frozen=True)
@@ -215,8 +218,17 @@ class JobDetailResponse(BaseModel):
         )
 
 
+class KnowledgeBaseRefResponse(BaseModel):
+    """지식베이스 하나를 가리키는 짧은 값."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID = Field(description="지식베이스의 UUID")
+    name: str = Field(description="지식베이스 이름")
+
+
 class GroupResponse(BaseModel):
-    """그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다."""
+    """그룹 하나와 그 그룹에 걸린 수. 그룹 목록과 원천 만들기 창의 그룹 칸이 쓴다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -227,10 +239,53 @@ class GroupResponse(BaseModel):
     )
     name: str = Field(description="그룹 이름")
     description: str = Field(description="그룹의 설명. 적지 않았으면 빈 글자")
+    is_default: bool = Field(
+        description="기본 그룹인지. 그룹을 적지 않은 수집과 원천 만들기가 이 그룹을 쓴다"
+    )
+
+    knowledge_bases: list[KnowledgeBaseRefResponse] = Field(
+        description="이 그룹이 든 지식베이스(UUID와 이름). 이름 순이다. 어느 지식베이스에도 들지"
+        " 않았으면 비어 있다"
+    )
+    document_count: int = Field(description="지워지지 않은 문서의 수")
+    source_count: int = Field(
+        description="지워지지 않은 가져오는 원천의 수. 밀어 넣는 원천은 세지 않는다"
+    )
 
     @staticmethod
-    def of(group: Group) -> "GroupResponse":
-        return GroupResponse(id=group.id, name=group.name, description=group.description)
+    def of(usage: GroupUsage) -> "GroupResponse":
+        return GroupResponse(
+            id=usage.group.id,
+            name=usage.group.name,
+            description=usage.group.description,
+            is_default=usage.group.is_default,
+            knowledge_bases=[
+                KnowledgeBaseRefResponse(id=ref.id, name=ref.name) for ref in usage.knowledge_bases
+            ],
+            document_count=usage.document_count,
+            source_count=usage.source_count,
+        )
+
+
+class GroupDetailResponse(GroupResponse):
+    """그룹 하나의 응답. 삭제 창이 쓰는 수를 더 싣는다."""
+
+    deleted_document_count: int = Field(
+        description="임시 삭제했고 아직 완전히 지우지 않은 문서의 수"
+    )
+    deleted_source_count: int = Field(description="지운 뒤 보관 중인 가져오는 원천의 수")
+    retention_ends_at: datetime | None = Field(
+        description="보관 중인 문서와 원천이 가장 늦게 보관 기간을 마치는 때. 없으면 null"
+    )
+
+    @staticmethod
+    def detail_of(usage: GroupUsage, retention_days: int) -> "GroupDetailResponse":
+        return GroupDetailResponse(
+            **GroupResponse.of(usage).model_dump(),
+            deleted_document_count=usage.deleted_document_count,
+            deleted_source_count=usage.deleted_source_count,
+            retention_ends_at=retention_ends_at(usage, retention_days),
+        )
 
 
 class GroupListResponse(BaseModel):

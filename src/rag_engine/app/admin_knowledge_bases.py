@@ -1,10 +1,10 @@
 """지식베이스 관리 조회의 유스케이스(명세 "관리 API"의 지식베이스 목록과 조회, 스토리 33).
 
-지식베이스마다 이름, 설명, 문서 수, 현재 색인 판, "재색인 필요", 건설 중인 판의 진행을 낸다.
-"재색인 필요"는 지식베이스의 지금 설정에서 계산한 판 요소 넷이 현재 판의 넷과 다른가로 정한다
-(ADR 0008). 현재 판이 아직 없으면 필요하다. 그 까닭은 코드의 목록(`reindex_reasons`)으로 낸다.
-화면과 `migrate`의 한 줄은 이 목록만 본다. 진행은 건설 중인 판의 색인 상태 표를 상태마다 세어 낸다.
-조회는 토큰의 지식베이스 범위를 보지 않는다. 관리 API는 `admin` 토큰의 몫이다.
+지식베이스마다 이름, 설명, 문서 수, 현재 색인 버전, "재색인 필요", 만드는 중인 버전의 진행을 낸다.
+"재색인 필요"는 지식베이스의 지금 설정에서 계산한 버전 요소 넷이 현재 버전의 넷과 다른가로 정한다
+(ADR 0008). 현재 버전이 아직 없으면 필요하다. 그 까닭은 코드의 목록(`reindex_reasons`)으로 낸다.
+화면과 `migrate`의 한 줄은 이 목록만 본다. 진행은 만드는 중인 버전의 색인 상태 표를 상태마다 세어
+낸다. 낸다. 조회는 토큰의 지식베이스 범위를 보지 않는다. 관리 API는 `admin` 토큰의 몫이다.
 """
 
 from collections.abc import Mapping, Sequence
@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from rag_engine.domain.entities import (
+    Group,
     IndexElements,
     IndexStateStatus,
     IndexVersion,
@@ -25,7 +26,7 @@ from rag_engine.domain.ports import ComputeIndexElements, Transaction, UnitOfWor
 
 @dataclass(frozen=True, slots=True)
 class BuildProgress:
-    """건설 중인 판에서 문서의 색인 상태를 센 값. `total`은 색인 상태 행의 수다. 재색인을 시작한
+    """만드는 중인 버전에서 문서의 색인 상태를 센 값. `total`은 색인 상태 행의 수다. 재색인을 시작한
     뒤에 지식베이스에 든 문서는 색인 상태가 없어 세지 않는다."""
 
     version: IndexVersion
@@ -40,10 +41,22 @@ class BuildProgress:
 
 
 @dataclass(frozen=True, slots=True)
+class KnowledgeBaseGroupLine:
+    """지식베이스에 든 그룹 하나와 그 그룹의 지워지지 않은 문서 수, 현재 버전의 조각 수(현재 버전이
+    없으면 0)."""
+
+    group: Group
+    document_count: int
+    chunk_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class KnowledgeBaseReport:
-    """`chunk_count`는 현재 판에 든 조각의 수(현재 판이 없으면 0)이고, `numbers`는 그 지식베이스의
-    색인 판마다의 번호다. 번호는 판을 만든 시각의 차례로 1부터 세고, 물러난 판의 줄은 지워지지
-    않아 당겨지지 않는다."""
+    """`chunk_count`는 현재 버전에 든 조각의 수(현재 버전이 없으면 0)이고, `numbers`는 그
+    지식베이스의 색인 버전마다의 번호다. 번호는 버전을 만든 시각의 차례로 1부터 세고, 물러난 버전의
+    줄은 지워지지 않아 당겨지지 않는다. `groups`는 든 그룹을 이름 순으로 낸 것이다. 조각 수는
+    지식베이스의 그룹 집합에 드는 그룹의 색인 상태에 적힌 조각 수를 더한 값이라, 그룹을 빼 낸 직후
+    아직 비우지 못한 조각이 섞이지 않는다."""
 
     knowledge_base: KnowledgeBase
     document_count: int
@@ -53,11 +66,12 @@ class KnowledgeBaseReport:
     reindex_reasons: tuple[ReindexReason, ...]
     chunk_count: int
     numbers: Mapping[UUID, int]
+    groups: tuple[KnowledgeBaseGroupLine, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class KnowledgeBaseDetail:
-    """목록의 칸에 모든 색인 판(물러난 판 포함, 최근 순)을 더한 것."""
+    """목록의 칸에 모든 색인 버전(물러난 버전 포함, 최근 순)을 더한 것."""
 
     report: KnowledgeBaseReport
     versions: tuple[IndexVersion, ...]
@@ -81,8 +95,8 @@ async def get_knowledge_base_detail(
         knowledge_base = await transaction.catalog.get_knowledge_base_by_id(knowledge_base_id)
         if knowledge_base is None:
             raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "지식베이스를 찾을 수 없다")
-        # 번호표와 판 목록이 한 번 읽은 같은 목록에서 나와야 한다. 두 번 읽으면 그 사이에 재색인이
-        # 판을 하나 만들었을 때 목록에 번호가 없는 판이 든다.
+        # 번호표와 버전 목록이 한 번 읽은 같은 목록에서 나와야 한다. 두 번 읽으면 그 사이에 재색인이
+        # 버전을 하나 만들었을 때 목록에 번호가 없는 버전이 든다.
         versions = tuple(await transaction.catalog.list_index_versions(knowledge_base.id))
         return KnowledgeBaseDetail(
             report=await _report(transaction, compute_elements, knowledge_base, versions),
@@ -103,6 +117,14 @@ async def _report(
     )
     document_count = await transaction.documents.count_live_documents(knowledge_base.id)
     numbers = _numbers(versions)
+    groups = await transaction.catalog.list_groups_of_knowledge_base(knowledge_base.id)
+    group_ids = [group.id for group in groups]
+    documents_by_group = await transaction.documents.count_live_documents_by_group(group_ids)
+    chunks_by_group = (
+        {}
+        if current is None
+        else await transaction.index.sum_chunks_by_group(current.id, group_ids)
+    )
     return KnowledgeBaseReport(
         knowledge_base=knowledge_base,
         document_count=document_count,
@@ -114,10 +136,16 @@ async def _report(
         ),
         reindex_needed=current is None or current.elements != wanted,
         reindex_reasons=reindex_reasons(knowledge_base, current, wanted, document_count),
-        chunk_count=(
-            0 if current is None else await transaction.index.count_version_chunks(current.id)
-        ),
+        chunk_count=sum(chunks_by_group.values()),
         numbers=numbers,
+        groups=tuple(
+            KnowledgeBaseGroupLine(
+                group=group,
+                document_count=documents_by_group.get(group.id, 0),
+                chunk_count=chunks_by_group.get(group.id, 0),
+            )
+            for group in groups
+        ),
     )
 
 
@@ -127,11 +155,11 @@ def reindex_reasons(
     wanted: IndexElements,
     document_count: int,
 ) -> tuple[ReindexReason, ...]:
-    """지식베이스를 다시 색인해야 하는 까닭. 색인 판에 이미 적힌 설정과 해시와 판으로 가르고
+    """지식베이스를 다시 색인해야 하는 까닭. 색인 버전에 이미 적힌 설정과 해시와 버전으로 가르고
     새 칸이나 표를 더하지 않는다. 필요 없으면 빈 튜플이다.
 
     조각 나누기 설정이 다르면 해시도 다르지만 까닭은 설정 쪽 하나다. 설정은 같은데 해시만 다르면
-    조각 나누기의 구현이나 문장을 나누는 분석기가 달라진 것이다(`chunker_changed`). 현재 판이
+    조각 나누기의 구현이나 문장을 나누는 분석기가 달라진 것이다(`chunker_changed`). 현재 버전이
     없을 때는 지워지지 않은 문서가 하나라도 있어야 `no_current_version`을 낸다. 문서가 없으면
     다시 색인할 것이 없다. 반환 차례는 `ReindexReason`의 선언 순서다."""
     if current is None:
@@ -153,7 +181,7 @@ def reindex_reasons(
 
 
 def _numbers(versions: Sequence[IndexVersion]) -> dict[UUID, int]:
-    """판을 만든 시각의 차례로 1부터 센 번호. 시각이 같으면 식별자(UUIDv7, 시간순) 차례다."""
+    """버전을 만든 시각의 차례로 1부터 센 번호. 시각이 같으면 식별자(UUIDv7, 시간순) 차례다."""
     ordered = sorted(versions, key=lambda version: (version.created_at, version.id))
     return {version.id: number for number, version in enumerate(ordered, start=1)}
 

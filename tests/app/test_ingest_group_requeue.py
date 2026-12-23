@@ -1,7 +1,7 @@
 """수집의 갱신 갈래(명세 "수집 API"의 그룹 변경과 `requeued`, 티켓 10).
 
 실제 테스트 PostgreSQL, 실제 DOCX 파서 자식 프로세스, 실제 청커와 Kiwi 위에서 돈다. 임베딩 서버만
-`TeiStub`이다. 둘째 그룹과 지식베이스(첫 판 포함)는 `Catalog` 어댑터로 만든다.
+`TeiStub`이다. 둘째 그룹과 지식베이스(첫 버전 포함)는 `Catalog` 어댑터로 만든다.
 """
 
 import asyncio
@@ -16,7 +16,7 @@ from tests.records import NOW, make_index_version
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import Pipeline
 
-from rag_engine.app import ingest as ingest_module
+from rag_engine.app import group_move
 from rag_engine.app.index_document import index_document
 from rag_engine.domain.entities import (
     Document,
@@ -67,7 +67,7 @@ def _failed(document: Document, version: IndexVersion) -> IndexState:
 
 
 async def _chunk_groups(pipeline: Pipeline, document_id: UUID) -> list[tuple[UUID, UUID]]:
-    """조각마다 (색인 판, 복사 칸의 그룹)."""
+    """조각마다 (색인 버전, 복사 칸의 그룹)."""
     async with pipeline.engine.connect() as connection:
         rows = await connection.execute(
             sa.text(
@@ -122,7 +122,7 @@ async def test_그룹이_바뀌어도_두_그룹이_모두_든_지식베이스�
     assert state is not None and state.status is IndexStateStatus.INDEXED
 
 
-async def test_그룹이_바뀌면_물러난_판의_조각도_복사_칸을_새_그룹으로_고친다(
+async def test_그룹이_바뀌면_물러난_버전의_조각도_복사_칸을_새_그룹으로_고친다(
     pipeline: Pipeline,
 ) -> None:
     moved = await pipeline.add_group("팀B")
@@ -154,7 +154,7 @@ async def test_그룹이_바뀌면_물러난_판의_조각도_복사_칸을_새_
     assert retired.id in {version for version, _ in groups}
 
 
-async def test_빠지는_지식베이스에_건설_중인_판이_있으면_그_판도_지우고_전환_검사를_부른다(
+async def test_빠지는_지식베이스에_만드는_중인_버전이_있으면_그_버전도_지우고_전환_검사를_부른다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -171,7 +171,7 @@ async def test_빠지는_지식베이스에_건설_중인_판이_있으면_그_�
     async def record_check(_transaction: object, version: IndexVersion) -> None:
         checked.append(version)
 
-    monkeypatch.setattr(ingest_module, "check_version_switch", record_check)
+    monkeypatch.setattr(group_move, "check_version_switch", record_check)
 
     await pipeline.ingest(휴가, group=moved.id)
 
@@ -179,7 +179,7 @@ async def test_빠지는_지식베이스에_건설_중인_판이_있으면_그_�
     assert [version.id for version in checked] == [building.id]
 
 
-async def test_그룹을_바꿔도_들어오는_지식베이스의_건설_중인_판에는_전환_검사를_부르지_않는다(
+async def test_그룹을_바꿔도_들어오는_지식베이스의_만드는_중인_버전에는_전환_검사를_부르지_않는다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -197,7 +197,7 @@ async def test_그룹을_바꿔도_들어오는_지식베이스의_건설_중인
     async def record_check(_transaction: object, version: IndexVersion) -> None:
         checked.append(version)
 
-    monkeypatch.setattr(ingest_module, "check_version_switch", record_check)
+    monkeypatch.setattr(group_move, "check_version_switch", record_check)
 
     await pipeline.ingest(휴가, group=moved.id)
 
@@ -308,7 +308,7 @@ async def test_내용과_그룹이_같아도_문서가_failed이면_requeued로_
     )
 
 
-async def test_살아_있는_판의_색인_상태가_failed이면_requeued이고_작업이_다시_색인한다(
+async def test_살아_있는_버전의_색인_상태가_failed이면_requeued이고_작업이_다시_색인한다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -325,7 +325,7 @@ async def test_살아_있는_판의_색인_상태가_failed이면_requeued이고
     assert any("연차휴가" in text for text in await pipeline.chunk_texts(ingested.document_id))
 
 
-async def test_물러난_판의_실패한_색인_상태는_requeued로_세지_않는다(pipeline: Pipeline) -> None:
+async def test_물러난_버전의_실패한_색인_상태는_requeued로_세지_않는다(pipeline: Pipeline) -> None:
     ingested = await pipeline.ingest(휴가)
     await _work(pipeline)
     document = await _document(pipeline, ingested.document_id)

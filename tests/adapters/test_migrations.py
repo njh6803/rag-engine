@@ -1,4 +1,4 @@
-"""alembic 판이 색인 형식을 만든다(명세 "데이터 모델과 스키마", source-sync 명세 "데이터 모델과
+"""alembic 버전이 색인 형식을 만든다(명세 "데이터 모델과 스키마", source-sync 명세 "데이터 모델과
 스키마").
 
 `upgrade_to_head`는 자기 이벤트 루프를 열어 도므로 이 시험들은 동기 함수다. 제약은 위반하는 행을
@@ -61,8 +61,11 @@ ADMIN_TABLES = {
 # 0007이 백업 예약의 표를 더한다(`test_migrations_backup.py`).
 BACKUP_TABLES = {"backup_schedules"}
 
-# 마이그레이션 판을 더하면 이 값이 마지막 판을 따라간다.
-HEAD_REVISION = "0007"
+# 0008이 그룹의 "기본" 표시와 지식베이스의 "리랭커 사용" 칸을 더한다
+# (`test_migrations_default_marks.py`).
+
+# 마이그레이션 버전을 더하면 이 값이 마지막 버전을 따라간다.
+HEAD_REVISION = "0011"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
@@ -78,8 +81,8 @@ def _connect(url: str) -> psycopg.Connection:
 
 
 def _alembic(url: str, action: Literal["upgrade", "downgrade"], revision: str) -> None:
-    """`upgrade_to_head`가 쓰는 설정으로 판 하나를 올리거나 내린다. 판을 지정해 옛 스키마에 데이터를
-    만들어 두는 시험이 쓴다."""
+    """`upgrade_to_head`가 쓰는 설정으로 버전 하나를 올리거나 내린다. 버전을 지정해 옛 스키마에
+    데이터를 만들어 두는 시험이 쓴다."""
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
     config.attributes["url"] = async_database_url(url)
@@ -259,7 +262,7 @@ def _chunk(
     )
 
 
-def test_판을_모두_올리면_표_스물하나와_alembic_판_표를_만든다(migrated_url: str) -> None:
+def test_버전을_모두_올리면_표_스물하나와_alembic_버전_표를_만든다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         rows = connection.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
@@ -404,7 +407,7 @@ def test_문서의_메타데이터는_JSON_객체여야_한다(migrated_url: str
     assert caught.value.diag.constraint_name == "ck_documents_metadata_is_object"
 
 
-def test_같은_색인_판의_같은_문서에_같은_순번의_조각은_둘_수_없다(migrated_url: str) -> None:
+def test_같은_색인_버전의_같은_문서에_같은_순번의_조각은_둘_수_없다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         document_id = _document(connection, _source(connection), _group(connection))
         group_id = _group(connection)
@@ -433,7 +436,7 @@ def test_벡터_열은_차원을_적지_않아_다른_차원의_벡터를_함께
     assert dimensions == [(3,), (5,)]
 
 
-def test_지식베이스의_현재_판_참조는_실제_색인_판을_가리켜야_한다(migrated_url: str) -> None:
+def test_지식베이스의_현재_버전_참조는_실제_색인_버전을_가리켜야_한다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         knowledge_base_id = _knowledge_base(connection, "kb", is_default=True)
         version_id = _index_version(connection, knowledge_base_id)
@@ -452,6 +455,44 @@ def test_지식베이스의_현재_판_참조는_실제_색인_판을_가리켜�
         caught.value.diag.constraint_name
         == "fk_knowledge_bases_current_index_version_id_index_versions"
     )
+
+
+def test_색인_버전의_지식베이스_칸은_비울_수_있고_0009로_내리면_다시_못_비운다(
+    empty_database_url: str,
+) -> None:
+    _alembic(empty_database_url, "upgrade", "head")
+    with _connect(empty_database_url) as connection:
+        knowledge_base_id = _knowledge_base(connection, "kb", is_default=True)
+        version_id = _index_version(connection, knowledge_base_id)
+        connection.execute(
+            "UPDATE index_versions SET knowledge_base_id = NULL WHERE id = %s", [version_id]
+        )
+        # 주인 없는 버전이 남으면 내리기가 그 행에서 멈춘다.
+    with pytest.raises(IntegrityError, match="knowledge_base_id"):
+        _alembic(empty_database_url, "downgrade", "0009")
+
+    with _connect(empty_database_url) as connection:
+        version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
+        connection.execute("DELETE FROM index_versions WHERE id = %s", [version_id])
+    assert version == [(HEAD_REVISION,)]
+
+    _alembic(empty_database_url, "downgrade", "0009")
+    with _connect(empty_database_url) as connection:
+        with pytest.raises(errors.NotNullViolation, match="knowledge_base_id"):
+            _insert(
+                connection,
+                "index_versions",
+                knowledge_base_id=None,
+                schema_version=1,
+                embedding_endpoint="http://tei:80",
+                embedding_model="BAAI/bge-m3",
+                embedding_dimensions=1024,
+                chunking_config=Jsonb({"strategy": "structure_first"}),
+                chunking_hash="h",
+                tokenizer_version="t",
+                status="retired",
+                created_at=NOW,
+            )
 
 
 def test_키워드의_GIN_색인은_조각_표_전체에_하나이고_HNSW_색인은_만들지_않는다(
@@ -693,9 +734,18 @@ def test_가져오는_원천의_문서는_원본_경로가_비어_있을_수_있
 
 @pytest.mark.parametrize(
     "kind",
-    ["index_document", "sync_source", "delete_source", "restore_source", "cleanup", "backup"],
+    [
+        "index_document",
+        "sync_source",
+        "delete_source",
+        "restore_source",
+        "cleanup",
+        "backup",
+        "reconcile_knowledge_base",
+        "move_source_group",
+    ],
 )
-def test_작업의_종류는_여섯이다(migrated_url: str, kind: str) -> None:
+def test_작업의_종류는_여덟이다(migrated_url: str, kind: str) -> None:
     with _connect(migrated_url) as connection:
         source_id = _pull_source(connection)
         document_id = _document(connection, _source(connection), _group(connection))
@@ -706,6 +756,8 @@ def test_작업의_종류는_여섯이다(migrated_url: str, kind: str) -> None:
             "restore_source": source_id,
             "cleanup": None,
             "backup": None,
+            "reconcile_knowledge_base": None,
+            "move_source_group": source_id,
         }
         if kind == "index_document":
             _job_row(connection, kind, document_id=references[kind])
@@ -739,7 +791,9 @@ def test_색인_작업은_문서만_가리키고_원천을_가리키면_거부�
     assert _constraint_name(without_document) == "ck_jobs_references_match_kind"
 
 
-@pytest.mark.parametrize("kind", ["sync_source", "delete_source", "restore_source"])
+@pytest.mark.parametrize(
+    "kind", ["sync_source", "delete_source", "restore_source", "move_source_group"]
+)
 def test_원천_단위_작업은_원천만_가리키고_문서를_가리키거나_원천이_없으면_거부한다(
     migrated_url: str, kind: str
 ) -> None:
@@ -1000,7 +1054,7 @@ def test_동기화_기록은_작업_행을_지울_때_기록을_찾는_색인을
     assert "(job_id)" in definition
 
 
-def test_마지막_판을_내리면_이_기능의_표와_칸과_제약이_모두_사라지고_다시_올라간다(
+def test_마지막_버전을_내리면_이_기능의_표와_칸과_제약이_모두_사라지고_다시_올라간다(
     empty_database_url: str,
 ) -> None:
     _alembic(empty_database_url, "upgrade", "head")
@@ -1055,7 +1109,7 @@ def test_마지막_판을_내리면_이_기능의_표와_칸과_제약이_모두
 
 
 def _assert_downgrade_halted_and_head_kept(url: str) -> None:
-    """내리기가 멈췄고 한 트랜잭션이 되돌려져 판과 이 기능의 표가 그대로인지 본다."""
+    """내리기가 멈췄고 한 트랜잭션이 되돌려져 버전과 이 기능의 표가 그대로인지 본다."""
     with _connect(url) as connection:
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
         tables = {
@@ -1069,7 +1123,7 @@ def _assert_downgrade_halted_and_head_kept(url: str) -> None:
     assert "sync_records" in tables
 
 
-def test_가져오는_원천이_남아_있으면_판을_내리다_멈추고_판은_그대로다(
+def test_가져오는_원천이_남아_있으면_버전을_내리다_멈추고_버전은_그대로다(
     empty_database_url: str,
 ) -> None:
     _alembic(empty_database_url, "upgrade", "head")
@@ -1082,7 +1136,7 @@ def test_가져오는_원천이_남아_있으면_판을_내리다_멈추고_판�
     _assert_downgrade_halted_and_head_kept(empty_database_url)
 
 
-def test_색인이_아닌_작업이_남아_있으면_판을_내리다_멈추고_판은_그대로다(
+def test_색인이_아닌_작업이_남아_있으면_버전을_내리다_멈추고_버전은_그대로다(
     empty_database_url: str,
 ) -> None:
     _alembic(empty_database_url, "upgrade", "head")
@@ -1091,6 +1145,19 @@ def test_색인이_아닌_작업이_남아_있으면_판을_내리다_멈추고_
 
     with pytest.raises(IntegrityError):
         _alembic(empty_database_url, "downgrade", "0003")
+
+    _assert_downgrade_halted_and_head_kept(empty_database_url)
+
+
+def test_그룹_옮기기_작업이_남아_있으면_0011을_내리다_멈추고_버전은_그대로다(
+    empty_database_url: str,
+) -> None:
+    _alembic(empty_database_url, "upgrade", "head")
+    with _connect(empty_database_url) as connection:
+        _job_row(connection, "move_source_group", source_id=_pull_source(connection))
+
+    with pytest.raises(IntegrityError, match="ck_jobs_"):
+        _alembic(empty_database_url, "downgrade", "0010")
 
     _assert_downgrade_halted_and_head_kept(empty_database_url)
 
@@ -1195,7 +1262,7 @@ def test_암호_실패와_글이_없는_파싱은_건너뜀으로_옮기고_색�
     }
 
 
-def test_건너뜀으로_옮긴_판을_내리면_암호_실패와_글이_없는_파싱으로_되돌아간다(
+def test_건너뜀으로_옮긴_버전을_내리면_암호_실패와_글이_없는_파싱으로_되돌아간다(
     empty_database_url: str,
 ) -> None:
     documents = _seed_before_skipping(empty_database_url)

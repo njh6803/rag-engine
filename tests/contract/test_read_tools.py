@@ -306,7 +306,7 @@ async def test_범위_밖_지식베이스는_chunk_counts와_목록에_이름도
     round_trip: RoundTrip,
 ) -> None:
     round_trip.add_knowledge_base("추가")
-    round_trip.link_group("default", "추가")
+    await round_trip.link_group("default", "추가")
     round_trip.add_knowledge_base("격리")
     document_id = await _document_id(round_trip, *휴가)
     everything = await round_trip.issue_reader()
@@ -367,7 +367,7 @@ async def test_list_knowledge_bases는_문서_수와_기본_표시를_싣고_색
 async def test_list_knowledge_bases는_UUID와_그_지식베이스에_든_그룹을_싣는다(
     round_trip: RoundTrip,
 ) -> None:
-    round_trip.add_group("인사", "default")
+    await round_trip.add_group("인사", "default")
     round_trip.add_knowledge_base("비어있음")
 
     listed = knowledge_bases_output(await round_trip.list_knowledge_bases())

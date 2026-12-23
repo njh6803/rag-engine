@@ -11,6 +11,8 @@ import { describeFailure, type RequestFailure } from "../../api/failure";
 import {
   attentionRows,
   backupWarningRows,
+  BLOCKED_TEXT,
+  blockedTitle,
   rebuildingText,
   reindexReasonText,
   reindexScopeText,
@@ -18,10 +20,14 @@ import {
   type AttentionRow,
   type BackupWarningRow,
 } from "../../format/dashboard";
+import { isEmbeddingChanged, knowledgeBaseHref } from "../../format/knowledgeBases";
 import { FailureAlert } from "../molecules/FailureAlert";
 
 // 백업 화면의 주소(`components/pages/BackupsPage`).
 const BACKUP_SCREEN = "/backups";
+
+const LINK =
+  "text-body font-medium text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 interface DashboardAttentionProps {
   readonly knowledgeBases: readonly KnowledgeBase[];
@@ -115,7 +121,7 @@ function NeededRow({
           </span>
           <span className="text-small text-text-muted">{sentences.join(" ")}</span>
         </div>
-        <div className="shrink-0 self-start wide:self-center">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 self-start wide:self-center">
           <Button
             variant="secondary"
             disabled={pending}
@@ -126,6 +132,36 @@ function NeededRow({
           >
             재색인 시작
           </Button>
+          {isEmbeddingChanged(knowledgeBase) ? (
+            <Link href={knowledgeBaseHref(knowledgeBase.id)} className={LINK}>
+              지식베이스 화면으로
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** 최소 점수 기본값이 남았는데 설치에 리랭커가 없어 검색이 멈춘 지식베이스의 줄. 그 지식베이스의 화면으로 잇는다. */
+function BlockedRow({ knowledgeBase }: { readonly knowledgeBase: KnowledgeBase }) {
+  return (
+    <>
+      <span className="mt-1 inline-flex text-warning">
+        <Icon name="triangle-alert" size="16" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 wide:flex-row wide:items-center wide:gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-body font-semibold">
+            <ScreenReaderOnly>경고: </ScreenReaderOnly>
+            {blockedTitle(knowledgeBase)}
+          </span>
+          <span className="text-small text-text-muted">{BLOCKED_TEXT}</span>
+        </div>
+        <div className="shrink-0 self-start wide:self-center">
+          <Link href={knowledgeBaseHref(knowledgeBase.id)} className={LINK}>
+            지식베이스 설정으로
+          </Link>
         </div>
       </div>
     </>
@@ -171,6 +207,8 @@ function Row({
     <li className="flex items-start gap-3 border-t border-border px-4 py-3">
       {row.kind === "needed" ? (
         <NeededRow knowledgeBase={row.knowledgeBase} pending={pending} onStart={onStart} />
+      ) : row.kind === "blocked" ? (
+        <BlockedRow knowledgeBase={row.knowledgeBase} />
       ) : (
         <BuildingRow knowledgeBase={row.knowledgeBase} />
       )}
@@ -227,7 +265,12 @@ export function DashboardAttention({
           </li>
         ))}
         {rows.map((row) => (
-          <Row key={row.knowledgeBase.id} row={row} pending={pending} onStart={onStart} />
+          <Row
+            key={`${row.kind}-${row.knowledgeBase.id}`}
+            row={row}
+            pending={pending}
+            onStart={onStart}
+          />
         ))}
       </ul>
     </section>

@@ -58,6 +58,8 @@ export const Failed: Story = {
   play: async ({ canvasElement }) => {
     const alert = within(canvasElement).getByRole("alert");
     await expect(alert.textContent).toContain("문서를 지우지 못했습니다");
-    await expect(alert.textContent).toContain("앞선 지우기나 복구가 아직 끝나지 않았습니다");
+    await expect(alert.textContent).toContain(
+      "앞선 지우기, 복구, 그룹 옮기기가 아직 끝나지 않았습니다",
+    );
   },
 };

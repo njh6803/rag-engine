@@ -1,0 +1,191 @@
+# 티켓 09가 지은 그룹 빼기(`remove_knowledge_base_group`)와 문서 단위 쓰기의 잠금 차례(`lock_targets`)의
+# 시험은 구현과 함께 써서 빨강을 본 적이 없다. 하는 일을 하나씩 지우거나 약하게 바꿔 그 일을 지키는
+# 시험이 빨개지는지 본다. 표지는 시험이 단언에 싣는 메시지이거나 도우미가 싣는 메시지다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/group-kb/probes/remove_group_mutations.toml
+
+[[mutation]]
+name = "그룹을 빼도 소속을 지우지 않는다"
+tests = ["tests/app/test_remove_knowledge_base_group.py", "-k", "바로_지워지고"]
+expect = "red"
+expect_output = ["소속이 지워지지 않았다(1개)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/remove_knowledge_base_group.py"
+old = '''        await catalog.remove_group_from_knowledge_base(knowledge_base_id, group_id)
+'''
+new = '''        pass
+'''
+
+[[mutation]]
+name = "그룹을 빼도 살아 있는 버전의 색인 상태를 지우지 않는다"
+tests = ["tests/app/test_remove_knowledge_base_group.py", "-k", "바로_지워지고"]
+expect = "red"
+expect_output = ["색인 상태가 지워지지 않았다(<IndexStateStatus.INDEXED: 'indexed'>)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/remove_knowledge_base_group.py"
+old = '''            await transaction.index.delete_states_of_group(version.id, group_id)
+'''
+new = '''            pass
+'''
+
+[[mutation]]
+name = "그룹을 빼도 맞추기 작업을 넣지 않는다"
+tests = ["tests/app/test_remove_knowledge_base_group.py", "-k", "바로_지워지고"]
+expect = "red"
+expect_output = ["맞추기 작업이 대기하지 않았다(0개)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/remove_knowledge_base_group.py"
+old = '''        await transaction.jobs.enqueue_reconcile(knowledge_base_id, request_id, now)
+'''
+new = '''        pass
+'''
+
+[[mutation]]
+name = "그룹을 빼도 만드는 중인 버전의 전환 검사를 부르지 않는다"
+tests = ["tests/app/test_remove_knowledge_base_group.py", "-k", "아직_안_됨이_뺀_그룹의_문서뿐이면"]
+expect = "red"
+expect_output = ["만드는 중인 버전이 전환되지 않았다(현재 버전이 옛 버전이다: True)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/remove_knowledge_base_group.py"
+old = '''                await check_version_switch(transaction, version)
+'''
+new = '''                pass
+'''
+
+[[mutation]]
+name = "그룹 빼기가 지식베이스 행을 고치는 잠금 대신 함께 읽는 잠금으로 잡아 문서 단위의 쓰기를 막지 않는다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "행을_쥐면"]
+expect = "red"
+expect_output = ["잠금을 기다리지 않고 끝났다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/remove_knowledge_base_group.py"
+old = '''        locked = await catalog.lock_knowledge_bases([knowledge_base_id], LockMode.UPDATE)
+'''
+new = '''        locked = await catalog.lock_knowledge_bases([knowledge_base_id], LockMode.SHARE)
+'''
+
+[[mutation]]
+name = "문서 단위의 쓰기가 지식베이스 행을 아예 잠그지 않는다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "행을_쥐면"]
+expect = "red"
+expect_output = ["잠금을 기다리지 않고 끝났다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/lock_targets.py"
+old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
+'''
+new = '''        locked.add(knowledge_base_id)
+'''
+
+[[mutation]]
+name = "색인 쓰기(색인·건너뜀·영구 실패)가 지식베이스 행을 잠그지 않는다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "색인_작업의_쓰기 or 건너뜀_기록 or 영구_실패_기록"]
+expect = "red"
+expect_output = ["잠금을 기다리지 않고 끝났다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/lock_targets.py"
+old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
+'''
+new = '''        if exclusive is Exclusive.BUILDING:
+            locked.add(knowledge_base_id)
+            continue
+        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
+'''
+
+[[mutation]]
+name = "재시도 소진 기록이 지식베이스 행을 잠그지 않는다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "재시도_소진_기록"]
+expect = "red"
+expect_output = ["잠금을 기다리지 않고 끝났다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/lock_targets.py"
+old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
+'''
+new = '''        if exclusive is Exclusive.ALL:
+            locked.add(knowledge_base_id)
+            continue
+        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
+'''
+
+[[mutation]]
+name = "삭제한 문서의 복구가 지식베이스 행을 잠그지 않는다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "삭제한_문서의_복구"]
+expect = "red"
+expect_output = ["잠금을 기다리지 않고 끝났다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/lock_targets.py"
+old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
+'''
+new = '''        if exclusive is Exclusive.NONE:
+            locked.add(knowledge_base_id)
+            continue
+        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
+'''
+
+[[mutation]]
+name = "잠근 뒤에 소속을 다시 읽지 않고 잠그기 전에 읽은 소속으로 쓴다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "행을_쥐면"]
+expect = "red"
+expect_output = ["생겼다(1개)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/lock_targets.py"
+old = '''    for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id):
+        if knowledge_base.id not in locked:
+'''
+new = '''    for knowledge_base in listed:
+        if knowledge_base.id not in locked:
+'''
+
+[[mutation]]
+name = "처음 읽을 때 없던 대상 버전이 생겨도 그 문서의 대기 작업을 넣지 않는다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "다른_지식베이스에_넣으면"]
+expect = "red"
+expect_output = ["그 문서의 대기 작업이 서지 않았다(['running'])"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/lock_targets.py"
+old = '''    return (await transaction.jobs.enqueue(document_id, request_id, now)).id
+'''
+new = '''    return document_id
+'''
+
+[[mutation]]
+name = "그룹을 옮기는 수집이 잠근 뒤에 새 그룹의 소속을 다시 읽지 않는다"
+tests = ["tests/app/test_remove_group_crossings.py", "-k", "새_그룹이_빠지면"]
+expect = "red"
+expect_output = ["남았다(<IndexStateStatus.PENDING"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/group_move.py"
+old = '''    modes = {
+        knowledge_base.id: LockMode.SHARE
+        for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id)
+    }
+'''
+new = '''    first = await catalog.list_knowledge_bases_of_group(group_id)
+    modes = {knowledge_base.id: LockMode.SHARE for knowledge_base in first}
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/group_move.py"
+old = '''    containing = await catalog.list_knowledge_bases_of_group(group_id)
+    staying = {knowledge_base.id for knowledge_base in containing}
+'''
+new = '''    staying = {knowledge_base.id for knowledge_base in first}
+'''

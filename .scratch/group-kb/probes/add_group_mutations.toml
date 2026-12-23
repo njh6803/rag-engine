@@ -1,0 +1,57 @@
+# 티켓 08이 지은 그룹 넣기(`add_knowledge_base_group`)의 시험은 구현과 함께 써서 빨강을 본 적이 없다.
+# 넣는 요청이 하는 네 가지(소속 더하기, 맞추기 작업 넣기, 지식베이스 행을 고치는 잠금, 그룹 행을
+# 함께 읽는 잠금)를 하나씩 지워 그 시험이 빨개지는지 본다. 표지는 시험이 단언에 싣는 메시지이거나 도우미가 싣는 메시지다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/group-kb/probes/add_group_mutations.toml
+
+[[mutation]]
+name = "그룹을 넣어도 소속을 더하지 않는다"
+tests = ["tests/app/test_add_knowledge_base_group.py", "-k", "소속이_생기고_맞추기_작업이_대기한다"]
+expect = "red"
+expect_output = ["소속이 생기지 않았다(0개)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/add_knowledge_base_group.py"
+old = '''        await catalog.add_group_to_knowledge_base(knowledge_base_id, group_id)
+'''
+new = '''        pass
+'''
+
+[[mutation]]
+name = "그룹을 넣어도 맞추기 작업을 넣지 않는다"
+tests = ["tests/app/test_add_knowledge_base_group.py", "-k", "소속이_생기고_맞추기_작업이_대기한다"]
+expect = "red"
+expect_output = ["맞추기 작업이 대기하지 않았다(0개)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/add_knowledge_base_group.py"
+old = '''        await transaction.jobs.enqueue_reconcile(knowledge_base_id, request_id, now)
+'''
+new = '''        pass
+'''
+
+[[mutation]]
+name = "지식베이스 행을 고치는 잠금 대신 함께 읽는 잠금을 잡아 재색인 시작을 막지 않는다"
+tests = ["tests/app/test_add_knowledge_base_group.py", "-k", "함께_읽는_잠금으로_쥐면"]
+expect = "red"
+expect_output = ["잠금을 기다리지 않고 끝났다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/add_knowledge_base_group.py"
+old = '''        locked = await catalog.lock_knowledge_bases([knowledge_base_id], LockMode.UPDATE)
+'''
+new = '''        locked = await catalog.lock_knowledge_bases([knowledge_base_id], LockMode.SHARE)
+'''
+
+[[mutation]]
+name = "그룹 행을 함께 읽는 잠금으로 잡지 않아 삭제와 겹치면 외래 키 위반으로 끝난다"
+tests = ["tests/app/test_add_knowledge_base_group.py", "-k", "그룹_삭제가_그룹_행을_쥐면"]
+expect = "red"
+expect_output = ["violates foreign key constraint"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/add_knowledge_base_group.py"
+old = '''        await lock_group_shared(catalog, group_id)
+'''
+new = '''        pass
+'''

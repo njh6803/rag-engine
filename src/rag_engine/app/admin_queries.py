@@ -5,9 +5,9 @@
 같은 문서에 대기·실행 중인 작업이 남았는지를 더해 낸다. 세대 대조에 걸려 `succeeded`로 끝난 작업도
 뒤 작업이 남았으면 남았다고 낸다.
 
-문서의 색인 상태는 문서의 그룹이 든 지식베이스마다 살아 있는 판(현재 판과 건설 중인 판)별로 낸다.
-지운 문서는 색인 상태 행이 모두 지워지므로 색인 상태를 내지 않는다. 이 조회는 토큰의 지식베이스
-범위를 보지 않는다. 관리 API는 `admin` 토큰의 몫이다.
+문서의 색인 상태는 문서의 그룹이 든 지식베이스마다 살아 있는 버전(현재 버전과 만드는 중인 버전)별로
+낸다. 지운 문서는 색인 상태 행이 모두 지워지므로 색인 상태를 내지 않는다. 이 조회는 토큰의
+지식베이스 범위를 보지 않는다. 관리 API는 `admin` 토큰의 몫이다.
 """
 
 from dataclasses import dataclass, replace
@@ -31,8 +31,8 @@ from rag_engine.domain.ports import Transaction, UnitOfWork
 
 @dataclass(frozen=True, slots=True)
 class IndexReport:
-    """지식베이스 하나의 살아 있는 판 하나에 대한 문서의 색인 상태. `state`가 `None`이면 그 판에
-    색인 상태 행이 없다. `chunk_count`는 그 판의 조각 수다."""
+    """지식베이스 하나의 살아 있는 버전 하나에 대한 문서의 색인 상태. `state`가 `None`이면 그 버전에
+    색인 상태 행이 없다. `chunk_count`는 그 버전의 조각 수다."""
 
     knowledge_base_id: UUID
     knowledge_base: str
@@ -45,7 +45,7 @@ class IndexReport:
 @dataclass(frozen=True, slots=True)
 class DocumentReport:
     """문서 하나와 그 색인 상태. `overall_status`는 화면이 보일 문서 상태이고 `overall_error_code`는
-    실패일 때 그 사유다(문서의 오류 코드이거나 실패한 판의 오류 코드)."""
+    실패일 때 그 사유다(문서의 오류 코드이거나 실패한 버전의 오류 코드)."""
 
     document: Document
     source: str
@@ -205,6 +205,8 @@ def _overall_status(
     if document.status is DocumentStatus.RECEIVED:
         return (OverallStatus.INGESTING if job_active else OverallStatus.WAITING), None
     visible = _visible_indexes(indexes)
+    if not visible:
+        return OverallStatus.NO_KNOWLEDGE_BASE, None
     if any(index.state in (None, IndexStateStatus.PENDING) for index in visible):
         return OverallStatus.INGESTING, None
     for index in visible:
@@ -214,9 +216,9 @@ def _overall_status(
 
 
 def _visible_indexes(indexes: tuple[IndexReport, ...]) -> list[IndexReport]:
-    """지식베이스마다 볼 판 하나. 한 지식베이스 안에서 현재 판이 건설 중인 판보다 앞이므로 처음 만난
-    판이 현재 판이고, 현재 판이 없으면 건설 중인 판이다. 재색인으로 건설 중인 판이 따로 있어도 그
-    판의 진행은 문서의 상태를 바꾸지 않는다."""
+    """지식베이스마다 볼 버전 하나. 한 지식베이스 안에서 현재 버전이 만드는 중인 버전보다 앞이므로
+    처음 만난 버전이 현재 버전이고, 현재 버전이 없으면 만드는 중인 버전이다. 재색인으로 만드는 중인
+    버전이 따로 있어도 그 버전의 진행은 문서의 상태를 바꾸지 않는다."""
     first: dict[UUID, IndexReport] = {}
     for index in indexes:
         first.setdefault(index.knowledge_base_id, index)
@@ -228,7 +230,7 @@ def _building_last(version: IndexVersion) -> bool:
 
 
 async def _indexes(transaction: Transaction, document: Document) -> tuple[IndexReport, ...]:
-    """지식베이스 이름 순으로, 한 지식베이스 안에서는 현재 판이 건설 중인 판보다 앞이다."""
+    """지식베이스 이름 순으로, 한 지식베이스 안에서는 현재 버전이 만드는 중인 버전보다 앞이다."""
     reports: list[IndexReport] = []
     knowledge_bases = await transaction.catalog.list_knowledge_bases_of_group(document.group_id)
     for knowledge_base in sorted(knowledge_bases, key=lambda found: found.name):

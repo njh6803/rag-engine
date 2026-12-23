@@ -15,7 +15,7 @@ from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import Pipeline
 
 from rag_engine.app import delete_document as delete_module
-from rag_engine.app import ingest as ingest_module
+from rag_engine.app import group_move as group_move_module
 from rag_engine.app import restore_chunks as restore_chunks_module
 from rag_engine.app.index_document import index_document
 from rag_engine.domain.entities import (
@@ -76,7 +76,7 @@ async def test_삭제하면_조각이_삭제_보관함으로_옮겨지고_색인
     assert "queued" not in await pipeline.job_statuses(ingested.document_id)
 
 
-async def test_삭제는_건설_중인_판의_색인_상태를_지우고_그_판의_전환_검사를_부른다(
+async def test_삭제는_만드는_중인_버전의_색인_상태를_지우고_그_버전의_전환_검사를_부른다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -156,7 +156,7 @@ async def test_같은_내용을_복구하면_보관_조각이_돌아와_임베�
     assert len(_blobs(tmp_path)) == 1
 
 
-async def test_다른_그룹으로_복구하면_대상이_아닌_판의_보관_조각을_지우고_새_판에_pending을_쓴다(
+async def test_다른_그룹으로_복구하면_대상_밖_버전의_보관_조각을_지우고_새_버전에_pending을_쓴다(
     pipeline: Pipeline,
 ) -> None:
     moved = await pipeline.add_group("팀B")
@@ -180,7 +180,7 @@ async def test_다른_그룹으로_복구하면_대상이_아닌_판의_보관_�
     assert await pipeline.chunk_texts(ingested.document_id, other) != []
 
 
-async def test_되돌릴_조각이_없는_판이_건설_중이면_작업만_넣고_pending을_쓰지_않는다(
+async def test_되돌릴_조각이_없는_버전이_만드는_중이면_작업만_넣고_pending을_쓰지_않는다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -198,12 +198,12 @@ async def test_되돌릴_조각이_없는_판이_건설_중이면_작업만_넣�
     assert await pipeline.chunk_texts(ingested.document_id) != []
 
 
-async def test_건설_중인_판에_보관_조각이_돌아오면_indexed를_쓰고_전환_검사는_부르지_않는다(
+async def test_만드는_중인_버전에_보관_조각이_돌아오면_indexed를_쓰고_전환_검사는_부르지_않는다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     building = await pipeline.add_building_version()
-    # 건설 중인 판이 `pending` 문서 없이 색인이나 삭제를 만나면 곧바로 현재 판이 된다. 복구할 때까지
-    # 건설 중인 판으로 두려고 자리 표시 문서가 `pending`을 붙들게 한다.
+    # 만드는 중인 버전이 `pending` 문서 없이 색인이나 삭제를 만나면 곧바로 현재 버전이 된다. 복구할
+    # 때까지 만드는 중인 버전으로 두려고 자리 표시 문서가 `pending`을 붙들게 한다.
     await pipeline.keep_pending(building)
     ingested = await pipeline.ingest(휴가)
     await _work(pipeline)
@@ -213,7 +213,8 @@ async def test_건설_중인_판에_보관_조각이_돌아오면_indexed를_쓰
     async def record(transaction: Transaction, version: IndexVersion) -> None:
         checked.append(version)
 
-    monkeypatch.setattr(ingest_module, "check_version_switch", record)
+    # 수집이 지식베이스에서 조각을 빼는 일은 `group_move`가 하고, 그 모듈의 전환 검사를 기록한다.
+    monkeypatch.setattr(group_move_module, "check_version_switch", record)
     # 조각을 되돌리는 단계는 `restore_chunks`로 옮겨 갔고 이 모듈은 전환 검사를 부르지 않는다.
     # 그래서 모듈에 그 이름이 없는 것이 맞고, 누가 그 단계에서 검사를 부르기 시작하면 이 기록이
     # 잡는다.

@@ -1,6 +1,6 @@
-"""`search_documents` 유스케이스의 판 전환 대응과 임베딩 실패(명세 "검색 흐름", 티켓 07).
+"""`search_documents` 유스케이스의 버전 전환 대응과 임베딩 실패(명세 "검색 흐름", 티켓 07).
 
-실제 테스트 PostgreSQL과 실제 청커·Kiwi 위에서 돈다. 질의를 임베딩하는 순간에 현재 판이 바뀌거나
+실제 테스트 PostgreSQL과 실제 청커·Kiwi 위에서 돈다. 질의를 임베딩하는 순간에 현재 버전이 바뀌거나
 임베딩 서버가 죽는 상황은 임베더를 바꿔 끼워 만든다.
 """
 
@@ -133,7 +133,7 @@ async def _index_everything(pipeline: Pipeline) -> None:
     await run_once(pipeline.deps(), worker_id="worker-1", lease_seconds=LEASE_SECONDS)
 
 
-async def test_질의를_임베딩하는_사이_현재_판이_바뀌면_한_번_다시_해_새_판의_결과를_낸다(
+async def test_질의를_임베딩하는_사이_현재_버전이_바뀌면_한_번_다시_해_새_버전의_결과를_낸다(
     pipeline: Pipeline,
 ) -> None:
     building = await pipeline.add_building_version()
@@ -154,7 +154,7 @@ async def test_질의를_임베딩하는_사이_현재_판이_바뀌면_한_번_
     )
 
 
-async def test_다시_해도_판이_바뀌면_검색을_쓸_수_없다고_알린다(pipeline: Pipeline) -> None:
+async def test_다시_해도_버전이_바뀌면_검색을_쓸_수_없다고_알린다(pipeline: Pipeline) -> None:
     second = await pipeline.add_building_version()
     third = await pipeline.add_building_version()
     await _index_everything(pipeline)

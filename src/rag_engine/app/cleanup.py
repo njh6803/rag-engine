@@ -1,8 +1,8 @@
 """정리 작업의 유스케이스(source-sync 명세 "정리 작업", 티켓 14, ADR 0022).
 
 작업자가 하루에 한 번 돌리는 작업(`cleanup`) 하나가 다섯 단계를 차례로 마치고, 여섯째로 보관 기간이
-지난 검색 시간 줄을 함께 지운다(아래 "여섯째 단계". 이 지우기는 용어집의 "정리 작업"이 가리키는 일이
-아니다).
+지난 검색 시간 줄을 함께 지운다(아래 "여섯째 단계"). 일곱째로 지식베이스마다 맞추기 작업을 하나씩
+넣고, 주인 없는 버전이 남아 있으면 그것을 비울 작업도 하나 넣는다(아래 "일곱째 단계").
 
 1. 보관 기간(`RAG_DELETED_RETENTION_DAYS`)이 지난 임시 삭제 문서를 `BATCH_SIZE`건씩 작업 단위
    하나에서 완전히 지운다. 문서 행을 잠그고 아직 지워져 있고 기간이 지났는지 다시 본 뒤 삭제
@@ -14,16 +14,17 @@
    `BATCH_SIZE`건씩 지운 뒤, 마지막 묶음과 같은 작업 단위에서 그 원천의 작업, 동기화 기록, 원천
    행을 지운다. 이름은 그때부터 다시 쓸 수 있다. 복구하는 요청이 그사이 끼어들면 원천 행 잠금이
    차례를 정한다. 원천 삭제 작업이 멈춰 지워지지 않은 문서가 남았어도 같이 지우므로, 그 문서의
-   색인 상태가 사라져 판이 전환될 수 있는 건설 중인 판마다 전환 검사를 부른다.
+   색인 상태가 사라져 버전이 전환될 수 있는 만드는 중인 버전마다 전환 검사를 부른다.
 3. 어느 문서 행도 가리키지 않고 쓴 지 24시간이 지난 원본 파일을 치운다. 도는 백업 작업이 있으면
    치우지 않는다(`blob_deferral`). 데이터 폴더의 원본 폴더(`blobs/`) 아래만 훑는다. 서버
    폴더(`RAG_SOURCES_DIR`)와 그 밖의 파일은 건드리지 않는다.
 4. 끝난 지 `RAG_SYNC_RECORD_RETENTION_DAYS`가 지난 동기화 기록을 지운다. 끝나지 않은 기록과
    원천마다 가장 최근 기록 하나는 남긴다.
-5. 재시도를 다 쓰고 멈춘 원천 삭제 작업과 원천 복구 작업을 다시 넣는다. 지운 원천은 지워지지
-   않은 문서가 남았을 때, 지우지 않은 원천은 원천과 함께 지워졌다는 표시가 남은 문서가 있거나
-   가장 나중 원천 복구 작업이 실패로 끝났을 때다. 대기 중이거나 실행 중인 작업이 있으면 넣지
-   않는다.
+5. 재시도를 다 쓰고 멈춘 원천 삭제, 원천 복구, 그룹 옮기기 작업을 다시 넣는다. 지운 원천은
+   지워지지 않은 문서가 남았을 때 원천 삭제 작업을 넣는다. 지우지 않은 원천은 원천과 함께
+   지워졌다는 표시가 남은 문서가 있거나 가장 나중 원천 복구 작업이 실패로 끝났으면 원천 복구
+   작업을, 그렇지 않고 원천의 그룹이 아닌 문서가 남았으면 그룹 옮기기 작업을 넣는다. 대기 중이거나
+   실행 중인 작업이 있으면 넣지 않는다.
 
 작업 단위의 잠금 순서는 원천 행, 문서 행(ID 순), 지식베이스 행(ID 순), 작업 행이다. 쓰는 작업
 단위는 끝에서 `hold_attempt`로 작업 담당 기록을 잃지 않았는지 보고, 잃었으면 그 작업 단위를
@@ -84,6 +85,7 @@ class CleanupCounts:
     sync_records_deleted: int
     jobs_requeued: int
     search_timings_deleted: int = 0
+    reconcile_jobs_requested: int = 0
 
 
 class _Batch(Enum):
@@ -96,7 +98,7 @@ class _Batch(Enum):
 
 
 async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
-    """여섯 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
+    """일곱 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
     올린다."""
     documents_purged = await _purge_documents(deps, job)
     sources_purged = await _purge_sources(deps, job)
@@ -104,6 +106,7 @@ async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
     sync_records_deleted = await _delete_old_sync_records(deps, job)
     jobs_requeued = await _requeue_stalled_jobs(deps, job)
     search_timings_deleted = await _delete_old_search_timings(deps)
+    reconcile_jobs_requested = await _enqueue_reconcile_jobs(deps, job)
     return CleanupCounts(
         documents_purged=documents_purged,
         sources_purged=sources_purged,
@@ -111,6 +114,7 @@ async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
         sync_records_deleted=sync_records_deleted,
         jobs_requeued=jobs_requeued,
         search_timings_deleted=search_timings_deleted,
+        reconcile_jobs_requested=reconcile_jobs_requested,
     )
 
 
@@ -280,6 +284,12 @@ async def _requeue_if_stalled(deps: CleanupDeps, job: Job, source_id: UUID) -> b
             stalled = await transaction.documents.has_documents_deleted_with_source(
                 source.id
             ) or await _last_job_failed(transaction, source.id, kind)
+            if not stalled and source.group_id is not None:
+                kind = JobKind.MOVE_SOURCE_GROUP
+                outside = await transaction.documents.count_of_source_outside_group(
+                    source.id, source.group_id
+                )
+                stalled = outside > 0
         if not stalled:
             return False
         # 대기 중이거나 실행 중인 작업이 있으면 `enqueue_source_job`이 넣지 않고 `None`을 낸다.
@@ -304,11 +314,35 @@ async def _last_job_failed(transaction: Transaction, source_id: UUID, kind: JobK
 
 
 async def _delete_old_search_timings(deps: CleanupDeps) -> int:
-    """보관 기간(`RAG_SEARCH_TIMING_RETENTION_DAYS`)이 지난 검색 시간 줄을 지운다. 용어집의 "정리
-    작업"(임시 삭제한 것을 완전히 지우는 일)이 아니라, 같은 하루 한 번 도는 작업에 함께 실은
-    것이다. 줄이 작업 단위 밖의 표에 있고 지워도 되돌릴 것이 없어 작업 담당 기록은 보지 않는다."""
+    """보관 기간(`RAG_SEARCH_TIMING_RETENTION_DAYS`)이 지난 검색 시간 줄을 지운다. 줄이 작업 단위
+    밖의 표에 있고 지워도 되돌릴 것이 없어 작업 담당 기록은 보지 않는다."""
     cutoff = deps.now() - timedelta(days=deps.search_timing_retention_days)
     return await deps.search_timings.delete_before(cutoff)
+
+
+# 일곱째 단계 -------------------------------------------------------------------------------
+
+
+async def _enqueue_reconcile_jobs(deps: CleanupDeps, job: Job) -> int:
+    """지식베이스마다 맞추기 작업을 하나씩 넣고, 주인 없는 버전이 남아 있으면 그것을 비울 맞추기
+    작업(지식베이스 UUID를 비운 작업)도 하나 넣고, 대상 수를 낸다(이미 대기 중이라 합쳐진
+    것도 센다). 소속을 바꾼 요청이 맞추기 작업을 넣지 못했거나 작업이 끝내 실패했어도 하루 안에
+    색인이 소속에 맞춰지게 하는 안전망이다. 이 단계는 앞 여섯 단계가 끝난 뒤에 돌아, 앞 단계가
+    재시도를 다 쓰고 멈추면 그날은 넣지 못하고 정리 작업이 다시 도는 날로 미뤄진다. 이미 대기
+    중인 작업이 있으면 `enqueue_reconcile`이 새 행 없이 그것을 다시 쓴다.
+    지식베이스마다 작업 단위를 따로 써서 한 작업 단위가 잡는 잠금을 하나로 줄인다."""
+    async with deps.unit_of_work.begin() as transaction:
+        knowledge_bases = await transaction.catalog.list_knowledge_bases()
+    for knowledge_base in knowledge_bases:
+        async with deps.unit_of_work.begin() as transaction:
+            await transaction.jobs.enqueue_reconcile(knowledge_base.id, job.request_id, deps.now())
+            await hold_attempt(transaction, job)
+    async with deps.unit_of_work.begin() as transaction:
+        ownerless = await transaction.catalog.has_ownerless_index_version()
+        if ownerless:
+            await transaction.jobs.enqueue_reconcile(None, job.request_id, deps.now())
+            await hold_attempt(transaction, job)
+    return len(knowledge_bases) + int(ownerless)
 
 
 # 함께 쓰는 것 ------------------------------------------------------------------------------

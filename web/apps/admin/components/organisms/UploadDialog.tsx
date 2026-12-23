@@ -8,9 +8,12 @@
 // 보내지 않는다). 안내 글은 명세를 따른다.
 import { Button, Icon, Progress } from "@rag-engine/ui";
 import { type DragEvent, useRef, useState } from "react";
+import type { Group } from "../../api/groups";
+import { unsearchableWarning } from "../../format/groups";
 import type { UploadItem } from "../../hooks/queries/documents";
 import { StateBadge } from "../atoms/StateBadge";
 import { Modal } from "../molecules/Modal";
+import { SelectField, type SelectOption } from "../molecules/SelectField";
 
 interface UploadDialogProps {
   readonly items: readonly UploadItem[];
@@ -18,6 +21,11 @@ interface UploadDialogProps {
   readonly active: boolean;
   /** 올릴 수 있는 크기의 상한(MB). */
   readonly maxUploadMb: number;
+  /** 고를 수 있는 그룹. 아직 읽지 못했으면 null 이고, 그동안 서버가 기본 그룹에 넣는다. */
+  readonly groups: readonly Group[] | null;
+  /** 올릴 문서가 들어갈 그룹의 UUID. */
+  readonly group: string | null;
+  readonly onGroup: (group: string) => void;
   readonly onPick: (files: readonly File[]) => void;
   readonly onClose: () => void;
 }
@@ -105,7 +113,62 @@ function FileRow({ item }: { readonly item: UploadItem }) {
   );
 }
 
-export function UploadDialog({ items, active, maxUploadMb, onPick, onClose }: UploadDialogProps) {
+/**
+ * 그룹 고르기 칸과 그 아래의 안내. 칸의 첫 선택은 기본 그룹이다. 고른 그룹이 어느 지식베이스에도 들지 않았으면 올린 문서가 검색되지
+ * 않는다는 경고를 칸 아래에 보인다. 올리는 동안에는 바꾸지 못한다(이미 보낸 파일의 그룹과 어긋나지 않게 한다).
+ */
+function GroupField({
+  groups,
+  group,
+  disabled,
+  onGroup,
+}: {
+  readonly groups: readonly Group[] | null;
+  readonly group: string | null;
+  readonly disabled: boolean;
+  readonly onGroup: (group: string) => void;
+}) {
+  const options: readonly SelectOption[] =
+    groups === null
+      ? [{ value: "", label: "기본 그룹" }]
+      : groups.map((entry) => ({
+          value: entry.id,
+          label: entry.is_default ? `${entry.name} (기본)` : entry.name,
+        }));
+  const chosen = groups?.find((entry) => entry.id === group) ?? null;
+  const warning = chosen === null ? null : unsearchableWarning(chosen);
+  return (
+    <div className="flex flex-col gap-2">
+      <SelectField
+        label="그룹"
+        value={group ?? ""}
+        options={options}
+        disabled={disabled || groups === null}
+        help="올린 문서가 들어갈 그룹입니다. 이 그룹이 든 지식베이스에서 검색됩니다."
+        onChange={onGroup}
+      />
+      {warning === null ? null : (
+        <p className="flex items-start gap-2 text-small text-text">
+          <span className="shrink-0 text-warning">
+            <Icon name="triangle-alert" size="16" />
+          </span>
+          {warning}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function UploadDialog({
+  items,
+  active,
+  maxUploadMb,
+  groups,
+  group,
+  onGroup,
+  onPick,
+  onClose,
+}: UploadDialogProps) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -157,6 +220,7 @@ export function UploadDialog({ items, active, maxUploadMb, onPick, onClose }: Up
         }}
         onDrop={drop}
       >
+        <GroupField groups={groups} group={group} disabled={active} onGroup={onGroup} />
         {items.length === 0 ? (
           <div
             data-testid="drop-zone"

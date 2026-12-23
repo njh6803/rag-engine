@@ -1,21 +1,22 @@
 // 문서 하나의 화면 머리(admin 명세 "화면", 그려 둔 보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, "원천 x, 키 y"
-// 줄, 사실 칸(형식, 크기, 갱신, 지식베이스)이다. 실패하거나 건너뛴 문서는 그 사유를 알림으로 붙인다. 서버가 준 글(제목, 원천, 키)은
+// 줄, 사실 칸(그룹, 형식, 크기, 갱신, 지식베이스)이다. 그룹 이름은 그 그룹의 화면(`/groups/<UUID>`)으로 가는 링크다. 실패하거나 건너뛴 문서는 그 사유를 알림으로 붙인다. 서버가 준 글(제목, 원천, 키)은
 // 글자로만 그린다. 실패하거나 건너뛴 문서에만 "다시 수집" 단추를 오른쪽에 둔다(admin 17). 원본 내려받기는 원본 탭(admin 18)이 낸다.
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { DocumentRow } from "../../api/documents";
 import { fileTypeOf, sizeOf } from "../../format/documents";
 import { badgeOf, reasonOf, shortTime } from "./DocumentTable";
 import { StateBadge } from "../atoms/StateBadge";
 
 /**
- * 그 문서의 조각을 읽은 지식베이스와 판. 아직 읽지 못했으면 null 이다. 서버는 실패하거나 임시 삭제한 문서에도 볼 판의 번호를
- * 채우고 조각만 비워 답하므로, 검색되는지는 그 판에 든 조각 수(`chunkTotal`)로 가른다.
+ * 그 문서의 조각을 읽은 지식베이스와 버전. 아직 읽지 못했으면 null 이다. 서버는 실패하거나 임시 삭제한 문서에도 볼 버전의 번호를
+ * 채우고 조각만 비워 답하므로, 검색되는지는 그 버전에 든 조각 수(`chunkTotal`)로 가른다.
  */
 export interface Searchable {
   readonly knowledgeBase: string | null;
   readonly indexVersion: number | null;
-  /** 그 판에 든 그 문서의 조각 수. */
+  /** 그 버전에 든 그 문서의 조각 수. */
   readonly chunkTotal: number;
 }
 
@@ -26,6 +27,11 @@ interface DocumentHeaderProps {
   readonly onReingest: () => void;
   /** 다시 수집 요청이 가는 중이다. 단추가 눌림을 막고 진행을 보인다. */
   readonly reingesting: boolean;
+  /**
+   * 문서가 지식베이스 둘 이상에 든 때 지식베이스 칸에 쓸 지식베이스마다의 색인 상태. 없으면 칸은 한 지식베이스의 검색 모양
+   * (`searchable`)을 쓴다.
+   */
+  readonly indexNote?: ReactNode;
 }
 
 /** 다시 수집할 수 있는 문서인가. 서버도 실패하거나 건너뛴 문서만 받는다(`document_not_retryable`). */
@@ -94,6 +100,7 @@ export function DocumentHeader({
   searchable,
   onReingest,
   reingesting,
+  indexNote,
 }: DocumentHeaderProps) {
   const reason = reasonOf(document);
   return (
@@ -133,6 +140,17 @@ export function DocumentHeader({
       <section aria-label="문서 정보">
         <dl className="flex flex-wrap rounded-l border border-border bg-bg-raised text-body">
           <div className={FACT}>
+            <dt className="text-small text-text-muted">그룹</dt>
+            <dd>
+              <Link
+                href={`/groups/${document.group_id}`}
+                className="text-accent wrap-anywhere hover:text-text"
+              >
+                {document.group}
+              </Link>
+            </dd>
+          </div>
+          <div className={FACT}>
             <dt className="text-small text-text-muted">형식</dt>
             <dd>{fileTypeOf(document.mime)}</dd>
           </div>
@@ -147,7 +165,7 @@ export function DocumentHeader({
           <div className={FACT}>
             <dt className="text-small text-text-muted">지식베이스</dt>
             <dd>
-              <SearchableText searchable={searchable} />
+              {indexNote === undefined ? <SearchableText searchable={searchable} /> : indexNote}
             </dd>
           </div>
         </dl>

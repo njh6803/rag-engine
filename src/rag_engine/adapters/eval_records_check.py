@@ -1,14 +1,14 @@
 """`validate`의 추론 기록 판정(티켓 search-eval 07, 명세 "추론 기록").
 
 데이터베이스도 TEI 끝점도 쓰지 않고 묶음의 파일과 이 체크아웃의 코드, `compose.eval.yml`만 읽는다.
-오류는 까닭을 알리고 파일의 내용은 싣지 않는다(원칙 V). 요청 지문과 TEI 판의 오류(3, 4)는 다시 만들
-기록 파일과 명령도 알린다.
+오류는 까닭을 알리고 파일의 내용은 싣지 않는다(원칙 V). 요청 지문과 TEI 버전의 오류(3, 4)는 다시
+만들 기록 파일과 명령도 알린다.
 
 1. `records/`의 파일 크기 합이 20MB 이하인지(`records.json` 포함).
-2. `records.json`의 판이 이 도구가 읽는 판인지.
+2. `records.json`의 버전이 이 도구가 읽는 버전인지.
 3. 기록 파일마다의 요청 지문이 이 체크아웃의 어댑터가 내는 값과 같은지. 다르면 그 기록 파일을
    다시 만든다.
-4. `records.json`의 TEI 판이 `config.json`의 `tei_version`과 같은지.
+4. `records.json`의 TEI 버전이 `config.json`의 `tei_version`과 같은지.
 5. `compose.eval.yml`의 TEI 이미지 태그(장치를 가리키는 머리를 뗀 것)가 `tei_version`과 같은지.
    기록이 없는 묶음에도 적용한다. 구성이 어느 TEI로 기록을 만들지 정하기 때문이다.
 
@@ -39,7 +39,7 @@ from rag_engine.domain.eval_set import EvalConfig, EvalProblem
 COMPOSE_NAME: Final = "compose.eval.yml"
 _MEGABYTE: Final = 1024 * 1024
 _IMAGE: Final = re.compile(r"text-embeddings-inference:(?P<tag>[A-Za-z0-9._-]+)")
-# 태그는 `<장치>-<판>`(`cpu-1.9.4`, `turing-1.9.4`, `89-1.9.4`)이거나 머리가 없는 `<판>`이다.
+# 태그는 `<장치>-<버전>`(`cpu-1.9.4`, `turing-1.9.4`, `89-1.9.4`)이거나 머리가 없는 `<버전>`이다.
 _TAG: Final = re.compile(r"^(?:[A-Za-z0-9]+-)?(?P<version>\d+(?:\.\d+)*)$")
 
 
@@ -120,13 +120,13 @@ def _check_compose(compose_file: Path, tei_version: str) -> list[EvalProblem]:
         matched = _TAG.match(tag)
         if matched is None:
             problems.append(
-                EvalProblem(COMPOSE_NAME, f"TEI 이미지 태그 {tag}에서 판을 읽지 못했다")
+                EvalProblem(COMPOSE_NAME, f"TEI 이미지 태그 {tag}에서 버전을 읽지 못했다")
             )
         elif matched.group("version") != tei_version:
             problems.append(
                 EvalProblem(
                     COMPOSE_NAME,
-                    f"TEI 이미지 태그 {tag}의 판 {matched.group('version')}이 config.json의"
+                    f"TEI 이미지 태그 {tag}의 버전 {matched.group('version')}이 config.json의"
                     f" tei_version {tei_version}과 다르다",
                 )
             )

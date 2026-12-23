@@ -68,24 +68,24 @@ def test_문제가_없는_묶음은_종료_코드_0이다(
     assert "문제 없음" in capsys.readouterr().out
 
 
-def test_같은_major의_다른_minor_판은_받는다(bundle: Path) -> None:
+def test_같은_major의_다른_minor_버전은_받는다(bundle: Path) -> None:
     edit_json(bundle / "eval-set.json", {"format_version": "1.4.0"})
 
     assert _validate(bundle) == 0
 
 
-def test_틀린_판의_묶음은_거부한다(bundle: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_틀린_버전의_묶음은_거부한다(bundle: Path, capsys: pytest.CaptureFixture[str]) -> None:
     edit_json(bundle / "eval-set.json", {"format_version": "2.0.0"})
 
-    _rejected(bundle, capsys, "eval-set.json", "판", "2.0.0")
+    _rejected(bundle, capsys, "eval-set.json", "버전", "2.0.0")
 
 
-def test_판_칸이_판_모양이_아니면_거부한다(
+def test_버전_칸이_버전_모양이_아니면_거부한다(
     bundle: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     edit_json(bundle / "eval-set.json", {"format_version": "일점영"})
 
-    _rejected(bundle, capsys, "eval-set.json", "판")
+    _rejected(bundle, capsys, "eval-set.json", "버전")
 
 
 def test_인자가_없으면_종료_코드_2다(capsys: pytest.CaptureFixture[str]) -> None:
@@ -539,12 +539,12 @@ def test_글귀에_줄_경계_문자가_들어도_그_줄은_하나로_읽는다
     assert _validate(bundle) == 0
 
 
-def test_판_칸의_수가_4300자리를_넘어도_트레이스백_없이_판_꼴이_아니라고_거부한다(
+def test_버전_칸의_수가_4300자리를_넘어도_트레이스백_없이_버전_꼴이_아니라고_거부한다(
     bundle: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     edit_json(bundle / "eval-set.json", {"format_version": "1" * 4400 + ".0.0"})
 
-    _rejected(bundle, capsys, "eval-set.json", "판 꼴이 아니다")
+    _rejected(bundle, capsys, "eval-set.json", "버전 꼴이 아니다")
 
 
 def _replace_first_key(bundle: Path, key: str) -> None:

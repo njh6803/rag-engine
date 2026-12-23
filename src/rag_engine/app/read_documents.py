@@ -19,7 +19,7 @@ from rag_engine.domain.ports import Transaction, UnitOfWork
 
 @dataclass(frozen=True, slots=True)
 class ChunkCount:
-    """지식베이스 하나의 현재 판에 든 문서의 조각 수. 현재 판이 없으면 0이다."""
+    """지식베이스 하나의 현재 버전에 든 문서의 조각 수. 현재 버전이 없으면 0이다."""
 
     knowledge_base_id: UUID
     knowledge_base: str
@@ -28,7 +28,7 @@ class ChunkCount:
 
 @dataclass(frozen=True, slots=True)
 class DocumentView:
-    """`get_document`가 내는 문서. `chunk_counts`는 토큰 범위 안 지식베이스마다 현재 판의 조각
+    """`get_document`가 내는 문서. `chunk_counts`는 토큰 범위 안 지식베이스마다 현재 버전의 조각
     수다(항목마다 지식베이스의 UUID와 이름을 함께 싣는다). `text_length`는 지금 내용의 파싱 결과가
     있을 때만 있고, `text`와 `next_offset`은 거기에 글을 요청했을 때만 있다(`next_offset`은 전문이
     그 창에서 끝나면 `None`)."""
@@ -134,7 +134,7 @@ def _not_found() -> RequestError:
 async def _chunk_counts(
     transaction: Transaction, document: Document, knowledge_bases: list[KnowledgeBase]
 ) -> tuple[ChunkCount, ...]:
-    """지식베이스마다 현재 판의 조각 수다. 현재 판이 없는 지식베이스는 0이다."""
+    """지식베이스마다 현재 버전의 조각 수다. 현재 버전이 없는 지식베이스는 0이다."""
     counts: list[ChunkCount] = []
     for knowledge_base in knowledge_bases:
         version_id = knowledge_base.current_index_version_id

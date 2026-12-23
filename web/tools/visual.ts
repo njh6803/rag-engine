@@ -1,5 +1,5 @@
 /**
- * 사진 비교의 로컬 명령. Storybook 정적 빌드를 호스트에서 짓고, 판을 고정한 Playwright 이미지의 컨테이너에서 네트워크
+ * 사진 비교의 로컬 명령. Storybook 정적 빌드를 호스트에서 짓고, 버전을 고정한 Playwright 이미지의 컨테이너에서 네트워크
  * 없이 그 앱의 `visual/` 을 돈다. CI 는 이 스크립트를 쓰지 않는다. 같은 이미지를 잡의 컨테이너로 쓰고 그 안에서
  * 설치하고 짓고 비교한다(.github/workflows/ci.yml 의 visual 잡). 이 저장소의 사진 비교는 관리자 페이지(`apps/admin`)의
  * 견본만 돈다. 부품 패키지(`packages/ui`)의 견본과 정답 사진은 넣지 않는다.
@@ -16,7 +16,7 @@
  *   사진이 거기 쓰인다.
  * - 이미지는 태그에 digest 를 붙인다. 같은 태그가 다시 빌드되면 글꼴과 라이브러리가 바뀌어 코드 변경 없이 정답이
  *   깨질 수 있다. digest 는 linux/amd64 매니페스트다. index 의 digest 는 호스트의 CPU 에 따라 다른 이미지로 풀린다.
- *   Playwright 판을 올리면 태그와 digest 를 함께 바꾼다. ci.yml 의 이미지와 설치된 Playwright 판이 이것과 맞는지는
+ *   Playwright 버전을 올리면 태그와 digest 를 함께 바꾼다. ci.yml 의 이미지와 설치된 Playwright 버전이 이것과 맞는지는
  *   visual.test.ts 가 본다.
  *
  * 사용: node tools/visual.ts <Storybook 패키지> [--update] [Playwright 인자 ...]. 패키지는 web/ 기준 경로이고

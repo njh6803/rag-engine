@@ -76,6 +76,7 @@ async def test_검색이_없으면_건수가_0이고_가운데값과_느린_쪽�
         "waiting": 0,
         "ingesting": 0,
         "indexed": 0,
+        "no_knowledge_base": 0,
         "skipped": 0,
         "failed": 0,
     }
@@ -131,7 +132,7 @@ async def test_표에_쓰지_못해도_검색은_성공한다(unwritable_round_t
     assert output(found).results != []
 
 
-async def test_문서_상태마다_하나씩_둔_문서의_여섯_칸과_조각의_수가_맞는다(
+async def test_문서_상태마다_하나씩_둔_문서의_일곱_칸과_조각의_수가_맞는다(
     round_trip: RoundTrip,
 ) -> None:
     server = round_trip.server
@@ -139,6 +140,14 @@ async def test_문서_상태마다_하나씩_둔_문서의_여섯_칸과_조각�
         await round_trip.ingest(
             f"제{title}조", f"{title} 문서의 본문이다.", filename=f"{title}.docx"
         )
+    # 어느 지식베이스에도 들지 않은 그룹의 문서는 파싱을 마쳐도 색인할 버전이 없다.
+    await round_trip.add_group("무소속")
+    await round_trip.ingest(
+        "제사조",
+        "사 문서의 본문이다.",
+        filename="사.docx",
+        fields={"group": str(round_trip.group_id("무소속"))},
+    )
     await round_trip.work()
     # 색인된 넷 가운데 하나는 실패, 하나는 건너뜀, 하나는 지운다. 남은 하나가 성공이다.
     _sql(
@@ -163,14 +172,15 @@ async def test_문서_상태마다_하나씩_둔_문서의_여섯_칸과_조각�
     body = _read(server).json()
 
     assert body["documents"] == {
-        "total": 5,
+        "total": 6,
         "waiting": 1,
         "ingesting": 1,
         "indexed": 1,
+        "no_knowledge_base": 1,
         "skipped": 1,
         "failed": 1,
     }
-    # 지운 문서의 조각은 삭제 보관함으로 옮겨져 현재 판의 조각이 아니다. 문서 하나가 조각 하나다.
+    # 지운 문서의 조각은 삭제 보관함으로 옮겨져 현재 버전의 조각이 아니다. 문서 하나가 조각 하나다.
     assert body["chunks"] == 3
 
 

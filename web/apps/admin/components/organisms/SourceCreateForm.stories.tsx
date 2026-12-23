@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { draftOf } from "../../format/schedule";
 import { aFolder, aFolderList } from "../../testing/folders";
+import { aGroup } from "../../testing/groups";
 import { aGroupId } from "../../testing/ids";
 import { FolderPicker } from "./FolderPicker";
 import { SourceCreateForm, type SourceCreateValue } from "./SourceCreateForm";
@@ -25,11 +26,9 @@ const FILLED: SourceCreateValue = {
   schedule: { ...draftOf(null), kind: "weekly" },
 };
 
-const GROUPS = ["engineering", "legal", "sales"].map((name) => ({
-  id: aGroupId(name),
-  name,
-  description: "",
-}));
+const GROUPS = ["engineering", "legal", "sales"].map((name) =>
+  aGroup(name, { is_default: name === "engineering" }),
+);
 
 function picker(selected: string) {
   return (

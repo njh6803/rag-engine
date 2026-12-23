@@ -40,7 +40,7 @@ def _report(
     chunks: int = 12,
     building: tuple[int, int, int] | None = None,
 ) -> KnowledgeBaseReport:
-    """보고 하나. `reasons`가 비어 있고 현재 판이 있으면 그대로 쓰는 정상 지식베이스다."""
+    """보고 하나. `reasons`가 비어 있고 현재 버전이 있으면 그대로 쓰는 정상 지식베이스다."""
     knowledge_base = make_knowledge_base(name)
     current = (
         make_index_version(knowledge_base, IndexVersionStatus.CURRENT) if has_current else None
@@ -83,7 +83,7 @@ def test_까닭이_없고_문서가_있으면_문제가_없다() -> None:
     assert knowledge_base_code(_report()) is None
 
 
-def test_까닭에_현재_판_없음이_있으면_현재_판_없음이다() -> None:
+def test_까닭에_현재_버전_없음이_있으면_현재_버전_없음이다() -> None:
     report = _report(
         reasons=[ReindexReason.NO_CURRENT_VERSION], has_current=False, documents=2, chunks=0
     )
@@ -97,11 +97,12 @@ def test_그_밖의_까닭이_하나라도_있으면_재색인이_필요하다()
     assert knowledge_base_code(report) is ResultCode.REINDEX_NEEDED
 
 
-def test_문서가_하나도_없으면_문서_없음이다() -> None:
-    assert knowledge_base_code(_report(documents=0)) is ResultCode.NO_DOCUMENTS
+def test_문서가_하나도_없어도_지식베이스_하나의_코드는_문제가_없다() -> None:
+    # 문서 없음은 지식베이스마다의 코드가 아니라 설치 전체의 코드다(`index_check`).
+    assert knowledge_base_code(_report(documents=0)) is None
 
 
-def test_여럿이_맞으면_현재_판_없음이_재색인_필요와_문서_없음보다_앞선다() -> None:
+def test_여럿이_맞으면_현재_버전_없음이_재색인_필요보다_앞선다() -> None:
     report = _report(
         reasons=[ReindexReason.NO_CURRENT_VERSION, ReindexReason.EMBEDDING_CHANGED],
         documents=0,
@@ -110,18 +111,18 @@ def test_여럿이_맞으면_현재_판_없음이_재색인_필요와_문서_없
     assert knowledge_base_code(report) is ResultCode.NO_CURRENT_VERSION
 
 
-def test_재색인_필요가_문서_없음보다_앞선다() -> None:
+def test_재색인_필요는_문서가_없어도_재색인_필요다() -> None:
     report = _report(reasons=[ReindexReason.SCHEMA_CHANGED], documents=0)
 
     assert knowledge_base_code(report) is ResultCode.REINDEX_NEEDED
 
 
-def test_현재_판도_문서도_없는_지식베이스는_재색인_필요가_아니라_문서_없음이다() -> None:
-    # 보고의 참/거짓 값은 현재 판이 없으면 문서가 없어도 참이다. 까닭의 목록은 비어 있다.
+def test_현재_버전도_문서도_없는_지식베이스는_재색인_필요가_아니다() -> None:
+    # 보고의 참/거짓 값은 현재 버전이 없으면 문서가 없어도 참이다. 까닭의 목록은 비어 있다.
     report = _report(documents=0, reasons=[], has_current=False, chunks=0)
 
     assert report.reindex_needed is True
-    assert knowledge_base_code(report) is ResultCode.NO_DOCUMENTS
+    assert knowledge_base_code(report) is None
 
 
 # ---------------------------------------------------------------- 점검의 코드와 문장
@@ -141,14 +142,37 @@ def test_모든_지식베이스가_정상이면_점검이_정상이고_이름과
     }
 
 
-def test_문서를_하나도_넣지_않은_설치는_문서_없음이고_문장이_안내한다() -> None:
+def test_문서를_하나도_넣지_않은_설치는_문서_없음이고_문장이_이름_없이_안내한다() -> None:
     check = index_check([_report("default", documents=0)])
 
     assert (check.status, check.code) == (CheckStatus.PROBLEM, ResultCode.NO_DOCUMENTS)
-    assert check.message == (
-        "default 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
-    )
+    assert check.message == "설치에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
     assert check.details == {"knowledge_bases": [{"name": "default", "code": "no_documents"}]}
+
+
+def test_모든_지식베이스에_문서가_없으면_지식베이스마다_문서_없음이다() -> None:
+    check = index_check([_report("b", documents=0), _report("a", documents=0)])
+
+    assert check.code is ResultCode.NO_DOCUMENTS
+    assert check.details == {
+        "knowledge_bases": [
+            {"name": "a", "code": "no_documents"},
+            {"name": "b", "code": "no_documents"},
+        ]
+    }
+
+
+def test_문서가_든_지식베이스가_하나라도_있으면_빈_지식베이스는_문제가_아니다() -> None:
+    check = index_check([_report("empty", documents=0), _report("full", documents=4)])
+
+    assert (check.status, check.code, check.message) == (
+        CheckStatus.OK,
+        ResultCode.OK,
+        "정상입니다.",
+    )
+    assert check.details == {
+        "knowledge_bases": [{"name": "empty", "code": "ok"}, {"name": "full", "code": "ok"}]
+    }
 
 
 def test_다시_색인해야_하는_설치는_까닭의_말을_문장에_싣는다() -> None:
@@ -161,7 +185,7 @@ def test_다시_색인해야_하는_설치는_까닭의_말을_문장에_싣는�
     )
 
 
-def test_현재_판이_없는_지식베이스가_있으면_점검의_코드가_현재_판_없음이다() -> None:
+def test_현재_버전이_없는_지식베이스가_있으면_점검의_코드가_현재_버전_없음이다() -> None:
     check = index_check(
         [
             _report("docs", documents=0),
@@ -176,13 +200,16 @@ def test_현재_판이_없는_지식베이스가_있으면_점검의_코드가_�
     )
 
     assert check.code is ResultCode.NO_CURRENT_VERSION
-    assert check.message == (
+    expected = (
         "wiki 지식베이스에 검색이 찾아볼 색인 버전이 없습니다."
-        " 대시보드에서 재색인을 시작하세요. 다른 문제가 있는 것이 2개 더 있습니다."
+        " 대시보드에서 재색인을 시작하세요. 다른 문제가 있는 것이 1개 더 있습니다."
+    )
+    assert check.message == expected, (
+        f"문장의 대상이 점검의 코드가 아닌 지식베이스까지 들었다({check.message})"
     )
     assert check.details == {
         "knowledge_bases": [
-            {"name": "docs", "code": "no_documents"},
+            {"name": "docs", "code": "ok"},
             {"name": "faq", "code": "reindex_needed"},
             {"name": "wiki", "code": "no_current_version"},
         ]
@@ -191,29 +218,31 @@ def test_현재_판이_없는_지식베이스가_있으면_점검의_코드가_�
 
 def test_점검의_코드는_지식베이스들의_코드_가운데_가장_앞선_것이다() -> None:
     check = index_check(
-        [_report("a", documents=0), _report("b", reasons=[ReindexReason.CHUNKER_CHANGED])]
+        [
+            _report("a", reasons=[ReindexReason.NO_CURRENT_VERSION], has_current=False),
+            _report("b", reasons=[ReindexReason.CHUNKER_CHANGED]),
+        ]
     )
 
-    assert check.code is ResultCode.REINDEX_NEEDED
-    assert check.message.startswith("b 지식베이스를 다시 색인해야 합니다")
+    assert check.code is ResultCode.NO_CURRENT_VERSION
+    assert check.message.startswith("a 지식베이스에 검색이 찾아볼 색인 버전이 없습니다")
     assert check.message.endswith("다른 문제가 있는 것이 1개 더 있습니다.")
 
 
 def test_점검의_코드에_해당하는_지식베이스가_여럿이면_이름_차례로_셋까지_든다() -> None:
-    reports = [_report(name, documents=0) for name in ["e", "c", "a", "d", "b"]]
+    reasons = [ReindexReason.SCHEMA_CHANGED]
+    reports = [_report(name, reasons=reasons) for name in ["e", "c", "a", "d", "b"]]
 
     check = index_check(reports)
 
-    assert check.message.startswith("a, b, c 외 2개 지식베이스에 문서가 하나도 없습니다.")
-    assert check.message.endswith("원천을 동기화하세요.")
+    assert check.message.startswith("a, b, c 외 2개 지식베이스를 다시 색인해야 합니다")
 
 
 def test_정상인_지식베이스는_문제가_있는_것의_수에_세지_않는다() -> None:
-    check = index_check([_report("ok"), _report("empty", documents=0)])
+    check = index_check([_report("ok"), _report("stale", reasons=[ReindexReason.SCHEMA_CHANGED])])
 
-    assert check.message == (
-        "empty 지식베이스에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
-    )
+    assert check.message.startswith("stale 지식베이스를 다시 색인해야 합니다")
+    assert not check.message.endswith("더 있습니다.")
 
 
 def test_재색인_필요가_여럿이면_그_지식베이스들의_까닭을_모아_선언_차례로_잇는다() -> None:
@@ -249,7 +278,7 @@ def _as_list(value: JsonValue) -> list[JsonValue]:
     return value
 
 
-def test_사실_칸은_지식베이스마다_수와_판과_모델을_이름_차례로_적는다() -> None:
+def test_사실_칸은_지식베이스마다_수와_버전과_모델을_이름_차례로_적는다() -> None:
     fact = _as_list(knowledge_bases_fact([_report("b", documents=5, chunks=40), _report("a")]))
 
     assert [entry for entry in fact if isinstance(entry, dict)][0] == {
@@ -269,7 +298,7 @@ def test_사실_칸은_지식베이스마다_수와_판과_모델을_이름_차�
     assert (second["name"], second["document_count"], second["chunk_count"]) == ("b", 5, 40)
 
 
-def test_사실_칸은_만드는_중인_판의_번호와_진행을_싣는다() -> None:
+def test_사실_칸은_만드는_중인_버전의_번호와_진행을_싣는다() -> None:
     fact = _as_list(knowledge_bases_fact([_report(building=(4, 7, 1))]))
 
     entry = fact[0]
@@ -278,7 +307,9 @@ def test_사실_칸은_만드는_중인_판의_번호와_진행을_싣는다() -
     assert entry["current_version"] == 1
 
 
-def test_사실_칸은_현재_판이_없으면_번호를_null로_적고_보고의_판정과_까닭을_그대로_싣는다() -> None:
+def test_사실_칸은_현재_버전이_없으면_번호를_null로_적고_보고의_판정과_까닭을_그대로_싣는다() -> (
+    None
+):
     report = _report(
         reasons=[ReindexReason.NO_CURRENT_VERSION], has_current=False, documents=2, chunks=0
     )
@@ -293,7 +324,7 @@ def test_사실_칸은_현재_판이_없으면_번호를_null로_적고_보고�
 
 
 def test_사실_칸의_재색인_필요는_보고의_값을_그대로_싣는다() -> None:
-    # 현재 판도 문서도 없으면 보고는 재색인이 필요하다고 하면서 까닭의 목록은 비어 있다.
+    # 현재 버전도 문서도 없으면 보고는 재색인이 필요하다고 하면서 까닭의 목록은 비어 있다.
     report = _report(has_current=False, documents=0, chunks=0)
 
     entry = _as_list(knowledge_bases_fact([report]))[0]

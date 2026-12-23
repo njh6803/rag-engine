@@ -1,7 +1,8 @@
-"""`Catalog` 어댑터. 원천, 그룹, 지식베이스(그룹과의 다대다 포함), 색인 판 레코드를 맡는다(명세
+"""`Catalog` 어댑터. 원천, 그룹, 지식베이스(그룹과의 다대다 포함), 색인 버전 레코드를 맡는다(명세
 "포트 열셋과 그 값"). 작업 단위가 연 연결 위에서 돈다."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 from uuid import UUID
@@ -16,19 +17,27 @@ from rag_engine.adapters.postgres import tables
 from rag_engine.domain.entities import (
     ChunkingConfig,
     Group,
+    GroupUsage,
     IndexVersion,
     IndexVersionStatus,
     JsonValue,
     KnowledgeBase,
+    KnowledgeBaseRef,
     Source,
     SourceKind,
 )
-from rag_engine.domain.errors import SourceAlreadyExistsError
+from rag_engine.domain.errors import (
+    GroupNameTakenError,
+    KnowledgeBaseNameTakenError,
+    SourceAlreadyExistsError,
+)
 from rag_engine.domain.ports import LockMode
 
 _LIVE_STATUSES: Final = (IndexVersionStatus.CURRENT.value, IndexVersionStatus.BUILDING.value)
 # 폴더를 정하는 요청끼리 차례로 지나게 하는 자문 잠금의 열쇠. 이 저장소가 쓰는 임의의 고정 정수다.
 _SOURCE_FOLDERS_LOCK_KEY: Final = 0x52414701
+# 지식베이스의 설정을 설치의 값으로 맞추는 작업 단위끼리 차례로 지나게 하는 자문 잠금의 열쇠다.
+KNOWLEDGE_BASE_SETTINGS_LOCK_KEY: Final = 0x52414702
 
 
 def _source(row: sa.RowMapping) -> Source:
@@ -67,6 +76,41 @@ def _source_values(source: Source) -> dict[str, object]:
     }
 
 
+@dataclass(frozen=True, slots=True)
+class _Numbers:
+    """그룹 하나에 걸린 문서나 원천의 수. `live`는 지워지지 않은 것, `deleted`는 지운 뒤 보관 중인
+    것이고 `last_deleted_at`은 보관 중인 것을 지운 때 가운데 가장 늦은 때다."""
+
+    live: int
+    deleted: int
+    last_deleted_at: datetime | None
+
+
+_NO_NUMBERS: Final = _Numbers(0, 0, None)
+
+
+def _latest(first: datetime | None, second: datetime | None) -> datetime | None:
+    if first is None or second is None:
+        return first or second
+    return max(first, second)
+
+
+def _name_taken_or_raise(error: IntegrityError) -> Exception:
+    """유일 제약의 위반이면 `GroupNameTakenError`, 그 밖이면 받은 오류를 그대로 낸다."""
+    if isinstance(error.orig, psycopg.errors.UniqueViolation):
+        return GroupNameTakenError("같은 이름의 그룹이 이미 있다")
+    return error
+
+
+def _group(row: sa.RowMapping) -> Group:
+    return Group(
+        id=row["id"],
+        name=row["name"],
+        description=row["description"],
+        is_default=row["is_default"],
+    )
+
+
 def _knowledge_base(row: sa.RowMapping) -> KnowledgeBase:
     return KnowledgeBase(
         id=row["id"],
@@ -85,11 +129,13 @@ def _knowledge_base(row: sa.RowMapping) -> KnowledgeBase:
         current_index_version_id=row["current_index_version_id"],
         is_default=row["is_default"],
         min_score=row["min_score"],
+        reranker_enabled=row["reranker_enabled"],
     )
 
 
 def _knowledge_base_values(knowledge_base: KnowledgeBase) -> dict[str, object]:
-    """이름과 현재 판 참조를 뺀 칸. 이름은 바꾸지 않고, 현재 판 참조는 판 전환이 쓴다."""
+    """이름과 현재 버전 참조를 뺀 칸. 이름은 만들 때와 `update_knowledge_base`가 따로 쓰고, 현재
+    버전 참조는 버전 전환이 쓴다."""
     return {
         "description": knowledge_base.description,
         "embedding_endpoint": knowledge_base.embedding_endpoint,
@@ -102,6 +148,7 @@ def _knowledge_base_values(knowledge_base: KnowledgeBase) -> dict[str, object]:
         "chunk_overlap_tokens": knowledge_base.chunking.overlap_tokens,
         "is_default": knowledge_base.is_default,
         "min_score": knowledge_base.min_score,
+        "reranker_enabled": knowledge_base.reranker_enabled,
     }
 
 
@@ -125,7 +172,7 @@ def index_version_of(row: sa.RowMapping) -> IndexVersion:
         or not isinstance(max_tokens, int)
         or not isinstance(overlap_tokens, int)
     ):
-        raise RuntimeError("색인 판의 청킹 설정 모양이 어긋난다")
+        raise RuntimeError("색인 버전의 청킹 설정 모양이 어긋난다")
     return IndexVersion(
         id=row["id"],
         knowledge_base_id=row["knowledge_base_id"],
@@ -184,6 +231,13 @@ class PostgresCatalog:
             return
         await self._connection.execute(
             sa.update(tables.sources).where(tables.sources.c.id == source_id).values(**values)
+        )
+
+    async def set_source_group(self, source_id: UUID, group_id: UUID) -> None:
+        await self._connection.execute(
+            sa.update(tables.sources)
+            .where(tables.sources.c.id == source_id)
+            .values(group_id=group_id)
         )
 
     async def set_source_paused(self, source_id: UUID, *, paused: bool) -> None:
@@ -284,21 +338,151 @@ class PostgresCatalog:
     async def add_group(self, group: Group) -> None:
         await self._connection.execute(
             insert(tables.groups)
-            .values(id=group.id, name=group.name, description=group.description)
+            .values(
+                id=group.id,
+                name=group.name,
+                description=group.description,
+                is_default=group.is_default,
+            )
             .on_conflict_do_nothing(index_elements=["name"])
         )
 
     async def get_group(self, name: str) -> Group | None:
         return await self._group_where(tables.groups.c.name == name)
 
-    async def list_groups(self) -> list[Group]:
+    async def get_default_group(self) -> Group | None:
+        return await self._group_where(tables.groups.c.is_default)
+
+    async def create_group(self, group: Group) -> None:
+        try:
+            await self._connection.execute(
+                sa.insert(tables.groups).values(
+                    id=group.id,
+                    name=group.name,
+                    description=group.description,
+                    is_default=group.is_default,
+                )
+            )
+        except IntegrityError as error:
+            raise _name_taken_or_raise(error) from None
+
+    async def update_group(self, group_id: UUID, name: str, description: str) -> None:
+        try:
+            await self._connection.execute(
+                sa.update(tables.groups)
+                .where(tables.groups.c.id == group_id)
+                .values(name=name, description=description)
+            )
+        except IntegrityError as error:
+            raise _name_taken_or_raise(error) from None
+
+    async def lock_group(self, group_id: UUID, mode: LockMode) -> Group | None:
         result = await self._connection.execute(
-            sa.select(tables.groups).order_by(tables.groups.c.name)
+            sa.select(tables.groups)
+            .where(tables.groups.c.id == group_id)
+            .with_for_update(read=mode is LockMode.SHARE)
         )
-        return [
-            Group(id=row["id"], name=row["name"], description=row["description"])
-            for row in result.mappings()
-        ]
+        row = result.mappings().one_or_none()
+        return None if row is None else _group(row)
+
+    async def delete_group(self, group_id: UUID) -> None:
+        await self._connection.execute(
+            sa.delete(tables.knowledge_base_groups).where(
+                tables.knowledge_base_groups.c.group_id == group_id
+            )
+        )
+        await self._connection.execute(
+            sa.delete(tables.groups).where(tables.groups.c.id == group_id)
+        )
+
+    async def list_group_usages(self) -> list[GroupUsage]:
+        return await self._group_usages(None)
+
+    async def get_group_usage(self, group_id: UUID) -> GroupUsage | None:
+        found = await self._group_usages(group_id)
+        return found[0] if found else None
+
+    async def _group_usages(self, group_id: UUID | None) -> list[GroupUsage]:
+        """그룹마다 든 지식베이스와 문서·원천의 수를 모아 이름 순으로 낸다. 쿼리는 넷(그룹,
+        지식베이스 소속, 문서, 원천)이고 그룹 수가 아니라 표의 수만큼 돈다."""
+        groups_query = sa.select(tables.groups).order_by(tables.groups.c.name)
+        if group_id is not None:
+            groups_query = groups_query.where(tables.groups.c.id == group_id)
+        groups = [_group(row) for row in (await self._connection.execute(groups_query)).mappings()]
+        members = await self._group_members(group_id)
+        document_numbers = await self._document_numbers(group_id)
+        source_numbers = await self._source_numbers(group_id)
+        usages: list[GroupUsage] = []
+        for group in groups:
+            documents = document_numbers.get(group.id, _NO_NUMBERS)
+            sources = source_numbers.get(group.id, _NO_NUMBERS)
+            usages.append(
+                GroupUsage(
+                    group=group,
+                    knowledge_bases=tuple(members.get(group.id, ())),
+                    document_count=documents.live,
+                    source_count=sources.live,
+                    deleted_document_count=documents.deleted,
+                    deleted_source_count=sources.deleted,
+                    last_deleted_at=_latest(documents.last_deleted_at, sources.last_deleted_at),
+                )
+            )
+        return usages
+
+    async def _group_members(self, group_id: UUID | None) -> dict[UUID, list[KnowledgeBaseRef]]:
+        query = (
+            sa.select(
+                tables.knowledge_base_groups.c.group_id,
+                tables.knowledge_bases.c.id,
+                tables.knowledge_bases.c.name,
+            )
+            .join(
+                tables.knowledge_bases,
+                tables.knowledge_bases.c.id == tables.knowledge_base_groups.c.knowledge_base_id,
+            )
+            .order_by(tables.knowledge_bases.c.name)
+        )
+        if group_id is not None:
+            query = query.where(tables.knowledge_base_groups.c.group_id == group_id)
+        members: dict[UUID, list[KnowledgeBaseRef]] = {}
+        for row in await self._connection.execute(query):
+            members.setdefault(row[0], []).append(KnowledgeBaseRef(row[1], row[2]))
+        return members
+
+    async def _document_numbers(self, group_id: UUID | None) -> dict[UUID, "_Numbers"]:
+        documents = tables.documents
+        deleted = sa.and_(documents.c.deleted_at.is_not(None), documents.c.purged_at.is_(None))
+        query = sa.select(
+            documents.c.group_id,
+            sa.func.count().filter(documents.c.deleted_at.is_(None)),
+            sa.func.count().filter(deleted),
+            sa.func.max(documents.c.deleted_at).filter(deleted),
+        ).group_by(documents.c.group_id)
+        if group_id is not None:
+            query = query.where(documents.c.group_id == group_id)
+        return {
+            row[0]: _Numbers(row[1], row[2], row[3])
+            for row in await self._connection.execute(query)
+        }
+
+    async def _source_numbers(self, group_id: UUID | None) -> dict[UUID, "_Numbers"]:
+        sources = tables.sources
+        query = (
+            sa.select(
+                sources.c.group_id,
+                sa.func.count().filter(sources.c.deleted_at.is_(None)),
+                sa.func.count().filter(sources.c.deleted_at.is_not(None)),
+                sa.func.max(sources.c.deleted_at),
+            )
+            .where(sources.c.group_id.is_not(None))
+            .group_by(sources.c.group_id)
+        )
+        if group_id is not None:
+            query = query.where(sources.c.group_id == group_id)
+        return {
+            row[0]: _Numbers(row[1], row[2], row[3])
+            for row in await self._connection.execute(query)
+        }
 
     async def get_source_by_id(self, source_id: UUID) -> Source | None:
         result = await self._connection.execute(
@@ -313,9 +497,7 @@ class PostgresCatalog:
     async def _group_where(self, condition: sa.ColumnElement[bool]) -> Group | None:
         result = await self._connection.execute(sa.select(tables.groups).where(condition))
         row = result.mappings().one_or_none()
-        if row is None:
-            return None
-        return Group(id=row["id"], name=row["name"], description=row["description"])
+        return None if row is None else _group(row)
 
     async def add_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
         await self._connection.execute(
@@ -328,12 +510,31 @@ class PostgresCatalog:
             .on_conflict_do_nothing(index_elements=["name"])
         )
 
+    async def create_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
+        try:
+            await self._connection.execute(
+                sa.insert(tables.knowledge_bases).values(
+                    id=knowledge_base.id,
+                    name=knowledge_base.name,
+                    **_knowledge_base_values(knowledge_base),
+                )
+            )
+        except IntegrityError as error:
+            if isinstance(error.orig, psycopg.errors.UniqueViolation):
+                raise KnowledgeBaseNameTakenError("같은 이름의 지식베이스가 이미 있다") from None
+            raise
+
     async def update_knowledge_base(self, knowledge_base: KnowledgeBase) -> None:
-        await self._connection.execute(
-            sa.update(tables.knowledge_bases)
-            .where(tables.knowledge_bases.c.id == knowledge_base.id)
-            .values(**_knowledge_base_values(knowledge_base))
-        )
+        try:
+            await self._connection.execute(
+                sa.update(tables.knowledge_bases)
+                .where(tables.knowledge_bases.c.id == knowledge_base.id)
+                .values(name=knowledge_base.name, **_knowledge_base_values(knowledge_base))
+            )
+        except IntegrityError as error:
+            if isinstance(error.orig, psycopg.errors.UniqueViolation):
+                raise KnowledgeBaseNameTakenError("같은 이름의 지식베이스가 이미 있다") from None
+            raise
 
     async def add_group_to_knowledge_base(self, knowledge_base_id: UUID, group_id: UUID) -> None:
         await self._connection.execute(
@@ -342,8 +543,52 @@ class PostgresCatalog:
             .on_conflict_do_nothing()
         )
 
+    async def remove_group_from_knowledge_base(
+        self, knowledge_base_id: UUID, group_id: UUID
+    ) -> None:
+        member = tables.knowledge_base_groups
+        await self._connection.execute(
+            sa.delete(member).where(
+                member.c.knowledge_base_id == knowledge_base_id, member.c.group_id == group_id
+            )
+        )
+
+    async def delete_knowledge_base(self, knowledge_base_id: UUID, now: datetime) -> None:
+        member = tables.knowledge_base_groups
+        await self._connection.execute(
+            sa.delete(member).where(member.c.knowledge_base_id == knowledge_base_id)
+        )
+        versions = tables.index_versions
+        await self._connection.execute(
+            sa.update(versions)
+            .where(versions.c.knowledge_base_id == knowledge_base_id)
+            .values(
+                knowledge_base_id=None,
+                status=IndexVersionStatus.RETIRED.value,
+                retired_at=sa.func.coalesce(versions.c.retired_at, now),
+            )
+        )
+        await self._connection.execute(
+            sa.delete(tables.knowledge_bases).where(
+                tables.knowledge_bases.c.id == knowledge_base_id
+            )
+        )
+
+    async def has_ownerless_index_version(self) -> bool:
+        versions = tables.index_versions
+        ownerless = sa.select(versions.c.id).where(versions.c.knowledge_base_id.is_(None)).exists()
+        return bool(await self._connection.scalar(sa.select(ownerless)))
+
     async def get_knowledge_base(self, name: str) -> KnowledgeBase | None:
         return await self._knowledge_base_where(tables.knowledge_bases.c.name == name)
+
+    async def get_default_knowledge_base(self) -> KnowledgeBase | None:
+        return await self._knowledge_base_where(tables.knowledge_bases.c.is_default)
+
+    async def lock_knowledge_base_settings(self) -> None:
+        await self._connection.execute(
+            sa.select(sa.func.pg_advisory_xact_lock(KNOWLEDGE_BASE_SETTINGS_LOCK_KEY))
+        )
 
     async def get_knowledge_base_by_id(self, knowledge_base_id: UUID) -> KnowledgeBase | None:
         return await self._knowledge_base_where(tables.knowledge_bases.c.id == knowledge_base_id)
@@ -365,10 +610,7 @@ class PostgresCatalog:
             .where(tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id)
             .order_by(tables.groups.c.name)
         )
-        return [
-            Group(id=row["id"], name=row["name"], description=row["description"])
-            for row in result.mappings()
-        ]
+        return [_group(row) for row in result.mappings()]
 
     async def list_knowledge_bases(self) -> list[KnowledgeBase]:
         result = await self._connection.execute(

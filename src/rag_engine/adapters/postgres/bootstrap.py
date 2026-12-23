@@ -8,6 +8,7 @@
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from uuid import UUID
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -119,7 +120,9 @@ def issue_bootstrap_token(settings: Settings, name: str) -> IssuedToken | None:
     return run_in_selector_loop(_bootstrap_admin_token(settings.database_url, name))
 
 
-async def _read_reindex_reasons(database_url: str) -> list[tuple[str, tuple[ReindexReason, ...]]]:
+async def _read_reindex_reasons(
+    database_url: str,
+) -> list[tuple[str, UUID, tuple[ReindexReason, ...]]]:
     engine = create_engine(database_url)
     try:
         reports = await list_knowledge_base_reports(
@@ -127,18 +130,24 @@ async def _read_reindex_reasons(database_url: str) -> list[tuple[str, tuple[Rein
         )
     finally:
         await engine.dispose()
-    return [(report.knowledge_base.name, report.reindex_reasons) for report in reports]
+    return [
+        (report.knowledge_base.name, report.knowledge_base.id, report.reindex_reasons)
+        for report in reports
+    ]
 
 
-def read_reindex_reasons(settings: Settings) -> list[tuple[str, tuple[ReindexReason, ...]]]:
-    """지식베이스마다 이름과 다시 색인해야 하는 까닭을 읽는다(`migrate`가 끝날 때 찍는 한 줄의
-    재료). 까닭이 없으면 빈 튜플이다. 이벤트 루프를 스스로 연다."""
+def read_reindex_reasons(
+    settings: Settings,
+) -> list[tuple[str, UUID, tuple[ReindexReason, ...]]]:
+    """지식베이스마다 이름과 UUID와 다시 색인해야 하는 까닭을 읽는다(`migrate`가 끝날 때 찍는 한
+    줄의 재료). 까닭이 없으면 빈 튜플이다. 이벤트 루프를 스스로 연다."""
     return run_in_selector_loop(_read_reindex_reasons(settings.database_url))
 
 
 def migrate_database(settings: Settings) -> None:
-    # 끝점처럼 설정이 비어 있으면 스키마를 올리기 전에 멈춘다. 차원 상한과 청킹 전략은 유스케이스가
-    # 판정하므로 스키마가 오른 뒤에 걸리고, 그때도 레코드는 만들지 않는다.
+    # 끝점처럼 설정이 비어 있으면 스키마를 올리기 전에 멈춘다. 차원 상한, 청킹 전략, 최소 점수와
+    # 리랭커의 짝은 유스케이스가 판정하므로 스키마가 오른 뒤에 걸리고, 그때도 레코드는 만들지
+    # 않는다.
     default_knowledge_base = settings.default_knowledge_base()
     upgrade_to_head(settings.database_url)
     run_in_selector_loop(

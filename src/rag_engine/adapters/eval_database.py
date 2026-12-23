@@ -1,11 +1,12 @@
 """평가 데이터베이스를 읽는 조립(티켓 search-eval 03). `index`의 시작 판정과 `validate --indexed`.
 
-`check_database`는 스키마를 올리기 전에 부른다. 스키마의 판 표(`alembic_version`)와 표 목록만 읽어
-세 갈래로 가른다. 표가 하나도 없는 빈 데이터베이스는 지나가고, 표가 있는데 판 표가 없거나 판이 이
-체크아웃이 올릴 판(`head_revision`)과 다르면 거부한다(평가 데이터베이스는 새로 만들면 된다). 판이
-같으면 문서의 소속과 현재 판의 요소를 본다(`check_eval_database`). 읽기만 하고 아무것도 쓰지 않는다.
+`check_database`는 스키마를 올리기 전에 부른다. 스키마의 버전 표(`alembic_version`)와 표 목록만 읽어
+세 갈래로 가른다. 표가 하나도 없는 빈 데이터베이스는 지나가고, 표가 있는데 버전 표가 없거나 버전이
+이 체크아웃이 올릴 버전(`head_revision`)과 다르면 거부한다(평가 데이터베이스는 새로 만들면 된다).
+버전이 같으면 문서의 소속과 현재 버전의 요소를 본다(`check_eval_database`). 읽기만 하고 아무것도
+쓰지 않는다.
 
-`check_indexed`는 `validate --indexed`의 몫이다. 판이 같지 않은 데이터베이스에서는 묶음의 모든
+`check_indexed`는 `validate --indexed`의 몫이다. 버전이 같지 않은 데이터베이스에서는 묶음의 모든
 문서가 색인되어 있지 않은 것이다. 오류 문장은 연결 문자열이 아니라 오류의 종류만 싣는다(원칙 V).
 """
 
@@ -40,8 +41,8 @@ _VERSION_TABLE: Final = "alembic_version"
 
 class SchemaState(Enum):
     EMPTY = auto()  # 표가 하나도 없다. 스키마를 올릴 수 있다.
-    CURRENT = auto()  # 판 표가 있고 판이 이 체크아웃이 올릴 판과 같다.
-    OTHER = auto()  # 그 밖이다. 표가 있는데 판 표가 없는 것도 든다.
+    CURRENT = auto()  # 버전 표가 있고 버전이 이 체크아웃이 올릴 버전과 같다.
+    OTHER = auto()  # 그 밖이다. 표가 있는데 버전 표가 없는 것도 든다.
 
 
 async def read_schema_state(engine: AsyncEngine) -> SchemaState:
@@ -80,7 +81,7 @@ async def check_database(database_url: str, eval_set: EvalSet) -> tuple[EvalProb
             return (
                 EvalProblem(
                     DATABASE_SUBJECT,
-                    "스키마의 판이 이 체크아웃이 올리는 판과 다르거나 스키마의 판 표가 없다."
+                    "스키마의 버전이 이 체크아웃이 올리는 버전과 다르거나 스키마의 버전 표가 없다."
                     " 평가 데이터베이스는 새로 만든다",
                 ),
             )
@@ -117,7 +118,7 @@ async def check_indexed(
     settings = eval_settings(environment, eval_set.config)
     engine = create_engine(environment.database_url)
     pool = eval_embedder_pool(settings)
-    # 평가는 판에 적힌 끝점이 아니라 환경의 끝점으로 센다.
+    # 평가는 버전에 적힌 끝점이 아니라 환경의 끝점으로 센다.
     meter_for = eval_embedder_for(pool, environment)
 
     try:

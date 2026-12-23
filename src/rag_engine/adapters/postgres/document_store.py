@@ -22,7 +22,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
-from rag_engine.adapters.postgres.overall_status import of_deleted_source, overall_status_condition
+from rag_engine.adapters.postgres.overall_status import (
+    of_deleted_source,
+    overall_statuses_condition,
+)
 from rag_engine.domain.entities import (
     Block,
     BlockKind,
@@ -123,6 +126,16 @@ def _mutable_values(document: Document) -> dict[str, object]:
     }
 
 
+def _outside_group(source_id: UUID, group_id: UUID) -> list[sa.ColumnElement[bool]]:
+    """원천의 문서 가운데 그룹이 `group_id`가 아닌 것(삭제 기록 행은 뺀다)."""
+    documents = tables.documents
+    return [
+        documents.c.source_id == source_id,
+        documents.c.group_id != group_id,
+        documents.c.purged_at.is_(None),
+    ]
+
+
 class PostgresDocumentStore:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
@@ -204,13 +217,15 @@ class PostgresDocumentStore:
 
     @staticmethod
     def _live_in(knowledge_base_id: UUID) -> list[sa.ColumnElement[bool]]:
-        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서를 고르는 조건."""
+        """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서를 고르는 조건. 문서의 원천에
+        지움 표시가 서 있으면 문서 행이 그대로여도 지워진 문서로 본다(`of_deleted_source`)."""
         documents = tables.documents
         groups_of_knowledge_base = sa.select(tables.knowledge_base_groups.c.group_id).where(
             tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id
         )
         return [
             documents.c.deleted_at.is_(None),
+            ~of_deleted_source(),
             documents.c.group_id.in_(groups_of_knowledge_base),
         ]
 
@@ -221,6 +236,59 @@ class PostgresDocumentStore:
             .where(*self._live_in(knowledge_base_id))
         )
         return 0 if count is None else count
+
+    async def count_live_documents_by_group(self, group_ids: Sequence[UUID]) -> dict[UUID, int]:
+        documents = tables.documents
+        rows = await self._connection.execute(
+            sa.select(documents.c.group_id, sa.func.count())
+            .where(
+                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+                documents.c.group_id.in_(group_ids),
+            )
+            .group_by(documents.c.group_id)
+        )
+        return {row[0]: row[1] for row in rows}
+
+    async def list_document_ids_missing_state(
+        self, knowledge_base_id: UUID, after: UUID | None, limit: int
+    ) -> list[UUID]:
+        documents = tables.documents
+        versions = tables.index_versions
+        states = tables.document_index_states
+        has_state = (
+            sa.select(sa.literal(1))
+            .where(
+                states.c.document_id == documents.c.id, states.c.index_version_id == versions.c.id
+            )
+            # 문서는 바깥 질의에서, 버전은 바로 바깥의 서브쿼리에서 받는다. 한 단계 건너 문서를
+            # 자동으로 받지 못해 명시하지 않으면 모든 문서를 훑는 곱집합이 되어 어느 한 문서의
+            # 상태가 모든 문서에 있는 것으로 읽힌다.
+            .correlate(documents, versions)
+            .exists()
+        )
+        lacks_state_in_a_live_version = (
+            sa.select(sa.literal(1))
+            .select_from(versions)
+            .correlate(documents)
+            .where(
+                versions.c.knowledge_base_id == knowledge_base_id,
+                versions.c.status.in_(
+                    [IndexVersionStatus.CURRENT.value, IndexVersionStatus.BUILDING.value]
+                ),
+                ~has_state,
+            )
+            .exists()
+        )
+        query = (
+            sa.select(documents.c.id)
+            .where(*self._live_in(knowledge_base_id), lacks_state_in_a_live_version)
+            .order_by(documents.c.id)
+            .limit(limit)
+        )
+        if after is not None:
+            query = query.where(documents.c.id > after)
+        return list(await self._connection.scalars(query))
 
     async def list_live_document_ids(self, knowledge_base_id: UUID) -> list[UUID]:
         rows = await self._connection.scalars(
@@ -245,9 +313,7 @@ class PostgresDocumentStore:
                 documents.c.status == query.state.value,
             ]
         if query.overall_statuses:
-            conditions.append(
-                sa.or_(*(overall_status_condition(status) for status in query.overall_statuses))
-            )
+            conditions.append(overall_statuses_condition(query.overall_statuses))
         if query.text is not None:
             conditions.append(
                 sa.or_(
@@ -293,6 +359,26 @@ class PostgresDocumentStore:
             .limit(limit)
         )
         return list(rows)
+
+    async def list_ids_of_source_outside_group(
+        self, source_id: UUID, group_id: UUID, limit: int
+    ) -> list[UUID]:
+        documents = tables.documents
+        rows = await self._connection.scalars(
+            sa.select(documents.c.id)
+            .where(*_outside_group(source_id, group_id))
+            .order_by(documents.c.id)
+            .limit(limit)
+        )
+        return list(rows)
+
+    async def count_of_source_outside_group(self, source_id: UUID, group_id: UUID) -> int:
+        count = await self._connection.scalar(
+            sa.select(sa.func.count())
+            .select_from(tables.documents)
+            .where(*_outside_group(source_id, group_id))
+        )
+        return 0 if count is None else count
 
     async def list_held_keys_of_source(self, source_id: UUID) -> dict[str, UUID]:
         documents = tables.documents
@@ -423,6 +509,15 @@ class PostgresDocumentStore:
             sa.delete(contents).where(contents.c.document_id == document.id)
         )
         await self.update(replace(document, blob_path=None, purged_at=purged_at))
+
+    async def move_purged_documents(self, from_group_id: UUID, to_group_id: UUID) -> int:
+        documents = tables.documents
+        result = await self._connection.execute(
+            sa.update(documents)
+            .where(documents.c.group_id == from_group_id, documents.c.purged_at.is_not(None))
+            .values(group_id=to_group_id)
+        )
+        return result.rowcount
 
     async def list_ids_of_source(self, source_id: UUID, limit: int) -> list[UUID]:
         documents = tables.documents

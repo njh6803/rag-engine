@@ -1,8 +1,9 @@
-"""재색인과 판 전환을 HTTP 표면으로 본다(스토리 33, 티켓 14).
+"""재색인과 버전 전환을 HTTP 표면으로 본다(스토리 33, 티켓 14).
 
 서버는 실제 uvicorn이고, 재색인은 관리 API로 시작하며, 검색은 공식 MCP SDK의 클라이언트로 `/mcp`에
 접속해 부른다. 작업자는 같은 설정으로 한 번 돈다. 임베딩 서버만 스텁이다. 지식베이스 설정의 청킹
-크기를 고쳐 "재색인 필요"를 만들고, 키워드 규칙 판 상수를 바꿔 토크나이저 판만 다른 재색인을 만든다.
+크기를 고쳐 "재색인 필요"를 만들고, 키워드 규칙 버전 상수를 바꿔 토크나이저 버전만 다른 재색인을
+만든다.
 """
 
 import httpx
@@ -45,7 +46,7 @@ def _detail(round_trip: RoundTrip, name: str = "default") -> KnowledgeBaseDetail
     return KnowledgeBaseDetailResponse.model_validate(response.json())
 
 
-async def test_전환_전에는_옛_판으로_찾고_전환_뒤에는_새_판으로_찾는다(
+async def test_전환_전에는_옛_버전으로_찾고_전환_뒤에는_새_버전으로_찾는다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.drop_reranker()
@@ -101,7 +102,7 @@ async def test_재색인_중_그룹을_바꿔_빠진_문서는_전환을_막지_
     moved = await round_trip.ingest_bytes(data, fields={"group": str(round_trip.group_id("팀B"))})
 
     assert moved.status_code == 202
-    # 문서가 빠져 pending이 사라진 순간 같은 작업 단위에서 판이 전환됐다. 작업을 돌리기 전이다.
+    # 문서가 빠져 pending이 사라진 순간 같은 작업 단위에서 버전이 전환됐다. 작업을 돌리기 전이다.
     detail = _detail(round_trip)
     assert (detail.building, detail.reindex_needed) == (None, False)
     assert await _keys(round_trip, "연차휴가") == []
@@ -109,7 +110,7 @@ async def test_재색인_중_그룹을_바꿔_빠진_문서는_전환을_막지_
     assert await _keys(round_trip, "연차휴가", "b") == ["규정.docx"]
 
 
-async def test_재색인_중_그_지식베이스에_든_새_문서는_전환을_막지_않고_새_현재_판에_든다(
+async def test_재색인_중_그_지식베이스에_든_새_문서는_전환을_막지_않고_새_현재_버전에_든다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.drop_reranker()
@@ -126,7 +127,7 @@ async def test_재색인_중_그_지식베이스에_든_새_문서는_전환을_
     assert await _keys(round_trip, "복지") == ["복지.docx"]
 
 
-async def test_재색인_중_되돌릴_조각_없이_복구한_문서는_전환을_막지_않고_새_현재_판에_든다(
+async def test_재색인_중_되돌릴_조각_없이_복구한_문서는_전환을_막지_않고_새_현재_버전에_든다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.drop_reranker()
@@ -147,7 +148,7 @@ async def test_재색인_중_되돌릴_조각_없이_복구한_문서는_전환�
     assert await _keys(round_trip, "출장비") == ["출장.docx"]
 
 
-async def test_판_전환을_사이에_둔_복구는_작업_뒤_새_현재_판에서_찾는다(
+async def test_버전_전환을_사이에_둔_복구는_작업_뒤_새_현재_버전에서_찾는다(
     round_trip: RoundTrip,
 ) -> None:
     round_trip.drop_reranker()
@@ -159,8 +160,8 @@ async def test_판_전환을_사이에_둔_복구는_작업_뒤_새_현재_판�
 
     started = await round_trip.reindex()
 
-    # 살아 있는 문서가 없어 새 판은 시작하자마자 현재 판이 됐다. 지운 문서의 보관 조각은 옛 판에
-    # 있다.
+    # 살아 있는 문서가 없어 새 버전은 시작하자마자 현재 버전이 됐다. 지운 문서의 보관 조각은 옛
+    # 버전에 있다.
     assert (started.status_code, started.json()["jobs_enqueued"]) == (202, 0)
     assert _detail(round_trip).building is None
     restored = await round_trip.ingest_bytes(data)
@@ -169,7 +170,7 @@ async def test_판_전환을_사이에_둔_복구는_작업_뒤_새_현재_판�
     assert await _keys(round_trip, "연차휴가") == ["규정.docx"]
 
 
-async def test_토크나이저_판만_바뀐_재색인은_조각의_임베딩을_다시_부르지_않는다(
+async def test_토크나이저_버전만_바뀐_재색인은_조각의_임베딩을_다시_부르지_않는다(
     round_trip: RoundTrip, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     round_trip.drop_reranker()
@@ -185,13 +186,13 @@ async def test_토크나이저_판만_바뀐_재색인은_조각의_임베딩을
 
     detail = _detail(round_trip)
     assert (detail.building, detail.reindex_needed) == (None, False)
-    # 작업은 살아 있는 판마다 재료를 만들므로 현재 판은 평소대로 임베딩을 한 번 부른다. 복사하는
-    # 건설 중인 판은 부르지 않는다.
+    # 작업은 살아 있는 버전마다 재료를 만들므로 현재 버전은 평소대로 임베딩을 한 번 부른다. 복사하는
+    # 만드는 중인 버전은 부르지 않는다.
     assert round_trip.stub.count(EMBEDDINGS) == embedded_before + 1
     assert await _keys(round_trip, "연차휴가") == ["규정.docx"]
 
 
-async def test_토크나이저_판만_바뀐_재색인_중_바뀐_문서는_옛_조각을_복사하지_않는다(
+async def test_토크나이저_버전만_바뀐_재색인_중_바뀐_문서는_옛_조각을_복사하지_않는다(
     round_trip: RoundTrip, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     round_trip.drop_reranker()

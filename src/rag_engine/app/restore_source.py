@@ -8,8 +8,8 @@
 
 거절하는 경우는 순서대로 셋이다. 지워지지 않은 원천은 409 `source_not_deleted`, 보관 기간
 (`RAG_DELETED_RETENTION_DAYS`)이 지난 지운 원천은 정리 작업이 아직 지우지 않았어도 409
-`source_retention_expired`, 그 원천의 원천 삭제 작업이나 원천 복구 작업이 대기 중이거나 실행
-중이면 409 `source_change_in_progress`다(지우는 요청도 같다. 두 작업이 같은 원천의 문서를 서로
+`source_retention_expired`, 그 원천의 원천 삭제, 원천 복구, 그룹 옮기기 작업이 대기 중이거나 실행
+중이면 409 `source_change_in_progress`다(지우는 요청도 같다. 작업 둘이 같은 원천의 문서를 서로
 반대쪽으로 옮기지 않게 한다). 작업이 재시도를 다 쓰고 실패로 끝난 뒤에는 요청을 받는다.
 
 문서를 복구하는 일은 작업자가 하는 원천 복구 작업(`restore_source_documents`)이다. 원천과 함께

@@ -1,0 +1,53 @@
+{
+  "node": "v24.19.0",
+  "jsdom": "30.1.1",
+  "error": null,
+  "hasResizeObserver": false,
+  "messages": [],
+  "verdict": "선이 든 SVG 다(점이 여럿인 path 2개)",
+  "length": 15018,
+  "tags": {
+    "svg": 19,
+    "path": 2,
+    "line": 21,
+    "circle": 24,
+    "text": 18,
+    "canvas": 0,
+    "div": 1,
+    "title": 0,
+    "desc": 0
+  },
+  "linePathCount": 2,
+  "pathDataHeads": [
+    "M0,59.84L52.364,54.4L104.727,51.68L157.091,57.12L209.455,46.",
+    "M0,106.08L52.364,100.64L104.727,97.92L157.091,103.36L209.455"
+  ],
+  "classNames": [
+    "relative",
+    "visx-axis",
+    "visx-axis-bottom",
+    "visx-axis-left",
+    "visx-axis-line",
+    "visx-axis-tick",
+    "visx-group",
+    "visx-line",
+    "visx-linepath"
+  ],
+  "cssVariables": [
+    "var(--accent)",
+    "var(--border-control)",
+    "var(--info)",
+    "var(--text-muted)",
+    "var(--warning)"
+  ],
+  "inlineStyleCount": 19,
+  "roles": [
+    "group",
+    "img"
+  ],
+  "ariaAttributes": [
+    "aria-label"
+  ],
+  "tabindexCount": 12,
+  "head": "<div class=\"relative\" style=\"width: 640px; height: 320px;\"><svg width=\"640\" height=\"320\" role=\"group\" aria-label=\"검색 평가 지표의 흐름\"><g class=\"visx-group\" transform=\"translate(40, 16)\"><g class=\"visx-group visx-axis visx-axis-left\" transform=\"translate(0, 0)\"><g class=\"visx-group visx-axis-tick\" transform=\"translate(0, 0)\"><line class=\"visx-line\" x1=\"0\" y1=\"272\" x2=\"-8\" y2=\"272\" fill=\"transparent\" shap"
+}

@@ -164,7 +164,7 @@ async def test_글이_있던_문서를_같은_키의_암호_PDF로_바꾸면_옛
     assert (await _state(pipeline, first.document_id)).status is IndexStateStatus.INDEXED
 
 
-async def test_건너뜀을_쓴_작업이_건설_중인_판의_마지막_문서면_판이_전환된다(
+async def test_건너뜀을_쓴_작업이_만드는_중인_버전의_마지막_문서면_버전이_전환된다(
     pipeline: Pipeline,
 ) -> None:
     building = await pipeline.add_building_version()
@@ -176,7 +176,7 @@ async def test_건너뜀을_쓴_작업이_건설_중인_판의_마지막_문서�
     assert await state_status(pipeline, ingested.document_id, building) is IndexStateStatus.INDEXED
 
 
-async def test_건너뜀_문서는_살아_있는_판_모두에_indexed를_쓴다(pipeline: Pipeline) -> None:
+async def test_건너뜀_문서는_살아_있는_버전_모두에_indexed를_쓴다(pipeline: Pipeline) -> None:
     building = await pipeline.add_building_version()
     await pipeline.keep_pending(building)
     ingested = await pipeline.ingest(암호_PDF, "규정.pdf")
@@ -221,7 +221,7 @@ async def test_글이_없어_건너뛴_문서는_파서_버전이_바뀌어_글�
     assert any("연차휴가" in text for text in await pipeline.chunk_texts(ingested.document_id))
 
 
-async def test_재색인_중_글이_없어_건너뛴_문서에서_글이_나오면_두_판_모두에_조각이_생긴다(
+async def test_재색인_중_글이_없어_건너뛴_문서에서_글이_나오면_두_버전_모두에_조각이_생긴다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(스캔본_PDF, "스캔.pdf")

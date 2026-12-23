@@ -376,7 +376,7 @@ async def test_지운_원천에_묶음_크기를_넘는_문서가_있어도_모�
     assert remaining == 0
 
 
-async def test_옮기지_못한_문서의_색인_상태가_사라지면_건설_중인_판이_전환된다(
+async def test_옮기지_못한_문서의_색인_상태가_사라지면_만드는_중인_버전이_전환된다(
     pipeline: Pipeline,
 ) -> None:
     stuck = await push_source(pipeline, "멈춤")
@@ -385,8 +385,8 @@ async def test_옮기지_못한_문서의_색인_상태가_사라지면_건설_�
     await drain(pipeline)
     version = await pipeline.add_building_version()
     async with pipeline.unit_of_work.begin() as transaction:
-        # 지움 표시가 선 동안 시작한 재색인이다. 멈춘 원천의 문서는 새 판에서 `pending`으로
-        # 남았고 다른 문서의 새 판 색인은 끝났다. 원천 삭제 작업은 재시도를 다 쓰고 실패해
+        # 지움 표시가 선 동안 시작한 재색인이다. 멈춘 원천의 문서는 새 버전에서 `pending`으로
+        # 남았고 다른 문서의 새 버전 색인은 끝났다. 원천 삭제 작업은 재시도를 다 쓰고 실패해
         # 문서가 그대로다.
         for document_id, status in (
             (held, IndexStateStatus.PENDING),

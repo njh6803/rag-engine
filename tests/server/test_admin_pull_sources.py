@@ -10,12 +10,14 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
+import psycopg
 import pytest
 from tests.harness import RunningServer
 from tests.support.pull_source_http import SOURCES, default_group_id, errors, request
 from tests.support.server_path_faults import hide_entry_info, refuse_listing
 
 JOBS = "/api/v1/admin/jobs"
+GROUPS = "/api/v1/admin/groups"
 FOLDER = "규정집"
 PULL_FIELDS = {
     "name",
@@ -118,6 +120,20 @@ def test_그룹을_적지_않으면_기본_그룹이고_없는_그룹의_UUID면
     assert response.status_code == 404
     assert response.json()["code"] == "group_not_found"
     assert request(server, "GET", f"{SOURCES}/wiki").status_code == 404
+
+
+def test_기본_그룹의_이름을_바꿔도_그룹을_적지_않은_원천은_그_그룹에_든다(
+    server: RunningServer, parent: Path
+) -> None:
+    (parent / FOLDER).mkdir()
+    group_id = default_group_id(server)
+    with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
+        connection.execute("UPDATE groups SET name = '전체' WHERE is_default")
+
+    response = _create(server)
+
+    assert response.status_code == 201
+    assert (response.json()["group_id"], response.json()["group"]) == (group_id, "전체")
 
 
 def test_그룹을_적은_UUID로_만들면_그_그룹이_응답에_실린다(
@@ -376,8 +392,8 @@ def test_자기_자신의_폴더로_고쳐도_겹침이_아니다(server: Runnin
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize("field", ["name", "kind", "connector", "group", "paused", "next_run_at"])
-def test_고치는_요청은_이름_갈래_커넥터_그룹과_일시_중지_다음_실행_시각을_받지_않는다(
+@pytest.mark.parametrize("field", ["name", "kind", "connector", "paused", "next_run_at"])
+def test_고치는_요청은_이름_갈래_커넥터와_일시_중지_다음_실행_시각을_받지_않는다(
     server: RunningServer, parent: Path, field: str
 ) -> None:
     (parent / FOLDER).mkdir()
@@ -401,6 +417,85 @@ def test_없는_원천을_고치려_하면_404다(server: RunningServer) -> None
 
     assert response.status_code == 404
     assert response.json()["code"] == "source_not_found"
+
+
+# ---------- 그룹 바꾸기 ----------
+
+
+def _add_group(server: RunningServer, name: str) -> str:
+    response = request(server, "POST", GROUPS, name=name)
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def test_그룹을_바꾸면_원천의_그룹이_바뀌고_옮기는_중인_change를_낸다(
+    server: RunningServer, parent: Path
+) -> None:
+    (parent / FOLDER).mkdir()
+    _create(server)
+    group_id = _add_group(server, "팀B")
+
+    response = request(server, "PATCH", f"{SOURCES}/wiki", group=group_id)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["group_id"], body["group"]) == (group_id, "팀B")
+    change = body["change"]
+    assert (change["kind"], change["status"], change["remaining_documents"]) == (
+        "move_group",
+        "queued",
+        0,
+    )
+    jobs = request(server, "GET", JOBS).json()["jobs"]
+    assert [(job["id"], job["kind"]) for job in jobs] == [(change["job_id"], "move_source_group")]
+
+
+@pytest.mark.parametrize("body", [{"group": None}, {}])
+def test_그룹을_적지_않거나_null이면_그룹을_바꾸지_않는다(
+    server: RunningServer, parent: Path, body: dict[str, object]
+) -> None:
+    (parent / FOLDER).mkdir()
+    created = _create(server).json()
+
+    response = request(server, "PATCH", f"{SOURCES}/wiki", exclude_patterns=["임시"], **body)
+
+    assert response.status_code == 200
+    assert (response.json()["group_id"], response.json()["change"]) == (created["group_id"], None)
+
+
+def test_없는_그룹으로_바꾸면_404_group_not_found다(server: RunningServer, parent: Path) -> None:
+    (parent / FOLDER).mkdir()
+    _create(server)
+
+    response = request(server, "PATCH", f"{SOURCES}/wiki", group=str(uuid4()))
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "group_not_found"
+
+
+def test_옮기기가_끝나기_전에_다시_바꾸거나_지우면_409_source_change_in_progress다(
+    server: RunningServer, parent: Path
+) -> None:
+    (parent / FOLDER).mkdir()
+    created = _create(server).json()
+    first, second = _add_group(server, "팀B"), _add_group(server, "팀C")
+    assert request(server, "PATCH", f"{SOURCES}/wiki", group=first).status_code == 200
+
+    changed = request(server, "PATCH", f"{SOURCES}/wiki", group=second)
+    deleted = request(server, "DELETE", f"{SOURCES}/wiki")
+
+    assert (changed.status_code, changed.json()["code"]) == (409, "source_change_in_progress")
+    assert (deleted.status_code, deleted.json()["code"]) == (409, "source_change_in_progress")
+    assert request(server, "GET", f"{SOURCES}/wiki").json()["group_id"] == first
+    assert created["group_id"] != first
+
+
+def test_밀어_넣는_원천에_그룹을_주면_422_validation_error다(server: RunningServer) -> None:
+    response = request(server, "PATCH", f"{SOURCES}/default", group=str(uuid4()))
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert errors(response) == [("group", "invalid")]
 
 
 # ---------- 연결 확인 ----------

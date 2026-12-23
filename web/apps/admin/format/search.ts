@@ -5,10 +5,29 @@
 import type { RequestFailure } from "../api/failure";
 import type { SearchBody } from "../api/search";
 
-/** 고르기 칸의 지식베이스 하나. 사람에게는 이름이 보이고 서버에는 UUID 가 간다. */
+/** 지식베이스에 든 그룹 하나. 그룹 거르기의 고를 항목이다. */
+export interface GroupChoice {
+  readonly id: string;
+  readonly name: string;
+  readonly is_default: boolean;
+  /** 그 그룹의 지워지지 않은 문서 수. 고르기 목록의 이름 옆에 보인다. */
+  readonly document_count: number;
+}
+
+/** 고르기 칸의 지식베이스 하나. 사람에게는 이름이 보이고 서버에는 UUID 가 간다. `groups` 는 그 지식베이스에 든 그룹이다. */
 export interface KnowledgeBaseChoice {
   readonly id: string;
   readonly name: string;
+  readonly groups: readonly GroupChoice[];
+}
+
+/** 고른 지식베이스에 든 그룹만 남긴다. 지식베이스를 바꿨거나 그룹이 빠졌으면 그 그룹은 거르기에서 빠진다. */
+export function groupsWithin(
+  chosen: readonly string[],
+  knowledgeBase: KnowledgeBaseChoice | undefined,
+): readonly string[] {
+  const present = new Set((knowledgeBase?.groups ?? []).map((group) => group.id));
+  return chosen.filter((id) => present.has(id));
 }
 
 /** 입력 칸의 글. 모두 사람이 적은 그대로다. 단 `knowledgeBase` 는 이름이 아니라 고른 지식베이스의 UUID 다. */
@@ -16,6 +35,8 @@ export interface SearchDraft {
   readonly query: string;
   /** 고른 지식베이스의 UUID. 비어 있으면 아직 고르지 않은 것이다. */
   readonly knowledgeBase: string;
+  /** 거를 그룹의 UUID 들. 비우면 그 지식베이스의 모든 그룹에서 찾는다. 지식베이스를 바꾸면 비운다. */
+  readonly groups: readonly string[];
   /** 비우면 서버의 기본값이다. */
   readonly topK: string;
   /** 비우면 지식베이스의 기본값이다. */
@@ -28,6 +49,7 @@ export interface SearchDraft {
 export const EMPTY_DRAFT: SearchDraft = {
   query: "",
   knowledgeBase: "",
+  groups: [],
   topK: "10",
   minScore: "",
   after: "",
@@ -98,6 +120,7 @@ export function bodyOf(
     body: {
       query: draft.query,
       knowledge_base: draft.knowledgeBase,
+      ...(draft.groups.length === 0 ? {} : { groups: [...draft.groups] }),
       ...(topK === "" ? {} : { top_k: Number(topK) }),
       ...(minScore === "" ? {} : { min_score: Number(minScore) }),
       ...(after === null ? {} : { updated_after: after }),

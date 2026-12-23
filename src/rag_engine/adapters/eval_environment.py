@@ -175,7 +175,7 @@ def eval_embedder_pool(settings: Settings) -> TeiEmbedderPool:
 def eval_embedder_for(
     pool: TeiEmbedderPool, environment: EvalEnvironment
 ) -> Callable[[IndexVersion], TeiEmbedder]:
-    """판마다 그 판의 모델로 임베딩하되, 끝점은 판에 적힌 것이 아니라 환경의
+    """버전마다 그 버전의 모델로 임베딩하되, 끝점은 버전에 적힌 것이 아니라 환경의
     `RAG_EVAL_EMBEDDING_URL`로 바꾼다."""
 
     def embedder_for(version: IndexVersion) -> TeiEmbedder:

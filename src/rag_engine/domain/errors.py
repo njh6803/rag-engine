@@ -9,6 +9,7 @@
 연결 정보가 들 수 있어서다(원칙 V, ADR 0015).
 """
 
+from datetime import datetime
 from enum import StrEnum
 
 
@@ -38,6 +39,23 @@ class ErrorCode(StrEnum):
     DOCUMENT_NOT_FOUND = "document_not_found"
     KNOWLEDGE_BASE_NOT_FOUND = "knowledge_base_not_found"
     GROUP_NOT_FOUND = "group_not_found"
+    # 그룹을 만들고 고치고 지우는 요청이 거절하는 HTTP 코드 셋(group-kb 명세 "관리 API"). 이름이
+    # 겹치면 `group_name_taken`, 문서나 원천이 남은 그룹의 삭제가 `group_not_empty`, 기본 그룹의
+    # 삭제가 `group_protected`다. 모두 Problem Details에만 쓰인다.
+    GROUP_NAME_TAKEN = "group_name_taken"
+    GROUP_NOT_EMPTY = "group_not_empty"
+    GROUP_PROTECTED = "group_protected"
+    # 지식베이스를 만드는 요청이 거절하는 HTTP 코드 셋(group-kb 명세 "관리 API", "리랭커와 최소
+    # 점수"). 이름이 겹치면 `knowledge_base_name_taken`(409), 최소 점수 기본값은 있는데 리랭커
+    # 사용이 꺼지면 `min_score_requires_reranker`(422), 리랭커 서버가 없는 설치에서 리랭커 사용을
+    # 켜거나 최소 점수 기본값을 두면 `reranker_not_installed`(422)다. 모두 Problem Details에만
+    # 쓰인다.
+    KNOWLEDGE_BASE_NAME_TAKEN = "knowledge_base_name_taken"
+    MIN_SCORE_REQUIRES_RERANKER = "min_score_requires_reranker"
+    RERANKER_NOT_INSTALLED = "reranker_not_installed"
+    # 기본 지식베이스를 삭제하는 요청을 거절한다(group-kb 명세 "지식베이스 삭제", 409).
+    # Problem Details에만 쓰인다.
+    KNOWLEDGE_BASE_PROTECTED = "knowledge_base_protected"
     JOB_NOT_FOUND = "job_not_found"
     TOKEN_NOT_FOUND = "token_not_found"
     UPLOAD_TOO_LARGE = "upload_too_large"
@@ -222,10 +240,12 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 마흔여섯. `source_unreadable`은 작업 코드이기도 한데
-# 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은
-# 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업
-# 예약을 다루는 요청의 코드이고, 끝의 넷은 진단 묶음을 다루는 요청의 코드다.
+# Problem Details 의 `code`로 낼 수 있는 값 쉰셋(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# 지식베이스를 만드는 요청의 코드 셋과 지식베이스를 삭제하는 요청의 코드 하나를 포함한다).
+# `source_unreadable`은 작업 코드이기도 한데 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가
+# 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자
+# 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업 예약을 다루는 요청의 코드이고, 끝의 넷은 진단
+# 묶음을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -235,6 +255,13 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.DOCUMENT_NOT_FOUND,
         ErrorCode.KNOWLEDGE_BASE_NOT_FOUND,
         ErrorCode.GROUP_NOT_FOUND,
+        ErrorCode.GROUP_NAME_TAKEN,
+        ErrorCode.GROUP_NOT_EMPTY,
+        ErrorCode.GROUP_PROTECTED,
+        ErrorCode.KNOWLEDGE_BASE_NAME_TAKEN,
+        ErrorCode.MIN_SCORE_REQUIRES_RERANKER,
+        ErrorCode.RERANKER_NOT_INSTALLED,
+        ErrorCode.KNOWLEDGE_BASE_PROTECTED,
         ErrorCode.JOB_NOT_FOUND,
         ErrorCode.TOKEN_NOT_FOUND,
         ErrorCode.UPLOAD_TOO_LARGE,
@@ -382,6 +409,38 @@ class InvalidArgument(RequestError):
     def __init__(self, field: str, message: str) -> None:
         super().__init__(ErrorCode.INVALID_ARGUMENT, message)
         self.field = field
+
+
+class GroupNameTakenError(Exception):
+    """같은 이름의 그룹이 이미 있다. `Catalog.create_group`과 `Catalog.update_group`이 유일 제약의
+    위반을 이 예외로 바꿔 올린다. 응답으로 바꾸는 일은 그룹을 만들고 고치는 유스케이스가 한다. 오류
+    코드를 드는 `RagEngineError` 밖에 둔다."""
+
+
+class KnowledgeBaseNameTakenError(Exception):
+    """같은 이름의 지식베이스가 이미 있다. `Catalog.create_knowledge_base`가 유일 제약의 위반을 이
+    예외로 바꿔 올린다. 응답으로 바꾸는 일은 지식베이스를 만드는 유스케이스가 한다."""
+
+
+class GroupNotEmptyError(RequestError):
+    """문서나 원천이 남은 그룹의 삭제를 거절한다. 응답은 409 `group_not_empty`이고 남은 것의 수 넷과
+    보관 기간이 가장 늦게 끝나는 때를 본문에 싣는다(group-kb 명세 "관리 API")."""
+
+    def __init__(
+        self,
+        *,
+        document_count: int,
+        deleted_document_count: int,
+        source_count: int,
+        deleted_source_count: int,
+        retention_ends_at: datetime | None,
+    ) -> None:
+        super().__init__(ErrorCode.GROUP_NOT_EMPTY, "그룹에 문서나 원천이 남아 있다")
+        self.document_count = document_count
+        self.deleted_document_count = deleted_document_count
+        self.source_count = source_count
+        self.deleted_source_count = deleted_source_count
+        self.retention_ends_at = retention_ends_at
 
 
 class InvalidInput(RequestError):

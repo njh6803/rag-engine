@@ -1,11 +1,15 @@
 // 문서 하나의 화면 머리 견본(보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, 원천과 키 줄, 사실 칸이다. 실패한
-// 문서와 건너뛴 문서에는 사유 알림이 붙고, 지식베이스 칸은 검색되는 판, 아직 읽는 중, 어느 지식베이스에도 들지 않음으로 갈린다.
+// 문서와 건너뛴 문서에는 사유 알림이 붙고, 지식베이스 칸은 검색되는 버전, 아직 읽는 중, 어느 지식베이스에도 들지 않음으로 갈린다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { documentRow } from "../../testing/documents";
+import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
 import { DocumentHeader } from "./DocumentHeader";
+import { DocumentIndexLines } from "./DocumentIndexes";
 
 const INDEXED = documentRow({
+  group: "설비 매뉴얼",
+  group_id: aGroupId("설비 매뉴얼"),
   id: "0190f2c1-0000-7000-8000-000000000101",
   title: "장비 점검 매뉴얼 v4.pdf",
   key: "manuals/점검/장비 점검 매뉴얼 v4.pdf",
@@ -33,7 +37,7 @@ const meta = {
   },
 } satisfies Meta<typeof DocumentHeader>;
 
-// 서버는 실패하거나 건너뛴 문서, 임시 삭제한 문서에도 볼 판의 번호를 채우고 조각만 비워 답한다.
+// 서버는 실패하거나 건너뛴 문서, 임시 삭제한 문서에도 볼 버전의 번호를 채우고 조각만 비워 답한다.
 const WITHOUT_CHUNKS = { knowledgeBase: "default", indexVersion: 3, chunkTotal: 0 } as const;
 
 export default meta;
@@ -47,6 +51,10 @@ export const Indexed: Story = {
     ).toBeTruthy();
     await expect(screen.getByText("성공")).toBeTruthy();
     await expect(screen.getByText("2.4MB")).toBeTruthy();
+    // 그룹 이름은 그 그룹의 화면으로 가는 링크다(사실 칸의 맨 앞).
+    await expect(screen.getByRole("link", { name: "설비 매뉴얼" }).getAttribute("href")).toBe(
+      `/groups/${aGroupId("설비 매뉴얼")}`,
+    );
     await expect(screen.getByText(/색인 버전 3에서 검색됩니다/u)).toBeTruthy();
     await expect(screen.getByRole("link", { name: "문서 목록" }).getAttribute("href")).toBe(
       "/documents",
@@ -88,7 +96,7 @@ export const Reingesting: Story = {
   },
 };
 
-/** 판은 있는데 아직 만드는 중이거나 현재 판이 없어 검색되는 판이 없는 지식베이스. */
+/** 버전은 있는데 아직 만드는 중이거나 현재 버전이 없어 검색되는 버전이 없는 지식베이스. */
 export const NoIndexVersion: Story = {
   args: { searchable: { knowledgeBase: "default", indexVersion: null, chunkTotal: 0 } },
   play: async ({ canvasElement }) => {
@@ -158,5 +166,77 @@ export const LongNames: Story = {
       key: "reports/2026/h2/설비-통합-점검/결과-보고서-부속-서류-모음/최종본-수정-3차-확정.pdf",
       source: "groupware-push",
     }),
+  },
+};
+
+const TWO_INDEXES = documentRow({
+  indexes: [
+    {
+      knowledge_base_id: aKnowledgeBaseId("설비 지식베이스"),
+      knowledge_base: "설비 지식베이스",
+      index_version: "current",
+      status: "indexed",
+      chunk_count: 86,
+      error_code: null,
+    },
+    {
+      knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
+      knowledge_base: "전사 지식베이스",
+      index_version: "current",
+      status: "indexed",
+      chunk_count: 0,
+      error_code: null,
+    },
+    {
+      knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
+      knowledge_base: "전사 지식베이스",
+      index_version: "building",
+      status: "pending",
+      chunk_count: 0,
+      error_code: null,
+    },
+  ],
+});
+
+/** 문서가 지식베이스 둘에 든다. 지식베이스 칸에 지식베이스마다 현재 버전과 만드는 중인 버전의 상태가 한 줄씩 선다. */
+export const InTwoKnowledgeBases: Story = {
+  args: {
+    document: TWO_INDEXES,
+    indexNote: (
+      <DocumentIndexLines
+        indexes={TWO_INDEXES.indexes}
+        versions={
+          new Map([
+            [aKnowledgeBaseId("설비 지식베이스"), { current: 3, building: null }],
+            [aKnowledgeBaseId("전사 지식베이스"), { current: 2, building: 3 }],
+          ])
+        }
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByText(/색인 버전 3에서 검색됩니다/u)).toBeTruthy();
+    await expect(screen.getByText(/색인 버전 2에 없어 검색되지 않습니다/u)).toBeTruthy();
+    await expect(screen.getByText(/새 색인 버전에 반영하는 중입니다/u)).toBeTruthy();
+  },
+};
+
+/** 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않은 문서. 배지가 점선 테두리의 "지식베이스 없음"이고 다시 수집 단추는 없다. */
+export const NoKnowledgeBaseStatus: Story = {
+  args: {
+    document: documentRow({
+      group: "신규 사업",
+      group_id: aGroupId("신규 사업"),
+      title: "신사업 검토 보고서.pdf",
+      overall_status: "no_knowledge_base",
+      indexes: [],
+    }),
+    searchable: { knowledgeBase: null, indexVersion: null, chunkTotal: 0 },
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getAllByText("지식베이스 없음").length).toBeGreaterThan(0);
+    await expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
   },
 };

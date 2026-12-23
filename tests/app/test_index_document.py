@@ -103,7 +103,7 @@ async def test_DOCX를_파싱해_조각과_색인_상태를_쓰고_성공으로_
     assert saved_job is not None and saved_job.raised_generation == before + 1
 
 
-async def test_조각은_판의_차원_벡터와_키워드와_문서에서_복사한_칸을_싣는다(
+async def test_조각은_버전의_차원_벡터와_키워드와_문서에서_복사한_칸을_싣는다(
     pipeline: Pipeline,
 ) -> None:
     updated_at = NOW - timedelta(days=30)
@@ -256,7 +256,7 @@ async def test_파서_버전이_바뀌면_내용이_같아도_다시_파싱한�
     assert content.parser_library_version != "999.0.0"
 
 
-async def test_살아_있는_판_둘에_각각_조각과_색인_상태를_쓴다(pipeline: Pipeline) -> None:
+async def test_살아_있는_버전_둘에_각각_조각과_색인_상태를_쓴다(pipeline: Pipeline) -> None:
     building: IndexVersion = await pipeline.add_building_version()
     ingested = await pipeline.ingest(휴가)
 
@@ -322,7 +322,7 @@ async def test_파싱이_영구_실패하면_문서와_색인_상태를_failed�
     )
 
 
-async def test_영구_실패는_살아_있는_판_모두에_색인_상태를_쓰고_건설_중인_판은_전환_검사를_부른다(
+async def test_영구_실패는_살아_있는_버전_모두에_상태를_쓰고_만드는_중인_버전은_전환을_검사한다(
     pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     building = await pipeline.add_building_version()

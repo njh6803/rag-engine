@@ -369,11 +369,31 @@ export interface paths {
     /** Groups */
     get: operations["list_groups"];
     put?: never;
-    post?: never;
+    /** Create */
+    post: operations["create_group"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/groups/{group_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Group */
+    get: operations["get_group"];
+    put?: never;
+    post?: never;
+    /** Delete */
+    delete: operations["delete_group"];
+    options?: never;
+    head?: never;
+    /** Update */
+    patch: operations["update_group"];
     trace?: never;
   };
   "/api/v1/admin/dashboard": {
@@ -894,7 +914,8 @@ export interface paths {
     /** Knowledge Bases */
     get: operations["list_knowledge_bases"];
     put?: never;
-    post?: never;
+    /** Create */
+    post: operations["create_knowledge_base"];
     delete?: never;
     options?: never;
     head?: never;
@@ -912,7 +933,43 @@ export interface paths {
     get: operations["get_knowledge_base"];
     put?: never;
     post?: never;
-    delete?: never;
+    /**
+     * Delete
+     * @description 지식베이스를 삭제한다. 되돌릴 수 없다. 그 지식베이스의 검색과 조회는 바로
+     *     `knowledge_base_not_found`가 되고 조각이 차지한 자리는 작업자가 뒤에서 비운다. 기본
+     *     지식베이스는 409 `knowledge_base_protected`다. 그 지식베이스를 범위에 적은 인증 토큰의
+     *     범위는 그대로 남아 아무것도 더 보지 못한다.
+     */
+    delete: operations["delete_knowledge_base"];
+    options?: never;
+    head?: never;
+    /** Update */
+    patch: operations["update_knowledge_base"];
+    trace?: never;
+  };
+  "/api/v1/admin/knowledge-bases/{knowledge_base_id}/groups/{group_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Add Group
+     * @description 그룹을 지식베이스에 넣는다. 이미 든 그룹을 다시 넣어도 204다. 그 지식베이스의 맞추기
+     *     작업을 넣으며, 그룹 문서의 색인은 작업자가 이어서 한다.
+     */
+    put: operations["add_knowledge_base_group"];
+    post?: never;
+    /**
+     * Remove Group
+     * @description 그룹을 지식베이스에서 뺀다. 들지 않은 그룹을 빼도 204다. 빼면 그 그룹 문서의 조각이 그
+     *     지식베이스의 검색에서 바로 빠지고 지식베이스 화면의 문서 수와 조각 수도 바로 줄어든다.
+     *     조각이 차지한 자리는 작업자가 뒤에서 비운다. 같은 그룹이 든 다른 지식베이스는 영향이
+     *     없다.
+     */
+    delete: operations["remove_knowledge_base_group"];
     options?: never;
     head?: never;
     patch?: never;
@@ -1284,8 +1341,8 @@ export interface components {
     } & components["schemas"]["IngestFields"];
     /**
      * BuildProgressResponse
-     * @description 건설 중인 판의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에 든
-     *     문서는 건설 중인 판에 색인 상태가 없어 세지 않는다.
+     * @description 만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에
+     *     든 문서는 만드는 중인 버전에 색인 상태가 없어 세지 않는다.
      */
     BuildProgressResponse: {
       /**
@@ -1295,7 +1352,7 @@ export interface components {
       index_version_id: string;
       /**
        * Number
-       * @description 만드는 중인 판의 번호. 현재 판의 번호와 같은 차례로 센다. 화면의 '색인 버전 4를 만듭니다'의 번호다
+       * @description 만드는 중인 버전의 번호. 현재 버전의 번호와 같은 차례로 센다. 화면의 '색인 버전 4를 만듭니다'의 번호다
        */
       number: number;
       /** Total */
@@ -1335,7 +1392,7 @@ export interface components {
       knowledge_base: string | null;
       /**
        * Index Version
-       * @description 읽은 판의 번호(그 지식베이스에서 만든 차례, 1부터). 현재 판이 있으면 그 판이고 없으면 건설 중인 판이다. 살아 있는 판이 없으면 null
+       * @description 읽은 버전의 번호(그 지식베이스에서 만든 차례, 1부터). 현재 버전이 있으면 그 버전이고 없으면 만드는 중인 버전이다. 살아 있는 버전이 없으면 null
        */
       index_version: number | null;
       /**
@@ -1345,7 +1402,7 @@ export interface components {
       chunks: components["schemas"]["ChunkResponse"][];
       /**
        * Total
-       * @description 그 판에 든 그 문서의 조각 수. `limit`과 `after`는 보지 않는다
+       * @description 그 버전에 든 그 문서의 조각 수. `limit`과 `after`는 보지 않는다
        */
       total: number;
     };
@@ -1381,7 +1438,7 @@ export interface components {
       id: string;
       /**
        * Ordinal
-       * @description 그 판 안의 조각 차례(0부터). `after`가 이 값을 받는다
+       * @description 그 버전 안의 조각 차례(0부터). `after`가 이 값을 받는다
        */
       ordinal: number;
       /** Text */
@@ -1389,6 +1446,27 @@ export interface components {
       /** Token Count */
       token_count: number;
       location: components["schemas"]["ChunkLocationResponse"];
+    };
+    /**
+     * ChunkingRequest
+     * @description 청킹의 세 값. 전략은 지금 구조 우선(`structure_first`) 하나뿐이다.
+     */
+    ChunkingRequest: {
+      /**
+       * Strategy
+       * @description 청킹 전략. 설치 정보의 `chunking_strategies` 중 하나
+       */
+      strategy: string;
+      /**
+       * Max Tokens
+       * @description 조각 최대 크기. 64 이상 8192 이하
+       */
+      max_tokens: number;
+      /**
+       * Overlap Tokens
+       * @description 조각 사이의 겹침. 0 이상이고 조각 최대 크기의 절반 이하
+       */
+      overlap_tokens: number;
     };
     /** ChunkingResponse */
     ChunkingResponse: {
@@ -1477,6 +1555,57 @@ export interface components {
       enabled?: boolean;
     };
     /**
+     * CreateGroupRequest
+     * @description 그룹 생성의 본문.
+     */
+    CreateGroupRequest: {
+      /**
+       * Name
+       * @description 그룹 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). 다듬은 이름은 1자 이상 50자 이하이고 줄 바꿈이나 UUID 모양의 글자를 담지 않는다. 같은 이름의 그룹이 있으면 409다. 대소문자는 가린다
+       */
+      name: string;
+      /**
+       * Description
+       * @description 그룹의 설명. 500자 이하이고 비어도 된다
+       * @default
+       */
+      description?: string;
+    };
+    /**
+     * CreateKnowledgeBaseRequest
+     * @description 지식베이스 생성의 본문. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다(ADR 0029).
+     */
+    CreateKnowledgeBaseRequest: {
+      /**
+       * Name
+       * @description 지식베이스 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). 다듬은 이름은 1자 이상 50자 이하이고 줄 바꿈이나 UUID 모양의 글자를 담지 않는다. 같은 이름이 있으면 409다. 대소문자는 가린다
+       */
+      name: string;
+      /**
+       * Description
+       * @description 설명. 500자 이하이고 비어도 된다
+       * @default
+       */
+      description?: string;
+      /**
+       * Groups
+       * @description 처음부터 넣을 그룹의 UUID 목록. 없는 그룹이 있으면 404
+       */
+      groups?: string[];
+      /** @description 청킹. 적지 않으면 제품의 기본값(구조 우선, 512, 64) */
+      chunking?: components["schemas"]["ChunkingRequest"] | null;
+      /**
+       * Reranker Enabled
+       * @description 리랭커 사용. 적지 않으면 설치에 리랭커 서버가 있을 때 켜고 없을 때 끈다
+       */
+      reranker_enabled?: boolean | null;
+      /**
+       * Min Score
+       * @description 검색의 최소 점수 기본값. 0 이상 1 이하. 적지 않으면 비운다
+       */
+      min_score?: number | null;
+    };
+    /**
      * CreatePullSourceRequest
      * @description 가져오는 원천을 만드는 본문. `schedule`은 다섯 칸 cron 표현식이고 적지 않으면 일정이 없다.
      */
@@ -1532,7 +1661,7 @@ export interface components {
       documents: components["schemas"]["DocumentTotalsResponse"];
       /**
        * Chunks
-       * @description 지식베이스마다의 현재 색인 판에 든 조각의 합
+       * @description 지식베이스마다 현재 색인 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합을 더한 값
        */
       chunks: number;
       search_latency: components["schemas"]["SearchLatencyResponse"];
@@ -1712,9 +1841,9 @@ export interface components {
       status: components["schemas"]["DocumentState"];
       /** @description 파싱이 영구 실패한 문서의 오류 코드 */
       error_code: components["schemas"]["ErrorCode"] | null;
-      /** @description 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 판의 색인 상태로 서버가 정한다. 재색인으로 건설 중인 판은 상태를 바꾸지 않는다 */
+      /** @description 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태로 서버가 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다 */
       overall_status: components["schemas"]["OverallStatus"];
-      /** @description `overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 판의 오류 코드다 */
+      /** @description `overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 버전의 오류 코드다 */
       overall_error_code: components["schemas"]["ErrorCode"] | null;
       /** @description 문서를 건너뛴 까닭(`encrypted`, `no_text`). 건너뛴 문서에만 있다. 건너뛴 문서를 지우면 상태가 `deleted`로 보여도 까닭은 남는다 */
       skip_reason: components["schemas"]["SkipReason"] | null;
@@ -1727,13 +1856,13 @@ export interface components {
       deleted_at: components["schemas"]["UtcTime"] | null;
       /**
        * Indexes
-       * @description 지식베이스 이름 순이고 한 지식베이스 안에서는 현재 판이 먼저다. 지운 문서는 비어 있다
+       * @description 지식베이스 이름 순이고 한 지식베이스 안에서는 현재 버전이 먼저다. 지운 문서는 비어 있다
        */
       indexes: components["schemas"]["IndexStatusResponse"][];
     };
     /**
      * DocumentRestoredResponse
-     * @description 문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 판이 있어 색인 작업을 넣었으면
+     * @description 문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 버전이 있어 색인 작업을 넣었으면
      *     그 작업의 식별자다(`GET /jobs/{id}`로 본다).
      */
     DocumentRestoredResponse: {
@@ -1753,7 +1882,7 @@ export interface components {
     DocumentState: "received" | "parsed" | "failed" | "skipped" | "deleted";
     /**
      * DocumentTotalsResponse
-     * @description 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 다섯의 합이다.
+     * @description 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 여섯의 합이다.
      */
     DocumentTotalsResponse: {
       /** Total */
@@ -1765,11 +1894,16 @@ export interface components {
       waiting: number;
       /**
        * Ingesting
-       * @description 색인 작업이 돌고 있거나 볼 판의 색인이 끝나지 않은 문서
+       * @description 색인 작업이 돌고 있거나 볼 버전의 색인이 끝나지 않은 문서
        */
       ingesting: number;
       /** Indexed */
       indexed: number;
+      /**
+       * No Knowledge Base
+       * @description 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서
+       */
+      no_knowledge_base: number;
       /** Skipped */
       skipped: number;
       /** Failed */
@@ -1801,6 +1935,13 @@ export interface components {
       | "document_not_found"
       | "knowledge_base_not_found"
       | "group_not_found"
+      | "group_name_taken"
+      | "group_not_empty"
+      | "group_protected"
+      | "knowledge_base_name_taken"
+      | "min_score_requires_reranker"
+      | "reranker_not_installed"
+      | "knowledge_base_protected"
       | "job_not_found"
       | "token_not_found"
       | "upload_too_large"
@@ -1855,14 +1996,132 @@ export interface components {
       | "diagnostic_bundle_write_failed"
       | "judge_unavailable"
       | "judge_rejected";
+    /**
+     * GroupDetailResponse
+     * @description 그룹 하나의 응답. 삭제 창이 쓰는 수를 더 싣는다.
+     */
+    GroupDetailResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 그룹의 UUID. 수집 API의 `group`, 문서 목록의 `group`, 원천 만들기의 `group`에 적는다
+       */
+      id: string;
+      /**
+       * Name
+       * @description 그룹 이름
+       */
+      name: string;
+      /**
+       * Description
+       * @description 그룹의 설명. 적지 않았으면 빈 글자
+       */
+      description: string;
+      /**
+       * Is Default
+       * @description 기본 그룹인지. 그룹을 적지 않은 수집과 원천 만들기가 이 그룹을 쓴다
+       */
+      is_default: boolean;
+      /**
+       * Knowledge Bases
+       * @description 이 그룹이 든 지식베이스(UUID와 이름). 이름 순이다. 어느 지식베이스에도 들지 않았으면 비어 있다
+       */
+      knowledge_bases: components["schemas"]["KnowledgeBaseRefResponse"][];
+      /**
+       * Document Count
+       * @description 지워지지 않은 문서의 수
+       */
+      document_count: number;
+      /**
+       * Source Count
+       * @description 지워지지 않은 가져오는 원천의 수. 밀어 넣는 원천은 세지 않는다
+       */
+      source_count: number;
+      /**
+       * Deleted Document Count
+       * @description 임시 삭제했고 아직 완전히 지우지 않은 문서의 수
+       */
+      deleted_document_count: number;
+      /**
+       * Deleted Source Count
+       * @description 지운 뒤 보관 중인 가져오는 원천의 수
+       */
+      deleted_source_count: number;
+      /**
+       * Retention Ends At
+       * @description 보관 중인 문서와 원천이 가장 늦게 보관 기간을 마치는 때. 없으면 null
+       */
+      retention_ends_at: string | null;
+    };
     /** GroupListResponse */
     GroupListResponse: {
       /** Groups */
       groups: components["schemas"]["GroupResponse"][];
     };
     /**
+     * GroupNotEmptyProblem
+     * @description 409 `group_not_empty` 응답. 삭제하려던 그룹에 남은 것의 수 넷과 보관 기간이 가장 늦게 끝나는
+     *     때를 싣는다(group-kb 명세 "관리 API").
+     */
+    GroupNotEmptyProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+      /**
+       * Document Count
+       * @description 지워지지 않은 문서의 수
+       */
+      document_count: number;
+      /**
+       * Deleted Document Count
+       * @description 임시 삭제했고 아직 완전히 지우지 않은 문서의 수
+       */
+      deleted_document_count: number;
+      /**
+       * Source Count
+       * @description 지워지지 않은 가져오는 원천의 수
+       */
+      source_count: number;
+      /**
+       * Deleted Source Count
+       * @description 지운 뒤 보관 중인 가져오는 원천의 수
+       */
+      deleted_source_count: number;
+      /**
+       * Retention Ends At
+       * @description 그 문서와 원천 가운데 보관 기간이 가장 늦게 끝나는 때. 없으면 null
+       */
+      retention_ends_at: string | null;
+    };
+    /**
      * GroupResponse
-     * @description 그룹 하나. 원천 만들기 창의 그룹 칸이 이름을 보이고 UUID를 보낸다.
+     * @description 그룹 하나와 그 그룹에 걸린 수. 그룹 목록과 원천 만들기 창의 그룹 칸이 쓴다.
      */
     GroupResponse: {
       /**
@@ -1881,6 +2140,26 @@ export interface components {
        * @description 그룹의 설명. 적지 않았으면 빈 글자
        */
       description: string;
+      /**
+       * Is Default
+       * @description 기본 그룹인지. 그룹을 적지 않은 수집과 원천 만들기가 이 그룹을 쓴다
+       */
+      is_default: boolean;
+      /**
+       * Knowledge Bases
+       * @description 이 그룹이 든 지식베이스(UUID와 이름). 이름 순이다. 어느 지식베이스에도 들지 않았으면 비어 있다
+       */
+      knowledge_bases: components["schemas"]["KnowledgeBaseRefResponse"][];
+      /**
+       * Document Count
+       * @description 지워지지 않은 문서의 수
+       */
+      document_count: number;
+      /**
+       * Source Count
+       * @description 지워지지 않은 가져오는 원천의 수. 밀어 넣는 원천은 세지 않는다
+       */
+      source_count: number;
     };
     /**
      * IndexStateStatus
@@ -1889,7 +2168,7 @@ export interface components {
     IndexStateStatus: "pending" | "indexed" | "failed";
     /**
      * IndexStatusResponse
-     * @description 문서가 지식베이스 하나의 살아 있는 판 하나에 반영된 모양.
+     * @description 문서가 지식베이스 하나의 살아 있는 버전 하나에 반영된 모양.
      */
     IndexStatusResponse: {
       /**
@@ -1903,13 +2182,13 @@ export interface components {
        * @description 지식베이스 이름
        */
       knowledge_base: string;
-      /** @description `current`(현재 판)나 `building`(건설 중인 판) */
+      /** @description `current`(현재 버전)나 `building`(만드는 중인 버전) */
       index_version: components["schemas"]["IndexVersionStatus"];
-      /** @description 그 판에 색인 상태 행이 없으면 null */
+      /** @description 그 버전에 색인 상태 행이 없으면 null */
       status: components["schemas"]["IndexStateStatus"] | null;
       /**
        * Chunk Count
-       * @description 그 판에 든 그 문서의 조각 수
+       * @description 그 버전에 든 그 문서의 조각 수
        */
       chunk_count: number;
       /** @description 색인이 실패했을 때의 오류 코드 */
@@ -1917,7 +2196,7 @@ export interface components {
     };
     /**
      * IndexVersionResponse
-     * @description 색인 판. 요소 넷은 스키마 판, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 판이다.
+     * @description 색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다.
      */
     IndexVersionResponse: {
       /**
@@ -1927,7 +2206,7 @@ export interface components {
       id: string;
       /**
        * Number
-       * @description 그 지식베이스에서 판을 만든 시각의 차례(1부터). 화면의 '색인 버전 3'의 번호다
+       * @description 그 지식베이스에서 버전을 만든 시각의 차례(1부터). 화면의 '색인 버전 3'의 번호다
        */
       number: number;
       status: components["schemas"]["IndexVersionStatus"];
@@ -1949,7 +2228,8 @@ export interface components {
     };
     /**
      * IndexVersionStatus
-     * @description 색인 판의 상태. 현재 판과 건설 중인 판을 합쳐 살아 있는 판이라 부른다(GLOSSARY.md).
+     * @description 색인 버전의 상태. 현재 버전과 만드는 중인 버전을 합쳐 살아 있는 버전이라
+     *     부른다(GLOSSARY.md).
      * @enum {string}
      */
     IndexVersionStatus: "building" | "current" | "retired";
@@ -1993,7 +2273,7 @@ export interface components {
      * IngestResponse
      * @description 수집 응답. `job_id`는 작업이 없으면 null이다.
      *
-     *     작업이 없는 경우는 `unchanged`와, 보관 조각이 대상 판을 모두 채운 `restored`와, 조각이 없는
+     *     작업이 없는 경우는 `unchanged`와, 보관 조각이 대상 버전을 모두 채운 `restored`와, 조각이 없는
      *     건너뜀 문서의 `restored`다.
      */
     IngestResponse: {
@@ -2010,6 +2290,33 @@ export interface components {
        * @description 넣은 작업의 식별자. 작업이 없으면 null
        */
       job_id: string | null;
+    };
+    /**
+     * InstallationResponse
+     * @description 설치가 정하는 값. 화면의 "설치가 정하는 것" 절과 지식베이스 생성 창이 쓴다.
+     */
+    InstallationResponse: {
+      /** Embedding Model */
+      embedding_model: string;
+      /** Embedding Dimensions */
+      embedding_dimensions: number;
+      /**
+       * Reranker Installed
+       * @description 설치에 리랭커 서버가 있는지
+       */
+      reranker_installed: boolean;
+      /**
+       * Reranker Model
+       * @description 리랭커 서버의 모델. 서버가 없으면 null
+       */
+      reranker_model: string | null;
+      /** @description 생성 창이 처음 채울 청킹 값 */
+      default_chunking: components["schemas"]["ChunkingResponse"];
+      /**
+       * Chunking Strategies
+       * @description 고를 수 있는 청킹 전략
+       */
+      chunking_strategies: string[];
     };
     /** IssueTokenRequest */
     IssueTokenRequest: {
@@ -2080,13 +2387,22 @@ export interface components {
     };
     /**
      * JobKind
-     * @description 작업의 종류 여섯. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
-     *     `delete_source`, `restore_source`)은 원천을, 정리 작업(`cleanup`)과 백업 작업(`backup`)은 둘 다
-     *     가리키지 않는다. 작업자가 색인 작업보다 먼저 꺼내는 다섯은 `NON_INDEX_JOB_KINDS`다.
+     * @description 작업의 종류 여덟. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+     *     `delete_source`, `restore_source`, `move_source_group`)은 원천을 가리킨다. 정리 작업(`cleanup`),
+     *     백업 작업(`backup`), 맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기
+     *     작업은 지식베이스의 UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다).
+     *     작업자가 색인 작업보다 먼저 꺼내는 일곱은 `NON_INDEX_JOB_KINDS`다.
      * @enum {string}
      */
     JobKind:
-      "index_document" | "sync_source" | "delete_source" | "restore_source" | "cleanup" | "backup";
+      | "index_document"
+      | "sync_source"
+      | "delete_source"
+      | "restore_source"
+      | "move_source_group"
+      | "cleanup"
+      | "backup"
+      | "reconcile_knowledge_base";
     /** JobListResponse */
     JobListResponse: {
       /** Jobs */
@@ -2158,34 +2474,93 @@ export interface components {
       document_count: number;
       /**
        * Chunk Count
-       * @description 현재 색인 판에 든 조각의 수. 현재 판이 없으면 0
+       * @description 현재 색인 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 버전이 없으면 0
        */
       chunk_count: number;
-      /** @description 현재 색인 판. 아직 없으면 null */
+      /** @description 현재 색인 버전. 아직 없으면 null */
       current_index_version: components["schemas"]["IndexVersionResponse"] | null;
       /**
        * Reindex Needed
-       * @description 지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참
+       * @description 지식베이스의 지금 설정에서 계산한 버전 요소가 현재 버전과 다르면 참
        */
       reindex_needed: boolean;
       /**
        * Reindex Reasons
-       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
+       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 버전이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
        */
       reindex_reasons: components["schemas"]["ReindexReason"][];
-      /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
+      /** @description 만드는 중인 버전의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
+      /**
+       * Groups
+       * @description 든 그룹. 이름 순
+       */
+      groups: components["schemas"]["KnowledgeBaseGroupResponse"][];
+      /**
+       * Search Blocked
+       * @description 최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로 거부되는 상태면 참
+       */
+      search_blocked: boolean;
       settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
       /**
        * Index Versions
-       * @description 물러난 판까지 모든 색인 판. 최근 순
+       * @description 물러난 버전까지 모든 색인 버전. 최근 순
        */
       index_versions: components["schemas"]["IndexVersionResponse"][];
+      installation: components["schemas"]["InstallationResponse"];
+      /**
+       * Reader Token Count
+       * @description 이 지식베이스를 범위에 적은, 회수되지 않은 읽기 토큰의 수. 범위를 적지 않은 토큰은 세지 않는다
+       */
+      reader_token_count: number;
+    };
+    /**
+     * KnowledgeBaseGroupResponse
+     * @description 지식베이스에 든 그룹 하나. 문서와 조각의 수는 그 그룹만의 수다.
+     */
+    KnowledgeBaseGroupResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Is Default */
+      is_default: boolean;
+      /**
+       * Document Count
+       * @description 그 그룹의 지워지지 않은 문서 수
+       */
+      document_count: number;
+      /**
+       * Chunk Count
+       * @description 그 그룹의 문서가 현재 색인 버전에 가진 조각 수. 색인 상태에 적힌 수의 합이다
+       */
+      chunk_count: number;
     };
     /** KnowledgeBaseListResponse */
     KnowledgeBaseListResponse: {
       /** Knowledge Bases */
       knowledge_bases: components["schemas"]["KnowledgeBaseResponse"][];
+      installation: components["schemas"]["InstallationResponse"];
+    };
+    /**
+     * KnowledgeBaseRefResponse
+     * @description 지식베이스 하나를 가리키는 짧은 값.
+     */
+    KnowledgeBaseRefResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 지식베이스의 UUID
+       */
+      id: string;
+      /**
+       * Name
+       * @description 지식베이스 이름
+       */
+      name: string;
     };
     /** KnowledgeBaseResponse */
     KnowledgeBaseResponse: {
@@ -2211,27 +2586,37 @@ export interface components {
       document_count: number;
       /**
        * Chunk Count
-       * @description 현재 색인 판에 든 조각의 수. 현재 판이 없으면 0
+       * @description 현재 색인 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합(색인 상태에 적힌 수). 현재 버전이 없으면 0
        */
       chunk_count: number;
-      /** @description 현재 색인 판. 아직 없으면 null */
+      /** @description 현재 색인 버전. 아직 없으면 null */
       current_index_version: components["schemas"]["IndexVersionResponse"] | null;
       /**
        * Reindex Needed
-       * @description 지식베이스의 지금 설정에서 계산한 판 요소가 현재 판과 다르면 참
+       * @description 지식베이스의 지금 설정에서 계산한 버전 요소가 현재 버전과 다르면 참
        */
       reindex_needed: boolean;
       /**
        * Reindex Reasons
-       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 판이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
+       * @description 다시 색인해야 하는 까닭의 코드 목록. 필요 없으면 빈 목록이다. 현재 버전이 없고 문서도 없으면 `reindex_needed`는 참이어도 빈 목록이다
        */
       reindex_reasons: components["schemas"]["ReindexReason"][];
-      /** @description 건설 중인 판의 진행. 재색인 중이 아니면 null */
+      /** @description 만드는 중인 버전의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
+      /**
+       * Groups
+       * @description 든 그룹. 이름 순
+       */
+      groups: components["schemas"]["KnowledgeBaseGroupResponse"][];
+      /**
+       * Search Blocked
+       * @description 최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로 거부되는 상태면 참
+       */
+      search_blocked: boolean;
     };
     /**
      * KnowledgeBaseSettingsResponse
-     * @description 지식베이스의 지금 설정. 다음 재색인이 새 판에 적는 값이다.
+     * @description 지식베이스의 지금 설정. 다음 재색인이 새 버전에 적는 값이다.
      */
     KnowledgeBaseSettingsResponse: {
       /** Embedding Endpoint */
@@ -2245,6 +2630,16 @@ export interface components {
       /** Reranker Model */
       reranker_model: string | null;
       chunking: components["schemas"]["ChunkingResponse"];
+      /**
+       * Reranker Enabled
+       * @description 리랭커 사용. 설치에서 리랭커를 뺐다가 다시 넣어도 이 선택은 남는다
+       */
+      reranker_enabled: boolean;
+      /**
+       * Min Score
+       * @description 검색의 최소 점수 기본값. 비어 있으면 거르지 않는다(null)
+       */
+      min_score: number | null;
     };
     /**
      * LastBackupResponse
@@ -2324,11 +2719,13 @@ export interface components {
     OperatorTier: "system_admin" | "admin";
     /**
      * OverallStatus
-     * @description 화면이 보이는 문서 상태 여섯(대기, 수집 중, 성공, 건너뜀, 실패, 삭제됨). 문서 상태와 색인
-     *     작업, 지식베이스마다 볼 판의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는 조회").
+     * @description 화면이 보이는 문서 상태 일곱(대기, 수집 중, 성공, 지식베이스 없음, 건너뜀, 실패, 삭제됨).
+     *     문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태를 합쳐 서버가 정한다(명세 "화면이 쓰는
+     *     조회"). 지식베이스 없음은 파싱을 마쳤지만 볼 버전이 하나도 없어 검색에 나오지 않는 문서다.
      * @enum {string}
      */
-    OverallStatus: "waiting" | "ingesting" | "indexed" | "skipped" | "failed" | "deleted";
+    OverallStatus:
+      "waiting" | "ingesting" | "indexed" | "no_knowledge_base" | "skipped" | "failed" | "deleted";
     /** PasswordLinkResponse */
     PasswordLinkResponse: {
       /** Name */
@@ -2401,7 +2798,7 @@ export interface components {
       /**
        * Index Version Id
        * Format: uuid
-       * @description 새로 만든 건설 중인 색인 판의 ID
+       * @description 새로 만든 색인 버전(만드는 중이다)의 ID
        */
       index_version_id: string;
       /**
@@ -2485,10 +2882,80 @@ export interface components {
       block_range: [number, number];
     };
     /**
-     * SearchResult
-     * @description 검색 결과 하나. 같은 문서의 조각 여럿이 나와도 합치지 않는다.
+     * SearchTestRequest
+     * @description 검색 시험의 본문. 칸의 뜻과 값의 범위 판정은 MCP `search` 도구의 입력을 따르지만 입력의
+     *     모양은 같지 않다. 거르는 조건이 `filter` 객체가 아니라 평평한 칸이고(그룹은 `groups`),
+     *     `knowledge_base`는 비울 수 없고, 시각 칸이 받는 글의 꼴이 MCP 도구와 달라 오프셋이 붙은
+     *     시각으로 보낸다. 결과 수 `top_k`를 비우면 서버의 기본값을 쓴다. `min_score`를 비우면
+     *     지식베이스의 기본값을 따른다.
      */
-    SearchResult: {
+    SearchTestRequest: {
+      /**
+       * Query
+       * @description 찾을 질문. 저장하지도 로그에 남기지도 않는다
+       */
+      query: string;
+      /**
+       * Knowledge Base
+       * Format: uuid
+       * @description 찾을 지식베이스의 UUID
+       */
+      knowledge_base: string;
+      /**
+       * Groups
+       * @description 이 그룹의 문서에서만 찾는다. 그룹의 UUID는 지식베이스 목록의 groups에서 얻는다. 비우거나 주지 않으면 그 지식베이스의 모든 그룹에서 찾는다. 없는 그룹의 UUID는 오류 없이 어느 문서에도 맞지 않는다(없는 UUID만 주면 빈 결과다). 뜻은 MCP 검색 도구의 filter.groups와 같다
+       */
+      groups?: string[] | null;
+      /**
+       * Top K
+       * @description 결과 수의 상한. 비우면 서버의 기본값
+       */
+      top_k?: number | null;
+      /**
+       * Min Score
+       * @description 이 값보다 리랭크 점수가 낮은 결과를 뺀다(0 이상 1 이하). 비우면 기본값
+       */
+      min_score?: number | null;
+      /**
+       * Updated After
+       * @description 문서의 갱신일이 이 시각 이후(포함)인 결과만. 오프셋이 붙은 시각
+       */
+      updated_after?: string | null;
+      /**
+       * Updated Before
+       * @description 문서의 갱신일이 이 시각 이전(제외)인 결과만. 오프셋이 붙은 시각
+       */
+      updated_before?: string | null;
+    };
+    /** SearchTestResponse */
+    SearchTestResponse: {
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       * @description 검색에 쓴 지식베이스의 UUID
+       */
+      knowledge_base_id: string;
+      /**
+       * Knowledge Base
+       * @description 검색에 쓴 지식베이스의 이름
+       */
+      knowledge_base: string;
+      /**
+       * Results
+       * @description 점수 순의 결과. MCP 검색 도구의 결과 항목의 칸에 그룹(group_id, group)을 더한 모델이다. 현재 색인 버전이 없으면 빈 배열이다
+       */
+      results: components["schemas"]["SearchTestResult"][];
+      /**
+       * Took Ms
+       * @description 서버가 잰 검색 전체 시간(ms)
+       */
+      took_ms: number;
+    };
+    /**
+     * SearchTestResult
+     * @description 검색 시험의 결과 항목. MCP 검색 도구의 결과 항목에 조각이 속한 그룹을 더한 것이다.
+     */
+    SearchTestResult: {
       /**
        * Chunk Id
        * Format: uuid
@@ -2552,71 +3019,17 @@ export interface components {
        * @description 순위. 1부터
        */
       rank: number;
-    };
-    /**
-     * SearchTestRequest
-     * @description 검색 시험의 본문. 칸의 뜻과 값의 범위 판정은 MCP `search` 도구의 입력을 따르지만 입력의
-     *     모양은 같지 않다. 거르는 조건이 `filter` 객체가 아니라 평평한 칸이고, 그룹으로 거르는 칸은
-     *     없고, `knowledge_base`는 비울 수 없고, 시각 칸이 받는 글의 꼴이 MCP 도구와 달라 오프셋이
-     *     붙은 시각으로 보낸다. 결과 수 `top_k`를 비우면 서버의 기본값을 쓴다. `min_score`를 비우면
-     *     지식베이스의 기본값을 따른다.
-     */
-    SearchTestRequest: {
       /**
-       * Query
-       * @description 찾을 질문. 저장하지도 로그에 남기지도 않는다
-       */
-      query: string;
-      /**
-       * Knowledge Base
+       * Group Id
        * Format: uuid
-       * @description 찾을 지식베이스의 UUID
+       * @description 조각이 속한 그룹의 UUID
        */
-      knowledge_base: string;
+      group_id: string;
       /**
-       * Top K
-       * @description 결과 수의 상한. 비우면 서버의 기본값
+       * Group
+       * @description 조각이 속한 그룹의 이름
        */
-      top_k?: number | null;
-      /**
-       * Min Score
-       * @description 이 값보다 리랭크 점수가 낮은 결과를 뺀다(0 이상 1 이하). 비우면 기본값
-       */
-      min_score?: number | null;
-      /**
-       * Updated After
-       * @description 문서의 갱신일이 이 시각 이후(포함)인 결과만. 오프셋이 붙은 시각
-       */
-      updated_after?: string | null;
-      /**
-       * Updated Before
-       * @description 문서의 갱신일이 이 시각 이전(제외)인 결과만. 오프셋이 붙은 시각
-       */
-      updated_before?: string | null;
-    };
-    /** SearchTestResponse */
-    SearchTestResponse: {
-      /**
-       * Knowledge Base Id
-       * Format: uuid
-       * @description 검색에 쓴 지식베이스의 UUID
-       */
-      knowledge_base_id: string;
-      /**
-       * Knowledge Base
-       * @description 검색에 쓴 지식베이스의 이름
-       */
-      knowledge_base: string;
-      /**
-       * Results
-       * @description 점수 순의 결과. MCP 검색 도구의 결과 항목과 같은 모델이다. 현재 색인 판이 없으면 빈 배열이다
-       */
-      results: components["schemas"]["SearchResult"][];
-      /**
-       * Took Ms
-       * @description 서버가 잰 검색 전체 시간(ms)
-       */
-      took_ms: number;
+      group: string;
     };
     /** SetAccountActiveRequest */
     SetAccountActiveRequest: {
@@ -2655,16 +3068,16 @@ export interface components {
     SkipReason: "encrypted" | "no_text";
     /**
      * SourceChangeResponse
-     * @description 원천을 지우거나 복구하는 작업이 대기 중이거나 도는 동안의 진행. 시작할 때의 전체 수는
-     *     어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다.
+     * @description 원천을 지우거나 복구하거나 새 그룹으로 옮기는 작업이 대기 중이거나 도는 동안의 진행.
+     *     시작할 때의 전체 수는 어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다.
      */
     SourceChangeResponse: {
       /**
        * Kind
-       * @description 지우는 중이면 `delete`, 복구하는 중이면 `restore`
+       * @description 지우는 중이면 `delete`, 복구하는 중이면 `restore`, 문서를 새 그룹으로 옮기는 중이면 `move_group`
        * @enum {string}
        */
-      kind: "delete" | "restore";
+      kind: "delete" | "restore" | "move_group";
       /**
        * Job Id
        * Format: uuid
@@ -2809,7 +3222,7 @@ export interface components {
       documents: components["schemas"]["DocumentCountsResponse"];
       /** @description 가장 최근 동기화 기록. 동기화 기록이 없으면 null */
       last_sync: components["schemas"]["SyncRecordResponse"] | null;
-      /** @description 원천 삭제나 복구 작업이 대기 중이거나 도는 동안의 진행. 그 밖에는 null이고, 작업이 다시 시도를 다 쓰고 멈춘 동안에도 null이다 */
+      /** @description 원천 삭제, 복구, 그룹 옮기기 작업이 대기 중이거나 도는 동안의 진행. 그 밖에는 null이고, 작업이 다시 시도를 다 쓰고 멈춘 동안에도 null이다 */
       change: components["schemas"]["SourceChangeResponse"] | null;
     };
     /**
@@ -3020,8 +3433,54 @@ export interface components {
       retention?: number | null;
     };
     /**
+     * UpdateGroupRequest
+     * @description 그룹 수정의 본문. 보낸 칸만 고친다.
+     */
+    UpdateGroupRequest: {
+      /**
+       * Name
+       * @description 새 이름. 규칙은 생성과 같다. 적지 않으면 그대로 둔다
+       */
+      name?: string | null;
+      /**
+       * Description
+       * @description 새 설명. 빈 글자는 설명을 비운다. 적지 않으면 그대로 둔다
+       */
+      description?: string | null;
+    };
+    /**
+     * UpdateKnowledgeBaseRequest
+     * @description 지식베이스 수정의 본문. 보낸 칸만 고치고 보내지 않은 칸은 그대로 둔다. `min_score`에 `null`을
+     *     보내면 비운다. 그룹은 넣기와 빼기로만 바꾼다. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다
+     *     (ADR 0029).
+     */
+    UpdateKnowledgeBaseRequest: {
+      /**
+       * Name
+       * @description 지식베이스 이름. 생성의 이름 규칙과 같다. 같은 이름이 있으면 409다. UUID와 화면의 주소는 그대로다. 보내지 않으면(또는 null이면) 그대로 둔다
+       */
+      name?: string | null;
+      /**
+       * Description
+       * @description 설명. 500자 이하이고 비어도 된다. 보내지 않으면 그대로 둔다
+       */
+      description?: string | null;
+      /** @description 청킹. 세 값을 한 묶음으로 바꾸고, 바꾸면 재색인이 필요해진다. 보내지 않으면 그대로 둔다 */
+      chunking?: components["schemas"]["ChunkingRequest"] | null;
+      /**
+       * Reranker Enabled
+       * @description 리랭커 사용. 켜면 서버가 자기 설정의 리랭커 주소와 모델을 적고 끄면 비운다. 보내지 않으면 그대로 둔다
+       */
+      reranker_enabled?: boolean | null;
+      /**
+       * Min Score
+       * @description 검색의 최소 점수 기본값. 0 이상 1 이하. 보내지 않으면 그대로 두고 null을 보내면 비운다
+       */
+      min_score?: number | null;
+    };
+    /**
      * UpdateSourceRequest
-     * @description 가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터, 그룹은 받지 않는다.
+     * @description 가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터는 받지 않는다.
      *     `schedule`은 적지 않으면 그대로 두고, `null`로 적으면 일정을 없앤다(`schedule_given`).
      */
     UpdateSourceRequest: {
@@ -3037,6 +3496,11 @@ export interface components {
        * @description 새 제외 패턴 목록
        */
       exclude_patterns?: string[] | null;
+      /**
+       * Group
+       * @description 새 그룹의 UUID. 적지 않거나 `null`이면 그대로다. 지금 그룹과 다르면 원천의 문서를 새 그룹으로 옮기는 작업을 넣는다
+       */
+      group?: string | null;
       /**
        * Schedule
        * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식(예: `0 2 * * *`). 시각은 서버 설정의 시간대(`RAG_SCHEDULE_TIMEZONE`)로 읽는다 `null`로 적으면 일정을 없앤다. 적지 않으면 그대로다.
@@ -3100,7 +3564,6 @@ export interface components {
       /**
        * Detail
        * @description 자세한 설명(선택)
-       * @default null
        */
       detail?: string | null;
       /**
@@ -3796,6 +4259,189 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["GroupListResponse"];
+        };
+      };
+    };
+  };
+  create_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateGroupRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GroupDetailResponse"];
+        };
+      };
+      /** @description 같은 이름의 그룹이 이미 있다(`group_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 이름이 1자 이상 50자 이하가 아니거나 줄 바꿈이나 UUID 모양의 글자를 담았다. 설명이 500자를 넘었다(`validation_error`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GroupDetailResponse"];
+        };
+      };
+      /** @description 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 기본 그룹은 지울 수 없다(`group_protected`, 본문은 `ProblemDetails`). 문서(임시 삭제해 보관 중인 것 포함)나 가져오는 원천(지운 뒤 보관 중인 것 포함)이 남았다(`group_not_empty`, 본문은 `GroupNotEmptyProblem`이라 남은 것의 수 넷과 보관 기간이 끝나는 때를 싣는다) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            components["schemas"]["GroupNotEmptyProblem"] | components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  update_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateGroupRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GroupDetailResponse"];
+        };
+      };
+      /** @description 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 같은 이름의 그룹이 이미 있다(`group_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 이름이 1자 이상 50자 이하가 아니거나 줄 바꿈이나 UUID 모양의 글자를 담았다. 설명이 500자를 넘었다(`validation_error`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -4902,7 +5548,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description `default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다(`source_deleted`). 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`) */
+      /** @description `default`와 `upload`는 지울 수 없다(`source_protected`). 이미 지운 원천이다(`source_deleted`). 원천을 지우거나 복구하거나 옮기는 작업이 아직 끝나지 않았다(`source_change_in_progress`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -4946,7 +5592,7 @@ export interface operations {
           "application/json": components["schemas"]["SourceResponse"];
         };
       };
-      /** @description 그 이름의 원천이 없다(`source_not_found`) */
+      /** @description 그 이름의 원천이 없다(`source_not_found`)거나 그 UUID의 그룹이 없다(`group_not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -4955,7 +5601,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`). 설정을 고칠 때는 다른 원천의 폴더와 겹치는 것(`source_folder_overlap`)도 409다 */
+      /** @description 밀어 넣는 원천이다(`wrong_source_kind`)거나 지운 원천이다(`source_deleted`)거나 다른 원천의 폴더와 겹친다(`source_folder_overlap`). 그룹을 바꿀 때 원천의 문서를 옮기는 작업이나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5004,7 +5650,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다(`source_retention_expired`)거나 원천을 지우거나 복구하는 작업이 아직 끝나지 않았다(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`) */
+      /** @description 지운 원천이 아니다(`source_not_deleted`)거나 보관 기간이 지났다(`source_retention_expired`)거나 원천을 지우거나 복구하거나 옮기는 작업이 아직 끝나지 않았다(`source_change_in_progress`)거나 폴더가 다른 원천과 겹친다(`source_folder_overlap`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5380,6 +6026,58 @@ export interface operations {
       };
     };
   };
+  create_knowledge_base: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateKnowledgeBaseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeBaseDetailResponse"];
+        };
+      };
+      /** @description 적은 그룹 가운데 없는 것이 있다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 이름이나 설명이 규칙에 어긋나거나 청킹과 최소 점수가 범위를 벗어났다(`validation_error`). 최소 점수 기본값이 있는데 리랭커를 껐다(`min_score_requires_reranker`). 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적었다(`reranker_not_installed`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            components["schemas"]["ValidationProblem"] | components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   get_knowledge_base: {
     parameters: {
       query?: never;
@@ -5399,6 +6097,185 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["KnowledgeBaseDetailResponse"];
         };
+      };
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_knowledge_base: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        knowledge_base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 기본 지식베이스다(`knowledge_base_protected`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  update_knowledge_base: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        knowledge_base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateKnowledgeBaseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeBaseDetailResponse"];
+        };
+      };
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 같은 이름의 지식베이스가 이미 있다(`knowledge_base_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 이름이나 설명이 규칙에 어긋나거나 청킹과 최소 점수가 범위를 벗어났다(`validation_error`). 최소 점수 기본값이 있는데 리랭커를 껐다(`min_score_requires_reranker`). 리랭커 서버가 없는 설치에서 리랭커를 켜거나 최소 점수 기본값을 적었다(`reranker_not_installed`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            components["schemas"]["ValidationProblem"] | components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  add_knowledge_base_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        knowledge_base_id: string;
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)거나 그 UUID의 그룹이 없다(`group_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  remove_knowledge_base_group: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        knowledge_base_id: string;
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description 그 UUID의 지식베이스가 없다(`knowledge_base_not_found`) */
       404: {
@@ -5449,7 +6326,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 건설 중인 색인 판이 이미 있다(`reindex_in_progress`) */
+      /** @description 만드는 중인 색인 버전이 이미 있다(`reindex_in_progress`) */
       409: {
         headers: {
           [name: string]: unknown;

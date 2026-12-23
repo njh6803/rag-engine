@@ -128,7 +128,7 @@ async def test_건너뛴_문서는_받은_상태로_돌아가고_건너뜀_사�
 
 
 async def test_색인_상태만_실패한_문서도_받는다(pipeline: Pipeline) -> None:
-    """문서 행은 `parsed`인데 판 하나의 색인이 실패해 화면이 `failed`로 보이는 문서다."""
+    """문서 행은 `parsed`인데 버전 하나의 색인이 실패해 화면이 `failed`로 보이는 문서다."""
     ingested = await pipeline.ingest(휴가)
     await _work(pipeline)
     async with pipeline.engine.begin() as connection:
@@ -175,6 +175,20 @@ async def test_수집_중인_문서는_document_not_retryable이다(pipeline: Pi
     assert await _refused(pipeline, ingested.document_id) is ErrorCode.DOCUMENT_NOT_RETRYABLE
 
     assert await pipeline.job_statuses(ingested.document_id) == ["running"]
+
+
+async def test_지식베이스_없음인_문서는_document_not_retryable이다(pipeline: Pipeline) -> None:
+    group = await pipeline.add_group("무소속")
+    ingested = await pipeline.ingest(휴가, group=group.id)
+    await _work(pipeline)
+    report = await _report(pipeline, ingested.document_id)
+    assert report.overall_status is OverallStatus.NO_KNOWLEDGE_BASE
+    before = await _document(pipeline, ingested.document_id)
+
+    assert await _refused(pipeline, ingested.document_id) is ErrorCode.DOCUMENT_NOT_RETRYABLE
+
+    assert await _document(pipeline, ingested.document_id) == before
+    assert await pipeline.job_statuses(ingested.document_id) == ["succeeded"]
 
 
 async def test_임시_삭제한_문서는_실패했던_것이라도_document_not_retryable이다(

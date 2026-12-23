@@ -41,6 +41,7 @@ def make_knowledge_base(name: str = "kb", *, is_default: bool = False) -> Knowle
         current_index_version_id=None,
         is_default=is_default,
         min_score=None,
+        reranker_enabled=False,
     )
 
 
@@ -110,9 +111,9 @@ def make_document(
 async def seed_source_and_group(
     unit_of_work: UnitOfWork, group_name: str = "default"
 ) -> tuple[Source, Group]:
-    """원천 `default`와 그룹 하나를 만들어 낸다."""
+    """원천 `default`와 그룹 하나를 만들어 낸다. 이름이 `default`인 그룹에는 기본 표시가 선다."""
     source = Source(new_id(), "default", SourceKind.PUSH, NOW)
-    group = Group(new_id(), group_name, "")
+    group = Group(new_id(), group_name, "", is_default=group_name == "default")
     async with unit_of_work.begin() as transaction:
         await transaction.catalog.add_source(source)
         await transaction.catalog.add_group(group)

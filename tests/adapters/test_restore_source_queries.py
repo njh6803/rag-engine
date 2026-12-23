@@ -185,7 +185,7 @@ def _state(
     )
 
 
-async def test_색인이_멈춘_문서는_정착하지_않은_판이_있는데_색인_작업이_없는_문서다(
+async def test_색인이_멈춘_문서는_정착하지_않은_버전이_있는데_색인_작업이_없는_문서다(
     engine: AsyncEngine,
 ) -> None:
     unit_of_work = PostgresUnitOfWork(engine)
@@ -195,7 +195,7 @@ async def test_색인이_멈춘_문서는_정착하지_않은_판이_있는데_�
     names = (
         "상태없음",
         "모두색인됨",
-        "건설판만빠짐",
+        "만드는중만빠짐",
         "대기중",
         "작업있음",
         "실패는정착",
@@ -206,7 +206,7 @@ async def test_색인이_멈춘_문서는_정착하지_않은_판이_있는데_�
     async with unit_of_work.begin() as transaction:
         for document in documents.values():
             await transaction.documents.add(document)
-        for name in ("모두색인됨", "건설판만빠짐", "대기중", "작업있음", "실패는정착"):
+        for name in ("모두색인됨", "만드는중만빠짐", "대기중", "작업있음", "실패는정착"):
             document = documents[name]
             await transaction.index.save_state(
                 _state(document.id, current, IndexStateStatus.INDEXED, document.content_hash)
@@ -220,7 +220,7 @@ async def test_색인이_멈춘_문서는_정착하지_않은_판이_있는데_�
             document = documents[name]
             built = document.content_hash if status is IndexStateStatus.INDEXED else None
             await transaction.index.save_state(_state(document.id, building, status, built))
-        # 내용을 바꿔 넣었는데 색인 작업이 사라져, 두 판 모두 옛 내용의 해시로 색인된 채 남은
+        # 내용을 바꿔 넣었는데 색인 작업이 사라져, 두 버전 모두 옛 내용의 해시로 색인된 채 남은
         # 문서다.
         for version in (current, building):
             await transaction.index.save_state(
@@ -240,6 +240,6 @@ async def test_색인이_멈춘_문서는_정착하지_않은_판이_있는데_�
         limited = await transaction.documents.list_stalled_ids_of_source(source.id, 1)
 
     assert sorted(stalled) == sorted(
-        documents[name].id for name in ("상태없음", "건설판만빠짐", "대기중", "옛내용색인")
+        documents[name].id for name in ("상태없음", "만드는중만빠짐", "대기중", "옛내용색인")
     )
     assert limited == sorted(stalled)[:1]

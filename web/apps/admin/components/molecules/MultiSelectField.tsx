@@ -20,6 +20,8 @@ export interface MultiSelectOption {
   readonly note?: string | undefined;
   /** 기본 항목이다. 이름 옆에 "기본" 표지가 붙는다. */
   readonly isDefault?: boolean | undefined;
+  /** 고를 수 없다. 체크된 채 눌리지 않고 글이 흐리게 보이며 칩으로 서지 않는다(이미 든 그룹을 보이는 창이 쓴다). */
+  readonly disabled?: boolean | undefined;
 }
 
 interface MultiSelectFieldProps {
@@ -41,6 +43,9 @@ const CHIP =
   "flex h-chip items-center gap-1 rounded-s border border-border bg-bg-raised pr-1 pl-2 text-small whitespace-nowrap";
 const ROW =
   "flex min-h-control cursor-pointer items-center gap-2 rounded-s px-2 text-body hover:bg-bg-hover";
+
+const ROW_DISABLED =
+  "flex min-h-control cursor-default items-center gap-2 rounded-s px-2 text-body text-text-muted";
 
 /** 이름으로 찾은 결과가 없을 때의 글. 따옴표 뒤의 조사는 찾은 글의 끝소리로 가른다. */
 function noMatchText(query: string, noun: string): string {
@@ -84,8 +89,8 @@ export function MultiSelectField({
   }, [open]);
 
   const chosenIds = new Set(value);
-  const picked = options.filter((option) => chosenIds.has(option.id));
-  const others = options.filter((option) => !chosenIds.has(option.id));
+  const picked = options.filter((option) => option.disabled !== true && chosenIds.has(option.id));
+  const others = options.filter((option) => option.disabled === true || !chosenIds.has(option.id));
   const ordered = [...picked, ...others];
   const text = query.trim();
   const shown = text === "" ? ordered : ordered.filter((option) => option.name.includes(text));
@@ -192,11 +197,12 @@ export function MultiSelectField({
                 className="flex max-h-multi-list flex-col overflow-y-auto p-1"
               >
                 {shown.map((option) => (
-                  <label key={option.id} className={ROW}>
+                  <label key={option.id} className={option.disabled === true ? ROW_DISABLED : ROW}>
                     <input
                       type="checkbox"
                       aria-label={option.name}
-                      checked={chosenIds.has(option.id)}
+                      checked={option.disabled === true || chosenIds.has(option.id)}
+                      disabled={option.disabled === true}
                       onChange={() => {
                         toggle(option.id);
                       }}

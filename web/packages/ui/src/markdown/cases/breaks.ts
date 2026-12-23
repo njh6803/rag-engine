@@ -1,6 +1,6 @@
 // 한 줄 바꿈 30가지(answer-markdown 명세 "한 줄 바꿈"). 원천은 프로브의 사례 파일 `shape-cases.mjs` 의 `BREAKS` 이고 입력은 글자
 // 그대로 옮겼다. `want` 는 목표 모양(`skeleton.ts` 의 뼈대)이다. 목표를 적어 둔 입력은 그 모양과 같은지를, `want` 가 null 인
-// 입력은 지금의 결과(`pinned`)를 고정한다. 지금의 결과 셋은 같은 라이브러리 판(react-markdown 10.1.0, remark-gfm 4.0.1)에
+// 입력은 지금의 결과(`pinned`)를 고정한다. 지금의 결과 셋은 같은 라이브러리 버전(react-markdown 10.1.0, remark-gfm 4.0.1)에
 // 한 줄 바꿈 변환을 더해 생각한 값이고, 라이브러리가 낸 표 모양은 직접 돌려 봤다.
 import { a, BR, bq, code, h, ol, p, pre, strong, table, txt, ul } from "./skeleton";
 

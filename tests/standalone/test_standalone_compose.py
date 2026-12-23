@@ -1697,7 +1697,7 @@ def test_서버가_멈춘_동안에도_질의_문자열의_표지가_관리자_�
 #
 # 장면마다 묶음을 만들어 안내의 `docker compose cp`로 꺼내고, 꺼낸 묶음의 `checks`에서 기대한 점검의
 # 상태와 결과 코드를 본다(명세 "단독 compose 시험"). 갈래와 원인 문장은 보지 않는다. 문장은 단위
-# 시험이 본다. 사실 칸은 "색인 판이 설정과 다름" 하나에서만 본다.
+# 시험이 본다. 사실 칸은 "색인 버전이 설정과 다름" 하나에서만 본다.
 #
 # 어느 쪽으로 되돌리나(티켓 15의 정함). 이미 떠 있는 스택에서 되돌릴 수 있는 장면 넷은 이 스택에서
 # 깨뜨리고 장면 안의 `finally`로 되돌린다. 브라우저 시험이 그 뒤에 돌므로 되돌림이 틀리면 거기서
@@ -1710,7 +1710,8 @@ DIAGNOSTIC_CREATE_PATH: Final = "/api/v1/admin/diagnostic-bundles"
 DIAG_COMMAND_SECONDS: Final = 360.0
 # 원천 폴더 장면이 만드는 원천과 그 폴더. 폴더는 장면이 만들고 지우고 다시 만든다.
 VANISHING_FOLDER: Final = "vanishing-manuals"
-# 색인 판 장면이 `.env`에 더하는 임베딩 모델 이름. 임베딩 서버가 올린 모델(`BAAI/bge-m3`)과 다르다.
+# 색인 버전 장면이 `.env`에 더하는 임베딩 모델 이름. 임베딩 서버가 올린 모델(`BAAI/bge-m3`)과
+# 다르다.
 RENAMED_EMBEDDING_MODEL: Final = "e2e/renamed-embedding-model"
 
 
@@ -1853,7 +1854,7 @@ def test_장면_원천_폴더_없음_원천_폴더가_source_unreadable이다(st
     assert checks["database"] == ("ok", "ok"), checks
 
 
-def test_장면_색인_판이_설정과_다름_색인이_reindex_needed이고_까닭에_embedding_changed가_있다(
+def test_장면_색인_버전이_설정과_다름_색인이_reindex_needed이고_까닭에_embedding_changed가_있다(
     stack: Stack,
 ) -> None:
     # 문서가 든 설치에서 `.env`의 임베딩 모델 이름을 바꾸고 다시 띄운다. 이름이 임베딩 서버가 올린
@@ -1869,7 +1870,7 @@ def test_장면_색인_판이_설정과_다름_색인이_reindex_needed이고_�
         backup_run(stack, ALL_UP_COMMAND, timeout=UP_TIMEOUT)
         assert until_ready(stack, 120) is not None
         migrate_log = service_logs(stack, "migrate")
-        with timed("색인 판이 설정과 다름"):
+        with timed("색인 버전이 설정과 다름"):
             bundle = bundle_by_screen(stack)
     finally:
         env_file.write_text(original, encoding="utf-8")

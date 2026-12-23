@@ -1,5 +1,10 @@
-"""`IndexMaintenance` 어댑터. 물러난 판의 정리를 작업 단위 밖에서 한다(명세 "데이터 모델과 스키마",
-"수집 파이프라인과 작업"의 판 전환 항목).
+"""`IndexMaintenance` 어댑터. 물러난 버전의 정리를 작업 단위 밖에서 한다(명세 "데이터 모델과
+스키마", "수집 파이프라인과 작업"의 버전 전환 항목, group-kb 명세 "맞추기 작업").
+
+주인 없는 버전(삭제한 지식베이스의 버전)은 조각과 삭제 보관함의 조각을 묶음으로 비운 뒤 버전 행까지
+지운다. 행을 지우는 작업 단위는 그 행을 고치는 잠금(`FOR UPDATE`)으로 잡고 조각이 남았는지 다시
+본다. 문서 삭제가 조각을 보관함으로 옮기기 전에 그 행을 `FOR KEY SHARE`로 잡으므로(`vector_index`의
+`archive_chunks`), 여기서는 그 삭제가 끝난 뒤의 보관 조각이 보인다.
 
 색인은 자동 커밋 연결에서 `DROP INDEX CONCURRENTLY IF EXISTS`로 지운다. 이 문장은 트랜잭션 안에서
 부를 수 없고(`25001`), 일반 `DROP INDEX`와 달리 줄을 서도 그 뒤에 온 `SELECT`를 막지 않는다. 조각은
@@ -38,7 +43,9 @@ class PostgresIndexMaintenance:
         async with self._translated(), self._engine.connect() as connection:
             for row in (await connection.execute(retired.order_by(versions.c.id))).mappings():
                 version = index_version_of(row)
-                if await self._has_leftover(connection, version):
+                # 주인 없는 버전은 남은 것이 없어도 행을 지워야 하므로 늘 낸다.
+                ownerless = version.knowledge_base_id is None
+                if ownerless or await self._has_leftover(connection, version):
                     found.append(version)
         return found
 
@@ -59,6 +66,38 @@ class PostgresIndexMaintenance:
         async with self._translated(), self._engine.begin() as connection:
             result = await connection.execute(sa.delete(chunks).where(chunks.c.id.in_(batch)))
             return result.rowcount
+
+    async def delete_version_archived_chunks(self, index_version_id: UUID, limit: int) -> int:
+        archived = tables.archived_chunks
+        batch = (
+            sa.select(archived.c.id)
+            .where(archived.c.index_version_id == index_version_id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        async with self._translated(), self._engine.begin() as connection:
+            result = await connection.execute(sa.delete(archived).where(archived.c.id.in_(batch)))
+            return result.rowcount
+
+    async def delete_ownerless_version(self, index_version_id: UUID) -> None:
+        versions = tables.index_versions
+        row = (
+            sa.select(versions.c.id)
+            .where(versions.c.id == index_version_id, versions.c.knowledge_base_id.is_(None))
+            .with_for_update()
+        )
+        async with self._translated(), self._engine.begin() as connection:
+            if await connection.scalar(row) is None:
+                return
+            for table in (tables.chunks, tables.archived_chunks):
+                left = sa.select(table.c.id).where(table.c.index_version_id == index_version_id)
+                if await connection.scalar(sa.select(left.exists())):
+                    return
+            states = tables.document_index_states
+            await connection.execute(
+                sa.delete(states).where(states.c.index_version_id == index_version_id)
+            )
+            await connection.execute(sa.delete(versions).where(versions.c.id == index_version_id))
 
     @staticmethod
     async def _has_leftover(connection: AsyncConnection, version: IndexVersion) -> bool:

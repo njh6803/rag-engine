@@ -1,6 +1,6 @@
 """평가 유스케이스: 빠른 실행과 전체 실행(티켓 search-eval 04, 05, 06, 명세 "진단용 검색과 단계").
 
-질의마다 실제 검색과 같은 준비를 한다. 기본 지식베이스의 현재 판에 적힌 모델·차원으로 질의를
+질의마다 실제 검색과 같은 준비를 한다. 기본 지식베이스의 현재 버전에 적힌 모델·차원으로 질의를
 임베딩하고, 같은 키워드 토크나이저로 토큰을 뽑고, 설정의 후보 수와 `CandidateScan.EXACT`로
 `diagnose_candidates`를 한 번 부른다. 단계의 순위는 그 한 번의 결과에서 만든다. 벡터만은
 `vector_rank` 순, 키워드만은 `keyword_rank` 순, 합친 뒤는 `fused_rank`가 후보 수 이하인 줄의 그
@@ -17,15 +17,15 @@
 센다(`FilterScanProbe`). 정확 스캔도 후보를 채우지 못하는 경우(필터를 지나는 조각이 후보 수보다
 적다)는 모자란 것으로 세지 않는다.
 
-검색 유스케이스를 부르지 않고 같은 준비(지식베이스와 현재 판 읽기, 질의 임베딩)를 이 모듈에서
+검색 유스케이스를 부르지 않고 같은 준비(지식베이스와 현재 버전 읽기, 질의 임베딩)를 이 모듈에서
 따로 한다. 검색 유스케이스는 `top_k`로 자른 결과만 돌려주어 단계의 순위를 주지 못하고, 시간
-제한은 평가가 재는 것(품질)이 아니다. 지식베이스는 기본 지식베이스(`DEFAULT_NAME`)의 현재 판
-하나다. 질의를 임베딩하는 끝점은 호출하는 쪽이 건넨 `embedder_for`가 정한다. 평가는 판에 적힌
+제한은 평가가 재는 것(품질)이 아니다. 지식베이스는 기본 지식베이스("기본" 표시가 선 것)의 현재 버전
+하나다. 질의를 임베딩하는 끝점은 호출하는 쪽이 건넨 `embedder_for`가 정한다. 평가는 버전에 적힌
 끝점이 아니라 환경의 끝점을 쓴다. `inspect`(`eval_inspect`)는 `Evaluator`(`open_evaluator`)를
 거쳐 같은 준비 함수(`read_evaluation_index`, `prepare_query`, `diagnose`, `rerank_candidates`)를
 쓴다.
 
-평가 도중 판이 전환되면(`is_current`가 거짓) 평가를 `EvalRunError`로 끝낸다. 평가는 고정된 색인
+평가 도중 버전이 전환되면(`is_current`가 거짓) 평가를 `EvalRunError`로 끝낸다. 평가는 고정된 색인
 하나를 재는 일이라 다시 하지 않는다. 질의의 글과 조각의 글은 보고서에 싣지 않고 식별자와 순위만
 싣는다(원칙 V).
 
@@ -162,7 +162,7 @@ class QueryOutcome:
 
 @dataclass(frozen=True, slots=True)
 class IndexSummary:
-    """평가가 잰 색인. 현재 판의 요소와 조각 수다."""
+    """평가가 잰 색인. 현재 버전의 요소와 조각 수다."""
 
     elements: IndexElements
     chunks: int
@@ -176,7 +176,7 @@ class EvalRunResult:
 
 @dataclass(frozen=True, slots=True)
 class EvaluationIndex:
-    """평가가 재는 색인 하나: 기본 지식베이스와 그 현재 판, 기본 원천의 ID, 조각 수, 쪽으로 적은
+    """평가가 재는 색인 하나: 기본 지식베이스와 그 현재 버전, 기본 원천의 ID, 조각 수, 쪽으로 적은
     기대 근거가 가리키는 문서의 블록 쪽 번호다."""
 
     knowledge_base: KnowledgeBase
@@ -339,7 +339,7 @@ def _vector_candidates(hits: Sequence[DiagnosedHit]) -> int:
 async def open_evaluator(
     deps: EvalRunDeps, eval_set: EvalSet, *, candidates: int, reranker: Reranker | None
 ) -> Evaluator:
-    """기본 지식베이스의 현재 판을 읽고 그 판의 모델로 질의를 임베딩하는 평가자를 만든다."""
+    """기본 지식베이스의 현재 버전을 읽고 그 버전의 모델로 질의를 임베딩하는 평가자를 만든다."""
     index = await read_evaluation_index(deps, eval_set)
     return Evaluator(
         deps=deps,
@@ -395,7 +395,7 @@ def top_passages(
 
 
 async def prepare_query(deps: EvalRunDeps, embedder: Embedder, query: EvalQuery) -> PreparedQuery:
-    """질의를 현재 판의 모델로 임베딩하고 키워드 토큰을 뽑는다."""
+    """질의를 현재 버전의 모델로 임베딩하고 키워드 토큰을 뽑는다."""
     try:
         (vector,) = await embedder.embed([query.query])
     except (TransientFailure, PermanentFailure):
@@ -411,7 +411,7 @@ async def diagnose(
     candidates: int,
     scan: CandidateScan,
 ) -> tuple[DiagnosedHit, ...]:
-    """진단용 검색을 한 번 부른다. 판이 그사이 전환되었으면 `EvalRunError`다."""
+    """진단용 검색을 한 번 부른다. 버전이 그사이 전환되었으면 `EvalRunError`다."""
     async with deps.unit_of_work.begin() as transaction:
         diagnosis = await transaction.index.diagnose_candidates(
             SearchQuery(
@@ -426,7 +426,7 @@ async def diagnose(
             scan=scan,
         )
     if not diagnosis.is_current:
-        raise EvalRunError("평가하는 사이 색인 판이 바뀌었다. 평가는 다시 하지 않는다")
+        raise EvalRunError("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")
     return diagnosis.hits
 
 
@@ -445,7 +445,7 @@ async def rerank_candidates(
 
 
 async def read_evaluation_index(deps: EvalRunDeps, eval_set: EvalSet) -> EvaluationIndex:
-    """기본 지식베이스와 그 현재 판과 조각 수를 읽는다. 판이 없으면 색인되지 않은 것이다. 쪽으로
+    """기본 지식베이스와 그 현재 버전과 조각 수를 읽는다. 버전이 없으면 색인되지 않은 것이다. 쪽으로
     적은 기대 근거가 가리키는 문서는 최신 파싱 결과에서 블록의 쪽 번호도 읽는다."""
     page_keys = {
         expectation.document
@@ -456,12 +456,12 @@ async def read_evaluation_index(deps: EvalRunDeps, eval_set: EvalSet) -> Evaluat
     pages: dict[str, dict[int, int | None]] = {}
     async with deps.unit_of_work.begin() as transaction:
         catalog = transaction.catalog
-        knowledge_base = await catalog.get_knowledge_base(DEFAULT_NAME)
+        knowledge_base = await catalog.get_default_knowledge_base()
         source = await catalog.get_source(DEFAULT_NAME)
         current_id = None if knowledge_base is None else knowledge_base.current_index_version_id
         version = None if current_id is None else await catalog.get_index_version(current_id)
         if knowledge_base is None or source is None or version is None:
-            raise EvalRunError("기본 지식베이스의 현재 판이 없다. 먼저 index를 친다")
+            raise EvalRunError("기본 지식베이스의 현재 버전이 없다. 먼저 index를 친다")
         chunks = 0
         for listed in eval_set.documents:
             document = await transaction.documents.get_by_key(source.id, listed.key)
@@ -482,7 +482,7 @@ async def read_evaluation_index(deps: EvalRunDeps, eval_set: EvalSet) -> Evaluat
 
 
 def _search_filter(value: EvalFilter | None) -> SearchFilter:
-    """그룹 필터는 이 판의 묶음이 거부하므로(`validate`) 옮기지 않는다."""
+    """그룹 필터는 이 묶음 버전이 거부하므로(`validate`) 옮기지 않는다."""
     if value is None:
         return SearchFilter()
     return SearchFilter(

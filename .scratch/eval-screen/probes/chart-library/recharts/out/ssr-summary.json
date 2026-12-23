@@ -1,0 +1,28 @@
+{
+  "node": "v24.19.0",
+  "error": null,
+  "verdict": "SVG 도 canvas 도 없는 빈 상자다",
+  "length": 127,
+  "tags": {
+    "svg": 0,
+    "path": 0,
+    "line": 0,
+    "circle": 0,
+    "text": 0,
+    "canvas": 0,
+    "div": 1,
+    "title": 0,
+    "desc": 0
+  },
+  "linePathCount": 0,
+  "pathDataHeads": [],
+  "classNames": [
+    "recharts-wrapper"
+  ],
+  "cssVariables": [],
+  "inlineStyleCount": 1,
+  "roles": [],
+  "ariaAttributes": [],
+  "tabindexCount": 0,
+  "head": "<div width=\"640\" height=\"320\" class=\"recharts-wrapper\" style=\"position:relative;cursor:default;width:640px;height:320px\"></div>"
+}

@@ -200,6 +200,9 @@ export const InFrame: Story = {
           sources={["nas-manuals", "nas-handbook", "nas-policies", "groupware-push", "upload"]}
           source={null}
           onSource={() => undefined}
+          groups={[]}
+          group={null}
+          onGroup={() => undefined}
           status={null}
           onStatus={() => undefined}
           includeDeleted={false}
@@ -223,5 +226,27 @@ export const InFrame: Story = {
     await expect(
       within(canvasElement).getByRole("heading", { level: 1, name: "문서" }),
     ).toBeTruthy();
+  },
+};
+
+/** 지식베이스 없음인 문서. 배지가 점선 테두리이고 조각 칸은 "없음"이다. */
+export const NoKnowledgeBase: Story = {
+  args: {
+    documents: [
+      documentRow({
+        id: "0190f2c1-0000-7000-8000-000000000108",
+        title: "신사업 검토 보고서.pdf",
+        group: "신규 사업",
+        source: "upload",
+        overall_status: "no_knowledge_base",
+        updated_at: "2026-11-27T09:12:00",
+        indexes: [],
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "문서" });
+    await expect(within(table).getByText("지식베이스 없음")).toBeTruthy();
+    await expect(within(table).getByText("없음")).toBeTruthy();
   },
 };

@@ -1,17 +1,23 @@
 // 원천 하나의 화면 본문(admin 명세 "화면", 그려 둔 보드 src-detail, src-running, src-paused, src-deleted, src-settings). 위에서
-// 아래로 원천 목록으로 돌아가는 링크, 머리(이름, 상태 배지, 문장 한 줄, 동작 단추들), 설정 요약, 알림 하나(지우거나 복구하는 중,
-// 지운 원천, 일시 중지, 도는 동기화 가운데 해당하는 것), 탭 둘(동기화 기록, 설정), 탭의 본문이다. 설정을 고칠 수 있는 원천(지우지
+// 아래로 원천 목록으로 돌아가는 링크, 머리(이름, 상태 배지, 문장 한 줄, 동작 단추들), 설정 요약, 진행 카드(지우거나 복구하거나
+// 그룹을 옮기는 중)와 알림 하나(지운 원천, 일시 중지, 도는 동기화 가운데 해당하는 것), 탭 둘(동기화 기록, 설정), 탭의 본문이다. 설정을 고칠 수 있는 원천(지우지
 // 않은 가져오는 원천)에만 탭이 서고, 설정 탭에서는 요약과 알림 대신 설정 양식(`settings`)이 선다.
 //
-// 이 부품은 서버 요청을 모른다. 동작은 처리기로 받고, 누를 수 있는지는 원천의 값에서 정한다. 지우거나 복구하는 작업이 도는 동안에는
-// 지우기와 복구만 막힌다(서버도 동기화 요청과 일시 중지에서는 그 작업을 막지 않는다). 동기화가 대기 중이거나 돌고 있으면 지금
+// 이 부품은 서버 요청을 모른다. 동작은 처리기로 받고, 누를 수 있는지는 원천의 값에서 정한다. 지우거나 복구하거나 옮기는 작업이 도는
+// 동안에는 지우기와 복구만 막힌다(서버도 동기화 요청과 일시 중지에서는 그 작업을 막지 않는다). 동기화가 대기 중이거나 돌고 있으면 지금
 // 동기화가 막히고 취소가 선다.
 import { Alert, Button, Card, Progress } from "@rag-engine/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Source, SyncRecord } from "../../api/sources";
 import { describeSchedule } from "../../format/schedule";
-import { activeOf, folderOf, recordStateOf, sourceStateOf } from "../../format/sources";
+import {
+  activeOf,
+  changeLineOf,
+  folderOf,
+  recordStateOf,
+  sourceStateOf,
+} from "../../format/sources";
 import { clock, count, duration, monthDayTime } from "../../format/time";
 import { StateBadge, type BadgeState } from "../molecules/StateBadge";
 import { ScreenHeader } from "../molecules/ScreenHeader";
@@ -127,24 +133,36 @@ function ActiveSync({ record, now }: { readonly record: SyncRecord; readonly now
   );
 }
 
-/** 이 원천에서 지금 알릴 것 하나. */
+/** 지우거나 복구하거나 그룹을 옮기는 작업의 진행 카드. */
+function ChangeCard({ line }: { readonly line: string }) {
+  return (
+    <Card padding="4">
+      <div className="flex flex-col gap-2">
+        <Progress value={null} label={line} />
+        <p className="text-small text-text-muted">
+          문서를 옮기는 일은 서버의 작업자가 뒤에서 합니다. 끝나면 이 알림이 사라집니다.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+/** 이 원천에서 지금 알릴 것. 도는 작업의 진행 카드가 먼저고, 그 뒤에 원천의 상태 알림 하나가 선다. */
 function Notice({ source, now }: { readonly source: Source; readonly now: Date }) {
+  const line = changeLineOf(source);
+  return (
+    <>
+      {line === null ? null : <ChangeCard line={line} />}
+      <StateNotice source={source} now={now} />
+    </>
+  );
+}
+
+/** 원천의 상태를 알리는 알림 하나. 지우거나 복구하는 동안에는 진행 카드가 대신하므로 비운다. */
+function StateNotice({ source, now }: { readonly source: Source; readonly now: Date }) {
   const state = sourceStateOf(source);
   if (state.kind === "deleting" || state.kind === "restoring") {
-    const word = state.kind === "deleting" ? "지우는" : "복구하는";
-    return (
-      <Card padding="4">
-        <div className="flex flex-col gap-2">
-          <Progress
-            value={null}
-            label={`${source.name}: ${word} 중, 남은 문서 ${count(state.remaining)}건`}
-          />
-          <p className="text-small text-text-muted">
-            문서를 옮기는 일은 서버의 작업자가 뒤에서 합니다. 끝나면 이 알림이 사라집니다.
-          </p>
-        </div>
-      </Card>
-    );
+    return null;
   }
   if (state.kind === "deleted") {
     return (

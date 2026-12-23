@@ -20,13 +20,13 @@
 지우지 않은 문서에 내용이 같은 수집은 셋으로 갈린다. 그룹이 바뀌었으면 `updated`이고, 앞선 색인이
 실패했으면 `requeued`이며, 아니면 `unchanged`다. 건너뜀(`skipped`)은 실패가 아니므로 건너뜀 문서에
 내용이 같은 파일을 다시 넣으면 `unchanged`이고 작업이 들어가지 않는다(재시도를 다 써서 색인 상태가
-`failed`인 판이 있으면 앞 문단대로 `requeued`다). 내용이 다르면 보통의 갱신이라
+`failed`인 버전이 있으면 앞 문단대로 `requeued`다). 내용이 다르면 보통의 갱신이라
 문서 상태가 `received`로 돌아가고 건너뜀 사유가 사라진다. 그룹이 바뀌면 같은 작업 단위에서 조각의
-복사 칸을 새 그룹으로 고치고 문서가 빠지는 지식베이스의 살아 있는 판에서 문서의 조각과 색인 상태를
+복사 칸을 새 그룹으로 고치고 문서가 빠지는 지식베이스의 살아 있는 버전에서 문서의 조각과 색인 상태를
 지운다.
 
 지운 문서(`deleted_at`은 있고 `purged_at`은 없다)가 같은 키로 돌아오면 복구(`restored`)다. 문서
-UUID를 그대로 두고, 내용이 같으면 보관 조각을 검색 표로 되돌리며(되돌릴 조각이 없는 대상 판이 있을
+UUID를 그대로 두고, 내용이 같으면 보관 조각을 검색 표로 되돌리며(되돌릴 조각이 없는 대상 버전이 있을
 때만 작업을 넣는다. 건너뜀 문서는 조각이 없어도 작업 없이 색인 상태만 다시 쓴다), 내용이 다르면 보관
 조각을 지우고 갱신으로 간다. 정리 작업이 물리 삭제해 삭제 기록 행만 남은 문서(`purged_at`)가 같은
 키로 오면 그 행을 다시 써 UUID를 잇고 `created`다.
@@ -34,7 +34,7 @@ UUID를 그대로 두고, 내용이 같으면 보관 조각을 검색 표로 되
 
 import hashlib
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import PurePath
@@ -42,20 +42,18 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.app.blob_deferral import backup_is_running
-from rag_engine.app.default_records import require_group
+from rag_engine.app.default_records import lock_group_shared, require_group
 from rag_engine.app.document_outcome import index_failure_code
+from rag_engine.app.group_move import leave_knowledge_bases, lock_for_group_change
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.restore_chunks import restore_chunks
 from rag_engine.app.source_lookup import lock_live_source, require_push_source
-from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.entities import (
     Document,
     DocumentStatus,
-    IndexVersionStatus,
     IngestAction,
     Job,
     JsonValue,
-    KnowledgeBase,
     Source,
 )
 from rag_engine.domain.errors import (
@@ -67,7 +65,7 @@ from rag_engine.domain.errors import (
 )
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.media_types import detect_media_type
-from rag_engine.domain.ports import BlobStore, LockMode, Transaction, UnitOfWork
+from rag_engine.domain.ports import BlobStore, Transaction, UnitOfWork
 
 logger = logging.getLogger(__name__)
 
@@ -363,7 +361,12 @@ async def _record(
 async def _record_in(
     transaction: Transaction, upload: _Upload, request_id: UUID, now: datetime
 ) -> _Recorded:
-    await lock_live_source(transaction, upload.source_id)
+    source = await lock_live_source(transaction, upload.source_id)
+    if source.group_id is not None:
+        # 가져오는 원천의 그룹은 동기화가 시작한 뒤에 바뀔 수 있다. 원천 행을 잠근 이 작업 단위에서
+        # 읽은 값을 쓴다. 시작할 때 읽은 값을 쓰면 옮기기가 지나간 문서를 옛 그룹으로 되돌린다.
+        upload = replace(upload, group_id=source.group_id)
+    await lock_group_shared(transaction.catalog, upload.group_id)
     existing = await transaction.documents.get_by_key(upload.source_id, upload.key)
     if existing is None:
         return await _create(transaction, upload, request_id, now)
@@ -493,10 +496,10 @@ async def _restore_chunks(
     now: datetime,
 ) -> _Recorded:
     """내용이 같은 복구다. 요청의 값(그룹, 제목, 메타데이터, 갱신일)을 문서 행에 반영하고 세대를
-    올린 뒤 복구 본체(`restore_chunks`)에 맡긴다. 건설 중인 판이 전환되는 조건은 모든 색인 상태가
-    `indexed`나 `failed`인 것이고, 복구가 그 판에 `indexed`를 써도 전환 검사를 부르지 않는 까닭은
-    `restore_chunks` 모듈 독스트링이 푼다. 문서 행은 새 원본을 가리키지 않아 새 원본은 커밋 뒤에
-    지운다."""
+    올린 뒤 복구 본체(`restore_chunks`)에 맡긴다. 만드는 중인 버전이 전환되는 조건은 모든 색인
+    상태가 `indexed`나 `failed`인 것이고, 복구가 그 버전에 `indexed`를 써도 전환 검사를 부르지 않는
+    까닭은 `restore_chunks` 모듈 독스트링이 푼다. 문서 행은 새 원본을 가리키지 않아 새 원본은 커밋
+    뒤에 지운다."""
     document = replace(
         _refresh_metadata(revived, upload), generation=revived.generation + 1, modified_at=now
     )
@@ -572,7 +575,7 @@ async def _requeue(
 async def _index_failed(transaction: Transaction, document: Document) -> bool:
     """앞선 색인이 실패했는가(판정은 `index_failure_code`). 문서 행을 잠근 채라 작업 단위가 문서
     행을 잠그고 쓰는 색인 상태(작업의 결과)는 이 사이에 바뀌지 않는다. 재색인 시작은 문서 행을
-    잠그지 않고 건설 중인 판에 `pending`만 쓰는데, 판정은 `failed`만 보므로 영향이 없다."""
+    잠그지 않고 만드는 중인 버전에 `pending`만 쓰는데, 판정은 `failed`만 보므로 영향이 없다."""
     return await index_failure_code(transaction, document) is not None
 
 
@@ -588,50 +591,14 @@ async def _schedule(
     바뀌었으면 조각의 복사 칸을 고치고, 작업을 넣는다. `previous`는 고치기 전의 문서이고 새 문서면
     `None`이다."""
     previous_group_id = document.group_id if previous is None else previous.group_id
-    departing = await _lock_knowledge_bases(transaction, previous_group_id, document.group_id)
-    await _leave_knowledge_bases(transaction, document, departing)
+    departing = await lock_for_group_change(transaction, {previous_group_id}, document.group_id)
+    await leave_knowledge_bases(transaction, document, departing.get(previous_group_id, []))
     if previous is not None and (
         previous.group_id != document.group_id or previous.updated_at != document.updated_at
     ):
         await transaction.index.update_chunk_copies(document)
     job = await transaction.jobs.enqueue(document.id, request_id, now)
     return job.id
-
-
-async def _lock_knowledge_bases(
-    transaction: Transaction, previous_group_id: UUID, group_id: UUID
-) -> list[KnowledgeBase]:
-    """문서가 드는 지식베이스는 `FOR SHARE`로, 그룹이 바뀌어 문서가 빠지는 지식베이스는 `FOR
-    UPDATE`로 잠그고 빠지는 지식베이스를 낸다. 둘을 합쳐 ID 순으로 하나씩 잠가 다른 수집과 교착하지
-    않는다. 잠금이 풀리길 기다리는 일은 있다."""
-    catalog = transaction.catalog
-    containing = await catalog.list_knowledge_bases_of_group(group_id)
-    departing: list[KnowledgeBase] = []
-    if previous_group_id != group_id:
-        staying = {knowledge_base.id for knowledge_base in containing}
-        departing = [
-            knowledge_base
-            for knowledge_base in await catalog.list_knowledge_bases_of_group(previous_group_id)
-            if knowledge_base.id not in staying
-        ]
-    modes = {knowledge_base.id: LockMode.SHARE for knowledge_base in containing}
-    modes.update({knowledge_base.id: LockMode.UPDATE for knowledge_base in departing})
-    for knowledge_base_id in sorted(modes):
-        await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-    return departing
-
-
-async def _leave_knowledge_bases(
-    transaction: Transaction, document: Document, departing: Sequence[KnowledgeBase]
-) -> None:
-    """빠지는 지식베이스의 살아 있는 판에서 문서의 조각과 색인 상태를 지운다. 건설 중인 판이면 그
-    색인 상태가 사라져 판이 전환될 수 있으므로 전환 검사를 부른다."""
-    for knowledge_base in departing:
-        for version in await transaction.catalog.list_live_index_versions(knowledge_base.id):
-            await transaction.index.delete_chunks(document.id, version.id)
-            await transaction.index.delete_state(document.id, version.id)
-            if version.status is IndexVersionStatus.BUILDING:
-                await check_version_switch(transaction, version)
 
 
 async def _remove_unless_backing_up(

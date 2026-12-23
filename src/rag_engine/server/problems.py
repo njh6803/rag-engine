@@ -5,6 +5,7 @@ REST의 오류 응답(`application/problem+json`)과 MCP 도구 오류가 같은
 """
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Final, Self
 from uuid import UUID
 
@@ -26,6 +27,13 @@ ERROR_STATUS: Final[Mapping[ErrorCode, int]] = {
     ErrorCode.DOCUMENT_NOT_FOUND: 404,
     ErrorCode.KNOWLEDGE_BASE_NOT_FOUND: 404,
     ErrorCode.GROUP_NOT_FOUND: 404,
+    ErrorCode.GROUP_NAME_TAKEN: 409,
+    ErrorCode.GROUP_NOT_EMPTY: 409,
+    ErrorCode.GROUP_PROTECTED: 409,
+    ErrorCode.KNOWLEDGE_BASE_NAME_TAKEN: 409,
+    ErrorCode.MIN_SCORE_REQUIRES_RERANKER: 422,
+    ErrorCode.RERANKER_NOT_INSTALLED: 422,
+    ErrorCode.KNOWLEDGE_BASE_PROTECTED: 409,
     ErrorCode.JOB_NOT_FOUND: 404,
     ErrorCode.TOKEN_NOT_FOUND: 404,
     ErrorCode.SOURCE_NOT_FOUND: 404,
@@ -78,6 +86,13 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
     ErrorCode.DOCUMENT_NOT_FOUND: "문서를 찾을 수 없다",
     ErrorCode.KNOWLEDGE_BASE_NOT_FOUND: "지식베이스를 찾을 수 없다",
     ErrorCode.GROUP_NOT_FOUND: "그룹을 찾을 수 없다",
+    ErrorCode.GROUP_NAME_TAKEN: "같은 이름의 그룹이 이미 있다",
+    ErrorCode.GROUP_NOT_EMPTY: "문서나 원천이 남은 그룹이다",
+    ErrorCode.GROUP_PROTECTED: "지울 수 없는 그룹이다",
+    ErrorCode.KNOWLEDGE_BASE_NAME_TAKEN: "같은 이름의 지식베이스가 이미 있다",
+    ErrorCode.MIN_SCORE_REQUIRES_RERANKER: "최소 점수에는 리랭커가 필요하다",
+    ErrorCode.RERANKER_NOT_INSTALLED: "설치에 리랭커 서버가 없다",
+    ErrorCode.KNOWLEDGE_BASE_PROTECTED: "지울 수 없는 지식베이스다",
     ErrorCode.JOB_NOT_FOUND: "작업을 찾을 수 없다",
     ErrorCode.TOKEN_NOT_FOUND: "토큰을 찾을 수 없다",
     ErrorCode.SOURCE_NOT_FOUND: "원천을 찾을 수 없다",
@@ -93,7 +108,7 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
     ErrorCode.SOURCE_DELETED: "지운 원천이다",
     ErrorCode.SOURCE_PROTECTED: "지울 수 없는 원천이다",
     ErrorCode.SOURCE_NOT_DELETED: "지워지지 않은 원천이다",
-    ErrorCode.SOURCE_CHANGE_IN_PROGRESS: "원천을 지우거나 복구하는 작업이 끝나지 않았다",
+    ErrorCode.SOURCE_CHANGE_IN_PROGRESS: "원천의 앞선 삭제, 복구, 그룹 옮기기 작업이 끝나지 않았다",
     ErrorCode.SOURCE_RETENTION_EXPIRED: "보관 기간이 지나 복구할 수 없다",
     ErrorCode.DOCUMENT_NOT_DELETED: "지워지지 않은 문서다",
     ErrorCode.DOCUMENT_NOT_RETRYABLE: "다시 수집할 수 없는 문서다",
@@ -148,6 +163,28 @@ class ProblemDetails(_ProblemBase):
     def _code_is_listed(cls, code: ErrorCode) -> ErrorCode:
         if code not in PROBLEM_ERROR_CODES:
             raise ValueError(f"Problem Details의 코드가 아니다: {code}")
+        return code
+
+
+class GroupNotEmptyProblem(_ProblemBase):
+    """409 `group_not_empty` 응답. 삭제하려던 그룹에 남은 것의 수 넷과 보관 기간이 가장 늦게 끝나는
+    때를 싣는다(group-kb 명세 "관리 API")."""
+
+    document_count: int = Field(description="지워지지 않은 문서의 수")
+    deleted_document_count: int = Field(
+        description="임시 삭제했고 아직 완전히 지우지 않은 문서의 수"
+    )
+    source_count: int = Field(description="지워지지 않은 가져오는 원천의 수")
+    deleted_source_count: int = Field(description="지운 뒤 보관 중인 가져오는 원천의 수")
+    retention_ends_at: datetime | None = Field(
+        description="그 문서와 원천 가운데 보관 기간이 가장 늦게 끝나는 때. 없으면 null"
+    )
+
+    @field_validator("code")
+    @classmethod
+    def _code_is_group_not_empty(cls, code: ErrorCode) -> ErrorCode:
+        if code is not ErrorCode.GROUP_NOT_EMPTY:
+            raise ValueError("이 응답의 코드는 group_not_empty 하나다")
         return code
 
 

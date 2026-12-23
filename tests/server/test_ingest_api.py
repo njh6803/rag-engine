@@ -84,6 +84,23 @@ def test_새_문서는_받음_상태로_키와_제목과_기본_그룹과_세대
     assert before <= updated_at <= datetime.now(UTC)
 
 
+def test_기본_그룹의_이름을_바꿔도_그룹을_적지_않은_수집은_그_그룹으로_들어간다(
+    server: RunningServer,
+) -> None:
+    with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
+        connection.execute("UPDATE groups SET name = '전체' WHERE is_default")
+
+    body = _post(server).json()
+
+    ((group, is_default),) = _query(
+        server.settings,
+        "SELECT g.name, g.is_default FROM documents d JOIN groups g ON g.id = d.group_id"
+        " WHERE d.id = %s",
+        UUID(body["document_id"]),
+    )
+    assert (group, is_default) == ("전체", True)
+
+
 def test_원본은_문서_UUID_아래_원본_UUID_경로에_그대로_저장된다(server: RunningServer) -> None:
     body = _post(server).json()
 

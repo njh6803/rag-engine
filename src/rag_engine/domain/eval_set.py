@@ -12,7 +12,7 @@ from typing import Final
 
 from rag_engine.domain.entities import JsonValue
 
-# 도구가 받는 묶음 형식의 major다. major가 다른 판의 묶음은 거부한다.
+# 도구가 받는 묶음 형식의 major다. major가 다른 버전의 묶음은 거부한다.
 SUPPORTED_FORMAT_MAJOR: Final = 1
 
 # 문서 파일의 합 상한이다(명세 "공공 문서 묶음"의 규모. 30MB). 저장소에 커밋하지 않는 묶음

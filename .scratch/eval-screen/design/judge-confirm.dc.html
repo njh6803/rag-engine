@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LLM 판정 확인 창</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="run" hint-size="100%,860px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: var(--spacing-8) var(--spacing-4);">
+<dialog open aria-labelledby="dlg-j" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 520px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-j" class="text-body font-semibold" style="margin: 0;">LLM으로 관련성을 판정합니다</h2>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><dt class="text-text-muted">판정할 것</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;">리랭크 뒤 위쪽 10개 조각</dd><dt class="text-text-muted">보내는 건수</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;">많아야 <span class="font-mono text-mono">3,060</span>건(질의 306건에 10건씩)</dd></dl>
+<div role="status" class="flex items-start gap-3 flex-wrap" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);"><span style="display: inline-flex; color: var(--warning); padding-top: 2px;"><span style="display: inline-flex; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16" label="경고"></x-import></span></span><div class="flex flex-col gap-1 flex-1" style="min-width: 220px;"><span class="text-body font-semibold">질의와 조각의 글이 설치 밖의 LLM으로 나갑니다</span><span class="text-small text-text-muted">전사 지식 지식베이스는 LLM으로 내보내기를 허용한 상태입니다.</span></div></div>
+<p class="text-body" style="margin: 0;">판정은 참고용 숫자와 빠진 정답 후보를 붙입니다. 적중률과 MRR은 바뀌지 않습니다. 시작한 뒤에도 취소할 수 있습니다.</p>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">판정 시작</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {"yes": true, "no": false};
+  }
+}
+</script>
+</body>
+</html>

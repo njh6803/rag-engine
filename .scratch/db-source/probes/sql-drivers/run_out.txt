@@ -1,0 +1,327 @@
+# 환경
+- 잰 때: 2026-12-23 15:38 +0900
+- Docker: 클라이언트 29.9.2, 엔진 29.9.2
+- 바탕 이미지: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+- pgvector/pgvector:0.8.7-pg18-trixie: pgvector/pgvector@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+- mariadb:lts: mariadb@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021
+- mcr.microsoft.com/mssql/server:2022-latest: mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+- gvenzl/oracle-free:slim: gvenzl/oracle-free@sha256:48a3d9db7fa7c2a2fdbdf5fff7502c93e807349a2d625718fe61668cc3daa844
+
+# 드라이버를 깐 이미지
+- 층 하나의 크기 79.5MB: RUN /bin/sh -c pip install --no-cache-dir --root-user-action=ignore "PyMySQL==1.2.4" "oracledb==26.2.0" "pymssql==2.4.8" "pyodbc==5.5.0" # buildkit
+- 층 하나의 크기 58MB: RUN /bin/sh -c pip install --no-cache-dir --root-user-action=ignore "sqlalchemy==2.1.8" "psycopg[binary]==3.3.8" # buildkit
+- 층 하나의 크기 14.1MB: RUN /bin/sh -c apt-get update && apt-get install -y --no-install-recommends unixodbc odbc-postgresql tdsodbc && rm -rf /var/lib/apt/lists/* # buildkit
+(이미지를 짓는 데 10초)
+
+# 타입 검사(pyright strict)
+  probe.py
+    probe.py:51:8 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+  0 errors, 1 warning, 0 informations
+- 종료 코드 0
+
+# postgresql
+(접속을 받기까지 4초, 표를 짓는 데 4초)
+## 1. 버전
+- 서버: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+- 드라이버: sqlalchemy 2.1.8, psycopg 3.3.8
+## 2. 받기
+- 한꺼번에 받기: 행 100000, 늘어난 메모리 202.3MB, 첫 묶음 0.98초, 전체 0.99초
+- 1,000행씩 끊어 받기: 행 100000, 늘어난 메모리 3.3MB, 첫 묶음 0.01초, 전체 1.08초
+- 감싸서 본문을 뺀 칼럼만 끊어 받기: 행 100000, 늘어난 메모리 0.4MB, 첫 묶음 0.01초, 전체 0.22초
+- 묶음 크기를 `yield_per` 로만 줬을 때 첫 묶음의 행 수: 100000
+- ID 순으로 쪽을 나눠 받기: 행 100000, SQL 문 101번, 전체 0.69초
+## 3. 제한
+- 스스로 끝나지 않는 문장(제한 2초): 2.00초 뒤 OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to statement timeout
+- 그 연결을 다시 쓰기: 된다(files 50000행)
+- 제한 60초인 연결에서 4초 걸리는 문장(제한 2초인 연결을 나중에 하나 더 열어 둔 채): 4.01초 뒤 끊기지 않았다
+- 그동안 다른 스레드가 멈춘 가장 긴 시간: 10밀리초
+- 제한(2초)보다 오래 끊어 받는 목록: 5.17초 동안 100000행, 끝까지 받았다
+- (흉내 확인) 접속을 버리는 서버에 보통 소켓으로 붙기: 1초 안에 접속되지 않는다
+- 접속을 버리는 서버에 접속(접속 제한만, 제한 3초): 3.12초 뒤 OperationalError: (psycopg.errors.ConnectionTimeout) connection timeout expired
+- 답하지 않는 서버에 접속(접속 제한만, 제한 3초): 3.11초 뒤 OperationalError: (psycopg.errors.ConnectionTimeout) connection timeout expired
+## 4·5. 감싸기와 읽는 시간(세 번의 가운데 값, 밀리초)
+- 접속하고 한 건 읽고 닫기(열 번의 가운데 값): 22.0
+- (견줄 값) 한 건 읽기를 직접 적은 SQL: 1행 0.7
+- 감싼 한 건 읽기에서 정수 ID 를 글자로 넘기기: 1행 0.6
+- 바깥에서 한글 별칭을 고르기: 1행 0.5
+- 칼럼만 고른 SELECT: 한 건 1행 0.6, 바뀐 1,000행 1000행 13.8
+- 끝에 ORDER BY: 한 건 1행 1.0, 바뀐 1,000행 1000행 12.2
+- 앞에 WITH: 한 건 1행 2.9, 바뀐 1,000행 800행 3.2
+- GROUP BY: 한 건 1행 1.1, 바뀐 1,000행 1000행 11.3
+- UNION ALL: 한 건 1행 0.6, 바뀐 1,000행 1000행 4.3
+- 창 함수(ROW_NUMBER): 한 건 1행 87.0, 바뀐 1,000행 1000행 92.7
+- 칼럼 둘을 이은 ID: 한 건 1행 49.6, 바뀐 1,000행 1000행 4.8
+- 따옴표 속의 콜론과 퍼센트: 한 건 1행 1.2, 바뀐 1,000행 1000행 10.0
+- 이름이 같은 칼럼 둘: 한 건 안 된다(ProgrammingError: (psycopg.errors.AmbiguousColumn) column reference "id" is ambiguous), 바뀐 1,000행 안 된다(ProgrammingError: (psycopg.errors.AmbiguousColumn) column reference "id" is ambiguous)
+- 끝에 세미콜론: 한 건 안 된다(ProgrammingError: (psycopg.errors.SyntaxError) syntax error at or near ";"), 바뀐 1,000행 안 된다(ProgrammingError: (psycopg.errors.SyntaxError) syntax error at or near ";")
+- 끝에 줄 주석: 한 건 1행 0.6, 바뀐 1,000행 1000행 8.3
+## 6. 읽기 전용
+- 쓸 수 있는 계정, 설정 없음, 행 고치기: 써졌다
+- 쓸 수 있는 계정, 설정 없음, 표 만들기: 써졌다
+- 쓸 수 있는 계정, 읽기 전용 트랜잭션, 행 고치기: 막혔다. InternalError: (psycopg.errors.ReadOnlySqlTransaction) cannot execute UPDATE in a read-only transaction
+- 쓸 수 있는 계정, 읽기 전용 트랜잭션, 표 만들기: 막혔다. InternalError: (psycopg.errors.ReadOnlySqlTransaction) cannot execute CREATE TABLE in a read-only transaction
+- 읽기 권한 계정, 설정 없음, 행 고치기: 막혔다. ProgrammingError: (psycopg.errors.InsufficientPrivilege) permission denied for table posts
+- 읽기 권한 계정, 설정 없음, 표 만들기: 막혔다. ProgrammingError: (psycopg.errors.InsufficientPrivilege) permission denied for schema public
+## 7. 값
+- plain: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- zoned: datetime datetime.datetime(2026, 12, 1, 0, 10, 11, 123456, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+(잰 시간 24초)
+
+# odbc
+## 1. 버전
+- 서버: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+- 드라이버: pyodbc 5.5.0
+## 2. 받기
+- 한꺼번에 받기: 행 100000, 늘어난 메모리 96.8MB, 첫 묶음 0.85초, 전체 0.85초
+- 1,000행씩 끊어 받기: 행 100000, 늘어난 메모리 2.6MB, 첫 묶음 0.01초, 전체 0.85초
+- 감싸서 본문을 뺀 칼럼만 끊어 받기: 행 100000, 늘어난 메모리 0.4MB, 첫 묶음 0.01초, 전체 0.36초
+- 끊어 받되 드라이버의 끊어 받기 설정(UseDeclareFetch)은 없이: 행 100000, 늘어난 메모리 87.1MB, 첫 묶음 0.41초, 전체 1.22초
+- ID 순으로 쪽을 나눠 받기: 행 100000, SQL 문 101번, 전체 1.36초
+## 3. 제한
+- 제한 2초를 pyodbc 의 `Connection.timeout` 로 걸기: 설정하지 못한다. Error: ('HY000', "[HY000] Couldn't set unsupported connect attribute 113 (216) (SQLSetConnectAttr)")
+- 제한 2초를 ODBC 속성 SQL_ATTR_QUERY_TIMEOUT(`Connection.set_attr`) 로 걸기: 2.00초 뒤 Error: ('57014', '[57014] ERROR: canceling statement due to statement timeout;\nError while executing the query (1) (SQLExecDirectW)')
+- 제한 2초를 접속한 뒤 보내는 SQL 문(`SET statement_timeout`) 로 걸기: 2.00초 뒤 Error: ('57014', '[57014] ERROR: canceling statement due to statement timeout;\nError while executing the query (1) (SQLExecDirectW)')
+- 스스로 끝나지 않는 문장(제한 2초): 2.00초 뒤 Error: ('57014', '[57014] ERROR: canceling statement due to statement timeout;\nError while executing the query (1) (SQLExecDirectW)')
+- 그 연결을 다시 쓰기: 된다(files 50000행)
+- 제한 60초인 연결에서 4초 걸리는 문장(제한 2초인 연결을 나중에 하나 더 열어 둔 채): 4.00초 뒤 끊기지 않았다
+- 그동안 다른 스레드가 멈춘 가장 긴 시간: 10밀리초
+- 제한(2초)보다 오래 끊어 받는 목록: 5.45초 동안 100000행, 끝까지 받았다
+- (흉내 확인) 접속을 버리는 서버에 보통 소켓으로 붙기: 1초 안에 접속되지 않는다
+- 접속을 버리는 서버에 접속(접속 제한만, 제한 3초): 3.01초 뒤 OperationalError: ('08001', '[08001] connection to server at "127.0.0.1", port 44145 failed: timeout expired\n (101) (SQLDriverConnect)')
+- 답하지 않는 서버에 접속(접속 제한만, 제한 3초): 3.01초 뒤 OperationalError: ('08001', '[08001] connection to server at "127.0.0.1", port 43847 failed: timeout expired\n (101) (SQLDriverConnect)')
+## 4·5. 감싸기와 읽는 시간(세 번의 가운데 값, 밀리초)
+- 접속하고 한 건 읽고 닫기(열 번의 가운데 값): 1.4
+- (견줄 값) 한 건 읽기를 직접 적은 SQL: 1행 0.7
+- 감싼 한 건 읽기에서 정수 ID 를 글자로 넘기기: 1행 0.6
+- 바깥에서 한글 별칭을 고르기: 1행 0.7
+- 칼럼만 고른 SELECT: 한 건 1행 0.7, 바뀐 1,000행 1000행 12.1
+- 끝에 ORDER BY: 한 건 1행 0.6, 바뀐 1,000행 1000행 9.9
+- 앞에 WITH: 한 건 1행 0.8, 바뀐 1,000행 800행 3.7
+- GROUP BY: 한 건 1행 0.9, 바뀐 1,000행 1000행 9.8
+- UNION ALL: 한 건 1행 0.9, 바뀐 1,000행 1000행 5.6
+- 창 함수(ROW_NUMBER): 한 건 1행 67.9, 바뀐 1,000행 1000행 68.0
+- 칼럼 둘을 이은 ID: 한 건 1행 37.7, 바뀐 1,000행 1000행 4.8
+- 따옴표 속의 콜론과 퍼센트: 한 건 1행 0.7, 바뀐 1,000행 1000행 10.3
+- 이름이 같은 칼럼 둘: 한 건 안 된다(ProgrammingError: ('42702', '[42702] ERROR: column reference "id" is ambiguous;\nError while executing the query (1) (SQLExecDirectW)')), 바뀐 1,000행 안 된다(ProgrammingError: ('42702', '[42702] ERROR: column reference "id" is ambiguous;\nError while executing the query (1) (SQLExecDirectW)'))
+- 끝에 세미콜론: 한 건 안 된다(ProgrammingError: ('42601', '[42601] ERROR: syntax error at or near ";";\nError while executing the query (1) (SQLExecDirectW)')), 바뀐 1,000행 안 된다(ProgrammingError: ('42601', '[42601] ERROR: syntax error at or near ";";\nError while executing the query (1) (SQLExecDirectW)'))
+- 끝에 줄 주석: 한 건 1행 1.0, 바뀐 1,000행 1000행 10.3
+## 6. 읽기 전용
+- 쓸 수 있는 계정, 설정 없음, 행 고치기: 써졌다
+- 쓸 수 있는 계정, 설정 없음, 표 만들기: 써졌다
+- 쓸 수 있는 계정, 읽기 전용 트랜잭션, 행 고치기: 막혔다. ProgrammingError: ('25006', '[25006] ERROR: cannot execute UPDATE in a read-only transaction;\nError while executing the query (1) (SQLExecDirectW)')
+- 쓸 수 있는 계정, 읽기 전용 트랜잭션, 표 만들기: 막혔다. ProgrammingError: ('25006', '[25006] ERROR: cannot execute CREATE TABLE in a read-only transaction;\nError while executing the query (1) (SQLExecDirectW)')
+- 읽기 권한 계정, 설정 없음, 행 고치기: 막혔다. ProgrammingError: ('42501', '[42501] ERROR: permission denied for table posts;\nError while executing the query (1) (SQLExecDirectW)')
+- 읽기 권한 계정, 설정 없음, 표 만들기: 막혔다. ProgrammingError: ('42501', '[42501] ERROR: permission denied for schema public;\nError while executing the query (1) (SQLExecDirectW)')
+## 7. 값
+- plain: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- zoned: datetime datetime.datetime(2026, 12, 1, 0, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+(잰 시간 28초)
+
+# mariadb
+(접속을 받기까지 48초, 표를 짓는 데 11초)
+## 1. 버전
+- 서버: 12.3.4-MariaDB-ubu2404
+- 드라이버: sqlalchemy 2.1.8, PyMySQL 1.2.4
+## 2. 받기
+- 한꺼번에 받기: 행 100000, 늘어난 메모리 101.2MB, 첫 묶음 2.00초, 전체 2.00초
+- 1,000행씩 끊어 받기: 행 100000, 늘어난 메모리 0.0MB, 첫 묶음 0.02초, 전체 1.34초
+- 감싸서 본문을 뺀 칼럼만 끊어 받기: 행 100000, 늘어난 메모리 0.0MB, 첫 묶음 0.01초, 전체 1.23초
+- 묶음 크기를 `yield_per` 로만 줬을 때 첫 묶음의 행 수: 100000
+- ID 순으로 쪽을 나눠 받기: 행 100000, SQL 문 101번, 전체 1.06초
+## 3. 제한
+- 스스로 끝나지 않는 문장(제한 2초): 2.00초 뒤 OperationalError: (pymysql.err.OperationalError) (1969, 'Query was interrupted: execution time limit 2.0 sec exceeded')
+- 그 연결을 다시 쓰기: 된다(files 50000행)
+- 제한 60초인 연결에서 4초 걸리는 문장(제한 2초인 연결을 나중에 하나 더 열어 둔 채): 4.00초 뒤 끊기지 않았다
+- 그동안 다른 스레드가 멈춘 가장 긴 시간: 11밀리초
+- 제한(2초)보다 오래 끊어 받는 목록: 2.10초 동안 33000행, 끊겼다. OperationalError: (pymysql.err.OperationalError) (1969, 'Query was interrupted: execution time limit 2.0 sec exceeded')
+- (흉내 확인) 접속을 버리는 서버에 보통 소켓으로 붙기: 1초 안에 접속되지 않는다
+- 접속을 버리는 서버에 접속(접속 제한만, 제한 3초): 3.05초 뒤 OperationalError: (pymysql.err.OperationalError) (2003, "Can't connect to MySQL server on '127.0.0.1' (timed out)")
+- 접속을 버리는 서버에 접속(read_timeout 도 함께, 제한 3초): 3.05초 뒤 OperationalError: (pymysql.err.OperationalError) (2003, "Can't connect to MySQL server on '127.0.0.1' (timed out)")
+- 답하지 않는 서버에 접속(접속 제한만, 제한 3초): 9초 안에 돌아오지 않았다
+- 답하지 않는 서버에 접속(read_timeout 도 함께, 제한 3초): 3.06초 뒤 OperationalError: (pymysql.err.OperationalError) (2013, 'Lost connection to MySQL server during query (timed out)')
+## 4·5. 감싸기와 읽는 시간(세 번의 가운데 값, 밀리초)
+- 접속하고 한 건 읽고 닫기(열 번의 가운데 값): 18.6
+- (견줄 값) 한 건 읽기를 직접 적은 SQL: 1행 0.3
+- 감싼 한 건 읽기에서 정수 ID 를 글자로 넘기기: 1행 0.6
+- 바깥에서 한글 별칭을 고르기: 1행 0.4
+- 칼럼만 고른 SELECT: 한 건 1행 0.5, 바뀐 1,000행 1000행 9.7
+- 끝에 ORDER BY: 한 건 1행 0.6, 바뀐 1,000행 1000행 9.6
+- 앞에 WITH: 한 건 1행 0.6, 바뀐 1,000행 800행 6.0
+- GROUP BY: 한 건 1행 0.5, 바뀐 1,000행 1000행 10.8
+- UNION ALL: 한 건 1행 0.7, 바뀐 1,000행 1000행 9.1
+- 창 함수(ROW_NUMBER): 한 건 1행 263.2, 바뀐 1,000행 1000행 258.5
+- 칼럼 둘을 이은 ID: 한 건 1행 38.8, 바뀐 1,000행 1000행 8.6
+- 따옴표 속의 콜론과 퍼센트: 한 건 1행 0.4, 바뀐 1,000행 1000행 10.0
+- 이름이 같은 칼럼 둘: 한 건 안 된다(OperationalError: (pymysql.err.OperationalError) (1060, "Duplicate column name 'id'")), 바뀐 1,000행 안 된다(OperationalError: (pymysql.err.OperationalError) (1060, "Duplicate column name 'id'"))
+- 끝에 세미콜론: 한 건 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near ';\n) q WHERE q.id = 5432), 바뀐 1,000행 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near ';\n) q WHERE q.updated_a)
+- 끝에 줄 주석: 한 건 1행 0.4, 바뀐 1,000행 1000행 9.9
+## 6. 읽기 전용
+- 쓸 수 있는 계정, 설정 없음, 행 고치기: 써졌다
+- 쓸 수 있는 계정, 설정 없음, 표 만들기: 써졌다
+- 쓸 수 있는 계정, 읽기 전용 트랜잭션, 행 고치기: 막혔다. OperationalError: (pymysql.err.OperationalError) (1792, 'Cannot execute statement in a READ ONLY transaction')
+- 쓸 수 있는 계정, 읽기 전용 트랜잭션, 표 만들기: 막혔다. OperationalError: (pymysql.err.OperationalError) (1792, 'Cannot execute statement in a READ ONLY transaction')
+- 읽기 권한 계정, 설정 없음, 행 고치기: 막혔다. OperationalError: (pymysql.err.OperationalError) (1142, "UPDATE command denied to user 'probe_ro'@'172.18.0.3' for table `probe`.`posts`")
+- 읽기 권한 계정, 설정 없음, 표 만들기: 막혔다. OperationalError: (pymysql.err.OperationalError) (1142, "CREATE command denied to user 'probe_ro'@'172.18.0.3' for table `probe`.`made_mariadb_2`")
+## 7. 값
+- plain: datetime datetime.datetime(2026, 12, 1, 9, 10, 11). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- micro: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- stamp: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- 옛 한글 인코딩으로 저장된 글: '똠방각하 한글', 넣은 글과 같은가 True
+## 8. 암호화 접속
+- 설정 없음: ('Ssl_cipher', 'TLS_AES_256_GCM_SHA384')
+- `ssl`(인증서는 확인하지 않음): ('Ssl_cipher', 'TLS_AES_256_GCM_SHA384')
+(잰 시간 31초)
+
+# sqlserver
+(접속을 받기까지 76초, 표를 짓는 데 18초)
+## 1. 버전
+- 서버: Microsoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) 
+- 드라이버: sqlalchemy 2.1.8, pymssql 2.4.8
+## 2. 받기
+- 한꺼번에 받기: 행 100000, 늘어난 메모리 103.2MB, 첫 묶음 2.05초, 전체 2.05초
+- 1,000행씩 끊어 받기: 행 100000, 늘어난 메모리 1.4MB, 첫 묶음 0.01초, 전체 1.00초
+- 감싸서 본문을 뺀 칼럼만 끊어 받기: 행 100000, 늘어난 메모리 0.1MB, 첫 묶음 0.01초, 전체 0.53초
+- 묶음 크기를 `yield_per` 로만 줬을 때 첫 묶음의 행 수: 1
+- ID 순으로 쪽을 나눠 받기: 행 100000, SQL 문 101번, 전체 1.35초
+## 3. 제한
+- 스스로 끝나지 않는 문장(제한 2초): 2.00초 뒤 OperationalError: (pymssql.exceptions.OperationalError) (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n')
+- 그 연결을 다시 쓰기: 된다(files 50000행)
+- 제한 60초인 연결에서 4초 걸리는 문장(제한 2초인 연결을 나중에 하나 더 열어 둔 채): 4.00초 뒤 끊기지 않았다
+- 그동안 다른 스레드가 멈춘 가장 긴 시간: 10밀리초
+- 제한(2초)보다 오래 끊어 받는 목록: 6.02초 동안 100000행, 끝까지 받았다
+- (흉내 확인) 접속을 버리는 서버에 보통 소켓으로 붙기: 1초 안에 접속되지 않는다
+- 접속을 버리는 서버에 접속(접속 제한만, 제한 3초): 3.07초 뒤 OperationalError: (pymssql.exceptions.OperationalError) (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection tim
+- 답하지 않는 서버에 접속(접속 제한만, 제한 3초): 9초 안에 돌아오지 않았다
+## 4·5. 감싸기와 읽는 시간(세 번의 가운데 값, 밀리초)
+- 접속하고 한 건 읽고 닫기(열 번의 가운데 값): 24.2
+- (견줄 값) 한 건 읽기를 직접 적은 SQL: 1행 0.9
+- 감싼 한 건 읽기에서 정수 ID 를 글자로 넘기기: 1행 1.0
+- 바깥에서 한글 별칭을 고르기: 1행 0.7
+- 칼럼만 고른 SELECT: 한 건 1행 0.7, 바뀐 1,000행 1000행 12.8
+- 끝에 ORDER BY: 한 건 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (1033, b'The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common table expressions, unless TOP, OFFSET or FOR XML is als), 바뀐 1,000행 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (1033, b'The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common table expressions, unless TOP, OFFSET or FOR XML is als)
+- 앞에 WITH: 한 건 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (156, b"Incorrect syntax near the keyword 'WITH'.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\nDB-Lib er), 바뀐 1,000행 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (156, b"Incorrect syntax near the keyword 'WITH'.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\nDB-Lib er)
+- GROUP BY: 한 건 1행 0.8, 바뀐 1,000행 1000행 16.6
+- UNION ALL: 한 건 1행 0.9, 바뀐 1,000행 1000행 8.2
+- 창 함수(ROW_NUMBER): 한 건 1행 96.1, 바뀐 1,000행 1000행 438.0
+- 칼럼 둘을 이은 ID: 한 건 1행 15.1, 바뀐 1,000행 1000행 11.0
+- 따옴표 속의 콜론과 퍼센트: 한 건 1행 1.1, 바뀐 1,000행 1000행 17.5
+- 이름이 같은 칼럼 둘: 한 건 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (8156, b"The column 'id' was specified multiple times for 'q'.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Serv), 바뀐 1,000행 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (8156, b"The column 'id' was specified multiple times for 'q'.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Serv)
+- 끝에 세미콜론: 한 건 안 된다(ProgrammingError: (pymssql.exceptions.ProgrammingError) (102, b"Incorrect syntax near ';'.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\n")), 바뀐 1,000행 안 된다(ProgrammingError: (pymssql.exceptions.ProgrammingError) (102, b"Incorrect syntax near ';'.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\n"))
+- 끝에 줄 주석: 한 건 1행 1.2, 바뀐 1,000행 1000행 15.1
+## 6. 읽기 전용
+- 이 DBMS 에는 읽기 전용 트랜잭션 설정이 없다
+- 쓸 수 있는 계정, 설정 없음, 행 고치기: 써졌다
+- 쓸 수 있는 계정, 설정 없음, 표 만들기: 써졌다
+- 읽기 권한 계정, 설정 없음, 행 고치기: 막혔다. OperationalError: (pymssql.exceptions.OperationalError) (229, b"The UPDATE permission was denied on the object 'posts', database 'probe', schema 'dbo'.DB-Lib error message 20018, severity 14:\nGeneral SQL Server error:
+- 읽기 권한 계정, 설정 없음, 표 만들기: 막혔다. OperationalError: (pymssql.exceptions.OperationalError) (262, b"CREATE TABLE permission denied in database 'probe'.DB-Lib error message 20018, severity 14:\nGeneral SQL Server error: Check messages from the SQL Server\
+## 7. 값
+- plain: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 337000). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- small: datetime datetime.datetime(2026, 12, 1, 9, 10, 11). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- fine: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 0행, 그 값 이후로 견주면 1행
+- zoned: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123000, tzinfo=datetime.timezone(datetime.timedelta(seconds=32400))). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- 옛 한글 인코딩으로 저장된 글: '똠방각하 한글', 넣은 글과 같은가 True
+## 8. 암호화 접속
+- 설정 없음: ('FALSE',)
+- `encryption=require`: ('TRUE',)
+(잰 시간 32초)
+
+# sqlserver-odbc
+## 1. 버전
+- 서버: Microsoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) 
+- 드라이버: sqlalchemy 2.1.8, pyodbc 5.5.0
+## 2. 받기
+- 한꺼번에 받기: 행 100000, 늘어난 메모리 110.0MB, 첫 묶음 0.94초, 전체 0.94초
+- 1,000행씩 끊어 받기: 행 100000, 늘어난 메모리 2.2MB, 첫 묶음 0.01초, 전체 0.45초
+- 감싸서 본문을 뺀 칼럼만 끊어 받기: 행 100000, 늘어난 메모리 0.7MB, 첫 묶음 0.01초, 전체 0.32초
+- 묶음 크기를 `yield_per` 로만 줬을 때 첫 묶음의 행 수: 1
+- ID 순으로 쪽을 나눠 받기: 행 100000, SQL 문 101번, 전체 1.27초
+## 3. 제한
+- 스스로 끝나지 않는 문장(제한 2초): 2.01초 뒤 OperationalError: (pyodbc.OperationalError) ('HYT00', '[HYT00] [FreeTDS][SQL Server]Timeout expired (0) (SQLExecDirectW)')
+- 그 연결을 다시 쓰기: 된다(files 50000행)
+- 제한 60초인 연결에서 4초 걸리는 문장(제한 2초인 연결을 나중에 하나 더 열어 둔 채): 4.00초 뒤 끊기지 않았다
+- 그동안 다른 스레드가 멈춘 가장 긴 시간: 10밀리초
+- 제한(2초)보다 오래 끊어 받는 목록: 5.10초 동안 100000행, 끝까지 받았다
+- (흉내 확인) 접속을 버리는 서버에 보통 소켓으로 붙기: 1초 안에 접속되지 않는다
+- 접속을 버리는 서버에 접속(접속 제한만, 제한 3초): 3.02초 뒤 OperationalError: (pyodbc.OperationalError) ('08S01', '[08S01] [FreeTDS][SQL Server]Unable to connect: Adaptive Server is unavailable or does not exist (20009) (SQLDriverConnect)')
+- 답하지 않는 서버에 접속(접속 제한만, 제한 3초): 3.04초 뒤 OperationalError: (pyodbc.OperationalError) ('HYT00', '[HYT00] [FreeTDS][SQL Server]Timeout expired (0) (SQLDriverConnect)')
+## 4·5. 감싸기와 읽는 시간(세 번의 가운데 값, 밀리초)
+- 접속하고 한 건 읽고 닫기(열 번의 가운데 값): 10.4
+- (견줄 값) 한 건 읽기를 직접 적은 SQL: 1행 0.9
+- 감싼 한 건 읽기에서 정수 ID 를 글자로 넘기기: 1행 0.9
+- 바깥에서 한글 별칭을 고르기: 1행 1.0
+- 칼럼만 고른 SELECT: 한 건 1행 1.5, 바뀐 1,000행 1000행 25.3
+- 끝에 ORDER BY: 한 건 안 된다(ProgrammingError: (pyodbc.ProgrammingError) ('42000', '[42000] [FreeTDS][SQL Server]Statement(s) could not be prepared. (8180) (SQLExecDirectW)')), 바뀐 1,000행 안 된다(ProgrammingError: (pyodbc.ProgrammingError) ('42000', '[42000] [FreeTDS][SQL Server]Statement(s) could not be prepared. (8180) (SQLExecDirectW)'))
+- 앞에 WITH: 한 건 안 된다(ProgrammingError: (pyodbc.ProgrammingError) ('42000', '[42000] [FreeTDS][SQL Server]Statement(s) could not be prepared. (8180) (SQLExecDirectW)')), 바뀐 1,000행 안 된다(ProgrammingError: (pyodbc.ProgrammingError) ('42000', '[42000] [FreeTDS][SQL Server]Statement(s) could not be prepared. (8180) (SQLExecDirectW)'))
+- GROUP BY: 한 건 1행 1.3, 바뀐 1,000행 1000행 23.5
+- UNION ALL: 한 건 1행 1.4, 바뀐 1,000행 1000행 12.7
+- 창 함수(ROW_NUMBER): 한 건 1행 276.5, 바뀐 1,000행 1000행 376.2
+- 칼럼 둘을 이은 ID: 한 건 1행 17.2, 바뀐 1,000행 1000행 13.1
+- 따옴표 속의 콜론과 퍼센트: 한 건 1행 3.1, 바뀐 1,000행 1000행 22.0
+- 이름이 같은 칼럼 둘: 한 건 안 된다(ProgrammingError: (pyodbc.ProgrammingError) ('42000', "[42000] [FreeTDS][SQL Server]The column 'id' was specified multiple times for 'q'. (8156) (SQLExecDirectW)")), 바뀐 1,000행 안 된다(ProgrammingError: (pyodbc.ProgrammingError) ('42000', "[42000] [FreeTDS][SQL Server]The column 'id' was specified multiple times for 'q'. (8156) (SQLExecDirectW)"))
+- 끝에 세미콜론: 한 건 안 된다(ProgrammingError: (pyodbc.ProgrammingError) ('42000', '[42000] [FreeTDS][SQL Server]Statement(s) could not be prepared. (8180) (SQLExecDirectW)')), 바뀐 1,000행 안 된다(ProgrammingError: (pyodbc.ProgrammingError) ('42000', '[42000] [FreeTDS][SQL Server]Statement(s) could not be prepared. (8180) (SQLExecDirectW)'))
+- 끝에 줄 주석: 한 건 1행 1.2, 바뀐 1,000행 1000행 16.3
+## 6. 읽기 전용
+- 이 DBMS 에는 읽기 전용 트랜잭션 설정이 없다
+- 쓸 수 있는 계정, 설정 없음, 행 고치기: 써졌다
+- 쓸 수 있는 계정, 설정 없음, 표 만들기: 써졌다
+- 읽기 권한 계정, 설정 없음, 행 고치기: 막혔다. ProgrammingError: (pyodbc.ProgrammingError) ('42000', "[42000] [FreeTDS][SQL Server]The UPDATE permission was denied on the object 'posts', database 'probe', schema 'dbo'. (229) (SQLExecDirectW)")
+- 읽기 권한 계정, 설정 없음, 표 만들기: 막혔다. ProgrammingError: (pyodbc.ProgrammingError) ('42000', "[42000] [FreeTDS][SQL Server]CREATE TABLE permission denied in database 'probe'. (262) (SQLExecDirectW)") (되돌릴 때 오류: ProgrammingError: (pyodbc.ProgrammingError) ('25000', '[25000] [FreeTDS][SQL Server]The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION. (3903) (SQLEndTran)'))
+## 7. 값
+- plain: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 337000). 다시 넘겨 같은 값으로 견주면 0행, 그 값 이후로 견주면 0행
+- small: datetime datetime.datetime(2026, 12, 1, 9, 10, 11). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- fine: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 0행, 그 값 이후로 견주면 1행
+- zoned: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123000, tzinfo=datetime.timezone(datetime.timedelta(seconds=32400))). 다시 넘겨 같은 값으로 견주면 0행, 그 값 이후로 견주면 0행
+- 옛 한글 인코딩으로 저장된 글: '똠방각하 한글', 넣은 글과 같은가 True
+## 8. 암호화 접속
+- 설정 없음: ('FALSE',)
+- `Encryption=require`: ('TRUE',)
+(잰 시간 24초)
+
+# oracle
+(접속을 받기까지 173초, 표를 짓는 데 68초)
+## 1. 버전
+- 서버: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free
+- 드라이버: sqlalchemy 2.1.8, oracledb 26.2.0
+## 2. 받기
+- 한꺼번에 받기: 행 100000, 늘어난 메모리 101.9MB, 첫 묶음 1.74초, 전체 1.74초
+- 1,000행씩 끊어 받기: 행 100000, 늘어난 메모리 1.7MB, 첫 묶음 0.02초, 전체 1.51초
+- 감싸서 본문을 뺀 칼럼만 끊어 받기: 행 100000, 늘어난 메모리 0.4MB, 첫 묶음 0.01초, 전체 0.59초
+- 묶음 크기를 `yield_per` 로만 줬을 때 첫 묶음의 행 수: 100
+- ID 순으로 쪽을 나눠 받기: 행 100000, SQL 문 101번, 전체 2.11초
+## 3. 제한
+- 스스로 끝나지 않는 문장(제한 2초): 2.00초 뒤 DatabaseError: (oracledb.exceptions.DatabaseError) DPY-4024: call timeout of 2000 ms exceeded
+- 그 연결을 다시 쓰기: 된다(files 50000행)
+- 제한 60초인 연결에서 4초 걸리는 문장(제한 2초인 연결을 나중에 하나 더 열어 둔 채): 4.01초 뒤 끊기지 않았다
+- 그동안 다른 스레드가 멈춘 가장 긴 시간: 10밀리초
+- 제한(2초)보다 오래 끊어 받는 목록: 5.91초 동안 100000행, 끝까지 받았다
+- (흉내 확인) 접속을 버리는 서버에 보통 소켓으로 붙기: 1초 안에 접속되지 않는다
+- 접속을 버리는 서버에 접속(접속 제한만, 제한 3초): 3.02초 뒤 OperationalError: (oracledb.exceptions.OperationalError) DPY-6005: cannot connect to database (CONNECTION_ID=/3ybN2PFFl23kWgQYGnqAw==).
+- 답하지 않는 서버에 접속(접속 제한만, 제한 3초): 9초 안에 돌아오지 않았다
+## 4·5. 감싸기와 읽는 시간(세 번의 가운데 값, 밀리초)
+- 접속하고 한 건 읽고 닫기(열 번의 가운데 값): 60.9
+- (견줄 값) 한 건 읽기를 직접 적은 SQL: 1행 0.4
+- 감싼 한 건 읽기에서 정수 ID 를 글자로 넘기기: 1행 0.6
+- 바깥에서 한글 별칭을 고르기: 1행 0.3
+- 칼럼만 고른 SELECT: 한 건 1행 0.6, 바뀐 1,000행 1000행 12.7
+- 끝에 ORDER BY: 한 건 1행 0.7, 바뀐 1,000행 1000행 12.5
+- 앞에 WITH: 한 건 1행 0.3, 바뀐 1,000행 800행 3.8
+- GROUP BY: 한 건 1행 0.4, 바뀐 1,000행 1000행 7.6
+- UNION ALL: 한 건 1행 0.7, 바뀐 1,000행 1000행 5.0
+- 창 함수(ROW_NUMBER): 한 건 1행 62.9, 바뀐 1,000행 1000행 59.6
+- 칼럼 둘을 이은 ID: 한 건 1행 38.4, 바뀐 1,000행 1000행 3.8
+- 따옴표 속의 콜론과 퍼센트: 한 건 1행 0.6, 바뀐 1,000행 1000행 12.9
+- 이름이 같은 칼럼 둘: 한 건 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00918: ID: column ambiguously specified - appears in  and), 바뀐 1,000행 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00918: ID: column ambiguously specified - appears in  and)
+- 끝에 세미콜론: 한 건 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00907: missing right parenthesis), 바뀐 1,000행 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00907: missing right parenthesis)
+- 끝에 줄 주석: 한 건 1행 0.4, 바뀐 1,000행 1000행 12.1
+## 6. 읽기 전용
+- 쓸 수 있는 계정, 설정 없음, 행 고치기: 써졌다
+- 쓸 수 있는 계정, 설정 없음, 표 만들기: 써졌다
+- 쓸 수 있는 계정, 읽기 전용 트랜잭션, 행 고치기: 막혔다. DatabaseError: (oracledb.exceptions.DatabaseError) ORA-01456: may not perform insert, delete, update operation inside a READ ONLY transaction
+- 쓸 수 있는 계정, 읽기 전용 트랜잭션, 표 만들기: 써졌다
+- 읽기 권한 계정, 설정 없음, 행 고치기: 막혔다. DatabaseError: (oracledb.exceptions.DatabaseError) ORA-41900: missing UPDATE privilege on "PROBE"."POSTS"
+- 읽기 권한 계정, 설정 없음, 표 만들기: 막혔다. DatabaseError: (oracledb.exceptions.DatabaseError) ORA-01031: insufficient privileges
+## 7. 값
+- plain: datetime datetime.datetime(2026, 12, 1, 9, 10, 11). 다시 넘겨 같은 값으로 견주면 1행, 그 값 이후로 견주면 1행
+- micro: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 0행, 그 값 이후로 견주면 1행
+- zoned: datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456). 다시 넘겨 같은 값으로 견주면 0행, 그 값 이후로 견주면 0행
+(잰 시간 33초)

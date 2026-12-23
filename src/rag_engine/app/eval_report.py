@@ -5,13 +5,13 @@
 관리자 페이지가 설치처의 평가에 다시 쓸 때 질문과 문서 내용이 보고서 파일로 번지지 않게 하기
 위해서다(원칙 V).
 
-이 판(`"1.0.0"`)의 칸은 `format_version`, `eval_set`, `config`, `index`, `stages`, `rows`, `meta`,
+이 버전(`"1.0.0"`)의 칸은 `format_version`, `eval_set`, `config`, `index`, `stages`, `rows`, `meta`,
 유형 표지별 지표 `by_tag`, 필터가 붙은 질의의 지표 `filtered`, 놓친 질의 `misses`와 그 까닭의 수
 `miss_counts`, 사람 판정의 수 `human_causes`, `llm`과, 전체 실행(`stages`가 리랭크 뒤로
 끝난다)에서만 `score_distribution`이다. 빠른 실행의 보고서에는 `score_distribution` 칸이 없다.
 `llm`은 판정 파일로 센 참고 숫자와 빠진 정답 후보(식별자로만)의 목록이고, 숫자를 낼 수 없으면
-`null`이며 까닭이 형제 칸 `llm_unavailable`에 든다. 추론 기록은 그 칸을 받는 티켓이 같은 판에서
-더한다(칸을 더하는 것은 판을 올리지 않는다).
+`null`이며 까닭이 형제 칸 `llm_unavailable`에 든다. 추론 기록은 그 칸을 받는 티켓이 같은 버전에서
+더한다(칸을 더하는 것은 버전을 올리지 않는다).
 """
 
 from collections.abc import Mapping, Sequence
@@ -302,8 +302,8 @@ def report_markdown(report: EvalReport) -> str:
     lines = [
         f"# 검색 평가 보고서: {report.set_name}",
         "",
-        f"- 보고서 판: {REPORT_FORMAT_VERSION}",
-        f"- 묶음 판: {report.set_format_version}, 내용 해시: `{report.content_hash}`",
+        f"- 보고서 버전: {REPORT_FORMAT_VERSION}",
+        f"- 묶음 버전: {report.set_format_version}, 내용 해시: `{report.content_hash}`",
         f"- 문서 {report.documents}개, 질문 {report.questions}개, 질의 {report.queries}개",
         f"- 실행 시각: {report.run_at.isoformat()}, 커밋: {report.commit or '없음'}",
         f"- 잰 단계: {', '.join(stage.value for stage in report.stages)}",

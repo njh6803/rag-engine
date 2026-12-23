@@ -131,7 +131,7 @@ def test_major가_다른_records_json은_거부한다(tmp_path: Path) -> None:
         '{"format_version": "2.0.0", "files": {}}', encoding="utf-8"
     )
 
-    with pytest.raises(RecordsFormatError, match="판"):
+    with pytest.raises(RecordsFormatError, match="버전"):
         read_manifest(BundlePaths(tmp_path))
 
 

@@ -200,12 +200,8 @@ class Settings(BaseSettings):
         has_reranker = self.default_reranker_url is not None
         if self.default_embedding_url is None:
             raise ConfigurationError("RAG_DEFAULT_EMBEDDING_URL이 없다. 임베딩 끝점을 적어야 한다")
-        if self.default_min_score is not None and not has_reranker:
-            # 최소 점수는 리랭크 점수에 거는 값이라 리랭커가 없으면 쓸 수 없다. 값은 싣지 않는다.
-            raise ConfigurationError(
-                "RAG_DEFAULT_MIN_SCORE는 리랭커가 있어야 쓸 수 있다. "
-                "RAG_DEFAULT_RERANKER_URL을 적거나 RAG_DEFAULT_MIN_SCORE를 비운다"
-            )
+        # 최소 점수 값과 리랭커 주소의 짝은 여기서 가르지 않는다. 그 값은 기본 지식베이스를 처음
+        # 만들 때만 쓰이므로 만드는 유스케이스(`ensure_default_records`)가 그때만 거부한다.
         return DefaultKnowledgeBaseSettings(
             embedding_url=self.default_embedding_url,
             embedding_model=self.default_embedding_model,

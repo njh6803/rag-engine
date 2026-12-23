@@ -3,7 +3,7 @@
 파서가 준 블록을 순서대로 걸으며 제목 블록으로 절 경로를 유지하고, 같은 절의 블록을 모아 임베딩에
 보내는 글(`compose_index_text`)이 상한을 넘는 지점에서 조각을 닫는다. 규칙 일곱은 명세의 번호
 그대로다. 넘치는 블록은 문장 경계(kiwipiepy)에서, 넘치는 문장은 토큰 경계에서, 넘치는 표는 행에서
-나눈다. 규칙을 바꾸면 `STRUCTURE_FIRST_VERSION`을 올린다. 판이 청킹 해시에 들어 그 구현이 바뀐
+나눈다. 규칙을 바꾸면 `STRUCTURE_FIRST_VERSION`을 올린다. 버전이 청킹 해시에 들어 그 구현이 바뀐
 코드가 도는 설치에서 "재색인 필요"로 드러난다(`index_elements`).
 
 토큰 수는 단위(블록, 문장, 표 행 묶음)마다 한 번에 세어 어림으로 채우고, 조각을 닫기 전에 실제 글
@@ -473,7 +473,7 @@ def _join(units: Sequence[_Unit]) -> str:
 
 
 # 지식베이스 설정의 전략 이름으로 저장소 안의 구현을 고른다(ADR 0010). 이름을 더하면
-# `index_elements`의 전략 판 조회도 같이 더한다.
+# `index_elements`의 전략 버전 조회도 같이 더한다.
 STRATEGIES: Final[Mapping[str, Callable[[], Chunker]]] = {STRATEGY_NAME: StructureFirstChunker}
 
 

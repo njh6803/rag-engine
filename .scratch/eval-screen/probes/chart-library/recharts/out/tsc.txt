@@ -1,0 +1,5 @@
+명령: tsc --noEmit --pretty false -p tsconfig.json (TypeScript 5.9.3, Node v24.19.0)
+돌린 시각: 2026-12-22T11:43:30.528Z, 걸린 시간 1.7초
+종료 코드: 0
+출력:
+(없음)

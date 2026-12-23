@@ -1,9 +1,10 @@
 "use client";
 
-// 문서 목록의 거르기(admin 명세 "화면", 보드 doc-list). 제목이나 키로 찾는 칸, 원천 고르기, 상태 고르기, "지운 문서도 보기"
-// 스위치다. 상태는 화면의 문서 상태 다섯(대기, 수집 중, 성공, 건너뜀, 실패)이고 임시 삭제는 따로 둔 스위치로만 본다.
+// 문서 목록의 거르기(admin 명세 "화면", 보드 doc-list). 제목이나 키로 찾는 칸, 원천 고르기, 그룹 고르기, 상태 고르기, "지운 문서도 보기"
+// 스위치다. 상태는 화면의 문서 상태 여섯(대기, 수집 중, 성공, 지식베이스 없음, 건너뜀, 실패)이고 임시 삭제는 따로 둔 스위치로만 본다.
 import { Switch, TextField } from "@rag-engine/ui";
 import type { OverallStatus } from "../../api/documents";
+import type { Group } from "../../api/groups";
 import { SelectField, type SelectOption } from "../molecules/SelectField";
 
 const ALL = "";
@@ -13,6 +14,7 @@ const STATUS_OPTIONS: readonly SelectOption[] = [
   { value: "waiting", label: "대기" },
   { value: "ingesting", label: "수집 중" },
   { value: "indexed", label: "성공" },
+  { value: "no_knowledge_base", label: "지식베이스 없음" },
   { value: "skipped", label: "건너뜀" },
   { value: "failed", label: "실패" },
 ];
@@ -23,6 +25,7 @@ export function statusOf(value: string): OverallStatus | null {
     case "waiting":
     case "ingesting":
     case "indexed":
+    case "no_knowledge_base":
     case "skipped":
     case "failed":
       return value;
@@ -39,6 +42,11 @@ interface DocumentFiltersProps {
   /** 고른 원천. null 이면 모든 원천이다. */
   readonly source: string | null;
   readonly onSource: (source: string | null) => void;
+  /** 고를 수 있는 그룹. 아직 읽지 못했으면 null 이다. */
+  readonly groups: readonly Pick<Group, "id" | "name">[] | null;
+  /** 고른 그룹의 UUID. null 이면 모든 그룹이다. */
+  readonly group: string | null;
+  readonly onGroup: (group: string | null) => void;
   readonly status: OverallStatus | null;
   readonly onStatus: (status: OverallStatus | null) => void;
   readonly includeDeleted: boolean;
@@ -51,6 +59,9 @@ export function DocumentFilters({
   sources,
   source,
   onSource,
+  groups,
+  group,
+  onGroup,
   status,
   onStatus,
   includeDeleted,
@@ -59,6 +70,16 @@ export function DocumentFilters({
   const sourceOptions: readonly SelectOption[] = [
     { value: ALL, label: "모든 원천" },
     ...sources.map((name) => ({ value: name, label: name })),
+  ];
+  // 값은 UUID 이고 사람에게는 이름이 보인다. 주소의 질의로 받은 UUID 가 목록에 없으면(아직 읽지 못했거나 지운 그룹) 고른 칸이
+  // "모든 그룹" 으로 보이지 않게 그 UUID 를 항목으로 남긴다.
+  const known = groups ?? [];
+  const groupOptions: readonly SelectOption[] = [
+    { value: ALL, label: "모든 그룹" },
+    ...known.map((entry) => ({ value: entry.id, label: entry.name })),
+    ...(group === null || known.some((entry) => entry.id === group)
+      ? []
+      : [{ value: group, label: groups === null ? "그룹을 읽는 중" : "알 수 없는 그룹" }]),
   ];
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -76,6 +97,14 @@ export function DocumentFilters({
         options={sourceOptions}
         onChange={(value) => {
           onSource(value === ALL ? null : value);
+        }}
+      />
+      <SelectField
+        label="그룹"
+        value={group ?? ALL}
+        options={groupOptions}
+        onChange={(value) => {
+          onGroup(value === ALL ? null : value);
         }}
       />
       <SelectField

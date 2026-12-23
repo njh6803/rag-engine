@@ -22,7 +22,7 @@ new = '''    if counts.get(IndexStateStatus.PENDING, 0) < 0:
 name = "전환 검사가 잠근 뒤 판 상태를 다시 보지 않는다"
 tests = ["tests/app/test_reindex.py"]
 expect = "red"
-expect_output = ["옛 상태의 검사가 판을 바꿨다: {UUID("]
+expect_output = ["옛 상태의 검사가 버전을 바꿨다: {UUID("]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/version_switch.py"
@@ -76,7 +76,7 @@ new = '''        queued: set[UUID] = set()
 name = "재색인 시작이 시작 전에 물러난 판을 정리하지 않는다"
 tests = ["tests/app/test_reindex.py"]
 expect = "red"
-expect_output = ["다시 시작한 뒤에도 물러난 판에 조각 1개가 남았다"]
+expect_output = ["다시 시작한 뒤에도 물러난 버전에 조각 1개가 남았다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/reindex.py"
@@ -102,7 +102,7 @@ new = '''        if batch := await maintenance.delete_version_chunks(version.id,
 name = "정리가 HNSW 색인을 지우지 않는다"
 tests = ["tests/app/test_reindex.py"]
 expect = "red"
-expect_output = ["정리한 뒤에도 물러난 판의 HNSW 색인이 남았다: True"]
+expect_output = ["정리한 뒤에도 물러난 버전의 HNSW 색인이 남았다: True"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/retire_cleanup.py"
@@ -115,7 +115,7 @@ new = '''        pass
 name = "복사 조건에 청킹 해시 일치가 없다"
 tests = ["tests/app/test_reindex.py"]
 expect = "red"
-expect_output = ["새 판의 조각이 더 많지 않다: 옛 판 1개, 새 판 1개"]
+expect_output = ["새 버전의 조각이 더 많지 않다: 옛 버전 1개, 새 버전 1개"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/keyword_copy.py"
@@ -156,22 +156,23 @@ expect = "red"
 expect_output = ["작업 행이 비었나: False"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/index_document.py"
-old = '''            await transaction.catalog.lock_knowledge_bases(sorted(building), LockMode.UPDATE)
+file = "src/rag_engine/app/lock_targets.py"
+old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+        locked.update(row.id for row in rows)
 '''
-new = '''            _ = building
+new = '''        locked.add(knowledge_base_id)
 '''
 
 [[mutation]]
 name = "색인 작업이 건설 중인 판에 쓴 뒤 전환 검사를 하지 않는다"
 tests = ["tests/app/test_reindex.py"]
 expect = "red"
-expect_output = ["마지막 색인 뒤에도 현재 판이 옛 판이다: {UUID("]
+expect_output = ["마지막 색인 뒤에도 현재 버전이 옛 버전이다: {UUID("]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
-old = '''                if material.version.status is IndexVersionStatus.BUILDING:
-                    await check_version_switch(transaction, material.version)
+old = '''                if target.status is IndexVersionStatus.BUILDING:
+                    await check_version_switch(transaction, target)
 '''
 new = ''''''
 
@@ -205,7 +206,7 @@ new = '''                    jobs.c.document_id.in_(document_ids),
 name = "복사 조건에 건설 중인 판이라는 검사가 없다"
 tests = ["tests/app/test_keyword_copy.py"]
 expect = "red"
-expect_output = ["current 판이 복사 원본"]
+expect_output = ["current 버전이 복사 원본"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/keyword_copy.py"

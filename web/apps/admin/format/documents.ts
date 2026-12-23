@@ -37,8 +37,9 @@ export function chunkNumber(chunk: Pick<ChunkRow, "ordinal">): number {
 }
 
 /**
- * 조각 목록이 비었을 때 그 까닭을 사람의 말로 쓴다. 문서의 상태가 까닭을 가르고, 색인을 마친 문서는 지식베이스가 없어서인지
- * 아직 이 판에 색인하지 않아서인지를 가른다.
+ * 조각 목록이 비었을 때 그 까닭을 사람의 말로 쓴다. 문서의 상태가 까닭을 가르고, 색인을 마친 문서는 읽은 지식베이스가 없어서인지
+ * 아직 이 버전에 색인하지 않아서인지를 가른다. 지식베이스 없음인 문서의 문서 화면은 이 글 대신 알림 칸(`NoKnowledgeBasePanel`)을
+ * 그리므로 그 갈래는 모든 상태를 빠짐없이 가르려고 둔 것이다.
  */
 export function emptyChunksMessage(
   status: DocumentRow["overall_status"],
@@ -54,6 +55,8 @@ export function emptyChunksMessage(
       return "건너뛴 문서라 조각이 없습니다.";
     case "deleted":
       return "임시 삭제한 문서라 조각이 없습니다.";
+    case "no_knowledge_base":
+      return "이 문서의 그룹이 어느 지식베이스에도 들어 있지 않아 조각이 없습니다.";
     case "indexed":
       return knowledgeBase === null
         ? "이 문서의 그룹이 든 지식베이스가 없어 조각이 없습니다."
@@ -74,6 +77,7 @@ export function emptyContentMessage(status: DocumentRow["overall_status"]): stri
     case "deleted":
       return "임시 삭제한 문서라 파싱 결과가 없습니다.";
     case "indexed":
+    case "no_knowledge_base":
       return "이 문서의 파싱 결과가 없습니다.";
   }
 }
@@ -102,4 +106,71 @@ export function locationLine(location: ChunkRow["location"]): string {
     parts.push(kind);
   }
   return parts.join(", ");
+}
+
+/** 문서가 지식베이스 하나에 가진 색인 상태 한 줄(문서의 `indexes` 한 칸). */
+export type DocumentIndex = DocumentRow["indexes"][number];
+
+/** 지식베이스 하나의 버전 번호. 지식베이스 목록에서 읽고, 목록을 아직 읽지 못했으면 둘 다 null 이다. */
+export interface KnowledgeBaseVersions {
+  readonly current: number | null;
+  readonly building: number | null;
+}
+
+/** 문서가 든 지식베이스 하나. 조각 목록의 선택지가 된다. */
+export interface IndexedKnowledgeBase {
+  readonly id: string;
+  readonly name: string;
+  /** 현재 버전에 든 이 문서의 조각 수. */
+  readonly chunkCount: number;
+}
+
+/** 문서가 든 지식베이스들을 중복 없이 모은다. 순서는 서버가 준 이름순 그대로다. 그룹이 어느 지식베이스에도 들지 않았으면 빈 목록이다. */
+export function indexedKnowledgeBases(
+  indexes: readonly DocumentIndex[],
+): readonly IndexedKnowledgeBase[] {
+  const order: string[] = [];
+  const found = new Map<string, { name: string; chunkCount: number }>();
+  for (const index of indexes) {
+    const known = found.get(index.knowledge_base_id);
+    const chunkCount = index.index_version === "current" ? index.chunk_count : 0;
+    if (known === undefined) {
+      order.push(index.knowledge_base_id);
+      found.set(index.knowledge_base_id, { name: index.knowledge_base, chunkCount });
+    } else if (index.index_version === "current") {
+      known.chunkCount = chunkCount;
+    }
+  }
+  return order.flatMap((id) => {
+    const known = found.get(id);
+    return known === undefined ? [] : [{ id, name: known.name, chunkCount: known.chunkCount }];
+  });
+}
+
+/**
+ * 문서가 지식베이스 하나의 버전 하나에 반영된 모양을 한 줄로 쓴다. 현재 버전에 조각이 있으면 "검색됩니다", 색인했는데 조각이 없으면
+ * "검색되지 않습니다", 새로 만드는 버전이면 "새 색인 버전"에 반영한 모양이다. 버전 번호를 모르면 번호 없이 "현재 색인 버전"이라 쓴다.
+ */
+export function indexStatusText(index: DocumentIndex, versionNumber: number | null): string {
+  const building = index.index_version === "building";
+  const label = building
+    ? "새 색인 버전"
+    : versionNumber === null
+      ? "현재 색인 버전"
+      : `색인 버전 ${String(versionNumber)}`;
+  if (index.status === "failed") {
+    return `${label} 색인에 실패했습니다`;
+  }
+  if (index.status === "indexed") {
+    if (building) {
+      return `${label}에 반영했습니다`;
+    }
+    return index.chunk_count > 0 ? `${label}에서 검색됩니다` : `${label}에 없어 검색되지 않습니다`;
+  }
+  return `${label}에 반영하는 중입니다`;
+}
+
+/** 조각 목록에서 지식베이스를 고르는 칸의 선택지 글. 지식베이스마다 청킹이 달라 조각 수가 다르다. */
+export function chunkPickerLabel(knowledgeBase: IndexedKnowledgeBase): string {
+  return `${knowledgeBase.name} (조각 ${String(knowledgeBase.chunkCount)})`;
 }

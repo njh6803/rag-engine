@@ -16,11 +16,16 @@ export const CHUNK_PAGE_SIZE = 20;
 /** 파싱 결과 한 토막의 블록 수. 서버의 기본값(200)의 절반이다. 한 번에 화면에 그리는 블록을 줄인다. */
 export const CONTENT_WINDOW = 100;
 
-/** 조각 목록의 질의. 지식베이스는 비워 서버가 그 문서의 그룹이 든 지식베이스 가운데 이름순 첫째를 고르게 한다. */
+/** 조각 목록의 질의. */
 export interface ChunkQuery {
   readonly documentId: string;
   /** 마지막으로 본 조각의 차례 번호. 첫 쪽이면 null 이다. */
   readonly after: number | null;
+  /**
+   * 조각을 읽을 지식베이스의 UUID. 비우면(없거나 null) 서버가 그 문서의 그룹이 든 지식베이스 가운데 이름순 첫째를 고른다. 지식베이스마다
+   * 청킹이 달라 조각이 다르다.
+   */
+  readonly knowledgeBase?: string | null;
 }
 
 /** 문서 하나를 읽는다(`GET /api/v1/admin/documents/{document_id}`). */
@@ -56,13 +61,21 @@ function chunkOf(raw: RawChunk): ChunkRow {
   return { ...raw, location: { ...raw.location, block_range: [first, last] } };
 }
 
-/** 문서의 조각 한 쪽과 그 판의 조각 수를 읽는다(`GET /api/v1/admin/documents/{document_id}/chunks`). */
-export async function readChunks({ documentId, after }: ChunkQuery): Promise<ChunkList> {
+/** 문서의 조각 한 쪽과 그 버전의 조각 수를 읽는다(`GET /api/v1/admin/documents/{document_id}/chunks`). */
+export async function readChunks({
+  documentId,
+  after,
+  knowledgeBase = null,
+}: ChunkQuery): Promise<ChunkList> {
   const { data, error, response } = await adminClient()
     .GET("/api/v1/admin/documents/{document_id}/chunks", {
       params: {
         path: { document_id: documentId },
-        query: { limit: CHUNK_PAGE_SIZE, after: after ?? undefined },
+        query: {
+          limit: CHUNK_PAGE_SIZE,
+          after: after ?? undefined,
+          knowledge_base: knowledgeBase ?? undefined,
+        },
       },
     })
     .catch((cause: unknown) => {

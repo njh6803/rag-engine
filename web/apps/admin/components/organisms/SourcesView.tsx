@@ -1,10 +1,9 @@
-// 원천 목록 화면의 본문(admin 명세 "화면", 그려 둔 보드 src-list). 지우거나 복구하는 작업이 도는 원천의 진행 카드, 거르기 줄,
+// 원천 목록 화면의 본문(admin 명세 "화면", 그려 둔 보드 src-list). 지우거나 복구하거나 옮기는 작업이 도는 원천의 진행 카드, 거르기 줄,
 // 원천 표가 위에서 아래로 선다. 아직 읽은 값이 없으면(`sources` 가 null) 읽는 중이거나(`reading`) 읽지 못한 채다. 읽지 못한 알림은
 // 화면 문(AdminScreen)과 화면(pages)이 그리므로 이 부품은 읽는 중 표시만 그린다.
 import { Card, Progress } from "@rag-engine/ui";
 import type { Source } from "../../api/sources";
-import { filterSources, type SourceFilter } from "../../format/sources";
-import { count } from "../../format/time";
+import { changeLineOf, filterSources, type SourceFilter } from "../../format/sources";
 import { SourceFilters } from "./SourceFilters";
 import { SourceTable } from "./SourceTable";
 
@@ -22,7 +21,7 @@ interface SourcesViewProps {
   readonly onRestore: (name: string) => void;
 }
 
-/** 지우거나 복구하는 원천마다 남은 문서 수를 알리는 진행 카드. */
+/** 지우거나 복구하거나 그룹을 옮기는 원천마다 남은 문서 수를 알리는 진행 카드. */
 function ChangeProgress({ sources }: { readonly sources: readonly Source[] }) {
   const changing = sources.filter((source) => source.change !== null);
   if (changing.length === 0) {
@@ -32,15 +31,14 @@ function ChangeProgress({ sources }: { readonly sources: readonly Source[] }) {
     <Card padding="4">
       <div className="flex flex-col gap-3">
         {changing.map((source) => (
-          <Progress
-            key={source.name}
-            value={null}
-            label={`${source.name}: ${source.change?.kind === "restore" ? "복구하는" : "지우는"} 중, 남은 문서 ${count(source.change?.remaining_documents ?? 0)}건`}
-          />
+          <Progress key={source.name} value={null} label={changeLineOf(source) ?? ""} />
         ))}
-        <p className="text-small text-text-muted">
-          복구한 문서는 곧바로 검색에 다시 나옵니다. 지우는 동안에도 검색에서는 이미 빠져 있습니다.
-        </p>
+        {changing.some((source) => source.change?.kind !== "move_group") ? (
+          <p className="text-small text-text-muted">
+            복구한 문서는 곧바로 검색에 다시 나옵니다. 지우는 동안에도 검색에서는 이미 빠져
+            있습니다.
+          </p>
+        ) : null}
       </div>
     </Card>
   );

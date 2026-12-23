@@ -80,7 +80,7 @@ CreateSourceRequest = Annotated[
 
 
 class UpdateSourceRequest(BaseModel):
-    """가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터, 그룹은 받지 않는다.
+    """가져오는 원천을 고치는 본문. 적은 칸만 고친다. 이름, 갈래, 커넥터는 받지 않는다.
     `schedule`은 적지 않으면 그대로 두고, `null`로 적으면 일정을 없앤다(`schedule_given`)."""
 
     model_config = ConfigDict(extra="forbid")
@@ -89,6 +89,13 @@ class UpdateSourceRequest(BaseModel):
         default=None, description="새 커넥터 설정. 만들 때와 같은 확인을 다시 한다"
     )
     exclude_patterns: list[str] | None = Field(default=None, description="새 제외 패턴 목록")
+    group: UUID | None = Field(
+        default=None,
+        description=(
+            "새 그룹의 UUID. 적지 않거나 `null`이면 그대로다. 지금 그룹과 다르면 원천의 문서를 "
+            "새 그룹으로 옮기는 작업을 넣는다"
+        ),
+    )
     schedule: str | None = Field(
         default=None,
         description=_SCHEDULE_DESCRIPTION + " `null`로 적으면 일정을 없앤다. 적지 않으면 그대로다.",
@@ -126,14 +133,24 @@ class DocumentCountsResponse(BaseModel):
     skipped: int = Field(description="그 가운데 문서 상태가 `skipped`인 문서")
 
 
+_CHANGE_KINDS: Final[dict[JobKind, Literal["delete", "restore", "move_group"]]] = {
+    JobKind.DELETE_SOURCE: "delete",
+    JobKind.RESTORE_SOURCE: "restore",
+    JobKind.MOVE_SOURCE_GROUP: "move_group",
+}
+
+
 class SourceChangeResponse(BaseModel):
-    """원천을 지우거나 복구하는 작업이 대기 중이거나 도는 동안의 진행. 시작할 때의 전체 수는
-    어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다."""
+    """원천을 지우거나 복구하거나 새 그룹으로 옮기는 작업이 대기 중이거나 도는 동안의 진행.
+    시작할 때의 전체 수는 어디에도 적어 두지 않으므로 아직 옮기지 않은 문서의 수만 낸다."""
 
     model_config = ConfigDict(frozen=True)
 
-    kind: Literal["delete", "restore"] = Field(
-        description="지우는 중이면 `delete`, 복구하는 중이면 `restore`"
+    kind: Literal["delete", "restore", "move_group"] = Field(
+        description=(
+            "지우는 중이면 `delete`, 복구하는 중이면 `restore`, 문서를 새 그룹으로 옮기는 중이면 "
+            "`move_group`"
+        )
     )
     job_id: UUID = Field(description="그 작업의 식별자")
     status: Literal["queued", "running"] = Field(description="작업이 대기 중인지 도는 중인지")
@@ -142,7 +159,7 @@ class SourceChangeResponse(BaseModel):
     @staticmethod
     def of(change: SourceChange) -> "SourceChangeResponse":
         return SourceChangeResponse(
-            kind="delete" if change.kind is JobKind.DELETE_SOURCE else "restore",
+            kind=_CHANGE_KINDS[change.kind],
             job_id=change.job_id,
             status="queued" if change.status is JobStatus.QUEUED else "running",
             remaining_documents=change.remaining_documents,
@@ -170,7 +187,8 @@ class SourceResponse(BaseModel):
     )
     change: SourceChangeResponse | None = Field(
         description=(
-            "원천 삭제나 복구 작업이 대기 중이거나 도는 동안의 진행. 그 밖에는 null이고, 작업이 "
+            "원천 삭제, 복구, 그룹 옮기기 작업이 대기 중이거나 도는 동안의 진행. "
+            "그 밖에는 null이고, 작업이 "
             "다시 시도를 다 쓰고 멈춘 동안에도 null이다"
         )
     )

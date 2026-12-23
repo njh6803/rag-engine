@@ -5,10 +5,10 @@
 외래 키가 어긋나지 않는지는 시험이 대 본다(`tests/adapters/test_migrations.py`). 칸의 타입, 서버
 기본값, CHECK 제약은 그 비교가 보지 않으므로 마이그레이션을 고칠 때 이 파일도 손으로 맞춘다.
 
-제약 이름의 규칙(`NAMING_CONVENTION`)은 마이그레이션이 이름을 짓는 데도 쓰인다. 이미 적용된 판과
+제약 이름의 규칙(`NAMING_CONVENTION`)은 마이그레이션이 이름을 짓는 데도 쓰인다. 이미 적용된 버전과
 이름이 달라지므로 바꾸지 않는다.
 
-벡터 열은 차원을 적지 않은 `vector`이고 판마다의 HNSW 부분 색인은 판을 만드는 쪽이 만든다(명세).
+벡터 열은 차원을 적지 않은 `vector`이고 버전마다의 HNSW 부분 색인은 버전을 만드는 쪽이 만든다(명세).
 키워드 열의 GIN 색인은 표 전체에 하나다.
 """
 
@@ -76,6 +76,15 @@ groups = sa.Table(
     _id_column(),
     sa.Column("name", sa.Text, nullable=False, unique=True),
     sa.Column("description", sa.Text, nullable=False, server_default=""),
+    # 기본 그룹의 표시(마이그레이션 0008). 기본 그룹은 이름이 아니라 이 표시로 찾는다.
+    sa.Column("is_default", sa.Boolean, nullable=False, server_default=sa.false()),
+    # 기본 그룹 표시가 참인 행은 하나뿐이다.
+    sa.Index(
+        "uq_groups_is_default",
+        "is_default",
+        unique=True,
+        postgresql_where=sa.text("is_default"),
+    ),
 )
 
 knowledge_bases = sa.Table(
@@ -100,6 +109,9 @@ knowledge_bases = sa.Table(
     sa.Column("is_default", sa.Boolean, nullable=False, server_default=sa.false()),
     # 검색의 최소 점수 기본값. 널이면 거르지 않는다(마이그레이션 0003).
     sa.Column("min_score", sa.Float),
+    # 이 지식베이스가 리랭커를 쓰기로 했는지(마이그레이션 0008). 설치에서 리랭커를 뺐다가 다시
+    # 넣어도 이 선택을 기억한다. 리랭커 주소는 설치가 정하고 이 칸이 참일 때만 적힌다.
+    sa.Column("reranker_enabled", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.CheckConstraint("min_score >= 0 AND min_score <= 1", name="min_score_in_unit_range"),
     # 기본 지식베이스 표시가 참인 행은 하나뿐이다.
     sa.Index(
@@ -121,7 +133,8 @@ index_versions = sa.Table(
     "index_versions",
     metadata,
     _id_column(),
-    sa.Column("knowledge_base_id", sa.Uuid, sa.ForeignKey("knowledge_bases.id"), nullable=False),
+    # 비면 주인 없는 버전이다(삭제한 지식베이스의 버전. 작업자가 조각을 비운 뒤 행을 지운다).
+    sa.Column("knowledge_base_id", sa.Uuid, sa.ForeignKey("knowledge_bases.id")),
     sa.Column("schema_version", sa.Integer, nullable=False),
     sa.Column("embedding_endpoint", sa.Text, nullable=False),
     sa.Column("embedding_model", sa.Text, nullable=False),
@@ -224,7 +237,7 @@ chunks = sa.Table(
     *_chunk_columns(),
     sa.UniqueConstraint("index_version_id", "document_id", "ordinal"),
     sa.Index("ix_chunks_document_id", "document_id"),
-    # 키워드의 GIN 색인은 표 전체에 하나다. 조건에 색인 판 참조가 함께 들어 GIN 뒤의 필터로
+    # 키워드의 GIN 색인은 표 전체에 하나다. 조건에 색인 버전 참조가 함께 들어 GIN 뒤의 필터로
     # 좁혀진다.
     sa.Index("ix_chunks_keywords", "keywords", postgresql_using="gin"),
 )
@@ -260,15 +273,16 @@ jobs = sa.Table(
     sa.Column("finished_at", _timestamp()),
     sa.CheckConstraint(
         "kind IN ('index_document', 'sync_source', 'delete_source', 'restore_source', 'cleanup',"
-        " 'backup')",
+        " 'backup', 'reconcile_knowledge_base', 'move_source_group')",
         name="kind",
     ),
     sa.CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
     sa.CheckConstraint(
         "(kind = 'index_document' AND document_id IS NOT NULL AND source_id IS NULL)"
-        " OR (kind IN ('sync_source', 'delete_source', 'restore_source')"
+        " OR (kind IN ('sync_source', 'delete_source', 'restore_source', 'move_source_group')"
         " AND source_id IS NOT NULL AND document_id IS NULL)"
-        " OR (kind IN ('cleanup', 'backup') AND source_id IS NULL AND document_id IS NULL)",
+        " OR (kind IN ('cleanup', 'backup', 'reconcile_knowledge_base')"
+        " AND source_id IS NULL AND document_id IS NULL)",
         name="references_match_kind",
     ),
     sa.CheckConstraint("jsonb_typeof(options) = 'object'", name="options_is_object"),
@@ -287,14 +301,27 @@ jobs = sa.Table(
         postgresql_where=sa.text("status IN ('queued', 'running')"),
     ),
     # 같은 원천의 같은 종류 작업은 대기 중이거나 실행 중일 때 하나뿐이다. 원천이 빈 정리 작업도
-    # 하나로 보려고 빈 값끼리 같은 값으로 친다.
+    # 하나로 보려고 빈 값끼리 같은 값으로 친다. 맞추기 작업은 실행 중인 것 옆에 대기 작업이 하나
+    # 있을 수 있어 뺀다(바로 아래 색인이 맡는다).
     sa.Index(
         "uq_jobs_source_id_kind_active",
         "source_id",
         "kind",
         unique=True,
         postgresql_nulls_not_distinct=True,
-        postgresql_where=sa.text("document_id IS NULL AND status IN ('queued', 'running')"),
+        postgresql_where=sa.text(
+            "document_id IS NULL AND status IN ('queued', 'running')"
+            " AND kind <> 'reconcile_knowledge_base'"
+        ),
+    ),
+    # 같은 지식베이스의 대기 중인 맞추기 작업은 하나다. 지식베이스 UUID는 옵션에 담겨 있고, UUID가
+    # 빈 작업(주인 없는 버전만 비우는 것)끼리도 같은 것으로 센다.
+    sa.Index(
+        "uq_jobs_reconcile_knowledge_base_queued",
+        sa.text("(options ->> 'knowledge_base_id')"),
+        unique=True,
+        postgresql_nulls_not_distinct=True,
+        postgresql_where=sa.text("kind = 'reconcile_knowledge_base' AND status = 'queued'"),
     ),
     # 색인 작업이 아닌 작업을 꺼내는 질의를 받는다.
     sa.Index(

@@ -845,8 +845,7 @@ def test_문서를_하나도_넣지_않은_설치는_색인이_문서_없음이�
 
     assert code == 0
     assert (
-        "[문제] 색인: default 지식베이스에 문서가 하나도 없습니다."
-        " 문서를 올리거나 원천을 동기화하세요."
+        "[문제] 색인: 설치에 문서가 하나도 없습니다. 문서를 올리거나 원천을 동기화하세요."
     ) in err.splitlines()
     check = _index_check(folder)
     assert (check["name"], check["status"], check["code"]) == ("index", "problem", "no_documents")

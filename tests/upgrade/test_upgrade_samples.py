@@ -95,9 +95,83 @@ def test_지식베이스의_재색인_까닭이_견본의_기대와_같다(
 ) -> None:
     found = read_reindex_reasons(make_settings(migrated.database_url))
 
-    assert {name: tuple(str(reason) for reason in reasons) for name, reasons in found} == dict(
+    assert {name: tuple(str(reason) for reason in reasons) for name, _, reasons in found} == dict(
         migrated.expectations.reindex_reasons
     )
+
+
+def test_기본_그룹과_기본_지식베이스에_기본_표시가_서고_리랭커_사용은_주소의_유무를_따른다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0008 앞의 버전이다. 올라온 뒤에도 이름이 `default`인 둘이 그대로 기본으로
+    # 남고, 리랭커 사용은 견본의 리랭커 주소가 있었는지를 따른다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        groups = connection.execute("SELECT name, is_default FROM groups").fetchall()
+        knowledge_bases = connection.execute(
+            "SELECT name, is_default, reranker_enabled, reranker_endpoint IS NOT NULL"
+            " FROM knowledge_bases"
+        ).fetchall()
+
+    assert [name for name, marked in groups if marked] == ["default"]
+    assert [name for name, marked, _, _ in knowledge_bases if marked] == ["default"]
+    assert all(enabled == has_endpoint for _, _, enabled, has_endpoint in knowledge_bases)
+
+
+def test_작업_표에_맞추기_작업의_대기_유일_색인이_서고_맞추기_작업_행은_아직_없다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0009 앞의 버전이다. 올라온 뒤에도 새 종류의 작업 행은 없고(하루 한 번 도는
+    # 정리 작업이 처음 돌 때 넣는다), 지식베이스마다 대기 중인 맞추기 작업 하나라는 제약만 선다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        indexes = connection.execute(
+            "SELECT indexname FROM pg_indexes"
+            " WHERE tablename = 'jobs' AND indexname = 'uq_jobs_reconcile_knowledge_base_queued'"
+        ).fetchall()
+        reconcile_jobs = connection.execute(
+            "SELECT count(*) FROM jobs WHERE kind = 'reconcile_knowledge_base'"
+        ).fetchall()
+
+    assert indexes == [("uq_jobs_reconcile_knowledge_base_queued",)]
+    assert reconcile_jobs == [(0,)]
+
+
+def test_작업_표의_제약이_그룹_옮기기_작업을_받고_그_작업_행은_아직_없다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0011 앞의 버전이다. 올라온 뒤에도 그룹 옮기기 작업 행은 없고(원천의 그룹을
+    # 바꾸는 요청만 넣는다), 종류를 적은 제약 둘이 새 종류를 받는다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        constraints = connection.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+            " WHERE conrelid = 'jobs'::regclass AND contype = 'c'"
+        ).fetchall()
+        move_jobs = connection.execute(
+            "SELECT count(*) FROM jobs WHERE kind = 'move_source_group'"
+        ).fetchall()
+
+    assert sum("move_source_group" in str(row) for row in constraints) == 2
+    assert move_jobs == [(0,)]
+
+
+def test_색인_버전의_지식베이스_칸은_비울_수_있게_되고_주인_없는_버전은_아직_없다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0010 앞의 버전이다. 올라온 버전은 모두 지식베이스를 그대로 가리키고,
+    # 그 칸은 이제 빈 값을 받는다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        nullable = connection.execute(
+            "SELECT is_nullable FROM information_schema.columns"
+            " WHERE table_name = 'index_versions' AND column_name = 'knowledge_base_id'"
+        ).fetchall()
+        versions = connection.execute(
+            "SELECT count(knowledge_base_id), count(*) FROM index_versions"
+        ).fetchone()
+
+    assert nullable == [("YES",)]
+    assert versions is not None
+    owned, total = versions
+    assert total > 0, "견본에 색인 버전이 없어 아무것도 보지 않았다"
+    assert owned == total, f"올라온 뒤에 주인 없는 버전이 생겼다({total - owned}개)"
 
 
 async def test_정해_둔_질의에_정해_둔_조각이_차례대로_나온다(migrated: MigratedSample) -> None:

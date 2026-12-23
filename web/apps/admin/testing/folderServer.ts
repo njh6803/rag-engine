@@ -3,9 +3,10 @@
 
 import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
-import type { FolderList, Group } from "../api/folders";
+import type { FolderList } from "../api/folders";
+import type { Group } from "../api/groups";
 import type { Source } from "../api/sources";
-import { aGroupId } from "./ids";
+import { aGroup } from "./groups";
 import { api, network, problem } from "./network";
 import type { Call } from "./sourceServer";
 import { aSource } from "./sources";
@@ -46,9 +47,12 @@ export function failFolders(): void {
   );
 }
 
-/** 그룹 목록. UUID 는 이름에서 정한다(`aGroupId`). */
-export function serveGroups(names: readonly string[]): void {
-  const groups: Group[] = names.map((name) => ({ id: aGroupId(name), name, description: "" }));
+/** 그룹 목록. UUID 는 이름에서 정한다(`aGroupId`). 기본 그룹은 `defaultName` 이고 적지 않으면 첫 이름이다. */
+export function serveGroups(
+  names: readonly string[],
+  defaultName: string | undefined = names[0],
+): void {
+  const groups: Group[] = names.map((name) => aGroup(name, { is_default: name === defaultName }));
   network.use(http.get(api("/admin/groups"), () => HttpResponse.json({ groups })));
 }
 

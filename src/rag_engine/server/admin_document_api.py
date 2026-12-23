@@ -12,7 +12,7 @@
 `rag_engine.app.original`과 `rag_engine.server.original_headers`가 정한다.
 
 `POST /documents/{document_id}/restore`는 밀어 넣는 원천의 지운 문서 하나를 복구해 200으로 답한다.
-응답은 복구한 문서와, 되돌릴 조각이 없는 색인 판이 있어 넣은 색인 작업의 식별자(없으면 null)다.
+응답은 복구한 문서와, 되돌릴 조각이 없는 색인 버전이 있어 넣은 색인 작업의 식별자(없으면 null)다.
 없는 문서와 삭제 기록은 404 `document_not_found`, 지워지지 않은 문서는 409 `document_not_deleted`,
 가져오는 원천의 문서는 409 `wrong_source_kind`, 지운 원천의 문서는 409 `source_deleted`다. 보관
 기간이 지났는지는 보지 않는다. 가져오는 원천의 문서는 API로 복구하지 않고, 원천 폴더에 파일을 되돌려

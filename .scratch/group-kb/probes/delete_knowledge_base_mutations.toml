@@ -1,0 +1,137 @@
+# 티켓 10이 지은 지식베이스 삭제와 주인 없는 버전 비우기의 시험은 구현 전에 모듈이 없어 실패하는 것만
+# 봤다(문서 삭제의 겹침 시험 하나는 잠금을 넣기 전에 외래 키 오류로 실패하는 것을 봤다). 하는 일을
+# 하나씩 지우거나 약하게 바꿔 그 일을 지키는 시험이 빨개지는지 본다.
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/group-kb/probes/delete_knowledge_base_mutations.toml
+
+[[mutation]]
+name = "기본 지식베이스도 삭제한다"
+tests = ["tests/app/test_delete_knowledge_base.py", "-k", "기본_지식베이스는_삭제하지_못하고"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_knowledge_base.py"
+old = '''        if locked[0].is_default:
+'''
+new = '''        if False:
+'''
+
+[[mutation]]
+name = "삭제 요청이 색인 상태를 지우지 않는다"
+tests = ["tests/app/test_delete_knowledge_base.py", "-k", "삭제한_직후_색인_버전은"]
+expect = "red"
+expect_output = ['색인 상태가 남았다(1개)']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_knowledge_base.py"
+old = '''            await transaction.index.delete_states_of_version(version.id)
+'''
+new = '''            pass
+'''
+
+[[mutation]]
+name = "삭제 요청이 맞추기 작업을 넣지 않는다"
+tests = ["tests/app/test_delete_knowledge_base.py", "-k", "삭제한_직후_색인_버전은"]
+expect = "red"
+expect_output = ['맞추기 작업이 대기하지 않았다([])']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_knowledge_base.py"
+old = '''        await transaction.jobs.enqueue_reconcile(None, request_id, now)
+'''
+new = '''        pass
+'''
+
+[[mutation]]
+name = "비울 것이 남지 않은 주인 없는 버전은 찾지 않는다"
+tests = ["tests/app/test_delete_knowledge_base.py", "-k", "조각이_없는_주인_없는_버전도"]
+expect = "red"
+expect_output = ["버전의 행이 남았다([(None, 'retired')])"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/index_maintenance.py"
+old = '''                if ownerless or await self._has_leftover(connection, version):
+'''
+new = '''                if await self._has_leftover(connection, version):
+'''
+
+[[mutation]]
+name = "주인 없는 버전의 삭제 보관함 조각을 비우지 않는다"
+tests = ["tests/app/test_delete_knowledge_base.py", "-k", "작업자가_돌면"]
+expect = "red"
+expect_output = ['조각이 남았다(1개)']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/retire_cleanup.py"
+old = '''            while await maintenance.delete_version_archived_chunks(version.id, batch_chunks):
+                pass
+'''
+new = '''            pass
+'''
+
+[[mutation]]
+name = "버전 행을 지우기 전에 남은 조각을 다시 보지 않는다"
+tests = ["tests/app/test_delete_knowledge_base_crossings.py", "-k", "비우는_사이의_문서_삭제"]
+expect = "red"
+expect_output = ['on table "index_versions" violates foreign key constraint']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/index_maintenance.py"
+old = '''                if await connection.scalar(sa.select(left.exists())):
+                    return
+'''
+new = '''                pass
+'''
+
+[[mutation]]
+name = "문서 삭제가 색인 버전 행을 먼저 잡지 않는다"
+tests = ["tests/app/test_delete_knowledge_base_crossings.py", "-k", "비우는_사이의_문서_삭제"]
+expect = "red"
+expect_output = ['insert or update on table "archived_chunks" violates foreign key constraint']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''            .with_for_update(read=True, key_share=True)
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "정리 작업이 주인 없는 버전을 비울 작업을 넣지 않는다"
+tests = ["tests/app/test_delete_knowledge_base.py", "-k", "주인_없는_버전이_남아_있으면"]
+expect = "red"
+expect_output = ['세지 않았다(1개)']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = '''        ownerless = await transaction.catalog.has_ownerless_index_version()
+'''
+new = '''        ownerless = False
+'''
+
+[[mutation]]
+name = "재색인 시작이 삭제된 지식베이스를 거르지 않는다"
+tests = ["tests/app/test_delete_knowledge_base_crossings.py", "-k", "재색인_시작은"]
+expect = "red"
+expect_output = ["not enough values to unpack"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reindex.py"
+old = '''        if not locked:
+'''
+new = '''        if False:
+'''
+
+[[mutation]]
+name = "회수한 토큰도 읽기 토큰 수에 센다"
+tests = ["tests/server/test_admin_knowledge_base_delete.py", "-k", "읽기_토큰의_수"]
+expect = "red"
+expect_output = ['뺀 수가 아니다(2)']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/tokens.py"
+old = '''        and token.revoked_at is None
+'''
+new = '''
+'''

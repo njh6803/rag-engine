@@ -27,20 +27,29 @@ useNodeMultipart();
 const FIRST_PAGE: DocumentQuery = {
   search: "",
   source: null,
+  group: null,
   status: null,
   includeDeleted: false,
   after: null,
 };
 
+const GROUP_ID = "0190f2c1-0000-7000-8000-0000000000a1";
+
 describe("문서 목록의 질의 칸", () => {
-  test("모든 상태이고 지운 문서를 가리면 지우지 않은 다섯 상태를 모두 적는다", () => {
+  test("모든 상태이고 지운 문서를 가리면 지우지 않은 여섯 상태를 모두 적는다", () => {
     expect(documentQueryOf(FIRST_PAGE)).toEqual({
-      overall_status: ["waiting", "ingesting", "indexed", "skipped", "failed"],
+      overall_status: ["waiting", "ingesting", "indexed", "no_knowledge_base", "skipped", "failed"],
       source: undefined,
+      group: undefined,
       q: undefined,
       after: undefined,
       limit: 50,
     });
+  });
+
+  test("그룹을 고르면 그 UUID 를 싣고, 모든 그룹이면 싣지 않는다", () => {
+    expect(documentQueryOf({ ...FIRST_PAGE, group: GROUP_ID }).group).toBe(GROUP_ID);
+    expect(documentQueryOf(FIRST_PAGE).group).toBeUndefined();
   });
 
   test("지운 문서도 보면 상태로 거르지 않는다", () => {
@@ -81,12 +90,18 @@ describe("목록 읽기", () => {
       }),
     );
 
-    const list = await readDocuments({ ...FIRST_PAGE, status: "waiting", source: "upload" });
+    const list = await readDocuments({
+      ...FIRST_PAGE,
+      status: "waiting",
+      source: "upload",
+      group: GROUP_ID,
+    });
 
     expect(list).toEqual({ documents: [], total: 0 });
     const params = new URLSearchParams(seen);
     expect(params.getAll("overall_status")).toEqual(["waiting"]);
     expect(params.get("source")).toBe("upload");
+    expect(params.get("group")).toBe(GROUP_ID);
     expect(params.get("limit")).toBe("50");
     expect(params.has("q")).toBe(false);
   });
@@ -134,10 +149,28 @@ describe("올리기", () => {
       }),
     );
 
-    await uploadDocument(pdf("점검 일지 2026-11.pdf"), new AbortController().signal);
+    await uploadDocument(pdf("점검 일지 2026-11.pdf"), new AbortController().signal, null);
 
+    // 그룹을 고르지 않으면 `group` 칸을 싣지 않아 서버가 기본 그룹에 넣는다.
     expect(fields).toEqual({ key: "점검 일지 2026-11.pdf", source: "upload" });
     expect(fileName).toBe("점검 일지 2026-11.pdf");
+  });
+
+  test("고른 그룹의 UUID 를 수집 API 의 group 칸에 싣는다", async () => {
+    let group: FormDataEntryValue | null = null;
+    network.use(
+      http.post(api("/ingest/documents"), async ({ request }) => {
+        group = (await request.formData()).get("group");
+        return HttpResponse.json(
+          { action: "created", document_id: "0190f2c1-0000-7000-8000-000000000001", job_id: null },
+          { status: 202 },
+        );
+      }),
+    );
+
+    await uploadDocument(pdf("a.pdf"), new AbortController().signal, GROUP_ID);
+
+    expect(group).toBe(GROUP_ID);
   });
 
   test("서버가 받으면 200과 202 모두 올린 것이다", async () => {
@@ -155,7 +188,7 @@ describe("올리기", () => {
     );
 
     await expect(
-      uploadDocument(pdf("a.pdf"), new AbortController().signal),
+      uploadDocument(pdf("a.pdf"), new AbortController().signal, null),
     ).resolves.toBeUndefined();
   });
 
@@ -166,7 +199,7 @@ describe("올리기", () => {
       ),
     );
 
-    const failure = await uploadDocument(pdf("a.pdf"), new AbortController().signal).catch(
+    const failure = await uploadDocument(pdf("a.pdf"), new AbortController().signal, null).catch(
       (error: unknown) => error,
     );
 
@@ -183,7 +216,7 @@ describe("올리기", () => {
       }),
     );
 
-    const pending = uploadDocument(pdf("a.pdf"), controller.signal).then(
+    const pending = uploadDocument(pdf("a.pdf"), controller.signal, null).then(
       () => "성공" as const,
       (error: unknown) => error,
     );

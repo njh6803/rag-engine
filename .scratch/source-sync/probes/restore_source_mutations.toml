@@ -148,7 +148,7 @@ new = '''        return False'''
 
 [[mutation]]
 name = "옛 내용의 해시로 색인된 판도 정착한 판으로 본다"
-tests = ["tests/adapters/test_restore_source_queries.py::test_색인이_멈춘_문서는_정착하지_않은_판이_있는데_색인_작업이_없는_문서다"]
+tests = ["tests/adapters/test_restore_source_queries.py::test_색인이_멈춘_문서는_정착하지_않은_버전이_있는데_색인_작업이_없는_문서다"]
 expect = "red"
 expect_output = ["Right contains one more item: UUID("]
 

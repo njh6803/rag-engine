@@ -1,5 +1,5 @@
 // 검색 시험 화면(`/search`, 티켓 14, 명세 "검색 시험", 그려 둔 보드 try, try-states). 화면을 jsdom 에 그리고 HTTP 만 MSW 가 받는다.
-// 질문과 조건이 서버에 가는 본문, 결과 카드와 머리, 상태(읽는 중, 결과 없음, 현재 판 없음, 읽지 못함), 서버가 거절한 까닭이 그 칸에
+// 질문과 조건이 서버에 가는 본문, 결과 카드와 머리, 상태(읽는 중, 결과 없음, 현재 버전 없음, 읽지 못함), 서버가 거절한 까닭이 그 칸에
 // 서는 것, 질문을 브라우저 저장소와 주소에 두지 않는 것을 본다.
 
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -7,7 +7,8 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
 import { aKnowledgeBase } from "../../testing/dashboard";
-import { aKnowledgeBaseId } from "../../testing/ids";
+import { aGroupId, aKnowledgeBaseId } from "../../testing/ids";
+import { aKnowledgeBaseGroup } from "../../testing/knowledgeBases";
 import { api, network } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { aHit, aSearchResponse } from "../../testing/search";
@@ -144,6 +145,86 @@ describe("검색한다", () => {
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "지식베이스" }), [
       "handbook",
     ]);
+    await search();
+
+    await screen.findByRole("heading", { name: "결과 4건, 182ms 걸림" });
+    expect(server.bodies).toEqual([
+      { query: "월간 점검", knowledge_base: aKnowledgeBaseId("handbook"), top_k: 10 },
+    ]);
+  });
+
+  test("그룹을 고르면 그 UUID 로 걸러 찾고 결과 카드마다 그룹 이름을 보인다", async () => {
+    const server = open({
+      knowledgeBases: [
+        aKnowledgeBase({
+          groups: [
+            aKnowledgeBaseGroup("인사 규정", { document_count: 1312 }),
+            aKnowledgeBaseGroup("개발 공통"),
+          ],
+        }),
+      ],
+      // 카드마다 그 조각이 속한 그룹이 다르다.
+      answer: () =>
+        aSearchResponse({
+          results: [
+            aHit({ group_id: aGroupId("인사 규정"), group: "인사 규정" }),
+            aHit({
+              chunk_id: "0190f2c1-0000-7000-8000-0000000000c2",
+              rank: 2,
+              group_id: aGroupId("개발 공통"),
+              group: "개발 공통",
+            }),
+          ],
+        }),
+    });
+
+    await ask("월간 점검");
+    await userEvent.click(await screen.findByRole("button", { name: /그룹 고르기/ }));
+    // 목록의 이름 옆에 그 그룹의 문서 수가 보인다.
+    expect(screen.getByText("문서 1,312건")).toBeTruthy();
+    await userEvent.click(screen.getByRole("checkbox", { name: "인사 규정" }));
+    await userEvent.keyboard("{Escape}");
+    await search();
+
+    const cards = await screen.findAllByRole("article");
+    expect(server.bodies).toEqual([
+      {
+        query: "월간 점검",
+        knowledge_base: aKnowledgeBaseId("default"),
+        groups: [aGroupId("인사 규정")],
+        top_k: 10,
+      },
+    ]);
+    expect(within(cards[0] ?? document.body).getByText("인사 규정")).toBeTruthy();
+    expect(within(cards[1] ?? document.body).getByText("개발 공통")).toBeTruthy();
+  });
+
+  test("지식베이스를 바꾸면 고른 그룹이 비고 목록은 새 지식베이스에 든 그룹이다", async () => {
+    const server = open({
+      knowledgeBases: [
+        aKnowledgeBase({
+          groups: [aKnowledgeBaseGroup("인사 규정"), aKnowledgeBaseGroup("개발 공통")],
+        }),
+        aKnowledgeBase({ name: "handbook", groups: [aKnowledgeBaseGroup("개발 공통")] }),
+      ],
+    });
+
+    await ask("월간 점검");
+    await userEvent.click(await screen.findByRole("button", { name: /그룹 고르기/ }));
+    // 두 지식베이스에 모두 든 그룹을 고르고 지식베이스를 바꿔도 그 그룹이 남지 않아야 한다.
+    await userEvent.click(screen.getByRole("checkbox", { name: "개발 공통" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getAllByText("개발 공통").length).toBeGreaterThan(0);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "지식베이스" }), [
+      "handbook",
+    ]);
+
+    // 거르기가 비어 칩이 사라졌고, 목록에는 새 지식베이스에 든 그룹만 있다.
+    expect(screen.queryByText("개발 공통")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /그룹 고르기/ }));
+    expect(screen.queryByRole("checkbox", { name: "인사 규정" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "개발 공통", checked: false })).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
     await search();
 
     await screen.findByRole("heading", { name: "결과 4건, 182ms 걸림" });

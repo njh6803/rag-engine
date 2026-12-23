@@ -1,0 +1,52 @@
+# 티켓 06의 PR 직전 리뷰(CodeRabbit)가 낸 "삭제된 원천의 문서를 센다"를 고치며 더한 어댑터 시험 셋이 정말
+# 그 조건을 재는지 조건을 지워 빨강을 본다. 시험을 고침보다 먼저 썼지만 고침을 같은 작업에서 바로 더해 먼저
+# 빨강을 따로 보지 못했으므로 변이마다 빨강을 본다. 표지는 시험이 단언에 싣는 메시지다(pytest가 단언을
+# 풀어 쓴 줄은 다른 까닭의 빨강과 가려지지 않아 표지로 쓰지 않는다).
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/group-kb/probes/read_counts_mutations.toml
+
+[[mutation]]
+name = "지식베이스의 문서 수가 원천이 지워진 문서를 센다"
+tests = ["tests/adapters/test_read_queries.py", "-k", "삭제된_원천의_문서는_지식베이스의_문서_수"]
+expect = "red"
+expect_output = ["원천이 지워진 문서가 지식베이스의 문서 수에 들었다(2)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/document_store.py"
+old = '''            documents.c.deleted_at.is_(None),
+            ~of_deleted_source(),
+            documents.c.group_id.in_(groups_of_knowledge_base),'''
+new = '''            documents.c.deleted_at.is_(None),
+            documents.c.group_id.in_(groups_of_knowledge_base),'''
+
+[[mutation]]
+name = "그룹마다의 문서 수가 원천이 지워진 문서를 센다"
+tests = ["tests/adapters/test_read_queries.py", "-k", "삭제된_원천의_문서는_그룹의_문서_수"]
+expect = "red"
+expect_output = ["원천이 지워진 문서가 그룹의 수에 들었다({UUID('"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/document_store.py"
+old = '''                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+                documents.c.group_id.in_(group_ids),
+            )
+            .group_by(documents.c.group_id)'''
+new = '''                documents.c.deleted_at.is_(None),
+                documents.c.group_id.in_(group_ids),
+            )
+            .group_by(documents.c.group_id)'''
+
+[[mutation]]
+name = "그룹마다의 조각 수가 원천이 지워진 문서의 조각을 더한다"
+tests = ["tests/adapters/test_read_queries.py", "-k", "삭제된_원천의_문서는_그룹의_조각_수"]
+expect = "red"
+expect_output = ["원천이 지워진 문서의 조각이 그룹의 조각 수에 들었다({UUID('"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+                documents.c.group_id.in_(group_ids),'''
+new = '''                documents.c.deleted_at.is_(None),
+                documents.c.group_id.in_(group_ids),'''

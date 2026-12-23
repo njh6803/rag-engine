@@ -1,0 +1,36 @@
+# 티켓 07의 지식베이스 수정이 행을 고치는 잠금으로 잡은 뒤 읽고 쓰는지(명세 "관리 API", "일이 겹칠 때")
+# 끼어들기 시험 셋 가운데 둘(둘째 `준비_명령은_…`는 수정이 쓴 행 잠금 때문에 수정 쪽 잠금을 빼도
+# 초록일 수 있어 재지 않는다)이 정말 그 잠금을 재는지 잠금을 빼고 빨강을 본다. 잠금 대신 잠그지 않는 읽기로 바꾸면
+# 준비 명령이 쥔 행을 수정이 낡은 값으로 읽어 되돌리고, 같은 지식베이스를 동시에 고치는 두 요청이 서로의
+# 칸을 덮어쓴다. 표지는 시험이 단언에 싣는 메시지다(pytest가 단언을 풀어 쓴 줄은 다른 까닭의 빨강과
+# 가려지지 않아 표지로 쓰지 않는다).
+# 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#       uv run python tools/mutate.py .scratch/group-kb/probes/update_lock_mutations.toml
+
+[[mutation]]
+name = "수정이 지식베이스 행을 잠그지 않고 읽어 준비 명령이 옮긴 주소를 되돌린다"
+tests = ["tests/app/test_update_knowledge_base.py", "-k", "준비_명령이_행을_쥐고_있으면"]
+expect = "red"
+expect_output = ["수정이 준비 명령이 옮긴 임베딩 주소를 옛 값으로 되돌렸다(http"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/update_knowledge_base.py"
+old = '''        locked = await catalog.lock_knowledge_bases([knowledge_base_id], LockMode.UPDATE)
+        if not locked:'''
+new = '''        found = await catalog.get_knowledge_base_by_id(knowledge_base_id)
+        locked = [] if found is None else [found]
+        if not locked:'''
+
+[[mutation]]
+name = "수정이 지식베이스 행을 잠그지 않고 읽어 동시에 온 앞 요청의 칸을 지운다"
+tests = ["tests/app/test_update_knowledge_base.py", "-k", "동시에_고치면"]
+expect = "red"
+expect_output = ["뒤 요청이 앞 요청이 고친 최소 점수를 지웠다(None)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/update_knowledge_base.py"
+old = '''        locked = await catalog.lock_knowledge_bases([knowledge_base_id], LockMode.UPDATE)
+        if not locked:'''
+new = '''        found = await catalog.get_knowledge_base_by_id(knowledge_base_id)
+        locked = [] if found is None else [found]
+        if not locked:'''

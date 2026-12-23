@@ -107,7 +107,7 @@ class EmbeddingRecorder:
         return RecordingEmbedder(self, inner)
 
     def wrap_factory(self, embedder_for: EmbedderFor) -> EmbedderFor:
-        """색인 판으로 임베더를 내는 함수를 감싼다. 작업자의 조립이 걸이로 받는다."""
+        """색인 버전으로 임베더를 내는 함수를 감싼다. 작업자의 조립이 걸이로 받는다."""
         return lambda version: self.wrap(embedder_for(version))
 
     async def embed(self, inner: Embedder, texts: Sequence[str]) -> list[tuple[float, ...]]:
@@ -301,7 +301,7 @@ class RecordsRun:
 
     def _usable_entry(self, kind: RecordKind) -> RecordEntry | None:
         """기록의 값을 쓸 수 있는 항목. 모델 이름이나 차원이 구성과 다르면 쓰지 않는다. `write`는
-        요청 지문이나 TEI의 판이 다른 파일의 옛 값도 옮기지 않는다."""
+        요청 지문이나 TEI의 버전이 다른 파일의 옛 값도 옮기지 않는다."""
         entry = None if self._manifest is None else self._manifest.files.get(kind.value)
         if entry is None or entry.model != self._model(kind):
             return None

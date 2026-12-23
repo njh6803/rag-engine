@@ -362,20 +362,27 @@ def _backup_delete(name: str) -> int:
     return _with_settings(run)
 
 
-def reindex_notice_line(name: str, reasons: Sequence[ReindexReason]) -> str:
+def reindex_notice_line(
+    name: str, knowledge_base_id: UUID, reasons: Sequence[ReindexReason]
+) -> str:
     """`migrate`가 지식베이스마다 끝에 찍는 한 줄. 업그레이드가 스스로 재색인을 시작하지 않으므로
-    필요하면 운영자가 어디서 누르는지를 알린다(명세 "업그레이드와 재색인 알림")."""
+    필요하면 운영자가 어디서 누르는지를 알린다(명세 "업그레이드와 재색인 알림"). 재색인이 필요한
+    줄은 이름 뒤에 UUID를 괄호로 붙인다. 지식베이스를 화면에서 고쳐 이름이 겹쳐 보이거나 바뀌어도
+    어느 지식베이스인지 가리게 하려는 것이다(group-kb 명세 "이름과 식별자")."""
     if not reasons:
         return f"색인을 그대로 씁니다: {name}"
     codes = reindex_reasons_text(reasons)
-    return f"재색인 필요: {name} ({codes}). 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요."
+    return (
+        f"재색인 필요: {name} ({knowledge_base_id}) ({codes})."
+        " 관리자 페이지의 대시보드에서 '재색인 시작'을 누르세요."
+    )
 
 
 def _migrate() -> int:
     def run(settings: Settings) -> int:
         migrate_database(settings)
-        for name, reasons in read_reindex_reasons(settings):
-            print(reindex_notice_line(name, reasons))
+        for name, knowledge_base_id, reasons in read_reindex_reasons(settings):
+            print(reindex_notice_line(name, knowledge_base_id, reasons))
         return 0
 
     return _with_settings(run)

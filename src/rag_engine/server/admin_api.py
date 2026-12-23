@@ -10,7 +10,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from rag_engine.app.admin_groups import list_groups
 from rag_engine.app.admin_queries import (
     get_document_report,
     get_job_report,
@@ -22,8 +21,6 @@ from rag_engine.domain.ports import UnitOfWork
 from rag_engine.server.admin_models import (
     DocumentListResponse,
     DocumentResponse,
-    GroupListResponse,
-    GroupResponse,
     JobDetailResponse,
     JobListResponse,
     JobResponse,
@@ -106,10 +103,5 @@ def build_admin_query_router(unit_of_work: UnitOfWork) -> APIRouter:
         return DocumentListResponse(
             documents=[DocumentResponse.of(item) for item in page.reports], total=page.total
         )
-
-    @router.get("/groups", operation_id="list_groups")
-    async def groups() -> GroupListResponse:
-        found = await list_groups(unit_of_work)
-        return GroupListResponse(groups=[GroupResponse.of(group) for group in found])
 
     return router

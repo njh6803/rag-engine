@@ -191,7 +191,7 @@ def test_직접_친_답은_선택지에_없는_원문으로_가른다() -> None:
 
 
 def test_직접_친_답이_같은_호출의_다른_질문_답으로_붙지_않는다() -> None:
-    # 스크래치 스크립트의 첫 판은 직접 친 답을 호출 전체의 답으로 붙였다(대기열 extract-asks-tool)
+    # 스크래치 스크립트의 첫 버전은 직접 친 답을 호출 전체의 답으로 붙였다(대기열 extract-asks-tool)
     qs = [_question("가", ["x", "y"]), _question("나", ["p", "q"]), _question("다", ["m", "n"])]
     records = [
         _ask_use("t1", qs),

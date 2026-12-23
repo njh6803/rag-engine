@@ -1,11 +1,11 @@
 """`search` 유스케이스(명세 "검색 흐름", 티켓 07, 09).
 
 입력을 검증한 뒤(빈 질의와 범위 밖 `top_k`는 `invalid_argument`) 아래를 `RAG_SEARCH_TIMEOUT_SECONDS`
-안에서 한다. 지식베이스를 고르고(없거나 토큰 범위 밖이면 `knowledge_base_not_found`), 현재 판이
-없으면 빈 결과를 낸다. 있으면 질의를 현재 판에 적힌 끝점·모델·차원으로 임베딩하고 키워드 토큰을
+안에서 한다. 지식베이스를 고르고(없거나 토큰 범위 밖이면 `knowledge_base_not_found`), 현재 버전이
+없으면 빈 결과를 낸다. 있으면 질의를 현재 버전에 적힌 끝점·모델·차원으로 임베딩하고 키워드 토큰을
 뽑아, SQL 하나로 필터(그룹, 갱신일 기간)를 단 벡터와 키워드 후보를 모아 RRF로 합친다. 같은 문장이
-읽은 판이 그사이 전환되어 더는 현재 판이 아니면 결과를 버리고 처음부터 한 번 다시 하고, 다시 해도
-아니면 `search_unavailable`이다. 지식베이스에 리랭커가 있으면 후보 전부를 리랭크해 점수 순으로
+읽은 버전이 그사이 전환되어 더는 현재 버전이 아니면 결과를 버리고 처음부터 한 번 다시 하고, 다시
+해도 아니면 `search_unavailable`이다. 지식베이스에 리랭커가 있으면 후보 전부를 리랭크해 점수 순으로
 바꾸고, 리랭커가 실패해도 RRF로 대신하지 않고 `search_unavailable`이다. 시간 제한을 넘겨도 같다.
 
 최소 점수(ADR 0017)는 리랭크 점수가 그 값보다 낮은 조각을 `top_k`로 자르기 앞에서 뺀다(같은 점수는
@@ -58,7 +58,7 @@ from rag_engine.domain.ports import (
 logger = logging.getLogger(__name__)
 
 _MS_PER_SECOND = 1000.0
-# 판이 전환되어 결과를 버린 뒤 다시 하는 횟수. 한 번 다시 하고도 아니면 `search_unavailable`이다.
+# 버전이 전환되어 결과를 버린 뒤 다시 하는 횟수. 한 번 다시 하고도 아니면 `search_unavailable`이다.
 _REDO_LIMIT = 1
 # 걸린 시간을 적는 쓰기를 기다리는 한도(명세 "검색에 걸린 시간의 표").
 _TIMING_WRITE_TIMEOUT_SECONDS: Final = 1.0
@@ -129,7 +129,7 @@ class SearchOutcome(Enum):
 @dataclass(frozen=True, slots=True)
 class SearchResults:
     """쓴 지식베이스의 UUID와 이름, 점수 순의 후보(`top_k`개까지). 순위는 목록의 자리에 1을 더한
-    값이다. `outcome`이 `NO_CURRENT_VERSION`이면 현재 색인 판이 없어 검색하지 않고 빈 결과를 낸
+    값이다. `outcome`이 `NO_CURRENT_VERSION`이면 현재 색인 버전이 없어 검색하지 않고 빈 결과를 낸
     것이다."""
 
     knowledge_base_id: UUID
@@ -212,7 +212,13 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
             knowledge_base = await _pick_knowledge_base(transaction.catalog, request)
             version = await _current_version(transaction.catalog, knowledge_base)
         group_ids = _group_ids(request.groups)
-        reranker = deps.reranker_for(knowledge_base)
+        # 리랭커가 재는 조각의 길이는 색인된 버전의 청킹이다. 설정의 청킹은 재색인 전에 먼저 바뀔
+        # 수 있어(티켓 07), 그 값으로 리랭커 서버의 입력 한도를 검사하면 옛 색인 검색이 실패한다.
+        reranker = deps.reranker_for(
+            knowledge_base
+            if version is None
+            else replace(knowledge_base, chunking=version.chunking)
+        )
         min_score = _effective_min_score(request, knowledge_base, reranker)
         if version is None:
             return SearchResults(
@@ -261,7 +267,7 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
                 SearchTimings(embedding_ms, sql_ms, rerank_ms),
                 SearchOutcome.RERANKED if reranked else SearchOutcome.SEARCHED,
             )
-    raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "색인 판이 바뀌는 중이라 검색하지 못했다")
+    raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "색인 버전이 바뀌는 중이라 검색하지 못했다")
 
 
 def _effective_min_score(
@@ -354,7 +360,7 @@ def _group_ids(groups: tuple[UUID, ...] | None) -> tuple[UUID, ...] | None:
 
 
 async def _embed_query(deps: SearchDeps, version: IndexVersion, query: str) -> tuple[float, ...]:
-    """질의를 판에 적힌 끝점·모델·차원으로 임베딩한다. 임베딩 서버를 쓸 수 없으면 검색을 쓸 수
+    """질의를 버전에 적힌 끝점·모델·차원으로 임베딩한다. 임베딩 서버를 쓸 수 없으면 검색을 쓸 수
     없는 것이다. 서버의 오류 메시지는 옮기지 않는다."""
     try:
         (vector,) = await deps.embedder_for(version).embed([query])

@@ -2,14 +2,14 @@
 
 실제 uvicorn 서버(기본 레코드가 든 데이터베이스)에 REST로 수집하고, 작업자는 같은 설정으로 한 번
 돌리며, 검색은 공식 MCP SDK의 클라이언트로 `/mcp`에 HTTP 접속해 부른다. 임베딩 서버만 `TeiStub`이고,
-서버와 작업자가 각자 클라이언트로 접속하도록 실제 HTTP 포트에 띄운다. 기본 판의 끝점을 그 주소로
-고친다.
+서버와 작업자가 각자 클라이언트로 접속하도록 실제 HTTP 포트에 띄운다. 기본 색인 버전의 끝점을 그
+주소로 고친다.
 """
 
 import json
 from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
@@ -20,21 +20,17 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 from tests.harness import RunningServer
-from tests.records import make_index_version, make_knowledge_base
 from tests.support.docx_files import docx_bytes
 from tests.support.tei_server import serve_stub
 from tests.support.tei_stub import TeiStub
 
-from rag_engine.adapters.postgres.engine import create_engine
-from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
-from rag_engine.domain.entities import Group, IndexVersionStatus
-from rag_engine.domain.identifiers import new_id
 from rag_engine.server.tool_models import DocumentOutput, KnowledgeBasesOutput, SearchOutput
 from rag_engine.worker.assembly import run_once_with_settings
 
 INGEST_PATH: Final = "/api/v1/ingest/documents"
 TOKEN_PATH: Final = "/api/v1/admin/tokens"
-# 기본 판의 차원은 `RAG_DEFAULT_EMBEDDING_DIMENSIONS`의 기본값이다. 스텁이 같은 차원으로 낸다.
+# 기본 색인 버전의 차원은 `RAG_DEFAULT_EMBEDDING_DIMENSIONS`의 기본값이다. 스텁이 같은 차원으로
+# 낸다.
 DEFAULT_DIMENSIONS: Final = 1024
 
 
@@ -48,7 +44,8 @@ def new_reranker_stub() -> TeiStub:
 
 
 def point_default_version_at(server: RunningServer, endpoint: str) -> None:
-    """기본 판에 적힌 임베딩 끝점을 스텁 주소로 고친다. 서버와 작업자는 판에 적힌 끝점을 쓴다."""
+    """기본 색인 버전에 적힌 임베딩 끝점을 스텁 주소로 고친다. 서버와 작업자는 버전에 적힌 끝점을
+    쓴다."""
     with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
         connection.execute("UPDATE index_versions SET embedding_endpoint = %s", [endpoint])
 
@@ -108,7 +105,7 @@ class RoundTrip:
         return await run_once_with_settings(self.server.settings)
 
     def add_knowledge_base(self, name: str) -> None:
-        """현재 판이 없는 지식베이스 행을 더한다. 범위 판정 시험이 이름만 필요로 한다."""
+        """현재 버전이 없는 지식베이스 행을 더한다. 범위 판정 시험이 이름만 필요로 한다."""
         with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
             connection.execute(
                 "INSERT INTO knowledge_bases (id, name, embedding_endpoint, embedding_model,"
@@ -118,49 +115,50 @@ class RoundTrip:
                 [name],
             )
 
-    def add_group(self, name: str, *knowledge_bases: str) -> None:
-        """그룹을 더하고 이름을 준 지식베이스의 그룹 집합에 넣는다."""
-        with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
-            connection.execute(
-                "INSERT INTO groups (id, name) VALUES (gen_random_uuid(), %s)", [name]
-            )
-        self.link_group(name, *knowledge_bases)
+    async def add_group(self, name: str, *knowledge_bases: str) -> None:
+        """그룹을 관리 API로 만들고 이름을 준 지식베이스의 그룹 집합에 넣는다."""
+        async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
+            created = await http.post("/api/v1/admin/groups", json={"name": name})
+        assert created.status_code == 201, created.text
+        await self.link_group(name, *knowledge_bases)
 
     async def add_group_with_knowledge_base(self, group: str, knowledge_base: str) -> None:
-        """그룹 하나와 그 그룹만 든 지식베이스(첫 현재 판 포함)를 `Catalog` 어댑터로 만든다. 임베딩
-        끝점은 기본 판과 같은 스텁이고 리랭커는 없다."""
-        engine = create_engine(self.server.settings.database_url)
-        try:
-            unit_of_work = PostgresUnitOfWork(engine)
-            new_group = Group(new_id(), group, "")
-            base = replace(
-                make_knowledge_base(knowledge_base), embedding_endpoint=self.embedding_endpoint
+        """그룹 하나와 그 그룹만 든 지식베이스(첫 현재 버전 포함)를 관리 API로 만든다. 리랭커는
+        끈다. 새 지식베이스는 기본 지식베이스의 임베딩 끝점을 베끼므로, 만든 뒤 모든 버전과
+        지식베이스 행의 끝점을 기본 색인 버전과 같은 스텁으로 맞춘다. 벡터 색인은 맞추기 작업이
+        만드는데, 시험이 처리한 작업 수를 세지 않도록 그 작업을 여기서 한 번 돌려 끝낸다."""
+        async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
+            created_group = await http.post("/api/v1/admin/groups", json={"name": group})
+            assert created_group.status_code == 201, created_group.text
+            created = await http.post(
+                "/api/v1/admin/knowledge-bases",
+                json={
+                    "name": knowledge_base,
+                    "groups": [created_group.json()["id"]],
+                    "reranker_enabled": False,
+                },
             )
-            version = make_index_version(base, IndexVersionStatus.CURRENT)
-            async with unit_of_work.begin() as transaction:
-                await transaction.catalog.add_group(new_group)
-                await transaction.catalog.add_knowledge_base(base)
-                await transaction.catalog.add_group_to_knowledge_base(base.id, new_group.id)
-                await transaction.catalog.add_index_version(version)
-                await transaction.index.create_version_index(version)
-                await transaction.catalog.switch_current_version(base.id, version.id)
-        finally:
-            await engine.dispose()
+            assert created.status_code == 201, created.text
+        point_default_version_at(self.server, self.embedding_endpoint)
+        self.point_knowledge_bases_at_stub()
+        await self.work()
 
-    def link_group(self, group: str, *knowledge_bases: str) -> None:
-        """있는 그룹을 이름을 준 지식베이스의 그룹 집합에 넣는다."""
-        with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
+    async def link_group(self, group: str, *knowledge_bases: str) -> None:
+        """있는 그룹을 이름을 준 지식베이스의 그룹 집합에 관리 API(그룹 넣기)로 넣는다. 그
+        지식베이스의 맞추기 작업이 대기하므로 다음 `work()`가 그 작업을 함께 처리한다."""
+        group_id = self.group_id(group)
+        async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
             for knowledge_base in knowledge_bases:
-                connection.execute(
-                    "INSERT INTO knowledge_base_groups (knowledge_base_id, group_id)"
-                    " SELECT knowledge_bases.id, groups.id FROM knowledge_bases, groups"
-                    " WHERE knowledge_bases.name = %s AND groups.name = %s",
-                    [knowledge_base, group],
+                path = (
+                    f"/api/v1/admin/knowledge-bases/{self.knowledge_base_id(knowledge_base)}"
+                    f"/groups/{group_id}"
                 )
+                response = await http.put(path)
+                assert response.status_code == 204, response.text
 
     def point_knowledge_bases_at_stub(self) -> None:
-        """모든 지식베이스 행의 임베딩 끝점을 스텁 주소로 맞춘다. 재색인이 만드는 새 판은 지식베이스
-        행의 끝점을 쓰는데, `wire_stubs`는 옛 판의 끝점만 고쳐 두기 때문이다."""
+        """모든 지식베이스 행의 임베딩 끝점을 스텁 주소로 맞춘다. 재색인이 만드는 새 버전은
+        지식베이스 행의 끝점을 쓰는데, `wire_stubs`는 옛 버전의 끝점만 고쳐 두기 때문이다."""
         with psycopg.connect(self.server.settings.database_url, autocommit=True) as connection:
             connection.execute(
                 "UPDATE knowledge_bases SET embedding_endpoint = %s", [self.embedding_endpoint]
@@ -251,8 +249,8 @@ class RoundTrip:
 
 @contextmanager
 def wire_stubs(server: RunningServer) -> Generator[RoundTrip]:
-    """임베딩 스텁과 리랭커 스텁을 실제 포트에 띄우고 서버의 기본 판과 기본 지식베이스가 그 주소를
-    쓰게 한 왕복 도우미를 낸다. 블록을 나가면 스텁을 내린다."""
+    """임베딩 스텁과 리랭커 스텁을 실제 포트에 띄우고 서버의 기본 색인 버전과 기본 지식베이스가 그
+    주소를 쓰게 한 왕복 도우미를 낸다. 블록을 나가면 스텁을 내린다."""
     stub = new_stub()
     reranker_stub = new_reranker_stub()
     with serve_stub(stub) as endpoint, serve_stub(reranker_stub) as reranker_endpoint:

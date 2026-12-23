@@ -23,6 +23,17 @@ const MESSAGES: Readonly<Record<string, string>> = {
   document_not_found: "문서를 찾을 수 없습니다.",
   knowledge_base_not_found: "지식베이스를 찾을 수 없습니다.",
   group_not_found: "그룹을 찾을 수 없습니다.",
+  // 그룹을 만들고 고치고 지울 때의 거절(group-kb 05). 지울 때 남은 것의 수는 응답 본문의 다른 칸에 실려 창이 따로 보인다.
+  group_name_taken: "같은 이름의 그룹이 이미 있습니다.",
+  group_not_empty: "문서나 원천이 남은 그룹은 삭제할 수 없습니다. 비운 뒤에 삭제하세요.",
+  group_protected: "기본 그룹은 삭제할 수 없습니다.",
+  // 지식베이스를 생성할 때의 거절(group-kb 06). 리랭커 규칙은 값이 맞아도 설정끼리 어긋난 것이라 422 지만 화면이 칸 아래에 따로 말한다.
+  knowledge_base_name_taken: "같은 이름의 지식베이스가 이미 있습니다.",
+  min_score_requires_reranker:
+    "최소 점수 기본값이 있는 지식베이스는 리랭커를 끌 수 없습니다. 최소 점수 기본값을 비우거나 리랭커를 켜 두세요.",
+  reranker_not_installed: "설치에 리랭커 서버가 없습니다.",
+  // 지식베이스를 삭제할 때의 거절(group-kb 10).
+  knowledge_base_protected: "기본 지식베이스는 삭제할 수 없습니다.",
   job_not_found: "작업을 찾을 수 없습니다.",
   token_not_found: "토큰을 찾을 수 없습니다.",
   source_not_found: "원천을 찾을 수 없습니다.",
@@ -38,7 +49,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   source_deleted: "지운 원천입니다.",
   source_protected: "기본으로 있는 원천이라 지울 수 없습니다.",
   source_not_deleted: "지우지 않은 원천입니다.",
-  source_change_in_progress: "앞선 지우기나 복구가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
+  source_change_in_progress:
+    "앞선 지우기, 복구, 그룹 옮기기가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
   source_retention_expired: "보관 기간이 지나 복구할 수 없습니다.",
   document_not_deleted: "지우지 않은 문서입니다.",
   document_not_retryable:

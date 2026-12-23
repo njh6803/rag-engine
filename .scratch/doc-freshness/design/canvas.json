@@ -1,0 +1,432 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T20:32:01Z"
+ },
+ "title": "rag-engine doc-freshness 화면 · screens-prompt.md",
+ "launch": {
+  "view": "canvas",
+  "page": "p3"
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "name": "1. 고를 화면"
+  },
+  {
+   "id": "p2",
+   "name": "2. 정해진 화면"
+  },
+  {
+   "id": "p3",
+   "name": "3. 고른 안으로 그린 화면"
+  },
+  {
+   "id": "parts",
+   "name": "부품"
+  }
+ ],
+ "boards": {
+  "list-a.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1000,
+   "title": "문서 목록 안 1: 갱신 칸에 모으기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "list-b.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1000,
+   "title": "문서 목록 안 2: 확인 열을 새로 두기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "list-c.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1000,
+   "title": "문서 목록 안 3: 상태 옆에 표시, 단추는 동작 칸",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "iv-a.dc.html": {
+   "x": 0,
+   "y": 1160,
+   "w": 1280,
+   "h": 1160,
+   "title": "확인 주기 안 1: 날수를 바로 적기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "iv-b.dc.html": {
+   "x": 1360,
+   "y": 1160,
+   "w": 1280,
+   "h": 1160,
+   "title": "확인 주기 안 2: 정해진 값에서 고르기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "iv-c.dc.html": {
+   "x": 2720,
+   "y": 1160,
+   "w": 1280,
+   "h": 1160,
+   "title": "확인 주기 안 3: 고르기와 직접 적기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-view.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1240,
+   "title": "문서 화면: 오래된 문서",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-view-checked.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1240,
+   "title": "문서 화면: 확인한 문서",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "doc-view-nocycle.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1240,
+   "title": "문서 화면: 확인 주기가 없는 그룹, 원천이 보낸 시행일",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "doc-view-refused.dc.html": {
+   "x": 0,
+   "y": 1400,
+   "w": 1280,
+   "h": 1320,
+   "title": "문서 화면: 새 내용이 들어와 확인을 받지 않음",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "doc-effective.dc.html": {
+   "x": 1360,
+   "y": 1400,
+   "w": 1280,
+   "h": 1320,
+   "title": "문서 화면: 시행일 적는 창",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "dash.dc.html": {
+   "x": 0,
+   "y": 2880,
+   "w": 1280,
+   "h": 1140,
+   "title": "대시보드: 오래된 문서 47건",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "dash-none.dc.html": {
+   "x": 1360,
+   "y": 2880,
+   "w": 1280,
+   "h": 1140,
+   "title": "대시보드: 확인 주기를 정한 그룹이 없는 설치",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "try.dc.html": {
+   "x": 2720,
+   "y": 2880,
+   "w": 1280,
+   "h": 1140,
+   "title": "검색 시험: 결과 카드",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-stale.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 160,
+   "h": 60,
+   "title": "부품: 오래됨 표시",
+   "page": "parts"
+  },
+  "cmp-badge.dc.html": {
+   "x": 240,
+   "y": 0,
+   "w": 200,
+   "h": 60,
+   "title": "부품: 상태 배지",
+   "page": "parts"
+  },
+  "cmp-nav.dc.html": {
+   "x": 520,
+   "y": 0,
+   "w": 256,
+   "h": 460,
+   "title": "부품: 옆 탐색",
+   "page": "parts"
+  },
+  "cmp-account.dc.html": {
+   "x": 856,
+   "y": 0,
+   "w": 256,
+   "h": 160,
+   "title": "부품: 계정 자리",
+   "page": "parts"
+  },
+  "cmp-topbar.dc.html": {
+   "x": 1192,
+   "y": 0,
+   "w": 375,
+   "h": 160,
+   "title": "부품: 위 막대(375)",
+   "page": "parts"
+  },
+  "cmp-multi.dc.html": {
+   "x": 1647,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "title": "부품: 여러 개 고르기",
+   "page": "parts"
+  },
+  "cmp-uuid.dc.html": {
+   "x": 2207,
+   "y": 0,
+   "w": 480,
+   "h": 80,
+   "title": "부품: UUID",
+   "page": "parts"
+  },
+  "doc-list.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1000,
+   "title": "문서 목록: 전체",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "doc-list-stale.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "문서 목록: 오래됨만 보기",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "doc-list-checked.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 940,
+   "title": "문서 목록: 확인함을 누른 뒤",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "doc-list-refused.dc.html": {
+   "x": 0,
+   "y": 1160,
+   "w": 1280,
+   "h": 940,
+   "title": "문서 목록: 새 내용이 들어와 확인을 받지 않음",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "doc-list-none.dc.html": {
+   "x": 1360,
+   "y": 1160,
+   "w": 1280,
+   "h": 560,
+   "title": "문서 목록: 오래된 문서가 없음",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "doc-list-nocycle.dc.html": {
+   "x": 2720,
+   "y": 1160,
+   "w": 1280,
+   "h": 560,
+   "title": "문서 목록: 확인 주기를 정한 그룹이 없음",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "group.dc.html": {
+   "x": 0,
+   "y": 2260,
+   "w": 1280,
+   "h": 1160,
+   "title": "그룹 하나: 확인 주기 칸",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "group-edit.dc.html": {
+   "x": 1360,
+   "y": 2260,
+   "w": 1280,
+   "h": 760,
+   "title": "그룹 수정 창: 확인 주기 칸",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "group-list.dc.html": {
+   "x": 2720,
+   "y": 2260,
+   "w": 1280,
+   "h": 660,
+   "title": "그룹 목록(수정 창의 바탕)",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "doc-list-m.dc.html": {
+   "x": 0,
+   "y": 3580,
+   "w": 375,
+   "h": 1360,
+   "title": "문서 목록, 375",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "doc-view-m.dc.html": {
+   "x": 455,
+   "y": 3580,
+   "w": 375,
+   "h": 1980,
+   "title": "문서 화면, 375",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "dash-m.dc.html": {
+   "x": 910,
+   "y": 3580,
+   "w": 375,
+   "h": 1780,
+   "title": "대시보드, 375",
+   "page": "p3",
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "list-a.dc.html",
+  "list-b.dc.html",
+  "list-c.dc.html",
+  "iv-a.dc.html",
+  "iv-b.dc.html",
+  "iv-c.dc.html",
+  "doc-view.dc.html",
+  "doc-view-checked.dc.html",
+  "doc-view-nocycle.dc.html",
+  "doc-view-refused.dc.html",
+  "doc-effective.dc.html",
+  "dash.dc.html",
+  "dash-none.dc.html",
+  "try.dc.html",
+  "cmp-stale.dc.html",
+  "cmp-badge.dc.html",
+  "cmp-nav.dc.html",
+  "cmp-account.dc.html",
+  "cmp-topbar.dc.html",
+  "cmp-multi.dc.html",
+  "cmp-uuid.dc.html",
+  "doc-list.dc.html",
+  "doc-list-stale.dc.html",
+  "doc-list-checked.dc.html",
+  "doc-list-refused.dc.html",
+  "doc-list-none.dc.html",
+  "doc-list-nocycle.dc.html",
+  "group.dc.html",
+  "group-edit.dc.html",
+  "group-list.dc.html",
+  "doc-list-m.dc.html",
+  "doc-view-m.dc.html",
+  "dash-m.dc.html"
+ ],
+ "notes": {
+  "memo-pick": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p1",
+   "text": "rag-engine doc-freshness 화면(첫 차례)\n디자인 시스템: Agent OS, 버전 1797956376-2953, 녹청 라이트\n바탕: group-kb에서 확정한 문서 목록, 문서 화면, 그룹, 대시보드, 검색 시험\n\n이 쪽에서 고를 것 둘\n1. 문서 목록: 오래됨 표시와 '확인함' 단추를 어느 칸에 두는가(세 안)\n2. 그룹의 확인 주기를 어떻게 적는가(세 안)\n세 안은 예시 데이터가 같고 표시와 단추의 자리만 다릅니다. 안 3의 확인 주기는 직접 적은 모습을 보이려고 540일로 그렸습니다."
+  },
+  "memo-fixed": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p2",
+   "text": "배치가 정해진 화면(한 안)\n문서 화면은 '내용 확인' 상자를 더하고 갱신을 그 상자로 옮겼습니다.\n대시보드는 숫자 카드가 여덟 칸이 되어 두 줄로 나눴습니다.\n검색 시험은 결과 카드의 날짜 줄에 오래됨과 확인한 날을 더했습니다.\n고른 안에 따라 달라지는 화면(목록의 다른 상태, 그룹 수정 창, 375 폭)은 고른 뒤 다음 쪽에 그립니다."
+  },
+  "memo-picked": {
+   "x": -760,
+   "y": 700,
+   "w": 600,
+   "page": "p1",
+   "text": "고른 안(2026-12-23, 사람이 골랐다)\n1. 문서 목록: 안 2, '확인' 열을 새로 두기\n2. 확인 주기: 안 2, 정해진 값에서 고르기\n고른 안은 '3. 고른 안으로 그린 화면'에서 마저 그립니다."
+  },
+  "memo-confirmed": {
+   "x": -760,
+   "y": 700,
+   "w": 600,
+   "page": "p2",
+   "text": "확정(2026-12-23, 사람이 확정했다)\n이 쪽의 여덟 장(doc-view, doc-view-checked, doc-view-nocycle, doc-view-refused, doc-effective, dash, dash-none, try)을 그대로 확정했습니다."
+  },
+  "memo-third": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p3",
+   "text": "둘째 차례\n안 2에 맞춰 바꾼 것 하나: 열이 여덟이 되어 동작 칸이 좁아집니다. 서버 폴더 문서마다 되풀이하던 안내 글을 표 아래에 한 번만 두고, 칸에는 '폴더에서 지움'만 적었습니다. 안 2의 그림(list-b)은 지금 코드처럼 줄마다 적은 모습입니다.\n프롬프트와 다른 것 하나: 확인 주기를 목록에서 고르므로 잘못 적었을 때의 오류 화면은 그리지 않았습니다.\n375 문서 목록은 admin에서 확정한 그림처럼 카드로 그렸습니다. 지금 코드는 좁은 폭에서 표를 가로로 밉니다."
+  },
+  "memo-confirmed-3": {
+   "x": -760,
+   "y": 700,
+   "w": 600,
+   "page": "p3",
+   "text": "확정(2026-12-23, 사람이 확정했다)\n이 쪽의 열두 장(doc-list, doc-list-stale, doc-list-checked, doc-list-refused, doc-list-none, doc-list-nocycle, group, group-edit, group-list, doc-list-m, doc-view-m, dash-m)을 그대로 확정했습니다.\n서버 폴더 문서의 안내 글은 표 아래에 한 번만 둡니다(사람이 골랐다)."
+  },
+  "memo-reopened": {
+   "x": -760,
+   "y": 1100,
+   "w": 600,
+   "page": "p3",
+   "text": "확정을 거둠(2026-12-23)\n저장소에 커밋하기 전 셀프 리뷰가 아래를 냈습니다. 고친 뒤 다시 확정받습니다. 나머지 화면은 그대로입니다.\n1. 목록에서 확인을 받지 않은 때(doc-list-refused): 갱신일이 오늘이 되어 목록에서 빠졌다는 말을 뺐습니다. 갱신일은 원천이 알려 준 날이라 옛날일 수 있고, 그러면 문서가 목록에 남기 때문입니다.\n2. 문서 화면(doc-view, doc-view-m): 1,014일을 1,013일로 바로잡았습니다(하루를 24시간으로 셉니다).\n3. 문서 화면: '원천에서 고칩니다'를 '원천에서 수정합니다'로 바꿨습니다(동작의 말).\n4. 링크: 옆 탐색의 그룹, 대시보드의 '그룹에서 정하기', 문서 목록의 '그룹 설정'이 그룹 목록으로 갑니다."
+  },
+  "memo-reconfirmed": {
+   "x": -760,
+   "y": 1700,
+   "w": 600,
+   "page": "p3",
+   "text": "다시 확정(2026-12-23, 사람이 확정했다)\n위 네 가지를 고친 모습으로 스무 장과 부품을 확정했습니다."
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Agent OS 디자인 시스템",
+   "namespace": "agent-os",
+   "artifact": "https://claude.ai/artifact/8ttLDZQqchfD2ao1XG56GH",
+   "version": "1797956376-2953",
+   "copiedAt": "2026-12-22T20:32:01Z"
+  }
+ ]
+}

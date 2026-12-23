@@ -1,4 +1,4 @@
-// 관리자 페이지의 사진 비교. 관리자 페이지의 Storybook 정적 빌드(`../storybook-static`)를 판을 고정한 Playwright 이미지
+// 관리자 페이지의 사진 비교. 관리자 페이지의 Storybook 정적 빌드(`../storybook-static`)를 버전을 고정한 Playwright 이미지
 // 안에서 찍어 이 폴더의 정답 사진(`snapshots/`)과 비교한다. 정답 사진도 그 이미지 안에서만 만든다. 이 저장소의 사진 비교는
 // 이 앱의 견본만 돈다. 부품 패키지(`packages/ui`)의 견본과 정답 사진은 이 비교에 넣지 않는다.
 //

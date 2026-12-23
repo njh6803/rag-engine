@@ -9,6 +9,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { DocumentRow, SourceRow } from "../../api/documents";
 import type { BlockRow, ChunkRow } from "../../api/documents/view";
 import { blockRow, chunkRow, documentRow } from "../../testing/documents";
+import { aGroupId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { scrollIntoView } from "../../testing/scroll";
@@ -190,7 +191,8 @@ describe("화면의 틀", () => {
   });
 
   test("사실 칸에 형식, 크기, 갱신 시각, 검색되는 지식베이스와 색인 버전을 보인다", async () => {
-    serve();
+    // 문서의 그룹 이름이 지식베이스 이름과 같으면 글로 찾을 때 겹치므로 다른 이름의 그룹에 둔다.
+    serve({ document: { ...DOCUMENT, group: "설비 매뉴얼", group_id: aGroupId("설비 매뉴얼") } });
 
     render();
 
@@ -201,6 +203,22 @@ describe("화면의 틀", () => {
     expect(await within(facts).findByText("default")).toBeTruthy();
     expect(await within(facts).findByText(/색인 버전 3에서 검색됩니다/u)).toBeTruthy();
     expect(within(facts).getByText(/^\d\d-\d\d \d\d:\d\d$/u)).toBeTruthy();
+  });
+
+  test("그룹 칸은 맨 앞에 있고 그 그룹의 화면으로 가는 링크다", async () => {
+    serve({
+      document: { ...DOCUMENT, group: "설비 매뉴얼", group_id: aGroupId("설비 매뉴얼") },
+    });
+
+    render();
+
+    const facts = await screen.findByRole("region", { name: "문서 정보" });
+    const link = within(facts).getByRole("link", { name: "설비 매뉴얼" });
+    expect(link.getAttribute("href")).toBe(`/groups/${aGroupId("설비 매뉴얼")}`);
+    const labels = within(facts)
+      .getAllByRole("term")
+      .map((term) => term.textContent);
+    expect(labels).toEqual(["그룹", "형식", "크기", "갱신", "지식베이스"]);
   });
 
   test("지식베이스가 없으면 어느 지식베이스에도 들지 않았다고 알린다", async () => {
@@ -214,7 +232,7 @@ describe("화면의 틀", () => {
   });
 
   test("조각이 없는 문서는 그 색인 버전에 없어 검색되지 않는다고 알린다", async () => {
-    // 서버는 실패하거나 임시 삭제한 문서에도 볼 판의 번호를 채우고 조각만 비워 답한다.
+    // 서버는 실패하거나 임시 삭제한 문서에도 볼 버전의 번호를 채우고 조각만 비워 답한다.
     serve({
       document: documentRow({
         overall_status: "failed",
@@ -909,7 +927,60 @@ describe("조각 없음", () => {
     expect(await screen.findByText("임시 삭제한 문서라 조각이 없습니다.")).toBeTruthy();
   });
 
-  test("색인을 마쳤는데 조각이 없으면 지식베이스에 든 판이 없다고 알린다", async () => {
+  test("지식베이스 없음인 문서는 까닭과 지식베이스 목록으로 가는 단추를 보이고 다시 수집은 열지 않는다", async () => {
+    serve({
+      document: documentRow({
+        overall_status: "no_knowledge_base",
+        group: "신규 사업",
+        indexes: [],
+      }),
+      chunks: [],
+      knowledgeBase: null,
+      indexVersion: null,
+    });
+
+    render();
+
+    expect(await screen.findByRole("heading", { name: "조각이 없습니다" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "이 문서의 그룹(신규 사업)이 어느 지식베이스에도 들어 있지 않습니다. 그룹을 지식베이스에 넣으면 조각을 만들어 검색됩니다.",
+      ),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "그룹을 지식베이스에 넣기" });
+    expect(link.getAttribute("href")).toBe("/knowledge-bases");
+    expect(screen.getAllByText("지식베이스 없음").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
+    // 왼쪽의 파싱 결과는 그대로 보인다.
+    expect(await screen.findByText("3. 점검 주기")).toBeTruthy();
+  });
+
+  test("지식베이스 없음인 문서의 조각을 읽지 못하면 안내 패널과 함께 읽지 못했다고 알린다", async () => {
+    serve({
+      document: documentRow({
+        overall_status: "no_knowledge_base",
+        group: "신규 사업",
+        indexes: [],
+      }),
+      chunks: [],
+      knowledgeBase: null,
+      indexVersion: null,
+    });
+    network.use(
+      http.get(api("/admin/documents/:id/chunks"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+
+    render();
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("조각을 읽지 못했습니다")).toBeTruthy();
+    // 안내 패널은 조각을 읽지 못해도 그대로 서 있다.
+    expect(screen.getByRole("heading", { name: "조각이 없습니다" })).toBeTruthy();
+  });
+
+  test("색인을 마쳤는데 조각이 없으면 지식베이스에 든 버전이 없다고 알린다", async () => {
     serve({ chunks: [], knowledgeBase: null, indexVersion: null });
 
     render();

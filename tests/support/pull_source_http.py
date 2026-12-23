@@ -32,9 +32,9 @@ def create_pull(
 
 
 def default_group_id(server: RunningServer) -> str:
-    """기본 그룹의 UUID. 그룹 목록에서 이름이 `default`인 항목을 찾는다. 서버는 UUID만 받는다."""
+    """기본 그룹의 UUID. 그룹 목록에서 기본 표시가 선 항목을 찾는다. 서버는 UUID만 받는다."""
     groups = request(server, "GET", "/api/v1/admin/groups").json()["groups"]
-    (found,) = [group["id"] for group in groups if group["name"] == "default"]
+    (found,) = [group["id"] for group in groups if group["is_default"]]
     identifier: str = found
     return identifier
 

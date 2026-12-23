@@ -3,12 +3,12 @@
 
 묶음의 모든 문서가 데이터베이스에 색인되어 있어야 하고(색인되지 않은 문서가 하나라도 있으면
 실패한다), 글귀마다 그 문서의 본문에 들어 있어야 한다. 색인된 문서는 데이터베이스의 문서 내용 해시가
-문서 목록의 `sha256`과 같고, 현재 판의 색인 상태가 `indexed`이며 그 상태가 지금 내용으로 지은
+문서 목록의 `sha256`과 같고, 현재 버전의 색인 상태가 `indexed`이며 그 상태가 지금 내용으로 지은
 것이고, 파싱 결과가 지금 내용의 것이다. 이 가운데 하나라도 아니면 그 문서는 색인되어 있지 않은
 것으로 센다.
 
-본문은 문서의 최신 파싱 결과에서 짓는다(`document_body`). 제목 블록의 토큰 수는 현재 판의 모델로
-센다. 센 끝점은 호출하는 쪽이 건넨 자가 정한다. 평가는 판에 적힌 끝점이 아니라 환경의 끝점을 쓴다.
+본문은 문서의 최신 파싱 결과에서 짓는다(`document_body`). 제목 블록의 토큰 수는 현재 버전의 모델로
+센다. 센 끝점은 호출하는 쪽이 건넨 자가 정한다. 평가는 버전에 적힌 끝점이 아니라 환경의 끝점을 쓴다.
 """
 
 from collections.abc import Callable
@@ -49,9 +49,9 @@ async def check_indexed_documents(
 async def check_documents_indexed(
     unit_of_work: UnitOfWork, eval_set: EvalSet
 ) -> tuple[EvalProblem, ...]:
-    """묶음의 문서가 모두 현재 판에 색인되어 있는지만 본다. 글귀는 보지 않으므로 토큰을 세는 끝점이
-    필요 없다. `run`이 평가하기 전에 부른다. 문서의 내용 해시는 올릴 때 저장되므로 색인이 대기
-    중이거나 실패한 문서도 묶음과 같아, 이것을 보지 않으면 그 문서의 조각이 0개로 세어져 질의가
+    """묶음의 문서가 모두 현재 버전에 색인되어 있는지만 본다. 글귀는 보지 않으므로 토큰을 세는
+    끝점이 필요 없다. `run`이 평가하기 전에 부른다. 문서의 내용 해시는 올릴 때 저장되므로 색인이
+    대기 중이거나 실패한 문서도 묶음과 같아, 이것을 보지 않으면 그 문서의 조각이 0개로 세어져 질의가
     모두 놓친 것이 되고 보고서가 0으로 끝난다."""
     async with unit_of_work.begin() as transaction:
         current = await _default_source_and_version(transaction)
@@ -68,10 +68,10 @@ async def check_documents_indexed(
 async def _default_source_and_version(
     transaction: Transaction,
 ) -> tuple[Source, IndexVersion] | None:
-    """기본 원천과 기본 지식베이스의 현재 판. 둘 가운데 하나라도 없으면 `None`이다."""
+    """기본 원천과 기본 지식베이스의 현재 버전. 둘 가운데 하나라도 없으면 `None`이다."""
     catalog = transaction.catalog
     source = await catalog.get_source(DEFAULT_NAME)
-    knowledge_base = await catalog.get_knowledge_base(DEFAULT_NAME)
+    knowledge_base = await catalog.get_default_knowledge_base()
     if source is None or knowledge_base is None or knowledge_base.current_index_version_id is None:
         return None
     version = await catalog.get_index_version(knowledge_base.current_index_version_id)
@@ -80,7 +80,7 @@ async def _default_source_and_version(
 
 def _no_current_version(eval_set: EvalSet) -> tuple[EvalProblem, ...]:
     return tuple(
-        EvalProblem(document.key, f"{_NOT_INDEXED}(기본 지식베이스의 현재 판이 없다)")
+        EvalProblem(document.key, f"{_NOT_INDEXED}(기본 지식베이스의 현재 버전이 없다)")
         for document in eval_set.documents
     )
 
@@ -88,8 +88,8 @@ def _no_current_version(eval_set: EvalSet) -> tuple[EvalProblem, ...]:
 async def _indexed_content(
     transaction: Transaction, source: Source, version: IndexVersion, listed: EvalDocument
 ) -> DocumentContent | EvalProblem:
-    """문서 하나가 현재 판에 지금 내용으로 색인되어 있으면 그 파싱 결과를, 아니면 까닭을 낸다.
-    색인되어 있다는 것은 데이터베이스의 내용 해시가 문서 목록의 `sha256`과 같고, 현재 판의 색인
+    """문서 하나가 현재 버전에 지금 내용으로 색인되어 있으면 그 파싱 결과를, 아니면 까닭을 낸다.
+    색인되어 있다는 것은 데이터베이스의 내용 해시가 문서 목록의 `sha256`과 같고, 현재 버전의 색인
     상태가 `indexed`이며 그 상태가 지금 내용으로 지은 것이고, 파싱 결과가 지금 내용의 것이라는
     뜻이다."""
     document = await transaction.documents.get_by_key(source.id, listed.key)
