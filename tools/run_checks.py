@@ -79,6 +79,11 @@ pytest 작업 프로세스 여덟이 일을 받지 못한 채 약 11시간 남�
   빨개진다. `SKIP=pytest` 우회는 막지 않는다. 판정은 CI 의 `verify` 가 하고, 이 우회로 난 사고를
   일지와 대기열 항목에서 찾지 못했으며(`SKIP=pytest` 를 grep 했다) 막는 훅은 교정 루프(CLAUDE.md)의
   추가 기준 횟수 전이다.
+- 화면 그림(`.scratch/<기능>/design/` 아래의 `.dc.html`)도 문서로 센다(하네스 티켓
+  design-screens-docs-only-commit). 화면과 문서만 담은 커밋 넷이 전체 pytest 를 744.7초에서 1210초
+  돌았다(값의 일지는 그 티켓이 든다). 이 저장소의 화면 그림을 여는 시험으로 찾은 것은 추적 파일을
+  모두 훑는 줄 구분 문자 시험 하나다(`tests/tools/test_check_line_separators.py`). pre-commit 의
+  같은 검사가 스테이징한 화면 그림을 보므로 그 시험이 빠져도 바뀐 그림은 판정을 받는다.
 - 좁힌 길이 못 보는 것. (1) 문서 범위(`is_doc_path`)의 파일을 읽는 시험을 여섯으로 빠짐없이
   찾았는지는 모른다. 처음에는 `tests/` 를 grep 해 넷을 골랐고, 파일을 연 경로를 기록하는 감사 훅을
   붙여 전체 pytest 를 한 번 돌려 보니(2026-11-24, 테스트 데이터베이스 없이 돌아 오류 480건이 났고
@@ -134,6 +139,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import shutil
 import signal
 import socket
@@ -264,18 +270,23 @@ _DOC_ROOT_FILES = frozenset({"CLAUDE.md", "GLOSSARY.md", "CODING_STANDARDS.md", 
 _SCRATCH_DIR = ".scratch/"
 _DOC_DIRS = ("docs/", _SCRATCH_DIR)
 _PROBE_OUTPUT_SUFFIXES = frozenset({".txt", ".json", ".tsv", ".csv"})
+# 명세 전에 그려 옮긴 화면 그림. 제품이 쓰는 HTML 과 섞이지 않게 자리와 확장자를 함께 본다.
+_DESIGN_SCREEN = re.compile(r"\.scratch/[^/]+/design/.+\.dc\.html")
 _STAGED_SECONDS = 30.0
 
 
 def is_doc_path(path: str) -> bool:
     """저장소 루트 기준 경로(git 이 내는 슬래시 경로)가 문서인지. 문서는 `docs/`와 `.scratch/`
-    아래의 `.md`, `.scratch/` 아래의 프로브 출력(`.txt` `.json` `.tsv` `.csv`), 루트의 `CLAUDE.md`
-    `GLOSSARY.md` `CODING_STANDARDS.md` `README.md` 다. 프로브의 `.py` `.toml` `.sh` 는 코드나
-    설정을 읽는 시험이 있어 문서가 아니다. `.claude/`, `evals/`, `deploy/` 도 아니다."""
+    아래의 `.md`, `.scratch/` 아래의 프로브 출력(`.txt` `.json` `.tsv` `.csv`), 기능의 디자인 폴더
+    (`.scratch/<기능>/design/`) 아래의 화면 그림(`.dc.html`), 루트의 `CLAUDE.md` `GLOSSARY.md`
+    `CODING_STANDARDS.md` `README.md` 다. 프로브의 `.py` `.toml` `.sh` 는 코드나 설정을 읽는 시험이
+    있어 문서가 아니다. `.claude/`, `evals/`, `deploy/` 도 아니다."""
     if path in _DOC_ROOT_FILES:
         return True
     suffix = PurePosixPath(path).suffix
     if path.startswith(_DOC_DIRS) and suffix == ".md":
+        return True
+    if _DESIGN_SCREEN.fullmatch(path):
         return True
     return path.startswith(_SCRATCH_DIR) and suffix in _PROBE_OUTPUT_SUFFIXES
 
