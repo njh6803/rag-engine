@@ -96,6 +96,11 @@ ADR 0035에 더한 이력 2026-12-23의 내용을 대화에 쉬운 말로 풀어
   - 봇 1. 프로브가 `--indexed`와 `--documents`의 관계를 검사하지 않는다. 유효, 남김. PR 직전 리뷰와 같은 지적이고 까닭도 같다.
   - 봇 2. 새 내용의 색인이 끝나기 전에 시행일과 확인한 날이 옛 조각에 붙는데 명세가 규칙을 말하지 않는다. 유효, 고침. 명세 131행은 그 사이의 오래됨과 갱신일만 정했다. 네 값이 모두 문서의 지금 값이라고 정하고, 어긋남이 풀리는 때와 고르지 않은 안 둘, 설명 글에 적을 것, 세 때의 시험을 더했다. 갱신일은 지금도 이렇게 나간다(ADR 0035 96행). 색인이 실패하거나 건너뛰면 옛 조각이 지워진다는 것은 `src/rag_engine/app/index_failure.py`와 `src/rag_engine/app/index_document.py`에서 읽었다.
   - 봇 3. ADR 0035 본문이 옛 조각의 오래됨을 거짓이라고 단정하는데 이력은 그대로 계산해 대개 거짓이라고 정했다. 유효, 고침. 그 문장 바로 뒤에 이력을 가리키는 포인터를 달았다(`.claude/rules/adr.md`).
+- **둘째 커밋.** `2823fc36`에 첫 회차의 반영과 이 절을 실었다. 스테이지한 파일이 모두 문서라 pytest가 문서 시험 여섯으로 줄었고, 146초에 끝났으며 실패는 없다. 그 머리의 CI(실행 51294556729)는 `web`까지 모두 초록이고 claude-review는 지적이 없다.
+- **CodeRabbit 둘째 회차.** `2823fc36`을 푸시하고 바로 부르니 한도에 걸렸고 26분 뒤에 풀린다고 답했다. 명세의 새 결정이 든 커밋이라 기다렸다가 09:37Z에 다시 불렀고, 5분쯤 뒤 Minor 하나를 냈다.
+  - 봇 4. 색인 작업이 실패하면 옛 조각이 지워진다는 명세의 새 문장이 언제나 맞지는 않다. 유효, 고침. 재시도를 다 써도 같은 문서를 처음부터 맡을 다른 작업이 있으면 조각을 지우지 않고(`src/rag_engine/app/job_failure.py`의 `_owns_failure`), 다시 예약된 작업도 지우지 않는다. 둘째 회차의 Minor라 보류해도 되지만, 티켓이 근거로 삼을 틀린 사실이고 dev를 합치느라 어차피 한 번 더 푸시하므로 고쳤다.
+- **dev 합치기.** 리뷰를 기다리는 사이 PR 243이 dev에 병합되어 이 PR이 충돌로 바뀌었다. 겹친 곳은 대기열 항목 셋의 승인 줄이다. 양쪽이 더한 회차를 모두 남기고 이 브랜치의 회차를 하나씩 뒤로 옮겼다(`decision-word-residue-after-fix` 23회차, `docker-msys-path-conversion` 4회차, `test-db-port-excluded-by-windows` 7회차). PR 243이 바꾼 파일 가운데 이 명세가 사실의 근거로 든 것은 없다.
+- **병합 커밋의 첫 시도.** 1543초 끝에 pytest만 빨개 커밋이 만들어지지 않았다(8799개 통과, 3개 실패). `tests/contract/test_first_round_trip.py`, `tests/server/test_backup_warnings.py`, `tests/server/test_admin_dashboard.py`에서 하나씩이고 셋 다 HTTP 응답을 기다리다 난 `ReadTimeout`이다. 세 시험만 따로 돌린 결과는 3개 모두 통과(30초)이다. 대기열 `server-test-readtimeout-under-load`가 적은 종류라 시험은 고치지 않고 같은 커밋을 다시 시도한다. 이 워크트리에는 웹 패키지가 없어 첫 시도 전에 `pnpm -C web install --frozen-lockfile`로 설치했다.
 
 ## 회고
 
@@ -106,7 +111,7 @@ ADR 0035에 더한 이력 2026-12-23의 내용을 대화에 쉬운 말로 풀어
 1. 셀프 리뷰 서브에이전트가 시험과 컨테이너를 돌렸다. 브리프의 금지가 "무거운 시험"만 가리켜 짧은 시험은 막지 못했다. 열린 항목이 처방한 사건이다. `review-subagent-runs-heavy-tests`(5회차). 다섯 번째라 chore 배치 조건이다. PR 직전 리뷰의 브리프에는 파일 하나짜리 시험과 컨테이너까지 막는다고 적었고, 그 서브에이전트는 돌리지 않았다고 보고했다.
 2. 용어집이 쓰지 않는다고 적은 말이 명세에 들었다(표준 7). 만료한 `glossary-avoid-check`가 4회차였다. 새 항목 `glossary-avoided-word-in-spec`(5회차). 층은 검사이고 chore 배치 조건이다.
 3. 한 번 잰 값이라는 조건을 적지 않았다. 이미 있는 지침을 어겨 리뷰가 잡은 사건이다. `measured-claim-conditions-after-guideline`(27회차).
-4. 고칠 옛 글의 목록을 ADR에서 옮기고 옛 말로 저장소를 훑지 않았다(명세 7). 작업 규약 4를 어겨 리뷰가 잡은 사건이다. `decision-word-residue-after-fix`(22회차).
+4. 고칠 옛 글의 목록을 ADR에서 옮기고 옛 말로 저장소를 훑지 않았다(명세 7). 작업 규약 4를 어겨 리뷰가 잡은 사건이다. `decision-word-residue-after-fix`(23회차).
 5. 조각 표의 칸을 지우면서 색인 형식의 버전을 올리지 않기로 적었다(표준 6). 늘 실리는 원칙 VII을 어긴 사건이다. 층은 시험이다. 새 항목 `index-column-removal-without-version-bump`(1회차).
 6. 프로브 스크립트 하나 때문에 문서 커밋이 짧은 차례를 쓰지 못했다. 열린 항목이 처방한 사건이다. `probe-script-commit-full-pytest`(15회차).
 
@@ -120,22 +125,25 @@ ADR 0035에 더한 이력 2026-12-23의 내용을 대화에 쉬운 말로 풀어
 일지에만 남기는 것:
 
 - **훅 발동 확인.** 2의 새 검사가 추가 기준 횟수에 이르러 `uv run python tools/hook_report.py`를 돌렸다(창은 2026-11-26부터 2026-12-23까지, 기록 파일 1215개). 뺄 후보는 열넷이었고 사용자에게 넘기지 않았다. 열린 항목 `hook-report-command-label-drops-alerts`대로, 이 도구는 알리기만 하는 훅의 알림을 세지 못한다. 이 세션에서도 뺄 후보에 든 `hook_bash_gate_pipe.py`가 파이프 앞의 검사 명령을 한 번 알렸다. 앞선 회고(`2026-12-14-1135-diag-bundle-spec.md`, `2026-12-14-2017-group-kb-spec.md`)와 같은 판정이다.
-- `test-db-port-excluded-by-windows`(6회차)와 `documents-page-count-test-races-list-fetch`(10회차)는 회고 전에 더했다. 시작 지시문과 앞 일지가 이 세션의 몫으로 넘긴 회차다.
+- `test-db-port-excluded-by-windows`(7회차)와 `documents-page-count-test-races-list-fetch`(10회차)는 회고 전에 더했다. 시작 지시문과 앞 일지가 이 세션의 몫으로 넘긴 회차다.
 - 만료할 항목은 없었다(이 브랜치와 `origin/dev` 모두).
 
 ## 회고 (PR을 연 뒤)
 
-후보 넷을 더 냈다. 모두 승인이고, 열린 항목이 이미 처방한 사건이라 회차로 센다.
+후보 일곱을 더 냈다. 모두 승인이고, 열린 항목이 이미 처방한 사건이라 회차로 센다.
 
-- 시험 DB를 Git Bash에서 띄우다 컨테이너 경로가 바뀌어 실패했다. `docker-msys-path-conversion`(3회차).
+- 시험 DB를 Git Bash에서 띄우다 컨테이너 경로가 바뀌어 실패했다. `docker-msys-path-conversion`(4회차).
 - 첫 CI에서 문서 화면 시험이 두 시도 모두 빨갰다. `documents-page-count-test-races-list-fetch`(11회차. 한 PR의 일이라 하나로 센다).
 - 새 내용의 색인이 끝나기 전에 문서의 값과 옛 조각의 글이 어긋나는 구간을 명세가 두 칸만 정했고, 셀프 리뷰와 PR 직전 리뷰가 지나친 뒤 PR 봇이 냈다(봇 2). `spec-transition-crossing-missed-after-brief`(13회차).
 - ADR 이력이 범위를 바꾸는 본문 문장 둘 가운데 하나에만 포인터를 달았다(봇 3). `adr-history-pointer-missed-scope-sentences`(3회차).
+- 봇 2를 고치며 새로 쓴 문장이 코드보다 넓게 적혀 PR 봇이 다시 냈다(봇 4). 실패를 적는 두 파일만 읽고, 그 함수를 부를지 가르는 `job_failure.py`를 끝까지 열지 않았다. `review-fix-sentence-overstates-adr`(18회차).
+- 첫 회차를 반영한 푸시의 리뷰 요청이 한도에 걸려 27분을 기다렸다. `coderabbit-limit-leaves-reflect-commit-unreviewed`(15회차).
+- 병합 커밋의 전체 시험이 서버 시험 셋의 시간 초과로 막혔다. `server-test-readtimeout-under-load`(13회차).
 
 ## 다음
 
 - 다음 단계는 티켓이다. 시작 프롬프트는 `/to-tickets`이고 기능은 `doc-freshness`다. 명세는 `.scratch/doc-freshness/spec.md`이고, 티켓으로 쪼개기 전에 `spec-reviewer`로 검토한다.
 - 티켓이 구현 때 확인할 것: 옛 말이 남은 글은 명세의 "고칠 문서"가 적은 찾는 말로 다시 훑는다. 그 목록은 수로 닫지 않았다.
-- 대기열 `test-db-port-excluded-by-windows`(6회차)는 반영할 차례다. `compose.test.yml`의 포트를 환경 변수로 바꿀 수 있게 하고 기본값은 그대로 둔다. harness 티켓이 따로 필요하다.
+- 대기열 `test-db-port-excluded-by-windows`(7회차)는 반영할 차례다. `compose.test.yml`의 포트를 환경 변수로 바꿀 수 있게 하고 기본값은 그대로 둔다. harness 티켓이 따로 필요하다.
 - 대기열 `documents-page-count-test-races-list-fetch`(11회차), `review-subagent-runs-heavy-tests`(5회차), `glossary-avoided-word-in-spec`(5회차)도 chore 배치 조건이다. `tidy-checkouts-gh-graphql-in-cloud`는 고침이라 사건 하나로 반영할 수 있다.
 - 이 기능과 따로 고칠 제품 문제가 하나 있다. 색인 작업이 재시도를 다 쓰면 문서가 "대기"로 남고, "다시 수집"은 실패나 건너뜀인 문서만 받아 거부된다. 명세의 "알아 둘 것"에 적었고 이 기능의 범위에는 넣지 않았다. 볼 곳은 `src/rag_engine/app/job_failure.py`(재시도 소진이 문서 상태를 바꾸지 않는다)와 `src/rag_engine/app/reingest_document.py`(실패와 건너뜀만 받는다)다. 고치는 길은 재시도 소진이 문서 상태도 실패로 바꾸는 것과, "다시 수집"이 읽을 작업이 없는 문서도 받는 것이 있다. 코드를 읽어 찾은 것이라 실패하는 시험으로 먼저 재현하고, 이미 정한 결정을 바꾸는 길이면 승인을 받는다. 같은 문제를 적은 티켓이나 대기열 항목은 찾지 못했다.
