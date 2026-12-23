@@ -16,6 +16,8 @@
    단위 원자 교체(ADR 0008)다.
    토크나이저 버전만 다른 만드는 중인 버전은 청킹과 임베딩 대신 현재 버전의 조각을 복사하고 키워드만
    다시 만든다(`keyword_copy`). 만드는 중인 버전에 쓰면 같은 작업 단위에서 전환 검사를 부른다.
+   임베딩 모델을 바꿔 서버가 더는 낼 수 없게 된 현재 버전은, 다른 대상 버전이 있으면 조각을 만들지
+   않는다(`unservable_current_ids`). 거기 남은 그 문서의 조각이 지금 내용의 것이 아니면 지운다.
 4. 작업을 `succeeded`로 끝낸다. 끝내는 일은 호출한 쪽(작업자)이 한다.
 
 문서에 쓰는 작업 단위는 모두 문서 행을 먼저, 작업 행을 마지막에 잠근다. 작업 행 조건이 어긋나면
@@ -54,7 +56,7 @@ from rag_engine.app.create_backup import CreateBackupDeps
 from rag_engine.app.index_failure import mark_version_failed
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.keyword_copy import read_copy_sources, rebuild_keywords
-from rag_engine.app.live_versions import live_index_versions
+from rag_engine.app.live_versions import live_index_versions, unservable_current_ids
 from rag_engine.app.lock_targets import Exclusive, follow_up, lock_targets
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.app.stranded_pending import clear_stranded_pending
@@ -71,6 +73,7 @@ from rag_engine.domain.entities import (
     Block,
     Chunk,
     ChunkDraft,
+    Document,
     DocumentContent,
     DocumentStatus,
     IndexState,
@@ -94,6 +97,7 @@ from rag_engine.domain.ports import (
     JobOutcome,
     KeywordTokenizer,
     SearchTimingStore,
+    Transaction,
     UnitOfWork,
 )
 
@@ -458,6 +462,7 @@ async def _replace_chunks(
     쓰기 전에 그 예외가 올라가 시도 전체가 일시 실패다."""
     async with deps.unit_of_work.begin() as transaction:
         versions = await live_index_versions(transaction, claim.group_id)
+        unservable = await unservable_current_ids(transaction, claim.group_id, versions)
         copies = await read_copy_sources(
             transaction, versions, job.index_document_id, claim.content_hash
         )
@@ -466,6 +471,8 @@ async def _replace_chunks(
     rejected: list[tuple[IndexVersion, ErrorCode]] = []
     try:
         for version in versions:
+            if version.id in unservable:
+                continue
             try:
                 prepared.append(
                     await _prepare(deps, version, content.blocks, copies.get(version.id))
@@ -497,7 +504,18 @@ async def _replace_chunks(
                 transaction, claim.group_id, Exclusive.BUILDING, also_exclusive=building
             )
             await hold_attempt(transaction, job)
-            writable = {version.id: version for version in targets.writable}
+            # 잠근 뒤의 값으로 다시 가른다. 그사이 재색인이 시작됐거나 모델 값이 돌아왔을 수 있다.
+            unservable = await unservable_current_ids(
+                transaction,
+                claim.group_id,
+                await live_index_versions(transaction, claim.group_id),
+            )
+            writable: dict[UUID, IndexVersion] = {}
+            for version in targets.writable:
+                if version.id in unservable:
+                    await _drop_stale_chunks(transaction, document, version)
+                else:
+                    writable[version.id] = version
             prepared_ids = {material.version.id for material in prepared}
             rejected_ids = {version.id for version, _ in rejected}
             if targets.unreached or not writable.keys() <= prepared_ids | rejected_ids:
@@ -564,6 +582,21 @@ async def _replace_chunks(
     finally:
         timer.write_ms += _elapsed_ms(started)
     return failure_code
+
+
+async def _drop_stale_chunks(
+    transaction: Transaction, document: Document, version: IndexVersion
+) -> None:
+    """새 조각을 만들지 않는 현재 버전(`unservable_current_ids`)에서, 지금 내용으로 만든 것이 아닌
+    문서의 조각을 지운다(원칙 VI). 지금 내용의 조각은 원천과 어긋나지 않아 남긴다. 색인 상태는
+    `indexed`였던 것만 지운다. `failed`를 지우면 문서의 실패 표시가 까닭 없이 사라진다."""
+    state = await transaction.index.get_state(document.id, version.id)
+    indexed = state if state is not None and state.status is IndexStateStatus.INDEXED else None
+    if indexed is not None and indexed.built_content_hash == document.content_hash:
+        return
+    await transaction.index.delete_chunks(document.id, version.id)
+    if indexed is not None:
+        await transaction.index.delete_state(document.id, version.id)
 
 
 async def _prepare(
