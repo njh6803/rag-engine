@@ -1,0 +1,241 @@
+== 0. 환경 ==
+  잰 때: 2026-12-23T05:42:43+00:00
+  Docker 클라이언트와 엔진: 29.9.2 29.9.2
+  이미지: pgvector/pgvector:0.8.7-pg18-trixie sha256:51dcadca82d9bf5a3b19a104723733d87a83eb1d2a69d5b19b26d09c6c0b0d0c
+  저장소 커밋: ca0004a96256b53471da439218aa066b8583262a
+  스키마의 판(alembic head): 0011
+  PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+  shared_buffers = 128MB
+  jit = on
+  jit_above_cost = 100000
+  max_parallel_workers_per_gather = 2
+
+== 1. 씨 뿌리기 ==
+  문서 100003건, 조각 5100개, 그룹 20개, 지식베이스 1개. 걸린 시간 19.1초(그 가운데 벡터 색인 만들기 4.8초)
+
+== 2. 칸 더하기(SQL. 제품의 마이그레이션이 아니다) ==
+  4.8ms | ALTER TABLE groups ADD COLUMN review_interval_days integer
+  3.6ms | ALTER TABLE groups ADD CONSTRAINT ck_groups_review_interval_days CHECK (review_interval_days BETWEEN 1 AND 3650)
+  2.5ms | ALTER TABLE documents ADD COLUMN reviewed_at timestamptz
+  2.6ms | ALTER TABLE documents ADD COLUMN effective_date_origin text
+  36.0ms | ALTER TABLE documents ADD CONSTRAINT ck_documents_effective_date_origin CHECK ((effective_date IS NULL) = (effective_date_origin IS NULL))
+
+== 3. 검색의 마지막 SELECT ==
+  제품의 문장에서 `g.name AS group_name`가 나오는 횟수: 1
+  `c.effective_date`가 나오는 횟수: 1
+  제품의 문장: 가운데값 40.4ms, 95번째 백분위 96.0ms, 가장 느린 것 116.8ms (60번)
+  칸을 더한 문장: 가운데값 41.9ms, 95번째 백분위 120.6ms, 가장 느린 것 134.6ms (60번)
+  계획(제품의 문장):
+        ->  Index Scan using pk_knowledge_bases on knowledge_bases (actual time=0.029..0.030 rows=1.00 loops=1)
+      ->  Nested Loop Left Join (actual time=31.961..32.456 rows=50.00 loops=1)
+            ->  Nested Loop (actual time=31.925..32.410 rows=50.00 loops=1)
+                  ->  Nested Loop (actual time=31.914..32.338 rows=50.00 loops=1)
+                        ->  Nested Loop (actual time=31.899..32.297 rows=50.00 loops=1)
+                              ->  Nested Loop (actual time=31.883..32.123 rows=50.00 loops=1)
+                                                ->  Hash Full Join (actual time=31.766..31.853 rows=51.00 loops=1)
+                                                      Hash Cond: (c_1.id = kw.id)
+                                                                        ->  Hash Join (actual time=0.064..29.504 rows=5100.00 loops=1)
+                                                                              Hash Cond: (c_1.group_id = knowledge_base_groups.group_id)
+                                                                              ->  Seq Scan on chunks c_1 (actual time=0.009..2.862 rows=5100.00 loops=1)
+                                                                              ->  Hash (actual time=0.010..0.012 rows=20.00 loops=1)
+                                                                                    ->  Bitmap Heap Scan on knowledge_base_groups (actual time=0.005..0.008 rows=20.00 loops=1)
+                                                                                          ->  Bitmap Index Scan on pk_knowledge_base_groups (actual time=0.003..0.003 rows=20.00 loops=1)
+                                                      ->  Hash (actual time=0.138..0.144 rows=1.00 loops=1)
+                                                            ->  Subquery Scan on kw (actual time=0.135..0.142 rows=1.00 loops=1)
+                                                                                    ->  Hash Join (actual time=0.118..0.122 rows=1.00 loops=1)
+                                                                                          Hash Cond: (c_2.group_id = knowledge_base_groups_1.group_id)
+                                                                                          ->  Bitmap Heap Scan on chunks c_2 (actual time=0.024..0.026 rows=1.00 loops=1)
+                                                                                                ->  Bitmap Index Scan on ix_chunks_keywords (actual time=0.019..0.020 rows=1.00 loops=1)
+                                                                                          ->  Hash (actual time=0.033..0.035 rows=20.00 loops=1)
+                                                                                                ->  Bitmap Heap Scan on knowledge_base_groups knowledge_base_groups_1 (actual time=0.025..0.027 rows=20.00 loops=1)
+                                                                                                      ->  Bitmap Index Scan on pk_knowledge_base_groups (actual time=0.008..0.008 rows=20.00 loops=1)
+                                    ->  Index Scan using pk_chunks on chunks c (actual time=0.004..0.004 rows=1.00 loops=50)
+                              ->  Index Scan using pk_documents on documents d (actual time=0.003..0.003 rows=1.00 loops=50)
+                              ->  Index Scan using pk_sources on sources s (actual time=0.007..0.008 rows=1.00 loops=1)
+                  ->  Index Scan using pk_groups on groups g (actual time=0.001..0.001 rows=1.00 loops=50)
+    Planning Time: 1.179 ms
+    Execution Time: 32.724 ms
+  계획(칸을 더한 문장):
+        ->  Index Scan using pk_knowledge_bases on knowledge_bases (actual time=0.019..0.021 rows=1.00 loops=1)
+      ->  Nested Loop Left Join (actual time=42.675..43.298 rows=50.00 loops=1)
+            ->  Nested Loop (actual time=42.649..43.260 rows=50.00 loops=1)
+                  ->  Nested Loop (actual time=42.640..43.173 rows=50.00 loops=1)
+                        ->  Nested Loop (actual time=42.625..43.126 rows=50.00 loops=1)
+                              ->  Nested Loop (actual time=42.607..42.914 rows=50.00 loops=1)
+                                                ->  Hash Full Join (actual time=42.496..42.584 rows=51.00 loops=1)
+                                                      Hash Cond: (c_1.id = kw.id)
+                                                                        ->  Hash Join (actual time=0.096..39.524 rows=5100.00 loops=1)
+                                                                              Hash Cond: (c_1.group_id = knowledge_base_groups.group_id)
+                                                                              ->  Seq Scan on chunks c_1 (actual time=0.006..3.578 rows=5100.00 loops=1)
+                                                                              ->  Hash (actual time=0.012..0.014 rows=20.00 loops=1)
+                                                                                    ->  Bitmap Heap Scan on knowledge_base_groups (actual time=0.005..0.008 rows=20.00 loops=1)
+                                                                                          ->  Bitmap Index Scan on pk_knowledge_base_groups (actual time=0.002..0.003 rows=20.00 loops=1)
+                                                      ->  Hash (actual time=0.117..0.124 rows=1.00 loops=1)
+                                                            ->  Subquery Scan on kw (actual time=0.115..0.123 rows=1.00 loops=1)
+                                                                                    ->  Hash Join (actual time=0.102..0.106 rows=1.00 loops=1)
+                                                                                          Hash Cond: (c_2.group_id = knowledge_base_groups_1.group_id)
+                                                                                          ->  Bitmap Heap Scan on chunks c_2 (actual time=0.020..0.021 rows=1.00 loops=1)
+                                                                                                ->  Bitmap Index Scan on ix_chunks_keywords (actual time=0.015..0.016 rows=1.00 loops=1)
+                                                                                          ->  Hash (actual time=0.030..0.031 rows=20.00 loops=1)
+                                                                                                ->  Bitmap Heap Scan on knowledge_base_groups knowledge_base_groups_1 (actual time=0.021..0.024 rows=20.00 loops=1)
+                                                                                                      ->  Bitmap Index Scan on pk_knowledge_base_groups (actual time=0.006..0.006 rows=20.00 loops=1)
+                                    ->  Index Scan using pk_chunks on chunks c (actual time=0.005..0.005 rows=1.00 loops=50)
+                              ->  Index Scan using pk_documents on documents d (actual time=0.004..0.004 rows=1.00 loops=50)
+                              ->  Index Scan using pk_sources on sources s (actual time=0.007..0.007 rows=1.00 loops=1)
+                  ->  Index Scan using pk_groups on groups g (actual time=0.001..0.001 rows=1.00 loops=50)
+    Planning Time: 1.733 ms
+    Execution Time: 43.775 ms
+  결과에 나온 (확인한 날, 확인 주기, 시행일)의 서로 다른 값
+    바꾸기 전 50줄: ['(None, None, None)']
+    바꾼 뒤 50줄: ["(datetime.datetime(2026, 12, 1, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')), 730, datetime.date(2026, 1, 1))"]
+  조각 표, 바꾸기 전: 행 5100개, 0181cedca25f0f194d0915c32120bc6e
+  조각 표, 바꾼 뒤:   행 5100개, 0181cedca25f0f194d0915c32120bc6e
+
+== 4. 오래된 문서의 수와 목록 ==
+-- 그룹 열에 확인 주기 30~1,095일, 나머지 열은 없음(오래된 문서가 많다) --
+  jit=on, 실패만 고른 수(지금 제품의 조건): 가운데값 710.5ms, 95번째 백분위 822.9ms, 가장 느린 것 822.9ms (3번)
+  jit=on, 오래됨과 실패를 함께 고른 수: 가운데값 1251.8ms, 95번째 백분위 1454.3ms, 가장 느린 것 1454.3ms (3번)
+  jit=off, 실패만 고른 수(지금 제품의 조건): 가운데값 484.7ms, 95번째 백분위 623.9ms, 가장 느린 것 623.9ms (3번)
+  jit=off, 오래됨과 실패를 함께 고른 수: 가운데값 476.1ms, 95번째 백분위 841.6ms, 가장 느린 것 841.6ms (3번)
+  살아 있는 문서 수: 결과 100003. 가운데값 80.4ms, 95번째 백분위 129.2ms, 가장 느린 것 129.2ms (9번)
+  오래된 문서 수: 결과 41470. 가운데값 243.2ms, 95번째 백분위 326.9ms, 가장 느린 것 326.9ms (9번)
+  목록 첫 쪽(최근에 들어온 차례): 결과 줄 50개. 가운데값 83.6ms, 95번째 백분위 95.2ms, 가장 느린 것 95.2ms (9번)
+  목록 첫 쪽(오래된 차례): 결과 줄 50개. 가운데값 289.2ms, 95번째 백분위 536.7ms, 가장 느린 것 536.7ms (9번)
+  계획(오래된 문서 수):
+    Aggregate (actual time=204.192..204.196 rows=1.00 loops=1)
+      ->  Nested Loop (actual time=2.641..200.508 rows=41470.00 loops=1)
+            ->  Hash Anti Join (actual time=2.602..65.239 rows=100003.00 loops=1)
+                  Hash Cond: (documents.source_id = sources.id)
+                  ->  Seq Scan on documents (actual time=2.571..51.302 rows=100003.00 loops=1)
+                        Filter: (deleted_at IS NULL)
+                  ->  Hash (actual time=0.018..0.019 rows=0.00 loops=1)
+                        Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                        ->  Seq Scan on sources (actual time=0.017..0.017 rows=0.00 loops=1)
+                              Filter: (deleted_at IS NOT NULL)
+                              Rows Removed by Filter: 1
+            ->  Index Scan using pk_groups on groups g (actual time=0.001..0.001 rows=0.41 loops=100003)
+                  Index Cond: (id = documents.group_id)
+                  Filter: (('2026-12-23 05:43:18.056588+00'::timestamp with time zone - GREATEST(documents.updated_at, documents.reviewed_at)) >= ((review_interval_days)::double precision * '24:00:00'::interval))
+                  Rows Removed by Filter: 1
+                  Index Searches: 100003
+    Planning Time: 0.385 ms
+    Execution Time: 204.272 ms
+  계획(목록 첫 쪽(최근에 들어온 차례)):
+    Limit (actual time=41.666..52.983 rows=50.00 loops=1)
+      ->  Nested Loop (actual time=41.664..52.973 rows=50.00 loops=1)
+            ->  Gather Merge (actual time=41.617..52.497 rows=119.00 loops=1)
+                  Workers Planned: 2
+                  Workers Launched: 2
+                  ->  Nested Loop Anti Join (actual time=0.101..0.635 rows=202.33 loops=3)
+                        ->  Parallel Index Scan Backward using pk_documents on documents (actual time=0.050..0.275 rows=202.33 loops=3)
+                              Filter: (deleted_at IS NULL)
+                              Index Searches: 1
+                        ->  Index Scan using pk_sources on sources (actual time=0.001..0.001 rows=0.00 loops=607)
+                              Index Cond: (id = documents.source_id)
+                              Filter: (deleted_at IS NOT NULL)
+                              Rows Removed by Filter: 1
+                              Index Searches: 607
+            ->  Index Scan using pk_groups on groups g (actual time=0.003..0.003 rows=0.42 loops=119)
+                  Index Cond: (id = documents.group_id)
+                  Filter: (('2026-12-23 05:43:18.056588+00'::timestamp with time zone - GREATEST(documents.updated_at, documents.reviewed_at)) >= ((review_interval_days)::double precision * '24:00:00'::interval))
+                  Rows Removed by Filter: 1
+                  Index Searches: 119
+    Planning Time: 0.306 ms
+    Execution Time: 53.090 ms
+-- 그룹 하나에만 확인 주기 1,820일(오래된 문서가 적다) --
+  jit=on, 실패만 고른 수(지금 제품의 조건): 가운데값 969.2ms, 95번째 백분위 1032.4ms, 가장 느린 것 1032.4ms (3번)
+  jit=on, 오래됨과 실패를 함께 고른 수: 가운데값 879.1ms, 95번째 백분위 1308.4ms, 가장 느린 것 1308.4ms (3번)
+  jit=off, 실패만 고른 수(지금 제품의 조건): 가운데값 437.9ms, 95번째 백분위 794.1ms, 가장 느린 것 794.1ms (3번)
+  jit=off, 오래됨과 실패를 함께 고른 수: 가운데값 571.3ms, 95번째 백분위 576.2ms, 가장 느린 것 576.2ms (3번)
+  살아 있는 문서 수: 결과 100003. 가운데값 42.9ms, 95번째 백분위 54.3ms, 가장 느린 것 54.3ms (9번)
+  오래된 문서 수: 결과 11. 가운데값 187.8ms, 95번째 백분위 239.8ms, 가장 느린 것 239.8ms (9번)
+  목록 첫 쪽(최근에 들어온 차례): 결과 줄 11개. 가운데값 234.3ms, 95번째 백분위 401.4ms, 가장 느린 것 401.4ms (9번)
+  목록 첫 쪽(오래된 차례): 결과 줄 11개. 가운데값 184.3ms, 95번째 백분위 586.0ms, 가장 느린 것 586.0ms (9번)
+  계획(오래된 문서 수):
+    Aggregate (actual time=375.231..375.235 rows=1.00 loops=1)
+      ->  Nested Loop (actual time=38.892..375.202 rows=11.00 loops=1)
+            ->  Hash Anti Join (actual time=2.163..121.387 rows=100003.00 loops=1)
+                  Hash Cond: (documents.source_id = sources.id)
+                  ->  Seq Scan on documents (actual time=2.128..80.762 rows=100003.00 loops=1)
+                        Filter: (deleted_at IS NULL)
+                  ->  Hash (actual time=0.022..0.023 rows=0.00 loops=1)
+                        Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                        ->  Seq Scan on sources (actual time=0.021..0.021 rows=0.00 loops=1)
+                              Filter: (deleted_at IS NOT NULL)
+                              Rows Removed by Filter: 1
+            ->  Index Scan using pk_groups on groups g (actual time=0.002..0.002 rows=0.00 loops=100003)
+                  Index Cond: (id = documents.group_id)
+                  Filter: (('2026-12-23 05:43:18.056588+00'::timestamp with time zone - GREATEST(documents.updated_at, documents.reviewed_at)) >= ((review_interval_days)::double precision * '24:00:00'::interval))
+                  Rows Removed by Filter: 1
+                  Index Searches: 100003
+    Planning Time: 0.354 ms
+    Execution Time: 375.307 ms
+  계획(목록 첫 쪽(최근에 들어온 차례)):
+    Limit (actual time=38.461..273.284 rows=11.00 loops=1)
+      ->  Nested Loop (actual time=38.460..273.268 rows=11.00 loops=1)
+            ->  Gather Merge (actual time=21.868..105.946 rows=100003.00 loops=1)
+                  Workers Planned: 2
+                  Workers Launched: 2
+                  ->  Nested Loop Anti Join (actual time=0.040..63.904 rows=33334.33 loops=3)
+                        ->  Parallel Index Scan Backward using pk_documents on documents (actual time=0.021..19.591 rows=33334.33 loops=3)
+                              Filter: (deleted_at IS NULL)
+                              Index Searches: 1
+                        ->  Index Scan using pk_sources on sources (actual time=0.001..0.001 rows=0.00 loops=100003)
+                              Index Cond: (id = documents.source_id)
+                              Filter: (deleted_at IS NOT NULL)
+                              Rows Removed by Filter: 1
+                              Index Searches: 100003
+            ->  Index Scan using pk_groups on groups g (actual time=0.001..0.001 rows=0.00 loops=100003)
+                  Index Cond: (id = documents.group_id)
+                  Filter: (('2026-12-23 05:43:18.056588+00'::timestamp with time zone - GREATEST(documents.updated_at, documents.reviewed_at)) >= ((review_interval_days)::double precision * '24:00:00'::interval))
+                  Rows Removed by Filter: 1
+                  Index Searches: 100003
+    Planning Time: 0.366 ms
+    Execution Time: 273.361 ms
+
+== 5. 시행일을 적을 때 조각의 복사 칸을 고치는 시간 ==
+  조각 100개 문서, 조각의 복사 칸 고치기 1번째: 838.8ms
+  조각 100개 문서, 조각의 복사 칸 고치기 2번째: 463.0ms
+  조각 100개 문서, 조각의 복사 칸 고치기 3번째: 499.4ms
+  조각 100개 문서, 문서 행 하나만 고치기: 42.4ms
+  조각 500개 문서, 조각의 복사 칸 고치기 1번째: 3458.0ms
+  조각 500개 문서, 조각의 복사 칸 고치기 2번째: 2114.5ms
+  조각 500개 문서, 문서 행 하나만 고치기: 31.5ms
+  조각 1500개 문서, 조각의 복사 칸 고치기 1번째: 8094.1ms
+  조각 1500개 문서, 문서 행 하나만 고치기: 55.0ms
+
+== 6. 시간 셈 ==
+  데이터베이스 시간대 UTC
+    경계 1초 앞: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    경계: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+    경계 1초 뒤: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+    확인한 날이 더 늦다: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 더 늦다: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    확인 주기 없음: 파이썬(빼기) None, SQL(빼기, 24시간) None, SQL(더하기, '1 day') None
+    갱신일이 미래: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 9999년: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 1년: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+  데이터베이스 시간대 America/New_York
+    경계 1초 앞: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') True
+    경계: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+    경계 1초 뒤: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+    확인한 날이 더 늦다: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 더 늦다: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    확인 주기 없음: 파이썬(빼기) None, SQL(빼기, 24시간) None, SQL(더하기, '1 day') None
+    갱신일이 미래: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 9999년: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 1년: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+  데이터베이스 시간대 Asia/Seoul
+    경계 1초 앞: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    경계: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+    경계 1초 뒤: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+    확인한 날이 더 늦다: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 더 늦다: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    확인 주기 없음: 파이썬(빼기) None, SQL(빼기, 24시간) None, SQL(더하기, '1 day') None
+    갱신일이 미래: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 9999년: 파이썬(빼기) False, SQL(빼기, 24시간) False, SQL(더하기, '1 day') False
+    갱신일이 1년: 파이썬(빼기) True, SQL(빼기, 24시간) True, SQL(더하기, '1 day') True
+  파이썬 더하기(9999-12-31에 30일): OverflowError(date value out of range)
+
+== 치우기: docker rm -f -v rag-freshness-probe-73f2c35c 종료 코드 0 ==
+  전체 98초
