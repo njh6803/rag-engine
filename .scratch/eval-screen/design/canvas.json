@@ -1,0 +1,813 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T23:41:41Z"
+ },
+ "title": "rag-engine eval-screen 화면 · screens-prompt.md",
+ "launch": {
+  "view": "canvas",
+  "page": "p2"
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "name": "1. 고를 화면"
+  },
+  {
+   "id": "p2",
+   "name": "2. 고른 안으로 그린 화면"
+  },
+  {
+   "id": "parts",
+   "name": "부품"
+  }
+ ],
+ "boards": {
+  "cmp-nav.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 256,
+   "h": 500,
+   "title": "부품: 옆 탐색(검색 평가를 더함)",
+   "page": "parts"
+  },
+  "cmp-topbar.dc.html": {
+   "x": 0,
+   "y": 620,
+   "w": 375,
+   "h": 160,
+   "title": "부품: 위 막대(검색 평가를 더함)",
+   "page": "parts"
+  },
+  "cmp-badge.dc.html": {
+   "x": 0,
+   "y": 900,
+   "w": 160,
+   "h": 40,
+   "title": "부품: 상태 표시(평가 상태를 더함)",
+   "page": "parts"
+  },
+  "cmp-account.dc.html": {
+   "x": 0,
+   "y": 1060,
+   "w": 256,
+   "h": 160,
+   "title": "부품: 계정 메뉴",
+   "page": "parts"
+  },
+  "first-a.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 760,
+   "title": "첫 화면 안 1: 세트와 지식베이스 짝마다 한 줄",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "first-b.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1260,
+   "title": "첫 화면 안 2: 실행을 최신순으로 늘어놓기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "first-c.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 760,
+   "title": "첫 화면 안 3: 평가 세트부터 들어가기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "run-a.dc.html": {
+   "x": 0,
+   "y": 1420,
+   "w": 1280,
+   "h": 1340,
+   "title": "결과 안 1: 요약 숫자를 위에 두고 탭으로 나누기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "run-b.dc.html": {
+   "x": 1360,
+   "y": 1420,
+   "w": 1280,
+   "h": 2100,
+   "title": "결과 안 2: 한 장에 이어 붙이기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "run-c.dc.html": {
+   "x": 2720,
+   "y": 1420,
+   "w": 1280,
+   "h": 1060,
+   "title": "결과 안 3: 질의 표를 가운데 두고 왼쪽에서 거르기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "miss-a.dc.html": {
+   "x": 0,
+   "y": 3680,
+   "w": 1280,
+   "h": 1220,
+   "title": "놓친 질의 안 1: 조각마다 한 줄, 단계가 열",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "miss-b.dc.html": {
+   "x": 1360,
+   "y": 3680,
+   "w": 1280,
+   "h": 1560,
+   "title": "놓친 질의 안 2: 네 단계를 나란히 세우기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "miss-c.dc.html": {
+   "x": 2720,
+   "y": 3680,
+   "w": 1280,
+   "h": 980,
+   "title": "놓친 질의 안 3: 목록 옆 판에서 열기",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "eval.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 760,
+   "title": "첫 화면: 평가 결과 탭",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "eval-round-failed.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 760,
+   "title": "첫 화면: 일정으로 돌린 평가가 실패했을 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "eval-sets.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 620,
+   "title": "첫 화면: 평가 세트 탭",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "eval-empty.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 640,
+   "title": "첫 화면: 평가 세트가 하나도 없을 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "pair.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 1280,
+   "title": "짝의 화면: 흐름, 지난 평가, 일정",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "pair-drop.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 1320,
+   "title": "짝의 화면: 기준보다 떨어짐, 시작하지 않은 회차",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "pair-nobase.dc.html": {
+   "x": 8160,
+   "y": 0,
+   "w": 1280,
+   "h": 860,
+   "title": "짝의 화면: 기준 실행과 일정이 없을 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "set.dc.html": {
+   "x": 0,
+   "y": 1480,
+   "w": 1280,
+   "h": 1240,
+   "title": "평가 세트 하나",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "set-query.dc.html": {
+   "x": 1360,
+   "y": 1480,
+   "w": 1280,
+   "h": 1240,
+   "title": "질의 추가와 수정 창(글귀가 문서에 없을 때)",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "set-csv.dc.html": {
+   "x": 2720,
+   "y": 1480,
+   "w": 1280,
+   "h": 1080,
+   "title": "CSV 올리기 창: 새 평가 세트",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "set-csv-again.dc.html": {
+   "x": 4080,
+   "y": 1480,
+   "w": 1280,
+   "h": 900,
+   "title": "CSV 다시 올리기 창: 모두 바꾸기와 덧붙이기",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "set-csv-bad.dc.html": {
+   "x": 5440,
+   "y": 1480,
+   "w": 1280,
+   "h": 900,
+   "title": "CSV에 틀린 줄이 있을 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "set-csv-done.dc.html": {
+   "x": 6800,
+   "y": 1480,
+   "w": 1280,
+   "h": 900,
+   "title": "CSV를 올린 뒤",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "set-delete-busy.dc.html": {
+   "x": 8160,
+   "y": 1480,
+   "w": 1280,
+   "h": 700,
+   "title": "평가 세트 삭제: 도는 평가가 있을 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "set-delete.dc.html": {
+   "x": 9520,
+   "y": 1480,
+   "w": 1280,
+   "h": 620,
+   "title": "평가 세트 삭제 확인",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "start.dc.html": {
+   "x": 0,
+   "y": 2880,
+   "w": 1280,
+   "h": 960,
+   "title": "평가 시작 창",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "start-locked.dc.html": {
+   "x": 1360,
+   "y": 2880,
+   "w": 1280,
+   "h": 960,
+   "title": "평가 시작 창: 판정이 잠긴 지식베이스",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "going.dc.html": {
+   "x": 2720,
+   "y": 2880,
+   "w": 1280,
+   "h": 640,
+   "title": "평가 하나: 도는 중",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "waiting.dc.html": {
+   "x": 4080,
+   "y": 2880,
+   "w": 1280,
+   "h": 640,
+   "title": "평가 하나: 대기 중",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "canceled.dc.html": {
+   "x": 5440,
+   "y": 2880,
+   "w": 1280,
+   "h": 640,
+   "title": "평가 하나: 취소됨",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "failed.dc.html": {
+   "x": 6800,
+   "y": 2880,
+   "w": 1280,
+   "h": 640,
+   "title": "평가 하나: 오류로 멈춤",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "run.dc.html": {
+   "x": 0,
+   "y": 4000,
+   "w": 1280,
+   "h": 1360,
+   "title": "결과: 요약 탭(탭을 누르면 바뀜)",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "run-miss.dc.html": {
+   "x": 1360,
+   "y": 4000,
+   "w": 1280,
+   "h": 1240,
+   "title": "결과: 놓친 질의 탭",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "run-noeval.dc.html": {
+   "x": 2720,
+   "y": 4000,
+   "w": 1280,
+   "h": 860,
+   "title": "결과: 평가할 수 없음 탭",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "run-all.dc.html": {
+   "x": 4080,
+   "y": 4000,
+   "w": 1280,
+   "h": 1180,
+   "title": "결과: 모든 질의 탭",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "run-settings.dc.html": {
+   "x": 5440,
+   "y": 4000,
+   "w": 1280,
+   "h": 860,
+   "title": "결과: 그때의 설정 탭",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "miss.dc.html": {
+   "x": 0,
+   "y": 5520,
+   "w": 1280,
+   "h": 1560,
+   "title": "놓친 질의: 단계별 보기(보기 단추를 누르면 바뀜)",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "miss-piece.dc.html": {
+   "x": 1360,
+   "y": 5520,
+   "w": 1280,
+   "h": 1220,
+   "title": "놓친 질의: 조각별 보기",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "miss-side.dc.html": {
+   "x": 2720,
+   "y": 5520,
+   "w": 1280,
+   "h": 1120,
+   "title": "놓친 질의: 목록 옆 보기",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "compare.dc.html": {
+   "x": 0,
+   "y": 7240,
+   "w": 1280,
+   "h": 1500,
+   "title": "평가 실행 비교",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "cmp-schedule.dc.html": {
+   "x": 0,
+   "y": 1340,
+   "w": 480,
+   "h": 480,
+   "title": "부품: 평가 일정 고르기",
+   "page": "parts"
+  },
+  "sched.dc.html": {
+   "x": 0,
+   "y": 8900,
+   "w": 1280,
+   "h": 1180,
+   "title": "일정 수정 창",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "sched-new.dc.html": {
+   "x": 1360,
+   "y": 8900,
+   "w": 1280,
+   "h": 1400,
+   "title": "일정 생성 창: 기준 실행이 없을 때, 직접 쓰기",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "sched-delete.dc.html": {
+   "x": 2720,
+   "y": 8900,
+   "w": 1280,
+   "h": 640,
+   "title": "일정 삭제 확인",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "run-delete.dc.html": {
+   "x": 4080,
+   "y": 8900,
+   "w": 1280,
+   "h": 640,
+   "title": "평가 실행 삭제 확인: 기준 실행일 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "judge-confirm.dc.html": {
+   "x": 0,
+   "y": 10460,
+   "w": 1280,
+   "h": 860,
+   "title": "LLM 판정 확인 창",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "judge-locked.dc.html": {
+   "x": 1360,
+   "y": 10460,
+   "w": 1280,
+   "h": 1420,
+   "title": "판정이 잠김: 지식베이스가 허용하지 않음",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "judge-nokey.dc.html": {
+   "x": 2720,
+   "y": 10460,
+   "w": 1280,
+   "h": 1420,
+   "title": "판정이 잠김: 판정기가 설정되지 않음",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "judge-going.dc.html": {
+   "x": 4080,
+   "y": 10460,
+   "w": 1280,
+   "h": 1420,
+   "title": "판정 중",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "judge-failed.dc.html": {
+   "x": 5440,
+   "y": 10460,
+   "w": 1280,
+   "h": 1420,
+   "title": "판정 실패",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "judge-skipped.dc.html": {
+   "x": 6800,
+   "y": 10460,
+   "w": 1280,
+   "h": 1420,
+   "title": "판정 건너뜀: 일정으로 돈 평가",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "judged.dc.html": {
+   "x": 8160,
+   "y": 10460,
+   "w": 1280,
+   "h": 1560,
+   "title": "판정이 끝난 결과",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "cands.dc.html": {
+   "x": 9520,
+   "y": 10460,
+   "w": 1280,
+   "h": 1040,
+   "title": "빠진 정답 후보 탭",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "cand-add.dc.html": {
+   "x": 10880,
+   "y": 10460,
+   "w": 1280,
+   "h": 1040,
+   "title": "기대 근거에 추가하는 창",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "dash.dc.html": {
+   "x": 0,
+   "y": 12180,
+   "w": 1280,
+   "h": 980,
+   "title": "대시보드: 확인 필요에 평가 줄을 더함",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "dash-m.dc.html": {
+   "x": 0,
+   "y": 13900,
+   "w": 375,
+   "h": 1900,
+   "title": "대시보드, 375",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "kb-export.dc.html": {
+   "x": 1360,
+   "y": 12180,
+   "w": 1280,
+   "h": 1560,
+   "title": "지식베이스 설정: LLM으로 내보내기 허용을 더함",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "cmp-uuid.dc.html": {
+   "x": 0,
+   "y": 1940,
+   "w": 480,
+   "h": 80,
+   "title": "부품: UUID(바꾸지 않음)",
+   "page": "parts"
+  },
+  "kb-delete.dc.html": {
+   "x": 2720,
+   "y": 12180,
+   "w": 1280,
+   "h": 760,
+   "title": "지식베이스 삭제 확인: 평가와 일정 건수를 더함",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "kb-delete-busy.dc.html": {
+   "x": 4080,
+   "y": 12180,
+   "w": 1280,
+   "h": 880,
+   "title": "지식베이스 삭제: 도는 평가가 있을 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "eval-m.dc.html": {
+   "x": 455,
+   "y": 13900,
+   "w": 375,
+   "h": 1500,
+   "title": "첫 화면, 375",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "run-m.dc.html": {
+   "x": 910,
+   "y": 13900,
+   "w": 375,
+   "h": 2560,
+   "title": "결과: 요약 탭, 375",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "miss-m.dc.html": {
+   "x": 1365,
+   "y": 13900,
+   "w": 375,
+   "h": 2100,
+   "title": "놓친 질의, 375(단추를 누르면 바뀜)",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "miss-m-piece.dc.html": {
+   "x": 1820,
+   "y": 13900,
+   "w": 375,
+   "h": 2100,
+   "title": "놓친 질의, 375: 조각별 보기",
+   "page": "p2",
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "cmp-nav.dc.html",
+  "cmp-topbar.dc.html",
+  "cmp-badge.dc.html",
+  "cmp-account.dc.html",
+  "first-a.dc.html",
+  "first-b.dc.html",
+  "first-c.dc.html",
+  "run-a.dc.html",
+  "run-b.dc.html",
+  "run-c.dc.html",
+  "miss-a.dc.html",
+  "miss-b.dc.html",
+  "miss-c.dc.html",
+  "eval.dc.html",
+  "eval-round-failed.dc.html",
+  "eval-sets.dc.html",
+  "eval-empty.dc.html",
+  "pair.dc.html",
+  "pair-drop.dc.html",
+  "pair-nobase.dc.html",
+  "set.dc.html",
+  "set-query.dc.html",
+  "set-csv.dc.html",
+  "set-csv-again.dc.html",
+  "set-csv-bad.dc.html",
+  "set-csv-done.dc.html",
+  "set-delete-busy.dc.html",
+  "set-delete.dc.html",
+  "start.dc.html",
+  "start-locked.dc.html",
+  "going.dc.html",
+  "waiting.dc.html",
+  "canceled.dc.html",
+  "failed.dc.html",
+  "run.dc.html",
+  "run-miss.dc.html",
+  "run-noeval.dc.html",
+  "run-all.dc.html",
+  "run-settings.dc.html",
+  "miss.dc.html",
+  "miss-piece.dc.html",
+  "miss-side.dc.html",
+  "compare.dc.html",
+  "cmp-schedule.dc.html",
+  "sched.dc.html",
+  "sched-new.dc.html",
+  "sched-delete.dc.html",
+  "run-delete.dc.html",
+  "judge-confirm.dc.html",
+  "judge-locked.dc.html",
+  "judge-nokey.dc.html",
+  "judge-going.dc.html",
+  "judge-failed.dc.html",
+  "judge-skipped.dc.html",
+  "judged.dc.html",
+  "cands.dc.html",
+  "cand-add.dc.html",
+  "dash.dc.html",
+  "dash-m.dc.html",
+  "kb-export.dc.html",
+  "cmp-uuid.dc.html",
+  "kb-delete.dc.html",
+  "kb-delete-busy.dc.html",
+  "eval-m.dc.html",
+  "run-m.dc.html",
+  "miss-m.dc.html",
+  "miss-m-piece.dc.html"
+ ],
+ "notes": {
+  "memo-first": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p1",
+   "text": "첫 화면: 메뉴 '검색 평가'를 누르면 처음 뜨는 화면\n\n안 1. 세트와 지식베이스의 짝마다 한 줄. 어느 평가가 떨어졌는지가 한눈에 보이고, 줄을 누르면 그 짝의 그래프와 지난 실행으로 갑니다. 아직 돌리지 않은 세트는 '평가 세트' 탭에만 보입니다.\n안 2. 실행을 최신순으로. 두 줄을 체크해 바로 비교합니다. 매일 도는 일정이 있으면 그 실행이 목록을 채웁니다.\n안 3. 평가 세트부터. 세트를 누르면 그 안에 질의, 실행, 일정 탭이 있습니다. 지난 회차의 흐름은 세트 안에서만 보입니다."
+  },
+  "memo-run": {
+   "x": -760,
+   "y": 1420,
+   "w": 600,
+   "page": "p1",
+   "text": "실행 하나의 결과: 끝난 평가를 누르면 뜨는 화면\n\n안 1. 요약 숫자는 늘 위에 있고 나머지는 탭입니다. 한 번에 보는 양이 적습니다.\n안 2. 한 장에 모두 이어 붙입니다. 누르지 않고 내려가며 다 봅니다. 화면이 깁니다.\n안 3. 질의 표가 가운데이고 왼쪽에서 거릅니다. 놓친 질의를 바로 훑지만, 단계와 문체마다의 표는 한 번 더 눌러야 나옵니다."
+  },
+  "memo-miss": {
+   "x": -760,
+   "y": 3680,
+   "w": 600,
+   "page": "p1",
+   "text": "놓친 질의를 여는 방식\n\n안 1. 조각마다 한 줄, 단계가 열. 기대 근거가 든 조각이 3위, 10위 밖, 8위, 10위 밖으로 움직인 것이 한 줄에 보입니다. 화면 하나를 다 씁니다.\n안 2. 네 단계를 나란히. 단계마다 무엇이 위에 왔는지 견주기 쉽고, 글은 눌러야 아래에 보입니다. 화면 하나를 다 씁니다.\n안 3. 목록 옆 판. 목록을 떠나지 않고 다음 질의로 넘어갑니다. 단계는 한 번에 하나만 보입니다.\n\n저장하는 것이 단계마다 위쪽 10개라서 그 밖의 순위는 '10위 밖'으로 적습니다."
+  },
+  "memo-ds": {
+   "x": -760,
+   "y": 4560,
+   "w": 600,
+   "page": "p1",
+   "text": "디자인 시스템: Agent OS 디자인 시스템, 읽은 버전 1797956376-2953\n숫자와 이름은 모두 지어낸 예시입니다."
+  },
+  "memo-choice": {
+   "x": -1480,
+   "y": 0,
+   "w": 600,
+   "page": "p2",
+   "text": "2026-12-23 고른 것: 첫 화면은 안 1(짝마다 한 줄), 결과 화면은 안 1(숫자는 위, 나머지는 탭), 놓친 질의는 안 2(네 단계를 나란히)가 처음 보기이고 안 1과 안 3도 '보기' 단추로 바꿔 본다.\n\n2026-12-23 확정: 이 쪽의 화면 52장과 부품 6개를 사람이 '이대로 확정'이라고 답했다. 확정하기 전에 '지식베이스 삭제 확인: 평가와 일정 건수를 더함, 지식베이스 삭제: 도는 평가가 있을 때 화면이 짤려 있어'라고 해서 두 창을 위쪽부터 놓이게 고쳤고, 모든 화면을 띄워 보며 잘린 메뉴와 높이도 고쳤다. 쪽 1의 안 아홉은 아티팩트에만 남긴다.\n\n2026-12-23 확정을 거둠: 커밋 전 셀프 리뷰가 틀린 곳을 찾아 고친 뒤 다시 확정받는다. 사람이 청한 고침이 아니라 리뷰가 낸 것이다. 고칠 것: (1) 문서 경로를 누르면 문서 화면으로 가게 한다. (2) 375 결과 화면에 알림 둘(문서만 적은 기대 근거, 평가 세트가 수정됨)을 더한다. (3) 짝의 화면에 견준 질의 수를 적는다. (4) 나올 수 없는 숫자를 고친다(기준 0.902, 영업 문의 0.842, 꼬리표 없음의 놓침 6건, LLM이 관련 있다고 본 비율 0.412와 빠진 정답 후보 23건). (5) 사실과 다른 풀이를 고친다(리랭크에서 밀림, nDCG@10, 평가할 수 없음, CSV의 칸 수, 작업자 하나). (6) 삭제 창의 '지웁니다'를 '삭제합니다'로, 도는 평가가 있을 때의 '취소'를 '닫기'로 바꾼다. (7) 기준이 없는 짝에서 기다리는 평가를 지난 평가 실행과 나눠 보인다. (8) 대시보드 375의 메뉴가 375 첫 화면으로 가게 한다. 여덟을 모두 고쳤다. 빠진 정답 후보가 수백 건일 수 있어 그 탭에도 문체와 꼬리표로 거르는 칸을 더했다.\n\n2026-12-23 다시 확정: 사람이 고친 화면을 보고 '이대로 확정'이라고 답했다. 쪽 2의 화면 52장과 부품 6개, canvas.json을 저장소로 옮긴다. 쪽 1의 안 아홉은 아티팩트에만 남긴다."
+  },
+  "memo-eval-2": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p2",
+   "text": "첫 화면과 짝의 화면\n\n고른 안 1입니다. 탭은 평가 결과와 평가 세트 둘입니다. 줄을 누르면 그 짝의 화면으로 가고, 거기에 흐름 그래프와 지난 평가 실행과 일정이 있습니다.\n끝난 지 90일은 설정값의 기본이라 설치마다 다를 수 있습니다."
+  },
+  "memo-set-2": {
+   "x": -760,
+   "y": 1480,
+   "w": 600,
+   "page": "p2",
+   "text": "평가 세트\n\nCSV에 틀린 줄이 있으면 아무것도 저장하지 않습니다. 문서를 찾지 못한 줄은 틀린 줄이 아니라서 저장한 뒤 '확인 필요'로 보입니다(ADR 0036).\nCSV의 칸 이름은 그림에서 지은 것이고 명세가 정합니다."
+  },
+  "memo-start-2": {
+   "x": -760,
+   "y": 2880,
+   "w": 600,
+   "page": "p2",
+   "text": "평가 시작과 진행\n\n판정이 잠긴 지식베이스를 고르면 까닭과 설정으로 가는 길을 보입니다. 취소됐거나 오류로 멈춘 평가는 지표를 내지 않습니다."
+  },
+  "memo-run-2": {
+   "x": -760,
+   "y": 4000,
+   "w": 600,
+   "page": "p2",
+   "text": "결과 화면\n\n고른 안 1입니다. 재생 단추를 누르면 탭이 실제로 바뀝니다.\n사람이 물어 더한 것: nDCG@10과 재현율@10. 평가 코드가 이미 계산하던 값이고 처음 그림에서 빠져 있었습니다."
+  },
+  "memo-miss-2": {
+   "x": -760,
+   "y": 5520,
+   "w": 600,
+   "page": "p2",
+   "text": "놓친 질의\n\n처음 보기는 고른 안 2(단계별)입니다. '보기'에서 조각별(안 1)과 목록 옆(안 3)으로 바꿉니다. 보던 질의는 그대로이고, 마지막에 고른 보기를 그 브라우저가 기억합니다(기억은 그림에서 동작하지 않습니다).\n재생 단추를 누르면 실제로 바뀝니다. 오른쪽 둘은 바꾼 뒤의 모습입니다."
+  },
+  "memo-compare-2": {
+   "x": -760,
+   "y": 7240,
+   "w": 600,
+   "page": "p2",
+   "text": "평가 실행 비교\n\n지난 평가 실행 목록에서 둘을 고르고 '비교'를 누르면 옵니다. 둘에 함께 든 질의만으로 다시 계산합니다."
+  },
+  "memo-sched-2": {
+   "x": -760,
+   "y": 8900,
+   "w": 600,
+   "page": "p2",
+   "text": "일정과 삭제\n\n때를 고르는 칸은 백업 예약에서 확정한 부품이고 글만 평가에 맞게 바꿨습니다."
+  },
+  "memo-judge-2": {
+   "x": -760,
+   "y": 10460,
+   "w": 600,
+   "page": "p2",
+   "text": "LLM 판정과 빠진 정답 후보\n\n결과 화면 하나가 판정 상태에 따라 머리만 달라집니다. 판정기의 모델과 주소는 보이지 않습니다(ADR 0036)."
+  },
+  "memo-other-2": {
+   "x": -760,
+   "y": 12180,
+   "w": 600,
+   "page": "p2",
+   "text": "앞 기능이 확정한 화면에 더하는 칸\n\n대시보드의 '확인 필요' 줄, 지식베이스 설정의 'LLM으로 내보내기 허용', 삭제 확인 창의 평가 실행과 일정 건수입니다. 나머지는 확정한 그대로입니다. 대시보드의 예시 가운데 '영업 지원 지식베이스의 검색이 멈췄습니다' 줄은 이 화면들의 값과 어긋나 평가 줄로 바꿨습니다."
+  },
+  "memo-m-2": {
+   "x": -760,
+   "y": 13900,
+   "w": 600,
+   "page": "p2",
+   "text": "375 화면\n\n표 대신 줄을 세로로 쌓습니다. 놓친 질의는 단계를 하나씩 고르고, 화면이 좁아 '목록 옆' 보기는 두지 않습니다."
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Agent OS 디자인 시스템",
+   "namespace": "agent-os",
+   "artifact": "https://claude.ai/artifact/8ttLDZQqchfD2ao1XG56GH",
+   "version": "1797956376-2953",
+   "copiedAt": "2026-12-22T23:41:41Z"
+  }
+ ]
+}

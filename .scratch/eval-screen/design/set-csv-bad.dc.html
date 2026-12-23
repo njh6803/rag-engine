@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>CSV에 틀린 줄이 있을 때</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="set" hint-size="100%,900px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: var(--spacing-8) var(--spacing-4);">
+<dialog open aria-labelledby="dlg-bad" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 640px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-bad" class="text-body font-semibold" style="margin: 0;">사내 규정 질의에 CSV 올리기</h2>
+<div role="alert" class="flex items-start gap-3 flex-wrap" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);"><span style="display: inline-flex; color: var(--danger); padding-top: 2px;"><span style="display: inline-flex; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16" label="오류"></x-import></span></span><div class="flex flex-col gap-1 flex-1" style="min-width: 220px;"><span class="text-body font-semibold">저장하지 않았습니다. 틀린 줄이 4개 있습니다</span><span class="text-small text-text-muted">파일을 수정해 다시 올리세요. 평가 세트는 올리기 전 그대로입니다.</span></div></div>
+<div class="flex flex-col gap-2"><span class="text-small font-medium">파일</span><div class="flex items-center justify-between gap-3 flex-wrap" style="padding: var(--spacing-3) var(--spacing-4); border: 1px dashed var(--border-control); border-radius: var(--radius-m); background: var(--bg);"><span class="flex items-center gap-2" style="min-width: 0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="M12 3v12"></path><path vector-effect="non-scaling-stroke" d="m17 8-5-5-5 5"></path><path vector-effect="non-scaling-stroke" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path></svg><span class="font-mono text-mono" style="overflow-wrap: anywhere;">사내-규정-질의-12월.csv</span><span class="text-small text-text-muted">91 KB</span></span><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">다른 파일 고르기</x-import></div></div>
+<div style="overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<table class="t w-full text-table" aria-label="틀린 줄" style="border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 12%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: right;">줄</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 18%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">칸</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 70%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">까닭</th></tr></thead>
+<tbody>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: right; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">14</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">source</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);">비어 있습니다. 원천 이름을 적으세요.</td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: right; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">52</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">style</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">문장</span>은 쓸 수 없습니다. 문장형이나 키워드형을 적거나 비우세요.</td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: right; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">52</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">page</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">십이</span>는 숫자가 아닙니다.</td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: right; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">118</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">passage</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);">글귀와 쪽을 함께 적었습니다. 하나만 적으세요.</td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: right; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">207</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="text-small text-text-muted">줄 전체</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border);">칸이 9개입니다. 8개여야 합니다. 글귀에 쉼표가 있으면 따옴표로 감싸세요.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">닫기</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">다시 올리기</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {"yes": true, "no": false};
+  }
+}
+</script>
+</body>
+</html>

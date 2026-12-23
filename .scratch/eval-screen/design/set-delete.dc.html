@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>평가 세트 삭제 확인</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="eval-sets" menu="{{ no }}" hint-size="100%,620px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: var(--spacing-8) var(--spacing-4);">
+<dialog open aria-labelledby="dlg-del" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 520px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="dlg-del" class="text-body font-semibold" style="margin: 0;">사내 규정 질의 평가 세트를 삭제합니다</h2>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6); padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><dt class="text-text-muted">질의</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">310</span>건</dd><dt class="text-text-muted">함께 삭제되는 평가 실행</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">5</span>건, 기준 실행 <span class="font-mono text-mono">12-02 14:10</span> 포함</dd><dt class="text-text-muted">함께 삭제되는 일정</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">1</span>건, 매주 월요일 <span class="font-mono text-mono">03:00</span></dd></dl>
+<p class="text-body" style="margin: 0;">평가 세트와 그 세트로 돌린 평가 실행, 일정을 바로 삭제합니다. 되돌릴 수 없습니다. 문서와 지식베이스는 그대로 남습니다.</p>
+<div class="flex items-center gap-2 " style=""><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">먼저 CSV로 내려받기</x-import></div>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="danger" type="button">평가 세트 삭제</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 620}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {"yes": true, "no": false};
+  }
+}
+</script>
+</body>
+</html>
