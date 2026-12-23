@@ -40,3 +40,9 @@
 | [0034](0034-the-requester-comes-in-mcp-meta-and-is-trusted-as-sent-or-verified-by-a-signed-assertion.md) | 요청자는 MCP `_meta`의 정해진 키로 받고, 보낸 값을 믿는 방식과 서명된 증명을 확인하는 방식을 설치 설정으로 고르며, 원칙 V의 문장을 고친다 | accepted | 2026-12-22 |
 | [0035](0035-stale-documents-are-flagged-by-a-per-group-review-interval-and-cleared-by-operator-review.md) | 오래됨은 그룹마다 정한 확인 주기로 가르고 운영자의 확인으로 끄며, 검색 결과에는 표시만 싣고, 시행일은 원천이 보낸 값을 먼저 쓴다 | accepted | 2026-12-23 |
 | [0036](0036-search-evaluation-runs-on-the-admin-page-and-keeps-sets-and-results-in-the-product-database.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 보며, 평가 세트와 결과를 조각의 글까지 제품 데이터베이스에 둔다 | accepted | 2026-12-22 |
+| [0038](0038-sql-sources-wrap-one-operator-select-and-map-columns-to-document-fields.md) | SQL 원천은 운영자가 쓴 SELECT를 서버가 감싸 읽고, 칼럼마다 고른 쓰임대로 문서를 만든다 | accepted | 2026-12-23 |
+| [0039](0039-database-connections-are-registered-apart-and-passwords-are-encrypted-with-a-key-in-env.md) | 데이터베이스에 접속하는 정보는 '연결'로 따로 등록하고, 비밀번호는 `.env`의 열쇠로 암호화해 저장한다 | accepted | 2026-12-23 |
+| [0040](0040-four-databases-ship-with-drivers-and-the-rest-connect-through-an-odbc-slot.md) | 데이터베이스 넷은 드라이버를 이미지에 넣어 바로 붙이고, 나머지는 설치처가 드라이버 파일을 넣어 ODBC로 붙인다 | accepted | 2026-12-23 |
+| [0041](0041-attachments-are-their-own-documents-with-a-parent-document-field.md) | 첨부는 글과 따로 검색되는 문서로 두고, 문서에 '부모 문서' 칸을 두어 글의 권한과 값을 물려받게 한다 | accepted | 2026-12-23 |
+| [0042](0042-transforms-turn-one-document-into-zero-or-more-and-run-on-every-source.md) | 변환은 문서 하나를 받아 0개에서 여럿까지 돌려주는 플러그인이고, 모든 원천에서 켤 수 있다 | accepted | 2026-12-23 |
+| [0043](0043-change-only-sync-joins-full-sync-and-sources-have-two-schedules.md) | 목록 전체를 대 보는 전체 동기화에, 지난번 뒤로 바뀐 글만 읽는 변경분 동기화를 더하고 일정을 둘로 둔다 | accepted | 2026-12-23 |
