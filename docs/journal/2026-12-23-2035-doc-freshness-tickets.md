@@ -150,7 +150,7 @@ Critical과 Major는 없고 Minor 5, Nit 5, 판단거리 1이다. 사용자가 �
 1. **명세의 전이 교차를 여러 층의 리뷰가 놓쳤다.** `spec-transition-crossing-missed-after-brief` 14회차. 사건: PR 244의 셀프 리뷰, PR 직전 리뷰, 봇을 지난 명세에서 `spec-reviewer`가 S6과 S13을 찾았다. 이미 있는 항목이 처방한 사건이다.
 2. **티켓의 화면 설명이 확정한 그림과 달랐다.** 새 항목 `ticket-screen-text-differs-from-design`, 만료한 `spec-component-differs-from-design`의 3회차다. 사건: 표준 축 Major 2와 Minor 3, 명세 축 Minor 4. 더하는 문장이라 다섯 번째를 기다린다.
 3. **나란히 도는 티켓 셋이 함께 쓰는 부품을 짓는 티켓이 없었다.** 새 항목 `parallel-tickets-share-unowned-piece`, 만료한 `ticket-blocked-by-gaps`의 4회차다. 사건: 표준 축 Minor 6. 두 티켓이 같은 옛 글을 맡은 Major 1도 그 항목에 적었다. 더하는 문장이라 다섯 번째를 기다린다.
-4. **손으로 본 것의 조건을 빼고 옮겨 적었다.** `measured-claim-conditions-after-guideline` 28회차. 사건: 표준 축 Minor 5(pydantic의 날짜 형).
+4. **손으로 본 것의 조건을 빼고 옮겨 적었다.** `measured-claim-conditions-after-guideline` 29회차(처음에 28회차로 적었고, PR 246이 28회차를 먼저 적어 dev를 합치며 옮겼다). 사건: 표준 축 Minor 5(pydantic의 날짜 형).
 5. **첫 티켓 규약에 예외를 또 적었다.** `first-ticket-rule-vs-practice` 8회차. 사건: 명세 검토 S8과 표준 축 Minor 4. 규약의 글을 고치는 일은 사용자가 이미 승인했고, 그 규약을 인용한 ADR 다섯을 함께 봐야 해서 이 PR에 싣지 않았다.
 6. **보고를 받은 직후 컨텍스트가 압축되었다.** `review-report-journal-lag` 24회차. 사건: 명세 축의 보고를 압축 요약에 남은 요지로 옮겼다.
 
@@ -176,11 +176,16 @@ PR 직전 리뷰가 낸 넷은 새 후보로 올리지 않았다. 그 층이 제
 
 명세의 항목 수는 그대로다(있던 항목 안의 문장만 고쳤다). 티켓을 맞대는 스크립트를 다시 돌렸고 어긋난 것이 없다. `주 체크아웃 미갱신: 루트는 dev`(이 세션은 워크트리라 병합 뒤에도 루트를 당기지 않는다).
 
+**dev 합치기.** 봇 첫 회차의 반영(`38f1396f`)은 1분 24초에 커밋됐다. 그 뒤 PR 246(모델 교체 재색인의 고침, `776377b1`)이 먼저 병합되어 이 PR이 충돌했다. 그 머리에서 claude-review는 지적이 없었고, CodeRabbit은 사용 한도에 걸려 리뷰하지 못했다.
+
+- 충돌은 `measured-claim-conditions-after-guideline.md` 하나다. 두 쪽이 28회차를 적었으므로 이쪽을 29회차로 옮겼다.
+- 명세의 어긋남이 풀리는 때를 병합된 코드와 대 봤다(`src/rag_engine/app/index_document.py`의 `_replace_chunks`와 `_drop_stale_chunks`, `live_versions.py`의 `unservable_current_ids`를 읽었다). 풀리는 때는 그대로다. 다른 것은 하나다. 임베딩 모델이나 차원이 지식베이스의 지금 값과 다른 현재 버전에는, 다른 대상 버전이 있으면 새 조각을 만들지 않고 지금 내용으로 만든 것이 아닌 그 문서의 조각을 지운다. 명세의 그 문장에 이 경우를 더했고 "알아 둘 것"을 고쳤다. 실패하거나 건너뛴 문서의 옛 조각을 지우는 코드는 바뀌지 않았다.
+- 그 고침이 병합되면 다시 대 보라던 티켓 04의 기준은 여기서 마쳤으므로 지웠다. 07의 시험 기준은 이 문장에 기대지 않아 고칠 것이 없다.
+
 ## 다음
 
 - **이 기능의 구현은 release-0-1이 끝난 뒤에 연다**(기능 계획의 Blocked by). 첫 티켓은 `.scratch/doc-freshness/issues/01-group-review-interval.md`이고 막는 관계는 티켓마다 적혀 있다.
-- **모델 교체 재색인의 고침(PR 246)과 맞출 곳.** 이 PR보다 나중에 병합되면 명세 Further Notes "알아 둘 것"과 "검색 도구와 문서 읽기 도구"의 어긋남이 풀리는 때의 문장을 티켓 04가 시작할 때 다시 대 본다(04의 수용 기준에 있다). 그 PR을 읽어 보니 어긋남이 풀리는 때는 그대로이고, 모델이나 차원이 다른 현재 버전에서는 새 조각으로 바뀌는 대신 옛 조각이 지워진다.
-- **출시 PR은 그 고침이 dev에 병합된 뒤에 연다**(사용자 결정).
+- **출시를 붙잡던 모델 교체 재색인의 고침은 dev에 병합됐다**(PR 246). 출시 PR을 열지는 `next-session` 결정표의 조건으로 정한다.
 - **chore 배치 조건을 넘은 항목.** 앞 일지가 넘긴 `test-db-port-excluded-by-windows`(7회차), `documents-page-count-test-races-list-fetch`(11회차), `review-subagent-runs-heavy-tests`(5회차), `glossary-avoided-word-in-spec`(5회차)가 그대로 열려 있다. `tidy-checkouts-gh-graphql-in-cloud`와 `first-ticket-rule-vs-practice`(8회차)는 고침이라 회차와 상관없이 반영할 수 있다. 뒤의 것은 ADR에 포인터를 다는 승인이 따로 필요하다.
 - **따로 고칠 제품 문제 하나가 남아 있다.** 색인 작업이 재시도를 다 쓰면 문서가 "대기"로 남고 "다시 수집"은 거부된다. 볼 곳과 고치는 길은 일지 `2026-12-23-1453-doc-freshness-spec.md`의 "다음"에 있다.
 - **사용자에게 알릴 것.** 티켓 07이 09와 10보다 먼저 병합된 채 릴리스가 나가면, 확인 주기를 정한 설치에서 클라이언트는 오래됨을 받는데 화면에는 끄는 단추가 없다(관리 API로만 끈다). 릴리스를 자를 때 이 셋이 함께 들었는지 본다.
