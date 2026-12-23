@@ -226,6 +226,23 @@ export const Restoring: Story = {
   },
 };
 
+/** 그룹을 옮기는 중. 진행 줄에 새 그룹과 남은 문서 수가 서고, 동기화는 막히지 않는다. */
+export const MovingGroup: Story = {
+  args: {
+    source: aSource({ change: { kind: "move_group", ...CHANGE } }),
+    records: HISTORY,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("nas-manuals: 문서를 engineering 그룹으로 옮기는 중입니다. 남은 문서 412건"),
+    ).toBeTruthy();
+    await expect(canvas.getByRole("button", { name: "지금 동기화" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+  },
+};
+
 /** 밀어 넣는 원천. 동기화 단추도 기록 표도 없다. */
 export const Push: Story = {
   args: { source: aPushSource("groupware-push"), records: [] },
@@ -242,6 +259,7 @@ export const Settings: Story = {
       <SourceSettingsForm
         source={aSource()}
         value={settingsOf(aSource())}
+        groups={null}
         onChange={fn()}
         issues={{}}
         pending={false}

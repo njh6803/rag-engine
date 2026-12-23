@@ -2,6 +2,7 @@
 // 진행"). 서버는 칸을 주고 이 파일이 어느 글자와 모양으로 보일지 정한다.
 
 import type { Source, SyncRecord } from "../api/sources";
+import { count } from "./time";
 
 /** 원천의 종류 글자. 서버 경로 커넥터가 가져오는 원천은 "서버 폴더", 이름이 `upload` 인 밀어 넣는 원천은 "파일 올리기", 그 밖의 밀어 넣는 원천은 "수집 API" 다. */
 export function sourceKindLabel(source: Pick<Source, "kind" | "connector" | "name">): string {
@@ -76,10 +77,11 @@ export type SourceState =
 
 /**
  * 원천의 상태. 지우거나 복구하는 작업이 도는 동안이 먼저고, 그다음 지운 원천, 밀어 넣는 원천, 돌고 있는 동기화, 일시 중지,
- * 마지막 동기화의 결과 차례다. 일시 중지한 원천도 사람이 누른 동기화는 돌 수 있어 돌고 있으면 그것이 먼저 보인다.
+ * 마지막 동기화의 결과 차례다. 그룹을 옮기는 작업은 동기화와 일시 중지를 막지 않아 상태를 바꾸지 않는다(`changeLineOf` 가
+ * 진행 줄로 알린다). 일시 중지한 원천도 사람이 누른 동기화는 돌 수 있어 돌고 있으면 그것이 먼저 보인다.
  */
 export function sourceStateOf(source: Source): SourceState {
-  if (source.change !== null) {
+  if (source.change !== null && source.change.kind !== "move_group") {
     return {
       kind: source.change.kind === "delete" ? "deleting" : "restoring",
       remaining: source.change.remaining_documents,
@@ -159,4 +161,21 @@ export function filterSources(sources: readonly Source[], filter: SourceFilter):
 /** 건너뜀이나 실패처럼 사유별 개수의 합. */
 export function sumOf(counts: Readonly<Record<string, number>>): number {
   return Object.values(counts).reduce((sum, value) => sum + value, 0);
+}
+
+/** 원천에 도는 작업(지우기, 복구, 그룹 옮기기)의 진행 줄. 도는 작업이 없으면 null 이다. */
+export function changeLineOf(source: Pick<Source, "name" | "group" | "change">): string | null {
+  const change = source.change;
+  if (change === null) {
+    return null;
+  }
+  const left = `남은 문서 ${count(change.remaining_documents)}건`;
+  switch (change.kind) {
+    case "delete":
+      return `${source.name}: 지우는 중, ${left}`;
+    case "restore":
+      return `${source.name}: 복구하는 중, ${left}`;
+    case "move_group":
+      return `${source.name}: 문서를 ${source.group ?? ""} 그룹으로 옮기는 중입니다. ${left}`;
+  }
 }

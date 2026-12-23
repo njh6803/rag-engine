@@ -172,7 +172,7 @@ expect = "red"
 expect_output = ["남았다(<IndexStateStatus.PENDING"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/ingest.py"
+file = "src/rag_engine/app/group_move.py"
 old = '''    modes = {
         knowledge_base.id: LockMode.SHARE
         for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id)
@@ -183,7 +183,7 @@ new = '''    first = await catalog.list_knowledge_bases_of_group(group_id)
 '''
 
 [[mutation.edit]]
-file = "src/rag_engine/app/ingest.py"
+file = "src/rag_engine/app/group_move.py"
 old = '''    containing = await catalog.list_knowledge_bases_of_group(group_id)
     staying = {knowledge_base.id for knowledge_base in containing}
 '''

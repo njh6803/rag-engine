@@ -4,6 +4,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { settingsOf } from "../../format/sourceSettings";
 import { aFolder, aFolderList } from "../../testing/folders";
+import { aGroup, inKnowledgeBases } from "../../testing/groups";
+import { aGroupId } from "../../testing/ids";
 import { aSource } from "../../testing/sources";
 import { FolderPicker } from "./FolderPicker";
 import { SourceSettingsForm } from "./SourceSettingsForm";
@@ -13,6 +15,13 @@ const SOURCE = aSource({
   exclude_patterns: ["**/~$*", "*.tmp"],
   schedule: "0 2 * * *",
 });
+
+const GROUPS = [
+  aGroup("전사 공통", { is_default: true, knowledge_bases: inKnowledgeBases("전사 지식") }),
+  aGroup("engineering", { knowledge_bases: inKnowledgeBases("개발 문서") }),
+  aGroup("platform", { knowledge_bases: inKnowledgeBases("개발 문서", "전사 지식") }),
+  aGroup("신규 사업"),
+];
 
 const picker = (
   <FolderPicker
@@ -40,6 +49,7 @@ const meta = {
   args: {
     source: SOURCE,
     value: settingsOf(SOURCE),
+    groups: GROUPS,
     onChange: fn(),
     issues: {},
     pending: false,
@@ -58,12 +68,15 @@ type Story = StoryObj<typeof meta>;
 
 const CHECKED_AT = new Date(2026, 10, 26, 19, 38, 30);
 
-/** 서버가 가진 값 그대로. 고치지 않아 저장과 되돌리기가 막혀 있다. 그룹은 읽기만 한다. */
+/** 서버가 가진 값 그대로. 고치지 않아 저장과 되돌리기가 막혀 있다. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "저장" })).toHaveProperty("disabled", true);
-    await expect(canvas.getByRole("textbox", { name: "그룹" })).toHaveProperty("disabled", true);
+    await expect(canvas.getByRole("combobox", { name: "그룹" })).toHaveProperty(
+      "value",
+      aGroupId("engineering"),
+    );
     await expect(canvas.getByRole("radio", { name: "매일" })).toHaveProperty("checked", true);
   },
 };
@@ -75,6 +88,7 @@ export const Changed: Story = {
       folder: "manuals",
       excludeText: "**/~$*\n*.tmp\n*.bak",
       schedule: { ...settingsOf(SOURCE).schedule, kind: "weekly" },
+      groupId: aGroupId("engineering"),
     },
     changed: true,
   },
@@ -137,4 +151,26 @@ export const CheckFailed: Story = {
 /** 저장하는 요청이 가는 동안 모든 칸이 막힌다. */
 export const Pending: Story = {
   args: { pending: true, changed: true },
+};
+
+/** 그룹을 바꿨다(보드 src-settings). 저장하면 문서를 옮긴다는 글이 칸 아래에 선다. */
+export const GroupChanged: Story = {
+  args: { value: { ...settingsOf(SOURCE), groupId: aGroupId("platform") }, changed: true },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/저장하면 이 원천의 문서 1,104건을 platform 그룹으로/u),
+    ).toBeTruthy();
+  },
+};
+
+/** 어느 지식베이스에도 들지 않은 그룹을 골랐다. 검색되지 않는다는 경고가 선다. */
+export const GroupWithoutKnowledgeBase: Story = {
+  args: { value: { ...settingsOf(SOURCE), groupId: aGroupId("신규 사업") }, changed: true },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/이 원천의 문서가 검색되지 않습니다/u),
+    ).toBeTruthy();
+    // 새로 만들 조각이 없어 수집 중이라고 말하지 않는다.
+    await expect(within(canvasElement).getByText(/파일은 다시 읽지 않습니다/u)).toBeTruthy();
+  },
 };

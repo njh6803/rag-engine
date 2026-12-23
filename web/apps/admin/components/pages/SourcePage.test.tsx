@@ -429,7 +429,7 @@ describe("원천 지우기와 복구", () => {
     await user.click(within(dialog).getByRole("button", { name: "지우기" }));
 
     expect((await within(dialog).findByRole("alert")).textContent).toContain(
-      "앞선 지우기나 복구가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
+      "앞선 지우기, 복구, 그룹 옮기기가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.",
     );
   });
 
@@ -510,7 +510,7 @@ describe("지우는 중과 복구하는 중", () => {
 
     expect(
       (await screen.findByText("동작하지 못했습니다")).closest("[role]")?.textContent,
-    ).toContain("앞선 지우기나 복구가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.");
+    ).toContain("앞선 지우기, 복구, 그룹 옮기기가 아직 끝나지 않았습니다. 잠시 뒤에 다시 하세요.");
   });
 });
 
@@ -652,5 +652,25 @@ describe("다시 읽는 주기", () => {
     await elapse(5_000);
 
     expect(server.reads()).toBe(first);
+  });
+});
+
+describe("그룹 옮기기", () => {
+  test("옮기는 동안 남은 문서 수를 알리고 지우기만 막는다", async () => {
+    signedIn();
+    serveSources({ source: [aSource({ change: change("move_group", 412) })], records: [[]] });
+
+    renderPage(<SourcePage name="nas-manuals" />);
+
+    expect(
+      await screen.findByText(
+        "nas-manuals: 문서를 engineering 그룹으로 옮기는 중입니다. 남은 문서 412건",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "지금 동기화" })).toHaveProperty("disabled", false);
+    await userEvent.setup().click(screen.getByRole("button", { name: "nas-manuals의 동작" }));
+    expect(
+      (await screen.findByRole("menuitem", { name: "지우기" })).getAttribute("aria-disabled"),
+    ).toBe("true");
   });
 });

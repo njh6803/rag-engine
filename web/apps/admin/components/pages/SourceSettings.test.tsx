@@ -9,6 +9,8 @@ import { describe, expect, test } from "vitest";
 import { monthDayTime } from "../../format/time";
 import { aGate, serveEdits, serveFolders, settle } from "../../testing/folderServer";
 import { aFolder, aFolderList } from "../../testing/folders";
+import { aGroup, inKnowledgeBases } from "../../testing/groups";
+import { aGroupId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn } from "../../testing/session";
@@ -23,7 +25,25 @@ const TREE = {
 function open(source = aSource(), name = source.name): void {
   signedIn();
   serveSources({ source: [source], records: [[]] });
+  serveGroupList();
   renderPage(<SourcePage name={name} view="settings" />);
+}
+
+/** 지금 그룹(engineering)과 바꿔 갈 그룹들. 든 지식베이스가 확인 창과 경고의 글을 정한다. */
+function serveGroupList(): void {
+  const groups = [
+    aGroup("engineering", { knowledge_bases: inKnowledgeBases("개발 문서", "옛 자료") }),
+    aGroup("platform", { knowledge_bases: inKnowledgeBases("개발 문서", "전사 지식") }),
+    aGroup("new-team"),
+  ];
+  network.use(http.get(api("/admin/groups"), () => HttpResponse.json({ groups })));
+}
+
+async function chooseGroup(name: string): Promise<void> {
+  await ready();
+  const select = screen.getByRole("combobox", { name: "그룹" });
+  await screen.findByRole("option", { name });
+  await userEvent.selectOptions(select, aGroupId(name));
 }
 
 async function ready() {
@@ -41,15 +61,17 @@ function validation(type: string, field: string) {
 }
 
 describe("서버가 가진 값으로 채운다", () => {
-  test("폴더, 그룹, 제외 패턴, 일정이 지금 설정대로 서고 그룹은 읽기만 한다", async () => {
+  test("폴더, 그룹, 제외 패턴, 일정이 지금 설정대로 선다", async () => {
     open(aSource({ exclude_patterns: ["**/~$*", "*.tmp"], schedule: "0 6 * * 1" }));
 
     const patterns = await ready();
 
     expect(patterns).toHaveProperty("value", "**/~$*\n*.tmp");
     expect(screen.getByText("manuals", { selector: "span" })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "그룹" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("textbox", { name: "그룹" })).toHaveProperty("value", "engineering");
+    expect(screen.getByRole("combobox", { name: "그룹" })).toHaveProperty(
+      "value",
+      aGroupId("engineering"),
+    );
     expect(screen.getByRole("radio", { name: "매주" })).toHaveProperty("checked", true);
     expect(screen.getByRole("combobox", { name: "요일" })).toHaveProperty("value", "1");
     expect(screen.getByRole("combobox", { name: "매주 시각" })).toHaveProperty("value", "6");
@@ -400,5 +422,106 @@ describe("설정을 고칠 수 없는 원천", () => {
 
     expect(await screen.findByText(/설정을 고칠 수 없습니다/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
+  });
+});
+
+describe("그룹 바꾸기", () => {
+  test("그룹을 바꾸면 저장할 때 옮길 문서 수를 칸 아래에 알린다", async () => {
+    open();
+
+    await chooseGroup("platform");
+
+    expect(
+      screen.getByText(/^저장하면 이 원천의 문서 1,104건을 platform 그룹으로 옮깁니다\./),
+    ).toBeTruthy();
+    expect(screen.queryByText(/검색되지 않습니다/u)).toBeNull();
+    expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", false);
+  });
+
+  test("어느 지식베이스에도 들지 않은 그룹을 고르면 검색되지 않는다고 경고한다", async () => {
+    open();
+
+    await chooseGroup("new-team");
+
+    expect(
+      screen.getByText(
+        "new-team 그룹은 어느 지식베이스에도 들어 있지 않아 이 원천의 문서가 검색되지 않습니다.",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("저장하면 확인 창이 옮길 문서 수와 지식베이스마다의 일을 알리고 취소하면 보내지 않는다", async () => {
+    const calls = serveEdits();
+    open();
+
+    await chooseGroup("platform");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    const dialog = screen.getByRole("dialog", { name: "nas-manuals의 그룹을 바꿉니다" });
+    const lines = within(dialog)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(lines).toEqual([
+      "문서 1,104건이 engineering에서 platform 그룹으로 옮겨집니다.",
+      [
+        "개발 문서 지식베이스에는 두 그룹이 모두 들어 있어 이 문서들이 그대로 검색됩니다.",
+        "옛 자료 지식베이스에서는 이 문서들의 조각이 빠집니다.",
+        "전사 지식 지식베이스에는 이 문서들의 조각을 새로 만듭니다.",
+      ].join(" "),
+      "옮기는 동안 이 문서들이 수집 중으로 보이고, 전사 지식에서는 새 조각이 다 생길 때까지 일부가 검색에 나오지 않습니다.",
+    ]);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "취소" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  test("확인 창에서 그룹 바꾸기를 누르면 바뀐 칸만 보낸다", async () => {
+    const calls = serveEdits({
+      updated: () => aSource({ group_id: aGroupId("platform"), group: "platform" }),
+    });
+    open();
+
+    await chooseGroup("platform");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    await userEvent.click(screen.getByRole("button", { name: "그룹 바꾸기" }));
+
+    expect(await screen.findByText(/저장했습니다/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(calls).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/v1/admin/sources/nas-manuals",
+        body: { group: aGroupId("platform") },
+      },
+    ]);
+  });
+
+  test("고른 그룹이 그사이 삭제되면 그룹 칸에 까닭을 보인다", async () => {
+    serveEdits();
+    network.use(
+      http.patch(api("/admin/sources/:name"), () =>
+        HttpResponse.json(problem("group_not_found", "그룹이 없습니다", 404), { status: 404 }),
+      ),
+    );
+    open();
+
+    await chooseGroup("platform");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    await userEvent.click(screen.getByRole("button", { name: "그룹 바꾸기" }));
+
+    expect(await screen.findByText("그 그룹이 없습니다. 목록에서 다시 고르세요.")).toBeTruthy();
+  });
+
+  test("그룹을 바꾸지 않은 저장은 확인 창 없이 보낸다", async () => {
+    const calls = serveEdits({ updated: () => aSource({ exclude_patterns: ["*.tmp"] }) });
+    open();
+
+    await userEvent.type(await ready(), "*.tmp");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect(await screen.findByText(/저장했습니다/)).toBeTruthy();
+    expect(calls).toHaveLength(1);
   });
 });
