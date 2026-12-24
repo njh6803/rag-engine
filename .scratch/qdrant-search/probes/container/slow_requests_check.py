@@ -1,7 +1,8 @@
 """Qdrant의 "느린 요청 목록"(/profiler/slow_requests)에 느린 질문의 내용이 남는지 본다.
 
 컨테이너가 쓸 수 있는 CPU를 조여 실제로 느린 질문을 만든 뒤 목록과 로그를 읽는다. 찾는 표시는 낱말
-번호 777000111과 그룹 이름 marker-group이다.
+번호 777000111과 그룹 이름 marker-group이다. 컨테이너가 60초 안에 뜨지 않거나 도커 명령이 실패하면
+멈추고, 어떻게 끝나든 컨테이너를 지운다.
 """
 
 import json
@@ -18,11 +19,32 @@ MARKS = ("777000111", "marker-group", "0.123456")
 
 def docker(*command: str) -> str:
     done = subprocess.run(["docker", *command], check=False, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"docker {command[0]}: {done.stderr.strip()}")
     return done.stdout + done.stderr
+
+
+def wait_until_ready(http: httpx.Client) -> None:
+    until = time.monotonic() + 60
+    while time.monotonic() < until:
+        try:
+            if http.get("/readyz", timeout=2).is_success:
+                return
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.3)
+    raise TimeoutError("Qdrant가 60초 안에 뜨지 않았다")
 
 
 def main() -> None:
     docker("rm", "-fv", NAME)
+    try:
+        check()
+    finally:
+        docker("rm", "-fv", NAME)
+
+
+def check() -> None:
     docker(
         *("run", "-d", "--name", NAME, "-p", "127.0.0.1:16398:6333", "--cpus", "4"),
         *("--tmpfs", "/qdrant/storage:uid=1000,gid=1000", "--tmpfs", "/tmp"),
@@ -36,13 +58,7 @@ def main() -> None:
         trust_env=False,
         timeout=60,
     )
-    while True:
-        try:
-            if http.get("/readyz").is_success:
-                break
-        except httpx.HTTPError:
-            pass
-        time.sleep(0.3)
+    wait_until_ready(http)
     http.put(
         "/collections/chunks_probe",
         json={
@@ -80,13 +96,15 @@ def main() -> None:
     for cpus in ("4", "0.01"):
         docker("update", "--cpus", cpus, NAME)
         took = []
-        for _ in range(4):
-            began = time.perf_counter()
-            http.post(
-                "/collections/chunks_probe/points/query/batch", json=question
-            ).raise_for_status()
-            took.append(time.perf_counter() - began)
-        docker("update", "--cpus", "4", NAME)
+        try:
+            for _ in range(4):
+                began = time.perf_counter()
+                http.post(
+                    "/collections/chunks_probe/points/query/batch", json=question
+                ).raise_for_status()
+                took.append(time.perf_counter() - began)
+        finally:
+            docker("update", "--cpus", "4", NAME)
         time.sleep(1.5)
         listed = http.get("/profiler/slow_requests").json()["result"]["requests"]
         text = json.dumps(listed)
@@ -100,7 +118,6 @@ def main() -> None:
     logs = docker("logs", NAME)
     marked = [mark for mark in MARKS if mark in logs]
     print(f"로그 {len(logs.splitlines())}줄, 표시가 든 것 {marked or '없음'}")
-    docker("rm", "-fv", NAME)
 
 
 if __name__ == "__main__":

@@ -48,6 +48,9 @@ def main() -> None:
         for process in helpers:
             process.join()
         took = time.perf_counter() - began
+        failed = [process.exitcode for process in helpers if process.exitcode != 0]
+        if failed:
+            raise RuntimeError(f"채우던 프로세스가 실패했다. 종료 코드 {failed}")
         total = DOCUMENTS * CHUNKS
         print(
             f"{workers}개 프로세스: 조각 {total:,}개를 {took:.1f}초(초당 {total / took:.0f}개)."

@@ -1,7 +1,7 @@
 """조각 10만 개를 평가 세트를 색인한 데이터베이스의 사본(`whole`)에 더한다.
 
 벡터 색인과 키워드 색인은 다 넣은 뒤에 만든다. 벡터와 낱말은 `speed/build_many_chunks.py`가 남긴
-것이고, 조각의 글과 위치는 평가 세트의 조각에서 돌려 쓴다.
+것이고, 조각의 글과 위치는 그 조각의 바탕이 된 평가 세트의 조각 것이다.
 
 쓰는 법: fill_postgres.py [파일 수, 기본 10. 파일 하나에 조각 10,000개]
 환경 변수: PROBE_DATA_DIR
@@ -12,7 +12,6 @@ import pickle
 import sys
 import time
 import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -38,11 +37,7 @@ def main() -> None:
             " AND (indexname LIKE 'ix_chunks_hnsw%' OR indexname = 'ix_chunks_keywords')"
         ).fetchall():
             connection.execute(f'DROP INDEX "{name}"')
-        connection.execute(
-            "CREATE TEMP TABLE base AS"
-            " SELECT c.*, row_number() OVER (ORDER BY id) - 1 AS n FROM chunks c"
-        )
-        amount = connection.execute("SELECT count(*) FROM base").fetchone()[0]
+        connection.execute("CREATE TEMP TABLE base AS SELECT * FROM chunks")
         columns = [
             row[0]
             for row in connection.execute(
@@ -58,7 +53,7 @@ def main() -> None:
             )
         ]
         connection.execute(
-            "CREATE TEMP TABLE staging (id uuid, document_id uuid, ordinal int, n bigint,"
+            "CREATE TEMP TABLE staging (id uuid, document_id uuid, ordinal int, base uuid,"
             " embedding vector, updated_at timestamptz, keyword_text text)"
         )
         connection.execute("CREATE TEMP TABLE fresh (id uuid)")
@@ -80,16 +75,16 @@ def main() -> None:
                 " FROM fresh f CROSS JOIN (SELECT * FROM documents ORDER BY id LIMIT 1) d"
             )
             with connection.cursor().copy("COPY staging FROM STDIN WITH (FORMAT BINARY)") as copy:
-                copy.set_types(["uuid", "uuid", "int4", "int8", "vector", "timestamptz", "text"])
+                copy.set_types(["uuid", "uuid", "int4", "uuid", "vector", "timestamptz", "text"])
                 for at in range(size):
                     copy.write_row(
                         (
-                            uuid.UUID(str(meta["ids"][at])),
+                            meta["ids"][at],
                             documents[at // 20],
                             at % 20,
-                            (number * size + at) % amount,
+                            meta["base"][at],
                             vectors[at],
-                            datetime.fromtimestamp(float(meta["updated"][at]), UTC),
+                            meta["updated"][at],
                             " ".join(meta["words"][at]),
                         )
                     )
@@ -104,7 +99,7 @@ def main() -> None:
                     else f"b.{n}"
                     for n in chunk_columns
                 )
-                + " FROM staging s JOIN base b ON b.n = s.n"
+                + " FROM staging s JOIN base b ON b.id = s.base"
             )
         connection.execute("SET maintenance_work_mem = '900MB'")
         connection.execute("SET max_parallel_maintenance_workers = 3")

@@ -1,18 +1,23 @@
 """같은 조각으로 사본을 두 번 만들면 낱말 검색의 순서와 점수가 같은지, 지운 조각이 점수에
 남는지 본다.
 
-낱말의 무게(드문 낱말일수록 크다)는 Qdrant가 지금 든 조각의 수로 셈한다. 만든 차례를 바꾼 사본 둘과,
-조각을 많이 지운 사본, 지운 것을 뺀 채 새로 만든 사본을 견준다.
+낱말의 무게(드문 낱말일수록 크다)는 Qdrant가 검색할 때 셈한다. 만든 차례를 바꾼 사본 둘을 견준다.
+이어서 조각의 5%, 15%, 25%, 50%를 지운 사본을 40초 동안 지켜보며, 무게가 지운 것까지 센 값인지 남은
+것만 센 값인지 본다.
 """
 
 import math
 import random
+import time
 
 import httpx
 import rules
 
 WORDS = 400
 CHUNKS = 3000
+WORD = 50
+DELETED = (5, 15, 25, 50)
+WATCH_SECONDS = 40
 random.seed(7)
 TEXTS = [
     (
@@ -84,33 +89,48 @@ def main() -> None:
         f"만든 차례가 다른 사본 둘: 질문 200개 가운데 점수가 같은 질문 {same}개,"
         f" 위 20개의 순서까지 같은 질문 {order}개"
     )
-
-    gone = {identifier for identifier, _ in TEXTS[: CHUNKS // 2]}
-    http.post(
-        "/collections/first/points/delete", params={"wait": "true"}, json={"points": sorted(gone)}
-    ).raise_for_status()
-    left = [text for text in TEXTS if text[0] not in gone]
-    fill(http, "third", left)
-    same = sum(
-        [round(score, 4) for _, score in ask(http, "first", question)]
-        == [round(score, 4) for _, score in ask(http, "third", question)]
-        for question in questions
-    )
-    word = 50
-    holding_all = sum(word in words for _, words in TEXTS)
-    holding_left = sum(word in words for _, words in left)
-    unit = 2.2 / 2.2
-    print(
-        f"절반을 지운 사본과 새로 만든 사본: 점수가 같은 질문 200개 가운데 {same}개."
-        f" 낱말 하나의 무게, 지운 것까지 세면 {weight(CHUNKS, holding_all) * unit:.4f},"
-        f" 남은 것만 세면 {weight(len(left), holding_left) * unit:.4f}"
-    )
-    once = {identifier for identifier, words in left if words.count(word) == 1}
-    for name in ("first", "third"):
-        scores = [score for identifier, score in ask(http, name, [word]) if identifier in once]
-        print(f"  {name}: 그 낱말이 한 번 든 조각의 점수 {scores[0]:.4f}")
-    for name in ("first", "second", "third"):
+    for name in ("first", "second"):
         http.delete(f"/collections/{name}")
+    watch_deleted(http)
+
+
+def watch_deleted(http: httpx.Client) -> None:
+    """지운 몫마다 사본을 따로 만들고, 낱말 하나의 무게가 남은 것만 센 값이 되는 때를 본다."""
+    counted_all = weight(CHUNKS, sum(WORD in words for _, words in TEXTS))
+    left_only, once, deleted_at = {}, {}, {}
+    for share in DELETED:
+        fill(http, f"deleted{share}", TEXTS)
+        cut = CHUNKS * share // 100
+        gone, left = TEXTS[:cut], TEXTS[cut:]
+        http.post(
+            f"/collections/deleted{share}/points/delete",
+            params={"wait": "true"},
+            json={"points": [identifier for identifier, _ in gone]},
+        ).raise_for_status()
+        deleted_at[share] = time.monotonic()
+        left_only[share] = weight(len(left), sum(WORD in words for _, words in left))
+        assert abs(left_only[share] - counted_all) > 0.005
+        # 낱말이 한 번 든 조각의 점수는 그 낱말의 무게와 같다.
+        once[share] = {identifier for identifier, words in left if words.count(WORD) == 1}
+
+    def score(share: int) -> float:
+        found = ask(http, f"deleted{share}", [WORD])
+        return next(value for identifier, value in found if identifier in once[share])
+
+    fixed: dict[int, float] = {}
+    until = time.monotonic() + WATCH_SECONDS
+    while time.monotonic() < until:
+        for share in DELETED:
+            if share not in fixed and abs(score(share) - left_only[share]) < 0.001:
+                fixed[share] = time.monotonic() - deleted_at[share]
+        time.sleep(0.5)
+    print(f"낱말 하나의 무게, 조각을 지우기 전 {counted_all:.4f}")
+    for share in DELETED:
+        when = f"{fixed[share]:.0f}초 뒤부터" if share in fixed else f"{WATCH_SECONDS}초 뒤에도"
+        print(
+            f"  {share}%를 지움: 남은 것만 세면 {left_only[share]:.4f}, {when} {score(share):.4f}"
+        )
+        http.delete(f"/collections/deleted{share}")
 
 
 if __name__ == "__main__":

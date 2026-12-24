@@ -10,6 +10,8 @@
    이것만으로는 놓치는 때가 있다. `changed_midway.py`가 그것을 보이고, ADR 0046의 규칙은 그
    파일의 둘째 규칙이다.
 5. 검색은 사본이 낸 조각을 PostgreSQL에서 다시 확인하고, 거기 있는 조각만 낸다.
+6. 빠진 조각이 있으면 받는 수를 늘려 다시 묻는다. 새로 빠진 조각이 없고, 맞는 조각이 찼거나 Qdrant가
+   더 줄 것이 없을 때 멈춘다(`search_until_full`).
 """
 
 import os
@@ -26,6 +28,7 @@ QDRANT = os.environ["PROBE_QDRANT_URL"]
 KEY = os.environ["PROBE_QDRANT_KEY"]
 DIMENSIONS = int(os.environ.get("PROBE_DIMENSIONS", "1024"))
 COLLECTION = "copy"
+WANTED = 50
 SCHEMA = """
 DROP TABLE IF EXISTS chunks, marks CASCADE;
 DROP SEQUENCE IF EXISTS mark_numbers;
@@ -86,6 +89,8 @@ def new_chunks(document: int, edition: int, group: int, count: int) -> list[Row]
 
 
 def put_points(http: httpx.Client, rows: Sequence[Row]) -> None:
+    """낱말의 값은 개정마다 번갈아 크고 작다. 그래서 문서를 고칠 때 새 조각이 옛 조각보다 앞서는
+    때와 뒤지는 때가 번갈아 나온다. 이 값을 보는 것은 `while_editing.py`뿐이다."""
     if not rows:
         return
     http.put(
@@ -99,12 +104,12 @@ def put_points(http: httpx.Client, rows: Sequence[Row]) -> None:
                         "dense": embedding,
                         "words": {
                             "indices": [word_number(word) for word in words],
-                            "values": [1.0] * len(words),
+                            "values": [1.0 + edition % 2] * len(words),
                         },
                     },
                     "payload": {"document": document, "group": group},
                 }
-                for identifier, document, _, _, group, words, embedding in rows
+                for identifier, document, edition, _, group, words, embedding in rows
             ]
         },
     ).raise_for_status()
@@ -229,24 +234,44 @@ def drain(connection: psycopg.Connection, http: httpx.Client) -> int:
             done += apply_mark(connection, http, document)
 
 
+type Found = list[tuple[int, int]]
+
+
 def search_once(
-    connection: psycopg.Connection, http: httpx.Client, word: str
-) -> tuple[list[tuple[int, int]], bool]:
-    """낱말 하나로 찾는다. (조각의 (개정 번호, 차례) 목록, 확인에서 빠진 조각이 있었는지)를 낸다."""
+    connection: psycopg.Connection, http: httpx.Client, word: str, amount: int = WANTED
+) -> tuple[Found, set[str]]:
+    """낱말 하나로 조각을 `amount`개까지 찾는다. (남은 조각의 (개정 번호, 차례), 확인에서 빠진
+    조각의 id)를 낸다."""
     answer = http.post(
         f"/collections/{COLLECTION}/points/query",
         json={
             "query": {"indices": [word_number(word)], "values": [1.0]},
             "using": "words",
-            "limit": 50,
+            "limit": amount,
         },
     )
     answer.raise_for_status()
     ids = [point["id"] for point in answer.json()["result"]["points"]]
     rows = connection.execute(
-        "SELECT edition, ordinal FROM chunks WHERE id = ANY(%s::uuid[])", (ids,)
+        "SELECT id::text, edition, ordinal FROM chunks WHERE id = ANY(%s::uuid[])", (ids,)
     ).fetchall()
-    return [(row[0], row[1]) for row in rows], len(rows) < len(ids)
+    return [(row[1], row[2]) for row in rows], set(ids) - {row[0] for row in rows}
+
+
+def search_until_full(
+    connection: psycopg.Connection, http: httpx.Client, word: str
+) -> tuple[Found, int]:
+    """규칙 6대로 찾는다. (남은 조각, 다시 물은 횟수)를 낸다."""
+    amount, gone, asked = WANTED, set[str](), 0
+    while True:
+        found, dropped = search_once(connection, http, word, amount)
+        asked += 1
+        enough = len(found) >= WANTED or len(found) + len(dropped) < amount
+        if (dropped <= gone and enough) or asked == 8:
+            return found[:WANTED], asked - 1
+        gone |= dropped
+        if not enough:
+            amount *= 4
 
 
 def copy_content(http: httpx.Client) -> dict[str, tuple[int, int]]:

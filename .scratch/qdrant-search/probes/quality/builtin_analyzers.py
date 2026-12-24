@@ -2,7 +2,8 @@
 
 같은 조각의 같은 글(절 제목과 본문)을 우리 서버의 Kiwi와 Qdrant 1.20.0에 든 분석기 둘로 나눠 넣고,
 키워드 검색만의 적중률과 벡터 순위와 합친 적중률을 낸다. 벡터 순위는 저장소에 기록된 실제 bge-m3
-값을 전부 견준 것이다.
+값을 전부 견준 것이다. 갱신일 조건이 있는 질의가 있어, 낱말로 찾은 조각을 모두 받은 뒤 조건에 맞는
+것 가운데 앞의 50개를 쓴다.
 """
 
 import json
@@ -141,7 +142,7 @@ def main() -> None:
                 )
                 found = http.post(
                     f"/collections/way{number}/points/query",
-                    json={"query": question, "using": "words", "limit": 400},
+                    json={"query": question, "using": "words", "limit": len(rows)},
                 ).json()["result"]["points"]
                 by_word = [place[p["id"]] for p in found if allowed[place[p["id"]]]][:50]
                 empty[label] += not by_word

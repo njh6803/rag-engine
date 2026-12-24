@@ -1,209 +1,118 @@
-"""제품의 검색 코드(PostgresVectorIndex.search_candidates)를 부분으로 나눠 큰 색인에서 잰다.
+"""지금 제품의 검색을 벡터 쪽과 키워드 쪽으로 갈라 잰다. 데이터베이스와 질의 마흔 개와 연결의 설정은
+`speed/time_search.py`와 같다.
 
-`speed/build_many_chunks.py`가 만든 데이터베이스(`scale`)에 붙는다. search는 합친 검색과 벡터 쪽만,
-키워드 쪽만의 시간이고, recall은 벡터 색인이 정확한 상위 50개를 얼마나 담는지다. 부분마다 시간
-상한(BUDGET 초)이 있고, 질의는 정해진 순서로 섞어 상한까지 돈다. n이 실제로 돈 수다. PostgreSQL이
-작업자를 더 띄워 나눠 도는 것을 막지 않는다.
+SQL은 제품이 만드는 문장에서 벡터 쪽과 키워드 쪽의 앞부분을 그대로 떼어 쓴다. 이어서 벡터 색인이
+정확한 상위 50개를 얼마나 담는지 본다. 정확한 상위 50개는 제품의 진단 검색이 색인을 쓰지 않고 전부
+대 본 것이다. 진단 검색은 문장에 표시를 붙여 색인을 쓰는 검색과 다른 문장이 되므로, PostgreSQL이
+외워 둔 계획이 둘 사이에 섞이지 않는다. PostgreSQL이 색인을 두고 전부 대 보기도 하므로, 질의마다
+색인을 정말 썼는지와 정말 쓰지 않았는지를 PostgreSQL의 셈으로 본다.
 
-쓰는 법: time_parts.py <이름표> [recall] [search]
-환경 변수: PROBE_DATA_DIR, BUDGET
+환경 변수: RAG_EVAL_DATABASE_URL
 """
 
 import asyncio
-import json
-import os
-import pickle
-import random
 import statistics
-import sys
 import time
-import uuid
-from pathlib import Path
+from dataclasses import replace
 
 import numpy as np
 import sqlalchemy as sa
+from time_search import open_engine, read_base
 
-from rag_engine.adapters.inference_records import embedding_key
-from rag_engine.adapters.kiwi import tokenize_keywords
-from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.vector_index import (
     PostgresVectorIndex,
+    _candidate_parts,
     _search_parameters,
-    _tsquery,
-    search_sql,
 )
-from rag_engine.domain.entities import SearchQuery
+from rag_engine.domain.entities import CandidateScan, SearchQuery
 
-DATA = Path(os.environ["PROBE_DATA_DIR"])
-EVALS = Path("evals/public-docs")
-URL = os.environ.get("SCALE_URL", "postgresql://rag:probe@127.0.0.1:55440/scale")
-CANDIDATES = 50
-BUDGET = float(os.environ.get("BUDGET", "40"))
+SIDES = {"벡터 쪽": ("vec", "vector"), "키워드 쪽": ("kw", "keywords")}
+VECTOR_INDEX_USED = sa.text(
+    "SELECT coalesce(sum(pg_stat_get_xact_numscans(indexrelid)), 0) FROM pg_index"
+    " WHERE indrelid = 'chunks'::regclass"
+    " AND starts_with(indexrelid::regclass::text, 'ix_chunks_hnsw')"
+)
 
 
 def show(label: str, values: list[float]) -> str:
     ordered = sorted(values)
-    half, most = (ordered[min(len(ordered) - 1, int(q * len(ordered)))] for q in (0.5, 0.95))
-    return f"{label}: p50 {half:.0f} / p95 {most:.0f} / max {ordered[-1]:.0f} ms (n={len(ordered)})"
-
-
-def load_queries(version: uuid.UUID, knowledge_base: uuid.UUID) -> list[tuple[str, SearchQuery]]:
-    keys = (EVALS / "records/query-embeddings.keys").read_text().split()
-    vectors = np.fromfile(EVALS / "records/query-embeddings.f32", dtype="<f4").reshape(-1, 1024)
-    place = {key: position for position, key in enumerate(keys)}
-    found: list[tuple[str, SearchQuery]] = []
-    for name in ("queries-human.jsonl", "queries-keyword.jsonl"):
-        for line in (EVALS / name).read_text().splitlines():
-            text = json.loads(line)["query"]
-            position = place[embedding_key("BAAI/bge-m3", text)]
-            found.append(
-                (
-                    name.split("-")[1].split(".")[0],
-                    SearchQuery(
-                        knowledge_base_id=knowledge_base,
-                        index_version_id=version,
-                        dimensions=1024,
-                        vector=tuple(float(v) for v in vectors[position]),
-                        keywords=tuple(dict.fromkeys(tokenize_keywords(text))),
-                        candidates=CANDIDATES,
-                    ),
-                )
-            )
-    random.Random(5).shuffle(found)
-    return found
-
-
-def with_(query: SearchQuery, **changes: object) -> SearchQuery:
-    values = {name: getattr(query, name) for name in SearchQuery.__dataclass_fields__}
-    values.update(changes)
-    return SearchQuery(**values)
-
-
-async def timed(engine, query: SearchQuery) -> tuple[float, int]:
-    began = time.perf_counter()
-    async with engine.begin() as connection:
-        found = await PostgresVectorIndex(connection).search_candidates(query)
-    return (time.perf_counter() - began) * 1000, len(found.hits)
-
-
-KW_ONLY = (
-    "SELECT c.id FROM chunks c, to_tsquery('simple', :keywords) AS q(query)"
-    " WHERE c.index_version_id = '{version}' AND c.keywords @@ q.query"
-    " AND c.group_id IN (SELECT group_id FROM knowledge_base_groups"
-    " WHERE knowledge_base_id = '{kb}')"
-    " ORDER BY ts_rank_cd(c.keywords, q.query) DESC, c.id LIMIT 50"
-)
-
-
-async def part_search(engine, queries) -> None:
-    for _, query in queries[:6]:
-        await timed(engine, query)
-    totals: dict[str, list[float]] = {"human": [], "keyword": []}
-    vector_only: list[float] = []
-    keyword_only: list[float] = []
-    matched: list[int] = []
-    until = time.perf_counter() + BUDGET
-    for kind, query in queries:
-        if time.perf_counter() > until:
-            break
-        took, _ = await timed(engine, query)
-        totals[kind].append(took)
-        took, _ = await timed(engine, with_(query, keywords=()))
-        vector_only.append(took)
-        async with engine.begin() as connection:
-            text = sa.text(
-                KW_ONLY.format(version=query.index_version_id, kb=query.knowledge_base_id)
-            )
-            began = time.perf_counter()
-            await connection.execute(text, {"keywords": _tsquery(query.keywords)})
-            keyword_only.append((time.perf_counter() - began) * 1000)
-            count = await connection.scalar(
-                sa.text(
-                    "SELECT count(*) FROM chunks c WHERE c.index_version_id = :v"
-                    " AND c.keywords @@ to_tsquery('simple', :k)"
-                ),
-                {"v": query.index_version_id, "k": _tsquery(query.keywords)},
-            )
-            matched.append(count)
-    print(show("  합친 검색(문장형 질의)", totals["human"]))
-    print(show("  합친 검색(낱말형 질의)", totals["keyword"]))
-    print(show("  벡터 쪽만", vector_only))
-    print(show("  키워드 쪽만", keyword_only))
-    print(f"  키워드에 걸린 조각 수: p50 {statistics.median(matched):.0f} / 최대 {max(matched)}")
-    a, b = np.polyfit(np.array(matched, float), np.array(keyword_only, float), 1)
-    print(
-        f"  키워드 쪽 시간 ≈ {b:.0f}ms + 걸린 조각 1만 개마다 {a * 10000:.0f}ms"
-        f" (상관 {np.corrcoef(matched, keyword_only)[0, 1]:.2f})"
+    return (
+        f"{label}: 중앙값 {statistics.median(ordered):.0f}ms,"
+        f" 95번째 {ordered[int(0.95 * len(ordered))]:.0f}ms, 최대 {ordered[-1]:.0f}ms"
+        f" (n={len(ordered)})"
     )
 
 
-async def exact_ids(connection, query: SearchQuery) -> list[uuid.UUID]:
-    await connection.execute(sa.text("SET LOCAL enable_indexscan = off"))
-    plain = with_(query, keywords=())
-    rows = await connection.execute(sa.text(search_sql(plain)), _search_parameters(plain))
-    return [row[1] for row in rows if row[1] is not None]
+async def one_side(connection, query: SearchQuery, side: str) -> float:
+    """한쪽만 돈 시간(밀리초)."""
+    await PostgresVectorIndex(connection)._apply_search_settings(query)
+    table, asked = SIDES[side]
+    part = _candidate_parts(query).ctes[list(SIDES).index(side)]
+    parameters = {name: _search_parameters(query)[name] for name in (asked, "candidates")}
+    began = time.perf_counter()
+    await connection.execute(sa.text(f"WITH {part} SELECT id FROM {table}"), parameters)
+    return (time.perf_counter() - began) * 1000
 
 
-async def near_ids(connection, query: SearchQuery, ef: int | None = None) -> list[uuid.UUID]:
-    plain = with_(query, keywords=())
-    if ef is None:
-        found = await PostgresVectorIndex(connection).search_candidates(plain)
-        return [hit.chunk_id for hit in found.hits]
-    await connection.execute(sa.text(f"SET LOCAL hnsw.ef_search = {ef}"))
-    rows = await connection.execute(sa.text(search_sql(plain)), _search_parameters(plain))
-    return [row[1] for row in rows if row[1] is not None]
+async def holding(connection, query: SearchQuery) -> int:
+    """질의의 낱말이 하나라도 든 조각의 수. 키워드 쪽이 점수를 매기는 조각이다."""
+    return await connection.scalar(
+        sa.text(
+            "SELECT count(*) FROM chunks WHERE index_version_id = :version"
+            " AND keywords @@ to_tsquery('simple', :keywords)"
+        ),
+        {"version": query.index_version_id, "keywords": _search_parameters(query)["keywords"]},
+    )
 
 
-async def part_recall(engine, queries) -> None:
-    shares: dict[int | None, list[float]] = {None: [], 100: [], 200: []}
-    times: dict[int | None, list[float]] = {None: [], 100: [], 200: []}
-    exact_ms: list[float] = []
-    until = time.perf_counter() + BUDGET
-    for _, query in queries:
-        if time.perf_counter() > until:
-            break
-        async with engine.begin() as connection:
-            began = time.perf_counter()
-            exact = await exact_ids(connection, query)
-            exact_ms.append((time.perf_counter() - began) * 1000)
-        for ef in shares:
-            async with engine.begin() as connection:
-                began = time.perf_counter()
-                near = await near_ids(connection, query, ef)
-                times[ef].append((time.perf_counter() - began) * 1000)
-            shares[ef].append(len(set(near) & set(exact)) / len(exact))
-    for ef in shares:
-        name = "제품 값(ef=50)" if ef is None else f"ef={ef}"
-        print(
-            f"  {name}: 정확한 상위 50개와 겹치는 비율 평균 {np.mean(shares[ef]):.3f},"
-            f" 최소 {min(shares[ef]):.2f}, p50 {np.median(times[ef]):.0f}ms (n={len(shares[ef])})"
-        )
-    print(show("  색인 없이 전부 대 보는 검색", exact_ms))
+async def exact_top(connection, query: SearchQuery) -> set:
+    """벡터를 전부 대 본 정확한 상위 50개."""
+    used = await connection.scalar(VECTOR_INDEX_USED)
+    exact = await PostgresVectorIndex(connection).diagnose_candidates(
+        query, scan=CandidateScan.EXACT
+    )
+    assert await connection.scalar(VECTOR_INDEX_USED) == used
+    return {line.hit.chunk_id for line in exact.hits}
+
+
+async def near_top(connection, query: SearchQuery) -> set:
+    """제품의 검색이 벡터 색인으로 낸 상위 50개."""
+    used = await connection.scalar(VECTOR_INDEX_USED)
+    near = await PostgresVectorIndex(connection).search_candidates(query)
+    assert await connection.scalar(VECTOR_INDEX_USED) == used + 1
+    return {hit.chunk_id for hit in near.hits}
 
 
 async def main() -> None:
-    label, parts = sys.argv[1], sys.argv[2:] or ["recall", "search"]
-    engine = create_engine(URL)
-    kept = pickle.loads((DATA / "groups.pkl").read_bytes())
-    queries = load_queries(kept["version"], kept["knowledge_base"])
-    async with engine.begin() as connection:
-        total = await connection.scalar(
-            sa.text("SELECT reltuples::bigint FROM pg_class WHERE relname='chunks'")
-        )
-        shared = await connection.scalar(sa.text("SHOW shared_buffers"))
+    engine = open_engine()
+    queries, total = await read_base(engine)
+    times: dict[str, list[float]] = {side: [] for side in SIDES}
+    held: list[int] = []
+    shares: list[float] = []
+    for query in queries:
+        for side in SIDES:
+            async with engine.begin() as connection:
+                times[side].append(await one_side(connection, query, side))
+        plain = replace(query, keywords=())
+        async with engine.begin() as connection:
+            held.append(await holding(connection, query))
+            right = await exact_top(connection, plain)
+        async with engine.begin() as connection:
+            near = await near_top(connection, plain)
+        shares.append(len(right & near) / len(right))
+    print(f"조각 {total}개, 질의 {len(queries)}개")
+    for side, values in times.items():
+        print(show(f"  {side}만", values))
+    print(f"  질의의 낱말이 든 조각: 중앙값 {statistics.median(held):.0f}개, 최대 {max(held)}개")
+    together = np.corrcoef(held, times["키워드 쪽"])[0, 1]
+    print(f"  그 조각의 수와 키워드 쪽 시간의 상관계수: {together:.2f}")
     print(
-        f"== {label}: 조각 약 {total}개, 질의 {len(queries)}개, 후보 {CANDIDATES},"
-        f" shared_buffers {shared}"
+        "  벡터 색인이 낸 50개에 정확한 상위 50개가 든 비율:"
+        f" 평균 {np.mean(shares):.3f}, 최소 {min(shares):.2f}"
     )
-    steps = {
-        "search": part_search,
-        "recall": part_recall,
-    }
-    for part in parts:
-        print(f"[{part}] {time.strftime('%H:%M:%S')}", flush=True)
-        await steps[part](engine, queries)
     await engine.dispose()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        runner.run(main())

@@ -1,4 +1,0 @@
-ts_rank_cd 나누지 않음: 중앙값 1568ms (n=8)
-ts_rank_cd 셋이 나눔: 중앙값 606ms (n=8)
-ts_rank 나누지 않음: 중앙값 934ms (n=8)
-ts_rank 셋이 나눔: 중앙값 383ms (n=8)
