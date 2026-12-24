@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] 원천 만들기 화면에 종류를 고르는 칸을 새로 둔다. 지금은 만들 종류가 서버 폴더 하나라 고르는 칸이 없다(`web/apps/admin/components/pages/SourceCreatePage.tsx`, 읽은 커밋 `f79405fc`). 고를 것은 "서버 폴더"와 "데이터베이스"("서버가 정해 둔 일정에 SELECT 문으로 글을 읽어 옵니다. 결과에서 빠진 글은 검색에서도 빠집니다.") 둘이고 처음에는 "서버 폴더"다. 그림의 "수집 API"는 두지 않는다(명세 "확정한 그림과 다르게 짓는 것"의 마지막 줄). "데이터베이스"를 고르면 단계 "연결과 SQL 문", "칼럼과 문서", "이름, 그룹, 일정"이 선다(그림 `design/src-c.dc.html`). 좁은 화면은 "3단계 가운데 n단계"다(`design/src-m.dc.html`). 서버 폴더를 고른 화면의 나머지는 지금 그대로다.
+- [ ] 원천 만들기 화면에 종류를 고르는 칸을 새로 둔다. 지금은 만들 종류가 서버 폴더 하나라 고르는 칸이 없다(`web/apps/admin/components/pages/SourceCreatePage.tsx`, 읽은 커밋 `f79405fc`). 고를 것은 "서버 폴더"와 "데이터베이스"("서버가 정해 둔 일정에 SELECT 문으로 글을 읽어 옵니다. 결과에서 빠진 글은 검색에서도 빠집니다.") 둘이고 처음에는 "서버 폴더"다. 그림의 "수집 API"는 두지 않는다(명세 "확정한 그림과 다르게 짓는 것"의 마지막 줄). `.scratch/admin/spec.md`의 "종류를 고르는 칸을 두지 않고"는 이 티켓이 고친다. "데이터베이스"를 고르면 단계 "연결과 SQL 문", "칼럼과 문서", "이름, 그룹, 일정"이 선다(그림 `design/src-c.dc.html`). 좁은 화면은 "3단계 가운데 n단계"다(`design/src-m.dc.html`). 서버 폴더를 고른 화면의 나머지는 지금 그대로다.
 - [ ] 1단계는 부품 `design/cmp-sql.dc.html`, `design/cmp-result.dc.html`과 화면 `design/src-step1-before.dc.html`, `design/src-step1.dc.html`, `design/src-step1-error.dc.html`, `design/src-step1-refused.dc.html`(접속하지 못한 때), `design/src-step1-noconn.dc.html`(고를 연결이 없는 때)대로다. 연결을 고르는 목록은 이름과 종류만 보이고, 비밀번호를 풀 수 없는 연결은 "{이름} ({종류}) · 쓸 수 없음"으로 고를 수 없다. 뒤의 두 화면은 시스템 관리자에게는 부탁하라는 말 대신 연결 화면으로 가는 링크를 보인다(명세 "화면").
 - [ ] 실행해 보기의 결과마다 명세 "화면"이 적은 문장을 보인다. 도는 동안, 0행, `timed_out`, `connection_blocked`, `password_unreadable`이다. 도는 동안 앞 결과는 흐리게 남는다. 각각 스토리로 둔다.
 - [ ] 다음 단계는 그림의 까닭 글("실행해 보기를 누르면 다음 단계에서 칼럼을 고를 수 있습니다." 등)과 함께 잠긴다. SQL 문이나 연결을 고치면 다시 실행해야 열린다. 0행인 결과에서도 2단계는 열린다.
