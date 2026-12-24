@@ -1,0 +1,17 @@
+python-hwpx 7.4.0
+개인정보보호법시행령.hwpx	pages=41 paragraphs=1179 text_same=1156 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+공공데이터법.hwpx	pages=9 paragraphs=248 text_same=240 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+근로기준법시행령.hwpx	pages=14 paragraphs=394 text_same=383 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+문화기본법.hwpx	pages=5 paragraphs=157 text_same=151 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+방송통신설비기술기준규정.hwpx	pages=8 paragraphs=183 text_same=175 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+상가건물임대차보호법시행령.hwpx	pages=5 paragraphs=177 text_same=171 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+약관규제법.hwpx	pages=9 paragraphs=233 text_same=224 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+언론중재법.hwpx	pages=9 paragraphs=249 text_same=240 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+저작권법시행령.hwpx	pages=25 paragraphs=740 text_same=275 text_other=441 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=3
+전자상거래소비자보호법시행령.hwpx	pages=12 paragraphs=354 text_same=345 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+전파법시행령.hwpx	pages=50 paragraphs=1449 text_same=1425 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+정보공개법시행령.hwpx	pages=7 paragraphs=191 text_same=186 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+주택임대차보호법시행령.hwpx	pages=7 paragraphs=245 text_same=11 text_other=226 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=1
+최저임금법.hwpx	pages=6 paragraphs=176 text_same=170 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+표준개인정보보호지침.hwpx	pages=15 paragraphs=357 text_same=340 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
+할부거래법.hwpx	pages=24 paragraphs=675 text_same=659 text_other=0 table_here=0 table_missing=0 no_such_paragraph=0 text_without_page=0
