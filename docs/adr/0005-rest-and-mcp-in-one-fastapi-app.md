@@ -5,7 +5,7 @@ date: 2026-11-09
 
 # REST와 MCP는 한 FastAPI 앱이 열고, MCP는 공식 SDK 2.x의 Streamable HTTP를 `/mcp`에 붙인다
 
-임베딩 모델과 색인을 한 번 올려 여러 요청을 받는 상주 서버이므로, 관리 API와 수집 API(REST)와 MCP를 한 프로세스의 한 FastAPI 앱이 연다(바뀜: ADR 0010). MCP는 공식 파이썬 SDK `mcp`의 `MCPServer.streamable_http_app()`이 내는 ASGI 앱을 `/mcp`에 마운트하고, SDK는 major 2로 묶는다.(바뀜: ADR 0047) 2026-11-09에 PyPI의 최신은 2.3.0(2026-10-02)이고 3.x는 없으며 1.x는 유지보수만 한다(서브에이전트가 PyPI JSON을 읽었다). 단독 compose에서 밖으로 여는 포트 하나를 경로로 나누는 release-image의 규칙과도 맞는다.
+임베딩 모델과 색인을 한 번 올려 여러 요청을 받는 상주 서버이므로, 관리 API와 수집 API(REST)와 MCP를 한 프로세스의 한 FastAPI 앱이 연다(바뀜: ADR 0010). MCP는 공식 파이썬 SDK `mcp`의 `MCPServer.streamable_http_app()`이 내는 ASGI 앱을 `/mcp`에 마운트하고, SDK는 major 2로 묶는다(바뀜: ADR 0047). 2026-11-09에 PyPI의 최신은 2.3.0(2026-10-02)이고 3.x는 없으며 1.x는 유지보수만 한다(서브에이전트가 PyPI JSON을 읽었다). 단독 compose에서 밖으로 여는 포트 하나를 경로로 나누는 release-image의 규칙과도 맞는다.
 
 ## Considered Options
 

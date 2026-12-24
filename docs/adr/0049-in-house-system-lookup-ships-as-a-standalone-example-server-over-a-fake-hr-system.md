@@ -58,13 +58,13 @@ date: 2026-12-24
 사용자가 인터뷰에서 고르지 않은 안이다.
 
 - **실제 제품의 API를 부르는 본보기.** 그 제품을 쓰는 조직은 바로 쓰지만 본보기가 그 제품에 묶이고, 시험에 그 제품이나 그것을 흉내 낸 서버가 필요하다. **빈 뼈대만 낸다.** 설치하자마자 돌려 볼 것이 없고 "남은 휴가" 시험을 이 저장소에서 할 수 없다. 둘 다 고르지 않았다.
-- **문서 검색 서버 안에 넣는다.** 띄울 것이 늘지 않지만, 조직이 본떠 만들려면 이 서버의 코드를 고쳐 이미지를 다시 지어야 하고 가짜 데이터가 운영 서버의 이미지에 실린다. **조회 서버에 'HTTP API를 부르는 조회'를 더한다.** 시스템마다 인증과 응답의 모양이 달라 설정으로 담을 범위를 정하기 어렵고, agent-os가 기대한 것과 다른 물건이 된다. 둘 다 고르지 않았다.
+- **문서 검색 서버 안에 넣는다.** 띄울 것이 늘지 않지만, 조직이 본떠 만들려면 이 서버의 코드를 고쳐 이미지를 다시 지어야 하고 가짜 데이터가 운영 서버의 이미지에 실린다. **데이터 조회에 'HTTP API를 부르는 조회'를 더한다.** 시스템마다 인증과 응답의 모양이 달라 설정으로 담을 범위를 정하기 어렵고, agent-os가 기대한 것과 다른 물건이 된다. 둘 다 고르지 않았다.
 - **소스만 낸다.** 릴리스 파이프라인이 그대로지만, 띄우려면 받는 쪽이 직접 지어야 하고 agent-os의 시험이 이 저장소의 소스를 받아 짓는 단계를 가져야 한다. 고르지 않았다.
 
 ## Consequences
 
-- **앞선 결정에서 바뀌는 것.** 릴리스가 내는 이미지를 셋으로 적은 ADR 0026의 문장에 이 ADR을 가리키는 포인터를 달았다. 요청자의 형식(ADR 0034)을 읽는 코드가 저장소에 두 벌이 되고, 둘이 같은지는 시험이 맞댄다.
+- **앞선 결정에서 바뀌는 것.** 릴리스가 내는 이미지의 수를 적은 문장들에 이 ADR을 가리키는 포인터를 달았다. 셋으로 적은 ADR 0026의 문장, 프로세스와 이미지를 한 패키지에서 나오는 둘로 적은 ADR 0007의 문장, 이미지 둘과 Docker Hub의 저장소 둘을 적은 ADR 0020의 두 문장이다. Docker Hub에 본보기 이미지의 저장소가 하나 늘고, 만드는 일은 ADR 0020대로 사람 몫이다. 요청자의 형식(ADR 0034)을 읽는 코드가 저장소에 두 벌이 되고, 둘이 같은지는 시험이 맞댄다.
 - **기능의 차례.** `system-lookup`은 첫 정식 릴리스 뒤에 선다. 조회 주소와 조회용 연결에 기대지 않으므로 `query-server`를 기다리지 않는다. 요청자의 형식은 ADR 0034가 이미 정했다. 서버 쪽에서 요청자를 읽는 코드는 `doc-permission`이 지으므로, 두 벌이 같은지 맞대는 시험은 두 기능 가운데 뒤에 끝나는 쪽이 더한다.
 - **agent-os와의 관계.** agent-os ADR 0055가 사내 시스템 조회에 건 조건(조회만 한다, 묻는 사람을 런타임이 넘긴 값으로 정한다, 익명과 요청자 없는 요청에 사람별 답을 하지 않는다, 결과에 비밀 값을 싣지 않게 안내한다)을 이 ADR이 받는다. agent-os의 시험은 이 이미지를 띄워 쓴다.
-- **명세에 넘기는 것.** 본보기 폴더의 이름과 자리, 본보기가 내는 도구의 이름과 수, 가짜 인사 시스템의 모양(따로 도는 작은 API인지 같은 프로세스 안의 모듈인지)과 가짜 데이터, 본보기의 의존성을 적는 자리, 토큰을 받는 환경 변수의 이름, 본보기가 `rag_engine`을 불러 쓰지 않는다는 것을 판정하는 검사, 이미지의 이름과 릴리스 파이프라인의 변경, 안내 문서의 자리다.
-- **구현 티켓이 고치는 문서.** 이 저장소가 짓는 이미지를 셋으로 적은 자리다. `.github/workflows/release.yml`과 `.github/workflows/ci.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.claude/agents/spec-reviewer.md`, `.claude/skills/implement/SKILL.md`, `deploy/images/docker-bake.hcl`, `docs/constitution/operations.md`, `docs/constitution/tech.md`, `tools/release_ci.py`, `tests/tools/test_release_workflow.py`다(손으로 봤다. `git grep`, 커밋 `aac3d5d`). 닫힌 목록이 아니고 구현 티켓이 같은 말로 다시 찾는다. 단독 compose와 그 안내(`deploy/standalone/`)가 적은 "우리 이미지 셋"은 compose에 본보기를 넣지 않으므로 그대로다.
+- **명세에 넘기는 것.** 본보기 폴더의 이름과 자리, 본보기가 내는 도구의 이름과 수, 가짜 인사 시스템의 모양(따로 도는 작은 API인지 같은 프로세스 안의 모듈인지)과 가짜 데이터, 본보기의 의존성을 적는 자리, 토큰을 받는 환경 변수의 이름, 본보기가 `rag_engine`을 불러 쓰지 않는다는 것을 판정하는 검사, 이미지의 이름과 릴리스 파이프라인의 변경, 안내 문서의 자리, 본보기 폴더의 변경을 제품 변경(ADR 0020 "제품 변경의 범위")으로 셀지, 번호 태그로 굳은 칸을 가릴 때 보는 이미지 저장소(ADR 0031의 이력 2026-12-15)에 본보기 이미지를 넣을지다.
+- **구현 티켓이 고치는 문서.** 이 저장소가 짓는 이미지를 셋으로 적은 자리다. `.github/workflows/release.yml`과 `.github/workflows/ci.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.claude/agents/spec-reviewer.md`, `.claude/skills/implement/SKILL.md`, `deploy/images/docker-bake.hcl`, `docs/constitution/operations.md`, `docs/constitution/tech.md`, `tools/release_ci.py`, `tests/tools/test_release_ci.py`, `tests/tools/test_release_workflow.py`다(손으로 봤다. `git grep`, 커밋 `aac3d5d`). 닫힌 목록이 아니고 구현 티켓이 같은 말로 다시 찾는다. 단독 compose와 그 안내(`deploy/standalone/`)가 적은 "우리 이미지 셋"은 compose에 본보기를 넣지 않으므로 그대로다.
