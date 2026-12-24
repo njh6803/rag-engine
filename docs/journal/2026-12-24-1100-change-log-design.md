@@ -1095,6 +1095,15 @@ ADR 0045는 이 PR에서 처음 나가는 글이라 이력에 쌓지 않고 본�
 
 커밋은 두 번 돌렸다. 첫 번째(06:36에 시작)는 전체 시험이 도는 중에 끊겼다. 이 세션이 백그라운드로 띄운 Docker 데몬이 백그라운드 시간 제한(90분, 05:24에 띄웠다)에 걸려 06:54에 멈췄고, 테스트 PostgreSQL의 포트(55432)가 연결을 거절했다. 그 커밋 작업을 멈추고 데몬을 제한 두 시간으로 다시 띄운 뒤 `docker compose -f compose.test.yml up -d --wait`를 다시 하고 커밋을 다시 돌렸다. 스테이징한 변경은 그대로였다.
 
+### 반영 커밋 `7277386` 뒤의 둘째 dev 합침
+
+- **반영 커밋의 pre-commit.** 전체 통과였다(`pytest` 1321.1초, `pyright` 43.1초).
+- **dev가 앞서 있었다.** 푸시하려 하자 푸시 훅이 이 브랜치가 `origin/dev`보다 한 커밋 뒤처졌다고 막았다. PR 257(eval-screen 명세)이 dev에 병합된 것이다(`416a8594`).
+- **충돌 넷.** `git merge origin/dev`에서 대기열 항목 넷이 충돌했다. 두 쪽이 같은 승인 줄에 회차를 더한 것이다. PR 257은 열린 PR 255와 256이 더해 둔 회차의 자리를 비우고 그 다음 수를 썼다. 두 쪽을 모두 남겼다. `cloud-session-manual-setup`(이 일지 5회차, 저쪽 7회차), `probe-script-commit-full-pytest`(18회차, 20회차), `review-fix-sentence-overstates-adr`(23회차, 24회차), `self-review-misses-clash-inside-one-doc`(7회차, 9회차)다. `GLOSSARY.md`는 충돌 없이 합쳐졌다.
+- **새로 온 명세의 옛 이름 둘.** dev에서 온 `.scratch/eval-screen/spec.md`에 옛 이름 '변경 기록'이 두 줄 있었다(137행과 565행. 로그, 진단 묶음과 나란히 든 자리다). '감사 기록'으로 고쳤다. ADR 0045가 평가 세트를 글 없이 적는다고 정해 그 두 줄의 규칙은 그대로다. 작업 규약 4의 `git grep`으로 찾았고, 줄이 바뀌는 자리에 걸친 이름도 그 폴더에서 찾아 0건이었다.
+- **Docker 데몬이 멈춘 일의 회차.** PR 257의 일지가 같은 꼴(백그라운드로 띄운 `dockerd`가 시간 제한에 꺼졌다)을 `cloud-session-manual-setup` 7회차로 적었다. 이 일지는 그 항목에 이미 5회차를 더했으므로 회차를 다시 더하지 않는다.
+- **다시 돌린 명령.** `uv run python tools/plan_table.py`(전체 계획은 바뀌지 않았다), `uv run python tools/plan_table.py --check`, `uv run python tools/check_adr_pointers.py`, `uv run python tools/queue_open_rows.py`가 0으로 끝났다. 합침 커밋에는 dev에서 온 프로브 스크립트(`.scratch/eval-screen/probes/csv-encoding/probe_csv_encoding.py`)가 들어 전체 시험이 다시 돈다. 결과는 PR 본문에 적는다.
+
 ## 회고
 
 후보 열을 냈다. 승인이 여덟이고 기각이 둘이며 넘긴 것은 없다. 승인한 여덟은 모두 대기열로 갔고 이 세션에서 반영한 것은 없다. 만료할 항목은 없었다(`uv run python tools/queue_open_rows.py`. 열린 항목 93개).
