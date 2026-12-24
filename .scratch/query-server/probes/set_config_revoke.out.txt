@@ -1,0 +1,60 @@
+PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+psycopg: 3.3.8 (구현 binary, libpq 180006)
+준비: 역할(이름, 슈퍼유저, CREATEDB, CREATEROLE) [('other_app', False, False, False), ('qs_dbowner', False, True, True), ('qs_group', False, False, False), ('qs_login', False, False, False), ('qs_owner', False, False, False), ('qs_reader', False, False, False)]
+준비: 데이터베이스 qs_probe_set_config_revoke의 소유자 qs_dbowner
+준비: 접속 계정 qs_login(NOINHERIT, qs_reader의 멤버), 조회 역할 qs_reader(NOLOGIN)
+묻는 조회: SELECT has_function_privilege(%s, %s, 'EXECUTE') (역할 이름, 'pg_catalog.set_config(text, text, boolean)')
+
+== 0. 아무것도 거두지 않은 상태 ==
+[0-1 처음 상태]
+    그 뒤 접속 계정이 물은 qs_reader의 권한: 답 True
+    그 뒤 조회 역할로 내려가 부른 SELECT set_config('app.requester', 'bob', true): 실행됐다. 받은 것: [('bob',)]
+
+== a. 누가 거둘 수 있는가 ==
+[a-1 슈퍼유저가 아닌 데이터베이스 소유자가 거둔다] 결과: 오류 없이 끝났고 알림이 있었다
+    친 역할: qs_dbowner
+    명령: REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC
+    알림: WARNING 01006: no privileges could be revoked for "set_config"
+    그 뒤 접속 계정이 물은 qs_reader의 권한: 답 True
+    그 뒤 조회 역할로 내려가 부른 SELECT set_config('app.requester', 'bob', true): 실행됐다. 받은 것: [('bob',)]
+[a-2 슈퍼유저가 거둔다] 결과: 오류 없이 끝났고 알림이 없었다
+    친 역할: 슈퍼유저
+    명령: REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC
+    그 뒤 접속 계정이 물은 qs_reader의 권한: 답 False
+    그 뒤 조회 역할로 내려가 부른 SELECT set_config('app.requester', 'bob', true): 막혔다. SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+
+== b. 거둔 뒤 다른 프로그램의 계정에 다시 주기 ==
+[b-1 데이터베이스 소유자가 other_app에 준다] 결과: 오류로 끝났다
+    친 역할: qs_dbowner
+    명령: GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO other_app
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+    그 뒤 other_app의 권한: 답 False
+[b-2 슈퍼유저가 other_app에 준다] 결과: 오류 없이 끝났고 알림이 없었다
+    친 역할: 슈퍼유저
+    명령: GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO other_app
+    그 뒤 other_app의 권한: 답 True
+    그 뒤 qs_reader의 권한: 답 False
+
+== c. 서버가 묻는 조회 (PUBLIC에서 거둔 상태) ==
+[c-1 조회 역할로 내려간 뒤 역할 이름 없이 묻는다] 결과: (current_user, 답) ('qs_reader', False)
+[c-2 조회 역할이 속한 역할 qs_group에 권한을 준다]
+    슈퍼유저가 실행: GRANT qs_group TO qs_reader
+    슈퍼유저가 실행: GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO qs_group
+    그 뒤 접속 계정이 물은 qs_reader의 권한: 답 True
+    그 뒤 조회 역할로 내려가 부른 SELECT set_config('app.requester', 'bob', true): 실행됐다. 받은 것: [('bob',)]
+    슈퍼유저가 실행: REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM qs_group
+    슈퍼유저가 실행: REVOKE qs_group FROM qs_reader
+[c-3 소유자 권한 함수 public.sd_set이 안에서 set_config를 부른다]
+    슈퍼유저가 실행: GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO qs_owner
+    슈퍼유저가 실행: CREATE FUNCTION public.sd_set(who text) RETURNS text LANGUAGE sql SECURITY DEFINER AS $$ SELECT set_config('app.requester', who, true) $$
+    슈퍼유저가 실행: ALTER FUNCTION public.sd_set(text) OWNER TO qs_owner
+    슈퍼유저가 실행: GRANT EXECUTE ON FUNCTION public.sd_set(text) TO qs_reader
+    그 뒤 접속 계정이 물은 qs_reader의 권한: 답 False
+    그 뒤 조회 역할로 내려가 부른 SELECT public.sd_set('bob'), current_setting('app.requester', true): 실행됐다. 받은 것: [('bob', 'bob')]
+    슈퍼유저가 실행: DROP FUNCTION public.sd_set(text)
+    슈퍼유저가 실행: REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM qs_owner
+[c-4 없는 역할 이름 no_such_role로 묻는다] 결과: 오류 SQLSTATE 42704 UndefinedObject: role "no_such_role" does not exist
+[c-5 한 접속에서 1000번 묻는다] 결과: 모두 233 ms, 한 번에 0.233 ms
+    이 컨테이너에서 같은 기계의 PostgreSQL에 물은 값이다
+
+치움: 데이터베이스와 역할을 지웠다

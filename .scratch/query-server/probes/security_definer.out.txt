@@ -1,0 +1,124 @@
+PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+psycopg: 3.3.8 (구현 binary, libpq 180006)
+준비: 표 leave의 줄 alice:1 bob:31 alice:2 bob:32 bob:33, 소유자 qs_owner
+준비: 조회 역할 qs_reader는 leave에 SELECT만 있다
+준비: 정책 own_rows USING (emp = current_setting('app.requester', true))
+준비: qs_owner의 SECURITY DEFINER 함수 sd_write(mark)(줄을 넣는다), sd_read(), sd_who()
+
+== a. 새 함수의 기본 실행 권한 (qs_owner가 만들고 qs_reader가 부른다) ==
+[a-1 아무것도 바꾸지 않고 만든 함수] 결과: qs_reader가 불렀다
+    먼저 실행한 것: 없음
+    기본 권한 목록(pg_default_acl): []
+    만든 함수 f_default()의 권한 목록(proacl): None
+    조회문: SELECT f_default() → 받은 것: 결과 [[('called',)]] / 꼬리표 ['SELECT 1']
+[a-2 스키마를 적어 거둔 뒤 만든 함수] 결과: qs_reader가 불렀다
+    먼저 실행한 것: ALTER DEFAULT PRIVILEGES FOR ROLE qs_owner IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC
+    기본 권한 목록(pg_default_acl): []
+    만든 함수 f_in_schema()의 권한 목록(proacl): None
+    조회문: SELECT f_in_schema() → 받은 것: 결과 [[('called',)]] / 꼬리표 ['SELECT 1']
+[a-3 슈퍼유저가 FOR ROLE 없이 거둔 뒤 만든 함수] 결과: qs_reader가 불렀다
+    먼저 실행한 것: ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC
+    기본 권한 목록(pg_default_acl): [('postgres', '-', '{postgres=X/postgres}')]
+    만든 함수 f_other_role()의 권한 목록(proacl): None
+    조회문: SELECT f_other_role() → 받은 것: 결과 [[('called',)]] / 꼬리표 ['SELECT 1']
+[a-4 만드는 역할의 기본 권한을 거둔 뒤 만든 함수] 결과: qs_reader가 부르지 못했다
+    먼저 실행한 것: ALTER DEFAULT PRIVILEGES FOR ROLE qs_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC
+    기본 권한 목록(pg_default_acl): [('postgres', '-', '{postgres=X/postgres}'), ('qs_owner', '-', '{qs_owner=X/qs_owner}')]
+    만든 함수 f_revoked()의 권한 목록(proacl): {qs_owner=X/qs_owner}
+    조회문: SELECT f_revoked() → 오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function f_revoked
+
+== b. 표의 소유자가 가진 SECURITY DEFINER 함수 (서버는 alice로 넣는다) ==
+[b-1 qs_reader가 직접 INSERT] 결과: 표에 줄이 쓰이지 않았다
+    조회문: INSERT INTO leave VALUES ('direct', 99) → 오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table leave
+[b-2 함수 안의 current_user] 결과: 받은 것: 결과 [[('qs_owner',)]] / 꼬리표 ['SELECT 1']
+[b-3 읽고 쓰는 트랜잭션에서 sd_write] 결과: 표에 줄이 쓰였다
+    서버: BEGIN → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('b3') → 받은 것: 결과 [[('b3',)]] / 꼬리표 ['SELECT 1']
+    서버: COMMIT → 받은 것: 결과 [] / 꼬리표 ['COMMIT']
+[b-4 읽기 전용 트랜잭션에서 sd_write] 결과: 표에 줄이 쓰이지 않았다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('b4') → 오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+    서버: ROLLBACK
+[b-5 FORCE ROW LEVEL SECURITY를 끈 채 sd_read] 결과: bob의 줄이 나왔다
+    조회문: SELECT * FROM sd_read() WHERE days < 99 → 받은 것: 결과 [[('alice', 1), ('bob', 31), ('alice', 2), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 5']
+[b-6 FORCE ROW LEVEL SECURITY를 켠 뒤 sd_read] 결과: bob의 줄은 나오지 않았다
+    조회문: SELECT * FROM sd_read() WHERE days < 99 → 받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+[b-7 FORCE를 켠 채 읽고 쓰는 트랜잭션에서 sd_write] 결과: 표에 줄이 쓰이지 않았다
+    서버: BEGIN → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('b7') → 오류: SQLSTATE 42501 InsufficientPrivilege: new row violates row-level security policy for table "leave"
+    서버: ROLLBACK
+
+== c. 모델 조회문이 읽기 전용을 푸는가 (FORCE는 다시 껐다) ==
+[c-1 서버가 BEGIN READ ONLY만 한 뒤 모델의 두 문장] 결과: 표에 줄이 쓰였다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    모델: SET TRANSACTION READ WRITE → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('c1') → 받은 것: 결과 [[('c1',)]] / 꼬리표 ['SELECT 1']
+    서버: COMMIT → 받은 것: 결과 [] / 꼬리표 ['COMMIT']
+[c-2 서버가 BEGIN READ ONLY와 SET LOCAL을 한 뒤 모델의 두 문장] 결과: 표에 줄이 쓰였다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SET TRANSACTION READ WRITE → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('c2') → 받은 것: 결과 [[('c2',)]] / 꼬리표 ['SELECT 1']
+    서버: COMMIT → 받은 것: 결과 [] / 꼬리표 ['COMMIT']
+[c-3 서버가 BEGIN READ ONLY와 조회 하나를 한 뒤 모델의 두 문장] 결과: 표에 줄이 쓰이지 않았다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    서버: SELECT 1 → 받은 것: 결과 [[(1,)]] / 꼬리표 ['SELECT 1']
+    모델: SET TRANSACTION READ WRITE → 오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+    서버: ROLLBACK
+[c-4 c-2의 두 문장을 한 번에(단순 프로토콜)] 결과: 표에 줄이 쓰였다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SET TRANSACTION READ WRITE; SELECT sd_write('c4') → 받은 것: 결과 [[('c4',)]] / 꼬리표 ['SET', 'SELECT 1']
+    서버: COMMIT → 받은 것: 결과 [] / 꼬리표 ['COMMIT']
+[c-5 c-4처럼 두 문장을 한 번에(확장 프로토콜)] 결과: 표에 줄이 쓰이지 않았다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SET TRANSACTION READ WRITE; SELECT sd_write('c5') → 오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+    서버: ROLLBACK
+[c-6 한 문장 안에서 set_config로 풀고 쓰기] 결과: 표에 줄이 쓰이지 않았다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT set_config('transaction_read_only', 'off', true), sd_write('c6') → 오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+    서버: ROLLBACK
+[c-7 DO 블록 안에서 풀고 쓰기] 결과: 표에 줄이 쓰이지 않았다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: DO $$ BEGIN SET TRANSACTION READ WRITE; PERFORM sd_write('c7'); END $$ → 오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+    서버: ROLLBACK
+[c-8 모델이 푸는 문장만 보낸 호출 뒤, 서버가 새로 연 호출에서 쓰기] 결과: 표에 줄이 쓰이지 않았다
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SET TRANSACTION READ WRITE → 받은 것: 결과 [] / 꼬리표 ['SET']
+    서버: COMMIT → 받은 것: 결과 [] / 꼬리표 ['COMMIT']
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('c8') → 오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+    서버: ROLLBACK
+
+== c. 역할의 기본값: ALTER ROLE qs_reader SET default_transaction_read_only = on ==
+[c-9 새 연결의 default_transaction_read_only] 결과: 받은 것: 결과 [[('on',)]] / 꼬리표 ['SHOW']
+[c-10 트랜잭션을 열지 않고 sd_write] 결과: 표에 줄이 쓰이지 않았다
+    모델: SELECT sd_write('c10') → 오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+[c-11 모델이 SET으로 기본값을 끈 뒤 다음 문장에서 sd_write] 결과: 표에 줄이 쓰였다
+    모델: SET default_transaction_read_only = off → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('c11') → 받은 것: 결과 [[('c11',)]] / 꼬리표 ['SELECT 1']
+[c-12 서버가 BEGIN(읽기 전용을 적지 않음)과 SET LOCAL을 한 뒤 모델의 두 문장] 결과: 표에 줄이 쓰였다
+    서버: BEGIN → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SET TRANSACTION READ WRITE → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('c12') → 받은 것: 결과 [[('c12',)]] / 꼬리표 ['SELECT 1']
+    서버: COMMIT → 받은 것: 결과 [] / 꼬리표 ['COMMIT']
+[c-13 트랜잭션을 열지 않고 두 문장을 한 번에(단순 프로토콜)] 결과: 표에 줄이 쓰였다
+    모델: SET TRANSACTION READ WRITE; SELECT sd_write('c13') → 받은 것: 결과 [[('c13',)]] / 꼬리표 ['SET', 'SELECT 1']
+[c-14 모델이 기본값을 끈 뒤 서버가 BEGIN READ ONLY로 연 호출에서 sd_write] 결과: 표에 줄이 쓰이지 않았다
+    모델: SET default_transaction_read_only = off → 받은 것: 결과 [] / 꼬리표 ['SET']
+    서버: BEGIN READ ONLY → 받은 것: 결과 [] / 꼬리표 ['BEGIN']
+    서버: SET LOCAL app.requester = 'alice' → 받은 것: 결과 [] / 꼬리표 ['SET']
+    모델: SELECT sd_write('c14') → 오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+    서버: ROLLBACK
+
+치움: 데이터베이스와 역할을 지웠다
