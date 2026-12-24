@@ -1,0 +1,11 @@
+python-hwpx 7.4.0
+law-01.hwp	sections=1/1 paragraphs=1/1 same=1 tables=1/1 same=1 cells=336
+law-02.hwp	sections=1/1 paragraphs=1/1 same=1 tables=1/1 same=1 cells=1606
+law-03.hwp	sections=10/10 paragraphs=28/28 same=28 tables=28/28 same=28 cells=4023
+old-01.hwp	sections=1/1 paragraphs=1/1 same=1 tables=1/1 same=1 cells=3
+press-01.hwp	sections=1/1 paragraphs=461/461 same=461 tables=46/46 same=46 cells=3035
+press-02.hwp	sections=1/1 paragraphs=17/17 same=17 tables=3/3 same=3 cells=21
+press-03.hwp	sections=1/1 paragraphs=134/134 same=134 tables=14/14 same=14 cells=384
+report-01.hwp	sections=12/12 paragraphs=6585/6585 same=6585 tables=603/603 same=603 cells=14559
+report-02.hwp	sections=3/3 paragraphs=4658/4658 same=4658 tables=165/165 same=165 cells=3143
+report-03.hwp	sections=1/1 paragraphs=379/379 same=379 tables=67/67 same=67 cells=576

@@ -63,7 +63,7 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 | 3 | [delta-sync](delta-sync/plan.md) | 지난번 뒤로 바뀐 글만 읽는 변경분 동기화를 더하고, 전체 동기화와 변경분 동기화의 일정을 따로 둔다 | db-source | todo |
 | 3 | [doc-freshness](doc-freshness/plan.md) | 그룹마다 정한 확인 주기가 지나도록 고치지도 확인하지도 않은 문서를 목록으로 보이고 검색 결과에 "오래됨"을 표시하며, 문서의 시행일을 채운다 | admin, release-0-1 | todo |
 | 3 | [doc-permission](doc-permission/plan.md) | 그룹의 공개 범위와 볼 수 있는 대상으로 MCP 읽기 도구를 거르고, 공개 범위를 좁힌 그룹이 있는 설치에서는 요청자가 없는 MCP 도구 호출을 거부한다 | admin, release-0-1 | todo |
-| 3 | [hwp-binary](hwp-binary/plan.md) | HWP 5.0 바이너리(표 포함)를 파싱해 본문과 표의 칸이 근거 위치와 함께 검색된다 | admin, release-0-1 | todo |
+| 3 | [hwp-binary](hwp-binary/plan.md) | HWP 5.0과 옛 HWP 3.0을 읽어 본문과 표의 칸이 쪽 번호와 함께 검색되고, 표를 조각에 적는 모양을 지식베이스마다 고른다 | admin, release-0-1 | todo |
 | 3 | [transform-step](transform-step/plan.md) | 파싱하기 전에 문서를 고치거나 나누거나 빼는 변환 플러그인을 원천마다 켜고, HTML을 글로 정리하는 예시를 함께 낸다 | db-source | todo |
 
 ## 프론티어

@@ -1,0 +1,9 @@
+python-hwpx 7.4.0, pdfplumber 0.11.10
+law-01.hwp	pages=13 paper=59528x84188/WIDELY unsupported=0 warnings=0 pair_pdf=13 landscape=0
+law-02.hwp	pages=1 paper=59528x84188/WIDELY unsupported=0 warnings=0 pair_pdf=40 landscape=0
+law-03.hwp	pages=28 paper=59528x84188/WIDELY unsupported=0 warnings=0 pair_pdf=28 landscape=1
+old-01.hwp	pages=11 paper=59528x84188/WIDELY unsupported=0 warnings=0
+press-01.hwp	pages=35 paper=59528x84188/WIDELY unsupported=0 warnings=1 pair_pdf=61 landscape=0
+press-02.hwp	pages=1 paper=59528x84188/WIDELY unsupported=0 warnings=0 pair_pdf=1 landscape=1
+press-03.hwp	pages=8 paper=59528x84188/WIDELY unsupported=0 warnings=0 pair_pdf=4 landscape=4
+report-03.hwp	pages=36 paper=59528x84188/WIDELY unsupported=0 warnings=1

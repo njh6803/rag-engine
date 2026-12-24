@@ -1,0 +1,21 @@
+python-hwpx 7.4.0
+law-01.hwp	kordoc	pieces=467 found=100.00% missing_in={}
+law-01.hwp	rhwp tables	pieces=464 found=99.78% missing_in={'cell': 1}
+law-02.hwp	kordoc	pieces=743 found=100.00% missing_in={}
+law-02.hwp	rhwp tables	pieces=743 found=100.00% missing_in={}
+law-03.hwp	kordoc	pieces=1218 found=99.51% missing_in={'cell': 1, 'cell(first)': 5}
+law-03.hwp	rhwp tables	pieces=1152 found=99.39% missing_in={'cell': 5}
+old-01.hwp	kordoc	pieces=305 found=100.00% missing_in={}
+old-01.hwp	rhwp tables	pieces=305 found=100.00% missing_in={}
+press-01.hwp	kordoc	pieces=564 found=100.00% missing_in={}
+press-01.hwp	rhwp tables	pieces=200 found=99.50% missing_in={'cell(first)': 1}
+press-02.hwp	kordoc	pieces=19 found=94.74% missing_in={'cell': 1}
+press-02.hwp	rhwp tables	pieces=12 found=100.00% missing_in={}
+press-03.hwp	kordoc	pieces=148 found=100.00% missing_in={}
+press-03.hwp	rhwp tables	pieces=15 found=100.00% missing_in={}
+report-01.hwp	kordoc	pieces=19705 found=99.77% missing_in={'cell': 14, 'cell(first)': 2}
+report-01.hwp	rhwp tables	pieces=7984 found=98.70% missing_in={'cell': 52, 'cell(first)': 1}
+report-02.hwp	kordoc	pieces=10567 found=99.95% missing_in={'cell': 2}
+report-02.hwp	rhwp tables	pieces=805 found=100.00% missing_in={}
+report-03.hwp	kordoc	pieces=848 found=100.00% missing_in={}
+report-03.hwp	rhwp tables	pieces=162 found=100.00% missing_in={}
