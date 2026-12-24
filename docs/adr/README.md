@@ -50,3 +50,6 @@
 | [0044](0044-tables-keep-merged-cells-and-their-chunk-text-is-chosen-per-knowledge-base.md) | 표는 합쳐진 칸의 정보를 남겨 두고, 조각의 글 모양은 지식베이스마다 고른다 | accepted | 2026-12-24 |
 | [0045](0045-audit-records-are-written-with-the-change-they-describe-and-only-the-system-admin-reads-them.md) | 요청으로 바뀐 일과 거부된 요청과 가져간 파일을 감사 기록에 변경과 함께 저장하고, 시스템 관리자만 보며, 기본 3년을 둔다 | accepted | 2026-12-24 |
 | [0046](0046-search-runs-on-qdrant-and-the-chunk-table-stays-the-source.md) | 검색은 Qdrant에서 찾고, 조각은 지금처럼 PostgreSQL에 두며, Qdrant에는 언제든 다시 채울 수 있는 사본만 둔다 | accepted | 2026-12-24 |
+| [0047](0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md) | 데이터 조회를 범위에 넣고, 조회 주소와 조회 전용 토큰과 조회용 연결로 미리 적어 둔 조회를 연다 | accepted | 2026-12-24 |
+| [0048](0048-model-written-queries-run-on-postgresql-as-one-read-only-cursor-and-the-requester-is-told-by-a-session-setting.md) | 모델이 쓴 조회문은 PostgreSQL에서 읽기 전용 커서 한 문장으로 실행하고, 요청자는 세션 설정값으로 알린다 | accepted | 2026-12-24 |
+| [0049](0049-in-house-system-lookup-ships-as-a-standalone-example-server-over-a-fake-hr-system.md) | 사내 시스템 조회는 가짜 인사 시스템을 조회하는 혼자 도는 본보기 서버와 그것을 본떠 만드는 안내로 낸다 | accepted | 2026-12-24 |

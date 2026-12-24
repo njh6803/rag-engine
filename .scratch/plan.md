@@ -11,6 +11,8 @@ core 다음은 release-image와 search-eval이다. 릴리스 번호를 고정한
 
 release-image가 끝난 뒤로는 main이 움직일 때 지난 릴리스 뒤로 제품 변경이 있으면 CI가 릴리스를 내고, 정식 릴리스 0.1.0 전에는 출시 후보(`0.1.0-rc.N`)만 난다(ADR 0020). 첫 정식 릴리스는 release-0-1이 낸다. release-0-1은 release-image와 admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search가 모두 끝나야 열리고, 슬라이스 3의 기능은 release-0-1을 기다린다. 0.1.0에 실리는 것이 슬라이스 2까지와 맞게 하기 위해서다. group-kb(그룹과 지식베이스 관리)와 eval-screen(검색 평가 화면)은 admin 설계가 admin에서 갈라 낸 기능이고, admin, group-kb, eval-screen의 차례로 선다(ADR 0024). qdrant-search(검색을 Qdrant로 옮기는 기능. ADR 0046)는 2026-12-24에 더했고, 지식베이스를 여럿 두고 지우는 코드 위에 짓는 것이라 group-kb 뒤에 선다.
 
+데이터 조회(조직의 데이터베이스에 읽기 전용으로 물어 표의 값을 그대로 돌려주는 일)의 기능 셋은 2026-12-24에 더했다(ADR 0047, 0048, 0049). query-server(시스템 관리자가 미리 적어 둔 조회를 MCP 조회 도구로 여는 기능)는 연결을 짓는 db-source와 요청자를 짓는 doc-permission 뒤에 서고, text-to-sql(클라이언트의 모델이 쓴 조회문을 받아 실행하는 기능)은 query-server 뒤에 선다. system-lookup(사내 시스템 조회의 본보기 서버)은 조회 주소와 연결에 기대지 않아 release-0-1만 기다린다. 셋 다 슬라이스 3이다.
+
 이정표는 `docs/PRD.md`의 성공의 정의가 원천이다. 0.1(2027-03 초 무렵)은 슬라이스 2까지이고 release-0-1이 정식 릴리스로 낸다. 공개 시연은 0.1을 낸 뒤에 정식 릴리스로 열고, 날짜도 그 뒤에 정한다. 공개 시연은 0.1의 조건이 아니고, 이 저장소에 공개 시연만을 위해 짓는 기능은 없다. 1.0(2027년 상반기, 어림)은 슬라이스 3까지다.
 
 core부터 테스트는 Docker로 띄운 PostgreSQL(pgvector)이 있어야 돌고 없으면 실패하므로(`docs/constitution/tech.md` 테스트 칸), 검사 러너가 테스트 DB를 띄우는 변경은 core의 첫 티켓(core 01)이고 나머지 core 티켓은 그 티켓 뒤에 선다(설계 일지는 하네스 티켓으로 적었지만 2026-11-10 티켓 세션에서 사용자가 core 01로 골랐다. core 명세 Further Notes). 러너가 pytest를 always_run으로 돌리므로 그 변경 뒤에는 코드나 설정을 바꾸는 커밋(하네스 chore 포함)에 테스트 PostgreSQL이 필요하다. 스테이징한 파일이 전부 문서인 커밋은 러너가 pytest를 데이터베이스를 쓰지 않는 시험 여섯으로 좁히고 서버를 띄우지 않는다(하네스 티켓 `docs-only-commit-narrow-pytest`와 `docs-only-six-state-tests`). 러너가 Docker로 띄우거나 `RAG_TEST_DATABASE_URL`이 이미 닿는 서버를 가리켜야 하므로, 둘 다 없는 클라우드 세션은 코드나 설정을 바꾸는 커밋을 할 수 없다. 이 분기는 core 01이 next-session 결정표 아래의 Docker 갈래로 더했다.
@@ -64,6 +66,9 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 | 3 | [doc-freshness](doc-freshness/plan.md) | 그룹마다 정한 확인 주기가 지나도록 고치지도 확인하지도 않은 문서를 목록으로 보이고 검색 결과에 "오래됨"을 표시하며, 문서의 시행일을 채운다 | admin, release-0-1 | todo |
 | 3 | [doc-permission](doc-permission/plan.md) | 그룹의 공개 범위와 볼 수 있는 대상으로 MCP 읽기 도구를 거르고, 공개 범위를 좁힌 그룹이 있는 설치에서는 요청자가 없는 MCP 도구 호출을 거부한다 | admin, release-0-1 | todo |
 | 3 | [hwp-binary](hwp-binary/plan.md) | HWP 5.0과 옛 HWP 3.0을 읽어 본문과 표의 칸이 쪽 번호와 함께 검색되고, 표를 조각에 적는 모양을 지식베이스마다 고른다 | admin, release-0-1 | todo |
+| 3 | [query-server](query-server/plan.md) | 시스템 관리자가 미리 적어 둔 조회를 조회 전용 토큰으로 부르는 MCP 조회 도구로 열고, 조회 주소와 조회용 연결과 요청자와 상한의 뼈대를 짓는다 | db-source, doc-permission | todo |
+| 3 | [system-lookup](system-lookup/plan.md) | 가짜 인사 시스템을 조회하는 본보기 서버와 그것을 본떠 사내 시스템 조회 서버를 만드는 안내를 낸다 | release-0-1 | todo |
+| 3 | [text-to-sql](text-to-sql/plan.md) | 클라이언트의 모델이 쓴 조회문을 PostgreSQL 조회용 연결에서 읽기 전용으로 실행하고, 표와 칼럼의 설명과 예시 조회를 모델에게 알려 준다 | query-server | todo |
 | 3 | [transform-step](transform-step/plan.md) | 파싱하기 전에 문서를 고치거나 나누거나 빼는 변환 플러그인을 원천마다 켜고, HTML을 글로 정리하는 예시를 함께 낸다 | db-source | todo |
 
 ## 프론티어
