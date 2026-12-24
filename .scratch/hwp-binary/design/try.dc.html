@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>검색 시험: 표가 든 결과</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; align-content: {{ alignContent }}; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="try" kb-nav="split" admin="{{ yes }}" hint-size="232px,510px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div></sc-if>
+<sc-if value="{{ mobile }}" hint-placeholder-val="{{ false }}"><div style="flex: 1 1 100%; min-width: 0;"><dc-import name="cmp-topbar" current="try" admin="{{ yes }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import></div></sc-if>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: {{ mainPad }};">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-6);">
+<header class="flex flex-col gap-1">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">검색 시험</h1>
+<p class="text-body text-text-muted" style="margin: 0;">질문을 넣어 검색 결과를 봅니다. 요청자를 고르면 그 요청자가 MCP로 검색할 때와 똑같은 결과가 나옵니다.</p>
+</header>
+
+<form role="search" class="flex flex-col gap-3" style="margin: 0;" onSubmit="{{ noSubmit }}">
+<div class="flex items-start gap-2">
+<div style="flex: 1 1 auto; min-width: 0;"><x-import component-from-global-scope="AgentOsUi.TextField" label="질문" hide-label="{{ yes }}" value="{{ question }}" placeholder="찾을 내용을 적으세요"></x-import></div>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="submit">검색</x-import>
+</div>
+<dc-import name="cmp-viewer" view="{{ view }}" hint-size="100%,190px"></dc-import>
+<p class="flex items-center gap-1 text-small text-text-muted" style="margin: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="lock" size="14"></x-import>질문은 저장하지 않습니다.</p>
+</form>
+
+<div class="flex flex-wrap items-start" style="gap: var(--spacing-8);">
+<sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><aside aria-labelledby="cond-title" class="flex flex-col" style="flex: 0 0 272px; box-sizing: border-box; gap: var(--spacing-4); padding: var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<h2 id="cond-title" class="text-body font-semibold" style="margin: 0;">검색 조건</h2>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">지식베이스</span><select value="{{ kb }}" onChange="{{ pickKb }}" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option value="전사 지식">전사 지식 (기본)</option><option>영업 지원</option><option>개발 문서</option></select></label>
+<dc-import name="cmp-multi" label="그룹 거르기" noun="그룹" items="{{ groupItems }}" open="{{ no }}" query="" help="고른 그룹의 문서에서만 찾습니다. 비우면 이 지식베이스의 모든 그룹에서 찾습니다. 고를 수 있는 그룹은 이 지식베이스에 든 그룹입니다." hint-size="240px,150px"></dc-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="결과 수" type="number" value="10"></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="최소 점수" optional="{{ yes }}" placeholder="예: 0.5" help="이 점수보다 낮은 조각은 빼고 보입니다."></x-import>
+<fieldset class="flex flex-col" style="gap: var(--spacing-3); margin: 0; padding: var(--spacing-4) 0 0; border: 0; border-top: 1px solid var(--border); min-width: 0;">
+<legend class="text-small font-medium" style="float: left; width: 100%; padding: 0; margin: 0 0 var(--spacing-1);">갱신일 <span class="text-text-muted" style="font-weight: normal;">선택</span></legend>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이후" type="date"></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이전" type="date"></x-import>
+<p class="text-small text-text-muted" style="margin: 0;">문서가 마지막으로 고쳐진 날입니다. 서버 폴더는 파일의 수정 시각입니다. MCP 클라이언트가 최근 문서만 찾을 때 넣는 조건과 같습니다.</p>
+</fieldset>
+</aside></sc-if>
+<sc-if value="{{ mobile }}" hint-placeholder-val="{{ false }}"><details style="flex: 1 1 100%; box-sizing: border-box; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<summary class="flex items-center justify-between gap-2 text-body" style="min-height: var(--control-h); padding: 0 var(--spacing-3); cursor: pointer; list-style: none;"><span class="font-medium">검색 조건</span><span class="text-small text-text-muted">전사 지식, 10건, 최소 점수 없음</span></summary>
+<div class="flex flex-col" style="gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); border-top: 1px solid var(--border);">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">지식베이스</span><select value="{{ kb }}" onChange="{{ pickKb }}" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option value="전사 지식">전사 지식 (기본)</option><option>영업 지원</option><option>개발 문서</option></select></label>
+<dc-import name="cmp-multi" label="그룹 거르기" noun="그룹" items="{{ groupItems }}" open="{{ no }}" query="" help="고른 그룹의 문서에서만 찾습니다. 비우면 이 지식베이스의 모든 그룹에서 찾습니다. 고를 수 있는 그룹은 이 지식베이스에 든 그룹입니다." hint-size="240px,150px"></dc-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="결과 수" type="number" value="10"></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="최소 점수" optional="{{ yes }}" placeholder="예: 0.5" help="이 점수보다 낮은 조각은 빼고 보입니다."></x-import>
+<fieldset class="flex flex-col" style="gap: var(--spacing-3); margin: 0; padding: var(--spacing-4) 0 0; border: 0; border-top: 1px solid var(--border); min-width: 0;">
+<legend class="text-small font-medium" style="float: left; width: 100%; padding: 0; margin: 0 0 var(--spacing-1);">갱신일 <span class="text-text-muted" style="font-weight: normal;">선택</span></legend>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이후" type="date"></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이전" type="date"></x-import>
+<p class="text-small text-text-muted" style="margin: 0;">문서가 마지막으로 고쳐진 날입니다. 서버 폴더는 파일의 수정 시각입니다. MCP 클라이언트가 최근 문서만 찾을 때 넣는 조건과 같습니다.</p>
+</fieldset>
+</div>
+</details></sc-if>
+
+<section aria-labelledby="result-title" class="flex flex-col gap-3" style="flex: 1 1 480px; min-width: 0;">
+<h2 id="result-title" class="text-body font-semibold" style="margin: 0;"><sc-if value="{{ isLogin }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">20231234</span>, 인사팀, 과장의 눈으로 찾은 </sc-if><sc-if value="{{ isAnon }}" hint-placeholder-val="{{ false }}">익명 요청자의 눈으로 찾은 </sc-if><sc-if value="{{ isAll }}" hint-placeholder-val="{{ false }}">모든 문서에서 찾은 </sc-if>결과 {{ count }}건, <span class="font-mono text-mono">{{ took }}</span> 걸림</h2>
+<sc-if value="{{ found }}" hint-placeholder-val="{{ true }}">
+<dc-import name="cmp-hit-split" view="both" rank="1" score="0.84" hint-size="100%,340px"></dc-import>
+<dc-import name="cmp-hit-merged" view="both" rank="2" score="0.79" hint-size="100%,340px"></dc-import>
+<dc-import name="cmp-hit-nopage" view="both" rank="3" score="0.72" hint-size="100%,340px"></dc-import>
+</sc-if>
+<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col items-center gap-2 text-center" style="padding: var(--spacing-8) var(--spacing-4); border-radius: var(--radius-m); background: var(--bg-raised);">
+<x-import component-from-global-scope="AgentOsUi.Icon" name="search" size="20"></x-import>
+<p class="text-body" style="margin: 0;">맞는 조각이 없습니다.</p>
+<p class="text-small text-text-muted" style="margin: 0;">'모든 문서'로 바꿔 찾았을 때 나오는 문서는 이 요청자에게 보이지 않는 문서입니다. 검색에서 내린 문서는 모든 문서에서도 나오지 않습니다.</p>
+<p class="text-small text-text-muted" style="margin: 0;">모든 문서에서도 나오지 않으면 질문을 다른 말로 바꾸거나, 최소 점수를 낮추거나, 갱신일 범위를 넓혀 보세요.</p>
+</div>
+</sc-if>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view": {"editor": "enum", "options": ["all", "anon", "login"], "default": "all"}, "none": {"editor": "boolean", "default": false}, "mobile": {"editor": "boolean", "default": false}, "$preview": {"width": 1280, "height": 1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const view = this.props.view ?? 'all';
+    const none = this.props.none ?? false;
+    const mobile = this.props.mobile ?? false;
+    return {
+      yes: true, no: false, view,
+      mobile, desktop: !mobile,
+      alignContent: mobile ? 'flex-start' : 'stretch',
+      mainPad: mobile ? 'var(--spacing-6) var(--spacing-4)' : 'var(--spacing-8)',
+      none, question: none ? '계약 해지 통지 기한' : '지역별 지원금 발급 건수',
+      isAll: view === 'all', isAnon: view === 'anon', isLogin: view === 'login',
+      found: !none, count: none ? '0' : '3', took: none ? '121ms' : view === 'all' ? '171ms' : '164ms',
+      kb: (this.state && this.state.kb) || '전사 지식',
+      pickKb: (e) => this.setState({ kb: e.target.value }),
+      noSubmit: (e) => e.preventDefault(),
+      groupItems: [
+        { name: '인사 규정', sub: '문서 312건' },
+        { name: '전사 공통', sub: '문서 1,240건', isDefault: true },
+        { name: '법무', sub: '문서 86건' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
