@@ -319,3 +319,45 @@ Major 5, Minor 6이고 유효 10, 보류 1, 오탐 0이다. 도구 호출은 33�
 - 표시 수를 다시 셌다. `[넘겨받음]` 45, `[사용자 선택]` 8, `[정함]` 240, `[거절]` 2이고 모두 295다. 명세 서두를 그 값으로 고쳤다. 는 것은 `[정함]` 다섯 줄이다(이어 돌 때의 설정, 시도의 확인, 일정이 있는 짝에서 더 남기는 실행, 지금은 그 지식베이스의 문서가 아닌 조각, 기대 근거가 20개를 넘는 후보).
 - `uv run python tools/check_md_tables.py .scratch/eval-screen/spec.md`는 종료 0이고 출력이 없다.
 - 나머지 검증 명령은 둘째 커밋이 부르는 pre-commit의 결과로 갈음한다. 문서만 바뀐 커밋이라 문서 시험만 돈다.
+
+## 커밋 (PR 직전 리뷰 반영 뒤)
+
+- 둘째 커밋은 `1d541afa`(`docs: eval-screen 명세에 PR 직전 리뷰의 지적을 반영한다`)다. 문서만 든 커밋이라 ruff 둘은 볼 파일이 없어 건너뛰었고, 검사 러너의 열이 모두 통과했다(pyright 33.0초, 문서 시험으로 좁힌 pytest 69.5초). 표 검사, 줄 구분자 검사, 변이 표 검사, 인용 대조(경고만), 커밋 메시지 검사가 통과했다.
+- 푸시는 저장소 훅이 한 번 막았다. 이 브랜치가 `origin/dev`보다 한 커밋(`7bb02c6`, PR 253) 뒤처져 있었다. `git merge origin/dev`로 합쳤고 충돌은 없었다(합친 커밋 `9cdb7d88`).
+- 합친 나무에서 검증 명령을 손으로 돌렸다. `uv run pytest -q -n 4`는 8823 passed(703.99초)다. `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run lint-imports`는 모두 종료 0이다. `uv run python tools/plan_table.py`는 종료 0이고 생성 파일에 변화가 없다. `uv run python tools/sibling_overlap.py`는 종료 0이고 번호 겹침이 없다. 함께 고친 파일 후보는 PR 254와 255의 `GLOSSARY.md`, PR 256의 `.scratch/doc-permission/plan.md`, `.scratch/eval-screen/plan.md`, `GLOSSARY.md`다.
+
+## 회고
+
+후보 열하나를 냈다. 승인 7, 기각 4, 넘김 0이다. 승인한 것은 모두 열린 항목이 이미 처방했거나 이미 있는 지침을 어긴 사건이라 회차로 세어 대기열에 두었고, 이 PR에서 반영한 것은 없다. 이 PR은 명세만 싣는 면제 PR이다. 새 항목은 쓰지 않았다. 만료할 항목은 없다(`uv run python tools/queue_open_rows.py`). 열린 PR 255와 256이 아래 항목 다섯의 승인 줄에 이미 회차를 적어 두어(`tools/sibling_overlap.py`가 함께 고친 파일로 냈다), 두 PR의 줄을 읽고 그 수 다음으로 세었다. 수는 겹치지 않지만 같은 줄을 고쳐 나중에 병합하는 쪽에서 글자 충돌이 난다(대기열 `queue-round-collision-after-expiry`가 다루는 일이다).
+
+승인:
+
+1. 셀프 리뷰 명세 축이 (d)를 싣고 돌아 교차를 냈는데도 PR 직전 `bug-perf-review`가 넷을 더 냈다(기한을 넘긴 앞 시도, 영구 실패 뒤에 도는 상태로 남는 실행, 이어 돌 때 섞이는 설정, 실행 뒤에 글이 바뀐 질의). `spec-transition-crossing-missed-after-brief`(17회차. PR 256이 16회차를 적었다). 뒤의 둘은 그 항목의 처방 줄에 없는 꼴이라 항목에 적었다.
+2. 명세의 한 절이 다른 절과 다른 말을 하는 곳 셋(CSV의 `query` 규칙, 날수 정리와 표시의 근거 실행, 실패의 표시와 기준)을 셀프 리뷰 두 축이 내지 않았고 PR 직전 리뷰가 냈다. `self-review-misses-clash-inside-one-doc`(8회차. PR 255와 256이 저마다 6회차를 적었다). 다섯 번째를 넘어 chore 배치 조건이다.
+3. 저장해 둔 조각 글을 뒤에 설치 밖으로 보낼 때 그 문서가 지금도 그 지식베이스에 드는지를 보지 않는 자리를 셀프 리뷰 두 축과 `bug-perf-review`가 내지 않았다. 설계 지적을 따로 내게 브리프한 보안 축 서브에이전트가 냈다. `self-review-misses-permission-gaps`(2회차).
+4. 셀프 리뷰를 반영하며 쓴 두 문장이 코드보다 넓었다. 종료 신호의 문장이 백업 작업을 빼지 않았고, 작업이 닫히는 길을 셋으로 닫아 적어 같은 함수의 영구 실패 갈래를 빠뜨렸다. 이미 있는 지침("근거를 끝까지 열고 쓴다")을 어겨 리뷰가 잡은 사건이다. `review-fix-sentence-overstates-adr`(23회차. PR 255가 22회차를 적었다).
+5. 셀프 리뷰 명세 축의 판정을 판정한 턴에 일지로 옮기지 않아, 컨텍스트가 압축된 뒤 요약의 요지로 고침을 쓰다가 한 지적의 판정과 다른 설계를 적었다. 알아채 둘을 견줬고 잃은 판정은 없다. `review-report-journal-lag`(25회차).
+6. 프로브 스크립트 하나가 든 첫 커밋에서 pre-commit의 pytest가 1166.7초를 돌았다. `probe-script-commit-full-pytest`(19회차. PR 255와 256이 저마다 17회차를 적었다).
+7. 그 전체 pytest 때문에 문서 세션인데도 Docker가 필요했고, 백그라운드 작업으로 띄운 `dockerd`가 시간 제한에 꺼져 다시 띄웠다. `cloud-session-manual-setup`(7회차. PR 255와 256이 저마다 5회차를 적었다). 다섯 번째를 넘어 chore 배치 조건이다. 처방이 rules의 문장이라 `tools/hook_report.py`는 돌리지 않았다.
+
+기각:
+
+- 판정 명령을 파이프에 넣었다(`tools/sibling_overlap.py --journal`의 출력을 `grep`으로 걸렀다). 이미 있는 훅이 그 자리에서 알렸다.
+- 커밋과 전체 pytest를 백그라운드로 돌리며 뒤에 `; echo "exit=$?"`를 이었다. 백그라운드 작업의 종료 코드는 `echo`의 것이 되지만, 종료 코드를 로그에 적어 그 줄을 읽었고 가려진 실패가 없었다. 사건이 없다(이 꼴을 훅으로 알리는 처방은 대기열 `gate-masked-by-echo-chain`에 열려 있다).
+- 뒤처진 브랜치의 푸시를 훅이 막았다. 훅이 제 몫을 했다.
+- 내장 `/security-review`를 첫 커밋이 끝나기 전에 불러, 그 명령이 보여 준 변경 목록과 diff가 비어 있었다. 기준 커밋과 파일 목록을 브리프에 적어 서브에이전트에 넘겼고 든 비용이 없다.
+
+일지에만 남기는 것:
+
+- PR 직전 리뷰의 두 보고는 커밋 훅이 도는 동안에 도착했다. 추적 파일을 고치면 커밋이 깨질 수 있어(대기열 `edit-during-precommit`) 받은 턴에 스크래치 파일로 옮겼다가 커밋 뒤 일지에 붙였다.
+- 내장 `/security-review`의 제외 목록은 문서 파일의 지적을 뺀다. 명세 PR이라 "명세가 시키는 대로 지으면 생기는 결함"을 설계 지적으로 따로 내라고 브리프했고, 그 갈래에서 지적 하나가 나왔다.
+
+## 다음
+
+- 다음 단계는 티켓이다. 시작 프롬프트는 `/to-tickets`이고 기능은 `eval-screen`이다. 명세는 `.scratch/eval-screen/spec.md`이고, 티켓으로 쪼개기 전에 `spec-reviewer`로 검토한다.
+- 이 세션은 브랜치 `docs/eval-screen-spec`을 올리는 데까지 했고 PR은 열지 않았다. PR과 병합은 사용자에게 물었다. 티켓 세션은 이 명세가 dev에 병합됐는지부터 본다.
+- 사용자에게 물은 것이 하나 더 있다. 용어집에 있는 두 항목을 고칠지다("평가할 수 없음"에 쪽으로 적은 기대 근거의 경우를 더하는 것, "정답 문서 비율"에 나누는 수가 늘 k라는 것을 밝히는 것). 답을 받기 전에는 고치지 않는다.
+- PR 256(qdrant-search 설계, ADR 0046)이 병합되면 이 명세가 정할 것이 하나 는다. 평가를 돌리는 도중에 Qdrant가 멈췄거나 검색 사본을 채우는 중이면 그 실행을 어떻게 끝낼지다. 그 PR은 `.scratch/eval-screen/plan.md`, `.scratch/doc-permission/plan.md`, `GLOSSARY.md`도 고쳐, 나중에 병합하는 쪽에서 글자 충돌이 날 수 있다. PR 254와 255도 `GLOSSARY.md`를 고친다.
+- 티켓이 받을 것은 셋이다. 알림을 짓는 티켓은 메뉴의 세모와 "확인 필요" 상자가 읽을 때마다 떨어짐을 다시 계산하는 시간을 재고 느리면 바꾼다(명세 "재지 않은 것과 어림"). 내려받기를 짓는 티켓은 한글 엑셀이 전각 글자로 시작하는 칸을 수식으로 읽는지 본다(같은 절). 화면 티켓은 그림 파일과 명세의 화면 절을 낱낱이 대 본다.
+- 판정 확인 창의 문장은 확정한 그림 그대로 두었다. 수정된 문서는 평가가 돌 때 저장한 옛 글이 나간다는 것을 그 창에 적을지는 사용자가 정한다(명세 "알아 둘 것").
+- 대기열에서 `cloud-session-manual-setup`(7회차)이 chore 배치 조건에 새로 들었다. `self-review-misses-clash-inside-one-doc`(8회차), `spec-transition-crossing-missed-after-brief`(17회차), `probe-script-commit-full-pytest`(19회차), `review-fix-sentence-overstates-adr`(23회차), `review-report-journal-lag`(25회차)도 그 조건이다. 이 가운데 다섯은 열린 PR 255와 256이 같은 승인 줄을 고쳐, 나중에 병합하는 쪽에서 그 줄이 충돌한다. 충돌하면 먼저 병합된 쪽의 수를 두고 뒤의 것을 그 뒤로 옮긴다.
