@@ -19,7 +19,7 @@
 
 ## 다시 도는 법
 
-저장소 루트에서 친다. 데이터베이스 프로브는 슈퍼유저로 붙어 데이터베이스 `qs_probe_<이름>`과 역할(`qs_owner`, `qs_reader`, `qs_server`, `qs_login`, `q_login`, `q_reader`, `q_reader2`, `q_owner`, `app_owner`, `other_app`, `qs_dbowner`, `qs_group`, `alice`, `bob` 가운데 그 프로브가 쓰는 것)을 지우고 새로 만들고, 끝나면 다시 지운다. `set_config`의 실행 권한과 임시 객체를 만드는 권한을 거두는 일도 그 데이터베이스 안에서만 한다. 그래서 버려도 되는 PostgreSQL에만 주소를 준다.
+저장소 루트에서 친다. 데이터베이스 프로브는 슈퍼유저로 붙어 데이터베이스 `qs_probe_<이름>`과 역할(`qs_owner`, `qs_reader`, `qs_server`, `qs_login`, `q_login`, `q_reader`, `q_reader2`, `q_owner`, `app_owner`, `other_app`, `qs_dbowner`, `qs_group`, `alice`, `bob` 가운데 그 프로브가 쓰는 것)을 지우고 새로 만들고, 끝나면 다시 지운다. `set_config_revoke.py`는 역할과 데이터베이스를 만드는 도중에 실패하면 만든 것이 남고, 다음 실행이 시작할 때 지운다. `set_config`의 실행 권한과 임시 객체를 만드는 권한을 거두는 일도 그 데이터베이스 안에서만 한다. 그래서 버려도 되는 PostgreSQL에만 주소를 준다.
 
 ```
 docker run -d --name qs-probe-pg18 -e POSTGRES_PASSWORD=<버릴 비밀번호> \
