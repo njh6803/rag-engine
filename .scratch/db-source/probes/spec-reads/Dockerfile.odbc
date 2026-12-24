@@ -1,0 +1,32 @@
+# db-source 명세의 프로브에서 ODBC 로 붙는 대상(`odbc`, `odbc-folder`)만 쓰는 이미지 둘이다. 제품의
+# 바탕 이미지(Debian 의 python:3.12-slim)가 아니라 Ubuntu 24.04 다. 이 프로브를 처음 돌린 클라우드
+# 세션의 네트워크가 Debian 의 꾸러미 서버(deb.debian.org)를 막고 Ubuntu 의 것만 열어 두어,
+# PostgreSQL 의 ODBC 드라이버(`odbc-postgresql`)를 Ubuntu 에서 받았다. 그래서 psqlodbc, unixODBC,
+# 파이썬의 판이 설계 때의 프로브(`../sql-drivers`, Debian 13)와 다르다. 판은 run.py 가 출력 머리에
+# 찍는다. pyodbc 와 SQLAlchemy 는 `Dockerfile` 과 같은 판이다. 빌드 비밀 `ca` 의 뜻도 `Dockerfile` 과
+# 같다.
+#
+# - `odbc`: 드라이버 관리자(unixODBC)와 PostgreSQL 의 ODBC 드라이버를 apt 로 깐 것.
+# - `bare`: 드라이버 관리자만 있고 PostgreSQL 의 ODBC 드라이버와 그것이 기대는 libpq 가 없는 것.
+#   드라이버 파일을 폴더로 붙였을 때 그 폴더만으로 되는지 보는 데 쓴다.
+ARG UBUNTU_IMAGE
+FROM ${UBUNTU_IMAGE} AS base
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        python3 python3-venv unixodbc \
+    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=secret,id=ca,target=/run/ca.crt \
+    python3 -m venv /opt/venv \
+    && if [ -s /run/ca.crt ]; then export PIP_CERT=/run/ca.crt; fi \
+    && /opt/venv/bin/pip install --no-cache-dir "sqlalchemy==2.1.8" "pyodbc==5.5.0"
+ENV PATH=/opt/venv/bin:$PATH
+
+FROM base AS bare
+COPY probe.py /probe.py
+
+FROM base AS odbc
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        odbc-postgresql \
+    && rm -rf /var/lib/apt/lists/*
+COPY probe.py /probe.py
