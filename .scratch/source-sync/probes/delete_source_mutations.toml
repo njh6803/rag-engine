@@ -61,11 +61,11 @@ expect_output = ["At index 0 diff: 2 != 1"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
-old = '''        if source is not None and source.deleted_at is not None:
-            return None
+old = '''    if source is not None and source.deleted_at is not None:
+        return None
 '''
-new = '''        if False:
-            return None
+new = '''    if False:
+        return None
 '''
 
 [[mutation]]

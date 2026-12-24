@@ -5251,7 +5251,7 @@
                 "type": "null"
               }
             ],
-            "description": "파싱이 영구 실패한 문서의 오류 코드"
+            "description": "`status`가 `failed`인 문서의 오류 코드. 파싱을 마친 뒤의 실패가 색인 상태에 적히면 `indexes[].error_code`에 남고, 화면 상태가 그 실패를 보이면 `overall_error_code`에도 나온다"
           },
           "overall_status": {
             "$ref": "#/components/schemas/OverallStatus",

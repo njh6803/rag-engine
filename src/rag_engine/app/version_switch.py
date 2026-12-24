@@ -4,7 +4,9 @@
 작업(`index_document`)의 색인 상태 쓰기, 파싱과 임베딩의 영구 실패와 재시도 소진(셋 다
 `index_failure.mark_version_failed`를 거친다), 그룹을 바꾸는 수집(`ingest`)의 색인 상태 지우기,
 삭제(`delete_document`)의 색인 상태 지우기, 남은 `pending` 걷기(`stranded_pending`), 재색인
-시작(문서가 하나도 없는 지식베이스)이다. 같은
+시작(문서가 하나도 없는 지식베이스)이다.
+문서를 다시 맡으며 앞 결과의 색인 상태(`failed`, 조각 0개의 `indexed`)를 지우는 작업 단위
+(`previous_result`)는 `pending`의 수가 그대로라 부르지 않는다. 같은
 내용의 복구(`restore_chunks.restore_chunks`)는 만드는 중인 버전에 `indexed`를 써도 부르지 않는다. 그
 버전에 색인 상태가 없던 문서의 `indexed` 한 행은 전환 조건을 새로 채우지 못하고, 복구는 지식베이스
 행을 `FOR SHARE`로 잠그므로 `FOR UPDATE`로 올리다 같은 지식베이스의 복구끼리 교착할 수 있어서다.

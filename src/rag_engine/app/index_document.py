@@ -3,11 +3,13 @@
 이 문서를 그 그룹이 든 모든 지식베이스의 살아 있는 색인 버전에 맞춘다. 순서는 넷이다.
 
 1. 작업 단위 하나에서 문서가 속한 원천 행을 공유 잠금으로, 이어서 문서 행을 잠그고, 문서를 기다릴
-   까닭이 없는 지식베이스에 남은 `pending`을 걷고(`clear_stranded_pending`) 작업 행 조건을 본다.
-   지워진 문서이거나 지움 표시가 선 원천의 문서면 거기서 성공으로 끝내고, 아니면 세대를 올려
-   작업 행에 적는다. 그때의 내용 해시와 원본 경로를 기억한다.
+   까닭이 없는 지식베이스에 남은 `pending`을 걷는다(`clear_stranded_pending`). 색인할 문서면 앞
+   결과로 남은 색인 상태가 있는 버전의 지식베이스 행을 잠근 뒤(`previous_result`) 작업 행 조건을
+   본다. 지워진 문서이거나 지움 표시가 선 원천의 문서면 거기서 성공으로 끝낸다. 아니면 앞 결과의
+   색인 상태를 지우고, 세대를 올려 작업 행에 적는다. 그때의 내용 해시와 원본 경로를 기억한다.
 2. 파싱 결과가 없거나, 파싱한 내용 해시가 다르거나, 파서 버전이 바뀌었으면 원본을 파싱해 파싱 결과
-   행을 쓰고 문서 상태를 `parsed`로 쓴다.
+   행을 쓰고 문서 상태를 `parsed`로 쓴다. 저장해 둔 파싱 결과를 다시 쓸 때도 색인할 글이 있으면
+   문서 상태를 `parsed`로 쓴다.
 3. 살아 있는 버전을 대상 버전으로 읽어 버전마다 청킹, 토큰 세기, 임베딩, 키워드 토큰화를 한 뒤, 작업
    단위 하나에서 문서 행을 다시 잠그고 세대를 대조한다. 같으면 그 문서의 그룹이 든 지식베이스 행을
    잠근 뒤에 소속과 살아 있는 버전을 다시 읽고(`lock_targets`), 준비해 둔 버전 가운데 지금도 대상인
@@ -58,6 +60,7 @@ from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.keyword_copy import read_copy_sources, rebuild_keywords
 from rag_engine.app.live_versions import live_index_versions, unservable_current_ids
 from rag_engine.app.lock_targets import Exclusive, follow_up, lock_targets
+from rag_engine.app.previous_result import lock_previous_results
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.app.stranded_pending import clear_stranded_pending
 from rag_engine.app.version_switch import check_version_switch
@@ -83,6 +86,7 @@ from rag_engine.domain.entities import (
     Job,
     JobStatus,
     SkipReason,
+    Source,
     StoredChunk,
 )
 from rag_engine.domain.errors import ErrorCode, PermanentFailure, TransientFailure
@@ -164,6 +168,8 @@ class _Claim:
     group_id: UUID
     source_id: UUID
     key: str
+    # 문서를 맡을 때의 상태. 저장해 둔 파싱 결과를 다시 쓸 때 이미 `parsed`면 다시 쓰지 않는다.
+    status: DocumentStatus
 
 
 @dataclass(slots=True)
@@ -235,11 +241,15 @@ async def _raise_generation(deps: IndexDocumentDeps, job: Job) -> _Claim | None:
         # 지워진 문서의 `pending`도 걷어야 하므로 지움 판정보다 먼저다.
         if document is not None:
             await clear_stranded_pending(transaction, document)
+        target = _indexable(document, source)
+        # 잠금 순서는 문서 행, 지식베이스 행, 작업 행이라 작업 행 조건을 보기 전에 잠근다.
+        previous = [] if target is None else await lock_previous_results(transaction, target)
         await hold_attempt(transaction, job)
-        if document is None or document.deleted_at is not None or document.purged_at is not None:
+        if target is None:
             return None
-        if source is not None and source.deleted_at is not None:
-            return None
+        document = target
+        for version in previous:
+            await transaction.index.delete_state(document.id, version.id)
         generation = document.generation + 1
         await transaction.documents.update(
             replace(document, generation=generation, modified_at=deps.now())
@@ -253,7 +263,28 @@ async def _raise_generation(deps: IndexDocumentDeps, job: Job) -> _Claim | None:
             group_id=document.group_id,
             source_id=document.source_id,
             key=document.key,
+            status=document.status,
         )
+
+
+def _indexable(document: Document | None, source: Source | None) -> Document | None:
+    """색인할 문서면 그 문서를, 지워졌거나 지움 표시가 선 원천의 문서면 `None`을 낸다."""
+    if document is None or document.deleted_at is not None or document.purged_at is not None:
+        return None
+    if source is not None and source.deleted_at is not None:
+        return None
+    return document
+
+
+def _as_parsed(document: Document, now: datetime) -> Document:
+    """파싱을 마친 문서. 앞 결과가 남긴 오류 코드와 건너뜀 사유를 비운다."""
+    return replace(
+        document,
+        status=DocumentStatus.PARSED,
+        error_code=None,
+        skip_reason=None,
+        modified_at=now,
+    )
 
 
 async def _ensure_parsed(
@@ -265,12 +296,25 @@ async def _ensure_parsed(
     if saved is not None and _is_reusable(
         saved, claim.content_hash, deps.parse_runner.current_version(claim.mime)
     ):
+        if claim.status is not DocumentStatus.PARSED and _has_text(saved):
+            await _mark_parsed(deps, job, claim)
         return saved
     started = time.perf_counter()
     try:
         return await _parse_and_save(deps, job, claim)
     finally:
         timer.parse_ms += _elapsed_ms(started)
+
+
+async def _mark_parsed(deps: IndexDocumentDeps, job: Job, claim: _Claim) -> None:
+    """저장해 둔 파싱 결과를 다시 쓸 때 문서 상태를 `parsed`로 쓴다. 그러지 않으면 임베딩을 다시
+    시도하는 동안 화면이 "대기"를 보이고, 끝내 실패하면 파싱을 마친 문서가 `failed`로 적힌다. 다시
+    파싱할 때(`_parse_and_save`)와 같이 세대가 같을 때만 쓴다."""
+    async with deps.unit_of_work.begin() as transaction:
+        document = await transaction.documents.lock(job.index_document_id)
+        await hold_attempt(transaction, job)
+        if document is not None and document.generation == claim.generation:
+            await transaction.documents.update(_as_parsed(document, deps.now()))
 
 
 async def _read_original(deps: IndexDocumentDeps, claim: _Claim) -> bytes:
@@ -347,15 +391,7 @@ async def _parse_and_save(
         if document is None or document.generation != claim.generation:
             return None
         await transaction.documents.save_content(content)
-        await transaction.documents.update(
-            replace(
-                document,
-                status=DocumentStatus.PARSED,
-                error_code=None,
-                skip_reason=None,
-                modified_at=deps.now(),
-            )
-        )
+        await transaction.documents.update(_as_parsed(document, deps.now()))
     return content
 
 
@@ -528,15 +564,7 @@ async def _replace_chunks(
                 (code for version, code in reversed(rejected) if version.id in writable), None
             )
             if document.status is not DocumentStatus.PARSED:
-                await transaction.documents.update(
-                    replace(
-                        document,
-                        status=DocumentStatus.PARSED,
-                        error_code=None,
-                        skip_reason=None,
-                        modified_at=deps.now(),
-                    )
-                )
+                await transaction.documents.update(_as_parsed(document, deps.now()))
             for version, code in rejected:
                 if version.id in writable:
                     await mark_version_failed(
