@@ -56,11 +56,14 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 | 2 | [release-image](release-image/plan.md) | 릴리스마다 검색 서버와 수집 작업자의 이미지를 내고, 자기 PostgreSQL을 띄우는 단독 compose로 깨끗한 VM에 설치된다 | core | done |
 | 2 | [search-eval](search-eval/plan.md) | 평가 세트로 검색의 상위 k개 적중률을 재고, 기준 보고서보다 떨어지면 CI가 실패한다 | core | done |
 | 2 | [source-sync](source-sync/plan.md) | 원천(업로드, 서버 경로, 수집 API)과 동기화. 원천에서 더하고 고치고 지운 문서가 다음 동기화 뒤 검색에 반영된다 | core, release-image | done |
+| 3 | [attachment-docs](attachment-docs/plan.md) | 글에 딸린 파일을 따로 검색되는 문서로 수집하고, 문서에 '부모 문서' 칸을 두어 어느 글의 첨부인지 보인다 | db-source | todo |
 | 3 | [change-log](change-log/plan.md) | 관리 변경 기록. 누가 언제 문서, 원천, 설정, 그룹의 공개 범위를 바꿨는지 남기고 조회하고 내보낸다 | admin, release-0-1 | todo |
-| 3 | [db-source](db-source/plan.md) | SQL 커넥터. 운영자가 쓴 질의와 매핑으로 데이터베이스에 든 글과 그 첨부를 문서로 수집한다 | source-sync, release-0-1 | todo |
+| 3 | [db-source](db-source/plan.md) | 운영자가 적은 SELECT 문으로 데이터베이스의 글을 문서로 수집하고, 접속 정보는 '연결'로 따로 등록해 비밀번호를 암호화한다 | source-sync, release-0-1 | todo |
+| 3 | [delta-sync](delta-sync/plan.md) | 지난번 뒤로 바뀐 글만 읽는 변경분 동기화를 더하고, 전체 동기화와 변경분 동기화의 일정을 따로 둔다 | db-source | todo |
 | 3 | [doc-freshness](doc-freshness/plan.md) | 그룹마다 정한 확인 주기가 지나도록 고치지도 확인하지도 않은 문서를 목록으로 보이고 검색 결과에 "오래됨"을 표시하며, 문서의 시행일을 채운다 | admin, release-0-1 | todo |
 | 3 | [doc-permission](doc-permission/plan.md) | 그룹의 공개 범위와 볼 수 있는 대상으로 MCP 읽기 도구를 거르고, 공개 범위를 좁힌 그룹이 있는 설치에서는 요청자가 없는 MCP 도구 호출을 거부한다 | admin, release-0-1 | todo |
 | 3 | [hwp-binary](hwp-binary/plan.md) | HWP 5.0 바이너리(표 포함)를 파싱해 본문과 표의 칸이 근거 위치와 함께 검색된다 | admin, release-0-1 | todo |
+| 3 | [transform-step](transform-step/plan.md) | 파싱하기 전에 문서를 고치거나 나누거나 빼는 변환 플러그인을 원천마다 켜고, HTML을 글로 정리하는 예시를 함께 낸다 | db-source | todo |
 
 ## 프론티어
 

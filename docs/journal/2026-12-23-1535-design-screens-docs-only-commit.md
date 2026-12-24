@@ -75,6 +75,8 @@ Critical과 Major, 빠진 요구, 범위 넘침은 없다고 했다. 아래는 �
 - `44003da9`(파일 8개). pre-commit은 한 번에 지나갔다. ruff 둘, 검사 러너의 test-db, check-notes, check-ticket, lint-imports, zizmor, check-instructions, check-type-escapes, run-hooks, pyright, pyright-linux, pytest(1120.1초)와 표, 줄 구분 문자, 변이 표, 인용, 커밋 메시지가 Passed였다. 헌법 버전은 대상 파일이 없어 Skipped였다. 고친 시험이 pytest로 돈 것은 이 커밋이 처음이다.
 - `4f1ab0d4`(이 일지와 티켓). 문서 시험 여섯만 돌아 82초에 한 번에 지나갔다.
 - PR을 열기 전에 `origin/dev`(`776377b1`)를 합쳤다. 먼저 병합된 PR과 같은 대기열 항목의 승인 줄이 충돌해 회차를 모두 남겼다.
+- `60006b56`(위 병합). 전체 pytest를 돌아 1468초에 한 번에 지나갔다(pytest 1461.0초).
+- PR을 연 뒤 dev에 PR 247과 248이 병합돼 같은 승인 줄이 다시 충돌했다. `origin/dev`(`025004b1`)를 합치는 커밋에 아래 "PR 리뷰"의 고친 것을 함께 담았다. 그 커밋의 첫 시도는 2131초를 돌고 실패했다(pytest 3 failed, 8822 passed). 셋 다 시간 제한에 걸렸다. `test_job_lease.py`의 시험은 5초 안에 끝나야 하는데 5.53초였고, `test_backup_warnings.py`와 `test_ingest_sources.py`의 시험은 HTTP `ReadTimeout`이었다. 바꾼 파일과 겹치지 않는다. 원인은 확인하지 못했다. 셋만 세 번 따로 돌리니 세 번 다 지나갔고, 5.53초였던 시험은 0.94~1.08초였다(손으로 돌렸다).
 - PR은 사용자에게 물었고 "응"이라고 답했다. 같은 답으로 eval-screen 화면의 PR 245를 병합했다.
 
 ## PR 직전 리뷰 (coderabbit-review)
@@ -89,11 +91,23 @@ CodeRabbit CLI(0.7.5, `Seat: not assigned`, `Plan: Free`)가 파일 8개를 끝�
 - **고친 것.** 티켓의 "좁혀도 되는 까닭"에 병합 커밋의 경우와 CI가 받친다는 말을 더했다.
 - **남긴 것.** `tools/run_checks.py` 독스트링의 같은 문장은 두었다. 보통의 커밋에서는 맞고, 같은 독스트링이 범위가 놓친 시험은 CI에서 빨개진다고 이미 적는다. 코드가 시험을 건너뛰는 길이 아닌데, 고치면 전체 pytest를 한 번 더 돌려야 한다(이번에 1120.1초). 이 PR에서 그 파일을 고칠 일이 생기면 함께 고친다.
 
+## PR 리뷰 (PR 249)
+
+- 자동 검사 11개가 `60006b56`에서 모두 통과했다. claude-review는 "지적 없음"이다. CodeRabbit은 두 번 한도에 걸렸고, 셋째 요청에서 리뷰를 마쳤으며 고칠 지적이 없었다.
+- CodeRabbit 없이 병합할지 물었을 때 사용자가 "리뷰해줘"라고 답해, CodeRabbit을 다시 부르고 `bug-perf-review` 서브에이전트를 한 번 더 돌렸다. 앞선 판정을 읽기 전에 코드부터 보게 했다. Critical·Major는 없고 Minor 둘, Nit 하나다. 앞선 판정 가운데 뒤집힌 것은 없다.
+
+1. **Minor** (`tests/tools/test_run_checks.py`). 정규식을 느슨하게 바꿔도 시험이 초록이다. 이 세션이 시험의 매개변수를 판정 함수에 넣는 스크립트로 같은 것을 봤다(정규식은 메모리에서만 바꿨다). `fullmatch`를 `match`나 `search`로, `[^/]+`를 `.+`로, `\.dc`의 점을 아무 글자로 바꾼 넷이 모두 지나갔다. 앞선 리뷰들은 지금 코드에 경계 입력을 넣어 봤을 뿐, 코드를 틀리게 바꿨을 때 시험이 잡는지는 보지 않았다.
+2. **Minor** (`tools/run_checks.py` 독스트링의 화면 그림 항목). 병합 커밋에서는 성립하지 않는 문장이다. 위 "PR 직전 리뷰"가 남긴 것과 같다.
+3. **Nit** (티켓 "좁혀도 되는 까닭"). 화면 그림 156개는 `63d3c2e8`에서 센 수이고, eval-screen 화면 58개가 병합된 `60006b56`에서는 214개다.
+
+- **고친 것.** 셋 모두. 살아남은 넷마다 그것을 잡는 경로를 "문서가 아니다" 목록에 하나씩 더했고, 같은 스크립트에서 넷이 모두 빨개지고 원래 코드는 초록인 것을 봤다. 독스트링은 문장을 합치는 커밋이 아닐 때로 좁히고 티켓을 가리킨다. 티켓의 수에는 기준 커밋을 붙였다.
+- **남긴 것.** 없음.
+
 ## 회고
 
 낸 후보 5, 승인 3(회차 누적 1, 새 항목 2), 기각 2, 넘김 0. 만료할 항목은 없었다(`uv run python tools/queue_open_rows.py`).
 
-- 승인(회차 누적): 화면 그림을 여는 시험을 찾지 못했다고 적은 근거가 거짓이었다(표준 축의 Major, 명세 축의 Minor). 찾은 방법인 grep이 경로 글자만 덮는데 "여는 시험"을 다 본 것처럼 적었다. 대기열 `measured-claim-conditions-after-guideline`의 29회차다(처음에 27회차로 적었다. 다른 PR이 그 수를 먼저 적어 병합돼 `origin/dev`를 합치며 옮겼다). 이미 있는 지침을 어겨 리뷰가 잡은 사건이라 회차를 센다. 다섯 번째를 이미 넘은 항목이고 이 세션에서 반영하지 않는다. 새 훅의 모양을 정하는 chore의 몫이다.
+- 승인(회차 누적): 화면 그림을 여는 시험을 찾지 못했다고 적은 근거가 거짓이었다(표준 축의 Major, 명세 축의 Minor). 찾은 방법인 grep이 경로 글자만 덮는데 "여는 시험"을 다 본 것처럼 적었다. 대기열 `measured-claim-conditions-after-guideline`의 31회차다(처음에 27회차로 적었다. 다른 PR이 그 수를 먼저 적어 병합돼 `origin/dev`를 합치며 옮겼다). 이미 있는 지침을 어겨 리뷰가 잡은 사건이라 회차를 센다. 다섯 번째를 이미 넘은 항목이고 이 세션에서 반영하지 않는다. 새 훅의 모양을 정하는 chore의 몫이다.
 - 승인(새 항목): 독스트링의 못 보는 것에 항목 (4)를 더하면서 시험으로 고정하지 않았다(표준 축의 Minor). `.claude/rules/tools.md`가 이미 시키는 일이라 회차를 센다. 대기열 `blind-spot-note-without-test`의 1회차다. 그 항목은 지웠다.
 - 승인(새 항목): eval-screen 워크트리에서 `git worktree add`에 상대 경로를 주어 새 워크트리가 그 안에 생겼다. `git worktree list`로 바로 알아채고, 비어 있는 것(`git status --porcelain`이 0줄)을 본 뒤 `git worktree remove`로 지우고 주 체크아웃의 `.claude/worktrees/` 아래에 다시 만들었다. 잃은 것은 없고, eval-screen의 스테이지 70개도 그대로였다. 대기열 `worktree-add-relative-path-nests`의 1회차다.
 - 기각: 40줄을 넘는 heredoc을 훅이 그 자리에서 막았다. 파일로 써서 돌렸다.
@@ -104,5 +118,4 @@ CodeRabbit CLI(0.7.5, `Seat: not assigned`, `Plan: Free`)가 파일 8개를 끝�
 ## 다음
 
 - 이 변경의 PR을 병합할지는 검사 결과를 보인 뒤 사용자에게 묻는다.
-- `tools/run_checks.py`를 다음에 고칠 때, 화면 그림 항목의 끝 문장에 병합 커밋의 경우를 더한다(위 "PR 직전 리뷰"의 남긴 것. 티켓에는 적었다).
 - 병합된 뒤, 이 변경을 품은 브랜치의 첫 화면 커밋에서 `docs-only` 줄이 찍히고 pytest가 문서 시험 여섯만 도는지 보고 티켓 `## Comments`에 적는다.
