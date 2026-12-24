@@ -968,6 +968,11 @@ class JobQueue(Protocol):
         빈 작업이다. 올린 세대가 채워진 실행 중 작업은 세지 않는다(재시도 소진의 판정)."""
         ...
 
+    async def has_job_finished_after(self, document_id: UUID, moment: datetime) -> bool:
+        """그 문서를 가리키는 작업 가운데 `moment`보다 뒤에 끝난(`succeeded`, `failed`) 것이 있는지
+        본다. 재시도 소진의 판정이 작업이 대기에 든 시각(`run_after`)을 넣어 부른다."""
+        ...
+
     async def extend_lease(self, job: Job, leased_until: datetime) -> None:
         """작업 담당 기록의 만료 시각을 `leased_until`로 늘린다. 작업 행 조건을 지날 때만 쓰고,
         아니면 그 기한이 끝나 다른 작업자가 가져간 것이라 아무것도 쓰지 않고 `AttemptLostError`를

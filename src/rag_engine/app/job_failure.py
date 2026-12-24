@@ -13,7 +13,7 @@
 
 재시도 소진은 지식베이스 행을 `FOR UPDATE`로 잠가 재색인 시작이 쓴 `pending`과 작업을 보고
 판정한다. 문서가 지워지지 않았고, 같은 문서를 처음부터 맡을 다른 작업이 없고, 세대가 마지막
-시도가 올린 값 그대로일 때만(올린 값이 없으면 다른 작업만 본다) 지금 내용으로 색인되지 않은 살아
+시도가 올린 값 그대로일 때만(올린 값이 없으면 아래의 판정을 본다) 지금 내용으로 색인되지 않은 살아
 있는 버전에서 그 문서의 조각을 지우고 색인 상태를 마지막 오류 코드로 `failed`로 쓴다.
 
 문서 상태가 `parsed`가 아니면 문서에도 끝난 모양을 쓴다(admin 티켓 24). 화면은 문서 상태를 먼저
@@ -21,7 +21,9 @@
 `parsed`이고, 실패를 쓴 버전이 있으면 색인 상태가 그것을 말한다. 없으면 `failed`와 마지막 오류
 코드다. 올린 세대가 없으면 이 작업이 문서를 마지막으로 맡았는지 알 수 없으므로, 문서가
 `received`이거나 지금 내용으로 색인되지 않은 버전이 있을 때만 쓴다. 그 밖에는 다른 작업이 옳게 끝낸
-건너뜀이나 실패일 수 있다.
+건너뜀이나 실패일 수 있다. 또 올린 세대가 없고, 이 작업이 대기에 든 뒤에 같은 문서의 다른 작업이
+끝났고, 문서가 `skipped`나 `failed`이고, `pending`인 버전이 없으면 문서에도 버전에도 아무것도 쓰지
+않는다.
 """
 
 from dataclasses import replace
@@ -84,7 +86,7 @@ async def exhaust(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobOutc
         )
         await hold_attempt(transaction, job)
         if document is not None and targets is not None:
-            claimant = await _claimant(transaction, job, document)
+            claimant = await _claimant(transaction, job, document, targets.writable)
             if claimant is not _Claimant.OTHER:
                 stale = [
                     version
@@ -140,7 +142,9 @@ class _Claimant(StrEnum):
     OTHER = "other"
 
 
-async def _claimant(transaction: Transaction, job: Job, document: Document) -> _Claimant:
+async def _claimant(
+    transaction: Transaction, job: Job, document: Document, versions: list[IndexVersion]
+) -> _Claimant:
     if document.deleted_at is not None or document.purged_at is not None:
         return _Claimant.OTHER
     if await transaction.jobs.has_other_job_from_start(document.id, job.id):
@@ -148,8 +152,28 @@ async def _claimant(transaction: Transaction, job: Job, document: Document) -> _
     held = await transaction.jobs.get(job.id)
     raised = None if held is None else held.raised_generation
     if raised is None:
-        return _Claimant.UNKNOWN
+        settled = await _settled_by_another_job(transaction, job, document, versions)
+        return _Claimant.OTHER if settled else _Claimant.UNKNOWN
     return _Claimant.THIS_JOB if raised == document.generation else _Claimant.OTHER
+
+
+async def _settled_by_another_job(
+    transaction: Transaction, job: Job, document: Document, versions: list[IndexVersion]
+) -> bool:
+    """이 작업이 대기에 든 뒤에(`run_after`는 다시 넣고 다시 예약할 때마다 새로 쓴다) 다른 작업이
+    끝났고 문서가 이미 건너뜀이나 실패라, 이 작업에 남은 일이 없는가. 이 판정이 없으면 그 뒤에 생긴
+    버전이 색인되지 않은 버전으로 읽혀 결과를 덮고, 버전에 실패를 써서 맞추기 작업이 그 문서를 다시
+    넣지 않는다. 끝난 작업이 아무것도 쓰지 못했을 수 있어, 새 내용(`received`)과 `pending`인 버전은
+    이 작업의 일로 본다."""
+    if document.status not in (DocumentStatus.SKIPPED, DocumentStatus.FAILED):
+        return False
+    if not await transaction.jobs.has_job_finished_after(document.id, job.run_after):
+        return False
+    for version in versions:
+        state = await transaction.index.get_state(document.id, version.id)
+        if state is not None and state.status is IndexStateStatus.PENDING:
+            return False
+    return True
 
 
 async def _write_document_outcome(

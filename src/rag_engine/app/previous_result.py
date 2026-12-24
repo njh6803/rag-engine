@@ -31,7 +31,10 @@ async def lock_previous_results(transaction: Transaction, document: Document) ->
     if not await _with_previous_result(transaction, document, versions):
         return []
     targets = await lock_targets(transaction, document.group_id, Exclusive.NONE)
-    unservable = await unservable_current_ids(transaction, document.group_id, targets.writable)
+    # 잠그지 못한 버전까지 센다. `writable`만 넘기면, 그사이 지식베이스가 늘어 잠근 것이 채우지 않는
+    # 버전뿐일 때 빈 집합이 나와 그 버전의 앞 결과를 지운다.
+    live = await live_index_versions(transaction, document.group_id)
+    unservable = await unservable_current_ids(transaction, document.group_id, live)
     return await _with_previous_result(
         transaction,
         document,

@@ -608,6 +608,19 @@ class PostgresJobQueue:
         )
         return found.first() is not None
 
+    async def has_job_finished_after(self, document_id: UUID, moment: datetime) -> bool:
+        jobs = tables.jobs
+        found = await self._connection.execute(
+            sa.select(jobs.c.id)
+            .where(
+                jobs.c.document_id == document_id,
+                jobs.c.status.in_([JobStatus.SUCCEEDED.value, JobStatus.FAILED.value]),
+                jobs.c.finished_at > moment,
+            )
+            .limit(1)
+        )
+        return found.first() is not None
+
     async def list_unrecorded_backup_failures(self, schedule_ids: Sequence[UUID]) -> list[Job]:
         if not schedule_ids:
             return []

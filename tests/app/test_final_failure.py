@@ -6,21 +6,32 @@
 처리는 진짜 파서가 맡는다. 다음 시도까지의 기다림은 시계를 옮겨 건너뛴다.
 """
 
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
 from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from tests.support.docx_files import docx_bytes
-from tests.support.interleaving import FailingRunner, rejecting_embedder_for
+from tests.support.interleaving import (
+    FailingRunner,
+    TransientFailingRunner,
+    rejecting_embedder_for,
+)
 from tests.support.pipeline import BACKOFF_BASE_SECONDS, LEASE_SECONDS, Pipeline
 from tests.support.scripted_connectors import ScriptedFolder, ScriptedRegistry
 from tests.support.sync_world import make_pull_source, run_sync
 
+from rag_engine.adapters.postgres.catalog import PostgresCatalog
+from rag_engine.adapters.postgres.unit_of_work import (
+    PostgresTransaction,
+    PostgresUnitOfWork,
+)
 from rag_engine.app.admin_dashboard import read_dashboard
 from rag_engine.app.admin_queries import get_document_report, list_document_reports
+from rag_engine.app.job_failure import exhaust
 from rag_engine.app.reingest_document import reingest_document
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.app.version_switch import check_version_switch
@@ -33,12 +44,14 @@ from rag_engine.domain.entities import (
     IndexVersion,
     IndexVersionStatus,
     IngestAction,
+    Job,
+    KnowledgeBase,
     OverallStatus,
     Source,
 )
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import Transaction, UnitOfWork
+from rag_engine.domain.ports import LockMode, Transaction, UnitOfWork
 from rag_engine.worker.processing import process_job, run_once
 
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
@@ -458,6 +471,26 @@ def _settled_job(runner: ErrorCode) -> str:
 @pytest.mark.parametrize(
     "runner", [ErrorCode.ENCRYPTED_DOCUMENT, ErrorCode.PARSE_FAILED], ids=["건너뜀", "실패"]
 )
+async def test_번번이_죽은_작업은_먼저_넣은_작업이_끝낸_건너뜀과_실패를_덮지_않는다(
+    pipeline: Pipeline, runner: ErrorCode
+) -> None:
+    document_id = await _new_document(pipeline)
+    earlier = await pipeline.claim()
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.enqueue(document_id, new_id(), pipeline.clock[0])
+    await pipeline.claim("worker-2")  # 뒤에 넣은 이 작업은 작업자가 죽는다.
+    await process_job(pipeline.deps(parse_runner=FailingRunner(runner)), earlier)
+    settled = await _shown(pipeline, document_id)
+    pipeline.clock[0] += timedelta(seconds=LEASE_SECONDS)
+
+    await _attempt(pipeline, _policy(1))
+
+    assert await _shown(pipeline, document_id) == settled
+
+
+@pytest.mark.parametrize(
+    "runner", [ErrorCode.ENCRYPTED_DOCUMENT, ErrorCode.PARSE_FAILED], ids=["건너뜀", "실패"]
+)
 async def test_번번이_죽은_작업은_다른_작업이_끝낸_건너뜀과_실패를_덮지_않는다(
     pipeline: Pipeline, runner: ErrorCode
 ) -> None:
@@ -474,6 +507,97 @@ async def test_번번이_죽은_작업은_다른_작업이_끝낸_건너뜀과_�
 
     assert await _shown(pipeline, document_id) == settled
     assert await pipeline.job_statuses(document_id) == ["failed", _settled_job(runner)]
+
+
+@pytest.mark.parametrize("earlier_dies", [True, False], ids=["뒤_작업이_끝냄", "먼저_작업이_끝냄"])
+async def test_번번이_죽은_작업은_다른_작업이_건너뛴_뒤_지식베이스에_든_문서를_덮지_않는다(
+    pipeline: Pipeline, *, earlier_dies: bool
+) -> None:
+    group = await pipeline.add_group("밖")
+    document_id = await _new_document(pipeline, group=group.id)
+    earlier = await pipeline.claim()
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.enqueue(document_id, new_id(), pipeline.clock[0])
+    later = await pipeline.claim("worker-2")
+    pipeline.clock[0] += timedelta(seconds=1)
+    runner = FailingRunner(ErrorCode.ENCRYPTED_DOCUMENT)
+    await process_job(pipeline.deps(parse_runner=runner), later if earlier_dies else earlier)
+    _, joined = await pipeline.add_knowledge_base("뒤에 든 곳", group)
+    pipeline.clock[0] += timedelta(seconds=LEASE_SECONDS)
+
+    await _attempt(pipeline, _policy(1))
+
+    assert await _shown(pipeline, document_id) == (OverallStatus.SKIPPED, None)
+    # 새 버전에 색인 상태를 쓰지 않아야 맞추기 작업이 그 문서를 다시 넣는다.
+    assert await _state(pipeline, document_id, joined.id) is None
+
+
+async def _exhaust_dead(pipeline: Pipeline, *jobs: Job) -> None:
+    """작업자가 모두 죽어, 꺼내 둔 작업들이 이 차례로 재시도 소진된다."""
+    pipeline.clock[0] += timedelta(seconds=1)
+    for job in jobs:
+        await exhaust(pipeline.deps(), job, ErrorCode.WORKER_LOST)
+
+
+async def test_뒤에_꺼낸_작업이_아무것도_쓰지_못하고_끝나도_새_내용은_실패로_보인다(
+    pipeline: Pipeline,
+) -> None:
+    document_id = await _new_document(pipeline)
+    first = await pipeline.claim()
+    await pipeline.ingest(출장)
+    second = await pipeline.claim("worker-2")
+
+    # 뒤에 꺼낸 작업은 먼저 작업이 실행 중이라 문서에 쓰지 않고 끝난다.
+    await _exhaust_dead(pipeline, second, first)
+
+    assert await _shown(pipeline, document_id) == (FAILED, ErrorCode.WORKER_LOST)
+
+
+async def test_뒤에_꺼낸_작업이_아무것도_쓰지_못하고_끝나도_재색인의_pending을_남기지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    document_id = await _skipped_document(pipeline)
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.enqueue(document_id, new_id(), pipeline.clock[0])
+    first = await pipeline.claim()
+    building = await pipeline.add_building_version()
+    async with pipeline.unit_of_work.begin() as transaction:
+        now = pipeline.clock[0]
+        await transaction.index.create_pending_states(building.id, [document_id], now)
+        await transaction.jobs.enqueue(document_id, new_id(), now)
+    second = await pipeline.claim("worker-2")
+
+    await _exhaust_dead(pipeline, second, first)
+
+    state = await _state(pipeline, document_id, building.id)
+    assert state is not None
+    assert state.status is IndexStateStatus.FAILED
+
+
+async def test_다시_대기한_작업을_다시_넣은_뒤_번번이_죽으면_이번_까닭이_보인다(
+    pipeline: Pipeline,
+) -> None:
+    group = await pipeline.add_group("밖")
+    document_id = await _new_document(pipeline, group=group.id)
+    first = await pipeline.claim()
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.enqueue(document_id, new_id(), pipeline.clock[0])
+    second = await pipeline.claim("worker-2")
+    skipping = FailingRunner(ErrorCode.ENCRYPTED_DOCUMENT)
+    await process_job(pipeline.deps(parse_runner=skipping), second)
+    await process_job(pipeline.deps(parse_runner=TransientFailingRunner()), first)
+    _, joined = await pipeline.add_knowledge_base("뒤에 든 곳", group)
+    pipeline.clock[0] += timedelta(seconds=1)
+    async with pipeline.unit_of_work.begin() as transaction:
+        # 맞추기 작업처럼 문서 상태를 두고 넣는다. 다시 대기 중인 앞 작업의 행을 다시 쓴다.
+        await transaction.jobs.enqueue(document_id, new_id(), pipeline.clock[0])
+
+    await _die(pipeline)
+
+    assert await _shown(pipeline, document_id) == (FAILED, ErrorCode.WORKER_LOST)
+    state = await _state(pipeline, document_id, joined.id)
+    assert state is not None
+    assert state.status is IndexStateStatus.FAILED
 
 
 async def test_지식베이스에_들지_않은_그룹의_새_문서도_끝내_실패하면_실패로_보인다(
@@ -611,3 +735,62 @@ async def test_저장한_파싱_결과를_다시_쓰기_직전에_새_내용이_
     await process_job(pipeline.deps(unit_of_work=unit_of_work), job)
 
     assert (await _document(pipeline, document_id)).status is DocumentStatus.RECEIVED
+
+
+class _JoinsBeforeLockCatalog(PostgresCatalog):
+    """지식베이스 행을 잠그기 직전에 `join`을 부른다. 잠글 지식베이스를 고른 뒤라, 그때 생긴 것은
+    잠금을 쥐지 않은 대상이 된다."""
+
+    def __init__(self, connection: AsyncConnection, join: Callable[[], Awaitable[None]]) -> None:
+        super().__init__(connection)
+        self._join = join
+
+    async def lock_knowledge_bases(
+        self, knowledge_base_ids: Sequence[UUID], mode: LockMode
+    ) -> list[KnowledgeBase]:
+        await self._join()
+        return await super().lock_knowledge_bases(knowledge_base_ids, mode)
+
+
+class _JoinsBeforeLockUnitOfWork(PostgresUnitOfWork):
+    """첫 잠금 직전에 한 번만 `join`을 부르는 작업 단위."""
+
+    def __init__(self, engine: AsyncEngine, join: Callable[[], Awaitable[None]]) -> None:
+        super().__init__(engine)
+        self._test_engine = engine
+        self._join: Callable[[], Awaitable[None]] | None = join
+
+    @asynccontextmanager
+    async def begin(self) -> AsyncGenerator[PostgresTransaction]:
+        async with self._test_engine.connect() as connection, connection.begin():
+            transaction = PostgresTransaction(connection)
+            transaction.catalog = _JoinsBeforeLockCatalog(connection, self._join_once)
+            yield transaction
+
+    async def _join_once(self) -> None:
+        join, self._join = self._join, None
+        if join is not None:
+            await join()
+
+
+async def test_앞_결과를_지우는_사이에_지식베이스가_늘어도_채우지_않는_버전의_앞_결과는_남는다(
+    pipeline: Pipeline,
+) -> None:
+    document_id = await _embedding_rejected_document(pipeline)
+    before = await _state(pipeline, document_id, pipeline.version.id)
+    async with pipeline.engine.begin() as connection:
+        await connection.execute(
+            sa.text("UPDATE knowledge_bases SET embedding_model = '다른/모델' WHERE id = :id"),
+            {"id": pipeline.knowledge_base.id},
+        )
+    await _reingest(pipeline, document_id)
+    job = await pipeline.claim()
+
+    async def join() -> None:
+        await pipeline.add_knowledge_base("새 곳", pipeline.group)
+
+    unit_of_work = _JoinsBeforeLockUnitOfWork(pipeline.engine, join)
+    await process_job(pipeline.deps(unit_of_work=unit_of_work), job)
+
+    after = await _state(pipeline, document_id, pipeline.version.id)
+    assert after == before, f"남아야 하는 앞 결과가 이렇게 됐다: {after}"

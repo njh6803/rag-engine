@@ -78,8 +78,9 @@ class DocumentResponse(BaseModel):
     size_bytes: int
     status: DocumentState = Field(description="지운 문서는 `deleted`다")
     error_code: ErrorCode | None = Field(
-        description="`status`가 `failed`인 문서의 오류 코드. 파싱을 마친 뒤의 실패는"
-        " `overall_error_code`에 나온다"
+        description="`status`가 `failed`인 문서의 오류 코드. 파싱을 마친 뒤의 실패가 색인 상태에"
+        " 적히면 `indexes[].error_code`에 남고, 화면 상태가 그 실패를 보이면"
+        " `overall_error_code`에도 나온다"
     )
     overall_status: OverallStatus = Field(
         description="화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이"

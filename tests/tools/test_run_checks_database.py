@@ -229,10 +229,12 @@ def test_CI_의_python_잡은_pytest_를_작업자_여럿으로_나눠_돌린다
     """한 프로세스로 돌린 pytest 스텝이 13분 반 안팎이라 그때의 제한 15분을 넘긴 실행이 나왔다
     (`.scratch/harness/issues/ci-pytest-parallel.md`). 시험은 작업자마다 템플릿 데이터베이스를
     만들고 시험마다 이름이 다른 복제본을 쓰므로 나눠 돌아도 데이터가 부딪히지 않는다."""
-    commands = re.findall(r"^\s*- run: (uv run pytest\b.*)$", _CI_python_잡(), re.MULTILINE)
+    # 문서만 바꾼 PR 에서 도는 좁힌 시험은 파이프 뒤에 있어 이 꼴에 걸리지
+    # 않는다(`tests/tools/test_ci_scope.py` 가 본다).
+    commands = re.findall(r"^\s*(?:- )?run: (uv run pytest\b.*)$", _CI_python_잡(), re.MULTILINE)
 
     assert len(commands) == 1, (
-        f"python 잡에서 `- run: uv run pytest …` 한 줄 꼴의 스텝이 하나가 아니다: {commands}"
+        f"python 잡에서 `run: uv run pytest …` 한 줄 꼴의 스텝이 하나가 아니다: {commands}"
     )
     assert _나눠_돌린다(commands[0]), f"pytest 를 나눠 돌리지 않는다: {commands[0]}"
 
