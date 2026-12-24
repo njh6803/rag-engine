@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>원천의 그룹을 바꾸는 확인 창: 공개 범위가 넓어질 때</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="src-settings" hint-size="100%,1100px"></dc-import>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--spacing-4);">
+<dialog open aria-labelledby="move-title" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 480px; margin: 0; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="move-title" class="text-body font-semibold" style="margin: 0;"><span class="font-mono">nas-manuals</span>의 그룹을 바꿉니다</h2>
+<ul class="flex flex-col gap-2 text-body" style="margin: 0; padding: 0 0 0 var(--spacing-4);">
+<li>문서 <span class="font-mono text-mono">1,104</span>건이 설계 문서에서 전사 공통 그룹으로 옮겨집니다.</li>
+<li>개발 문서 지식베이스에서는 이 문서들이 빠집니다. 전사 지식 지식베이스에는 이 문서들의 조각을 새로 만듭니다.</li>
+<li>옮기는 동안 이 문서들이 수집 중으로 보이고, 전사 지식에서는 새 조각이 다 생길 때까지 일부가 검색에 나오지 않습니다.</li>
+</ul>
+<div class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg);">
+<span style="display: inline-flex; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16" label="경고"></x-import></span>
+<div class="flex flex-col gap-2 text-body" style="min-width: 0;"><span class="font-semibold">확인 필요</span><p style="margin: 0;">이 문서들을 볼 수 있는 사람이 늘어납니다. 지금은 로그인한 사람에게만 보이고, 옮긴 뒤에는 익명 요청자를 포함해 누구에게나 보입니다.</p>
+<dl class="text-small" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-1) var(--spacing-4); align-items: center;"><dt>설계 문서</dt><dd style="margin: 0;"><dc-import name="cmp-scope" scope="login" hint-size="140px,20px"></dc-import></dd><dt>전사 공통</dt><dd style="margin: 0;"><dc-import name="cmp-scope" scope="all" hint-size="140px,20px"></dc-import></dd></dl></div>
+</div>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">그룹 바꾸기</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1100}}'>
+class Component extends DCLogic { renderVals() { return { yes: true, no: false }; } }
+</script>
+</body>
+</html>

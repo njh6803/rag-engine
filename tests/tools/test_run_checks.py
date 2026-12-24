@@ -367,6 +367,9 @@ def test_이_저장소의_pre_commit_은_러너의_검사를_따로_등록하지
         ".scratch/core/probes/facts/out.json",
         ".scratch/search-eval/probes/report.tsv",
         ".scratch/search-eval/probes/report.csv",
+        ".scratch/eval-screen/design/run.dc.html",
+        ".scratch/eval-screen/design/screens/run.dc.html",
+        ".scratch/eval-screen/design/canvas.json",
     ],
 )
 def test_문서_범위_안의_경로는_문서다(path: str) -> None:
@@ -393,6 +396,18 @@ def test_문서_범위_안의_경로는_문서다(path: str) -> None:
         ".scratch/core/probes/facts/run.sh",
         ".scratch/core/probes/x_mutations.toml",
         ".scratch/core/probes/facts/a.yml",
+        ".scratch/eval-screen/design/run.html",
+        ".scratch/eval-screen/design/run.dc.html.py",
+        ".scratch/eval-screen/design/run-dc.html",
+        ".scratch/eval-screen/design/support.js",
+        ".scratch/eval-screen/probes/run.dc.html",
+        ".scratch/eval-screen/run.dc.html",
+        ".scratch/design/run.dc.html",
+        ".scratch/eval-screen/probes/design/run.dc.html",
+        "docs/.scratch/eval-screen/design/run.dc.html",
+        "docs/design/run.dc.html",
+        "docs/eval-screen/design/run.dc.html",
+        "web/apps/design/run.dc.html",
         "src/notes.md",
         "tests/notes.md",
         "web/README.md",
@@ -403,12 +418,15 @@ def test_문서_범위_안의_경로는_문서다(path: str) -> None:
 def test_문서_범위_밖의_경로는_문서가_아니다(path: str) -> None:
     """같은 확장자라도 자리가 다르면 시험이 읽는 파일일 수 있다. `docs/` 아래의 `.json` 은 문서
     범위가 아니고, `.scratch/` 아래에서만 프로브 출력(`.txt` `.json` `.tsv` `.csv`)을 문서로
-    센다."""
+    센다. 화면 그림(`.dc.html`)은 기능의 디자인 폴더(`.scratch/<기능>/design/`) 아래에서만
+    문서다."""
     assert not is_doc_path(path)
 
 
 def test_스테이징한_경로가_전부_문서일_때만_문서만_바꾼_커밋이다() -> None:
     assert docs_only(["docs/PRD.md", ".scratch/plan.md"])
+    assert docs_only([".scratch/eval-screen/design/run.dc.html", "docs/journal/a.md"])
+    assert not docs_only([".scratch/eval-screen/design/run.dc.html", "tools/run_checks.py"])
     assert not docs_only(["docs/PRD.md", "src/rag_engine/main.py"])
     assert not docs_only(["tools/run_checks.py"])
 

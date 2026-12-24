@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 누구의 눈으로 볼지</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="color: var(--text); font-family: var(--sans);">
+<div role="radiogroup" aria-labelledby="viewer-title" class="flex flex-col gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-wrap items-center gap-4"><span id="viewer-title" class="text-small font-medium" style="white-space: nowrap;">누구의 눈으로 볼지</span><label class="flex items-center gap-2 text-body" style="min-height: 28px; cursor: pointer; white-space: nowrap;"><input type="radio" name="viewer" checked="{{ on.all }}" onChange="{{ pick.all }}" style="margin: 0; accent-color: var(--accent);">모든 문서</label><label class="flex items-center gap-2 text-body" style="min-height: 28px; cursor: pointer; white-space: nowrap;"><input type="radio" name="viewer" checked="{{ on.anon }}" onChange="{{ pick.anon }}" style="margin: 0; accent-color: var(--accent);">익명 요청자</label><label class="flex items-center gap-2 text-body" style="min-height: 28px; cursor: pointer; white-space: nowrap;"><input type="radio" name="viewer" checked="{{ on.login }}" onChange="{{ pick.login }}" style="margin: 0; accent-color: var(--accent);">로그인한 요청자</label></div>
+<sc-if value="{{ on.login }}" hint-placeholder-val="{{ true }}">
+<div class="flex flex-wrap items-start gap-4">
+<div style="flex: 0 1 200px; min-width: 160px;"><x-import component-from-global-scope="AgentOsUi.TextField" label="식별자" value="{{ who }}" on-change="{{ setWho }}" placeholder="예: 20231234"></x-import></div>
+<div style="flex: 1 1 320px; min-width: 0;"><dc-import name="cmp-tags" label="접근 그룹" field-id="viewer-groups" values="{{ groups }}" placeholder="예: 인사팀" help="적고 Enter를 누르면 추가됩니다." hint-size="100%,92px"></dc-import></div>
+</div>
+</sc-if>
+<p class="text-small text-text-muted" style="margin: 0;">{{ help }}</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view": {"editor": "enum", "options": ["all", "anon", "login"], "default": "login"}, "$preview": {"width": 960, "height": 220}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const view = st.view ?? this.props.view ?? 'login';
+    const help = {
+      all: '공개 범위로 거르지 않고 모든 문서에서 찾습니다.',
+      anon: "로그인하지 않은 사람에게 보이는 문서만 찾습니다. 공개 범위가 '누구나'인 그룹입니다.",
+      login: '이 요청자가 MCP로 검색한 것과 똑같이 거릅니다. 적은 값은 저장하지 않습니다.'
+    };
+    const on = {}, pick = {};
+    for (const key of ['all', 'anon', 'login']) {
+      on[key] = key === view;
+      pick[key] = () => this.setState({ view: key });
+    }
+    return {
+      on, pick,
+      help: help[view],
+      who: st.who ?? '20231234',
+      setWho: (v) => this.setState({ who: v }),
+      groups: ['인사팀', '과장']
+    };
+  }
+}
+</script>
+</body>
+</html>
