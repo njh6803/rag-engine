@@ -17,7 +17,7 @@
 - [ ] 열쇠의 상태(`missing`, `ok`, `malformed`)와 시간대의 처음 값(일정이 쓰는 설정)을 목록 응답에 싣는다. 열쇠가 없거나 모양이 틀리면 만들기를 409 `connection_key_unavailable`로 거절한다. 모양이 틀려도 서버와 작업자는 뜨고, 열쇠의 글자가 없는 경고 한 줄만 로그에 남는지 시험한다.
 - [ ] 관리 명령 `rag-engine connection-key`가 새 열쇠를 한 줄로 찍고 어디에도 저장하지 않는다. 찍은 값을 그대로 적으면 상태가 `ok`인지 시험한다.
 - [ ] 로그인 권한 `manage_connections`를 시스템 관리자 전용으로 더한다. 관리자 계정과 인증 토큰으로는 403인지 시험한다(선례 `tests/server/test_permission_table.py`).
-- [ ] 연결의 표, 관리 API의 모든 응답, 로그에 시험용 비밀번호의 글자가 없는지 시험한다(장면 "비밀번호"). 연결을 만든 일은 이름, 종류, 결과 코드만 든 로그 한 줄로 남는다.
+- [ ] 연결의 표, 관리 API의 모든 응답, 로그에 시험용 비밀번호의 글자가 없는지 시험한다(장면 "비밀번호"). 연결을 만든 일은 이름, 종류, 결과 코드만 든 로그 한 줄로 남는다. 감사 기록 기능(`.scratch/change-log/plan.md`)이 먼저 지어져 있으면 이 티켓이 그 일을 감사 기록에도 넣는다(ADR 0045).
 - [ ] 새 오류 코드의 화면 글(`web/apps/admin/api/failure/messages.ts`), 코드의 수를 적은 자리, 계약 파일과 만든 API 코드, 오퍼레이션 수(`tests/server/test_openapi_contract.py`의 `OPERATION_COUNT`. 병합할 때의 dev에 셋을 더한다)를 함께 고친다.
 - [ ] `cryptography`를 의존성으로 들이고 `pyproject.toml`의 forbidden 계약에 더하며, `CLAUDE.md`가 두 번 적은 서드파티의 수를 함께 고친다.
 - [ ] `.env.example`에 열쇠 둘과 SQL 문의 제한을 적는다. `deploy/standalone/compose.yaml`은 고치지 않는다. 서버와 작업자가 `.env`를 통째로 받는다(읽은 커밋 `f79405fc`). 설치 안내(`deploy/standalone/README.md`)에 읽기 한도를 300초 이하로 낮춘 설치가 열쇠를 넣기 전에 할 일, 열쇠 만들기(처음 설치와 업그레이드), `.env`를 백업과 따로 보관하기, 다른 기계로 옮길 때 열쇠를 함께 옮기기(스토리 14)를 적는다. `docs/constitution/tech.md`의 설정, 관리 명령, 의존성 칸도 고친다.
