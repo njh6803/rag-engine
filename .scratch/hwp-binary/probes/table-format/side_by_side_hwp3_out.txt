@@ -1,0 +1,12 @@
+python-hwpx 7.4.0
+income-bill.hwp	one_row=43 by_paragraphs=39 by_length=39 both=37	cut400=38 in_order=28/102,13/107 together=98/102,93/107	cut800=16 in_order=13/32,23/33 together=31/32,28/33
+income-report.hwp	one_row=43 by_paragraphs=38 by_length=39 both=37	cut400=38 in_order=29/102,13/107 together=101/103,94/107	cut800=17 in_order=15/34,29/40 together=34/34,35/40
+income-review.hwp	one_row=0 by_paragraphs=0 by_length=0 both=0
+mental-bill.hwp	one_row=16 by_paragraphs=15 by_length=15 both=14	cut400=13 in_order=12/26,5/20 together=27/28,15/20
+safety-bill.hwp	one_row=17 by_paragraphs=16 by_length=15 both=14	cut400=15 in_order=13/35,4/26 together=32/35,19/26	cut800=1 in_order=1/2,0/2 together=2/2,2/2
+safety-report.hwp	one_row=0 by_paragraphs=0 by_length=0 both=0
+safety-review.hwp	one_row=0 by_paragraphs=0 by_length=0 both=0
+water-bill.hwp	one_row=30 by_paragraphs=28 by_length=27 both=27	cut400=27 in_order=15/70,4/56 together=73/73,43/56	cut800=13 in_order=13/26,26/35 together=26/26,31/35
+water-report.hwp	one_row=34 by_paragraphs=31 by_length=32 both=31	cut400=32 in_order=21/78,8/66 together=80/81,48/66	cut800=12 in_order=12/24,24/34 together=24/24,32/34
+water-review.hwp	one_row=2 by_paragraphs=2 by_length=2 both=2	cut400=1 in_order=1/2,2/3 together=2/2,3/3
+total(10)	one_row=185 by_paragraphs=169 by_length=169 both=162	cut400=164 in_order=119/415,49/385 together=413/424,315/385	cut800=59 in_order=54/118,102/144 together=117/118,128/144
