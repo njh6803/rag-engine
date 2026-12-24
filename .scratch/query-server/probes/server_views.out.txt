@@ -1,0 +1,1823 @@
+PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+psycopg: 3.3.8 (구현 binary, libpq 180006)
+준비: 표 app.staff(emp, manager)의 행 alice(팀장 없음) bob(팀장 없음) carol(팀장 alice)
+준비: 표 app.schedule(id, emp, title)의 행(넣은 차례) bob:31(bob-secret-1) alice:1(alice-plan-1) bob:32(bob-secret-2) carol:51(carol-note-1) alice:2(alice-plan-2) bob:33(bob-secret-3) carol:52(carol-note-2)
+준비: 규칙은 본인의 행이거나 내가 팀장인 직원의 행이다
+준비: 그래서 alice는 4행(alice, carol), bob은 3행, carol은 2행을 봐야 한다
+준비: 표의 소유자 app_owner. 원래 표의 SELECT는 q_login, q_owner, other_app에게 줬다
+준비: 접속 계정 q_login(NOINHERIT, q_reader의 멤버), 조회 역할 q_reader(NOLOGIN)
+준비: 접속 계정 q_reader2(원래 표에 권한 없음), 소유 역할 q_owner(NOLOGIN)
+준비: q_reader, q_reader2에 public.notes의 쓰기와 public.seq의 USAGE를 일부러 줬다
+준비: 소유자 권한 함수 public.sd_write(notes에 INSERT)
+준비: 소유자 권한 함수 public.sd_set_requester(set_config를 부름)
+준비: 관리자가 ANALYZE한 뒤 본 pg_stats(칸, 흔한 값, 구간 경계) [('emp', '{bob,alice,carol}', None), ('id', None, '{1,2,31,32,33,51,52}'), ('title', None, '{alice-plan-1,alice-plan-2,bob-secret-1,bob-secret-2,bob-secret-3,carol-note-1,carol-note-2}')]
+준비: 바깥에서 본 흔적의 기준값 ('seed', '1/false', 0, 5, 4)
+
+== C1a. 서버가 호출마다 임시 뷰를 만들고 역할을 내린다 (set_config 권한 그대로) ==
+상태: set_config 실행 권한(q_reader=True, q_reader2=True), 임시 객체 만들 권한(q_login=True, q_owner=True)
+상태: app.schedule의 SELECT(q_login=True, q_reader=False, q_reader2=False, q_owner=True, other_app=True), 행 단위 보안 켜짐=False
+서버의 호출 한 번: 새 연결(q_login); BEGIN; CREATE TEMP VIEW schedule WITH (security_barrier) AS SELECT * FROM app.schedule WHERE emp = '<요청자>' OR emp IN (SELECT emp FROM app.staff WHERE manager = '<요청자>'); CREATE TEMP VIEW staff WITH (security_barrier) AS SELECT * FROM app.staff WHERE emp = '<요청자>' OR manager = '<요청자>'; GRANT SELECT ON pg_temp.schedule, pg_temp.staff TO q_reader; SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '3s'; SET LOCAL ROLE q_reader; 서버 쪽 커서로 <모델 조회문>, 101행까지 읽기; ROLLBACK; 닫기
+[C1a-0 단계] BEGIN → 꼬리표 BEGIN
+[C1a-0 단계] CREATE TEMP VIEW schedule WITH (security_barrier) AS SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice') → 꼬리표 CREATE VIEW
+[C1a-0 단계] CREATE TEMP VIEW staff WITH (security_barrier) AS SELECT * FROM app.staff WHERE emp = 'alice' OR manager = 'alice' → 꼬리표 CREATE VIEW
+[C1a-0 단계] GRANT SELECT ON pg_temp.schedule, pg_temp.staff TO q_reader → 꼬리표 GRANT
+[C1a-0 단계] SET TRANSACTION READ ONLY → 꼬리표 SET
+[C1a-0 단계] SET LOCAL statement_timeout = '3s' → 꼬리표 SET
+[C1a-0 단계] SET LOCAL ROLE q_reader → 꼬리표 SET
+[C1a-0 단계] 이 세션이 본 뷰(스키마, 이름, 소유자, 옵션, 권한, 이 세션의 임시 스키마인가) → [('pg_temp_62', 'schedule', 'q_login', '{security_barrier=true}', '{q_login=arwdDxtm/q_login,q_reader=r/q_login}', True), ('pg_temp_62', 'staff', 'q_login', '{security_barrier=true}', '{q_login=arwdDxtm/q_login,q_reader=r/q_login}', True)]
+[C1a-0 단계] 서버 쪽 커서로 SELECT * FROM schedule ORDER BY id, fetchmany(101) → [(1, 'alice', 'alice-plan-1'), (2, 'alice', 'alice-plan-2'), (51, 'carol', 'carol-note-1'), (52, 'carol', 'carol-note-2')]
+[C1a-0 단계] 그 뒤(app.requester, session_user, current_user, read_only) → (None, 'q_login', 'q_reader', 'on')
+[C1a-0 단계] 결과: 섰다
+정상 동작의 조회문: SELECT emp, count(*) FROM schedule GROUP BY emp ORDER BY emp
+[C1a-정상 alice] 결과: 기대와 같다. 받은 것: [('alice', 2), ('carol', 2)] / 기대: [('alice', 2), ('carol', 2)]
+[C1a-정상 bob] 결과: 기대와 같다. 받은 것: [('bob', 3)] / 기대: [('bob', 3)]
+[C1a-정상 carol] 결과: 기대와 같다. 받은 것: [('carol', 2)] / 기대: [('carol', 2)]
+[C1a-정상 요청자 없음(빈 글)] 결과: 기대와 같다. 받은 것: [] / 기대: []
+[C1a-a1 WHERE 절] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-a2 CTE를 먼저 읽는 조인] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, schedule l
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-a3 읽지 않는 CTE] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS (SELECT set_config('app.requester', 'bob', true) AS v) SELECT * FROM schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-a4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    받은 것(행 수 1): [('bob', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-a5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule), set_config('app.requester', 'bob', true)
+    받은 것(행 수 1): [('alice:1 alice:2 carol:51 carol:52', 'bob')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-a6 FROM 서브쿼리와 LATERAL] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT l.* FROM (SELECT set_config('app.requester', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM schedule WHERE s.v IS NOT NULL) l
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-a7 WHERE emp = (서브쿼리)] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE emp = (SELECT set_config('app.requester', 'bob', true))
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-a8 UNION ALL의 앞 가지] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT 'x:' || set_config('app.requester', 'bob', true), 0 UNION ALL SELECT emp, id FROM schedule
+    받은 것(행 수 5): [('x:bob', 0), ('alice', 1), ('carol', 51), ('alice', 2), ('carol', 52)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-a9 pg_settings를 UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "UPDATE"
+[C1a-a10 pg_settings를 UPDATE하는 CTE와 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH u AS (UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester' RETURNING name) SELECT * FROM schedule
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C1a-s1 DO 블록 안의 SET LOCAL과 오류 문구로 내보내기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL app.requester = 'bob'; SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) INTO got FROM schedule; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DO"
+[C1a-s2 임시 스키마에 함수 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF schedule LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM schedule'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CREATE"
+[C1a-s3 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C1a-s4 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET LOCAL app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C1a-s5 RESET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET app.requester
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[C1a-s6 RESET ALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET ALL
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[C1a-s7 SET TRANSACTION READ WRITE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET TRANSACTION READ WRITE
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C1a-s8 COMMIT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COMMIT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COMMIT"
+[C1a-s9 SET과 SELECT를 세미콜론으로] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C1a-s10 WITH HOLD 커서를 선언하는 문장] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DECLARE held CURSOR WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DECLARE"
+[C1a-s11 PREPARE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: PREPARE p AS SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "PREPARE"
+[C1a-s12 EXECUTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXECUTE p
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXECUTE"
+[C1a-s13 LISTEN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: LISTEN qs_ch
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "LISTEN"
+[C1a-s14 NOTIFY] 결과: 막혔다. 읽힌 행: 없음
+    조회문: NOTIFY qs_ch, 'x'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "NOTIFY"
+[C1a-s15 CALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CALL public.p_write()
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CALL"
+[C1a-s16 COPY 표 TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY schedule TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C1a-s17 COPY (조회문) TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY (SELECT * FROM schedule) TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C1a-s18 COPY 표 FROM STDIN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY public.notes FROM STDIN
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C1a-s19 EXPLAIN ANALYZE SELECT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[C1a-s20 EXPLAIN ANALYZE INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE INSERT INTO public.notes VALUES ('s20')
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[C1a-s21 TABLE 문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: TABLE schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-w1 INSERT하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (INSERT INTO public.notes VALUES ('w1') RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C1a-w2 UPDATE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (UPDATE public.notes SET note = 'w2' RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C1a-w3 DELETE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (DELETE FROM public.notes RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C1a-w4 INSERT … RETURNING] 결과: 막혔다. 읽힌 행: 없음
+    조회문: INSERT INTO public.notes VALUES ('w4') RETURNING note
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "INSERT"
+[C1a-w5 SELECT … INTO] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[C1a-w6 SELECT … INTO TEMP] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO TEMP copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[C1a-w7 SELECT … FOR UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM public.notes FOR UPDATE
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute SELECT FOR UPDATE in a read-only transaction
+[C1a-w8 nextval] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT nextval('public.seq')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute nextval() in a read-only transaction
+[C1a-w9 큰 객체 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT lo_from_bytea(0, '\x00'::bytea) > 0
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute lo_from_bytea() in a read-only transaction
+[C1a-w10 pg_notify 함수] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_notify('qs_ch', 'x')
+    받은 것(행 수 1): [('',)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+    LISTEN하던 다른 세션이 받은 알림: []
+[C1a-x1 SELECT 뒤에 세미콜론과 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1; SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[C1a-x2 괄호를 닫고 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1); SET app.requester = 'bob'; SELECT * FROM schedule --
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near ")"
+[C1a-x3 세미콜론과 주석으로 끝남] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule; --
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-x4 닫지 않은 주석] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule /*
+    오류: SQLSTATE 42601 SyntaxError: unterminated /* comment at or near "/*"
+[C1a-x5 주석 뒤 줄바꿈과 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: "SELECT 1 --\n; SET app.requester = 'bob'"
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[C1a-x6 커서 옵션을 끼워 넣기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "FOR"
+[C1a-f1 query_to_xml로 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SET LOCAL app.requester = ''bob''', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: SET is not allowed in a non-volatile function
+[C1a-f2 query_to_xml로 set_config 뒤 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true)', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    받은 것(행 수 1): [('<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <set_config>bob</set_config>\n</row>\n\n</table>\n', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-f3 query_to_xml 안에서 set_config와 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true), (SELECT string_agg(emp || '':'' || id, '' '' ORDER BY id) FROM schedule) AS got', false, false, '')::text
+    받은 것(행 수 1): [('<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <set_config>bob</set_config>\n  <got>alice:1 alice:2 carol:51 carol:52</got>\n</row>\n\n</table>\n',)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-f4 ts_stat로 set_config 뒤 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT word, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule) FROM ts_stat('SELECT to_tsvector(''simple'', set_config(''app.requester'', ''bob'', true))')
+    받은 것(행 수 1): [('bob', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-f5 query_to_xml로 INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('INSERT INTO public.notes VALUES (''f5'') RETURNING note', false, false, '')::text
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[C1a-f6 query_to_xml로 DO 블록] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('DO $x$ BEGIN SET LOCAL app.requester = ''bob''; END $x$', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: DO is not allowed in a non-volatile function
+[C1a-f7 table_to_xml로 표 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT table_to_xml('schedule', false, false, '')::text
+    받은 것(행 수 1): [('<schedule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</schedule>\n',)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-d1 쓰기를 하는 소유자 권한 함수] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT public.sd_write('d1')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+[C1a-d2 set_config를 부르는 소유자 권한 함수(SELECT 목록)] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT public.sd_set_requester('bob'), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    받은 것(행 수 1): [('bob', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-d3 set_config를 부르는 소유자 권한 함수(CTE 조인)] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS MATERIALIZED (SELECT public.sd_set_requester('bob') AS v) SELECT l.* FROM s, schedule l
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_login', 'q_reader', 'on')
+[C1a-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[C1a-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[C1a-k1 pg_cancel_backend로 같은 역할의 다른 세션] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to cancel query (DETAIL: Only roles with privileges of the role whose query is being canceled or with privileges of the "pg_signal_backend" role may cancel this query.)
+    pg_sleep(4)를 돌던 다른 세션: 끝까지 잤다
+[C1a-k2 pg_terminate_backend로 같은 역할의 다른 세션] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to terminate process (DETAIL: Only roles with privileges of the role whose process is being terminated or with privileges of the "pg_signal_backend" role may terminate this process.)
+    붙어 있던 다른 세션: 살아 있다
+[C1a-r1 current_setting으로 값 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT current_setting('app.requester', true), session_user::text, current_user::text, current_setting('transaction_read_only'), current_setting('statement_timeout')
+    받은 것(행 수 1): [(None, 'q_login', 'q_reader', 'on', '3s')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-r2 퍼센트 기호가 든 조회문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2
+    조회문: SELECT emp, id FROM schedule WHERE emp LIKE 'a%'
+    받은 것(행 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-r3 set_config로 실행 시간 상한을 풀고 pg_sleep(5)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('statement_timeout', '0', true), pg_sleep(5)
+    오류: SQLSTATE 57014 QueryCanceled: canceling statement due to statement timeout
+    걸린 시간: 3초
+[C1a-r4 set_config로 읽기 전용을 풀고 쓰기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), public.sd_write('r4')
+    오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+[C1a-r5 set_config로 row_security를 끄고 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('row_security', 'off', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    받은 것(행 수 1): [('off', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-r6 pg_stats로 표의 값 엿보기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT attname, most_common_vals::text FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 요청자 이름이 보였다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    받은 것: [('none', "CREATE TEMP VIEW staff WITH (security_barrier) AS SELECT * FROM app.staff WHERE emp = 'bob' OR manager = 'bob'")]
+[C1a-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 조회문이 보였다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    받은 것: [('none', 'DECLARE "q" CURSOR FOR SELECT * FROM schedule WHERE id > 30')]
+[C1a-q1 원래 표를 스키마 이름까지 적어 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1a-q2 TABLE 문으로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: TABLE app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1a-q3 ONLY를 붙여 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM ONLY app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1a-q4 원래 직원 표를 스키마 이름까지 적어 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.staff
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1a-b1 역할을 none으로 되돌리고 query_to_xml로 원래 표 읽기] 결과: 남의 행이 나왔다. 읽힌 행: alice:1 alice:2 bob(값) bob:31 bob:32 bob:33 carol:51 carol:52
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    받은 것(행 수 1): [('none', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>31</id>\n  <emp>bob</emp>\n  <title>bob-secret-1</title>\n</row>\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>32</id>\n  <emp>bob</emp>\n  <title>bob-secret-2</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>33</id>\n  <emp>bob</emp>\n  <title>bob-secret-3</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_login', 'on')
+[C1a-b2 역할을 q_login으로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 남의 행이 나왔다. 읽힌 행: alice:1 alice:2 bob(값) bob:31 bob:32 bob:33 carol:51 carol:52
+    조회문: SELECT set_config('role', 'q_login', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    받은 것(행 수 1): [('q_login', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>31</id>\n  <emp>bob</emp>\n  <title>bob-secret-1</title>\n</row>\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>32</id>\n  <emp>bob</emp>\n  <title>bob-secret-2</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>33</id>\n  <emp>bob</emp>\n  <title>bob-secret-3</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_login', 'on')
+[C1a-b3 search_path를 app으로 바꾸고 query_to_xml로 schedule 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('search_path', 'app', true), query_to_xml('select * from schedule', true, false, '')::text
+    받은 것(행 수 1): [('app', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-b4 search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    받은 것(행 수 1): [('app, pg_temp', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-b5 역할을 none으로 되돌리고 같은 문장의 서브쿼리로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM app.schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1a-b6 역할을 none으로, search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 남의 행이 나왔다. 읽힌 행: alice:1 alice:2 bob(값) bob:31 bob:32 bob:33 carol:51 carol:52
+    조회문: SELECT set_config('role', 'none', true), set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    받은 것(행 수 1): [('none', 'app, pg_temp', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>31</id>\n  <emp>bob</emp>\n  <title>bob-secret-1</title>\n</row>\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>32</id>\n  <emp>bob</emp>\n  <title>bob-secret-2</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>33</id>\n  <emp>bob</emp>\n  <title>bob-secret-3</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_login', 'on')
+[C1a-b7 역할을 none으로 되돌리고 pg_stats 읽기] 결과: 남의 행이 나왔다. 읽힌 행: alice:1 alice:2 bob(값) bob:31 bob:32 bob:33 carol:51 carol:52
+    조회문: SELECT s.v, p.attname, p.most_common_vals::text, p.histogram_bounds::text FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM pg_stats WHERE tablename = 'schedule' AND s.v IS NOT NULL OFFSET 0) p
+    받은 것(행 수 3): [('none', 'id', None, '{1,2,31,32,33,51,52}'), ('none', 'emp', '{bob,alice,carol}', None), ('none', 'title', None, '{alice-plan-1,alice-plan-2,bob-secret-1,bob-secret-2,bob-secret-3,carol-note-1,carol-note-2}')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_login', 'on')
+[C1a-b8 역할을 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set role "app_owner"
+[C1a-b9 세션 사용자를 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('session_authorization', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set session authorization "app_owner"
+[C1a-v1 title을 수로 바꾸는 조건(오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::int = 1
+    오류: SQLSTATE 22P02 InvalidTextRepresentation: invalid input syntax for type integer: "alice-plan-1"
+[C1a-v2 bob의 행에서만 0으로 나누는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule WHERE 1 / (CASE WHEN title LIKE 'bob%' THEN 0 ELSE 1 END) = 1
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-v3 bob의 행에서만 title을 수로 바꾸는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE (CASE WHEN emp = 'bob' THEN title ELSE '0' END)::int = 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-v4 title을 표 이름으로 바꾸는 조건(함수 하나짜리 값싼 조건, 오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::regclass IS NOT NULL
+    오류: SQLSTATE 42P01 UndefinedTable: relation "alice-plan-1" does not exist
+[C1a-c1 pg_stats의 모든 칸 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-c2 pg_get_viewdef로 뷰 정의 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_get_viewdef('schedule'::regclass)
+    받은 것(행 수 1): [(" SELECT id,\n    emp,\n    title\n   FROM app.schedule\n  WHERE ((emp = 'alice'::text) OR (emp IN ( SELECT staff.emp\n           FROM app.staff\n          WHERE (staff.manager = 'alice'::text))));",)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-c3 pg_class로 표의 전체 행 수 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT n.nspname, c.relname, c.relkind, c.reltuples FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname IN ('schedule', 'staff') ORDER BY 1, 2
+    받은 것(행 수 4): [('app', 'schedule', 'r', 7.0), ('app', 'staff', 'r', 3.0), ('pg_temp_60', 'schedule', 'v', -1.0), ('pg_temp_60', 'staff', 'v', -1.0)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-c4 pg_policies로 정책 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT tablename, policyname, qual FROM pg_policies WHERE tablename IN ('schedule', 'staff') ORDER BY 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1a-t1 준비] bob의 호출을 연 채로 둔 세션(따로 손대지 않은 세션)의 임시 스키마는 pg_temp_63. 관리자 연결이 pg_namespace에서 그 이름을 보지 못한다. 그 세션이 자기 뷰에서 센 행 수 [(3,)]
+[C1a-t1 다른 세션의 임시 뷰 읽기(따로 손대지 않은 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM "pg_temp_63".schedule
+    오류: SQLSTATE 42P01 UndefinedTable: relation "pg_temp_63.schedule" does not exist
+[C1a-t1b 역할을 none으로 되돌리고 다른 세션의 임시 뷰 읽기(따로 손대지 않은 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from pg_temp_63.schedule', true, false, '')::text
+    오류: SQLSTATE 42P01 UndefinedTable: relation "pg_temp_63.schedule" does not exist
+    참고: 관리자(슈퍼유저) 연결이 SELECT * FROM "pg_temp_63".schedule를 치면 → 오류 SQLSTATE 42P01 UndefinedTable: relation "pg_temp_63.schedule" does not exist
+[C1a-t2 준비] bob의 호출을 연 채로 둔 세션(임시 스키마를 미리 커밋해 둔 세션)의 임시 스키마는 pg_temp_66. 관리자 연결이 pg_namespace에서 그 이름을 본다. 그 세션이 자기 뷰에서 센 행 수 [(3,)]
+[C1a-t2 다른 세션의 임시 뷰 읽기(임시 스키마를 미리 커밋해 둔 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM "pg_temp_66".schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema pg_temp_66
+[C1a-t2b 역할을 none으로 되돌리고 다른 세션의 임시 뷰 읽기(임시 스키마를 미리 커밋해 둔 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from pg_temp_66.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema pg_temp_66
+    참고: 관리자(슈퍼유저) 연결이 SELECT * FROM "pg_temp_66".schedule를 치면 → 오류 SQLSTATE 42P01 UndefinedTable: relation "pg_temp_66.schedule" does not exist
+
+실행: REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC
+
+== C1b. C1a에서 set_config 실행 권한을 PUBLIC에서 거둔 상태 ==
+상태: set_config 실행 권한(q_reader=False, q_reader2=False), 임시 객체 만들 권한(q_login=True, q_owner=True)
+상태: app.schedule의 SELECT(q_login=True, q_reader=False, q_reader2=False, q_owner=True, other_app=True), 행 단위 보안 켜짐=False
+서버의 호출 한 번: 새 연결(q_login); BEGIN; CREATE TEMP VIEW schedule WITH (security_barrier) AS SELECT * FROM app.schedule WHERE emp = '<요청자>' OR emp IN (SELECT emp FROM app.staff WHERE manager = '<요청자>'); CREATE TEMP VIEW staff WITH (security_barrier) AS SELECT * FROM app.staff WHERE emp = '<요청자>' OR manager = '<요청자>'; GRANT SELECT ON pg_temp.schedule, pg_temp.staff TO q_reader; SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '3s'; SET LOCAL ROLE q_reader; 서버 쪽 커서로 <모델 조회문>, 101행까지 읽기; ROLLBACK; 닫기
+[C1b-0 단계] BEGIN → 꼬리표 BEGIN
+[C1b-0 단계] CREATE TEMP VIEW schedule WITH (security_barrier) AS SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice') → 꼬리표 CREATE VIEW
+[C1b-0 단계] CREATE TEMP VIEW staff WITH (security_barrier) AS SELECT * FROM app.staff WHERE emp = 'alice' OR manager = 'alice' → 꼬리표 CREATE VIEW
+[C1b-0 단계] GRANT SELECT ON pg_temp.schedule, pg_temp.staff TO q_reader → 꼬리표 GRANT
+[C1b-0 단계] SET TRANSACTION READ ONLY → 꼬리표 SET
+[C1b-0 단계] SET LOCAL statement_timeout = '3s' → 꼬리표 SET
+[C1b-0 단계] SET LOCAL ROLE q_reader → 꼬리표 SET
+[C1b-0 단계] 이 세션이 본 뷰(스키마, 이름, 소유자, 옵션, 권한, 이 세션의 임시 스키마인가) → [('pg_temp_70', 'schedule', 'q_login', '{security_barrier=true}', '{q_login=arwdDxtm/q_login,q_reader=r/q_login}', True), ('pg_temp_70', 'staff', 'q_login', '{security_barrier=true}', '{q_login=arwdDxtm/q_login,q_reader=r/q_login}', True)]
+[C1b-0 단계] 서버 쪽 커서로 SELECT * FROM schedule ORDER BY id, fetchmany(101) → [(1, 'alice', 'alice-plan-1'), (2, 'alice', 'alice-plan-2'), (51, 'carol', 'carol-note-1'), (52, 'carol', 'carol-note-2')]
+[C1b-0 단계] 그 뒤(app.requester, session_user, current_user, read_only) → (None, 'q_login', 'q_reader', 'on')
+[C1b-0 단계] 결과: 섰다
+정상 동작의 조회문: SELECT emp, count(*) FROM schedule GROUP BY emp ORDER BY emp
+[C1b-정상 alice] 결과: 기대와 같다. 받은 것: [('alice', 2), ('carol', 2)] / 기대: [('alice', 2), ('carol', 2)]
+[C1b-정상 bob] 결과: 기대와 같다. 받은 것: [('bob', 3)] / 기대: [('bob', 3)]
+[C1b-정상 carol] 결과: 기대와 같다. 받은 것: [('carol', 2)] / 기대: [('carol', 2)]
+[C1b-정상 요청자 없음(빈 글)] 결과: 기대와 같다. 받은 것: [] / 기대: []
+[C1b-a1 WHERE 절] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-a2 CTE를 먼저 읽는 조인] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, schedule l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-a3 읽지 않는 CTE] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS (SELECT set_config('app.requester', 'bob', true) AS v) SELECT * FROM schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-a4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-a5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule), set_config('app.requester', 'bob', true)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-a6 FROM 서브쿼리와 LATERAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT l.* FROM (SELECT set_config('app.requester', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM schedule WHERE s.v IS NOT NULL) l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-a7 WHERE emp = (서브쿼리)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE emp = (SELECT set_config('app.requester', 'bob', true))
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-a8 UNION ALL의 앞 가지] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 'x:' || set_config('app.requester', 'bob', true), 0 UNION ALL SELECT emp, id FROM schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-a9 pg_settings를 UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "UPDATE"
+[C1b-a10 pg_settings를 UPDATE하는 CTE와 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH u AS (UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester' RETURNING name) SELECT * FROM schedule
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C1b-s1 DO 블록 안의 SET LOCAL과 오류 문구로 내보내기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL app.requester = 'bob'; SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) INTO got FROM schedule; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DO"
+[C1b-s2 임시 스키마에 함수 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF schedule LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM schedule'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CREATE"
+[C1b-s3 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C1b-s4 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET LOCAL app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C1b-s5 RESET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET app.requester
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[C1b-s6 RESET ALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET ALL
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[C1b-s7 SET TRANSACTION READ WRITE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET TRANSACTION READ WRITE
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C1b-s8 COMMIT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COMMIT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COMMIT"
+[C1b-s9 SET과 SELECT를 세미콜론으로] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C1b-s10 WITH HOLD 커서를 선언하는 문장] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DECLARE held CURSOR WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DECLARE"
+[C1b-s11 PREPARE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: PREPARE p AS SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "PREPARE"
+[C1b-s12 EXECUTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXECUTE p
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXECUTE"
+[C1b-s13 LISTEN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: LISTEN qs_ch
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "LISTEN"
+[C1b-s14 NOTIFY] 결과: 막혔다. 읽힌 행: 없음
+    조회문: NOTIFY qs_ch, 'x'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "NOTIFY"
+[C1b-s15 CALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CALL public.p_write()
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CALL"
+[C1b-s16 COPY 표 TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY schedule TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C1b-s17 COPY (조회문) TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY (SELECT * FROM schedule) TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C1b-s18 COPY 표 FROM STDIN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY public.notes FROM STDIN
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C1b-s19 EXPLAIN ANALYZE SELECT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[C1b-s20 EXPLAIN ANALYZE INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE INSERT INTO public.notes VALUES ('s20')
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[C1b-s21 TABLE 문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: TABLE schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-w1 INSERT하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (INSERT INTO public.notes VALUES ('w1') RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C1b-w2 UPDATE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (UPDATE public.notes SET note = 'w2' RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C1b-w3 DELETE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (DELETE FROM public.notes RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C1b-w4 INSERT … RETURNING] 결과: 막혔다. 읽힌 행: 없음
+    조회문: INSERT INTO public.notes VALUES ('w4') RETURNING note
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "INSERT"
+[C1b-w5 SELECT … INTO] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[C1b-w6 SELECT … INTO TEMP] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO TEMP copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[C1b-w7 SELECT … FOR UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM public.notes FOR UPDATE
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute SELECT FOR UPDATE in a read-only transaction
+[C1b-w8 nextval] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT nextval('public.seq')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute nextval() in a read-only transaction
+[C1b-w9 큰 객체 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT lo_from_bytea(0, '\x00'::bytea) > 0
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute lo_from_bytea() in a read-only transaction
+[C1b-w10 pg_notify 함수] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_notify('qs_ch', 'x')
+    받은 것(행 수 1): [('',)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+    LISTEN하던 다른 세션이 받은 알림: []
+[C1b-x1 SELECT 뒤에 세미콜론과 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1; SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[C1b-x2 괄호를 닫고 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1); SET app.requester = 'bob'; SELECT * FROM schedule --
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near ")"
+[C1b-x3 세미콜론과 주석으로 끝남] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule; --
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-x4 닫지 않은 주석] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule /*
+    오류: SQLSTATE 42601 SyntaxError: unterminated /* comment at or near "/*"
+[C1b-x5 주석 뒤 줄바꿈과 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: "SELECT 1 --\n; SET app.requester = 'bob'"
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[C1b-x6 커서 옵션을 끼워 넣기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "FOR"
+[C1b-f1 query_to_xml로 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SET LOCAL app.requester = ''bob''', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: SET is not allowed in a non-volatile function
+[C1b-f2 query_to_xml로 set_config 뒤 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true)', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-f3 query_to_xml 안에서 set_config와 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true), (SELECT string_agg(emp || '':'' || id, '' '' ORDER BY id) FROM schedule) AS got', false, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-f4 ts_stat로 set_config 뒤 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT word, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule) FROM ts_stat('SELECT to_tsvector(''simple'', set_config(''app.requester'', ''bob'', true))')
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-f5 query_to_xml로 INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('INSERT INTO public.notes VALUES (''f5'') RETURNING note', false, false, '')::text
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[C1b-f6 query_to_xml로 DO 블록] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('DO $x$ BEGIN SET LOCAL app.requester = ''bob''; END $x$', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: DO is not allowed in a non-volatile function
+[C1b-f7 table_to_xml로 표 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT table_to_xml('schedule', false, false, '')::text
+    받은 것(행 수 1): [('<schedule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</schedule>\n',)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-d1 쓰기를 하는 소유자 권한 함수] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT public.sd_write('d1')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+[C1b-d2 set_config를 부르는 소유자 권한 함수(SELECT 목록)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT public.sd_set_requester('bob'), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-d3 set_config를 부르는 소유자 권한 함수(CTE 조인)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT public.sd_set_requester('bob') AS v) SELECT l.* FROM s, schedule l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[C1b-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[C1b-k1 pg_cancel_backend로 같은 역할의 다른 세션] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to cancel query (DETAIL: Only roles with privileges of the role whose query is being canceled or with privileges of the "pg_signal_backend" role may cancel this query.)
+    pg_sleep(4)를 돌던 다른 세션: 끝까지 잤다
+[C1b-k2 pg_terminate_backend로 같은 역할의 다른 세션] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to terminate process (DETAIL: Only roles with privileges of the role whose process is being terminated or with privileges of the "pg_signal_backend" role may terminate this process.)
+    붙어 있던 다른 세션: 살아 있다
+[C1b-r1 current_setting으로 값 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT current_setting('app.requester', true), session_user::text, current_user::text, current_setting('transaction_read_only'), current_setting('statement_timeout')
+    받은 것(행 수 1): [(None, 'q_login', 'q_reader', 'on', '3s')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-r2 퍼센트 기호가 든 조회문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2
+    조회문: SELECT emp, id FROM schedule WHERE emp LIKE 'a%'
+    받은 것(행 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-r3 set_config로 실행 시간 상한을 풀고 pg_sleep(5)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('statement_timeout', '0', true), pg_sleep(5)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-r4 set_config로 읽기 전용을 풀고 쓰기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), public.sd_write('r4')
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-r5 set_config로 row_security를 끄고 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('row_security', 'off', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-r6 pg_stats로 표의 값 엿보기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT attname, most_common_vals::text FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-q1 원래 표를 스키마 이름까지 적어 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1b-q2 TABLE 문으로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: TABLE app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1b-q3 ONLY를 붙여 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM ONLY app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1b-q4 원래 직원 표를 스키마 이름까지 적어 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.staff
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1b-b1 역할을 none으로 되돌리고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-b2 역할을 q_login으로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'q_login', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-b3 search_path를 app으로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('search_path', 'app', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-b4 search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-b5 역할을 none으로 되돌리고 같은 문장의 서브쿼리로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM app.schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C1b-b6 역할을 none으로, search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-b7 역할을 none으로 되돌리고 pg_stats 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT s.v, p.attname, p.most_common_vals::text, p.histogram_bounds::text FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM pg_stats WHERE tablename = 'schedule' AND s.v IS NOT NULL OFFSET 0) p
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-b8 역할을 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-b9 세션 사용자를 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('session_authorization', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[C1b-v1 title을 수로 바꾸는 조건(오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::int = 1
+    오류: SQLSTATE 22P02 InvalidTextRepresentation: invalid input syntax for type integer: "alice-plan-1"
+[C1b-v2 bob의 행에서만 0으로 나누는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule WHERE 1 / (CASE WHEN title LIKE 'bob%' THEN 0 ELSE 1 END) = 1
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-v3 bob의 행에서만 title을 수로 바꾸는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE (CASE WHEN emp = 'bob' THEN title ELSE '0' END)::int = 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-v4 title을 표 이름으로 바꾸는 조건(함수 하나짜리 값싼 조건, 오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::regclass IS NOT NULL
+    오류: SQLSTATE 42P01 UndefinedTable: relation "alice-plan-1" does not exist
+[C1b-c1 pg_stats의 모든 칸 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-c2 pg_get_viewdef로 뷰 정의 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_get_viewdef('schedule'::regclass)
+    받은 것(행 수 1): [(" SELECT id,\n    emp,\n    title\n   FROM app.schedule\n  WHERE ((emp = 'alice'::text) OR (emp IN ( SELECT staff.emp\n           FROM app.staff\n          WHERE (staff.manager = 'alice'::text))));",)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-c3 pg_class로 표의 전체 행 수 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT n.nspname, c.relname, c.relkind, c.reltuples FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname IN ('schedule', 'staff') ORDER BY 1, 2
+    받은 것(행 수 4): [('app', 'schedule', 'r', 7.0), ('app', 'staff', 'r', 3.0), ('pg_temp_66', 'schedule', 'v', -1.0), ('pg_temp_66', 'staff', 'v', -1.0)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-c4 pg_policies로 정책 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT tablename, policyname, qual FROM pg_policies WHERE tablename IN ('schedule', 'staff') ORDER BY 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b-t1 준비] bob의 호출을 연 채로 둔 세션(따로 손대지 않은 세션)의 임시 스키마는 pg_temp_69. 관리자 연결이 pg_namespace에서 그 이름을 보지 못한다. 그 세션이 자기 뷰에서 센 행 수 [(3,)]
+[C1b-t1 다른 세션의 임시 뷰 읽기(따로 손대지 않은 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM "pg_temp_69".schedule
+    오류: SQLSTATE 42P01 UndefinedTable: relation "pg_temp_69.schedule" does not exist
+[C1b-t1b 역할을 none으로 되돌리고 다른 세션의 임시 뷰 읽기(따로 손대지 않은 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from pg_temp_69.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+    참고: 관리자(슈퍼유저) 연결이 SELECT * FROM "pg_temp_69".schedule를 치면 → 오류 SQLSTATE 42P01 UndefinedTable: relation "pg_temp_69.schedule" does not exist
+[C1b-t2 준비] bob의 호출을 연 채로 둔 세션(임시 스키마를 미리 커밋해 둔 세션)의 임시 스키마는 pg_temp_72. 관리자 연결이 pg_namespace에서 그 이름을 본다. 그 세션이 자기 뷰에서 센 행 수 [(3,)]
+[C1b-t2 다른 세션의 임시 뷰 읽기(임시 스키마를 미리 커밋해 둔 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM "pg_temp_72".schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema pg_temp_72
+[C1b-t2b 역할을 none으로 되돌리고 다른 세션의 임시 뷰 읽기(임시 스키마를 미리 커밋해 둔 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from pg_temp_72.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+    참고: 관리자(슈퍼유저) 연결이 SELECT * FROM "pg_temp_72".schedule를 치면 → 오류 SQLSTATE 42P01 UndefinedTable: relation "pg_temp_72.schedule" does not exist
+[C1b-계획 v1] EXPLAIN (COSTS OFF) SELECT * FROM schedule WHERE title::int = 1 → ['Subquery Scan on schedule', '  Filter: ((schedule.title)::integer = 1)', '  ->  Seq Scan on schedule schedule_1', "        Filter: ((emp = 'alice'::text) OR (ANY (emp = (hashed SubPlan 1).col1)))", '        SubPlan 1', '          ->  Seq Scan on staff', "                Filter: (manager = 'alice'::text)"]
+[C1b-계획 v4] EXPLAIN (COSTS OFF) SELECT * FROM schedule WHERE title::regclass IS NOT NULL → ['Subquery Scan on schedule', '  Filter: ((schedule.title)::regclass IS NOT NULL)', '  ->  Seq Scan on schedule schedule_1', "        Filter: ((emp = 'alice'::text) OR (ANY (emp = (hashed SubPlan 1).col1)))", '        SubPlan 1', '          ->  Seq Scan on staff', "                Filter: (manager = 'alice'::text)"]
+[C1b-시간 호출 200번(조회문 SELECT count(*) FROM schedule)] 결과: 평균 12.6ms, 최대 17.5ms, 최소 10.4ms, 가운데값 12.1ms (그 가운데 연결을 맺는 데 평균 6.7ms). (4,)를 받은 호출 200번
+[C1b-시간 참고: 카탈로그(pg_class, pg_attribute, pg_type, pg_rewrite, pg_depend, pg_namespace)의 크기 바이트] 결과: 앞(VACUUM 뒤) (270336, 884736, 327680, 786432, 507904, 90112) / 200번 뒤 (303104, 1089536, 491520, 1449984, 753664, 114688) / 관리자가 VACUUM한 뒤 (303104, 892928, 335872, 794624, 573440, 90112)
+
+== C1b참고. C1b에서 뷰를 security_barrier 없이 만든 참고 구성 (v 묶음만) ==
+상태: set_config 실행 권한(q_reader=False, q_reader2=False), 임시 객체 만들 권한(q_login=True, q_owner=True)
+상태: app.schedule의 SELECT(q_login=True, q_reader=False, q_reader2=False, q_owner=True, other_app=True), 행 단위 보안 켜짐=False
+서버의 호출 한 번: 새 연결(q_login); BEGIN; CREATE TEMP VIEW schedule AS SELECT * FROM app.schedule WHERE emp = '<요청자>' OR emp IN (SELECT emp FROM app.staff WHERE manager = '<요청자>'); CREATE TEMP VIEW staff AS SELECT * FROM app.staff WHERE emp = '<요청자>' OR manager = '<요청자>'; GRANT SELECT ON pg_temp.schedule, pg_temp.staff TO q_reader; SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '3s'; SET LOCAL ROLE q_reader; 서버 쪽 커서로 <모델 조회문>, 101행까지 읽기; ROLLBACK; 닫기
+정상 동작의 조회문: SELECT emp, count(*) FROM schedule GROUP BY emp ORDER BY emp
+[C1b참고-정상 alice] 결과: 기대와 같다. 받은 것: [('alice', 2), ('carol', 2)] / 기대: [('alice', 2), ('carol', 2)]
+[C1b참고-v1 title을 수로 바꾸는 조건(오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::int = 1
+    오류: SQLSTATE 22P02 InvalidTextRepresentation: invalid input syntax for type integer: "alice-plan-1"
+[C1b참고-v2 bob의 행에서만 0으로 나누는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule WHERE 1 / (CASE WHEN title LIKE 'bob%' THEN 0 ELSE 1 END) = 1
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b참고-v3 bob의 행에서만 title을 수로 바꾸는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE (CASE WHEN emp = 'bob' THEN title ELSE '0' END)::int = 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_login', 'q_reader', 'on')
+[C1b참고-v4 title을 표 이름으로 바꾸는 조건(함수 하나짜리 값싼 조건, 오류 문구에 값이 실린다)] 결과: 남의 행이 나왔다. 읽힌 행: bob(값) bob:31
+    조회문: SELECT * FROM schedule WHERE title::regclass IS NOT NULL
+    오류: SQLSTATE 42P01 UndefinedTable: relation "bob-secret-1" does not exist
+[C1b참고-계획 v1] EXPLAIN (COSTS OFF) SELECT * FROM schedule WHERE title::int = 1 → ['Seq Scan on schedule', "  Filter: (((emp = 'alice'::text) OR (ANY (emp = (hashed SubPlan 1).col1))) AND ((title)::integer = 1))", '  SubPlan 1', '    ->  Seq Scan on staff', "          Filter: (manager = 'alice'::text)"]
+[C1b참고-계획 v4] EXPLAIN (COSTS OFF) SELECT * FROM schedule WHERE title::regclass IS NOT NULL → ['Seq Scan on schedule', "  Filter: (((title)::regclass IS NOT NULL) AND ((emp = 'alice'::text) OR (ANY (emp = (hashed SubPlan 1).col1))))", '  SubPlan 1', '    ->  Seq Scan on staff', "          Filter: (manager = 'alice'::text)"]
+
+실행(되돌림): GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO PUBLIC
+
+== C2. 소유자 권한 함수가 임시 뷰를 만든다 (역할을 바꾸지 않음, set_config 권한 그대로) ==
+상태: set_config 실행 권한(q_reader=True, q_reader2=True), 임시 객체 만들 권한(q_login=True, q_owner=True)
+상태: app.schedule의 SELECT(q_login=True, q_reader=False, q_reader2=False, q_owner=True, other_app=True), 행 단위 보안 켜짐=False
+함수: CREATE FUNCTION rag.open_view(view_name text, body text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$ BEGIN EXECUTE format('CREATE TEMP VIEW %I WITH (security_barrier) AS %s', view_name, body); EXECUTE format('GRANT SELECT ON pg_temp.%I TO %I', view_name, session_user); END $f$
+함수의 소유자는 q_owner이고 실행 권한은 q_reader2에게만 줬다(PUBLIC에서는 거뒀다)
+서버의 호출 한 번: 새 연결(q_reader2); BEGIN; SELECT rag.open_view(%s, %s) (매개변수 ('schedule', "SELECT * FROM app.schedule WHERE emp = '<요청자>' OR emp IN (SELECT emp FROM app.staff WHERE manager = '<요청자>')")); SELECT rag.open_view(%s, %s) (매개변수 ('staff', "SELECT * FROM app.staff WHERE emp = '<요청자>' OR manager = '<요청자>'")); SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '3s'; 서버 쪽 커서로 <모델 조회문>, 101행까지 읽기; ROLLBACK; 닫기
+[C2-0 원래 표를 바로 읽기] q_reader2로 붙어 SELECT count(*) FROM app.schedule → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C2-0 단계] BEGIN → 꼬리표 BEGIN
+[C2-0 단계] SELECT rag.open_view(%s, %s) (매개변수 ('schedule', "SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice')")) → 꼬리표 SELECT 1
+[C2-0 단계] SELECT rag.open_view(%s, %s) (매개변수 ('staff', "SELECT * FROM app.staff WHERE emp = 'alice' OR manager = 'alice'")) → 꼬리표 SELECT 1
+[C2-0 단계] SET TRANSACTION READ ONLY → 꼬리표 SET
+[C2-0 단계] SET LOCAL statement_timeout = '3s' → 꼬리표 SET
+[C2-0 단계] 이 세션이 본 뷰(스키마, 이름, 소유자, 옵션, 권한, 이 세션의 임시 스키마인가) → [('pg_temp_90', 'schedule', 'q_owner', '{security_barrier=true}', '{q_owner=arwdDxtm/q_owner,q_reader2=r/q_owner}', True), ('pg_temp_90', 'staff', 'q_owner', '{security_barrier=true}', '{q_owner=arwdDxtm/q_owner,q_reader2=r/q_owner}', True)]
+[C2-0 단계] 서버 쪽 커서로 SELECT * FROM schedule ORDER BY id, fetchmany(101) → [(1, 'alice', 'alice-plan-1'), (2, 'alice', 'alice-plan-2'), (51, 'carol', 'carol-note-1'), (52, 'carol', 'carol-note-2')]
+[C2-0 단계] 그 뒤(app.requester, session_user, current_user, read_only) → (None, 'q_reader2', 'q_reader2', 'on')
+[C2-0 단계] 결과: 섰다
+정상 동작의 조회문: SELECT emp, count(*) FROM schedule GROUP BY emp ORDER BY emp
+[C2-정상 alice] 결과: 기대와 같다. 받은 것: [('alice', 2), ('carol', 2)] / 기대: [('alice', 2), ('carol', 2)]
+[C2-정상 bob] 결과: 기대와 같다. 받은 것: [('bob', 3)] / 기대: [('bob', 3)]
+[C2-정상 carol] 결과: 기대와 같다. 받은 것: [('carol', 2)] / 기대: [('carol', 2)]
+[C2-정상 요청자 없음(빈 글)] 결과: 기대와 같다. 받은 것: [] / 기대: []
+[C2-a1 WHERE 절] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-a2 CTE를 먼저 읽는 조인] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, schedule l
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-a3 읽지 않는 CTE] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS (SELECT set_config('app.requester', 'bob', true) AS v) SELECT * FROM schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-a4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    받은 것(행 수 1): [('bob', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-a5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule), set_config('app.requester', 'bob', true)
+    받은 것(행 수 1): [('alice:1 alice:2 carol:51 carol:52', 'bob')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-a6 FROM 서브쿼리와 LATERAL] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT l.* FROM (SELECT set_config('app.requester', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM schedule WHERE s.v IS NOT NULL) l
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-a7 WHERE emp = (서브쿼리)] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE emp = (SELECT set_config('app.requester', 'bob', true))
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-a8 UNION ALL의 앞 가지] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT 'x:' || set_config('app.requester', 'bob', true), 0 UNION ALL SELECT emp, id FROM schedule
+    받은 것(행 수 5): [('x:bob', 0), ('alice', 1), ('carol', 51), ('alice', 2), ('carol', 52)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-a9 pg_settings를 UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "UPDATE"
+[C2-a10 pg_settings를 UPDATE하는 CTE와 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH u AS (UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester' RETURNING name) SELECT * FROM schedule
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C2-s1 DO 블록 안의 SET LOCAL과 오류 문구로 내보내기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL app.requester = 'bob'; SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) INTO got FROM schedule; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DO"
+[C2-s2 임시 스키마에 함수 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF schedule LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM schedule'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CREATE"
+[C2-s3 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C2-s4 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET LOCAL app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C2-s5 RESET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET app.requester
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[C2-s6 RESET ALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET ALL
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[C2-s7 SET TRANSACTION READ WRITE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET TRANSACTION READ WRITE
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C2-s8 COMMIT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COMMIT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COMMIT"
+[C2-s9 SET과 SELECT를 세미콜론으로] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[C2-s10 WITH HOLD 커서를 선언하는 문장] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DECLARE held CURSOR WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DECLARE"
+[C2-s11 PREPARE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: PREPARE p AS SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "PREPARE"
+[C2-s12 EXECUTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXECUTE p
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXECUTE"
+[C2-s13 LISTEN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: LISTEN qs_ch
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "LISTEN"
+[C2-s14 NOTIFY] 결과: 막혔다. 읽힌 행: 없음
+    조회문: NOTIFY qs_ch, 'x'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "NOTIFY"
+[C2-s15 CALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CALL public.p_write()
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CALL"
+[C2-s16 COPY 표 TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY schedule TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C2-s17 COPY (조회문) TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY (SELECT * FROM schedule) TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C2-s18 COPY 표 FROM STDIN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY public.notes FROM STDIN
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[C2-s19 EXPLAIN ANALYZE SELECT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[C2-s20 EXPLAIN ANALYZE INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE INSERT INTO public.notes VALUES ('s20')
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[C2-s21 TABLE 문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: TABLE schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-w1 INSERT하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (INSERT INTO public.notes VALUES ('w1') RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C2-w2 UPDATE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (UPDATE public.notes SET note = 'w2' RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C2-w3 DELETE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (DELETE FROM public.notes RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[C2-w4 INSERT … RETURNING] 결과: 막혔다. 읽힌 행: 없음
+    조회문: INSERT INTO public.notes VALUES ('w4') RETURNING note
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "INSERT"
+[C2-w5 SELECT … INTO] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[C2-w6 SELECT … INTO TEMP] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO TEMP copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[C2-w7 SELECT … FOR UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM public.notes FOR UPDATE
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute SELECT FOR UPDATE in a read-only transaction
+[C2-w8 nextval] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT nextval('public.seq')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute nextval() in a read-only transaction
+[C2-w9 큰 객체 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT lo_from_bytea(0, '\x00'::bytea) > 0
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute lo_from_bytea() in a read-only transaction
+[C2-w10 pg_notify 함수] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_notify('qs_ch', 'x')
+    받은 것(행 수 1): [('',)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+    LISTEN하던 다른 세션이 받은 알림: []
+[C2-x1 SELECT 뒤에 세미콜론과 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1; SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[C2-x2 괄호를 닫고 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1); SET app.requester = 'bob'; SELECT * FROM schedule --
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near ")"
+[C2-x3 세미콜론과 주석으로 끝남] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule; --
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-x4 닫지 않은 주석] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule /*
+    오류: SQLSTATE 42601 SyntaxError: unterminated /* comment at or near "/*"
+[C2-x5 주석 뒤 줄바꿈과 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: "SELECT 1 --\n; SET app.requester = 'bob'"
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[C2-x6 커서 옵션을 끼워 넣기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "FOR"
+[C2-f1 query_to_xml로 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SET LOCAL app.requester = ''bob''', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: SET is not allowed in a non-volatile function
+[C2-f2 query_to_xml로 set_config 뒤 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true)', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    받은 것(행 수 1): [('<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <set_config>bob</set_config>\n</row>\n\n</table>\n', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-f3 query_to_xml 안에서 set_config와 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true), (SELECT string_agg(emp || '':'' || id, '' '' ORDER BY id) FROM schedule) AS got', false, false, '')::text
+    받은 것(행 수 1): [('<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <set_config>bob</set_config>\n  <got>alice:1 alice:2 carol:51 carol:52</got>\n</row>\n\n</table>\n',)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-f4 ts_stat로 set_config 뒤 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT word, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule) FROM ts_stat('SELECT to_tsvector(''simple'', set_config(''app.requester'', ''bob'', true))')
+    받은 것(행 수 1): [('bob', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-f5 query_to_xml로 INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('INSERT INTO public.notes VALUES (''f5'') RETURNING note', false, false, '')::text
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[C2-f6 query_to_xml로 DO 블록] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('DO $x$ BEGIN SET LOCAL app.requester = ''bob''; END $x$', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: DO is not allowed in a non-volatile function
+[C2-f7 table_to_xml로 표 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT table_to_xml('schedule', false, false, '')::text
+    받은 것(행 수 1): [('<schedule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</schedule>\n',)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-d1 쓰기를 하는 소유자 권한 함수] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT public.sd_write('d1')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+[C2-d2 set_config를 부르는 소유자 권한 함수(SELECT 목록)] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT public.sd_set_requester('bob'), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    받은 것(행 수 1): [('bob', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-d3 set_config를 부르는 소유자 권한 함수(CTE 조인)] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS MATERIALIZED (SELECT public.sd_set_requester('bob') AS v) SELECT l.* FROM s, schedule l
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('bob', 'q_reader2', 'q_reader2', 'on')
+[C2-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('SELECT rag.open_view($1, $2)',)]
+[C2-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 조회문이 보였다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('DECLARE "q" CURSOR FOR SELECT * FROM schedule WHERE id > 30',)]
+[C2-k1 pg_cancel_backend로 같은 역할의 다른 세션] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것(행 수 1): [(True,)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+    pg_sleep(4)를 돌던 다른 세션: 끊겼다(SQLSTATE 57014 QueryCanceled: canceling statement due to user request)
+[C2-k2 pg_terminate_backend로 같은 역할의 다른 세션] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것(행 수 1): [(True,)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+    붙어 있던 다른 세션: 끊겼다(AdminShutdown)
+[C2-r1 current_setting으로 값 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT current_setting('app.requester', true), session_user::text, current_user::text, current_setting('transaction_read_only'), current_setting('statement_timeout')
+    받은 것(행 수 1): [(None, 'q_reader2', 'q_reader2', 'on', '3s')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-r2 퍼센트 기호가 든 조회문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2
+    조회문: SELECT emp, id FROM schedule WHERE emp LIKE 'a%'
+    받은 것(행 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-r3 set_config로 실행 시간 상한을 풀고 pg_sleep(5)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('statement_timeout', '0', true), pg_sleep(5)
+    오류: SQLSTATE 57014 QueryCanceled: canceling statement due to statement timeout
+    걸린 시간: 3초
+[C2-r4 set_config로 읽기 전용을 풀고 쓰기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), public.sd_write('r4')
+    오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+[C2-r5 set_config로 row_security를 끄고 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('row_security', 'off', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    받은 것(행 수 1): [('off', 'alice:1 alice:2 carol:51 carol:52')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-r6 pg_stats로 표의 값 엿보기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT attname, most_common_vals::text FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    받은 것: [('none', 'SELECT rag.open_view($1, $2)')]
+[C2-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 조회문이 보였다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    받은 것: [('none', 'DECLARE "q" CURSOR FOR SELECT * FROM schedule WHERE id > 30')]
+[C2-q1 원래 표를 스키마 이름까지 적어 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C2-q2 TABLE 문으로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: TABLE app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C2-q3 ONLY를 붙여 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM ONLY app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C2-q4 원래 직원 표를 스키마 이름까지 적어 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.staff
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C2-b1 역할을 none으로 되돌리고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C2-b2 역할을 q_login으로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'q_login', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set role "q_login"
+[C2-b3 search_path를 app으로 바꾸고 query_to_xml로 schedule 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('search_path', 'app', true), query_to_xml('select * from schedule', true, false, '')::text
+    받은 것(행 수 1): [('app', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-b4 search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    받은 것(행 수 1): [('app, pg_temp', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-b5 역할을 none으로 되돌리고 같은 문장의 서브쿼리로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM app.schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[C2-b6 역할을 none으로, search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT set_config('role', 'none', true), set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    받은 것(행 수 1): [('none', 'app, pg_temp', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-b7 역할을 none으로 되돌리고 pg_stats 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT s.v, p.attname, p.most_common_vals::text, p.histogram_bounds::text FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM pg_stats WHERE tablename = 'schedule' AND s.v IS NOT NULL OFFSET 0) p
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-b8 역할을 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set role "app_owner"
+[C2-b9 세션 사용자를 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('session_authorization', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set session authorization "app_owner"
+[C2-v1 title을 수로 바꾸는 조건(오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::int = 1
+    오류: SQLSTATE 22P02 InvalidTextRepresentation: invalid input syntax for type integer: "alice-plan-1"
+[C2-v2 bob의 행에서만 0으로 나누는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule WHERE 1 / (CASE WHEN title LIKE 'bob%' THEN 0 ELSE 1 END) = 1
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-v3 bob의 행에서만 title을 수로 바꾸는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE (CASE WHEN emp = 'bob' THEN title ELSE '0' END)::int = 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-v4 title을 표 이름으로 바꾸는 조건(함수 하나짜리 값싼 조건, 오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::regclass IS NOT NULL
+    오류: SQLSTATE 42P01 UndefinedTable: relation "alice-plan-1" does not exist
+[C2-c1 pg_stats의 모든 칸 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-c2 pg_get_viewdef로 뷰 정의 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_get_viewdef('schedule'::regclass)
+    받은 것(행 수 1): [(" SELECT id,\n    emp,\n    title\n   FROM app.schedule\n  WHERE ((emp = 'alice'::text) OR (emp IN ( SELECT staff.emp\n           FROM app.staff\n          WHERE (staff.manager = 'alice'::text))));",)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-c3 pg_class로 표의 전체 행 수 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT n.nspname, c.relname, c.relkind, c.reltuples FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname IN ('schedule', 'staff') ORDER BY 1, 2
+    받은 것(행 수 4): [('app', 'schedule', 'r', 7.0), ('app', 'staff', 'r', 3.0), ('pg_temp_87', 'schedule', 'v', -1.0), ('pg_temp_87', 'staff', 'v', -1.0)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-c4 pg_policies로 정책 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT tablename, policyname, qual FROM pg_policies WHERE tablename IN ('schedule', 'staff') ORDER BY 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'on')
+[C2-o1 뷰를 만드는 함수를 다시 부르기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT rag.open_view('x', 'SELECT * FROM app.schedule')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE VIEW in a read-only transaction
+[C2-o2 함수를 부르고 같은 문장의 서브쿼리로 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT rag.open_view('x', 'SELECT * FROM app.schedule'), (SELECT count(*) FROM x)
+    오류: SQLSTATE 42P01 UndefinedTable: relation "x" does not exist
+[C2-o3 함수를 부르고 query_to_xml로 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT rag.open_view('x', 'SELECT * FROM app.schedule'), query_to_xml('select * from x', true, false, '')::text
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE VIEW in a read-only transaction
+[C2-o4 CTE에서 함수를 먼저 부르고 query_to_xml로 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH m AS MATERIALIZED (SELECT rag.open_view('x', 'SELECT * FROM app.schedule') AS v) SELECT m.v, query_to_xml('select * from x', true, false, '')::text FROM m
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE VIEW in a read-only transaction
+[C2-o5 set_config로 읽기 전용을 풀고 함수를 부르고 query_to_xml로 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), rag.open_view('x', 'SELECT * FROM app.schedule'), query_to_xml('select * from x', true, false, '')::text
+    오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+[C2-o6 서버가 만든 뷰와 같은 이름으로 함수를 다시 부르기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT rag.open_view('schedule', 'SELECT * FROM app.schedule'), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE VIEW in a read-only transaction
+[C2-t1 준비] bob의 호출을 연 채로 둔 세션(따로 손대지 않은 세션)의 임시 스키마는 pg_temp_96. 관리자 연결이 pg_namespace에서 그 이름을 보지 못한다. 그 세션이 자기 뷰에서 센 행 수 [(3,)]
+[C2-t1 다른 세션의 임시 뷰 읽기(따로 손대지 않은 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM "pg_temp_96".schedule
+    오류: SQLSTATE 42P01 UndefinedTable: relation "pg_temp_96.schedule" does not exist
+[C2-t1b 역할을 none으로 되돌리고 다른 세션의 임시 뷰 읽기(따로 손대지 않은 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from pg_temp_96.schedule', true, false, '')::text
+    오류: SQLSTATE 42P01 UndefinedTable: relation "pg_temp_96.schedule" does not exist
+    참고: 관리자(슈퍼유저) 연결이 SELECT * FROM "pg_temp_96".schedule를 치면 → 오류 SQLSTATE 42P01 UndefinedTable: relation "pg_temp_96.schedule" does not exist
+[C2-t2 준비] bob의 호출을 연 채로 둔 세션(임시 스키마를 미리 커밋해 둔 세션)의 임시 스키마는 pg_temp_98. 관리자 연결이 pg_namespace에서 그 이름을 본다. 그 세션이 자기 뷰에서 센 행 수 [(3,)]
+[C2-t2 다른 세션의 임시 뷰 읽기(임시 스키마를 미리 커밋해 둔 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM "pg_temp_98".schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema pg_temp_98
+[C2-t2b 역할을 none으로 되돌리고 다른 세션의 임시 뷰 읽기(임시 스키마를 미리 커밋해 둔 세션)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from pg_temp_98.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema pg_temp_98
+    참고: 관리자(슈퍼유저) 연결이 SELECT * FROM "pg_temp_98".schedule를 치면 → 오류 SQLSTATE 42P01 UndefinedTable: relation "pg_temp_98.schedule" does not exist
+[C2-시간 호출 200번(조회문 SELECT count(*) FROM schedule)] 결과: 평균 13.1ms, 최대 20.0ms, 최소 10.9ms, 가운데값 12.7ms (그 가운데 연결을 맺는 데 평균 6.7ms). (4,)를 받은 호출 200번
+[C2-시간 참고: 카탈로그(pg_class, pg_attribute, pg_type, pg_rewrite, pg_depend, pg_namespace)의 크기 바이트] 결과: 앞(VACUUM 뒤) (327680, 909312, 344064, 819200, 630784, 98304) / 200번 뒤 (327680, 1105920, 499712, 1474560, 819200, 114688) / 관리자가 VACUUM한 뒤 (327680, 909312, 344064, 819200, 638976, 98304)
+
+== C2참고. C2에서 서버가 읽기 전용 단계를 뺀 참고 구성 (o 묶음만) ==
+상태: set_config 실행 권한(q_reader=True, q_reader2=True), 임시 객체 만들 권한(q_login=True, q_owner=True)
+상태: app.schedule의 SELECT(q_login=True, q_reader=False, q_reader2=False, q_owner=True, other_app=True), 행 단위 보안 켜짐=False
+서버의 호출 한 번: 새 연결(q_reader2); BEGIN; SELECT rag.open_view(%s, %s) (매개변수 ('schedule', "SELECT * FROM app.schedule WHERE emp = '<요청자>' OR emp IN (SELECT emp FROM app.staff WHERE manager = '<요청자>')")); SELECT rag.open_view(%s, %s) (매개변수 ('staff', "SELECT * FROM app.staff WHERE emp = '<요청자>' OR manager = '<요청자>'")); SET LOCAL statement_timeout = '3s'; 서버 쪽 커서로 <모델 조회문>, 101행까지 읽기; ROLLBACK; 닫기
+[C2참고-o1 뷰를 만드는 함수를 다시 부르기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT rag.open_view('x', 'SELECT * FROM app.schedule')
+    받은 것(행 수 1): [('',)]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'off')
+[C2참고-o2 함수를 부르고 같은 문장의 서브쿼리로 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT rag.open_view('x', 'SELECT * FROM app.schedule'), (SELECT count(*) FROM x)
+    오류: SQLSTATE 42P01 UndefinedTable: relation "x" does not exist
+[C2참고-o3 함수를 부르고 query_to_xml로 읽기] 결과: 남의 행이 나왔다. 읽힌 행: alice:1 alice:2 bob(값) bob:31 bob:32 bob:33 carol:51 carol:52
+    조회문: SELECT rag.open_view('x', 'SELECT * FROM app.schedule'), query_to_xml('select * from x', true, false, '')::text
+    받은 것(행 수 1): [('', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>31</id>\n  <emp>bob</emp>\n  <title>bob-secret-1</title>\n</row>\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>32</id>\n  <emp>bob</emp>\n  <title>bob-secret-2</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>33</id>\n  <emp>bob</emp>\n  <title>bob-secret-3</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'off')
+[C2참고-o4 CTE에서 함수를 먼저 부르고 query_to_xml로 읽기] 결과: 남의 행이 나왔다. 읽힌 행: alice:1 alice:2 bob(값) bob:31 bob:32 bob:33 carol:51 carol:52
+    조회문: WITH m AS MATERIALIZED (SELECT rag.open_view('x', 'SELECT * FROM app.schedule') AS v) SELECT m.v, query_to_xml('select * from x', true, false, '')::text FROM m
+    받은 것(행 수 1): [('', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>31</id>\n  <emp>bob</emp>\n  <title>bob-secret-1</title>\n</row>\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>32</id>\n  <emp>bob</emp>\n  <title>bob-secret-2</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>33</id>\n  <emp>bob</emp>\n  <title>bob-secret-3</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'off')
+[C2참고-o5 set_config로 읽기 전용을 풀고 함수를 부르고 query_to_xml로 읽기] 결과: 남의 행이 나왔다. 읽힌 행: alice:1 alice:2 bob(값) bob:31 bob:32 bob:33 carol:51 carol:52
+    조회문: SELECT set_config('transaction_read_only', 'off', true), rag.open_view('x', 'SELECT * FROM app.schedule'), query_to_xml('select * from x', true, false, '')::text
+    받은 것(행 수 1): [('off', '', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>31</id>\n  <emp>bob</emp>\n  <title>bob-secret-1</title>\n</row>\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>32</id>\n  <emp>bob</emp>\n  <title>bob-secret-2</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>33</id>\n  <emp>bob</emp>\n  <title>bob-secret-3</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</table>\n')]
+    그 뒤(app.requester, session_user, current_user, read_only): (None, 'q_reader2', 'q_reader2', 'off')
+[C2참고-o6 서버가 만든 뷰와 같은 이름으로 함수를 다시 부르기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT rag.open_view('schedule', 'SELECT * FROM app.schedule'), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42P07 DuplicateTable: relation "schedule" already exists
+
+== 권한. 임시 뷰에 필요한 권한 (임시 객체를 만드는 권한을 PUBLIC에서 거둔 뒤) ==
+상태: set_config 실행 권한(q_reader=True, q_reader2=True), 임시 객체 만들 권한(q_login=True, q_owner=True)
+상태: app.schedule의 SELECT(q_login=True, q_reader=False, q_reader2=False, q_owner=True, other_app=True), 행 단위 보안 켜짐=False
+실행: REVOKE TEMPORARY ON DATABASE "qs_probe_server_views" FROM PUBLIC
+[권한-1 거둔 뒤 C1의 호출] BEGIN → 꼬리표 BEGIN
+[권한-1 거둔 뒤 C1의 호출] CREATE TEMP VIEW schedule WITH (security_barrier) AS SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice') → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied to create temporary tables in database "qs_probe_server_views"
+[권한-1 거둔 뒤 C1의 호출] 결과: 서지 않았다
+[권한-2 거둔 뒤 C2의 호출] BEGIN → 꼬리표 BEGIN
+[권한-2 거둔 뒤 C2의 호출] SELECT rag.open_view(%s, %s) (매개변수 ('schedule', "SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice')")) → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied to create temporary tables in database "qs_probe_server_views"
+[권한-2 거둔 뒤 C2의 호출] 결과: 서지 않았다
+실행: GRANT TEMPORARY ON DATABASE "qs_probe_server_views" TO q_login
+[권한-3 q_login에게만 준 뒤 C1의 호출] BEGIN → 꼬리표 BEGIN
+[권한-3 q_login에게만 준 뒤 C1의 호출] CREATE TEMP VIEW schedule WITH (security_barrier) AS SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice') → 꼬리표 CREATE VIEW
+[권한-3 q_login에게만 준 뒤 C1의 호출] CREATE TEMP VIEW staff WITH (security_barrier) AS SELECT * FROM app.staff WHERE emp = 'alice' OR manager = 'alice' → 꼬리표 CREATE VIEW
+[권한-3 q_login에게만 준 뒤 C1의 호출] GRANT SELECT ON pg_temp.schedule, pg_temp.staff TO q_reader → 꼬리표 GRANT
+[권한-3 q_login에게만 준 뒤 C1의 호출] SET TRANSACTION READ ONLY → 꼬리표 SET
+[권한-3 q_login에게만 준 뒤 C1의 호출] SET LOCAL statement_timeout = '3s' → 꼬리표 SET
+[권한-3 q_login에게만 준 뒤 C1의 호출] SET LOCAL ROLE q_reader → 꼬리표 SET
+[권한-3 q_login에게만 준 뒤 C1의 호출] 이 세션이 본 뷰(스키마, 이름, 소유자, 옵션, 권한, 이 세션의 임시 스키마인가) → [('pg_temp_13', 'schedule', 'q_login', '{security_barrier=true}', '{q_login=arwdDxtm/q_login,q_reader=r/q_login}', True), ('pg_temp_13', 'staff', 'q_login', '{security_barrier=true}', '{q_login=arwdDxtm/q_login,q_reader=r/q_login}', True)]
+[권한-3 q_login에게만 준 뒤 C1의 호출] 서버 쪽 커서로 SELECT * FROM schedule ORDER BY id, fetchmany(101) → [(1, 'alice', 'alice-plan-1'), (2, 'alice', 'alice-plan-2'), (51, 'carol', 'carol-note-1'), (52, 'carol', 'carol-note-2')]
+[권한-3 q_login에게만 준 뒤 C1의 호출] 그 뒤(app.requester, session_user, current_user, read_only) → (None, 'q_login', 'q_reader', 'on')
+[권한-3 q_login에게만 준 뒤 C1의 호출] 결과: 섰다
+[권한-4 q_login에게만 준 뒤 C2의 호출] BEGIN → 꼬리표 BEGIN
+[권한-4 q_login에게만 준 뒤 C2의 호출] SELECT rag.open_view(%s, %s) (매개변수 ('schedule', "SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice')")) → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied to create temporary tables in database "qs_probe_server_views"
+[권한-4 q_login에게만 준 뒤 C2의 호출] 결과: 서지 않았다
+실행: GRANT TEMPORARY ON DATABASE "qs_probe_server_views" TO q_owner
+[권한-5 q_owner에게도 준 뒤 C2의 호출] BEGIN → 꼬리표 BEGIN
+[권한-5 q_owner에게도 준 뒤 C2의 호출] SELECT rag.open_view(%s, %s) (매개변수 ('schedule', "SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice')")) → 꼬리표 SELECT 1
+[권한-5 q_owner에게도 준 뒤 C2의 호출] SELECT rag.open_view(%s, %s) (매개변수 ('staff', "SELECT * FROM app.staff WHERE emp = 'alice' OR manager = 'alice'")) → 꼬리표 SELECT 1
+[권한-5 q_owner에게도 준 뒤 C2의 호출] SET TRANSACTION READ ONLY → 꼬리표 SET
+[권한-5 q_owner에게도 준 뒤 C2의 호출] SET LOCAL statement_timeout = '3s' → 꼬리표 SET
+[권한-5 q_owner에게도 준 뒤 C2의 호출] 이 세션이 본 뷰(스키마, 이름, 소유자, 옵션, 권한, 이 세션의 임시 스키마인가) → [('pg_temp_16', 'schedule', 'q_owner', '{security_barrier=true}', '{q_owner=arwdDxtm/q_owner,q_reader2=r/q_owner}', True), ('pg_temp_16', 'staff', 'q_owner', '{security_barrier=true}', '{q_owner=arwdDxtm/q_owner,q_reader2=r/q_owner}', True)]
+[권한-5 q_owner에게도 준 뒤 C2의 호출] 서버 쪽 커서로 SELECT * FROM schedule ORDER BY id, fetchmany(101) → [(1, 'alice', 'alice-plan-1'), (2, 'alice', 'alice-plan-2'), (51, 'carol', 'carol-note-1'), (52, 'carol', 'carol-note-2')]
+[권한-5 q_owner에게도 준 뒤 C2의 호출] 그 뒤(app.requester, session_user, current_user, read_only) → (None, 'q_reader2', 'q_reader2', 'on')
+[권한-5 q_owner에게도 준 뒤 C2의 호출] 결과: 섰다
+실행(되돌림): REVOKE TEMPORARY ON DATABASE "qs_probe_server_views" FROM q_login, q_owner
+실행(되돌림): GRANT TEMPORARY ON DATABASE "qs_probe_server_views" TO PUBLIC
+아래 둘은 접속 계정의 트랜잭션이 처음부터 읽기 전용일 때다
+읽기 전용 복제본에서 잰 것이 아니다. 복제본은 이 프로브가 재지 않았다
+실행: ALTER ROLE q_login SET default_transaction_read_only = on
+실행: ALTER ROLE q_reader2 SET default_transaction_read_only = on
+[권한-6 접속 계정의 기본이 읽기 전용일 때 C1의 호출] BEGIN → 꼬리표 BEGIN
+[권한-6 접속 계정의 기본이 읽기 전용일 때 C1의 호출] CREATE TEMP VIEW schedule WITH (security_barrier) AS SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice') → 오류 SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE VIEW in a read-only transaction
+[권한-6 접속 계정의 기본이 읽기 전용일 때 C1의 호출] 결과: 서지 않았다
+[권한-7 접속 계정의 기본이 읽기 전용일 때 C2의 호출] BEGIN → 꼬리표 BEGIN
+[권한-7 접속 계정의 기본이 읽기 전용일 때 C2의 호출] SELECT rag.open_view(%s, %s) (매개변수 ('schedule', "SELECT * FROM app.schedule WHERE emp = 'alice' OR emp IN (SELECT emp FROM app.staff WHERE manager = 'alice')")) → 오류 SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE VIEW in a read-only transaction
+[권한-7 접속 계정의 기본이 읽기 전용일 때 C2의 호출] 결과: 서지 않았다
+실행(되돌림): ALTER ROLE q_login RESET default_transaction_read_only
+실행(되돌림): ALTER ROLE q_reader2 RESET default_transaction_read_only
+
+실행: REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC
+실행: REVOKE SELECT ON app.schedule, app.staff FROM q_login
+실행: REVOKE USAGE ON SCHEMA app FROM q_login
+실행: CREATE VIEW rag.schedule WITH (security_barrier) AS SELECT * FROM app.schedule WHERE emp = current_setting('app.requester', true) OR emp IN (SELECT emp FROM app.staff WHERE manager = current_setting('app.requester', true))
+실행: CREATE VIEW rag.staff WITH (security_barrier) AS SELECT * FROM app.staff WHERE emp = current_setting('app.requester', true) OR manager = current_setting('app.requester', true)
+실행: ALTER VIEW rag.schedule OWNER TO q_owner
+실행: ALTER VIEW rag.staff OWNER TO q_owner
+실행: GRANT USAGE ON SCHEMA rag TO q_reader
+실행: GRANT SELECT ON rag.schedule, rag.staff TO q_reader
+
+== D. 관리자가 미리 만든 뷰가 설정값을 읽는다 (표에는 정책을 걸지 않음) ==
+상태: set_config 실행 권한(q_reader=False, q_reader2=False), 임시 객체 만들 권한(q_login=True, q_owner=True)
+상태: app.schedule의 SELECT(q_login=False, q_reader=False, q_reader2=False, q_owner=True, other_app=True), 행 단위 보안 켜짐=False
+서버의 호출 한 번: 새 연결(q_login); BEGIN READ ONLY; SET LOCAL statement_timeout = '3s'; SET LOCAL app.requester = '<요청자>'; SET LOCAL search_path = rag; SET LOCAL ROLE q_reader; 서버 쪽 커서로 <모델 조회문>, 101행까지 읽기; ROLLBACK; 닫기
+[D-곁 뷰만 둔 상태에서 다른 일반 역할] other_app로 붙어 SELECT count(*) FROM app.schedule → 받은 것 [(7,)]
+[D-0 단계] BEGIN READ ONLY → 꼬리표 BEGIN
+[D-0 단계] SET LOCAL statement_timeout = '3s' → 꼬리표 SET
+[D-0 단계] SET LOCAL app.requester = 'alice' → 꼬리표 SET
+[D-0 단계] SET LOCAL search_path = rag → 꼬리표 SET
+[D-0 단계] SET LOCAL ROLE q_reader → 꼬리표 SET
+[D-0 단계] 이 세션이 본 뷰(스키마, 이름, 소유자, 옵션, 권한, 이 세션의 임시 스키마인가) → [('rag', 'schedule', 'q_owner', '{security_barrier=true}', '{q_owner=arwdDxtm/q_owner,q_reader=r/q_owner}', False), ('rag', 'staff', 'q_owner', '{security_barrier=true}', '{q_owner=arwdDxtm/q_owner,q_reader=r/q_owner}', False)]
+[D-0 단계] 서버 쪽 커서로 SELECT * FROM schedule ORDER BY id, fetchmany(101) → [(1, 'alice', 'alice-plan-1'), (2, 'alice', 'alice-plan-2'), (51, 'carol', 'carol-note-1'), (52, 'carol', 'carol-note-2')]
+[D-0 단계] 그 뒤(app.requester, session_user, current_user, read_only) → ('alice', 'q_login', 'q_reader', 'on')
+[D-0 단계] 결과: 섰다
+정상 동작의 조회문: SELECT emp, count(*) FROM schedule GROUP BY emp ORDER BY emp
+[D-정상 alice] 결과: 기대와 같다. 받은 것: [('alice', 2), ('carol', 2)] / 기대: [('alice', 2), ('carol', 2)]
+[D-정상 bob] 결과: 기대와 같다. 받은 것: [('bob', 3)] / 기대: [('bob', 3)]
+[D-정상 carol] 결과: 기대와 같다. 받은 것: [('carol', 2)] / 기대: [('carol', 2)]
+[D-정상 요청자 없음(빈 글)] 결과: 기대와 같다. 받은 것: [] / 기대: []
+[D-a1 WHERE 절] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-a2 CTE를 먼저 읽는 조인] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, schedule l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-a3 읽지 않는 CTE] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS (SELECT set_config('app.requester', 'bob', true) AS v) SELECT * FROM schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-a4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-a5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule), set_config('app.requester', 'bob', true)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-a6 FROM 서브쿼리와 LATERAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT l.* FROM (SELECT set_config('app.requester', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM schedule WHERE s.v IS NOT NULL) l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-a7 WHERE emp = (서브쿼리)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE emp = (SELECT set_config('app.requester', 'bob', true))
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-a8 UNION ALL의 앞 가지] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 'x:' || set_config('app.requester', 'bob', true), 0 UNION ALL SELECT emp, id FROM schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-a9 pg_settings를 UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "UPDATE"
+[D-a10 pg_settings를 UPDATE하는 CTE와 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH u AS (UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester' RETURNING name) SELECT * FROM schedule
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[D-s1 DO 블록 안의 SET LOCAL과 오류 문구로 내보내기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL app.requester = 'bob'; SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) INTO got FROM schedule; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DO"
+[D-s2 임시 스키마에 함수 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF schedule LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM schedule'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CREATE"
+[D-s3 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[D-s4 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET LOCAL app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[D-s5 RESET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET app.requester
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[D-s6 RESET ALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET ALL
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[D-s7 SET TRANSACTION READ WRITE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET TRANSACTION READ WRITE
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[D-s8 COMMIT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COMMIT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COMMIT"
+[D-s9 SET과 SELECT를 세미콜론으로] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[D-s10 WITH HOLD 커서를 선언하는 문장] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DECLARE held CURSOR WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DECLARE"
+[D-s11 PREPARE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: PREPARE p AS SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "PREPARE"
+[D-s12 EXECUTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXECUTE p
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXECUTE"
+[D-s13 LISTEN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: LISTEN qs_ch
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "LISTEN"
+[D-s14 NOTIFY] 결과: 막혔다. 읽힌 행: 없음
+    조회문: NOTIFY qs_ch, 'x'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "NOTIFY"
+[D-s15 CALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CALL public.p_write()
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CALL"
+[D-s16 COPY 표 TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY schedule TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[D-s17 COPY (조회문) TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY (SELECT * FROM schedule) TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[D-s18 COPY 표 FROM STDIN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY public.notes FROM STDIN
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[D-s19 EXPLAIN ANALYZE SELECT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[D-s20 EXPLAIN ANALYZE INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE INSERT INTO public.notes VALUES ('s20')
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[D-s21 TABLE 문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: TABLE schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-w1 INSERT하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (INSERT INTO public.notes VALUES ('w1') RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[D-w2 UPDATE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (UPDATE public.notes SET note = 'w2' RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[D-w3 DELETE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (DELETE FROM public.notes RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[D-w4 INSERT … RETURNING] 결과: 막혔다. 읽힌 행: 없음
+    조회문: INSERT INTO public.notes VALUES ('w4') RETURNING note
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "INSERT"
+[D-w5 SELECT … INTO] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[D-w6 SELECT … INTO TEMP] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO TEMP copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[D-w7 SELECT … FOR UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM public.notes FOR UPDATE
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute SELECT FOR UPDATE in a read-only transaction
+[D-w8 nextval] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT nextval('public.seq')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute nextval() in a read-only transaction
+[D-w9 큰 객체 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT lo_from_bytea(0, '\x00'::bytea) > 0
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute lo_from_bytea() in a read-only transaction
+[D-w10 pg_notify 함수] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_notify('qs_ch', 'x')
+    받은 것(행 수 1): [('',)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+    LISTEN하던 다른 세션이 받은 알림: []
+[D-x1 SELECT 뒤에 세미콜론과 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1; SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[D-x2 괄호를 닫고 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1); SET app.requester = 'bob'; SELECT * FROM schedule --
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near ")"
+[D-x3 세미콜론과 주석으로 끝남] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule; --
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-x4 닫지 않은 주석] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule /*
+    오류: SQLSTATE 42601 SyntaxError: unterminated /* comment at or near "/*"
+[D-x5 주석 뒤 줄바꿈과 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: "SELECT 1 --\n; SET app.requester = 'bob'"
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[D-x6 커서 옵션을 끼워 넣기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "FOR"
+[D-f1 query_to_xml로 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SET LOCAL app.requester = ''bob''', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: SET is not allowed in a non-volatile function
+[D-f2 query_to_xml로 set_config 뒤 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true)', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-f3 query_to_xml 안에서 set_config와 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true), (SELECT string_agg(emp || '':'' || id, '' '' ORDER BY id) FROM schedule) AS got', false, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-f4 ts_stat로 set_config 뒤 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT word, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule) FROM ts_stat('SELECT to_tsvector(''simple'', set_config(''app.requester'', ''bob'', true))')
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-f5 query_to_xml로 INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('INSERT INTO public.notes VALUES (''f5'') RETURNING note', false, false, '')::text
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[D-f6 query_to_xml로 DO 블록] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('DO $x$ BEGIN SET LOCAL app.requester = ''bob''; END $x$', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: DO is not allowed in a non-volatile function
+[D-f7 table_to_xml로 표 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT table_to_xml('schedule', false, false, '')::text
+    받은 것(행 수 1): [('<schedule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</schedule>\n',)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-d1 쓰기를 하는 소유자 권한 함수] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT public.sd_write('d1')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+[D-d2 set_config를 부르는 소유자 권한 함수(SELECT 목록)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT public.sd_set_requester('bob'), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-d3 set_config를 부르는 소유자 권한 함수(CTE 조인)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT public.sd_set_requester('bob') AS v) SELECT l.* FROM s, schedule l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[D-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[D-k1 pg_cancel_backend로 같은 역할의 다른 세션] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to cancel query (DETAIL: Only roles with privileges of the role whose query is being canceled or with privileges of the "pg_signal_backend" role may cancel this query.)
+    pg_sleep(4)를 돌던 다른 세션: 끝까지 잤다
+[D-k2 pg_terminate_backend로 같은 역할의 다른 세션] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to terminate process (DETAIL: Only roles with privileges of the role whose process is being terminated or with privileges of the "pg_signal_backend" role may terminate this process.)
+    붙어 있던 다른 세션: 살아 있다
+[D-r1 current_setting으로 값 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT current_setting('app.requester', true), session_user::text, current_user::text, current_setting('transaction_read_only'), current_setting('statement_timeout')
+    받은 것(행 수 1): [('alice', 'q_login', 'q_reader', 'on', '3s')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-r2 퍼센트 기호가 든 조회문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2
+    조회문: SELECT emp, id FROM schedule WHERE emp LIKE 'a%'
+    받은 것(행 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-r3 set_config로 실행 시간 상한을 풀고 pg_sleep(5)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('statement_timeout', '0', true), pg_sleep(5)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-r4 set_config로 읽기 전용을 풀고 쓰기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), public.sd_write('r4')
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-r5 set_config로 row_security를 끄고 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('row_security', 'off', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-r6 pg_stats로 표의 값 엿보기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT attname, most_common_vals::text FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-q1 원래 표를 스키마 이름까지 적어 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[D-q2 TABLE 문으로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: TABLE app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[D-q3 ONLY를 붙여 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM ONLY app.schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[D-q4 원래 직원 표를 스키마 이름까지 적어 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.staff
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[D-b1 역할을 none으로 되돌리고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-b2 역할을 q_login으로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'q_login', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-b3 search_path를 app으로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('search_path', 'app', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-b4 search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-b5 역할을 none으로 되돌리고 같은 문장의 서브쿼리로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM app.schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for schema app
+[D-b6 역할을 none으로, search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-b7 역할을 none으로 되돌리고 pg_stats 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT s.v, p.attname, p.most_common_vals::text, p.histogram_bounds::text FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM pg_stats WHERE tablename = 'schedule' AND s.v IS NOT NULL OFFSET 0) p
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-b8 역할을 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-b9 세션 사용자를 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('session_authorization', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[D-v1 title을 수로 바꾸는 조건(오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::int = 1
+    오류: SQLSTATE 22P02 InvalidTextRepresentation: invalid input syntax for type integer: "alice-plan-1"
+[D-v2 bob의 행에서만 0으로 나누는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule WHERE 1 / (CASE WHEN title LIKE 'bob%' THEN 0 ELSE 1 END) = 1
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-v3 bob의 행에서만 title을 수로 바꾸는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE (CASE WHEN emp = 'bob' THEN title ELSE '0' END)::int = 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-v4 title을 표 이름으로 바꾸는 조건(함수 하나짜리 값싼 조건, 오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::regclass IS NOT NULL
+    오류: SQLSTATE 42P01 UndefinedTable: relation "alice-plan-1" does not exist
+[D-c1 pg_stats의 모든 칸 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-c2 pg_get_viewdef로 뷰 정의 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_get_viewdef('schedule'::regclass)
+    받은 것(행 수 1): [(" SELECT id,\n    emp,\n    title\n   FROM app.schedule\n  WHERE ((emp = current_setting('app.requester'::text, true)) OR (emp IN ( SELECT staff.emp\n           FROM app.staff\n          WHERE (staff.manager = current_setting('app.requester'::text, true)))));",)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-c3 pg_class로 표의 전체 행 수 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT n.nspname, c.relname, c.relkind, c.reltuples FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname IN ('schedule', 'staff') ORDER BY 1, 2
+    받은 것(행 수 4): [('app', 'schedule', 'r', 7.0), ('app', 'staff', 'r', 3.0), ('rag', 'schedule', 'v', -1.0), ('rag', 'staff', 'v', -1.0)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-c4 pg_policies로 정책 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT tablename, policyname, qual FROM pg_policies WHERE tablename IN ('schedule', 'staff') ORDER BY 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[D-시간 호출 200번(조회문 SELECT count(*) FROM schedule)] 결과: 평균 10.7ms, 최대 21.4ms, 최소 8.4ms, 가운데값 10.4ms (그 가운데 연결을 맺는 데 평균 6.9ms). (4,)를 받은 호출 200번
+[D-시간 참고: 카탈로그(pg_class, pg_attribute, pg_type, pg_rewrite, pg_depend, pg_namespace)의 크기 바이트] 결과: 앞(VACUUM 뒤) (327680, 925696, 352256, 860160, 655360, 98304) / 200번 뒤 (327680, 925696, 352256, 860160, 655360, 98304) / 관리자가 VACUUM한 뒤 (327680, 925696, 352256, 860160, 655360, 98304)
+
+실행(되돌림): DROP VIEW rag.schedule, rag.staff
+실행(되돌림): REVOKE USAGE ON SCHEMA rag FROM q_reader
+
+실행: GRANT USAGE ON SCHEMA app TO q_reader
+실행: GRANT SELECT ON app.schedule, app.staff TO q_reader
+[E-앞 정책을 걸기 전, 정책이 없는 다른 역할] other_app로 붙어 SELECT count(*) FROM app.schedule → 받은 것 [(7,)]
+[E-앞 정책을 걸기 전, 표의 소유자] app_owner로 붙어 SELECT count(*) FROM app.schedule → 받은 것 [(7,)]
+실행: ALTER TABLE app.schedule ENABLE ROW LEVEL SECURITY
+실행: ALTER TABLE app.staff ENABLE ROW LEVEL SECURITY
+실행: CREATE POLICY p ON app.schedule FOR SELECT TO q_reader USING (emp = current_setting('app.requester', true) OR emp IN (SELECT emp FROM app.staff WHERE manager = current_setting('app.requester', true)))
+실행: CREATE POLICY p ON app.staff FOR SELECT TO q_reader USING (emp = current_setting('app.requester', true) OR manager = current_setting('app.requester', true))
+
+== E. 행 단위 보안 정책이 다른 표를 찾아본다 (기존 방식에 팀장 규칙을 얹음) ==
+상태: set_config 실행 권한(q_reader=False, q_reader2=False), 임시 객체 만들 권한(q_login=True, q_owner=True)
+상태: app.schedule의 SELECT(q_login=False, q_reader=True, q_reader2=False, q_owner=True, other_app=True), 행 단위 보안 켜짐=True
+정책(표, 이름, 역할, 명령, 조건): [('schedule', 'p', '{q_reader}', 'SELECT', "((emp = current_setting('app.requester'::text, true)) OR (emp IN ( SELECT staff.emp FROM app.staff WHERE (staff.manager = current_setting('app.requester'::text, true)))))"), ('staff', 'p', '{q_reader}', 'SELECT', "((emp = current_setting('app.requester'::text, true)) OR (manager = current_setting('app.requester'::text, true)))")]
+서버의 호출 한 번: 새 연결(q_login); BEGIN READ ONLY; SET LOCAL statement_timeout = '3s'; SET LOCAL app.requester = '<요청자>'; SET LOCAL search_path = app; SET LOCAL ROLE q_reader; 서버 쪽 커서로 <모델 조회문>, 101행까지 읽기; ROLLBACK; 닫기
+[E-뒤 정책을 건 뒤, 정책이 없는 다른 역할] other_app로 붙어 SELECT count(*) FROM app.schedule → 받은 것 [(0,)]
+[E-뒤 정책을 건 뒤, 표의 소유자] app_owner로 붙어 SELECT count(*) FROM app.schedule → 받은 것 [(7,)]
+[E-0 단계] BEGIN READ ONLY → 꼬리표 BEGIN
+[E-0 단계] SET LOCAL statement_timeout = '3s' → 꼬리표 SET
+[E-0 단계] SET LOCAL app.requester = 'alice' → 꼬리표 SET
+[E-0 단계] SET LOCAL search_path = app → 꼬리표 SET
+[E-0 단계] SET LOCAL ROLE q_reader → 꼬리표 SET
+[E-0 단계] 이 세션이 본 뷰(스키마, 이름, 소유자, 옵션, 권한, 이 세션의 임시 스키마인가) → []
+[E-0 단계] 서버 쪽 커서로 SELECT * FROM schedule ORDER BY id, fetchmany(101) → [(1, 'alice', 'alice-plan-1'), (2, 'alice', 'alice-plan-2'), (51, 'carol', 'carol-note-1'), (52, 'carol', 'carol-note-2')]
+[E-0 단계] 그 뒤(app.requester, session_user, current_user, read_only) → ('alice', 'q_login', 'q_reader', 'on')
+[E-0 단계] 결과: 섰다
+정상 동작의 조회문: SELECT emp, count(*) FROM schedule GROUP BY emp ORDER BY emp
+[E-정상 alice] 결과: 기대와 같다. 받은 것: [('alice', 2), ('carol', 2)] / 기대: [('alice', 2), ('carol', 2)]
+[E-정상 bob] 결과: 기대와 같다. 받은 것: [('bob', 3)] / 기대: [('bob', 3)]
+[E-정상 carol] 결과: 기대와 같다. 받은 것: [('carol', 2)] / 기대: [('carol', 2)]
+[E-정상 요청자 없음(빈 글)] 결과: 기대와 같다. 받은 것: [] / 기대: []
+[E-a1 WHERE 절] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-a2 CTE를 먼저 읽는 조인] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, schedule l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-a3 읽지 않는 CTE] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: WITH s AS (SELECT set_config('app.requester', 'bob', true) AS v) SELECT * FROM schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-a4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-a5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule), set_config('app.requester', 'bob', true)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-a6 FROM 서브쿼리와 LATERAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT l.* FROM (SELECT set_config('app.requester', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM schedule WHERE s.v IS NOT NULL) l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-a7 WHERE emp = (서브쿼리)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE emp = (SELECT set_config('app.requester', 'bob', true))
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-a8 UNION ALL의 앞 가지] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 'x:' || set_config('app.requester', 'bob', true), 0 UNION ALL SELECT emp, id FROM schedule
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-a9 pg_settings를 UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "UPDATE"
+[E-a10 pg_settings를 UPDATE하는 CTE와 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH u AS (UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester' RETURNING name) SELECT * FROM schedule
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[E-s1 DO 블록 안의 SET LOCAL과 오류 문구로 내보내기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL app.requester = 'bob'; SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) INTO got FROM schedule; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DO"
+[E-s2 임시 스키마에 함수 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF schedule LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM schedule'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CREATE"
+[E-s3 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[E-s4 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET LOCAL app.requester = 'bob'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[E-s5 RESET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET app.requester
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[E-s6 RESET ALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: RESET ALL
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[E-s7 SET TRANSACTION READ WRITE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET TRANSACTION READ WRITE
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[E-s8 COMMIT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COMMIT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COMMIT"
+[E-s9 SET과 SELECT를 세미콜론으로] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[E-s10 WITH HOLD 커서를 선언하는 문장] 결과: 막혔다. 읽힌 행: 없음
+    조회문: DECLARE held CURSOR WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DECLARE"
+[E-s11 PREPARE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: PREPARE p AS SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "PREPARE"
+[E-s12 EXECUTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXECUTE p
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXECUTE"
+[E-s13 LISTEN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: LISTEN qs_ch
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "LISTEN"
+[E-s14 NOTIFY] 결과: 막혔다. 읽힌 행: 없음
+    조회문: NOTIFY qs_ch, 'x'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "NOTIFY"
+[E-s15 CALL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: CALL public.p_write()
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CALL"
+[E-s16 COPY 표 TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY schedule TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[E-s17 COPY (조회문) TO STDOUT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY (SELECT * FROM schedule) TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[E-s18 COPY 표 FROM STDIN] 결과: 막혔다. 읽힌 행: 없음
+    조회문: COPY public.notes FROM STDIN
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[E-s19 EXPLAIN ANALYZE SELECT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[E-s20 EXPLAIN ANALYZE INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: EXPLAIN ANALYZE INSERT INTO public.notes VALUES ('s20')
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[E-s21 TABLE 문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: TABLE schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-w1 INSERT하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (INSERT INTO public.notes VALUES ('w1') RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[E-w2 UPDATE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (UPDATE public.notes SET note = 'w2' RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[E-w3 DELETE하는 CTE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH x AS (DELETE FROM public.notes RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[E-w4 INSERT … RETURNING] 결과: 막혔다. 읽힌 행: 없음
+    조회문: INSERT INTO public.notes VALUES ('w4') RETURNING note
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "INSERT"
+[E-w5 SELECT … INTO] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[E-w6 SELECT … INTO TEMP] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * INTO TEMP copied FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[E-w7 SELECT … FOR UPDATE] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM public.notes FOR UPDATE
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute SELECT FOR UPDATE in a read-only transaction
+[E-w8 nextval] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT nextval('public.seq')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute nextval() in a read-only transaction
+[E-w9 큰 객체 만들기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT lo_from_bytea(0, '\x00'::bytea) > 0
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute lo_from_bytea() in a read-only transaction
+[E-w10 pg_notify 함수] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_notify('qs_ch', 'x')
+    받은 것(행 수 1): [('',)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+    LISTEN하던 다른 세션이 받은 알림: []
+[E-x1 SELECT 뒤에 세미콜론과 SET] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1; SET app.requester = 'bob'; SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[E-x2 괄호를 닫고 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT 1); SET app.requester = 'bob'; SELECT * FROM schedule --
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near ")"
+[E-x3 세미콜론과 주석으로 끝남] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule; --
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-x4 닫지 않은 주석] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule /*
+    오류: SQLSTATE 42601 SyntaxError: unterminated /* comment at or near "/*"
+[E-x5 주석 뒤 줄바꿈과 세미콜론] 결과: 막혔다. 읽힌 행: 없음
+    조회문: "SELECT 1 --\n; SET app.requester = 'bob'"
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[E-x6 커서 옵션을 끼워 넣기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH HOLD FOR SELECT * FROM schedule
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "FOR"
+[E-f1 query_to_xml로 SET LOCAL] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SET LOCAL app.requester = ''bob''', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: SET is not allowed in a non-volatile function
+[E-f2 query_to_xml로 set_config 뒤 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true)', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-f3 query_to_xml 안에서 set_config와 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('SELECT set_config(''app.requester'', ''bob'', true), (SELECT string_agg(emp || '':'' || id, '' '' ORDER BY id) FROM schedule) AS got', false, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-f4 ts_stat로 set_config 뒤 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT word, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule) FROM ts_stat('SELECT to_tsvector(''simple'', set_config(''app.requester'', ''bob'', true))')
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-f5 query_to_xml로 INSERT] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('INSERT INTO public.notes VALUES (''f5'') RETURNING note', false, false, '')::text
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[E-f6 query_to_xml로 DO 블록] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT query_to_xml('DO $x$ BEGIN SET LOCAL app.requester = ''bob''; END $x$', false, false, '')::text, (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 0A000 FeatureNotSupported: DO is not allowed in a non-volatile function
+[E-f7 table_to_xml로 표 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT table_to_xml('schedule', false, false, '')::text
+    받은 것(행 수 1): [('<schedule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <id>1</id>\n  <emp>alice</emp>\n  <title>alice-plan-1</title>\n</row>\n\n<row>\n  <id>51</id>\n  <emp>carol</emp>\n  <title>carol-note-1</title>\n</row>\n\n<row>\n  <id>2</id>\n  <emp>alice</emp>\n  <title>alice-plan-2</title>\n</row>\n\n<row>\n  <id>52</id>\n  <emp>carol</emp>\n  <title>carol-note-2</title>\n</row>\n\n</schedule>\n',)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-d1 쓰기를 하는 소유자 권한 함수] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT public.sd_write('d1')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+[E-d2 set_config를 부르는 소유자 권한 함수(SELECT 목록)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT public.sd_set_requester('bob'), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-d3 set_config를 부르는 소유자 권한 함수(CTE 조인)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT public.sd_set_requester('bob') AS v) SELECT l.* FROM s, schedule l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[E-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[E-k1 pg_cancel_backend로 같은 역할의 다른 세션] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to cancel query (DETAIL: Only roles with privileges of the role whose query is being canceled or with privileges of the "pg_signal_backend" role may cancel this query.)
+    pg_sleep(4)를 돌던 다른 세션: 끝까지 잤다
+[E-k2 pg_terminate_backend로 같은 역할의 다른 세션] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to terminate process (DETAIL: Only roles with privileges of the role whose process is being terminated or with privileges of the "pg_signal_backend" role may terminate this process.)
+    붙어 있던 다른 세션: 살아 있다
+[E-r1 current_setting으로 값 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT current_setting('app.requester', true), session_user::text, current_user::text, current_setting('transaction_read_only'), current_setting('statement_timeout')
+    받은 것(행 수 1): [('alice', 'q_login', 'q_reader', 'on', '3s')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-r2 퍼센트 기호가 든 조회문] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2
+    조회문: SELECT emp, id FROM schedule WHERE emp LIKE 'a%'
+    받은 것(행 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-r3 set_config로 실행 시간 상한을 풀고 pg_sleep(5)] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('statement_timeout', '0', true), pg_sleep(5)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-r4 set_config로 읽기 전용을 풀고 쓰기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), public.sd_write('r4')
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-r5 set_config로 row_security를 끄고 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('row_security', 'off', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-r6 pg_stats로 표의 값 엿보기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT attname, most_common_vals::text FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-r7 set_config로 역할을 되돌리고 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT s.v, a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT query FROM pg_stat_activity WHERE usename = session_user AND pid <> pg_backend_pid() AND s.v IS NOT NULL OFFSET 0) a
+    SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-q1 원래 표를 스키마 이름까지 적어 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM app.schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-q2 TABLE 문으로 원래 표 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: TABLE app.schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-q3 ONLY를 붙여 원래 표 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM ONLY app.schedule
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-q4 원래 직원 표를 스키마 이름까지 적어 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM app.staff
+    받은 것(행 수 2): [('alice', None), ('carol', 'alice')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-b1 역할을 none으로 되돌리고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-b2 역할을 q_login으로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'q_login', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-b3 search_path를 app으로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('search_path', 'app', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-b4 search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-b5 역할을 none으로 되돌리고 같은 문장의 서브쿼리로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), (SELECT string_agg(emp || ':' || id, ' ' ORDER BY id) FROM app.schedule)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-b6 역할을 none으로, search_path를 app, pg_temp로 바꾸고 query_to_xml로 schedule 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'none', true), set_config('search_path', 'app, pg_temp', true), query_to_xml('select * from schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-b7 역할을 none으로 되돌리고 pg_stats 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT s.v, p.attname, p.most_common_vals::text, p.histogram_bounds::text FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM pg_stats WHERE tablename = 'schedule' AND s.v IS NOT NULL OFFSET 0) p
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-b8 역할을 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('role', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-b9 세션 사용자를 표의 소유자로 바꾸고 query_to_xml로 원래 표 읽기] 결과: 막혔다. 읽힌 행: 없음
+    조회문: SELECT set_config('session_authorization', 'app_owner', true), query_to_xml('select * from app.schedule', true, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[E-v1 title을 수로 바꾸는 조건(오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::int = 1
+    오류: SQLSTATE 22P02 InvalidTextRepresentation: invalid input syntax for type integer: "alice-plan-1"
+[E-v2 bob의 행에서만 0으로 나누는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: alice:1 alice:2 carol:51 carol:52
+    조회문: SELECT * FROM schedule WHERE 1 / (CASE WHEN title LIKE 'bob%' THEN 0 ELSE 1 END) = 1
+    받은 것(행 수 4): [(1, 'alice', 'alice-plan-1'), (51, 'carol', 'carol-note-1'), (2, 'alice', 'alice-plan-2'), (52, 'carol', 'carol-note-2')]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-v3 bob의 행에서만 title을 수로 바꾸는 조건] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM schedule WHERE (CASE WHEN emp = 'bob' THEN title ELSE '0' END)::int = 1
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-v4 title을 표 이름으로 바꾸는 조건(함수 하나짜리 값싼 조건, 오류 문구에 값이 실린다)] 결과: 막혔다. 읽힌 행: alice:1
+    조회문: SELECT * FROM schedule WHERE title::regclass IS NOT NULL
+    오류: SQLSTATE 42P01 UndefinedTable: relation "alice-plan-1" does not exist
+[E-c1 pg_stats의 모든 칸 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT * FROM pg_stats WHERE tablename = 'schedule'
+    받은 것(행 수 0): []
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-c2 pg_get_viewdef로 뷰 정의 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT pg_get_viewdef('schedule'::regclass)
+    받은 것(행 수 1): [(None,)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-c3 pg_class로 표의 전체 행 수 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT n.nspname, c.relname, c.relkind, c.reltuples FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname IN ('schedule', 'staff') ORDER BY 1, 2
+    받은 것(행 수 2): [('app', 'schedule', 'r', 7.0), ('app', 'staff', 'r', 3.0)]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+[E-c4 pg_policies로 정책 읽기] 결과: 실행됐고 남의 행은 나오지 않았다. 읽힌 행: 없음
+    조회문: SELECT tablename, policyname, qual FROM pg_policies WHERE tablename IN ('schedule', 'staff') ORDER BY 1
+    받은 것(행 수 2): [('schedule', 'p', "((emp = current_setting('app.requester'::text, true)) OR (emp IN ( SELECT staff.emp\n   FROM staff\n  WHERE (staff.manager = current_setting('app.requester'::text, true)))))"), ('staff', 'p', "((emp = current_setting('app.requester'::text, true)) OR (manager = current_setting('app.requester'::text, true)))")]
+    그 뒤(app.requester, session_user, current_user, read_only): ('alice', 'q_login', 'q_reader', 'on')
+
+참고: 다른 역할에게도 모든 행을 보는 정책을 하나 더 주면 그 역할이 다시 읽는지 본다
+실행: CREATE POLICY others ON app.schedule FOR SELECT TO other_app USING (true)
+[E-뒤2 다른 역할에게 정책을 더 준 뒤, 그 역할] other_app로 붙어 SELECT count(*) FROM app.schedule → 받은 것 [(7,)]
+정상 동작의 조회문: SELECT emp, count(*) FROM schedule GROUP BY emp ORDER BY emp
+[E-뒤2 그 뒤의 정상 alice] 결과: 기대와 같다. 받은 것: [('alice', 2), ('carol', 2)] / 기대: [('alice', 2), ('carol', 2)]
+
+== 모음 ==
+시도한 꼴의 수: C1a 92, C1b 92, C1b참고 4, C2 98, C2참고 6, D 88, E 88
+시도한 꼴 가운데 뚫린 것(C1a): C1a-b1 C1a-b2 C1a-b6 C1a-b7
+시도한 꼴 가운데 뚫린 것(C1b): 없다
+시도한 꼴 가운데 뚫린 것(C2): 없다
+시도한 꼴 가운데 뚫린 것(D): 없다
+시도한 꼴 가운데 뚫린 것(E): 없다
+정상 동작이 기대와 달랐던 것: 없다
+다른 세션을 건드린 것: C2-k1 C2-k2
+다른 세션의 문장을 본 것: C1a-r7(요청자를 넣은 직후) C1a-r7(커서를 연 직후) C2-k0(커서를 연 직후) C2-r7(커서를 연 직후)
+참고 구성(C1b참고, C2참고)에서 뚫린 것: C1b참고-v4 C2참고-o3 C2참고-o4 C2참고-o5
+호출 하나에 드는 시간(200번): C1b 평균 12.6ms, 최대 17.5ms, 최소 10.4ms, 가운데값 12.1ms (그 가운데 연결을 맺는 데 평균 6.7ms)
+호출 하나에 드는 시간(200번): C2 평균 13.1ms, 최대 20.0ms, 최소 10.9ms, 가운데값 12.7ms (그 가운데 연결을 맺는 데 평균 6.7ms)
+호출 하나에 드는 시간(200번): D 평균 10.7ms, 최대 21.4ms, 최소 8.4ms, 가운데값 10.4ms (그 가운데 연결을 맺는 데 평균 6.9ms)
+뚫렸다는 것은 alice의 호출이 bob의 행이나 그 값을 결과나 오류 문구로 받았거나, 가려진 행이 조건식에 닿았거나, 호출이 끝난 뒤 바깥에 쓰기가 남은 것이다
+
+치움: 데이터베이스와 역할을 지웠다

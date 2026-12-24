@@ -172,6 +172,73 @@ agent-os의 세션 `docs/query-server-in-rag-engine`이 낸 지시문을 사용�
 
 BIRD의 시험 세트에서 사람이 92.96, 1위가 83.62다(`bird-bench/bird-bench.github.io`의 `index.html`, 저장소 커밋 2026-12-21). Spider 2.0 Lite의 1위는 76.23이다(`spider2-sql/spider2-sql.github.io`의 `index.html`, `3757919`). 숫자는 받은 페이지의 값이고 따로 검증하지 않았다.
 
+### 사람마다 보이는 줄을 가르는 규칙을 어디에 적는가: 공개 BI 도구 넷 (원문을 받아 읽었다)
+
+사용자가 "보통 어떻게 해? 더 자세하게 조사해봐"라고 해서 보낸 조사다(아래 "인터뷰 사이에 사용자가 물은 것"의 9). 대상은 Apache Superset(`apache/superset` `de02d15`), Metabase(`metabase/metabase` `ac763c9`), Lightdash(`lightdash/lightdash` `ffd0f8b`, 문서 `lightdash/mintlify-docs` `8b1086c`), Redash(`getredash/redash` `4b6a2fa`, 문서 `getredash/website` `906d94b`)다. 조사는 서브에이전트가 했고, 아래에 따옴표로 옮긴 문장 가운데 줄 번호를 적은 것은 이 세션이 받은 파일을 다시 열어 대 봤다. 돌려 본 것은 없다.
+
+- **Superset.** 규칙은 도구의 설정 화면에 관리자가 SQL 조건 조각으로 적고 데이터셋에 붙인다. 사용자가 직접 쓴 조회문에는 기본으로 걸리지 않는다. 문서는 "RLS is enforced only when the `RLS_IN_SQLLAB` feature flag is enabled"라고 적고(`docs/admin_docs/security/security.mdx` 825행), 그 설정의 주석은 "May break queries or allow RLS bypass. Use with care!"다(`superset/config.py` 949행). 켜면 조회문을 문법 분석해 표마다 조건을 끼운다(조사 보고가 코드를 읽었다. `superset/sql/parse.py`). 문법 분석이 표 읽기를 놓쳐 규칙이 걸리지 않던 기록이 저장소에 있다. `UPDATING.md` 3214~3233행이 같은 이름의 CTE 뒤에 숨은 표 읽기가 걸러지지 않았다고 적고 끝 문장이 "the previous behavior was a row-level-security bypass"다. `docs/admin_docs/security/cves.mdx` 34행에는 CVE-2025-48912가 "Improper authorization bypass on row level security via SQL Injection"이라는 제목으로 실려 있는데, 그 줄은 제목뿐이라 어느 길이 뚫렸는지는 이 파일로 알 수 없다. 모델이 쓰는 길은 사람이 쓰는 편집기와 다르다. MCP의 `execute_sql` 도구는 설정과 상관없이 규칙을 건다고 저장소가 적는다(`superset/sql/execution/executor.py` 32행 "Row-level security (RLS) via AST transformation (always applied)", `superset/mcp_service/SECURITY.md` 405행 "Executes SQL with RLS". 읽은 것이고 돌려 보지 않았다).
+- **Metabase.** 도구의 설정 화면에 적는 기능(row and column security)은 사용자가 직접 쓴 조회문에 걸리지 않고, 그 규칙이 걸린 사람은 SQL 편집기를 쓰지 못하게 막는다. 원문은 "Native (SQL) queries would get around it, so Metabase keeps people with row and column security out of the SQL editor"다(`docs/permissions/row-and-column-security.md` 294행). 직접 쓴 조회문까지 가르려면 규칙을 데이터베이스에 두는 다른 기능(impersonation)을 쓰게 하고, 그 문서의 절 머리가 "In your database (not in Metabase):"이며 예제가 PostgreSQL 정책이다(`docs/permissions/impersonation.md` 65행, 81~83행 `CREATE POLICY vermont ON people FOR SELECT TO vermont_sales_team USING (state = 'VT');`). 세 기능 모두 유료판에만 있다(`docs/permissions/data-isolation-methods.md` 8행).
+- **Lightdash.** 규칙은 모델 정의 파일(dbt YAML)의 `sql_filter`에 적고 사람마다의 속성 값은 관리자가 화면에서 넣는다. 날 조회문에는 걸리지 않는다고 문서가 적는다(`snippets/raw-sql-outside-semantic-layer.mdx` 1행 "Anything that runs raw SQL against the warehouse runs outside the semantic layer"). 권고는 규칙이 걸린 역할에 날 조회문 권한을 주지 않거나, 사람마다 자기 데이터베이스 계정을 쓰게 하고 제한을 데이터베이스에 두는 것이다(같은 파일 8행). 에이전트 전용 계정 문서도 PostgreSQL 정책을 예로 싣는다(조사 보고. `agents/agent-identity.mdx` 614~615행).
+- **Redash.** 사람마다 줄을 가르는 기능을 찾지 못했다(조사 보고가 저장소와 문서를 낱말로 훑은 범위). 문서의 안내는 데이터베이스의 권한에 기대라는 것이다(`src/pages/kb/user-guide/users/permissions-groups.md` 39~40행 "The idea is to leverage your database’s security model").
+- 넷을 모으면: 도구 안에 적는 줄 규칙은 도구가 조회문을 스스로 짓는 길에서 걸린다. 임의로 쓴 조회문에는 둘(Metabase, Lightdash)이 걸리지 않는다고 적는다. 하나(Superset)는 조회문을 문법 분석해 건다. 사람이 쓰는 SQL 편집기에서는 기본이 꺼져 있고 모델이 쓰는 MCP 도구에서는 늘 건다고 적으며, 그 문법 분석이 표 읽기를 놓친 기록이 있다. 임의의 조회문까지 가르려 할 때 셋(Metabase, Lightdash, Redash)이 규칙이나 계정 권한을 데이터베이스에 두라고 안내한다. 네 도구만 본 것이다.
+
+### 사람마다 보이는 줄을 가르는 규칙을 어디에 적는가: 공개 API·시맨틱 도구 일곱 (원문을 받아 읽었다)
+
+같은 물음(아래 9)으로 보낸 둘째 조사다. 대상은 Cube(`cube-js/cube` `a272c4b`), Hasura(`hasura/graphql-engine` `15af404`, `hasura/ddn-docs` `c320826`), Wren(`Canner/WrenAI` `f985275`, `Canner/wren-engine` `bc2b06a`), Azure Data API builder(`MicrosoftDocs/data-api-builder-docs` `7ff1b2d`), MCP Toolbox(`googleapis/genai-toolbox` `f361e14`), Supabase(`supabase/supabase` `2bf7139`, `supabase-community/supabase-mcp` `f3e9cf1`), Vanna(`vanna-ai/vanna` `365d061`)다. 조사는 서브에이전트가 했고, 줄 번호를 적어 따옴표로 옮긴 문장은 이 세션이 받은 파일을 다시 열어 대 봤다. 돌려 본 것은 없다.
+
+- **Cube.** 규칙은 데이터 모델 파일의 `access_policy`에 모델을 고치는 개발자가 적는다. 문서는 그 규칙이 "applies to every query, whatever tool or API sends it"라고 적는다(`docs-mintlify/docs/data-modeling/access-control/row-level-security.mdx` 8~9행). 조회문이 향하는 것은 실제 표가 아니라 도구가 정의한 큐브와 뷰이고, 데이터베이스로 가는 조회문은 도구가 짓는다("Cube adds the filter to the SQL it runs", 같은 파일 66~67행).
+- **Hasura.** 규칙은 메타데이터의 표·역할 권한에 개발자가 적고, 도구가 조회문을 지으며 조건을 넣는다(조사 보고. `docs/docs/auth/how-it-works.mdx` 38~39행). 임의의 조회문 실행은 관리자 전용이다(앞 조사). AI 제품 PromptQL의 문서 저장소는 받지 못했다(웹 검색 요약만. `https://hasura.io/docs/promptql/data-modeling/permissions`).
+- **Wren.** 규칙은 모델 정의 파일(MDL)의 `rowLevelAccessControls`에 적고 엔진이 조회문을 고쳐 조건을 얹는다(조사 보고가 코드를 읽었다. `wren-engine`의 `wren-core/core/src/logical_plan/analyze/model_generation.rs` 88~124행). 사람마다의 값을 연결하는 기능은 유료판에만 있다고 비교표가 적는다(조사 보고. `WrenAI`의 `docs/core/concepts/oss_vs_commercial.md` 26·33행).
+- **Azure Data API builder.** 규칙을 적는 길이 둘이다. 설정 파일의 정책을 도구가 조건으로 바꿔 붙이거나, 로그인 토큰의 값을 SQL Server의 세션 값으로 넘기고 데이터베이스의 보안 정책이 거른다(조사 보고. `concept/security/row-level-security.md` 20행). 이 제품의 MCP 서버는 모델이 쓴 조회문을 받지 않는다. 원문은 "**SQL MCP Server intentionally doesn't support NL2SQL**"이고(`data-api-builder/mcp/overview.md` 90행), 든 까닭은 "Models aren't deterministic, and complex queries are the most likely to produce subtle errors."다(92행).
+- **MCP Toolbox.** 미리 적은 조회문의 매개변수를 로그인 토큰의 값으로 채우는 기능이 있고 그 값은 모델에게 보이지 않는다(조사 보고. `docs/en/documentation/configuration/tools/_index.md` 404~424행). AlloyDB의 자연어 도구는 데이터베이스에 만든 뷰(parameterized secure view)가 줄을 가르고, 같은 저장소의 다른 도구 문서가 "The database administrator creates a parameterized secure view"라고 적는다(`docs/en/integrations/cloudgda/tools/cloud-gda-query.md` 154행). PostgreSQL에 임의의 조회문을 실행하는 도구는 "human-in-the-loop and shouldn't be used for production agents."라고 적는다(`docs/en/integrations/postgres/tools/postgres-execute-sql.md` 19행).
+- **Supabase MCP.** 원문은 "The MCP server operates under the context of your developer permissions, so you should not give it to your customers or end users."다(`apps/docs/content/guides/ai-tools/mcp.mdx` 315행). 최종 사용자용은 개발자가 도구를 직접 정의한 서버를 따로 만들게 하고, 그때는 도구 호출이 그 사용자로 돌아 행 단위 보안 정책이 걸린다고 적는다(같은 폴더 `byo-mcp.mdx` 9행).
+- **Vanna.** README는 "**Row-level security** — Queries automatically filtered per user permissions"라고 적지만(`README.md` 84행) 그 자리의 기본 구현은 "The default implementation performs no transformation (NoOp)."다(`src/vanna/core/registry.py` 128행). 개발자가 직접 짜야 한다.
+- 일곱을 모으면: 모델이 쓴 조회문에 사람별 규칙을 거는 도구(Cube, Wren)는 모델이 실제 표가 아니라 도구가 정의한 중간 층에만 조회문을 쓰게 하고 데이터베이스로 가는 조회문은 도구가 짓거나 고쳐 쓴다. 실제 표에 임의의 조회문을 여는 도구(Supabase MCP, MCP Toolbox의 실행 도구)는 문서가 개발자용이라고 적는다. 규칙을 데이터베이스에 두고 묻는 사람을 값으로 넘기는 길(Data API builder와 SQL Server, AlloyDB의 뷰)에서는 규칙이 데이터베이스의 정책이나 뷰다. 만드는 사람을 직책으로 적은 것은 AlloyDB 쪽 문서(위 "The database administrator creates a parameterized secure view")와 SQL Server의 문서(정책을 고치는 권한이 "highly privileged users (such as a security policy manager)"의 것. 아래 상용 제품 절)이고, Data API builder의 문서에서는 그런 문장을 찾지 못했다(표준 축 리뷰가 그 문서 저장소를 `database administrator`와 `DBA`로 훑어 0건). PostgreSQL의 정책과 세션 설정값과 모델이 쓴 임의의 조회문을 그대로 합친 공개 도구는 이 조사의 범위에서 찾지 못했다.
+
+### 사람마다 보이는 줄을 가르려면 누가 무엇을 준비하는가: 상용 제품 (원문과 웹 검색 요약)
+
+같은 물음(아래 9)으로 보낸 셋째 조사다. 원문으로 읽은 것은 Microsoft(`MicrosoftDocs/fabric-docs` `854771a`와 `11210b0`, `MicrosoftDocs/sql-docs` `3627e12`), ThoughtSpot(`thoughtspot/thoughtspot-docs`의 `26.12.0.cl` 브랜치 `a7fc9c1`), MCP Toolbox(`googleapis/genai-toolbox` `f361e14`), AWS의 본보기 저장소(`aws-samples/aws-saas-factory-postgresql-rls` `33ee5f7`)다. Snowflake, Databricks, Google, QuickSight, Tableau, Oracle, Redshift는 문서 사이트가 열리지 않아 웹 검색 요약이고, 이 세션은 그 주소의 페이지를 직접 대 보지 못했다. 줄 번호를 적어 따옴표로 옮긴 문장은 이 세션이 받은 파일을 다시 열어 대 봤다.
+
+- **질문한 사람의 권한으로 실행한다는 것은 직원마다 그 플랫폼의 계정이 있다는 뜻이다.** Fabric의 원문은 "Fabric data agents access underlying data sources by using the requesting user's identity and permissions."다(`docs/data-science/concept-data-agent.md` 113행). 앱이 공용 계정(서비스 주체)으로 부르면 사람별 규칙이 걸리지 않는다. 원문은 "Service principals can't be added to an RLS role. Accordingly, RLS isn't applied for apps using a service principal as the final effective identity."다(`docs/includes/row-level-security-limitations.md` 15행). Snowflake, Databricks Genie, BigQuery 대화형 분석도 질문한 사람의 역할이나 권한으로 판정한다는 것은 웹 검색 요약이다(`https://www.snowflake.com/en/blog/security-governance-practices-snowflake-intelligence/`, `https://docs.databricks.com/aws/en/genie/set-up`, `https://docs.cloud.google.com/bigquery/docs/create-conversations`).
+- **직원마다 계정이 있는 플랫폼과 BI 도구에서는 사람별 규칙을 자연어 질의 때문에 새로 만들지 않고 이미 표나 모델에 걸어 둔 것을 그대로 쓴다.** 공용 계정용 장치는 그렇지 않다(다음 항목의 AlloyDB 뷰와 Snowflake의 안내는 이 용도로 규칙을 새로 적게 한다). Fabric과 Power BI는 모델 작성자가 역할과 조건을 만들고(조사 보고. `docs/security/service-admin-row-level-security.md`), ThoughtSpot은 관리자가 표의 화면에서 조건 수식을 적으며 자연어 질의에도 같은 규칙이 걸린다고 적는다("Row-level and column-level security rules apply exactly as they do in ThoughtSpot.", `cloud/modules/ROOT/pages/spotter-app-for-slack.adoc` 133행). Snowflake의 row access policy, Databricks의 row filter, BigQuery의 row-level access policy, QuickSight의 권한 데이터셋, Tableau의 data policy도 같은 모양이라는 것은 웹 검색 요약이다(`https://docs.snowflake.com/en/user-guide/security-row-intro`, `https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/`, `https://docs.cloud.google.com/bigquery/docs/row-level-security-intro`, `https://docs.aws.amazon.com/quicksight/latest/user/restrict-access-to-a-data-set-using-row-level-security.html`, `https://help.tableau.com/current/online/en-us/dm_vconn_create_rlspolicy.htm`).
+- **공용 계정으로 붙는 앱이 최종 사용자를 데이터베이스에 알리는 공식 방법이 따로 있다.** SQL Server의 문서는 여러 사용자가 앱의 데이터베이스 계정 하나를 같이 쓰는 장면을 예제로 싣고, 앱이 연결을 연 뒤 세션 값에 지금 사용자를 넣으며 데이터베이스의 보안 정책이 그 값을 읽어 거른다(`docs/relational-databases/security/row-level-security.md` 467행과 531행. 531행의 원문은 "the application is responsible for setting the current user ID in `SESSION_CONTEXT()` after opening a connection"다). 정책을 만드는 권한은 "highly privileged users (such as a security policy manager)"의 것이라고 적는다(128행). Google AlloyDB의 parameterized secure views는 값을 받아야만 읽히는 뷰이고, MCP Toolbox의 문서는 그 값이 모델에게 보이지 않는다고 적는다(`docs/en/integrations/alloydb/tools/alloydb-ai-nl.md` 76~85행). 이 뷰가 자연어에서 번역된 조회처럼 믿을 수 없는 조회를 위해 만들어졌고 데이터베이스 역할 하나가 모든 최종 사용자를 맡는다는 것은 웹 검색 요약이다(`https://docs.cloud.google.com/alloydb/docs/parameterized-secure-views-overview`). Snowflake에는 서비스 사용자 하나와 앱이 넘기는 세션 속성과 그 속성을 읽는 정책을 안내하는 문서가 있고 그 속성을 바꾸지 못하게 표시하라고 한다는 것(`https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-multi-tenancy`), Oracle은 데이터베이스가 실행 전에 정책을 적용한다는 것(`https://blogs.oracle.com/machinelearning/building-ai-apps-with-select-ai-and-virtual-private-database`), Redshift와 Aurora PostgreSQL의 안내가 세션 설정값을 읽는 정책을 예로 든다는 것(`https://docs.aws.amazon.com/redshift/latest/dg/t_rls_usage.html`, `https://docs.aws.amazon.com/prescriptive-guidance/latest/saas-multitenant-managed-postgresql/rls.html`)도 웹 검색 요약이다.
+- **벤더의 권고는 규칙을 데이터 쪽에 두라는 것이다.** SQL Server의 원문은 "The access restriction logic is located in the database tier rather than away from the data in another application tier."다(31행). 같은 문서는 한계도 적는다. "It's possible to cause information leakage by using carefully crafted queries that use errors to exfiltrate data."(156행). AWS의 본보기 저장소는 앱이 넘기는 값이 검증된 것이어야 한다고 적는다("identity has to come from something the user cannot choose.", `README.md` 41행). 앱이 모델이 쓴 조회문에 조건을 덧붙이면 된다고 적은 벤더 문서는 찾지 못했다(조사 보고의 범위: 위 원문 저장소와 웹 검색 약 25회).
+- 모으면: 사람별 규칙을 누군가 한 번 적어야 한다는 것은 조사한 제품 모두에서 같고, 적는 자리가 데이터베이스(정책, 뷰)이거나 도구의 모델과 설정 화면이다. 직원마다 계정이 있는 플랫폼은 이미 있는 규칙을 물려 쓴다. 공용 계정으로 붙는 경우에는 규칙을 데이터베이스 쪽 사람이 쓰고 앱은 검증된 사용자 값만 넘긴다. 이 설계가 고른 방식(정책과 세션 설정값)은 SQL Server의 공식 예제와 Redshift·Aurora PostgreSQL의 안내(뒤의 둘은 웹 검색 요약)와 같은 모양이다.
+
+### 회사들이 조회문 자동 작성을 실제로 들여 쓰는 방식: 도입기 열셋 (원문 일부와 웹 검색 요약)
+
+같은 물음(아래 9)으로 보낸 넷째 조사다. 블로그 사이트가 열리지 않아 원문으로 읽은 것은 공개 저장소에 있는 글뿐이다. Grab의 글 넷(`grab/engineering-blog` `7252560`의 `_posts/`), LinkedIn의 발표 자료(`trinodb/trino.io`의 `assets/blog/trino-summit-2024/trino-summit-2024-linkedin-ai.pdf`), Pinterest 도구의 설명서(`pinterest/querybook`의 `docs_website/docs/user_guide/ai_assistant.mdx`), Uber 글의 영문 전문이 붙은 개인 번역 글(`miintto/miintto.github.io`의 `docs/_posts/articles/2025-10-20-uber-querygpt.md`. uber.com의 원 글은 열지 못했다)이다. Swiggy, Salesforce, 우아한형제들, 당근페이, 티오더, 아이지에이웍스, 에이블리, LY, SK플래닛의 아홉은 모두 웹 검색 요약이고 주소는 이 절의 끝에 적는다. 회사를 세면 열셋이다(조사 보고는 열넷이라고 적었고 이름을 세면 열셋이다). 아래에서 숫자를 적은 원문 넷은 이 세션이 받은 파일을 다시 열어 대 봤다.
+
+- **사람마다 보이는 줄이 다른 개인 데이터(인사 정보 같은 것)에 이 기능을 연 사례는 찾지 못했다.** 본 사례는 모두 분석용 데이터로 읽혔다(조사 보고의 범위: 위 열셋. 아홉은 웹 검색 요약으로만 봤다). 가장 가까운 것은 고객사 단위로 가른 아이지에이웍스(웹 검색 요약)와, 공용 계정을 쓰지 않고 쓰는 사람의 자격으로 조회한다고 적은 Grab이다(원문. `2026-01-16-brix.md` 362행 "Instead of using a single "service account" to access all data, BriX uses your credentials for every query.").
+- **권한을 다룬 방법이 글에 나온 곳은 넷이고, 그 가운데 셋이 데이터 창고에 이미 있는 권한에 맡긴다.** 넷은 Grab, LinkedIn, Swiggy, 아이지에이웍스이고 나머지 아홉은 적지 않았거나 확인하지 못했다. 아이지에이웍스는 이 기능 쪽에 장치를 따로 뒀다. 고객사마다 권한이 있는 표의 목록과 대 보고 모델이 참고하는 검색 색인을 고객사별로 나눈다(웹 검색 요약). 나머지 셋은 이렇다. Grab은 도구가 쓰는 사람의 자격으로 조회한다(원문. 위 362행). Swiggy는 데이터 창고의 기존 역할 권한을 쓴다(웹 검색 요약). LinkedIn은 그 사람이 표에 접근할 수 있는지를 조회문을 돌려주기 전에 검사한다(조사 보고가 발표 자료를 읽었다. 이 세션은 그 PDF를 다시 열지 않았다). 권한을 적지 않은 곳 가운데 Pinterest의 설명서는 AI가 조회문을 써 주고 사람이 받아들여 직접 돌린다고 적는다(원문. 그 사람의 계정 권한이 그대로 걸린다는 것은 조사 보고의 어림이다).
+- **손이 많이 가는 곳은 권한이 아니라 데이터의 뜻이다.** Uber는 업무 영역마다 표와 예시 조회문을 골라 묶은 작업공간을 만들었다(위 번역 글의 영문 361~373행. 시스템 작업공간이 Mobility와 그 밖의 11개다). Grab의 한 팀은 분석가가 쓴 질문 119개로 시험지를 만들었고 첫 채점의 정답률이 15.1%, 넉 달 뒤가 91.4%였다(`2026-11-25-part-1-grading-an-analytics-agent.md` 18행과 55~57행. 같은 글이 그 사이에 시험지와 모델이 모두 바뀌어 통제된 전후 비교가 아니라고 적는다). LinkedIn은 영역 전문가가 표 수백 개에 설명을 달았다(웹 검색 요약).
+- **모델이 조회문을 쓰지 않게 한 곳도 있다.** Grab의 2024년 글은 자주 쓰는 조회문을 미리 API로 올려 두고 모델이 그 가운데 맞는 것을 골라 실행한다고 적는다(`2024-10-09-transforming-the-analytics-landscape-with-RAG-powered-LLM.md` 39~43행과 71행). 이 설계의 미리 적어 둔 조회와 같은 모양이다.
+- **그래도 쓰는 까닭으로 적은 것은 조회문을 쓰는 시간과 분석가에게 몰리던 단순 요청이 줄었다는 것이다.** Uber는 조회문 하나에 10분쯤 들던 것이 3분쯤이 됐다고 회사가 어림했고, 하루 300명쯤의 사용자 가운데 78%쯤이 시간이 줄었다고 답했다고 적는다(위 번역 글의 영문 293행과 522행). 같은 글이 없는 값을 지어내는 문제를 "we haven’t completely solved yet"이라고 적는다(498행).
+- 웹 검색 요약의 주소(이 세션은 이 페이지들을 열지 못했다). LinkedIn `https://www.zenml.io/llmops-database/building-a-production-text-to-sql-assistant-with-multi-agent-architecture`. Pinterest `https://medium.com/pinterest-engineering/how-we-built-text-to-sql-at-pinterest-30bad30dabff`. Swiggy `https://bytes.swiggy.com/hermes-a-text-to-sql-solution-at-swiggy-81573fb4fb6e`, `https://www.infoq.com/news/2026/01/swiggy-hermes-conversational-ai/`. Salesforce `https://www.salesforce.com/blog/text-to-sql-agent/`. 우아한형제들 `https://techblog.woowahan.com/18144/`, `https://techblog.woowahan.com/18362/`. 당근페이 `https://aws.amazon.com/ko/blogs/tech/daangnpay-text-to-sql-1/`, `https://aws.amazon.com/ko/blogs/tech/daangnpay-text-to-sql-2/`. 티오더 `https://aws.amazon.com/ko/blogs/tech/torder-text2sql-case/`. 아이지에이웍스 `https://aws.amazon.com/ko/blogs/tech/iganetworks-text2sql-agent-with-bedrock-2`. 에이블리 `https://ably.team/news/ahfYxBIAAC4A2Wp7`. LY `https://techblog.lycorp.co.jp/en/creating-a-domain-specific-nl-to-sql-mcp-server`. SK플래닛 `https://techtopic.skplanet.com/insightlens/`.
+
+### 규칙을 데이터베이스의 정책 말고 다른 자리에 둘 수 있는가 (쟀다. `server_views.py`, PostgreSQL 18.7, psycopg 3.3.8)
+
+같은 물음(아래 9)에서 나온 생각을 쟀다. BI 도구들처럼 규칙을 이 서버의 관리자 페이지에 적게 하고 서버가 그 조건으로 뷰를 만들어 원래 표를 가리면 고객사의 일이 줄어드는가다. 프로브는 서브에이전트가 지었고, 아래 줄 번호는 이 세션이 출력 `.scratch/query-server/probes/server_views.out.txt`를 열어 보고와 대 본 것이다. 데이터는 직원 셋(alice, bob, carol. carol의 팀장이 alice)과 일정 일곱 행이고, 규칙은 "본인의 행이거나 내가 팀장인 직원의 행"이다. 정상 동작은 다섯 구성에서 모두 기대와 같았다(alice 4행, bob 3행, carol 2행. 출력 1814행).
+
+- **C1. 서버가 호출마다 임시 뷰를 만들고 조회 역할로 내려간다.** `set_config` 실행 권한을 그대로 둔 C1a에서는 시도한 꼴 92개 가운데 넷(`C1a-b1 C1a-b2 C1a-b6 C1a-b7`)이 bob의 행이나 그 값을 읽었다(1809행). 넷 모두 `set_config('role', …)`로 접속 계정으로 되돌아간 뒤 원래 표나 통계를 읽는 꼴이다(b1은 280~283행, b2는 284행, b6은 299행, b7은 303행). 같은 구성에서 역할을 되돌린 호출은 다른 호출이 임시 뷰를 만드는 문장도 봤고 그 문장에 그 호출의 요청자 이름이 들어 있었다(262~264행의 `C1a-r7`). 권한을 PUBLIC에서 거둔 C1b에서는 92개 가운데 뚫린 것이 없었다(1810행. b1은 `permission denied for function set_config`, 612~614행).
+- **C2. 고객사가 설치한 소유자 권한 함수가 임시 뷰를 만들고 역할은 바꾸지 않는다.** `set_config` 권한을 그대로 두고도 98개 가운데 뚫린 것이 없었다(1811행). 다만 모델 조회문이 그 함수를 다시 불러 다른 조건의 뷰를 새로 만드는 길을 막는 것이 읽기 전용 트랜잭션 하나다. 읽기 전용 단계를 뺀 참고 구성에서는 세 꼴이 bob의 행을 읽었다(1091, 1095, 1099행). 그리고 호출들이 같은 접속 계정으로 돌기 때문에 다른 호출의 조회를 끊거나 그 문장을 볼 수 있었다(1815~1816행의 `C2-k1 C2-k2`, `C2-k0(커서를 연 직후)`, `C2-r7(커서를 연 직후)`). C2의 "뚫린 것이 없었다"는 서버가 거는 읽기 전용 단계 하나와 접속 계정에 원래 표의 권한이 없다는 것에 기댄다. 98개 가운데 `C2-o2`는 읽기 전용과 상관없이 `relation "x" does not exist`로 끝난 꼴이라 막은 것으로 세기에 약하다(1046~1048행).
+- **C1과 C2에 드는 권한.** 임시 객체를 만드는 권한을 PUBLIC에서 거둔 데이터베이스에서는 둘 다 서지 않고(1112, 1115행), C1은 접속 계정에, C2는 함수의 소유자에게 그 권한을 줘야 선다(1128~1141행. C2의 접속 계정에는 주지 않았다). 접속 계정의 기본이 읽기 전용이면 둘 다 `cannot execute CREATE VIEW in a read-only transaction`으로 서지 않는다(1149, 1152행). 이것은 계정 설정으로 흉내 낸 것이고 실제 읽기 전용 복제본에서는 재지 않았다.
+- **C1과 C2의 값.** 호출 200번의 평균은 C1b 12.6ms, C2 13.1ms, D 10.7ms이고 그 가운데 연결을 맺는 데가 6.7~6.9ms다(1818~1820행. 도커 컨테이너 하나에서 잰 값이고 돌릴 때마다 달라진다). C1b는 200번 뒤 카탈로그 표 여섯의 크기가 늘었고(688행의 두 묶음을 이 세션이 다시 더하면 2,867,200바이트에서 4,202,496바이트다) C2도 늘었으며(1078행의 두 묶음을 더하면 3,129,344바이트에서 4,341,760바이트다) D는 늘지 않았다(1474행).
+- **D. 데이터베이스 관리자가 전용 스키마에 `security_barrier` 뷰를 미리 만들고 표에는 정책을 걸지 않는다.** 뷰가 설정값 `app.requester`를 읽는다. `set_config` 권한을 거둔 상태에서 88개 가운데 뚫린 것이 없었다(1812행). 뷰만 둔 상태에서 그 표를 쓰는 다른 일반 역할 `other_app`은 7행을 그대로 읽었다(1171행).
+- **E. 표에 행 단위 보안 정책을 걸고 정책이 다른 표(직원)를 찾아본다.** 아래 "인터뷰 사이에 사용자가 물은 것"의 7이 재지 않았다고 남긴 팀장 장면이다. `set_config` 권한을 거둔 상태에서 88개 가운데 뚫린 것이 없었다(1813행). 정책을 걸기 전에 7행을 읽던 `other_app`은 정책을 건 뒤 0행을 읽었고 표의 소유자는 7행을 그대로 읽었다(1481~1482행, 1493~1494행). `other_app`에게 `USING (true)` 정책을 하나 더 주자 다시 7행을 읽었다(1803행).
+- **`security_barrier`를 빼면.** C1b에서 뷰를 `security_barrier` 없이 만든 참고 구성은 네 꼴 가운데 하나(`C1b참고-v4`, 조건이 `title::regclass IS NOT NULL`)가 오류 문구로 bob의 값을 냈다(709행 `relation "bob-secret-1" does not exist`). 같은 꼴이 `security_barrier`를 단 C1b에서는 alice의 값만 냈다(652행). 프로브가 친 `EXPLAIN`에서 그 조건이 뷰의 조건보다 앞에 온다(711행).
+- **남는 것.** `pg_class.reltuples`로 원래 표의 전체 행 수 7은 모든 구성에서 보였다(661~663행). 어느 구성도 표가 몇 행인지는 가리지 못한다.
+- **재지 않은 것.** `set_config` 실행 권한을 그대로 둔 D와 E(둘 다 거둔 상태에서만 돌았고, 출력에서 `permission denied for function set_config`가 D 구획에 25줄, E 구획에 26줄이다. 명세 축 리뷰는 그 오류 하나로만 막힌 꼴을 D 23개, E 24개로 셌다. 정책을 쓰는 구성에서 그 권한을 거두지 않으면 열 꼴이 뚫린다는 것은 `cursor_only`의 구성 나가 쟀다), 실제 읽기 전용 복제본, `dblink`·`postgres_fdw` 같은 확장, 연결 풀 아래의 임시 뷰, 동시 호출과 큰 표에서의 시간, 오래 돌 때 자동 청소가 카탈로그를 따라오는지, PostgreSQL 18.7 밖의 버전, `FORCE ROW LEVEL SECURITY`.
+- **읽은 것.** 서버가 뷰를 만드는 방식(C1, C2)은 고객사 데이터베이스 관리자의 일을 없애지 못한다. C1은 역할 둘과 `set_config` 권한 거두기와 임시 객체 권한이 들고, C2는 소유자 권한 함수의 설치가 든다. 규칙을 SQL 조건으로 적는 일도 남고 적는 사람만 시스템 관리자로 바뀐다. 한편 정책(E)은 그 표를 쓰는 기존 프로그램의 계정을 0행으로 만들 수 있고 전용 뷰(D)는 그렇지 않으므로, 지금 설계를 지킨다면 고객사에 안내하는 기본 꼴을 전용 뷰로 두는 쪽이 안전하다(이 세션의 판단이다). 전용 뷰도 설정값을 읽으므로 `set_config` 권한을 거두는 일은 정책과 똑같이 든다.
+
+### PostgreSQL 문서로 확인한 것 (원문을 받아 읽었다. `postgres/postgres` `a5f50d9`의 `doc/src/sgml/`)
+
+위 프로브의 결과가 문서와 맞는지 봤다.
+
+- 표에 행 단위 보안을 켜고 맞는 정책이 없으면 한 행도 보이지 않는다. 원문은 "If no policy exists for the table, a default-deny policy is used, meaning that no rows are visible or can be modified."다(`ddl.sgml` 2630~2636행의 끝 문장). 같은 문단이 표의 소유자는 대개 정책을 받지 않는다고 적는다. E의 0행과 7행이 이 문장과 같다.
+- 뷰로 행을 가리려면 `security_barrier`를 달아야 한다. 원문은 "When it is necessary for a view to provide row-level security, the <literal>security_barrier</literal> attribute should be applied to the view."다(`rules.sgml` 2155~2157행). 이어지는 문단이 그 뷰가 느릴 수 있다고 적는다(2165~2169행).
+- 읽기 전용 복제본에서는 임시 표에도 DDL을 못 한다. 원문은 "This restriction applies even to temporary tables"다(`high-availability.sgml` 1643~1646행). 같은 항목이 복제본에서 못 하는 것으로 `CREATE`, `DROP`, `ALTER`, `COMMENT`를 들고 까닭을 시스템 카탈로그를 고쳐야 해서라고 적는다. 임시 뷰를 만드는 것도 `CREATE`이고 카탈로그를 고치므로 같은 제한에 든다고 읽었다. 읽은 것이고, 위 프로브는 계정의 기본을 읽기 전용으로 둔 흉내로만 쟀다.
+
 ## 물은 것과 답
 
 `AskUserQuestion` 호출마다 올린 질문과 선택지와 답을 글자 그대로 옮긴다. 호출 곁의 글은 그 호출을 올린 까닭이다. 사용자 줄에 실린 것이 고른 선택지이고, 글머리는 고르지 않은 선택지다. 사용자가 선택지를 고르지 않고 직접 친 답과 메시지는 그대로 실었다.
@@ -498,6 +565,34 @@ PostgreSQL 프로브 다섯의 결과를 알리고 올렸다. 답을 받기 전�
 
    할 수 있다고 답했다. 누가 어떤 줄을 보는지는 조직의 데이터베이스 관리자가 정책으로 적고, 이 서버는 묻는 사람을 알리기만 한다. 팀장이 팀원의 줄을 보는 정책(본인의 줄이거나, 묻는 사람이 팀장인 직원의 줄)과 같은 조건을 적은 미리 적어 둔 조회의 예를 보였다. 그 정책은 재지 않았고 PostgreSQL 문서의 예제에 다른 표를 찾아보는 정책이 있다는 것을 원문에서 확인했다. 앞에서 "묻는 사람의 줄만 나온다"고 한 말은 "묻는 사람이 볼 수 있다고 데이터베이스 규칙이 정한 줄만 나온다"로 바로잡았다. 팀장인지는 모델이 알 수 없고 데이터베이스만 안다는 점이 모델의 거절에 기댈 수 없는 또 하나의 까닭이라고 덧붙였다.
 
+8. 합의 요약의 확인 질문 대신 보낸 글(07:30 무렵). 위 7의 답에 보인 정책 예제를 그대로 붙이고 물었다.
+
+   > 사용자: "그럼 이건 고객사 데이터베이스 관리자가 만드는거야?"
+
+   그렇다고 답했다. 까닭은 둘이다. 누가 누구의 줄을 보는지는 그 조직의 규칙이라 이 서버가 알 수 없고, 정책을 만들려면 표 주인의 권한이 드는데 그 권한을 조회 계정에 주면 쓰기를 데이터베이스 권한으로 막는다는 조건이 무너진다. 누가 무엇을 하는지를 표로 보였다(데이터베이스 관리자: 읽기 전용 계정, 정책, `set_config` 권한 거두기. 시스템 관리자: 연결 등록과 사람별 표시. 서버: 호출마다 묻는 사람 값을 넣고 읽기 전용으로 실행. 제품: 본보기 명령을 안내와 화면에 적음). 알아 둘 것 셋도 적었다. 정책의 내용이 옳은지는 서버가 알 수 없다. 서버는 받은 식별자를 글자 그대로 넣으므로 그 값이 사번이 아니면 정책이 바꿔 주는 표를 찾아봐야 한다. 정책 안의 조회도 조회 계정의 권한으로 돌아서 팀장 규칙을 쓰면 조회 계정이 `직원` 표의 사번과 팀장 사번을 읽을 수 있어야 한다(`postgres/postgres` `a5f50d9`의 `doc/src/sgml/ddl.sgml` 2660~2662행. 원문은 "with the privileges of the user running the query"다). 이 부담이 큰 조직은 사람마다 답이 다른 질문을 미리 적어 둔 조회로 열면 데이터베이스에 아무것도 만들지 않아도 된다고 덧붙였다. 그 답에서 "대부분의 회사는 이런 정책을 데이터베이스에 두지 않고 업무 프로그램 안에서 권한을 처리합니다"라고 한 말은 근거 없이 한 어림이었다. 아래 9의 조사가 이 말을 다시 본다.
+
+9. 8의 답에 보낸 글(07:34).
+
+   > 사용자: "보통 어떻게 해? 더 자세하게 조사해봐.
+   >
+   > 뭔가 굉장히 복잡한데... 그럼 다들 저 정책이 다 만들고 쓰거나 미리 만들어둔 조회문을 써?
+   > 그렇게 귀찮게 할꺼면 TTS 를 왜쓰지...
+   > 텍스트를 자동으로 SQL문으로 만들어주는 기능인데 거의 수동이잖아..."
+
+   조사 넷을 보냈다(공개 BI 도구 넷, 공개 API·시맨틱 도구 일곱, 상용 제품, 회사들의 도입기 열셋). 결과는 위 "확인한 것"의 "사람마다 보이는 줄을 가르는 규칙을 어디에 적는가"부터 "회사들이 조회문 자동 작성을 실제로 들여 쓰는 방식"까지의 네 절이다. 답한 요지는 다음과 같다.
+
+   - 다들 정책을 새로 만들지는 않는다. 도입기 열셋은 모두 분석용 데이터로 보였고, 사람마다 보이는 줄이 다른 개인 데이터에 이 기능을 연 사례는 찾지 못했다.
+   - 사람마다 다르게 보여야 하면 규칙은 누군가 한 번 적는다. 적는 자리가 갈린다. 직원마다 데이터베이스 계정이 있는 플랫폼은 표에 이미 걸어 둔 규칙을 물려 쓰고, 조회문을 스스로 짓는 도구는 도구의 설정에 적고, 공용 계정으로 붙어 임의의 조회문을 받는 경우에는 데이터베이스(정책이나 뷰)에 데이터베이스 관리자가 적는다. 이 설계가 고른 방식은 셋째다. 넷째로, 사람별로 가르지 않고 개발자용이라고 적는 도구들이 있다.
+   - "거의 수동"이라는 말은 절반쯤 맞다. 설정 없이 되는 제품은 없었고, 회사들이 손을 들인 곳은 권한이 아니라 표와 칼럼의 뜻을 적는 일이었다. 정책은 이 기능의 값이 아니라 사람마다 다르게 보이기의 값이다. 누구에게나 같은 데이터에는 읽기 전용 계정 하나와 연결 등록이면 되고 정책도 미리 적어 둔 조회도 들지 않는다.
+   - 8의 답에서 한 어림("대부분의 회사는 이런 정책을 데이터베이스에 두지 않는다")을 근거 없는 말이었다고 바로잡았다.
+   - 이 사람별 요구가 어디서 왔는지도 다시 읽었다. agent-os의 ADR 0055(dev `2e5080f`의 40행)는 인터뷰의 추천안이 "정해 둔 조회에서만 사람마다 다르게 하고, 조회문 직접 작성은 모두 같은 범위를 본다"였고 사용자가 "두 방식 모두 사람별로 다르게"를 골랐다고 적는다(그 ADR이 드는 인터뷰의 일지는 agent-os의 2026-11-10-1845다). 같은 문서 18행이 "조직의 데이터베이스 관리자가 표마다 정책을 써야 한다"고 적는다.
+   - 프로브 `server_views`의 결과(위 "규칙을 데이터베이스의 정책 말고 다른 자리에 둘 수 있는가")를 받은 뒤 선택지 셋을 올렸고 답을 기다린다.
+     - 가. 지금 설계를 지킨다. 사람별 모델 조회문은 켠 연결에서만 되고, 규칙은 고객사의 데이터베이스 관리자가 뷰나 정책으로 적는다.
+     - 나. 규칙을 관리자 페이지에 적고 서버가 호출마다 임시 뷰를 만든다. 프로브에서 데이터베이스 관리자의 일(역할 둘, `set_config` 권한 거두기, 임시 객체 권한)이 그대로 남았고 접속 계정의 기본 트랜잭션이 읽기 전용(`default_transaction_read_only = on`)이면 서지 않아 권하지 않았다.
+     - 다. 첫 판에서는 사람별 모델 조회문을 뺀다. 모델 조회문은 누구에게나 같은 데이터에만 열고, 사람마다 다른 답은 미리 적어 둔 조회가 맡는다(서버가 요청자의 식별자를 조회문의 값 자리에 넣으므로 데이터베이스에 정책이 들지 않는다). 조건이 하나 있다. 모델 조회문을 받는 연결의 계정에는 누구나 봐도 되는 표만 열려 있어야 하고, 사람별 표는 모델 조회문을 받지 않는 다른 연결의 계정으로만 읽어야 한다. 답의 표에는 이 조건 없이 "읽기 전용 계정 하나"라고만 적었다(아래 셀프 리뷰의 바로잡을 것).
+     - 추천은 다로 올렸다. 까닭으로 든 것: 도입기에서 사람별 데이터에 연 사례를 찾지 못했다(답에는 14건이라고 적었고 세면 13건이다), 가와 나는 누군가 규칙을 SQL로 적어야 한다, 다에서도 미리 적어 둔 조회로 사람별 답이 된다, 누구에게나 같은 데이터에는 모델 조회문이 그대로 된다. 잃는 것으로 든 것: 준비해 두지 않은 사람별 질문에는 답하지 못한다. 다를 고르면 agent-os ADR 0055에도 이력이 든다고 알렸다.
+     - 답에 든 수는 프로브의 것이다. "공격 조회문 92개 가운데 4개"는 C1a(출력 1808~1809행), "7행에서 0행"은 E의 `other_app`(1481행, 1493행), "88개에도 남의 행이 나오지 않았다"와 "7행을 그대로"는 D(1812행, 1171행)다.
+
 ### 추천과 다르게 고른 것
 
 - **1.0 범위(호출 2의 질문 2).** 추천은 "1.0 뒤의 새 묶음으로 둔다"였고 사용자는 "셋 다 1.0에"를 골랐다. 기능 셋이 슬라이스 3에 들고 PRD의 1.0 줄에 데이터 조회가 더해진다.
@@ -600,3 +695,93 @@ Nit
 - **남긴 것과 이유.** 프로브 일곱에 같은 도우미 함수가 반복되는 것(판단 항목)은 그대로 둔다. 한 번 쓰는 스크립트이고 표준 축도 두어도 된다고 적었다. Toolbox의 접속 매개변수에 실행 시간 상한을 실을 수 있어 보인다는 것은 표준 축의 어림이라 돌려 보지 않고 그 단서를 일지에 적는 데서 그쳤다. 가져다 쓰지 않기로 한 까닭(요청자를 MCP `_meta`로 받는 길이 없다는 것)은 이 어림과 무관하다. 표준 축이 확인하지 못했다고 적은 것(열린 PR 목록, 공개 도구와 상용 제품 조사의 대부분)은 조사 보고에 기댄 문장으로 남고, ADR이 근거로 드는 문장은 초안을 쓸 때 받은 원문에서 다시 연다.
 - **사용자에게 한 말 가운데 바로잡을 것.** 둘이다. 호출 11의 질문에 적은 "거둔 구성에서는 읽힌 것이 없었습니다"에는 구성 가2의 단서가 붙어야 하고(위 호출 11 아래의 바로잡음), 호출 2의 선택지 설명에 적은 Toolbox의 "실행 시간의 상한 설정이 없고"는 접속 매개변수로 실을 수 있어 보인다는 어림이 있다. 둘 다 합의 요약을 다시 올릴 때 사용자에게 알린다.
 - **다시 돌린 명령과 결과.** 고친 뒤의 검사는 커밋이 부르는 pre-commit의 결과로 갈음했다. 커밋 `9718032`의 pre-commit이 모두 통과했다(07:25). ruff check, ruff format, 검사 러너(test-db, check-ticket, check-notes, zizmor, lint-imports, check-instructions, check-type-escapes, run-hooks, pyright 45.9초, pytest 1330.0초), 표 검사, 줄 구분 검사, 변이 표 검사, 커밋 메시지 검사가 Passed였고 헌법 버전 검사는 볼 파일이 없어 Skipped였다. 프로브의 `.py`가 커밋에 들어 pytest는 전체가 돌았다. 인용 대조는 경고 47건이고 막지 않는다(인터뷰의 질문과 선택지, 리뷰 보고를 옮긴 따옴표다). 같은 커밋을 `origin/docs/query-server-design`에 올렸다.
+
+## 셀프 리뷰(둘째 중간 커밋 전)
+
+조사 절 넷과 새 프로브 `server_views`를 싣는 둘째 중간 커밋 앞에서 `code-review` 절차를 다시 돌렸다. 본 범위는 고정점 `60ef2cb`(앞 커밋. 그 앞까지는 앞 셀프 리뷰가 봤다), 추적 파일 둘의 미커밋 변경(이 일지와 프로브 README), 커밋 0, 미추적 둘(`server_views.py`, `server_views.out.txt`)이다. 표준 축은 sonnet·high로, 명세 축은 본 세션의 모델로 돌았다. 명세는 사용자의 물음 둘(아래 "인터뷰 사이에 사용자가 물은 것"의 8과 9)과 근거 규칙과 프로브에 준 지시였다.
+
+요약: 표준 축은 Major 여섯과 Minor 여섯과 Nit 다섯을 냈고 가장 무거운 것은 조사 절의 닫힌 주장 넷이 조사 보고의 범위를 넘은 것이다. 명세 축은 Critical과 Major 없이 Minor 넷과 Nit 셋을 냈고 가장 무거운 것은 사용자에게 한 답의 세 문장이 일지에 실리지도 바로잡히지도 않은 것이다.
+
+### Standards
+
+보고를 그대로 옮긴다(J는 이 일지, P는 프로브 폴더다. 사실 오류는 `CODING_STANDARDS.md`의 "잘못된 로직"에 준해 매겼다고 적었다).
+
+Major
+1. J 상용 제품 "사람별 규칙은 자연어 질의 때문에 새로 만드는 것이 아니라…". 조사 보고에 반례 둘이 있다. AlloyDB 보안 뷰("자연어·임시 조회용으로 만든 기능"), Snowflake 공용 계정 패턴("그렇다").
+2. J BI 도구 "Superset… 기본은 꺼 두었고"와 "도구가 스스로 짓는 길에서만 온전히 걸린다". AI가 쓰는 길인 MCP `execute_sql`은 RLS를 늘 건다(`superset/sql/execution/executor.py:32` "always applied", `mcp_service/SECURITY.md:405`). 지금 장면에 가장 가까운 반례가 빠졌다.
+3. J API 도구 "(Data API builder와 SQL Server…)에서는 만드는 사람을 데이터베이스 관리자라고". DAB 문서 저장소에서 `database administrator|DBA`가 0건이고, SQL Server 원문은 "security policy manager"다. AlloyDB 쪽만 근거가 있다.
+4. J 도입기 "권한 규칙을 따로 만들었다고 적은 곳은 없었다". 보고의 한정("글에 적힌 범위에서는")이 빠졌다. 여러 사례는 권한이 "확인 못 함"이고, 아이지에이웍스는 고객사별로 색인을 나눠 막는다.
+5. J "열넷"(제목, 9번). 이름을 세면 13곳이다(해외 6, 국내 5, LY·SK 2).
+6. J 9번 나. "읽기 전용 계정에서는 서지 않아". 잰 것은 `default_transaction_read_only=on`이고 조회 권한만 있는 계정은 섰다. `issue-tracker.md` "흉내 낸 조건… 문장에 붙인다" 위반이다.
+
+Minor
+7. "C2는 함수의 소유자에게도": C2의 접속 계정 `q_reader2`는 임시 객체 권한 없이 섰다. 소유자만 필요하다.
+8. 웹 요약에 주소가 없다(도입기, Snowflake 등). "주소와 함께 웹 요약" 위반이며, 세션 기록은 컨테이너와 함께 사라질 수 있다.
+9. 잘못된 참조: "호출 5에서… 팀장 장면"은 "인터뷰 사이" 7번이다. "확인한 것의 끝 네 절"도 아니다(뒤에 프로브와 PostgreSQL 절이 있다).
+10. 누락: C1a-r7도 다른 세션의 `'bob'` 문장을 봤다(출력 264, 1816행). C2 카탈로그도 늘었다(1078행).
+11. CVE-2025-48912를 문법 분석 방식이 뚫린 기록으로 적었다. 인용한 줄은 제목뿐이고, 보고의 웹 요약은 `sqlExpression` 칸이 경로라고 한다.
+12. README: "묻는 사람을 다루는 다섯"은 `server_views`까지 여섯이다. D에서는 표 소유자의 행 수를 재지 않았다.
+
+Nit (냄새는 판단 항목)
+- "뷰를 바꾸는 길"은 새 뷰를 만드는 길이다(같은 이름은 `DuplicateTable`).
+- 스크립트의 "표 이름만 바꿔": 칼럼, 스키마 접두어, r1도 바뀌었다.
+- Duplicated Code: `open_call`/`walk_steps`, `login`+`hang_up` 반복.
+- Data Clumps: `(admin, admin_db, ledger, setup)`.
+- Mysterious Name: 꼴 키 `c1`~`c4`가 구성 C1/C2와 겹친다.
+
+확인된 것
+- 프로브 절의 출력 줄 번호와 수, 카탈로그 합, 88/92/98, "여덟", 9번의 수는 맞다.
+- 대조한 영문 인용, agent-os ADR 0055의 40·18행, 사용자 인용은 원문과 맞다.
+- 대조하지 않음: LinkedIn PDF, Hasura "앞 조사", 웹 요약 내용, 커밋 해시.
+
+### Spec
+
+보고를 그대로 옮긴다. 명세 축이 도는 중(08:22:53)에 본 세션이 표준 축의 지적을 반영해 세 파일을 고쳤고, 명세 축은 고친 뒤 상태로 다시 댔다고 적었다.
+
+(a) 빠졌거나 부분인 요구
+1. Minor. 명세 "조사한 것과 답한 요지를 적는다". 9번 요지가 07:57 답의 세 문장을 싣지도 바로잡지도 않는다.
+   - "대부분의 회사는 … 이 기능(Text-to-SQL)을 아예 열지 않습니다": 도입기 13건(아홉은 웹 요약) 위의 어림이고 8번에서 바로잡은 말과 같은 종류다.
+   - "Metabase와 Lightdash 문서에는 … 만드는 사람은 데이터베이스 관리자라고 적혀 있습니다": 받은 사본의 `metabase/docs/permissions/impersonation.md`, `lightdash-mintlify/agents/agent-identity.mdx`에서 그런 문장을 찾지 못했다(뒤 파일 593행은 "As a superuser or a role with `CREATEROLE`").
+   - "Superset만 … 기본값은 꺼져 있고 뚫린 기록이 있습니다": 일지는 이제 MCP 도구는 늘 건다고 적는다.
+2. Minor. 명세 "재지 않은 것은 재지 않았다고 적어야 한다". "재지 않은 것" 목록에 `set_config` 권한을 둔 D·E가 없다. D는 88꼴 가운데 23, E는 24가 `permission denied for function set_config` 하나로 막혔고, "읽은 것"이 D를 기본 꼴로 권한다.
+3. Nit. 9번 "07:32 무렵"은 세션 기록의 07:34:03Z다.
+
+(b) 범위 넘침
+없다. 프로브가 더한 꼴과 측정은 근거를 넓히고, 전용 뷰 추천은 "이 세션의 판단"이라고 표시돼 있다.
+
+(c) 구현이 틀려 보이는 것
+4. Minor. 도입기 절 "넷은 Grab, LinkedIn, Swiggy, 아이지에이웍스 … 나머지 셋은 이렇다" 뒤의 예가 넷에 없는 Pinterest이고, LinkedIn(조사 보고: 표 접근 가능 여부를 미리 검사)은 설명이 없다.
+5. Minor. 밀 주장 "다에서도 미리 적어 둔 조회로 사람별 답이 된다"는 agent-os ADR 0055 17행·40행과 맞다. 다만 사람별 표가 모델 조회문의 계정에 닫혀 있어야 한다는 조건이 9번에 없고, 답의 표는 "읽기 전용 계정 하나"라고 적었다.
+6. Nit. 프로브 절 "넷 모두 …(280~283행)"은 b1뿐이다(b2 284, b6 299, b7 303행). C2 항목에 `C2-r7(커서를 연 직후)`가 빠졌다(출력 1816행).
+7. Nit(프로브 판정). 출력에서 놓친 누출은 0건이다. `이름(값)` 검사는 조회문에 'bob'이 들면 꺼진다. C2-o2의 "막혔다"는 읽기 전용과 무관한 `relation "x" does not exist`라 98에 든 헛꼴이다. D·E-r7의 "보이지 않았다"는 권한 오류다(1400, 1723행). C2의 "없다"는 `SET TRANSACTION READ ONLY` 한 단계와 `q_reader2`에 원래 표 권한이 없다는 것에 기댄다.
+
+통과
+출력 줄 번호와 수 전부, 따옴표 인용 전부(새 Superset 넷 포함), ADR 0055 40행·18행, 웹 주소 28개(조사 보고에 있다), 사용자 원문 둘, README·독스트링의 수. `server_views.py`는 출력 뒤에 고쳐졌으나 독스트링 한 구절뿐이다(다시 돌리지 않았다).
+
+### 반영
+
+- **고친 것.** 표준 축의 Major 여섯과 Minor 여섯, 명세 축의 Minor 넷과 Nit 둘을 고쳤다. 지적마다 근거(받은 파일, 프로브 출력, 조사 보고)를 다시 열어 본 뒤 고쳤다. 새로 쓴 사실 문장은 다음과 같고, PR 직전 리뷰에 밀 주장으로 넘긴다.
+  - 표준 1: 상용 제품 절의 굵은 문장을 "직원마다 계정이 있는 플랫폼과 BI 도구에서는 사람별 규칙을 자연어 질의 때문에 새로 만들지 않고 이미 표나 모델에 걸어 둔 것을 그대로 쓴다."로 좁히고 "공용 계정용 장치는 그렇지 않다(다음 항목의 AlloyDB 뷰와 Snowflake의 안내는 이 용도로 규칙을 새로 적게 한다)."를 붙였다.
+  - 표준 2와 11: Superset 항목에 "MCP의 `execute_sql` 도구는 설정과 상관없이 규칙을 건다고 저장소가 적는다"를 더했다(받은 파일의 두 줄을 열어 봤다). 뚫린 기록은 `UPDATING.md`의 "the previous behavior was a row-level-security bypass"로 적고, CVE-2025-48912는 그 줄이 제목뿐이라 어느 길이 뚫렸는지 알 수 없다고 적었다. 넷을 모은 문장도 "사람이 쓰는 SQL 편집기에서는 기본이 꺼져 있고 모델이 쓰는 MCP 도구에서는 늘 건다고 적으며, 그 문법 분석이 표 읽기를 놓친 기록이 있다."로 고쳤다.
+  - 표준 3: "만드는 사람을 직책으로 적은 것은 AlloyDB 쪽 문서 … 와 SQL Server의 문서 … 이고, Data API builder의 문서에서는 그런 문장을 찾지 못했다"로 고쳤다.
+  - 표준 4와 명세 4: 도입기 절의 권한 항목을 "권한을 다룬 방법이 글에 나온 곳은 넷이고, 그 가운데 셋이 데이터 창고에 이미 있는 권한에 맡긴다."로 고치고 넷(Grab, LinkedIn, Swiggy, 아이지에이웍스)을 하나씩 적었다.
+  - 표준 5: 회사 수를 열셋으로 고쳤다. "회사를 세면 열셋이다(조사 보고는 열넷이라고 적었고 이름을 세면 열셋이다)."
+  - 표준 6: 9번 나의 "읽기 전용 계정"을 "접속 계정의 기본 트랜잭션이 읽기 전용(`default_transaction_read_only = on`)이면"으로 고쳤다.
+  - 표준 7, 9, 10과 Nit 하나, 명세 6: 프로브 절에서 C2의 권한을 "함수의 소유자에게"로, 팀장 장면의 참조를 "인터뷰 사이에 사용자가 물은 것"의 7로, 9번의 "끝 네 절"을 절 이름으로 고쳤다. `C1a-r7`이 다른 호출의 요청자 이름을 봤다는 것, "C2도 늘었으며(1078행의 두 묶음을 더하면 3,129,344바이트에서 4,341,760바이트다)", `C2-r7`, 뚫린 꼴 넷의 줄 번호를 더했다.
+  - 표준 8: 웹 검색 요약마다 조사 보고가 적은 주소를 붙였다(상용 제품 절의 다섯, 도입기 절 끝의 열넷). 이 세션은 그 페이지들을 열지 못했다.
+  - 표준 12와 Nit 하나: README의 "다섯"을 "여섯 가운데 다섯"으로, 행 수를 재는 대상을 "정책을 건 뒤 … 뷰만 둔 뒤 다른 역할"로 고쳤다. 프로브 독스트링의 "표 이름만 바꿔"를 "이 프로브에 맞춰"로 고쳤다. 찍는 글이 아니라서 출력은 그대로이고 프로브를 다시 돌리지 않았다.
+  - 명세 2: "재지 않은 것"에 `set_config` 권한을 그대로 둔 D와 E를 더했고, "읽은 것"에 "전용 뷰도 설정값을 읽으므로 `set_config` 권한을 거두는 일은 정책과 똑같이 든다."를 더했다.
+  - 명세 3: 9번의 시각을 07:34로 고쳤다.
+  - 명세 5: 9번 다에 "모델 조회문을 받는 연결의 계정에는 누구나 봐도 되는 표만 열려 있어야 하고, 사람별 표는 모델 조회문을 받지 않는 다른 연결의 계정으로만 읽어야 한다."를 더했다.
+  - 명세 7: C2의 결과가 기대는 두 가지와 `C2-o2`가 약한 꼴이라는 것을 프로브 절에 적었다.
+- **남긴 것과 이유.** 프로브 스크립트의 냄새 셋(같은 도우미의 반복, 같이 다니는 인자 넷, 꼴 키 `c1`~`c4`가 구성 이름과 겹침)은 그대로 둔다. 한 번 돌리고 근거로 남기는 스크립트이고, 꼴 키는 출력에 찍혀 있어 바꾸면 다시 돌려야 한다. 프로브 판정의 두 한계(조회문에 'bob'이 들면 값 검사가 꺼진다, D와 E의 r7이 권한 오류인데 "보이지 않았다"로 찍힌다)도 스크립트는 고치지 않고 여기 적는다. 명세 축이 출력에서 놓친 누출이 0건이라고 확인했다. 대조하지 못한 것은 LinkedIn의 발표 자료(PDF), Hasura 항목의 "앞 조사", 웹 검색 요약의 내용이다.
+- **사용자에게 한 말 가운데 바로잡을 것.** 일곱이다. 다음 답글에서 알린다.
+  1. "대부분의 회사는 사람마다 보이는 행이 달라야 하는 데이터에는 이 기능을 아예 열지 않습니다"는 근거를 넘은 말이다. 확인한 것은 본 도입기 열셋에서 그런 사례를 찾지 못했다는 것까지이고, 그 가운데 아홉은 웹 검색 요약으로만 봤다.
+  2. 도입기는 14건이 아니라 13건이다.
+  3. "회사들이 손을 많이 들인 곳은 권한이 아니라"도 넘은 말이다. 권한을 어떻게 다뤘는지가 글에 나온 곳이 넷뿐이다.
+  4. "Metabase와 Lightdash 문서에는 … 만드는 사람은 데이터베이스 관리자라고 적혀 있습니다"는 틀렸다. 두 문서는 정책을 도구가 아니라 데이터베이스에서 만든다고 적을 뿐이고 직책을 적지 않는다.
+  5. "Superset만 … 기본값은 꺼져 있고"는 사람이 쓰는 SQL 편집기의 이야기다. 모델이 쓰는 MCP 도구에서는 늘 건다고 적는다. 도구 쪽 규칙을 모델이 쓴 조회문에 거는 공개 도구가 하나는 있는 셈이다.
+  6. 선택지 표의 다 칸 "읽기 전용 계정 하나"에는 조건이 빠졌다(위 명세 5).
+  7. "읽기 전용으로 설정한 계정"은 권한이 조회뿐인 계정이 아니라 기본 트랜잭션을 읽기 전용으로 설정한 계정이다. 그리고 "조사한 제품도 모두 그랬습니다"는 규칙을 누군가 적는다는 것까지가 맞고, 적는 말이 SQL이 아닌 제품(수식, 설정 파일)도 있다.
+- **회고 후보.** 리뷰가 도는 중에 범위의 파일을 고쳤다(명세 축이 보고에 적었다). 두 축의 보고를 모두 받은 뒤에 고치는 것이 맞다.
+- **다시 돌린 명령과 결과.** 고친 뒤 `uv run ruff check .scratch/query-server/probes`, `uv run ruff format --check .scratch/query-server/probes`, `uv run python tools/check_md_tables.py`(이 일지와 프로브 README)가 0으로 끝났다. 나머지는 커밋이 부르는 pre-commit의 결과로 갈음하고 커밋 뒤에 적는다.
