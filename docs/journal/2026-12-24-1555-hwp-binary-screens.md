@@ -124,10 +124,14 @@ CLI 0.7.5가 끝까지 돌았다(`review_completed`, 기준 `origin/dev` `416a85
     > 확정본으로 되돌리기
   - 되돌린 화면과 고친 메모를 함께 올렸고(버전 `1798099531-19b4`), 다시 받은 두 파일의 sha256이 머리의 값과 같다. `try.dc.html`은 옮겨 둔 확정본과 같아 저장소에서는 바뀌지 않았다.
 - PR 258이 먼저 병합되어 `origin/dev`(`45e6f8d4`)를 합쳤다. 대기열 `review-report-journal-lag`의 한 줄이 부딪쳐 dev의 줄을 받고, 이 브랜치의 회차를 27회차로 다시 더했다.
+- 첫 회차를 반영한 커밋 `d4e5a5fd`가 pre-commit을 모두 통과했다(17:29~17:31). PR 260이 병합된 dev도 합쳐 머리 `c614edb7`로 푸시했다.
+- **둘째 회차(머리 `c614edb7`).** claude-review는 지적이 없었다. CodeRabbit은 무료 리뷰 한도에 걸려 보지 않았고 52분 뒤에 풀린다고 답했다. 마지막으로 본 커밋은 `d97524e2`다.
+  - CI는 `web` 잡의 시험 하나로 빨갰고(`DocumentsPage.test.tsx` 134행, `1,284`를 찾지 못했다) `verify`가 따라 빨갰다. 이 PR은 `web/`을 바꾸지 않았고 대기열 `documents-page-count-test-races-list-fetch`가 다루는 시험이다. 실패한 잡만 다시 돌려 2,071개가 모두 통과했다. dev의 푸시 CI(`602596ca`)도 첫 시도가 같은 시험으로 빨갰고 둘째 시도에 통과했다.
+- 기다리는 사이 PR 255가 병합되어 `origin/dev`(`f79405fc`)를 다시 합쳤다. 대기열 `review-fix-sentence-overstates-adr`의 한 줄이 부딪쳐 dev의 줄을 받고 이 브랜치의 25회차를 다시 더했다. PR 255가 "변경 기록"을 "감사 기록"으로 바꿨는데, `.scratch/hwp-binary/`에는 옛 이름이 없다(grep으로 봤다).
 
 ## 회고
 
-후보 열하나를 냈고 승인 일곱, 기각 넷이다. 사용자에게 넘긴 것은 없다. 승인한 일곱은 대기열에 두고 이 PR에서 반영하지 않는다. 만료할 항목은 없었다.
+후보 열넷을 냈고 승인 아홉, 기각 다섯이다. 사용자에게 넘긴 것은 없다. 승인한 아홉은 대기열에 두고 이 PR에서 반영하지 않는다. 만료할 항목은 없었다.
 
 - **승인.**
   1. `ui-design-text-checked-after-confirm` 5회차. 표 모양의 "약 1.5배"를 ADR 0044의 표에서 한 줄만 보고 셈했다. 옮긴 뒤에 화면의 글을 ADR과 대 볼 때도 찾지 못했고, 셀프 리뷰가 찾아 확정을 거두고 다시 확정받았다. 다섯 번째라 chore가 반영할 차례다.
@@ -137,11 +141,14 @@ CLI 0.7.5가 끝까지 돌았다(`review_completed`, 기준 `origin/dev` `416a85
   5. `extract-tool-results-after-compaction` 22회차. 사용자의 답 원문과 표준 축의 원 보고를 꺼내는 스크립트를 스크래치에 새로 썼다.
   6. `review-fix-sentence-overstates-adr` 25회차. 셀프 리뷰를 반영하며 기능 계획에 쓴 문장이, PR 256이 들어온 뒤에야 맞는 일을 지금의 일처럼 적었다. 실패를 적는 함수를 열지 않고 썼고, PR 직전 리뷰가 찾았다.
   7. `queue-round-collision-after-expiry` 11회차. 위의 4가 PR 258과 같은 수를 적어 dev를 합칠 때 부딪쳤다.
+  8. `documents-page-count-test-races-list-fetch` 13회차. 고침이라 횟수를 기다리지 않는 항목인데 반영할 차례가 오지 않아, 이 PR과 dev의 CI가 같은 날 빨갰다.
+  9. `coderabbit-limit-leaves-reflect-commit-unreviewed` 19회차. 첫 회차를 반영한 커밋이 한도에 걸렸다.
 - **기각.**
   1. 40줄을 넘는 스크립트를 셸에 바로 넣은 것. 이미 있는 훅이 막았고 파일로 써서 돌렸다.
   2. `.env`를 빼지 않고 폴더 전체를 grep한 것. 이미 있는 훅이 막았다.
   3. 명세 축 보고의 머리에 적힌 Minor 수가 목록보다 하나 적은 것. 일지로 옮기며 세어 바로 알았고, 목록의 표시를 따랐다.
   4. 새 글꼴 조각이 필요한 까닭을 화면의 글자로 잘못 짚은 것. 점검 스크립트를 다시 돌려 메모의 글자였음을 찾았다.
+  5. 불안정한 시험을 고치는 새 세션 카드를 스스로 내려 한 것. 이미 있는 훅이 막았고, 그 일은 대기열과 "다음"에 적었다.
 - **일지에만 남기는 것.** 이번에도 화면을 띄워 재지 않았다(`ui-design-board-height-unmeasured`가 다루는 자리다). 설명이 한 줄 늘어난 만큼 보드의 높이를 20씩 늘렸는데 이것도 어림이다. 잘린 화면을 찾은 것은 아니라 회차로 세지 않는다.
 
 ## 다음
@@ -150,6 +157,7 @@ CLI 0.7.5가 끝까지 돌았다(`review_completed`, 기준 `origin/dev` `416a85
 - 명세는 `.scratch/hwp-binary/design/README.md`의 "명세가 정할 것"과 ADR 0037과 0044의 "명세에 넘기는 것"을 하나씩 정하거나 사용자에게 묻는다. 먼저 볼 것은 셋이다. 문단과 표가 한 조각에 함께 든 때의 결과 카드, 일부만 읽었다는 칸을 어느 색인 버전에 맞춰 바꿀지(기능 계획의 "명세가 정할 것" 항목), '다시 수집'을 누르고 기다리는 동안의 단추와 알림이다.
 - "옛 설정으로 검색 중"의 문구는 qdrant-search가 짓는다(PR 256). 그 PR이 병합되었는지와 문구가 바뀌었는지를 명세를 쓰기 전에 본다.
 - `/ui-design` 6을 고치자는 대기열 항목 둘이 다섯 번에 이르렀다(`ui-design-text-checked-after-confirm`, `ui-design-unreported-divergence`). chore를 고를 때 `ui-design-confirm-question-scope`와 `ui-design-fixed-screen-not-reconfirmed`를 함께 묶는다.
+- chore를 고를 때 `documents-page-count-test-races-list-fetch`를 먼저 본다. 웹을 바꾸지 않은 PR과 dev의 CI를 거듭 빨갛게 하고(13회차), 고치는 방법은 그 항목에 이미 있다.
 - 원격 브랜치 `docs/doc-permission`이 남아 있다. 앞 세션에서 넘어온 것이고 이 세션은 지우지 않았다.
 - `.claude/worktrees/.tidy-trash/`에 앞선 정리가 지우지 못한 `.venv` 넷이 남아 있다. 쥔 프로세스가 끝난 뒤의 `tidy-checkouts`가 다시 비운다.
 - 주 체크아웃 미갱신: 루트는 dev. 워크트리에서 병합하므로 당기지 않는다. 다음 세션이 첫 턴에 `tidy-checkouts`로 당긴다.
