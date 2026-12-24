@@ -1,0 +1,17 @@
+이미지: qdrant/qdrant@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d 크기 276438664 사용자 1000:1000
+컨테이너 안의 사용자 번호: 1000
+루트에 쓰기: touch: cannot touch '/probe': Read-only file system
+키 없이 목록 보기: 401, 키를 붙이면: 200
+키 없이 만들기: 401
+키 없이 지우기: 401
+내장 화면: 401, 건강 확인: 200 200
+컨테이너 안에서 bash로 하는 건강 검사의 종료 코드: 0
+틀린 질문의 응답: 422
+로그 35줄, 낱말 번호가 든 줄 0, 값 이름이 든 줄 0, 키가 든 줄 0
+질문을 보낸 요청의 로그 한 줄:
+2026-12-24T01:07:33.500230Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chunks_probe/points/query HTTP/1.1" 200 96 "-" "curl/8.5.0" 0.001120
+사용 정보 전송을 말하는 줄:
+2026-12-24T01:07:32.858861Z  INFO qdrant: Telemetry reporting disabled
+/profiler/slow_requests: 응답 200, 키 없이 401, 낱말 번호가 든 줄 0
+/telemetry: 응답 200, 키 없이 401, 낱말 번호가 든 줄 0
+/metrics: 응답 200, 키 없이 401, 낱말 번호가 든 줄 0

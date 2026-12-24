@@ -249,8 +249,9 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘(내장 `/security-review
 
 ## 커밋과 PR
 
-- **커밋 넷과 합치기 둘.** `9356e4cb`(티켓, 명세, ADR, 기능 계획)와 `fd908305`(PR 직전 리뷰의 반영)는 문서만 들어 문서 시험만 돌았다. `78507223`은 `origin/dev`(`f3659bf4`, PR 259)를 합친 것이고 충돌이 없었다. 하네스 문서 셋은 `cbdcaf7b`에 따로 담았다. `.claude/`와 `.github/`의 글은 문서로 치지 않아 커밋이 전체 pytest를 돈다. 처음 시도는 검사 열이 모두 지난 뒤(pytest 1862.2초) 제목이 87자라 막혔고, 제목을 줄여 다시 돌렸다(pytest 1565.4초). 넷째는 이 회고와 대기열과 아래 합치기에서 고친 것이다.
+- **커밋 넷과 합치기 셋.** `9356e4cb`(티켓, 명세, ADR, 기능 계획)와 `fd908305`(PR 직전 리뷰의 반영)는 문서만 들어 문서 시험만 돌았다. `78507223`은 `origin/dev`(`f3659bf4`, PR 259)를 합친 것이고 충돌이 없었다. 하네스 문서 셋은 `cbdcaf7b`에 따로 담았다. `.claude/`와 `.github/`의 글은 문서로 치지 않아 커밋이 전체 pytest를 돈다. 처음 시도는 검사 열이 모두 지난 뒤(pytest 1862.2초) 제목이 87자라 막혔고, 제목을 줄여 다시 돌렸다(pytest 1565.4초). 넷째는 이 회고와 대기열과 아래 합치기에서 고친 것이다.
 - **둘째 합치기.** 하네스 커밋이 도는 동안 PR 262(eval-screen 티켓, `17b14c80`)가 병합되어 `2d88f9f5`로 합쳤다. 충돌은 `.scratch/change-log/plan.md` 하나이고, 두 기능이 같은 자리에 더한 문단을 둘 다 남겼다. 그 PR이 이 기능에 일 하나를 되넘겼다. ID 칼럼을 바꾸는 확인 창에 평가 세트의 이름과 기대 근거의 수를 보이는 일을 나중에 지어지는 쪽이 맡는다는 것이다. eval-screen은 release-0-1이 기다리는 기능이고 이 기능은 release-0-1 뒤라, 보통은 이 기능의 몫이다. 그런데 명세와 티켓 19는 셀 곳이 없다며 고정 문장만 적고 있었다. 명세 "화면"과 "확정한 그림과 다르게 짓는 것", 티켓 19를 두 갈래로 고쳤다. 먼저 지어져 있으면 그림대로 이름과 수를 보이고, 아직이면 고정 문장이다. eval-screen의 티켓 07이 이 명세를 옛 행 번호로 가리키던 것은 절 이름으로 바꿨다.
+- **셋째 합치기.** 넷째 커밋(`7543a288`)이 도는 동안 PR 256(qdrant-search 설계, ADR 0046)이 병합되어 다시 합쳤다. 충돌은 `.scratch/change-log/plan.md`, `.scratch/hwp-binary/plan.md`와 대기열 항목 셋이다. 문단과 회차를 양쪽 모두 남겼고, hwp-binary 계획의 "다른 기능과 닿는 자리" 문단은 그 PR이 고친 쪽을 두었다. 그 결정이 티켓 03에 걸린다. 갱신일은 검색 사본에도 들어 있어, 조각의 갱신일을 고치는 작업 단위가 반영 대기 표시를 함께 남겨야 한다. qdrant-search는 0.1.0에 실려 이 기능보다 먼저 지어지므로 명세 "동기화의 공통 규칙에서 바뀌는 것"과 티켓 03에 적었다.
 - **다시 돌린 명령과 결과.** 커밋의 검사 러너가 pytest, pyright, import 경계, 문서 검사를 돌았고 모두 통과했다. 바뀐 파이썬 파일이 없어 커밋의 ruff는 건너뛰었으므로 `uv run ruff check .`과 `uv run ruff format --check .`을 따로 돌렸고 둘 다 0이다. dev를 합칠 때마다 `tools/plan_table.py --check`와 `tools/check_adr_pointers.py`가 0이다. 웹 검사는 `web/`을 고치지 않아 돌리지 않았다.
 - **인용 대조의 경고.** 티켓 17, 18, 21의 경고는 원문이 화면 그림(`.scratch/db-source/design/*.dc.html`)에 글자 그대로 있어 그대로 둔다.
 
@@ -258,7 +259,7 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘(내장 `/security-review
 
 후보 열여섯을 냈다. 승인 열(모두 회차), 기각 여섯이고 넘긴 것은 없다. 승인한 것은 대기열에 두었고 이 세션에서 반영한 것은 없다. 만료할 항목은 없었다(`tools/queue_open_rows.py`).
 
-승인하고 이미 있는 항목에 회차를 더한 것(병합된 PR 262와 열린 PR 256이 먼저 적은 회차가 있으면 그 다음 수로 적었다):
+승인하고 이미 있는 항목에 회차를 더한 것(먼저 병합된 PR 262와 256이 먼저 적은 회차가 있으면 그 다음 수로 적었다):
 
 1. **커밋 제목이 긴 것을 전체 검사가 끝난 뒤에야 알았다.** 87자 제목이 72자 제한에 걸렸고 약 31분을 다시 썼다. 메시지 파일의 경로를 같은 명령의 변수로 적어 훅이 지나쳤다. 이 항목이 처방한 그대로다. `commit-msg-file-path-in-variable` 12회차. 다시 돌리기 전에는 `tools/check_commit_msg.py`를 직접 불러 제목을 먼저 봤다.
 2. **리뷰를 반영하며 쓴 문장이 근거보다 넓었다.** 하네스 문서 셋의 상한 문장(표준 축 7)과 겹친 글을 다시 읽는 규칙(`bug-perf-review` 3)이다. `review-fix-sentence-overstates-adr` 28회차.
@@ -287,6 +288,6 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘(내장 `/security-review
 - **사용자에게 물을 것 셋이 티켓에 있다.** 22를 시작하기 전에 SQL Server 이미지의 사용 계약을 CI에서 써도 되는지, 07에서 `.coderabbit.yaml`에 데이터베이스의 글에 관한 예외를 적을지, 24에서 꺼진 암호화 접속 칸의 그림을 확정받는 일이다.
 - **25는 벤더의 설명서 원문을 열 수 있는 곳에서 한다.** 이 컨테이너의 네트워크는 `docs.tibero.com`과 `docs.oracle.com`을 막는다.
 - **명세의 프로브를 다시 돌리면 먼저 고칠 것.** `.scratch/db-source/probes/spec-reads/`의 `run.py`와 `probe.py`는 오류 글을 자른 뒤에 비밀번호를 가린다. 가린 뒤에 자르게 고친다.
-- **형제 PR과의 글자 충돌.** 열린 PR 256이 `.scratch/doc-permission/plan.md`, `.scratch/hwp-binary/plan.md`, `.scratch/change-log/plan.md`와 대기열 항목 셋(`cloud-session-manual-setup`, `journal-counts-stale-after-late-edits`, `review-fix-sentence-overstates-adr`)을, PR 261이 `.scratch/hwp-binary/plan.md`를 함께 고친다. 뒤에 병합하는 쪽이 두 쪽의 문단과 회차를 모두 남긴다.
+- **형제 PR과의 글자 충돌.** 열린 PR 261이 `.scratch/hwp-binary/plan.md`를 함께 고친다. 뒤에 병합하는 쪽이 두 쪽의 문단을 모두 남긴다.
 - **주 체크아웃 미갱신: 루트는 dev.** 앞 지시문이 넘긴 줄이고, 클라우드 세션이라 당기지 못한다. 다음 로컬 세션이 `tidy-checkouts`를 돈다.
 - **원격 브랜치 남음.** `docs/db-source-spec`이 남아 있다. 클라우드 세션의 git 프록시가 지우는 푸시를 403으로 거절한다. 이 PR의 브랜치도 같다.
