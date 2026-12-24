@@ -2,7 +2,7 @@
 
 **상태:** 열림
 **어디로:** `.claude/rules/tools.md`(클라우드 세션 항목에 컨테이너에서 손으로 맞출 것 넷을 적는다. 세션 시작 훅으로 옮길 수 있는 것은 반영하는 chore가 가른다)
-**승인:** 자체 승인 2026-12-22, 4회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-22-2301-group-kb-15-group-screen-text-matches-behavior.md, 2026-12-23-0034-doc-freshness-design.md(2회차), 2026-12-23-0055-rewrap-write-failure-test-as-root.md(3회차), 2026-12-22-2330-doc-permission-design.md(4회차), ADR 불필요
+**승인:** 자체 승인 2026-12-22, 4회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-22-2301-group-kb-15-group-screen-text-matches-behavior.md, 2026-12-23-0034-doc-freshness-design.md(2회차), 2026-12-23-0055-rewrap-write-failure-test-as-root.md(3회차), 2026-12-22-2330-doc-permission-design.md(4회차), 2026-12-24-1414-db-source-spec.md(8회차: 열린 PR 255와 256이 5회차를, PR 257이 7회차를 먼저 적어 다음 수로 적는다. 플랫폼이 만든 브랜치 이름을 지시문의 이름으로 바꾸고, 커밋 훅을 깔고, `origin/HEAD`를 맞추고, Docker 데몬을 백그라운드 작업으로 띄웠다. 그 데몬이 측정 도중에 한 번 꺼져 제한을 2시간으로 주고 다시 띄웠다), ADR 불필요
 
 group-kb 15 세션이 클라우드 컨테이너에서 손으로 맞춘 것은 넷이다.
 
