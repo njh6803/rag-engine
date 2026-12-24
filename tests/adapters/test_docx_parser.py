@@ -91,5 +91,63 @@ def test_세로로_합쳐진_칸은_행마다_같은_글을_적는다() -> None:
     assert block.text == "세로 합침 | 가\n세로 합침 | 나"
 
 
+def test_칸_안에_든_표의_글은_그_칸에_문서_차례대로_이어_넣고_행을_나누지_않는다() -> None:
+    def build(document: DocxDocument) -> None:
+        outer = document.add_table(rows=2, cols=2)
+        for row, column in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            outer.cell(row, column).text = f"바깥{row}{column}"
+        inner = outer.cell(1, 1).add_table(rows=1, cols=2)
+        inner.cell(0, 0).text = "안쪽가"
+        inner.cell(0, 1).text = "안쪽나"
+        outer.cell(1, 1).add_paragraph("뒤 글")
+
+    (block,) = DocxParser().parse(_docx(build), DOCX_MIME, LIMITS)
+
+    assert block.text == "바깥00 | 바깥01\n바깥10 | 바깥11 안쪽가 안쪽나 뒤 글"
+
+
+def test_두_겹으로_든_표의_글도_바깥_칸에_이어_넣는다() -> None:
+    def build(document: DocxDocument) -> None:
+        outer = document.add_table(rows=1, cols=2)
+        outer.cell(0, 0).text = "왼쪽"
+        outer.cell(0, 1).text = "한 겹 앞"
+        middle = outer.cell(0, 1).add_table(rows=1, cols=1)
+        middle.cell(0, 0).text = "두 겹 앞"
+        deepest = middle.cell(0, 0).add_table(rows=1, cols=1)
+        deepest.cell(0, 0).text = "가장 안"
+
+    (block,) = DocxParser().parse(_docx(build), DOCX_MIME, LIMITS)
+
+    assert block.text == "왼쪽 | 한 겹 앞 두 겹 앞 가장 안"
+
+
+def test_안쪽_표뿐인_칸도_표_블록에_남고_안쪽의_합친_칸은_한_번만_적는다() -> None:
+    def build(document: DocxDocument) -> None:
+        outer = document.add_table(rows=1, cols=1)
+        inner = outer.cell(0, 0).add_table(rows=2, cols=2)
+        merged = inner.cell(0, 0).merge(inner.cell(0, 1))
+        merged.text = "안쪽 제목"
+        inner.cell(1, 0).text = "가"
+        inner.cell(1, 1).text = "나"
+
+    (block,) = DocxParser().parse(_docx(build), DOCX_MIME, LIMITS)
+
+    assert (block.kind, block.text) == (BlockKind.TABLE, "안쪽 제목 가 나")
+
+
+def test_안쪽_표의_세로로_합친_칸은_행마다_같은_글을_적는다() -> None:
+    def build(document: DocxDocument) -> None:
+        outer = document.add_table(rows=1, cols=1)
+        inner = outer.cell(0, 0).add_table(rows=2, cols=2)
+        merged = inner.cell(0, 0).merge(inner.cell(1, 0))
+        merged.text = "세로"
+        inner.cell(0, 1).text = "가"
+        inner.cell(1, 1).text = "나"
+
+    (block,) = DocxParser().parse(_docx(build), DOCX_MIME, LIMITS)
+
+    assert block.text == "세로 가 세로 나"
+
+
 def test_글이_하나도_없는_문서는_빈_목록을_낸다() -> None:
     assert list(DocxParser().parse(_docx(lambda document: None), DOCX_MIME, LIMITS)) == []

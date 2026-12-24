@@ -2,16 +2,18 @@
 
 제목 스타일(`Heading N`)은 수준이 있는 제목 블록, 그 밖의 문단은 문단 블록, 표는 행마다 한 줄이고
 칸을 ` | `로 잇는 표 블록이다. 쪽 번호는 없다(DOCX는 쪽을 렌더링해야 알 수 있다). 빈 문단은
-건너뛴다. 가로로 합쳐진 칸은 한 번만 적고, 세로로 합쳐진 칸은 행마다 같은 글을 적는다. 파서는 자식
-프로세스에서 돌므로 상태를 들지 않는다.
+건너뛴다. 가로로 합쳐진 칸은 한 번만 적고, 세로로 합쳐진 칸은 행마다 같은 글을 적는다. 칸 안에 다시
+든 표의 글은 그 칸의 글에 빈칸으로 이어 넣고, 그 칸은 한 줄로 접는다. 파서는 자식 프로세스에서
+돌므로 상태를 들지 않는다.
 """
 
 import io
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Final
 
 from docx import Document
+from docx.blkcntnr import BlockItemContainer
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
@@ -57,6 +59,17 @@ def _paragraph_block(paragraph: Paragraph, ordinal: int) -> Block | None:
 
 def _table_block(table: Table, ordinal: int) -> Block | None:
     lines: list[str] = []
+    for texts in _row_texts(table):
+        line = _CELL_SEPARATOR.join(texts)
+        if line.strip(" |"):
+            lines.append(line)
+    if not lines:
+        return None
+    return Block(BlockKind.TABLE, "\n".join(lines), level=None, page=None, ordinal=ordinal)
+
+
+def _row_texts(table: Table) -> Iterator[list[str]]:
+    """행마다 칸의 글."""
     for row in table.rows:
         # 가로로 합쳐진 칸은 `cells`가 칸마다 같은 칸을 되풀이해 내므로 이어 오는 같은 칸은
         # 건너뛴다.
@@ -64,11 +77,19 @@ def _table_block(table: Table, ordinal: int) -> Block | None:
         previous = None
         for cell in row.cells:
             if cell != previous:
-                texts.append(cell.text.strip())
+                texts.append(_nested_cell_text(cell) if cell.tables else cell.text.strip())
             previous = cell
-        line = _CELL_SEPARATOR.join(texts)
-        if line.strip(" |"):
-            lines.append(line)
-    if not lines:
-        return None
-    return Block(BlockKind.TABLE, "\n".join(lines), level=None, page=None, ordinal=ordinal)
+        yield texts
+
+
+def _nested_cell_text(cell: BlockItemContainer) -> str:
+    """안쪽 표가 든 칸의 글. 문단과 표를 문서 차례대로 읽고 빈칸 하나로 접는다. 줄바꿈으로 이으면
+    바깥 표의 행이 나뉘어 보인다. `cell.text`는 칸의 바로 아래 문단만 이어서 안쪽 표의 글이
+    빠진다."""
+    pieces: list[str] = []
+    for item in cell.iter_inner_content():
+        if isinstance(item, Paragraph):
+            pieces.append(item.text)
+        else:
+            pieces.extend(text for texts in _row_texts(item) for text in texts)
+    return " ".join(" ".join(pieces).split())
