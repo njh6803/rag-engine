@@ -2,7 +2,7 @@
 
 **상태:** 열림
 **어디로:** `tools/check_adr_pointers.py`나 그 옆의 새 검사 하나(설계 일지의 "확인한 것"이 조사 보고의 사실마다 번호를 달고, 새 ADR이 보고를 근거로 드는 자리에 그 번호를 적게 한 뒤, 적은 번호가 같은 브랜치의 일지에 있고 그 줄에 주소나 파일이 있는지 본다), `docs/agents/issue-tracker.md` 프로브와 근거 절(그 번호의 모양 한 줄)
-**승인:** 자체 승인 2026-12-23, `evidence-file-dropped-when-transcribing-report`의 27회차(닫힌 그 항목이 `.claude/skills/grilling/SKILL.md`에 더한 문장을 어긴 사건이라 이어 센다. 지침으로 적은 뒤에도 어겨져 처방을 검사로 올렸다. 더하는 것이고 다섯 번째를 넘어 chore 배치 조건이다), 일지 2026-12-23-1610-db-source-design.md, ADR 불필요
+**승인:** 자체 승인 2026-12-23, `evidence-file-dropped-when-transcribing-report`의 27회차(닫힌 그 항목이 `.claude/skills/grilling/SKILL.md`에 더한 문장을 어긴 사건이라 이어 센다. 지침으로 적은 뒤에도 어겨져 처방을 검사로 올렸다. 더하는 것이고 다섯 번째를 넘어 chore 배치 조건이다), 일지 2026-12-23-1610-db-source-design.md, 2026-12-24-1602-final-failure-ticket.md(28회차: 티켓의 두 문장이 파일 없이 "코드를 읽었다"만 적어 셀프 리뷰 표준 축이 잡았다. 보고를 옮긴 것이 아니라 이 세션이 직접 읽은 사실이라 위의 검사는 닿지 않는다), ADR 불필요
 
 db-source 설계 세션이다. ADR 0040이 Tibero 드라이버의 환경 변수, Microsoft ODBC 드라이버의 재배포 조건 셋, asyncmy의 라이선스 이름을 조사 보고의 사실로 적었는데 일지의 "확인한 것"에는 셋이 없었다. 조사 서브에이전트의 보고 원문에는 셋이 모두 있었고, 그 보고를 일지로 옮길 때 빠졌다. 셀프 리뷰 표준 축이 Minor로 냈고 커밋 전에 일지에 넣었다.
 
