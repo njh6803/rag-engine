@@ -1,0 +1,536 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-24T06:23:18Z"
+ },
+ "title": "rag-engine hwp-binary 화면 · screens-prompt.md",
+ "launch": {
+  "view": "canvas",
+  "page": "p3"
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "name": "1. 고를 화면"
+  },
+  {
+   "id": "p2",
+   "name": "2. 정해진 화면"
+  },
+  {
+   "id": "p3",
+   "name": "3. 고른 안으로 그린 화면"
+  },
+  {
+   "id": "parts",
+   "name": "부품"
+  }
+ ],
+ "boards": {
+  "doc-list-a.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1120,
+   "title": "1a. 문서 목록: 상태 배지 아래에 문장으로",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-list-b.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1080,
+   "title": "1b. 문서 목록: 제목 아래에 문장으로",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-list-c.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1080,
+   "title": "1c. 문서 목록: 상태 칸에 짧은 표시로",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "hits-a.dc.html": {
+   "x": 0,
+   "y": 1240,
+   "w": 744,
+   "h": 1040,
+   "title": "2a. 검색 결과: 글자 그대로",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "hits-b.dc.html": {
+   "x": 824,
+   "y": 1240,
+   "w": 744,
+   "h": 1180,
+   "title": "2b. 검색 결과: 표로 그리기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "hits-c.dc.html": {
+   "x": 1648,
+   "y": 1240,
+   "w": 744,
+   "h": 1180,
+   "title": "2c. 검색 결과: 표로 그리고 글자 그대로도 보기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "shape-a.dc.html": {
+   "x": 0,
+   "y": 2540,
+   "w": 624,
+   "h": 420,
+   "title": "3a. 표 모양: 목록에서 고르기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "shape-b.dc.html": {
+   "x": 704,
+   "y": 2540,
+   "w": 624,
+   "h": 540,
+   "title": "3b. 표 모양: 설명이 붙은 선택지",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "shape-c.dc.html": {
+   "x": 1408,
+   "y": 2540,
+   "w": 624,
+   "h": 680,
+   "title": "3c. 표 모양: 예시가 보이는 선택지",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-view-nopage.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1500,
+   "title": "4a. 문서 화면: 쪽 번호 없이 읽은 문서",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-view-damaged.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1460,
+   "title": "4b. 문서 화면: 손상된 곳이 있는 문서",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-view-skipped.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1060,
+   "title": "4c. 문서 화면: 배포용으로 저장한 HWPX",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-view-old.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 1580,
+   "title": "4d. 문서 화면: 실패했지만 옛 설정으로 검색되는 문서",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "sys.dc.html": {
+   "x": 0,
+   "y": 1700,
+   "w": 1280,
+   "h": 1240,
+   "title": "5. 시스템: 릴리스 아래에 한컴의 문구",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-upload.dc.html": {
+   "x": 1360,
+   "y": 1700,
+   "w": 1280,
+   "h": 1080,
+   "title": "6. 파일 올리기 창: HWP도 받음",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-list.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1120,
+   "title": "7. 문서 목록",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "try.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1560,
+   "title": "8. 검색 시험: 표가 든 결과",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-view-table.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1500,
+   "title": "9. 문서 화면: 나뉜 표의 조각과 행 범위",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "kb-create.dc.html": {
+   "x": 0,
+   "y": 1680,
+   "w": 1280,
+   "h": 1440,
+   "title": "10a. 지식베이스 생성 창: 표 모양을 고름",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "kb-page.dc.html": {
+   "x": 1360,
+   "y": 1680,
+   "w": 1280,
+   "h": 2080,
+   "title": "10b. 지식베이스 설정: 표 모양을 바꿈",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "kb-saved.dc.html": {
+   "x": 2720,
+   "y": 1680,
+   "w": 1280,
+   "h": 2080,
+   "title": "10c. 지식베이스 설정: 저장한 뒤",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-list-m.dc.html": {
+   "x": 0,
+   "y": 3860,
+   "w": 375,
+   "h": 1780,
+   "title": "11a. 문서 목록(375)",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "doc-view-m.dc.html": {
+   "x": 455,
+   "y": 3860,
+   "w": 375,
+   "h": 2500,
+   "title": "11b. 문서 화면(375): 알림이 둘인 문서",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "try-m.dc.html": {
+   "x": 910,
+   "y": 3860,
+   "w": 375,
+   "h": 1960,
+   "title": "11c. 검색 시험(375)",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-notice.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 40,
+   "title": "온전히 읽지 못한 문서의 알림 한 줄",
+   "page": "parts"
+  },
+  "cmp-badge.dc.html": {
+   "x": 400,
+   "y": 0,
+   "w": 160,
+   "h": 40,
+   "title": "상태 배지",
+   "page": "parts"
+  },
+  "cmp-stale.dc.html": {
+   "x": 640,
+   "y": 0,
+   "w": 120,
+   "h": 40,
+   "title": "오래됨 표시",
+   "page": "parts"
+  },
+  "cmp-scope.dc.html": {
+   "x": 840,
+   "y": 0,
+   "w": 240,
+   "h": 40,
+   "title": "공개 범위 표시",
+   "page": "parts"
+  },
+  "cmp-hit-split.dc.html": {
+   "x": 1160,
+   "y": 0,
+   "w": 680,
+   "h": 380,
+   "title": "결과 카드, 나뉜 표의 조각",
+   "page": "parts"
+  },
+  "cmp-hit-merged.dc.html": {
+   "x": 1920,
+   "y": 0,
+   "w": 680,
+   "h": 380,
+   "title": "결과 카드, 합쳐진 칸이 있는 표",
+   "page": "parts"
+  },
+  "cmp-hit-nopage.dc.html": {
+   "x": 0,
+   "y": 500,
+   "w": 680,
+   "h": 380,
+   "title": "결과 카드, 쪽 번호 없이 읽은 문서의 표",
+   "page": "parts"
+  },
+  "cmp-hit-text.dc.html": {
+   "x": 760,
+   "y": 500,
+   "w": 680,
+   "h": 250,
+   "title": "결과 카드, 문단",
+   "page": "parts"
+  },
+  "cmp-shape-a.dc.html": {
+   "x": 1520,
+   "y": 500,
+   "w": 560,
+   "h": 130,
+   "title": "표 모양, 목록에서 고르기",
+   "page": "parts"
+  },
+  "cmp-shape-b.dc.html": {
+   "x": 2160,
+   "y": 500,
+   "w": 560,
+   "h": 256,
+   "title": "표 모양, 설명이 붙은 선택지",
+   "page": "parts"
+  },
+  "cmp-shape-c.dc.html": {
+   "x": 0,
+   "y": 1000,
+   "w": 560,
+   "h": 364,
+   "title": "표 모양, 예시가 보이는 선택지",
+   "page": "parts"
+  },
+  "cmp-nav.dc.html": {
+   "x": 640,
+   "y": 1000,
+   "w": 256,
+   "h": 540,
+   "title": "옆 탐색",
+   "page": "parts"
+  },
+  "cmp-account.dc.html": {
+   "x": 976,
+   "y": 1000,
+   "w": 256,
+   "h": 160,
+   "title": "계정 자리",
+   "page": "parts"
+  },
+  "cmp-topbar.dc.html": {
+   "x": 1312,
+   "y": 1000,
+   "w": 375,
+   "h": 160,
+   "title": "위 막대(375)",
+   "page": "parts"
+  },
+  "cmp-viewer.dc.html": {
+   "x": 1767,
+   "y": 1000,
+   "w": 960,
+   "h": 220,
+   "title": "누구의 눈으로 볼지",
+   "page": "parts"
+  },
+  "cmp-tags.dc.html": {
+   "x": 0,
+   "y": 1660,
+   "w": 480,
+   "h": 100,
+   "title": "적어서 더하는 칸",
+   "page": "parts"
+  },
+  "cmp-multi.dc.html": {
+   "x": 560,
+   "y": 1660,
+   "w": 480,
+   "h": 480,
+   "title": "여러 개 고르기",
+   "page": "parts"
+  },
+  "cmp-uuid.dc.html": {
+   "x": 1120,
+   "y": 1660,
+   "w": 480,
+   "h": 80,
+   "title": "UUID 복사",
+   "page": "parts"
+  },
+  "kb-list.dc.html": {
+   "x": 1680,
+   "y": 1660,
+   "w": 1280,
+   "h": 560,
+   "title": "지식베이스 목록",
+   "page": "parts"
+  }
+ },
+ "order": [
+  "doc-list-a.dc.html",
+  "doc-list-b.dc.html",
+  "doc-list-c.dc.html",
+  "hits-a.dc.html",
+  "hits-b.dc.html",
+  "hits-c.dc.html",
+  "shape-a.dc.html",
+  "shape-b.dc.html",
+  "shape-c.dc.html",
+  "doc-view-nopage.dc.html",
+  "doc-view-damaged.dc.html",
+  "doc-view-skipped.dc.html",
+  "doc-view-old.dc.html",
+  "sys.dc.html",
+  "doc-upload.dc.html",
+  "doc-list.dc.html",
+  "try.dc.html",
+  "doc-view-table.dc.html",
+  "kb-create.dc.html",
+  "kb-page.dc.html",
+  "kb-saved.dc.html",
+  "doc-list-m.dc.html",
+  "doc-view-m.dc.html",
+  "try-m.dc.html",
+  "cmp-notice.dc.html",
+  "cmp-badge.dc.html",
+  "cmp-stale.dc.html",
+  "cmp-scope.dc.html",
+  "cmp-hit-split.dc.html",
+  "cmp-hit-merged.dc.html",
+  "cmp-hit-nopage.dc.html",
+  "cmp-hit-text.dc.html",
+  "cmp-shape-a.dc.html",
+  "cmp-shape-b.dc.html",
+  "cmp-shape-c.dc.html",
+  "cmp-nav.dc.html",
+  "cmp-account.dc.html",
+  "cmp-topbar.dc.html",
+  "cmp-viewer.dc.html",
+  "cmp-tags.dc.html",
+  "cmp-multi.dc.html",
+  "cmp-uuid.dc.html",
+  "kb-list.dc.html"
+ ],
+ "notes": {
+  "memo-list": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p1",
+   "text": "1. 문서 목록에서 알림을 두는 자리\n\n쪽 번호 없이 읽은 문서와 손상된 곳이 있는 문서는 상태가 '성공'입니다. 그래서 상태 배지와 따로 한 줄을 붙입니다. 세 안의 문서와 문구는 같고 자리만 다릅니다.\n\n1a. 상태 배지 아래에 문장으로. 지금 실패와 건너뜀의 까닭을 두는 자리와 같습니다. 상태 칸이 넓어지고, 알림이 겹친 줄이 가장 높습니다.\n1b. 제목 아래에 문장으로. 상태 칸에는 배지만 남아 훑어보기 쉽습니다. 지금 상태 칸에 있는 실패와 건너뜀의 까닭도 제목 아래로 옮깁니다.\n1c. 상태 칸에 짧은 표시로. 줄이 가장 낮습니다. 무슨 뜻인지와 무엇을 할지는 문서를 열어야 보입니다.\n\n고른 안: 1a (2026-12-24)\n\n디자인 시스템: Agent OS 디자인 시스템 1797956376-2953"
+  },
+  "memo-hits": {
+   "x": -760,
+   "y": 1240,
+   "w": 600,
+   "page": "p1",
+   "text": "2. 검색 결과에서 표가 든 조각을 보이는 모양\n\n1위는 여러 조각으로 나뉜 표의 가운데 조각이라 '표 36~47행'이 붙습니다. 2위는 합쳐진 칸이 있는 표이고, 이 지식베이스는 표 모양을 '병합된 표는 HTML'로 골랐다고 보았습니다. 1위의 표에는 합쳐진 칸이 없어 마크다운입니다.\n\n2a. 글자 그대로. 지금 화면과 같습니다. MCP 클라이언트가 받는 글이 그대로 보입니다. 표가 넓으면 읽기 어렵습니다.\n2b. 표로 그리기. 읽기 가장 쉽습니다. 표 모양 설정을 바꿔도 화면에서는 차이가 보이지 않습니다.\n2c. 표로 그리고 글자 그대로도 보기. 2b에 바꾸는 단추 둘을 더했습니다. 눌러 보면 바뀝니다. 카드마다 단추가 늘어납니다.\n\n고른 안: 2c (2026-12-24)"
+  },
+  "memo-shape": {
+   "x": -760,
+   "y": 2540,
+   "w": 600,
+   "page": "p1",
+   "text": "3. 표 모양을 고르는 칸\n\n지식베이스 설정에서 조각 최대 크기와 겹침 바로 아래입니다. 다른 칸은 줄이고 앞뒤만 그렸습니다. 지식베이스를 생성하는 창에도 고른 모양이 들어갑니다.\n\n3a. 목록에서 고르기. 칸 하나라 가장 짧습니다. 두 값의 차이는 도움말을 읽어야 압니다.\n3b. 설명이 붙은 선택지. 두 값의 차이가 이름 바로 아래에 있습니다.\n3c. 예시가 보이는 선택지. 같은 표가 조각에 어떻게 적히는지 눈으로 견줍니다. 셋 가운데 가장 높습니다.\n\n'약 1.5배'는 공개 보고서의 합쳐진 칸이 있는 표 120개로 잰 값에서 셈했습니다(ADR 0044). 법령 서식의 표 30개에서는 약 1.07배입니다. 고른 3b의 글에는 두 경우를 모두 적었습니다.\n\n고른 안: 3b (2026-12-24)"
+  },
+  "memo-view": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p2",
+   "text": "4. 문서 화면\n\n알림은 실패와 건너뜀을 알리던 자리에 둡니다. 알림이 둘이면 위아래로 쌓습니다.\n\n'다시 수집'은 쪽 번호 없이 읽은 문서에서도 누를 수 있습니다. 손상된 곳만 있는 문서는 다시 읽어도 결과가 같아 누를 수 없습니다.\n\n쪽 번호 없이 읽은 문서는 형식에 쪽 수가 없고, 조각의 위치도 절부터 적습니다.\n\n'옛 설정으로 검색'은 qdrant-search 기능이 짓는 표시입니다. 여기서는 두 알림이 함께 뜰 때의 자리만 봅니다.\n\n확정: 4a, 4b, 4c, 4d (2026-12-24)\n\n4b는 확정한 뒤 사람이 '바꾼다'로 답해 글 하나를 고쳤습니다(2026-12-24). 고친 것: 손상 알림의 끝 문장 '다시 수집해도 결과는 같습니다.'를 '다시 수집해도 빠진 글은 돌아오지 않습니다.'로 바꾼다. 쪽 번호 알림과 함께 떠도 말이 어긋나지 않게 하려는 것입니다.\n\n4d의 확정을 거둡니다(2026-12-24, 커밋 전 셀프 리뷰). 고칠 것은 오류 알림의 '다시 수집이 끝나면'입니다. 다시 실패해도 끝난 것이라 '다시 수집이 성공하면'으로 바꾸려고 합니다.\n\n고친 뒤 다시 확정: 4b, 4d (2026-12-24)"
+  },
+  "memo-sys": {
+   "x": -760,
+   "y": 1700,
+   "w": 600,
+   "page": "p2",
+   "text": "5. 시스템 화면과 6. 파일 올리기 창\n\n시스템 화면은 '릴리스'의 표 아래에 한컴이 요구하는 문구 한 줄을 더했습니다. 릴리스 번호 1.0.0은 지어낸 값입니다.\n\n파일 올리기 창은 받는 형식에 HWP가 든 것만 다릅니다. 뒤에 비치는 문서 목록은 1번에서 고른 1a입니다.\n\n확정: 5, 6 (2026-12-24). 6의 뒤에 비치는 목록은 7번 화면으로 바꾼 뒤 다시 보였습니다."
+  },
+  "memo-full": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p3",
+   "text": "7. 문서 목록\n\n고른 안 1a 그대로입니다. 첫 줄의 문서만 9번 화면의 문서로 바꾸어, 눌러서 이어 볼 수 있게 했습니다.\n\n8. 검색 시험\n\n고른 안 2c를 검색 시험 화면에 넣었습니다. 1위는 여러 조각으로 나뉜 표의 가운데 조각이고, 2위는 합쳐진 칸이 있어 HTML로 적은 표이고, 3위는 쪽 번호 없이 읽은 문서의 표라 위치에 쪽이 없습니다. '글자 그대로'와 '더 보기'는 눌러 보면 바뀝니다.\n\n9. 문서 화면의 조각 목록\n\n나뉜 표의 조각은 위치 끝에 '표 36~47행'처럼 행 범위가 붙습니다. 그리면서 새로 정한 것이 셋입니다.\n\n- 조각 목록의 두 줄 미리 보기는 표 제목과 머리 행을 빼고 그 조각의 앞 두 행을 보입니다. 제목과 머리 행은 조각마다 되풀이되어, 그대로 두면 나뉜 조각이 모두 같은 글로 보입니다.\n- 조각을 고르면 왼쪽 표에서 그 조각이 담은 행만 칠합니다. 지금 화면은 표 전체를 칠합니다.\n- 왼쪽 표를 아래로 내려도 머리 행이 위에 남습니다.\n\n왼쪽 칸은 고른 조각까지 내려간 모습이라 33행부터 그렸습니다.\n\n확정: 7, 8, 9 (2026-12-24). 9번에서 새로 정한 셋도 함께 확정했습니다."
+  },
+  "memo-kb": {
+   "x": -760,
+   "y": 1680,
+   "w": 600,
+   "page": "p3",
+   "text": "10. 지식베이스\n\n10a. 생성 창. '청킹과 검색 설정'에서 겹침 아래에 고른 안 3b를 넣었습니다. 처음 값은 '마크다운'입니다.\n10b. 설정에서 표 모양을 '병합된 표는 HTML'로 바꾼 뒤, 저장하기 전입니다. 저장 단추 위에 알림이 뜹니다.\n10c. 저장한 뒤입니다. 위쪽 '색인'에 다시 색인해야 한다는 경고와 '재색인 시작' 단추가 뜹니다.\n\n알림이 뜨는 자리와 제목은 지금 청킹을 바꿀 때와 같고, 까닭만 표 모양으로 적었습니다.\n\n설명 칸의 도움말과 그룹의 공개 범위는 doc-permission에서, 'LLM으로 내보내기 허용'은 eval-screen에서 확정한 그림 그대로입니다.\n\n확정: 10a, 10b, 10c (2026-12-24)\n\n10a, 10b, 10c의 확정을 거둡니다(2026-12-24, 커밋 전 셀프 리뷰). 고칠 것은 표 모양 칸의 설명 둘입니다. '약 1.5배'는 보고서의 표에서만 맞고 칸이 많이 합쳐진 서식에서는 마크다운과 비슷합니다(ADR 0044의 표). '행 하나만 봐도 뜻이 통합니다'는 지나친 말이라 '어느 구분에 드는지 보입니다'로 바꾸려고 합니다.\n\n고친 뒤 다시 확정: 10a, 10b, 10c (2026-12-24)"
+  },
+  "memo-phone": {
+   "x": -760,
+   "y": 3860,
+   "w": 600,
+   "page": "p3",
+   "text": "11. 휴대전화 폭(375)\n\n11a. 문서 목록. 제목과 배지 바로 아래에 까닭과 알림을 둡니다.\n11b. 문서 화면. 알림이 둘인 문서입니다. 두 알림이 함께 뜰 때 말이 어긋나지 않게, 손상 알림의 끝 문장을 '다시 수집해도 빠진 글은 돌아오지 않습니다.'로 적었습니다. 4b도 같은 문장으로 고쳤습니다.\n11c. 검색 시험. 폭이 모자라면 표만 옆으로 밀어 봅니다.\n\n확정: 11a, 11b, 11c (2026-12-24)"
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Agent OS 디자인 시스템",
+   "namespace": "agent-os",
+   "artifact": "https://claude.ai/artifact/8ttLDZQqchfD2ao1XG56GH",
+   "version": "1797956376-2953",
+   "copiedAt": "2026-12-24T06:23:18Z"
+  }
+ ]
+}
