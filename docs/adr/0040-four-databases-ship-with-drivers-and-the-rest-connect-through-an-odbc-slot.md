@@ -40,7 +40,7 @@ SQL 원천(데이터베이스에서 글을 가져오는 원천. ADR 0038)은 설
 | SQL Server | `timeout` | `login_timeout`. 접속은 받고 답하지 않는 서버에서는 듣지 않는다(194행) | 없다(보고) |
 | Oracle | `call_timeout` | `tcp_connect_timeout`. 접속은 받고 답하지 않는 서버에서는 듣지 않는다(299행) | `SET TRANSACTION READ ONLY`. 표 만들기는 막지 못한다(320행) |
 
-PyMySQL은 `connect_timeout`만 주면 답하지 않는 서버에서 돌아오지 않고, `read_timeout`을 함께 주면 돌아왔다(140~141행). `read_timeout`은 SQL 문의 답을 기다리는 시간에도 걸리므로(어림) SQL 문의 제한보다 길게 준다. MySQL은 SQL 문의 제한을 거는 설정의 이름과 걸리는 범위가 MariaDB와 다르다(어림). 구현 티켓이 MySQL에 붙여 확인한다.
+PyMySQL은 `connect_timeout`만 주면 답하지 않는 서버에서 돌아오지 않고, `read_timeout`을 함께 주면 돌아왔다(140~141행). `read_timeout`은 SQL 문의 답을 기다리는 시간에도 걸리므로(어림) SQL 문의 제한보다 길게 준다. MySQL은 SQL 문의 제한을 거는 설정의 이름과 걸리는 범위가 MariaDB와 다르다(어림). 구현 티켓이 MySQL에 붙여 확인한다. (바뀜: 이력 2026-12-24 "명세의 프로브가 MySQL을 재고 명세가 따로 도는 검사에 MySQL을 더한다")
 
 ## SQL Server는 pymssql로 붙는다
 
@@ -65,7 +65,7 @@ PyMySQL은 `connect_timeout`만 주면 답하지 않는 서버에서 돌아오�
 ## 시험하는 범위
 
 - **PR마다 도는 검사는 PostgreSQL과 MariaDB에서 표본 게시판을 수집한다.**
-- **SQL Server와 Oracle은 따로 도는 검사로 뗀다.** SQL 원천의 코드가 바뀐 PR과 릴리스 때만 실제 컨테이너에 붙여 확인한다. 이 둘에서만 나는 문제는 관련 없는 PR에서는 드러나지 않는다.
+- **SQL Server와 Oracle은 따로 도는 검사로 뗀다.** (바뀜: 이력 2026-12-24 "명세의 프로브가 MySQL을 재고 명세가 따로 도는 검사에 MySQL을 더한다") SQL 원천의 코드가 바뀐 PR과 릴리스 때만 실제 컨테이너에 붙여 확인한다. 이 둘에서만 나는 문제는 관련 없는 PR에서는 드러나지 않는다.
 - **ODBC 자리는 PostgreSQL의 ODBC 드라이버로 "ODBC로 붙는 길"만 확인한다.** Tibero와 Altibase는 라이선스 파일이 있어야 떠서(보고) 설치처에서 확인하도록 안내에 적는다. CUBRID와 Oracle 11.2도 같다.
 - **데이터베이스는 하나씩 띄운다.** 하나씩 띄웠을 때 접속을 받기까지 MariaDB 48초, SQL Server 76초, Oracle 173초가 걸렸다(121행, 176행, 281행). 넷을 한꺼번에 띄운 앞선 실행에서는 Oracle이 4분 안에 뜨지 못한 것을 손으로 봤다(이 설계가 드라이버를 데이터베이스에 붙여 잰 프로브의 README "잰 조건". 그 실행의 출력은 남기지 않았다).
 
@@ -91,7 +91,19 @@ PyMySQL은 `connect_timeout`만 주면 답하지 않는 서버에서 돌아오�
 ## Consequences
 
 - **라이선스.** psycopg에 이어 LGPL 라이브러리 둘(FreeTDS를 담은 pymssql, unixODBC)이 이미지에 는다. 고치지 않은 배포본을 그대로 넣는다. 이미지 안에 라이선스 글이 함께 남는지는 들이는 티켓이 확인한다.
-- **재지 않은 것.** MySQL, 26ai보다 앞선 Oracle과 thick 방식, CUBRID와 Tibero와 Altibase와 그 ODBC 드라이버, BLOB(데이터베이스 안에 든 파일)을 읽는 일, 행을 많이 받아 옮기는 동안 다른 스레드가 멈추는 시간, 여러 읽기가 한꺼번에 도는 일, 진짜 방화벽과 끊긴 네트워크다. 접속이 되지 않는 서버는 소켓으로 흉내 냈다. MySQL은 바로 붙는다고 안내하므로, 이 기능이 처음 실리는 릴리스가 나가기 전에 구현 티켓이 붙여 본다. BLOB은 `attachment-docs`가 잰다.
+- **재지 않은 것.** MySQL, 26ai보다 앞선 Oracle과 thick 방식, CUBRID와 Tibero와 Altibase와 그 ODBC 드라이버, BLOB(데이터베이스 안에 든 파일)을 읽는 일, 행을 많이 받아 옮기는 동안 다른 스레드가 멈추는 시간, 여러 읽기가 한꺼번에 도는 일, 진짜 방화벽과 끊긴 네트워크다. 접속이 되지 않는 서버는 소켓으로 흉내 냈다. MySQL은 바로 붙는다고 안내하므로, 이 기능이 처음 실리는 릴리스가 나가기 전에 구현 티켓이 붙여 본다. (바뀜: 이력 2026-12-24 "명세의 프로브가 MySQL을 재고 명세가 따로 도는 검사에 MySQL을 더한다") BLOB은 `attachment-docs`가 잰다.
 - **SQL Server 이미지를 CI에서 띄우는 일.** 이미지를 띄우려면 Microsoft의 사용 계약에 동의한다는 설정(`ACCEPT_EULA=Y`)이 필요하다. 사용자가 이번에 준 동의는 이 개발 PC의 프로브에 관한 것이므로, CI에 넣는 티켓이 따로 확인받는다.
 - **명세에 넘기는 것.** ODBC 드라이버 폴더의 자리와 등록 방법, 접속 제한을 연결마다 다르게 걸 수 있는지(pymssql의 `login_timeout`은 프로세스 전체에 하나일 수 있다. 어림이고 재지 않았다), 인증서 확인, MariaDB를 손으로 치는 시험에서도 띄울지와 따로 도는 검사를 띄우는 방법이다.
 - **구현 티켓이 고치는 문서.** `docs/constitution/tech.md`의 데이터베이스와 테스트와 의존성 칸, `app`과 `domain`이 import하지 않는 서드파티의 목록(`pyproject.toml`의 forbidden 계약)과 `CLAUDE.md`가 적은 그 수("스물")다. 설치 안내에는 데이터베이스마다의 읽기 권한 계정 만들기와 ODBC 드라이버를 넣는 절차를 적는다.
+
+## 이력
+
+### 2026-12-24 명세의 프로브가 MySQL을 재고 명세가 따로 도는 검사에 MySQL을 더한다
+
+본문은 MySQL을 재지 않은 채 이미지에 넣은 드라이버로 바로 붙는 종류로 두고, SQL 문의 제한을 거는 설정이 MariaDB와 어떻게 다른지를 구현 티켓이 MySQL에 붙여 확인하게 했다. 따로 도는 검사는 SQL Server와 Oracle 둘이었다.
+
+명세 세션의 프로브가 MySQL 9.7.4에 PyMySQL 1.2.4로 붙여 쟀다(`.scratch/db-source/probes/spec-reads/probe.py`가 쟀고 값은 그 출력 `run_out.txt`의 `# mysql` 아래에 있다. 클라우드 세션의 컨테이너 안에서 Docker로 띄웠다). MariaDB와 갈린 곳이 있었다. SQL 문의 제한을 거는 설정은 `max_execution_time`이고, MariaDB의 이름 `max_statement_time`으로 걸면 오류였다(I2 줄). 제한에 걸린 무거운 SELECT 문은 오류로 끊겼지만 `SELECT SLEEP(10)`은 제한 시간에 오류 없이 끝났다(I2 줄). 기본 인증 방식 `caching_sha2_password`의 계정은 암호화를 끈 첫 접속에서 파이썬의 `cryptography` 꾸러미가 있어야 붙었다(I5 줄). 본문이 어림으로 적은 "걸리는 범위"가 MariaDB와 다른지는 재지 않았다.
+
+그래서 명세(`.scratch/db-source/spec.md`의 "MySQL과 MariaDB"와 Testing Decisions)는 둘을 정한다. 종류가 `mysql`인 연결은 접속한 뒤 MySQL인지 MariaDB인지를 데이터베이스에 물어 가르고 그쪽의 이름으로 제한을 건다. 따로 도는 검사는 SQL Server와 Oracle에 더해 MySQL에서도 돈다. 갈린 곳은 진짜 MySQL이 있어야 시험이 되기 때문이다. PR마다 도는 검사는 본문대로 PostgreSQL과 MariaDB다. 잰 버전보다 앞선 MySQL은 재지 않았고, 설치 안내에 잰 버전을 적는다.
+
+고르지 않은 안은 본문대로 구현 티켓이 한 번 붙여 보는 것으로만 두는 것이다. 그러면 뒤의 변경이 MySQL에서만 깨질 때 드러나지 않는다.
