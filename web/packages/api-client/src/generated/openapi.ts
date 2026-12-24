@@ -1839,7 +1839,7 @@ export interface components {
       size_bytes: number;
       /** @description 지운 문서는 `deleted`다 */
       status: components["schemas"]["DocumentState"];
-      /** @description 파싱이 영구 실패한 문서의 오류 코드 */
+      /** @description `status`가 `failed`인 문서의 오류 코드. 파싱을 마친 뒤의 실패는 `overall_error_code`에 나온다 */
       error_code: components["schemas"]["ErrorCode"] | null;
       /** @description 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태로 서버가 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다 */
       overall_status: components["schemas"]["OverallStatus"];

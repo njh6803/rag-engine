@@ -14,10 +14,19 @@
 재시도 소진은 지식베이스 행을 `FOR UPDATE`로 잠가 재색인 시작이 쓴 `pending`과 작업을 보고
 판정한다. 문서가 지워지지 않았고, 같은 문서를 처음부터 맡을 다른 작업이 없고, 세대가 마지막
 시도가 올린 값 그대로일 때만(올린 값이 없으면 다른 작업만 본다) 지금 내용으로 색인되지 않은 살아
-있는 버전에서 그 문서의 조각을 지우고 색인 상태를 마지막 오류 코드로 `failed`로 쓴다. 문서 상태는
-바꾸지 않는다.
+있는 버전에서 그 문서의 조각을 지우고 색인 상태를 마지막 오류 코드로 `failed`로 쓴다.
+
+문서 상태가 `parsed`가 아니면 문서에도 끝난 모양을 쓴다(admin 티켓 24). 화면은 문서 상태를 먼저
+보므로 색인 상태만 쓰면 "대기"나 앞 결과로 남는다. 지금 내용의 조각이 있는 버전이 있으면
+`parsed`이고, 실패를 쓴 버전이 있으면 색인 상태가 그것을 말한다. 없으면 `failed`와 마지막 오류
+코드다. 올린 세대가 없으면 이 작업이 문서를 마지막으로 맡았는지 알 수 없으므로, 문서가
+`received`이거나 지금 내용으로 색인되지 않은 버전이 있을 때만 쓴다. 그 밖에는 다른 작업이 옳게 끝낸
+건너뜀이나 실패일 수 있다.
 """
 
+from dataclasses import replace
+from datetime import datetime
+from enum import StrEnum
 from uuid import UUID
 
 from rag_engine.app.index_document import IndexDocumentDeps
@@ -27,6 +36,7 @@ from rag_engine.app.lock_targets import Exclusive, follow_up, lock_targets
 from rag_engine.app.sync_source import fail_record
 from rag_engine.domain.entities import (
     Document,
+    DocumentStatus,
     IndexStateStatus,
     IndexVersion,
     Job,
@@ -73,16 +83,27 @@ async def exhaust(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobOutc
             else await lock_targets(transaction, document.group_id, Exclusive.ALL)
         )
         await hold_attempt(transaction, job)
-        if (
-            document is not None
-            and targets is not None
-            and await _owns_failure(transaction, job, document)
-        ):
-            for version in targets.writable:
-                if await _is_stale(transaction, document, version):
+        if document is not None and targets is not None:
+            claimant = await _claimant(transaction, job, document)
+            if claimant is not _Claimant.OTHER:
+                stale = [
+                    version
+                    for version in targets.writable
+                    if await _is_stale(transaction, document, version)
+                ]
+                if document.status is not DocumentStatus.PARSED and (
+                    claimant is _Claimant.THIS_JOB
+                    or document.status is DocumentStatus.RECEIVED
+                    or stale
+                ):
+                    # 버전에 실패를 쓰면 전환 검사가 버전을 물릴 수 있어 그 앞에서 본다.
+                    await _write_document_outcome(
+                        transaction, document, targets.writable, code, deps.now()
+                    )
+                for version in stale:
                     await mark_version_failed(transaction, document.id, version, code, deps.now())
-            if targets.unreached:
-                await follow_up(transaction, document.id, job.request_id, deps.now())
+                if targets.unreached:
+                    await follow_up(transaction, document.id, job.request_id, deps.now())
         await transaction.jobs.finish(job, outcome, deps.now())
     return outcome
 
@@ -110,15 +131,57 @@ async def _lock_share(transaction: Transaction, group_id: UUID) -> None:
     await transaction.catalog.lock_knowledge_bases([row.id for row in listed], LockMode.SHARE)
 
 
-async def _owns_failure(transaction: Transaction, job: Job, document: Document) -> bool:
-    """이 시도가 문서 쪽에 실패를 쓸 차례인가."""
+class _Claimant(StrEnum):
+    """문서를 마지막으로 맡은 것이 누구인가. `OTHER`면 이 시도는 문서 쪽에 실패를 쓰지 않는다."""
+
+    THIS_JOB = "this_job"
+    # 올린 세대가 작업 행에 없다(문서를 맡기 전에 실패했거나 다시 꺼낸 작업이다).
+    UNKNOWN = "unknown"
+    OTHER = "other"
+
+
+async def _claimant(transaction: Transaction, job: Job, document: Document) -> _Claimant:
     if document.deleted_at is not None or document.purged_at is not None:
-        return False
+        return _Claimant.OTHER
     if await transaction.jobs.has_other_job_from_start(document.id, job.id):
-        return False
+        return _Claimant.OTHER
     held = await transaction.jobs.get(job.id)
     raised = None if held is None else held.raised_generation
-    return raised is None or raised == document.generation
+    if raised is None:
+        return _Claimant.UNKNOWN
+    return _Claimant.THIS_JOB if raised == document.generation else _Claimant.OTHER
+
+
+async def _write_document_outcome(
+    transaction: Transaction,
+    document: Document,
+    versions: list[IndexVersion],
+    code: ErrorCode,
+    now: datetime,
+) -> None:
+    """끝내 실패한 작업의 문서 상태를 쓴다. 지금 내용의 조각이 있는 버전(만드는 중인 버전도 센다)이
+    있으면 `parsed`로 두고, 실패를 쓴 버전이 있으면 색인 상태가 그것을 말한다. 없으면 `failed`와
+    이번 오류 코드다. 건너뜀 사유는 비운다 (데이터베이스는 `skipped`가 아닌 문서에 사유를 받지
+    않는다)."""
+    searchable = False
+    for version in versions:
+        state = await transaction.index.get_state(document.id, version.id)
+        if (
+            state is not None
+            and state.status is IndexStateStatus.INDEXED
+            and state.built_content_hash == document.content_hash
+            and state.chunk_count > 0
+        ):
+            searchable = True
+    await transaction.documents.update(
+        replace(
+            document,
+            status=DocumentStatus.PARSED if searchable else DocumentStatus.FAILED,
+            error_code=None if searchable else code,
+            skip_reason=None,
+            modified_at=now,
+        )
+    )
 
 
 async def _is_stale(transaction: Transaction, document: Document, version: IndexVersion) -> bool:
