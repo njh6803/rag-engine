@@ -1,0 +1,15 @@
+pdfplumber 0.11.10
+경기도용인시_공공데이터활용가이드.pdf tables=2 one_cell=0 one_column=0 one_row=0 side_by_side=0 continued_row=0 continued_column=0
+국립전파연구원_AI기반기술기준제개정업무체계개선연구.pdf tables=20 one_cell=0 one_column=2 one_row=2 side_by_side=0 continued_row=0 continued_column=0
+국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf tables=19 one_cell=0 one_column=4 one_row=6 side_by_side=0 continued_row=0 continued_column=2
+한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf tables=15 one_cell=0 one_column=0 one_row=12 side_by_side=0 continued_row=0 continued_column=0
+한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf tables=3 one_cell=0 one_column=0 one_row=1 side_by_side=0 continued_row=0 continued_column=0
+한국인터넷진흥원_유럽개인정보감독기관연례보고서.pdf tables=1 one_cell=0 one_column=0 one_row=1 side_by_side=0 continued_row=0 continued_column=0
+해양환경공단_선박기관고장사례집.pdf tables=30 one_cell=0 one_column=5 one_row=11 side_by_side=0 continued_row=2 continued_column=0
+law-01.pdf tables=14 one_cell=0 one_column=0 one_row=1 side_by_side=0 continued_row=1 continued_column=0
+law-02.pdf tables=8 one_cell=0 one_column=0 one_row=4 side_by_side=0 continued_row=0 continued_column=0
+law-03.pdf tables=58 one_cell=0 one_column=3 one_row=13 side_by_side=0 continued_row=1 continued_column=0
+press-01.pdf tables=54 one_cell=0 one_column=0 one_row=0 side_by_side=0 continued_row=0 continued_column=0
+press-02.pdf tables=1 one_cell=0 one_column=0 one_row=0 side_by_side=0 continued_row=0 continued_column=0
+press-03.pdf tables=9 one_cell=0 one_column=0 one_row=1 side_by_side=0 continued_row=0 continued_column=0
+total(13) tables=234 one_cell=0 one_column=14 one_row=52 side_by_side=0 continued_row=4 continued_column=2

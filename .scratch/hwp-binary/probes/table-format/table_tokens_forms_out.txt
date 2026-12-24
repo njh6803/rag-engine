@@ -1,0 +1,41 @@
+tokenizers=1.0.0 budget=512
+== law-01.hwp
+tables total=1 merged=1 row_span=1 col_span=1
+tokens_all now=7425(x1.00) filled=110942(x14.94) markdown=111383(x15.00) markdown_rows=11313(x1.52) markdown_rows_20=11313(x1.52) markdown_rows_40=11313(x1.52) markdown_rows_80=11313(x1.52) markdown_blank=11276(x1.52) html=11231(x1.51)
+tokens_merged_tables now=7425(x1.00) filled=110942(x14.94) markdown=111383(x15.00) markdown_rows=11313(x1.52) markdown_rows_20=11313(x1.52) markdown_rows_40=11313(x1.52) markdown_rows_80=11313(x1.52) markdown_blank=11276(x1.52) html=11231(x1.51)
+tables_over_512_tokens now=1 filled=1 markdown=1 markdown_rows=1 markdown_rows_20=1 markdown_rows_40=1 markdown_rows_80=1 markdown_blank=1 html=1
+keywords now=2884 filled=43112 markdown=43114 markdown_blank=2884 html=4423
+keywords_markdown_vs_filled tag=0 digits=0 other=6 missing=4
+keywords_markdown_blank_vs_now tag=0 digits=0 other=3 missing=3
+keywords_html_vs_now tag=1188 digits=309 other=53 missing=11
+tag_keywords html_tag:colspan=301 html_tag:rowspan=7 html_tag:table=2 html_tag:td=656 html_tag:tr=222
+== law-02.hwp
+tables total=1 merged=1 row_span=1 col_span=1
+tokens_all now=17898(x1.00) filled=31736(x1.77) markdown=33065(x1.85) markdown_rows=19613(x1.10) markdown_rows_20=19415(x1.08) markdown_rows_40=19432(x1.09) markdown_rows_80=19493(x1.09) markdown_blank=19355(x1.08) html=28551(x1.60)
+tokens_merged_tables now=17898(x1.00) filled=31736(x1.77) markdown=33065(x1.85) markdown_rows=19613(x1.10) markdown_rows_20=19415(x1.08) markdown_rows_40=19432(x1.09) markdown_rows_80=19493(x1.09) markdown_blank=19355(x1.08) html=28551(x1.60)
+tables_over_512_tokens now=1 filled=1 markdown=1 markdown_rows=1 markdown_rows_20=1 markdown_rows_40=1 markdown_rows_80=1 markdown_blank=1 html=1
+keywords now=6896 filled=12475 markdown=12479 markdown_blank=6901 html=11071
+keywords_markdown_vs_filled tag=0 digits=2 other=4 missing=2
+keywords_markdown_blank_vs_now tag=0 digits=2 other=4 missing=1
+keywords_html_vs_now tag=3924 digits=138 other=135 missing=22
+tag_keywords html_tag:colspan=17 html_tag:rowspan=19 html_tag:table=2 html_tag:td=3212 html_tag:tr=674
+== law-03.hwp
+tables total=28 merged=28 row_span=19 col_span=28
+tokens_all now=26662(x1.00) filled=265764(x9.97) markdown=270137(x10.13) markdown_rows=67594(x2.54) markdown_rows_20=67015(x2.51) markdown_rows_40=67236(x2.52) markdown_rows_80=67594(x2.54) markdown_blank=60817(x2.28) html=64820(x2.43)
+tokens_merged_tables now=26662(x1.00) filled=265764(x9.97) markdown=270137(x10.13) markdown_rows=67594(x2.54) markdown_rows_20=67015(x2.51) markdown_rows_40=67236(x2.52) markdown_rows_80=67594(x2.54) markdown_blank=60817(x2.28) html=64820(x2.43)
+tables_over_512_tokens now=22 filled=28 markdown=28 markdown_rows=26 markdown_rows_20=26 markdown_rows_40=26 markdown_rows_80=26 markdown_blank=26 html=26
+keywords now=9304 filled=96986 markdown=96922 markdown_blank=9239 html=24552
+keywords_markdown_vs_filled tag=0 digits=0 other=114 missing=178
+keywords_markdown_blank_vs_now tag=0 digits=1 other=78 missing=144
+keywords_html_vs_now tag=12186 digits=3040 other=231 missing=209
+tag_keywords html_tag:colspan=2424 html_tag:rowspan=614 html_tag:table=56 html_tag:td=7520 html_tag:tr=1572
+== 합계
+tables total=30 merged=30 row_span=21 col_span=30
+tokens_all now=51985(x1.00) filled=408442(x7.86) markdown=414585(x7.98) markdown_rows=98520(x1.90) markdown_rows_20=97743(x1.88) markdown_rows_40=97981(x1.88) markdown_rows_80=98400(x1.89) markdown_blank=91448(x1.76) html=104602(x2.01)
+tokens_merged_tables now=51985(x1.00) filled=408442(x7.86) markdown=414585(x7.98) markdown_rows=98520(x1.90) markdown_rows_20=97743(x1.88) markdown_rows_40=97981(x1.88) markdown_rows_80=98400(x1.89) markdown_blank=91448(x1.76) html=104602(x2.01)
+tables_over_512_tokens now=24 filled=30 markdown=30 markdown_rows=28 markdown_rows_20=28 markdown_rows_40=28 markdown_rows_80=28 markdown_blank=28 html=28
+keywords now=19084 filled=152573 markdown=152515 markdown_blank=19024 html=40046
+keywords_markdown_vs_filled tag=0 digits=2 other=124 missing=184
+keywords_markdown_blank_vs_now tag=0 digits=3 other=85 missing=148
+keywords_html_vs_now tag=17298 digits=3487 other=419 missing=242
+tag_keywords html_tag:colspan=2742 html_tag:rowspan=640 html_tag:table=60 html_tag:td=11388 html_tag:tr=2468
