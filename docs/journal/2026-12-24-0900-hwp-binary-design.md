@@ -1239,6 +1239,12 @@ claude-review의 Nit에는 PR 본문에서 답했다. 이 PR은 계약을 바꾸
 - `uv run python tools/sibling_overlap.py`: 0. 번호 겹침은 없다. `origin/dev`는 `7bb02c6d` 그대로다. 그사이 PR 256이 열려 함께 고친 파일의 목록을 아래 "다음"에 새로 적었다.
 - 이번에 바뀐 것도 문서뿐이다. 코드와 시험과 프로브는 고치지 않았다.
 
+### 나란히 열린 PR 256의 설계와 대 본 것 (커밋 `3f74e94a` 뒤)
+
+커밋 `3f74e94a`의 "다음"에는 PR 256의 설계가 ADR 0037의 규칙과 부딪히지 않는다고 적었다. ADR 0046만 읽고 쓴 말이었다. 그 커밋을 푸시한 뒤 병합 충돌을 미리 보다가, 그 PR이 ADR 0008에도 2026-12-24 이력을 더해 재색인과 '다시 수집'의 실패를 다룬다는 것을 봤다. 이번 반영에서 채운 "다시 읽다가 실패해도 검색되던 문서를 빼지 않는다"와 같은 자리다.
+
+이력과 기능 계획을 읽고 대 보니 두 설계가 반대로 정한 것은 없었다. 그 PR의 세션도 PR 254의 ADR 0037을 읽고 만나는 곳을 자기 기능 계획에 적어 두었다. ADR 0037은 고치지 않았다. 기능 계획의 "다른 기능과 닿는 자리"와 이 일지의 "다음"에 셋을 적고, 틀리게 읽힐 문장을 지웠다.
+
 ## 회고
 
 후보 스물여섯을 냈다. 승인 스물하나, 기각 다섯, 넘김은 없다. 승인 스물하나 가운데 열일곱은 이미 열린 대기열 항목에 회차로 더했고 넷은 새 항목이다. 이 세션에서 반영한 것은 없다. 문서만 싣는 설계 PR이라 스킬과 도구를 함께 고치지 않았다. 만료할 항목은 없었다. `uv run python tools/queue_open_rows.py`와 `--ref origin/dev`의 두 출력으로 봤다.
@@ -1298,4 +1304,8 @@ claude-review의 Nit에는 PR 본문에서 답했다. 이 PR은 계약을 바꾸
   - **'다시 수집'이 끝내 실패하면 문서가 '대기'에 머문다.** 실패한 문서를 '다시 수집'했는데 임베딩 서버나 원본을 둔 곳이 재시도 여섯 번(기본값으로 1시간 42분쯤) 내내 멈춰 있으면, 문서가 '실패'로 돌아가지 않고 '대기'로 보인다. '다시 수집'은 실패했거나 건너뛴 문서만 받아서 다시 누를 수도 없다. 단추가 문서를 받은 상태로 돌려놓는데(`src/rag_engine/app/reingest_document.py` 73행), 재시도를 다 쓴 처리는 색인 상태가 이미 `failed`인 곳을 건너뛰고 문서의 상태도 바꾸지 않는다(`src/rag_engine/app/job_failure.py` 64행의 `exhaust`와 `_is_stale`). 건너뛰었던 문서도 같은 처리를 지난다. 그 문서의 색인 상태는 조각 0개인 `indexed`라서, 글을 새로 뽑은 뒤 임베딩에서 멈추면 조각이 없는데 '성공'으로 보인다. 고칠 때 둘을 함께 본다. 언제 고칠지는 사용자가 정한다.
 - 암호가 걸린 HWPX와 배포용 HWPX를 '실패'에서 '건너뜀'으로 옮기는 구현 티켓의 PR은 서식의 "계약 영향" 칸에서 이미지 태그 물음 넷에 답한다. claude-review가 이 PR의 첫 회차에 Nit으로 짚었다. 이 PR은 계약을 바꾸지 않아 답할 것이 없다. 버전을 올리지 않는 까닭은 ADR 0037의 Consequences "버전"에 있고, 그때는 0.1.0이 나가 있을 수 있으므로 정식 릴리스에 실린 호출이 받던 결과와 다시 견준다.
 - 앞선 설계(PR 233)에서 넘어온 것 둘. 그 PR의 마지막 두 푸시(`6c2d00e`, `0104e56`)는 CodeRabbit이 시간당 한도로 리뷰하지 못했고 마지막으로 본 커밋은 `569fe12`다. 그 설계의 일지에는 이 사실이 없고 PR 코멘트에만 있다. 원격 브랜치 `docs/doc-permission`이 남아 있다. 클라우드 세션의 git 프록시가 삭제 푸시를 HTTP 403으로 거절했다.
-- 나란히 도는 작업 셋과 함께 고친 파일이 있다(`tools/sibling_overlap.py`. 번호 겹침은 없다). 열린 PR 255(change-log 설계, ADR 0045)와는 `.scratch/plan.md`, `GLOSSARY.md`, `docs/PRD.md`, `docs/adr/0024-admin-v0-scope-and-management-api-additions.md`, `docs/adr/README.md`, 대기열 항목 다섯이다. 열린 PR 256(검색을 Qdrant로 옮기는 설계, ADR 0046)과는 `.scratch/plan.md`, `GLOSSARY.md`, `docs/adr/README.md`, ADR 0008·0022·0024, 대기열 항목 일곱이다. 그 설계도 조각의 원본은 PostgreSQL에 두므로, 조각과 화면의 한 줄을 함께 바꾼다는 ADR 0037의 규칙과 부딪히지 않는다(그 PR의 커밋 `f5193885`에서 ADR 0046을 읽었다). 워크트리 `glossary-release-number-names`와는 `.scratch/plan.md`, `GLOSSARY.md`, `docs/adr/0008-groups-knowledge-bases-identity-and-index-version.md`다. 나중에 병합하는 쪽이 `origin/dev`를 합쳐 충돌을 풀고 `tools/sibling_overlap.py`와 `tools/plan_table.py`를 다시 돈다.
+- 나란히 도는 작업 셋과 함께 고친 파일이 있다(`tools/sibling_overlap.py`. 번호 겹침은 없다). 열린 PR 255(change-log 설계, ADR 0045)와는 `.scratch/plan.md`, `GLOSSARY.md`, `docs/PRD.md`, `docs/adr/0024-admin-v0-scope-and-management-api-additions.md`, `docs/adr/README.md`, 대기열 항목 다섯이다. 열린 PR 256(검색을 Qdrant로 옮기는 설계, ADR 0046)과는 `.scratch/plan.md`, `GLOSSARY.md`, `docs/adr/README.md`, ADR 0008·0022·0024, 대기열 항목 일곱이다. 뜻이 만나는 곳은 바로 아래 항목에 적는다. 워크트리 `glossary-release-number-names`와는 `.scratch/plan.md`, `GLOSSARY.md`, `docs/adr/0008-groups-knowledge-bases-identity-and-index-version.md`다. 나중에 병합하는 쪽이 `origin/dev`를 합쳐 충돌을 풀고 `tools/sibling_overlap.py`와 `tools/plan_table.py`를 다시 돈다.
+- **PR 256의 설계와 뜻이 만나는 곳이 셋이다.** 그 PR의 커밋 `f5193885`에서 ADR 0046, ADR 0008에 더한 2026-12-24 이력, 기능 계획을 읽었다. `qdrant-search`가 0.1.0에 들어가 `hwp-binary`보다 먼저 지어지므로, `hwp-binary`의 그림과 명세는 그 규칙 위에서 만든다. `.scratch/hwp-binary/plan.md`의 "다른 기능과 닿는 자리"에도 적었다.
+  - 그 이력은 지금 내용으로 만든 조각이면 어느 길로 실패해도 남긴다고 정한다. 그러면 ADR 0037의 Consequences와 기능 계획이 적은 "새 버전의 파서가 거절한 문서는 그때 옛 색인에서도 빠진다"가 '실패'가 된 문서에는 맞지 않는다. 나중에 병합하는 쪽이 그 문장에 포인터를 달고 업그레이드 원고를 맞춘다. 그 PR의 기능 계획도 같은 말을 적었다. PR 254가 먼저 병합되면 PR 256의 몫이다.
+  - 그 이력은 이미 지금 내용으로 만든 버전을 다시 만들지 않는다고 정한다. 쪽 없이 읽은 문서는 예외다. 그 PR의 기능 계획은 재색인할 때의 예외를 이미 적었고, '다시 수집'을 누른 때는 그쪽 명세가 정한다고 남겼다. ADR 0037대로면 '다시 수집'을 누른 때와 지식베이스에 그룹을 더한 때도 예외다.
+  - 쪽을 얻으려고 다시 읽다가 실패한 문서는 ADR 0037대로 '성공'으로 남으므로, 그 이력이 말하는 '실패'한 문서에 들지 않는다. 다만 다른 까닭으로 실패한 문서에는 "옛 설정으로 검색 중"과 쪽 번호 없이 읽었다는 한 줄이 함께 뜰 수 있다. 화면 디자인이 그 모양을 그린다.
