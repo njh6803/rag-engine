@@ -1,0 +1,1602 @@
+# 환경
+- 잰 때: 2026-12-24 05:19 +0000
+- 고른 서버: postgresql, mariadb, mysql, sqlserver, oracle, sockets. 고른 절: ABCDEFGHIJKLM
+- Docker: 클라이언트 29.10.1, 엔진 29.10.1
+- Docker 가 도는 기계: Ubuntu 24.04.5 LTS, 커널 6.18.44-fc-v5705, CPU 4개, 메모리 16868503552바이트
+- 바탕 이미지: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+- ODBC 로 붙는 대상의 바탕 이미지: ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+- pgvector/pgvector:0.8.7-pg18-trixie: pgvector/pgvector@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+- mariadb:lts: mariadb@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021
+- mysql:lts: mysql@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
+- mcr.microsoft.com/mssql/server:2022-latest: mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+- gvenzl/oracle-free:slim: gvenzl/oracle-free@sha256:48a3d9db7fa7c2a2fdbdf5fff7502c93e807349a2d625718fe61668cc3daa844
+
+# 드라이버를 깐 이미지
+- dbs-spec-client(Dockerfile): 운영 체제 Debian GNU/Linux 13 (trixie), Python 3.12.16
+- dbs-spec-client-odbc(Dockerfile.odbc --target odbc): 운영 체제 Ubuntu 24.04.5 LTS, Python 3.12.3, libodbc2 2.3.12-1ubuntu0.24.04.1, libpq5 16.16-0ubuntu0.24.04.1, odbc-postgresql 1:16.00.0000-1, unixodbc 2.3.12-1ubuntu0.24.04.1
+- dbs-spec-client-bare(Dockerfile.odbc --target bare): 운영 체제 Ubuntu 24.04.5 LTS, Python 3.12.3, libodbc2 2.3.12-1ubuntu0.24.04.1, odbc-postgresql , unixodbc 2.3.12-1ubuntu0.24.04.1
+(이미지 셋을 짓는 데 3초)
+
+# 타입 검사(pyright strict)
+  probe.py
+    probe.py:89:12 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+    probe.py:401:12 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+    probe.py:931:16 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+    probe.py:1563:12 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+    probe.py:1612:12 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+    probe.py:2277:12 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+    probe.py:2309:12 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+    probe.py:2485:16 - warning: Import "pyodbc" could not be resolved from source (reportMissingModuleSource)
+  0 errors, 8 warnings, 0 informations
+- 종료 코드 0
+
+# postgresql
+(접속을 받기까지 1초, 표를 짓는 데 2초)
+## 버전
+- 서버: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+- 드라이버: sqlalchemy 2.1.8, psycopg 3.3.8
+## A. 실행 결과의 칼럼 이름과 형, 값
+- A.keys: ['n', 'c_int', 'c_big', 'c_num20', 'c_num102', 'c_float', 'c_vc', 'c_char', 'c_text', 'c_date', 'c_ts', 'c_tstz', 'c_bool', 'c_uuid', 'c_bytes', 'c_json', 'c_empty']
+- A.description[0] 이름 'n': type_code=23, 나머지 칸=(None, 4, None, None, None)
+- A.description[1] 이름 'c_int': type_code=23, 나머지 칸=(None, 4, None, None, None)
+- A.description[2] 이름 'c_big': type_code=20, 나머지 칸=(None, 8, None, None, None)
+- A.description[3] 이름 'c_num20': type_code=1700, 나머지 칸=(None, None, 20, 0, None)
+- A.description[4] 이름 'c_num102': type_code=1700, 나머지 칸=(None, None, 10, 2, None)
+- A.description[5] 이름 'c_float': type_code=701, 나머지 칸=(None, 8, None, None, None)
+- A.description[6] 이름 'c_vc': type_code=1043, 나머지 칸=(50, None, None, None, None)
+- A.description[7] 이름 'c_char': type_code=1042, 나머지 칸=(8, None, None, None, None)
+- A.description[8] 이름 'c_text': type_code=25, 나머지 칸=(None, None, None, None, None)
+- A.description[9] 이름 'c_date': type_code=1082, 나머지 칸=(None, 4, None, None, None)
+- A.description[10] 이름 'c_ts': type_code=1114, 나머지 칸=(None, 8, None, None, None)
+- A.description[11] 이름 'c_tstz': type_code=1184, 나머지 칸=(None, 8, None, None, None)
+- A.description[12] 이름 'c_bool': type_code=16, 나머지 칸=(None, 1, None, None, None)
+- A.description[13] 이름 'c_uuid': type_code=2950, 나머지 칸=(None, 16, None, None, None)
+- A.description[14] 이름 'c_bytes': type_code=17, 나머지 칸=(None, None, None, None, None)
+- A.description[15] 이름 'c_json': type_code=3802, 나머지 칸=(None, None, None, None, None)
+- A.description[16] 이름 'c_empty': type_code=1043, 나머지 칸=(10, None, None, None, None)
+- A.값 n: builtins.int 1
+- A.값 c_int: builtins.int 2147483647
+- A.값 c_big: builtins.int 9223372036854775807
+- A.값 c_num20: decimal.Decimal Decimal('12345678901234567890')
+- A.값 c_num102: decimal.Decimal Decimal('12345678.90')
+- A.값 c_float: builtins.float 1.5
+- A.값 c_vc: builtins.str '한글 abc'
+- A.값 c_char: builtins.str 'ab      '
+- A.값 c_text: builtins.str '가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…(repr 3002자, 값의 길이 3000)
+- A.값 c_date: datetime.date datetime.date(2026, 12, 1)
+- A.값 c_ts: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_tstz: datetime.datetime datetime.datetime(2026, 12, 1, 0, 10, 11, 123456, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC'))
+- A.값 c_bool: builtins.bool True
+- A.값 c_uuid: uuid.UUID UUID('0190b6a0-7b1c-7def-8a2b-0123456789ab')
+- A.값 c_bytes: builtins.bytes b'\x00\xff\x10'
+- A.값 c_json: builtins.dict {'a': 1, 'b': ['x', 'y']}
+- A.값 c_empty: builtins.str ''
+- A.NULL 만 넣은 행: 칼럼 16개 가운데 None 이 아닌 것 []
+- A.빈 글('')을 넣은 칼럼 c_empty 의 값: ''
+- A.별칭을 붙인 SELECT: SELECT c_int AS lower_alias, c_big AS UPPER_ALIAS, c_vc AS "deptName", c_vc AS 제목, c_int AS "글 번호" FROM samples WHERE n = 1
+- A.별칭 keys: ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호']
+- A.별칭 description 의 이름: ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호']
+- A.별칭 keys(실행 옵션 driver_column_names=True): ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호']
+- A.세션의 시간대를 바꾼 뒤(SET TIME ZONE 'UTC'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 0, 10, 11, 123456, tzinfo=datetime.timezone.utc)
+- A.세션의 시간대를 바꾼 뒤(SET TIME ZONE 'Asia/Seoul'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456, tzinfo=zoneinfo.ZoneInfo(key='Asia/Seoul'))
+## B. 고른 칼럼만 인용해 읽기
+- B.고를 이름(A 의 별칭 keys 에 description 의 이름 가운데 다른 것을 더했다): ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호']
+- B.인용 글자 " ": 이름 'lower_alias' 을 q."lower_alias" 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.인용 글자 " ": 이름 'upper_alias' 을 q."upper_alias" 로 고르기: 된다(1행, 받은 이름 ['upper_alias'])
+- B.인용 글자 " ": 이름 'deptName' 을 q."deptName" 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.인용 글자 " ": 이름 '제목' 을 q."제목" 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.인용 글자 " ": 이름 '글 번호' 을 q."글 번호" 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자 " ": description 의 이름을 모두 인용해 한 번에 고르기(q."lower_alias", q."upper_alias", q."deptName", q."제목", q."글 번호"): 된다(1행, 받은 이름 ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'lower_alias' 을 q.lower_alias 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'upper_alias' 을 q.upper_alias 로 고르기: 된다(1행, 받은 이름 ['upper_alias'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'deptName' 을 q."deptName" 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '제목' 을 q."제목" 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '글 번호' 을 q."글 번호" 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자가 든 별칭을 붙인 SELECT(SELECT c_int AS "a""b" FROM samples WHERE n = 1): 된다, keys ['a"b'], description 의 이름 ['a"b']
+- B.인용 글자 " "(이름 속의 닫는 글자는 두 번 적는다): 이름 'a"b' 을 q."a""b" 로 고르기: 된다(1행, 받은 이름 ['a"b'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'a"b' 을 q."a""b" 로 고르기: 된다(1행, 받은 이름 ['a"b'])
+## C. 키를 글자로 되돌려 한 건 읽기(10만 행, 시간은 세 번의 가운데 값)
+- C.(견줄 값) 색인이 없는 칼럼(body)으로 한 건 찾기: 1행 6.1밀리초
+- C.정수(integer) 처음 받은 값: builtins.int 54321
+- C.정수(integer) (가) 글자 '54321' 로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.정수(integer) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.큰 정수(bigint) 처음 받은 값: builtins.int 9000000054321
+- C.큰 정수(bigint) (가) 글자 '9000000054321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.큰 정수(bigint) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.numeric(20,0) 처음 받은 값: decimal.Decimal Decimal('10000000000000054321')
+- C.numeric(20,0) (가) 글자 '10000000000000054321' 로 넘겨 q.id = :v: 1행 0.4밀리초
+- C.numeric(20,0) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.varchar(20) 처음 받은 값: builtins.str 'DOC-00054321'
+- C.varchar(20) (가)=(나) 받은 글자 'DOC-00054321' 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.char(8) 처음 받은 값: builtins.str 'A54321  '
+- C.char(8) (가)=(나) 받은 글자 'A54321  ' 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.char(8) (다) 끝 공백을 뗀 글자 'A54321' 로 넘겨 q.id = :v: 1행 0.4밀리초
+- C.uuid 처음 받은 값: uuid.UUID UUID('01cfcd4f-6b87-70fe-bfb4-0cb906715822')
+- C.uuid (가) 글자 '01cfcd4f-6b87-70fe-bfb4-0cb906715822' 로 넘겨 q.id = :v: 1행 0.4밀리초
+- C.uuid (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.4밀리초
+## D. ID 칼럼이 둘인 표(10만 행, 기본 키가 (a, b))
+- D1.한 건 읽기 q.a = :a AND q.b = :b(받은 값 그대로, a=28, b=321): 1행 0.2밀리초
+- D1.한 건 읽기 q.a = :a AND q.b = :b(글자로): 1행 0.3밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 q.id IN (…): 90행, 첫 실행 2.0밀리초, 그 뒤 세 번의 가운데 0.8밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 3.0밀리초, 그 뒤 세 번의 가운데 2.0밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 q.id IN (…): 90행, 첫 실행 1.0밀리초, 그 뒤 세 번의 가운데 0.8밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 1.9밀리초, 그 뒤 세 번의 가운데 1.7밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 q.id IN (…): 450행, 첫 실행 22.4밀리초, 그 뒤 세 번의 가운데 3.2밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 17.3밀리초, 그 뒤 세 번의 가운데 11.0밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 q.id IN (…): 450행, 첫 실행 3.6밀리초, 그 뒤 세 번의 가운데 3.1밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 10.9밀리초, 그 뒤 세 번의 가운데 11.6밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 q.id IN (…): 900행, 첫 실행 11.3밀리초, 그 뒤 세 번의 가운데 5.6밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 34.6밀리초, 그 뒤 세 번의 가운데 25.5밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 q.id IN (…): 900행, 첫 실행 7.8밀리초, 그 뒤 세 번의 가운데 6.0밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 25.5밀리초, 그 뒤 세 번의 가운데 27.0밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 q.id IN (…): 1800행, 첫 실행 23.3밀리초, 그 뒤 세 번의 가운데 11.4밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 79.3밀리초, 그 뒤 세 번의 가운데 61.4밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 q.id IN (…): 1800행, 첫 실행 18.8밀리초, 그 뒤 세 번의 가운데 11.9밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 84.9밀리초, 그 뒤 세 번의 가운데 60.5밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 LIMIT n 로 자르기: 1000행 1.1밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 FETCH FIRST n ROWS ONLY 로 자르기: 1000행 1.0밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 자르기: 1000행 0.9밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 TOP (n) 로 자르기: 안 된다(ProgrammingError: (psycopg.errors.SyntaxError) syntax error at or near ".")
+- D3.(견줄 값) ID 하나인 표를 q.id > :id 로 1000행씩: 100000행, SQL 문 101번, 전체 0.09초
+- D3.ID 둘인 표를 행값 비교 (q.a, q.b) > (:a, :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.09초
+- D3.ID 둘인 표를 풀어 쓴 q.a > :a OR (q.a = :a AND q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.51초
+- D3.ID 둘인 표를 풀어 쓰고 앞에 q.a >= :a 를 둔 q.a >= :a AND (q.a > :a OR q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.10초
+- D4.같은 ID 가 둘 나오는 SELECT 가 내는 ID 전부: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 5]
+- D4.마지막 ID 다음부터(q.id > :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 쪽마다 ID 5 가 나온 횟수 [1, 0]
+- D4.마지막 ID 부터(q.id >= :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [5, 5, 6, 7, 8], [8, 9, 10], [10]], 쪽마다 ID 5 가 나온 횟수 [1, 2, 0, 0]
+## E. 문장 여럿을 한 번에 보내기(쓰기 권한이 있는 계정, 읽기 전용 트랜잭션 없음)
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_postgresql_0_1 (i INT)'
+- E.기본 설정, (1) SELECT 뒤에 CREATE TABLE: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_postgresql_0_1c (i INT); COMMIT'
+- E.기본 설정, (1') (1)의 끝에 COMMIT: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 남았다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_postgresql_0_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.기본 설정, (2) 감싸기를 빠져나가는 글: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_postgresql_0_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.기본 설정, (3) (2)에 WHERE q.id = :v 와 값: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_postgresql_1_1 (i INT)'
+- E.접속 인자 prepare_threshold=0, (1) SELECT 뒤에 CREATE TABLE: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_postgresql_1_1c (i INT); COMMIT'
+- E.접속 인자 prepare_threshold=0, (1') (1)의 끝에 COMMIT: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_postgresql_1_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.접속 인자 prepare_threshold=0, (2) 감싸기를 빠져나가는 글: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_postgresql_1_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.접속 인자 prepare_threshold=0, (3) (2)에 WHERE q.id = :v 와 값: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_postgresql_2_1 (i INT)'
+- E.끊어 받기(실행 옵션 stream_results=True), (1) SELECT 뒤에 CREATE TABLE: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_postgresql_2_1c (i INT); COMMIT'
+- E.끊어 받기(실행 옵션 stream_results=True), (1') (1)의 끝에 COMMIT: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_postgresql_2_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.끊어 받기(실행 옵션 stream_results=True), (2) 감싸기를 빠져나가는 글: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_postgresql_2_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.끊어 받기(실행 옵션 stream_results=True), (3) (2)에 WHERE q.id = :v 와 값: 오류(ProgrammingError: (psycopg.errors.SyntaxError) cannot insert multiple commands into a prepared statement). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+## G. 암호화만 하는 접속(서버의 인증서는 확인하지 않는다)
+- G.서버의 설정(SELECT name, setting FROM pg_settings WHERE name = 'ssl'): [('ssl', 'off')]
+- G.접속 인자 없음(libpq 의 기본값은 sslmode=prefer): 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [(False, None, None)]
+- G.접속 인자 sslmode='require': 붙지 못했다(OperationalError: (psycopg.OperationalError) connection failed: connection to server at "172.18.0.2", port 5432 failed: server does not support SSL, but SSL was required)
+- G.접속 인자 sslmode='disable': 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [(False, None, None)]
+## J. 운영자의 SELECT 에 드라이버가 자리표로 읽을 만한 글자(%, :, ?)가 있을 때
+- J.'드라이버에 바로'는 SQLAlchemy 의 exec_driver_sql(SQL 을 고치지 않고 커서의 execute 에 넘긴다). 드라이버의 자리표 꼴(paramstyle)은 'pyformat'
+- J.표본 표 marks 의 행(값 없이 드라이버에 바로 보내 넣었다): [(1, '공지 하나', '12:30', '{"a":1}', '무엇?'), (2, '공지 둘', '12:30', '{"a":1}', '무엇?'), (3, '안내', '09:00', '{"b":2}', '그래')]
+- J.퍼센트, 운영자의 SELECT: SELECT id, title FROM marks WHERE title LIKE '공%'
+- J.퍼센트, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로: 오류(ProgrammingError: (psycopg.ProgrammingError) only '%s', '%b', '%t' are allowed as placeholders, got '%'')
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 오류(ProgrammingError: (psycopg.ProgrammingError) only '%s', '%b', '%t' are allowed as placeholders, got '%'')
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), 운영자의 SELECT: SELECT id, title FROM marks WHERE hhmm = '12:30'
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), 운영자의 SELECT: SELECT id, title FROM marks WHERE doc = '{"a":1}'
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, 운영자의 SELECT: SELECT id, title FROM marks WHERE doc <> '{"a":true}'
+- J.콜론 뒤 글자, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, 운영자의 SELECT: SELECT id, title FROM marks WHERE ask = '무엇?'
+- J.물음표, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.칼럼에 넷을 모두, 운영자의 SELECT: SELECT id, '100%' AS c1, '12:30' AS c2, '{"a":1}' AS c3, '무엇?' AS c4 FROM marks
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로: 오류(ProgrammingError: (psycopg.ProgrammingError) only '%s', '%b', '%t' are allowed as placeholders, got '%'')
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 오류(ProgrammingError: (psycopg.ProgrammingError) only '%s', '%b', '%t' are allowed as placeholders, got '%'')
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), 운영자의 SELECT: SELECT id, id::text AS id_text FROM marks WHERE id::text <> '9'
+- J.PostgreSQL 의 캐스트(::text), (1) 값 없이 그대로, text() 로: 된다, 3행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '1']. 기대와 같다
+## K. 행 수를 자르지 않고 1,000행만 받은 뒤 커서를 닫기(10만 행 표, 조건에 맞는 행이 8만, 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트)
+- K.실행한 SQL(last=20000): "SELECT q.* FROM (\nSELECT id_int AS id, rpad(CAST(id_int AS text), 400, 'x') AS body FROM keyed\n) q WHERE q.id > :last ORDER BY q.id"
+- K.(견줄 값) 기본 설정, 모든 행의 본문이 같은 SQL(SELECT id_int AS id, rpad(CAST('x' AS text), 400, 'x') AS body FROM keyed)을 끝까지 받기: 80000행, 0.13초, 받은 것 33.87MB
+- K.기본 설정, (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.24초, 받은 것 33.87MB
+- K.기본 설정, 1,000행만 받고 커서를 닫기: 드라이버의 커서 psycopg.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.217초(33.87MB), 1000행 받기 0.000초(33.87MB), 받지 않고 1초 쉰 뒤(33.87MB), 커서 닫기 0.000초(33.87MB), 같은 접속의 다음 SQL 문 0.001초(33.87MB)
+- K.기본 설정, 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 psycopg.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.226초(33.87MB), 1000행 받기 0.000초(33.87MB), 받지 않고 1초 쉰 뒤(33.87MB), 커서 닫기 0.000초(33.87MB), 같은 접속의 다음 SQL 문 0.001초(33.87MB)
+- K.끊어 받기(실행 옵션 stream_results=True), (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.24초, 받은 것 33.87MB
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기: 드라이버의 커서 psycopg.ServerCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행 0.002초(0.00MB), 1000행 받기 0.004초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.001초(0.42MB)
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 psycopg.ServerCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행 0.001초(0.00MB), 1000행 받기 0.003초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.001초(0.42MB)
+- K.(견줄 값) 기본 설정, 행 수를 LIMIT n 로 잘라 받기: 1000행, 첫 실행 4.3밀리초, 그 뒤 세 번의 가운데 3.6밀리초, 네 번 실행에 받은 것 1.69MB
+- K.(견줄 값) 기본 설정, 행 수를 FETCH FIRST n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 3.7밀리초, 그 뒤 세 번의 가운데 3.3밀리초, 네 번 실행에 받은 것 1.69MB
+- K.(견줄 값) 기본 설정, 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 3.5밀리초, 그 뒤 세 번의 가운데 3.4밀리초, 네 번 실행에 받은 것 1.69MB
+- K.(견줄 값) 기본 설정, 행 수를 TOP (n) 로 잘라 받기: 안 된다(ProgrammingError: (psycopg.errors.SyntaxError) syntax error at or near ".")
+## L. 받다 만 결과를 두고 그만두기(10행만 받는다. K 와 같은 표와 SQL, 끊어 받기(실행 옵션 stream_results=True). 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트이고, 서버에 묻는 접속이 받은 것도 든다. SQLAlchemy 의 엔진은 풀 없이 NullPool 로 지었다)
+- L.그 접속이 서버에 있는지 다른 접속(계정 probe)으로 묻는 SQL: SELECT state, wait_event, left(query, 30) FROM pg_stat_activity WHERE pid = :id
+- L1.(견줄 값) 커서를 닫기(CursorResult.close()): 드라이버의 커서 psycopg.ServerCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.00MB), 그때 서버가 본 그 접속 [('idle in transaction', 'ClientRead', 'FETCH FORWARD 9 FROM "c_7fb085')], 그만두는 데 0.000초(0.01MB)
+- L2.(견줄 값) 커서를 닫기(CursorResult.close()): 1초 뒤까지 받은 것 0.01MB, 서버가 본 그 접속 [('idle in transaction', 'ClientRead', 'CLOSE "c_7fb085718f20_8"')], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L1.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 드라이버의 커서 psycopg.ServerCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.00MB), 그때 서버가 본 그 접속 [('idle in transaction', 'ClientRead', 'FETCH FORWARD 9 FROM "c_7fb085')], 그만두는 데 0.000초(0.01MB)
+- L2.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 1초 뒤까지 받은 것 0.01MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ["경고 ResourceWarning: <psycopg.ServerCursor object at 0x7fb086f45750> was deleted while still open. Please use 'with' or '.close()' to close the cursor properly"]
+- L1.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 드라이버의 커서 psycopg.ServerCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.00MB), 그때 서버가 본 그 접속 [('idle in transaction', 'ClientRead', 'FETCH FORWARD 9 FROM "c_7fb085')], 그만두는 데 0.000초(0.01MB)
+- L2.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 1초 뒤까지 받은 것 0.01MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 이어서 부른 접속의 close() 는 오류(OperationalError: (psycopg.OperationalError) the connection is closed), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ["경고 ResourceWarning: <psycopg.ServerCursor object at 0x7fb086f45850> was deleted while still open. Please use 'with' or '.close()' to close the cursor properly"]
+- L1.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 드라이버의 커서 psycopg.ServerCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.00MB), 그때 서버가 본 그 접속 [('idle in transaction', 'ClientRead', 'FETCH FORWARD 9 FROM "c_7fb085')], 그만두는 데 0.000초(0.01MB)
+- L2.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 1초 뒤까지 받은 것 0.01MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ["경고 ResourceWarning: <psycopg.ServerCursor object at 0x7fb086f45950> was deleted while still open. Please use 'with' or '.close()' to close the cursor properly"]
+## M. 데이터베이스가 같다고 견주는, 글자가 다른 ID(기본 키와 유일 제약이 없는 표 m_ids. 행은 (id, title) 로 적고 title 이 행을 가른다. 값은 모두 드라이버에 값으로 넘긴다)
+- M.표 m_ids 에 넣은 행: [('abc', 'r1'), ('ABC', 'r2'), ('b1', 'r3'), ('b1 ', 'r4'), ('c1', 'r5'), ('c1', 'r6')]
+- M.칼럼 id 의 조합을 묻는 SQL(SELECT c.collname, d.datlocprovider, d.datcollate, d.datctype FROM pg_attribute a JOIN pg_collation c ON c.oid = a.attcollation, pg_database d WHERE a.attrelid = to_regclass('m_ids') AND a.attname = 'id' AND d.datname = current_database())의 답: [('default', 'c', 'en_US.utf8', 'en_US.utf8')]
+- M1.감싼 SELECT 에 q.id = :v 로 'abc' 을 넘겼을 때 돌아온 행: [('abc', 'r1')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1' 을 넘겼을 때 돌아온 행: [('b1', 'r3')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1 ' 을 넘겼을 때 돌아온 행: [('b1 ', 'r4')]
+- M2.ORDER BY q.id 와 q.id > :last 로 쪽 크기 1씩 끝까지 받았을 때 쪽마다 받은 행: [[('abc', 'r1')], [('ABC', 'r2')], [('b1', 'r3')], [('b1 ', 'r4')], [('c1', 'r5')]]
+- M2.여섯 행 가운데 한 번도 나오지 않은 행: [('c1', 'r6')]
+- M3.쪽마다 그 쪽의 마지막 id 로 q.id = :last 를 되물어 받은 행(쪽의 차례대로): [[('abc', 'r1')], [('ABC', 'r2')], [('b1', 'r3')], [('b1 ', 'r4')], [('c1', 'r5'), ('c1', 'r6')]]
+- M3.쪽에서 받은 행과 되물어 받은 행을 합치면 여섯 행을 모두 한 번 이상 봤다. id 가 'c1' 인 행이 둘이라는 것이 되묻기에서 보였다
+- M4.D4 의 SELECT 를 q.id > :id 와 쪽 크기 5 로 받고 쪽이 가득 찰 때마다 마지막 ID 로 q.id = :id 를 되물었을 때 쪽마다 (받은 ID, 되물은 결과의 행 수): [([1, 2, 3, 4, 5], 2), ([6, 7, 8, 9, 10], 1)]
+(잰 시간 13초)
+
+# odbc
+## 버전
+- 서버: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+- 드라이버: sqlalchemy 2.1.8, pyodbc 5.5.0
+- ODBC 드라이버: psqlodbcw.so 16.00.0000, 드라이버 관리자(unixODBC)의 판: 03.52.0002.0003
+## A. 실행 결과의 칼럼 이름과 형, 값
+- A.keys: ['n', 'c_int', 'c_big', 'c_num20', 'c_num102', 'c_float', 'c_vc', 'c_char', 'c_text', 'c_date', 'c_ts', 'c_tstz', 'c_bool', 'c_uuid', 'c_bytes', 'c_json', 'c_empty']
+- A.description[0] 이름 'n': type_code=<class 'int'>, 나머지 칸=(None, 10, 10, 0, False)
+- A.description[1] 이름 'c_int': type_code=<class 'int'>, 나머지 칸=(None, 10, 10, 0, True)
+- A.description[2] 이름 'c_big': type_code=<class 'int'>, 나머지 칸=(None, 19, 19, 0, True)
+- A.description[3] 이름 'c_num20': type_code=<class 'decimal.Decimal'>, 나머지 칸=(None, 20, 20, 0, True)
+- A.description[4] 이름 'c_num102': type_code=<class 'decimal.Decimal'>, 나머지 칸=(None, 10, 10, 2, True)
+- A.description[5] 이름 'c_float': type_code=<class 'float'>, 나머지 칸=(None, 17, 17, 0, True)
+- A.description[6] 이름 'c_vc': type_code=<class 'str'>, 나머지 칸=(None, 50, 50, 0, True)
+- A.description[7] 이름 'c_char': type_code=<class 'str'>, 나머지 칸=(None, 8, 8, 0, True)
+- A.description[8] 이름 'c_text': type_code=<class 'str'>, 나머지 칸=(None, 8190, 8190, 0, True)
+- A.description[9] 이름 'c_date': type_code=<class 'datetime.date'>, 나머지 칸=(None, 10, 10, 0, True)
+- A.description[10] 이름 'c_ts': type_code=<class 'datetime.datetime'>, 나머지 칸=(None, 26, 26, 6, True)
+- A.description[11] 이름 'c_tstz': type_code=<class 'datetime.datetime'>, 나머지 칸=(None, 26, 26, 6, True)
+- A.description[12] 이름 'c_bool': type_code=<class 'str'>, 나머지 칸=(None, 5, 5, 0, True)
+- A.description[13] 이름 'c_uuid': type_code=<class 'str'>, 나머지 칸=(None, 37, 37, 0, True)
+- A.description[14] 이름 'c_bytes': type_code=<class 'bytearray'>, 나머지 칸=(None, 0, 0, 0, True)
+- A.description[15] 이름 'c_json': type_code=<class 'str'>, 나머지 칸=(None, 255, 255, 0, True)
+- A.description[16] 이름 'c_empty': type_code=<class 'str'>, 나머지 칸=(None, 10, 10, 0, True)
+- A.값 n: builtins.int 1
+- A.값 c_int: builtins.int 2147483647
+- A.값 c_big: builtins.int 9223372036854775807
+- A.값 c_num20: decimal.Decimal Decimal('12345678901234567890')
+- A.값 c_num102: decimal.Decimal Decimal('12345678.90')
+- A.값 c_float: builtins.float 1.5
+- A.값 c_vc: builtins.str '한글 abc'
+- A.값 c_char: builtins.str 'ab      '
+- A.값 c_text: builtins.str '가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…(repr 3002자, 값의 길이 3000)
+- A.값 c_date: datetime.date datetime.date(2026, 12, 1)
+- A.값 c_ts: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_tstz: datetime.datetime datetime.datetime(2026, 12, 1, 0, 10, 11, 123456)
+- A.값 c_bool: builtins.str '1'
+- A.값 c_uuid: builtins.str '0190B6A0-7B1C-7DEF-8A2B-0123456789AB'
+- A.값 c_bytes: builtins.bytes b'\x00\xff\x10'
+- A.값 c_json: builtins.str '{"a": 1, "b": ["x", "y"]}'
+- A.값 c_empty: builtins.str ''
+- A.NULL 만 넣은 행: 칼럼 16개 가운데 None 이 아닌 것 []
+- A.빈 글('')을 넣은 칼럼 c_empty 의 값: ''
+- A.별칭을 붙인 SELECT: SELECT c_int AS lower_alias, c_big AS UPPER_ALIAS, c_vc AS "deptName", c_vc AS 제목, c_int AS "글 번호" FROM samples WHERE n = 1
+- A.별칭 keys: ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호']
+- A.별칭 description 의 이름: ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호']
+- A.세션의 시간대를 바꾼 뒤(SET TIME ZONE 'UTC'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 0, 10, 11, 123456)
+- A.세션의 시간대를 바꾼 뒤(SET TIME ZONE 'Asia/Seoul'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+## B. 고른 칼럼만 인용해 읽기
+- B.고를 이름(A 의 별칭 keys 에 description 의 이름 가운데 다른 것을 더했다): ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호']
+- B.인용 글자 " ": 이름 'lower_alias' 을 q."lower_alias" 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.인용 글자 " ": 이름 'upper_alias' 을 q."upper_alias" 로 고르기: 된다(1행, 받은 이름 ['upper_alias'])
+- B.인용 글자 " ": 이름 'deptName' 을 q."deptName" 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.인용 글자 " ": 이름 '제목' 을 q."제목" 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.인용 글자 " ": 이름 '글 번호' 을 q."글 번호" 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자 " ": description 의 이름을 모두 인용해 한 번에 고르기(q."lower_alias", q."upper_alias", q."deptName", q."제목", q."글 번호"): 된다(1행, 받은 이름 ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호'])
+- B.ODBC 드라이버가 알려 준 인용 글자(SQL_IDENTIFIER_QUOTE_CHAR='"'): 이름 'lower_alias' 을 q."lower_alias" 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.ODBC 드라이버가 알려 준 인용 글자(SQL_IDENTIFIER_QUOTE_CHAR='"'): 이름 'upper_alias' 을 q."upper_alias" 로 고르기: 된다(1행, 받은 이름 ['upper_alias'])
+- B.ODBC 드라이버가 알려 준 인용 글자(SQL_IDENTIFIER_QUOTE_CHAR='"'): 이름 'deptName' 을 q."deptName" 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.ODBC 드라이버가 알려 준 인용 글자(SQL_IDENTIFIER_QUOTE_CHAR='"'): 이름 '제목' 을 q."제목" 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.ODBC 드라이버가 알려 준 인용 글자(SQL_IDENTIFIER_QUOTE_CHAR='"'): 이름 '글 번호' 을 q."글 번호" 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자가 든 별칭을 붙인 SELECT(SELECT c_int AS "a""b" FROM samples WHERE n = 1): 된다, keys ['a"b'], description 의 이름 ['a"b']
+- B.인용 글자 " "(이름 속의 닫는 글자는 두 번 적는다): 이름 'a"b' 을 q."a""b" 로 고르기: 된다(1행, 받은 이름 ['a"b'])
+- B.ODBC 드라이버가 알려 준 인용 글자(SQL_IDENTIFIER_QUOTE_CHAR='"'): 이름 'a"b' 을 q."a""b" 로 고르기: 된다(1행, 받은 이름 ['a"b'])
+## C. 키를 글자로 되돌려 한 건 읽기(10만 행, 시간은 세 번의 가운데 값)
+- C.(견줄 값) 색인이 없는 칼럼(body)으로 한 건 찾기: 1행 5.8밀리초
+- C.정수(integer) 처음 받은 값: builtins.int 54321
+- C.정수(integer) (가) 글자 '54321' 로 넘겨 q.id = :v: 1행 0.4밀리초
+- C.정수(integer) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.큰 정수(bigint) 처음 받은 값: builtins.int 9000000054321
+- C.큰 정수(bigint) (가) 글자 '9000000054321' 로 넘겨 q.id = :v: 1행 0.4밀리초
+- C.큰 정수(bigint) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.numeric(20,0) 처음 받은 값: decimal.Decimal Decimal('10000000000000054321')
+- C.numeric(20,0) (가) 글자 '10000000000000054321' 로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.numeric(20,0) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.varchar(20) 처음 받은 값: builtins.str 'DOC-00054321'
+- C.varchar(20) (가)=(나) 받은 글자 'DOC-00054321' 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.char(8) 처음 받은 값: builtins.str 'A54321  '
+- C.char(8) (가)=(나) 받은 글자 'A54321  ' 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.char(8) (다) 끝 공백을 뗀 글자 'A54321' 로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.uuid 처음 받은 값: builtins.str '01CFCD4F-6B87-70FE-BFB4-0CB906715822'
+- C.uuid (가)=(나) 받은 글자 '01CFCD4F-6B87-70FE-BFB4-0CB906715822' 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+## D. ID 칼럼이 둘인 표(10만 행, 기본 키가 (a, b))
+- D1.한 건 읽기 q.a = :a AND q.b = :b(받은 값 그대로, a=28, b=321): 1행 0.4밀리초
+- D1.한 건 읽기 q.a = :a AND q.b = :b(글자로): 1행 0.3밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 q.id IN (…): 90행, 첫 실행 1.0밀리초, 그 뒤 세 번의 가운데 0.9밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 2.1밀리초, 그 뒤 세 번의 가운데 2.0밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 q.id IN (…): 90행, 첫 실행 1.0밀리초, 그 뒤 세 번의 가운데 0.8밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 2.0밀리초, 그 뒤 세 번의 가운데 2.0밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 q.id IN (…): 450행, 첫 실행 3.4밀리초, 그 뒤 세 번의 가운데 3.4밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 13.6밀리초, 그 뒤 세 번의 가운데 12.0밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 q.id IN (…): 450행, 첫 실행 3.3밀리초, 그 뒤 세 번의 가운데 3.1밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 12.1밀리초, 그 뒤 세 번의 가운데 11.9밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 q.id IN (…): 900행, 첫 실행 6.0밀리초, 그 뒤 세 번의 가운데 5.8밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 27.0밀리초, 그 뒤 세 번의 가운데 25.9밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 q.id IN (…): 900행, 첫 실행 6.2밀리초, 그 뒤 세 번의 가운데 5.9밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 26.8밀리초, 그 뒤 세 번의 가운데 26.8밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 q.id IN (…): 1800행, 첫 실행 11.1밀리초, 그 뒤 세 번의 가운데 10.7밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 61.8밀리초, 그 뒤 세 번의 가운데 61.7밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 q.id IN (…): 1800행, 첫 실행 11.9밀리초, 그 뒤 세 번의 가운데 11.4밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 63.1밀리초, 그 뒤 세 번의 가운데 62.0밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 LIMIT n 로 자르기: 1000행 0.9밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 FETCH FIRST n ROWS ONLY 로 자르기: 1000행 0.9밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 자르기: 1000행 0.9밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 TOP (n) 로 자르기: 안 된다(ProgrammingError: ('42601', '[42601] ERROR: syntax error at or near ".";\nError while preparing parameters (1) (SQLExecDirectW)'))
+- D3.(견줄 값) ID 하나인 표를 q.id > :id 로 1000행씩: 100000행, SQL 문 101번, 전체 0.09초
+- D3.ID 둘인 표를 행값 비교 (q.a, q.b) > (:a, :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.11초
+- D3.ID 둘인 표를 풀어 쓴 q.a > :a OR (q.a = :a AND q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.54초
+- D3.ID 둘인 표를 풀어 쓰고 앞에 q.a >= :a 를 둔 q.a >= :a AND (q.a > :a OR q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.13초
+- D4.같은 ID 가 둘 나오는 SELECT 가 내는 ID 전부: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 5]
+- D4.마지막 ID 다음부터(q.id > :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 쪽마다 ID 5 가 나온 횟수 [1, 0]
+- D4.마지막 ID 부터(q.id >= :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [5, 5, 6, 7, 8], [8, 9, 10], [10]], 쪽마다 ID 5 가 나온 횟수 [1, 2, 0, 0]
+## E. 문장 여럿을 한 번에 보내기(쓰기 권한이 있는 계정, 읽기 전용 트랜잭션 없음)
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_odbc_0_1 (i INT)'
+- E.기본 설정, (1) SELECT 뒤에 CREATE TABLE: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_odbc_0_1c (i INT); COMMIT'
+- E.기본 설정, (1') (1)의 끝에 COMMIT: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 남았다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_odbc_0_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.기본 설정, (2) 감싸기를 빠져나가는 글: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_odbc_0_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.기본 설정, (3) (2)에 WHERE q.id = :v 와 값: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_odbc_1_1 (i INT)'
+- E.끊어 받기(접속 문자열 UseDeclareFetch=1;Fetch=1000), (1) SELECT 뒤에 CREATE TABLE: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_odbc_1_1c (i INT); COMMIT'
+- E.끊어 받기(접속 문자열 UseDeclareFetch=1;Fetch=1000), (1') (1)의 끝에 COMMIT: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 남았다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_odbc_1_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.끊어 받기(접속 문자열 UseDeclareFetch=1;Fetch=1000), (2) 감싸기를 빠져나가는 글: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_odbc_1_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.끊어 받기(접속 문자열 UseDeclareFetch=1;Fetch=1000), (3) (2)에 WHERE q.id = :v 와 값: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_odbc_2_1 (i INT)'
+- E.접속 문자열 UseServerSidePrepare=1, (1) SELECT 뒤에 CREATE TABLE: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_odbc_2_1c (i INT); COMMIT'
+- E.접속 문자열 UseServerSidePrepare=1, (1') (1)의 끝에 COMMIT: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 남았다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_odbc_2_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.접속 문자열 UseServerSidePrepare=1, (2) 감싸기를 빠져나가는 글: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_odbc_2_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.접속 문자열 UseServerSidePrepare=1, (3) (2)에 WHERE q.id = :v 와 값: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_odbc_3_1 (i INT)'
+- E.접속 문자열 UseServerSidePrepare=0, (1) SELECT 뒤에 CREATE TABLE: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_odbc_3_1c (i INT); COMMIT'
+- E.접속 문자열 UseServerSidePrepare=0, (1') (1)의 끝에 COMMIT: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 남았다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_odbc_3_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.접속 문자열 UseServerSidePrepare=0, (2) 감싸기를 빠져나가는 글: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_odbc_3_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.접속 문자열 UseServerSidePrepare=0, (3) (2)에 WHERE q.id = :v 와 값: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+## G. 암호화만 하는 접속(서버의 인증서는 확인하지 않는다)
+- G.서버의 설정(SELECT name, setting FROM pg_settings WHERE name = 'ssl'): [('ssl', 'off')]
+- G.접속 문자열에 더한 것 없음: 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [('0', None, None)]
+- G.접속 문자열 SSLmode=require: 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: server does not support SSL, but SSL was required\n (101) (SQLDriverConnect)'))
+- G.접속 문자열 SSLmode=disable: 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [('0', None, None)]
+## J. 운영자의 SELECT 에 드라이버가 자리표로 읽을 만한 글자(%, :, ?)가 있을 때
+- J.'드라이버에 바로'는 pyodbc 커서의 execute. 드라이버의 자리표 꼴(paramstyle)은 'qmark'
+- J.표본 표 marks 의 행(값 없이 드라이버에 바로 보내 넣었다): [(1, '공지 하나', '12:30', '{"a":1}', '무엇?'), (2, '공지 둘', '12:30', '{"a":1}', '무엇?'), (3, '안내', '09:00', '{"b":2}', '그래')]
+- J.퍼센트, 운영자의 SELECT: SELECT id, title FROM marks WHERE title LIKE '공%'
+- J.퍼센트, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(?), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(?), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), 운영자의 SELECT: SELECT id, title FROM marks WHERE hhmm = '12:30'
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(?), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(?), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), 운영자의 SELECT: SELECT id, title FROM marks WHERE doc = '{"a":1}'
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, text() 로: 오류(LookupError: text() 가 자리표로 읽은 이름 ['1'] 에 넘긴 값이 없다)
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(?), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(?), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(LookupError: text() 가 자리표로 읽은 이름 ['1'] 에 넘긴 값이 없다)
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, 운영자의 SELECT: SELECT id, title FROM marks WHERE doc <> '{"a":true}'
+- J.콜론 뒤 글자, (1) 값 없이 그대로, text() 로: 오류(LookupError: text() 가 자리표로 읽은 이름 ['true'] 에 넘긴 값이 없다)
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(?), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(?), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(LookupError: text() 가 자리표로 읽은 이름 ['true'] 에 넘긴 값이 없다)
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, 운영자의 SELECT: SELECT id, title FROM marks WHERE ask = '무엇?'
+- J.물음표, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(?), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(?), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.칼럼에 넷을 모두, 운영자의 SELECT: SELECT id, '100%' AS c1, '12:30' AS c2, '{"a":1}' AS c3, '무엇?' AS c4 FROM marks
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, text() 로: 오류(LookupError: text() 가 자리표로 읽은 이름 ['1'] 에 넘긴 값이 없다)
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(?), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(?), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '100%%', '12:30', '{"a":1}', '무엇?']. 기대와 다르다(기대는 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?'])
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(LookupError: text() 가 자리표로 읽은 이름 ['1'] 에 넘긴 값이 없다)
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), 운영자의 SELECT: SELECT id, id::text AS id_text FROM marks WHERE id::text <> '9'
+- J.PostgreSQL 의 캐스트(::text), (1) 값 없이 그대로, text() 로: 된다, 3행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (2) 감싸고 값 하나, 드라이버에 바로(?), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (2) 감싸고 값 하나, 드라이버에 바로(?), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '1']. 기대와 같다
+- J.PostgreSQL 의 캐스트(::text), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '1']. 기대와 같다
+## K. 행 수를 자르지 않고 1,000행만 받은 뒤 커서를 닫기(10만 행 표, 조건에 맞는 행이 8만, 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트)
+- K.실행한 SQL(last=20000): "SELECT q.* FROM (\nSELECT id_int AS id, rpad(CAST(id_int AS text), 400, 'x') AS body FROM keyed\n) q WHERE q.id > :last ORDER BY q.id"
+- K.(견줄 값) 기본 설정, 모든 행의 본문이 같은 SQL(SELECT id_int AS id, rpad(CAST('x' AS text), 400, 'x') AS body FROM keyed)을 끝까지 받기: 80000행, 0.19초, 받은 것 33.87MB
+- K.기본 설정, (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.33초, 받은 것 33.87MB
+- K.기본 설정, 1,000행만 받고 커서를 닫기: pyodbc 의 커서(arraysize 1). 실행 0.233초(33.87MB), 1000행 받기 0.001초(33.87MB), 받지 않고 1초 쉰 뒤(33.87MB), 커서 닫기 0.008초(33.87MB), 같은 접속의 다음 SQL 문 0.000초(33.87MB)
+- K.기본 설정, 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): pyodbc 의 커서(arraysize 1). 실행 0.232초(33.87MB), 1000행 받기 0.001초(33.87MB), 받지 않고 1초 쉰 뒤(33.87MB), 커서 닫기 0.008초(33.87MB), 같은 접속의 다음 SQL 문 0.000초(33.87MB)
+- K.끊어 받기(접속 문자열 UseDeclareFetch=1), (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.33초, 받은 것 33.98MB
+- K.끊어 받기(접속 문자열 UseDeclareFetch=1), 1,000행만 받고 커서를 닫기: pyodbc 의 커서(arraysize 1). 실행 0.001초(0.04MB), 1000행 받기 0.004초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.001초(0.43MB)
+- K.끊어 받기(접속 문자열 UseDeclareFetch=1), 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): pyodbc 의 커서(arraysize 1). 실행 0.001초(0.04MB), 1000행 받기 0.004초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.000초(0.43MB)
+- K.끊어 받기(접속 문자열 UseDeclareFetch=1;Fetch=1000), (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.28초, 받은 것 33.88MB
+- K.끊어 받기(접속 문자열 UseDeclareFetch=1;Fetch=1000), 1,000행만 받고 커서를 닫기: pyodbc 의 커서(arraysize 1). 실행 0.003초(0.42MB), 1000행 받기 0.001초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.001초(0.42MB)
+- K.끊어 받기(접속 문자열 UseDeclareFetch=1;Fetch=1000), 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): pyodbc 의 커서(arraysize 1). 실행 0.003초(0.42MB), 1000행 받기 0.001초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.000초(0.42MB)
+- K.(견줄 값) 기본 설정, 행 수를 LIMIT n 로 잘라 받기: 1000행, 첫 실행 7.0밀리초, 그 뒤 세 번의 가운데 4.6밀리초, 네 번 실행에 받은 것 1.70MB
+- K.(견줄 값) 기본 설정, 행 수를 FETCH FIRST n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 4.9밀리초, 그 뒤 세 번의 가운데 4.5밀리초, 네 번 실행에 받은 것 1.70MB
+- K.(견줄 값) 기본 설정, 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 5.2밀리초, 그 뒤 세 번의 가운데 4.5밀리초, 네 번 실행에 받은 것 1.70MB
+- K.(견줄 값) 기본 설정, 행 수를 TOP (n) 로 잘라 받기: 안 된다(ProgrammingError: ('42601', '[42601] ERROR: syntax error at or near ".";\nError while preparing parameters (1) (SQLExecDirectW)'))
+## L. 받다 만 결과를 두고 그만두기(10행만 받는다. K 와 같은 표와 SQL, 끊어 받기(접속 문자열 UseDeclareFetch=1). 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트이고, 서버에 묻는 접속이 받은 것도 든다. SQLAlchemy 의 엔진은 풀 없이 NullPool 로 지었다)
+- L.그 접속이 서버에 있는지 다른 접속(계정 probe)으로 묻는 SQL: SELECT state, wait_event, left(query, 30) FROM pg_stat_activity WHERE pid = :id
+- L1.(견줄 값) 커서를 닫기(pyodbc 의 Cursor.close()): pyodbc 의 커서(arraysize 1). 실행하고 10행 받기 0.002초(0.04MB), 그때 서버가 본 그 접속 [('idle in transaction', 'ClientRead', 'select n.nspname, c.relname, a')], 그만두는 데 0.000초(0.05MB)
+- L2.(견줄 값) 커서를 닫기(pyodbc 의 Cursor.close()): 1초 뒤까지 받은 것 0.05MB, 서버가 본 그 접속 [('idle in transaction', 'ClientRead', 'close "SQL_CUR0x9bd85f0"')], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [('idle', 'ClientRead', 'ROLLBACK')], 그만둘 때부터 난 경고와 로그 없음
+- L1.커서를 닫지 않고 접속을 닫기(pyodbc 의 Connection.close()): pyodbc 의 커서(arraysize 1). 실행하고 10행 받기 0.001초(0.04MB), 그때 서버가 본 그 접속 [('idle in transaction', 'ClientRead', 'SAVEPOINT _EXEC_SVP_0x9bada20;')], 그만두는 데 0.000초(0.04MB)
+- L2.커서를 닫지 않고 접속을 닫기(pyodbc 의 Connection.close()): 1초 뒤까지 받은 것 0.04MB, 서버가 본 그 접속 [('idle', 'ClientRead', 'ROLLBACK')], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [('idle', 'ClientRead', 'ROLLBACK')], 그만둘 때부터 난 경고와 로그 없음
+- L4.이 프로세스의 pyodbc.pooling: True. /etc/odbcinst.ini 의 글: '[PostgreSQL ANSI]\nDescription=PostgreSQL ODBC driver (ANSI version)\nDriver=psqlodbca.so\nSetup=libodbcpsqlS.so\nDebug=0\nCommLog=1\nUsageCount=1\n\n[PostgreSQL Unicode]\nDescription=PostgreSQL ODBC driver (Unicode version)\nDriver=psqlodbcw.so\nSetup=libodbcpsqlS.so\nDebug=0\nCommLog=1\nUsageCount=1\n\n'
+- L4.새 프로세스에서 pyodbc 로 붙었다가 닫기(더한 조건 없음): 접속을 닫고 1초 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다)
+- L4.새 프로세스에서 pyodbc 로 붙었다가 닫기(접속 문자열에 UseDeclareFetch=1, K 의 SQL 을 실행해 10행만 받고 커서를 닫음): 접속을 닫고 1초 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다)
+- L4.새 프로세스에서 pyodbc 로 붙었다가 닫기(서버에 묻는 접속을 먼저 열어 둠): 접속을 닫고 1초 뒤 서버가 본 그 접속 [('idle', 'ClientRead', 'ROLLBACK')]
+- L4.새 프로세스에서 pyodbc 로 붙었다가 닫기(접속 문자열에 UseDeclareFetch=1, K 의 SQL 을 실행해 10행만 받고 커서를 닫음, 서버에 묻는 접속을 먼저 열어 둠): 접속을 닫고 1초 뒤 서버가 본 그 접속 [('idle', 'ClientRead', 'ROLLBACK')]
+- L4.새 프로세스에서 pyodbc 로 붙었다가 닫기(서버에 묻는 접속을 먼저 열어 둠, 닫고 1초가 아니라 10초 뒤에 물음): 접속을 닫고 10초 뒤 서버가 본 그 접속 [('idle', 'ClientRead', 'ROLLBACK')]
+- L4.새 프로세스에서 pyodbc 로 붙었다가 닫기(서버에 묻는 접속을 먼저 열어 둠, 묻기 전에 같은 프로세스가 새 접속을 하나 더 맺음): 접속을 닫고 1초 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다)
+- L4.새 프로세스에서 pyodbc 로 붙었다가 닫기(서버에 묻는 접속을 먼저 열어 둠, 첫 접속 전에 pyodbc.pooling = False): 접속을 닫고 1초 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다)
+- L4.새 프로세스에서 pyodbc 로 붙었다가 닫기(접속 문자열에 UseDeclareFetch=1, K 의 SQL 을 실행해 10행만 받고 커서를 닫음, 서버에 묻는 접속을 먼저 열어 둠, 첫 접속 전에 pyodbc.pooling = False): 접속을 닫고 1초 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다)
+## M. 데이터베이스가 같다고 견주는, 글자가 다른 ID(기본 키와 유일 제약이 없는 표 m_ids. 행은 (id, title) 로 적고 title 이 행을 가른다. 값은 모두 드라이버에 값으로 넘긴다)
+- M.표 m_ids 에 넣은 행: [('abc', 'r1'), ('ABC', 'r2'), ('b1', 'r3'), ('b1 ', 'r4'), ('c1', 'r5'), ('c1', 'r6')]
+- M.칼럼 id 의 조합을 묻는 SQL(SELECT c.collname, d.datlocprovider, d.datcollate, d.datctype FROM pg_attribute a JOIN pg_collation c ON c.oid = a.attcollation, pg_database d WHERE a.attrelid = to_regclass('m_ids') AND a.attname = 'id' AND d.datname = current_database())의 답: [('default', 'c', 'en_US.utf8', 'en_US.utf8')]
+- M1.감싼 SELECT 에 q.id = :v 로 'abc' 을 넘겼을 때 돌아온 행: [('abc', 'r1')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1' 을 넘겼을 때 돌아온 행: [('b1', 'r3')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1 ' 을 넘겼을 때 돌아온 행: [('b1 ', 'r4')]
+- M2.ORDER BY q.id 와 q.id > :last 로 쪽 크기 1씩 끝까지 받았을 때 쪽마다 받은 행: [[('abc', 'r1')], [('ABC', 'r2')], [('b1', 'r3')], [('b1 ', 'r4')], [('c1', 'r5')]]
+- M2.여섯 행 가운데 한 번도 나오지 않은 행: [('c1', 'r6')]
+- M3.쪽마다 그 쪽의 마지막 id 로 q.id = :last 를 되물어 받은 행(쪽의 차례대로): [[('abc', 'r1')], [('ABC', 'r2')], [('b1', 'r3')], [('b1 ', 'r4')], [('c1', 'r5'), ('c1', 'r6')]]
+- M3.쪽에서 받은 행과 되물어 받은 행을 합치면 여섯 행을 모두 한 번 이상 봤다. id 가 'c1' 인 행이 둘이라는 것이 되묻기에서 보였다
+- M4.D4 의 SELECT 를 q.id > :id 와 쪽 크기 5 로 받고 쪽이 가득 찰 때마다 마지막 ID 로 q.id = :id 를 되물었을 때 쪽마다 (받은 ID, 되물은 결과의 행 수): [([1, 2, 3, 4, 5], 2), ([6, 7, 8, 9, 10], 1)]
+(잰 시간 31초)
+
+# PostgreSQL 에 TLS 켜기(run.py 가 서버 컨테이너 안에서 한다)
+- openssl 로 만든 인증서: subject=CN=dbs-spec-pg, issuer=CN=dbs-spec-pg
+- ALTER SYSTEM SET ssl = on 과 pg_reload_conf() 뒤의 SHOW ssl: on
+
+# postgresql(TLS 를 켠 뒤)
+## G. 암호화만 하는 접속(서버의 인증서는 확인하지 않는다)
+- G.서버의 설정(SELECT name, setting FROM pg_settings WHERE name = 'ssl'): [('ssl', 'on')]
+- G.접속 인자 없음(libpq 의 기본값은 sslmode=prefer): 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [(True, 'TLSv1.3', 'TLS_AES_256_GCM_SHA384')]
+- G.접속 인자 sslmode='require': 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [(True, 'TLSv1.3', 'TLS_AES_256_GCM_SHA384')]
+- G.접속 인자 sslmode='disable': 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [(False, None, None)]
+(잰 시간 0초)
+
+# odbc(TLS 를 켠 뒤)
+## G. 암호화만 하는 접속(서버의 인증서는 확인하지 않는다)
+- G.서버의 설정(SELECT name, setting FROM pg_settings WHERE name = 'ssl'): [('ssl', 'on')]
+- G.접속 문자열에 더한 것 없음: 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [('0', None, None)]
+- G.접속 문자열 SSLmode=require: 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [('1', 'TLSv1.3', 'TLS_AES_256_GCM_SHA384')]
+- G.접속 문자열 SSLmode=disable: 붙었다. SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid() 의 답 [('0', None, None)]
+(잰 시간 0초)
+
+# odbc-folder(드라이버 파일을 폴더 /opt/odbc-drivers 에 넣기)
+## H0. 드라이버 파일을 폴더에 넣기
+- H0.apt 가 깐 드라이버 파일: /usr/lib/x86_64-linux-gnu/odbc/psqlodbcw.so(576680바이트)
+- H0.그 파일이 기대는 공유 라이브러리(ldd 가 낸 것) 25개: ['libpq.so.5', 'libodbcinst.so.2', 'libc.so.6', 'libssl.so.3', 'libcrypto.so.3', 'libgssapi_krb5.so.2', 'libldap.so.2', 'libltdl.so.7', 'libkrb5.so.3', 'libk5crypto.so.3', 'libcom_err.so.2', 'libkrb5support.so.0', 'liblber.so.2', 'libsasl2.so.2', 'libgnutls.so.30', 'libkeyutils.so.1', 'libresolv.so.2', 'libp11-kit.so.0', 'libidn2.so.0', 'libunistring.so.5', 'libtasn1.so.6', 'libnettle.so.8', 'libhogweed.so.6', 'libgmp.so.10', 'libffi.so.8']
+- H0.그 가운데 폴더의 lib/ 에 복사한 것 21개: ['libpq.so.5', 'libssl.so.3', 'libcrypto.so.3', 'libgssapi_krb5.so.2', 'libldap.so.2', 'libkrb5.so.3', 'libk5crypto.so.3', 'libcom_err.so.2', 'libkrb5support.so.0', 'liblber.so.2', 'libsasl2.so.2', 'libgnutls.so.30', 'libkeyutils.so.1', 'libp11-kit.so.0', 'libidn2.so.0', 'libunistring.so.5', 'libtasn1.so.6', 'libnettle.so.8', 'libhogweed.so.6', 'libgmp.so.10', 'libffi.so.8']
+- H0.복사하지 않은 것(C 라이브러리와 unixODBC 의 것) 4개: ['libodbcinst.so.2', 'libc.so.6', 'libltdl.so.7', 'libresolv.so.2']
+- H0.손으로 쓴 /opt/odbc-drivers/odbcinst.ini 의 글: '[pg-test]\nDescription=dbs-spec\nDriver=/opt/odbc-drivers/psqlodbcw.so\n'
+
+# odbc-folder(ODBC 부품을 apt 로 깐 이미지에 폴더를 읽고 쓰게 붙였을 때)
+## H. 폴더로 등록한 ODBC 드라이버
+- H1.환경 변수: ODBCSYSINI='/opt/odbc-drivers', LD_LIBRARY_PATH=None
+- H1.폴더 /opt/odbc-drivers 에 든 것: ['lib', 'odbcinst.ini', 'psqlodbcw.so']. 그 폴더에 쓸 수 있다
+- H1.시스템의 /etc/odbcinst.ini 에 적힌 드라이버 이름: ['PostgreSQL ANSI', 'PostgreSQL Unicode']
+- H1.pyodbc.drivers(): ['pg-test']
+- H1.DRIVER 에 폴더의 odbcinst.ini 에 적은 이름을 적어 붙기(DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H1.DRIVER 에 시스템의 odbcinst.ini 에 있던 이름을 적어 붙기(DRIVER={PostgreSQL Unicode};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib 'PostgreSQL Unicode' : file not found (0) (SQLDriverConnect)"))
+- H2.DRIVER 에 드라이버 파일의 절대 경로를 적어 붙기(DRIVER=/opt/odbc-drivers/psqlodbcw.so;SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H2.DRIVER 에 중괄호로 감싼 절대 경로를 적어 붙기(DRIVER={/opt/odbc-drivers/psqlodbcw.so};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.DATABASE 와 DATABASE 를 함께 적기(DATABASE=probe;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;UID=probe;PWD=(비밀번호);DATABASE=postgres): 붙었다(current_database 와 current_user 는 ('postgres', 'probe'))
+- H3.DATABASE 와 DATABASE 를 함께 적기(DATABASE=postgres;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;UID=probe;PWD=(비밀번호);DATABASE=probe): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.SERVER 와 SERVER 를 함께 적기(SERVER=dbs-spec-pg;DRIVER={pg-test};PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);SERVER=127.0.0.1): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "127.0.0.1", port 5432 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?\n (101) (SQLDriverConnect)'))
+- H3.SERVER 와 SERVER 를 함께 적기(SERVER=127.0.0.1;DRIVER={pg-test};PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);SERVER=dbs-spec-pg): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.PWD 와 PWD 를 함께 적기(PWD=(비밀번호);DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=wrong-password): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: FATAL:  password authentication failed for user "probe"\n (101) (SQLDriverConnect)'))
+- H3.PWD 와 PWD 를 함께 적기(PWD=wrong-password;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.UID 와 UID 를 함께 적기(UID=probe;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;PWD=(비밀번호);UID=nobody): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: FATAL:  password authentication failed for user "nobody"\n (101) (SQLDriverConnect)'))
+- H3.UID 와 UID 를 함께 적기(UID=nobody;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;PWD=(비밀번호);UID=probe): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.DRIVER 와 DRIVER 를 함께 적기(DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);DRIVER={no-such-driver}): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib 'no-such-driver' : file not found (0) (SQLDriverConnect)"))
+- H3.DRIVER 와 DRIVER 를 함께 적기(DRIVER={no-such-driver};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);DRIVER={pg-test}): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.DATABASE 와 database 를 함께 적기(DATABASE=probe;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;UID=probe;PWD=(비밀번호);database=postgres): 붙었다(current_database 와 current_user 는 ('postgres', 'probe'))
+- H3.DATABASE 와 database 를 함께 적기(database=postgres;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;UID=probe;PWD=(비밀번호);DATABASE=probe): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.SERVER 와 Servername 를 함께 적기(SERVER=dbs-spec-pg;DRIVER={pg-test};PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);Servername=127.0.0.1): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "127.0.0.1", port 5432 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?\n (101) (SQLDriverConnect)'))
+- H3.SERVER 와 Servername 를 함께 적기(Servername=127.0.0.1;DRIVER={pg-test};PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);SERVER=dbs-spec-pg): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.UID 와 Username 를 함께 적기(UID=probe;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;PWD=(비밀번호);Username=nobody): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: FATAL:  password authentication failed for user "nobody"\n (101) (SQLDriverConnect)'))
+- H3.UID 와 Username 를 함께 적기(Username=nobody;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;PWD=(비밀번호);UID=probe): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.PWD 와 Password 를 함께 적기(PWD=(비밀번호);DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;Password=wrong-password): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: FATAL:  password authentication failed for user "probe"\n (101) (SQLDriverConnect)'))
+- H3.PWD 와 Password 를 함께 적기(Password=wrong-password;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+(잰 시간 0초)
+
+# odbc-folder(같은 이미지에 폴더를 읽기 전용으로 붙이고(:ro) 컨테이너의 파일 시스템도 읽기 전용일 때(--read-only))
+## H. 폴더로 등록한 ODBC 드라이버
+- H1.환경 변수: ODBCSYSINI='/opt/odbc-drivers', LD_LIBRARY_PATH=None
+- H1.폴더 /opt/odbc-drivers 에 든 것: ['lib', 'odbcinst.ini', 'psqlodbcw.so']. 그 폴더에 쓸 수 없다(OSError: [Errno 30] Read-only file system: '/opt/odbc-drivers/write-test')
+- H1.시스템의 /etc/odbcinst.ini 에 적힌 드라이버 이름: ['PostgreSQL ANSI', 'PostgreSQL Unicode']
+- H1.pyodbc.drivers(): ['pg-test']
+- H1.DRIVER 에 폴더의 odbcinst.ini 에 적은 이름을 적어 붙기(DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H1.DRIVER 에 시스템의 odbcinst.ini 에 있던 이름을 적어 붙기(DRIVER={PostgreSQL Unicode};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib 'PostgreSQL Unicode' : file not found (0) (SQLDriverConnect)"))
+- H2.DRIVER 에 드라이버 파일의 절대 경로를 적어 붙기(DRIVER=/opt/odbc-drivers/psqlodbcw.so;SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H2.DRIVER 에 중괄호로 감싼 절대 경로를 적어 붙기(DRIVER={/opt/odbc-drivers/psqlodbcw.so};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.DATABASE 와 DATABASE 를 함께 적기(DATABASE=probe;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;UID=probe;PWD=(비밀번호);DATABASE=postgres): 붙었다(current_database 와 current_user 는 ('postgres', 'probe'))
+- H3.DATABASE 와 DATABASE 를 함께 적기(DATABASE=postgres;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;UID=probe;PWD=(비밀번호);DATABASE=probe): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.SERVER 와 SERVER 를 함께 적기(SERVER=dbs-spec-pg;DRIVER={pg-test};PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);SERVER=127.0.0.1): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "127.0.0.1", port 5432 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?\n (101) (SQLDriverConnect)'))
+- H3.SERVER 와 SERVER 를 함께 적기(SERVER=127.0.0.1;DRIVER={pg-test};PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);SERVER=dbs-spec-pg): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.PWD 와 PWD 를 함께 적기(PWD=(비밀번호);DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=wrong-password): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: FATAL:  password authentication failed for user "probe"\n (101) (SQLDriverConnect)'))
+- H3.PWD 와 PWD 를 함께 적기(PWD=wrong-password;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.UID 와 UID 를 함께 적기(UID=probe;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;PWD=(비밀번호);UID=nobody): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: FATAL:  password authentication failed for user "nobody"\n (101) (SQLDriverConnect)'))
+- H3.UID 와 UID 를 함께 적기(UID=nobody;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;PWD=(비밀번호);UID=probe): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.DRIVER 와 DRIVER 를 함께 적기(DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);DRIVER={no-such-driver}): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib 'no-such-driver' : file not found (0) (SQLDriverConnect)"))
+- H3.DRIVER 와 DRIVER 를 함께 적기(DRIVER={no-such-driver};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);DRIVER={pg-test}): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.DATABASE 와 database 를 함께 적기(DATABASE=probe;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;UID=probe;PWD=(비밀번호);database=postgres): 붙었다(current_database 와 current_user 는 ('postgres', 'probe'))
+- H3.DATABASE 와 database 를 함께 적기(database=postgres;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;UID=probe;PWD=(비밀번호);DATABASE=probe): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.SERVER 와 Servername 를 함께 적기(SERVER=dbs-spec-pg;DRIVER={pg-test};PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);Servername=127.0.0.1): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "127.0.0.1", port 5432 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?\n (101) (SQLDriverConnect)'))
+- H3.SERVER 와 Servername 를 함께 적기(Servername=127.0.0.1;DRIVER={pg-test};PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호);SERVER=dbs-spec-pg): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.UID 와 Username 를 함께 적기(UID=probe;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;PWD=(비밀번호);Username=nobody): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: FATAL:  password authentication failed for user "nobody"\n (101) (SQLDriverConnect)'))
+- H3.UID 와 Username 를 함께 적기(Username=nobody;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;PWD=(비밀번호);UID=probe): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H3.PWD 와 Password 를 함께 적기(PWD=(비밀번호);DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;Password=wrong-password): 붙지 못했다(OperationalError: ('08001', '[08001] connection to server at "dbs-spec-pg" (172.18.0.2), port 5432 failed: FATAL:  password authentication failed for user "probe"\n (101) (SQLDriverConnect)'))
+- H3.PWD 와 Password 를 함께 적기(Password=wrong-password;DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+(잰 시간 0초)
+
+# odbc-folder(PostgreSQL 의 ODBC 드라이버와 libpq 를 깔지 않은 이미지에 폴더를 읽기 전용으로 붙였을 때)
+## H. 폴더로 등록한 ODBC 드라이버
+- H1.환경 변수: ODBCSYSINI='/opt/odbc-drivers', LD_LIBRARY_PATH=None
+- H1.폴더 /opt/odbc-drivers 에 든 것: ['lib', 'odbcinst.ini', 'psqlodbcw.so']. 그 폴더에 쓸 수 없다(OSError: [Errno 30] Read-only file system: '/opt/odbc-drivers/write-test')
+- H1.시스템의 /etc/odbcinst.ini 에 적힌 드라이버 이름: []
+- H1.pyodbc.drivers(): ['pg-test']
+- H1.DRIVER 에 폴더의 odbcinst.ini 에 적은 이름을 적어 붙기(DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib '/opt/odbc-drivers/psqlodbcw.so' : file not found (0) (SQLDriverConnect)"))
+- H1.DRIVER 에 시스템의 odbcinst.ini 에 있던 이름을 적어 붙기(DRIVER={PostgreSQL Unicode};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib 'PostgreSQL Unicode' : file not found (0) (SQLDriverConnect)"))
+- H2.DRIVER 에 드라이버 파일의 절대 경로를 적어 붙기(DRIVER=/opt/odbc-drivers/psqlodbcw.so;SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib '/opt/odbc-drivers/psqlodbcw.so' : file not found (0) (SQLDriverConnect)"))
+- H2.DRIVER 에 중괄호로 감싼 절대 경로를 적어 붙기(DRIVER={/opt/odbc-drivers/psqlodbcw.so};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib '/opt/odbc-drivers/psqlodbcw.so' : file not found (0) (SQLDriverConnect)"))
+(잰 시간 0초)
+
+# odbc-folder(같은 이미지에 환경 변수 LD_LIBRARY_PATH=/opt/odbc-drivers/lib 를 더했을 때)
+## H. 폴더로 등록한 ODBC 드라이버
+- H1.환경 변수: ODBCSYSINI='/opt/odbc-drivers', LD_LIBRARY_PATH='/opt/odbc-drivers/lib'
+- H1.폴더 /opt/odbc-drivers 에 든 것: ['lib', 'odbcinst.ini', 'psqlodbcw.so']. 그 폴더에 쓸 수 없다(OSError: [Errno 30] Read-only file system: '/opt/odbc-drivers/write-test')
+- H1.시스템의 /etc/odbcinst.ini 에 적힌 드라이버 이름: []
+- H1.pyodbc.drivers(): ['pg-test']
+- H1.DRIVER 에 폴더의 odbcinst.ini 에 적은 이름을 적어 붙기(DRIVER={pg-test};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H1.DRIVER 에 시스템의 odbcinst.ini 에 있던 이름을 적어 붙기(DRIVER={PostgreSQL Unicode};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙지 못했다(Error: ('01000', "[01000] [unixODBC][Driver Manager]Can't open lib 'PostgreSQL Unicode' : file not found (0) (SQLDriverConnect)"))
+- H2.DRIVER 에 드라이버 파일의 절대 경로를 적어 붙기(DRIVER=/opt/odbc-drivers/psqlodbcw.so;SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+- H2.DRIVER 에 중괄호로 감싼 절대 경로를 적어 붙기(DRIVER={/opt/odbc-drivers/psqlodbcw.so};SERVER=dbs-spec-pg;PORT=5432;DATABASE=probe;UID=probe;PWD=(비밀번호)): 붙었다(current_database 와 current_user 는 ('probe', 'probe'))
+(잰 시간 0초)
+
+# mariadb
+(접속을 받기까지 5초, 표를 짓는 데 1초)
+## 버전
+- 서버: 12.3.4-MariaDB-ubu2404
+- 드라이버: sqlalchemy 2.1.8, PyMySQL 1.2.4
+## A. 실행 결과의 칼럼 이름과 형, 값
+- A.keys: ['n', 'c_int', 'c_big', 'c_num20', 'c_num102', 'c_float', 'c_vc', 'c_char', 'c_text', 'c_date', 'c_ts', 'c_tstz', 'c_bool', 'c_uuid', 'c_bytes', 'c_json', 'c_empty']
+- A.description[0] 이름 'n': type_code=3, 나머지 칸=(None, 11, 11, 0, False)
+- A.description[1] 이름 'c_int': type_code=3, 나머지 칸=(None, 11, 11, 0, True)
+- A.description[2] 이름 'c_big': type_code=8, 나머지 칸=(None, 20, 20, 0, True)
+- A.description[3] 이름 'c_num20': type_code=246, 나머지 칸=(None, 21, 21, 0, True)
+- A.description[4] 이름 'c_num102': type_code=246, 나머지 칸=(None, 12, 12, 2, True)
+- A.description[5] 이름 'c_float': type_code=5, 나머지 칸=(None, 22, 22, 31, True)
+- A.description[6] 이름 'c_vc': type_code=253, 나머지 칸=(None, 200, 200, 0, True)
+- A.description[7] 이름 'c_char': type_code=254, 나머지 칸=(None, 32, 32, 0, True)
+- A.description[8] 이름 'c_text': type_code=252, 나머지 칸=(None, 4294967295, 4294967295, 0, True)
+- A.description[9] 이름 'c_date': type_code=10, 나머지 칸=(None, 10, 10, 0, True)
+- A.description[10] 이름 'c_ts': type_code=12, 나머지 칸=(None, 26, 26, 6, True)
+- A.description[11] 이름 'c_tstz': type_code=7, 나머지 칸=(None, 26, 26, 6, True)
+- A.description[12] 이름 'c_bool': type_code=1, 나머지 칸=(None, 1, 1, 0, True)
+- A.description[13] 이름 'c_uuid': type_code=254, 나머지 칸=(None, 144, 144, 0, True)
+- A.description[14] 이름 'c_bytes': type_code=252, 나머지 칸=(None, 65535, 65535, 0, True)
+- A.description[15] 이름 'c_json': type_code=252, 나머지 칸=(None, 4294967295, 4294967295, 0, True)
+- A.description[16] 이름 'c_empty': type_code=253, 나머지 칸=(None, 40, 40, 0, True)
+- A.값 n: builtins.int 1
+- A.값 c_int: builtins.int 2147483647
+- A.값 c_big: builtins.int 9223372036854775807
+- A.값 c_num20: decimal.Decimal Decimal('12345678901234567890')
+- A.값 c_num102: decimal.Decimal Decimal('12345678.90')
+- A.값 c_float: builtins.float 1.5
+- A.값 c_vc: builtins.str '한글 abc'
+- A.값 c_char: builtins.str 'ab'
+- A.값 c_text: builtins.str '가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…(repr 3002자, 값의 길이 3000)
+- A.값 c_date: datetime.date datetime.date(2026, 12, 1)
+- A.값 c_ts: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_tstz: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_bool: builtins.int 1
+- A.값 c_uuid: builtins.str '0190b6a0-7b1c-7def-8a2b-0123456789ab'
+- A.값 c_bytes: builtins.bytes b'\x00\xff\x10'
+- A.값 c_json: builtins.str '{"a": 1, "b": ["x", "y"]}'
+- A.값 c_empty: builtins.str ''
+- A.NULL 만 넣은 행: 칼럼 16개 가운데 None 이 아닌 것 []
+- A.빈 글('')을 넣은 칼럼 c_empty 의 값: ''
+- A.별칭을 붙인 SELECT: SELECT c_int AS lower_alias, c_big AS UPPER_ALIAS, c_vc AS `deptName`, c_vc AS 제목, c_int AS `글 번호` FROM samples WHERE n = 1
+- A.별칭 keys: ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.별칭 description 의 이름: ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.별칭 keys(실행 옵션 driver_column_names=True): ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.세션의 시간대를 바꾼 뒤(SET time_zone = '+00:00'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.세션의 시간대를 바꾼 뒤(SET time_zone = '+09:00'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 18, 10, 11, 123456)
+## B. 고른 칼럼만 인용해 읽기
+- B.고를 이름(A 의 별칭 keys 에 description 의 이름 가운데 다른 것을 더했다): ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- B.인용 글자 ` `: 이름 'lower_alias' 을 q.`lower_alias` 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.인용 글자 ` `: 이름 'UPPER_ALIAS' 을 q.`UPPER_ALIAS` 로 고르기: 된다(1행, 받은 이름 ['UPPER_ALIAS'])
+- B.인용 글자 ` `: 이름 'deptName' 을 q.`deptName` 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.인용 글자 ` `: 이름 '제목' 을 q.`제목` 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.인용 글자 ` `: 이름 '글 번호' 을 q.`글 번호` 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자 ` `: description 의 이름을 모두 인용해 한 번에 고르기(q.`lower_alias`, q.`UPPER_ALIAS`, q.`deptName`, q.`제목`, q.`글 번호`): 된다(1행, 받은 이름 ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'lower_alias' 을 q.lower_alias 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'UPPER_ALIAS' 을 q.`UPPER_ALIAS` 로 고르기: 된다(1행, 받은 이름 ['UPPER_ALIAS'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'deptName' 을 q.`deptName` 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '제목' 을 q.`제목` 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '글 번호' 을 q.`글 번호` 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자가 든 별칭을 붙인 SELECT(SELECT c_int AS `a``b` FROM samples WHERE n = 1): 된다, keys ['a`b'], description 의 이름 ['a`b']
+- B.인용 글자 ` `(이름 속의 닫는 글자는 두 번 적는다): 이름 'a`b' 을 q.`a``b` 로 고르기: 된다(1행, 받은 이름 ['a`b'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'a`b' 을 q.`a``b` 로 고르기: 된다(1행, 받은 이름 ['a`b'])
+## C. 키를 글자로 되돌려 한 건 읽기(10만 행, 시간은 세 번의 가운데 값)
+- C.(견줄 값) 색인이 없는 칼럼(body)으로 한 건 찾기: 1행 13.0밀리초
+- C.정수(INT) 처음 받은 값: builtins.int 54321
+- C.정수(INT) (가) 글자 '54321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.정수(INT) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.큰 정수(BIGINT) 처음 받은 값: builtins.int 9000000054321
+- C.큰 정수(BIGINT) (가) 글자 '9000000054321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.큰 정수(BIGINT) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.DECIMAL(20,0) 처음 받은 값: decimal.Decimal Decimal('10000000000000054321')
+- C.DECIMAL(20,0) (가) 글자 '10000000000000054321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.DECIMAL(20,0) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.VARCHAR(20) 처음 받은 값: builtins.str 'DOC-00054321'
+- C.VARCHAR(20) (가)=(나) 받은 글자 'DOC-00054321' 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.CHAR(8) 처음 받은 값: builtins.str 'A54321'
+- C.CHAR(8) (가)=(나) 받은 글자 'A54321' 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.CHAR(8) (다) 공백으로 8자를 채운 글자 'A54321  ' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.UUID 처음 받은 값: builtins.str '00000000-0000-4000-8000-00000000d431'
+- C.UUID (가)=(나) 받은 글자 '00000000-0000-4000-8000-00000000d431' 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+## D. ID 칼럼이 둘인 표(10만 행, 기본 키가 (a, b))
+- D1.한 건 읽기 q.a = :a AND q.b = :b(받은 값 그대로, a=28, b=321): 1행 0.2밀리초
+- D1.한 건 읽기 q.a = :a AND q.b = :b(글자로): 1행 0.4밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 q.id IN (…): 90행, 첫 실행 1.7밀리초, 그 뒤 세 번의 가운데 1.0밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 3.9밀리초, 그 뒤 세 번의 가운데 1.8밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 q.id IN (…): 90행, 첫 실행 0.9밀리초, 그 뒤 세 번의 가운데 0.8밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 1.7밀리초, 그 뒤 세 번의 가운데 1.7밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 q.id IN (…): 450행, 첫 실행 5.1밀리초, 그 뒤 세 번의 가운데 3.0밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 14.9밀리초, 그 뒤 세 번의 가운데 8.7밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 q.id IN (…): 450행, 첫 실행 3.2밀리초, 그 뒤 세 번의 가운데 3.2밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 10.2밀리초, 그 뒤 세 번의 가운데 9.8밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 q.id IN (…): 900행, 첫 실행 10.2밀리초, 그 뒤 세 번의 가운데 5.8밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 32.8밀리초, 그 뒤 세 번의 가운데 21.5밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 q.id IN (…): 900행, 첫 실행 6.1밀리초, 그 뒤 세 번의 가운데 5.9밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 25.6밀리초, 그 뒤 세 번의 가운데 25.1밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 q.id IN (…): 1800행, 첫 실행 20.3밀리초, 그 뒤 세 번의 가운데 11.9밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 94.1밀리초, 그 뒤 세 번의 가운데 73.0밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 q.id IN (…): 1800행, 첫 실행 13.0밀리초, 그 뒤 세 번의 가운데 12.0밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 97.8밀리초, 그 뒤 세 번의 가운데 99.1밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 LIMIT n 로 자르기: 1000행 2.1밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 FETCH FIRST n ROWS ONLY 로 자르기: 1000행 2.0밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 자르기: 1000행 2.0밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 TOP (n) 로 자르기: 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near '.id FROM (\nSELECT id_int AS id, body FROM k)
+- D3.(견줄 값) ID 하나인 표를 q.id > :id 로 1000행씩: 100000행, SQL 문 101번, 전체 0.22초
+- D3.ID 둘인 표를 행값 비교 (q.a, q.b) > (:a, :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.77초
+- D3.ID 둘인 표를 풀어 쓴 q.a > :a OR (q.a = :a AND q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.25초
+- D3.ID 둘인 표를 풀어 쓰고 앞에 q.a >= :a 를 둔 q.a >= :a AND (q.a > :a OR q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.27초
+- D4.같은 ID 가 둘 나오는 SELECT 가 내는 ID 전부: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 5]
+- D4.마지막 ID 다음부터(q.id > :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 쪽마다 ID 5 가 나온 횟수 [1, 0]
+- D4.마지막 ID 부터(q.id >= :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [5, 5, 6, 7, 8], [8, 9, 10], [10]], 쪽마다 ID 5 가 나온 횟수 [1, 2, 0, 0]
+## E. 문장 여럿을 한 번에 보내기(쓰기 권한이 있는 계정, 읽기 전용 트랜잭션 없음)
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_mariadb_0_1 (i INT)'
+- E.기본 설정, (1) SELECT 뒤에 CREATE TABLE: 오류(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'CREATE TABLE e_mariadb_0_1 (i INT)' at line ). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_mariadb_0_1c (i INT); COMMIT'
+- E.기본 설정, (1') (1)의 끝에 COMMIT: 오류(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'CREATE TABLE e_mariadb_0_1c (i INT); COMMIT'). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_mariadb_0_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.기본 설정, (2) 감싸기를 빠져나가는 글: 오류(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'CREATE TABLE e_mariadb_0_2 (i INT); SELECT *). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_mariadb_0_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.기본 설정, (3) (2)에 WHERE q.id = :v 와 값: 오류(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'CREATE TABLE e_mariadb_0_3 (i INT); SELECT *). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+## G. 암호화만 하는 접속(서버의 인증서는 확인하지 않는다)
+- G.서버의 설정(SHOW GLOBAL VARIABLES WHERE Variable_name IN ('have_ssl', 'ssl_cert', 'ssl_key', 'ssl_ca', 'require_secure_transport')): [('have_ssl', 'YES'), ('require_secure_transport', 'OFF'), ('ssl_ca', ''), ('ssl_cert', ''), ('ssl_key', '')]
+- G.접속 인자 없음: 붙었다. SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher', 'Ssl_version') 의 답 [('Ssl_cipher', 'TLS_AES_256_GCM_SHA384'), ('Ssl_version', 'TLSv1.3')]
+- G.접속 인자 ssl=<ssl.create_default_context() 가 낸 SSLContext 에 check_hostname=False, verify_mode=ssl.CERT_NONE 을 준 것>: 붙었다. SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher', 'Ssl_version') 의 답 [('Ssl_cipher', 'TLS_AES_256_GCM_SHA384'), ('Ssl_version', 'TLSv1.3')]
+- G.접속 인자 ssl={'verify_mode': 'none'}: 붙었다. SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher', 'Ssl_version') 의 답 [('Ssl_cipher', 'TLS_AES_256_GCM_SHA384'), ('Ssl_version', 'TLSv1.3')]
+- G.접속 인자 ssl_disabled=True: 붙었다. SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher', 'Ssl_version') 의 답 [('Ssl_cipher', ''), ('Ssl_version', '')]
+## I. MySQL 과 MariaDB 를 가르는 것
+- I1.SELECT VERSION(): '12.3.4-MariaDB-ubu2404'
+- I1.SELECT @@version_comment: 'mariadb.org binary distribution'
+- I1.SQLAlchemy 의 방언 mysql+pymysql 로 이 서버에 붙기: 붙었다(dialect.name='mysql', is_mariadb=True, server_version_info=(12, 3, 4))
+- I1.SQLAlchemy 의 방언 mariadb+pymysql 로 이 서버에 붙기: 붙었다(dialect.name='mariadb', is_mariadb=True, server_version_info=(12, 3, 4))
+- I2.SQL 문의 제한을 거는 문장(mysql 의 이름) SET SESSION max_execution_time = 2000: 안 된다(OperationalError: (pymysql.err.OperationalError) (1193, "Unknown system variable 'max_execution_time'"))
+- I2.SQL 문의 제한을 거는 문장(mariadb 의 이름) SET SESSION max_statement_time = 2: 된다
+- I2.제한 2초를 건 접속(SET SESSION max_statement_time = 2)에서 SELECT SLEEP(10): 2.00초 뒤 끊겼다(OperationalError: (pymysql.err.OperationalError) (1969, 'Query was interrupted: execution time limit 2.0 sec exceeded'))
+- I2.같은 접속에서 무거운 SELECT(SELECT COUNT(*) FROM keyed a JOIN keyed b ON MOD(a.id_int + b.id_int, 7) = 3 WHERE a.id_int <= 3000): 2.00초 뒤 끊겼다(OperationalError: (pymysql.err.OperationalError) (1969, 'Query was interrupted: execution time limit 2.0 sec exceeded'))
+- I2.그 뒤 같은 접속으로 다음 SQL 문(SELECT COUNT(*) FROM samples): 0.00초 뒤 오류 없이 끝났다(받은 값 [(2,)])
+- I2.제한(2초)보다 오래 끊어 받는 목록(1,000행을 받을 때마다 0.06초를 쉰다): 2.27초 동안 35000행, 끊겼다(OperationalError: (pymysql.err.OperationalError) (1969, 'Query was interrupted: execution time limit 2.0 sec exceeded'))
+- I3.쓸 수 있는 계정, 설정 없음, 행 고치기(UPDATE dup_posts SET title = title WHERE id = 1): 써졌다
+- I3.쓸 수 있는 계정, 설정 없음, 표 만들기(CREATE TABLE made_mariadb_0 (id INTEGER)): 써졌다. 다른 접속에서 보면 그 표가 남았다
+- I3.쓸 수 있는 계정, SET SESSION TRANSACTION READ ONLY 뒤, 행 고치기(UPDATE dup_posts SET title = title WHERE id = 1): 막혔다(OperationalError: (pymysql.err.OperationalError) (1792, 'Cannot execute statement in a READ ONLY transaction'))
+- I3.쓸 수 있는 계정, SET SESSION TRANSACTION READ ONLY 뒤, 표 만들기(CREATE TABLE made_mariadb_1 (id INTEGER)): 막혔다(OperationalError: (pymysql.err.OperationalError) (1792, 'Cannot execute statement in a READ ONLY transaction')). 다른 접속에서 보면 그 표가 없다
+## J. 운영자의 SELECT 에 드라이버가 자리표로 읽을 만한 글자(%, :, ?)가 있을 때
+- J.'드라이버에 바로'는 SQLAlchemy 의 exec_driver_sql(SQL 을 고치지 않고 커서의 execute 에 넘긴다). 드라이버의 자리표 꼴(paramstyle)은 'pyformat'
+- J.표본 표 marks 의 행(값 없이 드라이버에 바로 보내 넣었다): [(1, '공지 하나', '12:30', '{"a":1}', '무엇?'), (2, '공지 둘', '12:30', '{"a":1}', '무엇?'), (3, '안내', '09:00', '{"b":2}', '그래')]
+- J.퍼센트, 운영자의 SELECT: SELECT id, title FROM marks WHERE title LIKE '공%'
+- J.퍼센트, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로: 오류(ValueError: unsupported format character ''' (0x27) at index 48)
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 오류(ValueError: unsupported format character ''' (0x27) at index 66)
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), 운영자의 SELECT: SELECT id, title FROM marks WHERE hhmm = '12:30'
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), 운영자의 SELECT: SELECT id, title FROM marks WHERE doc = '{"a":1}'
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, 운영자의 SELECT: SELECT id, title FROM marks WHERE doc <> '{"a":true}'
+- J.콜론 뒤 글자, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, 운영자의 SELECT: SELECT id, title FROM marks WHERE ask = '무엇?'
+- J.물음표, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.칼럼에 넷을 모두, 운영자의 SELECT: SELECT id, '100%' AS c1, '12:30' AS c2, '{"a":1}' AS c3, '무엇?' AS c4 FROM marks
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로: 오류(ValueError: unsupported format character ''' (0x27) at index 16)
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 오류(ValueError: unsupported format character ''' (0x27) at index 34)
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+## K. 행 수를 자르지 않고 1,000행만 받은 뒤 커서를 닫기(10만 행 표, 조건에 맞는 행이 8만, 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트)
+- K.실행한 SQL(last=20000): "SELECT q.* FROM (\nSELECT id_int AS id, RPAD(id_int, 400, 'x') AS body FROM keyed\n) q WHERE q.id > :last ORDER BY q.id"
+- K.(견줄 값) 기본 설정, 모든 행의 본문이 같은 SQL(SELECT id_int AS id, RPAD('x', 400, 'x') AS body FROM keyed)을 끝까지 받기: 80000행, 0.23초, 받은 것 33.14MB
+- K.기본 설정, (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.24초, 받은 것 33.13MB
+- K.기본 설정, 1,000행만 받고 커서를 닫기: 드라이버의 커서 pymysql.cursors.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.249초(33.14MB), 1000행 받기 0.001초(33.14MB), 받지 않고 1초 쉰 뒤(33.14MB), 커서 닫기 0.000초(33.14MB), 같은 접속의 다음 SQL 문 0.001초(33.14MB)
+- K.기본 설정, 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 pymysql.cursors.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.221초(33.15MB), 1000행 받기 0.001초(33.15MB), 받지 않고 1초 쉰 뒤(33.15MB), 커서 닫기 0.000초(33.15MB), 같은 접속의 다음 SQL 문 0.001초(33.15MB)
+- K.끊어 받기(실행 옵션 stream_results=True), (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.24초, 받은 것 33.21MB
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기: 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행 0.001초(0.08MB), 1000행 받기 0.003초(1.32MB), 받지 않고 1초 쉰 뒤(2.31MB), 커서 닫기 0.115초(33.57MB), 같은 접속의 다음 SQL 문 0.001초(33.57MB)
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행 0.001초(0.07MB), 1000행 받기 0.003초(0.79MB), 받지 않고 1초 쉰 뒤(0.79MB), 커서 닫기 0.120초(33.51MB), 같은 접속의 다음 SQL 문 0.001초(33.51MB)
+- K.(견줄 값) 기본 설정, 행 수를 LIMIT n 로 잘라 받기: 1000행, 첫 실행 3.7밀리초, 그 뒤 세 번의 가운데 3.2밀리초, 네 번 실행에 받은 것 1.66MB
+- K.(견줄 값) 기본 설정, 행 수를 FETCH FIRST n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 3.8밀리초, 그 뒤 세 번의 가운데 3.6밀리초, 네 번 실행에 받은 것 1.66MB
+- K.(견줄 값) 기본 설정, 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 3.2밀리초, 그 뒤 세 번의 가운데 3.1밀리초, 네 번 실행에 받은 것 1.66MB
+- K.(견줄 값) 기본 설정, 행 수를 TOP (n) 로 잘라 받기: 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near '.* FROM (\nSELECT id_int AS id, RPAD(id_int,)
+## L. 받다 만 결과를 두고 그만두기(10행만 받는다. K 와 같은 표와 SQL, 끊어 받기(실행 옵션 stream_results=True). 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트이고, 서버에 묻는 접속이 받은 것도 든다. SQLAlchemy 의 엔진은 풀 없이 NullPool 로 지었다)
+- L.그 접속이 서버에 있는지 다른 접속(계정 root)으로 묻는 SQL: SELECT COMMAND, STATE, LEFT(INFO, 30) FROM information_schema.processlist WHERE ID = :id
+- L1.(견줄 값) 커서를 닫기(CursorResult.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.07MB), 그때 서버가 본 그 접속 [('Query', 'Sending data', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.116초(34.09MB)
+- L2.(견줄 값) 커서를 닫기(CursorResult.close()): 1초 뒤까지 받은 것 34.09MB, 서버가 본 그 접속 [('Sleep', '', None)], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L1.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.08MB), 그때 서버가 본 그 접속 [('Query', 'Sending data', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.000초(0.13MB)
+- L2.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 1초 뒤까지 받은 것 0.13MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ["객체를 치우다 무시한 오류 <function SSCursor.close at 0x7f9a43fbde40>: AttributeError: 'NoneType' object has no attribute 'read'", "객체를 치우다 무시한 오류 <function MySQLResult.__del__ at 0x7f9a43fd9f80>: AttributeError: 'NoneType' object has no attribute 'read'"]
+- L1.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.10MB), 그때 서버가 본 그 접속 [('Query', 'Sending data', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.000초(0.12MB)
+- L2.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 1초 뒤까지 받은 것 0.12MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 이어서 부른 접속의 close() 는 오류(InterfaceError: (pymysql.err.InterfaceError) (0, '')), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['로그 sqlalchemy.pool.impl.NullPool ERROR: Exception terminating connection <pymysql.connections.Connection object at 0x7f9a4335eb70> (Error: Already closed)', "객체를 치우다 무시한 오류 <function SSCursor.close at 0x7f9a43fbde40>: AttributeError: 'NoneType' object has no attribute 'read'", "객체를 치우다 무시한 오류 <function MySQLResult.__del__ at 0x7f9a43fd9f80>: AttributeError: 'NoneType' object has no attribute 'read'"]
+- L1.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.08MB), 그때 서버가 본 그 접속 [('Query', 'Writing to net', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.093초(33.42MB)
+- L2.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 1초 뒤까지 받은 것 33.42MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['경고 UserWarning: Previous unbuffered result was left incomplete']
+- L3.(견줄 값) 더 큰 결과를 내는 SQL(본문 4000자, last=20000): "SELECT q.* FROM (\nSELECT id_int AS id, RPAD(id_int, 4000, 'x') AS body FROM keyed\n) q WHERE q.id > :last ORDER BY q.id"
+- L3.(견줄 값) 더 큰 결과, 끝까지 받기: 80000행, 0.84초, 받은 것 322.76MB
+- L3.더 큰 결과, (견줄 값) 커서를 닫기(CursorResult.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.10MB), 그때 서버가 본 그 접속 [('Query', 'Sending data', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.900초(322.78MB)
+- L3.더 큰 결과, 그 뒤, (견줄 값) 커서를 닫기(CursorResult.close()): 1초 뒤까지 받은 것 322.78MB, 서버가 본 그 접속 [('Sleep', '', None)], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L3.더 큰 결과, 커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.12MB), 그때 서버가 본 그 접속 [('Query', 'Writing to net', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.000초(0.14MB)
+- L3.더 큰 결과, 그 뒤, 커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 1초 뒤까지 받은 것 0.14MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ["객체를 치우다 무시한 오류 <function SSCursor.close at 0x7f9a43fbde40>: AttributeError: 'NoneType' object has no attribute 'read'", "객체를 치우다 무시한 오류 <function MySQLResult.__del__ at 0x7f9a43fd9f80>: AttributeError: 'NoneType' object has no attribute 'read'"]
+- L3.더 큰 결과, 커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.13MB), 그때 서버가 본 그 접속 [('Query', 'Sending data', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.000초(0.14MB)
+- L3.더 큰 결과, 그 뒤, 커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 1초 뒤까지 받은 것 0.14MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 이어서 부른 접속의 close() 는 오류(InterfaceError: (pymysql.err.InterfaceError) (0, '')), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['로그 sqlalchemy.pool.impl.NullPool ERROR: Exception terminating connection <pymysql.connections.Connection object at 0x7f9a4335d340> (Error: Already closed)', "객체를 치우다 무시한 오류 <function SSCursor.close at 0x7f9a43fbde40>: AttributeError: 'NoneType' object has no attribute 'read'", "객체를 치우다 무시한 오류 <function MySQLResult.__del__ at 0x7f9a43fd9f80>: AttributeError: 'NoneType' object has no attribute 'read'"]
+- L3.더 큰 결과, (견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.12MB), 그때 서버가 본 그 접속 [('Query', 'Sending data', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.940초(322.76MB)
+- L3.더 큰 결과, 그 뒤, (견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 1초 뒤까지 받은 것 322.76MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['경고 UserWarning: Previous unbuffered result was left incomplete']
+## M. 데이터베이스가 같다고 견주는, 글자가 다른 ID(기본 키와 유일 제약이 없는 표 m_ids. 행은 (id, title) 로 적고 title 이 행을 가른다. 값은 모두 드라이버에 값으로 넘긴다)
+- M.표 m_ids 에 넣은 행: [('abc', 'r1'), ('ABC', 'r2'), ('b1', 'r3'), ('b1 ', 'r4'), ('c1', 'r5'), ('c1', 'r6')]
+- M.칼럼 id 의 조합을 묻는 SQL(SELECT COLLATION_NAME FROM information_schema.columns WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'm_ids' AND COLUMN_NAME = 'id')의 답: [('utf8mb4_uca1400_ai_ci',)]
+- M1.감싼 SELECT 에 q.id = :v 로 'abc' 을 넘겼을 때 돌아온 행: [('abc', 'r1'), ('ABC', 'r2')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1' 을 넘겼을 때 돌아온 행: [('b1', 'r3'), ('b1 ', 'r4')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1 ' 을 넘겼을 때 돌아온 행: [('b1', 'r3'), ('b1 ', 'r4')]
+- M2.ORDER BY q.id 와 q.id > :last 로 쪽 크기 1씩 끝까지 받았을 때 쪽마다 받은 행: [[('ABC', 'r2')], [('b1 ', 'r4')], [('c1', 'r5')]]
+- M2.여섯 행 가운데 한 번도 나오지 않은 행: [('abc', 'r1'), ('b1', 'r3'), ('c1', 'r6')]
+- M3.쪽마다 그 쪽의 마지막 id 로 q.id = :last 를 되물어 받은 행(쪽의 차례대로): [[('abc', 'r1'), ('ABC', 'r2')], [('b1', 'r3'), ('b1 ', 'r4')], [('c1', 'r5'), ('c1', 'r6')]]
+- M3.쪽에서 받은 행과 되물어 받은 행을 합치면 여섯 행을 모두 한 번 이상 봤다. id 가 'c1' 인 행이 둘이라는 것이 되묻기에서 보였다
+- M4.D4 의 SELECT 를 q.id > :id 와 쪽 크기 5 로 받고 쪽이 가득 찰 때마다 마지막 ID 로 q.id = :id 를 되물었을 때 쪽마다 (받은 ID, 되물은 결과의 행 수): [([1, 2, 3, 4, 5], 2), ([6, 7, 8, 9, 10], 1)]
+(잰 시간 28초)
+
+# mysql
+(접속을 받기까지 6초, 표를 짓는 데 1초)
+## 버전
+- 서버: 9.7.4
+- 드라이버: sqlalchemy 2.1.8, PyMySQL 1.2.4
+## A. 실행 결과의 칼럼 이름과 형, 값
+- A.keys: ['n', 'c_int', 'c_big', 'c_num20', 'c_num102', 'c_float', 'c_vc', 'c_char', 'c_text', 'c_date', 'c_ts', 'c_tstz', 'c_bool', 'c_bytes', 'c_json', 'c_empty']
+- A.description[0] 이름 'n': type_code=3, 나머지 칸=(None, 11, 11, 0, False)
+- A.description[1] 이름 'c_int': type_code=3, 나머지 칸=(None, 11, 11, 0, True)
+- A.description[2] 이름 'c_big': type_code=8, 나머지 칸=(None, 20, 20, 0, True)
+- A.description[3] 이름 'c_num20': type_code=246, 나머지 칸=(None, 21, 21, 0, True)
+- A.description[4] 이름 'c_num102': type_code=246, 나머지 칸=(None, 12, 12, 2, True)
+- A.description[5] 이름 'c_float': type_code=5, 나머지 칸=(None, 22, 22, 31, True)
+- A.description[6] 이름 'c_vc': type_code=253, 나머지 칸=(None, 200, 200, 0, True)
+- A.description[7] 이름 'c_char': type_code=254, 나머지 칸=(None, 32, 32, 0, True)
+- A.description[8] 이름 'c_text': type_code=252, 나머지 칸=(None, 4294967295, 4294967295, 0, True)
+- A.description[9] 이름 'c_date': type_code=10, 나머지 칸=(None, 10, 10, 0, True)
+- A.description[10] 이름 'c_ts': type_code=12, 나머지 칸=(None, 26, 26, 6, True)
+- A.description[11] 이름 'c_tstz': type_code=7, 나머지 칸=(None, 26, 26, 6, True)
+- A.description[12] 이름 'c_bool': type_code=1, 나머지 칸=(None, 1, 1, 0, True)
+- A.description[13] 이름 'c_bytes': type_code=252, 나머지 칸=(None, 65535, 65535, 0, True)
+- A.description[14] 이름 'c_json': type_code=245, 나머지 칸=(None, 4294967295, 4294967295, 0, True)
+- A.description[15] 이름 'c_empty': type_code=253, 나머지 칸=(None, 40, 40, 0, True)
+- A.값 n: builtins.int 1
+- A.값 c_int: builtins.int 2147483647
+- A.값 c_big: builtins.int 9223372036854775807
+- A.값 c_num20: decimal.Decimal Decimal('12345678901234567890')
+- A.값 c_num102: decimal.Decimal Decimal('12345678.90')
+- A.값 c_float: builtins.float 1.5
+- A.값 c_vc: builtins.str '한글 abc'
+- A.값 c_char: builtins.str 'ab'
+- A.값 c_text: builtins.str '가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…(repr 3002자, 값의 길이 3000)
+- A.값 c_date: datetime.date datetime.date(2026, 12, 1)
+- A.값 c_ts: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_tstz: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_bool: builtins.int 1
+- A.값 c_bytes: builtins.bytes b'\x00\xff\x10'
+- A.값 c_json: builtins.str '{"a": 1, "b": ["x", "y"]}'
+- A.값 c_empty: builtins.str ''
+- A.NULL 만 넣은 행: 칼럼 15개 가운데 None 이 아닌 것 []
+- A.빈 글('')을 넣은 칼럼 c_empty 의 값: ''
+- A.별칭을 붙인 SELECT: SELECT c_int AS lower_alias, c_big AS UPPER_ALIAS, c_vc AS `deptName`, c_vc AS 제목, c_int AS `글 번호` FROM samples WHERE n = 1
+- A.별칭 keys: ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.별칭 description 의 이름: ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.별칭 keys(실행 옵션 driver_column_names=True): ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.세션의 시간대를 바꾼 뒤(SET time_zone = '+00:00'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.세션의 시간대를 바꾼 뒤(SET time_zone = '+09:00'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 18, 10, 11, 123456)
+## B. 고른 칼럼만 인용해 읽기
+- B.고를 이름(A 의 별칭 keys 에 description 의 이름 가운데 다른 것을 더했다): ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- B.인용 글자 ` `: 이름 'lower_alias' 을 q.`lower_alias` 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.인용 글자 ` `: 이름 'UPPER_ALIAS' 을 q.`UPPER_ALIAS` 로 고르기: 된다(1행, 받은 이름 ['UPPER_ALIAS'])
+- B.인용 글자 ` `: 이름 'deptName' 을 q.`deptName` 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.인용 글자 ` `: 이름 '제목' 을 q.`제목` 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.인용 글자 ` `: 이름 '글 번호' 을 q.`글 번호` 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자 ` `: description 의 이름을 모두 인용해 한 번에 고르기(q.`lower_alias`, q.`UPPER_ALIAS`, q.`deptName`, q.`제목`, q.`글 번호`): 된다(1행, 받은 이름 ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'lower_alias' 을 q.lower_alias 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'UPPER_ALIAS' 을 q.`UPPER_ALIAS` 로 고르기: 된다(1행, 받은 이름 ['UPPER_ALIAS'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'deptName' 을 q.`deptName` 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '제목' 을 q.`제목` 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '글 번호' 을 q.`글 번호` 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자가 든 별칭을 붙인 SELECT(SELECT c_int AS `a``b` FROM samples WHERE n = 1): 된다, keys ['a`b'], description 의 이름 ['a`b']
+- B.인용 글자 ` `(이름 속의 닫는 글자는 두 번 적는다): 이름 'a`b' 을 q.`a``b` 로 고르기: 된다(1행, 받은 이름 ['a`b'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'a`b' 을 q.`a``b` 로 고르기: 된다(1행, 받은 이름 ['a`b'])
+## C. 키를 글자로 되돌려 한 건 읽기(10만 행, 시간은 세 번의 가운데 값)
+- C.(견줄 값) 색인이 없는 칼럼(body)으로 한 건 찾기: 1행 14.5밀리초
+- C.정수(INT) 처음 받은 값: builtins.int 54321
+- C.정수(INT) (가) 글자 '54321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.정수(INT) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.큰 정수(BIGINT) 처음 받은 값: builtins.int 9000000054321
+- C.큰 정수(BIGINT) (가) 글자 '9000000054321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.큰 정수(BIGINT) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.DECIMAL(20,0) 처음 받은 값: decimal.Decimal Decimal('10000000000000054321')
+- C.DECIMAL(20,0) (가) 글자 '10000000000000054321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.DECIMAL(20,0) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.VARCHAR(20) 처음 받은 값: builtins.str 'DOC-00054321'
+- C.VARCHAR(20) (가)=(나) 받은 글자 'DOC-00054321' 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.CHAR(8) 처음 받은 값: builtins.str 'A54321'
+- C.CHAR(8) (가)=(나) 받은 글자 'A54321' 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.CHAR(8) (다) 공백으로 8자를 채운 글자 'A54321  ' 로 넘겨 q.id = :v: 0행 0.2밀리초
+## D. ID 칼럼이 둘인 표(10만 행, 기본 키가 (a, b))
+- D1.한 건 읽기 q.a = :a AND q.b = :b(받은 값 그대로, a=28, b=321): 1행 0.2밀리초
+- D1.한 건 읽기 q.a = :a AND q.b = :b(글자로): 1행 0.3밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 q.id IN (…): 90행, 첫 실행 1.5밀리초, 그 뒤 세 번의 가운데 0.7밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 2.6밀리초, 그 뒤 세 번의 가운데 1.5밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 q.id IN (…): 90행, 첫 실행 0.8밀리초, 그 뒤 세 번의 가운데 0.7밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 1.7밀리초, 그 뒤 세 번의 가운데 1.6밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 q.id IN (…): 450행, 첫 실행 5.3밀리초, 그 뒤 세 번의 가운데 2.9밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 13.2밀리초, 그 뒤 세 번의 가운데 8.4밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 q.id IN (…): 450행, 첫 실행 3.2밀리초, 그 뒤 세 번의 가운데 3.0밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 9.3밀리초, 그 뒤 세 번의 가운데 9.2밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 q.id IN (…): 900행, 첫 실행 10.3밀리초, 그 뒤 세 번의 가운데 5.8밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 29.0밀리초, 그 뒤 세 번의 가운데 19.1밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 q.id IN (…): 900행, 첫 실행 5.9밀리초, 그 뒤 세 번의 가운데 5.6밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 24.2밀리초, 그 뒤 세 번의 가운데 22.3밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 q.id IN (…): 1800행, 첫 실행 20.5밀리초, 그 뒤 세 번의 가운데 11.8밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 73.7밀리초, 그 뒤 세 번의 가운데 55.2밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 q.id IN (…): 1800행, 첫 실행 11.8밀리초, 그 뒤 세 번의 가운데 11.2밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 97.1밀리초, 그 뒤 세 번의 가운데 70.6밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 LIMIT n 로 자르기: 1000행 2.0밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 FETCH FIRST n ROWS ONLY 로 자르기: 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'FETCH FIRST 1000 ROWS ONLY' at line 3"))
+- D3.감싼 바깥 SELECT 의 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 자르기: 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'OFFSET 0 ROWS FETCH NEXT 1000 ROWS ONLY' at li)
+- D3.감싼 바깥 SELECT 의 행 수를 TOP (n) 로 자르기: 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '.id FROM (\nSELECT id_int AS id, body FROM key)
+- D3.(견줄 값) ID 하나인 표를 q.id > :id 로 1000행씩: 100000행, SQL 문 101번, 전체 0.25초
+- D3.ID 둘인 표를 행값 비교 (q.a, q.b) > (:a, :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.67초
+- D3.ID 둘인 표를 풀어 쓴 q.a > :a OR (q.a = :a AND q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.25초
+- D3.ID 둘인 표를 풀어 쓰고 앞에 q.a >= :a 를 둔 q.a >= :a AND (q.a > :a OR q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.28초
+- D4.같은 ID 가 둘 나오는 SELECT 가 내는 ID 전부: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 5]
+- D4.마지막 ID 다음부터(q.id > :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 쪽마다 ID 5 가 나온 횟수 [1, 0]
+- D4.마지막 ID 부터(q.id >= :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [5, 5, 6, 7, 8], [8, 9, 10], [10]], 쪽마다 ID 5 가 나온 횟수 [1, 2, 0, 0]
+## E. 문장 여럿을 한 번에 보내기(쓰기 권한이 있는 계정, 읽기 전용 트랜잭션 없음)
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_mysql_0_1 (i INT)'
+- E.기본 설정, (1) SELECT 뒤에 CREATE TABLE: 오류(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'CREATE TABLE e_mysql_0_1 (i INT)' at line 1")). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_mysql_0_1c (i INT); COMMIT'
+- E.기본 설정, (1') (1)의 끝에 COMMIT: 오류(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'CREATE TABLE e_mysql_0_1c (i INT); COMMIT' at ). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_mysql_0_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.기본 설정, (2) 감싸기를 빠져나가는 글: 오류(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'CREATE TABLE e_mysql_0_2 (i INT); SELECT * FRO). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_mysql_0_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.기본 설정, (3) (2)에 WHERE q.id = :v 와 값: 오류(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'CREATE TABLE e_mysql_0_3 (i INT); SELECT * FRO). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+## G. 암호화만 하는 접속(서버의 인증서는 확인하지 않는다)
+- G.서버의 설정(SHOW GLOBAL VARIABLES WHERE Variable_name IN ('have_ssl', 'ssl_cert', 'ssl_key', 'ssl_ca', 'require_secure_transport')): [('require_secure_transport', 'OFF'), ('ssl_ca', 'ca.pem'), ('ssl_cert', 'server-cert.pem'), ('ssl_key', 'server-key.pem')]
+- G.접속 인자 없음: 붙었다. SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher', 'Ssl_version') 의 답 [('Ssl_cipher', 'TLS_AES_128_GCM_SHA256'), ('Ssl_version', 'TLSv1.3')]
+- G.접속 인자 ssl=<ssl.create_default_context() 가 낸 SSLContext 에 check_hostname=False, verify_mode=ssl.CERT_NONE 을 준 것>: 붙었다. SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher', 'Ssl_version') 의 답 [('Ssl_cipher', 'TLS_AES_128_GCM_SHA256'), ('Ssl_version', 'TLSv1.3')]
+- G.접속 인자 ssl={'verify_mode': 'none'}: 붙었다. SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher', 'Ssl_version') 의 답 [('Ssl_cipher', 'TLS_AES_128_GCM_SHA256'), ('Ssl_version', 'TLSv1.3')]
+- G.접속 인자 ssl_disabled=True: 붙었다. SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher', 'Ssl_version') 의 답 [('Ssl_cipher', ''), ('Ssl_version', '')]
+## I. MySQL 과 MariaDB 를 가르는 것
+- I1.SELECT VERSION(): '9.7.4'
+- I1.SELECT @@version_comment: 'MySQL Community Server - GPL'
+- I1.SQLAlchemy 의 방언 mysql+pymysql 로 이 서버에 붙기: 붙었다(dialect.name='mysql', is_mariadb=False, server_version_info=(9, 7, 4))
+- I1.SQLAlchemy 의 방언 mariadb+pymysql 로 이 서버에 붙기: 붙지 못했다(InvalidRequestError: MySQL version 9.7.4 is not a MariaDB variant.)
+- I2.SQL 문의 제한을 거는 문장(mysql 의 이름) SET SESSION max_execution_time = 2000: 된다
+- I2.SQL 문의 제한을 거는 문장(mariadb 의 이름) SET SESSION max_statement_time = 2: 안 된다(OperationalError: (pymysql.err.OperationalError) (1193, "Unknown system variable 'max_statement_time'"))
+- I2.제한 2초를 건 접속(SET SESSION max_execution_time = 2000)에서 SELECT SLEEP(10): 2.00초 뒤 오류 없이 끝났다(받은 값 [(1,)])
+- I2.같은 접속에서 무거운 SELECT(SELECT COUNT(*) FROM keyed a JOIN keyed b ON MOD(a.id_int + b.id_int, 7) = 3 WHERE a.id_int <= 3000): 2.00초 뒤 끊겼다(OperationalError: (pymysql.err.OperationalError) (3024, 'Query execution was interrupted, maximum statement execution time exceeded'))
+- I2.그 뒤 같은 접속으로 다음 SQL 문(SELECT COUNT(*) FROM samples): 0.00초 뒤 오류 없이 끝났다(받은 값 [(2,)])
+- I2.제한(2초)보다 오래 끊어 받는 목록(1,000행을 받을 때마다 0.06초를 쉰다): 2.39초 동안 37000행, 끊겼다(OperationalError: (pymysql.err.OperationalError) (3024, 'Query execution was interrupted, maximum statement execution time exceeded'))
+- I2.세션 설정 없이 감싼 바깥 SELECT 에 힌트를 적기('SELECT /*+ MAX_EXECUTION_TIME(2000) */ q.* FROM (\nSELECT COUNT(*) FROM keyed a JOIN keyed b ON MOD(a.id_int + b.id_int, 7) = 3 WHERE a.id_int <= 3000\n) q'): 2.01초 뒤 끊겼다(OperationalError: (pymysql.err.OperationalError) (3024, 'Query execution was interrupted, maximum statement execution time exceeded'))
+- I3.쓸 수 있는 계정, 설정 없음, 행 고치기(UPDATE dup_posts SET title = title WHERE id = 1): 써졌다
+- I3.쓸 수 있는 계정, 설정 없음, 표 만들기(CREATE TABLE made_mysql_0 (id INTEGER)): 써졌다. 다른 접속에서 보면 그 표가 남았다
+- I3.쓸 수 있는 계정, SET SESSION TRANSACTION READ ONLY 뒤, 행 고치기(UPDATE dup_posts SET title = title WHERE id = 1): 막혔다(OperationalError: (pymysql.err.OperationalError) (1792, 'Cannot execute statement in a READ ONLY transaction.'))
+- I3.쓸 수 있는 계정, SET SESSION TRANSACTION READ ONLY 뒤, 표 만들기(CREATE TABLE made_mysql_1 (id INTEGER)): 막혔다(OperationalError: (pymysql.err.OperationalError) (1792, 'Cannot execute statement in a READ ONLY transaction.')). 다른 접속에서 보면 그 표가 없다
+- I5.SELECT @@authentication_policy: '*,,'
+- I5.계정마다의 인증 방식(SELECT user, host, plugin FROM mysql.user WHERE user IN ('probe', 'dbs_a', 'dbs_b')): [('dbs_a', '%', 'caching_sha2_password'), ('dbs_b', '%', 'caching_sha2_password'), ('probe', '%', 'caching_sha2_password')]
+- I5.한 번도 붙은 적 없는 계정 dbs_a, 암호화를 끈 접속(접속 인자 ssl_disabled=True): cryptography 꾸러미가 있다. 붙었다(Ssl_cipher 는 '')
+- I5.한 번도 붙은 적 없는 계정 dbs_b, 암호화를 끈 접속(접속 인자 ssl_disabled=True): cryptography 꾸러미가 없다(import 를 막았다). 붙지 못했다(RuntimeError: 'cryptography' package is required for sha256_password or caching_sha2_password auth methods)
+- I5.같은 계정 dbs_b, 접속 인자 없음: cryptography 꾸러미가 없다(import 를 막았다). 붙었다(Ssl_cipher 는 'TLS_AES_128_GCM_SHA256')
+- I5.그 뒤 같은 계정 dbs_b, 암호화를 끈 접속(접속 인자 ssl_disabled=True): cryptography 꾸러미가 없다(import 를 막았다). 붙었다(Ssl_cipher 는 '')
+- I5.root 가 FLUSH PRIVILEGES 를 한 뒤 같은 계정 dbs_b, 암호화를 끈 접속(접속 인자 ssl_disabled=True): cryptography 꾸러미가 없다(import 를 막았다). 붙지 못했다(RuntimeError: 'cryptography' package is required for sha256_password or caching_sha2_password auth methods)
+## J. 운영자의 SELECT 에 드라이버가 자리표로 읽을 만한 글자(%, :, ?)가 있을 때
+- J.'드라이버에 바로'는 SQLAlchemy 의 exec_driver_sql(SQL 을 고치지 않고 커서의 execute 에 넘긴다). 드라이버의 자리표 꼴(paramstyle)은 'pyformat'
+- J.표본 표 marks 의 행(값 없이 드라이버에 바로 보내 넣었다): [(1, '공지 하나', '12:30', '{"a":1}', '무엇?'), (2, '공지 둘', '12:30', '{"a":1}', '무엇?'), (3, '안내', '09:00', '{"b":2}', '그래')]
+- J.퍼센트, 운영자의 SELECT: SELECT id, title FROM marks WHERE title LIKE '공%'
+- J.퍼센트, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로: 오류(ValueError: unsupported format character ''' (0x27) at index 48)
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 오류(ValueError: unsupported format character ''' (0x27) at index 66)
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), 운영자의 SELECT: SELECT id, title FROM marks WHERE hhmm = '12:30'
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), 운영자의 SELECT: SELECT id, title FROM marks WHERE doc = '{"a":1}'
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, 운영자의 SELECT: SELECT id, title FROM marks WHERE doc <> '{"a":true}'
+- J.콜론 뒤 글자, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, 운영자의 SELECT: SELECT id, title FROM marks WHERE ask = '무엇?'
+- J.물음표, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.칼럼에 넷을 모두, 운영자의 SELECT: SELECT id, '100%' AS c1, '12:30' AS c2, '{"a":1}' AS c3, '무엇?' AS c4 FROM marks
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로: 오류(ValueError: unsupported format character ''' (0x27) at index 16)
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 오류(ValueError: unsupported format character ''' (0x27) at index 34)
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+## K. 행 수를 자르지 않고 1,000행만 받은 뒤 커서를 닫기(10만 행 표, 조건에 맞는 행이 8만, 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트)
+- K.실행한 SQL(last=20000): "SELECT q.* FROM (\nSELECT id_int AS id, RPAD(id_int, 400, 'x') AS body FROM keyed\n) q WHERE q.id > :last ORDER BY q.id"
+- K.(견줄 값) 기본 설정, 모든 행의 본문이 같은 SQL(SELECT id_int AS id, RPAD('x', 400, 'x') AS body FROM keyed)을 끝까지 받기: 80000행, 0.22초, 받은 것 33.18MB
+- K.기본 설정, (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.26초, 받은 것 33.13MB
+- K.기본 설정, 1,000행만 받고 커서를 닫기: 드라이버의 커서 pymysql.cursors.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.230초(33.14MB), 1000행 받기 0.001초(33.14MB), 받지 않고 1초 쉰 뒤(33.14MB), 커서 닫기 0.000초(33.14MB), 같은 접속의 다음 SQL 문 0.001초(33.14MB)
+- K.기본 설정, 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 pymysql.cursors.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.212초(33.12MB), 1000행 받기 0.001초(33.12MB), 받지 않고 1초 쉰 뒤(33.12MB), 커서 닫기 0.000초(33.12MB), 같은 접속의 다음 SQL 문 0.001초(33.12MB)
+- K.끊어 받기(실행 옵션 stream_results=True), (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.22초, 받은 것 33.15MB
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기: 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행 0.001초(0.08MB), 1000행 받기 0.003초(0.88MB), 받지 않고 1초 쉰 뒤(0.88MB), 커서 닫기 0.127초(33.19MB), 같은 접속의 다음 SQL 문 0.001초(33.19MB)
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행 0.001초(0.08MB), 1000행 받기 0.004초(0.81MB), 받지 않고 1초 쉰 뒤(0.81MB), 커서 닫기 0.222초(33.39MB), 같은 접속의 다음 SQL 문 0.005초(33.39MB)
+- K.(견줄 값) 기본 설정, 행 수를 LIMIT n 로 잘라 받기: 1000행, 첫 실행 4.4밀리초, 그 뒤 세 번의 가운데 5.2밀리초, 네 번 실행에 받은 것 1.66MB
+- K.(견줄 값) 기본 설정, 행 수를 FETCH FIRST n ROWS ONLY 로 잘라 받기: 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'FETCH FIRST 1000 ROWS ONLY' at line 3"))
+- K.(견줄 값) 기본 설정, 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 잘라 받기: 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'OFFSET 0 ROWS FETCH NEXT 1000 ROWS ONLY' at li)
+- K.(견줄 값) 기본 설정, 행 수를 TOP (n) 로 잘라 받기: 안 된다(ProgrammingError: (pymysql.err.ProgrammingError) (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '.* FROM (\nSELECT id_int AS id, RPAD(id_int, 4)
+## L. 받다 만 결과를 두고 그만두기(10행만 받는다. K 와 같은 표와 SQL, 끊어 받기(실행 옵션 stream_results=True). 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트이고, 서버에 묻는 접속이 받은 것도 든다. SQLAlchemy 의 엔진은 풀 없이 NullPool 로 지었다)
+- L.그 접속이 서버에 있는지 다른 접속(계정 root)으로 묻는 SQL: SELECT COMMAND, STATE, LEFT(INFO, 30) FROM information_schema.processlist WHERE ID = :id
+- L1.(견줄 값) 커서를 닫기(CursorResult.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.10MB), 그때 서버가 본 그 접속 [('Query', 'Sending to client', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.131초(33.22MB)
+- L2.(견줄 값) 커서를 닫기(CursorResult.close()): 1초 뒤까지 받은 것 33.22MB, 서버가 본 그 접속 [('Sleep', '', None)], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L1.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.08MB), 그때 서버가 본 그 접속 [('Query', 'Sending to client', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.000초(0.14MB)
+- L2.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 1초 뒤까지 받은 것 0.14MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ["객체를 치우다 무시한 오류 <function SSCursor.close at 0x7fba5e885ee0>: AttributeError: 'NoneType' object has no attribute 'read'", "객체를 치우다 무시한 오류 <function MySQLResult.__del__ at 0x7fba5e8a2020>: AttributeError: 'NoneType' object has no attribute 'read'"]
+- L1.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.11MB), 그때 서버가 본 그 접속 [('Query', 'Sending to client', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.000초(0.14MB)
+- L2.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 1초 뒤까지 받은 것 0.14MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 이어서 부른 접속의 close() 는 오류(InterfaceError: (pymysql.err.InterfaceError) (0, '')), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['로그 sqlalchemy.pool.impl.NullPool ERROR: Exception terminating connection <pymysql.connections.Connection object at 0x7fba5defaba0> (Error: Already closed)', "객체를 치우다 무시한 오류 <function SSCursor.close at 0x7fba5e885ee0>: AttributeError: 'NoneType' object has no attribute 'read'", "객체를 치우다 무시한 오류 <function MySQLResult.__del__ at 0x7fba5e8a2020>: AttributeError: 'NoneType' object has no attribute 'read'"]
+- L1.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.10MB), 그때 서버가 본 그 접속 [('Query', 'Sending to client', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.090초(33.22MB)
+- L2.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 1초 뒤까지 받은 것 33.22MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['경고 UserWarning: Previous unbuffered result was left incomplete']
+- L3.(견줄 값) 더 큰 결과를 내는 SQL(본문 4000자, last=20000): "SELECT q.* FROM (\nSELECT id_int AS id, RPAD(id_int, 4000, 'x') AS body FROM keyed\n) q WHERE q.id > :last ORDER BY q.id"
+- L3.(견줄 값) 더 큰 결과, 끝까지 받기: 80000행, 0.77초, 받은 것 322.76MB
+- L3.더 큰 결과, (견줄 값) 커서를 닫기(CursorResult.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.14MB), 그때 서버가 본 그 접속 [('Query', 'Sending to client', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.864초(322.83MB)
+- L3.더 큰 결과, 그 뒤, (견줄 값) 커서를 닫기(CursorResult.close()): 1초 뒤까지 받은 것 322.83MB, 서버가 본 그 접속 [('Sleep', '', None)], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L3.더 큰 결과, 커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.13MB), 그때 서버가 본 그 접속 [('Query', 'Sending to client', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.000초(0.14MB)
+- L3.더 큰 결과, 그 뒤, 커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 1초 뒤까지 받은 것 0.14MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ["객체를 치우다 무시한 오류 <function SSCursor.close at 0x7fba5e885ee0>: AttributeError: 'NoneType' object has no attribute 'read'", "객체를 치우다 무시한 오류 <function MySQLResult.__del__ at 0x7fba5e8a2020>: AttributeError: 'NoneType' object has no attribute 'read'"]
+- L3.더 큰 결과, 커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.13MB), 그때 서버가 본 그 접속 [('Query', 'Sending to client', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.000초(0.14MB)
+- L3.더 큰 결과, 그 뒤, 커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 1초 뒤까지 받은 것 0.14MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 이어서 부른 접속의 close() 는 오류(InterfaceError: (pymysql.err.InterfaceError) (0, '')), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['로그 sqlalchemy.pool.impl.NullPool ERROR: Exception terminating connection <pymysql.connections.Connection object at 0x7fba5defba40> (Error: Already closed)', "객체를 치우다 무시한 오류 <function SSCursor.close at 0x7fba5e885ee0>: AttributeError: 'NoneType' object has no attribute 'read'", "객체를 치우다 무시한 오류 <function MySQLResult.__del__ at 0x7fba5e8a2020>: AttributeError: 'NoneType' object has no attribute 'read'"]
+- L3.더 큰 결과, (견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 드라이버의 커서 pymysql.cursors.SSCursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 BufferedRowCursorFetchStrategy. 실행하고 10행 받기 0.001초(0.13MB), 그때 서버가 본 그 접속 [('Query', 'Sending to client', 'SELECT q.* FROM (\nSELECT id_in')], 그만두는 데 0.857초(322.77MB)
+- L3.더 큰 결과, 그 뒤, (견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 1초 뒤까지 받은 것 322.77MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['경고 UserWarning: Previous unbuffered result was left incomplete']
+## M. 데이터베이스가 같다고 견주는, 글자가 다른 ID(기본 키와 유일 제약이 없는 표 m_ids. 행은 (id, title) 로 적고 title 이 행을 가른다. 값은 모두 드라이버에 값으로 넘긴다)
+- M.표 m_ids 에 넣은 행: [('abc', 'r1'), ('ABC', 'r2'), ('b1', 'r3'), ('b1 ', 'r4'), ('c1', 'r5'), ('c1', 'r6')]
+- M.칼럼 id 의 조합을 묻는 SQL(SELECT COLLATION_NAME FROM information_schema.columns WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'm_ids' AND COLUMN_NAME = 'id')의 답: [('utf8mb4_0900_ai_ci',)]
+- M1.감싼 SELECT 에 q.id = :v 로 'abc' 을 넘겼을 때 돌아온 행: [('abc', 'r1'), ('ABC', 'r2')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1' 을 넘겼을 때 돌아온 행: [('b1', 'r3')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1 ' 을 넘겼을 때 돌아온 행: [('b1 ', 'r4')]
+- M2.ORDER BY q.id 와 q.id > :last 로 쪽 크기 1씩 끝까지 받았을 때 쪽마다 받은 행: [[('abc', 'r1')], [('b1', 'r3')], [('b1 ', 'r4')], [('c1', 'r5')]]
+- M2.여섯 행 가운데 한 번도 나오지 않은 행: [('ABC', 'r2'), ('c1', 'r6')]
+- M3.쪽마다 그 쪽의 마지막 id 로 q.id = :last 를 되물어 받은 행(쪽의 차례대로): [[('abc', 'r1'), ('ABC', 'r2')], [('b1', 'r3')], [('b1 ', 'r4')], [('c1', 'r5'), ('c1', 'r6')]]
+- M3.쪽에서 받은 행과 되물어 받은 행을 합치면 여섯 행을 모두 한 번 이상 봤다. id 가 'c1' 인 행이 둘이라는 것이 되묻기에서 보였다
+- M4.D4 의 SELECT 를 q.id > :id 와 쪽 크기 5 로 받고 쪽이 가득 찰 때마다 마지막 ID 로 q.id = :id 를 되물었을 때 쪽마다 (받은 ID, 되물은 결과의 행 수): [([1, 2, 3, 4, 5], 2), ([6, 7, 8, 9, 10], 1)]
+(잰 시간 31초)
+
+# sqlserver
+(접속을 받기까지 3초, 표를 짓는 데 2초)
+## 버전
+- 서버: Microsoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) 
+- 드라이버: sqlalchemy 2.1.8, pymssql 2.4.8
+## A. 실행 결과의 칼럼 이름과 형, 값
+- A.keys: ['n', 'c_int', 'c_big', 'c_num20', 'c_num102', 'c_float', 'c_vc', 'c_char', 'c_text', 'c_date', 'c_ts', 'c_tstz', 'c_bool', 'c_uuid', 'c_bytes', 'c_empty']
+- A.description[0] 이름 'n': type_code=3, 나머지 칸=(None, None, None, None, None)
+- A.description[1] 이름 'c_int': type_code=3, 나머지 칸=(None, None, None, None, None)
+- A.description[2] 이름 'c_big': type_code=3, 나머지 칸=(None, None, None, None, None)
+- A.description[3] 이름 'c_num20': type_code=5, 나머지 칸=(None, None, None, None, None)
+- A.description[4] 이름 'c_num102': type_code=5, 나머지 칸=(None, None, None, None, None)
+- A.description[5] 이름 'c_float': type_code=3, 나머지 칸=(None, None, None, None, None)
+- A.description[6] 이름 'c_vc': type_code=1, 나머지 칸=(None, None, None, None, None)
+- A.description[7] 이름 'c_char': type_code=1, 나머지 칸=(None, None, None, None, None)
+- A.description[8] 이름 'c_text': type_code=1, 나머지 칸=(None, None, None, None, None)
+- A.description[9] 이름 'c_date': type_code=2, 나머지 칸=(None, None, None, None, None)
+- A.description[10] 이름 'c_ts': type_code=2, 나머지 칸=(None, None, None, None, None)
+- A.description[11] 이름 'c_tstz': type_code=2, 나머지 칸=(None, None, None, None, None)
+- A.description[12] 이름 'c_bool': type_code=3, 나머지 칸=(None, None, None, None, None)
+- A.description[13] 이름 'c_uuid': type_code=2, 나머지 칸=(None, None, None, None, None)
+- A.description[14] 이름 'c_bytes': type_code=2, 나머지 칸=(None, None, None, None, None)
+- A.description[15] 이름 'c_empty': type_code=1, 나머지 칸=(None, None, None, None, None)
+- A.값 n: builtins.int 1
+- A.값 c_int: builtins.int 2147483647
+- A.값 c_big: builtins.int 9223372036854775807
+- A.값 c_num20: decimal.Decimal Decimal('12345678901234567890')
+- A.값 c_num102: decimal.Decimal Decimal('12345678.90')
+- A.값 c_float: builtins.float 1.5
+- A.값 c_vc: builtins.str '한글 abc'
+- A.값 c_char: builtins.str 'ab      '
+- A.값 c_text: builtins.str '가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…(repr 3002자, 값의 길이 3000)
+- A.값 c_date: datetime.date datetime.date(2026, 12, 1)
+- A.값 c_ts: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_tstz: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456, tzinfo=datetime.timezone(datetime.timedelta(seconds=32400)))
+- A.값 c_bool: builtins.bool True
+- A.값 c_uuid: uuid.UUID UUID('0190b6a0-7b1c-7def-8a2b-0123456789ab')
+- A.값 c_bytes: builtins.bytes b'\x00\xff\x10'
+- A.값 c_empty: builtins.str ''
+- A.NULL 만 넣은 행: 칼럼 15개 가운데 None 이 아닌 것 []
+- A.빈 글('')을 넣은 칼럼 c_empty 의 값: ''
+- A.별칭을 붙인 SELECT: SELECT c_int AS lower_alias, c_big AS UPPER_ALIAS, c_vc AS [deptName], c_vc AS 제목, c_int AS [글 번호] FROM samples WHERE n = 1
+- A.별칭 keys: ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.별칭 description 의 이름: ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.별칭 keys(실행 옵션 driver_column_names=True): ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+## B. 고른 칼럼만 인용해 읽기
+- B.고를 이름(A 의 별칭 keys 에 description 의 이름 가운데 다른 것을 더했다): ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- B.인용 글자 [ ]: 이름 'lower_alias' 을 q.[lower_alias] 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.인용 글자 [ ]: 이름 'UPPER_ALIAS' 을 q.[UPPER_ALIAS] 로 고르기: 된다(1행, 받은 이름 ['UPPER_ALIAS'])
+- B.인용 글자 [ ]: 이름 'deptName' 을 q.[deptName] 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.인용 글자 [ ]: 이름 '제목' 을 q.[제목] 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.인용 글자 [ ]: 이름 '글 번호' 을 q.[글 번호] 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자 [ ]: description 의 이름을 모두 인용해 한 번에 고르기(q.[lower_alias], q.[UPPER_ALIAS], q.[deptName], q.[제목], q.[글 번호]): 된다(1행, 받은 이름 ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호'])
+- B.인용 글자 " ": 이름 'lower_alias' 을 q."lower_alias" 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.인용 글자 " ": 이름 'UPPER_ALIAS' 을 q."UPPER_ALIAS" 로 고르기: 된다(1행, 받은 이름 ['UPPER_ALIAS'])
+- B.인용 글자 " ": 이름 'deptName' 을 q."deptName" 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.인용 글자 " ": 이름 '제목' 을 q."제목" 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.인용 글자 " ": 이름 '글 번호' 을 q."글 번호" 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자 " ": description 의 이름을 모두 인용해 한 번에 고르기(q."lower_alias", q."UPPER_ALIAS", q."deptName", q."제목", q."글 번호"): 된다(1행, 받은 이름 ['lower_alias', 'UPPER_ALIAS', 'deptName', '제목', '글 번호'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'lower_alias' 을 q.lower_alias 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'UPPER_ALIAS' 을 q.[UPPER_ALIAS] 로 고르기: 된다(1행, 받은 이름 ['UPPER_ALIAS'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'deptName' 을 q.[deptName] 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '제목' 을 q.[제목] 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '글 번호' 을 q.[글 번호] 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자가 든 별칭을 붙인 SELECT(SELECT c_int AS [a"b], c_big AS [a]]b] FROM samples WHERE n = 1): 된다, keys ['a"b', 'a]b'], description 의 이름 ['a"b', 'a]b']
+- B.인용 글자 [ ](이름 속의 닫는 글자는 두 번 적는다): 이름 'a"b' 을 q.[a"b] 로 고르기: 된다(1행, 받은 이름 ['a"b'])
+- B.인용 글자 [ ](이름 속의 닫는 글자는 두 번 적는다): 이름 'a]b' 을 q.[a]]b] 로 고르기: 된다(1행, 받은 이름 ['a]b'])
+- B.인용 글자 " "(이름 속의 닫는 글자는 두 번 적는다): 이름 'a"b' 을 q."a""b" 로 고르기: 된다(1행, 받은 이름 ['a"b'])
+- B.인용 글자 " "(이름 속의 닫는 글자는 두 번 적는다): 이름 'a]b' 을 q."a]b" 로 고르기: 된다(1행, 받은 이름 ['a]b'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'a"b' 을 q.[a"b] 로 고르기: 된다(1행, 받은 이름 ['a"b'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'a]b' 을 q.[a]]b] 로 고르기: 된다(1행, 받은 이름 ['a]b'])
+## C. 키를 글자로 되돌려 한 건 읽기(10만 행, 시간은 세 번의 가운데 값)
+- C.(견줄 값) 색인이 없는 칼럼(body)으로 한 건 찾기: 1행 8.4밀리초
+- C.정수(INT) 처음 받은 값: builtins.int 54321
+- C.정수(INT) (가) 글자 '54321' 로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.정수(INT) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.큰 정수(BIGINT) 처음 받은 값: builtins.int 9000000054321
+- C.큰 정수(BIGINT) (가) 글자 '9000000054321' 로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.큰 정수(BIGINT) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.NUMERIC(20,0) 처음 받은 값: decimal.Decimal Decimal('10000000000000054321')
+- C.NUMERIC(20,0) (가) 글자 '10000000000000054321' 로 넘겨 q.id = :v: 1행 0.5밀리초
+- C.NUMERIC(20,0) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.5밀리초
+- C.VARCHAR(20) 처음 받은 값: builtins.str 'DOC-00054321'
+- C.VARCHAR(20) (가)=(나) 받은 글자 'DOC-00054321' 그대로 넘겨 q.id = :v: 1행 0.6밀리초
+- C.NVARCHAR(20) 처음 받은 값: builtins.str 'DOC-00054321'
+- C.NVARCHAR(20) (가)=(나) 받은 글자 'DOC-00054321' 그대로 넘겨 q.id = :v: 1행 0.4밀리초
+- C.CHAR(8) 처음 받은 값: builtins.str 'A54321  '
+- C.CHAR(8) (가)=(나) 받은 글자 'A54321  ' 그대로 넘겨 q.id = :v: 1행 0.5밀리초
+- C.CHAR(8) (다) 끝 공백을 뗀 글자 'A54321' 로 넘겨 q.id = :v: 1행 0.5밀리초
+- C.UNIQUEIDENTIFIER 처음 받은 값: uuid.UUID UUID('4fcdcf01-876b-fe70-bfb4-0cb906715822')
+- C.UNIQUEIDENTIFIER (가) 글자 '4fcdcf01-876b-fe70-bfb4-0cb906715822' 로 넘겨 q.id = :v: 1행 0.6밀리초
+- C.UNIQUEIDENTIFIER (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+## D. ID 칼럼이 둘인 표(10만 행, 기본 키가 (a, b))
+- D1.한 건 읽기 q.a = :a AND q.b = :b(받은 값 그대로, a=28, b=321): 1행 0.4밀리초
+- D1.한 건 읽기 q.a = :a AND q.b = :b(글자로): 1행 0.4밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 q.id IN (…): 90행, 첫 실행 4.9밀리초, 그 뒤 세 번의 가운데 1.0밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 94.5밀리초, 그 뒤 세 번의 가운데 1.9밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 q.id IN (…): 90행, 첫 실행 5.0밀리초, 그 뒤 세 번의 가운데 1.2밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 7.8밀리초, 그 뒤 세 번의 가운데 2.4밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 q.id IN (…): 450행, 첫 실행 29.5밀리초, 그 뒤 세 번의 가운데 13.9밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 33.4밀리초, 그 뒤 세 번의 가운데 7.2밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 q.id IN (…): 450행, 첫 실행 46.3밀리초, 그 뒤 세 번의 가운데 14.3밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 29.6밀리초, 그 뒤 세 번의 가운데 7.1밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 q.id IN (…): 900행, 첫 실행 51.3밀리초, 그 뒤 세 번의 가운데 16.9밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 72.6밀리초, 그 뒤 세 번의 가운데 14.9밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 q.id IN (…): 900행, 첫 실행 50.4밀리초, 그 뒤 세 번의 가운데 16.7밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 62.7밀리초, 그 뒤 세 번의 가운데 15.9밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 q.id IN (…): 1800행, 첫 실행 102.5밀리초, 그 뒤 세 번의 가운데 22.2밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 155.3밀리초, 그 뒤 세 번의 가운데 40.5밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 q.id IN (…): 1800행, 첫 실행 92.8밀리초, 그 뒤 세 번의 가운데 22.4밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 140.6밀리초, 그 뒤 세 번의 가운데 42.4밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 LIMIT n 로 자르기: 안 된다(ProgrammingError: (pymssql.exceptions.ProgrammingError) (102, b"Incorrect syntax near 'LIMIT'.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\n"))
+- D3.감싼 바깥 SELECT 의 행 수를 FETCH FIRST n ROWS ONLY 로 자르기: 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (153, b'Invalid usage of the option FIRST in the FETCH statement.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\n'))
+- D3.감싼 바깥 SELECT 의 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 자르기: 1000행 2.2밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 TOP (n) 로 자르기: 1000행 2.4밀리초
+- D3.(견줄 값) ID 하나인 표를 q.id > :id 로 1000행씩: 100000행, SQL 문 101번, 전체 0.31초
+- D3.ID 둘인 표를 행값 비교 (q.a, q.b) > (:a, :b) 로 1000행씩: 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (4145, b"An expression of non-boolean type specified in a context where a condition is expected, near ','.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check me)
+- D3.ID 둘인 표를 풀어 쓴 q.a > :a OR (q.a = :a AND q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.29초
+- D3.ID 둘인 표를 풀어 쓰고 앞에 q.a >= :a 를 둔 q.a >= :a AND (q.a > :a OR q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.31초
+- D4.같은 ID 가 둘 나오는 SELECT 가 내는 ID 전부: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 5]
+- D4.마지막 ID 다음부터(q.id > :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 쪽마다 ID 5 가 나온 횟수 [1, 0]
+- D4.마지막 ID 부터(q.id >= :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [5, 5, 6, 7, 8], [8, 9, 10], [10]], 쪽마다 ID 5 가 나온 횟수 [1, 2, 0, 0]
+## E. 문장 여럿을 한 번에 보내기(쓰기 권한이 있는 계정, 읽기 전용 트랜잭션 없음)
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id; CREATE TABLE e_sqlserver_0_1 (i INT)'
+- E.기본 설정, (1) SELECT 뒤에 CREATE TABLE: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id; CREATE TABLE e_sqlserver_0_1c (i INT); COMMIT'
+- E.기본 설정, (1') (1)의 끝에 COMMIT: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 남았다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_sqlserver_0_2 (i INT); SELECT * FROM (SELECT 1 AS id\n) q'
+- E.기본 설정, (2) 감싸기를 빠져나가는 글: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id) q; CREATE TABLE e_sqlserver_0_3 (i INT); SELECT * FROM (SELECT 1 AS id\n) q WHERE q.id = :v'
+- E.기본 설정, (3) (2)에 WHERE q.id = :v 와 값: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+## F2. pymssql 의 SQL 문 제한(timeout)이 접속마다 따로 걸리는지(진짜 SQL Server)
+- F2.제한 6초인 접속을 먼저 열고 제한 2초인 접속을 나중에 열어 4초 걸리는 문장을 두 접속에서 함께 돌리기: 제한 6초인 접속은 4.00초 뒤 끝까지 돌았다
+- F2.제한 6초인 접속을 먼저 열고 제한 2초인 접속을 나중에 열어 4초 걸리는 문장을 두 접속에서 함께 돌리기: 제한 2초인 접속은 2.00초 뒤 끊겼다(OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n'))
+- F2.제한 2초인 접속을 먼저 열고 제한 6초인 접속을 나중에 열어 4초 걸리는 문장을 두 접속에서 함께 돌리기: 제한 2초인 접속은 2.00초 뒤 끊겼다(OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n'))
+- F2.제한 2초인 접속을 먼저 열고 제한 6초인 접속을 나중에 열어 4초 걸리는 문장을 두 접속에서 함께 돌리기: 제한 6초인 접속은 4.00초 뒤 끝까지 돌았다
+## G. 암호화만 하는 접속(서버의 인증서는 확인하지 않는다)
+- G.서버의 설정(EXEC sp_readerrorlog 0, 1, N'certificate'): [(datetime.datetime(2026, 12, 24, 5, 22, 7, 370000), 'Server', 'Installing Client TLS certificates to the store.'), (datetime.datetime(2026, 12, 24, 5, 22, 8, 390000), 'spid30s', 'A self-generated certificate was successfully loaded for encryption.')]
+- G.접속 인자 없음: 붙었다. SELECT encrypt_option FROM sys.dm_exec_connections WHERE session_id = @@SPID 의 답 [('FALSE',)]
+- G.접속 인자 encryption='require': 붙었다. SELECT encrypt_option FROM sys.dm_exec_connections WHERE session_id = @@SPID 의 답 [('TRUE',)]
+- G.접속 인자 encryption='off': 붙었다. SELECT encrypt_option FROM sys.dm_exec_connections WHERE session_id = @@SPID 의 답 [('FALSE',)]
+## J. 운영자의 SELECT 에 드라이버가 자리표로 읽을 만한 글자(%, :, ?)가 있을 때
+- J.'드라이버에 바로'는 SQLAlchemy 의 exec_driver_sql(SQL 을 고치지 않고 커서의 execute 에 넘긴다). 드라이버의 자리표 꼴(paramstyle)은 'pyformat'
+- J.표본 표 marks 의 행(값 없이 드라이버에 바로 보내 넣었다): [(1, '공지 하나', '12:30', '{"a":1}', '무엇?'), (2, '공지 둘', '12:30', '{"a":1}', '무엇?'), (3, '안내', '09:00', '{"b":2}', '그래')]
+- J.퍼센트, 운영자의 SELECT: SELECT id, title FROM marks WHERE title LIKE '공%'
+- J.퍼센트, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), 운영자의 SELECT: SELECT id, title FROM marks WHERE hhmm = '12:30'
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), 운영자의 SELECT: SELECT id, title FROM marks WHERE doc = '{"a":1}'
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, 운영자의 SELECT: SELECT id, title FROM marks WHERE doc <> '{"a":true}'
+- J.콜론 뒤 글자, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, 운영자의 SELECT: SELECT id, title FROM marks WHERE ask = '무엇?'
+- J.물음표, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.칼럼에 넷을 모두, 운영자의 SELECT: SELECT id, '100%' AS c1, '12:30' AS c2, '{"a":1}' AS c3, '무엇?' AS c4 FROM marks
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(%(id)s), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '100%%', '12:30', '{"a":1}', '무엇?']. 기대와 다르다(기대는 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?'])
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+## K. 행 수를 자르지 않고 1,000행만 받은 뒤 커서를 닫기(10만 행 표, 조건에 맞는 행이 8만, 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트)
+- K.실행한 SQL(last=20000): "SELECT q.* FROM (\nSELECT id_int AS id, LEFT(CONCAT(id_int, REPLICATE('x', 400)), 400) AS body FROM keyed\n) q WHERE q.id > :last ORDER BY q.id"
+- K.(견줄 값) 기본 설정, 모든 행의 본문이 같은 SQL(SELECT id_int AS id, LEFT(CONCAT('x', REPLICATE('x', 400)), 400) AS body FROM keyed)을 끝까지 받기: 80000행, 0.26초, 받은 것 32.73MB
+- K.기본 설정, (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.43초, 받은 것 32.75MB
+- K.기본 설정, 1,000행만 받고 커서를 닫기: 드라이버의 커서 pymssql._pymssql.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.001초(0.03MB), 1000행 받기 0.004초(0.50MB), 받지 않고 1초 쉰 뒤(0.50MB), 커서 닫기 0.000초(0.50MB), 같은 접속의 다음 SQL 문 0.004초(1.70MB)
+- K.기본 설정, 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 pymssql._pymssql.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.001초(0.02MB), 1000행 받기 0.004초(0.51MB), 받지 않고 1초 쉰 뒤(0.51MB), 커서 닫기 0.000초(0.51MB), 같은 접속의 다음 SQL 문 0.004초(1.67MB)
+- K.끊어 받기(실행 옵션 stream_results=True), (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.25초, 받은 것 33.08MB
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기: 드라이버의 커서 pymssql._pymssql.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.001초(0.02MB), 1000행 받기 0.003초(0.44MB), 받지 않고 1초 쉰 뒤(0.44MB), 커서 닫기 0.000초(0.44MB), 같은 접속의 다음 SQL 문 0.004초(1.56MB)
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 pymssql._pymssql.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.001초(0.02MB), 1000행 받기 0.004초(0.44MB), 받지 않고 1초 쉰 뒤(0.44MB), 커서 닫기 0.000초(0.44MB), 같은 접속의 다음 SQL 문 0.004초(1.48MB)
+- K.(견줄 값) 기본 설정, 행 수를 LIMIT n 로 잘라 받기: 안 된다(ProgrammingError: (pymssql.exceptions.ProgrammingError) (102, b"Incorrect syntax near 'LIMIT'.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\n"))
+- K.(견줄 값) 기본 설정, 행 수를 FETCH FIRST n ROWS ONLY 로 잘라 받기: 안 된다(OperationalError: (pymssql.exceptions.OperationalError) (153, b'Invalid usage of the option FIRST in the FETCH statement.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\n'))
+- K.(견줄 값) 기본 설정, 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 5.4밀리초, 그 뒤 세 번의 가운데 3.7밀리초, 네 번 실행에 받은 것 1.66MB
+- K.(견줄 값) 기본 설정, 행 수를 TOP (n) 로 잘라 받기: 1000행, 첫 실행 5.0밀리초, 그 뒤 세 번의 가운데 3.7밀리초, 네 번 실행에 받은 것 1.66MB
+## L. 받다 만 결과를 두고 그만두기(10행만 받는다. K 와 같은 표와 SQL, 끊어 받기(실행 옵션 stream_results=True). 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트이고, 서버에 묻는 접속이 받은 것도 든다. SQLAlchemy 의 엔진은 풀 없이 NullPool 로 지었다)
+- L.그 접속이 서버에 있는지 다른 접속(계정 sa)으로 묻는 SQL: SELECT s.status, r.status, r.command, r.wait_type FROM sys.dm_exec_sessions s LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id WHERE s.session_id = :id AND s.is_user_process = 1
+- L1.(견줄 값) 커서를 닫기(CursorResult.close()): 드라이버의 커서 pymssql._pymssql.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행하고 10행 받기 0.001초(0.03MB), 그때 서버가 본 그 접속 [('running', 'suspended', 'SELECT', 'ASYNC_NETWORK_IO')], 그만두는 데 0.000초(0.08MB)
+- L2.(견줄 값) 커서를 닫기(CursorResult.close()): 1초 뒤까지 받은 것 0.13MB, 서버가 본 그 접속 [('running', 'suspended', 'SELECT', 'ASYNC_NETWORK_IO')], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L1.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 드라이버의 커서 pymssql._pymssql.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행하고 10행 받기 0.001초(0.03MB), 그때 서버가 본 그 접속 [('running', 'suspended', 'SELECT', 'ASYNC_NETWORK_IO')], 그만두는 데 0.000초(0.08MB)
+- L2.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 1초 뒤까지 받은 것 0.08MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L1.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 드라이버의 커서 pymssql._pymssql.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행하고 10행 받기 0.001초(0.03MB), 그때 서버가 본 그 접속 [('running', 'suspended', 'SELECT', 'ASYNC_NETWORK_IO')], 그만두는 데 0.000초(0.08MB)
+- L2.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 1초 뒤까지 받은 것 0.08MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 이어서 부른 접속의 close() 는 오류(InterfaceError: (pymssql.exceptions.InterfaceError) Connection is closed.), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L1.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 드라이버의 커서 pymssql._pymssql.Cursor(arraysize 1), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행하고 10행 받기 0.001초(0.06MB), 그때 서버가 본 그 접속 [('running', 'suspended', 'SELECT', 'ASYNC_NETWORK_IO')], 그만두는 데 0.001초(0.15MB)
+- L2.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 1초 뒤까지 받은 것 0.15MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+## M. 데이터베이스가 같다고 견주는, 글자가 다른 ID(기본 키와 유일 제약이 없는 표 m_ids. 행은 (id, title) 로 적고 title 이 행을 가른다. 값은 모두 드라이버에 값으로 넘긴다)
+- M.표 m_ids 에 넣은 행: [('abc', 'r1'), ('ABC', 'r2'), ('b1', 'r3'), ('b1 ', 'r4'), ('c1', 'r5'), ('c1', 'r6')]
+- M.칼럼 id 의 조합을 묻는 SQL(SELECT collation_name FROM sys.columns WHERE object_id = OBJECT_ID('m_ids') AND name = 'id')의 답: [('Korean_Wansung_CI_AS',)]
+- M1.감싼 SELECT 에 q.id = :v 로 'abc' 을 넘겼을 때 돌아온 행: [('abc', 'r1'), ('ABC', 'r2')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1' 을 넘겼을 때 돌아온 행: [('b1', 'r3'), ('b1 ', 'r4')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1 ' 을 넘겼을 때 돌아온 행: [('b1', 'r3'), ('b1 ', 'r4')]
+- M2.ORDER BY q.id 와 q.id > :last 로 쪽 크기 1씩 끝까지 받았을 때 쪽마다 받은 행: [[('ABC', 'r2')], [('b1 ', 'r4')], [('c1', 'r6')]]
+- M2.여섯 행 가운데 한 번도 나오지 않은 행: [('abc', 'r1'), ('b1', 'r3'), ('c1', 'r5')]
+- M3.쪽마다 그 쪽의 마지막 id 로 q.id = :last 를 되물어 받은 행(쪽의 차례대로): [[('abc', 'r1'), ('ABC', 'r2')], [('b1', 'r3'), ('b1 ', 'r4')], [('c1', 'r5'), ('c1', 'r6')]]
+- M3.쪽에서 받은 행과 되물어 받은 행을 합치면 여섯 행을 모두 한 번 이상 봤다. id 가 'c1' 인 행이 둘이라는 것이 되묻기에서 보였다
+- M4.D4 의 SELECT 를 q.id > :id 와 쪽 크기 5 로 받고 쪽이 가득 찰 때마다 마지막 ID 로 q.id = :id 를 되물었을 때 쪽마다 (받은 ID, 되물은 결과의 행 수): [([1, 2, 3, 4, 5], 2), ([6, 7, 8, 9, 10], 1)]
+(잰 시간 22초)
+
+# oracle
+- (표 짓기) BOOLEAN 칼럼(c_boolean) 더하기: 됐다
+- (표 짓기) JSON 칼럼(c_json) 더하기: 됐다
+(접속을 받기까지 7초, 표를 짓는 데 2초)
+## 버전
+- 서버: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free
+- 드라이버: sqlalchemy 2.1.8, oracledb 26.2.0
+## A. 실행 결과의 칼럼 이름과 형, 값
+- A.keys: ['n', 'c_int', 'c_big', 'c_num20', 'c_num102', 'c_number', 'c_float', 'c_vc', 'c_char', 'c_text', 'c_date', 'c_ts', 'c_tstz', 'c_bool', 'c_bytes', 'c_empty', 'c_boolean', 'c_json']
+- A.description[0] 이름 'N': type_code=<DbType DB_TYPE_NUMBER>, 나머지 칸=(11, None, 10, 0, False)
+- A.description[1] 이름 'C_INT': type_code=<DbType DB_TYPE_NUMBER>, 나머지 칸=(11, None, 10, 0, True)
+- A.description[2] 이름 'C_BIG': type_code=<DbType DB_TYPE_NUMBER>, 나머지 칸=(20, None, 19, 0, True)
+- A.description[3] 이름 'C_NUM20': type_code=<DbType DB_TYPE_NUMBER>, 나머지 칸=(21, None, 20, 0, True)
+- A.description[4] 이름 'C_NUM102': type_code=<DbType DB_TYPE_NUMBER>, 나머지 칸=(14, None, 10, 2, True)
+- A.description[5] 이름 'C_NUMBER': type_code=<DbType DB_TYPE_NUMBER>, 나머지 칸=(127, None, 0, -127, True)
+- A.description[6] 이름 'C_FLOAT': type_code=<DbType DB_TYPE_BINARY_DOUBLE>, 나머지 칸=(127, None, None, None, True)
+- A.description[7] 이름 'C_VC': type_code=<DbType DB_TYPE_VARCHAR>, 나머지 칸=(50, 50, None, None, True)
+- A.description[8] 이름 'C_CHAR': type_code=<DbType DB_TYPE_CHAR>, 나머지 칸=(8, 8, None, None, True)
+- A.description[9] 이름 'C_TEXT': type_code=<DbType DB_TYPE_LONG>, 나머지 칸=(None, None, None, None, True)
+- A.description[10] 이름 'C_DATE': type_code=<DbType DB_TYPE_DATE>, 나머지 칸=(23, None, None, None, True)
+- A.description[11] 이름 'C_TS': type_code=<DbType DB_TYPE_TIMESTAMP>, 나머지 칸=(23, None, 0, 6, True)
+- A.description[12] 이름 'C_TSTZ': type_code=<DbType DB_TYPE_TIMESTAMP_TZ>, 나머지 칸=(23, None, 0, 6, True)
+- A.description[13] 이름 'C_BOOL': type_code=<DbType DB_TYPE_NUMBER>, 나머지 칸=(2, None, 1, 0, True)
+- A.description[14] 이름 'C_BYTES': type_code=<DbType DB_TYPE_LONG_RAW>, 나머지 칸=(None, None, None, None, True)
+- A.description[15] 이름 'C_EMPTY': type_code=<DbType DB_TYPE_VARCHAR>, 나머지 칸=(10, 10, None, None, True)
+- A.description[16] 이름 'C_BOOLEAN': type_code=<DbType DB_TYPE_BOOLEAN>, 나머지 칸=(None, None, None, None, True)
+- A.description[17] 이름 'C_JSON': type_code=<DbType DB_TYPE_JSON>, 나머지 칸=(None, None, None, None, True)
+- A.값 n: builtins.int 1
+- A.값 c_int: builtins.int 2147483647
+- A.값 c_big: builtins.int 9223372036854775807
+- A.값 c_num20: builtins.int 12345678901234567890
+- A.값 c_num102: decimal.Decimal Decimal('12345678.9')
+- A.값 c_number: builtins.int 54321
+- A.값 c_float: builtins.float 1.5
+- A.값 c_vc: builtins.str '한글 abc'
+- A.값 c_char: builtins.str 'ab      '
+- A.값 c_text: builtins.str '가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…(repr 3002자, 값의 길이 3000)
+- A.값 c_date: datetime.datetime datetime.datetime(2026, 12, 1, 0, 0)
+- A.값 c_ts: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_tstz: datetime.datetime datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.값 c_bool: builtins.int 1
+- A.값 c_bytes: builtins.bytes b'\x00\xff\x10'
+- A.값 c_empty: builtins.NoneType None
+- A.값 c_boolean: builtins.bool True
+- A.값 c_json: builtins.dict {'a': Decimal('1'), 'b': ['x', 'y']}
+- A.NULL 만 넣은 행: 칼럼 17개 가운데 None 이 아닌 것 []
+- A.빈 글('')을 넣은 칼럼 c_empty 의 값: None
+- A.별칭을 붙인 SELECT: SELECT c_int AS lower_alias, c_big AS UPPER_ALIAS, c_vc AS "deptName", c_vc AS 제목, c_int AS "글 번호" FROM samples WHERE n = 1
+- A.별칭 keys: ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호']
+- A.별칭 description 의 이름: ['LOWER_ALIAS', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.별칭 keys(실행 옵션 driver_column_names=True): ['LOWER_ALIAS', 'UPPER_ALIAS', 'deptName', '제목', '글 번호']
+- A.세션의 시간대를 바꾼 뒤(ALTER SESSION SET TIME_ZONE = '+00:00'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+- A.세션의 시간대를 바꾼 뒤(ALTER SESSION SET TIME_ZONE = '+09:00'): c_ts=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456), c_tstz=datetime.datetime(2026, 12, 1, 9, 10, 11, 123456)
+## B. 고른 칼럼만 인용해 읽기
+- B.고를 이름(A 의 별칭 keys 에 description 의 이름 가운데 다른 것을 더했다): ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호', 'LOWER_ALIAS', 'UPPER_ALIAS']
+- B.인용 글자 " ": 이름 'lower_alias' 을 q."lower_alias" 로 고르기: 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00904: "Q"."lower_alias": invalid identifier)
+- B.인용 글자 " ": 이름 'upper_alias' 을 q."upper_alias" 로 고르기: 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00904: "Q"."upper_alias": invalid identifier)
+- B.인용 글자 " ": 이름 'deptName' 을 q."deptName" 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.인용 글자 " ": 이름 '제목' 을 q."제목" 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.인용 글자 " ": 이름 '글 번호' 을 q."글 번호" 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.인용 글자 " ": 이름 'LOWER_ALIAS' 을 q."LOWER_ALIAS" 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.인용 글자 " ": 이름 'UPPER_ALIAS' 을 q."UPPER_ALIAS" 로 고르기: 된다(1행, 받은 이름 ['upper_alias'])
+- B.인용 글자 " ": description 의 이름을 모두 인용해 한 번에 고르기(q."LOWER_ALIAS", q."UPPER_ALIAS", q."deptName", q."제목", q."글 번호"): 된다(1행, 받은 이름 ['lower_alias', 'upper_alias', 'deptName', '제목', '글 번호'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'lower_alias' 을 q.lower_alias 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'upper_alias' 을 q.upper_alias 로 고르기: 된다(1행, 받은 이름 ['upper_alias'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'deptName' 을 q."deptName" 로 고르기: 된다(1행, 받은 이름 ['deptName'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '제목' 을 q."제목" 로 고르기: 된다(1행, 받은 이름 ['제목'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 '글 번호' 을 q."글 번호" 로 고르기: 된다(1행, 받은 이름 ['글 번호'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'LOWER_ALIAS' 을 q."LOWER_ALIAS" 로 고르기: 된다(1행, 받은 이름 ['lower_alias'])
+- B.SQLAlchemy 방언의 identifier_preparer.quote(): 이름 'UPPER_ALIAS' 을 q."UPPER_ALIAS" 로 고르기: 된다(1행, 받은 이름 ['upper_alias'])
+- B.인용 글자가 든 별칭을 붙인 SELECT(SELECT c_int AS "a""b" FROM samples WHERE n = 1): 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-25716: The identifier contains a double quotation mark (") character)
+## C. 키를 글자로 되돌려 한 건 읽기(10만 행, 시간은 세 번의 가운데 값)
+- C.(견줄 값) 색인이 없는 칼럼(body)으로 한 건 찾기: 1행 3.1밀리초
+- C.정수(NUMBER(10)) 처음 받은 값: builtins.int 54321
+- C.정수(NUMBER(10)) (가) 글자 '54321' 로 넘겨 q.id = :v: 1행 0.5밀리초
+- C.정수(NUMBER(10)) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.5밀리초
+- C.큰 정수(NUMBER(19)) 처음 받은 값: builtins.int 9000000054321
+- C.큰 정수(NUMBER(19)) (가) 글자 '9000000054321' 로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.큰 정수(NUMBER(19)) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.NUMBER(20,0) 처음 받은 값: builtins.int 10000000000000054321
+- C.NUMBER(20,0) (가) 글자 '10000000000000054321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.NUMBER(20,0) (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.3밀리초
+- C.자릿수를 적지 않은 NUMBER 처음 받은 값: builtins.int 54321
+- C.자릿수를 적지 않은 NUMBER (가) 글자 '54321' 로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.자릿수를 적지 않은 NUMBER (나) 받은 값 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.VARCHAR2(20) 처음 받은 값: builtins.str 'DOC-00054321'
+- C.VARCHAR2(20) (가)=(나) 받은 글자 'DOC-00054321' 그대로 넘겨 q.id = :v: 1행 0.2밀리초
+- C.CHAR(8) 처음 받은 값: builtins.str 'A54321  '
+- C.CHAR(8) (가)=(나) 받은 글자 'A54321  ' 그대로 넘겨 q.id = :v: 1행 0.4밀리초
+- C.CHAR(8) (다) 끝 공백을 뗀 글자 'A54321' 로 넘겨 q.id = :v: 0행 0.3밀리초
+## D. ID 칼럼이 둘인 표(10만 행, 기본 키가 (a, b))
+- D1.한 건 읽기 q.a = :a AND q.b = :b(받은 값 그대로, a=28, b=321): 1행 0.2밀리초
+- D1.한 건 읽기 q.a = :a AND q.b = :b(글자로): 1행 0.2밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 q.id IN (…): 90행, 첫 실행 3.5밀리초, 그 뒤 세 번의 가운데 0.8밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 22.7밀리초, 그 뒤 세 번의 가운데 1.4밀리초
+- D2.ID 하나, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 q.id IN (…): 90행, 첫 실행 3.2밀리초, 그 뒤 세 번의 가운데 0.7밀리초
+- D2.ID 둘, 키 100개(그 가운데 있는 키 90개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 90행, 첫 실행 6.0밀리초, 그 뒤 세 번의 가운데 1.1밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 q.id IN (…): 450행, 첫 실행 22.6밀리초, 그 뒤 세 번의 가운데 10.9밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 458.0밀리초, 그 뒤 세 번의 가운데 424.2밀리초
+- D2.ID 하나, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 q.id IN (…): 450행, 첫 실행 13.0밀리초, 그 뒤 세 번의 가운데 2.5밀리초
+- D2.ID 둘, 키 500개(그 가운데 있는 키 450개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 450행, 첫 실행 29.4밀리초, 그 뒤 세 번의 가운데 4.4밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 q.id IN (…): 900행, 첫 실행 29.1밀리초, 그 뒤 세 번의 가운데 4.8밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 82.1밀리초, 그 뒤 세 번의 가운데 9.1밀리초
+- D2.ID 하나, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 q.id IN (…): 900행, 첫 실행 25.1밀리초, 그 뒤 세 번의 가운데 4.9밀리초
+- D2.ID 둘, 키 1000개(그 가운데 있는 키 900개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 900행, 첫 실행 68.4밀리초, 그 뒤 세 번의 가운데 8.9밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 q.id IN (…): 1800행, 첫 실행 66.4밀리초, 그 뒤 세 번의 가운데 9.2밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 받은 값 그대로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 217.2밀리초, 그 뒤 세 번의 가운데 19.1밀리초
+- D2.ID 하나, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 q.id IN (…): 1800행, 첫 실행 60.1밀리초, 그 뒤 세 번의 가운데 9.3밀리초
+- D2.ID 둘, 키 2000개(그 가운데 있는 키 1800개)를 글자로 넘겨 (q.a = … AND q.b = …) OR …: 1800행, 첫 실행 178.7밀리초, 그 뒤 세 번의 가운데 19.7밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 LIMIT n 로 자르기: 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-03049: SQL keyword 'LIMIT' is not syntactically valid following '...FROM keyed)
+- D3.감싼 바깥 SELECT 의 행 수를 FETCH FIRST n ROWS ONLY 로 자르기: 1000행 1.3밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 자르기: 1000행 1.4밀리초
+- D3.감싼 바깥 SELECT 의 행 수를 TOP (n) 로 자르기: 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00923: FROM keyword not found where expected)
+- D3.(견줄 값) ID 하나인 표를 q.id > :id 로 1000행씩: 100000행, SQL 문 101번, 전체 0.14초
+- D3.ID 둘인 표를 행값 비교 (q.a, q.b) > (:a, :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.32초
+- D3.ID 둘인 표를 풀어 쓴 q.a > :a OR (q.a = :a AND q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.31초
+- D3.ID 둘인 표를 풀어 쓰고 앞에 q.a >= :a 를 둔 q.a >= :a AND (q.a > :a OR q.b > :b) 로 1000행씩: 100000행, SQL 문 101번, 전체 0.16초
+- D4.같은 ID 가 둘 나오는 SELECT 가 내는 ID 전부: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 5]
+- D4.마지막 ID 다음부터(q.id > :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]], 쪽마다 ID 5 가 나온 횟수 [1, 0]
+- D4.마지막 ID 부터(q.id >= :id) 쪽 크기 5 로 받기: 쪽마다 받은 ID [[1, 2, 3, 4, 5], [5, 5, 6, 7, 8], [8, 9, 10], [10]], 쪽마다 ID 5 가 나온 횟수 [1, 2, 0, 0]
+## E. 문장 여럿을 한 번에 보내기(쓰기 권한이 있는 계정, 읽기 전용 트랜잭션 없음)
+- E.보낸 글 (1) SELECT 뒤에 CREATE TABLE: 'SELECT 1 AS id FROM dual; CREATE TABLE e_oracle_0_1 (i INT)'
+- E.기본 설정, (1) SELECT 뒤에 CREATE TABLE: 오류(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-03405: End of query reached; no additional text should follow.). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (1') (1)의 끝에 COMMIT: 'SELECT 1 AS id FROM dual; CREATE TABLE e_oracle_0_1c (i INT); COMMIT'
+- E.기본 설정, (1') (1)의 끝에 COMMIT: 오류(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-03405: End of query reached; no additional text should follow.). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (2) 감싸기를 빠져나가는 글: 'SELECT q.* FROM (SELECT 1 AS id FROM dual) q; CREATE TABLE e_oracle_0_2 (i INT); SELECT * FROM (SELECT 1 AS id FROM dual\n) q'
+- E.기본 설정, (2) 감싸기를 빠져나가는 글: 오류(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-03405: End of query reached; no additional text should follow.). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (3) (2)에 WHERE q.id = :v 와 값: 'SELECT q.* FROM (SELECT 1 AS id FROM dual) q; CREATE TABLE e_oracle_0_3 (i INT); SELECT * FROM (SELECT 1 AS id FROM dual\n) q WHERE q.id = :v'
+- E.기본 설정, (3) (2)에 WHERE q.id = :v 와 값: 오류(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-03405: End of query reached; no additional text should follow.). 같은 접속에서 그 표가 보이지 않는다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 없다
+- E.보낸 글 (4) PL/SQL 블록: "BEGIN EXECUTE IMMEDIATE 'CREATE TABLE e_oracle_0_4 (i INT)'; END;"
+- E.기본 설정, (4) PL/SQL 블록: 오류 없이 돌았다. 같은 접속에서 그 표가 보인다. 커밋하지 않고 접속을 닫은 뒤 다른 접속에서 보면 남았다
+## J. 운영자의 SELECT 에 드라이버가 자리표로 읽을 만한 글자(%, :, ?)가 있을 때
+- J.'드라이버에 바로'는 SQLAlchemy 의 exec_driver_sql(SQL 을 고치지 않고 커서의 execute 에 넘긴다). 드라이버의 자리표 꼴(paramstyle)은 'named'
+- J.표본 표 marks 의 행(값 없이 드라이버에 바로 보내 넣었다): [(1, '공지 하나', '12:30', '{"a":1}', '무엇?'), (2, '공지 둘', '12:30', '{"a":1}', '무엇?'), (3, '안내', '09:00', '{"b":2}', '그래')]
+- J.퍼센트, 운영자의 SELECT: SELECT id, title FROM marks WHERE title LIKE '공%'
+- J.퍼센트, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(:id), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, 드라이버에 바로(:id), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.퍼센트, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), 운영자의 SELECT: SELECT id, title FROM marks WHERE hhmm = '12:30'
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(:id), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, 드라이버에 바로(:id), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 숫자), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), 운영자의 SELECT: SELECT id, title FROM marks WHERE doc = '{"a":1}'
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(:id), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, 드라이버에 바로(:id), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.콜론 뒤 숫자(콜론 앞이 따옴표), (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, 운영자의 SELECT: SELECT id, title FROM marks WHERE doc <> '{"a":true}'
+- J.콜론 뒤 글자, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(:id), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, 드라이버에 바로(:id), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter 'true')
+- J.콜론 뒤 글자, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, 운영자의 SELECT: SELECT id, title FROM marks WHERE ask = '무엇?'
+- J.물음표, (1) 값 없이 그대로, text() 로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로: 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 2행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(:id), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, 드라이버에 바로(:id), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.물음표, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '공지 하나']. 기대와 같다
+- J.칼럼에 넷을 모두, 운영자의 SELECT: SELECT id, '100%' AS c1, '12:30' AS c2, '{"a":1}' AS c3, '무엇?' AS c4 FROM marks
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, text() 로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로: 된다, 3행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (1) 값 없이 그대로, 드라이버에 바로(실행 옵션 no_parameters): 된다, 3행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(:id), 운영자의 글자 그대로: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, 드라이버에 바로(:id), % 를 %% 로 바꿔: 된다, 1행, 첫 행 ['1', '100%%', '12:30', '{"a":1}', '무엇?']. 기대와 다르다(기대는 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?'])
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, 운영자의 글자 그대로: 오류(StatementError: (sqlalchemy.exc.InvalidRequestError) A value is required for bind parameter '1')
+- J.칼럼에 넷을 모두, (2) 감싸고 값 하나, text() 의 :id, : 을 \: 로 바꿔: 된다, 1행, 첫 행 ['1', '100%', '12:30', '{"a":1}', '무엇?']. 기대와 같다
+## K. 행 수를 자르지 않고 1,000행만 받은 뒤 커서를 닫기(10만 행 표, 조건에 맞는 행이 8만, 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트)
+- K.실행한 SQL(last=20000): "SELECT q.* FROM (\nSELECT id_int AS id, RPAD(id_int, 400, 'x') AS body FROM keyed\n) q WHERE q.id > :last ORDER BY q.id"
+- K.(견줄 값) 기본 설정, 모든 행의 본문이 같은 SQL(SELECT id_int AS id, RPAD('x', 400, 'x') AS body FROM keyed)을 끝까지 받기: 80000행, 0.13초, 받은 것 0.90MB
+- K.기본 설정, (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.48초, 받은 것 33.29MB
+- K.기본 설정, 1,000행만 받고 커서를 닫기: 드라이버의 커서 oracledb.cursor.Cursor(arraysize 100), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.001초(0.00MB), 1000행 받기 0.006초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.003초(0.42MB)
+- K.기본 설정, 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 oracledb.cursor.Cursor(arraysize 100), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.001초(0.00MB), 1000행 받기 0.006초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.001초(0.42MB)
+- K.끊어 받기(실행 옵션 stream_results=True), (견줄 값) 같은 SQL 을 끝까지 받기: 80000행, 0.49초, 받은 것 33.29MB
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기: 드라이버의 커서 oracledb.cursor.Cursor(arraysize 100), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.001초(0.00MB), 1000행 받기 0.007초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.001초(0.42MB)
+- K.끊어 받기(실행 옵션 stream_results=True), 1,000행만 받고 커서를 닫기(새 접속으로 한 번 더): 드라이버의 커서 oracledb.cursor.Cursor(arraysize 100), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행 0.001초(0.00MB), 1000행 받기 0.006초(0.42MB), 받지 않고 1초 쉰 뒤(0.42MB), 커서 닫기 0.000초(0.42MB), 같은 접속의 다음 SQL 문 0.001초(0.42MB)
+- K.(견줄 값) 기본 설정, 행 수를 LIMIT n 로 잘라 받기: 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-03049: SQL keyword 'LIMIT' is not syntactically valid following '...q.id > :last ORDER BY q.id ')
+- K.(견줄 값) 기본 설정, 행 수를 FETCH FIRST n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 9.6밀리초, 그 뒤 세 번의 가운데 6.5밀리초, 네 번 실행에 받은 것 1.67MB
+- K.(견줄 값) 기본 설정, 행 수를 OFFSET 0 ROWS FETCH NEXT n ROWS ONLY 로 잘라 받기: 1000행, 첫 실행 8.9밀리초, 그 뒤 세 번의 가운데 6.7밀리초, 네 번 실행에 받은 것 1.67MB
+- K.(견줄 값) 기본 설정, 행 수를 TOP (n) 로 잘라 받기: 안 된다(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00923: FROM keyword not found where expected)
+## L. 받다 만 결과를 두고 그만두기(10행만 받는다. K 와 같은 표와 SQL, 끊어 받기(실행 옵션 stream_results=True). 괄호 안은 재기 시작한 뒤 그때까지 이 컨테이너가 네트워크로 받은 바이트이고, 서버에 묻는 접속이 받은 것도 든다. SQLAlchemy 의 엔진은 풀 없이 NullPool 로 지었다)
+- L.그 접속이 서버에 있는지 다른 접속(계정 system)으로 묻는 SQL: SELECT status, state, event FROM v$session WHERE audsid = :id
+- L1.(견줄 값) 커서를 닫기(CursorResult.close()): 드라이버의 커서 oracledb.cursor.Cursor(arraysize 100), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행하고 10행 받기 0.001초(0.04MB), 그때 서버가 본 그 접속 [('INACTIVE', 'WAITING', 'SQL*Net message from client')], 그만두는 데 0.000초(0.04MB)
+- L2.(견줄 값) 커서를 닫기(CursorResult.close()): 1초 뒤까지 받은 것 0.04MB, 서버가 본 그 접속 [('INACTIVE', 'WAITING', 'SQL*Net message from client')], 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L1.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 드라이버의 커서 oracledb.cursor.Cursor(arraysize 100), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행하고 10행 받기 0.001초(0.04MB), 그때 서버가 본 그 접속 [('INACTIVE', 'WAITING', 'SQL*Net message from client')], 그만두는 데 0.001초(0.04MB)
+- L2.커서를 닫지 않고 접속을 버리기(Connection.invalidate() 뒤 Connection.close()): 1초 뒤까지 받은 것 0.04MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+- L1.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 드라이버의 커서 oracledb.cursor.Cursor(arraysize 100), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행하고 10행 받기 0.001초(0.04MB), 그때 서버가 본 그 접속 [('INACTIVE', 'WAITING', 'SQL*Net message from client')], 그만두는 데 0.001초(0.04MB)
+- L2.커서를 닫지 않고 드라이버의 접속을 바로 닫기(Connection.connection.driver_connection.close()): 1초 뒤까지 받은 것 0.04MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 이어서 부른 접속의 close() 는 오류(InterfaceError: (oracledb.exceptions.InterfaceError) DPY-1001: not connected to database), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 ['로그 sqlalchemy.pool.impl.NullPool ERROR: Exception terminating connection <oracledb.Connection disconnected> (InterfaceError: DPY-1001: not connected to database)']
+- L1.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 드라이버의 커서 oracledb.cursor.Cursor(arraysize 100), SQLAlchemy 가 행을 받는 방법 CursorFetchStrategy. 실행하고 10행 받기 0.001초(0.04MB), 그때 서버가 본 그 접속 [('INACTIVE', 'WAITING', 'SQL*Net message from client')], 그만두는 데 0.001초(0.04MB)
+- L2.(견줄 값) 커서를 닫지 않고 SQLAlchemy 의 접속을 닫기(Connection.close()): 1초 뒤까지 받은 것 0.04MB, 서버가 본 그 접속 [](그 접속이 서버에 없다), 접속을 닫고 결과 객체까지 치운 뒤 서버가 본 그 접속 [](그 접속이 서버에 없다), 그만둘 때부터 난 경고와 로그 없음
+## M. 데이터베이스가 같다고 견주는, 글자가 다른 ID(기본 키와 유일 제약이 없는 표 m_ids. 행은 (id, title) 로 적고 title 이 행을 가른다. 값은 모두 드라이버에 값으로 넘긴다)
+- M.표 m_ids 에 넣은 행: [('abc', 'r1'), ('ABC', 'r2'), ('b1', 'r3'), ('b1 ', 'r4'), ('c1', 'r5'), ('c1', 'r6')]
+- M.칼럼 id 의 조합을 묻는 SQL(SELECT c.collation, (SELECT value FROM nls_session_parameters WHERE parameter = 'NLS_COMP'), (SELECT value FROM nls_session_parameters WHERE parameter = 'NLS_SORT') FROM user_tab_columns c WHERE c.table_name = 'M_IDS' AND c.column_name = 'ID')의 답: [('USING_NLS_COMP', 'BINARY', 'BINARY')]
+- M1.감싼 SELECT 에 q.id = :v 로 'abc' 을 넘겼을 때 돌아온 행: [('abc', 'r1')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1' 을 넘겼을 때 돌아온 행: [('b1', 'r3')]
+- M1.감싼 SELECT 에 q.id = :v 로 'b1 ' 을 넘겼을 때 돌아온 행: [('b1 ', 'r4')]
+- M2.ORDER BY q.id 와 q.id > :last 로 쪽 크기 1씩 끝까지 받았을 때 쪽마다 받은 행: [[('ABC', 'r2')], [('abc', 'r1')], [('b1', 'r3')], [('b1 ', 'r4')], [('c1', 'r5')]]
+- M2.여섯 행 가운데 한 번도 나오지 않은 행: [('c1', 'r6')]
+- M3.쪽마다 그 쪽의 마지막 id 로 q.id = :last 를 되물어 받은 행(쪽의 차례대로): [[('ABC', 'r2')], [('abc', 'r1')], [('b1', 'r3')], [('b1 ', 'r4')], [('c1', 'r5'), ('c1', 'r6')]]
+- M3.쪽에서 받은 행과 되물어 받은 행을 합치면 여섯 행을 모두 한 번 이상 봤다. id 가 'c1' 인 행이 둘이라는 것이 되묻기에서 보였다
+- M4.D4 의 SELECT 를 q.id > :id 와 쪽 크기 5 로 받고 쪽이 가득 찰 때마다 마지막 ID 로 q.id = :id 를 되물었을 때 쪽마다 (받은 ID, 되물은 결과의 행 수): [([1, 2, 3, 4, 5], 2), ([6, 7, 8, 9, 10], 1)]
+(잰 시간 15초)
+
+# sockets
+## F. pymssql 의 접속 제한(login_timeout)이 접속마다 따로 걸리는지(소켓으로 흉내 낸 서버)
+- F.드라이버: pymssql 2.4.8, 그 안의 FreeTDS: freetds v1.6.3
+- F.inspect.signature(pymssql.connect): (server='.', user=None, password=None, database='', timeout=0, login_timeout=60, charset='UTF-8', as_dict=False, host='', appname=None, port='1433', encryption=None, read_only=False, conn_properties=None, autocommit=False, tds_version=None, use_datetime2=False, arraysize=1)
+- F.(흉내 확인) 접속 요청을 버리는 서버에 보통 소켓으로 붙기: 1초 안에 접속되지 않는다
+- F.(흉내 확인) 접속은 받고 답하지 않는 서버에 보통 소켓으로 붙기: 접속된다
+- F.접속 요청을 버리는 서버, 제한 3초인 접속 하나만: 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초인 접속 하나만: 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(1번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(1번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(2번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(2번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(3번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(3번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(4번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(4번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(5번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(5번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(6번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(6번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초인 접속을 먼저, 1초 뒤에 제한 3초인 접속: 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 8초인 접속을 먼저, 1초 뒤에 제한 3초인 접속: 제한 3초인 접속(재기 시작한 지 1초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 3초인 접속을 먼저, 1초 뒤에 제한 8초인 접속: 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 3.00초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속 요청을 버리는 서버, 제한 3초인 접속을 먼저, 1초 뒤에 제한 8초인 접속: 제한 8초인 접속(재기 시작한 지 1초에 불렀다)은 부른 뒤 8.01초에 돌아왔다(OperationalError: (20009, b'DB-Lib error message 20009, severity 9:\nUnable to connect: TDS server is unavailable or does not exist (127.0.0.1)\nNet-Lib error during Connection timed out (110)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초인 접속 하나만: 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초인 접속 하나만: 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 21.02초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(1번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(1번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 21.02초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(2번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(2번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 21.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(3번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초와 8초인 접속 둘을 함께 시작(3번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 21.02초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(4번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 21.02초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(4번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(5번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.00초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(5번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.00초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(6번째): 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 21.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초와 3초인 접속 둘을 함께 시작(6번째): 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.00초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초인 접속을 먼저, 1초 뒤에 제한 3초인 접속: 제한 8초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 21.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 8초인 접속을 먼저, 1초 뒤에 제한 3초인 접속: 제한 3초인 접속(재기 시작한 지 1초에 불렀다)은 부른 뒤 11.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초인 접속을 먼저, 1초 뒤에 제한 8초인 접속: 제한 3초인 접속(재기 시작한 지 0초에 불렀다)은 부른 뒤 11.01초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+- F.접속은 받고 답하지 않는 서버, 제한 3초인 접속을 먼저, 1초 뒤에 제한 8초인 접속: 제한 8초인 접속(재기 시작한 지 1초에 불렀다)은 부른 뒤 21.02초에 돌아왔다(OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n'))
+(잰 시간 24초)
