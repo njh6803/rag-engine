@@ -847,14 +847,38 @@ ADR 0046:
 - `.scratch/plan.md`는 `tools/plan_table.py`로 다시 만들었다. 이 커밋의 검사 결과는 PR 본문에 적는다.
 - 회고. 새 후보는 없다. 앞의 합치기들과 같은 일이라 회차를 더하지 않았다.
 
+## `dev` 합치기 ([PR 262](https://github.com/njh6803/rag-engine/pull/262))
+
+- 앞의 합치는 커밋 `4aef7b86`의 pre-commit이 도는 사이인 19:16에 `eval-screen`의 티켓([PR 262](https://github.com/njh6803/rag-engine/pull/262))이 `dev`에 병합되어 한 번 더 합쳤다.
+- [PR 262](https://github.com/njh6803/rag-engine/pull/262): 대기열 항목 셋(`review-fix-sentence-overstates-adr`, `self-review-misses-clash-inside-one-doc`, `spec-transition-crossing-missed-after-brief`)은 두 쪽의 회차가 겹치지 않아, 수의 차례대로 이어 붙였다. `.scratch/change-log/plan.md`에는 두 쪽의 문단을 모두 남겼다. 그 일지는 평가의 도중에 Qdrant가 멈춘 때를 티켓 09를 시작하기 전에 정한다고 적었다. 티켓에는 그 말이 없어, 09와 16을 시작하기 전에 정한다는 말을 `.scratch/eval-screen/plan.md`의 문단에 더했다. 티켓을 시작하기 전에 읽는 글이라 티켓은 고치지 않았다(`CLAUDE.md` 지도). 정할 것은 이미 그 문단에 넘긴 것이고 새로 정한 것은 없다.
+- `.scratch/plan.md`는 `tools/plan_table.py`로 다시 만들었다. 이 커밋의 검사 결과는 PR 본문에 적는다.
+- 회고. 새 후보는 없다. 앞의 합치기들과 같은 일이라 회차를 더하지 않았다.
+
+## 병합 승인
+
+병합할지를 예와 아니오로 답할 수 있게 물었다. 물은 말은 "시험이 모두 통과하고 CodeRabbit의 두 번째 리뷰에 꼭 고쳐야 할 지적이 없으면, 이 PR을 `dev` 브랜치에 병합할까요?"이다. 다른 PR이 `dev`에 먼저 병합되면 그 내용을 합치고 시험을 다시 통과한 뒤에 병합한다는 말도 함께 적었다.
+
+> 사용자(2026-12-24 19:16): "통과하면 PR 병합하기"
+
+답은 함께 보인 단추의 글과 같다. 그래서 병합의 조건은 둘이다. 검사가 모두 통과하고, CodeRabbit의 둘째 회차에 Critical과 Major가 없다. 어느 하나라도 어긋나면 병합하지 않고 먼저 알린다.
+
+묻기 전에 알린 것은 이렇다.
+
+- 승인받은 초안과 달라져 동작이 바뀌는 다섯.
+  1. 모든 문서가 재색인에 실패했을 때, 지금 색인이 비어 있으면 새 색인으로 바꾼다. 색인에 내용이 있으면 바꾸지 않는다.
+  2. Qdrant가 멈춘 사이에 고친 문서는 Qdrant가 돌아온 직후 잠깐 검색에 나오지 않는다. 화면에는 '수집 중'으로 보인다.
+  3. 색인에 실패한 문서는 내용이 그대로일 때만 옛 색인으로 계속 검색된다. 내용이 바뀐 문서라면 옛 글을 지운다.
+  4. `2026-12-24` 같은 날짜와 번호로도 문서를 찾는다. 초안대로면 하나도 찾지 못했다.
+  5. 긴 문서를 고치는 동안 그 문서가 검색에서 사라지지 않도록, 결과에서 빠진 부분이 있으면 더 많이 받아 다시 찾는다.
+- 다시 잰 속도. 조각 10만 개에서 검색 한 번이 지금 제품은 1.17초, PostgreSQL만 쓰면서 셋을 모두 손보면 0.14초, Qdrant는 0.02초다. 0.14초는 Qdrant로 옮기기로 정할 때 본 표에 없던 값이라는 것과, 그래도 옮기는 것을 권한다는 것을 함께 적었다.
+- 바로잡은 벡터 검색의 정확도. 2026-12-23에 PostgreSQL 75.7%, Qdrant 99.1%라고 말했고, 다시 재니 83.1%와 99.4%다.
+
 ## 다음
 
 - 다음 단계는 `qdrant-search`의 화면 디자인이다(`next-session` 결정표의 화면 디자인 줄). 시작 프롬프트는 `/ui-design qdrant-search`이고, 이 PR이 `dev`에 병합된 뒤 새 세션에서 연다. 그릴 화면은 `.scratch/qdrant-search/plan.md`의 "차례"에 있다.
 - 그 뒤는 명세(`/to-spec qdrant-search`)와 티켓(`/to-tickets qdrant-search`)이고 사용자가 부른다. 명세가 정할 것은 ADR 0046 Consequences와 기능 계획에 모았다.
-- 사용자가 승인한 것은 문서만 든 이 PR을 여는 것과, 그 PR에 달린 지적과 검사 실패를 고쳐 올리는 것까지다. 병합은 따로 확인받는다.
-- 병합할지 묻는 글에 넣을 것이 셋이다. 초안과 달라져 동작이 바뀌는 다섯(재색인 규칙 (3)의 예외, Qdrant가 돌아온 직후 잠시 안 나오는 문서, 실패한 문서의 옛 조각을 남기는 조건, 날짜와 번호를 찾는 방법, 빠진 조각이 있으면 다시 찾는 규칙), PostgreSQL에 두고 셋을 모두 손본 안의 수, 바로잡은 벡터 검색의 정확도다. 정확도는 2026-12-23에 PostgreSQL 75.7%, Qdrant 99.1%라고 말했고, 다시 재니 83.1%와 99.4%다.
 - CodeRabbit의 둘째 회차부터는 Critical과 Major만 고치고, 나머지는 보류한 까닭을 PR 코멘트에 남긴다.
-- PR 254, 255, 257, 258, 259, 260은 먼저 병합되어 이 브랜치에 합쳤다. 열린 형제는 둘이다. [PR 261](https://github.com/njh6803/rag-engine/pull/261)(core 18, 표의 칸 안에 든 표의 글)과는 `.scratch/hwp-binary/plan.md`를 함께 고쳤다. [PR 262](https://github.com/njh6803/rag-engine/pull/262)(`eval-screen` 티켓)와는 `.scratch/change-log/plan.md`, `.scratch/eval-screen/plan.md`, `GLOSSARY.md`, 대기열 항목 셋을 함께 고쳤다. 회차는 겹치지 않는다. 나중에 병합하는 쪽이 `origin/dev`를 합쳐 충돌을 풀고 `tools/sibling_overlap.py`와 `tools/plan_table.py`를 다시 돈다.
+- PR 254, 255, 257, 258, 259, 260, 262는 먼저 병합되어 이 브랜치에 합쳤다. 열린 형제는 하나다. [PR 261](https://github.com/njh6803/rag-engine/pull/261)(core 18, 표의 칸 안에 든 표의 글)과는 `.scratch/hwp-binary/plan.md`를 함께 고쳤다. 나중에 병합하는 쪽이 `origin/dev`를 합쳐 충돌을 풀고 `tools/sibling_overlap.py`와 `tools/plan_table.py`를 다시 돈다.
 - `eval-screen`과 `qdrant-search`는 평가가 후보를 뽑는 길(`diagnose_candidates`)을 함께 고친다. 나중에 병합하는 쪽이 앞의 변경 위에서 평가를 다시 돌린다. 화면에서 돌린 평가의 도중에 Qdrant가 멈춘 때도 나중에 지어지는 쪽이 정한다(`.scratch/eval-screen/plan.md`).
 - 구현 뒤에 사용자가 직접 할 일이 둘 있다. 새 기준 보고서의 승인(ADR 0018)과, 출시 PR 앞에서 GPU가 있는 개발 PC로 리랭크 점수의 기록을 다시 만드는 일이다.
 - 대기열의 `cloud-session-manual-setup`은 PR 255에서 5회차, 이 PR에서 6회차가 되었고, 합친 뒤에는 8회차까지 있다. chore가 반영할 차례다.
