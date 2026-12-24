@@ -1469,3 +1469,14 @@ PR을 열기 전에 돌렸다. 원천은 이 일지와 이 세션이다. 후보�
 - **푸시.** `git push -u origin docs/query-server-design`이 0으로 끝났다(`f9ac3e0..287f1c7`).
 - **도커 데몬.** 테스트 데이터베이스를 띄운 도커 데몬(백그라운드 작업)이 두 시간 제한에 멈췄다. 회고 도중이었고 그때 도는 커밋은 없었다. 문서만 든 커밋에서는 러너가 테스트 데이터베이스를 준비하지 않으므로(`tools/run_checks.py`의 `needs_test_database`) 다시 띄우지 않았다.
 - **이 절과 회고를 싣는 커밋**의 결과와 PR 번호는 PR을 연 뒤의 커밋이 아래에 적는다.
+
+## dev 합치기 (PR #263이 병합된 뒤)
+
+회고를 실은 커밋 `d694914`를 올리려 하자 푸시 훅이 막았다. 그사이 dev에 PR #263(db-source 티켓)이 `c6ad478`로 병합되어 이 브랜치가 한 커밋 뒤처졌다.
+
+- **충돌 셋.** `git merge origin/dev`가 세 파일에서 충돌했다. 대기열 항목 둘(`cloud-session-manual-setup`, `self-review-misses-permission-gaps`)의 승인 줄과 ADR 0031 "조항"의 첫 줄이다. 셋 다 두 쪽이 같은 줄의 다른 자리를 고친 것이다.
+- **푼 길.** 병합을 되돌리고(`git merge --abort`), 그 세 파일을 기준 커밋 `aac3d5d`의 내용으로 돌려놓는 커밋 `27717cf`를 먼저 실었다. 그 뒤 dev를 충돌 없이 합치고(`154964f`), dev의 글 위에 이 브랜치의 변경(회차 둘, ADR 0047을 가리키는 표시 하나)을 다시 실었다. 충돌을 병합 커밋 안에서 풀지 않은 까닭은 검사 러너가 그 커밋의 변경을 문서만으로 보지 않기 때문이다. dev에서 들어오는 파일에 `.claude/` 아래 둘과 `.github/PULL_REQUEST_TEMPLATE.md`가 있고 `tools/run_checks.py`의 `is_doc_path`는 그 경로를 문서로 세지 않는다. 그러면 전체 테스트가 도는데 테스트 데이터베이스를 띄운 도커 데몬이 이미 멈춘 뒤였다.
+- **회차.** dev의 두 항목에는 PR #263이 적은 회차가 들어 있고(`cloud-session-manual-setup` 9회차, `self-review-misses-permission-gaps` 4회차와 5회차), 이 브랜치의 회차는 위 회고가 적은 수(10회차, 6회차) 그대로 그 뒤에 이었다. `tools/queue_open_rows.py --search`가 두 항목을 10회차와 6회차로 읽었다.
+- **dev에서 들어온 것.** 파일 53개이고 `.py`는 없다. 문서와 `.scratch/` 아래의 글, 그리고 위에 든 셋이다.
+- **합친 뒤의 확인.** `tools/sibling_overlap.py`가 0으로 끝났다(형제는 origin/dev `c6ad478`와 PR #264, 번호 겹침 없음. PR #264와 함께 고친 파일은 `.scratch/retro-queue/manual-full-pytest-sequential.md` 하나). `tools/check_adr_pointers.py`와 `tools/plan_table.py`도 0이고 `.scratch/plan.md`는 바뀌지 않았다. 손으로 돌린 `uv run ruff check .`, `uv run ruff format --check .`, `uv run lint-imports`, `uv run pyright`가 모두 0으로 끝났다(pyright는 오류 0건). 전체 `uv run pytest`는 돌리지 않았다. 테스트 데이터베이스가 없고, dev에서 들어온 것에 코드가 없어 `427f2c7`의 pre-commit이 돌린 전체 테스트 뒤로 바뀐 `.py`가 없다.
+- **커밋 `d694914`와 `27717cf`의 pre-commit.** 둘 다 문서만 든 커밋이라 테스트가 문서 상태 시험으로 좁혀 돌았고 검사 러너의 아홉이 Passed였다(pytest는 `d694914`에서 152.9초, `27717cf`에서 197.3초). 인용 대조는 두 커밋 모두 경고가 없었다.
