@@ -780,8 +780,9 @@ Nit (냄새는 판단 항목)
   2. 도입기는 14건이 아니라 13건이다.
   3. "회사들이 손을 많이 들인 곳은 권한이 아니라"도 넘은 말이다. 권한을 어떻게 다뤘는지가 글에 나온 곳이 넷뿐이다.
   4. "Metabase와 Lightdash 문서에는 … 만드는 사람은 데이터베이스 관리자라고 적혀 있습니다"는 틀렸다. 두 문서는 정책을 도구가 아니라 데이터베이스에서 만든다고 적을 뿐이고 직책을 적지 않는다.
-  5. "Superset만 … 기본값은 꺼져 있고"는 사람이 쓰는 SQL 편집기의 이야기다. 모델이 쓰는 MCP 도구에서는 늘 건다고 적는다. 도구 쪽 규칙을 모델이 쓴 조회문에 거는 공개 도구가 하나는 있는 셈이다.
+  5. "Superset만 … 기본값은 꺼져 있고"는 사람이 쓰는 SQL 편집기의 이야기다. 모델이 쓰는 MCP 도구에서는 늘 건다고 적는다. 도구 쪽 규칙을 모델이 쓴 조회문에 거는 공개 도구가 하나는 있는 셈이다. 그래서 바로잡는 답글에서는 선택지 나를 "규칙을 관리자 페이지에 적는다"로 두고 구현을 둘로 적는다. 서버가 임시 뷰를 만드는 방식(프로브로 쟀다)과 서버가 조회문을 분석해 조건을 끼우는 방식(Superset의 방식이고 이 세션은 재지 않았다)이다.
   6. 선택지 표의 다 칸 "읽기 전용 계정 하나"에는 조건이 빠졌다(위 명세 5).
   7. "읽기 전용으로 설정한 계정"은 권한이 조회뿐인 계정이 아니라 기본 트랜잭션을 읽기 전용으로 설정한 계정이다. 그리고 "조사한 제품도 모두 그랬습니다"는 규칙을 누군가 적는다는 것까지가 맞고, 적는 말이 SQL이 아닌 제품(수식, 설정 파일)도 있다.
 - **회고 후보.** 리뷰가 도는 중에 범위의 파일을 고쳤다(명세 축이 보고에 적었다). 두 축의 보고를 모두 받은 뒤에 고치는 것이 맞다.
-- **다시 돌린 명령과 결과.** 고친 뒤 `uv run ruff check .scratch/query-server/probes`, `uv run ruff format --check .scratch/query-server/probes`, `uv run python tools/check_md_tables.py`(이 일지와 프로브 README)가 0으로 끝났다. 나머지는 커밋이 부르는 pre-commit의 결과로 갈음하고 커밋 뒤에 적는다.
+- **다시 돌린 명령과 결과.** 고친 뒤 `uv run ruff check .scratch/query-server/probes`, `uv run ruff format --check .scratch/query-server/probes`, `uv run python tools/check_md_tables.py`(이 일지와 프로브 README)가 0으로 끝났다. 나머지는 커밋이 부르는 pre-commit의 결과로 갈음했다. 커밋 `7170aa3`의 pre-commit이 모두 통과했다(08:31에 시작해 08:55에 끝났다). ruff check, ruff format, 검사 러너(test-db, check-notes, check-ticket, zizmor, lint-imports, check-instructions, check-type-escapes, run-hooks, pyright 45.6초, pytest 1434.8초), 표 검사, 줄 구분 검사, 변이 표, 커밋 메시지 검사가 Passed이고 헌법 버전 검사는 볼 파일이 없어 건너뛰었다. 인용 대조는 경고 45건을 냈다(인용 74건 가운데. 막지 않는 검사다). 경고가 든 인용은 저장소 밖 원문에서 옮긴 것과 사용자와 리뷰 보고의 말이라 저장소의 다른 자리에 없는 것이 맞다.
+- **푸시.** 커밋 뒤 푸시를 훅이 한 번 막았다. 그사이 `origin/dev`가 네 커밋 앞서 있었다(`416a859` eval-screen 명세, `45e6f8d` db-source 명세, `602596c` admin 티켓 24, `f79405f` change-log 설계와 ADR 0045). 설계 문서를 쓰기 전에 dev를 합치고 검증 명령과 `tools/sibling_overlap.py`를 돌려야 하는데, 지금은 사용자의 답을 기다리는 중간 저장이고 PR이 아직 없어서 `PUSH_BEHIND_OK=1`로 뒤처진 채 올렸다. dev를 합치는 일은 사용자가 방향을 고른 뒤 설계 문서를 쓰기 직전에 한다. 그때 ADR 번호와 헌법 버전과 `docs/PRD.md`의 줄을 dev의 새 상태로 다시 본다.
