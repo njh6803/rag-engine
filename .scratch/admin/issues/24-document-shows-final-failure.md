@@ -90,7 +90,7 @@ ADR 0037 139행도 이 동작을 적었지만 ADR 본문은 그때의 기록이�
 
 **이미 잘못 보이는 문서.** 고친 서버로 올려도 이미 멈춘 문서는 남은 작업이 없어, 다음 동기화가 다시 넣는 것 말고는 저절로 풀리지 않는다. 그런 문서를 찾아 고치는 코드는 두지 않는다(이 티켓을 쓴 세션의 제안이다). 정식 릴리스가 아직 없어 출시 후보를 설치한 곳에만 있을 수 있고, 손으로 푸는 길이 있다. 1~10은 표 밑에 적은 길로 풀리고, 11~13은 "다시 수집"을 누르면 풀렸다(손으로 봤다). 지식베이스를 재색인해도, 그 지식베이스에 든 그룹의 지우지 않은 문서 모두에 작업이 다시 들어간다(`src/rag_engine/app/reindex.py`의 `start_reindex`를 읽었다).
 
-**겹치는 일.** qdrant-search 기능의 설계(PR 256)도 `job_failure.py`의 `_is_stale`과 `index_document.py`를 고친다고 적었다. 나중에 병합하는 쪽이 맞춘다.
+**겹치는 일.** qdrant-search 기능의 설계(PR 256)도 `job_failure.py`의 `_is_stale`과 `index_document.py`를 고친다고 적었다. 나중에 병합하는 쪽이 맞춘다. 두 규칙이 만나는 곳은 `.scratch/qdrant-search/plan.md`의 "명세가 정할 것"에 있다(실패로 적혔는데 옛 조각을 지닌 버전).
 
 - [ ] 고치기 전에 장면 1~13을 시험으로 쓰고 실패하는지 본다. `tests/app/test_job_retry.py`, `tests/app/test_reingest_document.py`, `tests/app/test_sync_retries.py` 곁에 두고, 화면의 상태와 까닭은 `get_document_report`가 내는 `overall_status`와 `overall_error_code`로 본다. 10과 13은 가져온 문서와 실제 동기화로 쓴다. 재현할 때 고장을 흉내 낸 방법은 위 일지에 있다.
 - [ ] 장면 1~13이 표의 "고친 뒤 화면"대로 보인다.

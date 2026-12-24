@@ -1,0 +1,4 @@
+CPU 4: 질문 네 번에 걸린 시간 0.01초, 0.05초, 0.05초, 0.05초. 목록에 0건, 그 안에 든 표시 없음
+CPU 0.01: 질문 네 번에 걸린 시간 0.85초, 2.20초, 0.70초, 0.84초. 목록에 1건, 그 안에 든 표시 ['marker-group']
+  목록 한 건: [{"collection_name": "chunks_probe", "duration": 1.599, "datetime": "2026-12-24T01:08:33.201266627Z", "datetime_first": "2026-12-24T01:08:31.501112668Z", "datetime_last": "2026-12-24T01:08:35.201112684Z", "request_name": "query", "approx_count": 4, "cpu_usage_ratio": 0.008800476, "request_body": [{"prefetches": [], "query": {"Vector": {"Nearest": {"query": {"Dense": [256.0]}, "using": "dense"}}}, "filter": {"must": [{"key": "group", "match": {"value": "marker-group"}}]}, "limit": 50, "offset": 0, "params": {"exact": true, "indexed_only": false}, "with_vector": false, "with_payload": false}, {"
+로그 43줄, 표시가 든 것 없음
