@@ -102,7 +102,7 @@ PyMySQL은 `connect_timeout`만 주면 답하지 않는 서버에서 돌아오�
 
 본문은 MySQL을 재지 않은 채 이미지에 넣은 드라이버로 바로 붙는 종류로 두고, SQL 문의 제한을 거는 설정이 MariaDB와 어떻게 다른지를 구현 티켓이 MySQL에 붙여 확인하게 했다. 따로 도는 검사는 SQL Server와 Oracle 둘이었다.
 
-명세 세션의 프로브가 MySQL 9.7.4에 PyMySQL 1.2.4로 붙여 쟀다(`.scratch/db-source/probes/spec-reads/probe.py`가 쟀고 값은 그 출력 `run_out.txt`의 `# mysql` 아래에 있다. 클라우드 세션의 컨테이너 안에서 Docker로 띄웠다). MariaDB와 갈린 곳이 있었다. SQL 문의 제한을 거는 설정은 `max_execution_time`이고, MariaDB의 이름 `max_statement_time`으로 걸면 오류였다(I2 줄). 제한에 걸린 무거운 SELECT 문은 오류로 끊겼지만 `SELECT SLEEP(10)`은 제한 시간에 오류 없이 끝났다(I2 줄). 기본 인증 방식 `caching_sha2_password`의 계정은 암호화를 끈 첫 접속에서 파이썬의 `cryptography` 꾸러미가 있어야 붙었다(I5 줄). 본문이 어림으로 적은 "걸리는 범위"가 MariaDB와 다른지는 재지 않았다.
+명세 세션의 프로브가 MySQL 9.7.4에 PyMySQL 1.2.4로 붙여 쟀다(`.scratch/db-source/probes/spec-reads/probe.py`가 쟀고 값은 그 출력 `run_out.txt`의 `# mysql` 아래에 있다. 클라우드 세션의 컨테이너 안에서 Docker로 띄웠다). MariaDB와 갈린 곳이 있었다. SQL 문의 제한을 거는 설정은 `max_execution_time`이고, MariaDB의 이름 `max_statement_time`으로 걸면 오류였다(I2 줄). 제한에 걸린 무거운 SELECT 문은 오류로 끊겼지만 `SELECT SLEEP(10)`은 제한 시간에 오류 없이 끝났다(I2 줄). 기본 인증 방식 `caching_sha2_password`의 계정은 암호화를 끈 첫 접속에서 파이썬의 `cryptography` 꾸러미가 있어야 붙었다(I5 줄). 본문이 어림으로 적은 "걸리는 범위"는 MariaDB와 같았다. 제한 2초를 건 접속에서 끊어 받던 목록이 2.39초 동안 37,000행을 받다가 끊겼다(I2 줄. 처음에는 재지 않았다고 적었고, 티켓을 나누는 세션이 그 출력과 대 보고 사용자의 승인을 받아 같은 날 고쳤다).
 
 그래서 명세(`.scratch/db-source/spec.md`의 "MySQL과 MariaDB"와 Testing Decisions)는 둘을 정한다. 종류가 `mysql`인 연결은 접속한 뒤 MySQL인지 MariaDB인지를 데이터베이스에 물어 가르고 그쪽의 이름으로 제한을 건다. 따로 도는 검사는 SQL Server와 Oracle에 더해 MySQL에서도 돈다. 갈린 곳은 진짜 MySQL이 있어야 시험이 되기 때문이다. PR마다 도는 검사는 본문대로 PostgreSQL과 MariaDB다. 잰 버전보다 앞선 MySQL은 재지 않았고, 설치 안내에 잰 버전을 적는다.
 
