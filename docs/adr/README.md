@@ -48,3 +48,4 @@
 | [0042](0042-transforms-turn-one-document-into-zero-or-more-and-run-on-every-source.md) | 변환은 문서 하나를 받아 0개에서 여럿까지 돌려주는 플러그인이고, 모든 원천에서 켤 수 있다 | accepted | 2026-12-23 |
 | [0043](0043-change-only-sync-joins-full-sync-and-sources-have-two-schedules.md) | 목록 전체를 대 보는 전체 동기화에, 지난번 뒤로 바뀐 글만 읽는 변경분 동기화를 더하고 일정을 둘로 둔다 | accepted | 2026-12-23 |
 | [0044](0044-tables-keep-merged-cells-and-their-chunk-text-is-chosen-per-knowledge-base.md) | 표는 합쳐진 칸의 정보를 남겨 두고, 조각의 글 모양은 지식베이스마다 고른다 | accepted | 2026-12-24 |
+| [0045](0045-audit-records-are-written-with-the-change-they-describe-and-only-the-system-admin-reads-them.md) | 요청으로 바뀐 일과 거부된 요청과 가져간 파일을 감사 기록에 변경과 함께 저장하고, 시스템 관리자만 보며, 기본 3년을 둔다 | accepted | 2026-12-24 |
