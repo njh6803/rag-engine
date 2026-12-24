@@ -1,0 +1,100 @@
+python-hwpx 6.11.0, pdfplumber 0.11.10
+old-01.hwp	bytes=19968	sha256=3305fd41a89ede7501f32dfb210614bf3a9634c0ce47c37078f06d2275d8d28b	hwpx=6.11.0
+  stored_pages: 11
+  open: ok seconds=0.16
+  report: unconverted={} dropped={}
+  tables: count=1 largest=3x1 cells=3 merged_cells=0 nested_tables=0 multi_paragraph_cells=1 repeat_header_tables=0 header_cells=0 seconds=0.00
+  letters: body=0 tbl=4894 drawText=0 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=288 in_table=287 page_first=0 column_first=0
+  product: blocks=1 chars=7014 tables=1 headings=0 text_hash=bb150e92214dd5f2 seconds=0.08
+  pages: pages=11 lines=1 with_lines=1 paragraphs=1 seconds=0.14
+press-03.hwp	bytes=74752	sha256=a32e5a670f7d28646f8df1ea2edebc2b99266c2009f309a7adfe5c30cfd1f772	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=0.35
+  report: unconverted={} dropped={}
+  tables: count=14 largest=17x6 cells=384 merged_cells=38 nested_tables=0 multi_paragraph_cells=19 repeat_header_tables=14 header_cells=0 seconds=0.02
+  letters: body=2617 tbl=1698 drawText=0 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=592 in_table=407 page_first=0 column_first=0
+  product: blocks=82 chars=6795 tables=14 headings=0 text_hash=7421a887167cfe8c seconds=0.31
+  pages: pages=8 lines=134 with_lines=134 paragraphs=134 seconds=0.65
+  pair_pdf: pages=4
+  page_match: checked=26 same=4 off_by_one=9 farther=13 diff={0: 4, 1: 9, 2: 6, 3: 4, 4: 3}
+law-01.hwp	bytes=128512	sha256=60e37ae4e81649860258746538f147e326309c004b25f66b796c3b74dd62ad0c	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=0.29
+  report: unconverted={} dropped={}
+  tables: count=1 largest=111x21 cells=328 merged_cells=307 nested_tables=1 multi_paragraph_cells=37 repeat_header_tables=0 header_cells=0 seconds=0.01
+  letters: body=0 tbl=8977 drawText=0 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=790 in_table=789 page_first=0 column_first=0
+  product: blocks=1 chars=12559 tables=1 headings=0 text_hash=0783e14ee231400a seconds=0.23
+  pages: pages=13 lines=1 with_lines=1 paragraphs=1 seconds=0.52
+  pair_pdf: pages=13
+press-02.hwp	bytes=138240	sha256=319501f3350fc2a796c4cac8d77e79d69d2641f2faa2f7a51235f2d42b0c4e34	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=0.15
+  report: unconverted={} dropped={}
+  tables: count=3 largest=7x4 cells=21 merged_cells=3 nested_tables=0 multi_paragraph_cells=6 repeat_header_tables=3 header_cells=0 seconds=0.00
+  letters: body=119 tbl=295 drawText=0 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=47 in_table=28 page_first=0 column_first=0
+  product: blocks=7 chars=593 tables=3 headings=0 text_hash=33d58ab106835eec seconds=0.08
+  pages: pages=1 lines=17 with_lines=17 paragraphs=17 seconds=0.08
+  pair_pdf: pages=1
+  page_match: checked=1 same=1 off_by_one=0 farther=0 diff={0: 1}
+law-02.hwp	bytes=164352	sha256=3ae5761998110674fab28a157becda4175088dfe427afc165501a5fa7662cb00	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=0.81
+  report: unconverted={} dropped={}
+  tables: count=1 largest=337x5 cells=1606 merged_cells=36 nested_tables=0 multi_paragraph_cells=443 repeat_header_tables=0 header_cells=0 seconds=0.06
+  letters: body=0 tbl=19568 drawText=0 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=4485 in_table=4484 page_first=0 column_first=0
+  product: blocks=1 chars=30088 tables=1 headings=0 text_hash=ab98f697a88b210a seconds=0.73
+  pages: pages=1 lines=1 with_lines=1 paragraphs=1 seconds=2.02
+  pair_pdf: pages=40
+law-03.hwp	bytes=266240	sha256=c6e9b4b84690c12748d64d320636a854a8032231fbbfe9a4f8b56667fabcb983	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=2.15
+  report: unconverted={} dropped={}
+  tables: count=28 largest=86x19 cells=3760 merged_cells=2685 nested_tables=34 multi_paragraph_cells=259 repeat_header_tables=28 header_cells=0 seconds=0.17
+  letters: body=0 tbl=26963 drawText=0 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=5085 in_table=5057 page_first=0 column_first=0
+  product: blocks=28 chars=41698 tables=28 headings=0 text_hash=62372c16b777f822 seconds=2.21
+  pages: pages=28 lines=28 with_lines=28 paragraphs=28 seconds=1.55
+  pair_pdf: pages=28
+report-02.hwp	bytes=556032	sha256=5d3ea854d5c265e3a8502fd2b3477f6f8b10980b14c0e3a6d4d86f36adc22b15	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=2.85
+  report: unconverted={} dropped={}
+  tables: count=165 largest=37x6 cells=3104 merged_cells=726 nested_tables=3 multi_paragraph_cells=290 repeat_header_tables=165 header_cells=1 seconds=0.14
+  letters: body=185233 tbl=20043 drawText=8 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=13371 in_table=4343 page_first=0 column_first=0
+  product: blocks=4052 chars=290731 tables=160 headings=0 text_hash=574c4d3aa03544d0 seconds=9.04
+  pages: unsupported reasons=1 first='section 0: a page break beside a square-wrapped or offset top-and-bottom object' paragraphs=4658 seconds=27.12
+press-01.hwp	bytes=1328128	sha256=03a4e0e273cffc42ea753f209deebb6e106bef9f22b77ee6758c4ac6600e9587	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=1.39
+  report: unconverted={} dropped={}
+  tables: count=46 largest=46x9 cells=2970 merged_cells=243 nested_tables=2 multi_paragraph_cells=27 repeat_header_tables=46 header_cells=0 seconds=0.10
+  letters: body=7095 tbl=12097 drawText=27 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=3939 in_table=3357 page_first=0 column_first=0
+  product: blocks=232 chars=34811 tables=46 headings=0 text_hash=57db2b4263c43b2a seconds=1.76
+  pages: pages=35 lines=461 with_lines=461 paragraphs=461 seconds=2.99
+  pair_pdf: pages=61
+  page_match: checked=113 same=58 off_by_one=0 farther=55 diff={-26: 55, 0: 58}
+report-03.hwp	bytes=6542336	sha256=f173dee8e6c5aa0b4ae86a6c893546fd99d7873fc5fd25f21582016398ac1667	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=1.44
+  report: unconverted={} dropped={}
+  tables: count=67 largest=69x6 cells=563 merged_cells=50 nested_tables=4 multi_paragraph_cells=18 repeat_header_tables=67 header_cells=7 seconds=0.03
+  letters: body=12917 tbl=4619 drawText=183 footNote=0 endNote=0 header=0 footer=0
+  linesegs: total=1281 in_table=684 page_first=0 column_first=0
+  product: blocks=367 chars=25962 tables=66 headings=0 text_hash=b81d8b0104b3bd41 seconds=1.98
+  pages: pages=36 lines=379 with_lines=379 paragraphs=379 seconds=3.98
+report-01.hwp	bytes=8650752	sha256=e114466cb085fde4d1936f550ca33691fe41d22115501d8dd964bab3d45e066c	hwpx=6.11.0
+  stored_pages: 0
+  open: ok seconds=15.05
+  report: unconverted={} dropped={}
+  tables: count=603 largest=58x4 cells=12695 merged_cells=3088 nested_tables=116 multi_paragraph_cells=1528 repeat_header_tables=590 header_cells=7 seconds=0.65
+  letters: body=220304 tbl=171236 drawText=2339 footNote=66 endNote=0 header=0 footer=188
+  linesegs: total=34193 in_table=23393 page_first=0 column_first=0
+  product: blocks=6078 chars=545323 tables=601 headings=0 text_hash=aa6fe7f3e7eed325 seconds=89.80
+  timeout: 300초 안에 끝나지 않았다(위에 찍힌 마지막 단계의 다음 단계)

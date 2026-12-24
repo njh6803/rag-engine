@@ -1,0 +1,5 @@
+python-hwpx 7.4.0
+spec-50.hwp	pages=71 paragraphs=619 text_same=371 text_other=0 table_here=181 table_missing=0 no_such_paragraph=0 text_without_page=0
+spec-chart.hwp	pages=47 paragraphs=545 text_same=366 text_other=0 table_here=129 table_missing=0 no_such_paragraph=0 text_without_page=0
+spec-dist.hwp	pages=11 paragraphs=85 text_same=59 text_other=0 table_here=6 table_missing=0 no_such_paragraph=0 text_without_page=0
+spec-equation.hwp	pages=19 paragraphs=233 text_same=127 text_other=0 table_here=17 table_missing=0 no_such_paragraph=0 text_without_page=0
