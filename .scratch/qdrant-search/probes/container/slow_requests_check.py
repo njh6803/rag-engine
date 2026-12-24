@@ -26,14 +26,17 @@ def docker(*command: str) -> str:
 
 def wait_until_ready(http: httpx.Client) -> None:
     until = time.monotonic() + 60
+    last = "답이 없음"
     while time.monotonic() < until:
         try:
-            if http.get("/readyz", timeout=2).is_success:
+            answer = http.get("/readyz", timeout=2)
+            if answer.is_success:
                 return
-        except httpx.HTTPError:
-            pass
+            last = f"상태 {answer.status_code}"
+        except httpx.HTTPError as error:
+            last = repr(error)
         time.sleep(0.3)
-    raise TimeoutError("Qdrant가 60초 안에 뜨지 않았다")
+    raise TimeoutError(f"Qdrant가 60초 안에 뜨지 않았다. 마지막으로 받은 것: {last}")
 
 
 def main() -> None:

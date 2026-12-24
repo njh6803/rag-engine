@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>문서 목록(375)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-topbar" current="documents" admin="{{ yes }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import>
+<main style="box-sizing: border-box; min-width: 0; padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-4);">
+<header class="flex flex-col gap-2">
+<div class="flex items-center justify-between gap-3">
+<div class="flex items-center gap-2"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">문서</h1><span class="text-body text-text-muted">3,282</span></div>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary">파일 올리기</x-import>
+</div>
+<p class="text-small text-text-muted" style="margin: 0;">원천에서 들어온 문서와 그 상태입니다. 문서를 열면 어떻게 잘렸는지 봅니다.</p>
+</header>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="문서 찾기" hide-label="{{ yes }}" placeholder="제목이나 키로 찾기"></x-import>
+<div class="flex items-center gap-2 flex-wrap">
+<select aria-label="원천" class="text-body" style="min-width: 0; flex: 1 1 140px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>모든 원천</option><option>nas-manuals</option><option>nas-legal</option><option>nas-policies</option><option>nas-sales</option><option>groupware-push</option><option>crm-push</option><option>upload</option></select>
+<select aria-label="그룹" class="text-body" style="min-width: 0; flex: 1 1 140px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>모든 그룹</option><option>전사 공통</option><option>인사 규정</option><option>법무</option><option>영업 자료</option><option>설계 문서</option><option>신규 사업</option><option>2027 기획</option></select>
+<select aria-label="상태" class="text-body" style="min-width: 0; flex: 1 1 140px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>모든 상태</option><option>대기</option><option>수집 중</option><option>성공</option><option>지식베이스 없음</option><option>건너뜀</option><option>실패</option></select>
+</div>
+<div class="flex flex-wrap items-center" style="column-gap: var(--spacing-6); row-gap: var(--spacing-2);">
+<x-import component-from-global-scope="AgentOsUi.Switch" label="오래됨만 보기" checked="{{ no }}"></x-import>
+<x-import component-from-global-scope="AgentOsUi.Switch" label="지운 문서도 보기" checked="{{ no }}"></x-import>
+</div>
+<ul aria-label="문서" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="#">2026년 하반기 지원금 발급 결과.hwp</a><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">nas-policies</span>, 전사 공통, 조각 <span class="font-mono text-mono">31</span></div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2026-12-11</span></span><span class="text-small text-text-muted">확인 주기 없음</span></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="#">수의계약 업무 처리 요령.hwp</a><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<div class="flex flex-col items-start gap-1"><dc-import name="cmp-notice" kind="no-page" hint-size="150px,16px"></dc-import></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">nas-legal</span>, 법무, 조각 <span class="font-mono text-mono">37</span></div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2026-09-02</span></span><span class="text-small text-text-muted">확인한 날 없음</span></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="#">1998년 시설 관리 규정.hwp</a><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<div class="flex flex-col items-start gap-1"><dc-import name="cmp-notice" kind="damaged" hint-size="290px,16px"></dc-import></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">nas-policies</span>, 전사 공통, 조각 <span class="font-mono text-mono">22</span></div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2019-05-14</span></span><span class="text-small text-text-muted">확인 주기 없음</span></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="doc-view-m.dc.html">지역별 지원금 발급 현황.hwp</a><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<div class="flex flex-col items-start gap-1"><dc-import name="cmp-notice" kind="no-page" hint-size="150px,16px"></dc-import><dc-import name="cmp-notice" kind="damaged" hint-size="290px,16px"></dc-import></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">upload</span>, 전사 공통, 조각 <span class="font-mono text-mono">64</span></div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2026-12-20</span></span><span class="text-small text-text-muted">확인 주기 없음</span></div>
+<div class="flex items-center gap-2"><x-import component-from-global-scope="AgentOsUi.Button" variant="danger" type="button">지우기</x-import></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="#">용역 대가 산정 기준.hwp</a><dc-import name="cmp-badge" state="failed" hint-size="52px,22px"></dc-import></div>
+<div class="flex flex-col items-start gap-1"><span class="text-small text-text-muted">임베딩 서버에 닿지 못했습니다</span><dc-import name="cmp-notice" kind="old-config" hint-size="130px,16px"></dc-import><dc-import name="cmp-notice" kind="no-page" hint-size="150px,16px"></dc-import></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">nas-legal</span>, 법무, 조각 <span class="font-mono text-mono">41</span></div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2024-06-10</span></span><dc-import name="cmp-stale" hint-size="54px,20px"></dc-import></div>
+<div class="flex items-center gap-2"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">확인함</x-import></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="#">조달 계약 서식.hwpx</a><dc-import name="cmp-badge" state="skipped" hint-size="64px,22px"></dc-import></div>
+<div class="flex flex-col items-start gap-1"><span class="text-small text-text-muted">배포용 문서라 읽을 수 없습니다</span></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">upload</span>, 법무</div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2026-10-21</span></span><span class="text-small text-text-muted">확인한 날 없음</span></div>
+<div class="flex items-center gap-2"><x-import component-from-global-scope="AgentOsUi.Button" variant="danger" type="button">지우기</x-import></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="#">급여 대장 양식.hwp</a><dc-import name="cmp-badge" state="skipped" hint-size="64px,22px"></dc-import></div>
+<div class="flex flex-col items-start gap-1"><span class="text-small text-text-muted">암호가 걸려 있습니다</span></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">nas-policies</span>, 인사 규정</div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2026-08-05</span></span><span class="text-small text-text-muted">확인한 날 없음</span></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="#">표준 용역 계약서.pdf</a><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">nas-legal</span>, 법무, 조각 <span class="font-mono text-mono">94</span></div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2024-03-14</span></span><dc-import name="cmp-stale" hint-size="54px,20px"></dc-import></div>
+<div class="flex items-center gap-2"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">확인함</x-import></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-start justify-between gap-2"><a href="#">2026 취업 규칙.pdf</a><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<div class="text-small text-text-muted"><span class="font-mono text-mono">nas-policies</span>, 인사 규정, 조각 <span class="font-mono text-mono">61</span></div>
+<div class="flex items-center gap-3 flex-wrap"><span class="text-small text-text-muted" style="white-space: nowrap;">갱신 <span class="font-mono text-mono">2025-12-01</span></span><span class="text-small text-text-muted" style="white-space: nowrap;">확인 <span class="font-mono text-mono">2026-10-02</span></span></div>
+</li>
+</ul>
+<p class="text-small text-text-muted" style="margin: 0;">서버 폴더에서 온 문서는 여기서 지우지 않습니다. 폴더에서 파일을 지우면 다음 동기화가 지웁니다.</p>
+<nav aria-label="쪽 넘기기" class="flex items-center justify-between gap-2">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" disabled="{{ yes }}">이전</x-import>
+<span class="font-mono text-mono text-small">1 / 66</span>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">다음</x-import>
+</nav>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 375, "height": 1780}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>

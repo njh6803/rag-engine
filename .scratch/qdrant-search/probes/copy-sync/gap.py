@@ -119,7 +119,15 @@ async def main() -> None:
                     f" 결과 {after.total()}개, 문서 D의 조각 {after[target]}개"
                 )
             finally:
-                http.put(path, params={"wait": "true"}, json={"points": saved}).raise_for_status()
+                try:
+                    http.put(
+                        path, params={"wait": "true"}, json={"points": saved}
+                    ).raise_for_status()
+                except httpx.HTTPError as error:
+                    raise RuntimeError(
+                        "지운 조각을 Qdrant에 되돌리지 못했다. support/fill_qdrant.py로 사본을 다시"
+                        " 채운 뒤에 다른 것을 잰다"
+                    ) from error
         again = await ask(connection, query)
         print(f"Qdrant에 다시 넣은 뒤: 결과 {again.total()}개, 문서 D의 조각 {again[target]}개")
         try:
