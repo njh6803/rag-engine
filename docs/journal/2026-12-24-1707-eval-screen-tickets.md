@@ -171,10 +171,14 @@ CodeRabbit CLI는 이 컨테이너에 없어(`command -v coderabbit cr`가 빈 �
 - 하루가 지나지 않은 사이에 넘겨받은 이름("변경 기록")이 바뀌어 티켓 열하나를 고쳤다. 병합 전의 결정을 미리 옮기지 않은 것이 맞다.
 - 글자를 뒤집는 셸 명령(`rev`)이 끝나지 않아 백그라운드 작업을 멈추고 파이썬으로 바꿨다. 든 비용이 2분이고 까닭을 찾지 않았다.
 
+### PR을 연 뒤
+
+[PR 262](https://github.com/njh6803/rag-engine/pull/262)의 첫 머리(`50544498`)에서 자동 검사가 모두 통과했고 claude-review는 지적이 없었다. CodeRabbit은 두 번 요청했으나 무료 한도에 걸려 리뷰하지 못했다. 병합을 묻는 사이 PR 259가 dev에 병합되어 대기열 `review-fix-sentence-overstates-adr`의 승인 줄이 충돌했고, 그 PR의 25회차 뒤에 이 PR의 26회차를 두어 풀었다. 그 PR이 바꾼 것 가운데 이 기능의 명세와 티켓에 닿는 것은 없다.
+
 ## 다음
 
 - 다음 단계는 구현이다. 바로 시작할 수 있는 티켓은 둘이고 나란히 돌 수 있다. 01(`feature/01-document-ratio-and-document-only-evidence`, 정답 문서 비율과 문서만 적는 기대 근거의 계산)과 03(`feature/03-evaluation-tables-and-set-api`, 평가의 표와 평가 세트 API)이다. 둘 다 시험용 PostgreSQL이 필요해 Docker가 있는 곳에서 연다. 티켓 세션은 이 PR이 dev에 병합됐는지부터 본다.
 - [PR 256](https://github.com/njh6803/rag-engine/pull/256)(qdrant-search 설계, ADR 0046)이 병합되면 명세가 정할 것이 하나 는다. 평가를 돌리는 도중에 Qdrant가 멈췄거나 검색 사본을 채우는 중이면 그 실행을 기다렸다 이어 갈지, 까닭을 적고 실패로 끝낼지다. 09를 시작하기 전에 정한다. 그 PR도 `.scratch/eval-screen/plan.md`와 `GLOSSARY.md`를 고쳐, 나중에 병합하는 쪽에서 글자 충돌이 날 수 있다.
 - 이 세션이 묻지 않고 정한 것 다섯이다. 메뉴 "검색 평가"는 07에서 열고 처음에는 "평가 세트" 탭만 둔다. 09와 10 사이에는 취소, 종료 신호, 복원의 처리가 비어 있다. 22가 23보다 먼저 병합되면 스위치를 켜도 할 수 있는 일이 없다. 05, 12, 19는 시간을 재어 사용자에게 보이고 그대로 둘지 묻고, 11은 실행 하나가 100MB를 넘으면 보관 날수를 다시 묻는다. 기대 근거에 닿은 조각이 없을 때의 화면 문장은 명세에 새로 적었다.
 - 명세 본문의 "낡은 기대 근거"는 용어집 두 문장을 고친 뒤에도 그대로다. 승인받은 범위 밖이라 고치지 않았다. 고치려면 사용자에게 묻는다.
-- 대기열에서 `parallel-tickets-share-unowned-piece`(5회차)가 chore 배치 조건에 새로 들었다. 이 PR이 회차를 더한 항목 가운데 `review-fix-sentence-overstates-adr`는 열린 PR 259가, `self-review-misses-clash-inside-one-doc`와 `spec-transition-crossing-missed-after-brief`는 열린 PR 256이 같은 승인 줄을 고친다. 나중에 병합하는 쪽이 그 줄의 충돌을 풀고 수를 맞춘다.
+- 대기열에서 `parallel-tickets-share-unowned-piece`(5회차)가 chore 배치 조건에 새로 들었다. 이 PR이 회차를 더한 항목 가운데 `self-review-misses-clash-inside-one-doc`와 `spec-transition-crossing-missed-after-brief`는 열린 PR 256도 같은 승인 줄을 고친다. 나중에 병합하는 쪽이 그 줄의 충돌을 풀고 수를 맞춘다.
