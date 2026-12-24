@@ -46,3 +46,4 @@
 | [0041](0041-attachments-are-their-own-documents-with-a-parent-document-field.md) | 첨부는 글과 따로 검색되는 문서로 두고, 문서에 '부모 문서' 칸을 두어 글의 권한과 값을 물려받게 한다 | accepted | 2026-12-23 |
 | [0042](0042-transforms-turn-one-document-into-zero-or-more-and-run-on-every-source.md) | 변환은 문서 하나를 받아 0개에서 여럿까지 돌려주는 플러그인이고, 모든 원천에서 켤 수 있다 | accepted | 2026-12-23 |
 | [0043](0043-change-only-sync-joins-full-sync-and-sources-have-two-schedules.md) | 목록 전체를 대 보는 전체 동기화에, 지난번 뒤로 바뀐 글만 읽는 변경분 동기화를 더하고 일정을 둘로 둔다 | accepted | 2026-12-23 |
+| [0045](0045-audit-records-are-written-with-the-change-they-describe-and-only-the-system-admin-reads-them.md) | 요청으로 바뀐 일과 거부된 요청과 가져간 파일을 감사 기록에 변경과 함께 저장하고, 시스템 관리자만 보며, 기본 3년을 둔다 | proposed | 2026-12-24 |
