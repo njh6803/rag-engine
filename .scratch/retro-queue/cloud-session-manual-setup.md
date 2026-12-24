@@ -2,7 +2,7 @@
 
 **상태:** 열림
 **어디로:** `.claude/rules/tools.md`(클라우드 세션 항목에 컨테이너에서 손으로 맞출 것 넷을 적는다. 세션 시작 훅으로 옮길 수 있는 것은 반영하는 chore가 가른다)
-**승인:** 자체 승인 2026-12-22, 4회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-22-2301-group-kb-15-group-screen-text-matches-behavior.md, 2026-12-23-0034-doc-freshness-design.md(2회차), 2026-12-23-0055-rewrap-write-failure-test-as-root.md(3회차), 2026-12-22-2330-doc-permission-design.md(4회차), ADR 불필요
+**승인:** 자체 승인 2026-12-22, 4회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-22-2301-group-kb-15-group-screen-text-matches-behavior.md, 2026-12-23-0034-doc-freshness-design.md(2회차), 2026-12-23-0055-rewrap-write-failure-test-as-root.md(3회차), 2026-12-22-2330-doc-permission-design.md(4회차), 2026-12-24-1100-change-log-design.md(5회차, 2026-12-24. 5회차에 이르러 chore 배치 조건이다), ADR 불필요
 
 group-kb 15 세션이 클라우드 컨테이너에서 손으로 맞춘 것은 넷이다.
 
@@ -14,3 +14,5 @@ group-kb 15 세션이 클라우드 컨테이너에서 손으로 맞춘 것은 �
 컨테이너가 root로 돌아 생긴 시험 실패는 대기열 `readonly-permission-test-fails-as-root`가 따로 다룬다.
 
 2회차는 doc-freshness 설계 세션이다. 넷 가운데 둘이 다시 났다. 커밋 훅이 깔려 있지 않아 첫 커밋이 검사 없이 만들어졌고, `git commit`의 출력이 네 줄뿐인 것을 보고 알아 올리기 전에 되돌린 뒤 훅을 깔고 다시 커밋했다. `origin/HEAD`도 없어 `git remote set-head origin dev`로 맞췄다. 문서만 든 PR이라 Node와 Docker는 쓰지 않았다. `.claude/rules/tools.md` 83행은 세션 시작 훅이 클라우드 세션에서 커밋 훅을 깐다고 적지만 이 저장소에는 그 훅이 없다(대기열 `tools-md-lists-uncopied-session-hook`).
+
+5회차는 change-log 설계 세션이다. 커밋 훅 설치와 Docker 데몬 띄우기를 다시 손으로 했고(둘 다 실패 없이 했다), 손으로 맞출 것이 하나 더 났다. 클라우드 세션은 시작할 때 `claude/<이름>` 꼴의 브랜치를 받고 그 밖의 브랜치에는 사용자의 허락 없이 푸시하지 않게 되어 있는데, 커밋 검사 `tools/check_ticket.py`의 판정 7이 그 꼴의 브랜치를 받지 않는다. 그 세션은 브랜치를 `docs/change-log-design`으로 바꿔 커밋했고, 푸시하기 전에 올릴 브랜치를 사용자에게 물어 허락받았다. 답을 기다리는 동안 작업 사본을 받은 브랜치에 올려 두어 원격에 브랜치가 하나 더 남았다.
