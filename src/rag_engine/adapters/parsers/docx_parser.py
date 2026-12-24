@@ -91,5 +91,11 @@ def _nested_cell_text(cell: BlockItemContainer) -> str:
         if isinstance(item, Paragraph):
             pieces.append(item.text)
         else:
-            pieces.extend(text for texts in _row_texts(item) for text in texts)
+            # python-docx는 `row.cells`에서 세로 합침을 위 칸으로 거슬러 풀어서, 합침이 깨졌거나
+            # 아주 길면 실패한다. 안쪽 표를 읽지 않던 때는 읽히던 문서라 그 표만 뺀다.
+            try:
+                inner = [text for texts in _row_texts(item) for text in texts]
+            except (ValueError, RecursionError):
+                continue
+            pieces.extend(inner)
     return " ".join(" ".join(pieces).split())

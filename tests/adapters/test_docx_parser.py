@@ -5,10 +5,12 @@
 """
 
 import io
+import zipfile
 from collections.abc import Callable
 
 from docx import Document
 from docx.document import Document as DocxDocument
+from docx.table import Table
 
 from rag_engine.adapters.parsers.docx_parser import DocxParser
 from rag_engine.domain.entities import BlockKind
@@ -23,6 +25,26 @@ def _docx(build: Callable[[DocxDocument], None]) -> bytes:
     build(document)
     buffer = io.BytesIO()
     document.save(buffer)
+    return buffer.getvalue()
+
+
+def _inner_table(document: DocxDocument, rows: int) -> Table:
+    """바깥 1행 2열(`왼쪽`, `오른쪽`)의 둘째 칸에 든 1열짜리 표를 낸다."""
+    outer = document.add_table(rows=1, cols=2)
+    outer.cell(0, 0).text = "왼쪽"
+    outer.cell(0, 1).text = "오른쪽"
+    return outer.cell(0, 1).add_table(rows=rows, cols=1)
+
+
+def _with_document_xml(data: bytes, edit: Callable[[str], str]) -> bytes:
+    """본문 XML을 고친 DOCX. python-docx가 만들지 않는 깨진 모양을 짓는다."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(buffer, "w") as target:
+        for name in source.namelist():
+            content = source.read(name)
+            if name == "word/document.xml":
+                content = edit(content.decode()).encode()
+            target.writestr(name, content)
     return buffer.getvalue()
 
 
@@ -147,6 +169,40 @@ def test_안쪽_표의_세로로_합친_칸은_행마다_같은_글을_적는다
     (block,) = DocxParser().parse(_docx(build), DOCX_MIME, LIMITS)
 
     assert block.text == "세로 가 세로 나"
+
+
+def test_안쪽_표의_합침이_깨졌으면_그_안쪽_표만_빼고_읽는다() -> None:
+    def build(document: DocxDocument) -> None:
+        inner = _inner_table(document, rows=2)
+        inner.cell(0, 0).merge(inner.cell(1, 0)).text = "안쪽"
+
+    # 합침의 시작 표시를 지워 첫 행이 위 행을 잇는 칸이 되게 한다.
+    data = _with_document_xml(
+        _docx(build), lambda xml: xml.replace('<w:vMerge w:val="restart"/>', "<w:vMerge/>")
+    )
+
+    (block,) = DocxParser().parse(data, DOCX_MIME, LIMITS)
+
+    assert block.text == "왼쪽 | 오른쪽"
+
+
+def test_안쪽_표의_합침이_풀지_못할_만큼_길어도_문서를_읽는다() -> None:
+    def build(document: DocxDocument) -> None:
+        _inner_table(document, rows=1200).cell(0, 0).text = "긴 합침"
+
+    def merge_inner_rows(xml: str) -> str:
+        # python-docx의 `merge`는 재귀라 이 길이를 만들지 못해 XML에 직접 적는다.
+        start = xml.index("<w:tbl>", xml.index("<w:tbl>") + 1)
+        end = xml.index("</w:tbl>", start)
+        inner = xml[start:end].replace("</w:tcPr>", "<w:vMerge/></w:tcPr>")
+        inner = inner.replace("<w:vMerge/>", '<w:vMerge w:val="restart"/>', 1)
+        return xml[:start] + inner + xml[end:]
+
+    data = _with_document_xml(_docx(build), merge_inner_rows)
+
+    (block,) = DocxParser().parse(data, DOCX_MIME, LIMITS)
+
+    assert block.text == "왼쪽 | 오른쪽"
 
 
 def test_글이_하나도_없는_문서는_빈_목록을_낸다() -> None:
