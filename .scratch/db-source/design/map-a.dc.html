@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>칼럼의 쓰임: 쓰임마다 칼럼 고르기</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="box-sizing: border-box; min-height: 100vh; padding: var(--spacing-8); background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div class="flex flex-col gap-3">
+<div class="flex flex-col gap-1"><h2 class="text-body font-semibold" style="margin: 0;">칼럼의 쓰임</h2><p class="text-small text-text-muted" style="margin: 0;">결과의 칼럼 가운데 문서에 쓸 것을 고릅니다.</p></div>
+<dc-import name="cmp-map" hint-size="100%,1100px"></dc-import>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 760, "height": 1380}}'>
+class Component extends DCLogic {
+  renderVals() { return { yes: true, no: false, noSubmit: (e) => e.preventDefault() }; }
+}
+</script>
+</body>
+</html>

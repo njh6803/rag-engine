@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 연결과 SQL 문</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" class="flex flex-col" style="gap: var(--spacing-6); background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div class="flex flex-col gap-2">
+<sc-if value="{{ hasConn }}" hint-placeholder-val="{{ true }}">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">연결</span><select value="{{ conn }}" onChange="{{ pickConn }}" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option value="groupware">groupware (MySQL·MariaDB)</option><option value="hr-system">hr-system (Oracle 12.1 이상)</option><option value="legacy-erp">legacy-erp (Tibero)</option><option value="quality-docs">quality-docs (SQL Server)</option><option value="support-center">support-center (PostgreSQL)</option></select></label>
+<p class="text-small text-text-muted" style="margin: 0;">시스템 관리자가 등록한 데이터베이스입니다.</p>
+</sc-if>
+<sc-if value="{{ noConn }}" hint-placeholder-val="{{ false }}">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">연결</span><select disabled class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg-disabled); color: var(--text-disabled); font-family: inherit;"><option>고를 연결이 없습니다</option></select></label>
+<p class="flex items-start gap-2 text-small" style="margin: 0;"><span style="display: inline-flex; flex-shrink: 0; color: var(--info); padding-top: 1px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="14" label="알림"></x-import></span><span>데이터베이스의 글을 가져오려면 연결이 먼저 있어야 합니다. 시스템 관리자에게 연결을 생성해 달라고 부탁하세요.</span></p>
+</sc-if>
+</div>
+<sc-if value="{{ single }}" hint-placeholder-val="{{ true }}">
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">SQL 문</span><textarea rows="{{ rows }}" spellcheck="false" value="{{ sql }}" onChange="{{ typeSql }}" class="font-mono text-mono" style="box-sizing: border-box; width: 100%; padding: var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); resize: vertical;"></textarea></label>
+<p class="text-small text-text-muted" style="margin: 0;">SELECT 문을 하나 적습니다. 한 행이 문서 하나가 됩니다. 비공개 글처럼 넣지 않을 글은 WHERE로 빼세요.</p>
+</div>
+</sc-if>
+<sc-if value="{{ split }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-1"><span class="text-small font-medium">SQL 문</span><p class="text-small text-text-muted" style="margin: 0;">아래 고급 설정에 용도마다 따로 적은 SQL 문 둘을 씁니다.</p></div>
+</sc-if>
+<sc-if value="{{ adv }}" hint-placeholder-val="{{ true }}">
+<dc-import name="cmp-adv" open="{{ advOpen }}" split="{{ split }}" missing="{{ missing }}" on-split="{{ pickSplit }}" on-edit="{{ edited }}" hint-size="100%,48px"></dc-import>
+</sc-if>
+<div class="flex flex-col gap-3">
+<div class="flex items-center gap-3 flex-wrap">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" disabled="{{ noConn }}" onClick="{{ run }}">실행해 보기</x-import>
+<sc-if value="{{ is.before }}" hint-placeholder-val="{{ false }}"><span class="text-small text-text-muted">앞의 10행만 읽고, 아무것도 저장하지 않습니다.</span></sc-if>
+<sc-if value="{{ is.ran }}" hint-placeholder-val="{{ true }}"><span role="status" class="flex items-center gap-2 text-small"><span style="display: inline-flex; flex-shrink: 0; color: var(--success);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span>앞의 10행을 읽었습니다.</span></sc-if>
+<sc-if value="{{ is.dirty }}" hint-placeholder-val="{{ false }}"><span role="status" class="flex items-center gap-2 text-small"><span style="display: inline-flex; flex-shrink: 0; color: var(--warning);"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="14" label="확인 필요"></x-import></span>고친 뒤에 아직 실행하지 않았습니다.</span></sc-if>
+</div>
+<sc-if value="{{ is.error }}" hint-placeholder-val="{{ false }}">
+<div role="alert" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16" label="오류"></x-import></span>
+<div class="flex flex-col gap-2 min-w-0" style="flex: 1;"><span class="text-body font-semibold">SQL 문을 실행하지 못했습니다</span><p class="text-small text-text-muted" style="margin: 0;">데이터베이스가 준 글입니다. SQL 문을 고친 뒤 다시 실행해 보세요.</p><pre class="font-mono text-mono" style="margin: 0; padding: var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere;">The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common table expressions, unless TOP, OFFSET or FOR XML is also specified.</pre></div>
+</div>
+</sc-if>
+<sc-if value="{{ is.refused }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="AgentOsUi.Alert" tone="danger" title="연결하지 못했습니다"><span class="font-mono text-mono">hr-system</span> 연결의 데이터베이스에 접속하지 못했거나, 실행하는 동안 접속이 끊겼습니다. 시스템 관리자에게 이 연결을 시험해 달라고 부탁하세요.</x-import>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state": {"editor": "enum", "options": ["before", "ran", "dirty", "error", "refused"], "default": "ran"}, "sample": {"editor": "enum", "options": ["notice", "edited", "mssql", "oracle", "blank"], "default": "notice"}, "rows": {"editor": "int", "default": 6}, "adv": {"editor": "boolean", "default": true}, "advOpen": {"editor": "boolean", "default": false}, "split": {"editor": "boolean", "default": false}, "missing": {"editor": "boolean", "default": false}, "noConn": {"editor": "boolean", "default": false}, "onEdit": {"editor": null}, "onRun": {"editor": null}, "$preview": {"width": 640, "height": 480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const state = this.state || {};
+    const samples = {
+      notice: ['groupware', "SELECT n.notice_id, n.title, n.body, n.updated_at,\n       n.effective_date, d.dept_name, n.author, n.view_count\nFROM notice n\nJOIN dept d ON d.dept_id = n.dept_id\nWHERE n.is_public = 'Y'"],
+      edited: ['groupware', "SELECT n.notice_id, n.title, n.body, n.updated_at,\n       n.effective_date, d.dept_name, n.author, n.view_count\nFROM notice n\nJOIN dept d ON d.dept_id = n.dept_id\nWHERE n.is_public = 'Y'\n  AND n.category <> '행사'"],
+      mssql: ['quality-docs', "SELECT doc_no, title, body, updated_at\nFROM dbo.quality_notice\nWHERE is_public = 1\nORDER BY updated_at DESC"],
+      oracle: ['hr-system', "SELECT rule_id, title, body, updated_at, effective_date\nFROM hr_rules\nWHERE status = 'OPEN'"],
+      blank: ['groupware', '']
+    };
+    const sample = samples[this.props.sample ?? 'notice'];
+    const is = { before: false, ran: false, dirty: false, error: false, refused: false };
+    is[this.props.state ?? 'ran'] = true;
+    const edited = () => { if (this.props.onEdit) this.props.onEdit(); };
+    const split = state.split ?? this.props.split ?? false;
+    const noConn = this.props.noConn ?? false;
+    return {
+      is, rows: this.props.rows ?? 6, noConn, hasConn: !noConn,
+      split, single: !split, pickSplit: (v) => { this.setState({ split: v }); edited(); },
+      adv: this.props.adv ?? false, advOpen: this.props.advOpen ?? false, missing: this.props.missing ?? false,
+      edited,
+      conn: state.conn ?? sample[0],
+      pickConn: (e) => { this.setState({ conn: e.target.value }); edited(); },
+      sql: state.sql ?? sample[1],
+      typeSql: (e) => { this.setState({ sql: e.target.value }); edited(); },
+      run: () => { if (this.props.onRun) this.props.onRun(); }
+    };
+  }
+}
+</script>
+</body>
+</html>
