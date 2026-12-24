@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 볼 수 있는 대상을 적는 칸</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" style="color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-tags" label="접근 그룹" field-id="target-groups" values="{{ groups }}" invalid="{{ missing }}" placeholder="예: 인사팀" help="부서, 팀, 직위 같은 묶음의 이름입니다. 적고 Enter를 누르면 추가됩니다." hint-size="100%,92px"></dc-import>
+<dc-import name="cmp-tags" label="개인" field-id="target-people" mono="{{ yes }}" values="{{ people }}" invalid="{{ missing }}" placeholder="예: 20231234" help="요청자의 식별자입니다. 사번을 쓰는 곳이면 사번을 적습니다." hint-size="100%,92px"></dc-import>
+<sc-if value="{{ missing }}" hint-placeholder-val="{{ false }}"><p role="alert" class="flex items-start gap-2 text-small" style="margin: 0; color: var(--danger);"><span style="display: inline-flex; padding-top: 1px; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>접근 그룹이나 개인을 하나 이상 적으세요. 대상이 하나도 없으면 아무도 이 그룹의 문서를 볼 수 없습니다.</span></p></sc-if>
+<p class="text-small text-text-muted" style="margin: 0;">MCP 클라이언트가 보내는 글자와 똑같이 적습니다. 한 글자라도 다르면 보이지 않습니다.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"groups": {"editor": null, "default": null}, "people": {"editor": null, "default": null}, "missing": {"editor": "boolean", "default": false}, "$preview": {"width": 512, "height": 260}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      yes: true,
+      missing: this.props.missing ?? false,
+      groups: this.props.groups ?? ['법무팀', '경영지원팀', '임원'],
+      people: this.props.people ?? ['20180412', '20190087']
+    };
+  }
+}
+</script>
+</body>
+</html>

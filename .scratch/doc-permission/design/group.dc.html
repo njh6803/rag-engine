@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>그룹 하나: 공개 범위</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; align-content: {{ alignContent }}; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="groups" kb-nav="split" admin="{{ yes }}" hint-size="232px,440px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div></sc-if>
+<sc-if value="{{ mobile }}" hint-placeholder-val="{{ false }}"><div style="flex: 1 1 100%; min-width: 0;"><dc-import name="cmp-topbar" current="groups" admin="{{ yes }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import></div></sc-if>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: {{ mainPad }};">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-8);">
+
+<div class="flex flex-col gap-3">
+<nav aria-label="경로" class="flex items-center gap-1 text-small text-text-muted"><a href="group-list.dc.html">그룹</a><span aria-hidden="true">/</span><span aria-current="page">{{ g.name }}</span></nav>
+<header class="flex flex-col gap-1">
+<div class="flex items-center gap-2 flex-wrap"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">{{ g.name }}</h1><sc-if value="{{ g.isDefault }}" hint-placeholder-val="{{ false }}"><span class="text-badge text-text-muted" style="display: inline-flex; align-items: center; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap;">기본</span></sc-if></div>
+<p class="text-body text-text-muted" style="margin: 0;">{{ g.desc }}</p>
+<dc-import name="cmp-uuid" value="{{ g.uuid }}" short="{{ mobile }}" copied="{{ no }}" hint-size="420px,28px"></dc-import>
+</header>
+</div>
+
+<section aria-labelledby="h-kbs" class="flex flex-col gap-3">
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-2"><h2 id="h-kbs" class="text-body font-semibold" style="margin: 0;">든 지식베이스</h2><span class="font-mono text-mono text-text-muted">{{ kbCount }}</span></div>
+<p class="text-small text-text-muted" style="margin: 0;">그룹을 지식베이스에 넣고 빼는 일은 지식베이스 화면에서 합니다.</p>
+</div>
+<ul aria-labelledby="h-kbs" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<sc-for list="{{ kbs }}" as="k" hint-placeholder-count="2">
+<li class="flex items-center gap-4 flex-wrap" style="min-height: var(--row-h); padding: var(--spacing-2) var(--spacing-4); border-bottom: {{ k.line }};">
+<span class="flex items-center gap-2"><a href="#">{{ k.name }}</a><sc-if value="{{ k.isDefault }}" hint-placeholder-val="{{ false }}"><span class="text-badge text-text-muted" style="display: inline-flex; align-items: center; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap;">기본</span></sc-if></span>
+<span class="text-small text-text-muted">{{ k.desc }}</span>
+</li>
+</sc-for>
+</ul>
+</section>
+
+<section aria-labelledby="h-held" class="flex flex-col gap-3">
+<h2 id="h-held" class="text-body font-semibold" style="margin: 0;">문서와 원천</h2>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6); align-items: baseline;">
+<dt class="text-text-muted">문서</dt>
+<dd class="flex items-center gap-3 flex-wrap" style="margin: 0;"><span><span class="font-mono text-mono">{{ g.docs }}</span>건</span><a href="#">문서 목록에서 보기</a></dd>
+<dt class="text-text-muted">원천</dt>
+<dd class="flex items-center gap-3 flex-wrap" style="margin: 0;"><span><span class="font-mono text-mono">1</span>개</span><a href="#" class="font-mono text-mono">{{ g.source }}</a></dd>
+</dl>
+<p class="text-small text-text-muted" style="margin: 0;">원천은 가져온 문서를 이 그룹에 넣습니다. 원천의 그룹은 원천 설정에서 바꿉니다.</p>
+</section>
+
+<section aria-labelledby="h-scope" class="flex flex-col gap-3" style="max-width: 560px;">
+<div class="flex flex-col gap-1">
+<h2 id="h-scope" class="text-body font-semibold" style="margin: 0;">공개 범위</h2>
+<p class="text-small text-text-muted" style="margin: 0;">이 그룹의 문서를 누가 볼 수 있는지 정합니다. 볼 수 있는 대상이 따로 붙은 문서는 그 대상에도 들어야 보입니다. 저장하면 재색인 없이 다음 검색부터 반영됩니다.</p>
+</div>
+<sc-if value="{{ refused }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Alert" tone="danger" title="'누구나'로 바꾸지 못했습니다">볼 수 있는 대상이 따로 붙은 문서 38건이 이 그룹에 있습니다. 공개 범위가 '누구나'인 그룹에는 그런 문서를 둘 수 없습니다. 모두 원천 <span class="font-mono text-mono">groupware-push</span>가 보낸 문서입니다. 원천에서 이 문서들을 공개 범위를 좁힌 다른 그룹으로 보내거나 대상을 떼어 다시 보낸 뒤 저장하세요.</x-import></sc-if>
+<div role="radiogroup" aria-labelledby="h-scope" class="flex flex-col gap-2">
+<div style="border: 1px solid {{ card.all.border }}; border-radius: var(--radius-m); background: {{ card.all.bg }};"><label class="flex items-start gap-3" style="padding: var(--spacing-3); cursor: pointer;"><input type="radio" name="scope" checked="{{ card.all.on }}" onChange="{{ card.all.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="text-body font-medium">누구나(익명 포함)</span><span class="text-small text-text-muted">로그인하지 않은 사람의 질문에도 이 그룹의 문서가 나옵니다.</span></span></label></div>
+<div style="border: 1px solid {{ card.login.border }}; border-radius: var(--radius-m); background: {{ card.login.bg }};"><label class="flex items-start gap-3" style="padding: var(--spacing-3); cursor: pointer;"><input type="radio" name="scope" checked="{{ card.login.on }}" onChange="{{ card.login.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="text-body font-medium">로그인한 사람 모두</span><span class="text-small text-text-muted">누구인지 밝힌 요청자는 모두 봅니다. 익명 요청자에게는 나오지 않습니다.</span></span></label></div>
+<div style="border: 1px solid {{ card.targets.border }}; border-radius: var(--radius-m); background: {{ card.targets.bg }};"><label class="flex items-start gap-3" style="padding: var(--spacing-3); cursor: pointer;"><input type="radio" name="scope" checked="{{ card.targets.on }}" onChange="{{ card.targets.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="text-body font-medium">지정한 대상만</span><span class="text-small text-text-muted">적은 접근 그룹 가운데 하나에 속하거나, 적은 개인이면 봅니다.</span></span></label>
+<sc-if value="{{ showTargets }}" hint-placeholder-val="{{ true }}">
+<div style="margin: 0 var(--spacing-3) var(--spacing-3); padding: var(--spacing-3) 0 0; border-top: 1px solid var(--border);">
+<dc-import name="cmp-target" groups="{{ g.groups }}" people="{{ g.people }}" missing="{{ missing }}" hint-size="100%,250px"></dc-import>
+</div>
+</sc-if>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">저장</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">되돌리기</x-import>
+</div>
+</section>
+
+<section aria-labelledby="h-settings" class="flex flex-col gap-3" style="max-width: 560px;">
+<div class="flex flex-col gap-1">
+<h2 id="h-settings" class="text-body font-semibold" style="margin: 0;">설정</h2>
+<p class="text-small text-text-muted" style="margin: 0;">이름을 수정해도 UUID는 그대로라 UUID로 이 그룹을 가리키는 프로그램은 그대로 동작합니다.</p>
+</div>
+<div class="flex flex-col gap-4">
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="{{ g.name }}" help="한글도 씁니다. 나중에 수정할 수 있습니다."></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="설명" value="{{ g.desc }}" optional="{{ yes }}"></x-import>
+<div class="flex flex-col gap-2">
+<label for="iv-b" class="text-small font-medium">확인 주기 <span class="text-text-muted" style="font-weight: normal;">선택</span></label>
+<select id="iv-b" value="{{ days }}" onChange="{{ setDays }}" aria-describedby="iv-b-help" class="text-body" style="width: 200px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option value="">정하지 않음</option><option value="30">30일 (1개월)</option><option value="90">90일 (3개월)</option><option value="180">180일 (6개월)</option><option value="365">365일 (1년)</option><option value="730">730일 (2년)</option><option value="1095">1,095일 (3년)</option></select>
+<p id="iv-b-help" class="text-small text-text-muted" style="margin: 0;">갱신일과 확인한 날 가운데 늦은 날부터 이 기간이 지난 문서에 오래됨을 표시합니다. 정하지 않으면 표시하지 않습니다.</p>
+</div>
+<div class="flex items-center gap-2">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">저장</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">되돌리기</x-import>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="h-delete" class="flex flex-col gap-3" style="padding: var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border)); border-radius: var(--radius-l);">
+<h2 id="h-delete" class="text-body font-semibold" style="margin: 0;">삭제</h2>
+<div><x-import component-from-global-scope="AgentOsUi.Button" variant="danger" type="button" disabled="{{ g.isDefault }}">그룹 삭제</x-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">{{ deleteText }}</p>
+</section>
+
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scope": {"editor": "enum", "options": ["all", "login", "targets"], "default": "targets"}, "which": {"editor": "enum", "options": ["legal", "design", "common", "hr"], "default": "legal"}, "missing": {"editor": "boolean", "default": false}, "mobile": {"editor": "boolean", "default": false}, "refused": {"editor": "boolean", "default": false}, "$preview": {"width": 1280, "height": 1800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const GROUPS = {
+      legal: {
+        isDefault: false, name: '법무', desc: '계약서 서식과 법률 검토 의견', uuid: '0193c4a2-9b02-7e18-8d4f-6a1c3e5b7924',
+        docs: '86', source: 'nas-legal', days: '730',
+        kbs: [
+          { name: '전사 지식', desc: '전 직원이 묻는 규정과 공지', isDefault: true },
+          { name: '영업 지원', desc: '영업 담당이 고객 응대에 쓰는 자료' }
+        ],
+        groups: ['법무팀', '경영지원팀', '임원'], people: ['20180412', '20190087']
+      },
+      design: {
+        isDefault: false, name: '설계 문서', desc: '제품 설계서와 운영 매뉴얼', uuid: '0193c4a2-ad14-7f2a-9e60-7b2d4f6c8a35',
+        docs: '1,142', source: 'nas-manuals', days: '',
+        kbs: [{ name: '개발 문서', desc: '개발팀의 설계서와 매뉴얼' }],
+        groups: [], people: []
+      },
+      common: {
+        isDefault: true, name: '전사 공통', desc: '모든 직원이 보는 공지와 규정', uuid: '0193c4a2-7d15-7b60-9c3e-1f8a5d2b6e47',
+        docs: '1,240', source: 'db-approvals', days: '',
+        kbs: [{ name: '전사 지식', desc: '전 직원이 묻는 규정과 공지', isDefault: true }],
+        groups: [], people: []
+      },
+      hr: {
+        isDefault: false, name: '인사 규정', desc: '취업 규칙, 복리후생, 인사 평가', uuid: '0193c4a2-8a40-71d5-a6c3-2e9f0b7d4413',
+        docs: '312', source: 'nas-policies', days: '365',
+        kbs: [{ name: '전사 지식', desc: '전 직원이 묻는 규정과 공지', isDefault: true }],
+        groups: [], people: []
+      }
+    };
+    const g = GROUPS[this.props.which ?? 'legal'] ?? GROUPS.legal;
+    const scope = st.scope ?? this.props.scope ?? 'targets';
+    const mobile = this.props.mobile ?? false;
+    const card = {};
+    for (const key of ['all', 'login', 'targets']) {
+      const on = key === scope;
+      card[key] = {
+        on,
+        border: on ? 'var(--accent)' : 'var(--border)',
+        bg: on ? 'var(--bg-selected)' : 'var(--bg)',
+        pick: () => this.setState({ scope: key })
+      };
+    }
+    return {
+      yes: true, no: false, g, card,
+      mobile, desktop: !mobile,
+      alignContent: mobile ? 'flex-start' : 'stretch',
+      mainPad: mobile ? 'var(--spacing-6) var(--spacing-4)' : 'var(--spacing-8)',
+      missing: this.props.missing ?? false,
+      deleteText: g.isDefault ? '기본 그룹은 삭제할 수 없습니다.' : '문서나 원천이 남은 그룹은 삭제하지 않습니다. 누르면 남은 것을 세어 보여 줍니다.',
+      showTargets: scope === 'targets',
+      refused: this.props.refused ?? false,
+      kbCount: String(g.kbs.length),
+      kbs: g.kbs.map((k, i) => ({ ...k, isDefault: Boolean(k.isDefault), line: i < g.kbs.length - 1 ? '1px solid var(--border)' : '0' })),
+      days: st.days ?? g.days,
+      setDays: (e) => this.setState({ days: e.target.value })
+    };
+  }
+}
+</script>
+</body>
+</html>
