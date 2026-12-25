@@ -1,6 +1,6 @@
 # ui-fixtures-diverge-from-server-shape: 화면 시험과 견본이 서버가 그 상태에서 실제로 내는 모양과 거꾸로여서, 시험이 거짓 모양을 굳혔다
 
-**상태:** 열림
+**상태:** 만료 2026-12-25
 **어디로:** `CODING_STANDARDS.md`(다섯 번째 반복에서 retro가 더할 때. 줄 후보: "화면 시험과 견본이 쓰는 상태 값은 서버가 그 상태에서 실제로 내는 모양을 서버 시험이나 코드에서 확인해 쓴다")
 **승인:** 자체 승인 2026-12-02, 3회차(더하는 것이라 다섯 번째에 반영한다), 일지 2026-12-02-1230-admin-source-list-and-sync-screen.md, 2026-12-02-2008-admin-document-chunks-and-parsed-content.md(2회차), 2026-12-10-1525-backup-upgrade-13-backup-screen-list-and-restore-guide.md(3회차), ADR 불필요
 

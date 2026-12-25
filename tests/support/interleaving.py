@@ -123,6 +123,28 @@ class PausingUnitOfWork:
                 await self.release.wait()
 
 
+class FailingCommitUnitOfWork:
+    """`fail_on`번째 `begin()`의 작업 단위를 본문을 마친 뒤 커밋하지 않고 일시 실패로 끝낸다. 교착
+    (`40P01`)에서 어댑터가 내는 것과 같은 예외를, 그 작업 단위의 쓰기를 모두 마친 뒤에 던진다."""
+
+    def __init__(self, inner: UnitOfWork, fail_on: int) -> None:
+        self._inner = inner
+        self._fail_on = fail_on
+        self._begun = 0
+
+    def begin(self) -> AbstractAsyncContextManager[Transaction]:
+        return self._begin()
+
+    @asynccontextmanager
+    async def _begin(self) -> AsyncGenerator[Transaction]:
+        self._begun += 1
+        mine = self._begun
+        async with self._inner.begin() as transaction:
+            yield transaction
+            if mine == self._fail_on:
+                raise TransientFailure(ErrorCode.DATABASE_UNAVAILABLE, "시험용 일시 실패")
+
+
 class RejectingEmbedder:
     """임베딩만 영구 실패로 거부하는 임베더. 토큰 세기는 실제 임베더에 맡긴다."""
 

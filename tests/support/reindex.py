@@ -8,6 +8,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.records import NOW
 from tests.support.interleaving import PausingUnitOfWork
 from tests.support.pipeline import Pipeline
@@ -150,9 +151,9 @@ async def paused_reindex(pipeline: Pipeline) -> AsyncGenerator[None]:
         await asyncio.wait_for(reindex, timeout=MOMENT_SECONDS)
 
 
-async def lock_waiters(pipeline: Pipeline) -> int:
+async def lock_waiters(engine: AsyncEngine) -> int:
     """이 데이터베이스에서 행 잠금을 기다리는 백엔드의 수."""
-    async with pipeline.engine.connect() as connection:
+    async with engine.connect() as connection:
         found = await connection.execute(
             sa.text(
                 "SELECT count(*) FROM pg_stat_activity"
@@ -165,11 +166,11 @@ async def lock_waiters(pipeline: Pipeline) -> int:
 async def wait_for_lock_waiter(pipeline: Pipeline, task: "asyncio.Task[object]") -> None:
     """`task`가 끝나지 않은 채 데이터베이스의 행 잠금을 기다리는 것을 본다."""
     for _ in range(POLL_LIMIT):
-        if task.done() or await lock_waiters(pipeline) > 0:
+        if task.done() or await lock_waiters(pipeline.engine) > 0:
             break
         await asyncio.sleep(POLL_SECONDS)
     assert not task.done(), "잠금을 기다리지 않고 끝났다"
-    assert await lock_waiters(pipeline) > 0
+    assert await lock_waiters(pipeline.engine) > 0
 
 
 @asynccontextmanager
