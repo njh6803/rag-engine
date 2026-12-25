@@ -1,0 +1,83 @@
+"""`EvaluationSetStore` 어댑터. 평가 세트의 표(`eval_sets`)다(eval-screen 명세 "데이터 모델과
+마이그레이션").
+"""
+
+from typing import Final
+from uuid import UUID
+
+import psycopg.errors
+import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from rag_engine.adapters.postgres import tables
+from rag_engine.domain.errors import EvaluationSetNameTakenError
+from rag_engine.domain.evaluation_sets import EvaluationSet
+
+_COLUMNS: Final = tables.eval_sets.c
+_NAME_TAKEN_MESSAGE: Final = "같은 이름의 평가 세트가 이미 있다"
+
+
+def _evaluation_set(row: sa.RowMapping) -> EvaluationSet:
+    return EvaluationSet(
+        id=row["id"],
+        name=row["name"],
+        description=row["description"],
+        modified_at=row["modified_at"],
+        created_at=row["created_at"],
+    )
+
+
+class PostgresEvaluationSetStore:
+    def __init__(self, connection: AsyncConnection) -> None:
+        self._connection = connection
+
+    async def add(self, evaluation_set: EvaluationSet) -> None:
+        await self._write(
+            sa.insert(tables.eval_sets).values(
+                id=evaluation_set.id,
+                name=evaluation_set.name,
+                description=evaluation_set.description,
+                modified_at=evaluation_set.modified_at,
+                created_at=evaluation_set.created_at,
+            )
+        )
+
+    async def get(self, set_id: UUID) -> EvaluationSet | None:
+        return await self._read(sa.select(tables.eval_sets).where(_COLUMNS.id == set_id))
+
+    async def list_recent(self, limit: int, after: UUID | None) -> list[EvaluationSet]:
+        # 식별자가 UUIDv7이라 ID의 차례가 만든 차례다.
+        query = sa.select(tables.eval_sets).order_by(_COLUMNS.id.desc()).limit(limit)
+        if after is not None:
+            query = query.where(_COLUMNS.id < after)
+        rows = await self._connection.execute(query)
+        return [_evaluation_set(row) for row in rows.mappings()]
+
+    async def lock(self, set_id: UUID) -> EvaluationSet | None:
+        return await self._read(
+            sa.select(tables.eval_sets).where(_COLUMNS.id == set_id).with_for_update()
+        )
+
+    async def update(self, evaluation_set: EvaluationSet) -> None:
+        await self._write(
+            sa.update(tables.eval_sets)
+            .where(_COLUMNS.id == evaluation_set.id)
+            .values(name=evaluation_set.name, description=evaluation_set.description)
+        )
+
+    async def delete(self, set_id: UUID) -> None:
+        await self._connection.execute(sa.delete(tables.eval_sets).where(_COLUMNS.id == set_id))
+
+    async def _read(self, statement: sa.Select[tuple[object, ...]]) -> EvaluationSet | None:
+        row = (await self._connection.execute(statement)).mappings().one_or_none()
+        return None if row is None else _evaluation_set(row)
+
+    async def _write(self, statement: sa.Insert | sa.Update) -> None:
+        try:
+            await self._connection.execute(statement)
+        except IntegrityError as error:
+            # 이 표의 유일 제약은 기본 키와 이름 둘이고 기본 키는 새로 만든 UUID라 겹치지 않는다.
+            if isinstance(error.orig, psycopg.errors.UniqueViolation):
+                raise EvaluationSetNameTakenError(_NAME_TAKEN_MESSAGE) from None
+            raise

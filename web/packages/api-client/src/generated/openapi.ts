@@ -556,6 +556,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/evaluation-sets": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluation Sets */
+    get: operations["list_evaluation_sets"];
+    put?: never;
+    /** Create */
+    post: operations["create_evaluation_set"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-sets/{set_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluation Set */
+    get: operations["get_evaluation_set"];
+    put?: never;
+    post?: never;
+    /** Delete */
+    delete: operations["delete_evaluation_set"];
+    options?: never;
+    head?: never;
+    /** Update */
+    patch: operations["update_evaluation_set"];
+    trace?: never;
+  };
   "/api/v1/admin/release": {
     parameters: {
       query?: never;
@@ -1555,6 +1592,23 @@ export interface components {
       enabled?: boolean;
     };
     /**
+     * CreateEvaluationSetRequest
+     * @description 평가 세트 생성의 본문.
+     */
+    CreateEvaluationSetRequest: {
+      /**
+       * Name
+       * @description 평가 세트의 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). 다듬은 이름은 1자 이상 100자 이하이고 줄 바꿈이나 탭 같은 제어 문자를 담지 않는다. 같은 이름의 세트가 있으면 409다. 대소문자는 가린다
+       */
+      name: string;
+      /**
+       * Description
+       * @description 세트의 설명. 500자 이하이고 비어도 된다
+       * @default
+       */
+      description?: string;
+    };
+    /**
      * CreateGroupRequest
      * @description 그룹 생성의 본문.
      */
@@ -1994,8 +2048,48 @@ export interface components {
       | "diagnostic_bundle_in_progress"
       | "diagnostic_folder_unavailable"
       | "diagnostic_bundle_write_failed"
+      | "evaluation_set_not_found"
+      | "evaluation_set_name_taken"
       | "judge_unavailable"
       | "judge_rejected";
+    /** EvaluationSetListResponse */
+    EvaluationSetListResponse: {
+      /** Evaluation Sets */
+      evaluation_sets: components["schemas"]["EvaluationSetResponse"][];
+    };
+    /**
+     * EvaluationSetResponse
+     * @description 평가 세트 하나.
+     */
+    EvaluationSetResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Name
+       * @description 평가 세트의 이름
+       */
+      name: string;
+      /**
+       * Description
+       * @description 평가 세트의 설명
+       */
+      description: string;
+      /**
+       * Modified At
+       * Format: date-time
+       * @description 질의나 기대 근거가 마지막으로 바뀐 때(UTC). 이름과 설명의 수정은 세지 않는다
+       */
+      modified_at: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+    };
     /**
      * GroupDetailResponse
      * @description 그룹 하나의 응답. 삭제 창이 쓰는 수를 더 싣는다.
@@ -2387,11 +2481,13 @@ export interface components {
     };
     /**
      * JobKind
-     * @description 작업의 종류 여덟. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+     * @description 작업의 종류 열. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
      *     `delete_source`, `restore_source`, `move_source_group`)은 원천을 가리킨다. 정리 작업(`cleanup`),
      *     백업 작업(`backup`), 맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기
      *     작업은 지식베이스의 UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다).
-     *     작업자가 색인 작업보다 먼저 꺼내는 일곱은 `NON_INDEX_JOB_KINDS`다.
+     *     평가 작업(`run_evaluation`)과 판정 작업(`judge_evaluation`)도 문서와 원천을 가리키지 않고 평가
+     *     실행의 UUID를 옵션의 `run_id`에 담는다. 작업자가 색인 작업보다 먼저 꺼내는 아홉은
+     *     `NON_INDEX_JOB_KINDS`다.
      * @enum {string}
      */
     JobKind:
@@ -2402,7 +2498,9 @@ export interface components {
       | "move_source_group"
       | "cleanup"
       | "backup"
-      | "reconcile_knowledge_base";
+      | "reconcile_knowledge_base"
+      | "run_evaluation"
+      | "judge_evaluation";
     /** JobListResponse */
     JobListResponse: {
       /** Jobs */
@@ -3431,6 +3529,22 @@ export interface components {
        * @description 보관 개수
        */
       retention?: number | null;
+    };
+    /**
+     * UpdateEvaluationSetRequest
+     * @description 평가 세트 수정의 본문. 보낸 칸만 고친다.
+     */
+    UpdateEvaluationSetRequest: {
+      /**
+       * Name
+       * @description 새 이름. 규칙은 생성과 같다. 적지 않으면 그대로 둔다
+       */
+      name?: string | null;
+      /**
+       * Description
+       * @description 새 설명. 빈 글자는 설명을 비운다. 적지 않으면 그대로 둔다
+       */
+      description?: string | null;
     };
     /**
      * UpdateGroupRequest
@@ -4845,6 +4959,213 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["BackupSchedulePreviewResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  list_evaluation_sets: {
+    parameters: {
+      query?: {
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
+        after?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationSetListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  create_evaluation_set: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateEvaluationSetRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationSetResponse"];
+        };
+      };
+      /** @description 같은 이름의 평가 세트가 이미 있다(`evaluation_set_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_evaluation_set: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationSetResponse"];
+        };
+      };
+      /** @description 그런 평가 세트가 없다(`evaluation_set_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_evaluation_set: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그런 평가 세트가 없다(`evaluation_set_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  update_evaluation_set: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateEvaluationSetRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationSetResponse"];
+        };
+      };
+      /** @description 그런 평가 세트가 없다(`evaluation_set_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 같은 이름의 평가 세트가 이미 있다(`evaluation_set_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */

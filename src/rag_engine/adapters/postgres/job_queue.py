@@ -49,7 +49,8 @@ _CLEANUP: Final[sa.ColumnClause[str]] = sa.literal_column(
 # 적는다. 바인드 값으로 적은 문장은 같은 연결에서 되풀이하다 `42P10`으로 실패했다(명세 "작업
 # 대기열").
 _SOURCE_JOB_ACTIVE: Final = sa.text(
-    "document_id IS NULL AND status IN ('queued', 'running') AND kind <> 'reconcile_knowledge_base'"
+    "document_id IS NULL AND status IN ('queued', 'running')"
+    " AND kind NOT IN ('reconcile_knowledge_base', 'run_evaluation', 'judge_evaluation')"
 )
 # 맞추기 작업의 부분 유일 색인(`uq_jobs_reconcile_knowledge_base_queued`)의 추론 식과 술어. 같은
 # 까닭으로 글자로 적는다.

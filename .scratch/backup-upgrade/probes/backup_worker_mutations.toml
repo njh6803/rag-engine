@@ -12,10 +12,8 @@ timeout = 300
 [[mutation.edit]]
 file = "src/rag_engine/domain/entities.py"
 old = '''        JobKind.BACKUP,
-        JobKind.RECONCILE_KNOWLEDGE_BASE,
-    }'''
-new = '''        JobKind.RECONCILE_KNOWLEDGE_BASE,
-    }'''
+        JobKind.RECONCILE_KNOWLEDGE_BASE,'''
+new = '''        JobKind.RECONCILE_KNOWLEDGE_BASE,'''
 
 [[mutation]]
 name = "작업자가 멈춤 표지를 백업에 넘기지 않는다"

@@ -1,7 +1,8 @@
 """그룹과 지식베이스가 함께 쓰는 이름 규칙을 한 표로 본다(group-kb 명세 "이름과 식별자").
 
 저장하기 전에 유니코드 정규화(NFC), 앞뒤 공백 떼기, 이어진 공백 줄이기로 다듬고, 다듬은 이름은 1자
-이상 50자 이하이며 제어 문자와 UUID로 읽히는 글자는 받지 않는다. 설명은 500자 이하이고 비어도 된다.
+이상 50자 이하이며 제어 문자, 짝 없는 서로게이트, UUID로 읽히는 글자는 받지 않는다. 설명은 500자
+이하이고 비어도 된다.
 """
 
 import unicodedata
@@ -116,6 +117,21 @@ def test_설명에_NUL이_있으면_받지_않는다() -> None:
     # PostgreSQL의 text 칸은 NUL을 담지 못해 저장할 때 500이 난다. 저장 전에 422로 돌려보낸다.
     with pytest.raises(InvalidResourceName):
         check_description("앞\x00뒤")
+
+
+@pytest.mark.parametrize("surrogate", [chr(0xD800), chr(0xDC00)], ids=["앞쪽", "뒤쪽"])
+def test_짝_없는_서로게이트가_든_이름과_설명은_받지_않는다(surrogate: str) -> None:
+    # JSON의 `\ud800`은 요청 검증을 지나오지만 UTF-8로 바꿀 수 없어 저장할 때 500이 난다.
+    with pytest.raises(InvalidResourceName):
+        normalize_name(f"앞{surrogate}뒤")
+    with pytest.raises(InvalidResourceName):
+        check_description(f"앞{surrogate}뒤")
+
+
+def test_서로게이트_짝으로_적는_글자는_이름과_설명에_받는다() -> None:
+    이모지 = chr(0x1F600)
+    assert normalize_name(f"규정 {이모지}") == f"규정 {이모지}"
+    assert check_description(이모지) == 이모지
 
 
 def test_설명은_줄_바꿈을_품는다() -> None:

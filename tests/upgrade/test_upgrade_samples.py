@@ -153,6 +153,26 @@ def test_작업_표의_제약이_그룹_옮기기_작업을_받고_그_작업_�
     assert move_jobs == [(0,)]
 
 
+def test_LLM_내보내기_허용은_모두_거짓이고_평가의_표는_빈_채_선다(
+    migrated: MigratedSample,
+) -> None:
+    # 견본은 마이그레이션 0012 앞의 버전이다. 올라온 지식베이스는 아무것도 내보내지 않고(운영자가
+    # 켜야 열린다), 종류를 적은 제약 둘이 평가의 작업 종류를 받는다.
+    with psycopg.connect(migrated.database_url, autocommit=True) as connection:
+        allowed = connection.execute("SELECT llm_export_allowed FROM knowledge_bases").fetchall()
+        constraints = connection.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+            " WHERE conrelid = 'jobs'::regclass AND contype = 'c'"
+        ).fetchall()
+        sets = connection.execute("SELECT count(*) FROM eval_sets").fetchall()
+
+    assert allowed, "견본에 지식베이스가 없어 아무것도 보지 않았다"
+    assert set(allowed) == {(False,)}
+    for kind in ("run_evaluation", "judge_evaluation"):
+        assert sum(kind in str(row) for row in constraints) == 2, kind
+    assert sets == [(0,)]
+
+
 def test_색인_버전의_지식베이스_칸은_비울_수_있게_되고_주인_없는_버전은_아직_없다(
     migrated: MigratedSample,
 ) -> None:
