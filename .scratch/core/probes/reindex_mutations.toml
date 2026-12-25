@@ -1,5 +1,5 @@
 # core 14(재색인과 판 전환)가 더한 시험의 변이. 시험을 코드 뒤에 썼거나 한 줄이 여러 시험에 걸려 있어서
-# 실제 빨강을 확인한다.
+# 실제 빨강을 확인한다. 대기 작업 잠금의 순서와 커밋 전 일시 실패의 수습 변이는 core 17이 더했다.
 # 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
 #       uv run python tools/mutate.py .scratch/core/probes/reindex_mutations.toml
 
@@ -197,9 +197,63 @@ expect_output = ["TransientFailure: 데이터베이스를 잠시 쓸 수 없다"
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''                    jobs.c.document_id.in_(document_ids[start : start + _LOCK_BATCH]),
+old = '''                    jobs.c.document_id.in_(ordered[start : start + _LOCK_BATCH]),
 '''
-new = '''                    jobs.c.document_id.in_(document_ids),
+new = '''                    jobs.c.document_id.in_(ordered),
+'''
+
+[[mutation]]
+name = "대기 작업 잠금이 문장 안에서 작업 ID 순으로 잠근다"
+tests = ["tests/adapters/test_job_queue.py"]
+expect = "red"
+expect_output = ["실패 40P01"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''                .order_by(jobs.c.document_id)
+'''
+new = '''                .order_by(jobs.c.id)
+'''
+
+[[mutation]]
+name = "대기 작업 잠금이 넘겨받은 문서 ID를 정렬하지 않는다"
+tests = ["tests/adapters/test_job_queue.py"]
+expect = "red"
+expect_output = ["실패 40P01"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''        ordered = sorted(document_ids)
+'''
+new = '''        ordered = list(document_ids)
+'''
+
+[[mutation]]
+name = "작업 단위가 문장마다 커밋해 재색인 시작이 남긴 것이 롤백되지 않는다"
+tests = ["tests/app/test_reindex.py"]
+expect = "red"
+expect_output = ["실패한 재색인의 버전이 남았다: building"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/unit_of_work.py"
+old = '''            async with self._engine.connect() as connection, connection.begin():
+'''
+new = '''            isolated = self._engine.execution_options(isolation_level="AUTOCOMMIT")
+            async with isolated.connect() as connection, connection.begin():
+'''
+
+[[mutation]]
+name = "작업 단위가 문장마다 커밋해 맞추기 묶음이 반만 남는다"
+tests = ["tests/app/test_reconcile_knowledge_base.py"]
+expect = "red"
+expect_output = ["끊긴 뒤 대기 작업이 4개 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/unit_of_work.py"
+old = '''            async with self._engine.connect() as connection, connection.begin():
+'''
+new = '''            isolated = self._engine.execution_options(isolation_level="AUTOCOMMIT")
+            async with isolated.connect() as connection, connection.begin():
 '''
 
 [[mutation]]

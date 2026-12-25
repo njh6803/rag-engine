@@ -281,22 +281,25 @@ class PostgresJobQueue:
 
     async def lock_queued_documents(self, document_ids: Sequence[UUID]) -> set[UUID]:
         # psycopg는 한 문장에 바인드 파라미터를 65535개까지만 받으므로 `IN` 목록을 묶음으로 나눠
-        # 문장을 여러 번 보낸다. 묶음 사이의 잠금 순서는 전체 ID 순이 아니지만, 이 함수를 부르는
-        # 재색인 시작은 지식베이스 행을 먼저 잠가 같은 지식베이스의 다른 재색인과 겹치지 않고,
-        # 작업자는 잠긴 행을 건너뛰므로(`SKIP LOCKED`) 서로 기다리는 일이 없다. 그룹 하나가 든
-        # 서로 다른 두 지식베이스를 동시에 재색인하면 그 행 잠금이 둘을 직렬화하지 않으므로, 문서가
-        # 1만 개를 넘고 두 쪽의 묶음 경계가 다를 때 교착할 수 있다. 그 교착(`40P01`)은 일시 실패로
-        # 번역되어 한쪽이 끝나고 운영자가 다시 시작하면 된다.
+        # 문장을 여러 번 보낸다. 이 함수를 부르는 쪽끼리 교착하지 않으려면 묶음 사이에서도 같은
+        # 순서로 잠가야 해서, ID를 정렬해 묶고 문장 안에서도 문서 ID 순으로 잠근다. 문서마다 대기
+        # 작업은 하나뿐이라 이것이 대기 작업 행의 전체 순서다. 작업 ID 순은 묶음 순서와 어긋날 수
+        # 있어, 앞 묶음에서 앞 문서를 쥔 쪽(재색인 시작)과 한 문장에서 뒤 문서를 먼저 쥔 쪽(맞추기
+        # 작업)이 서로 기다릴 수 있다(`40P01`, `tests/adapters/test_job_queue.py`가 그 모양을
+        # 만든다). 이 순서가 막는 것은 이 함수가 잠그는 행끼리다. 부르는 쪽이 그 뒤에 하는
+        # `enqueue`는 이 순서 밖에서 행을 잡아 다른 요청과 교착할 수 있다(티켓 core 20). 그때 작업
+        # 단위는 일시 실패를 올리고 그 쪽의 쓰기는 모두 롤백된다.
         jobs = tables.jobs
+        ordered = sorted(document_ids)
         locked: set[UUID] = set()
-        for start in range(0, len(document_ids), _LOCK_BATCH):
+        for start in range(0, len(ordered), _LOCK_BATCH):
             rows = await self._connection.scalars(
                 sa.select(jobs.c.document_id)
                 .where(
-                    jobs.c.document_id.in_(document_ids[start : start + _LOCK_BATCH]),
+                    jobs.c.document_id.in_(ordered[start : start + _LOCK_BATCH]),
                     jobs.c.status == JobStatus.QUEUED.value,
                 )
-                .order_by(jobs.c.id)
+                .order_by(jobs.c.document_id)
                 .with_for_update()
             )
             locked.update(rows)
