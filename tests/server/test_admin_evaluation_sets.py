@@ -6,6 +6,7 @@
 세트에 딸린 행은 SQL로 직접 넣는다.
 """
 
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Final
@@ -219,6 +220,22 @@ def test_규칙에_어긋난_설명은_422다(world: World, description: str) ->
 
     refused = _create(world, "회계", description=description)
     changed = _call(world, "PATCH", f"{SETS}/{created['id']}", {"description": description})
+
+    assert _code(refused) == (422, "validation_error")
+    assert _code(changed) == (422, "validation_error")
+    assert _names(world) == ["규정"]
+
+
+@pytest.mark.parametrize("field", ["name", "description"])
+def test_짝_없는_서로게이트를_보내면_500이_아니라_422다(world: World, field: str) -> None:
+    created = _created(world, "규정")
+    # httpx의 `json=`은 서로게이트를 UTF-8로 바꾸다 실패하므로 `\ud800`으로 적은 본문을 보낸다.
+    body = json.dumps({"name": "회계", field: chr(0xD800)}).encode()
+    headers = {**logged_in_cookie(world, "bob"), "content-type": "application/json"}
+    url = world.server.base_url + SETS
+
+    refused = httpx.post(url, headers=headers, content=body)
+    changed = httpx.patch(f"{url}/{created['id']}", headers=headers, content=body)
 
     assert _code(refused) == (422, "validation_error")
     assert _code(changed) == (422, "validation_error")

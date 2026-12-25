@@ -2,7 +2,7 @@
 
 **상태:** 열림
 **어디로:** `tests/test_worker_command.py`(원인이 시험의 격리이면 이 파일을, 제품이 색인 작업을 두 번 넣는 것이면 그 자리를 고친다. 원인은 아직 찾지 않았다)
-**승인:** 자체 승인 2026-12-23, 1회차, 일지 2026-12-22-2330-eval-screen-design.md, ADR 불필요
+**승인:** 자체 승인 2026-12-23, 1회차, 일지 2026-12-22-2330-eval-screen-design.md, ADR 불필요. 2회차 2026-12-25, 일지 2026-12-25-1255-eval-03-evaluation-tables.md
 
 문서와 프로브만 바꾼 PR #238의 CI 실행 51148545643에서 `python` 잡이 시험 하나로 실패했다(`1 failed, 8766 passed`). 실패한 시험은 `tests/test_worker_command.py::test_worker가_알림으로_깨어나_작업을_처리하고_종료_신호에_나간다`이고 문구는 `작업이 60초 안에 succeeded가 되지 않았다: [('succeeded',), ('succeeded',)]`이다.
 
