@@ -79,6 +79,11 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "remove_knowledge_base_group"
   | "ingest_document"
   | "delete_ingested_document"
+  | "list_evaluation_sets"
+  | "create_evaluation_set"
+  | "get_evaluation_set"
+  | "update_evaluation_set"
+  | "delete_evaluation_set"
 >();
 
 expectTypeOf<keyof paths>().toEqualTypeOf<
@@ -136,6 +141,8 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex"
   | "/api/v1/admin/knowledge-bases/{knowledge_base_id}/groups/{group_id}"
   | "/api/v1/ingest/documents"
+  | "/api/v1/admin/evaluation-sets"
+  | "/api/v1/admin/evaluation-sets/{set_id}"
 >();
 
 // 서버가 응답의 칸 이름을 바꾸면 화면이 읽는 자리에서 컴파일이 실패한다. 칸 하나를 골라 이름을 고정한다.

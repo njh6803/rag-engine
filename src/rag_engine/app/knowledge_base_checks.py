@@ -1,7 +1,8 @@
 """지식베이스를 만들고 고치는 요청이 함께 쓰는 입력 검사(group-kb 명세 "지식베이스의 생성과 수정").
 
 생성(`create_knowledge_base`)과 수정(`update_knowledge_base`)이 이름, 설명, 청킹, 최소 점수를 같은
-규칙으로 본다. 어긋나면 `InvalidInput`을 올리고 `loc`이 어긋난 칸을 가리킨다.
+규칙으로 본다. 설명의 검사는 평가 세트의 생성과 수정도 쓴다. 어긋나면 `InvalidInput`을 올리고
+`loc`이 어긋난 칸을 가리킨다.
 """
 
 from rag_engine.domain.entities import ChunkingConfig
