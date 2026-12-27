@@ -20,3 +20,7 @@
 - [ ] 새 오류 코드 `csv_invalid`와 `csv_not_decodable`을 코드 목록과 그 시험, 화면의 말 목록에 더한다. 권한은 `operate`이고 오퍼레이션 수 시험을 셋 올린다. 계약 파일과 화면의 API 코드를 같은 커밋에서 다시 만든다(`.claude/rules/server.md`).
 - [ ] 감사 기록 기능(change-log)이 먼저 병합되어 있으면 CSV 올리기를 기록 대상에 넣는다. 파일의 내용은 싣지 않는다(ADR 0036 "지킬 조건 넷"). 아직이면 할 일이 없다.
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+
+## Comments
+
+- 04가 남긴 메모: 칸의 규칙은 `domain/evaluation_queries.py`의 `checked_query`, `checked_tag`, `checked_evidence`와 `normalize_query_content`이고, 상한 거절은 `TooManyQueriesError`(응답 `TooManyQueriesProblem`)를 다시 쓴다. 질의의 ID는 세트 행을 잠근 뒤에 차례대로 만든다. 이어 읽기의 기준 질의가 삭제되면 ID의 차례로 그 뒤를 고른다.

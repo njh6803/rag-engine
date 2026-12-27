@@ -2,8 +2,9 @@
 값").
 
 작업 단위 안에서 얻는 포트는 `Catalog`, `DocumentStore`, `VectorIndex`, `JobQueue`,
-`SyncRecordStore`, `OperatorStore`, `BackupScheduleStore`, `EvaluationSetStore` 여덟뿐이고 한
-연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션 밖에서 부른다.
+`SyncRecordStore`, `OperatorStore`, `BackupScheduleStore`, `EvaluationSetStore`,
+`EvaluationQueryStore` 아홉뿐이고 한 연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션 밖에서
+부른다.
 서드파티 예외는 어댑터가 `domain`의 영구·일시 실패 예외(`rag_engine.domain.errors`)로 바꿔 올리고
 메시지는 옮기지 않는다.
 
@@ -85,6 +86,7 @@ from rag_engine.domain.entities import (
     Token,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter, QueryStyle
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.operators import (
     LoginClaims,
@@ -104,6 +106,10 @@ type ComputeIndexElements = Callable[[str, int, ChunkingConfig], IndexElements]
 # 글에서 키워드 토큰을 뽑는다(명세 "키워드 토큰"). 조각과 질의가 같은 함수를 지나야 같은 토큰을
 # 낸다. 형태소 분석기는 `adapters`에 있어 `app`은 이 모양으로만 부른다.
 type KeywordTokenizer = Callable[[str], list[str]]
+
+# 평가 세트의 질의 글에서 문체(문장형, 키워드형)를 추정한다(eval-screen 명세 "평가 세트"). 형태소
+# 분석기는 `adapters`에 있다.
+type QueryStyleEstimator = Callable[[str], QueryStyle]
 
 # 색인 버전에 적힌 끝점·모델·차원으로 임베딩하는 자를 낸다(명세 "수집 파이프라인과 작업" 셋째 단계).
 # 같은 버전은 같은 자를 돌려써 끝점 확인(`/info`)을 한 번만 한다. 구현은 `adapters`에 있다.
@@ -1456,9 +1462,58 @@ class EvaluationSetStore(Protocol):
         삭제한다."""
         ...
 
+    async def touch(self, set_id: UUID, modified_at: datetime) -> None:
+        """세트의 "수정한 때"를 바꾼다. 질의나 기대 근거가 바뀐 요청이 부른다."""
+        ...
+
+
+class EvaluationQueryStore(Protocol):
+    """평가 세트의 질의와 기대 근거의 표(`eval_queries`, `eval_evidence`).
+
+    쓰는 메서드를 부르기 전에 세트 행을 잠근다(`EvaluationSetStore.lock`). 한 세트의 질의를
+    더하고 고치는 요청이 차례로 돌아 질의 수의 상한과 차례가 어긋나지 않는다."""
+
+    async def count(self, set_id: UUID) -> int:
+        """세트의 질의 수."""
+        ...
+
+    async def next_position(self, set_id: UUID) -> int:
+        """세트의 맨 뒤에 붙일 차례."""
+        ...
+
+    async def add(self, query: EvaluationQuery) -> None:
+        """질의와 그 기대 근거를 넣는다."""
+        ...
+
+    async def get(self, set_id: UUID, query_id: UUID) -> EvaluationQuery | None:
+        """그 세트의 질의 하나. 없거나 다른 세트의 것이면 `None`이다."""
+        ...
+
+    async def list_page(
+        self, set_id: UUID, query_filter: QueryFilter, limit: int, after: UUID | None
+    ) -> list[EvaluationQuery]:
+        """조건에 맞는 질의를 세트 안의 차례로 `limit`건까지 낸다. `after`를 주면 그 ID의 질의보다
+        뒤의 것부터다. 그 ID의 질의가 삭제됐어도 이어 읽는다. 질의마다 기대 근거는 모두 싣는다."""
+        ...
+
+    async def replace(self, query: EvaluationQuery) -> None:
+        """그 ID의 질의의 글, 문체, 꼬리표, 지문과 기대 근거를 바꾼다. 차례는 바꾸지 않는다."""
+        ...
+
+    async def delete(self, query_id: UUID) -> None:
+        """질의를 삭제한다. 기대 근거는 데이터베이스가 함께 삭제한다."""
+        ...
+
+    async def find_document_ids(
+        self, locators: Iterable[tuple[str, str]]
+    ) -> dict[tuple[str, str], UUID]:
+        """(원천 이름, 문서 키)마다 지금 있는 문서의 ID를 낸다. 원천이나 문서가 삭제됐거나 없으면
+        그 짝은 결과에 없다."""
+        ...
+
 
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 여덟 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 아홉 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -1483,6 +1538,9 @@ class Transaction(Protocol):
 
     @property
     def evaluation_sets(self) -> EvaluationSetStore: ...
+
+    @property
+    def evaluation_queries(self) -> EvaluationQueryStore: ...
 
 
 class UnitOfWork(Protocol):

@@ -25,7 +25,7 @@ CONTRACT_FILE = ROOT / "openapi.json"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
 # 지금 서버가 여는 REST 오퍼레이션의 수다. 경로를 더하거나 지우면 이 수와 웹의
 # `contract.test-d.ts`를 함께 고친다.
-OPERATION_COUNT = 77
+OPERATION_COUNT = 84
 # 동사와 대상의 소문자 밑줄 꼴이다(`list_tokens`, `create_source`).
 NAME_SHAPE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
@@ -183,6 +183,10 @@ EXTENDED_422: set[tuple[str, str]] = {
     ("post", "/api/v1/admin/knowledge-bases"),
     ("patch", "/api/v1/admin/knowledge-bases/{knowledge_base_id}"),
 }
+# 질의 수의 상한 거절(`too_many_queries`)은 상한과 넘은 수를 싣는 모델이다.
+TOO_MANY_QUERIES_422: set[tuple[str, str]] = {
+    ("post", "/api/v1/admin/evaluation-sets/{set_id}/queries"),
+}
 
 
 def test_422는_모두_검증_문제_모델이고_FastAPI_기본_모델이_남지_않는다() -> None:
@@ -198,6 +202,8 @@ def test_422는_모두_검증_문제_모델이고_FastAPI_기본_모델이_남�
         schema = _schema_without_title(_content(response)[PROBLEM_MEDIA_TYPE]["schema"])
         if (method, path) in EXTENDED_422:
             assert schema == {"anyOf": [_ref("ValidationProblem"), _ref("ProblemDetails")]}
+        elif (method, path) in TOO_MANY_QUERIES_422:
+            assert schema == {"anyOf": [_ref("TooManyQueriesProblem"), _ref("ValidationProblem")]}
         else:
             assert schema == {"$ref": "#/components/schemas/ValidationProblem"}
     schemas = _schemas(document)

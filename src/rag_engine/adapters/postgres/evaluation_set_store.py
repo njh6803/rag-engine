@@ -2,6 +2,7 @@
 마이그레이션").
 """
 
+from datetime import datetime
 from typing import Final
 from uuid import UUID
 
@@ -68,6 +69,11 @@ class PostgresEvaluationSetStore:
 
     async def delete(self, set_id: UUID) -> None:
         await self._connection.execute(sa.delete(tables.eval_sets).where(_COLUMNS.id == set_id))
+
+    async def touch(self, set_id: UUID, modified_at: datetime) -> None:
+        await self._connection.execute(
+            sa.update(tables.eval_sets).where(_COLUMNS.id == set_id).values(modified_at=modified_at)
+        )
 
     async def _read(self, statement: sa.Select[tuple[object, ...]]) -> EvaluationSet | None:
         row = (await self._connection.execute(statement)).mappings().one_or_none()
