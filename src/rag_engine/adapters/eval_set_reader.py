@@ -23,6 +23,7 @@ from typing import Annotated, Final, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, ValidationError
 
 from rag_engine.adapters.bundle_paths import BundlePathError, BundlePaths
+from rag_engine.app.default_records import DEFAULT_NAME
 from rag_engine.domain.eval_set import (
     SUPPORTED_FORMAT_MAJOR,
     BundleScope,
@@ -310,9 +311,10 @@ def _read_evidence(paths: BundlePaths, relative: str) -> tuple[EvidenceItem, ...
 
 
 def _expectation(entry: _Passage | _Page) -> Expectation:
+    """묶음의 문서는 평가 도구가 색인하는 기본 원천에 있어 원천의 이름을 그것으로 채운다."""
     if isinstance(entry, _Passage):
-        return PassageEvidence(document=entry.document, passage=entry.passage)
-    return PageEvidence(document=entry.document, page=entry.page)
+        return PassageEvidence(source=DEFAULT_NAME, document=entry.document, passage=entry.passage)
+    return PageEvidence(source=DEFAULT_NAME, document=entry.document, page=entry.page)
 
 
 def _read_query_list(paths: BundlePaths, ref: _QueryListRef, index: int) -> QueryList:

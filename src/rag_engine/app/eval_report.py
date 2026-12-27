@@ -31,7 +31,7 @@ from rag_engine.app.eval_breakdown import (
     tag_rows,
 )
 from rag_engine.app.eval_judgments import LlmNumbers, LlmUnavailable
-from rag_engine.app.eval_metrics import StageMetrics, aggregate, score_query
+from rag_engine.app.eval_metrics import StageMetrics, aggregate
 from rag_engine.app.eval_run import EvalRunResult, IndexSummary
 from rag_engine.app.eval_score_distribution import ScoreDistribution, build_score_distribution
 from rag_engine.app.eval_stages import Stage
@@ -50,6 +50,7 @@ _METRIC_HEADER: Final = (
     "재현율",
     "nDCG@10",
     "nDCG 잘림",
+    "정답 문서 비율@10",
 )
 
 
@@ -120,7 +121,7 @@ def build_report(
     for query_list in eval_set.query_lists:
         for stage in stages:
             scores = [
-                score_query(outcome.reach[stage], expected=outcome.expected)
+                outcome.score(stage)
                 for outcome in result.outcomes
                 if outcome.query_list == query_list.name
             ]
@@ -262,6 +263,7 @@ def _metrics_json(metrics: StageMetrics) -> dict[str, JsonValue]:
         "recall": metrics.recall,
         "ndcg_at_10": metrics.ndcg_at_10,
         "ndcg_truncated": metrics.ndcg_truncated,
+        "expected_document_ratio_at_10": metrics.expected_document_ratio_at_10,
     }
 
 
@@ -504,6 +506,7 @@ def _metric_values(metrics: StageMetrics) -> tuple[str, ...]:
             )
         ),
         str(metrics.ndcg_truncated),
+        _number(metrics.expected_document_ratio_at_10),
     )
 
 
