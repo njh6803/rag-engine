@@ -1,0 +1,62 @@
+composer_folder_checkbox.ps1 의 출력(2026-12-27, 앱 20.3155.1 의 새 세션 화면, 남아 있던 초안의 폴더는 `환경: agent`). diag 와 repair
+절은 출력을 옮긴 것이고, toggle·env 절은 그때 출력을 간추려 손으로 적었다. 끝의 "읽는 법"이 요약이다.
+
+== -Step look (19:43:51) 새 세션 화면의 초안과 다른 세션 패널의 버튼. 다른 패널마다 `환경:` 버튼이 둘씩 보였다.
+button=[환경: agent] enabled=True
+button=[환경: agent] enabled=True
+button=[환경: 로컬] enabled=True
+button=[환경: agent] enabled=True
+button=[환경: 로컬] enabled=True
+
+== -Step list (19:57:48)
+button=환경: agent state=Collapsed
+before item help=[C:\project\rag-engine] name=[rag-engine , 이 세션에 추가, Shift 플러스 Enter] state=Off enabled=True patterns=Value,Toggle,ScrollItem
+before item help=[C:\project\agent] name=[agent] state=On enabled=True patterns=Value,Toggle,ScrollItem
+(그 밖의 폴더 6개의 줄은 뺐다. 모두 state=Off 이고 patterns 가 같았다)
+after-close button=[환경: agent] expand=Collapsed folder-submenu=False
+
+== -Step toggle -Path C:\project\rag-engine (19:32~19:40) Toggle 한 번에 rag-engine 이 켜지고 agent 가 꺼졌다. 메뉴는 스스로
+   닫혔고 초안 길이는 그대로였다. agent 를 다시 Toggle 하면 반대였다. 그 뒤 버튼 이름은 `환경: agent` 에서
+   `폴더: rag-engine`(+`실행 위치: 로컬`)으로 바뀌었다.
+
+== -Step env (19:3x) 맨 위 하위 메뉴는 `폴더`, `저장소`, `환경`, `폴더 열기`. `환경` 하위 메뉴가 라디오 버튼을 갖는다.
+
+== -Step diag -Path C:\project\rag-engine -Job -Restore agent (19:45:59)
+toggle=ok
+t=0.1 old=Expanded old-name=[환경: agent] fresh=Expanded fresh-name=[환경: agent] submenu=True
+t=0.5 old=Collapsed old-name=[폴더: rag-engine] fresh=Collapsed fresh-name=[폴더: rag-engine] submenu=False
+t=0.9 ~ t=2.8 같음
+final=Collapsed
+(그 밖의 폴더 6개의 줄은 뺐다. 모두 state=Off 이고 patterns 가 같았다)
+after-close button=[환경: agent] expand=Collapsed folder-submenu=False
+
+== -Step diag -Path C:\project\rag-engine -Job -Collapse -Restore agent (19:46:30)
+toggle=ok
+state-before-collapse=Expanded
+collapse-during-close=ok
+t=0.1 old=Expanded old-name=[환경: agent] fresh=Expanded fresh-name=[환경: agent] submenu=True
+t=0.5 old=Expanded old-name=[폴더: rag-engine] fresh=Expanded fresh-name=[폴더: rag-engine] submenu=False
+t=0.8 ~ t=2.8 같음
+collapse-fresh=ok
+final=Collapsed
+
+== -Step repair -Path C:\project\rag-engine (19:40:20, 고치기 전 스크립트) 폴더를 읽고 고를 것을 계산한 뒤 Toggle 은 됐지만
+   "'폴더' 하위 메뉴가 접은 뒤에도 약 3초 기다려도 사라지지 않았다"로 던졌다. 부모 메뉴가 펼쳐진 채 남았다.
+
+== -Step repair -Path C:\project\rag-engine -Restore agent (19:58:01, 셀프 리뷰를 반영한 스크립트. 19:47:55 와 PR 직전 리뷰를 반영한 20:04:50 의 실행도 폴더와 초안의 값이 같았다)
+draft-length=1157
+read=C:\project\agent
+fixed=C:\project\rag-engine
+read-after=C:\project\rag-engine
+button-after=폴더: rag-engine
+draft-unchanged=True
+(그 밖의 폴더 6개의 줄은 뺐다. 모두 state=Off 이고 patterns 가 같았다)
+after-close button=[환경: agent] expand=Collapsed folder-submenu=False
+
+읽는 법
+- 새 앱의 폴더 항목은 체크 상자이고 Toggle 하면 더해지지 않고 바뀐다(두 방향). 고른 뒤 버튼 이름이 `환경:` 에서 `폴더:` 로
+  바뀌어, `환경:` 만 찾는 옛 스크립트는 그 화면의 폴더를 읽지 못한다.
+- 체크 상자를 누르면 메뉴가 0.5초 안에 스스로 닫힌다. 0.1초에는 버튼이 아직 펼침으로 읽히고, 그때 접기를 부르면 하위 메뉴만
+  사라지고 부모 메뉴가 다시 펼쳐진 채 남는다(19:46:30). 19:40:20 의 멈춤이 같은 모양이다.
+- 고친 스크립트는 고른 뒤 버튼이 접힘으로 읽힐 때까지 기다리고, 19:58:01 에 보내지 않고 폴더를 고쳤다. 실제 `send` 는 돌리지
+  않았다.
