@@ -9,7 +9,8 @@ from kiwipiepy import Kiwi
 
 from rag_engine.adapters import kiwi as kiwi_module
 from rag_engine.adapters.index_elements import KEYWORD_RULES_VERSION
-from rag_engine.adapters.kiwi import split_sentences, tokenize_keywords
+from rag_engine.adapters.kiwi import estimate_query_style, split_sentences, tokenize_keywords
+from rag_engine.domain.evaluation_queries import QueryStyle
 
 
 def test_늘어진_받침은_정규화해_본래_낱말로_센다() -> None:
@@ -142,3 +143,21 @@ def test_여러_스레드가_불러도_Kiwi는_한_번에_하나만_쓴다(monke
             future.result()
 
     assert inside[1] == 1
+
+
+# 문체 추정(eval-screen 명세 "평가 세트"). 규칙은 ADR 0036의 프로브가 골랐고 시험은 셋을 하나씩
+# 본다.
+
+
+def test_물음표로_끝나는_글은_문장형이다() -> None:
+    assert estimate_query_style("재택근무 규정?") is QueryStyle.SENTENCE
+    assert estimate_query_style("재택근무 규정？ ") is QueryStyle.SENTENCE
+
+
+def test_문장을_끝맺는_어미가_있으면_문장형이다() -> None:
+    assert estimate_query_style("연차 이월 한도 알려줘") is QueryStyle.SENTENCE
+
+
+def test_그_밖의_글은_키워드형이다() -> None:
+    assert estimate_query_style("출장비 정산 방법") is QueryStyle.KEYWORD
+    assert estimate_query_style("법인카드 한도는") is QueryStyle.KEYWORD

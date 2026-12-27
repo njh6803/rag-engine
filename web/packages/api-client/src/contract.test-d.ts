@@ -84,6 +84,13 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "get_evaluation_set"
   | "update_evaluation_set"
   | "delete_evaluation_set"
+  | "list_evaluation_queries"
+  | "create_evaluation_query"
+  | "get_evaluation_query"
+  | "update_evaluation_query"
+  | "delete_evaluation_query"
+  | "preview_evaluation_query_style"
+  | "get_evaluation_options"
 >();
 
 expectTypeOf<keyof paths>().toEqualTypeOf<
@@ -143,6 +150,10 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/ingest/documents"
   | "/api/v1/admin/evaluation-sets"
   | "/api/v1/admin/evaluation-sets/{set_id}"
+  | "/api/v1/admin/evaluation-sets/{set_id}/queries"
+  | "/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}"
+  | "/api/v1/admin/evaluation-query-style-preview"
+  | "/api/v1/admin/evaluation-options"
 >();
 
 // 서버가 응답의 칸 이름을 바꾸면 화면이 읽는 자리에서 컴파일이 실패한다. 칸 하나를 골라 이름을 고정한다.
