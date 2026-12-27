@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 감사 기록 한 줄의 자세한 내용</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" style="color: var(--text); font-family: var(--sans);">
+<sc-if value="{{ hasMetas }}" hint-placeholder-val="{{ true }}"><dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-1) var(--spacing-6); align-items: baseline;"><sc-for list="{{ metas }}" as="m" hint-placeholder-count="3"><dt class="text-small text-text-muted">{{ m.k }}</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere;"><sc-if value="{{ m.mono }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">{{ m.v }}</span></sc-if><sc-if value="{{ m.word }}" hint-placeholder-val="{{ false }}"><span>{{ m.v }}</span></sc-if><sc-if value="{{ m.denied }}" hint-placeholder-val="{{ false }}"><dc-import name="cmp-badge" state="denied" hint-size="68px,22px"></dc-import></sc-if></dd></sc-for></dl></sc-if>
+<sc-if value="{{ wideChanges }}" hint-placeholder-val="{{ true }}">
+<div style="overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<table class="t w-full text-table" aria-label="바뀐 칸" style="border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr>
+<th scope="col" class="text-small font-medium text-text-muted" style="width: 20%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">바뀐 칸</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="width: 40%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">이전 값</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="width: 40%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">새 값</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ changes }}" as="c" hint-placeholder-count="2">
+<tr><th scope="row" class="font-medium" style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: left;">{{ c.k }}</th><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="text-text-muted">{{ c.a }}</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">{{ c.b }}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ narrowChanges }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-3">
+<sc-for list="{{ changes }}" as="c" hint-placeholder-count="2">
+<section aria-label="{{ c.k }}" class="flex flex-col gap-1" style="padding-top: var(--spacing-3); border-top: 1px solid var(--border);">
+<span class="text-body font-medium">{{ c.k }}</span>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-1) var(--spacing-4); align-items: baseline;"><dt class="text-small text-text-muted">이전 값</dt><dd class="text-text-muted" style="margin: 0;">{{ c.a }}</dd><dt class="text-small text-text-muted">새 값</dt><dd style="margin: 0;">{{ c.b }}</dd></dl>
+</section>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ long }}" hint-placeholder-val="{{ false }}">
+<section aria-label="{{ long }}" class="flex flex-col gap-1"><span class="text-body font-medium">{{ long }}</span><dc-import name="cmp-longtext" variant="{{ variant }}" hint-size="100%,220px"></dc-import></section>
+</sc-if>
+<sc-if value="{{ sql }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-1 min-w-0"><div class="flex items-center justify-between gap-2" style="min-height: 28px;"><span class="text-small font-medium">실행한 SQL 문</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="SQL 문 복사" size="s"></x-import></div><div style="overflow-x: auto; padding: var(--spacing-2) 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><div style="width: max-content; min-width: 100%;"><sc-for list="{{ sqlLines }}" as="l" hint-placeholder-count="6"><span class="font-mono text-mono" style="display: block; box-sizing: border-box; padding: 1px var(--spacing-3); white-space: pre; background: {{ l.bg }};">{{ l.lead }}<sc-if value="{{ l.say }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">{{ l.say }}</span></sc-if>{{ l.text }}</span></sc-for></div></div></div>
+</sc-if>
+<sc-if value="{{ hasTargets }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-wrap" style="gap: var(--spacing-8);">
+<div class="flex flex-col gap-1"><span class="text-small text-text-muted">더한 대상</span><ul class="flex flex-col gap-1 text-body" style="list-style: none; margin: 0; padding: 0;"><sc-for list="{{ added }}" as="t" hint-placeholder-count="1"><li class="flex items-center gap-2"><span aria-hidden="true" class="font-mono text-mono text-text-muted">+</span><span>{{ t }}</span></li></sc-for></ul></div>
+<div class="flex flex-col gap-1"><span class="text-small text-text-muted">뺀 대상</span><ul class="flex flex-col gap-1 text-body" style="list-style: none; margin: 0; padding: 0;"><sc-for list="{{ removed }}" as="t" hint-placeholder-count="1"><li class="flex items-center gap-2"><span aria-hidden="true" class="font-mono text-mono text-text-muted">−</span><span>{{ t }}</span></li></sc-for></ul></div>
+</div>
+</sc-if>
+<sc-if value="{{ note }}" hint-placeholder-val="{{ false }}"><p class="text-small text-text-muted" style="margin: 0;">{{ note }}</p></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"row": {"editor": "enum", "options": ["edit", "preview", "docdel", "denied", "conn", "target", "sql", "export", "setpw", "download", "restore", "sync", "mklink", "create"], "default": "edit"}, "layout": {"editor": "enum", "options": ["inline", "panel", "page"], "default": "page"}, "variant": {"editor": "enum", "options": ["side", "stack", "merged"], "default": "merged"}, "$preview": {"width": 912, "height": 300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const D = {"edit": {"title": "원천 수정", "basic": [["언제", "2026-12-24 14:22", true], ["누가", "ops-lead", true], ["접속 주소", "10.20.4.17", true], ["대상", "원천 gw-notice", false], ["결과", "성공", false]], "more": [["원천 번호", "0193c4b7-51d0-7a63-9f28-3e7b5d9a1c46", true]], "changes": [["일정", "매일 02:00", "매시간"], ["그룹", "전사 공통", "인사 규정"]]}, "preview": {"title": "SQL 미리 보기", "basic": [["언제", "2026-12-24 14:05", true], ["누가", "kim.dev", true], ["접속 주소", "10.20.4.31", true], ["대상", "연결 groupware", false], ["결과", "성공", false]], "more": [["연결 번호", "0193c4b1-3a9c-7e27-8d61-9f4c2b7e5a08", true]], "sql": true, "note": "실행한 SQL 문을 그대로 남깁니다. 미리 보기에 나온 문서의 내용은 남기지 않습니다."}, "docdel": {"title": "문서 삭제", "basic": [["언제", "2026-12-24 13:40", true], ["누가", "인증 토큰 groupware-push", false], ["접속 주소", "10.20.7.5", true], ["대상", "문서 2025년 하계 휴가 안내", false], ["결과", "성공", false]], "more": [["원천", "groupware-push", true], ["문서 키", "notice/2025-0612", true], ["문서 번호", "0193c4d9-0e3b-7c84-a5f6-2b8d7e1c9034", true], ["인증 토큰 번호", "0193c4a8-77f2-7d15-8b90-5c2e4a6f8d13", true]], "note": "이 기록에 문서의 내용은 남기지 않습니다."}, "denied": {"title": "백업 목록 보기", "basic": [["언제", "2026-12-24 11:58", true], ["누가", "kim.dev", true], ["접속 주소", "10.20.4.31", true], ["대상", "백업", false], ["결과", "거부됨", false]], "more": [], "note": "권한이 없어 거부했습니다. 바뀐 것은 없습니다."}, "conn": {"title": "연결 수정", "basic": [["언제", "2026-12-24 11:20", true], ["누가", "ops-lead", true], ["접속 주소", "10.20.4.17", true], ["대상", "연결 groupware", false], ["결과", "성공", false]], "more": [["연결 번호", "0193c4b1-3a9c-7e27-8d61-9f4c2b7e5a08", true]], "changes": [["비밀번호", "값을 남기지 않습니다", "바꿨습니다. 값은 남기지 않습니다"]]}, "target": {"title": "볼 수 있는 대상 수정", "basic": [["언제", "2026-12-24 10:47", true], ["누가", "park.sre", true], ["접속 주소", "10.20.4.22", true], ["대상", "그룹 법무", false], ["결과", "성공", false]], "more": [["그룹 번호", "0193c4a2-9b02-7e18-8d4f-6a1c3e5b7924", true]], "added": ["개인 20190087"], "removed": ["접근 그룹 총무팀"]}, "sql": {"title": "원천 수정", "basic": [["언제", "2026-12-24 10:12", true], ["누가", "kim.dev", true], ["접속 주소", "10.20.4.31", true], ["대상", "원천 gw-notice", false], ["결과", "성공", false]], "more": [["원천 번호", "0193c4b7-51d0-7a63-9f28-3e7b5d9a1c46", true]], "long": "SQL 문"}, "export": {"title": "감사 기록 내보내기", "basic": [["언제", "2026-12-24 09:30", true], ["누가", "ops-lead", true], ["접속 주소", "10.20.4.17", true], ["대상", "감사 기록", false], ["결과", "성공", false]], "more": [["거른 조건", "기간: 지난 30일", false], ["파일 형식", "CSV", false], ["내보낸 줄", "310", true]]}, "setpw": {"title": "비밀번호 정하기", "basic": [["언제", "2026-12-23 16:31", true], ["누가", "비밀번호 링크", false], ["접속 주소", "10.20.4.40", true], ["대상", "계정 lee.qa", false], ["결과", "성공", false]], "more": [], "changes": [["비밀번호", "값을 남기지 않습니다", "정했습니다. 값은 남기지 않습니다"]], "note": "이 링크를 생성한 사람은 이 계정의 '비밀번호 링크 생성' 줄이나 '계정 생성' 줄에 있습니다."}, "download": {"title": "문서 원본 내려받기", "basic": [["언제", "2026-12-23 15:10", true], ["누가", "choi.ml", true], ["접속 주소", "10.20.4.36", true], ["대상", "문서 출장비 정산 기준.pdf", false], ["결과", "성공", false]], "more": [["원천", "nas-policies", true], ["문서 키", "policies/회계/출장비 정산 기준.pdf", true], ["문서 번호", "0193c4d2-6f18-7b39-9c40-8e5a1d7f3b62", true]]}, "restore": {"title": "백업 복원", "basic": [["언제", "2026-12-23 08:15", true], ["누가", "서버 명령", false], ["접속 주소", "남지 않음", false], ["대상", "백업 2026-12-23 02:00", false], ["결과", "성공", false]], "more": [], "note": "2026-12-23 02:00부터 08:15까지의 기록은 이 목록에 없습니다. 복원하기 전에 서버 기계에 파일로 남겼습니다. 서버에서 친 명령이라 누가 쳤는지는 남지 않습니다."}, "sync": {"title": "지금 동기화", "basic": [["언제", "2026-12-21 16:30", true], ["누가", "kim.dev", true], ["접속 주소", "10.20.4.31", true], ["대상", "원천 gw-notice", false], ["결과", "성공", false]], "more": [["원천 번호", "0193c4b7-51d0-7a63-9f28-3e7b5d9a1c46", true]], "note": "동기화를 시킨 일만 남깁니다. 동기화가 더하고 지운 문서의 수는 원천 화면의 동기화 기록에서 90일 동안 볼 수 있습니다."}, "mklink": {"title": "비밀번호 링크 생성", "basic": [["언제", "2026-12-23 16:24", true], ["누가", "ops-lead", true], ["접속 주소", "10.20.4.17", true], ["대상", "계정 lee.qa", false], ["결과", "성공", false]], "more": [], "note": "링크의 주소는 남기지 않습니다."}, "create": {"title": "원천 생성", "basic": [["언제", "2026-12-21 11:02", true], ["누가", "ops-lead", true], ["접속 주소", "10.20.4.17", true], ["대상", "원천 gw-notice", false], ["결과", "성공", false]], "more": [["원천 번호", "0193c4b7-51d0-7a63-9f28-3e7b5d9a1c46", true]], "changes": [["연결", "없음", "groupware"], ["일정", "없음", "매일 02:00"], ["그룹", "없음", "전사 공통"]]}};
+    const SQL = ["SELECT n.notice_id, n.title, n.body, n.updated_at,", "       n.effective_date, d.dept_name, n.author", "FROM notice n", "JOIN dept d ON d.dept_id = n.dept_id", "WHERE n.is_public = 'Y'", "  AND n.category <> '행사'"];
+    const d = D[this.props.row ?? 'edit'] ?? D.edit;
+    const layout = this.props.layout ?? 'page';
+    const list = (layout === 'inline' ? [] : d.basic).concat(d.more);
+    const changes = (d.changes ?? []).map(([k, a, b]) => ({ k, a, b }));
+    return {
+      metas: list.map(([k, v, mono]) => ({ k, v, mono, denied: v === '거부됨', word: !mono && v !== '거부됨' })),
+      hasMetas: list.length > 0,
+      changes,
+      wideChanges: changes.length > 0 && layout !== 'panel',
+      narrowChanges: changes.length > 0 && layout === 'panel',
+      long: d.long ?? '',
+      variant: this.props.variant ?? 'merged',
+      sql: d.sql ?? false,
+      sqlLines: SQL.map((text) => ({ text, lead: '', say: '', bg: 'transparent' })),
+      hasTargets: !!d.added,
+      added: d.added ?? [],
+      removed: d.removed ?? [],
+      note: d.note ?? ''
+    };
+  }
+}
+</script>
+</body>
+</html>

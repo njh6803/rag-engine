@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 감사 기록 거르는 칸</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" class="flex flex-col gap-3" style="color: var(--text); font-family: var(--sans);">
+<div class="flex flex-wrap gap-3" style="align-items: flex-end;">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">기간</span><select class="text-body" value="{{ period.value }}" onChange="{{ period.pick }}" style="min-width: 150px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>지난 30일</option><option>지난 7일</option><option>지난 90일</option><option>지난 1년</option><option>보관하는 3년 모두</option><option>날짜 고르기</option></select></label>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">누가</span><select class="text-body" value="{{ who.value }}" onChange="{{ who.pick }}" style="min-width: 150px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>모두</option><option>ops-lead</option><option>kim.dev</option><option>park.sre</option><option>lee.qa</option><option>choi.ml</option><option>인증 토큰 groupware-push</option><option>인증 토큰 claude-desktop-team</option><option>서버 명령</option><option>비밀번호 링크</option></select></label>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">한 일</span><select class="text-body" value="{{ act.value }}" onChange="{{ act.pick }}" style="min-width: 150px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>모든 일</option><option>설정을 바꾼 일</option><option>권한을 바꾼 일</option><option>문서에 한 일</option><option>단추로 시킨 일</option><option>가져간 파일</option><option>SQL 미리 보기</option><option>거부된 요청</option></select></label>
+<sc-if value="{{ typing }}" hint-placeholder-val="{{ true }}"><div style="flex: 1 1 200px; max-width: 280px;"><x-import component-from-global-scope="AgentOsUi.TextField" label="대상" placeholder="이름이나 문서 키로 찾기" value="{{ target }}" on-change="{{ setTarget }}"></x-import></div></sc-if>
+<sc-if value="{{ picked }}" hint-placeholder-val="{{ false }}"><div role="group" aria-label="대상" class="flex flex-col gap-2"><span class="text-small font-medium">대상</span><span class="text-body flex items-center gap-1" style="box-sizing: border-box; height: var(--control-h); padding: 0 var(--spacing-1) 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg-selected); white-space: nowrap;"><span>{{ pickedKind }} <span class="font-mono text-mono">{{ pickedName }}</span></span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="x" label="대상 조건 지우기" size="s" onClick="{{ dropPicked }}"></x-import></span></div></sc-if>
+</div>
+<div class="flex flex-wrap items-center" style="gap: var(--spacing-6); min-height: var(--control-h);">
+<x-import component-from-global-scope="AgentOsUi.Switch" label="사람이 한 일만 보기" checked="{{ people }}" on-change="{{ setPeople }}"></x-import>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"period": {"editor": "string", "default": "지난 30일"}, "who": {"editor": "string", "default": "모두"}, "act": {"editor": "string", "default": "모든 일"}, "people": {"editor": "boolean", "default": false}, "target": {"editor": null, "default": ""}, "picked": {"editor": "string", "default": ""}, "onPeople": {"editor": null}, "onPicked": {"editor": null}, "$preview": {"width": 960, "height": 110}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const field = (key, base) => ({
+      value: st[key] ?? this.props[key] ?? base,
+      pick: (e) => this.setState({ [key]: e.target.value })
+    });
+    const picked = st.picked ?? this.props.picked ?? '';
+    const cut = picked.indexOf(' ');
+    return {
+      period: field('period', '지난 30일'),
+      who: field('who', '모두'),
+      act: field('act', '모든 일'),
+      picked, typing: !picked,
+      pickedKind: picked.slice(0, cut), pickedName: picked.slice(cut + 1),
+      dropPicked: () => { this.setState({ picked: '' }); if (this.props.onPicked) this.props.onPicked(''); },
+      target: st.target ?? this.props.target ?? '',
+      setTarget: (v) => this.setState({ target: v }),
+      people: st.people ?? this.props.people ?? false,
+      setPeople: (v) => { this.setState({ people: v }); if (this.props.onPeople) this.props.onPeople(v); }
+    };
+  }
+}
+</script>
+</body>
+</html>
