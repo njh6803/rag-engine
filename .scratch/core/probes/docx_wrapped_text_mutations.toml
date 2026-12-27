@@ -102,5 +102,5 @@ expect_output = ["< 20000000"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/parsers/docx_parser.py"
-old = '''@w:val > {_MAX_GRID_SPAN}'''
-new = '''false()'''
+old = '''int(value) > _MAX_GRID_SPAN'''
+new = '''False'''

@@ -565,8 +565,9 @@ def test_감싸지_않는_추적_표시만_있는_문서는_전과_같이_읽는
     assert _texts(fragment) == ["앞", "바깥"]
 
 
-def test_감싼_표의_칸_수_표시가_터무니없이_커도_메모리를_부풀리지_않는다() -> None:
-    span = '<w:gridSpan w:val="5000000"/>'
+@pytest.mark.parametrize("value", ["5000000", "+5000000", "5_000_000", "５００００００"])
+def test_감싼_표의_칸_수_표시가_터무니없이_커도_메모리를_부풀리지_않는다(value: str) -> None:
+    span = f'<w:gridSpan w:val="{value}"/>'
     data = _body_docx(_sdt(_tbl(_tr(_tc(_p(_r("값")), properties=span)))))
 
     tracemalloc.start()

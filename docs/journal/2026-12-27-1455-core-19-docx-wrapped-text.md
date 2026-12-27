@@ -42,3 +42,19 @@ base `9e6e4291`, 고친 파일 5개와 미추적 2개, 커밋 0개. 두 축 모�
 - 새 시험 셋(추적 표시만 있는 문서, 따옴표가 든 스타일 이름, 큰 합침 칸 수)은 고치기 전에 3 failed, 56 passed였고 고친 뒤 59 passed(88초)다. 빨강의 까닭은 각각 `'바깥 안쪽' != '바깥'`, `XPathEvalError: Invalid predicate`, 메모리 최고치 41,735,170바이트다.
 - `ruff check .`, `ruff format --check src tests`, `pyright` 0 errors, `mutate.py --check`(9개)가 통과했다. `lint-imports`는 2 kept, 0 broken이었다.
 - 변이: 리뷰 전의 다섯은 모두 기대대로 빨강이었다(1·2·5번은 표지에 백슬래시가 남아 고친 뒤 다시 돌렸다). 리뷰 뒤에 더한 넷은 아직 돌리지 않았다. 리뷰를 모두 반영해 커밋한 뒤 전체를 한 번 돈다.
+- 커밋 `786c971e`의 pre-commit은 모두 통과했다(`ruff`, `pyright`, `lint-imports`, pytest 1428초). 테스트 DB는 55432가 Windows의 예약 범위(55424~55523) 안이라 전용 compose 프로젝트 `rag-engine-test-19`를 45419에 띄웠다.
+
+## PR 직전 리뷰
+
+CodeRabbit CLI(0.7.5, `Seat: not assigned`, `Plan: Free`)가 `--base-commit 9e6e4291`로 커밋 `786c971e`를 끝까지 리뷰했다(`review_completed`, 파일 8개). 지적 1건, 유효 1.
+
+| 지적 | 판정 |
+|---|---|
+| (CLI 등급 major, 서브에이전트는 Minor) 큰 `w:gridSpan`을 XPath의 수 비교로 걸러서 `+5000000`, `5_000_000`, 전각 숫자를 놓친다. python-docx는 `int()`로 읽어 그 수만큼 칸을 늘어놓는다. 서브에이전트가 `parse`를 불러 메모리 최고치 약 0.85MB(지워짐)와 약 3.3MB(남음)를 쟀다 | 고친다. Word가 쓰는 꼴은 아니지만 티켓의 "전에는 읽히던 문서가 실패하지 않는다"의 반례다 |
+
+감싸지 않은 표의 큰 합침 칸 수는 전부터 늘어놓던 동작이라 그대로 둔다.
+
+
+고친 뒤: `int()`로 읽어 판정하는 `_is_huge_span`을 더했다. 표기 넷의 시험은 고치기 전에 3 failed, 59 passed였고(평범한 `5000000`만 통과, 나머지 셋은 메모리 최고치 약 41MB) 고친 뒤 62 passed다. `ruff`, `pyright`, `mutate.py --check`가 통과했다.
+
+이 커밋의 첫 시도는 pre-commit의 전체 시험에서 `test_dashboard_backup_closing.py`의 시험 하나가 `httpx.ReadTimeout`으로 빨개 막혔다(1 failed, 9051 passed). 그 파일만 따로 돌리면 3 passed라 한 번 다시 시도했고, 대기열 `server-test-readtimeout-under-load`에 14회차를 적었다.

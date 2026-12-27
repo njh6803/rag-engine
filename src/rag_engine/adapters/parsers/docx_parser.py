@@ -44,12 +44,9 @@ _WRAPPERS: Final = (
 _FIND_WRAPPERS: Final = " | ".join(f"./w:body//{tag}[*]" for tag in _WRAPPERS)
 # 이보다 큰 합침 칸 수는 깨진 것으로 본다. python-docx는 칸 수만큼 칸을 늘어놓는다.
 _MAX_GRID_SPAN: Final = 1000
-# 읽으면 실패하는 표시. 값이 없는 문단 스타일, 따옴표가 든 스타일 이름(python-docx가 XPath에 그대로
-# 끼워 넣는다), 터무니없이 큰 합침 칸 수다.
-_FIND_BROKEN_MARKS: Final = (
-    "./w:body//w:pStyle[not(@w:val) or contains(@w:val, '\"')]"
-    f" | ./w:body//w:gridSpan[@w:val > {_MAX_GRID_SPAN}]"
-)
+# 읽으면 실패하는 문단 스타일 표시. 값이 없거나 이름에 따옴표가 든 것이다(python-docx가 XPath에
+# 그대로 끼워 넣는다).
+_FIND_BROKEN_STYLES: Final = "./w:body//w:pStyle[not(@w:val) or contains(@w:val, '\"')]"
 # 켜고 끄는 요소의 `w:val`이 이 값이면 꺼진 것이다.
 _OFF: Final = frozenset({"false", "0", "off"})
 # 자동 목차 컨트롤의 갤러리 이름.
@@ -141,13 +138,25 @@ def _is_omitted(wrapper: _XmlElement) -> bool:
 def _drop_broken_marks(document: DocxDocument) -> None:
     """읽다가 실패하게 하는 깨진 표시를 지운다. 스타일 표시를 지운 문단은 기본 스타일로 읽히고,
     합침을 풀 수 없는 표는 합침 표시를 지워 칸마다 제 글을 읽는다."""
-    for mark in document.element.xpath(_FIND_BROKEN_MARKS):
+    for mark in document.element.xpath(_FIND_BROKEN_STYLES):
         mark.getparent().remove(mark)
+    for mark in document.element.xpath("./w:body//w:gridSpan"):
+        if _is_huge_span(mark.get(qn("w:val"))):
+            mark.getparent().remove(mark)
     for table in document.element.xpath("./w:body//w:tbl"):
         if _rows_resolve(Table(table, document)):
             continue
         for mark in table.xpath("./w:tr/w:tc/w:tcPr/*[self::w:vMerge or self::w:gridSpan]"):
             mark.getparent().remove(mark)
+
+
+def _is_huge_span(value: str | None) -> bool:
+    """터무니없이 큰 합침 칸 수인가. python-docx가 읽는 방법(`int()`)으로 읽는다. XPath의 수 비교는
+    `+5000000`, `5_000_000`, 전각 숫자를 수로 읽지 않는다."""
+    try:
+        return value is not None and int(value) > _MAX_GRID_SPAN
+    except ValueError:
+        return False
 
 
 def _rows_resolve(table: Table) -> bool:
