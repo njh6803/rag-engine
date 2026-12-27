@@ -5,9 +5,11 @@
 """
 
 import io
+import tracemalloc
 import zipfile
 from collections.abc import Callable
 
+import pytest
 from docx import Document
 from docx.document import Document as DocxDocument
 from docx.table import Table
@@ -207,3 +209,373 @@ def test_안쪽_표의_합침이_풀지_못할_만큼_길어도_문서를_읽는
 
 def test_글이_하나도_없는_문서는_빈_목록을_낸다() -> None:
     assert list(DocxParser().parse(_docx(lambda document: None), DOCX_MIME, LIMITS)) == []
+
+
+# 아래는 python-docx가 만들지 않는 감싸는 요소를 본문 XML에 직접 적는다(core 19).
+
+_REVISION = 'w:id="1" w:author="시험"'
+_PLACEHOLDER = "<w:showingPlcHdr/>"
+_TOC = '<w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj>'
+
+
+def _body_docx(fragment: str) -> bytes:
+    """빈 문서의 본문 맨 앞에 XML 조각을 끼운 DOCX."""
+    return _with_document_xml(
+        _docx(lambda document: None),
+        lambda xml: xml.replace("<w:body>", "<w:body>" + fragment, 1),
+    )
+
+
+def _texts(fragment: str) -> list[str]:
+    return [block.text for block in DocxParser().parse(_body_docx(fragment), DOCX_MIME, LIMITS)]
+
+
+def _r(text: str) -> str:
+    return f'<w:r><w:t xml:space="preserve">{text}</w:t></w:r>'
+
+
+def _p(*inner: str) -> str:
+    return f"<w:p>{''.join(inner)}</w:p>"
+
+
+def _sdt(*inner: str, properties: str = "") -> str:
+    return (
+        f"<w:sdt><w:sdtPr>{properties}</w:sdtPr>"
+        f"<w:sdtContent>{''.join(inner)}</w:sdtContent></w:sdt>"
+    )
+
+
+def _wrap(tag: str, *inner: str, attributes: str = "") -> str:
+    return f"<{tag} {attributes}>{''.join(inner)}</{tag}>"
+
+
+def _tc(*inner: str, properties: str = "") -> str:
+    return f"<w:tc><w:tcPr>{properties}</w:tcPr>{''.join(inner)}</w:tc>"
+
+
+def _cell(text: str) -> str:
+    return _tc(_p(_r(text)) if text else "<w:p/>")
+
+
+def _restart(text: str) -> str:
+    """세로 합침을 시작하는 칸."""
+    return _tc(_p(_r(text)), properties='<w:vMerge w:val="restart"/>')
+
+
+def _continue(text: str = "") -> str:
+    """세로 합침을 이어받는 칸."""
+    return _tc(_p(_r(text)) if text else "<w:p/>", properties="<w:vMerge/>")
+
+
+def _tr(*cells: str) -> str:
+    return f"<w:tr>{''.join(cells)}</w:tr>"
+
+
+def _tbl(*rows: str, columns: int = 1) -> str:
+    grid = "<w:gridCol/>" * columns
+    return f"<w:tbl><w:tblPr/><w:tblGrid>{grid}</w:tblGrid>{''.join(rows)}</w:tbl>"
+
+
+_WRAPPED = {
+    "콘텐츠 컨트롤: 본문의 문단": (_sdt(_p(_r("감싼 글"))), ["감싼 글"]),
+    "콘텐츠 컨트롤: 본문의 표": (_sdt(_tbl(_tr(_cell("감싼 글")))), ["감싼 글"]),
+    "콘텐츠 컨트롤: 문단 안의 글": (
+        _p(_r("앞 "), _sdt(_r("감싼")), _r(" 뒤")),
+        ["앞 감싼 뒤"],
+    ),
+    "콘텐츠 컨트롤: 칸 안의 문단": (
+        _tbl(_tr(_tc(_sdt(_p(_r("감싼 글"))), "<w:p/>"))),
+        ["감싼 글"],
+    ),
+    "콘텐츠 컨트롤: 칸 안의 표": (
+        _tbl(_tr(_tc(_sdt(_tbl(_tr(_cell("안쪽")))), "<w:p/>"))),
+        ["안쪽"],
+    ),
+    "콘텐츠 컨트롤: 표의 행": (
+        _tbl(_tr(_cell("머리")), _sdt(_tr(_cell("감싼"))), _tr(_cell("꼬리"))),
+        ["머리\n감싼\n꼬리"],
+    ),
+    "콘텐츠 컨트롤: 표의 칸": (
+        _tbl(_tr(_cell("왼쪽"), _sdt(_cell("감싼")), _cell("오른쪽")), columns=3),
+        ["왼쪽 | 감싼 | 오른쪽"],
+    ),
+    "넣은 글": (
+        _p(_r("앞 "), _wrap("w:ins", _r("넣은"), attributes=_REVISION), _r(" 뒤")),
+        ["앞 넣은 뒤"],
+    ),
+    "하이퍼링크 안에 넣은 글": (
+        _p(
+            _r("앞 "),
+            _wrap(
+                "w:hyperlink",
+                _wrap("w:ins", _r("넣은"), attributes=_REVISION),
+                attributes='w:anchor="x"',
+            ),
+        ),
+        ["앞 넣은"],
+    ),
+    "옮겨 온 글": (
+        _p(_r("앞 "), _wrap("w:moveTo", _r("옮긴"), attributes=_REVISION)),
+        ["앞 옮긴"],
+    ),
+    "필드의 결과": (
+        _p(_r("앞 "), _wrap("w:fldSimple", _r("필드"), attributes='w:instr="TITLE"')),
+        ["앞 필드"],
+    ),
+    "smartTag": (
+        _p(_r("앞 "), _wrap("w:smartTag", _r("감싼"), attributes='w:element="x"')),
+        ["앞 감싼"],
+    ),
+    "dir": (_p(_r("앞 "), _wrap("w:dir", _r("감싼"), attributes='w:val="rtl"')), ["앞 감싼"]),
+    "bdo": (_p(_r("앞 "), _wrap("w:bdo", _r("감싼"), attributes='w:val="rtl"')), ["앞 감싼"]),
+    "customXml": (
+        _wrap("w:customXml", _p(_r("감싼 글")), attributes='w:element="x"'),
+        ["감싼 글"],
+    ),
+    "겹쳐 감싼 본문과 글": (
+        _sdt(
+            _wrap(
+                "w:customXml",
+                _sdt(
+                    _p(
+                        _wrap(
+                            "w:ins", _sdt(_wrap("w:smartTag", _r("깊은 글"))), attributes=_REVISION
+                        )
+                    )
+                ),
+                attributes='w:element="x"',
+            )
+        ),
+        ["깊은 글"],
+    ),
+    "겹쳐 감싼 행과 칸": (
+        _tbl(_sdt(_sdt(_tr(_sdt(_wrap("w:customXml", _cell("깊은 칸"))), _cell("옆")))), columns=2),
+        ["깊은 칸 | 옆"],
+    ),
+}
+
+
+@pytest.mark.parametrize(("fragment", "expected"), _WRAPPED.values(), ids=_WRAPPED.keys())
+def test_감싸는_요소_안의_글을_읽는다(fragment: str, expected: list[str]) -> None:
+    assert _texts(fragment) == expected
+
+
+def test_감싼_문단과_표는_문서_차례대로_순번을_받는다() -> None:
+    fragment = (
+        _p(_r("앞 문단"))
+        + _sdt(_p(_r("감싼 문단")), _tbl(_tr(_cell("감싼 표"))))
+        + _p(_r("뒤 문단"))
+    )
+
+    blocks = DocxParser().parse(_body_docx(fragment), DOCX_MIME, LIMITS)
+
+    assert [(block.ordinal, block.text) for block in blocks] == [
+        (0, "앞 문단"),
+        (1, "감싼 문단"),
+        (2, "감싼 표"),
+        (3, "뒤 문단"),
+    ]
+
+
+def test_콘텐츠_컨트롤에_감싼_제목_스타일_문단은_수준이_있는_제목_블록이_된다() -> None:
+    heading = '<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>'
+    fragment = _sdt(_p(heading, _r("감싼 제목")))
+
+    (block,) = DocxParser().parse(_body_docx(fragment), DOCX_MIME, LIMITS)
+
+    assert (block.kind, block.level, block.text) == (BlockKind.HEADING, 2, "감싼 제목")
+
+
+_MERGES = {
+    "시작 칸은 밖, 이어받는 칸은 감싼 행 안": (
+        _tbl(
+            _tr(_restart("합침"), _cell("가")),
+            _sdt(_tr(_continue(), _cell("나"))),
+            columns=2,
+        ),
+        "합침 | 가\n합침 | 나",
+    ),
+    "시작 칸은 감싼 행 안, 이어받는 칸은 밖": (
+        _tbl(
+            _tr(_cell("위"), _cell("머리")),
+            _sdt(_tr(_restart("합침"), _cell("가"))),
+            _tr(_continue(), _cell("나")),
+            columns=2,
+        ),
+        "위 | 머리\n합침 | 가\n합침 | 나",
+    ),
+    "감싼 첫 행에서 시작": (
+        _tbl(_sdt(_tr(_restart("합침"))), _tr(_continue())),
+        "합침\n합침",
+    ),
+    "시작 칸을 감쌈, 두 열": (
+        _tbl(_tr(_sdt(_restart("합침")), _cell("B")), _tr(_continue(), _cell("C")), columns=2),
+        "합침 | B\n합침 | C",
+    ),
+    "시작 칸을 감쌈, 세 열": (
+        _tbl(
+            _tr(_cell("x"), _sdt(_restart("합침")), _cell("B")),
+            _tr(_cell("y"), _continue(), _cell("C")),
+            columns=3,
+        ),
+        "x | 합침 | B\ny | 합침 | C",
+    ),
+    "합침과 상관없는 왼쪽 칸을 감쌈, 두 열": (
+        _tbl(_tr(_sdt(_cell("x")), _restart("합침")), _tr(_cell("y"), _continue()), columns=2),
+        "x | 합침\ny | 합침",
+    ),
+    "합침과 상관없는 왼쪽 칸을 감쌈, 세 열": (
+        _tbl(
+            _tr(_sdt(_cell("x")), _restart("합침"), _cell("N")),
+            _tr(_cell("y"), _continue(), _cell("z")),
+            columns=3,
+        ),
+        "x | 합침 | N\ny | 합침 | z",
+    ),
+}
+
+
+@pytest.mark.parametrize(("fragment", "expected"), _MERGES.values(), ids=_MERGES.keys())
+def test_감싼_행이나_칸이_섞여도_세로로_합친_칸은_시작_칸의_글을_행마다_적는다(
+    fragment: str, expected: str
+) -> None:
+    assert _texts(fragment) == [expected]
+
+
+_HIDDEN = {
+    "지운 글": (
+        _p(
+            _r("앞"),
+            _wrap("w:del", "<w:r><w:delText>지운</w:delText></w:r>", attributes=_REVISION),
+        ),
+        ["앞"],
+    ),
+    "옮겨 간 원래 자리": (
+        _p(_r("앞"), _wrap("w:moveFrom", _r("옮긴"), attributes=_REVISION)),
+        ["앞"],
+    ),
+    "옮겨 간 원래 자리 안의 컨트롤": (
+        _p(_r("앞"), _wrap("w:moveFrom", _sdt(_r("옮긴")), attributes=_REVISION)),
+        ["앞"],
+    ),
+    "콘텐츠 컨트롤로 감싼 목차": (
+        _sdt(_p(_r("목차")), _p(_r("제1장 총칙 3")), properties=_TOC) + _p(_r("본문")),
+        ["본문"],
+    ),
+    "채우지 않은 컨트롤의 문단": (
+        _sdt(_p(_r("여기에 입력")), properties=_PLACEHOLDER) + _p(_r("본문")),
+        ["본문"],
+    ),
+    "채우지 않은 컨트롤의 글": (
+        _p(_r("성명: "), _sdt(_r("여기에 입력"), properties=_PLACEHOLDER)),
+        ["성명:"],
+    ),
+    "채우지 않은 컨트롤이 칸을 감쌈": (
+        _tbl(
+            _tr(_cell("성명"), _sdt(_cell("여기에 입력"), properties=_PLACEHOLDER), _cell("끝")),
+            columns=3,
+        ),
+        ["성명 |  | 끝"],
+    ),
+    "채우지 않은 컨트롤이 행을 감쌈": (
+        _tbl(
+            _tr(_cell("머리")),
+            _sdt(_tr(_cell("여기에 입력")), properties=_PLACEHOLDER),
+            _tr(_cell("꼬리")),
+        ),
+        ["머리\n꼬리"],
+    ),
+    "안내 글 표지가 꺼진 컨트롤": (
+        _sdt(_p(_r("채운 값")), properties='<w:showingPlcHdr w:val="false"/>'),
+        ["채운 값"],
+    ),
+    "목차가 아닌 갤러리 컨트롤은 싣는다": (
+        _sdt(
+            _p(_r("표지 제목")),
+            properties='<w:docPartObj><w:docPartGallery w:val="Cover Pages"/></w:docPartObj>',
+        ),
+        ["표지 제목"],
+    ),
+    "컨트롤 없이 필드로만 만든 목차는 싣는다": (
+        _p(
+            '<w:r><w:fldChar w:fldCharType="begin"/></w:r>',
+            "<w:r><w:instrText>TOC</w:instrText></w:r>",
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>',
+            _r("제1장 총칙 3"),
+            '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+        ),
+        ["제1장 총칙 3"],
+    ),
+}
+
+
+@pytest.mark.parametrize(("fragment", "expected"), _HIDDEN.values(), ids=_HIDDEN.keys())
+def test_지운_글과_목차_컨트롤과_안내_글만_뺀다(fragment: str, expected: list[str]) -> None:
+    assert _texts(fragment) == expected
+
+
+_BROKEN = {
+    "컨트롤이 감싼 표의 첫 행이 이어받는 칸": (
+        _sdt(_tbl(_tr(_continue("위")), _tr(_cell("아래")))),
+        ["위\n아래"],
+    ),
+    "감싼 행이 없는 열을 이어받음": (
+        _tbl(_tr(_cell("머리")), _sdt(_tr(_cell("가"), _continue("남음"))), columns=2),
+        ["머리\n가 | 남음"],
+    ),
+    "감싼 표의 합침 칸 수가 숫자가 아님": (
+        _sdt(_tbl(_tr(_tc(_p(_r("값")), properties='<w:gridSpan w:val="둘"/>')))),
+        ["값"],
+    ),
+    "감싼 표의 합침 칸 수에 값이 없음": (
+        _sdt(_tbl(_tr(_tc(_p(_r("값")), properties="<w:gridSpan/>")))),
+        ["값"],
+    ),
+    "감싼 문단의 스타일 표시에 값이 없음": (
+        _sdt(_p("<w:pPr><w:pStyle/></w:pPr>", _r("값"))),
+        ["값"],
+    ),
+    "감싼 문단의 스타일 이름에 따옴표": (
+        _sdt(_p('<w:pPr><w:pStyle w:val="a&quot;b"/></w:pPr>', _r("값"))),
+        ["값"],
+    ),
+    "컨트롤이 감싼 안쪽 표의 합침이 깨짐": (
+        _tbl(_tr(_tc(_p(_r("바깥")), _sdt(_tbl(_tr(_continue("안쪽")))), "<w:p/>"))),
+        ["바깥 안쪽"],
+    ),
+    "컨트롤이 감싼 표의 합침이 풀지 못할 만큼 긺": (
+        _sdt(_tbl(_tr(_restart("긴")), *[_tr(_continue()) for _ in range(1200)])),
+        ["긴"],
+    ),
+}
+
+
+@pytest.mark.parametrize(("fragment", "expected"), _BROKEN.values(), ids=_BROKEN.keys())
+def test_감싼_곳이_깨졌어도_문서가_실패하지_않고_글을_읽는다(
+    fragment: str, expected: list[str]
+) -> None:
+    assert _texts(fragment) == expected
+
+
+def test_감싸지_않는_추적_표시만_있는_문서는_전과_같이_읽는다() -> None:
+    mark = f"<w:pPr><w:rPr><w:ins {_REVISION}/></w:rPr></w:pPr>"
+    broken = _tbl(_tr(_continue("안쪽")))
+    fragment = _p(mark, _r("앞")) + _tbl(_tr(_tc(_p(_r("바깥")), broken, "<w:p/>")))
+
+    assert _texts(fragment) == ["앞", "바깥"]
+
+
+@pytest.mark.parametrize("value", ["5000000", "+5000000", "5_000_000", "５００００００"])
+def test_감싼_표의_칸_수_표시가_터무니없이_커도_메모리를_부풀리지_않는다(value: str) -> None:
+    span = f'<w:gridSpan w:val="{value}"/>'
+    data = _body_docx(_sdt(_tbl(_tr(_tc(_p(_r("값")), properties=span)))))
+
+    tracemalloc.start()
+    try:
+        blocks = DocxParser().parse(data, DOCX_MIME, LIMITS)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert [block.text for block in blocks] == ["값"]
+    assert peak < 20_000_000
