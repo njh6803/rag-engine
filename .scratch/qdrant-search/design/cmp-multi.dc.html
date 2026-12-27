@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 여러 개 고르기</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" class="flex flex-col gap-2" style="color: var(--text); font-family: var(--sans);">
+<span class="text-small font-medium">{{ label }}</span>
+<div style="position: relative;">
+<div class="flex flex-wrap items-center gap-1" style="box-sizing: border-box; min-height: var(--control-h); padding: 3px var(--spacing-2) 3px 3px; border: 1px solid {{ boxBorder }}; border-radius: var(--radius-m); background: var(--bg);">
+<sc-for list="{{ chips }}" as="c" hint-placeholder-count="2">
+<span class="flex items-center gap-1 text-small" style="height: 26px; box-sizing: border-box; padding: 0 2px 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg-raised); white-space: nowrap;">{{ c.name }}<button type="button" aria-label="{{ c.removeLabel }}" style="display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text-muted); cursor: pointer;"><x-import component-from-global-scope="AgentOsUi.Icon" name="x" size="14"></x-import></button></span>
+</sc-for>
+<button type="button" aria-haspopup="listbox" aria-expanded="{{ expanded }}" class="flex items-center justify-between gap-2 text-body" style="flex: 1 1 120px; min-width: 120px; height: 28px; padding: 0 0 0 var(--spacing-1); border: 0; background: transparent; color: var(--text-muted); font: inherit; text-align: left; cursor: pointer;"><span>{{ placeholder }}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="m6 9 6 6 6-6"></path></svg></button>
+</div>
+<sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
+<div class="shadow-float flex flex-col" style="position: absolute; top: calc(100% + var(--spacing-1)); left: 0; right: 0; z-index: 3; box-sizing: border-box; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-m);">
+<div style="padding: var(--spacing-2); border-bottom: 1px solid var(--border);">
+<input type="search" aria-label="이름으로 찾기" placeholder="이름으로 찾기" value="{{ query }}" class="text-body" style="width: 100%; box-sizing: border-box; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;">
+</div>
+<sc-if value="{{ noMatch }}" hint-placeholder-val="{{ false }}">
+<p class="text-small text-text-muted" style="margin: 0; padding: var(--spacing-4) var(--spacing-3);">{{ emptyText }}</p>
+</sc-if>
+<sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+<div role="group" aria-label="{{ label }}" class="flex flex-col" style="max-height: 240px; overflow-y: auto; padding: var(--spacing-1);">
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+<label class="flex items-center gap-2 text-body" style="min-height: var(--control-h); padding: 0 var(--spacing-2); border-radius: var(--radius-s); color: {{ r.color }}; cursor: pointer;">
+<sc-if value="{{ r.on }}" hint-placeholder-val="{{ true }}"><input type="checkbox" checked="checked" style="margin: 0; accent-color: var(--accent);"></sc-if>
+<sc-if value="{{ r.off }}" hint-placeholder-val="{{ false }}"><input type="checkbox" style="margin: 0; accent-color: var(--accent);"></sc-if>
+<sc-if value="{{ r.disabled }}" hint-placeholder-val="{{ false }}"><input type="checkbox" checked="checked" disabled="disabled" style="margin: 0;"></sc-if>
+<span class="flex items-center gap-2 flex-1 min-w-0"><span>{{ r.name }}</span><sc-if value="{{ r.isDefault }}" hint-placeholder-val="{{ false }}"><span class="text-badge text-text-muted" style="display: inline-flex; align-items: center; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap;">기본</span></sc-if></span>
+<span class="text-small text-text-muted" style="white-space: nowrap;">{{ r.sub }}</span>
+</label>
+</sc-for>
+</div>
+</sc-if>
+<div class="flex items-center justify-between gap-2" style="padding: var(--spacing-1) var(--spacing-2) var(--spacing-1) var(--spacing-3); border-top: 1px solid var(--border);">
+<span class="text-small text-text-muted">{{ countText }}</span>
+<button type="button" class="text-small" style="height: 28px; padding: 0 var(--spacing-2); border: 0; border-radius: var(--radius-s); background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">모두 빼기</button>
+</div>
+</div>
+</sc-if>
+</div>
+<sc-if value="{{ hasHelp }}" hint-placeholder-val="{{ true }}">
+<span class="text-small text-text-muted">{{ help }}</span>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"label": {"editor": null, "default": "넣을 그룹"}, "noun": {"editor": null, "default": "그룹"}, "help": {"editor": null, "default": "넣은 그룹의 문서는 생성한 뒤 바로 조각을 만들기 시작합니다. 그룹은 나중에 넣고 뺄 수 있습니다."}, "items": {"editor": null, "default": null}, "query": {"editor": null, "default": ""}, "open": {"editor": "boolean", "default": true}, "$preview": {"width": 480, "height": 480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const noun = this.props.noun ?? '그룹';
+    const items = this.props.items ?? [
+      { name: '영업 자료', sub: '문서 528건', checked: true },
+      { name: '법무', sub: '문서 86건', checked: true },
+      { name: '전사 공통', sub: '문서 1,240건', isDefault: true },
+      { name: '인사 규정', sub: '문서 312건' },
+      { name: '설계 문서', sub: '문서 1,104건' },
+      { name: '신규 사업', sub: '문서 12건' },
+      { name: '2027 기획', sub: '문서 0건' }
+    ];
+    const query = this.props.query ?? '';
+    const open = this.props.open ?? true;
+    const help = this.props.help ?? '넣은 그룹의 문서는 생성한 뒤 바로 조각을 만들기 시작합니다. 그룹은 나중에 넣고 뺄 수 있습니다.';
+    const batchim = (s) => {
+      const c = s.charCodeAt(s.length - 1);
+      return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 !== 0;
+    };
+    const picked = items.filter((i) => i.checked && !i.disabled);
+    const others = items.filter((i) => !(i.checked && !i.disabled));
+    const ordered = picked.concat(others);
+    const shown = query ? ordered.filter((i) => i.name.indexOf(query) !== -1) : ordered;
+    const rows = shown.map((i) => ({
+      name: i.name,
+      sub: i.note ?? i.sub ?? '',
+      on: !!i.checked && !i.disabled,
+      off: !i.checked && !i.disabled,
+      disabled: !!i.disabled,
+      isDefault: !!i.isDefault,
+      color: i.disabled ? 'var(--text-muted)' : 'var(--text)'
+    }));
+    return {
+      label: this.props.label ?? '넣을 그룹',
+      help,
+      hasHelp: help !== '',
+      placeholder: noun + ' 고르기',
+      chips: picked.map((i) => ({ name: i.name, removeLabel: i.name + ' 빼기' })),
+      rows,
+      open,
+      expanded: open ? 'true' : 'false',
+      boxBorder: open ? 'var(--accent)' : 'var(--border-control)',
+      query,
+      noMatch: rows.length === 0,
+      hasRows: rows.length > 0,
+      emptyText: "'" + query + "'" + (batchim(query) ? '과' : '와') + ' 맞는 ' + noun + (batchim(noun) ? '이' : '가') + ' 없습니다.',
+      countText: picked.length + '개 고름'
+    };
+  }
+}
+</script>
+</body>
+</html>
