@@ -168,6 +168,7 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다. `/security
 - 첫 커밋은 막혔다. 전체 검사는 모두 통과했는데(pytest 1746초, 웹 331초) 제목이 81자였다. 메시지 파일의 경로를 변수로 적어 제목을 미리 보는 훅이 지나쳤다(대기열 `commit-msg-file-path-in-variable`). `SKIP=pytest`는 `tools/run_checks.py`가 우회라고 적어 쓰지 않았다.
 - 그 사이 PR 265가 병합되어 세 파일이 부딪쳤다. `.scratch/change-log/plan.md`는 두 문단을, 대기열 항목 둘은 두 쪽의 회차를 모두 남겼다. 전체 검사를 두 번 돌지 않게, 합치기와 시험 고침을 커밋 하나에 담았다.
 - 테스트 PostgreSQL은 이 컨테이너에서 `dockerd`를 띄워 `compose.test.yml`로 올렸다.
+- 푸시한 머리 `32e31eb6`의 CI가 도는 사이 PR 275가 병합되어 대기열 `documents-page-count-test-races-list-fetch`이 또 부딪쳤다. PR 275가 같은 시험의 실패를 16회차로 먼저 적어, 이 PR의 두 회차를 17과 18로 옮겼다. 항목은 이 PR이 닫는다.
 
 ## 회고
 
@@ -180,7 +181,7 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다. `/security
   4. `merge-md-exceeds-read-cap` 5회차. Bash로 앞 75줄을 읽자 결과가 잘려 "병합 전" 절을 따로 다시 읽었고, 압축 뒤에 나눠서 또 읽었다. 다섯 번째라 chore가 반영할 차례다.
   5. `cloud-session-manual-setup` 11회차(열린 PR 265가 10회차를 먼저 적었다). 커밋 훅을 손으로 깔았고, `origin/HEAD`가 없어 `/security-review`가 처음에 멈췄다.
   6. `extract-tool-results-after-compaction` 24회차. 이 회고에서 `merge.md`를 읽은 호출과 결과의 크기를 세션 기록에서 뽑는 스크립트를 스크래치에 새로 썼다.
-  7. `documents-page-count-test-races-list-fetch` 16회차. 고침이라 횟수를 기다리지 않는 항목이다. `web/`을 고치는 일이라 문서만 담는 이 면제 PR에는 싣지 않고, 따로 된 PR로 고칠지 사용자에게 물었다. 그 뒤 17회차가 이 PR의 병합을 막아 harness 티켓과 함께 이 PR에서 고치고 닫았다.
+  7. `documents-page-count-test-races-list-fetch` 17회차. 고침이라 횟수를 기다리지 않는 항목이다. `web/`을 고치는 일이라 문서만 담는 이 면제 PR에는 싣지 않고, 따로 된 PR로 고칠지 사용자에게 물었다. 그 뒤 18회차가 이 PR의 병합을 막아 harness 티켓과 함께 이 PR에서 고치고 닫았다.
   8. `ui-design-board-height-unmeasured` 3회차. 화면을 띄워 재지 않고 확정을 물었다. 계정 화면의 메뉴에 항목 둘을 더하며 높이를 셈하지 않아, 메뉴의 위쪽이 가려진 것을 PR 봇이 찾았다.
   9. `commit-msg-file-path-in-variable` 13회차. 메시지 파일의 경로를 변수로 적어, 제목이 72자를 넘은 것을 전체 검사가 끝난 뒤에야 알았다.
 - **기각.**
