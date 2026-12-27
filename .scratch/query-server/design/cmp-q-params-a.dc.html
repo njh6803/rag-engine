@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 받는 값(표)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} .t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0!important}</style></helmet>
+<section data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" aria-labelledby="q-params" style="color: var(--text); font-family: var(--sans);">
+<div class="flex flex-col gap-1"><h2 id="q-params" class="text-body font-semibold" style="margin: 0;">받는 값</h2><p class="text-small text-text-muted" style="margin: 0;">SQL 문에서 찾은 이름입니다. 종류와 설명을 적으면 AI가 그 글을 읽고 값을 채웁니다.</p></div>
+<div style="overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<table class="t w-full text-table" aria-label="받는 값" style="border-collapse: separate; border-spacing: 0; overflow: clip; min-width: 560px;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 22%; height: var(--row-h); box-sizing: border-box; padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; background: var(--bg); border-bottom: 1px solid var(--border);">이름</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 20%; height: var(--row-h); box-sizing: border-box; padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; background: var(--bg); border-bottom: 1px solid var(--border);">종류</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 58%; height: var(--row-h); box-sizing: border-box; padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; background: var(--bg); border-bottom: 1px solid var(--border);">설명</th></tr></thead>
+<tbody>
+<tr><th scope="row" class="font-mono text-mono font-medium" style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; text-align: left; border-bottom: 1px solid var(--border); overflow-wrap: anywhere;">from_date</th><td style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; border-bottom: 1px solid var(--border);"><select aria-label="from_date의 종류" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit; width: 100%;"><option>글자</option><option>정수</option><option>소수</option><option selected="selected">날짜</option><option>참·거짓</option></select></td><td style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; border-bottom: 1px solid var(--border);"><input type="text" aria-label="from_date의 설명" value="휴가를 찾을 기간의 첫날. 예: 2026-01-01" class="text-body" style="box-sizing: border-box; width: 100%; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"></td></tr>
+<tr><th scope="row" class="font-mono text-mono font-medium" style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; text-align: left; border-bottom: 1px solid var(--border); overflow-wrap: anywhere;">to_date</th><td style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; border-bottom: 1px solid var(--border);"><select aria-label="to_date의 종류" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit; width: 100%;"><option>글자</option><option>정수</option><option>소수</option><option selected="selected">날짜</option><option>참·거짓</option></select></td><td style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; border-bottom: 1px solid var(--border);"><input type="text" aria-label="to_date의 설명" value="휴가를 찾을 기간의 마지막 날. 예: 2026-12-31" class="text-body" style="box-sizing: border-box; width: 100%; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"></td></tr>
+<tr><th scope="row" class="font-mono text-mono font-medium" style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; text-align: left; border-bottom: 1px solid var(--border); overflow-wrap: anywhere;">requester_id</th><td style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; border-bottom: 1px solid var(--border);"><span class="text-text-muted">서버가 채움</span></td><td class="text-text-muted" style="padding: var(--spacing-2) var(--spacing-3); vertical-align: middle; border-bottom: 1px solid var(--border);">요청자(누가 묻는지)의 식별자가 들어갑니다. AI에게는 보이지 않습니다.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 640, "height": 260}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>
