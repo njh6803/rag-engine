@@ -35,7 +35,7 @@ from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import JobOutcome
 
 NOTIFY_CHANNEL: Final = "rag_jobs"
-_LOCK_BATCH: Final = 10_000
+_ENQUEUE_BATCH: Final = 1_000
 # `ON CONFLICT`의 색인 추론 술어는 부분 색인의 술어와 글자가 같아야 한다. 값을 바인드 파라미터로
 # 보내면 psycopg가 같은 문장을 다섯 번 돌린 뒤 서버에 준비시키고, 일반 계획은 파라미터를 상수로
 # 접지 못해 색인을 찾지 못한다(`42P10`). 그래서 리터럴로 렌더링한다.
@@ -94,20 +94,25 @@ def _attempt_of(job: Job) -> list[sa.ColumnElement[bool]]:
     ]
 
 
+def _new_index_job(document_id: UUID, request_id: UUID, now: datetime) -> dict[str, object]:
+    """새로 넣는 색인 작업 행의 값."""
+    return {
+        "id": new_id(),
+        "kind": JobKind.INDEX_DOCUMENT.value,
+        "document_id": document_id,
+        "status": JobStatus.QUEUED.value,
+        "run_after": now,
+        "request_id": request_id,
+        "created_at": now,
+    }
+
+
 class PostgresJobQueue:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
 
     async def enqueue(self, document_id: UUID, request_id: UUID, now: datetime) -> Job:
-        insertion = insert(tables.jobs).values(
-            id=new_id(),
-            kind=JobKind.INDEX_DOCUMENT.value,
-            document_id=document_id,
-            status=JobStatus.QUEUED.value,
-            run_after=now,
-            request_id=request_id,
-            created_at=now,
-        )
+        insertion = insert(tables.jobs).values(_new_index_job(document_id, request_id, now))
         statement = insertion.on_conflict_do_update(
             index_elements=[tables.jobs.c.document_id],
             index_where=tables.jobs.c.status == _QUEUED,
@@ -280,31 +285,36 @@ class PostgresJobQueue:
             )
         )
 
-    async def lock_queued_documents(self, document_ids: Sequence[UUID]) -> set[UUID]:
-        # psycopg는 한 문장에 바인드 파라미터를 65535개까지만 받으므로 `IN` 목록을 묶음으로 나눠
-        # 문장을 여러 번 보낸다. 이 함수를 부르는 쪽끼리 교착하지 않으려면 묶음 사이에서도 같은
-        # 순서로 잠가야 해서, ID를 정렬해 묶고 문장 안에서도 문서 ID 순으로 잠근다. 문서마다 대기
-        # 작업은 하나뿐이라 이것이 대기 작업 행의 전체 순서다. 작업 ID 순은 묶음 순서와 어긋날 수
-        # 있어, 앞 묶음에서 앞 문서를 쥔 쪽(재색인 시작)과 한 문장에서 뒤 문서를 먼저 쥔 쪽(맞추기
-        # 작업)이 서로 기다릴 수 있다(`40P01`, `tests/adapters/test_job_queue.py`가 그 모양을
-        # 만든다). 이 순서가 막는 것은 이 함수가 잠그는 행끼리다. 부르는 쪽이 그 뒤에 하는
-        # `enqueue`는 이 순서 밖에서 행을 잡아 다른 요청과 교착할 수 있다(티켓 core 20). 그때 작업
-        # 단위는 일시 실패를 올리고 그 쪽의 쓰기는 모두 롤백된다.
+    async def enqueue_missing(
+        self, document_ids: Sequence[UUID], request_id: UUID, now: datetime
+    ) -> int:
+        # 작업 행 여럿을 잡는 작업 단위끼리 교착하지 않으려면 모두 문서 ID 순으로 잡아야 한다.
+        # 문서마다 대기 작업은 하나뿐이라 이것이 대기 작업 행의 전체 순서다. 있는 행을 먼저 모두
+        # 잠그고 없는 문서를 뒤에 넣으면 두 단계를 합친 순서가 어긋나, 그 사이에 앞 문서의 작업이
+        # 생긴 쪽과 서로 기다린다(`40P01`, `tests/adapters/test_reconcile_interleaving.py`가 그
+        # 모양을 만든다). 그래서 문장 하나가 `VALUES`의 차례대로 문서마다 넣거나 잠근다. 거짓 조건의
+        # `DO UPDATE`는 있는 행을 고치지 않고 잠그기만 하고, 돌려받는 행은 새로 넣은 것뿐이다.
+        # psycopg는 한 문장에 바인드 파라미터를 65535개까지만 받으므로 묶음으로 나눠 보낸다.
         jobs = tables.jobs
         ordered = sorted(document_ids)
-        locked: set[UUID] = set()
-        for start in range(0, len(ordered), _LOCK_BATCH):
-            rows = await self._connection.scalars(
-                sa.select(jobs.c.document_id)
-                .where(
-                    jobs.c.document_id.in_(ordered[start : start + _LOCK_BATCH]),
-                    jobs.c.status == JobStatus.QUEUED.value,
-                )
-                .order_by(jobs.c.document_id)
-                .with_for_update()
+        enqueued = 0
+        for start in range(0, len(ordered), _ENQUEUE_BATCH):
+            insertion = insert(jobs).values(
+                [
+                    _new_index_job(document_id, request_id, now)
+                    for document_id in ordered[start : start + _ENQUEUE_BATCH]
+                ]
             )
-            locked.update(rows)
-        return locked
+            statement = insertion.on_conflict_do_update(
+                index_elements=[jobs.c.document_id],
+                index_where=jobs.c.status == _QUEUED,
+                set_={"run_after": jobs.c.run_after},
+                where=sa.false(),
+            ).returning(jobs.c.id)
+            enqueued += len((await self._connection.scalars(statement)).all())
+        if enqueued:
+            await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
+        return enqueued
 
     async def get(self, job_id: UUID) -> Job | None:
         row = (

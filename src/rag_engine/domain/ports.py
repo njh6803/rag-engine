@@ -804,11 +804,16 @@ class JobQueue(Protocol):
         때 부른다. 작업자가 그 행을 꺼내지 못하고(`queued`가 아니다) 다시 시도하지도 않는다."""
         ...
 
-    async def lock_queued_documents(self, document_ids: Sequence[UUID]) -> set[UUID]:
-        """`document_ids` 가운데 대기 작업이 있는 문서의 대기 작업 행을 `FOR UPDATE`로 잠그고 그
-        문서들을 낸다(재색인 시작이 잠근 문서에는 새 작업을 넣지 않는다). 작업자가 꺼낼 때의
-        `SKIP LOCKED`는 잠긴 행을 건너뛴다. 작업자가 막 꺼내 `running`이 된 행은 잠금을 기다린 뒤
-        조건에 맞지 않아 들지 않는다."""
+    async def enqueue_missing(
+        self, document_ids: Sequence[UUID], request_id: UUID, now: datetime
+    ) -> int:
+        """`document_ids` 가운데 대기 작업이 없는 문서에는 색인 작업을 넣고, 있는 문서의 대기 작업은
+        고치지 않은 채 작업 단위가 끝날 때까지 잠근다(재색인 시작과 맞추기 작업). 새로 넣은 수를
+        낸다. 작업자가 꺼낼 때의 `SKIP LOCKED`는 잠긴 행을 건너뛴다. 작업자가 막 꺼내 `running`이 된
+        행은 대기 작업이 아니라서 새로 넣는다. 넣거나 잠그는 차례는 문서 ID 순이다. 문서의 대기 작업
+        행을 둘 이상 하나씩 잡는 작업 단위(이 메서드, `enqueue`를 되풀이해 부르는 그룹 옮기기와 원천
+        복구, `delete_queued`를 되풀이해 부르는 원천 삭제 등)는 이 차례를 지켜야 서로 기다리지
+        않는다."""
         ...
 
     async def get(self, job_id: UUID) -> Job | None: ...
