@@ -38,6 +38,11 @@
 
 커밋 전에 `coderabbit-review`를 돌렸다(`coderabbit review --agent --include-untracked --base-commit 63610003`, CLI 0.7.5, `Seat: not assigned`). `review_completed`로 끝났고 지적은 0건이라 고친 것도 남긴 것도 없다. 리뷰를 시작한 뒤에 쓴 대기열 항목 둘과 일지의 뒷부분은 보지 않았을 수 있다. 코드는 그 뒤에 바뀌지 않았다.
 
+## 커밋 검사와 PR
+
+- 커밋 `248c4ba2`: 중재 세션의 차례에 18:10~18:34(약 24분) 돌았고 pre-commit이 모두 통과했다. 러너의 pytest는 1419.7초였다. 커밋 전에 `origin/dev`(`966859b6`, 문서와 설계 산출물 두 커밋)를 fast-forward로 받았다.
+- PR `njh6803/rag-engine#276`(base dev): `248c4ba2`에서 검사가 모두 통과했다(`tools/wait_ci.py`의 끝 줄). CodeRabbit은 조치할 코멘트가 없고 claude-review는 지적 없음이라 고친 것도 보류한 것도 없다.
+
 ## 회고
 
 후보 넷을 냈다. 승인 둘, 기각 둘, 넘김 없음이다. 만료할 대기열 항목은 없었다(`tools/queue_open_rows.py`를 `origin/dev` 기준으로 돌렸다).
