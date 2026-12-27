@@ -10,24 +10,40 @@
 - 대기 작업에 합쳐지는 요청이 아직 커밋하지 않았으면 작업자는 그 행을 꺼내지 못하고, 커밋한 뒤에는
   새 요청의 ID를 단 그 작업을 꺼낸다.
 - 다시 예약한 맞추기 작업을 작업자가 다시 꺼내 이어서 돌리면 남은 일을 마친다.
+- 맞추기 작업의 색인 작업 넣기가 문서 다시 올리기, 재색인 시작과 겹치거나 그룹 옮기기와 겹쳐도 어느
+  쪽도 교착(`40P01`)으로 끝나지 않는다.
 """
 
 import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from uuid import UUID
 
 import sqlalchemy as sa
+from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import PausingUnitOfWork
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
 from tests.support.reconcile_world import (
+    add_document,
     claim_reconcile,
     has_index,
+    queued_index_job_documents,
     reconcile_deps,
     version_without_index,
 )
-from tests.support.reindex import MOMENT_SECONDS, wait_for_lock_waiter
+from tests.support.reindex import (
+    MOMENT_SECONDS,
+    outcome_of,
+    start,
+    start_until_blocked,
+    wait_for_lock_waiter,
+)
+from tests.support.sync_world import make_pull_source
 
+from rag_engine.app.group_move import move_source_documents
 from rag_engine.app.job_failure import reschedule
 from rag_engine.app.reconcile_knowledge_base import run_reconcile
-from rag_engine.domain.entities import IndexVersionStatus, JobStatus
+from rag_engine.domain.entities import IndexVersionStatus, JobKind, JobStatus, Source
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.identifiers import new_id
 
@@ -168,3 +184,93 @@ async def test_다시_예약한_맞추기_작업을_다시_꺼내_돌리면_남�
     assert again.id == running.id
     assert counts.vector_indexes_created == 1
     assert await has_index(pipeline, building)
+
+
+async def _two_documents_with_later_job(pipeline: Pipeline, source: Source) -> tuple[UUID, UUID]:
+    """그 원천에 색인 상태가 없는 문서 둘을 만들고 문서 ID가 뒤인 쪽에만 대기 작업을 둔다. 앞 문서와
+    뒤 문서의 ID를 낸다."""
+    front = await add_document(pipeline, pipeline.group, "앞.docx", source_id=source.id)
+    back = await add_document(pipeline, pipeline.group, "뒤.docx", source_id=source.id)
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.enqueue(back.id, new_id(), pipeline.clock[0])
+    assert front.id < back.id
+    return front.id, back.id
+
+
+@asynccontextmanager
+async def _held_queued_job(pipeline: Pipeline, document_id: UUID) -> AsyncGenerator[None]:
+    """다른 연결이 그 문서의 대기 작업 행을 쥔 채 블록을 돈다. 블록을 나가면 커밋해 푼다. 그사이
+    시작한 호출들이 차례로 잠금을 기다리게 해 겹치는 순서를 정한다."""
+    async with pipeline.engine.begin() as connection:
+        await connection.execute(
+            sa.text("SELECT id FROM jobs WHERE document_id = :id AND status = 'queued' FOR UPDATE"),
+            {"id": document_id},
+        )
+        yield
+
+
+async def _outcomes(*tasks: "asyncio.Task[object]") -> list[str]:
+    """호출마다 `성공`이거나 `실패 <SQLSTATE>`다. 교착을 기다리다 걸리지 않게 시간을 제한한다."""
+    finished = await asyncio.wait_for(
+        asyncio.gather(*tasks, return_exceptions=True), timeout=MOMENT_SECONDS
+    )
+    return [outcome_of(result) for result in finished]
+
+
+async def test_맞추기_작업이_문서_다시_올리기와_재색인_시작과_겹쳐도_교착하지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    front, back = await _two_documents_with_later_job(pipeline, pipeline.source)
+    job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
+    data = docx_bytes("제1조", "다시 올린 본문이다.")
+
+    async with _held_queued_job(pipeline, back):
+        # 맞추기 작업이 뒤 문서의 작업 행에서 기다리는 동안 앞 문서를 다시 올리고 재색인을 시작한다.
+        reconciling = await start_until_blocked(
+            pipeline.engine, run_reconcile(reconcile_deps(pipeline), job)
+        )
+        uploading = await start_until_blocked(
+            pipeline.engine, pipeline.ingest(data, "앞.docx", group=pipeline.group.id)
+        )
+        reindexing = await start_until_blocked(pipeline.engine, start(pipeline))
+        waiting = [reconciling, uploading, reindexing]
+        assert not any(task.done() for task in waiting), "겹치지 않고 끝난 호출이 있다"
+
+    assert await _outcomes(reconciling, uploading, reindexing) == ["성공", "성공", "성공"]
+    assert await queued_index_job_documents(pipeline) == [front, back]
+
+
+async def test_맞추기_작업이_원천의_그룹_옮기기와_겹쳐도_교착하지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    source = await make_pull_source(pipeline)
+    front, back = await _two_documents_with_later_job(pipeline, source)
+    reconcile_job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
+    # 원천의 그룹을 바꾸는 요청이 남기는 첫 상태와, 문서를 옮기는 작업을 만든다.
+    target = await pipeline.add_group("옮길 곳")
+    async with pipeline.engine.begin() as connection:
+        await connection.execute(
+            sa.text("UPDATE sources SET group_id = :group WHERE id = :id"),
+            {"group": target.id, "id": source.id},
+        )
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.enqueue_source_job(
+            JobKind.MOVE_SOURCE_GROUP, source.id, {}, new_id(), pipeline.clock[0]
+        )
+    move_job = await pipeline.claim()
+    assert move_job.kind is JobKind.MOVE_SOURCE_GROUP
+
+    async with _held_queued_job(pipeline, back):
+        # 맞추기 작업이 뒤 문서의 작업 행에서 기다리는 동안 그룹 옮기기가 두 문서의 작업을 넣는다.
+        reconciling = await start_until_blocked(
+            pipeline.engine, run_reconcile(reconcile_deps(pipeline), reconcile_job)
+        )
+        moving = await start_until_blocked(
+            pipeline.engine,
+            move_source_documents(pipeline.unit_of_work, move_job, lambda: pipeline.clock[0]),
+        )
+        waiting = [reconciling, moving]
+        assert not any(task.done() for task in waiting), "겹치지 않고 끝난 호출이 있다"
+
+    assert await _outcomes(reconciling, moving) == ["성공", "성공"]
+    assert await queued_index_job_documents(pipeline) == [front, back]

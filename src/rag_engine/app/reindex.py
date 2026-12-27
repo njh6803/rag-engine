@@ -80,12 +80,7 @@ async def start_reindex(
         await transaction.catalog.add_index_version(version)
         document_ids = await transaction.documents.list_live_document_ids(knowledge_base.id)
         await transaction.index.create_pending_states(version.id, document_ids, now)
-        queued = await transaction.jobs.lock_queued_documents(document_ids)
-        enqueued = 0
-        for document_id in document_ids:
-            if document_id not in queued:
-                await transaction.jobs.enqueue(document_id, request_id, now)
-                enqueued += 1
+        enqueued = await transaction.jobs.enqueue_missing(document_ids, request_id, now)
         await transaction.index.create_version_index(version)
         await check_version_switch(transaction, version)
     return ReindexStarted(version.id, enqueued)
