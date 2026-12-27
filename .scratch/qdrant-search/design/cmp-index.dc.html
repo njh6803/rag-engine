@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 지식베이스 화면의 색인 절</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="color: var(--text); font-family: var(--sans);">
+<section aria-labelledby="h-index" class="flex flex-col gap-3">
+<h2 id="h-index" class="text-body font-semibold" style="margin: 0;">색인</h2>
+<sc-if value="{{ isOld }}" hint-placeholder-val="{{ true }}">
+<div role="status" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16" label="경고"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 220px; min-width: 0;">
+<span class="text-body font-semibold">재색인이 끝났지만 5건이 실패했습니다</span>
+<span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 10:05</span>에 끝났습니다. 실패한 <span class="font-mono text-mono">5</span>건은 옛 설정의 조각으로 계속 검색됩니다. 까닭을 고친 뒤 다시 수집하면 새 설정의 조각으로 바뀝니다.</span>
+</div>
+<div style="align-self: center; flex-shrink: 0;"><a href="{{ docsHref }}" class="text-body" style="white-space: nowrap;">문서 보기</a></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ isDropped }}" hint-placeholder-val="{{ false }}">
+<div role="status" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16" label="경고"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 220px; min-width: 0;">
+<span class="text-body font-semibold">재색인이 끝났지만 3건이 검색에서 빠졌습니다</span>
+<span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 10:05</span>에 끝났습니다. 임베딩 모델을 바꾼 재색인이라 실패한 문서의 옛 조각을 쓸 수 없습니다. 까닭을 고친 뒤 다시 수집하면 다시 검색됩니다.</span>
+</div>
+<div style="align-self: center; flex-shrink: 0;"><a href="{{ docsHref }}" class="text-body" style="white-space: nowrap;">문서 보기</a></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ isKept }}" hint-placeholder-val="{{ false }}">
+<div role="status" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16" label="경고"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 220px; min-width: 0;">
+<span class="text-body font-semibold">재색인이 실패해 옛 색인을 그대로 씁니다</span>
+<span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 10:05</span>에 끝났습니다. 새 조각을 만든 문서가 하나도 없습니다. 임베딩 서버에 닿지 못했습니다. 검색은 색인 버전 <span class="font-mono text-mono">2</span>로 계속 답합니다. 까닭을 고친 뒤 다시 시작하세요.</span>
+</div>
+<div style="align-self: center; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">재색인 시작</x-import></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ isKeptModel }}" hint-placeholder-val="{{ false }}">
+<div role="status" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16" label="위험"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 220px; min-width: 0;">
+<span class="text-body font-semibold">재색인이 실패해 이 지식베이스가 검색되지 않습니다</span>
+<span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 10:05</span>에 끝났습니다. 새 조각을 만든 문서가 하나도 없습니다. 임베딩 서버에 닿지 못했습니다. 임베딩 모델을 바꾼 재색인이라 옛 색인으로는 검색할 수 없습니다. 까닭을 고친 뒤 다시 시작하세요.</span>
+</div>
+<div style="align-self: center; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">재색인 시작</x-import></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ isPreparing }}" hint-placeholder-val="{{ false }}">
+<div role="status" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--info) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--info); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="16" label="알림"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 220px; min-width: 0;">
+<span class="text-body font-semibold">검색을 준비하는 중입니다</span>
+<span class="text-small text-text-muted">검색 사본을 조각에서 다시 채우고 있습니다. 다 채우면 저절로 검색되고, 문서와 조각은 그대로 있습니다.</span>
+<div class="flex items-center gap-3 flex-wrap" style="margin-top: var(--spacing-1);"><div style="flex: 1 1 200px; max-width: 360px;"><x-import component-from-global-scope="AgentOsUi.Progress" value="{{ filled }}" max="{{ one }}" label="검색 준비"></x-import></div><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">11,200 / 18,902 조각</span></div>
+</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ isNeeded }}" hint-placeholder-val="{{ false }}">
+<div role="status" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16" label="경고"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 220px; min-width: 0;">
+<span class="text-body font-semibold">다시 색인해야 합니다</span>
+<span class="text-small text-text-muted">표 모양을 '마크다운'에서 '병합된 표는 HTML'로 바꿨습니다. 재색인하는 동안 검색은 지금의 색인 버전 <span class="font-mono text-mono">3</span>으로 답합니다.</span>
+</div>
+<div style="align-self: center; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">재색인 시작</x-import></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}">
+<dl class="flex flex-wrap text-body" style="margin: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1" style="flex: 1 1 160px; min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">현재 색인 버전</dt><dd class="text-body" style="margin: 0;"><span class="font-mono text-mono">{{ ver }}</span></dd></div>
+<div class="flex flex-col gap-1" style="flex: 1 1 160px; min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">문서</dt><dd class="text-body" style="margin: 0;"><span class="font-mono text-mono">{{ docs }}</span></dd></div>
+<div class="flex flex-col gap-1" style="flex: 1 1 160px; min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">조각</dt><dd class="text-body" style="margin: 0;"><span class="font-mono text-mono">{{ chunks }}</span></dd></div>
+<div class="flex flex-col gap-1" style="flex: 1 1 160px; min-width: 0; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">마지막 재색인</dt><dd class="text-body" style="margin: 0;"><span class="flex items-center gap-2 flex-wrap"><span class="font-mono text-mono">12-24 10:05</span><sc-if value="{{ lastOk }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span>모두 성공</span></sc-if><sc-if value="{{ lastOld }}" hint-placeholder-val="{{ true }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span>5건 실패</span></sc-if><sc-if value="{{ lastDropped }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span>3건 실패</span></sc-if><sc-if value="{{ lastKept }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span>바꾸지 못함</span></sc-if><sc-if value="{{ lastKeptModel }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span>바꾸지 못함</span></sc-if></span></dd></div>
+</dl>
+</sc-if>
+<sc-if value="{{ mobile }}" hint-placeholder-val="{{ false }}">
+<dl class="flex flex-col text-body" style="margin: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); padding: var(--spacing-1) 0;">
+<div class="flex justify-between gap-3" style="padding: var(--spacing-2) var(--spacing-4);"><dt class="text-text-muted" style="white-space: nowrap;">현재 색인 버전</dt><dd style="margin: 0;"><span class="font-mono text-mono">{{ ver }}</span></dd></div>
+<div class="flex justify-between gap-3" style="padding: var(--spacing-2) var(--spacing-4);"><dt class="text-text-muted" style="white-space: nowrap;">문서</dt><dd style="margin: 0;"><span class="font-mono text-mono">{{ docs }}</span></dd></div>
+<div class="flex justify-between gap-3" style="padding: var(--spacing-2) var(--spacing-4);"><dt class="text-text-muted" style="white-space: nowrap;">조각</dt><dd style="margin: 0;"><span class="font-mono text-mono">{{ chunks }}</span></dd></div>
+<div class="flex justify-between gap-3" style="padding: var(--spacing-2) var(--spacing-4);"><dt class="text-text-muted" style="white-space: nowrap;">마지막 재색인</dt><dd style="margin: 0;"><span class="flex items-center gap-2 flex-wrap"><span class="font-mono text-mono">12-24 10:05</span><sc-if value="{{ lastOk }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span>모두 성공</span></sc-if><sc-if value="{{ lastOld }}" hint-placeholder-val="{{ true }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span>5건 실패</span></sc-if><sc-if value="{{ lastDropped }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span>3건 실패</span></sc-if><sc-if value="{{ lastKept }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span>바꾸지 못함</span></sc-if><sc-if value="{{ lastKeptModel }}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span>바꾸지 못함</span></sc-if></span></dd></div>
+</dl>
+</sc-if>
+<div style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<button type="button" aria-expanded="{{ expanded }}" onClick="{{ toggle }}" class="flex items-center gap-2 text-body" style="width: 100%; min-height: var(--control-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-4); border: 0; border-radius: var(--radius-l); background: transparent; color: var(--text); font-family: inherit; text-align: left; cursor: pointer;"><span class="font-medium">재색인 기록</span><span class="text-small text-text-muted"><span class="font-mono text-mono">{{ count }}</span>건</span><span style="display: inline-flex; margin-left: auto; color: var(--text-muted); transform: {{ turn }};"><x-import component-from-global-scope="AgentOsUi.Icon" name="chevron-down" size="16"></x-import></span></button>
+<sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+<div style="border-top: 1px solid var(--border);">
+<sc-if value="{{ wideOk }}" hint-placeholder-val="{{ false }}">
+<div style="overflow-x: auto;">
+<table class="t w-full text-table" aria-label="재색인 기록" style="min-width: 680px; border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 11%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">색인 버전</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">시작</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">끝</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 23%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">까닭</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 36%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">결과</th></tr></thead>
+<tbody>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">3</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 07:50</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 10:05</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">조각 최대 크기를 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span><span>모두 성공</span></span></td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">2</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-10 18:00</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-10 20:40</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">임베딩 모델을 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>3건 실패, 검색에서 빠짐</span></span></td></tr>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ narrowOk }}" hint-placeholder-val="{{ false }}">
+<ul aria-label="재색인 기록" class="flex flex-col" style="list-style: none; margin: 0; padding: 0;">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span><span>모두 성공</span></span><span class="text-small text-text-muted">조각 최대 크기를 바꿈, 색인 버전 <span class="font-mono text-mono">3</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 07:50</span>에 시작해 <span class="font-mono text-mono">12-24 10:05</span>에 끝남</span></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 0;"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>3건 실패, 검색에서 빠짐</span></span><span class="text-small text-text-muted">임베딩 모델을 바꿈, 색인 버전 <span class="font-mono text-mono">2</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">12-10 18:00</span>에 시작해 <span class="font-mono text-mono">12-10 20:40</span>에 끝남</span></li>
+</ul>
+</sc-if>
+<sc-if value="{{ wideOld }}" hint-placeholder-val="{{ false }}">
+<div style="overflow-x: auto;">
+<table class="t w-full text-table" aria-label="재색인 기록" style="min-width: 680px; border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 11%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">색인 버전</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">시작</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">끝</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 23%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">까닭</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 36%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">결과</th></tr></thead>
+<tbody>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">3</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 07:50</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 10:05</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">조각 최대 크기를 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>5건 실패, 옛 설정의 조각으로 검색됨</span></span></td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">2</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-10 18:00</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-10 20:40</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">임베딩 모델을 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>3건 실패, 검색에서 빠짐</span></span></td></tr>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ narrowOld }}" hint-placeholder-val="{{ false }}">
+<ul aria-label="재색인 기록" class="flex flex-col" style="list-style: none; margin: 0; padding: 0;">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>5건 실패, 옛 설정의 조각으로 검색됨</span></span><span class="text-small text-text-muted">조각 최대 크기를 바꿈, 색인 버전 <span class="font-mono text-mono">3</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 07:50</span>에 시작해 <span class="font-mono text-mono">12-24 10:05</span>에 끝남</span></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 0;"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>3건 실패, 검색에서 빠짐</span></span><span class="text-small text-text-muted">임베딩 모델을 바꿈, 색인 버전 <span class="font-mono text-mono">2</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">12-10 18:00</span>에 시작해 <span class="font-mono text-mono">12-10 20:40</span>에 끝남</span></li>
+</ul>
+</sc-if>
+<sc-if value="{{ wideDropped }}" hint-placeholder-val="{{ false }}">
+<div style="overflow-x: auto;">
+<table class="t w-full text-table" aria-label="재색인 기록" style="min-width: 680px; border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 11%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">색인 버전</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">시작</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">끝</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 23%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">까닭</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 36%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">결과</th></tr></thead>
+<tbody>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">3</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 07:50</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 10:05</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">임베딩 모델을 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>3건 실패, 검색에서 빠짐</span></span></td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">2</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">11-28 09:00</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">11-28 11:12</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">표 모양을 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span><span>모두 성공</span></span></td></tr>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ narrowDropped }}" hint-placeholder-val="{{ false }}">
+<ul aria-label="재색인 기록" class="flex flex-col" style="list-style: none; margin: 0; padding: 0;">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>3건 실패, 검색에서 빠짐</span></span><span class="text-small text-text-muted">임베딩 모델을 바꿈, 색인 버전 <span class="font-mono text-mono">3</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 07:50</span>에 시작해 <span class="font-mono text-mono">12-24 10:05</span>에 끝남</span></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 0;"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span><span>모두 성공</span></span><span class="text-small text-text-muted">표 모양을 바꿈, 색인 버전 <span class="font-mono text-mono">2</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">11-28 09:00</span>에 시작해 <span class="font-mono text-mono">11-28 11:12</span>에 끝남</span></li>
+</ul>
+</sc-if>
+<sc-if value="{{ wideKept }}" hint-placeholder-val="{{ false }}">
+<div style="overflow-x: auto;">
+<table class="t w-full text-table" aria-label="재색인 기록" style="min-width: 680px; border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 11%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">색인 버전</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">시작</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">끝</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 23%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">까닭</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 36%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">결과</th></tr></thead>
+<tbody>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">3</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 08:15</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 10:05</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">조각 최대 크기를 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>실패, 옛 색인을 그대로 둠</span></span></td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">2</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">11-28 09:00</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">11-28 09:50</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">표 모양을 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span><span>모두 성공</span></span></td></tr>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ narrowKept }}" hint-placeholder-val="{{ false }}">
+<ul aria-label="재색인 기록" class="flex flex-col" style="list-style: none; margin: 0; padding: 0;">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>실패, 옛 색인을 그대로 둠</span></span><span class="text-small text-text-muted">조각 최대 크기를 바꿈, 색인 버전 <span class="font-mono text-mono">3</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 08:15</span>에 시작해 <span class="font-mono text-mono">12-24 10:05</span>에 끝남</span></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 0;"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span><span>모두 성공</span></span><span class="text-small text-text-muted">표 모양을 바꿈, 색인 버전 <span class="font-mono text-mono">2</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">11-28 09:00</span>에 시작해 <span class="font-mono text-mono">11-28 09:50</span>에 끝남</span></li>
+</ul>
+</sc-if>
+<sc-if value="{{ wideKeptModel }}" hint-placeholder-val="{{ false }}">
+<div style="overflow-x: auto;">
+<table class="t w-full text-table" aria-label="재색인 기록" style="min-width: 680px; border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 11%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">색인 버전</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">시작</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">끝</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 23%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">까닭</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 36%; height: var(--row-h); padding: 0 var(--spacing-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg);">결과</th></tr></thead>
+<tbody>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">3</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 08:15</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">12-24 10:05</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">임베딩 모델을 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>실패, 옛 색인을 그대로 둠</span></span></td></tr>
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">2</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">11-28 09:00</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono">11-28 09:50</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">표 모양을 바꿈</td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex items-center gap-2"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span><span>모두 성공</span></span></td></tr>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ narrowKeptModel }}" hint-placeholder-val="{{ false }}">
+<ul aria-label="재색인 기록" class="flex flex-col" style="list-style: none; margin: 0; padding: 0;">
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14"></x-import></span><span>실패, 옛 색인을 그대로 둠</span></span><span class="text-small text-text-muted">임베딩 모델을 바꿈, 색인 버전 <span class="font-mono text-mono">3</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 08:15</span>에 시작해 <span class="font-mono text-mono">12-24 10:05</span>에 끝남</span></li>
+<li class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 0;"><span class="flex items-start gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span><span>모두 성공</span></span><span class="text-small text-text-muted">표 모양을 바꿈, 색인 버전 <span class="font-mono text-mono">2</span></span><span class="text-small text-text-muted"><span class="font-mono text-mono">11-28 09:00</span>에 시작해 <span class="font-mono text-mono">11-28 09:50</span>에 끝남</span></li>
+</ul>
+</sc-if>
+<p class="text-small text-text-muted" style="margin: 0; padding: var(--spacing-2) var(--spacing-4) var(--spacing-3); border-top: 1px solid var(--border);">결과는 재색인이 끝난 때의 것입니다. 그 뒤에 문서를 다시 수집해도 바뀌지 않습니다.</p>
+</div>
+</sc-if>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scene": {"editor": "enum", "options": ["old", "ok", "dropped", "kept", "kept-model", "preparing", "needed"], "default": "old"}, "mobile": {"editor": "boolean", "default": false}, "logOpen": {"editor": "boolean", "default": true}, "$preview": {"width": 1040, "height": 420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const scene = this.props.scene ?? 'old';
+    const mobile = this.props.mobile ?? false;
+    const log = scene === 'preparing' || scene === 'needed' ? 'ok' : scene;
+    const open = this.state?.open ?? this.props.logOpen ?? true;
+    const dev = scene === 'kept' || scene === 'kept-model';
+    return {
+      yes: true, no: false, one: 1, filled: 11200 / 18902,
+      mobile, desktop: !mobile, open,
+      docsHref: mobile ? 'doc-list-m.dc.html' : 'doc-list.dc.html',
+      expanded: open ? 'true' : 'false', turn: open ? 'rotate(180deg)' : 'none',
+      toggle: () => this.setState({ open: !open }),
+      count: '2', ver: dev ? '2' : '3', docs: dev ? '1,142' : '1,638', chunks: dev ? '9,876' : '18,902',
+      isOld: scene === 'old',
+      isDropped: scene === 'dropped',
+      isKept: scene === 'kept',
+      isKeptModel: scene === 'kept-model',
+      isPreparing: scene === 'preparing',
+      isNeeded: scene === 'needed',
+      lastOk: log === 'ok',
+      lastOld: log === 'old',
+      lastDropped: log === 'dropped',
+      lastKept: log === 'kept',
+      lastKeptModel: log === 'kept-model',
+      wideOk: !mobile && log === 'ok', narrowOk: mobile && log === 'ok',
+      wideOld: !mobile && log === 'old', narrowOld: mobile && log === 'old',
+      wideDropped: !mobile && log === 'dropped', narrowDropped: mobile && log === 'dropped',
+      wideKept: !mobile && log === 'kept', narrowKept: mobile && log === 'kept',
+      wideKeptModel: !mobile && log === 'kept-model', narrowKeptModel: mobile && log === 'kept-model'
+    };
+  }
+}
+</script>
+</body>
+</html>
