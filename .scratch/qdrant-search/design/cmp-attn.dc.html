@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 대시보드의 확인 필요 상자</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="color: var(--text); font-family: var(--sans);">
+<section aria-labelledby="h-attn" style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex items-center gap-2" style="padding: var(--spacing-3) var(--spacing-4);">
+<h2 id="h-attn" class="text-body font-semibold" style="margin: 0;">확인 필요</h2>
+<span class="text-small text-text-muted">{{ count }}건</span>
+</div>
+<ul style="list-style: none; margin: 0; padding: 0;">
+<sc-if value="{{ isDown }}" hint-placeholder-val="{{ true }}">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">위험: </span>Qdrant에 닿지 못해 검색이 멈췄습니다</span>
+<span class="text-small text-text-muted">Qdrant는 검색 사본을 담아 두는 데이터베이스입니다. 모든 지식베이스의 검색이 오류로 답합니다. 그동안 넣은 문서는 '수집 중'으로 남았다가 Qdrant가 돌아오면 저절로 마칩니다. Qdrant 컨테이너가 돌고 있는지 확인하세요.</span>
+</div>
+</div>
+</li>
+</sc-if>
+<sc-if value="{{ isRefused }}" hint-placeholder-val="{{ false }}">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">위험: </span>Qdrant가 새 조각을 받지 못하고 있습니다</span>
+<span class="text-small text-text-muted">Qdrant의 디스크에 남은 자리가 없습니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. 자리를 늘리면 저절로 이어서 마칩니다.</span>
+</div>
+</div>
+</li>
+</sc-if>
+<sc-if value="{{ isKept }}" hint-placeholder-val="{{ false }}">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">경고: </span>개발 문서 재색인이 실패해 옛 색인을 그대로 씁니다</span>
+<span class="text-small text-text-muted">새 조각을 만든 문서가 하나도 없습니다. 임베딩 서버에 닿지 못했습니다. 검색은 색인 버전 <span class="font-mono text-mono">2</span>로 계속 답합니다. 까닭을 고친 뒤 다시 시작하세요.</span>
+</div>
+<div class="flex items-center gap-3 flex-wrap" style="align-self: center; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">재색인 시작</x-import></div>
+</div>
+</li>
+</sc-if>
+<sc-if value="{{ isKeptModel }}" hint-placeholder-val="{{ false }}">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">위험: </span>개발 문서 재색인이 실패해 검색되지 않습니다</span>
+<span class="text-small text-text-muted">새 조각을 만든 문서가 하나도 없습니다. 임베딩 서버에 닿지 못했습니다. 임베딩 모델을 바꾼 재색인이라 옛 색인으로는 검색할 수 없습니다. 까닭을 고친 뒤 다시 시작하세요.</span>
+</div>
+<div class="flex items-center gap-3 flex-wrap" style="align-self: center; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">재색인 시작</x-import></div>
+</div>
+</li>
+</sc-if>
+<sc-if value="{{ isFailed }}" hint-placeholder-val="{{ false }}">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">경고: </span>실패한 문서가 7건 있습니다</span>
+<span class="text-small text-text-muted"><span class="font-mono text-mono">5</span>건은 옛 설정의 조각으로 계속 검색되고, <span class="font-mono text-mono">2</span>건은 검색되지 않습니다.</span>
+<ul aria-label="실패한 까닭" class="flex flex-col gap-1" style="list-style: none; margin: var(--spacing-1) 0 0; padding: 0;">
+<li class="flex items-start gap-3 text-small"><span class="font-mono text-mono" style="flex: 0 0 32px; white-space: nowrap;">5건</span><span style="min-width: 0;">임베딩 서버에 닿지 못했습니다. 서버가 돌고 있는지 확인하세요.</span></li>
+<li class="flex items-start gap-3 text-small"><span class="font-mono text-mono" style="flex: 0 0 32px; white-space: nowrap;">2건</span><span style="min-width: 0;">문서를 읽지 못했습니다. 파일이 깨졌거나 읽을 수 없는 모양일 수 있습니다.</span></li>
+</ul>
+</div>
+<div class="flex items-center gap-3 flex-wrap" style="align-self: center; flex-shrink: 0;"><a href="{{ docsHref }}" class="text-body" style="white-space: nowrap;">문서 보기</a><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">모두 다시 수집</x-import></div>
+</div>
+</li>
+</sc-if>
+<sc-if value="{{ isFailedModel }}" hint-placeholder-val="{{ false }}">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">경고: </span>실패한 문서가 3건 있습니다</span>
+<span class="text-small text-text-muted"><span class="font-mono text-mono">3</span>건 모두 검색되지 않습니다. 임베딩 모델을 바꾼 재색인이라 옛 조각을 쓸 수 없습니다.</span>
+<ul aria-label="실패한 까닭" class="flex flex-col gap-1" style="list-style: none; margin: var(--spacing-1) 0 0; padding: 0;">
+<li class="flex items-start gap-3 text-small"><span class="font-mono text-mono" style="flex: 0 0 32px; white-space: nowrap;">3건</span><span style="min-width: 0;">임베딩 서버에 닿지 못했습니다. 서버가 돌고 있는지 확인하세요.</span></li>
+</ul>
+</div>
+<div class="flex items-center gap-3 flex-wrap" style="align-self: center; flex-shrink: 0;"><a href="{{ docsHref }}" class="text-body" style="white-space: nowrap;">문서 보기</a><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">모두 다시 수집</x-import></div>
+</div>
+</li>
+</sc-if>
+<sc-if value="{{ isFilling }}" hint-placeholder-val="{{ false }}">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--info); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">알림: </span>검색을 준비하는 중입니다</span>
+<span class="text-small text-text-muted">검색 사본을 조각에서 다시 채우고 있습니다. 다 채운 지식베이스부터 검색됩니다. 저절로 끝나고, 문서와 조각은 그대로 있습니다.</span><sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: minmax(120px, 320px) max-content max-content; gap: var(--spacing-2) var(--spacing-4); align-items: end; margin-top: var(--spacing-2);">
+<div style="min-width: 0;"><x-import component-from-global-scope="AgentOsUi.Progress" value="{{ all }}" max="{{ one }}" label="전사 지식"></x-import></div><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">11,200 / 18,902 조각</span><span class="flex items-center gap-1 text-small" style="white-space: nowrap;">채우는 중</span>
+<div style="min-width: 0;"><x-import component-from-global-scope="AgentOsUi.Progress" value="{{ full }}" max="{{ one }}" label="영업 지원"></x-import></div><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">6,210 / 6,210 조각</span><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span>검색됩니다</span>
+<div style="min-width: 0;"><x-import component-from-global-scope="AgentOsUi.Progress" value="{{ wait }}" max="{{ one }}" label="개발 문서"></x-import></div><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">0 / 9,876 조각</span><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span class="text-text-muted">기다리는 중</span></span>
+</div></sc-if><sc-if value="{{ mobile }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-3" style="margin-top: var(--spacing-2);">
+<div class="flex flex-col gap-1"><x-import component-from-global-scope="AgentOsUi.Progress" value="{{ all }}" max="{{ one }}" label="전사 지식"></x-import><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">11,200 / 18,902 조각</span><span class="flex items-center gap-1 text-small" style="white-space: nowrap;">채우는 중</span></div></div>
+<div class="flex flex-col gap-1"><x-import component-from-global-scope="AgentOsUi.Progress" value="{{ full }}" max="{{ one }}" label="영업 지원"></x-import><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">6,210 / 6,210 조각</span><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span style="display: inline-flex; flex-shrink: 0; color: var(--success); padding-top: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="14"></x-import></span>검색됩니다</span></div></div>
+<div class="flex flex-col gap-1"><x-import component-from-global-scope="AgentOsUi.Progress" value="{{ wait }}" max="{{ one }}" label="개발 문서"></x-import><div class="flex items-center justify-between gap-2"><span class="font-mono text-mono text-text-muted" style="white-space: nowrap;">0 / 9,876 조각</span><span class="flex items-center gap-1 text-small" style="white-space: nowrap;"><span class="text-text-muted">기다리는 중</span></span></div></div>
+</div></sc-if>
+</div>
+</div>
+</li>
+</sc-if>
+<sc-if value="{{ isMany }}" hint-placeholder-val="{{ false }}">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">위험: </span>Qdrant가 새 조각을 받지 못하고 있습니다</span>
+<span class="text-small text-text-muted">Qdrant의 디스크에 남은 자리가 없습니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. 자리를 늘리면 저절로 이어서 마칩니다.</span>
+</div>
+</div>
+</li>
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">경고: </span>실패한 문서가 7건 있습니다</span>
+<span class="text-small text-text-muted"><span class="font-mono text-mono">5</span>건은 옛 설정의 조각으로 계속 검색되고, <span class="font-mono text-mono">2</span>건은 검색되지 않습니다.</span>
+<ul aria-label="실패한 까닭" class="flex flex-col gap-1" style="list-style: none; margin: var(--spacing-1) 0 0; padding: 0;">
+<li class="flex items-start gap-3 text-small"><span class="font-mono text-mono" style="flex: 0 0 32px; white-space: nowrap;">5건</span><span style="min-width: 0;">임베딩 서버에 닿지 못했습니다. 서버가 돌고 있는지 확인하세요.</span></li>
+<li class="flex items-start gap-3 text-small"><span class="font-mono text-mono" style="flex: 0 0 32px; white-space: nowrap;">2건</span><span style="min-width: 0;">문서를 읽지 못했습니다. 파일이 깨졌거나 읽을 수 없는 모양일 수 있습니다.</span></li>
+</ul>
+</div>
+<div class="flex items-center gap-3 flex-wrap" style="align-self: center; flex-shrink: 0;"><a href="{{ docsHref }}" class="text-body" style="white-space: nowrap;">문서 보기</a><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">모두 다시 수집</x-import></div>
+</div>
+</li>
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">
+<span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16"></x-import></span>
+<div class="flex flex-wrap gap-3 flex-1 min-w-0">
+<div class="flex flex-col gap-1" style="flex: 1 1 260px; min-width: 0;">
+<span class="text-body font-semibold"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">경고: </span>개발 문서 재색인이 실패해 옛 색인을 그대로 씁니다</span>
+<span class="text-small text-text-muted">새 조각을 만든 문서가 하나도 없습니다. 임베딩 서버에 닿지 못했습니다. 검색은 색인 버전 <span class="font-mono text-mono">2</span>로 계속 답합니다. 까닭을 고친 뒤 다시 시작하세요.</span>
+</div>
+<div class="flex items-center gap-3 flex-wrap" style="align-self: center; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">재색인 시작</x-import></div>
+</div>
+</li>
+</sc-if>
+</ul>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scene": {"editor": "enum", "options": ["down", "refused", "kept", "kept-model", "failed", "failed-model", "filling", "many"], "default": "down"}, "mobile": {"editor": "boolean", "default": false}, "$preview": {"width": 960, "height": 160}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const scene = this.props.scene ?? 'down';
+    const mobile = this.props.mobile ?? false;
+    return {
+      yes: true, no: false, one: 1, mobile, desktop: !mobile,
+      docsHref: mobile ? 'doc-list-m.dc.html' : 'doc-list.dc.html',
+      count: { 'down': 1, 'refused': 1, 'kept': 1, 'kept-model': 1, 'failed': 1, 'failed-model': 1, 'filling': 1, 'many': 3 }[scene] ?? 1,
+      all: 11200 / 18902, full: 1, wait: 0,
+      isDown: scene === 'down',
+      isRefused: scene === 'refused',
+      isKept: scene === 'kept',
+      isKeptModel: scene === 'kept-model',
+      isFailed: scene === 'failed',
+      isFailedModel: scene === 'failed-model',
+      isFilling: scene === 'filling',
+      isMany: scene === 'many'
+    };
+  }
+}
+</script>
+</body>
+</html>

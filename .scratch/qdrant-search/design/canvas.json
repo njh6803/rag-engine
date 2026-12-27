@@ -1,0 +1,648 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-24T13:05:00Z"
+  },
+  "title": "rag-engine qdrant-search 화면 · screens-prompt.md",
+  "launch": {
+    "view": "canvas",
+    "page": "p3"
+  },
+  "pages": [
+    {
+      "id": "p1",
+      "name": "1. 고를 화면"
+    },
+    {
+      "id": "p2",
+      "name": "2. 정해진 화면"
+    },
+    {
+      "id": "p3",
+      "name": "3. 고른 안으로 그린 화면"
+    },
+    {
+      "id": "parts",
+      "name": "부품"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "1a. 실패한 문서: 한 줄",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "fail-cause.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "1b. 실패한 문서: 까닭까지",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "fail-card.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "1c. 실패한 문서: 숫자 칸 안에",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "fill-bars.dc.html": {
+      "x": 0,
+      "y": 1020,
+      "w": 1280,
+      "h": 940,
+      "title": "2a. 검색 준비: 한 줄에 지식베이스마다 막대",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "fill-rows.dc.html": {
+      "x": 1360,
+      "y": 1020,
+      "w": 1280,
+      "h": 940,
+      "title": "2b. 검색 준비: 지식베이스마다 한 줄",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "fill-total.dc.html": {
+      "x": 2720,
+      "y": 1020,
+      "w": 1280,
+      "h": 940,
+      "title": "2c. 검색 준비: 합친 막대 하나",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "result-box.dc.html": {
+      "x": 0,
+      "y": 2080,
+      "w": 1024,
+      "h": 1080,
+      "title": "3a. 재색인 결과: 늘 알림 상자로",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "result-fact.dc.html": {
+      "x": 1104,
+      "y": 2080,
+      "w": 1024,
+      "h": 1000,
+      "title": "3b. 재색인 결과: 숫자 칸에 적고 문제만 상자로",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "result-log.dc.html": {
+      "x": 2208,
+      "y": 2080,
+      "w": 1024,
+      "h": 470,
+      "title": "3c. 재색인 결과: 재색인 기록 표로",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "result-fact-log.dc.html": {
+      "x": 0,
+      "y": 3280,
+      "w": 1024,
+      "h": 660,
+      "title": "3d. 재색인 결과: 3b에 재색인 기록을 더함",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "result-box-log.dc.html": {
+      "x": 1104,
+      "y": 3280,
+      "w": 1024,
+      "h": 720,
+      "title": "3e. 재색인 결과: 3a에 재색인 기록을 더함",
+      "page": "p1",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "4a. 대시보드: Qdrant에 닿지 못함",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-refused.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "4b. 대시보드: Qdrant의 디스크가 참",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-kept.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "4c. 대시보드: 옛 색인을 그대로 씀",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-kept-model.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "4d. 대시보드: 모델을 바꾼 재색인이 실패해 검색되지 않음",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "doc-list.dc.html": {
+      "x": 0,
+      "y": 1020,
+      "w": 1280,
+      "h": 1080,
+      "title": "5. 문서 목록",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "doc-view.dc.html": {
+      "x": 0,
+      "y": 2220,
+      "w": 1280,
+      "h": 1520,
+      "title": "6a. 문서 화면: 옛 설정으로 검색 중",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "doc-kept.dc.html": {
+      "x": 1360,
+      "y": 2220,
+      "w": 1280,
+      "h": 1520,
+      "title": "6b. 문서 화면: 검색은 그대로 됨",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "doc-dropped.dc.html": {
+      "x": 2720,
+      "y": 2220,
+      "w": 1280,
+      "h": 1520,
+      "title": "6c. 문서 화면: 검색에서 빠짐",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "doc-waiting.dc.html": {
+      "x": 4080,
+      "y": 2220,
+      "w": 1280,
+      "h": 1520,
+      "title": "6d. 문서 화면: Qdrant를 기다림",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "try.dc.html": {
+      "x": 0,
+      "y": 3860,
+      "w": 1280,
+      "h": 1180,
+      "title": "7a. 검색 시험: Qdrant에 닿지 못함",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "try-preparing.dc.html": {
+      "x": 1360,
+      "y": 3860,
+      "w": 1280,
+      "h": 1180,
+      "title": "7b. 검색 시험: 검색을 준비하는 중",
+      "page": "p2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-failed.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 940,
+      "title": "8a. 대시보드: 실패한 문서(조각 크기를 바꾼 뒤)",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-failed-model.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 940,
+      "title": "8b. 대시보드: 실패한 문서(임베딩 모델을 바꾼 뒤)",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-filling.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 940,
+      "title": "8c. 대시보드: 검색을 준비하는 중",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-many.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 1080,
+      "title": "8d. 대시보드: 알림이 여럿",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "kb-page.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 1280,
+      "h": 2240,
+      "title": "9a. 지식베이스 화면: 다섯 건 실패, 기록을 펼침",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "kb-ok.dc.html": {
+      "x": 1360,
+      "y": 1200,
+      "w": 1280,
+      "h": 2240,
+      "title": "9b. 지식베이스 화면: 모두 성공",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "kb-dropped.dc.html": {
+      "x": 2720,
+      "y": 1200,
+      "w": 1280,
+      "h": 2240,
+      "title": "9c. 지식베이스 화면: 세 건이 검색에서 빠짐",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "kb-kept.dc.html": {
+      "x": 4080,
+      "y": 1200,
+      "w": 1280,
+      "h": 2240,
+      "title": "9d. 지식베이스 화면: 옛 색인을 그대로 씀",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "kb-preparing.dc.html": {
+      "x": 5440,
+      "y": 1200,
+      "w": 1280,
+      "h": 2240,
+      "title": "9e. 지식베이스 화면: 검색을 준비하는 중",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "kb-kept-model.dc.html": {
+      "x": 6800,
+      "y": 1200,
+      "w": 1280,
+      "h": 2240,
+      "title": "9f. 지식베이스 화면: 모델을 바꾼 재색인이 실패해 검색되지 않음",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-m.dc.html": {
+      "x": 0,
+      "y": 3560,
+      "w": 375,
+      "h": 1900,
+      "title": "10a. 폭 375 대시보드: 실패한 문서",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "dash-m-filling.dc.html": {
+      "x": 455,
+      "y": 3560,
+      "w": 375,
+      "h": 1900,
+      "title": "10b. 폭 375 대시보드: 검색을 준비하는 중",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "doc-list-m.dc.html": {
+      "x": 910,
+      "y": 3560,
+      "w": 375,
+      "h": 1860,
+      "title": "10c. 폭 375 문서 목록",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "kb-page-m.dc.html": {
+      "x": 1365,
+      "y": 3560,
+      "w": 375,
+      "h": 2760,
+      "title": "10d. 폭 375 지식베이스 화면",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "try-m.dc.html": {
+      "x": 1820,
+      "y": 3560,
+      "w": 375,
+      "h": 900,
+      "title": "10e. 폭 375 검색 시험",
+      "page": "p3",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "cmp-nav.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 256,
+      "h": 540,
+      "title": "옆 탐색",
+      "page": "parts"
+    },
+    "cmp-account.dc.html": {
+      "x": 336,
+      "y": 0,
+      "w": 256,
+      "h": 160,
+      "title": "계정 자리",
+      "page": "parts"
+    },
+    "cmp-topbar.dc.html": {
+      "x": 672,
+      "y": 0,
+      "w": 375,
+      "h": 160,
+      "title": "위 막대(375)",
+      "page": "parts"
+    },
+    "cmp-badge.dc.html": {
+      "x": 1127,
+      "y": 0,
+      "w": 160,
+      "h": 40,
+      "title": "상태 배지",
+      "page": "parts"
+    },
+    "cmp-notice.dc.html": {
+      "x": 1367,
+      "y": 0,
+      "w": 320,
+      "h": 40,
+      "title": "상태 배지 아래의 알림 한 줄",
+      "page": "parts"
+    },
+    "cmp-attn.dc.html": {
+      "x": 1767,
+      "y": 0,
+      "w": 960,
+      "h": 160,
+      "title": "대시보드의 확인 필요 상자",
+      "page": "parts"
+    },
+    "cmp-stale.dc.html": {
+      "x": 2807,
+      "y": 0,
+      "w": 120,
+      "h": 40,
+      "title": "오래됨 표시",
+      "page": "parts"
+    },
+    "cmp-scope.dc.html": {
+      "x": 0,
+      "y": 660,
+      "w": 240,
+      "h": 40,
+      "title": "공개 범위 표시",
+      "page": "parts"
+    },
+    "cmp-viewer.dc.html": {
+      "x": 320,
+      "y": 660,
+      "w": 960,
+      "h": 220,
+      "title": "누구의 눈으로 볼지",
+      "page": "parts"
+    },
+    "cmp-uuid.dc.html": {
+      "x": 1360,
+      "y": 660,
+      "w": 480,
+      "h": 80,
+      "title": "UUID 복사",
+      "page": "parts"
+    },
+    "cmp-shape-b.dc.html": {
+      "x": 1920,
+      "y": 660,
+      "w": 560,
+      "h": 256,
+      "title": "표 모양 고르기",
+      "page": "parts"
+    },
+    "cmp-multi.dc.html": {
+      "x": 0,
+      "y": 1036,
+      "w": 480,
+      "h": 480,
+      "title": "여럿 고르기",
+      "page": "parts"
+    },
+    "cmp-tags.dc.html": {
+      "x": 560,
+      "y": 1036,
+      "w": 480,
+      "h": 100,
+      "title": "낱말 여럿 적기",
+      "page": "parts"
+    },
+    "cmp-index.dc.html": {
+      "x": 1120,
+      "y": 1036,
+      "w": 1040,
+      "h": 420,
+      "title": "지식베이스 화면의 색인 절",
+      "page": "parts"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "fail-cause.dc.html",
+    "fail-card.dc.html",
+    "fill-bars.dc.html",
+    "fill-rows.dc.html",
+    "fill-total.dc.html",
+    "result-box.dc.html",
+    "result-fact.dc.html",
+    "result-log.dc.html",
+    "result-fact-log.dc.html",
+    "result-box-log.dc.html",
+    "dash.dc.html",
+    "dash-refused.dc.html",
+    "dash-kept.dc.html",
+    "dash-kept-model.dc.html",
+    "doc-list.dc.html",
+    "doc-view.dc.html",
+    "doc-kept.dc.html",
+    "doc-dropped.dc.html",
+    "doc-waiting.dc.html",
+    "try.dc.html",
+    "try-preparing.dc.html",
+    "dash-failed.dc.html",
+    "dash-failed-model.dc.html",
+    "dash-filling.dc.html",
+    "dash-many.dc.html",
+    "kb-page.dc.html",
+    "kb-ok.dc.html",
+    "kb-dropped.dc.html",
+    "kb-kept.dc.html",
+    "kb-preparing.dc.html",
+    "kb-kept-model.dc.html",
+    "dash-m.dc.html",
+    "dash-m-filling.dc.html",
+    "doc-list-m.dc.html",
+    "kb-page-m.dc.html",
+    "try-m.dc.html",
+    "cmp-nav.dc.html",
+    "cmp-account.dc.html",
+    "cmp-topbar.dc.html",
+    "cmp-badge.dc.html",
+    "cmp-notice.dc.html",
+    "cmp-attn.dc.html",
+    "cmp-stale.dc.html",
+    "cmp-scope.dc.html",
+    "cmp-viewer.dc.html",
+    "cmp-uuid.dc.html",
+    "cmp-shape-b.dc.html",
+    "cmp-multi.dc.html",
+    "cmp-tags.dc.html",
+    "cmp-index.dc.html"
+  ],
+  "notes": {
+    "memo-fail": {
+      "x": -760,
+      "y": 0,
+      "w": 600,
+      "page": "p1",
+      "text": "1. 대시보드에서 실패한 문서를 알리는 자리\n\n전사 지식을 다시 색인한 뒤입니다. 실패한 문서 7건 가운데 5건은 옛 설정의 조각으로 계속 검색되고, 2건은 검색되지 않습니다. 세 안의 문서와 단추는 같습니다.\n\n1a. '확인 필요'에 한 줄. 가장 짧습니다. 왜 실패했는지는 문서 목록을 열어야 압니다.\n1b. '확인 필요'에 까닭까지. 서버를 먼저 고쳐야 하는지, 파일을 고쳐야 하는지가 단추를 누르기 전에 보입니다. 까닭이 여럿이면 줄이 높아집니다.\n1c. 숫자 칸 안에. 숫자 옆에서 바로 누릅니다. '확인 필요'에는 뜨지 않아 다른 알림보다 눈에 덜 띕니다. 그 상자는 보일 줄이 없으면 그리지 않습니다.\n\n고른 안: 1b (2026-12-27, 사용자)\n\n디자인 시스템: Agent OS 디자인 시스템 1797956376-2953"
+    },
+    "memo-fill": {
+      "x": -760,
+      "y": 1020,
+      "w": 600,
+      "page": "p1",
+      "text": "2. 대시보드에서 검색 준비의 진행을 보이는 모양\n\n검색 사본은 조각을 검색 전용 저장소(Qdrant)에 따로 담아 둔 것입니다. 그 자료를 잃어 지식베이스 셋의 사본을 다시 채우는 중입니다. 저절로 시작하고 저절로 끝나서 누를 단추가 없습니다.\n\n2a. 한 줄에 지식베이스마다 막대. 어느 지식베이스가 지금 검색되는지 한눈에 보입니다. 지식베이스가 많으면 줄이 높아집니다.\n2b. 지식베이스마다 한 줄. 지금 재색인의 진행을 보이는 줄과 같은 모양입니다. 같은 설명이 되풀이되고, 다 채운 지식베이스는 줄이 사라집니다.\n2c. 합친 막대 하나. 가장 짧습니다. 어느 지식베이스가 아직 검색되지 않는지는 보이지 않습니다.\n\n고른 안: 2a (2026-12-27, 사용자)"
+    },
+    "memo-result": {
+      "x": -760,
+      "y": 2080,
+      "w": 600,
+      "page": "p1",
+      "text": "3. 지식베이스 화면에서 재색인이 어떻게 끝났는지 보이는 자리\n\n지식베이스 화면의 '색인' 절만 떼어, 끝날 수 있는 네 가지를 위에서 아래로 쌓았습니다. 실제 화면에는 이 가운데 하나만 보입니다.\n\n3a. 늘 알림 상자로. 끝난 결과가 언제나 상자로 보입니다. 모두 성공해도 다음 재색인까지 상자가 남습니다.\n3b. 숫자 칸에 적고 문제만 상자로. 끝난 때와 결과는 '마지막 재색인' 칸에 늘 있고, 손볼 것이 있을 때만 상자가 뜹니다.\n3c. 재색인 기록 표로. 지난 재색인까지 봅니다. 지금 할 일이 있는지는 표의 첫 줄을 읽어야 압니다. 예시의 색인 버전은 기록에 맞춰 5로 적었습니다.\n\n고른 안: 추천한 3b (2026-12-27, 사용자). 사용자의 말: '추천대로 확정하는데 3a에서 지난 재색인 표도 볼 수 있으면 좋을것같은데'\n\n그 말에 따라 재색인 기록을 더한 두 안을 아래에 그렸습니다. 기록은 눌러 펼칩니다. 접으면 한 줄입니다.\n3d. 3b에 기록을 더한 안. 쪽 3의 지식베이스 화면은 이 안으로 그렸습니다.\n3e. 3a에 기록을 더한 안. 모두 성공해도 상자가 남습니다.\n\n마지막으로 고른 안: 3d (2026-12-27, 사용자). 사용자의 말: '3d로 쪽 3 확정'\n\n색인 버전의 번호, 시작한 때, 설정은 지금도 버전마다 남아 있습니다. 끝난 결과(몇 건이 실패했는지)는 그때의 값이 남지 않아 새로 적어 두어야 합니다. 어떻게 남길지는 명세가 정합니다."
+    },
+    "memo-fixed-dash": {
+      "x": -760,
+      "y": 0,
+      "w": 600,
+      "page": "p2",
+      "text": "4. 대시보드의 나머지 알림\n\n알리는 자리는 '확인 필요'로 정해져 있어 한 안만 그렸습니다. 문제가 풀리면 줄이 저절로 사라지고 닫는 단추는 없습니다.\n\n4a. Qdrant에 닿지 못해 검색이 멈췄을 때. 저절로 마치므로 단추가 없습니다.\n4b. Qdrant의 디스크가 찼을 때. 이렇게 까닭을 가려 알릴지는 명세가 정합니다. 자리를 늘리면 저절로 이어진다는 것은 재 보지 않은 어림입니다.\n4c. 재색인했지만 새 조각을 만든 문서가 하나도 없어 옛 색인을 그대로 둘 때. 조각 크기를 바꾼 재색인이라 옛 색인으로 계속 검색됩니다.\n4d. 4c와 같은데 임베딩 모델을 바꾼 재색인일 때. 옛 색인으로는 검색할 수 없어 위험으로 알립니다. 리뷰에서 빠진 상태를 찾아 더했습니다(2026-12-27).\n\n확정: 4a, 4b, 4c (2026-12-27, 사용자). 뒤에 더한 4d도 확정 (2026-12-27, 사용자)"
+    },
+    "memo-fixed-list": {
+      "x": -760,
+      "y": 1020,
+      "w": 600,
+      "page": "p2",
+      "text": "5. 문서 목록\n\n새로 보이는 것은 상태 칸의 첫 네 줄입니다. 실패한 문서는 까닭 아래에 지금 검색되는지를 적습니다. '옛 설정으로 검색 중', '검색은 그대로 됩니다', '검색되지 않습니다' 가운데 하나입니다. 수집 중인 문서에는 Qdrant를 기다린다고 적습니다.\n\n확정: 5 (2026-12-27, 사용자)"
+    },
+    "memo-fixed-doc": {
+      "x": -760,
+      "y": 2220,
+      "w": 600,
+      "page": "p2",
+      "text": "6. 문서 화면\n\n문서 정보 아래의 알림과 '지식베이스' 칸의 글이 상태마다 다릅니다.\n\n6a. 재색인에서 실패해 옛 설정의 조각으로 검색될 때.\n6b. 실패했지만 남아 있는 조각이 지금 설정과 맞을 때.\n6c. 임베딩 모델을 바꾼 재색인에서 실패해 검색에서 빠졌을 때. 조각 목록이 비어 있습니다. 확정한 뒤 '영업 지원'의 색인 버전을 1에서 2로 고쳤습니다. 모델을 바꾸면 옛 버전으로는 검색되지 않습니다. 알림에는 검색되지 않는 지식베이스의 이름을 적었습니다.\n6d. 조각은 만들었는데 Qdrant에 닿지 못해 기다릴 때. 저절로 마치므로 '다시 수집' 단추가 없습니다.\n\n확정: 6a, 6b, 6c, 6d (2026-12-27, 사용자). 뒤에 고친 6c도 다시 확정 (2026-12-27, 사용자)"
+    },
+    "memo-fixed-try": {
+      "x": -760,
+      "y": 3860,
+      "w": 600,
+      "page": "p2",
+      "text": "7. 검색 시험\n\n결과가 나오던 자리에 알림이 뜹니다.\n\n7a. Qdrant에 닿지 못할 때. 요청 식별자로 서버의 로그에서 같은 줄을 찾습니다.\n7b. 검색 사본을 채우는 중일 때. 오류 코드가 7a와 같아, 화면이 둘을 어떻게 가려 알지는 명세가 정합니다. '대시보드에서 진행 보기'는 8c로 갑니다.\n\n확정: 7a, 7b (2026-12-27, 사용자). 뒤에 고친 7b도 다시 확정 (2026-12-27, 사용자)"
+    },
+    "memo-dash3": {
+      "x": -760,
+      "y": 0,
+      "w": 600,
+      "page": "p3",
+      "text": "8. 고른 안으로 그린 대시보드\n\n8a. 조각 크기를 바꾼 재색인 뒤(고른 안 1b). 실패한 7건 가운데 5건은 옛 조각으로 검색됩니다.\n8b. 임베딩 모델을 바꾼 재색인 뒤. 옛 조각을 쓸 수 없어 3건 모두 검색되지 않습니다.\n8c. 검색 사본을 다시 채우는 중(고른 안 2a).\n8d. 알림이 셋 뜬 때. 급한 것부터 위에 둡니다. 검색이 멈춘 때와 함께 뜨면 '계속 검색된다'는 글과 맞지 않아, '디스크가 참'과 함께 그렸습니다. 디스크가 찼을 때 검색이 되는지는 재 보지 않은 어림입니다. 검색이 멈춘 때 실패한 문서의 줄을 어떻게 적을지는 명세가 정합니다.\n\n확정: 8a, 8b, 8c, 8d (2026-12-27, 사용자)"
+    },
+    "memo-kb3": {
+      "x": -760,
+      "y": 1200,
+      "w": 600,
+      "page": "p3",
+      "text": "9. 고른 안으로 그린 지식베이스 화면\n\n바뀐 곳은 위쪽의 '색인' 절뿐입니다. '재색인 기록'을 누르면 표가 펼쳐집니다. 9a만 펼친 채로 그렸습니다.\n\n9d는 개발 문서입니다. 기록에는 실패한 재색인도 색인 버전 3으로 남고, 검색은 색인 버전 2로 계속 답합니다.\n9f는 9d와 같은데 임베딩 모델을 바꾼 재색인일 때입니다. 검색되지 않습니다. 리뷰에서 빠진 상태를 찾아 더했습니다(2026-12-27).\n재색인한 적이 없는 지식베이스의 모습은 그리지 않았습니다. 첫 색인을 기록으로 셀지와 함께 명세가 정합니다.\n\n확정: 9a, 9b, 9c, 9d, 9e (2026-12-27, 사용자). 뒤에 고친 9d와 더한 9f도 확정 (2026-12-27, 사용자)"
+    },
+    "memo-mobile3": {
+      "x": -760,
+      "y": 3560,
+      "w": 600,
+      "page": "p3",
+      "text": "10. 폭 375 화면\n\n단추는 글 아래로 내려가고, 검색 준비의 조각 수는 막대 아래로 내려갑니다. 재색인 기록은 표 대신 재색인마다 한 묶음으로 보입니다.\n\n확정: 10a, 10b, 10c, 10d, 10e (2026-12-27, 사용자)"
+    }
+  },
+  "designSystems": [
+    {
+      "title": "Agent OS 디자인 시스템",
+      "namespace": "agent-os",
+      "artifact": "https://claude.ai/artifact/8ttLDZQqchfD2ao1XG56GH",
+      "version": "1797956376-2953",
+      "copiedAt": "2026-12-24T13:05:00Z"
+    }
+  ]
+}
