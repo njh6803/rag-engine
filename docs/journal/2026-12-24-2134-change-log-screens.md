@@ -141,9 +141,14 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다. `/security
 
 커밋 `3c5ec106`까지 푸시하고 [PR 274](https://github.com/njh6803/rag-engine/pull/274)를 열었다. ruff 둘은 커밋 뒤에 손으로 돌려 둘 다 통과했다. claude-review는 이 커밋을 보고 지적이 없다고 했다. CodeRabbit은 한도에 걸려 있다. PR 273의 요약 코멘트가 07:39(UTC)에 53분 뒤에 풀린다고 적었다. 그 뒤에 `@coderabbitai review`를 남긴다. 그 결과는 이 일지가 아니라 PR 코멘트와 다음 지시문에 적는다.
 
+### CI의 빨강과 dev 합치기
+
+- 회고를 실은 머리 `c90002e7`에서 `web` 잡과, 그것을 모으는 `verify`가 빨갰다. 문서 화면 시험 하나가 목록 응답을 기다리지 않고 수를 찾은 것이고(대기열 `documents-page-count-test-races-list-fetch`), 원인과 고치는 방법을 PR 코멘트에 적었다. 실패한 잡만 한 번 다시 돌려 모두 초록이 됐다. claude-review는 이 머리에도 지적이 없다고 했다.
+- PR 272가 먼저 병합되어 대기열 항목 둘(`cloud-session-manual-setup`, `ui-design-text-checked-after-confirm`)의 승인 줄이 부딪쳤다. PR 272가 이 PR의 회차를 먼저 세고 다음 수를 적어 두어, 두 글을 회차 차례로 이었다.
+
 ## 회고
 
-후보 여덟을 냈고 승인 여섯, 기각 둘이다. 사용자에게 넘긴 것은 없다. 승인한 여섯은 모두 열린 항목이 이미 처방한 사건이라 회차로 셌고, 이 PR에서 반영하지 않는다. 만료할 항목은 없었다.
+후보 아홉을 냈고 승인 일곱, 기각 둘이다. 사용자에게 넘긴 것은 없다. 승인한 일곱은 모두 열린 항목이 이미 처방한 사건이라 회차로 셌고, 이 PR에서 반영하지 않는다. 만료할 항목은 없었다.
 
 - **승인.**
   1. `ui-design-text-checked-after-confirm` 6회차. 쪽 3 아홉 화면을 확정받은 뒤에야 글을 ADR과 용어집과 코드에 대 봤다. 틀린 글이 나왔고, 셀프 리뷰 두 축이 더 찾아 고친 뒤 다시 확정받았다. 예시 줄끼리 어긋난 것(건수, 시각)도 같은 때 나왔다.
@@ -152,6 +157,7 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다. `/security
   4. `merge-md-exceeds-read-cap` 5회차. Bash로 앞 75줄을 읽자 결과가 잘려 "병합 전" 절을 따로 다시 읽었고, 압축 뒤에 나눠서 또 읽었다. 다섯 번째라 chore가 반영할 차례다.
   5. `cloud-session-manual-setup` 11회차(열린 PR 265가 10회차를 먼저 적었다). 커밋 훅을 손으로 깔았고, `origin/HEAD`가 없어 `/security-review`가 처음에 멈췄다.
   6. `extract-tool-results-after-compaction` 24회차. 이 회고에서 `merge.md`를 읽은 호출과 결과의 크기를 세션 기록에서 뽑는 스크립트를 스크래치에 새로 썼다.
+  7. `documents-page-count-test-races-list-fetch` 16회차. 고침이라 횟수를 기다리지 않는 항목이다. `web/`을 고치는 일이라 문서만 담는 이 면제 PR에는 싣지 않고, 따로 된 PR로 고칠지 사용자에게 물었다.
 - **기각.**
   1. 40줄을 넘는 스크립트를 셸에 바로 넣은 것, 맨 `python3`, 하위 폴더로 옮긴 것, `.env`를 빼지 않은 grep. 이미 있는 훅이 막았다.
   2. 판정 명령의 종료 코드를 다른 명령 뒤에서 읽은 것. 이미 있는 훅이 알렸고 따로 다시 돌려 봤다.
@@ -172,5 +178,6 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다. `/security
 - 앞 일지가 물은 db-source 명세의 미리 보기 줄은 닫혔다. 그 명세가 이미 미리 보기를 실행한 일이 감사 기록에 남는다고 적는다.
 - `/ui-design` 6을 고치자는 항목 넷(`ui-design-text-checked-after-confirm`, `ui-design-unreported-divergence`, `ui-design-confirm-question-scope`, `ui-design-fixed-screen-not-reconfirmed`)은 chore 하나로 묶는다. 앞의 둘이 다섯 번을 넘었다. `merge-md-exceeds-read-cap`도 이번에 다섯 번에 닿았다.
 - PR 265와 이 PR은 `.scratch/change-log/plan.md`의 같은 자리에 문단을 더하고 대기열 항목 둘의 승인 줄을 함께 고친다. 나중에 병합하는 쪽이 두 글을 모두 남긴다.
+- 문서 화면 시험을 고치는 PR(대기열 `documents-page-count-test-races-list-fetch`). 한 줄이고 고치는 방법과 빨강을 먼저 보는 방법이 그 항목에 있다. 사용자의 답을 아직 받지 못했다.
 - 주 체크아웃 미갱신: 루트는 미확인. 클라우드 세션이라 보지 못한다. 다음 로컬 세션이 `tidy-checkouts`를 돈다.
 - 원격 브랜치 `docs/change-log-design`과 `claude/pensive-euler-odbcsn`이 남아 있다. 클라우드 세션이 지우는 푸시는 403으로 거절됐다. 이 PR의 브랜치도 병합 뒤에 남을 것으로 본다.
