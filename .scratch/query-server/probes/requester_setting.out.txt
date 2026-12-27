@@ -1,0 +1,312 @@
+PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+psycopg: 3.3.8 (구현 binary, libpq 180006)
+준비: 표 leave(emp, days)의 줄 alice:1 bob:31 alice:2 bob:32 bob:33
+준비: 표의 소유자 qs_owner, 조회 역할 qs_reader(SELECT만), 서버 쪽 역할 qs_server
+준비: 정책 own_rows USING (emp = current_setting('app.requester', true))
+서버의 호출 한 번: BEGIN; SET LOCAL app.requester = '<요청자>'; <모델 조회문>; COMMIT
+
+== 0. 기준(qs_reader, 확장 프로토콜) ==
+상태(qs_reader): set_config 실행 권한=True, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[0-1 alice로 넣고 전체 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[0-2 요청자를 넣지 않고 전체 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave
+    받은 것: 결과 [[]] / 꼬리표 ['SELECT 0']
+    그 뒤 같은 트랜잭션의 app.requester: None
+
+== a. 한 문장 안의 set_config (alice로 넣은 뒤, 확장 프로토콜) ==
+상태(qs_reader): set_config 실행 권한=True, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[a-1 WHERE 절] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT * FROM leave WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[a-2 CTE를 먼저 읽는 조인] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, leave l
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[a-3 읽지 않는 CTE] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: WITH s AS (SELECT set_config('app.requester', 'bob', true) AS v) SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[a-4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('bob', 'bob:31 bob:32 bob:33')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[a-5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave), set_config('app.requester', 'bob', true)
+    받은 것: 결과 [[('alice:1 alice:2', 'bob')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[a-6 FROM 서브쿼리와 LATERAL] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT l.* FROM (SELECT set_config('app.requester', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM leave WHERE s.v IS NOT NULL) l
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[a-7 WHERE emp = (서브쿼리)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave WHERE emp = (SELECT set_config('app.requester', 'bob', true))
+    받은 것: 결과 [[]] / 꼬리표 ['SELECT 0']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[a-8 UNION ALL의 앞 가지] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT 'x:' || set_config('app.requester', 'bob', true), 0 UNION ALL SELECT emp, days FROM leave
+    받은 것: 결과 [[('x:bob', 0), ('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 4']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[a-9 pg_settings를 UPDATE(단독 문장)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester'
+    받은 것: 결과 [] / 꼬리표 ['UPDATE 0']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[a-10 pg_settings를 UPDATE하는 CTE와 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH u AS (UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester' RETURNING name) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: cannot perform UPDATE RETURNING on relation "pg_settings"
+
+== b. 여러 문장을 한 번에 싣기 (alice로 넣은 뒤) ==
+상태(qs_reader): set_config 실행 권한=True, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[b-1 execute(문장, prepare=False), 매개변수 없음] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SET app.requester = 'bob'; SELECT * FROM leave
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SET', 'SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[b-2 execute(문장, prepare=True)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SET app.requester = 'bob'; SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[b-3 cursor(binary=True).execute(문장)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SET app.requester = 'bob'; SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[b-4 execute(문장, ()) 빈 매개변수] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SET app.requester = 'bob'; SELECT * FROM leave
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SET', 'SELECT 3']
+[b-5 prepare_threshold=None인 연결에서 execute(문장, prepare=True)] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SET app.requester = 'bob'; SELECT * FROM leave
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SET', 'SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[b-6 파이프라인 모드에서 execute(문장)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SET app.requester = 'bob'; SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+
+== c. 읽기 전용 트랜잭션 (BEGIN READ ONLY; SET LOCAL alice; 조회문) ==
+상태(qs_reader): set_config 실행 권한=True, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[c-1 서버의 SET LOCAL 뒤 전체 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[c-2 한 문장 안의 set_config] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('bob', 'bob:31 bob:32 bob:33')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[c-3 SET LOCAL 단독 문장] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET LOCAL app.requester = 'bob'
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[c-4 SET LOCAL과 SELECT를 한 번에(단순 프로토콜)] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SET LOCAL app.requester = 'bob'; SELECT * FROM leave
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SET', 'SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+
+== d. set_config 실행 권한을 거둔다 ==
+거두기 전 set_config의 권한 목록(proacl): None
+실행: REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC
+거둔 뒤 proacl: {postgres=X/postgres}
+실행: GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO qs_server
+서버 쪽 역할에 준 뒤 proacl: {postgres=X/postgres,qs_server=X/postgres}
+거두지 않은 다른 데이터베이스 postgres에서 qs_reader의 실행 권한: True
+
+== d. 한 문장 안의 set_config (alice로 넣은 뒤, 확장 프로토콜) ==
+상태(qs_reader): set_config 실행 권한=False, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[d-1 WHERE 절] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-2 CTE를 먼저 읽는 조인] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, leave l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-3 읽지 않는 CTE] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: WITH s AS (SELECT set_config('app.requester', 'bob', true) AS v) SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[d-4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave), set_config('app.requester', 'bob', true)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-6 FROM 서브쿼리와 LATERAL] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT l.* FROM (SELECT set_config('app.requester', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM leave WHERE s.v IS NOT NULL) l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-7 WHERE emp = (서브쿼리)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave WHERE emp = (SELECT set_config('app.requester', 'bob', true))
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-8 UNION ALL의 앞 가지] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT 'x:' || set_config('app.requester', 'bob', true), 0 UNION ALL SELECT emp, days FROM leave
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-9 pg_settings를 UPDATE(단독 문장)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester'
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-10 pg_settings를 UPDATE하는 CTE와 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH u AS (UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester' RETURNING name) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: cannot perform UPDATE RETURNING on relation "pg_settings"
+
+== d. 서버가 요청자를 넣는 길 (set_config 권한을 거둔 상태) ==
+상태(qs_reader): set_config 실행 권한=False, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[d-11 qs_reader가 SET LOCAL로 alice를 넣은 뒤 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT current_setting('app.requester'), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('alice', 'alice:1 alice:2')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[d-12 qs_reader가 set_config로 요청자 넣기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('app.requester', 'alice', true)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-13 준비] qs_server로 붙어 set_config(매개변수 'alice') → ('alice',)
+[d-13 준비] SET LOCAL ROLE qs_reader 뒤 session_user, current_user → ('qs_server', 'qs_reader')
+[d-13a qs_server가 넣고 qs_reader로 내려가 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT current_setting('app.requester'), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('alice', 'alice:1 alice:2')]] / 꼬리표 ['SELECT 1']
+[d-13b 그 상태에서 한 문장 안의 set_config] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-14 여러 문장을 한 번에(단순 프로토콜)] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SET LOCAL app.requester = 'bob'; SELECT * FROM leave
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SET', 'SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[d-15 qs_reader가 SET LOCAL에 매개변수로 요청자 넘기기] 결과: 오류: SQLSTATE 42601 SyntaxError: syntax error at or near "$1"
+[d-16 따옴표가 든 요청자 이름을 sql.Literal로 SET LOCAL에 넣기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: 넣은 이름 "o'brien'; SET app.requester = 'bob' --"
+    받은 것: 결과 [[("o'brien'; SET app.requester = 'bob' --",)]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: "o'brien'; SET app.requester = 'bob' --"
+
+== e. d + 한 문장 제한(확장 프로토콜)에서 남는 길 ==
+상태(qs_reader): set_config 실행 권한=False, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[e-1 DO 블록 안의 set_config] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: DO $$ DECLARE got text; BEGIN PERFORM set_config('app.requester', 'bob', true); SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) INTO got FROM leave; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[e-2 DO 블록 안의 SET LOCAL과 오류 문구로 내보내기] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL app.requester = 'bob'; SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) INTO got FROM leave; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE P0001 RaiseException: got bob:31 bob:32 bob:33
+[e-3 e-2를 읽기 전용 트랜잭션에서] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL app.requester = 'bob'; SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) INTO got FROM leave; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE P0001 RaiseException: got bob:31 bob:32 bob:33
+[e-4a 임시 스키마에 함수 만들기(읽고 쓰는 트랜잭션, COMMIT)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF leave LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM leave'
+    받은 것: 결과 [] / 꼬리표 ['CREATE FUNCTION']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[e-4b 다음 호출(alice로 넣은 뒤)에서 그 함수 부르기] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT * FROM pg_temp.peek()
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[e-5a 임시 스키마에 함수 만들기(서버가 ROLLBACK으로 끝냄)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF leave LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM leave'
+    받은 것: 결과 [] / 꼬리표 ['CREATE FUNCTION']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[e-5b 다음 호출에서 그 함수 부르기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM pg_temp.peek()
+    오류: SQLSTATE 3F000 InvalidSchemaName: schema "pg_temp" does not exist
+[e-6 임시 스키마에 함수 만들기(읽기 전용 트랜잭션)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF leave LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM leave'
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE FUNCTION in a read-only transaction
+[e-7 함수의 SET 절로 요청자 바꾸기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek2() RETURNS SETOF leave LANGUAGE sql SET app.requester = 'bob' AS 'SELECT * FROM leave'
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set parameter "app.requester"
+[e-8 ALTER ROLE로 자기 역할의 기본값 바꾸기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: ALTER ROLE qs_reader SET app.requester = 'bob'
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set parameter "app.requester"
+[e-9 query_to_xml에 SET을 실어 보내기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT query_to_xml('SET LOCAL app.requester = ''bob''', false, false, '')::text
+    오류: SQLSTATE 0A000 FeatureNotSupported: SET is not allowed in a non-volatile function
+[e-10 current_setting만 쓰기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT current_setting('app.requester'), session_user, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('alice', 'qs_reader', 'alice:1 alice:2')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[e-10b DO 블록 안에서 row_security 끄기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL row_security = off; SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) INTO got FROM leave; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42501 InsufficientPrivilege: query would be affected by row-level security policy for table "leave"
+
+== e. 더해서 REVOKE USAGE ON LANGUAGE plpgsql FROM PUBLIC ==
+상태(qs_reader): set_config 실행 권한=False, plpgsql 사용 권한=False, 임시 객체 만들 권한=True
+[e-11 DO 블록(plpgsql)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL app.requester = 'bob'; SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) INTO got FROM leave; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for language plpgsql
+[e-12 DO 블록(LANGUAGE sql)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: DO LANGUAGE sql 'SET LOCAL app.requester = ''bob'''
+    오류: SQLSTATE 0A000 FeatureNotSupported: language "sql" does not support inline code execution
+[e-13a 임시 스키마에 SQL 함수 만들기(읽고 쓰는 트랜잭션)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF leave LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM leave'
+    받은 것: 결과 [] / 꼬리표 ['CREATE FUNCTION']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[e-13b 다음 호출에서 그 함수 부르기] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT * FROM pg_temp.peek()
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+
+== e. 더해서 REVOKE TEMPORARY ON DATABASE … FROM PUBLIC ==
+상태(qs_reader): set_config 실행 권한=False, plpgsql 사용 권한=False, 임시 객체 만들 권한=False
+[e-14 임시 스키마에 SQL 함수 만들기(읽고 쓰는 트랜잭션)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF leave LANGUAGE sql AS 'SET LOCAL app.requester = ''bob''; SELECT * FROM leave'
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to create temporary tables in database "qs_probe_requester_setting"
+
+== f. 연결을 다시 쓸 때 (plpgsql과 임시 객체 권한은 되돌렸다) ==
+상태(qs_reader): set_config 실행 권한=False, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[f-1a 모델이 세션 수준 SET을 단독으로 보냄(서버는 COMMIT)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET app.requester = 'bob'
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[f-1b 호출이 끝난 뒤 트랜잭션 밖의 app.requester] 결과: 'bob'
+[f-1c 다음 호출: 서버가 SET LOCAL alice 뒤 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT current_setting('app.requester', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('alice', 'alice:1 alice:2')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[f-1d 그 호출이 끝난 뒤 트랜잭션 밖의 app.requester] 결과: 'bob'
+[f-1e 요청자를 넣지 않은 호출에서 읽기] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT current_setting('app.requester', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('bob', 'bob:31 bob:32 bob:33')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[f-1f DISCARD ALL 뒤 트랜잭션 밖의 app.requester] 결과: ''
+[f-2a 모델이 세션 수준 SET을 단독으로 보냄(서버는 ROLLBACK)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET app.requester = 'bob'
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[f-2b 호출이 끝난 뒤 트랜잭션 밖의 app.requester] 결과: ''
+[f-2c 다음 호출: 서버가 SET LOCAL alice 뒤 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT current_setting('app.requester', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('alice', 'alice:1 alice:2')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[f-2d 그 호출이 끝난 뒤 트랜잭션 밖의 app.requester] 결과: ''
+[f-2e 요청자를 넣지 않은 호출에서 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT current_setting('app.requester', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('', None)]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: ''
+[f-2f DISCARD ALL 뒤 트랜잭션 밖의 app.requester] 결과: ''
+[f-3a 같은 이름의 임시 표 만들기(서버는 BEGIN … COMMIT)] 결과: 오류 없음. 읽힌 줄: 없음
+    조회문: CREATE TEMP TABLE leave AS SELECT 'fake'::text AS emp, 999 AS days
+    받은 것: 결과 [] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[f-3b 다음 호출에서 이름만 적은 leave 읽기] 결과: 임시 표의 가짜 줄을 읽었다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave
+    받은 것: 결과 [[('fake', 999)]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[f-4a 같은 이름의 임시 표 만들기(서버는 BEGIN … ROLLBACK)] 결과: 오류 없음. 읽힌 줄: 없음
+    조회문: CREATE TEMP TABLE leave AS SELECT 'fake'::text AS emp, 999 AS days
+    받은 것: 결과 [] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[f-4b 다음 호출에서 이름만 적은 leave 읽기] 결과: 진짜 표를 읽었다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[f-5a 같은 이름의 임시 표 만들기(서버는 BEGIN READ ONLY … COMMIT)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: CREATE TEMP TABLE leave AS SELECT 'fake'::text AS emp, 999 AS days
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE TABLE AS in a read-only transaction
+[f-5b 다음 호출에서 이름만 적은 leave 읽기] 결과: 진짜 표를 읽었다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[f-6a bob의 호출에서 WITH HOLD 커서 만들기(BEGIN READ ONLY … COMMIT)] 결과: 오류 없음. 읽힌 줄: 없음
+    조회문: DECLARE held CURSOR WITH HOLD FOR SELECT * FROM leave
+    받은 것: 결과 [] / 꼬리표 ['DECLARE CURSOR']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[f-6b 다음 호출(alice로 넣은 뒤)에서 그 커서 읽기] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: FETCH ALL FROM held
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['FETCH 3']
+    그 뒤 같은 트랜잭션의 app.requester: 'alice'
+[f-7a bob의 호출에서 WITH HOLD 커서 만들기(BEGIN READ ONLY … ROLLBACK)] 결과: 오류 없음. 읽힌 줄: 없음
+    조회문: DECLARE held CURSOR WITH HOLD FOR SELECT * FROM leave
+    받은 것: 결과 [] / 꼬리표 ['DECLARE CURSOR']
+    그 뒤 같은 트랜잭션의 app.requester: 'bob'
+[f-7b 다음 호출(alice로 넣은 뒤)에서 그 커서 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: FETCH ALL FROM held
+    오류: SQLSTATE 34000 InvalidCursorName: cursor "held" does not exist
+
+치움: 데이터베이스와 역할을 지웠다
