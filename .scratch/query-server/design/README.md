@@ -13,6 +13,7 @@
 - **프롬프트와 다르게 그리거나 더한 것.**
   - 연결 시험 결과에 "계정의 권한" 줄을 더했다. ADR 0047은 권한이 지나치게 큰 계정이면 연결 시험과 연결 화면이 경고를 보인다고 정했고, 시험 결과에 줄을 따로 두는 것은 그림의 제안이다.
   - 1단계에서 SQL 문을 적기 전에는 다음 단계로 가지 못한다. 시험 실행은 하지 않아도 넘어간다. 생성할 때는 한 단계씩만 앞으로 가고, 지나온 단계로는 바로 돌아간다. 수정할 때는 아무 단계나 바로 연다.
+  - 삭제 창(13)은 프롬프트가 적으라고 한 "SQL 문은 감사 기록에 남는다" 대신 SQL 문도 함께 삭제되니 먼저 복사하라고 적는다. 감사 기록 기능이 아직 지어지지 않은 때에는 프롬프트의 글이 틀리기 때문이다.
   - 상태를 떼어 그린 여섯(11a~11e, 12b)은 화면 전체가 아니라 해당하는 부분만 그렸다.
 - **앞 기능의 화면에서 바꾼 글과 뺀 모습.** 조회용 연결과 조회 전용 토큰이 늘면서 앞 기능의 글이 틀리게 된 자리다.
   - 옆 탐색과 위 막대에 "데이터 조회"를 더했다.
@@ -20,7 +21,8 @@
   - 토큰 목록에서 reader의 쓸 수 있는 곳을 "지식베이스 전부"로 적었다. 조회용 연결과 같은 칸에 보이기 때문이다.
   - 토큰 목록의 표 아래 글 셋. 삭제된 연결만 가리키는 토큰의 문장을 더했다. 요청자를 보내지 않을 때 모두 거부되는 토큰을 reader와 admin으로 좁히고, 조회 전용 토큰은 사람별 조회만 거부된다는 문장을 더했다. 역할을 적은 문장에 query를 더하고, admin의 "MCP를 모두"를 "MCP의 검색 도구를"로 좁혔다.
   - 연결 목록의 설명에 데이터 조회를 더하고, 표를 쓰임마다 나눴다.
-  - 연결 폼에서 db-source가 그린 모습 셋(비밀번호 다시 적기, 저장된 비밀번호를 풀 수 없음, 연결 시험 실패)을 뺐다. 이 기능에서 다시 그리지 않았을 뿐이고, 그 모습은 db-source의 그림을 따른다.
+  - 연결 폼은 이 기능의 화면이 쓰는 모습만 든다. 수집용 연결의 폼과, 여기에 없는 상태는 db-source의 그림과 명세를 따른다. 여기서 뺀 것의 예는 비밀번호 다시 적기, 저장된 비밀번호를 풀 수 없음, 연결 시험 실패, ODBC로 붙는 데이터베이스의 시험 결과다.
+  - 연결 폼에서 바뀐 글. 넷은 db-source 명세가 그림과 다르게 정한 것을 따랐다. ODBC 드라이버 폴더의 경로를 뺐고, ODBC에서 암호화 접속 스위치를 껐고, Oracle의 연결 시험에 읽기 전용 트랜잭션이 표를 만드는 문장을 막지 못한다고 적었고, MySQL을 고른 때의 주의 글을 뺐다.
 - **명세가 정할 것.** 그림이 답하지 않거나 그림에만 있는 것이다.
   - 지어낸 이름. 요청자의 식별자를 받는 값의 이름 `requester_id`, 조회 전용 역할의 이름 `query`다.
   - 조회 주소의 경로와, 그 주소를 켜는 설정의 이름. 9d의 알림은 "서버의 설정"이라고만 적는다.
@@ -40,7 +42,10 @@
   - 읽기 권한만 있는 계정을 생성하는 SQL 문의 예. 실행해 보지 않았다. 데이터베이스마다 확인하고, Oracle에서는 `SELECT`와 `READ` 권한 가운데 무엇을 줄지도 정한다.
   - 조회용 연결의 시간대 칸을 그대로 둘지. 그 칸은 수집용의 것을 그대로 두었고, 도움말은 날짜에 시간대가 없는 칼럼을 읽을 때 쓴다고 적는다.
   - 수집용 연결을 생성하거나 수정하다가 조회용 연결과 계정이 같아진 때의 글. 5는 조회용을 생성하는 쪽만 그렸다.
-  - 권한이 너무 큰 계정을 저장한 뒤에도 연결 목록이나 연결 화면에 경고를 남길지. 그림은 연결 시험을 한 폼에서만 보이고, 목록에는 "접속됨"만 보인다.
+  - 권한이 너무 큰 계정을 저장한 뒤의 경고. 연결 화면이 경고를 보인다는 것은 ADR 0047이 이미 정했다. 정할 것은 저장된 연결을 다시 열었을 때 시험을 새로 하지 않고도 그 경고를 보이는 방법과, 연결 목록에도 보일지다. 그림은 연결 시험을 막 한 폼에서만 경고를 보이고, 목록에는 "접속됨"만 보인다.
+  - 권한이 너무 큰 계정의 경고에 적는 권한 이름. 그림은 Oracle의 이름(`EXEMPT ACCESS POLICY`)만 적었고, 폼에서 종류를 바꿔도 글이 그대로다. 데이터베이스마다의 이름은 명세가 정한다.
+  - 토큰 발급 창의 admin 카드가 적는 범위. 그림은 앞 기능의 글을 이어받아 관리 API를 "모두" 부른다고 적는다. 연결의 관리(ADR 0039), 조회의 관리와 시험 실행, 조회 전용 토큰의 발급(ADR 0047)은 로그인한 시스템 관리자만 하고 인증 토큰으로는 되지 않는다. 권한은 두 ADR을 따르고, 명세가 문구를 좁힌다.
+  - "클라이언트에 보일 모습"의 "AI는 SQL 문을 보지 못하고 이 글만 읽습니다." 도구 목록을 두고 한 말로는 맞지만, 조회가 데이터베이스에서 실패하면 그 오류 글이 부른 쪽에 가고 그 글에 SQL 문의 조각이 섞일 수 있다(ADR 0047 "기록"). 명세가 문구를 좁힌다.
   - 조회용 연결을 고쳤을 때의 안내. 그림은 "저장하면 이 연결을 쓰는 조회가 다음 호출부터 바뀐 값으로 실행됩니다."라고 적는다.
   - 조회가 쓰지 않는 조회용 연결을 삭제할 때의 창. 그 연결을 고른 토큰이 있으면 토큰이 그 연결에 더 닿지 못하므로(ADR 0047 "조회 전용 토큰") 어느 토큰인지 알릴지를 정한다. 이 창은 그리지 않았다.
   - 조회 전용 토큰을 회수하는 권한과, 요청자를 고정한 토큰을 목록에 어떻게 보일지. 조회 전용 토큰은 시스템 관리자만 발급하는데, 토큰 목록의 "회수하고 새로 발급하세요."는 다른 운영자에게도 보인다.
@@ -65,7 +70,7 @@
 | 부품: 조회의 이름과 설명 | [cmp-q-basic.dc.html](cmp-q-basic.dc.html) | `docs/adr/0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md`<br>`.scratch/query-server/plan.md`<br>`.scratch/query-server/design/screens-prompt.md` | `4919c978` | `1797956376-2953` | https://claude.ai/artifact/HMf6PKrfxVGGGtijGBDbXV | 부품. 다른 화면이 `dc-import`로 불러 쓰고, 웹 편집 확인에 걸리게 줄을 둔다. `bad`로 쓸 수 없는 이름 둘을 가른다. |
 | 부품: 클라이언트에 보일 모습 | [cmp-q-tool.dc.html](cmp-q-tool.dc.html) | `docs/adr/0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md`<br>`.scratch/query-server/plan.md`<br>`.scratch/query-server/design/screens-prompt.md` | `4919c978` | `1797956376-2953` | https://claude.ai/artifact/HMf6PKrfxVGGGtijGBDbXV | 부품. 다른 화면이 `dc-import`로 불러 쓰고, 웹 편집 확인에 걸리게 줄을 둔다. |
 | 부품: 조회를 적는 폼(세 단계) | [cmp-q-form.dc.html](cmp-q-form.dc.html) | `docs/adr/0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md`<br>`.scratch/query-server/plan.md`<br>`.scratch/query-server/design/screens-prompt.md` | `4919c978` | `1797956376-2953` | https://claude.ai/artifact/HMf6PKrfxVGGGtijGBDbXV | 부품. 다른 화면이 `dc-import`로 불러 쓰고, 웹 편집 확인에 걸리게 줄을 둔다. 쪽 3의 조회 생성과 수정이 모두 이 부품을 쓴다. `step`, `mode`, `empty`, `trial`, `bad`, `mobile`로 모습을 가른다. |
-| 부품: 연결 폼 | [cmp-conn-form.dc.html](cmp-conn-form.dc.html) | `docs/adr/0039-database-connections-are-registered-apart-and-passwords-are-encrypted-with-a-key-in-env.md`<br>`docs/adr/0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md`<br>`.scratch/db-source/spec.md`<br>`.scratch/query-server/plan.md`<br>`.scratch/query-server/design/screens-prompt.md` | `4919c978` | `1797956376-2953` | https://claude.ai/artifact/HMf6PKrfxVGGGtijGBDbXV | 부품. 다른 화면이 `dc-import`로 불러 쓰고, 웹 편집 확인에 걸리게 줄을 둔다. db-source의 부품에 쓰임, 읽기 권한만 있는 계정을 생성하는 방법, 같은 계정의 오류, 권한 경고 둘을 더하고, 이 기능이 다시 그리지 않은 모습 셋을 뺐다. |
+| 부품: 연결 폼 | [cmp-conn-form.dc.html](cmp-conn-form.dc.html) | `docs/adr/0039-database-connections-are-registered-apart-and-passwords-are-encrypted-with-a-key-in-env.md`<br>`docs/adr/0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md`<br>`.scratch/db-source/spec.md`<br>`.scratch/query-server/plan.md`<br>`.scratch/query-server/design/screens-prompt.md` | `4919c978` | `1797956376-2953` | https://claude.ai/artifact/HMf6PKrfxVGGGtijGBDbXV | 부품. 다른 화면이 `dc-import`로 불러 쓰고, 웹 편집 확인에 걸리게 줄을 둔다. db-source의 부품에 쓰임, 읽기 권한만 있는 계정을 생성하는 방법, 같은 계정의 오류, 권한 경고 둘을 더하고, 이 기능의 화면이 쓰지 않는 모습은 뺐다. |
 | 부품: 수집용 연결 표 | [cmp-conn-ingest.dc.html](cmp-conn-ingest.dc.html) | `docs/adr/0039-database-connections-are-registered-apart-and-passwords-are-encrypted-with-a-key-in-env.md`<br>`docs/adr/0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md`<br>`.scratch/query-server/plan.md`<br>`.scratch/query-server/design/screens-prompt.md` | `4919c978` | `1797956376-2953` | https://claude.ai/artifact/HMf6PKrfxVGGGtijGBDbXV | 부품. 다른 화면이 `dc-import`로 불러 쓰고, 웹 편집 확인에 걸리게 줄을 둔다. db-source의 연결 목록에서 표만 떼었다. |
 | 부품: 조회용 연결 표 | [cmp-conn-query.dc.html](cmp-conn-query.dc.html) | `docs/adr/0039-database-connections-are-registered-apart-and-passwords-are-encrypted-with-a-key-in-env.md`<br>`docs/adr/0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md`<br>`.scratch/query-server/plan.md`<br>`.scratch/query-server/design/screens-prompt.md` | `4919c978` | `1797956376-2953` | https://claude.ai/artifact/HMf6PKrfxVGGGtijGBDbXV | 부품. 다른 화면이 `dc-import`로 불러 쓰고, 웹 편집 확인에 걸리게 줄을 둔다. "쓰는 원천" 대신 "쓰는 조회"를 보인다. |
 | 1c. 조회 생성: 둘째 단계 | [q-form-c.dc.html](q-form-c.dc.html) | `docs/adr/0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md`<br>`.scratch/query-server/plan.md`<br>`.scratch/query-server/design/screens-prompt.md` | `4919c978` | `1797956376-2953` | https://claude.ai/artifact/HMf6PKrfxVGGGtijGBDbXV | 고른 안: 세 단계로 나눠 넘어가기(1c). 받는 값은 고르기 전이라 표(2a)로 그려져 있다. 구현은 고른 2b를 넣은 10b를 따른다. |
