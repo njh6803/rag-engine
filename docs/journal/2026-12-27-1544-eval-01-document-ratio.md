@@ -42,12 +42,13 @@
 
 - 커밋 `248c4ba2`: 중재 세션의 차례에 18:10~18:34(약 24분) 돌았고 pre-commit이 모두 통과했다. 러너의 pytest는 1419.7초였다. 커밋 전에 `origin/dev`(`966859b6`, 문서와 설계 산출물 두 커밋)를 fast-forward로 받았다.
 - PR `njh6803/rag-engine#276`(base dev): `248c4ba2`에서 검사가 모두 통과했다(`tools/wait_ci.py`의 끝 줄). CodeRabbit은 조치할 코멘트가 없고 claude-review는 지적 없음이라 고친 것도 보류한 것도 없다.
+- 병합 직전에 `origin/dev`가 core 19(`48276863`)로 움직여 합쳤다. 함께 고친 파일은 그 대기열 항목 하나였다. 충돌을 푼 커밋은 전체 pytest를 다시 도므로, 제 줄을 dev의 내용에 맞춰 커밋하고(`git checkout origin/dev -- <파일>`) 충돌 없이 합친 뒤 회차를 다시 적었다. 합친 결과의 전체 시험은 PR의 CI가 돈다.
 
 ## 회고
 
 후보 넷을 냈다. 승인 둘, 기각 둘, 넘김 없음이다. 만료할 대기열 항목은 없었다(`tools/queue_open_rows.py`를 `origin/dev` 기준으로 돌렸다).
 
-- 승인: 55432 포트가 Windows 예약 범위에 들어 있었다. 열린 항목 `test-db-port-excluded-by-windows`가 처방한 사건이라 13회차를 더했다.
+- 승인: 55432 포트가 Windows 예약 범위에 들어 있었다. 열린 항목 `test-db-port-excluded-by-windows`가 처방한 사건이라 14회차를 더했다(13회차는 나란히 병합된 core 19가 먼저 적었다).
 - 승인: 이미 있던 `.scratch/eval-screen/probes/README.md`를 `Write`로 덮었다(위 "갈린 곳"). 커밋 전에 되돌려 잃은 것이 없으므로 손상이 아니다. 새 항목 `write-replaces-existing-file-unnoticed`, 1회차다.
 - 기각: `reaches`의 줄을 바꿔 옛 변이 표의 원문이 0번이 된 것은 있는 검사(`tools/mutate.py --check`)가 알렸다.
 - 기각: 40줄 넘는 heredoc, 판정 명령의 파이프, `.git` 안으로 옮기는 `cd`는 있는 훅이 그 자리에서 막거나 알렸다.
@@ -55,4 +56,4 @@
 ## 다음
 
 - `eval-screen` 티켓 02(질의 하나씩 평가). 티켓 01이 남긴 메모는 그 티켓의 `## Comments`에 있다. 티켓 04는 이 PR과 나란히 다른 세션이 맡았다.
-- 열린 대기열 항목 `test-db-port-excluded-by-windows`가 13회차다. 회차 5 이상이라 chore 묶음의 조건을 채운다.
+- 열린 대기열 항목 `test-db-port-excluded-by-windows`가 14회차다. 회차 5 이상이라 chore 묶음의 조건을 채운다.
