@@ -2,8 +2,8 @@
 값").
 
 작업 단위 안에서 얻는 포트는 `Catalog`, `DocumentStore`, `VectorIndex`, `JobQueue`,
-`SyncRecordStore`, `OperatorStore`, `BackupScheduleStore` 일곱뿐이고 한 연결의 한 트랜잭션을
-공유한다. 나머지는 트랜잭션 밖에서 부른다.
+`SyncRecordStore`, `OperatorStore`, `BackupScheduleStore`, `EvaluationSetStore` 여덟뿐이고 한
+연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션 밖에서 부른다.
 서드파티 예외는 어댑터가 `domain`의 영구·일시 실패 예외(`rag_engine.domain.errors`)로 바꿔 올리고
 메시지는 옮기지 않는다.
 
@@ -85,6 +85,7 @@ from rag_engine.domain.entities import (
     Token,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.operators import (
     LoginClaims,
     LoginEvent,
@@ -968,6 +969,11 @@ class JobQueue(Protocol):
         빈 작업이다. 올린 세대가 채워진 실행 중 작업은 세지 않는다(재시도 소진의 판정)."""
         ...
 
+    async def has_job_finished_after(self, document_id: UUID, moment: datetime) -> bool:
+        """그 문서를 가리키는 작업 가운데 `moment`보다 뒤에 끝난(`succeeded`, `failed`) 것이 있는지
+        본다. 재시도 소진의 판정이 작업이 대기에 든 시각(`run_after`)을 넣어 부른다."""
+        ...
+
     async def extend_lease(self, job: Job, leased_until: datetime) -> None:
         """작업 담당 기록의 만료 시각을 `leased_until`로 늘린다. 작업 행 조건을 지날 때만 쓰고,
         아니면 그 기한이 끝나 다른 작업자가 가져간 것이라 아무것도 쓰지 않고 `AttemptLostError`를
@@ -1419,8 +1425,40 @@ class BackupScheduleStore(Protocol):
         ...
 
 
+class EvaluationSetStore(Protocol):
+    """평가 세트의 표(`eval_sets`)."""
+
+    async def add(self, evaluation_set: EvaluationSet) -> None:
+        """세트를 넣는다. 같은 이름이 이미 있으면 `EvaluationSetNameTakenError`다."""
+        ...
+
+    async def get(self, set_id: UUID) -> EvaluationSet | None:
+        """세트 하나. 없으면 `None`이다."""
+        ...
+
+    async def list_recent(self, limit: int, after: UUID | None) -> list[EvaluationSet]:
+        """최근에 만든 세트부터 `limit`건까지 낸다. `after`를 주면 그 ID의 세트보다 먼저 만든
+        것부터다. 그 ID의 세트가 삭제됐어도 이어 읽는다."""
+        ...
+
+    async def lock(self, set_id: UUID) -> EvaluationSet | None:
+        """세트를 행 잠금을 걸어 읽는다. 세트를 고치거나 삭제하는 요청이 서로를 기다리게 한다.
+        없으면 `None`이다. 잠금 차례는 지식베이스 뒤, 평가 일정 앞이다(eval-screen 명세)."""
+        ...
+
+    async def update(self, evaluation_set: EvaluationSet) -> None:
+        """그 ID의 세트의 이름과 설명을 바꾼다. "수정한 때"는 바꾸지 않는다. 다른 세트의 이름과
+        겹치면 `EvaluationSetNameTakenError`다."""
+        ...
+
+    async def delete(self, set_id: UUID) -> None:
+        """세트를 삭제한다. 딸린 질의, 기대 근거, 평가 실행, 평가 일정은 데이터베이스가 함께
+        삭제한다."""
+        ...
+
+
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 일곱 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 여덟 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -1442,6 +1480,9 @@ class Transaction(Protocol):
 
     @property
     def backup_schedules(self) -> BackupScheduleStore: ...
+
+    @property
+    def evaluation_sets(self) -> EvaluationSetStore: ...
 
 
 class UnitOfWork(Protocol):

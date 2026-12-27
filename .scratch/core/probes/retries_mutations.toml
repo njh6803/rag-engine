@@ -63,7 +63,7 @@ expect_output = ["<IndexStateStatus.FAILED: 'failed'>"]
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
 old = '''    if await transaction.jobs.has_other_job_from_start(document.id, job.id):
-        return False
+        return _Claimant.OTHER
 '''
 new = ''
 
@@ -75,9 +75,9 @@ expect_output = ["Left contains 1 more item"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
-old = '''    return raised is None or raised == document.generation
+old = '''    return _Claimant.THIS_JOB if raised == document.generation else _Claimant.OTHER
 '''
-new = '''    return True
+new = '''    return _Claimant.THIS_JOB
 '''
 
 [[mutation]]
@@ -89,7 +89,7 @@ expect_output = ["Full output truncated"]
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
 old = '''    if document.deleted_at is not None or document.purged_at is not None:
-        return False
+        return _Claimant.OTHER
 '''
 new = ''
 

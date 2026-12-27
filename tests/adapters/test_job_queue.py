@@ -5,16 +5,21 @@ rag_jobs`)은 커밋 때 간다.
 """
 
 import asyncio
+from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
 import psycopg
 import pytest
+import sqlalchemy as sa
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.records import NOW, make_document, seed_source_and_group
+from tests.support.reindex import MOMENT_SECONDS, POLL_LIMIT, POLL_SECONDS, lock_waiters
 
+from rag_engine.adapters.postgres import job_queue
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
-from rag_engine.domain.entities import Document, JobKind, JobStatus
+from rag_engine.domain.entities import Document, Job, JobKind, JobStatus
 from rag_engine.domain.identifiers import new_id
 
 
@@ -185,3 +190,116 @@ async def test_대기_작업을_잠글_문서가_바인드_파라미터_한도�
         )
 
     assert locked == {queued.id}, f"잠긴 문서가 {len(locked)}개로 나왔다"
+
+
+@dataclass(frozen=True, slots=True)
+class _ReversedJobs:
+    """문서 ID 순서는 `front`, `back`인데 대기 작업의 ID 순서는 반대인 두 문서. `earlier_id`는
+    문서가 없는 ID이고 두 문서의 ID보다 작다."""
+
+    earlier_id: UUID
+    front_job: Job
+    back_job: Job
+    front: UUID
+    back: UUID
+
+
+async def _seed_reversed_jobs(unit_of_work: PostgresUnitOfWork) -> _ReversedJobs:
+    earlier_id = new_id()
+    source, group = await seed_source_and_group(unit_of_work)
+    front = make_document(source, group, key="앞.docx")
+    back = make_document(source, group, key="뒤.docx")
+    async with unit_of_work.begin() as transaction:
+        await transaction.documents.add(front)
+        await transaction.documents.add(back)
+        back_job = await transaction.jobs.enqueue(back.id, new_id(), NOW)
+        front_job = await transaction.jobs.enqueue(front.id, new_id(), NOW)
+    assert earlier_id < front.id < back.id
+    assert back_job.id < front_job.id
+    return _ReversedJobs(earlier_id, front_job, back_job, front.id, back.id)
+
+
+async def _wait_for_lock_waiters(engine: AsyncEngine, count: int) -> None:
+    """이 데이터베이스에서 행 잠금을 기다리는 백엔드가 `count`개가 될 때까지 본다."""
+    waiting = 0
+    for _ in range(POLL_LIMIT):
+        waiting = await lock_waiters(engine)
+        if waiting >= count:
+            return
+        await asyncio.sleep(POLL_SECONDS)
+    raise AssertionError(f"행 잠금을 기다리는 연결이 {waiting}개다(기대 {count}개)")
+
+
+def _outcome(result: set[UUID] | BaseException) -> set[UUID] | str:
+    """실패한 호출은 번역 전 SQLSTATE로 낸다. 어댑터는 교착도 다른 일시 실패도 같은
+    `TransientFailure`로 올려, 그것만으로는 무엇이 났는지 가를 수 없다."""
+    if isinstance(result, set):
+        return result
+    cause = result.__context__
+    if isinstance(cause, DBAPIError) and isinstance(cause.orig, psycopg.Error):
+        return f"실패 {cause.orig.sqlstate}"
+    return f"실패 {type(result).__name__}"
+
+
+async def _lock_overlapping(
+    engine: AsyncEngine, gate_job: Job, first_ids: list[UUID], second_ids: list[UUID]
+) -> list[set[UUID] | str]:
+    """`gate_job`의 행을 다른 연결이 쥔 채 두 작업 단위가 차례로 대기 작업을 잠그게 한 뒤 놓는다. 앞
+    호출이 기다리기 시작한 것을 본 뒤에 뒤 호출을 시작하고, 놓으면 앞 호출이 그 행을 먼저 얻는 것을
+    전제로 한다. 이 전제가 어긋나면 고친 코드는 그대로 초록이고 되돌린 코드는 놓칠 수 있다(전제는
+    변이 표의 빨강으로 본다)."""
+    unit_of_work = PostgresUnitOfWork(engine)
+
+    async def lock(document_ids: list[UUID]) -> set[UUID]:
+        async with unit_of_work.begin() as transaction:
+            return await transaction.jobs.lock_queued_documents(document_ids)
+
+    async with engine.begin() as gate:
+        await gate.execute(
+            sa.text("SELECT id FROM jobs WHERE id = :id FOR UPDATE"), {"id": gate_job.id}
+        )
+        first = asyncio.create_task(lock(first_ids))
+        await _wait_for_lock_waiters(engine, 1)
+        second = asyncio.create_task(lock(second_ids))
+        await _wait_for_lock_waiters(engine, 2)
+
+    finished = await asyncio.wait_for(
+        asyncio.gather(first, second, return_exceptions=True), timeout=MOMENT_SECONDS
+    )
+    return [_outcome(result) for result in finished]
+
+
+async def test_한쪽의_묶음_경계를_지나_겹친_대기_작업_잠금은_교착하지_않는다(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 재색인 시작은 문서를 묶음으로 나눠 잠그고, 맞추기 작업은 한 묶음을 문장 하나로 잠근다. 앞
+    # 호출의 묶음은 `[earlier_id, front]`와 `[back]`이고 뒤 호출의 묶음은 `[front, back]` 하나다.
+    monkeypatch.setattr(job_queue, "_LOCK_BATCH", 2)
+    jobs = await _seed_reversed_jobs(PostgresUnitOfWork(engine))
+
+    locked = await _lock_overlapping(
+        engine,
+        jobs.front_job,
+        [jobs.earlier_id, jobs.front, jobs.back],
+        [jobs.front, jobs.back],
+    )
+
+    assert locked == [{jobs.front, jobs.back}, {jobs.front, jobs.back}]
+
+
+async def test_문서_ID를_섞어_넘겨도_대기_작업_잠금은_교착하지_않는다(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 넘긴 순서대로 묶으면 앞 호출의 묶음이 `[back, earlier_id]`와 `[front]`가 되어 뒤 문서를 먼저
+    # 잠근다.
+    monkeypatch.setattr(job_queue, "_LOCK_BATCH", 2)
+    jobs = await _seed_reversed_jobs(PostgresUnitOfWork(engine))
+
+    locked = await _lock_overlapping(
+        engine,
+        jobs.back_job,
+        [jobs.back, jobs.earlier_id, jobs.front],
+        [jobs.front, jobs.back],
+    )
+
+    assert locked == [{jobs.front, jobs.back}, {jobs.front, jobs.back}]

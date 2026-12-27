@@ -66,8 +66,8 @@ def test_분류는_명세의_목록과_같다() -> None:
         "default_reranker_url",
         "admin_page_url",
     }
-    assert len(_handled(Handling.VERBATIM)) == 41
-    assert len(Settings.model_fields) == 46
+    assert len(_handled(Handling.VERBATIM)) == 43
+    assert len(Settings.model_fields) == 48
 
 
 def test_분류가_없는_설정은_싣지_않고_싣지_않은_이름에_든다(

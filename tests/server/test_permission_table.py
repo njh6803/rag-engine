@@ -17,12 +17,17 @@ from tests.support.login_world import (
     live_login_count,
 )
 
+from rag_engine.domain.diag_checks import SCREEN_TOTAL_LIMIT_SECONDS
 from rag_engine.server.contract import contract_document
 from rag_engine.server.permissions import PERMISSIONS, CookieAccess, Permission
 
 LOGIN_PATH = "/api/v1/auth/login"
 NIL_ID = "00000000-0000-7000-8000-000000000000"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
+# 진단 묶음 만들기는 설정의 서비스 이름(tei, reranker)을 실제로 조회하고, 답이 늦으면 점검 하나의
+# 한도인 5초를 기다린 뒤에 201을 낸다. httpx의 기본값도 5초라 그때는 시험이 서버보다 먼저 끊는다.
+# 그래서 점검 전체의 한도(20초)보다 길게 기다린다.
+REQUEST_TIMEOUT_SECONDS = SCREEN_TOTAL_LIMIT_SECONDS + 10
 _PATHS = TypeAdapter(dict[str, dict[str, dict[str, object]]])
 
 
@@ -88,6 +93,7 @@ def _send(server: RunningServer, operation: Operation, headers: dict[str, str]) 
         server.base_url + filled,
         headers=headers,
         json={} if operation.method in {"POST", "PUT", "PATCH"} else None,
+        timeout=REQUEST_TIMEOUT_SECONDS,
     )
     return sent.status_code
 

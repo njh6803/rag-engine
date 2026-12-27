@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     # 검색에 걸린 시간의 줄을 남기는 날수. 지나면 작업자가 하루에 한 번 정리 작업이 도는 때에 함께
     # 지운다(admin 명세 "검색에 걸린 시간의 표").
     search_timing_retention_days: int = Field(default=30, gt=0)
+    # 검색 품질 평가(eval-screen 명세 "설정"). 평가 세트 하나에 담는 질의의 상한과, 평가
+    # 실행, 리랭크 점수와 판정의 기록을 남기는 날수다.
+    evaluation_max_queries: int = Field(default=1000, gt=0)
+    evaluation_retention_days: int = Field(default=90, gt=0)
     mcp_stateless: bool = True
     mcp_json_response: bool = False
 

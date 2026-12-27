@@ -105,6 +105,8 @@ SPEC_PROBLEM_CODES = {
     "backup_in_progress",
     "backup_schedule_not_found",
     "backup_schedule_name_taken",
+    "evaluation_set_not_found",
+    "evaluation_set_name_taken",
     "diagnostic_bundle_not_found",
     "diagnostic_bundle_in_progress",
     "diagnostic_folder_unavailable",
@@ -128,7 +130,7 @@ def test_작업_코드_스물아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_쉰셋이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_쉰다섯이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 

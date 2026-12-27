@@ -24,6 +24,8 @@ OPTIONAL_SETTINGS = [
     ("RAG_DELETED_RETENTION_DAYS", "7", "deleted_retention_days", 7),
     ("RAG_SYNC_RECORD_RETENTION_DAYS", "14", "sync_record_retention_days", 14),
     ("RAG_SEARCH_TIMING_RETENTION_DAYS", "10", "search_timing_retention_days", 10),
+    ("RAG_EVALUATION_MAX_QUERIES", "20", "evaluation_max_queries", 20),
+    ("RAG_EVALUATION_RETENTION_DAYS", "7", "evaluation_retention_days", 7),
     ("RAG_MCP_STATELESS", "false", "mcp_stateless", False),
     ("RAG_MCP_JSON_RESPONSE", "true", "mcp_json_response", True),
     ("RAG_DEFAULT_EMBEDDING_URL", "http://emb:80", "default_embedding_url", "http://emb:80"),
@@ -87,6 +89,8 @@ def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_en
     assert settings.deleted_retention_days == 30
     assert settings.sync_record_retention_days == 90
     assert settings.search_timing_retention_days == 30
+    assert settings.evaluation_max_queries == 1000
+    assert settings.evaluation_retention_days == 90
     assert settings.mcp_stateless is True
     assert settings.mcp_json_response is False
     assert settings.default_embedding_url is None
@@ -287,6 +291,17 @@ def test_리랭커가_없는데_최소_점수가_있어도_설정을_읽는_자�
     default = Settings(_env_file=None).default_knowledge_base()
 
     assert (default.reranker_url, default.min_score) == (None, 0.37)
+
+
+@pytest.mark.parametrize("name", ["RAG_EVALUATION_MAX_QUERIES", "RAG_EVALUATION_RETENTION_DAYS"])
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "abc"])
+def test_평가_설정이_1_이상의_정수가_아니면_시작하지_않는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings()
 
 
 @pytest.mark.parametrize("value", ["-0.01", "1.01", "nan", "inf", "-inf", "abc"])

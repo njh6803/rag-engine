@@ -1,0 +1,141 @@
+# admin 티켓 24(끝내 실패한 문서를 "실패"로 보인다)의 시험 가운데 구현 전부터 초록이던 것과 구현
+# 뒤에 더한 것이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다. 구현 전에 빨강을 본 장면 1~13의
+# 시험은 여기 없다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/admin/probes/final_failure_mutations.toml
+
+[[mutation]]
+name = "결과를 쓰지 않는 현재 버전의 앞 결과도 지운다"
+tests = ["tests/app/test_final_failure.py::test_색인_작업이_결과를_쓰지_않는_현재_버전의_앞_결과는_남는다"]
+expect = "red"
+expect_output = ["'embedding_rejected'>, updated_at=datetime"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/previous_result.py"
+old = '''[version for version in targets.writable if version.id not in unservable],'''
+new = '''list(targets.writable),'''
+
+[[mutation]]
+name = "마지막으로 맡았는지 모르는 작업도 언제나 문서 상태를 쓴다"
+tests = ["tests/app/test_final_failure.py", "-k", "번번이_죽은_작업은_먼저_넣은"]
+expect = "red"
+expect_output = ["<OverallStatus.FAILED: 'failed'> != <OverallStatus.SKIPPED: 'skipped'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/job_failure.py"
+old = '''                    claimant is _Claimant.THIS_JOB
+                    or document.status is DocumentStatus.RECEIVED
+                    or stale
+'''
+new = '''                    True
+                    or document.status is DocumentStatus.RECEIVED
+                    or stale
+'''
+
+[[mutation]]
+name = "검색되는 조각이 있어도 문서를 실패로 쓴다"
+tests = ["tests/app/test_final_failure.py", "-k", "되돌린_문서의_작업자가"]
+expect = "red"
+expect_output = ["<OverallStatus.FAILED: 'failed'> != <OverallStatus.INDEXED: 'indexed'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/job_failure.py"
+old = '''            and state.chunk_count > 0
+        ):
+            searchable = True'''
+new = '''            and state.chunk_count > 0
+        ):
+            searchable = False'''
+
+[[mutation]]
+name = "세대를 보지 않고 저장한 파싱 결과의 문서를 parsed로 쓴다"
+tests = ["tests/app/test_final_failure.py", "-k", "다시_쓰기_직전에_새_내용이_오면"]
+expect = "red"
+expect_output = ["<DocumentStatus.PARSED: 'parsed'> is <DocumentStatus.RECEIVED"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_document.py"
+old = '''        if document is not None and document.generation == claim.generation:
+            await transaction.documents.update(_as_parsed(document, deps.now()))'''
+new = '''        if document is not None:
+            await transaction.documents.update(_as_parsed(document, deps.now()))'''
+
+[[mutation]]
+name = "건너뛴 문서의 새 내용에 앞 결과를 지우지도 낡았다고 보지도 않는다"
+tests = ["tests/app/test_final_failure.py::test_앞_결과가_있는_문서를_바꿔_넣고_임베딩이_끝내_실패하면_이번_까닭이_보인다[새_내용-건너뜀]"]
+expect = "red"
+expect_output = ["<OverallStatus.INDEXED: 'indexed'> != <OverallStatus.FAILED: 'failed'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/previous_result.py"
+old = '''    versions = await live_index_versions(transaction, document.group_id)
+'''
+new = '''    versions: list[IndexVersion] = []
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/job_failure.py"
+old = '''        and state.built_content_hash != document.content_hash
+    )'''
+new = '''        and state.built_content_hash != document.content_hash
+        and False
+    )'''
+
+[[mutation]]
+name = "다른 작업이 끝냈는지 보지 않고 문서를 맡은 것으로 본다"
+tests = ["tests/app/test_final_failure.py", "-k", "지식베이스에_든_문서를_덮지_않는다"]
+expect = "red"
+expect_output = ["<OverallStatus.FAILED: 'failed'> != <OverallStatus.SKIPPED: 'skipped'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/job_failure.py"
+old = '''        return _Claimant.OTHER if settled else _Claimant.UNKNOWN'''
+new = '''        return _Claimant.UNKNOWN'''
+
+[[mutation]]
+name = "채우지 않는 버전을 잠금을 쥔 버전만으로 센다"
+tests = ["tests/app/test_final_failure.py", "-k", "채우지_않는_버전의_앞_결과는_남는다"]
+expect = "red"
+expect_output = ["앞 결과가 이렇게 됐다: None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/previous_result.py"
+old = '''unservable_current_ids(transaction, document.group_id, live)'''
+new = '''unservable_current_ids(transaction, document.group_id, targets.writable)'''
+
+[[mutation]]
+name = "다른 작업이 끝났으면 새 내용을 받은 작업도 아무것도 쓰지 않는다"
+tests = ["tests/app/test_final_failure.py", "-k", "끝나도_새_내용은_실패로_보인다"]
+expect = "red"
+expect_output = ["<OverallStatus.FAILED: 'failed'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/job_failure.py"
+old = '''    if document.status not in (DocumentStatus.SKIPPED, DocumentStatus.FAILED):
+        return False'''
+new = '''    if document.status is DocumentStatus.PARSED:
+        return False'''
+
+[[mutation]]
+name = "다른 작업이 끝났으면 재색인을 받은 작업도 pending을 남긴다"
+tests = ["tests/app/test_final_failure.py", "-k", "재색인의_pending을_남기지_않는다"]
+expect = "red"
+expect_output = ["IndexStateStatus.PENDING"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/job_failure.py"
+old = '''        if state is not None and state.status is IndexStateStatus.PENDING:
+            return False'''
+new = '''        if state is not None and state.status is IndexStateStatus.PENDING:
+            continue'''
+
+[[mutation]]
+name = "언제 끝났든 끝난 작업이 있으면 다시 넣은 작업도 할 일이 없다고 본다"
+tests = ["tests/app/test_final_failure.py", "-k", "다시_넣은_뒤_번번이_죽으면"]
+expect = "red"
+expect_output = ["<OverallStatus.FAILED: 'failed'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''                jobs.c.finished_at > moment,
+'''
+new = ""

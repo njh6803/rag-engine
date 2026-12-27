@@ -39,3 +39,7 @@
 - [ ] 새 오류 코드 `llm_export_not_allowed`, `judge_not_configured`, `judgment_in_progress`, `judgment_not_running`(모두 409)을 코드 목록과 그 시험, 화면의 말 목록에 더한다. 작업의 까닭으로 나가게 된 판정 코드의 말도 더한다. 권한은 `operate`이고 오퍼레이션 수 시험을 둘 올린다. 계약 파일과 화면의 API 코드를 같은 커밋에서 다시 만든다(`.claude/rules/server.md`).
 - [ ] 감사 기록 기능(change-log)이 먼저 병합되어 있으면 판정을 걸고 취소하는 일을 기록 대상에 넣는다. 아직이면 할 일이 없다.
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다. 판정의 시험은 가짜 판정기만 쓰고 진짜 LLM에 요청을 보내지 않는다.
+
+## Comments
+
+- 2026-12-25, 03이 남긴 것. 판정이 닫힌 때는 `eval_runs.judgment_finished_at`에, 보내기 전 확인에 걸려 판정에서 뺀 조각은 `eval_run_hits.judgment_excluded`에 적는 칸으로 두었다. 두 칸은 아직 쓰는 코드가 없다. 판정 작업의 대기 색인과 재예약의 겹침은 09 티켓의 `## Comments`를 따른다. 취소한 판정의 작업이 아직 도는 동안 새 판정 작업이 대기할 수 있어, 판정에서는 그 겹침이 실제로 생긴다.

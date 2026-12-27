@@ -546,8 +546,15 @@ async def test_백업이_도는_동안_작업_담당_기록의_기한이_늘어�
     running = asyncio.create_task(maker.run(job, options, deps=deps, stop=stop))
     await until(lambda: (maker.root / STEM.partial_name).exists())
 
-    await asyncio.sleep(0.6)
+    # 가짜 시계의 첫 값이 STARTED라 첫 갱신은 처음 기한과 같은 값을 쓴다. 기한이 늘어 보이려면
+    # 갱신이 두 번 끝나야 하고 그 시간은 기계의 부하에 따라 달라서, 정한 시간만 자지 않고 값이
+    # 바뀔 때까지 본다. 갱신이 멈췄으면 30초 남짓 뒤에 아래 단언이 실패한다.
     still = await maker.row(job)
+    for _ in range(600):
+        if still.leased_until != job.leased_until:
+            break
+        await asyncio.sleep(0.05)
+        still = await maker.row(job)
     stop.set()
     await asyncio.wait_for(running, 60)
 

@@ -82,7 +82,7 @@ RAG_MAX_UPLOAD_MB=200
 
 증표의 수명은 쉬는 시간보다 짧아야 하고 총 시간은 쉬는 시간 이상이어야 합니다. 범위나 순서를 어기면 서버가 뜨지 않고 `설정 오류: …`로 까닭을 적습니다.
 
-관리자 페이지를 여는 포트는 `.env`의 `RAG_ENGINE_ADMIN_PORT`(기본 8443)와 `RAG_ENGINE_ADMIN_BIND`(기본 `0.0.0.0`)로 바꿉니다. 15절이 적습니다. 검색 지연의 기록을 지우는 기간은 `RAG_SEARCH_TIMING_RETENTION_DAYS`(기본 30)입니다. 검색에 걸린 시간만 남고 질문의 내용은 남지 않습니다.
+관리자 페이지를 여는 포트는 `.env`의 `RAG_ENGINE_ADMIN_PORT`(기본 8443)와 `RAG_ENGINE_ADMIN_BIND`(기본 `0.0.0.0`)로 바꿉니다. 15절이 적습니다. 검색 지연의 기록을 지우는 기간은 `RAG_SEARCH_TIMING_RETENTION_DAYS`(기본 30)입니다. 검색에 걸린 시간만 남고 질문의 내용은 남지 않습니다. 검색 품질 평가의 평가 세트 하나에 담을 수 있는 질의의 수는 `RAG_EVALUATION_MAX_QUERIES`(기본 1000), 평가 결과의 보관 기간(일)은 `RAG_EVALUATION_RETENTION_DAYS`(기본 90)입니다.
 
 ### 3-2. 인증서와 키
 

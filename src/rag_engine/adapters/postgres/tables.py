@@ -1,5 +1,5 @@
-"""표 열셋의 정의(SQLAlchemy Core). 색인 형식의 원천은 alembic 마이그레이션이고 이 파일은 그 모양을
-코드에 둔다.
+"""표 서른의 정의(SQLAlchemy Core). 색인 형식의 원천은 alembic 마이그레이션이고 이 파일은 그
+모양을 코드에 둔다.
 
 칸과 제약은 명세 "데이터 모델과 스키마" 절이다. 마이그레이션과 표·칸의 이름, 널 허용, 색인·유일·
 외래 키가 어긋나지 않는지는 시험이 대 본다(`tests/adapters/test_migrations.py`). 칸의 타입, 서버
@@ -112,6 +112,8 @@ knowledge_bases = sa.Table(
     # 이 지식베이스가 리랭커를 쓰기로 했는지(마이그레이션 0008). 설치에서 리랭커를 뺐다가 다시
     # 넣어도 이 선택을 기억한다. 리랭커 주소는 설치가 정하고 이 칸이 참일 때만 적힌다.
     sa.Column("reranker_enabled", sa.Boolean, nullable=False, server_default=sa.false()),
+    # 이 지식베이스의 조각을 설치 밖의 LLM에 보내도 되는지(마이그레이션 0012). 기본은 거짓이다.
+    sa.Column("llm_export_allowed", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.CheckConstraint("min_score >= 0 AND min_score <= 1", name="min_score_in_unit_range"),
     # 기본 지식베이스 표시가 참인 행은 하나뿐이다.
     sa.Index(
@@ -273,7 +275,8 @@ jobs = sa.Table(
     sa.Column("finished_at", _timestamp()),
     sa.CheckConstraint(
         "kind IN ('index_document', 'sync_source', 'delete_source', 'restore_source', 'cleanup',"
-        " 'backup', 'reconcile_knowledge_base', 'move_source_group')",
+        " 'backup', 'reconcile_knowledge_base', 'move_source_group', 'run_evaluation',"
+        " 'judge_evaluation')",
         name="kind",
     ),
     sa.CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
@@ -281,8 +284,8 @@ jobs = sa.Table(
         "(kind = 'index_document' AND document_id IS NOT NULL AND source_id IS NULL)"
         " OR (kind IN ('sync_source', 'delete_source', 'restore_source', 'move_source_group')"
         " AND source_id IS NOT NULL AND document_id IS NULL)"
-        " OR (kind IN ('cleanup', 'backup', 'reconcile_knowledge_base')"
-        " AND source_id IS NULL AND document_id IS NULL)",
+        " OR (kind IN ('cleanup', 'backup', 'reconcile_knowledge_base', 'run_evaluation',"
+        " 'judge_evaluation') AND source_id IS NULL AND document_id IS NULL)",
         name="references_match_kind",
     ),
     sa.CheckConstraint("jsonb_typeof(options) = 'object'", name="options_is_object"),
@@ -302,7 +305,7 @@ jobs = sa.Table(
     ),
     # 같은 원천의 같은 종류 작업은 대기 중이거나 실행 중일 때 하나뿐이다. 원천이 빈 정리 작업도
     # 하나로 보려고 빈 값끼리 같은 값으로 친다. 맞추기 작업은 실행 중인 것 옆에 대기 작업이 하나
-    # 있을 수 있어 뺀다(바로 아래 색인이 맡는다).
+    # 있을 수 있어 뺀다(바로 아래 색인이 맡는다). 평가와 판정의 작업은 실행마다 따로라서 뺀다.
     sa.Index(
         "uq_jobs_source_id_kind_active",
         "source_id",
@@ -311,7 +314,7 @@ jobs = sa.Table(
         postgresql_nulls_not_distinct=True,
         postgresql_where=sa.text(
             "document_id IS NULL AND status IN ('queued', 'running')"
-            " AND kind <> 'reconcile_knowledge_base'"
+            " AND kind NOT IN ('reconcile_knowledge_base', 'run_evaluation', 'judge_evaluation')"
         ),
     ),
     # 같은 지식베이스의 대기 중인 맞추기 작업은 하나다. 지식베이스 UUID는 옵션에 담겨 있고, UUID가
@@ -322,6 +325,17 @@ jobs = sa.Table(
         unique=True,
         postgresql_nulls_not_distinct=True,
         postgresql_where=sa.text("kind = 'reconcile_knowledge_base' AND status = 'queued'"),
+    ),
+    # 같은 평가 실행의 대기 중인 작업은 종류마다 하나다. 실행 UUID는 옵션에 담겨 있다.
+    sa.Index(
+        "uq_jobs_evaluation_run_queued",
+        "kind",
+        sa.text("(options ->> 'run_id')"),
+        unique=True,
+        postgresql_nulls_not_distinct=True,
+        postgresql_where=sa.text(
+            "kind IN ('run_evaluation', 'judge_evaluation') AND status = 'queued'"
+        ),
     ),
     # 색인 작업이 아닌 작업을 꺼내는 질의를 받는다.
     sa.Index(
@@ -503,4 +517,254 @@ backup_schedules = sa.Table(
     sa.Column("next_run_at", _timestamp()),
     sa.Column("created_at", _timestamp(), nullable=False),
     sa.Column("updated_at", _timestamp(), nullable=False),
+)
+
+
+def _parent(name: str, table: str, *, ondelete: str = "CASCADE") -> sa.Column[object]:
+    """딸린 행의 부모 칸. 부모를 삭제하면 함께 삭제되고, `SET NULL`이면 그 칸만 빈다."""
+    return sa.Column(
+        name,
+        sa.Uuid,
+        sa.ForeignKey(f"{table}.id", ondelete=ondelete),
+        nullable=ondelete == "SET NULL",
+    )
+
+
+def _text_list(name: str) -> sa.Column[object]:
+    return sa.Column(name, ARRAY(sa.Text), nullable=False, server_default=sa.text("'{}'"))
+
+
+# 여기부터 검색 품질 평가의 표 아홉이다(마이그레이션 0012, eval-screen 명세).
+eval_sets = sa.Table(
+    "eval_sets",
+    metadata,
+    _id_column(),
+    sa.Column("name", sa.Text, nullable=False, unique=True),
+    sa.Column("description", sa.Text, nullable=False, server_default=""),
+    # 화면의 "수정한 때". 질의나 기대 근거가 바뀐 때만 바꾼다.
+    sa.Column("modified_at", _timestamp(), nullable=False),
+    sa.Column("created_at", _timestamp(), nullable=False),
+)
+
+eval_queries = sa.Table(
+    "eval_queries",
+    metadata,
+    _id_column(),
+    _parent("eval_set_id", "eval_sets"),
+    sa.Column("position", sa.Integer, nullable=False),
+    sa.Column("query", sa.Text, nullable=False),
+    sa.Column("style", sa.Text, nullable=False),
+    sa.Column("style_auto", sa.Boolean, nullable=False),
+    _text_list("tags"),
+    sa.Column("fingerprint", sa.Text, nullable=False),
+    sa.CheckConstraint("style IN ('sentence', 'keyword')", name="style"),
+    sa.Index("ix_eval_queries_eval_set_id_position", "eval_set_id", "position"),
+)
+
+eval_evidence = sa.Table(
+    "eval_evidence",
+    metadata,
+    _id_column(),
+    _parent("query_id", "eval_queries"),
+    sa.Column("position", sa.Integer, nullable=False),
+    # 문서를 외래 키로 가리키지 않는다. 원천 이름과 키가 같은 문서가 다시 들어오면 그 문서다.
+    sa.Column("source_name", sa.Text, nullable=False),
+    sa.Column("document_key", sa.Text, nullable=False),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("passage", sa.Text),
+    sa.Column("page", sa.Integer),
+    # 글귀나 쪽이 문서에 있는지의 지난 확인 결과와 그때 읽은 파싱 결과의 파싱한 때.
+    sa.Column("check_found", sa.Boolean),
+    sa.Column("checked_parsed_at", _timestamp()),
+    sa.CheckConstraint(
+        "kind IN ('passage', 'page', 'document') AND (kind = 'passage') = (passage IS NOT NULL)"
+        " AND (kind = 'page') = (page IS NOT NULL)",
+        name="kind_fields",
+    ),
+    sa.Index("ix_eval_evidence_query_id_position", "query_id", "position"),
+)
+
+eval_schedules = sa.Table(
+    "eval_schedules",
+    metadata,
+    _id_column(),
+    _parent("eval_set_id", "eval_sets"),
+    _parent("knowledge_base_id", "knowledge_bases"),
+    sa.Column("rerank", sa.Boolean, nullable=False),
+    sa.Column("judge", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("schedule", sa.Text, nullable=False),
+    sa.Column("enabled", sa.Boolean, nullable=False),
+    sa.Column("next_run_at", _timestamp()),
+    sa.Column("last_enabled_at", _timestamp(), nullable=False),
+    # 지표가 기준 실행보다 이만큼 떨어지면 알린다.
+    sa.Column("drop_threshold", sa.Numeric(4, 3), nullable=False, server_default="0.02"),
+    sa.Column("created_at", _timestamp(), nullable=False),
+    sa.Column("updated_at", _timestamp(), nullable=False),
+    sa.UniqueConstraint("eval_set_id", "knowledge_base_id"),
+    sa.CheckConstraint("drop_threshold > 0 AND drop_threshold <= 1", name="drop_threshold"),
+    sa.Index("ix_eval_schedules_knowledge_base_id", "knowledge_base_id"),
+)
+
+eval_runs = sa.Table(
+    "eval_runs",
+    metadata,
+    _id_column(),
+    _parent("eval_set_id", "eval_sets"),
+    _parent("knowledge_base_id", "knowledge_bases"),
+    _parent("schedule_id", "eval_schedules", ondelete="SET NULL"),
+    sa.Column("status", sa.Text, nullable=False),
+    # 그때의 이름과 세트의 상태. 뒤에 고쳐도 이 값이 남는다.
+    sa.Column("eval_set_name", sa.Text),
+    sa.Column("knowledge_base_name", sa.Text),
+    sa.Column("eval_set_modified_at", _timestamp()),
+    sa.Column("eval_set_fingerprint", sa.Text),
+    sa.Column("rerank", sa.Boolean, nullable=False),
+    sa.Column("judge", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("started_by_kind", sa.Text, nullable=False),
+    sa.Column("started_by_name", sa.Text, nullable=False),
+    sa.Column("cancelled_by_kind", sa.Text),
+    sa.Column("cancelled_by_name", sa.Text),
+    sa.Column("requested_at", _timestamp(), nullable=False),
+    sa.Column("started_at", _timestamp()),
+    sa.Column("finished_at", _timestamp()),
+    sa.Column("cancelled_at", _timestamp()),
+    # 작업자가 돌기 시작할 때의 지식베이스 설정.
+    sa.Column("chunking", JSONB),
+    sa.Column("embedding_model", sa.Text),
+    sa.Column("reranker_enabled", sa.Boolean),
+    sa.Column("reranker_model", sa.Text),
+    sa.Column("min_score", sa.Float),
+    sa.Column("candidates", sa.Integer),
+    # 외래 키가 아니다. 색인 버전은 정리되어도 실행에 적힌 값은 남는다.
+    sa.Column("index_version_id", sa.Uuid),
+    sa.Column("index_version_number", sa.Integer),
+    sa.Column("changed_index_version_number", sa.Integer),
+    sa.Column("failure_code", sa.Text),
+    sa.Column("measured_count", sa.Integer),
+    sa.Column("not_started_reason", sa.Text),
+    sa.Column("is_baseline", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("baseline_set_at", _timestamp()),
+    sa.Column("judge_job_id", sa.Uuid),
+    sa.Column("judgment_status", sa.Text, nullable=False, server_default="none"),
+    sa.Column("judgment_skip_reason", sa.Text),
+    sa.Column("judge_model", sa.Text),
+    sa.Column("judge_prompt_version", sa.Integer),
+    # 판정이 닫힌 때. `finished_at`은 평가가 끝난 때라 따로 둔다.
+    sa.Column("judgment_finished_at", _timestamp()),
+    sa.Column("judgment_failure_code", sa.Text),
+    sa.Column("judgment_failure_category", sa.Text),
+    sa.Column("metrics", JSONB),
+    sa.CheckConstraint(
+        "status IN ('queued', 'running', 'completed', 'failed', 'cancelled', 'not_started')",
+        name="status",
+    ),
+    sa.CheckConstraint(
+        "judgment_status IN ('none', 'queued', 'running', 'completed', 'failed', 'skipped',"
+        " 'stopped', 'cancelled')",
+        name="judgment_status",
+    ),
+    sa.CheckConstraint(
+        "started_by_kind IN ('account', 'token', 'schedule')", name="started_by_kind"
+    ),
+    sa.CheckConstraint(
+        "cancelled_by_kind IN ('account', 'token', 'schedule')", name="cancelled_by_kind"
+    ),
+    sa.Index("ix_eval_runs_eval_set_id_knowledge_base_id", "eval_set_id", "knowledge_base_id"),
+    sa.Index("ix_eval_runs_knowledge_base_id", "knowledge_base_id"),
+    sa.Index("ix_eval_runs_schedule_id", "schedule_id"),
+    # 같은 평가 세트와 지식베이스의 기준 실행은 하나다.
+    sa.Index(
+        "uq_eval_runs_baseline",
+        "eval_set_id",
+        "knowledge_base_id",
+        unique=True,
+        postgresql_where=sa.text("is_baseline"),
+    ),
+)
+
+eval_run_queries = sa.Table(
+    "eval_run_queries",
+    metadata,
+    _id_column(),
+    _parent("run_id", "eval_runs"),
+    # 시작할 때의 질의 사본. 원래 질의는 값으로만 가리킨다.
+    sa.Column("query_id", sa.Uuid, nullable=False),
+    sa.Column("position", sa.Integer, nullable=False),
+    sa.Column("query", sa.Text, nullable=False),
+    sa.Column("style", sa.Text, nullable=False),
+    _text_list("tags"),
+    sa.Column("evidence", JSONB, nullable=False),
+    sa.Column("fingerprint", sa.Text, nullable=False),
+    # 아래는 잰 결과라 재기 전에는 비어 있다.
+    sa.Column("outcome", sa.Text),
+    sa.Column("unevaluable_evidence", JSONB),
+    sa.Column("miss_cause", sa.Text),
+    sa.Column("stage_scores", JSONB),
+    sa.CheckConstraint("style IN ('sentence', 'keyword')", name="style"),
+    sa.CheckConstraint(
+        "miss_cause IN ('no_matching_chunk', 'not_in_candidates', 'lost_in_fusion',"
+        " 'lost_in_rerank')",
+        name="miss_cause",
+    ),
+    sa.Index("ix_eval_run_queries_run_id_position", "run_id", "position"),
+)
+
+eval_run_hits = sa.Table(
+    "eval_run_hits",
+    metadata,
+    _id_column(),
+    _parent("run_query_id", "eval_run_queries"),
+    # 문서는 값으로만 가리킨다. 완전히 삭제한 문서의 글을 비울 때 이 값으로 찾는다.
+    sa.Column("document_id", sa.Uuid, nullable=False),
+    sa.Column("source_name", sa.Text, nullable=False),
+    sa.Column("document_key", sa.Text, nullable=False),
+    sa.Column("document_name", sa.Text, nullable=False),
+    sa.Column("section_path", ARRAY(sa.Text)),
+    sa.Column("content", sa.Text),
+    sa.Column("vector_rank", sa.Integer),
+    sa.Column("vector_score", sa.Float),
+    sa.Column("keyword_rank", sa.Integer),
+    sa.Column("keyword_score", sa.Float),
+    sa.Column("fused_rank", sa.Integer),
+    sa.Column("fused_score", sa.Float),
+    sa.Column("rerank_rank", sa.Integer),
+    sa.Column("rerank_score", sa.Float),
+    sa.Column(
+        "matched_evidence", ARRAY(sa.Integer), nullable=False, server_default=sa.text("'{}'")
+    ),
+    sa.Column("relevant", sa.Boolean),
+    sa.Column("evidence_added_at", _timestamp()),
+    sa.Column("evidence_added_by_kind", sa.Text),
+    sa.Column("evidence_added_by_name", sa.Text),
+    # 보내기 전에 본 문서가 지금은 그 지식베이스의 것이 아니라 판정에서 뺀 조각. 판정값이
+    # 아직 없는 조각과 가려, 진행의 분모가 뒤의 문서 변경에 흔들리지 않게 한다.
+    sa.Column("judgment_excluded", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Index("ix_eval_run_hits_run_query_id", "run_query_id"),
+    sa.Index("ix_eval_run_hits_document_id", "document_id"),
+)
+
+# 다시 계산하지 않으려고 두는 기록 둘. 글은 없고 해시만 있다.
+eval_rerank_scores = sa.Table(
+    "eval_rerank_scores",
+    metadata,
+    _id_column(),
+    sa.Column("model", sa.Text, nullable=False),
+    sa.Column("query_sha256", sa.Text, nullable=False),
+    sa.Column("text_sha256", sa.Text, nullable=False),
+    sa.Column("score", sa.Float, nullable=False),
+    sa.Column("last_used_at", _timestamp(), nullable=False),
+    sa.UniqueConstraint("model", "query_sha256", "text_sha256"),
+)
+
+eval_judgments = sa.Table(
+    "eval_judgments",
+    metadata,
+    _id_column(),
+    sa.Column("query_sha256", sa.Text, nullable=False),
+    sa.Column("text_sha256", sa.Text, nullable=False),
+    sa.Column("model", sa.Text, nullable=False),
+    sa.Column("prompt_version", sa.Integer, nullable=False),
+    sa.Column("relevant", sa.Boolean, nullable=False),
+    sa.Column("last_used_at", _timestamp(), nullable=False),
+    sa.UniqueConstraint("model", "prompt_version", "query_sha256", "text_sha256"),
 )

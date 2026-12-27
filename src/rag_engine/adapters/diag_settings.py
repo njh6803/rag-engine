@@ -47,6 +47,9 @@ _VERBATIM: Final = (
     "deleted_retention_days",
     "sync_record_retention_days",
     "search_timing_retention_days",
+    "evaluation_retention_days",
+    # 검색 품질 평가
+    "evaluation_max_queries",
     # MCP
     "mcp_stateless",
     "mcp_json_response",

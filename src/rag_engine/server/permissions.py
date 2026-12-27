@@ -137,6 +137,11 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "reindex_knowledge_base": _OPERATE_BY_ANY,
     "ingest_document": _OPERATE_BY_ANY,
     "delete_ingested_document": _OPERATE_BY_ANY,
+    "list_evaluation_sets": _OPERATE_BY_ANY,
+    "create_evaluation_set": _OPERATE_BY_ANY,
+    "get_evaluation_set": _OPERATE_BY_ANY,
+    "update_evaluation_set": _OPERATE_BY_ANY,
+    "delete_evaluation_set": _OPERATE_BY_ANY,
 }
 
 # 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인).

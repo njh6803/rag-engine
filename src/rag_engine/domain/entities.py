@@ -117,11 +117,13 @@ class IndexStateStatus(StrEnum):
 
 
 class JobKind(StrEnum):
-    """작업의 종류 여덟. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+    """작업의 종류 열. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
     `delete_source`, `restore_source`, `move_source_group`)은 원천을 가리킨다. 정리 작업(`cleanup`),
     백업 작업(`backup`), 맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기
     작업은 지식베이스의 UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다).
-    작업자가 색인 작업보다 먼저 꺼내는 일곱은 `NON_INDEX_JOB_KINDS`다."""
+    평가 작업(`run_evaluation`)과 판정 작업(`judge_evaluation`)도 문서와 원천을 가리키지 않고 평가
+    실행의 UUID를 옵션의 `run_id`에 담는다. 작업자가 색인 작업보다 먼저 꺼내는 아홉은
+    `NON_INDEX_JOB_KINDS`다."""
 
     INDEX_DOCUMENT = "index_document"
     SYNC_SOURCE = "sync_source"
@@ -131,6 +133,8 @@ class JobKind(StrEnum):
     CLEANUP = "cleanup"
     BACKUP = "backup"
     RECONCILE_KNOWLEDGE_BASE = "reconcile_knowledge_base"
+    RUN_EVALUATION = "run_evaluation"
+    JUDGE_EVALUATION = "judge_evaluation"
 
 
 # 작업자가 색인 작업보다 먼저 꺼내는 작업(명세 "작업 대기열").
@@ -143,6 +147,8 @@ NON_INDEX_JOB_KINDS: Final = frozenset(
         JobKind.CLEANUP,
         JobKind.BACKUP,
         JobKind.RECONCILE_KNOWLEDGE_BASE,
+        JobKind.RUN_EVALUATION,
+        JobKind.JUDGE_EVALUATION,
     }
 )
 
