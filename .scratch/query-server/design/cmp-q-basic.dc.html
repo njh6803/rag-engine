@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 조회의 이름과 설명</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<section data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" aria-labelledby="q-basic" style="color: var(--text); font-family: var(--sans);">
+<h2 id="q-basic" class="text-body font-semibold" style="margin: 0;">이름과 설명</h2>
+<sc-if value="{{ fine }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="{{ name }}" help="AI 클라이언트의 도구 이름이 됩니다. 영문 소문자, 숫자, _, -로 63자까지 적습니다."></x-import></sc-if>
+<sc-if value="{{ wrong }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="{{ name }}" error="{{ why }}"></x-import></sc-if>
+<x-import component-from-global-scope="AgentOsUi.TextField" variant="multi" rows="3" label="설명" value="{{ desc }}" help="AI가 이 글을 읽고 언제 부를지 정합니다. 무엇을 돌려주는지, 비슷한 조회가 있으면 언제 그것을 쓰는지 적습니다."></x-import>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"empty": {"editor": "boolean", "default": false}, "bad": {"editor": "enum", "options": ["none", "reserved", "taken"], "default": "none"}, "$preview": {"width": 640, "height": 260}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const empty = this.props.empty ?? false;
+    const bad = this.props.bad ?? 'none';
+    const names = { none: 'my_leave_history', reserved: 'search', taken: 'my_leave_balance' };
+    const whys = { none: '', reserved: '검색 도구가 쓰는 이름이라 쓸 수 없습니다. 다른 이름을 적으세요.', taken: '다른 조회가 이미 쓰는 이름입니다. 다른 이름을 적으세요.' };
+    return {
+      fine: bad === 'none', wrong: bad !== 'none', why: whys[bad],
+      name: empty ? '' : names[bad],
+      desc: empty ? '' : '요청한 사람이 정한 기간에 쓴 휴가를 시작일이 늦은 것부터 돌려준다. 남은 휴가 일수는 my_leave_balance를 쓴다.'
+    };
+  }
+}
+</script>
+</body>
+</html>

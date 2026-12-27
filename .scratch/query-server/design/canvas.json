@@ -1,0 +1,884 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-27T12:49:54Z"
+ },
+ "title": "rag-engine query-server 화면 · screens-prompt.md",
+ "launch": {
+  "view": "canvas",
+  "page": "p3"
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "name": "1. 고를 화면"
+  },
+  {
+   "id": "p2",
+   "name": "2. 정해진 화면"
+  },
+  {
+   "id": "p3",
+   "name": "3. 고른 안으로 그린 화면"
+  },
+  {
+   "id": "parts",
+   "name": "부품"
+  }
+ ],
+ "boards": {
+  "q-form-a.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 2560,
+   "title": "1a. 조회 생성: 위에서 아래로 한 줄",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-form-b.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1440,
+   "h": 1520,
+   "title": "1b. 조회 생성: 왼쪽에 적고 오른쪽에서 실행",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-form-c.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1280,
+   "h": 1400,
+   "title": "1c. 조회 생성: 세 단계 가운데 둘째",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-form-c-s1.dc.html": {
+   "x": 4240,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "1c. 조회 생성: 세 단계 가운데 첫째",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-form-c-s3.dc.html": {
+   "x": 5600,
+   "y": 0,
+   "w": 1280,
+   "h": 1120,
+   "title": "1c. 조회 생성: 세 단계 가운데 셋째",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "param-a.dc.html": {
+   "x": 0,
+   "y": 2720,
+   "w": 744,
+   "h": 800,
+   "title": "2a. 받는 값: 표",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "param-b.dc.html": {
+   "x": 824,
+   "y": 2720,
+   "w": 744,
+   "h": 1020,
+   "title": "2b. 받는 값: 값마다 상자",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "param-c.dc.html": {
+   "x": 1648,
+   "y": 2720,
+   "w": 744,
+   "h": 900,
+   "title": "2c. 받는 값: 한 줄을 눌러 펼침",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-a.dc.html": {
+   "x": 0,
+   "y": 3900,
+   "w": 1280,
+   "h": 840,
+   "title": "3a. 연결 목록: 표 하나에 쓰임 칸",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "conn-b.dc.html": {
+   "x": 1360,
+   "y": 3900,
+   "w": 1280,
+   "h": 740,
+   "title": "3b. 연결 목록: 탭 둘",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-c.dc.html": {
+   "x": 2720,
+   "y": 3900,
+   "w": 1280,
+   "h": 1020,
+   "title": "3c. 연결 목록: 묶음 둘",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-new-a.dc.html": {
+   "x": 4080,
+   "y": 3900,
+   "w": 1280,
+   "h": 1440,
+   "title": "3a. 연결 생성: 맨 위에서 쓰임을 고름",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-new-bc.dc.html": {
+   "x": 5440,
+   "y": 3900,
+   "w": 1280,
+   "h": 1300,
+   "title": "3b·3c. 연결 생성: 쓰임이 정해진 채로 열림",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-list-a.dc.html": {
+   "x": 0,
+   "y": 5500,
+   "w": 1280,
+   "h": 740,
+   "title": "4a. 조회 목록: 표",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "q-list-b.dc.html": {
+   "x": 1360,
+   "y": 5500,
+   "w": 1280,
+   "h": 880,
+   "title": "4b. 조회 목록: 설명이 다 보이는 두 줄",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "q-list-c.dc.html": {
+   "x": 2720,
+   "y": 5500,
+   "w": 1280,
+   "h": 920,
+   "title": "4c. 조회 목록: 연결마다 묶음",
+   "page": "p1",
+   "expand": "fill"
+  },
+  "conn-clash.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1560,
+   "title": "5. 조회용 연결 생성: 수집용 연결과 계정이 같음",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-super.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1780,
+   "title": "6a. 조회용 연결 생성: 모든 권한을 가진 관리 계정",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-bypass.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1920,
+   "title": "6b. 조회용 연결 생성: 행을 가리는 규칙을 건너뛰는 계정",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "tok-issue.dc.html": {
+   "x": 0,
+   "y": 2080,
+   "w": 1280,
+   "h": 1220,
+   "title": "7a. 토큰 발급 창: 조회 전용 역할",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "tok-issue-pick.dc.html": {
+   "x": 1360,
+   "y": 2080,
+   "w": 1280,
+   "h": 1220,
+   "title": "7b. 토큰 발급 창: 연결 둘을 고름",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "tok-issue-plain.dc.html": {
+   "x": 2720,
+   "y": 2080,
+   "w": 1280,
+   "h": 1200,
+   "title": "7c. 토큰 발급 창: 시스템 관리자가 아닌 관리자",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "tok-list.dc.html": {
+   "x": 0,
+   "y": 3460,
+   "w": 1280,
+   "h": 1020,
+   "title": "8. 토큰 목록: 조회 전용 토큰",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "q-list.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 740,
+   "title": "9a. 조회 목록: 동작 메뉴를 연 모습",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "q-list-empty.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 740,
+   "title": "9b. 조회 목록: 조회가 없음",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "q-list-noconn.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 740,
+   "title": "9c. 조회 목록: 조회용 연결이 없음",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "q-list-off.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 840,
+   "title": "9d. 조회 목록: 조회 주소를 켜지 않은 설치",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "q-new.dc.html": {
+   "x": 0,
+   "y": 1000,
+   "w": 1280,
+   "h": 800,
+   "title": "10a. 조회 생성: 처음 모습",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-new-try.dc.html": {
+   "x": 1360,
+   "y": 1000,
+   "w": 1280,
+   "h": 1620,
+   "title": "10b. 조회 생성: 둘째 단계에서 시험 실행을 마침",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-new-name.dc.html": {
+   "x": 2720,
+   "y": 1000,
+   "w": 1280,
+   "h": 1120,
+   "title": "10c. 조회 생성: 셋째 단계",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-edit.dc.html": {
+   "x": 4080,
+   "y": 1000,
+   "w": 1280,
+   "h": 1140,
+   "title": "10d. 조회 수정",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "try-dberror.dc.html": {
+   "x": 0,
+   "y": 2780,
+   "w": 744,
+   "h": 500,
+   "title": "11a. 시험 실행: 데이터베이스 오류",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "try-timeout.dc.html": {
+   "x": 824,
+   "y": 2780,
+   "w": 744,
+   "h": 460,
+   "title": "11b. 시험 실행: 시간을 넘겨 멈춤",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "try-cut.dc.html": {
+   "x": 1648,
+   "y": 2780,
+   "w": 744,
+   "h": 720,
+   "title": "11c. 시험 실행: 행이 잘림",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "try-connfail.dc.html": {
+   "x": 2472,
+   "y": 2780,
+   "w": 744,
+   "h": 500,
+   "title": "11d. 시험 실행: 접속 실패",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "try-noid.dc.html": {
+   "x": 3296,
+   "y": 2780,
+   "w": 744,
+   "h": 360,
+   "title": "11e. 시험 실행: 요청자의 식별자를 비움",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-name-reserved.dc.html": {
+   "x": 0,
+   "y": 3660,
+   "w": 1280,
+   "h": 1120,
+   "title": "12a. 쓸 수 없는 이름: 검색 도구의 이름",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-name-taken.dc.html": {
+   "x": 1360,
+   "y": 3660,
+   "w": 744,
+   "h": 340,
+   "title": "12b. 쓸 수 없는 이름: 다른 조회의 이름",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "q-delete.dc.html": {
+   "x": 2184,
+   "y": 3660,
+   "w": 1280,
+   "h": 740,
+   "title": "13. 조회 삭제 창",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "conn-list.dc.html": {
+   "x": 0,
+   "y": 4940,
+   "w": 1280,
+   "h": 740,
+   "title": "14a. 연결 목록: 조회용 탭, 동작 메뉴를 연 모습",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-list-ingest.dc.html": {
+   "x": 1360,
+   "y": 4940,
+   "w": 1280,
+   "h": 740,
+   "title": "14b. 연결 목록: 수집용 탭",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-new.dc.html": {
+   "x": 2720,
+   "y": 4940,
+   "w": 1280,
+   "h": 1420,
+   "title": "14c. 조회용 연결 생성",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-edit.dc.html": {
+   "x": 4080,
+   "y": 4940,
+   "w": 1280,
+   "h": 1760,
+   "title": "14d. 조회용 연결 수정",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-inuse.dc.html": {
+   "x": 5440,
+   "y": 4940,
+   "w": 1280,
+   "h": 740,
+   "title": "14e. 조회가 쓰는 연결은 삭제하지 못함",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "m-q-list.dc.html": {
+   "x": 0,
+   "y": 6860,
+   "w": 375,
+   "h": 1340,
+   "title": "15a. 375px: 조회 목록",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "m-q-form.dc.html": {
+   "x": 455,
+   "y": 6860,
+   "w": 375,
+   "h": 1940,
+   "title": "15b. 375px: 조회 생성",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "m-conn-list.dc.html": {
+   "x": 910,
+   "y": 6860,
+   "w": 375,
+   "h": 980,
+   "title": "15c. 375px: 연결 목록",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "m-tok-issue.dc.html": {
+   "x": 1365,
+   "y": 6860,
+   "w": 375,
+   "h": 1280,
+   "title": "15d. 375px: 토큰 발급 창",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-nav.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 256,
+   "h": 580,
+   "title": "부품: 옆 탐색",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-topbar.dc.html": {
+   "x": 336,
+   "y": 0,
+   "w": 375,
+   "h": 160,
+   "title": "부품: 위 막대(375)",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-account.dc.html": {
+   "x": 791,
+   "y": 0,
+   "w": 256,
+   "h": 160,
+   "title": "부품: 계정 자리",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-conn-state.dc.html": {
+   "x": 1127,
+   "y": 0,
+   "w": 220,
+   "h": 40,
+   "title": "부품: 연결 상태",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-basic.dc.html": {
+   "x": 0,
+   "y": 740,
+   "w": 640,
+   "h": 260,
+   "title": "부품: 조회의 이름과 설명",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-sql.dc.html": {
+   "x": 720,
+   "y": 740,
+   "w": 640,
+   "h": 420,
+   "title": "부품: 조회의 연결과 SQL 문",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-params-a.dc.html": {
+   "x": 1440,
+   "y": 740,
+   "w": 640,
+   "h": 260,
+   "title": "부품: 받는 값(표)",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-params-b.dc.html": {
+   "x": 2160,
+   "y": 740,
+   "w": 640,
+   "h": 480,
+   "title": "부품: 받는 값(값마다 상자)",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-params-c.dc.html": {
+   "x": 2880,
+   "y": 740,
+   "w": 640,
+   "h": 380,
+   "title": "부품: 받는 값(눌러 펼침)",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-limit.dc.html": {
+   "x": 0,
+   "y": 1380,
+   "w": 640,
+   "h": 120,
+   "title": "부품: 조회의 상한",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-try.dc.html": {
+   "x": 720,
+   "y": 1380,
+   "w": 640,
+   "h": 540,
+   "title": "부품: 시험 실행",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-result.dc.html": {
+   "x": 1440,
+   "y": 1380,
+   "w": 560,
+   "h": 240,
+   "title": "부품: 시험 실행 결과(표)",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-result-cut.dc.html": {
+   "x": 2080,
+   "y": 1380,
+   "w": 560,
+   "h": 360,
+   "title": "부품: 시험 실행 결과(잘림)",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-tool.dc.html": {
+   "x": 2720,
+   "y": 1380,
+   "w": 640,
+   "h": 420,
+   "title": "부품: 클라이언트에 보일 모습",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-q-form.dc.html": {
+   "x": 3440,
+   "y": 1380,
+   "w": 1040,
+   "h": 1380,
+   "title": "부품: 조회를 적는 폼(세 단계)",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-conn-form.dc.html": {
+   "x": 0,
+   "y": 2920,
+   "w": 640,
+   "h": 1060,
+   "title": "부품: 연결 폼",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-conn-ingest.dc.html": {
+   "x": 720,
+   "y": 2920,
+   "w": 960,
+   "h": 360,
+   "title": "부품: 수집용 연결 표",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-conn-query.dc.html": {
+   "x": 2080,
+   "y": 2920,
+   "w": 960,
+   "h": 260,
+   "title": "부품: 조회용 연결 표",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-multi.dc.html": {
+   "x": 3440,
+   "y": 2920,
+   "w": 480,
+   "h": 480,
+   "title": "부품: 여러 개 고르기",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "cmp-tags.dc.html": {
+   "x": 4000,
+   "y": 2920,
+   "w": 480,
+   "h": 100,
+   "title": "부품: 적어서 더하는 칸",
+   "page": "parts",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "q-form-a.dc.html",
+  "q-form-b.dc.html",
+  "q-form-c.dc.html",
+  "q-form-c-s1.dc.html",
+  "q-form-c-s3.dc.html",
+  "param-a.dc.html",
+  "param-b.dc.html",
+  "param-c.dc.html",
+  "conn-a.dc.html",
+  "conn-b.dc.html",
+  "conn-c.dc.html",
+  "conn-new-a.dc.html",
+  "conn-new-bc.dc.html",
+  "q-list-a.dc.html",
+  "q-list-b.dc.html",
+  "q-list-c.dc.html",
+  "conn-clash.dc.html",
+  "conn-super.dc.html",
+  "conn-bypass.dc.html",
+  "tok-issue.dc.html",
+  "tok-issue-pick.dc.html",
+  "tok-issue-plain.dc.html",
+  "tok-list.dc.html",
+  "q-list.dc.html",
+  "q-list-empty.dc.html",
+  "q-list-noconn.dc.html",
+  "q-list-off.dc.html",
+  "q-new.dc.html",
+  "q-new-try.dc.html",
+  "q-new-name.dc.html",
+  "q-edit.dc.html",
+  "try-dberror.dc.html",
+  "try-timeout.dc.html",
+  "try-cut.dc.html",
+  "try-connfail.dc.html",
+  "try-noid.dc.html",
+  "q-name-reserved.dc.html",
+  "q-name-taken.dc.html",
+  "q-delete.dc.html",
+  "conn-list.dc.html",
+  "conn-list-ingest.dc.html",
+  "conn-new.dc.html",
+  "conn-edit.dc.html",
+  "conn-inuse.dc.html",
+  "m-q-list.dc.html",
+  "m-q-form.dc.html",
+  "m-conn-list.dc.html",
+  "m-tok-issue.dc.html",
+  "cmp-nav.dc.html",
+  "cmp-topbar.dc.html",
+  "cmp-account.dc.html",
+  "cmp-conn-state.dc.html",
+  "cmp-q-basic.dc.html",
+  "cmp-q-sql.dc.html",
+  "cmp-q-params-a.dc.html",
+  "cmp-q-params-b.dc.html",
+  "cmp-q-params-c.dc.html",
+  "cmp-q-limit.dc.html",
+  "cmp-q-try.dc.html",
+  "cmp-q-result.dc.html",
+  "cmp-q-result-cut.dc.html",
+  "cmp-q-tool.dc.html",
+  "cmp-q-form.dc.html",
+  "cmp-conn-form.dc.html",
+  "cmp-conn-ingest.dc.html",
+  "cmp-conn-query.dc.html",
+  "cmp-multi.dc.html",
+  "cmp-tags.dc.html"
+ ],
+ "notes": {
+  "memo-head": {
+   "x": -760,
+   "y": -520,
+   "w": 600,
+   "page": "p1",
+   "text": "rag-engine 데이터 조회(query-server)의 관리자 화면입니다.\n\n시스템 관리자가 SQL 문을 미리 적어 두면, 조회 하나가 AI 클라이언트가 부르는 도구 하나가 됩니다. 이 화면들은 그 조회를 적고, 시험하고, 토큰으로 여는 곳입니다.\n\n쪽 1에서 부분마다 세 안 가운데 하나를 골랐고, 쪽 2는 그대로 확정했습니다. 쪽 3은 고른 안으로 그린 나머지 화면입니다. 2026-12-27에 그대로 확정했다가, 같은 날 저장소의 셀프 리뷰가 틀린 글을 찾아 9~13과 15의 확정을 거두고 고친 뒤 같은 날 다시 확정했습니다. 14(연결)의 확정은 그대로입니다.\n\n고친 것(사람이 청한 것이 아니라 셀프 리뷰가 찾은 것):\n(1) '고친 시각', '에 고침', '고쳤습니다'를 '수정'으로 적는다. 4a, 9, 10d, 11a, 15a.\n(2) 9d. 조회 주소를 켤 때 프록시도 그 주소를 서버로 넘기게 해야 한다고 적는다.\n(3) 13. 'SQL 문은 감사 기록에 남습니다'를 빼고, 다시 쓰려면 먼저 복사해 두라고 적는다.\n(4) 10d. 연결을 바꾸면 그 조회를 부를 수 있는 토큰이 달라진다고 알린다.\n(5) 10b~10d, 12. AI 클라이언트에 보일 모습이 어느 토큰으로 접속한 때의 것인지 적는다.\n(6) 10a~10c. 생성할 때는 단계를 하나씩만 앞으로 넘긴다.\n\n시작 프롬프트: 저장소의 .scratch/query-server/design/screens-prompt.md\n디자인 시스템: Agent OS 디자인 시스템, 버전 1797956376-2953\n이름, 건수, 시각, 연결 주소, 계정은 지어낸 예시입니다."
+  },
+  "memo-form": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p1",
+   "text": "1. 조회를 적는 화면의 배치\n\n세 안에 드는 칸은 모두 같고 놓는 자리만 다릅니다. 휴가 사용 내역 조회를 새로 적고 시험 실행까지 마친 모습입니다.\n\n1a. 위에서 아래로 한 줄. 적는 차례가 그대로 보이고 휴대전화에서도 모양이 같습니다. SQL 문을 고치고 다시 실행하려면 화면을 오르내려야 합니다.\n1b. 왼쪽에 적고 오른쪽에서 실행. SQL 문을 고치면서 바로 옆에서 실행해 봅니다. 좁은 화면에서는 오른쪽 칸이 아래로 내려갑니다. 폭 1440px로 그렸습니다.\n1c. 세 단계. 한 번에 보는 칸이 적습니다. 이름 하나를 고치려 해도 단계를 옮겨야 합니다.\n\n1b의 탭과 1c의 단계는 눌러 볼 수 있습니다. 받는 값의 모양은 2에서 따로 고르며, 여기서는 표(2a)로 그렸습니다.\n\n고른 안: 1c. 세 단계로 나눠 넘어가기(2026-12-27)."
+  },
+  "memo-params": {
+   "x": -760,
+   "y": 2720,
+   "w": 600,
+   "page": "p1",
+   "text": "2. 받는 값을 적는 모양\n\nSQL 문에 적은 이름을 화면이 찾아서 올립니다. 이름은 고치지 못하고 종류와 설명만 적습니다.\n\n2a. 표. 값이 여럿이어도 한눈에 견줍니다. 설명 칸이 한 줄이라 긴 설명은 잘려 보입니다. 서버가 채우는 요청자의 식별자가 마지막 줄에 함께 보입니다.\n2b. 값마다 상자. 설명을 여러 줄로 적기 좋습니다. 값이 늘면 화면이 길어집니다.\n2c. 한 줄을 눌러 펼침. 값이 많아도 짧습니다. 고치려면 한 번 더 눌러야 합니다.\n\n고른 안: 2b. 값마다 상자(2026-12-27). 1c의 둘째 단계에 이 모양을 넣은 화면이 쪽 3에 있습니다."
+  },
+  "memo-conn": {
+   "x": -760,
+   "y": 3900,
+   "w": 600,
+   "page": "p1",
+   "text": "3. 연결의 쓰임을 고르고 보이는 모양\n\n연결은 등록할 때 수집용(원천이 씀)과 조회용(데이터 조회가 씀) 가운데 하나를 고르고, 나중에 바꾸지 못합니다. 앞 기능에서 확정한 연결 화면에 이 구분을 더합니다.\n\n3a. 표 하나에 '쓰임' 칸. 연결을 모두 한 표에서 봅니다. 생성 화면 맨 위에서 쓰임을 고릅니다. 칸이 늘어 데이터베이스 종류를 이름 아래로 옮겼습니다.\n3b. 탭 둘. 표가 짧고 칸이 앞 화면 그대로입니다. 한 번에 한쪽만 보입니다. 탭을 누르면 표와 생성 단추가 바뀝니다.\n3c. 묶음 둘. 위아래로 둘 다 보이고 무엇을 생성할지 단추에서 정해집니다. 화면이 깁니다.\n\n3b와 3c의 생성 화면은 쓰임이 정해진 채로 열립니다.\n\n고른 안: 3b. 탭 둘로 나누기(2026-12-27)."
+  },
+  "memo-list": {
+   "x": -760,
+   "y": 5500,
+   "w": 600,
+   "page": "p1",
+   "text": "4. 조회 목록\n\n4a. 표. 연결, 받는 값, 요청자를 쓰는지를 칸으로 견줍니다. 설명은 두 줄까지만 보입니다.\n4b. 두 줄 목록. AI가 읽는 설명이 모두 보입니다. 조회가 많아지면 목록이 깁니다.\n4c. 연결마다 묶음. 어느 데이터베이스에 무엇이 열려 있고 몇 개의 토큰이 부를 수 있는지 보입니다. 연결이 하나뿐인 설치에서는 묶음이 하나입니다.\n\n고른 안: 4a. 표(2026-12-27)."
+  },
+  "memo-guard": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p2",
+   "text": "5와 6. 조회용 연결을 생성할 때의 알림\n\n5. 주소, 포트, 계정이 수집용 연결과 같아 저장하지 않은 모습입니다. 계정을 따로 생성하는 방법이 펼쳐져 있습니다.\n6a. 모든 권한을 가진 관리 계정을 적은 모습입니다. 경고만 보이고 저장도 조회도 됩니다.\n6b. 행을 가리는 규칙을 건너뛰는 계정을 적은 모습입니다. 역시 경고만 보입니다.\n\n조회용 연결의 연결 시험에는 '계정의 권한' 줄이 하나 늘었습니다.\n\n확정: 그대로(2026-12-27)."
+  },
+  "memo-token": {
+   "x": -760,
+   "y": 2080,
+   "w": 600,
+   "page": "p2",
+   "text": "7. 토큰 발급 창\n\n역할이 셋에서 넷으로 늘었습니다. query가 데이터 조회만 부르는 조회 전용 역할이고, 이름은 명세가 확정합니다.\n\n7a. query를 고른 모습입니다. 지식베이스 대신 조회용 연결을 고릅니다.\n7b. 연결 목록을 펼쳐 둘을 고른 모습입니다.\n7c. 시스템 관리자가 아닌 관리자(kim.dev)에게는 query를 고를 수 없는 카드로 보입니다.\n\n역할과 요청자 카드는 눌러 볼 수 있습니다.\n\n확정: 그대로(2026-12-27)."
+  },
+  "memo-toklist": {
+   "x": -760,
+   "y": 3460,
+   "w": 600,
+   "page": "p2",
+   "text": "8. 토큰 목록\n\n조회 전용(query) 토큰 넷이 있는 모습입니다. 쓸 수 있는 곳에 조회용 연결의 이름이 보이고, 고른 연결이 모두 삭제된 토큰은 '삭제된 연결'로 보입니다.\n\n확정: 그대로(2026-12-27)."
+  },
+  "memo-p3-list": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p3",
+   "text": "9. 조회 목록\n\n고른 안 4a(표)에 상태를 더했습니다.\n\n9a. 맨 아래 줄의 동작 메뉴를 연 모습입니다.\n9b. 적어 둔 조회가 없을 때입니다.\n9c. 조회용 연결이 하나도 없을 때입니다. 조회를 적을 수 없으므로 연결부터 생성하게 이끕니다.\n9d. 조회 주소를 켜지 않은 설치입니다. 조회 주소는 AI 클라이언트가 데이터 조회를 부르는 주소이고, 처음 설치하면 꺼져 있습니다. 설정의 이름과 켜는 방법은 명세가 정합니다.\n\n다시 확정: 이대로(2026-12-27). 고친 것은 맨 위 메모에 있습니다."
+  },
+  "memo-p3-form": {
+   "x": -760,
+   "y": 1000,
+   "w": 600,
+   "page": "p3",
+   "text": "10. 조회 생성과 수정\n\n고른 안 1c(세 단계)의 둘째 단계에 2b(값마다 상자)를 넣었습니다. 단계 이름과 '다음', '이전'은 눌러 볼 수 있습니다.\n\n10a. 처음 연 모습입니다. SQL 문을 적기 전에는 다음 단계로 가지 못합니다.\n10b. 둘째 단계에서 시험 실행을 마친 모습입니다.\n10c. 셋째 단계입니다.\n10d. 이미 있는 조회를 수정할 때입니다. 단계를 아무 데나 눌러 옮기고, 어느 단계에서나 저장합니다. 이것은 이 그림의 제안입니다.\n\n다시 확정: 이대로(2026-12-27). 고친 것은 맨 위 메모에 있습니다."
+  },
+  "memo-p3-try": {
+   "x": -760,
+   "y": 2780,
+   "w": 600,
+   "page": "p3",
+   "text": "11. 시험 실행의 다른 결과\n\n둘째 단계의 '시험 실행' 부분만 떼어 그렸습니다.\n\n11a. 데이터베이스가 SQL 문을 거절했습니다. 데이터베이스가 준 글을 그대로 보입니다.\n11b. 상한인 30초를 넘겨 멈췄습니다.\n11c. 결과가 상한인 100행보다 많아 잘렸습니다.\n11d. 데이터베이스에 접속하지 못했습니다. 까닭이 적힌 글을 보이지 않고 연결 화면으로 이끕니다.\n11e. 사람별 조회인데 요청자의 식별자를 비우고 실행했습니다.\n\n다시 확정: 이대로(2026-12-27). 고친 것은 맨 위 메모에 있습니다."
+  },
+  "memo-p3-name": {
+   "x": -760,
+   "y": 3660,
+   "w": 600,
+   "page": "p3",
+   "text": "12와 13. 쓸 수 없는 이름, 조회 삭제\n\n12a. 검색 도구가 이미 쓰는 이름을 적었습니다.\n12b. 다른 조회가 쓰는 이름을 적었습니다. 이름과 설명 부분만 떼어 그렸습니다.\n13. 조회를 삭제하기 전에 묻는 창입니다. 삭제를 되돌릴 수 없다는 것은 이 그림의 가정이고 명세가 정합니다.\n\n다시 확정: 이대로(2026-12-27). 고친 것은 맨 위 메모에 있습니다."
+  },
+  "memo-p3-conn": {
+   "x": -760,
+   "y": 4940,
+   "w": 600,
+   "page": "p3",
+   "text": "14. 연결\n\n고른 안 3b(탭 둘)입니다. 탭은 눌러 볼 수 있습니다.\n\n14a. 조회용 탭에서 동작 메뉴를 연 모습입니다.\n14b. 수집용 탭입니다.\n14c. 조회용 연결을 생성하는 화면입니다. 읽기 권한만 가진 계정을 생성하는 방법을 펼쳤습니다. SQL 문 예는 실행해 보지 않았으므로 명세가 확인합니다.\n14d. 조회용 연결을 고치는 화면입니다.\n14e. 조회가 쓰는 연결을 삭제하려고 했을 때입니다.\n\n확정: 그대로(2026-12-27)."
+  },
+  "memo-p3-phone": {
+   "x": -760,
+   "y": 6860,
+   "w": 600,
+   "page": "p3",
+   "text": "15. 휴대전화(폭 375px)\n\n15a. 조회 목록. 15b. 조회 생성의 둘째 단계. 15c. 연결 목록의 조회용 탭. 15d. 토큰 발급 창.\n\n다시 확정: 이대로(2026-12-27). 고친 것은 맨 위 메모에 있습니다."
+  },
+  "memo-parts": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "parts",
+   "text": "여러 화면이 함께 쓰는 부품입니다.\n\n옆칸과 윗줄에는 '연결' 아래에 '데이터 조회' 메뉴를 더했습니다. 연결 폼은 쓰임, 계정을 생성하는 방법, 권한 경고를 더했습니다. 계정, 연결 상태, 여러 개 고르기, 낱말 칸은 앞 기능의 것 그대로입니다."
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Agent OS 디자인 시스템",
+   "namespace": "agent-os",
+   "artifact": "https://claude.ai/artifact/8ttLDZQqchfD2ao1XG56GH",
+   "version": "1797956376-2953",
+   "copiedAt": "2026-12-27T12:49:54Z"
+  }
+ ]
+}

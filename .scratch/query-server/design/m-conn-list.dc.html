@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>15c. 375px: 연결 목록</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-topbar" current="connections" admin="{{ yes }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import>
+<main style="box-sizing: border-box; padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<header class="flex flex-col gap-2">
+<div class="flex items-center justify-between gap-3"><div class="flex items-center gap-2"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">연결</h1><span class="text-body text-text-muted">8</span></div></div>
+<p class="text-small text-text-muted" style="margin: 0;">데이터베이스에 접속하는 정보를 등록해 두고 원천과 데이터 조회가 골라 씁니다. 시스템 관리자에게만 보입니다.</p>
+</header>
+<div class="flex flex-col gap-4">
+<div role="tablist" aria-label="연결의 쓰임" class="flex items-center" style="border-bottom: 1px solid var(--border);"><button type="button" role="tab" aria-selected="false" class="text-body" style="min-height: 44px; padding: 0 var(--spacing-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-muted); font-family: inherit; font-weight: var(--font-weight-regular); cursor: pointer;">수집용 <span class="text-text-muted">5</span></button><button type="button" role="tab" aria-selected="true" class="text-body" style="min-height: 44px; padding: 0 var(--spacing-3); border: 0; border-bottom: 2px solid var(--accent); background: transparent; color: var(--text); font-family: inherit; font-weight: var(--font-weight-medium); cursor: pointer;">조회용 <span class="text-text-muted">3</span></button></div>
+<div class="flex flex-col items-start gap-3"><p class="text-small text-text-muted" style="margin: 0;">AI 클라이언트가 부르는 데이터 조회가 이 연결로 실행됩니다. 수집용과 다른 계정을 씁니다.</p><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">조회용 연결 생성</x-import></div>
+<ul aria-label="조회용 연결" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);"><li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium">hr-query</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="hr-query의 동작" size="s"></x-import></div>
+<div class="flex flex-col items-start gap-1"><dc-import name="cmp-conn-state" state="ok" hint-size="80px,22px"></dc-import><span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 09:20</span>에 시험</span></div>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>Oracle 12.1 이상</span><span class="font-mono text-mono" style="overflow-wrap: anywhere;">hr-db.example.internal:1521</span><span>쓰는 조회 <span class="font-mono text-mono" style="color: var(--text); overflow-wrap: anywhere;">my_leave_history, my_leave_balance</span></span></div>
+</li><li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium">stock-query</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="stock-query의 동작" size="s"></x-import></div>
+<div class="flex flex-col items-start gap-1"><dc-import name="cmp-conn-state" state="ok" hint-size="80px,22px"></dc-import><span class="text-small text-text-muted"><span class="font-mono text-mono">12-23 16:02</span>에 시험</span></div>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>SQL Server</span><span class="font-mono text-mono" style="overflow-wrap: anywhere;">wms-db.example.internal:1433</span><span>쓰는 조회 <span class="font-mono text-mono" style="color: var(--text); overflow-wrap: anywhere;">stock_by_item</span></span></div>
+</li><li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium">support-query</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="support-query의 동작" size="s"></x-import></div>
+<div class="flex flex-col items-start gap-1"><dc-import name="cmp-conn-state" state="ok" hint-size="80px,22px"></dc-import><span class="text-small text-text-muted"><span class="font-mono text-mono">12-22 13:35</span>에 시험</span></div>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>PostgreSQL</span><span class="font-mono text-mono" style="overflow-wrap: anywhere;">support-db.example.internal:5432</span><span>쓰는 조회 <span class="font-mono text-mono" style="color: var(--text); overflow-wrap: anywhere;">open_tickets_by_product, support_contacts</span></span></div>
+</li></ul>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 375, "height": 980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>

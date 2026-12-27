@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>1c. 조회 생성: 세 단계 가운데 둘째</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="queries" admin="{{ yes }}" hint-size="256px,520px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="256px,60px"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--spacing-8);">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-6);">
+<header class="flex flex-col gap-3">
+<a href="#" class="flex items-center gap-1 text-body" style="width: fit-content; text-decoration: none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="m15 18-6-6 6-6"></path></svg>조회 목록</a>
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-3 flex-wrap"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">조회 생성</h1></div>
+<p class="text-body text-text-muted" style="margin: 0;">조회 하나가 AI 클라이언트가 부르는 도구 하나가 됩니다. AI는 값만 채우고 SQL 문은 바꾸지 못합니다.</p>
+</div>
+</header>
+<ol class="flex items-center flex-wrap" style="list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--border);"><li><button type="button" aria-current="{{ s1.cur }}" onClick="{{ s1.pick }}" class="flex items-center gap-2 text-body" style="min-height: 44px; padding: 0 var(--spacing-3); border: 0; border-bottom: 2px solid {{ s1.line }}; background: transparent; color: {{ s1.color }}; font-family: inherit; cursor: pointer; font-weight: {{ s1.weight }};"><sc-if value="{{ s1.done }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--success);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="16" label="마침"></x-import></span></sc-if><sc-if value="{{ s1.todo }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">1</span></sc-if>SQL 문</button></li><li><button type="button" aria-current="{{ s2.cur }}" onClick="{{ s2.pick }}" class="flex items-center gap-2 text-body" style="min-height: 44px; padding: 0 var(--spacing-3); border: 0; border-bottom: 2px solid {{ s2.line }}; background: transparent; color: {{ s2.color }}; font-family: inherit; cursor: pointer; font-weight: {{ s2.weight }};"><sc-if value="{{ s2.done }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--success);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="16" label="마침"></x-import></span></sc-if><sc-if value="{{ s2.todo }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">2</span></sc-if>받는 값과 시험 실행</button></li><li><button type="button" aria-current="{{ s3.cur }}" onClick="{{ s3.pick }}" class="flex items-center gap-2 text-body" style="min-height: 44px; padding: 0 var(--spacing-3); border: 0; border-bottom: 2px solid {{ s3.line }}; background: transparent; color: {{ s3.color }}; font-family: inherit; cursor: pointer; font-weight: {{ s3.weight }};"><sc-if value="{{ s3.done }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--success);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="16" label="마침"></x-import></span></sc-if><sc-if value="{{ s3.todo }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">3</span></sc-if>이름과 설명</button></li></ol>
+<div class="flex flex-col" style="gap: var(--spacing-6); max-width: 680px;">
+<sc-if value="{{ s1.on }}" hint-placeholder-val="{{ false }}"><dc-import name="cmp-q-sql" hint-size="100%,420px"></dc-import></sc-if>
+<sc-if value="{{ s2.on }}" hint-placeholder-val="{{ true }}"><div class="flex flex-col" style="gap: var(--spacing-6);"><dc-import name="cmp-q-params-a" hint-size="100%,260px"></dc-import><div style="padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><dc-import name="cmp-q-limit" hint-size="100%,150px"></dc-import></div><div style="padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><dc-import name="cmp-q-try" state="ok" hint-size="100%,520px"></dc-import></div></div></sc-if>
+<sc-if value="{{ s3.on }}" hint-placeholder-val="{{ false }}"><div class="flex flex-col" style="gap: var(--spacing-6);"><dc-import name="cmp-q-basic" hint-size="100%,270px"></dc-import><div style="padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><dc-import name="cmp-q-tool" hint-size="100%,360px"></dc-import></div></div></sc-if>
+<div class="flex items-center gap-3 flex-wrap" style="padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<sc-if value="{{ s1.on }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button" onClick="{{ s2.pick }}">다음</x-import></sc-if>
+<sc-if value="{{ s2.on }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button" onClick="{{ s3.pick }}">다음</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" onClick="{{ s1.pick }}">이전</x-import></sc-if>
+<sc-if value="{{ s3.on }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">생성</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" onClick="{{ s2.pick }}">이전</x-import></sc-if>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+</div>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"step": {"editor": "enum", "options": ["s1", "s2", "s3"], "default": "s2"}, "$preview": {"width": 1280, "height": 1400}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tab = (key, now, field) => ({
+      on: key === now, sel: key === now ? 'true' : 'false',
+      line: key === now ? 'var(--accent)' : 'transparent',
+      color: key === now ? 'var(--text)' : 'var(--text-muted)',
+      weight: key === now ? 'var(--font-weight-medium)' : 'var(--font-weight-regular)',
+      pick: () => this.setState({ [field]: key })
+    });
+    const now = (this.state || {}).step ?? this.props.step ?? 's2';
+    const one = (key, before) => Object.assign(tab(key, now, 'step'), { cur: key === now ? 'step' : undefined, done: before.includes(now), todo: !before.includes(now) });
+    return { yes: true, no: false, s1: one('s1', ['s2', 's3']), s2: one('s2', ['s3']), s3: one('s3', []) };
+  }
+}
+</script>
+</body>
+</html>
