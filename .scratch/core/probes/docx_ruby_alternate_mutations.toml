@@ -1,0 +1,59 @@
+# core 22: DOCX의 덧말과 호환 대체 블록을 읽는 파서의 변이. 구현 전부터 초록이던 가드(깨진 덧말과
+# 대체 블록)와 구현 뒤에 쓴 시험(드러나는 것이 없는 문서)이 걸리는지 본다.
+#
+#   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/core/probes/docx_ruby_alternate_mutations.toml
+
+[[mutation]]
+name = "드러난 것이 없어도 깨진 표시를 지운다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    if any(revealed) or wrappers:'''
+new = '''    if True:'''
+
+[[mutation]]
+name = "VML 그림을 그림으로 보지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = ''', qn("w:pict")'''
+new = ''''''
+
+[[mutation]]
+name = "대체 블록이 드러낸 것을 세지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["InvalidXmlError: required"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    return any(child.tag not in _GRAPHICS for child in children)'''
+new = '''    return False'''
+
+[[mutation]]
+name = "본말이 없는 덧말을 가리지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["TypeError: 'NoneType' object is not iterable"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    runs = [] if base is None else [run for run in base if run.tag == qn("w:r")]'''
+new = '''    runs = [run for run in base if run.tag == qn("w:r")]'''
+
+[[mutation]]
+name = "갈래가 없는 대체 블록을 가리지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["TypeError: 'NoneType' object is not iterable"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    children = [] if branch is None else list(branch)'''
+new = '''    children = list(branch)'''

@@ -4,8 +4,9 @@
 칸을 ` | `로 잇는 표 블록이다. 쪽 번호는 없다(DOCX는 쪽을 렌더링해야 알 수 있다). 빈 문단은
 건너뛴다. 가로로 합쳐진 칸은 한 번만 적고, 세로로 합쳐진 칸은 행마다 같은 글을 적는다. 칸 안에 다시
 든 표의 글은 그 칸의 글에 빈칸으로 이어 넣고, 그 칸은 한 줄로 접는다. 콘텐츠 컨트롤처럼 감싸기만
-하는 요소(`_WRAPPERS`)는 읽기 전에 벗긴다. 지운 글, 옮겨 간 원래 자리의 글,
-콘텐츠 컨트롤로 감싼 목차, 채우지 않은 컨트롤의 안내 글은 싣지 않는다.
+하는 요소(`_WRAPPERS`)는 읽기 전에 벗긴다. 덧말을 단 낱말은 본말만 싣고, 호환 대체 블록
+(`mc:AlternateContent`)은 한 갈래만 읽는다(`_choose_branch`). 지운 글, 옮겨 간 원래 자리의 글,
+콘텐츠 컨트롤로 감싼 목차, 채우지 않은 컨트롤의 안내 글, 글상자의 글은 싣지 않는다.
 파서는 자식 프로세스에서 돌므로 상태를 들지 않는다.
 """
 
@@ -47,6 +48,17 @@ _MAX_GRID_SPAN: Final = 1000
 # 읽으면 실패하는 문단 스타일 표시. 값이 없거나 이름에 따옴표가 든 것이다(python-docx가 XPath에
 # 그대로 끼워 넣는다).
 _FIND_BROKEN_STYLES: Final = "./w:body//w:pStyle[not(@w:val) or contains(@w:val, '\"')]"
+# 덧말은 글(`w:r`) 안에 있다. 그 밖의 자리에 있는 것은 깨진 것이라 두고, 그 안의 글은 읽히지 않는다.
+_FIND_RUBIES: Final = "./w:body//w:r/w:ruby"
+# 호환 대체 블록의 이름공간. python-docx의 `nsmap`에 `mc`가 없어 XPath에서는 주소로 가리고, 자식을
+# 찾을 때는 Clark 표기(`{주소}이름`)를 쓴다.
+_MC_URI: Final = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+_MC: Final = f"{{{_MC_URI}}}"
+_FIND_ALTERNATES: Final = (
+    f"./w:body//*[local-name()='AlternateContent' and namespace-uri()='{_MC_URI}']"
+)
+# 글을 읽지 않는 그림 요소. 도형과 글상자의 대체 블록은 이것만 올려 드러나는 글이 없다.
+_GRAPHICS: Final = frozenset({qn("w:drawing"), qn("w:pict"), qn("w:object")})
 # 켜고 끄는 요소의 `w:val`이 이 값이면 꺼진 것이다.
 _OFF: Final = frozenset({"false", "0", "off"})
 # 자동 목차 컨트롤의 갤러리 이름.
@@ -54,9 +66,9 @@ _TOC_GALLERY: Final = "Table of Contents"
 
 
 class _XmlElement(Protocol):
-    """python-docx의 XML 요소에서 벗기기에 쓰는 것. lxml에는 타입이 없어 여기서 적는다. `w:` 접두를
-    아는 `xpath`는 python-docx가 등록한 요소에만 있어, 등록하지 않은 요소(`w:sdt` 등)에서는 부르지
-    않는다."""
+    """python-docx의 XML 요소에서 글을 읽는 자리로 옮기는 데 쓰는 것. lxml에는 타입이 없어 여기서
+    적는다. `w:` 접두를 아는 `xpath`는 python-docx가 등록한 요소에만 있어, 등록하지 않은
+    요소(`w:sdt` 등)에서는 부르지 않는다."""
 
     @property
     def tag(self) -> str: ...
@@ -93,33 +105,63 @@ class DocxParser:
 
 
 def _open_document(data: bytes) -> DocxDocument:
-    """문서를 열고 본문의 감싸는 요소를 벗겨 안의 내용을 그 자리에 올린다. 그러면 감싼 문단, 표,
-    행, 칸, 글이 python-docx에 보통 것으로 보이고 세로 합침도 감싼 경계를 넘어 풀린다. 감싸는
-    요소가 없는 문서는 바뀌는 것이 없다."""
+    """문서를 열고 python-docx가 읽지 않는 자리의 글을 읽는 자리로 옮긴다. 호환 대체 블록은 한
+    갈래만 남기고, 감싸는 요소는 벗겨 안의 내용을 그 자리에 올리고, 덧말을 단 본말은 덧말을 달기
+    전의 글처럼 둔다. 그러면 감싼 문단, 표, 행, 칸, 글이 python-docx에 보통 것으로 보이고 세로
+    합침도 감싼 경계를 넘어 풀린다. 셋 다 없는 문서는 바뀌는 것이 없다."""
     document = Document(io.BytesIO(data))
     root: _XmlElement = document.element
+    # 버릴 갈래의 것을 뒤 단계가 다루지 않게 대체 블록부터 고른다. 셋 다 문서 차례라 바깥 것을 먼저
+    # 다루고, 겹친 안쪽 것은 올라온 자리에서 마저 다룬다.
+    revealed = [_choose_branch(alternate) for alternate in root.xpath(_FIND_ALTERNATES)]
     wrappers = root.xpath(_FIND_WRAPPERS)
-    # 문서 차례라 바깥 것을 먼저 벗긴다. 겹친 안쪽 것은 올라온 자리에서 마저 벗긴다.
     for wrapper in wrappers:
         _unwrap(wrapper)
-    # 벗기면 전에는 읽지 않던 깨진 것이 보이는데, 그대로 두면 전에 읽히던 문서가 통째로 실패한다.
-    if wrappers:
+    for ruby in root.xpath(_FIND_RUBIES):
+        _lift_base(ruby)
+    # 옮기면 전에는 읽지 않던 깨진 것이 보이는데, 그대로 두면 전에 읽히던 문서가 통째로 실패한다.
+    if any(revealed) or wrappers:
         _drop_broken_marks(document)
     return document
 
 
-def _unwrap(wrapper: _XmlElement) -> None:
-    parent = wrapper.getparent()
+def _choose_branch(alternate: _XmlElement) -> bool:
+    """호환 대체 블록을 한 갈래의 내용으로 바꾼다. `mc:Fallback`은 새 갈래(`mc:Choice`)의 확장을
+    모르는 읽기 프로그램 몫이고 이 파서는 확장을 모르므로 그것을 읽는다. `mc:Fallback`이 없거나
+    비었으면 글을 잃지 않게 첫 `mc:Choice`를 읽는다. 그림이 아닌 것을 올렸으면 참이다."""
+    branch = alternate.find(f"{_MC}Fallback")
+    if branch is None or next(iter(branch), None) is None:
+        branch = alternate.find(f"{_MC}Choice")
+    children = [] if branch is None else list(branch)
+    _replace(alternate, children)
+    return any(child.tag not in _GRAPHICS for child in children)
+
+
+def _lift_base(ruby: _XmlElement) -> None:
+    """덧말 요소를 본말(`w:rubyBase`)의 글 내용으로 바꾼다. 덧말(`w:rt`)은 싣지 않는다. 함께
+    실으면 덧말이 본말 사이에 끼어 본말로 찾기 어려워진다."""
+    base = ruby.find(qn("w:rubyBase"))
+    runs = [] if base is None else [run for run in base if run.tag == qn("w:r")]
+    _replace(ruby, [child for run in runs for child in run if child.tag != qn("w:rPr")])
+
+
+def _replace(element: _XmlElement, children: list[_XmlElement]) -> None:
+    """`element` 자리에 `children`을 올리고 `element`를 뺀다."""
+    parent = element.getparent()
     if parent is None:
         return
+    for child in children:
+        element.addprevious(child)
+    parent.remove(element)
+
+
+def _unwrap(wrapper: _XmlElement) -> None:
     if _is_omitted(wrapper):
         # 글만 비운다. 칸까지 빼면 뒤 칸이 앞으로 밀려 읽힌다.
         for run in list(wrapper.iter(qn("w:r"))):
             run.clear()
     content = wrapper.find(qn("w:sdtContent")) if wrapper.tag == qn("w:sdt") else wrapper
-    for child in [] if content is None else list(content):
-        wrapper.addprevious(child)
-    parent.remove(wrapper)
+    _replace(wrapper, [] if content is None else list(content))
 
 
 def _is_omitted(wrapper: _XmlElement) -> bool:

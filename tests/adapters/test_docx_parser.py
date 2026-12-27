@@ -565,6 +565,199 @@ def test_감싸지_않는_추적_표시만_있는_문서는_전과_같이_읽는
     assert _texts(fragment) == ["앞", "바깥"]
 
 
+# 덧말(`w:ruby`)과 호환 대체 블록(`mc:AlternateContent`)도 본문 XML에 직접 적는다(core 22).
+
+_SYMEX = "http://schemas.microsoft.com/office/word/2015/wordml/symex"
+
+
+def _ruby_element(base: str, guide: str = "덧말") -> str:
+    """덧말 요소. `base`는 `w:rubyBase` 안의 XML이다."""
+    return f"<w:ruby><w:rubyPr/><w:rt>{_r(guide)}</w:rt><w:rubyBase>{base}</w:rubyBase></w:ruby>"
+
+
+def _ruby(base: str, guide: str = "덧말") -> str:
+    return f"<w:r>{_ruby_element(base, guide)}</w:r>"
+
+
+def _choice(*inner: str, requires: str = "w14") -> str:
+    return f'<mc:Choice Requires="{requires}">{"".join(inner)}</mc:Choice>'
+
+
+def _fallback(*inner: str) -> str:
+    return f"<mc:Fallback>{''.join(inner)}</mc:Fallback>"
+
+
+def _alternate(*branches: str) -> str:
+    return f"<mc:AlternateContent>{''.join(branches)}</mc:AlternateContent>"
+
+
+_RUBY = {
+    "본말만 문서 차례대로": (
+        _p(_r("앞 "), _ruby(_r("韓"), "한"), _r(" 뒤")),
+        ["앞 韓 뒤"],
+    ),
+    "본말이 여러 글": (_p(_ruby(_r("大韓") + _r("民國"), "대한민국")), ["大韓民國"]),
+    "한 글 안에서 앞뒤 글 사이": (
+        _p(
+            "<w:r><w:t>앞</w:t>"
+            + _ruby_element("<w:r><w:rPr><w:b/></w:rPr><w:t>韓</w:t></w:r>")
+            + "<w:t>뒤</w:t></w:r>"
+        ),
+        ["앞韓뒤"],
+    ),
+    "하이퍼링크 안": (
+        _p(_r("앞 "), _wrap("w:hyperlink", _ruby(_r("韓")), attributes='w:anchor="x"')),
+        ["앞 韓"],
+    ),
+    "칸 안": (_tbl(_tr(_tc(_p(_ruby(_r("韓")))))), ["韓"]),
+    "본말 안의 넣은 글은 싣고 지운 글은 뺀다": (
+        _p(
+            _ruby(
+                _wrap("w:ins", _r("넣은"), attributes=_REVISION)
+                + _wrap("w:del", "<w:r><w:delText>지운</w:delText></w:r>", attributes=_REVISION)
+            )
+        ),
+        ["넣은"],
+    ),
+    "감싼 컨트롤 안": (_sdt(_p(_ruby(_r("韓")))), ["韓"]),
+    "채우지 않은 컨트롤 안은 싣지 않는다": (
+        _p(_r("성명: "), _sdt(_ruby(_r("韓")), properties=_PLACEHOLDER)),
+        ["성명:"],
+    ),
+}
+
+
+@pytest.mark.parametrize(("fragment", "expected"), _RUBY.values(), ids=_RUBY.keys())
+def test_덧말을_단_낱말의_본말을_읽고_덧말은_싣지_않는다(
+    fragment: str, expected: list[str]
+) -> None:
+    assert _texts(fragment) == expected
+
+
+def _emoji() -> str:
+    """새 갈래에는 글자 코드만, 옛 갈래에는 실제 글자가 있는 이모지 블록."""
+    symbol = f'<w16se:symEx xmlns:w16se="{_SYMEX}" w16se:font="x" w16se:char="1F60A"/>'
+    choice = f'<mc:Choice xmlns:w16se="{_SYMEX}" Requires="w16se">{symbol}</mc:Choice>'
+    return _alternate(choice, _fallback("<w:t>\U0001f60a</w:t>"))
+
+
+_ALTERNATE = {
+    "글 안의 옛 갈래": (_p(_r("웃음 "), f"<w:r>{_emoji()}</w:r>"), ["웃음 \U0001f60a"]),
+    "문단 안": (
+        _p(_r("앞 "), _alternate(_choice(_r("새")), _fallback(_r("옛"))), _r(" 뒤")),
+        ["앞 옛 뒤"],
+    ),
+    "본문": (
+        _alternate(_choice(_p(_r("새 문단"))), _fallback(_p(_r("옛 문단")))),
+        ["옛 문단"],
+    ),
+    "표의 행": (
+        _tbl(
+            _tr(_cell("머리")),
+            _alternate(_choice(_tr(_cell("새"))), _fallback(_tr(_cell("옛")))),
+        ),
+        ["머리\n옛"],
+    ),
+    "옛 갈래가 없으면 첫 새 갈래": (
+        _p(_alternate(_choice(_r("첫째")), _choice(_r("둘째"), requires="wps"))),
+        ["첫째"],
+    ),
+    "옛 갈래가 비었으면 첫 새 갈래": (
+        _p(_alternate(_choice(_r("새")), "<mc:Fallback/>")),
+        ["새"],
+    ),
+    "옛 갈래 안에 다시 있는 대체 블록": (
+        _p(
+            _alternate(
+                _choice(_r("새")),
+                _fallback(_alternate(_choice(_r("안 새")), _fallback(_r("안 옛")))),
+            )
+        ),
+        ["안 옛"],
+    ),
+    "옛 갈래 안의 컨트롤": (
+        _p(_alternate(_choice(_r("새")), _fallback(_sdt(_r("옛"))))),
+        ["옛"],
+    ),
+    "옛 갈래 안의 덧말": (
+        _p(_alternate(_choice(_r("새")), _fallback(_ruby(_r("韓"))))),
+        ["韓"],
+    ),
+    "글상자는 읽지 않는다": (
+        _p(
+            _r("본문"),
+            "<w:r>"
+            + _alternate(
+                _choice("<w:drawing/>", requires="wps"),
+                _fallback("<w:pict><w:txbxContent>" + _p(_r("상자")) + "</w:txbxContent></w:pict>"),
+            )
+            + "</w:r>",
+        ),
+        ["본문"],
+    ),
+    "옮겨 간 원래 자리 안은 싣지 않는다": (
+        _p(
+            _r("앞"),
+            _wrap("w:moveFrom", _alternate(_fallback(_r("옮긴"))), attributes=_REVISION),
+        ),
+        ["앞"],
+    ),
+}
+
+
+@pytest.mark.parametrize(("fragment", "expected"), _ALTERNATE.values(), ids=_ALTERNATE.keys())
+def test_대체_블록_안의_글은_한_벌만_읽는다(fragment: str, expected: list[str]) -> None:
+    assert _texts(fragment) == expected
+
+
+_BROKEN_NEWLY_READ = {
+    "본말이 없는 덧말": (_p(_r("값"), "<w:r><w:ruby/></w:r>"), ["값"]),
+    "글 밖의 덧말": (_p(_r("값"), _ruby_element(_r("韓"))), ["값"]),
+    "아무 갈래도 없는 대체 블록": (_p(_r("값"), _alternate()), ["값"]),
+    "옛 갈래 문단의 스타일 표시에 값이 없음": (
+        _alternate(_fallback(_p("<w:pPr><w:pStyle/></w:pPr>", _r("값")))),
+        ["값"],
+    ),
+    "옛 갈래 표의 합침 칸 수가 숫자가 아님": (
+        _alternate(_fallback(_tbl(_tr(_tc(_p(_r("값")), properties='<w:gridSpan w:val="둘"/>'))))),
+        ["값"],
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("fragment", "expected"), _BROKEN_NEWLY_READ.values(), ids=_BROKEN_NEWLY_READ.keys()
+)
+def test_전에는_읽지_않던_곳이_깨졌어도_문서가_실패하지_않는다(
+    fragment: str, expected: list[str]
+) -> None:
+    assert _texts(fragment) == expected
+
+
+_NOTHING_REVEALED = {
+    "덧말만": (_ruby(_r("韓")), ["韓", "바깥"]),
+    "그림만 올리는 대체 블록": (
+        "<w:r>"
+        + _alternate(_choice("<w:drawing/>", requires="wps"), _fallback("<w:pict/>"))
+        + "</w:r>"
+        + _r("앞"),
+        ["앞", "바깥"],
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("first", "expected"), _NOTHING_REVEALED.values(), ids=_NOTHING_REVEALED.keys()
+)
+def test_전에_읽지_않던_표를_드러내지_않는_문서는_깨진_표를_전과_같이_읽는다(
+    first: str, expected: list[str]
+) -> None:
+    broken = _tbl(_tr(_continue("안쪽")))
+    fragment = _p(first) + _tbl(_tr(_tc(_p(_r("바깥")), broken, "<w:p/>")))
+
+    assert _texts(fragment) == expected
+
+
 @pytest.mark.parametrize("value", ["5000000", "+5000000", "5_000_000", "５００００００"])
 def test_감싼_표의_칸_수_표시가_터무니없이_커도_메모리를_부풀리지_않는다(value: str) -> None:
     span = f'<w:gridSpan w:val="{value}"/>'
