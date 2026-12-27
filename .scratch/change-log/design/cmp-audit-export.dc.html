@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 내보내기 창</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" role="dialog" aria-modal="true" aria-labelledby="ex-title" class="shadow-float flex flex-col gap-4" style="box-sizing: border-box; width: 100%; max-width: 480px; padding: var(--spacing-6); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); font-family: var(--sans);">
+<div class="flex items-center justify-between gap-2"><h2 id="ex-title" class="text-body font-semibold" style="margin: 0;">{{ title }}</h2><x-import component-from-global-scope="AgentOsUi.IconButton" icon="x" label="닫기" size="s"></x-import></div>
+<p class="text-body" style="margin: 0;">지금 목록에 거른 조건 그대로 파일 하나로 받습니다.</p>
+<dl class="text-body" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-1) var(--spacing-6); align-items: baseline;">
+<dt class="text-small text-text-muted">기간</dt><dd style="margin: 0; min-width: 0;">지난 30일 <span class="text-small text-text-muted" style="white-space: nowrap;">(<span class="font-mono text-mono">2026-11-24</span>부터)</span></dd>
+<dt class="text-small text-text-muted">다른 조건</dt><dd style="margin: 0; min-width: 0;">없음</dd>
+<dt class="text-small text-text-muted">내보낼 기록</dt><dd style="margin: 0; min-width: 0;"><span class="font-mono text-mono">{{ total }}</span>건</dd>
+</dl>
+<fieldset class="flex flex-col gap-2" style="margin: 0; padding: 0; border: 0; min-width: 0;">
+<legend class="text-small font-medium" style="padding: 0 0 var(--spacing-2);">파일 형식</legend>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: 1px solid {{ csv.line }}; border-radius: var(--radius-m); background: {{ csv.bg }}; cursor: pointer;"><input type="radio" name="export-format" checked="{{ csv.on }}" onChange="{{ csv.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="text-body font-medium">CSV</span><span class="text-small text-text-muted">엑셀 같은 표 프로그램으로 열어 볼 때 고릅니다.</span></span></label>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: 1px solid {{ jsonl.line }}; border-radius: var(--radius-m); background: {{ jsonl.bg }}; cursor: pointer;"><input type="radio" name="export-format" checked="{{ jsonl.on }}" onChange="{{ jsonl.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="text-body font-medium">JSON Lines</span><span class="text-small text-text-muted">한 줄에 기록 하나를 적은 글 파일입니다. 다른 프로그램이 읽을 때 고릅니다.</span></span></label>
+</fieldset>
+<p class="text-small text-text-muted" style="margin: 0;">{{ note }}</p>
+<div class="flex items-center gap-2" style="justify-content: flex-end;">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">내보내기</x-import>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tab": {"editor": "enum", "options": ["audit", "login"], "default": "audit"}, "$preview": {"width": 480, "height": 500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const login = (this.props.tab ?? 'audit') === 'login';
+    const format = (this.state || {}).format ?? 'csv';
+    const look = (id) => ({
+      on: format === id,
+      line: format === id ? 'var(--accent)' : 'var(--border)',
+      bg: format === id ? 'var(--bg-selected)' : 'var(--bg)',
+      pick: () => this.setState({ format: id })
+    });
+    return {
+      title: login ? '로그인 기록 내보내기' : '감사 기록 내보내기',
+      total: login ? '142' : '318',
+      note: login
+        ? '파일에는 계정 이름과 접속 주소가 들어 있습니다. 내보낸 일은 감사 기록에 한 줄 남습니다.'
+        : '파일에는 계정 이름, 접속 주소, 문서 제목, 볼 수 있는 대상에 적은 식별자, SQL 문이 들어 있을 수 있습니다. 내보낸 일은 감사 기록에 한 줄 남습니다.',
+      csv: look('csv'), jsonl: look('jsonl')
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>로그인 기록</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="audit" admin="{{ yes }}" hint-size="232px,546px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--spacing-8);">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-6);">
+<dc-import name="cmp-audit-head" tab="login" hint-size="100%,130px"></dc-import>
+<div class="flex flex-wrap gap-3" style="align-items: flex-end;">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">기간</span><select class="text-body"  style="min-width: 150px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>지난 30일</option><option>지난 7일</option><option>지난 90일</option><option>지난 1년</option><option>보관하는 3년 모두</option><option>날짜 고르기</option></select></label>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">계정</span><select class="text-body"  style="min-width: 150px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>모두</option><option>ops-lead</option><option>kim.dev</option><option>park.sre</option><option>lee.qa</option><option>choi.ml</option></select></label>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">일어난 일</span><select class="text-body"  style="min-width: 200px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>모든 일</option><option>로그인 성공</option><option>로그인 실패</option><option>계정 잠김</option><option>잠금 풀기</option><option>로그아웃</option><option>로그인 도용 의심</option><option>계정 생성</option><option>비활성으로 바꾸기</option><option>활성으로 바꾸기</option><option>비밀번호 링크 생성</option><option>비밀번호 정하기</option><option>비밀번호 바꾸기</option><option>시스템 관리자 정하기</option><option>서명 키 바꾸기</option></select></label>
+</div>
+<div style="overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<table class="t w-full text-table" aria-label="로그인 기록" style="min-width: 760px; border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr>
+<th scope="col" class="text-small font-medium text-text-muted" style="width: 16%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">언제</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="width: 37%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">일어난 일</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">계정</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="width: 17%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">한 쪽</th>
+<th scope="col" class="text-small font-medium text-text-muted" style="width: 15%; height: var(--row-h); padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg); text-align: left;">접속 주소</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+<tr><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="font-mono text-mono" style="white-space: nowrap;">{{ r.when }}</span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><span class="flex flex-col"><span class="flex items-center gap-1"><span>{{ r.act }}</span><sc-if value="{{ r.fail }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--danger);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="10"></circle><path vector-effect="non-scaling-stroke" d="m15 9-6 6"></path><path vector-effect="non-scaling-stroke" d="m9 9 6 6"></path></svg></span></sc-if><sc-if value="{{ r.lock }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--warning);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><rect vector-effect="non-scaling-stroke" width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path vector-effect="non-scaling-stroke" d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span></sc-if><sc-if value="{{ r.steal }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--warning);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path vector-effect="non-scaling-stroke" d="M12 9v4"></path><path vector-effect="non-scaling-stroke" d="M12 17h.01"></path></svg></span></sc-if></span><sc-if value="{{ r.why }}" hint-placeholder-val="{{ false }}"><span class="text-small text-text-muted">{{ r.why }}</span></sc-if></span></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><sc-if value="{{ r.account }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">{{ r.account }}</span></sc-if><sc-if value="{{ r.noaccount }}" hint-placeholder-val="{{ false }}"><span class="text-text-muted">{{ r.noaccountWord }}</span></sc-if></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><sc-if value="{{ r.byName }}" hint-placeholder-val="{{ false }}"><span class="font-mono text-mono">{{ r.byName }}</span></sc-if><sc-if value="{{ r.byWord }}" hint-placeholder-val="{{ false }}"><span>{{ r.byWord }}</span></sc-if></td><td style="height: var(--row-h); box-sizing: border-box; padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);"><sc-if value="{{ r.addr }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">{{ r.addr }}</span></sc-if><sc-if value="{{ r.noaddr }}" hint-placeholder-val="{{ false }}"><span class="text-text-muted">남지 않음</span></sc-if></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<nav aria-label="쪽 넘기기" class="flex items-center justify-between gap-3 flex-wrap">
+<span class="text-small text-text-muted"><span class="font-mono text-mono">142</span>건 가운데 <span class="font-mono text-mono">1–50</span></span>
+<div class="flex items-center gap-2">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" disabled="{{ yes }}">이전</x-import>
+<span class="font-mono text-mono text-small">1 / 3</span>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">다음</x-import>
+</div>
+</nav>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = [["2026-12-24 13:52", "로그아웃", "park.sre", "", "10.20.4.22", "", ""], ["2026-12-24 10:41", "로그인 성공", "park.sre", "", "10.20.4.22", "", ""], ["2026-12-24 10:03", "로그인 성공", "kim.dev", "", "10.20.4.31", "", ""], ["2026-12-24 10:02", "로그인 실패", "kim.dev", "", "10.20.4.31", "fail", ""], ["2026-12-24 09:21", "로그인 성공", "ops-lead", "", "10.20.4.17", "", ""], ["2026-12-24 09:20", "로그인 실패", "", "", "10.20.4.17", "fail", "없는 계정 이름으로 로그인하려 했습니다. 적은 이름은 남기지 않습니다."], ["2026-12-23 16:32", "로그인 성공", "lee.qa", "", "10.20.4.40", "", ""], ["2026-12-23 16:31", "비밀번호 정하기", "lee.qa", "비밀번호 링크", "10.20.4.40", "", ""], ["2026-12-23 16:24", "비밀번호 링크 생성", "lee.qa", "ops-lead", "10.20.4.17", "", ""], ["2026-12-23 16:12", "로그인 실패", "lee.qa", "", "10.20.4.40", "fail", ""], ["2026-12-23 16:12", "계정 잠김", "lee.qa", "", "10.20.4.40", "lock", "비밀번호를 잇달아 틀려 계정을 잠갔습니다."], ["2026-12-23 16:11", "로그인 실패", "lee.qa", "", "10.20.4.40", "fail", ""], ["2026-12-23 16:11", "로그인 실패", "lee.qa", "", "10.20.4.40", "fail", ""], ["2026-12-23 16:10", "로그인 실패", "lee.qa", "", "10.20.4.40", "fail", ""], ["2026-12-23 16:09", "로그인 실패", "lee.qa", "", "10.20.4.40", "fail", ""], ["2026-12-23 15:06", "로그인 성공", "choi.ml", "", "10.20.4.36", "", ""], ["2026-12-23 15:02", "로그인 도용 의심", "choi.ml", "", "10.20.4.58", "steal", "이미 쓴 로그인 번호가 다시 와서 그 로그인을 끊었습니다."], ["2026-12-23 09:04", "로그인 성공", "ops-lead", "", "10.20.4.17", "", ""], ["2026-12-23 08:51", "로그인 성공", "choi.ml", "", "10.20.4.36", "", ""], ["2026-12-22 19:05", "서명 키 바꾸기", "", "서버 명령", "", "", ""]];
+    const word = (by) => by === '서버 명령' || by === '비밀번호 링크';
+    return {
+      yes: true, no: false,
+      rows: L.slice(0, 20).map(([when, act, account, by, addr, mark, why]) => ({
+        when, short: when, act, account, noaccount: !account, noaccountWord: mark === 'fail' ? '없는 계정' : '해당 없음', addr, noaddr: !addr, why,
+        byName: word(by) ? '' : by, byWord: word(by) ? by : '',
+        fail: mark === 'fail', lock: mark === 'lock', steal: mark === 'steal'
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>
