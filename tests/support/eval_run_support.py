@@ -75,6 +75,7 @@ class ReportMetrics(Strict):
     recall: float
     ndcg_at_10: float
     ndcg_truncated: int
+    expected_document_ratio_at_10: float
 
 
 class ReportRow(ReportMetrics):

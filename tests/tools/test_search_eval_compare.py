@@ -1,7 +1,8 @@
 """평가 도구 `tools/search_eval.py compare`의 표면 시험(티켓 search-eval 08, 명세 "CI 게이트와 기준
 보고서"의 `compare`).
 
-손으로 지은 보고서 파일을 `main(argv)`에 넘겨 종료 코드와 표준 출력, 표준 오류를 본다.
+손으로 지은 보고서 파일(저장소의 기준 보고서에 칸을 더한 것도 있다)을 `main(argv)`에 넘겨 종료
+코드와 표준 출력, 표준 오류를 본다.
 데이터베이스와 TEI는 쓰지 않는다. 기록 파일의 해시가 진짜 `run`에서 나오는 길은
 `test_search_eval_compare_records.py`가 본다.
 """
@@ -34,6 +35,7 @@ RECORD_FILES = {
     "records/records.json": "m1",
 }
 FULL_RECORD_FILES = {**RECORD_FILES, "records/rerank.jsonl": "r1"}
+PUBLIC_DOCS = Path(__file__).resolve().parents[2] / "evals" / "public-docs"
 
 
 def _row(query_list: str, stage: str, hit_at_5: float, mrr: float) -> dict[str, JsonValue]:
@@ -455,3 +457,29 @@ def test_보고서와_묶음_폴더_인자가_모자라면_종료_코드_2다(tm
     _, report = _setup(tmp_path, _report(FUSED_80), _report(FUSED_80))
 
     assert search_eval.main(["compare", "--gate", "fast", str(report)]) == 2
+
+
+@pytest.mark.parametrize("gate", ["fast", "full"])
+def test_새_칸이_든_보고서도_저장소의_기준_보고서와_견줄_수_있다(tmp_path: Path, gate: str) -> None:
+    """저장소의 기준 보고서 파일은 다시 만들지 않는다. 그 파일의 줄에 새 칸 하나를 더해 새 보고서로
+    삼아도 같은 숫자이므로 통과한다."""
+    baseline = (PUBLIC_DOCS / f"baseline-{gate}.json").read_text(encoding="utf-8")
+    report: JsonValue = json.loads(baseline)
+    assert isinstance(report, dict)
+    rows = report["rows"]
+    assert isinstance(rows, list) and rows
+    widened: list[JsonValue] = [
+        {**row, "expected_document_ratio_at_10": 0.0} for row in rows if isinstance(row, dict)
+    ]
+
+    new = _write(tmp_path / "report.json", {**report, "rows": widened})
+
+    assert _compare(gate, new, PUBLIC_DOCS) == 0
+
+
+def test_정답_문서_비율이_크게_떨어져도_판정은_상위_5_적중률과_mrr로만_한다(tmp_path: Path) -> None:
+    before = {**_row("human", "fused", 0.8, 0.5), "expected_document_ratio_at_10": 0.9}
+    after = {**_row("human", "fused", 0.8, 0.5), "expected_document_ratio_at_10": 0.0}
+    bundle, report = _setup(tmp_path, _report([before]), _report([after]))
+
+    assert _compare("fast", report, bundle) == 0

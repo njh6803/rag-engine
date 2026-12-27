@@ -55,8 +55,10 @@ class EvalProblem:
 
 @dataclass(frozen=True, slots=True)
 class PassageEvidence:
-    """문서 안의 원문 글귀로 가리키는 기대 근거."""
+    """문서 안의 원문 글귀로 가리키는 기대 근거. 문서는 원천의 이름(`source`)과 그 원천 안의 키
+    (`document`)로 가리킨다. 다른 원천의 같은 키는 다른 문서다."""
 
+    source: str
     document: str
     passage: str
 
@@ -65,11 +67,21 @@ class PassageEvidence:
 class PageEvidence:
     """문서의 쪽 번호로 가리키는 기대 근거."""
 
+    source: str
     document: str
     page: int
 
 
-type Expectation = PassageEvidence | PageEvidence
+@dataclass(frozen=True, slots=True)
+class DocumentEvidence:
+    """문서만 적은 기대 근거. 조각이 그 문서에서 나왔으면 닿은 것이다. 명령줄 도구의 평가 세트
+    형식은 이 방식을 받지 않는다."""
+
+    source: str
+    document: str
+
+
+type Expectation = PassageEvidence | PageEvidence | DocumentEvidence
 
 
 @dataclass(frozen=True, slots=True)

@@ -39,14 +39,23 @@ import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Final
-from uuid import UUID
 
 from rag_engine.app.default_records import DEFAULT_NAME
-from rag_engine.app.eval_metrics import TOP_K, BlockPages, reaches
+from rag_engine.app.eval_metrics import (
+    TOP_K,
+    BlockPages,
+    DocumentRef,
+    QueryScore,
+    document_of,
+    is_from_expected_document,
+    reaches,
+    score_query,
+)
 from rag_engine.app.eval_misses import (
     ChunkRef,
     MissCause,
     classify_miss,
+    hit_document,
     reaching_chunks,
     word_overlap,
 )
@@ -145,19 +154,29 @@ class FilterScanProbe:
 class QueryOutcome:
     """질의 하나의 단계별 결과. `reach[단계][i]`는 그 단계에서 순위 `i + 1`인 조각이 닿은 기대
     근거의 번호(질문의 기대 근거 안의 자리) 집합이다. `expected`는 그 질문의 기대 근거 수다.
-    `scored`는 전체 실행에서만 있고(빠른 실행은 `None`, 후보가 하나도 없었던 전체 실행은 빈 튜플),
-    합친 뒤의 후보 전부를 리랭크 뒤 순위 순으로 담는다. `top`은 마지막 단계의 상위 10개 조각이고
-    순위 순이다. `miss`는 마지막 단계에서 놓친 질의에만 있고 `filter_probe`는 필터가 붙은 질의에만
-    있다."""
+    `from_expected_document[단계][i]`는 그 조각이 기대 근거의 문서에서 나왔는지다(`reach`와 같은
+    순위). `scored`는 전체 실행에서만 있고(빠른 실행은 `None`, 후보가 하나도 없었던 전체 실행은 빈
+    튜플), 합친 뒤의 후보 전부를 리랭크 뒤 순위 순으로 담는다. `top`은 마지막 단계의 상위 10개
+    조각이고 순위 순이다. `miss`는 마지막 단계에서 놓친 질의에만 있고 `filter_probe`는 필터가 붙은
+    질의에만 있다."""
 
     query_list: str
     evidence_id: str
     expected: int
     reach: dict[Stage, Reach]
+    from_expected_document: dict[Stage, tuple[bool, ...]]
     scored: tuple[ScoredCandidate, ...] | None = None
     top: tuple[TopPassage, ...] = ()
     miss: QueryMiss | None = None
     filter_probe: FilterScanProbe | None = None
+
+    def score(self, stage: Stage) -> QueryScore:
+        """`stage`의 점수."""
+        return score_query(
+            self.reach[stage],
+            expected=self.expected,
+            from_expected_document=self.from_expected_document[stage],
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,12 +195,11 @@ class EvalRunResult:
 
 @dataclass(frozen=True, slots=True)
 class EvaluationIndex:
-    """평가가 재는 색인 하나: 기본 지식베이스와 그 현재 버전, 기본 원천의 ID, 조각 수, 쪽으로 적은
+    """평가가 재는 색인 하나: 기본 지식베이스와 그 현재 버전, 조각 수, 쪽으로 적은
     기대 근거가 가리키는 문서의 블록 쪽 번호다."""
 
     knowledge_base: KnowledgeBase
     version: IndexVersion
-    source_id: UUID
     summary: IndexSummary
     pages: BlockPages
 
@@ -218,16 +236,22 @@ class _DocumentChunks:
 
     deps: EvalRunDeps
     index: EvaluationIndex
-    cache: dict[str, list[ChunkRef]] = field(default_factory=dict[str, list[ChunkRef]])
+    cache: dict[DocumentRef, list[ChunkRef]] = field(
+        default_factory=dict[DocumentRef, list[ChunkRef]]
+    )
 
-    async def get(self, key: str) -> list[ChunkRef]:
-        if key not in self.cache:
-            self.cache[key] = await self._read(key)
-        return self.cache[key]
+    async def get(self, ref: DocumentRef) -> list[ChunkRef]:
+        if ref not in self.cache:
+            self.cache[ref] = await self._read(ref)
+        return self.cache[ref]
 
-    async def _read(self, key: str) -> list[ChunkRef]:
+    async def _read(self, ref: DocumentRef) -> list[ChunkRef]:
+        source_name, key = ref
         async with self.deps.unit_of_work.begin() as transaction:
-            document = await transaction.documents.get_by_key(self.index.source_id, key)
+            source = await transaction.catalog.get_source(source_name)
+            if source is None:
+                return []
+            document = await transaction.documents.get_by_key(source.id, key)
             if document is None or document.deleted_at is not None:
                 return []
             stored = await transaction.index.list_chunks(document.id, self.index.version.id)
@@ -286,6 +310,12 @@ class Evaluator:
         붙은 질의면 HNSW 계획의 벡터 후보 수를 더한다."""
         pages = self.index.pages
         reach = {stage: _reach(item, ranking, pages) for stage, ranking in ranked.rankings.items()}
+        from_expected_document = {
+            stage: tuple(
+                is_from_expected_document(item.evidence, hit_document(hit)) for hit in ranking
+            )
+            for stage, ranking in ranked.rankings.items()
+        }
         scored: tuple[ScoredCandidate, ...] | None = None
         if ranked.scores is not None:
             scored = tuple(
@@ -299,6 +329,7 @@ class Evaluator:
             evidence_id=query.evidence_id,
             expected=len(item.evidence),
             reach=reach,
+            from_expected_document=from_expected_document,
             scored=scored,
             top=top_passages(query.query, ranked.rankings[self.last_stage], reach[self.last_stage]),
             miss=await self._analyze_miss(item, query.query, ranked.hits) if missed else None,
@@ -308,8 +339,8 @@ class Evaluator:
     async def _analyze_miss(
         self, item: EvidenceItem, query: str, hits: Sequence[DiagnosedHit]
     ) -> QueryMiss:
-        keys = dict.fromkeys(expectation.document for expectation in item.evidence)
-        chunks = {key: await self.chunks.get(key) for key in keys}
+        refs = dict.fromkeys(document_of(expectation) for expectation in item.evidence)
+        chunks = {ref: await self.chunks.get(ref) for ref in refs}
         cause = classify_miss(
             reaching_chunks(item, chunks, self.index.pages),
             hits,
@@ -447,13 +478,13 @@ async def rerank_candidates(
 async def read_evaluation_index(deps: EvalRunDeps, eval_set: EvalSet) -> EvaluationIndex:
     """기본 지식베이스와 그 현재 버전과 조각 수를 읽는다. 버전이 없으면 색인되지 않은 것이다. 쪽으로
     적은 기대 근거가 가리키는 문서는 최신 파싱 결과에서 블록의 쪽 번호도 읽는다."""
-    page_keys = {
-        expectation.document
+    page_refs = {
+        document_of(expectation)
         for item in eval_set.evidence
         for expectation in item.evidence
         if isinstance(expectation, PageEvidence)
     }
-    pages: dict[str, dict[int, int | None]] = {}
+    pages: dict[DocumentRef, dict[int, int | None]] = {}
     async with deps.unit_of_work.begin() as transaction:
         catalog = transaction.catalog
         knowledge_base = await catalog.get_default_knowledge_base()
@@ -468,14 +499,14 @@ async def read_evaluation_index(deps: EvalRunDeps, eval_set: EvalSet) -> Evaluat
             if document is None or document.deleted_at is not None:
                 continue
             chunks += await transaction.index.count_chunks(document.id, version.id)
-            if listed.key in page_keys:
+            ref = (DEFAULT_NAME, listed.key)
+            if ref in page_refs:
                 content = await transaction.documents.get_content(document.id)
                 if content is not None:
-                    pages[listed.key] = {block.ordinal: block.page for block in content.blocks}
+                    pages[ref] = {block.ordinal: block.page for block in content.blocks}
     return EvaluationIndex(
         knowledge_base=knowledge_base,
         version=version,
-        source_id=source.id,
         summary=IndexSummary(elements=version.elements, chunks=chunks),
         pages=pages,
     )
@@ -526,10 +557,11 @@ def rerank_ranking(
 
 def chunk_reach(item: EvidenceItem, hit: DiagnosedHit, pages: BlockPages) -> frozenset[int]:
     """조각 하나가 닿은 기대 근거의 번호(질문의 기대 근거 안의 자리) 집합."""
+    document = hit_document(hit)
     return frozenset(
         number
         for number, expectation in enumerate(item.evidence)
-        if reaches(expectation, hit.hit.key, hit.hit.text, hit.hit.location.block_range, pages)
+        if reaches(expectation, document, hit.hit.text, hit.hit.location.block_range, pages)
     )
 
 
