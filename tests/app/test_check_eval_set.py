@@ -64,10 +64,18 @@ def _eval_set(**changes: object) -> EvalSet:
         evidence=(
             EvidenceItem(
                 id="q1",
-                evidence=(PassageEvidence(document="a.docx", passage="연차는 일 년 뒤 발생한다"),),
+                evidence=(
+                    PassageEvidence(
+                        source="default", document="a.docx", passage="연차는 일 년 뒤 발생한다"
+                    ),
+                ),
                 tags=("table",),
             ),
-            EvidenceItem(id="q2", evidence=(PageEvidence(document="b.pdf", page=2),), tags=()),
+            EvidenceItem(
+                id="q2",
+                evidence=(PageEvidence(source="default", document="b.pdf", page=2),),
+                tags=(),
+            ),
         ),
         query_lists=(
             QueryList(
@@ -198,7 +206,9 @@ def test_groups가_든_필터는_거부한다() -> None:
 
 def test_기대_근거가_목록에_없는_문서를_가리키면_거부한다() -> None:
     base = _eval_set()
-    missing = EvidenceItem(id="q1", evidence=(PageEvidence(document="없는.pdf", page=1),), tags=())
+    missing = EvidenceItem(
+        id="q1", evidence=(PageEvidence(source="default", document="없는.pdf", page=1),), tags=()
+    )
 
     reasons = _reasons(check_eval_set(replace(base, evidence=(missing, base.evidence[1]))))
 
@@ -256,8 +266,8 @@ def test_기대_근거의_문서가_하나라도_기간_밖이면_거부한다()
     both = replace(
         base.evidence[0],
         evidence=(
-            PageEvidence(document="a.docx", page=1),
-            PageEvidence(document="b.pdf", page=1),
+            PageEvidence(source="default", document="a.docx", page=1),
+            PageEvidence(source="default", document="b.pdf", page=1),
         ),
     )
     filtered = QueryList(

@@ -100,6 +100,9 @@ def test_지표는_손으로_계산한_값과_같다(world: World, tmp_path: Pat
         assert row.recall == pytest.approx(1.0)
         assert row.ndcg_at_10 == pytest.approx((1 + 1 + second_gain) / 3)
         assert row.ndcg_truncated == 0
+        # 문서가 둘이고 조각이 하나씩이라 후보 둘 가운데 기대 근거의 문서는 하나다. 후보가
+        # 10개보다 적어도 10으로 나눈다.
+        assert row.expected_document_ratio_at_10 == pytest.approx(0.1)
     keyword = report.row("human", "keyword")
     assert keyword.queries == 3
     assert keyword.hit_at_1 == pytest.approx(2 / 3)

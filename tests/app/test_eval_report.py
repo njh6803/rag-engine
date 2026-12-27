@@ -7,6 +7,8 @@
 import json
 from datetime import UTC, datetime
 
+import pytest
+
 from rag_engine.app.eval_judgments import LlmUnavailable
 from rag_engine.app.eval_misses import MissCause
 from rag_engine.app.eval_report import (
@@ -64,7 +66,7 @@ def _eval_set() -> EvalSet:
         evidence=tuple(
             EvidenceItem(
                 id=identifier,
-                evidence=(PassageEvidence(document="a.docx", passage="글귀"),),
+                evidence=(PassageEvidence(source="default", document="a.docx", passage="글귀"),),
                 tags=tags,
             )
             for identifier, tags in (("q1", ("table",)), ("q2", ()), ("q3", ("table",)))
@@ -84,14 +86,20 @@ def _outcome(
     hit: bool,
     miss: QueryMiss | None = None,
     probe: FilterScanProbe | None = None,
+    document_chunks: int = 0,
 ) -> QueryOutcome:
-    """`last` 단계에서만 `hit`이면 1위에 닿고, 앞 단계는 모두 놓친다."""
+    """`last` 단계에서만 `hit`이면 1위에 닿고, 앞 단계는 모두 놓친다. `document_chunks`는 `last`
+    단계에서 기대 근거의 문서에서 나온 조각의 수다(앞 단계는 0)."""
     stages = FULL_STAGES if last is Stage.RERANK else FAST_STAGES
+    ranks = range(max(int(hit), document_chunks))  # `last` 단계의 순위
+    reach = tuple(frozenset({0} if hit and rank == 0 else set[int]()) for rank in ranks)
+    flags = tuple(rank < document_chunks for rank in ranks)
     return QueryOutcome(
         query_list="human",
         evidence_id=identifier,
         expected=1,
-        reach={stage: ((frozenset({0}),) if hit and stage is last else ()) for stage in stages},
+        reach={stage: (reach if stage is last else ()) for stage in stages},
+        from_expected_document={stage: (flags if stage is last else ()) for stage in stages},
         scored=() if last is Stage.RERANK else None,
         miss=miss,
         filter_probe=probe,
@@ -267,3 +275,44 @@ def test_보고서는_json으로_직렬화되고_마크다운은_같은_값을_�
     assert "not_in_candidates" in markdown
     assert "## 사람 판정" in markdown
     assert "vocabulary" in markdown
+
+
+def test_정답_문서_비율의_새_칸이_단계와_표지와_필터의_줄에_생기고_형식_버전은_그대로다() -> None:
+    """q1은 3개, q2는 0개, q3는 10개의 조각이 기대 근거의 문서에서 나왔다. 각 값을 10으로 나눠
+    평균한다. `table` 표지는 q1과 q3이고 필터가 붙은 질의는 q2다."""
+    result = _result(
+        _outcome("q1", last=Stage.FUSED, hit=True, document_chunks=3),
+        _outcome("q2", last=Stage.FUSED, hit=False, probe=FilterScanProbe(5, 5)),
+        _outcome("q3", last=Stage.FUSED, hit=True, document_chunks=10),
+    )
+    report = build_report(
+        _eval_set(),
+        result,
+        content_hash="해시",
+        stages=FAST_STAGES,
+        run_at=RUN_AT,
+        commit=None,
+        llm=LlmUnavailable("판정 파일이 없다"),
+    )
+
+    values = report_json(report)
+    markdown = report_markdown(report)
+
+    assert values["format_version"] == REPORT_FORMAT_VERSION == "1.0.0"
+    assert _column(values["rows"], "stage", "expected_document_ratio_at_10") == {
+        "vector": 0.0,
+        "keyword": 0.0,
+        "fused": pytest.approx(1.3 / 3),
+    }
+    assert _column(values["by_tag"], "tag", "expected_document_ratio_at_10") == {
+        "table": pytest.approx(0.65)
+    }
+    assert _column(values["filtered"], "stage", "expected_document_ratio_at_10") == {"fused": 0.0}
+    assert "정답 문서 비율@10" in markdown
+    assert "| 0.433 |" in markdown
+
+
+def _column(rows: JsonValue, key: str, value: str) -> dict[str, JsonValue]:
+    """보고서의 줄 목록에서 `key` 칸의 값마다 `value` 칸의 값."""
+    assert isinstance(rows, list)
+    return {str(row[key]): row[value] for row in rows if isinstance(row, dict)}

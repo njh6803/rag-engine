@@ -59,6 +59,7 @@ def _outcome(
         evidence_id=evidence_id,
         expected=1,
         reach={Stage.FUSED: ()},
+        from_expected_document={Stage.FUSED: ()},
         top=tuple(top),
     )
 

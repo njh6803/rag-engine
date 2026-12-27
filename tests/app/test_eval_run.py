@@ -6,12 +6,14 @@
 `rerank_ranking`이 따로 만든다.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 
 from rag_engine.app.eval_run import (
+    chunk_reach,
     rerank_ranking,
     rerank_texts,
     sha256_text,
@@ -20,6 +22,7 @@ from rag_engine.app.eval_run import (
 )
 from rag_engine.app.eval_stages import Stage
 from rag_engine.domain.entities import BlockKind, ChunkLocation, DiagnosedHit, SearchHit
+from rag_engine.domain.eval_set import DocumentEvidence, EvidenceItem
 
 
 def _hit(
@@ -149,3 +152,12 @@ def test_상위_조각이_열_개보다_적으면_있는_만큼이고_repr에는
     assert passage.reached is False
     assert "비밀질의" not in repr(passage)
     assert "비밀절" not in repr(passage)
+
+
+def test_조각이_문서만_적은_기대_근거에_닿는지는_조각의_원천과_키로_가린다() -> None:
+    item = EvidenceItem(id="q1", evidence=(DocumentEvidence(source="기본", document="a"),), tags=())
+    hit = _hit("a", vector_rank=1, keyword_rank=None, fused_rank=1)
+    elsewhere = replace(hit, hit=replace(hit.hit, source="wiki"))
+
+    assert chunk_reach(item, hit, {}) == frozenset({0})
+    assert chunk_reach(item, elsewhere, {}) == frozenset()
