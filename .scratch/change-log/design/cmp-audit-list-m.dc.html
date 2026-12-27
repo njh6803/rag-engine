@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 감사 기록 목록(폭 768px 미만)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<ul data-theme="nokcheong" data-mode="light" aria-label="감사 기록" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); color: var(--text); font-family: var(--sans);">
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+<li style="border-bottom: 1px solid var(--border);">
+<button type="button" aria-expanded="{{ r.expanded }}" onClick="{{ r.toggle }}" class="flex flex-col gap-1 w-full" style="padding: var(--spacing-3) 0; border: 0; background: transparent; color: var(--text); font-family: inherit; text-align: left; cursor: pointer;">
+<span class="flex items-start justify-between gap-2 w-full"><span class="text-body font-medium">{{ r.act }}</span><span class="flex items-center gap-2 shrink-0"><sc-if value="{{ r.denied }}" hint-placeholder-val="{{ false }}"><dc-import name="cmp-badge" state="denied" hint-size="68px,22px"></dc-import></sc-if><span style="display: inline-flex; color: var(--text-muted);"><sc-if value="{{ r.open }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="m6 9 6 6 6-6"></path></svg></sc-if><sc-if value="{{ r.closed }}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="m9 18 6-6-6-6"></path></svg></sc-if></span></span></span>
+<span class="text-small"><sc-if value="{{ r.tkind }}" hint-placeholder-val="{{ true }}"><span class="text-text-muted">{{ r.tkind }}</span> </sc-if><sc-if value="{{ r.mono }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">{{ r.target }}</span></sc-if><sc-if value="{{ r.word }}" hint-placeholder-val="{{ false }}"><span>{{ r.target }}</span></sc-if></span>
+<span class="flex flex-wrap items-center gap-3 text-small text-text-muted"><span class="font-mono text-mono" style="white-space: nowrap;">{{ r.short }}</span><span><sc-if value="{{ r.plain }}" hint-placeholder-val="{{ false }}"><span>{{ r.who }}</span></sc-if><sc-if value="{{ r.named }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">{{ r.who }}</span></sc-if><sc-if value="{{ r.token }}" hint-placeholder-val="{{ false }}"> <span class="text-small text-text-muted" style="white-space: nowrap;">인증 토큰</span></sc-if></span></span>
+</button>
+<sc-if value="{{ r.open }}" hint-placeholder-val="{{ false }}"><div style="padding: var(--spacing-1) 0 var(--spacing-4);"><dc-import name="cmp-audit-detail" row="{{ r.id }}" layout="panel" hint-size="100%,340px"></dc-import></div></sc-if>
+</li>
+</sc-for>
+</ul>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view": {"editor": "enum", "options": ["all", "source"], "default": "all"}, "people": {"editor": "boolean", "default": false}, "open": {"editor": "string", "default": "edit"}, "limit": {"editor": "int", "default": 13}, "$preview": {"width": 343, "height": 1000}}'>
+class Component extends DCLogic {
+  shape(r) {
+    return {
+      ...r,
+      plain: r.kind === 'cmd' || r.kind === 'link',
+      named: r.kind === 'op' || r.kind === 'token',
+      token: r.kind === 'token',
+      word: !r.mono,
+      noaddr: !r.addr,
+      ok: !r.denied
+    };
+  }
+  renderVals() {
+    const ROWS = [{"id": "edit", "day": "2026-12-24", "time": "14:22", "kind": "op", "who": "ops-lead", "act": "원천 수정", "tkind": "원천", "target": "gw-notice", "mono": true, "addr": "10.20.4.17", "denied": false, "late": false}, {"id": "preview", "day": "2026-12-24", "time": "14:05", "kind": "op", "who": "kim.dev", "act": "SQL 미리 보기", "tkind": "연결", "target": "groupware", "mono": true, "addr": "10.20.4.31", "denied": false, "late": false}, {"id": "docdel", "day": "2026-12-24", "time": "13:40", "kind": "token", "who": "groupware-push", "act": "문서 삭제", "tkind": "문서", "target": "2025년 하계 휴가 안내", "mono": false, "addr": "10.20.7.5", "denied": false, "late": false}, {"id": "denied", "day": "2026-12-24", "time": "11:58", "kind": "op", "who": "kim.dev", "act": "백업 목록 보기", "tkind": "", "target": "백업", "mono": false, "addr": "10.20.4.31", "denied": true, "late": false}, {"id": "conn", "day": "2026-12-24", "time": "11:20", "kind": "op", "who": "ops-lead", "act": "연결 수정", "tkind": "연결", "target": "groupware", "mono": true, "addr": "10.20.4.17", "denied": false, "late": false}, {"id": "target", "day": "2026-12-24", "time": "10:47", "kind": "op", "who": "park.sre", "act": "볼 수 있는 대상 수정", "tkind": "그룹", "target": "법무", "mono": false, "addr": "10.20.4.22", "denied": false, "late": false}, {"id": "sql", "day": "2026-12-24", "time": "10:12", "kind": "op", "who": "kim.dev", "act": "원천 수정", "tkind": "원천", "target": "gw-notice", "mono": true, "addr": "10.20.4.31", "denied": false, "late": false}, {"id": "export", "day": "2026-12-24", "time": "09:30", "kind": "op", "who": "ops-lead", "act": "감사 기록 내보내기", "tkind": "", "target": "감사 기록", "mono": false, "addr": "10.20.4.17", "denied": false, "late": false}, {"id": "setpw", "day": "2026-12-23", "time": "16:31", "kind": "link", "who": "비밀번호 링크", "act": "비밀번호 정하기", "tkind": "계정", "target": "lee.qa", "mono": true, "addr": "10.20.4.40", "denied": false, "late": false}, {"id": "mklink", "day": "2026-12-23", "time": "16:24", "kind": "op", "who": "ops-lead", "act": "비밀번호 링크 생성", "tkind": "계정", "target": "lee.qa", "mono": true, "addr": "10.20.4.17", "denied": false, "late": false}, {"id": "download", "day": "2026-12-23", "time": "15:10", "kind": "op", "who": "choi.ml", "act": "문서 원본 내려받기", "tkind": "문서", "target": "출장비 정산 기준.pdf", "mono": false, "addr": "10.20.4.36", "denied": false, "late": false}, {"id": "restore", "day": "2026-12-23", "time": "08:15", "kind": "cmd", "who": "서버 명령", "act": "백업 복원", "tkind": "백업", "target": "2026-12-23 02:00", "mono": true, "addr": "", "denied": false, "late": false}, {"id": "sync", "day": "2026-12-21", "time": "16:30", "kind": "op", "who": "kim.dev", "act": "지금 동기화", "tkind": "원천", "target": "gw-notice", "mono": true, "addr": "10.20.4.31", "denied": false, "late": true}, {"id": "create", "day": "2026-12-21", "time": "11:02", "kind": "op", "who": "ops-lead", "act": "원천 생성", "tkind": "원천", "target": "gw-notice", "mono": true, "addr": "10.20.4.17", "denied": false, "late": true}];
+    const st = this.state || {};
+    const view = this.props.view ?? 'all';
+    const people = this.props.people ?? false;
+    const first = (this.props.open ?? 'edit').split(',');
+    const keep = (r) => (view === 'source' ? r.tkind === '원천' && r.target === 'gw-notice' : !r.late) && !(people && r.kind === 'token');
+    const list = ROWS.filter(keep).slice(0, this.props.limit ?? 13);
+    return {
+      rows: list.map((r, i) => {
+        const on = (st.open ?? {})[r.id] ?? first.includes(r.id);
+        return {
+          ...this.shape(r), open: on, closed: !on, expanded: on ? 'true' : 'false',
+          short: r.day + ' ' + r.time,
+          bg: on ? 'var(--bg-hover)' : 'transparent',
+          line: i === list.length - 1 ? '0' : '1px solid var(--border)',
+          toggle: () => this.setState({ open: { ...(st.open ?? {}), [r.id]: !on } })
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>
