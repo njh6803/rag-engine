@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 클라이언트에 보일 모습</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<section data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" aria-label="클라이언트에 보일 모습" style="color: var(--text); font-family: var(--sans);">
+<div class="flex flex-col gap-1"><sc-if value="{{ titled }}" hint-placeholder-val="{{ true }}"><h2 class="text-body font-semibold" style="margin: 0;">클라이언트에 보일 모습</h2></sc-if><p class="text-small text-text-muted" style="margin: 0;">저장하면, 이 조회의 연결을 쓸 수 있는 조회 전용 토큰으로 접속한 AI 클라이언트의 도구 목록에 이렇게 나옵니다. AI는 SQL 문을 보지 못하고 이 글만 읽습니다.</p></div>
+<div class="flex flex-col gap-4" style="padding: var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1"><span class="font-mono text-mono font-medium">{{ tool }}</span><p class="text-body" style="margin: 0;">요청한 사람이 정한 기간에 쓴 휴가를 시작일이 늦은 것부터 돌려준다. 남은 휴가 일수는 my_leave_balance를 쓴다.</p></div>
+<div class="flex flex-col gap-3" style="padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<span class="text-small font-medium">받는 값</span>
+<dl class="flex flex-col gap-3" style="margin: 0;">
+<div class="flex flex-col gap-1"><dt class="flex items-center gap-2"><span class="font-mono text-mono font-medium">from_date</span><span class="text-small text-text-muted">날짜</span></dt><dd class="text-body" style="margin: 0;">휴가를 찾을 기간의 첫날. 예: 2026-01-01</dd></div>
+<div class="flex flex-col gap-1"><dt class="flex items-center gap-2"><span class="font-mono text-mono font-medium">to_date</span><span class="text-small text-text-muted">날짜</span></dt><dd class="text-body" style="margin: 0;">휴가를 찾을 기간의 마지막 날. 예: 2026-12-31</dd></div>
+</dl>
+</div>
+</div>
+<p class="text-small text-text-muted" style="margin: 0;">SQL 문이 요청자의 식별자를 쓰므로 사람별 조회입니다. 클라이언트가 누가 묻는지 보내지 않으면 오류로 거부합니다.</p>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"titled": {"editor": "boolean", "default": true}, "tool": {"editor": "text", "default": "my_leave_history"}, "$preview": {"width": 640, "height": 420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { titled: this.props.titled ?? true, tool: this.props.tool ?? 'my_leave_history' };
+  }
+}
+</script>
+</body>
+</html>

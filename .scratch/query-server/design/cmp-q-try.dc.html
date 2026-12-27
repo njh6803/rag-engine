@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 시험 실행</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<section data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" aria-label="시험 실행" style="color: var(--text); font-family: var(--sans);">
+<div class="flex flex-col gap-1"><sc-if value="{{ titled }}" hint-placeholder-val="{{ true }}"><h2 class="text-body font-semibold" style="margin: 0;">시험 실행</h2></sc-if><p class="text-small text-text-muted" style="margin: 0;">저장하지 않고 지금 적은 SQL 문을 실행합니다. 여기에 넣은 값은 저장하지 않고 감사 기록에도 남기지 않습니다. 실행한 SQL 문은 감사 기록에 남습니다.</p></div>
+<div class="flex flex-wrap gap-3">
+<div style="flex: 1 1 180px; min-width: 0;"><x-import component-from-global-scope="AgentOsUi.TextField" label="from_date (날짜)" value="{{ from }}"></x-import></div>
+<div style="flex: 1 1 180px; min-width: 0;"><x-import component-from-global-scope="AgentOsUi.TextField" label="to_date (날짜)" value="{{ to }}"></x-import></div>
+</div>
+<sc-if value="{{ hasWho }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.TextField" label="요청자의 식별자" value="{{ who }}" help="누가 묻는 것으로 볼지 적습니다. 실제로 부를 때는 서버가 채웁니다."></x-import></sc-if>
+<sc-if value="{{ noWho }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.TextField" label="요청자의 식별자" value="" error="사람별 조회라서 식별자가 있어야 실행합니다. 누가 묻는 것으로 볼지 적으세요."></x-import></sc-if>
+<div><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">시험 실행</x-import></div>
+<sc-if value="{{ done }}" hint-placeholder-val="{{ true }}"><dc-import name="cmp-q-result" hint-size="100%,210px"></dc-import></sc-if>
+<sc-if value="{{ cut }}" hint-placeholder-val="{{ false }}"><dc-import name="cmp-q-result-cut" hint-size="100%,330px"></dc-import></sc-if>
+<sc-if value="{{ dberror }}" hint-placeholder-val="{{ false }}"><div role="status" class="flex items-start gap-3" style="box-sizing: border-box; padding: var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16" label="실패"></x-import></span><div class="flex flex-col gap-2 min-w-0" style="flex: 1;"><span class="text-body font-semibold">SQL 문을 실행하지 못했습니다</span><p class="text-small text-text-muted" style="margin: 0;">데이터베이스가 준 글입니다. SQL 문을 수정한 뒤 다시 실행해 보세요.</p><pre class="font-mono text-mono" style="margin: 0; padding: var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere;">ORA-00904: "LEAVE_TYP": invalid identifier</pre></div></div></sc-if>
+<sc-if value="{{ timeout }}" hint-placeholder-val="{{ false }}"><div role="status" class="flex items-start gap-3" style="box-sizing: border-box; padding: var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16" label="실패"></x-import></span><div class="flex flex-col gap-2 min-w-0" style="flex: 1;"><span class="text-body font-semibold">30초 안에 끝나지 않아 멈췄습니다</span><p class="text-small text-text-muted" style="margin: 0;">AI 클라이언트가 불러도 30초에 멈춥니다. 읽는 행이 줄어들게 SQL 문의 조건을 좁힌 뒤 다시 실행해 보세요.</p></div></div></sc-if>
+<sc-if value="{{ connfail }}" hint-placeholder-val="{{ false }}"><div role="status" class="flex items-start gap-3" style="box-sizing: border-box; padding: var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);"><span style="display: inline-flex; flex-shrink: 0; color: var(--danger); padding-top: 3px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16" label="실패"></x-import></span><div class="flex flex-col gap-2 min-w-0" style="flex: 1;"><span class="text-body font-semibold">연결하지 못했습니다</span><p class="text-small text-text-muted" style="margin: 0;"><span class="font-mono text-mono">hr-query</span> 연결의 데이터베이스에 접속하지 못했거나, 실행하는 동안 접속이 끊겼습니다. 이 연결을 열어 연결 시험을 해 보세요.</p><a href="#" class="text-body" style="width: fit-content;"><span class="font-mono text-mono">hr-query</span> 연결 열기</a></div></div></sc-if>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state": {"editor": "enum", "options": ["none", "ok", "dberror", "timeout", "cut", "connfail", "noid"], "default": "ok"}, "titled": {"editor": "boolean", "default": true}, "$preview": {"width": 640, "height": 540}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const state = this.props.state ?? 'ok';
+    const blank = state === 'none';
+    return {
+      from: blank ? '' : (state === 'cut' ? '2008-01-01' : '2026-01-01'),
+      to: blank ? '' : '2026-12-31',
+      who: blank ? '' : '20231234',
+      done: state === 'ok', cut: state === 'cut', dberror: state === 'dberror', timeout: state === 'timeout', connfail: state === 'connfail',
+      hasWho: state !== 'noid', noWho: state === 'noid',
+      titled: this.props.titled ?? true, yes: true
+    };
+  }
+}
+</script>
+</body>
+</html>

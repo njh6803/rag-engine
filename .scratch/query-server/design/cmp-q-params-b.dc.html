@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 받는 값(값마다 상자)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<section data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" aria-labelledby="q-params" style="color: var(--text); font-family: var(--sans);">
+<div class="flex flex-col gap-1"><h2 id="q-params" class="text-body font-semibold" style="margin: 0;">받는 값</h2><p class="text-small text-text-muted" style="margin: 0;">SQL 문에서 찾은 이름입니다. 종류와 설명을 적으면 AI가 그 글을 읽고 값을 채웁니다.</p></div>
+<p class="flex items-start gap-2 text-small" style="margin: 0;"><span style="display: inline-flex; flex-shrink: 0; color: var(--info); padding-top: 1px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="14" label="알림"></x-import></span><span><span class="font-mono text-mono">:requester_id</span>에는 서버가 요청자(누가 묻는지)의 식별자를 채웁니다. AI에게 보이지 않으므로 설명을 적지 않습니다.</span></p>
+<div class="flex flex-col gap-3">
+<div role="group" aria-label="from_date" class="flex flex-col gap-3" style="padding: var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex items-center justify-between gap-3"><span class="font-mono text-mono font-medium">from_date</span><select aria-label="from_date의 종류" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit; width: 140px;"><option>글자</option><option>정수</option><option>소수</option><option selected="selected">날짜</option><option>참·거짓</option></select></div>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">설명</span><textarea rows="2" class="text-body" style="box-sizing: border-box; width: 100%; padding: var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); resize: vertical; font-family: inherit;">휴가를 찾을 기간의 첫날. 예: 2026-01-01</textarea></label>
+</div>
+<div role="group" aria-label="to_date" class="flex flex-col gap-3" style="padding: var(--spacing-4); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex items-center justify-between gap-3"><span class="font-mono text-mono font-medium">to_date</span><select aria-label="to_date의 종류" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit; width: 140px;"><option>글자</option><option>정수</option><option>소수</option><option selected="selected">날짜</option><option>참·거짓</option></select></div>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">설명</span><textarea rows="2" class="text-body" style="box-sizing: border-box; width: 100%; padding: var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); resize: vertical; font-family: inherit;">휴가를 찾을 기간의 마지막 날. 예: 2026-12-31</textarea></label>
+</div>
+</div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 640, "height": 480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>
