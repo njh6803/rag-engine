@@ -17,7 +17,7 @@
 `/code-review`. 기준 `9e6e4291`(`origin/dev`), 파일 12개(318줄 추가, 153줄 삭제), 커밋 0개, 미추적 1개(이 일지). 두 축 모두 Critical과 Major는 없었다. 두 축 모두 pytest는 돌리지 않았다.
 
 **표준 축 보고**
-1. Minor. `core/spec.md`와 `ports.py`의 "문서 여럿의 작업 행을 잡는 작업 단위(…)는 모두" 목록에 원천 삭제(`delete_queued` 반복)와 정리 작업(`delete_jobs_of_documents`, 한 문장 `DELETE`)이 빠졌다.
+1. Minor. `core/spec.md`와 `ports.py`의 문서 여럿의 작업 행을 잡는 작업 단위를 모두 늘어놓은 목록에 원천 삭제(`delete_queued` 반복)와 정리 작업(`delete_jobs_of_documents`, 한 문장 `DELETE`)이 빠졌다.
 2. Minor. 일지의 "core 17의 잠금 시험 셋": 바인드 파라미터 한도 시험은 core 14(`e95006cc`)가 넣었다.
 3. Nit. 일지의 따옴표 인용 둘이 원문과 다르다.
 4. Nit. 변이 5의 이름 "작업을 더 넣는다"가 새 변이와 맞지 않는다.
@@ -45,9 +45,40 @@
 **다시 돌린 것**
 - `ruff check`, `ruff format`, `pyright`(0 errors), `lint-imports`(2 kept), `mutate.py --check`(변이 28 모두 원문 확인) 초록. `tools/plan_table.py`는 `.scratch/plan.md`를 바꾸지 않았다.
 - 시험과 변이 실행은 이 고침 뒤에 다시 돌리지 않았다. 전체 pytest는 커밋의 pre-commit이 돌린다. 변이(5, 15~20번)의 빨강은 고치기 전 실행의 결과다.
+- 커밋 `b4f3879a`의 pre-commit은 모든 검사를 통과했다(pytest 1734.5초, 16:09~16:38).
 
 ## PR 직전 리뷰
 
 `coderabbit review --agent --include-untracked --base origin/dev`(CLI 0.7.5, `review_completed`, `Seat: not assigned`). 대상은 커밋 전 작업 트리 14개 파일(`origin/dev` `63610003` 대비)이다. 지적 1건, 유효 0, 보류 0, 오탐 1.
 
 - 오탐 (CodeRabbit 표기 minor) `tests/support/reindex.py`의 `start_until_blocked`와 새 겹침 시험 둘: 실패 경로에서 작업을 취소하거나 회수하지 않는다. 이미 빨간 시험에서만 생기는 일이다. 예외가 나면 `_held_queued_job`의 트랜잭션이 롤백돼 잠금이 풀리고, 시험 DB는 `WITH (FORCE)`로 지워진다(`tests/conftest.py`). 기존 끼어들기 시험도 같은 꼴이다. 고치지 않는다.
+
+## PR과 봇 회차
+
+[PR 273](https://github.com/njh6803/rag-engine/pull/273)을 `dev`를 대상으로 열었다. 머리 `b4f3879a`에서 CI 검사가 모두 통과했고 claude-review는 지적이 없었다. CodeRabbit은 첫 요청(07:39 UTC)이 무료 리뷰 한도에 걸렸고 53분 뒤에 풀린다고 답했다. 이 기록을 푸시한 머리에 한도가 풀린 뒤 다시 부른다. 그 결과는 PR 273의 코멘트에 있고, 고칠 것이 나오면 아래에 더 적는다.
+
+## 회고
+
+후보 열 개다. 승인 다섯(모두 열린 대기열 항목의 회차), 기각 다섯, 넘김은 없다. 승인한 것은 이 세션에서 반영하지 않는다.
+
+**승인(회차)**
+1. `wait_ci`가 시간당 한도로 건너뛴 리뷰를 요청하지 않았다고 안내했다. `wait-ci-coderabbit-file-limit` 7회차.
+2. 첫 CodeRabbit 리뷰 요청이 사용 한도에 걸렸다. `coderabbit-limit-leaves-reflect-commit-unreviewed` 22회차.
+3. `merge.md`가 길어 병합 절차를 나눠 읽었다. `merge-md-exceeds-read-cap` 6회차.
+4. 일지의 따옴표 인용이 원문과 달랐다. `check-quotes-verbatim-paste` 28회차.
+5. 일지의 시험 수와 설명이 틀려 셀프 리뷰가 잡았다. `journal-counts-stale-after-late-edits` 15회차.
+
+**기각**
+1. 슬롯 답을 받기 전에 전용 compose를 한 번 띄웠다가 18초쯤 뒤에 내렸다(15:13). pytest는 돌리지 않았고 중재 세션에 알렸다. 잃은 것이 없고, 저장소의 지침을 어긴 것도 아니다.
+2. 40줄이 넘는 heredoc을 두 번 쳤다. 훅이 그 자리에서 막았다.
+3. PR 본문 끝의 도구 표기 줄을 빠뜨리고 PR을 열었다. 손상이 없고 저장소의 규칙이 아니며, 같은 세션에서 본문을 고쳤다.
+4. 셀프 리뷰를 반영한 뒤 변이를 다시 돌리지 않고 `--check`만 했다. `implement` 지침대로이고, 고친 것이 값 묶음을 함수로 뽑은 것이라 변이가 겨누던 갈래를 대신 받지 않는다.
+5. 명세와 독스트링의 목록에 반례가 있었다. 리뷰 브리프의 주장 검증이 잡도록 둔 기준이라 회차로 세지 않는다.
+
+만료할 대기열 항목은 없었다(`tools/queue_open_rows.py`).
+
+## 다음
+
+- 다음 작업은 `core` 21(`.scratch/core/issues/21-reschedule-meets-reconcile-insert.md`)이다. 색인 작업의 다시 예약이 맞추기 작업의 넣기와 겹치면 작업자 프로세스가 끝날 수 있다. 코드를 읽고 쓴 것이라 시험으로 재현하는 것부터 한다.
+- `core` 19는 다른 세션이 나란히 돌고 있다.
+- 이 PR이 바꾼 동작 하나: 재색인 시작과 맞추기 작업은 잠그기와 넣기 사이에 남이 넣은 대기 작업을 다시 쓰지 않고 세지 않는다.
