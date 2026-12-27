@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 공개 범위 표시</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<span data-theme="nokcheong" data-mode="light" class="text-small" style="display: inline-flex; align-items: center; gap: var(--spacing-1); width: fit-content; min-height: 20px; vertical-align: middle; font-family: var(--sans); color: var(--text-muted);">
+<sc-if value="{{ all }}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="10"></circle><path vector-effect="non-scaling-stroke" d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path vector-effect="non-scaling-stroke" d="M2 12h20"></path></svg></sc-if>
+<sc-if value="{{ login }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="m16 11 2 2 4-4"></path><path vector-effect="non-scaling-stroke" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle vector-effect="non-scaling-stroke" cx="9" cy="7" r="4"></circle></svg></sc-if>
+<sc-if value="{{ targets }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><rect vector-effect="non-scaling-stroke" width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path vector-effect="non-scaling-stroke" d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></sc-if>
+<span>{{ label }}</span>
+</span>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scope": {"editor": "enum", "options": ["all", "login", "targets"], "default": "all"}, "note": {"editor": null, "default": ""}, "$preview": {"width": 240, "height": 40}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const scope = this.props.scope ?? 'all';
+    const names = { all: '누구나', login: '로그인한 사람 모두', targets: '지정한 대상만' };
+    const note = this.props.note ?? '';
+    return {
+      all: scope === 'all', login: scope === 'login', targets: scope === 'targets',
+      label: (names[scope] ?? names.all) + (note ? ', ' + note : '')
+    };
+  }
+}
+</script>
+</body>
+</html>
