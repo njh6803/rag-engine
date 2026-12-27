@@ -25,6 +25,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   group_not_found: "그룹을 찾을 수 없습니다.",
   evaluation_set_not_found: "평가 세트를 찾을 수 없습니다.",
   evaluation_set_name_taken: "같은 이름의 평가 세트가 이미 있습니다.",
+  evaluation_query_not_found: "평가 세트에서 질의를 찾을 수 없습니다.",
+  too_many_queries: "평가 세트의 질의 수가 상한을 넘어 추가할 수 없습니다.",
   // 그룹을 만들고 고치고 지울 때의 거절(group-kb 05). 지울 때 남은 것의 수는 응답 본문의 다른 칸에 실려 창이 따로 보인다.
   group_name_taken: "같은 이름의 그룹이 이미 있습니다.",
   group_not_empty: "문서나 원천이 남은 그룹은 삭제할 수 없습니다. 비운 뒤에 삭제하세요.",

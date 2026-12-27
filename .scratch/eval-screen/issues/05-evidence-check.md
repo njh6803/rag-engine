@@ -21,3 +21,7 @@
 - [ ] 변환 기능(transform-step)이 먼저 병합되어 있으면 까닭 하나(변환으로 나뉘거나 빠져 검색될 글이 없는 문서)를 더한다(ADR 0042 Consequences, `.scratch/transform-step/plan.md`). 아직이면 할 일이 없다. 그 기능이 잇는다.
 - [ ] 새 오류 코드 `evidence_document_not_found`, `passage_not_in_document`, `page_not_in_document`(모두 422)를 코드 목록과 그 시험, 화면의 말 목록에 더한다. 계약 파일과 화면의 API 코드를 같은 커밋에서 다시 만든다(`.claude/rules/server.md`).
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+
+## Comments
+
+- 04가 남긴 메모: 질의를 고치면 `PostgresEvaluationQueryStore.replace`가 기대 근거 행을 모두 지우고 새로 넣는다. 그래서 글귀가 그대로인 근거도 지난 확인 결과(`check_found`, `checked_parsed_at`)가 비워진다. 목록이 쓰는 문서 ID는 `find_document_ids`가 원천과 키로 낸다.

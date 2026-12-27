@@ -149,10 +149,14 @@ class ErrorCode(StrEnum):
     DIAGNOSTIC_BUNDLE_IN_PROGRESS = "diagnostic_bundle_in_progress"
     DIAGNOSTIC_FOLDER_UNAVAILABLE = "diagnostic_folder_unavailable"
     DIAGNOSTIC_BUNDLE_WRITE_FAILED = "diagnostic_bundle_write_failed"
-    # 평가 세트를 다루는 관리 API의 HTTP 코드 둘(eval-screen 명세 "관리 API"). 없는 세트면
+    # 평가 세트를 다루는 관리 API의 HTTP 코드 넷(eval-screen 명세 "관리 API"). 없는 세트면
     # `evaluation_set_not_found`(404), 세트의 이름이 겹치면 `evaluation_set_name_taken`(409)이다.
+    # 그 세트에 없는 질의면 `evaluation_query_not_found`(404), 추가한 뒤의 질의 수가 상한을 넘으면
+    # `too_many_queries`(422)다.
     EVALUATION_SET_NOT_FOUND = "evaluation_set_not_found"
     EVALUATION_SET_NAME_TAKEN = "evaluation_set_name_taken"
+    EVALUATION_QUERY_NOT_FOUND = "evaluation_query_not_found"
+    TOO_MANY_QUERIES = "too_many_queries"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -307,6 +311,8 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.DIAGNOSTIC_BUNDLE_WRITE_FAILED,
         ErrorCode.EVALUATION_SET_NOT_FOUND,
         ErrorCode.EVALUATION_SET_NAME_TAKEN,
+        ErrorCode.EVALUATION_QUERY_NOT_FOUND,
+        ErrorCode.TOO_MANY_QUERIES,
     }
 )
 
@@ -453,6 +459,18 @@ class GroupNotEmptyError(RequestError):
         self.source_count = source_count
         self.deleted_source_count = deleted_source_count
         self.retention_ends_at = retention_ends_at
+
+
+class TooManyQueriesError(RequestError):
+    """평가 세트의 질의 수가 상한을 넘게 되는 추가를 거절한다. 응답은 422 `too_many_queries`이고
+    상한과 넘은 수를 본문에 싣는다(eval-screen 명세 "관리 API")."""
+
+    def __init__(self, *, max_queries: int, excess: int) -> None:
+        super().__init__(
+            ErrorCode.TOO_MANY_QUERIES, "평가 세트의 질의 수가 상한을 넘게 되어 추가하지 않았다"
+        )
+        self.max_queries = max_queries
+        self.excess = excess
 
 
 class InvalidInput(RequestError):

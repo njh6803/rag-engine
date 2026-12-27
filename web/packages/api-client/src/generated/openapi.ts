@@ -593,6 +593,77 @@ export interface paths {
     patch: operations["update_evaluation_set"];
     trace?: never;
   };
+  "/api/v1/admin/evaluation-sets/{set_id}/queries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluation Queries */
+    get: operations["list_evaluation_queries"];
+    put?: never;
+    /** Create */
+    post: operations["create_evaluation_query"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluation Query */
+    get: operations["get_evaluation_query"];
+    /** Update */
+    put: operations["update_evaluation_query"];
+    post?: never;
+    /** Delete */
+    delete: operations["delete_evaluation_query"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-query-style-preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview Style */
+    post: operations["preview_evaluation_query_style"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluation Options */
+    get: operations["get_evaluation_options"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/release": {
     parameters: {
       query?: never;
@@ -1842,6 +1913,27 @@ export interface components {
        */
       skipped: number;
     };
+    /**
+     * DocumentEvidenceRequest
+     * @description 문서만으로 정하는 기대 근거.
+     */
+    DocumentEvidenceRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "document";
+      /**
+       * Source
+       * @description 문서를 가진 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 그 원천 안의 문서 키
+       */
+      key: string;
+    };
     /** DocumentListResponse */
     DocumentListResponse: {
       /** Documents */
@@ -2050,8 +2142,92 @@ export interface components {
       | "diagnostic_bundle_write_failed"
       | "evaluation_set_not_found"
       | "evaluation_set_name_taken"
+      | "evaluation_query_not_found"
+      | "too_many_queries"
       | "judge_unavailable"
       | "judge_rejected";
+    /**
+     * EvaluationOptionsResponse
+     * @description 평가 화면이 미리 알아야 하는 것.
+     */
+    EvaluationOptionsResponse: {
+      /**
+       * Max Queries
+       * @description 평가 세트 하나의 질의 수 상한
+       */
+      max_queries: number;
+      /**
+       * Retention Days
+       * @description 평가 실행을 보관하는 날수
+       */
+      retention_days: number;
+      /**
+       * Reranker Installed
+       * @description 설치에 리랭커 서버가 있는지
+       */
+      reranker_installed: boolean;
+    };
+    /** EvaluationQueryListResponse */
+    EvaluationQueryListResponse: {
+      /** Evaluation Queries */
+      evaluation_queries: components["schemas"]["EvaluationQueryResponse"][];
+    };
+    /**
+     * EvaluationQueryRequest
+     * @description 질의의 추가와 수정의 본문. 수정은 통째로 바꾸므로 적지 않은 칸은 비운 것이다.
+     */
+    EvaluationQueryRequest: {
+      /**
+       * Query
+       * @description 질의의 글. 앞뒤 공백을 떼고 1자 이상 1,000자 이하다
+       */
+      query: string;
+      /** @description 문체. 비우면 글에서 추정한다. 수정에서도 같아서, 추정한 값으로 두려면 응답의 style_auto가 true인 style을 되돌려 보내지 않는다 */
+      style?: components["schemas"]["QueryStyle"] | null;
+      /**
+       * Tags
+       * @description 꼬리표. 하나가 1자 이상 50자 이하이고 쉼표와 줄 바꿈이 없으며 20개까지다. 같은 것은 합친다
+       */
+      tags?: string[];
+      /**
+       * Evidence
+       * @description 기대 근거. 1개 이상 20개 이하이고 같은 것은 합친다
+       */
+      evidence: components["schemas"]["EvidenceRequest"][];
+    };
+    /**
+     * EvaluationQueryResponse
+     * @description 평가 세트의 질의 하나.
+     */
+    EvaluationQueryResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Query
+       * @description 질의의 글
+       */
+      query: string;
+      /** @description 문체 */
+      style: components["schemas"]["QueryStyle"];
+      /**
+       * Style Auto
+       * @description 문체를 글에서 추정했는지. 사람이 골랐으면 false
+       */
+      style_auto: boolean;
+      /**
+       * Tags
+       * @description 꼬리표
+       */
+      tags: string[];
+      /**
+       * Evidence
+       * @description 기대 근거
+       */
+      evidence: components["schemas"]["EvidenceResponse"][];
+    };
     /** EvaluationSetListResponse */
     EvaluationSetListResponse: {
       /** Evaluation Sets */
@@ -2089,6 +2265,49 @@ export interface components {
        * @description 만든 때(UTC)
        */
       created_at: string;
+    };
+    /**
+     * EvidenceKind
+     * @description 기대 근거를 정하는 방식. 글귀, 쪽, 문서만이다.
+     * @enum {string}
+     */
+    EvidenceKind: "passage" | "page" | "document";
+    EvidenceRequest:
+      | components["schemas"]["PassageEvidenceRequest"]
+      | components["schemas"]["PageEvidenceRequest"]
+      | components["schemas"]["DocumentEvidenceRequest"];
+    /**
+     * EvidenceResponse
+     * @description 기대 근거 하나.
+     */
+    EvidenceResponse: {
+      /** @description 정하는 방식 */
+      kind: components["schemas"]["EvidenceKind"];
+      /**
+       * Source
+       * @description 문서를 가진 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 그 원천 안의 문서 키
+       */
+      key: string;
+      /**
+       * Passage
+       * @description 글귀. 글귀 방식이 아니면 null
+       */
+      passage: string | null;
+      /**
+       * Page
+       * @description 쪽. 쪽 방식이 아니면 null
+       */
+      page: number | null;
+      /**
+       * Document Id
+       * @description 그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 없으면 null
+       */
+      document_id: string | null;
     };
     /**
      * GroupDetailResponse
@@ -2824,6 +3043,58 @@ export interface components {
      */
     OverallStatus:
       "waiting" | "ingesting" | "indexed" | "no_knowledge_base" | "skipped" | "failed" | "deleted";
+    /**
+     * PageEvidenceRequest
+     * @description 쪽으로 정하는 기대 근거.
+     */
+    PageEvidenceRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "page";
+      /**
+       * Source
+       * @description 문서를 가진 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 그 원천 안의 문서 키
+       */
+      key: string;
+      /**
+       * Page
+       * @description 문서의 쪽. 1 이상의 정수다
+       */
+      page: number;
+    };
+    /**
+     * PassageEvidenceRequest
+     * @description 글귀로 정하는 기대 근거.
+     */
+    PassageEvidenceRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "passage";
+      /**
+       * Source
+       * @description 문서를 가진 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 그 원천 안의 문서 키
+       */
+      key: string;
+      /**
+       * Passage
+       * @description 문서에 있어야 하는 글귀. 앞뒤 공백을 떼고 1자 이상 2,000자 이하다
+       */
+      passage: string;
+    };
     /** PasswordLinkResponse */
     PasswordLinkResponse: {
       /** Name */
@@ -2874,6 +3145,28 @@ export interface components {
        * @description 자세한 설명(선택)
        */
       detail?: string | null;
+    };
+    /**
+     * QueryStyle
+     * @description 질의의 문체.
+     * @enum {string}
+     */
+    QueryStyle: "sentence" | "keyword";
+    /**
+     * QueryStylePreviewRequest
+     * @description 문체 추정해 보기의 본문.
+     */
+    QueryStylePreviewRequest: {
+      /**
+       * Query
+       * @description 질의의 글. 앞뒤 공백을 떼고 1자 이상 1,000자 이하다
+       */
+      query: string;
+    };
+    /** QueryStylePreviewResponse */
+    QueryStylePreviewResponse: {
+      /** @description 추정한 문체 */
+      style: components["schemas"]["QueryStyle"];
     };
     /**
      * ReindexReason
@@ -3513,6 +3806,52 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+    };
+    /**
+     * TooManyQueriesProblem
+     * @description 422 `too_many_queries` 응답. 추가를 거절한 평가 세트의 질의 수 상한과, 추가했다면 상한을
+     *     넘었을 수를 싣는다(eval-screen 명세 "관리 API").
+     */
+    TooManyQueriesProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+      /**
+       * Max Queries
+       * @description 평가 세트 하나의 질의 수 상한
+       */
+      max_queries: number;
+      /**
+       * Excess
+       * @description 추가했다면 상한을 넘었을 질의의 수
+       */
+      excess: number;
     };
     /**
      * UpdateBackupScheduleRequest
@@ -5175,6 +5514,283 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  list_evaluation_queries: {
+    parameters: {
+      query?: {
+        /** @description 이 문체의 질의만 */
+        style?: components["schemas"]["QueryStyle"] | null;
+        /** @description 이 꼬리표가 붙은 질의만 */
+        tag?: string | null;
+        /** @description 꼬리표가 없는 질의만 */
+        untagged?: boolean;
+        /** @description 이 방식의 기대 근거가 하나라도 있는 질의만 */
+        evidence_kind?: components["schemas"]["EvidenceKind"] | null;
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
+        after?: string | null;
+      };
+      header?: never;
+      path: {
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationQueryListResponse"];
+        };
+      };
+      /** @description 그런 평가 세트가 없다(`evaluation_set_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  create_evaluation_query: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EvaluationQueryRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationQueryResponse"];
+        };
+      };
+      /** @description 그런 평가 세트가 없다(`evaluation_set_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 추가하면 질의 수의 상한을 넘거나(`too_many_queries`, 본문은 `TooManyQueriesProblem`이라 상한과 넘은 수를 싣는다) 입력이 올바르지 않다(`validation_error`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            | components["schemas"]["TooManyQueriesProblem"]
+            | components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_evaluation_query: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+        query_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationQueryResponse"];
+        };
+      };
+      /** @description 그런 평가 세트가 없거나(`evaluation_set_not_found`) 그 세트에 그런 질의가 없다(`evaluation_query_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  update_evaluation_query: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+        query_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EvaluationQueryRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationQueryResponse"];
+        };
+      };
+      /** @description 그런 평가 세트가 없거나(`evaluation_set_not_found`) 그 세트에 그런 질의가 없다(`evaluation_query_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_evaluation_query: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+        query_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그런 평가 세트가 없거나(`evaluation_set_not_found`) 그 세트에 그런 질의가 없다(`evaluation_query_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  preview_evaluation_query_style: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QueryStylePreviewRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QueryStylePreviewResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_evaluation_options: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationOptionsResponse"];
         };
       };
     };

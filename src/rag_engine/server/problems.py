@@ -29,6 +29,8 @@ ERROR_STATUS: Final[Mapping[ErrorCode, int]] = {
     ErrorCode.GROUP_NOT_FOUND: 404,
     ErrorCode.EVALUATION_SET_NOT_FOUND: 404,
     ErrorCode.EVALUATION_SET_NAME_TAKEN: 409,
+    ErrorCode.EVALUATION_QUERY_NOT_FOUND: 404,
+    ErrorCode.TOO_MANY_QUERIES: 422,
     ErrorCode.GROUP_NAME_TAKEN: 409,
     ErrorCode.GROUP_NOT_EMPTY: 409,
     ErrorCode.GROUP_PROTECTED: 409,
@@ -90,6 +92,8 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
     ErrorCode.GROUP_NOT_FOUND: "그룹을 찾을 수 없다",
     ErrorCode.EVALUATION_SET_NOT_FOUND: "평가 세트를 찾을 수 없다",
     ErrorCode.EVALUATION_SET_NAME_TAKEN: "같은 이름의 평가 세트가 이미 있다",
+    ErrorCode.EVALUATION_QUERY_NOT_FOUND: "평가 세트의 질의를 찾을 수 없다",
+    ErrorCode.TOO_MANY_QUERIES: "평가 세트의 질의 수가 상한을 넘는다",
     ErrorCode.GROUP_NAME_TAKEN: "같은 이름의 그룹이 이미 있다",
     ErrorCode.GROUP_NOT_EMPTY: "문서나 원천이 남은 그룹이다",
     ErrorCode.GROUP_PROTECTED: "지울 수 없는 그룹이다",
@@ -189,6 +193,21 @@ class GroupNotEmptyProblem(_ProblemBase):
     def _code_is_group_not_empty(cls, code: ErrorCode) -> ErrorCode:
         if code is not ErrorCode.GROUP_NOT_EMPTY:
             raise ValueError("이 응답의 코드는 group_not_empty 하나다")
+        return code
+
+
+class TooManyQueriesProblem(_ProblemBase):
+    """422 `too_many_queries` 응답. 추가를 거절한 평가 세트의 질의 수 상한과, 추가했다면 상한을
+    넘었을 수를 싣는다(eval-screen 명세 "관리 API")."""
+
+    max_queries: int = Field(description="평가 세트 하나의 질의 수 상한")
+    excess: int = Field(description="추가했다면 상한을 넘었을 질의의 수")
+
+    @field_validator("code")
+    @classmethod
+    def _code_is_too_many_queries(cls, code: ErrorCode) -> ErrorCode:
+        if code is not ErrorCode.TOO_MANY_QUERIES:
+            raise ValueError("이 응답의 코드는 too_many_queries 하나다")
         return code
 
 
