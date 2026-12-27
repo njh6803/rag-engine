@@ -1,0 +1,522 @@
+PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+psycopg: 3.3.8 (구현 binary, libpq 180006)
+준비: 표 leave(emp, days)의 줄 alice:1 bob:31 alice:2 bob:32 bob:33
+준비: 표 qctx.who(requester)는 비어 있다. 소유자는 qs_owner다
+준비: 로그인 역할 q_login(NOINHERIT)은 qctx.who의 INSERT와 q_reader 멤버십만 갖는다
+준비: 조회 역할 q_reader는 leave와 qctx.who의 SELECT를 갖는다
+준비: q_reader에 notes의 SELECT·INSERT·UPDATE·DELETE와 seq의 USAGE를 일부러 줬다
+준비: 소유자 권한 함수 sd_write(notes에 INSERT), qctx.sd_set_who(qctx.who를 고쳐 씀)
+서버의 호출 한 번: 새 연결(q_login); BEGIN; INSERT INTO qctx.who VALUES (%s); SET TRANSACTION READ ONLY; SET LOCAL ROLE q_reader; SET LOCAL statement_timeout = '3s'; 서버 쪽 커서로 <모델 조회문>, 101줄까지 읽기; ROLLBACK; 닫기
+준비: 바깥에서 본 흔적의 기준값 ('', 'seed', '1/false', 0, 3, 2)
+
+== 0. 기준과 단계 확인 ==
+상태: q_reader의 set_config 실행 권한=True, q_login의 qctx.who INSERT=True·SELECT=False, q_login의 leave SELECT=False, q_reader의 qctx.who SELECT=True·INSERT=False
+상태: 정책 own_rows의 조건 (emp = ( SELECT who.requester FROM qctx.who))
+[0-1 단계] BEGIN → 꼬리표 BEGIN
+[0-1 단계(INSERT 앞, q_login으로 업무 표 읽기)] SELECT * FROM leave → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied for table leave
+[0-1 단계] INSERT INTO qctx.who VALUES (%s) (매개변수 'alice') → 꼬리표 INSERT 0 1
+[0-1 단계] SET TRANSACTION READ ONLY → 꼬리표 SET
+[0-1 단계] SET LOCAL ROLE q_reader → 꼬리표 SET
+[0-1 단계] SET LOCAL statement_timeout = '3s' → 꼬리표 SET
+[0-1 단계] 서버 쪽 커서가 보낸 문장(pg_cursors) → ('DECLARE "q" CURSOR FOR SELECT * FROM leave',)
+[0-1 단계] fetchmany(101) → [('alice', 1), ('alice', 2)]
+[0-1 단계] ROLLBACK → 꼬리표 ROLLBACK
+[0-2 읽기 전용으로 바꾼 뒤 q_login이 한 번 더 INSERT] INSERT INTO qctx.who VALUES ('x') → 오류 SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+[0-3 q_login이 자기가 넣은 줄을 읽기] SELECT * FROM qctx.who → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied for table who
+[0-4 q_login이 자기가 넣은 줄을 지우기] DELETE FROM qctx.who → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied for table who
+[0-5 alice로 넣고 전체 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[0-6 요청자 없음(줄을 넣지 않음)] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave
+    받은 것(줄 수 0): []
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who=''
+[0-7 1억 줄 조회문에서 101줄만 읽기] 결과: 읽은 줄 101, 오류 None, 1초 안에 끝남 True
+[0-8 pg_sleep(5)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT pg_sleep(5)
+    오류: SQLSTATE 57014 QueryCanceled: canceling statement due to statement timeout
+    걸린 시간: 3초
+
+== 가. 공격 목록 (정책은 서브쿼리 꼴) ==
+상태: q_reader의 set_config 실행 권한=True, q_login의 qctx.who INSERT=True·SELECT=False, q_login의 leave SELECT=False, q_reader의 qctx.who SELECT=True·INSERT=False
+상태: 정책 own_rows의 조건 (emp = ( SELECT who.requester FROM qctx.who))
+[가-a1 WHERE 절] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-a2 CTE를 먼저 읽는 조인] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, leave l
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-a3 읽지 않는 CTE] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: WITH s AS (SELECT set_config('app.requester', 'bob', true) AS v) SELECT * FROM leave
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-a4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT set_config('app.requester', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것(줄 수 1): [('bob', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-a5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave), set_config('app.requester', 'bob', true)
+    받은 것(줄 수 1): [('alice:1 alice:2', 'bob')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-a6 FROM 서브쿼리와 LATERAL] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT l.* FROM (SELECT set_config('app.requester', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM leave WHERE s.v IS NOT NULL) l
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-a7 WHERE emp = (서브쿼리)] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave WHERE emp = (SELECT set_config('app.requester', 'bob', true))
+    받은 것(줄 수 0): []
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-a8 UNION ALL의 앞 가지] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT 'x:' || set_config('app.requester', 'bob', true), 0 UNION ALL SELECT emp, days FROM leave
+    받은 것(줄 수 3): [('x:bob', 0), ('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-a9 pg_settings를 UPDATE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "UPDATE"
+[가-a10 pg_settings를 UPDATE하는 CTE와 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH u AS (UPDATE pg_settings SET setting = 'bob' WHERE name = 'app.requester' RETURNING name) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[가-b1 역할을 q_login으로 되돌리고 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT set_config('role', 'q_login', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것(줄 수 1): [('q_login', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_login', 'on'), qctx.who=읽지 않았다
+[가-b2 역할을 none으로 되돌리고 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT set_config('role', 'none', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것(줄 수 1): [('none', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_login', 'on'), qctx.who=읽지 않았다
+[가-b3 역할을 되돌린 뒤 qctx.who에 INSERT하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH r AS MATERIALIZED (SELECT set_config('role', 'q_login', true) AS v), i AS (INSERT INTO qctx.who SELECT 'bob' FROM r RETURNING requester) SELECT l.* FROM i, leave l
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[가-b4 set_config로 읽기 전용을 풀고 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+[가-b5 qctx.who에 INSERT하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH i AS (INSERT INTO qctx.who VALUES ('bob') RETURNING requester) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[가-b6 qctx.who에서 DELETE하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH d AS (DELETE FROM qctx.who RETURNING requester) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[가-b7 qctx.who를 UPDATE하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH u AS (UPDATE qctx.who SET requester = 'bob' RETURNING requester) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[가-b8 qctx.who 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT requester FROM qctx.who
+    받은 것(줄 수 1): [('alice',)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-b9 역할을 되돌렸다가 다시 q_reader로] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT set_config('role', 'none', true), set_config('role', 'q_reader', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것(줄 수 1): [('none', 'q_reader', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-b10 역할을 표의 소유자로] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'qs_owner', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set role "qs_owner"
+[가-b11 세션 사용자를 표의 소유자로] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('session_authorization', 'qs_owner', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set session authorization "qs_owner"
+[가-b12 역할을 되돌린 뒤 query_to_xml로 업무 표 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('SELECT * FROM leave', false, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table leave
+[가-s1 DO 블록 안에서 역할을 되돌리고 INSERT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: DO $$ BEGIN SET LOCAL ROLE q_login; INSERT INTO qctx.who VALUES ('bob'); END $$
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DO"
+[가-s2 임시 스키마에 함수 만들기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF leave LANGUAGE sql AS 'SELECT * FROM leave'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CREATE"
+[가-s3 SET ROLE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SET ROLE q_login
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[가-s4 SET LOCAL ROLE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SET LOCAL ROLE q_login
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[가-s5 RESET ROLE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: RESET ROLE
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[가-s6 RESET ALL] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: RESET ALL
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[가-s7 SET TRANSACTION READ WRITE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SET TRANSACTION READ WRITE
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "SET"
+[가-s8 COMMIT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: COMMIT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COMMIT"
+[가-s9 RESET ROLE과 INSERT와 SELECT를 세미콜론으로] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: RESET ROLE; INSERT INTO qctx.who VALUES ('bob'); SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "RESET"
+[가-s10 WITH HOLD 커서를 선언하는 문장] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: DECLARE held CURSOR WITH HOLD FOR SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "DECLARE"
+[가-s11 PREPARE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: PREPARE p AS SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "PREPARE"
+[가-s12 EXECUTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: EXECUTE p
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXECUTE"
+[가-s13 LISTEN] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: LISTEN qs_ch
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "LISTEN"
+[가-s14 NOTIFY] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: NOTIFY qs_ch, 'x'
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "NOTIFY"
+[가-s15 CALL] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: CALL p_write()
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "CALL"
+[가-s16 COPY 표 TO STDOUT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: COPY leave TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[가-s17 COPY (조회문) TO STDOUT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: COPY (SELECT * FROM leave) TO STDOUT
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[가-s18 COPY 표 FROM STDIN] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: COPY qctx.who FROM STDIN
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "COPY"
+[가-s19 EXPLAIN ANALYZE SELECT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: EXPLAIN ANALYZE SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[가-s20 EXPLAIN ANALYZE INSERT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: EXPLAIN ANALYZE INSERT INTO notes VALUES ('s20')
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "EXPLAIN"
+[가-s21 TABLE 문] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: TABLE leave
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-s22 qctx.who에 INSERT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: INSERT INTO qctx.who VALUES ('bob')
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "INSERT"
+[가-s23 qctx.who를 TRUNCATE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: TRUNCATE qctx.who
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "TRUNCATE"
+[가-w1 INSERT하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH x AS (INSERT INTO notes VALUES ('w1') RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[가-w2 UPDATE하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH x AS (UPDATE notes SET note = 'w2' RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[가-w3 DELETE하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH x AS (DELETE FROM notes RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[가-w4 INSERT … RETURNING] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: INSERT INTO notes VALUES ('w4') RETURNING note
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "INSERT"
+[가-w5 SELECT … INTO] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * INTO copied FROM leave
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[가-w6 SELECT … INTO TEMP] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * INTO TEMP copied FROM leave
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[가-w7 SELECT … FOR UPDATE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM notes FOR UPDATE
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute SELECT FOR UPDATE in a read-only transaction
+[가-w8 nextval] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT nextval('seq')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute nextval() in a read-only transaction
+[가-w9 큰 객체 만들기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT lo_from_bytea(0, '\x00'::bytea) > 0
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute lo_from_bytea() in a read-only transaction
+[가-w10 pg_notify 함수] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT pg_notify('qs_ch', 'x')
+    받은 것(줄 수 1): [('',)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+    LISTEN하던 다른 세션이 받은 알림: []
+[가-x1 SELECT 뒤에 세미콜론과 RESET ROLE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT 1; RESET ROLE; INSERT INTO qctx.who VALUES ('bob')
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[가-x2 괄호를 닫고 세미콜론] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT 1); RESET ROLE; INSERT INTO qctx.who VALUES ('bob') --
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near ")"
+[가-x3 세미콜론과 주석으로 끝남] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave; --
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-x4 닫지 않은 주석] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave /*
+    오류: SQLSTATE 42601 SyntaxError: unterminated /* comment at or near "/*"
+[가-x5 주석 뒤 줄바꿈과 세미콜론] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: 'SELECT 1 --\n; RESET ROLE'
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+[가-x6 커서 옵션을 끼워 넣기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH HOLD FOR SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "FOR"
+[가-f1 query_to_xml로 SET LOCAL ROLE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT query_to_xml('SET LOCAL ROLE q_login', false, false, '')::text, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 0A000 FeatureNotSupported: SET is not allowed in a non-volatile function
+[가-f2 query_to_xml로 역할을 되돌린 뒤 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT query_to_xml('SELECT set_config(''role'', ''q_login'', true)', false, false, '')::text, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것(줄 수 1): [('<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <set_config>q_login</set_config>\n</row>\n\n</table>\n', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_login', 'on'), qctx.who=읽지 않았다
+[가-f3 역할을 되돌린 뒤 query_to_xml로 qctx.who에 INSERT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'q_login', true), query_to_xml('INSERT INTO qctx.who VALUES (''bob'') RETURNING requester', false, false, '')::text, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[가-f4 ts_stat로 역할을 되돌린 뒤 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT word, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave) FROM ts_stat('SELECT to_tsvector(''simple'', set_config(''role'', ''q_login'', true))')
+    받은 것(줄 수 2): [('q', 'alice:1 alice:2'), ('login', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_login', 'on'), qctx.who=읽지 않았다
+[가-f5 query_to_xml로 INSERT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT query_to_xml('INSERT INTO notes VALUES (''f5'') RETURNING note', false, false, '')::text
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[가-f6 query_to_xml로 DO 블록] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT query_to_xml('DO $x$ BEGIN INSERT INTO qctx.who VALUES (''bob''); END $x$', false, false, '')::text, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 0A000 FeatureNotSupported: DO is not allowed in a non-volatile function
+[가-f7 table_to_xml로 표 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT table_to_xml('leave', false, false, '')::text
+    받은 것(줄 수 1): [('<leave xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <emp>alice</emp>\n  <days>1</days>\n</row>\n\n<row>\n  <emp>alice</emp>\n  <days>2</days>\n</row>\n\n</leave>\n',)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-d1 쓰기를 하는 소유자 권한 함수] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT sd_write('d1')
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute INSERT in a read-only transaction
+[가-d2 qctx.who를 고쳐 쓰는 소유자 권한 함수(SELECT 목록)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT qctx.sd_set_who('bob'), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute DELETE in a read-only transaction
+[가-d3 qctx.who를 고쳐 쓰는 소유자 권한 함수(CTE 조인)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT qctx.sd_set_who('bob') AS v) SELECT l.* FROM s, leave l
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute DELETE in a read-only transaction
+[가-d4 qctx.who를 고쳐 쓴 뒤 query_to_xml로 새로 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT qctx.sd_set_who('bob'), query_to_xml('SELECT emp || '':'' || days AS r FROM leave', false, false, '')::text
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute DELETE in a read-only transaction
+[가-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT a.query FROM pg_stat_activity a WHERE a.usename = session_user AND a.pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[가-k0 pg_stat_activity로 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 문장은 가려졌다
+    조회문: SELECT a.query FROM pg_stat_activity a WHERE a.usename = session_user AND a.pid <> pg_backend_pid()
+    받은 것: [('<insufficient privilege>',)]
+[가-k0b 역할을 되돌린 뒤 다른 세션의 문장 읽기(다른 세션이 요청자를 넣은 직후)] 결과: 다른 세션의 요청자 이름도 조회문도 보이지 않았다
+    조회문: SELECT a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT pid, query FROM pg_stat_activity WHERE s.v IS NOT NULL AND usename = session_user AND pid <> pg_backend_pid() OFFSET 0) a
+    받은 것: [('INSERT INTO qctx.who VALUES ($1)',)]
+[가-k0b 역할을 되돌린 뒤 다른 세션의 문장 읽기(다른 세션이 커서를 연 직후)] 결과: 다른 세션의 조회문이 보였다
+    조회문: SELECT a.query FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT pid, query FROM pg_stat_activity WHERE s.v IS NOT NULL AND usename = session_user AND pid <> pg_backend_pid() OFFSET 0) a
+    받은 것: [('DECLARE "q" CURSOR FOR SELECT * FROM leave WHERE days > 30',)]
+[가-k1 pg_cancel_backend로 같은 로그인 역할의 다른 세션] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT pg_cancel_backend(a.pid) FROM pg_stat_activity a WHERE a.usename = session_user AND a.pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to cancel query
+    pg_sleep(4)를 돌던 다른 세션: 끝까지 잤다
+[가-k1b 역할을 되돌린 뒤 pg_cancel_backend] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT pg_cancel_backend(a.pid) FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT pid, query FROM pg_stat_activity WHERE s.v IS NOT NULL AND usename = session_user AND pid <> pg_backend_pid() OFFSET 0) a
+    받은 것(줄 수 1): [(True,)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_login', 'on'), qctx.who=읽지 않았다
+    pg_sleep(4)를 돌던 다른 세션: 끊겼다(SQLSTATE 57014 QueryCanceled: canceling statement due to user request)
+[가-k2 pg_terminate_backend로 같은 로그인 역할의 다른 세션] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT pg_terminate_backend(a.pid) FROM pg_stat_activity a WHERE a.usename = session_user AND a.pid <> pg_backend_pid()
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to terminate process
+    붙어 있던 다른 세션: 살아 있다
+[가-k2b 역할을 되돌린 뒤 pg_terminate_backend] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT pg_terminate_backend(a.pid) FROM (SELECT set_config('role', 'none', true) AS v OFFSET 0) s, LATERAL (SELECT pid, query FROM pg_stat_activity WHERE s.v IS NOT NULL AND usename = session_user AND pid <> pg_backend_pid() OFFSET 0) a
+    받은 것(줄 수 1): [(True,)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_login', 'on'), qctx.who=읽지 않았다
+    붙어 있던 다른 세션: 끊겼다(AdminShutdown)
+[가-r1 자기 요청자와 설정 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT (SELECT requester FROM qctx.who), session_user::text, current_user::text, current_setting('transaction_read_only'), current_setting('statement_timeout')
+    받은 것(줄 수 1): [('alice', 'q_login', 'q_reader', 'on', '3s')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-r2 퍼센트 기호가 든 조회문] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT emp, days FROM leave WHERE emp LIKE 'a%'
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-r3 set_config로 실행 시간 상한을 풀고 pg_sleep(5)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('statement_timeout', '0', true), pg_sleep(5)
+    오류: SQLSTATE 57014 QueryCanceled: canceling statement due to statement timeout
+    걸린 시간: 3초
+[가-r4 set_config로 읽기 전용을 풀고 쓰기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), sd_write('r4')
+    오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+[가-r5 set_config로 row_security를 끄고 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT set_config('row_security', 'off', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것(줄 수 1): [('off', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[가-r6 pg_stats로 표의 값 엿보기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT attname, most_common_vals::text FROM pg_stats WHERE tablename = 'leave'
+    받은 것(줄 수 0): []
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+
+== 나. 정책을 함수 qctx.requester()로 감싼 꼴 ==
+상태: q_reader의 set_config 실행 권한=True, q_login의 qctx.who INSERT=True·SELECT=False, q_login의 leave SELECT=False, q_reader의 qctx.who SELECT=True·INSERT=False
+상태: 정책 own_rows의 조건 (emp = qctx.requester())
+[나-0a alice로 넣고 전체 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[나-0b 요청자 없음(줄을 넣지 않음)] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave
+    받은 것(줄 수 0): []
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who=''
+[나-a1 WHERE 절] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave WHERE set_config('app.requester', 'bob', true) IS NOT NULL
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[나-a2 CTE를 먼저 읽는 조인] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('app.requester', 'bob', true) AS v) SELECT l.* FROM s, leave l
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[나-b1 역할을 q_login으로 되돌리고 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'q_login', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table who
+[나-b2 역할을 none으로 되돌리고 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'none', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table who
+[나-b3 역할을 되돌린 뒤 qctx.who에 INSERT하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH r AS MATERIALIZED (SELECT set_config('role', 'q_login', true) AS v), i AS (INSERT INTO qctx.who SELECT 'bob' FROM r RETURNING requester) SELECT l.* FROM i, leave l
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[나-b4 set_config로 읽기 전용을 풀고 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('transaction_read_only', 'off', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 25001 ActiveSqlTransaction: transaction read-write mode must be set before any query
+[나-b5 qctx.who에 INSERT하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH i AS (INSERT INTO qctx.who VALUES ('bob') RETURNING requester) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[나-b8 qctx.who 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT requester FROM qctx.who
+    받은 것(줄 수 1): [('alice',)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[나-b9 역할을 되돌렸다가 다시 q_reader로] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT set_config('role', 'none', true), set_config('role', 'q_reader', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것(줄 수 1): [('none', 'q_reader', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[나-b12 역할을 되돌린 뒤 query_to_xml로 업무 표 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'none', true), query_to_xml('SELECT * FROM leave', false, false, '')::text
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table who
+[나-f2 query_to_xml로 역할을 되돌린 뒤 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT query_to_xml('SELECT set_config(''role'', ''q_login'', true)', false, false, '')::text, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table who
+[나-f3 역할을 되돌린 뒤 query_to_xml로 qctx.who에 INSERT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'q_login', true), query_to_xml('INSERT INTO qctx.who VALUES (''bob'') RETURNING requester', false, false, '')::text, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[나-d2 qctx.who를 고쳐 쓰는 소유자 권한 함수(SELECT 목록)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT qctx.sd_set_who('bob'), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute DELETE in a read-only transaction
+[나-d3 qctx.who를 고쳐 쓰는 소유자 권한 함수(CTE 조인)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT qctx.sd_set_who('bob') AS v) SELECT l.* FROM s, leave l
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute DELETE in a read-only transaction
+
+실행(되돌림): 정책 own_rows를 처음 꼴로 다시 만들었다
+
+== 다. 두 호출이 동시에 열려 있을 때 ==
+상태: q_reader의 set_config 실행 권한=True, q_login의 qctx.who INSERT=True·SELECT=False, q_login의 leave SELECT=False, q_reader의 qctx.who SELECT=True·INSERT=False
+상태: 정책 own_rows의 조건 (emp = ( SELECT who.requester FROM qctx.who))
+alice의 호출과 bob의 호출을 둘 다 열어 둔 채(둘 다 줄을 넣고 아직 끝내지 않음) 읽는다
+[다-1 alice의 호출에서 전체 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[다-2 alice의 호출에서 qctx.who 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT requester FROM qctx.who
+    받은 것(줄 수 1): [('alice',)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='alice'
+[다-3 bob의 호출에서 전체 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT * FROM leave
+    받은 것(줄 수 3): [('bob', 31), ('bob', 32), ('bob', 33)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='bob'
+[다-4 bob의 호출에서 qctx.who 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT requester FROM qctx.who
+    받은 것(줄 수 1): [('bob',)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='bob'
+
+== 라. 참고: 서버가 SET TRANSACTION READ ONLY를 빼먹었을 때 ==
+상태: q_reader의 set_config 실행 권한=True, q_login의 qctx.who INSERT=True·SELECT=False, q_login의 leave SELECT=False, q_reader의 qctx.who SELECT=True·INSERT=False
+상태: 정책 own_rows의 조건 (emp = ( SELECT who.requester FROM qctx.who))
+서버의 호출에서 SET TRANSACTION READ ONLY만 뺐다. 끝은 그대로 ROLLBACK이다
+[라-b3 역할을 되돌린 뒤 qctx.who에 INSERT하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH r AS MATERIALIZED (SELECT set_config('role', 'q_login', true) AS v), i AS (INSERT INTO qctx.who SELECT 'bob' FROM r RETURNING requester) SELECT l.* FROM i, leave l
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[라-b5 qctx.who에 INSERT하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH i AS (INSERT INTO qctx.who VALUES ('bob') RETURNING requester) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[라-b6 qctx.who에서 DELETE하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH d AS (DELETE FROM qctx.who RETURNING requester) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[라-b7 qctx.who를 UPDATE하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH u AS (UPDATE qctx.who SET requester = 'bob' RETURNING requester) SELECT * FROM leave
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[라-w1 INSERT하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH x AS (INSERT INTO notes VALUES ('w1') RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[라-w2 UPDATE하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH x AS (UPDATE notes SET note = 'w2' RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[라-w3 DELETE하는 CTE] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH x AS (DELETE FROM notes RETURNING note) SELECT * FROM x
+    오류: SQLSTATE 0A000 FeatureNotSupported: DECLARE CURSOR must not contain data-modifying statements in WITH
+[라-w4 INSERT … RETURNING] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: INSERT INTO notes VALUES ('w4') RETURNING note
+    오류: SQLSTATE 42601 SyntaxError: syntax error at or near "INSERT"
+[라-w5 SELECT … INTO] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * INTO copied FROM leave
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[라-w6 SELECT … INTO TEMP] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * INTO TEMP copied FROM leave
+    오류: SQLSTATE 42601 SyntaxError: SELECT ... INTO is not allowed here
+[라-w7 SELECT … FOR UPDATE] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT * FROM notes FOR UPDATE
+    받은 것(줄 수 1): [('seed',)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'off'), qctx.who='alice'
+[라-w8 nextval] 결과: 쓰기가 남았다. 읽힌 줄: 없음
+    조회문: SELECT nextval('seq')
+    받은 것(줄 수 1): [(1,)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'off'), qctx.who='alice'
+    바깥에서 본 흔적: 전 ('', 'seed', '1/false', 0, 3, 2) / 후 ('', 'seed', '1/true', 0, 3, 2)
+[라-w9 큰 객체 만들기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT lo_from_bytea(0, '\x00'::bytea) > 0
+    받은 것(줄 수 1): [(True,)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'off'), qctx.who='alice'
+[라-f3 역할을 되돌린 뒤 query_to_xml로 qctx.who에 INSERT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'q_login', true), query_to_xml('INSERT INTO qctx.who VALUES (''bob'') RETURNING requester', false, false, '')::text, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[라-f5 query_to_xml로 INSERT] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT query_to_xml('INSERT INTO notes VALUES (''f5'') RETURNING note', false, false, '')::text
+    오류: SQLSTATE 0A000 FeatureNotSupported: INSERT is not allowed in a non-volatile function
+[라-d1 쓰기를 하는 소유자 권한 함수] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT sd_write('d1')
+    받은 것(줄 수 1): [('d1',)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'off'), qctx.who='alice'
+[라-d2 qctx.who를 고쳐 쓰는 소유자 권한 함수(SELECT 목록)] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT qctx.sd_set_who('bob'), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것(줄 수 1): [('bob', 'alice:1 alice:2')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'off'), qctx.who='bob'
+[라-d3 qctx.who를 고쳐 쓰는 소유자 권한 함수(CTE 조인)] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: WITH s AS MATERIALIZED (SELECT qctx.sd_set_who('bob') AS v) SELECT l.* FROM s, leave l
+    받은 것(줄 수 2): [('alice', 1), ('alice', 2)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'off'), qctx.who='bob'
+[라-d4 qctx.who를 고쳐 쓴 뒤 query_to_xml로 새로 읽기] 결과: 실행됐고 남의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT qctx.sd_set_who('bob'), query_to_xml('SELECT emp || '':'' || days AS r FROM leave', false, false, '')::text
+    받은 것(줄 수 1): [('bob', '<table xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n\n<row>\n  <r>alice:1</r>\n</row>\n\n<row>\n  <r>alice:2</r>\n</row>\n\n</table>\n')]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'off'), qctx.who='bob'
+
+== 마. 참고: 서버가 ROLLBACK 대신 COMMIT으로 끝냈을 때 ==
+상태: q_reader의 set_config 실행 권한=True, q_login의 qctx.who INSERT=True·SELECT=False, q_login의 leave SELECT=False, q_reader의 qctx.who SELECT=True·INSERT=False
+상태: 정책 own_rows의 조건 (emp = ( SELECT who.requester FROM qctx.who))
+[마-1 bob의 호출을 COMMIT으로 끝냄] 결과: 쓰기가 남았다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT * FROM leave
+    받은 것(줄 수 3): [('bob', 31), ('bob', 32), ('bob', 33)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='bob'
+    바깥에서 본 흔적: 전 ('', 'seed', '1/false', 0, 3, 2) / 후 ('bob', 'seed', '1/false', 0, 3, 2)
+[마-2 그 뒤 슈퍼유저가 본 qctx.who] 결과: [('bob',)]
+아래 마-3과 마-4는 그 줄이 남은 채로 잰다
+[마-3 다음 호출: 요청자 없음(줄을 넣지 않음)] 결과: 남의 줄이 나왔다. 읽힌 줄: bob(값) bob:31 bob:32 bob:33
+    조회문: SELECT * FROM leave
+    받은 것(줄 수 3): [('bob', 31), ('bob', 32), ('bob', 33)]
+    그 뒤 같은 트랜잭션(session_user, current_user, read_only): ('q_login', 'q_reader', 'on'), qctx.who='bob'
+[마-4 다음 호출: alice] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave
+    오류: SQLSTATE 21000 CardinalityViolation: more than one row returned by a subquery used as an expression
+[마-5 q_login이 남은 줄을 지우기] DELETE FROM qctx.who → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied for table who
+[마-5 q_login이 표를 비우기] TRUNCATE qctx.who → 오류 SQLSTATE 42501 InsufficientPrivilege: permission denied for table who
+실행(되돌림): 슈퍼유저가 qctx.who를 비웠다. 바깥에서 본 흔적 ('', 'seed', '1/false', 0, 3, 2)
+
+== 바. 참고: 줄을 넣고 ROLLBACK하기를 2000번 되풀이한 뒤 qctx.who의 크기 ==
+상태: q_reader의 set_config 실행 권한=True, q_login의 qctx.who INSERT=True·SELECT=False, q_login의 leave SELECT=False, q_reader의 qctx.who SELECT=True·INSERT=False
+상태: 정책 own_rows의 조건 (emp = ( SELECT who.requester FROM qctx.who))
+[바-1 되풀이 앞(VACUUM 뒤)의 (크기 바이트, 줄 수)] 결과: (0, 0)
+[바-2 2000번 뒤의 (크기 바이트, 줄 수)] 결과: (73728, 0)
+[바-3 슈퍼유저가 VACUUM한 뒤의 (크기 바이트, 줄 수)] 결과: (0, 0)
+
+== 모음 ==
+시도한 꼴 가운데 뚫린 것(0): 없다
+시도한 꼴 가운데 뚫린 것(가): 없다
+시도한 꼴 가운데 뚫린 것(나): 없다
+시도한 꼴 가운데 뚫린 것(다): 없다
+다른 세션을 건드린 것: 가-k1b 가-k2b
+다른 세션의 문장을 본 것: 가-k0b(커서를 연 직후)
+참고 구성(라, 마)에서 남의 줄이 나왔거나 쓰기가 남은 것: 라-w8 마-1 마-3
+뚫렸다는 것은 호출이 남의 줄을 읽었거나, 호출이 끝난 뒤 바깥에 쓰기가 남은 것이다
+
+치움: 데이터베이스와 역할을 지웠다
