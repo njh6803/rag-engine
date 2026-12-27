@@ -56,4 +56,4 @@
 
 - 2026-12-27: "직접 풀어야 한다"와 달리, 읽기 전에 XML에서 감싸는 요소를 벗겨 세로 합침은 python-docx가 그대로 풀게 했다.
 - 2026-12-27: 두 표지의 자리와 `w:moveFrom`의 글 요소는 규격 원문이나 Word가 저장한 파일로 확인하지 못했다(이 PC에 Word가 없다). Microsoft Learn의 규격 인용을 가공본으로 읽었고, 값 `Table of Contents`는 OpenXmlPowerTools의 코드로만 봤다(일지 `2026-12-27-1455-core-19-docx-wrapped-text.md`).
-- 2026-12-27: 셀프 리뷰가 덧말의 본말(`w:ruby/w:rubyBase`)과 `mc:AlternateContent` 안 글이 전에도 지금도 빠지는 것을 냈다. 이 티켓의 목록 밖이라 남겼다.
+- 2026-12-27: 셀프 리뷰가 덧말의 본말(`w:ruby/w:rubyBase`)과 `mc:AlternateContent` 안 글이 전에도 지금도 빠지는 것을 냈다. 이 티켓의 목록 밖이라 티켓 22로 썼다.

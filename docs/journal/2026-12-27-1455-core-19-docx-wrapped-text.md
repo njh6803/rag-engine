@@ -58,3 +58,38 @@ CodeRabbit CLI(0.7.5, `Seat: not assigned`, `Plan: Free`)가 `--base-commit 9e6e
 고친 뒤: `int()`로 읽어 판정하는 `_is_huge_span`을 더했다. 표기 넷의 시험은 고치기 전에 3 failed, 59 passed였고(평범한 `5000000`만 통과, 나머지 셋은 메모리 최고치 약 41MB) 고친 뒤 62 passed다. `ruff`, `pyright`, `mutate.py --check`가 통과했다.
 
 이 커밋의 첫 시도는 pre-commit의 전체 시험에서 `test_dashboard_backup_closing.py`의 시험 하나가 `httpx.ReadTimeout`으로 빨개 막혔다(1 failed, 9051 passed). 그 파일만 따로 돌리면 3 passed라 한 번 다시 시도했고, 대기열 `server-test-readtimeout-under-load`에 14회차를 적었다.
+
+## 커밋과 PR
+
+- 커밋 `786c971e`(파서와 시험), `bd1d6e1c`(PR 직전 리뷰 반영), `1580903c`(`origin/dev` 병합. 겹친 파일 없음). PR은 njh6803/rag-engine#275다.
+- 병합 뒤 `tests/test_plan_status.py`는 13 passed였고, 파서 변이 표 9개는 모두 기대대로 빨강이었다(기준선 62 passed). 앞에서 "아직 돌리지 않았다"고 적은 넷이 여기 든다.
+
+## PR 리뷰
+
+- claude-review(헤드 `1580903c`): 지적 없음. CI 검사는 모두 통과했다.
+- CodeRabbit은 PR을 연 때 무료 리뷰 한도에 걸려("Next included review available in 41 minutes", 2026-12-27 08:52Z) 첫 요청에 리뷰가 없었다.
+
+## 회고
+
+후보 7개: 승인(회차) 3, 기각 4, 넘김 0. 만료할 대기열 항목은 없었다.
+
+| 후보 | 판정 | 근거와 간 자리 |
+|---|---|---|
+| 테스트 DB의 기본 포트 55432가 Windows 예약 범위라 따로 띄웠다 | 승인(회차) | 열린 항목이 처방한 사건. `test-db-port-excluded-by-windows` 13회차 |
+| 새로 읽게 한 곳의 깨진 입력에서 문서가 실패했다(따옴표가 든 스타일 이름, 큰 합침 칸 수) | 승인(회차) | 셀프 리뷰 명세 축이 냈다. `parser-new-structure-broken-input-regression` 2회차. 칸 수의 다른 표기를 PR 직전 리뷰가 낸 것은 같은 세션의 같은 일이라 더 세지 않는다 |
+| 전체 시험이 서버 시험 하나의 `ReadTimeout`으로 커밋을 막았다 | 승인(회차) | `server-test-readtimeout-under-load` 14회차 |
+| 변이 표의 표지에 TOML 이스케이프 때문에 백슬래시가 남았고 `mutate.py --check`는 통과했다 | 기각 | 변이 실행이 "표지 없음" 어긋남으로 그 자리에서 알렸다 |
+| 40줄 넘는 heredoc, 게이트 뒤에 파이프와 `$?` | 기각 | 있는 훅이 그 자리에서 막거나 알렸다 |
+| 변이를 다시 돌리며 중재 세션에 따로 청하지 않았다 | 기각 | 받은 차례 안이었고 알렸으며 손상이 없다 |
+| 추적 표시를 거르는 `[*]`를 단순화한다고 뺐다가 되돌렸다 | 기각 | 셀프 리뷰가 잡았다. 리뷰가 제 몫을 한 것이다 |
+
+이어받은 두 회차(`git-timeout-test-race`, `documents-page-count-test-races-list-fetch`)는 PR 268의 일이고 지시문대로 첫 커밋에 실었다.
+
+덧말의 본말이 빠지는 제품 버그는 일지에만 두지 않고 티켓 22로 썼다(열린 항목 `product-bug-left-in-journal-next`의 처방을 이 사건에서 따랐으므로 회차를 더하지 않는다).
+
+## 다음
+
+- **운영자.** 이 병합 전에 색인한 DOCX는 저절로 다시 읽히지 않는다. 콘텐츠 컨트롤이나 변경 추적이 든 문서는 다시 올려야 빠졌던 글이 검색된다.
+- **core 22**(`.scratch/core/issues/22-docx-ruby-alternate-content-text.md`, `ready-for-agent`): 덧말의 본말과 `mc:AlternateContent` 안의 글. core 20이 21번 티켓을 써서 22번이다.
+- core 20은 다른 세션이 PR njh6803/rag-engine#273으로 하고 있다.
+
