@@ -4,11 +4,13 @@
 출력에만 가고 파일로 쓰지 않는다. 조각의 글이 실리는 유일한 자리라 보고서에 쓰는 값과 다르다.
 """
 
+from dataclasses import replace
+
 from rag_engine.app.eval_inspect import InspectedChunk, Inspection, StageView, inspection_text
 from rag_engine.app.eval_misses import MissCause
 from rag_engine.app.eval_run import QueryMiss
 from rag_engine.app.eval_stages import Stage
-from rag_engine.domain.eval_set import PageEvidence, PassageEvidence
+from rag_engine.domain.eval_set import DocumentEvidence, PageEvidence, PassageEvidence
 
 
 def _inspection(*, miss: QueryMiss | None = None) -> Inspection:
@@ -19,8 +21,10 @@ def _inspection(*, miss: QueryMiss | None = None) -> Inspection:
         filter=None,
         tags=("table",),
         expectations=(
-            PassageEvidence(document="a.docx", passage="입사 일 년 뒤부터 발생한다"),
-            PageEvidence(document="b.pdf", page=2),
+            PassageEvidence(
+                source="default", document="a.docx", passage="입사 일 년 뒤부터 발생한다"
+            ),
+            PageEvidence(source="default", document="b.pdf", page=2),
         ),
         stages=(
             StageView(
@@ -89,3 +93,11 @@ def test_놓친_질의는_탈락_지점과_낱말_겹침을_싣고_겹침이_없
 
 def test_놓치지_않은_질의는_마지막_단계에서_닿았다고_적는다() -> None:
     assert "마지막 단계에서 닿았다" in inspection_text(_inspection())
+
+
+def test_문서만_적은_기대_근거는_문서_키와_문서만이라고_싣는다() -> None:
+    inspection = replace(
+        _inspection(), expectations=(DocumentEvidence(source="default", document="a.docx"),)
+    )
+
+    assert "a.docx 문서만" in inspection_text(inspection)

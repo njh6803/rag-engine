@@ -19,6 +19,7 @@ from rag_engine.app.eval_run import (
 )
 from rag_engine.app.eval_stages import Stage
 from rag_engine.domain.eval_set import (
+    DocumentEvidence,
     EvalFilter,
     EvalSet,
     Expectation,
@@ -162,6 +163,8 @@ def _filter_text(value: EvalFilter | None) -> str:
 
 
 def _expectation_text(expectation: Expectation) -> str:
+    if isinstance(expectation, DocumentEvidence):
+        return f"{expectation.document} 문서만"
     if isinstance(expectation, PageEvidence):
         return f"{expectation.document} {expectation.page}쪽"
     return f"{expectation.document} 글귀: {expectation.passage}"

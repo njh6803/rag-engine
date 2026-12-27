@@ -42,7 +42,9 @@ CONFIG = EvalConfig(
 
 def _item(identifier: str, *tags: str) -> EvidenceItem:
     return EvidenceItem(
-        id=identifier, evidence=(PassageEvidence(document="a.docx", passage="글귀"),), tags=tags
+        id=identifier,
+        evidence=(PassageEvidence(source="default", document="a.docx", passage="글귀"),),
+        tags=tags,
     )
 
 
@@ -76,6 +78,7 @@ def _outcome(
         evidence_id=identifier,
         expected=1,
         reach={stage: ranks for stage in FAST_STAGES},
+        from_expected_document={stage: tuple(map(bool, ranks)) for stage in FAST_STAGES},
         miss=miss,
         filter_probe=probe,
     )

@@ -20,6 +20,7 @@ def _outcome(*scored: tuple[float, bool]) -> QueryOutcome:
         evidence_id="q",
         expected=1,
         reach={stage: () for stage in Stage},
+        from_expected_document={stage: () for stage in Stage},
         scored=tuple(ScoredCandidate(score, reached) for score, reached in scored),
     )
 
@@ -126,7 +127,11 @@ def test_점수가_없는_질의는_후보가_없는_질의로_세지_않고_오
     """빠른 실행의 질의(`scored`가 `None`)와 후보가 없었던 전체 실행의 질의(빈 튜플)는 다르다. 앞의
     것을 분포에 넣으면 점수를 재지 않은 질의가 빈 질의의 비율을 올린다."""
     fast = QueryOutcome(
-        query_list="human", evidence_id="q", expected=1, reach={stage: () for stage in Stage}
+        query_list="human",
+        evidence_id="q",
+        expected=1,
+        reach={stage: () for stage in Stage},
+        from_expected_document={stage: () for stage in Stage},
     )
 
     with pytest.raises(ValueError, match="점수"):

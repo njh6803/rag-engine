@@ -1,0 +1,67 @@
+# eval-screen 01(정답 문서 비율@10, 문서만 기대 근거, 문서를 원천과 키로 가리기)의 변이.
+# 문서를 원천 없이 키로만 견주는 길(채점, 놓친 질의의 원인, 지표의 문서 표시), 위쪽 10개에서 끊는 것,
+# 기준 보고서와 견주는 검사가 모르는 칸을 버리는 것을 겨눈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/document_ratio_mutations.toml
+
+[[mutation]]
+name = "채점이 원천을 보지 않고 키로만 문서를 가린다"
+tests = [
+    "tests/app/test_eval_metrics.py::test_키가_같아도_원천이_다른_문서의_조각에는_닿지_않는다",
+    "tests/app/test_eval_run.py::test_조각이_문서만_적은_기대_근거에_닿는지는_조각의_원천과_키로_가린다",
+]
+expect = "red"
+expect_output = ["('wiki', 'a.pdf'), '연차 발생', (0, 0)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_metrics.py"
+old = '''    if document != document_of(expectation):'''
+new = '''    if document[1] != expectation.document:'''
+
+[[mutation]]
+name = "놓친 질의의 원인이 원천을 보지 않고 키로만 조각을 가린다"
+tests = ["tests/app/test_eval_misses.py::test_키가_같고_원천이_다른_문서의_같은_순번_조각은_닿는_조각으로_세지_않는다"]
+expect = "red"
+expect_output = ["<MissCause.LOST_IN_FUSION: 'lost_in_fusion'> is"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_misses.py"
+old = '''(hit_document(hit), hit.ordinal) in reaching'''
+new = '''(("default", hit.hit.key), hit.ordinal) in reaching'''
+
+[[mutation]]
+name = "정답 문서의 조각인지를 원천 없이 키로만 가린다"
+tests = ["tests/app/test_eval_metrics.py::test_정답_문서_비율은_위쪽_10개에서_기대_근거의_문서에서_나온_조각_수를_10으로_나눈다"]
+expect = "red"
+expect_output = ["Obtained: 1.0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_metrics.py"
+old = '''return any(document_of(expectation) == document for expectation in evidence)'''
+new = '''return any(expectation.document == document[1] for expectation in evidence)'''
+
+[[mutation]]
+name = "정답 문서의 조각을 위쪽 10개에서 끊지 않고 센다"
+tests = ["tests/app/test_eval_metrics.py::test_정답_문서_비율은_위쪽_10개에서_기대_근거의_문서에서_나온_조각_수를_10으로_나눈다"]
+expect = "red"
+expect_output = ["Obtained: 0.3"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_metrics.py"
+old = '''expected_document_chunks=sum(from_expected_document[:TOP_K]),'''
+new = '''expected_document_chunks=sum(from_expected_document),'''
+
+[[mutation]]
+name = "기준 보고서와 견줄 때 모르는 칸을 거부한다"
+tests = [
+    "tests/tools/test_search_eval_compare.py::test_새_칸이_든_보고서도_저장소의_기준_보고서와_견줄_수_있다",
+    "tests/tools/test_search_eval_compare.py::test_정답_문서_비율이_크게_떨어져도_판정은_상위_5_적중률과_mrr로만_한다",
+]
+expect = "red"
+expect_output = ["를 읽지 못했다(`run`이 쓴 보고서의 형식이 아니다)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/eval_compare.py"
+old = '''class _Row(BaseModel):
+    model_config = ConfigDict(extra="ignore")'''
+new = '''class _Row(BaseModel):
+    model_config = ConfigDict(extra="forbid")'''
