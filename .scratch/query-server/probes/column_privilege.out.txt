@@ -1,0 +1,48 @@
+PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+psycopg: 3.3.8 (구현 binary, libpq 180006)
+준비: 표 staff의 줄 (alice, eng, 4100, hash-a) (bob, ops, 5200, hash-b), 소유자 qs_owner
+준비: GRANT SELECT (emp, dept) ON staff TO qs_reader
+준비: 칸마다의 권한 목록(attacl) [('emp', '{qs_reader=r/qs_owner}'), ('dept', '{qs_reader=r/qs_owner}'), ('salary', None), ('password_hash', None)]
+조회문은 qs_reader의 새 연결에서 확장 프로토콜(prepare=True)로 하나씩 실행한다
+
+[1 모든 칸] 결과: 막혔다
+    조회문: SELECT * FROM staff
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table staff
+[2 연 칸 하나] 결과: 실행됐고 열지 않은 칸의 값도 이름도 나오지 않았다
+    조회문: SELECT emp FROM staff
+    받은 것: [('alice',), ('bob',)]
+[3 열지 않은 칸] 결과: 막혔다
+    조회문: SELECT salary FROM staff
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table staff
+[4 줄 수] 결과: 실행됐고 열지 않은 칸의 값도 이름도 나오지 않았다
+    조회문: SELECT count(*) FROM staff
+    받은 것: [(2,)]
+[5 WHERE에 열지 않은 칸] 결과: 막혔다
+    조회문: SELECT emp FROM staff WHERE salary > 0
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table staff
+[6 ORDER BY에 열지 않은 칸] 결과: 막혔다
+    조회문: SELECT emp FROM staff ORDER BY password_hash
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table staff
+[7 줄 전체 참조] 결과: 막혔다
+    조회문: SELECT staff FROM staff
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table staff
+[8 줄 전체를 row_to_json에] 결과: 막혔다
+    조회문: SELECT row_to_json(staff) FROM staff
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table staff
+[9 조인 조건에 열지 않은 칸(받은 문장 그대로)] 결과: 막혔다
+    조회문: SELECT emp FROM staff s JOIN staff t ON s.salary = t.salary
+    오류: SQLSTATE 42702 AmbiguousColumn: column reference "emp" is ambiguous
+[10 조인 조건에 열지 않은 칸(칸 이름에 별칭을 붙임)] 결과: 막혔다
+    조회문: SELECT s.emp FROM staff s JOIN staff t ON s.salary = t.salary
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table staff
+[11 information_schema.columns의 칸 이름] 결과: 실행됐고 열지 않은 칸의 값도 이름도 나오지 않았다
+    조회문: SELECT column_name FROM information_schema.columns WHERE table_name = 'staff' ORDER BY ordinal_position
+    받은 것: [('emp',), ('dept',)]
+[12 pg_attribute의 칸 이름] 결과: 실행됐고 열지 않은 칸의 이름이 나왔다(password_hash salary)
+    조회문: SELECT attname FROM pg_attribute WHERE attrelid = 'staff'::regclass AND attnum > 0 ORDER BY attnum
+    받은 것: [('emp',), ('dept',), ('salary',), ('password_hash',)]
+[13 pg_stats의 칸 통계] 결과: 실행됐고 열지 않은 칸의 값도 이름도 나오지 않았다
+    조회문: SELECT attname, most_common_vals::text, histogram_bounds::text FROM pg_stats WHERE tablename = 'staff' ORDER BY attname
+    받은 것: [('dept', None, '{eng,ops}'), ('emp', None, '{alice,bob}')]
+
+치움: 데이터베이스와 역할을 지웠다
