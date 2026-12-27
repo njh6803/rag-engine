@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 감사 기록의 머리와 탭</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="display: flex; flex-direction: column; gap: var(--spacing-4); color: var(--text); font-family: var(--sans);">
+<header class="flex items-start justify-between gap-4 flex-wrap">
+<div class="flex flex-col gap-1 min-w-0" style="max-width: 680px;">
+<h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">감사 기록</h1>
+<p class="text-body text-text-muted" style="margin: 0;">{{ desc }}</p>
+</div>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button"><span class="flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="M12 15V3"></path><path vector-effect="non-scaling-stroke" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path vector-effect="non-scaling-stroke" d="m7 10 5 5 5-5"></path></svg>내보내기</span></x-import>
+</header>
+<div role="tablist" aria-label="기록 고르기" class="flex gap-4" style="border-bottom: 1px solid var(--border);">
+<a href="audit.dc.html" role="tab" aria-selected="{{ a.sel }}" class="text-body flex items-center" style="height: var(--control-h); padding: 0 var(--spacing-1); margin-bottom: -1px; border-bottom: 2px solid {{ a.line }}; color: {{ a.color }}; font-weight: {{ a.weight }}; text-decoration: none; white-space: nowrap;">감사 기록</a>
+<a href="login.dc.html" role="tab" aria-selected="{{ b.sel }}" class="text-body flex items-center" style="height: var(--control-h); padding: 0 var(--spacing-1); margin-bottom: -1px; border-bottom: 2px solid {{ b.line }}; color: {{ b.color }}; font-weight: {{ b.weight }}; text-decoration: none; white-space: nowrap;">로그인 기록</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tab": {"editor": "enum", "options": ["audit", "login"], "default": "audit"}, "$preview": {"width": 960, "height": 130}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const login = (this.props.tab ?? 'audit') === 'login';
+    const look = (on) => ({
+      sel: on ? 'true' : 'false',
+      line: on ? 'var(--accent)' : 'transparent',
+      color: on ? 'var(--text)' : 'var(--text-muted)',
+      weight: on ? 'var(--font-weight-medium)' : 'var(--font-weight-regular)'
+    });
+    return {
+      a: look(!login),
+      b: look(login),
+      desc: login
+        ? '누가 언제 어디서 로그인했는지와 실패한 로그인, 계정에 일어난 일을 3년 동안 남깁니다. 시스템 관리자에게만 보입니다.'
+        : '누가 언제 무엇을 바꿨는지와 거부된 요청, 가져간 파일을 3년 동안 남깁니다. 시스템 관리자에게만 보입니다.'
+    };
+  }
+}
+</script>
+</body>
+</html>

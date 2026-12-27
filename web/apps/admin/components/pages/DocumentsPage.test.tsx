@@ -131,7 +131,7 @@ describe("화면의 틀", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "문서" })).toBeTruthy();
     // 제목 옆의 수와 쪽 넘기기의 수, 둘이다.
-    expect(screen.getAllByText("1,284")).toHaveLength(2);
+    expect(await screen.findAllByText("1,284")).toHaveLength(2);
     expect(screen.getByText(/원천에서 들어온 문서와 그 상태입니다/u)).toBeTruthy();
     expect(screen.getByRole("button", { name: "파일 올리기" })).toBeTruthy();
   });
