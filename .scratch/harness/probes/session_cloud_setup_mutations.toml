@@ -247,3 +247,33 @@ old = '''
 new = '''
                 deadline = max(deadline, time.monotonic() + OTHER_DAEMON_SECONDS)
 '''
+
+[[mutation]]
+name = "주소의 사용자 정보를 가리지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_까닭에_든_주소의_사용자_정보와_물음표_뒤를_가린다"]
+expect = "red"
+expect_output = ["+ 'https://TOKEN@host/a.git'"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    text = re.sub(r"(://)[^\s/'\"?]+@", r"\1***@", text)
+'''
+new = '''
+    text = str(text)
+'''
+
+[[mutation]]
+name = "주소의 물음표 뒤를 가리지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_까닭에_든_주소의_사용자_정보와_물음표_뒤를_가린다"]
+expect = "red"
+expect_output = ["+ 'https://host/a.git?key=TOKEN&b=1'"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    return re.sub(r"(://[^\s'\"?]+\?)[^\s'\"]+", r"\1***", text)
+'''
+new = '''
+    return text
+'''

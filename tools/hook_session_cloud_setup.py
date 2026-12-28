@@ -30,9 +30,12 @@ agent-os 의 `tools/hook_session_web_deps.py` 이고, 그 가운데 옮기지 �
 단계마다 까닭과 손으로 칠 명령을(`additionalContext`), 사용자에게는 손으로 칠 명령을
 (`systemMessage`) 알리고 0 으로 끝난다. SessionStart 는 종료 코드로 세션을 막지 못한다(같은 문서).
 
+까닭에는 명령의 출력 끝이 든다. git 은 비밀번호를 묻지 못하면 주소의 사용자 이름을, 원격에 닿지
+못하면 주소의 물음표 뒤를 그대로 말한다. 거기에 토큰을 적은 원격이 있을 수 있어 둘 다 가리고 준다.
+
 터미널 세션을 시작하거나 `/clear` 를 치면 첫 프롬프트는 이 훅이 끝난 뒤에 간다(같은 문서). 클라우드
-세션도 그렇다고 본다. 단계들은 `TIMEOUT_SECONDS` 하나를 나눠 쓴다. 등록의 `timeout` 이 먼저 오면
-Claude Code 가 훅을 끊어 아무것도 알리지 못하므로 그보다 짧다.
+세션도 그랬다(2026-12-29 새 세션 하나에서 봤다). 단계들은 `TIMEOUT_SECONDS` 하나를 나눠 쓴다. 등록의
+`timeout` 이 먼저 오면 Claude Code 가 훅을 끊어 아무것도 알리지 못하므로 그보다 짧다.
 
 못 보는 것:
 - 저장소를 여럿 연 클라우드 세션과 프로젝트의 클라우드 스레드. 저장소의 `.claude/settings.json` 에
@@ -45,6 +48,7 @@ Claude Code 가 훅을 끊어 아무것도 알리지 못하므로 그보다 짧�
 - 이미 있는 `origin/HEAD` 가 원격의 지금 기본 브랜치와 다른 것. 원격이 답하지 않을 때의 거짓 알림을
   피하려고, 있으면 묻지 않는다.
 - 이미 답하는 데몬이 누구의 것인지. 시간 제한이 있는 백그라운드 작업으로 띄운 데몬도 그대로 둔다.
+- 주소 밖에 적힌 비밀. 명령이 토큰을 주소가 아닌 글로 말하면 까닭에 그대로 실린다.
 - 시간 제한에 끊은 명령이 띄운 프로세스. 끊는 것은 바로 띄운 것 하나라, 그것이 띄운 것은 뒤에서
   마저 돌 수 있다.
 """
@@ -128,6 +132,12 @@ def applies(remote: str | None, source: str | None) -> bool:
 def project_root(project_dir: str | None, cwd: str | None) -> Path:
     """준비할 저장소의 루트. `CLAUDE_PROJECT_DIR`, 페이로드의 `cwd`, 지금 폴더 차례다."""
     return Path(project_dir or cwd or os.getcwd())
+
+
+def _hide_url_secrets(text: str) -> str:
+    """주소의 사용자 정보(`//` 와 `@` 사이)와 물음표 뒤를 가린다."""
+    text = re.sub(r"(://)[^\s/'\"?]+@", r"\1***@", text)
+    return re.sub(r"(://[^\s'\"?]+\?)[^\s'\"]+", r"\1***", text)
 
 
 def _tail(text: str) -> str:
@@ -399,7 +409,10 @@ def run_steps(steps: list[Step], clock: Callable[[], float]) -> list[Failure]:
 
 def failure_output(failures: list[Failure]) -> HookOutput:
     """모델에게는 단계마다 까닭과 손으로 칠 명령을, 사용자에게는 손으로 칠 명령을 준다."""
-    items = [f"- {f.what}: `{f.command}` 를 직접 친다. 까닭:\n{f.reason}" for f in failures]
+    items = [
+        f"- {f.what}: `{f.command}` 를 직접 친다. 까닭:\n{_hide_url_secrets(f.reason)}"
+        for f in failures
+    ]
     commands = ", ".join(f"{f.what} `{f.command}`" for f in failures)
     return {
         "hookSpecificOutput": {

@@ -544,6 +544,34 @@ def test_실패는_모델과_사용자에게_손으로_칠_명령과_함께_간�
         assert failure.what in output["systemMessage"]
 
 
+@pytest.mark.parametrize(
+    ("said", "shown"),
+    [
+        ("'https://TOKEN@host/a.git': 거절", "'https://***@host/a.git': 거절"),
+        ("'https://user:TOK@EN@host/a.git'", "'https://***@host/a.git'"),
+        (
+            "'https://host/a.git?key=TOKEN&b=1' 에 닿지 못했다",
+            "'https://host/a.git?***' 에 닿지 못했다",
+        ),
+        ("http://user:TOKEN@host:80/a?key=TOKEN", "http://***@host:80/a?***"),
+    ],
+)
+def test_까닭에_든_주소의_사용자_정보와_물음표_뒤를_가린다(said: str, shown: str) -> None:
+    """git 은 실패하며 이 자리들을 그대로 말할 때가 있다. 거기 적힌 토큰이 대화에 남지 않는다."""
+    output = failure_output([Failure("가", f"종료 코드 128\n{said}", "나")])
+
+    context = output["hookSpecificOutput"]["additionalContext"]
+    assert context.partition("종료 코드 128\n")[2] == shown
+
+
+@pytest.mark.parametrize("said", ["git@github.com:a/b.git", "https://host/a@b", "token: SECRET"])
+def test_주소의_두_자리가_아닌_글은_그대로_준다(said: str) -> None:
+    """마지막 것은 못 보는 것이다. 주소 밖에 적힌 비밀은 가리지 않는다."""
+    output = failure_output([Failure("가", said, "나")])
+
+    assert output["hookSpecificOutput"]["additionalContext"].endswith(said)
+
+
 # --- CLI -------------------------------------------------------------------------------------
 
 
