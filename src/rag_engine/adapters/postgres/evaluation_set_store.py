@@ -29,6 +29,16 @@ def _evaluation_set(row: sa.RowMapping) -> EvaluationSet:
     )
 
 
+def _evaluated(set_id: UUID) -> tuple[sa.ColumnElement[bool], ...]:
+    """그 세트의 실행 가운데 대기 중이거나 한 번이라도 돌기 시작한 것. 일정의 회차가 시작하지 못하고
+    남긴 실행은 들지 않는다."""
+    runs = tables.eval_runs.c
+    return (
+        runs.eval_set_id == set_id,
+        sa.or_(runs.started_at.is_not(None), runs.status == "queued"),
+    )
+
+
 class PostgresEvaluationSetStore:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
@@ -69,14 +79,21 @@ class PostgresEvaluationSetStore:
         runs = tables.eval_runs.c
         statement = (
             sa.select(runs.knowledge_base_id)
-            .where(
-                runs.eval_set_id == set_id,
-                sa.or_(runs.started_at.is_not(None), runs.status == "queued"),
-            )
+            .where(*_evaluated(set_id))
             .order_by(runs.requested_at.desc(), runs.id.desc())
             .limit(1)
         )
         return (await self._connection.execute(statement)).scalar_one_or_none()
+
+    async def list_evaluated_knowledge_bases(self, set_id: UUID) -> list[UUID]:
+        statement = (
+            sa.select(tables.eval_runs.c.knowledge_base_id).where(*_evaluated(set_id)).distinct()
+        )
+        return list((await self._connection.execute(statement)).scalars())
+
+    async def count(self) -> int:
+        statement = sa.select(sa.func.count()).select_from(tables.eval_sets)
+        return (await self._connection.execute(statement)).scalar_one()
 
     async def update(self, evaluation_set: EvaluationSet) -> None:
         await self._write(

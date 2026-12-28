@@ -2149,6 +2149,19 @@ export interface components {
       | "page_not_in_document"
       | "judge_unavailable"
       | "judge_rejected";
+    /** EvaluatedKnowledgeBaseResponse */
+    EvaluatedKnowledgeBaseResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Name
+       * @description 지식베이스의 이름
+       */
+      name: string;
+    };
     /**
      * EvaluationOptionsResponse
      * @description 평가 화면이 미리 알아야 하는 것.
@@ -2264,6 +2277,16 @@ export interface components {
        */
       created_at: string;
       /**
+       * Query Count
+       * @description 세트의 질의 수
+       */
+      query_count: number;
+      /**
+       * Tags
+       * @description 세트의 질의에 붙은 꼬리표. 한 번씩, 글자 순
+       */
+      tags: string[];
+      /**
        * Document Count
        * @description 기대 근거가 가리키는 서로 다른 문서의 수. 없거나 삭제된 문서도 센다
        */
@@ -2277,6 +2300,11 @@ export interface components {
     };
     /** EvaluationSetListResponse */
     EvaluationSetListResponse: {
+      /**
+       * Total
+       * @description 쪽과 무관한 평가 세트의 전체 수
+       */
+      total: number;
       /** Evaluation Sets */
       evaluation_sets: components["schemas"]["EvaluationSetSummaryResponse"][];
     };
@@ -2345,6 +2373,16 @@ export interface components {
        * @description 만든 때(UTC)
        */
       created_at: string;
+      /**
+       * Query Count
+       * @description 세트의 질의 수
+       */
+      query_count: number;
+      /**
+       * Evaluated Knowledge Bases
+       * @description 이 세트의 평가가 대기 중이거나 한 번이라도 돌기 시작한 지식베이스. 이름순이고, 그런 지식베이스가 없으면 비어 있다
+       */
+      evaluated_knowledge_bases: components["schemas"]["EvaluatedKnowledgeBaseResponse"][];
       /**
        * Needs Check Count
        * @description 기대 근거가 지금 문서와 맞지 않아 확인이 필요한 질의의 수

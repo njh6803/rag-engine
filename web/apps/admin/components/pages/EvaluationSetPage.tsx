@@ -1,0 +1,161 @@
+"use client";
+
+// 평가 세트 하나의 화면(`/evaluations/sets/{id}`, eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set, set-query,
+// set-delete). 세트와 질의를 30초마다 읽는다. 거르기는 주소의 질의 인자에 실어, 새로 고쳐도 같은 화면이 나온다.
+
+import { useState } from "react";
+import { type EvaluationQuery, PAGE_SIZE, type QueryFilter } from "../../api/evaluations";
+import { describeFailure, RequestFailure } from "../../api/failure";
+import { goTo } from "../../api/session";
+import { filterFrom, filterParams, NO_FILTER } from "../../format/evaluations";
+import { isUuidShape } from "../../format/groups";
+import { useEvaluationQueries, useEvaluationSet } from "../../hooks/queries/evaluations";
+import { FailureAlert } from "../molecules/FailureAlert";
+import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
+import { EvaluationQueries } from "../organisms/EvaluationQueries";
+import { EvaluationSetNotFound } from "../organisms/EvaluationSetNotFound";
+import { EvaluationSetOverview } from "../organisms/EvaluationSetOverview";
+import { AdminScreen } from "./AdminScreen";
+import { EvaluationQueryEditor, EvaluationQueryRemove } from "./EvaluationQueryActions";
+import { EvaluationSetRemove, EvaluationSetRename } from "./EvaluationSetActions";
+
+/** 거르기를 주소의 질의 인자에 싣는다. */
+function writeFilterToAddress(filter: QueryFilter): void {
+  const url = new URL(location.href);
+  filterParams(url.searchParams, filter);
+  history.replaceState(history.state, "", url);
+}
+
+/** 지금 열려 있는 창. */
+type Overlay =
+  | { readonly kind: "rename" }
+  | { readonly kind: "delete-set" }
+  | { readonly kind: "add-query" }
+  | { readonly kind: "edit-query"; readonly query: EvaluationQuery }
+  | { readonly kind: "delete-query"; readonly query: EvaluationQuery };
+
+function Content({ id }: { readonly id: string }) {
+  const set = useEvaluationSet(id);
+  const [filter, setFilter] = useState(() => filterFrom(new URL(location.href)));
+  const [pages, setPages] = useState(1);
+  const queries = useEvaluationQueries(id, filter, pages);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const close = (): void => {
+    setOverlay(null);
+  };
+  // 질의를 추가하거나 고치거나 지우면 세트의 수와 확인 필요도 달라진다.
+  const closeAndRefresh = (): void => {
+    set.refresh();
+    queries.refresh();
+    close();
+  };
+  const changeFilter = (next: QueryFilter): void => {
+    writeFilterToAddress(next);
+    setFilter(next);
+    setPages(1);
+  };
+
+  const error = set.failure?.error;
+  // 처음 읽을 때 없던 세트도, 화면을 연 사이 삭제된 세트도 같은 안내 화면이다(낡은 값을 남기지 않는다).
+  if (error instanceof RequestFailure && error.problem?.code === "evaluation_set_not_found") {
+    return <EvaluationSetNotFound />;
+  }
+  const detail = set.data;
+  if (detail === undefined) {
+    if (set.failure !== null) {
+      const { message, requestId } = describeFailure(set.failure.error);
+      return (
+        <FailureAlert title="평가 세트를 읽지 못했습니다" message={message} requestId={requestId} />
+      );
+    }
+    return <p className="text-body text-text-muted">평가 세트를 읽는 중입니다.</p>;
+  }
+  const failure = set.failure ?? queries.failure;
+
+  return (
+    <>
+      {failure === null ? null : (
+        <ReadFailureAlert
+          since={failure.since}
+          readAt={set.failure === null ? queries.readAt : set.readAt}
+          error={failure.error}
+        />
+      )}
+      <EvaluationSetOverview
+        set={detail}
+        onRename={() => {
+          setOverlay({ kind: "rename" });
+        }}
+        onDelete={() => {
+          setOverlay({ kind: "delete-set" });
+        }}
+        onShowNeedsCheck={() => {
+          // 알림의 수는 세트 전체의 수라, 다른 거르기를 풀어야 그 수만큼 보인다.
+          changeFilter({ ...NO_FILTER, needsCheck: true });
+        }}
+      />
+      <EvaluationQueries
+        total={detail.query_count}
+        tags={detail.tags}
+        needsCheckCount={detail.needs_check.query_count}
+        knowledgeBase={detail.needs_check.knowledge_base?.name ?? null}
+        filter={filter}
+        queries={queries.data?.rows ?? null}
+        reading={queries.failure === null}
+        hasMore={queries.data?.hasMore ?? false}
+        loadingMore={queries.loadingMore}
+        onFilter={changeFilter}
+        onMore={() => {
+          setPages(Math.floor((queries.data?.rows.length ?? 0) / PAGE_SIZE) + 1);
+        }}
+        onAdd={() => {
+          setOverlay({ kind: "add-query" });
+        }}
+        onEdit={(query) => {
+          setOverlay({ kind: "edit-query", query });
+        }}
+        onDelete={(query) => {
+          setOverlay({ kind: "delete-query", query });
+        }}
+      />
+      {overlay?.kind === "rename" ? (
+        <EvaluationSetRename set={detail} onSaved={closeAndRefresh} onClose={close} />
+      ) : null}
+      {overlay?.kind === "delete-set" ? (
+        <EvaluationSetRemove
+          id={detail.id}
+          name={detail.name}
+          queryCount={detail.query_count}
+          onDeleted={() => {
+            goTo("/evaluations?tab=sets");
+          }}
+          onClose={close}
+        />
+      ) : null}
+      {overlay?.kind === "add-query" || overlay?.kind === "edit-query" ? (
+        <EvaluationQueryEditor
+          setId={detail.id}
+          query={overlay.kind === "edit-query" ? overlay.query : null}
+          onSaved={closeAndRefresh}
+          onClose={close}
+        />
+      ) : null}
+      {overlay?.kind === "delete-query" ? (
+        <EvaluationQueryRemove
+          setId={detail.id}
+          query={overlay.query}
+          onDeleted={closeAndRefresh}
+          onClose={close}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function EvaluationSetPage({ id }: { readonly id: string }) {
+  return (
+    <AdminScreen current="evaluations">
+      {isUuidShape(id) ? <Content key={id} id={id} /> : <EvaluationSetNotFound />}
+    </AdminScreen>
+  );
+}
