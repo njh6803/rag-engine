@@ -6,16 +6,16 @@
 
 **Status:** done
 
-- [ ] 설정 `RAG_QDRANT_URL`과 `RAG_QDRANT_API_KEY`를 필수로 더한다. 키는 `/run/secrets` 아래의 파일로도 받는다. 비었거나 HTTP 머리에 실을 수 없는 글자가 들면 뜰 때 설정 오류로 멈추고, 오류에는 설정의 이름과 까닭만 나오고 값은 나오지 않는다(명세 "설정"). 설정의 설명에 `http` 주소를 적으면 키와 벡터가 암호화되지 않은 채 나간다고 적는다(명세 "단독 설치와 보안").
-- [ ] 두 설정의 진단 묶음 분류를 더한다. 키는 싣지 않고 주소는 호스트와 포트만 싣는다(`tests/adapters/test_diag_settings.py`).
-- [ ] 단독 compose에 서비스 `qdrant`와 볼륨 `qdrant`를 더한다. 이미지와 digest 고정, root가 아닌 사용자, 읽기 전용 루트, 권한 빼기, 통계와 관리 화면 끄기, 폴더 둘 옮기기, 건강 검사, 서버와 작업자가 시작만 기다리는 것은 명세 "단독 설치와 보안"대로다. root가 아닌 사용자와 읽기 전용 루트로 뜨고 건강 검사가 도는 것은 설계 세션이 `docker run`으로 봤다(`probes/container/container_out.txt`). compose로 띄우는 것은 이 티켓이 처음이다. `.env`의 `QDRANT_API_KEY`가 비면 `docker compose`가 ".env 에 QDRANT_API_KEY 가 없다"로 멈춘다.
-- [ ] 서버와 작업자는 Qdrant가 멈춰 있어도 뜬다. 키가 맞는지는 뜰 때 확인하지 않는다.
-- [ ] 시험용 Qdrant를 `compose.test.yml`에 더하고 검사 러너가 띄우게 한다. 시험은 `RAG_TEST_QDRANT_URL`과 `RAG_TEST_QDRANT_API_KEY`로 받고 없으면 실패한다. CI의 `python`과 `e2e` 잡에는 서비스 컨테이너로 더한다. 포트는 `127.0.0.1`에만 연다. 선례는 `tests/tools/test_run_checks_database.py`다. 평가용 Qdrant도 `compose.eval.yml`에 더한다. 포트는 마찬가지로 `127.0.0.1`에만 연다.
-- [ ] 이미지의 digest가 시험, 평가, CI, 단독 compose에서 같은지 시험이 견준다. 선례는 `tests/tools/test_postgres_image_digest.py`다.
-- [ ] 설정을 스스로 짓거나 서버를 띄우는 자리에 두 값을 준다. CI의 `image` 잡, 명령줄 평가 도구와 평가 잡 둘(`eval-fast`, `eval-full`), 브라우저 시험의 환경, 계약 파일을 만드는 설정, 단독 compose 시험의 `.env`다. 파일의 목록은 명세 "티켓을 나눌 때 함께 둘 것"에 있다. 평가 도구는 `RAG_EVAL_QDRANT_URL`과 `RAG_EVAL_QDRANT_API_KEY`로 받고, 없으면 빠진 이름을 말하고 멈춘다(명세 "평가").
-- [ ] 단독 compose 시험에 넷을 더한다. 새로 설치하면 컨테이너 일곱이 뜬다. 비밀 키 칸을 비우면 뜨지 않고 까닭을 말한다. Qdrant의 포트가 컨테이너 밖에서 닿지 않고, root가 아닌 사용자로 읽기 전용 루트에서 떴다. 안쪽 네트워크에서 키 없이 물으면 401이고, 로그에 "Telemetry reporting disabled"가 있다. 걸린 시간을 재고 잡의 상한을 넘기면 상한과 까닭을 함께 고친다(명세 "⑸ 단독 compose 시험"). 이 시험은 main으로 가는 PR과 릴리스에서만 도므로, 이 티켓에서는 도커가 있는 자리에서 직접 돌려 결과를 PR에 적는다.
-- [ ] 고쳐도 되는 시험은 사용자가 허락한 것뿐이다. 새 설정 둘을 적어 주는 준비 줄(283개쯤. 파일의 목록과 수는 티켓 일지 `docs/journal/2026-12-28-0339-qdrant-search-tickets.md`의 B2에 있다)과, 바깥 이미지의 수와 서비스를 단언하는 `tests/tools/test_deploy_guide.py`다. 뒤의 것은 새 값으로 먼저 고쳐 실패하는 것을 본다. 이 밖의 시험이 실패하면 멈춰 묻는다.
-- [ ] 설치 안내에서 컨테이너, 이미지, 비밀 값, 볼륨을 세거나 이름을 늘어놓은 곳과 폐쇄망 절을 고친다(명세 "고칠 문서"의 목록 가운데 진단, 백업, 복원, 업그레이드와 되돌리기, 색인이 데이터베이스에만 있다고 적은 곳, `--wait`, 모델을 바꿀 때를 뺀 것. 뺀 것은 23, 22, 17, 01이 고친다). Qdrant를 직접 만질 일이 없다는 것과, 비밀 키를 바꾸는 법도 적는다.
-- [ ] 루트 `README.md`의 구성 그림과 설정 표, `.env.example`을 고친다. 헌법 `tech.md`의 테스트·컨테이너·레지스트리 칸과 `.scratch/plan-head.md`의 "목표 배치"는 고칠 글을 사용자에게 보이고 승인받은 뒤 고친다.
-- [ ] 운영자가 `.env`에 칸을 더해야 하므로 제목에 느낌표를 붙이고 업그레이드 원고를 싣는다. `QDRANT_API_KEY`를 더하는 것, 새 컨테이너와 볼륨이 생기는 것, 폐쇄망이면 이미지 하나를 더 옮기는 것을 적는다(명세 "백업, 복원, 업그레이드").
-- [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이고, CI의 `e2e`, `image`, `eval-fast` 잡이 초록이다.
+- [x] 설정 `RAG_QDRANT_URL`과 `RAG_QDRANT_API_KEY`를 필수로 더한다. 키는 `/run/secrets` 아래의 파일로도 받는다. 비었거나 HTTP 머리에 실을 수 없는 글자가 들면 뜰 때 설정 오류로 멈추고, 오류에는 설정의 이름과 까닭만 나오고 값은 나오지 않는다(명세 "설정"). 설정의 설명에 `http` 주소를 적으면 키와 벡터가 암호화되지 않은 채 나간다고 적는다(명세 "단독 설치와 보안").
+- [x] 두 설정의 진단 묶음 분류를 더한다. 키는 싣지 않고 주소는 호스트와 포트만 싣는다(`tests/adapters/test_diag_settings.py`).
+- [x] 단독 compose에 서비스 `qdrant`와 볼륨 `qdrant`를 더한다. 이미지와 digest 고정, root가 아닌 사용자, 읽기 전용 루트, 권한 빼기, 통계와 관리 화면 끄기, 폴더 둘 옮기기, 건강 검사, 서버와 작업자가 시작만 기다리는 것은 명세 "단독 설치와 보안"대로다. root가 아닌 사용자와 읽기 전용 루트로 뜨고 건강 검사가 도는 것은 설계 세션이 `docker run`으로 봤다(`probes/container/container_out.txt`). compose로 띄우는 것은 이 티켓이 처음이다. `.env`의 `QDRANT_API_KEY`가 비면 `docker compose`가 ".env 에 QDRANT_API_KEY 가 없다"로 멈춘다.
+- [x] 서버와 작업자는 Qdrant가 멈춰 있어도 뜬다. 키가 맞는지는 뜰 때 확인하지 않는다.
+- [x] 시험용 Qdrant를 `compose.test.yml`에 더하고 검사 러너가 띄우게 한다. 시험은 `RAG_TEST_QDRANT_URL`과 `RAG_TEST_QDRANT_API_KEY`로 받고 없으면 실패한다. CI의 `python`과 `e2e` 잡에는 서비스 컨테이너로 더한다. 포트는 `127.0.0.1`에만 연다. 선례는 `tests/tools/test_run_checks_database.py`다. 평가용 Qdrant도 `compose.eval.yml`에 더한다. 포트는 마찬가지로 `127.0.0.1`에만 연다.
+- [x] 이미지의 digest가 시험, 평가, CI, 단독 compose에서 같은지 시험이 견준다. 선례는 `tests/tools/test_postgres_image_digest.py`다.
+- [x] 설정을 스스로 짓거나 서버를 띄우는 자리에 두 값을 준다. CI의 `image` 잡, 명령줄 평가 도구와 평가 잡 둘(`eval-fast`, `eval-full`), 브라우저 시험의 환경, 계약 파일을 만드는 설정, 단독 compose 시험의 `.env`다. 파일의 목록은 명세 "티켓을 나눌 때 함께 둘 것"에 있다. 평가 도구는 `RAG_EVAL_QDRANT_URL`과 `RAG_EVAL_QDRANT_API_KEY`로 받고, 없으면 빠진 이름을 말하고 멈춘다(명세 "평가").
+- [x] 단독 compose 시험에 넷을 더한다. 새로 설치하면 컨테이너 일곱이 뜬다. 비밀 키 칸을 비우면 뜨지 않고 까닭을 말한다. Qdrant의 포트가 컨테이너 밖에서 닿지 않고, root가 아닌 사용자로 읽기 전용 루트에서 떴다. 안쪽 네트워크에서 키 없이 물으면 401이고, 로그에 "Telemetry reporting disabled"가 있다. 걸린 시간을 재고 잡의 상한을 넘기면 상한과 까닭을 함께 고친다(명세 "⑸ 단독 compose 시험"). 이 시험은 main으로 가는 PR과 릴리스에서만 도므로, 이 티켓에서는 도커가 있는 자리에서 직접 돌려 결과를 PR에 적는다.
+- [x] 고쳐도 되는 시험은 사용자가 허락한 것뿐이다. 새 설정 둘을 적어 주는 준비 줄(283개쯤. 파일의 목록과 수는 티켓 일지 `docs/journal/2026-12-28-0339-qdrant-search-tickets.md`의 B2에 있다)과, 바깥 이미지의 수와 서비스를 단언하는 `tests/tools/test_deploy_guide.py`다. 뒤의 것은 새 값으로 먼저 고쳐 실패하는 것을 본다. 이 밖의 시험이 실패하면 멈춰 묻는다.
+- [x] 설치 안내에서 컨테이너, 이미지, 비밀 값, 볼륨을 세거나 이름을 늘어놓은 곳과 폐쇄망 절을 고친다(명세 "고칠 문서"의 목록 가운데 진단, 백업, 복원, 업그레이드와 되돌리기, 색인이 데이터베이스에만 있다고 적은 곳, `--wait`, 모델을 바꿀 때를 뺀 것. 뺀 것은 23, 22, 17, 01이 고친다). Qdrant를 직접 만질 일이 없다는 것과, 비밀 키를 바꾸는 법도 적는다.
+- [x] 루트 `README.md`의 구성 그림과 설정 표, `.env.example`을 고친다. 헌법 `tech.md`의 테스트·컨테이너·레지스트리 칸과 `.scratch/plan-head.md`의 "목표 배치"는 고칠 글을 사용자에게 보이고 승인받은 뒤 고친다.
+- [x] 운영자가 `.env`에 칸을 더해야 하므로 제목에 느낌표를 붙이고 업그레이드 원고를 싣는다. `QDRANT_API_KEY`를 더하는 것, 새 컨테이너와 볼륨이 생기는 것, 폐쇄망이면 이미지 하나를 더 옮기는 것을 적는다(명세 "백업, 복원, 업그레이드").
+- [x] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이고, CI의 `e2e`, `image`, `eval-fast` 잡이 초록이다.

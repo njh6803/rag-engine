@@ -1,14 +1,14 @@
 "use client";
 
 // 검색 평가 화면의 훅(eval-screen 명세 "화면", 티켓 07). 세트의 목록과 세트 하나, 질의의 목록은 `usePolledRead` 로 30초마다
-// 읽는다(도는 일이 없어 빠른 주기는 없다). "더 보기" 로 쪽을 늘리면 첫 줄부터 그 쪽까지를 함께 다시 읽고, 읽는 동안에는 앞에
-// 읽은 줄을 그대로 보인다. 쓰기는 한 번에 하나만 가고, 실패는 요청을 보낸 창이 들고 보인다.
+// 읽는다(도는 일이 없어 빠른 주기는 없다). "더 보기" 로 쪽을 늘리면 그때부터 첫 줄부터 늘린 쪽까지를 함께 다시 읽는다. 쓰기는 한 번에 하나만 가고, 실패는 요청을 보낸 창이 들고 보인다.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type EvaluationQuery,
   type EvaluationSetDetail,
   type EvaluationSetRow,
+  PAGE_SIZE,
   type Pages,
   previewQueryStyle,
   type QueryFilter,
@@ -24,35 +24,99 @@ import { type PolledRead, usePolledRead } from "../../usePolledRead";
 /** 질의를 치다 멈춘 뒤 문체를 추정하기까지의 시간. */
 export const PREVIEW_DELAY_MS = 400;
 
-/** 읽기와, 쪽을 늘려 다음 쪽까지 읽는 중인지. */
-export type KeptRead<T> = PolledRead<T> & { readonly loadingMore: boolean };
+/** "50건 더 보기" 로 쪽을 늘려 가며 읽는 목록. 보이는 줄은 `PolledRead` 대로 30초마다 새로 읽는다. */
+export type GrowingRead<T> = PolledRead<T> & {
+  /** 다음 쪽을 읽는 중이다. */
+  readonly loadingMore: boolean;
+  /** 다음 쪽을 읽지 못한 까닭. 다시 누르면 걷힌다. 실패가 없으면 null 이다. */
+  readonly moreFailure: unknown;
+  /** 다음 쪽을 읽어 보이는 줄에 잇는다. 읽는 중이면 아무 일도 하지 않는다. */
+  readonly loadMore: () => void;
+};
 
-/**
- * 쪽을 늘리면 새 키의 첫 읽기가 끝나기 전까지 값이 없다. 그동안 같은 범위(`scope`)의 앞 값을 보인다. 범위가 바뀌면(거르기가
- * 바뀐 때) 앞 값을 보이지 않는다.
- */
-function useKept<T>(scope: string, read: PolledRead<T>): KeptRead<T> {
-  const [kept, setKept] = useState<{ readonly scope: string; readonly data: T } | null>(null);
-  const { data } = read;
-  if (data !== undefined && (kept === null || kept.scope !== scope || kept.data !== data)) {
-    setKept({ scope, data });
-  }
-  const shown = data ?? (kept?.scope === scope ? kept.data : undefined);
-  return {
-    ...read,
-    data: shown,
-    loadingMore: data === undefined && shown !== undefined && read.failure === null,
-  };
+/** 다음 쪽의 읽기 하나. 어느 목록(`scope`, 거르기까지 든다)에서 눌렀는지와 그 결과를 든다. */
+interface NextPage {
+  readonly scope: string;
+  /** 읽지 못한 까닭. 읽는 중이면 null 이다. */
+  readonly failure: unknown;
 }
 
-/** 평가 세트의 목록. `pages` 쪽까지 읽는다. */
-export function useEvaluationSets(
-  pages: number,
-): KeptRead<Pages<EvaluationSetRow> & { readonly total: number }> {
-  return useKept(
-    "evaluation-sets",
-    usePolledRead(["evaluation-sets", pages], () => readEvaluationSets(pages)),
-  );
+/** 보이는 줄이 몇 쪽인가. 아직 줄이 없으면 첫 쪽을 읽는다. */
+function pagesOf(shown: Pages<unknown> | undefined): number {
+  return Math.max(1, Math.ceil((shown?.rows.length ?? 0) / PAGE_SIZE));
+}
+
+/**
+ * 첫 줄부터 `pages` 쪽까지를 읽는 함수로 목록을 읽는다. 주기 읽기는 보이는 쪽까지만 읽고, 다음 쪽은 따로 읽어 성공한 때에만
+ * 보이는 값으로 둔다. 다음 쪽만 실패하는 동안에도 보이는 줄은 새로 읽히고, 보이는 줄의 실패는 `failure` 에 그대로 남는다.
+ */
+function useGrowingRead<T extends Pages<unknown>>(
+  key: readonly unknown[],
+  readPages: (pages: number) => Promise<T>,
+): GrowingRead<T> {
+  const scope = JSON.stringify(key);
+  const read = usePolledRead<T>(key, (shown) => readPages(pagesOf(shown)));
+  const { data, set, refresh: readAgain } = read;
+  const [next, setNext] = useState<NextPage | null>(null);
+  // 지금 보는 목록. 화면을 떠나면 null 이다.
+  const showing = useRef<string | null>(null);
+  useEffect(() => {
+    showing.current = scope;
+    return () => {
+      showing.current = null;
+    };
+  }, [scope]);
+  const refreshes = useRef(0);
+  const refresh = useCallback(() => {
+    refreshes.current += 1;
+    readAgain();
+  }, [readAgain]);
+  const mine = next?.scope === scope ? next : null;
+  const loadingMore = mine !== null && mine.failure === null;
+
+  /** 읽는 사이에 `refresh` 를 부른 일(질의의 추가, 수정, 삭제나 세트의 삭제)이 있으면 읽은 값에 그 일이 빠졌을 수 있어 다시 읽는다. */
+  async function readUndisturbed(pages: number): Promise<T> {
+    let before: number;
+    let found: T;
+    do {
+      before = refreshes.current;
+      found = await readPages(pages);
+    } while (refreshes.current !== before);
+    return found;
+  }
+
+  function loadMore(): void {
+    if (data === undefined || loadingMore) {
+      return;
+    }
+    const asked: NextPage = { scope, failure: null };
+    const finish = (result: NextPage | null): void => {
+      setNext((current) => (current === asked ? result : current));
+    };
+    setNext(asked);
+    readUndisturbed(Math.floor(data.rows.length / PAGE_SIZE) + 1).then(
+      (found) => {
+        finish(null);
+        // `set` 은 지금 보는 목록에 값을 둔다. 읽는 사이에 거르기를 바꿨으면 다른 목록의 줄이라 버린다. 화면을 떠났으면 돌아온
+        // 화면이 캐시에 새로 읽어 둔 줄을 옛 줄로 덮으므로 버린다.
+        if (showing.current === scope) {
+          set(found);
+        }
+      },
+      (error: unknown) => {
+        finish({ scope, failure: error });
+      },
+    );
+  }
+
+  return { ...read, refresh, loadingMore, moreFailure: mine?.failure ?? null, loadMore };
+}
+
+/** 평가 세트의 목록. */
+export function useEvaluationSets(): GrowingRead<
+  Pages<EvaluationSetRow> & { readonly total: number }
+> {
+  return useGrowingRead(["evaluation-sets"], readEvaluationSets);
 }
 
 /** 평가 세트 하나. 없는 UUID 이면 읽기가 404 `evaluation_set_not_found` 로 실패한다. */
@@ -60,17 +124,13 @@ export function useEvaluationSet(id: string): PolledRead<EvaluationSetDetail> {
   return usePolledRead(["evaluation-set", id], () => readEvaluationSet(id));
 }
 
-/** 거른 질의의 목록. `pages` 쪽까지 읽는다. */
+/** 거른 질의의 목록. */
 export function useEvaluationQueries(
   setId: string,
   filter: QueryFilter,
-  pages: number,
-): KeptRead<Pages<EvaluationQuery>> {
-  return useKept(
-    JSON.stringify([setId, filter]),
-    usePolledRead(["evaluation-queries", setId, filter, pages], () =>
-      readEvaluationQueries(setId, filter, pages),
-    ),
+): GrowingRead<Pages<EvaluationQuery>> {
+  return useGrowingRead(["evaluation-queries", setId, filter], (pages) =>
+    readEvaluationQueries(setId, filter, pages),
   );
 }
 

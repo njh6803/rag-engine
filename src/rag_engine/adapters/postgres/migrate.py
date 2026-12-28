@@ -15,6 +15,8 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
+from rag_engine.adapters.postgres.database_url import read_database_url
+
 MIGRATIONS_DIRECTORY: Final = Path(__file__).parent / "migrations"
 
 _SYNC_SCHEME: Final = "postgresql://"
@@ -22,9 +24,11 @@ _ASYNC_SCHEME: Final = "postgresql+psycopg://"
 
 
 def async_database_url(database_url: str) -> str:
-    """`postgresql://` 주소를 비동기 SQLAlchemy 엔진의 주소로 바꾼다. 다른 스킴은 거부한다."""
+    """`postgresql://` 주소를 비동기 SQLAlchemy 엔진의 주소로 바꾼다. 다른 스킴과 모양이 틀린 주소는
+    거부한다."""
     if not database_url.startswith(_SYNC_SCHEME):
         raise ValueError("접속 문자열은 postgresql:// 로 시작해야 한다")
+    read_database_url(database_url)
     return _ASYNC_SCHEME + database_url.removeprefix(_SYNC_SCHEME)
 
 

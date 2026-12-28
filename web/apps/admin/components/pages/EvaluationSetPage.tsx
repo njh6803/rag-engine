@@ -4,7 +4,7 @@
 // set-delete). 세트와 질의를 30초마다 읽는다. 거르기는 주소의 질의 인자에 실어, 새로 고쳐도 같은 화면이 나온다.
 
 import { useState } from "react";
-import { type EvaluationQuery, PAGE_SIZE, type QueryFilter } from "../../api/evaluations";
+import type { EvaluationQuery, QueryFilter } from "../../api/evaluations";
 import { describeFailure, RequestFailure } from "../../api/failure";
 import { goTo } from "../../api/session";
 import { filterFrom, filterParams, NO_FILTER } from "../../format/evaluations";
@@ -37,8 +37,7 @@ type Overlay =
 function Content({ id }: { readonly id: string }) {
   const set = useEvaluationSet(id);
   const [filter, setFilter] = useState(() => filterFrom(new URL(location.href)));
-  const [pages, setPages] = useState(1);
-  const queries = useEvaluationQueries(id, filter, pages);
+  const queries = useEvaluationQueries(id, filter);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const close = (): void => {
     setOverlay(null);
@@ -52,7 +51,6 @@ function Content({ id }: { readonly id: string }) {
   const changeFilter = (next: QueryFilter): void => {
     writeFilterToAddress(next);
     setFilter(next);
-    setPages(1);
   };
 
   const error = set.failure?.error;
@@ -104,10 +102,9 @@ function Content({ id }: { readonly id: string }) {
         reading={queries.failure === null}
         hasMore={queries.data?.hasMore ?? false}
         loadingMore={queries.loadingMore}
+        moreFailure={queries.moreFailure}
         onFilter={changeFilter}
-        onMore={() => {
-          setPages(Math.floor((queries.data?.rows.length ?? 0) / PAGE_SIZE) + 1);
-        }}
+        onMore={queries.loadMore}
         onAdd={() => {
           setOverlay({ kind: "add-query" });
         }}

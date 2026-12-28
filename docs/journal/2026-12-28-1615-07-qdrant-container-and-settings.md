@@ -54,5 +54,36 @@
 - 고침: `prepare_test_database`의 기본 띄우기가 `compose.test.yml`의 서비스를 모두 띄워, 56333이 막힌 PC에서는 PostgreSQL만 필요해도 실패할 수 있었다. `postgres`만 띄우게 했다. 새 시험의 빨강과 초록을 보고 고쳤다.
 - 오탐: 기존 `.env`에 칸을 더하라는 안내(업그레이드 원고가 적는다), 작업자가 Qdrant 준비를 기다려야 한다는 것(명세가 기다리지 않는다고 정했다), 준비 검사의 전체 마감(읽기마다 2초와 256바이트 제한이 있다).
 - 티켓 상태를 `done`으로 바꿨다. 수용 기준의 칸은 단독 compose 시험과 CI 결과를 본 뒤에 체크한다.
-- **pre-commit 첫 시도(리뷰 고침).** pytest `2 failed, 9337 passed`(1621초). `tests/server/test_backup_warnings.py`의 대시보드 GET 시험 둘이 `httpx.ReadTimeout`이었고, 파일만 따로 돌리면 통과했다. 부하에서만 빨간 시간 시험의 새 사례라 일지에만 적는다.
+- **pre-commit 첫 시도(리뷰 고침).** pytest `2 failed, 9337 passed`(1621초). `tests/server/test_backup_warnings.py`의 대시보드 GET 시험 둘이 `httpx.ReadTimeout`이었고, 파일만 따로 돌리면 통과했다. 서버에 요청을 보내는 `ReadTimeout`이라 열린 대기열 항목 `server-test-readtimeout-under-load`의 회차로 센다.
 - **dev 병합 충돌(#299, eval-screen 22).** 설정·진단 묶음의 다섯 파일이 부딪혔고 합집합으로 풀었다. 비밀 설정 `qdrant_api_key`와 `judge_api_key`는 둘 다 싣지 않는 목록에, `qdrant_url`과 `judge_url`은 둘 다 호스트와 포트만 싣는 목록에 둔다. 설정 칸은 53개, 그대로 싣는 칸은 44개다. `.scratch/eval-screen/probes/llm_export_and_judge_settings_mutations.toml`의 원문 한 쌍을 새 코드에 맞췄고 그 변이를 돌려 보지는 않았다.
+
+## 커밋 차례와 PR
+
+- 무거운 실행은 중재 세션의 `[커밋 시작]` 신호를 받고 한 번씩 돌렸다. 01:05에는 "언제 시작할지 알려 달라"는 확인 메시지를 신호로 읽고 시작했다가, 바로 뒤에 온 대기 안내를 보고 1분 만에 멈췄다. `TaskStop` 뒤에 pytest 프로세스 셋이 남아 번호로 끝냈다.
+- 리뷰 고침의 커밋 차례가 밀려, 첫 커밋과 `dev` 병합만 담은 초안 PR #301을 먼저 열어 CI를 돌렸다. `claude-review`는 초안을 건너뛴다.
+- 커밋 `6a8287ad`의 pre-commit은 pytest 1372초, web 582초로 통과했다. 그 앞의 단독 실행은 215개가 통과했다.
+- PR #301의 CI는 전부 통과했고 `claude-review`는 지적이 없었다. CodeRabbit 봇은 두 번 모두 이용 한도(`Review rate limited`)로 리뷰하지 않았다.
+
+## 병합 전: dev 다시 합치기와 단독 compose 시험 (2026-12-29)
+
+- `origin/dev`가 4커밋 앞서 있어(`fd27243`까지: core 22, core 23, eval-screen 27, harness cloud-session-setup-hook) 시험 전에 합쳤다. `.claude/skills/next-session/SKILL.md`의 "Docker 갈래" 문단 하나가 충돌했고, dev의 새 문단(클라우드 세션은 시작 훅이 Docker 데몬을 띄운다)에 Qdrant를 더하는 쪽으로 풀었다.
+- 합친 작업 트리에서 `uv run pytest tests/standalone -q`를 돌려 48개가 모두 통과했다(36분 25초, 06:58~07:35). CI `standalone` 잡의 상한 115분 안이라 상한은 그대로 둔다. 시험이 띄운 컨테이너는 모두 내려갔다.
+
+## 회고
+
+후보 여덟. 승인 6, 기각 2, 넘김 0.
+
+- 승인: 시험 DB의 55432가 예약 범위라 따로 띄웠다(사건 있음) → `test-db-port-excluded-by-windows` 16회차.
+- 승인: 커밋의 pre-commit에서 서버 시험 둘이 `ReadTimeout` → `server-test-readtimeout-under-load` 15회차.
+- 승인: 티켓이 허락한 시험 목록에 진단 분류 시험이 없었다 → `ticket-misses-tests-it-breaks` 2회차.
+- 승인: `merge.md`가 Read 한도를 넘어 잘렸다 → `merge-md-exceeds-read-cap` 17회차.
+- 승인: CodeRabbit CLI 보고를 받은 턴에 일지로 옮기지 않았다 → `review-report-journal-lag` 30회차.
+- 승인: `TaskStop` 뒤에 pytest 프로세스가 남았다 → 새 항목 `taskstop-leaves-pytest-children` 1회차.
+- 기각: 변이 표의 원문이 두 번 깨진 것(목록 모양 바꿈, `dev` 병합). pre-commit의 변이 표 검사가 그 자리에서 알렸다.
+- 기각: 러너 고침이 Qdrant 쪽 호출만 고치고 PostgreSQL 쪽을 남긴 것. PR 직전 리뷰가 잡아 리뷰가 제 몫을 했고, 검사로 옮길 규칙이 없다.
+- 만료: `design-screen-script-syntax-check`, `worktree-branch-tracks-base`.
+
+## 다음
+
+- `qdrant-search` 티켓 `08-search-copy-port-and-adapter`가 이 티켓으로 막힘이 풀렸다. `02`, `03`, `09`는 01이 끝나 이미 풀려 있고 다른 워크트리가 맡고 있다.
+- PR #301을 병합한다. 단독 compose 시험의 결과는 PR에 적었고 티켓의 수용 기준 칸을 체크했다.

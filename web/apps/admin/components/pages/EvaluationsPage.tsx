@@ -6,7 +6,7 @@
 
 import { Button } from "@rag-engine/ui";
 import { useState } from "react";
-import { type EvaluationSetRow, PAGE_SIZE } from "../../api/evaluations";
+import type { EvaluationSetRow } from "../../api/evaluations";
 import { count } from "../../format/time";
 import { useEvaluationSets } from "../../hooks/queries/evaluations";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -32,8 +32,7 @@ type Overlay =
   { readonly kind: "create" } | { readonly kind: "delete"; readonly set: EvaluationSetRow };
 
 function Content() {
-  const [pages, setPages] = useState(1);
-  const sets = useEvaluationSets(pages);
+  const sets = useEvaluationSets();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const close = (): void => {
     setOverlay(null);
@@ -80,9 +79,8 @@ function Content() {
           reading={sets.failure === null}
           hasMore={sets.data?.hasMore ?? false}
           loadingMore={sets.loadingMore}
-          onMore={() => {
-            setPages(Math.floor((sets.data?.rows.length ?? 0) / PAGE_SIZE) + 1);
-          }}
+          moreFailure={sets.moreFailure}
+          onMore={sets.loadMore}
           onCreate={create}
           onDelete={(set) => {
             setOverlay({ kind: "delete", set });

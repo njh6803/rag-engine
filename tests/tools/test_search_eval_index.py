@@ -224,6 +224,8 @@ def test_작업_폴더의_env가_UTF_8이_아니어도_열지_않아_도구가_�
         f"postgresql://user:{SECRET}@127.0.0.1:1/rag_eval_x?service=product",
         f"postgresql://user:{SECRET}@127.0.0.1:1/rag_eval_x#?dbname=product",
         f"postgresql://user:{SECRET}@127.0.0.1:1/rag_eval_x#?host=other.example",
+        f"postgresql://user:pa@{SECRET}@127.0.0.1:1/rag_eval_x",
+        f"postgresql://user:pa@ss:{SECRET}@127.0.0.1:1/rag_eval_x",
     ],
 )
 def test_이름이_rag_eval로_시작하지_않는_주소는_연결_오류가_아니라_이름의_규칙이_나온다(

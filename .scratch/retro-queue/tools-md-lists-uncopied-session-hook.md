@@ -1,6 +1,6 @@
 # tools-md-lists-uncopied-session-hook: `.claude/rules/tools.md`가 이 저장소에 없는 세션 시작 훅이 클라우드 세션에서 커밋 훅을 깐다고 적는데, 클라우드 세션의 첫 커밋은 검사 없이 만들어졌다
 
-**상태:** 열림
+**상태:** 닫힘 (.scratch/harness/issues/cloud-session-setup-hook.md, 2026-12-29, `.claude/rules/tools.md`의 훅 목록 전체를 등록과 대 보고 `tools/`에 없는 훅의 줄을 걷었다. SessionStart 항목은 새로 들인 `hook_session_cloud_setup`의 사실로 바꿨다)
 **어디로:** `.claude/rules/tools.md`(훅 목록의 SessionStart 항목에서 이 저장소에 없는 `hook_session_web_deps`와 `hook_session_usage`의 줄을 걷는다. 클라우드 세션에서 커밋 훅을 까는 일을 세션 시작 훅으로 옮길지는 대기열 `cloud-session-manual-setup`을 반영하는 chore가 가른다. 만료한 `tools-md-agent-os-refs`의 처방이 훅 목록 전체를 `tools/`와 다시 대 보게 했으므로 반영할 때 목록 전체를 함께 본다)
 **승인:** 자체 승인 2026-12-23, tools-md-agent-os-refs의 3회차(고침이라 사건 하나로 반영한다. 문서만 든 설계 PR의 클라우드 세션이라 그 세션에서 반영하지 않았고, 까닭은 본문에 있다), 일지 2026-12-23-0034-doc-freshness-design.md, ADR 불필요
 

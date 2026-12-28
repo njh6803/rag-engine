@@ -6,4 +6,4 @@
 
 search-eval 명세 세션이 `git commit`을 백그라운드로 돌려 두고, 그 사이에 PR 직전 리뷰의 반영을 스테이징된 파일에 덧썼다. 검사 러너의 열은 모두 Passed였는데(pytest 406.7초) 훅이 `files were modified by this hook`으로 끝나 커밋이 만들어지지 않았고, 반영분을 스테이징해 다시 돌렸다(pytest 572.6초). 표지를 어디에 두고 훅이 어떻게 읽을지는 이 항목을 반영하는 chore가 정한다.
 
-6회차에 본 것 둘을 반영할 때 함께 본다. `.claude/rules/tools.md`는 `hook_edit_during_commit`(커밋이 도는 체크아웃의 편집을 편집 전에 막는 훅)을 이 저장소에 있는 것처럼 적지만 `tools/`에는 그 파일이 없다. agent-os에서 옮긴 규칙 파일에 남은 줄이고, 그 낡은 줄은 대기열 tools-md-agent-os-refs가 따로 다룬다. 그리고 리뷰의 보고를 받은 턴에 일지로 옮기라는 지침(대기열 review-report-journal-lag가 낸 것)과 부딪치므로, 훅의 글이 커밋이 도는 동안 받은 보고를 어디에 두었다가 옮길지도 알려야 한다.
+6회차에 본 것 둘을 반영할 때 함께 본다. agent-os에는 커밋이 도는 체크아웃의 편집을 편집 전에 막는 훅 `hook_edit_during_commit`이 있고, 이 저장소의 `tools/`에는 없다(`.claude/rules/tools.md`에 있는 것처럼 적혔던 줄은 harness 티켓 cloud-session-setup-hook이 걷었다). 그리고 리뷰의 보고를 받은 턴에 일지로 옮기라는 지침(대기열 review-report-journal-lag가 낸 것)과 부딪치므로, 훅의 글이 커밋이 도는 동안 받은 보고를 어디에 두었다가 옮길지도 알려야 한다.
