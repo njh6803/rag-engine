@@ -31,6 +31,9 @@ ERROR_STATUS: Final[Mapping[ErrorCode, int]] = {
     ErrorCode.EVALUATION_SET_NAME_TAKEN: 409,
     ErrorCode.EVALUATION_QUERY_NOT_FOUND: 404,
     ErrorCode.TOO_MANY_QUERIES: 422,
+    ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND: 422,
+    ErrorCode.PASSAGE_NOT_IN_DOCUMENT: 422,
+    ErrorCode.PAGE_NOT_IN_DOCUMENT: 422,
     ErrorCode.GROUP_NAME_TAKEN: 409,
     ErrorCode.GROUP_NOT_EMPTY: 409,
     ErrorCode.GROUP_PROTECTED: 409,
@@ -94,6 +97,9 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
     ErrorCode.EVALUATION_SET_NAME_TAKEN: "같은 이름의 평가 세트가 이미 있다",
     ErrorCode.EVALUATION_QUERY_NOT_FOUND: "평가 세트의 질의를 찾을 수 없다",
     ErrorCode.TOO_MANY_QUERIES: "평가 세트의 질의 수가 상한을 넘는다",
+    ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND: "기대 근거의 문서를 찾을 수 없다",
+    ErrorCode.PASSAGE_NOT_IN_DOCUMENT: "기대 근거의 글귀가 문서에 없다",
+    ErrorCode.PAGE_NOT_IN_DOCUMENT: "기대 근거의 쪽이 문서에 없다",
     ErrorCode.GROUP_NAME_TAKEN: "같은 이름의 그룹이 이미 있다",
     ErrorCode.GROUP_NOT_EMPTY: "문서나 원천이 남은 그룹이다",
     ErrorCode.GROUP_PROTECTED: "지울 수 없는 그룹이다",
@@ -143,8 +149,17 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
 }
 
 
+_EVIDENCE_REFUSAL_CODES: Final = frozenset(
+    {
+        ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND,
+        ErrorCode.PASSAGE_NOT_IN_DOCUMENT,
+        ErrorCode.PAGE_NOT_IN_DOCUMENT,
+    }
+)
+
+
 class _ProblemBase(BaseModel):
-    """세 오류 모델이 함께 쓰는 칸. 어느 코드를 받는지는 모델마다 다르다."""
+    """오류 모델들이 함께 쓰는 칸. 어느 코드를 받는지는 모델마다 다르다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -208,6 +223,23 @@ class TooManyQueriesProblem(_ProblemBase):
     def _code_is_too_many_queries(cls, code: ErrorCode) -> ErrorCode:
         if code is not ErrorCode.TOO_MANY_QUERIES:
             raise ValueError("이 응답의 코드는 too_many_queries 하나다")
+        return code
+
+
+class EvidenceRefusedProblem(_ProblemBase):
+    """422 `evidence_document_not_found`, `passage_not_in_document`, `page_not_in_document` 응답.
+    저장을 거절하게 한 기대 근거가 어느 것인지 싣는다(eval-screen 명세 "평가 세트")."""
+
+    evidence_index: int = Field(
+        description="저장을 거절하게 한 기대 근거의 자리. 요청에 적은 목록에서 0부터 센다. "
+        "새로 적은 기대 근거 가운데 지금 문서와 맞지 않는 첫째다"
+    )
+
+    @field_validator("code")
+    @classmethod
+    def _code_is_evidence_refusal(cls, code: ErrorCode) -> ErrorCode:
+        if code not in _EVIDENCE_REFUSAL_CODES:
+            raise ValueError(f"기대 근거를 거절하는 코드가 아니다: {code}")
         return code
 
 

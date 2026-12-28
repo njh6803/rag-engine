@@ -125,7 +125,9 @@ def test_만든_세트를_하나로_읽는다(world: World) -> None:
     response = _call(world, "GET", f"{SETS}/{created['id']}")
 
     assert response.status_code == 200
-    assert response.json() == created
+    body = response.json()
+    # 하나로 읽은 응답은 확인 필요와 지식베이스의 칸을 더 싣는다(`test_admin_evidence_check.py`).
+    assert {key: body[key] for key in created} == created
 
 
 def test_목록은_최근에_만든_것부터이고_이어_읽는다(world: World) -> None:

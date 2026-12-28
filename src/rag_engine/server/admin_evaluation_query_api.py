@@ -2,10 +2,13 @@
 부른다(`operate`). 경로의 `v1`이 버전이다(원칙 VII). 평가는 MCP로 열지 않는다.
 
 `GET /evaluation-sets/{set_id}/queries`는 세트 안의 차례로 내고 `limit`과 `after`(질의의 ID)로 이어
-읽으며 문체, 꼬리표, 꼬리표 없음, 기대 근거의 방식으로 거른다. `POST …`는 맨 뒤에 추가하고 201,
-`GET …/{query_id}`는 하나를 내고, `PUT …/{query_id}`는 통째로 바꾸고, `DELETE …`는 삭제하고 204다.
-`POST /evaluation-query-style-preview`는 저장하지 않고 문체만 추정하고, `GET /evaluation-options`는
-화면이 미리 알아야 하는 한도와 리랭커 서버의 유무를 낸다.
+읽으며 문체, 꼬리표, 꼬리표 없음, 기대 근거의 방식, 확인 필요만으로 거른다. `POST …`는 맨 뒤에
+추가하고 201, `GET …/{query_id}`는 하나를 내고, `PUT …/{query_id}`는 통째로 바꾸고, `DELETE …`는
+삭제하고 204다. `POST /evaluation-query-style-preview`는 저장하지 않고 문체만 추정하고,
+`GET /evaluation-options`는 화면이 미리 알아야 하는 한도와 리랭커 서버의 유무를 낸다.
+
+추가와 수정은 새로 적은 기대 근거가 지금 문서와 맞지 않으면 422로 거절하고 어느 것인지 알린다.
+읽는 경로는 기대 근거마다 맞지 않는 까닭을 싣는다.
 
 받은 글은 로그에 남기지 않는다(원칙 V).
 """
@@ -20,12 +23,13 @@ from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.evaluation_queries import (
-    LocatedQuery,
+    CheckedQuery,
     QueryDraft,
     create_evaluation_query,
     delete_evaluation_query,
     get_evaluation_query,
     list_evaluation_queries,
+    list_queries_to_check,
     preview_query_style,
     update_evaluation_query,
 )
@@ -36,10 +40,16 @@ from rag_engine.domain.evaluation_queries import (
     QueryStyle,
     TagPresence,
 )
+from rag_engine.domain.evidence_check import EvidenceProblem
 from rag_engine.domain.ports import QueryStyleEstimator, UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, After, Limit
 from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.problems import ProblemDetails, TooManyQueriesProblem, ValidationProblem
+from rag_engine.server.problems import (
+    EvidenceRefusedProblem,
+    ProblemDetails,
+    TooManyQueriesProblem,
+    ValidationProblem,
+)
 
 _QUERY_DESCRIPTION = "질의의 글. 앞뒤 공백을 떼고 1자 이상 1,000자 이하다"
 _SOURCE_DESCRIPTION = "문서를 가진 원천의 이름"
@@ -57,12 +67,24 @@ _QUERY_NOT_FOUND: dict[int | str, dict[str, object]] = {
         "없다(`evaluation_query_not_found`)",
     }
 }
-_TOO_MANY: dict[int | str, dict[str, object]] = {
+_EVIDENCE_REFUSED_DESCRIPTION = (
+    "새로 적은 기대 근거가 지금 문서와 맞지 않거나(문서가 없거나 삭제됐으면 "
+    "`evidence_document_not_found`, 글귀가 문서에 없으면 `passage_not_in_document`, 쪽이 문서에 "
+    "없으면 `page_not_in_document`. 본문은 `EvidenceRefusedProblem`이라 어느 기대 근거인지 싣는다)"
+)
+_CREATE_REFUSED: dict[int | str, dict[str, object]] = {
     422: {
-        "model": TooManyQueriesProblem | ValidationProblem,
+        "model": TooManyQueriesProblem | EvidenceRefusedProblem | ValidationProblem,
         "description": "추가하면 질의 수의 상한을 넘거나(`too_many_queries`, 본문은 "
-        "`TooManyQueriesProblem`이라 상한과 넘은 수를 싣는다) 입력이 올바르지 않다"
-        "(`validation_error`)",
+        "`TooManyQueriesProblem`이라 상한과 넘은 수를 싣는다) "
+        f"{_EVIDENCE_REFUSED_DESCRIPTION} 입력이 올바르지 않다(`validation_error`)",
+    }
+}
+_UPDATE_REFUSED: dict[int | str, dict[str, object]] = {
+    422: {
+        "model": EvidenceRefusedProblem | ValidationProblem,
+        "description": f"{_EVIDENCE_REFUSED_DESCRIPTION} 입력이 올바르지 않다(`validation_error`). "
+        "저장돼 있던 그대로인 기대 근거는 문서와 맞지 않아도 거절하지 않는다",
     }
 }
 
@@ -164,6 +186,11 @@ class EvidenceResponse(BaseModel):
         description="그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 "
         "없으면 null"
     )
+    problem: EvidenceProblem | None = Field(
+        description="지금 문서와 맞지 않는 까닭. 맞으면 null. 여럿에 걸리면 하나만 싣는다. "
+        "`document_not_in_knowledge_base`는 이 평가 세트로 가장 최근에 평가를 시작한 지식베이스에 "
+        "대어 보고, 평가를 돌린 적이 없으면 나오지 않는다. 까닭은 뒤에 늘 수 있다"
+    )
 
 
 class EvaluationQueryResponse(BaseModel):
@@ -179,8 +206,8 @@ class EvaluationQueryResponse(BaseModel):
     evidence: list[EvidenceResponse] = Field(description="기대 근거")
 
     @staticmethod
-    def of(located: LocatedQuery) -> "EvaluationQueryResponse":
-        query = located.query
+    def of(checked: CheckedQuery) -> "EvaluationQueryResponse":
+        query = checked.query
         return EvaluationQueryResponse(
             id=query.id,
             query=query.query,
@@ -194,7 +221,8 @@ class EvaluationQueryResponse(BaseModel):
                     key=item.key,
                     passage=item.passage,
                     page=item.page,
-                    document_id=located.document_ids.get((item.source, item.key)),
+                    document_id=checked.document_id_of(item),
+                    problem=checked.problem_of(item),
                 )
                 for item in query.evidence
             ],
@@ -261,6 +289,9 @@ def build_admin_evaluation_query_router(
         evidence_kind: Annotated[
             EvidenceKind | None, Query(description="이 방식의 기대 근거가 하나라도 있는 질의만")
         ] = None,
+        needs_check: Annotated[
+            bool, Query(description="지금 문서와 맞지 않는 기대 근거가 하나라도 있는 질의만")
+        ] = False,
         limit: Limit = DEFAULT_LIMIT,
         after: After = None,
     ) -> EvaluationQueryListResponse:
@@ -268,7 +299,8 @@ def build_admin_evaluation_query_router(
         query_filter = QueryFilter(
             style=style, tag=tag, presence=presence, evidence_kind=evidence_kind
         )
-        found = await list_evaluation_queries(unit_of_work, set_id, query_filter, limit, after)
+        read = list_queries_to_check if needs_check else list_evaluation_queries
+        found = await read(unit_of_work, set_id, query_filter, limit, after)
         return EvaluationQueryListResponse(
             evaluation_queries=[EvaluationQueryResponse.of(item) for item in found]
         )
@@ -276,7 +308,7 @@ def build_admin_evaluation_query_router(
     @router.post(
         queries_path,
         status_code=201,
-        responses={**_SET_NOT_FOUND, **_TOO_MANY},
+        responses={**_SET_NOT_FOUND, **_CREATE_REFUSED},
         operation_id="create_evaluation_query",
     )
     async def create(set_id: UUID, body: EvaluationQueryRequest) -> EvaluationQueryResponse:
@@ -296,7 +328,11 @@ def build_admin_evaluation_query_router(
             await get_evaluation_query(unit_of_work, set_id, query_id)
         )
 
-    @router.put(query_path, responses=_QUERY_NOT_FOUND, operation_id="update_evaluation_query")
+    @router.put(
+        query_path,
+        responses={**_QUERY_NOT_FOUND, **_UPDATE_REFUSED},
+        operation_id="update_evaluation_query",
+    )
     async def update(
         set_id: UUID, query_id: UUID, body: EvaluationQueryRequest
     ) -> EvaluationQueryResponse:
