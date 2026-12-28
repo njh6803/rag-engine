@@ -1,0 +1,125 @@
+잰 판: sqlalchemy 2.1.8, psycopg 3.3.8, PyMySQL 1.2.4, pymssql 2.4.8, oracledb 26.2.0
+
+== PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+[postgresql] a. CREATE ROLE rag_query LOGIN PASSWORD '{password}' -> 됐다
+[postgresql] a. GRANT USAGE ON SCHEMA public TO rag_query -> 됐다
+[postgresql] a. GRANT SELECT ON public.v_tickets TO rag_query -> 됐다
+[postgresql] b. rag_query(안내대로 만든 계정): superuser=False, bypassrls=False, owns_ruled_table=False
+[postgresql] b. rag_owner(규칙을 건 표의 소유자): superuser=False, bypassrls=False, owns_ruled_table=True
+[postgresql] b. rag_member(표의 소유자 역할에 속한 계정): superuser=False, bypassrls=False, owns_ruled_table=True
+[postgresql] b. rag_bypass(BYPASSRLS를 준 계정): superuser=False, bypassrls=True, owns_ruled_table=False
+[postgresql] b. rag_super(SUPERUSER를 준 계정): superuser=True, bypassrls=False, owns_ruled_table=True
+[postgresql] c. rag_query(안내대로 만든 계정): 오류 psycopg.errors.InsufficientPrivilege: permission denied for table leave_used
+[postgresql] c. rag_owner(규칙을 건 표의 소유자): 5행
+[postgresql] c. rag_member(표의 소유자 역할에 속한 계정): 5행
+[postgresql] c. rag_bypass(BYPASSRLS를 준 계정): 5행
+[postgresql] c. rag_super(SUPERUSER를 준 계정): 5행
+[postgresql] c. rag_query(보통 뷰를 거쳐): 5행
+[postgresql] c. rag_invoker(security_invoker 뷰를 거쳐(바탕 표에도 SELECT)): 2행
+[postgresql] d. rag_query 뷰 읽기: 된다(5)
+[postgresql] d. rag_query 뷰의 바탕 표 읽기: 막혔다. psycopg.errors.InsufficientPrivilege: permission denied for table leave_used
+[postgresql] d. rag_query 다른 표 읽기: 막혔다. psycopg.errors.InsufficientPrivilege: permission denied for table salary
+[postgresql] d. rag_query 뷰로 행 고치기: 막혔다. psycopg.errors.InsufficientPrivilege: permission denied for view v_tickets
+[postgresql] d. rag_query 뷰의 행 잠그기: 막혔다. psycopg.errors.InsufficientPrivilege: permission denied for view v_tickets
+[postgresql] d. rag_query 표 만들기: 막혔다. psycopg.errors.InsufficientPrivilege: permission denied for schema public LINE 1: CREATE TABLE public.qs_made (id int) ^
+[postgresql] d. rag_query 임시 표 만들기: 된다(실행됐다)
+[postgresql] d. rag_query 임시 표 만들기(읽기 전용 트랜잭션): 막혔다. psycopg.errors.ReadOnlySqlTransaction: cannot execute CREATE TABLE in a read-only transaction
+[postgresql] e. rag_super 행 고치기: 막혔다. psycopg.errors.SyntaxError: syntax error at or near "UPDATE" LINE 1: DECLARE "c_7fc63ed62a50_1" CURSOR FOR UPDATE public.leave_us... ^ -> 접속을 버린 뒤 고친 행 0개가 남았다
+[postgresql] e. rag_super 행 고치고 COMMIT: 막혔다. psycopg.errors.SyntaxError: syntax error at or near "UPDATE" LINE 1: DECLARE "c_7fc63ed63e00_2" CURSOR FOR UPDATE public.leave_us... ^ -> 접속을 버린 뒤 고친 행 0개가 남았다
+
+== MariaDB: 12.3.4-MariaDB-ubu2404
+[mariadb] a. CREATE USER 'rag_query'@'%' IDENTIFIED BY '{password}' -> 됐다
+[mariadb] a. GRANT SELECT ON qs_probe.v_open_docs TO 'rag_query'@'%' -> 됐다
+[mariadb] b. rag_query(안내대로 만든 계정): GRANT USAGE ON *.* TO `rag_query`@`%` | GRANT SELECT ON `qs_probe`.`v_open_docs` TO `rag_query`@`%`
+[mariadb] b. rag_db(데이터베이스 하나의 모든 권한을 준 계정): GRANT USAGE ON *.* TO `rag_db`@`%` | GRANT ALL PRIVILEGES ON `qs_probe`.* TO `rag_db`@`%`
+[mariadb] b. rag_all(모든 권한(*.*)을 준 계정): GRANT ALL PRIVILEGES ON *.* TO `rag_all`@`%`
+[mariadb] b. rag_role(모든 권한(*.*)을 역할로 받은 계정): GRANT `qs_admin_role` TO `rag_role`@`%` | GRANT USAGE ON *.* TO `rag_role`@`%` | GRANT ALL PRIVILEGES ON *.* TO `qs_admin_role` | SET DEFAULT ROLE `qs_admin_role` FOR `rag_role`@`%`
+[mariadb] d. rag_query 뷰 읽기: 된다(5)
+[mariadb] d. rag_query 뷰의 바탕 표 읽기: 막혔다. pymysql.err.OperationalError: (1142, "SELECT command denied to user 'rag_query'@'172.17.0.1' for table `qs_probe`.`leave_used`")
+[mariadb] d. rag_query 다른 표 읽기: 막혔다. pymysql.err.OperationalError: (1142, "SELECT command denied to user 'rag_query'@'172.17.0.1' for table `qs_probe`.`salary`")
+[mariadb] d. rag_query 뷰로 행 고치기: 막혔다. pymysql.err.OperationalError: (1142, "UPDATE command denied to user 'rag_query'@'172.17.0.1' for table `qs_probe`.`v_open_docs`")
+[mariadb] d. rag_query 뷰의 행 잠그기: 된다(1)
+[mariadb] d. rag_query 뷰의 행 잠그기(읽기 전용 트랜잭션): 막혔다. pymysql.err.OperationalError: (1792, 'Cannot execute statement in a READ ONLY transaction')
+[mariadb] d. rag_query 표 만들기: 막혔다. pymysql.err.OperationalError: (1142, "CREATE command denied to user 'rag_query'@'172.17.0.1' for table `qs_probe`.`qs_made`")
+[mariadb] d. rag_query 임시 표 만들기: 막혔다. pymysql.err.OperationalError: (1044, "Access denied for user 'rag_query'@'%' to database 'qs_probe'")
+[mariadb] e. rag_all 행 고치기: 막혔다. pymysql.err.OperationalError: (1792, 'Cannot execute statement in a READ ONLY transaction') -> 접속을 버린 뒤 고친 행 0개가 남았다
+[mariadb] e. rag_all 행 고치고 COMMIT: 막혔다. pymysql.err.ProgrammingError: (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'COMMIT' at line -> 접속을 버린 뒤 고친 행 0개가 남았다
+
+== MySQL: 9.7.4
+[mysql] a. CREATE USER 'rag_query'@'%' IDENTIFIED BY '{password}' -> 됐다
+[mysql] a. GRANT SELECT ON qs_probe.v_open_docs TO 'rag_query'@'%' -> 됐다
+[mysql] b. rag_query(안내대로 만든 계정): GRANT USAGE ON *.* TO `rag_query`@`%` | GRANT SELECT ON `qs_probe`.`v_open_docs` TO `rag_query`@`%`
+[mysql] b. rag_db(데이터베이스 하나의 모든 권한을 준 계정): GRANT USAGE ON *.* TO `rag_db`@`%` | GRANT ALL PRIVILEGES ON `qs_probe`.* TO `rag_db`@`%`
+[mysql] b. rag_all(모든 권한(*.*)을 준 계정): GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, RELOAD, SHUTDOWN, PROCESS, FILE, REFERENCES, INDEX, ALTER, SHOW DATABASES, SUPER, CREATE TEMPORARY TABLES, LOCK TABLES, EXECUTE, REPLICATION SLAVE, REPLICATION CLIENT, CREATE VIEW, SHOW VIEW, CREATE ROUTINE, ALTER ROUTINE, CREATE USER, EVENT, TRIGGER, CREATE TABLESPACE, CREATE ROLE, DROP ROLE ON *.* TO `rag_all`@`%` | GRANT ALLOW_NONEXISTENT_DEFINER,APPLICATION_PASSWORD_ADMIN,AUDIT_ABORT_EXEMPT,AUDIT_ADMIN,AUTHENTICATION_POLICY_ADMIN,BACKUP_ADMIN,BINLOG_ADMIN,BINLOG_ENCRYPTION_ADMIN,CLONE_ADMIN,CONNECTION_ADMIN,CREATE_SPATIAL_REFERENCE_SYSTEM,ENCRYPTION_KEY_ADMIN,FIREWALL_EXEMPT,FLUSH_OPTIMIZER_COSTS,FLUSH_PRIVILEGES,FLUSH_STATUS,FLUSH_TABLES,FLUSH_USER_RESOURCES,GROUP_REPLICATION_ADMIN,GROUP_REPLICATION_STREAM…(전체 889글자)
+[mysql] b. rag_role(모든 권한(*.*)을 역할로 받은 계정): GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, RELOAD, SHUTDOWN, PROCESS, FILE, REFERENCES, INDEX, ALTER, SHOW DATABASES, SUPER, CREATE TEMPORARY TABLES, LOCK TABLES, EXECUTE, REPLICATION SLAVE, REPLICATION CLIENT, CREATE VIEW, SHOW VIEW, CREATE ROUTINE, ALTER ROUTINE, CREATE USER, EVENT, TRIGGER, CREATE TABLESPACE, CREATE ROLE, DROP ROLE ON *.* TO `rag_role`@`%` | GRANT ALLOW_NONEXISTENT_DEFINER,APPLICATION_PASSWORD_ADMIN,AUDIT_ABORT_EXEMPT,AUDIT_ADMIN,AUTHENTICATION_POLICY_ADMIN,BACKUP_ADMIN,BINLOG_ADMIN,BINLOG_ENCRYPTION_ADMIN,CLONE_ADMIN,CONNECTION_ADMIN,CREATE_SPATIAL_REFERENCE_SYSTEM,ENCRYPTION_KEY_ADMIN,FIREWALL_EXEMPT,FLUSH_OPTIMIZER_COSTS,FLUSH_PRIVILEGES,FLUSH_STATUS,FLUSH_TABLES,FLUSH_USER_RESOURCES,GROUP_REPLICATION_ADMIN,GROUP_REPLICATION_STREAM…(전체 890글자) | GRANT `qs_admin_role`@`%` TO `rag_role`@`%`
+[mysql] d. rag_query 뷰 읽기: 된다(5)
+[mysql] d. rag_query 뷰의 바탕 표 읽기: 막혔다. pymysql.err.OperationalError: (1142, "SELECT command denied to user 'rag_query'@'172.17.0.1' for table 'leave_used'")
+[mysql] d. rag_query 다른 표 읽기: 막혔다. pymysql.err.OperationalError: (1142, "SELECT command denied to user 'rag_query'@'172.17.0.1' for table 'salary'")
+[mysql] d. rag_query 뷰로 행 고치기: 막혔다. pymysql.err.OperationalError: (1142, "UPDATE command denied to user 'rag_query'@'172.17.0.1' for table 'v_open_docs'")
+[mysql] d. rag_query 뷰의 행 잠그기: 막혔다. pymysql.err.OperationalError: (1142, "SELECT with locking clause command denied to user 'rag_query'@'172.17.0.1' for table 'v_open_docs'")
+[mysql] d. rag_query 표 만들기: 막혔다. pymysql.err.OperationalError: (1142, "CREATE command denied to user 'rag_query'@'172.17.0.1' for table 'qs_made'")
+[mysql] d. rag_query 임시 표 만들기: 막혔다. pymysql.err.OperationalError: (1044, "Access denied for user 'rag_query'@'%' to database 'qs_probe'")
+[mysql] e. rag_all 행 고치기: 막혔다. pymysql.err.OperationalError: (1792, 'Cannot execute statement in a READ ONLY transaction.') -> 접속을 버린 뒤 고친 행 0개가 남았다
+[mysql] e. rag_all 행 고치고 COMMIT: 막혔다. pymysql.err.ProgrammingError: (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'COMMIT' at line 1 -> 접속을 버린 뒤 고친 행 0개가 남았다
+
+== SQL Server: 16.0.4335.5
+[sqlserver] a. CREATE LOGIN rag_query WITH PASSWORD = '{password}' -> 됐다
+[sqlserver] a. CREATE USER rag_query FOR LOGIN rag_query -> 됐다
+[sqlserver] a. GRANT SELECT ON dbo.v_stock TO rag_query -> 됐다
+[sqlserver] b. rag_query(안내대로 만든 계정): sysadmin=0, control_server=0, control_database=0
+[sqlserver] b. rag_owner(데이터베이스의 db_owner): sysadmin=0, control_server=0, control_database=1
+[sqlserver] b. rag_admin(서버의 sysadmin): sysadmin=1, control_server=1, control_database=1
+[sqlserver] c. rag_query(안내대로 만든 계정): 오류 pymssql.exceptions.OperationalError: (229, b"The SELECT permission was denied on the object 'leave_used', database 'qs_probe', schema 'dbo'.DB-Lib error message 20018, severity 14:\nGeneral SQL Server error: Check messages from the SQL Server\n")
+[sqlserver] c. rag_owner(데이터베이스의 db_owner): 2행
+[sqlserver] c. rag_admin(서버의 sysadmin): 2행
+[sqlserver] c. rag_query(뷰를 거쳐): 2행
+[sqlserver] d. rag_query 뷰 읽기: 된다(2)
+[sqlserver] d. rag_query 뷰의 바탕 표 읽기: 막혔다. pymssql.exceptions.OperationalError: (229, b"The SELECT permission was denied on the object 'leave_used', database 'qs_probe', schema 'dbo'.DB-Lib error message 20018, severity 14:\nGeneral SQL Ser
+[sqlserver] d. rag_query 다른 표 읽기: 막혔다. pymssql.exceptions.OperationalError: (229, b"The SELECT permission was denied on the object 'salary', database 'qs_probe', schema 'dbo'.DB-Lib error message 20018, severity 14:\nGeneral SQL Server 
+[sqlserver] d. rag_query 뷰로 행 고치기: 막혔다. pymssql.exceptions.OperationalError: (229, b"The UPDATE permission was denied on the object 'v_stock', database 'qs_probe', schema 'dbo'.DB-Lib error message 20018, severity 14:\nGeneral SQL Server
+[sqlserver] d. rag_query 뷰의 행 잠그기: 된다(1)
+[sqlserver] d. rag_query 뷰의 행 잠그기(읽기 전용 트랜잭션): 된다(1)
+[sqlserver] d. rag_query 표 만들기: 막혔다. pymssql.exceptions.OperationalError: (262, b"CREATE TABLE permission denied in database 'qs_probe'.DB-Lib error message 20018, severity 14:\nGeneral SQL Server error: Check messages from the SQL Se
+[sqlserver] d. rag_query 임시 표 만들기: 된다(실행됐다)
+[sqlserver] d. rag_query 임시 표 만들기(읽기 전용 트랜잭션): 된다(실행됐다)
+[sqlserver] e. rag_admin 행 고치기: 실행됐다 -> 접속을 버린 뒤 고친 행 0개가 남았다
+[sqlserver] e. rag_admin 행 고치고 COMMIT: 실행됐다 -> 접속을 버린 뒤 고친 행 2개가 남았다
+
+== Oracle: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free Version 23.26.4.0.0
+[oracle] a. CREATE USER rag_query IDENTIFIED BY "{password}" -> 됐다
+[oracle] a. GRANT CREATE SESSION TO rag_query -> 됐다
+[oracle] a. GRANT SELECT ON qs_probe.v_leave_used TO rag_query -> 됐다
+[oracle] b. rag_query(안내대로 만든 계정(SELECT)): isdba=FALSE, dba_role=0, grant_any_privilege=0, exempt_access_policy=0
+[oracle] b. rag_reader(SELECT 대신 READ를 준 계정): isdba=FALSE, dba_role=0, grant_any_privilege=0, exempt_access_policy=0
+[oracle] b. rag_exempt(EXEMPT ACCESS POLICY를 준 계정): isdba=FALSE, dba_role=0, grant_any_privilege=0, exempt_access_policy=1
+[oracle] b. rag_dba(DBA 역할을 준 계정): isdba=FALSE, dba_role=1, grant_any_privilege=1, exempt_access_policy=0
+[oracle] b. rag_allpriv(모든 시스템 권한(ALL PRIVILEGES)을 준 계정): isdba=FALSE, dba_role=0, grant_any_privilege=1, exempt_access_policy=0
+[oracle] b. system(이미지의 관리 계정): isdba=FALSE, dba_role=1, grant_any_privilege=1, exempt_access_policy=0
+[oracle] c. rag_query(안내대로 만든 계정(SELECT)): 오류 oracledb.exceptions.DatabaseError: ORA-00942: table or view "QS_PROBE"."LEAVE_USED" does not exist Help: https://docs.oracle.com/error-help/db/ora-00942/
+[oracle] c. rag_reader(SELECT 대신 READ를 준 계정): 오류 oracledb.exceptions.DatabaseError: ORA-00942: table or view "QS_PROBE"."LEAVE_USED" does not exist Help: https://docs.oracle.com/error-help/db/ora-00942/
+[oracle] c. rag_exempt(EXEMPT ACCESS POLICY를 준 계정): 5행
+[oracle] c. rag_dba(DBA 역할을 준 계정): 2행
+[oracle] c. rag_allpriv(모든 시스템 권한(ALL PRIVILEGES)을 준 계정): 2행
+[oracle] c. system(이미지의 관리 계정): 2행
+[oracle] c. rag_query(뷰를 거쳐): 2행
+[oracle] d. rag_query 뷰 읽기: 된다(2)
+[oracle] d. rag_query 뷰의 바탕 표 읽기: 막혔다. oracledb.exceptions.DatabaseError: ORA-00942: table or view "QS_PROBE"."LEAVE_USED" does not exist Help: https://docs.oracle.com/error-help/db/ora-00942/
+[oracle] d. rag_query 다른 표 읽기: 막혔다. oracledb.exceptions.DatabaseError: ORA-00942: table or view "QS_PROBE"."SALARY" does not exist Help: https://docs.oracle.com/error-help/db/ora-00942/
+[oracle] d. rag_query 뷰로 행 고치기: 막혔다. oracledb.exceptions.DatabaseError: ORA-41900: missing UPDATE privilege on "QS_PROBE"."V_LEAVE_USED" Help: https://docs.oracle.com/error-help/db/ora-41900/
+[oracle] d. rag_query 뷰의 행 잠그기: 된다(1)
+[oracle] d. rag_query 뷰의 행 잠그기(읽기 전용 트랜잭션): 막혔다. oracledb.exceptions.DatabaseError: ORA-01456: may not perform insert, delete, update operation inside a READ ONLY transaction Help: https://docs.oracle.com/error-help/db/ora-01456/
+[oracle] d. rag_query 뷰를 통째로 잠그기: 된다(실행됐다)
+[oracle] d. rag_query 뷰를 통째로 잠그기(읽기 전용 트랜잭션): 된다(실행됐다)
+[oracle] d. rag_query 표 만들기: 막혔다. oracledb.exceptions.DatabaseError: ORA-01031: insufficient privileges Help: https://docs.oracle.com/error-help/db/ora-01031/
+[oracle] d. rag_query 임시 표 만들기: 막혔다. oracledb.exceptions.DatabaseError: ORA-01031: insufficient privileges Help: https://docs.oracle.com/error-help/db/ora-01031/
+[oracle] d. rag_reader 뷰 읽기: 된다(2)
+[oracle] d. rag_reader 뷰의 바탕 표 읽기: 막혔다. oracledb.exceptions.DatabaseError: ORA-00942: table or view "QS_PROBE"."LEAVE_USED" does not exist Help: https://docs.oracle.com/error-help/db/ora-00942/
+[oracle] d. rag_reader 다른 표 읽기: 막혔다. oracledb.exceptions.DatabaseError: ORA-00942: table or view "QS_PROBE"."SALARY" does not exist Help: https://docs.oracle.com/error-help/db/ora-00942/
+[oracle] d. rag_reader 뷰로 행 고치기: 막혔다. oracledb.exceptions.DatabaseError: ORA-41900: missing UPDATE privilege on "QS_PROBE"."V_LEAVE_USED" Help: https://docs.oracle.com/error-help/db/ora-41900/
+[oracle] d. rag_reader 뷰의 행 잠그기: 막혔다. oracledb.exceptions.DatabaseError: ORA-41900: missing SELECT privilege on "QS_PROBE"."V_LEAVE_USED" Help: https://docs.oracle.com/error-help/db/ora-41900/
+[oracle] d. rag_reader 뷰를 통째로 잠그기: 막혔다. oracledb.exceptions.DatabaseError: ORA-41900: missing LOCK privilege on "QS_PROBE"."V_LEAVE_USED" Help: https://docs.oracle.com/error-help/db/ora-41900/
+[oracle] d. rag_reader 표 만들기: 막혔다. oracledb.exceptions.DatabaseError: ORA-01031: insufficient privileges Help: https://docs.oracle.com/error-help/db/ora-01031/
+[oracle] d. rag_reader 임시 표 만들기: 막혔다. oracledb.exceptions.DatabaseError: ORA-01031: insufficient privileges Help: https://docs.oracle.com/error-help/db/ora-01031/
+[oracle] e. rag_dba 행 고치기: 막혔다. oracledb.exceptions.DatabaseError: ORA-01456: may not perform insert, delete, update operation inside a READ ONLY transaction Help: https://docs.oracle.com/error-help/db/ora-01456/ -> 접속을 버린 뒤 고친 행 0개가 남았다
+[oracle] e. rag_dba 행 고치고 COMMIT: 막혔다. oracledb.exceptions.DatabaseError: ORA-03405: End of query reached; no additional text should follow. Help: https://docs.oracle.com/error-help/db/ora-03405/ -> 접속을 버린 뒤 고친 행 0개가 남았다
+[oracle] e. rag_dba 블록 안에서 고치고 COMMIT: 실행됐다 -> 접속을 버린 뒤 고친 행 2개가 남았다

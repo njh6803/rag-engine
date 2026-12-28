@@ -1,0 +1,230 @@
+잰 판: sqlalchemy 2.1.8, psycopg 3.3.8, PyMySQL 1.2.4, pymssql 2.4.8, oracledb 26.2.0
+
+== PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+[postgresql] a. 찾은 이름: ['want', 'day']
+[postgresql] a. 콜론을 가려 실행: 1행 [("a:trap1 it's :trap2", "q':trap3", " :trap4 ' ", '12:30', 'true', [1, 2], 1)]
+[postgresql] a. 가리지 않고 실행(견줄 값): 오류 sqlalchemy.exc.InvalidRequestError: A value is required for bind parameter 'trap2' (Background on this error at: https://sqlalche.me/e/21/cd3x)
+[postgresql] b. 글자 '한글 100% :값': 1행 [(1,)]
+[postgresql] b. 정수 42: 1행 [(1,)]
+[postgresql] b. 소수 Decimal('1234.50'): 1행 [(1,)]
+[postgresql] b. 날짜 datetime.date(2026, 12, 28): 1행 [(1,)]
+[postgresql] b. 참·거짓(bool) True: 1행 [(1,)]
+[postgresql] b. 참·거짓(1) 1: 오류 psycopg.errors.UndefinedFunction: operator does not exist: boolean = smallint LINE 1: ...543990a0_7" CURSOR FOR SELECT id FROM qs_typed WHERE ok = $1 ^ HINT: No operator matches the given name and argumen
+[postgresql] c. 글자 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[postgresql] c. 정수 칼럼: '1001' -> [1], '1001-A' -> 오류 psycopg.errors.InvalidTextRepresentation: invalid input s…, '01001' -> [1], ' 1001' -> [1], '1001 ' -> [1], 'abc' -> 오류 psycopg.errors.InvalidTextRepresentation: invalid input s…
+[postgresql] c. CHAR(8) 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[postgresql] c. 정수 칼럼을 CAST(num AS text)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[postgresql] c. CHAR(8) 칼럼을 RTRIM(fixed)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[postgresql] d. v_i: int 42 -> 42
+[postgresql] d. v_big: Decimal Decimal('12345678901234567890') -> "12345678901234567890"
+[postgresql] d. v_i64: int 9007199254740993 -> "9007199254740993"
+[postgresql] d. v_dec: Decimal Decimal('12345678.90') -> "12345678.90"
+[postgresql] d. v_f: float 1.5 -> 1.5
+[postgresql] d. v_nan: float nan -> "nan"
+[postgresql] d. v_b: bool True -> true
+[postgresql] d. v_d: date datetime.date(2026, 12, 28) -> "2026-12-28"
+[postgresql] d. v_ts: datetime datetime.datetime(2026, 12, 28, 9, 10, 11, 500000) -> "2026-12-28T09:10:11.500000"
+[postgresql] d. v_tz: datetime datetime.datetime(2026, 12, 28, 0, 10, 11, tzinfo=zoneinfo.Z -> "2026-12-28T00:10:11+00:00"
+[postgresql] d. v_tm: time datetime.time(9, 10) -> "09:10:00"
+[postgresql] d. v_iv: timedelta datetime.timedelta(days=1, seconds=7380) -> "26:03:00"
+[postgresql] d. v_raw: bytes b'a' -> "(바이트 값 1개)"
+[postgresql] d. v_j: dict {'a': [1, '한글']} -> "{\"a\": [1, \"한글\"]}"
+[postgresql] d. v_arr: list [1, 2] -> "[1, 2]"
+[postgresql] d. v_u: UUID UUID('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11') -> "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+[postgresql] d. v_ip: IPv4Address IPv4Address('10.0.0.1') -> "10.0.0.1"
+[postgresql] d. v_r: Range Range(1, 5, '[)') -> "[1, 5)"
+[postgresql] d. v_nothing: NoneType None -> null
+[postgresql] d. v_empty: str '' -> ""
+[postgresql] d. 이름 없는 칼럼과 겹친 이름: ('count', 'same', 'same')
+[postgresql] e. 세미콜론: 1행 [(1,)]
+[postgresql] e. 세미콜론과 줄바꿈: 1행 [(1,)]
+[postgresql] e. 세미콜론 뒤 주석: 1행 [(1,)]
+[postgresql] e. 뗀 것: 1행 [(1,)]
+[postgresql] e. 뗀 것 뒤 주석: 1행 [(1,)]
+[postgresql] f. :date -> 1행 [(1,)]
+[postgresql] f. :level -> 1행 [(1,)]
+[postgresql] f. :user -> 1행 [(1,)]
+[postgresql] f. :order -> 1행 [(1,)]
+[postgresql] f. :select -> 1행 [(1,)]
+[postgresql] f. :number -> 1행 [(1,)]
+[postgresql] f. :_x -> 1행 [(1,)]
+[postgresql] f. :xxx…(63글자) -> 1행 [(1,)]
+
+== MariaDB: 12.3.4-MariaDB-ubu2404
+[mariadb] a. 찾은 이름: ['want', 'day']
+[mariadb] a. 콜론을 가려 실행: 1행 [("a:trap1 it's :trap2", "q':trap3", 'd":trap4', '12:30', 6, 1)]
+[mariadb] a. 가리지 않고 실행(견줄 값): 오류 sqlalchemy.exc.InvalidRequestError: A value is required for bind parameter 'trap2' (Background on this error at: https://sqlalche.me/e/21/cd3x)
+[mariadb] b. 글자 '한글 100% :값': 1행 [(1,)]
+[mariadb] b. 정수 42: 1행 [(1,)]
+[mariadb] b. 소수 Decimal('1234.50'): 1행 [(1,)]
+[mariadb] b. 날짜 datetime.date(2026, 12, 28): 1행 [(1,)]
+[mariadb] b. 참·거짓(bool) True: 1행 [(1,)]
+[mariadb] b. 참·거짓(1) 1: 1행 [(1,)]
+[mariadb] c. 글자 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[mariadb] c. 정수 칼럼: '1001' -> [1], '1001-A' -> [1], '01001' -> [1], ' 1001' -> [1], '1001 ' -> [1], 'abc' -> []
+[mariadb] c. CHAR(8) 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[mariadb] c. 정수 칼럼을 CAST(num AS CHAR)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[mariadb] c. CHAR(8) 칼럼을 RTRIM(fixed)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[mariadb] d. v_i: int 42 -> 42
+[mariadb] d. v_big: Decimal Decimal('12345678901234567890') -> "12345678901234567890"
+[mariadb] d. v_dec: Decimal Decimal('12345678.90') -> "12345678.90"
+[mariadb] d. v_f: float 1.5 -> 1.5
+[mariadb] d. v_b: int 1 -> 1
+[mariadb] d. v_d: date datetime.date(2026, 12, 28) -> "2026-12-28"
+[mariadb] d. v_ts: datetime datetime.datetime(2026, 12, 28, 9, 10, 11, 500000) -> "2026-12-28T09:10:11.500000"
+[mariadb] d. v_tm: timedelta datetime.timedelta(days=1, seconds=7380) -> "26:03:00"
+[mariadb] d. v_neg: timedelta datetime.timedelta(days=-1, seconds=82800) -> "-01:00:00"
+[mariadb] d. v_raw: bytes b'a' -> "(바이트 값 1개)"
+[mariadb] d. v_bits: bytes b'\x01' -> "(바이트 값 1개)"
+[mariadb] d. v_j: str '{"a": "한글"}' -> "{\"a\": \"한글\"}"
+[mariadb] d. v_nothing: NoneType None -> null
+[mariadb] d. v_empty: str '' -> ""
+[mariadb] d. 이름 없는 칼럼과 겹친 이름: ('COUNT(*)', 'same', 'same')
+[mariadb] e. 세미콜론: 1행 [(1,)]
+[mariadb] e. 세미콜론과 줄바꿈: 1행 [(1,)]
+[mariadb] e. 세미콜론 뒤 주석: 1행 [(1,)]
+[mariadb] e. 뗀 것: 1행 [(1,)]
+[mariadb] e. 뗀 것 뒤 주석: 1행 [(1,)]
+[mariadb] f. :date -> 1행 [(1,)]
+[mariadb] f. :level -> 1행 [(1,)]
+[mariadb] f. :user -> 1행 [(1,)]
+[mariadb] f. :order -> 1행 [(1,)]
+[mariadb] f. :select -> 1행 [(1,)]
+[mariadb] f. :number -> 1행 [(1,)]
+[mariadb] f. :_x -> 1행 [(1,)]
+[mariadb] f. :xxx…(63글자) -> 1행 [(1,)]
+
+== MySQL: 9.7.4
+[mysql] a. 찾은 이름: ['want', 'day']
+[mysql] a. 콜론을 가려 실행: 1행 [("a:trap1 it's :trap2", "q':trap3", 'd":trap4', '12:30', 6, 1)]
+[mysql] a. 가리지 않고 실행(견줄 값): 오류 sqlalchemy.exc.InvalidRequestError: A value is required for bind parameter 'trap2' (Background on this error at: https://sqlalche.me/e/21/cd3x)
+[mysql] b. 글자 '한글 100% :값': 1행 [(1,)]
+[mysql] b. 정수 42: 1행 [(1,)]
+[mysql] b. 소수 Decimal('1234.50'): 1행 [(1,)]
+[mysql] b. 날짜 datetime.date(2026, 12, 28): 1행 [(1,)]
+[mysql] b. 참·거짓(bool) True: 1행 [(1,)]
+[mysql] b. 참·거짓(1) 1: 1행 [(1,)]
+[mysql] c. 글자 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[mysql] c. 정수 칼럼: '1001' -> [1], '1001-A' -> [1], '01001' -> [1], ' 1001' -> [1], '1001 ' -> [1], 'abc' -> []
+[mysql] c. CHAR(8) 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[mysql] c. 정수 칼럼을 CAST(num AS CHAR)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[mysql] c. CHAR(8) 칼럼을 RTRIM(fixed)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[mysql] d. v_i: int 42 -> 42
+[mysql] d. v_big: Decimal Decimal('12345678901234567890') -> "12345678901234567890"
+[mysql] d. v_dec: Decimal Decimal('12345678.90') -> "12345678.90"
+[mysql] d. v_f: float 1.5 -> 1.5
+[mysql] d. v_b: int 1 -> 1
+[mysql] d. v_d: date datetime.date(2026, 12, 28) -> "2026-12-28"
+[mysql] d. v_ts: datetime datetime.datetime(2026, 12, 28, 9, 10, 11, 500000) -> "2026-12-28T09:10:11.500000"
+[mysql] d. v_tm: timedelta datetime.timedelta(days=1, seconds=7380) -> "26:03:00"
+[mysql] d. v_neg: timedelta datetime.timedelta(days=-1, seconds=82800) -> "-01:00:00"
+[mysql] d. v_raw: bytes b'a' -> "(바이트 값 1개)"
+[mysql] d. v_bits: bytes b'\x01' -> "(바이트 값 1개)"
+[mysql] d. v_j: str '{"a": "한글"}' -> "{\"a\": \"한글\"}"
+[mysql] d. v_nothing: NoneType None -> null
+[mysql] d. v_empty: str '' -> ""
+[mysql] d. 이름 없는 칼럼과 겹친 이름: ('COUNT(*)', 'same', 'same')
+[mysql] e. 세미콜론: 1행 [(1,)]
+[mysql] e. 세미콜론과 줄바꿈: 1행 [(1,)]
+[mysql] e. 세미콜론 뒤 주석: 1행 [(1,)]
+[mysql] e. 뗀 것: 1행 [(1,)]
+[mysql] e. 뗀 것 뒤 주석: 1행 [(1,)]
+[mysql] f. :date -> 1행 [(1,)]
+[mysql] f. :level -> 1행 [(1,)]
+[mysql] f. :user -> 1행 [(1,)]
+[mysql] f. :order -> 1행 [(1,)]
+[mysql] f. :select -> 1행 [(1,)]
+[mysql] f. :number -> 1행 [(1,)]
+[mysql] f. :_x -> 1행 [(1,)]
+[mysql] f. :xxx…(63글자) -> 1행 [(1,)]
+
+== SQL Server: 16.0.4335.5
+[sqlserver] a. 찾은 이름: ['want', 'day']
+[sqlserver] a. 콜론을 가려 실행: 1행 [("a:trap1 it's :trap2", '한글 :trap3', '12:30', 1)]
+[sqlserver] a. 가리지 않고 실행(견줄 값): 오류 sqlalchemy.exc.InvalidRequestError: A value is required for bind parameter 'trap2' (Background on this error at: https://sqlalche.me/e/21/cd3x)
+[sqlserver] b. 글자 '한글 100% :값': 1행 [(1,)]
+[sqlserver] b. 정수 42: 1행 [(1,)]
+[sqlserver] b. 소수 Decimal('1234.50'): 1행 [(1,)]
+[sqlserver] b. 날짜 datetime.date(2026, 12, 28): 1행 [(1,)]
+[sqlserver] b. 참·거짓(bool) True: 1행 [(1,)]
+[sqlserver] b. 참·거짓(1) 1: 1행 [(1,)]
+[sqlserver] c. 글자 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[sqlserver] c. 정수 칼럼: '1001' -> [1], '1001-A' -> 오류 pymssql.exceptions.OperationalError: (245, b"Conversion f…, '01001' -> [1], ' 1001' -> [1], '1001 ' -> [1], 'abc' -> 오류 pymssql.exceptions.OperationalError: (245, b"Conversion f…
+[sqlserver] c. CHAR(8) 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[sqlserver] c. 정수 칼럼을 CAST(num AS varchar(20))로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[sqlserver] c. CHAR(8) 칼럼을 RTRIM(fixed)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [1], 'abc' -> []
+[sqlserver] d. v_i: int 42 -> 42
+[sqlserver] d. v_big: Decimal Decimal('12345678901234567890') -> "12345678901234567890"
+[sqlserver] d. v_dec: Decimal Decimal('12345678.90') -> "12345678.90"
+[sqlserver] d. v_m: Decimal Decimal('12.5000') -> "12.5000"
+[sqlserver] d. v_f: float 1.5 -> 1.5
+[sqlserver] d. v_b: bool True -> true
+[sqlserver] d. v_d: date datetime.date(2026, 12, 28) -> "2026-12-28"
+[sqlserver] d. v_ts: datetime datetime.datetime(2026, 12, 28, 9, 10, 11, 500000) -> "2026-12-28T09:10:11.500000"
+[sqlserver] d. v_tz: datetime datetime.datetime(2026, 12, 28, 9, 10, 11, tzinfo=datetime.t -> "2026-12-28T09:10:11+09:00"
+[sqlserver] d. v_tm: time datetime.time(9, 10) -> "09:10:00"
+[sqlserver] d. v_raw: bytes b'a' -> "(바이트 값 1개)"
+[sqlserver] d. v_t: str '한글' -> "한글"
+[sqlserver] d. v_u: UUID UUID('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11') -> "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+[sqlserver] d. v_nothing: NoneType None -> null
+[sqlserver] d. v_empty: str '' -> ""
+[sqlserver] d. 이름 없는 칼럼과 겹친 이름: ('', 'same', 'same')
+[sqlserver] e. 세미콜론: 1행 [(1,)]
+[sqlserver] e. 세미콜론과 줄바꿈: 1행 [(1,)]
+[sqlserver] e. 세미콜론 뒤 주석: 1행 [(1,)]
+[sqlserver] e. 뗀 것: 1행 [(1,)]
+[sqlserver] e. 뗀 것 뒤 주석: 1행 [(1,)]
+[sqlserver] f. :date -> 1행 [(1,)]
+[sqlserver] f. :level -> 1행 [(1,)]
+[sqlserver] f. :user -> 1행 [(1,)]
+[sqlserver] f. :order -> 1행 [(1,)]
+[sqlserver] f. :select -> 1행 [(1,)]
+[sqlserver] f. :number -> 1행 [(1,)]
+[sqlserver] f. :_x -> 1행 [(1,)]
+[sqlserver] f. :xxx…(63글자) -> 1행 [(1,)]
+
+== Oracle: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free Version 23.26.4.0.0
+[oracle] a. 찾은 이름: ['want', 'day']
+[oracle] a. 콜론을 가려 실행: 1행 [("a:trap1 it's :trap2", "it's :trap3", ":trap4 '", '12:30', 1)]
+[oracle] a. 가리지 않고 실행(견줄 값): 오류 sqlalchemy.exc.InvalidRequestError: A value is required for bind parameter 'trap2' (Background on this error at: https://sqlalche.me/e/21/cd3x)
+[oracle] b. 글자 '한글 100% :값': 1행 [(1,)]
+[oracle] b. 정수 42: 1행 [(1,)]
+[oracle] b. 소수 Decimal('1234.50'): 1행 [(1,)]
+[oracle] b. 날짜 datetime.date(2026, 12, 28): 1행 [(1,)]
+[oracle] b. 참·거짓(bool) True: 1행 [(1,)]
+[oracle] b. 참·거짓(1) 1: 1행 [(1,)]
+[oracle] b. 참·거짓(bool), BOOLEAN 칼럼 True: 1행 [(1,)]
+[oracle] b. 참·거짓(1), BOOLEAN 칼럼 1: 1행 [(1,)]
+[oracle] c. 글자 칼럼: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[oracle] c. 정수 칼럼: '1001' -> [1], '1001-A' -> 오류 oracledb.exceptions.DatabaseError: ORA-01722: unable to c…, '01001' -> [1], ' 1001' -> [1], '1001 ' -> [1], 'abc' -> 오류 oracledb.exceptions.DatabaseError: ORA-01722: unable to c…
+[oracle] c. CHAR(8) 칼럼: '1001' -> [], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[oracle] c. 정수 칼럼을 TO_CHAR(num)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[oracle] c. CHAR(8) 칼럼을 RTRIM(fixed)로: '1001' -> [1], '1001-A' -> [], '01001' -> [], ' 1001' -> [], '1001 ' -> [], 'abc' -> []
+[oracle] d. v_i: int 42 -> 42
+[oracle] d. v_big: int 12345678901234567890 -> "12345678901234567890"
+[oracle] d. v_dec: Decimal Decimal('12345678.9') -> "12345678.9"
+[oracle] d. v_third: Decimal Decimal('0.3333333333333333333333333333333333333333') -> "0.3333333333333333333333333333333333333333"
+[oracle] d. v_f: float 1.5 -> 1.5
+[oracle] d. v_d: datetime datetime.datetime(2026, 12, 28, 0, 0) -> "2026-12-28T00:00:00"
+[oracle] d. v_ts: datetime datetime.datetime(2026, 12, 28, 9, 10, 11, 500000) -> "2026-12-28T09:10:11.500000"
+[oracle] d. v_tz: datetime datetime.datetime(2026, 12, 28, 9, 10, 11) -> "2026-12-28T09:10:11"
+[oracle] d. v_iv: timedelta datetime.timedelta(days=1, seconds=7200) -> "26:00:00"
+[oracle] d. v_ym: IntervalYM IntervalYM(years=2, months=3) -> "IntervalYM(years=2, months=3)"
+[oracle] d. v_raw: bytes b'a' -> "(바이트 값 1개)"
+[oracle] d. v_big_text: str '한글' -> "한글"
+[oracle] d. v_nothing: NoneType None -> null
+[oracle] d. v_empty: NoneType None -> null
+[oracle] d. 이름 없는 칼럼과 겹친 이름: ('COUNT(*)', 'same', 'same')
+[oracle] e. 세미콜론: 1행 [(1,)]
+[oracle] e. 세미콜론과 줄바꿈: 1행 [(1,)]
+[oracle] e. 세미콜론 뒤 주석: 1행 [(1,)]
+[oracle] e. 뗀 것: 1행 [(1,)]
+[oracle] e. 뗀 것 뒤 주석: 1행 [(1,)]
+[oracle] f. :date -> 1행 [(1,)]
+[oracle] f. :level -> 1행 [(1,)]
+[oracle] f. :user -> 1행 [(1,)]
+[oracle] f. :order -> 1행 [(1,)]
+[oracle] f. :select -> 1행 [(1,)]
+[oracle] f. :number -> 1행 [(1,)]
+[oracle] f. :_x -> 1행 [(1,)]
+[oracle] f. :xxx…(63글자) -> 1행 [(1,)]
