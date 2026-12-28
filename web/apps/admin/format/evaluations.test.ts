@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
+import type { Evidence } from "../api/evaluations";
 import {
   filterFrom,
   filterParams,
   needsCheckSentence,
   problemSentence,
+  shownEvidence,
   tagsIn,
 } from "./evaluations";
 
@@ -129,5 +131,31 @@ describe("주소에 실은 거르기", () => {
     filterParams(url.searchParams, NONE);
 
     expect(url.search).toBe("");
+  });
+});
+
+describe("질의 줄에 보일 기대 근거", () => {
+  const line = (key: string, problem: Evidence["problem"]): Evidence => ({
+    kind: "document",
+    source: "nas-policies",
+    key,
+    passage: null,
+    page: null,
+    document_id: null,
+    problem,
+  });
+
+  test("첫 근거와, 지금 문서와 맞지 않는 다른 근거를 보이고 나머지는 센다", () => {
+    const first = line("첫째", null);
+    const fine = line("둘째", null);
+    const gone = line("셋째", "document_deleted");
+
+    expect(shownEvidence([first, fine, gone])).toEqual({ shown: [first, gone], hidden: 1 });
+  });
+
+  test("맞지 않는 근거가 없으면 첫 근거만 보인다", () => {
+    const first = line("첫째", null);
+
+    expect(shownEvidence([first, line("둘째", null)])).toEqual({ shown: [first], hidden: 1 });
   });
 });

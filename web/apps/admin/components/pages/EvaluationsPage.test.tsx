@@ -139,6 +139,7 @@ describe("세트가 없을 때", () => {
       await screen.findByRole("heading", { level: 2, name: "아직 평가 세트가 없습니다" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "평가 세트 생성" })).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
     await user.click(screen.getByRole("button", { name: "화면에서 한 건씩 입력하기" }));
 
     expect(screen.getByRole("dialog", { name: "평가 세트 생성" })).toBeTruthy();
