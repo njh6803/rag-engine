@@ -81,7 +81,7 @@ def ensure_operator_schema(settings: Settings) -> None:
 
 
 def ensure_signing_key_present(settings: Settings) -> None:
-    """`serve`가 뜨기 전에 서명 키가 있는지 본다. 없으면 `ConfigurationError`, 계정과 로그인 쪽 표가
+    """`serve`가 뜨기 전에 서명 키가 있는지 본다. 없으면 `SigningKeyMissing`, 계정과 로그인 쪽 표가
     없으면 `OperatorSchemaNotReady`를 올린다."""
     run_in_selector_loop(_in_operator_database(settings.database_url, require_signing_key))
 
