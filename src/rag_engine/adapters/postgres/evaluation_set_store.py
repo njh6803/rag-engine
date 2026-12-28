@@ -60,6 +60,24 @@ class PostgresEvaluationSetStore:
             sa.select(tables.eval_sets).where(_COLUMNS.id == set_id).with_for_update()
         )
 
+    async def lock_shared(self, set_id: UUID) -> EvaluationSet | None:
+        return await self._read(
+            sa.select(tables.eval_sets).where(_COLUMNS.id == set_id).with_for_update(read=True)
+        )
+
+    async def find_last_evaluated_knowledge_base(self, set_id: UUID) -> UUID | None:
+        runs = tables.eval_runs.c
+        statement = (
+            sa.select(runs.knowledge_base_id)
+            .where(
+                runs.eval_set_id == set_id,
+                sa.or_(runs.started_at.is_not(None), runs.status == "queued"),
+            )
+            .order_by(runs.requested_at.desc(), runs.id.desc())
+            .limit(1)
+        )
+        return (await self._connection.execute(statement)).scalar_one_or_none()
+
     async def update(self, evaluation_set: EvaluationSet) -> None:
         await self._write(
             sa.update(tables.eval_sets)

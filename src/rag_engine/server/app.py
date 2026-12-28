@@ -62,6 +62,7 @@ from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_read
 from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import (
     ErrorCode,
+    EvidenceRefusedError,
     GroupNotEmptyError,
     InvalidInput,
     RequestError,
@@ -99,6 +100,7 @@ from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.openapi_problems import install_problem_contract
 from rag_engine.server.permissions import check_permission
 from rag_engine.server.problem_response import (
+    evidence_refused_response,
     group_not_empty_response,
     problem_response,
     too_many_queries_response,
@@ -154,6 +156,10 @@ def _install_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, TooManyQueriesError)
         return too_many_queries_response(error, request_id_of(request.scope))
 
+    async def on_evidence_refused(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, EvidenceRefusedError)
+        return evidence_refused_response(error, request_id_of(request.scope))
+
     async def on_request_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestError)
         # 401에는 미들웨어의 401처럼 `WWW-Authenticate`를 싣는다. 글 없이 올린 오류는 `detail`이
@@ -176,6 +182,7 @@ def _install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(InvalidInput, on_invalid_input)
     app.add_exception_handler(GroupNotEmptyError, on_group_not_empty)
     app.add_exception_handler(TooManyQueriesError, on_too_many_queries)
+    app.add_exception_handler(EvidenceRefusedError, on_evidence_refused)
     app.add_exception_handler(RequestError, on_request_error)
     app.add_exception_handler(Exception, on_unhandled)
 

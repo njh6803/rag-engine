@@ -116,7 +116,7 @@ async def _report(
         knowledge_base.embedding_model, knowledge_base.embedding_dimensions, knowledge_base.chunking
     )
     document_count = await transaction.documents.count_live_documents(knowledge_base.id)
-    numbers = _numbers(versions)
+    numbers = version_numbers(versions)
     groups = await transaction.catalog.list_groups_of_knowledge_base(knowledge_base.id)
     group_ids = [group.id for group in groups]
     documents_by_group = await transaction.documents.count_live_documents_by_group(group_ids)
@@ -180,7 +180,7 @@ def reindex_reasons(
     return tuple(reason for reason in ReindexReason if found.get(reason, False))
 
 
-def _numbers(versions: Sequence[IndexVersion]) -> dict[UUID, int]:
+def version_numbers(versions: Sequence[IndexVersion]) -> dict[UUID, int]:
     """버전을 만든 시각의 차례로 1부터 센 번호. 시각이 같으면 식별자(UUIDv7, 시간순) 차례다."""
     ordered = sorted(versions, key=lambda version: (version.created_at, version.id))
     return {version.id: number for number, version in enumerate(ordered, start=1)}

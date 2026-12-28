@@ -109,6 +109,9 @@ SPEC_PROBLEM_CODES = {
     "evaluation_set_name_taken",
     "evaluation_query_not_found",
     "too_many_queries",
+    "evidence_document_not_found",
+    "passage_not_in_document",
+    "page_not_in_document",
     "diagnostic_bundle_not_found",
     "diagnostic_bundle_in_progress",
     "diagnostic_folder_unavailable",
@@ -132,7 +135,7 @@ def test_작업_코드_스물아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_쉰다섯이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_예순이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 
