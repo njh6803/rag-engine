@@ -1,0 +1,17 @@
+잰 판: sqlalchemy 2.1.8, psycopg 3.3.8, PyMySQL 1.2.4, pymssql 2.4.8, oracledb 26.2.0
+[postgresql] 묶음 사이, 제한 10초, 확인 신호만: 끊긴 지 90초가 지나도 돌아오지 않아 프로세스를 끝냈다
+[postgresql] 묶음 사이, 제한 10초, 확인 신호와 tcp_user_timeout 25초: 끊긴 뒤 25.62초에 돌아왔다(부른 때부터 25.62초, 부를 때 남은 시간 8.99초), 오류 psycopg.OperationalError: consuming input failed: could not receive data from server: Connection timed out
+[postgresql] 도는 중, 제한 10초, 확인 신호와 tcp_user_timeout 25초: 끊긴 뒤 24.34초에 돌아왔다(부른 때부터 25.35초, 부를 때 남은 시간 10.00초), 오류 psycopg.OperationalError: consuming input failed: could not receive data from server: Connection timed out
+[mariadb] 묶음 사이, 제한 10초, read_timeout은 제한 + 30초: 끊긴 뒤 40.04초에 돌아왔다(부른 때부터 40.04초, 부를 때 남은 시간 8.66초), 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (The read operation timed out)')
+[mariadb] 도는 중, 제한 10초, read_timeout은 제한 + 30초: 끊긴 뒤 39.03초에 돌아왔다(부른 때부터 40.04초, 부를 때 남은 시간 10.00초), 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (The read operation timed out)')
+[mysql] 묶음 사이, 제한 10초, read_timeout은 제한 + 30초: 끊긴 뒤 40.04초에 돌아왔다(부른 때부터 40.04초, 부를 때 남은 시간 8.99초), 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (The read operation timed out)')
+[mysql] 도는 중, 제한 10초, read_timeout은 제한 + 30초: 끊긴 뒤 39.01초에 돌아왔다(부른 때부터 40.04초, 부를 때 남은 시간 10.00초), 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (The read operation timed out)')
+[sqlserver] 묶음 사이, 제한 10초, timeout은 제한 그대로: 끊긴 뒤 10.01초에 돌아왔다(부른 때부터 10.01초, 부를 때 남은 시간 8.75초), 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n')
+[sqlserver] 도는 중, 제한 10초, timeout은 제한 그대로: 끊긴 뒤 8.76초에 돌아왔다(부른 때부터 10.01초, 부를 때 남은 시간 10.00초), 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n')
+[oracle] 묶음 사이, 제한 10초, call_timeout은 남은 시간: 끊긴 뒤 17.99초에 돌아왔다(부른 때부터 17.99초, 부를 때 남은 시간 8.99초), 오류 oracledb.exceptions.DatabaseError: DPY-4011: the database or network closed the connection socket timed out while recovering from previous socket timeout Help: https://python-oracledb.readthedocs.io/en/latest/user_guide/troubleshooting.html#dpy-4011
+[oracle] 도는 중, 제한 10초, call_timeout은 제한 그대로: 끊긴 뒤 18.97초에 돌아왔다(부른 때부터 20.02초, 부를 때 남은 시간 10.00초), 오류 oracledb.exceptions.DatabaseError: DPY-4011: the database or network closed the connection socket timed out while recovering from previous socket timeout Help: https://python-oracledb.readthedocs.io/en/latest/user_guide/troubleshooting.html#dpy-4011
+== PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+== MariaDB: 12.3.4-MariaDB-ubu2404
+== MySQL: 9.7.4
+== SQL Server: 16.0.4335.5
+== Oracle: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free Version 23.26.4.0.0

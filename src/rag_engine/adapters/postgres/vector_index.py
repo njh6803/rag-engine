@@ -82,14 +82,15 @@ def _vector_literal(vector: Sequence[float]) -> str:
 @dataclass(frozen=True, slots=True)
 class _CandidateParts:
     """`search_sql`과 `diagnosis_sql`이 함께 쓰는 뼈대. 벡터 쪽과 키워드 쪽의 CTE, 둘을 잇는 글,
-    조각 id와 RRF 점수와 키워드 순위를 내는 식이다. 두 문장이 다른 곳은 합친 뒤의 자르기와 마지막
-    `SELECT`뿐이다(명세 "진단용 검색과 단계")."""
+    조각 id와 RRF 점수와 키워드 순위와 키워드 점수를 내는 식이다. 두 문장이 다른 곳은 단계의 순위와
+    점수를 고르는 칸, 합친 뒤의 자르기, 마지막 `SELECT`다(명세 "진단용 검색과 단계")."""
 
     ctes: list[str]
     joined: str
     chunk_id: str
     score: str
     keyword_rank: str
+    keyword_score: str
 
 
 def _candidate_parts(query: SearchQuery) -> _CandidateParts:
@@ -105,6 +106,7 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
     filters = _filter_conditions(query.filter)
     ctes = [
         "vec AS (SELECT c.id,"
+        f" {vector_expression} <=> CAST(:vector AS vector) AS distance,"
         f" row_number() OVER (ORDER BY {vector_expression} <=> CAST(:vector AS vector)) AS rank"
         f" FROM chunks c WHERE c.index_version_id = '{version}' AND {in_groups}{filters}"
         f" ORDER BY {vector_expression} <=> CAST(:vector AS vector) LIMIT :candidates)"
@@ -116,9 +118,11 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
             chunk_id="vec.id",
             score=f"1.0 / ({_RRF_RANK_CONSTANT} + vec.rank)",
             keyword_rank="CAST(NULL AS bigint)",
+            keyword_score="CAST(NULL AS float8)",
         )
     ctes.append(
         "kw AS (SELECT c.id,"
+        " ts_rank_cd(c.keywords, q.query) AS relevance,"
         " row_number() OVER (ORDER BY ts_rank_cd(c.keywords, q.query) DESC, c.id) AS rank"
         " FROM chunks c, to_tsquery('simple', :keywords) AS q(query)"
         f" WHERE c.index_version_id = '{version}' AND c.keywords @@ q.query"
@@ -134,6 +138,7 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
             f" + COALESCE(1.0 / ({_RRF_RANK_CONSTANT} + kw.rank), 0)"
         ),
         keyword_rank="kw.rank",
+        keyword_score="kw.relevance::float8",
     )
 
 
@@ -175,8 +180,8 @@ def search_sql(query: SearchQuery) -> str:
 
 
 def diagnosis_sql(query: SearchQuery, scan: CandidateScan) -> str:
-    """진단용 문장. 벡터와 키워드 후보의 합집합을 자르지 않고 단계마다의 순위를 싣는다. 점수가 같은
-    줄은 `search_sql`과 같은 규칙(조각 id 순)으로 끊어 `fused_rank`를 매긴다. 매개변수는
+    """진단용 문장. 벡터와 키워드 후보의 합집합을 자르지 않고 단계마다의 순위와 점수를 싣는다.
+    점수가 같은 줄은 `search_sql`과 같은 규칙(조각 id 순)으로 끊어 `fused_rank`를 매긴다. 매개변수는
     `search_sql`과 같다.
 
     글 앞에 `scan`을 적은 주석을 붙인다. 계획을 고르는 `enable_indexscan`은 `SET LOCAL`이라 문장
@@ -187,17 +192,20 @@ def diagnosis_sql(query: SearchQuery, scan: CandidateScan) -> str:
     parts = _candidate_parts(query)
     scored = (
         f"scored AS (SELECT {parts.chunk_id} AS id, ({parts.score})::float8 AS score,"
-        f" vec.rank AS vector_rank, {parts.keyword_rank} AS keyword_rank FROM {parts.joined})"
+        f" vec.rank AS vector_rank, {parts.keyword_rank} AS keyword_rank,"
+        " (1 - vec.distance)::float8 AS vector_score,"
+        f" {parts.keyword_score} AS keyword_score FROM {parts.joined})"
     )
     fused = (
-        "fused AS (SELECT id, score, vector_rank, keyword_rank,"
+        "fused AS (SELECT id, score, vector_rank, keyword_rank, vector_score, keyword_score,"
         " row_number() OVER (ORDER BY score DESC, id) AS fused_rank FROM scored)"
     )
     return (
         f"/* scan={scan.value} */ WITH {', '.join([*parts.ctes, scored, fused])}"
         + _final_select(
             query,
-            ", c.ordinal, f.vector_rank, f.keyword_rank, f.fused_rank",
+            ", c.ordinal, f.vector_rank, f.keyword_rank, f.fused_rank,"
+            " f.vector_score, f.keyword_score",
             "r.fused_rank NULLS LAST, r.id",
         )
     )
@@ -766,6 +774,8 @@ class PostgresVectorIndex:
             vector_rank=row["vector_rank"],
             keyword_rank=row["keyword_rank"],
             fused_rank=row["fused_rank"],
+            vector_score=row["vector_score"],
+            keyword_score=row["keyword_score"],
         )
 
     @staticmethod

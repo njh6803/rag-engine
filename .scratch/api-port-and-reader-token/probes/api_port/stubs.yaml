@@ -1,0 +1,54 @@
+# 포트 프로브(run.py)가 배포 파일 묶음의 compose.yaml 위에 겹쳐 얹는 파일. 프록시는 묶음의 것 그대로 두고, 나머지
+# 서비스는 프록시와 같은 nginx 이미지의 대역으로 바꾼다. 서버와 관리자 페이지 자리는 받은 Host 머리를 되돌려 주고,
+# 나머지는 떠 있기만 한다. 서비스의 이름, 의존 관계, env_file 은 묶음의 것을 그대로 쓴다. init 은 떠 있기만 하는
+# 대역이 멈추라는 신호에 바로 끝나게 하려는 것이다.
+
+x-image: &image nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311
+
+x-idle: &idle
+  image: *image
+  user: "0:0"
+  init: true
+  entrypoint: ["sleep", "infinity"]
+  command: !reset []
+  healthcheck:
+    test: ["CMD", "true"]
+    interval: 1s
+    start_period: 30s
+    start_interval: 200ms
+
+services:
+  proxy:
+    healthcheck:
+      start_interval: 200ms
+
+  postgres: *idle
+  embedding: *idle
+
+  worker:
+    image: *image
+    init: true
+    entrypoint: ["sleep", "infinity"]
+
+  migrate:
+    image: *image
+    entrypoint: ["true"]
+    command: !reset []
+
+  server:
+    image: *image
+    entrypoint: ["nginx", "-c", "/stub/server.conf", "-g", "daemon off;"]
+    volumes:
+      - ./stub:/stub:ro
+    healthcheck:
+      test: !override ["CMD", "curl", "-sf", "http://127.0.0.1:8000/health"]
+      start_interval: 200ms
+
+  admin:
+    image: *image
+    entrypoint: ["nginx", "-c", "/stub/admin.conf", "-g", "daemon off;"]
+    volumes:
+      - ./stub:/stub:ro
+    healthcheck:
+      test: !override ["CMD", "curl", "-sf", "http://127.0.0.1:3000/login"]
+      start_interval: 200ms

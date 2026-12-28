@@ -578,6 +578,35 @@ def test_리랭커가_실패하면_보고서를_쓰지_않고_서버의_메시�
 
 
 @pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        (EMBEDDINGS, "평가를 끝내지 못했다: 질의를 임베딩하지 못했다"),
+        ("/rerank", "평가를 끝내지 못했다: 후보를 리랭크하지 못했다"),
+    ],
+    ids=["임베딩", "리랭크"],
+)
+def test_임베딩이나_리랭크가_실패하면_어느_쪽인지_도구의_말로_알린다(
+    world: World,
+    tei_stub: TeiStub,
+    reranker_stub: TeiStub,
+    reranker_url: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    path: str,
+    message: str,
+) -> None:
+    bundle = make_bundle(tmp_path)
+    assert run_index(bundle) == 0
+    (tei_stub if path == EMBEDDINGS else reranker_stub).fail(path, 500)
+    capsys.readouterr()
+    del world, reranker_url
+
+    assert run_full(bundle, tmp_path / "out") == 1
+
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
     "change",
     [
         {"embedding_model": "다른/모델"},

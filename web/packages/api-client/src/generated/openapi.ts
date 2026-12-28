@@ -2144,6 +2144,9 @@ export interface components {
       | "evaluation_set_name_taken"
       | "evaluation_query_not_found"
       | "too_many_queries"
+      | "evidence_document_not_found"
+      | "passage_not_in_document"
+      | "page_not_in_document"
       | "judge_unavailable"
       | "judge_rejected";
     /**
@@ -2228,10 +2231,54 @@ export interface components {
        */
       evidence: components["schemas"]["EvidenceResponse"][];
     };
+    /**
+     * EvaluationSetDetailResponse
+     * @description 평가 세트 하나와, 그 기대 근거를 지금 문서에 대어 본 결과.
+     */
+    EvaluationSetDetailResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Name
+       * @description 평가 세트의 이름
+       */
+      name: string;
+      /**
+       * Description
+       * @description 평가 세트의 설명
+       */
+      description: string;
+      /**
+       * Modified At
+       * Format: date-time
+       * @description 질의나 기대 근거가 마지막으로 바뀐 때(UTC). 이름과 설명의 수정은 세지 않는다
+       */
+      modified_at: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+      /**
+       * Document Count
+       * @description 기대 근거가 가리키는 서로 다른 문서의 수. 없거나 삭제된 문서도 센다
+       */
+      document_count: number;
+      needs_check: components["schemas"]["NeedsCheckResponse"];
+      /**
+       * Knowledge Bases
+       * @description 설치의 모든 지식베이스
+       */
+      knowledge_bases: components["schemas"]["KnowledgeBaseCoverageResponse"][];
+    };
     /** EvaluationSetListResponse */
     EvaluationSetListResponse: {
       /** Evaluation Sets */
-      evaluation_sets: components["schemas"]["EvaluationSetResponse"][];
+      evaluation_sets: components["schemas"]["EvaluationSetSummaryResponse"][];
     };
     /**
      * EvaluationSetResponse
@@ -2267,11 +2314,103 @@ export interface components {
       created_at: string;
     };
     /**
+     * EvaluationSetSummaryResponse
+     * @description 평가 세트 목록의 한 줄.
+     */
+    EvaluationSetSummaryResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Name
+       * @description 평가 세트의 이름
+       */
+      name: string;
+      /**
+       * Description
+       * @description 평가 세트의 설명
+       */
+      description: string;
+      /**
+       * Modified At
+       * Format: date-time
+       * @description 질의나 기대 근거가 마지막으로 바뀐 때(UTC). 이름과 설명의 수정은 세지 않는다
+       */
+      modified_at: string;
+      /**
+       * Created At
+       * Format: date-time
+       * @description 만든 때(UTC)
+       */
+      created_at: string;
+      /**
+       * Needs Check Count
+       * @description 기대 근거가 지금 문서와 맞지 않아 확인이 필요한 질의의 수
+       */
+      needs_check_count: number;
+    };
+    /**
      * EvidenceKind
      * @description 기대 근거를 정하는 방식. 글귀, 쪽, 문서만이다.
      * @enum {string}
      */
     EvidenceKind: "passage" | "page" | "document";
+    /**
+     * EvidenceProblem
+     * @description 기대 근거가 지금 문서와 맞지 않는 까닭. 여럿에 걸리면 먼저 선언한 것 하나를 낸다.
+     *     지식베이스와 무관한 넷은 어느 지식베이스에 대든 세어야 하므로 지식베이스에 달린 까닭보다 앞에
+     *     둔다.
+     * @enum {string}
+     */
+    EvidenceProblem:
+      | "document_not_found"
+      | "document_deleted"
+      | "passage_not_in_document"
+      | "page_not_in_document"
+      | "document_not_in_knowledge_base";
+    /**
+     * EvidenceRefusedProblem
+     * @description 422 `evidence_document_not_found`, `passage_not_in_document`, `page_not_in_document` 응답.
+     *     저장을 거절하게 한 기대 근거가 어느 것인지 싣는다(eval-screen 명세 "평가 세트").
+     */
+    EvidenceRefusedProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+      /**
+       * Evidence Index
+       * @description 저장을 거절하게 한 기대 근거의 자리. 요청에 적은 목록에서 0부터 센다. 새로 적은 기대 근거 가운데 지금 문서와 맞지 않는 첫째다
+       */
+      evidence_index: number;
+    };
     EvidenceRequest:
       | components["schemas"]["PassageEvidenceRequest"]
       | components["schemas"]["PageEvidenceRequest"]
@@ -2308,6 +2447,8 @@ export interface components {
        * @description 그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 없으면 null
        */
       document_id: string | null;
+      /** @description 지금 문서와 맞지 않는 까닭. 맞으면 null. 여럿에 걸리면 하나만 싣는다. `document_not_in_knowledge_base`는 이 평가 세트로 가장 최근에 평가를 시작한 지식베이스에 대어 보고, 평가를 돌린 적이 없으면 나오지 않는다. 까닭은 뒤에 늘 수 있다 */
+      problem: components["schemas"]["EvidenceProblem"] | null;
     };
     /**
      * GroupDetailResponse
@@ -2767,6 +2908,42 @@ export interface components {
      */
     JobStatus: "queued" | "running" | "succeeded" | "failed";
     JsonValue: unknown;
+    /**
+     * KnowledgeBaseCoverageResponse
+     * @description 지식베이스 하나에 세트의 문서가 몇 건 들어 있는지.
+     */
+    KnowledgeBaseCoverageResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Name
+       * @description 지식베이스의 이름
+       */
+      name: string;
+      /**
+       * Current Version Number
+       * @description 현재 색인 버전의 번호. 현재 버전이 없으면 null
+       */
+      current_version_number: number | null;
+      /**
+       * Reranker Enabled
+       * @description 이 지식베이스가 리랭커를 쓰는지
+       */
+      reranker_enabled: boolean;
+      /**
+       * Reindexing
+       * @description 재색인 중인지
+       */
+      reindexing: boolean;
+      /**
+       * Document Count
+       * @description 세트의 문서 가운데 지금 있고 삭제되지 않았으며 이 지식베이스에 드는 문서의 수
+       */
+      document_count: number;
+    };
     /** KnowledgeBaseDetailResponse */
     KnowledgeBaseDetailResponse: {
       /**
@@ -3026,6 +3203,50 @@ export interface components {
        * @description 올릴 수 있는 파일의 크기 상한(MiB)
        */
       max_upload_mb: number;
+    };
+    /** NeedsCheckKnowledgeBase */
+    NeedsCheckKnowledgeBase: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Name
+       * @description 지식베이스의 이름
+       */
+      name: string;
+    };
+    /**
+     * NeedsCheckProblem
+     * @description 확인이 필요한 까닭 하나.
+     */
+    NeedsCheckProblem: {
+      /** @description 기대 근거가 지금 문서와 맞지 않는 까닭. 뒤에 늘 수 있다 */
+      problem: components["schemas"]["EvidenceProblem"];
+      /**
+       * Query Count
+       * @description 이 까닭의 기대 근거가 하나라도 있는 질의의 수
+       */
+      query_count: number;
+    };
+    /**
+     * NeedsCheckResponse
+     * @description 기대 근거가 지금 문서와 맞지 않는 질의.
+     */
+    NeedsCheckResponse: {
+      /**
+       * Query Count
+       * @description 확인이 필요한 질의의 수
+       */
+      query_count: number;
+      /**
+       * Problems
+       * @description 까닭마다의 수. 없는 까닭은 싣지 않는다. 한 질의에 까닭이 여럿일 수 있어 더한 값이 `query_count`보다 클 수 있다
+       */
+      problems: components["schemas"]["NeedsCheckProblem"][];
+      /** @description `document_not_in_knowledge_base`를 가릴 때 댄 지식베이스. 이 세트로 가장 최근에 평가를 시작한 것이고, 평가를 돌린 적이 없으면 null이며 그 까닭을 세지 않는다 */
+      knowledge_base: components["schemas"]["NeedsCheckKnowledgeBase"] | null;
     };
     /**
      * OperatorTier
@@ -5404,7 +5625,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["EvaluationSetResponse"];
+          "application/json": components["schemas"]["EvaluationSetDetailResponse"];
         };
       };
       /** @description 그런 평가 세트가 없다(`evaluation_set_not_found`) */
@@ -5529,6 +5750,8 @@ export interface operations {
         untagged?: boolean;
         /** @description 이 방식의 기대 근거가 하나라도 있는 질의만 */
         evidence_kind?: components["schemas"]["EvidenceKind"] | null;
+        /** @description 지금 문서와 맞지 않는 기대 근거가 하나라도 있는 질의만 */
+        needs_check?: boolean;
         /** @description 한 번에 낼 개수(기본 50) */
         limit?: number;
         /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
@@ -5604,7 +5827,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 추가하면 질의 수의 상한을 넘거나(`too_many_queries`, 본문은 `TooManyQueriesProblem`이라 상한과 넘은 수를 싣는다) 입력이 올바르지 않다(`validation_error`) */
+      /** @description 추가하면 질의 수의 상한을 넘거나(`too_many_queries`, 본문은 `TooManyQueriesProblem`이라 상한과 넘은 수를 싣는다) 새로 적은 기대 근거가 지금 문서와 맞지 않거나(문서가 없거나 삭제됐으면 `evidence_document_not_found`, 글귀가 문서에 없으면 `passage_not_in_document`, 쪽이 문서에 없으면 `page_not_in_document`. 본문은 `EvidenceRefusedProblem`이라 어느 기대 근거인지 싣는다) 입력이 올바르지 않다(`validation_error`) */
       422: {
         headers: {
           [name: string]: unknown;
@@ -5612,6 +5835,7 @@ export interface operations {
         content: {
           "application/problem+json":
             | components["schemas"]["TooManyQueriesProblem"]
+            | components["schemas"]["EvidenceRefusedProblem"]
             | components["schemas"]["ValidationProblem"];
         };
       };
@@ -5692,13 +5916,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description Validation Error */
+      /** @description 새로 적은 기대 근거가 지금 문서와 맞지 않거나(문서가 없거나 삭제됐으면 `evidence_document_not_found`, 글귀가 문서에 없으면 `passage_not_in_document`, 쪽이 문서에 없으면 `page_not_in_document`. 본문은 `EvidenceRefusedProblem`이라 어느 기대 근거인지 싣는다) 입력이 올바르지 않다(`validation_error`). 저장돼 있던 그대로인 기대 근거는 문서와 맞지 않아도 거절하지 않는다 */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["ValidationProblem"];
+          "application/problem+json":
+            | components["schemas"]["EvidenceRefusedProblem"]
+            | components["schemas"]["ValidationProblem"];
         };
       };
     };
