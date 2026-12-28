@@ -664,6 +664,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/evaluation-runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluation Runs */
+    get: operations["list_evaluation_runs"];
+    put?: never;
+    /** Start */
+    post: operations["start_evaluation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-runs/{run_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluation Run */
+    get: operations["get_evaluation_run"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/release": {
     parameters: {
       query?: never;
@@ -1045,8 +1080,9 @@ export interface paths {
      * Delete
      * @description 지식베이스를 삭제한다. 되돌릴 수 없다. 그 지식베이스의 검색과 조회는 바로
      *     `knowledge_base_not_found`가 되고 조각이 차지한 자리는 작업자가 뒤에서 비운다. 기본
-     *     지식베이스는 409 `knowledge_base_protected`다. 그 지식베이스를 범위에 적은 인증 토큰의
-     *     범위는 그대로 남아 아무것도 더 보지 못한다.
+     *     지식베이스는 409 `knowledge_base_protected`다. 대기 중이거나 도는 평가가 있으면 409
+     *     `evaluation_in_progress`이고, 끝난 평가 실행은 함께 삭제된다. 그 지식베이스를 범위에 적은
+     *     인증 토큰의 범위는 그대로 남아 아무것도 더 보지 못한다.
      */
     delete: operations["delete_knowledge_base"];
     options?: never;
@@ -2074,6 +2110,9 @@ export interface components {
       | "blob_store_error"
       | "internal_error"
       | "worker_lost"
+      | "index_version_changed"
+      | "reranker_unavailable"
+      | "reranker_rejected"
       | "unauthenticated"
       | "token_expired"
       | "forbidden"
@@ -2143,6 +2182,10 @@ export interface components {
       | "evaluation_set_not_found"
       | "evaluation_set_name_taken"
       | "evaluation_query_not_found"
+      | "evaluation_run_not_found"
+      | "evaluation_set_empty"
+      | "knowledge_base_not_indexed"
+      | "evaluation_in_progress"
       | "too_many_queries"
       | "evidence_document_not_found"
       | "passage_not_in_document"
@@ -2161,6 +2204,62 @@ export interface components {
        * @description 지식베이스의 이름
        */
       name: string;
+    };
+    /**
+     * EvaluationBlockerResponse
+     * @description 삭제를 막는 실행 하나. 끝나거나 실패해야 삭제할 수 있다.
+     */
+    EvaluationBlockerResponse: {
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      kind: components["schemas"]["EvaluationRunKind"];
+      status: components["schemas"]["RunStatus"];
+      started_at: components["schemas"]["UtcTime"] | null;
+      progress: components["schemas"]["RunProgressResponse"];
+    };
+    /**
+     * EvaluationInProgressProblem
+     * @description 409 `evaluation_in_progress` 응답. 삭제를 막는 평가 실행의 UUID를 싣는다(eval-screen 명세
+     *     "일이 겹칠 때").
+     */
+    EvaluationInProgressProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+      /**
+       * Run Ids
+       * @description 대기 중이거나 도는 평가 실행의 UUID
+       */
+      run_ids: string[];
     };
     /**
      * EvaluationOptionsResponse
@@ -2182,6 +2281,16 @@ export interface components {
        * @description 설치에 리랭커 서버가 있는지
        */
       reranker_installed: boolean;
+      /**
+       * Running Evaluations
+       * @description 설치 전체에서 지금 도는 평가의 수
+       */
+      running_evaluations: number;
+      /**
+       * Waiting Evaluations
+       * @description 설치 전체에서 기다리는 평가의 수
+       */
+      waiting_evaluations: number;
     };
     /** EvaluationQueryListResponse */
     EvaluationQueryListResponse: {
@@ -2244,11 +2353,199 @@ export interface components {
        */
       evidence: components["schemas"]["EvidenceResponse"][];
     };
+    /** EvaluationRunDetailResponse */
+    EvaluationRunDetailResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Evaluation Set Id
+       * Format: uuid
+       */
+      evaluation_set_id: string;
+      /**
+       * Evaluation Set Name
+       * @description 시작할 때의 평가 세트 이름
+       */
+      evaluation_set_name: string | null;
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       */
+      knowledge_base_id: string;
+      /**
+       * Knowledge Base Name
+       * @description 시작할 때의 지식베이스 이름
+       */
+      knowledge_base_name: string | null;
+      /** @description 실행의 상태. 뒤에 늘 수 있다 */
+      status: components["schemas"]["RunStatus"];
+      /**
+       * Rerank
+       * @description 리랭크 뒤까지 재는 실행인지
+       */
+      rerank: boolean;
+      progress: components["schemas"]["RunProgressResponse"];
+      started_by: components["schemas"]["RunStarterResponse"];
+      /** @description 시작을 요청한 때(UTC) */
+      requested_at: components["schemas"]["UtcTime"];
+      /** @description 작업자가 돌기 시작한 때(UTC) */
+      started_at: components["schemas"]["UtcTime"] | null;
+      /** @description 완료하거나 실패한 때(UTC) */
+      finished_at: components["schemas"]["UtcTime"] | null;
+      /** @description 취소한 때(UTC) */
+      cancelled_at: components["schemas"]["UtcTime"] | null;
+      /** @description 시작할 때 평가 세트의 수정한 때(UTC) */
+      evaluation_set_modified_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Evaluation Set Fingerprint
+       * @description 시작할 때의 질의와 기대 근거의 지문. 같으면 같은 질의를 잰 것이다. 문체와 꼬리표의 수정은 바꾸지 않는다
+       */
+      evaluation_set_fingerprint: string | null;
+      /** @description 작업자가 돌기 전에는 null */
+      settings: components["schemas"]["RunSettingsResponse"] | null;
+      /**
+       * Changed Index Version Number
+       * @description 색인 버전이 바뀌어 실패한 실행의, 바뀐 뒤의 번호
+       */
+      changed_index_version_number: number | null;
+      /** @description 실패한 실행의 까닭 */
+      failure_code: components["schemas"]["ErrorCode"] | null;
+      /** @description 완료하기 전에는 null */
+      metrics: components["schemas"]["RunMetricsResponse"] | null;
+      /** @description 대기 중인 실행이 아니면 null */
+      queue: components["schemas"]["RunQueueResponse"] | null;
+      /**
+       * Has Document Only Evidence
+       * @description 문서만 적은 기대 근거가 섞였는지. 그런 근거는 적중률이 후하게 나온다
+       */
+      has_document_only_evidence: boolean;
+    };
+    /**
+     * EvaluationRunKind
+     * @description 대기 중이거나 도는 것의 갈래.
+     * @enum {string}
+     */
+    EvaluationRunKind: "evaluation" | "judgment";
+    /** EvaluationRunListResponse */
+    EvaluationRunListResponse: {
+      /** Evaluation Runs */
+      evaluation_runs: components["schemas"]["EvaluationRunResponse"][];
+    };
+    /**
+     * EvaluationRunResponse
+     * @description 평가 실행 하나.
+     */
+    EvaluationRunResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Evaluation Set Id
+       * Format: uuid
+       */
+      evaluation_set_id: string;
+      /**
+       * Evaluation Set Name
+       * @description 시작할 때의 평가 세트 이름
+       */
+      evaluation_set_name: string | null;
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       */
+      knowledge_base_id: string;
+      /**
+       * Knowledge Base Name
+       * @description 시작할 때의 지식베이스 이름
+       */
+      knowledge_base_name: string | null;
+      /** @description 실행의 상태. 뒤에 늘 수 있다 */
+      status: components["schemas"]["RunStatus"];
+      /**
+       * Rerank
+       * @description 리랭크 뒤까지 재는 실행인지
+       */
+      rerank: boolean;
+      progress: components["schemas"]["RunProgressResponse"];
+      started_by: components["schemas"]["RunStarterResponse"];
+      /** @description 시작을 요청한 때(UTC) */
+      requested_at: components["schemas"]["UtcTime"];
+      /** @description 작업자가 돌기 시작한 때(UTC) */
+      started_at: components["schemas"]["UtcTime"] | null;
+      /** @description 완료하거나 실패한 때(UTC) */
+      finished_at: components["schemas"]["UtcTime"] | null;
+      /** @description 취소한 때(UTC) */
+      cancelled_at: components["schemas"]["UtcTime"] | null;
+      /** @description 시작할 때 평가 세트의 수정한 때(UTC) */
+      evaluation_set_modified_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Evaluation Set Fingerprint
+       * @description 시작할 때의 질의와 기대 근거의 지문. 같으면 같은 질의를 잰 것이다. 문체와 꼬리표의 수정은 바꾸지 않는다
+       */
+      evaluation_set_fingerprint: string | null;
+      /** @description 작업자가 돌기 전에는 null */
+      settings: components["schemas"]["RunSettingsResponse"] | null;
+      /**
+       * Changed Index Version Number
+       * @description 색인 버전이 바뀌어 실패한 실행의, 바뀐 뒤의 번호
+       */
+      changed_index_version_number: number | null;
+      /** @description 실패한 실행의 까닭 */
+      failure_code: components["schemas"]["ErrorCode"] | null;
+      /** @description 완료하기 전에는 null */
+      metrics: components["schemas"]["RunMetricsResponse"] | null;
+    };
+    /**
+     * EvaluationRunsToDeleteResponse
+     * @description 함께 삭제되는 평가 실행.
+     */
+    EvaluationRunsToDeleteResponse: {
+      /**
+       * Count
+       * @description 함께 삭제되는 평가 실행의 수
+       */
+      count: number;
+      /**
+       * Baseline Count
+       * @description 그 가운데 기준 실행의 수
+       */
+      baseline_count: number;
+      /** @description 기준 실행이 하나뿐일 때 그 실행을 시작한 때(UTC) */
+      baseline_started_at: components["schemas"]["UtcTime"] | null;
+    };
+    /**
+     * EvaluationSchedulesToDeleteResponse
+     * @description 함께 삭제되는 평가 일정.
+     */
+    EvaluationSchedulesToDeleteResponse: {
+      /**
+       * Count
+       * @description 함께 삭제되는 일정의 수
+       */
+      count: number;
+      /**
+       * Schedule
+       * @description 일정이 하나뿐일 때 그 cron 표현식
+       */
+      schedule: string | null;
+    };
     /**
      * EvaluationSetDetailResponse
      * @description 평가 세트 하나와, 그 기대 근거를 지금 문서에 대어 본 결과.
      */
     EvaluationSetDetailResponse: {
+      evaluation_runs_to_delete: components["schemas"]["EvaluationRunsToDeleteResponse"];
+      evaluation_schedules_to_delete: components["schemas"]["EvaluationSchedulesToDeleteResponse"];
+      /**
+       * Evaluation Blockers
+       * @description 삭제를 막는 실행. 있으면 삭제를 `evaluation_in_progress`(409)로 거절한다
+       */
+      evaluation_blockers: components["schemas"]["EvaluationBlockerResponse"][];
       /**
        * Id
        * Format: uuid
@@ -2984,6 +3281,13 @@ export interface components {
     };
     /** KnowledgeBaseDetailResponse */
     KnowledgeBaseDetailResponse: {
+      evaluation_runs_to_delete: components["schemas"]["EvaluationRunsToDeleteResponse"];
+      evaluation_schedules_to_delete: components["schemas"]["EvaluationSchedulesToDeleteResponse"];
+      /**
+       * Evaluation Blockers
+       * @description 삭제를 막는 실행. 있으면 삭제를 `evaluation_in_progress`(409)로 거절한다
+       */
+      evaluation_blockers: components["schemas"]["EvaluationBlockerResponse"][];
       /**
        * Id
        * Format: uuid
@@ -3471,6 +3775,147 @@ export interface components {
       contracts: components["schemas"]["ContractVersionResponse"][];
     };
     /**
+     * RunMetricsResponse
+     * @description 지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은
+     *     실행에는 `rerank`가 없다.
+     */
+    RunMetricsResponse: {
+      /**
+       * Stages
+       * @description 전체 질의의 단계별 지표
+       */
+      stages: {
+        [key: string]: components["schemas"]["StageMetricsResponse"];
+      };
+      /**
+       * Styles
+       * @description 문체마다의 단계별 지표
+       */
+      styles: {
+        [key: string]: {
+          [key: string]: components["schemas"]["StageMetricsResponse"];
+        };
+      };
+      /**
+       * Tags
+       * @description 꼬리표마다의 단계별 지표
+       */
+      tags: {
+        [key: string]: {
+          [key: string]: components["schemas"]["StageMetricsResponse"];
+        };
+      };
+    };
+    /** RunProgressResponse */
+    RunProgressResponse: {
+      /**
+       * Measured
+       * @description 결과를 저장한 질의의 수
+       */
+      measured: number;
+      /**
+       * Total
+       * @description 실행이 잴 질의의 수
+       */
+      total: number;
+    };
+    /**
+     * RunQueueResponse
+     * @description 대기 중인 실행이 기다리는 것.
+     */
+    RunQueueResponse: {
+      /**
+       * Waiting Ahead
+       * @description 앞에서 기다리는 평가의 수
+       */
+      waiting_ahead: number;
+      /**
+       * Running
+       * @description 지금 도는 평가
+       */
+      running: components["schemas"]["RunningEvaluationResponse"][];
+    };
+    /**
+     * RunSettingsResponse
+     * @description 작업자가 돌기 시작할 때의 색인 버전과 지식베이스 설정.
+     */
+    RunSettingsResponse: {
+      /**
+       * Index Version Id
+       * Format: uuid
+       * @description 잰 색인 버전의 UUID
+       */
+      index_version_id: string;
+      /**
+       * Index Version Number
+       * @description 잰 색인 버전의 번호
+       */
+      index_version_number: number;
+      /** @description 그 색인 버전의 청킹 설정 */
+      chunking: components["schemas"]["ChunkingResponse"];
+      /**
+       * Embedding Model
+       * @description 임베딩 모델
+       */
+      embedding_model: string;
+      /**
+       * Reranker Enabled
+       * @description 지식베이스가 리랭커를 쓰고 있었는지
+       */
+      reranker_enabled: boolean;
+      /**
+       * Reranker Model
+       * @description 리랭커 모델. 리랭크를 재지 않고 지식베이스도 리랭커를 쓰지 않으면 null
+       */
+      reranker_model: string | null;
+      /**
+       * Min Score
+       * @description 지식베이스의 최소 점수. 없으면 null
+       */
+      min_score: number | null;
+      /**
+       * Candidates
+       * @description 검색 후보 수
+       */
+      candidates: number;
+    };
+    /**
+     * RunStarterResponse
+     * @description 누가 시작했는지. 계정이나 토큰을 삭제해도 이름이 남는다.
+     */
+    RunStarterResponse: {
+      /** @description 계정, 관리 토큰, 일정 가운데 무엇이 시작했는지 */
+      kind: components["schemas"]["StarterKind"];
+      /**
+       * Name
+       * @description 계정의 이름이나 토큰의 이름. 일정이면 cron 표현식
+       */
+      name: string;
+    };
+    /**
+     * RunStatus
+     * @description 실행의 상태 여섯. `not_started`는 일정의 회차가 시작하지 못한 기록이다.
+     * @enum {string}
+     */
+    RunStatus: "queued" | "running" | "completed" | "failed" | "cancelled" | "not_started";
+    /**
+     * RunningEvaluationResponse
+     * @description 지금 도는 평가 하나.
+     */
+    RunningEvaluationResponse: {
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      kind: components["schemas"]["EvaluationRunKind"];
+      /** Evaluation Set Name */
+      evaluation_set_name: string | null;
+      /** Knowledge Base Name */
+      knowledge_base_name: string | null;
+      progress: components["schemas"]["RunProgressResponse"];
+    };
+    /**
      * ScopedKnowledgeBaseResponse
      * @description 토큰 범위의 지식베이스 하나.
      */
@@ -3889,6 +4334,90 @@ export interface components {
       /** @description 가져오는 원천은 복구한 직후의 연결 확인. 밀어 넣는 원천은 null */
       connection_check: components["schemas"]["ConnectionCheckResponse"] | null;
     };
+    /**
+     * StageMetricsResponse
+     * @description 한 단계의 지표. 비율은 0과 1 사이다.
+     */
+    StageMetricsResponse: {
+      /**
+       * Queries
+       * @description 지표를 낸 질의의 수. 평가할 수 없는 질의는 세지 않는다
+       */
+      queries: number;
+      /**
+       * Hit At 1
+       * @description 상위 1개에 정답이 든 질의의 비율
+       */
+      hit_at_1: number;
+      /**
+       * Hit At 3
+       * @description 상위 3개에 정답이 든 질의의 비율
+       */
+      hit_at_3: number;
+      /**
+       * Hit At 5
+       * @description 상위 5개에 정답이 든 질의의 비율
+       */
+      hit_at_5: number;
+      /**
+       * Hit At 10
+       * @description 상위 10개에 정답이 든 질의의 비율
+       */
+      hit_at_10: number;
+      /**
+       * Mrr
+       * @description 첫 정답 순위의 역수의 평균
+       */
+      mrr: number;
+      /**
+       * Recall
+       * @description 상위 10개가 닿은 기대 근거의 비율의 평균
+       */
+      recall: number;
+      /**
+       * Ndcg At 10
+       * @description nDCG@10의 평균
+       */
+      ndcg_at_10: number;
+      /**
+       * Ndcg Truncated
+       * @description nDCG의 이상 순위를 상위 10개로 자른 질의의 수
+       */
+      ndcg_truncated: number;
+      /**
+       * Expected Document Ratio At 10
+       * @description 상위 10개 가운데 기대 근거의 문서에서 나온 조각의 비율의 평균
+       */
+      expected_document_ratio_at_10: number;
+    };
+    /**
+     * StartEvaluationRequest
+     * @description 평가 시작의 본문.
+     */
+    StartEvaluationRequest: {
+      /**
+       * Evaluation Set Id
+       * Format: uuid
+       * @description 잴 평가 세트
+       */
+      evaluation_set_id: string;
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       * @description 잴 지식베이스
+       */
+      knowledge_base_id: string;
+      /**
+       * Rerank
+       * @description 리랭크 뒤까지 잴지. 적지 않으면 지식베이스의 리랭커 사용 설정을 따른다
+       */
+      rerank?: boolean | null;
+    };
+    /**
+     * StarterKind
+     * @enum {string}
+     */
+    StarterKind: "account" | "token" | "schedule";
     /** SyncRecordListResponse */
     SyncRecordListResponse: {
       /** Sync Records */
@@ -5713,6 +6242,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
+      /** @description 대기 중이거나 도는 평가가 있다(`evaluation_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["EvaluationInProgressProblem"];
+        };
+      };
       /** @description Validation Error */
       422: {
         headers: {
@@ -6055,6 +6593,138 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["EvaluationOptionsResponse"];
+        };
+      };
+    };
+  };
+  list_evaluation_runs: {
+    parameters: {
+      query?: {
+        /** @description 이 평가 세트의 실행만 */
+        evaluation_set_id?: string | null;
+        /** @description 이 지식베이스의 실행만 */
+        knowledge_base_id?: string | null;
+        /** @description 이 상태의 실행만 */
+        status?: components["schemas"]["RunStatus"] | null;
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
+        after?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationRunListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  start_evaluation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StartEvaluationRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationRunDetailResponse"];
+        };
+      };
+      /** @description 그런 평가 세트(`evaluation_set_not_found`)나 지식베이스(`knowledge_base_not_found`)가 없다 */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 버전이 없다(`knowledge_base_not_indexed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 리랭크를 재려는데 설치에 리랭커 서버가 없거나(`reranker_not_installed`) 입력이 올바르지 않다(`validation_error`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            components["schemas"]["ValidationProblem"] | components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_evaluation_run: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationRunDetailResponse"];
+        };
+      };
+      /** @description 그런 평가 실행이 없다(`evaluation_run_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -7346,13 +8016,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 기본 지식베이스다(`knowledge_base_protected`) */
+      /** @description 기본 지식베이스이거나(`knowledge_base_protected`) 대기 중이거나 도는 평가가 있다(`evaluation_in_progress`, 본문은 `EvaluationInProgressProblem`이라 실행의 UUID를 싣는다) */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["ProblemDetails"];
+          "application/problem+json":
+            | components["schemas"]["ProblemDetails"]
+            | components["schemas"]["EvaluationInProgressProblem"];
         };
       };
       /** @description Validation Error */

@@ -39,6 +39,7 @@ from uuid import UUID
 from rag_engine.adapters.log_format import log_event, log_event_fields
 from rag_engine.app.cleanup import CleanupCounts, CleanupDeps, run_cleanup
 from rag_engine.app.delete_source import delete_source_documents
+from rag_engine.app.evaluation_run_failure import close_failed_run
 from rag_engine.app.group_move import move_source_documents
 from rag_engine.app.index_document import (
     IndexDocumentDeps,
@@ -55,6 +56,7 @@ from rag_engine.app.reconcile_knowledge_base import (
 )
 from rag_engine.app.restore_source import restore_source_documents
 from rag_engine.app.retire_cleanup import clean_retired_versions
+from rag_engine.app.run_evaluation import run_evaluation
 from rag_engine.app.sync_source import (
     SyncCounts,
     SyncDeps,
@@ -81,8 +83,8 @@ type _Settle = Callable[[IndexDocumentDeps, Job, ErrorCode], Awaitable[JobOutcom
 
 
 class _JobRow(Enum):
-    """작업 행을 누가 쓰는가. 다시 예약하기와 재시도 소진은 잠금 순서 안에서 자기 작업 단위가 이미
-    쓰고(`WRITTEN`), 나머지는 `process_job`이 이어서 끝낸다(`PENDING`)."""
+    """작업 행을 누가 쓰는가. 다시 예약하기, 재시도 소진, 평가 유스케이스는 잠금 순서 안에서 자기
+    작업 단위가 이미 쓰고(`WRITTEN`), 나머지는 `process_job`이 이어서 끝낸다(`PENDING`)."""
 
     PENDING = auto()
     WRITTEN = auto()
@@ -195,6 +197,10 @@ async def _finish(deps: IndexDocumentDeps, job: Job, outcome: JobOutcome) -> Job
     것이라 쓰지 못하고 `None`을 낸다."""
     try:
         async with deps.unit_of_work.begin() as transaction:
+            if outcome.error_code is not None:
+                # 평가 작업을 실패로 닫으면 실행도 같은 작업 단위에서 닫는다.
+                code = await close_failed_run(transaction, job, outcome.error_code, deps.now())
+                outcome = JobOutcome(outcome.status, code)
             await transaction.jobs.finish(job, outcome, deps.now())
     except AttemptLostError:
         return None
@@ -221,6 +227,9 @@ async def _run(deps: IndexDocumentDeps, job: Job, lease_seconds: float | None) -
     except Exception as error:  # 어느 갈래에도 들지 않는 예외는 `internal_error`다
         _log_crashed(job, error)
         return await _settle(deps, job, timer, ErrorCode.INTERNAL_ERROR, exhaust)
+    if job.kind is JobKind.RUN_EVALUATION:
+        # 평가는 실행과 작업 행을 같은 작업 단위에서 스스로 닫는다.
+        return _Settled(result.outcome, result.timings, _JobRow.WRITTEN)
     return _Settled(result.outcome, result.timings)
 
 
@@ -272,7 +281,8 @@ async def _dispatch(
     """작업의 종류로 유스케이스를 고른다. 색인 작업은 `index_document`, 동기화 작업은
     `sync_source`, 원천 삭제 작업은 `delete_source_documents`, 원천 복구 작업은
     `restore_source_documents`, 그룹 옮기기 작업은
-    `move_source_documents`, 정리 작업은 `run_cleanup`, 맞추기 작업은 `run_reconcile`이다."""
+    `move_source_documents`, 정리 작업은 `run_cleanup`, 맞추기 작업은 `run_reconcile`, 평가 작업은
+    `run_evaluation`이다."""
     if job.kind is JobKind.INDEX_DOCUMENT:
         return await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
     if job.kind is JobKind.SYNC_SOURCE:
@@ -322,6 +332,9 @@ async def _dispatch(
         )
         _log_reconcile(job, reconciled)
         return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
+    if job.kind is JobKind.RUN_EVALUATION:
+        outcome = await _leased(deps, job, lease_seconds, lambda: run_evaluation(deps, job))
+        return IndexResult(outcome=outcome, timings=timer.timings())
     raise RuntimeError("이 작업자가 처리하지 못하는 종류의 작업이다")
 
 

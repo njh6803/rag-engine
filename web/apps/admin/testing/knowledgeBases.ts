@@ -74,6 +74,9 @@ export function aKnowledgeBaseDetail(
     index_versions: version === null ? [] : [version],
     reader_token_count: 0,
     installation: anInstallation(),
+    evaluation_runs_to_delete: { count: 0, baseline_count: 0, baseline_started_at: null },
+    evaluation_schedules_to_delete: { count: 0, schedule: null },
+    evaluation_blockers: [],
     ...overrides,
   };
 }

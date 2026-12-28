@@ -20,3 +20,8 @@
 - [ ] 09의 업그레이드 원고가 아직 릴리스에 나가지 않았으면, 도는 평가를 취소하면 지식베이스를 지울 수 있다는 문장을 그 원고에 더한다.
 - [ ] 감사 기록 기능(change-log)이 먼저 병합되어 있으면 평가의 취소와 실행의 삭제를 기록 대상에 넣는다. 아직이면 할 일이 없다.
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+
+## Comments
+
+
+- 2026-12-29, 09가 남긴 것. 작업 행을 실패로 닫는 길은 `app/evaluation_run_failure.py`의 `close_failed_run`으로 실행을 함께 닫는다. 취소도 잠금 순서(일정 행, 실행 행, 작업 행)를 따른다. 작업자는 `app/run_evaluation.py`의 `_hold_run`에서 실행이 `queued`나 `running`이 아니면 결과를 쓰지 않고 작업을 닫는다. 업그레이드 원고는 `docs/release-notes/upgrade/evaluation-runs.md`다.

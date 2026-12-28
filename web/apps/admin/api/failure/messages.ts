@@ -26,6 +26,13 @@ const MESSAGES: Readonly<Record<string, string>> = {
   evaluation_set_not_found: "평가 세트를 찾을 수 없습니다.",
   evaluation_set_name_taken: "같은 이름의 평가 세트가 이미 있습니다.",
   evaluation_query_not_found: "평가 세트에서 질의를 찾을 수 없습니다.",
+  evaluation_run_not_found: "평가 실행을 찾을 수 없습니다.",
+  // 평가를 시작하는 요청의 거절과 삭제의 거절(eval-screen 09).
+  evaluation_set_empty: "평가 세트에 질의가 없어 평가를 시작할 수 없습니다. 질의를 먼저 넣으세요.",
+  knowledge_base_not_indexed:
+    "색인된 버전이 없는 지식베이스라 평가를 시작할 수 없습니다. 색인이 끝난 뒤에 하세요.",
+  evaluation_in_progress:
+    "대기 중이거나 도는 평가가 있어 삭제할 수 없습니다. 평가가 끝난 뒤에 삭제하세요.",
   too_many_queries: "평가 세트의 질의 수가 상한을 넘어 추가할 수 없습니다.",
   // 새로 적은 기대 근거가 지금 문서와 맞지 않아 질의를 저장하지 않은 거절(eval-screen 05). 어느 기대 근거인지는 응답 본문의 다른
   // 칸(`evidence_index`)에 실린다.
@@ -106,6 +113,11 @@ const MESSAGES: Readonly<Record<string, string>> = {
   database_unavailable: "데이터베이스에 닿지 못했습니다. 잠시 뒤에 다시 하세요.",
   blob_store_error: "원본 파일을 두는 저장소에 문제가 있습니다.",
   worker_lost: "작업하던 작업자가 멈췄습니다. 다시 시도하세요.",
+  // 평가 실행이 실패한 까닭(eval-screen 09).
+  index_version_changed:
+    "평가하는 동안 색인 버전이 바뀌어 평가를 멈췄습니다. 평가를 다시 시작하세요.",
+  reranker_unavailable: "리랭커 서버에 닿지 못했습니다. 서버가 돌고 있는지 확인하세요.",
+  reranker_rejected: "리랭커 서버가 요청을 거절했습니다. 리랭커 설정을 확인하세요.",
   // 백업이 끝나기 전에 만들던 쪽이 멈췄다(백업 폴더에 반쯤 쓴 파일은 치웠다).
   interrupted: "백업이 끝나기 전에 끊겼습니다. 다시 백업하세요.",
   // 백업을 만들다 실패한 사유(백업 폴더의 실패 기록과 작업에 적힌다).

@@ -19,6 +19,7 @@ from rag_engine.app.installation import Installation
 from rag_engine.app.reindex import ReindexStarted
 from rag_engine.domain.entities import IndexVersion, IndexVersionStatus, ReindexReason
 from rag_engine.domain.knowledge_base_rules import search_blocked
+from rag_engine.server.admin_evaluation_deletion_models import DeletionImpactFields
 from rag_engine.server.admin_models import UtcTime
 
 
@@ -230,7 +231,7 @@ class KnowledgeBaseSettingsResponse(BaseModel):
     )
 
 
-class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
+class KnowledgeBaseDetailResponse(KnowledgeBaseResponse, DeletionImpactFields):
     settings: KnowledgeBaseSettingsResponse
     index_versions: list[IndexVersionResponse] = Field(
         description="물러난 버전까지 모든 색인 버전. 최근 순"
@@ -251,6 +252,7 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
         knowledge_base = detail.report.knowledge_base
         return KnowledgeBaseDetailResponse(
             **base.model_dump(),
+            **dict(DeletionImpactFields.of_impact(detail.deletion)),
             settings=KnowledgeBaseSettingsResponse(
                 embedding_endpoint=knowledge_base.embedding_endpoint,
                 embedding_model=knowledge_base.embedding_model,

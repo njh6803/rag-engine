@@ -8,6 +8,7 @@ from starlette.responses import JSONResponse
 
 from rag_engine.domain.errors import (
     ErrorCode,
+    EvaluationInProgressError,
     EvidenceRefusedError,
     GroupNotEmptyError,
     TooManyQueriesError,
@@ -16,6 +17,7 @@ from rag_engine.server.problems import (
     ERROR_STATUS,
     ERROR_TITLE,
     PROBLEM_MEDIA_TYPE,
+    EvaluationInProgressProblem,
     EvidenceRefusedProblem,
     GroupNotEmptyProblem,
     ProblemDetails,
@@ -97,6 +99,26 @@ def evidence_refused_response(error: EvidenceRefusedError, request_id: UUID) -> 
         request_id=request_id,
         detail=str(error),
         evidence_index=error.evidence_index,
+    )
+    return JSONResponse(
+        problem.model_dump(mode="json"),
+        status_code=problem.status,
+        media_type=PROBLEM_MEDIA_TYPE,
+    )
+
+
+def evaluation_in_progress_response(
+    error: EvaluationInProgressError, request_id: UUID
+) -> JSONResponse:
+    """409 `evaluation_in_progress` 응답. 삭제를 막는 평가 실행의 UUID를 본문에 싣는다."""
+    code = ErrorCode.EVALUATION_IN_PROGRESS
+    problem = EvaluationInProgressProblem(
+        title=ERROR_TITLE[code],
+        status=ERROR_STATUS[code],
+        code=code,
+        request_id=request_id,
+        detail=str(error),
+        run_ids=list(error.run_ids),
     )
     return JSONResponse(
         problem.model_dump(mode="json"),

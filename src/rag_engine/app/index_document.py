@@ -56,6 +56,7 @@ from datetime import datetime
 from uuid import UUID
 
 from rag_engine.app.create_backup import CreateBackupDeps
+from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.index_failure import (
     check_building_switches,
     drop_stale_results,
@@ -141,6 +142,9 @@ class IndexDocumentDeps:
     # 백업 작업을 만드는 데 쓰는 것. 작업자의 조립만 채우고, 비어 있으면 백업 작업을 처리하지
     # 못한다.
     backup: CreateBackupDeps | None = None
+    # 평가 작업을 돌리는 데 쓰는 것. 작업자의 조립만 채우고, 비어 있으면 평가 작업을 처리하지
+    # 못한다.
+    evaluation: EvaluationTools | None = None
 
 
 @dataclass(frozen=True, slots=True)

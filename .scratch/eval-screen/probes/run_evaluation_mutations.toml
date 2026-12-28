@@ -1,0 +1,202 @@
+# eval-screen 09(작업자가 평가를 끝까지 돌린다)의 변이.
+# 저장할 때의 색인 버전과 기대 근거 확인, 이어 돌기, 실패로 닫는 길, 작업 담당 기록, 평가 자리,
+# 리랭커의 실패 코드, 다시 예약, 삭제 거절, 사본을 뜨는 동안의 세트 잠금, 대기 수, 저장할 때의
+# 그룹, 돌기 시작할 때의 이름, 리랭크를 재지 않은 실행의 떨어진 곳을 겨눈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/run_evaluation_mutations.toml
+# 테스트 PostgreSQL(compose.test.yml)과 RAG_TEST_DATABASE_URL 이 필요하다.
+
+[[mutation]]
+name = "저장할 때 색인 버전을 다시 보지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_색인_버전이_바뀌면_바뀐_번호를_남기고_실패한다"]
+expect = "red"
+expect_output = ["At index 1 diff: <ErrorCode.INTERNAL_ERROR"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/run_evaluation.py"
+old = '''    if knowledge_base.current_index_version_id != attempt.version_id:
+        return await _fail_changed(transaction, attempt.job, run.id, knowledge_base, now)
+    return None'''
+new = '''    return None'''
+
+[[mutation]]
+name = "저장할 때 기대 근거를 다시 대어 보지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_재는_중에_삭제한_문서의_질의는_놓친_것으로_세지_않는다"]
+expect = "red"
+expect_output = ["삭제한 문서의 질의가 found로 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/run_evaluation.py"
+old = '''        problems = _problems(query, again, await _group_ids(deps, claimed.knowledge_base.id))'''
+new = '''        problems = ()'''
+
+[[mutation]]
+name = "이어 돌 때 끝낸 질의를 다시 잰다"
+tests = ["tests/app/test_run_evaluation.py::test_일시_실패한_평가는_다시_예약되고_끝낸_질의를_건너뛰어_잇는다"]
+expect = "red"
+expect_output = ["이어 돈 시도가 리랭커를 2번 불렀다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/run_evaluation.py"
+old = '''    pending = [query for query in queries if query.result is None]'''
+new = '''    pending = list(queries)'''
+
+[[mutation]]
+name = "시작할 때 작업 담당 기록을 보지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_작업_담당을_잃은_시도는_결과를_쓰지_못하고_인수한_시도가_잇는다"]
+expect = "red"
+expect_output = ["At index 0 diff: <RunStatus.RUNNING: 'running'> != <RunStatus.QUEUED"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/run_evaluation.py"
+old = '''            return await _finish(transaction, job, closed_outcome(run), deps.now())
+        await hold_attempt(transaction, job)'''
+new = '''            return await _finish(transaction, job, closed_outcome(run), deps.now())'''
+
+[[mutation]]
+name = "리랭커의 실패를 평가의 코드로 바꾸지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_리랭커가_거절하면_다시_하지_않고_실패로_닫는다"]
+expect = "red"
+expect_output = ["At index 1 diff: <ErrorCode.EMBEDDING_REJECTED"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/run_evaluation.py"
+old = '''    return _EvaluationReranker(reranker)'''
+new = '''    return reranker'''
+
+[[mutation]]
+name = "재시도를 다 써 작업을 닫을 때 실행을 닫지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_시도를_다_쓴_일시_실패는_실행을_그_코드로_실패로_닫는다"]
+expect = "red"
+expect_output = ["At index 0 diff: <RunStatus.RUNNING: 'running'> != <RunStatus.FAILED"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/job_failure.py"
+old = '''            closed_code = await close_failed_run(transaction, job, outcome.error_code, deps.now())
+            outcome = JobOutcome(outcome.status, closed_code)
+'''
+new = '''            pass
+'''
+
+[[mutation]]
+name = "영구 실패를 작업에 적을 때 실행을 닫지 않는다"
+tests = [
+  "tests/app/test_run_evaluation.py::test_리랭커가_거절하면_다시_하지_않고_실패로_닫는다",
+  "tests/app/test_run_evaluation.py::test_임베딩의_실패와_예기치_않은_오류도_실행을_닫는다",
+]
+expect = "red"
+expect_output = ["At index 0 diff: <RunStatus.RUNNING: 'running'> != <RunStatus.FAILED"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/processing.py"
+old = '''            if outcome.error_code is not None:
+                # 평가 작업을 실패로 닫으면 실행도 같은 작업 단위에서 닫는다.
+                code = await close_failed_run(transaction, job, outcome.error_code, deps.now())
+                outcome = JobOutcome(outcome.status, code)
+'''
+new = ''
+
+[[mutation]]
+name = "평가 자리가 없어도 평가를 꺼낸다"
+tests = ["tests/app/test_worker_evaluation_slot.py::test_자리가_둘이어도_평가는_하나만_돌고_색인_작업은_함께_돈다"]
+expect = "red"
+expect_output = ["indexed 조건이"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/service.py"
+old = '''        excluding = () if seated else EVALUATION_JOB_KINDS'''
+new = '''        excluding = ()'''
+
+[[mutation]]
+name = "다시 예약할 때 다른 실행의 대기 작업을 형제로 본다"
+tests = ["tests/adapters/test_job_queue_evaluation.py::test_같은_실행의_판정_작업과_다른_실행의_작업은_다시_예약을_막지_않는다"]
+expect = "red"
+expect_output = ["다시 예약이 False다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''            same_target = (
+                other.c.options[EVALUATION_RUN_OPTION].astext
+                == jobs.c.options[EVALUATION_RUN_OPTION].astext
+            )'''
+new = '''            same_target = sa.true()'''
+
+[[mutation]]
+name = "도는 평가가 있어도 지식베이스를 삭제한다"
+tests = ["tests/app/test_start_evaluation.py::test_대기_중인_평가가_있는_세트와_지식베이스는_삭제하지_못한다"]
+expect = "red"
+expect_output = ["DID NOT RAISE EvaluationInProgressError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_knowledge_base.py"
+old = '''            raise EvaluationInProgressError(tuple(run.id for run in blocking))'''
+new = '''            pass'''
+
+[[mutation]]
+name = "도는 평가가 있어도 평가 세트를 삭제한다"
+tests = ["tests/app/test_start_evaluation.py::test_대기_중인_평가가_있는_세트와_지식베이스는_삭제하지_못한다"]
+expect = "red"
+expect_output = ["DID NOT RAISE EvaluationInProgressError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_sets.py"
+old = '''            raise EvaluationInProgressError(tuple(run.id for run in blocking))'''
+new = '''            pass'''
+
+[[mutation]]
+name = "사본을 뜨는 동안 세트 행을 잠그지 않는다"
+tests = ["tests/app/test_start_evaluation.py::test_사본을_뜨는_사이의_세트_수정은_사본에_섞이지_않는다"]
+expect = "red"
+expect_output = ["Extra items in the left set"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_runs.py"
+old = '''        evaluation_set = await transaction.evaluation_sets.lock_shared(request.eval_set_id)'''
+new = '''        evaluation_set = await transaction.evaluation_sets.get(request.eval_set_id)'''
+
+[[mutation]]
+name = "평가 설정이 도는 수와 기다리는 수를 바꿔 낸다"
+tests = ["tests/server/test_admin_evaluation_runs.py::test_평가_설정은_도는_수와_기다리는_수를_낸다"]
+expect = "red"
+expect_output = ["At index 1 diff: 2 != 1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_evaluation_query_api.py"
+old = '''            running_evaluations=queue.running,
+            waiting_evaluations=queue.waiting,'''
+new = '''            running_evaluations=queue.waiting,
+            waiting_evaluations=queue.running + 1,'''
+
+[[mutation]]
+name = "저장할 때 지식베이스의 그룹을 다시 읽지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_재는_중에_지식베이스에서_빠진_문서의_질의는_놓친_것으로_세지_않는다"]
+expect = "red"
+expect_output = ["At index 0 diff: () != (UnevaluableEvidence("]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/run_evaluation.py"
+old = '''        problems = _problems(query, again, await _group_ids(deps, claimed.knowledge_base.id))'''
+new = '''        problems = _problems(query, again, claimed.group_ids)'''
+
+[[mutation]]
+name = "돌기 시작할 때 이름을 다시 적지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_세트와_지식베이스의_이름은_작업자가_돌기_시작할_때의_것을_적는다"]
+expect = "red"
+expect_output = ["At index 0 diff: '옛 세트' != '새 세트'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''                "eval_set_name": eval_set_name,
+                "knowledge_base_name": knowledge_base_name,
+'''
+new = ''
+
+[[mutation]]
+name = "리랭크를 재지 않아도 후보에 든 조각을 리랭크에서 밀림으로 가른다"
+tests = ["tests/app/test_run_evaluation.py::test_리랭크를_재지_않은_실행에서_후보에_들고_10위_밖이면_합칠_때_밀림이다"]
+expect = "red"
+expect_output = ["떨어진 곳이 lost_in_rerank로 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_misses.py"
+old = '''    if last_stage is Stage.RERANK and reranked:'''
+new = '''    if reranked:'''

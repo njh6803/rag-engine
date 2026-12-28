@@ -44,3 +44,5 @@
 
 - 2026-12-25, 03이 남긴 것. 판정이 닫힌 때는 `eval_runs.judgment_finished_at`에, 보내기 전 확인에 걸려 판정에서 뺀 조각은 `eval_run_hits.judgment_excluded`에 적는 칸으로 두었다. 두 칸은 아직 쓰는 코드가 없다. 판정 작업의 대기 색인과 재예약의 겹침은 09 티켓의 `## Comments`를 따른다. 취소한 판정의 작업이 아직 도는 동안 새 판정 작업이 대기할 수 있어, 판정에서는 그 겹침이 실제로 생긴다.
 - 2026-12-27, 01이 남긴 것. 채점은 문서를 (원천 이름, 키)로 가리지만, 판정 쪽(`src/rag_engine/app/eval_run.py`의 `TopPassage.document`, `src/rag_engine/app/eval_judgments.py`의 `MissingCandidate.document`)은 아직 키만 든다. 원천이 여럿인 설치에서 이 값으로 문서를 가리면 다른 원천의 같은 키가 겹친다.
+
+- 2026-12-29, 09가 남긴 것. 작업자의 평가 자리는 `EVALUATION_JOB_KINDS`(실행과 판정)를 함께 센다. 삭제를 막는 실행의 목록은 실행의 상태만 보므로 판정이 도는 것을 보는 일을 더해야 한다. 응답의 `kind`에는 지금 `evaluation`만 나온다.
