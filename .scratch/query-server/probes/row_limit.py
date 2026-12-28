@@ -16,6 +16,10 @@
   넘으면 그만둘 때의 시간과 최대 메모리다.
 - d. 받다 만 결과 객체를 접속보다 먼저 놓으면 어떻게 되는지다. 300만 행에서 101행만 받고 결과
   객체를 먼저 놓은 뒤 접속을 버린다. a, b, c는 접속을 먼저 버리고 결과 객체를 나중에 놓는다.
+- e. 앞의 25행은 0.06초쯤씩 걸리고 26번째 행부터 몇 초씩 걸리는 SELECT를 10행씩 받는다. 시간 제한을
+  처음 한 번만 걸 때와, 묶음을 받기 전마다 남은 시간으로 다시 걸 때(PostgreSQL은 `SET LOCAL
+  statement_timeout`, Oracle은 접속의 `call_timeout`) 몇 초에 끝나는지다. 행이 도착하는 대로 오게
+  칸 하나를 길게 채운다. MariaDB, MySQL, SQL Server는 처음 한 번만 걸 때만 잰다.
 
 데이터베이스는 둘씩 나란히 잰다. 최대 메모리가 섞이지 않게 항목마다 새 프로세스에서 잰다. 그
 값은 `/proc/self/status`의 `VmHWM`(KB)이고, 붙어서 `SELECT 1`만 한 프로세스의 값을 뺀 것도 함께
@@ -27,7 +31,9 @@ import json
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 from typing import Final
@@ -35,6 +41,7 @@ from typing import Final
 from lab import (
     SERVERS,
     WORK,
+    HasCallTimeout,
     Server,
     brief,
     leave,
@@ -47,11 +54,12 @@ from lab import (
     wait_readable,
 )
 from pydantic import BaseModel
-from sqlalchemy import CursorResult, text
+from sqlalchemy import Connection, CursorResult, text
 
 ROWS: Final = 100
 ASK: Final = ROWS + 1
 SECONDS: Final = 2
+QUICK: Final = 25
 CHUNK: Final = 10
 CELL: Final = 1_000_000
 CHARS: Final = 100_000
@@ -78,6 +86,31 @@ WIDE: Final = {
     ),
     "oracle": f"SELECT a.n, b.body FROM qs_nums a CROSS JOIN qs_body b WHERE a.n <= {ASK}",
 }
+UNEVEN: Final = {
+    "postgresql": (
+        "SELECT n, repeat('x', 20000) AS pad,"
+        f" pg_sleep(CASE WHEN n <= {QUICK} THEN 0.06 ELSE 8 END)::text AS s FROM qs_nums"
+    ),
+    "mariadb": (
+        f"SELECT n, REPEAT('x', 20000) AS pad, SLEEP(IF(n <= {QUICK}, 0.06, 8)) AS s FROM qs_nums"
+    ),
+    "mysql": (
+        f"SELECT n, REPEAT('x', 20000) AS pad, SLEEP(IF(n <= {QUICK}, 0.06, 8)) AS s FROM qs_nums"
+    ),
+    "sqlserver": (
+        "SELECT a.n, REPLICATE(CAST('x' AS VARCHAR(MAX)), 20000) AS pad,"
+        " (SELECT COUNT_BIG(*) FROM qs_nums x CROSS JOIN qs_nums y"
+        f" WHERE x.n <= CASE WHEN a.n <= {QUICK} THEN 45 ELSE 10000 END"
+        " AND (x.n * y.n + a.n) % 7 = 0) AS s FROM qs_nums a OPTION (MAXDOP 1)"
+    ),
+    "oracle": (
+        "SELECT a.n, RPAD('x', 4000, 'x') AS pad,"
+        " (SELECT /*+ NO_UNNEST */ COUNT(*) FROM qs_nums x CROSS JOIN qs_nums y"
+        f" WHERE x.n <= CASE WHEN a.n <= {QUICK} THEN 35 ELSE 10000 END"
+        " AND MOD(x.n * y.n + a.n, 7) = 0) AS s FROM qs_nums a"
+    ),
+}
+REARMED: Final = ("postgresql", "oracle")
 NUMS: Final = {
     "postgresql": "CREATE TABLE qs_nums AS SELECT generate_series(1, 10000) AS n",
     "mariadb": "CREATE TABLE qs_nums AS SELECT seq AS n FROM seq_1_to_10000",
@@ -100,7 +133,23 @@ CASES: Final = {
     "wide_once": f"c. 큰 칸, {ASK}행을 한 번에",
     "wide_chunks": f"c. 큰 칸, {CHUNK}행씩 받으며 {CHARS:,}글자를 넘으면 그만두기",
     "result_first": f"d. 300만 행, 끊어 받기, {ASK}행 받고 결과 객체를 먼저 놓기",
+    "uneven_once_chunks": (
+        f"e. {QUICK + 1}번째 행부터 느린 조회, {CHUNK}행씩, 제한 {SECONDS}초를 처음 한 번만 걸기"
+    ),
+    "uneven_again_chunks": (
+        f"e. {QUICK + 1}번째 행부터 느린 조회, {CHUNK}행씩, 묶음마다 남은 시간으로 다시 걸기"
+    ),
 }
+
+
+TIMED: Final = ("slow_chunks", "uneven_once_chunks", "uneven_again_chunks")
+
+
+@dataclass(slots=True)
+class Got:
+    """지금까지 받은 행 수. 받다가 오류로 끝나도 그때까지 받은 수가 남는다."""
+
+    rows: int = 0
 
 
 class Report(BaseModel):
@@ -165,30 +214,52 @@ def peak_kb() -> int:
     raise LookupError("VmHWM이 없다")
 
 
-def read(result: CursorResult[*tuple[object, ...]], case: str, started: float) -> tuple[int, str]:
-    """항목마다의 방법으로 받고, 받은 행 수와 끝난 까닭을 낸다."""
+def rearm(server: Server, connection: Connection, started: float) -> None:
+    """묶음을 받기 전에 남은 시간을 제한으로 다시 건다."""
+    left = max(1, round((SECONDS - (time.perf_counter() - started)) * 1000))
+    if server.key == "postgresql":
+        # 끊어 받는 설정이 걸린 접속이라, 그대로 보내면 이 문장까지 커서로 감싸 문법 오류가 난다.
+        connection.exec_driver_sql(
+            f"SET LOCAL statement_timeout = {left}", execution_options={"stream_results": False}
+        )
+        return
+    raw = connection.connection.dbapi_connection
+    if not isinstance(raw, HasCallTimeout):
+        raise TypeError("call_timeout이 없는 접속이다")
+    raw.call_timeout = left
+
+
+def read(
+    result: CursorResult[*tuple[object, ...]],
+    case: str,
+    started: float,
+    before: Callable[[], None],
+    got: Got,
+) -> str:
+    """항목마다의 방법으로 받고, 받은 행 수를 `got`에 적으며, 끝난 까닭을 낸다."""
     if not case.endswith("_chunks"):
-        return len(result.fetchmany(ASK)), "달라고 한 만큼 받았다"
-    got = 0
+        got.rows = len(result.fetchmany(ASK))
+        return "달라고 한 만큼 받았다"
     chars = 0
-    while got < ASK:
-        part = result.fetchmany(min(CHUNK, ASK - got))
-        got += len(part)
+    while got.rows < ASK:
+        before()
+        part = result.fetchmany(min(CHUNK, ASK - got.rows))
+        got.rows += len(part)
         if not part:
-            return got, "행이 끝났다"
+            return "행이 끝났다"
         chars += sum(len(str(value)) for row in part for value in row)
         if case == "wide_chunks" and chars > CHARS:
-            return got, f"글자 수의 상한에서 그만뒀다(그때까지 {chars:,}글자)"
-        if case == "slow_chunks" and time.perf_counter() - started > SECONDS:
-            return got, "시계를 보고 그만뒀다"
-    return got, "달라고 한 만큼 받았다"
+            return f"글자 수의 상한에서 그만뒀다(그때까지 {chars:,}글자)"
+        if case in TIMED and time.perf_counter() - started > SECONDS:
+            return "시계를 보고 그만뒀다"
+    return "달라고 한 만큼 받았다"
 
 
 def child(server: Server, case: str) -> None:
     engine = make_engine(
         server,
         WORK if server.key == "oracle" else server.admin,
-        seconds=SECONDS if case.startswith("slow") else 30,
+        seconds=SECONDS if case.startswith(("slow", "uneven")) else 30,
         read_only=True,
         arraysize=CHUNK if case.endswith("_chunks") else None,
     )
@@ -201,17 +272,24 @@ def child(server: Server, case: str) -> None:
         "wide_once": WIDE[server.key],
         "wide_chunks": WIDE[server.key],
         "result_first": LARGE,
+        "uneven_once_chunks": UNEVEN[server.key],
+        "uneven_again_chunks": UNEVEN[server.key],
     }[case]
     connection = engine.connect()
     # 접속을 맺는 시간은 빼고, 실행부터 잰다.
     connection.execute(text(one(server))).all()
     connection = connection.execution_options(stream_results=case != "large_default")
-    rows = 0
+    got = Got()
     result: CursorResult[*tuple[object, ...]] | None = None
     started = time.perf_counter()
+
+    def before() -> None:
+        if case == "uneven_again_chunks":
+            rearm(server, connection, started)
+
     try:
         result = connection.execute(text(statement))
-        rows, ended = read(result, case, started)
+        ended = read(result, case, started, before, got)
     except Exception as error:
         ended = f"오류 {brief(error)}"
     seconds = time.perf_counter() - started
@@ -221,7 +299,7 @@ def child(server: Server, case: str) -> None:
         gc.collect()
     leave(connection)
     report = Report(
-        rows=rows,
+        rows=got.rows,
         seconds=seconds,
         leave_seconds=time.perf_counter() - leaving,
         max_kb=peak_kb(),
@@ -249,6 +327,8 @@ def measure(server: Server) -> list[str]:
     prepare(server)
     base = 0
     for case, label in CASES.items():
+        if case == "uneven_again_chunks" and server.key not in REARMED:
+            continue
         report = spawn(server, case)
         if isinstance(report, str):
             lines.append(f"[{server.key}] {label}: {report}")

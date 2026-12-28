@@ -1,0 +1,12 @@
+잰 판: sqlalchemy 2.1.8, psycopg 3.3.8, PyMySQL 1.2.4, pymssql 2.4.8, oracledb 26.2.0
+[postgresql] 제한 2초, 망은 1초에 끊김, 처음 설정 그대로: 90초가 지나도 돌아오지 않아 프로세스를 끝냈다
+[postgresql] 제한 2초, 망은 1초에 끊김, 확인 신호를 10초 뒤부터 5초마다 세 번: 25.47초에 돌아왔다, 접속 버리기 0.00초, 오류 psycopg.OperationalError: consuming input failed: could not receive data from server: Connection timed out
+[mariadb] 제한 2초, 망은 1초에 끊김, read_timeout은 제한 + 30초: 32.02초에 돌아왔다, 접속 버리기 0.00초, 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (The read operation timed out)')
+[mysql] 제한 2초, 망은 1초에 끊김, read_timeout은 제한 + 30초: 32.03초에 돌아왔다, 접속 버리기 0.00초, 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (The read operation timed out)')
+[sqlserver] 제한 2초, 망은 1초에 끊김, timeout은 제한 그대로: 2.00초에 돌아왔다, 접속 버리기 0.00초, 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n')
+[oracle] 제한 2초, 망은 1초에 끊김, call_timeout은 제한 그대로: 4.01초에 돌아왔다, 접속 버리기 0.00초, 오류 oracledb.exceptions.DatabaseError: DPY-4011: the database or network closed the connection socket timed out while recovering from previous socket timeout Help: https://python-oracledb.readthedocs.io/en/latest/user_guide/troubleshooting.html#dpy-4011
+== PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+== MariaDB: 12.3.4-MariaDB-ubu2404
+== MySQL: 9.7.4
+== SQL Server: 16.0.4335.5
+== Oracle: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free Version 23.26.4.0.0

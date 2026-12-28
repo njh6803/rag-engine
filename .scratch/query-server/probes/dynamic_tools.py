@@ -18,6 +18,8 @@ A대로 `/query`에 마운트하고, 문서 검색 쪽 `MCPServer`는 `/`에 그
 - e. 토큰이 쓰지 못하는 연결의 조회와 아예 없는 이름이 같은 답을 받는지다.
 - f. `tools/call` 한 번에 목록을 짓는 처리기가 몇 번 도는지다. `get_tool_input_schema`를 주지 않을
   때와, 늘 `None`을 내는 함수를 줄 때를 견준다.
+- g. 클라이언트가 요청의 `_meta`에 요청자를 실어 부르면 도구를 부르는 처리기가 그 값을 그대로
+  보는지다. 요청자의 키는 ADR 0034의 것이고, 싣지 않고 부른 때도 본다.
 
 실행: uv run python .scratch/query-server/probes/dynamic_tools.py
 (저장소 루트에서. 바깥 네트워크와 데이터베이스는 쓰지 않는다. SDK의 로그는 stderr로 나간다.)
@@ -62,6 +64,7 @@ from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 PACKAGES: Final = ("mcp", "fastapi", "starlette", "uvicorn", "httpx2", "pydantic")
+REQUESTER_KEY: Final = "io.github.njh6803/requester"
 READ_ONLY: Final = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
@@ -117,6 +120,7 @@ class QueryResult(BaseModel):
 class Store:
     queries: list[Query]
     list_calls: int = 0
+    requester: object = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,6 +255,7 @@ def query_server(setting: Setting) -> Server:
     async def on_call_tool(
         ctx: ServerRequestContext, params: CallToolRequestParams
     ) -> CallToolResult:
+        store.requester = (ctx.meta or {}).get(REQUESTER_KEY)
         found = next((query for query in visible(ctx, store) if query.name == params.name), None)
         if found is None:
             return text_result(f"Unknown tool: {params.name}", is_error=True)
@@ -402,6 +407,13 @@ async def measure(base: str, setting: Setting, label: str, mode: str) -> None:
     async with connect(url, "one", mode) as narrow:
         for name in ("wms-stock", "no-such-query", "search"):
             print(f"{say} e. one이 {name}을 부름: {shown(await narrow.call_tool(name, {}))}")
+    async with connect(url, "all", mode) as client:
+        sent: dict[str, JsonValue] = {"anonymous": False, "id": "1001", "groups": ["hr", "인사팀"]}
+        await client.call_tool("wms-stock", {}, meta={REQUESTER_KEY: sent})
+        got = setting.store.requester
+        print(f"{say} g. 요청자를 실어 부르면 처리기가 본 값: {got}, 보낸 값과 같다={got == sent}")
+        await client.call_tool("wms-stock", {})
+        print(f"{say} g. 싣지 않고 부르면 처리기가 본 값: {setting.store.requester}")
     async with connect(f"{base}/mcp", "one", mode) as docs:
         names = [tool.name for tool in (await docs.list_tools()).tools]
         print(f"{say} e. 문서 검색 주소의 목록: {names}")

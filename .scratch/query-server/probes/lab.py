@@ -1,6 +1,6 @@
 """조회용 연결이 붙는 데이터베이스 다섯(PostgreSQL, MariaDB, MySQL, SQL Server, Oracle)의 주소와
-준비다. 명세의 프로브(`row_limit.py`, `accounts.py`, `query_values.py`)가 함께 불러 쓰고, 혼자서는
-돌지 않는다. 컨테이너를 띄우는 명령은 같은 폴더의 README.md에 있다.
+준비다. 명세의 프로브(`row_limit.py`, `network_cut.py`, `accounts.py`, `query_values.py`)가 함께
+불러 쓰고, 혼자서는 돌지 않는다. 컨테이너를 띄우는 명령은 같은 폴더의 README.md에 있다.
 
 제한을 거는 방법은 db-source 명세가 정한 것을 그대로 쓴다. SQL 문의 제한은 PostgreSQL이
 `statement_timeout`, MariaDB가 `max_statement_time`, MySQL이 `max_execution_time`, SQL Server가
@@ -15,7 +15,7 @@ pymssql의 `timeout`, Oracle이 `call_timeout`이다. PyMySQL에는 `read_timeou
 import os
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol, runtime_checkable
 
@@ -136,10 +136,12 @@ def make_engine(
     seconds: int | None = None,
     read_only: bool = False,
     arraysize: int | None = None,
+    extra: Mapping[str, object] | None = None,
 ) -> Engine:
-    """`arraysize`는 oracledb가 한 번 오갈 때 받는 행 수다. 다른 데이터베이스에서는 쓰지 않는다."""
+    """`arraysize`는 oracledb가 한 번 오갈 때 받는 행 수다. 다른 데이터베이스에서는 쓰지 않는다.
+    `extra`는 드라이버에 더 넘기는 접속 인자다."""
     url = make_url(server, user, database or server.work)
-    arguments = _connect_args(server, seconds, read_only=read_only)
+    arguments = {**_connect_args(server, seconds, read_only=read_only), **(extra or {})}
     if server.key == "oracle" and arraysize is not None:
         engine = create_engine(url, connect_args=arguments, poolclass=NullPool, arraysize=arraysize)
     else:

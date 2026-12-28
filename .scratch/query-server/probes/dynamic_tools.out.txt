@@ -23,6 +23,8 @@
 [2026-07-28 형식] e. one이 wms-stock을 부름: is_error=True 글=['Unknown tool: wms-stock'] 구조화=False
 [2026-07-28 형식] e. one이 no-such-query을 부름: is_error=True 글=['Unknown tool: no-such-query'] 구조화=False
 [2026-07-28 형식] e. one이 search을 부름: is_error=True 글=['Unknown tool: search'] 구조화=False
+[2026-07-28 형식] g. 요청자를 실어 부르면 처리기가 본 값: {'anonymous': False, 'id': '1001', 'groups': ['hr', '인사팀']}, 보낸 값과 같다=True
+[2026-07-28 형식] g. 싣지 않고 부르면 처리기가 본 값: None
 [2026-07-28 형식] e. 문서 검색 주소의 목록: ['search']
 [2026-07-28 형식] f. 부르기 다섯 번 동안 목록 처리기가 돈 횟수: 0
 [그 전 형식] 붙은 형식: 2025-11-25
@@ -47,6 +49,8 @@
 [그 전 형식] e. one이 wms-stock을 부름: is_error=True 글=['Unknown tool: wms-stock'] 구조화=False
 [그 전 형식] e. one이 no-such-query을 부름: is_error=True 글=['Unknown tool: no-such-query'] 구조화=False
 [그 전 형식] e. one이 search을 부름: is_error=True 글=['Unknown tool: search'] 구조화=False
+[그 전 형식] g. 요청자를 실어 부르면 처리기가 본 값: {'anonymous': False, 'id': '1001', 'groups': ['hr', '인사팀']}, 보낸 값과 같다=True
+[그 전 형식] g. 싣지 않고 부르면 처리기가 본 값: None
 [그 전 형식] e. 문서 검색 주소의 목록: ['search']
 [그 전 형식] f. 부르기 다섯 번 동안 목록 처리기가 돈 횟수: 0
 
