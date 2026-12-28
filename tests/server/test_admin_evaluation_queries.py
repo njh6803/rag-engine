@@ -3,7 +3,8 @@
 실제 uvicorn 서버와 실제 테스트 PostgreSQL 위에서 돈다. 로그인한 관리자(`bob`)의 쿠키 요청을 쓰고
 서버의 시계는 시험이 앞으로 돌린다. 토큰과 인증 없는 요청의 거부는
 `tests/server/test_permission_table.py`가 오퍼레이션 전부를 훑어 본다. 지문은 밖에서 볼 길이 없어
-데이터베이스의 칸을 읽고, 문서는 수집 없이 SQL로 넣는다.
+데이터베이스의 칸을 읽고, 기대 근거가 가리키는 문서는 수집 없이 SQL로 넣는다. 문서에 없는 기대
+근거의 거절과 확인은 `test_admin_evidence_check.py`가 본다.
 """
 
 import json
@@ -20,6 +21,13 @@ import psycopg
 import pytest
 from pydantic import TypeAdapter
 from tests.harness import LogCapture, RunningServer
+from tests.support.evaluation_documents import (
+    mark_document_deleted,
+    mark_source_deleted,
+    purge_source,
+    seed_content,
+    seed_document,
+)
 from tests.support.login_world import (
     STRONG_PASSWORD,
     FakeClock,
@@ -45,6 +53,8 @@ _ITEMS: Final = TypeAdapter(list[dict[str, object]])
 class QueryWorld:
     world: World
     set_id: str
+    # 시험의 기대 근거가 가리키는, 원천 `docs`의 문서 셋의 ID를 키로 찾는다.
+    document_ids: dict[str, str]
 
     @property
     def queries(self) -> str:
@@ -62,7 +72,23 @@ def _world(run_server: Callable[..., RunningServer], **settings: object) -> Worl
 def _with_set(world: World, name: str = "사내 규정 질의") -> QueryWorld:
     created = _call(world, "POST", SETS, {"name": name})
     assert created.status_code == 201, created.text
-    return QueryWorld(world, created.json()["id"])
+    return QueryWorld(world, created.json()["id"], _seed_documents(world))
+
+
+def _seed_documents(world: World) -> dict[str, str]:
+    """`_passage`, `_page`, `_document`가 기본으로 가리키는 문서를 넣는다. 이미 있으면 그대로
+    둔다."""
+    url = world.server.settings.database_url
+    with psycopg.connect(url) as connection:
+        found = dict(connection.execute("SELECT key, id::text FROM documents").fetchall())
+    if found:
+        return found
+    texts = {"a.md": ("연차는 15일이다", None), "b.pdf": ("정산", 3), "c.md": ("한도", None)}
+    for key, block in texts.items():
+        document_id = seed_document(url, "docs", key, at=STARTED)
+        seed_content(url, document_id, block, parsed_at=STARTED)
+        found[key] = str(document_id)
+    return found
 
 
 @pytest.fixture
@@ -156,33 +182,6 @@ def _modified_at(sets: QueryWorld) -> datetime:
     return datetime.fromisoformat(response.json()["modified_at"])
 
 
-def _seed_document(
-    sets: QueryWorld,
-    source: str,
-    key: str,
-    *,
-    document_deleted: bool = False,
-    source_deleted: bool = False,
-) -> str:
-    """원천(없으면 만든다)과 문서를 SQL로 넣고 문서의 UUID를 낸다."""
-    document_id = new_id()
-    now = datetime.now(UTC)
-    with psycopg.connect(sets.world.server.settings.database_url) as connection:
-        connection.execute(
-            "INSERT INTO sources (id, name, kind, deleted_at) VALUES (%s, %s, 'push', %s)"
-            " ON CONFLICT (name) DO NOTHING",
-            (new_id(), source, now if source_deleted else None),
-        )
-        connection.execute(
-            "INSERT INTO documents (id, source_id, key, group_id, title, mime, size_bytes,"
-            " content_hash, updated_at, status, generation, created_at, modified_at, deleted_at)"
-            " SELECT %s, sources.id, %s, groups.id, %s, 'text/markdown', 1, 'h', %s, 'parsed', 1,"
-            " %s, %s, %s FROM sources, groups WHERE sources.name = %s AND groups.is_default",
-            (document_id, key, key, now, now, now, now if document_deleted else None, source),
-        )
-    return str(document_id)
-
-
 def test_질의를_추가하면_201이고_글과_꼬리표를_다듬고_문체를_추정한다(sets: QueryWorld) -> None:
     response = _add(
         sets,
@@ -197,9 +196,15 @@ def test_질의를_추가하면_201이고_글과_꼬리표를_다듬고_문체�
     assert (body["query"], body["style"], body["style_auto"]) == (SENTENCE, "sentence", True)
     assert body["tags"] == ["휴가", "표"]
     assert body["evidence"] == [
-        {**_passage(), "page": None, "document_id": None},
-        {**_page(), "passage": None, "document_id": None},
-        {**_document(), "passage": None, "page": None, "document_id": None},
+        {**_passage(), "page": None, "document_id": sets.document_ids["a.md"], "problem": None},
+        {**_page(), "passage": None, "document_id": sets.document_ids["b.pdf"], "problem": None},
+        {
+            **_document(),
+            "passage": None,
+            "page": None,
+            "document_id": sets.document_ids["c.md"],
+            "problem": None,
+        },
     ]
 
 
@@ -402,32 +407,33 @@ def test_목록의_틀린_질의_인자는_422다(sets: QueryWorld, params: dict
 
 
 def test_기대_근거마다_지금_있는_문서의_UUID를_싣는다(sets: QueryWorld) -> None:
-    live = _seed_document(sets, "docs", "a.md")
-    _seed_document(sets, "docs", "deleted.md", document_deleted=True)
-    _seed_document(sets, "gone", "a.md", source_deleted=True)
-    _seed_document(sets, "docs", "c.md")
+    url = sets.world.server.settings.database_url
+    deleted = seed_document(url, "docs", "deleted.md", at=STARTED)
+    seed_document(url, "gone", "a.md", at=STARTED)
+    seed_document(url, "purged", "a.md", at=STARTED)
+    evidence = [
+        _passage("a.md"),
+        _document("deleted.md"),
+        _document("a.md", "gone"),
+        _document("a.md", "purged"),
+    ]
+    created = _added(sets, evidence=evidence)
 
-    body = _added(
-        sets,
-        evidence=[
-            _passage("a.md"),
-            _document("deleted.md"),
-            _document("a.md", "gone"),
-            _document("missing.md"),
-            _document("c.md", "other"),
-        ],
-    )
+    # 저장한 뒤에 문서와 원천을 지운다. 없는 문서는 저장하지 못한다.
+    mark_document_deleted(url, deleted, at=STARTED)
+    mark_source_deleted(url, "gone", at=STARTED)
+    purge_source(url, "purged")
 
+    body = _call(sets.world, "GET", f"{sets.queries}/{created['id']}").json()
     found = [
         (item["source"], item["key"], item["document_id"])
         for item in _ITEMS.validate_python(body["evidence"])
     ]
     assert found == [
-        ("docs", "a.md", live),
+        ("docs", "a.md", sets.document_ids["a.md"]),
         ("docs", "deleted.md", None),
         ("gone", "a.md", None),
-        ("docs", "missing.md", None),
-        ("other", "c.md", None),
+        ("purged", "a.md", None),
     ]
     assert _listed(sets) == [body]
 
@@ -702,6 +708,8 @@ def test_받은_글은_로그에_남지_않는다(
 ) -> None:
     sets = _with_set(_world(run_server))
     marker = "표식글자열"
+    a_md = UUID(sets.document_ids["a.md"])
+    seed_content(sets.world.server.settings.database_url, a_md, (marker, None), parsed_at=STARTED)
 
     assert _call(sets.world, "POST", PREVIEW, {"query": f"{marker} 방법"}).status_code == 200
     assert _call(sets.world, "POST", PREVIEW, {"query": marker + "가" * 1001}).status_code == 422
