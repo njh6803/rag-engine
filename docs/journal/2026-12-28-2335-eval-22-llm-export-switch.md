@@ -14,7 +14,7 @@
 - **키의 형식.** 설정 객체는 키를 `SecretStr`로 든다. 설정 객체를 글로 바꾸거나 JSON으로 내도 키가 보이지 않는다.
 - **업그레이드 원고.** 03의 원고 `docs/release-notes/upgrade/evaluation-tables.md`는 가장 최근 태그 `v0.1.0-rc.6`에 없어서 그 파일에 덧붙였다. 새 원고는 더하지 않았고 제목에 느낌표도 붙이지 않는다.
 - **아직이라 할 일이 없는 것 둘.** doc-permission과 change-log는 병합되지 않았다(`src`에 그 기능의 코드가 없고 두 기능의 계획에 `끝` 줄이 없다).
-- 끝난 명세 `.scratch/diag-bundle/spec.md`의 "`RAG_JUDGE_`로 시작하는 값은 싣지 않는다"가 이 변경으로 틀리게 되어 `(바뀜: …)`을 달았다.
+- 끝난 명세 `.scratch/diag-bundle/spec.md`는 `RAG_JUDGE_`로 시작하는 값을 진단 묶음에 싣지 않는다고 적었다. 이 변경으로 그 문장이 틀리게 되어 `(바뀜: …)`을 달았다.
 - 받는 티켓 23과 26의 `## Comments`에 이어받을 사실을 적었다.
 
 ## 셀프 리뷰
@@ -59,6 +59,12 @@ Major 1, Minor 1, Nit 4. 범위 밖의 동작은 없다고 했다.
 
 첫 커밋의 검사가 도는 사이 `dev`가 다시 `f289adca`(eval-screen 07, PR 297)로 움직였다. 커밋이 만들어지기 전이라 그 검사를 멈추고 브랜치를 새 `dev` 위로 옮겼다. 겹친 것은 `openapi.json`, 화면의 API 코드, 지식베이스 상세 화면의 사진뿐이고 모두 생성물이라, `dev`의 것을 받은 뒤 다시 만들었다. 사진은 처음에 전체(752건)를 다시 찍어 이 변경이 바꾸는 것이 지식베이스 상세 화면뿐인 것을 봤고, 옮긴 뒤에는 `-g organisms-knowledgebasedetailview`로 그 화면만 다시 찍었다. 전체를 대 보는 것은 CI의 `visual` 잡이 한다.
 
+첫 커밋 뒤 푸시하기 전에 `dev`가 `c8441aaf`(hwp-binary 티켓, PR 298)로 한 번 더 움직였다. 문서만 든 PR이라 병합 커밋으로 합쳤다. 회고 대기열의 항목 `review-fix-sentence-overstates-adr` 한 줄에서 충돌이 났고 양쪽의 회차를 모두 남겼다.
+
+## 커밋
+
+첫 커밋 `0ac55613`은 pre-commit의 검사를 모두 지났다. 전체 pytest는 1,680초 걸렸다.
+
 ## PR 직전 리뷰
 
 CodeRabbit CLI가 이 환경에 없어 `bug-perf-review` 서브에이전트와 내장 `/security-review`가 대신했다. 둘 다 기준은 `b15160ae`이고, `f289adca` 위로 옮기기 전에 돌았다. 옮기며 바뀐 것은 생성물뿐이라 다시 돌리지 않았다.
@@ -77,7 +83,7 @@ CodeRabbit CLI가 이 환경에 없어 `bug-perf-review` 서브에이전트와 �
 
 - 승인(회차): 설정 셋을 더하면서 업그레이드 원고의 "설정 두 개가 더해집니다"를 고치지 않아 셀프 리뷰 두 축이 잡았다. `decision-word-residue-after-fix`, 31회차.
 - 승인(회차): 클라우드 컨테이너의 환경을 손으로 맞췄다. `cloud-session-manual-setup`, 26회차.
-- 승인(회차): 셀프 리뷰를 반영하며 23의 메모에 새로 쓴 문장이 조건 없이 적혀 PR 직전 리뷰가 잡았다. `review-fix-sentence-overstates-adr`, 49회차(48은 열린 PR 298이 먼저 적었다).
+- 승인(회차): 셀프 리뷰를 반영하며 23의 메모에 새로 쓴 문장이 조건 없이 적혀 PR 직전 리뷰가 잡았다. `review-fix-sentence-overstates-adr`, 49회차(48은 PR 298이 먼저 적었다).
 - 승인(더하는 것): 화면 하나만 고쳤는데 비교용 사진을 모두 다시 찍어 21분을 기다렸다. 새 항목 `visual-update-all-stories-for-one-screen`, 1회차.
 - 기각: 티켓의 기준이 주소의 꼴이 틀린 경우를 적지 않아 처음 구현이 그 경우에 작업자를 멈추게 했다. 셀프 리뷰의 두 축이 잡았고, 리뷰가 제 몫을 한 것이다.
 - 기각: 시험 도우미의 반환 형식 `bool | None`, 긴 heredoc, 변이 표의 맞지 않는 표지. 이미 있는 검사와 훅과 도구가 그 자리에서 막고 알렸다.
