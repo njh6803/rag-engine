@@ -78,6 +78,8 @@ jobs:
     env:
       PYTHONUTF8: "1"
       RAG_TEST_DATABASE_URL: postgresql://rag_test:rag_test@127.0.0.1:5432/rag_test
+      RAG_TEST_QDRANT_URL: http://127.0.0.1:6333
+      RAG_TEST_QDRANT_API_KEY: rag-test-qdrant-key
     # 테스트 PostgreSQL. 로컬의 compose.test.yml 과 같은 이미지·역할이다(맞는지는 tests/tools/test_run_checks_database.py
     # 가 글자로 본다). 준비 신호를 기다린 뒤에 단계가 시작한다.
     services:
@@ -91,6 +93,19 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U rag_test -d rag_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+      qdrant:
+        image: qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d
+        env:
+          QDRANT__SERVICE__API_KEY: rag-test-qdrant-key
+          QDRANT__TELEMETRY_DISABLED: "true"
+          QDRANT__SERVICE__ENABLE_STATIC_CONTENT: "false"
+        ports:
+          - 127.0.0.1:6333:6333
+        options: >-
+          --health-cmd "bash -c ':> /dev/tcp/127.0.0.1/6333'"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
@@ -160,6 +175,8 @@ jobs:
     env:
       PYTHONUTF8: "1"
       RAG_TEST_DATABASE_URL: postgresql://rag_test:rag_test@127.0.0.1:5432/rag_test
+      RAG_TEST_QDRANT_URL: http://127.0.0.1:6333
+      RAG_TEST_QDRANT_API_KEY: rag-test-qdrant-key
     services:
       postgres:
         image: pgvector/pgvector:0.8.7-pg18-trixie
@@ -171,6 +188,19 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U rag_test -d rag_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+      qdrant:
+        image: qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d
+        env:
+          QDRANT__SERVICE__API_KEY: rag-test-qdrant-key
+          QDRANT__TELEMETRY_DISABLED: "true"
+          QDRANT__SERVICE__ENABLE_STATIC_CONTENT: "false"
+        ports:
+          - 127.0.0.1:6333:6333
+        options: >-
+          --health-cmd "bash -c ':> /dev/tcp/127.0.0.1/6333'"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
@@ -300,6 +330,8 @@ jobs:
           -e RAG_DATA_DIR=/data
           -e RAG_BACKUP_DIR=/backups
           -e RAG_ALLOWED_HOSTS=localhost
+          -e RAG_QDRANT_URL=http://qdrant:6333
+          -e RAG_QDRANT_API_KEY=ci
           -e RAG_DEFAULT_EMBEDDING_URL=http://embedding:80
           "${NAMESPACE}/rag-engine-server:${TAG}" rag-engine migrate
       - run: >
@@ -308,6 +340,8 @@ jobs:
           -e RAG_DATA_DIR=/data
           -e RAG_BACKUP_DIR=/backups
           -e RAG_ALLOWED_HOSTS=localhost
+          -e RAG_QDRANT_URL=http://qdrant:6333
+          -e RAG_QDRANT_API_KEY=ci
           "${NAMESPACE}/rag-engine-server:${TAG}"
       - run: |
           for _ in $(seq 1 30); do
@@ -400,6 +434,8 @@ jobs:
       PYTHONUTF8: "1"
       RAG_EVAL_DATABASE_URL: postgresql://rag_eval:rag_eval@127.0.0.1:55433/rag_eval
       RAG_EVAL_EMBEDDING_URL: http://127.0.0.1:18083
+      RAG_EVAL_QDRANT_URL: http://127.0.0.1:56334
+      RAG_EVAL_QDRANT_API_KEY: rag-eval-qdrant-key
       RAG_EVAL_DATA_DIR: /tmp/rag-eval-data
       RAG_EVAL_TEI_DATA: /tmp/rag-eval-tei
     steps:
@@ -496,6 +532,8 @@ jobs:
       PYTHONUTF8: "1"
       RAG_EVAL_DATABASE_URL: postgresql://rag_eval:rag_eval@127.0.0.1:55433/rag_eval
       RAG_EVAL_EMBEDDING_URL: http://127.0.0.1:18083
+      RAG_EVAL_QDRANT_URL: http://127.0.0.1:56334
+      RAG_EVAL_QDRANT_API_KEY: rag-eval-qdrant-key
       RAG_EVAL_DATA_DIR: /tmp/rag-eval-data
       RAG_EVAL_TEI_DATA: /tmp/rag-eval-tei
     steps:

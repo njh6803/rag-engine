@@ -126,6 +126,12 @@ pytest 작업 프로세스 여덟이 일을 받지 못한 채 약 11시간 남�
   사라질 수 있다. 재지 않았다. (1)(2)(3)(4)(6)(7)은 테스트로 고정하지 않았다. 55432 를 차지하는 가짜
   서버나 Docker 의 재생성을 시험에서 다루려면 이 PC 의 실제 서버와 부딪히거나 Docker 가 필요하다.
 
+시험용 Qdrant(qdrant-search 07). 데이터베이스와 같은 방식이다. `RAG_TEST_QDRANT_URL`(없으면
+`compose.test.yml` 의 기본 주소)이 `/readyz` 에 200 으로 답하는지 보고, 안 보이고 compose 가 여는
+곳(56333 포트)이면 같은 compose 파일을 띄운 뒤 주소와 키를 자식에게 넘긴다. 결과는 `test-qdrant`
+줄이다. 못 보는 것: (1) 키가 그 서버의 것과 맞는지는 보지 않는다. 틀리면 시험이 401 로 빨개진다.
+(2) 준비 판정은 평문 소켓이라 `https` 주소는 받지 않는다.
+
 못 보는 것: 제한 안에서 멈춘 검사는 제한까지 러너를 붙잡는다. 시간 제한과 Ctrl-C 의 테스트가
 윈도우의 `taskkill /T` 길은 이 PC 에서 재고, POSIX 의 프로세스 그룹 길은 CI 의 Linux 에서 잰다.
 그룹을 떠난 손자(제 세션을 새로 연 것)는 POSIX 에서 끝내지 못한다. CPU 가
@@ -168,6 +174,12 @@ TEST_DATABASE_ENV = "RAG_TEST_DATABASE_URL"
 # 본다
 TEST_DATABASE_URL = "postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test"
 COMPOSE_FILE = "compose.test.yml"
+TEST_QDRANT_URL_ENV = "RAG_TEST_QDRANT_URL"
+TEST_QDRANT_API_KEY_ENV = "RAG_TEST_QDRANT_API_KEY"
+# compose.test.yml 이 띄우는 Qdrant 의 주소와 키. 파일과 맞는지는
+# tests/tools/test_run_checks_qdrant.py 가 본다. 키는 시험 서버만의 공개된 값이다.
+TEST_QDRANT_URL = "http://127.0.0.1:56333"
+TEST_QDRANT_API_KEY = "rag-test-qdrant-key"
 # 첫 실행은 이미지를 받는다(설계 일지는 164MB 로 어림했다)
 _COMPOSE_UP_SECONDS = 600
 _PROBE_SECONDS = 2.0
@@ -344,8 +356,8 @@ def checks_for(staged: Sequence[str] | None) -> tuple[Check, ...]:
 
 
 def needs_test_database(environ: Mapping[str, str], staged: Sequence[str] | None) -> bool:
-    """pytest 를 돌리기 전에 테스트 PostgreSQL 을 준비해야 하는지. `SKIP=pytest` 이거나 문서만 바꾼
-    커밋(좁힌 시험은 데이터베이스를 쓰지 않는다)이면 아니다."""
+    """pytest 를 돌리기 전에 테스트 PostgreSQL 과 Qdrant 를 준비해야 하는지. `SKIP=pytest`
+    이거나 문서만 바꾼 커밋(좁힌 시험은 데이터베이스를 쓰지 않는다)이면 아니다."""
     return "pytest" not in skipped_ids(environ) and not docs_only(staged)
 
 
@@ -586,15 +598,16 @@ def database_problem(environ: Mapping[str, str]) -> str | None:
     return f"{_not_answering(*address)} {_how_to_start()}"
 
 
-def compose_up(cwd: Path = ROOT) -> None:
+def compose_up(cwd: Path = ROOT, services: tuple[str, ...] = ()) -> None:
     """`compose.test.yml` 을 띄우고 준비 신호까지 기다린다. 못 하면 이유 한 줄로 `DatabaseNotReady`.
+    `services` 를 주면 그 서비스만 띄운다.
 
     띄우는 명령은 검사와 같은 `run_one` 이 돌려, 시간 제한을 넘기면 프로세스 트리를 끝내고 출력
     파이프를 붙잡고 기다리지 않는다(docker 는 compose 플러그인을 자식으로 띄운다).
     """
     if shutil.which("docker") is None:
         raise DatabaseNotReady("docker 명령을 찾지 못했다. Docker 를 설치하고 켠 뒤 다시 친다")
-    command = ("docker", "compose", "-f", COMPOSE_FILE, "up", "-d", "--wait")
+    command = ("docker", "compose", "-f", COMPOSE_FILE, "up", "-d", "--wait", *services)
     outcome = run_one(Check("test-db-up", command, timeout=_COMPOSE_UP_SECONDS), cwd)
     if outcome.passed:
         return
@@ -638,6 +651,135 @@ def prepare_test_database(
     return url
 
 
+def _first_line(connection: socket.socket) -> bytes:
+    """응답의 첫 줄. 여러 조각으로 와도 줄 끝이나 256바이트까지 모은다."""
+    head = b""
+    while b"\r\n" not in head and len(head) < 256:
+        piece = connection.recv(256)
+        if not piece:
+            break
+        head += piece
+    return head.split(b"\r\n", 1)[0]
+
+
+def qdrant_answers(host: str, port: int) -> bool:
+    """host:port 의 서버가 `/readyz` 에 200 으로 답하는지. 연결만 되는 것은 답이 아니다(Docker 의
+    포트 전달은 안쪽 서버가 없어도 연결을 받고 끊는다)."""
+    try:
+        with socket.create_connection((host, port), timeout=_PROBE_SECONDS) as connection:
+            connection.sendall(b"GET /readyz HTTP/1.0\r\n\r\n")
+            words = _first_line(connection).split()
+    except (OSError, UnicodeError):
+        return False
+    return len(words) >= 2 and words[0].startswith(b"HTTP/") and words[1] == b"200"
+
+
+def _qdrant_address(url: str) -> tuple[str, int] | None:
+    """시험용 Qdrant 주소의 호스트와 포트. `http://` 주소가 아니면 None."""
+    try:
+        parts = urlsplit(url)
+        port = 80 if parts.port is None else parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "http" or not parts.hostname:
+        return None
+    return parts.hostname, port
+
+
+def _how_to_start_qdrant() -> str:
+    return (
+        "시험용 Qdrant 는 검사 러너(uv run python tools/run_checks.py)가 띄우거나"
+        f" `docker compose -f {COMPOSE_FILE} up -d --wait` 로 띄우고,"
+        f" {TEST_QDRANT_URL_ENV} 는 {TEST_QDRANT_URL} 로,"
+        f" {TEST_QDRANT_API_KEY_ENV} 는 {TEST_QDRANT_API_KEY} 로 둔다"
+    )
+
+
+def _bad_qdrant_url_message() -> str:
+    return (
+        f"{TEST_QDRANT_URL_ENV} 가 http:// 로 시작하고 호스트가 든 주소가 아니다"
+        " (값에 비밀이 들 수 있어 적지 않는다)"
+    )
+
+
+def _qdrant_not_answering(host: str, port: int) -> str:
+    return f"{TEST_QDRANT_URL_ENV} 가 가리키는 {host}:{port} 가 답하지 않는다."
+
+
+def qdrant_problem(environ: Mapping[str, str]) -> str | None:
+    """Qdrant 를 쓰는 시험이 시작해도 되는지. 안 되면 띄우는 길을 알리는 한 줄을 돌려준다
+    (`database_problem` 과 같은 일을 한다)."""
+    for name in (TEST_QDRANT_URL_ENV, TEST_QDRANT_API_KEY_ENV):
+        if not environ.get(name):
+            return f"{name} 가 없다. {_how_to_start_qdrant()}"
+    address = _qdrant_address(environ[TEST_QDRANT_URL_ENV])
+    if address is None:
+        return _bad_qdrant_url_message()
+    if qdrant_answers(*address):
+        return None
+    return f"{_qdrant_not_answering(*address)} {_how_to_start_qdrant()}"
+
+
+def compose_up_qdrant() -> None:
+    """Qdrant 만 띄운다. PostgreSQL 을 다른 포트에 따로 띄운 PC 에서 55432 를 다시 열려다
+    실패하지 않게 한다."""
+    compose_up(services=("qdrant",))
+
+
+def prepare_test_qdrant(
+    environ: Mapping[str, str],
+    start_server: Callable[[], None] = compose_up_qdrant,
+    is_up: Callable[[str, int], bool] = qdrant_answers,
+) -> tuple[str, str]:
+    """pytest 를 돌리기 전에 시험용 Qdrant 가 답하게 하고, 시험이 쓸 주소와 키를 돌려준다. 못 하면
+    이유 한 줄로 `DatabaseNotReady`. 띄우는 조건은 `prepare_test_database` 와 같다."""
+    url = environ.get(TEST_QDRANT_URL_ENV) or TEST_QDRANT_URL
+    key = environ.get(TEST_QDRANT_API_KEY_ENV) or TEST_QDRANT_API_KEY
+    address = _qdrant_address(url)
+    if address is None:
+        raise DatabaseNotReady(_bad_qdrant_url_message())
+    if is_up(*address):
+        return url, key
+    compose = _qdrant_address(TEST_QDRANT_URL)
+    if compose is None or address[1] != compose[1] or address[0] not in ("127.0.0.1", "localhost"):
+        raise DatabaseNotReady(
+            f"{_qdrant_not_answering(*address)} 그 서버를 켜거나, 값을 지우면"
+            f" 러너가 {COMPOSE_FILE} 로 띄운다"
+        )
+    start_server()
+    if not is_up(*address):
+        raise DatabaseNotReady(
+            f"{COMPOSE_FILE} 를 띄웠는데도 {address[0]}:{address[1]} 가 답하지 않는다."
+            f" `docker compose -f {COMPOSE_FILE} logs` 를 본다"
+        )
+    return url, key
+
+
+def _prepare(label: str, prepare: Callable[[], None], out: BinaryIO) -> bool:
+    """시험 서버 하나를 준비하고 결과 한 줄을 찍는다. 못 했으면 거짓."""
+    start = time.monotonic()
+    problem = ""
+    try:
+        prepare()
+    except DatabaseNotReady as error:
+        problem = f"{error}\n"
+    status = "Failed" if problem else "Passed"
+    out.write(status_line(label, f"{status} ({time.monotonic() - start:.1f}s)"))
+    out.write(problem.encode())
+    out.flush()
+    return not problem
+
+
+def _set_database_env() -> None:
+    os.environ[TEST_DATABASE_ENV] = prepare_test_database(os.environ)
+
+
+def _set_qdrant_env() -> None:
+    url, key = prepare_test_qdrant(os.environ)
+    os.environ[TEST_QDRANT_URL_ENV] = url
+    os.environ[TEST_QDRANT_API_KEY_ENV] = key
+
+
 def main() -> int:
     out = sys.stdout.buffer
     prepared = True
@@ -645,17 +787,9 @@ def main() -> int:
     if docs_only(staged) and "pytest" not in skipped_ids(os.environ):
         out.write(status_line("docs-only", "pytest 를 문서 시험 여섯으로 좁혔다"))
     if needs_test_database(os.environ, staged):
-        start = time.monotonic()
-        problem = ""
-        try:
-            os.environ[TEST_DATABASE_ENV] = prepare_test_database(os.environ)
-        except DatabaseNotReady as error:
-            prepared = False
-            problem = f"{error}\n"
-        status = "Passed" if prepared else "Failed"
-        out.write(status_line("test-db", f"{status} ({time.monotonic() - start:.1f}s)"))
-        out.write(problem.encode())
-        out.flush()
+        database = _prepare("test-db", _set_database_env, out)
+        qdrant = _prepare("test-qdrant", _set_qdrant_env, out)
+        prepared = database and qdrant
     code = run(checks_for(staged), os.environ, ROOT, out)
     return code if prepared else 1
 

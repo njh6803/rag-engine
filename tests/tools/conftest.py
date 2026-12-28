@@ -18,6 +18,8 @@ from tests.support.eval_world import (
     DATA_DIR_ENV,
     DATABASE_ENV,
     EMBEDDING_ENV,
+    QDRANT_API_KEY_ENV,
+    QDRANT_URL_ENV,
     RERANKER_ENV,
     World,
 )
@@ -78,8 +80,8 @@ def claude_url(
 def world(
     empty_eval_database_url: str, tei_url: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> World:
-    """개발자 셸의 `RAG_*`를 지우고(시험이 쓰는 `RAG_TEST_DATABASE_URL`은 남긴다) 평가 전용 이름
-    셋을 준다. 작업 폴더는 빈 폴더다."""
+    """개발자 셸의 `RAG_*`를 지우고(시험이 쓰는 `RAG_TEST_DATABASE_URL`은 남긴다) 평가 전용 이름의
+    값을 준다. 작업 폴더는 빈 폴더다."""
     for name in [name for name in os.environ if name.startswith("RAG_")]:
         if name != "RAG_TEST_DATABASE_URL":
             monkeypatch.delenv(name)
@@ -90,4 +92,7 @@ def world(
     monkeypatch.setenv(DATABASE_ENV, empty_eval_database_url)
     monkeypatch.setenv(DATA_DIR_ENV, str(data_dir))
     monkeypatch.setenv(EMBEDDING_ENV, tei_url)
+    # 평가 도구는 아직 Qdrant에 붙지 않아 주소는 닫힌 포트다.
+    monkeypatch.setenv(QDRANT_URL_ENV, "http://127.0.0.1:1")
+    monkeypatch.setenv(QDRANT_API_KEY_ENV, "eval-qdrant-key")
     return World(empty_eval_database_url, data_dir, tei_url, work_dir)

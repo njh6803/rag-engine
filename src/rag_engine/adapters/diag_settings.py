@@ -34,8 +34,13 @@ class Handling(StrEnum):
     WITHHELD = "withheld"
 
 
-_WITHHELD: Final = ("database_url", "pg_tools_prefix")
-_HOST_PORT: Final = ("default_embedding_url", "default_reranker_url", "admin_page_url")
+_WITHHELD: Final = ("database_url", "pg_tools_prefix", "qdrant_api_key")
+_HOST_PORT: Final = (
+    "default_embedding_url",
+    "default_reranker_url",
+    "admin_page_url",
+    "qdrant_url",
+)
 _VERBATIM: Final = (
     # 폴더
     "data_dir",

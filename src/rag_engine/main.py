@@ -239,8 +239,8 @@ def _exit_unless_ok(exit_code: int) -> None:
 
 
 def _with_settings(command: Callable[[Settings], int]) -> int:
-    """설정을 읽어 명령을 돌린다. 설정 오류는 칸 이름만 알리고 종료 코드 1로 끝낸다(오류 메시지는
-    값이 아니라 칸 이름만 싣는다, `load_settings`)."""
+    """설정을 읽어 명령을 돌린다. 설정 오류는 칸 이름과 오류 유형(또는 고정 글의 까닭)을 알리고
+    종료 코드 1로 끝낸다(오류 메시지는 입력 값을 싣지 않는다, `load_settings`)."""
     try:
         return command(load_settings())
     except ConfigurationError as error:

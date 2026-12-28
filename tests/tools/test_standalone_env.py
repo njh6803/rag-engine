@@ -92,7 +92,7 @@ def test_픽스처가_쓰는_함수가_묶음_폴더의_env를_시험용_이름�
     assert parsed["POSTGRES_PASSWORD"] == "password"
 
 
-def test_채울_칸은_필수_값_넷과_같다() -> None:
+def test_채울_칸은_필수_값_다섯과_같다() -> None:
     assert set(env_values(TEST_NAMESPACE, VERSION, "password")) == set(
         STANDALONE_MODULE.REQUIRED_VALUES
     )

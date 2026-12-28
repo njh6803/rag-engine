@@ -236,7 +236,7 @@ jobs:
       # 문턱의 종료 코드가 0 이면 지나고, 2 면 노트 맨 위에 경고를 싣고 릴리스는 낸다. 그 밖이면 점검이 실패한 것이라 릴리스가
       # 실패한다(점검 결과가 없는 릴리스를 내지 않는다). DB 는 실행마다 새로 받는다. 묵은 DB 로 점검하면 새 취약점을 놓치고,
       # 풀어 둔 크기가 3.2GiB 라 캐시에 두면 저장소의 캐시 한도(10GB)를 잡아먹는다. 이미지 셋은 같은 볼륨을 쓴다. 바깥 이미지
-      # (nginx, PostgreSQL, TEI)는 점검하지 않는다.
+      # (nginx, PostgreSQL, Qdrant, TEI)는 점검하지 않는다.
       - name: 점검
         id: scan
         if: steps.plan.outputs.release == 'true'

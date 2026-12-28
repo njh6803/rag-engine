@@ -4,7 +4,7 @@
 
 **Blocked by:** 없음. 바로 시작할 수 있고 01과 나란히 갈 수 있다.
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] 설정 `RAG_QDRANT_URL`과 `RAG_QDRANT_API_KEY`를 필수로 더한다. 키는 `/run/secrets` 아래의 파일로도 받는다. 비었거나 HTTP 머리에 실을 수 없는 글자가 들면 뜰 때 설정 오류로 멈추고, 오류에는 설정의 이름과 까닭만 나오고 값은 나오지 않는다(명세 "설정"). 설정의 설명에 `http` 주소를 적으면 키와 벡터가 암호화되지 않은 채 나간다고 적는다(명세 "단독 설치와 보안").
 - [ ] 두 설정의 진단 묶음 분류를 더한다. 키는 싣지 않고 주소는 호스트와 포트만 싣는다(`tests/adapters/test_diag_settings.py`).
