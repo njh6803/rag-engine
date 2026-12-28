@@ -57,6 +57,10 @@ _SOURCE_JOB_ACTIVE: Final = sa.text(
 _RECONCILE_KEY: Final = sa.text("(options ->> 'knowledge_base_id')")
 _RECONCILE_QUEUED: Final = sa.text("kind = 'reconcile_knowledge_base' AND status = 'queued'")
 _RECONCILE_UNIQUE_INDEX: Final = "uq_jobs_reconcile_knowledge_base_queued"
+_DOCUMENT_UNIQUE_INDEX: Final = "uq_jobs_document_id_queued"
+# 색인 작업과 맞추기 작업을 다시 예약해 대기로 되돌리다 걸릴 수 있는 대기 작업의 유일 색인. 걸렸으면
+# 다른 대기 작업이 있는 것이다.
+_QUEUED_UNIQUE_INDEXES: Final = frozenset({_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX})
 _NON_INDEX_KINDS: Final = sorted(kind.value for kind in NON_INDEX_JOB_KINDS)
 
 
@@ -584,12 +588,12 @@ class PostgresJobQueue:
             )
             .returning(jobs.c.id)
         )
-        if job.kind is not JobKind.RECONCILE_KNOWLEDGE_BASE:
-            return (await self._connection.execute(statement)).first() is not None
-        # 같은 지식베이스에 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 위 조건은 그 작업을 보지
-        # 못하고, 쓰기가 유일 색인에서 그 쪽의 커밋을 기다렸다가 위반으로 끝난다. 그 위반은 다른
-        # 대기 작업이 있는 것과 같은 결과라 저장점으로 되돌려 `False`로 알린다. 이 작업 단위는
-        # 이어서 이 작업을 실패로 끝낼 수 있다.
+        # 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 위 조건은 그 작업을 보지 못하고, 쓰기가 유일
+        # 색인에서 그 쪽의 커밋을 기다렸다가 위반으로 끝난다. 색인 작업은 맞추기 작업의 색인 작업
+        # 넣기(다시 예약이 잡는 문서 행·지식베이스 행 잠금에 막히지 않는다)와, 맞추기 작업은 맞추기
+        # 작업을 넣는 쪽(소속을 바꾸는 요청, 정리 작업 등)과 이렇게 겹친다. 그 위반은 다른 대기
+        # 작업이 있는 것과 같은 결과라 저장점으로 되돌려 `False`로 알린다. 이 작업 단위는 이어서 이
+        # 작업을 실패로 끝낼 수 있다.
         try:
             async with self._connection.begin_nested():
                 rescheduled = await self._connection.execute(statement)
@@ -597,7 +601,7 @@ class PostgresJobQueue:
             original = error.orig
             if (
                 isinstance(original, psycopg.errors.UniqueViolation)
-                and original.diag.constraint_name == _RECONCILE_UNIQUE_INDEX
+                and original.diag.constraint_name in _QUEUED_UNIQUE_INDEXES
             ):
                 return False
             raise
