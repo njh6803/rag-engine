@@ -19,7 +19,7 @@ from uuid import UUID
 from rag_engine.app.admin_knowledge_bases import version_numbers
 from rag_engine.app.evidence_check import (
     CheckTarget,
-    check_stored_evidence,
+    check_and_record_evidence,
     read_check_target,
 )
 from rag_engine.app.knowledge_base_checks import checked_description
@@ -185,7 +185,7 @@ async def _check_set(unit_of_work: UnitOfWork, set_id: UUID) -> _CheckedSet:
     async with unit_of_work.begin() as transaction:
         stored = await transaction.evaluation_queries.list_set_evidence(set_id)
         target = await read_check_target(transaction, set_id)
-    assessment = await check_stored_evidence(
+    assessment = await check_and_record_evidence(
         unit_of_work, set_id, [row.evidence for row in stored], stored
     )
     return _CheckedSet(stored, assessment, _attention(stored, assessment, target))

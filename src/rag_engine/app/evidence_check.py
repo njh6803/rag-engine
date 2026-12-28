@@ -55,7 +55,7 @@ async def read_check_target(transaction: Transaction, set_id: UUID) -> CheckTarg
     )
 
 
-async def check_stored_evidence(
+async def check_and_record_evidence(
     unit_of_work: UnitOfWork,
     set_id: UUID,
     evidence: Collection[ExpectedEvidence],

@@ -93,6 +93,28 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다. 커밋 전
 
 범위 35개 파일, 지적 0건이다. 모두 코드를 읽고 판정했고 시험이나 함수는 돌리지 않았다. 새 시험과 도우미와 프로브는 읽지 않았다고 했다. 위 "밀 주장" 넷은 코드와 어긋나지 않았다.
 
+## PR 283의 첫 봇 회차
+
+커밋 `0b4caec`으로 PR을 열었다. claude-review는 Critical과 Major가 없다고 했고 지적 둘과 본문의 물음 하나를 냈다. CodeRabbit은 사용 한도에 걸려 리뷰하지 않았다.
+
+- [Minor] `check_stored_evidence`가 결과를 돌려주면서 저장도 하는데 이름에 드러나지 않는다. 고쳤다. 이름을 `check_and_record_evidence`로 바꿨다. 셀프 리뷰 표준 축 9는 동작을 명세가 정했다는 까닭으로 남겼는데, 이름은 동작을 두고도 바꿀 수 있었다. 이름만 바꾼 고침이라 셀프 리뷰 두 축을 다시 돌리지 않았다.
+- [Nit] 응답 모델이 도메인 열거 `EvidenceProblem`을 그대로 쓴다. 보류했다. 까닭이 늘면 계약 파일을 견주는 시험이 빨개지고, 봇도 위반이 아니라고 적었다.
+- PR 본문의 이미지 태그 물음에 답이 없다. PR 서식은 칸을 지우거나 뜻을 바꿨을 때만 그 물음에 답하게 한다. 이 PR은 칸을 더하기만 해서 해당하지 않는다고 본문에 적었다.
+
+## 회고
+
+후보 일곱, 승인 다섯(모두 대기열), 기각 둘, 넘김 0.
+
+- 승인, 회차: 클라우드 컨테이너에서 `origin/HEAD`가 없어 `/security-review`가 한 번 멈췄고 Docker 데몬을 손으로 띄웠다. 대기열 `cloud-session-manual-setup`, 16회차.
+- 승인, 회차: `tools/wait_ci.py`를 클라우드에서 쓸 수 없어 체크 런을 손으로 읽었다. 대기열 `wait-ci-gh-pr-view-in-cloud`, 2회차. 고침이지만 이 티켓의 범위 밖이라 여기서 반영하지 않는다.
+- 승인, 회차: `merge.md`가 커서 앞부분만 잘라 읽었다. 대기열 `merge-md-exceeds-read-cap`, 8회차.
+- 승인, 회차: CodeRabbit의 첫 리뷰가 사용 한도에 걸렸다. 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`, 24회차.
+- 승인, 새 항목: 기존 시험을 고치며 `document_id`의 빈 값을 보던 단언을 빠뜨렸다. 대기열 `edited-test-drops-assertion`, 1회차. 더하는 것이라 다섯 번째에 반영한다.
+- 기각: 구현하며 쓴 거짓인 문장 여럿(명세 축 5, 표준 축 1~5). 리뷰가 잡도록 둔 기준이고 셀프 리뷰가 잡았다. 리뷰를 반영하며 쓴 문장이 아니라 대기열 `review-fix-sentence-overstates-adr`의 회차로도 세지 않는다.
+- 기각: 변이 표의 표지 문구 둘을 고쳤다. `tools/mutate.py`가 그 자리에서 알렸다.
+
+만료할 항목은 없었다. 회차 5 이상인 항목의 반영은 이 기능의 마지막 티켓 뒤의 chore가 맡는다.
+
 ## 다음
 
 - 이 PR이 병합되면 06(`06-evaluation-set-csv-api.md`)과 07(`07-evaluation-set-screens.md`)이 풀린다. 09는 02도 기다린다. 05가 남긴 메모는 각 티켓의 `## Comments`에 있다.

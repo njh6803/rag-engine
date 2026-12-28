@@ -25,7 +25,7 @@ from uuid import UUID
 from rag_engine.app.evidence_check import (
     CheckTarget,
     assess_evidence,
-    check_stored_evidence,
+    check_and_record_evidence,
     known_checks,
     read_check_target,
 )
@@ -325,7 +325,7 @@ async def _read_with_checks(
 
 async def _check(unit_of_work: UnitOfWork, set_id: UUID, read: _ReadQueries) -> list[CheckedQuery]:
     evidence = [item for query in read.queries for item in query.evidence]
-    assessment = await check_stored_evidence(unit_of_work, set_id, evidence, read.stored)
+    assessment = await check_and_record_evidence(unit_of_work, set_id, evidence, read.stored)
     return [CheckedQuery(query, assessment, read.target) for query in read.queries]
 
 
