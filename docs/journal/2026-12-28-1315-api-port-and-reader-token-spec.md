@@ -379,10 +379,12 @@ HIGH·MEDIUM 취약점은 찾지 못했습니다. 다만 명세를 적힌 대로
 
 16:25에 [PR 291](https://github.com/njh6803/rag-engine/pull/291)을 `a269fce5`로 열었다. 그 커밋의 검사는 `verify`까지 모두 통과했다.
 
-- **claude-review 첫 회차.** "지적 없음."이다.
-- **CodeRabbit은 아직 리뷰하지 못했다.** 이 저장소에서는 스스로 돌지 않아 16:26에 `@coderabbitai review`를 남겼고, 무료 한도에 걸려 40분 뒤에 풀린다는 답을 받았다. 한 번도 리뷰받지 못한 PR이라, 사용자가 PR을 지켜보라고 한 뒤에 한도가 풀리는 때에 다시 요청하도록 예약했다.
+- **claude-review.** `a269fce5`, `100390dd`, `26948f20`에서 한 번씩 돌았고 모두 "지적 없음."이다.
+- **CodeRabbit의 리뷰 없이 병합하기로 했다.** 이 저장소에서는 스스로 돌지 않아 16:26에 `@coderabbitai review`를 남겼고, 무료 한도에 걸려 40분 뒤에 풀린다는 답을 받았다. 17:07에 풀린 한도는 [PR 289](https://github.com/njh6803/rag-engine/pull/289)가 먼저 썼고, 10초 뒤에 요청한 [PR 288](https://github.com/njh6803/rag-engine/pull/288)은 거절됐다. 이 PR에서 또 요청해도 거절될 것이라 요청하지 않고, 다음 한도(18:07쯤)까지 기다릴지 리뷰 없이 병합할지를 사용자에게 물었다. 사용자는 17:38쯤 병합을 골랐다. 이 PR에서 CodeRabbit의 리뷰를 받은 커밋은 없다.
 - **dev와 충돌했다.** 16:44에 [PR 283](https://github.com/njh6803/rag-engine/pull/283)이 병합되어 dev가 `f6d9828d`로 갔다. 두 브랜치가 함께 회차를 더한 대기열 항목 셋(`cloud-session-manual-setup`, `coderabbit-limit-leaves-reflect-commit-unreviewed`, `wait-ci-gh-pr-view-in-cloud`)의 승인 줄이 충돌했다. PR 283의 수를 비워 두고 적었으므로 수는 겹치지 않았다. `git merge -X theirs origin/dev`로 겹친 줄만 dev의 글로 합치고(`46d49757`), 이 브랜치의 회차는 그다음 커밋에서 뒤에 다시 실었다. 함께 고친 다른 파일은 없다.
 - **PR 283은 명세가 정한 것을 바꾸지 않는다.** 그 PR이 바꾼 파일 가운데 명세가 근거로 든 것은 `ports.py`와 `server/app.py`이고, 토큰의 저장과 허용 호스트는 그대로다. `TokenStore`를 쓰는 곳도 늘지 않았다(`git grep`으로 앞뒤를 대 보았다). 명세의 "코드를 읽은 근거"에 합친 커밋과 바뀐 것을 고쳐 적었다.
+- **병합하려는 동안 dev가 두 번 더 움직였다.** 승인을 받고 병합하기 직전에 보니 17:32에 PR 289가 병합되어 있어 dev를 합쳤다(`26948f20`). 함께 고친 파일은 없었다. 그 커밋의 검사를 기다리던 17:54에 PR 288이 병합되어 dev가 `8f8d5ee8`로 갔고, 대기열 항목 열의 승인 줄이 충돌했다. PR 283 때와 같은 길로 합치고(`f0eb660d`) 이 브랜치의 회차를 다음 커밋에서 다시 실었다. 두 PR이 서로의 수를 비켜 적어 두어 수는 겹치지 않았다.
+- **PR 288과 289도 명세가 정한 것을 바꾸지 않는다.** 명세가 근거로 든 파일 가운데 두 PR이 고친 것은 없다. PR 288이 다른 명세와 ADR 0034, 0039, 0047에 더한 것은 query-server를 지으면 달라질 것을 알리는 표시와 이력이고, 명세가 ADR 0047에서 가져온 것(API 포트가 여는 경로)은 그대로다. 열려 있는 [PR 292](https://github.com/njh6803/rag-engine/pull/292)(change-log 티켓)는 이 명세가 넘긴 토큰 저장의 차례를 그 기능의 명세와 티켓 01에 이미 적었다(그 브랜치의 `90b8ac27`을 읽었다).
 
 ## 회고
 
@@ -421,7 +423,7 @@ HIGH·MEDIUM 취약점은 찾지 못했습니다. 다만 명세를 적힌 대로
 PR을 연 뒤에 더 센 것(위의 후보 스물넷에는 들지 않는다. 사건은 위 "PR 봇 회차"에 있다):
 
 - PR 291의 첫 리뷰 요청이 CodeRabbit의 무료 한도에 걸렸다. `coderabbit-limit-leaves-reflect-commit-unreviewed` 30회차.
-- PR 283과 대기열 항목 셋의 승인 줄이 충돌했다. `queue-round-collision-after-expiry` 17회차.
+- PR 283과 대기열 항목 셋의 승인 줄이 충돌했다. `queue-round-collision-after-expiry` 17회차. 그 뒤 PR 288과 항목 열의 승인 줄이 또 충돌했으나 같은 PR의 일이라 회차를 더하지 않는다.
 
 일지에만 남기는 것:
 
