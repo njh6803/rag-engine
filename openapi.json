@@ -6308,6 +6308,26 @@
         ],
         "title": "ErrorCode"
       },
+      "EvaluatedKnowledgeBaseResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "지식베이스의 이름"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "EvaluatedKnowledgeBaseResponse"
+      },
       "EvaluationOptionsResponse": {
         "properties": {
           "max_queries": {
@@ -6474,6 +6494,19 @@
             "title": "Created At",
             "description": "만든 때(UTC)"
           },
+          "query_count": {
+            "type": "integer",
+            "title": "Query Count",
+            "description": "세트의 질의 수"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "세트의 질의에 붙은 꼬리표. 한 번씩, 글자 순"
+          },
           "document_count": {
             "type": "integer",
             "title": "Document Count",
@@ -6498,6 +6531,8 @@
           "description",
           "modified_at",
           "created_at",
+          "query_count",
+          "tags",
           "document_count",
           "needs_check",
           "knowledge_bases"
@@ -6507,6 +6542,11 @@
       },
       "EvaluationSetListResponse": {
         "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "쪽과 무관한 평가 세트의 전체 수"
+          },
           "evaluation_sets": {
             "items": {
               "$ref": "#/components/schemas/EvaluationSetSummaryResponse"
@@ -6517,6 +6557,7 @@
         },
         "type": "object",
         "required": [
+          "total",
           "evaluation_sets"
         ],
         "title": "EvaluationSetListResponse"
@@ -6591,6 +6632,19 @@
             "title": "Created At",
             "description": "만든 때(UTC)"
           },
+          "query_count": {
+            "type": "integer",
+            "title": "Query Count",
+            "description": "세트의 질의 수"
+          },
+          "evaluated_knowledge_bases": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluatedKnowledgeBaseResponse"
+            },
+            "type": "array",
+            "title": "Evaluated Knowledge Bases",
+            "description": "이 세트의 평가가 대기 중이거나 한 번이라도 돌기 시작한 지식베이스. 이름순이고, 그런 지식베이스가 없으면 비어 있다"
+          },
           "needs_check_count": {
             "type": "integer",
             "title": "Needs Check Count",
@@ -6604,6 +6658,8 @@
           "description",
           "modified_at",
           "created_at",
+          "query_count",
+          "evaluated_knowledge_bases",
           "needs_check_count"
         ],
         "title": "EvaluationSetSummaryResponse",

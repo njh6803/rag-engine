@@ -1,9 +1,10 @@
 """평가 세트의 관리 API(eval-screen 명세 "관리 API"). 관리자, 시스템 관리자, 관리 토큰이 부른다
 (`operate`). 경로의 `v1`이 버전이다(원칙 VII). 평가는 MCP로 열지 않는다.
 
-`GET /evaluation-sets`는 최근에 만든 세트부터 내고 `limit`과 `after`로 이어 읽는다. 세트마다 기대
-근거가 지금 문서와 맞지 않는 질의의 수를 싣는다. `GET /evaluation-sets/{set_id}`는 그 수를 까닭마다
-나누고, 세트의 문서가 지식베이스마다 몇 건 들어 있는지를 더한다.
+`GET /evaluation-sets`는 최근에 만든 세트부터 내고 `limit`과 `after`로 이어 읽으며 세트의 전체 수를
+함께 낸다. 세트마다 질의의 수, 기대 근거가 지금 문서와 맞지 않는 질의의 수, 평가를 돌린
+지식베이스를 싣는다. `GET /evaluation-sets/{set_id}`는 확인할 질의의 수를 까닭마다 나누고, 쓰인
+꼬리표와 세트의 문서가 지식베이스마다 몇 건 들어 있는지를 더한다.
 `POST /evaluation-sets`는 질의가 없는 세트를 만들고 201, `PATCH /evaluation-sets/{set_id}`는 이름과
 설명 가운데 보낸 것만 고치고("수정한 때"는 그대로다), `DELETE …`는 세트를 삭제하고 204다. 세트에
 딸린 질의와 기대 근거, 평가 실행과 평가 일정도 함께 삭제된다.
@@ -102,9 +103,21 @@ class EvaluationSetResponse(BaseModel):
         )
 
 
+class EvaluatedKnowledgeBaseResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    name: str = Field(description="지식베이스의 이름")
+
+
 class EvaluationSetSummaryResponse(EvaluationSetResponse):
     """평가 세트 목록의 한 줄."""
 
+    query_count: int = Field(description="세트의 질의 수")
+    evaluated_knowledge_bases: list[EvaluatedKnowledgeBaseResponse] = Field(
+        description="이 세트의 평가가 대기 중이거나 한 번이라도 돌기 시작한 지식베이스. "
+        "이름순이고, 그런 지식베이스가 없으면 비어 있다"
+    )
     needs_check_count: int = Field(
         description="기대 근거가 지금 문서와 맞지 않아 확인이 필요한 질의의 수"
     )
@@ -113,13 +126,19 @@ class EvaluationSetSummaryResponse(EvaluationSetResponse):
     def of_summary(summary: EvaluationSetSummary) -> "EvaluationSetSummaryResponse":
         return EvaluationSetSummaryResponse(
             **EvaluationSetResponse.of(summary.evaluation_set).model_dump(),
+            query_count=summary.query_count,
             needs_check_count=summary.needs_check_count,
+            evaluated_knowledge_bases=[
+                EvaluatedKnowledgeBaseResponse(id=line.id, name=line.name)
+                for line in summary.evaluated_knowledge_bases
+            ],
         )
 
 
 class EvaluationSetListResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    total: int = Field(description="쪽과 무관한 평가 세트의 전체 수")
     evaluation_sets: list[EvaluationSetSummaryResponse]
 
 
@@ -202,6 +221,8 @@ class KnowledgeBaseCoverageResponse(BaseModel):
 class EvaluationSetDetailResponse(EvaluationSetResponse):
     """평가 세트 하나와, 그 기대 근거를 지금 문서에 대어 본 결과."""
 
+    query_count: int = Field(description="세트의 질의 수")
+    tags: list[str] = Field(description="세트의 질의에 붙은 꼬리표. 한 번씩, 글자 순")
     document_count: int = Field(
         description="기대 근거가 가리키는 서로 다른 문서의 수. 없거나 삭제된 문서도 센다"
     )
@@ -214,6 +235,8 @@ class EvaluationSetDetailResponse(EvaluationSetResponse):
     def of_report(report: EvaluationSetReport) -> "EvaluationSetDetailResponse":
         return EvaluationSetDetailResponse(
             **EvaluationSetResponse.of(report.evaluation_set).model_dump(),
+            query_count=report.query_count,
+            tags=list(report.tags),
             document_count=report.document_count,
             needs_check=NeedsCheckResponse.of(report.attention),
             knowledge_bases=[
@@ -233,7 +256,10 @@ def build_admin_evaluation_set_router(
     ) -> EvaluationSetListResponse:
         found = await list_evaluation_sets(unit_of_work, limit, after)
         return EvaluationSetListResponse(
-            evaluation_sets=[EvaluationSetSummaryResponse.of_summary(item) for item in found]
+            total=found.total,
+            evaluation_sets=[
+                EvaluationSetSummaryResponse.of_summary(item) for item in found.summaries
+            ],
         )
 
     @router.post(

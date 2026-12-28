@@ -1,0 +1,167 @@
+# 티켓 07(화면에서 평가 세트를 만들고 고친다)의 화면 시험 가운데, 구현과 함께 썼거나 구현 전에 돌리지 않아 빨강을 본 적 없는
+# 것이 정말 그 동작을 재는지 코드를 깨뜨려 본다. 리뷰를 반영하며 빨강을 본 시험(format/evaluationForms.test.ts 와 페이지 시험
+# 여섯)은 고르지 않았다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/evaluation_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "문서를 찾지 못한 까닭의 말을 바꾼다"
+runner = "vitest"
+tests = ["apps/admin/format/evaluations.test.ts"]
+expect = "red"
+expect_output = ["문서가 없는 것이"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluations.ts"
+old = '''  document_not_found: () => "문서를 찾지 못한 것",'''
+new = '''  document_not_found: () => "문서가 없는 것",'''
+
+[[mutation]]
+name = "삭제된 문서 까닭의 말을 바꾼다"
+runner = "vitest"
+tests = ["apps/admin/format/evaluations.test.ts"]
+expect = "red"
+expect_output = ["문서가 지워진 것이"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluations.ts"
+old = '''  document_deleted: () => "문서가 삭제된 것",'''
+new = '''  document_deleted: () => "문서가 지워진 것",'''
+
+[[mutation]]
+name = "글귀 까닭의 말을 그림의 옛 말로 바꾼다"
+runner = "vitest"
+tests = ["apps/admin/format/evaluations.test.ts"]
+expect = "red"
+expect_output = ["문서가 수정되어 글귀가 없는 것이"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluations.ts"
+old = '''  passage_not_in_document: () => "글귀가 문서에 없는 것",'''
+new = '''  passage_not_in_document: () => "문서가 수정되어 글귀가 없는 것",'''
+
+[[mutation]]
+name = "쪽 까닭의 말을 바꾼다"
+runner = "vitest"
+tests = ["apps/admin/format/evaluations.test.ts"]
+expect = "red"
+expect_output = ["그 쪽이 없는 것이"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluations.ts"
+old = '''  page_not_in_document: () => "쪽이 문서에 없는 것",'''
+new = '''  page_not_in_document: () => "그 쪽이 없는 것",'''
+
+[[mutation]]
+name = "지식베이스에 없는 문서 까닭에 지식베이스 이름을 빼먹는다"
+runner = "vitest"
+tests = ["apps/admin/format/evaluations.test.ts"]
+expect = "red"
+expect_output = ["최근에 돌린 곳에 없는 문서를"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluations.ts"
+old = '''    `최근에 돌린 ${knowledgeBase}에 없는 문서를 가리키는 것`,'''
+new = '''    `최근에 돌린 곳에 없는 문서를 가리키는 것`,'''
+
+[[mutation]]
+name = "둘째 근거의 까닭을 질의 줄에서 숨긴다"
+runner = "vitest"
+tests = ["apps/admin/format/evaluations.test.ts"]
+expect = "red"
+expect_output = ["hidden: 2 } to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluations.ts"
+old = '''  const shown = evidence.filter((line, index) => index === 0 || line.problem !== null);'''
+new = '''  const shown = evidence.filter((_line, index) => index === 0);'''
+
+[[mutation]]
+name = "없는 문서도 누를 수 있게 한다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx"]
+expect = "red"
+expect_output = ['expected <a ']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueries.tsx"
+old = '''            {line.document_id === null ? ('''
+new = '''            {line.key === "" ? ('''
+
+[[mutation]]
+name = "기대 근거 스물한 번째를 더 넣게 한다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx"]
+expect = "red"
+expect_output = ['expected false to be true']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryDialog.tsx"
+old = '''value.evidence.length >= MAX_EVIDENCE}'''
+new = '''value.evidence.length > MAX_EVIDENCE}'''
+
+[[mutation]]
+name = "거르기를 주소에 싣지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx"]
+expect = "red"
+expect_output = ["expected '' to be '?needs_check=true'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationSetPage.tsx"
+old = '''    writeFilterToAddress(next);'''
+new = '''    void writeFilterToAddress;'''
+
+[[mutation]]
+name = "저장된 자동 문체를 사람이 고른 값으로 되돌려 보낸다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx"]
+expect = "red"
+expect_output = ['Unable to find an element with the text: 자동']
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationForms.ts"
+old = '''query.style_auto ? null : query.style,'''
+new = '''query.style,'''
+
+[[mutation]]
+name = "세트를 지운 뒤 목록으로 가지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx"]
+expect = "red"
+expect_output = ['expected [] to deeply equal']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationSetPage.tsx"
+old = '''            goTo("/evaluations?tab=sets");'''
+new = '''            void goTo;'''
+
+[[mutation]]
+name = "세트가 없어도 탭을 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationsPage.test.tsx"]
+expect = "red"
+expect_output = ['expected <button id="tab-sets"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationsPage.tsx"
+old = '''      {total === 0 ? null : (
+        <Tabs'''
+new = '''      {total < 0 ? null : (
+        <Tabs'''
+
+[[mutation]]
+name = "세트를 만든 뒤 그 세트의 화면으로 가지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationsPage.test.tsx"]
+expect = "red"
+expect_output = ["expected [ '/evaluations' ] to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationSetActions.tsx"
+old = '''goTo(`/evaluations/sets/${result.value.id}`);'''
+new = '''goTo("/evaluations");'''

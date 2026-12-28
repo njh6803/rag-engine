@@ -18,3 +18,7 @@
 - [ ] `src/rag_engine/app/eval_compare.py`의 머리 주석("admin이 평가를 화면으로 열 때 함께 쓴다")을 사실에 맞게 고친다. 화면의 비교는 따로 지었고 그 유스케이스는 명령줄 도구만 쓴다(명세 "비교", `.scratch/eval-screen/plan.md`).
 - [ ] 사진 비교에 그림 넷과 정답 문서 비율@10이 든 비교 표를 넣는다.
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+
+## Comments
+
+- 07이 남긴 메모: 평가 세트 화면의 "문서가 든 지식베이스" 표(그림 `set`)에는 "최근 평가" 칸이 있는데, 07은 평가 실행의 지표를 읽을 길이 없어 그 칸을 짓지 않았다. 짝 화면을 짓는 이 티켓이 칸과 짝 화면으로 가는 링크를 더한다. 표는 `web/apps/admin/components/organisms/EvaluationSetOverview.tsx`에 있다.

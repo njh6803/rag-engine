@@ -25,6 +25,12 @@ export function aGroupId(name: string): string {
   return `0190f2c1-0000-7000-8001-${twelveHex(`group:${name}`)}`;
 }
 
+/** 이름에서 정한 UUID. 평가 세트와 그 안의 질의, 기대 근거의 문서에 쓴다(`kind` 로 가른다). */
+export function anEvaluationId(kind: "set" | "query" | "document", name: string): string {
+  const block = { set: "8002", query: "8003", document: "8004" }[kind];
+  return `0190f2c1-0000-7000-${block}-${twelveHex(`${kind}:${name}`)}`;
+}
+
 /** 값이 UUID 모양인지 본다. 화면이 서버에 보낸 값이 이름이 아니라 UUID 인지 시험이 확인할 때 쓴다. */
 export function isUuid(value: string): boolean {
   return UUID_SHAPE.test(value);
