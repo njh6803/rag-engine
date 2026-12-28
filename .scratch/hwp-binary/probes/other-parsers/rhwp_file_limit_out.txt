@@ -1,0 +1,4 @@
+doc-01	free_code=0 free_kb=309 limit_kb=64 capped_code=-25 capped_kb=64
+doc-02	free_code=0 free_kb=250 limit_kb=64 capped_code=-25 capped_kb=64
+doc-03	free_code=0 free_kb=953 limit_kb=64 capped_code=-25 capped_kb=64
+doc-04	free_code=0 free_kb=1096 limit_kb=64 capped_code=-25 capped_kb=64
