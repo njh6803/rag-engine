@@ -105,7 +105,7 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다. 커밋 전
 
 후보 일곱, 승인 다섯(모두 대기열), 기각 둘, 넘김 0.
 
-- 승인, 회차: 클라우드 컨테이너에서 `origin/HEAD`가 없어 `/security-review`가 한 번 멈췄고 Docker 데몬을 손으로 띄웠다. 대기열 `cloud-session-manual-setup`, 16회차.
+- 승인, 회차: 클라우드 컨테이너에서 `origin/HEAD`가 없어 `/security-review`가 한 번 멈췄고 Docker 데몬을 손으로 띄웠다. 대기열 `cloud-session-manual-setup`, 18회차.
 - 승인, 회차: `tools/wait_ci.py`를 클라우드에서 쓸 수 없어 체크 런을 손으로 읽었다. 대기열 `wait-ci-gh-pr-view-in-cloud`, 2회차. 고침이지만 이 티켓의 범위 밖이라 여기서 반영하지 않는다.
 - 승인, 회차: `merge.md`가 커서 앞부분만 잘라 읽었다. 대기열 `merge-md-exceeds-read-cap`, 11회차.
 - 승인, 회차: CodeRabbit의 첫 리뷰가 사용 한도에 걸렸다. 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`, 27회차.
@@ -127,7 +127,7 @@ dev를 합친 커밋 `2de65cc`에서 `python` 잡이 시험 하나로 실패했�
 
 claude-review의 둘째 회차는 Critical과 Major가 없었고 Minor 둘을 보류했다(까닭은 PR 코멘트에 있다). 같은 회차가 PR 본문의 이미지 태그 물음을 다시 짚었다. 전에 저장되던 요청을 이제 거절하는 변경이라 답하는 쪽이 맞아서, "없음"과 근거를 본문에 적었다.
 
-그사이 dev에 #282, #284, #286이 병합되어 세 번 합쳤다. 충돌은 티켓 09의 메모와 대기열 항목 셋이고 양쪽을 모두 남겼다.
+그사이 dev에 #282, #284, #286, #285가 병합되어 네 번 합쳤다. 충돌은 티켓 09의 메모와 대기열 항목 셋이고 양쪽을 모두 남겼다.
 
 ### 시험 고침의 셀프 리뷰
 

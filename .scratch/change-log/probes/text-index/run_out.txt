@@ -1,0 +1,72 @@
+== 0. 환경
+  Docker 29.10.2
+  이미지 pgvector/pgvector:0.8.7-pg18-trixie ab49524d18df
+  PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+  shared_buffers = 128MB
+  work_mem = 4MB
+  random_page_cost = 4
+  effective_cache_size = 4GB
+  저장소 커밋 4919c978
+  MemTotal:       16473216 kB
+== 1. 씨 뿌리기
+  감사 기록 11,000,000줄: 168초, 표(색인 제외) 3,786MB, 기본 키 331MB
+== 2. 세 글자씩 끊은 색인을 기본 설정으로 만들기
+  maintenance_work_mem = 64MB
+  191.6초, 911MB
+== 3. 글 찾기
+  대상 글, 드문 글, 30일(0건)
+    첫 쪽: 가운데값 63.2ms, 가장 느린 것 77.5ms(5번)
+    건수: 가운데값 62.2ms, 가장 느린 것 64.4ms(5번)
+  대상 글, 드문 글, 3년(3건)
+    첫 쪽: 가운데값 54.8ms, 가장 느린 것 82.8ms(5번)
+    건수: 가운데값 58.3ms, 가장 느린 것 61.7ms(5번)
+  대상 글, 어디에도 없는 두 글자, 30일(0건)
+    첫 쪽: 가운데값 235.9ms, 가장 느린 것 307.4ms(5번)
+    건수: 가운데값 243.5ms, 가장 느린 것 379.6ms(5번)
+  대상 글, 어디에도 없는 두 글자, 3년(0건)
+    첫 쪽: 가운데값 9868.0ms, 가장 느린 것 11302.2ms(3번)
+    건수: 가운데값 9795.0ms, 가장 느린 것 10236.6ms(3번)
+  계획: 대상 글, 드문 글, 3년, 첫 쪽
+    Limit  (cost=10633.30..10633.43 rows=51 width=498) (actual time=104.513..104.517 rows=3.00 loops=1)
+      Buffers: shared hit=1601 read=1669
+      ->  Sort  (cost=10633.30..10638.77 rows=2190 width=498) (actual time=104.511..104.513 rows=3.00 loops=1)
+            Sort Key: occurred_at DESC, id DESC
+            Sort Method: quicksort  Memory: 26kB
+            Buffers: shared hit=1601 read=1669
+            ->  Bitmap Heap Scan on audit_events  (cost=2202.05..10560.24 rows=2190 width=498) (actual time=104.276..104.502 rows=3.00 loops=1)
+                  Recheck Cond: ((target_name ~~* '%계획서 499999%'::text) OR (document_key ~~* '%계획서 499999%'::text))
+                  Rows Removed by Index Recheck: 333
+                  Filter: ((occurred_at <= '2026-12-27 14:36:51.394069+00'::timestamp with time zone) AND (occurred_at >= (now() - '1096 days'::interval)))
+                  Heap Blocks: exact=30
+                  Buffers: shared hit=1601 read=1669
+                  ->  BitmapOr  (cost=2202.05..2202.05 rows=2190 width=0) (actual time=103.283..103.285 rows=0.00 loops=1)
+                        Buffers: shared hit=1601 read=1639
+                        ->  Bitmap Index Scan on ix_text  (cost=0.00..1100.48 rows=1095 width=0) (actual time=52.094..52.094 rows=336.00 loops=1)
+                              Index Cond: (target_name ~~* '%계획서 499999%'::text)
+                              Index Searches: 1
+                              Buffers: shared hit=800 read=820
+                        ->  Bitmap Index Scan on ix_text  (cost=0.00..1100.47 rows=1095 width=0) (actual time=51.186..51.186 rows=336.00 loops=1)
+                              Index Cond: (document_key ~~* '%계획서 499999%'::text)
+                              Index Searches: 1
+                              Buffers: shared hit=801 read=819
+    Planning:
+      Buffers: shared hit=10
+    Planning Time: 0.819 ms
+    Execution Time: 104.573 ms
+== 4. 줄 쓰기
+  모아 두었다가 옮겨 적기(기본): 가운데값 0.5ms, 가장 느린 것 842.7ms, 95번째 백분위 0.9ms(20000줄)
+  모아 둔 글이 남은 채로 찾기
+  대상 글, 드문 글, 30일(0건)
+    첫 쪽: 가운데값 111.9ms, 가장 느린 것 130.2ms(5번)
+    건수: 가운데값 108.9ms, 가장 느린 것 111.1ms(5번)
+  대상 글, 드문 글, 3년(3건)
+    첫 쪽: 가운데값 62.3ms, 가장 느린 것 97.1ms(5번)
+    건수: 가운데값 67.2ms, 가장 느린 것 97.7ms(5번)
+  줄마다 바로 옮겨 적기(fastupdate = off): 가운데값 1.0ms, 가장 느린 것 5.1ms, 95번째 백분위 1.4ms(20000줄)
+== 5. PostgreSQL을 다시 띄우고 디스크 캐시를 비운 뒤
+  대상 글, 드문 글, 30일, 첫 쪽: 178ms(한 번)
+  대상 글, 드문 글, 3년, 첫 쪽: 175ms(한 번)
+  대상 글, 드문 글, 3년, 건수: 135ms(한 번)
+  대상 글, 흔한 글, 3년, 첫 쪽: 28ms(한 번)
+  대상 글, 흔한 글, 3년, 건수: 10086ms(한 번)
+  대상 글, 어디에도 없는 두 글자, 3년, 첫 쪽: 26031ms(한 번)
