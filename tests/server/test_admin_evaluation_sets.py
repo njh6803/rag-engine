@@ -16,6 +16,7 @@ import httpx
 import psycopg
 import pytest
 from psycopg import sql
+from pydantic import TypeAdapter
 from tests.harness import RunningServer
 from tests.support.login_world import (
     STRONG_PASSWORD,
@@ -276,3 +277,102 @@ def test_삭제한_세트의_이름은_다시_쓸_수_있다(world: World) -> No
     _call(world, "DELETE", f"{SETS}/{created['id']}")
 
     assert _create(world, "규정").status_code == 201
+
+
+def _add_tagged_query(world: World, set_id: str, position: int, *tags: str) -> None:
+    query_id = new_id()
+    with psycopg.connect(world.server.settings.database_url) as connection:
+        connection.execute(
+            "INSERT INTO eval_queries (id, eval_set_id, position, query, style, style_auto, tags,"
+            " fingerprint) VALUES (%s, %s, %s, '질의', 'sentence', false, %s, '지문')",
+            (query_id, UUID(set_id), position, list(tags)),
+        )
+        connection.execute(
+            "INSERT INTO eval_evidence (id, query_id, position, source_name, document_key, kind)"
+            " VALUES (%s, %s, 0, 'docs', 'a.md', 'document')",
+            (new_id(), query_id),
+        )
+
+
+def _add_run(world: World, set_id: str, knowledge_base: str, status: str) -> None:
+    """실행의 행을 넣는다. 평가를 시작하는 경로는 아직 없다. 대기 중이거나 시작하지 않은 실행에는
+    돌기 시작한 때가 없다."""
+    started_at = None if status in ("queued", "not_started") else STARTED
+    with psycopg.connect(world.server.settings.database_url) as connection:
+        connection.execute(
+            "INSERT INTO eval_runs (id, eval_set_id, knowledge_base_id, status, rerank,"
+            " started_by_kind, started_by_name, requested_at, started_at)"
+            " SELECT %s, %s, id, %s, false, 'account', 'bob', %s, %s FROM knowledge_bases"
+            " WHERE name = %s",
+            (new_id(), UUID(set_id), status, STARTED, started_at, knowledge_base),
+        )
+
+
+def _listing(world: World, query: str = "") -> dict[str, object]:
+    response = _call(world, "GET", SETS + query)
+    assert response.status_code == 200, response.text
+    return TypeAdapter(dict[str, object]).validate_python(response.json())
+
+
+def _rows(world: World) -> list[dict[str, object]]:
+    return TypeAdapter(list[dict[str, object]]).validate_python(_listing(world)["evaluation_sets"])
+
+
+def _detail(world: World, set_id: str) -> dict[str, object]:
+    response = _call(world, "GET", f"{SETS}/{set_id}")
+    assert response.status_code == 200, response.text
+    return TypeAdapter(dict[str, object]).validate_python(response.json())
+
+
+def test_목록은_쪽과_무관하게_세트의_전체_수를_싣는다(world: World) -> None:
+    for name in ("가", "나", "다"):
+        _created(world, name)
+
+    assert _listing(world)["total"] == 3
+    assert _listing(world, "?limit=1")["total"] == 3
+
+
+def test_목록의_줄과_세트_하나에_질의의_수가_있다(world: World) -> None:
+    created = _created(world, "규정")
+    _created(world, "빈 세트")
+    _add_tagged_query(world, created["id"], 1)
+    _add_tagged_query(world, created["id"], 2)
+
+    assert {row["name"]: row["query_count"] for row in _rows(world)} == {"규정": 2, "빈 세트": 0}
+    assert _detail(world, created["id"])["query_count"] == 2
+
+
+def test_세트_하나에_그_세트에_쓰인_꼬리표가_한_번씩_이름순으로_있다(world: World) -> None:
+    created = _created(world, "규정")
+    other = _created(world, "다른 세트")
+    _add_tagged_query(world, created["id"], 1, "휴가", "계약")
+    _add_tagged_query(world, created["id"], 2, "계약")
+    _add_tagged_query(world, other["id"], 1, "표")
+
+    assert _detail(world, created["id"])["tags"] == ["계약", "휴가"]
+
+
+def test_목록의_줄은_평가를_돌린_지식베이스를_이름순으로_싣는다(world: World) -> None:
+    created = _created(world, "규정")
+    for name in ("영업 지원", "개발 문서", "대기만", "시작 못 함"):
+        response = _call(world, "POST", "/api/v1/admin/knowledge-bases", {"name": name})
+        assert response.status_code == 201, response.text
+    _add_run(world, created["id"], "영업 지원", "completed")
+    _add_run(world, created["id"], "영업 지원", "failed")
+    _add_run(world, created["id"], "개발 문서", "cancelled")
+    _add_run(world, created["id"], "대기만", "queued")
+    _add_run(world, created["id"], "시작 못 함", "not_started")
+
+    [row] = _rows(world)
+
+    found = TypeAdapter(list[dict[str, str]]).validate_python(row["evaluated_knowledge_bases"])
+    assert [item["name"] for item in found] == ["개발 문서", "대기만", "영업 지원"]
+    assert all(UUID(item["id"]) for item in found)
+
+
+def test_평가를_돌린_적이_없으면_돌린_지식베이스가_없다(world: World) -> None:
+    _created(world, "규정")
+
+    [row] = _rows(world)
+
+    assert row["evaluated_knowledge_bases"] == []

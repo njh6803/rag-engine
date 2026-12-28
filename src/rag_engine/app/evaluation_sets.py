@@ -5,8 +5,9 @@
 `evaluation_set_name_taken`, 없는 세트면 404 `evaluation_set_not_found`다. 이름과 설명만 고치면
 세트의 "수정한 때"는 그대로다. 삭제는 세트 행을 잠그고 한다.
 
-세트를 읽으면 기대 근거가 지금 문서와 맞지 않는 질의를 세고, 세트 하나를 읽으면 세트의 문서가
-지식베이스마다 몇 건 들어 있는지도 낸다(명세 "기대 근거의 확인").
+세트를 읽으면 질의의 수와, 기대 근거가 지금 문서와 맞지 않는 질의의 수를 센다. 목록은 평가를 돌린
+지식베이스를, 세트 하나는 쓰인 꼬리표와 세트의 문서가 지식베이스마다 몇 건 들어 있는지를 더 낸다
+(명세 "관리 API"의 화면이 쓰는 값).
 """
 
 from collections import Counter
@@ -70,20 +71,40 @@ class KnowledgeBaseCoverage:
 @dataclass(frozen=True, slots=True)
 class EvaluationSetReport:
     """`document_count`는 세트의 기대 근거가 가리키는 서로 다른 문서의 수다. 없거나 삭제된 문서도
-    센다."""
+    센다. `tags`는 세트의 질의에 붙은 꼬리표를 한 번씩, 글자 순으로 든다."""
 
     evaluation_set: EvaluationSet
+    query_count: int
+    tags: tuple[str, ...]
     document_count: int
     attention: EvidenceAttention
     knowledge_bases: tuple[KnowledgeBaseCoverage, ...]
 
 
 @dataclass(frozen=True, slots=True)
+class EvaluatedKnowledgeBase:
+    id: UUID
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class EvaluationSetSummary:
-    """세트의 목록 한 줄. `needs_check_count`는 확인이 필요한 질의의 수다."""
+    """세트의 목록 한 줄. `needs_check_count`는 확인이 필요한 질의의 수이고,
+    `evaluated_knowledge_bases`는 평가를 돌렸거나 돌리려고 대기 중인 지식베이스를 이름순으로
+    든다."""
 
     evaluation_set: EvaluationSet
+    query_count: int
     needs_check_count: int
+    evaluated_knowledge_bases: tuple[EvaluatedKnowledgeBase, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationSetList:
+    """목록의 한 쪽. `total`은 쪽과 무관한 세트의 전체 수다."""
+
+    total: int
+    summaries: tuple[EvaluationSetSummary, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,14 +150,36 @@ async def create_evaluation_set(
 
 async def list_evaluation_sets(
     unit_of_work: UnitOfWork, limit: int, after: UUID | None
-) -> list[EvaluationSetSummary]:
+) -> EvaluationSetList:
     async with unit_of_work.begin() as transaction:
+        total = await transaction.evaluation_sets.count()
         found = await transaction.evaluation_sets.list_recent(limit, after)
+        knowledge_bases = await transaction.catalog.list_knowledge_bases()
+    names = {knowledge_base.id: knowledge_base.name for knowledge_base in knowledge_bases}
     # 세트마다 따로 확인한다. 세트 둘의 행을 한 작업 단위에서 잡으면 잠금의 차례를 정해야 한다.
-    return [
-        EvaluationSetSummary(item, (await _check_set(unit_of_work, item.id)).attention.query_count)
-        for item in found
+    summaries = [await _summary(unit_of_work, item, names) for item in found]
+    return EvaluationSetList(total=total, summaries=tuple(summaries))
+
+
+async def _summary(
+    unit_of_work: UnitOfWork, item: EvaluationSet, names: Mapping[UUID, str]
+) -> EvaluationSetSummary:
+    checked = await _check_set(unit_of_work, item.id)
+    async with unit_of_work.begin() as transaction:
+        query_count = await transaction.evaluation_queries.count(item.id)
+        evaluated = await transaction.evaluation_sets.list_evaluated_knowledge_bases(item.id)
+    # 목록을 읽은 뒤에 만든 지식베이스는 이름이 없어 이번 응답에서 빠진다.
+    lines = [
+        EvaluatedKnowledgeBase(knowledge_base_id, names[knowledge_base_id])
+        for knowledge_base_id in evaluated
+        if knowledge_base_id in names
     ]
+    return EvaluationSetSummary(
+        evaluation_set=item,
+        query_count=query_count,
+        needs_check_count=checked.attention.query_count,
+        evaluated_knowledge_bases=tuple(sorted(lines, key=lambda line: line.name)),
+    )
 
 
 async def get_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> EvaluationSetReport:
@@ -146,9 +189,13 @@ async def get_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> Evaluati
         raise _not_found()
     checked = await _check_set(unit_of_work, set_id)
     async with unit_of_work.begin() as transaction:
+        query_count = await transaction.evaluation_queries.count(set_id)
+        tags = await transaction.evaluation_queries.list_tags(set_id)
         knowledge_bases = await _coverage(transaction, checked.assessment)
     return EvaluationSetReport(
         evaluation_set=found,
+        query_count=query_count,
+        tags=tuple(tags),
         document_count=len({(row.evidence.source, row.evidence.key) for row in checked.stored}),
         attention=checked.attention,
         knowledge_bases=knowledge_bases,

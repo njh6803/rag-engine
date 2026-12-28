@@ -42,6 +42,12 @@ class PostgresEvaluationQueryStore:
         )
         return (await self._connection.execute(statement)).scalar_one()
 
+    async def list_tags(self, set_id: UUID) -> list[str]:
+        tag = sa.func.unnest(_QUERIES.tags).label("tag")
+        found = sa.select(tag).where(_QUERIES.eval_set_id == set_id).subquery()
+        statement = sa.select(found.c.tag).distinct().order_by(found.c.tag)
+        return list((await self._connection.execute(statement)).scalars())
+
     async def next_position(self, set_id: UUID) -> int:
         statement = sa.select(sa.func.coalesce(sa.func.max(_QUERIES.position), 0) + 1).where(
             _QUERIES.eval_set_id == set_id
