@@ -185,6 +185,7 @@ CodeRabbit CLI가 이 컨테이너에 없어 `/security-review`와 `bug-perf-rev
   - 27: SQL Server를 떼어 내면 SQL Server에서만 보는 장면에 시험을 붙일 수 없는데 모든 장면에 시험이 있어야 한다고 적었다. 그 몫을 빼고 09를 여는 때에 본다고 적었다.
   - 09: 드라이버의 버전만 올린 PR에서는 `sql-sources`가 돌지 않아 "이 시험이 알려 준다"가 거짓이었다. 08이 그 잡의 경로 목록에 조회를 실행하는 코드와 `pyproject.toml`과 `uv.lock`을 더하게 하고, 명세의 시험 절에도 적었다. SQL Server의 음수 막음이 드라이버가 만드는 글자에 기대므로 이 지적을 낮게 보지 않았다.
 - **반영한 뒤 다시 돌린 것.** 티켓과 명세를 대 보는 임시 스크립트(빠진 스토리와 장면이 없고 막는 관계는 그대로다)와 `uv run python tools/plan_table.py`(0). 이 반영 커밋을 봇이 다시 본 결과는 이 일지에 적지 않고 PR에 남는다.
+- **PR 293이 먼저 병합되어 대기열 여섯에서 충돌이 났다.** 두 PR이 같은 승인 줄에 회차를 더한 것이다. 두 쪽의 회차를 모두 남기고, 같은 수를 적은 셋은 이쪽을 하나 올렸다. 티켓과 명세는 겹치지 않았다.
 
 ## 회고
 
@@ -193,7 +194,7 @@ CodeRabbit CLI가 이 컨테이너에 없어 `/security-review`와 `bug-perf-rev
 승인(심각도 순).
 
 1. **SQL Server에서 음수가 SQL 문의 조건을 지우는 구멍을 명세 검토와 셀프 리뷰 두 축이 내지 않았다.** PR 직전 `/security-review`가 HIGH로 냈다(위 "PR 직전 리뷰"의 보안 축). 명세는 값을 끼워 넣어 보내는 드라이버로 PyMySQL 하나만 들었고, pymssql이 실제로 보내는 글자를 본 적이 없었다. `self-review-misses-permission-gaps` 9회차.
-2. **claude-review가 티켓 하나만 읽고 "지적 없음"으로 끝났다.** 위 "PR과 봇 회차"에 있다. `claude-review-partial-read-big-docs-pr` 5회차. 다섯 번째라 다음 chore의 조건에 든다.
+2. **claude-review가 티켓 하나만 읽고 "지적 없음"으로 끝났다.** 위 "PR과 봇 회차"에 있다. `claude-review-partial-read-big-docs-pr` 6회차(5회차는 PR 293이 먼저 병합하며 적었다). 다섯 번째를 넘어 다음 chore의 조건에 든다.
 3. **여는 티켓이 안전장치 없이 먼저 나갈 수 있었다.** 조회 주소를 켜는 17의 앞에, 권한이 큰 계정을 경고하고 계정 만드는 법을 안내하는 03이 없었다. 셀프 리뷰 두 축이 냈다. `guard-ticketed-after-the-opening` 2회차.
 4. **막는 티켓이 빠졌다.** 08의 앞에 저장 경로를 짓는 05가 없었고(PR 직전 리뷰가 Major로 냈다), 23이 갈 탭을 짓는 19가 23의 앞에 없었다(셀프 리뷰). `parallel-tickets-share-unowned-piece` 9회차.
 5. **넘긴 일을 받는 티켓에 줄이 없었다.** 13과 14가 데이터베이스 종류마다의 시험을 08, 09, 10에 넘겼고 24가 23에 넘겼는데 받는 쪽에는 없었다. `handoff-receiver-unwritten-at-implement` 9회차. 같은 기능 안에서 티켓끼리 넘긴 것이다.
@@ -204,9 +205,9 @@ CodeRabbit CLI가 이 컨테이너에 없어 `/security-review`와 `bug-perf-rev
 10. **따옴표로 묶은 인용이 원문의 글자와 달랐다.** 이 일지 한 줄과 `db-source` 21의 한 줄이다. `check-quotes-verbatim-paste` 33회차.
 11. **용어집이 쓰지 않는다고 적은 말이 티켓에 들었다.** 09의 "드라이버의 판"과 03의 "시험의 조회 계정"이다. `glossary-avoided-word-in-spec` 6회차. 이번에는 명세가 아니라 티켓이라, 새 검사가 볼 자리에 `.scratch/*/issues/`도 넣을지 본다.
 12. **티켓과 명세를 맞대는 스크립트를 또 새로 썼다.** 스토리, 장면, 절 이름, 그림, 경로, 막는 관계의 고리를 보는 것이다. `ticket-crosscheck-script-rewritten` 5회차. 다섯 번째라 다음 chore의 조건에 든다.
-13. **CodeRabbit의 무료 한도가 이미 쓰여 있었다.** `coderabbit-limit-leaves-reflect-commit-unreviewed` 32회차.
+13. **CodeRabbit의 무료 한도가 이미 쓰여 있었다.** `coderabbit-limit-leaves-reflect-commit-unreviewed` 33회차(32회차는 PR 293이 적었다).
 14. **클라우드 세션에서 커밋 훅을 깔고 `origin/HEAD`를 맞추고 Docker 데몬을 띄우는 일을 손으로 했다.** `cloud-session-manual-setup` 23회차.
-15. **`merge.md`가 커서 나눠 읽었다.** `merge-md-exceeds-read-cap` 14회차.
+15. **`merge.md`가 커서 나눠 읽었다.** `merge-md-exceeds-read-cap` 15회차(14회차는 PR 293이 적었다).
 
 기각.
 
