@@ -1,0 +1,11 @@
+잰 판: sqlalchemy 2.1.8, pymssql 2.4.8
+== SQL Server: 16.0.4335.5
+a. 20초로 연 뒤 3초로 바꾼 접속: 3.00초, 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib
+a. 그 앞에 20초로 열어 둔 접속: 5.57초, 오류 없이 끝났다
+a. 그 뒤에 20초로 연 접속: 5.51초, 오류 없이 끝났다
+b. 제한 3초, 10행을 한 번에: 10행, 모두 13.31초, 가장 오래 걸린 받기 12.20초, 끝난 까닭: 달라고 한 만큼 받았다
+b. 제한 3초, 10행씩, 묶음마다 남은 시간으로 다시 걸기: 10행, 모두 13.01초, 가장 오래 걸린 받기 11.74초, 끝난 까닭: 달라고 한 만큼 받았다
+b. 제한 3초, 한 행씩, 행마다 시계만 보기: 2행, 모두 3.47초, 가장 오래 걸린 받기 1.17초, 끝난 까닭: 시계를 보고 그만뒀다
+b. 제한 3초, 한 행씩, 행마다 남은 시간으로 다시 걸기: 1행, 모두 3.28초, 가장 오래 걸린 받기 1.22초, 끝난 까닭: 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib
+c. 제한 3초, 26번째 행부터 느리다, 한 행씩, 행마다 시계만 보기: 24행, 모두 4.59초, 가장 오래 걸린 받기 3.00초, 끝난 까닭: 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib
+c. 제한 3초, 26번째 행부터 느리다, 한 행씩, 행마다 남은 시간으로 다시 걸기: 24행, 모두 3.46초, 가장 오래 걸린 받기 2.00초, 끝난 까닭: 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib

@@ -1,0 +1,21 @@
+잰 판: sqlalchemy 2.1.8, psycopg 3.3.8, PyMySQL 1.2.4, pymssql 2.4.8, oracledb 26.2.0
+[postgresql] 제한 0, 3초쯤 걸리는 문장: 3.01초에 오류 없이 끝났다(나온 값 '')
+[postgresql] 도는 중에 멈춤, 제한 5초: 멈춘 지 90초가 지나도 돌아오지 않았다. 다시 돌리자 0.1초 안에 돌아왔다(부른 때부터 91.15초에 돌아왔다, 오류 psycopg.errors.QueryCanceled: canceling statement due to statement timeout)
+[postgresql] 멈춘 데에 접속, 접속의 제한 10초: 부른 때부터 10.00초에 돌아왔다, 오류 psycopg.errors.ConnectionTimeout: connection timeout expired
+[mariadb] 제한 0, 3초쯤 걸리는 문장: 3.01초에 오류 없이 끝났다(나온 값 0)
+[mariadb] 도는 중에 멈춤, 제한 5초: 부른 때부터 35.04초에 돌아왔다, 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (The read operation timed out)')
+[mariadb] 멈춘 데에 접속, 접속의 제한 10초: 부른 때부터 35.01초에 돌아왔다, 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (timed out)')
+[mysql] 제한 0, 3초쯤 걸리는 문장: 3.00초에 오류 없이 끝났다(나온 값 0)
+[mysql] 도는 중에 멈춤, 제한 5초: 부른 때부터 35.04초에 돌아왔다, 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (The read operation timed out)')
+[mysql] 멈춘 데에 접속, 접속의 제한 10초: 부른 때부터 35.04초에 돌아왔다, 오류 pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (timed out)')
+[sqlserver] 제한 0, 3초쯤 걸리는 문장: 2.92초에 오류 없이 끝났다(나온 값 0)
+[sqlserver] 도는 중에 멈춤, 제한 5초: 부른 때부터 5.02초에 돌아왔다, 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n')
+[sqlserver] 멈춘 데에 접속, 접속의 제한 10초: 부른 때부터 25.02초에 돌아왔다, 오류 pymssql.exceptions.OperationalError: (20003, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out (127.0.0.1)\nOperating System error during Operation now in progress (115)\n')
+[oracle] 제한 0, 3초쯤 걸리는 문장: 3.00초에 오류 없이 끝났다(나온 값 '없다')
+[oracle] 도는 중에 멈춤, 제한 5초: 부른 때부터 10.01초에 돌아왔다, 오류 oracledb.exceptions.DatabaseError: DPY-4011: the database or network closed the connection socket timed out while recovering from previous socket timeout Help: https://python-oracledb.readthedocs.io/en/latest/user_guide/troubleshooting.html#dpy-4011
+[oracle] 멈춘 데에 접속, 접속의 제한 10초: 멈춘 지 90초가 지나도 돌아오지 않았다. 다시 돌리자 0.1초 안에 돌아왔다(부른 때부터 89.84초에 돌아왔다, 오류 없이 끝났다)
+== PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+== MariaDB: 12.3.4-MariaDB-ubu2404
+== MySQL: 9.7.4
+== SQL Server: 16.0.4335.5
+== Oracle: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free Version 23.26.4.0.0
