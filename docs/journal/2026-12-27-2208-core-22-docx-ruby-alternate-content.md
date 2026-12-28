@@ -83,6 +83,17 @@ PR 281. claude-review는 `9967cf7d`에 지적이 없었다. CodeRabbit은 첫 �
 - 남김: 속성 요소(`w:rPr` 등), 글 밖의 `w:ruby`, 수식 안의 대체 블록은 드러낸 것으로 센다. 깨진 안쪽 표가 함께 있을 때만 차이가 나고 반영 전에도 같았다.
 - 남김: `_is_blank`와 `_is_graphic`의 "속성만 든 글" 판정이 겹치고, `_is_graphic`이라는 이름이 대체 블록까지 참인 뜻을 다 담지 않는다(독스트링이 설명한다).
 
+### 반영 커밋의 검증
+
+- 커밋 `fde7b145`의 pre-commit에서 pytest를 포함한 검사가 통과했다(30분 30초). 파서 시험 98개가 통과했고 변이 8개(2·5·7~12번)는 모두 기대대로 빨강이었다.
+- `origin/dev`를 합치고(`8e82d6d0`, 충돌 없음) `tests/test_plan_status.py` 13개가 통과했다. 푸시 뒤 CI 검사가 모두 통과했다.
+- PR을 열 때 본문의 체크리스트와 확인 방법 자리가 `@@CHECKLIST@@`, `@@VERIFY@@`인 채로 올라갔다. 이번에 본문을 고치며 채웠다.
+
+### 둘째 회차
+
+- claude-review가 `8e82d6d0`에 Minor 하나를 냈다. `_choose_branch`가 트리를 바꾸면서 판정 값도 돌려줘 `CODING_STANDARDS.md`의 명령과 질의 분리에 어긋난다는 것이다. 둘째 회차의 Minor라 고치지 않았다(PR 281 코멘트). 동작은 맞고 부르는 곳은 `_open_document` 하나다. "다음" 절에 적었다.
+- CodeRabbit은 반영 커밋의 리뷰 요청을 무료 리뷰 한도로 거절했다(28분 뒤에 풀린다고 답했다). 한도가 풀린 뒤 다시 요청한다.
+
 ## core 21 병합 뒤 dev CI의 실패 (다른 세션이 넘긴 기록, 2026-12-28)
 
 core 21을 맡은 세션이 부탁한 기록이다. 아래 사실은 이 세션이 `gh`와 `git`으로 확인했다.
@@ -94,7 +105,7 @@ core 21을 맡은 세션이 부탁한 기록이다. 아래 사실은 이 세션�
 
 ## 회고
 
-후보 9개: 승인 4개, 기각 5개, 사용자에게 넘긴 것 0개. 만료할 대기열 항목은 없었다(작업 폴더와 `origin/dev` 기준 둘 다).
+후보 12개: 승인 6개, 기각 6개, 사용자에게 넘긴 것 0개. 만료할 대기열 항목은 없었다(작업 폴더와 `origin/dev` 기준 둘 다).
 
 | 후보 | 판정 | 근거 |
 |---|---|---|
@@ -102,6 +113,9 @@ core 21을 맡은 세션이 부탁한 기록이다. 아래 사실은 이 세션�
 | 리뷰 서브에이전트가 재현을 돌리는 때와 변이 표 실행이 겹쳤을 수 있다 | 승인 | 새 항목 `review-reads-tree-during-mutate`. 만료한 `pytest-during-mutate`의 2회차 |
 | 티켓을 `in-progress`로 바꾸기 전에 시험과 파서를 고쳤다(리뷰 전에 스스로 알았다) | 승인 | 새 항목 `ticket-status-set-after-coding` 1회차 |
 | core 21 병합 뒤 dev 푸시 CI에서 작업자 시험이 색인 작업 둘을 보고 실패했다(core 21 세션이 알렸다) | 승인(회차로 셈) | 열린 항목 `worker-command-test-two-index-jobs`의 3회차 |
+| PR 본문에 자리 표시가 채워지지 않은 채 올라갔고 검사와 봇이 잡지 않았다 | 승인 | 새 항목 `pr-body-placeholder-left-unfilled` 1회차 |
+| 첫 회차를 반영한 커밋의 CodeRabbit 요청이 한도에 걸렸다 | 승인(회차로 셈) | 열린 항목 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 27회차 |
+| claude-review가 명령과 질의를 섞은 함수를 냈다 | 기각 | 리뷰가 제 몫을 했고 기계로 가를 수 없다 |
 | 판정 명령을 파이프와 체인 뒤에 두고, 뒤처진 채 푸시하려 했다 | 기각 | 이미 있는 훅이 그 자리에서 알리고 막았다 |
 | 확인하지 않은 Word의 이모지 꼴을 사실로 적고 규격 확인을 적지 않았다 | 기각 | 셀프 리뷰가 제 몫을 했다 |
 | 드러난 글의 판정에 빈틈 둘이 남았다 | 기각 | PR 직전 리뷰가 제 몫을 했다 |
@@ -113,4 +127,5 @@ core 21을 맡은 세션이 부탁한 기록이다. 아래 사실은 이 세션�
 - 이 티켓은 [PR 281](https://github.com/njh6803/rag-engine/pull/281)이다.
 - 이미 색인한 DOCX는 **다시 올려야** 빠졌던 글이 들어간다. 파서 판이 그대로라 재색인은 저장해 둔 파싱 결과를 다시 쓴다.
 - 규격 원문이나 Word가 저장한 파일을 구하게 되면 덧말과 `mc:AlternateContent`의 XML 꼴을 대 본다. 덧말의 음으로는 검색되지 않는 것은 정한 것이다.
-- 같은 기능의 core 21(`.scratch/core/issues/21-reschedule-meets-reconcile-insert.md`)은 나란히 연 다른 세션이 맡고 있다.
+- `_choose_branch`는 트리를 바꾸면서 그림이 아닌 것을 올렸는지도 돌려준다(claude-review Minor, 보류). 대체 블록의 판정을 다음에 손댈 때 판정 함수와 바꾸는 함수로 나눈다.
+- 같은 기능의 core 21(`.scratch/core/issues/21-reschedule-meets-reconcile-insert.md`)은 [PR 284](https://github.com/njh6803/rag-engine/pull/284)로 dev에 병합됐다.
