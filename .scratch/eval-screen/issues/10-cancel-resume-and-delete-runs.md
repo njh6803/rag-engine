@@ -25,3 +25,4 @@
 
 
 - 2026-12-29, 09가 남긴 것. 작업 행을 실패로 닫는 길은 `app/evaluation_run_failure.py`의 `close_failed_run`으로 실행을 함께 닫는다. 취소도 잠금 순서(일정 행, 실행 행, 작업 행)를 따른다. 작업자는 `app/run_evaluation.py`의 `_hold_run`에서 실행이 `queued`나 `running`이 아니면 결과를 쓰지 않고 작업을 닫는다. 업그레이드 원고는 `docs/release-notes/upgrade/evaluation-runs.md`다.
+- 2026-12-29, 09의 PR 봇 회차가 남긴 것. `app/evaluation_run_failure.py`의 `closed_outcome`은 `failure_code`가 없는 끝난 실행에 작업 성공을 낸다. 취소됐거나 삭제된 실행의 작업은 명세대로 `evaluation_cancelled`로 닫아야 하므로, 취소와 삭제를 만들 때 이 함수에서 함께 정한다.

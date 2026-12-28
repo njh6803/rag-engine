@@ -18,7 +18,8 @@
 싣는 칸은 작업 ID, 종류, 문서 ID, 시도 횟수, 결과, 오류 코드, 파싱·임베딩·쓰기 지연이고 문서의 키와
 제목은 싣지 않는다(원칙 V). 결과는 작업이 시도 뒤에 놓인 상태다. 성공은 `succeeded`, 영구 실패는
 `failed`, 다시 예약한 일시 실패는 `queued`, 작업 담당 기록을 잃은 시도는 `lost`이고, 오류 코드는
-실패한 시도의 것이다. 실패한 시도도 그때까지의 지연을 싣는다.
+실패한 시도의 것이다(이미 끝난 평가 실행의 작업은 그 실행의 끝을 싣는다). 실패한 시도도 그때까지의
+지연을 싣는다.
 
 파싱의 영구 실패는 08이 문서와 색인에 적고 이 모듈이 작업을 재시도 없이 `failed`와 그 코드로
 끝낸다. 일시 실패는 시도가 남아 있으면 백오프 뒤로 다시 예약하고 다 썼으면 재시도 소진으로 끝낸다.
@@ -197,10 +198,8 @@ async def _finish(deps: IndexDocumentDeps, job: Job, outcome: JobOutcome) -> Job
     것이라 쓰지 못하고 `None`을 낸다."""
     try:
         async with deps.unit_of_work.begin() as transaction:
-            if outcome.error_code is not None:
-                # 평가 작업을 실패로 닫으면 실행도 같은 작업 단위에서 닫는다.
-                code = await close_failed_run(transaction, job, outcome.error_code, deps.now())
-                outcome = JobOutcome(outcome.status, code)
+            # 평가 작업을 실패로 닫으면 실행도 같은 작업 단위에서 닫는다.
+            outcome = await close_failed_run(transaction, job, outcome, deps.now())
             await transaction.jobs.finish(job, outcome, deps.now())
     except AttemptLostError:
         return None

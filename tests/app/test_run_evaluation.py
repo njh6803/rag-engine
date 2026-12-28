@@ -33,6 +33,7 @@ from tests.support.evaluation_run_world import (
     start,
     worker_deps,
 )
+from tests.support.gated_connectors import AfterCommitUnitOfWork
 from tests.support.pipeline import BACKOFF_BASE_SECONDS, LEASE_SECONDS, Pipeline
 
 from rag_engine.adapters.index_elements import compute_index_elements
@@ -474,6 +475,39 @@ async def test_임베딩의_실패와_예기치_않은_오류도_실행을_닫�
     run = await read_run(pipeline, run_id)
     assert (run.status, run.failure_code) == (RunStatus.FAILED, code)
     assert await _job_rows(pipeline) == [("failed", code.value, 1)]
+
+
+@pytest.mark.parametrize(
+    ("failure", "max_attempts"),
+    [
+        (TransientFailure(ErrorCode.DATABASE_UNAVAILABLE, "x"), 1),
+        (TransientFailure(ErrorCode.DATABASE_UNAVAILABLE, "x"), 6),
+        (ConnectionError("커밋 응답을 받지 못했다"), 6),
+    ],
+    ids=["재시도_소진", "다시_예약", "예기치_않은_오류"],
+)
+async def test_완료_커밋의_응답을_잃어도_실행과_작업은_성공으로_남는다(
+    pipeline: Pipeline, failure: Exception, max_attempts: int
+) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id)
+    losing = AfterCommitUnitOfWork(pipeline.unit_of_work)
+
+    async def lose_completion_reply() -> None:
+        if (await read_run(pipeline, run_id)).status is RunStatus.COMPLETED:
+            losing.hook = None
+            raise failure
+
+    losing.hook = lose_completion_reply
+    retry = RetryPolicy(max_attempts=max_attempts, backoff_base_seconds=1.0)
+
+    await process(worker_deps(pipeline, unit_of_work=losing, retry=retry), await pipeline.claim())
+
+    assert losing.hook is None, "완료한 작업 단위의 응답을 잃는 자리에 닿지 못했다"
+    run = await read_run(pipeline, run_id)
+    assert (run.status, run.failure_code) == (RunStatus.COMPLETED, None)
+    assert await _job_rows(pipeline) == [("succeeded", None, 1)]
 
 
 async def test_시도를_넘긴_작업을_인수하면_worker_lost로_닫는다(pipeline: Pipeline) -> None:

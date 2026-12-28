@@ -71,11 +71,9 @@ expect_output = ["At index 0 diff: <RunStatus.RUNNING: 'running'> != <RunStatus.
 
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
-old = '''            closed_code = await close_failed_run(transaction, job, outcome.error_code, deps.now())
-            outcome = JobOutcome(outcome.status, closed_code)
+old = '''        outcome = await close_failed_run(transaction, job, outcome, deps.now())
 '''
-new = '''            pass
-'''
+new = ''
 
 [[mutation]]
 name = "영구 실패를 작업에 적을 때 실행을 닫지 않는다"
@@ -88,12 +86,33 @@ expect_output = ["At index 0 diff: <RunStatus.RUNNING: 'running'> != <RunStatus.
 
 [[mutation.edit]]
 file = "src/rag_engine/worker/processing.py"
-old = '''            if outcome.error_code is not None:
-                # 평가 작업을 실패로 닫으면 실행도 같은 작업 단위에서 닫는다.
-                code = await close_failed_run(transaction, job, outcome.error_code, deps.now())
-                outcome = JobOutcome(outcome.status, code)
+old = '''            outcome = await close_failed_run(transaction, job, outcome, deps.now())
 '''
 new = ''
+
+[[mutation]]
+name = "끝난 실행의 작업을 실패로 덮는다"
+tests = ["tests/app/test_run_evaluation.py::test_완료_커밋의_응답을_잃어도_실행과_작업은_성공으로_남는다"]
+expect = "red"
+expect_output = ["At index 0 diff: ('failed', 'database_unavailable', 1)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_run_failure.py"
+old = '''    return closed_outcome(run)
+'''
+new = '''    return outcome
+'''
+
+[[mutation]]
+name = "다시 예약하기가 끝난 실행의 작업을 다시 예약한다"
+tests = ["tests/app/test_run_evaluation.py::test_완료_커밋의_응답을_잃어도_실행과_작업은_성공으로_남는다"]
+expect = "red"
+expect_output = ["At index 0 diff: ('queued', 'database_unavailable', 1)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/job_failure.py"
+old = '''            if run is None or run.status not in ACTIVE_RUN_STATUSES:'''
+new = '''            if run is None:'''
 
 [[mutation]]
 name = "평가 자리가 없어도 평가를 꺼낸다"

@@ -38,6 +38,8 @@ from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter, Q
 from rag_engine.domain.evaluation_runs import RunStatus, set_fingerprint
 from rag_engine.domain.identifiers import new_id
 
+_REACH_SECONDS = 30.0
+
 
 async def _jobs(pipeline: Pipeline, kind: JobKind) -> list[tuple[str, str]]:
     async with pipeline.engine.connect() as connection:
@@ -46,6 +48,21 @@ async def _jobs(pipeline: Pipeline, kind: JobKind) -> list[tuple[str, str]]:
             {"kind": kind.value},
         )
         return [(row[0], row[1]) for row in rows]
+
+
+async def _reached[T](paused: asyncio.Event, running: asyncio.Task[T]) -> None:
+    """`running`이 멈춤 지점에 닿기를 기다린다. 닿기 전에 예외로 끝나면 그 예외를 내고, 예외 없이
+    끝났거나 제때 닿지 못하면 `AssertionError`다."""
+    reached = asyncio.create_task(paused.wait())
+    done, _ = await asyncio.wait(
+        {reached, running}, timeout=_REACH_SECONDS, return_when=asyncio.FIRST_COMPLETED
+    )
+    if reached in done:
+        return
+    reached.cancel()
+    if running in done:
+        running.result()
+    raise AssertionError("멈춤 지점에 닿지 못했다")
 
 
 async def _empty_knowledge_base(pipeline: Pipeline) -> KnowledgeBase:
@@ -238,7 +255,7 @@ async def test_사본을_뜨는_사이의_세트_수정은_사본에_섞이지_�
     monkeypatch.setattr(PostgresEvaluationQueryStore, "list_page", pause_before_first_read)
 
     starting = asyncio.create_task(start(pipeline, set_id))
-    await paused.wait()
+    await _reached(paused, starting)
     editing = asyncio.create_task(
         update_evaluation_query(
             pipeline.unit_of_work,
@@ -307,7 +324,7 @@ async def test_삭제가_먼저면_겹친_시작은_찾을_수_없다(pipeline: 
             await delete_knowledge_base(paused, knowledge_base.id, request_id=new_id(), now=NOW)
 
     deleting = asyncio.create_task(delete())
-    await paused.paused.wait()
+    await _reached(paused.paused, deleting)
     starting = asyncio.create_task(start(pipeline, set_id, knowledge_base=knowledge_base))
     done, _ = await asyncio.wait({starting}, timeout=1.0)
     assert done == set()
@@ -333,7 +350,7 @@ async def test_시작이_먼저면_겹친_삭제는_거절된다(pipeline: Pipel
     starting = asyncio.create_task(
         start(pipeline, set_id, knowledge_base=knowledge_base, unit_of_work=paused)
     )
-    await paused.paused.wait()
+    await _reached(paused.paused, starting)
 
     async def delete() -> None:
         if deleted == "set":

@@ -69,6 +69,18 @@
 
 - PR #303을 열었다. 구현 커밋과 #299 병합을 담은 머리 `659853c8`에서 CI의 모든 잡과 `verify`가 통과했고, claude-review는 지적이 없었다(첫 회차).
 - CodeRabbit은 별이 10개 미만인 저장소라 자동 리뷰를 건너뛰어 `@coderabbitai review`를 남겼고, 무료 리뷰 한도에 걸렸다는 답을 받았다. 한도가 풀리는 17:55 UTC(2026-12-28)에 다시 부르도록 예약했다.
+- CodeRabbit이 `eab0fa82`를 리뷰해 Minor 둘을 냈다(첫 회차). 둘 다 사실이라 고쳤다.
+  - 평가를 끝낸 작업 단위의 커밋은 적용됐는데 응답만 잃으면, 마지막 시도의 재시도 소진이나 `internal_error` 길이 성공한 작업을 `failed`로 덮었다. 작업 행을 쓰는 조건이 상태를 보지 않는다. 마지막 시도의 시험 둘(`database_unavailable`, `internal_error`)을 먼저 써서 빨강을 보고, `close_failed_run`이 작업의 끝 상태를 내게 했다(이미 끝난 실행이면 그 끝). 변이 표에 둘을 더해 18 모두 기대대로다.
+  - `tests/app/test_start_evaluation.py`의 일시정지 대기가, 자식 작업이 먼저 죽으면 영영 멎었다. 자식 작업의 종료를 함께 기다리는 `_reached`를 세 자리에 썼다.
+- 그 반영의 셀프 리뷰 표준 축: 문서화된 표준 위반 없음. 판단 항목 일곱.
+  - 고침: 새로 지은 시험용 작업 단위를 이미 있는 `AfterCommitUnitOfWork`로 바꿨다. `evaluation_run_failure.py`의 독스트링 둘(`failed`만 쓴다는 말, 실행 행이 없을 때)과 `_reached`의 독스트링을 코드에 맞췄다.
+  - 넘김(티켓 10의 Comments): `closed_outcome`은 `failure_code`가 없는 취소된 실행에 성공을 낸다. 명세는 `evaluation_cancelled`를 적으라고 한다. 취소 길이 아직 없다.
+  - 보류: `_reached`와 같은 대기가 다른 시험 파일에 흩어져 있는 것(이 PR의 범위 밖 파일을 고치게 된다), `close_failed_run`의 이름(독스트링이 끝 상태를 낸다고 적는다).
+- 그 셀프 리뷰 명세 축: 범위 넘침 없음. 지적 다섯 갈래.
+  - 고침: 실행이 삭제된 뒤에 마무리하면 성공한 작업이 다시 `failed`가 됐다. `close_failed_run`이 없는 실행도 `closed_outcome`으로 닫는다. 다시 예약 길의 응답 유실을 재는 시험이 없어 더했다. 독스트링 셋(`_exhaust_source_job`, `processing.py` 머리, `_reached`)을 코드에 맞췄다.
+  - 넘김(티켓 10의 Comments): 취소되거나 삭제된 실행의 작업에는 `evaluation_cancelled`를 적어야 한다.
+  - 지적의 "일지가 트리보다 앞선다"는 사실이었다. 리뷰가 도는 동안 일지를 먼저 적었고, 코드의 반영은 그 보고를 받은 뒤에 했다.
+- 반영 뒤 ruff, 서식, pyright, 경계, 타입 우회 검사와 관련 시험 109개가 통과했다.
 
 ## 회고
 
