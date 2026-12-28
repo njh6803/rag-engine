@@ -692,6 +692,13 @@ class PostgresCatalog:
             .values(embedding_endpoint=endpoint)
         )
 
+    async def retire_index_version(self, version_id: UUID) -> None:
+        await self._connection.execute(
+            sa.update(tables.index_versions)
+            .where(tables.index_versions.c.id == version_id)
+            .values(status=IndexVersionStatus.RETIRED.value, retired_at=sa.func.now())
+        )
+
     async def switch_current_version(self, knowledge_base_id: UUID, new_version_id: UUID) -> None:
         old = await self._connection.scalar(
             sa.select(tables.knowledge_bases.c.current_index_version_id).where(
@@ -699,11 +706,7 @@ class PostgresCatalog:
             )
         )
         if old is not None and old != new_version_id:
-            await self._connection.execute(
-                sa.update(tables.index_versions)
-                .where(tables.index_versions.c.id == old)
-                .values(status=IndexVersionStatus.RETIRED.value, retired_at=sa.func.now())
-            )
+            await self.retire_index_version(old)
         await self._connection.execute(
             sa.update(tables.index_versions)
             .where(tables.index_versions.c.id == new_version_id)

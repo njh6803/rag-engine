@@ -377,6 +377,71 @@ class PostgresVectorIndex:
             conditions.append(tables.chunks.c.index_version_id == index_version_id)
         await self._connection.execute(sa.delete(tables.chunks).where(*conditions))
 
+    async def delete_stale_chunks(
+        self, document_id: UUID, index_version_id: UUID, content_hash: str
+    ) -> None:
+        chunks = tables.chunks
+        await self._connection.execute(
+            sa.delete(chunks).where(
+                chunks.c.document_id == document_id,
+                chunks.c.index_version_id == index_version_id,
+                chunks.c.source_content_hash != content_hash,
+            )
+        )
+
+    async def copy_chunks_as_old_settings(
+        self, document_id: UUID, from_version_id: UUID, to_version_id: UUID, content_hash: str
+    ) -> None:
+        chunks = tables.chunks
+        names = [column.name for column in chunks.c]
+        replaced = {
+            "id": sa.func.uuidv7(),
+            "index_version_id": sa.cast(sa.literal(to_version_id), chunks.c.index_version_id.type),
+            "old_settings": sa.true(),
+        }
+        await self._connection.execute(
+            sa.insert(chunks).from_select(
+                names,
+                sa.select(*(replaced.get(name, chunks.c[name]) for name in names)).where(
+                    chunks.c.document_id == document_id,
+                    chunks.c.index_version_id == from_version_id,
+                    chunks.c.source_content_hash == content_hash,
+                ),
+                include_defaults=False,
+            )
+        )
+
+    async def has_newly_built_chunks(self, index_version_id: UUID) -> bool:
+        chunks = tables.chunks
+        states = tables.document_index_states
+        found = await self._connection.scalar(
+            sa.select(
+                sa.exists().where(
+                    chunks.c.index_version_id == index_version_id,
+                    ~chunks.c.old_settings,
+                    states.c.index_version_id == index_version_id,
+                    states.c.document_id == chunks.c.document_id,
+                )
+            )
+        )
+        return bool(found)
+
+    async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
+        chunks = tables.chunks
+        versions = tables.index_versions
+        members = tables.knowledge_base_groups
+        found = await self._connection.scalar(
+            sa.select(
+                sa.exists().where(
+                    chunks.c.index_version_id == index_version_id,
+                    versions.c.id == index_version_id,
+                    members.c.knowledge_base_id == versions.c.knowledge_base_id,
+                    members.c.group_id == chunks.c.group_id,
+                )
+            )
+        )
+        return bool(found)
+
     async def archive_chunks(self, document_id: UUID, archived_at: datetime) -> None:
         # 삭제 보관함은 조각 표의 칸에 보관 시각만 더한 것이라 칸 이름이 같다.
         names = [column.name for column in tables.chunks.c]
@@ -497,6 +562,7 @@ class PostgresVectorIndex:
                 location=_location(row["location"]),
                 embedding=tuple(float(value) for value in row["embedding"]),
                 source_content_hash=row["source_content_hash"],
+                old_settings=row["old_settings"],
             )
             for row in rows
         ]
@@ -611,6 +677,47 @@ class PostgresVectorIndex:
         await self._connection.execute(
             insertion.on_conflict_do_update(
                 index_elements=["document_id", "index_version_id"], set_=values
+            )
+        )
+
+    async def copy_failures(self, from_version_id: UUID, to_version_id: UUID) -> None:
+        states = tables.document_index_states
+        chunks = tables.chunks
+        failed = states.alias("failed")
+        chunk_count = (
+            sa.select(sa.func.count())
+            .where(
+                chunks.c.document_id == failed.c.document_id,
+                chunks.c.index_version_id == to_version_id,
+            )
+            .scalar_subquery()
+        )
+        columns = {
+            "document_id": failed.c.document_id,
+            "index_version_id": sa.cast(sa.literal(to_version_id), states.c.index_version_id.type),
+            "status": sa.literal(IndexStateStatus.FAILED.value),
+            "chunk_count": chunk_count,
+            "built_content_hash": sa.cast(sa.null(), states.c.built_content_hash.type),
+            "error_code": failed.c.error_code,
+            "updated_at": failed.c.updated_at,
+        }
+        insertion = insert(states).from_select(
+            list(columns),
+            sa.select(*columns.values()).where(
+                failed.c.index_version_id == from_version_id,
+                failed.c.status == IndexStateStatus.FAILED.value,
+            ),
+            include_defaults=False,
+        )
+        await self._connection.execute(
+            insertion.on_conflict_do_update(
+                index_elements=["document_id", "index_version_id"],
+                set_={
+                    name: insertion.excluded[name]
+                    for name in columns
+                    if name not in ("document_id", "index_version_id")
+                },
+                where=states.c.status == IndexStateStatus.PENDING.value,
             )
         )
 
