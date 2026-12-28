@@ -30,7 +30,8 @@ export function usePopoverPlacement(menu: PopupMenu): void {
     };
   }, [open, menuRef, close]);
   // 메뉴를 띄운 뒤에 잰다. 띄우기 전에는 메뉴가 단추 옆에서 폭을 차지해 단추를 왼쪽으로 민다. 의존 목록을 두지 않아 열린 채 다시
-  // 그려질 때마다 맞춘다. 30초마다의 읽기로 앞의 줄이 빠지면 단추가 올라가고 메뉴도 따라간다.
+  // 그려질 때마다 맞춘다. 30초마다의 읽기로 앞의 줄이 빠지면 단추가 올라가고 메뉴도 따라간다. 화면이 스크롤되어 있어
+  // 브라우저가 스크롤을 맞추면 메뉴는 위의 스크롤 처리로 닫힌다.
   useLayoutEffect(() => {
     const element = menuRef.current;
     const trigger = triggerRef.current;

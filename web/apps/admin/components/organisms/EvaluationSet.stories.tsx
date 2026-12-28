@@ -278,8 +278,9 @@ function ShrinkingScene() {
 }
 
 /**
- * 메뉴가 열린 채 30초마다의 읽기로 앞의 줄이 빠진 때. 메뉴가 단추를 따라 올라간다. 단추가 화면 안에 있는 넓은 폭에서만 본다. 좁은
- * 폭에서는 단추가 화면 아래에 있어 메뉴가 화면 안으로 조여진다.
+ * 메뉴가 열린 채 30초마다의 읽기로 앞의 줄이 빠진 때. 메뉴가 단추를 따라 올라간다. 화면이 스크롤되지 않은 넓은
+ * 폭에서만 본다. 좁은 폭에서는 단추가 보이게 화면을 내려 두어서, 앞의 줄이 빠지면 브라우저가 스크롤을 맞추고 그 스크롤에 메뉴가
+ * 닫힌다.
  */
 export const MenuFollowsRow: Story = {
   tags: ["judgment"],
@@ -287,6 +288,12 @@ export const MenuFollowsRow: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const trigger = canvas.getByRole("button", { name: "명예퇴직 신청 자격은 무엇인가요? 동작" });
+    // 좁은 폭에서는 단추가 화면 아래에 있다. 그대로 누르면 시험 도구가 옮긴 포커스가 화면을 스크롤하고, 뒤따라온 스크롤 이벤트가
+    // 방금 연 메뉴를 닫는다. 그래서 먼저 보이게 한다. 스크롤 이벤트는 requestAnimationFrame 의 콜백보다 먼저 온다.
+    trigger.scrollIntoView({ block: "nearest" });
+    await new Promise((resolve) => {
+      requestAnimationFrame(resolve);
+    });
     await userEvent.click(trigger);
     await expectAtTrigger(canvasElement, "명예퇴직 신청 자격은 무엇인가요? 동작");
     if (document.documentElement.clientWidth < VIEWPORTS.wide.width) {
