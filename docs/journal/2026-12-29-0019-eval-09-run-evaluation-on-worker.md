@@ -81,6 +81,8 @@
   - 넘김(티켓 10의 Comments): 취소되거나 삭제된 실행의 작업에는 `evaluation_cancelled`를 적어야 한다.
   - 지적의 "일지가 트리보다 앞선다"는 사실이었다. 리뷰가 도는 동안 일지를 먼저 적었고, 코드의 반영은 그 보고를 받은 뒤에 했다.
 - 반영 뒤 ruff, 서식, pyright, 경계, 타입 우회 검사와 관련 시험 109개가 통과했다.
+- 고친 커밋 `c959e0d9`: CI와 `verify`가 통과했고 claude-review는 지적이 없었다(Nit 하나는 PR 코멘트에 보류 이유를 남겼다). CodeRabbit 요청은 무료 한도에 걸려 19:58 UTC에 다시 남겼다.
+- 그 뒤 dev에 PR #304(eval-screen 27)와 #281(core 22)이 병합되어 다시 합쳤다. 충돌은 `coderabbit-limit-leaves-reflect-commit-unreviewed` 하나였고 두 회차를 모두 남겼다.
 
 ## 회고
 
@@ -89,7 +91,7 @@
 - 승인(회차): 데이터베이스를 붙이는 시험을 구현 뒤에 써서 처음부터 초록이었다. `surface-tests-after-implementation`, 15회차.
 - 승인(회차): 전체 시험이 도는 동안 파일을 고쳐 시험 하나가 빨갰다. `edit-during-precommit`, 10회차.
 - 승인(회차): `merge.md`가 Read의 상한을 넘었다. `merge-md-exceeds-read-cap`, 17회차.
-- 승인(회차): CodeRabbit의 첫 요청이 무료 한도에 걸렸다. `coderabbit-limit-leaves-reflect-commit-unreviewed`, 36회차.
+- 승인(회차): CodeRabbit의 첫 요청이 무료 한도에 걸렸다. `coderabbit-limit-leaves-reflect-commit-unreviewed`, 37회차(dev에 먼저 들어온 PR 281이 36회차를 썼다).
 - 승인(회차): 일지가 아직 저장소에 없는 변이 표를 가리켜 셀프 리뷰가 잡았다. `journal-counts-stale-after-late-edits`, 19회차.
 - 승인(고침, 사건 하나): git의 시간 제한을 0.0001초로 줄인 시험이 빨갰다. `git-timeout-test-race`, 3회차. 그 항목이 `tests/tools/`를 고치는 chore에 싣기로 해 이 PR에서는 고치지 않는다.
 - 승인(더하는 것): 커밋 전에 `/security-review`를 불러 diff가 비어 있었다. 새 항목 `security-review-before-commit-sees-empty-diff`, 1회차.
