@@ -553,9 +553,9 @@ def test_못_보는_것_UserPromptSubmit에_든_다른_글도_그_이벤트_훅�
 def test_못_보는_것_stdout에_계기가_없으면_짝을_짓지_못해_첨부를_모름_알림으로도_센다(
     tmp_path: Path, stdout: str
 ) -> None:
-    """이 저장소의 훅은 계기를 JSON 의 `additionalContext` 로 낸다. 맨 글 stdout 이 계기가 되는
-    이벤트(SessionStart)의 훅이 생기면 그 알림은 `hook_success` 로 그 훅에, 첨부로 가르지 못한
-    알림에 한 번씩 센다."""
+    """이 저장소의 훅은 SessionStart 의 것도 계기를 JSON 의 `additionalContext` 로 낸다. 맨 글
+    stdout 이 계기가 되는 그 이벤트의 훅이 맨 글을 내면, 그 알림은 `hook_success` 로 그 훅에,
+    첨부로 가르지 못한 알림에 한 번씩 센다."""
     result = _scan_prompt(
         tmp_path,
         _notice("hook_prompt.py", stdout, "u1", event="SessionStart"),

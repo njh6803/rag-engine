@@ -11,7 +11,8 @@
 도 벗긴다(pre-commit 아래에서 git 이 내보낸 값이 임시 저장소를 이 저장소로 돌린다,
 tests/conftest.py). `CLAUDE_CODE_ENTRYPOINT` 도 벗긴다(대기열 83·94 — 한국어 판정 훅 둘이
 SDK 세션에서 침묵하므로, 물려주면 판정이 러너를 띄운 자리에 기댄다). `CLAUDE_CODE_REMOTE` 도 벗긴다
-(`hook_worktree_skill_overrides` 가 클라우드 세션에서는 쓰지 않는다). `CLAUDE_CODE_SESSION_ATTENDED`
+(`hook_worktree_skill_overrides` 는 클라우드 세션에서 쓰지 않고, `hook_session_cloud_setup` 은
+클라우드 세션에서만 준비를 한다). `CLAUDE_CODE_SESSION_ATTENDED`
 와 헤드리스 표지 `AGENT_OS_HEADLESS` 도 벗긴다(`hook_prompt_directive` 가 헤드리스 세션에는 첫 턴
 티켓 알림을 내지 않는다). 자식은
 settings.json 이 그 훅에 준 `timeout`(초) 안에 끝나야 한다 — 넘기면 어긋남 `timeout` 이다. 러너는
@@ -425,7 +426,8 @@ def hook_environment() -> dict[str, str]:
 
     뒤의 셋은 훅이 세션의 종류를 가리는 근거다. `CLAUDE_CODE_ENTRYPOINT` 는
     `hook_stop_korean`·`hook_midturn_korean` 이 SDK 세션에서 침묵하는 근거이고,
-    `CLAUDE_CODE_REMOTE` 는 `hook_worktree_skill_overrides` 가 클라우드 세션에서 쓰지 않는 근거이며,
+    `CLAUDE_CODE_REMOTE` 는 `hook_worktree_skill_overrides` 가 클라우드 세션에서 쓰지 않고
+    `hook_session_cloud_setup` 이 클라우드 세션에서만 도는 근거이며,
     `CLAUDE_CODE_SESSION_ATTENDED` 는 `hook_prompt_directive` 가 헤드리스 세션에 첫 턴 티켓 알림을
     내지 않는 근거다. 러너를 띄운 세션의 값을 물려주면 판정이 러너가 도는 자리에 따라 바뀐다
     (`claude -p` 세션의 커밋에서는 `0` 이다). 같은 까닭으로 그 훅이 함께 보는 헤드리스 표지

@@ -515,7 +515,7 @@ def test_사례의_env_는_자리표시자를_바꿔_자식_환경을_덧씌운�
     """`CLAUDE_PROJECT_DIR` 과 `CLAUDE_CODE_REMOTE` 를 보는 PostToolUse 훅의 판정을 사례가 정한다.
     훅이 `${WORKTREE_SKILLS_REPO}` 로 바뀐 `CLAUDE_PROJECT_DIR` 을 읽어야 그 폴더의 워크트리 스킬을
     본다. 같은 진입에 클라우드 표지를 더하면 쓰지 않는다. agent-os 에서는 같은 것을 SessionStart 훅
-    `hook_session_web_deps` 로 쟀고, rag-engine 은 그 훅을 복사하지 않아 남은 훅으로 옮겼다.
+    `hook_session_web_deps` 로 쟀고, 이 저장소에 SessionStart 훅이 없던 때에 이 훅으로 옮겼다.
     """
     replacements = create_fixtures(tmp_path)
     registration = Registration("PostToolUse", 20)
