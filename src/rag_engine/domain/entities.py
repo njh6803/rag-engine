@@ -494,7 +494,8 @@ class Chunk:
 class StoredChunk:
     """저장한 조각에서 읽은 칸. 키워드는 `tsvector`로 저장돼 만든 글이 없으므로 `Chunk`와 다르다.
     토크나이저 버전만 다른 버전이 임베딩을 그대로 복사하고 키워드만 다시 만들 때 쓴다.
-    `source_content_hash`는 조각을 만든 원본의 내용 해시다."""
+    `source_content_hash`는 조각을 만든 원본의 내용 해시다. `old_settings`는 재색인에서 새 조각을
+    만들지 못해 앞 색인 버전에서 옮겨 담은 조각이면 참이다."""
 
     ordinal: int
     text: str
@@ -502,6 +503,7 @@ class StoredChunk:
     location: ChunkLocation
     embedding: tuple[float, ...]
     source_content_hash: str
+    old_settings: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -4,7 +4,8 @@
 같으면(키워드 규칙만 바꾼 재색인) 청킹과 임베딩을 하지 않는다. 임베딩 끝점은 보지 않는다. 현재
 버전의 그 문서 조각 가운데 만든 내용 해시가 첫째 단계에서 기억한 해시와 같은 것의 글, 위치, 임베딩을
 그대로 쓰고 키워드만 다시 만든다. 그런 조각이 없으면(현재 버전이 아직 옛 내용이면) 다른 버전처럼
-청킹과 임베딩을 한다.
+청킹과 임베딩을 한다. 옛 설정의 조각(재색인에서 옮겨 담은 것)은 재료로 쓰지 않아, 그 문서는
+청킹부터 다시 한다. 옮겨 쓰면 문서는 성공인데 옛 설정의 조각이 남는다.
 
 키워드는 조각 글이 아니라 색인 때의 글(`index_text`: 줄인 절 경로, 빈 줄, 조각 글)로 만든다.
 저장하는 조각에는 조각 글과 온전한 절 경로만 있으므로, 절 경로를 상한 안으로 줄이는
@@ -65,7 +66,7 @@ async def read_copy_sources(
             continue
         stored = await transaction.index.list_chunks(document_id, current.id)
         usable = [chunk for chunk in stored if chunk.source_content_hash == content_hash]
-        if usable:
+        if usable and not any(chunk.old_settings for chunk in usable):
             sources[version.id] = usable
     return sources
 

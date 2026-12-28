@@ -14,7 +14,8 @@
 재시도 소진은 지식베이스 행을 `FOR UPDATE`로 잠가 재색인 시작이 쓴 `pending`과 작업을 보고
 판정한다. 문서가 지워지지 않았고, 같은 문서를 처음부터 맡을 다른 작업이 없고, 세대가 마지막
 시도가 올린 값 그대로일 때만(올린 값이 없으면 아래의 판정을 본다) 지금 내용으로 색인되지 않은 살아
-있는 버전에서 그 문서의 조각을 지우고 색인 상태를 마지막 오류 코드로 `failed`로 쓴다.
+있는 버전에 마지막 오류 코드로 실패를 적는다(`index_failure.mark_version_failed`). 이미 실패로 적힌
+버전은 오류 코드를 두고 옛 내용의 조각만 치운다(`drop_stale_results`).
 
 문서 상태가 `parsed`가 아니면 문서에도 끝난 모양을 쓴다(admin 티켓 24). 화면은 문서 상태를 먼저
 보므로 색인 상태만 쓰면 "대기"나 앞 결과로 남는다. 지금 내용의 조각이 있는 버전이 있으면
@@ -32,7 +33,11 @@ from enum import StrEnum
 from uuid import UUID
 
 from rag_engine.app.index_document import IndexDocumentDeps
-from rag_engine.app.index_failure import mark_version_failed
+from rag_engine.app.index_failure import (
+    check_building_switches,
+    drop_stale_results,
+    mark_version_failed,
+)
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.lock_targets import Exclusive, follow_up, lock_targets
 from rag_engine.app.sync_source import fail_record
@@ -102,8 +107,15 @@ async def exhaust(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobOutc
                     await _write_document_outcome(
                         transaction, document, targets.writable, code, deps.now()
                     )
-                for version in stale:
-                    await mark_version_failed(transaction, document.id, version, code, deps.now())
+                for version in targets.writable:
+                    if version in stale:
+                        await mark_version_failed(transaction, document, version, code, deps.now())
+                        continue
+                    # 이미 실패로 적힌 버전은 오류 코드를 덮지 않고 옛 내용의 조각만 치운다.
+                    state = await transaction.index.get_state(document.id, version.id)
+                    if state is not None and state.status is IndexStateStatus.FAILED:
+                        await drop_stale_results(transaction, document, version)
+                await check_building_switches(transaction, stale)
                 if targets.unreached:
                     await follow_up(transaction, document.id, job.request_id, deps.now())
         await transaction.jobs.finish(job, outcome, deps.now())
@@ -184,18 +196,14 @@ async def _write_document_outcome(
     now: datetime,
 ) -> None:
     """끝내 실패한 작업의 문서 상태를 쓴다. 지금 내용의 조각이 있는 버전(만드는 중인 버전도 센다)이
-    있으면 `parsed`로 두고, 실패를 쓴 버전이 있으면 색인 상태가 그것을 말한다. 없으면 `failed`와
+    있으면 `parsed`로 두고(옛 설정의 조각과 실패로 적힌 버전의 조각도 센다), 실패를 쓴 버전이 있으면
+    색인 상태가 그것을 말한다. 없으면 `failed`와
     이번 오류 코드다. 건너뜀 사유는 비운다 (데이터베이스는 `skipped`가 아닌 문서에 사유를 받지
     않는다)."""
     searchable = False
     for version in versions:
-        state = await transaction.index.get_state(document.id, version.id)
-        if (
-            state is not None
-            and state.status is IndexStateStatus.INDEXED
-            and state.built_content_hash == document.content_hash
-            and state.chunk_count > 0
-        ):
+        chunks = await transaction.index.list_chunks(document.id, version.id)
+        if any(chunk.source_content_hash == document.content_hash for chunk in chunks):
             searchable = True
     await transaction.documents.update(
         replace(
