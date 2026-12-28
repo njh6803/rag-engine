@@ -128,13 +128,33 @@ def _open_document(data: bytes) -> DocxDocument:
 def _choose_branch(alternate: _XmlElement) -> bool:
     """호환 대체 블록을 한 갈래의 내용으로 바꾼다. `mc:Fallback`은 새 갈래(`mc:Choice`)의 확장을
     모르는 읽기 프로그램 몫이고 이 파서는 확장을 모르므로 그것을 읽는다. `mc:Fallback`이 없거나
-    비었으면 글을 잃지 않게 첫 `mc:Choice`를 읽는다. 그림이 아닌 것을 올렸으면 참이다."""
+    비었으면 글을 잃지 않게 첫 `mc:Choice`를 읽는다. 읽는 자리에 그림이 아닌 것을 올렸으면
+    참이다."""
     branch = alternate.find(f"{_MC}Fallback")
     if branch is None or next(iter(branch), None) is None:
         branch = alternate.find(f"{_MC}Choice")
     children = [] if branch is None else list(branch)
+    read = _is_read(alternate)
     _replace(alternate, children)
-    return any(child.tag not in _GRAPHICS for child in children)
+    return read and not all(_is_graphic(child) for child in children)
+
+
+def _is_read(element: _XmlElement) -> bool:
+    """`element`가 글을 읽는 자리에 있는지. 먼저 버린 갈래에 있던 것은 본문에 닿지 않고, 그림
+    안의 것(글상자)은 읽지 않는다."""
+    node: _XmlElement | None = element
+    while node is not None and node.tag not in _GRAPHICS:
+        if node.tag == qn("w:body"):
+            return True
+        node = node.getparent()
+    return False
+
+
+def _is_graphic(element: _XmlElement) -> bool:
+    """그림이거나 그림만 든 글(`w:r`)인지."""
+    if element.tag == qn("w:r"):
+        return all(child.tag in _GRAPHICS or child.tag == qn("w:rPr") for child in element)
+    return element.tag in _GRAPHICS
 
 
 def _lift_base(ruby: _XmlElement) -> None:

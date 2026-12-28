@@ -5,7 +5,7 @@
 
 [[mutation]]
 name = "드러난 것이 없어도 깨진 표시를 지운다"
-tests = ["tests/adapters/test_docx_parser.py"]
+tests = ["tests/adapters/test_docx_parser.py", "-k", "드러내지_않는"]
 expect = "red"
 expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
 
@@ -33,7 +33,7 @@ expect_output = ["InvalidXmlError: required"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/parsers/docx_parser.py"
-old = '''    return any(child.tag not in _GRAPHICS for child in children)'''
+old = '''    return read and not all(_is_graphic(child) for child in children)'''
 new = '''    return False'''
 
 [[mutation]]
@@ -57,3 +57,27 @@ expect_output = ["TypeError: 'NoneType' object is not iterable"]
 file = "src/rag_engine/adapters/parsers/docx_parser.py"
 old = '''    children = [] if branch is None else list(branch)'''
 new = '''    children = list(branch)'''
+
+[[mutation]]
+name = "버린 갈래와 글상자 안의 대체 블록도 센다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "드러내지_않는"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    read = _is_read(alternate)'''
+new = '''    read = True'''
+
+[[mutation]]
+name = "그림만 든 글을 그림으로 보지 않는다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "드러내지_않는"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    if element.tag == qn("w:r"):
+        return all('''
+new = '''    if element.tag == qn("w:never"):
+        return all('''

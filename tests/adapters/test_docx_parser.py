@@ -743,6 +743,38 @@ _NOTHING_REVEALED = {
         + _r("앞"),
         ["앞", "바깥"],
     ),
+    "그림만 든 글을 올리는 대체 블록": (
+        _alternate(
+            _choice("<w:r><w:drawing/></w:r>", requires="wps"),
+            _fallback("<w:r><w:rPr/><w:pict/></w:r>"),
+        )
+        + _r("앞"),
+        ["앞", "바깥"],
+    ),
+    "버리는 새 갈래 안에 겹친 대체 블록": (
+        "<w:r>"
+        + _alternate(
+            _choice(_alternate(_fallback("<w:t>안</w:t>")), requires="wps"),
+            _fallback("<w:pict/>"),
+        )
+        + "</w:r>"
+        + _r("앞"),
+        ["앞", "바깥"],
+    ),
+    "읽지 않는 글상자 안에 겹친 대체 블록": (
+        "<w:r>"
+        + _alternate(
+            _choice("<w:drawing/>", requires="wps"),
+            _fallback(
+                "<w:pict><w:txbxContent>"
+                + _p(_alternate(_fallback(_r("상자"))))
+                + "</w:txbxContent></w:pict>"
+            ),
+        )
+        + "</w:r>"
+        + _r("앞"),
+        ["앞", "바깥"],
+    ),
 }
 
 
