@@ -21,6 +21,7 @@
 - [x] 변환 기능(transform-step)이 먼저 병합되어 있으면 까닭 하나(변환으로 나뉘거나 빠져 검색될 글이 없는 문서)를 더한다(ADR 0042 Consequences, `.scratch/transform-step/plan.md`). 아직이면 할 일이 없다. 그 기능이 잇는다.
 - [x] 새 오류 코드 `evidence_document_not_found`, `passage_not_in_document`, `page_not_in_document`(모두 422)를 코드 목록과 그 시험, 화면의 말 목록에 더한다. 계약 파일과 화면의 API 코드를 같은 커밋에서 다시 만든다(`.claude/rules/server.md`).
 - [x] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+- [x] 회고 반영: 작업자를 실제로 띄우는 시험(`tests/test_worker_command.py`)이 작업자가 뜨며 넣은 작업이 끝난 뒤에 문서를 올리게 했다(대기열 `worker-command-test-two-index-jobs`의 3회차), 일지 `2026-12-28-1211-eval-05-evidence-check.md`.
 
 ## Comments
 
