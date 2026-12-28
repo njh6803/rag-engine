@@ -28,4 +28,4 @@
 - 04의 메모에 있는 `find_document_ids`는 `find_documents`가 됐다. 문서의 ID에 더해 그룹, 삭제 여부, 파싱한 때를 낸다.
 - 2026-12-28, transform-step은 아직 병합되지 않아 까닭 하나를 더하는 체크박스는 할 일이 없었다. 그 기능이 `EvidenceProblem`에 하나를 더한다.
 - 까닭 여럿에 걸리면 하나만 낸다. 차례와 그 까닭은 `domain/evidence_check.py`의 `EvidenceProblem`에 있다.
-- 2026-12-28, 시간을 쟀다(`.scratch/eval-screen/probes/evidence-check-time/`). 값은 일지 `docs/journal/2026-12-28-1211-eval-05-evidence-check.md`에 있다. 그대로 둘지는 PR을 연 뒤의 보고에서 사용자에게 묻고, 바꾸기로 하면 병합하기 전에 명세와 함께 고친다.
+- 2026-12-28, 시간을 쟀다(`.scratch/eval-screen/probes/evidence-check-time/`). 값은 일지 `docs/journal/2026-12-28-1211-eval-05-evidence-check.md`에 있다. PR을 연 뒤 사용자에게 보이고 물었고 그대로 두기로 했다.
