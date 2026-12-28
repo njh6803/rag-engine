@@ -46,4 +46,6 @@ doc-freshness 설계(ADR 0035, 2026-12-23)가 넘긴 것: 둘이다. 첫째로 �
 
 eval-screen의 티켓 세션(2026-12-24)이 되넘긴 것: 하나다. 원천의 ID 칼럼을 바꿀 때의 확인 창에 영향을 받는 평가 세트의 이름과 기대 근거의 수를 보이는 일은 두 기능 가운데 나중에 지어지는 쪽이 맡는다. 이 기능이 먼저 지어지면 eval-screen의 티켓 07이 맡고, eval-screen이 먼저 지어졌으면 이 기능에서 그 확인 창을 짓는 티켓 `19-sql-source-settings-screen`이 맡는다(`.scratch/eval-screen/spec.md` "Out of Scope").
 
+hwp-binary 명세(`.scratch/hwp-binary/spec.md`, 2026-12-24)가 넘긴 것: 하나다. 받는 형식을 적은 문구는 두 기능이 함께 고친다. 이 기능의 명세는 그 문구를 "PDF, DOCX, HWPX, TXT"로 적었고, hwp-binary의 명세는 파일 올리기 창의 글을 "PDF, DOCX, HWP, HWPX, TXT 파일을 하나에 100MB까지 받습니다."로 적었다(그 명세 "화면"). 두 기능 가운데 나중에 지어지는 쪽이 앞 기능이 더한 형식을 남긴 채 제 형식을 더한다. hwp-binary가 먼저 지어졌으면 이 기능의 티켓은 문구에서 HWP를 빼지 않고 TXT를 더하고, 이 기능이 먼저 지어졌으면 hwp-binary가 TXT를 남긴 채 HWP를 더한다. 이 기능의 티켓 02(`issues/02-plain-text-files.md`)의 그 수용 기준에도 같은 말을 한 줄로 적었다(2026-12-28. 티켓은 이 문단을 쓴 뒤에 생겼다).
+
 수락: ADR 0038 "수락 장면"의 여섯 장면과 ADR 0039 "수락 장면"의 네 장면이다. 설계 전에 적었던 수락(1:N 첨부 표를 가진 표본 게시판을 수집하고, 변환 플러그인 예시를 켜면 본문의 HTML이 정리된 채 색인된다)은 `attachment-docs`와 `transform-step`까지 끝나야 채워진다(ADR 0038 "기능을 넷으로 나눈다").
