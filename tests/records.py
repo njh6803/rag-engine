@@ -42,6 +42,7 @@ def make_knowledge_base(name: str = "kb", *, is_default: bool = False) -> Knowle
         is_default=is_default,
         min_score=None,
         reranker_enabled=False,
+        llm_export_allowed=False,
     )
 
 

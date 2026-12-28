@@ -105,6 +105,7 @@ from rag_engine.domain.ports import (
     IndexMaintenance,
     JobOutcome,
     KeywordTokenizer,
+    RelevanceJudge,
     SearchTimingStore,
     Transaction,
     UnitOfWork,
@@ -141,6 +142,9 @@ class IndexDocumentDeps:
     # 백업 작업을 만드는 데 쓰는 것. 작업자의 조립만 채우고, 비어 있으면 백업 작업을 처리하지
     # 못한다.
     backup: CreateBackupDeps | None = None
+    # 검색 평가의 관련성 판정기. 설치에 판정기의 설정 셋이 모두 있을 때만 작업자의 조립이 채운다.
+    # 부르는 작업은 eval-screen 티켓 23이 짓고, 그 전에는 아무 작업도 부르지 않는다.
+    judge: RelevanceJudge | None = None
 
 
 @dataclass(frozen=True, slots=True)

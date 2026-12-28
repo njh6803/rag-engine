@@ -31,6 +31,7 @@ from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_folder import LocalDiagBundleFolder
 from rag_engine.adapters.diag_settings import diag_settings_report
 from rag_engine.adapters.index_elements import compute_index_elements
+from rag_engine.adapters.judge_settings import installed_judge_settings
 from rag_engine.adapters.kiwi import estimate_query_style, tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
 from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
@@ -413,6 +414,8 @@ def assemble_app(
         login_clock,
         settings.schedule_timezone,
     )
+    # 서버는 판정기를 부르지 않는다. 설정됐는지와 모델의 이름만 화면에 알린다(판정은 작업자가 한다).
+    judge_settings = installed_judge_settings(settings)
     admin_evaluation_set_router = build_admin_evaluation_set_router(unit_of_work, login_clock)
     admin_evaluation_query_router = build_admin_evaluation_query_router(
         unit_of_work,
@@ -422,6 +425,7 @@ def assemble_app(
             max_queries=settings.evaluation_max_queries,
             retention_days=settings.evaluation_retention_days,
             reranker_installed=settings.default_reranker_url is not None,
+            judge_model=None if judge_settings is None else judge_settings.model,
         ),
     )
     admin_release_router = build_admin_release_router()

@@ -15,7 +15,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from rag_engine.app.default_records import DefaultKnowledgeBaseSettings
@@ -129,6 +136,14 @@ class Settings(BaseSettings):
     diag_dir: Path | None = None
     admin_page_url: str | None = None
 
+    # 관련성을 판정할 LLM의 주소, 모델, 키(eval-screen 명세 "설정"). 이름은 평가 도구가 환경에서
+    # 직접 읽는 것과 같다. 셋이 모두 있을 때만 판정기를 조립한다(`judge_settings.py`의
+    # `installed_judge_settings`). 일부만 있거나 주소가 틀려도 설정 오류로 막지 않는다. 키는 글로
+    # 바꾸어도 가려지는 형식으로 든다(원칙 V).
+    judge_url: str | None = None
+    judge_model: str | None = None
+    judge_api_key: SecretStr | None = None
+
     @field_validator("login_idle_minutes")
     @classmethod
     def _require_idle_longer_than_token(cls, idle: int, info: ValidationInfo) -> int:
@@ -188,6 +203,13 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_means_none(cls, value: object) -> object:
         return None if value == "" else value
+
+    @field_validator("judge_url", "judge_model", "judge_api_key", mode="before")
+    @classmethod
+    def _strip_judge_value(cls, value: object) -> object:
+        # 공백만 든 값은 없는 것으로 본다(평가 도구와 같다). 앞뒤 공백도 뗀다. 값에 딸려 온 줄
+        # 끝(`\r`)이 남으면 주소로 읽히지 않고, 키는 요청의 헤더에 실리지 못한다.
+        return value.strip() or None if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def _require_default_top_k_within_max(self) -> "Settings":

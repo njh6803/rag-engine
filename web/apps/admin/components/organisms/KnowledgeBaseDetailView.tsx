@@ -2,8 +2,8 @@
 
 // 지식베이스 하나의 본문(group-kb 명세 "화면", 그려 둔 보드 kb-page, kb-reindex, kb-default). 경로 줄, 제목과 "기본" 표지와 설명과
 // UUID, 색인(재색인 경고나 진행 줄, 현재 색인 버전과 문서와 조각의 수), 든 그룹, 설정, 설치가 정하는 것, 삭제가 위에서 아래로 한 열로
-// 선다. 설정 절은 이름, 설명, 청킹(전략, 조각 최대 크기, 겹침), 리랭커 사용, 최소 점수 기본값을 고치는 칸과 "저장", "되돌리기"를
-// 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기" 단추(티켓 08)와 그룹마다의 "빼기" 단추(티켓 09), 삭제 절의 "지식베이스 삭제"
+// 선다. 설정 절은 이름, 설명, 청킹(전략, 조각 최대 크기, 겹침), 리랭커 사용, 최소 점수 기본값, LLM 으로 내보내기 허용(eval-screen
+// 보드 kb-export)을 고치는 칸과 "저장", "되돌리기"를 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기" 단추(티켓 08)와 그룹마다의 "빼기" 단추(티켓 09), 삭제 절의 "지식베이스 삭제"
 // 단추(티켓 10)는 창을 여는 처리기로 받는다. 기본 지식베이스의 삭제 단추는 눌리지 않고 까닭이 선다(화면 15).
 //
 // 이 부품은 서버 요청을 모른다. 재색인 시작과 설정 저장은 처리기로 받고, 요청이 가는 중인지와 실패, 고친 칸의 값은 화면(pages)이
@@ -185,6 +185,7 @@ function SettingsSection({
   readonly editing: SettingsEditing;
 }) {
   const rerankerNoteId = useId();
+  const llmExportHelpId = useId();
   const { form, issues, pending } = editing;
   const { installation } = knowledgeBase;
   const baseline = settingsFormOf(knowledgeBase);
@@ -225,7 +226,8 @@ function SettingsSection({
           설정
         </h2>
         <p className="text-small text-text-muted">
-          이름, 설명, 리랭커, 최소 점수는 저장하면 바로 반영됩니다. 청킹을 바꾸면 재색인해야 합니다.
+          이름, 설명, 리랭커, 최소 점수, LLM으로 내보내기 허용은 저장하면 바로 반영됩니다. 청킹을
+          바꾸면 재색인해야 합니다.
         </p>
       </div>
       {alertMessage === null ? null : (
@@ -339,6 +341,22 @@ function SettingsSection({
             change({ minScore });
           }}
         />
+        <div className="flex flex-col gap-2">
+          <Switch
+            label="LLM으로 내보내기 허용"
+            checked={form.llmExportAllowed}
+            disabled={pending}
+            aria-describedby={llmExportHelpId}
+            onChange={(llmExportAllowed) => {
+              change({ llmExportAllowed });
+            }}
+          />
+          <p id={llmExportHelpId} className="text-small text-text-muted">
+            켜면 검색 평가의 LLM 판정이 이 지식베이스의 조각과 질의의 글을 설치 밖의 LLM으로 보낼 수
+            있습니다. 끄면 새 판정을 시작할 수 없고 돌던 판정도 멈춥니다. 검색과 색인은
+            그대로입니다.
+          </p>
+        </div>
         {chunkingEdited ? <ChunkingNotice knowledgeBase={knowledgeBase} /> : null}
         <div className="flex items-center gap-2">
           <Button type="submit" variant="primary" loading={pending} disabled={!editing.edited}>
