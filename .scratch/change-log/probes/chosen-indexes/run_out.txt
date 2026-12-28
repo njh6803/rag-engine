@@ -1,0 +1,220 @@
+== 0. 환경
+  Docker 29.10.2
+  이미지 pgvector/pgvector:0.8.7-pg18-trixie ab49524d18df
+  PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+  shared_buffers = 128MB
+  work_mem = 4MB
+  random_page_cost = 4
+  effective_cache_size = 4GB
+  저장소 커밋 4919c978
+  MemTotal:       16473216 kB
+== 1. 씨 뿌리기
+  감사 기록 11,000,000줄: 169초, 표(색인 제외) 3,786MB, 기본 키 331MB
+== 2. 지난 30일에서 대상의 글 찾기: 때와 번호 두 칸 색인
+  크기 425MB
+  대상 글, 드문 글, 30일(0건)
+    첫 쪽: 가운데값 544.8ms, 가장 느린 것 852.0ms(5번)
+    건수: 가운데값 532.9ms, 가장 느린 것 560.0ms(5번)
+  대상 글, 흔한 글, 30일(24,608건)
+    첫 쪽: 가운데값 3.2ms, 가장 느린 것 5.0ms(5번)
+    건수: 가운데값 760.0ms, 가장 느린 것 812.9ms(5번)
+  대상 글, 두 글자, 30일(42,865건)
+    첫 쪽: 가운데값 2.0ms, 가장 느린 것 2.2ms(5번)
+    건수: 가운데값 653.1ms, 가장 느린 것 805.1ms(5번)
+  계획: 대상 글, 드문 글, 30일, 첫 쪽
+    Limit  (cost=0.44..357160.22 rows=51 width=498) (actual time=726.344..726.345 rows=0.00 loops=1)
+      Buffers: shared hit=14838
+      ->  Index Scan Backward using ix_occurred on audit_events  (cost=0.44..434194.68 rows=62 width=498) (actual time=720.934..720.935 rows=0.00 loops=1)
+            Index Cond: ((occurred_at >= (now() - '30 days'::interval)) AND (occurred_at <= '2026-12-27 14:06:42.625791+00'::timestamp with time zone))
+            Filter: ((target_name ~~* '%계획서 499999%'::text) OR (document_key ~~* '%계획서 499999%'::text))
+            Rows Removed by Filter: 301347
+            Index Searches: 1
+            Buffers: shared hit=14838
+    Planning:
+      Buffers: shared hit=4
+    Planning Time: 0.454 ms
+    JIT:
+      Functions: 6
+      Options: Inlining false, Optimization false, Expressions true, Deforming true
+      Timing: Generation 0.940 ms (Deform 0.356 ms), Inlining 0.000 ms, Optimization 0.406 ms, Emission 5.005 ms, Total 6.351 ms
+    Execution Time: 727.378 ms
+== 2. 지난 30일에서 대상의 글 찾기: 때 한 칸 색인
+  크기 236MB
+  대상 글, 드문 글, 30일(0건)
+    첫 쪽: 가운데값 254.6ms, 가장 느린 것 312.0ms(5번)
+    건수: 가운데값 248.5ms, 가장 느린 것 300.1ms(5번)
+  대상 글, 흔한 글, 30일(24,608건)
+    첫 쪽: 가운데값 3.6ms, 가장 느린 것 3.9ms(5번)
+    건수: 가운데값 201.6ms, 가장 느린 것 305.8ms(5번)
+  대상 글, 두 글자, 30일(42,865건)
+    첫 쪽: 가운데값 1.8ms, 가장 느린 것 2.1ms(5번)
+    건수: 가운데값 233.4ms, 가장 느린 것 254.2ms(5번)
+  계획: 대상 글, 드문 글, 30일, 첫 쪽
+    Limit  (cost=1357.30..19264.34 rows=51 width=499) (actual time=311.059..317.090 rows=0.00 loops=1)
+      Buffers: shared hit=14941
+      ->  Incremental Sort  (cost=1357.30..23126.65 rows=62 width=499) (actual time=311.058..317.087 rows=0.00 loops=1)
+            Sort Key: occurred_at DESC, id DESC
+            Presorted Key: occurred_at
+            Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+            Buffers: shared hit=14941
+            ->  Gather Merge  (cost=1000.46..23123.86 rows=62 width=499) (actual time=311.052..317.080 rows=0.00 loops=1)
+                  Workers Planned: 2
+                  Workers Launched: 2
+                  Buffers: shared hit=14941
+                  ->  Parallel Index Scan Backward using ix_occurred on audit_events  (cost=0.44..22116.68 rows=26 width=499) (actual time=294.837..294.838 rows=0.00 loops=3)
+                        Index Cond: ((occurred_at >= (now() - '30 days'::interval)) AND (occurred_at <= '2026-12-27 14:06:42.625791+00'::timestamp with time zone))
+                        Filter: ((target_name ~~* '%계획서 499999%'::text) OR (document_key ~~* '%계획서 499999%'::text))
+                        Rows Removed by Filter: 100449
+                        Index Searches: 1
+                        Buffers: shared hit=14941
+    Planning:
+      Buffers: shared hit=4
+    Planning Time: 0.365 ms
+    Execution Time: 317.125 ms
+== 3. 고른 묶음(때 한 칸, 대상, 인증 토큰이 아닌 줄, 거부된 줄, 일의 종류, 인증 토큰의 번호)
+  색인 대상: 27.3초, 813MB
+  색인 인증 토큰이 아닌 줄: 1.1초, 2MB
+  색인 거부된 줄: 1.2초, 0MB
+  색인 일의 종류: 10.4초, 493MB
+  색인 인증 토큰의 번호: 6.7초, 422MB
+  조건 없음, 30일(301,340건)
+    첫 쪽: 가운데값 1.1ms, 가장 느린 것 2.3ms(5번)
+    건수: 가운데값 28.5ms, 가장 느린 것 37.8ms(5번)
+  조건 없음, 3년(11,000,000건)
+    첫 쪽: 가운데값 1.2ms, 가장 느린 것 2.0ms(5번)
+    건수: 가운데값 536.4ms, 가장 느린 것 573.5ms(5번)
+  사람이 한 일만, 30일(3,014건)
+    첫 쪽: 가운데값 1.7ms, 가장 느린 것 2.4ms(5번)
+    건수: 가운데값 1.0ms, 가장 느린 것 1.3ms(5번)
+  사람이 한 일만, 3년(110,000건)
+    첫 쪽: 가운데값 1.4ms, 가장 느린 것 1.7ms(5번)
+    건수: 가운데값 12.7ms, 가장 느린 것 14.2ms(5번)
+  누가=계정 하나, 30일(602건)
+    첫 쪽: 가운데값 1.9ms, 가장 느린 것 3.1ms(5번)
+    건수: 가운데값 3.3ms, 가장 느린 것 17.4ms(5번)
+  누가=계정 하나, 3년(22,000건)
+    첫 쪽: 가운데값 1.7ms, 가장 느린 것 2.5ms(5번)
+    건수: 가운데값 555.1ms, 가장 느린 것 707.6ms(5번)
+  누가=인증 토큰 하나, 30일(99,442건)
+    첫 쪽: 가운데값 1.6ms, 가장 느린 것 1.7ms(5번)
+    건수: 가운데값 8.4ms, 가장 느린 것 11.9ms(5번)
+  누가=인증 토큰 하나, 3년(3,630,000건)
+    첫 쪽: 가운데값 1.4ms, 가장 느린 것 1.9ms(5번)
+    건수: 가운데값 267.0ms, 가장 느린 것 290.5ms(5번)
+  한 일=설정을 바꾼 일, 30일(1,505건)
+    첫 쪽: 가운데값 5.6ms, 가장 느린 것 8.5ms(5번)
+    건수: 가운데값 1.1ms, 가장 느린 것 1.7ms(5번)
+  한 일=설정을 바꾼 일, 3년(55,000건)
+    첫 쪽: 가운데값 5.9ms, 가장 느린 것 6.6ms(5번)
+    건수: 가운데값 7.7ms, 가장 느린 것 9.4ms(5번)
+  한 일=문서에 한 일, 30일(298,702건)
+    첫 쪽: 가운데값 1.3ms, 가장 느린 것 1.6ms(5번)
+    건수: 가운데값 33.6ms, 가장 느린 것 42.5ms(5번)
+  한 일=문서에 한 일, 3년(10,903,750건)
+    첫 쪽: 가운데값 1.2ms, 가장 느린 것 1.3ms(5번)
+    건수: 가운데값 892.4ms, 가장 느린 것 964.9ms(5번)
+  한 일=거부된 요청, 30일(15건)
+    첫 쪽: 가운데값 0.8ms, 가장 느린 것 1.8ms(5번)
+    건수: 가운데값 0.5ms, 가장 느린 것 0.8ms(5번)
+  한 일=거부된 요청, 3년(550건)
+    첫 쪽: 가운데값 1.2ms, 가장 느린 것 1.7ms(5번)
+    건수: 가운데값 0.8ms, 가장 느린 것 1.3ms(5번)
+  대상 글, 드문 글, 30일(0건)
+    첫 쪽: 가운데값 267.7ms, 가장 느린 것 319.7ms(5번)
+    건수: 가운데값 256.1ms, 가장 느린 것 274.2ms(5번)
+  대상 글, 드문 글, 3년(3건)
+    첫 쪽: 가운데값 9936.2ms, 가장 느린 것 15030.3ms(3번)
+    건수: 가운데값 8445.7ms, 가장 느린 것 8471.9ms(3번)
+  대상 글, 흔한 글, 30일(24,608건)
+    첫 쪽: 가운데값 3.3ms, 가장 느린 것 3.6ms(5번)
+    건수: 가운데값 209.2ms, 가장 느린 것 341.3ms(5번)
+  대상 글, 흔한 글, 3년(898,336건)
+    첫 쪽: 가운데값 3.2ms, 가장 느린 것 3.7ms(5번)
+    건수: 가운데값 7764.1ms, 가장 느린 것 8254.1ms(3번)
+  대상 글, 두 글자, 30일(42,865건)
+    첫 쪽: 가운데값 1.6ms, 가장 느린 것 1.9ms(5번)
+    건수: 가운데값 187.5ms, 가장 느린 것 200.7ms(5번)
+  대상 글, 두 글자, 3년(1,563,543건)
+    첫 쪽: 가운데값 1.8ms, 가장 느린 것 2.6ms(5번)
+    건수: 가운데값 6589.8ms, 가장 느린 것 6684.1ms(3번)
+  대상=원천 하나, 30일(75건)
+    첫 쪽: 가운데값 1.4ms, 가장 느린 것 1.9ms(5번)
+    건수: 가운데값 0.8ms, 가장 느린 것 1.0ms(5번)
+  대상=원천 하나, 3년(2,750건)
+    첫 쪽: 가운데값 1.6ms, 가장 느린 것 1.6ms(5번)
+    건수: 가운데값 0.9ms, 가장 느린 것 2.0ms(5번)
+  대상=문서 하나, 30일(0건)
+    첫 쪽: 가운데값 0.6ms, 가장 느린 것 1.0ms(5번)
+    건수: 가운데값 0.6ms, 가장 느린 것 0.6ms(5번)
+  대상=문서 하나, 3년(22건)
+    첫 쪽: 가운데값 0.6ms, 가장 느린 것 1.0ms(5번)
+    건수: 가운데값 0.3ms, 가장 느린 것 0.7ms(5번)
+  계획: 대상 글, 드문 글, 3년, 건수
+    Finalize Aggregate  (cost=599950.90..599950.91 rows=1 width=8) (actual time=7465.384..7472.806 rows=1.00 loops=1)
+      Buffers: shared hit=15079 read=469294
+      ->  Gather  (cost=599950.69..599950.90 rows=2 width=8) (actual time=7465.197..7472.776 rows=3.00 loops=1)
+            Workers Planned: 2
+            Workers Launched: 2
+            Buffers: shared hit=15079 read=469294
+            ->  Partial Aggregate  (cost=598950.69..598950.70 rows=1 width=8) (actual time=7447.568..7447.570 rows=1.00 loops=3)
+                  Buffers: shared hit=15079 read=469294
+                  ->  Parallel Seq Scan on audit_events  (cost=0.00..598948.41 rows=913 width=0) (actual time=5624.734..7447.491 rows=1.00 loops=3)
+                        Filter: ((occurred_at <= '2026-12-27 14:06:42.625791+00'::timestamp with time zone) AND ((target_name ~~* '%계획서 499999%'::text) OR (document_key ~~* '%계획서 499999%'::text)) AND (occurred_at >= (now() - '1096 days'::interval)))
+                        Rows Removed by Filter: 3666666
+                        Buffers: shared hit=15079 read=469294
+    Planning:
+      Buffers: shared hit=8
+    Planning Time: 0.310 ms
+    JIT:
+      Functions: 14
+      Options: Inlining true, Optimization true, Expressions true, Deforming true
+      Timing: Generation 1.750 ms (Deform 0.564 ms), Inlining 168.813 ms, Optimization 105.251 ms, Emission 72.928 ms, Total 348.742 ms
+    Execution Time: 7473.532 ms
+== 4. 깊은 쪽(조건 없음, 마지막 줄의 때와 번호로)
+  1쪽: 가운데값 1.0ms, 가장 느린 것 1.2ms
+  2,000쪽: 가운데값 1.2ms, 가장 느린 것 1.5ms
+  100,000쪽: 가운데값 1.2ms, 가장 느린 것 2.3ms
+== 5. 줄 쓰기
+  줄 하나: 가운데값 0.5ms, 가장 느린 것 3.8ms, 95번째 백분위 1.0ms(1000줄)
+== 6. 제한 시간을 넘긴 문장(제품의 엔진)
+  500ms를 건 문장: 532ms 뒤 OperationalError, 원인 QueryCanceled, SQLSTATE 57014, 연결을 버렸는가 False
+  같은 풀의 다음 질의: 1, 그 연결의 statement_timeout 0
+== 7. 기록을 압축 파일로 적기
+  파이썬이 줄을 만듦, 압축 단계 6: 1,000,000줄, 걸린 시간 43.5초, 압축하기 전 671MB, 압축한 파일 87MB, 프로세스의 가장 큰 메모리 76MB
+  파이썬이 줄을 만듦, 압축 단계 1: 1,000,000줄, 걸린 시간 43.1초, 압축하기 전 671MB, 압축한 파일 109MB, 프로세스의 가장 큰 메모리 76MB
+  데이터베이스가 줄을 만듦, 압축 단계 6: 1,000,000줄, 걸린 시간 17.1초, 압축하기 전 640MB, 압축한 파일 87MB, 프로세스의 가장 큰 메모리 72MB
+  데이터베이스가 줄을 만듦, 압축 단계 1: 1,000,000줄, 걸린 시간 10.4초, 압축하기 전 640MB, 압축한 파일 108MB, 프로세스의 가장 큰 메모리 72MB
+  줄 모두
+  파이썬이 줄을 만듦, 압축 단계 1: 11,001,000줄, 걸린 시간 421.2초, 압축하기 전 7,385MB, 압축한 파일 1,199MB, 프로세스의 가장 큰 메모리 76MB
+== 8. 되풀이한 문장의 계획(제품의 엔진): 대상 글, 드문 글, 건수
+  auto, 30일: 가운데값 269.1ms, 가장 느린 것 1219.9ms(12번)
+  auto, 3년: 가운데값 30332.5ms, 가장 느린 것 31811.7ms(2번)
+  force_custom_plan, 30일: 가운데값 216.6ms, 가장 느린 것 283.1ms(12번)
+  force_custom_plan, 3년: 가운데값 10007.3ms, 가장 느린 것 10329.6ms(2번)
+== 9. 대상의 글에 세 글자씩 끊은 색인을 더하면
+  만들기 151.2초, 913MB
+  대상 글, 드문 글, 30일(0건)
+    첫 쪽: 가운데값 109.3ms, 가장 느린 것 123.5ms(5번)
+    건수: 가운데값 105.6ms, 가장 느린 것 108.6ms(5번)
+  대상 글, 드문 글, 3년(3건)
+    첫 쪽: 가운데값 69.3ms, 가장 느린 것 99.3ms(5번)
+    건수: 가운데값 67.8ms, 가장 느린 것 83.1ms(5번)
+  대상 글, 흔한 글, 30일(24,598건)
+    첫 쪽: 가운데값 3.6ms, 가장 느린 것 4.4ms(5번)
+    건수: 가운데값 255.7ms, 가장 느린 것 302.2ms(5번)
+  대상 글, 흔한 글, 3년(898,336건)
+    첫 쪽: 가운데값 3.2ms, 가장 느린 것 4.0ms(5번)
+    건수: 가운데값 9081.6ms, 가장 느린 것 9798.3ms(3번)
+  대상 글, 두 글자, 30일(42,865건)
+    첫 쪽: 가운데값 2.2ms, 가장 느린 것 2.5ms(5번)
+    건수: 가운데값 305.5ms, 가장 느린 것 351.8ms(5번)
+  대상 글, 두 글자, 3년(1,563,543건)
+    첫 쪽: 가운데값 2.4ms, 가장 느린 것 2.9ms(5번)
+    건수: 가운데값 8738.0ms, 가장 느린 것 9436.7ms(3번)
+  줄 하나 쓰기: 가운데값 0.7ms, 가장 느린 것 3.9ms, 95번째 백분위 1.1ms(1000줄)
+== 10. PostgreSQL을 다시 띄우고 디스크 캐시를 비운 뒤
+  조건 없음, 30일, 첫 쪽: 123ms(한 번)
+  조건 없음, 3년, 건수: 2260ms(한 번)
+  대상 글, 드문 글, 30일, 첫 쪽: 8809ms(한 번)
+  대상 글, 흔한 글, 30일, 건수: 518ms(한 번)
+  대상 글, 드문 글, 3년, 건수: 31631ms(한 번)

@@ -1,0 +1,87 @@
+Docker Engine 29.10.2, Docker Compose 5.8.1
+
+[H1] 두 설정을 적지 않은 설치에서, 지금의 포트 줄과 이 기능이 적을 포트 줄을 견준다
+  compose가 푼 설정 전체가 글자까지 같다: True
+  서비스마다의 해시가 모두 같다: True
+
+[H2] 두 설정을 더했을 때 해시가 달라지는 서비스
+  달라진다: ['migrate', 'proxy', 'server', 'worker']
+  그대로다: ['admin', 'embedding', 'postgres']
+
+[U1] 두 설정을 적지 않고 띄운다
+  떴다. 프록시: running {"8443/tcp":[{"HostIp":"0.0.0.0","HostPort":"443"}],"9443/tcp":[{"HostIp":"0.0.0.0","HostPort":"8443"}]}
+  127.0.0.1:443 /health → 200 'server, Host=rag.example.com'
+  바깥쪽 주소:443 /health → 200 'server, Host=rag.example.com'
+  127.0.0.1:8443 /health → 200 'admin, Host=rag.example.com:8443'
+  바깥쪽 주소:8443 /health → 200 'admin, Host=rag.example.com:8443'
+
+[U2] 떠 있는 채로 9443과 127.0.0.1을 적고 up을 다시 친다
+  떴다. admin Running, embedding Running, migrate Recreated, postgres Running, proxy Recreated, server Recreated, worker Recreated
+  프록시: running {"8443/tcp":[{"HostIp":"127.0.0.1","HostPort":"9443"}],"9443/tcp":[{"HostIp":"0.0.0.0","HostPort":"8443"}]}
+  127.0.0.1:443 /health → ConnectionRefusedError
+  바깥쪽 주소:443 /health → ConnectionRefusedError
+  127.0.0.1:9443 /health → 200 'server, Host=rag.example.com'
+  바깥쪽 주소:9443 /health → ConnectionRefusedError
+  127.0.0.1:8443 /health → 200 'admin, Host=rag.example.com:8443'
+  바깥쪽 주소:8443 /health → 200 'admin, Host=rag.example.com:8443'
+  로그인 경로 /api/v1/auth/login → 404 '<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<'
+
+[U3] 443을 다른 컨테이너가 쥐고 있을 때
+  두 설정을 적지 않으면: up의 종료 코드 1
+    Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint rag-port-probe-proxy-1 (<번호>): Bind for 0.0.0.0:443 failed: port is already allocated
+  9443과 127.0.0.1을 적고 다시 치면: up의 종료 코드 0
+  127.0.0.1:9443 /health → 200 'server, Host=rag.example.com'
+  바깥쪽 주소:9443 /health → ConnectionRefusedError
+
+[U4] 떠 있는 설치에서 관리 포트와 같은 번호를 적고 up을 다시 친다. 둘 다 0.0.0.0의 8443
+  치기 전 프록시: running {"8443/tcp":[{"HostIp":"127.0.0.1","HostPort":"9443"}],"9443/tcp":[{"HostIp":"0.0.0.0","HostPort":"8443"}]}
+  up의 종료 코드 1
+    Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint rag-port-probe-proxy-1 (<번호>): Bind for 0.0.0.0:8443 failed: port is already allocated
+  프록시: created {"8443/tcp":[{"HostIp":"0.0.0.0","HostPort":"8443"}],"9443/tcp":[{"HostIp":"0.0.0.0","HostPort":"8443"}]}
+  127.0.0.1:9443 /health → ConnectionRefusedError
+  바깥쪽 주소:9443 /health → ConnectionRefusedError
+  127.0.0.1:8443 /health → ConnectionRefusedError
+  바깥쪽 주소:8443 /health → ConnectionRefusedError
+  번호를 되돌리고 다시 친 up의 종료 코드 0
+  127.0.0.1:9443 /health → 200 'server, Host=rag.example.com'
+  바깥쪽 주소:9443 /health → ConnectionRefusedError
+  127.0.0.1:8443 /health → 200 'admin, Host=rag.example.com:8443'
+  바깥쪽 주소:8443 /health → 200 'admin, Host=rag.example.com:8443'
+
+[U5] 떠 있는 설치에서 관리 포트와 같은 번호를 적고 up을 다시 친다. API 포트는 127.0.0.1의 8443, 관리 포트는 0.0.0.0의 8443
+  치기 전 프록시: running {"8443/tcp":[{"HostIp":"127.0.0.1","HostPort":"9443"}],"9443/tcp":[{"HostIp":"0.0.0.0","HostPort":"8443"}]}
+  up의 종료 코드 1
+    Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint rag-port-probe-proxy-1 (<번호>): Bind for 127.0.0.1:8443 failed: port is already allocated
+  프록시: created {"8443/tcp":[{"HostIp":"127.0.0.1","HostPort":"8443"}],"9443/tcp":[{"HostIp":"0.0.0.0","HostPort":"8443"}]}
+  127.0.0.1:9443 /health → ConnectionRefusedError
+  바깥쪽 주소:9443 /health → ConnectionRefusedError
+  127.0.0.1:8443 /health → ConnectionRefusedError
+  바깥쪽 주소:8443 /health → ConnectionRefusedError
+  번호를 되돌리고 다시 친 up의 종료 코드 0
+  127.0.0.1:9443 /health → 200 'server, Host=rag.example.com'
+  바깥쪽 주소:9443 /health → ConnectionRefusedError
+  127.0.0.1:8443 /health → 200 'admin, Host=rag.example.com:8443'
+  바깥쪽 주소:8443 /health → 200 'admin, Host=rag.example.com:8443'
+
+[V] 빈 값과 틀린 값(compose가 설정을 푸는 데까지만 본다. 띄우지 않는다)
+  RAG_ENGINE_API_PORT= → 받는다: 주소 0.0.0.0, 번호 443
+  RAG_ENGINE_API_PORT=abc → 종료 코드 1: invalid hostPort: abc
+  RAG_ENGINE_API_PORT=70000 → 종료 코드 1: invalid hostPort: 70000
+  RAG_ENGINE_API_PORT=0 → 받는다: 주소 0.0.0.0, 번호 0
+  RAG_ENGINE_API_PORT=9443-9444 → 받는다: 주소 0.0.0.0, 번호 9443-9444
+  RAG_ENGINE_API_BIND= → 받는다: 주소 0.0.0.0, 번호 443
+  RAG_ENGINE_API_BIND=localhost → 종료 코드 1: invalid IP address: localhost
+  RAG_ENGINE_API_BIND=::1 → 받는다: 주소 ::1, 번호 443
+  RAG_ENGINE_API_BIND=[::1] → 받는다: 주소 ::1, 번호 443
+
+[E] exec가 표준 출력(TOKEN)과 표준 오류(안내)를 가르는가
+  터미널에서 -T 없이 치고 변수에 담으면: 'TOKEN'
+  표준 출력이 터미널인 채 -T 없이 치면 터미널에 나오는 것: 'TOKEN\r\n안내\r\n'
+  거기에 표준 입력까지 막고 -T 없이 치면: 'cannot attach stdin to a TTY-enabled container because stdin is not a terminal\r\n'
+  터미널에서 -T를 붙여 치고 변수에 담으면: 'TOKEN'
+  표준 출력이 터미널인 채 -T를 붙여 치면 터미널에 나오는 것: 'TOKEN\r\n안내\r\n'
+  거기에 표준 입력까지 막고 -T를 붙여 치면: '안내\r\nTOKEN\r\n'
+
+[E2] 스크립트를 파이프로 먹여 돌리면(bash의 표준 입력) exec 뒤의 줄이 도는가
+  -T만 붙이면: 10번 가운데 뒤 줄이 받은 값을 찍은 것 0번, 종료 코드 [0]
+  -T를 붙이고 표준 입력을 /dev/null로 막으면: 10번 가운데 뒤 줄이 받은 값을 찍은 것 10번, 종료 코드 [0]

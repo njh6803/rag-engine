@@ -1,7 +1,9 @@
 """평가 세트의 관리 API(eval-screen 명세 "관리 API"). 관리자, 시스템 관리자, 관리 토큰이 부른다
 (`operate`). 경로의 `v1`이 버전이다(원칙 VII). 평가는 MCP로 열지 않는다.
 
-`GET /evaluation-sets`는 최근에 만든 세트부터 내고 `limit`과 `after`로 이어 읽는다.
+`GET /evaluation-sets`는 최근에 만든 세트부터 내고 `limit`과 `after`로 이어 읽는다. 세트마다 기대
+근거가 지금 문서와 맞지 않는 질의의 수를 싣는다. `GET /evaluation-sets/{set_id}`는 그 수를 까닭마다
+나누고, 세트의 문서가 지식베이스마다 몇 건 들어 있는지를 더한다.
 `POST /evaluation-sets`는 질의가 없는 세트를 만들고 201, `PATCH /evaluation-sets/{set_id}`는 이름과
 설명 가운데 보낸 것만 고치고("수정한 때"는 그대로다), `DELETE …`는 세트를 삭제하고 204다. 세트에
 딸린 질의와 기대 근거, 평가 실행과 평가 일정도 함께 삭제된다.
@@ -16,6 +18,10 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.evaluation_sets import (
+    EvaluationSetReport,
+    EvaluationSetSummary,
+    EvidenceAttention,
+    KnowledgeBaseCoverage,
     create_evaluation_set,
     delete_evaluation_set,
     get_evaluation_set,
@@ -23,6 +29,7 @@ from rag_engine.app.evaluation_sets import (
     update_evaluation_set,
 )
 from rag_engine.domain.evaluation_sets import EvaluationSet
+from rag_engine.domain.evidence_check import EvidenceProblem
 from rag_engine.domain.ports import UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, After, Limit
 from rag_engine.server.api_version import API_VERSION
@@ -95,10 +102,124 @@ class EvaluationSetResponse(BaseModel):
         )
 
 
+class EvaluationSetSummaryResponse(EvaluationSetResponse):
+    """평가 세트 목록의 한 줄."""
+
+    needs_check_count: int = Field(
+        description="기대 근거가 지금 문서와 맞지 않아 확인이 필요한 질의의 수"
+    )
+
+    @staticmethod
+    def of_summary(summary: EvaluationSetSummary) -> "EvaluationSetSummaryResponse":
+        return EvaluationSetSummaryResponse(
+            **EvaluationSetResponse.of(summary.evaluation_set).model_dump(),
+            needs_check_count=summary.needs_check_count,
+        )
+
+
 class EvaluationSetListResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    evaluation_sets: list[EvaluationSetResponse]
+    evaluation_sets: list[EvaluationSetSummaryResponse]
+
+
+class NeedsCheckProblem(BaseModel):
+    """확인이 필요한 까닭 하나."""
+
+    model_config = ConfigDict(frozen=True)
+
+    problem: EvidenceProblem = Field(
+        description="기대 근거가 지금 문서와 맞지 않는 까닭. 뒤에 늘 수 있다"
+    )
+    query_count: int = Field(description="이 까닭의 기대 근거가 하나라도 있는 질의의 수")
+
+
+class NeedsCheckKnowledgeBase(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    name: str = Field(description="지식베이스의 이름")
+
+
+class NeedsCheckResponse(BaseModel):
+    """기대 근거가 지금 문서와 맞지 않는 질의."""
+
+    model_config = ConfigDict(frozen=True)
+
+    query_count: int = Field(description="확인이 필요한 질의의 수")
+    problems: list[NeedsCheckProblem] = Field(
+        description="까닭마다의 수. 없는 까닭은 싣지 않는다. 한 질의에 까닭이 여럿일 수 있어 "
+        "더한 값이 `query_count`보다 클 수 있다"
+    )
+    knowledge_base: NeedsCheckKnowledgeBase | None = Field(
+        description="`document_not_in_knowledge_base`를 가릴 때 댄 지식베이스. 이 세트로 가장 "
+        "최근에 평가를 시작한 것이고, 평가를 돌린 적이 없으면 null이며 그 까닭을 세지 않는다"
+    )
+
+    @staticmethod
+    def of(attention: EvidenceAttention) -> "NeedsCheckResponse":
+        target = attention.target
+        return NeedsCheckResponse(
+            query_count=attention.query_count,
+            problems=[
+                NeedsCheckProblem(problem=problem, query_count=count)
+                for problem, count in attention.counts.items()
+            ],
+            knowledge_base=(
+                None if target is None else NeedsCheckKnowledgeBase(id=target.id, name=target.name)
+            ),
+        )
+
+
+class KnowledgeBaseCoverageResponse(BaseModel):
+    """지식베이스 하나에 세트의 문서가 몇 건 들어 있는지."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    name: str = Field(description="지식베이스의 이름")
+    current_version_number: int | None = Field(
+        description="현재 색인 버전의 번호. 현재 버전이 없으면 null"
+    )
+    reranker_enabled: bool = Field(description="이 지식베이스가 리랭커를 쓰는지")
+    reindexing: bool = Field(description="재색인 중인지")
+    document_count: int = Field(
+        description="세트의 문서 가운데 지금 있고 삭제되지 않았으며 이 지식베이스에 드는 문서의 수"
+    )
+
+    @staticmethod
+    def of(line: KnowledgeBaseCoverage) -> "KnowledgeBaseCoverageResponse":
+        return KnowledgeBaseCoverageResponse(
+            id=line.id,
+            name=line.name,
+            current_version_number=line.current_version_number,
+            reranker_enabled=line.reranker_enabled,
+            reindexing=line.reindexing,
+            document_count=line.document_count,
+        )
+
+
+class EvaluationSetDetailResponse(EvaluationSetResponse):
+    """평가 세트 하나와, 그 기대 근거를 지금 문서에 대어 본 결과."""
+
+    document_count: int = Field(
+        description="기대 근거가 가리키는 서로 다른 문서의 수. 없거나 삭제된 문서도 센다"
+    )
+    needs_check: NeedsCheckResponse
+    knowledge_bases: list[KnowledgeBaseCoverageResponse] = Field(
+        description="설치의 모든 지식베이스"
+    )
+
+    @staticmethod
+    def of_report(report: EvaluationSetReport) -> "EvaluationSetDetailResponse":
+        return EvaluationSetDetailResponse(
+            **EvaluationSetResponse.of(report.evaluation_set).model_dump(),
+            document_count=report.document_count,
+            needs_check=NeedsCheckResponse.of(report.attention),
+            knowledge_bases=[
+                KnowledgeBaseCoverageResponse.of(line) for line in report.knowledge_bases
+            ],
+        )
 
 
 def build_admin_evaluation_set_router(
@@ -112,7 +233,7 @@ def build_admin_evaluation_set_router(
     ) -> EvaluationSetListResponse:
         found = await list_evaluation_sets(unit_of_work, limit, after)
         return EvaluationSetListResponse(
-            evaluation_sets=[EvaluationSetResponse.of(item) for item in found]
+            evaluation_sets=[EvaluationSetSummaryResponse.of_summary(item) for item in found]
         )
 
     @router.post(
@@ -128,8 +249,8 @@ def build_admin_evaluation_set_router(
     @router.get(
         "/evaluation-sets/{set_id}", responses=_NOT_FOUND, operation_id="get_evaluation_set"
     )
-    async def evaluation_set(set_id: UUID) -> EvaluationSetResponse:
-        return EvaluationSetResponse.of(await get_evaluation_set(unit_of_work, set_id))
+    async def evaluation_set(set_id: UUID) -> EvaluationSetDetailResponse:
+        return EvaluationSetDetailResponse.of_report(await get_evaluation_set(unit_of_work, set_id))
 
     @router.patch(
         "/evaluation-sets/{set_id}",

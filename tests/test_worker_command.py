@@ -188,6 +188,25 @@ def _request_stop(process: subprocess.Popen[bytes]) -> None:
         process.send_signal(signal.SIGTERM)
 
 
+def _wait_for_startup_jobs(database_url: str) -> None:
+    """작업자가 뜨면서 스스로 넣은 작업이 모두 끝나기를 기다린다. 첫 일정 확인이 정리 작업을 넣고,
+    정리 작업이 지식베이스마다 맞추기 작업을 넣는다. 시험이 올린 문서의 색인 작업이 도는 동안
+    맞추기가 돌면, 아직 색인 상태가 없는 그 문서에 색인 작업을 하나 더 넣는다. 정리 작업은 맞추기
+    작업을 넣은 뒤에 끝나므로, 정리 작업이 있고 모든 작업이 성공했으면 더 들어올 작업이 없다."""
+    deadline = time.monotonic() + PROCESSING_TIMEOUT_SECONDS
+    while True:
+        with psycopg.connect(database_url, autocommit=True) as connection:
+            rows = connection.execute("SELECT kind, status FROM jobs").fetchall()
+        started = any(kind == "cleanup" for kind, _ in rows)
+        if started and all(status == "succeeded" for _, status in rows):
+            return
+        if time.monotonic() > deadline:
+            pytest.fail(
+                f"뜨며 넣은 작업이 {PROCESSING_TIMEOUT_SECONDS}초 안에 끝나지 않았다: {rows}"
+            )
+        time.sleep(0.2)
+
+
 def _wait_for_job_status(database_url: str, status: str) -> None:
     deadline = time.monotonic() + PROCESSING_TIMEOUT_SECONDS
     while True:
@@ -213,6 +232,7 @@ async def test_worker가_알림으로_깨어나_작업을_처리하고_종료_�
     logs = _Output(process)
     try:
         await asyncio.to_thread(logs.wait_for, "worker_started", STARTUP_TIMEOUT_SECONDS, process)
+        await asyncio.to_thread(_wait_for_startup_jobs, round_trip.server.settings.database_url)
         ingested = await round_trip.ingest(*휴가)
         assert ingested.status_code == 202
 

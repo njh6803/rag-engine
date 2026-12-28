@@ -275,6 +275,8 @@ main 으로 옮긴 직후의 정리가 그 브랜치를 바로 지운다. 지울
 - 휴지통 자리 이름(`trash_slot`)이 파일 시스템이 경로 한 토막에 허용하는 길이(이 PC 의 NTFS 에서
   255자)를 넘는 항목. `judge` 는 지울 후보로 찍지만 `remove` 는 그 항목을 옮기다 막혀 남긴다(종료
   1). 다음 정리에서도 같은 자리에서 멈추는, 남기는 쪽이다(셀프 리뷰 명세 축이 재현했다).
+- 다시 만들 수 있는 폴더(`RECREATABLE_DIRS`, `RECREATABLE_PATHS`) 안에 사람이 둔 파일. git 이 그
+  폴더를 한 줄로만 찍고 등록 없는 폴더의 판정도 그 안에 들어가지 않아, 폴더와 함께 지운다.
 - 탐침과 git 사이에 새로 생긴 점유와 파일. 다시 거른 뒤 git 이 지울 때까지의 틈이다.
 - 세션이 쓰던 워크트리인지. 제목과 브랜치, 잠금, 작업 디렉터리로만 가린다(판정 3). 앱이 그 세션의
   CLI 를 띄워 두지 않았으면 작업 디렉터리로도 잡히지 않는다.
@@ -416,6 +418,8 @@ RECREATABLE_DIRS = frozenset(
         "node_modules",
         ".next",
         "test-results",
+        # 설치본 브라우저 시험의 `outputDir`(`web/apps/admin/playwright.installed.config.ts`)
+        "test-results-installed",
         "playwright-report",
         "blob-report",
         "coverage",
@@ -425,12 +429,13 @@ RECREATABLE_FILES = frozenset({"next-env.d.ts"})
 # Git Bash 의 grep·sh 가 죽으며 남기는 덤프(루트 `.gitignore` 의 `*.stackdump`)
 RECREATABLE_SUFFIXES = (".stackdump",)
 # 이름이 흔해 자리째로 본다. 폴더는 `/` 로 끝나고 파일은 그렇지 않다. 디자인 시스템 패키지의 빌드와
-# 옛 `/design-sync`(번들 스킬의 빌드)가 산출물을 쓰던 자리(올리기는 더 쓰지 않지만 루트 `.gitignore`
-# 가 남긴다, ADR 0025 의 2026-10-28 이력), 위젯의 Storybook 정적 빌드와 시작 래퍼가 복사한 글꼴
-# 파일과 짓는 페이지 안 번들(대기열 464), 관리 화면의 Storybook 정적 빌드(admin-style 티켓 03), 소급
-# 측정 프로브의 gh 응답 캐시(결과는 `branches.json` 에 커밋한다). 모두 루트 `.gitignore`
-# 가 앵커를 붙여 무시한다. 플랜 모드의 계획 파일 `.claude/plans/` 는 산출물이 아니라 세션의 계획
-# 원문이라 넣지 않는다(명세 축 리뷰)
+# 옛 `/design-sync`(번들 스킬의 빌드)가 산출물을 쓰던 자리(agent-os ADR 0025 의 2026-10-28 이력),
+# 위젯의 Storybook 정적 빌드와 시작 래퍼가 복사한 글꼴 파일과 짓는 페이지 안 번들(대기열 464), 관리
+# 화면의 Storybook 정적 빌드(admin-style 티켓 03), `web/tools/fetch-pdfjs.ts` 가 버전을 고정해 받아
+# 푸는 PDF 뷰어, 소급 측정 프로브의 gh 응답 캐시(결과는 `branches.json` 에 커밋한다). 이 저장소의
+# 루트 `.gitignore` 가 앵커를 붙여 무시하는 것은 `web/packages/ui/` 와 `web/apps/admin/` 아래의
+# 자리이고, 나머지는 agent-os 에서 옮긴 자리다. 플랜 모드의 계획 파일 `.claude/plans/` 는 산출물이
+# 아니라 세션의 계획 원문이라 넣지 않는다(명세 축 리뷰)
 RECREATABLE_PATHS = frozenset(
     {
         "web/packages/ui/dist/",
@@ -439,6 +444,7 @@ RECREATABLE_PATHS = frozenset(
         "web/apps/widget/public/fonts/",
         "web/apps/widget/public/element.js",
         "web/apps/admin/storybook-static/",
+        "web/apps/admin/public/pdfjs/",
         ".ds-sync/",
         "ds-bundle/",
         ".design-sync/sb-reference/",
