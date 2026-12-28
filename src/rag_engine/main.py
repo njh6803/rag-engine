@@ -47,7 +47,7 @@ from rag_engine.adapters.postgres.bootstrap import (
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
 from rag_engine.adapters.restore_command import restore_backup_command
 from rag_engine.adapters.settings import Settings, load_settings
-from rag_engine.app.signing_key import SIGNING_KEY_MISSING_MESSAGE
+from rag_engine.app.signing_key import SIGNING_KEY_MISSING_MESSAGE, SigningKeyMissing
 from rag_engine.app.system_admin import (
     SystemAdminConflict,
     SystemAdminConflictReason,
@@ -256,7 +256,7 @@ def _serve(host: str, port: int) -> int:
         # 넣는다. 앱의 수명 주기도 같은 판정을 하지만 uvicorn은 그 실패를 종료 코드 3으로 끝낸다.
         try:
             ensure_signing_key_present(settings)
-        except ConfigurationError:
+        except SigningKeyMissing:
             print(SIGNING_KEY_MISSING_MESSAGE, file=sys.stderr)
             return 1
         except OperatorSchemaNotReady:
