@@ -6,6 +6,7 @@ import { Button, Icon, Progress } from "@rag-engine/ui";
 import Link from "next/link";
 import type { EvaluationSetRow } from "../../api/evaluations";
 import { count, monthDayTime } from "../../format/time";
+import { MoreRows } from "../molecules/MoreRows";
 import { ScrollRegion } from "../molecules/ScrollRegion";
 import { EvaluationMenu } from "./EvaluationMenu";
 
@@ -20,6 +21,8 @@ interface EvaluationSetsViewProps {
   readonly hasMore: boolean;
   /** 다음 쪽을 읽는 중이다. */
   readonly loadingMore: boolean;
+  /** 다음 쪽을 읽지 못한 까닭. 실패가 없으면 null 이다. */
+  readonly moreFailure: unknown;
   /** 메뉴를 처음부터 연 채 그릴 세트의 이름. 사진 비교의 견본이 쓴다. */
   readonly openMenuOf?: string | undefined;
   readonly onMore: () => void;
@@ -32,6 +35,7 @@ export function EvaluationSetsView({
   reading,
   hasMore,
   loadingMore,
+  moreFailure,
   openMenuOf,
   onMore,
   onCreate,
@@ -81,7 +85,7 @@ export function EvaluationSetsView({
             </tr>
           </thead>
           <tbody>
-            {sets.map((set, index) => (
+            {sets.map((set) => (
               <tr key={set.id} className="border-b border-border last:border-b-0">
                 <td className={CELL}>
                   <div className="flex flex-col">
@@ -128,7 +132,6 @@ export function EvaluationSetsView({
                 <td className="px-3 text-right">
                   <EvaluationMenu
                     label={`${set.name} 동작`}
-                    above={index === sets.length - 1 && sets.length > 1}
                     initiallyOpen={set.name === openMenuOf}
                     items={[
                       {
@@ -147,11 +150,12 @@ export function EvaluationSetsView({
         </table>
       </ScrollRegion>
       {hasMore ? (
-        <div className="flex justify-center">
-          <Button variant="secondary" loading={loadingMore} onClick={onMore}>
-            50건 더 보기
-          </Button>
-        </div>
+        <MoreRows
+          failure={moreFailure}
+          failureTitle="평가 세트를 더 읽지 못했습니다"
+          loading={loadingMore}
+          onMore={onMore}
+        />
       ) : null}
       <p className="text-small text-text-muted">
         확인 필요는 기대 근거가 지금 문서와 맞지 않는 질의의 수입니다. 그런 질의는 지표에서

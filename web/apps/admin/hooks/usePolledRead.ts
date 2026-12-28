@@ -76,7 +76,7 @@ function without<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<strin
  */
 export function usePolledRead<T>(
   key: readonly unknown[],
-  read: () => Promise<T>,
+  read: (shown: T | undefined) => Promise<T>,
   { busy, manual = false, enabled = true }: PolledReadOptions<T> = {},
 ): PolledRead<T> {
   const keyText = JSON.stringify(key);
@@ -90,11 +90,20 @@ export function usePolledRead<T>(
   const [failures, setFailures] = useState<
     ReadonlyMap<string, { readonly since: Date; readonly at: Date; readonly error: unknown }>
   >(new Map());
+  const last = lastReads.get(keyText);
+  const known = failures.get(keyText);
+  const isBusy = last !== undefined && busy?.(last.data) === true;
+  const interval = manual ? 0 : isBusy ? FAST_INTERVAL_MS : SLOW_INTERVAL_MS;
+  // SWR 은 `refreshInterval` 이 앞에 그릴 때의 것과 다르면 타이머를 지우고 처음부터 다시 건다(2.5.1 의 소스 `use-swr` 의
+  // Polling 을 읽었다). 그릴 때마다 새 함수를 넘기면, 값을 둘 이상 읽는 화면에서 한 값이 읽힐 때마다 다른 값의 타이머가 처음으로
+  // 돌아가 그 값은 다시 읽히지 않는다. 그래서 함수를 하나로 두고, 간격이 바뀌거나 이 키의 결과가 새로 담긴 때(함수 안에서 쓰지
+  // 않는 의존 둘)에만 바꾼다. 간격은 이 키를 읽었거나 `set` 으로 고쳐 쓴 때부터 세고, 다른 키에 갔다 돌아오면 돌아온 때부터 센다.
+  const refreshInterval = useCallback(() => interval, [interval, last?.at, known?.at]);
   const {
     data: cached,
     isValidating,
     mutate,
-  } = useSWR(enabled ? key : null, () => settle(keyText, read), {
+  } = useSWR(enabled ? key : null, () => settle(keyText, () => read(last?.data)), {
     // 가려진 탭은 읽지 않고, 다시 보이면 포커스 읽기가 바로 한 번 읽는다. SWR 은 포커스 읽기를 5초에 한 번으로 묶는 것이
     // 기본이라, 짧게 가렸다 돌아오면 읽지 않는다. 0 으로 풀어 돌아올 때마다 읽는다(방금 읽은 2초 안은 SWR 이 겹침으로 거른다).
     // 스스로 다시 읽지 않는 읽기(`manual`)는 포커스와 연결 복구의 읽기도 끈다.
@@ -102,13 +111,7 @@ export function usePolledRead<T>(
     revalidateOnReconnect: !manual,
     focusThrottleInterval: 0,
     refreshWhenHidden: false,
-    refreshInterval: (newest) => {
-      if (manual) {
-        return 0;
-      }
-      const shown = newest?.ok === true ? newest.data : lastReads.get(keyText)?.data;
-      return shown !== undefined && busy?.(shown) === true ? FAST_INTERVAL_MS : SLOW_INTERVAL_MS;
-    },
+    refreshInterval,
     onSuccess: (outcome) => {
       if (outcome.ok) {
         setLasts((current) =>
@@ -131,16 +134,14 @@ export function usePolledRead<T>(
   // 실패해 캐시가 실패로 바뀔 때 마지막으로 읽은 값과 실패가 시작된 때를 잃는다. 렌더 도중에 상태를 맞추는 방식이라 담은 뒤 바로
   // 다시 그려지고, 같은 값이면 더 담지 않는다. 다른 키를 보던 사이에 끝난 읽기도 이 길로 들어오므로, 담아 둔 실패보다 캐시의
   // 결과가 늦으면 실패를 갱신하고(시작은 그대로) 성공이면 실패를 지운다.
-  const known = failures.get(keyText);
   if (cached?.key === keyText) {
     if (cached.ok) {
       // 같은 때(밀리초)에 읽은 값과 `set` 이 둔 값이 겹쳐도 나중 값이 이기게, 때가 같으면 값이 다른지로 가른다. 같은 값을 거듭
       // 담지 않으므로 다시 그리기가 끝없이 이어지지 않는다.
-      const readBefore = lastReads.get(keyText);
       if (
-        readBefore === undefined ||
-        readBefore.at.getTime() < cached.at.getTime() ||
-        (readBefore.at.getTime() === cached.at.getTime() && readBefore.data !== cached.data)
+        last === undefined ||
+        last.at.getTime() < cached.at.getTime() ||
+        (last.at.getTime() === cached.at.getTime() && last.data !== cached.data)
       ) {
         setLasts((current) => new Map(current).set(keyText, { data: cached.data, at: cached.at }));
       }
@@ -158,7 +159,6 @@ export function usePolledRead<T>(
       );
     }
   }
-  const last = lastReads.get(keyText) ?? null;
   const failure = known ?? null;
   // 두 함수는 바뀌지 않는다. 쓰기 훅이 이 함수를 의존 목록에 두어도 그릴 때마다 새 요청 함수가 서지 않는다.
   const refresh = useCallback(() => {

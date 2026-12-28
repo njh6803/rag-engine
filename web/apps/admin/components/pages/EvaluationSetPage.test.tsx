@@ -2,9 +2,10 @@
 // 질의의 표와 거르기와 "50건 더 보기", 질의의 추가·수정·삭제 창, 세트의 수정·삭제를 본다. 화면을 jsdom 에 그리고 HTTP 만
 // MSW 가 받는다.
 
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import type { Cache } from "swr";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { EvaluationQuery } from "../../api/evaluations";
 import { SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
@@ -73,7 +74,11 @@ const DETAIL = aSetDetail("사내 규정 질의", {
 
 const SCENE: EvaluationScene = { detail: DETAIL, queries: QUERIES };
 
-function open(scene: EvaluationScene = SCENE, address = `/evaluations/sets/${SET_ID}`) {
+function open(
+  scene: EvaluationScene = SCENE,
+  address = `/evaluations/sets/${SET_ID}`,
+  cache?: Cache,
+) {
   signedIn();
   history.replaceState(null, "", address);
   const server = serveEvaluations([scene], (query) =>
@@ -86,7 +91,7 @@ function open(scene: EvaluationScene = SCENE, address = `/evaluations/sets/${SET
       }),
     ),
   );
-  renderPage(<EvaluationSetPage id={SET_ID} />);
+  renderPage(<EvaluationSetPage id={SET_ID} />, cache);
   return server;
 }
 
@@ -177,6 +182,10 @@ describe("문서가 든 지식베이스", () => {
 });
 
 describe("질의의 표", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test("질의마다 문체, 꼬리표, 기대 근거를 보이고 UUID 를 글자로 보이지 않는다", async () => {
     open();
 
@@ -241,6 +250,219 @@ describe("질의의 표", () => {
       expect(within(table).getAllByRole("row")).toHaveLength(61);
     });
     expect(screen.queryByRole("button", { name: "50건 더 보기" })).toBeNull();
+  });
+
+  test("더 보기가 실패하면 읽은 줄을 둔 채 까닭을 알리고, 다시 누르면 다시 읽는다", async () => {
+    const many = Array.from({ length: 60 }, (_, index) => aQuery(`질의 ${String(index)}`));
+    open({ detail: { ...DETAIL, query_count: 60 }, queries: many });
+    // 둘째 쪽(`after` 가 있다)을 처음 읽을 때만 실패한다. 그 밖의 읽기는 앞에 둔 처리기가 답한다.
+    let failures = 0;
+    network.use(
+      http.get(api("/admin/evaluation-sets/:set_id/queries"), ({ request }) => {
+        if (failures > 0 || !new URL(request.url).searchParams.has("after")) {
+          return undefined;
+        }
+        failures += 1;
+        return HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 });
+      }),
+    );
+    const user = userEvent.setup();
+    const table = await queries();
+
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+
+    expect(await screen.findByText("질의를 더 읽지 못했습니다")).toBeTruthy();
+    // 화면 맨 위의 알림은 보이는 값을 새로 읽지 못할 때의 것이라 함께 뜨지 않는다.
+    expect(screen.queryByText("값을 새로 읽지 못했습니다")).toBeNull();
+    expect(within(table).getAllByRole("row")).toHaveLength(51);
+
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+
+    await waitFor(() => {
+      expect(within(table).getAllByRole("row")).toHaveLength(61);
+    });
+    expect(screen.queryByText("질의를 더 읽지 못했습니다")).toBeNull();
+  });
+
+  /** 첫 쪽만 읽히고 다음 쪽(`after` 가 있다)은 `answer` 가 답하는 서버로 질의가 60건인 세트를 연다. */
+  function openWithNextPage(answer: () => Promise<Response | undefined>, cache?: Cache) {
+    const many = Array.from({ length: 60 }, (_, index) => aQuery(`질의 ${String(index)}`));
+    const server = open(
+      { detail: { ...DETAIL, query_count: 60 }, queries: many },
+      undefined,
+      cache,
+    );
+    network.use(
+      http.get(api("/admin/evaluation-sets/:set_id/queries"), async ({ request }) =>
+        new URL(request.url).searchParams.has("after") ? answer() : undefined,
+      ),
+    );
+    return server;
+  }
+
+  const refused = () =>
+    HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 });
+
+  async function removeQuery(user: ReturnType<typeof userEvent.setup>, query: string) {
+    await user.click(screen.getByRole("button", { name: `${query} 동작` }));
+    await user.click(screen.getByRole("menuitem", { name: "삭제" }));
+    await user.click(screen.getByRole("button", { name: "질의 삭제" }));
+  }
+
+  test("더 보기가 실패한 뒤에도 보이는 줄은 새로 읽혀, 지운 질의가 표에 남지 않는다", async () => {
+    openWithNextPage(() => Promise.resolve(refused()));
+    const user = userEvent.setup();
+    const table = await queries();
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+    await screen.findByText("질의를 더 읽지 못했습니다");
+
+    await removeQuery(user, "질의 0");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "질의 0" })).toBeNull();
+    });
+    expect(within(table).getAllByRole("row")).toHaveLength(51);
+    expect(screen.getByText("질의를 더 읽지 못했습니다")).toBeTruthy();
+  });
+
+  test("다음 쪽을 읽는 사이에 지운 질의는 그 쪽이 이어진 뒤에도 되살아나지 않는다", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    openWithNextPage(async () => {
+      await held;
+      return undefined;
+    });
+    const user = userEvent.setup();
+    const table = await queries();
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+    await removeQuery(user, "질의 0");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    release();
+
+    await waitFor(() => {
+      expect(within(table).getAllByRole("row")).toHaveLength(60);
+    });
+    expect(screen.queryByRole("button", { name: "질의 0" })).toBeNull();
+  });
+
+  test("다음 쪽을 읽는 사이에 화면을 떠났다 돌아와 지운 질의는 되살아나지 않는다", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const nextPage = vi.fn(async (): Promise<undefined> => {
+      await held;
+      return undefined;
+    });
+    const cache: Cache = new Map();
+    openWithNextPage(nextPage, cache);
+    const user = userEvent.setup();
+    await queries();
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+    await waitFor(() => {
+      expect(nextPage).toHaveBeenCalled();
+    });
+    cleanup();
+    renderPage(<EvaluationSetPage id={SET_ID} />, cache);
+    const table = await queries();
+    await removeQuery(user, "질의 0");
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "질의 0" })).toBeNull();
+    });
+
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(screen.queryByRole("button", { name: "질의 0" })).toBeNull();
+    expect(within(table).getAllByRole("row")).toHaveLength(51);
+  });
+
+  test("더 보기가 실패한 뒤 거르기를 바꿨다 바로 돌아와 눌러도 다시 읽는다", async () => {
+    let failures = 0;
+    openWithNextPage(() => {
+      failures += 1;
+      return Promise.resolve(failures === 1 ? refused() : undefined);
+    });
+    const user = userEvent.setup();
+    await queries();
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+    await screen.findByText("질의를 더 읽지 못했습니다");
+    const box = screen.getByRole("checkbox", { name: /확인 필요만 보기/u });
+    await user.click(box);
+    await waitFor(() => {
+      expect(screen.queryByRole("table", { name: "질의" })).toBeNull();
+    });
+    await user.click(box);
+
+    await user.click(await screen.findByRole("button", { name: "50건 더 보기" }));
+
+    await waitFor(async () => {
+      expect(within(await queries()).getAllByRole("row")).toHaveLength(61);
+    });
+    expect(screen.queryByText("질의를 더 읽지 못했습니다")).toBeNull();
+  });
+
+  test("다음 쪽을 읽는 사이에 거르기를 바꾸면 거른 표의 읽기를 막지 않는다", async () => {
+    const releases = new Map<string, () => void>();
+    const hold = (name: string): Promise<void> =>
+      new Promise((resolve) => {
+        releases.set(name, resolve);
+      });
+    const many = Array.from({ length: 60 }, (_, index) => aQuery(`질의 ${String(index)}`));
+    open({ detail: { ...DETAIL, query_count: 61 }, queries: [...many, GONE] });
+    network.use(
+      http.get(api("/admin/evaluation-sets/:set_id/queries"), async ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        if (params.has("after")) {
+          await hold("다음 쪽");
+        } else if (params.get("needs_check") === "true") {
+          await hold("거른 표");
+        }
+        return undefined;
+      }),
+    );
+    const user = userEvent.setup();
+    await queries();
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+    await waitFor(() => {
+      expect(releases.has("다음 쪽")).toBe(true);
+    });
+    await user.click(screen.getByRole("checkbox", { name: /확인 필요만 보기/u }));
+    await waitFor(() => {
+      expect(releases.has("거른 표")).toBe(true);
+    });
+
+    await act(async () => {
+      releases.get("다음 쪽")?.();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    releases.get("거른 표")?.();
+
+    expect(within(await queries()).getAllByRole("row")).toHaveLength(2);
+  });
+
+  test("더 보기로 늘린 뒤에는 늘린 쪽까지 30초마다 새로 읽는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = openWithNextPage(() => Promise.resolve(undefined));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const table = await queries();
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+    await waitFor(() => {
+      expect(within(table).getAllByRole("row")).toHaveLength(61);
+    });
+    const before = server.queryReads.length;
+
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_INTERVAL_MS));
+
+    expect(server.queryReads.slice(before).map((read) => read.has("after"))).toEqual([false, true]);
+    expect(within(table).getAllByRole("row")).toHaveLength(61);
   });
 });
 
