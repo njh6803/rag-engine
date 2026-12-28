@@ -24,6 +24,10 @@ SIGNING_KEY_MISSING_MESSAGE: Final = "서명 키가 없다. `rag-engine migrate`
 type SigningKeyReader = Callable[[], Awaitable[SigningKey | None]]
 
 
+class SigningKeyMissing(ConfigurationError):
+    """저장된 서명 키가 없다. 서버를 띄우는 쪽이 다른 설정 오류와 갈라 알린다."""
+
+
 def stored_signing_key_reader(unit_of_work: UnitOfWork) -> SigningKeyReader:
     """작업 단위의 읽기 트랜잭션 하나로 저장된 키를 읽는 읽기."""
 
@@ -47,10 +51,10 @@ async def ensure_signing_key(
 
 
 async def require_signing_key(unit_of_work: UnitOfWork) -> None:
-    """키가 없으면 `ConfigurationError`를 올린다. 서버는 키가 없으면 뜨지 않는다."""
+    """키가 없으면 `SigningKeyMissing`을 올린다. 서버는 키가 없으면 뜨지 않는다."""
     async with unit_of_work.begin() as transaction:
         if await transaction.operators.get_signing_key() is None:
-            raise ConfigurationError(SIGNING_KEY_MISSING_MESSAGE)
+            raise SigningKeyMissing(SIGNING_KEY_MISSING_MESSAGE)
 
 
 async def rotate_signing_key(
