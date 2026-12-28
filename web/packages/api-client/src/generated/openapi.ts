@@ -1734,7 +1734,8 @@ export interface components {
     };
     /**
      * CreateKnowledgeBaseRequest
-     * @description 지식베이스 생성의 본문. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다(ADR 0029).
+     * @description 지식베이스 생성의 본문. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다(ADR 0029). LLM으로
+     *     내보내기 허용도 받지 않는다. 새 지식베이스는 늘 꺼진 채 시작하고 수정으로만 켠다.
      */
     CreateKnowledgeBaseRequest: {
       /**
@@ -2291,6 +2292,16 @@ export interface components {
        * @description 설치 전체에서 기다리는 평가의 수
        */
       waiting_evaluations: number;
+      /**
+       * Judge Configured
+       * @description 관련성을 판정할 LLM이 설정됐는지. 주소와 모델과 키가 모두 있어야 참이다
+       */
+      judge_configured: boolean;
+      /**
+       * Judge Model
+       * @description 관련성을 판정할 LLM의 모델 이름. 설정되지 않았으면 비운다
+       */
+      judge_model: string | null;
     };
     /** EvaluationQueryListResponse */
     EvaluationQueryListResponse: {
@@ -3337,6 +3348,11 @@ export interface components {
        * @description 최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로 거부되는 상태면 참
        */
       search_blocked: boolean;
+      /**
+       * Llm Export Allowed
+       * @description LLM으로 내보내기 허용. 참이면 검색 평가의 LLM 판정이 이 지식베이스의 질의와 조각의 글을 설치 밖의 LLM으로 보낼 수 있다
+       */
+      llm_export_allowed: boolean;
       settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
       /**
        * Index Versions
@@ -3449,6 +3465,11 @@ export interface components {
        * @description 최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로 거부되는 상태면 참
        */
       search_blocked: boolean;
+      /**
+       * Llm Export Allowed
+       * @description LLM으로 내보내기 허용. 참이면 검색 평가의 LLM 판정이 이 지식베이스의 질의와 조각의 글을 설치 밖의 LLM으로 보낼 수 있다
+       */
+      llm_export_allowed: boolean;
     };
     /**
      * KnowledgeBaseSettingsResponse
@@ -4718,6 +4739,11 @@ export interface components {
        * @description 검색의 최소 점수 기본값. 0 이상 1 이하. 보내지 않으면 그대로 두고 null을 보내면 비운다
        */
       min_score?: number | null;
+      /**
+       * Llm Export Allowed
+       * @description LLM으로 내보내기 허용. 켜면 검색 평가의 LLM 판정이 이 지식베이스의 질의와 조각의 글을 설치 밖의 LLM으로 보낼 수 있다. 재색인은 필요하지 않다. 보내지 않으면 그대로 둔다
+       */
+      llm_export_allowed?: boolean | null;
     };
     /**
      * UpdateSourceRequest

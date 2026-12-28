@@ -25,7 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobSource, LocalBlobStore
 from rag_engine.adapters.chunking import chunker_for
+from rag_engine.adapters.claude_judge import ClaudeRelevanceJudge
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
+from rag_engine.adapters.judge_settings import installed_judge_settings
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging
 from rag_engine.adapters.parsers.registry import ParserRegistry, discover_parser_specs
@@ -130,8 +132,11 @@ async def _assembled(
     settings: Settings, wrap_embedder_for: EmbedderWrapper | None = None
 ) -> AsyncGenerator[IndexDocumentDeps]:
     """설정에서 어댑터를 만들어 유스케이스에 건넬 묶음을 낸다. 작업자는 서버 없이 따로 돌 수 있어
-    로깅을 여기서 설정한다. 블록을 나가면 TEI 클라이언트와 엔진을 닫는다."""
+    로깅을 여기서 설정한다. 판정기는 설치에 그 설정 셋이 모두 있을 때만 만든다. 블록을 나가면 TEI
+    클라이언트와 판정기와 엔진을 닫는다."""
     configure_logging(settings.log_format)
+    judge_settings = installed_judge_settings(settings)
+    judge = None if judge_settings is None else ClaudeRelevanceJudge(judge_settings)
     engine = create_engine(
         settings.database_url,
         at_least_connections=settings.worker_concurrency * _CONNECTIONS_PER_SLOT
@@ -179,10 +184,13 @@ async def _assembled(
             reranker_model=settings.default_reranker_model,
             reranker_for=rerankers,
         ),
+        judge=judge,
     )
     try:
         yield deps
     finally:
         await embedders.aclose()
         await rerankers.aclose()
+        if judge is not None:
+            await judge.aclose()
         await engine.dispose()

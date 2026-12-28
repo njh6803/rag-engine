@@ -21,6 +21,7 @@ import psycopg
 import pytest
 from pydantic import TypeAdapter
 from tests.harness import LogCapture, RunningServer
+from tests.support.claude_stub import JUDGE_API_KEY, JUDGE_MODEL
 from tests.support.evaluation_documents import (
     mark_document_deleted,
     mark_source_deleted,
@@ -43,6 +44,11 @@ from rag_engine.domain.operators import OperatorTier
 SETS: Final = "/api/v1/admin/evaluation-sets"
 PREVIEW: Final = "/api/v1/admin/evaluation-query-style-preview"
 OPTIONS: Final = "/api/v1/admin/evaluation-options"
+JUDGE: Final = {
+    "judge_url": "https://llm.example.org",
+    "judge_model": JUDGE_MODEL,
+    "judge_api_key": JUDGE_API_KEY,
+}
 STARTED: Final = datetime(2026, 12, 9, 8, 32, 0, tzinfo=UTC)
 SENTENCE: Final = "연차는 며칠인가요?"
 KEYWORD: Final = "출장비 정산 방법"
@@ -738,6 +744,8 @@ def test_고를_수_있는_것과_한도는_설정의_값이다(
         "reranker_installed": False,
         "running_evaluations": 0,
         "waiting_evaluations": 0,
+        "judge_configured": False,
+        "judge_model": None,
     }
 
 
@@ -759,4 +767,32 @@ def test_설정을_바꾸면_한도와_리랭커_여부가_따른다(
         "reranker_installed": True,
         "running_evaluations": 0,
         "waiting_evaluations": 0,
+        "judge_configured": False,
+        "judge_model": None,
     }
+
+
+def test_판정기가_설정됐으면_모델의_이름을_내고_주소와_키는_내지_않는다(
+    run_server: Callable[..., RunningServer],
+) -> None:
+    world = _world(run_server, **JUDGE)
+
+    response = _call(world, "GET", OPTIONS)
+
+    body = response.json()
+    assert (body["judge_configured"], body["judge_model"]) == (True, JUDGE_MODEL)
+    assert "llm.example.org" not in response.text
+    assert JUDGE_API_KEY not in response.text
+
+
+@pytest.mark.parametrize("missing", JUDGE)
+def test_판정기의_설정이_하나라도_빠졌으면_설정되지_않은_것으로_내고_모델도_비운다(
+    run_server: Callable[..., RunningServer], missing: str
+) -> None:
+    world = _world(run_server, **{name: value for name, value in JUDGE.items() if name != missing})
+
+    response = _call(world, "GET", OPTIONS)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["judge_configured"], body["judge_model"]) == (False, None)

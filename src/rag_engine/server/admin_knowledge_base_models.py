@@ -186,6 +186,10 @@ class KnowledgeBaseResponse(BaseModel):
         description="최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로"
         " 거부되는 상태면 참"
     )
+    llm_export_allowed: bool = Field(
+        description="LLM으로 내보내기 허용. 참이면 검색 평가의 LLM 판정이 이 지식베이스의 질의와"
+        " 조각의 글을 설치 밖의 LLM으로 보낼 수 있다"
+    )
 
     @staticmethod
     def of(report: KnowledgeBaseReport) -> "KnowledgeBaseResponse":
@@ -204,6 +208,7 @@ class KnowledgeBaseResponse(BaseModel):
             building=None if report.building is None else BuildProgressResponse.of(report.building),
             groups=[KnowledgeBaseGroupResponse.of(line) for line in report.groups],
             search_blocked=search_blocked(report.knowledge_base),
+            llm_export_allowed=report.knowledge_base.llm_export_allowed,
         )
 
 

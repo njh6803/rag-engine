@@ -107,6 +107,21 @@ async def test_아무것도_보내지_않아도_받고_아무것도_바뀌지_�
     assert await _update(pipeline, before.id, KnowledgeBaseChanges()) == before
 
 
+async def test_LLM으로_내보내기_허용은_꺼진_채_시작하고_보낸_값으로_바뀌며_보내지_않으면_그대로다(
+    pipeline: Pipeline,
+) -> None:
+    before = await _make(pipeline)
+
+    allowed = await _update(pipeline, before.id, KnowledgeBaseChanges(llm_export_allowed=True))
+    kept = await _update(pipeline, before.id, KnowledgeBaseChanges(description="그대로"))
+    refused = await _update(pipeline, before.id, KnowledgeBaseChanges(llm_export_allowed=False))
+
+    assert before.llm_export_allowed is False
+    assert allowed == replace(before, llm_export_allowed=True)
+    assert kept.llm_export_allowed is True
+    assert refused.llm_export_allowed is False
+
+
 async def test_최소_점수는_null을_보내면_비우고_보내지_않으면_그대로_둔다(
     pipeline: Pipeline,
 ) -> None:

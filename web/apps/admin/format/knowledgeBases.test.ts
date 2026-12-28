@@ -399,7 +399,11 @@ describe("settingsFormOf와 editsOf", () => {
       overlapTokens: "64",
       rerankerEnabled: true,
       minScore: "0.3",
+      llmExportAllowed: false,
     });
+    expect(settingsFormOf({ ...KNOWLEDGE_BASE, llm_export_allowed: true }).llmExportAllowed).toBe(
+      true,
+    );
     expect(
       settingsFormOf({
         ...KNOWLEDGE_BASE,
@@ -434,6 +438,7 @@ describe("updateRequestOf", () => {
     expect(updateOf({ name: "  설비 통합  " })).toEqual({ body: { name: "설비 통합" } });
     expect(updateOf({ description: "" })).toEqual({ body: { description: "" } });
     expect(updateOf({ rerankerEnabled: false })).toEqual({ body: { reranker_enabled: false } });
+    expect(updateOf({ llmExportAllowed: true })).toEqual({ body: { llm_export_allowed: true } });
   });
 
   test("청킹은 한 값만 고쳐도 세 값을 한 묶음으로 싣는다", () => {

@@ -75,8 +75,10 @@ async def test_목록은_UUID_이름_설명_문서_수_현재_버전_재색인_�
         "building",
         "groups",
         "search_blocked",
+        "llm_export_allowed",
     }
     assert raw["reindex_reasons"] == []
+    assert raw["llm_export_allowed"] is False
     assert set(raw["current_index_version"]) == {
         "id",
         "number",

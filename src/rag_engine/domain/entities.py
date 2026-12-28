@@ -294,6 +294,9 @@ class KnowledgeBase:
     # 이 지식베이스가 리랭커를 쓰기로 했는지. 설치에서 리랭커를 뺐다가 다시 넣어도 기억한다. 리랭커
     # 주소와 모델은 설치가 정하고 이 값이 참일 때만 적힌다(ADR 0029).
     reranker_enabled: bool
+    # 이 지식베이스의 질의와 조각의 글을 설치 밖의 LLM으로 보내 관련성을 판정해도 되는지. 새
+    # 지식베이스는 늘 거짓으로 시작하고 수정으로만 켠다(eval-screen 명세 "LLM 관련성 판정").
+    llm_export_allowed: bool
 
 
 @dataclass(frozen=True, slots=True)

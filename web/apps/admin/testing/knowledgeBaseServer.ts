@@ -93,12 +93,14 @@ function updatedFields(body: unknown): {
   chunking: KnowledgeBaseDetail["settings"]["chunking"] | undefined;
   rerankerEnabled: boolean | undefined;
   minScore: number | null | undefined;
+  llmExportAllowed: boolean | undefined;
 } {
   const name = readKey(body, "name");
   const description = readKey(body, "description");
   const chunking = readKey(body, "chunking");
   const reranker = readKey(body, "reranker_enabled");
   const minScore = readKey(body, "min_score");
+  const llmExport = readKey(body, "llm_export_allowed");
   const strategy = readKey(chunking, "strategy");
   const maxTokens = readKey(chunking, "max_tokens");
   const overlap = readKey(chunking, "overlap_tokens");
@@ -111,6 +113,7 @@ function updatedFields(body: unknown): {
         : undefined,
     rerankerEnabled: typeof reranker === "boolean" ? reranker : undefined,
     minScore: typeof minScore === "number" ? minScore : minScore === null ? null : undefined,
+    llmExportAllowed: typeof llmExport === "boolean" ? llmExport : undefined,
   };
 }
 
@@ -236,6 +239,7 @@ export function serveKnowledgeBasesApi(
         reindex_needed: found.reindex_needed || chunkingChanged,
         reindex_reasons: chunkingChanged ? reasons : found.reindex_reasons,
         search_blocked: !installation.reranker_installed && minScore !== null,
+        llm_export_allowed: fields.llmExportAllowed ?? found.llm_export_allowed,
         settings: {
           ...found.settings,
           chunking: fields.chunking ?? found.settings.chunking,
