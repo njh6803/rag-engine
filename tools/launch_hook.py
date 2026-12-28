@@ -45,7 +45,7 @@ Write·Edit 마다 알려 같은 문단이 약 마흔 번 컨텍스트에 쌓였
 - 알림이 데스크톱 앱에서 어떻게 보이는지. `systemMessage` 는 `claude -p` 의 stream-json 에서
   `informational` 이벤트로 오는 것만 봤다. 공식 hooks 문서는 Setup 이 JSON 출력(`systemMessage`
   포함)을 버리고 StopFailure 가 출력을 무시한다고 적는다 — 그 이벤트에 훅을 등록하면 알림이 없다.
-  지금 등록된 이벤트(UserPromptSubmit, PreToolUse, PostToolUse, Stop)는 아니다.
+  지금 등록된 이벤트(SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop)는 아니다.
 - 첫 알림을 받은 뒤 모델이 그것을 잃는 것. 컨텍스트가 압축되면 요약에 남는지 모르고, 다시 알리지
   않는다. 사용자는 첫 `systemMessage` 를 봤다.
 - 표지의 수명. 임시 디렉터리의 `STATE_DIR` 에 알림마다 빈 파일 하나가 남고 지우지 않는다. 세션
