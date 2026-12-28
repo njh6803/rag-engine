@@ -428,9 +428,13 @@ def test_다시_만들_수_있는_무시된_것만_지나간다() -> None:
         "web/apps/widget/public/element.js",
         # 관리 화면의 Storybook 정적 빌드(admin-style 티켓 03)
         "web/apps/admin/storybook-static/",
+        # 원본 탭의 PDF 뷰어와 설치본 브라우저 시험의 결과. 2026-12-28 에 병합된 워크트리 열둘을
+        # 남겼다(harness tidy-recreatable-pdfjs-and-installed-results)
+        "web/apps/admin/public/pdfjs/",
+        "web/apps/admin/test-results-installed/",
         ".claude/settings.local.json",
-        # 2026-10-15 에 병합된 워크트리 다섯을 남긴 것들. 모두 루트 `.gitignore` 가 산출물·캐시라고
-        # 적은 자리다
+        # 2026-10-15 에 병합된 워크트리 다섯을 남긴 것들. 모두 agent-os 의 루트 `.gitignore` 가
+        # 산출물·캐시라고 적은 자리다
         ".ds-sync/",
         "ds-bundle/",
         ".design-sync/sb-reference/",
@@ -485,6 +489,24 @@ def test_다시_만들_수_없는_무시된_것을_돌려준다() -> None:
         "web/apps/widget/public/fontsx/a.woff2",
         "web/apps/widget/public/element.js/x",
     ]
+
+
+def test_PDF_뷰어와_설치본_시험_결과를_닮은_자리는_다시_만들_수_없다() -> None:
+    """반박 시험. PDF 뷰어는 받는 스크립트가 푸는 자리 하나만 본다. 그 위 폴더, 우리가 쓴 가드가
+    있는 `web/apps/admin/pdfjs/`, 다른 앱의 같은 이름, 이름이 비슷한 폴더, 같은 이름의 파일은
+    아니다."""
+    entries = [
+        "web/apps/admin/public/",
+        "web/apps/admin/pdfjs/",
+        "web/apps/widget/public/pdfjs/",
+        "pdfjs/",
+        "web/apps/admin/public/pdfjs",
+        "web/apps/admin/public/pdfjs-old/",
+        "web/apps/admin/test-results-installed",
+        "web/apps/admin/test-results-installed-old/",
+        "web/apps/admin/my-test-results-installed/",
+    ]
+    assert unrecreatable(entries, settings_same=True) == entries
 
 
 def test_루트와_다른_설정_파일은_다시_만들_수_없다() -> None:
@@ -2076,6 +2098,29 @@ def test_judge_는_등록_없는_폴더의_위젯_페이지_안_번들을_다시
     assert "web/apps/admin/public/element.js" in line
 
 
+def test_등록_없는_폴더의_PDF_뷰어와_설치본_시험_결과도_다시_만들_수_있는_것으로_본다(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """등록 없는 폴더도 같은 목록으로 판정한다. 우리가 쓴 가드가 있는 `web/apps/admin/pdfjs/` 의
+    커밋에 없는 파일은 남기는 까닭이 된다(반박 시험)."""
+    stray = _stray(repo)
+    admin = stray / "web" / "apps" / "admin"
+    for relative in ("public/pdfjs/web/viewer.html", "test-results-installed/.last-run.json"):
+        (admin / relative).parent.mkdir(parents=True)
+        (admin / relative).write_text("커밋에 없다", encoding="utf-8")
+    guard = admin / "pdfjs" / "guard.js"
+    guard.parent.mkdir()
+    guard.write_text("커밋하지 않은 고침", encoding="utf-8")
+    assert main(["remove-stray", stray.as_posix()], cwd=repo, ops=_ops({})) == 1
+    assert "web/apps/admin/pdfjs/guard.js" in capsys.readouterr().out
+    assert guard.exists()
+    guard.unlink()
+    assert main(["judge"], cwd=repo, ops=_ops({})) == 0
+    assert _stray_line(capsys.readouterr().out).startswith("지운다")
+    assert main(["remove-stray", stray.as_posix()], cwd=repo, ops=_ops({})) == 0
+    assert not stray.exists()
+
+
 def test_judge_는_다른_브랜치에만_있는_내용도_커밋에_있는_것으로_본다(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -2481,6 +2526,83 @@ def test_judge_와_remove_는_풀어_본_폴더_안의_다시_만들_수_없는_
     assert main(["remove", path.as_posix(), "chore/widget", head], cwd=repo, ops=_ops(merged)) == 1
     assert (path / _WIDGET_PUBLIC / relative).exists()
     assert (path / _WIDGET_PUBLIC / "element.js").exists()
+
+
+_ADMIN = "web/apps/admin"
+
+
+def _설치본_시험을_돈_워크트리(repo: Path, name: str) -> tuple[Path, str]:
+    """PDF 뷰어를 받고 설치본 브라우저 시험을 돈 워크트리. 무시하는 줄은 루트 `.gitignore` 와
+    같다. 뷰어는 자리로, 시험 결과는 이름으로 무시한다."""
+    ignore = repo / ".gitignore"
+    rules = f"/{_ADMIN}/public/pdfjs/\ntest-results-installed/\n"
+    ignore.write_bytes(ignore.read_bytes() + rules.encode())
+    (repo / _ADMIN).mkdir(parents=True)
+    (repo / _ADMIN / "package.json").write_bytes(b"{}\n")
+    _git("add", ".", cwd=repo)
+    _git(*_IDENTITY, "commit", "-q", "-m", "관리자 페이지", cwd=repo)
+    _git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=repo)
+    path, head = _add(repo, name)
+    viewer = path / _ADMIN / "public" / "pdfjs"
+    (viewer / "web").mkdir(parents=True)
+    (viewer / ".installed").write_bytes(b"6.5.438\n")
+    (viewer / "web" / "viewer.html").write_bytes(b"viewer")
+    results = path / _ADMIN / "test-results-installed"
+    results.mkdir()
+    (results / ".last-run.json").write_bytes(b"{}")
+    return path, head
+
+
+def test_judge_와_remove_는_PDF_뷰어와_설치본_시험_결과만_남은_워크트리를_지운다(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """두 폴더 안의 링크(반박 시험, `.claude/rules/tools.md`)는 링크만 지우고 그것이 가리키는 바깥
+    폴더의 파일은 남긴다. 폴더 안에 사람이 둔 파일은 보지 못해 함께 지운다(도구의 못 보는 것)."""
+    path, head = _설치본_시험을_돈_워크트리(repo, "installed")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_bytes(b"keep")
+    _link(path / _ADMIN / "public" / "pdfjs" / "linked", outside)
+    _link(path / _ADMIN / "test-results-installed" / "linked", outside)
+    (path / _ADMIN / "public" / "pdfjs" / "notes.txt").write_bytes(b"x")
+    merged = {"chore/installed": frozenset({head})}
+    assert main(["judge"], cwd=repo, ops=_ops(merged)) == 0
+    line = next(line for line in capsys.readouterr().out.splitlines() if "/installed" in line)
+    assert line.startswith("지운다"), line
+    argv = ["remove", path.as_posix(), "chore/installed", head]
+    assert main(argv, cwd=repo, ops=_ops(merged)) == 0
+    assert not path.exists()
+    assert _trash(repo) == []
+    assert (outside / "keep.txt").read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize(
+    ("relative", "reason"),
+    [
+        ("public/notes.txt", "바뀐 파일이 있다"),
+        ("public/.env", f"다시 만들 수 없는 무시된 항목: {_ADMIN}/public/.env"),
+        ("notes.txt", "바뀐 파일이 있다"),
+    ],
+    ids=["뷰어_옆의_새_파일", "뷰어_옆의_무시된_env", "시험_결과_옆의_새_파일"],
+)
+def test_judge_와_remove_는_PDF_뷰어와_설치본_시험_결과_옆의_파일을_보고_남긴다(
+    repo: Path, capsys: pytest.CaptureFixture[str], relative: str, reason: str
+) -> None:
+    """반박 시험(`.claude/rules/tools.md`). 두 폴더를 지나가게 한 판정이 그 옆의 커밋하지 않은
+    파일까지 지나치지 않는다. 남길 때는 두 폴더도 그대로 둔다."""
+    path, head = _설치본_시험을_돈_워크트리(repo, "installed")
+    (path / _ADMIN / relative).write_text("x", encoding="utf-8")
+    merged = {"chore/installed": frozenset({head})}
+    assert main(["judge"], cwd=repo, ops=_ops(merged)) == 0
+    line = next(line for line in capsys.readouterr().out.splitlines() if "/installed" in line)
+    assert line.startswith("남긴다"), line
+    assert line.endswith(f" — {reason}"), line
+    argv = ["remove", path.as_posix(), "chore/installed", head]
+    assert main(argv, cwd=repo, ops=_ops(merged)) == 1
+    assert reason in capsys.readouterr().out
+    assert (path / _ADMIN / relative).exists()
+    assert (path / _ADMIN / "public" / "pdfjs" / "web" / "viewer.html").exists()
+    assert (path / _ADMIN / "test-results-installed" / ".last-run.json").exists()
 
 
 @pytest.mark.parametrize(
