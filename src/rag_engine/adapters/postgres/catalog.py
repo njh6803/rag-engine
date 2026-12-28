@@ -130,6 +130,7 @@ def _knowledge_base(row: sa.RowMapping) -> KnowledgeBase:
         is_default=row["is_default"],
         min_score=row["min_score"],
         reranker_enabled=row["reranker_enabled"],
+        llm_export_allowed=row["llm_export_allowed"],
     )
 
 
@@ -149,6 +150,7 @@ def _knowledge_base_values(knowledge_base: KnowledgeBase) -> dict[str, object]:
         "is_default": knowledge_base.is_default,
         "min_score": knowledge_base.min_score,
         "reranker_enabled": knowledge_base.reranker_enabled,
+        "llm_export_allowed": knowledge_base.llm_export_allowed,
     }
 
 

@@ -1,0 +1,112 @@
+# eval-screen 22(LLM으로 내보내기 허용, 판정기의 설정)의 변이.
+# 구현 전부터 초록이던 시험 둘(만드는 요청이 허용을 받지 않는 것, 판정기의 설정이 하나도 없을 때 로그가
+# 없는 것)과, 키와 주소가 로그, 진단 묶음, API 응답으로 나가지 않는 것을 겨눈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/llm_export_and_judge_settings_mutations.toml
+
+[[mutation]]
+name = "만드는 요청이 LLM으로 내보내기 허용을 받는다"
+tests = ["tests/server/test_admin_knowledge_base_create.py::test_LLM으로_내보내기_허용은_만드는_요청이_받지_않고_지식베이스가_생기지_않는다"]
+expect = "red"
+expect_output = ["Response [201 Created]"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_knowledge_base_api.py"
+old = '''    내보내기 허용도 받지 않는다. 새 지식베이스는 늘 꺼진 채 시작하고 수정으로만 켠다."""
+'''
+new = '''    내보내기 허용도 받지 않는다. 새 지식베이스는 늘 꺼진 채 시작하고 수정으로만 켠다."""
+
+    llm_export_allowed: bool = False
+'''
+
+[[mutation]]
+name = "판정기의 설정이 하나도 없는 설치에서도 빠졌다고 로그를 남긴다"
+tests = [
+    "tests/server/test_judge_settings_on_server.py::test_셋이_하나도_없으면_서버가_뜨고_판정기_로그를_남기지_않는다",
+    "tests/app/test_worker_assembly.py::test_판정기의_설정이_하나도_없으면_판정기_없이_돌고_로그를_남기지_않는다",
+]
+expect = "red"
+expect_output = ["RAG_JUDGE_URL, RAG_JUDGE_MODEL, RAG_JUDGE_API_KEY"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/judge_settings.py"
+old = '''    if len(missing) < len(_NAMES):'''
+new = '''    if missing:'''
+
+[[mutation]]
+name = "일부만 있을 때 로그에 빠진 이름과 함께 있는 값을 싣는다"
+tests = ["tests/server/test_judge_settings_on_server.py::test_하나씩_빠지면_서버가_뜨고_빠진_이름만_시작_로그에_한_줄_남긴다[judge_api_key]"]
+expect = "red"
+expect_output = ["+ RAG_JUDGE_API_KEY https://judge:SECRET-IN-JUDGE-URL@llm.example.org/v1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/judge_settings.py"
+old = '''missing=", ".join(missing)'''
+new = '''missing=f"{', '.join(missing)} {url}"'''
+
+[[mutation]]
+name = "평가 옵션이 모델의 이름 자리에 키를 낸다"
+tests = ["tests/server/test_judge_settings_on_server.py::test_키를_넣은_설치의_진단_묶음과_응답과_로그에_키가_한_번도_없다"]
+expect = "red"
+expect_output = ["키 1번, 주소 속 비밀번호 0번"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/app.py"
+old = '''judge_model=None if judge_settings is None else judge_settings.model,'''
+new = '''judge_model=None if judge_settings is None else judge_settings.api_key,'''
+
+[[mutation]]
+name = "진단 묶음이 판정기의 주소를 통째로 싣는다"
+tests = ["tests/server/test_judge_settings_on_server.py::test_키를_넣은_설치의_진단_묶음과_응답과_로그에_키가_한_번도_없다"]
+expect = "red"
+expect_output = ["키 0번, 주소 속 비밀번호 1번"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_settings.py"
+old = '''    "admin_page_url",
+    "judge_url",
+)'''
+new = '''    "admin_page_url",
+)'''
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_settings.py"
+old = '''    "judge_model",
+'''
+new = '''    "judge_model",
+    "judge_url",
+'''
+
+[[mutation]]
+name = "주소로 읽히지 않는 주소를 판정기에 그대로 건넨다"
+tests = ["tests/app/test_worker_assembly.py::test_판정기의_주소가_주소로_읽히지_않으면_판정기_없이_돌고_이름만_한_줄_남긴다"]
+expect = "red"
+expect_output = ["InvalidURL: Invalid port"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/judge_settings.py"
+old = '''        if not _reads_as_address(url):'''
+new = '''        if url == "":'''
+
+[[mutation]]
+name = "호스트 이름의 변환이 거절한 주소에서 예외가 올라온다"
+tests = ["tests/adapters/test_judge_settings.py::test_제품의_설정에_든_주소가_주소로_읽히지_않으면_판정기가_없고_이름만_경고_한_줄로_남긴다"]
+expect = "red"
+expect_output = ["idna.core.IDNAError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/judge_settings.py"
+old = '''    except (httpx.InvalidURL, UnicodeError):'''
+new = '''    except httpx.InvalidURL:'''
+
+[[mutation]]
+name = "작업자가 끝날 때 판정기를 닫지 않는다"
+tests = ["tests/app/test_worker_assembly.py::test_작업자가_끝나면_조립한_판정기를_닫아_더는_요청을_보내지_않는다"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/assembly.py"
+old = '''        if judge is not None:
+            await judge.aclose()
+'''
+new = ''''''

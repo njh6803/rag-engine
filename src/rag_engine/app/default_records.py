@@ -192,6 +192,7 @@ def _new_knowledge_base(settings: DefaultKnowledgeBaseSettings) -> KnowledgeBase
         is_default=True,
         min_score=settings.min_score,
         reranker_enabled=has_reranker,
+        llm_export_allowed=False,
     )
 
 

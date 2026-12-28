@@ -5,7 +5,8 @@
 읽으며 문체, 꼬리표, 꼬리표 없음, 기대 근거의 방식, 확인 필요만으로 거른다. `POST …`는 맨 뒤에
 추가하고 201, `GET …/{query_id}`는 하나를 내고, `PUT …/{query_id}`는 통째로 바꾸고, `DELETE …`는
 삭제하고 204다. `POST /evaluation-query-style-preview`는 저장하지 않고 문체만 추정하고,
-`GET /evaluation-options`는 화면이 미리 알아야 하는 한도와 리랭커 서버의 유무를 낸다.
+`GET /evaluation-options`는 화면이 미리 알아야 하는 한도, 리랭커 서버의 유무, 관련성을 판정할 LLM이
+설정됐는지와 그 모델의 이름을 낸다. LLM의 주소와 키는 내지 않는다.
 
 추가와 수정은 새로 적은 기대 근거가 지금 문서와 맞지 않으면 422로 거절하고 어느 것인지 알린다.
 읽는 경로는 기대 근거마다 맞지 않는 까닭을 싣는다.
@@ -257,13 +258,23 @@ class EvaluationOptionsResponse(BaseModel):
     max_queries: int = Field(description="평가 세트 하나의 질의 수 상한")
     retention_days: int = Field(description="평가 실행을 보관하는 날수")
     reranker_installed: bool = Field(description="설치에 리랭커 서버가 있는지")
+    judge_configured: bool = Field(
+        description="관련성을 판정할 LLM이 설정됐는지. 주소와 모델과 키가 모두 있어야 참이다"
+    )
+    judge_model: str | None = Field(
+        description="관련성을 판정할 LLM의 모델 이름. 설정되지 않았으면 비운다"
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class EvaluationOptions:
+    """설치의 설정에서 온 값. `judge_model`은 판정기의 설정 셋이 모두 있을 때만 채운다. 판정기의
+    주소와 키는 여기에 들이지 않는다(원칙 V)."""
+
     max_queries: int
     retention_days: int
     reranker_installed: bool
+    judge_model: str | None
 
 
 def build_admin_evaluation_query_router(
@@ -363,6 +374,8 @@ def build_admin_evaluation_query_router(
             max_queries=options.max_queries,
             retention_days=options.retention_days,
             reranker_installed=options.reranker_installed,
+            judge_configured=options.judge_model is not None,
+            judge_model=options.judge_model,
         )
 
     return router
