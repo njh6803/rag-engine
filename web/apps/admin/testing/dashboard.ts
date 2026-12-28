@@ -99,6 +99,7 @@ export function aKnowledgeBase(overrides: Partial<KnowledgeBase> = {}): Knowledg
     building: null,
     groups: [],
     search_blocked: false,
+    llm_export_allowed: false,
     ...overrides,
   };
 }

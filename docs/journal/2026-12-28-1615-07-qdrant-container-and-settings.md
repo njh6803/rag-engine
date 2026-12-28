@@ -47,3 +47,12 @@
 - 새 러너 시험(`qdrant` 서비스만 띄운다)은 구현 전 실패를 돌려 보지 않았다.
 - 커밋 전에 가벼운 정적 검사를 따로 돌렸더니 `tools/mutate.py --staged`가 `.scratch/diag-bundle/probes/diag_admin_page_mutations.toml`의 원문 둘이 깨졌다고 냈다(`diag_settings.py`의 목록을 여러 줄로 바꿨다). 표의 원문을 새 모양으로 고쳤고, 그 변이를 돌려 보지는 않았다.
 - 사용자 승인("그대로 고치세요")을 받아 헌법 `tech.md`의 테스트, 컨테이너, 레지스트리 칸과 버전 4.0.3, `.scratch/plan-head.md`의 검사 러너 문단과 목표 배치를 고치고 `.scratch/plan.md`를 다시 만들었다. `release.yml`의 "바깥 이미지" 주석에도 Qdrant를 더했다.
+
+## PR 직전 리뷰(CodeRabbit CLI)
+
+- 끝까지 돌았고 지적 4건이었다. 유효 1(Minor), 오탐 3.
+- 고침: `prepare_test_database`의 기본 띄우기가 `compose.test.yml`의 서비스를 모두 띄워, 56333이 막힌 PC에서는 PostgreSQL만 필요해도 실패할 수 있었다. `postgres`만 띄우게 했다. 새 시험의 빨강과 초록을 보고 고쳤다.
+- 오탐: 기존 `.env`에 칸을 더하라는 안내(업그레이드 원고가 적는다), 작업자가 Qdrant 준비를 기다려야 한다는 것(명세가 기다리지 않는다고 정했다), 준비 검사의 전체 마감(읽기마다 2초와 256바이트 제한이 있다).
+- 티켓 상태를 `done`으로 바꿨다. 수용 기준의 칸은 단독 compose 시험과 CI 결과를 본 뒤에 체크한다.
+- **pre-commit 첫 시도(리뷰 고침).** pytest `2 failed, 9337 passed`(1621초). `tests/server/test_backup_warnings.py`의 대시보드 GET 시험 둘이 `httpx.ReadTimeout`이었고, 파일만 따로 돌리면 통과했다. 부하에서만 빨간 시간 시험의 새 사례라 일지에만 적는다.
+- **dev 병합 충돌(#299, eval-screen 22).** 설정·진단 묶음의 다섯 파일이 부딪혔고 합집합으로 풀었다. 비밀 설정 `qdrant_api_key`와 `judge_api_key`는 둘 다 싣지 않는 목록에, `qdrant_url`과 `judge_url`은 둘 다 호스트와 포트만 싣는 목록에 둔다. 설정 칸은 53개, 그대로 싣는 칸은 44개다. `.scratch/eval-screen/probes/llm_export_and_judge_settings_mutations.toml`의 원문 한 쌍을 새 코드에 맞췄고 그 변이를 돌려 보지는 않았다.

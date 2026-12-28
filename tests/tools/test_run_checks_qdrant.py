@@ -29,6 +29,7 @@ from tools.run_checks import (
     TEST_QDRANT_URL_ENV,
     DatabaseNotReady,
     Outcome,
+    prepare_test_database,
     prepare_test_qdrant,
     qdrant_answers,
     qdrant_problem,
@@ -296,6 +297,28 @@ def test_러너가_Qdrant를_띄울_때는_qdrant_서비스만_띄운다(monkeyp
     prepare_test_qdrant({}, is_up=lambda _host, _port: next(answers))
 
     assert commands == [("docker", "compose", "-f", COMPOSE_FILE, "up", "-d", "--wait", "qdrant")]
+
+
+def test_러너가_PostgreSQL을_띄울_때는_postgres_서비스만_띄운다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    def run_one(check: run_checks.Check, cwd: Path) -> Outcome:
+        commands.append(check.command)
+        return Outcome(check, passed=True, output=b"", seconds=0.0)
+
+    monkeypatch.setattr(run_checks, "run_one", run_one)
+
+    def which(_name: str) -> str:
+        return "docker"
+
+    monkeypatch.setattr(run_checks.shutil, "which", which)
+    answers = iter([False, True])
+
+    prepare_test_database({}, is_up=lambda _host, _port: next(answers))
+
+    assert commands == [("docker", "compose", "-f", COMPOSE_FILE, "up", "-d", "--wait", "postgres")]
 
 
 def test_CLI_는_Qdrant가_안_보이면_test_qdrant_실패를_찍고_1로_끝난다(tmp_path: Path) -> None:

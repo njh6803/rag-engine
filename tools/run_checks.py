@@ -619,9 +619,14 @@ def compose_up(cwd: Path = ROOT, services: tuple[str, ...] = ()) -> None:
     )
 
 
+def compose_up_postgres() -> None:
+    """PostgreSQL 만 띄운다. Qdrant 를 따로 띄운 PC 에서 56333 을 다시 열려다 실패하지 않게 한다."""
+    compose_up(services=("postgres",))
+
+
 def prepare_test_database(
     environ: Mapping[str, str],
-    start_server: Callable[[], None] = compose_up,
+    start_server: Callable[[], None] = compose_up_postgres,
     is_up: Callable[[str, int], bool] = server_answers,
 ) -> str:
     """pytest 를 돌리기 전에 테스트 서버가 답하게 하고, 시험이 쓸 접속 주소를 돌려준다. 못 하면 이유

@@ -182,8 +182,8 @@ expect_output = ["'database_url'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/diag_settings.py"
-old = '''_WITHHELD: Final = ("database_url", "pg_tools_prefix", "qdrant_api_key")'''
-new = '''_WITHHELD: Final = ("pg_tools_prefix", "qdrant_api_key")'''
+old = '''_WITHHELD: Final = ("database_url", "pg_tools_prefix", "qdrant_api_key", "judge_api_key")'''
+new = '''_WITHHELD: Final = ("pg_tools_prefix", "qdrant_api_key", "judge_api_key")'''
 
 [[mutation]]
 name = "관리자 페이지 주소를 호스트와 포트만 싣는 설정에서 뺀다"
