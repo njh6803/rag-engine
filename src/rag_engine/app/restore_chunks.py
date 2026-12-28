@@ -41,6 +41,9 @@ async def restore_chunks(
     같은 해시의 내용을 파싱해 만든 것이므로 문서 상태를 `parsed`로 쓴다(갱신이 `received`로 쓴 뒤
     색인 작업이 돌기 전에 지운 문서는 작업이 지워져 상태를 고칠 작업이 없다).
 
+    문서 상태가 `failed`인 문서는 조각이 모두 돌아와도 작업을 넣는다. 파일을 읽지 못한 문서는 앞서
+    만든 조각을 지닌 채 실패로 남는데, 작업이 없으면 복구가 실패 표시를 지우고 다시 읽지 않는다.
+
     건너뜀 문서는 조각이 없어 되돌릴 것이 없다. 작업을 넣지 않고 대상 버전마다 조각 0개인
     `indexed`만 다시 쓴다(만드는 중인 버전도 같다. source-sync 명세 "문서 되살리기"가 정한 길이다.
     그래서 재색인 도중에 복구한 건너뜀 문서는 그 재색인의 다시 보기를 받지 않고, 다음 재색인이
@@ -58,6 +61,7 @@ async def restore_chunks(
         if targets.unreached:
             return await follow_up(transaction, document.id, request_id, now)
         return None
+    failed = document.status is DocumentStatus.FAILED
     restored = await transaction.index.restore_archived_chunks(
         document, [version.id for version in versions]
     )
@@ -71,7 +75,7 @@ async def restore_chunks(
                 _restored_state(document, version, restored[version.id], now)
             )
     unrestored = [version for version in versions if version.id not in restored]
-    if not unrestored and not targets.unreached:
+    if not unrestored and not targets.unreached and not failed:
         return None
     for version in unrestored:
         if version.status is not IndexVersionStatus.BUILDING:

@@ -1,0 +1,185 @@
+// 평가 세트 하나의 화면의 견본(보드 set). 틀(AdminFrame) 안에서 위쪽(경로, 제목, 확인 필요 알림, 문서가 든 지식베이스)과 질의
+// 목록(거르기, 표, 50건 더 보기)을 함께 그린다. 그림의 화면, 확인 필요만 거른 화면, 질의가 없는 새 세트, 마지막 줄의 메뉴를 연
+// 화면이다.
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, within } from "storybook/test";
+import type { EvaluationQuery, EvaluationSetDetail, QueryFilter } from "../../api/evaluations";
+import { NO_FILTER } from "../../format/evaluations";
+import { anEvidence, aQuery, aSetDetail, coverageOf } from "../../testing/evaluations";
+import { aKnowledgeBaseId } from "../../testing/ids";
+import { AdminFrame } from "../templates/AdminFrame";
+import { AccountMenu } from "./AccountMenu";
+import { AdminNav } from "./AdminNav";
+import { EvaluationQueries } from "./EvaluationQueries";
+import { EvaluationSetOverview } from "./EvaluationSetOverview";
+
+const account = (
+  <AccountMenu
+    name="ops-lead"
+    tier="system_admin"
+    pending={false}
+    failed={false}
+    onLogOut={fn(() => Promise.resolve())}
+  />
+);
+
+const QUERIES: readonly EvaluationQuery[] = [
+  aQuery("해외 출장 숙박비 상한은 직급마다 얼마인가요?", {
+    style_auto: true,
+    tags: ["출장비", "표"],
+    evidence: [anEvidence("passage", "policies/출장/2026 출장 규정.docx")],
+  }),
+  aQuery("퇴직연금 중도 인출 조건", {
+    style: "keyword",
+    style_auto: true,
+    tags: ["복리후생"],
+    evidence: [anEvidence("page", "policies/퇴직/퇴직연금 규정.pdf", { page: 12 })],
+  }),
+  aQuery("연차는 입사 첫해에 며칠 생기나요?", {
+    tags: ["휴가"],
+    evidence: [
+      anEvidence("passage", "policies/근무/2026 취업 규칙.pdf"),
+      anEvidence("document", "policies/근무/휴가 안내.docx"),
+    ],
+  }),
+  aQuery("명예퇴직 신청 자격은 무엇인가요?", {
+    style_auto: true,
+    evidence: [
+      anEvidence("passage", "policies/퇴직/명예퇴직 안내.docx", {
+        problem: "document_deleted",
+        present: false,
+      }),
+    ],
+  }),
+  aQuery("재택근무 장비 지원 금액", {
+    style: "keyword",
+    style_auto: true,
+    tags: ["복리후생"],
+    evidence: [
+      anEvidence("passage", "policies/복리후생/복리후생 안내.docx", {
+        problem: "passage_not_in_document",
+      }),
+    ],
+  }),
+  aQuery("협력사 등록 절차", {
+    style: "keyword",
+    style_auto: true,
+    evidence: [
+      anEvidence("document", "sales/협력사/등록 안내.pdf", {
+        source: "nas-sales",
+        problem: "document_not_in_knowledge_base",
+      }),
+    ],
+  }),
+];
+
+const DETAIL = aSetDetail("사내 규정 질의", {
+  description: "인사팀이 모은 규정 질의입니다.",
+  query_count: 310,
+  tags: ["계약", "복리후생", "보안", "출장비", "표", "휴가"],
+  document_count: 41,
+  needs_check: {
+    query_count: 4,
+    problems: [
+      { problem: "document_deleted", query_count: 2 },
+      { problem: "passage_not_in_document", query_count: 1 },
+      { problem: "document_not_in_knowledge_base", query_count: 1 },
+    ],
+    knowledge_base: { id: aKnowledgeBaseId("전사 지식"), name: "전사 지식" },
+  },
+  knowledge_bases: [
+    coverageOf("전사 지식", 39),
+    coverageOf("영업 지원", 6),
+    coverageOf("개발 문서", 0),
+  ],
+});
+
+const EMPTY = aSetDetail("새 평가 세트");
+
+interface SceneProps {
+  readonly set: EvaluationSetDetail;
+  readonly queries: readonly EvaluationQuery[];
+  readonly filter?: QueryFilter;
+  readonly hasMore?: boolean;
+  readonly openMenuOf?: string;
+}
+
+function Scene({ set, queries, filter = NO_FILTER, hasMore = false, openMenuOf }: SceneProps) {
+  return (
+    <AdminFrame nav={<AdminNav current="evaluations" />} account={account}>
+      <EvaluationSetOverview set={set} onRename={fn()} onDelete={fn()} onShowNeedsCheck={fn()} />
+      <EvaluationQueries
+        total={set.query_count}
+        tags={set.tags}
+        needsCheckCount={set.needs_check.query_count}
+        knowledgeBase={set.needs_check.knowledge_base?.name ?? null}
+        filter={filter}
+        queries={queries}
+        reading={false}
+        hasMore={hasMore}
+        loadingMore={false}
+        openMenuOf={openMenuOf}
+        onFilter={fn()}
+        onMore={fn()}
+        onAdd={fn()}
+        onEdit={fn()}
+        onDelete={fn()}
+      />
+    </AdminFrame>
+  );
+}
+
+const meta = {
+  title: "organisms/EvaluationSet",
+  parameters: { layout: "fullscreen" },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** 그림의 화면. 확인 필요 알림과 지식베이스 표, 질의 표, 50건 더 보기가 있다. */
+export const Default: Story = {
+  render: () => <Scene set={DETAIL} queries={QUERIES} hasMore />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("기대 근거를 확인해야 하는 질의가 4건 있습니다")).toBeTruthy();
+    await expect(canvas.getByRole("table", { name: "질의" })).toBeTruthy();
+    await expect(canvas.getByRole("table", { name: "세트의 문서가 든 지식베이스" })).toBeTruthy();
+    await expect(canvas.getByRole("button", { name: "50건 더 보기" })).toBeTruthy();
+  },
+};
+
+/** 확인 필요만 거른 화면. */
+export const NeedsCheckOnly: Story = {
+  render: () => (
+    <Scene
+      set={DETAIL}
+      queries={QUERIES.filter((query) => query.evidence.some((line) => line.problem !== null))}
+      filter={{ ...NO_FILTER, needsCheck: true }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const box: HTMLInputElement = within(canvasElement).getByRole("checkbox", {
+      name: /확인 필요만 보기/u,
+    });
+    await expect(box.checked).toBe(true);
+  },
+};
+
+/** 질의가 없는 새 세트. 알림과 지식베이스 표는 없다. */
+export const NoQueries: Story = {
+  render: () => <Scene set={EMPTY} queries={[]} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText("아직 질의가 없습니다. 질의를 추가하세요."),
+    ).toBeTruthy();
+  },
+};
+
+/** 마지막 줄의 메뉴를 연 화면(메뉴가 단추 위로 열린다). */
+export const RowMenu: Story = {
+  render: () => <Scene set={DETAIL} queries={QUERIES} openMenuOf="협력사 등록 절차" />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("menuitem", { name: "삭제" })).toBeTruthy();
+  },
+};

@@ -13,12 +13,12 @@ file = "src/rag_engine/app/index_document.py"
 old = '''        if document is None or document.generation != claim.generation:
             await hold_attempt(transaction, job)
             return
-        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
+        # 만드는 중인 버전에 쓰면 전환 검사가 그 지식베이스 행을 `FOR UPDATE`로 잠그므로 만드는 중인
 '''
 new = '''        if document is None:
             await hold_attempt(transaction, job)
             return
-        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
+        # 만드는 중인 버전에 쓰면 전환 검사가 그 지식베이스 행을 `FOR UPDATE`로 잠그므로 만드는 중인
 '''
 
 [[mutation]]
@@ -29,9 +29,12 @@ expect_output = ["Left contains one more item: '연차휴가는 입사 일 년 �
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_failure.py"
-old = '''    await transaction.index.delete_chunks(document_id, version.id)
+old = '''    else:
+        await transaction.index.delete_stale_chunks(document.id, version.id, document.content_hash)
 '''
-new = ''
+new = '''    else:
+        pass
+'''
 
 [[mutation]]
 name = "파싱 영구 실패가 건설 중인 판의 전환 검사를 부르지 않는다"
@@ -40,11 +43,12 @@ expect = "red"
 expect_output = ["Right contains one more item"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/index_failure.py"
-old = '''    if version.status is IndexVersionStatus.BUILDING:
-        await check_version_switch(transaction, version)
+file = "src/rag_engine/app/index_document.py"
+old = '''            await mark_version_failed(transaction, document, version, failure.code, deps.now())
+        await check_building_switches(transaction, targets.writable)
 '''
-new = ''
+new = '''            await mark_version_failed(transaction, document, version, failure.code, deps.now())
+'''
 
 [[mutation]]
 name = "파싱 영구 실패가 문서에 오류 코드를 쓰지 않는다"

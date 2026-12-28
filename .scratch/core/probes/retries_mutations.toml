@@ -219,9 +219,9 @@ expect_output = ["KeyError"]
 file = "src/rag_engine/app/index_document.py"
 old = '''            for version, code in rejected:
                 if version.id in writable:
-                    await mark_version_failed(
-                        transaction, document.id, writable[version.id], code, deps.now()
-                    )
+                    target = writable[version.id]
+                    await mark_version_failed(transaction, document, target, code, deps.now())
+                    written.append(target)
 '''
 new = ''
 

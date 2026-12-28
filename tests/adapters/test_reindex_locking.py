@@ -168,8 +168,10 @@ async def test_영구_실패_기록은_만드는_중인_버전이_있으면_작�
     pipeline: Pipeline,
 ) -> None:
     await ingest_and_index(pipeline, 휴가)
+    await ingest_and_index(pipeline, 출장, "출장.docx")
     await set_chunk_tokens(pipeline)
     await start(pipeline)
+    await index_document(pipeline.deps(), await pipeline.claim())
     job = await pipeline.claim()
 
     async with held_knowledge_base_lock(pipeline):

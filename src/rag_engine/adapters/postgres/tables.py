@@ -230,6 +230,9 @@ def _chunk_columns() -> list[sa.Column[object]]:
         sa.Column("updated_at", _timestamp(), nullable=False),
         sa.Column("effective_date", sa.Date),
         sa.Column("access_groups", ARRAY(sa.Text), nullable=False, server_default=sa.text("'{}'")),
+        # 재색인에서 새 조각을 만들지 못해 앞 색인 버전에서 옮겨 담은 조각이면 참이다(마이그레이션
+        # 0013).
+        sa.Column("old_settings", sa.Boolean, nullable=False, server_default=sa.false()),
     ]
 
 

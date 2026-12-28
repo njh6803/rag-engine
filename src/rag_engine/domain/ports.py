@@ -421,6 +421,11 @@ class Catalog(Protocol):
         """현재 버전 참조를 새 버전으로 바꾸고 새 버전을 `current`, 옛 버전을 `retired`로 쓴다."""
         ...
 
+    async def retire_index_version(self, version_id: UUID) -> None:
+        """버전을 `retired`로 쓰고 물러난 때를 적는다. 현재 버전 참조는 건드리지 않으므로, 참조가
+        가리키는 버전을 물릴 때는 `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
+        ...
+
     async def list_purgeable_source_ids(self, deleted_before: datetime, limit: int) -> list[UUID]:
         """지움 표시의 시각이 `deleted_before` 이전이거나 같은 원천의 ID를 ID 순으로 `limit`개까지
         낸다. 정리 작업이 보관 기간이 지난 원천을 고르는 데 쓴다. 원천을 지우면 다음에 부를 때
@@ -640,6 +645,29 @@ class VectorIndex(Protocol):
         """그 문서의 조각을 지운다. 버전을 주지 않으면 모든 버전의 것이다."""
         ...
 
+    async def delete_stale_chunks(
+        self, document_id: UUID, index_version_id: UUID, content_hash: str
+    ) -> None:
+        """그 (문서, 버전)의 조각 가운데 만든 내용 해시가 `content_hash`가 아닌 것을 지운다."""
+        ...
+
+    async def copy_chunks_as_old_settings(
+        self, document_id: UUID, from_version_id: UUID, to_version_id: UUID, content_hash: str
+    ) -> None:
+        """`from_version_id`에 있는 그 문서의 조각 가운데 만든 내용 해시가 `content_hash`인 것을
+        `to_version_id`에 새 ID와 옛 설정의 표시로 복사한다."""
+        ...
+
+    async def has_newly_built_chunks(self, index_version_id: UUID) -> bool:
+        """그 버전에 색인 상태가 있는 문서 가운데 옛 설정이 아닌 조각을 가진 문서가 있는가. 옮겨
+        담은 조각과 조각 없이 성공한 문서는 만든 것으로 세지 않는다."""
+        ...
+
+    async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
+        """그 버전의 조각 가운데 검색이 낼 수 있는 것(버전의 지식베이스에 든 그룹의 조각)이
+        있는가."""
+        ...
+
     async def archive_chunks(self, document_id: UUID, archived_at: datetime) -> None:
         """그 문서의 모든 버전의 조각을 삭제 보관함으로 옮긴다. 검색 표에는 남기지 않는다."""
         ...
@@ -701,6 +729,12 @@ class VectorIndex(Protocol):
 
     async def delete_state(self, document_id: UUID, index_version_id: UUID) -> None:
         """(문서, 버전)의 색인 상태를 지운다. 없으면 아무것도 하지 않는다."""
+        ...
+
+    async def copy_failures(self, from_version_id: UUID, to_version_id: UUID) -> None:
+        """`from_version_id`에 실패로 적힌 문서 가운데 `to_version_id`에 색인 상태가 없거나
+        `pending`인 것에 같은 오류 코드와 때로 실패를 적는다. 조각 수는 `to_version_id`에 남은 그
+        문서의 조각 수다."""
         ...
 
     async def list_pending_versions(self, document_id: UUID) -> list[IndexVersion]:
@@ -1487,6 +1521,15 @@ class EvaluationSetStore(Protocol):
         없으면 `None`이다."""
         ...
 
+    async def list_evaluated_knowledge_bases(self, set_id: UUID) -> list[UUID]:
+        """그 세트로 평가를 돌렸거나 돌리려고 대기 중인 지식베이스의 ID. 지식베이스마다 한 번이고
+        차례는 정하지 않는다. 세는 실행은 `find_last_evaluated_knowledge_base`와 같다."""
+        ...
+
+    async def count(self) -> int:
+        """평가 세트의 수."""
+        ...
+
     async def update(self, evaluation_set: EvaluationSet) -> None:
         """그 ID의 세트의 이름과 설명을 바꾼다. "수정한 때"는 바꾸지 않는다. 다른 세트의 이름과
         겹치면 `EvaluationSetNameTakenError`다."""
@@ -1511,6 +1554,10 @@ class EvaluationQueryStore(Protocol):
 
     async def count(self, set_id: UUID) -> int:
         """세트의 질의 수."""
+        ...
+
+    async def list_tags(self, set_id: UUID) -> list[str]:
+        """세트의 질의에 붙은 꼬리표를 한 번씩, 글자 순으로 낸다."""
         ...
 
     async def next_position(self, set_id: UUID) -> int:
