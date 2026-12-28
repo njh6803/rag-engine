@@ -200,6 +200,12 @@ class PostgresDocumentStore:
             parsed_at=row["parsed_at"],
         )
 
+    async def get_parsed_at(self, document_id: UUID) -> datetime | None:
+        contents = tables.document_contents
+        statement = sa.select(contents.c.parsed_at).where(contents.c.document_id == document_id)
+        found: datetime | None = await self._connection.scalar(statement)
+        return found
+
     async def read_texts(self, document_ids: Sequence[UUID]) -> dict[UUID, DocumentText]:
         contents = tables.document_contents
         # 블록을 모델로 하나씩 읽지 않고 글과 쪽만 데이터베이스에서 모은다. 쪽이 많은 문서는 블록이

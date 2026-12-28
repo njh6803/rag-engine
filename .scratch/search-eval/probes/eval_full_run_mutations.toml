@@ -107,5 +107,5 @@ expect_output = ["Right contains one more item"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/eval_run.py"
-old = '''ranked = await rerank_candidates(self.reranker, query.query, rankings[Stage.FUSED])'''
-new = '''ranked = await rerank_candidates(self.reranker, query.query, rankings[Stage.FUSED][:1])'''
+old = '''self.reranker, prepared.query.query, rankings[Stage.FUSED]'''
+new = '''self.reranker, prepared.query.query, rankings[Stage.FUSED][:1]'''
