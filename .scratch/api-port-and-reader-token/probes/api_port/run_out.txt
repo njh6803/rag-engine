@@ -80,4 +80,8 @@ Docker Engine 29.10.2, Docker Compose 5.8.1
   거기에 표준 입력까지 막고 -T 없이 치면: 'cannot attach stdin to a TTY-enabled container because stdin is not a terminal\r\n'
   터미널에서 -T를 붙여 치고 변수에 담으면: 'TOKEN'
   표준 출력이 터미널인 채 -T를 붙여 치면 터미널에 나오는 것: 'TOKEN\r\n안내\r\n'
-  거기에 표준 입력까지 막고 -T를 붙여 치면: 'TOKEN\r\n안내\r\n'
+  거기에 표준 입력까지 막고 -T를 붙여 치면: '안내\r\nTOKEN\r\n'
+
+[E2] 스크립트를 파이프로 먹여 돌리면(bash의 표준 입력) exec 뒤의 줄이 도는가
+  -T만 붙이면: 10번 가운데 뒤 줄이 받은 값을 찍은 것 0번, 종료 코드 [0]
+  -T를 붙이고 표준 입력을 /dev/null로 막으면: 10번 가운데 뒤 줄이 받은 값을 찍은 것 10번, 종료 코드 [0]
