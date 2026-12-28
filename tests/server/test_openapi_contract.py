@@ -183,9 +183,18 @@ EXTENDED_422: set[tuple[str, str]] = {
     ("post", "/api/v1/admin/knowledge-bases"),
     ("patch", "/api/v1/admin/knowledge-bases/{knowledge_base_id}"),
 }
-# 질의 수의 상한 거절(`too_many_queries`)은 상한과 넘은 수를 싣는 모델이다.
-TOO_MANY_QUERIES_422: set[tuple[str, str]] = {
-    ("post", "/api/v1/admin/evaluation-sets/{set_id}/queries"),
+# 평가 세트의 질의를 저장하는 경로. 상한 거절(`too_many_queries`)은 상한과 넘은 수를, 문서와 맞지
+# 않는 기대 근거의 거절은 어느 기대 근거인지를 싣는 모델이다.
+QUERY_REFUSALS_422: dict[tuple[str, str], list[str]] = {
+    ("post", "/api/v1/admin/evaluation-sets/{set_id}/queries"): [
+        "TooManyQueriesProblem",
+        "EvidenceRefusedProblem",
+        "ValidationProblem",
+    ],
+    ("put", "/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}"): [
+        "EvidenceRefusedProblem",
+        "ValidationProblem",
+    ],
 }
 
 
@@ -202,8 +211,9 @@ def test_422는_모두_검증_문제_모델이고_FastAPI_기본_모델이_남�
         schema = _schema_without_title(_content(response)[PROBLEM_MEDIA_TYPE]["schema"])
         if (method, path) in EXTENDED_422:
             assert schema == {"anyOf": [_ref("ValidationProblem"), _ref("ProblemDetails")]}
-        elif (method, path) in TOO_MANY_QUERIES_422:
-            assert schema == {"anyOf": [_ref("TooManyQueriesProblem"), _ref("ValidationProblem")]}
+        elif (method, path) in QUERY_REFUSALS_422:
+            models = QUERY_REFUSALS_422[method, path]
+            assert schema == {"anyOf": [_ref(name) for name in models]}
         else:
             assert schema == {"$ref": "#/components/schemas/ValidationProblem"}
     schemas = _schemas(document)

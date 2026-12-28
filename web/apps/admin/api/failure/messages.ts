@@ -27,6 +27,12 @@ const MESSAGES: Readonly<Record<string, string>> = {
   evaluation_set_name_taken: "같은 이름의 평가 세트가 이미 있습니다.",
   evaluation_query_not_found: "평가 세트에서 질의를 찾을 수 없습니다.",
   too_many_queries: "평가 세트의 질의 수가 상한을 넘어 추가할 수 없습니다.",
+  // 새로 적은 기대 근거가 지금 문서와 맞지 않아 질의를 저장하지 않은 거절(eval-screen 05). 어느 기대 근거인지는 응답 본문의 다른
+  // 칸(`evidence_index`)에 실린다.
+  evidence_document_not_found:
+    "기대 근거로 적은 문서를 찾을 수 없습니다. 원천과 문서 키를 확인하세요.",
+  passage_not_in_document: "기대 근거로 적은 글귀가 그 문서에 없습니다.",
+  page_not_in_document: "기대 근거로 적은 쪽이 그 문서에 없습니다.",
   // 그룹을 만들고 고치고 지울 때의 거절(group-kb 05). 지울 때 남은 것의 수는 응답 본문의 다른 칸에 실려 창이 따로 보인다.
   group_name_taken: "같은 이름의 그룹이 이미 있습니다.",
   group_not_empty: "문서나 원천이 남은 그룹은 삭제할 수 없습니다. 비운 뒤에 삭제하세요.",

@@ -1,0 +1,185 @@
+# eval-screen 05(기대 근거의 확인)의 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을 본다. 새 모듈이 없을 때의
+# 빨강은 모두 import 오류라 시험마다의 까닭을 보이지 못했다. 그래서 구현 뒤에 이 표로 본다.
+# 실행: 테스트 DB를 띄우고 RAG_TEST_DATABASE_URL을 준 뒤
+#   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/evidence_check_mutations.toml
+
+[[mutation]]
+name = "글귀를 이벤트 루프의 스레드에서 찾는다"
+tests = ["tests/app/test_evidence_check.py", "-k", "test_글귀를_찾는_계산은"]
+expect = "red"
+expect_output = ["not in [<_MainThread"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evidence_check.py"
+old = "        checks |= await asyncio.to_thread(_find_in_texts, texts, wanted)\n"
+new = "        checks |= _find_in_texts(texts, wanted)\n"
+
+[[mutation]]
+name = "파싱 결과가 같아도 본문을 다시 읽는다"
+tests = ["tests/app/test_evidence_check.py", "-k", "test_파싱_결과가_같으면"]
+expect = "red"
+expect_output = ["[[None, None]] == [[<EvidencePr"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evidence_check.py"
+old = "        if check is not None and check.parsed_at == document.parsed_at:\n"
+new = "        if check is not None and check.parsed_at is None:\n"
+
+[[mutation]]
+name = "파싱 결과가 달라져도 지난 결과를 쓴다"
+tests = ["tests/app/test_evidence_check.py", "-k", "test_다시_파싱되어"]
+expect = "red"
+expect_output = ["At index 0 diff: [None, None] != ["]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evidence_check.py"
+old = "        if check is not None and check.parsed_at == document.parsed_at:\n"
+new = "        if check is not None:\n"
+
+[[mutation]]
+name = "결과를 적을 때 세트 행을 잡지 않는다"
+tests = ["tests/app/test_evidence_check_crossings.py", "-k", "test_결과를_적는_사이에"]
+expect = "red"
+expect_output = ["E       assert False"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evidence_check.py"
+old = "        await transaction.evaluation_sets.lock_shared(set_id)\n"
+new = "        await transaction.evaluation_sets.get(set_id)\n"
+
+[[mutation]]
+name = "결과를 적을 때 세트 행을 혼자 잡는다"
+tests = ["tests/app/test_evidence_check_crossings.py", "-k", "test_두_요청이"]
+expect = "red"
+expect_output = ["'FROM eval_evidence' in 'SELECT eval_sets"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evidence_check.py"
+old = "        await transaction.evaluation_sets.lock_shared(set_id)\n"
+new = "        await transaction.evaluation_sets.lock(set_id)\n"
+
+[[mutation]]
+name = "기대 근거 행을 ID 순으로 잡지 않는다"
+tests = ["tests/app/test_evidence_check_crossings.py", "-k", "test_기대_근거_행을"]
+expect = "red"
+expect_output = ["assert [UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_query_store.py"
+old = "            .order_by(_EVIDENCE.id)\n            .with_for_update(key_share=True)\n"
+new = "            .order_by(_EVIDENCE.position)\n            .with_for_update(key_share=True)\n"
+
+[[mutation]]
+name = "원천의 지움 표시를 보지 않는다"
+tests = ["tests/app/test_evidence_check.py", "-k", "test_원천을_지우면"]
+expect = "red"
+expect_output = ["At index 0 diff: [None] != ["]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_query_store.py"
+old = "sa.or_(sources.c.deleted_at.is_not(None), documents.c.deleted_at.is_not(None))"
+new = "documents.c.deleted_at.is_not(None)"
+
+[[mutation]]
+name = "시작하지 못한 회차의 지식베이스에도 댄다"
+tests = ["tests/app/test_evidence_check.py", "-k", "test_가장_최근에"]
+expect = "red"
+expect_output = ["('영업 지원', 1) == ('default', 0)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_set_store.py"
+old = "                sa.or_(runs.started_at.is_not(None), runs.status == \"queued\"),\n"
+new = ""
+
+[[mutation]]
+name = "최근 평가를 시작한 때가 아니라 넣은 차례로 고른다"
+tests = ["tests/app/test_evidence_check.py", "-k", "test_가장_최근에"]
+expect = "red"
+expect_output = ["('영업 지원', 1) == ('default', 0)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_set_store.py"
+old = "            .order_by(runs.requested_at.desc(), runs.id.desc())\n"
+new = "            .order_by(runs.id.desc())\n"
+
+[[mutation]]
+name = "합친 목록의 자리로 알린다"
+tests = ["tests/server/test_admin_evidence_check.py", "-k", "test_같은_기대_근거가_합쳐져도"]
+expect = "red"
+expect_output = ["At index 2 diff: 1 != 2"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_queries.py"
+old = "    for index, raw in enumerate(draft.evidence):\n"
+new = "    for index, raw in enumerate(dict.fromkeys(draft.evidence)):\n"
+
+[[mutation]]
+name = "손대지 않은 낡은 기대 근거도 거절한다"
+tests = ["tests/server/test_admin_evidence_check.py", "-k", "test_낡은_기대_근거를"]
+expect = "red"
+expect_output = ["\"code\":\"passage_not_in_document\""]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_queries.py"
+old = "        if problem is not None and evidence not in already_stored:\n"
+new = "        if problem is not None:\n"
+
+[[mutation]]
+name = "거르기 전에 한도만큼 자른다"
+tests = ["tests/server/test_admin_evidence_check.py", "-k", "test_질의_목록을_확인_필요만으로"]
+expect = "red"
+expect_output = ["[] == ['다 질의']"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_queries.py"
+old = "    checked = await _list_checked(unit_of_work, set_id, query_filter, None, after)\n"
+new = "    checked = await _list_checked(unit_of_work, set_id, query_filter, limit, after)\n"
+
+[[mutation]]
+name = "까닭마다의 수를 질의가 아니라 기대 근거로 센다"
+tests = ["tests/server/test_admin_evidence_check.py", "-k", "test_세트_하나는"]
+expect = "red"
+expect_output = ["'query_count': 3"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_sets.py"
+old = "        (row.query_id, problem)\n"
+new = "        (row.id, problem)\n"
+
+[[mutation]]
+name = "지식베이스의 수에 삭제된 문서도 센다"
+tests = ["tests/app/test_evaluation_set_coverage.py", "-k", "test_서로_다른_문서를"]
+expect = "red"
+expect_output = ["{'default': 2} != {'default': 1}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_sets.py"
+old = "        document.group_id for document in assessment.documents.values() if not document.deleted\n"
+new = "        document.group_id for document in assessment.documents.values()\n"
+
+[[mutation]]
+name = "파싱을 마치지 않은 문서도 옛 파싱 결과에 댄다"
+tests = ["tests/app/test_evidence_check.py", "-k", "test_기다리거나_실패했거나"]
+expect = "red"
+expect_output = ["At index 0 diff: [<EvidenceProblem.PASSAGE_NOT_IN_DOCUMENT"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_query_store.py"
+old = "                    documents.c.status == DocumentStatus.PARSED.value,\n"
+new = ""
+
+[[mutation]]
+name = "잠그기 전에 읽은 질의와 견준다"
+tests = ["tests/app/test_evidence_check_crossings.py", "-k", "test_고치는_사이에_남이"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_queries.py"
+old = "        await _found(transaction, set_id, query_id)\n        stored = await"
+new = "        before = await _found(transaction, set_id, query_id)\n        stored = await"
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_queries.py"
+old = "        _refuse_new_problems(draft, assessment, already_stored=current.evidence)\n"
+new = "        _refuse_new_problems(draft, assessment, already_stored=before.evidence)\n"

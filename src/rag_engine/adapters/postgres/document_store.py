@@ -17,7 +17,7 @@ from uuid import UUID
 import psycopg.errors
 import sqlalchemy as sa
 from pydantic import BaseModel, TypeAdapter
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -41,10 +41,12 @@ from rag_engine.domain.entities import (
     SkipReason,
 )
 from rag_engine.domain.errors import DocumentAlreadyExistsError, ErrorCode
+from rag_engine.domain.evidence_check import DocumentText
 
 
 class _BlockJson(BaseModel):
-    """`document_contents.blocks`(jsonb)의 블록 하나. 읽고 쓰는 길이 이 모델 하나다."""
+    """`document_contents.blocks`(jsonb)의 블록 하나. 블록을 저장하고 되돌려 읽는 길이 쓴다.
+    `read_texts`는 글과 쪽만 SQL로 모은다."""
 
     kind: BlockKind
     text: str
@@ -197,6 +199,40 @@ class PostgresDocumentStore:
             text_hash=row["text_hash"],
             parsed_at=row["parsed_at"],
         )
+
+    async def read_texts(self, document_ids: Sequence[UUID]) -> dict[UUID, DocumentText]:
+        contents = tables.document_contents
+        # 블록을 모델로 하나씩 읽지 않고 글과 쪽만 데이터베이스에서 모은다. 쪽이 많은 문서는 블록이
+        # 수만 개다.
+        block = (
+            sa.func.jsonb_array_elements(contents.c.blocks)
+            .table_valued(sa.column("value", JSONB), with_ordinality="n", name="block")
+            .render_derived()
+        )
+        text = block.c.value["text"].astext
+        page = block.c.value["page"].astext.cast(sa.Integer)
+        statement = (
+            sa.select(
+                contents.c.document_id,
+                contents.c.parsed_at,
+                sa.func.string_agg(text, aggregate_order_by(sa.literal("\n"), block.c.n)).label(
+                    "text"
+                ),
+                sa.func.array_agg(sa.distinct(page)).label("pages"),
+            )
+            .select_from(contents.outerjoin(block, sa.true()))
+            .where(contents.c.document_id.in_(document_ids))
+            .group_by(contents.c.document_id)
+        )
+        rows = await self._connection.execute(statement)
+        return {
+            row["document_id"]: DocumentText(
+                text=row["text"] or "",
+                pages=frozenset(page for page in row["pages"] if page is not None),
+                parsed_at=row["parsed_at"],
+            )
+            for row in rows.mappings()
+        }
 
     async def save_content(self, content: DocumentContent) -> None:
         values = {

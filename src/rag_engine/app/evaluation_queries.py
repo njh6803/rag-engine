@@ -6,18 +6,36 @@
 `too_many_queries`다. 상한은 추가할 때만 보므로 상한을 낮춘 뒤 이미 더 많은 세트도 읽고 수정할
 수 있다.
 
+새로 적은 기대 근거가 지금 문서와 맞지 않으면 422 `evidence_document_not_found`,
+`passage_not_in_document`, `page_not_in_document`로 거절한다. 수정할 때 저장돼 있던 그대로인
+기대 근거는 낡았어도 받는다. 그래야 문서가 바뀐 뒤에도 꼬리표 같은 다른 칸을 고칠 수 있다.
+읽을 때는 기대 근거마다 맞지 않는 까닭을 낸다.
+
 추가, 수정, 삭제는 세트 행을 잠그고 하고 세트의 "수정한 때"를 바꾼다. 문체 추정은 형태소
-분석이라 잠금을 쥐기 전에 다른 스레드에서 한다.
+분석이라 잠금을 쥐기 전에 다른 스레드에서 한다. 기대 근거의 확인도 잠금을 쥐기 전에 끝낸다.
 """
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError, TooManyQueriesError
+from rag_engine.app.evidence_check import (
+    CheckTarget,
+    assess_evidence,
+    check_stored_evidence,
+    known_checks,
+    read_check_target,
+)
+from rag_engine.domain.errors import (
+    ErrorCode,
+    EvidenceRefusedError,
+    InvalidInput,
+    RequestError,
+    TooManyQueriesError,
+)
 from rag_engine.domain.evaluation_queries import (
     EvaluationQuery,
     ExpectedEvidence,
@@ -25,15 +43,35 @@ from rag_engine.domain.evaluation_queries import (
     QueryContent,
     QueryFilter,
     QueryStyle,
+    checked_evidence,
     checked_query,
     normalize_query_content,
     query_fingerprint,
     tidy_filter_tag,
 )
+from rag_engine.domain.evidence_check import EvidenceAssessment, EvidenceProblem, StoredEvidence
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import QueryStyleEstimator, Transaction, UnitOfWork
 
 _VALUE_KIND: Final = "invalid_value"
+_REFUSALS: Final[Mapping[EvidenceProblem, tuple[ErrorCode, str]]] = {
+    EvidenceProblem.DOCUMENT_NOT_FOUND: (
+        ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND,
+        "기대 근거의 문서를 찾지 못했다",
+    ),
+    EvidenceProblem.DOCUMENT_DELETED: (
+        ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND,
+        "기대 근거의 문서가 삭제됐다",
+    ),
+    EvidenceProblem.PASSAGE_NOT_IN_DOCUMENT: (
+        ErrorCode.PASSAGE_NOT_IN_DOCUMENT,
+        "기대 근거의 글귀가 그 문서에 없다",
+    ),
+    EvidenceProblem.PAGE_NOT_IN_DOCUMENT: (
+        ErrorCode.PAGE_NOT_IN_DOCUMENT,
+        "기대 근거의 쪽이 그 문서에 없다",
+    ),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,12 +85,28 @@ class QueryDraft:
 
 
 @dataclass(frozen=True, slots=True)
-class LocatedQuery:
-    """질의와, 기대 근거가 가리키는 문서 가운데 지금 있는 것의 ID((원천 이름, 문서 키)마다).
-    `document_ids`는 함께 읽은 질의들의 것이라 이 질의가 가리키지 않는 짝도 들 수 있다."""
+class CheckedQuery:
+    """질의와, 그 기대 근거를 지금 문서에 대어 본 결과. `assessment`는 함께 읽은 질의들의 것이라 이
+    질의의 것이 아닌 기대 근거도 들 수 있다. `target`은 지식베이스에 없는 문서를 가릴 때 댄
+    지식베이스이고, 평가를 돌린 적이 없는 세트면 `None`이다."""
 
     query: EvaluationQuery
-    document_ids: dict[tuple[str, str], UUID]
+    assessment: EvidenceAssessment
+    target: CheckTarget | None
+
+    def problem_of(self, evidence: ExpectedEvidence) -> EvidenceProblem | None:
+        """이 질의의 기대 근거가 맞지 않는 까닭. 맞으면 `None`이다."""
+        return self.assessment.problem_of(
+            evidence, None if self.target is None else self.target.group_ids
+        )
+
+    def document_id_of(self, evidence: ExpectedEvidence) -> UUID | None:
+        """이 질의의 기대 근거가 가리키는 문서가 지금 있으면 그 ID."""
+        document = self.assessment.live_document_of(evidence)
+        return None if document is None else document.id
+
+    def needs_check(self) -> bool:
+        return any(self.problem_of(item) is not None for item in self.query.evidence)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,9 +137,14 @@ async def create_evaluation_query(
     *,
     max_queries: int,
     now: datetime,
-) -> LocatedQuery:
+) -> CheckedQuery:
     """세트의 맨 뒤에 질의를 추가한다."""
     content = _checked(draft)
+    async with unit_of_work.begin() as transaction:
+        await _require_set(transaction, set_id)
+        target = await read_check_target(transaction, set_id)
+    assessment = await assess_evidence(unit_of_work, content.evidence, {})
+    _refuse_new_problems(draft, assessment, already_stored=())
     style = await _style_of(estimate_style, content)
     async with unit_of_work.begin() as transaction:
         await _lock_set(transaction, set_id)
@@ -98,7 +157,7 @@ async def create_evaluation_query(
         created = _query(new_id(), set_id, position, content, style)
         await transaction.evaluation_queries.add(created)
         await transaction.evaluation_sets.touch(set_id, now)
-        return await _located(transaction, created)
+    return CheckedQuery(created, assessment, target)
 
 
 async def update_evaluation_query(
@@ -109,17 +168,26 @@ async def update_evaluation_query(
     draft: QueryDraft,
     *,
     now: datetime,
-) -> LocatedQuery:
+) -> CheckedQuery:
     """질의를 통째로 바꾼다. 차례는 그대로다."""
     content = _checked(draft)
+    async with unit_of_work.begin() as transaction:
+        await _require_set(transaction, set_id)
+        await _found(transaction, set_id, query_id)
+        stored = await transaction.evaluation_queries.list_query_evidence([query_id])
+        target = await read_check_target(transaction, set_id)
+    assessment = await assess_evidence(unit_of_work, content.evidence, known_checks(stored))
     style = await _style_of(estimate_style, content)
     async with unit_of_work.begin() as transaction:
         await _lock_set(transaction, set_id)
         current = await _found(transaction, set_id, query_id)
         changed = _query(current.id, set_id, current.position, content, style)
+        # 잠근 뒤의 질의와 견준다. 확인하는 사이에 다른 요청이 바로잡은 낡은 글귀를 되살리지
+        # 않는다.
+        _refuse_new_problems(draft, assessment, already_stored=current.evidence)
         await transaction.evaluation_queries.replace(changed)
         await transaction.evaluation_sets.touch(set_id, now)
-        return await _located(transaction, changed)
+    return CheckedQuery(changed, assessment, target)
 
 
 async def delete_evaluation_query(
@@ -134,10 +202,13 @@ async def delete_evaluation_query(
 
 async def get_evaluation_query(
     unit_of_work: UnitOfWork, set_id: UUID, query_id: UUID
-) -> LocatedQuery:
+) -> CheckedQuery:
     async with unit_of_work.begin() as transaction:
         await _require_set(transaction, set_id)
-        return await _located(transaction, await _found(transaction, set_id, query_id))
+        found = await _found(transaction, set_id, query_id)
+        read = await _read_with_checks(transaction, set_id, [found])
+    [checked] = await _check(unit_of_work, set_id, read)
+    return checked
 
 
 async def list_evaluation_queries(
@@ -146,14 +217,21 @@ async def list_evaluation_queries(
     query_filter: QueryFilter,
     limit: int,
     after: UUID | None,
-) -> list[LocatedQuery]:
-    if query_filter.tag is not None:
-        query_filter = replace(query_filter, tag=tidy_filter_tag(query_filter.tag))
-    async with unit_of_work.begin() as transaction:
-        await _require_set(transaction, set_id)
-        found = await transaction.evaluation_queries.list_page(set_id, query_filter, limit, after)
-        document_ids = await _document_ids(transaction, found)
-    return [LocatedQuery(query, document_ids) for query in found]
+) -> list[CheckedQuery]:
+    return await _list_checked(unit_of_work, set_id, query_filter, limit, after)
+
+
+async def list_queries_to_check(
+    unit_of_work: UnitOfWork,
+    set_id: UUID,
+    query_filter: QueryFilter,
+    limit: int,
+    after: UUID | None,
+) -> list[CheckedQuery]:
+    """맞지 않는 기대 근거가 있는 질의만 `limit`건까지 낸다. 맞는지는 확인해야 알므로 `after` 뒤의
+    질의를 모두 읽어 확인한 다음 거른다."""
+    checked = await _list_checked(unit_of_work, set_id, query_filter, None, after)
+    return [item for item in checked if item.needs_check()][:limit]
 
 
 async def preview_query_style(estimate_style: QueryStyleEstimator, text: str) -> QueryStyle:
@@ -208,20 +286,67 @@ async def _require_set(transaction: Transaction, set_id: UUID) -> None:
         raise _set_not_found()
 
 
+@dataclass(frozen=True, slots=True)
+class _ReadQueries:
+    """한 작업 단위에서 읽은 질의들과 그 기대 근거의 행, 댈 지식베이스."""
+
+    queries: Sequence[EvaluationQuery]
+    stored: Sequence[StoredEvidence]
+    target: CheckTarget | None
+
+
+async def _list_checked(
+    unit_of_work: UnitOfWork,
+    set_id: UUID,
+    query_filter: QueryFilter,
+    limit: int | None,
+    after: UUID | None,
+) -> list[CheckedQuery]:
+    if query_filter.tag is not None:
+        query_filter = replace(query_filter, tag=tidy_filter_tag(query_filter.tag))
+    async with unit_of_work.begin() as transaction:
+        await _require_set(transaction, set_id)
+        found = await transaction.evaluation_queries.list_page(set_id, query_filter, limit, after)
+        read = await _read_with_checks(transaction, set_id, found)
+    return await _check(unit_of_work, set_id, read)
+
+
+async def _read_with_checks(
+    transaction: Transaction, set_id: UUID, queries: Sequence[EvaluationQuery]
+) -> _ReadQueries:
+    return _ReadQueries(
+        queries=queries,
+        stored=await transaction.evaluation_queries.list_query_evidence(
+            [query.id for query in queries]
+        ),
+        target=await read_check_target(transaction, set_id),
+    )
+
+
+async def _check(unit_of_work: UnitOfWork, set_id: UUID, read: _ReadQueries) -> list[CheckedQuery]:
+    evidence = [item for query in read.queries for item in query.evidence]
+    assessment = await check_stored_evidence(unit_of_work, set_id, evidence, read.stored)
+    return [CheckedQuery(query, assessment, read.target) for query in read.queries]
+
+
+def _refuse_new_problems(
+    draft: QueryDraft,
+    assessment: EvidenceAssessment,
+    *,
+    already_stored: Collection[ExpectedEvidence],
+) -> None:
+    """새로 적은 기대 근거 가운데 맞지 않는 첫째를 요청에 적은 자리와 함께 거절한다. 같은 기대
+    근거는 합쳐서 저장하므로 저장할 목록의 자리는 요청의 자리와 다를 수 있다."""
+    for index, raw in enumerate(draft.evidence):
+        evidence = checked_evidence(raw)
+        problem = assessment.problem_of(evidence, None)
+        if problem is not None and evidence not in already_stored:
+            code, message = _REFUSALS[problem]
+            raise EvidenceRefusedError(code, message, evidence_index=index)
+
+
 async def _found(transaction: Transaction, set_id: UUID, query_id: UUID) -> EvaluationQuery:
     found = await transaction.evaluation_queries.get(set_id, query_id)
     if found is None:
         raise _query_not_found()
     return found
-
-
-async def _located(transaction: Transaction, query: EvaluationQuery) -> LocatedQuery:
-    return LocatedQuery(query, await _document_ids(transaction, [query]))
-
-
-async def _document_ids(
-    transaction: Transaction, queries: Sequence[EvaluationQuery]
-) -> dict[tuple[str, str], UUID]:
-    return await transaction.evaluation_queries.find_document_ids(
-        (evidence.source, evidence.key) for query in queries for evidence in query.evidence
-    )

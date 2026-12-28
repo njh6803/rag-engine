@@ -1753,7 +1753,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EvaluationSetResponse"
+                  "$ref": "#/components/schemas/EvaluationSetDetailResponse"
                 }
               }
             }
@@ -1974,6 +1974,18 @@
             "description": "이 방식의 기대 근거가 하나라도 있는 질의만"
           },
           {
+            "name": "needs_check",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "지금 문서와 맞지 않는 기대 근거가 하나라도 있는 질의만",
+              "default": false,
+              "title": "Needs Check"
+            },
+            "description": "지금 문서와 맞지 않는 기대 근거가 하나라도 있는 질의만"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2087,13 +2099,16 @@
             }
           },
           "422": {
-            "description": "추가하면 질의 수의 상한을 넘거나(`too_many_queries`, 본문은 `TooManyQueriesProblem`이라 상한과 넘은 수를 싣는다) 입력이 올바르지 않다(`validation_error`)",
+            "description": "추가하면 질의 수의 상한을 넘거나(`too_many_queries`, 본문은 `TooManyQueriesProblem`이라 상한과 넘은 수를 싣는다) 새로 적은 기대 근거가 지금 문서와 맞지 않거나(문서가 없거나 삭제됐으면 `evidence_document_not_found`, 글귀가 문서에 없으면 `passage_not_in_document`, 쪽이 문서에 없으면 `page_not_in_document`. 본문은 `EvidenceRefusedProblem`이라 어느 기대 근거인지 싣는다) 입력이 올바르지 않다(`validation_error`)",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/TooManyQueriesProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EvidenceRefusedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/ValidationProblem"
@@ -2223,11 +2238,19 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "새로 적은 기대 근거가 지금 문서와 맞지 않거나(문서가 없거나 삭제됐으면 `evidence_document_not_found`, 글귀가 문서에 없으면 `passage_not_in_document`, 쪽이 문서에 없으면 `page_not_in_document`. 본문은 `EvidenceRefusedProblem`이라 어느 기대 근거인지 싣는다) 입력이 올바르지 않다(`validation_error`). 저장돼 있던 그대로인 기대 근거는 문서와 맞지 않아도 거절하지 않는다",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EvidenceRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ValidationProblem"
+                    }
+                  ],
+                  "title": "Response 422 Update Evaluation Query"
                 }
               }
             }
@@ -6277,6 +6300,9 @@
           "evaluation_set_name_taken",
           "evaluation_query_not_found",
           "too_many_queries",
+          "evidence_document_not_found",
+          "passage_not_in_document",
+          "page_not_in_document",
           "judge_unavailable",
           "judge_rejected"
         ],
@@ -6419,11 +6445,71 @@
         "title": "EvaluationQueryResponse",
         "description": "평가 세트의 질의 하나."
       },
+      "EvaluationSetDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "평가 세트의 이름"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "평가 세트의 설명"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Modified At",
+            "description": "질의나 기대 근거가 마지막으로 바뀐 때(UTC). 이름과 설명의 수정은 세지 않는다"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "만든 때(UTC)"
+          },
+          "document_count": {
+            "type": "integer",
+            "title": "Document Count",
+            "description": "기대 근거가 가리키는 서로 다른 문서의 수. 없거나 삭제된 문서도 센다"
+          },
+          "needs_check": {
+            "$ref": "#/components/schemas/NeedsCheckResponse"
+          },
+          "knowledge_bases": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBaseCoverageResponse"
+            },
+            "type": "array",
+            "title": "Knowledge Bases",
+            "description": "설치의 모든 지식베이스"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "modified_at",
+          "created_at",
+          "document_count",
+          "needs_check",
+          "knowledge_bases"
+        ],
+        "title": "EvaluationSetDetailResponse",
+        "description": "평가 세트 하나와, 그 기대 근거를 지금 문서에 대어 본 결과."
+      },
       "EvaluationSetListResponse": {
         "properties": {
           "evaluation_sets": {
             "items": {
-              "$ref": "#/components/schemas/EvaluationSetResponse"
+              "$ref": "#/components/schemas/EvaluationSetSummaryResponse"
             },
             "type": "array",
             "title": "Evaluation Sets"
@@ -6476,6 +6562,53 @@
         "title": "EvaluationSetResponse",
         "description": "평가 세트 하나."
       },
+      "EvaluationSetSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "평가 세트의 이름"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "평가 세트의 설명"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Modified At",
+            "description": "질의나 기대 근거가 마지막으로 바뀐 때(UTC). 이름과 설명의 수정은 세지 않는다"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "만든 때(UTC)"
+          },
+          "needs_check_count": {
+            "type": "integer",
+            "title": "Needs Check Count",
+            "description": "기대 근거가 지금 문서와 맞지 않아 확인이 필요한 질의의 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "modified_at",
+          "created_at",
+          "needs_check_count"
+        ],
+        "title": "EvaluationSetSummaryResponse",
+        "description": "평가 세트 목록의 한 줄."
+      },
       "EvidenceKind": {
         "type": "string",
         "enum": [
@@ -6485,6 +6618,75 @@
         ],
         "title": "EvidenceKind",
         "description": "기대 근거를 정하는 방식. 글귀, 쪽, 문서만이다."
+      },
+      "EvidenceProblem": {
+        "type": "string",
+        "enum": [
+          "document_not_found",
+          "document_deleted",
+          "passage_not_in_document",
+          "page_not_in_document",
+          "document_not_in_knowledge_base"
+        ],
+        "title": "EvidenceProblem",
+        "description": "기대 근거가 지금 문서와 맞지 않는 까닭. 여럿에 걸리면 먼저 선언한 것 하나를 낸다.\n지식베이스와 무관한 넷은 어느 지식베이스에 대든 세어야 하므로 지식베이스에 달린 까닭보다 앞에\n둔다."
+      },
+      "EvidenceRefusedProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "문제 유형. 지금은 늘 `about:blank`다.",
+            "default": "about:blank"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "사람이 읽는 짧은 제목"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "HTTP 상태 코드"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "기계가 읽는 오류 코드"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id",
+            "description": "요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "자세한 설명(선택)"
+          },
+          "evidence_index": {
+            "type": "integer",
+            "title": "Evidence Index",
+            "description": "저장을 거절하게 한 기대 근거의 자리. 요청에 적은 목록에서 0부터 센다. 새로 적은 기대 근거 가운데 지금 문서와 맞지 않는 첫째다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "status",
+          "code",
+          "request_id",
+          "evidence_index"
+        ],
+        "title": "EvidenceRefusedProblem",
+        "description": "422 `evidence_document_not_found`, `passage_not_in_document`, `page_not_in_document` 응답.\n저장을 거절하게 한 기대 근거가 어느 것인지 싣는다(eval-screen 명세 \"평가 세트\")."
       },
       "EvidenceRequest": {
         "oneOf": [
@@ -6559,6 +6761,17 @@
             ],
             "title": "Document Id",
             "description": "그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 없으면 null"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceProblem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "지금 문서와 맞지 않는 까닭. 맞으면 null. 여럿에 걸리면 하나만 싣는다. `document_not_in_knowledge_base`는 이 평가 세트로 가장 최근에 평가를 시작한 지식베이스에 대어 보고, 평가를 돌린 적이 없으면 나오지 않는다. 까닭은 뒤에 늘 수 있다"
           }
         },
         "type": "object",
@@ -6568,7 +6781,8 @@
           "key",
           "passage",
           "page",
-          "document_id"
+          "document_id",
+          "problem"
         ],
         "title": "EvidenceResponse",
         "description": "기대 근거 하나."
@@ -7441,6 +7655,58 @@
         "title": "JobStatus"
       },
       "JsonValue": {},
+      "KnowledgeBaseCoverageResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "지식베이스의 이름"
+          },
+          "current_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Number",
+            "description": "현재 색인 버전의 번호. 현재 버전이 없으면 null"
+          },
+          "reranker_enabled": {
+            "type": "boolean",
+            "title": "Reranker Enabled",
+            "description": "이 지식베이스가 리랭커를 쓰는지"
+          },
+          "reindexing": {
+            "type": "boolean",
+            "title": "Reindexing",
+            "description": "재색인 중인지"
+          },
+          "document_count": {
+            "type": "integer",
+            "title": "Document Count",
+            "description": "세트의 문서 가운데 지금 있고 삭제되지 않았으며 이 지식베이스에 드는 문서의 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "current_version_number",
+          "reranker_enabled",
+          "reindexing",
+          "document_count"
+        ],
+        "title": "KnowledgeBaseCoverageResponse",
+        "description": "지식베이스 하나에 세트의 문서가 몇 건 들어 있는지."
+      },
       "KnowledgeBaseDetailResponse": {
         "properties": {
           "id": {
@@ -7921,6 +8187,82 @@
           "max_upload_mb"
         ],
         "title": "MeResponse"
+      },
+      "NeedsCheckKnowledgeBase": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "지식베이스의 이름"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "NeedsCheckKnowledgeBase"
+      },
+      "NeedsCheckProblem": {
+        "properties": {
+          "problem": {
+            "$ref": "#/components/schemas/EvidenceProblem",
+            "description": "기대 근거가 지금 문서와 맞지 않는 까닭. 뒤에 늘 수 있다"
+          },
+          "query_count": {
+            "type": "integer",
+            "title": "Query Count",
+            "description": "이 까닭의 기대 근거가 하나라도 있는 질의의 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "problem",
+          "query_count"
+        ],
+        "title": "NeedsCheckProblem",
+        "description": "확인이 필요한 까닭 하나."
+      },
+      "NeedsCheckResponse": {
+        "properties": {
+          "query_count": {
+            "type": "integer",
+            "title": "Query Count",
+            "description": "확인이 필요한 질의의 수"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/NeedsCheckProblem"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "까닭마다의 수. 없는 까닭은 싣지 않는다. 한 질의에 까닭이 여럿일 수 있어 더한 값이 `query_count`보다 클 수 있다"
+          },
+          "knowledge_base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NeedsCheckKnowledgeBase"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`document_not_in_knowledge_base`를 가릴 때 댄 지식베이스. 이 세트로 가장 최근에 평가를 시작한 것이고, 평가를 돌린 적이 없으면 null이며 그 까닭을 세지 않는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query_count",
+          "problems",
+          "knowledge_base"
+        ],
+        "title": "NeedsCheckResponse",
+        "description": "기대 근거가 지금 문서와 맞지 않는 질의."
       },
       "OperatorTier": {
         "type": "string",

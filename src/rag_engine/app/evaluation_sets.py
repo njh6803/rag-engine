@@ -4,14 +4,26 @@
 이름과 설명의 규칙에 어긋나면 422 `validation_error`, 이름이 겹치면 409
 `evaluation_set_name_taken`, 없는 세트면 404 `evaluation_set_not_found`다. 이름과 설명만 고치면
 세트의 "수정한 때"는 그대로다. 삭제는 세트 행을 잠그고 한다.
+
+세트를 읽으면 기대 근거가 지금 문서와 맞지 않는 질의를 세고, 세트 하나를 읽으면 세트의 문서가
+지식베이스마다 몇 건 들어 있는지도 낸다(명세 "기대 근거의 확인").
 """
 
-from dataclasses import replace
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Final
 from uuid import UUID
 
+from rag_engine.app.admin_knowledge_bases import version_numbers
+from rag_engine.app.evidence_check import (
+    CheckTarget,
+    check_stored_evidence,
+    read_check_target,
+)
 from rag_engine.app.knowledge_base_checks import checked_description
+from rag_engine.domain.entities import IndexVersionStatus
 from rag_engine.domain.errors import (
     ErrorCode,
     EvaluationSetNameTakenError,
@@ -19,11 +31,66 @@ from rag_engine.domain.errors import (
     RequestError,
 )
 from rag_engine.domain.evaluation_sets import EvaluationSet, normalize_evaluation_set_name
+from rag_engine.domain.evidence_check import (
+    EvidenceAssessment,
+    EvidenceProblem,
+    StoredEvidence,
+)
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Transaction, UnitOfWork
 from rag_engine.domain.resource_names import InvalidResourceName
 
 _NAME_KIND: Final = "invalid_name"
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceAttention:
+    """기대 근거가 지금 문서와 맞지 않는 질의의 수. `counts`는 까닭마다 그 까닭이 있는 질의의 수이고
+    없는 까닭은 들지 않는다. 한 질의에 까닭이 여럿이면 까닭마다 한 번씩 센다. `target`은
+    지식베이스에 없는 문서를 가릴 때 댄 지식베이스다."""
+
+    query_count: int
+    counts: Mapping[EvidenceProblem, int]
+    target: CheckTarget | None
+
+
+@dataclass(frozen=True, slots=True)
+class KnowledgeBaseCoverage:
+    """지식베이스 하나의 지금 상태와, 세트의 문서 가운데 거기 든 것의 수. 현재 색인 버전이
+    없으면 `current_version_number`가 `None`이다."""
+
+    id: UUID
+    name: str
+    current_version_number: int | None
+    reranker_enabled: bool
+    reindexing: bool
+    document_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationSetReport:
+    """`document_count`는 세트의 기대 근거가 가리키는 서로 다른 문서의 수다. 없거나 삭제된 문서도
+    센다."""
+
+    evaluation_set: EvaluationSet
+    document_count: int
+    attention: EvidenceAttention
+    knowledge_bases: tuple[KnowledgeBaseCoverage, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationSetSummary:
+    """세트의 목록 한 줄. `needs_check_count`는 확인이 필요한 질의의 수다."""
+
+    evaluation_set: EvaluationSet
+    needs_check_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class _CheckedSet:
+    stored: Sequence[StoredEvidence]
+    assessment: EvidenceAssessment
+    attention: EvidenceAttention
 
 
 def _not_found() -> RequestError:
@@ -62,17 +129,30 @@ async def create_evaluation_set(
 
 async def list_evaluation_sets(
     unit_of_work: UnitOfWork, limit: int, after: UUID | None
-) -> list[EvaluationSet]:
+) -> list[EvaluationSetSummary]:
     async with unit_of_work.begin() as transaction:
-        return await transaction.evaluation_sets.list_recent(limit, after)
+        found = await transaction.evaluation_sets.list_recent(limit, after)
+    # 세트마다 따로 확인한다. 세트 둘의 행을 한 작업 단위에서 잡으면 잠금의 차례를 정해야 한다.
+    return [
+        EvaluationSetSummary(item, (await _check_set(unit_of_work, item.id)).attention.query_count)
+        for item in found
+    ]
 
 
-async def get_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> EvaluationSet:
+async def get_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> EvaluationSetReport:
     async with unit_of_work.begin() as transaction:
         found = await transaction.evaluation_sets.get(set_id)
     if found is None:
         raise _not_found()
-    return found
+    checked = await _check_set(unit_of_work, set_id)
+    async with unit_of_work.begin() as transaction:
+        knowledge_bases = await _coverage(transaction, checked.assessment)
+    return EvaluationSetReport(
+        evaluation_set=found,
+        document_count=len({(row.evidence.source, row.evidence.key) for row in checked.stored}),
+        attention=checked.attention,
+        knowledge_bases=knowledge_bases,
+    )
 
 
 async def update_evaluation_set(
@@ -99,6 +179,58 @@ async def delete_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> None:
     async with unit_of_work.begin() as transaction:
         await _locked(transaction, set_id)
         await transaction.evaluation_sets.delete(set_id)
+
+
+async def _check_set(unit_of_work: UnitOfWork, set_id: UUID) -> _CheckedSet:
+    async with unit_of_work.begin() as transaction:
+        stored = await transaction.evaluation_queries.list_set_evidence(set_id)
+        target = await read_check_target(transaction, set_id)
+    assessment = await check_stored_evidence(
+        unit_of_work, set_id, [row.evidence for row in stored], stored
+    )
+    return _CheckedSet(stored, assessment, _attention(stored, assessment, target))
+
+
+def _attention(
+    stored: Sequence[StoredEvidence], assessment: EvidenceAssessment, target: CheckTarget | None
+) -> EvidenceAttention:
+    group_ids = None if target is None else target.group_ids
+    found = {
+        (row.query_id, problem)
+        for row in stored
+        if (problem := assessment.problem_of(row.evidence, group_ids)) is not None
+    }
+    counts = Counter(problem for _, problem in found)
+    return EvidenceAttention(
+        query_count=len({query_id for query_id, _ in found}),
+        counts={problem: counts[problem] for problem in EvidenceProblem if counts[problem] > 0},
+        target=target,
+    )
+
+
+async def _coverage(
+    transaction: Transaction, assessment: EvidenceAssessment
+) -> tuple[KnowledgeBaseCoverage, ...]:
+    documents_by_group = Counter(
+        document.group_id for document in assessment.documents.values() if not document.deleted
+    )
+    lines: list[KnowledgeBaseCoverage] = []
+    for knowledge_base in await transaction.catalog.list_knowledge_bases():
+        versions = await transaction.catalog.list_index_versions(knowledge_base.id)
+        groups = await transaction.catalog.list_groups_of_knowledge_base(knowledge_base.id)
+        numbers = version_numbers(versions)
+        current = next((v for v in versions if v.status is IndexVersionStatus.CURRENT), None)
+        lines.append(
+            KnowledgeBaseCoverage(
+                id=knowledge_base.id,
+                name=knowledge_base.name,
+                current_version_number=None if current is None else numbers[current.id],
+                reranker_enabled=knowledge_base.reranker_enabled,
+                reindexing=any(v.status is IndexVersionStatus.BUILDING for v in versions),
+                document_count=sum(documents_by_group[group.id] for group in groups),
+            )
+        )
+    return tuple(lines)
 
 
 async def _locked(transaction: Transaction, set_id: UUID) -> EvaluationSet:
