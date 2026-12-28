@@ -33,6 +33,10 @@ const MESSAGES: Readonly<Record<string, string>> = {
     "기대 근거로 적은 문서를 찾을 수 없습니다. 원천과 문서 키를 확인하세요.",
   passage_not_in_document: "기대 근거로 적은 글귀가 그 문서에 없습니다.",
   page_not_in_document: "기대 근거로 적은 쪽이 그 문서에 없습니다.",
+  // CSV 로 올리기의 거절(eval-screen 06). 틀린 줄의 목록은 응답 본문의 다른 칸(`line_errors`)에 실린다.
+  csv_invalid: "CSV에 틀린 줄이 있어 저장하지 않았습니다. 틀린 곳을 고쳐 다시 올리세요.",
+  csv_not_decodable:
+    "파일의 글자를 읽지 못해 저장하지 않았습니다. 엑셀에서 'CSV UTF-8'로 저장해 다시 올리세요.",
   // 그룹을 만들고 고치고 지울 때의 거절(group-kb 05). 지울 때 남은 것의 수는 응답 본문의 다른 칸에 실려 창이 따로 보인다.
   group_name_taken: "같은 이름의 그룹이 이미 있습니다.",
   group_not_empty: "문서나 원천이 남은 그룹은 삭제할 수 없습니다. 비운 뒤에 삭제하세요.",

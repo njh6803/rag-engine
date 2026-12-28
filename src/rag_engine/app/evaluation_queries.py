@@ -110,7 +110,7 @@ class CheckedQuery:
 
 
 @dataclass(frozen=True, slots=True)
-class _Style:
+class StyleChoice:
     """저장할 문체와 그것이 추정한 값인지."""
 
     value: QueryStyle
@@ -145,7 +145,7 @@ async def create_evaluation_query(
         target = await read_check_target(transaction, set_id)
     assessment = await assess_evidence(unit_of_work, content.evidence, {})
     _refuse_new_problems(draft, assessment, already_stored=())
-    style = await _style_of(estimate_style, content)
+    style = await style_of(estimate_style, content)
     async with unit_of_work.begin() as transaction:
         await _lock_set(transaction, set_id)
         excess = await transaction.evaluation_queries.count(set_id) + 1 - max_queries
@@ -154,7 +154,7 @@ async def create_evaluation_query(
         # ID는 세트를 잠근 뒤에 만든다. 그래야 ID의 차례가 세트 안의 차례와 같아, 이어 읽기의
         # 기준인 질의가 삭제돼도 그 뒤를 고를 수 있다.
         position = await transaction.evaluation_queries.next_position(set_id)
-        created = _query(new_id(), set_id, position, content, style)
+        created = build_query(new_id(), set_id, position, content, style)
         await transaction.evaluation_queries.add(created)
         await transaction.evaluation_sets.touch(set_id, now)
     return CheckedQuery(created, assessment, target)
@@ -177,11 +177,11 @@ async def update_evaluation_query(
         stored = await transaction.evaluation_queries.list_query_evidence([query_id])
         target = await read_check_target(transaction, set_id)
     assessment = await assess_evidence(unit_of_work, content.evidence, known_checks(stored))
-    style = await _style_of(estimate_style, content)
+    style = await style_of(estimate_style, content)
     async with unit_of_work.begin() as transaction:
         await _lock_set(transaction, set_id)
         current = await _found(transaction, set_id, query_id)
-        changed = _query(current.id, set_id, current.position, content, style)
+        changed = build_query(current.id, set_id, current.position, content, style)
         # 잠근 뒤의 질의와 견준다. 확인하는 사이에 다른 요청이 바로잡은 낡은 글귀를 되살리지
         # 않는다.
         _refuse_new_problems(draft, assessment, already_stored=current.evidence)
@@ -250,18 +250,18 @@ def _checked(draft: QueryDraft) -> QueryContent:
         raise _invalid(error) from None
 
 
-async def _style_of(estimate_style: QueryStyleEstimator, content: QueryContent) -> _Style:
+async def style_of(estimate_style: QueryStyleEstimator, content: QueryContent) -> StyleChoice:
     if content.style is not None:
-        return _Style(content.style, auto=False)
-    return _Style(await asyncio.to_thread(estimate_style, content.query), auto=True)
+        return StyleChoice(content.style, auto=False)
+    return StyleChoice(await asyncio.to_thread(estimate_style, content.query), auto=True)
 
 
-def _query(
+def build_query(
     query_id: UUID,
     set_id: UUID,
     position: int,
     content: QueryContent,
-    style: _Style,
+    style: StyleChoice,
 ) -> EvaluationQuery:
     return EvaluationQuery(
         id=query_id,

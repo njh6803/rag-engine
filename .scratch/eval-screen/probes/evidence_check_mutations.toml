@@ -143,8 +143,8 @@ expect_output = ["'query_count': 3"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/evaluation_sets.py"
-old = "        (row.query_id, problem)\n"
-new = "        (row.id, problem)\n"
+old = "        (query_id, problem)\n        for query_id, evidence in rows\n"
+new = "        (index, problem)\n        for index, (_, evidence) in enumerate(rows)\n"
 
 [[mutation]]
 name = "지식베이스의 수에 삭제된 문서도 센다"

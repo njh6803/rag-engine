@@ -593,6 +593,57 @@ export interface paths {
     patch: operations["update_evaluation_set"];
     trace?: never;
   };
+  "/api/v1/admin/evaluation-sets/imports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Import Set */
+    post: operations["import_evaluation_set"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-sets/{set_id}/imports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Import Queries */
+    post: operations["import_evaluation_queries"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-sets/{set_id}/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Export Set */
+    get: operations["export_evaluation_set"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/evaluation-sets/{set_id}/queries": {
     parameters: {
       query?: never;
@@ -1439,6 +1490,35 @@ export interface components {
        */
       page: number | null;
     };
+    /** Body_import_evaluation_queries */
+    Body_import_evaluation_queries: {
+      /**
+       * File
+       * @description 평가 세트의 CSV. UTF-8이나 CP949이고 10MiB까지다
+       */
+      file: Blob;
+      /** @description `replace`면 지금 질의를 모두 삭제하고 파일의 질의를 넣는다. `append`면 뒤에 더하고 같은 질의가 있어도 합치지 않는다 */
+      mode: components["schemas"]["ImportMode"];
+    };
+    /** Body_import_evaluation_set */
+    Body_import_evaluation_set: {
+      /**
+       * File
+       * @description 평가 세트의 CSV. UTF-8이나 CP949이고 10MiB까지다
+       */
+      file: Blob;
+      /**
+       * Name
+       * @description 평가 세트의 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). 다듬은 이름은 1자 이상 100자 이하이고 줄 바꿈이나 탭 같은 제어 문자를 담지 않는다. 같은 이름의 세트가 있으면 409다. 대소문자는 가린다
+       */
+      name: string;
+      /**
+       * Description
+       * @description 세트의 설명. 500자 이하이고 비어도 된다
+       * @default
+       */
+      description?: string;
+    };
     /** Body_ingest_document */
     Body_ingest_document: {
       /**
@@ -1782,6 +1862,109 @@ export interface components {
        */
       kind: "push";
     };
+    /**
+     * CsvColumn
+     * @description CSV의 칸. 머리 줄에 이 이름 여덟이 모두 있어야 하고 차례는 자유롭다.
+     * @enum {string}
+     */
+    CsvColumn: "query" | "group" | "style" | "tags" | "source" | "key" | "passage" | "page";
+    /**
+     * CsvInvalidProblem
+     * @description 422 `csv_invalid` 응답. 올린 CSV의 틀린 곳을 싣는다(eval-screen 명세 "CSV").
+     */
+    CsvInvalidProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+      /**
+       * Line Errors
+       * @description 틀린 곳. 파일의 차례대로 처음 100곳까지
+       */
+      line_errors: components["schemas"]["CsvLineProblem"][];
+      /**
+       * Error Count
+       * @description 틀린 곳의 수
+       */
+      error_count: number;
+      /**
+       * Bad Line Count
+       * @description 틀린 곳이 있는 줄의 수
+       */
+      bad_line_count: number;
+    };
+    /**
+     * CsvLineProblem
+     * @description CSV의 틀린 곳 하나. 질의와 글귀 칸의 값은 싣지 않는다. 다만 머리 줄이 없는 파일은 첫 줄의
+     *     글이 모르는 이름으로 실린다.
+     */
+    CsvLineProblem: {
+      /**
+       * Line
+       * @description 파일의 줄 번호(1부터). 여러 줄에 걸친 기록은 시작한 줄이다
+       */
+      line: number;
+      /** @description 틀린 칸. 줄 전체이거나 머리 줄의 모르는 이름이면 null */
+      column: components["schemas"]["CsvColumn"] | null;
+      /** @description 까닭. 뒤에 늘 수 있다 */
+      reason: components["schemas"]["CsvReason"];
+      /**
+       * Value
+       * @description 문체, 쪽, 머리 줄의 모르는 이름의 값(50자까지). 그 밖에는 null
+       */
+      value: string | null;
+      /**
+       * Cells
+       * @description 칸 수가 다른 줄의 칸 수. 그 밖에는 null
+       */
+      cells: number | null;
+    };
+    /**
+     * CsvReason
+     * @description 틀린 곳의 까닭. 화면이 까닭마다 문장을 짓는다.
+     * @enum {string}
+     */
+    CsvReason:
+      | "column_missing"
+      | "column_unknown"
+      | "column_duplicated"
+      | "unreadable_line"
+      | "cell_count_mismatch"
+      | "required"
+      | "too_long"
+      | "invalid_character"
+      | "too_many_tags"
+      | "style_unknown"
+      | "page_not_a_number"
+      | "page_out_of_range"
+      | "passage_and_page"
+      | "group_mismatch"
+      | "too_many_evidence";
     /** DashboardResponse */
     DashboardResponse: {
       documents: components["schemas"]["DocumentTotalsResponse"];
@@ -2148,6 +2331,8 @@ export interface components {
       | "evidence_document_not_found"
       | "passage_not_in_document"
       | "page_not_in_document"
+      | "csv_invalid"
+      | "csv_not_decodable"
       | "judge_unavailable"
       | "judge_rejected";
     /** EvaluatedKnowledgeBaseResponse */
@@ -2308,6 +2493,39 @@ export interface components {
        * @description 설치의 모든 지식베이스
        */
       knowledge_bases: components["schemas"]["KnowledgeBaseCoverageResponse"][];
+    };
+    /**
+     * EvaluationSetImportResponse
+     * @description CSV를 올린 결과. 수는 모두 올린 파일의 것이다.
+     */
+    EvaluationSetImportResponse: {
+      evaluation_set: components["schemas"]["EvaluationSetResponse"];
+      /**
+       * Received Line Count
+       * @description 머리 줄과 빈 줄을 뺀 줄의 수
+       */
+      received_line_count: number;
+      /**
+       * Query Count
+       * @description 저장한 질의의 수
+       */
+      query_count: number;
+      /**
+       * Evidence Count
+       * @description 저장한 기대 근거의 수
+       */
+      evidence_count: number;
+      /**
+       * Document Only Evidence Count
+       * @description 그 가운데 문서만 적은 것의 수
+       */
+      document_only_evidence_count: number;
+      /**
+       * Estimated Style Count
+       * @description 문체를 비워 서버가 추정한 질의의 수
+       */
+      estimated_style_count: number;
+      needs_check: components["schemas"]["NeedsCheckResponse"];
     };
     /** EvaluationSetListResponse */
     EvaluationSetListResponse: {
@@ -2664,6 +2882,12 @@ export interface components {
        */
       source_count: number;
     };
+    /**
+     * ImportMode
+     * @description 있는 세트에 올리는 방식. 지금 질의를 모두 삭제하고 넣거나 뒤에 더한다.
+     * @enum {string}
+     */
+    ImportMode: "replace" | "append";
     /**
      * IndexStateStatus
      * @enum {string}
@@ -5785,6 +6009,158 @@ export interface operations {
       };
       /** @description 같은 이름의 평가 세트가 이미 있다(`evaluation_set_name_taken`) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  import_evaluation_set: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_import_evaluation_set"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationSetImportResponse"];
+        };
+      };
+      /** @description 같은 이름의 평가 세트가 이미 있다(`evaluation_set_name_taken`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 파일이 10MiB를 넘는다(`upload_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 틀린 줄이 있거나(`csv_invalid`, 본문은 `CsvInvalidProblem`) 글자를 읽지 못했거나(`csv_not_decodable`) 저장하면 질의 수의 상한을 넘거나(`too_many_queries`) 입력이 틀렸다(`validation_error`). 어느 때든 아무것도 저장하지 않는다 */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            | components["schemas"]["CsvInvalidProblem"]
+            | components["schemas"]["TooManyQueriesProblem"]
+            | components["schemas"]["ValidationProblem"]
+            | components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  import_evaluation_queries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_import_evaluation_queries"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationSetImportResponse"];
+        };
+      };
+      /** @description 그런 평가 세트가 없다(`evaluation_set_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 파일이 10MiB를 넘는다(`upload_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 틀린 줄이 있거나(`csv_invalid`, 본문은 `CsvInvalidProblem`) 글자를 읽지 못했거나(`csv_not_decodable`) 저장하면 질의 수의 상한을 넘거나(`too_many_queries`) 입력이 틀렸다(`validation_error`). 어느 때든 아무것도 저장하지 않는다 */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            | components["schemas"]["CsvInvalidProblem"]
+            | components["schemas"]["TooManyQueriesProblem"]
+            | components["schemas"]["ValidationProblem"]
+            | components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  export_evaluation_set: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description BOM이 붙은 UTF-8, CRLF의 CSV. 올리는 파일과 같은 여덟 칸이다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/csv": string;
+        };
+      };
+      /** @description 그런 평가 세트가 없다(`evaluation_set_not_found`) */
+      404: {
         headers: {
           [name: string]: unknown;
         };
