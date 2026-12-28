@@ -1,0 +1,18 @@
+컬렉션을 만듦: 200 {"result":true,"status":"ok","time":0.003276179}
+있는 이름으로 또 만듦: 409 {"status":{"error":"Wrong input: Collection `one` already exists!"},"time":0.000049397}
+키가 틀림: 401 Invalid API key or JWT
+없는 컬렉션에 넣음: 404 {"status":{"error":"Not found: Collection `none` doesn't exist!"},"time":0.000013883}
+없는 컬렉션에 물음: 404 {"status":{"error":"Not found: Collection `none` doesn't exist!"},"time":0.000023755}
+없는 컬렉션을 지움: 200 {"result":false,"status":"ok","time":0.00005254}
+벡터의 숫자 개수가 다름: 400 {"status":{"error":"Wrong input: Vector dimension error: expected dim: 1024, got 8 for vector 'dense'"},"time":0.000024603}
+요청의 모양이 틀림: 400 {"status":{"error":"Format error in JSON body: invalid type: string \"x\", expected a sequence"},"time":0.0}
+디스크(남은 자리 160MiB)가 찰 때까지 넣음(5,600개 뒤): 500 {"status":{"error":"Service internal error: No space left on device: WAL buffer size exceeds available disk space"},"time":0.012991222}
+한 번 더 넣음: 500 {"status":{"error":"Service internal error: No space left on device: WAL buffer size exceeds available disk space"},"time":0.000945021}
+그때의 검색: 200 {"result":{"points":[{"id":903687302395576782,"version":10,"score":1.0000001},{"id":531680894495099599,"version":23,"score":1.0000001},{"id":53221421823060763,"version":2,"score":1.0000001},{"id":897512723110125143,"version":4,"sc
+그때의 지우기: 500 {"status":{"error":"Service internal error: No space left on device: WAL buffer size exceeds available disk space"},"time":0.000357399}
+그때 새 컬렉션 만들기: 200 {"result":true,"status":"ok","time":0.002440766}
+그때의 건강 확인: 200 all shards are ready
+그때의 컬렉션 상태: green, ok
+자리를 240MiB 냄: 됨
+자리를 낸 직후 다시 넣음: 200 {"result":{"operation_id":29,"status":"completed"},"status":"ok","time":0.003945041}
+자리를 낸 직후 지우기: 200 {"result":{"operation_id":30,"status":"acknowledged"},"status":"ok","time":0.000244677}

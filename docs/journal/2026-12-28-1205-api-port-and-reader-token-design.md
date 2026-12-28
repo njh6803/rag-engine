@@ -220,8 +220,15 @@ PR을 열기 전에 돌렸다. 원천은 이 일지와 이 세션이다. 후보�
 
 만료할 항목은 `ui-design-render-unasked` 하나이고 PR #280이 이미 그 상태 줄을 고쳤다. 같은 줄을 두 PR이 고치지 않게 여기서는 손대지 않았다.
 
+## dev 합치기 (PR #280이 병합된 뒤)
+
+둘째 커밋을 푸시하려 하자 훅이 막았다. 그사이 dev에 PR #280(qdrant-search 명세)이 `2459d92`로 병합되어 이 브랜치가 한 커밋 뒤처졌다. `git merge origin/dev`로 합쳤다.
+
+- **충돌 셋.** `.scratch/release-0-1/plan.md`와 대기열 항목 둘(`cloud-session-manual-setup`, `review-fix-sentence-overstates-adr`)이다. 셋 다 두 쪽이 같은 자리에 글을 하나씩 더한 것이라 둘 다 살렸다. 회차는 dev의 14회차와 37회차 뒤에 이 브랜치의 15회차와 38회차가 이어진다.
+- **이 설계와 닿는 곳.** 들어온 명세(`.scratch/qdrant-search/spec.md`)에서 앞뒤에 숫자가 없는 443, "API 포트", "읽기 토큰", `TokenStore`, `bootstrap-token`을 찾아 나온 것이 없었다. ADR 0007에 포트의 이력이 하나 더 섰다. 이 기능의 명세가 `TokenStore`를 바꾸면 그 뒤에 이력을 더한다.
+
 ## 다음
 
-1. **이 PR의 병합.** 사용자에게 먼저 묻는다(이 세션의 지시문이 그렇게 정했다). 열린 PR #280과 `.scratch/`의 기능 계획 셋, `GLOSSARY.md`, 대기열 항목 둘(`review-fix-sentence-overstates-adr`, `cloud-session-manual-setup`)을 함께 고쳤으므로, 나중에 병합하는 쪽이 dev를 합치며 충돌을 푼다.
+1. **이 PR의 병합.** 사용자에게 먼저 묻는다(이 세션의 지시문이 그렇게 정했다).
 2. **명세.** 병합 뒤 새 세션에서 `/to-spec`으로 `.scratch/api-port-and-reader-token/spec.md`를 쓴다(`Fable 5.2 / xhigh`). 화면이 없는 기능이라 화면을 그리는 단계는 없다. 기능 계획의 "명세가 정할 것"이 답할 물음이다.
 3. **agent-os에 알릴 것.** agent-os 저장소는 이 저장소의 세션이 고치지 않고 사용자가 전한다. 지금 전할 것은 기능 이름 `api-port-and-reader-token`(그쪽 기능 계획의 `Blocked by`에 `rag-engine:api-port-and-reader-token`)이다. 기능이 끝나면 `.env` 설정 둘의 이름(`RAG_ENGINE_API_PORT`, `RAG_ENGINE_API_BIND`), 명령 `create-reader-token <이름> [--replace]`와 그 출력 모양(표준 출력에 토큰 한 줄, 종료 코드 0·1·2), 둘이 들어간 릴리스 번호를 전한다.
