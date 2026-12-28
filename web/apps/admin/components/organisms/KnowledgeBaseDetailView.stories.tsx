@@ -1,8 +1,9 @@
-// 지식베이스 하나 화면의 견본(보드 kb-page, kb-reindex, kb-default, kb-chunk-edit, kb-rejected, kb-m). 틀(AdminFrame) 안에서 그린다. 경로 줄,
-// 제목과 UUID, 색인, 든 그룹, 설정, 설치가 정하는 것, 삭제가 위에서 아래로 한 열로 서므로 좁은 폭(사진 비교의 폭 320)도 같은 구조다. 처음
-// 모습, 기본 지식베이스, 재색인이 필요한 경우(청킹을 바꿈, 임베딩 모델이 바뀜), 재색인이 도는 경우, 시작 요청의 실패, 든 그룹이 없는
-// 경우, 설정을 고치는 경우(청킹을 바꾼 상태, 저장이 거절된 상태, 저장하는 중), 리랭커 서버가 없는 설치(리랭커가 꺼진 경우, 켜진 채
-// 기억된 경우, 최소 점수 기본값이 남은 경우), 없는 UUID 의 안내다.
+// 지식베이스 하나 화면의 견본(보드 kb-page, kb-reindex, kb-default, kb-chunk-edit, kb-rejected, kb-m, eval-screen 의 kb-export).
+// 틀(AdminFrame) 안에서 그린다. 경로 줄, 제목과 UUID, 색인, 든 그룹, 설정, 설치가 정하는 것, 삭제가 위에서 아래로 한 열로 서므로 좁은
+// 폭(사진 비교의 폭 320)도 같은 구조다. 처음 모습, 기본 지식베이스, 재색인이 필요한 경우(청킹을 바꿈, 임베딩 모델이 바뀜), 재색인이
+// 도는 경우, 시작 요청의 실패, 든 그룹이 없는 경우, LLM 으로 내보내기를 허용한 경우, 설정을 고치는 경우(청킹을 바꾼 상태, 저장이 거절된
+// 상태, 저장하는 중), 리랭커 서버가 없는 설치(리랭커가 꺼진 경우, 켜진 채 기억된 경우, 최소 점수 기본값이 남은 경우), 없는 UUID 의
+// 안내다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { failureOf } from "../../api/failure";
@@ -115,6 +116,8 @@ export const Default: Story = {
     await expect(canvas.getByRole("button", { name: "설비 매뉴얼 그룹 빼기" })).toBeTruthy();
     await expect(canvas.getByRole("button", { name: "점검 기록 그룹 빼기" })).toBeTruthy();
     await expect(canvas.queryByText("다시 색인해야 합니다")).toBeNull();
+    // LLM 으로 내보내기 허용은 꺼진 채 시작한다.
+    await expect(canvas.getByRole("switch", { name: "LLM으로 내보내기 허용" })).not.toBeChecked();
     // 고친 칸이 없으면 저장과 되돌리기를 누를 수 없다.
     await expect(canvas.getByRole("button", { name: "저장" }).hasAttribute("disabled")).toBe(true);
     await expect(canvas.getByRole("button", { name: "되돌리기" }).hasAttribute("disabled")).toBe(
@@ -137,6 +140,17 @@ export const DefaultKnowledgeBase: Story = {
       canvas.getByRole("button", { name: "지식베이스 삭제" }).hasAttribute("disabled"),
     ).toBe(true);
     await expect(canvas.getByText(/기본 지식베이스는 삭제할 수 없습니다/u)).toBeTruthy();
+  },
+};
+
+/** LLM 으로 내보내기를 허용한 지식베이스(보드 kb-export). 켜져 있어도 재색인 경고나 다른 알림은 서지 않는다. */
+export const LlmExportAllowed: Story = {
+  args: shown({ ...FILLED, llm_export_allowed: true }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("switch", { name: "LLM으로 내보내기 허용" })).toBeChecked();
+    await expect(canvas.getByText(/설치 밖의 LLM으로 보낼 수 있습니다/u)).toBeTruthy();
+    await expect(canvas.queryByText("다시 색인해야 합니다")).toBeNull();
   },
 };
 

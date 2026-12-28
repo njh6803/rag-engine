@@ -8,7 +8,9 @@
 
 싣는 값은 묶음을 만드는 프로세스가 읽은 값이다. 환경 변수는 설정의 목록 밖에서 `RAG_SOURCES_DIR`
 하나만 허용 목록에 둔다. 서버 경로 커넥터가 환경 변수에서 직접 읽는 값이다. 그 밖의 환경 변수는
-싣지 않고, `RAG_EVAL_`과 `RAG_JUDGE_`로 시작하는 평가 도구의 값도 싣지 않는다(원칙 V).
+싣지 않고, `RAG_EVAL_`로 시작하는 평가 도구의 값도 싣지 않는다(원칙 V). 판정기의 설정 셋
+(`RAG_JUDGE_`로 시작한다)은 제품의 설정이라 위의 분류를 따른다. 모델은 그대로, 주소는 호스트와
+포트만 싣고 키는 싣지 않는다.
 """
 
 from collections.abc import Mapping
@@ -34,8 +36,13 @@ class Handling(StrEnum):
     WITHHELD = "withheld"
 
 
-_WITHHELD: Final = ("database_url", "pg_tools_prefix")
-_HOST_PORT: Final = ("default_embedding_url", "default_reranker_url", "admin_page_url")
+_WITHHELD: Final = ("database_url", "pg_tools_prefix", "judge_api_key")
+_HOST_PORT: Final = (
+    "default_embedding_url",
+    "default_reranker_url",
+    "admin_page_url",
+    "judge_url",
+)
 _VERBATIM: Final = (
     # 폴더
     "data_dir",
@@ -50,6 +57,7 @@ _VERBATIM: Final = (
     "evaluation_retention_days",
     # 검색 품질 평가
     "evaluation_max_queries",
+    "judge_model",
     # MCP
     "mcp_stateless",
     "mcp_json_response",

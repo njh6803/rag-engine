@@ -164,6 +164,7 @@ def _knowledge_base(
         is_default=False,
         min_score=min_score,
         reranker_enabled=True,
+        llm_export_allowed=False,
     )
 
 

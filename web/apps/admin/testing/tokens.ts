@@ -49,6 +49,7 @@ export function aKnowledgeBase(name: string): components["schemas"]["KnowledgeBa
     building: null,
     groups: [],
     search_blocked: false,
+    llm_export_allowed: false,
   };
 }
 
