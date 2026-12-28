@@ -375,6 +375,15 @@ HIGH·MEDIUM 취약점은 찾지 못했습니다. 다만 명세를 적힌 대로
 - **이 환경에 없는 것 둘.** CodeRabbit CLI가 없어 PR 직전 리뷰는 내장 리뷰 둘로 갈음했다(위 "PR 직전 리뷰"). `gh pr …`는 이 환경에서 막혀 있어 GitHub는 `gh api`로만 읽었다.
 - **띄운 것을 껐다.** 넷째 커밋이 끝난 뒤 16:20에 시험용 PostgreSQL 컨테이너를 지우고(`docker compose -f compose.test.yml down`) 도커 데몬을 멈췄다. 남은 `dockerd` 프로세스가 없는 것을 확인했다.
 
+## PR 봇 회차
+
+16:25에 [PR 291](https://github.com/njh6803/rag-engine/pull/291)을 `a269fce5`로 열었다. 그 커밋의 검사는 `verify`까지 모두 통과했다.
+
+- **claude-review 첫 회차.** "지적 없음."이다.
+- **CodeRabbit은 아직 리뷰하지 못했다.** 이 저장소에서는 스스로 돌지 않아 16:26에 `@coderabbitai review`를 남겼고, 무료 한도에 걸려 40분 뒤에 풀린다는 답을 받았다. 한 번도 리뷰받지 못한 PR이라, 사용자가 PR을 지켜보라고 한 뒤에 한도가 풀리는 때에 다시 요청하도록 예약했다.
+- **dev와 충돌했다.** 16:44에 [PR 283](https://github.com/njh6803/rag-engine/pull/283)이 병합되어 dev가 `f6d9828d`로 갔다. 두 브랜치가 함께 회차를 더한 대기열 항목 셋(`cloud-session-manual-setup`, `coderabbit-limit-leaves-reflect-commit-unreviewed`, `wait-ci-gh-pr-view-in-cloud`)의 승인 줄이 충돌했다. PR 283의 수를 비워 두고 적었으므로 수는 겹치지 않았다. `git merge -X theirs origin/dev`로 겹친 줄만 dev의 글로 합치고(`46d49757`), 이 브랜치의 회차는 그다음 커밋에서 뒤에 다시 실었다. 함께 고친 다른 파일은 없다.
+- **PR 283은 명세가 정한 것을 바꾸지 않는다.** 그 PR이 바꾼 파일 가운데 명세가 근거로 든 것은 `ports.py`와 `server/app.py`이고, 토큰의 저장과 허용 호스트는 그대로다. `TokenStore`를 쓰는 곳도 늘지 않았다(`git grep`으로 앞뒤를 대 보았다). 명세의 "코드를 읽은 근거"에 합친 커밋과 바뀐 것을 고쳐 적었다.
+
 ## 회고
 
 후보 스물넷을 냈다. 승인 스물하나, 기각 셋이고 넘긴 것은 없다. 승인한 것은 모두 열린 항목이 이미 처방한 일이 다시 난 것이라 회차로 셌고, 새 항목은 없다. 이 세션에서 반영한 것도 없다. 스킬, 도구, 규약 문서를 고치는 처방이라 명세와 프로브만 싣는 이 PR의 범위를 넘는다. 만료할 항목은 없었다(작업 사본과 `origin/dev`에서 돌린 `tools/queue_open_rows.py`). 회차는 열린 PR 다섯(281, 283, 287, 288, 289)이 적은 가장 큰 수의 다음으로 적었다.
@@ -408,6 +417,11 @@ HIGH·MEDIUM 취약점은 찾지 못했습니다. 다만 명세를 적힌 대로
 22. 훅이 그 자리에서 막거나 알린 것이다. 작업 폴더를 옮긴 것 일곱(셋은 서브에이전트가 쳤다), 긴 heredoc 셋, 맨 `python3` 하나, `.env`를 빼지 않은 저장소 전체 grep 하나다(16:11까지 `tools/hook_report.py`로 세었다). 이미 있는 훅이 제 몫을 했다.
 23. 세 리뷰(셀프 리뷰, `bug-perf-review`, 보안 축)가 낸 나머지 지적이다. 리뷰가 잡도록 둔 기준으로 리뷰가 잡은 것이고, 검사로 옮길 수 있는 것은 찾지 못했다. 고친 글은 명세에 있다.
 24. 이 세션의 첫 메시지가 `/to-spec` 명령에 지시문을 인자로 붙인 꼴이었던 것이다(위 "준비"). 할 일을 알아보는 데 든 것이 없어 사건으로 세지 않는다.
+
+PR을 연 뒤에 더 센 것(위의 후보 스물넷에는 들지 않는다. 사건은 위 "PR 봇 회차"에 있다):
+
+- PR 291의 첫 리뷰 요청이 CodeRabbit의 무료 한도에 걸렸다. `coderabbit-limit-leaves-reflect-commit-unreviewed` 30회차.
+- PR 283과 대기열 항목 셋의 승인 줄이 충돌했다. `queue-round-collision-after-expiry` 17회차.
 
 일지에만 남기는 것:
 

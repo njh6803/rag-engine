@@ -330,7 +330,7 @@ docker compose exec -T server rag-engine create-reader-token <이름>
 
 **ADR에 쌓는 이력.** ADR 0007 하나다. `TokenStore`에 메서드를 더한 까닭과, 그 메서드가 작업 단위 밖에 남는 까닭을 적는다.
 
-**코드를 읽은 근거.** 읽은 커밋은 `19a16cb4`다. 그 뒤 dev의 `5ce4d865`까지 합쳤고, 그사이 아래 파일 가운데 바뀐 것은 `ports.py`에서 작업 대기열을 설명하는 글뿐이다.
+**코드를 읽은 근거.** 읽은 커밋은 `19a16cb4`다. 그 뒤 dev의 `f6d9828d`까지 합쳤다. 그사이 아래 파일 가운데 바뀐 것은 둘이고, 이 명세가 근거로 든 부분은 그대로다. `src/rag_engine/domain/ports.py`에서는 작업 대기열을 설명하는 글이 바뀌고, 문서의 글과 평가 세트와 평가 질의를 다루는 메서드가 늘거나 바뀌었다. `src/rag_engine/server/app.py`에는 평가의 기대 근거를 거절하는 오류의 응답이 늘었다.
 
 - 명령의 인자와 설정을 읽는 차례, 잘못 적은 인자를 종료 코드 2로 끝내는 길, 첫 관리 토큰을 찍는 모양: `src/rag_engine/main.py`, `src/rag_engine/adapters/postgres/bootstrap.py`
 - 토큰의 발급과 회수, 살아 있는 토큰의 판정, 지식베이스 범위: `src/rag_engine/app/tokens.py`, `src/rag_engine/app/scope.py`, `src/rag_engine/domain/entities.py`, `src/rag_engine/domain/ports.py`
