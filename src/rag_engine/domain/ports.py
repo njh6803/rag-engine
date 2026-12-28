@@ -1482,6 +1482,15 @@ class EvaluationSetStore(Protocol):
         없으면 `None`이다."""
         ...
 
+    async def list_evaluated_knowledge_bases(self, set_id: UUID) -> list[UUID]:
+        """그 세트로 평가를 돌렸거나 돌리려고 대기 중인 지식베이스의 ID. 지식베이스마다 한 번이고
+        차례는 정하지 않는다. 세는 실행은 `find_last_evaluated_knowledge_base`와 같다."""
+        ...
+
+    async def count(self) -> int:
+        """평가 세트의 수."""
+        ...
+
     async def update(self, evaluation_set: EvaluationSet) -> None:
         """그 ID의 세트의 이름과 설명을 바꾼다. "수정한 때"는 바꾸지 않는다. 다른 세트의 이름과
         겹치면 `EvaluationSetNameTakenError`다."""
@@ -1506,6 +1515,10 @@ class EvaluationQueryStore(Protocol):
 
     async def count(self, set_id: UUID) -> int:
         """세트의 질의 수."""
+        ...
+
+    async def list_tags(self, set_id: UUID) -> list[str]:
+        """세트의 질의에 붙은 꼬리표를 한 번씩, 글자 순으로 낸다."""
         ...
 
     async def next_position(self, set_id: UUID) -> int:

@@ -11,6 +11,8 @@ export interface SelectOption {
 
 interface SelectFieldProps {
   readonly label: string;
+  /** 이름을 화면에서만 숨긴다. 칸의 접근 이름은 그대로 `label` 이다. */
+  readonly hideLabel?: boolean;
   readonly value: string;
   readonly options: readonly SelectOption[];
   readonly onChange: (value: string) => void;
@@ -21,6 +23,7 @@ interface SelectFieldProps {
 
 export function SelectField({
   label,
+  hideLabel = false,
   value,
   options,
   onChange,
@@ -34,7 +37,10 @@ export function SelectField({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex min-w-0 flex-col gap-2">
-        <label htmlFor={id} className="text-small font-medium text-text">
+        <label
+          htmlFor={id}
+          className={`text-small font-medium text-text${hideLabel ? " sr-only" : ""}`}
+        >
           {label}
         </label>
         <select
