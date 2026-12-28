@@ -6,13 +6,14 @@ from uuid import UUID
 
 from starlette.responses import JSONResponse
 
-from rag_engine.domain.errors import ErrorCode, GroupNotEmptyError
+from rag_engine.domain.errors import ErrorCode, GroupNotEmptyError, TooManyQueriesError
 from rag_engine.server.problems import (
     ERROR_STATUS,
     ERROR_TITLE,
     PROBLEM_MEDIA_TYPE,
     GroupNotEmptyProblem,
     ProblemDetails,
+    TooManyQueriesProblem,
     ValidationIssue,
     ValidationProblem,
 )
@@ -54,6 +55,25 @@ def group_not_empty_response(error: GroupNotEmptyError, request_id: UUID) -> JSO
         source_count=error.source_count,
         deleted_source_count=error.deleted_source_count,
         retention_ends_at=error.retention_ends_at,
+    )
+    return JSONResponse(
+        problem.model_dump(mode="json"),
+        status_code=problem.status,
+        media_type=PROBLEM_MEDIA_TYPE,
+    )
+
+
+def too_many_queries_response(error: TooManyQueriesError, request_id: UUID) -> JSONResponse:
+    """422 `too_many_queries` 응답. 상한과 넘은 수를 본문에 싣는다."""
+    code = ErrorCode.TOO_MANY_QUERIES
+    problem = TooManyQueriesProblem(
+        title=ERROR_TITLE[code],
+        status=ERROR_STATUS[code],
+        code=code,
+        request_id=request_id,
+        detail=str(error),
+        max_queries=error.max_queries,
+        excess=error.excess,
     )
     return JSONResponse(
         problem.model_dump(mode="json"),

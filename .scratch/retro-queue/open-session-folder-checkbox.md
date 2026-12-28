@@ -1,6 +1,6 @@
 # open-session-folder-checkbox: 새 세션 화면의 폴더가 이 저장소가 아니면 `open_session.ps1`이 폴더를 고르지 못하고 멈춰, 사람이 골라 보내야 한다
 
-**상태:** 열림
+**상태:** 닫힘 (.scratch/harness/issues/open-session-folder-checkbox.md, 2026-12-27, `폴더` 하위 메뉴의 체크 상자를 골라 다시 읽는다)
 **어디로:** `tools/open_session.ps1`의 `Select-ComposerFolder`(환경 항목을 라디오 버튼으로 찾는데 지금 앱의 항목은 체크 상자다)
 **승인:** 자체 승인 2026-12-24, 1회차(도구의 버그라 고침이고 사건 하나로 반영한다), 일지 2026-12-24-1602-final-failure-ticket.md, ADR 불필요
 

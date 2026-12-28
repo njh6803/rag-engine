@@ -107,6 +107,8 @@ SPEC_PROBLEM_CODES = {
     "backup_schedule_name_taken",
     "evaluation_set_not_found",
     "evaluation_set_name_taken",
+    "evaluation_query_not_found",
+    "too_many_queries",
     "diagnostic_bundle_not_found",
     "diagnostic_bundle_in_progress",
     "diagnostic_folder_unavailable",

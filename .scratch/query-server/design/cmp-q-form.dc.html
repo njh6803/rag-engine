@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 조회를 적는 폼(세 단계)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<form data-theme="nokcheong" data-mode="light" class="flex flex-col" style="gap: var(--spacing-6); margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans);" onSubmit="{{ noSubmit }}">
+<sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}"><ol aria-label="조회를 적는 단계" class="flex items-center flex-wrap" style="list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--border);"><li><button type="button" aria-current="{{ s1.cur }}" disabled="{{ s1.shut }}" onClick="{{ s1.pick }}" class="flex items-center gap-2 text-body" style="min-height: 44px; padding: 0 var(--spacing-3); border: 0; border-bottom: 2px solid {{ s1.line }}; background: transparent; color: {{ s1.color }}; font-family: inherit; cursor: pointer; font-weight: {{ s1.weight }};"><sc-if value="{{ s1.done }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--success);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="16" label="마침"></x-import></span></sc-if><sc-if value="{{ s1.todo }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">1</span></sc-if>SQL 문</button></li><li><button type="button" aria-current="{{ s2.cur }}" disabled="{{ s2.shut }}" onClick="{{ s2.pick }}" class="flex items-center gap-2 text-body" style="min-height: 44px; padding: 0 var(--spacing-3); border: 0; border-bottom: 2px solid {{ s2.line }}; background: transparent; color: {{ s2.color }}; font-family: inherit; cursor: pointer; font-weight: {{ s2.weight }};"><sc-if value="{{ s2.done }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--success);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="16" label="마침"></x-import></span></sc-if><sc-if value="{{ s2.todo }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">2</span></sc-if>받는 값과 시험 실행</button></li><li><button type="button" aria-current="{{ s3.cur }}" disabled="{{ s3.shut }}" onClick="{{ s3.pick }}" class="flex items-center gap-2 text-body" style="min-height: 44px; padding: 0 var(--spacing-3); border: 0; border-bottom: 2px solid {{ s3.line }}; background: transparent; color: {{ s3.color }}; font-family: inherit; cursor: pointer; font-weight: {{ s3.weight }};"><sc-if value="{{ s3.done }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; color: var(--success);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="16" label="마침"></x-import></span></sc-if><sc-if value="{{ s3.todo }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">3</span></sc-if>이름과 설명</button></li></ol></sc-if>
+<sc-if value="{{ mobile }}" hint-placeholder-val="{{ false }}"><div class="flex flex-col gap-1" style="padding-bottom: var(--spacing-3); border-bottom: 2px solid var(--accent);"><span class="text-small text-text-muted">3단계 가운데 <span class="font-mono text-mono">{{ at }}</span>단계</span><span class="text-body font-medium">{{ stepName }}</span></div></sc-if>
+<div class="flex flex-col" style="gap: var(--spacing-6); max-width: 680px;">
+<sc-if value="{{ s1.on }}" hint-placeholder-val="{{ false }}"><dc-import name="cmp-q-sql" empty="{{ empty }}" hint-size="100%,400px"></dc-import></sc-if>
+<sc-if value="{{ s2.on }}" hint-placeholder-val="{{ true }}"><div class="flex flex-col" style="gap: var(--spacing-6);"><dc-import name="cmp-q-params-b" hint-size="100%,460px"></dc-import><div style="padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><dc-import name="cmp-q-limit" hint-size="100%,120px"></dc-import></div><div style="padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><dc-import name="cmp-q-try" state="{{ trial }}" hint-size="100%,510px"></dc-import></div></div></sc-if>
+<sc-if value="{{ s3.on }}" hint-placeholder-val="{{ false }}"><div class="flex flex-col" style="gap: var(--spacing-6);"><dc-import name="cmp-q-basic" empty="{{ no }}" bad="{{ bad }}" hint-size="100%,250px"></dc-import><div style="padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><dc-import name="cmp-q-tool" tool="{{ toolName }}" hint-size="100%,380px"></dc-import></div></div></sc-if>
+<div class="flex items-center gap-3 flex-wrap" style="padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<sc-if value="{{ forward }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button" disabled="{{ empty }}" onClick="{{ next }}">다음</x-import></sc-if>
+<sc-if value="{{ finish }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">생성</x-import></sc-if>
+<sc-if value="{{ edit }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">저장</x-import></sc-if>
+<sc-if value="{{ back }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" onClick="{{ prev }}">이전</x-import></sc-if>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+<p class="text-small text-text-muted" style="margin: 0; flex: 1 1 240px;">{{ hint }}</p>
+</div>
+</div>
+</form>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"step": {"editor": "enum", "options": ["s1", "s2", "s3"], "default": "s2"}, "mode": {"editor": "enum", "options": ["create", "edit"], "default": "create"}, "empty": {"editor": "boolean", "default": false}, "trial": {"editor": "enum", "options": ["none", "ok", "dberror", "timeout", "cut", "connfail", "noid"], "default": "ok"}, "bad": {"editor": "enum", "options": ["none", "reserved", "taken"], "default": "none"}, "mobile": {"editor": "boolean", "default": false}, "$preview": {"width": 1040, "height": 1380}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tab = (key, now, field) => ({
+      on: key === now, sel: key === now ? 'true' : 'false',
+      line: key === now ? 'var(--accent)' : 'transparent',
+      color: key === now ? 'var(--text)' : 'var(--text-muted)',
+      weight: key === now ? 'var(--font-weight-medium)' : 'var(--font-weight-regular)',
+      pick: () => this.setState({ [field]: key })
+    });
+    const order = ['s1', 's2', 's3'];
+    const edit = (this.props.mode ?? 'create') === 'edit';
+    const empty = this.props.empty ?? false;
+    const mobile = this.props.mobile ?? false;
+    const bad = this.props.bad ?? 'none';
+    const now = (this.state || {}).step ?? this.props.step ?? 's2';
+    const at = order.indexOf(now);
+    const go = (i) => () => this.setState({ step: order[i] });
+    const one = (key) => {
+      const i = order.indexOf(key);
+      const done = edit ? key !== now : i < at;
+      return Object.assign(tab(key, now, 'step'), {
+        cur: key === now ? 'step' : undefined, done, todo: !done, shut: i > 0 && (empty || (!edit && i > at + 1))
+      });
+    };
+    const hints = {
+      s1: empty ? 'SQL 문을 적으면 다음 단계로 갈 수 있습니다.' : '',
+      s2: '시험 실행을 하지 않아도 다음 단계로 갈 수 있습니다.',
+      s3: ''
+    };
+    return {
+      yes: true, no: false, noSubmit: (e) => e.preventDefault(),
+      mobile, wide: !mobile, empty, edit, bad,
+      toolName: { none: 'my_leave_history', reserved: 'search', taken: 'my_leave_balance' }[bad],
+      trial: this.props.trial ?? 'ok',
+      s1: one('s1'), s2: one('s2'), s3: one('s3'),
+      at: String(at + 1), stepName: ['SQL 문', '받는 값과 시험 실행', '이름과 설명'][at],
+      back: !edit && at > 0, forward: !edit && at < 2, finish: !edit && at === 2,
+      prev: go(at - 1), next: go(at + 1),
+      hint: edit
+        ? '이름, 설명, 받는 값을 바꾸면 AI 클라이언트에 보이는 도구도 달라집니다. 클라이언트에 따라 운영자가 이 도구를 다시 승인해야 부를 수 있습니다. 연결을 바꾸면, 바꾼 연결을 쓸 수 있는 조회 전용 토큰만 이 조회를 부릅니다.'
+        : hints[now]
+    };
+  }
+}
+</script>
+</body>
+</html>

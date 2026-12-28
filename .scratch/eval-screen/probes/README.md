@@ -2,7 +2,7 @@
 
 eval-screen 설계 인터뷰(2026-12-22)에서 ADR 0036의 근거로 쓰려고 돌린 스크립트와 그 출력이다. 실행 명령은 각 스크립트의 독스트링이나 머리 주석에 있다.
 
-`chart-library/`는 조사 서브에이전트가 세션 스크래치패드에서 지어 돌린 것을 설계 세션이 옮겨 커밋한 것이다. 옮기면서 뺀 것은 `node_modules`, 옮긴 JS가 든 `dist`, 묶은 JS(`bundle.min.js`), 잠금 파일(`pnpm-lock.yaml`), 설치 로그(`install.log`), `installed.txt`와 내용이 같은 `installed.json`이다. 후보마다 `package.json`이 버전을 하나로 고정해 두었고, 도구 폴더(`_tools/package.json`)에서는 esbuild만 범위(`^0.25.0`)로 적혀 있다. 깔린 esbuild의 버전은 `bundle.txt` 첫 줄에 있다. 후보 폴더는 `recharts`, `visx`, `chartjs`, `echarts` 넷이고, 넷이 같은 표본(`src/sample.ts`)으로 같은 그림(선 둘, 기준값 가로선, 말풍선)을 그린다. `query-style-rule/`은 설계 세션이 지어 돌렸다. `csv-encoding/`은 명세 세션(2026-12-24)이 명세(`.scratch/eval-screen/spec.md`)의 근거로 쓰려고 지어 돌렸다.
+`chart-library/`는 조사 서브에이전트가 세션 스크래치패드에서 지어 돌린 것을 설계 세션이 옮겨 커밋한 것이다. 옮기면서 뺀 것은 `node_modules`, 옮긴 JS가 든 `dist`, 묶은 JS(`bundle.min.js`), 잠금 파일(`pnpm-lock.yaml`), 설치 로그(`install.log`), `installed.txt`와 내용이 같은 `installed.json`이다. 후보마다 `package.json`이 버전을 하나로 고정해 두었고, 도구 폴더(`_tools/package.json`)에서는 esbuild만 범위(`^0.25.0`)로 적혀 있다. 깔린 esbuild의 버전은 `bundle.txt` 첫 줄에 있다. 후보 폴더는 `recharts`, `visx`, `chartjs`, `echarts` 넷이고, 넷이 같은 표본(`src/sample.ts`)으로 같은 그림(선 둘, 기준값 가로선, 말풍선)을 그린다. `query-style-rule/`은 설계 세션이 지어 돌렸다. `csv-encoding/`은 명세 세션(2026-12-24)이 명세(`.scratch/eval-screen/spec.md`)의 근거로 쓰려고 지어 돌렸다. `evaluation_query_api_mutations.toml`은 프로브가 아니라 티켓 04의 시험을 재는 변이 표이고 실행 명령은 그 파일의 머리 주석에 있다.
 
 | 프로브 | 무엇을 재는지 | 어디가 근거로 드는지 | 다시 돌 때 필요한 것 | 잰 버전 |
 |---|---|---|---|---|

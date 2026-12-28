@@ -129,8 +129,8 @@ expect_output = ["Right contains one more item: '하이다'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/kiwi.py"
-old = '''normalize_coda=True)'''
-new = '''normalize_coda=False)'''
+old = '''tokenize(prepared, normalize_coda=True)'''
+new = '''tokenize(prepared, normalize_coda=False)'''
 
 [[mutation]]
 name = "절 경로와 조각 글 사이에 빈 줄을 두지 않는다"

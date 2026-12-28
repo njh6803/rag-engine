@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 조회의 연결과 SQL 문</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<section data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" aria-labelledby="q-sql" style="color: var(--text); font-family: var(--sans);">
+<h2 id="q-sql" class="text-body font-semibold" style="margin: 0;">SQL 문</h2>
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">조회용 연결</span><select aria-describedby="q-conn-help" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>hr-query (Oracle 12.1 이상)</option><option>stock-query (SQL Server)</option><option>support-query (PostgreSQL)</option></select></label>
+<p id="q-conn-help" class="text-small text-text-muted" style="margin: 0;">이 연결의 계정이 볼 수 있는 표만 읽습니다. 수집용 연결은 여기에 나오지 않습니다.</p>
+</div>
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">SQL 문</span><textarea rows="6" spellcheck="false" aria-describedby="q-sql-help" class="font-mono text-mono" style="box-sizing: border-box; width: 100%; padding: var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); resize: vertical;">{{ sql }}</textarea></label>
+<ul id="q-sql-help" class="flex flex-col gap-1 text-small text-text-muted" style="margin: 0; padding-left: var(--spacing-4);">
+<li>SELECT 문 하나만 적습니다.</li>
+<li>AI가 채울 자리에는 콜론을 붙여 <span class="font-mono text-mono">:이름</span>으로 적습니다. 적은 이름은 '받는 값'에 저절로 나옵니다.</li>
+<li>요청자(누가 묻는지)의 식별자가 들어갈 자리에는 <span class="font-mono text-mono">:requester_id</span>를 적습니다. 이 값은 서버가 채웁니다.</li>
+</ul>
+<p class="flex items-start gap-2 text-small" style="margin: 0;"><span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 1px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="14" label="주의"></x-import></span><span>SQL 문에 비밀번호나 토큰을 적지 마세요. 저장하거나 시험 실행한 SQL 문은 감사 기록에 적은 그대로 남습니다.</span></p>
+</div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"empty": {"editor": "boolean", "default": false}, "$preview": {"width": 640, "height": 420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { sql: (this.props.empty ?? false) ? '' : 'SELECT start_date, end_date, leave_type, days\nFROM hr.v_leave_used\nWHERE emp_no = :requester_id\n  AND start_date BETWEEN :from_date AND :to_date\nORDER BY start_date DESC' };
+  }
+}
+</script>
+</body>
+</html>
