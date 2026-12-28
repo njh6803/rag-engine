@@ -83,6 +83,10 @@
 - 반영 뒤 ruff, 서식, pyright, 경계, 타입 우회 검사와 관련 시험 109개가 통과했다.
 - 고친 커밋 `c959e0d9`: CI와 `verify`가 통과했고 claude-review는 지적이 없었다(Nit 하나는 PR 코멘트에 보류 이유를 남겼다). CodeRabbit 요청은 무료 한도에 걸려 19:58 UTC에 다시 남겼다.
 - 그 뒤 dev에 PR #304(eval-screen 27)와 #281(core 22)이 병합되어 다시 합쳤다. 충돌은 `coderabbit-limit-leaves-reflect-commit-unreviewed` 하나였고 두 회차를 모두 남겼다.
+- CodeRabbit이 `c959e0d9`를 리뷰했다(둘째 회차). Minor 둘과 Nit 하나이고 Critical·Major는 없어 고치지 않고 보류 이유를 PR 코멘트에 남겼다.
+  - 실패로 닫은 커밋의 응답을 잃고 곧바로 평가 세트를 삭제하면, 없는 실행을 `closed_outcome`이 성공으로 닫아 실패한 작업이 성공이 된다. 셀프 리뷰 명세 축의 지적을 고치며 생긴 반대쪽 경우다. 삭제를 다루는 티켓 10에 넘겼다.
+  - 겹침 시험이 단언이나 시간 초과로 실패하면 멈춰 둔 작업을 정리하지 않는다. 시험마다 데이터베이스를 새로 만들어 뒤 시험에 영향이 없다.
+  - `Rerank.SETTING`에 지식베이스는 리랭크를 켰고 리랭커가 없는 조합의 시험이 없다. `Rerank.ON`의 거절 시험은 그 갈래를 지나지 않는다.
 
 ## 회고
 
@@ -108,4 +112,4 @@
 - 병합 전에 CodeRabbit의 리뷰를 다시 확인한다.
 - 09가 병합되면 10(`.scratch/eval-screen/issues/10-cancel-resume-and-delete-runs.md`)이 풀린다. 10이 병합되기 전에는 평가를 취소할 수 없으므로 10을 먼저 한다.
 - 06(평가 세트의 CSV API)은 이 지시문이 온 때 사용자 PC의 세션이 맡고 있었다.
-
+- 10은 작업 행의 끝 상태도 함께 정한다(위 둘째 회차의 첫 지적).
