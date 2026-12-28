@@ -41,6 +41,9 @@ old = '''        return attempts >= self.max_attempts
 new = '''        return attempts > self.max_attempts
 '''
 
+# 조건(`no_other_queued`)만 빼면 색인 위반을 받는 갈래가 같은 결과를 내서 빨개지지 않는다(core 21.
+# 아래 `green` 변이가 잰다). 그래서 커밋된 다른 대기 작업을 보는 시험은 조건과 색인 이름을 함께 뺀
+# 변이로 잰다.
 [[mutation]]
 name = "다시 예약이 같은 문서의 다른 대기 작업을 보지 않는다"
 tests = ["tests/adapters/test_job_queue_reschedule.py", "tests/app/test_job_retry.py"]
@@ -52,6 +55,38 @@ file = "src/rag_engine/adapters/postgres/job_queue.py"
 old = '''            .where(*_attempt_of(job), no_other_queued)
 '''
 new = '''            .where(*_attempt_of(job))
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''frozenset({_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX})
+'''
+new = '''frozenset({_RECONCILE_UNIQUE_INDEX})
+'''
+
+[[mutation]]
+name = "다시 예약의 조건만 빼면 색인 위반 갈래가 같은 결과를 낸다"
+tests = ["tests/adapters/test_job_queue_reschedule.py", "tests/app/test_job_retry.py"]
+expect = "green"
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''            .where(*_attempt_of(job), no_other_queued)
+'''
+new = '''            .where(*_attempt_of(job))
+'''
+
+[[mutation]]
+name = "다시 예약이 커밋 전 대기 작업과의 유일 위반을 색인 작업에서 받지 않는다"
+tests = ["tests/adapters/test_reconcile_interleaving.py"]
+expect = "red"
+expect_output = ["UniqueViolation"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''frozenset({_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX})
+'''
+new = '''frozenset({_RECONCILE_UNIQUE_INDEX})
 '''
 
 [[mutation]]
