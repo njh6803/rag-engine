@@ -1,6 +1,7 @@
 # core 22: DOCX의 덧말과 호환 대체 블록을 읽는 파서의 변이. 구현 전부터 초록이던 가드(깨진 덧말과
 # 대체 블록)와 구현 뒤에 쓴 시험(드러나는 것이 없는 문서)이 걸리는지 본다. PR 봇 리뷰를 반영하며
-# 더한 가드(빈 갈래, 겹친 블록, 읽지 않는 자리, 주석)가 각각 시험에 걸리는지도 본다.
+# 더한 가드(빈 갈래, 겹친 블록, 읽지 않는 자리, 주석, 감싼 요소를 세는 순서)가 각각 시험에
+# 걸리는지도 본다.
 #
 #   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/core/probes/docx_ruby_alternate_mutations.toml
 
@@ -12,7 +13,7 @@ expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/parsers/docx_parser.py"
-old = '''    if any(revealed) or wrappers:'''
+old = '''    if any(revealed) or wrapped:'''
 new = '''    if True:'''
 
 [[mutation]]
@@ -137,3 +138,32 @@ expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
 file = "src/rag_engine/adapters/parsers/docx_parser.py"
 old = '''child.tag == qn("w:rPr") or _is_graphic(child)'''
 new = '''child.tag == qn("w:rPr") or child.tag in _GRAPHICS'''
+
+[[mutation]]
+name = "덧말만 있는 문서의 깨진 스타일 표시를 지우지 않는다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "읽지_않던_곳이"]
+expect = "red"
+expect_output = ["InvalidXmlError: required"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    elif rubies:'''
+new = '''    elif False:'''
+
+[[mutation]]
+name = "감싼 요소를 갈래를 버린 뒤에 센다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "버리는_갈래에만"]
+expect = "red"
+expect_output = ["no tr above topmost tr"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    wrapped = bool(root.xpath(_FIND_WRAPPERS))
+'''
+new = ''''''
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    for wrapper in root.xpath(_FIND_WRAPPERS):'''
+new = '''    wrapped = bool(root.xpath(_FIND_WRAPPERS))
+    for wrapper in root.xpath(_FIND_WRAPPERS):'''

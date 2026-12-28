@@ -716,6 +716,14 @@ def test_대체_블록_안의_글은_한_벌만_읽는다(fragment: str, expecte
 
 _BROKEN_NEWLY_READ = {
     "본말이 없는 덧말": (_p(_r("값"), "<w:r><w:ruby/></w:r>"), ["값"]),
+    "덧말만 든 문단의 스타일 표시에 값이 없음": (
+        _p(_r("값")) + _p("<w:pPr><w:pStyle/></w:pPr>", _ruby(_r("韓"))),
+        ["값", "韓"],
+    ),
+    "덧말만 든 문단의 스타일 이름에 따옴표": (
+        _p(_r("값")) + _p('<w:pPr><w:pStyle w:val="a&quot;b"/></w:pPr>', _ruby(_r("韓"))),
+        ["값", "韓"],
+    ),
     "글 밖의 덧말": (_p(_r("값"), _ruby_element(_r("韓"))), ["값"]),
     "아무 갈래도 없는 대체 블록": (_p(_r("값"), _alternate()), ["값"]),
     "옛 갈래 문단의 스타일 표시에 값이 없음": (
@@ -736,6 +744,27 @@ def test_전에는_읽지_않던_곳이_깨졌어도_문서가_실패하지_않�
     fragment: str, expected: list[str]
 ) -> None:
     assert _texts(fragment) == expected
+
+
+_WRAPPED_ONLY_IN_DROPPED_BRANCH = {
+    "바깥 표의 첫 행이 이어받는 칸": (_tbl(_tr(_continue("위"))), ["앞", "위"]),
+    "칸 안 표의 합침이 깨짐": (
+        _tbl(_tr(_tc(_p(_r("바깥")), _tbl(_tr(_continue("안쪽"))), "<w:p/>"))),
+        ["앞", "바깥 안쪽"],
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("table", "expected"),
+    _WRAPPED_ONLY_IN_DROPPED_BRANCH.values(),
+    ids=_WRAPPED_ONLY_IN_DROPPED_BRANCH.keys(),
+)
+def test_감싼_것이_버리는_갈래에만_있어도_깨진_표를_전과_같이_읽는다(
+    table: str, expected: list[str]
+) -> None:
+    dropped = _alternate(_choice(_sdt(_r("새")), requires="wps"), _fallback("<w:pict/>"))
+    assert _texts(_p(_r("앞"), f"<w:r>{dropped}</w:r>") + table) == expected
 
 
 _NOTHING_REVEALED = {

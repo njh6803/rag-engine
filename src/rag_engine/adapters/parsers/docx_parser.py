@@ -114,17 +114,22 @@ def _open_document(data: bytes) -> DocxDocument:
     합침도 감싼 경계를 넘어 풀린다. 셋 다 없는 문서는 바뀌는 것이 없다."""
     document = Document(io.BytesIO(data))
     root: _XmlElement = document.element
+    # 갈래를 버리기 전에 센다. 감싼 요소가 버리는 갈래에만 있는 문서도 전에는 깨진 표시를 지웠다.
+    wrapped = bool(root.xpath(_FIND_WRAPPERS))
     # 버릴 갈래의 것을 뒤 단계가 다루지 않게 대체 블록부터 고른다. 셋 다 문서 차례라 바깥 것을 먼저
     # 다루고, 겹친 안쪽 것은 올라온 자리에서 마저 다룬다.
     revealed = [_choose_branch(alternate) for alternate in root.xpath(_FIND_ALTERNATES)]
-    wrappers = root.xpath(_FIND_WRAPPERS)
-    for wrapper in wrappers:
+    for wrapper in root.xpath(_FIND_WRAPPERS):
         _unwrap(wrapper)
-    for ruby in root.xpath(_FIND_RUBIES):
+    rubies = root.xpath(_FIND_RUBIES)
+    for ruby in rubies:
         _lift_base(ruby)
     # 옮기면 전에는 읽지 않던 깨진 것이 보이는데, 그대로 두면 전에 읽히던 문서가 통째로 실패한다.
-    if any(revealed) or wrappers:
+    if any(revealed) or wrapped:
         _drop_broken_marks(document)
+    elif rubies:
+        # 본말을 올리면 빈 문단이던 것에 글이 생겨 그 문단의 스타일을 읽는다. 표는 전과 같이 읽는다.
+        _drop_broken_styles(document)
     return document
 
 
@@ -211,11 +216,16 @@ def _is_omitted(wrapper: _XmlElement) -> bool:
     return gallery is not None and gallery.get(qn("w:val")) == _TOC_GALLERY
 
 
-def _drop_broken_marks(document: DocxDocument) -> None:
-    """읽다가 실패하게 하는 깨진 표시를 지운다. 스타일 표시를 지운 문단은 기본 스타일로 읽히고,
-    합침을 풀 수 없는 표는 합침 표시를 지워 칸마다 제 글을 읽는다."""
+def _drop_broken_styles(document: DocxDocument) -> None:
+    """읽으면 실패하는 문단 스타일 표시를 지운다. 지운 문단은 기본 스타일로 읽힌다."""
     for mark in document.element.xpath(_FIND_BROKEN_STYLES):
         mark.getparent().remove(mark)
+
+
+def _drop_broken_marks(document: DocxDocument) -> None:
+    """읽다가 실패하게 하는 깨진 표시를 지운다. 깨진 스타일 표시를 지우고, 합침을 풀 수 없는 표는
+    합침 표시를 지워 칸마다 제 글을 읽는다."""
+    _drop_broken_styles(document)
     for mark in document.element.xpath("./w:body//w:gridSpan"):
         if _is_huge_span(mark.get(qn("w:val"))):
             mark.getparent().remove(mark)
