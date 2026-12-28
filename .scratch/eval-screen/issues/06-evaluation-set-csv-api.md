@@ -24,3 +24,4 @@
 ## Comments
 
 - 04가 남긴 메모: 칸의 규칙은 `domain/evaluation_queries.py`의 `checked_query`, `checked_tag`, `checked_evidence`와 `normalize_query_content`이고, 상한 거절은 `TooManyQueriesError`(응답 `TooManyQueriesProblem`)를 다시 쓴다. 질의의 ID는 세트 행을 잠근 뒤에 차례대로 만든다. 이어 읽기의 기준 질의가 삭제되면 ID의 차례로 그 뒤를 고른다.
+- 05가 남긴 메모: 올린 뒤 확인 필요의 수는 `get_evaluation_set`의 `attention`(질의의 수와 까닭마다의 수)이 낸다. 저장하지 않고 대어 보기만 하려면 `app/evidence_check.py`의 `assess_evidence`를 부른다. CSV로 올린 기대 근거는 문서를 찾지 못해도 저장하므로 05의 거절(`_refuse_new_problems`)을 부르지 않는다.
