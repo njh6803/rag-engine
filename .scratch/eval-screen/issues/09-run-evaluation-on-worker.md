@@ -46,4 +46,5 @@
 ## Comments
 
 - 2026-12-25, 03이 남긴 것(작업 표). 평가 작업(`run_evaluation`)과 판정 작업(`judge_evaluation`)은 실행 UUID를 `options`의 `run_id`에 담아야 한다. 같은 실행의 같은 종류를 대기 중에 하나만 두는 색인 `uq_jobs_evaluation_run_queued`가 그 열쇠를 본다. `job_queue.reschedule`은 맞추기가 아닌 종류의 대기 중 형제를 `document_id`로 찾는데 평가의 작업은 그 칸이 비어 있어 형제를 못 본다(코드를 읽었다). 같은 실행의 같은 종류인 대기 작업이 있는데 도는 작업을 뒤로 미루면 색인 위반 오류가 올라온다. 맞추기 작업의 가지처럼 평가의 작업도 다뤄야 한다.
+- 2026-12-27, core 21이 남긴 것. `reschedule`은 이제 모든 종류의 작업을 저장점 안에서 되돌리고, `_QUEUED_UNIQUE_INDEXES`(`src/rag_engine/adapters/postgres/job_queue.py`)에 든 색인의 유일 위반을 "다른 대기 작업이 있다"(`False`)로 읽는다. 평가의 작업은 이 목록에 `uq_jobs_evaluation_run_queued`를 더하고, 커밋된 형제를 거르는 조건(`no_other_queued`)이 같은 종류이면서 `run_id`가 같은 대기 작업을 보게 하면 된다(색인의 열쇠가 종류와 `run_id`다. 종류를 빼면 대기 중인 판정 작업 때문에 실행 작업이 다시 예약되지 않는다).
 - 05가 남긴 메모: 기대 근거를 대는 함수는 `app/evidence_check.py`의 `assess_evidence`이고, 까닭은 그 결과의 `problem_of(기대 근거, 평가하는 지식베이스의 그룹들)`가 낸다. 적힌 결과를 다시 쓰려면 `list_set_evidence`가 낸 행을 `known_checks`에 준다. 세트 화면이 댈 지식베이스는 `eval_runs.started_at`이 있거나 상태가 `queued`인 실행 가운데 `requested_at`이 가장 늦은 것으로 고른다(`find_last_evaluated_knowledge_base`). 그래서 작업자가 돌기 시작할 때 `started_at`을 적어야 하고, 시작 확인에 걸려 실패로 남긴 회차에는 적지 않는다.

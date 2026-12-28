@@ -7,6 +7,9 @@
   커밋하지 않은 요청이 겹친다. 어느 쪽이 먼저여도 대기 중인 맞추기 작업은 하나이고 어느 쪽도
   유일성 위반으로 터지지 않는다. 다시 예약하는 쪽이 늦으면 그 작업은 실패로 끝나고 요청이 넣은
   작업이 남는다. 요청이 늦으면 다시 예약한 작업에 합쳐진다.
+- 일시 실패한 색인 작업을 다시 예약하는 작업 단위와, 맞추기 작업이 같은 문서의 대기 작업을 넣고 아직
+  커밋하지 않은 작업 단위가 겹친다. 다시 예약하는 쪽은 유일성 위반으로 터지지 않고 그 작업을 실패로
+  끝내며, 맞추기 작업이 넣은 작업이 남는다.
 - 대기 작업에 합쳐지는 요청이 아직 커밋하지 않았으면 작업자는 그 행을 꺼내지 못하고, 커밋한 뒤에는
   새 요청의 ID를 단 그 작업을 꺼낸다.
 - 다시 예약한 맞추기 작업을 작업자가 다시 꺼내 이어서 돌리면 남은 일을 마친다.
@@ -111,6 +114,39 @@ async def test_다시_예약이_커밋_전_맞추기_요청과_겹치면_작업�
     assert outcome.status is JobStatus.FAILED
     assert outcome.error_code is ErrorCode.DATABASE_UNAVAILABLE
     assert await _reconcile_rows(pipeline) == [("failed", 1), ("queued", 0)]
+
+
+async def test_색인_작업의_다시_예약이_커밋_전_맞추기_작업의_넣기와_겹치면_실패로_끝난다(
+    pipeline: Pipeline,
+) -> None:
+    document = await add_document(pipeline, pipeline.group, "규정.docx")
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.jobs.enqueue(document.id, new_id(), pipeline.clock[0])
+    indexing = await pipeline.claim()
+    reconcile_job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
+    # 맞추기 작업의 둘째 작업 단위(색인 작업 넣기)를 커밋 직전에 멈춘다. 첫째는 벡터 색인이다.
+    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=2)
+    reconciling = asyncio.create_task(
+        run_reconcile(reconcile_deps(pipeline, unit_of_work=pausing), reconcile_job)
+    )
+    await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
+
+    rescheduling = asyncio.create_task(
+        reschedule(pipeline.deps(), indexing, ErrorCode.DATABASE_UNAVAILABLE)
+    )
+    await wait_for_lock_waiter(pipeline, rescheduling)
+    pausing.release.set()
+    counts = await asyncio.wait_for(reconciling, timeout=MOMENT_SECONDS)
+    outcome = await asyncio.wait_for(rescheduling, timeout=MOMENT_SECONDS)
+
+    assert counts.index_jobs_enqueued == 1
+    assert outcome.status is JobStatus.FAILED
+    assert outcome.error_code is ErrorCode.DATABASE_UNAVAILABLE
+    assert await queued_index_job_documents(pipeline) == [document.id]
+    async with pipeline.unit_of_work.begin() as transaction:
+        finished = await transaction.jobs.get(indexing.id)
+    assert finished is not None
+    assert finished.status is JobStatus.FAILED
 
 
 async def test_맞추기_요청이_커밋_전_다시_예약과_겹치면_다시_예약한_작업에_합쳐진다(
