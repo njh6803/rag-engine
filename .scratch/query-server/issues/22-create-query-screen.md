@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] 21의 목록에 "조회 생성" 단추를 더한다. 세 단계는 그림 `design/q-new.dc.html`, `design/q-form-c.dc.html`, `design/q-form-c-s1.dc.html`, `design/q-form-c-s3.dc.html`, `design/q-new-name.dc.html`대로이고, 받는 값은 `design/param-b.dc.html`, 폭 375px은 `design/m-q-form.dc.html`이다. `q-form-c`는 받는 값을 표로 그린 그림이다. 고른 것은 값마다 상자이므로 둘째 단계의 모양은 상자를 넣어 그린 `design/q-new-try.dc.html`을 따른다(시험 실행의 칸은 23이 더한다). 그림과 명세 "확정한 그림과 다르게 짓는 것"의 표가 다르면 표를 따른다.
+- [ ] 21의 목록에 "조회 생성" 단추를 더한다. 조회용 연결이 하나도 없으면 누를 수 없다(`design/q-list-noconn.dc.html`). 세 단계는 그림 `design/q-new.dc.html`, `design/q-form-c.dc.html`, `design/q-form-c-s1.dc.html`, `design/q-form-c-s3.dc.html`, `design/q-new-name.dc.html`대로이고, 받는 값은 `design/param-b.dc.html`, 폭 375px은 `design/m-q-form.dc.html`이다. `q-form-c`는 받는 값을 표로 그린 그림이다. 고른 것은 값마다 상자이므로 둘째 단계의 모양은 상자를 넣어 그린 `design/q-new-try.dc.html`을 따른다(시험 실행의 칸은 23이 더한다). 그림과 명세 "확정한 그림과 다르게 짓는 것"의 표가 다르면 표를 따른다.
 - [ ] 받는 값의 이름은 서버가 찾는다. 다시 찾는 때, 쓸 수 없는 이름의 글, 이름이 없어졌다 다시 나온 때 적어 둔 것을 되살리는 것은 명세 "화면"의 조회를 적는 폼대로다. MySQL·MariaDB에서 받지 않는 SQL 문의 글 둘도 여기에 보인다.
 - [ ] SQL 문 칸의 도움말에 수 칼럼을 글자로 바꿔 견주라는 줄을 더하고, 예의 식을 고른 연결의 종류에 맞춘다. 받는 값이 없는 때와 `:requester_id`가 없는 때의 글도 명세대로다.
 - [ ] 저장할 때의 확인 창은 18이 확정한 그림대로이고, `:requester_id`가 없는 조회를 만들 때 언제나 뜬다. 취소하면 적은 것이 그대로 남는다.
