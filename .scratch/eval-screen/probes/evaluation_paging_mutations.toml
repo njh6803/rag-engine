@@ -1,0 +1,44 @@
+# 티켓 27(더 보기와 주기 읽기)의 화면 시험 가운데, 구현 전의 코드에서도 초록이었거나 구현 뒤에 쓴 것이 정말 그 동작을 재는지
+# 코드를 깨뜨려 본다. 구현 전에 빨강을 본 시험은 고르지 않았다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/evaluation_paging_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "다음 쪽을 읽는 사이에 지운 일이 있어도 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx"]
+expect = "red"
+expect_output = ["to have a length of 60 but got 61"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/index.ts"
+old = '''    } while (refreshes.current !== before);'''
+new = '''    } while (refreshes.current < before);'''
+
+[[mutation]]
+name = "거르기를 바꾼 뒤에 온 다음 쪽을 지금 보는 표에 둔다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx"]
+expect = "red"
+expect_output = ["Unable to find role=\"table\" and name \"질의\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/index.ts"
+old = '''        if (showing.current === scope) {'''
+new = '''        if (showing.current !== null) {'''
+
+[[mutation]]
+name = "늘린 뒤에도 주기 읽기는 첫 쪽만 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx"]
+expect = "red"
+expect_output = ["expected [ false ] to deeply equal [ false, true ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/index.ts"
+old = '''  return Math.max(1, Math.ceil((shown?.rows.length ?? 0) / PAGE_SIZE));'''
+new = '''  return Math.max(1, Math.min(1, shown?.rows.length ?? 0));'''
