@@ -12,6 +12,6 @@
 - [ ] 점검이 본 것(`details`)에 Qdrant의 버전과 호스트와 포트를, 사실 칸 `knowledge_bases`에 사본의 모습과 남은 표시를 더한다. 데이터베이스에 적힌 값과 같은지 본다. 묶음의 형식 번호는 1 그대로다.
 - [ ] 진단 묶음의 검색 시간에 단계 `qdrant`를 더한다. 이 기능 전에 적힌 빈 행은 이 단계의 셈에서 뺀다(장면 "검색 시간의 기록"의 뒷부분. `tests/adapters/test_search_timing_latency_report.py`).
 - [ ] Qdrant가 정상일 때, 닿지 않을 때(이름이 풀리지 않는 주소와 연결을 거부하는 포트), 키가 다를 때, 자리가 없을 때, 그 밖에 거절할 때와 사본을 채우는 때의 결과 코드와 원인 문장을 시험한다. 묶음 어디에도 비밀 키의 글자가 없는지 함께 본다.
-- [ ] 점검의 차례와 결과 코드의 수를 단언하는 시험(`tests/app/test_diag_bundle_completeness.py`, `web/apps/admin/format/diagnostics.test.ts`)은 새 값으로 먼저 고쳐 실패하는 것을 본 뒤 코드를 고친다. 시스템 화면의 상자가 여덟 점검을 보이는지와, 옛 묶음에서 "확인 못 함"으로 보이는지 본다.
+- [ ] 점검의 차례와 결과 코드의 수를 단언하는 시험(`tests/app/test_diag_bundle_completeness.py`, `web/apps/admin/format/diagnostics.test.ts`)은 새 값으로 먼저 고쳐 실패하는 것을 본 뒤 코드를 고친다. `CreateDiagBundleDeps`를 직접 만드는 시험에는 사본 포트를 넘기는 인자만 더한다(사용자가 허락한 준비 줄. 명세 "Testing Decisions"). 시스템 화면의 상자가 여덟 점검을 보이는지와, 옛 묶음에서 "확인 못 함"으로 보이는지 본다.
 - [ ] 설치 안내의 진단 묶음 점검 목록을 고치고, `diag-bundle`의 명세에서 점검과 결과 코드의 수와 차례를 적은 문장과 원인 문장의 표에 바뀐 곳을 가리키는 표시를 단다.
 - [ ] 계약 파일이 바뀌면 화면의 API 코드와 함께 같은 커밋에서 다시 만든다. 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
