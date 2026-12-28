@@ -39,12 +39,8 @@ expect_output = ["<OverallStatus.FAILED: 'failed'> != <OverallStatus.INDEXED: 'i
 
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
-old = '''            and state.chunk_count > 0
-        ):
-            searchable = True'''
-new = '''            and state.chunk_count > 0
-        ):
-            searchable = False'''
+old = '''            searchable = True'''
+new = '''            searchable = False'''
 
 [[mutation]]
 name = "세대를 보지 않고 저장한 파싱 결과의 문서를 parsed로 쓴다"

@@ -44,6 +44,9 @@
 | `convert_check.py`(출력 `convert_check_out.txt`. 바꾸는 명령의 결과는 `convert_out.txt`, `convert_dist_out.txt`, `convert_hwp3_out.txt`) | rhwp가 다시 저장한 HWP를 python-hwpx로 읽으면 원본과 같은 글과 표가 나오는지 센다 | ADR 0037 "배포용, 암호, 옛 형식" | 후보 이미지에서 바꾸고 저장소 환경에서 견준다 | python-hwpx 7.4.0(출력 1행), rhwp 0.9.3 |
 | `hwp3_text.py`(출력 `hwp3_text_out.txt`) | HWP 3.0을 rhwp로 바꿔 python-hwpx로 읽은 글을 짝 PDF와 kordoc의 글에 견준다 | ADR 0037 "배포용, 암호, 옛 형식" | 짝 이미지, 국회 문서, 바꾼 사본, JSON 폴더 | python-hwpx 7.4.0, pypdfium2 5.15.2(출력 1행), rhwp 0.9.3, kordoc 4.26.6 |
 | `make_fixture.py`(출력 `make_fixture_out.txt`) | 시험용 HWP 5.0 파일을 우리가 만들 수 있는지, 암호가 걸린 HWP와 HWPX를 두 도구가 무엇으로 알리는지 본다. 글은 스크립트가 지은 것이다 | ADR 0037 "배포용, 암호, 옛 형식", Consequences | 짝 이미지 | python-hwpx 7.4.0(출력 1행), rhwp 0.9.3 |
+| `hwp3_password_flag.py`(출력 `hwp3_password_flag_out.txt`) | HWP 3.0 파일에서 암호 칸이 어느 바이트에 있는지, 그 칸만 바꾼 사본을 rhwp가 어떤 종료 코드로 거절하는지 본다. 암호를 실제로 건 문서가 아니라 표시만 바꾼 사본이다 | 명세 "암호와 배포용", ADR 0037 이력 2026-12-24 | 짝 이미지, 국회 문서 | rhwp 0.9.3 |
+| `pages_json_memory.py`(출력 `pages_json_memory_out.txt`, `pages_json_memory_cap_out.txt`) | `measure.mjs`가 남긴 rhwp의 출력 다섯을 파이썬으로 통째로 읽을 때 잡는 메모리가 파일 크기의 몇 배인지 잰다. 둘째 출력은 가장 큰 출력을 열다섯 번 이어 붙여 상한(64MB)만 하게 만든 JSON을, 예약 주소 공간을 2048MB로 막은 채 통째로 읽은 것이다. 실제 문서의 출력이 아니라 같은 출력을 되풀이한 것이다. 문서의 글과 JSON의 키는 찍지 않는다 | 명세 "한글 문서를 읽는 차례"의 출력 크기 상한 | 짝 이미지, `measure.mjs`가 JSON을 남긴 폴더 | Python 3.12.16(출력 1행) |
+| `rhwp_file_limit.py`(출력 `rhwp_file_limit_out.txt`) | 파일 크기 한도(`RLIMIT_FSIZE`)를 건 프로세스가 띄운 rhwp가 한도에서 어떻게 끝나는지 본다. 문서마다 한도 없이 한 번, 한도를 걸고 한 번 쪽 구하기 명령을 돌려 종료 코드와 출력의 크기를 찍는다. 바꾸기 명령은 돌리지 않는다. 문서의 글과 이름은 찍지 않는다 | 명세 "한글 문서를 읽는 차례"의 rhwp가 쓰는 동안의 크기 | 짝 이미지, 공개 평가 묶음의 보고서 폴더(`evals/public-docs/documents/reports`)의 HWPX 넷 | rhwp 0.9.3 |
 | `pair_run.py`(출력 `pair_run_out.txt`, `pair_run_hwp3_out.txt`) | 글은 python-hwpx로, 쪽은 rhwp로 읽는 길을 작업자 이미지 안에서 끝까지 돌리는 시제품이다. 시간과 메모리, 쪽이 붙은 블록의 수를 찍는다 | ADR 0037 "두 도구의 일", "제품에 넣는 것" | 짝 이미지, 문서 폴더 | python-hwpx 7.4.0, rhwp 0.9.3 |
 | `rhwp_licenses.py`(출력 `rhwp_licenses_out.txt`) | rhwp에 묶인 부품의 라이선스를 센다. 글자 폭 숫자를 뽑은 글꼴 파일이 OFL로도 나눠 주는 파일과 같은지 해시로 견준다 | ADR 0037 "제품에 넣는 것" | 저장소의 파이썬과 인터넷 접속. 받는 것은 부품 목록과 해시 목록이고 보내는 것은 공개 부품의 이름과 번호다 | rhwp 0.9.3(출력 1행), 2026-12-24의 공개 색인 deps.dev |
 
@@ -57,6 +60,7 @@
 | `linux_cost.py`(출력 `linux_cost_740_out.txt`) | python-hwpx가 HWP 5.0을 읽는 데 드는 시간과 메모리를 작업자 이미지에서 잰다 | ADR 0037 "두 도구의 일" | 제품의 작업자 이미지, 7.4.0을 푼 폴더, HWP 10건 | python-hwpx 7.4.0(줄마다 찍힌다) |
 | `holders.py`(출력 `holders_out.txt`) | 본문과 표 밖에 있는 글(글상자, 각주, 미주, 머리말, 꼬리말)이 얼마나 되는지 센다 | ADR 0037 "읽는 글" | 저장소 환경, HWP 10건과 보고서 HWPX 넷 | python-hwpx 7.4.0(출력 1행) |
 | `auto_numbers.py`(출력 `auto_numbers_out.txt`) | 한글이 자동으로 매기는 번호가 붙은 문단이 얼마나 되는지 센다 | ADR 0037 "읽는 글" | 저장소 환경 또는 짝 이미지. 배포용 문서는 `rhwp convert`로 푼 것을 준다 | python-hwpx 7.4.0(출력 1행) |
+| `number_count.py`(출력 `number_count_out.txt`, `number_count_report_out.txt`) | 자동 번호를 파일의 번호 정의만으로 셈해, 번호가 적힌 목차의 줄과 맞는지 센다. 글자와 숫자만 남겨 견주므로 번호의 점과 괄호 같은 기호가 맞는지는 보지 않는다. 첫 출력은 한컴 문서 넷(`rhwp convert`로 푼 사본), 둘째 출력은 공개 보고서 HWPX 하나다. 둘째는 목차로 고른 줄이 표의 목록이고 번호가 붙은 문단이 참고문헌이라 맞춰 볼 것이 없었다(손으로 봤다) | 명세 "읽는 글" | 저장소 환경(공개 보고서) 또는 짝 이미지와 7.4.0을 푼 폴더(한컴 문서) | python-hwpx 7.4.0(출력 1행) |
 | `inline_marks.py`(출력 `inline_marks_out.txt`, `inline_marks_6110_out.txt`) | 덧말과 글자 겹침의 글이 문단의 글에 들어 있는지 센다 | ADR 0037 "읽는 글" | 저장소 환경(6.11.0은 `--with` 없이) | python-hwpx 7.4.0, 6.11.0(출력마다 1행) |
 | `same_hanja.py`(출력 `same_hanja_out.txt`, `same_hanja_hwp3_out.txt`) | 같은 한자의 다른 코드가 문서에 얼마나 있는지, 키워드 검색과 임베딩이 둘을 같은 낱말로 보는지 본다 | ADR 0037 "읽는 글" | 저장소 환경과 `--with "tokenizers==1.0.0"`, bge-m3의 `tokenizer.json`. 국회 문서는 짝 이미지 | python-hwpx 7.4.0, kiwipiepy 0.24.1(출력마다 1행), tokenizers 1.0.0 |
 | `caption_numbers.py`(출력 `caption_numbers_out.txt`) | 표와 그림의 제목(캡션)에 든 자동 번호를 라이브러리가 글로 내는지, 파일에 번호가 적혀 있는지 센다 | ADR 0037 "읽는 글" | 저장소 환경, HWP 10건과 보고서 HWPX 넷 | python-hwpx 7.4.0(출력 1행) |
@@ -67,6 +71,7 @@
 |---|---|---|---|---|
 | `table_tokens.py`(출력 `table_tokens_out.txt`, `table_tokens_forms_out.txt`) | 표를 조각의 글로 적는 모양 아홉의 bge-m3 토큰 수, 기본 조각 크기 512토큰을 넘는 표의 수, 키워드 색인에 들어가는 낱말의 수를 견준다. 첫 출력은 공개 보고서 HWPX 넷(표 358개), 둘째 출력은 법령 서식 HWP 셋(표 30개)이다 | ADR 0044 "표의 글 모양", "합쳐진 칸과 머리 행" | 저장소의 `uv` 환경과 `tokenizers==1.0.0`, bge-m3의 `tokenizer.json`(모델 저장소 `BAAI/bge-m3`, sha256 `21106b6d7dab2952c1d496fb21d5dc9db75c28ed361a05f5020bbba27810dd08`). 첫 출력의 폴더는 `evals/public-docs/documents/reports`(받는 법은 `evals/public-docs/documents.json`), 둘째는 `law-01`·`law-02`·`law-03`만 둔 폴더다 | tokenizers 1.0.0(출력 1행), python-hwpx 6.11.0과 kiwipiepy 0.24.1(손으로 봤다), 저장소 커밋 `7e7b9924` |
 | `table_shapes.py`(출력 `table_shapes_out.txt`) | 표를 생김새로 갈라 센다. 한 칸짜리, 한 열짜리, 한 줄짜리, 그 밖의 격자 표와, 한 행을 통째로 차지하며 본문을 담은 칸, 캡션이다 | ADR 0044 "표로 읽지 않는 표", "조각보다 긴 표" | 저장소 환경과 `--with "tokenizers==1.0.0"`, `tokenizer.json`, HWP 10건과 보고서 HWPX 넷 | python-hwpx 7.4.0, tokenizers 1.0.0(출력 1행) |
+| `table_marks_keywords.py`(출력 `table_marks_keywords_out.txt`) | 명세가 정한 꼴의 마크다운 표와 HTML 표를 제품의 키워드 함수에 넣어, 기호와 태그가 키워드 토큰에 드는지 센다. 문서가 아니라 스크립트가 지은 표 하나를 쓴다 | 명세 "키워드" | 저장소 환경 | kiwipiepy 0.24.1(출력 1행) |
 | `header_rows.py`(출력 `header_rows_out.txt`) | 머리 행을 모양으로 어림한 것이 파일의 표시와 맞는지, 어림한 행의 수가 얼마인지 센다 | ADR 0044 "합쳐진 칸과 머리 행" | 저장소 환경, HWP 10건과 보고서 HWPX 넷 | python-hwpx 7.4.0(출력 1행) |
 | `side_by_side.py`(출력 `side_by_side_out.txt`, `side_by_side_hwp3_out.txt`) | 긴 글을 나란히 놓은 한 줄짜리 표를 가르는 기준 둘과, 조각보다 길 때 나누는 방법 둘을 견준다. 조각의 상한은 글자 수로 어림했고(네트워크를 끊은 이미지에 토큰을 세는 라이브러리가 없다), 두 방법 모두 그 상한을 넘는 조각을 만들지 않는다 | ADR 0044 "표로 읽지 않는 표", "조각보다 긴 표" | 저장소 환경(공공 문서) 또는 짝 이미지(국회 문서) | python-hwpx 7.4.0(출력 1행) |
 | `split_rows.py`(출력 `split_rows_out.txt`) | 넓은 본문 칸에서 표를 나누면 뒤쪽 표가 열 이름을 잃는 일이 얼마나 되는지 센다 | ADR 0044 "표로 읽지 않는 표" | 저장소 환경, HWP 10건과 보고서 HWPX 넷 | python-hwpx 7.4.0(출력 1행) |
@@ -118,11 +123,14 @@
 - **두 칸을 같은 수로 나누면 짝이 훨씬 덜 흩어진다.** 국회 문서에서 400자로 나눌 때, 칸의 차례대로 채우면 조각 415개 가운데 119개에만 두 칸의 글이 함께 있고, 같은 수로 나누면 424개 가운데 413개에 함께 있다. "제59조"처럼 두 칸에 한 번씩 나오는 머리말이 같은 조각에 드는 것은 385개 가운데 49개에서 315개로 는다(`side_by_side_hwp3_out.txt` 12행). 한쪽 칸의 글만 든 11개 가운데 8개는 빠진 칸의 토막이 조각의 수보다 적고, 3개는 토막의 길이가 고르지 않아 한쪽으로 몰렸다(손으로 봤다).
 - **넓은 본문 칸에서 표를 나눠도 열 이름을 잃는 일은 거의 없다.** 나뉘는 표 304개에서 넓은 칸의 뒤에 남는 부분이 79개이고, 그 가운데 칸 나눔이 원래 머리 행과 같은 것은 한 줄짜리 1개다(`split_rows_out.txt` 16행).
 - **PDF의 한 줄짜리 표는 대부분 이어진 줄이 아니다.** 공개 PDF 13건의 표 234개 가운데 한 줄짜리가 52개, 한 열짜리가 14개이고, 이웃한 쪽의 표에서 이어진 것으로 보이는 것은 4개와 2개다(`pdf_tables_out.txt` 15행).
+- **마크다운 표의 기호는 키워드에 들지 않고 HTML 표의 태그는 든다.** 스크립트가 지은 네 행짜리 표 하나를 제품의 키워드 함수에 넣었다. 마크다운으로 적은 글에서는 토큰이 25개로 칸의 글만 넣었을 때와 수가 같고, 다른 것은 낱말 하나가 다르게 갈린 것뿐이다(`table_marks_keywords_out.txt` 2·3행). HTML로 적은 글에서는 `td` 14번, `tr` 8번, `th` 6번과 속성의 이름, 엔티티의 이름이 토큰으로 나오고, 태그를 빈칸으로 바꾸고 엔티티를 되돌리면 칸의 글만 넣었을 때와 같다(5·6행).
 
 ### 시간, 메모리, 크기
 
 - **두 도구를 이어 돌린 시제품.** 제품의 파서처럼 예약 주소 공간을 2,048MB로 막고 돌렸고, rhwp도 그 한도를 물려받는다. 660쪽이 넘는 `report-01`은 30.23초(쪽 4.49초, 읽기 25.74초)이고 메모리는 저마다 가장 많이 쓴 값으로 파이썬 856MB, rhwp 221MB다(`pair_run_out.txt` 1행). 다음으로 큰 `report-02`는 6.11초다(9행). 배포용은 0.59~4.86초(11~14행), HWPX는 0.61~3.46초(15~18행), HWP 3.0은 0.20~1.85초다(`pair_run_hwp3_out.txt`). 읽은 블록에는 모두 쪽이 붙었다. python-hwpx만의 시간과 메모리는 `report-01`에서 18.36초와 826MB다(`linux_cost_740_out.txt` 10행). 단독 설치의 작업자처럼 루트를 읽기 전용으로 붙이고 `/tmp`만 쓰게 한 컨테이너에서도 쪽과 블록의 수가 같다(손으로 봤다. 공공 문서 셋과 한컴 문서 둘을 `docker run`에 `--read-only --tmpfs /tmp`를 더해 돌렸다).
 - **kordoc은 훨씬 빠르다.** `report-01`을 2.9초에 읽고 메모리는 530MB다(`measure_out.txt` 10행).
+- **rhwp의 출력은 가장 큰 것이 4.5MB쯤이다.** `report-01`에서 문단마다 놓인 쪽을 낸 출력이 4,488KB다(`measure_out.txt` 40행). 그런 출력 다섯을 파이썬으로 통째로 읽을 때 잡은 메모리는 파일 크기의 6.2~8.1배다(`pages_json_memory_out.txt` 2~6행). 가장 큰 출력을 열다섯 번 이어 붙인 67,319KB짜리 JSON은 예약 주소 공간을 2048MB로 막은 채로도 끝까지 읽혔고, 그때 예약한 주소 공간은 573MB였다(`pages_json_memory_cap_out.txt` 2행). 실제 문서의 출력이 아니라 같은 출력을 되풀이한 것이다.
+- **파일 크기 한도를 걸면 rhwp는 한도에서 신호로 끝난다.** 공개 평가 묶음의 HWPX 넷에서 한도 없이 돌린 쪽 구하기의 출력은 250~1,096KB였다. 한도를 64KB로 걸자 넷 모두 종료 코드가 -25(`SIGXFSZ`)이고 출력은 64KB에서 멈췄다(`rhwp_file_limit_out.txt` 1~4행). 바꾸기 명령으로는 재지 않았다.
 - **이미지에 더해지는 크기.** 작업자 이미지는 525,707,495바이트에서 610,088,411바이트로 84,380,916바이트 커진다(손으로 봤다. `docker image inspect`의 `Size`). kordoc을 넣으려면 Node 122MB와 패키지 77MB가 든다(손으로 봤다. `docker run --rm hwp-binary-parsers du -sm /usr/local/bin/node /opt/kordoc /opt/rhwp`).
 - **글꼴은 없어도 된다.** 글꼴 폴더를 비운 컨테이너와 그대로 둔 컨테이너에서 `rhwp dump-pages --json`의 출력이 `report-01`을 뺀 아홉 문서에서 바이트까지 같다(손으로 봤다. `docker run`에 `--tmpfs /usr/share/fonts`를 더해 해시를 견주었다). 글꼴을 다루는 라이브러리 둘(libfontconfig, libfreetype)은 있어야 켜진다.
 - **환경 변수는 하나면 된다.** 환경을 모두 비우고 웹 글꼴을 끄는 변수만 남겨도, 공공 문서 셋의 `rhwp dump-pages --json`과 한컴 문서 둘의 `rhwp convert`가 낸 것이 바이트까지 같다(손으로 봤다. `env -i RHWP_WEBFONT_OFFLINE=1`로 돌려 `cmp`로 견주었다).
@@ -138,7 +146,8 @@
 
 - 한글 프로그램이 보여 주는 쪽과의 대조. 기준으로 삼은 것은 기관이 함께 올린 PDF와, 파일에 저장된 줄 위치와, 목차에 적힌 번호다.
 - DRM이 걸린 HWP와 배포용으로 저장한 HWPX. 표본이 없다. 라이브러리의 오류 코드는 소스를 읽은 것이다(python-hwpx 7.4.0의 `hwpx/errors.py`, `hwpx/opc/security.py`).
-- 암호가 걸린 HWP 3.0, 3.0보다 옛 형식, HWPML. rhwp는 머리가 정확히 `HWP Document File V3.00`일 때만 옛 형식을 연다(rhwp 0.9.3의 `src/parser/hwp3/mod.rs` 4430행을 읽었다).
+- 실제로 암호를 건 HWP 3.0. 표본이 없다. 명세 세션이 암호 칸만 바꾼 사본으로 rhwp의 종료 코드를 봤다(`other-parsers/hwp3_password_flag_out.txt`).
+- 3.0보다 옛 형식, HWPML. rhwp는 머리가 정확히 `HWP Document File V3.00`일 때만 옛 형식을 연다(rhwp 0.9.3의 `src/parser/hwp3/mod.rs` 4430행을 읽었다).
 - 국회가 아닌 기관의 HWP 3.0. 열 건 모두 1999~2001년의 국회 의안 문서다.
 - 손상된 파일. python-hwpx는 손상된 곳을 건너뛰고 알리는 칸(`conversion_report.damaged`)이 있지만 그런 표본이 없다.
 - rhwp의 Windows용 실행 파일. 같은 릴리스에 `rhwp-v0.9.3-windows-x86_64.zip`이 있는 것만 봤다. 이 프로브는 모두 리눅스용을 컨테이너에서 돌린 것이다.

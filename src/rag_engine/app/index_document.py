@@ -6,7 +6,8 @@
    까닭이 없는 지식베이스에 남은 `pending`을 걷는다(`clear_stranded_pending`). 색인할 문서면 앞
    결과로 남은 색인 상태가 있는 버전의 지식베이스 행을 잠근 뒤(`previous_result`) 작업 행 조건을
    본다. 지워진 문서이거나 지움 표시가 선 원천의 문서면 거기서 성공으로 끝낸다. 아니면 앞 결과의
-   색인 상태를 지우고, 세대를 올려 작업 행에 적는다. 그때의 내용 해시와 원본 경로를 기억한다.
+   색인 상태를 치우고(현재 버전의 것은 지우고 만드는 중인 버전의 것은 `pending`으로 바꾼다),
+   세대를 올려 작업 행에 적는다. 그때의 내용 해시와 원본 경로를 기억한다.
 2. 파싱 결과가 없거나, 파싱한 내용 해시가 다르거나, 파서 버전이 바뀌었으면 원본을 파싱해 파싱 결과
    행을 쓰고 문서 상태를 `parsed`로 쓴다. 저장해 둔 파싱 결과를 다시 쓸 때도 색인할 글이 있으면
    문서 상태를 `parsed`로 쓴다.
@@ -55,7 +56,11 @@ from datetime import datetime
 from uuid import UUID
 
 from rag_engine.app.create_backup import CreateBackupDeps
-from rag_engine.app.index_failure import mark_version_failed
+from rag_engine.app.index_failure import (
+    check_building_switches,
+    drop_stale_results,
+    mark_version_failed,
+)
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.keyword_copy import read_copy_sources, rebuild_keywords
 from rag_engine.app.live_versions import live_index_versions, unservable_current_ids
@@ -100,6 +105,7 @@ from rag_engine.domain.ports import (
     IndexMaintenance,
     JobOutcome,
     KeywordTokenizer,
+    RelevanceJudge,
     SearchTimingStore,
     Transaction,
     UnitOfWork,
@@ -136,6 +142,9 @@ class IndexDocumentDeps:
     # 백업 작업을 만드는 데 쓰는 것. 작업자의 조립만 채우고, 비어 있으면 백업 작업을 처리하지
     # 못한다.
     backup: CreateBackupDeps | None = None
+    # 검색 평가의 관련성 판정기. 설치에 판정기의 설정 셋이 모두 있을 때만 작업자의 조립이 채운다.
+    # 부르는 작업은 eval-screen 티켓 23이 짓고, 그 전에는 아무 작업도 부르지 않는다.
+    judge: RelevanceJudge | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,7 +258,7 @@ async def _raise_generation(deps: IndexDocumentDeps, job: Job) -> _Claim | None:
             return None
         document = target
         for version in previous:
-            await transaction.index.delete_state(document.id, version.id)
+            await _forget_previous_result(transaction, document, version, deps.now())
         generation = document.generation + 1
         await transaction.documents.update(
             replace(document, generation=generation, modified_at=deps.now())
@@ -265,6 +274,28 @@ async def _raise_generation(deps: IndexDocumentDeps, job: Job) -> _Claim | None:
             key=document.key,
             status=document.status,
         )
+
+
+async def _forget_previous_result(
+    transaction: Transaction, document: Document, version: IndexVersion, now: datetime
+) -> None:
+    """문서를 다시 맡을 때 앞 결과의 색인 상태를 치운다. 만드는 중인 버전은 지우지 않고
+    `pending`으로 바꾼다. 지우면 전환 검사가 이 문서를 기다리지 않아, 다시 처리하는 사이에 버전이
+    바뀌거나 물러난다."""
+    if version.status is not IndexVersionStatus.BUILDING:
+        await transaction.index.delete_state(document.id, version.id)
+        return
+    await transaction.index.save_state(
+        IndexState(
+            document_id=document.id,
+            index_version_id=version.id,
+            status=IndexStateStatus.PENDING,
+            chunk_count=0,
+            built_content_hash=None,
+            error_code=None,
+            updated_at=now,
+        )
+    )
 
 
 def _indexable(document: Document | None, source: Source | None) -> Document | None:
@@ -434,6 +465,7 @@ async def _record_skipped(
                     updated_at=deps.now(),
                 )
             )
+        for version in targets.writable:
             if version.status is IndexVersionStatus.BUILDING:
                 await check_version_switch(transaction, version)
 
@@ -441,19 +473,19 @@ async def _record_skipped(
 async def _record_permanent_failure(
     deps: IndexDocumentDeps, job: Job, claim: _Claim, failure: PermanentFailure
 ) -> None:
-    """파싱의 영구 실패를 문서와 색인에 적는다. 세대가 같을 때만 문서 상태를 `failed`와 그 코드로
-    쓰고, 살아 있는 버전마다 그 문서의 조각을 지우고 색인 상태 `failed`를 쓴다. 옛 조각을 두면 지금
-    내용과 다른 글이 검색에 남는다. 세대가 다르면 새 내용을 맡은 쪽이 문서를 맞추므로 문서도 조각도
-    색인 상태도 건드리지 않는다. 호출한 쪽이 실패를 다시 올려 작업이 재시도 없이 `failed`로
-    끝난다."""
+    """파일 읽기와 파싱의 영구 실패를 문서와 색인에 적는다. 세대가 같을 때만 문서 상태를 `failed`와
+    그 코드로 쓰고, 살아 있는 버전마다 `mark_version_failed`를 부른다(지금 내용의 것이 아닌 조각만
+    지우고, `source_changed`는 모두 지운다). 모두 쓴 뒤에 전환 검사를 부른다. 세대가 다르면 새
+    내용을 맡은 쪽이 문서를 맞추므로 문서도 조각도 색인 상태도 건드리지 않는다. 호출한 쪽이 실패를
+    다시 올려 작업이 재시도 없이 `failed`로 끝난다."""
     async with deps.unit_of_work.begin() as transaction:
         document = await transaction.documents.lock(job.index_document_id)
         if document is None or document.generation != claim.generation:
             await hold_attempt(transaction, job)
             return
-        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
-        # `FOR UPDATE`로 잠그므로 만드는 중인 버전이 든 지식베이스는 처음부터 고치는 잠금으로
-        # 잡는다. 잠근 뒤에 소속과 버전을 다시 읽는다(`lock_targets`).
+        # 만드는 중인 버전에 쓰면 전환 검사가 그 지식베이스 행을 `FOR UPDATE`로 잠그므로 만드는 중인
+        # 버전이 든 지식베이스는 처음부터 고치는 잠금으로 잡는다. 잠근 뒤에 소속과 버전을 다시
+        # 읽는다(`lock_targets`).
         targets = await lock_targets(transaction, claim.group_id, Exclusive.BUILDING)
         await hold_attempt(transaction, job)
         if targets.unreached:
@@ -472,7 +504,8 @@ async def _record_permanent_failure(
             )
         )
         for version in targets.writable:
-            await mark_version_failed(transaction, document.id, version, failure.code, deps.now())
+            await mark_version_failed(transaction, document, version, failure.code, deps.now())
+        await check_building_switches(transaction, targets.writable)
 
 
 def _is_reusable(saved: DocumentContent, content_hash: str, current: ParserVersion | None) -> bool:
@@ -549,7 +582,7 @@ async def _replace_chunks(
             writable: dict[UUID, IndexVersion] = {}
             for version in targets.writable:
                 if version.id in unservable:
-                    await _drop_stale_chunks(transaction, document, version)
+                    await drop_stale_results(transaction, document, version)
                 else:
                     writable[version.id] = version
             prepared_ids = {material.version.id for material in prepared}
@@ -565,11 +598,10 @@ async def _replace_chunks(
             )
             if document.status is not DocumentStatus.PARSED:
                 await transaction.documents.update(_as_parsed(document, deps.now()))
-            for version, code in rejected:
-                if version.id in writable:
-                    await mark_version_failed(
-                        transaction, document.id, writable[version.id], code, deps.now()
-                    )
+            # 새 조각을 만든 버전부터 쓴다. 만드는 중인 버전의 실패는 현재 버전의 지금 내용의
+            # 조각을 옮겨 담으므로, 현재 버전을 먼저 새로 써야 옮길 것이 있다. 전환 검사는 모두 쓴
+            # 뒤에 부른다.
+            written: list[IndexVersion] = []
             for material in prepared:
                 target = writable.get(material.version.id)
                 if target is None:
@@ -605,26 +637,18 @@ async def _replace_chunks(
                         updated_at=deps.now(),
                     )
                 )
+                written.append(target)
+            for version, code in rejected:
+                if version.id in writable:
+                    target = writable[version.id]
+                    await mark_version_failed(transaction, document, target, code, deps.now())
+                    written.append(target)
+            for target in written:
                 if target.status is IndexVersionStatus.BUILDING:
                     await check_version_switch(transaction, target)
     finally:
         timer.write_ms += _elapsed_ms(started)
     return failure_code
-
-
-async def _drop_stale_chunks(
-    transaction: Transaction, document: Document, version: IndexVersion
-) -> None:
-    """새 조각을 만들지 않는 현재 버전(`unservable_current_ids`)에서, 지금 내용으로 만든 것이 아닌
-    문서의 조각을 지운다(원칙 VI). 지금 내용의 조각은 원천과 어긋나지 않아 남긴다. 색인 상태는
-    `indexed`였던 것만 지운다. `failed`를 지우면 문서의 실패 표시가 까닭 없이 사라진다."""
-    state = await transaction.index.get_state(document.id, version.id)
-    indexed = state if state is not None and state.status is IndexStateStatus.INDEXED else None
-    if indexed is not None and indexed.built_content_hash == document.content_hash:
-        return
-    await transaction.index.delete_chunks(document.id, version.id)
-    if indexed is not None:
-        await transaction.index.delete_state(document.id, version.id)
 
 
 async def _prepare(

@@ -287,6 +287,9 @@ class KnowledgeBase:
     # 이 지식베이스가 리랭커를 쓰기로 했는지. 설치에서 리랭커를 뺐다가 다시 넣어도 기억한다. 리랭커
     # 주소와 모델은 설치가 정하고 이 값이 참일 때만 적힌다(ADR 0029).
     reranker_enabled: bool
+    # 이 지식베이스의 질의와 조각의 글을 설치 밖의 LLM으로 보내 관련성을 판정해도 되는지. 새
+    # 지식베이스는 늘 거짓으로 시작하고 수정으로만 켠다(eval-screen 명세 "LLM 관련성 판정").
+    llm_export_allowed: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -494,7 +497,8 @@ class Chunk:
 class StoredChunk:
     """저장한 조각에서 읽은 칸. 키워드는 `tsvector`로 저장돼 만든 글이 없으므로 `Chunk`와 다르다.
     토크나이저 버전만 다른 버전이 임베딩을 그대로 복사하고 키워드만 다시 만들 때 쓴다.
-    `source_content_hash`는 조각을 만든 원본의 내용 해시다."""
+    `source_content_hash`는 조각을 만든 원본의 내용 해시다. `old_settings`는 재색인에서 새 조각을
+    만들지 못해 앞 색인 버전에서 옮겨 담은 조각이면 참이다."""
 
     ordinal: int
     text: str
@@ -502,6 +506,7 @@ class StoredChunk:
     location: ChunkLocation
     embedding: tuple[float, ...]
     source_content_hash: str
+    old_settings: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -704,14 +709,17 @@ class CandidateScan(StrEnum):
 class DiagnosedHit:
     """진단용 검색의 줄 하나. 후보(`hit`)에 단계마다의 순위를 더한 것이다. `ordinal`은 그 문서
     안에서 조각의 순번이고, `vector_rank`와 `keyword_rank`는 그 쪽 후보에 들지 못했으면 `None`이다.
-    `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 리랭크 점수는 `hit`에 평가
-    유스케이스가 `dataclasses.replace`로 붙인다."""
+    `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 합친 점수는 `hit.rrf_score`다.
+    `vector_score`는 질의 벡터와의 코사인 유사도(1에서 코사인 거리를 뺀 값)이고 `keyword_score`는
+    키워드 순위를 매긴 `ts_rank_cd` 값이며, 그 쪽 후보에 들지 못했으면 `None`이다."""
 
     hit: SearchHit
     ordinal: int
     vector_rank: int | None
     keyword_rank: int | None
     fused_rank: int
+    vector_score: float | None = None
+    keyword_score: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

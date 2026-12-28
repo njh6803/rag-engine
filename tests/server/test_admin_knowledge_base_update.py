@@ -15,6 +15,7 @@ import httpx
 import psycopg
 import pytest
 from tests.harness import RunningServer
+from tests.support.login_world import World, logged_in_cookie
 from tests.support.round_trip import (
     RoundTrip,
     error_body,
@@ -201,6 +202,7 @@ def test_청킹을_고치면_재색인이_필요해지고_현재_버전은_그�
         {"description": "새 설명"},
         {"min_score": MIN_SCORE},
         {"reranker_enabled": False},
+        {"llm_export_allowed": True},
     ],
 )
 def test_청킹_밖의_칸을_고치면_재색인_없이_바로_반영된다(
@@ -325,6 +327,41 @@ async def test_이름을_고친_뒤_문서_응답의_색인_줄이_같은_knowle
     assert [(i["knowledge_base_id"], i["knowledge_base"]) for i in body["indexes"]] == [
         (default_id, "전사 공통")
     ]
+
+
+def test_LLM으로_내보내기_허용을_켜면_목록과_상세에_보이고_다른_지식베이스는_그대로다(
+    round_trip: RoundTrip,
+) -> None:
+    server = round_trip.server
+    created = _create(server, {"name": "인사"}).json()
+
+    allowed = _patch(server, created["id"], {"llm_export_allowed": True})
+    kept = _patch(server, created["id"], {"description": "그대로"}).json()
+
+    assert allowed.status_code == 200
+    assert allowed.json() == created | {"llm_export_allowed": True}
+    assert kept["llm_export_allowed"] is True
+    listed = _get(server, KNOWLEDGE_BASES).json()["knowledge_bases"]
+    assert {item["name"]: item["llm_export_allowed"] for item in listed} == {
+        "default": False,
+        "인사": True,
+    }
+    assert _detail(server, created["id"]).json()["llm_export_allowed"] is True
+
+
+def test_LLM으로_내보내기_허용은_관리자와_시스템_관리자가_화면에서_바꿀_수_있다(
+    world: World,
+) -> None:
+    default_id = _default_id(world.server)
+    for name, wanted in (("bob", True), ("alice", False)):
+        response = httpx.patch(
+            f"{world.server.base_url}{KNOWLEDGE_BASES}/{default_id}",
+            json={"llm_export_allowed": wanted},
+            headers=logged_in_cookie(world, name),
+        )
+
+        assert response.status_code == 200, (name, response.text)
+        assert response.json()["llm_export_allowed"] is wanted, name
 
 
 def test_관리자가_아니면_거부한다(round_trip: RoundTrip) -> None:

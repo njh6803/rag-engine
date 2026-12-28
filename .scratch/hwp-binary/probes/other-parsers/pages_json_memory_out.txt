@@ -1,0 +1,6 @@
+python 3.12.16
+report-01.hwp.rhwp-pages.json	size_kb=4487 peak_kb=36317 ratio=8.1
+report-02.hwp.rhwp-pages.json	size_kb=3108 peak_kb=19260 ratio=6.2
+press-01.hwp.rhwp-pages.json	size_kb=290 peak_kb=1827 ratio=6.3
+report-01.hwp.rhwp-text.json	size_kb=1382 peak_kb=9677 ratio=7.0
+report-02.hwp.rhwp-text.json	size_kb=728 peak_kb=5098 ratio=7.0

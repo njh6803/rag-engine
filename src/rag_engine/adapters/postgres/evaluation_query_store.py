@@ -5,14 +5,16 @@
 글에 뒤 질의의 근거가 붙을 수 있다.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Final
 from uuid import UUID
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
+from rag_engine.domain.entities import DocumentStatus
 from rag_engine.domain.evaluation_queries import (
     EvaluationQuery,
     EvidenceKind,
@@ -21,6 +23,7 @@ from rag_engine.domain.evaluation_queries import (
     QueryStyle,
     TagPresence,
 )
+from rag_engine.domain.evidence_check import EvidenceDocument, LocationCheck, StoredEvidence
 from rag_engine.domain.identifiers import new_id
 
 _QUERIES: Final = tables.eval_queries.c
@@ -38,6 +41,12 @@ class PostgresEvaluationQueryStore:
             .where(_QUERIES.eval_set_id == set_id)
         )
         return (await self._connection.execute(statement)).scalar_one()
+
+    async def list_tags(self, set_id: UUID) -> list[str]:
+        tag = sa.func.unnest(_QUERIES.tags).label("tag")
+        found = sa.select(tag).where(_QUERIES.eval_set_id == set_id).subquery()
+        statement = sa.select(found.c.tag).distinct().order_by(found.c.tag)
+        return list((await self._connection.execute(statement)).scalars())
 
     async def next_position(self, set_id: UUID) -> int:
         statement = sa.select(sa.func.coalesce(sa.func.max(_QUERIES.position), 0) + 1).where(
@@ -68,7 +77,7 @@ class PostgresEvaluationQueryStore:
         return found[0] if found else None
 
     async def list_page(
-        self, set_id: UUID, query_filter: QueryFilter, limit: int, after: UUID | None
+        self, set_id: UUID, query_filter: QueryFilter, limit: int | None, after: UUID | None
     ) -> list[EvaluationQuery]:
         page = (
             sa.select(tables.eval_queries)
@@ -102,24 +111,100 @@ class PostgresEvaluationQueryStore:
             sa.delete(tables.eval_queries).where(_QUERIES.id == query_id)
         )
 
-    async def find_document_ids(
+    async def list_set_evidence(self, set_id: UUID) -> list[StoredEvidence]:
+        return await self._stored(_QUERIES.eval_set_id == set_id)
+
+    async def list_query_evidence(self, query_ids: Sequence[UUID]) -> list[StoredEvidence]:
+        return await self._stored(_QUERIES.id == sa.any_(sa.cast(list(query_ids), ARRAY(sa.Uuid))))
+
+    async def record_checks(self, checks: Mapping[UUID, LocationCheck]) -> None:
+        ids = list(checks)
+        await self._connection.execute(
+            sa.select(_EVIDENCE.id)
+            .where(_EVIDENCE.id == sa.any_(sa.cast(ids, ARRAY(sa.Uuid))))
+            .order_by(_EVIDENCE.id)
+            .with_for_update(key_share=True)
+        )
+        results = (
+            sa.func.unnest(
+                sa.cast(ids, ARRAY(sa.Uuid)),
+                sa.cast([check.found for check in checks.values()], ARRAY(sa.Boolean)),
+                sa.cast(
+                    [check.parsed_at for check in checks.values()],
+                    ARRAY(sa.DateTime(timezone=True)),
+                ),
+            )
+            .table_valued("id", "found", "parsed_at", name="results")
+            .render_derived()
+        )
+        await self._connection.execute(
+            sa.update(tables.eval_evidence)
+            .where(_EVIDENCE.id == results.c.id)
+            .values(check_found=results.c.found, checked_parsed_at=results.c.parsed_at)
+        )
+
+    async def find_documents(
         self, locators: Iterable[tuple[str, str]]
-    ) -> dict[tuple[str, str], UUID]:
-        wanted = sorted(set(locators))
-        if not wanted:
-            return {}
-        sources, documents = tables.sources.c, tables.documents.c
-        statement = (
-            sa.select(sources.name, documents.key, documents.id)
-            .select_from(tables.documents.join(tables.sources, documents.source_id == sources.id))
-            .where(
-                sources.deleted_at.is_(None),
-                documents.deleted_at.is_(None),
-                sa.tuple_(sources.name, documents.key).in_(wanted),
+    ) -> dict[tuple[str, str], EvidenceDocument]:
+        wanted = list(set(locators))
+        # 세트 하나의 기대 근거가 수만 건일 수 있어 짝마다 바인드 변수를 쓰지 않고 배열 둘로 넘긴다.
+        pairs = (
+            sa.func.unnest(
+                sa.cast([source for source, _ in wanted], ARRAY(sa.Text)),
+                sa.cast([key for _, key in wanted], ARRAY(sa.Text)),
+            )
+            .table_valued("source", "key", name="wanted")
+            .render_derived()
+        )
+        sources, documents = tables.sources, tables.documents
+        contents = tables.document_contents
+        statement = sa.select(
+            sources.c.name,
+            documents.c.key,
+            documents.c.id,
+            documents.c.group_id,
+            sa.or_(sources.c.deleted_at.is_not(None), documents.c.deleted_at.is_not(None)).label(
+                "deleted"
+            ),
+            contents.c.parsed_at,
+        ).select_from(
+            pairs.join(sources, sources.c.name == pairs.c.source)
+            .join(
+                documents,
+                sa.and_(documents.c.source_id == sources.c.id, documents.c.key == pairs.c.key),
+            )
+            # 기다리거나 실패했거나 건너뛴 문서에 남은 옛 파싱 결과는 지금 내용의 것이 아닐 수 있다.
+            .outerjoin(
+                contents,
+                sa.and_(
+                    contents.c.document_id == documents.c.id,
+                    documents.c.status == DocumentStatus.PARSED.value,
+                ),
             )
         )
         rows = await self._connection.execute(statement)
-        return {(row["name"], row["key"]): row["id"] for row in rows.mappings()}
+        return {
+            (row["name"], row["key"]): EvidenceDocument(
+                id=row["id"],
+                group_id=row["group_id"],
+                deleted=row["deleted"],
+                parsed_at=row["parsed_at"],
+            )
+            for row in rows.mappings()
+        }
+
+    async def _stored(self, condition: sa.ColumnElement[bool]) -> list[StoredEvidence]:
+        statement = (
+            sa.select(tables.eval_evidence)
+            .join(tables.eval_queries, _QUERIES.id == _EVIDENCE.query_id)
+            .where(condition)
+            .order_by(_QUERIES.position, _QUERIES.id, _EVIDENCE.position)
+        )
+        rows = await self._connection.execute(statement)
+        return [
+            StoredEvidence(row["id"], row["query_id"], _evidence(row), _check(row))
+            for row in rows.mappings()
+        ]
 
     async def _insert_evidence(self, query: EvaluationQuery) -> None:
         await self._connection.execute(
@@ -162,16 +247,24 @@ class PostgresEvaluationQueryStore:
             found = evidence.setdefault(row["id"], [])
             # 근거가 없는 질의는 바깥 결합의 근거 칸이 모두 비어 온다.
             if row["kind"] is not None:
-                found.append(
-                    ExpectedEvidence(
-                        row["source_name"],
-                        row["document_key"],
-                        EvidenceKind(row["kind"]),
-                        passage=row["passage"],
-                        page=row["page"],
-                    )
-                )
+                found.append(_evidence(row))
         return [_query(row, evidence[query_id]) for query_id, row in headers.items()]
+
+
+def _evidence(row: sa.RowMapping) -> ExpectedEvidence:
+    return ExpectedEvidence(
+        row["source_name"],
+        row["document_key"],
+        EvidenceKind(row["kind"]),
+        passage=row["passage"],
+        page=row["page"],
+    )
+
+
+def _check(row: sa.RowMapping) -> LocationCheck | None:
+    if row["checked_parsed_at"] is None:
+        return None
+    return LocationCheck(row["check_found"], row["checked_parsed_at"])
 
 
 def _query(row: sa.RowMapping, evidence: list[ExpectedEvidence]) -> EvaluationQuery:

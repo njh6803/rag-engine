@@ -333,6 +333,8 @@ def _real_settings_report(monkeypatch: pytest.MonkeyPatch) -> SettingsReport:
         "RAG_PG_TOOLS_PREFIX": f'["{MARKER}"]',
         "RAG_DEFAULT_EMBEDDING_URL": f"http://user:{MARKER}@embedding:8080/path?token={MARKER}",
         "RAG_ADMIN_PAGE_URL": f"http://admin:{MARKER}@admin:3000/path?token={MARKER}",
+        "RAG_JUDGE_URL": f"https://judge:{MARKER}@llm.example.org/v1?token={MARKER}",
+        "RAG_JUDGE_API_KEY": MARKER,
     }
     for name, value in planted.items():
         monkeypatch.setenv(name, value)
@@ -383,8 +385,9 @@ async def test_표지를_심은_다_찬_묶음의_글에_표지가_없다(monkey
     by_name = {entry["name"]: entry for entry in values if isinstance(entry, dict)}
     assert by_name["RAG_ADMIN_PAGE_URL"]["value"] == "admin:3000"
     assert by_name["RAG_DEFAULT_EMBEDDING_URL"]["value"] == "embedding:8080"
+    assert by_name["RAG_JUDGE_URL"]["value"] == "llm.example.org:443"
     assert by_name["RAG_SOURCES_DIR"]["value"] == "/mnt/sources"
-    assert settings["withheld"] == ["RAG_DATABASE_URL", "RAG_PG_TOOLS_PREFIX"]
+    assert settings["withheld"] == ["RAG_DATABASE_URL", "RAG_JUDGE_API_KEY", "RAG_PG_TOOLS_PREFIX"]
     # 표지를 심었어도 점검 일곱과 사실 칸 일곱은 다 든 묶음이다(자리가 비어서 초록인 시험이 아니다).
     checks = document["checks"]
     assert isinstance(checks, list)

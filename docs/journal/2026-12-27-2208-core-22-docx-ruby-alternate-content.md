@@ -88,6 +88,8 @@ PR 281. claude-review는 `9967cf7d`에 지적이 없었다. CodeRabbit은 첫 �
 - 커밋 `fde7b145`의 pre-commit에서 pytest를 포함한 검사가 통과했다(30분 30초). 파서 시험 98개가 통과했고 변이 8개(2·5·7~12번)는 모두 기대대로 빨강이었다.
 - `origin/dev`를 합치고(`8e82d6d0`, 충돌 없음) `tests/test_plan_status.py` 13개가 통과했다. 푸시 뒤 CI 검사가 모두 통과했다.
 - PR을 열 때 본문의 체크리스트와 확인 방법 자리가 `@@CHECKLIST@@`, `@@VERIFY@@`인 채로 올라갔다. 이번에 본문을 고치며 채웠다.
+- 둘째 회차의 회귀 둘을 고친 커밋 `e0dabad8`: 파서 시험 102개가 통과했고 변이 14개가 모두 기대대로 빨강이었다. pre-commit의 검사가 pytest를 포함해 통과했다(25분 25초).
+- 그 뒤 `origin/dev`(`4214f754`)를 합치다 회고 대기열 파일 둘이 충돌했다. 두 쪽의 회차를 모두 남겨 풀었다.
 
 ### 둘째 회차
 
@@ -114,7 +116,7 @@ core 21을 맡은 세션이 부탁한 기록이다. 아래 사실은 이 세션�
 - [PR 284](https://github.com/njh6803/rag-engine/pull/284)(core 21)는 dev에 `7cf11871`로 병합됐고, 그 푸시 CI 실행 52228055726의 첫 시도에서 `python` 잡이 `1 failed, 9209 passed`였다.
 - 실패한 시험은 `tests/test_worker_command.py::test_worker가_알림으로_깨어나_작업을_처리하고_종료_신호에_나간다`이고 문구는 `작업이 60초 안에 succeeded가 되지 않았다: [('succeeded',), ('succeeded',)]`이다.
 - 병합 커밋의 나무는 PR에서 `python` 잡이 통과한 머리 `b0e7c6b5`의 나무와 같다(`467e5177`). 두 번째 시도는 success였다.
-- 색인 작업이 왜 둘인지는 찾지 않았다. 대기열 `worker-command-test-two-index-jobs`의 3회차로 적었다.
+- 색인 작업이 왜 둘인지는 찾지 않았다. 대기열 `worker-command-test-two-index-jobs`의 5회차로 적었다. 그 항목은 eval-screen 05가 원인(시험의 전제)을 고치고 닫았다.
 
 ## 회고
 
@@ -125,9 +127,9 @@ core 21을 맡은 세션이 부탁한 기록이다. 아래 사실은 이 세션�
 | 커밋 뒤 세션이 멈춰, 따로 치려던 DB 내림이 안 돌아 컨테이너가 다음 날까지 떠 있었다(중재 세션이 알렸다) | 승인 | 새 항목 `test-db-left-up-after-session-stop` 1회차 |
 | 리뷰 서브에이전트가 재현을 돌리는 때와 변이 표 실행이 겹쳤을 수 있다 | 승인 | 새 항목 `review-reads-tree-during-mutate`. 만료한 `pytest-during-mutate`의 2회차 |
 | 티켓을 `in-progress`로 바꾸기 전에 시험과 파서를 고쳤다(리뷰 전에 스스로 알았다) | 승인 | 새 항목 `ticket-status-set-after-coding` 1회차 |
-| core 21 병합 뒤 dev 푸시 CI에서 작업자 시험이 색인 작업 둘을 보고 실패했다(core 21 세션이 알렸다) | 승인(회차로 셈) | 열린 항목 `worker-command-test-two-index-jobs`의 3회차 |
+| core 21 병합 뒤 dev 푸시 CI에서 작업자 시험이 색인 작업 둘을 보고 실패했다(core 21 세션이 알렸다) | 승인(회차로 셈) | 항목 `worker-command-test-two-index-jobs`의 5회차(그 뒤 dev에서 닫힘) |
 | PR 본문에 자리 표시가 채워지지 않은 채 올라갔고 검사와 봇이 잡지 않았다 | 승인 | 새 항목 `pr-body-placeholder-left-unfilled` 1회차 |
-| 첫 회차를 반영한 커밋의 CodeRabbit 요청이 한도에 걸렸다 | 승인(회차로 셈) | 열린 항목 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 27회차 |
+| 첫 회차를 반영한 커밋의 CodeRabbit 요청이 한도에 걸렸다 | 승인(회차로 셈) | 열린 항목 `coderabbit-limit-leaves-reflect-commit-unreviewed`의 36회차(적을 때는 27회차였고 dev를 합치며 번호를 옮겼다) |
 | claude-review가 명령과 질의를 섞은 함수를 냈다 | 기각 | 리뷰가 제 몫을 했고 기계로 가를 수 없다 |
 | 판정 명령을 파이프와 체인 뒤에 두고, 뒤처진 채 푸시하려 했다 | 기각 | 이미 있는 훅이 그 자리에서 알리고 막았다 |
 | 확인하지 않은 Word의 이모지 꼴을 사실로 적고 규격 확인을 적지 않았다 | 기각 | 셀프 리뷰가 제 몫을 했다 |

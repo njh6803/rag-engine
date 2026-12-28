@@ -1,0 +1,5 @@
+python-hwpx 7.4.0
+spec-50.hwp	entries=94 plain=3 numbered=93 none=1 many=0 headings=94 empty=0 nested=1 tokens={'^2': 90, '^3': 86, '^4': 80, '^5': 41, '^6': 10} shapes={'DIGIT': 307} starts={1: 94} unknown=0 orphan=0 literal=0 no_definition=0
+spec-chart.hwp	entries=122 plain=3 numbered=122 none=0 many=0 headings=119 empty=0 nested=0 tokens={'^1': 119, '^2': 115} shapes={'DIGIT': 234} starts={1: 119} unknown=0 orphan=0 literal=0 no_definition=0
+spec-dist.hwp	entries=10 plain=4 numbered=9 none=1 many=0 headings=10 empty=0 nested=0 tokens={'^2': 6, '^3': 4} shapes={'DIGIT': 10} starts={1: 10} unknown=0 orphan=0 literal=0 no_definition=0
+spec-equation.hwp	entries=34 plain=2 numbered=34 none=0 many=0 headings=32 empty=0 nested=0 tokens={'^1': 32, '^2': 29, '^3': 22, '^4': 15} shapes={'DIGIT': 98} starts={1: 32} unknown=0 orphan=0 literal=0 no_definition=0

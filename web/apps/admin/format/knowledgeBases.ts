@@ -264,6 +264,8 @@ export interface SettingsForm {
   readonly rerankerEnabled: boolean;
   /** 비어 있으면 최소 점수 기본값이 없다. */
   readonly minScore: string;
+  /** 검색 평가의 LLM 판정이 이 지식베이스의 글을 설치 밖의 LLM 으로 보내도 되는가. */
+  readonly llmExportAllowed: boolean;
 }
 
 /** 운영자가 고친 칸만 든다. 고치지 않은 칸은 서버에서 마지막으로 읽은 값이 그대로 보인다. */
@@ -271,7 +273,10 @@ export type SettingsEdits = Partial<SettingsForm>;
 
 /** 서버에서 읽은 지식베이스의 칸 값. */
 export function settingsFormOf(
-  knowledgeBase: Pick<KnowledgeBaseDetail, "name" | "description" | "settings">,
+  knowledgeBase: Pick<
+    KnowledgeBaseDetail,
+    "name" | "description" | "settings" | "llm_export_allowed"
+  >,
 ): SettingsForm {
   const { settings } = knowledgeBase;
   return {
@@ -282,6 +287,7 @@ export function settingsFormOf(
     overlapTokens: String(settings.chunking.overlap_tokens),
     rerankerEnabled: settings.reranker_enabled,
     minScore: settings.min_score === null ? "" : minScoreFieldText(settings.min_score),
+    llmExportAllowed: knowledgeBase.llm_export_allowed,
   };
 }
 
@@ -305,6 +311,9 @@ export function editsOf(baseline: SettingsForm, form: SettingsForm): SettingsEdi
       ? {}
       : { rerankerEnabled: form.rerankerEnabled }),
     ...(form.minScore === baseline.minScore ? {} : { minScore: form.minScore }),
+    ...(form.llmExportAllowed === baseline.llmExportAllowed
+      ? {}
+      : { llmExportAllowed: form.llmExportAllowed }),
   };
 }
 
@@ -353,6 +362,9 @@ export function updateRequestOf(
       ...(chunkingBody === null ? {} : { chunking: chunkingBody }),
       ...(edits.rerankerEnabled === undefined ? {} : { reranker_enabled: form.rerankerEnabled }),
       ...(minScoreChanged && minScore !== undefined ? { min_score: minScore } : {}),
+      ...(edits.llmExportAllowed === undefined
+        ? {}
+        : { llm_export_allowed: form.llmExportAllowed }),
     },
   };
 }

@@ -31,6 +31,7 @@ from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_folder import LocalDiagBundleFolder
 from rag_engine.adapters.diag_settings import diag_settings_report
 from rag_engine.adapters.index_elements import compute_index_elements
+from rag_engine.adapters.judge_settings import installed_judge_settings
 from rag_engine.adapters.kiwi import estimate_query_style, tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
 from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
@@ -62,6 +63,7 @@ from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_read
 from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import (
     ErrorCode,
+    EvidenceRefusedError,
     GroupNotEmptyError,
     InvalidInput,
     RequestError,
@@ -99,6 +101,7 @@ from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.openapi_problems import install_problem_contract
 from rag_engine.server.permissions import check_permission
 from rag_engine.server.problem_response import (
+    evidence_refused_response,
     group_not_empty_response,
     problem_response,
     too_many_queries_response,
@@ -154,6 +157,10 @@ def _install_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, TooManyQueriesError)
         return too_many_queries_response(error, request_id_of(request.scope))
 
+    async def on_evidence_refused(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, EvidenceRefusedError)
+        return evidence_refused_response(error, request_id_of(request.scope))
+
     async def on_request_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestError)
         # 401에는 미들웨어의 401처럼 `WWW-Authenticate`를 싣는다. 글 없이 올린 오류는 `detail`이
@@ -176,6 +183,7 @@ def _install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(InvalidInput, on_invalid_input)
     app.add_exception_handler(GroupNotEmptyError, on_group_not_empty)
     app.add_exception_handler(TooManyQueriesError, on_too_many_queries)
+    app.add_exception_handler(EvidenceRefusedError, on_evidence_refused)
     app.add_exception_handler(RequestError, on_request_error)
     app.add_exception_handler(Exception, on_unhandled)
 
@@ -406,6 +414,8 @@ def assemble_app(
         login_clock,
         settings.schedule_timezone,
     )
+    # 서버는 판정기를 부르지 않는다. 설정됐는지와 모델의 이름만 화면에 알린다(판정은 작업자가 한다).
+    judge_settings = installed_judge_settings(settings)
     admin_evaluation_set_router = build_admin_evaluation_set_router(unit_of_work, login_clock)
     admin_evaluation_query_router = build_admin_evaluation_query_router(
         unit_of_work,
@@ -415,6 +425,7 @@ def assemble_app(
             max_queries=settings.evaluation_max_queries,
             retention_days=settings.evaluation_retention_days,
             reranker_installed=settings.default_reranker_url is not None,
+            judge_model=None if judge_settings is None else judge_settings.model,
         ),
     )
     admin_release_router = build_admin_release_router()

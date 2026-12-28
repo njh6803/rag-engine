@@ -229,7 +229,7 @@ async def test_pending이_남아_있는_사이_전환_검사는_전환하지_않
     assert current is not None and current.id == pipeline.version.id
 
 
-async def test_문서가_영구_실패해도_pending이_없으면_전환하고_failed는_그대로_남는다(
+async def test_새로_만든_조각_없이_문서가_영구_실패하면_옛_버전을_두고_만들던_버전을_물린다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await ingest_and_index(pipeline, 휴가)
@@ -244,8 +244,10 @@ async def test_문서가_영구_실패해도_pending이_없으면_전환하고_f
 
     assert raised.value.code is ErrorCode.PARSE_FAILED, f"오류 코드가 {raised.value.code}로 나왔다"
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
-    assert current is not None and current.id != pipeline.version.id
+    assert current is not None and current.id == pipeline.version.id
+    assert await version_of(pipeline, IndexVersionStatus.BUILDING) is None
     assert await state_status(pipeline, ingested, current) is IndexStateStatus.FAILED
+    assert await pipeline.chunk_texts(ingested, current) != []
 
 
 async def test_물러난_버전의_조각과_색인은_정리가_지우고_다시_불러도_아무것도_하지_않는다(

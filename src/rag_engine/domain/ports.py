@@ -88,6 +88,12 @@ from rag_engine.domain.entities import (
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter, QueryStyle
 from rag_engine.domain.evaluation_sets import EvaluationSet
+from rag_engine.domain.evidence_check import (
+    DocumentText,
+    EvidenceDocument,
+    LocationCheck,
+    StoredEvidence,
+)
 from rag_engine.domain.operators import (
     LoginClaims,
     LoginEvent,
@@ -415,6 +421,11 @@ class Catalog(Protocol):
         """현재 버전 참조를 새 버전으로 바꾸고 새 버전을 `current`, 옛 버전을 `retired`로 쓴다."""
         ...
 
+    async def retire_index_version(self, version_id: UUID) -> None:
+        """버전을 `retired`로 쓰고 물러난 때를 적는다. 현재 버전 참조는 건드리지 않으므로, 참조가
+        가리키는 버전을 물릴 때는 `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
+        ...
+
     async def list_purgeable_source_ids(self, deleted_before: datetime, limit: int) -> list[UUID]:
         """지움 표시의 시각이 `deleted_before` 이전이거나 같은 원천의 ID를 ID 순으로 `limit`개까지
         낸다. 정리 작업이 보관 기간이 지난 원천을 고르는 데 쓴다. 원천을 지우면 다음에 부를 때
@@ -451,7 +462,17 @@ class DocumentStore(Protocol):
 
     async def get_content(self, document_id: UUID) -> DocumentContent | None: ...
 
+    async def get_parsed_at(self, document_id: UUID) -> datetime | None:
+        """최신 파싱 결과의 파싱한 때. 파싱 결과가 없으면 `None`이다. 블록을 읽지 않아, 읽어 둔
+        결과가 그대로인지 가리는 데 쓴다."""
+        ...
+
     async def save_content(self, content: DocumentContent) -> None: ...
+
+    async def read_texts(self, document_ids: Sequence[UUID]) -> dict[UUID, DocumentText]:
+        """문서마다 최신 파싱 결과의 블록 글을 차례로 이은 글과 블록이 있는 쪽을 낸다. 절을
+        가르는 제목도 든다. 파싱 결과가 없는 문서는 결과에 없다."""
+        ...
 
     async def move_purged_documents(self, from_group_id: UUID, to_group_id: UUID) -> int:
         """`from_group_id` 그룹을 가리키는, 완전히 지운 문서의 삭제 기록 행(조각도 원본도 없다)이
@@ -624,6 +645,29 @@ class VectorIndex(Protocol):
         """그 문서의 조각을 지운다. 버전을 주지 않으면 모든 버전의 것이다."""
         ...
 
+    async def delete_stale_chunks(
+        self, document_id: UUID, index_version_id: UUID, content_hash: str
+    ) -> None:
+        """그 (문서, 버전)의 조각 가운데 만든 내용 해시가 `content_hash`가 아닌 것을 지운다."""
+        ...
+
+    async def copy_chunks_as_old_settings(
+        self, document_id: UUID, from_version_id: UUID, to_version_id: UUID, content_hash: str
+    ) -> None:
+        """`from_version_id`에 있는 그 문서의 조각 가운데 만든 내용 해시가 `content_hash`인 것을
+        `to_version_id`에 새 ID와 옛 설정의 표시로 복사한다."""
+        ...
+
+    async def has_newly_built_chunks(self, index_version_id: UUID) -> bool:
+        """그 버전에 색인 상태가 있는 문서 가운데 옛 설정이 아닌 조각을 가진 문서가 있는가. 옮겨
+        담은 조각과 조각 없이 성공한 문서는 만든 것으로 세지 않는다."""
+        ...
+
+    async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
+        """그 버전의 조각 가운데 검색이 낼 수 있는 것(버전의 지식베이스에 든 그룹의 조각)이
+        있는가."""
+        ...
+
     async def archive_chunks(self, document_id: UUID, archived_at: datetime) -> None:
         """그 문서의 모든 버전의 조각을 삭제 보관함으로 옮긴다. 검색 표에는 남기지 않는다."""
         ...
@@ -687,6 +731,12 @@ class VectorIndex(Protocol):
         """(문서, 버전)의 색인 상태를 지운다. 없으면 아무것도 하지 않는다."""
         ...
 
+    async def copy_failures(self, from_version_id: UUID, to_version_id: UUID) -> None:
+        """`from_version_id`에 실패로 적힌 문서 가운데 `to_version_id`에 색인 상태가 없거나
+        `pending`인 것에 같은 오류 코드와 때로 실패를 적는다. 조각 수는 `to_version_id`에 남은 그
+        문서의 조각 수다."""
+        ...
+
     async def list_pending_versions(self, document_id: UUID) -> list[IndexVersion]:
         """만드는 중인 버전 가운데 그 문서의 색인 상태가 `pending`인 것을 버전 ID 순으로 낸다."""
         ...
@@ -715,11 +765,11 @@ class VectorIndex(Protocol):
         self, query: SearchQuery, *, scan: CandidateScan
     ) -> SearchDiagnosis:
         """`search_candidates`와 같은 SQL 뼈대로 벡터 후보와 키워드 후보의 합집합 전부를 낸다.
-        줄마다 벡터·키워드·합친 순위가 붙고, 합친 순위가 후보 수 이하인 줄이 `search_candidates`의
-        후보와 같다. `scan`이 `EXACT`이면 같은 트랜잭션에서 HNSW 색인을 쓰지 않는 계획으로 돌고, 그
-        계획 설정은 호출이 성공하면 끝에 되돌려져 밖으로 새지 않는다(데이터베이스 오류로 끝나면
-        트랜잭션이 되돌려진다). 평가가 단계의 순위를 재는 데만 쓰고 MCP로는 열지
-        않는다 (원칙 IV, ADR 0018)."""
+        줄마다 벡터·키워드·합친 순위와 벡터·키워드 점수가 붙고, 합친 순위가 후보 수 이하인 줄이
+        `search_candidates`의 후보와 같다. `scan`이 `EXACT`이면 같은 트랜잭션에서 HNSW 색인을 쓰지
+        않는 계획으로 돌고, 그 계획 설정은 호출이 성공하면 끝에 되돌려져 밖으로 새지
+        않는다(데이터베이스 오류로 끝나면 트랜잭션이 되돌려진다). 평가가 단계의 순위를 재는 데만
+        쓰고 MCP로는 열지 않는다 (원칙 IV, ADR 0018)."""
         ...
 
 
@@ -1459,6 +1509,27 @@ class EvaluationSetStore(Protocol):
         없으면 `None`이다. 잠금 차례는 지식베이스 뒤, 평가 일정 앞이다(eval-screen 명세)."""
         ...
 
+    async def lock_shared(self, set_id: UUID) -> EvaluationSet | None:
+        """세트를 함께 읽는 잠금(`FOR SHARE`)을 걸어 읽는다. 여럿이 함께 잡을 수 있고 `lock`은 이
+        잠금이 풀리기를 기다린다. 기대 근거의 확인 결과를 적는 작업 단위가 부른다. 없으면
+        `None`이다."""
+        ...
+
+    async def find_last_evaluated_knowledge_base(self, set_id: UUID) -> UUID | None:
+        """그 세트로 가장 최근에 평가를 시작한 지식베이스의 ID. 대기 중인 실행과 한 번이라도 돌기
+        시작한 실행만 센다. 일정의 회차가 시작하지 못하고 남긴 실행은 들지 않는다. 그런 실행이
+        없으면 `None`이다."""
+        ...
+
+    async def list_evaluated_knowledge_bases(self, set_id: UUID) -> list[UUID]:
+        """그 세트로 평가를 돌렸거나 돌리려고 대기 중인 지식베이스의 ID. 지식베이스마다 한 번이고
+        차례는 정하지 않는다. 세는 실행은 `find_last_evaluated_knowledge_base`와 같다."""
+        ...
+
+    async def count(self) -> int:
+        """평가 세트의 수."""
+        ...
+
     async def update(self, evaluation_set: EvaluationSet) -> None:
         """그 ID의 세트의 이름과 설명을 바꾼다. "수정한 때"는 바꾸지 않는다. 다른 세트의 이름과
         겹치면 `EvaluationSetNameTakenError`다."""
@@ -1478,10 +1549,15 @@ class EvaluationQueryStore(Protocol):
     """평가 세트의 질의와 기대 근거의 표(`eval_queries`, `eval_evidence`).
 
     쓰는 메서드를 부르기 전에 세트 행을 잠근다(`EvaluationSetStore.lock`). 한 세트의 질의를
-    더하고 고치는 요청이 차례로 돌아 질의 수의 상한과 차례가 어긋나지 않는다."""
+    더하고 고치는 요청이 차례로 돌아 질의 수의 상한과 차례가 어긋나지 않는다. 확인 결과를 적는
+    `record_checks`만은 세트 행을 함께 읽는 잠금으로 잡고 부른다."""
 
     async def count(self, set_id: UUID) -> int:
         """세트의 질의 수."""
+        ...
+
+    async def list_tags(self, set_id: UUID) -> list[str]:
+        """세트의 질의에 붙은 꼬리표를 한 번씩, 글자 순으로 낸다."""
         ...
 
     async def next_position(self, set_id: UUID) -> int:
@@ -1497,10 +1573,11 @@ class EvaluationQueryStore(Protocol):
         ...
 
     async def list_page(
-        self, set_id: UUID, query_filter: QueryFilter, limit: int, after: UUID | None
+        self, set_id: UUID, query_filter: QueryFilter, limit: int | None, after: UUID | None
     ) -> list[EvaluationQuery]:
         """조건에 맞는 질의를 세트 안의 차례로 `limit`건까지 낸다. `after`를 주면 그 ID의 질의보다
-        뒤의 것부터다. 그 ID의 질의가 삭제됐어도 이어 읽는다. 질의마다 기대 근거는 모두 싣는다."""
+        뒤의 것부터다. 그 ID의 질의가 삭제됐어도 이어 읽는다. 질의마다 기대 근거는 모두 싣는다.
+        `limit`이 `None`이면 끝까지 낸다."""
         ...
 
     async def replace(self, query: EvaluationQuery) -> None:
@@ -1511,11 +1588,24 @@ class EvaluationQueryStore(Protocol):
         """질의를 삭제한다. 기대 근거는 데이터베이스가 함께 삭제한다."""
         ...
 
-    async def find_document_ids(
+    async def list_set_evidence(self, set_id: UUID) -> list[StoredEvidence]:
+        """세트의 기대 근거 행을 모두 낸다."""
+        ...
+
+    async def list_query_evidence(self, query_ids: Sequence[UUID]) -> list[StoredEvidence]:
+        """그 질의들의 기대 근거 행을 낸다."""
+        ...
+
+    async def record_checks(self, checks: Mapping[UUID, LocationCheck]) -> None:
+        """기대 근거 행의 ID마다 확인 결과를 적는다. 행은 ID 순으로 잠그고, 없어진 행은
+        지나간다. 부르기 전에 세트 행을 `EvaluationSetStore.lock_shared`로 잡는다."""
+        ...
+
+    async def find_documents(
         self, locators: Iterable[tuple[str, str]]
-    ) -> dict[tuple[str, str], UUID]:
-        """(원천 이름, 문서 키)마다 지금 있는 문서의 ID를 낸다. 원천이나 문서가 삭제됐거나 없으면
-        그 짝은 결과에 없다."""
+    ) -> dict[tuple[str, str], EvidenceDocument]:
+        """(원천 이름, 문서 키)마다 그 문서의 지금 상태를 낸다. 삭제된 문서도 들고, 원천이나 문서의
+        행이 없으면 그 짝은 결과에 없다."""
         ...
 
 

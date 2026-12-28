@@ -6,7 +6,8 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
+from tests.support.claude_stub import JUDGE_API_KEY
 
 from rag_engine.adapters.settings import Settings, load_settings
 from rag_engine.domain.errors import ConfigurationError
@@ -16,6 +17,12 @@ REQUIRED = {
     "RAG_DATA_DIR": "/data",
     "RAG_BACKUP_DIR": "/backups",
     "RAG_ALLOWED_HOSTS": "rag.example.org",
+}
+
+JUDGE_FIELDS = {
+    "RAG_JUDGE_URL": "judge_url",
+    "RAG_JUDGE_MODEL": "judge_model",
+    "RAG_JUDGE_API_KEY": "judge_api_key",
 }
 
 # (환경 변수, 값, 칸 이름, 읽은 값). 기본값과 다른 값을 줘서 읽었는지 가린다.
@@ -63,6 +70,9 @@ OPTIONAL_SETTINGS = [
     ("RAG_PG_TOOLS_PREFIX", '["python", "도우미.py"]', "pg_tools_prefix", ["python", "도우미.py"]),
     ("RAG_DIAG_DIR", "/diag", "diag_dir", Path("/diag")),
     ("RAG_ADMIN_PAGE_URL", "http://admin:3000", "admin_page_url", "http://admin:3000"),
+    ("RAG_JUDGE_URL", "https://llm.example.org", "judge_url", "https://llm.example.org"),
+    ("RAG_JUDGE_MODEL", "claude-test", "judge_model", "claude-test"),
+    ("RAG_JUDGE_API_KEY", JUDGE_API_KEY, "judge_api_key", SecretStr(JUDGE_API_KEY)),
 ]
 
 
@@ -127,6 +137,53 @@ def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_en
     assert settings.pg_tools_prefix == []
     assert settings.diag_dir is None
     assert settings.admin_page_url is None
+    assert settings.judge_url is None
+    assert settings.judge_model is None
+    assert settings.judge_api_key is None
+
+
+@pytest.mark.parametrize("blank", ["", "  ", "\r"], ids=["빈 글", "빈칸", "줄바꿈"])
+@pytest.mark.parametrize("name", JUDGE_FIELDS)
+def test_판정기의_설정은_비었거나_공백만_들었으면_없는_것으로_읽는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, name: str, blank: str
+) -> None:
+    monkeypatch.setenv(name, blank)
+
+    assert getattr(Settings(_env_file=None), JUDGE_FIELDS[name]) is None
+
+
+def test_판정기의_설정은_앞뒤_공백을_떼고_읽는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 값에 딸려 온 줄 끝(`\r`)이 주소에 남으면 주소로 읽히지 않아 판정기가 없는 설치가 된다.
+    monkeypatch.setenv("RAG_JUDGE_URL", "https://llm.example.org\r")
+    monkeypatch.setenv("RAG_JUDGE_API_KEY", f" {JUDGE_API_KEY}\r")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.judge_url == "https://llm.example.org"
+    assert settings.judge_api_key == SecretStr(JUDGE_API_KEY)
+
+
+def test_판정기의_키는_비밀_파일로도_읽는다(required_environment: None, tmp_path: Path) -> None:
+    (tmp_path / "RAG_JUDGE_API_KEY").write_text(f"{JUDGE_API_KEY}\n", encoding="utf-8")
+
+    settings = Settings(_env_file=None, _secrets_dir=tmp_path)
+
+    assert settings.judge_api_key == SecretStr(JUDGE_API_KEY)
+
+
+def test_판정기의_키는_설정_객체를_글로_바꾸어도_보이지_않는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_JUDGE_API_KEY", JUDGE_API_KEY)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.judge_api_key is not None
+    for text in (repr(settings), str(settings), str(settings.model_dump())):
+        assert JUDGE_API_KEY not in text
+    assert JUDGE_API_KEY not in settings.model_dump_json()
 
 
 @pytest.mark.parametrize(

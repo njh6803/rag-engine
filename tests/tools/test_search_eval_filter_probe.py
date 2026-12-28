@@ -20,12 +20,14 @@ from tests.support.eval_run_support import QUERY_A, QUERY_B, make_bundle, run_in
 from tests.support.eval_world import World
 
 from rag_engine.adapters.bundle_paths import BundlePaths
+from rag_engine.adapters.eval_assembly import default_knowledge_base_id
 from rag_engine.adapters.eval_set_reader import read_eval_set
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.unit_of_work import PostgresTransaction, PostgresUnitOfWork
 from rag_engine.adapters.postgres.vector_index import PostgresVectorIndex
 from rag_engine.adapters.tei import TeiEmbedderPool
+from rag_engine.app.default_records import DEFAULT_NAME
 from rag_engine.app.eval_run import EvalRunDeps, EvalRunResult, run_fast_evaluation
 from rag_engine.domain.entities import CandidateScan, SearchDiagnosis, SearchQuery
 from rag_engine.domain.eval_set import EvalSet
@@ -101,7 +103,13 @@ async def _evaluate(tei_url: str, unit_of_work: UnitOfWork, eval_set: EvalSet) -
         tokenize_keywords=tokenize_keywords,
     )
     try:
-        return await run_fast_evaluation(deps, eval_set, candidates=CANDIDATES)
+        return await run_fast_evaluation(
+            deps,
+            eval_set,
+            knowledge_base_id=await default_knowledge_base_id(unit_of_work),
+            source_name=DEFAULT_NAME,
+            candidates=CANDIDATES,
+        )
     finally:
         await pool.aclose()
 

@@ -23,12 +23,12 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ArgumentError
 
+from rag_engine.adapters.postgres.database_url import read_database_url
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedder, TeiEmbedderPool
 from rag_engine.domain.entities import IndexVersion
+from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.eval_set import EvalConfig
 
 DATABASE_ENV: Final = "RAG_EVAL_DATABASE_URL"
@@ -94,8 +94,9 @@ def check_database_name(database_url: str) -> None:
     if not database_url.startswith(_SCHEME):
         raise EvalEnvironmentError(rule)
     try:
-        parsed = make_url(database_url)
-    except ArgumentError:
+        parsed = read_database_url(database_url)
+    except ConfigurationError:
+        # 그 오류는 제품의 설정 이름을 말하므로 평가 전용 이름이 든 규칙으로 바꾼다.
         raise EvalEnvironmentError(rule) from None
     name = parsed.database
     # 두 파서가 질의를 다르게 읽는다. `make_url`은 값이 빈 `?dbname=`을 버리므로 글자 그대로의

@@ -6,11 +6,17 @@ from uuid import UUID
 
 from starlette.responses import JSONResponse
 
-from rag_engine.domain.errors import ErrorCode, GroupNotEmptyError, TooManyQueriesError
+from rag_engine.domain.errors import (
+    ErrorCode,
+    EvidenceRefusedError,
+    GroupNotEmptyError,
+    TooManyQueriesError,
+)
 from rag_engine.server.problems import (
     ERROR_STATUS,
     ERROR_TITLE,
     PROBLEM_MEDIA_TYPE,
+    EvidenceRefusedProblem,
     GroupNotEmptyProblem,
     ProblemDetails,
     TooManyQueriesProblem,
@@ -74,6 +80,23 @@ def too_many_queries_response(error: TooManyQueriesError, request_id: UUID) -> J
         detail=str(error),
         max_queries=error.max_queries,
         excess=error.excess,
+    )
+    return JSONResponse(
+        problem.model_dump(mode="json"),
+        status_code=problem.status,
+        media_type=PROBLEM_MEDIA_TYPE,
+    )
+
+
+def evidence_refused_response(error: EvidenceRefusedError, request_id: UUID) -> JSONResponse:
+    """맞지 않는 기대 근거의 422 응답. 어느 기대 근거인지를 본문에 싣는다."""
+    problem = EvidenceRefusedProblem(
+        title=ERROR_TITLE[error.code],
+        status=ERROR_STATUS[error.code],
+        code=error.code,
+        request_id=request_id,
+        detail=str(error),
+        evidence_index=error.evidence_index,
     )
     return JSONResponse(
         problem.model_dump(mode="json"),
