@@ -19,7 +19,7 @@
 **표준 축 보고** (Critical·Major 없음)
 1. Minor. `issue-tracker.md` "프로브와 근거": 일지의 외래 키 문장과 티켓 Comments의 원천 단위 작업 문장이 파일 없이 "(코드를 읽었다)"로 끝난다.
 2. Minor. 변이 파일 주석 "조건만 빼면 … 빨개지지 않는다"는 돌리기 전에 사실로 적었다.
-3. Minor. `core/spec.md`와 `job_queue.py` 주석의 "지식베이스 행도 문서 행도 잠그지 않는다": 작업 행 INSERT의 외래 키 검사가 문서 행에 `FOR KEY SHARE`를 건다.
+3. Minor. `core/spec.md`와 `job_queue.py` 주석이 지식베이스 행과 문서 행을 모두 잠그지 않는다고 적었다. 작업 행 INSERT의 외래 키 검사가 문서 행에 `FOR KEY SHARE`를 건다.
 4. Minor. `eval-screen` 09 메모: 색인 `uq_jobs_evaluation_run_queued`의 열쇠는 (kind, run_id)인데 메모는 `run_id`만 말한다.
 5. Nit. `job_queue.py` 주석의 "맞추기 작업을 넣는 요청과": 정리 작업도 넣는다(`app/cleanup.py`).
 - 냄새(판단, Nit): `_QUEUED_UNIQUE_INDEXES`에서 문서 색인만 문자열 그대로다. 조건과 위반 잡기가 같은 결과를 낸다.
@@ -37,6 +37,46 @@
 **남긴 것**
 - 조건과 위반 잡기의 겹침: 커밋된 대기 작업이 있는 흔한 경우에 예외와 되돌리기를 피하므로 조건을 남긴다.
 
+**다시 돌린 것**
+- 커밋 `c4aea1b8`의 pre-commit이 통과했다(2026-12-28 12:37:06~13:02:55, pytest 1539초).
+
+## PR 직전 리뷰
+
+CodeRabbit CLI 0.7.5. `c4aea1b8` 하나를 `origin/dev`(`2459d925`) 기준으로 봤다. 9개 파일, `review_completed`, 지적 0건. 좌석은 `Seat : not assigned`(Plan: Free)였다.
+
 ## CI 시각 시험 흔들림
 
 지시문이 넘긴 것이다. PR 273 병합 뒤 dev CI(실행 52106824172)의 첫 시도에서 visual 잡이 `organisms-parsedcontentpanel--in-frame-1280-light.png` 하나(68260픽셀)로 실패했고, 실패한 잡만 다시 돌려 통과했다(잡 기록을 내려받아 읽었다. 사진은 내려받지 않았다). PR 273은 `web/`을 바꾸지 않았다. 대기열 `story-rejection-same-frame-visual-flake`의 3회차로 그 항목에 더했다.
+
+## PR 봇
+
+PR 284(`c4aea1b8`). CI 검사는 모두 `SUCCESS`였다(`python`, `verify`, `claude-review` 포함. `tools/wait_ci.py 284`의 출력을 읽었다).
+
+- claude-review 첫 회차: "지적 없음".
+- CodeRabbit: 리뷰하지 않았다. 13:06에 "Review limit reached"와 58분 뒤 가능하다는 코멘트를 달았다. 한도에 걸린 푸시는 회차로 세지 않는다. 나란히 도는 PR 281이 13:05에 다시 요청해 13:13에 리뷰를 받은 것을 보면, 그 시간의 몫을 그 요청이 썼을 것이다(두 PR의 코멘트 시각으로 한 어림이다).
+
+## 회고
+
+후보 11개. 승인 6(모두 회차로 세는 것이고 이 세션에서 반영한 것은 없다), 기각 5, 넘김 0.
+
+**승인**
+1. `merge.md`를 읽자 상한(25,000 토큰)을 넘어 앞 109줄만 왔고, 그 안에 상관없는 출시 PR 절이 들어 있었다. 열린 항목이 처방한 사건이다. `merge-md-exceeds-read-cap` 8회차.
+2. 일지의 코드 근거 문장이 파일 없이 "(코드를 읽었다)"로 끝나 셀프 리뷰 표준 축이 잡았다(지침을 어긴 사건). `adr-report-evidence-not-in-journal` 30회차.
+3. 변이 표 주석에 돌리기 전의 예상("빨개지지 않는다")을 사실로 적어 셀프 리뷰가 잡았다(지침을 어긴 사건). `measured-claim-conditions-after-guideline` 39회차.
+4. PR의 첫 CodeRabbit 리뷰가 시간당 한도에 걸렸다. `coderabbit-limit-leaves-reflect-commit-unreviewed` 24회차.
+5. 한도에 걸렸는데 `wait_ci`가 종료 4와 "다시 요청하라"는 끝 줄로 끝났다. `wait-ci-coderabbit-file-limit` 8회차.
+6. PR 273 뒤 dev CI의 화면 사진 시험 흔들림. `story-rejection-same-frame-visual-flake` 3회차(회고 전에 더했다).
+
+**기각**
+- 판정 명령을 파이프에 이어 두 번 쳤다: 훅이 그 자리에서 알렸다.
+- `.env`를 뺄 수 없는 Grep 제외 무늬가 훅에 막혔다: 제외만 준 검색은 `.env`도 읽을 수 있어 훅이 제 몫을 한 것이다.
+- 일지의 옛 문장 인용이 커밋 때 인용 대조에 걸렸다: 있는 검사가 알렸다.
+- 잠금 설명의 틀린 문장("문서 행도 잠그지 않는다")과 09 티켓 메모의 빠진 칸: 리뷰가 잡도록 둔 기준이라 리뷰가 제 몫을 했다.
+- 시험 차례를 밤새 기다렸다: 실수가 아니고 저장소의 환경이 아닌 이 PC의 차례 배분이다.
+
+만료할 항목은 없다(`tools/queue_open_rows.py`를 작업 폴더와 `origin/dev`에서 돌렸다).
+
+## 다음
+
+- 나란히 연 core 22(PR 281)는 이 절을 쓰는 시점에 열려 있다. core의 남은 고침 티켓은 그 하나이므로, 그 PR을 병합하는 세션이 `next-session` 결정표의 "마지막 티켓" 줄(대기열의 5회차 이상 항목이 있으면 하네스 chore 배치)을 본다.
+- `eval-screen` 09는 평가 작업의 대기 색인을 `_QUEUED_UNIQUE_INDEXES`에 더해야 한다(그 티켓에 적었다).
