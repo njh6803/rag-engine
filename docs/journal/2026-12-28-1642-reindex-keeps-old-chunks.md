@@ -58,3 +58,33 @@ PR 직전 리뷰에 밀 주장(반영하며 새로 쓴 문장):
 | 옛 설정의 조각을 지닌 문서를 복구하면 색인 작업이 들어가지 않는다 (CLI는 Major) | 이 PR에서 고치지 않는다. qdrant-search 02의 수용 기준이 이 일을 갖고 있다(`02-skip-versions-already-built.md`의 "지웠다가 복구" 줄) |
 | 전환 검사를 `index_failure` 안에 두라 | 오탐. `check_building_switches`가 그 모듈의 `check_version_switch`를 부른다 |
 
+
+## PR과 봇 회차
+
+PR 296(base `dev`)의 CI는 `verify`를 포함해 모두 통과했다.
+
+- claude-review: Minor 1, Nit 2. 모두 보류하고 이유를 PR 코멘트에 적었다(HTTP 층의 `chunk_count` 시험, 독스트링 두 곳의 줄 나눔, `_write_document_outcome`가 조각을 모두 읽는 것).
+- CodeRabbit: `@coderabbitai review` 두 번이 모두 무료 한도에 걸렸다(답 코멘트는 처음 10분, 다음 54분 뒤에 풀린다고 했다). PR 봇의 리뷰 없이 병합한다. 같은 변경은 PR 직전에 CLI가 리뷰했다.
+
+## 회고
+
+후보 7개: 승인 4, 기각 3, 넘김 0.
+
+| 후보 | 판정과 근거 | 간 자리 |
+|---|---|---|
+| PR의 CodeRabbit 요청이 두 번 모두 한도에 걸려 봇 리뷰 없이 병합한다 | 승인(회차) | 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed` 34회차 |
+| 요청이 한도로 거절됐는데 `wait_ci`가 다시 요청하라고 끝났다 | 승인(고침). 도구와 시험을 고치는 별도 일이고 이미 chore 조건을 채운 항목이라 이 PR에 싣지 않는다 | 대기열 `wait-ci-coderabbit-file-limit` 9회차 |
+| 커밋 차례를 기다리는 사이 dev가 전진해 대기열 승인 줄이 두 번 충돌했다 | 승인(회차) | 대기열 `queue-round-collision-after-expiry` 19회차 |
+| 끼어드는 함수 안의 `assert`를 작업자가 삼켜 새 시험이 빈 시험이었다 | 승인(사건, 지침 층, PR 하나로 되돌림) | 새 항목 `assert-inside-worker-callback-swallowed` 1회차 |
+| 코드 변경으로 옛 변이 표의 원문 6곳이 사라졌다 | 기각: pre-commit의 `mutate.py --staged`가 그 자리에서 알렸다 | 일지만 |
+| 빨강 확인에서 `PYTHONPATH`가 체크아웃 가드에 막혔다 | 기각: 가드가 의도대로 막았고 저장소 사본 하나로 풀렸다 | 일지만 |
+| 파이프·체인 뒤의 `$?`, 뒤처진 브랜치의 푸시 | 기각: 있는 훅이 알리고 막았다 | 일지만 |
+
+시험은 구현보다 먼저 썼고, 빨강은 실행 차례를 받은 뒤 옛 코드의 사본으로 확인했다. 만료할 대기열 항목은 없었다.
+
+## 다음
+
+- PR 296을 이 커밋 뒤에 병합한다. 병합하면 qdrant-search의 02, 03, 09가 막힘에서 풀린다(셋 다 01만 기다렸다). 07은 다른 세션이 맡고 있다.
+- 02가 이어받는 일: 옛 설정의 조각을 지닌 문서를 지웠다가 복구해도 색인 작업이 들어가지 않는다. 02의 수용 기준 "지웠다가 복구" 줄이 이 일이다.
+- 남긴 위험은 PR 296 본문의 "남긴 위험"에 있다.
+- 주 체크아웃 미갱신: 루트는 `dev`(`dd110d9f`). 다음 새 세션의 `tidy-checkouts`가 당긴다. `.claude/worktrees/.tidy-trash/`의 `19-docx-wrapped-text~~.venv`는 파이썬 프로세스 둘(pid 64328, 35920)이 쥐고 있어 남았다.
