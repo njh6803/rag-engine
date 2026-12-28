@@ -59,6 +59,8 @@ _FIND_ALTERNATES: Final = (
 )
 # 글을 읽지 않는 그림 요소. 도형과 글상자의 대체 블록은 이것만 올려 드러나는 글이 없다.
 _GRAPHICS: Final = frozenset({qn("w:drawing"), qn("w:pict"), qn("w:object")})
+# 이 안의 글은 읽지 않는다. 그림(글상자), 지운 글, 옮겨 간 원래 자리, 덧말이다.
+_UNREAD: Final = _GRAPHICS | {qn("w:del"), qn("w:moveFrom"), qn("w:rt")}
 # 켜고 끄는 요소의 `w:val`이 이 값이면 꺼진 것이다.
 _OFF: Final = frozenset({"false", "0", "off"})
 # 자동 목차 컨트롤의 갤러리 이름.
@@ -76,6 +78,7 @@ class _XmlElement(Protocol):
     def xpath(self, xpath_str: str) -> list["_XmlElement"]: ...
     def find(self, path: str) -> "_XmlElement | None": ...
     def iter(self, tag: str) -> Iterator["_XmlElement"]: ...
+    def iterchildren(self, tag: str) -> Iterator["_XmlElement"]: ...
     def get(self, key: str) -> str | None: ...
     def getparent(self) -> "_XmlElement | None": ...
     def addprevious(self, element: "_XmlElement") -> None: ...
@@ -128,33 +131,44 @@ def _open_document(data: bytes) -> DocxDocument:
 def _choose_branch(alternate: _XmlElement) -> bool:
     """호환 대체 블록을 한 갈래의 내용으로 바꾼다. `mc:Fallback`은 새 갈래(`mc:Choice`)의 확장을
     모르는 읽기 프로그램 몫이고 이 파서는 확장을 모르므로 그것을 읽는다. `mc:Fallback`이 없거나
-    비었으면 글을 잃지 않게 첫 `mc:Choice`를 읽는다. 읽는 자리에 그림이 아닌 것을 올렸으면
-    참이다."""
+    비었으면(주석과 속성만 든 글뿐이어도) 글을 잃지 않게 첫 `mc:Choice`를 읽는다. 읽는 자리에
+    그림이 아닌 것을 올렸으면 참이다."""
     branch = alternate.find(f"{_MC}Fallback")
-    if branch is None or next(iter(branch), None) is None:
+    if branch is None or all(_is_blank(child) for child in branch.iterchildren("*")):
         branch = alternate.find(f"{_MC}Choice")
-    children = [] if branch is None else list(branch)
+    # `"*"`는 요소만 낸다. 주석까지 올리면 그것을 그림이 아닌 것으로 센다.
+    children = [] if branch is None else list(branch.iterchildren("*"))
     read = _is_read(alternate)
     _replace(alternate, children)
     return read and not all(_is_graphic(child) for child in children)
 
 
 def _is_read(element: _XmlElement) -> bool:
-    """`element`가 글을 읽는 자리에 있는지. 먼저 버린 갈래에 있던 것은 본문에 닿지 않고, 그림
-    안의 것(글상자)은 읽지 않는다."""
+    """`element`가 `_UNREAD` 밖에 있고 본문에 닿는지. 먼저 버린 갈래에 있던 것은 본문에 닿지
+    않는다. 속성 요소 안처럼 글이 없는 다른 자리까지 가리지는 않는다."""
     node: _XmlElement | None = element
-    while node is not None and node.tag not in _GRAPHICS:
+    while node is not None and node.tag not in _UNREAD:
         if node.tag == qn("w:body"):
             return True
         node = node.getparent()
     return False
 
 
+def _is_blank(element: _XmlElement) -> bool:
+    """속성(`w:rPr`)만 든 글(`w:r`)인지."""
+    return element.tag == qn("w:r") and all(
+        child.tag == qn("w:rPr") for child in element.iterchildren("*")
+    )
+
+
 def _is_graphic(element: _XmlElement) -> bool:
-    """그림이거나 그림만 든 글(`w:r`)인지."""
+    """그림이거나 그림만 든 글(`w:r`)인지. 겹친 대체 블록은 제 차례에 따로 재므로 여기서는 그림처럼
+    친다."""
     if element.tag == qn("w:r"):
-        return all(child.tag in _GRAPHICS or child.tag == qn("w:rPr") for child in element)
-    return element.tag in _GRAPHICS
+        return all(
+            child.tag == qn("w:rPr") or _is_graphic(child) for child in element.iterchildren("*")
+        )
+    return element.tag in _GRAPHICS or element.tag == f"{_MC}AlternateContent"
 
 
 def _lift_base(ruby: _XmlElement) -> None:

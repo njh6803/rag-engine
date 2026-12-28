@@ -1,5 +1,6 @@
 # core 22: DOCX의 덧말과 호환 대체 블록을 읽는 파서의 변이. 구현 전부터 초록이던 가드(깨진 덧말과
-# 대체 블록)와 구현 뒤에 쓴 시험(드러나는 것이 없는 문서)이 걸리는지 본다.
+# 대체 블록)와 구현 뒤에 쓴 시험(드러나는 것이 없는 문서)이 걸리는지 본다. PR 봇 리뷰를 반영하며
+# 더한 가드(빈 갈래, 겹친 블록, 읽지 않는 자리, 주석)가 각각 시험에 걸리는지도 본다.
 #
 #   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/core/probes/docx_ruby_alternate_mutations.toml
 
@@ -51,12 +52,12 @@ new = '''    runs = [run for run in base if run.tag == qn("w:r")]'''
 name = "갈래가 없는 대체 블록을 가리지 않는다"
 tests = ["tests/adapters/test_docx_parser.py"]
 expect = "red"
-expect_output = ["TypeError: 'NoneType' object is not iterable"]
+expect_output = ["AttributeError: 'NoneType' object has no attribute 'iterchildren'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/parsers/docx_parser.py"
-old = '''    children = [] if branch is None else list(branch)'''
-new = '''    children = list(branch)'''
+old = '''    children = [] if branch is None else list(branch.iterchildren("*"))'''
+new = '''    children = list(branch.iterchildren("*"))'''
 
 [[mutation]]
 name = "버린 갈래와 글상자 안의 대체 블록도 센다"
@@ -81,3 +82,58 @@ old = '''    if element.tag == qn("w:r"):
         return all('''
 new = '''    if element.tag == qn("w:never"):
         return all('''
+
+[[mutation]]
+name = "빈 글과 주석뿐인 갈래를 빈 것으로 보지 않는다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "한_벌만"]
+expect = "red"
+expect_output = ["Right contains one more item: '새'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''all(_is_blank(child) for child in branch.iterchildren("*"))'''
+new = '''next(iter(branch), None) is None'''
+
+[[mutation]]
+name = "겹친 대체 블록을 그림이 아닌 것으로 센다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "드러내지_않는"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = ''' or element.tag == f"{_MC}AlternateContent"'''
+new = ''''''
+
+[[mutation]]
+name = "그림 말고 읽지 않는 자리의 대체 블록도 센다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "드러내지_않는"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''node.tag not in _UNREAD'''
+new = '''node.tag not in _GRAPHICS'''
+
+[[mutation]]
+name = "주석까지 올려 그림이 아닌 것으로 센다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "드러내지_않는"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    children = [] if branch is None else list(branch.iterchildren("*"))'''
+new = '''    children = [] if branch is None else list(branch)'''
+
+[[mutation]]
+name = "글 안에 겹친 대체 블록을 그림이 아닌 것으로 센다"
+tests = ["tests/adapters/test_docx_parser.py", "-k", "드러내지_않는"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''child.tag == qn("w:rPr") or _is_graphic(child)'''
+new = '''child.tag == qn("w:rPr") or child.tag in _GRAPHICS'''

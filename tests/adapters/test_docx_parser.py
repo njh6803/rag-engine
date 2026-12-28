@@ -666,6 +666,10 @@ _ALTERNATE = {
         _p(_alternate(_choice(_r("새")), "<mc:Fallback/>")),
         ["새"],
     ),
+    "옛 갈래에 빈 글과 주석뿐이면 첫 새 갈래": (
+        _p(_alternate(_choice(_r("새")), _fallback("<!-- 주석 -->", "<w:r><w:rPr/></w:r>"))),
+        ["새"],
+    ),
     "옛 갈래 안에 다시 있는 대체 블록": (
         _p(
             _alternate(
@@ -774,6 +778,45 @@ _NOTHING_REVEALED = {
         + "</w:r>"
         + _r("앞"),
         ["앞", "바깥"],
+    ),
+    "주석과 그림만 올리는 대체 블록": (
+        "<w:r>"
+        + _alternate(
+            _choice("<!-- 주석 --><w:drawing/>", requires="wps"), _fallback("<!-- 주석 -->")
+        )
+        + "</w:r>"
+        + _r("앞"),
+        ["앞", "바깥"],
+    ),
+    "그림만 올리는 겹친 대체 블록": (
+        "<w:r>" + _alternate(_fallback(_alternate(_fallback("<w:pict/>")))) + "</w:r>" + _r("앞"),
+        ["앞", "바깥"],
+    ),
+    "글 안에 겹친 대체 블록이 그림만 올림": (
+        _alternate(_fallback("<w:r>" + _alternate(_fallback("<w:pict/>")) + "</w:r>")) + _r("앞"),
+        ["앞", "바깥"],
+    ),
+    "옮겨 간 원래 자리 안의 대체 블록": (
+        _wrap("w:moveFrom", _alternate(_fallback(_r("옮긴"))), attributes=_REVISION) + _r("앞"),
+        ["앞", "바깥"],
+    ),
+    "지운 글 안의 대체 블록": (
+        _wrap(
+            "w:del",
+            _alternate(_fallback("<w:r><w:delText>지운</w:delText></w:r>")),
+            attributes=_REVISION,
+        )
+        + _r("앞"),
+        ["앞", "바깥"],
+    ),
+    "덧말 안의 대체 블록": (
+        "<w:r><w:ruby><w:rt><w:r>"
+        + _alternate(_fallback("<w:t>음</w:t>"))
+        + "</w:r></w:rt><w:rubyBase>"
+        + _r("韓")
+        + "</w:rubyBase></w:ruby></w:r>"
+        + _r("앞"),
+        ["韓앞", "바깥"],
     ),
 }
 
