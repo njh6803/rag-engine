@@ -80,6 +80,7 @@ const meta = {
     reading: false,
     hasMore: false,
     loadingMore: false,
+    moreFailure: null,
     onMore: fn(),
     onCreate: fn(),
     onDelete: fn(),
