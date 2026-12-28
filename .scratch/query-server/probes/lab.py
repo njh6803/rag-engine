@@ -1,7 +1,8 @@
 """조회용 연결이 붙는 데이터베이스 다섯(PostgreSQL, MariaDB, MySQL, SQL Server, Oracle)의 주소와
 준비다. 명세의 프로브(`row_limit.py`, `network_cut.py`, `network_cut_between.py`,
-`accounts.py`, `query_values.py`)가 함께 불러 쓰고, 혼자서는 돌지 않는다. 컨테이너를 띄우는
-명령은 같은 폴더의 README.md에 있다.
+`limits_that_miss.py`, `accounts.py`, `query_values.py`, `error_texts.py`,
+`sqlserver_limit.py`)가 함께 불러 쓰고, 혼자서는 돌지 않는다.
+컨테이너를 띄우는 명령은 같은 폴더의 README.md에 있다.
 
 제한을 거는 방법은 db-source 명세가 정한 것을 그대로 쓴다. SQL 문의 제한은 PostgreSQL이
 `statement_timeout`, MariaDB가 `max_statement_time`, MySQL이 `max_execution_time`, SQL Server가

@@ -1,0 +1,31 @@
+잰 판: sqlalchemy 2.1.8, psycopg 3.3.8, PyMySQL 1.2.4, pymssql 2.4.8, oracledb 26.2.0
+
+== PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+[postgresql] a. 칼럼을 수로 바꾸는 함수: 오류 글에 남의 값이 있다. psycopg.errors.InvalidTextRepresentation: invalid input syntax for type integer: "K-2002"
+[postgresql] a. 칼럼을 수와 바로 견줌: 오류 글에 남의 값이 없다. psycopg.errors.UndefinedFunction: operator does not exist: character varying = integer LINE 1: ...0_2" CURSOR FOR SELECT code FROM qs_people WHERE code = 1001 ^ HINT: No operator matches the given name and argument types. You might need to add explicit type casts.
+[postgresql] b. 정수 칼럼과 견준 식별자: 오류 글에 넘긴 식별자가 있다. psycopg.errors.InvalidTextRepresentation: invalid input syntax for type integer: "1001-A" CONTEXT: unnamed portal parameter $1 = '...'
+[postgresql] c. 틀린 낱말: 오류 글에 표 이름이 있다. psycopg.errors.SyntaxError: syntax error at or near "qs_people" LINE 1: ...ARE "c_7fe19ef34950_4" CURSOR FOR SELECT code FRM qs_people ... ^
+
+== MariaDB: 12.3.4-MariaDB-ubu2404
+[mariadb] a. 칼럼을 수로 바꾸는 함수: 오류가 나지 않았다. 1행 [('1001',)]
+[mariadb] a. 칼럼을 수와 바로 견줌: 오류가 나지 않았다. 1행 [('1001',)]
+[mariadb] b. 정수 칼럼과 견준 식별자: 오류가 나지 않았다. 0행 []
+[mariadb] c. 틀린 낱말: 오류 글에 표 이름이 있다. pymysql.err.ProgrammingError: (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'qs_people WHERE id = 1' at line 1")
+
+== MySQL: 9.7.4
+[mysql] a. 칼럼을 수로 바꾸는 함수: 오류가 나지 않았다. 1행 [('1001',)]
+[mysql] a. 칼럼을 수와 바로 견줌: 오류가 나지 않았다. 1행 [('1001',)]
+[mysql] b. 정수 칼럼과 견준 식별자: 오류가 나지 않았다. 0행 []
+[mysql] c. 틀린 낱말: 오류 글에 표 이름이 있다. pymysql.err.ProgrammingError: (1064, "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'qs_people WHERE id = 1' at line 1")
+
+== SQL Server: 16.0.4335.5
+[sqlserver] a. 칼럼을 수로 바꾸는 함수: 오류 글에 남의 값이 있다. pymssql.exceptions.OperationalError: (245, b"Conversion failed when converting the nvarchar value 'K-2002' to data type int.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n")
+[sqlserver] a. 칼럼을 수와 바로 견줌: 오류 글에 남의 값이 있다. pymssql.exceptions.OperationalError: (245, b"Conversion failed when converting the nvarchar value 'K-2002' to data type int.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n")
+[sqlserver] b. 정수 칼럼과 견준 식별자: 오류 글에 넘긴 식별자가 있다. pymssql.exceptions.OperationalError: (245, b"Conversion failed when converting the nvarchar value '1001-A' to data type int.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n")
+[sqlserver] c. 틀린 낱말: 오류 글에 표 이름이 있다. pymssql.exceptions.ProgrammingError: (102, b"Incorrect syntax near 'qs_people'.DB-Lib error message 20018, severity 15:\nGeneral SQL Server error: Check messages from the SQL Server\n")
+
+== Oracle: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free Version 23.26.4.0.0
+[oracle] a. 칼럼을 수로 바꾸는 함수: 오류 글에 남의 값이 있다. oracledb.exceptions.DatabaseError: ORA-01722: unable to convert string value containing 'K' to a number: CODE ORA-03302: (ORA-01722 details) invalid string value: K-2002 Help: https://docs.oracle.com/error-help/db/ora-01722/
+[oracle] a. 칼럼을 수와 바로 견줌: 오류 글에 남의 값이 있다. oracledb.exceptions.DatabaseError: ORA-01722: unable to convert string value containing 'K' to a number: CODE ORA-03302: (ORA-01722 details) invalid string value: K-2002 Help: https://docs.oracle.com/error-help/db/ora-01722/
+[oracle] b. 정수 칼럼과 견준 식별자: 오류 글에 넘긴 식별자가 있다. oracledb.exceptions.DatabaseError: ORA-01722: unable to convert string value containing '-' to a number: ORA-03302: (ORA-01722 details) invalid string value: 1001-A Help: https://docs.oracle.com/error-help/db/ora-01722/
+[oracle] c. 틀린 낱말: 오류 글에 표 이름이 없다. oracledb.exceptions.DatabaseError: ORA-00923: FROM keyword not found where expected Help: https://docs.oracle.com/error-help/db/ora-00923/
