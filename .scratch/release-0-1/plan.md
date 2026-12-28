@@ -1,6 +1,6 @@
 # release-0-1: 첫 정식 릴리스 0.1.0을 낸다. 마지막 출시 후보로 0.1의 성공의 정의를 확인한 뒤 출시 후보 단계를 끝낸다
 **슬라이스:** 2
-**Blocked by:** release-image, admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search
+**Blocked by:** release-image, admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search, api-port-and-reader-token
 **설계:** ADR 0020. 일지 `docs/journal/2026-11-17-1716-release-image-design.md`
 
 release-image가 릴리스 절차를 세운 뒤로 릴리스는 출시 후보(`0.1.0-rc.N`)로만 난다(ADR 0020 "첫 정식 판의 신호". 결정의 제목이라 옛 이름 그대로 든다). 이 기능은 슬라이스 2의 나머지 기능이 모두 끝난 뒤에 열린다. 마지막 출시 후보로 `docs/PRD.md` 성공의 정의의 0.1 항목을 확인하고, 확인되면 마지막 티켓이 릴리스 설정 파일에서 출시 후보 단계를 적은 줄을 지우는 PR을 낸다. 사용자에게 따로 묻지 않는다. 줄을 지우는 PR은 제품 변경이라, release-image가 옮겨 올 릴리스 노트 원고의 규칙(기능의 마지막 티켓이 싣는 기능 단락)을 따른다. agent-os의 `pilot-release`와 같은 꼴이다.
@@ -28,5 +28,7 @@ doc-permission 설계(ADR 0033, 2026-12-22)가 넘긴 것: 하나다. 검색 결
 qdrant-search 설계(ADR 0046, 2026-12-24)가 넘긴 것: 넷이다. 첫째로 이 기능이 기다리는 기능에 qdrant-search가 더해졌다. 사용자가 검색을 Qdrant로 옮기는 일을 0.1.0에 넣기로 골랐기 때문이다(그 설계 일지의 "물은 것과 답"). 둘째로 폐쇄망으로 옮길 이미지가 하나 는다(Qdrant). 설치 안내의 폐쇄망 절에 그 이미지를 더하는 일은 qdrant-search의 티켓이 하고, 폐쇄망 VM에서 처음 도는 자리는 이 기능의 수락이다. 셋째로 단독 compose의 `.env`에 꼭 적어야 하는 비밀 키가 하나 늘고 볼륨이 하나 는다. 수락의 설치에서 그 칸을 비웠을 때 뜨지 않고 까닭을 말하는지 함께 본다. 넷째로 출시 PR 앞에서 GPU가 있는 개발 PC로 리랭크 점수의 기록을 다시 만든다. 합친 뒤의 후보가 달라지기 때문이다(ADR 0018의 규칙, ADR 0046 "시험과 평가").
 
 qdrant-search 명세(`.scratch/qdrant-search/spec.md`, 2026-12-27)가 넘긴 것: 하나다. 위에서 group-kb 명세가 넘긴 것, 곧 문서가 많은 지식베이스의 재색인 시작이 30초 안에 끝나는지 볼 때 조건을 하나 더한다. qdrant-search가 들어오면 재색인 시작에서 벡터 색인을 만드는 일이 없어진다. 대신 물러난 색인 버전의 컬렉션(Qdrant에서 자료를 담는 칸)을 지우는 일이 맨 앞에 서고, Qdrant에 답이 없으면 거기에 5초까지 쓴다. 그래서 Qdrant가 도는 때와 멈춘 때를 둘 다 본다.
+
+api-port-and-reader-token 설계(ADR 0014와 0020의 이력 2026-12-28)가 넘긴 것: 하나다. 이 기능이 기다리는 기능에 api-port-and-reader-token이 더해졌다. 사용자가 그 기능을 0.1.0에 싣기로 승인했기 때문이다(그 설계 일지의 "합의 요약"). 수락의 설치에서 바뀌는 것은 없다. API 포트(프로그램이 부르는 주소를 여는 포트)의 기본값이 지금과 같은 `0.0.0.0`의 443이라, `.env`에 새 설정을 적지 않은 설치는 지금처럼 열린다.
 
 수락: 마지막 출시 후보를 폐쇄망 VM에 단독 compose로 설치해 `docs/PRD.md` 성공의 정의의 0.1 항목(업로드와 서버 경로로 PDF, DOCX, HWPX를 수집하고, MCP 클라이언트가 근거 위치와 갱신일이 붙은 조각을 받으며, 원천에서 지운 문서가 다음 동기화 뒤 검색되지 않고, 검색 적중률 보고서가 CI에서 돈다)을 확인했다.
