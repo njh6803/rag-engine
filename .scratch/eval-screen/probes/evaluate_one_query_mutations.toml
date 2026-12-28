@@ -1,0 +1,230 @@
+# eval-screen 02(지식베이스 하나에 질의를 하나씩 재는 평가)의 변이.
+# 지식베이스와 원천을 받은 값으로 읽는 것, 읽어 둔 쪽 번호와 조각을 다시 읽는 조건, 형태소 분석을
+# 스레드에서 도는 것, 색인 버전이 바뀐 실패를 가려 올리는 것, 임베딩과 리랭크의 실패를 도구의 말로
+# 옮기는 자리, 단계의 벡터·키워드 점수를 겨눈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/evaluate_one_query_mutations.toml
+# 테스트 PostgreSQL(compose.test.yml)과 RAG_TEST_DATABASE_URL 이 필요하다.
+
+[[mutation]]
+name = "임베딩 실패를 도구의 말로 옮기지 않는다"
+tests = ["tests/tools/test_search_eval_run.py::test_임베딩이나_리랭크가_실패하면_어느_쪽인지_도구의_말로_알린다"]
+expect = "red"
+expect_output = ["'평가를 끝내지 못했다: 질의를 임베딩하지 못했다' in '평가하지 못했다(TransientFailure)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/eval_assembly.py"
+old = '''    return lambda version: _ToolEmbedder(embedder_for(version))'''
+new = '''    return embedder_for'''
+
+[[mutation]]
+name = "리랭크 실패를 도구의 말로 옮기지 않는다"
+tests = ["tests/tools/test_search_eval_run.py::test_임베딩이나_리랭크가_실패하면_어느_쪽인지_도구의_말로_알린다"]
+expect = "red"
+expect_output = ["'평가를 끝내지 못했다: 후보를 리랭크하지 못했다' in '평가하지 못했다(TransientFailure)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/eval_assembly.py"
+old = '''        yield deps, None if reranker is None else _ToolReranker(reranker)'''
+new = '''        yield deps, reranker'''
+
+[[mutation]]
+name = "읽어 둔 조각을 색인 상태가 달라져도 그대로 쓴다"
+tests = ["tests/app/test_eval_measure.py::test_파싱한_때가_같아도_조각이_다시_쓰이면_새_조각으로_놓친_까닭을_가린다"]
+expect = "red"
+expect_output = ["<MissCause.NO_MATCHING_CHUNK: 'no_matching_chunk'> is <MissCause.NOT_IN_CANDIDATES"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''                    await transaction.index.get_state(document.id, self.version_id),'''
+new = '''                    None,'''
+
+[[mutation]]
+name = "읽어 둔 쪽 번호를 다시 파싱해도 그대로 쓴다"
+tests = ["tests/app/test_eval_measure.py::test_질의_사이에_다시_파싱되어_색인되면_뒤_질의는_새_조각을_새_쪽_번호로_채점한다"]
+expect = "red"
+expect_output = ["word_overlap=None) is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''                if kept is None or kept[0] != (document.id, parsed_at):'''
+new = '''                if kept is None:'''
+
+[[mutation]]
+name = "바뀌지 않은 문서의 조각을 질의마다 다시 읽는다"
+tests = ["tests/app/test_eval_measure.py::test_바뀌지_않은_문서는_질의마다_다시_읽지_않는다"]
+expect = "red"
+expect_output = ["Left contains 2 more items, first extra item: 'chunks'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''                if kept is None or kept[0] != stamp:'''
+new = '''                if True:'''
+
+[[mutation]]
+name = "바뀌지 않은 문서의 본문을 질의마다 다시 읽는다"
+tests = ["tests/app/test_eval_measure.py::test_바뀌지_않은_문서는_질의마다_다시_읽지_않는다"]
+expect = "red"
+expect_output = ["Left contains 2 more items, first extra item: 'content'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''                if kept is None or kept[0] != (document.id, parsed_at):'''
+new = '''                if True:'''
+
+[[mutation]]
+name = "질의의 형태소 분석을 이벤트 루프에서 돈다"
+tests = ["tests/app/test_eval_measure.py::test_형태소_분석이_도는_동안_다른_비동기_일이_나아간다"]
+expect = "red"
+expect_output = ["At index 0 diff: False != True"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''    keywords = await asyncio.to_thread(deps.tokenize_keywords, query.query)'''
+new = '''    keywords = deps.tokenize_keywords(query.query)'''
+
+[[mutation]]
+name = "놓친 질의의 낱말 겹침을 이벤트 루프에서 센다"
+tests = ["tests/app/test_eval_measure.py::test_형태소_분석이_도는_동안_다른_비동기_일이_나아간다"]
+expect = "red"
+expect_output = ["At index 1 diff: False != True"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''        overlap = await asyncio.to_thread(word_overlap, item, query, self.deps.tokenize_keywords)'''
+new = '''        overlap = word_overlap(item, query, self.deps.tokenize_keywords)'''
+
+[[mutation]]
+name = "색인 버전이 바뀐 실패를 다른 평가 실패와 가리지 않는다"
+tests = ["tests/app/test_eval_measure.py::test_도는_사이_색인_버전이_바뀌면_다른_실패와_가려_받는_예외를_올린다"]
+expect = "red"
+expect_output = ["app.eval_run.EvalRunError: 평가하는 사이 색인 버전이 바뀌었다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''        raise IndexVersionChanged("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")'''
+new = '''        raise EvalRunError("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")'''
+
+[[mutation]]
+name = "기대 근거의 문서를 받은 원천 이름 대신 기본 원천에서 찾는다"
+tests = ["tests/app/test_eval_measure.py::test_기대_근거의_문서는_원천_이름과_키로_찾는다"]
+expect = "red"
+expect_output = ["<MissCause.NO_MATCHING_CHUNK: 'no_matching_chunk'> is <MissCause.NOT_IN_CANDIDATES"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''    source = await transaction.catalog.get_source(source_name)'''
+new = '''    source = await transaction.catalog.get_source("default")'''
+
+[[mutation]]
+name = "받은 지식베이스 대신 기본 지식베이스를 잰다"
+tests = ["tests/app/test_eval_measure.py::test_받은_지식베이스에_든_문서에서만_찾는다"]
+expect = "red"
+expect_output = ["{'default.docx'} == {'personnel.docx'}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''        knowledge_base = await catalog.get_knowledge_base_by_id(knowledge_base_id)'''
+new = '''        knowledge_base = await catalog.get_default_knowledge_base()'''
+
+[[mutation]]
+name = "리랭크의 실패를 평가 실패로 바꿔 올린다"
+tests = ["tests/app/test_eval_measure.py::test_임베딩과_리랭크의_실패는_바꾸지_않고_올린다"]
+expect = "red"
+expect_output = ["app.eval_run.EvalRunError: 후보를 리랭크하지 못했다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''    return rerank_ranking(fused, await reranker.rerank(query, rerank_texts(fused)))'''
+new = '''    try:
+        scores = await reranker.rerank(query, rerank_texts(fused))
+    except Exception:
+        raise EvalRunError("후보를 리랭크하지 못했다") from None
+    return rerank_ranking(fused, scores)'''
+
+[[mutation]]
+name = "벡터 점수로 코사인 유사도 대신 거리를 싣는다"
+tests = ["tests/adapters/test_vector_index_chunks.py::test_진단용_검색은_벡터의_코사인_유사도와_키워드_점수를_후보에_든_쪽에만_싣는다"]
+expect = "red"
+expect_output = ["At index 0 diff: 0.0 != 1.0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        " (1 - vec.distance)::float8 AS vector_score,"'''
+new = '''        " vec.distance::float8 AS vector_score,"'''
+
+[[mutation]]
+name = "키워드 점수를 싣지 않는다"
+tests = ["tests/adapters/test_vector_index_chunks.py::test_진단용_검색은_벡터의_코사인_유사도와_키워드_점수를_후보에_든_쪽에만_싣는다"]
+expect = "red"
+expect_output = ["(None is not None)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        keyword_score="kw.relevance::float8",'''
+new = '''        keyword_score="CAST(NULL AS float8)",'''
+
+[[mutation]]
+name = "읽어 둔 조각을 조각 수가 줄어도 그대로 쓴다"
+tests = ["tests/app/test_eval_measure.py::test_색인_상태가_지워진_뒤_조각이_지워져도_남은_조각으로_놓친_까닭을_가리지_않는다"]
+expect = "red"
+expect_output = ["<MissCause.NOT_IN_CANDIDATES: 'not_in_candidates'> is <MissCause.NO_MATCHING_CHUNK"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''                    await transaction.index.count_chunks(document.id, self.version_id),'''
+new = '''                    0,'''
+
+[[mutation]]
+name = "지움 표시가 선 원천의 문서를 있는 것으로 본다"
+tests = ["tests/app/test_eval_measure.py::test_지움_표시가_선_원천의_문서는_조각이_남아_있어도_없는_것으로_가린다"]
+expect = "red"
+expect_output = ["<MissCause.NOT_IN_CANDIDATES: 'not_in_candidates'> is <MissCause.NO_MATCHING_CHUNK"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''    if source is None or source.deleted_at is not None:'''
+new = '''    if source is None:'''
+
+[[mutation]]
+name = "쪽 번호를 리랭크 뒤에 읽는다"
+tests = ["tests/app/test_eval_measure.py::test_리랭크하는_사이에_다시_파싱되어도_검색한_때의_쪽_번호로_채점한다"]
+expect = "red"
+expect_output = ["word_overlap=None) is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''        ranked = await self._rank(prepared, hits)
+'''
+new = '''        ranked = await self._rank(prepared, hits)
+        pages = await self.reads.pages(
+            dict.fromkeys(document_of(e) for e in item.evidence if isinstance(e, PageEvidence))
+        )
+'''
+
+[[mutation]]
+name = "놓친 까닭의 조각을 리랭크 뒤에 읽는다"
+tests = ["tests/app/test_eval_measure.py::test_리랭크하는_사이에_색인된_조각은_놓친_까닭에_섞지_않는다"]
+expect = "red"
+expect_output = ["<MissCause.LOST_IN_RERANK: 'lost_in_rerank'> is <MissCause.NO_MATCHING_CHUNK"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''        ranked = await self._rank(prepared, hits)
+'''
+new = '''        ranked = await self._rank(prepared, hits)
+        chunks = await self.reads.chunks(dict.fromkeys(document_of(e) for e in item.evidence))
+'''
+
+[[mutation]]
+name = "필터 질의의 HNSW 비교 검색을 리랭크 뒤에 돈다"
+tests = ["tests/app/test_eval_measure.py::test_리랭크하는_사이에_조각이_지워져도_색인_계획의_후보가_모자란_것으로_세지_않는다"]
+expect = "red"
+expect_output = ["At index 1 diff: 0 != 1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_run.py"
+old = '''        outcome = await self._outcome(query_list, item, ranked, pages, chunks, filter_probe)
+'''
+new = '''        filter_probe = await self._probe_filter(prepared, hits)
+        outcome = await self._outcome(query_list, item, ranked, pages, chunks, filter_probe)
+'''

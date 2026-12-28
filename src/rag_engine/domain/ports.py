@@ -462,6 +462,11 @@ class DocumentStore(Protocol):
 
     async def get_content(self, document_id: UUID) -> DocumentContent | None: ...
 
+    async def get_parsed_at(self, document_id: UUID) -> datetime | None:
+        """최신 파싱 결과의 파싱한 때. 파싱 결과가 없으면 `None`이다. 블록을 읽지 않아, 읽어 둔
+        결과가 그대로인지 가리는 데 쓴다."""
+        ...
+
     async def save_content(self, content: DocumentContent) -> None: ...
 
     async def read_texts(self, document_ids: Sequence[UUID]) -> dict[UUID, DocumentText]:
@@ -760,11 +765,11 @@ class VectorIndex(Protocol):
         self, query: SearchQuery, *, scan: CandidateScan
     ) -> SearchDiagnosis:
         """`search_candidates`와 같은 SQL 뼈대로 벡터 후보와 키워드 후보의 합집합 전부를 낸다.
-        줄마다 벡터·키워드·합친 순위가 붙고, 합친 순위가 후보 수 이하인 줄이 `search_candidates`의
-        후보와 같다. `scan`이 `EXACT`이면 같은 트랜잭션에서 HNSW 색인을 쓰지 않는 계획으로 돌고, 그
-        계획 설정은 호출이 성공하면 끝에 되돌려져 밖으로 새지 않는다(데이터베이스 오류로 끝나면
-        트랜잭션이 되돌려진다). 평가가 단계의 순위를 재는 데만 쓰고 MCP로는 열지
-        않는다 (원칙 IV, ADR 0018)."""
+        줄마다 벡터·키워드·합친 순위와 벡터·키워드 점수가 붙고, 합친 순위가 후보 수 이하인 줄이
+        `search_candidates`의 후보와 같다. `scan`이 `EXACT`이면 같은 트랜잭션에서 HNSW 색인을 쓰지
+        않는 계획으로 돌고, 그 계획 설정은 호출이 성공하면 끝에 되돌려져 밖으로 새지
+        않는다(데이터베이스 오류로 끝나면 트랜잭션이 되돌려진다). 평가가 단계의 순위를 재는 데만
+        쓰고 MCP로는 열지 않는다 (원칙 IV, ADR 0018)."""
         ...
 
 

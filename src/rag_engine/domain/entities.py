@@ -706,14 +706,17 @@ class CandidateScan(StrEnum):
 class DiagnosedHit:
     """진단용 검색의 줄 하나. 후보(`hit`)에 단계마다의 순위를 더한 것이다. `ordinal`은 그 문서
     안에서 조각의 순번이고, `vector_rank`와 `keyword_rank`는 그 쪽 후보에 들지 못했으면 `None`이다.
-    `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 리랭크 점수는 `hit`에 평가
-    유스케이스가 `dataclasses.replace`로 붙인다."""
+    `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 합친 점수는 `hit.rrf_score`다.
+    `vector_score`는 질의 벡터와의 코사인 유사도(1에서 코사인 거리를 뺀 값)이고 `keyword_score`는
+    키워드 순위를 매긴 `ts_rank_cd` 값이며, 그 쪽 후보에 들지 못했으면 `None`이다."""
 
     hit: SearchHit
     ordinal: int
     vector_rank: int | None
     keyword_rank: int | None
     fused_rank: int
+    vector_score: float | None = None
+    keyword_score: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
