@@ -1,0 +1,59 @@
+잰 판: mcp 2.3.0, fastapi 0.162.2, starlette 1.10.0, uvicorn 0.54.0, httpx2 2.16.0, pydantic 2.14.3
+
+== get_tool_input_schema: 늘 None을 내는 함수
+[2026-07-28 형식] 붙은 형식: 2026-07-28
+[2026-07-28 형식] a. all의 목록: ['leave-balance', 'wms-stock']
+[2026-07-28 형식] a. 입력 스키마: {"type": "object", "properties": {"from_date": {"type": "string", "format": "date", "description": "찾기 시작하는 날"}, "days": {"type": "integer", "description": "며칠 치를 볼지"}, "ratio": {"type": "number", "description": "비율"}, "kind": {"type": "string", "description": "휴가 종류"}, "used": {"type": "boolean", "description": "쓴 것만 볼지"}}, "required": ["from_date", "days", "ratio", "kind", "used"], "additionalProperties": false}
+[2026-07-28 형식] a. 표시: {'read_only_hint': True, 'destructive_hint': False, 'idempotent_hint': True, 'open_world_hint': False}, ttl_ms=0, cache_scope=private
+[2026-07-28 형식] a. one의 목록: ['leave-balance']
+[2026-07-28 형식] b. 접속한 채 더한 뒤 all의 목록: ['leave-balance', 'wms-stock', 'added-later']
+[2026-07-28 형식] c. 부른 결과: is_error=False 글=['{"format_version":"1.0","columns":["from_date","days","ratio","kind","used"],"rows":[["2026-12-28","7","0.1","연차","True"]],"truncated":false}'] 구조화=True, 글과 구조화된 결과가 같다=[True]
+[2026-07-28 형식] d. 빠진 값: is_error=True 글=['{"code": "invalid_argument", "detail": "빠진 값: days"}'] 구조화=False
+[2026-07-28 형식] d. 모르는 값: is_error=True 글=['{"code": "invalid_argument", "detail": "모르는 값: extra"}'] 구조화=False
+[2026-07-28 형식] d. 서버가 채우는 이름: is_error=True 글=['{"code": "invalid_argument", "detail": "모르는 값: requester_id"}'] 구조화=False
+[2026-07-28 형식] d. 날짜 자리에 20261228: is_error=True 글=['{"code": "invalid_argument", "detail": "from_date의 종류가 다르다(date)"}'] 구조화=False
+[2026-07-28 형식] d. 날짜 자리에 '2026-12-28T00:00:00': is_error=True 글=['{"code": "invalid_argument", "detail": "from_date의 종류가 다르다(date)"}'] 구조화=False
+[2026-07-28 형식] d. 날짜 자리에 '2026-02-30': is_error=True 글=['{"code": "invalid_argument", "detail": "from_date의 종류가 다르다(date)"}'] 구조화=False
+[2026-07-28 형식] d. 정수 자리에 7.5: is_error=True 글=['{"code": "invalid_argument", "detail": "days의 종류가 다르다(integer)"}'] 구조화=False
+[2026-07-28 형식] d. 글자 자리에 수: is_error=True 글=['{"code": "invalid_argument", "detail": "kind의 종류가 다르다(text)"}'] 구조화=False
+[2026-07-28 형식] d. 참·거짓 자리에 'true': is_error=True 글=['{"code": "invalid_argument", "detail": "used의 종류가 다르다(boolean)"}'] 구조화=False
+[2026-07-28 형식] d. 받아 주는 값, 정수 자리에 7.0: is_error=False 글=['{"format_version":"1.0","columns":["from_date","days","ratio","kind","used"],"rows":[["2026-12-28","7","0.1","연차","True"]],"truncated":false}'] 구조화=True
+[2026-07-28 형식] d. 받아 주는 값, 정수 자리에 '7': is_error=False 글=['{"format_version":"1.0","columns":["from_date","days","ratio","kind","used"],"rows":[["2026-12-28","7","0.1","연차","True"]],"truncated":false}'] 구조화=True
+[2026-07-28 형식] d. 받아 주는 값, 소수 자리에 '1234.50': is_error=False 글=['{"format_version":"1.0","columns":["from_date","days","ratio","kind","used"],"rows":[["2026-12-28","7","1234.50","연차","True"]],"truncated":false}'] 구조화=True
+[2026-07-28 형식] e. one이 wms-stock을 부름: is_error=True 글=['Unknown tool: wms-stock'] 구조화=False
+[2026-07-28 형식] e. one이 no-such-query을 부름: is_error=True 글=['Unknown tool: no-such-query'] 구조화=False
+[2026-07-28 형식] e. one이 search을 부름: is_error=True 글=['Unknown tool: search'] 구조화=False
+[2026-07-28 형식] g. 요청자를 실어 부르면 처리기가 본 값: {'anonymous': False, 'id': '1001', 'groups': ['hr', '인사팀']}, 보낸 값과 같다=True
+[2026-07-28 형식] g. 싣지 않고 부르면 처리기가 본 값: None
+[2026-07-28 형식] e. 문서 검색 주소의 목록: ['search']
+[2026-07-28 형식] f. 부르기 다섯 번 동안 목록 처리기가 돈 횟수: 0
+[그 전 형식] 붙은 형식: 2025-11-25
+[그 전 형식] a. all의 목록: ['leave-balance', 'wms-stock']
+[그 전 형식] a. 입력 스키마: {"properties": {"from_date": {"type": "string", "format": "date", "description": "찾기 시작하는 날"}, "days": {"type": "integer", "description": "며칠 치를 볼지"}, "ratio": {"type": "number", "description": "비율"}, "kind": {"type": "string", "description": "휴가 종류"}, "used": {"type": "boolean", "description": "쓴 것만 볼지"}}, "required": ["from_date", "days", "ratio", "kind", "used"], "type": "object", "additionalProperties": false}
+[그 전 형식] a. 표시: {'read_only_hint': True, 'destructive_hint': False, 'idempotent_hint': True, 'open_world_hint': False}, ttl_ms=0, cache_scope=private
+[그 전 형식] a. one의 목록: ['leave-balance']
+[그 전 형식] b. 접속한 채 더한 뒤 all의 목록: ['leave-balance', 'wms-stock', 'added-later']
+[그 전 형식] c. 부른 결과: is_error=False 글=['{"format_version":"1.0","columns":["from_date","days","ratio","kind","used"],"rows":[["2026-12-28","7","0.1","연차","True"]],"truncated":false}'] 구조화=True, 글과 구조화된 결과가 같다=[True]
+[그 전 형식] d. 빠진 값: is_error=True 글=['{"code": "invalid_argument", "detail": "빠진 값: days"}'] 구조화=False
+[그 전 형식] d. 모르는 값: is_error=True 글=['{"code": "invalid_argument", "detail": "모르는 값: extra"}'] 구조화=False
+[그 전 형식] d. 서버가 채우는 이름: is_error=True 글=['{"code": "invalid_argument", "detail": "모르는 값: requester_id"}'] 구조화=False
+[그 전 형식] d. 날짜 자리에 20261228: is_error=True 글=['{"code": "invalid_argument", "detail": "from_date의 종류가 다르다(date)"}'] 구조화=False
+[그 전 형식] d. 날짜 자리에 '2026-12-28T00:00:00': is_error=True 글=['{"code": "invalid_argument", "detail": "from_date의 종류가 다르다(date)"}'] 구조화=False
+[그 전 형식] d. 날짜 자리에 '2026-02-30': is_error=True 글=['{"code": "invalid_argument", "detail": "from_date의 종류가 다르다(date)"}'] 구조화=False
+[그 전 형식] d. 정수 자리에 7.5: is_error=True 글=['{"code": "invalid_argument", "detail": "days의 종류가 다르다(integer)"}'] 구조화=False
+[그 전 형식] d. 글자 자리에 수: is_error=True 글=['{"code": "invalid_argument", "detail": "kind의 종류가 다르다(text)"}'] 구조화=False
+[그 전 형식] d. 참·거짓 자리에 'true': is_error=True 글=['{"code": "invalid_argument", "detail": "used의 종류가 다르다(boolean)"}'] 구조화=False
+[그 전 형식] d. 받아 주는 값, 정수 자리에 7.0: is_error=False 글=['{"format_version":"1.0","columns":["from_date","days","ratio","kind","used"],"rows":[["2026-12-28","7","0.1","연차","True"]],"truncated":false}'] 구조화=True
+[그 전 형식] d. 받아 주는 값, 정수 자리에 '7': is_error=False 글=['{"format_version":"1.0","columns":["from_date","days","ratio","kind","used"],"rows":[["2026-12-28","7","0.1","연차","True"]],"truncated":false}'] 구조화=True
+[그 전 형식] d. 받아 주는 값, 소수 자리에 '1234.50': is_error=False 글=['{"format_version":"1.0","columns":["from_date","days","ratio","kind","used"],"rows":[["2026-12-28","7","1234.50","연차","True"]],"truncated":false}'] 구조화=True
+[그 전 형식] e. one이 wms-stock을 부름: is_error=True 글=['Unknown tool: wms-stock'] 구조화=False
+[그 전 형식] e. one이 no-such-query을 부름: is_error=True 글=['Unknown tool: no-such-query'] 구조화=False
+[그 전 형식] e. one이 search을 부름: is_error=True 글=['Unknown tool: search'] 구조화=False
+[그 전 형식] g. 요청자를 실어 부르면 처리기가 본 값: {'anonymous': False, 'id': '1001', 'groups': ['hr', '인사팀']}, 보낸 값과 같다=True
+[그 전 형식] g. 싣지 않고 부르면 처리기가 본 값: None
+[그 전 형식] e. 문서 검색 주소의 목록: ['search']
+[그 전 형식] f. 부르기 다섯 번 동안 목록 처리기가 돈 횟수: 0
+
+== get_tool_input_schema: 주지 않음
+[2026-07-28 형식] f. 부르기 다섯 번 동안 목록 처리기가 돈 횟수: 5
+[그 전 형식] f. 부르기 다섯 번 동안 목록 처리기가 돈 횟수: 0

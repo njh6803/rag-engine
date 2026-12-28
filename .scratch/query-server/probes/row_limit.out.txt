@@ -1,0 +1,58 @@
+잰 판: sqlalchemy 2.1.8, psycopg 3.3.8, PyMySQL 1.2.4, pymssql 2.4.8, oracledb 26.2.0
+
+== PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+[postgresql] 붙어서 SELECT 1만: 1행, 0.00초, 그만두기 0.000초, 최대 메모리 63,620 KB(기준보다 +0 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[postgresql] a. 1억 행, 끊어 받기, 101행 받고 버리기: 101행, 0.08초, 그만두기 0.000초, 최대 메모리 63,696 KB(기준보다 +76 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[postgresql] a. 300만 행, 설정 없이, 101행 받고 버리기: 101행, 0.39초, 그만두기 0.000초, 최대 메모리 220,868 KB(기준보다 +157,248 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[postgresql] b. 느린 행, 제한 2초, 101행을 한 번에: 0행, 2.10초, 그만두기 0.000초, 최대 메모리 63,704 KB(기준보다 +84 KB), 끝난 까닭: 오류 psycopg.errors.QueryCanceled: canceling statement due to statement timeout
+[postgresql] b. 느린 행, 제한 2초, 10행씩 받으며 시계 보기: 20행, 2.03초, 그만두기 0.000초, 최대 메모리 63,676 KB(기준보다 +56 KB), 끝난 까닭: 시계를 보고 그만뒀다
+[postgresql] c. 큰 칸, 101행을 한 번에: 101행, 0.20초, 그만두기 0.000초, 최대 메모리 260,904 KB(기준보다 +197,284 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[postgresql] c. 큰 칸, 10행씩 받으며 100,000글자를 넘으면 그만두기: 10행, 0.03초, 그만두기 0.000초, 최대 메모리 82,720 KB(기준보다 +19,100 KB), 끝난 까닭: 글자 수의 상한에서 그만뒀다(그때까지 10,000,011글자)
+[postgresql] d. 300만 행, 끊어 받기, 101행 받고 결과 객체를 먼저 놓기: 101행, 0.00초, 그만두기 0.020초, 최대 메모리 63,712 KB(기준보다 +92 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[postgresql] e. 26번째 행부터 느린 조회, 10행씩, 제한 2초를 처음 한 번만 걸기: 20행, 3.21초, 그만두기 0.000초, 최대 메모리 64,292 KB(기준보다 +672 KB), 끝난 까닭: 오류 psycopg.errors.QueryCanceled: canceling statement due to statement timeout
+[postgresql] e. 26번째 행부터 느린 조회, 10행씩, 묶음마다 남은 시간으로 다시 걸기: 20행, 2.00초, 그만두기 0.000초, 최대 메모리 64,392 KB(기준보다 +772 KB), 끝난 까닭: 오류 psycopg.errors.QueryCanceled: canceling statement due to statement timeout
+
+== MariaDB: 12.3.4-MariaDB-ubu2404
+[mariadb] 붙어서 SELECT 1만: 1행, 0.00초, 그만두기 0.001초, 최대 메모리 62,812 KB(기준보다 +0 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mariadb] a. 1억 행, 끊어 받기, 101행 받고 버리기: 101행, 0.00초, 그만두기 0.000초, 최대 메모리 62,872 KB(기준보다 +60 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mariadb] a. 300만 행, 설정 없이, 101행 받고 버리기: 101행, 4.73초, 그만두기 0.000초, 최대 메모리 403,632 KB(기준보다 +340,820 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mariadb] b. 느린 행, 제한 2초, 101행을 한 번에: 0행, 2.00초, 그만두기 0.001초, 최대 메모리 62,788 KB(기준보다 -24 KB), 끝난 까닭: 오류 pymysql.err.OperationalError: (1969, 'Query was interrupted: execution time limit 2.0 sec exceeded')
+[mariadb] b. 느린 행, 제한 2초, 10행씩 받으며 시계 보기: 10행, 2.00초, 그만두기 0.000초, 최대 메모리 62,792 KB(기준보다 -20 KB), 끝난 까닭: 시계를 보고 그만뒀다
+[mariadb] c. 큰 칸, 101행을 한 번에: 101행, 0.25초, 그만두기 0.000초, 최대 메모리 162,908 KB(기준보다 +100,096 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mariadb] c. 큰 칸, 10행씩 받으며 100,000글자를 넘으면 그만두기: 10행, 0.03초, 그만두기 0.000초, 최대 메모리 74,200 KB(기준보다 +11,388 KB), 끝난 까닭: 글자 수의 상한에서 그만뒀다(그때까지 10,000,011글자)
+[mariadb] d. 300만 행, 끊어 받기, 101행 받고 결과 객체를 먼저 놓기: 101행, 0.00초, 그만두기 2.556초, 최대 메모리 62,784 KB(기준보다 -28 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mariadb] e. 26번째 행부터 느린 조회, 10행씩, 제한 2초를 처음 한 번만 걸기: 20행, 2.00초, 그만두기 0.000초, 최대 메모리 63,068 KB(기준보다 +256 KB), 끝난 까닭: 오류 pymysql.err.OperationalError: (1969, 'Query was interrupted: execution time limit 2.0 sec exceeded')
+
+== MySQL: 9.7.4
+[mysql] 붙어서 SELECT 1만: 1행, 0.00초, 그만두기 0.001초, 최대 메모리 62,624 KB(기준보다 +0 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mysql] a. 1억 행, 끊어 받기, 101행 받고 버리기: 101행, 0.00초, 그만두기 0.000초, 최대 메모리 62,644 KB(기준보다 +20 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mysql] a. 300만 행, 설정 없이, 101행 받고 버리기: 101행, 6.27초, 그만두기 0.001초, 최대 메모리 403,420 KB(기준보다 +340,796 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mysql] b. 느린 행, 제한 2초, 101행을 한 번에: 0행, 2.00초, 그만두기 0.000초, 최대 메모리 62,732 KB(기준보다 +108 KB), 끝난 까닭: 오류 pymysql.err.OperationalError: (3024, 'Query execution was interrupted, maximum statement execution time exceeded')
+[mysql] b. 느린 행, 제한 2초, 10행씩 받으며 시계 보기: 10행, 2.00초, 그만두기 0.000초, 최대 메모리 62,664 KB(기준보다 +40 KB), 끝난 까닭: 시계를 보고 그만뒀다
+[mysql] c. 큰 칸, 101행을 한 번에: 101행, 0.26초, 그만두기 0.000초, 최대 메모리 162,756 KB(기준보다 +100,132 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mysql] c. 큰 칸, 10행씩 받으며 100,000글자를 넘으면 그만두기: 10행, 0.03초, 그만두기 0.001초, 최대 메모리 74,004 KB(기준보다 +11,380 KB), 끝난 까닭: 글자 수의 상한에서 그만뒀다(그때까지 10,000,011글자)
+[mysql] d. 300만 행, 끊어 받기, 101행 받고 결과 객체를 먼저 놓기: 101행, 0.00초, 그만두기 2.213초, 최대 메모리 62,668 KB(기준보다 +44 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[mysql] e. 26번째 행부터 느린 조회, 10행씩, 제한 2초를 처음 한 번만 걸기: 20행, 2.00초, 그만두기 0.000초, 최대 메모리 63,040 KB(기준보다 +416 KB), 끝난 까닭: 오류 pymysql.err.OperationalError: (3024, 'Query execution was interrupted, maximum statement execution time exceeded')
+
+== SQL Server: 16.0.4335.5
+[sqlserver] 붙어서 SELECT 1만: 1행, 0.00초, 그만두기 0.000초, 최대 메모리 56,448 KB(기준보다 +0 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[sqlserver] a. 1억 행, 끊어 받기, 101행 받고 버리기: 101행, 0.02초, 그만두기 0.002초, 최대 메모리 56,412 KB(기준보다 -36 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[sqlserver] a. 300만 행, 설정 없이, 101행 받고 버리기: 101행, 0.01초, 그만두기 0.000초, 최대 메모리 56,444 KB(기준보다 -4 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[sqlserver] b. 느린 행, 제한 2초, 101행을 한 번에: 0행, 2.00초, 그만두기 0.000초, 최대 메모리 56,332 KB(기준보다 -116 KB), 끝난 까닭: 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n')
+[sqlserver] b. 느린 행, 제한 2초, 10행씩 받으며 시계 보기: 0행, 2.00초, 그만두기 0.000초, 최대 메모리 56,296 KB(기준보다 -152 KB), 끝난 까닭: 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n')
+[sqlserver] c. 큰 칸, 101행을 한 번에: 101행, 0.46초, 그만두기 0.001초, 최대 메모리 155,404 KB(기준보다 +98,956 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[sqlserver] c. 큰 칸, 10행씩 받으며 100,000글자를 넘으면 그만두기: 10행, 0.04초, 그만두기 0.001초, 최대 메모리 66,932 KB(기준보다 +10,484 KB), 끝난 까닭: 글자 수의 상한에서 그만뒀다(그때까지 10,000,011글자)
+[sqlserver] d. 300만 행, 끊어 받기, 101행 받고 결과 객체를 먼저 놓기: 101행, 0.01초, 그만두기 0.018초, 최대 메모리 56,456 KB(기준보다 +8 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[sqlserver] e. 26번째 행부터 느린 조회, 10행씩, 제한 2초를 처음 한 번만 걸기: 20행, 3.39초, 그만두기 0.000초, 최대 메모리 56,860 KB(기준보다 +412 KB), 끝난 까닭: 오류 pymssql.exceptions.OperationalError: (20047, b'DB-Lib error message 20003, severity 6:\nTDS server connection timed out\nDB-Lib error message 20047, severity 9:\nDBPROCESS is dead or not enabled\n')
+
+== Oracle: Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free Version 23.26.4.0.0
+[oracle] 붙어서 SELECT 1만: 1행, 0.00초, 그만두기 0.002초, 최대 메모리 68,496 KB(기준보다 +0 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[oracle] a. 1억 행, 끊어 받기, 101행 받고 버리기: 101행, 0.00초, 그만두기 0.001초, 최대 메모리 68,632 KB(기준보다 +136 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[oracle] a. 300만 행, 설정 없이, 101행 받고 버리기: 101행, 0.01초, 그만두기 0.001초, 최대 메모리 68,480 KB(기준보다 -16 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[oracle] b. 느린 행, 제한 2초, 101행을 한 번에: 0행, 4.22초, 그만두기 0.000초, 최대 메모리 68,544 KB(기준보다 +48 KB), 끝난 까닭: 오류 oracledb.exceptions.DatabaseError: DPY-4011: the database or network closed the connection socket timed out while recovering from previous socket timeout Help: https://python-oracledb.readthedocs.io/en/latest/user_guide/troubleshooting.html#dpy-4011
+[oracle] b. 느린 행, 제한 2초, 10행씩 받으며 시계 보기: 20행, 2.21초, 그만두기 0.002초, 최대 메모리 68,696 KB(기준보다 +200 KB), 끝난 까닭: 시계를 보고 그만뒀다
+[oracle] c. 큰 칸, 101행을 한 번에: 101행, 0.35초, 그만두기 0.005초, 최대 메모리 267,968 KB(기준보다 +199,472 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[oracle] c. 큰 칸, 10행씩 받으며 100,000글자를 넘으면 그만두기: 10행, 0.05초, 그만두기 0.002초, 최대 메모리 91,084 KB(기준보다 +22,588 KB), 끝난 까닭: 글자 수의 상한에서 그만뒀다(그때까지 10,000,011글자)
+[oracle] d. 300만 행, 끊어 받기, 101행 받고 결과 객체를 먼저 놓기: 101행, 0.00초, 그만두기 0.017초, 최대 메모리 68,508 KB(기준보다 +12 KB), 끝난 까닭: 달라고 한 만큼 받았다
+[oracle] e. 26번째 행부터 느린 조회, 10행씩, 제한 2초를 처음 한 번만 걸기: 20행, 3.08초, 그만두기 0.003초, 최대 메모리 68,652 KB(기준보다 +156 KB), 끝난 까닭: 오류 oracledb.exceptions.DatabaseError: DPY-4024: call timeout of 2000 ms exceeded
+[oracle] e. 26번째 행부터 느린 조회, 10행씩, 묶음마다 남은 시간으로 다시 걸기: 20행, 2.05초, 그만두기 0.002초, 최대 메모리 68,424 KB(기준보다 -72 KB), 끝난 까닭: 오류 oracledb.exceptions.DatabaseError: DPY-4024: call timeout of 817 ms exceeded
