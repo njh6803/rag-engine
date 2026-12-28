@@ -27,6 +27,7 @@
 - 실제 Claude Code(2.1.358)로도 두 번 봤다. 이 세션과 섞이지 않게 환경을 비우고 빈 홈 폴더로 띄웠다. `claude --init-only`의 디버그 로그에 `SessionStart:startup [command hook] finished with status 0 (902ms)`가 있고, 그 세션의 환경 파일에 Node 줄이 적혔다. `claude -p --model haiku`는 원격 주소를 깨뜨린 스크래치 클론에서 띄웠다. 뒤의 Bash에서 `node --version`이 v24.24.0이었고, 모델이 실패 둘(없는 원격, 환경을 비우며 인증서 설정이 빠져 PyPI를 받지 못한 커밋 훅)의 까닭과 손 명령을 그대로 옮겨 적었다.
 - e2e(`pnpm -C web e2e`)를 이미지의 브라우저(Chrome 159)로 돌리니 20건 가운데 하나(`original.e2e.ts:138`)가 실패했다. 받은 파일의 이름이 `내려받기.pdf`가 아니라 `download`였다. 그 시험 하나를 조건만 바꿔 한 번씩 돌렸다. Playwright의 원래 판이면 여전히 실패, `LANG=C.UTF-8`이면 통과, `LC_ALL=C.UTF-8`이면 통과였다. 컨테이너에는 `LANG`도 `LC_ALL`도 없다. 그래서 판 맞추기는 넣지 않았고, 로캘은 이 티켓이 맡은 넷이 아니라 회고에 넘긴다.
 - 훅이 띄운 데몬과, 훅이 알리는 손 명령(`setsid dockerd …`)으로 띄운 데몬은 모두 다음 Bash 호출까지 남았다.
+- 새 클라우드 세션. 푸시한 브랜치(`86045acb`)로 세션을 하나 새로 열어 읽기만 시켰다(2026-12-29 01:25, 확인한 뒤 보관했다). 손대지 않고 첫 명령에서 커밋 훅 둘이 있었고, `node --version`이 v24.24.0, `origin/HEAD`가 `refs/remotes/origin/dev`, `docker info`의 서버 버전이 29.10.2였다. 이어서 `docker compose -f compose.test.yml up -d --wait`가 이미지를 받아 시험 PostgreSQL을 띄웠다. 실패 알림은 없었다. 그 세션의 기록에서 시작 훅은 22.3초였고, 먼저 와 있던 첫 메시지는 훅이 끝난 뒤에 모델로 갔다. 훅의 독스트링과 `tools.md`가 어림으로 적은 것(클라우드에서도 첫 프롬프트가 훅을 기다린다)이 이 한 번에서는 맞았다.
 
 ## 셀프 리뷰
 
@@ -96,6 +97,8 @@ CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다.
 - 커밋 훅과 `origin/HEAD`를 지우고 데몬을 멈춘 뒤 등록된 모양 그대로 훅을 불렀다. 1.6초 만에 넷이 모두 맞았다.
 - 그 상태의 첫 커밋(`f6c19d61`)에서 pre-commit의 `tools/run_checks.py`가 모두 초록이었다. pytest가 1631.6초였다. 건너뛴 것은 헌법을 고치지 않아 볼 파일이 없는 헌법 버전 검사 하나다.
 - `origin/dev`(`c8441aaf`)를 합친 뒤 `uv run python tools/mutate.py .scratch/harness/probes/session_cloud_setup_mutations.toml`: 변이 16개 모두 기대대로 빨강.
+- 준비를 다시 되돌리고 마지막 고침까지 든 코드로 훅을 부르니 1.7초 만에 넷이 맞았고, 그 상태의 둘째 커밋(`60bc3d5a`)에서도 검사 러너가 모두 초록이었다(pytest 1669.0초).
+- 푸시 직전에 `origin/dev`(`466a7065`)를 한 번 더 합쳤다. 충돌은 없었다. 합친 뒤에는 린트, 서식, 타입, 경계, 훅 러너, 지침 검사와 이 변경이 닿은 시험만 돌렸고(167 통과), 전체 시험은 CI에 맡긴다.
 
 ## 회고
 
