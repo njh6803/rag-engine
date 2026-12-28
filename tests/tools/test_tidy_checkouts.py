@@ -26,11 +26,14 @@ import pytest
 from tools.hook_worktree_skill_overrides import KEY_PREFIX as HOOK_KEY_PREFIX
 from tools.tidy_checkouts import (
     APP_MARKER,
+    CLOSED_PAGES,
     FRESH_SECONDS,
+    PAGE_SIZE,
     SESSION_ENV,
     WORKTREE_OVERRIDE_PREFIX,
     Facts,
     Holder,
+    Json,
     Ops,
     StrayFacts,
     ToolError,
@@ -55,7 +58,7 @@ from tools.tidy_checkouts import (
     long_path,
     looks_text,
     main,
-    parse_merged,
+    parse_closed,
     parse_worktrees,
     process_alive,
     process_session,
@@ -131,32 +134,107 @@ def test_잠금_사유에서_pid_를_읽는다() -> None:
     assert lock_pid("claude session a (pid 1) 덧붙임") is None
 
 
-def test_병합된_PR_목록을_브랜치마다_머리의_집합으로_읽는다() -> None:
-    text = (
-        '[{"headRefName": "chore/a", "headRefOid": "' + _HEAD + '"},'
-        ' {"headRefName": "chore/a", "headRefOid": "' + _OLD + '"},'
-        ' {"headRefName": "chore/b", "headRefOid": "' + _OLD + '"}]'
-    )
-    assert parse_merged(text) == {
+def _닫힌(branch: str, oid: str, *, merged: bool = True) -> Json:
+    """`gh api repos/<저장소>/pulls?state=closed` 의 항목에서 도구가 읽는 칸."""
+    merged_at = "2026-12-28T17:59:06Z" if merged else None
+    return {"head": {"ref": branch, "sha": oid}, "merged_at": merged_at}
+
+
+def _쪽을_주는_gh(
+    pages: Sequence[Sequence[Json]], calls: list[list[str]]
+) -> Callable[..., subprocess.CompletedProcess[str]]:
+    """부를 때마다 다음 쪽을 내는 가짜 gh. 부른 명령을 `calls` 에 남긴다."""
+
+    def gh(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, json.dumps(pages[len(calls) - 1]), "")
+
+    return gh
+
+
+def test_닫힌_PR_에서_병합된_것만_브랜치마다_머리의_집합으로_읽는다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """병합하지 않고 닫은 PR 을 병합된 것으로 세면 그 브랜치에만 있는 커밋을 지운다."""
+    calls: list[list[str]] = []
+    page = [
+        _닫힌("chore/a", _HEAD),
+        _닫힌("chore/a", _OLD),
+        _닫힌("chore/b", _OLD),
+        _닫힌("chore/b", _HEAD, merged=False),
+        _닫힌("chore/dropped", _HEAD, merged=False),
+    ]
+    monkeypatch.setattr(subprocess, "run", _쪽을_주는_gh([page], calls))
+
+    assert tidy_checkouts.gh_merged_heads(tmp_path) == {
         "chore/a": frozenset({_HEAD, _OLD}),
         "chore/b": frozenset({_OLD}),
     }
+    # `gh pr list` 는 클라우드 세션에서 HTTP 403 이다(대기열 tidy-checkouts-gh-graphql-in-cloud).
+    assert [args[:2] for args in calls] == [["gh", "api"]]
+
+
+@pytest.mark.parametrize("last", [[], [_닫힌("chore/old", _OLD)]])
+def test_닫힌_PR_이_한_쪽을_넘으면_끝_쪽까지_읽는다(
+    last: list[Json], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+    full = [_닫힌(f"chore/{number}", _HEAD) for number in range(PAGE_SIZE)]
+    monkeypatch.setattr(subprocess, "run", _쪽을_주는_gh([full, last], calls))
+
+    merged = tidy_checkouts.gh_merged_heads(tmp_path)
+    assert len(merged) == PAGE_SIZE + len(last)
+    endpoint = "repos/{owner}/{repo}/pulls?state=closed"
+    assert [args[2] for args in calls] == [
+        f"{endpoint}&per_page={PAGE_SIZE}&page=1",
+        f"{endpoint}&per_page={PAGE_SIZE}&page=2",
+    ]
+
+
+def test_쪽이_끝나지_않아도_정한_쪽까지만_읽는다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+    full = [_닫힌("chore/a", _HEAD)] * PAGE_SIZE
+    monkeypatch.setattr(subprocess, "run", _쪽을_주는_gh([full] * (CLOSED_PAGES + 1), calls))
+
+    tidy_checkouts.gh_merged_heads(tmp_path)
+    assert len(calls) == CLOSED_PAGES
+
+
+def test_뒤의_쪽을_읽지_못하면_앞_쪽만으로_판정하지_않고_멈춘다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """앞 쪽만 돌려주면 옛 PR 의 브랜치를 병합되지 않은 것으로 조용히 남긴다."""
+    first = json.dumps([_닫힌("chore/a", _HEAD)] * PAGE_SIZE)
+
+    def gh(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        if args[2].endswith("&page=1"):
+            return subprocess.CompletedProcess(args, 0, first, "")
+        return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
+
+    monkeypatch.setattr(subprocess, "run", gh)
+    with pytest.raises(ToolError, match="HTTP 502"):
+        tidy_checkouts.gh_merged_heads(tmp_path)
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "why"),
     [
-        '{"headRefName": "a"}',
-        "1",
-        '[{"headRefName": 1, "headRefOid": "x"}]',
-        '[{"headRefName": "a"}]',
-        "[1]",
-        "아님",
+        ('{"message": "Not Found"}', "배열이 아니다"),
+        ("1", "배열이 아니다"),
+        ("[1]", "head 가 든 객체가 아닌"),
+        ('[{"merged_at": null}]', "head 가 든 객체가 아닌"),
+        ('[{"head": {"ref": 1, "sha": "x"}, "merged_at": null}]', "ref 나 sha"),
+        ('[{"head": {"ref": "a"}, "merged_at": null}]', "ref 나 sha"),
+        ('[{"head": {"ref": "a", "sha": "x"}}]', "merged_at 이 없거나"),
+        ('[{"head": {"ref": "a", "sha": "x"}, "merged_at": true}]', "merged_at 이 없거나"),
+        ("아님", "Expecting value"),
     ],
 )
-def test_병합된_PR_목록의_모양이_어긋나면_멈춘다(text: str) -> None:
-    with pytest.raises(ValueError):
-        parse_merged(text)
+def test_닫힌_PR_목록의_모양이_어긋나면_멈춘다(text: str, why: str) -> None:
+    with pytest.raises(ValueError, match=why):
+        parse_closed(text)
 
 
 def test_tasklist_의_CSV_에서_pid_칸만_본다() -> None:
@@ -2367,7 +2445,7 @@ def test_judge_는_체크아웃된_브랜치를_브랜치_줄로_찍지_않는�
 
 def test_gh_가_실패하면_3으로_끝난다(repo: Path) -> None:
     def failing(_root: Path) -> dict[str, frozenset[str]]:
-        raise ToolError("gh pr list 가 1 로 끝났다")
+        raise ToolError("gh api 가 1 로 끝났다")
 
     assert main(["judge"], cwd=repo, ops=Ops(merged=failing, pid_alive=_죽었다)) == 3
 

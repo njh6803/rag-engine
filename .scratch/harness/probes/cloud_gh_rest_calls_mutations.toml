@@ -1,0 +1,253 @@
+# harness 티켓 cloud-gh-rest-calls 의 변이. CI 대기 도구(`tools/wait_ci.py`)와 체크아웃 정리
+# 도구(`tools/tidy_checkouts.py`)가 PR 을 `gh api` 로 읽는 길의 갈래를 하나씩 깨어, 그 갈래를 보는
+# 시험이 빨개지는지 본다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/harness/probes/cloud_gh_rest_calls_mutations.toml
+
+[[mutation]]
+name = "PR 을 GraphQL 명령으로 읽는다"
+tests = ["tests/tools/test_wait_ci.py::test_fetch_pr은_PR과_그_헤드의_상태와_체크_런을_모두_gh_api로_읽는다"]
+expect = "red"
+expect_output = ["머리 커밋(head.sha)이 없다"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+    head = _head_of(_gh("api", f"{REPO_API}/pulls/{number}"))
+'''
+new = '''
+    head = _head_of(_gh("pr", "view", number, "--json", "headRefOid,mergeable"))
+'''
+
+[[mutation]]
+name = "머리 커밋이 없어도 빈 커밋으로 묻는다"
+tests = ["tests/tools/test_wait_ci.py::test_PR_응답에_머리_커밋이_없으면_조회_실패로_센다"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+    if not sha:
+        raise FetchError("PR 응답에 머리 커밋(head.sha)이 없다")
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "아직 계산되지 않은 충돌 여부를 충돌로 본다"
+tests = ["tests/tools/test_wait_ci.py::test_충돌_여부가_아직_계산되지_않았으면_충돌로_보지_않는다"]
+expect = "red"
+expect_output = ["끝: 충돌. PR 의 기준 브랜치를 합치고"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+        conflicting=payload.get("mergeable") is False,
+'''
+new = '''
+        conflicting=not payload.get("mergeable"),
+'''
+
+[[mutation]]
+name = "충돌을 보지 않는다"
+tests = ["tests/tools/test_wait_ci.py::test_충돌이면_검사를_기다리지_않는다"]
+expect = "red"
+expect_output = ["끝: 시간 초과 10분"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+        conflicting=payload.get("mergeable") is False,
+'''
+new = '''
+        conflicting=payload.get("mergeable") == "CONFLICTING",
+'''
+
+[[mutation]]
+name = "같은 이름이 둘이면 먼저 나온 것을 든다"
+tests = ["tests/tools/test_wait_ci.py::test_같은_이름이_둘이면_끝나지_않은_쪽과_실패한_쪽을_든다"]
+expect = "red"
+expect_output = ["고른 것 {'python': 'SUCCESS'}"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+        if held is None or _urgency(check) > _urgency(held):
+'''
+new = '''
+        if held is None:
+'''
+
+[[mutation]]
+name = "같은 이름이 둘이면 뒤에 나온 것을 든다"
+tests = ["tests/tools/test_wait_ci.py::test_같은_이름이_모두_통과면_목록에서_먼저_나온_새_실행의_설명을_든다"]
+expect = "red"
+expect_output = ["{'CodeRabbit': 'SKIPPED'}"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+        if held is None or _urgency(check) > _urgency(held):
+'''
+new = '''
+        if held is None or _urgency(check) >= _urgency(held):
+'''
+
+[[mutation]]
+name = "실패를 끝나지 않은 것보다 앞세운다"
+tests = ["tests/tools/test_wait_ci.py::test_같은_이름이_둘이면_끝나지_않은_쪽과_실패한_쪽을_든다"]
+expect = "red"
+expect_output = ["고른 것 {'python': 'FAILURE'}"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+    return 1 if _failed(check) else 0
+'''
+new = '''
+    return 3 if _failed(check) else 0
+'''
+
+[[mutation]]
+name = "설명을 고른 쪽과 상관없이 든다"
+tests = ["tests/tools/test_wait_ci.py::test_같은_이름의_체크_런과_커밋_상태도_같은_차례로_고르고_설명도_고른_쪽의_것이다"]
+expect = "red"
+expect_output = ["{'CodeRabbit': 'Review skipped"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+            kept[check.name] = check
+'''
+new = '''
+            note = held.note if held is not None and held.note else check.note
+            kept[check.name] = Check(check.name, check.result, note, check.job)
+'''
+
+[[mutation]]
+name = "둘 다 통과면 체크 런을 커밋 상태보다 앞세운다"
+tests = ["tests/tools/test_wait_ci.py::test_체크_런과_커밋_상태가_둘_다_통과면_커밋_상태의_설명을_든다"]
+expect = "red"
+expect_output = ["{'CodeRabbit': 'SKIPPED'}"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+        *(_from_status(status) for status in _objects(payload.get("statuses"))),
+        *(_from_run(run) for run in _objects(payload.get("check_runs"))),
+'''
+new = '''
+        *(_from_run(run) for run in _objects(payload.get("check_runs"))),
+        *(_from_status(status) for status in _objects(payload.get("statuses"))),
+'''
+
+[[mutation]]
+name = "헤드가 바뀌어도 옛 헤드의 검사를 낸다"
+tests = ["tests/tools/test_wait_ci.py::test_검사를_읽는_사이에_헤드가_바뀌면_옛_헤드의_검사를_버린다"]
+expect = "red"
+expect_output = ["'conclusion': 'cancelled'"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+    moved = current != head
+'''
+new = '''
+    moved = False
+'''
+
+[[mutation]]
+name = "커밋 상태의 진행 중을 끝난 것으로 읽는다"
+tests = ["tests/tools/test_wait_ci.py::test_커밋_상태의_pending은_끝나지_않았고_success는_끝났다"]
+expect = "red"
+expect_output = ["PENDING"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+        result=None if state == "PENDING" else state,
+'''
+new = '''
+        result=state,
+'''
+
+[[mutation]]
+name = "제목이 없는 진행 중 체크 런을 끝난 것으로 읽는다"
+tests = ["tests/tools/test_wait_ci.py::test_제목이_없는_진행_중_체크_런도_끝나지_않은_것으로_읽는다"]
+expect = "red"
+expect_output = ["'UNKNOWN' is None"]
+
+[[mutation.edit]]
+file = "tools/wait_ci.py"
+old = '''
+    finished = _text(run.get("status")) == "completed"
+'''
+new = '''
+    finished = _text(run.get("status")) == "completed" or not title
+'''
+
+[[mutation]]
+name = "병합하지 않고 닫은 PR 도 병합된 것으로 센다"
+tests = ["tests/tools/test_tidy_checkouts.py::test_닫힌_PR_에서_병합된_것만_브랜치마다_머리의_집합으로_읽는다"]
+expect = "red"
+expect_output = ["'chore/dropped'"]
+
+[[mutation.edit]]
+file = "tools/tidy_checkouts.py"
+old = '''
+            if pull.merged:
+                heads.setdefault(pull.branch, set()).add(pull.head)
+'''
+new = '''
+            heads.setdefault(pull.branch, set()).add(pull.head)
+'''
+
+[[mutation]]
+name = "첫 쪽만 읽는다"
+tests = ["tests/tools/test_tidy_checkouts.py::test_닫힌_PR_이_한_쪽을_넘으면_끝_쪽까지_읽는다"]
+expect = "red"
+expect_output = ["Right contains one more item"]
+
+[[mutation.edit]]
+file = "tools/tidy_checkouts.py"
+old = '''
+    for page in range(1, CLOSED_PAGES + 1):
+'''
+new = '''
+    for page in range(1, 2):
+'''
+
+[[mutation]]
+name = "뒤의 쪽을 읽지 못하면 앞 쪽만으로 판정한다"
+tests = ["tests/tools/test_tidy_checkouts.py::test_뒤의_쪽을_읽지_못하면_앞_쪽만으로_판정하지_않고_멈춘다"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "tools/tidy_checkouts.py"
+old = '''
+        closed = _gh_closed(root, page)
+'''
+new = '''
+        try:
+            closed = _gh_closed(root, page)
+        except ToolError:
+            if page == 1:
+                raise
+            break
+'''
+
+[[mutation]]
+name = "병합 시각 칸이 없으면 병합되지 않은 것으로 읽는다"
+tests = ["tests/tools/test_tidy_checkouts.py::test_닫힌_PR_목록의_모양이_어긋나면_멈춘다"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "tools/tidy_checkouts.py"
+old = '''
+        merged_at = row.get("merged_at", False)
+'''
+new = '''
+        merged_at = row.get("merged_at")
+'''
