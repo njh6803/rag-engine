@@ -4,7 +4,7 @@
 
 ## 한 일
 
-- 계기. 사용자가 새 티켓을 클라우드 세션으로 옮겨 가려고 하고, 그 첫 단계로 세션마다 손으로 하던 준비 넷을 자동화하게 했다. 대기열 `cloud-session-manual-setup`은 24회차였다.
+- 계기. 사용자가 새 티켓을 클라우드 세션으로 옮겨 가려고 하고, 그 첫 단계로 세션마다 손으로 하던 준비 넷을 자동화하게 했다. 대기열 `cloud-session-manual-setup`은 25회차였다.
 - `tools/hook_session_cloud_setup.py`를 SessionStart(`startup|resume|clear|fork`)에 등록했다. 본보기는 agent-os의 `tools/hook_session_web_deps.py`다.
 - `.claude/rules/tools.md`의 훅 목록을 등록과 대 보고, `tools/`에 없는 훅의 줄을 걷었다.
 - 대기열 `cloud-session-manual-setup`과 `tools-md-lists-uncopied-session-hook`을 닫았다.
@@ -70,12 +70,47 @@
 
 ## PR 직전 리뷰
 
+CodeRabbit CLI가 이 컨테이너에 없어 대체 둘을 돌렸다.
+
+`bug-perf-review`(기준 `f289adca`, 17파일, 도구 23번): Minor 1, Critical·Major 0.
+
+- (Minor) `set-head`가 실패한 뒤 `fetch`도 실패하면 첫 까닭이 버려진다. `set-head`가 60초를 다 쓰면 `fetch`는 1초만 받아, 알림은 "1초 안에 끝나지 않았다"만 말한다. 고쳤다. 두 까닭을 함께 준다.
+- 밀 주장 일곱 가운데 여섯은 코드나 문서와 맞았고, 3("먼저 뜨던 데몬이 있으면 우리 것은 바로 끝난다")은 둘째 데몬을 띄우지 않아 확인하지 않았다고 했다. 본 세션이 데몬이 답하는 중에 `dockerd`를 하나 더 띄웠더니 0.05초 만에 종료 코드 1로 끝났고(`process with PID 30933 is still running`), 먼저 뜬 데몬은 그 뒤에도 답했다. 문장은 맞다.
+- 최악으로 느려도 합이 약 250초라 등록의 300초를 넘는 길을 찾지 못했다고 했다.
+
+`/security-review`(기준 `f289adca`, 커밋 하나와 위 Minor의 고침): High와 Medium 0건.
+
+- 명령은 모두 인자 목록으로 부르고, 환경 파일에 적는 줄에는 `engines.node`의 주 번호만 정수로 바꿔 들어간다. 악의 있는 값 여섯을 넣어도 `/opt/node24/bin`이거나 맞는 것이 없었다고 했다.
+- 데몬은 유닉스 소켓만 연다. 로컬 세션에서는 프로세스나 파일을 만들기 전에 끝난다.
+- 지적으로 세지 않은 것 하나. 원격 주소에 토큰을 사용자 이름 자리에 넣어 두면(`https://토큰@…`) git의 오류 글이 그 토큰을 가리지 않아, 실패 알림에 실린다. 이 저장소의 원격 주소에는 그런 값이 없고, 있다면 모델이 `.git/config`에서 이미 읽을 수 있다. 두었다.
+
 ## 시험
 
 - 구현 전: 시험 파일이 `No module named 'tools.hook_session_cloud_setup'`으로 실패했다. 구현한 뒤 등록하기 전에는 등록을 보는 둘만 실패했다.
 - 변이 표 `.scratch/harness/probes/session_cloud_setup_mutations.toml`은 셀프 리뷰 전 13개, 반영하며 셋을 더해 16개다.
 - 셀프 리뷰를 반영한 시험 다섯은 훅을 고치기 전에 빨강이었다(`origin/HEAD` 하나, 데몬 둘, Node의 까닭 둘).
+- 버그·성능 리뷰의 Minor를 고치기 전에 그 시험이 빨강이었다(1 failed, 48 passed). 고친 뒤 49 통과다.
+
+리뷰를 반영한 뒤 다시 돌린 명령과 결과:
+
+- 커밋 훅과 `origin/HEAD`를 지우고 데몬을 멈춘 뒤 등록된 모양 그대로 훅을 불렀다. 1.6초 만에 넷이 모두 맞았다.
+- 그 상태의 첫 커밋(`f6c19d61`)에서 pre-commit의 `tools/run_checks.py`가 모두 초록이었다. pytest가 1631.6초였다. 건너뛴 것은 헌법을 고치지 않아 볼 파일이 없는 헌법 버전 검사 하나다.
+- `origin/dev`(`c8441aaf`)를 합친 뒤 `uv run python tools/mutate.py .scratch/harness/probes/session_cloud_setup_mutations.toml`: 변이 16개 모두 기대대로 빨강.
 
 ## 회고
 
+후보 다섯, 승인 셋(새 항목 하나, 회차 둘), 기각 둘, 넘김 없음. 만료할 항목은 없다.
+
+- 승인(고침, 대기열 cloud-container-no-locale 1회차). 클라우드 컨테이너에 로캘이 없어 e2e의 원본 내려받기 시험이 실패한다. 사건은 위 "실제로 돌려 본 것"의 e2e다. 훅이 env 파일에 `LANG` 한 줄을 더 적으면 풀릴 것으로 보지만, 이 티켓에 맡겨진 넷에 들지 않아 대기열에 둔다.
+- 승인(회차, 대기열 measured-claim-conditions-after-guideline 47회차). 프로브 README의 새 줄이 잰 판에 도구 버전을 빠뜨렸고, 일지가 "첫 응답은 기다린다"의 근거로 든 발췌가 클라우드 세션을 말하지 않았다. 셀프 리뷰가 잡았다.
+- 승인(회차, 대기열 check-quotes-verbatim-paste 34회차). 커밋의 인용 대조가 경고 다섯을 냈다. 모두 리뷰가 짚은 고치기 전 문장을 일지가 따옴표로 옮긴 것이라, 하나씩 본 뒤 그대로 두었다.
+- 기각. 변이 16번의 표지가 나올 수 없는 글이었다. `tools/mutate.py`가 어긋났다고 알려 그 자리에서 고쳤다. 이미 있는 검사가 잡았다.
+- 기각. 셀프 리뷰의 표준 축이 잡은 독스트링과 주석의 틀린 문장들이다. 리뷰가 제 몫을 했다.
+
 ## 다음
+
+- **새 티켓을 클라우드 세션에서 열 수 있다.** 코드를 바꾸는 커밋에 필요한 Docker 데몬을 훅이 띄운다. 일지 `2026-12-28-2028-api-port-and-reader-token-tickets.md`의 "다음"은 api-port-and-reader-token의 01, 03, 04를 Docker가 켜진 기계에서 열라고 했는데, 데몬이 없다는 까닭은 없어졌다. 다만 배포 파일(`deploy/standalone/`)을 띄우거나 비교용 사진을 찍는 일은 이 세션에서 해 보지 않았다.
+- **core 23과 eval-screen 22는 다른 클라우드 세션이 맡고 있다.** 새로 열 것을 고를 때 뺀다.
+- **웹 티켓을 클라우드에서 하면** e2e를 `LANG=C.UTF-8 pnpm -C web e2e`로 돌린다(대기열 cloud-container-no-locale).
+- **훅이 실리지 않는 세션이 있다.** 저장소를 여럿 연 클라우드 세션과 프로젝트의 클라우드 스레드다. 그런 세션은 넷을 손으로 맞춘다.
+- **주 체크아웃 미갱신.** 루트는 미확인이다. 클라우드 세션이라 보지 못한다. 다음 로컬 세션이 `tidy-checkouts`를 돈다.

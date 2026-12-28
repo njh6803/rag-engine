@@ -133,10 +133,10 @@ expect_output = ["Not a valid ref: refs/remotes/origin/dev"]
 [[mutation.edit]]
 file = "tools/hook_session_cloud_setup.py"
 old = '''
-    return attempt(_FETCH) or attempt(_SET_HEAD)
+    second = attempt(_FETCH) or attempt(_SET_HEAD)
 '''
 new = '''
-    return attempt(_SET_HEAD)
+    second = attempt(_SET_HEAD)
 '''
 
 [[mutation]]
@@ -148,10 +148,10 @@ expect_output = ["- refs/remotes/origin/dev"]
 [[mutation.edit]]
 file = "tools/hook_session_cloud_setup.py"
 old = '''
-    return attempt(_FETCH) or attempt(_SET_HEAD)
+    second = attempt(_FETCH) or attempt(_SET_HEAD)
 '''
 new = '''
-    return attempt(_FETCH)
+    second = attempt(_FETCH)
 '''
 
 [[mutation]]
@@ -212,10 +212,10 @@ expect_output = ["- refs/remotes/origin/topic"]
 [[mutation.edit]]
 file = "tools/hook_session_cloud_setup.py"
 old = '''
-    if attempt(_HAS_HEAD) is None or attempt(_SET_HEAD) is None:
+    if attempt(_HAS_HEAD) is None:
 '''
 new = '''
-    if attempt(_SET_HEAD) is None:
+    if attempt(_HAS_HEAD) == "없는 까닭":
 '''
 
 [[mutation]]

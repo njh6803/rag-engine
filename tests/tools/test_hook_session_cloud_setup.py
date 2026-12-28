@@ -346,13 +346,15 @@ def test_가리키는_브랜치가_없는_origin_HEAD_는_다시_맞춘다(tmp_p
     assert _origin_head(clone) == "refs/remotes/origin/dev"
 
 
-def test_원격이_없으면_git_이_말한_까닭을_준다(tmp_path: Path) -> None:
+def test_원격이_없으면_맞추기와_받기가_실패한_까닭을_모두_준다(tmp_path: Path) -> None:
+    """맞추기가 제한을 다 쓰면 받기는 1초만 받는다. 받기의 까닭만 주면 1초가 원인으로 읽힌다."""
     _git("init", "-q", str(tmp_path))
 
     reason = set_origin_head(["git"], tmp_path, timeout=30)
 
     assert reason is not None
-    assert "origin" in reason
+    assert "git remote set-head origin --auto: 종료 코드" in reason
+    assert "git fetch origin: 종료 코드" in reason
 
 
 def test_origin_HEAD_를_손으로_맞추는_명령은_받는_것부터_한다(tmp_path: Path) -> None:

@@ -23,17 +23,17 @@
 
 **대기열:** cloud-session-manual-setup, tools-md-lists-uncopied-session-hook
 
-**Status:** in-progress
+**Status:** done
 
-- [ ] `CLAUDE_CODE_REMOTE`가 `true`이고 `source`가 startup, resume, clear, fork일 때만 돈다. 로컬 세션에서는 훅을 실제로 불러도 아무것도 하지 않고 아무것도 내지 않는다. 빨강에서 시작했다
-- [ ] 네 단계의 성공과 실패를 시험이 덮고, 어느 단계가 실패해도 종료 코드가 0이고 나머지 단계가 돈다
-- [ ] 실패한 단계마다 까닭과 손으로 칠 명령이 모델에게, 손으로 칠 명령이 사용자에게 간다
-- [ ] 이 저장소의 실제 파일로 세운 계획이 네 단계다(파일 이름이나 `engines` 모양이 바뀌어 단계가 조용히 빠지는 것을 막는다)
-- [ ] 등록의 매처가 훅이 받는 `source`와 같고, 등록의 시간 제한이 훅 안의 것보다 길다
-- [ ] `tools/hook_payloads.toml`에 발동 하나와 침묵 하나가 있고 `uv run python tools/run_hooks.py`가 초록이다
-- [ ] 변이 표가 기대대로 빨강이다
-- [ ] 준비를 되돌린 클라우드 컨테이너에서 등록된 모양 그대로 훅을 부르면 커밋 훅이 깔리고, 뒤의 명령에서 `node --version`이 24이고, `docker info`가 성공하고, `origin/HEAD`가 `dev`를 가리킨다
-- [ ] 그 상태에서 `uv run python tools/run_checks.py`가 초록이다
-- [ ] `.claude/rules/tools.md`의 훅 목록에 `tools/`에 없는 훅의 줄이 없다
-- [ ] 대기열 두 항목이 닫힘이다
-- [ ] 일지가 있고 셀프 리뷰 결과를 담는다
+- [x] `CLAUDE_CODE_REMOTE`가 `true`이고 `source`가 startup, resume, clear, fork일 때만 돈다. 로컬 세션에서는 훅을 실제로 불러도 아무것도 하지 않고 아무것도 내지 않는다. 빨강에서 시작했다
+- [x] 네 단계의 성공과 실패를 시험이 덮고, 어느 단계가 실패해도 종료 코드가 0이고 나머지 단계가 돈다
+- [x] 실패한 단계마다 까닭과 손으로 칠 명령이 모델에게, 손으로 칠 명령이 사용자에게 간다
+- [x] 이 저장소의 실제 파일로 세운 계획이 네 단계다(파일 이름이나 `engines` 모양이 바뀌어 단계가 조용히 빠지는 것을 막는다)
+- [x] 등록의 매처가 훅이 받는 `source`와 같고, 등록의 시간 제한이 훅 안의 것보다 길다
+- [x] `tools/hook_payloads.toml`에 발동 하나와 침묵 하나가 있고 `uv run python tools/run_hooks.py`가 초록이다
+- [x] 변이 표가 기대대로 빨강이다
+- [x] 준비를 되돌린 클라우드 컨테이너에서 등록된 모양 그대로 훅을 부르면 커밋 훅이 깔리고, 뒤의 명령에서 `node --version`이 24이고, `docker info`가 성공하고, `origin/HEAD`가 `dev`를 가리킨다
+- [x] 그 상태에서 `uv run python tools/run_checks.py`가 초록이다
+- [x] `.claude/rules/tools.md`의 훅 목록에 `tools/`에 없는 훅의 줄이 없다
+- [x] 대기열 두 항목이 닫힘이다
+- [x] 일지가 있고 셀프 리뷰 결과를 담는다

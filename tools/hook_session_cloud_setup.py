@@ -274,9 +274,13 @@ def set_origin_head(git: list[str], root: Path, timeout: float) -> str | None:
         reason = _run([*git, "-C", str(root), *args], left)
         return None if reason is None else f"git {' '.join(args)}: {reason}"
 
-    if attempt(_HAS_HEAD) is None or attempt(_SET_HEAD) is None:
+    if attempt(_HAS_HEAD) is None:
         return None
-    return attempt(_FETCH) or attempt(_SET_HEAD)
+    first = attempt(_SET_HEAD)
+    if first is None:
+        return None
+    second = attempt(_FETCH) or attempt(_SET_HEAD)
+    return None if second is None else f"{first}\n{second}"
 
 
 # --- Docker 데몬 -----------------------------------------------------------------------------
