@@ -1,10 +1,11 @@
 // 검색 평가의 첫 화면(`/evaluations`, eval-screen 티켓 07). 평가 세트 탭의 표와 세트가 없을 때의 화면, 탐색 줄, 생성 창,
 // 삭제 창, "50건 더 보기"를 본다. 화면을 jsdom 에 그리고 HTTP 만 MSW 가 받는다.
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
 import { serveEvaluations, type EvaluationScene } from "../../testing/evaluationServer";
 import { aSetDetail } from "../../testing/evaluations";
 import { anEvaluationId } from "../../testing/ids";
@@ -80,6 +81,10 @@ describe("화면의 틀", () => {
 });
 
 describe("평가 세트의 표", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test("세트마다 이름과 설명, 질의, 확인 필요, 돌린 지식베이스, 수정한 때를 보인다", async () => {
     open();
 
@@ -115,6 +120,60 @@ describe("평가 세트의 표", () => {
       expect(within(found).getAllByRole("row")).toHaveLength(54);
     });
     expect(screen.queryByRole("button", { name: "50건 더 보기" })).toBeNull();
+  });
+
+  test("더 보기가 실패하면 읽은 줄을 둔 채 까닭을 알리고, 다시 누르면 다시 읽는다", async () => {
+    const many = Array.from({ length: 53 }, (_, index) => ({
+      detail: aSetDetail(`세트 ${String(index + 1).padStart(2, "0")}`),
+    }));
+    open(many);
+    // 둘째 쪽(`after` 가 있다)을 처음 읽을 때만 실패한다. 그 밖의 읽기는 앞에 둔 처리기가 답한다.
+    let failures = 0;
+    network.use(
+      http.get(api("/admin/evaluation-sets"), ({ request }) => {
+        if (failures > 0 || !new URL(request.url).searchParams.has("after")) {
+          return undefined;
+        }
+        failures += 1;
+        return HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 });
+      }),
+    );
+    const user = userEvent.setup();
+    const found = await table();
+
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+
+    expect(await screen.findByText("평가 세트를 더 읽지 못했습니다")).toBeTruthy();
+    expect(screen.queryByText("값을 새로 읽지 못했습니다")).toBeNull();
+    expect(within(found).getAllByRole("row")).toHaveLength(51);
+
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+
+    await waitFor(() => {
+      expect(within(found).getAllByRole("row")).toHaveLength(54);
+    });
+    expect(screen.queryByText("평가 세트를 더 읽지 못했습니다")).toBeNull();
+  });
+
+  test("서버가 계속 실패하면 더 보기를 눌러도 맨 위의 알림이 남는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open(
+      Array.from({ length: 53 }, (_, index) => ({ detail: aSetDetail(`세트 ${String(index)}`) })),
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await table();
+    network.use(
+      http.get(api("/admin/evaluation-sets"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_INTERVAL_MS));
+    await screen.findByText("값을 새로 읽지 못했습니다");
+
+    await user.click(screen.getByRole("button", { name: "50건 더 보기" }));
+
+    expect(await screen.findByText("평가 세트를 더 읽지 못했습니다")).toBeTruthy();
+    expect(screen.getByText("값을 새로 읽지 못했습니다")).toBeTruthy();
   });
 
   test("읽지 못하면 알림을 보인다", async () => {

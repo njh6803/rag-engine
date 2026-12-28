@@ -16,6 +16,7 @@ import {
   STYLE_OPTIONS,
 } from "../../format/evaluations";
 import { count } from "../../format/time";
+import { MoreRows } from "../molecules/MoreRows";
 import { ScrollRegion } from "../molecules/ScrollRegion";
 import { SelectField } from "../molecules/SelectField";
 import { EvaluationMenu } from "./EvaluationMenu";
@@ -42,6 +43,8 @@ interface EvaluationQueriesProps {
   readonly reading: boolean;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
+  /** 다음 쪽을 읽지 못한 까닭. 실패가 없으면 null 이다. */
+  readonly moreFailure: unknown;
   /** 메뉴를 처음부터 연 채 그릴 질의의 글. 사진 비교의 견본이 쓴다. */
   readonly openMenuOf?: string | undefined;
   readonly onFilter: (filter: QueryFilter) => void;
@@ -189,7 +192,7 @@ function QueryTable({
           </tr>
         </thead>
         <tbody>
-          {queries.map((query, index) => (
+          {queries.map((query) => (
             <tr key={query.id} className="border-b border-border last:border-b-0">
               <td className={CELL}>
                 <button
@@ -225,7 +228,6 @@ function QueryTable({
               <td className="px-3 py-2 text-right align-top">
                 <EvaluationMenu
                   label={`${query.query} 동작`}
-                  above={index === queries.length - 1 && queries.length > 1}
                   initiallyOpen={query.query === openMenuOf}
                   items={[
                     {
@@ -301,11 +303,12 @@ export function EvaluationQueries(props: EvaluationQueriesProps) {
         />
       )}
       {hasMore ? (
-        <div className="flex justify-center">
-          <Button variant="secondary" loading={loadingMore} onClick={onMore}>
-            50건 더 보기
-          </Button>
-        </div>
+        <MoreRows
+          failure={props.moreFailure}
+          failureTitle="질의를 더 읽지 못했습니다"
+          loading={loadingMore}
+          onMore={onMore}
+        />
       ) : null}
       <p className="text-small text-text-muted">
         자동은 서버가 추정해 채운 문체입니다. 질의를 열어 바꾸면 표시가 사라집니다.
