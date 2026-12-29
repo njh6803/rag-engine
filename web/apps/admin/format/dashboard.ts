@@ -2,10 +2,12 @@
 // 보일지 정한다.
 
 import type { BackupStatus, BackupWarning, Dashboard, KnowledgeBase } from "../api/dashboard";
+import type { Installation } from "../api/knowledgeBases";
 import type { Source } from "../api/sources";
 import { backupFailureBase } from "./backups";
 import { EMBEDDING_CHANGED_TEXT } from "./knowledgeBases";
 import { withInstrumentParticle, withObjectParticle } from "./korean";
+import { type KeptReindex, keptReindexOf } from "./reindexNotice";
 import { count, monthDayTimeIn } from "./time";
 
 /** "수집 대기" 숫자. 받았지만 작업이 돌지 않는 문서와 작업이 돌고 있는 문서의 합이다. */
@@ -126,6 +128,64 @@ export function attentionRows(knowledgeBases: readonly KnowledgeBase[]): readonl
       ? [...reindex, { kind: "blocked", knowledgeBase }]
       : reindex;
   });
+}
+
+/**
+ * 확인 필요 상자에 실제로 서는 줄 하나. 재색인이 실패해 옛 색인을 그대로 둔 지식베이스는 필요 줄(`needed`) 대신 `kept` 줄이 서고,
+ * "재색인 시작" 단추를 그 줄이 가진다. `key` 는 줄마다 다르다.
+ */
+export type AttentionItem =
+  | { readonly kind: "backup"; readonly key: string; readonly row: BackupWarningRow }
+  | {
+      readonly kind: "kept";
+      readonly key: string;
+      readonly knowledgeBase: KnowledgeBase;
+      readonly kept: KeptReindex;
+    }
+  | (AttentionRow & { readonly key: string });
+
+/**
+ * 확인 필요 상자의 줄들. 급한 정도(위험, 경고, 알림)가 먼저이고, 같은 정도에서는 재색인의 실패, 백업, 지식베이스의 줄, 재색인의 진행
+ * 차례다(qdrant-search 명세 "화면: 대시보드"). 차례까지 같으면 받은 차례를 지킨다. 설치의 값을 아직 읽지 못했으면 지식베이스 목록도
+ * 없어 옛 색인의 줄을 만들지 않는다.
+ */
+export function attentionItems(
+  knowledgeBases: readonly KnowledgeBase[],
+  installation: Installation | null,
+  backup: BackupStatus,
+): readonly AttentionItem[] {
+  const backups = backupWarningRows(backup).map((row): AttentionItem => ({
+    kind: "backup",
+    key: row.key,
+    row,
+  }));
+  const rows = attentionRows(knowledgeBases).map((row): AttentionItem => {
+    const key = `${row.kind}-${row.knowledgeBase.id}`;
+    const kept =
+      row.kind === "needed" && installation !== null
+        ? keptReindexOf(row.knowledgeBase, installation)
+        : null;
+    return kept === null
+      ? { ...row, key }
+      : { kind: "kept", key, knowledgeBase: row.knowledgeBase, kept };
+  });
+  // 정렬은 안정적이라, 급한 정도와 갈래가 같은 줄은 여기 놓인 차례(서버가 준 차례)가 남는다.
+  return [...backups, ...rows].sort((a, b) => urgencyOf(a) - urgencyOf(b));
+}
+
+/** 줄의 앞뒤를 정하는 수. 작을수록 위에 선다. 십의 자리가 급한 정도이고 일의 자리가 같은 정도 안의 갈래다. */
+function urgencyOf(item: AttentionItem): number {
+  switch (item.kind) {
+    case "kept":
+      return item.kept.severity === "danger" ? 1 : 11;
+    case "backup":
+      return item.row.severity === "danger" ? 2 : 12;
+    case "needed":
+    case "blocked":
+      return 13;
+    case "building":
+      return 21;
+  }
 }
 
 /** 검색이 멈춘 지식베이스의 줄 제목. 최소 점수 기본값이 남아 있는데 설치에 리랭커가 없는 때다. */

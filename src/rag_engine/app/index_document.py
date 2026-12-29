@@ -469,6 +469,7 @@ async def _record_skipped(
                     updated_at=deps.now(),
                 )
             )
+            await transaction.index.delete_reindex_miss(document.id, version.id)
         for version in targets.writable:
             if version.status is IndexVersionStatus.BUILDING:
                 await check_version_switch(transaction, version)
@@ -641,6 +642,7 @@ async def _replace_chunks(
                         updated_at=deps.now(),
                     )
                 )
+                await transaction.index.delete_reindex_miss(document.id, target.id)
                 written.append(target)
             for version, code in rejected:
                 if version.id in writable:
