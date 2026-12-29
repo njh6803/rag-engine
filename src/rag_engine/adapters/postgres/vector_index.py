@@ -32,7 +32,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from pydantic import BaseModel, JsonValue
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
@@ -59,11 +59,19 @@ from rag_engine.domain.entities import (
     StoredChunk,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.search_copy import CopyChunk
 
 # RRF의 순위 상수(명세 "검색 흐름"). 점수는 `1/(60+순위)`의 합이다.
 _RRF_RANK_CONSTANT: Final = 60
 # 한 `INSERT` 문장에 넣는 조각 수. 바인딩 값이 문장당 65535개까지이고 조각 하나가 열넷쯤 쓴다.
 _INSERT_BATCH_CHUNKS: Final = 1000
+# 키워드 칸(tsvector)의 낱말마다 그 낱말이 나온 위치의 수가 나온 횟수다. 낱말이 없는 조각은 집계가
+# NULL이라 빈 객체로 바꾼다.
+_WORD_COUNTS: Final = sa.literal_column(
+    "(SELECT coalesce(jsonb_object_agg(u.lexeme, cardinality(u.positions)), '{}'::jsonb)"
+    " FROM unnest(chunks.keywords) AS u)",
+    type_=JSONB,
+)
 
 
 def version_index_name(index_version_id: UUID) -> str:
@@ -593,6 +601,34 @@ class PostgresVectorIndex:
                 embedding=tuple(float(value) for value in row["embedding"]),
                 source_content_hash=row["source_content_hash"],
                 old_settings=row["old_settings"],
+            )
+            for row in rows
+        ]
+
+    async def list_copy_chunks(self, document_id: UUID, index_version_id: UUID) -> list[CopyChunk]:
+        chunks = tables.chunks
+        rows = await self._connection.execute(
+            sa.select(
+                chunks.c.id,
+                chunks.c.group_id,
+                chunks.c.updated_at,
+                chunks.c.embedding,
+                _WORD_COUNTS.label("words"),
+            )
+            .where(
+                chunks.c.document_id == document_id,
+                chunks.c.index_version_id == index_version_id,
+            )
+            .order_by(chunks.c.ordinal)
+        )
+        return [
+            CopyChunk(
+                chunk_id=row.id,
+                document_id=document_id,
+                group_id=row.group_id,
+                updated_at=row.updated_at,
+                vector=tuple(float(value) for value in row.embedding),
+                words=dict(row.words),
             )
             for row in rows
         ]

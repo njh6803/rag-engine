@@ -395,6 +395,30 @@ class DatabaseUnreachableError(Exception):
     오류 코드를 드는 `RagEngineError` 밖에 둔다."""
 
 
+class CopyFailureReason(StrEnum):
+    """`SearchCopy`가 요청을 마치지 못한 까닭의 닫힌 목록 여섯."""
+
+    UNREACHABLE = "unreachable"  # 닿지 못했거나 시간 안에 마쳤다는 답이 없다
+    BAD_KEY = "bad_key"  # 비밀 키가 다르거나 권한이 모자란다
+    NO_SPACE = "no_space"  # 저장소의 디스크에 자리가 없다
+    MISSING = "missing"  # 컬렉션이 없다
+    INVALID = "invalid"  # 요청에 실은 값이 잘못됐다
+    REJECTED = "rejected"  # 그 밖의 거절
+
+
+class SearchCopyError(Exception):
+    """검색 사본의 저장소가 요청을 마치지 못했다. `SearchCopy`가 올린다. 까닭과 HTTP 상태 번호만
+    든다(답을 받지 못했으면 `status`가 `None`이다). 저장소가 보낸 글에는 요청에 실은 벡터와 낱말이
+    되돌아올 수 있어 싣지 않는다(원칙 V). 오류 코드를 드는 `RagEngineError` 밖에 둔다. 무엇을 할지는
+    부르는 쪽이 까닭을 보고 정한다."""
+
+    def __init__(self, reason: CopyFailureReason, status: int | None = None) -> None:
+        answered = "" if status is None else f", HTTP {status}"
+        super().__init__(f"검색 사본 요청이 실패했다: {reason.value}{answered}")
+        self.reason = reason
+        self.status = status
+
+
 class InvalidScheduleError(ValueError):
     """일정 표현식을 받지 않는다. 칸 수가 다섯이 아니거나 값이 틀리거나 오지 않는 날짜다.
     `ScheduleCalculator`가 올린다. 메시지는 이 저장소가 쓴 글만 담고 라이브러리의 예외 글은 옮기지

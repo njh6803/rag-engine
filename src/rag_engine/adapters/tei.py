@@ -7,6 +7,7 @@
 넘는 글은 어댑터가 글자 수로 잘라 따로 보내 센 뒤 이어 붙여 돌려준다. 서드파티 예외와 서버의 오류
 메시지는 옮기지 않고 이 저장소가 쓴 글로 `domain`의 영구·일시 실패 예외를 올린다(원칙 V).
 시간 초과는 `httpx.AsyncClient`의 `timeout`이 맡고 조립 쪽이 `RAG_TEI_TIMEOUT_SECONDS`로 정한다.
+임베딩 서버와 리랭커의 클라이언트는 `model_server_client` 하나로 만든다.
 """
 
 import asyncio
@@ -50,6 +51,19 @@ _MAX_BODY_BYTES: Final = 1_000_000
 # 글을 자를 때 조각 하나의 글자 수 상한. 글자 하나가 UTF-8로 최대 4바이트라 이 수만큼이면 본문
 # 상한 안에 든다.
 _MAX_SLICE_CHARS: Final = _MAX_BODY_BYTES // 4
+
+
+def model_server_client(endpoint: str, *, timeout_seconds: float) -> httpx.AsyncClient:
+    """임베딩 서버나 리랭커에 붙는 클라이언트. 환경 변수의 프록시를 따르지 않는다. 이쪽에는 질의의
+    글이 그대로 가서, 따르면 프록시로 나간다(qdrant-search 명세 "설정"). `https` 주소의 인증서는
+    전처럼 `SSL_CERT_FILE`과 `SSL_CERT_DIR`을 읽는다."""
+    return httpx.AsyncClient(
+        base_url=endpoint,
+        timeout=timeout_seconds,
+        trust_env=False,
+        # `trust_env=False`는 `SSL_CERT_FILE`과 `SSL_CERT_DIR`도 끈다. 컨텍스트를 따로 지어 읽는다.
+        verify=httpx.create_ssl_context(),
+    )
 
 
 @dataclass(frozen=True, slots=True)
