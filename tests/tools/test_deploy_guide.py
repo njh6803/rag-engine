@@ -31,6 +31,7 @@ from typing import NamedTuple
 from tools.release import build_bundle
 
 from rag_engine.adapters.settings import Settings
+from rag_engine.domain.evaluation_csv import CSV_MAX_BYTES
 
 REPO = Path(__file__).resolve().parents[2]
 STANDALONE = REPO / "deploy" / "standalone"
@@ -731,11 +732,16 @@ CLOSED_PREFIXES = ("/api/v1/auth", "/api/v1/accounts")
 
 
 class 위치(NamedTuple):
-    """프록시 설정의 `location` 하나. `exact` 는 `location = <경로>` 꼴이다."""
+    """프록시 설정의 `location` 하나. `kind` 는 `=`(정확 일치), `~`와 `~*`(정규식), `^~`(정규식보다
+    앞서는 접두), 빈 글(접두)이다."""
 
-    exact: bool
+    kind: str
     path: str
     body: str
+
+    @property
+    def exact(self) -> bool:
+        return self.kind == "="
 
 
 def 주석을_뺀_설정(site: str) -> str:
@@ -749,22 +755,30 @@ def 서버_블록(site: str) -> list[str]:
 
 
 # 들여쓰기 네 칸의 `location` 에서 같은 들여쓰기의 `}` 까지.
-LOCATION_PATTERN = r"^    location\s+(=\s+)?(\S+)\s*\{\n(.*?)^    \}\n"
+LOCATION_PATTERN = r"^    location\s+(?:(=|~\*|~|\^~)\s+)?(\S+)\s*\{\n(.*?)^    \}\n"
 
 
 def 위치_목록(block: str) -> list[위치]:
     """서버 블록의 `location` 들."""
     found = re.findall(LOCATION_PATTERN, block, flags=re.DOTALL | re.MULTILINE)
-    return [위치(exact != "", path, body) for exact, path, body in found]
+    return [위치(kind, path, body) for kind, path, body in found]
 
 
 def 고른_위치(locations: list[위치], path: str) -> 위치 | None:
-    """nginx 가 요청 경로에 고르는 `location`. 정확히 같은 것이 먼저이고, 없으면 가장 긴 접두다."""
+    """nginx 가 요청 경로에 고르는 `location`. 정확히 같은 것이 먼저다. 가장 긴 접두가 `^~` 이면
+    그것이고, 아니면 적힌 차례로 처음 맞는 정규식이고, 없으면 가장 긴 접두다."""
     for location in locations:
         if location.exact and location.path == path:
             return location
-    prefixes = [x for x in locations if not x.exact and path.startswith(x.path)]
-    return max(prefixes, key=lambda x: len(x.path), default=None)
+    prefixes = [x for x in locations if x.kind in ("", "^~") and path.startswith(x.path)]
+    longest = max(prefixes, key=lambda x: len(x.path), default=None)
+    if longest is not None and longest.kind == "^~":
+        return longest
+    for location in locations:
+        flags = re.IGNORECASE if location.kind == "~*" else 0
+        if location.kind in ("~", "~*") and re.search(location.path, path, flags):
+            return location
+    return longest
 
 
 def 쿠키와_로그인_경로_어긋남(files: 묶음_파일) -> list[str]:
@@ -910,8 +924,8 @@ def 관리_포트_리스너(site: str) -> list[str]:
 
 def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
     """관리 포트 리스너가 명세 "요청이 닿는 길"과 어긋난 곳. 모든 경로를 관리자 페이지로 넘기고,
-    본문의 크기를 막지 않는 자리는 파일을 올리는 경로 하나뿐이며 그 자리가 동시에 받는 요청을
-    넷으로 묶는다."""
+    본문의 크기를 막지 않는 자리는 문서를 올리는 경로 하나뿐이다. 1MiB 를 넘겨 받는 자리는 그 밖에
+    평가 세트 CSV 를 받는 두 경로뿐이고, 큰 본문을 받는 자리는 동시에 받는 요청을 넷으로 묶는다."""
     blocks = 관리_포트_리스너(files.site)
     if len(blocks) != 1:
         return [f"관리 포트(9443)에서 듣는 server 블록이 하나가 아니다: {len(blocks)}"]
@@ -951,6 +965,7 @@ def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
             f"본문의 크기를 막지 않는 location 이 /api/v1/ingest/ 하나가 아니다: "
             f"{[x.path for x in unlimited]}"
         )
+    problems.extend(_csv_본문_한도_어긋남(locations))
     zone = re.search(
         r"^limit_conn_zone\s+\$server_port\s+zone=(\w+):\d+k;",
         주석을_뺀_설정(files.site),
@@ -958,7 +973,18 @@ def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
     )
     if zone is None:
         problems.append("limit_conn_zone 이 리스너의 포트 번호($server_port)를 열쇠로 두지 않는다")
-    for location in unlimited:
+    written = re.findall(r"^\s*location\s", block, flags=re.MULTILINE)
+    if len(written) != len(locations):
+        problems.append(
+            f"읽지 못한 location 이 있다: {len(written)} 가운데 {len(locations)} 을 읽었다"
+        )
+    large = [x for x in locations if re.search(r"client_max_body_size\s", x.body)]
+    if [x.kind for x in large] != ["", "~"]:
+        problems.append(
+            "본문 한도를 따로 두는 location 이 문서 접두와 CSV 정규식 둘이 아니다: "
+            f"{[x.path for x in large]}"
+        )
+    for location in large:
         limited = re.search(r"^\s*limit_conn\s+(\w+)\s+(\d+);", location.body, re.MULTILINE)
         if limited is None or zone is None or limited.group(1) != zone.group(1):
             problems.append(f"location {location.path} 가 동시에 받는 요청을 묶지 않는다")
@@ -972,6 +998,66 @@ def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
         r"^upstream\s+up_admin\s*\{[^}]*server\s+admin:3000\s+resolve;", files.site, re.MULTILINE
     ):
         problems.append("up_admin 의 뒷단이 `server admin:3000 resolve` 가 아니다")
+    return problems
+
+
+# 평가 세트 CSV 를 받는 두 경로와 그 곁의 경로. 한도를 올리는 것은 앞의 둘뿐이다.
+CSV_IMPORT_PATHS = (
+    "/api/v1/admin/evaluation-sets/imports",
+    "/api/v1/admin/evaluation-sets/0199b2c4-0000-7000-8000-000000000000/imports",
+)
+SMALL_BODY_PATHS = (
+    "/api/v1/admin/evaluation-sets",
+    "/api/v1/admin/evaluation-sets/0199b2c4-0000-7000-8000-000000000000",
+    "/api/v1/admin/evaluation-sets/0199b2c4-0000-7000-8000-000000000000/queries",
+    "/api/v1/admin/evaluation-sets/0199b2c4-0000-7000-8000-000000000000/export",
+    "/api/v1/admin/evaluation-sets/a/b/imports",
+    "/api/v1/admin/evaluation-sets/imports/x",
+    "/api/v1/admin/documents",
+    "/login",
+)
+
+
+def _csv_본문_한도_어긋남(locations: list[위치]) -> list[str]:
+    """평가 세트 CSV 를 받는 두 경로의 본문 한도가 파일 상한에 다른 칸의 1MiB 를 더한 값이 아니거나,
+    다른 경로의 한도가 올라간 곳."""
+    limit = f"client_max_body_size {CSV_MAX_BYTES // 2**20 + 1}m;"
+    problems: list[str] = []
+    for path in CSV_IMPORT_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is None or limit not in chosen.body:
+            problems.append(f"관리 포트가 {path} 의 본문을 `{limit}` 로 받지 않는다")
+        elif "proxy_pass http://up_admin;" not in chosen.body:
+            problems.append(f"관리 포트가 {path} 를 관리자 페이지로 넘기지 않는다")
+    for path in SMALL_BODY_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is not None and "client_max_body_size" in chosen.body:
+            problems.append(f"관리 포트가 {path} 의 본문 한도를 따로 올린다")
+    return problems
+
+
+def 공개_포트의_CSV_한도_어긋남(files: 묶음_파일) -> list[str]:
+    """API 포트(기본 443)로 오는 평가 세트 CSV 의 두 경로가 받는 동안 본문을 11MiB 로 막지
+    않거나, 그 곁의 경로에 한도를 둔 곳. 서버의 크기 판정은 파일을 다 받은 뒤라, 프록시가 막지
+    않으면 받는 동안 서버의 /tmp 가 찬다."""
+    blocks = [
+        b for b in 서버_블록(files.site) if re.search(r"^\s*listen\s+8443\b", b, re.MULTILINE)
+    ]
+    if len(blocks) != 1:
+        return [f"443 으로 오는 요청을 받는 server 블록이 하나가 아니다: {len(blocks)}"]
+    locations = 위치_목록(blocks[0])
+    limit = f"client_max_body_size {CSV_MAX_BYTES // 2**20 + 1}m;"
+    problems: list[str] = []
+    for path in CSV_IMPORT_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is None or limit not in chosen.body:
+            problems.append(f"443 이 {path} 의 본문을 `{limit}` 로 막지 않는다")
+        elif "proxy_pass http://up_server;" not in chosen.body:
+            problems.append(f"443 이 {path} 를 서버로 넘기지 않는다")
+    for path in SMALL_BODY_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is not None and "client_max_body_size" in chosen.body:
+            problems.append(f"443 이 {path} 의 본문 한도를 따로 둔다")
     return problems
 
 
@@ -1258,6 +1344,7 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     "원천 폴더": 원천_폴더_어긋남,
     "로그인 유지 시간": 로그인_유지_시간_어긋남,
     "443 쿠키와 로그인 경로": 쿠키와_로그인_경로_어긋남,
+    "443 CSV 한도": 공개_포트의_CSV_한도_어긋남,
     "관리자 페이지": 관리자_페이지_어긋남,
     "관리 포트 리스너": 관리_포트_리스너_어긋남,
     "API 포트": API_포트_어긋남,
@@ -1270,6 +1357,18 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
 정합_변이: tuple[tuple[str, str, str, str], ...] = (
     ("인증서 이름", "site", "fullchain.pem", "chain.pem"),
+    (
+        "443 CSV 한도",
+        "site",
+        "        client_max_body_size 11m;\n        proxy_pass http://up_server;\n",
+        "        proxy_pass http://up_server;\n",
+    ),
+    (
+        "443 CSV 한도",
+        "site",
+        "        client_max_body_size 11m;\n        proxy_pass http://up_server;\n",
+        "        client_max_body_size 1100m;\n        proxy_pass http://up_server;\n",
+    ),
     ("프록시 주 설정", "compose", "./proxy:/etc/rag-engine/proxy:ro", "./proxy:/x:ro"),
     ("환경 변수 칸", "guide", "POSTGRES_PASSWORD", "DB_PASSWORD"),
     ("소유", "guide", "sudo chown root:101 tls/privkey.pem", "sudo chown root:100 tls/privkey.pem"),
@@ -1426,6 +1525,45 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
         "    location = /api/v1/ingest {\n        client_max_body_size 0;\n        # 관리 포트:",
     ),
     ("관리 포트 리스너", "site", "server admin:3000 resolve;", "server admin:3001 resolve;"),
+    (
+        "관리 포트 리스너",
+        "site",
+        "        client_max_body_size 11m;\n",
+        "        client_max_body_size 1m;\n",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "location ~ ^/api/v1/admin/evaluation-sets(/[^/]+)?/imports$ {",
+        "location ~ ^/api/v1/admin/evaluation-sets {",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "evaluation-sets(/[^/]+)?/imports$",
+        "evaluation-sets/imports$",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "        client_max_body_size 11m;\n        limit_conn admin_upload 4;\n",
+        "        client_max_body_size 11m;\n",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    location / {\n        proxy_pass http://up_admin;\n",
+        "    location = /api/v1/admin/groups {\n        client_max_body_size 100m;\n"
+        "        limit_conn admin_upload 4;\n        proxy_pass http://up_admin;\n    }\n"
+        "    location / {\n        proxy_pass http://up_admin;\n",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    location / {\n        proxy_pass http://up_admin;\n",
+        "    location ^~ /api/v1/admin/ {\n        proxy_pass http://up_admin;\n    }\n"
+        "    location / {\n        proxy_pass http://up_admin;\n",
+    ),
     (
         "백업 명령",
         "guide",

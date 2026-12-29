@@ -7,6 +7,7 @@ from uuid import UUID
 from starlette.responses import JSONResponse
 
 from rag_engine.domain.errors import (
+    CsvInvalidError,
     ErrorCode,
     EvaluationInProgressError,
     EvidenceRefusedError,
@@ -17,6 +18,8 @@ from rag_engine.server.problems import (
     ERROR_STATUS,
     ERROR_TITLE,
     PROBLEM_MEDIA_TYPE,
+    CsvInvalidProblem,
+    CsvLineProblem,
     EvaluationInProgressProblem,
     EvidenceRefusedProblem,
     GroupNotEmptyProblem,
@@ -82,6 +85,35 @@ def too_many_queries_response(error: TooManyQueriesError, request_id: UUID) -> J
         detail=str(error),
         max_queries=error.max_queries,
         excess=error.excess,
+    )
+    return JSONResponse(
+        problem.model_dump(mode="json"),
+        status_code=problem.status,
+        media_type=PROBLEM_MEDIA_TYPE,
+    )
+
+
+def csv_invalid_response(error: CsvInvalidError, request_id: UUID) -> JSONResponse:
+    """422 `csv_invalid` 응답. 틀린 곳의 목록과 수를 본문에 싣는다."""
+    code = ErrorCode.CSV_INVALID
+    problem = CsvInvalidProblem(
+        title=ERROR_TITLE[code],
+        status=ERROR_STATUS[code],
+        code=code,
+        request_id=request_id,
+        detail=str(error),
+        line_errors=[
+            CsvLineProblem(
+                line=item.line,
+                column=item.column,
+                reason=item.reason,
+                value=item.value,
+                cells=item.cells,
+            )
+            for item in error.line_errors
+        ],
+        error_count=error.error_count,
+        bad_line_count=error.bad_line_count,
     )
     return JSONResponse(
         problem.model_dump(mode="json"),

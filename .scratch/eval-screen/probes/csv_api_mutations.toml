@@ -1,0 +1,178 @@
+# eval-screen 06(평가 세트를 CSV로 올리고 내려받는다)의 시험이 정말 그 동작을 재는지 코드를 깨뜨려 빨강을
+# 본다. 서버 시험은 구현 뒤에 썼고, 도메인 시험의 구현 전 빨강은 import 오류라 시험마다의 까닭을 보이지
+# 못했다. 그래서 구현 뒤에 이 표로 본다.
+# 실행: 테스트 DB를 띄우고 RAG_TEST_DATABASE_URL을 준 뒤
+#   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/csv_api_mutations.toml
+
+[[mutation]]
+name = "잠근 뒤에 상한을 다시 세지 않는다"
+tests = ["tests/server/test_admin_evaluation_set_csv.py", "-k", "동시에_덧붙여도"]
+expect = "red"
+expect_output = ["동시 덧붙이기 상태 [200, 200]"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_csv.py"
+old = """        kept = await _kept_count(transaction, set_id, mode)
+        _refuse_excess(kept + upload.query_count - max_queries, max_queries)
+        if mode is ImportMode.REPLACE:
+"""
+new = """        if mode is ImportMode.REPLACE:
+"""
+
+[[mutation]]
+name = "모두 바꾸기가 지금 질의를 지우지 않는다"
+tests = ["tests/server/test_admin_evaluation_set_csv.py", "-k", "모두_바꾸기는"]
+expect = "red"
+expect_output = ["Left contains"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_csv.py"
+old = """            await transaction.evaluation_queries.delete_all(set_id)
+"""
+new = """            pass
+"""
+
+[[mutation]]
+name = "덧붙이기의 상한에 지금 있는 수를 더하지 않는다"
+tests = ["tests/server/test_admin_evaluation_set_csv.py", "-k", "덧붙이기는_지금_있는_수를"]
+expect = "red"
+expect_output = ["덧붙이기 응답 200"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_csv.py"
+old = """    return await transaction.evaluation_queries.count(set_id)
+"""
+new = """    return 0
+"""
+
+[[mutation]]
+name = "올린 뒤 수정한 때를 바꾸지 않는다"
+tests = ["tests/server/test_admin_evaluation_set_csv.py", "-k", "덧붙이기는_뒤에_더하고"]
+expect = "red"
+expect_output = ["수정한 때가 만든 때에서 0:00:00 지났다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_csv.py"
+old = """        await transaction.evaluation_sets.touch(set_id, now)
+"""
+new = ""
+
+[[mutation]]
+name = "파일의 크기를 보지 않는다"
+tests = ["tests/server/test_admin_evaluation_set_csv.py", "-k", "10MiB를_넘는"]
+expect = "red"
+expect_output = ["== (413, 'upload_too_large')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_evaluation_set_api.py"
+old = "ensure_within_upload_limit(file.size, CSV_MAX_BYTES)"
+new = "ensure_within_upload_limit(file.size, CSV_MAX_BYTES * 2)"
+
+[[mutation]]
+name = "내려받을 때 수식 글자를 막지 않는다"
+tests = ["tests/server/test_admin_evaluation_set_csv.py", "-k", "내려받은_파일을_모두_바꾸기로"]
+expect = "red"
+expect_output = ['\r\n=합계는']
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = "    return _GUARD + cell if cell[:1] in _GUARDED_LEADS else cell\n"
+new = "    return cell\n"
+
+[[mutation]]
+name = "묶음의 뒤 줄이 첫 줄과 달라도 받는다"
+tests = ["tests/domain/test_evaluation_csv.py"]
+expect = "red"
+expect_output = ["group_mismatch"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = """        if different
+    ]
+"""
+new = """        if different and column is None
+    ]
+"""
+
+[[mutation]]
+name = "칸 수가 틀려 넘긴 줄 뒤의 빈 질의를 알린다"
+tests = ["tests/domain/test_evaluation_csv.py", "-k", "묶음_첫_줄의_칸_수가"]
+expect = "red"
+expect_output = ["Left contains one more item"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = "            self.skipped_line = True\n"
+new = "            self.skipped_line = False\n"
+
+[[mutation]]
+name = "틀린 곳의 긴 값을 자르지 않는다"
+tests = ["tests/server/test_admin_evaluation_set_csv.py", "-k", "긴_값을_50자까지만"]
+expect = "red"
+expect_output = ["At index 1 diff"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = "value=value[:MAX_REPORTED_VALUE_LENGTH])"
+new = "value=value)"
+
+[[mutation]]
+name = "상한을 넘은 질의도 내용을 든다"
+tests = ["tests/domain/test_evaluation_csv.py", "-k", "상한을_넘는_질의는_객체로"]
+expect = "red"
+expect_output = ["< ((5 * 1024) * 1024)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = """        if self.query_count > self.max_queries:
+            if label:
+"""
+new = """        if self.query_count > self.max_queries and not row:
+            if label:
+"""
+
+[[mutation]]
+name = "상한을 넘긴 묶음에 기대 근거를 계속 쌓는다"
+tests = ["tests/domain/test_evaluation_csv.py", "-k", "기대_근거는_상한을"]
+expect = "red"
+expect_output = ["bad_line_count=49980"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = "len(draft.evidence) > MAX_EVIDENCE or evidence in draft.evidence:"
+new = "evidence in draft.evidence:"
+
+[[mutation]]
+name = "쪽 번호의 아래 끝을 보지 않는다"
+tests = ["tests/domain/test_evaluation_csv.py", "-k", "ASCII가_아닌_0"]
+expect = "red"
+expect_output = ["InvalidQueryValue"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = "1 <= number <= MAX_PAGE"
+new = "number <= MAX_PAGE"
+
+[[mutation]]
+name = "상한을 넘긴 꼬리표도 끝까지 모은다"
+tests = ["tests/domain/test_evaluation_csv.py", "-k", "상한을_넘는_꼬리표는"]
+expect = "red"
+expect_output = ["< ((8 * 1024) * 1024)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = """            if len(found) > MAX_TAGS:
+                break
+"""
+new = ""
+
+[[mutation]]
+name = "다 들지 않은 꼬리표와도 뒤 줄을 견준다"
+tests = ["tests/domain/test_evaluation_csv.py", "-k", "꼬리표가_너무_많은_묶음"]
+expect = "red"
+expect_output = ["CsvReason.GROUP_MISMATCH: 'group_mismatch'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = "tag_texts and len(draft.tag_texts) <= MAX_TAGS and tag_texts != draft.tag_texts"
+new = "tag_texts and tag_texts != draft.tag_texts"
