@@ -64,6 +64,8 @@ from rag_engine.domain.entities import (
     DocumentContent,
     DocumentCounts,
     DocumentQuery,
+    FailureTally,
+    FailureTotals,
     Group,
     GroupUsage,
     IndexElements,
@@ -75,6 +77,7 @@ from rag_engine.domain.entities import (
     JobStatus,
     JsonValue,
     KnowledgeBase,
+    ReindexOutcome,
     SearchCandidates,
     SearchDiagnosis,
     SearchLatency,
@@ -457,6 +460,13 @@ class Catalog(Protocol):
         가리키는 버전을 물릴 때는 `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
         ...
 
+    async def record_reindex_result(
+        self, version_id: UUID, outcome: ReindexOutcome, totals: FailureTotals
+    ) -> None:
+        """끝난 재색인의 결과와 실패의 두 수, 가장 많은 오류 코드를 버전에 적는다. 끝난 때는 이
+        작업 단위의 시각이다."""
+        ...
+
     async def list_purgeable_source_ids(self, deleted_before: datetime, limit: int) -> list[UUID]:
         """지움 표시의 시각이 `deleted_before` 이전이거나 같은 원천의 ID를 ID 순으로 `limit`개까지
         낸다. 정리 작업이 보관 기간이 지난 원천을 고르는 데 쓴다. 원천을 지우면 다음에 부를 때
@@ -692,6 +702,11 @@ class VectorIndex(Protocol):
     async def has_newly_built_chunks(self, index_version_id: UUID) -> bool:
         """그 버전에 색인 상태가 있는 문서 가운데 옛 설정이 아닌 조각을 가진 문서가 있는가. 옮겨
         담은 조각과 조각 없이 성공한 문서는 만든 것으로 세지 않는다."""
+        ...
+
+    async def count_unbuilt_failures(self, index_version_id: UUID) -> list[FailureTally]:
+        """그 버전에 실패로 적혔고 옛 설정이 아닌 조각이 없는 문서를 오류 코드와 조각이 남았는지로
+        묶어 센다. 옮겨 담은 옛 설정의 조각이 있으면 검색되는 것이다."""
         ...
 
     async def has_searchable_chunks(self, index_version_id: UUID) -> bool:

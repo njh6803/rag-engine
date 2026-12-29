@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from rag_engine.app.admin_knowledge_bases import reindex_reasons
+from rag_engine.app.reindex_record import changed_chunking_fields
 from rag_engine.app.retire_cleanup import clean_retired_versions
 from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.entities import IndexVersion, IndexVersionStatus
@@ -65,6 +67,16 @@ async def start_reindex(
             knowledge_base.embedding_dimensions,
             knowledge_base.chunking,
         )
+        current = next((v for v in live if v.status is IndexVersionStatus.CURRENT), None)
+        document_ids = await transaction.documents.list_live_document_ids(knowledge_base.id)
+        # 까닭과 바뀐 칸은 새 버전을 만들기 전의 현재 버전과 설정을 견준 지금 값이다. 뒤에 현재
+        # 버전이나 설정이 바뀌면 다시 낼 수 없어 지금 적는다.
+        reasons = reindex_reasons(knowledge_base, current, elements, len(document_ids))
+        changed = (
+            ()
+            if current is None
+            else changed_chunking_fields(current.chunking, knowledge_base.chunking)
+        )
         version = IndexVersion(
             id=new_id(),
             knowledge_base_id=knowledge_base.id,
@@ -78,9 +90,10 @@ async def start_reindex(
             status=IndexVersionStatus.BUILDING,
             created_at=now,
             retired_at=None,
+            reindex_reasons=reasons,
+            changed_chunking=changed,
         )
         await transaction.catalog.add_index_version(version)
-        document_ids = await transaction.documents.list_live_document_ids(knowledge_base.id)
         await transaction.index.create_pending_states(version.id, document_ids, now)
         enqueued = await transaction.jobs.enqueue_missing(document_ids, request_id, now)
         await transaction.index.create_version_index(version)

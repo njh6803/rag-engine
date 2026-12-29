@@ -4,6 +4,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Final
 from uuid import UUID
 
@@ -16,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from rag_engine.adapters.postgres import tables
 from rag_engine.domain.entities import (
     ChunkingConfig,
+    ChunkingField,
+    FailureTotals,
     Group,
     GroupUsage,
     IndexVersion,
@@ -23,10 +26,14 @@ from rag_engine.domain.entities import (
     JsonValue,
     KnowledgeBase,
     KnowledgeBaseRef,
+    ReindexOutcome,
+    ReindexReason,
+    ReindexResult,
     Source,
     SourceKind,
 )
 from rag_engine.domain.errors import (
+    ErrorCode,
     GroupNameTakenError,
     KnowledgeBaseNameTakenError,
     SourceAlreadyExistsError,
@@ -154,6 +161,11 @@ def _knowledge_base_values(knowledge_base: KnowledgeBase) -> dict[str, object]:
     }
 
 
+def _texts(values: Sequence[StrEnum] | None) -> list[str] | None:
+    """열거형 목록을 글 배열 칸의 값으로 바꾼다. 빈 목록과 `None`은 다른 값이라 그대로 둔다."""
+    return None if values is None else [value.value for value in values]
+
+
 def _chunking_config(chunking: ChunkingConfig) -> dict[str, object]:
     return {
         "strategy": chunking.strategy,
@@ -175,6 +187,8 @@ def index_version_of(row: sa.RowMapping) -> IndexVersion:
         or not isinstance(overlap_tokens, int)
     ):
         raise RuntimeError("색인 버전의 청킹 설정 모양이 어긋난다")
+    reasons: Sequence[str] | None = row["reindex_reasons"]
+    changed: Sequence[str] | None = row["changed_chunking"]
     return IndexVersion(
         id=row["id"],
         knowledge_base_id=row["knowledge_base_id"],
@@ -188,6 +202,24 @@ def index_version_of(row: sa.RowMapping) -> IndexVersion:
         status=IndexVersionStatus(row["status"]),
         created_at=row["created_at"],
         retired_at=row["retired_at"],
+        reindex_reasons=None if reasons is None else tuple(map(ReindexReason, reasons)),
+        changed_chunking=None if changed is None else tuple(map(ChunkingField, changed)),
+        reindex_result=_reindex_result_of(row),
+    )
+
+
+def _reindex_result_of(row: sa.RowMapping) -> ReindexResult | None:
+    """끝난 때가 비면 결과를 적은 적이 없는 버전이다(만드는 중, 지식베이스를 만들 때의 첫 색인,
+    기록이 생기기 전에 끝난 버전 등). 결과와 두 수는 끝난 때와 한 번에 적는다."""
+    if row["finished_at"] is None:
+        return None
+    code: str | None = row["top_failure_code"]
+    return ReindexResult(
+        finished_at=row["finished_at"],
+        outcome=ReindexOutcome(row["outcome"]),
+        failed_searchable=row["failed_searchable"],
+        failed_missing=row["failed_missing"],
+        top_failure_code=None if code is None else ErrorCode(code),
     )
 
 
@@ -719,6 +751,24 @@ class PostgresCatalog:
                 status=version.status.value,
                 created_at=version.created_at,
                 retired_at=version.retired_at,
+                # 결과의 칸은 끝날 때 `record_reindex_result`가 적는다.
+                reindex_reasons=_texts(version.reindex_reasons),
+                changed_chunking=_texts(version.changed_chunking),
+            )
+        )
+
+    async def record_reindex_result(
+        self, version_id: UUID, outcome: ReindexOutcome, totals: FailureTotals
+    ) -> None:
+        await self._connection.execute(
+            sa.update(tables.index_versions)
+            .where(tables.index_versions.c.id == version_id)
+            .values(
+                finished_at=sa.func.now(),
+                outcome=outcome.value,
+                failed_searchable=totals.searchable,
+                failed_missing=totals.missing,
+                top_failure_code=None if totals.top_code is None else totals.top_code.value,
             )
         )
 
