@@ -42,7 +42,7 @@
   사람에게 넘겨졌고, 그 정리 도중에 앱이 그중 하나를 새 세션에 내주어 브랜치가 바뀌었다.
 - 판정 1, 병합됐다. 분리 HEAD 는 그 커밋이 오래 사는 브랜치(`TRUNK_REFS`)에서 닿을 때만 다음
   판정으로 가고(잃는 것이 없다. 2026-10-15 에 모델 스윕과 옛 세션의 분리 HEAD 일곱이 넘겨진 채 남아
-  있었다), 아니면 넘긴다. 브랜치는 병합된 PR 중 머리 브랜치 이름이 같은 것의 `headRefOid` 가 브랜치
+  있었다), 아니면 넘긴다. 브랜치는 병합된 PR 중 머리 브랜치 이름이 같은 것의 머리 커밋이 브랜치
   끝(그 워크트리의 HEAD)과 같거나, 브랜치 끝이 그 머리 가운데 하나의 조상이어야
   한다(`behind_merged`. 로컬에만 있는 커밋이 없다). 2026-10-20 에
   `chore/skill-check-and-retro-section` 의 로컬 끝이 PR #114 의 머리보다 커밋 넷 뒤였는데 사람에게
@@ -50,8 +50,11 @@
   없어 넘긴다. 이름이 같은 PR 이 없으면 남기고, 있는데 머리와 다르고 조상도 아니면 넘긴다. 이름만
   보면 포크의 같은 이름 브랜치를 잡으므로 머리를 견준다. squash 라 `git log` 로는 가르지 못하고,
   체크아웃된 브랜치는 끝이 오래 사는 브랜치의 조상인 것으로도 판정하지 않는다. 막 따고 커밋하지 않은
-  브랜치도 조상이다(agent-os 의 일지 `2026-10-05-05`). 병합된 PR 은 `gh pr list` 한 번에 최근
-  1000개를 읽는다. 그보다 오래된 것은 병합되지 않은 것으로 보여 남는다(안전한 쪽).
+  브랜치도 조상이다(agent-os 의 일지 `2026-10-05-05`). 병합된 PR 은 닫힌 PR 의
+  목록(`gh api repos/{owner}/{repo}/pulls?state=closed`)에서 `merged_at` 이 있는 것이다. 최근에 연
+  1000개(`PAGE_SIZE` 개씩 `CLOSED_PAGES` 쪽)까지 읽는다. 그보다 오래된 것은 병합되지 않은 것으로
+  보여 남는다(안전한 쪽). `gh pr list` 는 GraphQL 이라 클라우드 세션에서 `HTTP 403` 으로
+  끝난다(대기열 tidy-checkouts-gh-graphql-in-cloud).
 - 판정 2, 깨끗하다. `status --porcelain --untracked-files=all` 의 stdout 과 stderr 가 모두 비어야
   한다. stderr 의 경고는 git 이 그 아래를 보지 못했다는 뜻이다. `status --ignored=matching` 의 `!!`
   항목은 다시 만들 수 있는 것(`RECREATABLE_*`, 루트와 같은 `.claude/settings.local.json`)뿐이어야
@@ -397,7 +400,9 @@ PROTECTED_BRANCHES = frozenset({"main", "master", "dev"})
 TRUNK_REFS = ("refs/remotes/origin/main", "refs/remotes/origin/dev")
 # 사람이 읽는 줄에서 오래 사는 브랜치를 가리키는 말
 TRUNK_WORDS = "origin/main 이나 origin/dev"
-MERGED_LIMIT = 1000
+# 닫힌 PR 을 한 번에 읽는 개수(GitHub 의 상한)와 읽는 쪽수
+PAGE_SIZE = 100
+CLOSED_PAGES = 10
 # gh 와 tasklist 하나를 기다리는 초. 넘기면 부르지 못한 것으로 센다(대기열 342). git 은 두지 않는다
 # (`real_git`).
 CALL_TIMEOUT = 60
@@ -565,6 +570,15 @@ class Holder:
     kind: HolderKind = "cwd"
 
 
+@dataclass(frozen=True)
+class ClosedPull:
+    """닫힌 PR 하나. `head` 는 머리 커밋이고, 병합하지 않고 닫았으면 `merged` 가 거짓이다."""
+
+    branch: str
+    head: str
+    merged: bool
+
+
 # --- 바깥을 부르는 것 ---------------------------------------------------------------------------
 
 
@@ -588,11 +602,28 @@ def real_git(args: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]
 
 
 def gh_merged_heads(root: Path) -> dict[str, frozenset[str]]:
-    fields = "headRefName,headRefOid"
-    command = ["gh", "pr", "list", "--state", "merged", "--limit", str(MERGED_LIMIT)]
+    """병합된 PR 의 머리 브랜치 이름에서 머리 커밋들로 간다. 한 쪽이라도 읽지 못하면 `ToolError` 다.
+
+    쪽 번호를 이 함수가 센다. `gh api --paginate` 는 응답의 머리말이 다음 쪽을 알리지 않으면 첫 쪽만
+    내고 성공으로 끝나(셀프 리뷰가 로컬 서버로 봤다), 옛 PR 의 브랜치가 조용히 남는다. 클라우드
+    세션의 환경 안내가 그럴 수 있다고 적는다. 거기서 쳐 본 몇 번은 모두 끝 쪽까지 냈다."""
+    heads: dict[str, set[str]] = {}
+    for page in range(1, CLOSED_PAGES + 1):
+        closed = _gh_closed(root, page)
+        for pull in closed:
+            if pull.merged:
+                heads.setdefault(pull.branch, set()).add(pull.head)
+        if len(closed) < PAGE_SIZE:
+            break
+    return {branch: frozenset(oids) for branch, oids in heads.items()}
+
+
+def _gh_closed(root: Path, page: int) -> list[ClosedPull]:
+    endpoint = f"repos/{{owner}}/{{repo}}/pulls?state=closed&per_page={PAGE_SIZE}&page={page}"
+    what = f"gh api(닫힌 PR {page}쪽)"
     try:
         result = subprocess.run(
-            [*command, "--json", fields],
+            ["gh", "api", endpoint],
             cwd=root,
             capture_output=True,
             encoding="utf-8",
@@ -603,13 +634,13 @@ def gh_merged_heads(root: Path) -> dict[str, frozenset[str]]:
     except OSError as error:
         raise ToolError(f"gh 를 띄우지 못했다: {error}") from error
     except subprocess.TimeoutExpired as error:
-        raise ToolError(f"gh pr list 가 {CALL_TIMEOUT}초 안에 돌아오지 않았다") from error
+        raise ToolError(f"{what} 가 {CALL_TIMEOUT}초 안에 돌아오지 않았다") from error
     if result.returncode != 0:
-        raise ToolError(f"gh pr list 가 {result.returncode} 로 끝났다: {result.stderr.strip()}")
+        raise ToolError(f"{what} 가 {result.returncode} 로 끝났다: {result.stderr.strip()}")
     try:
-        return parse_merged(result.stdout)
+        return parse_closed(result.stdout)
     except ValueError as error:
-        raise ToolError(f"gh pr list 의 출력을 읽지 못했다: {error}") from error
+        raise ToolError(f"{what} 의 출력을 읽지 못했다: {error}") from error
 
 
 def process_alive(pid: int) -> bool:
@@ -1223,21 +1254,25 @@ def sessions_of(
     return found
 
 
-def parse_merged(text: str) -> dict[str, frozenset[str]]:
-    """`gh pr list --json headRefName,headRefOid` 의 출력. 모양이 어긋나면 ValueError."""
+def parse_closed(text: str) -> list[ClosedPull]:
+    """닫힌 PR 목록의 한 쪽. 모양이 어긋나면 ValueError."""
     parsed: Json = json.loads(text)
     if not isinstance(parsed, list):
         raise ValueError("배열이 아니다")
-    heads: dict[str, set[str]] = {}
+    pulls: list[ClosedPull] = []
     for row in parsed:
-        if not isinstance(row, dict):
-            raise ValueError("객체가 아닌 항목이 있다")
-        name = row.get("headRefName")
-        oid = row.get("headRefOid")
-        if not isinstance(name, str) or not isinstance(oid, str):
-            raise ValueError("headRefName 이나 headRefOid 가 문자열이 아니다")
-        heads.setdefault(name, set()).add(oid)
-    return {name: frozenset(oids) for name, oids in heads.items()}
+        head = row.get("head") if isinstance(row, dict) else None
+        if not isinstance(row, dict) or not isinstance(head, dict):
+            raise ValueError("head 가 든 객체가 아닌 항목이 있다")
+        branch, oid = head.get("ref"), head.get("sha")
+        if not isinstance(branch, str) or not isinstance(oid, str):
+            raise ValueError("head 의 ref 나 sha 가 문자열이 아니다")
+        # 칸이 없는 것을 null 로 읽으면 병합된 PR 이 하나도 없는 것이 된다
+        merged_at = row.get("merged_at", False)
+        if not (merged_at is None or isinstance(merged_at, str)):
+            raise ValueError("merged_at 이 없거나 문자열도 null 도 아니다")
+        pulls.append(ClosedPull(branch, oid, merged_at is not None))
+    return pulls
 
 
 def tasklist_has(output: str, pid: int) -> bool:
