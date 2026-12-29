@@ -26,10 +26,11 @@
 지운다.
 
 지운 문서(`deleted_at`은 있고 `purged_at`은 없다)가 같은 키로 돌아오면 복구(`restored`)다. 문서
-UUID를 그대로 두고, 내용이 같으면 보관 조각을 검색 표로 되돌리며(되돌릴 조각이 없는 대상 버전이 있을
-때만 작업을 넣는다. 건너뜀 문서는 조각이 없어도 작업 없이 색인 상태만 다시 쓴다), 내용이 다르면 보관
-조각을 지우고 갱신으로 간다. 정리 작업이 물리 삭제해 삭제 기록 행만 남은 문서(`purged_at`)가 같은
-키로 오면 그 행을 다시 써 UUID를 잇고 `created`다.
+UUID를 그대로 두고, 내용이 같으면 보관 조각을 검색 표로 되돌린다. 되돌릴 조각이 없는 대상 버전이
+있거나, 옛 설정의 조각이 돌아왔거나, 앞선 색인이 실패한 문서면 작업을 넣는다(`restore_chunks`).
+건너뜀 문서는 조각이 없어도 작업 없이 색인 상태만 다시 쓴다. 내용이 다르면 보관 조각을 지우고
+갱신으로 간다. 정리 작업이 물리 삭제해 삭제 기록 행만 남은 문서(`purged_at`)가 같은 키로 오면 그
+행을 다시 써 UUID를 잇고 `created`다.
 """
 
 import hashlib
@@ -217,10 +218,27 @@ async def requeue_locked_document(
     """문서 행을 잠근 작업 단위에서 그 문서의 색인 작업을 다시 넣는다. 내용은 그대로이고 세대만
     올린다(앞선 시도의 작업이 아직 돌고 있으면 그 시도의 결과는 버려진다). 문서 상태는 작업이
     정한다. 동기화가 실패하거나 건너뛴 문서를 다시 시도시킬 때 쓴다."""
-    requeued = replace(document, generation=document.generation + 1, modified_at=now)
-    await transaction.documents.update(requeued)
+    requeued = await _bump_generation(transaction, document, now)
     job_id = await _schedule(transaction, requeued, document, request_id, now)
     return IngestResult(IngestAction.REQUEUED, requeued.id, job_id)
+
+
+async def requeue_within_locks(
+    transaction: Transaction, document: Document, *, request_id: UUID, now: datetime
+) -> IngestResult:
+    """`requeue_locked_document`와 같되, 부른 쪽이 이 문서의 그룹이 든 지식베이스 행을 이미 잠갔다.
+    문서를 묶음으로 다시 넣는 쪽은 첫 문서를 고치기 전에 묶음의 지식베이스를 한꺼번에 잠그므로,
+    여기서 다시 읽어 잠그면 그 사이에 늘어난 지식베이스를 작업 행을 잡은 채 기다리게 된다. 그룹과
+    갱신일이 그대로라 그 밖에 할 일은 작업을 넣는 것뿐이다."""
+    requeued = await _bump_generation(transaction, document, now)
+    job = await transaction.jobs.enqueue(requeued.id, request_id, now)
+    return IngestResult(IngestAction.REQUEUED, requeued.id, job.id)
+
+
+async def _bump_generation(transaction: Transaction, document: Document, now: datetime) -> Document:
+    requeued = replace(document, generation=document.generation + 1, modified_at=now)
+    await transaction.documents.update(requeued)
+    return requeued
 
 
 def _stored_key(upload: _Upload) -> str:
@@ -591,7 +609,9 @@ async def _schedule(
     바뀌었으면 조각의 복사 칸을 고치고, 작업을 넣는다. `previous`는 고치기 전의 문서이고 새 문서면
     `None`이다."""
     previous_group_id = document.group_id if previous is None else previous.group_id
-    departing = await lock_for_group_change(transaction, {previous_group_id}, document.group_id)
+    departing = await lock_for_group_change(
+        transaction, {previous_group_id}, document.group_id, chunks_of=[document.id]
+    )
     await leave_knowledge_bases(transaction, document, departing.get(previous_group_id, []))
     if previous is not None and (
         previous.group_id != document.group_id or previous.updated_at != document.updated_at

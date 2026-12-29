@@ -1,0 +1,16 @@
+spec-dist.hwp	kordoc	exit=0 ms=2784 rss_mb=137 as_mb=1656 out_kb=47 stderr_bytes=0
+spec-50.hwp	kordoc	exit=0 ms=4289 rss_mb=384 as_mb=1812 out_kb=1249 stderr_bytes=0
+spec-equation.hwp	kordoc	exit=0 ms=1639 rss_mb=186 as_mb=1787 out_kb=225 stderr_bytes=0
+spec-chart.hwp	kordoc	exit=0 ms=2935 rss_mb=323 as_mb=1824 out_kb=633 stderr_bytes=0
+spec-dist.hwp	rhwp-text	exit=0 ms=60 rss_mb=29 as_mb=79 out_kb=9 stderr_bytes=0
+spec-50.hwp	rhwp-text	exit=0 ms=568 rss_mb=49 as_mb=96 out_kb=104 stderr_bytes=0
+spec-equation.hwp	rhwp-text	exit=0 ms=119 rss_mb=33 as_mb=80 out_kb=22 stderr_bytes=0
+spec-chart.hwp	rhwp-text	exit=0 ms=331 rss_mb=41 as_mb=90 out_kb=69 stderr_bytes=0
+spec-dist.hwp	rhwp-tables	exit=0 ms=27 rss_mb=0 as_mb=0 out_kb=5 stderr_bytes=0
+spec-50.hwp	rhwp-tables	exit=0 ms=220 rss_mb=50 as_mb=99 out_kb=384 stderr_bytes=0
+spec-equation.hwp	rhwp-tables	exit=0 ms=84 rss_mb=26 as_mb=79 out_kb=48 stderr_bytes=0
+spec-chart.hwp	rhwp-tables	exit=0 ms=131 rss_mb=37 as_mb=87 out_kb=190 stderr_bytes=0
+spec-dist.hwp	rhwp-pages	exit=0 ms=31 rss_mb=26 as_mb=76 out_kb=56 stderr_bytes=0
+spec-50.hwp	rhwp-pages	exit=0 ms=232 rss_mb=52 as_mb=101 out_kb=390 stderr_bytes=0
+spec-equation.hwp	rhwp-pages	exit=0 ms=64 rss_mb=29 as_mb=79 out_kb=150 stderr_bytes=0
+spec-chart.hwp	rhwp-pages	exit=0 ms=169 rss_mb=36 as_mb=86 out_kb=313 stderr_bytes=0

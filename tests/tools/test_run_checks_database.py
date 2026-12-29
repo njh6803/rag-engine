@@ -92,16 +92,16 @@ def _글(*parts: str) -> str:
     return ROOT.joinpath(*parts).read_text(encoding="utf-8")
 
 
-def _CI_python_잡() -> str:
-    """`ci.yml` 의 `python` 잡 하나의 글. 두 칸 이하로 들여 쓴 다음 줄(빈 줄과 주석 줄은 빼고)
+def _CI_잡(name: str) -> str:
+    """`ci.yml` 의 `name` 잡 하나의 글. 두 칸 이하로 들여 쓴 다음 줄(빈 줄과 주석 줄은 빼고)
     앞에서 끝난다. 잡의 몸은 네 칸 이상 들여 쓰므로 그런 줄은 다음 잡의 머리이거나 `jobs:` 밖의
     키다. 두 잡 사이의 주석 줄은 이 글에 든다."""
     match = re.search(
-        r"^  python:\n(.*?)(?=^ {0,2}[^\s#]|\Z)",
+        rf"^  {re.escape(name)}:\n(.*?)(?=^ {{0,2}}[^\s#]|\Z)",
         _글(".github", "workflows", "ci.yml"),
         re.DOTALL | re.MULTILINE,
     )
-    assert match is not None, "python 잡을 찾지 못했다"
+    assert match is not None, f"{name} 잡을 찾지 못했다"
     return match.group(1)
 
 
@@ -156,11 +156,11 @@ def test_준비_신호는_TCP_로_본다() -> None:
     소켓으로 답해, 진짜 서버가 TCP 로 뜨기 전에 healthy 가 되고 `up --wait` 가 돌아왔다(러너로 첫
     띄움에서 손으로 봤다). 서비스 컨테이너의 CI 도 같다."""
     assert "pg_isready -h 127.0.0.1" in _글(COMPOSE_FILE)
-    assert "pg_isready -h 127.0.0.1" in _CI_python_잡()
+    assert "pg_isready -h 127.0.0.1" in _CI_잡("python")
 
 
 def test_CI_의_python_잡은_같은_이미지를_서비스_컨테이너로_띄우고_주소를_넘긴다() -> None:
-    job = _CI_python_잡()
+    job = _CI_잡("python")
     parts = urlsplit(TEST_DATABASE_URL)
     database = parts.path.removeprefix("/")
 
@@ -229,40 +229,50 @@ def test_CI_의_python_잡은_pytest_를_작업자_여럿으로_나눠_돌린다
     """한 프로세스로 돌린 pytest 스텝이 13분 반 안팎이라 그때의 제한 15분을 넘긴 실행이 나왔다
     (`.scratch/harness/issues/ci-pytest-parallel.md`). 시험은 작업자마다 템플릿 데이터베이스를
     만들고 시험마다 이름이 다른 복제본을 쓰므로 나눠 돌아도 데이터가 부딪히지 않는다."""
-    commands = re.findall(r"^\s*- run: (uv run pytest\b.*)$", _CI_python_잡(), re.MULTILINE)
+    # 문서만 바꾼 PR 에서 도는 좁힌 시험은 파이프 뒤에 있어 이 꼴에 걸리지
+    # 않는다(`tests/tools/test_ci_scope.py` 가 본다).
+    commands = re.findall(r"^\s*(?:- )?run: (uv run pytest\b.*)$", _CI_잡("python"), re.MULTILINE)
 
     assert len(commands) == 1, (
-        f"python 잡에서 `- run: uv run pytest …` 한 줄 꼴의 스텝이 하나가 아니다: {commands}"
+        f"python 잡에서 `run: uv run pytest …` 한 줄 꼴의 스텝이 하나가 아니다: {commands}"
     )
     assert _나눠_돌린다(commands[0]), f"pytest 를 나눠 돌리지 않는다: {commands[0]}"
 
 
-def test_CI_의_python_잡의_글에는_다른_잡이_섞이지_않는다() -> None:
-    """도우미가 `image` 잡 머리 앞까지 읽어, 그 사이에 생긴 `web`, `e2e`, `visual` 잡의 글이 섞여
-    들었다. 섞이면 `python` 잡에서 줄이 빠져도 다른 잡의 같은 줄로 시험이 지나간다. 도우미가 잡의
-    끝을 찾는 규칙과 다른 줄로 본다. 이 워크플로의 잡은 저마다 `runs-on` 줄이 하나다."""
-    runners = re.findall(r"^ +runs-on:.*$", _CI_python_잡(), re.MULTILINE)
-
-    assert len(runners) == 1, f"python 잡의 글에 `runs-on` 줄이 하나가 아니다: {runners}"
-
-
-# 제한이 15분일 때 그 제한에 걸려 취소된 실행들에서 읽은 값으로 세운 합이다. pytest 앞의 준비 스텝이
-# 가장 길 때 160초, 끊길 때까지 pytest 스텝이 돈 가장 긴 시간이 843초(끝나기 전에 끊겨 끝까지 도는
-# 시간은 이보다 길다), pytest 뒤의 스텝과 마무리가 가장 길 때 19초였다. 한 실행에서 함께 본 값이
-# 아니라 구간마다의 최댓값을 더한 어림이다. 잡과 스텝의 시작·끝 시각을 `gh api` 로 읽어 손으로 본
-# 값이고, 표는 `.scratch/harness/issues/ci-python-job-timeout-margin.md` 에 있다.
-PYTHON_JOB_SEEN_SECONDS = 160 + 843 + 19
+# 잡마다 이미 본 시간으로 세운 합(초)이다. 한 실행에서 함께 본 값이 아니라 구간마다의 최댓값을 더한
+# 어림이다. 잡과 스텝의 시작·끝 시각을 `gh api` 로 읽어 손으로 본 값이다.
+# - python(제한이 15분일 때 그 제한에 걸려 취소된 실행들): pytest 앞의 준비 스텝 160초, 끊길 때까지
+#   pytest 스텝이 돈 시간 843초(끝나기 전에 끊겨 끝까지 도는 시간은 이보다 길다), 뒤의 스텝과 마무리
+#   19초. 표는 `.scratch/harness/issues/ci-python-job-timeout-margin.md` 에 있다.
+# - visual(제한이 20분일 때의 실행 300개에서 끝까지 돈 스텝들): 준비 스텝 232초, 사진 비교 1091초,
+#   스토리 시험 94초, 마무리 35초. 표는 `.scratch/harness/issues/ci-visual-job-timeout-margin.md` 에
+#   있다.
+JOB_SEEN_SECONDS = {
+    "python": 160 + 843 + 19,
+    "visual": 232 + 1091 + 94 + 35,
+}
 
 
-def test_CI_의_python_잡의_제한_시간은_이미_본_시간의_합보다_길다() -> None:
-    """제한이 15분일 때 통과한 실행도 642~889초가 걸렸고, 제한에 걸려 취소된 실행이 이어졌다.
-    제한이 이 합보다 짧으면, 구간마다 이미 본 만큼 걸리는 실행이 끝나기 전에 끊긴다(그런 실행을
-    본 것은 아니고 셈이다). 합을 겨우 넘는 값도 지나가므로 여유를 얼마나 둘지는 이 시험이 정하지
-    않는다."""
-    match = re.search(r"^    timeout-minutes:\s*(\d+)\s*(?:#.*)?$", _CI_python_잡(), re.MULTILINE)
+@pytest.mark.parametrize("name", list(JOB_SEEN_SECONDS))
+def test_CI_잡_하나의_글에는_다른_잡이_섞이지_않는다(name: str) -> None:
+    """도우미가 `python` 잡을 `image` 잡 머리 앞까지 읽어, 그 사이에 생긴 `web`, `e2e`, `visual`
+    잡의 글이 섞여 들었다. 섞이면 그 잡에서 줄이 빠져도 다른 잡의 같은 줄로 시험이 지나간다.
+    도우미가 잡의 끝을 찾는 규칙과 다른 줄로 본다. 이 워크플로의 잡은 저마다 `runs-on` 줄이
+    하나다."""
+    runners = re.findall(r"^ +runs-on:.*$", _CI_잡(name), re.MULTILINE)
 
-    assert match is not None, "python 잡에 timeout-minutes 가 없다(기본값은 360분이다)"
-    assert int(match[1]) * 60 > PYTHON_JOB_SEEN_SECONDS
+    assert len(runners) == 1, f"{name} 잡의 글에 `runs-on` 줄이 하나가 아니다: {runners}"
+
+
+@pytest.mark.parametrize("name", list(JOB_SEEN_SECONDS))
+def test_CI_잡의_제한_시간은_이미_본_시간의_합보다_길다(name: str) -> None:
+    """두 잡 모두 통과한 실행이 제한에 닿을 만큼 걸렸고, 제한에 걸려 취소된 실행이 나왔다. 제한이
+    이 합보다 짧으면, 구간마다 이미 본 만큼 걸리는 실행이 끝나기 전에 끊긴다(그런 실행을 본 것은
+    아니고 셈이다). 합을 겨우 넘는 값도 지나가므로 여유를 얼마나 둘지는 이 시험이 정하지 않는다."""
+    match = re.search(r"^    timeout-minutes:\s*(\d+)\s*(?:#.*)?$", _CI_잡(name), re.MULTILINE)
+
+    assert match is not None, f"{name} 잡에 timeout-minutes 가 없다(기본값은 360분이다)"
+    assert int(match[1]) * 60 > JOB_SEEN_SECONDS[name]
 
 
 def test_데이터베이스_문제가_없으면_None_이다() -> None:

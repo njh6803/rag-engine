@@ -26,11 +26,14 @@ import pytest
 from tools.hook_worktree_skill_overrides import KEY_PREFIX as HOOK_KEY_PREFIX
 from tools.tidy_checkouts import (
     APP_MARKER,
+    CLOSED_PAGES,
     FRESH_SECONDS,
+    PAGE_SIZE,
     SESSION_ENV,
     WORKTREE_OVERRIDE_PREFIX,
     Facts,
     Holder,
+    Json,
     Ops,
     StrayFacts,
     ToolError,
@@ -55,7 +58,7 @@ from tools.tidy_checkouts import (
     long_path,
     looks_text,
     main,
-    parse_merged,
+    parse_closed,
     parse_worktrees,
     process_alive,
     process_session,
@@ -131,32 +134,107 @@ def test_잠금_사유에서_pid_를_읽는다() -> None:
     assert lock_pid("claude session a (pid 1) 덧붙임") is None
 
 
-def test_병합된_PR_목록을_브랜치마다_머리의_집합으로_읽는다() -> None:
-    text = (
-        '[{"headRefName": "chore/a", "headRefOid": "' + _HEAD + '"},'
-        ' {"headRefName": "chore/a", "headRefOid": "' + _OLD + '"},'
-        ' {"headRefName": "chore/b", "headRefOid": "' + _OLD + '"}]'
-    )
-    assert parse_merged(text) == {
+def _닫힌(branch: str, oid: str, *, merged: bool = True) -> Json:
+    """`gh api repos/<저장소>/pulls?state=closed` 의 항목에서 도구가 읽는 칸."""
+    merged_at = "2026-12-28T17:59:06Z" if merged else None
+    return {"head": {"ref": branch, "sha": oid}, "merged_at": merged_at}
+
+
+def _쪽을_주는_gh(
+    pages: Sequence[Sequence[Json]], calls: list[list[str]]
+) -> Callable[..., subprocess.CompletedProcess[str]]:
+    """부를 때마다 다음 쪽을 내는 가짜 gh. 부른 명령을 `calls` 에 남긴다."""
+
+    def gh(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, json.dumps(pages[len(calls) - 1]), "")
+
+    return gh
+
+
+def test_닫힌_PR_에서_병합된_것만_브랜치마다_머리의_집합으로_읽는다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """병합하지 않고 닫은 PR 을 병합된 것으로 세면 그 브랜치에만 있는 커밋을 지운다."""
+    calls: list[list[str]] = []
+    page = [
+        _닫힌("chore/a", _HEAD),
+        _닫힌("chore/a", _OLD),
+        _닫힌("chore/b", _OLD),
+        _닫힌("chore/b", _HEAD, merged=False),
+        _닫힌("chore/dropped", _HEAD, merged=False),
+    ]
+    monkeypatch.setattr(subprocess, "run", _쪽을_주는_gh([page], calls))
+
+    assert tidy_checkouts.gh_merged_heads(tmp_path) == {
         "chore/a": frozenset({_HEAD, _OLD}),
         "chore/b": frozenset({_OLD}),
     }
+    # `gh pr list` 는 클라우드 세션에서 HTTP 403 이다(대기열 tidy-checkouts-gh-graphql-in-cloud).
+    assert [args[:2] for args in calls] == [["gh", "api"]]
+
+
+@pytest.mark.parametrize("last", [[], [_닫힌("chore/old", _OLD)]])
+def test_닫힌_PR_이_한_쪽을_넘으면_끝_쪽까지_읽는다(
+    last: list[Json], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+    full = [_닫힌(f"chore/{number}", _HEAD) for number in range(PAGE_SIZE)]
+    monkeypatch.setattr(subprocess, "run", _쪽을_주는_gh([full, last], calls))
+
+    merged = tidy_checkouts.gh_merged_heads(tmp_path)
+    assert len(merged) == PAGE_SIZE + len(last)
+    endpoint = "repos/{owner}/{repo}/pulls?state=closed"
+    assert [args[2] for args in calls] == [
+        f"{endpoint}&per_page={PAGE_SIZE}&page=1",
+        f"{endpoint}&per_page={PAGE_SIZE}&page=2",
+    ]
+
+
+def test_쪽이_끝나지_않아도_정한_쪽까지만_읽는다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+    full = [_닫힌("chore/a", _HEAD)] * PAGE_SIZE
+    monkeypatch.setattr(subprocess, "run", _쪽을_주는_gh([full] * (CLOSED_PAGES + 1), calls))
+
+    tidy_checkouts.gh_merged_heads(tmp_path)
+    assert len(calls) == CLOSED_PAGES
+
+
+def test_뒤의_쪽을_읽지_못하면_앞_쪽만으로_판정하지_않고_멈춘다(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """앞 쪽만 돌려주면 옛 PR 의 브랜치를 병합되지 않은 것으로 조용히 남긴다."""
+    first = json.dumps([_닫힌("chore/a", _HEAD)] * PAGE_SIZE)
+
+    def gh(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        if args[2].endswith("&page=1"):
+            return subprocess.CompletedProcess(args, 0, first, "")
+        return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
+
+    monkeypatch.setattr(subprocess, "run", gh)
+    with pytest.raises(ToolError, match="HTTP 502"):
+        tidy_checkouts.gh_merged_heads(tmp_path)
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "why"),
     [
-        '{"headRefName": "a"}',
-        "1",
-        '[{"headRefName": 1, "headRefOid": "x"}]',
-        '[{"headRefName": "a"}]',
-        "[1]",
-        "아님",
+        ('{"message": "Not Found"}', "배열이 아니다"),
+        ("1", "배열이 아니다"),
+        ("[1]", "head 가 든 객체가 아닌"),
+        ('[{"merged_at": null}]', "head 가 든 객체가 아닌"),
+        ('[{"head": {"ref": 1, "sha": "x"}, "merged_at": null}]', "ref 나 sha"),
+        ('[{"head": {"ref": "a"}, "merged_at": null}]', "ref 나 sha"),
+        ('[{"head": {"ref": "a", "sha": "x"}}]', "merged_at 이 없거나"),
+        ('[{"head": {"ref": "a", "sha": "x"}, "merged_at": true}]', "merged_at 이 없거나"),
+        ("아님", "Expecting value"),
     ],
 )
-def test_병합된_PR_목록의_모양이_어긋나면_멈춘다(text: str) -> None:
-    with pytest.raises(ValueError):
-        parse_merged(text)
+def test_닫힌_PR_목록의_모양이_어긋나면_멈춘다(text: str, why: str) -> None:
+    with pytest.raises(ValueError, match=why):
+        parse_closed(text)
 
 
 def test_tasklist_의_CSV_에서_pid_칸만_본다() -> None:
@@ -428,9 +506,13 @@ def test_다시_만들_수_있는_무시된_것만_지나간다() -> None:
         "web/apps/widget/public/element.js",
         # 관리 화면의 Storybook 정적 빌드(admin-style 티켓 03)
         "web/apps/admin/storybook-static/",
+        # 원본 탭의 PDF 뷰어와 설치본 브라우저 시험의 결과. 2026-12-28 에 병합된 워크트리 열둘을
+        # 남겼다(harness tidy-recreatable-pdfjs-and-installed-results)
+        "web/apps/admin/public/pdfjs/",
+        "web/apps/admin/test-results-installed/",
         ".claude/settings.local.json",
-        # 2026-10-15 에 병합된 워크트리 다섯을 남긴 것들. 모두 루트 `.gitignore` 가 산출물·캐시라고
-        # 적은 자리다
+        # 2026-10-15 에 병합된 워크트리 다섯을 남긴 것들. 모두 agent-os 의 루트 `.gitignore` 가
+        # 산출물·캐시라고 적은 자리다
         ".ds-sync/",
         "ds-bundle/",
         ".design-sync/sb-reference/",
@@ -485,6 +567,24 @@ def test_다시_만들_수_없는_무시된_것을_돌려준다() -> None:
         "web/apps/widget/public/fontsx/a.woff2",
         "web/apps/widget/public/element.js/x",
     ]
+
+
+def test_PDF_뷰어와_설치본_시험_결과를_닮은_자리는_다시_만들_수_없다() -> None:
+    """반박 시험. PDF 뷰어는 받는 스크립트가 푸는 자리 하나만 본다. 그 위 폴더, 우리가 쓴 가드가
+    있는 `web/apps/admin/pdfjs/`, 다른 앱의 같은 이름, 이름이 비슷한 폴더, 같은 이름의 파일은
+    아니다."""
+    entries = [
+        "web/apps/admin/public/",
+        "web/apps/admin/pdfjs/",
+        "web/apps/widget/public/pdfjs/",
+        "pdfjs/",
+        "web/apps/admin/public/pdfjs",
+        "web/apps/admin/public/pdfjs-old/",
+        "web/apps/admin/test-results-installed",
+        "web/apps/admin/test-results-installed-old/",
+        "web/apps/admin/my-test-results-installed/",
+    ]
+    assert unrecreatable(entries, settings_same=True) == entries
 
 
 def test_루트와_다른_설정_파일은_다시_만들_수_없다() -> None:
@@ -2076,6 +2176,29 @@ def test_judge_는_등록_없는_폴더의_위젯_페이지_안_번들을_다시
     assert "web/apps/admin/public/element.js" in line
 
 
+def test_등록_없는_폴더의_PDF_뷰어와_설치본_시험_결과도_다시_만들_수_있는_것으로_본다(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """등록 없는 폴더도 같은 목록으로 판정한다. 우리가 쓴 가드가 있는 `web/apps/admin/pdfjs/` 의
+    커밋에 없는 파일은 남기는 까닭이 된다(반박 시험)."""
+    stray = _stray(repo)
+    admin = stray / "web" / "apps" / "admin"
+    for relative in ("public/pdfjs/web/viewer.html", "test-results-installed/.last-run.json"):
+        (admin / relative).parent.mkdir(parents=True)
+        (admin / relative).write_text("커밋에 없다", encoding="utf-8")
+    guard = admin / "pdfjs" / "guard.js"
+    guard.parent.mkdir()
+    guard.write_text("커밋하지 않은 고침", encoding="utf-8")
+    assert main(["remove-stray", stray.as_posix()], cwd=repo, ops=_ops({})) == 1
+    assert "web/apps/admin/pdfjs/guard.js" in capsys.readouterr().out
+    assert guard.exists()
+    guard.unlink()
+    assert main(["judge"], cwd=repo, ops=_ops({})) == 0
+    assert _stray_line(capsys.readouterr().out).startswith("지운다")
+    assert main(["remove-stray", stray.as_posix()], cwd=repo, ops=_ops({})) == 0
+    assert not stray.exists()
+
+
 def test_judge_는_다른_브랜치에만_있는_내용도_커밋에_있는_것으로_본다(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -2322,7 +2445,7 @@ def test_judge_는_체크아웃된_브랜치를_브랜치_줄로_찍지_않는�
 
 def test_gh_가_실패하면_3으로_끝난다(repo: Path) -> None:
     def failing(_root: Path) -> dict[str, frozenset[str]]:
-        raise ToolError("gh pr list 가 1 로 끝났다")
+        raise ToolError("gh api 가 1 로 끝났다")
 
     assert main(["judge"], cwd=repo, ops=Ops(merged=failing, pid_alive=_죽었다)) == 3
 
@@ -2481,6 +2604,83 @@ def test_judge_와_remove_는_풀어_본_폴더_안의_다시_만들_수_없는_
     assert main(["remove", path.as_posix(), "chore/widget", head], cwd=repo, ops=_ops(merged)) == 1
     assert (path / _WIDGET_PUBLIC / relative).exists()
     assert (path / _WIDGET_PUBLIC / "element.js").exists()
+
+
+_ADMIN = "web/apps/admin"
+
+
+def _설치본_시험을_돈_워크트리(repo: Path, name: str) -> tuple[Path, str]:
+    """PDF 뷰어를 받고 설치본 브라우저 시험을 돈 워크트리. 무시하는 줄은 루트 `.gitignore` 와
+    같다. 뷰어는 자리로, 시험 결과는 이름으로 무시한다."""
+    ignore = repo / ".gitignore"
+    rules = f"/{_ADMIN}/public/pdfjs/\ntest-results-installed/\n"
+    ignore.write_bytes(ignore.read_bytes() + rules.encode())
+    (repo / _ADMIN).mkdir(parents=True)
+    (repo / _ADMIN / "package.json").write_bytes(b"{}\n")
+    _git("add", ".", cwd=repo)
+    _git(*_IDENTITY, "commit", "-q", "-m", "관리자 페이지", cwd=repo)
+    _git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=repo)
+    path, head = _add(repo, name)
+    viewer = path / _ADMIN / "public" / "pdfjs"
+    (viewer / "web").mkdir(parents=True)
+    (viewer / ".installed").write_bytes(b"6.5.438\n")
+    (viewer / "web" / "viewer.html").write_bytes(b"viewer")
+    results = path / _ADMIN / "test-results-installed"
+    results.mkdir()
+    (results / ".last-run.json").write_bytes(b"{}")
+    return path, head
+
+
+def test_judge_와_remove_는_PDF_뷰어와_설치본_시험_결과만_남은_워크트리를_지운다(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """두 폴더 안의 링크(반박 시험, `.claude/rules/tools.md`)는 링크만 지우고 그것이 가리키는 바깥
+    폴더의 파일은 남긴다. 폴더 안에 사람이 둔 파일은 보지 못해 함께 지운다(도구의 못 보는 것)."""
+    path, head = _설치본_시험을_돈_워크트리(repo, "installed")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_bytes(b"keep")
+    _link(path / _ADMIN / "public" / "pdfjs" / "linked", outside)
+    _link(path / _ADMIN / "test-results-installed" / "linked", outside)
+    (path / _ADMIN / "public" / "pdfjs" / "notes.txt").write_bytes(b"x")
+    merged = {"chore/installed": frozenset({head})}
+    assert main(["judge"], cwd=repo, ops=_ops(merged)) == 0
+    line = next(line for line in capsys.readouterr().out.splitlines() if "/installed" in line)
+    assert line.startswith("지운다"), line
+    argv = ["remove", path.as_posix(), "chore/installed", head]
+    assert main(argv, cwd=repo, ops=_ops(merged)) == 0
+    assert not path.exists()
+    assert _trash(repo) == []
+    assert (outside / "keep.txt").read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize(
+    ("relative", "reason"),
+    [
+        ("public/notes.txt", "바뀐 파일이 있다"),
+        ("public/.env", f"다시 만들 수 없는 무시된 항목: {_ADMIN}/public/.env"),
+        ("notes.txt", "바뀐 파일이 있다"),
+    ],
+    ids=["뷰어_옆의_새_파일", "뷰어_옆의_무시된_env", "시험_결과_옆의_새_파일"],
+)
+def test_judge_와_remove_는_PDF_뷰어와_설치본_시험_결과_옆의_파일을_보고_남긴다(
+    repo: Path, capsys: pytest.CaptureFixture[str], relative: str, reason: str
+) -> None:
+    """반박 시험(`.claude/rules/tools.md`). 두 폴더를 지나가게 한 판정이 그 옆의 커밋하지 않은
+    파일까지 지나치지 않는다. 남길 때는 두 폴더도 그대로 둔다."""
+    path, head = _설치본_시험을_돈_워크트리(repo, "installed")
+    (path / _ADMIN / relative).write_text("x", encoding="utf-8")
+    merged = {"chore/installed": frozenset({head})}
+    assert main(["judge"], cwd=repo, ops=_ops(merged)) == 0
+    line = next(line for line in capsys.readouterr().out.splitlines() if "/installed" in line)
+    assert line.startswith("남긴다"), line
+    assert line.endswith(f" — {reason}"), line
+    argv = ["remove", path.as_posix(), "chore/installed", head]
+    assert main(argv, cwd=repo, ops=_ops(merged)) == 1
+    assert reason in capsys.readouterr().out
+    assert (path / _ADMIN / relative).exists()
+    assert (path / _ADMIN / "public" / "pdfjs" / "web" / "viewer.html").exists()
+    assert (path / _ADMIN / "test-results-installed" / ".last-run.json").exists()
 
 
 @pytest.mark.parametrize(

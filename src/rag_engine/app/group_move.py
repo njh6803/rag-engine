@@ -24,6 +24,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.app.job_attempt import hold_attempt
+from rag_engine.app.lock_targets import lock_in_order
 from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.entities import (
     Document,
@@ -41,7 +42,11 @@ BATCH_SIZE: Final = 50
 
 
 async def lock_for_group_change(
-    transaction: Transaction, previous_group_ids: Collection[UUID], group_id: UUID
+    transaction: Transaction,
+    previous_group_ids: Collection[UUID],
+    group_id: UUID,
+    *,
+    chunks_of: Sequence[UUID],
 ) -> dict[UUID, list[KnowledgeBase]]:
     """문서가 드는 지식베이스는 `FOR SHARE`로 잠그고, 문서가 떠나는 이전 그룹마다 빠지는
     지식베이스를 낸다. 그룹이 바뀌면 이전 그룹이 든 지식베이스는 모두 `FOR UPDATE`로 잠근다. 잠그는
@@ -62,10 +67,16 @@ async def lock_for_group_change(
         previous = await catalog.list_knowledge_bases_of_group(previous_group_id)
         leaving[previous_group_id] = {knowledge_base.id for knowledge_base in previous}
         modes.update(dict.fromkeys(leaving[previous_group_id], LockMode.UPDATE))
-    for knowledge_base_id in sorted(modes):
-        await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+    await lock_in_order(transaction, modes)
     if not leaving:
         return {}
+    # 문서가 빠지는 곳은 전환 검사를 부르므로 조각을 고치기 전에 버전 행도 잠근다. 옮기는 문서
+    # (`chunks_of`)의 조각이 있는 버전도 함께 잡는다. 맞추기가 아직 비우지 않은 조각의 버전은 잠그지
+    # 않은 지식베이스의 것이라, 조각을 한 번 쓴 뒤에 그 버전 행을 새로 기다리면 그 지식베이스의
+    # 재색인 시작과 서로를 기다린다.
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in modes.items() if mode is LockMode.UPDATE], chunks_of=chunks_of
+    )
     containing = await catalog.list_knowledge_bases_of_group(group_id)
     staying = {knowledge_base.id for knowledge_base in containing}
     departing: dict[UUID, list[KnowledgeBase]] = {}
@@ -117,6 +128,7 @@ async def _move_batch(unit_of_work: UnitOfWork, job: Job, now: Callable[[], date
             transaction,
             {document.group_id for document in documents if document.deleted_at is None},
             source.group_id,
+            chunks_of=[document.id for document in documents if document.deleted_at is None],
         )
         reindexed: list[UUID] = []
         for document in documents:

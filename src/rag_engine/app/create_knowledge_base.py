@@ -113,6 +113,7 @@ async def create_knowledge_base(
             is_default=False,
             min_score=min_score,
             reranker_enabled=enabled,
+            llm_export_allowed=False,
         )
         try:
             await catalog.create_knowledge_base(knowledge_base)

@@ -1,0 +1,16 @@
+python-hwpx 7.4.0
+law-01.hwp	grid=1 marked=0 same=0 rows={1: 1}
+law-02.hwp	grid=1 marked=0 same=0 rows={1: 1}
+law-03.hwp	grid=28 marked=0 same=0 rows={1: 28}
+old-01.hwp	grid=0 marked=0 same=0 rows={}
+press-01.hwp	grid=33 marked=0 same=0 rows={1: 30, 2: 2, 3: 1}
+press-02.hwp	grid=1 marked=0 same=0 rows={1: 1}
+press-03.hwp	grid=8 marked=0 same=0 rows={1: 1, 2: 7}
+report-01.hwp	grid=521 marked=4 same=4 rows={1: 219, 2: 297, 3: 1, 5: 2, 6: 1, 36: 1}
+report-02.hwp	grid=105 marked=1 same=1 rows={1: 88, 2: 16, 4: 1}
+report-03.hwp	grid=21 marked=1 same=1 rows={1: 15, 2: 6}
+국립전파연구원_기술기준정비방안마련연구.hwpx	grid=18 marked=0 same=0 rows={1: 17, 2: 1}
+국립전파연구원_신우주시대위성주파수확보보호.hwpx	grid=17 marked=3 same=3 rows={1: 17}
+전남광주_긴급구조전문교재.hwpx	grid=81 marked=1 same=1 rows={1: 59, 2: 22}
+한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx	grid=123 marked=8 same=8 rows={1: 93, 2: 29, 3: 1}
+total(14)	grid=958 marked=18 same=18 rows={1: 570, 2: 380, 3: 3, 4: 1, 5: 2, 6: 1, 36: 1}

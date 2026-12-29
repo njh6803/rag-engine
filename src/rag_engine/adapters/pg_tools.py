@@ -13,6 +13,9 @@
   `sslkey`, `connect_timeout`, `application_name`)만 받아 `PG*` 환경 변수로 넘긴다. 그 밖의 칸이
   있으면 값 없이 칸 이름만 담은 `ConfigurationError`로 거절한다. 조용히 버리면
   `sslmode=verify-full`을 쓴 설치에서도 도구가 암호화 없이 붙을 수 있다(원칙 V).
+- 이 모듈이 바르게 가르지 못하는 주소(비밀번호에 `/`, `?`, `#` 같은 글자가 인코딩하지 않은 채 든
+  주소)는 설정의 이름만 담은 `ConfigurationError`로 거절한다. 갈린 조각을 쓰면 비밀번호의 일부가
+  도구의 인자나 문구에 실린다(원칙 V).
 - 도구나 기존 엔진이 다른 데이터베이스로 읽을 수 있는 이름(조각 `#`이 든 주소, `=`가 들었거나
   접속 주소꼴로 시작하는 이름)은 `ConfigurationError`로 거절한다. 이름이 바뀌면 복원이 다른
   데이터베이스의 `public`을 지운다(원칙 V).
@@ -25,11 +28,16 @@ import subprocess
 import threading
 from collections.abc import Generator, Iterable, Sequence
 from typing import IO, Final
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import SplitResult, parse_qsl, unquote, urlsplit
 
+from rag_engine.adapters.postgres.database_url import malformed_database_url, read_database_url
 from rag_engine.domain.errors import ConfigurationError, DatabaseToolError
 from rag_engine.domain.ports import ToolStderr
 
+# 뜰 때 내용을 빼는 표(qdrant-search 명세 "백업, 복원, 업그레이드"). 표의 모양은 담는다. 검색
+# 사본의 상태와 반영 대기 표시는 백업에 담지 않는 Qdrant의 컬렉션을 가리킨다. 비운 채 되돌리면
+# 사본이 없는 것으로 읽혀, 복원 전의 사본으로 답하지 않고 조각 표로 새로 채우게 된다.
+_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks")
 _CHUNK_BYTES: Final = 1 << 20
 # 되돌리기가 `psql`의 표준 출력에서 남기는 바이트 수의 상한. 끝쪽만 남긴다.
 _OUTPUT_LIMIT: Final = 1 << 20
@@ -67,17 +75,20 @@ _GUARD_SQL: Final = (
 
 class PgTools:
     def __init__(self, database_url: str, *, prefix: Sequence[str] = ()) -> None:
-        parts = urlsplit(database_url)
+        parts, port = _split_address(database_url)
         self._prefix = list(prefix)
         self._environment = _connection_environment(parts.password, parts.query)
         self._connection = _connection_arguments(
-            parts.hostname, parts.port, parts.username, _database_name(parts.path, parts.fragment)
+            parts.hostname, port, parts.username, _database_name(parts.path, parts.fragment)
         )
 
     def dump(
         self, *, stderr: ToolStderr = ToolStderr.DISCARD, cancel: threading.Event | None = None
     ) -> Generator[bytes, None, None]:
-        process = self._start("pg_dump", ["-Fc", *self._connection], stderr, stdout=subprocess.PIPE)
+        excluded = [f"--exclude-table-data={table}" for table in _UNDUMPED_DATA]
+        process = self._start(
+            "pg_dump", ["-Fc", *excluded, *self._connection], stderr, stdout=subprocess.PIPE
+        )
         assert process.stdout is not None
         finished = threading.Event()
         if cancel is not None:
@@ -183,6 +194,26 @@ class PgTools:
             )
         except OSError:
             raise DatabaseToolError(tool, None) from None
+
+
+def _split_address(database_url: str) -> tuple[SplitResult, int | None]:
+    """접속 주소를 가른 조각과 포트를 낸다. 바르게 가르지 못하는 주소는 값 없이 거절한다.
+
+    `urlsplit`은 인코딩하지 않은 `/`, `?`, `#`이 든 비밀번호를 그 글자에서 끊는다. 그러면 비밀번호의
+    앞부분은 포트로, 뒷부분은 데이터베이스나 질의 칸의 이름으로 읽혀 거절 문구나 도구의 인자에
+    실린다. 엔진 쪽은 그런 주소를 바르게 읽으므로, 두 쪽이 읽은 사용자 이름이 다르면 끊긴 것으로
+    본다.
+    """
+    engine_url = read_database_url(database_url)
+    try:
+        parts = urlsplit(database_url)
+        port = parts.port
+    except ValueError:
+        # 이 오류의 글에는 비밀번호의 조각이나 주소가 통째로 든다.
+        raise malformed_database_url() from None
+    if (parts.username and unquote(parts.username)) != engine_url.username:
+        raise malformed_database_url()
+    return parts, port
 
 
 def _database_name(path: str, fragment: str) -> str | None:

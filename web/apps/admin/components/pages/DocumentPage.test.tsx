@@ -232,7 +232,7 @@ describe("화면의 틀", () => {
   });
 
   test("조각이 없는 문서는 그 색인 버전에 없어 검색되지 않는다고 알린다", async () => {
-    // 서버는 실패하거나 임시 삭제한 문서에도 볼 버전의 번호를 채우고 조각만 비워 답한다.
+    // 조각이 하나도 없는 문서를 읽은 답이다. 서버는 볼 버전이 있으면 조각이 없어도 번호를 채운다.
     serve({
       document: documentRow({
         overall_status: "failed",
@@ -285,6 +285,45 @@ describe("실패와 건너뜀", () => {
       within(alert).getByText("문서를 읽는 데 시간이 너무 오래 걸려 멈췄습니다."),
     ).toBeTruthy();
     expect(screen.getByText("실패")).toBeTruthy();
+  });
+
+  test("실패했지만 옛 설정으로 검색되는 문서는 사유 아래에 그렇게 쓰고 지식베이스 칸도 옛 설정이라 쓴다", async () => {
+    const [index] = documentRow().indexes;
+    if (index === undefined) {
+      throw new Error("견본 문서에 색인 상태가 없다");
+    }
+    serve({
+      document: documentRow({
+        overall_status: "failed",
+        overall_error_code: "parse_timeout",
+        notice: "old_settings",
+        indexes: [{ ...index, status: "failed", old_settings: true }],
+      }),
+    });
+
+    render();
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByText(
+        "옛 설정으로 만든 조각으로 계속 검색됩니다. 다시 수집이 성공하면 새 설정으로 만든 조각으로 바뀝니다.",
+      ),
+    ).toBeTruthy();
+    expect(await screen.findByText(/에서 옛 설정으로 검색됩니다/u)).toBeTruthy();
+  });
+
+  test("성공한 문서가 옛 설정의 조각으로 검색되면 알림으로 알린다", async () => {
+    serve({ document: documentRow({ notice: "old_settings" }) });
+
+    render();
+
+    expect(await screen.findByText("옛 설정으로 검색 중")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "옛 설정으로 만든 조각으로 계속 검색됩니다. 새 설정으로 조각을 만들면 바뀝니다.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   test("건너뛴 문서는 건너뜀 배지와 사유를 보인다", async () => {

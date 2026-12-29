@@ -31,7 +31,8 @@ from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_folder import LocalDiagBundleFolder
 from rag_engine.adapters.diag_settings import diag_settings_report
 from rag_engine.adapters.index_elements import compute_index_elements
-from rag_engine.adapters.kiwi import tokenize_keywords
+from rag_engine.adapters.judge_settings import installed_judge_settings
+from rag_engine.adapters.kiwi import estimate_query_style, tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
 from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
 from rag_engine.adapters.password_hasher import Argon2PasswordHasher
@@ -49,7 +50,7 @@ from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
-from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
+from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool, model_server_client
 from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
@@ -60,7 +61,16 @@ from rag_engine.app.pull_sources import PullSources
 from rag_engine.app.search import SearchDeps, settle_timing_writes
 from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_reader
 from rag_engine.app.source_folders import SourceFolders
-from rag_engine.domain.errors import ErrorCode, GroupNotEmptyError, InvalidInput, RequestError
+from rag_engine.domain.errors import (
+    CsvInvalidError,
+    ErrorCode,
+    EvaluationInProgressError,
+    EvidenceRefusedError,
+    GroupNotEmptyError,
+    InvalidInput,
+    RequestError,
+    TooManyQueriesError,
+)
 from rag_engine.domain.ports import (
     ConnectorRegistry,
     FreeSpaceReader,
@@ -76,6 +86,12 @@ from rag_engine.server.admin_backup_schedule_api import build_admin_backup_sched
 from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_diag_bundle_api import build_admin_diag_bundle_router
 from rag_engine.server.admin_document_api import build_admin_document_router
+from rag_engine.server.admin_evaluation_query_api import (
+    EvaluationOptions,
+    build_admin_evaluation_query_router,
+)
+from rag_engine.server.admin_evaluation_run_api import build_admin_evaluation_run_router
+from rag_engine.server.admin_evaluation_set_api import build_admin_evaluation_set_router
 from rag_engine.server.admin_group_api import build_admin_group_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
 from rag_engine.server.admin_release_api import build_admin_release_router
@@ -88,8 +104,12 @@ from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.openapi_problems import install_problem_contract
 from rag_engine.server.permissions import check_permission
 from rag_engine.server.problem_response import (
+    csv_invalid_response,
+    evaluation_in_progress_response,
+    evidence_refused_response,
     group_not_empty_response,
     problem_response,
+    too_many_queries_response,
     validation_response,
 )
 from rag_engine.server.problems import ValidationIssue, validation_issue_of
@@ -138,6 +158,22 @@ def _install_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, GroupNotEmptyError)
         return group_not_empty_response(error, request_id_of(request.scope))
 
+    async def on_too_many_queries(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, TooManyQueriesError)
+        return too_many_queries_response(error, request_id_of(request.scope))
+
+    async def on_csv_invalid(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, CsvInvalidError)
+        return csv_invalid_response(error, request_id_of(request.scope))
+
+    async def on_evidence_refused(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, EvidenceRefusedError)
+        return evidence_refused_response(error, request_id_of(request.scope))
+
+    async def on_evaluation_in_progress(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, EvaluationInProgressError)
+        return evaluation_in_progress_response(error, request_id_of(request.scope))
+
     async def on_request_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestError)
         # 401에는 미들웨어의 401처럼 `WWW-Authenticate`를 싣는다. 글 없이 올린 오류는 `detail`이
@@ -159,6 +195,10 @@ def _install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, on_validation_error)
     app.add_exception_handler(InvalidInput, on_invalid_input)
     app.add_exception_handler(GroupNotEmptyError, on_group_not_empty)
+    app.add_exception_handler(TooManyQueriesError, on_too_many_queries)
+    app.add_exception_handler(EvidenceRefusedError, on_evidence_refused)
+    app.add_exception_handler(CsvInvalidError, on_csv_invalid)
+    app.add_exception_handler(EvaluationInProgressError, on_evaluation_in_progress)
     app.add_exception_handler(RequestError, on_request_error)
     app.add_exception_handler(Exception, on_unhandled)
 
@@ -249,7 +289,7 @@ def assemble_app(
     login_clock = clock if clock is not None else _utc_now
 
     def tei_client(endpoint: str) -> httpx.AsyncClient:
-        return httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds)
+        return model_server_client(endpoint, timeout_seconds=settings.tei_timeout_seconds)
 
     embedders = TeiEmbedderPool(tei_client, batch_size=settings.tei_batch_size)
     rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
@@ -389,6 +429,30 @@ def assemble_app(
         login_clock,
         settings.schedule_timezone,
     )
+    # 서버는 판정기를 부르지 않는다. 설정됐는지와 모델의 이름만 화면에 알린다(판정은 작업자가 한다).
+    judge_settings = installed_judge_settings(settings)
+    admin_evaluation_set_router = build_admin_evaluation_set_router(
+        unit_of_work,
+        estimate_query_style,
+        login_clock,
+        max_queries=settings.evaluation_max_queries,
+    )
+    admin_evaluation_query_router = build_admin_evaluation_query_router(
+        unit_of_work,
+        estimate_query_style,
+        login_clock,
+        EvaluationOptions(
+            max_queries=settings.evaluation_max_queries,
+            retention_days=settings.evaluation_retention_days,
+            reranker_installed=settings.default_reranker_url is not None,
+            judge_model=None if judge_settings is None else judge_settings.model,
+        ),
+    )
+    admin_evaluation_run_router = build_admin_evaluation_run_router(
+        unit_of_work,
+        login_clock,
+        reranker_installed=settings.default_reranker_url is not None,
+    )
     admin_release_router = build_admin_release_router()
     # 진단 묶음 폴더는 요청을 받을 때마다 보므로(기동 때 보지 않는다) 설정이 없어도 라우터는 선다.
     diag_folder = LocalDiagBundleFolder(settings.diag_dir)
@@ -428,6 +492,9 @@ def assemble_app(
     app.include_router(admin_dashboard_router, dependencies=guard)
     app.include_router(admin_backup_router, dependencies=guard)
     app.include_router(admin_backup_schedule_router, dependencies=guard)
+    app.include_router(admin_evaluation_set_router, dependencies=guard)
+    app.include_router(admin_evaluation_query_router, dependencies=guard)
+    app.include_router(admin_evaluation_run_router, dependencies=guard)
     app.include_router(admin_release_router, dependencies=guard)
     app.include_router(admin_diag_bundle_router, dependencies=guard)
     app.include_router(admin_search_router, dependencies=guard)
@@ -453,6 +520,9 @@ def assemble_app(
             *admin_dashboard_router.routes,
             *admin_backup_router.routes,
             *admin_backup_schedule_router.routes,
+            *admin_evaluation_set_router.routes,
+            *admin_evaluation_query_router.routes,
+            *admin_evaluation_run_router.routes,
             *admin_release_router.routes,
             *admin_diag_bundle_router.routes,
             *admin_search_router.routes,

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 긴 글의 이전 값과 새 값</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" class="flex flex-col gap-2" style="color: var(--text); font-family: var(--sans);">
+<sc-if value="{{ side }}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-4);">
+<div class="flex flex-col gap-1 min-w-0"><div class="flex items-center justify-between gap-2" style="min-height: 28px;"><span class="text-small font-medium">이전 값</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="이전 값 복사" size="s"></x-import></div><div style="overflow-x: auto; padding: var(--spacing-2) 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><div style="width: max-content; min-width: 100%;"><sc-for list="{{ before }}" as="l" hint-placeholder-count="6"><span class="font-mono text-mono" style="display: block; box-sizing: border-box; padding: 1px var(--spacing-3); white-space: pre; background: {{ l.bg }};">{{ l.lead }}<sc-if value="{{ l.say }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">{{ l.say }}</span></sc-if>{{ l.text }}</span></sc-for></div></div></div>
+<div class="flex flex-col gap-1 min-w-0"><div class="flex items-center justify-between gap-2" style="min-height: 28px;"><span class="text-small font-medium">새 값</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="새 값 복사" size="s"></x-import></div><div style="overflow-x: auto; padding: var(--spacing-2) 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><div style="width: max-content; min-width: 100%;"><sc-for list="{{ after }}" as="l" hint-placeholder-count="6"><span class="font-mono text-mono" style="display: block; box-sizing: border-box; padding: 1px var(--spacing-3); white-space: pre; background: {{ l.bg }};">{{ l.lead }}<sc-if value="{{ l.say }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">{{ l.say }}</span></sc-if>{{ l.text }}</span></sc-for></div></div></div>
+</div>
+</sc-if>
+<sc-if value="{{ stack }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-3">
+<div class="flex flex-col gap-1 min-w-0"><div class="flex items-center justify-between gap-2" style="min-height: 28px;"><span class="text-small font-medium">이전 값</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="이전 값 복사" size="s"></x-import></div><div style="overflow-x: auto; padding: var(--spacing-2) 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><div style="width: max-content; min-width: 100%;"><sc-for list="{{ before }}" as="l" hint-placeholder-count="6"><span class="font-mono text-mono" style="display: block; box-sizing: border-box; padding: 1px var(--spacing-3); white-space: pre; background: {{ l.bg }};">{{ l.lead }}<sc-if value="{{ l.say }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">{{ l.say }}</span></sc-if>{{ l.text }}</span></sc-for></div></div></div>
+<div class="flex flex-col gap-1 min-w-0"><div class="flex items-center justify-between gap-2" style="min-height: 28px;"><span class="text-small font-medium">새 값</span><x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="새 값 복사" size="s"></x-import></div><div style="overflow-x: auto; padding: var(--spacing-2) 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><div style="width: max-content; min-width: 100%;"><sc-for list="{{ after }}" as="l" hint-placeholder-count="6"><span class="font-mono text-mono" style="display: block; box-sizing: border-box; padding: 1px var(--spacing-3); white-space: pre; background: {{ l.bg }};">{{ l.lead }}<sc-if value="{{ l.say }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">{{ l.say }}</span></sc-if>{{ l.text }}</span></sc-for></div></div></div>
+</div>
+</sc-if>
+<sc-if value="{{ merged }}" hint-placeholder-val="{{ true }}">
+<div class="flex items-center justify-between gap-3 flex-wrap" style="min-height: 28px;">
+<span class="text-small text-text-muted">− 는 빠진 줄, + 는 더해진 줄입니다. 나머지는 그대로입니다.</span>
+<span class="flex items-center gap-3"><span class="flex items-center gap-1 text-small">이전 값<x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="이전 값 복사" size="s"></x-import></span><span class="flex items-center gap-1 text-small">새 값<x-import component-from-global-scope="AgentOsUi.IconButton" icon="copy" label="새 값 복사" size="s"></x-import></span></span>
+</div>
+<div style="overflow-x: auto; padding: var(--spacing-2) 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><div style="width: max-content; min-width: 100%;"><sc-for list="{{ both }}" as="l" hint-placeholder-count="6"><span class="font-mono text-mono" style="display: block; box-sizing: border-box; padding: 1px var(--spacing-3); white-space: pre; background: {{ l.bg }};">{{ l.lead }}<sc-if value="{{ l.say }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">{{ l.say }}</span></sc-if>{{ l.text }}</span></sc-for></div></div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"variant": {"editor": "enum", "options": ["side", "stack", "merged"], "default": "merged"}, "$preview": {"width": 912, "height": 240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = [[" ", "SELECT n.notice_id, n.title, n.body, n.updated_at,"], ["-", "       n.effective_date, d.dept_name, n.author, n.view_count"], ["+", "       n.effective_date, d.dept_name, n.author"], [" ", "FROM notice n"], [" ", "JOIN dept d ON d.dept_id = n.dept_id"], [" ", "WHERE n.is_public = 'Y'"], ["+", "  AND n.category <> '행사'"]];
+    const v = this.props.variant ?? 'merged';
+    const RED = 'color-mix(in srgb, var(--danger) 10%, transparent)';
+    const GREEN = 'color-mix(in srgb, var(--success) 12%, transparent)';
+    const paint = v !== 'stack';
+    const line = ([op, text], sign) => ({
+      text,
+      lead: sign ? (op === '-' ? '− ' : op === '+' ? '+ ' : '  ') : '',
+      say: !paint || op === ' ' ? '' : op === '-' ? '빠진 줄 ' : '더해진 줄 ',
+      bg: !paint || op === ' ' ? 'transparent' : op === '-' ? RED : GREEN
+    });
+    return {
+      side: v === 'side', stack: v === 'stack', merged: v === 'merged',
+      before: L.filter((l) => l[0] !== '+').map((l) => line(l, v === 'side')),
+      after: L.filter((l) => l[0] !== '-').map((l) => line(l, v === 'side')),
+      both: L.map((l) => line(l, true))
+    };
+  }
+}
+</script>
+</body>
+</html>

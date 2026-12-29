@@ -75,8 +75,11 @@ async def test_목록은_UUID_이름_설명_문서_수_현재_버전_재색인_�
         "building",
         "groups",
         "search_blocked",
+        "llm_export_allowed",
+        "last_reindex",
     }
     assert raw["reindex_reasons"] == []
+    assert raw["llm_export_allowed"] is False
     assert set(raw["current_index_version"]) == {
         "id",
         "number",
@@ -90,6 +93,13 @@ async def test_목록은_UUID_이름_설명_문서_수_현재_버전_재색인_�
         "tokenizer_version",
         "created_at",
         "retired_at",
+        "reindex_reasons",
+        "changed_chunking",
+        "finished_at",
+        "outcome",
+        "failed_searchable",
+        "failed_missing",
+        "top_failure_code",
     }
     default = _default(round_trip.server)
     assert (default.document_count, default.reindex_needed, default.building) == (1, False, None)
@@ -376,3 +386,155 @@ async def test_까닭이_있는_동안에도_검색은_현재_버전으로_조�
     found = output(await round_trip.search("연차휴가"))
 
     assert [result.text for result in found.results] == [휴가[1]]
+
+
+# 재색인 기록(qdrant-search 03, 명세 "관리 API").
+
+RECORD_FIELDS = (
+    "reindex_reasons",
+    "changed_chunking",
+    "finished_at",
+    "outcome",
+    "failed_searchable",
+    "failed_missing",
+    "top_failure_code",
+)
+
+
+def _record(version: dict[str, object]) -> dict[str, object]:
+    return {name: version[name] for name in RECORD_FIELDS}
+
+
+def _listed_last_reindex(server: RunningServer) -> object:
+    response = _get(server, KNOWLEDGE_BASES)
+    (item,) = [i for i in response.json()["knowledge_bases"] if i["name"] == "default"]
+    return item["last_reindex"]
+
+
+async def _reindex_and_work(round_trip: RoundTrip) -> None:
+    round_trip.change_settings(NEW_CHUNK_TOKENS)
+    assert _post(round_trip.server, _path(round_trip, tail="/reindex")).status_code == 202
+    await round_trip.work()
+
+
+async def test_재색인한_적이_없으면_last_reindex는_null이고_첫_색인의_기록_칸은_비어_있다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+
+    detail = _get(round_trip.server, _path(round_trip)).json()
+
+    assert detail["last_reindex"] is None
+    assert _listed_last_reindex(round_trip.server) is None
+    (first,) = detail["index_versions"]
+    assert _record(first) == dict.fromkeys(RECORD_FIELDS)
+
+
+async def test_끝난_재색인은_목록과_상세의_last_reindex와_버전의_기록_칸에_나온다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+    await _reindex_and_work(round_trip)
+
+    detail = _get(round_trip.server, _path(round_trip)).json()
+
+    latest, first = detail["index_versions"]
+    assert latest["finished_at"] is not None
+    assert detail["last_reindex"] == {
+        "number": 2,
+        "started_at": latest["created_at"],
+        "finished_at": latest["finished_at"],
+        "outcome": "switched",
+        "failed_searchable": 0,
+        "failed_missing": 0,
+        "top_failure_code": None,
+    }
+    assert _listed_last_reindex(round_trip.server) == detail["last_reindex"]
+    assert latest["reindex_reasons"] == ["chunking_settings_changed"]
+    assert latest["changed_chunking"] == ["max_tokens", "overlap_tokens"]
+    assert _record(first) == dict.fromkeys(RECORD_FIELDS)
+
+
+async def test_도는_중인_재색인은_last_reindex에_들지_않는다(round_trip: RoundTrip) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+    round_trip.change_settings(NEW_CHUNK_TOKENS)
+    assert _post(round_trip.server, _path(round_trip, tail="/reindex")).status_code == 202
+
+    detail = _get(round_trip.server, _path(round_trip)).json()
+
+    assert detail["last_reindex"] is None
+    assert detail["index_versions"][0]["reindex_reasons"] == ["chunking_settings_changed"]
+    assert detail["index_versions"][0]["outcome"] is None
+
+
+async def test_이_기능_전에_끝난_재색인은_번호와_시작한_때만_낸다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+    await _reindex_and_work(round_trip)
+    # 기록 칸을 비워 이 기능 전에 끝난 버전을 흉내 낸다.
+    _alter_current_version(round_trip.server, **dict.fromkeys(RECORD_FIELDS))
+
+    detail = _get(round_trip.server, _path(round_trip)).json()
+
+    assert detail["last_reindex"] == {
+        "number": 2,
+        "started_at": detail["index_versions"][0]["created_at"],
+        "finished_at": None,
+        "outcome": None,
+        "failed_searchable": None,
+        "failed_missing": None,
+        "top_failure_code": None,
+    }
+
+
+async def test_지식베이스_하나의_응답은_재색인에서_빠진_문서의_수를_낸다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+    await _reindex_and_work(round_trip)
+
+    detail = _get(round_trip.server, _path(round_trip)).json()
+
+    assert detail["reindex_misses"] == {"searchable": 0, "missing": 0, "missing_by_model": 0}
+    listed = _get(round_trip.server, KNOWLEDGE_BASES).json()["knowledge_bases"]
+    assert all("reindex_misses" not in item for item in listed)
+
+
+def _make_both_documents_miss(server: RunningServer) -> None:
+    """두 문서를 지금 색인 버전에서 조각 없는 실패로 만들고 하나만 모델 때문이라고 적는다. 세 수가
+    모두 달라(0, 2, 1) 응답의 칸이 서로 바뀌면 드러난다."""
+    with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
+        connection.execute(
+            "DELETE FROM chunks WHERE index_version_id ="
+            " (SELECT id FROM index_versions WHERE status = 'current')"
+        )
+        connection.execute(
+            "UPDATE document_index_states SET status = 'failed', chunk_count = 0,"
+            " built_content_hash = NULL, error_code = 'embedding_rejected'"
+            " WHERE index_version_id = (SELECT id FROM index_versions WHERE status = 'current')"
+        )
+        connection.execute(
+            "INSERT INTO reindex_misses (document_id, index_version_id, content_hash, by_model)"
+            " SELECT d.id, v.id, d.content_hash, row_number() OVER (ORDER BY d.id) = 1"
+            " FROM documents d CROSS JOIN index_versions v WHERE v.status = 'current'"
+        )
+
+
+async def test_지식베이스_하나의_응답은_세_수를_저마다의_칸에_낸다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.ingest(*출장, filename="출장.docx")
+    await round_trip.work()
+    await _reindex_and_work(round_trip)
+    _make_both_documents_miss(round_trip.server)
+
+    detail = _get(round_trip.server, _path(round_trip)).json()
+
+    assert detail["reindex_misses"] == {"searchable": 0, "missing": 2, "missing_by_model": 1}

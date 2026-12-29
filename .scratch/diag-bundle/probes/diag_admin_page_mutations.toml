@@ -182,8 +182,8 @@ expect_output = ["'database_url'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/diag_settings.py"
-old = '''_WITHHELD: Final = ("database_url", "pg_tools_prefix")'''
-new = '''_WITHHELD: Final = ("pg_tools_prefix",)'''
+old = '''_WITHHELD: Final = ("database_url", "pg_tools_prefix", "qdrant_api_key", "judge_api_key")'''
+new = '''_WITHHELD: Final = ("pg_tools_prefix", "qdrant_api_key", "judge_api_key")'''
 
 [[mutation]]
 name = "관리자 페이지 주소를 호스트와 포트만 싣는 설정에서 뺀다"
@@ -193,8 +193,9 @@ expect_output = ["'admin_page_url'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/diag_settings.py"
-old = '''_HOST_PORT: Final = ("default_embedding_url", "default_reranker_url", "admin_page_url")'''
-new = '''_HOST_PORT: Final = ("default_embedding_url", "default_reranker_url")'''
+old = '''    "admin_page_url",
+    "qdrant_url",'''
+new = '''    "qdrant_url",'''
 
 [[mutation]]
 name = "바꿨는지를 줄이기 전 값끼리 견주지 않고 반대로 낸다"

@@ -41,6 +41,9 @@ old = '''        return attempts >= self.max_attempts
 new = '''        return attempts > self.max_attempts
 '''
 
+# 조건(`no_other_queued`)만 빼면 색인 위반을 받는 갈래가 같은 결과를 내서 빨개지지 않는다(core 21.
+# 아래 `green` 변이가 잰다). 그래서 커밋된 다른 대기 작업을 보는 시험은 조건과 색인 이름을 함께 뺀
+# 변이로 잰다.
 [[mutation]]
 name = "다시 예약이 같은 문서의 다른 대기 작업을 보지 않는다"
 tests = ["tests/adapters/test_job_queue_reschedule.py", "tests/app/test_job_retry.py"]
@@ -54,6 +57,38 @@ old = '''            .where(*_attempt_of(job), no_other_queued)
 new = '''            .where(*_attempt_of(job))
 '''
 
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''    {_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
+'''
+new = '''    {_RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
+'''
+
+[[mutation]]
+name = "다시 예약의 조건만 빼면 색인 위반 갈래가 같은 결과를 낸다"
+tests = ["tests/adapters/test_job_queue_reschedule.py", "tests/app/test_job_retry.py"]
+expect = "green"
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''            .where(*_attempt_of(job), no_other_queued)
+'''
+new = '''            .where(*_attempt_of(job))
+'''
+
+[[mutation]]
+name = "다시 예약이 커밋 전 대기 작업과의 유일 위반을 색인 작업에서 받지 않는다"
+tests = ["tests/adapters/test_reconcile_interleaving.py"]
+expect = "red"
+expect_output = ["UniqueViolation"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/job_queue.py"
+old = '''    {_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
+'''
+new = '''    {_RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
+'''
+
 [[mutation]]
 name = "재시도 소진이 처음부터 맡을 다른 작업을 보지 않는다"
 tests = ["tests/app/test_job_retry.py"]
@@ -63,7 +98,7 @@ expect_output = ["<IndexStateStatus.FAILED: 'failed'>"]
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
 old = '''    if await transaction.jobs.has_other_job_from_start(document.id, job.id):
-        return False
+        return _Claimant.OTHER
 '''
 new = ''
 
@@ -75,9 +110,9 @@ expect_output = ["Left contains 1 more item"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
-old = '''    return raised is None or raised == document.generation
+old = '''    return _Claimant.THIS_JOB if raised == document.generation else _Claimant.OTHER
 '''
-new = '''    return True
+new = '''    return _Claimant.THIS_JOB
 '''
 
 [[mutation]]
@@ -89,7 +124,7 @@ expect_output = ["Full output truncated"]
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
 old = '''    if document.deleted_at is not None or document.purged_at is not None:
-        return False
+        return _Claimant.OTHER
 '''
 new = ''
 
@@ -184,9 +219,9 @@ expect_output = ["KeyError"]
 file = "src/rag_engine/app/index_document.py"
 old = '''            for version, code in rejected:
                 if version.id in writable:
-                    await mark_version_failed(
-                        transaction, document.id, writable[version.id], code, deps.now()
-                    )
+                    target = writable[version.id]
+                    await mark_version_failed(transaction, document, target, code, deps.now())
+                    written.append(target)
 '''
 new = ''
 
@@ -335,11 +370,12 @@ expect_output = ["assert 0.0 > 0"]
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
 old = '''    try:
-        return await _parse_and_save(deps, job, claim)
+        content = await _parse_and_save(deps, job, claim)
+        return None if content is None else _Parsed(content, _ContentOrigin.PARSED_NOW)
     finally:
         timer.parse_ms += _elapsed_ms(started)
 '''
-new = '''    result = await _parse_and_save(deps, job, claim)
+new = '''    content = await _parse_and_save(deps, job, claim)
     timer.parse_ms += _elapsed_ms(started)
-    return result
+    return None if content is None else _Parsed(content, _ContentOrigin.PARSED_NOW)
 '''

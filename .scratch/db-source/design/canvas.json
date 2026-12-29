@@ -1,0 +1,607 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T22:22:26Z"
+ },
+ "title": "rag-engine db-source 화면 · screens-prompt.md",
+ "launch": {
+  "view": "canvas",
+  "page": "p3"
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "name": "1. 고를 화면"
+  },
+  {
+   "id": "p2",
+   "name": "2. 정해진 화면"
+  },
+  {
+   "id": "p3",
+   "name": "3. 고른 안으로 그린 화면"
+  },
+  {
+   "id": "parts",
+   "name": "부품"
+  }
+ ],
+ "boards": {
+  "src-a.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 3700,
+   "title": "1a. 원천 만들기: 한 장에 위에서 아래로",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-b.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 3300,
+   "title": "1b. 원천 만들기: 왼쪽에 적고 오른쪽에서 보기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-c.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1640,
+   "title": "1c. 원천 만들기: 세 단계로 나누기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "map-a.dc.html": {
+   "x": 0,
+   "y": 3820,
+   "w": 760,
+   "h": 1380,
+   "title": "2a. 칼럼의 쓰임: 쓰임마다 칼럼 고르기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "map-b.dc.html": {
+   "x": 840,
+   "y": 3820,
+   "w": 760,
+   "h": 920,
+   "title": "2b. 칼럼의 쓰임: 칼럼마다 쓰임 고르기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "map-c.dc.html": {
+   "x": 1680,
+   "y": 3820,
+   "w": 1024,
+   "h": 820,
+   "title": "2c. 칼럼의 쓰임: 결과 표의 머리에서 고르기",
+   "page": "p1",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-list.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 640,
+   "title": "3. 연결 목록",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-nokey.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 760,
+   "title": "4. 연결: 열쇠가 없을 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "conn-create.dc.html": {
+   "x": 0,
+   "y": 880,
+   "w": 1280,
+   "h": 1420,
+   "title": "5a. 연결 생성: 시험에 모두 된 때",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-create-mssql.dc.html": {
+   "x": 1360,
+   "y": 880,
+   "w": 1280,
+   "h": 1560,
+   "title": "5b. 연결 생성: SQL Server",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-create-fail.dc.html": {
+   "x": 2720,
+   "y": 880,
+   "w": 1280,
+   "h": 1520,
+   "title": "5c. 연결 생성: 접속에 실패한 때",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-create-tibero.dc.html": {
+   "x": 4080,
+   "y": 880,
+   "w": 1280,
+   "h": 1960,
+   "title": "5d. 연결 생성: Tibero",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-edit.dc.html": {
+   "x": 0,
+   "y": 2960,
+   "w": 1280,
+   "h": 1290,
+   "title": "6a. 연결 수정",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-edit-moved.dc.html": {
+   "x": 1360,
+   "y": 2960,
+   "w": 1280,
+   "h": 1270,
+   "title": "6b. 연결 수정: 주소를 바꾼 때",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-edit-key.dc.html": {
+   "x": 2720,
+   "y": 2960,
+   "w": 1280,
+   "h": 1860,
+   "title": "6c. 연결 수정: 열쇠가 맞지 않는 때",
+   "page": "p2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "conn-delete.dc.html": {
+   "x": 0,
+   "y": 4940,
+   "w": 1280,
+   "h": 640,
+   "title": "7a. 연결 삭제 창",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "conn-inuse.dc.html": {
+   "x": 1360,
+   "y": 4940,
+   "w": 1280,
+   "h": 640,
+   "title": "7b. 연결을 삭제할 수 없는 때",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "doc-upload.dc.html": {
+   "x": 2720,
+   "y": 4940,
+   "w": 1280,
+   "h": 600,
+   "title": "8. 파일 올리기 창: TXT도 받음",
+   "page": "p2",
+   "expand": "fill"
+  },
+  "cmp-nav.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 256,
+   "h": 540,
+   "title": "부품: 옆 탐색(연결을 더함)",
+   "page": "parts"
+  },
+  "cmp-topbar.dc.html": {
+   "x": 0,
+   "y": 660,
+   "w": 375,
+   "h": 160,
+   "title": "부품: 위 막대(연결을 더함)",
+   "page": "parts"
+  },
+  "cmp-account.dc.html": {
+   "x": 0,
+   "y": 940,
+   "w": 256,
+   "h": 160,
+   "title": "부품: 계정 메뉴",
+   "page": "parts"
+  },
+  "cmp-badge.dc.html": {
+   "x": 0,
+   "y": 1220,
+   "w": 160,
+   "h": 40,
+   "title": "부품: 상태 표시",
+   "page": "parts"
+  },
+  "cmp-conn-state.dc.html": {
+   "x": 0,
+   "y": 1380,
+   "w": 220,
+   "h": 40,
+   "title": "부품: 연결 상태",
+   "page": "parts"
+  },
+  "cmp-schedule.dc.html": {
+   "x": 0,
+   "y": 1540,
+   "w": 480,
+   "h": 360,
+   "title": "부품: 동기화 일정",
+   "page": "parts"
+  },
+  "cmp-conn-form.dc.html": {
+   "x": 760,
+   "y": 0,
+   "w": 640,
+   "h": 1240,
+   "title": "부품: 연결 폼",
+   "page": "parts"
+  },
+  "cmp-sql.dc.html": {
+   "x": 760,
+   "y": 1360,
+   "w": 640,
+   "h": 480,
+   "title": "부품: 연결과 SQL 문",
+   "page": "parts"
+  },
+  "cmp-adv.dc.html": {
+   "x": 760,
+   "y": 1960,
+   "w": 640,
+   "h": 940,
+   "title": "부품: 고급 설정",
+   "page": "parts"
+  },
+  "cmp-map.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 640,
+   "h": 1240,
+   "title": "부품: 칼럼 고르기(쓰임마다 칼럼)",
+   "page": "parts"
+  },
+  "cmp-doc.dc.html": {
+   "x": 1520,
+   "y": 1360,
+   "w": 480,
+   "h": 470,
+   "title": "부품: 문서가 된 모습",
+   "page": "parts"
+  },
+  "cmp-result.dc.html": {
+   "x": 2280,
+   "y": 0,
+   "w": 960,
+   "h": 460,
+   "title": "부품: 실행 결과",
+   "page": "parts"
+  },
+  "doc-list.dc.html": {
+   "x": 2280,
+   "y": 580,
+   "w": 1280,
+   "h": 520,
+   "title": "부품: 문서 목록(파일 올리기 창의 뒤 화면)",
+   "page": "parts"
+  },
+  "src-step1.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1500,
+   "title": "9-1. 1단계: 실행한 뒤",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step2.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1640,
+   "title": "9-2. 2단계: 칼럼을 고른 뒤",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step3.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 980,
+   "title": "9-3. 3단계",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step1-before.dc.html": {
+   "x": 0,
+   "y": 1760,
+   "w": 1280,
+   "h": 1020,
+   "title": "9a. 1단계: 실행하기 전",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step1-error.dc.html": {
+   "x": 1360,
+   "y": 1760,
+   "w": 1280,
+   "h": 1160,
+   "title": "9b. 1단계: SQL 문이 틀린 때",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step1-refused.dc.html": {
+   "x": 2720,
+   "y": 1760,
+   "w": 1280,
+   "h": 1080,
+   "title": "9c. 1단계: 접속하지 못한 때",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step1-noconn.dc.html": {
+   "x": 4080,
+   "y": 1760,
+   "w": 1280,
+   "h": 1020,
+   "title": "9g. 1단계: 고를 연결이 없는 때",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step1-adv.dc.html": {
+   "x": 5440,
+   "y": 1760,
+   "w": 1280,
+   "h": 2260,
+   "title": "9e. 1단계: 고급 설정을 펼친 때",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step2-empty.dc.html": {
+   "x": 0,
+   "y": 4140,
+   "w": 1280,
+   "h": 1560,
+   "title": "9h. 2단계: 처음 열렸을 때",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step2-dup.dc.html": {
+   "x": 1360,
+   "y": 4140,
+   "w": 1280,
+   "h": 1840,
+   "title": "9d. 2단계: ID가 겹치고 읽기가 느린 때",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-step3-target.dc.html": {
+   "x": 2720,
+   "y": 4140,
+   "w": 1280,
+   "h": 1020,
+   "title": "9f. 3단계: 그룹의 공개 범위가 맞지 않는 때",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-set.dc.html": {
+   "x": 0,
+   "y": 6100,
+   "w": 1280,
+   "h": 3420,
+   "title": "10a. 원천 설정: SQL 문을 고친 때",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-id.dc.html": {
+   "x": 1360,
+   "y": 6100,
+   "w": 1280,
+   "h": 900,
+   "title": "10b. 원천 설정: ID 칼럼을 바꾸고 저장할 때",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "conn-list-m.dc.html": {
+   "x": 0,
+   "y": 9640,
+   "w": 375,
+   "h": 960,
+   "title": "11a. 연결 목록(375)",
+   "page": "p3",
+   "expand": "fill"
+  },
+  "conn-create-m.dc.html": {
+   "x": 455,
+   "y": 9640,
+   "w": 375,
+   "h": 1700,
+   "title": "11b. 연결 생성(375)",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "src-m.dc.html": {
+   "x": 910,
+   "y": 9640,
+   "w": 375,
+   "h": 2880,
+   "title": "11c. 원천 만들기 2단계(375)",
+   "page": "p3",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "src-a.dc.html",
+  "src-b.dc.html",
+  "src-c.dc.html",
+  "map-a.dc.html",
+  "map-b.dc.html",
+  "map-c.dc.html",
+  "conn-list.dc.html",
+  "conn-nokey.dc.html",
+  "conn-create.dc.html",
+  "conn-create-mssql.dc.html",
+  "conn-create-fail.dc.html",
+  "conn-create-tibero.dc.html",
+  "conn-edit.dc.html",
+  "conn-edit-moved.dc.html",
+  "conn-edit-key.dc.html",
+  "conn-delete.dc.html",
+  "conn-inuse.dc.html",
+  "doc-upload.dc.html",
+  "cmp-nav.dc.html",
+  "cmp-topbar.dc.html",
+  "cmp-account.dc.html",
+  "cmp-badge.dc.html",
+  "cmp-conn-state.dc.html",
+  "cmp-schedule.dc.html",
+  "cmp-conn-form.dc.html",
+  "cmp-sql.dc.html",
+  "cmp-adv.dc.html",
+  "cmp-map.dc.html",
+  "cmp-doc.dc.html",
+  "cmp-result.dc.html",
+  "doc-list.dc.html",
+  "src-step1.dc.html",
+  "src-step2.dc.html",
+  "src-step3.dc.html",
+  "src-step1-before.dc.html",
+  "src-step1-error.dc.html",
+  "src-step1-refused.dc.html",
+  "src-step1-noconn.dc.html",
+  "src-step1-adv.dc.html",
+  "src-step2-empty.dc.html",
+  "src-step2-dup.dc.html",
+  "src-step3-target.dc.html",
+  "src-set.dc.html",
+  "src-id.dc.html",
+  "conn-list-m.dc.html",
+  "conn-create-m.dc.html",
+  "src-m.dc.html"
+ ],
+ "notes": {
+  "memo-src": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p1",
+   "text": "1. 원천 만들기 화면의 짜임\n\n사내 공지 게시판을 가져오는 SELECT 문을 적고 '실행해 보기'를 돌린 뒤의 모습입니다. 세 안에 든 칸과 문구는 같고 놓인 자리만 다릅니다. SQL 문을 고치면 만들기 단추(1c에서는 다음 단추)가 꺼지고, '실행해 보기'를 누르면 다시 켜집니다.\n\n1a. 한 장에 위에서 아래로. 지금 원천 만들기 화면을 그대로 늘렸습니다. 읽는 차례가 하나뿐이라 처음 쓰는 사람이 따라가기 쉽습니다. 대신 화면이 길어, 칼럼을 바꾼 뒤 달라진 문서를 보려면 아래로 내려야 합니다.\n1b. 왼쪽에 적고 오른쪽에서 보기. 칼럼을 고르는 동안 문서가 된 모습과 결과 표가 옆에 있습니다. 대신 두 칸이 좁아 SQL 문의 긴 줄이 접히고, 화면이 좁으면 1a처럼 한 줄로 섭니다.\n1c. 세 단계로 나누기. 한 번에 보는 칸이 가장 적습니다. 단계 표시를 눌러 오갈 수 있습니다. 대신 SQL 문과 칼럼을 한눈에 볼 수 없고, 만든 뒤 고치는 화면은 단계 없이 따로 그려야 합니다.\n\n고른 안: 1c (2026-12-24). 이어지는 화면은 쪽 3에 있습니다."
+  },
+  "memo-map": {
+   "x": -760,
+   "y": 3820,
+   "w": 600,
+   "page": "p1",
+   "text": "2. 칼럼의 쓰임을 고르는 모양\n\n위에서 고른 짜임의 어디에나 들어가는 부분입니다. 위의 세 안에는 2a를 넣어 그렸습니다. 본문은 어느 안에서나 칼럼을 섞는 틀로 적습니다.\n\n2a. 쓰임마다 칼럼 고르기. 무엇을 정해야 하는지가 줄로 서 있고 쓰임마다 풀이를 붙일 자리가 있습니다. 대신 줄이 여덟이라 셋 가운데 가장 깁니다.\n2b. 칼럼마다 쓰임 고르기. 칼럼이 빠짐없이 보여 쓰지 않는 칼럼을 바로 압니다. 대신 쓰임의 풀이를 붙일 자리가 없고, 아직 고르지 않은 쓰임이 눈에 띄지 않습니다.\n2c. 결과 표의 머리에서 고르기. 값을 여러 행 보면서 고릅니다. 대신 칼럼이 많으면 옆으로 밀어야 하고, 좁은 화면에서는 쓰기 어렵습니다.\n\n고른 안: 2a (2026-12-24)."
+  },
+  "memo-conn": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p2",
+   "text": "연결 화면\n\n시스템 관리자에게만 보이는 새 메뉴입니다. 계정, 백업 화면과 같은 틀로 그렸습니다. 상태는 마지막으로 시험한 결과입니다.\n\n열쇠는 데이터베이스 비밀번호를 암호화하는 값입니다. 없으면 연결을 생성할 수 없고 만드는 법을 안내합니다. 열쇠의 설정 이름, 만드는 명령, 드라이버 폴더는 지어낸 이름이고 명세가 정합니다.\n\n디자인 시스템: Agent OS, 버전 1797956376-2953\n\n확정: 이 쪽의 화면 12개를 2026-12-24에 확정했습니다.\n\n확정을 거둠(2026-12-24): 커밋 전에 문구를 ADR 0038·0039와 대 보다가 틀린 곳을 찾았습니다. 아래를 고쳤고, 고친 모습 그대로 2026-12-24에 다시 확정했습니다.\n- 6a, 6b: MySQL·MariaDB를 고르면 계정의 권한을 좁히라는 알림이 뜹니다.\n- 7a: '지웁니다'를 '삭제합니다'로 바꿨습니다.\n- 7b: 원천을 지우면 바로 삭제할 수 있는 것처럼 적은 안내를 고쳤고, '되살리기'를 '복구'로 바꿨습니다."
+  },
+  "memo-create": {
+   "x": -760,
+   "y": 880,
+   "w": 600,
+   "page": "p2",
+   "text": "연결 생성\n\n종류를 바꾸면 포트와 칸이 바뀝니다. '연결 시험'은 저장과 따로이고, 시험하지 않았거나 실패했어도 생성할 수 있습니다.\n\n시험 결과는 늘 세 줄입니다. 데이터베이스에 없는 설정은 '걸 수 없음'으로 보이고, 그때 무엇에 기대는지를 적습니다."
+  },
+  "memo-edit": {
+   "x": -760,
+   "y": 2960,
+   "w": 600,
+   "page": "p2",
+   "text": "연결 수정\n\n저장한 비밀번호는 다시 보여 주지 않습니다. 종류, 주소, 포트, 계정을 바꾸면 비밀번호를 다시 적어야 시험하고 저장할 수 있습니다. 드라이버 파일을 넣는 종류는 드라이버 이름과 추가 옵션도 그렇습니다. 그린 것은 주소를 바꾼 때입니다. 저장된 비밀번호를 엉뚱한 서버로 보내는 일을 막으려는 것입니다."
+  },
+  "memo-del": {
+   "x": -760,
+   "y": 4940,
+   "w": 600,
+   "page": "p2",
+   "text": "연결 삭제와 파일 올리기\n\n원천이 쓰는 연결은 삭제할 수 없습니다. 지웠지만 아직 복구할 수 있는 원천도 쓰는 것으로 셉니다.\n\n파일 올리기 창은 받는 형식에 TXT가 든 것만 다릅니다."
+  },
+  "memo-steps": {
+   "x": -760,
+   "y": 0,
+   "w": 600,
+   "page": "p3",
+   "text": "확정: 이 쪽의 화면 16개를 2026-12-24에 확정했습니다.\n\n확정을 거둠(2026-12-24): 커밋 전에 문구를 ADR 0038·0039와 대 보다가 틀린 곳을 찾았습니다. 아래를 고쳤고, 고친 모습 그대로 2026-12-24에 다시 확정했습니다.\n- 9-2, 9d, 9h, 10a, 11c: '기준 칼럼'의 풀이. 시행일이나 볼 수 있는 대상만 바뀐 글도 다시 읽습니다. 볼 수 있는 대상에도 첫 행의 값이 보입니다.\n- 9e: 고급 설정의 풀이 셋(목록용 SQL 문에 넣을 칼럼, 쪽을 나눠 받는 까닭, MariaDB의 제한 시간)과 예시 SQL 문.\n- 9c: SQL 문을 보낸 뒤에 접속이 끊긴 때도 맞는 문구로 바꿨습니다.\n- 9d: '이전'을 누르면 결과 표에도 겹친 4123이 보입니다.\n- 10a: ID나 본문을 비우면 저장이 꺼집니다.\n- 11c: 375에서도 9d의 확인 필요 상자가 나옵니다.\n\n원천 만들기: 세 단계의 보통 모습\n\n종류에서 '데이터베이스'를 고르면 단계 표시가 생깁니다. 서버 폴더나 수집 API를 고르면 단계 없이 지금의 한 장짜리 화면입니다.\n\n1단계는 '실행해 보기'가 되어야, 2단계는 ID와 본문을 골라야 다음으로 갑니다. 지나온 단계는 단계 표시를 눌러 돌아갑니다. 1단계에서 연결이나 SQL 문을 고치면 뒤 단계가 다시 잠기고, 적어 둔 칼럼은 그대로 둡니다.\n\n1c를 고른 뒤 바뀐 것: 글 한 건을 읽는 데 걸린 시간은 ID를 고른 뒤에야 잴 수 있어 2단계의 문서 아래로 옮겼습니다."
+  },
+  "memo-step1": {
+   "x": -760,
+   "y": 1760,
+   "w": 600,
+   "page": "p3",
+   "text": "1단계가 잘 되지 않은 때\n\nSQL 문이 틀리면 데이터베이스가 준 글을 그대로 보입니다. 접속하지 못한 때는 주소와 계정이 섞일 수 있어 글을 보이지 않고, 시스템 관리자에게 부탁하라고만 적습니다. 9c와 9g는 시스템 관리자가 아닌 운영자의 화면이라 탐색에 '연결'이 없습니다.\n\n고급 설정에서 SQL 문을 용도마다 따로 적으면 위의 SQL 문 칸은 사라집니다. 9e는 기준 칼럼을 고른 뒤 돌아와 목록용 SQL 문에서 그 칼럼을 뺀 모습입니다."
+  },
+  "memo-step2": {
+   "x": -760,
+   "y": 4140,
+   "w": 600,
+   "page": "p3",
+   "text": "2단계와 3단계의 다른 모습\n\n9d는 알리기만 하고 막지 않습니다. 앞의 10행만 본 것이라, 만들지 말지는 운영자가 정합니다.\n\n9f는 막습니다. 글마다 볼 수 있는 대상을 고른 원천은 누구나 보는 그룹에 넣을 수 없습니다. 이 예시는 dept_name을 접근 그룹으로, author를 개인으로 고른 원천입니다."
+  },
+  "memo-set": {
+   "x": -760,
+   "y": 6100,
+   "w": 600,
+   "page": "p3",
+   "text": "원천 설정\n\n만든 뒤 고치는 화면은 단계로 나누지 않고 한 장에 폅니다. 고치는 사람은 한 군데만 바꾸는 일이 많아, 단계를 다시 밟게 하지 않으려는 것입니다. 묶음의 이름과 차례는 만들 때의 단계와 같습니다.\n\n그룹이나 일정만 바꿀 때는 실행해 보지 않아도 저장됩니다. ID가 둘일 때 키를 어떻게 적을지는 명세가 정합니다."
+  },
+  "memo-m": {
+   "x": -760,
+   "y": 9640,
+   "w": 600,
+   "page": "p3",
+   "text": "375 화면\n\n표 대신 줄을 세로로 쌓고, 단계 표시는 '3단계 가운데 2단계' 한 줄로 줄입니다."
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Agent OS 디자인 시스템",
+   "namespace": "agent-os",
+   "artifact": "https://claude.ai/artifact/8ttLDZQqchfD2ao1XG56GH",
+   "version": "1797956376-2953",
+   "copiedAt": "2026-12-23T22:22:26Z"
+  }
+ ]
+}

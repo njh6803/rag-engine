@@ -16,6 +16,8 @@ export type KnowledgeBaseGroup = components["schemas"]["KnowledgeBaseGroupRespon
 export type KnowledgeBaseSettings = components["schemas"]["KnowledgeBaseSettingsResponse"];
 /** 색인 버전 하나. */
 export type IndexVersion = components["schemas"]["IndexVersionResponse"];
+/** 마지막으로 끝난 재색인. 재색인한 적이 없으면 목록과 하나의 응답에서 `null` 이다. */
+export type LastReindex = NonNullable<KnowledgeBaseSummary["last_reindex"]>;
 /** 설치가 정하는 값(임베딩 모델, 리랭커 서버, 청킹의 처음 값과 고를 전략). */
 export type Installation = components["schemas"]["InstallationResponse"];
 /** 지식베이스를 생성하는 요청의 본문. */

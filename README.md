@@ -24,34 +24,39 @@ uv run rag-engine serve          # http://127.0.0.1:8000/health, MCP 는 http://
 pnpm -C web --filter @rag-engine/admin dev   # 관리자 페이지 http://127.0.0.1:3000 (http://localhost:3000 도 된다)
 ```
 
-`serve`는 환경 변수 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_BACKUP_DIR`, `RAG_ALLOWED_HOSTS` 넷이 없으면 종료 코드 1로 끝난다(`.env`에 적어도 된다). `RAG_BACKUP_DIR`이 가리키는 폴더는 미리 만들어 쓸 수 있게 해 둔다(없거나 쓸 수 없으면 `serve`와 `worker`가 종료 코드 1로 끝난다. `migrate`는 만들지도 보지도 않는다). 처음에는 `rag-engine migrate`로 스키마를 올리고 `rag-engine bootstrap-token`으로 첫 admin 토큰을 받는다. 관리자 페이지에 로그인할 첫 계정은 `rag-engine create-system-admin <이름>`으로 만들고(비밀번호는 터미널에서 두 번 묻고, 이미 있으면 같은 이름에 한해 비밀번호를 다시 정한다), 로그인 증표의 서명 키를 바꾸려면 `rag-engine rotate-signing-key`를 쓴다. 서버 없이 파일이나 폴더를 넣으려면 `rag-engine ingest <경로> [--group 그룹의 UUID] [--wait] [--timeout 초]`를 쓴다(`--wait`는 작업자가 따로 떠 있어야 끝난다).
+`serve`는 환경 변수 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_BACKUP_DIR`, `RAG_ALLOWED_HOSTS`, `RAG_QDRANT_URL`, `RAG_QDRANT_API_KEY` 여섯이 없으면 종료 코드 1로 끝난다(`.env`에 적어도 된다). `RAG_QDRANT_URL`이 `http` 주소면 키와 검색 벡터가 암호화되지 않은 채 네트워크를 지난다. `RAG_BACKUP_DIR`이 가리키는 폴더는 미리 만들어 쓸 수 있게 해 둔다(없거나 쓸 수 없으면 `serve`와 `worker`가 종료 코드 1로 끝난다. `migrate`는 만들지도 보지도 않는다). 처음에는 `rag-engine migrate`로 스키마를 올리고 `rag-engine bootstrap-token`으로 첫 admin 토큰을 받는다. 검색만 할 수 있는 읽기 토큰은 `rag-engine create-reader-token <이름>`으로 만들고, 같은 이름의 것을 바꾸려면 `--replace`를 붙인다(표준 출력은 토큰 한 줄이다). 관리자 페이지에 로그인할 첫 계정은 `rag-engine create-system-admin <이름>`으로 만들고(비밀번호는 터미널에서 두 번 묻고, 이미 있으면 같은 이름에 한해 비밀번호를 다시 정한다), 로그인 증표의 서명 키를 바꾸려면 `rag-engine rotate-signing-key`를 쓴다. 서버 없이 파일이나 폴더를 넣으려면 `rag-engine ingest <경로> [--group 그룹의 UUID] [--wait] [--timeout 초]`를 쓴다(`--wait`는 작업자가 따로 떠 있어야 끝난다).
 
 관리자 페이지(`web/apps/admin`)는 `/api/` 아래로 온 요청을 서버로 그대로 넘긴다(중계). 넘기는 서버 주소는 환경 변수 `RAG_SERVER_URL`(기본 `http://127.0.0.1:8000`)이고, 앱을 지을 때 정해지므로(`next build`) 주소를 바꾸려면 다시 짓는다. 개발 서버(`dev`)는 빌드가 없어 띄울 때 준 값을 쓴다. 화면 코드의 검사(만든 API 코드가 계약 파일 `openapi.json`과 같은지, 린트, 서식, 타입 검사, 단위 시험, tsconfig 검사)는 `pnpm -C web verify` 하나로 돈다.
 
-검증 명령은 `CLAUDE.md`의 검증 명령 칸이 원천이다. 테스트는 Docker로 띄운 PostgreSQL(`compose.test.yml`)이 필요하다. 커밋 훅의 검사 러너(`uv run python tools/run_checks.py`)가 없으면 띄우고, 손으로 `uv run pytest`를 칠 때는 먼저 띄운다.
+검증 명령은 `CLAUDE.md`의 검증 명령 칸이 원천이다. 테스트는 Docker로 띄운 PostgreSQL과 Qdrant(`compose.test.yml`)가 필요하다. 커밋 훅의 검사 러너(`uv run python tools/run_checks.py`)가 없으면 띄우고, 손으로 `uv run pytest`를 칠 때는 먼저 띄운다.
 
 ```bash
 docker compose -f compose.test.yml up -d --wait
 ```
 
 ```bash
-RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test uv run pytest
+RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test \
+RAG_TEST_QDRANT_URL=http://127.0.0.1:56333 RAG_TEST_QDRANT_API_KEY=rag-test-qdrant-key uv run pytest
 ```
 
 PowerShell에서는 이렇게 친다.
 
 ```powershell
-$env:RAG_TEST_DATABASE_URL = "postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test"; uv run pytest
+$env:RAG_TEST_DATABASE_URL = "postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test"
+$env:RAG_TEST_QDRANT_URL = "http://127.0.0.1:56333"
+$env:RAG_TEST_QDRANT_API_KEY = "rag-test-qdrant-key"
+uv run pytest
 ```
 
-컨테이너 이미지(개발자가 이미지를 짓고 한 컨테이너를 띄워 보는 명령이다. 운영자가 서버 한 대에 PostgreSQL, 임베딩 서버, 프록시와 함께 올리는 법은 배포 파일 묶음의 [설치 안내](deploy/standalone/README.md)에 있다):
+컨테이너 이미지(개발자가 이미지를 짓고 한 컨테이너를 띄워 보는 명령이다. 운영자가 서버 한 대에 PostgreSQL, Qdrant, 임베딩 서버, 프록시와 함께 올리는 법은 배포 파일 묶음의 [설치 안내](deploy/standalone/README.md)에 있다):
 
 ```bash
 VERSION=0.0.1-rc.1 TAG=dev NAMESPACE=local \
   docker buildx bake -f deploy/images/docker-bake.hcl --load
 docker run --rm -p 8000:8000 \
   -e RAG_DATABASE_URL=postgresql://사용자:비밀번호@호스트:5432/rag \
-  -e RAG_DATA_DIR=/data -e RAG_BACKUP_DIR=/backups -e RAG_ALLOWED_HOSTS=localhost local/rag-engine-server:dev
+  -e RAG_DATA_DIR=/data -e RAG_BACKUP_DIR=/backups -e RAG_ALLOWED_HOSTS=localhost \
+  -e RAG_QDRANT_URL=http://호스트:6333 -e RAG_QDRANT_API_KEY=비밀키 local/rag-engine-server:dev
 docker run --rm local/rag-engine-server:dev rag-engine --version
 ```
 
@@ -63,7 +68,7 @@ docker run --rm local/rag-engine-server:dev rag-engine --version
 
 ```
 src/rag_engine/
-  main.py      관리 명령(argparse). `rag-engine serve` 가 HTTP 서버를 띄우고 `rag-engine worker` 가 수집 작업자를 띄우며 `rag-engine migrate` 가 스키마를 올려 기본 레코드를 보장하며 `rag-engine bootstrap-token` 이 첫 admin 토큰을 내며 `rag-engine create-system-admin` 이 시스템 관리자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의 서명 키를 바꾸며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하며 `rag-engine --version` 이 릴리스 번호와 계약 버전을 설정 없이 찍는다
+  main.py      관리 명령(argparse). `rag-engine serve` 가 HTTP 서버를 띄우고 `rag-engine worker` 가 수집 작업자를 띄우며 `rag-engine migrate` 가 스키마를 올려 기본 레코드를 보장하며 `rag-engine bootstrap-token` 이 첫 admin 토큰을 내며 `rag-engine create-reader-token` 이 검색만 할 수 있는 토큰을 만들거나 바꾸며 `rag-engine create-system-admin` 이 시스템 관리자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의 서명 키를 바꾸며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하며 `rag-engine --version` 이 릴리스 번호와 계약 버전을 설정 없이 찍는다
   server/      FastAPI 앱(app.py)과 출력 모델. /health 와 MCP Streamable HTTP(/mcp)를 한 앱이 연다(ADR 0005). 요청 판정은 auth.py(인증 미들웨어. 토큰 요청과 쿠키 요청, 요청 출처 검사)와 permissions.py(경로마다 필요한 권한 표), 로그인, 갱신, 비밀번호 정하기와 바꾸기 경로는 auth_api.py, 계정 관리 경로는 account_api.py, 쿠키는 login_cookies.py, 서명 키를 메모리에 쥐고 10초마다 다시 읽는 일은 signing_key_cache.py, 판정한 요청자를 scope에 두고 읽는 일은 principal.py, 앱이 뜰 때 만들고 내릴 때 닫는 로그인 부품은 login_runtime.py가 맡는다.
                MCP 출력 모델(tool_models.py), 수집 API 모델(ingest_models.py), Problem Details(problems.py, problem_response.py),
                요청 문맥 미들웨어(request_context.py: 요청 ID, 로그), 인증 미들웨어(auth.py), 토큰 관리 API(token_api.py), 수집 API(ingest_api.py), 수집·관리 API 경로의 버전(api_version.py), 작업·문서 조회 API(admin_api.py)와 그 응답 모델(admin_models.py)
@@ -84,12 +89,12 @@ tests/
                실제 uvicorn 서버를 띄우는 `run_server`와 `server`, 서버 로그를 읽는 `log_capture`
   harness.py   시험이 함께 쓰는 값 객체(`RunningServer`, `LogCapture`)와 보조 함수. 시험은 `conftest`를 직접 import하지 않고 여기서 가져온다
   tools/       하네스 도구의 시험과 검색 평가 도구(`validate`, `index`)의 시험. `index`의 시험은 테스트 PostgreSQL이 필요하다
-  standalone/  단독 compose 시험. 묶음의 compose를 Docker로 실제로 띄워 본다(느리고 Docker와 모델 폴더가 필요하고 호스트의 443과 8443이 비어 있어야 한다. 모델 폴더의 경로는 환경 변수로 준다. 브라우저 시험이 브라우저로 관리 포트를 밟으므로 Node 24와 pnpm과 Playwright의 Chromium도 필요하다)
+  standalone/  단독 compose 시험. 묶음의 compose를 Docker로 실제로 띄워 본다(느리고 Docker와 모델 폴더가 필요하고 호스트의 443, 8443, 9443이 비어 있어야 한다. 모델 폴더의 경로는 환경 변수로 준다. 브라우저 시험이 브라우저로 관리 포트를 밟으므로 Node 24와 pnpm과 Playwright의 Chromium도 필요하다)
 deploy/images/ 검색 서버와 작업자와 관리자 페이지의 이미지. Dockerfile 하나(단계 `server`, `worker`)와 관리자 페이지의 `admin.Dockerfile`과 각각의 무시 파일, 셋을 한 번에 짓는 bake 설정(docker-bake.hcl)
-deploy/standalone/ 배포 파일 묶음의 원천. 단독 compose(compose.yaml. 프록시, 서버, 작업자, 관리자 페이지 등), 프록시 설정(proxy/. 443과 관리 포트 리스너), 환경 변수 틀(.env.example), 인증서와 모델 폴더의 설명(tls/README.txt, models/README.txt), 운영자의 설치 안내(README.md)
+deploy/standalone/ 배포 파일 묶음의 원천. 단독 compose(compose.yaml. 프록시, 서버, 작업자, 관리자 페이지, PostgreSQL, Qdrant, 임베딩 서버), 프록시 설정(proxy/. API 포트와 관리 포트 리스너), 환경 변수 틀(.env.example), 인증서와 모델 폴더의 설명(tls/README.txt, models/README.txt), 운영자의 설치 안내(README.md)
 web/           관리자 페이지의 pnpm 워크스페이스(ADR 0026). `apps/admin`이 Next 앱(`@rag-engine/admin`)이고 `packages/ui`가 agent-os에서 복사한 화면 부품(`@rag-engine/ui`, 출처는 `COPIED_FROM.md`)이다. 검사는 `pnpm -C web verify`
-compose.test.yml  테스트용 PostgreSQL(pgvector, 운영과 같은 이미지 버전). 검사 러너가 없으면 띄운다
-compose.eval.yml  검색 평가 전용 PostgreSQL(데이터베이스 이름 rag_eval)과 임베딩 TEI. 머리 주석이 평가 전용 환경 변수 넷과 `judge`의 판정기 설정 셋의 값을 적는다
+compose.test.yml  테스트용 PostgreSQL(pgvector, 운영과 같은 이미지 버전)과 Qdrant. 검사 러너가 없으면 띄운다
+compose.eval.yml  검색 평가 전용 PostgreSQL(데이터베이스 이름 rag_eval), Qdrant, 임베딩 TEI. 머리 주석이 평가 전용 환경 변수 여섯과 `judge`의 판정기 설정 셋의 값을 적는다
 evals/         검색 평가 재료. `public-docs/`가 공공 문서 묶음(문서 파일 `documents/`, 문서 목록 `documents.json`, 머리 `eval-set.json`, 구성 `config.json`, 기대 근거 `evidence.jsonl`, 질의 목록 `queries-human.jsonl`과 `queries-keyword.jsonl`, 임베딩과 리랭크 점수의 기록 `records/`)이다. 문서마다 출처와 이용 조건을 목록에 적는다
 tools/         훅, 검사, 검사 러너, 검색 평가 도구(search_eval.py. `validate`가 묶음의 형식과 목록을 보고 `--indexed`가 색인 상태와 글귀를 보며, `index`가 묶음을 평가 전용 데이터베이스에 색인하며, `run --through fused`가 벡터만·키워드만·합친 뒤 세 단계의 지표를, `run --through rerank`가 리랭크 뒤 단계와 리랭크 점수의 분포까지 더해 `report.json`과 `report.md`로 쓰고, 보고서는 놓친 질의의 탈락 지점과 낱말 겹침, 유형 표지와 필터 질의의 지표, 사람 판정의 수도 싣는다. `judge`가 마지막 단계의 상위 10개 조각을 Claude로 판정해 `judgments.jsonl`에 쌓고 `run`이 그 파일로 보고서의 `llm` 숫자를 센다. `inspect`가 질의 하나의 글과 단계별 상위 조각을 표준 출력에 찍고, `index`와 `run`과 `inspect`와 `judge`는 `--config <파일>`로 다른 구성을 받는다. `index`와 `run`의 `--records read|write|off`가 모델이 계산한 임베딩과 리랭크 점수를 묶음의 `records/`에 저장해 다시 쓴다. `compare --gate fast|full`이 보고서를 묶음의 기준 보고서와 견줘 하락폭을 넘거나 견줄 수 없으면 실패한다). 규약은 .claude/rules/tools.md
 docs/          헌법, ADR, PRD, 에이전트 문서, 일지

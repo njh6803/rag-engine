@@ -37,8 +37,12 @@ export function documentRow(overrides: Partial<DocumentRow> = {}): DocumentRow {
         status: "indexed",
         chunk_count: 12,
         error_code: null,
+        old_settings: false,
+        missing_by_model: false,
+        model_changed: false,
       },
     ],
+    notice: null,
     ...overrides,
   };
 }

@@ -1,0 +1,10 @@
+old-01.hwp	hwpx=7.4.0	seconds=0.24	rss_mb=51	peak_mb=60	blocks=1	text_hash=bb150e92214dd5f2
+press-03.hwp	hwpx=7.4.0	seconds=0.37	rss_mb=58	peak_mb=66	blocks=82	text_hash=7421a887167cfe8c
+law-01.hwp	hwpx=7.4.0	seconds=0.25	rss_mb=56	peak_mb=64	blocks=1	text_hash=0783e14ee231400a
+press-02.hwp	hwpx=7.4.0	seconds=0.13	rss_mb=49	peak_mb=59	blocks=7	text_hash=33d58ab106835eec
+law-02.hwp	hwpx=7.4.0	seconds=1.09	rss_mb=84	peak_mb=92	blocks=1	text_hash=ab98f697a88b210a
+law-03.hwp	hwpx=7.4.0	seconds=2.19	rss_mb=143	peak_mb=152	blocks=28	text_hash=62372c16b777f822
+report-02.hwp	hwpx=7.4.0	seconds=2.67	rss_mb=188	peak_mb=197	blocks=4052	text_hash=574c4d3aa03544d0
+press-01.hwp	hwpx=7.4.0	seconds=1.56	rss_mb=142	peak_mb=152	blocks=232	text_hash=57db2b4263c43b2a
+report-03.hwp	hwpx=7.4.0	seconds=2.93	rss_mb=276	peak_mb=285	blocks=367	text_hash=b81d8b0104b3bd41
+report-01.hwp	hwpx=7.4.0	seconds=18.36	rss_mb=826	peak_mb=836	blocks=6078	text_hash=aa6fe7f3e7eed325

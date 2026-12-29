@@ -24,8 +24,10 @@
 
 지식베이스가 이미 삭제됐으면 넷째만 한다. 묶음마다 커밋하므로 중간에 멈춰도 한 일은 남고 다시
 돌면 남은 것만 한다. 쓰는 작업 단위는 끝에서 `hold_attempt`로 작업 담당 기록을 잃지 않았는지 보고,
-잃었으면 그 작업 단위를 롤백한다. 잠금 순서는 지식베이스 행, 작업 행이다. 둘째 일은 지식베이스 행을
-잠그지 않고 읽기만 하며, 문서의 대기 작업 행을 잠근다. 소속을 바꾸는 요청과 겹치는 틈 가운데
+잃었으면 그 작업 단위를 롤백한다. 잠금 순서는 지식베이스 행, 색인 버전 행, 작업 행이다. 셋째 일의
+`delete_chunks_outside_groups`는 조각을 지우기 전에 버전 행을 함께 읽는 잠금으로 잡는다. 둘째 일은
+지식베이스 행을 잠그지 않고 읽기만 하며, 문서 ID 순으로 문서마다 대기 작업을 넣거나 있는 것을 잠근다
+(`enqueue_missing`). 소속을 바꾸는 요청과 겹치는 틈 가운데
 첫째 일과 셋째 일은 그 요청의 잠금 차례(그룹 넣기는 그룹 행, 지식베이스 행, 작업 행. 그룹 빼기는
 지식베이스 행, 작업 행)가 맡는다. 문서 단위의 쓰기와 겹치는 틈은 그 쓰기가 지식베이스 행을 잠근 뒤
 소속을 다시 읽어(`lock_targets`) 막는다.
@@ -137,11 +139,7 @@ async def _enqueue_index_jobs(deps: ReconcileDeps, job: Job, knowledge_base_id: 
             if not ids:
                 return enqueued
             # 재색인 시작과 같이 대기 작업이 있는 문서는 그 작업 행을 잠가 두고 새로 넣지 않는다.
-            queued = await transaction.jobs.lock_queued_documents(ids)
-            for document_id in ids:
-                if document_id not in queued:
-                    await transaction.jobs.enqueue(document_id, job.request_id, deps.now())
-                    enqueued += 1
+            enqueued += await transaction.jobs.enqueue_missing(ids, job.request_id, deps.now())
             await hold_attempt(transaction, job)
         after = ids[-1]
         if len(ids) < deps.document_batch:

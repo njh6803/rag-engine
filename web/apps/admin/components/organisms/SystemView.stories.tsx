@@ -17,6 +17,7 @@ import {
   databaseDownChecks,
   problemChecks,
 } from "../../testing/diagnostics";
+import { expectEveryRowMenuShown } from "../../testing/rowMenus";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
@@ -158,12 +159,36 @@ export const FolderMissing: Story = {
   },
 };
 
-/** 줄 끝 메뉴를 연 채(맨 위 묶음). 메뉴의 항목은 "삭제" 하나다. */
+/**
+ * 줄 끝 메뉴를 연 채. 메뉴의 항목은 "삭제" 하나다. 화면이 창보다 길면 전체를 찍는 사진이 창 높이를 바꾸고, 창 크기가 바뀌면 메뉴가
+ * 닫힌다. 그래서 넓은 폭의 창에 다 들어오게 묶음과 계약을 하나씩만 둔다.
+ */
 export const MenuOpen: Story = {
-  args: { preview: { openMenuOf: "rag-engine-diag-20261213-0120.json" } },
+  args: {
+    list: aBundleList([aBundle()]),
+    release: aRelease({ contracts: [{ name: "검색 도구", version: "1" }] }),
+    preview: { openMenuOf: "rag-engine-diag-20261213-0120.json" },
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("menuitem", { name: "삭제" })).toBeVisible();
+  },
+};
+
+/** 줄마다 메뉴를 연다. 어느 줄에서나 항목이 모두 보이고 표는 밀리지 않는다. */
+export const EveryRowMenu: Story = {
+  tags: ["judgment"],
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "진단 묶음 표", 4);
+  },
+};
+
+/** 묶음이 하나뿐인 표에서 메뉴를 연다. 표가 메뉴보다 낮아도 잘리지 않는다. */
+export const SingleRowMenu: Story = {
+  tags: ["judgment"],
+  args: { list: aBundleList([aBundle()]) },
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "진단 묶음 표", 1);
   },
 };
 

@@ -47,8 +47,10 @@ export function aKnowledgeBase(name: string): components["schemas"]["KnowledgeBa
     reindex_needed: false,
     reindex_reasons: [],
     building: null,
+    last_reindex: null,
     groups: [],
     search_blocked: false,
+    llm_export_allowed: false,
   };
 }
 

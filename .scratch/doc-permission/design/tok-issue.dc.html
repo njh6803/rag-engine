@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>토큰 발급 창: reader와 고정 요청자</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="position: relative; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><dc-import name="tok-list" hint-size="100%,1340px"></dc-import></sc-if>
+<sc-if value="{{ mobile }}" hint-placeholder-val="{{ false }}"><dc-import name="cmp-topbar" current="tokens" admin="{{ yes }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import></sc-if>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: var(--text); opacity: 0.32;"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--spacing-4);">
+<dialog open aria-labelledby="issue-title" class="shadow-float" style="position: static; box-sizing: border-box; width: 100%; max-width: 560px; margin: 0; padding: {{ dialogPad }}; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<h2 id="issue-title" class="text-body font-semibold" style="margin: 0;">토큰 발급</h2>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="{{ tokenName }}" help="어느 프로그램에 준 토큰인지 알아볼 수 있게 짓습니다."></x-import>
+<fieldset class="flex flex-col gap-2" style="margin: 0; padding: 0; border: 0; min-width: 0;">
+<legend class="text-body font-medium" style="padding: 0; margin-bottom: var(--spacing-2);">역할</legend>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: 1px solid {{ role.reader.border }}; border-radius: var(--radius-m); background: {{ role.reader.bg }}; cursor: pointer;"><input type="radio" name="role" checked="{{ role.reader.on }}" onChange="{{ role.reader.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="font-mono text-mono font-medium">reader</span><span class="text-small text-text-muted">AI 클라이언트가 MCP의 검색 도구만 부릅니다.</span></span></label>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: 1px solid {{ role.ingest.border }}; border-radius: var(--radius-m); background: {{ role.ingest.bg }}; cursor: pointer;"><input type="radio" name="role" checked="{{ role.ingest.on }}" onChange="{{ role.ingest.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="font-mono text-mono font-medium">ingest</span><span class="text-small text-text-muted">문서를 보내는 시스템이 원천 하나로 문서를 보내고 삭제하기만 합니다.</span></span></label>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: 1px solid {{ role.admin.border }}; border-radius: var(--radius-m); background: {{ role.admin.bg }}; cursor: pointer;"><input type="radio" name="role" checked="{{ role.admin.on }}" onChange="{{ role.admin.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="font-mono text-mono font-medium">admin</span><span class="text-small text-text-muted">관리 API, 수집 API, MCP를 모두 부릅니다. 서버를 관리하는 스크립트에 줍니다.</span></span></label>
+</fieldset>
+<sc-if value="{{ role.ingest.on }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-2">
+<label for="issue-source" class="text-small font-medium">원천</label>
+<select id="issue-source" aria-describedby="issue-source-help" value="{{ source }}" onChange="{{ setSource }}" class="font-mono text-mono" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>crm-push</option><option>groupware-push</option><option>upload</option></select>
+<p id="issue-source-help" class="text-small text-text-muted" style="margin: 0;">이 토큰은 고른 원천의 문서만 보내고 삭제합니다. 문서를 밀어 넣는 원천만 고를 수 있고, 발급한 뒤에는 바꿀 수 없습니다.</p>
+</div>
+<p class="flex items-start gap-2 text-small" style="margin: 0;"><span style="display: inline-flex; color: var(--info); padding-top: 1px; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="14" label="알림"></x-import></span><span>어느 그룹에 넣을지는 문서를 보낼 때마다 정합니다. 이 토큰을 가진 시스템은 어느 그룹에든 새 문서를 넣을 수 있습니다.</span></p>
+</sc-if>
+<sc-if value="{{ role.reader.on }}" hint-placeholder-val="{{ true }}">
+<dc-import name="cmp-multi" label="지식베이스" noun="지식베이스" items="{{ kbItems }}" open="{{ no }}" query="" help="reader가 검색할 지식베이스입니다. 고르지 않으면 모든 지식베이스를 검색하며, 나중에 생성한 지식베이스도 포함됩니다." hint-size="100%,120px"></dc-import>
+<fieldset class="flex flex-col gap-2" style="margin: 0; padding: 0; border: 0; min-width: 0;">
+<legend class="text-body font-medium" style="padding: 0; margin-bottom: var(--spacing-2);">요청자</legend>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: 1px solid {{ req.each.border }}; border-radius: var(--radius-m); background: {{ req.each.bg }}; cursor: pointer;"><input type="radio" name="req" checked="{{ req.each.on }}" onChange="{{ req.each.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="text-body font-medium">요청마다 받음</span><span class="text-small text-text-muted">클라이언트가 검색할 때마다 누가 묻는지 보냅니다. 여러 사람이 쓰는 챗봇에 맞습니다.</span></span></label>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: 1px solid {{ req.anon.border }}; border-radius: var(--radius-m); background: {{ req.anon.bg }}; cursor: pointer;"><input type="radio" name="req" checked="{{ req.anon.on }}" onChange="{{ req.anon.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="text-body font-medium">익명으로 고정</span><span class="text-small text-text-muted">이 토큰으로 온 검색은 모두 익명 요청자로 봅니다. '누구나' 그룹의 문서만 나옵니다.</span></span></label>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: 1px solid {{ req.fixed.border }}; border-radius: var(--radius-m); background: {{ req.fixed.bg }}; cursor: pointer;"><input type="radio" name="req" checked="{{ req.fixed.on }}" onChange="{{ req.fixed.pick }}" style="margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1"><span class="text-body font-medium">적은 요청자로 고정</span><span class="text-small text-text-muted">이 토큰으로 온 검색은 모두 아래 요청자로 봅니다. 한 사람이 쓰는 클라이언트에 맞습니다.</span></span></label>
+</fieldset>
+<sc-if value="{{ req.fixed.on }}" hint-placeholder-val="{{ true }}">
+<div class="flex flex-col gap-4">
+<x-import component-from-global-scope="AgentOsUi.TextField" label="식별자" value="{{ who }}" on-change="{{ setWho }}" placeholder="예: 20231234" help="그룹의 공개 범위에 적은 개인과 똑같이 적습니다."></x-import>
+<dc-import name="cmp-tags" label="접근 그룹" field-id="issue-groups" values="{{ groups }}" placeholder="예: 인사팀" help="이 요청자가 속한 부서, 팀, 직위입니다. 적고 Enter를 누르면 추가됩니다." hint-size="100%,92px"></dc-import>
+<p class="flex items-start gap-2 text-small" style="margin: 0;"><span style="display: inline-flex; color: var(--info); padding-top: 1px; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="14" label="알림"></x-import></span><span>발급한 뒤에는 요청자를 바꿀 수 없습니다. 부서가 바뀌면 이 토큰을 회수하고 새로 발급하세요.</span></p>
+</div>
+</sc-if>
+</sc-if>
+<sc-if value="{{ role.admin.on }}" hint-placeholder-val="{{ false }}"><p class="text-small text-text-muted" style="margin: 0;">admin 토큰은 지식베이스를 가리지 않습니다.</p></sc-if>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="만료 시각" optional="{{ yes }}" placeholder="예: 2027-05-31 00:00" help="비우면 회수할 때까지 씁니다."></x-import>
+<div class="flex items-center gap-2 flex-wrap" style="justify-content: flex-end; padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">발급</x-import>
+</div>
+</dialog>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pickRole": {"editor": "enum", "options": ["reader", "ingest", "admin"], "default": "reader"}, "pickReq": {"editor": "enum", "options": ["each", "anon", "fixed"], "default": "fixed"}, "mobile": {"editor": "boolean", "default": false}, "$preview": {"width": 1280, "height": 1340}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const cards = (keys, now, field) => {
+      const out = {};
+      for (const key of keys) {
+        const on = key === now;
+        out[key] = {
+          on,
+          border: on ? 'var(--accent)' : 'var(--border)',
+          bg: on ? 'var(--bg-selected)' : 'var(--bg)',
+          pick: () => this.setState({ [field]: key })
+        };
+      }
+      return out;
+    };
+    const roleNow = st.role ?? this.props.pickRole ?? 'reader';
+    const reqNow = st.req ?? this.props.pickReq ?? 'fixed';
+    const mobile = this.props.mobile ?? false;
+    return {
+      yes: true, no: false, mobile, desktop: !mobile,
+      dialogPad: mobile ? 'var(--spacing-4)' : 'var(--spacing-6)',
+      role: cards(['reader', 'ingest', 'admin'], roleNow, 'role'),
+      req: cards(['each', 'anon', 'fixed'], reqNow, 'req'),
+      tokenName: roleNow === 'ingest' ? 'crm-push' : 'hr-desktop',
+      source: st.source ?? 'crm-push',
+      setSource: (e) => this.setState({ source: e.target.value }),
+      who: st.who ?? '20231234',
+      setWho: (v) => this.setState({ who: v }),
+      groups: ['인사팀', '과장'],
+      kbItems: [{ name: '전사 지식', sub: '전사 공통, 인사 규정, 법무', isDefault: true, checked: true }]
+    };
+  }
+}
+</script>
+</body>
+</html>

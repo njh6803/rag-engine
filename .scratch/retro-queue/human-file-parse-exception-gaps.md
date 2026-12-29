@@ -6,4 +6,6 @@
 
 사건 셋이다. 첫째, backup-upgrade 05의 셀프 리뷰가 백업 폴더에 둔 사람의 파일이 너무 깊게 겹친 JSON이면 `RecursionError`로 죽는 것을 잡아 `tests/adapters/test_backup_folder_deep_json.py`를 더했다(그 파일 독스트링). 둘째, diag-bundle 12에서 `read_checks`가 같은 `RecursionError`를 빠뜨려 셀프 리뷰 두 축이 잡았다. 셋째, 같은 `read_checks`가 `\ud800` 같은 짝 없는 서로게이트를 글로 받아 목록 응답이 500이 되고 그 묶음을 화면에서 지울 수도 없게 되는 것을 PR 직전 `bug-perf-review`가 잡았다(`encode("utf-8")`로 시험해 읽지 못한 것으로 센다).
 
+요청의 글 칸 쪽의 같은 뿌리는 `request-text-surrogate-500`이다.
+
 검사로 옮기기 어렵다. `json.loads`가 사람이 둔 파일의 바이트를 받는지 기계가 알지 못해 모든 호출을 겨누면 거짓 양성이 많다. 그래서 판단 기준 후보로 둔다.

@@ -108,6 +108,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "list_documents": _OPERATE_BY_ANY,
     "restore_document": _OPERATE_BY_ANY,
     "reingest_document": _OPERATE_BY_ANY,
+    "reingest_failed_documents": _OPERATE_BY_ANY,
     # 원본은 쿠키 요청으로만 연다. 관리 토큰을 든 프로그램이 서버 폴더의 파일을 통째로 받아 갈 길을
     # 더하지 않으려는 것이다(admin 명세 "권한 표").
     "get_document_original": _OPERATE_BY_COOKIE_ONLY,
@@ -137,6 +138,28 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "reindex_knowledge_base": _OPERATE_BY_ANY,
     "ingest_document": _OPERATE_BY_ANY,
     "delete_ingested_document": _OPERATE_BY_ANY,
+    "list_evaluation_queries": _OPERATE_BY_ANY,
+    "create_evaluation_query": _OPERATE_BY_ANY,
+    "get_evaluation_query": _OPERATE_BY_ANY,
+    "update_evaluation_query": _OPERATE_BY_ANY,
+    "delete_evaluation_query": _OPERATE_BY_ANY,
+    "preview_evaluation_query_style": _OPERATE_BY_ANY,
+    "get_evaluation_options": _OPERATE_BY_ANY,
+    "list_evaluation_sets": _OPERATE_BY_ANY,
+    "create_evaluation_set": _OPERATE_BY_ANY,
+    "get_evaluation_set": _OPERATE_BY_ANY,
+    "update_evaluation_set": _OPERATE_BY_ANY,
+    "delete_evaluation_set": _OPERATE_BY_ANY,
+    "import_evaluation_set": _OPERATE_BY_ANY,
+    "import_evaluation_queries": _OPERATE_BY_ANY,
+    "export_evaluation_set": _OPERATE_BY_ANY,
+    "start_evaluation": _OPERATE_BY_ANY,
+    "list_evaluation_runs": _OPERATE_BY_ANY,
+    "get_evaluation_run": _OPERATE_BY_ANY,
+    "cancel_evaluation": _OPERATE_BY_ANY,
+    "delete_evaluation_run": _OPERATE_BY_ANY,
+    "list_evaluation_run_queries": _OPERATE_BY_ANY,
+    "get_evaluation_run_query": _OPERATE_BY_ANY,
 }
 
 # 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인).

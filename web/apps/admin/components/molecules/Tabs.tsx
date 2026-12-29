@@ -7,6 +7,8 @@ import type { KeyboardEvent } from "react";
 export interface TabItem {
   readonly id: string;
   readonly label: string;
+  /** 이름 옆의 흐린 수. 탭의 이름에 함께 든다. */
+  readonly count?: string;
 }
 
 interface TabsProps {
@@ -66,6 +68,12 @@ export function Tabs({ label, tabs, current, onSelect }: TabsProps) {
             }`}
           >
             {tab.label}
+            {tab.count === undefined ? null : (
+              <>
+                {" "}
+                <span className="ml-1 font-regular text-text-muted">{tab.count}</span>
+              </>
+            )}
           </button>
         );
       })}

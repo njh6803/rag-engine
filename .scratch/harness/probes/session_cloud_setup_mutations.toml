@@ -1,0 +1,342 @@
+# harness 티켓 cloud-session-setup-hook 의 훅(`tools/hook_session_cloud_setup.py`)의 변이.
+# 시험은 훅과 함께 태어나 첫 빨강이 "모듈이 없다" 하나였다. 행동마다의 빨강을 여기서 본다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/harness/probes/session_cloud_setup_mutations.toml
+
+[[mutation]]
+name = "로컬 세션에서도 준비를 한다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_CLI_는_로컬_세션에서_아무것도_하지_않는다"]
+expect = "red"
+expect_output = ["At index 1 diff: '{"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    return remote == "true" and source in SOURCES
+'''
+new = '''
+    return source in SOURCES
+'''
+
+[[mutation]]
+name = "압축 뒤에도 준비를 한다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_등록의_매처가_훅이_받는_시작_꼴과_같다"]
+expect = "red"
+expect_output = ["'compact'"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+SOURCES = frozenset({"startup", "resume", "clear", "fork"})
+'''
+new = '''
+SOURCES = frozenset({"startup", "resume", "clear", "fork", "compact"})
+'''
+
+[[mutation]]
+name = "루트를 페이로드의 cwd 에서 먼저 찾는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_CLI_는_모든_준비가_실패해도_0으로_끝나고_모두_알린다"]
+expect = "red"
+expect_output = ["JSONDecodeError: Expecting value"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    return Path(project_dir or cwd or os.getcwd())
+'''
+new = '''
+    return Path(cwd or project_dir or os.getcwd())
+'''
+
+[[mutation]]
+name = "한 단계가 실패하면 뒤의 단계를 그만둔다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_단계들은_시간_제한_하나를_나눠_쓰고_실패해도_다음_단계로_간다"]
+expect = "red"
+expect_output = ["Right contains one more item: ('뒤', 40.0)"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+            failures.append(Failure(step.what, reason, step.command))
+'''
+new = '''
+            failures.append(Failure(step.what, reason, step.command))
+            break
+'''
+
+[[mutation]]
+name = "단계마다 시간 제한을 새로 받는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_단계들은_시간_제한_하나를_나눠_쓰고_실패해도_다음_단계로_간다"]
+expect = "red"
+expect_output = ["At index 1 diff: ('뒤', 240.0) != ('뒤', 40.0)"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+        reason = step.run(max(deadline - clock(), MIN_STEP_SECONDS))
+'''
+new = '''
+        clock()
+        reason = step.run(deadline)
+'''
+
+[[mutation]]
+name = "Node 의 부 번호를 보지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_지금_Node_가_다르거나_없으면_맞는_판을_뒤의_명령의_PATH_앞에_둔다"]
+expect = "red"
+expect_output = ["Right contains one more item: ['export'"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+        return version is not None and version[0] == wanted[0] and version >= wanted
+'''
+new = '''
+        return version is not None and version[0] == wanted[0]
+'''
+
+[[mutation]]
+name = "이미지의 Node 를 확인하지 않고 적는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_이미지에_맞는_판이_없으면_지금_판과_찾은_판이_까닭이고_적지_않는다"]
+expect = "red"
+expect_output = ["assert None is not None"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    if not fits(there):
+'''
+new = '''
+    if there == (0, 0):
+'''
+
+[[mutation]]
+name = "다른 훅이 적은 환경 줄을 지운다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_지금_Node_가_다르거나_없으면_맞는_판을_뒤의_명령의_PATH_앞에_둔다"]
+expect = "red"
+expect_output = ["- export A=1"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+        with open(env_file, "a", encoding="utf-8", newline="\n") as handle:
+'''
+new = '''
+        with open(env_file, "w", encoding="utf-8", newline="\n") as handle:
+'''
+
+[[mutation]]
+name = "기본 브랜치를 받지 않고 다시 맞추기만 한다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_origin_HEAD_가_원격의_기본_브랜치를_가리키게_한다"]
+expect = "red"
+expect_output = ["Not a valid ref: refs/remotes/origin/dev"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    second = attempt(_FETCH) or attempt(_SET_HEAD)
+'''
+new = '''
+    second = attempt(_SET_HEAD)
+'''
+
+[[mutation]]
+name = "받기만 하고 다시 맞추지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_origin_HEAD_가_원격의_기본_브랜치를_가리키게_한다"]
+expect = "red"
+expect_output = ["- refs/remotes/origin/dev"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    second = attempt(_FETCH) or attempt(_SET_HEAD)
+'''
+new = '''
+    second = attempt(_FETCH)
+'''
+
+[[mutation]]
+name = "데몬을 훅과 같은 세션에 띄운다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_데몬이_답하지_않으면_훅과_다른_세션으로_띄우고_답을_기다린다"]
+expect = "red"
+expect_output = ["AssertionError: 데몬이 훅의 세션에 남았다"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+                start_new_session=True,  # 훅이 끝나도 남는다.
+'''
+new = '''
+                start_new_session=False,
+'''
+
+[[mutation]]
+name = "이미 답하는 데몬이 있어도 새로 띄운다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_데몬이_이미_답하면_dockerd_를_띄우지_않는다"]
+expect = "red"
+expect_output = ["no-dockerd 를 띄우지 못했다"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    if answers():
+        return None
+    try:
+        with log.open("ab") as output:
+'''
+new = '''
+    try:
+        with log.open("ab") as output:
+'''
+
+[[mutation]]
+name = "시험 데이터베이스 파일의 이름이 다르다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_이_저장소의_계획에는_모든_준비가_있다"]
+expect = "red"
+expect_output = ["Right contains one more item: ('Docker 데몬 띄우기'"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    if (root / "compose.test.yml").is_file():
+'''
+new = '''
+    if (root / "compose.test.yaml").is_file():
+'''
+
+[[mutation]]
+name = "이미 있는 origin/HEAD 도 원격에 묻는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_이미_가리키는_origin_HEAD_는_원격에_묻지_않고_그대로_둔다"]
+expect = "red"
+expect_output = ["- refs/remotes/origin/topic"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    if attempt(_HAS_HEAD) is None:
+'''
+new = '''
+    if attempt(_HAS_HEAD) == "없는 까닭":
+'''
+
+[[mutation]]
+name = "띄운 dockerd 가 끝나면 다른 데몬을 기다리지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_dockerd_가_끝나도_먼저_뜨던_데몬이_곧_답하면_성공이다"]
+expect = "red"
+expect_output = ["dockerd 가 종료 코드 1 로 끝났다"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+                deadline = min(deadline, time.monotonic() + OTHER_DAEMON_SECONDS)
+'''
+new = '''
+                deadline = time.monotonic()
+'''
+
+[[mutation]]
+name = "띄운 dockerd 가 끝나도 제한까지 기다린다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_dockerd_가_끝나면_제한보다_짧게_기다린_뒤_로그_끝을_까닭으로_준다"]
+expect = "red"
+expect_output = ["30초 만에 돌아왔다"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+                deadline = min(deadline, time.monotonic() + OTHER_DAEMON_SECONDS)
+'''
+new = '''
+                deadline = max(deadline, time.monotonic() + OTHER_DAEMON_SECONDS)
+'''
+
+[[mutation]]
+name = "주소의 사용자 정보를 가리지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_까닭에_든_주소의_사용자_정보와_물음표_뒤를_가린다"]
+expect = "red"
+expect_output = ["+ 'https://TOKEN@host/a.git'"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    text = re.sub(r"(://)[^\s/'\"?]+@", r"\1***@", text)
+'''
+new = '''
+    text = str(text)
+'''
+
+[[mutation]]
+name = "주소의 물음표 뒤를 가리지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_까닭에_든_주소의_사용자_정보와_물음표_뒤를_가린다"]
+expect = "red"
+expect_output = ["+ 'https://host/a.git?key=TOKEN&b=1'"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    return re.sub(r"(://[^\s'\"?]+\?)[^\s'\"]+", r"\1***", text)
+'''
+new = '''
+    return text
+'''
+
+[[mutation]]
+name = "얕은 클론이어도 전체 기록을 받지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_얕은_클론이면_전체_기록을_받아_커밋을_품었는지의_판정이_맞아진다"]
+expect = "red"
+expect_output = ["- false"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    if "true" not in said.split():
+'''
+new = '''
+    if said:
+'''
+
+[[mutation]]
+name = "전체 기록이 있어도 원격에 묻는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_전체_기록이_있으면_원격에_묻지_않는다"]
+expect = "red"
+expect_output = ["--unshallow on a complete repository"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    if "true" not in said.split():
+'''
+new = '''
+    if not said:
+'''
+
+[[mutation]]
+name = "계획에서 전체 기록 단계가 빠진다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_이_저장소의_계획에는_모든_준비가_있다"]
+expect = "red"
+expect_output = ["전체 기록 받기"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+            Step(
+                FULL_HISTORY_LABEL,
+                full_history_command(root),
+                lambda timeout: fetch_full_history(["git"], root, timeout),
+            ),
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "끊긴 받기가 남긴 잠금 파일을 알리지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_끊긴_받기가_남긴_잠금이_있으면_까닭이_그_파일을_댄다"]
+expect = "red"
+expect_output = ["Unable to create"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+        if lock.exists()
+'''
+new = '''
+        if not lock.exists()
+'''

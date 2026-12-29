@@ -1,4 +1,5 @@
-"""Kiwi 형태소 분석기 어댑터: 키워드 토큰과 문장 분리(명세 "키워드 토큰", ADR 0006).
+"""Kiwi 형태소 분석기 어댑터: 키워드 토큰, 문장 분리, 질의의 문체 추정(명세 "키워드 토큰",
+ADR 0006, ADR 0036).
 
 조각과 질의가 같은 함수(`tokenize_keywords`)를 지나야 같은 토큰을 낸다. 규칙(품사 집합, 전처리,
 `normalize_coda`)의 버전은 `index_elements.KEYWORD_RULES_VERSION`이고, 규칙을 바꾸면 그 상수를 올려
@@ -13,6 +14,8 @@ from typing import Final
 
 from kiwipiepy import Kiwi
 
+from rag_engine.domain.evaluation_queries import QueryStyle
+
 # 키워드로 넣는 품사 태그: 일반 명사, 고유 명사, 수사, 외국어, 한자, 숫자, 어근, 그리고 Kiwi가 한
 # 덩이로 내는 웹 형식 넷. 동사·형용사 어간, 조사, 어미, 의존 명사, 대명사, 기호는 넣지 않는다.
 _KEYWORD_TAGS: Final = frozenset(
@@ -20,6 +23,10 @@ _KEYWORD_TAGS: Final = frozenset(
 )
 
 _FOREIGN_TAG: Final = "SL"
+
+# 질의의 문체: 물음표(ASCII와 전각)로 끝나거나 종결 어미가 있으면 문장형이다.
+_QUESTION_MARKS: Final = ("?", chr(0xFF1F))
+_FINAL_ENDING_TAG: Final = "EF"
 
 # 라틴 글자·숫자 뒤에 붙고 그 뒤가 라틴 글자·숫자나 `/`로 이어지지 않는 ASCII 문장 부호. 영어 문장
 # 끝의 `search.`가 `s/SL earch./SL`로 갈리던 것을 막는다(프로브 `kiwi/probe_out.txt`). `0.8.7`처럼
@@ -56,3 +63,16 @@ def split_sentences(text: str) -> list[str]:
     with _LOCK:
         sentences = _kiwi().split_into_sents(text)
     return [text[sentence.start : sentence.end] for sentence in sentences]
+
+
+def estimate_query_style(text: str) -> QueryStyle:
+    """질의 글의 문체를 추정한다. 물음표로 끝나거나 종결 어미가 있으면 문장형이고 그 밖은
+    키워드형이다. 규칙은 ADR 0036의 프로브가 골랐고, 그 표본에 없는 전각 물음표는 같은 물음표로
+    본다."""
+    if text.rstrip().endswith(_QUESTION_MARKS):
+        return QueryStyle.SENTENCE
+    with _LOCK:
+        tokens = _kiwi().tokenize(text, normalize_coda=True)
+    if any(token.tag == _FINAL_ENDING_TAG for token in tokens):
+        return QueryStyle.SENTENCE
+    return QueryStyle.KEYWORD

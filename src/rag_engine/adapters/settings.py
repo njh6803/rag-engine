@@ -3,19 +3,29 @@
 바깥 환경을 읽는 일이라 `adapters`에 둔다. `app`과 `domain`은 이 모듈을 import하지 않고, 기본
 지식베이스의 설정만 값 객체(`default_knowledge_base`)로 넘겨받는다.
 
-필수는 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_BACKUP_DIR`, `RAG_ALLOWED_HOSTS` 넷이고 없으면
-시작하지 않는다. 백업 폴더가 있고 쓸 수 있는지는 서버와 작업자가 뜰 때 `backup_folder_check`가 본다.
+필수는 `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_BACKUP_DIR`, `RAG_ALLOWED_HOSTS`, `RAG_QDRANT_URL`,
+`RAG_QDRANT_API_KEY` 여섯이고 없으면 시작하지 않는다. 백업
+폴더가 있고 쓸 수 있는지는 서버와 작업자가 뜰 때 `backup_folder_check`가 본다.
 검증 오류의 메시지는 입력 값을 싣는다(연결 문자열의 비밀번호가 들 수 있다). 그래서 `load_settings`가
-오류를 `ConfigurationError`로 바꿔 값이 아니라 칸 이름과 오류 종류만 싣고, `rag_engine.main`은 그
-메시지만 찍는다.
+오류를 `ConfigurationError`로 바꿔 값이 아니라 칸 이름과 오류 종류(머리에 실을 수 없는 키는 고정
+글의 까닭)만 싣고, `rag_engine.main`은 그 메시지만 찍는다.
 """
 
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from rag_engine.app.default_records import DefaultKnowledgeBaseSettings
@@ -24,6 +34,11 @@ from rag_engine.domain.errors import ConfigurationError
 
 # 도커의 비밀 파일 자리. 없는 폴더를 가리키면 pydantic-settings가 경고를 내므로 있을 때만 쓴다.
 _SECRETS_DIR: Final = Path("/run/secrets")
+# HTTP 머리의 값으로 실을 수 있는 글자(보이는 ASCII)만으로 된 글. 공백도 뺀다.
+_HEADER_VALUE: Final = re.compile(r"[\x21-\x7e]+")
+# 이 유형의 검증 오류만 `load_settings`가 까닭까지 싣는다. 까닭은 입력 값을 담지 않는 고정 글이다.
+_HEADER_UNSAFE: Final = "header_unsafe"
+_HEADER_UNSAFE_REASON: Final = "비었거나 HTTP 머리에 실을 수 없는 글자(공백, 한글 등)가 들었다"
 
 
 class Settings(BaseSettings):
@@ -48,6 +63,10 @@ class Settings(BaseSettings):
     backup_dir: Path
     # 쉼표로 여럿을 준다. 기본의 JSON 해석을 끈다(`NoDecode`).
     allowed_hosts: Annotated[list[str], NoDecode]
+    # 검색 저장소(Qdrant)의 주소와 비밀 키(ADR 0046). 주소가 `http`면 키와 벡터가 암호화되지 않은
+    # 채 네트워크를 지난다. 안쪽 네트워크 밖의 Qdrant에는 `https` 주소를 쓴다.
+    qdrant_url: str
+    qdrant_api_key: str
 
     log_format: Literal["json", "text"] = "json"
     deleted_retention_days: int = Field(default=30, gt=0)
@@ -57,10 +76,14 @@ class Settings(BaseSettings):
     # 검색에 걸린 시간의 줄을 남기는 날수. 지나면 작업자가 하루에 한 번 정리 작업이 도는 때에 함께
     # 지운다(admin 명세 "검색에 걸린 시간의 표").
     search_timing_retention_days: int = Field(default=30, gt=0)
+    # 검색 품질 평가(eval-screen 명세 "설정"). 평가 세트 하나에 담는 질의의 상한과, 평가
+    # 실행, 리랭크 점수와 판정의 기록을 남기는 날수다.
+    evaluation_max_queries: int = Field(default=1000, gt=0)
+    evaluation_retention_days: int = Field(default=90, gt=0)
     mcp_stateless: bool = True
     mcp_json_response: bool = False
 
-    # 명세가 기본값을 정하지 않았다. 필수 넷에도 들지 않아 서버는 없이 뜨고, 기본 지식베이스를
+    # 명세가 기본값을 정하지 않았다. 필수 칸에도 들지 않아 서버는 없이 뜨고, 기본 지식베이스를
     # 만드는 `migrate`가 없으면 설정 오류로 끝낸다(`default_knowledge_base`).
     default_embedding_url: str | None = None
     default_embedding_model: str = "BAAI/bge-m3"
@@ -125,6 +148,14 @@ class Settings(BaseSettings):
     diag_dir: Path | None = None
     admin_page_url: str | None = None
 
+    # 관련성을 판정할 LLM의 주소, 모델, 키(eval-screen 명세 "설정"). 이름은 평가 도구가 환경에서
+    # 직접 읽는 것과 같다. 셋이 모두 있을 때만 판정기를 조립한다(`judge_settings.py`의
+    # `installed_judge_settings`). 일부만 있거나 주소가 틀려도 설정 오류로 막지 않는다. 키는 글로
+    # 바꾸어도 가려지는 형식으로 든다(원칙 V).
+    judge_url: str | None = None
+    judge_model: str | None = None
+    judge_api_key: SecretStr | None = None
+
     @field_validator("login_idle_minutes")
     @classmethod
     def _require_idle_longer_than_token(cls, idle: int, info: ValidationInfo) -> int:
@@ -168,6 +199,15 @@ class Settings(BaseSettings):
             raise ValueError("RAG_ALLOWED_HOSTS가 비어 있다. 하나 이상 적어야 기동한다(ADR 0014)")
         return hosts
 
+    @field_validator("qdrant_api_key")
+    @classmethod
+    def _require_header_safe_key(cls, key: str) -> str:
+        # 키는 요청의 HTTP 머리에 실린다. 실을 수 없는 글자면 첫 요청에서야 실패하므로 기동 때
+        # 거른다.
+        if not _HEADER_VALUE.fullmatch(key):
+            raise PydanticCustomError(_HEADER_UNSAFE, _HEADER_UNSAFE_REASON)
+        return key
+
     @field_validator("schedule_timezone")
     @classmethod
     def _require_known_timezone(cls, name: str) -> str:
@@ -184,6 +224,13 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_means_none(cls, value: object) -> object:
         return None if value == "" else value
+
+    @field_validator("judge_url", "judge_model", "judge_api_key", mode="before")
+    @classmethod
+    def _strip_judge_value(cls, value: object) -> object:
+        # 공백만 든 값은 없는 것으로 본다(평가 도구와 같다). 앞뒤 공백도 뗀다. 값에 딸려 온 줄
+        # 끝(`\r`)이 남으면 주소로 읽히지 않고, 키는 요청의 헤더에 실리지 못한다.
+        return value.strip() or None if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def _require_default_top_k_within_max(self) -> "Settings":
@@ -219,13 +266,15 @@ class Settings(BaseSettings):
 
 def load_settings() -> Settings:
     """환경에서 설정을 읽는다. 검증 오류의 메시지는 입력 값(연결 문자열의 비밀번호)을 싣고 원인
-    사슬에도 남으므로, 칸 이름과 오류 유형만 담은 `ConfigurationError`로 바꾸고 사슬을 끊는다."""
+    사슬에도 남으므로, 칸 이름과 오류 유형(머리에 실을 수 없는 키는 고정 글의 까닭)만 담은
+    `ConfigurationError`로 바꾸고 사슬을 끊는다."""
     try:
         return Settings()
     except ValidationError as error:
         prefix = Settings.model_config.get("env_prefix", "")
         problems = (
-            f"{prefix}{'.'.join(str(part) for part in problem['loc']).upper()}: {problem['type']}"
+            f"{prefix}{'.'.join(str(part) for part in problem['loc']).upper()}: "
+            f"{problem['msg'] if problem['type'] == _HEADER_UNSAFE else problem['type']}"
             for problem in error.errors()
         )
         raise ConfigurationError("; ".join(problems)) from None

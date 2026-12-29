@@ -1,0 +1,75 @@
+# harness 티켓 skip-repeated-full-tests 의 변이. 문서만 바꾼 PR 의 CI 를 좁히는 판정(tools/ci_scope.py)과
+# 그 답을 쓰는 워크플로(.github/workflows/ci.yml)를 깨어 tests/tools/test_ci_scope.py 가 빨개지는지 본다.
+# 임시 저장소와 자식 프로세스를 띄우는 진입점 시험은 변이가 닿지 않아 뺀다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/harness/probes/ci_scope_mutations.toml
+
+[[mutation]]
+name = "main 으로 가는 PR 도 좁힌다"
+tests = ["tests/tools/test_ci_scope.py", "-k", "not 진입점"]
+expect = "red"
+expect_output = ["좁혔다: 문서만 바뀌었다(바뀐 파일 1개)"]
+
+[[mutation.edit]]
+file = "tools/ci_scope.py"
+old = '''    if base_ref != NARROWED_BASE:'''
+new = '''    if not base_ref:'''
+
+[[mutation]]
+name = "푸시도 좁힌다"
+tests = ["tests/tools/test_ci_scope.py", "-k", "not 진입점"]
+expect = "red"
+expect_output = ["좁혔다: 문서만 바뀌었다(바뀐 파일 1개)"]
+
+[[mutation.edit]]
+file = "tools/ci_scope.py"
+old = '''    if event_name != PULL_REQUEST:'''
+new = '''    if not event_name:'''
+
+[[mutation]]
+name = "문서가 하나라도 있으면 좁힌다"
+tests = ["tests/tools/test_ci_scope.py", "-k", "not 진입점"]
+expect = "red"
+expect_output = ["좁혔다: 문서만 바뀌었다(바뀐 파일 2개)"]
+
+[[mutation.edit]]
+file = "tools/ci_scope.py"
+old = '''    if not docs_only(changed):'''
+new = '''    if not any(docs_only([path]) for path in changed):'''
+
+[[mutation]]
+name = "좁힌 시험에서 마크다운 표 시험이 빠진다"
+tests = ["tests/tools/test_ci_scope.py", "-k", "not 진입점"]
+expect = "red"
+expect_output = ["빠진 시험 1개: "]
+
+[[mutation.edit]]
+file = "tools/ci_scope.py"
+old = '''    "tests/tools/test_check_md_tables.py::test_이_저장소의_표는_전부_GFM_에서_깨지지_않는다",
+'''
+new = ''''''
+
+[[mutation]]
+name = "답이 비면 전체 pytest 를 건너뛴다"
+tests = ["tests/tools/test_ci_scope.py", "-k", "not 진입점"]
+expect = "red"
+expect_output = ["python 잡의 `uv run pytest -q -n auto` 에 조건이 없다: "]
+
+[[mutation.edit]]
+file = ".github/workflows/ci.yml"
+old = '''      - if: needs.scope.outputs.docs_only != 'true'
+        run: uv run pytest -q -n auto
+'''
+new = '''      - if: needs.scope.outputs.docs_only == 'false'
+        run: uv run pytest -q -n auto
+'''
+
+[[mutation]]
+name = "verify 가 판정 잡을 기다리지 않는다"
+tests = ["tests/tools/test_ci_scope.py", "-k", "not 진입점"]
+expect = "red"
+expect_output = ["verify 가 기다리는 잡: python, web"]
+
+[[mutation.edit]]
+file = ".github/workflows/ci.yml"
+old = '''    needs: [scope, python, web, e2e,'''
+new = '''    needs: [python, web, e2e,'''

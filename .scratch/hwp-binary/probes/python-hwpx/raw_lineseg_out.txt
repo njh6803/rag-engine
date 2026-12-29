@@ -1,0 +1,11 @@
+python-hwpx 6.11.0, pdfplumber 0.11.10
+law-01.hwp	sections=1 segs=790 top=1 page_first=0 column_first=0 flag_values=0x60000:570,0x160000:220 top_wraps=0 pages_by_wraps=1 inner_wraps=8 pair_pdf=13
+law-02.hwp	sections=1 segs=4485 top=1 page_first=0 column_first=0 flag_values=0x60000:3915,0x160000:570 top_wraps=0 pages_by_wraps=1 inner_wraps=48 pair_pdf=40
+law-03.hwp	sections=10 segs=5085 top=28 page_first=0 column_first=0 flag_values=0x60000:4881,0x160000:204 top_wraps=0 pages_by_wraps=10 inner_wraps=0 pair_pdf=28
+old-01.hwp	sections=1 segs=288 top=1 page_first=0 column_first=0 flag_values=0x60000:179,0x160000:109 top_wraps=0 pages_by_wraps=1 inner_wraps=10
+press-01.hwp	sections=1 segs=3939 top=578 page_first=0 column_first=0 flag_values=0x60000:3846,0x160000:93 top_wraps=29 pages_by_wraps=30 inner_wraps=0 pair_pdf=61
+press-02.hwp	sections=1 segs=47 top=19 page_first=0 column_first=0 flag_values=0x60000:35,0x160000:12 top_wraps=0 pages_by_wraps=1 inner_wraps=0 pair_pdf=1
+press-03.hwp	sections=1 segs=592 top=185 page_first=0 column_first=0 flag_values=0x60000:540,0x160000:52 top_wraps=7 pages_by_wraps=8 inner_wraps=0 pair_pdf=4
+report-01.hwp	sections=12 segs=34209 top=10676 page_first=0 column_first=0 flag_values=0x60000:27075,0x160000:7133,0x260000:1 top_wraps=551 pages_by_wraps=563 inner_wraps=5
+report-02.hwp	sections=3 segs=13371 top=9028 page_first=0 column_first=0 flag_values=0x60000:8739,0x160000:4632 top_wraps=343 pages_by_wraps=346 inner_wraps=4
+report-03.hwp	sections=1 segs=1281 top=597 page_first=0 column_first=0 flag_values=0x60000:1028,0x160000:253 top_wraps=32 pages_by_wraps=33 inner_wraps=0

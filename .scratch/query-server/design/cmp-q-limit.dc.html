@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 조회의 상한</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<section data-theme="nokcheong" data-mode="light" class="flex flex-col gap-4" aria-labelledby="q-limit" style="color: var(--text); font-family: var(--sans);">
+<div class="flex flex-col gap-1"><h2 id="q-limit" class="text-body font-semibold" style="margin: 0;">상한</h2><p class="text-small text-text-muted" style="margin: 0;">비우면 이 설치의 상한인 30초와 100행을 씁니다. 그보다 낮게만 적을 수 있습니다.</p></div>
+<div class="flex flex-wrap gap-3">
+<div style="flex: 0 1 200px; min-width: 0;"><x-import component-from-global-scope="AgentOsUi.TextField" label="실행 시간(초)" optional="{{ yes }}" placeholder="30"></x-import></div>
+<div style="flex: 0 1 200px; min-width: 0;"><x-import component-from-global-scope="AgentOsUi.TextField" label="돌려주는 행 수" optional="{{ yes }}" placeholder="100"></x-import></div>
+</div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 640, "height": 120}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>

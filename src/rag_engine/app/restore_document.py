@@ -31,8 +31,8 @@ from rag_engine.domain.ports import UnitOfWork
 
 @dataclass(frozen=True, slots=True)
 class DocumentRestored:
-    """복구한 문서의 식별자와, 되돌릴 조각이 없는 버전이 있어 넣은 색인 작업의 식별자(없으면
-    `None`)."""
+    """복구한 문서의 식별자와, 복구가 넣은 색인 작업의 식별자(없으면 `None`). 작업을 넣는 경우는
+    `restore_chunks`가 정한다."""
 
     document_id: UUID
     job_id: UUID | None

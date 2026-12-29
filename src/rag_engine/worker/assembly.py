@@ -25,7 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobSource, LocalBlobStore
 from rag_engine.adapters.chunking import chunker_for
+from rag_engine.adapters.claude_judge import ClaudeRelevanceJudge
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
+from rag_engine.adapters.judge_settings import installed_judge_settings
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging
 from rag_engine.adapters.parsers.registry import ParserRegistry, discover_parser_specs
@@ -40,9 +42,10 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
-from rag_engine.adapters.tei import TeiEmbedderPool
+from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool, model_server_client
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_backup import CreateBackupDeps
+from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.domain.ports import EmbedderWrapper, ToolStderr
@@ -129,17 +132,22 @@ async def _assembled(
     settings: Settings, wrap_embedder_for: EmbedderWrapper | None = None
 ) -> AsyncGenerator[IndexDocumentDeps]:
     """설정에서 어댑터를 만들어 유스케이스에 건넬 묶음을 낸다. 작업자는 서버 없이 따로 돌 수 있어
-    로깅을 여기서 설정한다. 블록을 나가면 TEI 클라이언트와 엔진을 닫는다."""
+    로깅을 여기서 설정한다. 판정기는 설치에 그 설정 셋이 모두 있을 때만 만든다. 블록을 나가면 TEI
+    클라이언트와 판정기와 엔진을 닫는다."""
     configure_logging(settings.log_format)
+    judge_settings = installed_judge_settings(settings)
+    judge = None if judge_settings is None else ClaudeRelevanceJudge(judge_settings)
     engine = create_engine(
         settings.database_url,
         at_least_connections=settings.worker_concurrency * _CONNECTIONS_PER_SLOT
         + _SCHEDULE_CONNECTIONS,
     )
-    embedders = TeiEmbedderPool(
-        lambda endpoint: httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds),
-        batch_size=settings.tei_batch_size,
-    )
+
+    def tei_client(endpoint: str) -> httpx.AsyncClient:
+        return model_server_client(endpoint, timeout_seconds=settings.tei_timeout_seconds)
+
+    embedders = TeiEmbedderPool(tei_client, batch_size=settings.tei_batch_size)
+    rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
     tokenize_keywords("준비")
     deps = IndexDocumentDeps(
         unit_of_work=PostgresUnitOfWork(engine),
@@ -169,10 +177,21 @@ async def _assembled(
         sync_record_retention_days=settings.sync_record_retention_days,
         search_timings=PostgresSearchTimingStore(engine),
         search_timing_retention_days=settings.search_timing_retention_days,
+        evaluation_retention_days=settings.evaluation_retention_days,
         backup=_backup_deps(settings, engine),
+        evaluation=EvaluationTools(
+            candidates=settings.search_candidates,
+            reranker_url=settings.default_reranker_url,
+            reranker_model=settings.default_reranker_model,
+            reranker_for=rerankers,
+        ),
+        judge=judge,
     )
     try:
         yield deps
     finally:
         await embedders.aclose()
+        await rerankers.aclose()
+        if judge is not None:
+            await judge.aclose()
         await engine.dispose()

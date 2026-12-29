@@ -1,0 +1,10 @@
+[한 문서만 실패] 다시 수집 전: 색인 상태 failed, 조각 1개, 만든 내용 해시 없음
+  누른 직후 조각: 1
+  작업이 끝난 뒤: 색인 상태 indexed, 조각 1개, 만든 내용 해시 있음
+.
+[모두 실패한 뒤 재색인을 다시 시작] 새 색인으로 바뀜, 버전 상태 ['current', 'retired', 'retired']
+  휴가.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  출장.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  경조.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+.
+2 passed in 5.54s

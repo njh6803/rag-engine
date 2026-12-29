@@ -1,0 +1,82 @@
+== 0. 환경
+  Docker 29.10.2
+  이미지 pgvector/pgvector:0.8.7-pg18-trixie ab49524d18df
+  PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+  shared_buffers = 128MB
+  work_mem = 4MB
+  random_page_cost = 4
+  effective_cache_size = 4GB
+  저장소 커밋 4919c978
+  MemTotal:       16473216 kB
+== 1. 씨 뿌리기
+  감사 기록 300,000줄: 7초, 표(색인 제외) 104MB, 기본 키 9MB
+== 2. 한글만으로 찾기
+  pg_trgm 1.6: superuser = True, trusted = True
+  이미지의 기본 설정: UTF8, 정렬 en_US.utf8, 글자 en_US.utf8, 제공자 c
+    '어린이'를 끊은 조각 4개
+    '취업규칙'를 끊은 조각 5개
+    '휴가'를 끊은 조각 3개
+    'HR-2026'를 끊은 조각 8개
+  언어 설정이 C: UTF8, 정렬 C, 글자 C, 제공자 c
+    '어린이'를 끊은 조각 0개
+    '취업규칙'를 끊은 조각 0개
+    '휴가'를 끊은 조각 0개
+    'HR-2026'를 끊은 조각 8개
+  계획: %어린이%, 3년, 첫 쪽
+    Limit  (cost=273.84..273.97 rows=51 width=498) (actual time=0.067..0.070 rows=5.00 loops=1)
+      Buffers: shared hit=13
+      ->  Sort  (cost=273.84..273.99 rows=60 width=498) (actual time=0.066..0.067 rows=5.00 loops=1)
+            Sort Key: occurred_at DESC, id DESC
+            Sort Method: quicksort  Memory: 27kB
+            Buffers: shared hit=13
+            ->  Bitmap Heap Scan on audit_events  (cost=42.70..272.07 rows=60 width=498) (actual time=0.045..0.057 rows=5.00 loops=1)
+                  Recheck Cond: ((target_name ~~* '%어린이%'::text) OR (document_key ~~* '%어린이%'::text))
+                  Filter: ((occurred_at <= '2026-12-27 14:42:34.254841+00'::timestamp with time zone) AND (occurred_at >= (now() - '1096 days'::interval)))
+                  Heap Blocks: exact=5
+                  Buffers: shared hit=13
+                  ->  BitmapOr  (cost=42.70..42.70 rows=60 width=0) (actual time=0.027..0.027 rows=0.00 loops=1)
+                        Buffers: shared hit=8
+                        ->  Bitmap Index Scan on ix_text  (cost=0.00..21.34 rows=30 width=0) (actual time=0.018..0.018 rows=5.00 loops=1)
+                              Index Cond: (target_name ~~* '%어린이%'::text)
+                              Index Searches: 1
+                              Buffers: shared hit=4
+                        ->  Bitmap Index Scan on ix_text  (cost=0.00..21.34 rows=30 width=0) (actual time=0.008..0.008 rows=5.00 loops=1)
+                              Index Cond: (document_key ~~* '%어린이%'::text)
+                              Index Searches: 1
+                              Buffers: shared hit=4
+    Planning:
+      Buffers: shared hit=171 read=5
+    Planning Time: 1.011 ms
+    Execution Time: 0.104 ms
+  계획: %보육%, 3년, 첫 쪽
+    Limit  (cost=17333.66..17339.60 rows=51 width=498) (actual time=283.578..288.007 rows=5.00 loops=1)
+      Buffers: shared hit=4873 read=8427
+      ->  Gather Merge  (cost=17333.66..17340.64 rows=60 width=498) (actual time=283.575..288.002 rows=5.00 loops=1)
+            Workers Planned: 2
+            Workers Launched: 2
+            Buffers: shared hit=4873 read=8427
+            ->  Sort  (cost=16333.63..16333.70 rows=25 width=498) (actual time=268.452..268.454 rows=1.67 loops=3)
+                  Sort Key: occurred_at DESC, id DESC
+                  Sort Method: quicksort  Memory: 27kB
+                  Buffers: shared hit=4873 read=8427
+                  Worker 0:  Sort Method: quicksort  Memory: 25kB
+                  Worker 1:  Sort Method: quicksort  Memory: 25kB
+                  ->  Parallel Seq Scan on audit_events  (cost=0.00..16333.05 rows=25 width=498) (actual time=175.360..268.277 rows=1.67 loops=3)
+                        Filter: ((occurred_at <= '2026-12-27 14:42:34.257909+00'::timestamp with time zone) AND ((target_name ~~* '%보육%'::text) OR (document_key ~~* '%보육%'::text)) AND (occurred_at >= (now() - '1096 days'::interval)))
+                        Rows Removed by Filter: 100000
+                        Buffers: shared hit=4781 read=8427
+    Planning:
+      Buffers: shared hit=10
+    Planning Time: 0.449 ms
+    Execution Time: 288.047 ms
+== 3. 쉬는 시간의 한도
+  쉬기 전에 그 연결이 살아 있는가: 1
+  3초를 쉰 뒤: 0
+  다음 문장: InternalError, 원인 IdleInTransactionSessionTimeout, SQLSTATE 25P03, 연결을 버렸는가 True
+  같은 풀의 다음 질의: 1, 그 연결의 쉬는 시간의 한도 0, 격리 수준 read committed
+== 4. 같은 목록 질의를 20번 되풀이한 뒤의 계획(1,000줄)
+  auto: 값을 보지 않고 세운 계획 10번, 값을 보고 세운 계획 5번
+  force_custom_plan: 값을 보지 않고 세운 계획 0번, 값을 보고 세운 계획 15번
+== 5. 글의 색인을 쓸 수 있는 꼴인지(1,000줄, 표 전체 읽기를 끔)
+  ILIKE: 계획에 나온 색인 ix_text
+  lower(...) LIKE: 계획에 나온 색인 ix_occurred

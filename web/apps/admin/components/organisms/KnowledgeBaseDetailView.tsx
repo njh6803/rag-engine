@@ -1,16 +1,17 @@
 "use client";
 
 // 지식베이스 하나의 본문(group-kb 명세 "화면", 그려 둔 보드 kb-page, kb-reindex, kb-default). 경로 줄, 제목과 "기본" 표지와 설명과
-// UUID, 색인(재색인 경고나 진행 줄, 현재 색인 버전과 문서와 조각의 수), 든 그룹, 설정, 설치가 정하는 것, 삭제가 위에서 아래로 한 열로
-// 선다. 설정 절은 이름, 설명, 청킹(전략, 조각 최대 크기, 겹침), 리랭커 사용, 최소 점수 기본값을 고치는 칸과 "저장", "되돌리기"를
-// 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기" 단추(티켓 08)와 그룹마다의 "빼기" 단추(티켓 09), 삭제 절의 "지식베이스 삭제"
+// UUID, 색인(진행 줄이나 알림 하나, 현재 색인 버전과 문서와 조각의 수와 마지막 재색인, 재색인 기록), 든 그룹, 설정, 설치가 정하는 것,
+// 삭제가 위에서 아래로 한 열로 선다. 설정 절은 이름, 설명, 청킹(전략, 조각 최대 크기, 겹침), 리랭커 사용, 최소 점수 기본값, LLM 으로
+// 내보내기 허용(eval-screen 보드 kb-export)을 고치는 칸과 "저장", "되돌리기"를 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기"
+// 단추(티켓 08)와 그룹마다의 "빼기" 단추(티켓 09), 삭제 절의 "지식베이스 삭제"
 // 단추(티켓 10)는 창을 여는 처리기로 받는다. 기본 지식베이스의 삭제 단추는 눌리지 않고 까닭이 선다(화면 15).
 //
 // 이 부품은 서버 요청을 모른다. 재색인 시작과 설정 저장은 처리기로 받고, 요청이 가는 중인지와 실패, 고친 칸의 값은 화면(pages)이
 // 내려 준다. 설정 칸의 값은 `settings.form` 이고 칸을 고칠 때마다 `settings.onChange` 로 새 값을 올린다.
 import { Button, Icon, Progress, Switch, TextField } from "@rag-engine/ui";
 import Link from "next/link";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { describeFailure, type RequestFailure } from "../../api/failure";
 import type { KnowledgeBaseDetail, KnowledgeBaseGroup } from "../../api/knowledgeBases";
 import { rebuildingText } from "../../format/dashboard";
@@ -28,12 +29,15 @@ import {
   strategyHelp,
   strategyLabel,
 } from "../../format/knowledgeBases";
-import { count } from "../../format/time";
+import { lastReindexFact, reindexHistoryOf } from "../../format/reindexHistory";
+import { keptReindexOf, keptTitle, remainingMissesOf } from "../../format/reindexNotice";
+import { count, monthDayTime } from "../../format/time";
 import { DefaultBadge } from "../atoms/DefaultBadge";
 import { CopyUuid } from "../molecules/CopyUuid";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { MinScoreField } from "../molecules/MinScoreField";
 import { SelectField } from "../molecules/SelectField";
+import { ReindexHistory, ResultText } from "./ReindexHistory";
 
 /** 설정 절의 칸과 저장 요청의 상태. 쓰는 쪽(pages)이 들고 내려 준다. */
 export interface SettingsEditing {
@@ -66,6 +70,8 @@ interface KnowledgeBaseDetailViewProps {
   readonly onRemoveGroup: (group: KnowledgeBaseGroup) => void;
   /** 삭제 절의 "지식베이스 삭제" 단추를 눌렀다. 확인 창은 쓰는 쪽(pages)이 연다. */
   readonly onDelete: () => void;
+  /** 재색인 기록을 펼친 채 그린다. 펼친 모양을 사진에 남기려는 견본이 args 로 준다. 화면(pages)은 쓰지 않는다. */
+  readonly historyInitiallyOpen?: boolean;
 }
 
 const SECTION = "flex flex-col gap-3";
@@ -74,18 +80,68 @@ function Mono({ children }: { readonly children: string }) {
   return <span className="font-mono text-mono">{children}</span>;
 }
 
-/** 색인 절의 숫자 한 칸. */
-function Fact({ term, children }: { readonly term: string; readonly children: string }) {
+/** 색인 절의 숫자 한 칸. 폭이 좁으면 칸이 아니라 이름이 왼쪽, 값이 오른쪽인 줄이다(보드 10d). */
+function Fact({ term, children }: { readonly term: string; readonly children: ReactNode }) {
   return (
-    <div className="flex min-w-cell-min flex-1 flex-col gap-1 border-border px-4 py-3 border-r last:border-r-0">
-      <dt className="text-small text-text-muted">{term}</dt>
-      <dd className="font-mono text-mono">{children}</dd>
+    <div className="flex min-w-cell-min flex-1 flex-col gap-1 border-border px-4 py-3 border-r last:border-r-0 max-wide:flex-none max-wide:flex-row max-wide:justify-between max-wide:gap-3 max-wide:border-r-0 max-wide:py-2">
+      <dt className="text-small text-text-muted max-wide:whitespace-nowrap">{term}</dt>
+      <dd>{children}</dd>
     </div>
   );
 }
 
-/** 재색인이 필요하다는 경고와 "재색인 시작" 단추. 재색인이 돌고 있으면 서지 않는다(진행 줄이 선다). */
-function ReindexWarning({
+/** '마지막 재색인' 칸의 값. 끝난 때와 결과이고, 재색인한 적이 없거나 기록이 없으면 글 하나다. */
+function LastReindex({ knowledgeBase }: { readonly knowledgeBase: KnowledgeBaseDetail }) {
+  const fact = lastReindexFact(knowledgeBase.last_reindex);
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {fact.when === null ? null : <Mono>{fact.when}</Mono>}
+      <span className="whitespace-nowrap text-small">
+        <ResultText text={fact.text} tone={fact.tone} />
+      </span>
+    </span>
+  );
+}
+
+/** 색인 절의 알림 상자 하나. 왼쪽 아이콘, 제목과 글, 오른쪽의 단추나 링크다(보드 9a, 9c, 9d, 9f). */
+function Notice({
+  severity,
+  title,
+  action,
+  children,
+}: {
+  readonly severity: "danger" | "warning";
+  readonly title: string;
+  readonly action: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const danger = severity === "danger";
+  return (
+    <div
+      role="status"
+      className={`flex flex-wrap items-start gap-3 rounded-l border bg-bg-raised px-4 py-3 ${danger ? "border-danger/45" : "border-warning/45"}`}
+    >
+      <span className={`mt-1 inline-flex ${danger ? "text-danger" : "text-warning"}`}>
+        <Icon
+          name={danger ? "circle-x" : "triangle-alert"}
+          size="16"
+          label={danger ? "위험" : "경고"}
+        />
+      </span>
+      <div className="flex min-w-cell-max flex-1 flex-col gap-1">
+        <span className="text-body font-semibold">{title}</span>
+        <span className="text-small text-text-muted">{children}</span>
+      </div>
+      <div className="shrink-0 self-center">{action}</div>
+    </div>
+  );
+}
+
+/**
+ * 진행 줄이 없을 때 색인 절에 서는 알림 하나(qdrant-search 명세 "화면: 지식베이스"). 옛 색인을 그대로 씀, 다시 색인해야 함, 남은 실패의
+ * 차례로 처음 맞는 것만 선다. 앞의 둘은 "재색인 시작" 단추를 가진다.
+ */
+function IndexNotice({
   knowledgeBase,
   pending,
   onStart,
@@ -94,28 +150,45 @@ function ReindexWarning({
   readonly pending: boolean;
   readonly onStart: () => void;
 }) {
-  const text = reindexWarningText(knowledgeBase);
-  if (text === null) {
+  const start = (
+    <Button variant="secondary" disabled={pending} onClick={onStart}>
+      재색인 시작
+    </Button>
+  );
+  const kept = keptReindexOf(knowledgeBase, knowledgeBase.installation);
+  if (kept !== null) {
+    return (
+      <Notice severity={kept.severity} title={keptTitle(kept)} action={start}>
+        <Mono>{monthDayTime(kept.finishedAt)}</Mono>
+        {`에 끝났습니다. ${kept.body}`}
+      </Notice>
+    );
+  }
+  const needed = reindexWarningText(knowledgeBase);
+  if (needed !== null) {
+    return (
+      <Notice severity="warning" title="다시 색인해야 합니다" action={start}>
+        {needed}
+      </Notice>
+    );
+  }
+  const misses = remainingMissesOf(knowledgeBase);
+  if (misses === null) {
     return null;
   }
   return (
-    <div
-      role="status"
-      className="flex flex-wrap items-start gap-3 rounded-l border border-warning/45 bg-bg-raised px-4 py-3"
+    <Notice
+      severity="warning"
+      title={misses.title}
+      action={
+        <Link href="/documents" className="whitespace-nowrap text-body text-accent hover:text-text">
+          문서 보기
+        </Link>
+      }
     >
-      <span className="mt-1 inline-flex text-warning">
-        <Icon name="triangle-alert" size="16" label="경고" />
-      </span>
-      <div className="flex min-w-cell-max flex-1 flex-col gap-1">
-        <span className="text-body font-semibold">다시 색인해야 합니다</span>
-        <span className="text-small text-text-muted">{text}</span>
-      </div>
-      <div className="shrink-0 self-center">
-        <Button variant="secondary" disabled={pending} onClick={onStart}>
-          재색인 시작
-        </Button>
-      </div>
-    </div>
+      <Mono>{monthDayTime(misses.finishedAt)}</Mono>
+      {`에 끝났습니다. ${misses.body}`}
+    </Notice>
   );
 }
 
@@ -185,6 +258,7 @@ function SettingsSection({
   readonly editing: SettingsEditing;
 }) {
   const rerankerNoteId = useId();
+  const llmExportHelpId = useId();
   const { form, issues, pending } = editing;
   const { installation } = knowledgeBase;
   const baseline = settingsFormOf(knowledgeBase);
@@ -225,7 +299,8 @@ function SettingsSection({
           설정
         </h2>
         <p className="text-small text-text-muted">
-          이름, 설명, 리랭커, 최소 점수는 저장하면 바로 반영됩니다. 청킹을 바꾸면 재색인해야 합니다.
+          이름, 설명, 리랭커, 최소 점수, LLM으로 내보내기 허용은 저장하면 바로 반영됩니다. 청킹을
+          바꾸면 재색인해야 합니다.
         </p>
       </div>
       {alertMessage === null ? null : (
@@ -339,6 +414,22 @@ function SettingsSection({
             change({ minScore });
           }}
         />
+        <div className="flex flex-col gap-2">
+          <Switch
+            label="LLM으로 내보내기 허용"
+            checked={form.llmExportAllowed}
+            disabled={pending}
+            aria-describedby={llmExportHelpId}
+            onChange={(llmExportAllowed) => {
+              change({ llmExportAllowed });
+            }}
+          />
+          <p id={llmExportHelpId} className="text-small text-text-muted">
+            켜면 검색 평가의 LLM 판정이 이 지식베이스의 조각과 질의의 글을 설치 밖의 LLM으로 보낼 수
+            있습니다. 끄면 새 판정을 시작할 수 없고 돌던 판정도 멈춥니다. 검색과 색인은
+            그대로입니다.
+          </p>
+        </div>
         {chunkingEdited ? <ChunkingNotice knowledgeBase={knowledgeBase} /> : null}
         <div className="flex items-center gap-2">
           <Button type="submit" variant="primary" loading={pending} disabled={!editing.edited}>
@@ -366,6 +457,7 @@ export function KnowledgeBaseDetailView({
   onAddGroups,
   onRemoveGroup,
   onDelete,
+  historyInitiallyOpen,
 }: KnowledgeBaseDetailViewProps) {
   const { installation } = knowledgeBase;
   const building = knowledgeBase.building !== null;
@@ -409,17 +501,30 @@ export function KnowledgeBaseDetailView({
         {building ? (
           <ReindexProgress knowledgeBase={knowledgeBase} />
         ) : (
-          <ReindexWarning
+          <IndexNotice
             knowledgeBase={knowledgeBase}
             pending={reindexPending}
             onStart={onStartReindex}
           />
         )}
-        <dl className="m-0 flex flex-wrap rounded-l border border-border bg-bg-raised text-body">
-          <Fact term="현재 색인 버전">{currentVersionText(knowledgeBase)}</Fact>
-          <Fact term="문서">{count(knowledgeBase.document_count)}</Fact>
-          <Fact term="조각">{count(knowledgeBase.chunk_count)}</Fact>
+        <dl className="m-0 flex flex-wrap rounded-l border border-border bg-bg-raised text-body max-wide:flex-col max-wide:py-1">
+          <Fact term="현재 색인 버전">
+            <Mono>{currentVersionText(knowledgeBase)}</Mono>
+          </Fact>
+          <Fact term="문서">
+            <Mono>{count(knowledgeBase.document_count)}</Mono>
+          </Fact>
+          <Fact term="조각">
+            <Mono>{count(knowledgeBase.chunk_count)}</Mono>
+          </Fact>
+          <Fact term="마지막 재색인">
+            <LastReindex knowledgeBase={knowledgeBase} />
+          </Fact>
         </dl>
+        <ReindexHistory
+          rows={reindexHistoryOf(knowledgeBase.index_versions)}
+          initiallyOpen={historyInitiallyOpen}
+        />
       </section>
 
       <section aria-labelledby="kb-groups" className={SECTION}>

@@ -7,18 +7,19 @@
 
 from dataclasses import dataclass
 from typing import Final
+from uuid import UUID
 
 from rag_engine.app.eval_run import (
     EvalRunDeps,
     EvalRunError,
     QueryMiss,
     RankedQuery,
-    chunk_reach,
     find_evidence,
     open_evaluator,
 )
 from rag_engine.app.eval_stages import Stage
 from rag_engine.domain.eval_set import (
+    DocumentEvidence,
     EvalFilter,
     EvalSet,
     Expectation,
@@ -69,6 +70,7 @@ async def inspect_query(
     reranker: Reranker | None,
     eval_set: EvalSet,
     *,
+    knowledge_base_id: UUID,
     query_list: str,
     evidence_id: str,
     candidates: int,
@@ -88,9 +90,11 @@ async def inspect_query(
     if query is None:
         raise EvalRunError(f"질의 목록 {query_list}에 기대 근거 {evidence_id}의 질의가 없다")
     item = find_evidence(eval_set, evidence_id)
-    evaluator = await open_evaluator(deps, eval_set, candidates=candidates, reranker=reranker)
-    ranked = await evaluator.rank(query)
-    outcome = await evaluator.outcome(query_list, item, ranked)
+    evaluator = await open_evaluator(
+        deps, knowledge_base_id, candidates=candidates, reranker=reranker
+    )
+    measured = await evaluator.measure(query_list, item, query)
+    ranked, outcome = measured.ranked, measured.outcome
     return Inspection(
         query_list=query_list,
         evidence_id=evidence_id,
@@ -108,7 +112,7 @@ async def inspect_query(
                         ordinal=hit.ordinal,
                         section=hit.hit.location.section,
                         text=hit.hit.text,
-                        reached=bool(chunk_reach(item, hit, evaluator.index.pages)),
+                        reached=bool(outcome.reach[stage][rank - 1]),
                         score=_score(ranked, stage, rank),
                     )
                     for rank, hit in enumerate(ranking[:INSPECT_TOP], start=1)
@@ -162,6 +166,8 @@ def _filter_text(value: EvalFilter | None) -> str:
 
 
 def _expectation_text(expectation: Expectation) -> str:
+    if isinstance(expectation, DocumentEvidence):
+        return f"{expectation.document} 문서만"
     if isinstance(expectation, PageEvidence):
         return f"{expectation.document} {expectation.page}쪽"
     return f"{expectation.document} 글귀: {expectation.passage}"

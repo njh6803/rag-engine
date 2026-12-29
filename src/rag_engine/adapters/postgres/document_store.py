@@ -8,7 +8,7 @@
 파싱 결과(문서마다 한 행)는 `save_content`가 덮어쓰고 `get_content`가 읽는다.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Final
@@ -17,7 +17,7 @@ from uuid import UUID
 import psycopg.errors
 import sqlalchemy as sa
 from pydantic import BaseModel, TypeAdapter
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -38,13 +38,16 @@ from rag_engine.domain.entities import (
     IndexStateStatus,
     IndexVersionStatus,
     JobStatus,
+    OverallStatus,
     SkipReason,
 )
 from rag_engine.domain.errors import DocumentAlreadyExistsError, ErrorCode
+from rag_engine.domain.evidence_check import DocumentText
 
 
 class _BlockJson(BaseModel):
-    """`document_contents.blocks`(jsonb)의 블록 하나. 읽고 쓰는 길이 이 모델 하나다."""
+    """`document_contents.blocks`(jsonb)의 블록 하나. 블록을 저장하고 되돌려 읽는 길이 쓴다.
+    `read_texts`는 글과 쪽만 SQL로 모은다."""
 
     kind: BlockKind
     text: str
@@ -198,6 +201,46 @@ class PostgresDocumentStore:
             parsed_at=row["parsed_at"],
         )
 
+    async def get_parsed_at(self, document_id: UUID) -> datetime | None:
+        contents = tables.document_contents
+        statement = sa.select(contents.c.parsed_at).where(contents.c.document_id == document_id)
+        found: datetime | None = await self._connection.scalar(statement)
+        return found
+
+    async def read_texts(self, document_ids: Sequence[UUID]) -> dict[UUID, DocumentText]:
+        contents = tables.document_contents
+        # 블록을 모델로 하나씩 읽지 않고 글과 쪽만 데이터베이스에서 모은다. 쪽이 많은 문서는 블록이
+        # 수만 개다.
+        block = (
+            sa.func.jsonb_array_elements(contents.c.blocks)
+            .table_valued(sa.column("value", JSONB), with_ordinality="n", name="block")
+            .render_derived()
+        )
+        text = block.c.value["text"].astext
+        page = block.c.value["page"].astext.cast(sa.Integer)
+        statement = (
+            sa.select(
+                contents.c.document_id,
+                contents.c.parsed_at,
+                sa.func.string_agg(text, aggregate_order_by(sa.literal("\n"), block.c.n)).label(
+                    "text"
+                ),
+                sa.func.array_agg(sa.distinct(page)).label("pages"),
+            )
+            .select_from(contents.outerjoin(block, sa.true()))
+            .where(contents.c.document_id.in_(document_ids))
+            .group_by(contents.c.document_id)
+        )
+        rows = await self._connection.execute(statement)
+        return {
+            row["document_id"]: DocumentText(
+                text=row["text"] or "",
+                pages=frozenset(page for page in row["pages"] if page is not None),
+                parsed_at=row["parsed_at"],
+            )
+            for row in rows.mappings()
+        }
+
     async def save_content(self, content: DocumentContent) -> None:
         values = {
             "parser_name": content.parser_name,
@@ -349,6 +392,15 @@ class PostgresDocumentStore:
             .where(*self._query_conditions(query))
         )
         return 0 if count is None else count
+
+    async def list_ids_with_overall_status(self, status: OverallStatus) -> list[UUID]:
+        documents = tables.documents
+        rows = await self._connection.scalars(
+            sa.select(documents.c.id)
+            .where(overall_statuses_condition((status,)))
+            .order_by(documents.c.modified_at, documents.c.id)
+        )
+        return list(rows)
 
     async def list_undeleted_ids_of_source(self, source_id: UUID, limit: int) -> list[UUID]:
         documents = tables.documents
@@ -502,6 +554,16 @@ class PostgresDocumentStore:
             .limit(limit)
         )
         return list(rows)
+
+    async def lock_unpurged_shared(self, document_ids: Collection[UUID]) -> set[UUID]:
+        documents = tables.documents
+        rows = await self._connection.scalars(
+            sa.select(documents.c.id)
+            .where(documents.c.id.in_(document_ids), documents.c.purged_at.is_(None))
+            .order_by(documents.c.id)
+            .with_for_update(read=True)
+        )
+        return set(rows)
 
     async def purge(self, document: Document, purged_at: datetime) -> None:
         contents = tables.document_contents

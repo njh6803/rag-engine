@@ -105,7 +105,7 @@ async def test_재색인_시작이_잠근_대기_작업은_작업자가_꺼내�
         async with pipeline.unit_of_work.begin() as transaction:
             skipped = await transaction.jobs.claim("worker-2", NOW, LEASE_SECONDS)
 
-    assert skipped is None
+    assert skipped is None, f"재색인이 쥔 대기 작업을 작업자가 꺼냈다: {skipped}"
     claimed = await pipeline.claim("worker-2")
     assert claimed.document_id == ingested.document_id
 
@@ -168,8 +168,10 @@ async def test_영구_실패_기록은_만드는_중인_버전이_있으면_작�
     pipeline: Pipeline,
 ) -> None:
     await ingest_and_index(pipeline, 휴가)
+    await ingest_and_index(pipeline, 출장, "출장.docx")
     await set_chunk_tokens(pipeline)
     await start(pipeline)
+    await index_document(pipeline.deps(), await pipeline.claim())
     job = await pipeline.claim()
 
     async with held_knowledge_base_lock(pipeline):

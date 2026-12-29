@@ -10,6 +10,7 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from tests.support.interleaving import FailingCommitUnitOfWork
 from tests.support.pipeline import Pipeline
 from tests.support.reconcile_world import (
     add_document,
@@ -140,6 +141,26 @@ async def test_묶음_사이에서_멈춰도_다시_돌면_남은_문서만_넣�
 
     # 커밋한 첫 묶음의 문서 둘은 작업이 이미 들어 있다.
     assert len(await queued_index_job_documents(pipeline)) == 2
+
+    counts = await run_reconcile(reconcile_deps(pipeline, document_batch=2), job)
+
+    assert counts.index_jobs_enqueued == 3
+    assert await queued_index_job_documents(pipeline) == sorted(d.id for d in documents)
+
+
+async def test_묶음의_커밋_전에_일시_실패하면_그_묶음은_남지_않고_다시_돌면_넣는다(
+    pipeline: Pipeline,
+) -> None:
+    documents = [await add_document(pipeline, pipeline.group, f"{n}.docx") for n in range(5)]
+    job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
+    # 둘째 묶음(세 번째 작업 단위)이 작업을 넣은 뒤 커밋하지 못한다.
+    failing = FailingCommitUnitOfWork(pipeline.unit_of_work, fail_on=3)
+
+    with pytest.raises(TransientFailure):
+        await run_reconcile(reconcile_deps(pipeline, unit_of_work=failing, document_batch=2), job)
+
+    queued = await queued_index_job_documents(pipeline)
+    assert len(queued) == 2, f"끊긴 뒤 대기 작업이 {len(queued)}개 남았다"
 
     counts = await run_reconcile(reconcile_deps(pipeline, document_batch=2), job)
 

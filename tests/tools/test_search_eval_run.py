@@ -37,6 +37,8 @@ from tests.support.eval_world import (
     DATA_DIR_ENV,
     DATABASE_ENV,
     EMBEDDING_ENV,
+    QDRANT_API_KEY_ENV,
+    QDRANT_URL_ENV,
     RERANKER_ENV,
     World,
 )
@@ -100,6 +102,9 @@ def test_지표는_손으로_계산한_값과_같다(world: World, tmp_path: Pat
         assert row.recall == pytest.approx(1.0)
         assert row.ndcg_at_10 == pytest.approx((1 + 1 + second_gain) / 3)
         assert row.ndcg_truncated == 0
+        # 문서가 둘이고 조각이 하나씩이라 후보 둘 가운데 기대 근거의 문서는 하나다. 후보가
+        # 10개보다 적어도 10으로 나눈다.
+        assert row.expected_document_ratio_at_10 == pytest.approx(0.1)
     keyword = report.row("human", "keyword")
     assert keyword.queries == 3
     assert keyword.hit_at_1 == pytest.approx(2 / 3)
@@ -299,7 +304,9 @@ def test_평가_도중_버전이_바뀌면_보고서를_쓰지_않고_1이다(
     assert not (tmp_path / "out").exists()
 
 
-@pytest.mark.parametrize("missing", [DATABASE_ENV, DATA_DIR_ENV, EMBEDDING_ENV])
+@pytest.mark.parametrize(
+    "missing", [DATABASE_ENV, DATA_DIR_ENV, EMBEDDING_ENV, QDRANT_URL_ENV, QDRANT_API_KEY_ENV]
+)
 def test_평가_전용_이름이_없으면_제품의_환경이_있어도_돌지_않고_빠진_이름을_알린다(
     world: World,
     tmp_path: Path,
@@ -568,6 +575,35 @@ def test_리랭커가_실패하면_보고서를_쓰지_않고_서버의_메시�
     assert SECRET_MESSAGE not in err
     assert not (tmp_path / "out").exists()
     del world
+
+
+@pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        (EMBEDDINGS, "평가를 끝내지 못했다: 질의를 임베딩하지 못했다"),
+        ("/rerank", "평가를 끝내지 못했다: 후보를 리랭크하지 못했다"),
+    ],
+    ids=["임베딩", "리랭크"],
+)
+def test_임베딩이나_리랭크가_실패하면_어느_쪽인지_도구의_말로_알린다(
+    world: World,
+    tei_stub: TeiStub,
+    reranker_stub: TeiStub,
+    reranker_url: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    path: str,
+    message: str,
+) -> None:
+    bundle = make_bundle(tmp_path)
+    assert run_index(bundle) == 0
+    (tei_stub if path == EMBEDDINGS else reranker_stub).fail(path, 500)
+    capsys.readouterr()
+    del world, reranker_url
+
+    assert run_full(bundle, tmp_path / "out") == 1
+
+    assert message in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

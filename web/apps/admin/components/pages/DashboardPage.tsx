@@ -11,6 +11,7 @@ import {
   useDashboardSources,
   useDashboardTotals,
   useReindexAction,
+  useReingestFailedAction,
 } from "../../hooks/queries/dashboard";
 import { clockOf } from "../../hooks/usePolledRead";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -29,7 +30,8 @@ const Content = memo(function Content({
   const totals = useDashboardTotals();
   const sources = useDashboardSources();
   const knowledgeBases = useDashboardKnowledgeBases();
-  const reindex = useReindexAction(knowledgeBases.refresh, knowledgeBases.data);
+  const reindex = useReindexAction(knowledgeBases.refresh, knowledgeBases.data?.knowledgeBases);
+  const reingest = useReingestFailedAction(totals.refresh, totals.data);
   const reads = [totals, sources, knowledgeBases];
   // 실패가 하나라도 있으면 알림을 하나만 보인다. 가장 먼저 시작된 실패를 알린다.
   const failing = reads
@@ -70,11 +72,18 @@ const Content = memo(function Content({
       <DashboardView
         dashboard={totals.data ?? null}
         sources={sources.data ?? null}
-        knowledgeBases={knowledgeBases.data ?? null}
+        knowledgeBases={knowledgeBases.data?.knowledgeBases ?? null}
+        installation={knowledgeBases.data?.installation ?? null}
         reading={failing === undefined}
         now={sources.readAt ?? new Date()}
         canManageBackups={canManageBackups}
         reindex={{ pending: reindex.pending, failure: reindex.failure, onStart: reindex.start }}
+        reingest={{
+          pending: reingest.pending,
+          failure: reingest.failure,
+          result: reingest.result,
+          onReingest: reingest.start,
+        }}
       />
     </>
   );

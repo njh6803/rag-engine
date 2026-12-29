@@ -10,9 +10,12 @@ export type Dashboard = components["schemas"]["DashboardResponse"];
 export type KnowledgeBase = KnowledgeBaseSummary;
 export type BackupStatus = components["schemas"]["BackupStatusResponse"];
 export type BackupWarning = components["schemas"]["BackupWarningResponse"];
+export type FailedDocuments = Dashboard["failed_documents"];
+export type FailedReingestion = components["schemas"]["FailedDocumentsReingestedResponse"];
 
-// 재색인 시작은 지식베이스 화면과 같은 요청이라 `api/knowledgeBases` 에 두고 여기서 다시 내보낸다.
-export { startReindex } from "../knowledgeBases";
+// 지식베이스 목록을 읽는 것과 재색인 시작은 지식베이스 화면과 같은 요청이라 `api/knowledgeBases` 에 두고 여기서 다시 내보낸다.
+export { readKnowledgeBaseList, startReindex } from "../knowledgeBases";
+export type { Installation, KnowledgeBaseList } from "../knowledgeBases";
 
 /** 문서와 조각의 수, 최근 24시간의 검색 지연, 백업 경고. */
 export async function readDashboard(): Promise<Dashboard> {
@@ -30,4 +33,20 @@ export async function readDashboard(): Promise<Dashboard> {
 /** 지식베이스 목록. 지식베이스마다 현재 색인 버전의 번호와 조각 수, 만드는 중인 버전의 진행이 든다. */
 export async function readKnowledgeBases(): Promise<readonly KnowledgeBase[]> {
   return (await readKnowledgeBaseList()).knowledgeBases;
+}
+
+/**
+ * 상태가 '실패'인 문서를 모두 다시 수집한다(`POST /api/v1/admin/documents/reingest-failed`). 서버는 한 요청에 정해진 시간까지만
+ * 일하고, 다시 수집을 건 수와 손대지 못한 수를 202 로 답한다.
+ */
+export async function reingestFailedDocuments(): Promise<FailedReingestion> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/documents/reingest-failed")
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (response.status !== 202 || data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
 }

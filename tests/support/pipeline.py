@@ -8,7 +8,7 @@
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -34,6 +34,7 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.tei import TeiEmbedderPool
 from rag_engine.app.delete_document import delete_document
+from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.ingest import IngestRequest, IngestResult, ingest_document
 from rag_engine.app.retry_policy import RetryPolicy
@@ -44,6 +45,7 @@ from rag_engine.domain.entities import (
     IndexVersion,
     IndexVersionStatus,
     Job,
+    JobKind,
     KnowledgeBase,
     Source,
 )
@@ -98,6 +100,8 @@ class Pipeline:
         deleted_retention_days: int = 30,
         sync_record_retention_days: int = 90,
         search_timing_retention_days: int = 30,
+        evaluation_retention_days: int = 90,
+        evaluation: EvaluationTools | None = None,
     ) -> IndexDocumentDeps:
         return IndexDocumentDeps(
             connectors=connectors or EntryPointConnectorRegistry(lambda: []),
@@ -107,6 +111,7 @@ class Pipeline:
             sync_record_retention_days=sync_record_retention_days,
             search_timings=PostgresSearchTimingStore(self.engine),
             search_timing_retention_days=search_timing_retention_days,
+            evaluation_retention_days=evaluation_retention_days,
             retry=retry,
             unit_of_work=unit_of_work or self.unit_of_work,
             blob_store=self.blob_store,
@@ -116,6 +121,7 @@ class Pipeline:
             tokenize_keywords=tokenize_keywords,
             now=lambda: self.clock[0],
             maintenance=PostgresIndexMaintenance(self.engine),
+            evaluation=evaluation,
         )
 
     def schedules(self, unit_of_work: UnitOfWork | None = None) -> ScheduleDeps:
@@ -213,7 +219,13 @@ class Pipeline:
                 {"now": self.clock[0], "document": document_id},
             )
 
-    async def claim(self, worker_id: str = "worker-1", *, later: float = 0.0) -> Job:
+    async def claim(
+        self,
+        worker_id: str = "worker-1",
+        *,
+        later: float = 0.0,
+        excluding: Collection[JobKind] = (),
+    ) -> Job:
         """작업 하나를 꺼낸다. `later`초 뒤의 시각에서 꺼내면 작업 담당 기록이 만료된 작업도
         꺼낸다.
 
@@ -224,7 +236,9 @@ class Pipeline:
         deadline = time.monotonic() + CLAIM_RETRY_SECONDS
         while True:
             async with self.unit_of_work.begin() as transaction:
-                job = await transaction.jobs.claim(worker_id, when, LEASE_SECONDS)
+                job = await transaction.jobs.claim(
+                    worker_id, when, LEASE_SECONDS, excluding=excluding
+                )
             if job is not None:
                 return job
             assert time.monotonic() < deadline, f"{CLAIM_RETRY_SECONDS}초 안에 꺼낼 작업이 없었다"

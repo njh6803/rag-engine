@@ -33,3 +33,15 @@ async def test_MCP_도구_목록에는_백업에_관한_도구가_없다(server:
             result = await client.list_tools()
 
     assert [tool.name for tool in result.tools if "backup" in tool.name.lower()] == []
+
+
+async def test_MCP_도구_목록에는_평가를_시작하거나_평가_세트를_고치는_도구가_없다(
+    server: RunningServer,
+) -> None:
+    async with httpx2.AsyncClient(
+        headers={"Authorization": f"Bearer {server.admin_token}"}
+    ) as http:
+        async with Client(streamable_http_client(server.mcp_url, http_client=http)) as client:
+            result = await client.list_tools()
+
+    assert [tool.name for tool in result.tools if "eval" in tool.name.lower()] == []

@@ -906,3 +906,21 @@ expect = "silent"
 note = "주 체크아웃의 워크트리 자리 밖에 판 워크트리에 들어갔다 — 목록이 붙일 접두를 몰라 적지 않는다"
 env = { CLAUDE_PROJECT_DIR = "${WORKTREE_SKILLS_REPO}" }
 payload = { session_id = "ea9c8772-0000-0000-0000-000000000005", cwd = "${MAIN_REPO}", hook_event_name = "PostToolUse", tool_name = "EnterWorktree", tool_input = { path = "${MAIN_REPO}" }, tool_response = { worktreePath = "${MAIN_REPO}", worktreeBranch = "main", message = "Entered worktree at “${MAIN_REPO}” on branch “main”." }, tool_use_id = "toolu_01Qjqeu14hRffGRpJVDuRNH0" }
+
+# --- hook_session_cloud_setup (SessionStart startup|resume|clear|fork) ---
+# 러너는 CLAUDE_CODE_REMOTE 를 벗긴다. 클라우드 사례만 env 로 그 값을 준다. 임시 저장소에는 준비가 필요한 파일이
+# .git 하나뿐이라 전체 기록과 origin/HEAD 단계만 돈다(uv, node, dockerd 를 띄우지 않는다).
+[[case]]
+hook = "hook_session_cloud_setup.py"
+expect = "context"
+contains = ["origin/HEAD 맞추기", "remote set-head origin --auto"]
+note = "클라우드 세션의 시작인데 저장소에 origin 이 없다 — origin/HEAD 를 맞추지 못한 까닭과 손으로 칠 명령을 알린다"
+env = { CLAUDE_CODE_REMOTE = "true", CLAUDE_PROJECT_DIR = "${WORK_REPO}" }
+payload = { session_id = "ea9c8772-0000-0000-0000-000000000006", cwd = "${WORK_REPO}", hook_event_name = "SessionStart", source = "startup" }
+
+[[case]]
+hook = "hook_session_cloud_setup.py"
+expect = "silent"
+note = "로컬 세션의 같은 시작(CLAUDE_CODE_REMOTE 없음) — 아무것도 하지 않는다"
+env = { CLAUDE_PROJECT_DIR = "${WORK_REPO}" }
+payload = { session_id = "ea9c8772-0000-0000-0000-000000000007", cwd = "${WORK_REPO}", hook_event_name = "SessionStart", source = "startup" }

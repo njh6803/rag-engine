@@ -1,8 +1,17 @@
 // 확인 필요 상자의 문장 규칙(티켓 02 "재색인 알림"). 서버가 주는 까닭 코드와 만드는 중인 버전의 진행을 화면의 말로 바꾼다.
 
 import { describe, expect, test } from "vitest";
-import { aBackupStatus, aBackupWarning, aKnowledgeBase } from "../testing/dashboard";
 import {
+  aBackupStatus,
+  aBackupWarning,
+  aDashboard,
+  aKnowledgeBase,
+  someFailedDocuments,
+} from "../testing/dashboard";
+import { anInstallation } from "../testing/knowledgeBases";
+import { aLastReindex, anIndexVersion } from "../testing/reindexHistory";
+import {
+  attentionItems,
   attentionRows,
   backupWarningRows,
   BLOCKED_TEXT,
@@ -241,5 +250,114 @@ describe("백업 경고 줄", () => {
 
   test("경고가 없으면 줄도 없다", () => {
     expect(backupWarningRows(aBackupStatus())).toEqual([]);
+  });
+});
+
+const CURRENT = anIndexVersion(2, { status: "current" });
+const KEPT = aLastReindex({ outcome: "kept", failed_searchable: 5 });
+
+const NONE_ENABLED = aBackupWarning({
+  kind: "none_enabled",
+  schedule_name: null,
+  at: null,
+  code: null,
+});
+
+/** 재색인이 실패해 옛 색인을 그대로 둔 지식베이스. `model` 은 지금 버전이 쓰는 임베딩 모델이다. */
+const keptKnowledgeBase = (
+  name: string,
+  reasons: ("chunker_changed" | "embedding_changed")[],
+  model: string,
+) =>
+  aKnowledgeBase({
+    name,
+    current_index_version: { ...CURRENT, embedding_model: model },
+    reindex_reasons: reasons,
+    last_reindex: KEPT,
+  });
+
+/** 상자의 줄을 "갈래 이름" 으로 적는다. */
+const linesOf = (items: ReturnType<typeof attentionItems>) =>
+  items.map((item) =>
+    item.kind === "backup"
+      ? `backup ${item.row.severity}`
+      : item.kind === "failed"
+        ? "failed"
+        : item.kind === "kept"
+          ? `kept ${item.kept.severity} ${item.knowledgeBase.name}`
+          : `${item.kind} ${item.knowledgeBase.name}`,
+  );
+
+const NO_FAILED = aDashboard().failed_documents;
+
+describe("확인 필요 상자의 차례", () => {
+  test("급한 정도가 먼저고, 같으면 재색인의 실패, 백업, 지식베이스의 줄 차례다", () => {
+    const items = attentionItems(
+      [
+        aKnowledgeBase({ name: "a", reindex_reasons: ["chunker_changed"] }),
+        aKnowledgeBase({ name: "b", building: BUILDING }),
+        keptKnowledgeBase("c", ["chunker_changed"], "BAAI/bge-m3"),
+        keptKnowledgeBase("d", ["embedding_changed"], "other/model"),
+        aKnowledgeBase({ name: "e", search_blocked: true }),
+      ],
+      anInstallation(),
+      aBackupStatus([aBackupWarning(), NONE_ENABLED]),
+      NO_FAILED,
+    );
+    expect(linesOf(items)).toEqual([
+      "kept danger d",
+      "backup danger",
+      "kept warning c",
+      "backup warning",
+      "needed a",
+      "blocked e",
+      "building b",
+    ]);
+  });
+
+  test("실패한 문서의 줄은 위험 줄 아래, 다른 경고 줄 위에 선다", () => {
+    const items = attentionItems(
+      [
+        aKnowledgeBase({ name: "a", reindex_reasons: ["chunker_changed"] }),
+        keptKnowledgeBase("c", ["chunker_changed"], "BAAI/bge-m3"),
+        keptKnowledgeBase("d", ["embedding_changed"], "other/model"),
+      ],
+      anInstallation(),
+      aBackupStatus([aBackupWarning(), NONE_ENABLED]),
+      someFailedDocuments(),
+    );
+    expect(linesOf(items)).toEqual([
+      "kept danger d",
+      "backup danger",
+      "failed",
+      "kept warning c",
+      "backup warning",
+      "needed a",
+    ]);
+  });
+
+  test("실패한 문서가 없으면 그 줄이 없다", () => {
+    const items = attentionItems([], anInstallation(), aBackupStatus(), NO_FAILED);
+    expect(linesOf(items)).toEqual([]);
+  });
+
+  test("옛 색인을 그대로 쓰는 지식베이스는 필요 줄 대신 서고 멈춤 줄은 따로 선다", () => {
+    const items = attentionItems(
+      [{ ...keptKnowledgeBase("c", ["chunker_changed"], "BAAI/bge-m3"), search_blocked: true }],
+      anInstallation(),
+      aBackupStatus(),
+      NO_FAILED,
+    );
+    expect(linesOf(items)).toEqual(["kept warning c", "blocked c"]);
+  });
+
+  test("줄마다 열쇠가 다르다", () => {
+    const items = attentionItems(
+      [aKnowledgeBase({ name: "c", building: BUILDING, search_blocked: true })],
+      anInstallation(),
+      aBackupStatus([aBackupWarning(), aBackupWarning()]),
+      NO_FAILED,
+    );
+    expect(new Set(items.map((item) => item.key)).size).toBe(4);
   });
 });

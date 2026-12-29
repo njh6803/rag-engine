@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 결과 카드, 합쳐진 칸이 있는 표</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="font-family: var(--sans); color: var(--text);">
+<x-import component-from-global-scope="AgentOsUi.Card" padding="4">
+<article class="flex flex-col gap-2">
+<div class="flex items-center gap-3 text-small"><span class="font-mono text-mono font-medium">{{ rank }}위</span><span class="font-mono text-mono">점수 {{ score }}</span></div>
+<a href="#" class="text-body font-medium" style="width: fit-content; color: var(--accent);">2025년 지원금 사업 평가 보고서.hwp</a>
+<p class="text-small text-text-muted" style="margin: 0;"><span class="font-mono text-mono">nas-policies</span>, 키 <span class="font-mono text-mono" style="overflow-wrap: anywhere;">policies/지원금/2025년 지원금 사업 평가 보고서.hwp</span></p>
+<p class="text-small" style="margin: 0;">7쪽, 2. 추진 결과 &gt; 2.1 권역별 실적, 표</p>
+<p class="flex items-center gap-2 flex-wrap text-small" style="margin: 0;"><span>전사 공통</span><dc-import name="cmp-scope" scope="all" note="" hint-size="140px,20px"></dc-import></p>
+<sc-if value="{{ hasHead }}" hint-placeholder-val="{{ true }}">
+<div class="flex items-center justify-between gap-3" style="min-height: 28px;">
+<span class="text-small font-medium" style="display: {{ titleShow }};">권역별 발급 현황</span>
+<span class="text-small text-text-muted" style="display: {{ rawShow }};">MCP 클라이언트가 받는 글</span>
+<sc-if value="{{ both }}" hint-placeholder-val="{{ true }}"><div role="group" aria-label="표 보기" class="flex shrink-0" style="border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg-raised); overflow: hidden;"><button type="button" aria-pressed="{{ onTable }}" onClick="{{ pickTable }}" class="text-small" style="height: 26px; padding: 0 var(--spacing-2); border: 0; font-family: inherit; white-space: nowrap; cursor: pointer; border-right: 1px solid var(--border); background: {{ tBg }}; color: {{ tFg }}; font-weight: {{ tFw }};">표</button><button type="button" aria-pressed="{{ onRaw }}" onClick="{{ pickRaw }}" class="text-small" style="height: 26px; padding: 0 var(--spacing-2); border: 0; font-family: inherit; white-space: nowrap; cursor: pointer; background: {{ rBg }}; color: {{ rFg }}; font-weight: {{ rFw }};">글자 그대로</button></div></sc-if>
+</div>
+</sc-if>
+<div style="display: {{ tableShow }}; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);">
+<table class="t w-full text-table" aria-label="권역별 발급 현황" style="min-width: 340px; border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 26%; height: 28px; padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg-raised); text-align: left;">권역</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 26%; height: 28px; padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg-raised); text-align: left;">시도</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 24%; height: 28px; padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg-raised); text-align: right;">신청</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 24%; height: 28px; padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg-raised); text-align: right;">발급</th></tr></thead>
+<tbody>
+<tr><td rowspan="2" style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); vertical-align: top;">수도권</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">서울</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">18,204</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">17,951</span></td></tr>
+<tr><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">21,930</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">21,544</span></td></tr>
+<tr><td rowspan="2" style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); vertical-align: top;">충청권</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">대전</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">2,610</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">2,588</span></td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">세종</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">911</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">905</span></td></tr>
+<tr style="display: {{ more }};"><td colspan="2" style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">합계</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">43,655</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">42,988</span></td></tr>
+</tbody>
+</table>
+<p class="text-small text-text-muted" style="display: {{ restShow }}; margin: 0; padding: var(--spacing-1) var(--spacing-3);">2행이 더 있습니다</p>
+</div>
+<div style="display: {{ rawShow }}; padding: var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><pre class="font-mono text-mono" aria-label="조각의 글자 그대로" style="margin: 0; display: {{ rawBox }}; -webkit-line-clamp: {{ rawLines }}; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere;">권역별 발급 현황
+&lt;table&gt;
+&lt;tr&gt;&lt;th&gt;권역&lt;/th&gt;&lt;th&gt;시도&lt;/th&gt;&lt;th&gt;신청&lt;/th&gt;&lt;th&gt;발급&lt;/th&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td rowspan="2"&gt;수도권&lt;/td&gt;&lt;td&gt;서울&lt;/td&gt;&lt;td&gt;18,204&lt;/td&gt;&lt;td&gt;17,951&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;경기&lt;/td&gt;&lt;td&gt;21,930&lt;/td&gt;&lt;td&gt;21,544&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td rowspan="2"&gt;충청권&lt;/td&gt;&lt;td&gt;대전&lt;/td&gt;&lt;td&gt;2,610&lt;/td&gt;&lt;td&gt;2,588&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;세종&lt;/td&gt;&lt;td&gt;911&lt;/td&gt;&lt;td&gt;905&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td colspan="2"&gt;합계&lt;/td&gt;&lt;td&gt;43,655&lt;/td&gt;&lt;td&gt;42,988&lt;/td&gt;&lt;/tr&gt;
+&lt;/table&gt;</pre></div>
+<div class="flex items-center gap-4 flex-wrap text-small"><button type="button" aria-expanded="{{ open }}" onClick="{{ toggle }}" class="text-small" style="padding: 0; border: 0; background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">{{ moreLabel }}</button><span class="text-text-muted">갱신 <span class="font-mono text-mono">2026-02-27</span></span><span class="text-text-muted">확인 주기 없음</span></div>
+</article>
+</x-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view": {"editor": "enum", "options": ["raw", "table", "both"], "default": "both"}, "tab": {"editor": "enum", "options": ["table", "raw"], "default": "table"}, "open": {"editor": "boolean", "default": false}, "rank": {"editor": null, "default": "1"}, "score": {"editor": null, "default": "0.84"}, "$preview": {"width": 680, "height": 380}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const view = this.props.view ?? 'both';
+    const st = this.state ?? {};
+    const open = st.open ?? this.props.open ?? false;
+    const tab = view === 'raw' ? 'raw' : view === 'table' ? 'table' : st.tab ?? this.props.tab ?? 'table';
+    const onTable = tab === 'table';
+    const tone = (on) => (on ? ['var(--bg-selected)', 'var(--text)', 'var(--font-weight-medium)'] : ['transparent', 'var(--text-muted)', 'var(--font-weight-regular)']);
+    const t = tone(onTable);
+    const r = tone(!onTable);
+    return {
+      yes: true, no: false,
+      rank: this.props.rank ?? '1', score: this.props.score ?? '0.84',
+      both: view === 'both', hasHead: view !== 'raw',
+      onTable, onRaw: !onTable,
+      titleShow: onTable ? 'inline' : 'none',
+      tableShow: onTable ? 'block' : 'none',
+      rawShow: onTable ? 'none' : 'block',
+      rawBox: open ? 'block' : '-webkit-box', rawLines: open ? 'none' : '5',
+      more: open ? 'table-row' : 'none', restShow: open ? 'none' : 'block',
+      open, moreLabel: open ? '접기' : '더 보기',
+      toggle: () => this.setState({ open: !open }),
+      pickTable: () => this.setState({ tab: 'table' }),
+      pickRaw: () => this.setState({ tab: 'raw' }),
+      tBg: t[0], tFg: t[1], tFw: t[2], rBg: r[0], rFg: r[1], rFw: r[2]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -29,6 +29,8 @@ REQUIRED = {
     "RAG_DATA_DIR": "/data",
     "RAG_BACKUP_DIR": "/backups",
     "RAG_ALLOWED_HOSTS": "rag.example.org",
+    "RAG_QDRANT_URL": "http://qdrant:6333",
+    "RAG_QDRANT_API_KEY": "SECRET-QDRANT-KEY",
 }
 MARKER = "표지-ZXQ-비밀"
 
@@ -60,14 +62,21 @@ def test_설정의_모든_칸이_셋_가운데_하나로_분류돼_있다() -> N
 
 
 def test_분류는_명세의_목록과_같다() -> None:
-    assert _handled(Handling.WITHHELD) == {"database_url", "pg_tools_prefix"}
+    assert _handled(Handling.WITHHELD) == {
+        "database_url",
+        "pg_tools_prefix",
+        "qdrant_api_key",
+        "judge_api_key",
+    }
     assert _handled(Handling.HOST_PORT) == {
         "default_embedding_url",
         "default_reranker_url",
         "admin_page_url",
+        "qdrant_url",
+        "judge_url",
     }
-    assert len(_handled(Handling.VERBATIM)) == 41
-    assert len(Settings.model_fields) == 46
+    assert len(_handled(Handling.VERBATIM)) == 44
+    assert len(Settings.model_fields) == 53
 
 
 def test_분류가_없는_설정은_싣지_않고_싣지_않은_이름에_든다(
@@ -91,11 +100,39 @@ def test_싣지_않는_설정은_값이_없고_이름만_싣지_않은_목록에
 
     report = diag_settings_report(settings, {})
 
-    assert report.withheld == ("RAG_DATABASE_URL", "RAG_PG_TOOLS_PREFIX")
+    assert report.withheld == (
+        "RAG_DATABASE_URL",
+        "RAG_JUDGE_API_KEY",
+        "RAG_PG_TOOLS_PREFIX",
+        "RAG_QDRANT_API_KEY",
+    )
     assert "RAG_DATABASE_URL" not in _values(report)
     assert "RAG_PG_TOOLS_PREFIX" not in _values(report)
     text = json.dumps(settings_document(report), ensure_ascii=False)
     assert "SECRET-PASSWORD" not in text
+    assert "SECRET-QDRANT-KEY" not in text
+    assert MARKER not in text
+
+
+def test_판정기의_설정은_모델을_그대로_주소는_호스트와_포트만_싣고_키는_이름만_싣는다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = _settings(
+        monkeypatch,
+        RAG_JUDGE_URL=f"https://user:{MARKER}@llm.example.org/v1?token={MARKER}",
+        RAG_JUDGE_MODEL="claude-test",
+        RAG_JUDGE_API_KEY=MARKER,
+    )
+
+    report = diag_settings_report(settings, dict(os.environ))
+
+    values = _values(report)
+    assert values["RAG_JUDGE_URL"] == SettingValue(
+        "RAG_JUDGE_URL", "llm.example.org:443", None, None
+    )
+    assert values["RAG_JUDGE_MODEL"] == SettingValue("RAG_JUDGE_MODEL", "claude-test", None, None)
+    assert "RAG_JUDGE_API_KEY" in report.withheld
+    text = json.dumps(settings_document(report), ensure_ascii=False)
     assert MARKER not in text
 
 
@@ -167,6 +204,7 @@ def test_주소에서_사용자_이름과_비밀번호와_경로와_질의_인�
         RAG_DEFAULT_EMBEDDING_URL=f"http://user:{MARKER}@embedding:8080/path/x?token={MARKER}#f",
         RAG_DEFAULT_RERANKER_URL="https://reranker.example.org/v1",
         RAG_ADMIN_PAGE_URL="http://admin:3000",
+        RAG_QDRANT_URL=f"https://u:{MARKER}@vectors.example.org:6333/x?k={MARKER}",
     )
 
     report = diag_settings_report(settings, {})
@@ -175,6 +213,7 @@ def test_주소에서_사용자_이름과_비밀번호와_경로와_질의_인�
     assert values["RAG_DEFAULT_EMBEDDING_URL"].value == "embedding:8080"
     assert values["RAG_DEFAULT_RERANKER_URL"].value == "reranker.example.org:443"
     assert values["RAG_ADMIN_PAGE_URL"].value == "admin:3000"
+    assert values["RAG_QDRANT_URL"].value == "vectors.example.org:6333"
     assert MARKER not in json.dumps(settings_document(report), ensure_ascii=False)
 
 

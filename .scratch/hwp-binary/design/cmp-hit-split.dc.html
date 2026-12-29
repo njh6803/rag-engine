@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 결과 카드, 나뉜 표의 조각</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="font-family: var(--sans); color: var(--text);">
+<x-import component-from-global-scope="AgentOsUi.Card" padding="4">
+<article class="flex flex-col gap-2">
+<div class="flex items-center gap-3 text-small"><span class="font-mono text-mono font-medium">{{ rank }}위</span><span class="font-mono text-mono">점수 {{ score }}</span></div>
+<a href="#" class="text-body font-medium" style="width: fit-content; color: var(--accent);">2026년 하반기 지원금 발급 결과.hwp</a>
+<p class="text-small text-text-muted" style="margin: 0;"><span class="font-mono text-mono">nas-policies</span>, 키 <span class="font-mono text-mono" style="overflow-wrap: anywhere;">policies/지원금/2026년 하반기 지원금 발급 결과.hwp</span></p>
+<p class="text-small" style="margin: 0;">12쪽, 붙임 2. 시군구별 발급 현황, 표 36~47행</p>
+<p class="flex items-center gap-2 flex-wrap text-small" style="margin: 0;"><span>전사 공통</span><dc-import name="cmp-scope" scope="all" note="" hint-size="140px,20px"></dc-import></p>
+<sc-if value="{{ hasHead }}" hint-placeholder-val="{{ true }}">
+<div class="flex items-center justify-between gap-3" style="min-height: 28px;">
+<span class="text-small font-medium" style="display: {{ titleShow }};">시군구별 발급 현황</span>
+<span class="text-small text-text-muted" style="display: {{ rawShow }};">MCP 클라이언트가 받는 글</span>
+<sc-if value="{{ both }}" hint-placeholder-val="{{ true }}"><div role="group" aria-label="표 보기" class="flex shrink-0" style="border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg-raised); overflow: hidden;"><button type="button" aria-pressed="{{ onTable }}" onClick="{{ pickTable }}" class="text-small" style="height: 26px; padding: 0 var(--spacing-2); border: 0; font-family: inherit; white-space: nowrap; cursor: pointer; border-right: 1px solid var(--border); background: {{ tBg }}; color: {{ tFg }}; font-weight: {{ tFw }};">표</button><button type="button" aria-pressed="{{ onRaw }}" onClick="{{ pickRaw }}" class="text-small" style="height: 26px; padding: 0 var(--spacing-2); border: 0; font-family: inherit; white-space: nowrap; cursor: pointer; background: {{ rBg }}; color: {{ rFg }}; font-weight: {{ rFw }};">글자 그대로</button></div></sc-if>
+</div>
+</sc-if>
+<div style="display: {{ tableShow }}; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);">
+<table class="t w-full text-table" aria-label="시군구별 발급 현황 36~47행" style="min-width: 340px; border-collapse: separate; border-spacing: 0; overflow: clip;">
+<thead><tr><th scope="col" class="text-small font-medium text-text-muted" style="width: 34%; height: 28px; padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg-raised); text-align: left;">시군구</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 18%; height: 28px; padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg-raised); text-align: right;">신청</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 18%; height: 28px; padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg-raised); text-align: right;">발급</th><th scope="col" class="text-small font-medium text-text-muted" style="width: 30%; height: 28px; padding: 0 var(--spacing-3); white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--bg-raised); text-align: left;">담당 부서</th></tr></thead>
+<tbody>
+<tr><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 수원시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,812</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,774</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">복지정책과</td></tr>
+<tr><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 성남시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,465</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,440</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">복지정책과</td></tr>
+<tr><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 의정부시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">748</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">731</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">사회복지과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 안양시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">910</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">899</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">복지정책과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 부천시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,127</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,103</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">복지정책과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 광명시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">504</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">497</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">사회복지과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 평택시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">856</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">838</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">복지정책과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 동두천시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">118</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">115</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">복지지원과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 안산시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,140</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,117</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">사회복지과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 고양시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,371</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">1,346</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">복지정책과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 과천시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">96</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">95</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">사회복지과</td></tr>
+<tr style="display: {{ more }};"><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">경기 구리시</td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">374</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border); text-align: right;"><span class="font-mono text-mono">368</span></td><td style="padding: var(--spacing-1) var(--spacing-3); border-bottom: 1px solid var(--border);">복지정책과</td></tr>
+</tbody>
+</table>
+<p class="text-small text-text-muted" style="display: {{ restShow }}; margin: 0; padding: var(--spacing-1) var(--spacing-3);">9행이 더 있습니다</p>
+</div>
+<div style="display: {{ rawShow }}; padding: var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg);"><pre class="font-mono text-mono" aria-label="조각의 글자 그대로" style="margin: 0; display: {{ rawBox }}; -webkit-line-clamp: {{ rawLines }}; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere;">시군구별 발급 현황
+| 시군구 | 신청 | 발급 | 담당 부서 |
+| --- | --- | --- | --- |
+| 경기 수원시 | 1,812 | 1,774 | 복지정책과 |
+| 경기 성남시 | 1,465 | 1,440 | 복지정책과 |
+| 경기 의정부시 | 748 | 731 | 사회복지과 |
+| 경기 안양시 | 910 | 899 | 복지정책과 |
+| 경기 부천시 | 1,127 | 1,103 | 복지정책과 |
+| 경기 광명시 | 504 | 497 | 사회복지과 |
+| 경기 평택시 | 856 | 838 | 복지정책과 |
+| 경기 동두천시 | 118 | 115 | 복지지원과 |
+| 경기 안산시 | 1,140 | 1,117 | 사회복지과 |
+| 경기 고양시 | 1,371 | 1,346 | 복지정책과 |
+| 경기 과천시 | 96 | 95 | 사회복지과 |
+| 경기 구리시 | 374 | 368 | 복지정책과 |</pre></div>
+<div class="flex items-center gap-4 flex-wrap text-small"><button type="button" aria-expanded="{{ open }}" onClick="{{ toggle }}" class="text-small" style="padding: 0; border: 0; background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">{{ moreLabel }}</button><span class="text-text-muted">갱신 <span class="font-mono text-mono">2026-12-11</span></span><span class="text-text-muted">확인 주기 없음</span></div>
+</article>
+</x-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view": {"editor": "enum", "options": ["raw", "table", "both"], "default": "both"}, "tab": {"editor": "enum", "options": ["table", "raw"], "default": "table"}, "open": {"editor": "boolean", "default": false}, "rank": {"editor": null, "default": "1"}, "score": {"editor": null, "default": "0.84"}, "$preview": {"width": 680, "height": 380}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const view = this.props.view ?? 'both';
+    const st = this.state ?? {};
+    const open = st.open ?? this.props.open ?? false;
+    const tab = view === 'raw' ? 'raw' : view === 'table' ? 'table' : st.tab ?? this.props.tab ?? 'table';
+    const onTable = tab === 'table';
+    const tone = (on) => (on ? ['var(--bg-selected)', 'var(--text)', 'var(--font-weight-medium)'] : ['transparent', 'var(--text-muted)', 'var(--font-weight-regular)']);
+    const t = tone(onTable);
+    const r = tone(!onTable);
+    return {
+      yes: true, no: false,
+      rank: this.props.rank ?? '1', score: this.props.score ?? '0.84',
+      both: view === 'both', hasHead: view !== 'raw',
+      onTable, onRaw: !onTable,
+      titleShow: onTable ? 'inline' : 'none',
+      tableShow: onTable ? 'block' : 'none',
+      rawShow: onTable ? 'none' : 'block',
+      rawBox: open ? 'block' : '-webkit-box', rawLines: open ? 'none' : '5',
+      more: open ? 'table-row' : 'none', restShow: open ? 'none' : 'block',
+      open, moreLabel: open ? '접기' : '더 보기',
+      toggle: () => this.setState({ open: !open }),
+      pickTable: () => this.setState({ tab: 'table' }),
+      pickRaw: () => this.setState({ tab: 'raw' }),
+      tBg: t[0], tFg: t[1], tFw: t[2], rBg: r[0], rFg: r[1], rFw: r[2]
+    };
+  }
+}
+</script>
+</body>
+</html>

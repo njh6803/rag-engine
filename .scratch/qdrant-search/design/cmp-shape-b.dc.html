@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 표 모양, 설명이 붙은 선택지</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="font-family: var(--sans); color: var(--text);">
+<fieldset aria-describedby="shape-foot" class="flex flex-col gap-2" style="margin: 0; padding: 0; border: 0; min-width: 0;">
+<legend class="text-small font-medium" style="float: left; width: 100%; padding: 0; margin: 0;">표 모양</legend>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: {{ aLine }}; border-radius: var(--radius-m); background: {{ aBg }}; cursor: pointer;"><input type="radio" name="table-shape" value="md" checked="{{ md }}" onChange="{{ pickMd }}" style="flex-shrink: 0; margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1" style="flex: 1 1 0; min-width: 0;"><span class="text-body font-medium">마크다운</span><span class="text-small text-text-muted">모든 표를 칸마다 |로 나누어 적습니다. 세로로 합쳐진 칸의 짧은 글은 행마다 되풀이해 적어, 행 하나만 봐도 어느 구분에 드는지 보입니다.</span></span></label>
+<label class="flex items-start gap-3" style="padding: var(--spacing-3); border: {{ bLine }}; border-radius: var(--radius-m); background: {{ bBg }}; cursor: pointer;"><input type="radio" name="table-shape" value="html" checked="{{ html }}" onChange="{{ pickHtml }}" style="flex-shrink: 0; margin: 3px 0 0; accent-color: var(--accent);"><span class="flex flex-col gap-1" style="flex: 1 1 0; min-width: 0;"><span class="text-body font-medium">병합된 표는 HTML</span><span class="text-small text-text-muted">합쳐진 칸이 있는 표만 HTML로 적어 칸이 어디까지 걸쳤는지 남깁니다. 보고서의 그런 표는 토큰이 마크다운의 약 1.5배 들어 조각 하나에 담기는 행이 줄어듭니다. 칸이 많이 합쳐진 서식은 마크다운과 거의 같게 듭니다.</span></span></label>
+<p id="shape-foot" class="text-small text-text-muted" style="margin: 0;">합쳐진 칸이 없는 표와 PDF의 표는 어느 쪽을 골라도 마크다운으로 적습니다.</p>
+</fieldset>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"value": {"editor": "enum", "options": ["md", "html"], "default": "md"}, "$preview": {"width": 560, "height": 256}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const value = (this.state && this.state.value) || this.props.value || 'md';
+    const md = value !== 'html';
+    const box = (on) => (on ? ['1px solid var(--accent)', 'var(--bg-selected)'] : ['1px solid var(--border-control)', 'var(--bg)']);
+    const a = box(md);
+    const b = box(!md);
+    return {
+      yes: true, no: false, value, md, html: !md,
+      aLine: a[0], aBg: a[1], bLine: b[0], bBg: b[1],
+      pick: (e) => this.setState({ value: e.target.value }),
+      pickMd: () => this.setState({ value: 'md' }),
+      pickHtml: () => this.setState({ value: 'html' })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>문서 하나: 오래된 문서</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="documents" admin="{{ yes }}" hint-size="232px,320px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--spacing-8);">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-6);">
+<div class="flex flex-col gap-3">
+<a href="#" class="flex items-center gap-1 text-body" style="width: fit-content; text-decoration: none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="m15 18-6-6 6-6"></path></svg>문서 목록</a>
+<header class="flex items-start justify-between gap-4 flex-wrap">
+<div class="flex flex-col gap-1 min-w-0">
+<sc-if value="{{ contract }}" hint-placeholder-val="{{ true }}">
+<div class="flex items-center gap-3 flex-wrap"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">표준 용역 계약서.pdf</h1><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">원천 <span class="font-mono text-mono">nas-legal</span>, 키 <span class="font-mono text-mono">legal/서식/표준 용역 계약서.pdf</span></p>
+</sc-if>
+<sc-if value="{{ notice }}" hint-placeholder-val="{{ false }}">
+<div class="flex items-center gap-3 flex-wrap"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">설계 변경 절차</h1><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">원천 <span class="font-mono text-mono">groupware-push</span>, 키 <span class="font-mono text-mono">board/design/0417</span></p>
+</sc-if>
+<sc-if value="{{ isBlocked }}" hint-placeholder-val="{{ false }}">
+<div class="flex items-center gap-3 flex-wrap"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">2027년 조직 개편 안내</h1><dc-import name="cmp-badge" state="withdrawn" hint-size="100px,22px"></dc-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">원천 <span class="font-mono text-mono">groupware-push</span>, 키 <span class="font-mono text-mono">board/notice/2051</span></p>
+</sc-if>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary">원본 내려받기</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" disabled="{{ yes }}">다시 수집</x-import>
+</div>
+</header>
+<dl class="flex flex-wrap text-body" style="margin: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">그룹</dt><dd style="margin: 0;"><a href="{{ groupHref }}">{{ groupName }}</a></dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">형식</dt><dd style="margin: 0;">{{ format }}</dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">크기</dt><dd class="font-mono text-mono" style="margin: 0;">{{ size }}</dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">지식베이스</dt>
+<sc-if value="{{ contract }}" hint-placeholder-val="{{ true }}"><dd style="margin: 0;">전사 지식 색인 버전 <span class="font-mono text-mono">3</span>에서 검색됩니다</dd><dd style="margin: 0;">영업 지원 색인 버전 <span class="font-mono text-mono">1</span>에서 검색됩니다</dd></sc-if>
+<sc-if value="{{ isBlocked }}" hint-placeholder-val="{{ false }}"><dd class="text-text-muted" style="margin: 0;">검색되지 않습니다</dd></sc-if>
+<sc-if value="{{ notice }}" hint-placeholder-val="{{ false }}"><dd style="margin: 0;">개발 문서 색인 버전 <span class="font-mono text-mono">2</span>에서 검색됩니다</dd></sc-if>
+</div>
+</dl>
+<p class="text-small text-text-muted" style="margin: 0;">다시 수집은 실패했거나 건너뛴 문서에만 씁니다.</p>
+</div>
+
+<sc-if value="{{ refused }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Alert" tone="warning" title="확인하지 않았습니다">이 화면을 연 뒤에 원천에서 새 내용이 들어왔습니다. 새 내용으로 다시 읽었으니 살펴보고, 맞으면 확인함을 다시 누르세요.</x-import></sc-if>
+
+<sc-if value="{{ isBlocked }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Alert" tone="warning" title="검색에서 내린 문서입니다">
+<div class="flex flex-col gap-2">
+<p style="margin: 0;">원천 <span class="font-mono text-mono">groupware-push</span>가 <span class="font-mono text-mono">2026-12-23 09:12</span>에 볼 수 있는 대상을 붙여 이 문서를 다시 보냈습니다. 전사 공통은 공개 범위가 '누구나'라서 대상이 붙은 문서를 받지 않습니다. 새 내용은 받지 않았고, 전에 받은 내용도 검색에 나오지 않습니다.</p>
+<p style="margin: 0;">다시 보이게 하려면 <a href="#">전사 공통의 공개 범위</a>를 좁히거나 원천에서 공개 범위를 좁힌 다른 그룹으로 정한 뒤, 원천이 대상을 붙인 채로 이 문서를 다시 보내게 하세요.</p>
+</div>
+</x-import></sc-if>
+
+<section aria-labelledby="h-access" style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1" style="padding: var(--spacing-4);">
+<h2 id="h-access" class="text-body font-semibold" style="margin: 0;">볼 수 있는 대상</h2>
+<p class="text-body text-text-muted" style="margin: 0;">{{ accessText }}</p>
+</div>
+<dl class="flex flex-wrap text-body" style="margin: 0; border-top: 1px solid var(--border);">
+<div class="flex flex-col gap-1" style="flex: 1 1 300px; min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">그룹의 공개 범위</dt><dd class="flex items-center gap-2 flex-wrap" style="margin: 0; min-height: 26px;"><a href="{{ groupHref }}">{{ groupName }}</a><dc-import name="cmp-scope" scope="{{ groupScope }}" note="{{ groupNote }}" hint-size="140px,20px"></dc-import></dd></div>
+<div class="flex flex-col gap-1" style="flex: 1 1 300px; min-width: 0; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">이 문서에 붙은 대상</dt>
+<sc-if value="{{ hasTargets }}" hint-placeholder-val="{{ false }}"><dd class="flex flex-col gap-2" style="margin: 0;"><span class="flex items-center gap-1 flex-wrap"><span class="text-small text-text-muted" style="flex: 0 0 64px;">접근 그룹</span><span class="text-small" style="display: inline-flex; align-items: center; height: 26px; box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); white-space: nowrap;">설계팀</span><span class="text-small" style="display: inline-flex; align-items: center; height: 26px; box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); white-space: nowrap;">품질팀</span></span><span class="flex items-center gap-1 flex-wrap"><span class="text-small text-text-muted" style="flex: 0 0 64px;">개인</span><span class="font-mono text-mono" style="display: inline-flex; align-items: center; height: 26px; box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); white-space: nowrap;">20210456</span></span></dd></sc-if>
+<sc-if value="{{ noTargets }}" hint-placeholder-val="{{ true }}"><dd class="flex items-center" style="margin: 0; min-height: 26px;"><span class="text-text-muted">{{ noTargetsText }}</span></dd></sc-if>
+</div>
+</dl>
+<sc-if value="{{ hasTargets }}" hint-placeholder-val="{{ false }}"><p class="text-small text-text-muted" style="margin: 0; padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--border);">대상은 원천 <span class="font-mono text-mono">groupware-push</span>가 정해 보낸 값입니다. 바꾸려면 원천에서 수정해 다시 보냅니다. 이 화면에서는 수정할 수 없습니다.</p></sc-if>
+</section>
+
+<section aria-labelledby="h-review" style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex items-start justify-between gap-4 flex-wrap" style="padding: var(--spacing-4);">
+<div class="flex flex-col gap-1" style="flex: 1 1 280px; min-width: 0; max-width: 640px;">
+<div class="flex items-center gap-3"><h2 id="h-review" class="text-body font-semibold" style="margin: 0;">내용 확인</h2><sc-if value="{{ stale }}" hint-placeholder-val="{{ true }}"><dc-import name="cmp-stale" hint-size="54px,20px"></dc-import></sc-if></div>
+<p class="text-body text-text-muted" style="margin: 0;">{{ sentence }}<sc-if value="{{ noCycle }}" hint-placeholder-val="{{ false }}"> <a href="#">그룹에서 확인 주기 정하기</a></sc-if></p>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<sc-if value="{{ hasChecked }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">확인 취소</x-import></sc-if>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="{{ confirmVariant }}" type="button">확인함</x-import>
+</div>
+</div>
+<dl class="flex flex-wrap text-body" style="margin: 0; border-top: 1px solid var(--border);">
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">갱신</dt><dd style="margin: 0;"><span class="font-mono text-mono">{{ updated }}</span></dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">확인한 날</dt><dd style="margin: 0;"><sc-if value="{{ hasChecked }}" hint-placeholder-val="{{ false }}"><span class="font-mono text-mono">{{ checked }}</span></sc-if><sc-if value="{{ notChecked }}" hint-placeholder-val="{{ true }}"><span class="text-text-muted">없음</span></sc-if></dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">확인 주기</dt><dd style="margin: 0;"><sc-if value="{{ hasCycle }}" hint-placeholder-val="{{ true }}"><span class="font-mono text-mono">{{ cycle }}</span>일, <a href="{{ groupHref }}">{{ groupName }} 그룹</a></sc-if><sc-if value="{{ noCycle }}" hint-placeholder-val="{{ false }}"><span class="text-text-muted">없음</span></sc-if></dd></div>
+<div class="flex flex-col gap-1" style="flex: 1 1 200px; min-width: 0; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">시행일</dt><dd class="flex items-center gap-3 flex-wrap" style="margin: 0;"><sc-if value="{{ hasEffective }}" hint-placeholder-val="{{ false }}"><span class="font-mono text-mono">{{ effective }}</span></sc-if><sc-if value="{{ noEffective }}" hint-placeholder-val="{{ true }}"><span class="text-text-muted">없음</span></sc-if><sc-if value="{{ canWrite }}" hint-placeholder-val="{{ true }}"><button type="button" class="text-body" style="padding: 0; border: 0; background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">시행일 적기</button></sc-if><sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><button type="button" class="text-body" style="padding: 0; border: 0; background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">수정</button></sc-if><sc-if value="{{ fromSource }}" hint-placeholder-val="{{ false }}"><span class="text-small text-text-muted">원천이 보낸 값입니다. 원천에서 수정합니다.</span></sc-if></dd></div>
+</dl>
+</section>
+
+<div class="flex flex-wrap items-start" style="gap: var(--spacing-8);">
+<section aria-label="문서 내용" style="flex: 3 1 420px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-l); overflow: hidden; background: var(--bg-raised);">
+<div role="tablist" aria-label="문서 보기" class="flex gap-4" style="padding: 0 var(--spacing-4); border-bottom: 1px solid var(--border); background: var(--bg-raised);">
+<a href="#" role="tab" aria-selected="true" class="text-body flex items-center" style="height: var(--control-h); padding: 0 var(--spacing-1); margin-bottom: -1px; border-bottom: 2px solid var(--accent); color: var(--text); font-weight: var(--font-weight-medium); text-decoration: none;">파싱 결과</a>
+<a href="#" role="tab" aria-selected="false" class="text-body flex items-center" style="height: var(--control-h); padding: 0 var(--spacing-1); margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-muted); text-decoration: none;">원본</a>
+</div>
+
+<sc-if value="{{ contract }}" hint-placeholder-val="{{ true }}">
+<div class="flex flex-col gap-3 text-body" style="padding: var(--spacing-4) var(--spacing-6);">
+<p class="text-small text-text-muted" style="margin: 0;">3쪽</p>
+<h2 class="text-body font-semibold" style="margin: 0;">제5조 (대금의 지급)</h2>
+<p style="margin: 0;">갑은 을에게 용역 대금을 다음과 같이 지급한다.</p>
+<h3 class="text-body font-medium" style="margin: 0;">1. 착수금</h3>
+<p style="margin: 0;">계약 체결일로부터 14일 안에 총 대금의 30%를 지급한다.</p>
+<div style="position: relative; padding: var(--spacing-3); border-left: 2px solid var(--accent); border-radius: var(--radius-s); background: var(--bg-selected);">
+<span class="text-badge font-mono" style="position: absolute; top: var(--spacing-1); right: var(--spacing-2); color: var(--text-muted);">조각 12</span>
+<h3 class="text-body font-medium" style="margin: var(--spacing-3) 0 0;">2. 중도금</h3>
+<p style="margin: var(--spacing-2) 0 0;">중간 산출물을 검수한 날로부터 30일 안에 총 대금의 40%를 지급한다.</p>
+<h3 class="text-body font-medium" style="margin: var(--spacing-3) 0 0;">3. 잔금</h3>
+<p style="margin: var(--spacing-2) 0 0;">최종 산출물을 검수한 날로부터 30일 안에 나머지 30%를 지급한다.</p>
+</div>
+<p class="text-small text-text-muted" style="margin: var(--spacing-2) 0 0;">4쪽</p>
+<h2 class="text-body font-semibold" style="margin: 0;">제6조 (지체상금)</h2>
+<p style="margin: 0;">을이 납기를 지키지 못하면 늦어진 날마다 계약 금액의 1,000분의 1을 지체상금으로 낸다.</p>
+<h2 class="text-body font-semibold" style="margin: 0;">제7조 (계약의 해지)</h2>
+<p style="margin: 0;">갑과 을은 상대방이 계약을 어기고 {{ cure }}일 안에 바로잡지 않으면 서면으로 알리고 계약을 해지할 수 있다.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isBlocked }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-3 text-body" style="padding: var(--spacing-4) var(--spacing-6);">
+<p class="text-small text-text-muted" style="margin: 0;">전에 받은 내용입니다. 검색에는 나오지 않습니다.</p>
+<h2 class="text-body font-semibold" style="margin: 0;">2027년 조직 개편 안내</h2>
+<p style="margin: 0;">2027년 1월 2일부터 본부 두 곳의 이름과 맡은 일이 바뀝니다. 바뀌는 본부의 직원은 12월 30일까지 자리를 옮깁니다.</p>
+<h2 class="text-body font-semibold" style="margin: 0;">문의</h2>
+<p style="margin: 0;">조직 개편에 관한 질문은 경영지원팀으로 보내 주세요.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ notice }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-3 text-body" style="padding: var(--spacing-4) var(--spacing-6);">
+<h2 class="text-body font-semibold" style="margin: 0;">1. 적용</h2>
+<p style="margin: 0;">이 절차는 양산에 들어간 제품의 도면과 부품 목록을 바꿀 때 적용한다. 시제품 단계의 변경은 담당 팀 안에서 정한다.</p>
+<div style="position: relative; padding: var(--spacing-3); border-left: 2px solid var(--accent); border-radius: var(--radius-s); background: var(--bg-selected);">
+<span class="text-badge font-mono" style="position: absolute; top: var(--spacing-1); right: var(--spacing-2); color: var(--text-muted);">조각 2</span>
+<h2 class="text-body font-semibold" style="margin: var(--spacing-3) 0 0;">2. 요청</h2>
+<p style="margin: var(--spacing-2) 0 0;">변경을 요청하는 사람은 바꾸려는 도면 번호와 까닭, 영향을 받는 부품을 변경 요청서에 적는다. 안전과 관련된 변경은 시험 성적서를 함께 붙인다.</p>
+</div>
+<h2 class="text-body font-semibold" style="margin: 0;">3. 심의와 배포</h2>
+<p style="margin: 0;">설계팀과 품질팀이 요청서를 받은 날부터 5일 안에 심의한다. 통과한 변경은 새 도면 번호로 배포하고 옛 도면은 거둬들인다.</p>
+</div>
+</sc-if>
+</section>
+
+<sc-if value="{{ contract }}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="chunks-title" class="flex flex-col" style="flex: 2 1 300px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-l); overflow: hidden; background: var(--bg-raised);">
+<div class="flex flex-col gap-2" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border); background: var(--bg);">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">지식베이스</span><select value="{{ kbPick }}" onChange="{{ pickKb }}" class="text-body" style="width: 100%; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>전사 지식 (조각 41)</option><option>영업 지원 (조각 53)</option></select></label>
+<p class="text-small text-text-muted" style="margin: 0;">지식베이스마다 청킹이 달라 조각이 다릅니다.</p>
+</div>
+<div class="flex items-center justify-between gap-2" style="min-height: var(--control-h); padding: var(--spacing-2) var(--spacing-4); background: var(--bg);"><h2 id="chunks-title" class="text-body font-semibold" style="margin: 0;">조각 {{ chunkCount }}</h2><span class="text-small text-text-muted">고르면 왼쪽이 그 자리로 갑니다</span></div>
+<ul role="listbox" aria-label="조각" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">10</span><span class="text-text-muted">2쪽, 제4조 (산출물의 검수)</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">을은 산출물을 납품한 뒤 갑에게 검수를 요청한다. 갑은 요청을 받은 날로부터 10일 안에 검수 결과를 알린다.</p></li>
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">11</span><span class="text-text-muted">3쪽, 제5조 (대금의 지급) &gt; 1. 착수금</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">갑은 을에게 용역 대금을 다음과 같이 지급한다. 계약 체결일로부터 14일 안에 총 대금의 30%를 지급한다.</p></li>
+<li role="option" aria-selected="true" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--bg-selected);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono font-medium">12</span><span class="text-text-muted">3쪽, 제5조 (대금의 지급) &gt; 2. 중도금</span><span style="margin-left: auto; color: var(--accent);"><x-import component-from-global-scope="AgentOsUi.Icon" name="check" size="14" label="골랐음"></x-import></span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">중간 산출물을 검수한 날로부터 30일 안에 총 대금의 40%를 지급한다. 최종 산출물을 검수한 날로부터 30일 안에 나머지 30%를 지급한다.</p></li>
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">13</span><span class="text-text-muted">4쪽, 제6조 (지체상금)</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">을이 납기를 지키지 못하면 늦어진 날마다 계약 금액의 1,000분의 1을 지체상금으로 낸다.</p></li>
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">14</span><span class="text-text-muted">4쪽, 제7조 (계약의 해지)</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">갑과 을은 상대방이 계약을 어기고 {{ cure }}일 안에 바로잡지 않으면 서면으로 알리고 계약을 해지할 수 있다.</p></li>
+</ul>
+<nav aria-label="조각 쪽 넘기기" class="flex items-center justify-between gap-2" style="padding: var(--spacing-3) var(--spacing-4);">
+<span class="text-small text-text-muted"><span class="font-mono text-mono">10–14</span> / {{ chunkCount }}</span>
+<div class="flex items-center gap-2"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">이전</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">다음</x-import></div>
+</nav>
+</section>
+</sc-if>
+
+<sc-if value="{{ notice }}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="chunks-title-2" class="flex flex-col" style="flex: 2 1 300px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-l); overflow: hidden; background: var(--bg-raised);">
+<div class="flex items-center justify-between gap-2" style="min-height: var(--control-h); padding: var(--spacing-2) var(--spacing-4); background: var(--bg);"><h2 id="chunks-title-2" class="text-body font-semibold" style="margin: 0;">조각 3</h2><span class="text-small text-text-muted">고르면 왼쪽이 그 자리로 갑니다</span></div>
+<ul role="listbox" aria-label="조각" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">1</span><span class="text-text-muted">1. 적용</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">이 절차는 양산에 들어간 제품의 도면과 부품 목록을 바꿀 때 적용한다. 시제품 단계의 변경은 담당 팀 안에서 정한다.</p></li>
+<li role="option" aria-selected="true" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--bg-selected);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">2</span><span class="text-text-muted">2. 요청</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">변경을 요청하는 사람은 바꾸려는 도면 번호와 까닭, 영향을 받는 부품을 변경 요청서에 적는다.</p></li>
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">3</span><span class="text-text-muted">3. 심의와 배포</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">설계팀과 품질팀이 요청서를 받은 날부터 5일 안에 심의한다. 통과한 변경은 새 도면 번호로 배포한다.</p></li>
+</ul>
+</section>
+</sc-if>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state": {"editor": "enum", "options": ["stale", "checked", "nocycle", "refused", "blocked"], "default": "checked"}, "$preview": {"width": 1280, "height": 1400}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const state = this.props.state ?? 'checked';
+    const wide = {
+      stale: { sentence: '갱신일부터 1,013일이 지나 법무 그룹의 확인 주기 730일을 넘었습니다. 내용이 아직 맞으면 확인함을 누르세요.', updated: '2024-03-14 11:30' },
+      checked: { sentence: '2026-12-23에 확인했습니다. 730일이 지나는 2028-12-22부터 다시 오래됨이 됩니다.', updated: '2024-03-14 11:30', checked: '2026-12-23 10:20', effective: '2024-04-01', edit: true },
+      nocycle: { sentence: '설계 문서 그룹에 확인 주기가 없어 오래됨을 가르지 않습니다.', updated: '2025-12-19 17:05', effective: '2026-01-01', source: true },
+      blocked: { sentence: '전사 공통 그룹에 확인 주기가 없어 오래됨을 가르지 않습니다.', updated: '2026-12-18 14:20' },
+      refused: { sentence: '730일이 지나는 2028-12-22부터 오래됨이 됩니다.', updated: '2026-12-23 10:18' }
+    };
+    const s = wide[state] ?? wide.stale;
+    const isBlocked = state === 'blocked';
+    const push = state === 'nocycle';
+    const plain = push || isBlocked;
+    const cure = state === 'refused' ? 30 : 14;
+    const kbPick = (this.state && this.state.kbPick) || '전사 지식 (조각 41)';
+    return {
+      yes: true, no: false,
+      contract: !plain, notice: push, isBlocked,
+      stale: state === 'stale', refused: state === 'refused',
+      sentence: s.sentence, updated: s.updated, checked: s.checked, effective: s.effective,
+      hasChecked: Boolean(s.checked), notChecked: !s.checked,
+      hasCycle: !plain, noCycle: plain, cycle: '730',
+      groupName: isBlocked ? '전사 공통' : push ? '설계 문서' : '법무',
+      hasEffective: Boolean(s.effective), noEffective: !s.effective,
+      canWrite: !s.effective, canEdit: s.edit === true, fromSource: s.source === true,
+      confirmVariant: state === 'stale' ? 'primary' : 'secondary',
+      cure,
+      groupHref: plain ? '#' : 'group.dc.html',
+      groupScope: isBlocked ? 'all' : push ? 'login' : 'targets',
+      groupNote: plain ? '' : '대상 5',
+      hasTargets: push, noTargets: !push,
+      noTargetsText: isBlocked ? '없음. 새로 붙여 보낸 대상은 받지 않았습니다.' : '없음',
+      accessText: isBlocked
+        ? '검색에서 내려 지금은 아무에게도 보이지 않습니다.'
+        : push
+          ? '설계 문서 그룹을 볼 수 있으면서, 이 문서에 붙은 대상에도 드는 요청자에게만 보입니다.'
+          : '이 문서에 따로 붙은 대상이 없어 법무 그룹의 공개 범위를 그대로 따릅니다.',
+      format: plain ? '게시판 글(HTML)' : 'PDF, 14쪽',
+      size: isBlocked ? '9KB' : push ? '18KB' : '0.8MB',
+      kbPick,
+      pickKb: (e) => this.setState({ kbPick: e.target.value }),
+      chunkCount: kbPick.indexOf('영업 지원') === 0 ? 53 : 41
+    };
+  }
+}
+</script>
+</body>
+</html>

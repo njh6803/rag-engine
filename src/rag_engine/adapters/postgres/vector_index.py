@@ -1,6 +1,12 @@
 """`VectorIndex` 어댑터. 버전마다의 HNSW 부분 색인과 조각, 색인 상태, 검색 질의를 맡는다(명세
 "데이터 모델과 스키마", "검색 흐름").
 
+조각을 고치는 메서드 여덟은 고친 (문서, 버전)에 반영 대기 표시를 함께 남긴다. 살아 있는 버전의
+조각을 고치는 SQL이 모두 여기 있으므로 부르는 쪽은 표시를 남기는 일을 잊을 수 없다(qdrant-search
+명세 "반영 대기 표시"). 물러난 버전의 조각은 `IndexMaintenance`의 구현이 표시 없이 비운다. 새
+메서드를 더하면 `tests/adapters/test_search_copy_marks.py`의 세 목록 가운데 하나에
+넣는다.
+
 벡터 열은 차원을 적지 않은 `vector`라서 색인은 버전마다 부분 표현식 색인이다. 질의도 같은 캐스트
 `embedding::vector(D)`를 써야 이 색인을 탄다. 거리는 코사인이다.
 
@@ -14,16 +20,27 @@
 문서의 조각을 삭제 보관함으로 옮기고, 되돌림(`restore_archived_chunks`)은 만든 내용 해시가 같은
 보관 조각을 복사 칸을 문서의 지금 값으로 쓰며 검색 표로 복사한다.
 
-보관은 복사 전에 따로 한 문장으로 그 문서의 조각이 가리키는 색인 버전 행을 `FOR KEY SHARE`로
-잡는다(group-kb 명세 "일이 겹칠 때"). 주인 없는 버전은 작업자가 조각을 비운 뒤 행을 지우는데, 잡지
-않으면 읽을 때는 있던 버전 행이 복사 문장이 끝나기 전에 사라져 외래 키 검사가 실패한다(문장의
-끝에서 검사한다). 버전의 상태만 바꾸는 `UPDATE`는 키를 고치지 않아 이 잠금과 함께 된다. 잠금의
-차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 작업 행이다.
+조각을 고치는 메서드는 조각 표를 쓰기 전에, 표시를 남길 버전 행을 `FOR SHARE`(함께 읽는
+잠금)로 ID 순으로 먼저 잡는다(qdrant-search 명세 "반영 대기 표시"). 버전을 바꾸거나 물릴 수 있는
+작업 단위는 그 행을 `FOR NO KEY UPDATE`로 잡으므로(`Catalog.lock_live_index_versions`) 이 잠금과
+서로를 기다린다. 조각을 먼저 쓰고 버전 행을 기다리면, 버전 행을 잡은 채 조각 표를 기다리는 일(조각을
+옮기는 문서 삭제, 색인을 만드는 재색인 시작)과 서로를 기다린다. 한 작업 단위가 조각을 여러 번
+쓰면서 잠그지 않은 지식베이스의 버전까지 고칠 수 있으면, 부르는 쪽이 첫 쓰기 전에 그 버전 행을
+잡는다(`lock_for_group_change`).
+
+보관(`archive_chunks`)도 복사 전에 따로 한 문장으로 그 문서의 조각이 가리키는 버전 행을 잡는다.
+주인 없는 버전은 작업자가 조각을 비운 뒤 행을 지우는데, 잡지 않으면 읽을 때는 있던 버전 행이 복사
+문장이 끝나기 전에 사라져 외래 키 검사가 실패한다(문장의 끝에서 검사한다, group-kb 명세 "일이 겹칠
+때"). 문서를 지우는 작업 단위는 조각의 버전 행까지 `Catalog.lock_live_index_versions`로 먼저 잡아
+둔다.
+
+잠금의 차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 사본의 상태
+(`search_copies`), 반영 대기 표시(`search_copy_marks`)다. 작업 행을 잡는 자리는 길마다 다르다.
 """
 
 import re
 from collections import Counter
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Collection, Iterable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -32,24 +49,34 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from pydantic import BaseModel, JsonValue
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
 from rag_engine.adapters.postgres.catalog import index_version_of
-from rag_engine.adapters.postgres.overall_status import of_deleted_source
+from rag_engine.adapters.postgres.overall_status import (
+    is_visible_version,
+    of_deleted_source,
+    overall_status_condition,
+)
 from rag_engine.domain.entities import (
     BlockKind,
     CandidateScan,
     Chunk,
     ChunkListing,
     ChunkLocation,
+    ChunkSummary,
     DiagnosedHit,
     Document,
+    DocumentStatus,
+    FailedDocumentTally,
+    FailureTally,
     IndexState,
     IndexStateStatus,
     IndexVersion,
     IndexVersionStatus,
+    OverallStatus,
+    ReindexMisses,
     SearchCandidates,
     SearchDiagnosis,
     SearchFilter,
@@ -58,11 +85,40 @@ from rag_engine.domain.entities import (
     StoredChunk,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.search_copy import CopyChunk
 
+# 고친 (문서, 버전)에 반영 대기 표시를 남기는 문장. 살아 있는 버전의 행을 UUID 차례로 함께 읽는
+# 잠금으로 잡아, 버전을 물리는 작업 단위와 겹쳐도 물러난 버전에는 남지 않는다(qdrant-search 명세
+# "반영 대기 표시"). 여러 줄은 문서, 버전의 UUID 차례로 쓴다. 이미 있는 표시는 번호를 새로 매기고
+# 조각이 바뀌어 남은 표시라고만 고친다.
+_LEAVE_MARKS: Final = sa.text(
+    "WITH changed AS ("
+    " SELECT document_id, index_version_id"
+    " FROM unnest(CAST(:document_ids AS uuid[]), CAST(:index_version_ids AS uuid[]))"
+    " AS t(document_id, index_version_id)),"
+    " live AS MATERIALIZED ("
+    " SELECT id FROM index_versions"
+    " WHERE id IN (SELECT index_version_id FROM changed) AND status IN ('building', 'current')"
+    " ORDER BY id FOR SHARE)"
+    " INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+    " left_by_chunk_change, first_marked_at)"
+    " SELECT changed.document_id, changed.index_version_id, false, true, now()"
+    " FROM changed JOIN live ON live.id = changed.index_version_id"
+    " ORDER BY changed.document_id, changed.index_version_id"
+    " ON CONFLICT (document_id, index_version_id)"
+    " DO UPDATE SET number = excluded.number, left_by_chunk_change = true"
+)
 # RRF의 순위 상수(명세 "검색 흐름"). 점수는 `1/(60+순위)`의 합이다.
 _RRF_RANK_CONSTANT: Final = 60
 # 한 `INSERT` 문장에 넣는 조각 수. 바인딩 값이 문장당 65535개까지이고 조각 하나가 열넷쯤 쓴다.
 _INSERT_BATCH_CHUNKS: Final = 1000
+# 키워드 칸(tsvector)의 낱말마다 그 낱말이 나온 위치의 수가 나온 횟수다. 낱말이 없는 조각은 집계가
+# NULL이라 빈 객체로 바꾼다.
+_WORD_COUNTS: Final = sa.literal_column(
+    "(SELECT coalesce(jsonb_object_agg(u.lexeme, cardinality(u.positions)), '{}'::jsonb)"
+    " FROM unnest(chunks.keywords) AS u)",
+    type_=JSONB,
+)
 
 
 def version_index_name(index_version_id: UUID) -> str:
@@ -82,14 +138,15 @@ def _vector_literal(vector: Sequence[float]) -> str:
 @dataclass(frozen=True, slots=True)
 class _CandidateParts:
     """`search_sql`과 `diagnosis_sql`이 함께 쓰는 뼈대. 벡터 쪽과 키워드 쪽의 CTE, 둘을 잇는 글,
-    조각 id와 RRF 점수와 키워드 순위를 내는 식이다. 두 문장이 다른 곳은 합친 뒤의 자르기와 마지막
-    `SELECT`뿐이다(명세 "진단용 검색과 단계")."""
+    조각 id와 RRF 점수와 키워드 순위와 키워드 점수를 내는 식이다. 두 문장이 다른 곳은 단계의 순위와
+    점수를 고르는 칸, 합친 뒤의 자르기, 마지막 `SELECT`다(명세 "진단용 검색과 단계")."""
 
     ctes: list[str]
     joined: str
     chunk_id: str
     score: str
     keyword_rank: str
+    keyword_score: str
 
 
 def _candidate_parts(query: SearchQuery) -> _CandidateParts:
@@ -105,6 +162,7 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
     filters = _filter_conditions(query.filter)
     ctes = [
         "vec AS (SELECT c.id,"
+        f" {vector_expression} <=> CAST(:vector AS vector) AS distance,"
         f" row_number() OVER (ORDER BY {vector_expression} <=> CAST(:vector AS vector)) AS rank"
         f" FROM chunks c WHERE c.index_version_id = '{version}' AND {in_groups}{filters}"
         f" ORDER BY {vector_expression} <=> CAST(:vector AS vector) LIMIT :candidates)"
@@ -116,9 +174,11 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
             chunk_id="vec.id",
             score=f"1.0 / ({_RRF_RANK_CONSTANT} + vec.rank)",
             keyword_rank="CAST(NULL AS bigint)",
+            keyword_score="CAST(NULL AS float8)",
         )
     ctes.append(
         "kw AS (SELECT c.id,"
+        " ts_rank_cd(c.keywords, q.query) AS relevance,"
         " row_number() OVER (ORDER BY ts_rank_cd(c.keywords, q.query) DESC, c.id) AS rank"
         " FROM chunks c, to_tsquery('simple', :keywords) AS q(query)"
         f" WHERE c.index_version_id = '{version}' AND c.keywords @@ q.query"
@@ -134,6 +194,7 @@ def _candidate_parts(query: SearchQuery) -> _CandidateParts:
             f" + COALESCE(1.0 / ({_RRF_RANK_CONSTANT} + kw.rank), 0)"
         ),
         keyword_rank="kw.rank",
+        keyword_score="kw.relevance::float8",
     )
 
 
@@ -175,8 +236,8 @@ def search_sql(query: SearchQuery) -> str:
 
 
 def diagnosis_sql(query: SearchQuery, scan: CandidateScan) -> str:
-    """진단용 문장. 벡터와 키워드 후보의 합집합을 자르지 않고 단계마다의 순위를 싣는다. 점수가 같은
-    줄은 `search_sql`과 같은 규칙(조각 id 순)으로 끊어 `fused_rank`를 매긴다. 매개변수는
+    """진단용 문장. 벡터와 키워드 후보의 합집합을 자르지 않고 단계마다의 순위와 점수를 싣는다.
+    점수가 같은 줄은 `search_sql`과 같은 규칙(조각 id 순)으로 끊어 `fused_rank`를 매긴다. 매개변수는
     `search_sql`과 같다.
 
     글 앞에 `scan`을 적은 주석을 붙인다. 계획을 고르는 `enable_indexscan`은 `SET LOCAL`이라 문장
@@ -187,17 +248,20 @@ def diagnosis_sql(query: SearchQuery, scan: CandidateScan) -> str:
     parts = _candidate_parts(query)
     scored = (
         f"scored AS (SELECT {parts.chunk_id} AS id, ({parts.score})::float8 AS score,"
-        f" vec.rank AS vector_rank, {parts.keyword_rank} AS keyword_rank FROM {parts.joined})"
+        f" vec.rank AS vector_rank, {parts.keyword_rank} AS keyword_rank,"
+        " (1 - vec.distance)::float8 AS vector_score,"
+        f" {parts.keyword_score} AS keyword_score FROM {parts.joined})"
     )
     fused = (
-        "fused AS (SELECT id, score, vector_rank, keyword_rank,"
+        "fused AS (SELECT id, score, vector_rank, keyword_rank, vector_score, keyword_score,"
         " row_number() OVER (ORDER BY score DESC, id) AS fused_rank FROM scored)"
     )
     return (
         f"/* scan={scan.value} */ WITH {', '.join([*parts.ctes, scored, fused])}"
         + _final_select(
             query,
-            ", c.ordinal, f.vector_rank, f.keyword_rank, f.fused_rank",
+            ", c.ordinal, f.vector_rank, f.keyword_rank, f.fused_rank,"
+            " f.vector_score, f.keyword_score",
             "r.fused_rank NULLS LAST, r.id",
         )
     )
@@ -289,6 +353,22 @@ def _sql_literal(value: object) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _unbuilt_failure(index_version_id: UUID) -> tuple[sa.ColumnElement[bool], ...]:
+    """색인 상태 행의 조건. 그 버전에 실패로 적혔고 옛 설정이 아닌 조각이 없는 문서다. 재색인
+    기록의 두 수와 `reindex_misses`에 넣는 문서가 같은 조건을 쓴다."""
+    states = tables.document_index_states
+    chunks = tables.chunks
+    return (
+        states.c.index_version_id == index_version_id,
+        states.c.status == IndexStateStatus.FAILED.value,
+        ~sa.exists().where(
+            chunks.c.document_id == states.c.document_id,
+            chunks.c.index_version_id == index_version_id,
+            ~chunks.c.old_settings,
+        ),
+    )
+
+
 class PostgresVectorIndex:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
@@ -313,6 +393,9 @@ class PostgresVectorIndex:
     async def delete_chunks_outside_groups(
         self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
     ) -> int:
+        # 이 메서드는 문서 행을 잠그지 않고 조각을 지워, 문서를 지우는 작업 단위와도 이 잠금으로
+        # 차례를 맞춘다.
+        await self._share_versions(tables.index_versions.c.id.in_(index_version_ids))
         chunks = tables.chunks
         members = sa.select(tables.knowledge_base_groups.c.group_id).where(
             tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id
@@ -325,15 +408,33 @@ class PostgresVectorIndex:
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
-        result = await self._connection.execute(sa.delete(chunks).where(chunks.c.id.in_(batch)))
-        return result.rowcount
+        result = await self._connection.execute(
+            sa.delete(chunks)
+            .where(chunks.c.id.in_(batch))
+            .returning(chunks.c.document_id, chunks.c.index_version_id)
+        )
+        removed = result.all()
+        await self._leave_marks((row.document_id, row.index_version_id) for row in removed)
+        return len(removed)
+
+    async def _leave_marks(self, changed: Iterable[tuple[UUID, UUID]]) -> None:
+        """조각을 고친 (문서, 버전)마다 반영 대기 표시를 남긴다. 조각을 고치는 메서드가 고친 것을
+        모두 넘긴다. 고친 것이 없으면 아무것도 하지 않는다."""
+        pairs = sorted(set(changed))
+        if pairs:
+            await self._connection.execute(
+                _LEAVE_MARKS,
+                {
+                    "document_ids": [document_id for document_id, _ in pairs],
+                    "index_version_ids": [version_id for _, version_id in pairs],
+                },
+            )
 
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
     ) -> None:
-        await self.delete_chunks(document_id, index_version_id)
-        if not chunks:
-            return
+        await self._share_versions(tables.index_versions.c.id == index_version_id)
+        removed = await self._delete_chunks_unmarked(document_id, index_version_id)
         # 키워드 칸은 SQL 함수 식이라 행마다 값을 나르는 `executemany`가 아니라 여러 행 `VALUES`로
         # 넣는다. 한 문장의 바인딩 값은 65535개까지이고 조각 하나가 열넷쯤 쓰므로 묶음으로 나눠
         # 넣는다. 같은 작업 단위 안이라 문서 단위 원자 교체는 그대로다.
@@ -343,9 +444,12 @@ class PostgresVectorIndex:
                     [_chunk_row(chunk) for chunk in chunks[start : start + _INSERT_BATCH_CHUNKS]]
                 )
             )
+        if removed or chunks:
+            await self._leave_marks([(document_id, index_version_id)])
 
     async def update_chunk_copies(self, document: Document) -> None:
-        await self._connection.execute(
+        await self._lock_chunk_versions(document.id)
+        result = await self._connection.execute(
             sa.update(tables.chunks)
             .where(tables.chunks.c.document_id == document.id)
             .values(
@@ -354,7 +458,9 @@ class PostgresVectorIndex:
                 effective_date=document.effective_date,
                 access_groups=list(document.access_groups),
             )
+            .returning(tables.chunks.c.index_version_id)
         )
+        await self._leave_marks((document.id, version_id) for version_id in result.scalars())
 
     async def set_archived_chunk_group(self, document_id: UUID, group_id: UUID) -> None:
         await self._connection.execute(
@@ -363,29 +469,354 @@ class PostgresVectorIndex:
             .values(group_id=group_id)
         )
 
-    async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
+    async def _delete_chunks_unmarked(
+        self, document_id: UUID, index_version_id: UUID | None
+    ) -> set[UUID]:
+        """문서의 조각을 지우고 조각이 지워진 버전을 낸다. 표시는 부른 쪽이 남긴다."""
         conditions = [tables.chunks.c.document_id == document_id]
         if index_version_id is not None:
             conditions.append(tables.chunks.c.index_version_id == index_version_id)
-        await self._connection.execute(sa.delete(tables.chunks).where(*conditions))
+        result = await self._connection.execute(
+            sa.delete(tables.chunks).where(*conditions).returning(tables.chunks.c.index_version_id)
+        )
+        return set(result.scalars())
+
+    async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
+        await self._lock_chunk_versions(document_id, index_version_id)
+        removed = await self._delete_chunks_unmarked(document_id, index_version_id)
+        await self._leave_marks((document_id, version_id) for version_id in removed)
+
+    async def delete_stale_chunks(
+        self, document_id: UUID, index_version_id: UUID, content_hash: str
+    ) -> None:
+        await self._lock_chunk_versions(document_id, index_version_id)
+        chunks = tables.chunks
+        result = await self._connection.execute(
+            sa.delete(chunks)
+            .where(
+                chunks.c.document_id == document_id,
+                chunks.c.index_version_id == index_version_id,
+                chunks.c.source_content_hash != content_hash,
+            )
+            .returning(chunks.c.index_version_id)
+        )
+        await self._leave_marks((document_id, version_id) for version_id in result.scalars())
+
+    async def copy_chunks_as_old_settings(
+        self, document_id: UUID, from_version_id: UUID, to_version_id: UUID, content_hash: str
+    ) -> None:
+        await self._share_versions(tables.index_versions.c.id == to_version_id)
+        chunks = tables.chunks
+        names = [column.name for column in chunks.c]
+        replaced = {
+            "id": sa.func.uuidv7(),
+            "index_version_id": sa.cast(sa.literal(to_version_id), chunks.c.index_version_id.type),
+            "old_settings": sa.true(),
+        }
+        result = await self._connection.execute(
+            sa.insert(chunks)
+            .from_select(
+                names,
+                sa.select(*(replaced.get(name, chunks.c[name]) for name in names)).where(
+                    chunks.c.document_id == document_id,
+                    chunks.c.index_version_id == from_version_id,
+                    chunks.c.source_content_hash == content_hash,
+                ),
+                include_defaults=False,
+            )
+            .returning(chunks.c.index_version_id)
+        )
+        await self._leave_marks((document_id, version_id) for version_id in result.scalars())
+
+    async def has_newly_built_chunks(self, index_version_id: UUID) -> bool:
+        chunks = tables.chunks
+        states = tables.document_index_states
+        found = await self._connection.scalar(
+            sa.select(
+                sa.exists().where(
+                    chunks.c.index_version_id == index_version_id,
+                    ~chunks.c.old_settings,
+                    states.c.index_version_id == index_version_id,
+                    states.c.document_id == chunks.c.document_id,
+                )
+            )
+        )
+        return bool(found)
+
+    async def count_unbuilt_failures(self, index_version_id: UUID) -> list[FailureTally]:
+        states = tables.document_index_states
+        chunks = tables.chunks
+        of_document = (
+            chunks.c.document_id == states.c.document_id,
+            chunks.c.index_version_id == index_version_id,
+        )
+        documents = (
+            sa.select(
+                states.c.error_code,
+                sa.exists().where(*of_document).label("searchable"),
+            )
+            .where(*_unbuilt_failure(index_version_id))
+            .subquery()
+        )
+        rows = await self._connection.execute(
+            sa.select(documents.c.error_code, documents.c.searchable, sa.func.count()).group_by(
+                documents.c.error_code, documents.c.searchable
+            )
+        )
+        return [
+            FailureTally(None if code is None else ErrorCode(code), searchable, count)
+            for code, searchable, count in rows
+        ]
+
+    async def record_reindex_misses(
+        self, index_version_id: UUID, model_replaced_version_id: UUID | None
+    ) -> None:
+        states = tables.document_index_states
+        chunks = tables.chunks
+        documents = tables.documents
+        by_model: sa.ColumnElement[bool] = sa.false()
+        if model_replaced_version_id is not None:
+            by_model = sa.exists().where(
+                chunks.c.document_id == documents.c.id,
+                chunks.c.index_version_id == model_replaced_version_id,
+                chunks.c.source_content_hash == documents.c.content_hash,
+            )
+        await self._connection.execute(
+            insert(tables.reindex_misses).from_select(
+                ["document_id", "index_version_id", "content_hash", "by_model"],
+                sa.select(
+                    states.c.document_id,
+                    states.c.index_version_id,
+                    documents.c.content_hash,
+                    by_model,
+                )
+                .join(documents, documents.c.id == states.c.document_id)
+                .where(*_unbuilt_failure(index_version_id)),
+                include_defaults=False,
+            )
+        )
+
+    async def delete_reindex_miss(self, document_id: UUID, index_version_id: UUID) -> None:
+        misses = tables.reindex_misses
+        await self._connection.execute(
+            sa.delete(misses).where(
+                misses.c.document_id == document_id,
+                misses.c.index_version_id == index_version_id,
+            )
+        )
+
+    async def is_missing_by_model(
+        self, document_id: UUID, index_version_id: UUID, content_hash: str
+    ) -> bool:
+        misses = tables.reindex_misses
+        found = await self._connection.scalar(
+            sa.select(
+                sa.exists().where(
+                    misses.c.document_id == document_id,
+                    misses.c.index_version_id == index_version_id,
+                    misses.c.content_hash == content_hash,
+                    misses.c.by_model,
+                )
+            )
+        )
+        return bool(found)
+
+    async def count_reindex_misses(self, index_version_id: UUID) -> ReindexMisses:
+        misses = tables.reindex_misses
+        states = tables.document_index_states
+        chunks = tables.chunks
+        documents = tables.documents
+        searchable = sa.exists().where(
+            chunks.c.document_id == misses.c.document_id,
+            chunks.c.index_version_id == index_version_id,
+        )
+        by_model = sa.and_(misses.c.by_model, misses.c.content_hash == documents.c.content_hash)
+        counted = (
+            sa.select(searchable.label("searchable"), by_model.label("by_model"))
+            .select_from(misses)
+            .join(
+                states,
+                sa.and_(
+                    states.c.document_id == misses.c.document_id,
+                    states.c.index_version_id == misses.c.index_version_id,
+                ),
+            )
+            .join(documents, documents.c.id == misses.c.document_id)
+            .where(
+                misses.c.index_version_id == index_version_id,
+                states.c.status == IndexStateStatus.FAILED.value,
+                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+            )
+            .subquery()
+        )
+        row = (
+            await self._connection.execute(
+                sa.select(
+                    sa.func.count().filter(counted.c.searchable),
+                    sa.func.count().filter(~counted.c.searchable),
+                    sa.func.count().filter(~counted.c.searchable, counted.c.by_model),
+                ).select_from(counted)
+            )
+        ).one()
+        return ReindexMisses(searchable=row[0], missing=row[1], missing_by_model=row[2])
+
+    async def tally_failed_documents(self) -> list[FailedDocumentTally]:
+        documents = tables.documents
+        versions = tables.index_versions
+        states = tables.document_index_states
+        members = tables.knowledge_base_groups
+        knowledge_bases = tables.knowledge_bases
+        chunks = tables.chunks
+        misses = tables.reindex_misses
+        # 볼 버전마다 한 줄이고, 볼 버전이 없는 문서는 버전 칸이 빈 한 줄이다.
+        visible_versions = members.join(
+            versions,
+            sa.and_(
+                versions.c.knowledge_base_id == members.c.knowledge_base_id, is_visible_version()
+            ),
+        ).join(knowledge_bases, knowledge_bases.c.id == versions.c.knowledge_base_id)
+        has_chunks = sa.exists().where(
+            chunks.c.document_id == documents.c.id, chunks.c.index_version_id == versions.c.id
+        )
+        # 누락은 새 색인으로 바꿀 때만 적으므로 만드는 중인 버전은 모델 때문이라고 하지 않는다.
+        missed_by_model = sa.and_(
+            versions.c.status == IndexVersionStatus.CURRENT.value,
+            sa.exists().where(
+                misses.c.document_id == documents.c.id,
+                misses.c.index_version_id == versions.c.id,
+                misses.c.content_hash == documents.c.content_hash,
+                misses.c.by_model,
+            ),
+        )
+
+        def state_of(column: sa.ColumnElement[str]) -> sa.ScalarSelect[str]:
+            return (
+                sa.select(column)
+                .where(
+                    states.c.document_id == documents.c.id,
+                    states.c.index_version_id == versions.c.id,
+                )
+                .scalar_subquery()
+            )
+
+        # 실패한 문서를 고르는 조건은 한 번만 읽고 색인 상태는 한 줄씩 찾는다.
+        # 실행 계획을 보니 데이터베이스가 그 조건에 걸리는 문서 10,000건을 1건으로
+        # 어림했고(2026-12-29, 손으로 봤다), 고른 목록을 자기 자신과 잇거나 색인 상태
+        # 표를 이어 붙인 질의는 문서마다 상대를 처음부터 읽었다.
+        seen = (
+            sa.select(
+                documents.c.id.label("document_id"),
+                documents.c.status.label("document_status"),
+                documents.c.error_code.label("document_error_code"),
+                versions.c.id.label("version_id"),
+                knowledge_bases.c.name.label("knowledge_base"),
+                state_of(states.c.status).label("state"),
+                state_of(states.c.error_code).label("error_code"),
+                has_chunks.label("has_chunks"),
+                missed_by_model.label("by_model"),
+            )
+            .select_from(
+                documents.outerjoin(visible_versions, members.c.group_id == documents.c.group_id)
+            )
+            .where(overall_status_condition(OverallStatus.FAILED))
+            .subquery()
+        )
+        unknown = ErrorCode.INTERNAL_ERROR.value
+        # 문서 하나의 조회는 지식베이스 이름의 코드 포인트 순으로 처음 만난 실패의 코드를 낸다.
+        first_failure = sa.type_coerce(
+            sa.func.array_agg(
+                aggregate_order_by(
+                    sa.func.coalesce(seen.c.error_code, unknown),
+                    seen.c.knowledge_base.collate("C"),
+                )
+            ).filter(seen.c.state == IndexStateStatus.FAILED.value),
+            ARRAY(sa.Text),
+        )
+        error_code = sa.case(
+            (
+                seen.c.document_status == DocumentStatus.FAILED.value,
+                sa.func.coalesce(seen.c.document_error_code, unknown),
+            ),
+            else_=sa.func.coalesce(first_failure[1], unknown),
+        )
+        visible = sa.func.count(seen.c.version_id)
+        without_chunks = sa.and_(seen.c.version_id.is_not(None), ~seen.c.has_chunks)
+        searchable = sa.and_(visible > 0, sa.not_(sa.func.bool_or(without_chunks)))
+        by_model = sa.and_(
+            sa.func.bool_or(without_chunks),
+            sa.not_(sa.func.bool_or(sa.and_(without_chunks, ~seen.c.by_model))),
+        )
+        per_document = (
+            sa.select(
+                error_code.label("error_code"),
+                searchable.label("searchable"),
+                by_model.label("by_model"),
+            )
+            .group_by(seen.c.document_id, seen.c.document_status, seen.c.document_error_code)
+            .subquery()
+        )
+        rows = await self._connection.execute(
+            sa.select(
+                per_document.c.error_code,
+                per_document.c.searchable,
+                per_document.c.by_model,
+                sa.func.count(),
+            ).group_by(
+                per_document.c.error_code, per_document.c.searchable, per_document.c.by_model
+            )
+        )
+        return [
+            FailedDocumentTally(ErrorCode(row[0]), bool(row[1]), bool(row[2]), row[3])
+            for row in rows
+        ]
+
+    async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
+        chunks = tables.chunks
+        versions = tables.index_versions
+        members = tables.knowledge_base_groups
+        found = await self._connection.scalar(
+            sa.select(
+                sa.exists().where(
+                    chunks.c.index_version_id == index_version_id,
+                    versions.c.id == index_version_id,
+                    members.c.knowledge_base_id == versions.c.knowledge_base_id,
+                    members.c.group_id == chunks.c.group_id,
+                )
+            )
+        )
+        return bool(found)
+
+    async def _share_versions(self, condition: sa.ColumnElement[bool]) -> None:
+        """버전 행을 ID 순으로 함께 읽는 잠금으로 잡는다. 조각을 고치는 메서드는 조각 표를 쓰기 전에
+        표시를 남길 버전 행을 이것으로 잡는다. 조각을 먼저 쓰고 버전 행을 기다리면, 버전 행을 잡은
+        채 조각 표를 기다리는 일(조각을 옮기는 문서 삭제, 색인을 만드는 재색인 시작)과 서로를
+        기다린다."""
+        versions = tables.index_versions
+        await self._connection.execute(
+            sa.select(versions.c.id)
+            .where(condition)
+            .order_by(versions.c.id)
+            .with_for_update(read=True)
+        )
+
+    async def _lock_chunk_versions(
+        self, document_id: UUID, index_version_id: UUID | None = None
+    ) -> None:
+        """문서의 조각이 있는 버전 행을 잡는다. `index_version_id`를 주면 그 버전만 본다."""
+        chunks = tables.chunks
+        conditions = [chunks.c.document_id == document_id]
+        if index_version_id is not None:
+            conditions.append(chunks.c.index_version_id == index_version_id)
+        await self._share_versions(
+            tables.index_versions.c.id.in_(sa.select(chunks.c.index_version_id).where(*conditions))
+        )
 
     async def archive_chunks(self, document_id: UUID, archived_at: datetime) -> None:
         # 삭제 보관함은 조각 표의 칸에 보관 시각만 더한 것이라 칸 이름이 같다.
         names = [column.name for column in tables.chunks.c]
         stamp = sa.cast(sa.literal(archived_at), tables.archived_chunks.c.archived_at.type)
-        versions = tables.index_versions
-        await self._connection.execute(
-            sa.select(versions.c.id)
-            .where(
-                versions.c.id.in_(
-                    sa.select(tables.chunks.c.index_version_id).where(
-                        tables.chunks.c.document_id == document_id
-                    )
-                )
-            )
-            .order_by(versions.c.id)
-            .with_for_update(read=True, key_share=True)
-        )
+        await self._lock_chunk_versions(document_id)
         await self._connection.execute(
             sa.insert(tables.archived_chunks).from_select(
                 [*names, "archived_at"],
@@ -399,6 +830,7 @@ class PostgresVectorIndex:
     async def restore_archived_chunks(
         self, document: Document, index_version_ids: Sequence[UUID]
     ) -> dict[UUID, int]:
+        await self._share_versions(tables.index_versions.c.id.in_(index_version_ids))
         archived = tables.archived_chunks
         copies: dict[str, object] = {
             "group_id": document.group_id,
@@ -427,7 +859,9 @@ class PostgresVectorIndex:
             )
             .returning(tables.chunks.c.index_version_id)
         )
-        return dict(Counter(row[0] for row in result))
+        restored = dict(Counter(row[0] for row in result))
+        await self._leave_marks((document.id, version_id) for version_id in restored)
+        return restored
 
     async def delete_archived_chunks(self, document_id: UUID) -> None:
         await self._connection.execute(
@@ -444,6 +878,18 @@ class PostgresVectorIndex:
             )
         )
         return 0 if count is None else count
+
+    async def summarize_chunks(self, document_id: UUID, index_version_id: UUID) -> ChunkSummary:
+        chunks = tables.chunks
+        row = (
+            await self._connection.execute(
+                sa.select(sa.func.count(), sa.func.bool_or(chunks.c.old_settings)).where(
+                    chunks.c.document_id == document_id,
+                    chunks.c.index_version_id == index_version_id,
+                )
+            )
+        ).one()
+        return ChunkSummary(count=row[0], old_settings=bool(row[1]))
 
     async def sum_chunks_by_group(
         self, index_version_id: UUID, group_ids: Sequence[UUID]
@@ -489,6 +935,35 @@ class PostgresVectorIndex:
                 location=_location(row["location"]),
                 embedding=tuple(float(value) for value in row["embedding"]),
                 source_content_hash=row["source_content_hash"],
+                old_settings=row["old_settings"],
+            )
+            for row in rows
+        ]
+
+    async def list_copy_chunks(self, document_id: UUID, index_version_id: UUID) -> list[CopyChunk]:
+        chunks = tables.chunks
+        rows = await self._connection.execute(
+            sa.select(
+                chunks.c.id,
+                chunks.c.group_id,
+                chunks.c.updated_at,
+                chunks.c.embedding,
+                _WORD_COUNTS.label("words"),
+            )
+            .where(
+                chunks.c.document_id == document_id,
+                chunks.c.index_version_id == index_version_id,
+            )
+            .order_by(chunks.c.ordinal)
+        )
+        return [
+            CopyChunk(
+                chunk_id=row.id,
+                document_id=document_id,
+                group_id=row.group_id,
+                updated_at=row.updated_at,
+                vector=tuple(float(value) for value in row.embedding),
+                words=dict(row.words),
             )
             for row in rows
         ]
@@ -606,6 +1081,47 @@ class PostgresVectorIndex:
             )
         )
 
+    async def copy_failures(self, from_version_id: UUID, to_version_id: UUID) -> None:
+        states = tables.document_index_states
+        chunks = tables.chunks
+        failed = states.alias("failed")
+        chunk_count = (
+            sa.select(sa.func.count())
+            .where(
+                chunks.c.document_id == failed.c.document_id,
+                chunks.c.index_version_id == to_version_id,
+            )
+            .scalar_subquery()
+        )
+        columns = {
+            "document_id": failed.c.document_id,
+            "index_version_id": sa.cast(sa.literal(to_version_id), states.c.index_version_id.type),
+            "status": sa.literal(IndexStateStatus.FAILED.value),
+            "chunk_count": chunk_count,
+            "built_content_hash": sa.cast(sa.null(), states.c.built_content_hash.type),
+            "error_code": failed.c.error_code,
+            "updated_at": failed.c.updated_at,
+        }
+        insertion = insert(states).from_select(
+            list(columns),
+            sa.select(*columns.values()).where(
+                failed.c.index_version_id == from_version_id,
+                failed.c.status == IndexStateStatus.FAILED.value,
+            ),
+            include_defaults=False,
+        )
+        await self._connection.execute(
+            insertion.on_conflict_do_update(
+                index_elements=["document_id", "index_version_id"],
+                set_={
+                    name: insertion.excluded[name]
+                    for name in columns
+                    if name not in ("document_id", "index_version_id")
+                },
+                where=states.c.status == IndexStateStatus.PENDING.value,
+            )
+        )
+
     async def delete_state(self, document_id: UUID, index_version_id: UUID) -> None:
         states = tables.document_index_states
         await self._connection.execute(
@@ -629,25 +1145,26 @@ class PostgresVectorIndex:
         )
         return [index_version_of(row) for row in result.mappings()]
 
-    async def delete_states(self, document_id: UUID) -> list[IndexVersion]:
+    async def delete_states(
+        self, document_id: UUID, *, keep_pending_outside: Collection[UUID] | None = None
+    ) -> None:
         states = tables.document_index_states
         versions = tables.index_versions
-        deleted = (
-            sa.delete(states)
-            .where(states.c.document_id == document_id)
-            .returning(states.c.index_version_id, states.c.status)
-            .cte("deleted")
-        )
-        result = await self._connection.execute(
-            sa.select(versions)
-            .join(deleted, deleted.c.index_version_id == versions.c.id)
-            .where(
-                deleted.c.status == IndexStateStatus.PENDING.value,
+        targeted = [states.c.document_id == document_id]
+        if keep_pending_outside is not None:
+            unheld = sa.select(versions.c.id).where(
                 versions.c.status == IndexVersionStatus.BUILDING.value,
+                versions.c.knowledge_base_id.not_in(keep_pending_outside),
             )
-            .order_by(versions.c.id)
-        )
-        return [index_version_of(row) for row in result.mappings()]
+            targeted.append(
+                sa.not_(
+                    sa.and_(
+                        states.c.status == IndexStateStatus.PENDING.value,
+                        states.c.index_version_id.in_(unheld),
+                    )
+                )
+            )
+        await self._connection.execute(sa.delete(states).where(*targeted))
 
     async def delete_states_of_version(self, index_version_id: UUID) -> None:
         states = tables.document_index_states
@@ -766,6 +1283,8 @@ class PostgresVectorIndex:
             vector_rank=row["vector_rank"],
             keyword_rank=row["keyword_rank"],
             fused_rank=row["fused_rank"],
+            vector_score=row["vector_score"],
+            keyword_score=row["keyword_score"],
         )
 
     @staticmethod

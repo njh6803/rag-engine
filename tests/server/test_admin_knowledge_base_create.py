@@ -75,10 +75,16 @@ def test_생성은_201과_전체_응답을_내고_조회와_같다(round_trip: R
         "building",
         "groups",
         "search_blocked",
+        "llm_export_allowed",
+        "last_reindex",
         "settings",
         "index_versions",
         "installation",
         "reader_token_count",
+        "evaluation_runs_to_delete",
+        "reindex_misses",
+        "evaluation_schedules_to_delete",
+        "evaluation_blockers",
     }
     assert (created["name"], created["description"], created["is_default"]) == (
         "인사",
@@ -87,6 +93,8 @@ def test_생성은_201과_전체_응답을_내고_조회와_같다(round_trip: R
     )
     assert (created["document_count"], created["chunk_count"]) == (0, 0)
     assert (created["groups"], created["search_blocked"], created["building"]) == ([], False, None)
+    assert created["llm_export_allowed"] is False
+    assert created["last_reindex"] is None
     assert created["current_index_version"]["status"] == "current"
     assert _get(server, f"{KNOWLEDGE_BASES}/{created['id']}").json() == created
 
@@ -263,6 +271,19 @@ def test_범위를_벗어난_값은_422이고_그_칸을_가리킨다(round_trip
         assert response.status_code == 422, extra
         assert _problem_code(response) == "validation_error", extra
         assert response.json()["errors"][0]["loc"] == location, extra
+
+
+def test_LLM으로_내보내기_허용은_만드는_요청이_받지_않고_지식베이스가_생기지_않는다(
+    round_trip: RoundTrip,
+) -> None:
+    server = round_trip.server
+
+    response = _create(server, {"name": "인사", "llm_export_allowed": True})
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["loc"] == ["body", "llm_export_allowed"]
+    listed = _get(server, KNOWLEDGE_BASES).json()["knowledge_bases"]
+    assert [item["name"] for item in listed] == ["default"]
 
 
 def test_최소_점수를_적고_리랭커를_끄면_422_min_score_requires_reranker다(

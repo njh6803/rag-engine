@@ -17,8 +17,16 @@ from rag_engine.app.admin_knowledge_bases import (
 )
 from rag_engine.app.installation import Installation
 from rag_engine.app.reindex import ReindexStarted
-from rag_engine.domain.entities import IndexVersion, IndexVersionStatus, ReindexReason
+from rag_engine.domain.entities import (
+    ChunkingField,
+    IndexVersion,
+    IndexVersionStatus,
+    ReindexOutcome,
+    ReindexReason,
+)
+from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.knowledge_base_rules import search_blocked
+from rag_engine.server.admin_evaluation_deletion_models import DeletionImpactFields
 from rag_engine.server.admin_models import UtcTime
 
 
@@ -50,9 +58,32 @@ class IndexVersionResponse(BaseModel):
     tokenizer_version: str
     created_at: UtcTime
     retired_at: UtcTime | None
+    reindex_reasons: list[ReindexReason] | None = Field(
+        description="재색인을 시작한 까닭의 코드 목록. 까닭 없이 직접 시작했으면 빈 목록이고, 첫"
+        " 색인과 기록이 생기기 전의 버전은 null"
+    )
+    changed_chunking: list[ChunkingField] | None = Field(
+        description="재색인을 시작할 때 현재 버전과 달랐던 청킹 설정의 칸. 첫 색인과 기록이 생기기"
+        " 전의 버전은 null"
+    )
+    finished_at: UtcTime | None = Field(description="재색인이 끝난 때. 기록이 없으면 null")
+    outcome: ReindexOutcome | None = Field(
+        description="재색인의 결과. `switched`는 이 버전으로 바꾼 것이고 `kept`는 옛 버전을 그대로"
+        " 둔 것이다. 기록이 없으면 null"
+    )
+    failed_searchable: int | None = Field(
+        description="끝났을 때 새 조각을 만들지 못했지만 옛 설정의 조각으로 검색되는 문서 수"
+    )
+    failed_missing: int | None = Field(
+        description="끝났을 때 새 조각을 만들지 못했고 검색에서 빠진 문서 수"
+    )
+    top_failure_code: ErrorCode | None = Field(
+        description="실패한 문서에 가장 많은 오류 코드. 실패가 없거나 기록이 없으면 null"
+    )
 
     @staticmethod
     def of(version: IndexVersion, number: int) -> "IndexVersionResponse":
+        result = version.reindex_result
         return IndexVersionResponse(
             id=version.id,
             number=number,
@@ -70,6 +101,17 @@ class IndexVersionResponse(BaseModel):
             tokenizer_version=version.tokenizer_version,
             created_at=version.created_at,
             retired_at=version.retired_at,
+            reindex_reasons=None
+            if version.reindex_reasons is None
+            else list(version.reindex_reasons),
+            changed_chunking=None
+            if version.changed_chunking is None
+            else list(version.changed_chunking),
+            finished_at=None if result is None else result.finished_at,
+            outcome=None if result is None else result.outcome,
+            failed_searchable=None if result is None else result.failed_searchable,
+            failed_missing=None if result is None else result.failed_missing,
+            top_failure_code=None if result is None else result.top_failure_code,
         )
 
 
@@ -98,6 +140,34 @@ class BuildProgressResponse(BaseModel):
             pending=progress.pending,
             indexed=progress.indexed,
             failed=progress.failed,
+        )
+
+
+class LastReindexResponse(BaseModel):
+    """마지막으로 끝난 재색인. 만드는 중인 재색인은 `building`이 낸다. 이 기록이 생기기 전에 끝난
+    재색인은 번호와 시작한 때만 있고 나머지는 null이다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    number: int = Field(description="그 재색인이 만든 색인 버전의 번호")
+    started_at: UtcTime
+    finished_at: UtcTime | None
+    outcome: ReindexOutcome | None
+    failed_searchable: int | None
+    failed_missing: int | None
+    top_failure_code: ErrorCode | None
+
+    @staticmethod
+    def of(version: IndexVersion, number: int) -> "LastReindexResponse":
+        result = version.reindex_result
+        return LastReindexResponse(
+            number=number,
+            started_at=version.created_at,
+            finished_at=None if result is None else result.finished_at,
+            outcome=None if result is None else result.outcome,
+            failed_searchable=None if result is None else result.failed_searchable,
+            failed_missing=None if result is None else result.failed_missing,
+            top_failure_code=None if result is None else result.top_failure_code,
         )
 
 
@@ -153,6 +223,20 @@ class InstallationResponse(BaseModel):
         )
 
 
+class ReindexMissesResponse(BaseModel):
+    """지금 색인 버전을 만든 재색인에서 새 조각을 만들지 못해 지금도 실패인 문서의 수다. 재색인이
+    끝난 뒤에 새로 실패한 문서는 세지 않는다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    searchable: int = Field(description="옛 설정의 조각으로 계속 검색되는 문서 수")
+    missing: int = Field(description="조각이 없어 검색되지 않는 문서 수")
+    missing_by_model: int = Field(
+        description="검색되지 않는 문서 가운데, 임베딩 모델을 바꾼 재색인이라 옛 설정의"
+        " 조각을 쓰지 못한 문서 수. 재색인 뒤에 내용이 바뀐 문서는 세지 않는다"
+    )
+
+
 class KnowledgeBaseResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -180,10 +264,17 @@ class KnowledgeBaseResponse(BaseModel):
     building: BuildProgressResponse | None = Field(
         description="만드는 중인 버전의 진행. 재색인 중이 아니면 null"
     )
+    last_reindex: LastReindexResponse | None = Field(
+        description="마지막으로 끝난 재색인. 재색인한 적이 없으면 null"
+    )
     groups: list[KnowledgeBaseGroupResponse] = Field(description="든 그룹. 이름 순")
     search_blocked: bool = Field(
         description="최소 점수 기본값이 있는데 쓸 리랭커가 없어 검색이 `search_unavailable`로"
         " 거부되는 상태면 참"
+    )
+    llm_export_allowed: bool = Field(
+        description="LLM으로 내보내기 허용. 참이면 검색 평가의 LLM 판정이 이 지식베이스의 질의와"
+        " 조각의 글을 설치 밖의 LLM으로 보낼 수 있다"
     )
 
     @staticmethod
@@ -201,8 +292,14 @@ class KnowledgeBaseResponse(BaseModel):
             reindex_needed=report.reindex_needed,
             reindex_reasons=list(report.reindex_reasons),
             building=None if report.building is None else BuildProgressResponse.of(report.building),
+            last_reindex=None
+            if report.last_reindex is None
+            else LastReindexResponse.of(
+                report.last_reindex, report.numbers[report.last_reindex.id]
+            ),
             groups=[KnowledgeBaseGroupResponse.of(line) for line in report.groups],
             search_blocked=search_blocked(report.knowledge_base),
+            llm_export_allowed=report.knowledge_base.llm_export_allowed,
         )
 
 
@@ -230,8 +327,9 @@ class KnowledgeBaseSettingsResponse(BaseModel):
     )
 
 
-class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
+class KnowledgeBaseDetailResponse(KnowledgeBaseResponse, DeletionImpactFields):
     settings: KnowledgeBaseSettingsResponse
+    reindex_misses: ReindexMissesResponse
     index_versions: list[IndexVersionResponse] = Field(
         description="물러난 버전까지 모든 색인 버전. 최근 순"
     )
@@ -251,6 +349,12 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse):
         knowledge_base = detail.report.knowledge_base
         return KnowledgeBaseDetailResponse(
             **base.model_dump(),
+            **dict(DeletionImpactFields.of_impact(detail.deletion)),
+            reindex_misses=ReindexMissesResponse(
+                searchable=detail.reindex_misses.searchable,
+                missing=detail.reindex_misses.missing,
+                missing_by_model=detail.reindex_misses.missing_by_model,
+            ),
             settings=KnowledgeBaseSettingsResponse(
                 embedding_endpoint=knowledge_base.embedding_endpoint,
                 embedding_model=knowledge_base.embedding_model,

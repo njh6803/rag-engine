@@ -1,0 +1,78 @@
+# refuse: 암호화를 받지 않는 서버와 범위를 넘는 번호
+잰 때: 2026-12-24 05:58 +0000
+- Docker: 29.10.1
+- 드라이버: sqlalchemy 2.1.8, psycopg 3.3.8, pymysql 1.2.4, pymssql 2.4.8, oracledb 26.2.0, cryptography 50.0.2
+- 이미지 mariadb:lts: mariadb@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021
+- 이미지 mysql:lts: mysql@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
+- 이미지 pgvector/pgvector:0.8.7-pg18-trixie: pgvector/pgvector@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+- 이미지 mcr.microsoft.com/mssql/server:2022-latest: mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+- 이미지 gvenzl/oracle-free:slim: gvenzl/oracle-free@sha256:48a3d9db7fa7c2a2fdbdf5fff7502c93e807349a2d625718fe61668cc3daa844
+
+# mariadb(TLS 를 끄는 인자 --skip-ssl 를 주고 띄웠다)
+- mariadb 가 접속을 받기까지 6초: 1행 [(1,)]
+- N.서버의 상태 SELECT VERSION(): 1행 [('12.3.4-MariaDB-ubu2404',)]
+- N.서버의 상태 SHOW VARIABLES LIKE 'have_ssl': 1행 [('have_ssl', 'DISABLED')]
+- N1.접속 인자 ssl_disabled=True 로 붙어 SHOW STATUS LIKE 'Ssl_cipher': 1행 [('Ssl_cipher', '')]
+- N2.접속 인자 ssl=<check_hostname=False, verify_mode=ssl.CERT_NONE 인 SSLContext> 로 붙어 SHOW STATUS LIKE 'Ssl_cipher': 오류(OperationalError: (pymysql.err.OperationalError) (2026, "SSL is required but the server doesn't support it") (Background on this error at: https://sqlalche.me/e/21/e3q8))
+- N3.접속 인자 ssl={'verify_mode': 'none'} 로 붙어 SHOW STATUS LIKE 'Ssl_cipher': 오류(OperationalError: (pymysql.err.OperationalError) (2026, "SSL is required but the server doesn't support it") (Background on this error at: https://sqlalche.me/e/21/e3q8))
+- O.표 narrow_ids 의 id 칼럼은 INT 이고 1, 2, 3 세 행을 넣었다
+- O1.q.id = :v 에 있는 번호 '2' 를 글자로 넘김: 1행 [(2,)]
+- O1.q.id = :v 에 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 0행 []
+- O1.q.id = :v 에 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 0행 []
+- O1.q.id = :v 에 숫자가 아닌 글자 'abc' 를 글자로 넘김: 0행 []
+- O2.q.id IN (:v1, :v2) 에 '2' 와 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 1행 [(2,)]
+- O2.q.id IN (:v1, :v2) 에 '2' 와 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 1행 [(2,)]
+- O2.q.id IN (:v1, :v2) 에 '2' 와 숫자가 아닌 글자 'abc' 를 글자로 넘김: 1행 [(2,)]
+
+# mysql(TLS 를 끄는 인자 --tls-version= 를 주고 띄웠다)
+- mysql 가 접속을 받기까지 9초: 1행 [(1,)]
+- N.서버의 상태 SELECT VERSION(): 1행 [('9.7.4',)]
+- N.서버의 상태 SELECT @@tls_version: 1행 [('',)]
+- N1.접속 인자 ssl_disabled=True 로 붙어 SHOW STATUS LIKE 'Ssl_cipher': 1행 [('Ssl_cipher', '')]
+- N2.접속 인자 ssl=<check_hostname=False, verify_mode=ssl.CERT_NONE 인 SSLContext> 로 붙어 SHOW STATUS LIKE 'Ssl_cipher': 오류(OperationalError: (pymysql.err.OperationalError) (2026, "SSL is required but the server doesn't support it") (Background on this error at: https://sqlalche.me/e/21/e3q8))
+- N3.접속 인자 ssl={'verify_mode': 'none'} 로 붙어 SHOW STATUS LIKE 'Ssl_cipher': 오류(OperationalError: (pymysql.err.OperationalError) (2026, "SSL is required but the server doesn't support it") (Background on this error at: https://sqlalche.me/e/21/e3q8))
+- O.표 narrow_ids 의 id 칼럼은 INT 이고 1, 2, 3 세 행을 넣었다
+- O1.q.id = :v 에 있는 번호 '2' 를 글자로 넘김: 1행 [(2,)]
+- O1.q.id = :v 에 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 0행 []
+- O1.q.id = :v 에 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 0행 []
+- O1.q.id = :v 에 숫자가 아닌 글자 'abc' 를 글자로 넘김: 0행 []
+- O2.q.id IN (:v1, :v2) 에 '2' 와 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 1행 [(2,)]
+- O2.q.id IN (:v1, :v2) 에 '2' 와 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 1행 [(2,)]
+- O2.q.id IN (:v1, :v2) 에 '2' 와 숫자가 아닌 글자 'abc' 를 글자로 넘김: 1행 [(2,)]
+
+# sqlserver-fake(소켓으로 흉내 낸 서버. 데이터베이스는 없다)
+- N4.흉내 낸 서버(PRELOGIN 에 암호화 칸 2 로 답한다)에 접속 인자 encryption='off': 드라이버는 오류(OperationalError: (pymssql.exceptions.OperationalError) (20017, b'DB-Lib error message 20017, severity 9:\nUnexpected EOF from the server (127.0.0.1)\nDB-Lib error message 20002, severity 9:\nTDS server connection failed (127.0.0.1)\n') (Background on this error at: https://sql). 서버가 본 것: 처음 온 패킷 PRELOGIN(0x12), 답을 받은 뒤 온 패킷 LOGIN7(0x10. 암호화하지 않은 로그인)
+- N4.흉내 낸 서버(PRELOGIN 에 암호화 칸 2 로 답한다)에 접속 인자 encryption='require': 드라이버는 오류(OperationalError: (pymssql.exceptions.OperationalError) (20002, b'DB-Lib error message 20002, severity 9:\nTDS server connection failed (127.0.0.1)\n') (Background on this error at: https://sqlalche.me/e/21/e3q8)). 서버가 본 것: 처음 온 패킷 PRELOGIN(0x12), 답을 받은 클라이언트가 아무것도 보내지 않고 접속을 닫았다
+
+# postgresql
+- postgresql 가 접속을 받기까지 3초: 1행 [(1,)]
+- O.표 narrow_ids 의 id 칼럼은 INT 이고 1, 2, 3 세 행을 넣었다
+- O1.q.id = :v 에 있는 번호 '2' 를 글자로 넘김: 1행 [(2,)]
+- O1.q.id = :v 에 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 오류(DataError: (psycopg.errors.NumericValueOutOfRange) value "9000000000" is out of range for type integer CONTEXT: unnamed portal parameter $1 = '...' [SQL: SELECT q.id FROM (SELECT id, title FROM narrow_ids) q WHERE q.id = %(v)s] [parameters: {'v': '9000000000'}] (Backgrou)
+- O1.q.id = :v 에 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 오류(DataError: (psycopg.errors.NumericValueOutOfRange) value "99999999999999999999" is out of range for type integer CONTEXT: unnamed portal parameter $1 = '...' [SQL: SELECT q.id FROM (SELECT id, title FROM narrow_ids) q WHERE q.id = %(v)s] [parameters: {'v': '9999999999999)
+- O1.q.id = :v 에 숫자가 아닌 글자 'abc' 를 글자로 넘김: 오류(DataError: (psycopg.errors.InvalidTextRepresentation) invalid input syntax for type integer: "abc" CONTEXT: unnamed portal parameter $1 = '...' [SQL: SELECT q.id FROM (SELECT id, title FROM narrow_ids) q WHERE q.id = %(v)s] [parameters: {'v': 'abc'}] (Background on this )
+- O2.q.id IN (:v1, :v2) 에 '2' 와 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 오류(DataError: (psycopg.errors.NumericValueOutOfRange) value "9000000000" is out of range for type integer CONTEXT: unnamed portal parameter $2 = '...' [SQL: SELECT q.id FROM (SELECT id, title FROM narrow_ids) q WHERE q.id IN (%(v1)s, %(v2)s)] [parameters: {'v1': '2', 'v2': )
+- O2.q.id IN (:v1, :v2) 에 '2' 와 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 오류(DataError: (psycopg.errors.NumericValueOutOfRange) value "99999999999999999999" is out of range for type integer CONTEXT: unnamed portal parameter $2 = '...' [SQL: SELECT q.id FROM (SELECT id, title FROM narrow_ids) q WHERE q.id IN (%(v1)s, %(v2)s)] [parameters: {'v1': ')
+- O2.q.id IN (:v1, :v2) 에 '2' 와 숫자가 아닌 글자 'abc' 를 글자로 넘김: 오류(DataError: (psycopg.errors.InvalidTextRepresentation) invalid input syntax for type integer: "abc" CONTEXT: unnamed portal parameter $2 = '...' [SQL: SELECT q.id FROM (SELECT id, title FROM narrow_ids) q WHERE q.id IN (%(v1)s, %(v2)s)] [parameters: {'v1': '2', 'v2': 'abc)
+
+# sqlserver
+- sqlserver 가 접속을 받기까지 6초: 1행 [(1,)]
+- O.표 narrow_ids 의 id 칼럼은 INT 이고 1, 2, 3 세 행을 넣었다
+- O1.q.id = :v 에 있는 번호 '2' 를 글자로 넘김: 1행 [(2,)]
+- O1.q.id = :v 에 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 오류(OperationalError: (pymssql.exceptions.OperationalError) (248, b"The conversion of the nvarchar value '9000000000' overflowed an int column.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n") [SQL: SELECT q.id FROM (SELECT i)
+- O1.q.id = :v 에 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 오류(OperationalError: (pymssql.exceptions.OperationalError) (248, b"The conversion of the nvarchar value '99999999999999999999' overflowed an int column.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n") [SQL: SELECT q.id FROM)
+- O1.q.id = :v 에 숫자가 아닌 글자 'abc' 를 글자로 넘김: 오류(OperationalError: (pymssql.exceptions.OperationalError) (245, b"Conversion failed when converting the nvarchar value 'abc' to data type int.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n") [SQL: SELECT q.id FROM (SELECT )
+- O2.q.id IN (:v1, :v2) 에 '2' 와 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 오류(OperationalError: (pymssql.exceptions.OperationalError) (248, b"The conversion of the nvarchar value '9000000000' overflowed an int column.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n") [SQL: SELECT q.id FROM (SELECT i)
+- O2.q.id IN (:v1, :v2) 에 '2' 와 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 오류(OperationalError: (pymssql.exceptions.OperationalError) (248, b"The conversion of the nvarchar value '99999999999999999999' overflowed an int column.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n") [SQL: SELECT q.id FROM)
+- O2.q.id IN (:v1, :v2) 에 '2' 와 숫자가 아닌 글자 'abc' 를 글자로 넘김: 오류(OperationalError: (pymssql.exceptions.OperationalError) (245, b"Conversion failed when converting the nvarchar value 'abc' to data type int.DB-Lib error message 20018, severity 16:\nGeneral SQL Server error: Check messages from the SQL Server\n") [SQL: SELECT q.id FROM (SELECT )
+
+# oracle
+- oracle 가 접속을 받기까지 9초: 1행 [(1,)]
+- O.표 narrow_ids 의 id 칼럼은 NUMBER(10) 이고 1, 2, 3 세 행을 넣었다
+- O1.q.id = :v 에 있는 번호 '2' 를 글자로 넘김: 1행 [(2,)]
+- O1.q.id = :v 에 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 0행 []
+- O1.q.id = :v 에 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 0행 []
+- O1.q.id = :v 에 숫자가 아닌 글자 'abc' 를 글자로 넘김: 오류(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-01722: unable to convert string value containing 'a' to a number: ORA-03302: (ORA-01722 details) invalid string value: abc Help: https://docs.oracle.com/error-help/db/ora-01722/ [SQL: SELECT q.id FROM (SELECT id, title F)
+- O2.q.id IN (:v1, :v2) 에 '2' 와 32비트 정수의 범위를 넘는 번호 '9000000000' 를 글자로 넘김: 1행 [(2,)]
+- O2.q.id IN (:v1, :v2) 에 '2' 와 64비트 정수의 범위를 넘는 번호 '99999999999999999999' 를 글자로 넘김: 1행 [(2,)]
+- O2.q.id IN (:v1, :v2) 에 '2' 와 숫자가 아닌 글자 'abc' 를 글자로 넘김: 오류(DatabaseError: (oracledb.exceptions.DatabaseError) ORA-01722: unable to convert string value containing 'a' to a number: ORA-03302: (ORA-01722 details) invalid string value: abc Help: https://docs.oracle.com/error-help/db/ora-01722/ [SQL: SELECT q.id FROM (SELECT id, title F)

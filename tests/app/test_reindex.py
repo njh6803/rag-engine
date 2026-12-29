@@ -13,7 +13,7 @@ import pytest
 import sqlalchemy as sa
 from tests.records import NOW
 from tests.support.docx_files import docx_bytes
-from tests.support.interleaving import FailingRunner
+from tests.support.interleaving import FailingCommitUnitOfWork, FailingRunner
 from tests.support.pipeline import Pipeline
 from tests.support.reindex import (
     NEW_CHUNK_TOKENS,
@@ -38,7 +38,7 @@ from rag_engine.app.reindex import start_reindex
 from rag_engine.app.retire_cleanup import clean_retired_versions
 from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.entities import IndexStateStatus, IndexVersionStatus
-from rag_engine.domain.errors import ErrorCode, PermanentFailure, RequestError
+from rag_engine.domain.errors import ErrorCode, PermanentFailure, RequestError, TransientFailure
 from rag_engine.domain.identifiers import new_id
 from rag_engine.worker.processing import process_job
 
@@ -123,6 +123,37 @@ async def test_대기_작업이_있는_문서에는_작업을_더_넣지_않고_
     assert await pipeline.chunk_texts(ingested.document_id, current) != []
 
 
+async def test_재색인_시작이_커밋_전에_일시_실패하면_남는_것_없이_다시_시작할_수_있다(
+    pipeline: Pipeline,
+) -> None:
+    indexed = await ingest_and_index(pipeline, 휴가, "휴가.docx")
+    waiting = (await pipeline.ingest(출장, "출장.docx")).document_id
+    await set_chunk_tokens(pipeline, NEW_CHUNK_TOKENS)
+    before = await pipeline.job_statuses(indexed)
+    # 첫째 작업 단위는 지식베이스를 읽고, 버전과 작업을 쓰는 것은 둘째다.
+    failing = FailingCommitUnitOfWork(pipeline.unit_of_work, fail_on=2)
+
+    with pytest.raises(TransientFailure):
+        await start_reindex(
+            failing,
+            PostgresIndexMaintenance(pipeline.engine),
+            compute_index_elements,
+            pipeline.knowledge_base.id,
+            request_id=new_id(),
+            now=NOW,
+        )
+
+    building = await version_of(pipeline, IndexVersionStatus.BUILDING)
+    assert building is None, f"실패한 재색인의 버전이 남았다: {building.status.value}"
+    assert await pipeline.job_statuses(indexed) == before
+
+    started = await start(pipeline)
+
+    assert started.jobs_enqueued == 1
+    assert (await pipeline.job_statuses(indexed))[-1] == "queued"
+    assert await pipeline.job_statuses(waiting) == ["queued"]
+
+
 async def test_만드는_중인_버전이_있으면_두_번째_재색인은_거절한다(pipeline: Pipeline) -> None:
     await ingest_and_index(pipeline, 휴가)
     await set_chunk_tokens(pipeline, NEW_CHUNK_TOKENS)
@@ -198,7 +229,7 @@ async def test_pending이_남아_있는_사이_전환_검사는_전환하지_않
     assert current is not None and current.id == pipeline.version.id
 
 
-async def test_문서가_영구_실패해도_pending이_없으면_전환하고_failed는_그대로_남는다(
+async def test_새로_만든_조각_없이_문서가_영구_실패하면_옛_버전을_두고_만들던_버전을_물린다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await ingest_and_index(pipeline, 휴가)
@@ -213,8 +244,10 @@ async def test_문서가_영구_실패해도_pending이_없으면_전환하고_f
 
     assert raised.value.code is ErrorCode.PARSE_FAILED, f"오류 코드가 {raised.value.code}로 나왔다"
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
-    assert current is not None and current.id != pipeline.version.id
+    assert current is not None and current.id == pipeline.version.id
+    assert await version_of(pipeline, IndexVersionStatus.BUILDING) is None
     assert await state_status(pipeline, ingested, current) is IndexStateStatus.FAILED
+    assert await pipeline.chunk_texts(ingested, current) != []
 
 
 async def test_물러난_버전의_조각과_색인은_정리가_지우고_다시_불러도_아무것도_하지_않는다(
@@ -292,9 +325,9 @@ async def test_토크나이저_버전만_다르면_조각과_임베딩을_복사
 
     await index_document(pipeline.deps(), await pipeline.claim())
 
-    # 작업은 살아 있는 버전마다 재료를 만들므로 현재 버전은 평소대로 임베딩을 한 번 부른다.
-    # 복사하는 만드는 중인 버전은 임베딩을 부르지 않는다.
-    assert pipeline.stub.count(EMBEDDINGS) == embedded_before + 1
+    # 현재 버전은 이미 맞게 만들어 두어 건너뛰고, 만드는 중인 버전은 복사하므로 임베딩을 부르지
+    # 않는다.
+    assert pipeline.stub.count(EMBEDDINGS) == embedded_before
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
     assert current is not None and current.id == building.id
     assert await pipeline.chunk_texts(ingested, current) == await pipeline.chunk_texts(

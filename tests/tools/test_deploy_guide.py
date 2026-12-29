@@ -11,11 +11,11 @@ agent-os의 `tests/tools/test_deploy_guide.py`(기점 `b74a8adf2`)를 옮기며 
 것들이다. 위젯 테스트 페이지의 개인 키와 설정(`portal/`), 사이트 파일(`site/`), 관리 화면에 닿는 SSH
 포트 포워딩, 플러그인·기록 볼륨과 `npx`, `calc` 에이전트, IPv4 레코드(A, AAAA)와 `userland-proxy`의
 말, 80번 포트, Engine의 루프백 포트 경고 둘(`DOCKER_INSECURE_NO_IPTABLES_RAW`, 28.0.0 이전
-버전)이다. 이 저장소의 단독 compose는 루프백에만 여는 포트가 없고 밖에 여는 포트가 프록시의 443
-하나다. 더한 것은 모델 폴더(소유와 리비전), 리랭커 켜기, 서버 `/tmp` 크기, 프록시 설정을 고친 뒤의
-두 명령이다. 안내의 띄우는 명령, 인증서를 만드는 명령, 모델 폴더의 명령이 단독 compose
-시험(`tests/standalone/test_standalone_compose.py`)이 치는 것과 같은지도 본다(시험은 안내대로
-밟는다고 정했으므로 둘을 대는 검사가 없으면 한쪽만 고친 PR이 지난다).
+버전)이다. 이 저장소의 단독 compose는 기본 설정에서 루프백에만 여는 포트가 없고 밖에 여는 포트가
+프록시의 API 포트와 관리 포트 둘이다. 더한 것은 모델 폴더(소유와 리비전), 리랭커 켜기, 서버 `/tmp`
+크기, 프록시 설정을 고친 뒤의 두 명령이다. 안내의 띄우는 명령, 인증서를 만드는 명령, 모델 폴더의
+명령이 단독 compose 시험(`tests/standalone/test_standalone_compose.py`)이 치는 것과 같은지도
+본다(시험은 안내대로 밟는다고 정했으므로 둘을 대는 검사가 없으면 한쪽만 고친 PR이 지난다).
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from typing import NamedTuple
 from tools.release import build_bundle
 
 from rag_engine.adapters.settings import Settings
+from rag_engine.domain.evaluation_csv import CSV_MAX_BYTES
 
 REPO = Path(__file__).resolve().parents[2]
 STANDALONE = REPO / "deploy" / "standalone"
@@ -290,6 +291,10 @@ def 명령_어긋남(guide: str) -> list[str]:
         if line not in commands:
             problems.append(f"모델 폴더의 명령이 시험과 다르다: {line}")
 
+    reader = " ".join(시험의_명령("CREATE_READER_TOKEN_COMMAND"))
+    if reader not in commands:
+        problems.append(f"읽기 토큰의 명령이 시험과 다르다: {reader}")
+
     certificates = [c for c in commands if c.startswith("openssl req -x509")]
     if len(certificates) != 1:
         problems.append(f"자체 서명 인증서 명령이 하나가 아니다: {len(certificates)}")
@@ -376,6 +381,32 @@ def test_필수_낱말_하나가_빠진_안내를_잡는다() -> None:
     assert all(entry.startswith("sha256sum:") for entry in missing)
 
 
+def 볼륨_되돌리기_절(guide: str) -> str:
+    """백업 명령이 없던 릴리스에서 올릴 때의 절 가운데 볼륨을 풀어 되돌리는 차례부터."""
+    section = guide.split("\n### 백업 명령이 없던 릴리스에서 올릴 때\n", 1)[1]
+    return section.split("\n## ", 1)[0].split("\n되돌릴 때의 차례는 ", 1)[1]
+
+
+# 볼륨을 풀어 넣으면 복원 명령과 달리 아무 글도 찍히지 않아, 되살아나는 것과 할 일을 이 절이 알린다.
+VOLUME_ROLLBACK_REQUIRED = (
+    "회수한 인증 토큰과 막은 계정은 되살아",
+    "다시 회수",
+    "다시 막",
+    "비밀번호는 다시 바꾸",
+    "rag-engine rotate-signing-key",
+    "아래 블록을 치기 전에 적어 두십시오",
+    "`0.1.0-rc.3`에만 해당합니다",
+)
+
+
+def test_볼륨을_풀어_되돌리는_절은_되살아나는_것과_할_일을_알린다() -> None:
+    section = 볼륨_되돌리기_절(GUIDE.read_text(encoding="utf-8"))
+    missing = [words for words in VOLUME_ROLLBACK_REQUIRED if words not in section]
+    assert missing == [], f"볼륨으로 되돌리는 절에 없는 말: {missing}"
+    # 첫 블록의 첫 줄이 서비스를 멈춰, 그 뒤에 읽으면 적을 것을 확인하지 못한다.
+    assert section.index("적어 두십시오") < section.index("docker compose stop")
+
+
 def test_이_저장소의_설치_안내와_두_폴더의_설명은_저장소_안의_말을_쓰지_않는다() -> None:
     for path in (GUIDE, TLS_NOTE, MODELS_NOTE, SOURCES_NOTE):
         leaked = 샌_안의_말(path.read_text(encoding="utf-8"))
@@ -398,6 +429,9 @@ def test_시험과_다른_명령을_적은_안내를_잡는다() -> None:
         "인증서 옵션": guide.replace("-newkey rsa:2048", "-newkey rsa:4096"),
         "인증서 이름": guide.replace("DNS:localhost", "DNS:otherhost"),
         "프록시 주 설정": guide.replace("nginx -t -c", "nginx -t"),
+        "읽기 토큰": guide.replace(
+            "create-reader-token <이름>\n", "create-reader-token <이름> --force\n"
+        ),
     }
     for label, changed in cases.items():
         assert changed != guide, f"{label}: 바꿀 글이 안내에 없다"
@@ -547,9 +581,9 @@ def 폴더_설명_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
-# 프록시가 밖에 여는 포트 둘. 443 은 컨테이너 안의 8443 으로, 관리 포트는 9443 으로 들어간다.
+# 프록시가 밖에 여는 포트 둘. API 포트는 컨테이너 안의 8443 으로, 관리 포트는 9443 으로 들어간다.
 PUBLISHED_PORTS = (
-    '"0.0.0.0:443:8443"',
+    '"${RAG_ENGINE_API_BIND:-0.0.0.0}:${RAG_ENGINE_API_PORT:-443}:8443"',
     '"${RAG_ENGINE_ADMIN_BIND:-0.0.0.0}:${RAG_ENGINE_ADMIN_PORT:-8443}:9443"',
 )
 
@@ -561,7 +595,7 @@ def 고치지_말_것_어긋남(files: 묶음_파일) -> list[str]:
     published = [line.strip().removeprefix("- ") for block in blocks for line in block.splitlines()]
     if published != list(PUBLISHED_PORTS):
         problems.append(
-            f"compose 가 밖에 여는 포트가 프록시의 443과 관리 포트 둘이 아니다: {published}"
+            f"compose 가 밖에 여는 포트가 프록시의 API 포트와 관리 포트 둘이 아니다: {published}"
         )
     if "enable_ipv6: false" not in files.compose:
         problems.append("compose 가 안쪽 네트워크의 IPv6 를 끄지 않는다")
@@ -698,11 +732,16 @@ CLOSED_PREFIXES = ("/api/v1/auth", "/api/v1/accounts")
 
 
 class 위치(NamedTuple):
-    """프록시 설정의 `location` 하나. `exact` 는 `location = <경로>` 꼴이다."""
+    """프록시 설정의 `location` 하나. `kind` 는 `=`(정확 일치), `~`와 `~*`(정규식), `^~`(정규식보다
+    앞서는 접두), 빈 글(접두)이다."""
 
-    exact: bool
+    kind: str
     path: str
     body: str
+
+    @property
+    def exact(self) -> bool:
+        return self.kind == "="
 
 
 def 주석을_뺀_설정(site: str) -> str:
@@ -716,22 +755,30 @@ def 서버_블록(site: str) -> list[str]:
 
 
 # 들여쓰기 네 칸의 `location` 에서 같은 들여쓰기의 `}` 까지.
-LOCATION_PATTERN = r"^    location\s+(=\s+)?(\S+)\s*\{\n(.*?)^    \}\n"
+LOCATION_PATTERN = r"^    location\s+(?:(=|~\*|~|\^~)\s+)?(\S+)\s*\{\n(.*?)^    \}\n"
 
 
 def 위치_목록(block: str) -> list[위치]:
     """서버 블록의 `location` 들."""
     found = re.findall(LOCATION_PATTERN, block, flags=re.DOTALL | re.MULTILINE)
-    return [위치(exact != "", path, body) for exact, path, body in found]
+    return [위치(kind, path, body) for kind, path, body in found]
 
 
 def 고른_위치(locations: list[위치], path: str) -> 위치 | None:
-    """nginx 가 요청 경로에 고르는 `location`. 정확히 같은 것이 먼저이고, 없으면 가장 긴 접두다."""
+    """nginx 가 요청 경로에 고르는 `location`. 정확히 같은 것이 먼저다. 가장 긴 접두가 `^~` 이면
+    그것이고, 아니면 적힌 차례로 처음 맞는 정규식이고, 없으면 가장 긴 접두다."""
     for location in locations:
         if location.exact and location.path == path:
             return location
-    prefixes = [x for x in locations if not x.exact and path.startswith(x.path)]
-    return max(prefixes, key=lambda x: len(x.path), default=None)
+    prefixes = [x for x in locations if x.kind in ("", "^~") and path.startswith(x.path)]
+    longest = max(prefixes, key=lambda x: len(x.path), default=None)
+    if longest is not None and longest.kind == "^~":
+        return longest
+    for location in locations:
+        flags = re.IGNORECASE if location.kind == "~*" else 0
+        if location.kind in ("~", "~*") and re.search(location.path, path, flags):
+            return location
+    return longest
 
 
 def 쿠키와_로그인_경로_어긋남(files: 묶음_파일) -> list[str]:
@@ -778,6 +825,26 @@ ADMIN_PORT_EXAMPLES = (
     "# RAG_ENGINE_ADMIN_BIND=0.0.0.0\n",
 )
 MAIN_PY = REPO / "src" / "rag_engine" / "main.py"
+
+# API 포트(프로그램이 부르는 포트). 관리 포트와 같은 모양으로 `.env.example` 에 주석 처리한 예시
+# 줄을 두고 compose 의 `${이름:-기본값}` 이 읽는다. 예시 값이 compose 의 기본값이어야 "적지 않으면
+# 이 값"이라는 주석이 맞는다.
+API_PORT_DEFAULTS = (("RAG_ENGINE_API_PORT", "443"), ("RAG_ENGINE_API_BIND", "0.0.0.0"))
+
+
+def API_포트_어긋남(files: 묶음_파일) -> list[str]:
+    """API 포트의 번호와 여는 주소를 바꾸는 두 설정이 compose, `.env.example`, 안내에서 어긋난
+    곳."""
+    problems: list[str] = []
+    for name, default in API_PORT_DEFAULTS:
+        if f"# {name}={default}\n" not in files.template:
+            problems.append(f".env.example 에 {name}={default} 예시 줄이 없다")
+        if f"${{{name}:-{default}}}" not in files.compose:
+            problems.append(f"compose 가 {name} 를 기본값 {default} 으로 읽지 않는다")
+    for word in ("RAG_ENGINE_API_PORT", "RAG_ENGINE_API_BIND=127.0.0.1"):
+        if word not in files.guide:
+            problems.append(f"안내에 없는 낱말: {word}")
+    return problems
 
 
 def 관리_명령_이름() -> set[str]:
@@ -857,8 +924,8 @@ def 관리_포트_리스너(site: str) -> list[str]:
 
 def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
     """관리 포트 리스너가 명세 "요청이 닿는 길"과 어긋난 곳. 모든 경로를 관리자 페이지로 넘기고,
-    본문의 크기를 막지 않는 자리는 파일을 올리는 경로 하나뿐이며 그 자리가 동시에 받는 요청을
-    넷으로 묶는다."""
+    본문의 크기를 막지 않는 자리는 문서를 올리는 경로 하나뿐이다. 1MiB 를 넘겨 받는 자리는 그 밖에
+    평가 세트 CSV 를 받는 두 경로뿐이고, 큰 본문을 받는 자리는 동시에 받는 요청을 넷으로 묶는다."""
     blocks = 관리_포트_리스너(files.site)
     if len(blocks) != 1:
         return [f"관리 포트(9443)에서 듣는 server 블록이 하나가 아니다: {len(blocks)}"]
@@ -898,6 +965,7 @@ def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
             f"본문의 크기를 막지 않는 location 이 /api/v1/ingest/ 하나가 아니다: "
             f"{[x.path for x in unlimited]}"
         )
+    problems.extend(_csv_본문_한도_어긋남(locations))
     zone = re.search(
         r"^limit_conn_zone\s+\$server_port\s+zone=(\w+):\d+k;",
         주석을_뺀_설정(files.site),
@@ -905,7 +973,18 @@ def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
     )
     if zone is None:
         problems.append("limit_conn_zone 이 리스너의 포트 번호($server_port)를 열쇠로 두지 않는다")
-    for location in unlimited:
+    written = re.findall(r"^\s*location\s", block, flags=re.MULTILINE)
+    if len(written) != len(locations):
+        problems.append(
+            f"읽지 못한 location 이 있다: {len(written)} 가운데 {len(locations)} 을 읽었다"
+        )
+    large = [x for x in locations if re.search(r"client_max_body_size\s", x.body)]
+    if [x.kind for x in large] != ["", "~"]:
+        problems.append(
+            "본문 한도를 따로 두는 location 이 문서 접두와 CSV 정규식 둘이 아니다: "
+            f"{[x.path for x in large]}"
+        )
+    for location in large:
         limited = re.search(r"^\s*limit_conn\s+(\w+)\s+(\d+);", location.body, re.MULTILINE)
         if limited is None or zone is None or limited.group(1) != zone.group(1):
             problems.append(f"location {location.path} 가 동시에 받는 요청을 묶지 않는다")
@@ -919,6 +998,66 @@ def 관리_포트_리스너_어긋남(files: 묶음_파일) -> list[str]:
         r"^upstream\s+up_admin\s*\{[^}]*server\s+admin:3000\s+resolve;", files.site, re.MULTILINE
     ):
         problems.append("up_admin 의 뒷단이 `server admin:3000 resolve` 가 아니다")
+    return problems
+
+
+# 평가 세트 CSV 를 받는 두 경로와 그 곁의 경로. 한도를 올리는 것은 앞의 둘뿐이다.
+CSV_IMPORT_PATHS = (
+    "/api/v1/admin/evaluation-sets/imports",
+    "/api/v1/admin/evaluation-sets/0199b2c4-0000-7000-8000-000000000000/imports",
+)
+SMALL_BODY_PATHS = (
+    "/api/v1/admin/evaluation-sets",
+    "/api/v1/admin/evaluation-sets/0199b2c4-0000-7000-8000-000000000000",
+    "/api/v1/admin/evaluation-sets/0199b2c4-0000-7000-8000-000000000000/queries",
+    "/api/v1/admin/evaluation-sets/0199b2c4-0000-7000-8000-000000000000/export",
+    "/api/v1/admin/evaluation-sets/a/b/imports",
+    "/api/v1/admin/evaluation-sets/imports/x",
+    "/api/v1/admin/documents",
+    "/login",
+)
+
+
+def _csv_본문_한도_어긋남(locations: list[위치]) -> list[str]:
+    """평가 세트 CSV 를 받는 두 경로의 본문 한도가 파일 상한에 다른 칸의 1MiB 를 더한 값이 아니거나,
+    다른 경로의 한도가 올라간 곳."""
+    limit = f"client_max_body_size {CSV_MAX_BYTES // 2**20 + 1}m;"
+    problems: list[str] = []
+    for path in CSV_IMPORT_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is None or limit not in chosen.body:
+            problems.append(f"관리 포트가 {path} 의 본문을 `{limit}` 로 받지 않는다")
+        elif "proxy_pass http://up_admin;" not in chosen.body:
+            problems.append(f"관리 포트가 {path} 를 관리자 페이지로 넘기지 않는다")
+    for path in SMALL_BODY_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is not None and "client_max_body_size" in chosen.body:
+            problems.append(f"관리 포트가 {path} 의 본문 한도를 따로 올린다")
+    return problems
+
+
+def 공개_포트의_CSV_한도_어긋남(files: 묶음_파일) -> list[str]:
+    """API 포트(기본 443)로 오는 평가 세트 CSV 의 두 경로가 받는 동안 본문을 11MiB 로 막지
+    않거나, 그 곁의 경로에 한도를 둔 곳. 서버의 크기 판정은 파일을 다 받은 뒤라, 프록시가 막지
+    않으면 받는 동안 서버의 /tmp 가 찬다."""
+    blocks = [
+        b for b in 서버_블록(files.site) if re.search(r"^\s*listen\s+8443\b", b, re.MULTILINE)
+    ]
+    if len(blocks) != 1:
+        return [f"443 으로 오는 요청을 받는 server 블록이 하나가 아니다: {len(blocks)}"]
+    locations = 위치_목록(blocks[0])
+    limit = f"client_max_body_size {CSV_MAX_BYTES // 2**20 + 1}m;"
+    problems: list[str] = []
+    for path in CSV_IMPORT_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is None or limit not in chosen.body:
+            problems.append(f"443 이 {path} 의 본문을 `{limit}` 로 막지 않는다")
+        elif "proxy_pass http://up_server;" not in chosen.body:
+            problems.append(f"443 이 {path} 를 서버로 넘기지 않는다")
+    for path in SMALL_BODY_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is not None and "client_max_body_size" in chosen.body:
+            problems.append(f"443 이 {path} 의 본문 한도를 따로 둔다")
     return problems
 
 
@@ -1174,6 +1313,24 @@ def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
+    """안내의 읽기 토큰 명령 가운데 설치 스크립트에서 잘못 도는 꼴. `-T`가 없으면 표준 출력이
+    터미널인 채 표준 입력을 막았을 때 명령이 돌지 않고, 값을 변수에 받는 명령이 표준 입력을
+    막지 않으면 `curl … | bash` 설치에서 뒤의 줄이 돌지 않은 채 종료 코드 0으로 끝난다. 안내의
+    다른 명령에 있는 `-T`는 세지 않는다."""
+    commands = [line for line in 안내의_명령(files.guide) if "create-reader-token" in line]
+    if not commands:
+        return ["안내의 bash 블록에 create-reader-token 명령이 없다"]
+    problems = [f"`-T`가 없다: {line}" for line in commands if "-T" not in line.split()]
+    captures = [line for line in commands if "$(" in line]
+    if not captures:
+        problems.append("토큰을 변수에 받는 명령이 없다")
+    problems.extend(
+        f"표준 입력을 막지 않는다: {line}" for line in captures if "</dev/null" not in line
+    )
+    return problems
+
+
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
 정합_검사: dict[str, Callable[[묶음_파일], list[str]]] = {
     "인증서 이름": 인증서_이름_어긋남,
@@ -1187,16 +1344,31 @@ def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
     "원천 폴더": 원천_폴더_어긋남,
     "로그인 유지 시간": 로그인_유지_시간_어긋남,
     "443 쿠키와 로그인 경로": 쿠키와_로그인_경로_어긋남,
+    "443 CSV 한도": 공개_포트의_CSV_한도_어긋남,
     "관리자 페이지": 관리자_페이지_어긋남,
     "관리 포트 리스너": 관리_포트_리스너_어긋남,
+    "API 포트": API_포트_어긋남,
     "백업 명령": 백업_명령_어긋남,
     "진단 묶음 볼륨": 진단_묶음_볼륨_어긋남,
     "진단 명령": 진단_명령_어긋남,
+    "읽기 토큰 명령": 읽기_토큰_명령_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
 정합_변이: tuple[tuple[str, str, str, str], ...] = (
     ("인증서 이름", "site", "fullchain.pem", "chain.pem"),
+    (
+        "443 CSV 한도",
+        "site",
+        "        client_max_body_size 11m;\n        proxy_pass http://up_server;\n",
+        "        proxy_pass http://up_server;\n",
+    ),
+    (
+        "443 CSV 한도",
+        "site",
+        "        client_max_body_size 11m;\n        proxy_pass http://up_server;\n",
+        "        client_max_body_size 1100m;\n        proxy_pass http://up_server;\n",
+    ),
     ("프록시 주 설정", "compose", "./proxy:/etc/rag-engine/proxy:ro", "./proxy:/x:ro"),
     ("환경 변수 칸", "guide", "POSTGRES_PASSWORD", "DB_PASSWORD"),
     ("소유", "guide", "sudo chown root:101 tls/privkey.pem", "sudo chown root:100 tls/privkey.pem"),
@@ -1210,9 +1382,16 @@ def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
     (
         "고치지 말 것",
         "compose",
-        '      - "0.0.0.0:443:8443"\n',
-        '      - "0.0.0.0:443:8443"\n      - "5432:5432"\n',
+        '      - "${RAG_ENGINE_API_BIND:-0.0.0.0}:${RAG_ENGINE_API_PORT:-443}:8443"\n',
+        '      - "${RAG_ENGINE_API_BIND:-0.0.0.0}:${RAG_ENGINE_API_PORT:-443}:8443"\n'
+        '      - "5432:5432"\n',
     ),
+    ("고치지 말 것", "compose", "${RAG_ENGINE_API_PORT:-443}", "${RAG_ENGINE_API_PORT:-444}"),
+    ("API 포트", "compose", "${RAG_ENGINE_API_PORT:-443}", "443"),
+    ("API 포트", "template", "# RAG_ENGINE_API_PORT=443\n", "# API_PORT=443\n"),
+    ("API 포트", "template", "# RAG_ENGINE_API_BIND=0.0.0.0\n", "# API_BIND=0.0.0.0\n"),
+    ("API 포트", "guide", "RAG_ENGINE_API_PORT", "RAG_ENGINE_PORT"),
+    ("API 포트", "guide", "RAG_ENGINE_API_BIND=127.0.0.1", "RAG_ENGINE_API_BIND=lo"),
     ("대응표", "guide", "| `reranker` |", "| `rerank` |"),
     ("원천 폴더", "compose", SOURCES_MOUNT, "${RAG_ENGINE_SOURCES_DIR:-./sources}:/sources"),
     ("원천 폴더", "compose", SOURCES_MOUNT, "./sources:/sources:ro"),
@@ -1346,6 +1525,45 @@ def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
         "    location = /api/v1/ingest {\n        client_max_body_size 0;\n        # 관리 포트:",
     ),
     ("관리 포트 리스너", "site", "server admin:3000 resolve;", "server admin:3001 resolve;"),
+    (
+        "관리 포트 리스너",
+        "site",
+        "        client_max_body_size 11m;\n",
+        "        client_max_body_size 1m;\n",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "location ~ ^/api/v1/admin/evaluation-sets(/[^/]+)?/imports$ {",
+        "location ~ ^/api/v1/admin/evaluation-sets {",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "evaluation-sets(/[^/]+)?/imports$",
+        "evaluation-sets/imports$",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "        client_max_body_size 11m;\n        limit_conn admin_upload 4;\n",
+        "        client_max_body_size 11m;\n",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    location / {\n        proxy_pass http://up_admin;\n",
+        "    location = /api/v1/admin/groups {\n        client_max_body_size 100m;\n"
+        "        limit_conn admin_upload 4;\n        proxy_pass http://up_admin;\n    }\n"
+        "    location / {\n        proxy_pass http://up_admin;\n",
+    ),
+    (
+        "관리 포트 리스너",
+        "site",
+        "    location / {\n        proxy_pass http://up_admin;\n",
+        "    location ^~ /api/v1/admin/ {\n        proxy_pass http://up_admin;\n    }\n"
+        "    location / {\n        proxy_pass http://up_admin;\n",
+    ),
     (
         "백업 명령",
         "guide",
@@ -1525,6 +1743,15 @@ def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
         'COMMAND_FILE_NAME_SLOT = "<파일 이름>"',
         'COMMAND_FILE_NAME_SLOT = "<이름>"',
     ),
+    (
+        "읽기 토큰 명령",
+        "guide",
+        "exec -T server rag-engine create-reader-token",
+        "exec server rag-engine create-reader-token",
+    ),
+    ("읽기 토큰 명령", "guide", "</dev/null", ""),
+    ("읽기 토큰 명령", "guide", "rag-engine create-reader-token", "rag-engine read-token"),
+    ("읽기 토큰 명령", "guide", "$(docker compose exec -T", "<(docker compose exec -T"),
 )
 
 
@@ -1566,8 +1793,8 @@ def 폐쇄망_어긋남(guide: str, compose: str) -> list[str]:
         re.findall(r"^  ([a-z]+):\n    image: (rag-engine-offline/\S+)$", guide, flags=re.MULTILINE)
     )
     images = 바깥_이미지(compose)
-    if len(images) != 3:
-        problems.append(f"바깥 이미지가 셋이 아니다: {len(images)}")
+    if len(images) != 4:
+        problems.append(f"바깥 이미지가 넷이 아니다: {len(images)}")
     save_lines = [line for line in commands if line.startswith("IMAGES=")]
     local_names: dict[str, str] = {}
     for image in images:
@@ -1586,7 +1813,7 @@ def 폐쇄망_어긋남(guide: str, compose: str) -> list[str]:
         if not any(name in line for line in save_lines):
             problems.append(f"담는 목록(IMAGES)에 로컬 이름이 없다: {name}")
     outside = 서비스의_바깥_이미지(compose)
-    expected = {"proxy", "postgres", "embedding", "reranker"}
+    expected = {"proxy", "postgres", "embedding", "reranker", "qdrant"}
     if set(outside) != expected:
         problems.append(f"바깥 이미지를 쓰는 서비스가 {sorted(expected)} 가 아니다")
     if set(override) != expected:

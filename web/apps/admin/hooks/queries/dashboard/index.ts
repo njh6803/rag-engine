@@ -5,14 +5,17 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   readDashboard,
-  readKnowledgeBases,
+  readKnowledgeBaseList,
+  reingestFailedDocuments,
   startReindex,
   type Dashboard,
+  type FailedReingestion,
   type KnowledgeBase,
+  type KnowledgeBaseList,
 } from "../../../api/dashboard";
 import type { RequestFailure } from "../../../api/failure";
 import { readSources, type Source } from "../../../api/sources";
-import { attentionRows } from "../../../format/dashboard";
+import { attentionRows, failedCount } from "../../../format/dashboard";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
 import { useSourceAction } from "../sources";
 
@@ -32,9 +35,9 @@ export function useDashboardSources(): PolledRead<readonly Source[]> {
   return usePolledRead(dashboardKeys.sources(), readSources);
 }
 
-/** 지식베이스 목록. 확인 필요 상자와 색인 칸이 쓴다. */
-export function useDashboardKnowledgeBases(): PolledRead<readonly KnowledgeBase[]> {
-  return usePolledRead(dashboardKeys.knowledgeBases(), readKnowledgeBases);
+/** 지식베이스 목록과 설치가 정하는 값. 확인 필요 상자와 색인 칸이 쓴다. */
+export function useDashboardKnowledgeBases(): PolledRead<KnowledgeBaseList> {
+  return usePolledRead(dashboardKeys.knowledgeBases(), readKnowledgeBaseList);
 }
 
 /** "재색인 시작" 단추 하나의 상태. */
@@ -87,4 +90,45 @@ export function useReindexAction(
     failure: failure === null || attempted === null ? null : { id: attempted, error: failure },
     start,
   };
+}
+
+/** "모두 다시 수집" 단추의 상태. */
+export interface ReingestFailedAction {
+  /** 요청이 가는 동안 참이다. */
+  readonly pending: boolean;
+  /** 마지막 요청의 실패. 다음 요청을 보내면 걷힌다. */
+  readonly failure: RequestFailure | null;
+  /** 마지막으로 성공한 요청의 답. 다음 요청을 보내면 걷힌다. */
+  readonly result: FailedReingestion | null;
+  /** 실패한 문서를 모두 다시 수집한다. 끝나면 `onDone` 을 부른다. */
+  readonly start: () => void;
+}
+
+/**
+ * "모두 다시 수집" 요청을 한 번에 하나만 보낸다. 끝나면 `onDone` 으로 집계를 바로 다시 읽게 한다. 성공하지 않아도 부른다. 서버는
+ * 묶음마다 커밋해, 끊긴 요청도 일부는 다시 수집을 걸었을 수 있기 때문이다.
+ */
+export function useReingestFailedAction(
+  onDone: () => void,
+  dashboard: Dashboard | undefined,
+): ReingestFailedAction {
+  const { pending, failure, run, clear } = useSourceAction();
+  const [result, setResult] = useState<FailedReingestion | null>(null);
+  // 실패한 문서가 더는 없으면 옛 실패를 지운다. 가리기만 하면 나중에 새 실패가 생길 때 누르지도 않은 옛 실패가 되살아난다.
+  useEffect(() => {
+    if (failure !== null && dashboard !== undefined) {
+      if (failedCount(dashboard.failed_documents) === 0) {
+        clear();
+      }
+    }
+  }, [failure, dashboard, clear]);
+  const start = useCallback(() => {
+    setResult(null);
+    void run(async () => {
+      setResult(await reingestFailedDocuments());
+    }).then(() => {
+      onDone();
+    });
+  }, [run, onDone]);
+  return { pending, failure, result, start };
 }

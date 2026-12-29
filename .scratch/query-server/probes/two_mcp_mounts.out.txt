@@ -1,0 +1,46 @@
+잰 판: mcp 2.3.0, fastapi 0.162.2, starlette 1.10.0, uvicorn 0.54.0, httpx2 2.16.0
+
+== 배치 A 접두 마운트: 조회 앱 마운트 '/query', 안쪽 경로 '/mcp', 문서 앱을 먼저 마운트=False
+[A 접두 마운트] 문서 주소 /mcp
+  맨 POST ping -> 200
+  서버 이름 -> probe-docs
+  list_tools -> ['get_document', 'list_knowledge_bases', 'search']
+  자기 도구 search -> is_error=False content=['docs:search']
+  다른 주소의 도구 probe_run_query -> is_error=True content=['Unknown tool: probe_run_query']
+[A 접두 마운트] 조회 주소 /query/mcp
+  맨 POST ping -> 200
+  서버 이름 -> probe-query
+  list_tools -> ['probe_list_queries', 'probe_run_query']
+  자기 도구 probe_run_query -> is_error=False content=['query:probe_run_query']
+  다른 주소의 도구 search -> is_error=True content=['Unknown tool: search']
+
+== 배치 B /mcp 아래: 조회 앱 마운트 '/mcp', 안쪽 경로 '/query', 문서 앱을 먼저 마운트=False
+[B /mcp 아래] 문서 주소 /mcp
+  맨 POST ping -> 200
+  서버 이름 -> probe-docs
+  list_tools -> ['get_document', 'list_knowledge_bases', 'search']
+  자기 도구 search -> is_error=False content=['docs:search']
+  다른 주소의 도구 probe_run_query -> is_error=True content=['Unknown tool: probe_run_query']
+[B /mcp 아래] 조회 주소 /mcp/query
+  맨 POST ping -> 200
+  서버 이름 -> probe-query
+  list_tools -> ['probe_list_queries', 'probe_run_query']
+  자기 도구 probe_run_query -> is_error=False content=['query:probe_run_query']
+  다른 주소의 도구 search -> is_error=True content=['Unknown tool: search']
+
+== 배치 C 둘 다 / 에 마운트: 조회 앱 마운트 '/', 안쪽 경로 '/query-mcp', 문서 앱을 먼저 마운트=True
+[C 둘 다 / 에 마운트] 문서 주소 /mcp
+  맨 POST ping -> 200
+  서버 이름 -> probe-docs
+  list_tools -> ['get_document', 'list_knowledge_bases', 'search']
+  자기 도구 search -> is_error=False content=['docs:search']
+  다른 주소의 도구 probe_run_query -> is_error=True content=['Unknown tool: probe_run_query']
+[C 둘 다 / 에 마운트] 조회 주소 /query-mcp
+  맨 POST ping -> 404
+  SDK Client 접속 실패 -> ['MCPError: Not Found']
+
+== 이 저장소의 is_mcp_path(src/rag_engine/server/request_context.py)
+is_mcp_path('/mcp') -> True
+is_mcp_path('/query/mcp') -> False
+is_mcp_path('/mcp/query') -> True
+is_mcp_path('/query-mcp') -> False

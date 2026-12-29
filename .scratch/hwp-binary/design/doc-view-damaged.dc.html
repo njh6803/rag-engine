@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>문서 화면: 손상된 곳이 있는 문서</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)} .t tbody tr:last-child td{border-bottom:0}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="documents" admin="{{ yes }}" hint-size="232px,510px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--spacing-8);">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-6);">
+<div class="flex flex-col gap-3">
+<a href="#" class="flex items-center gap-1 text-body" style="width: fit-content; text-decoration: none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="m15 18-6-6 6-6"></path></svg>문서 목록</a>
+<header class="flex items-start justify-between gap-4 flex-wrap">
+<div class="flex flex-col gap-1 min-w-0">
+<div class="flex items-center gap-3 flex-wrap"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">1998년 시설 관리 규정.hwp</h1><dc-import name="cmp-badge" state="indexed" hint-size="52px,22px"></dc-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">원천 <span class="font-mono text-mono">nas-policies</span>, 키 <span class="font-mono text-mono">policies/시설/1998년 시설 관리 규정.hwp</span></p>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">원본 내려받기</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" disabled="{{ yes }}">다시 수집</x-import>
+
+</div>
+</header>
+<dl class="flex flex-wrap text-body" style="margin: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">그룹</dt><dd style="margin: 0;"><a href="#">전사 공통</a></dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">형식</dt><dd style="margin: 0;">HWP, 18쪽</dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">크기</dt><dd class="font-mono text-mono" style="margin: 0;">96.5KB</dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">지식베이스</dt><dd style="margin: 0;">전사 지식 색인 버전 <span class="font-mono text-mono">3</span>에서 검색됩니다</dd></div>
+</dl>
+<p class="text-small text-text-muted" style="margin: 0;">다시 수집은 실패했거나 건너뛴 문서와 쪽 번호 없이 읽은 문서에만 씁니다.</p>
+</div>
+<div class="flex flex-col gap-3"><x-import component-from-global-scope="AgentOsUi.Alert" tone="warning" title="손상된 곳이 있어 일부 글이 빠졌을 수 있습니다"><div class="flex flex-col gap-1"><p class="text-body" style="margin: 0;">파일의 손상된 곳을 건너뛰고 읽었습니다. 한글에서 파일을 열어 다시 저장한 뒤 원천에 다시 넣어 보세요. 다시 수집해도 빠진 글은 돌아오지 않습니다.</p></div></x-import></div>
+<section aria-labelledby="h-access" style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1" style="padding: var(--spacing-4);">
+<h2 id="h-access" class="text-body font-semibold" style="margin: 0;">볼 수 있는 대상</h2>
+<p class="text-body text-text-muted" style="margin: 0;">이 문서에 따로 붙은 대상이 없어 전사 공통 그룹의 공개 범위를 그대로 따릅니다.</p>
+</div>
+<dl class="flex flex-wrap text-body" style="margin: 0; border-top: 1px solid var(--border);">
+<div class="flex flex-col gap-1" style="flex: 1 1 300px; min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">그룹의 공개 범위</dt><dd class="flex items-center gap-2 flex-wrap" style="margin: 0; min-height: 26px;"><a href="#">전사 공통</a><dc-import name="cmp-scope" scope="all" note="" hint-size="140px,20px"></dc-import></dd></div>
+<div class="flex flex-col gap-1" style="flex: 1 1 300px; min-width: 0; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">이 문서에 붙은 대상</dt><dd class="flex items-center" style="margin: 0; min-height: 26px;"><span class="text-text-muted">없음</span></dd></div>
+</dl>
+</section>
+<section aria-labelledby="h-review" style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex items-start justify-between gap-4 flex-wrap" style="padding: var(--spacing-4);">
+<div class="flex flex-col gap-1" style="flex: 1 1 280px; min-width: 0; max-width: 640px;">
+<div class="flex items-center gap-3"><h2 id="h-review" class="text-body font-semibold" style="margin: 0;">내용 확인</h2></div>
+<p class="text-body text-text-muted" style="margin: 0;">전사 공통 그룹에 확인 주기가 없어 오래됨을 가르지 않습니다. <a href="#">그룹에서 확인 주기 정하기</a></p>
+</div>
+<div class="flex items-center gap-2 shrink-0"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">확인함</x-import></div>
+</div>
+<dl class="flex flex-wrap text-body" style="margin: 0; border-top: 1px solid var(--border);">
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">갱신</dt><dd style="margin: 0;"><span class="font-mono text-mono">2019-05-14 09:10</span></dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">확인한 날</dt><dd style="margin: 0;"><span class="text-text-muted">없음</span></dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">확인 주기</dt><dd style="margin: 0;"><span class="text-text-muted">없음</span></dd></div>
+<div class="flex flex-col gap-1" style="flex: 1 1 200px; min-width: 0; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">시행일</dt><dd class="flex items-center gap-3 flex-wrap" style="margin: 0;"><span class="text-text-muted">없음</span><button type="button" class="text-body" style="padding: 0; border: 0; background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">시행일 적기</button></dd></div>
+</dl>
+</section>
+<div class="flex flex-wrap items-start" style="gap: var(--spacing-8);">
+<section aria-label="문서 내용" style="flex: 3 1 420px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-l); overflow: hidden; background: var(--bg-raised);">
+<div role="tablist" aria-label="문서 보기" class="flex gap-4" style="padding: 0 var(--spacing-4); border-bottom: 1px solid var(--border); background: var(--bg-raised);">
+<a href="#" role="tab" aria-selected="true" class="text-body flex items-center" style="height: var(--control-h); padding: 0 var(--spacing-1); margin-bottom: -1px; text-decoration: none; border-bottom: 2px solid var(--accent); color: var(--text); font-weight: var(--font-weight-medium);">파싱 결과</a>
+<a href="#" role="tab" aria-selected="false" class="text-body flex items-center" style="height: var(--control-h); padding: 0 var(--spacing-1); margin-bottom: -1px; text-decoration: none; border-bottom: 2px solid transparent; color: var(--text-muted);">원본</a>
+</div>
+<div class="flex flex-col gap-3 text-body" style="padding: var(--spacing-4) var(--spacing-6);">
+<p class="text-small text-text-muted" style="margin: var(--spacing-2) 0 0;">5쪽</p>
+<h2 class="text-body font-semibold" style="margin: 0;">제8조 소방 시설</h2>
+<p style="margin: 0;">소화기와 비상등은 달마다 한 번 살펴보고, 고장 난 것은 그날 바꾼다.</p>
+<p class="text-small text-text-muted" style="margin: var(--spacing-2) 0 0;">6쪽</p>
+<div style="position: relative; padding: var(--spacing-3); border-left: 2px solid var(--accent); border-radius: var(--radius-s); background: var(--bg-selected);"><span class="text-badge font-mono" style="position: absolute; top: var(--spacing-1); right: var(--spacing-2); color: var(--text-muted);">조각 8</span><h2 class="text-body font-semibold" style="margin: var(--spacing-3) 0 0;">제9조 보일러</h2><p style="margin: var(--spacing-2) 0 0;">보일러는 난방을 시작하기 전에 전문 업체의 점검을 받는다. 점검표는 3년 동안 보관한다.</p></div>
+<p class="text-small text-text-muted" style="margin: var(--spacing-2) 0 0;">7쪽</p>
+<h2 class="text-body font-semibold" style="margin: 0;">제11조 승강기</h2>
+<p style="margin: 0;">승강기가 멈추면 관리실은 10분 안에 관리 업체에 알리고 안내문을 붙인다.</p>
+<p class="text-small text-text-muted" style="margin: var(--spacing-2) 0 0;">8쪽</p>
+<h2 class="text-body font-semibold" style="margin: 0;">제12조 주차장</h2>
+<p style="margin: 0;">방문 차량은 관리실에서 출입증을 받아 앞 유리에 둔다.</p>
+</div>
+</section>
+<section aria-labelledby="chunks-title" class="flex flex-col" style="flex: 2 1 300px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-l); overflow: hidden; background: var(--bg-raised);">
+<div class="flex flex-col gap-2" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border); background: var(--bg);">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">지식베이스</span><select class="text-body" style="width: 100%; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>전사 지식 (조각 22)</option></select></label>
+<p class="text-small text-text-muted" style="margin: 0;">지식베이스마다 청킹이 달라 조각이 다릅니다.</p>
+</div>
+<div class="flex items-center justify-between gap-2" style="min-height: var(--control-h); padding: var(--spacing-2) var(--spacing-4); background: var(--bg);"><h2 id="chunks-title" class="text-body font-semibold" style="margin: 0;">조각 22</h2><span class="text-small text-text-muted">고르면 왼쪽이 그 자리로 갑니다</span></div>
+<ul role="listbox" aria-label="조각" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">6</span><span class="text-text-muted">5쪽, 제7조 순찰</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">당직자는 하루 세 번 건물 안팎을 돌아보고 순찰 일지에 시각을 적는다.</p></li>
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">7</span><span class="text-text-muted">5쪽, 제8조 소방 시설</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">소화기와 비상등은 달마다 한 번 살펴보고, 고장 난 것은 그날 바꾼다.</p></li>
+<li role="option" aria-selected="true" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border); border-left: 2px solid var(--accent); background: var(--bg-selected);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">8</span><span class="text-text-muted">6쪽, 제9조 보일러</span><span style="margin-left: auto; color: var(--accent);"><x-import component-from-global-scope="AgentOsUi.Icon" name="check" size="14" label="골랐음"></x-import></span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">보일러는 난방을 시작하기 전에 전문 업체의 점검을 받는다. 점검표는 3년 동안 보관한다.</p></li>
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">9</span><span class="text-text-muted">7쪽, 제11조 승강기</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">승강기가 멈추면 관리실은 10분 안에 관리 업체에 알리고 안내문을 붙인다.</p></li>
+<li role="option" aria-selected="false" class="flex flex-col gap-1" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><div class="flex items-center gap-2 text-small"><span class="font-mono text-mono">10</span><span class="text-text-muted">8쪽, 제12조 주차장</span></div><p class="text-small" style="margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">방문 차량은 관리실에서 출입증을 받아 앞 유리에 둔다.</p></li>
+</ul>
+<nav aria-label="조각 쪽 넘기기" class="flex items-center justify-between gap-2" style="padding: var(--spacing-3) var(--spacing-4);">
+<span class="text-small text-text-muted"><span class="font-mono text-mono">6–10</span> / 22</span>
+<div class="flex items-center gap-2"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">이전</x-import><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">다음</x-import></div>
+</nav>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1460}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>

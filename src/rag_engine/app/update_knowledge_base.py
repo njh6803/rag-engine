@@ -1,11 +1,11 @@
 """지식베이스를 수정하는 유스케이스(group-kb 명세 "지식베이스의 생성과 수정", "리랭커와 최소 점수",
-티켓 07).
+티켓 07, eval-screen 티켓 22).
 
-요청은 `name`, `description`, `chunking`, `reranker_enabled`, `min_score` 가운데 보낸 칸만 고친다.
-보내지 않은 칸은 그대로 두고, `min_score`는 비운 값(`None`)과 보내지 않은 것(`NOT_SENT`)을 가린다.
-그룹은 넣기와 빼기로만 바꾼다. 청킹을 고쳐도 현재 버전은 그대로이고, 버전이 지금 설정과 다르다는
-것은 읽을 때 계산해 "재색인 필요"로 보인다. 재색인 중에 고친 청킹은 만드는 중인 버전에 닿지 않고
-버전이 전환된 다음 다시 "재색인 필요"가 된다.
+요청은 `name`, `description`, `chunking`, `reranker_enabled`, `min_score`, `llm_export_allowed`
+가운데 보낸 칸만 고친다. 보내지 않은 칸은 그대로 두고, `min_score`는 비운 값(`None`)과 보내지 않은
+것(`NOT_SENT`)을 가린다. 그룹은 넣기와 빼기로만 바꾼다. 청킹을 고쳐도 현재 버전은 그대로이고,
+버전이 지금 설정과 다르다는 것은 읽을 때 계산해 "재색인 필요"로 보인다. 재색인 중에 고친 청킹은
+만드는 중인 버전에 닿지 않고 버전이 전환된 다음 다시 "재색인 필요"가 된다.
 
 작업 단위 하나에서 지식베이스 행을 고치는 잠금으로 잡은 뒤 읽고 쓴다. 준비 명령(`default_records`)도
 같은 잠금으로 행을 잡으므로, 리랭커 사용을 끄는 수정과 준비 명령이 겹쳐도 한쪽이 쓴 값을 다른 쪽이
@@ -51,6 +51,7 @@ class KnowledgeBaseChanges:
     chunking: ChunkingConfig | None = None
     reranker_enabled: bool | None = None
     min_score: float | None | _NotSent = NOT_SENT
+    llm_export_allowed: bool | None = None
 
 
 async def update_knowledge_base(
@@ -99,6 +100,7 @@ def _checked(changes: KnowledgeBaseChanges) -> KnowledgeBaseChanges:
         chunking=chunking,
         reranker_enabled=changes.reranker_enabled,
         min_score=min_score,
+        llm_export_allowed=changes.llm_export_allowed,
     )
 
 
@@ -129,6 +131,11 @@ def _applied(
         chunking=stored.chunking if changes.chunking is None else changes.chunking,
         reranker_enabled=enabled,
         min_score=min_score,
+        llm_export_allowed=(
+            stored.llm_export_allowed
+            if changes.llm_export_allowed is None
+            else changes.llm_export_allowed
+        ),
     )
     if enabled and reranker.installed and changes.reranker_enabled is not None:
         return replace(wanted, reranker_endpoint=reranker.url, reranker_model=reranker.model)

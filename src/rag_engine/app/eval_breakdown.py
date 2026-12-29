@@ -10,7 +10,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from rag_engine.app.eval_metrics import StageMetrics, aggregate, score_query
+from rag_engine.app.eval_metrics import StageMetrics, aggregate
 from rag_engine.app.eval_misses import MissCause
 from rag_engine.app.eval_run import QueryOutcome
 from rag_engine.app.eval_stages import Stage
@@ -63,9 +63,7 @@ class MissCounts:
 
 
 def _metrics(outcomes: Sequence[QueryOutcome], stage: Stage) -> StageMetrics | None:
-    return aggregate(
-        [score_query(outcome.reach[stage], expected=outcome.expected) for outcome in outcomes]
-    )
+    return aggregate([outcome.score(stage) for outcome in outcomes])
 
 
 def tag_rows(eval_set: EvalSet, outcomes: Sequence[QueryOutcome], stage: Stage) -> list[TagRow]:

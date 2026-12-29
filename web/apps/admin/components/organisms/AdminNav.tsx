@@ -1,5 +1,5 @@
 // 관리자 페이지의 탐색 항목(admin 명세 "화면", 보드 cmp-nav). 틀(AdminFrame)의 `nav` 슬롯에 들고, 넓은 폭에서는 옆 탐색, 좁은
-// 폭에서는 위 막대에 선다. 차례는 대시보드, 원천, 문서, 그룹, 지식베이스, 검색 시험, 토큰, 백업, 계정, 시스템이다. 지어진 화면만 둔다. 화면을 짓는
+// 폭에서는 위 막대에 선다. 차례는 대시보드, 원천, 문서, 그룹, 지식베이스, 검색 시험, 검색 평가, 토큰, 백업, 계정, 시스템이다. 지어진 화면만 둔다. 화면을 짓는
 // 티켓이 자기 항목을 이 목록에 더한다. 백업, 계정, 시스템은 시스템 관리자에게만 보인다.
 import { NavGlyph, NavItem } from "../molecules/NavItem";
 
@@ -11,6 +11,7 @@ export type Section =
   | "groups"
   | "knowledgeBases"
   | "search"
+  | "evaluations"
   | "tokens"
   | "backups"
   | "accounts"
@@ -75,6 +76,15 @@ const SEARCH_ICON = (
   <NavGlyph>
     <circle cx="11" cy="11" r="8" vectorEffect="non-scaling-stroke" />
     <path d="m21 21-4.3-4.3" vectorEffect="non-scaling-stroke" />
+  </NavGlyph>
+);
+
+// 검색 평가 줄의 아이콘은 보드 cmp-nav 의 과녁 모양(lucide `target`)이다. 부품 패키지에 없어 같은 선(1.5px)으로 직접 그린다.
+const EVALUATIONS_ICON = (
+  <NavGlyph>
+    <circle cx="12" cy="12" r="10" vectorEffect="non-scaling-stroke" />
+    <circle cx="12" cy="12" r="6" vectorEffect="non-scaling-stroke" />
+    <circle cx="12" cy="12" r="2" vectorEffect="non-scaling-stroke" />
   </NavGlyph>
 );
 
@@ -168,6 +178,9 @@ export function AdminNav({
       </NavItem>
       <NavItem href="/search" icon={SEARCH_ICON} current={current === "search"}>
         검색 시험
+      </NavItem>
+      <NavItem href="/evaluations" icon={EVALUATIONS_ICON} current={current === "evaluations"}>
+        검색 평가
       </NavItem>
       <NavItem href="/tokens" icon={TOKENS_ICON} current={current === "tokens"}>
         토큰

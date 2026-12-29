@@ -40,9 +40,16 @@
 | [0034](0034-the-requester-comes-in-mcp-meta-and-is-trusted-as-sent-or-verified-by-a-signed-assertion.md) | 요청자는 MCP `_meta`의 정해진 키로 받고, 보낸 값을 믿는 방식과 서명된 증명을 확인하는 방식을 설치 설정으로 고르며, 원칙 V의 문장을 고친다 | accepted | 2026-12-22 |
 | [0035](0035-stale-documents-are-flagged-by-a-per-group-review-interval-and-cleared-by-operator-review.md) | 오래됨은 그룹마다 정한 확인 주기로 가르고 운영자의 확인으로 끄며, 검색 결과에는 표시만 싣고, 시행일은 원천이 보낸 값을 먼저 쓴다 | accepted | 2026-12-23 |
 | [0036](0036-search-evaluation-runs-on-the-admin-page-and-keeps-sets-and-results-in-the-product-database.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 보며, 평가 세트와 결과를 조각의 글까지 제품 데이터베이스에 둔다 | accepted | 2026-12-22 |
+| [0037](0037-python-hwpx-reads-hwp-text-and-rhwp-supplies-pages.md) | HWP와 HWPX의 글과 표는 python-hwpx가 읽고, 쪽 번호는 rhwp가 구한다 | accepted | 2026-12-24 |
 | [0038](0038-sql-sources-wrap-one-operator-select-and-map-columns-to-document-fields.md) | SQL 원천은 운영자가 쓴 SELECT를 서버가 감싸 읽고, 칼럼마다 고른 쓰임대로 문서를 만든다 | accepted | 2026-12-23 |
 | [0039](0039-database-connections-are-registered-apart-and-passwords-are-encrypted-with-a-key-in-env.md) | 데이터베이스에 접속하는 정보는 '연결'로 따로 등록하고, 비밀번호는 `.env`의 열쇠로 암호화해 저장한다 | accepted | 2026-12-23 |
 | [0040](0040-four-databases-ship-with-drivers-and-the-rest-connect-through-an-odbc-slot.md) | 데이터베이스 넷은 드라이버를 이미지에 넣어 바로 붙이고, 나머지는 설치처가 드라이버 파일을 넣어 ODBC로 붙인다 | accepted | 2026-12-23 |
 | [0041](0041-attachments-are-their-own-documents-with-a-parent-document-field.md) | 첨부는 글과 따로 검색되는 문서로 두고, 문서에 '부모 문서' 칸을 두어 글의 권한과 값을 물려받게 한다 | accepted | 2026-12-23 |
 | [0042](0042-transforms-turn-one-document-into-zero-or-more-and-run-on-every-source.md) | 변환은 문서 하나를 받아 0개에서 여럿까지 돌려주는 플러그인이고, 모든 원천에서 켤 수 있다 | accepted | 2026-12-23 |
 | [0043](0043-change-only-sync-joins-full-sync-and-sources-have-two-schedules.md) | 목록 전체를 대 보는 전체 동기화에, 지난번 뒤로 바뀐 글만 읽는 변경분 동기화를 더하고 일정을 둘로 둔다 | accepted | 2026-12-23 |
+| [0044](0044-tables-keep-merged-cells-and-their-chunk-text-is-chosen-per-knowledge-base.md) | 표는 합쳐진 칸의 정보를 남겨 두고, 조각의 글 모양은 지식베이스마다 고른다 | accepted | 2026-12-24 |
+| [0045](0045-audit-records-are-written-with-the-change-they-describe-and-only-the-system-admin-reads-them.md) | 요청으로 바뀐 일과 거부된 요청과 가져간 파일을 감사 기록에 변경과 함께 저장하고, 시스템 관리자만 보며, 기본 3년을 둔다 | accepted | 2026-12-24 |
+| [0046](0046-search-runs-on-qdrant-and-the-chunk-table-stays-the-source.md) | 검색은 Qdrant에서 찾고, 조각은 지금처럼 PostgreSQL에 두며, Qdrant에는 언제든 다시 채울 수 있는 사본만 둔다 | accepted | 2026-12-24 |
+| [0047](0047-data-queries-open-on-a-second-mcp-address-with-query-only-tokens-and-query-connections.md) | 데이터 조회를 범위에 넣고, 조회 주소와 조회 전용 토큰과 조회용 연결로 미리 적어 둔 조회를 연다 | accepted | 2026-12-24 |
+| [0048](0048-model-written-queries-run-on-postgresql-as-one-read-only-cursor-and-the-requester-is-told-by-a-session-setting.md) | 모델이 쓴 조회문은 PostgreSQL에서 읽기 전용 커서 한 문장으로 실행하고, 요청자는 세션 설정값으로 알린다 | accepted | 2026-12-24 |
+| [0049](0049-in-house-system-lookup-ships-as-a-standalone-example-server-over-a-fake-hr-system.md) | 사내 시스템 조회는 가짜 인사 시스템을 조회하는 혼자 도는 본보기 서버와 그것을 본떠 만드는 안내로 낸다 | accepted | 2026-12-24 |

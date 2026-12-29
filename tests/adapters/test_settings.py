@@ -6,7 +6,8 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
+from tests.support.claude_stub import JUDGE_API_KEY
 
 from rag_engine.adapters.settings import Settings, load_settings
 from rag_engine.domain.errors import ConfigurationError
@@ -16,6 +17,14 @@ REQUIRED = {
     "RAG_DATA_DIR": "/data",
     "RAG_BACKUP_DIR": "/backups",
     "RAG_ALLOWED_HOSTS": "rag.example.org",
+    "RAG_QDRANT_URL": "http://qdrant:6333",
+    "RAG_QDRANT_API_KEY": "qdrant-key",
+}
+
+JUDGE_FIELDS = {
+    "RAG_JUDGE_URL": "judge_url",
+    "RAG_JUDGE_MODEL": "judge_model",
+    "RAG_JUDGE_API_KEY": "judge_api_key",
 }
 
 # (환경 변수, 값, 칸 이름, 읽은 값). 기본값과 다른 값을 줘서 읽었는지 가린다.
@@ -24,6 +33,8 @@ OPTIONAL_SETTINGS = [
     ("RAG_DELETED_RETENTION_DAYS", "7", "deleted_retention_days", 7),
     ("RAG_SYNC_RECORD_RETENTION_DAYS", "14", "sync_record_retention_days", 14),
     ("RAG_SEARCH_TIMING_RETENTION_DAYS", "10", "search_timing_retention_days", 10),
+    ("RAG_EVALUATION_MAX_QUERIES", "20", "evaluation_max_queries", 20),
+    ("RAG_EVALUATION_RETENTION_DAYS", "7", "evaluation_retention_days", 7),
     ("RAG_MCP_STATELESS", "false", "mcp_stateless", False),
     ("RAG_MCP_JSON_RESPONSE", "true", "mcp_json_response", True),
     ("RAG_DEFAULT_EMBEDDING_URL", "http://emb:80", "default_embedding_url", "http://emb:80"),
@@ -61,6 +72,9 @@ OPTIONAL_SETTINGS = [
     ("RAG_PG_TOOLS_PREFIX", '["python", "도우미.py"]', "pg_tools_prefix", ["python", "도우미.py"]),
     ("RAG_DIAG_DIR", "/diag", "diag_dir", Path("/diag")),
     ("RAG_ADMIN_PAGE_URL", "http://admin:3000", "admin_page_url", "http://admin:3000"),
+    ("RAG_JUDGE_URL", "https://llm.example.org", "judge_url", "https://llm.example.org"),
+    ("RAG_JUDGE_MODEL", "claude-test", "judge_model", "claude-test"),
+    ("RAG_JUDGE_API_KEY", JUDGE_API_KEY, "judge_api_key", SecretStr(JUDGE_API_KEY)),
 ]
 
 
@@ -76,7 +90,7 @@ def required_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(name, value)
 
 
-def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_environment: None) -> None:
+def test_필수_여섯만_주면_나머지는_명세의_기본값이다(required_environment: None) -> None:
     settings = Settings(_env_file=None)
 
     assert settings.database_url == "postgresql://u:p@db:5432/rag"
@@ -87,6 +101,8 @@ def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_en
     assert settings.deleted_retention_days == 30
     assert settings.sync_record_retention_days == 90
     assert settings.search_timing_retention_days == 30
+    assert settings.evaluation_max_queries == 1000
+    assert settings.evaluation_retention_days == 90
     assert settings.mcp_stateless is True
     assert settings.mcp_json_response is False
     assert settings.default_embedding_url is None
@@ -123,6 +139,53 @@ def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_en
     assert settings.pg_tools_prefix == []
     assert settings.diag_dir is None
     assert settings.admin_page_url is None
+    assert settings.judge_url is None
+    assert settings.judge_model is None
+    assert settings.judge_api_key is None
+
+
+@pytest.mark.parametrize("blank", ["", "  ", "\r"], ids=["빈 글", "빈칸", "줄바꿈"])
+@pytest.mark.parametrize("name", JUDGE_FIELDS)
+def test_판정기의_설정은_비었거나_공백만_들었으면_없는_것으로_읽는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, name: str, blank: str
+) -> None:
+    monkeypatch.setenv(name, blank)
+
+    assert getattr(Settings(_env_file=None), JUDGE_FIELDS[name]) is None
+
+
+def test_판정기의_설정은_앞뒤_공백을_떼고_읽는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 값에 딸려 온 줄 끝(`\r`)이 주소에 남으면 주소로 읽히지 않아 판정기가 없는 설치가 된다.
+    monkeypatch.setenv("RAG_JUDGE_URL", "https://llm.example.org\r")
+    monkeypatch.setenv("RAG_JUDGE_API_KEY", f" {JUDGE_API_KEY}\r")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.judge_url == "https://llm.example.org"
+    assert settings.judge_api_key == SecretStr(JUDGE_API_KEY)
+
+
+def test_판정기의_키는_비밀_파일로도_읽는다(required_environment: None, tmp_path: Path) -> None:
+    (tmp_path / "RAG_JUDGE_API_KEY").write_text(f"{JUDGE_API_KEY}\n", encoding="utf-8")
+
+    settings = Settings(_env_file=None, _secrets_dir=tmp_path)
+
+    assert settings.judge_api_key == SecretStr(JUDGE_API_KEY)
+
+
+def test_판정기의_키는_설정_객체를_글로_바꾸어도_보이지_않는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_JUDGE_API_KEY", JUDGE_API_KEY)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.judge_api_key is not None
+    for text in (repr(settings), str(settings), str(settings.model_dump())):
+        assert JUDGE_API_KEY not in text
+    assert JUDGE_API_KEY not in settings.model_dump_json()
 
 
 @pytest.mark.parametrize(
@@ -289,6 +352,17 @@ def test_리랭커가_없는데_최소_점수가_있어도_설정을_읽는_자�
     assert (default.reranker_url, default.min_score) == (None, 0.37)
 
 
+@pytest.mark.parametrize("name", ["RAG_EVALUATION_MAX_QUERIES", "RAG_EVALUATION_RETENTION_DAYS"])
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "abc"])
+def test_평가_설정이_1_이상의_정수가_아니면_시작하지_않는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
 @pytest.mark.parametrize("value", ["-0.01", "1.01", "nan", "inf", "-inf", "abc"])
 def test_최소_점수가_범위_밖이거나_유한하지_않거나_수가_아니면_시작하지_않는다(
     required_environment: None, monkeypatch: pytest.MonkeyPatch, value: str
@@ -410,3 +484,44 @@ def test_도구_앞머리가_낱말의_JSON_목록이_아니면_시작하지_않
     # 입력 값을 메시지에 싣지 않는다(칸 이름과 오류 종류만 싣는다).
     assert "RAG_PG_TOOLS_PREFIX" in str(caught.value)
     assert value not in str(caught.value)
+
+
+# ------------------------------------------------ Qdrant 비밀 키
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "two words", " leading", "trailing ", "비밀키", "key\twith-tab", "line\nbreak", "é"],
+)
+def test_Qdrant_비밀_키가_비었거나_HTTP_머리에_실을_수_없으면_까닭을_적고_값은_싣지_않는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, value: str
+) -> None:
+    monkeypatch.chdir(tmp_path)  # `load_settings`는 작업 폴더의 `.env`도 읽는다
+    monkeypatch.setenv("RAG_QDRANT_API_KEY", value)
+
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings()
+
+    message = str(caught.value)
+    assert "RAG_QDRANT_API_KEY" in message
+    assert "HTTP 머리" in message
+    if value.strip():
+        assert value.strip() not in message
+
+
+def test_Qdrant_비밀_키는_보이는_ASCII_글자를_모두_받는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    visible = "".join(chr(code) for code in range(0x21, 0x7F))
+    monkeypatch.setenv("RAG_QDRANT_API_KEY", visible)
+
+    assert Settings(_env_file=None).qdrant_api_key == visible
+
+
+def test_Qdrant_비밀_키는_비밀_파일로도_읽는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("RAG_QDRANT_API_KEY")
+    (tmp_path / "RAG_QDRANT_API_KEY").write_text("key-from-file\n", encoding="utf-8")
+
+    assert Settings(_env_file=None, _secrets_dir=tmp_path).qdrant_api_key == "key-from-file"

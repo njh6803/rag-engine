@@ -671,7 +671,7 @@ async def test_전환을_막고_남은_문서를_색인_전에_삭제해도_재�
     ) == (IndexVersionStatus.CURRENT, None)
 
 
-async def test_커밋_전의_재색인이_쓴_대기를_삭제가_지우면_그_재색인이_전환한다(
+async def test_커밋_전의_재색인이_쓴_대기는_삭제가_남긴_색인_작업이_걷어_그_재색인이_전환한다(
     pipeline: Pipeline,
 ) -> None:
     pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=2)
@@ -684,6 +684,8 @@ async def test_커밋_전의_재색인이_쓴_대기를_삭제가_지우면_그_
     pausing.release.set()
     building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
     await asyncio.wait_for(deleting, timeout=MOMENT_SECONDS)
+    # 삭제는 잠그지 않은 지식베이스의 `pending`을 지우지 않고 색인 작업을 남긴다.
+    await _work(pipeline, ScriptedFolder())
 
     assert await _status_and_state(pipeline, joining_id, building_id, document_id) == (
         IndexVersionStatus.CURRENT,

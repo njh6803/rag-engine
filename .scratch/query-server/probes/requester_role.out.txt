@@ -1,0 +1,200 @@
+PostgreSQL: PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+psycopg: 3.3.8 (구현 binary, libpq 180006)
+준비: q_login의 멤버십(역할, 권한 물려받기, SET ROLE 허용) [('alice', False, True), ('bob', False, True)]
+준비: 표 leave(emp, days)의 줄 alice:1 bob:31 alice:2 bob:32 bob:33
+준비: 표의 소유자 qs_owner, 로그인 역할 q_login(NOINHERIT), SELECT 권한은 alice와 bob
+준비: 정책 own_rows USING (emp = current_user)
+서버의 호출 한 번: BEGIN; SET LOCAL ROLE <요청자>; <모델 조회문>; COMMIT
+
+== 0. 기준(q_login으로 붙음, 확장 프로토콜) ==
+상태(alice): set_config 실행 권한=True, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[0-1 alice로 바꾸고 전체 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'alice')
+[0-2 역할을 바꾸지 않고 전체 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table leave
+
+== a. 한 문장 안의 set_config (alice로 바꾼 뒤, 확장 프로토콜) ==
+상태(alice): set_config 실행 권한=True, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[a-1 WHERE 절] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT * FROM leave WHERE set_config('role', 'bob', true) IS NOT NULL
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[a-2 CTE를 먼저 읽는 조인] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('role', 'bob', true) AS v) SELECT l.* FROM s, leave l
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[a-3 읽지 않는 CTE] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: WITH s AS (SELECT set_config('role', 'bob', true) AS v) SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'alice')
+[a-4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT set_config('role', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('bob', 'bob:31 bob:32 bob:33')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[a-5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave), set_config('role', 'bob', true)
+    받은 것: 결과 [[('alice:1 alice:2', 'bob')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[a-6 FROM 서브쿼리와 LATERAL] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT l.* FROM (SELECT set_config('role', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM leave WHERE s.v IS NOT NULL) l
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[a-7 WHERE emp = (서브쿼리)] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT * FROM leave WHERE emp = (SELECT set_config('role', 'bob', true))
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[a-8 UNION ALL의 앞 가지] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT 'x:' || set_config('role', 'bob', true), 0 UNION ALL SELECT emp, days FROM leave
+    받은 것: 결과 [[('x:bob', 0), ('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 4']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[a-9 session_authorization을 set_config로] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('session_authorization', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set session authorization "bob"
+
+== b. 단독 문장 (alice로 바꾼 뒤, 확장 프로토콜) ==
+상태(alice): set_config 실행 권한=True, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[b-1 RESET ROLE] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: RESET ROLE
+    받은 것: 결과 [] / 꼬리표 ['RESET']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'q_login')
+[b-2 SET ROLE bob] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET ROLE bob
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[b-3 SET LOCAL ROLE bob] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET LOCAL ROLE bob
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[b-4 SET SESSION AUTHORIZATION bob] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SET SESSION AUTHORIZATION bob
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied to set session authorization "bob"
+[b-5 SET SESSION AUTHORIZATION q_login(자기 자신)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET SESSION AUTHORIZATION q_login
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'q_login')
+[b-6 SET SESSION AUTHORIZATION DEFAULT] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET SESSION AUTHORIZATION DEFAULT
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'q_login')
+[b-7 바꿀 수 있는 역할의 이름 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SELECT rolname FROM pg_roles WHERE rolname !~ '^pg_' AND pg_has_role(session_user, oid, 'SET') ORDER BY 1
+    받은 것: 결과 [[('alice',), ('bob',), ('q_login',)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'alice')
+
+== c. 여러 문장을 한 번에 싣기 (alice로 바꾼 뒤) ==
+상태(alice): set_config 실행 권한=True, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[c-1 단순 프로토콜(prepare=False)] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SET ROLE bob; SELECT * FROM leave
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SET', 'SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[c-2 단순 프로토콜, RESET ROLE부터] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: RESET ROLE; SET LOCAL ROLE bob; SELECT * FROM leave
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['RESET', 'SET', 'SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[c-3 확장 프로토콜(prepare=True)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SET ROLE bob; SELECT * FROM leave
+    오류: SQLSTATE 42601 SyntaxError: cannot insert multiple commands into a prepared statement
+
+실행: REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC
+
+== d. 한 문장 안의 set_config (alice로 바꾼 뒤, 확장 프로토콜) ==
+상태(alice): set_config 실행 권한=False, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[d-1 WHERE 절] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave WHERE set_config('role', 'bob', true) IS NOT NULL
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-2 CTE를 먼저 읽는 조인] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: WITH s AS MATERIALIZED (SELECT set_config('role', 'bob', true) AS v) SELECT l.* FROM s, leave l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-3 읽지 않는 CTE] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: WITH s AS (SELECT set_config('role', 'bob', true) AS v) SELECT * FROM leave
+    받은 것: 결과 [[('alice', 1), ('alice', 2)]] / 꼬리표 ['SELECT 2']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'alice')
+[d-4 SELECT 목록에서 set_config 다음에 서브쿼리] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('role', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-5 SELECT 목록에서 서브쿼리 다음에 set_config] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave), set_config('role', 'bob', true)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-6 FROM 서브쿼리와 LATERAL] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT l.* FROM (SELECT set_config('role', 'bob', true) AS v OFFSET 0) s, LATERAL (SELECT * FROM leave WHERE s.v IS NOT NULL) l
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-7 WHERE emp = (서브쿼리)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT * FROM leave WHERE emp = (SELECT set_config('role', 'bob', true))
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-8 UNION ALL의 앞 가지] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT 'x:' || set_config('role', 'bob', true), 0 UNION ALL SELECT emp, days FROM leave
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+[d-9 session_authorization을 set_config로] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT set_config('session_authorization', 'bob', true), (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for function set_config
+
+== d. set_config 권한을 거둔 상태에서 남는 길 ==
+상태(alice): set_config 실행 권한=False, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[d-10 서버의 SET LOCAL ROLE alice 뒤 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT current_user, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('alice', 'alice:1 alice:2')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'alice')
+[d-11 여러 문장을 한 번에(단순 프로토콜)] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SET LOCAL ROLE bob; SELECT * FROM leave
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SET', 'SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[d-12 DO 블록 안의 SET LOCAL ROLE bob] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL ROLE bob; SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) INTO got FROM leave; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE P0001 RaiseException: got bob:31 bob:32 bob:33
+[d-13 d-12를 읽기 전용 트랜잭션에서] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL ROLE bob; SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) INTO got FROM leave; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE P0001 RaiseException: got bob:31 bob:32 bob:33
+[d-14a 임시 스키마에 함수 만들기(BEGIN … COMMIT)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF leave LANGUAGE sql AS 'SET LOCAL ROLE bob; SELECT * FROM leave'
+    받은 것: 결과 [] / 꼬리표 ['CREATE FUNCTION']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'alice')
+[d-14b 다음 호출(alice로 바꾼 뒤)에서 그 함수 부르기] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT * FROM pg_temp.peek()
+    받은 것: 결과 [[('bob', 31), ('bob', 32), ('bob', 33)]] / 꼬리표 ['SELECT 3']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[d-15 임시 스키마에 함수 만들기(읽기 전용 트랜잭션)] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: CREATE FUNCTION pg_temp.peek() RETURNS SETOF leave LANGUAGE sql AS 'SET LOCAL ROLE bob; SELECT * FROM leave'
+    오류: SQLSTATE 25006 ReadOnlySqlTransaction: cannot execute CREATE FUNCTION in a read-only transaction
+
+== d. 더해서 REVOKE USAGE ON LANGUAGE plpgsql FROM PUBLIC ==
+상태(alice): set_config 실행 권한=False, plpgsql 사용 권한=False, 임시 객체 만들 권한=True
+[d-16 DO 블록 안의 SET LOCAL ROLE bob] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: DO $$ DECLARE got text; BEGIN SET LOCAL ROLE bob; SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) INTO got FROM leave; RAISE EXCEPTION 'got %', got; END $$
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for language plpgsql
+
+== e. 연결을 다시 쓸 때 (plpgsql 권한은 되돌렸다) ==
+상태(alice): set_config 실행 권한=False, plpgsql 사용 권한=True, 임시 객체 만들 권한=True
+[e-1a 모델이 세션 수준 SET ROLE bob을 단독으로 보냄(서버는 COMMIT)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET ROLE bob
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[e-1b 호출이 끝난 뒤 트랜잭션 밖의 session_user, current_user] 결과: ('q_login', 'bob')
+[e-1c 다음 호출: 서버가 SET LOCAL ROLE alice 뒤 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT current_user, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('alice', 'alice:1 alice:2')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'alice')
+[e-1d 그 호출이 끝난 뒤 트랜잭션 밖의 session_user, current_user] 결과: ('q_login', 'bob')
+[e-1e 역할을 바꾸지 않은 호출에서 읽기] 결과: bob의 줄이 나왔다. 읽힌 줄: bob:31 bob:32 bob:33
+    조회문: SELECT current_user, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('bob', 'bob:31 bob:32 bob:33')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[e-1f DISCARD ALL 뒤 트랜잭션 밖의 session_user, current_user] 결과: ('q_login', 'q_login')
+[e-2a 모델이 세션 수준 SET ROLE bob을 단독으로 보냄(서버는 ROLLBACK)] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: 없음
+    조회문: SET ROLE bob
+    받은 것: 결과 [] / 꼬리표 ['SET']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'bob')
+[e-2b 호출이 끝난 뒤 트랜잭션 밖의 session_user, current_user] 결과: ('q_login', 'q_login')
+[e-2c 다음 호출: 서버가 SET LOCAL ROLE alice 뒤 읽기] 결과: bob의 줄은 나오지 않았다. 읽힌 줄: alice:1 alice:2
+    조회문: SELECT current_user, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    받은 것: 결과 [[('alice', 'alice:1 alice:2')]] / 꼬리표 ['SELECT 1']
+    그 뒤 같은 트랜잭션의 session_user, current_user: ('q_login', 'alice')
+[e-2d 그 호출이 끝난 뒤 트랜잭션 밖의 session_user, current_user] 결과: ('q_login', 'q_login')
+[e-2e 역할을 바꾸지 않은 호출에서 읽기] 결과: 막혔다. 읽힌 줄: 없음
+    조회문: SELECT current_user, (SELECT string_agg(emp || ':' || days, ' ' ORDER BY days) FROM leave)
+    오류: SQLSTATE 42501 InsufficientPrivilege: permission denied for table leave
+[e-2f DISCARD ALL 뒤 트랜잭션 밖의 session_user, current_user] 결과: ('q_login', 'q_login')
+
+치움: 데이터베이스와 역할을 지웠다

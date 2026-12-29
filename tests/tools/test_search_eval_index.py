@@ -21,7 +21,14 @@ from tests.support.eval_bundle import (
     passage_evidence,
     write_indexable_bundle,
 )
-from tests.support.eval_world import DATA_DIR_ENV, DATABASE_ENV, EMBEDDING_ENV, World
+from tests.support.eval_world import (
+    DATA_DIR_ENV,
+    DATABASE_ENV,
+    EMBEDDING_ENV,
+    QDRANT_API_KEY_ENV,
+    QDRANT_URL_ENV,
+    World,
+)
 from tests.support.pdf_files import PdfPage, pdf_bytes, text_block
 
 from rag_engine.adapters import eval_index, eval_validate
@@ -136,7 +143,9 @@ def test_같은_묶음에_index를_다시_치면_이어서_끝나고_문서를_�
     assert _snapshot(world.database_url)["documents"] == before
 
 
-@pytest.mark.parametrize("missing", [DATABASE_ENV, DATA_DIR_ENV, EMBEDDING_ENV])
+@pytest.mark.parametrize(
+    "missing", [DATABASE_ENV, DATA_DIR_ENV, EMBEDDING_ENV, QDRANT_URL_ENV, QDRANT_API_KEY_ENV]
+)
 @pytest.mark.parametrize("command", ["index", "validate --indexed"])
 def test_평가_전용_이름이_없으면_제품의_환경이_있어도_돌지_않고_빠진_이름을_알린다(
     world: World,
@@ -215,6 +224,8 @@ def test_작업_폴더의_env가_UTF_8이_아니어도_열지_않아_도구가_�
         f"postgresql://user:{SECRET}@127.0.0.1:1/rag_eval_x?service=product",
         f"postgresql://user:{SECRET}@127.0.0.1:1/rag_eval_x#?dbname=product",
         f"postgresql://user:{SECRET}@127.0.0.1:1/rag_eval_x#?host=other.example",
+        f"postgresql://user:pa@{SECRET}@127.0.0.1:1/rag_eval_x",
+        f"postgresql://user:pa@ss:{SECRET}@127.0.0.1:1/rag_eval_x",
     ],
 )
 def test_이름이_rag_eval로_시작하지_않는_주소는_연결_오류가_아니라_이름의_규칙이_나온다(

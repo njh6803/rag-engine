@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지식베이스 설정: 표 모양을 바꿈</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; align-content: {{ alignContent }}; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<sc-if value="{{ mobile }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 0 0 100%; min-width: 0;"><dc-import name="cmp-topbar" current="kbs" kb-nav="{{ kbNav }}" hint-size="100%,97px"></dc-import></div>
+</sc-if>
+<sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="kbs" kb-nav="{{ kbNav }}" kb-href="{{ listHref }}" admin="{{ yes }}" hint-size="232px,510px"></dc-import>
+<dc-import name="cmp-account" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div>
+</sc-if>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: {{ mainPad }};">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: {{ secGap }};">
+
+<div class="flex flex-col gap-3">
+<nav aria-label="경로" class="flex items-center gap-1 text-small text-text-muted"><a href="{{ crumbHref }}">지식베이스</a><span aria-hidden="true">/</span><span aria-current="page">{{ k.name }}</span></nav>
+<header class="flex flex-col gap-1">
+<div class="flex items-center gap-3 flex-wrap"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">{{ k.name }}</h1><sc-if value="{{ isDefault }}" hint-placeholder-val="{{ true }}"><span class="text-badge text-text-muted" style="display: inline-flex; align-items: center; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap;">기본</span></sc-if></div>
+<p class="text-body text-text-muted" style="margin: 0;">{{ k.desc }}</p>
+<dc-import name="cmp-uuid" value="{{ k.uuid }}" short="{{ mobile }}" copied="{{ no }}" hint-size="420px,28px"></dc-import>
+</header>
+</div>
+
+<section aria-labelledby="h-index" class="flex flex-col gap-3">
+<h2 id="h-index" class="text-body font-semibold" style="margin: 0;">색인</h2>
+<sc-if value="{{ reindex }}" hint-placeholder-val="{{ false }}">
+<div role="status" class="flex items-start gap-3 flex-wrap" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; color: var(--warning); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16" label="경고"></x-import></span>
+<div class="flex flex-col gap-1 flex-1" style="min-width: 220px;">
+<span class="text-body font-semibold">다시 색인해야 합니다</span>
+<span class="text-small text-text-muted">표 모양을 '마크다운'에서 '병합된 표는 HTML'로 바꿨습니다. 재색인하는 동안 검색은 지금의 색인 버전 <span class="font-mono text-mono">3</span>으로 답합니다.</span>
+</div>
+<div style="align-self: center; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">재색인 시작</x-import></div>
+</div>
+</sc-if>
+<dl class="flex flex-wrap text-body" style="margin: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1" style="flex: {{ dlFlex }}; min-width: {{ dlMin }}; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">현재 색인 버전</dt><dd class="font-mono text-mono" style="margin: 0;">{{ k.ver }}</dd></div>
+<div class="flex flex-col gap-1" style="flex: {{ dlFlex }}; min-width: {{ dlMin }}; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">문서</dt><dd class="font-mono text-mono" style="margin: 0;">{{ k.docs }}</dd></div>
+<div class="flex flex-col gap-1" style="flex: {{ dlFlex }}; min-width: {{ dlMin }}; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">조각</dt><dd class="font-mono text-mono" style="margin: 0;">{{ k.chunks }}</dd></div>
+</dl>
+</section>
+
+<section aria-labelledby="h-groups" class="flex flex-col gap-3">
+<div class="flex items-center justify-between gap-3 flex-wrap">
+<div class="flex items-center gap-2"><h2 id="h-groups" class="text-body font-semibold" style="margin: 0;">든 그룹</h2><span class="font-mono text-mono text-text-muted">{{ groupCount }}</span></div>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">그룹 넣기</x-import>
+</div>
+<ul aria-labelledby="h-groups" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+<li class="flex items-center gap-4" style="min-height: var(--row-h); padding: var(--spacing-1) var(--spacing-3) var(--spacing-1) var(--spacing-4); border-bottom: {{ g.bb }};">
+<span class="flex items-center gap-2 flex-1 min-w-0"><a href="{{ g.href }}">{{ g.name }}</a><sc-if value="{{ g.isDefault }}" hint-placeholder-val="{{ false }}"><span class="text-badge text-text-muted" style="display: inline-flex; align-items: center; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap;">기본</span></sc-if></span>
+<dc-import name="cmp-scope" scope="{{ g.scope }}" note="{{ g.note }}" hint-size="140px,20px"></dc-import>
+<span class="text-small text-text-muted" style="flex: 0 0 88px; text-align: right; white-space: nowrap;">문서 <span class="font-mono text-mono">{{ g.docs }}</span></span>
+<sc-if value="{{ g.plain }}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{ g.removeLabel }}" class="text-body" style="height: 28px; padding: 0 var(--spacing-2); border: 0; border-radius: var(--radius-s); background: transparent; color: var(--accent); font-family: inherit; cursor: pointer;">빼기</button></sc-if>
+<sc-if value="{{ g.menu }}" hint-placeholder-val="{{ false }}"><div style="position: relative; display: inline-flex;"><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="{{ g.menuLabel }}" size="s"></x-import>
+<sc-if value="{{ g.menuOpen }}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="{{ g.menuLabel }}" class="shadow-float flex flex-col" style="position: absolute; top: calc(100% + var(--spacing-1)); right: 0; z-index: 3; min-width: 220px; padding: var(--spacing-1); background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-m);">
+<a href="#" role="menuitem" class="flex items-center text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border-radius: var(--radius-s); background: var(--bg-hover); color: var(--text); text-decoration: none; white-space: nowrap;">그룹 수정</a>
+<a href="#" role="menuitem" class="flex items-center text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border-radius: var(--radius-s); color: var(--text); text-decoration: none; white-space: nowrap;">이 지식베이스에서 빼기</a>
+<div role="separator" style="height: 1px; margin: var(--spacing-1) 0; background: var(--border);"></div>
+<a href="#" role="menuitem" class="flex items-center text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border-radius: var(--radius-s); color: var(--danger); text-decoration: none; white-space: nowrap;">그룹 삭제</a>
+</div>
+</sc-if>
+</div></sc-if>
+</li>
+</sc-for>
+</ul>
+</section>
+
+<section aria-labelledby="h-settings" class="flex flex-col gap-3" style="max-width: 560px;">
+<div class="flex flex-col gap-1">
+<h2 id="h-settings" class="text-body font-semibold" style="margin: 0;">설정</h2>
+<p class="text-small text-text-muted" style="margin: 0;">이름, 설명, 리랭커, 최소 점수, LLM으로 내보내기 허용은 저장하면 바로 반영됩니다. 청킹과 표 모양을 바꾸면 재색인해야 합니다.</p>
+</div>
+<sc-if value="{{ rejected }}" hint-placeholder-val="{{ false }}">
+<div role="alert" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; color: var(--danger); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16" label="오류"></x-import></span>
+<div class="flex flex-col gap-1"><span class="text-body font-semibold">저장하지 못했습니다</span><span class="text-small text-text-muted">고칠 칸 하나가 있습니다.</span></div>
+</div>
+</sc-if>
+<div class="flex flex-col gap-4">
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="{{ k.name }}"></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="설명" value="{{ k.desc }}" optional="{{ yes }}" help="이 설명은 이 지식베이스의 그룹을 하나라도 볼 수 있는 모든 요청자에게 보입니다. 그룹이 하나도 없으면 이름과 설명이 익명 요청자를 포함한 모든 요청자에게 보입니다. 마지막 그룹을 빼도 그렇습니다."></x-import>
+<div class="flex flex-col gap-2">
+<div class="flex flex-wrap gap-3" style="align-items: flex-end;">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">청킹 전략</span><select class="text-body" style="min-width: 160px; height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>구조 우선</option></select></label>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">조각 최대 크기</span><span class="flex items-center gap-2"><input type="number" value="{{ size }}" class="font-mono text-mono" style="width: 96px; height: var(--control-h); box-sizing: border-box; padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text);"><span class="text-small text-text-muted">토큰</span></span></label>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">겹침</span><span class="flex items-center gap-2"><input type="number" value="{{ k.overlap }}" class="font-mono text-mono" style="width: 96px; height: var(--control-h); box-sizing: border-box; padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text);"><span class="text-small text-text-muted">토큰</span></span></label>
+</div>
+<p class="text-small text-text-muted" style="margin: 0;">구조 우선은 제목·문단·표의 경계를 먼저 따라 자릅니다.</p>
+</div>
+<dc-import name="cmp-shape-b" value="{{ shape }}" hint-size="100%,256px"></dc-import>
+<div class="flex flex-col gap-2">
+<x-import component-from-global-scope="AgentOsUi.Switch" label="리랭커 사용" checked="{{ reranker }}"></x-import>
+<sc-if value="{{ rejected }}" hint-placeholder-val="{{ false }}">
+<p id="rr-err" class="flex items-start gap-2 text-small" style="margin: 0; color: var(--danger);"><span style="display: inline-flex; padding-top: 1px; flex-shrink: 0;"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="14" label="오류"></x-import></span><span>최소 점수 기본값이 있는 지식베이스는 리랭커를 끌 수 없습니다. 최소 점수 기본값을 비우거나 리랭커를 켜 두세요.</span></p>
+</sc-if>
+</div>
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">최소 점수 기본값</span><input type="text" inputmode="decimal" value="{{ k.minScore }}" placeholder="예: 0.30" aria-invalid="{{ msInvalid }}" aria-describedby="{{ msDescribedBy }}" class="font-mono text-mono" style="width: 120px; height: var(--control-h); box-sizing: border-box; padding: 0 var(--spacing-3); border: 1px solid {{ msBorder }}; border-radius: var(--radius-m); background: var(--bg); color: var(--text);"></label>
+<p id="ms-help" class="text-small text-text-muted" style="margin: 0;">리랭커 점수가 이보다 낮은 조각은 검색 결과에서 뺍니다. 리랭커를 쓸 때만 둘 수 있습니다.</p>
+</div>
+<div class="flex flex-col gap-2"><x-import component-from-global-scope="AgentOsUi.Switch" label="LLM으로 내보내기 허용" checked="{{ llmExport }}"></x-import><p class="text-small text-text-muted" style="margin: 0;">켜면 검색 평가의 LLM 판정이 이 지식베이스의 조각과 질의의 글을 설치 밖의 LLM으로 보낼 수 있습니다. 끄면 새 판정을 시작할 수 없고 돌던 판정도 멈춥니다. 검색과 색인은 그대로입니다.</p></div>
+<sc-if value="{{ shapeEdit }}" hint-placeholder-val="{{ true }}">
+<div role="status" class="flex items-start gap-3" style="padding: var(--spacing-3) var(--spacing-4); border: 1px solid color-mix(in srgb, var(--info) 45%, var(--border)); border-radius: var(--radius-l); background: var(--bg-raised);">
+<span style="display: inline-flex; color: var(--info); padding-top: 2px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="16" label="알림"></x-import></span>
+<div class="flex flex-col gap-1"><span class="text-body font-semibold">저장하면 재색인 필요가 뜹니다</span><span class="text-small text-text-muted">표 모양을 바꾸면 조각을 다시 만들어야 합니다. 재색인을 시작할 때까지, 그리고 재색인이 끝날 때까지 검색은 지금의 색인 버전 <span class="font-mono text-mono">3</span>으로 답합니다.</span></div>
+</div>
+</sc-if>
+<div class="flex items-center gap-2">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">저장</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">되돌리기</x-import>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="h-install" class="flex flex-col gap-3">
+<h2 id="h-install" class="text-body font-semibold" style="margin: 0;">설치가 정하는 것</h2>
+<dl class="text-body text-text-muted" style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--spacing-2) var(--spacing-6);">
+<dt>임베딩 모델</dt><dd style="margin: 0; overflow-wrap: anywhere;"><span class="font-mono text-mono">intfloat/multilingual-e5-large</span> (<span class="font-mono text-mono">1024</span>차원)</dd>
+<dt>리랭커 모델</dt><dd class="font-mono text-mono" style="margin: 0; overflow-wrap: anywhere;">BAAI/bge-reranker-v2-m3</dd>
+</dl>
+<p class="text-small text-text-muted" style="margin: 0;">설치의 설정 파일이 정합니다. 바꾸려면 설정 파일을 고치고 서버를 다시 띄운 뒤 재색인합니다.</p>
+</section>
+
+<section aria-labelledby="h-delete" class="flex flex-col gap-3" style="padding: var(--spacing-4); border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border)); border-radius: var(--radius-l);">
+<h2 id="h-delete" class="text-body font-semibold" style="margin: 0;">삭제</h2>
+<div><x-import component-from-global-scope="AgentOsUi.Button" variant="danger" type="button" disabled="{{ isDefault }}">지식베이스 삭제</x-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">{{ deleteHelp }}</p>
+</section>
+
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"frame": {"editor": "enum", "options": ["a", "c"], "default": "a"}, "kb": {"editor": "enum", "options": ["all", "sales", "dev"], "default": "all"}, "edit": {"editor": "enum", "options": ["none", "shape", "saved", "rejected"], "default": "shape"}, "mobile": {"editor": "boolean", "default": false}, "$preview": {"width": 1280, "height": 2080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const c = (this.props.frame ?? 'a') === 'c';
+    const mobile = this.props.mobile ?? false;
+    const which = this.props.kb ?? 'all';
+    const edit = this.props.edit ?? 'shape';
+    const KB = {
+      all: {
+        name: '전사 지식', isDefault: true, desc: '전 직원이 묻는 규정과 공지',
+        uuid: '0193c4a1-2e8d-7c51-b4a9-7d0e3f6c8a10', ver: '3', docs: '1,638', chunks: '18,902',
+        size: '512', overlap: '64', reranker: true, minScore: '0.30',
+        groups: [
+          { name: '전사 공통', isDefault: true, docs: '1,240', scope: 'all' },
+          { name: '인사 규정', docs: '312', scope: 'login' },
+          { name: '법무', docs: '86', page: true, scope: 'targets', note: '대상 5' }
+        ]
+      },
+      sales: {
+        name: '영업 지원', isDefault: false, desc: '영업 담당이 고객 응대에 쓰는 자료',
+        uuid: '0193c4a3-3f02-7d6e-a1b7-5c9e2a4f8b21', ver: '1', docs: '614', chunks: '6,210',
+        size: '384', overlap: '48', reranker: false, minScore: '',
+        groups: [
+          { name: '영업 자료', docs: '528', scope: 'targets', note: '대상 2' },
+          { name: '법무', docs: '86', page: true, scope: 'targets', note: '대상 5' }
+        ]
+      },
+      dev: {
+        name: '개발 문서', isDefault: false, desc: '개발팀의 설계서와 매뉴얼',
+        uuid: '0193c4a3-4a13-7e7f-b2c8-6d0f3b5a9c32', ver: '2', docs: '1,142', chunks: '9,876',
+        size: '768', overlap: '96', reranker: true, minScore: '',
+        groups: [
+          { name: '설계 문서', docs: '1,142', scope: 'login' }
+        ]
+      }
+    };
+    const k = KB[which] ?? KB.all;
+    const shapeEdit = edit === 'shape';
+    const saved = edit === 'saved';
+    const rejected = edit === 'rejected';
+    const n = k.groups.length;
+    const groups = k.groups.map((g, i) => ({
+      name: g.name,
+      docs: g.docs,
+      scope: g.scope,
+      note: g.note ?? '',
+      isDefault: !!g.isDefault,
+      href: g.page && !c ? '#' : '#',
+      bb: i < n - 1 ? '1px solid var(--border)' : '0',
+      plain: !c,
+      menu: c,
+      menuOpen: c && which === 'all' && g.name === '인사 규정',
+      removeLabel: g.name + ' 그룹 빼기',
+      menuLabel: g.name + ' 메뉴'
+    }));
+    return {
+      yes: true, no: false,
+      mobile, desktop: !mobile,
+      kbNav: c ? 'single' : 'split',
+      listHref: '#',
+      crumbHref: '#',
+      alignContent: mobile ? 'flex-start' : 'stretch',
+      mainPad: mobile ? 'var(--spacing-6) var(--spacing-4)' : 'var(--spacing-8)',
+      secGap: mobile ? 'var(--spacing-6)' : 'var(--spacing-8)',
+      dlFlex: mobile ? '1 1 0' : '0 0 auto',
+      dlMin: mobile ? '0' : '160px',
+      k,
+      groups,
+      groupCount: String(n),
+      isDefault: k.isDefault,
+      reindex: saved,
+      shape: shapeEdit || saved ? 'html' : 'md',
+      llmExport: which === 'all',
+      size: k.size,
+      reranker: rejected ? false : k.reranker,
+      shapeEdit,
+      rejected,
+      msInvalid: rejected ? 'true' : 'false',
+      msDescribedBy: rejected ? 'ms-help rr-err' : 'ms-help',
+      msBorder: rejected ? 'var(--danger)' : 'var(--border-control)',
+      deleteHelp: k.isDefault
+        ? '기본 지식베이스는 삭제할 수 없습니다. 지식베이스를 적지 않은 검색이 이 지식베이스를 씁니다.'
+        : '지식베이스와 그 조각을 지웁니다. 문서, 원본 파일, 그룹은 남습니다.'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -2,12 +2,14 @@
 읽는다."""
 
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Coroutine
 from contextlib import asynccontextmanager
 from uuid import UUID
 
+import psycopg
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.records import NOW
 from tests.support.interleaving import PausingUnitOfWork
 from tests.support.pipeline import Pipeline
@@ -150,9 +152,9 @@ async def paused_reindex(pipeline: Pipeline) -> AsyncGenerator[None]:
         await asyncio.wait_for(reindex, timeout=MOMENT_SECONDS)
 
 
-async def lock_waiters(pipeline: Pipeline) -> int:
+async def lock_waiters(engine: AsyncEngine) -> int:
     """이 데이터베이스에서 행 잠금을 기다리는 백엔드의 수."""
-    async with pipeline.engine.connect() as connection:
+    async with engine.connect() as connection:
         found = await connection.execute(
             sa.text(
                 "SELECT count(*) FROM pg_stat_activity"
@@ -162,14 +164,40 @@ async def lock_waiters(pipeline: Pipeline) -> int:
         return found.scalar_one()
 
 
+def outcome_of(result: object) -> str:
+    """`gather(..., return_exceptions=True)`의 결과 하나를 `성공`이나 `실패 <SQLSTATE>`로 낸다.
+    어댑터는 교착도 다른 일시 실패도 같은 `TransientFailure`로 올려, 번역 전 SQLSTATE를 봐야 무엇이
+    났는지 가를 수 있다."""
+    if not isinstance(result, BaseException):
+        return "성공"
+    cause = result.__context__
+    if isinstance(cause, DBAPIError) and isinstance(cause.orig, psycopg.Error):
+        return f"실패 {cause.orig.sqlstate}"
+    return f"실패 {type(result).__name__}"
+
+
+async def start_until_blocked(
+    engine: AsyncEngine, work: Coroutine[object, object, object]
+) -> "asyncio.Task[object]":
+    """`work`를 시작하고, 그것이 끝나거나 행 잠금을 기다리는 연결이 하나 늘 때까지 본다. 앞서 시작한
+    호출이 이미 기다리고 있어도 새 호출이 기다리기 시작한 것을 가려낸다."""
+    before = await lock_waiters(engine)
+    task = asyncio.create_task(work)
+    for _ in range(POLL_LIMIT):
+        if task.done() or await lock_waiters(engine) > before:
+            return task
+        await asyncio.sleep(POLL_SECONDS)
+    raise AssertionError("새 호출이 끝나지도 잠금을 기다리지도 않았다")
+
+
 async def wait_for_lock_waiter(pipeline: Pipeline, task: "asyncio.Task[object]") -> None:
     """`task`가 끝나지 않은 채 데이터베이스의 행 잠금을 기다리는 것을 본다."""
     for _ in range(POLL_LIMIT):
-        if task.done() or await lock_waiters(pipeline) > 0:
+        if task.done() or await lock_waiters(pipeline.engine) > 0:
             break
         await asyncio.sleep(POLL_SECONDS)
     assert not task.done(), "잠금을 기다리지 않고 끝났다"
-    assert await lock_waiters(pipeline) > 0
+    assert await lock_waiters(pipeline.engine) > 0
 
 
 @asynccontextmanager

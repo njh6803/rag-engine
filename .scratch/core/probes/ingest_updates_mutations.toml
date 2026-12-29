@@ -210,10 +210,10 @@ file = "src/rag_engine/app/index_document.py"
 old = '''        if document is None or document.generation != claim.generation:
             await hold_attempt(transaction, job)
             return
-        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
+        # 만드는 중인 버전에 쓰면 전환 검사가 그 지식베이스 행을 `FOR UPDATE`로 잠그므로 만드는 중인
 '''
 new = '''        if document is None:
             await hold_attempt(transaction, job)
             return
-        # 만드는 중인 버전에 쓰면 `mark_version_failed`가 전환 검사로 그 지식베이스 행을
+        # 만드는 중인 버전에 쓰면 전환 검사가 그 지식베이스 행을 `FOR UPDATE`로 잠그므로 만드는 중인
 '''

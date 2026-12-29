@@ -47,7 +47,11 @@ from rag_engine.server.admin_knowledge_base_models import (
     ReindexResponse,
 )
 from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.problems import ProblemDetails, ValidationProblem
+from rag_engine.server.problems import (
+    EvaluationInProgressProblem,
+    ProblemDetails,
+    ValidationProblem,
+)
 from rag_engine.server.request_context import request_id_of
 
 _NOT_FOUND: dict[int | str, dict[str, object]] = {
@@ -74,8 +78,10 @@ _NAME_TAKEN: dict[str, object] = {
 _DELETE_PROBLEMS: dict[int | str, dict[str, object]] = {
     **_NOT_FOUND,
     409: {
-        "model": ProblemDetails,
-        "description": "기본 지식베이스다(`knowledge_base_protected`)",
+        "model": ProblemDetails | EvaluationInProgressProblem,
+        "description": "기본 지식베이스이거나(`knowledge_base_protected`) 대기 중이거나 도는 "
+        "평가가 있다(`evaluation_in_progress`, 본문은 `EvaluationInProgressProblem`이라 실행의 "
+        "UUID를 싣는다)",
     },
 }
 _CREATE_PROBLEMS: dict[int | str, dict[str, object]] = {
@@ -127,7 +133,8 @@ class ChunkingRequest(BaseModel):
 
 
 class CreateKnowledgeBaseRequest(BaseModel):
-    """지식베이스 생성의 본문. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다(ADR 0029)."""
+    """지식베이스 생성의 본문. 임베딩 서버와 모델, 리랭커 서버는 고르지 않는다(ADR 0029). LLM으로
+    내보내기 허용도 받지 않는다. 새 지식베이스는 늘 꺼진 채 시작하고 수정으로만 켠다."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -204,6 +211,14 @@ class UpdateKnowledgeBaseRequest(BaseModel):
         Field(
             description="검색의 최소 점수 기본값. 0 이상 1 이하. 보내지 않으면 그대로 두고 null을"
             " 보내면 비운다"
+        ),
+    ] = None
+    llm_export_allowed: Annotated[
+        bool | None,
+        Field(
+            description="LLM으로 내보내기 허용. 켜면 검색 평가의 LLM 판정이 이 지식베이스의"
+            " 질의와 조각의 글을 설치 밖의 LLM으로 보낼 수 있다. 재색인은 필요하지 않다."
+            " 보내지 않으면 그대로 둔다"
         ),
     ] = None
 
@@ -284,6 +299,7 @@ def build_admin_knowledge_base_router(
                 chunking=None if body.chunking is None else body.chunking.to_config(),
                 reranker_enabled=body.reranker_enabled,
                 min_score=body.min_score if "min_score" in body.model_fields_set else NOT_SENT,
+                llm_export_allowed=body.llm_export_allowed,
             ),
             reranker=reranker,
         )
@@ -298,8 +314,9 @@ def build_admin_knowledge_base_router(
     async def delete(knowledge_base_id: UUID, request: Request) -> Response:
         """지식베이스를 삭제한다. 되돌릴 수 없다. 그 지식베이스의 검색과 조회는 바로
         `knowledge_base_not_found`가 되고 조각이 차지한 자리는 작업자가 뒤에서 비운다. 기본
-        지식베이스는 409 `knowledge_base_protected`다. 그 지식베이스를 범위에 적은 인증 토큰의
-        범위는 그대로 남아 아무것도 더 보지 못한다."""
+        지식베이스는 409 `knowledge_base_protected`다. 대기 중이거나 도는 평가가 있으면 409
+        `evaluation_in_progress`이고, 끝난 평가 실행은 함께 삭제된다. 그 지식베이스를 범위에 적은
+        인증 토큰의 범위는 그대로 남아 아무것도 더 보지 못한다."""
         await delete_knowledge_base(
             unit_of_work,
             knowledge_base_id,

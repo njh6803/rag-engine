@@ -1,0 +1,117 @@
+python-hwpx 7.4.0, pdfplumber 0.11.10
+law-01.hwp
+  kordoc pages: mode=layout pages=13 rows=111 rows_over_pages=7 widest=4
+  kordoc grids: mine=1 theirs=1 merged_mine=307 merged_theirs=307 identical=0 text_differs=1 cells_with_other_text=1 unmatched=0 left_in_theirs=0
+  kordoc text: 99.8%(464)
+  rhwp pages: pages=13 rows=111 rows_over_pages=7 widest=4
+  rhwp grids: mine=1 theirs=1 merged_mine=307 merged_theirs=307 identical=1 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(464)
+  cross: checked=0 same=0 diff={} changes=[]
+  pdf: pages=13
+  kordoc match_blocks: checked=0 start=0 inside=0 two_up=0 diff={}
+  kordoc match_cells: checked=57 start=56 inside=56 two_up=1 diff={-1: 1, 0: 56}
+  rhwp match_blocks: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_cells: checked=57 start=56 inside=56 two_up=1 diff={-1: 1, 0: 56}
+law-02.hwp
+  kordoc pages: mode=layout pages=40 rows=337 rows_over_pages=27 widest=5
+  kordoc grids: mine=1 theirs=1 merged_mine=36 merged_theirs=36 identical=1 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  kordoc text: 100.0%(743)
+  rhwp pages: pages=40 rows=337 rows_over_pages=25 widest=5
+  rhwp grids: mine=1 theirs=1 merged_mine=36 merged_theirs=36 identical=1 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(743)
+  cross: checked=0 same=0 diff={} changes=[]
+  pdf: pages=40
+  kordoc match_blocks: checked=0 start=0 inside=0 two_up=0 diff={}
+  kordoc match_cells: checked=64 start=60 inside=60 two_up=2 diff={-21: 1, -7: 2, -1: 1, 0: 60}
+  rhwp match_blocks: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_cells: checked=64 start=60 inside=60 two_up=2 diff={-21: 1, -7: 2, -1: 1, 0: 60}
+law-03.hwp
+  kordoc pages: mode=layout pages=28 rows=786 rows_over_pages=0 widest=1
+  kordoc grids: mine=28 theirs=28 merged_mine=2685 merged_theirs=2685 identical=9 text_differs=19 cells_with_other_text=30 unmatched=0 left_in_theirs=0
+  kordoc text: 99.1%(1098)
+  rhwp pages: pages=28 rows=786 rows_over_pages=0 widest=1
+  rhwp grids: mine=28 theirs=28 merged_mine=2685 merged_theirs=2685 identical=28 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(1098)
+  cross: checked=0 same=0 diff={} changes=[]
+  pdf: pages=28
+  kordoc match_blocks: checked=0 start=0 inside=0 two_up=0 diff={}
+  kordoc match_cells: checked=107 start=104 inside=104 two_up=3 diff={-6: 1, -3: 1, 0: 104, 8: 1}
+  rhwp match_blocks: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_cells: checked=107 start=105 inside=105 two_up=2 diff={-6: 1, -3: 1, 0: 105}
+old-01.hwp
+  kordoc pages: mode=layout pages=11 rows=3 rows_over_pages=1 widest=11
+  kordoc grids: mine=1 theirs=1 merged_mine=0 merged_theirs=0 identical=1 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  kordoc text: 100.0%(305)
+  rhwp pages: pages=11 rows=3 rows_over_pages=1 widest=11
+  rhwp grids: mine=1 theirs=1 merged_mine=0 merged_theirs=0 identical=1 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(305)
+  cross: checked=0 same=0 diff={} changes=[]
+press-01.hwp
+  kordoc pages: mode=layout pages=35 rows=425 rows_over_pages=0 widest=1
+  kordoc grids: mine=46 theirs=46 merged_mine=243 merged_theirs=243 identical=43 text_differs=3 cells_with_other_text=5 unmatched=0 left_in_theirs=0
+  kordoc text: 99.8%(554)
+  rhwp pages: pages=35 rows=425 rows_over_pages=0 widest=1
+  rhwp grids: mine=46 theirs=46 merged_mine=243 merged_theirs=243 identical=46 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(554)
+  cross: checked=117 same=117 diff={0: 117} changes=[]
+  kordoc contents: entries=13 checked=0 runs=[]
+  rhwp contents: entries=13 checked=0 runs=[]
+  pdf: pages=61
+  kordoc match_blocks: checked=113 start=58 inside=58 two_up=0 diff={-26: 55, 0: 58}
+  kordoc match_cells: checked=10 start=10 inside=10 two_up=1 diff={0: 10}
+  rhwp match_blocks: checked=113 start=58 inside=58 two_up=0 diff={-26: 55, 0: 58}
+  rhwp match_cells: checked=9 start=9 inside=9 two_up=1 diff={0: 9}
+press-02.hwp
+  kordoc pages: mode=layout pages=1 rows=9 rows_over_pages=0 widest=1
+  kordoc grids: mine=3 theirs=3 merged_mine=3 merged_theirs=3 identical=1 text_differs=2 cells_with_other_text=4 unmatched=0 left_in_theirs=0
+  kordoc text: 100.0%(18)
+  rhwp pages: pages=1 rows=9 rows_over_pages=0 widest=1
+  rhwp grids: mine=3 theirs=3 merged_mine=3 merged_theirs=3 identical=3 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(18)
+  cross: checked=3 same=3 diff={0: 3} changes=[]
+  pdf: pages=1
+  kordoc match_blocks: checked=1 start=1 inside=1 two_up=1 diff={0: 1}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=1 start=1 inside=1 two_up=1 diff={0: 1}
+  rhwp match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+press-03.hwp
+  kordoc pages: mode=layout pages=8 rows=84 rows_over_pages=0 widest=1
+  kordoc grids: mine=14 theirs=14 merged_mine=38 merged_theirs=38 identical=13 text_differs=1 cells_with_other_text=1 unmatched=0 left_in_theirs=0
+  kordoc text: 100.0%(148)
+  rhwp pages: pages=8 rows=84 rows_over_pages=0 widest=1
+  rhwp grids: mine=14 theirs=14 merged_mine=38 merged_theirs=38 identical=14 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(148)
+  cross: checked=26 same=26 diff={0: 26} changes=[]
+  pdf: pages=4
+  kordoc match_blocks: checked=26 start=4 inside=4 two_up=26 diff={0: 4, 1: 9, 2: 6, 3: 4, 4: 3}
+  kordoc match_cells: checked=7 start=3 inside=3 two_up=7 diff={0: 3, 1: 2, 2: 1, 3: 1}
+  rhwp match_blocks: checked=26 start=4 inside=4 two_up=26 diff={0: 4, 1: 9, 2: 6, 3: 4, 4: 3}
+  rhwp match_cells: checked=7 start=3 inside=3 two_up=7 diff={0: 3, 1: 2, 2: 1, 3: 1}
+report-01.hwp
+  kordoc pages: mode=layout pages=665 rows=3327 rows_over_pages=4 widest=3
+  kordoc grids: mine=603 theirs=605 merged_mine=3088 merged_theirs=3082 identical=378 text_differs=222 cells_with_other_text=257 unmatched=3 left_in_theirs=5
+  kordoc text: 99.6%(18807)
+  rhwp pages: pages=667 rows=3129 rows_over_pages=5 widest=3
+  rhwp grids: mine=603 theirs=604 merged_mine=3088 merged_theirs=3088 identical=603 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=1
+  rhwp text: 100.0%(18807)
+  cross: checked=3059 same=742 diff={-1: 588, 0: 742, 1: 1448, 2: 281} changes=[(93, -1), (251, 1), (268, 0), (336, 1), (611, 2)]
+  kordoc contents: entries=503 checked=273 runs=[(499, 1, 6, 6), (4, 7, 6, 15), (162, 1, 21, 21), (33, 1, 21, 21), (158, 2, 25, 25), (29, 2, 25, 25), (479, 1, 26, 26), (4, 2, 31, 41), (13, 1, 41, 41), (4, 1, 47, 47), (7, 2, 47, 47), (4, 19, 48, 156), (25, 1, 158, 158), (4, 7, 159, 187), (-8, 1, 191, 191), (4, 24, 194, 228), (3, 1, 248, 248), (4, 38, 266, 331), (92, 1, 333, 333), (3, 19, 345, 449), (-56, 1, 450, 450), (3, 85, 470, 573), (-13, 1, 573, 573), (3, 54, 573, 656)]
+  rhwp contents: entries=503 checked=272 runs=[(500, 1, 6, 6), (4, 7, 6, 15), (161, 1, 21, 21), (33, 1, 21, 21), (157, 2, 25, 25), (29, 2, 25, 25), (480, 1, 26, 26), (4, 2, 31, 41), (13, 1, 41, 41), (4, 1, 47, 47), (7, 2, 47, 47), (4, 4, 48, 59), (3, 15, 90, 156), (24, 1, 158, 158), (3, 7, 159, 187), (-9, 1, 191, 191), (3, 24, 194, 228), (4, 38, 248, 331), (93, 1, 333, 333), (4, 19, 345, 449), (-55, 1, 450, 450), (4, 85, 470, 573), (-12, 1, 573, 573), (4, 45, 573, 598), (5, 9, 621, 656)]
+report-02.hwp
+  kordoc pages: mode=layout pages=350 rows=1053 rows_over_pages=2 widest=4
+  kordoc grids: mine=165 theirs=165 merged_mine=726 merged_theirs=726 identical=160 text_differs=5 cells_with_other_text=7 unmatched=0 left_in_theirs=0
+  kordoc text: 100.0%(10557)
+  rhwp pages: pages=352 rows=974 rows_over_pages=3 widest=4
+  rhwp grids: mine=165 theirs=165 merged_mine=726 merged_theirs=726 identical=165 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 99.3%(10557)
+  cross: checked=2096 same=554 diff={0: 554, 1: 158, 2: 1384} changes=[(65, 1), (100, 2)]
+  kordoc contents: entries=26 checked=22 runs=[(3, 6, 1, 19), (4, 2, 27, 30), (5, 4, 37, 124), (10, 1, 150, 150), (9, 2, 163, 180), (10, 5, 201, 277), (13, 1, 299, 299), (14, 1, 317, 317)]
+  rhwp contents: entries=26 checked=22 runs=[(3, 6, 1, 19), (4, 2, 27, 30), (5, 1, 37, 37), (6, 1, 78, 78), (7, 2, 112, 124), (12, 1, 150, 150), (11, 2, 163, 180), (12, 5, 201, 277), (15, 1, 299, 299), (16, 1, 317, 317)]
+report-03.hwp
+  kordoc pages: mode=layout pages=36 rows=184 rows_over_pages=0 widest=1
+  kordoc grids: mine=67 theirs=67 merged_mine=50 merged_theirs=50 identical=51 text_differs=16 cells_with_other_text=25 unmatched=0 left_in_theirs=0
+  kordoc text: 100.0%(822)
+  rhwp pages: pages=36 rows=115 rows_over_pages=0 widest=1
+  rhwp grids: mine=67 theirs=67 merged_mine=50 merged_theirs=50 identical=67 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(822)
+  cross: checked=288 same=288 diff={0: 288} changes=[]

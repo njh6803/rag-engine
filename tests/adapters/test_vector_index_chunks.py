@@ -5,8 +5,8 @@
 만든 버전의 HNSW 부분 색인을 탄다(같은 캐스트 `embedding::vector(D)`).
 
 끝의 진단용 검색 시험은 search-eval 01 몫이다(명세 "진단용 검색과 단계"). 진단용 검색은 같은 SQL
-뼈대에서 합친 뒤의 자르기만 빼고 단계마다의 순위를 싣는다. 계획을 고르는 `CandidateScan.EXACT`는
-HNSW 색인을 쓰지 않는 계획으로 돌고, 그 설정은 호출 밖으로 새지 않는다.
+뼈대에서 합친 뒤의 자르기만 빼고 단계마다의 순위와 점수를 싣는다. 계획을 고르는
+`CandidateScan.EXACT`는 HNSW 색인을 쓰지 않는 계획으로 돌고, 그 설정은 호출 밖으로 새지 않는다.
 """
 
 from dataclasses import replace
@@ -779,6 +779,31 @@ async def test_진단용_검색은_벡터와_키워드_후보의_합집합_전�
     )
 
 
+async def test_진단용_검색은_벡터의_코사인_유사도와_키워드_점수를_후보에_든_쪽에만_싣는다(
+    engine: AsyncEngine,
+) -> None:
+    world = await _world(engine)
+    document = await world.document()
+    await world.write(
+        document,
+        world.chunk(document, 0, "가까움", (1.0, 0.0, 0.0), "무관"),
+        world.chunk(document, 1, "비스듬함", (1.0, 1.0, 0.0), "찾는말"),
+        world.chunk(document, 2, "멂", (0.0, 0.0, 1.0), "찾는말"),
+    )
+    query = replace(world.query((1.0, 0.0, 0.0), ("찾는말",)), candidates=2)
+
+    async with world.unit_of_work.begin() as transaction:
+        diagnosed = await transaction.index.diagnose_candidates(query, scan=CandidateScan.EXACT)
+
+    scores = {line.hit.text: (line.vector_score, line.keyword_score) for line in diagnosed.hits}
+    # 후보 수가 2라 "멂"은 벡터 후보에 들지 못하고 "가까움"은 키워드가 없어 키워드 후보가 아니다.
+    assert scores["가까움"] == (pytest.approx(1.0), None)
+    assert scores["비스듬함"][0] == pytest.approx(2**-0.5, abs=1e-6)
+    assert scores["멂"][0] is None
+    assert scores["비스듬함"][1] is not None and scores["비스듬함"][1] > 0
+    assert scores["멂"][1] is not None and scores["멂"][1] > 0
+
+
 async def test_진단용_검색에서_키워드_토큰이_없으면_키워드_순위는_모두_없다(
     engine: AsyncEngine,
 ) -> None:
@@ -975,3 +1000,30 @@ async def test_같은_연결에서_두_계획을_열_번_넘게_번갈아_불러
     # 색인을 탄 것은 `INDEX` 호출뿐이어야 한다.
     scans = _index_scans(empty_database_url, world.version) - before
     assert scans == rounds, f"색인 스캔 {scans}회, 기대 {rounds}회"
+
+
+async def test_검색_사본에_넣을_조각은_키워드_칸의_낱말과_나온_횟수를_싣는다(
+    engine: AsyncEngine,
+) -> None:
+    world = await _world(engine)
+    document = await world.document()
+    other = await world.document("다른.docx")
+    # 날짜는 `to_tsvector`가 셋으로 나눠 담는다. 형태소 분석을 다시 하지 않고 칸에 담긴 그대로
+    # 읽는다.
+    second = world.chunk(document, 1, "둘", (0.0, 1.0, 0.0), "")
+    first = world.chunk(document, 0, "하나", (1.0, 0.0, 0.0), "휴가 휴가 규정 2026-12-24")
+    await world.write(document, second, first)
+    await world.write(other, world.chunk(other, 0, "남", (1.0, 0.0, 0.0), "휴가"))
+
+    async with world.unit_of_work.begin() as transaction:
+        read = await transaction.index.list_copy_chunks(document.id, world.version.id)
+
+    assert [chunk.chunk_id for chunk in read] == [first.id, second.id]
+    assert read[0].words == {"휴가": 2, "규정": 1, "2026": 1, "-12": 1, "-24": 1}
+    assert read[1].words == {}
+    assert (read[0].document_id, read[0].group_id, read[0].updated_at, read[0].vector) == (
+        document.id,
+        document.group_id,
+        document.updated_at,
+        (1.0, 0.0, 0.0),
+    )

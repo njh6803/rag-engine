@@ -18,6 +18,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 from rag_engine.app.admin_groups import retention_ends_at
 from rag_engine.app.admin_queries import DocumentReport, IndexReport, JobReport
 from rag_engine.domain.entities import (
+    DocumentNotice,
     DocumentState,
     GroupUsage,
     IndexStateStatus,
@@ -52,6 +53,19 @@ class IndexStatusResponse(BaseModel):
     status: IndexStateStatus | None = Field(description="그 버전에 색인 상태 행이 없으면 null")
     chunk_count: int = Field(description="그 버전에 든 그 문서의 조각 수")
     error_code: ErrorCode | None = Field(description="색인이 실패했을 때의 오류 코드")
+    old_settings: bool = Field(
+        description="그 버전의 그 문서 조각에 옛 설정으로 만든 것(새 설정의 조각을 만들지 못해 옮겨"
+        " 담은 것)이 있는지. 검색이 보는 버전에 있으면 옛 설정의 조각으로 검색된다"
+    )
+    missing_by_model: bool = Field(
+        description="그 버전에 그 문서의 조각이 없는 것이 임베딩 모델을 바꾼 재색인 때문인지."
+        " 그 뒤로 문서의 내용이 바뀌었으면 거짓이다"
+    )
+    model_changed: bool = Field(
+        description="현재 버전을 만든 임베딩 모델이나 차원이 지금 설치의 것과 다른지. 참이면 새"
+        " 색인으로 바뀔 때까지 그 지식베이스의 검색이 오류로 답할 수 있다. 만드는 중인 버전에서는"
+        " 거짓이다"
+    )
 
     @staticmethod
     def of(report: IndexReport) -> "IndexStatusResponse":
@@ -62,6 +76,9 @@ class IndexStatusResponse(BaseModel):
             status=report.state,
             chunk_count=report.chunk_count,
             error_code=report.error_code,
+            old_settings=report.old_settings,
+            missing_by_model=report.missing_by_model,
+            model_changed=report.model_changed,
         )
 
 
@@ -77,7 +94,11 @@ class DocumentResponse(BaseModel):
     mime: str
     size_bytes: int
     status: DocumentState = Field(description="지운 문서는 `deleted`다")
-    error_code: ErrorCode | None = Field(description="파싱이 영구 실패한 문서의 오류 코드")
+    error_code: ErrorCode | None = Field(
+        description="`status`가 `failed`인 문서의 오류 코드. 파싱을 마친 뒤의 실패가 색인 상태에"
+        " 적히면 `indexes[].error_code`에 남고, 화면 상태가 그 실패를 보이면"
+        " `overall_error_code`에도 나온다"
+    )
     overall_status: OverallStatus = Field(
         description="화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이"
         " 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이"
@@ -102,6 +123,14 @@ class DocumentResponse(BaseModel):
         description="지식베이스 이름 순이고 한 지식베이스 안에서는 현재 버전이 먼저다."
         " 지운 문서는 비어 있다"
     )
+    notice: DocumentNotice | None = Field(
+        description="화면이 문서 상태 아래에 적는 한 줄의 갈래. `not_searchable`은 실패했고 문서가"
+        " 든 지식베이스 가운데 조각이 없는 곳이 있거나 든 지식베이스가 없는 것, `old_settings`는"
+        " 옛 설정의 조각으로 검색되는 것(`not_searchable`이 아니면 상태와 상관없다),"
+        " `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. `indexes[].model_changed`인"
+        " 지식베이스에 기대서는 뒤의 둘을 내지 않는다. 한 줄이 없으면 null이다."
+        " 글은 화면이 정한다"
+    )
 
     @staticmethod
     def of(report: DocumentReport) -> "DocumentResponse":
@@ -125,6 +154,7 @@ class DocumentResponse(BaseModel):
             created_at=document.created_at,
             deleted_at=document.deleted_at,
             indexes=[IndexStatusResponse.of(index) for index in report.indexes],
+            notice=report.notice,
         )
 
 
@@ -136,8 +166,9 @@ class DocumentListResponse(BaseModel):
 
 
 class DocumentRestoredResponse(BaseModel):
-    """문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 버전이 있어 색인 작업을 넣었으면
-    그 작업의 식별자다(`GET /jobs/{id}`로 본다)."""
+    """문서 복구의 응답. 복구한 뒤의 문서와, 색인 작업을 넣었으면 그 작업의 식별자다
+    (`GET /jobs/{id}`로 본다). 되돌릴 조각이 없는 버전이 있거나, 옛 설정의 조각이 돌아왔거나, 앞선
+    색인이 실패한 문서면 작업을 넣는다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -153,6 +184,20 @@ class DocumentReingestedResponse(BaseModel):
 
     document: DocumentResponse
     job_id: UUID = Field(description="새로 넣은 색인 작업의 ID")
+
+
+class FailedDocumentsReingestedResponse(BaseModel):
+    """실패한 문서를 한꺼번에 다시 수집한 응답. 다시 수집할 문서가 없으면 둘 다 0이다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reingested: int = Field(description="이 요청이 다시 수집을 건 문서 수")
+    remaining: int = Field(
+        description=(
+            "요청의 시간 한도(20초)가 지나 손대지 못한 문서 수. 0보다 크면 같은 요청을 다시 보내면"
+            " 남은 실패 문서부터 이어 간다"
+        )
+    )
 
 
 class JobResponse(BaseModel):

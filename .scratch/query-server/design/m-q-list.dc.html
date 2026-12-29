@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>15a. 375px: 조회 목록</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-topbar" current="queries" admin="{{ yes }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import>
+<main style="box-sizing: border-box; padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<header class="flex flex-col gap-2">
+<div class="flex items-center justify-between gap-3"><div class="flex items-center gap-2"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">데이터 조회</h1><span class="text-body text-text-muted">5</span></div><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">조회 생성</x-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">시스템 관리자가 미리 적어 둔 조회입니다. 조회 하나가 AI 클라이언트가 부르는 도구 하나가 됩니다.</p>
+</header>
+<ul aria-label="데이터 조회" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);"><li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium" style="overflow-wrap: anywhere;">my_leave_history</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="my_leave_history의 동작" size="s"></x-import></div>
+<p class="text-body" style="margin: 0;">요청한 사람이 정한 기간에 쓴 휴가를 시작일이 늦은 것부터 돌려준다. 남은 휴가 일수는 my_leave_balance를 쓴다.</p>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>연결 <span class="font-mono text-mono">hr-query</span></span><span>받는 값 <span class="font-mono text-mono">from_date</span>, <span class="font-mono text-mono">to_date</span></span><span><span class="font-mono text-mono">12-24 10:12</span>에 수정</span></div>
+<span class="text-badge" style="display: inline-flex; align-items: center; gap: var(--spacing-1); width: fit-content; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2) 0 var(--spacing-badge-start); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap; flex-shrink: 0; color: var(--text); font-family: var(--sans);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle vector-effect="non-scaling-stroke" cx="12" cy="7" r="4"></circle></svg>사람별 조회</span>
+</li><li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium" style="overflow-wrap: anywhere;">my_leave_balance</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="my_leave_balance의 동작" size="s"></x-import></div>
+<p class="text-body" style="margin: 0;">요청한 사람의 그해 휴가 일수와 남은 일수를 돌려준다. 쓴 날짜까지 필요하면 my_leave_history를 쓴다.</p>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>연결 <span class="font-mono text-mono">hr-query</span></span><span>받는 값 <span class="font-mono text-mono">year</span></span><span><span class="font-mono text-mono">12-24 09:40</span>에 수정</span></div>
+<span class="text-badge" style="display: inline-flex; align-items: center; gap: var(--spacing-1); width: fit-content; height: var(--spacing-badge); box-sizing: border-box; padding: 0 var(--spacing-2) 0 var(--spacing-badge-start); border: 1px solid var(--border); border-radius: var(--radius-s); white-space: nowrap; flex-shrink: 0; color: var(--text); font-family: var(--sans);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path vector-effect="non-scaling-stroke" d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle vector-effect="non-scaling-stroke" cx="12" cy="7" r="4"></circle></svg>사람별 조회</span>
+</li><li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium" style="overflow-wrap: anywhere;">stock_by_item</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="stock_by_item의 동작" size="s"></x-import></div>
+<p class="text-body" style="margin: 0;">품목 코드 하나의 창고마다 남은 수량을 돌려준다. 수량은 부를 때의 값이다.</p>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>연결 <span class="font-mono text-mono">stock-query</span></span><span>받는 값 <span class="font-mono text-mono">item_code</span></span><span><span class="font-mono text-mono">12-23 16:20</span>에 수정</span></div>
+
+</li><li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium" style="overflow-wrap: anywhere;">open_tickets_by_product</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="open_tickets_by_product의 동작" size="s"></x-import></div>
+<p class="text-body" style="margin: 0;">제품 이름과 날짜를 받아, 그날부터 들어와 아직 끝나지 않은 문의를 돌려준다.</p>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>연결 <span class="font-mono text-mono">support-query</span></span><span>받는 값 <span class="font-mono text-mono">product</span>, <span class="font-mono text-mono">since</span></span><span><span class="font-mono text-mono">12-22 14:05</span>에 수정</span></div>
+
+</li><li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium" style="overflow-wrap: anywhere;">support_contacts</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="support_contacts의 동작" size="s"></x-import></div>
+<p class="text-body" style="margin: 0;">제품마다 문의를 맡은 사람의 이름과 내선 번호를 돌려준다.</p>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>연결 <span class="font-mono text-mono">support-query</span></span><span>받는 값 <span class="text-text-muted">없음</span></span><span><span class="font-mono text-mono">12-22 13:50</span>에 수정</span></div>
+
+</li></ul>
+<p class="text-small text-text-muted" style="margin: 0;">사람별 조회는 요청자(누가 묻는지)에 따라 결과가 달라지는 조회입니다. SQL 문이 요청자의 식별자를 쓰면 사람별 조회가 되고, 누가 묻는지 모르는 호출은 거부합니다.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 375, "height": 1340}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>

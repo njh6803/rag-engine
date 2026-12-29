@@ -1,0 +1,51 @@
+python-hwpx 7.4.0, pdfplumber 0.11.10
+spec-50.hwp
+  kordoc pages: mode=reflow pages=71 rows=1578 rows_over_pages=0 widest=1
+  kordoc grids: mine=166 theirs=166 merged_mine=259 merged_theirs=259 identical=165 text_differs=1 cells_with_other_text=11 unmatched=0 left_in_theirs=0
+  kordoc text: 99.1%(862)
+  rhwp pages: pages=71 rows=1578 rows_over_pages=2 widest=2
+  rhwp grids: mine=166 theirs=166 merged_mine=259 merged_theirs=259 identical=166 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 98.7%(862)
+  cross: checked=151 same=30 diff={0: 30, 1: 121} changes=[(9, 1), (59, 0)]
+  kordoc contents: entries=94 checked=94 runs=[(5, 3, 1, 3), (4, 29, 5, 27), (3, 1, 28, 28), (4, 9, 29, 34), (3, 1, 35, 35), (4, 20, 35, 51), (3, 1, 52, 52), (4, 2, 53, 54), (5, 21, 55, 62), (4, 1, 63, 63), (5, 6, 63, 65)]
+  rhwp contents: entries=94 checked=3 runs=[(5, 3, 1, 65)]
+  pdf: pages=71
+  kordoc match_blocks: checked=147 start=29 inside=29 two_up=0 diff={-1: 118, 0: 29}
+  kordoc match_cells: checked=147 start=17 inside=17 two_up=0 diff={-2: 4, -1: 126, 0: 17}
+  rhwp match_blocks: checked=147 start=147 inside=147 two_up=0 diff={0: 147}
+  rhwp match_cells: checked=153 start=153 inside=153 two_up=0 diff={0: 153}
+spec-chart.hwp
+  kordoc pages: mode=reflow pages=89 rows=754 rows_over_pages=0 widest=1
+  kordoc grids: mine=117 theirs=117 merged_mine=1 merged_theirs=1 identical=113 text_differs=4 cells_with_other_text=47 unmatched=0 left_in_theirs=0
+  kordoc text: 100.0%(850)
+  rhwp pages: pages=47 rows=754 rows_over_pages=0 widest=1
+  rhwp grids: mine=117 theirs=117 merged_mine=1 merged_theirs=1 identical=117 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(850)
+  cross: checked=81 same=23 diff={-42: 3, -40: 1, -39: 3, -38: 6, -37: 2, -36: 1, -35: 5, -34: 3, -33: 2, -32: 2, -31: 1, -30: 3, -29: 1, -28: 1, -26: 1, -25: 1, -24: 3, -23: 1, -22: 2, -20: 4, -18: 1, -17: 2, -16: 1, -15: 3, -13: 2, -6: 1, -1: 2, 0: 23} changes=[(12, -1), (21, -6), (32, -13), (35, -15), (37, -16), (39, -17), (40, -18), (44, -20), (51, -22), (52, -23), (54, -24), (55, -25)]
+  kordoc contents: entries=122 checked=122 runs=[(6, 6, 1, 4), (7, 2, 5, 5), (6, 1, 6, 6), (7, 3, 6, 6), (8, 1, 7, 7), (6, 1, 7, 7), (7, 1, 7, 7), (8, 1, 8, 8), (9, 2, 8, 8), (10, 2, 8, 9), (11, 2, 9, 9), (12, 2, 9, 10), (13, 1, 10, 10), (14, 2, 10, 11), (16, 2, 11, 12), (17, 1, 12, 12), (18, 2, 12, 13), (19, 2, 13, 13), (20, 2, 13, 14), (21, 3, 14, 14), (20, 1, 15, 15), (21, 2, 15, 15), (22, 2, 15, 16), (23, 2, 16, 16), (24, 2, 16, 17), (25, 2, 17, 18), (26, 2, 18, 18), (25, 1, 19, 19), (26, 2, 19, 19), (25, 1, 20, 20), (26, 2, 20, 20), (25, 1, 21, 21), (26, 2, 21, 21), (25, 1, 22, 22), (26, 1, 22, 22), (27, 2, 22, 23), (28, 2, 23, 23), (29, 2, 23, 24), (30, 2, 24, 24), (31, 1, 24, 24), (29, 1, 24, 24), (31, 1, 25, 25), (32, 1, 25, 25), (31, 1, 26, 26), (33, 1, 26, 26), (34, 2, 27, 27), (35, 1, 27, 27), (33, 1, 27, 27), (35, 1, 28, 28), (36, 2, 28, 28), (37, 2, 28, 29), (38, 2, 29, 29), (39, 2, 29, 30), (40, 2, 30, 30), (39, 1, 31, 31), (40, 2, 31, 32), (41, 3, 32, 32), (40, 1, 33, 33), (41, 1, 33, 33), (42, 2, 33, 34), (43, 2, 34, 34), (44, 2, 34, 35), (45, 2, 35, 35), (44, 3, 36, 36), (43, 1, 37, 37), (44, 1, 37, 37), (45, 2, 37, 38), (46, 2, 38, 38), (47, 2, 38, 39), (48, 3, 39, 40)]
+  rhwp contents: entries=122 checked=3 runs=[(6, 3, 1, 40)]
+spec-dist.hwp
+  kordoc pages: mode=reflow pages=11 rows=19 rows_over_pages=0 widest=1
+  kordoc grids: mine=5 theirs=5 merged_mine=1 merged_theirs=1 identical=5 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  kordoc text: 100.0%(119)
+  rhwp pages: pages=11 rows=19 rows_over_pages=0 widest=1
+  rhwp grids: mine=5 theirs=5 merged_mine=1 merged_theirs=1 identical=5 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(119)
+  cross: checked=38 same=38 diff={0: 38} changes=[]
+  kordoc contents: entries=10 checked=9 runs=[(0, 9, 4, 10)]
+  rhwp contents: entries=10 checked=4 runs=[(0, 4, 4, 10)]
+  pdf: pages=11
+  kordoc match_blocks: checked=34 start=34 inside=34 two_up=2 diff={0: 34}
+  kordoc match_cells: checked=3 start=3 inside=3 two_up=0 diff={0: 3}
+  rhwp match_blocks: checked=32 start=32 inside=32 two_up=0 diff={0: 32}
+  rhwp match_cells: checked=3 start=3 inside=3 two_up=0 diff={0: 3}
+spec-equation.hwp
+  kordoc pages: mode=reflow pages=19 rows=136 rows_over_pages=2 widest=2
+  kordoc grids: mine=15 theirs=15 merged_mine=1 merged_theirs=1 identical=7 text_differs=8 cells_with_other_text=203 unmatched=0 left_in_theirs=0
+  kordoc text: 99.2%(246)
+  rhwp pages: pages=19 rows=127 rows_over_pages=2 widest=2
+  rhwp grids: mine=15 theirs=15 merged_mine=1 merged_theirs=1 identical=15 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 98.4%(246)
+  cross: checked=47 same=47 diff={0: 47} changes=[]
+  kordoc contents: entries=34 checked=34 runs=[(4, 1, 1, 1), (2, 16, 4, 8), (3, 2, 9, 9), (2, 1, 10, 10), (3, 3, 10, 10), (2, 1, 11, 11), (3, 6, 11, 13), (2, 2, 13, 14), (3, 2, 14, 15)]
+  rhwp contents: entries=34 checked=2 runs=[(4, 1, 1, 1), (2, 1, 4, 4)]

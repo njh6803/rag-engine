@@ -33,6 +33,8 @@ const WITH_MIN_SCORE = {
   settings: { ...FILLED.settings, min_score: 0.3 },
 };
 const PATH = `/api/v1/admin/knowledge-bases/${aKnowledgeBaseId("설비 지식베이스")}`;
+const LLM_EXPORT_HELP =
+  "켜면 검색 평가의 LLM 판정이 이 지식베이스의 조각과 질의의 글을 설치 밖의 LLM으로 보낼 수 있습니다. 끄면 새 판정을 시작할 수 없고 돌던 판정도 멈춥니다. 검색과 색인은 그대로입니다.";
 
 function open(knowledgeBases = [FILLED, OTHER], installation = anInstallation()) {
   signedIn();
@@ -84,6 +86,9 @@ describe("고치는 칸", () => {
     expect(inputOf(section.getByRole("textbox", { name: "겹침(토큰)" })).value).toBe("64");
     expect(inputOf(section.getByRole("switch", { name: "리랭커 사용" })).checked).toBe(true);
     expect(inputOf(section.getByRole("textbox", { name: /^최소 점수 기본값/u })).value).toBe("0.3");
+    expect(inputOf(section.getByRole("switch", { name: "LLM으로 내보내기 허용" })).checked).toBe(
+      false,
+    );
     expect(section.getByRole("button", { name: "저장" }).hasAttribute("disabled")).toBe(true);
     expect(section.getByRole("button", { name: "되돌리기" }).hasAttribute("disabled")).toBe(true);
   });
@@ -162,6 +167,58 @@ describe("저장", () => {
         { method: "PATCH", path: PATH, body: { reranker_enabled: false } },
       ]);
     });
+  });
+
+  test("LLM으로 내보내기 허용만 켜면 그 칸만 싣고 재색인이 필요하다는 안내가 서지 않는다", async () => {
+    const server = open();
+    const user = userEvent.setup();
+    const section = within(await settingsSection());
+
+    await user.click(section.getByRole("switch", { name: "LLM으로 내보내기 허용" }));
+    expect(screen.queryByText("저장하면 재색인 필요가 뜹니다")).toBeNull();
+    await user.click(section.getByRole("button", { name: "저장" }));
+
+    await waitFor(() => {
+      expect(server.calls).toEqual([
+        { method: "PATCH", path: PATH, body: { llm_export_allowed: true } },
+      ]);
+    });
+    await waitFor(() => {
+      expect(section.getByRole("button", { name: "저장" }).hasAttribute("disabled")).toBe(true);
+    });
+    expect(inputOf(section.getByRole("switch", { name: "LLM으로 내보내기 허용" })).checked).toBe(
+      true,
+    );
+    expect(screen.queryByText("다시 색인해야 합니다")).toBeNull();
+  });
+
+  test("켜져 있던 LLM으로 내보내기 허용을 끄면 끈 값을 싣는다", async () => {
+    const server = open([{ ...FILLED, llm_export_allowed: true }, OTHER]);
+    const user = userEvent.setup();
+    const section = within(await settingsSection());
+
+    const toggle = section.getByRole("switch", { name: "LLM으로 내보내기 허용" });
+    expect(inputOf(toggle).checked).toBe(true);
+    await user.click(toggle);
+    await user.click(section.getByRole("button", { name: "저장" }));
+
+    await waitFor(() => {
+      expect(server.calls).toEqual([
+        { method: "PATCH", path: PATH, body: { llm_export_allowed: false } },
+      ]);
+    });
+  });
+
+  test("LLM으로 내보내기 허용 스위치는 켜면 무엇이 나가는지의 글이 설명한다", async () => {
+    open();
+    const section = within(await settingsSection());
+
+    const sentence = section.getByText(LLM_EXPORT_HELP);
+    expect(
+      section
+        .getByRole("switch", { name: "LLM으로 내보내기 허용" })
+        .getAttribute("aria-describedby"),
+    ).toBe(sentence.id);
   });
 
   test("고친 값이 읽은 값과 같은 수이면 서버에 보내지 않는다(0.30 과 0.3)", async () => {

@@ -1,0 +1,29 @@
+[조각 크기를 바꾼 재색인, 문서 3개 중 0개 실패] 새 색인으로 바뀜, 버전 상태 ['current', 'retired']
+  휴가.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  출장.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  경조.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  재색인 동안 임베딩 서버에 보낸 글 6개
+.
+[조각 크기를 바꾼 재색인, 문서 3개 중 1개 실패] 새 색인으로 바뀜, 버전 상태 ['current', 'retired']
+  휴가.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  출장.docx: 조각 1개, 색인 상태 failed, 검색에 나옴: True
+  경조.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  재색인 동안 임베딩 서버에 보낸 글 4개
+.
+[조각 크기를 바꾼 재색인, 문서 3개 중 3개 실패] 옛 색인 그대로, 버전 상태 ['current', 'retired']
+  휴가.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  출장.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  경조.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  재색인 동안 임베딩 서버에 보낸 글 0개
+.
+[임베딩 모델을 바꾼 재색인, 문서 3개 중 1개 실패] 새 색인으로 바뀜, 버전 상태 ['current', 'retired']
+  휴가.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+  출장.docx: 조각 0개, 색인 상태 failed, 검색에 나옴: False
+  경조.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: True
+.
+[임베딩 모델을 바꾼 재색인, 문서 3개 중 3개 실패] 옛 색인 그대로, 버전 상태 ['current', 'retired']
+  휴가.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: 오류 search_unavailable
+  출장.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: 오류 search_unavailable
+  경조.docx: 조각 1개, 색인 상태 indexed, 검색에 나옴: 오류 search_unavailable
+.
+5 passed in 11.60s

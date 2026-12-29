@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>연결(375)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<dc-import name="cmp-topbar" current="connections" admin="{{ yes }}" account="ops-lead" role="시스템 관리자" menu-open="{{ no }}" hint-size="100%,96px"></dc-import>
+<main style="box-sizing: border-box; padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-6);">
+<header class="flex flex-col gap-2">
+<div class="flex items-center justify-between gap-3"><div class="flex items-center gap-2"><h1 style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">연결</h1><span class="text-body text-text-muted">5</span></div><x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">연결 생성</x-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">데이터베이스에 접속하는 정보를 등록해 두고 원천이 골라 씁니다. 시스템 관리자에게만 보입니다.</p>
+</header>
+<ul aria-label="연결" class="flex flex-col" style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border);">
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium">groupware</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="groupware의 동작" size="s"></x-import></div>
+<div class="flex items-center gap-2 flex-wrap"><dc-import name="cmp-conn-state" state="ok" hint-size="80px,22px"></dc-import><span class="text-small text-text-muted"><span class="font-mono text-mono">12-22 16:05</span>에 시험</span></div>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>MySQL·MariaDB</span><span class="font-mono text-mono" style="overflow-wrap: anywhere;">gw-db.example.internal:3306</span><span>쓰는 원천 <span class="font-mono text-mono" style="color: var(--text);">gw-qna, gw-archive</span></span></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium">hr-system</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="hr-system의 동작" size="s"></x-import></div>
+<div class="flex items-center gap-2 flex-wrap"><dc-import name="cmp-conn-state" state="failed" hint-size="80px,22px"></dc-import><span class="text-small text-text-muted"><span class="font-mono text-mono">12-24 08:50</span>에 시험</span></div>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>Oracle 12.1 이상</span><span class="font-mono text-mono" style="overflow-wrap: anywhere;">hr-db.example.internal:1521</span><span>쓰는 원천 <span class="font-mono text-mono" style="color: var(--text);">hr-rules</span></span></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium">legacy-erp</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="legacy-erp의 동작" size="s"></x-import></div>
+<div class="flex items-center gap-2 flex-wrap"><dc-import name="cmp-conn-state" state="password" hint-size="80px,22px"></dc-import></div>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>Tibero</span><span class="font-mono text-mono" style="overflow-wrap: anywhere;">erp-db.example.internal:8629</span><span>쓰는 원천 <span class="font-mono text-mono" style="color: var(--text);">erp-approvals</span></span></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium">quality-docs</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="quality-docs의 동작" size="s"></x-import></div>
+<div class="flex items-center gap-2 flex-wrap"><dc-import name="cmp-conn-state" state="untested" hint-size="80px,22px"></dc-import></div>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>SQL Server</span><span class="font-mono text-mono" style="overflow-wrap: anywhere;">qms-db.example.internal:1433</span><span>쓰는 원천 없음</span></div>
+</li>
+<li class="flex flex-col gap-2" style="padding: var(--spacing-3) 0; border-bottom: 1px solid var(--border);">
+<div class="flex items-center justify-between gap-2"><a href="#" class="font-mono text-mono font-medium">support-center</a><x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="support-center의 동작" size="s"></x-import></div>
+<div class="flex items-center gap-2 flex-wrap"><dc-import name="cmp-conn-state" state="ok" hint-size="80px,22px"></dc-import><span class="text-small text-text-muted"><span class="font-mono text-mono">12-23 10:31</span>에 시험</span></div>
+<div class="flex flex-col gap-1 text-small text-text-muted"><span>PostgreSQL</span><span class="font-mono text-mono" style="overflow-wrap: anywhere;">support-db.example.internal:5432</span><span>쓰는 원천 <span class="font-mono text-mono" style="color: var(--text);">support-faq</span></span></div>
+</li>
+</ul>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 375, "height": 960}}'>
+class Component extends DCLogic {
+  renderVals() { return { yes: true, no: false, noSubmit: (e) => e.preventDefault() }; }
+}
+</script>
+</body>
+</html>

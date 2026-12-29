@@ -27,8 +27,8 @@ expect_output = ["At index 0 diff: 2 != 1"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
-old = '''        if document is None or document.deleted_at is not None or document.purged_at is not None:'''
-new = '''        if document is None:'''
+old = '''    if document is None or document.deleted_at is not None or document.purged_at is not None:'''
+new = '''    if document is None:'''
 
 [[mutation]]
 name = "내용이 바뀌어도 파싱 결과를 다시 쓴다"

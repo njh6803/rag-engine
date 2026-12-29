@@ -1,11 +1,21 @@
 // 대시보드가 서버의 값을 화면의 말로 가르는 규칙(admin 명세 "화면", 그려 둔 보드 dash). 서버는 칸을 주고 이 파일이 어느 글자로
 // 보일지 정한다.
 
-import type { BackupStatus, BackupWarning, Dashboard, KnowledgeBase } from "../api/dashboard";
+import type {
+  BackupStatus,
+  BackupWarning,
+  Dashboard,
+  FailedDocuments,
+  FailedReingestion,
+  KnowledgeBase,
+} from "../api/dashboard";
+import { messageOfCode } from "../api/failure/messages";
+import type { Installation } from "../api/knowledgeBases";
 import type { Source } from "../api/sources";
 import { backupFailureBase } from "./backups";
 import { EMBEDDING_CHANGED_TEXT } from "./knowledgeBases";
 import { withInstrumentParticle, withObjectParticle } from "./korean";
+import { type KeptReindex, keptReindexOf } from "./reindexNotice";
 import { count, monthDayTimeIn } from "./time";
 
 /** "수집 대기" 숫자. 받았지만 작업이 돌지 않는 문서와 작업이 돌고 있는 문서의 합이다. */
@@ -126,6 +136,91 @@ export function attentionRows(knowledgeBases: readonly KnowledgeBase[]): readonl
       ? [...reindex, { kind: "blocked", knowledgeBase }]
       : reindex;
   });
+}
+
+/** 실패한 문서의 수. 검색되는 것과 검색되지 않는 것을 더한 값이고, 문서 상태의 '실패' 수와 같다. */
+export function failedCount(failed: FailedDocuments): number {
+  return failed.searchable + failed.not_searchable;
+}
+
+/** 실패한 까닭 하나의 말. 모르는 코드이면 코드를 그대로 보인다. */
+export function failureReasonText(code: string): string {
+  return messageOfCode(code) ?? `실패했습니다. 오류 코드: ${code}`;
+}
+
+/** "모두 다시 수집"이 끝난 뒤에 알리는 글. 남은 문서가 있으면 한 번 더 누르라고 말한다. 화면이 스스로 다시 보내지는 않는다. */
+export function reingestedText({ reingested, remaining }: FailedReingestion): string {
+  const requeued = `실패한 문서 ${count(reingested)}건을 다시 수집합니다.`;
+  if (remaining > 0) {
+    return `${requeued} ${count(remaining)}건이 남았습니다. 한 번 더 누르세요.`;
+  }
+  return reingested === 0 ? "다시 수집할 문서가 없습니다." : requeued;
+}
+
+/**
+ * 확인 필요 상자에 실제로 서는 줄 하나. 재색인이 실패해 옛 색인을 그대로 둔 지식베이스는 필요 줄(`needed`) 대신 `kept` 줄이 서고,
+ * "재색인 시작" 단추를 그 줄이 가진다. `key` 는 줄마다 다르다.
+ */
+export type AttentionItem =
+  | { readonly kind: "backup"; readonly key: string; readonly row: BackupWarningRow }
+  | { readonly kind: "failed"; readonly key: string; readonly failed: FailedDocuments }
+  | {
+      readonly kind: "kept";
+      readonly key: string;
+      readonly knowledgeBase: KnowledgeBase;
+      readonly kept: KeptReindex;
+    }
+  | (AttentionRow & { readonly key: string });
+
+/**
+ * 확인 필요 상자의 줄들. 급한 정도(위험, 경고, 알림)가 먼저이고, 같은 정도에서는 실패한 문서, 재색인의 실패, 백업, 지식베이스의 줄,
+ * 재색인의 진행 차례다(qdrant-search 명세 "화면: 대시보드"). 차례까지 같으면 받은 차례를 지킨다. 설치의 값을 아직 읽지 못했으면
+ * 지식베이스 목록도 없어 옛 색인의 줄을 만들지 않는다. 실패한 문서의 줄은 실패한 문서가 있을 때만 선다.
+ */
+export function attentionItems(
+  knowledgeBases: readonly KnowledgeBase[],
+  installation: Installation | null,
+  backup: BackupStatus,
+  failedDocuments: FailedDocuments,
+): readonly AttentionItem[] {
+  const failed: readonly AttentionItem[] =
+    failedCount(failedDocuments) === 0
+      ? []
+      : [{ kind: "failed", key: "failed-documents", failed: failedDocuments }];
+  const backups = backupWarningRows(backup).map((row): AttentionItem => ({
+    kind: "backup",
+    key: row.key,
+    row,
+  }));
+  const rows = attentionRows(knowledgeBases).map((row): AttentionItem => {
+    const key = `${row.kind}-${row.knowledgeBase.id}`;
+    const kept =
+      row.kind === "needed" && installation !== null
+        ? keptReindexOf(row.knowledgeBase, installation)
+        : null;
+    return kept === null
+      ? { ...row, key }
+      : { kind: "kept", key, knowledgeBase: row.knowledgeBase, kept };
+  });
+  // 정렬은 안정적이라, 급한 정도와 갈래가 같은 줄은 여기 놓인 차례(서버가 준 차례)가 남는다.
+  return [...failed, ...backups, ...rows].sort((a, b) => urgencyOf(a) - urgencyOf(b));
+}
+
+/** 줄의 앞뒤를 정하는 수. 작을수록 위에 선다. 십의 자리가 급한 정도이고 일의 자리가 같은 정도 안의 갈래다. */
+function urgencyOf(item: AttentionItem): number {
+  switch (item.kind) {
+    case "failed":
+      return 10;
+    case "kept":
+      return item.kept.severity === "danger" ? 1 : 11;
+    case "backup":
+      return item.row.severity === "danger" ? 2 : 12;
+    case "needed":
+    case "blocked":
+      return 13;
+    case "building":
+      return 21;
+  }
 }
 
 /** 검색이 멈춘 지식베이스의 줄 제목. 최소 점수 기본값이 남아 있는데 설치에 리랭커가 없는 때다. */

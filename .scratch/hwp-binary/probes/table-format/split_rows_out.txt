@@ -1,0 +1,16 @@
+python-hwpx 7.4.0
+law-01.hwp	split=1 no_head=1 later=0/0(0) same_columns=0/0(0) head_only=0
+law-02.hwp	split=1 no_head=0 later=3/15281(0) same_columns=0/0(0) head_only=0
+law-03.hwp	split=23 no_head=0 later=32/1295(16) same_columns=0/0(0) head_only=0
+old-01.hwp	split=0 no_head=0 later=0/0(0) same_columns=0/0(0) head_only=0
+press-01.hwp	split=6 no_head=1 later=1/47(1) same_columns=0/0(0) head_only=0
+press-02.hwp	split=0 no_head=0 later=0/0(0) same_columns=0/0(0) head_only=0
+press-03.hwp	split=0 no_head=0 later=0/0(0) same_columns=0/0(0) head_only=0
+report-01.hwp	split=246 no_head=3 later=35/723(16) same_columns=1/50(1) head_only=0
+report-02.hwp	split=14 no_head=0 later=5/152(3) same_columns=0/0(0) head_only=0
+report-03.hwp	split=7 no_head=0 later=0/0(0) same_columns=0/0(0) head_only=0
+국립전파연구원_기술기준정비방안마련연구.hwpx	split=1 no_head=0 later=1/102(0) same_columns=0/0(0) head_only=0
+국립전파연구원_신우주시대위성주파수확보보호.hwpx	split=0 no_head=0 later=0/0(0) same_columns=0/0(0) head_only=0
+전남광주_긴급구조전문교재.hwpx	split=3 no_head=0 later=2/92(1) same_columns=0/0(0) head_only=0
+한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx	split=2 no_head=2 later=0/0(0) same_columns=0/0(0) head_only=0
+total(14)	split=304 no_head=7 later=79/17692(37) same_columns=1/50(1) head_only=0

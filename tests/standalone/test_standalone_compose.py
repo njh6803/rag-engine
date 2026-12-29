@@ -8,11 +8,11 @@ compose가 갈린다. 관리자 페이지는 관리 포트(8443)로 닿고, 시�
 로그인한다(admin 22).
 
 기본 수집에서 뺀다(`pyproject.toml`의 `norecursedirs`). 이미지와 임베딩 서버를 띄우는 데 몇 분이
-걸리고 호스트의 443과 8443이 비어 있어야 해서다. 경로를 주어 칠 때만 모인다.
+걸리고 호스트의 443, 8443, 9443이 비어 있어야 해서다. 경로를 주어 칠 때만 모인다.
 
     uv run pytest tests/standalone -q
 
-시작할 때 443과 8443이 비었는지 본다. 차 있으면 까닭을 적고 실패한다(건너뛰지 않는다. 원칙 I).
+시작할 때 443, 8443, 9443이 비었는지 본다. 차 있으면 까닭을 적고 실패한다(건너뛰지 않는다. 원칙 I).
 
 입력은 환경 변수 다섯이다. 08의 릴리스 워크플로가 같은 이름으로 부른다.
 
@@ -45,9 +45,11 @@ compose가 갈린다. 관리자 페이지는 관리 포트(8443)로 닿고, 시�
 백업을 만들어 꺼내 두고 `docker compose down -v`로 볼륨을 모두 지운 뒤, 설치 안내의 "새 서버에
 복원하는 차례"를 글자 그대로 밟아 되살린다(모델 폴더와 `.env`와 인증서는 호스트 폴더라 남는다).
 뒤의 시험은 복원해 되살린 스택에서 돈다. 끝쪽에는 서버를 죽이거나 다시 만들거나 멈추는 시험이 모여
-있다. 다시 만들거나 멈추는 둘은 `finally`에서 되돌리고, 죽이는 시험은 재시작 정책이 서버를
-되살린다. 브라우저 시험은 되살아난 스택에서 브라우저로 관리 포트를 밟는다. 그 시험에는 Node 24와
-corepack으로 켠 pnpm과 Playwright의 Chromium이 든다.
+있다. 다시 만들거나 멈추는 시험은 `finally`에서 되돌리고, 죽이는 시험은 재시작 정책이 서버를
+되살린다. 그 뒤에 `.env`에 API 포트를 9443, 여는 주소를 127.0.0.1로 적어 다시 띄우고, 안내의
+명령으로 읽기 토큰을 받아 그 주소에서 검색하는 장면이 있다. 끝나면(도중에 실패해도) `.env`를
+되돌리고 다시 띄운다. 브라우저 시험은 되살아난 스택에서 브라우저로 관리 포트를 밟는다. 그 시험에는
+Node 24와 corepack으로 켠 pnpm과 Playwright의 Chromium이 든다.
 
 브라우저 시험 앞에는 일부러 깨뜨린 설치의 장면 넷(진단 묶음, diag-bundle 15)이 있다. 원천 폴더를
 지우고, `.env`의 임베딩 모델 이름을 바꾸고, `admin`과 `postgres`를 멈춘 채 묶음을 만들어 꺼내 점검
@@ -74,7 +76,7 @@ import threading
 import time
 import warnings
 from collections.abc import Generator, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
@@ -145,6 +147,13 @@ ALL_UP_COMMAND: Final = ("docker", "compose", "up", "-d", "--wait")
 ROTATE_SIGNING_KEY_COMMAND: Final = (
     "docker", "compose", "exec", "server", "rag-engine", "rotate-signing-key",
 )  # fmt: skip
+# 설치 안내 5절의 "검색만 하는 토큰" 명령이다. 설치 안내 시험이 같은 글자를 안내에서 찾고, 장면은
+# `<이름>` 자리를 제가 지은 이름으로 바꿔 친다.
+TOKEN_NAME_SLOT: Final = "<이름>"
+CREATE_READER_TOKEN_COMMAND: Final = (
+    "docker", "compose", "exec", "-T", "server", "rag-engine", "create-reader-token",
+    TOKEN_NAME_SLOT,
+)  # fmt: skip
 # 설치 안내 17절 "문제가 생겼을 때"의 명령이다. 설치 안내 시험(tests/tools/test_deploy_guide.py)이
 # 이 상수들과 안내와 화면의 명령 상수(web/apps/admin/format/diagnostics.ts의
 # `DIAGNOSTIC_COMMANDS`)를 같은 글자로 맞대어 본다. 일곱 장면은 이 명령을 터미널 없이 치려고 `run`
@@ -179,10 +188,14 @@ OTHER_HOST: Final = "other.example.test"
 PUBLISHED_PORT: Final = 443
 # 관리 포트의 호스트 번호. `.env`에 적지 않으면 compose가 쓰는 기본값이다(admin 22).
 ADMIN_PORT: Final = 8443
+# API 포트를 옮겨 닫는 장면이 `.env`에 적는 번호와 여는 주소(api-port-and-reader-token 04).
+CUSTOM_API_PORT: Final = 9443
+LOOPBACK: Final = "127.0.0.1"
+ALL_ADDRESSES: Final = "0.0.0.0"
 PROJECT_PREFIX: Final = "rag-engine-e2e-"
 # 이 서비스들의 1번 프로세스는 root가 아니어야 한다(PostgreSQL 이미지는 시작 뒤 사용자를 바꾸는 제
 # 방식이 있어 뺀다).
-NON_ROOT_SERVICES: Final = ("proxy", "server", "worker", "admin", "embedding")
+NON_ROOT_SERVICES: Final = ("proxy", "server", "worker", "admin", "embedding", "qdrant")
 # 시험이 안내의 명령(`rag-engine create-system-admin`)으로 만드는 첫 계정. 비밀번호는 시험마다 새로
 # 지어 스택에 담는다(8자 이상 128자 이하, 영문 대문자·숫자·특수문자를 각 1자 이상 든다).
 ADMIN_NAME: Final = "e2e-admin"
@@ -191,6 +204,7 @@ REQUIRED_VALUES: Final = (
     "RAG_ENGINE_VERSION",
     "RAG_ALLOWED_HOSTS",
     "POSTGRES_PASSWORD",
+    "QDRANT_API_KEY",
 )
 SAMPLE_DIR: Final = ROOT / "tests" / "fixtures"
 QUERY: Final = "연차휴가"
@@ -242,7 +256,8 @@ class Stack:
     directory: Path
     namespace: str
     version: str
-    token: str
+    # 실패 출력에 실리지 않게 repr에서 뺀다.
+    token: str = field(repr=False)
     # 띄우는 명령이 돌아온 직후 첫 /health의 상태 코드(연결 오류면 None)와 걸린 초
     first_health: tuple[int | None, float]
     # 안내의 명령으로 만든 첫 운영자 계정의 비밀번호(이름은 `ADMIN_NAME`)
@@ -290,7 +305,7 @@ def run(
 
 
 def env_values(namespace: str, version: str, password: str) -> dict[str, str]:
-    """`.env`에서 시험이 채울 칸 넷.
+    """`.env`에서 시험이 채울 칸 다섯.
 
     호스트 이름과 비밀번호는 운영자가 채우는 칸이다. 이미지 이름공간과 번호는 운영자가 고치지 않는
     칸(`.env.example`에 묶음을 만든 릴리스의 값이 이미 적혀 있다)인데, 시험은 받은 값으로 덮어쓴다.
@@ -305,6 +320,8 @@ def env_values(namespace: str, version: str, password: str) -> dict[str, str]:
         "RAG_ENGINE_VERSION": version,
         "RAG_ALLOWED_HOSTS": f"localhost,{HOST_NAME}",
         "POSTGRES_PASSWORD": password,
+        # 데이터베이스 비밀번호와 다른 값이면 된다. 보이는 ASCII 글자만 쓴다.
+        "QDRANT_API_KEY": f"qdrant-{password}",
     }
 
 
@@ -326,16 +343,19 @@ def write_env(directory: Path, namespace: str, version: str, password: str) -> N
 
 
 def clean_environment() -> dict[str, str]:
-    """compose가 자기 `.env`가 아니라 이 셸에서 값을 받지 않게 한다. 이 시험이 보는 값 넷과
-    `COMPOSE_`로 시작하는 변수를 벗긴다. 원천 폴더(`RAG_ENGINE_SOURCES_DIR`)도 벗긴다. 셸에 그
-    값이 있으면 compose가 `.env`보다 먼저 써서, 시험이 만든 표본 폴더가 아니라 다른 폴더를
-    읽는다."""
+    """compose가 아래 값을 자기 `.env`가 아니라 이 셸에서 받지 않게 한다. 이 시험이 보는 값 다섯과
+    `COMPOSE_`로 시작하는 변수를 벗긴다. 원천 폴더(`RAG_ENGINE_SOURCES_DIR`)와 API 포트의 설정
+    둘(`RAG_ENGINE_API_PORT`, `RAG_ENGINE_API_BIND`)도 벗긴다. 셸에 그 값이 있으면 compose가
+    `.env`보다 먼저 써서, 시험이 만든 표본 폴더가 아니라 다른 폴더를 읽고 시험이 고른 번호와
+    주소가 아닌 곳에 연다."""
     return {
         name: value
         for name, value in os.environ.items()
         if name not in REQUIRED_VALUES
         and name != "RAG_ENGINE_SERVER_TMP_SIZE"
         and name != "RAG_ENGINE_SOURCES_DIR"
+        and name != "RAG_ENGINE_API_PORT"
+        and name != "RAG_ENGINE_API_BIND"
         and not name.startswith("COMPOSE_")
     }
 
@@ -376,9 +396,9 @@ def json_objects(text: str) -> list[dict[str, object]]:
 
 
 def ensure_port_free() -> None:
-    """호스트의 443과 관리 포트(8443)에 이미 듣는 것이 있으면 실패한다. 단독 compose는 프록시를
-    0.0.0.0:443과 0.0.0.0:8443(`.env`에 번호를 적지 않았을 때)에 연다."""
-    for port in (PUBLISHED_PORT, ADMIN_PORT):
+    """호스트의 443, 관리 포트(8443), 장면이 옮겨 여는 9443에 이미 듣는 것이 있으면 실패한다. 단독
+    compose는 프록시를 0.0.0.0:443과 0.0.0.0:8443(`.env`에 번호를 적지 않았을 때)에 연다."""
+    for port in (PUBLISHED_PORT, ADMIN_PORT, CUSTOM_API_PORT):
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=2):
                 occupied = True
@@ -386,8 +406,8 @@ def ensure_port_free() -> None:
             occupied = False
         if occupied:
             pytest.fail(
-                f"호스트의 {port} 번 포트에 이미 듣는 것이 있다. 단독 compose는 프록시를"
-                f" {PUBLISHED_PORT} 번과 {ADMIN_PORT} 번 포트에 연다(운영자가 받는 compose 그대로)."
+                f"호스트의 {port} 번 포트에 이미 듣는 것이 있다. 단독 compose 시험은 프록시를"
+                f" {PUBLISHED_PORT} 번, {ADMIN_PORT} 번, {CUSTOM_API_PORT} 번 포트에 연다."
                 " 그 프로그램이나 컨테이너를 멈춘 뒤 다시 친다"
             )
 
@@ -517,6 +537,7 @@ def get(
     host: str = HOST_NAME,
     headers: Mapping[str, str] | None = None,
     timeout: float = HTTP_TIMEOUT,
+    port: int = PUBLISHED_PORT,
 ) -> int:
     status, _, _ = request(
         "GET",
@@ -525,6 +546,7 @@ def get(
         headers=headers,
         cafile=stack.directory / "tls" / "fullchain.pem",
         timeout=timeout,
+        port=port,
     )
     return status
 
@@ -533,7 +555,7 @@ def bearer(stack: Stack) -> dict[str, str]:
     return {"Authorization": f"Bearer {stack.token}"}
 
 
-def until_ready(stack: Stack, limit: float) -> float | None:
+def until_ready(stack: Stack, limit: float, *, port: int = PUBLISHED_PORT) -> float | None:
     """프록시를 지나 `/health`가 200이 될 때까지 0.5초마다 묻는다. 처음 200까지의 초를 돌려주고,
     제한 안에 200이 없으면 None을 돌려준다. 제한은 다음 물음을 시작할지만 정하므로, 마지막 물음이
     제한을 넘긴 뒤에 200을 받으면 제한보다 큰 값이 돌아올 수 있다. 제한 안에 돌아와야 하는 단언은
@@ -541,7 +563,7 @@ def until_ready(stack: Stack, limit: float) -> float | None:
     started = time.monotonic()
     while time.monotonic() - started < limit:
         try:
-            if get(stack, "/health") == 200:
+            if get(stack, "/health", port=port) == 200:
                 return round(time.monotonic() - started, 1)
         except OSError:
             pass
@@ -635,11 +657,13 @@ def service_logs(stack: Stack, service: str) -> str:
     return compose(stack, "logs", "--no-color", "--no-log-prefix", service).stdout
 
 
-async def search(stack: Stack) -> tuple[str, str, list[str], dict[str, object]]:
-    """공식 MCP SDK 클라이언트로 443에 접속해 검색한다. 서버 정보의 이름과 번호, 도구 목록, 검색
-    결과를 돌려준다."""
+async def search(
+    stack: Stack, *, port: int = PUBLISHED_PORT
+) -> tuple[str, str, list[str], dict[str, object]]:
+    """공식 MCP SDK 클라이언트로 API 포트(`port`를 주지 않으면 443)에 접속해 검색한다. 서버 정보의
+    이름과 번호, 도구 목록, 검색 결과를 돌려준다."""
     cafile = stack.directory / "tls" / "fullchain.pem"
-    url = f"https://localhost:{PUBLISHED_PORT}/mcp"
+    url = f"https://localhost:{port}/mcp"
     async with httpx2.AsyncClient(
         headers=bearer(stack), verify=ssl.create_default_context(cafile=str(cafile))
     ) as http_client:
@@ -664,8 +688,8 @@ def multipart(filename: str, data: bytes) -> tuple[bytes, str]:
     return head + data + f"\r\n--{boundary}--\r\n".encode(), boundary
 
 
-def server_fact(stack: Stack, template: str) -> str:
-    container = compose(stack, "ps", "-q", "server").stdout.strip()
+def container_fact(stack: Stack, service: str, template: str) -> str:
+    container = compose(stack, "ps", "-q", service).stdout.strip()
     return run(["docker", "inspect", "-f", template, container]).stdout.strip()
 
 
@@ -788,7 +812,7 @@ def test_빈_필수_값이면_compose_config가_종료_1이고_그_값의_이름
     template = (stack.directory / ".env").read_text(encoding="utf-8")
     values = env_values(stack.namespace, stack.version, "x" * 8)
     for name in REQUIRED_VALUES:
-        # 이름 하나만 비운 .env. 나머지 셋은 채워 둔다.
+        # 이름 하나만 비운 .env. 나머지 넷은 채워 둔다.
         empty = tmpfile(stack, {**values, name: ""}, template)
         done = run(
             ["docker", "compose", "-p", stack.project, "--env-file", str(empty), "config"],
@@ -848,7 +872,7 @@ def test_호스트에_열린_포트는_프록시의_443과_관리_포트_둘이�
     assert published == {("proxy", PUBLISHED_PORT), ("proxy", ADMIN_PORT)}
 
 
-def test_서버_작업자_프록시_관리자_페이지_임베딩_서버의_1번_프로세스는_root가_아니다(
+def test_서버_작업자_프록시_관리자_페이지_임베딩_서버_Qdrant의_1번_프로세스는_root가_아니다(
     stack: Stack,
 ) -> None:
     for service in NON_ROOT_SERVICES:
@@ -857,6 +881,72 @@ def test_서버_작업자_프록시_관리자_페이지_임베딩_서버의_1번
         ).stdout
         real_uid = int(status.split()[1])
         assert real_uid != 0, (service, status)
+
+
+def test_새로_설치하면_컨테이너_일곱이_뜬다(stack: Stack) -> None:
+    services = {
+        str(service["Service"])
+        for service in json_objects(compose(stack, "ps", "--format", "json").stdout)
+    }
+
+    assert services == {"proxy", "postgres", "embedding", "qdrant", "server", "admin", "worker"}
+
+
+def test_비밀_키_칸을_비우면_뜨지_않고_어느_칸인지_말한다(stack: Stack) -> None:
+    template = (stack.directory / ".env").read_text(encoding="utf-8")
+    values = env_values(stack.namespace, stack.version, "x" * 8)
+    empty = tmpfile(stack, {**values, "QDRANT_API_KEY": ""}, template)
+
+    done = run(
+        ["docker", "compose", "-p", stack.project, "--env-file", str(empty), "config"],
+        cwd=stack.directory,
+        env=clean_environment(),
+        check=False,
+    )
+
+    assert done.returncode == 1, done.stdout
+    assert ".env 에 QDRANT_API_KEY 가 없다" in done.stderr, done.stderr
+
+
+def test_Qdrant는_읽기_전용_루트로_뜨고_포트를_밖에_열지_않는다(
+    stack: Stack,
+) -> None:
+    container = compose(stack, "ps", "-q", "qdrant").stdout.strip()
+    facts = run(
+        [
+            "docker",
+            "inspect",
+            "-f",
+            "{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.PortBindings}}",
+            container,
+        ]
+    ).stdout.strip()
+    touch = compose(stack, "exec", "-T", "qdrant", "bash", "-c", "touch /probe", check=False)
+
+    assert facts in ("true {}", "true null"), facts
+    assert touch.returncode != 0
+    assert "Read-only file system" in touch.stderr, touch.stderr
+
+
+# 서버 컨테이너에서 Qdrant에 키 없이 묻는다. 서버와 Qdrant는 같은 안쪽 네트워크에 있다.
+UNAUTHORIZED_PROBE: Final = (
+    "import urllib.error, urllib.request\n"
+    "try:\n"
+    "    urllib.request.urlopen('http://qdrant:6333/collections', timeout=10)\n"
+    "except urllib.error.HTTPError as error:\n"
+    "    print(error.code)\n"
+    "else:\n"
+    "    print('OPEN')\n"
+)
+
+
+def test_안쪽_네트워크에서_키_없이_물으면_401이고_Qdrant는_통계를_보내지_않는다(
+    stack: Stack,
+) -> None:
+    answer = compose(stack, "exec", "-T", "server", "python", "-c", UNAUTHORIZED_PROBE).stdout
+
+    assert answer.strip() == "401", answer
+    assert "Telemetry reporting disabled" in service_logs(stack, "qdrant")
 
 
 def test_우리_이미지_셋의_번호가_넘긴_번호와_같다(stack: Stack) -> None:
@@ -1595,7 +1685,7 @@ async def test_새_서버에_복원하는_차례를_안내_그대로_밟으면_�
 
 
 def test_서버_프로세스를_죽이면_컨테이너가_다시_떠_15초_안에_200이다(stack: Stack) -> None:
-    before = int(server_fact(stack, RESTART_COUNT))
+    before = int(container_fact(stack, "server", RESTART_COUNT))
     # 컨테이너 안에서 1번 프로세스(tini)를 뺀 모든 프로세스를 죽인다. `docker kill`은 사람이 멈춘
     # 것으로 남아 재시작 정책이 돌지 않는다.
     compose(
@@ -1604,7 +1694,8 @@ def test_서버_프로세스를_죽이면_컨테이너가_다시_떠_15초_안�
     )  # fmt: skip
     seconds = until_ready(stack, RECOVERY_SECONDS)
 
-    assert int(server_fact(stack, RESTART_COUNT)) > before  # 재시작 정책이 실제로 다시 띄웠다
+    # 재시작 정책이 실제로 다시 띄웠다.
+    assert int(container_fact(stack, "server", RESTART_COUNT)) > before
     assert seconds is not None and seconds <= RECOVERY_SECONDS, seconds
 
 
@@ -1629,14 +1720,14 @@ def test_옛_주소를_다른_컨테이너가_차지한_채_서버_컨테이너�
 ) -> None:
     # 옛 주소가 비어 있으면 새 컨테이너가 같은 주소를 받을 수 있어, 이름을 시작할 때만 푸는 설정도
     # 이 확인을 지난다. 그래서 옛 주소를 차지하게 한다.
-    old = server_fact(stack, ADDRESS)
+    old = container_fact(stack, "server", ADDRESS)
     compose(stack, "rm", "-sf", "server")
     holders: list[str] = []
     try:
         taken = occupy(stack, old, holders)
         compose(stack, "up", "-d", "--no-deps", "--wait", "server")
         seconds = until_ready(stack, RECOVERY_SECONDS)
-        moved = server_fact(stack, ADDRESS) != old
+        moved = container_fact(stack, "server", ADDRESS) != old
     finally:
         if holders:
             run(["docker", "rm", "-f", *holders], check=False)
@@ -1691,6 +1782,99 @@ def test_서버가_멈춘_동안에도_질의_문자열의_표지가_관리자_�
     assert status in (500, 502, 503, 504), status  # 서버가 멈춘 동안의 요청이 실제로 오류가 됐다
     assert "Failed to proxy" in log  # 중계 실패 줄이 남았다. 그 줄에서 질의 문자열을 지웠다
     assert marker not in log
+
+
+# ------------------------------ API 포트의 번호와 여는 주소, 읽기 토큰 -------------------------
+
+
+def refused(port: int) -> bool:
+    """서버 기계의 그 번호에 붙으면 거부되는가. 거부가 아닌 오류는 그대로 올린다."""
+    try:
+        with socket.create_connection((LOOPBACK, port), timeout=5):
+            return False
+    except ConnectionRefusedError:
+        return True
+
+
+_PORTS: Final = TypeAdapter(dict[str, list[dict[str, str]] | None])
+
+
+def proxy_bindings(stack: Stack) -> dict[str, list[tuple[str, str]]]:
+    """docker가 프록시 컨테이너에 열어 둔 포트. 컨테이너 안의 번호마다 호스트의 (여는 주소, 번호)를
+    적는다. 호스트에 열지 않은 번호는 뺀다."""
+    answer = container_fact(stack, "proxy", "{{json .NetworkSettings.Ports}}")
+    return {
+        inner: sorted((binding["HostIp"], binding["HostPort"]) for binding in bindings)
+        for inner, bindings in _PORTS.validate_json(answer).items()
+        if bindings
+    }
+
+
+def issue_reader_token(stack: Stack, name: str) -> str:
+    """설치 안내의 명령으로 읽기 토큰을 만든다. 표준 출력은 토큰 한 줄뿐이어야 한다. 토큰은 실패
+    글과 로그에 싣지 않는다."""
+    command = [name if part == TOKEN_NAME_SLOT else part for part in CREATE_READER_TOKEN_COMMAND]
+    done = backup_run(stack, command, check=False)
+    code, lines = done.returncode, done.stdout.splitlines()
+    count = len(lines)
+    if code != 0 or count != 1:
+        pytest.fail(
+            f"읽기 토큰을 받지 못했다. 종료 코드 {code}, 표준 출력 {count}줄\n{done.stderr}"
+        )
+    return lines[0]
+
+
+async def test_API_포트를_9443으로_닫아_적으면_443은_거부되고_읽기_토큰으로_거기서_검색된다(
+    stack: Stack,
+) -> None:
+    env_file = stack.directory / ".env"
+    original = env_file.read_text(encoding="utf-8")
+    name = "e2e-reader-" + secrets.token_hex(3)
+    with timed("API 포트를 옮겨 닫음"):
+        try:
+            # 원본 끝에 개행이 없어도 앞 줄에 붙지 않도록 줄을 먼저 바꾼다.
+            env_file.write_text(
+                f"{original}\nRAG_ENGINE_API_PORT={CUSTOM_API_PORT}\n"
+                f"RAG_ENGINE_API_BIND={LOOPBACK}\n",
+                encoding="utf-8",
+            )
+            backup_run(stack, ALL_UP_COMMAND, timeout=UP_TIMEOUT)
+            assert until_ready(stack, 120, port=CUSTOM_API_PORT) is not None
+            health = get(stack, "/health", host="localhost", port=CUSTOM_API_PORT)
+            old_port_refused = refused(PUBLISHED_PORT)
+            bindings = proxy_bindings(stack)
+            reader = replace(stack, token=issue_reader_token(stack, name))
+            _, _, _, found = await search(reader, port=CUSTOM_API_PORT)
+            # 다시 띄우면 서버 컨테이너가 새로 생기므로 로그는 되돌리기 전에 본다.
+            logs = {
+                service: service_logs(reader, service) for service in ("server", "worker", "proxy")
+            }
+            # 실패 글에 로그와 토큰이 실리지 않게 서비스 이름만 남긴다.
+            silent = [service for service, log in logs.items() if not log.strip()]
+            leaked = [service for service, log in logs.items() if reader.token in log]
+            del logs
+        finally:
+            env_file.write_text(original, encoding="utf-8")
+            backup_run(stack, ALL_UP_COMMAND, timeout=UP_TIMEOUT)
+        assert until_ready(stack, 120) is not None
+        restored_bindings = proxy_bindings(stack)
+
+    assert health == 200
+    assert old_port_refused
+    # 열쇠는 컨테이너 안에서 듣는 번호다. 8443이 API 포트, 9443이 관리 포트다(compose.yaml).
+    assert bindings == {
+        "8443/tcp": [(LOOPBACK, str(CUSTOM_API_PORT))],
+        "9443/tcp": [(ALL_ADDRESSES, str(ADMIN_PORT))],
+    }
+    results = _OBJECTS.validate_python(found["results"])
+    assert any(EXPECTED in str(item["text"]) for item in results), results
+    assert silent == [], "로그가 비면 토큰이 없다는 단언이 헛되이 통과한다"
+    assert leaked == []
+    # 두 설정을 지우면 다시 모든 주소의 443에서 열린다.
+    assert restored_bindings == {
+        "8443/tcp": [(ALL_ADDRESSES, str(PUBLISHED_PORT))],
+        "9443/tcp": [(ALL_ADDRESSES, str(ADMIN_PORT))],
+    }
 
 
 # ------------------------------ 일부러 깨뜨린 설치의 장면(진단 묶음) ------------------------------

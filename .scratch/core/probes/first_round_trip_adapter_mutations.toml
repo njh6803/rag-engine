@@ -142,9 +142,12 @@ expect_output = ['''DETAIL:  Key (index_version_id, document_id, ordinal)=''']
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''        await self.delete_chunks(document_id, index_version_id)
-        if not chunks:'''
-new = '''        if not chunks:'''
+old = '''        removed = await self._delete_chunks_unmarked(document_id, index_version_id)
+        # 키워드 칸은 SQL 함수 식이라 행마다 값을 나르는 `executemany`가 아니라 여러 행 `VALUES`로
+'''
+new = '''        removed: set[UUID] = set()
+        # 키워드 칸은 SQL 함수 식이라 행마다 값을 나르는 `executemany`가 아니라 여러 행 `VALUES`로
+'''
 
 [[mutation]]
 name = "판을 정해도 문서의 모든 판 조각을 지운다"
@@ -154,8 +157,10 @@ expect_output = ['''At index 0 diff: 0 != 1''']
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''        if index_version_id is not None:'''
-new = '''        if False:'''
+old = '''        conditions = [tables.chunks.c.document_id == document_id]
+        if index_version_id is not None:'''
+new = '''        conditions = [tables.chunks.c.document_id == document_id]
+        if False:'''
 
 [[mutation]]
 name = "키워드 쪽에만 든 후보를 점수에 합치지 않는다"

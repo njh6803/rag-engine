@@ -1,12 +1,14 @@
 # 로컬 자동 검사. 같은 검사를 CI(.github/workflows/ci.yml)가 최종 판정한다. 헌법 operations.md "가드레일" 절.
 # 클론 뒤 주 체크아웃에서 한 번: uv run pre-commit install  (pre-commit과 commit-msg 두 훅이 함께
-#   깔린다. git 훅은 워크트리와 공유되고, 워크트리에서 치면 훅의 파이썬 경로가 그 워크트리로 덮인다)
+#   깔린다. git 훅은 워크트리와 공유되고, 워크트리에서 치면 훅의 파이썬 경로가 그 워크트리로 덮인다.
+#   클라우드 세션에서는 세션 시작 훅 tools/hook_session_cloud_setup.py 가 깐다. 그 훅이 실리지 않는
+#   세션은 그 독스트링이 적는다)
 # 체크아웃·워크트리마다: uv sync
 # 기계마다 한 번: PowerShell 7(pwsh)을 PATH 에, PATH 에 rg 나 Claude Code(claude)
 #   (pytest 의 tests/tools/test_hook_env_read_rg.py 가 부른다. claude 는 실행 이름 rg 로 띄운다. 없으면
 #   건너뛰지 않고 빨갛다)
-# 코드나 설정을 바꾸는 커밋마다: Docker 가 켜져 있어야 한다(RAG_TEST_DATABASE_URL 이 이미 닿는 PostgreSQL 을
-#   가리키면 없어도 된다). 검사 러너가 pytest 전에 테스트 PostgreSQL 을 띄운다(compose.test.yml,
+# 코드나 설정을 바꾸는 커밋마다: Docker 가 켜져 있어야 한다(RAG_TEST_DATABASE_URL 과 RAG_TEST_QDRANT_URL 이
+#   이미 닿는 PostgreSQL 과 Qdrant 를 가리키면 없어도 된다). 검사 러너가 pytest 전에 둘을 띄운다(compose.test.yml,
 #   tools/run_checks.py 독스트링). 스테이징한 파일이 전부 문서인 커밋은 러너가 pytest 를 문서 시험 여섯으로
 #   좁히고 서버를 띄우지 않아 Docker 가 없어도 된다.
 default_install_hook_types: [pre-commit, commit-msg]

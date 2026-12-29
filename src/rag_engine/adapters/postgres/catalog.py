@@ -4,6 +4,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Final
 from uuid import UUID
 
@@ -16,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from rag_engine.adapters.postgres import tables
 from rag_engine.domain.entities import (
     ChunkingConfig,
+    ChunkingField,
+    FailureTotals,
     Group,
     GroupUsage,
     IndexVersion,
@@ -23,10 +26,14 @@ from rag_engine.domain.entities import (
     JsonValue,
     KnowledgeBase,
     KnowledgeBaseRef,
+    ReindexOutcome,
+    ReindexReason,
+    ReindexResult,
     Source,
     SourceKind,
 )
 from rag_engine.domain.errors import (
+    ErrorCode,
     GroupNameTakenError,
     KnowledgeBaseNameTakenError,
     SourceAlreadyExistsError,
@@ -130,6 +137,7 @@ def _knowledge_base(row: sa.RowMapping) -> KnowledgeBase:
         is_default=row["is_default"],
         min_score=row["min_score"],
         reranker_enabled=row["reranker_enabled"],
+        llm_export_allowed=row["llm_export_allowed"],
     )
 
 
@@ -149,7 +157,13 @@ def _knowledge_base_values(knowledge_base: KnowledgeBase) -> dict[str, object]:
         "is_default": knowledge_base.is_default,
         "min_score": knowledge_base.min_score,
         "reranker_enabled": knowledge_base.reranker_enabled,
+        "llm_export_allowed": knowledge_base.llm_export_allowed,
     }
+
+
+def _texts(values: Sequence[StrEnum] | None) -> list[str] | None:
+    """열거형 목록을 글 배열 칸의 값으로 바꾼다. 빈 목록과 `None`은 다른 값이라 그대로 둔다."""
+    return None if values is None else [value.value for value in values]
 
 
 def _chunking_config(chunking: ChunkingConfig) -> dict[str, object]:
@@ -173,6 +187,8 @@ def index_version_of(row: sa.RowMapping) -> IndexVersion:
         or not isinstance(overlap_tokens, int)
     ):
         raise RuntimeError("색인 버전의 청킹 설정 모양이 어긋난다")
+    reasons: Sequence[str] | None = row["reindex_reasons"]
+    changed: Sequence[str] | None = row["changed_chunking"]
     return IndexVersion(
         id=row["id"],
         knowledge_base_id=row["knowledge_base_id"],
@@ -186,6 +202,24 @@ def index_version_of(row: sa.RowMapping) -> IndexVersion:
         status=IndexVersionStatus(row["status"]),
         created_at=row["created_at"],
         retired_at=row["retired_at"],
+        reindex_reasons=None if reasons is None else tuple(map(ReindexReason, reasons)),
+        changed_chunking=None if changed is None else tuple(map(ChunkingField, changed)),
+        reindex_result=_reindex_result_of(row),
+    )
+
+
+def _reindex_result_of(row: sa.RowMapping) -> ReindexResult | None:
+    """끝난 때가 비면 결과를 적은 적이 없는 버전이다(만드는 중, 지식베이스를 만들 때의 첫 색인,
+    기록이 생기기 전에 끝난 버전 등). 결과와 두 수는 끝난 때와 한 번에 적는다."""
+    if row["finished_at"] is None:
+        return None
+    code: str | None = row["top_failure_code"]
+    return ReindexResult(
+        finished_at=row["finished_at"],
+        outcome=ReindexOutcome(row["outcome"]),
+        failed_searchable=row["failed_searchable"],
+        failed_missing=row["failed_missing"],
+        top_failure_code=None if code is None else ErrorCode(code),
     )
 
 
@@ -559,7 +593,17 @@ class PostgresCatalog:
             sa.delete(member).where(member.c.knowledge_base_id == knowledge_base_id)
         )
         versions = tables.index_versions
+        misses = tables.reindex_misses
         await self._connection.execute(
+            sa.delete(misses).where(
+                misses.c.index_version_id.in_(
+                    sa.select(versions.c.id).where(
+                        versions.c.knowledge_base_id == knowledge_base_id
+                    )
+                )
+            )
+        )
+        retired = await self._connection.execute(
             sa.update(versions)
             .where(versions.c.knowledge_base_id == knowledge_base_id)
             .values(
@@ -567,7 +611,9 @@ class PostgresCatalog:
                 status=IndexVersionStatus.RETIRED.value,
                 retired_at=sa.func.coalesce(versions.c.retired_at, now),
             )
+            .returning(versions.c.id)
         )
+        await self._delete_copy_marks(list(retired.scalars()))
         await self._connection.execute(
             sa.delete(tables.knowledge_bases).where(
                 tables.knowledge_bases.c.id == knowledge_base_id
@@ -641,6 +687,55 @@ class PostgresCatalog:
         )
         return [_knowledge_base(row) for row in result.mappings()]
 
+    async def lock_live_index_versions(
+        self, knowledge_base_ids: Sequence[UUID], *, chunks_of: Sequence[UUID] = ()
+    ) -> None:
+        # `key_share`는 `FOR NO KEY UPDATE`다. 조각을 넣는 외래 키 검사(`FOR KEY SHARE`)는 막지
+        # 않고, 조각을 보관함으로 옮기는 `FOR SHARE`와 버전을 고치는 문장은 막는다.
+        versions = tables.index_versions
+        targets: list[sa.ColumnElement[bool]] = []
+        if knowledge_base_ids:
+            targets.append(
+                sa.and_(
+                    versions.c.knowledge_base_id.in_(knowledge_base_ids),
+                    versions.c.status.in_(_LIVE_STATUSES),
+                )
+            )
+        if chunks_of:
+            pointed = sa.select(tables.chunks.c.index_version_id).where(
+                tables.chunks.c.document_id.in_(chunks_of)
+            )
+            targets.append(versions.c.id.in_(pointed))
+        if targets:
+            await self._lock_index_versions(sa.or_(*targets))
+
+    async def lock_all_index_versions(self, knowledge_base_id: UUID) -> None:
+        versions = tables.index_versions
+        owned = sa.select(versions.c.id).where(versions.c.knowledge_base_id == knowledge_base_id)
+        await self._lock_index_versions(versions.c.knowledge_base_id == knowledge_base_id)
+        # 부르는 쪽(지식베이스 삭제)은 이 뒤에 평가의 행을 잡는다. 명세의 잠금 차례에서 평가의 행은
+        # 사본의 상태와 표시의 뒤라, 물리면서 지울 두 표의 행도 여기서 함께 잡는다.
+        await self._lock_search_copies(owned)
+        marks = tables.search_copy_marks
+        locked = (
+            sa.select(marks.c.document_id)
+            .where(marks.c.index_version_id.in_(owned))
+            .order_by(marks.c.document_id, marks.c.index_version_id)
+            .with_for_update()
+            .subquery()
+        )
+        # 표시는 지식베이스의 (문서, 버전)마다 있어 많을 수 있다. 잠그기만 하고 행은 받아 오지
+        # 않는다.
+        await self._connection.execute(sa.select(sa.func.count()).select_from(locked))
+
+    async def _lock_index_versions(self, *conditions: sa.ColumnElement[bool]) -> None:
+        await self._connection.execute(
+            sa.select(tables.index_versions.c.id)
+            .where(*conditions)
+            .order_by(tables.index_versions.c.id)
+            .with_for_update(key_share=True)
+        )
+
     async def list_live_index_versions(self, knowledge_base_id: UUID) -> list[IndexVersion]:
         result = await self._connection.execute(
             sa.select(tables.index_versions)
@@ -682,6 +777,24 @@ class PostgresCatalog:
                 status=version.status.value,
                 created_at=version.created_at,
                 retired_at=version.retired_at,
+                # 결과의 칸은 끝날 때 `record_reindex_result`가 적는다.
+                reindex_reasons=_texts(version.reindex_reasons),
+                changed_chunking=_texts(version.changed_chunking),
+            )
+        )
+
+    async def record_reindex_result(
+        self, version_id: UUID, outcome: ReindexOutcome, totals: FailureTotals
+    ) -> None:
+        await self._connection.execute(
+            sa.update(tables.index_versions)
+            .where(tables.index_versions.c.id == version_id)
+            .values(
+                finished_at=sa.func.now(),
+                outcome=outcome.value,
+                failed_searchable=totals.searchable,
+                failed_missing=totals.missing,
+                top_failure_code=None if totals.top_code is None else totals.top_code.value,
             )
         )
 
@@ -692,6 +805,43 @@ class PostgresCatalog:
             .values(embedding_endpoint=endpoint)
         )
 
+    async def retire_index_version(self, version_id: UUID) -> None:
+        await self._connection.execute(
+            sa.update(tables.index_versions)
+            .where(tables.index_versions.c.id == version_id)
+            .values(status=IndexVersionStatus.RETIRED.value, retired_at=sa.func.now())
+        )
+        await self._connection.execute(
+            sa.delete(tables.reindex_misses).where(
+                tables.reindex_misses.c.index_version_id == version_id
+            )
+        )
+        await self._delete_copy_marks([version_id])
+
+    async def _lock_search_copies(
+        self, version_ids: Sequence[UUID] | sa.Select[tuple[UUID]]
+    ) -> None:
+        copies = tables.search_copies
+        await self._connection.execute(
+            sa.select(copies.c.index_version_id)
+            .where(copies.c.index_version_id.in_(version_ids))
+            .order_by(copies.c.index_version_id)
+            .with_for_update(key_share=True)
+        )
+
+    async def _delete_copy_marks(self, version_ids: Sequence[UUID]) -> None:
+        """물러난 버전의 반영 대기 표시를 지운다. 버전 행을 고친 뒤에 부른다. 표시를 지우는 작업
+        단위는 그 버전의 사본 상태 줄을 먼저 고치는 잠금으로 잡는다(qdrant-search 명세 "반영 대기
+        표시"). 표시를 남기는 문장이 버전 행을 함께 읽는 잠금으로 잡으므로, 버전 행을 고친 뒤에
+        지우면 물러난 버전에 표시가 남지 않는다."""
+        if not version_ids:
+            return
+        await self._lock_search_copies(version_ids)
+        marks = tables.search_copy_marks
+        await self._connection.execute(
+            sa.delete(marks).where(marks.c.index_version_id.in_(version_ids))
+        )
+
     async def switch_current_version(self, knowledge_base_id: UUID, new_version_id: UUID) -> None:
         old = await self._connection.scalar(
             sa.select(tables.knowledge_bases.c.current_index_version_id).where(
@@ -699,11 +849,7 @@ class PostgresCatalog:
             )
         )
         if old is not None and old != new_version_id:
-            await self._connection.execute(
-                sa.update(tables.index_versions)
-                .where(tables.index_versions.c.id == old)
-                .values(status=IndexVersionStatus.RETIRED.value, retired_at=sa.func.now())
-            )
+            await self.retire_index_version(old)
         await self._connection.execute(
             sa.update(tables.index_versions)
             .where(tables.index_versions.c.id == new_version_id)

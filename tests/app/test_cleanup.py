@@ -22,6 +22,7 @@ from tests.records import NOW, make_document
 from tests.support.backup_jobs import add_backup_job, finish_backup_jobs
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import MAX_UPLOAD_BYTES, Pipeline
+from tests.support.search_copy_marks import marked
 
 from rag_engine.adapters.postgres.job_queue import PostgresJobQueue
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
@@ -52,6 +53,7 @@ from rag_engine.worker.processing import run_once
 RETENTION_DAYS = 30
 RECORD_RETENTION_DAYS = 90
 TIMING_RETENTION_DAYS = 30
+EVALUATION_RETENTION_DAYS = 90
 
 
 def _docx(title: str = "규정") -> bytes:
@@ -65,6 +67,7 @@ def cleanup_deps(pipeline: Pipeline, *, unit_of_work: UnitOfWork | None = None) 
         now=lambda: pipeline.clock[0],
         deleted_retention_days=RETENTION_DAYS,
         sync_record_retention_days=RECORD_RETENTION_DAYS,
+        evaluation_retention_days=EVALUATION_RETENTION_DAYS,
         search_timings=PostgresSearchTimingStore(pipeline.engine),
         search_timing_retention_days=TIMING_RETENTION_DAYS,
     )
@@ -344,6 +347,25 @@ async def test_보관_기간이_지난_지운_원천은_딸린_것을_모두_지
     assert document_jobs == 0
     assert not await blob_exists(pipeline, together_path)
     await push_source(pipeline, "위키")
+
+
+async def test_원천을_완전히_지운_뒤에도_문서의_반영_대기_표시가_남는다(
+    pipeline: Pipeline,
+) -> None:
+    # 사본에 남은 조각은 이 표시를 보고 지운다(qdrant-search 10, 장면 "문서 행이 없어진 뒤").
+    source = await push_source(pipeline, "위키")
+    first = await ingest_into(pipeline, source, "가.docx")
+    second = await ingest_into(pipeline, source, "나.docx")
+    await drain(pipeline)
+    await delete_source_and_drain(pipeline, source)
+    expected = {(first, pipeline.version.id), (second, pipeline.version.id)}
+    assert await marked(pipeline.engine) == expected
+
+    counts = await run_cleanup_at(pipeline, days_later=RETENTION_DAYS)
+
+    assert counts.sources_purged == 1
+    assert await scalar(pipeline, "SELECT count(*) FROM documents") == 0
+    assert await marked(pipeline.engine) == expected
 
 
 async def test_보관_기간이_남은_지운_원천은_그대로_둔다(pipeline: Pipeline) -> None:

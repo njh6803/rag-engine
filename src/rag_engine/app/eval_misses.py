@@ -12,8 +12,8 @@
 - `lost_in_rerank`: 전체 실행에서만 난다. 닿는 조각이 리랭커에 들어갔는데 리랭크 뒤 순위가 10
   밖이다.
 
-닿는 조각은 문서의 키와 조각 순번 쌍으로 가리킨다. 진단용 검색의 줄(`DiagnosedHit`)과 색인의 조각
-목록(`VectorIndex.list_chunks`)이 같은 순번을 쓴다.
+닿는 조각은 문서(원천의 이름과 키)와 조각 순번 쌍으로 가리킨다. 진단용 검색의 줄(`DiagnosedHit`)과
+색인의 조각 목록(`VectorIndex.list_chunks`)이 같은 순번을 쓴다.
 
 낱말 겹침은 글귀로 적은 기대 근거에만 낸다. 질의의 키워드 토큰 가운데 글귀의 키워드 토큰에 든 것의
 비율이다. 같은 토큰은 한 번으로 센다. 기대 근거가 글귀 여럿이면 글귀들의 토큰을 합쳐 견주고,
@@ -22,46 +22,45 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 
-from rag_engine.app.eval_metrics import BlockPages, reaches
+from rag_engine.app.eval_metrics import BlockPages, DocumentRef, reaches
 from rag_engine.app.eval_stages import Stage
 from rag_engine.domain.entities import DiagnosedHit
 from rag_engine.domain.eval_set import EvidenceItem, PassageEvidence
+from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.ports import KeywordTokenizer
 
-type ChunkId = tuple[str, int]
-
-
-class MissCause(StrEnum):
-    """놓친 질의가 검색 흐름의 어디에서 떨어졌는지(탈락 지점)."""
-
-    NO_MATCHING_CHUNK = "no_matching_chunk"
-    NOT_IN_CANDIDATES = "not_in_candidates"
-    LOST_IN_FUSION = "lost_in_fusion"
-    LOST_IN_RERANK = "lost_in_rerank"
+type ChunkId = tuple[DocumentRef, int]
 
 
 @dataclass(frozen=True, slots=True)
 class ChunkRef:
-    """색인의 조각 하나를 가리키는 값. 글과 덮은 블록의 범위만 든다(벡터는 들지 않는다)."""
+    """색인의 조각 하나를 가리키는 값. 글과 덮은 블록의 범위, 절 경로만 든다(벡터는 들지 않는다)."""
 
     ordinal: int
     text: str
     block_range: tuple[int, int]
+    section: tuple[str, ...] = ()
+
+
+def hit_document(hit: DiagnosedHit) -> DocumentRef:
+    """진단용 검색의 줄이 든 조각의 문서."""
+    return (hit.hit.source, hit.hit.key)
 
 
 def reaching_chunks(
-    item: EvidenceItem, chunks: Mapping[str, Sequence[ChunkRef]], pages: BlockPages
+    item: EvidenceItem,
+    chunks: Mapping[DocumentRef, Sequence[ChunkRef]],
+    pages: BlockPages,
 ) -> frozenset[ChunkId]:
-    """`chunks`(문서의 키마다 그 문서의 조각)에서 기대 근거 어느 하나에라도 닿는 조각을 (키, 순번)
+    """`chunks`(문서마다 그 문서의 조각)에서 기대 근거 어느 하나에라도 닿는 조각을 (문서, 순번)
     쌍으로 모은다."""
     return frozenset(
-        (key, chunk.ordinal)
-        for key, listed in chunks.items()
+        (document, chunk.ordinal)
+        for document, listed in chunks.items()
         for chunk in listed
         if any(
-            reaches(expectation, key, chunk.text, chunk.block_range, pages)
+            reaches(expectation, document, chunk.text, chunk.block_range, pages)
             for expectation in item.evidence
         )
     )
@@ -79,7 +78,7 @@ def classify_miss(
     단계(`Stage.FUSED`나 `Stage.RERANK`)다."""
     if not reaching:
         return MissCause.NO_MATCHING_CHUNK
-    candidate_hits = [hit for hit in hits if (hit.hit.key, hit.ordinal) in reaching]
+    candidate_hits = [hit for hit in hits if (hit_document(hit), hit.ordinal) in reaching]
     if not candidate_hits:
         return MissCause.NOT_IN_CANDIDATES
     reranked = any(hit.fused_rank <= candidates for hit in candidate_hits)

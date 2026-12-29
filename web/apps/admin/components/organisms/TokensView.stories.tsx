@@ -1,8 +1,9 @@
 // 토큰 화면의 견본(보드 fx-tokens, fx-tokens-m). 틀(AdminFrame) 안에서 그린다. 기본 목록(마지막 줄의 메뉴를 연 채), 만료된 토큰이
-// 든 목록, 토큰이 하나뿐인 목록(메뉴가 표 머리 위로 잘리지 않는지), 화면의 상태 셋(읽는 중, 빈 목록, 읽지 못함)이다. 좁은 폭의 보드(fx-tokens-m)는 사진 비교가 폭 320 으로도 찍어 갈음한다.
+// 든 목록, 토큰이 하나뿐인 목록(메뉴가 표에 잘리지 않는지), 화면의 상태 셋(읽는 중, 빈 목록, 읽지 못함)이다. 좁은 폭의 보드(fx-tokens-m)는 사진 비교가 폭 320 으로도 찍어 갈음한다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
+import { expectEveryRowMenuShown, expectMenuShown } from "../../testing/rowMenus";
 import { aDeletedScope, aScope, aToken } from "../../testing/tokens";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
@@ -69,7 +70,10 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 기본 목록. 보드대로 마지막 줄의 메뉴를 연 채다(마지막 줄이라 메뉴가 단추 위로 열린다). */
+/**
+ * 기본 목록. 보드대로 마지막 줄의 메뉴를 연 채다. 보드는 이 메뉴를 단추 위로 열어 그렸지만, 화면 아래에 자리가 있으면 단추
+ * 아래에 연다.
+ */
 export const Default: Story = {
   args: { openMenuOf: "ops-script" },
   play: async ({ canvasElement }) => {
@@ -131,11 +135,28 @@ export const WithDeletedKnowledgeBases: Story = {
   },
 };
 
-/** 토큰이 하나뿐이다(첫 발급 직후). 그 한 줄이 마지막 줄이라 메뉴가 위로 열리는데, 표 머리 위로 잘리지 않아야 한다. */
+/** 토큰이 하나뿐이다(첫 발급 직후). 표가 메뉴보다 낮아도 메뉴가 표의 테두리에 잘리지 않는다. */
 export const SingleToken: Story = {
   args: { tokens: SCENE.slice(0, 1), openMenuOf: "claude-desktop-team" },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("menuitem", { name: "회수" })).toBeTruthy();
+    await expectMenuShown(within(canvasElement).getByRole("menu"));
+  },
+};
+
+/** 줄마다 메뉴를 연다. 어느 줄에서나 항목이 모두 보이고 표는 밀리지 않는다. */
+export const EveryRowMenu: Story = {
+  tags: ["judgment"],
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "토큰 표", 4);
+  },
+};
+
+/** 토큰이 하나뿐인 표에서 메뉴를 연다. 표가 메뉴보다 낮아도 잘리지 않는다. */
+export const SingleRowMenu: Story = {
+  tags: ["judgment"],
+  args: { tokens: SCENE.slice(0, 1) },
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "토큰 표", 1);
   },
 };
 

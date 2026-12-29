@@ -1,0 +1,106 @@
+# core 19: DOCX의 감싼 요소를 읽는 파서의 변이. 구현 전부터 초록이던 가드(싣지 않는 글)와 구현의
+# 갈래가 시험에 걸리는지 본다.
+#
+#   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/core/probes/docx_wrapped_text_mutations.toml
+
+[[mutation]]
+name = "숨긴 컨트롤의 글을 비우지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ['''At index 0 diff: '목차' != '본문'''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    if _is_omitted(wrapper):'''
+new = '''    if False:'''
+
+[[mutation]]
+name = "옮겨 간 원래 자리를 벗긴다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ['''At index 0 diff: '앞옮긴' != '앞'''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    "w:moveTo",
+'''
+new = '''    "w:moveTo",
+    "w:moveFrom",
+'''
+
+[[mutation]]
+name = "깨진 표시를 지우지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ['''no tr above topmost tr in w:tbl''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''        _drop_broken_marks(document)'''
+new = '''        pass'''
+
+[[mutation]]
+name = "값이 없는 표시의 예외를 잡지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ['''InvalidXmlError: required''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''    except (ValueError, RecursionError, InvalidXmlError):'''
+new = '''    except (ValueError, RecursionError):'''
+
+[[mutation]]
+name = "꺼진 안내 글 표지를 켜진 것으로 본다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ['''Right contains one more item: '채운 값'''']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''placeholder.get(qn("w:val")) not in _OFF:'''
+new = '''True:'''
+
+[[mutation]]
+name = "추적 표시만 있는 것도 감싼 요소로 센다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["At index 1 diff: '바깥 안쪽' != '바깥'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''f"./w:body//{tag}[*]"'''
+new = '''f"./w:body//{tag}"'''
+
+[[mutation]]
+name = "갤러리 값을 보지 않고 뺀다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["Right contains one more item: '표지 제목'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''gallery.get(qn("w:val")) == _TOC_GALLERY'''
+new = '''True'''
+
+[[mutation]]
+name = "따옴표가 든 스타일 이름을 지우지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["XPathEvalError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''not(@w:val) or contains(@w:val, '\"')'''
+new = '''not(@w:val)'''
+
+[[mutation]]
+name = "큰 합침 칸 수를 지우지 않는다"
+tests = ["tests/adapters/test_docx_parser.py"]
+expect = "red"
+expect_output = ["< 20000000"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/parsers/docx_parser.py"
+old = '''int(value) > _MAX_GRID_SPAN'''
+new = '''False'''

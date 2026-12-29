@@ -1,5 +1,6 @@
 // 대시보드 본문의 견본(보드 dash, dash-empty, dash-error, dash-m). 틀(AdminFrame) 안에서 그린다. 기본 화면, 검색이 없는 화면, 색인
-// 버전을 만드는 중, 첫 설치, 읽지 못한 채 값이 남은 화면과 값이 없는 화면, 읽는 중이다.
+// 버전을 만드는 중, 첫 설치, 읽지 못한 채 값이 남은 화면과 값이 없는 화면, 읽는 중이다. 실패한 문서의 줄(보드 8a, 8b, 까닭이 여섯
+// 가지 이상)도 선다. 폭 375의 그림(10a)은 사진 비교가 좁은 창으로도 찍는다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
@@ -9,7 +10,10 @@ import {
   aDashboard,
   aKnowledgeBase,
   anEmptyDashboard,
+  someFailedDocuments,
 } from "../../testing/dashboard";
+import { anInstallation } from "../../testing/knowledgeBases";
+import { aLastReindex, anIndexVersion } from "../../testing/reindexHistory";
 import { aPushSource, aRecord, aSource, at } from "../../testing/sources";
 import { Button } from "@rag-engine/ui";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -88,10 +92,12 @@ const meta = {
     dashboard: aDashboard(),
     sources: SOURCES,
     knowledgeBases: [aKnowledgeBase()],
+    installation: anInstallation(),
     reading: false,
     now: NOW,
     canManageBackups: true,
     reindex: { pending: false, failure: null, onStart: fn() },
+    reingest: { pending: false, failure: null, result: null, onReingest: fn() },
   },
 } satisfies Meta<typeof DashboardView>;
 
@@ -375,5 +381,107 @@ export const WithNoKnowledgeBaseDocuments: Story = {
     await expect(
       within(canvasElement).getByRole("link", { name: "지식베이스 없음 문서 12 건 보기" }),
     ).toBeTruthy();
+  },
+};
+
+/** 재색인이 실패해 옛 색인을 그대로 둔 지식베이스. */
+const KEPT = aKnowledgeBase({
+  name: "개발 문서",
+  current_index_version: anIndexVersion(2, { status: "current" }),
+  reindex_needed: true,
+  reindex_reasons: ["chunking_settings_changed"],
+  last_reindex: aLastReindex({
+    number: 3,
+    outcome: "kept",
+    failed_searchable: 5,
+    top_failure_code: "embedding_unavailable",
+  }),
+});
+
+/** 재색인이 실패해 옛 색인을 그대로 쓴다(보드 4c). 다시 색인해야 한다는 줄 대신 이 줄이 "재색인 시작" 단추를 가진다. */
+export const ReindexKept: Story = {
+  args: { knowledgeBases: [aKnowledgeBase(), KEPT] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("개발 문서 재색인이 실패해 옛 색인을 그대로 씁니다"),
+    ).toBeTruthy();
+    await expect(canvas.getByRole("button", { name: "재색인 시작" })).toBeTruthy();
+  },
+};
+
+/** 임베딩 모델을 바꾼 재색인이 실패해 검색되지 않는다(보드 4d). 백업 위험도 같은 위험이고, 같은 정도에서는 재색인 실패가 먼저라 위에 선다. */
+export const ReindexKeptModelChanged: Story = {
+  args: {
+    dashboard: aDashboard({ backup: aBackupStatus([aBackupWarning()]) }),
+    knowledgeBases: [{ ...KEPT, reindex_reasons: ["embedding_changed"] }],
+    installation: anInstallation({ embedding_model: "intfloat/multilingual-e5-large" }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText("개발 문서 재색인이 실패해 검색되지 않습니다"),
+    ).toBeTruthy();
+  },
+};
+
+/** 실패한 문서가 있는 집계. 숫자 카드의 "실패"도 같은 수다. */
+function failingDashboard(failed: Parameters<typeof someFailedDocuments>[0]) {
+  const documents = someFailedDocuments(failed);
+  const counts = aDashboard().documents;
+  const failing = documents.searchable + documents.not_searchable;
+  return aDashboard({
+    documents: { ...counts, total: counts.total - counts.failed + failing, failed: failing },
+    failed_documents: documents,
+  });
+}
+
+/** 조각 나누기를 바꾼 재색인 뒤의 실패(보드 8a). 일부는 앞서 만든 조각으로 계속 검색되고 일부는 검색되지 않는다. */
+export const FailedDocuments: Story = {
+  args: { dashboard: failingDashboard({}) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("실패한 문서가 7건 있습니다")).toBeTruthy();
+    await expect(canvas.getByRole("list", { name: "실패한 까닭" })).toBeTruthy();
+    await expect(canvas.getByRole("link", { name: "문서 보기" })).toBeTruthy();
+    await expect(canvas.getByRole("button", { name: "모두 다시 수집" })).toBeTruthy();
+  },
+};
+
+/** 임베딩 모델을 바꾼 재색인 뒤의 실패(보드 8b). 모두 검색되지 않는다. */
+export const FailedDocumentsModelChanged: Story = {
+  args: {
+    dashboard: failingDashboard({
+      searchable: 0,
+      not_searchable: 3,
+      not_searchable_all_by_model: true,
+      reasons: [{ error_code: "embedding_unavailable", documents: 3 }],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/임베딩 모델을 바꾼 재색인이라 옛 조각을 쓸 수 없습니다/),
+    ).toBeTruthy();
+  },
+};
+
+/** 까닭이 여섯 가지 이상이다. 수가 많은 다섯 줄 뒤에 나머지를 한 줄로 묶는다. */
+export const FailedDocumentsManyReasons: Story = {
+  args: {
+    dashboard: failingDashboard({
+      searchable: 3800,
+      not_searchable: 1240,
+      reasons: [
+        { error_code: "embedding_unavailable", documents: 3120 },
+        { error_code: "parse_failed", documents: 1002 },
+        { error_code: "parse_timeout", documents: 511 },
+        { error_code: "database_unavailable", documents: 263 },
+        { error_code: "worker_lost", documents: 132 },
+      ],
+      other_reason_count: 3,
+      other_document_count: 12,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("그 밖의 까닭 3가지로 12건")).toBeTruthy();
   },
 };

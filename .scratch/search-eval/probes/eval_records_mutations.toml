@@ -183,12 +183,8 @@ expect_output = ["기록이 있는데 질의로 서버에 간 글 수: 2"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/eval_assembly.py"
-old = '''            embedder_for=(
-                embedder_for
-                if query_recorder is None
-                else query_recorder.wrap_factory(embedder_for)
-            ),'''
-new = '''            embedder_for=embedder_for,'''
+old = '''            embedder_for = query_recorder.wrap_factory(embedder_for)'''
+new = '''            pass'''
 
 [[mutation]]
 name = "기록을 읽는 전체 실행도 리랭커 끝점을 필수로 한다"

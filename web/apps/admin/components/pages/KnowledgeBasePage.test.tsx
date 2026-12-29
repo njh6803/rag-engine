@@ -19,6 +19,7 @@ import {
   anInstallation,
   anInstallationWithoutReranker,
 } from "../../testing/knowledgeBases";
+import { aLastReindex, anIndexVersion } from "../../testing/reindexHistory";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn, visited } from "../../testing/session";
@@ -187,10 +188,14 @@ describe("재색인", () => {
     expect(screen.getByRole("button", { name: "재색인 시작" })).toBeTruthy();
   });
 
-  test("임베딩 모델이 바뀌었으면 검색이 맞지 않을 수 있다는 경고를 보인다", async () => {
+  test("임베딩 모델이 바뀌었으면 검색이 오류로 답할 수 있다는 경고를 보인다", async () => {
     open("임베딩 바뀜");
 
-    expect(await screen.findByText(/설치의 임베딩 모델이 바뀌었습니다/u)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "설치의 임베딩 모델이 바뀌었습니다. 재색인이 끝날 때까지 이 지식베이스의 검색이 오류로 답할 수 있습니다.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/지금의 색인 버전/u)).toBeNull();
   });
 
@@ -1045,5 +1050,31 @@ describe("없는 UUID", () => {
     await waitFor(() => {
       expect(screen.queryByText("지식베이스를 찾을 수 없습니다")).toBeNull();
     });
+  });
+});
+
+describe("재색인 기록", () => {
+  const REINDEXED = aKnowledgeBaseDetail("재색인한 곳", {
+    last_reindex: aLastReindex({ number: 2 }),
+    index_versions: [anIndexVersion(2, { status: "current" }), anIndexVersion(1)],
+  });
+
+  test("기록 상자는 접힌 채 서고 눌러 펼치고 다시 접는다", async () => {
+    open("재색인한 곳", [REINDEXED]);
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole("button", { name: /^재색인 기록/u });
+    expect(screen.queryByRole("table", { name: "재색인 기록" })).toBeNull();
+
+    await user.click(toggle);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const table = screen.getByRole("table", { name: "재색인 기록" });
+    // 첫 색인(번호 1)은 넣지 않아 머리 줄과 번호 2의 줄만 있다.
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+
+    await user.click(toggle);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("table", { name: "재색인 기록" })).toBeNull();
   });
 });

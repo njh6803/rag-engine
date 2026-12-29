@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 고급 설정</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<details data-theme="nokcheong" data-mode="light" open="{{ open }}" style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg); color: var(--text); font-family: var(--sans);">
+<summary class="text-body font-medium" style="padding: var(--spacing-3) var(--spacing-4); cursor: pointer;">고급 설정 <span class="text-small text-text-muted font-regular">SQL 문을 용도마다 따로 적거나, 목록을 받는 방법을 바꿉니다</span></summary>
+<div class="flex flex-col" style="gap: var(--spacing-6); padding: var(--spacing-4); border-top: 1px solid var(--border);">
+<fieldset class="flex flex-col gap-2" style="margin: 0; padding: 0; border: 0; min-width: 0;">
+<legend class="text-body font-medium" style="padding: 0; margin-bottom: var(--spacing-2);">SQL 문을 쓰는 방법</legend>
+<label class="flex items-start gap-2 text-body"><input type="radio" name="adv-sql" checked="{{ wrap }}" onChange="{{ pickWrap }}" style="margin: 4px 0 0; accent-color: var(--accent);"><span class="flex flex-col"><span>위의 SQL 문 하나로 읽기</span><span class="text-small text-text-muted">목록을 받을 때도, 글 한 건을 읽을 때도 서버가 위의 SQL 문을 감싸 씁니다.</span></span></label>
+<label class="flex items-start gap-2 text-body"><input type="radio" name="adv-sql" checked="{{ split }}" onChange="{{ pickSplit }}" style="margin: 4px 0 0; accent-color: var(--accent);"><span class="flex flex-col"><span>용도마다 따로 적기</span><span class="text-small text-text-muted">위의 SQL 문을 감쌀 수 없거나 글 한 건을 읽는 데 오래 걸릴 때 씁니다.</span></span></label>
+</fieldset>
+<sc-if value="{{ split }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col" style="gap: var(--spacing-6);">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">목록용 SQL 문</span><textarea rows="5" spellcheck="false" value="{{ list }}" onChange="{{ typeList }}" class="font-mono text-mono" style="box-sizing: border-box; width: 100%; padding: var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); resize: vertical;"></textarea><span class="text-small text-text-muted">ID와 기준 칼럼, 제목, 갱신일, 시행일, 메타데이터, 볼 수 있는 대상으로 고른 칼럼이 모두 있어야 합니다. 기준 칼럼을 고르지 않았으면 본문에 쓰는 칼럼도 넣으세요.</span></label>
+<sc-if value="{{ lacks }}" hint-placeholder-val="{{ false }}"><p role="alert" class="flex items-start gap-2 text-small" style="margin: calc(var(--spacing-4) * -1) 0 0;"><span style="display: inline-flex; flex-shrink: 0; color: var(--warning); padding-top: 1px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="14" label="확인 필요"></x-import></span><span>기준 칼럼으로 고른 <span class="font-mono text-mono">updated_at</span>이 이 SQL 문에 없습니다. 이대로 만들면 동기화가 실패합니다.</span></p></sc-if>
+<label class="flex flex-col gap-2"><span class="text-small font-medium">한 건 읽기용 SQL 문</span><textarea rows="5" spellcheck="false" value="{{ one }}" onChange="{{ typeOne }}" class="font-mono text-mono" style="box-sizing: border-box; width: 100%; padding: var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); resize: vertical;"></textarea><span class="text-small text-text-muted">ID가 들어갈 자리에 <span class="font-mono text-mono">:id</span>를 적습니다. 글을 빼는 조건은 두 SQL 문에 모두 적으세요.</span></label>
+</div>
+</sc-if>
+<fieldset class="flex flex-col gap-2" style="margin: 0; padding: 0; border: 0; min-width: 0;">
+<legend class="text-body font-medium" style="padding: 0; margin-bottom: var(--spacing-2);">목록을 받는 방법</legend>
+<label class="flex items-start gap-2 text-body"><input type="radio" name="adv-list" checked style="margin: 4px 0 0; accent-color: var(--accent);"><span class="flex flex-col"><span>한 번에 실행해 끊어 받기</span><span class="text-small text-text-muted">SQL 문을 한 번만 실행합니다. 목록을 받는 동안 접속 하나를 열어 둡니다.</span></span></label>
+<label class="flex items-start gap-2 text-body"><input type="radio" name="adv-list" style="margin: 4px 0 0; accent-color: var(--accent);"><span class="flex flex-col"><span>쪽을 나눠 받기</span><span class="text-small text-text-muted">ID의 차례로 SQL 문을 여러 번 실행합니다. 하나하나가 짧게 끝나 데이터베이스에 긴 읽기를 걸어 두지 않습니다. MariaDB는 SQL 문의 제한 시간을 목록을 다 받을 때까지 재므로, 글이 많아 목록을 받다가 끊기면 이 방법을 고르거나 서버 설정에서 제한 시간을 늘리세요.</span></span></label>
+</fieldset>
+</div>
+</details>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"open": {"editor": "boolean", "default": true}, "split": {"editor": "boolean", "default": true}, "missing": {"editor": "boolean", "default": false}, "onSplit": {"editor": null}, "onEdit": {"editor": null}, "$preview": {"width": 640, "height": 940}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const state = this.state || {};
+    const split = this.props.split ?? false;
+    const missing = this.props.missing ?? false;
+    const list = state.list ?? (missing ? "SELECT n.notice_id, n.title,\n       n.effective_date, d.dept_name\nFROM notice n\nJOIN dept d ON d.dept_id = n.dept_id\nWHERE n.is_public = 'Y'" : "SELECT n.notice_id, n.title, n.updated_at,\n       n.effective_date, d.dept_name\nFROM notice n\nJOIN dept d ON d.dept_id = n.dept_id\nWHERE n.is_public = 'Y'");
+    const tell = (v) => { if (this.props.onSplit) this.props.onSplit(v); };
+    const edited = () => { if (this.props.onEdit) this.props.onEdit(); };
+    return {
+      open: this.props.open ?? false, split, wrap: !split,
+      pickWrap: () => tell(false), pickSplit: () => tell(true),
+      list, typeList: (e) => { this.setState({ list: e.target.value }); edited(); },
+      lacks: missing && list.indexOf('updated_at') === -1,
+      one: state.one ?? "SELECT n.notice_id, n.title, n.body, n.updated_at,\n       n.effective_date, d.dept_name, n.author, n.view_count\nFROM notice n\nJOIN dept d ON d.dept_id = n.dept_id\nWHERE n.is_public = 'Y' AND n.notice_id = :id", typeOne: (e) => { this.setState({ one: e.target.value }); edited(); }
+    };
+  }
+}
+</script>
+</body>
+</html>

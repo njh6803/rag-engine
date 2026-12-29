@@ -71,8 +71,12 @@ async def test_수집_직후의_작업_조회는_대기_작업과_받음_상태�
             "status": None,
             "chunk_count": 0,
             "error_code": None,
+            "old_settings": False,
+            "missing_by_model": False,
+            "model_changed": False,
         }
     ]
+    assert document["notice"] is None
 
 
 async def test_색인이_끝난_작업_조회는_파싱됨_상태와_버전의_조각_수를_낸다(
@@ -199,6 +203,7 @@ async def test_문서_조회는_원천_그룹_메타데이터와_색인_상태�
         "created_at",
         "deleted_at",
         "indexes",
+        "notice",
     }
     assert (body["key"], body["source"], body["group"]) == ("규정.docx", "default", "default")
     assert body["group_id"] == str(round_trip.group_id())

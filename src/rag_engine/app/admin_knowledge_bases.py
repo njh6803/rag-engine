@@ -18,9 +18,11 @@ from rag_engine.domain.entities import (
     IndexVersion,
     IndexVersionStatus,
     KnowledgeBase,
+    ReindexMisses,
     ReindexReason,
 )
 from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.evaluation_runs import DeletionImpact, RunOwner
 from rag_engine.domain.ports import ComputeIndexElements, Transaction, UnitOfWork
 
 
@@ -56,7 +58,8 @@ class KnowledgeBaseReport:
     지식베이스의 색인 버전마다의 번호다. 번호는 버전을 만든 시각의 차례로 1부터 세고, 물러난 버전의
     줄은 지워지지 않아 당겨지지 않는다. `groups`는 든 그룹을 이름 순으로 낸 것이다. 조각 수는
     지식베이스의 그룹 집합에 드는 그룹의 색인 상태에 적힌 조각 수를 더한 값이라, 그룹을 빼 낸 직후
-    아직 비우지 못한 조각이 섞이지 않는다."""
+    아직 비우지 못한 조각이 섞이지 않는다. `last_reindex`는 마지막으로 끝난 재색인의 버전이고
+    재색인한 적이 없으면 `None`이다."""
 
     knowledge_base: KnowledgeBase
     document_count: int
@@ -66,15 +69,19 @@ class KnowledgeBaseReport:
     reindex_reasons: tuple[ReindexReason, ...]
     chunk_count: int
     numbers: Mapping[UUID, int]
+    last_reindex: IndexVersion | None = None
     groups: tuple[KnowledgeBaseGroupLine, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class KnowledgeBaseDetail:
-    """목록의 칸에 모든 색인 버전(물러난 버전 포함, 최근 순)을 더한 것."""
+    """목록의 칸에 모든 색인 버전(물러난 버전 포함, 최근 순)과 삭제 확인 창이 쓰는 것,
+    `reindex_misses`(현재 버전의 목록에 있고 지금도 실패인 문서의 수)를 더한 것."""
 
     report: KnowledgeBaseReport
     versions: tuple[IndexVersion, ...]
+    deletion: DeletionImpact
+    reindex_misses: ReindexMisses
 
 
 async def list_knowledge_base_reports(
@@ -98,9 +105,18 @@ async def get_knowledge_base_detail(
         # 번호표와 버전 목록이 한 번 읽은 같은 목록에서 나와야 한다. 두 번 읽으면 그 사이에 재색인이
         # 버전을 하나 만들었을 때 목록에 번호가 없는 버전이 든다.
         versions = tuple(await transaction.catalog.list_index_versions(knowledge_base.id))
+        report = await _report(transaction, compute_elements, knowledge_base, versions)
         return KnowledgeBaseDetail(
-            report=await _report(transaction, compute_elements, knowledge_base, versions),
+            report=report,
+            reindex_misses=(
+                ReindexMisses(searchable=0, missing=0, missing_by_model=0)
+                if report.current is None
+                else await transaction.index.count_reindex_misses(report.current.id)
+            ),
             versions=versions,
+            deletion=await transaction.evaluation_runs.deletion_impact(
+                RunOwner(knowledge_base_id=knowledge_base.id)
+            ),
         )
 
 
@@ -116,7 +132,7 @@ async def _report(
         knowledge_base.embedding_model, knowledge_base.embedding_dimensions, knowledge_base.chunking
     )
     document_count = await transaction.documents.count_live_documents(knowledge_base.id)
-    numbers = _numbers(versions)
+    numbers = version_numbers(versions)
     groups = await transaction.catalog.list_groups_of_knowledge_base(knowledge_base.id)
     group_ids = [group.id for group in groups]
     documents_by_group = await transaction.documents.count_live_documents_by_group(group_ids)
@@ -138,6 +154,7 @@ async def _report(
         reindex_reasons=reindex_reasons(knowledge_base, current, wanted, document_count),
         chunk_count=sum(chunks_by_group.values()),
         numbers=numbers,
+        last_reindex=_last_reindex(versions),
         groups=tuple(
             KnowledgeBaseGroupLine(
                 group=group,
@@ -180,10 +197,24 @@ def reindex_reasons(
     return tuple(reason for reason in ReindexReason if found.get(reason, False))
 
 
-def _numbers(versions: Sequence[IndexVersion]) -> dict[UUID, int]:
+def version_numbers(versions: Sequence[IndexVersion]) -> dict[UUID, int]:
     """버전을 만든 시각의 차례로 1부터 센 번호. 시각이 같으면 식별자(UUIDv7, 시간순) 차례다."""
     ordered = sorted(versions, key=lambda version: (version.created_at, version.id))
     return {version.id: number for number, version in enumerate(ordered, start=1)}
+
+
+def _last_reindex(versions: Sequence[IndexVersion]) -> IndexVersion | None:
+    """마지막으로 끝난 재색인의 버전. 만든 차례(식별자 UUIDv7)로 고른다. 번호의 차례인 요청 시각은
+    지식베이스를 잠그기 전에 받아, 나중에 만든 버전이 더 작은 번호를 받을 수 있다. 화면의 재색인
+    기록 표도 식별자 차례다. 가장 먼저 만든 버전은 첫 색인이라 재색인이 아니고, 만드는 중인 버전은
+    아직 끝나지 않았다."""
+    first = min((version.id for version in versions), default=None)
+    finished = (
+        version
+        for version in versions
+        if version.id != first and version.status is not IndexVersionStatus.BUILDING
+    )
+    return max(finished, key=lambda version: version.id, default=None)
 
 
 async def _progress(transaction: Transaction, version: IndexVersion, number: int) -> BuildProgress:

@@ -52,6 +52,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "list_documents"
   | "restore_document"
   | "reingest_document"
+  | "reingest_failed_documents"
   | "get_document_original"
   | "list_document_chunks"
   | "get_document_content"
@@ -79,6 +80,28 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "remove_knowledge_base_group"
   | "ingest_document"
   | "delete_ingested_document"
+  | "list_evaluation_sets"
+  | "create_evaluation_set"
+  | "get_evaluation_set"
+  | "update_evaluation_set"
+  | "delete_evaluation_set"
+  | "list_evaluation_queries"
+  | "create_evaluation_query"
+  | "get_evaluation_query"
+  | "update_evaluation_query"
+  | "delete_evaluation_query"
+  | "preview_evaluation_query_style"
+  | "get_evaluation_options"
+  | "import_evaluation_set"
+  | "import_evaluation_queries"
+  | "export_evaluation_set"
+  | "start_evaluation"
+  | "list_evaluation_runs"
+  | "get_evaluation_run"
+  | "cancel_evaluation"
+  | "delete_evaluation_run"
+  | "list_evaluation_run_queries"
+  | "get_evaluation_run_query"
 >();
 
 expectTypeOf<keyof paths>().toEqualTypeOf<
@@ -117,6 +140,7 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/documents"
   | "/api/v1/admin/documents/{document_id}/restore"
   | "/api/v1/admin/documents/{document_id}/reingest"
+  | "/api/v1/admin/documents/reingest-failed"
   | "/api/v1/admin/documents/{document_id}/original"
   | "/api/v1/admin/documents/{document_id}/chunks"
   | "/api/v1/admin/documents/{document_id}/content"
@@ -136,6 +160,20 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/knowledge-bases/{knowledge_base_id}/reindex"
   | "/api/v1/admin/knowledge-bases/{knowledge_base_id}/groups/{group_id}"
   | "/api/v1/ingest/documents"
+  | "/api/v1/admin/evaluation-sets"
+  | "/api/v1/admin/evaluation-sets/{set_id}"
+  | "/api/v1/admin/evaluation-sets/{set_id}/queries"
+  | "/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}"
+  | "/api/v1/admin/evaluation-query-style-preview"
+  | "/api/v1/admin/evaluation-options"
+  | "/api/v1/admin/evaluation-sets/imports"
+  | "/api/v1/admin/evaluation-sets/{set_id}/imports"
+  | "/api/v1/admin/evaluation-sets/{set_id}/export"
+  | "/api/v1/admin/evaluation-runs"
+  | "/api/v1/admin/evaluation-runs/{run_id}"
+  | "/api/v1/admin/evaluation-runs/{run_id}/cancel"
+  | "/api/v1/admin/evaluation-runs/{run_id}/queries"
+  | "/api/v1/admin/evaluation-runs/{run_id}/queries/{run_query_id}"
 >();
 
 // 서버가 응답의 칸 이름을 바꾸면 화면이 읽는 자리에서 컴파일이 실패한다. 칸 하나를 골라 이름을 고정한다.
@@ -263,3 +301,5 @@ expectTypeOf<Record<string, never>>().toExtend<components["schemas"]["SyncReques
 // 업로드의 파일 칸은 브라우저가 고른 `File`(`Blob`)을 받는다. 글자가 아니다.
 expectTypeOf<File>().toExtend<components["schemas"]["Body_ingest_document"]["file"]>();
 expectTypeOf<string>().not.toExtend<components["schemas"]["Body_ingest_document"]["file"]>();
+expectTypeOf<File>().toExtend<components["schemas"]["Body_import_evaluation_set"]["file"]>();
+expectTypeOf<File>().toExtend<components["schemas"]["Body_import_evaluation_queries"]["file"]>();

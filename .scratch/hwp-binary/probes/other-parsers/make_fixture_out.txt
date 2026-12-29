@@ -1,0 +1,8 @@
+python-hwpx 7.4.0
+convert exit=0 bytes=12288
+same headings=True(2) paragraphs=True(5) cells=True(8) nested=True(2) caption=True(1) text_box=True(1) footnote=True(1) ruby=True(1) composed=True(1)
+report {} {} {}
+pages exit=0 count=1
+locked locked.hwp made=0 hwpx=hwp5-password rhwp exit=2
+locked locked.hwpx made=0 hwpx=open-encrypted rhwp exit=2
+declaration locked.hwpx hwpx=open-input-unsafe

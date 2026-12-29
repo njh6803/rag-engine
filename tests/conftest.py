@@ -47,14 +47,23 @@ import uvicorn
 from psycopg import sql
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.harness import LogCapture, RunningServer, replace_database
+from tests.support.lock_order import require_lock_order, watch_lock_order
 from tests.support.pipeline import Pipeline, build_pipeline
 from tests.support.round_trip import RoundTrip, wire_stubs
-from tools.run_checks import TEST_DATABASE_ENV, database_problem
+from tests.support.search_copy import drop_own_collections
+from tools.run_checks import (
+    TEST_DATABASE_ENV,
+    TEST_QDRANT_API_KEY_ENV,
+    TEST_QDRANT_URL_ENV,
+    database_problem,
+    qdrant_problem,
+)
 
 from rag_engine.adapters import kiwi
 from rag_engine.adapters.postgres.bootstrap import issue_bootstrap_token, migrate_database
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import upgrade_to_head
+from rag_engine.adapters.qdrant import QdrantSearchCopy
 from rag_engine.adapters.settings import Settings
 from rag_engine.app.signing_key import SigningKeyReader
 from rag_engine.domain.ports import (
@@ -122,6 +131,44 @@ def database_url() -> str:
     return os.environ[TEST_DATABASE_ENV]
 
 
+@pytest.fixture(scope="session")
+def qdrant_url() -> str:
+    """시험용 Qdrant의 주소(`RAG_TEST_QDRANT_URL`). `database_url`과 같이, 주소나 키가 없거나 서버가
+    답하지 않으면 skip이 아니라 실패한다(원칙 I)."""
+    problem = qdrant_problem(os.environ)
+    if problem is not None:
+        pytest.fail(problem, pytrace=False)
+    return os.environ[TEST_QDRANT_URL_ENV]
+
+
+@pytest.fixture(scope="session")
+def qdrant_api_key(qdrant_url: str) -> str:
+    return os.environ[TEST_QDRANT_API_KEY_ENV]
+
+
+@pytest.fixture
+async def make_search_copy(
+    qdrant_url: str, qdrant_api_key: str
+) -> AsyncIterator[Callable[..., QdrantSearchCopy]]:
+    """`make_search_copy(데이터베이스 이름)`이 시험용 Qdrant에 붙은 사본 어댑터를 낸다. 이름을 안
+    주면 시험마다 다른 이름을 지어 앞머리가 겹치지 않는다. 끝나면 그 앞머리의 컬렉션을 지운다."""
+    made: list[QdrantSearchCopy] = []
+
+    def make(database_name: str | None = None) -> QdrantSearchCopy:
+        copy = QdrantSearchCopy(
+            qdrant_url, qdrant_api_key, database_name or f"rag_test_{uuid4().hex}"
+        )
+        made.append(copy)
+        return copy
+
+    try:
+        yield make
+    finally:
+        for copy in made:
+            await drop_own_collections(copy)
+            await copy.aclose()
+
+
 def _create_database(admin_url: str, name: str, template: str | None = None) -> None:
     query = sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name))
     if template is not None:
@@ -150,6 +197,9 @@ def build_test_settings(database_url: str, data_dir: Path, **overrides: object) 
         # 않는다(설정 객체는 경로만 든다. 기동 때 쓸 수 있는지 보는 것은 관리 명령의 일이다).
         "backup_dir": data_dir.with_name(f"{data_dir.name}-backups"),
         "allowed_hosts": ["localhost"],
+        # 듣는 것이 없는 포트다. Qdrant에 닿지 않아도 서버가 뜨는 것을 서버 시험이 함께 본다.
+        "qdrant_url": "http://127.0.0.1:1",
+        "qdrant_api_key": "test-qdrant-key",
         "default_embedding_url": "http://tei:80",
         "default_reranker_url": "http://reranker:80",
         **overrides,
@@ -263,6 +313,16 @@ def make_seeded_database(
 def seeded_database_url(make_seeded_database: Callable[[], str]) -> str:
     """기본 레코드가 든 데이터베이스 하나. 시험마다 새로 복제하고 끝나면 지운다."""
     return make_seeded_database()
+
+
+@pytest.fixture(autouse=True)
+def lock_order_violations(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """실제 PostgreSQL 의 작업 단위가 잠금 차례를 어기면 그 시험을 실패시킨다
+    (`tests/support/lock_order.py`, qdrant-search 09). 일부러 어기는 시험은 이 목록을 받아 확인하고
+    비운다."""
+    violations = watch_lock_order(monkeypatch)
+    yield violations
+    require_lock_order(violations)
 
 
 @pytest.fixture(autouse=True)
@@ -387,9 +447,10 @@ def _apply_command_environment(
     database_url: str, monkeypatch: pytest.MonkeyPatch, work_dir: Path
 ) -> None:
     """관리 명령은 환경 변수와 작업 폴더의 `.env`를 읽는다. 개발자 셸의 `RAG_*`와 `.env`가 시험을
-    바꾸지 못하게 지우고 빈 작업 폴더에서 돈다(시험이 쓰는 `RAG_TEST_DATABASE_URL`은 남긴다)."""
+    바꾸지 못하게 지우고 빈 작업 폴더에서 돈다(시험이 쓰는 `RAG_TEST_*` 주소와 키는 남긴다)."""
+    kept = (TEST_DATABASE_ENV, TEST_QDRANT_URL_ENV, TEST_QDRANT_API_KEY_ENV)
     for name in [name for name in os.environ if name.startswith("RAG_")]:
-        if name != TEST_DATABASE_ENV:
+        if name not in kept:
             monkeypatch.delenv(name)
     monkeypatch.chdir(work_dir)
     monkeypatch.setenv("RAG_DATABASE_URL", database_url)
@@ -399,6 +460,8 @@ def _apply_command_environment(
     backup_dir.mkdir()
     monkeypatch.setenv("RAG_BACKUP_DIR", str(backup_dir))
     monkeypatch.setenv("RAG_ALLOWED_HOSTS", "localhost")
+    monkeypatch.setenv("RAG_QDRANT_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("RAG_QDRANT_API_KEY", "test-qdrant-key")
     monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", "http://tei:80")
 
 

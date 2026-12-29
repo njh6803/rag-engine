@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 적어서 더하는 칸</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" class="flex flex-col gap-2" style="min-width: 0; color: var(--text); font-family: var(--sans);">
+<label for="{{ fieldId }}" class="text-small font-medium">{{ label }}</label>
+<div class="flex flex-wrap items-center gap-1" style="box-sizing: border-box; min-height: var(--control-h); padding: 3px; border: 1px solid {{ border }}; border-radius: var(--radius-m); background: var(--bg);">
+<sc-for list="{{ chips }}" as="c" hint-placeholder-count="2">
+<span class="flex items-center gap-1 text-small" style="height: 26px; box-sizing: border-box; padding: 0 2px 0 var(--spacing-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg-raised); font-family: {{ font }}; white-space: nowrap;">{{ c.name }}<button type="button" aria-label="{{ c.removeLabel }}" onClick="{{ c.remove }}" style="display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text-muted); cursor: pointer;"><x-import component-from-global-scope="AgentOsUi.Icon" name="x" size="14"></x-import></button></span>
+</sc-for>
+<input id="{{ fieldId }}" type="text" value="{{ draft }}" onChange="{{ setDraft }}" onKeyDown="{{ onKey }}" placeholder="{{ placeholder }}" aria-describedby="{{ helpId }}" class="text-body" style="flex: 1 1 96px; min-width: 96px; box-sizing: border-box; height: 28px; padding: 0 var(--spacing-2); border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text); font-family: inherit;">
+</div>
+<p id="{{ helpId }}" class="text-small text-text-muted" style="margin: 0;">{{ help }}</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"label": {"editor": null, "default": "접근 그룹"}, "fieldId": {"editor": null, "default": "tags"}, "values": {"editor": null, "default": null}, "placeholder": {"editor": null, "default": "예: 인사팀"}, "help": {"editor": null, "default": "적고 Enter를 누르면 추가됩니다."}, "mono": {"editor": "boolean", "default": false}, "invalid": {"editor": "boolean", "default": false}, "$preview": {"width": 480, "height": 100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const values = st.values ?? this.props.values ?? ['인사팀', '과장'];
+    const draft = st.draft ?? '';
+    const fieldId = this.props.fieldId ?? 'tags';
+    const add = () => {
+      const v = draft.trim();
+      if (!v) return;
+      this.setState({ values: values.includes(v) ? values : values.concat([v]), draft: '' });
+    };
+    return {
+      fieldId,
+      helpId: fieldId + '-help',
+      label: this.props.label ?? '접근 그룹',
+      help: this.props.help ?? '적고 Enter를 누르면 추가됩니다.',
+      placeholder: this.props.placeholder ?? '예: 인사팀',
+      font: this.props.mono ? 'var(--mono)' : 'var(--sans)',
+      border: this.props.invalid ? 'var(--danger)' : 'var(--border-control)',
+      draft,
+      setDraft: (e) => this.setState({ draft: e.target.value }),
+      onKey: (e) => {
+        if (e.key !== 'Enter' || (e.nativeEvent && e.nativeEvent.isComposing)) return;
+        e.preventDefault();
+        add();
+      },
+      chips: values.map((name) => ({
+        name,
+        removeLabel: name + ' 빼기',
+        remove: () => this.setState({ values: values.filter((v) => v !== name) })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

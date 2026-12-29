@@ -18,6 +18,9 @@ type JsonValue = None | bool | int | float | str | Sequence[JsonValue] | Mapping
 # `vector` 열의 HNSW 색인이 받는 차원의 상한이다(명세 "데이터 모델과 스키마").
 MAX_EMBEDDING_DIMENSIONS: Final = 2000
 
+# 인증 토큰 이름의 글자 수 상한. 관리 API와 `create-reader-token`이 같이 쓴다.
+TOKEN_NAME_MAX_LENGTH: Final = 200
+
 
 class SourceKind(StrEnum):
     """원천의 종류. 밀어 넣는 원천(`push`)은 클라이언트가 수집 API로 넣고, 가져오는 원천(`pull`)은
@@ -60,6 +63,66 @@ class ReindexReason(StrEnum):
     TOKENIZER_CHANGED = "tokenizer_changed"
     SCHEMA_CHANGED = "schema_changed"
     NO_CURRENT_VERSION = "no_current_version"
+
+
+class ReindexOutcome(StrEnum):
+    """끝난 재색인의 결과. `switched`는 새 색인으로 바뀐 것이고, `kept`는 새 설정의 조각을 만든
+    문서가 하나도 없어 옛 색인을 그대로 둔 것이다(qdrant-search 명세 "데이터 모델과
+    마이그레이션")."""
+
+    SWITCHED = "switched"
+    KEPT = "kept"
+
+
+class ChunkingField(StrEnum):
+    """재색인 기록이 "바뀐 청킹 설정의 칸"으로 적는 이름. 값은 `ChunkingConfig`의 칸 이름이고 선언
+    순서가 칸의 순서다."""
+
+    STRATEGY = "strategy"
+    MAX_TOKENS = "max_tokens"
+    OVERLAP_TOKENS = "overlap_tokens"
+
+
+@dataclass(frozen=True, slots=True)
+class FailureTally:
+    """한 버전에 실패로 적혔고 새 설정의 조각이 없는 문서를 오류 코드와 검색 여부로 묶은 것.
+    `searchable`은 그 버전에 옛 설정의 조각이 남은 문서다."""
+
+    error_code: ErrorCode | None
+    searchable: bool
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class FailureTotals:
+    """재색인 기록에 적는 실패의 두 수와 가장 많은 오류 코드(실패가 없으면 `None`)."""
+
+    searchable: int
+    missing: int
+    top_code: ErrorCode | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReindexMisses:
+    """재색인에서 새 조각을 만들지 못한 문서 가운데 지금도 그 버전에서 실패인 문서의 수. 옛 설정의
+    조각이 남아 검색되는 것(`searchable`)과 조각이 없는 것(`missing`)이다. `missing_by_model`은
+    `missing` 가운데 임베딩 모델을 바꾼 재색인이라 옛 설정의 조각을 쓰지 못했고 그 뒤로 내용이
+    바뀌지 않은 것이다."""
+
+    searchable: int
+    missing: int
+    missing_by_model: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReindexResult:
+    """끝난 재색인의 기록. 끝난 때의 값이라 뒤에 문서를 다시 수집해도 바뀌지 않는다."""
+
+    finished_at: datetime
+    outcome: ReindexOutcome
+    failed_searchable: int
+    failed_missing: int
+    top_failure_code: ErrorCode | None
 
 
 def reindex_reasons_text(reasons: Iterable[ReindexReason]) -> str:
@@ -110,6 +173,39 @@ class OverallStatus(StrEnum):
     DELETED = "deleted"
 
 
+class DocumentNotice(StrEnum):
+    """문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 "문서의 상태와 한 줄"). 글은
+    화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든
+    지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,
+    `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 모델이 바뀐 지식베이스에 기대서는
+    뒤의 둘을 말하지 않는다. 한 줄이 없는 문서는 값이 없다."""
+
+    OLD_SETTINGS = "old_settings"
+    STILL_SEARCHABLE = "still_searchable"
+    NOT_SEARCHABLE = "not_searchable"
+
+
+@dataclass(frozen=True, slots=True)
+class ChunkSummary:
+    """한 (문서, 버전)에 지금 있는 조각의 수와, 그 가운데 옛 설정의 조각이 있는지."""
+
+    count: int
+    old_settings: bool
+
+
+@dataclass(frozen=True, slots=True)
+class FailedDocumentTally:
+    """화면의 문서 상태가 실패인 문서 가운데 까닭(오류 코드)과 검색되는지가 같은 것의 수.
+    `searchable`은 검색이 보는 버전마다 조각이 있다는 뜻이고, 볼 버전이 없으면 거짓이다.
+    `by_model`은 검색되지 않는데, 조각이 없는 곳이 모두 임베딩 모델을 바꾼 재색인 때문이라는
+    뜻이다."""
+
+    error_code: ErrorCode
+    searchable: bool
+    by_model: bool
+    documents: int
+
+
 class IndexStateStatus(StrEnum):
     PENDING = "pending"
     INDEXED = "indexed"
@@ -117,11 +213,13 @@ class IndexStateStatus(StrEnum):
 
 
 class JobKind(StrEnum):
-    """작업의 종류 여덟. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
+    """작업의 종류 열. 색인 작업(`index_document`)만 문서를 가리키고 원천 단위 작업(`sync_source`,
     `delete_source`, `restore_source`, `move_source_group`)은 원천을 가리킨다. 정리 작업(`cleanup`),
     백업 작업(`backup`), 맞추기 작업(`reconcile_knowledge_base`)은 둘 다 가리키지 않는다. 맞추기
     작업은 지식베이스의 UUID를 옵션에 담는다(주인 없는 버전을 비우는 작업은 그 값을 비운다).
-    작업자가 색인 작업보다 먼저 꺼내는 일곱은 `NON_INDEX_JOB_KINDS`다."""
+    평가 작업(`run_evaluation`)과 판정 작업(`judge_evaluation`)도 문서와 원천을 가리키지 않고 평가
+    실행의 UUID를 옵션의 `run_id`에 담는다. 작업자가 색인 작업보다 먼저 꺼내는 아홉은
+    `NON_INDEX_JOB_KINDS`다."""
 
     INDEX_DOCUMENT = "index_document"
     SYNC_SOURCE = "sync_source"
@@ -131,6 +229,8 @@ class JobKind(StrEnum):
     CLEANUP = "cleanup"
     BACKUP = "backup"
     RECONCILE_KNOWLEDGE_BASE = "reconcile_knowledge_base"
+    RUN_EVALUATION = "run_evaluation"
+    JUDGE_EVALUATION = "judge_evaluation"
 
 
 # 작업자가 색인 작업보다 먼저 꺼내는 작업(명세 "작업 대기열").
@@ -143,11 +243,20 @@ NON_INDEX_JOB_KINDS: Final = frozenset(
         JobKind.CLEANUP,
         JobKind.BACKUP,
         JobKind.RECONCILE_KNOWLEDGE_BASE,
+        JobKind.RUN_EVALUATION,
+        JobKind.JUDGE_EVALUATION,
     }
 )
 
 # 맞추기 작업이 지식베이스의 UUID를 담는 옵션의 키.
 RECONCILE_KNOWLEDGE_BASE_OPTION: Final = "knowledge_base_id"
+
+# 평가 작업과 판정 작업이 옵션에 담는 평가 실행 UUID의 열쇠. 조건부 고유 색인
+# `uq_jobs_evaluation_run_queued`도 이 열쇠를 본다.
+EVALUATION_RUN_OPTION: Final = "run_id"
+
+# 평가와 판정. 작업자 하나는 이 둘을 합쳐 한 번에 하나만 돌린다.
+EVALUATION_JOB_KINDS: Final = frozenset({JobKind.RUN_EVALUATION, JobKind.JUDGE_EVALUATION})
 
 
 class JobStatus(StrEnum):
@@ -281,6 +390,9 @@ class KnowledgeBase:
     # 이 지식베이스가 리랭커를 쓰기로 했는지. 설치에서 리랭커를 뺐다가 다시 넣어도 기억한다. 리랭커
     # 주소와 모델은 설치가 정하고 이 값이 참일 때만 적힌다(ADR 0029).
     reranker_enabled: bool
+    # 이 지식베이스의 질의와 조각의 글을 설치 밖의 LLM으로 보내 관련성을 판정해도 되는지. 새
+    # 지식베이스는 늘 거짓으로 시작하고 수정으로만 켠다(eval-screen 명세 "LLM 관련성 판정").
+    llm_export_allowed: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,7 +410,12 @@ class IndexElements:
 @dataclass(frozen=True, slots=True)
 class IndexVersion:
     """색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다.
-    `knowledge_base_id`가 비면 삭제한 지식베이스의 버전, 곧 주인 없는 버전이다(상태는 `retired`)."""
+    `knowledge_base_id`가 비면 삭제한 지식베이스의 버전, 곧 주인 없는 버전이다(상태는 `retired`).
+
+    `reindex_reasons`와 `changed_chunking`은 재색인을 시작할 때, `reindex_result`는 끝날 때 적는다.
+    지식베이스를 만들 때의 첫 색인과 이 기록이 생기기 전에 끝난 버전은 셋 다 `None`이다. 올릴 때
+    돌고 있던 재색인은 앞의 둘만 `None`이고 결과는 적힌다. 빈 튜플은 `None`과 달리 까닭 없이
+    시작했다는 뜻이다."""
 
     id: UUID
     knowledge_base_id: UUID | None
@@ -312,6 +429,9 @@ class IndexVersion:
     status: IndexVersionStatus
     created_at: datetime
     retired_at: datetime | None
+    reindex_reasons: tuple[ReindexReason, ...] | None = None
+    changed_chunking: tuple[ChunkingField, ...] | None = None
+    reindex_result: ReindexResult | None = None
 
     @property
     def elements(self) -> IndexElements:
@@ -321,6 +441,13 @@ class IndexVersion:
             embedding_dimensions=self.embedding_dimensions,
             chunking_hash=self.chunking_hash,
             tokenizer_version=self.tokenizer_version,
+        )
+
+    def same_embedding(self, other: "IndexVersion") -> bool:
+        """임베딩 모델과 차원이 같은가. 같아야 한 버전의 벡터를 다른 버전에서 쓸 수 있다."""
+        return (self.embedding_model, self.embedding_dimensions) == (
+            other.embedding_model,
+            other.embedding_dimensions,
         )
 
 
@@ -488,7 +615,8 @@ class Chunk:
 class StoredChunk:
     """저장한 조각에서 읽은 칸. 키워드는 `tsvector`로 저장돼 만든 글이 없으므로 `Chunk`와 다르다.
     토크나이저 버전만 다른 버전이 임베딩을 그대로 복사하고 키워드만 다시 만들 때 쓴다.
-    `source_content_hash`는 조각을 만든 원본의 내용 해시다."""
+    `source_content_hash`는 조각을 만든 원본의 내용 해시다. `old_settings`는 재색인에서 새 조각을
+    만들지 못해 앞 색인 버전에서 옮겨 담은 조각이면 참이다."""
 
     ordinal: int
     text: str
@@ -496,6 +624,7 @@ class StoredChunk:
     location: ChunkLocation
     embedding: tuple[float, ...]
     source_content_hash: str
+    old_settings: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -545,6 +674,15 @@ class Job:
     source_id: UUID | None = None
     # 원천 단위 작업의 옵션(지금 동기화의 `apply_empty`, `reread`). 다른 종류에서는 빈 객체다.
     options: Mapping[str, JsonValue] = field(default_factory=lambda: dict[str, JsonValue]())
+
+    @property
+    def evaluation_run_id(self) -> UUID:
+        """평가 작업과 판정 작업이 가리키는 평가 실행. 다른 종류의 작업에서 부르면 코드의
+        잘못이다."""
+        value = self.options.get(EVALUATION_RUN_OPTION)
+        if not isinstance(value, str):
+            raise ValueError("평가 실행을 가리키지 않는 작업이다")
+        return UUID(value)
 
     @property
     def index_document_id(self) -> UUID:
@@ -698,14 +836,17 @@ class CandidateScan(StrEnum):
 class DiagnosedHit:
     """진단용 검색의 줄 하나. 후보(`hit`)에 단계마다의 순위를 더한 것이다. `ordinal`은 그 문서
     안에서 조각의 순번이고, `vector_rank`와 `keyword_rank`는 그 쪽 후보에 들지 못했으면 `None`이다.
-    `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 리랭크 점수는 `hit`에 평가
-    유스케이스가 `dataclasses.replace`로 붙인다."""
+    `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 합친 점수는 `hit.rrf_score`다.
+    `vector_score`는 질의 벡터와의 코사인 유사도(1에서 코사인 거리를 뺀 값)이고 `keyword_score`는
+    키워드 순위를 매긴 `ts_rank_cd` 값이며, 그 쪽 후보에 들지 못했으면 `None`이다."""
 
     hit: SearchHit
     ordinal: int
     vector_rank: int | None
     keyword_rank: int | None
     fused_rank: int
+    vector_score: float | None = None
+    keyword_score: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

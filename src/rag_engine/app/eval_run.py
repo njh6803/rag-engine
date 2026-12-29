@@ -1,8 +1,11 @@
-"""평가 유스케이스: 빠른 실행과 전체 실행(티켓 search-eval 04, 05, 06, 명세 "진단용 검색과 단계").
+"""평가 유스케이스: 빠른 실행과 전체 실행(티켓 search-eval 04, 05, 06, 명세 "진단용 검색과 단계",
+eval-screen 티켓 02).
 
-질의마다 실제 검색과 같은 준비를 한다. 기본 지식베이스의 현재 버전에 적힌 모델·차원으로 질의를
+질의마다 실제 검색과 같은 준비를 한다. 받은 지식베이스의 현재 버전에 적힌 모델·차원으로 질의를
 임베딩하고, 같은 키워드 토크나이저로 토큰을 뽑고, 설정의 후보 수와 `CandidateScan.EXACT`로
-`diagnose_candidates`를 한 번 부른다. 단계의 순위는 그 한 번의 결과에서 만든다. 벡터만은
+`diagnose_candidates`를 부른다. 단계의 순위는 한 번의 결과에서 만든다. 그 앞뒤로 기대 근거의
+문서가 바뀌었으면 검색부터 다시 하고, 처음 것을 넣어 세 번까지만 읽는다(`_search_and_read`,
+eval-screen 티켓 11). 벡터만은
 `vector_rank` 순, 키워드만은 `keyword_rank` 순, 합친 뒤는 `fused_rank`가 후보 수 이하인 줄의 그
 순위다. 키워드 토큰이 빈 질의는 키워드만 단계에서 결과가 없는 것으로 센다.
 
@@ -19,13 +22,16 @@
 
 검색 유스케이스를 부르지 않고 같은 준비(지식베이스와 현재 버전 읽기, 질의 임베딩)를 이 모듈에서
 따로 한다. 검색 유스케이스는 `top_k`로 자른 결과만 돌려주어 단계의 순위를 주지 못하고, 시간
-제한은 평가가 재는 것(품질)이 아니다. 지식베이스는 기본 지식베이스("기본" 표시가 선 것)의 현재 버전
-하나다. 질의를 임베딩하는 끝점은 호출하는 쪽이 건넨 `embedder_for`가 정한다. 평가는 버전에 적힌
-끝점이 아니라 환경의 끝점을 쓴다. `inspect`(`eval_inspect`)는 `Evaluator`(`open_evaluator`)를
-거쳐 같은 준비 함수(`read_evaluation_index`, `prepare_query`, `diagnose`, `rerank_candidates`)를
-쓴다.
+제한은 평가가 재는 것(품질)이 아니다. 질의를 임베딩하는 끝점은 호출하는 쪽이 건넨 `embedder_for`가
+정한다. 명령줄 도구는 버전에 적힌 끝점이 아니라 환경의 끝점을 쓴다. 임베딩과 리랭크의 일시 실패와
+영구 실패는 바꾸지 않고 올린다. 그 실패를 무엇이라고 알릴지는 부르는 쪽이 정한다.
 
-평가 도중 버전이 전환되면(`is_current`가 거짓) 평가를 `EvalRunError`로 끝낸다. 평가는 고정된 색인
+질의 하나를 재는 길은 `open_evaluator`가 낸 `Evaluator.measure`다. 부르는 쪽은 질의와 질의 사이에
+결과를 저장하거나 멈출 수 있다. 그사이에 문서가 다시 파싱되거나 색인될 수 있어, 기대 근거의 문서에서
+읽는 쪽 번호와 조각은 질의를 잴 때, 검색 바로 뒤에 읽은 것이다(`_DocumentReads`). 명령줄 도구의
+`run` (`run_fast_evaluation`, `run_full_evaluation`)과 `inspect`(`eval_inspect`)가 같은 길을 쓴다.
+
+평가 도중 버전이 전환되면(`is_current`가 거짓) `IndexVersionChanged`를 올린다. 평가는 고정된 색인
 하나를 재는 일이라 다시 하지 않는다. 질의의 글과 조각의 글은 보고서에 싣지 않고 식별자와 순위만
 싣는다(원칙 V).
 
@@ -35,18 +41,29 @@ LLM 관련성 판정(티켓 search-eval 12)은 마지막 단계(빠른 실행은
 파일에는 해시와 식별자만 나간다.
 """
 
+import asyncio
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-from rag_engine.app.default_records import DEFAULT_NAME
-from rag_engine.app.eval_metrics import TOP_K, BlockPages, reaches
+from rag_engine.app.eval_metrics import (
+    TOP_K,
+    BlockPages,
+    DocumentRef,
+    QueryScore,
+    document_of,
+    is_from_expected_document,
+    reaches,
+    score_query,
+)
 from rag_engine.app.eval_misses import (
     ChunkRef,
     MissCause,
     classify_miss,
+    hit_document,
     reaching_chunks,
     word_overlap,
 )
@@ -54,13 +71,14 @@ from rag_engine.app.eval_stages import FAST_STAGES, Stage
 from rag_engine.domain.entities import (
     CandidateScan,
     DiagnosedHit,
+    Document,
     IndexElements,
+    IndexState,
     IndexVersion,
     KnowledgeBase,
     SearchFilter,
     SearchQuery,
 )
-from rag_engine.domain.errors import PermanentFailure, TransientFailure
 from rag_engine.domain.eval_set import (
     EvalFilter,
     EvalQuery,
@@ -69,13 +87,24 @@ from rag_engine.domain.eval_set import (
     PageEvidence,
 )
 from rag_engine.domain.index_text import compose_index_text
-from rag_engine.domain.ports import Embedder, EmbedderFor, KeywordTokenizer, Reranker, UnitOfWork
+from rag_engine.domain.ports import (
+    Embedder,
+    EmbedderFor,
+    KeywordTokenizer,
+    Reranker,
+    Transaction,
+    UnitOfWork,
+)
 
 type Reach = tuple[frozenset[int], ...]
 
 
 # LLM 판정이 보는 순위의 깊이(명세 "LLM 관련성 판정"). 지표의 가장 깊은 순위(@10)와 같다.
 JUDGED_TOP: Final = 10
+
+# 검색과 쪽 번호·조각 읽기를 한 벌로 읽는 횟수의 상한(처음 것 포함). 그 사이에 문서가 바뀌었으면
+# 처음부터 다시 읽는다.
+_READ_ATTEMPTS: Final = 3
 
 
 def sha256_text(text: str) -> str:
@@ -85,6 +114,11 @@ def sha256_text(text: str) -> str:
 
 class EvalRunError(Exception):
     """평가를 끝까지 하지 못한 까닭. 메시지는 값이 아니라 까닭만 싣는다."""
+
+
+class IndexVersionChanged(EvalRunError):
+    """평가하는 사이 지식베이스의 현재 색인 버전이 바뀌었다. 부르는 쪽이 다른 실패와 가려
+    받는다."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,19 +179,29 @@ class FilterScanProbe:
 class QueryOutcome:
     """질의 하나의 단계별 결과. `reach[단계][i]`는 그 단계에서 순위 `i + 1`인 조각이 닿은 기대
     근거의 번호(질문의 기대 근거 안의 자리) 집합이다. `expected`는 그 질문의 기대 근거 수다.
-    `scored`는 전체 실행에서만 있고(빠른 실행은 `None`, 후보가 하나도 없었던 전체 실행은 빈 튜플),
-    합친 뒤의 후보 전부를 리랭크 뒤 순위 순으로 담는다. `top`은 마지막 단계의 상위 10개 조각이고
-    순위 순이다. `miss`는 마지막 단계에서 놓친 질의에만 있고 `filter_probe`는 필터가 붙은 질의에만
-    있다."""
+    `from_expected_document[단계][i]`는 그 조각이 기대 근거의 문서에서 나왔는지다(`reach`와 같은
+    순위). `scored`는 전체 실행에서만 있고(빠른 실행은 `None`, 후보가 하나도 없었던 전체 실행은 빈
+    튜플), 합친 뒤의 후보 전부를 리랭크 뒤 순위 순으로 담는다. `top`은 마지막 단계의 상위 10개
+    조각이고 순위 순이다. `miss`는 마지막 단계에서 놓친 질의에만 있고 `filter_probe`는 필터가 붙은
+    질의에만 있다."""
 
     query_list: str
     evidence_id: str
     expected: int
     reach: dict[Stage, Reach]
+    from_expected_document: dict[Stage, tuple[bool, ...]]
     scored: tuple[ScoredCandidate, ...] | None = None
     top: tuple[TopPassage, ...] = ()
     miss: QueryMiss | None = None
     filter_probe: FilterScanProbe | None = None
+
+    def score(self, stage: Stage) -> QueryScore:
+        """`stage`의 점수."""
+        return score_query(
+            self.reach[stage],
+            expected=self.expected,
+            from_expected_document=self.from_expected_document[stage],
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,14 +220,10 @@ class EvalRunResult:
 
 @dataclass(frozen=True, slots=True)
 class EvaluationIndex:
-    """평가가 재는 색인 하나: 기본 지식베이스와 그 현재 버전, 기본 원천의 ID, 조각 수, 쪽으로 적은
-    기대 근거가 가리키는 문서의 블록 쪽 번호다."""
+    """평가가 재는 색인 하나: 지식베이스와 평가를 열 때의 현재 버전이다."""
 
     knowledge_base: KnowledgeBase
     version: IndexVersion
-    source_id: UUID
-    summary: IndexSummary
-    pages: BlockPages
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,42 +236,176 @@ class PreparedQuery:
 
 
 async def run_fast_evaluation(
-    deps: EvalRunDeps, eval_set: EvalSet, *, candidates: int
+    deps: EvalRunDeps,
+    eval_set: EvalSet,
+    *,
+    knowledge_base_id: UUID,
+    source_name: str,
+    candidates: int,
 ) -> EvalRunResult:
-    """질의 목록의 모든 질의를 합친 뒤까지 평가한다. `candidates`는 `config.json`의
-    `search_candidates`다."""
-    return await _evaluate(deps, eval_set, candidates=candidates, reranker=None)
+    """질의 목록의 모든 질의를 합친 뒤까지 평가한다. `source_name`은 묶음의 문서가 든 원천이고
+    `candidates`는 `config.json`의 `search_candidates`다."""
+    return await _evaluate(
+        deps,
+        eval_set,
+        knowledge_base_id=knowledge_base_id,
+        source_name=source_name,
+        candidates=candidates,
+        reranker=None,
+    )
 
 
 async def run_full_evaluation(
-    deps: EvalRunDeps, reranker: Reranker, eval_set: EvalSet, *, candidates: int
+    deps: EvalRunDeps,
+    reranker: Reranker,
+    eval_set: EvalSet,
+    *,
+    knowledge_base_id: UUID,
+    source_name: str,
+    candidates: int,
 ) -> EvalRunResult:
     """질의 목록의 모든 질의를 리랭크 뒤까지 평가한다. 합친 뒤의 후보 전부를 실제 검색과 같은
     `Reranker` 포트로 채점한다. 리랭커의 모델은 지식베이스가 아니라 `config.json`의
     `reranker_model`이라, 포트를 지을 때 호출하는 쪽이 정한다."""
-    return await _evaluate(deps, eval_set, candidates=candidates, reranker=reranker)
+    return await _evaluate(
+        deps,
+        eval_set,
+        knowledge_base_id=knowledge_base_id,
+        source_name=source_name,
+        candidates=candidates,
+        reranker=reranker,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ReadDocument:
+    """기대 근거의 문서 하나에서 읽은 것. 조각은 잰 색인 버전의 것이고 순번 순이다."""
+
+    document_id: UUID
+    title: str
+    chunks: list[ChunkRef]
+
+
+@dataclass(frozen=True, slots=True)
+class _SearchRead:
+    """진단용 검색의 줄과 그때 색인에서 읽은 것 한 벌."""
+
+    hits: tuple[DiagnosedHit, ...]
+    filter_probe: FilterScanProbe | None
+    pages: BlockPages
+    documents: dict[DocumentRef, ReadDocument]
+
+
+@dataclass(frozen=True, slots=True)
+class _ChunkStamp:
+    """읽어 둔 조각이 아직 맞는지 가리는 값. 하나라도 다르면 다시 읽는다."""
+
+    document_id: UUID
+    parsed_at: datetime | None
+    state: IndexState | None
+    chunk_count: int
 
 
 @dataclass(slots=True)
-class _DocumentChunks:
-    """놓친 질의가 기대한 문서의 조각 목록. 문서마다 한 번만 읽는다."""
+class _DocumentReads:
+    """기대 근거의 문서에서 읽은 블록의 쪽 번호와 조각을 들어 둔다. 질의마다 문서의 지금 상태를
+    보고, 파싱한 때가 같으면 들어 둔 것을 쓴다. 조각은 색인 상태와 조각 수도 같아야 한다. 임베딩이
+    일시 실패한 색인은 파싱 결과만 새로 남기고, 다시 시도는 파싱한 때가 그대로인 채 조각만 바꾼다.
+    지식베이스에서 그룹을 빼면 색인 상태를 먼저 지우고 조각은 맞추기 작업이 나중에 지우므로, 상태가
+    그대로인 채 조각 수만 준다."""
 
     deps: EvalRunDeps
-    index: EvaluationIndex
-    cache: dict[str, list[ChunkRef]] = field(default_factory=dict[str, list[ChunkRef]])
+    version_id: UUID
+    _pages: dict[DocumentRef, tuple[tuple[UUID, datetime], dict[int, int | None]]] = field(
+        default_factory=dict[DocumentRef, tuple[tuple[UUID, datetime], dict[int, int | None]]]
+    )
+    _chunks: dict[DocumentRef, tuple[_ChunkStamp, list[ChunkRef]]] = field(
+        default_factory=dict[DocumentRef, tuple[_ChunkStamp, list[ChunkRef]]]
+    )
 
-    async def get(self, key: str) -> list[ChunkRef]:
-        if key not in self.cache:
-            self.cache[key] = await self._read(key)
-        return self.cache[key]
-
-    async def _read(self, key: str) -> list[ChunkRef]:
+    async def pages(self, refs: Iterable[DocumentRef]) -> BlockPages:
+        """문서마다 최신 파싱 결과의 블록 쪽 번호. 문서가 없거나 지워졌거나 파싱 결과가 없으면
+        그 문서는 들지 않는다."""
+        found: dict[DocumentRef, dict[int, int | None]] = {}
         async with self.deps.unit_of_work.begin() as transaction:
-            document = await transaction.documents.get_by_key(self.index.source_id, key)
-            if document is None or document.deleted_at is not None:
-                return []
-            stored = await transaction.index.list_chunks(document.id, self.index.version.id)
-        return [ChunkRef(chunk.ordinal, chunk.text, chunk.location.block_range) for chunk in stored]
+            for ref in refs:
+                document = await _find_document(transaction, ref)
+                if document is None:
+                    continue
+                parsed_at = await transaction.documents.get_parsed_at(document.id)
+                if parsed_at is None:
+                    continue
+                kept = self._pages.get(ref)
+                if kept is None or kept[0] != (document.id, parsed_at):
+                    content = await transaction.documents.get_content(document.id)
+                    if content is None:
+                        continue
+                    kept = (
+                        (document.id, content.parsed_at),
+                        {block.ordinal: block.page for block in content.blocks},
+                    )
+                    self._pages[ref] = kept
+                found[ref] = kept[1]
+        return found
+
+    async def documents(self, refs: Iterable[DocumentRef]) -> dict[DocumentRef, ReadDocument]:
+        """문서마다 이 버전의 조각. 문서가 없거나 지워졌으면 그 문서는 들지 않는다."""
+        found: dict[DocumentRef, ReadDocument] = {}
+        async with self.deps.unit_of_work.begin() as transaction:
+            for ref in refs:
+                document = await _find_document(transaction, ref)
+                if document is None:
+                    continue
+                # 열쇠를 조각보다 먼저 읽는다. 그사이 조각이 바뀌면 다음 질의가 다시 읽는다.
+                stamp = await self._stamp(transaction, document)
+                kept = self._chunks.get(ref)
+                if kept is None or kept[0] != stamp:
+                    stored = await transaction.index.list_chunks(document.id, self.version_id)
+                    kept = (
+                        stamp,
+                        [
+                            ChunkRef(
+                                chunk.ordinal,
+                                chunk.text,
+                                chunk.location.block_range,
+                                chunk.location.section,
+                            )
+                            for chunk in stored
+                        ],
+                    )
+                    self._chunks[ref] = kept
+                found[ref] = ReadDocument(document.id, document.title, kept[1])
+        return found
+
+    async def stamps(self, refs: Iterable[DocumentRef]) -> dict[DocumentRef, _ChunkStamp | None]:
+        """문서마다 지금의 파싱한 때와 색인 상태. 앞뒤로 견주어, 그 사이에 문서가 다시 파싱되거나
+        색인됐는지 본다. 문서가 없거나 지워졌으면 `None`이다."""
+        found: dict[DocumentRef, _ChunkStamp | None] = {}
+        async with self.deps.unit_of_work.begin() as transaction:
+            for ref in refs:
+                document = await _find_document(transaction, ref)
+                found[ref] = None if document is None else await self._stamp(transaction, document)
+        return found
+
+    async def _stamp(self, transaction: Transaction, document: Document) -> _ChunkStamp:
+        return _ChunkStamp(
+            document.id,
+            await transaction.documents.get_parsed_at(document.id),
+            await transaction.index.get_state(document.id, self.version_id),
+            await transaction.index.count_chunks(document.id, self.version_id),
+        )
+
+
+async def _find_document(transaction: Transaction, ref: DocumentRef) -> Document | None:
+    """(원천 이름, 키)의 문서. 없거나 문서나 원천에 지움 표시가 있으면 `None`이다."""
+    source_name, key = ref
+    source = await transaction.catalog.get_source(source_name)
+    if source is None or source.deleted_at is not None:
+        return None
+    document = await transaction.documents.get_by_key(source.id, key)
+    if document is None or document.deleted_at is not None:
+        return None
+    return document
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,45 +421,115 @@ class RankedQuery:
 
 
 @dataclass(frozen=True, slots=True)
+class Measurement:
+    """질의 하나를 잰 결과. `ranked`는 단계마다의 순위와 점수이고, `outcome`은 그 순위가 닿은
+    기대 근거와 놓친 질의의 떨어진 곳이다. `documents`는 기대 근거의 문서 가운데 지금 있는 것이고
+    `pages`는 쪽으로 적은 기대 근거의 문서의 블록 쪽 번호다."""
+
+    ranked: RankedQuery
+    outcome: QueryOutcome
+    documents: Mapping[DocumentRef, ReadDocument]
+    pages: BlockPages
+
+
+@dataclass(frozen=True, slots=True)
 class Evaluator:
-    """평가가 재는 색인 하나에 대해 질의를 평가한다. `reranker`가 없으면 합친 뒤까지, 있으면
-    리랭크 뒤까지가 마지막 단계다. `inspect`도 같은 순위를 쓴다."""
+    """평가가 재는 색인 하나에 대해 질의를 하나씩 잰다. `reranker`가 없으면 합친 뒤까지,
+    있으면 리랭크 뒤까지가 마지막 단계다."""
 
     deps: EvalRunDeps
     index: EvaluationIndex
     embedder: Embedder
     reranker: Reranker | None
     candidates: int
-    chunks: _DocumentChunks
+    reads: _DocumentReads
 
     @property
     def last_stage(self) -> Stage:
         return Stage.FUSED if self.reranker is None else Stage.RERANK
 
-    async def rank(self, query: EvalQuery) -> RankedQuery:
-        """질의를 임베딩하고 진단용 검색을 한 번 불러 단계마다의 순위를 만든다."""
+    async def measure(self, query_list: str, item: EvidenceItem, query: EvalQuery) -> Measurement:
+        """질의 하나를 재고 결과 하나를 낸다. 색인 버전이 바뀌었으면 `IndexVersionChanged`다.
+        임베딩과 리랭크의 실패는 그대로 올린다."""
         prepared = await prepare_query(self.deps, self.embedder, query)
-        hits = await diagnose(
-            self.deps, self.index, prepared, candidates=self.candidates, scan=CandidateScan.EXACT
+        expected = dict.fromkeys(document_of(expectation) for expectation in item.evidence)
+        paged = dict.fromkeys(
+            document_of(expectation)
+            for expectation in item.evidence
+            if isinstance(expectation, PageEvidence)
         )
+        # 리랭크는 오래 걸릴 수 있어, 색인을 읽는 일(HNSW 비교 검색, 쪽 번호, 조각)을 그 앞에서
+        # 한다.
+        read = await self._search_and_read(prepared, expected, paged)
+        ranked = await self._rank(prepared, read.hits)
+        chunks = {ref: document.chunks for ref, document in read.documents.items()}
+        outcome = await self._outcome(
+            query_list, item, ranked, read.pages, chunks, read.filter_probe
+        )
+        return Measurement(ranked, outcome, read.documents, read.pages)
+
+    async def _search_and_read(
+        self,
+        prepared: PreparedQuery,
+        expected: Iterable[DocumentRef],
+        paged: Iterable[DocumentRef],
+    ) -> _SearchRead:
+        """진단용 검색과 색인 읽기를 한 벌로 낸다. 둘은 작업 단위가 달라, 그 사이에 기대 근거의
+        문서가 다시 파싱되거나 색인되면 옛 검색 줄에 새 쪽 번호와 조각을 대게 된다. 앞뒤의
+        열쇠가 다르면 다시 읽는다. 문서가 쉬지 않고 바뀌면 마지막에 읽은 것을 쓴다."""
+        attempt = 1
+        while True:
+            before = await self.reads.stamps(expected)
+            hits = await diagnose(
+                self.deps,
+                self.index,
+                prepared,
+                candidates=self.candidates,
+                scan=CandidateScan.EXACT,
+            )
+            read = _SearchRead(
+                hits,
+                await self._probe_filter(prepared, hits),
+                await self.reads.pages(paged),
+                await self.reads.documents(expected),
+            )
+            if attempt == _READ_ATTEMPTS or await self.reads.stamps(expected) == before:
+                return read
+            attempt += 1
+
+    async def _rank(self, prepared: PreparedQuery, hits: tuple[DiagnosedHit, ...]) -> RankedQuery:
+        """진단용 검색의 줄로 단계마다의 순위를 만든다. 리랭커가 있으면 리랭크 뒤를 더한다."""
         rankings = {
             stage: tuple(stage_ranking(hits, stage, prepared.keywords, self.candidates))
             for stage in FAST_STAGES
         }
         scores: tuple[float, ...] | None = None
         if self.reranker is not None:
-            ranked = await rerank_candidates(self.reranker, query.query, rankings[Stage.FUSED])
+            ranked = await rerank_candidates(
+                self.reranker, prepared.query.query, rankings[Stage.FUSED]
+            )
             rankings[Stage.RERANK] = tuple(hit for hit, _ in ranked)
             scores = tuple(score for _, score in ranked)
         return RankedQuery(prepared, hits, rankings, scores)
 
-    async def outcome(
-        self, query_list: str, item: EvidenceItem, ranked: RankedQuery
+    async def _outcome(
+        self,
+        query_list: str,
+        item: EvidenceItem,
+        ranked: RankedQuery,
+        pages: BlockPages,
+        chunks: dict[DocumentRef, list[ChunkRef]],
+        filter_probe: FilterScanProbe | None,
     ) -> QueryOutcome:
-        """순위에서 질의의 결과를 만든다. 마지막 단계에서 놓쳤으면 탈락 지점과 낱말 겹침을, 필터가
-        붙은 질의면 HNSW 계획의 벡터 후보 수를 더한다."""
-        pages = self.index.pages
+        """순위에서 질의의 결과를 만든다. 마지막 단계에서 놓쳤으면 탈락 지점과 낱말 겹침을
+        더한다."""
         reach = {stage: _reach(item, ranking, pages) for stage, ranking in ranked.rankings.items()}
+        from_expected_document = {
+            stage: tuple(
+                is_from_expected_document(item.evidence, hit_document(hit)) for hit in ranking
+            )
+            for stage, ranking in ranked.rankings.items()
+        }
         scored: tuple[ScoredCandidate, ...] | None = None
         if ranked.scores is not None:
             scored = tuple(
@@ -294,29 +538,40 @@ class Evaluator:
             )
         query = ranked.prepared.query
         missed = not any(reach[self.last_stage][:TOP_K])
+        miss = (
+            await self._analyze_miss(item, query.query, ranked.hits, pages, chunks)
+            if missed
+            else None
+        )
         return QueryOutcome(
             query_list=query_list,
             evidence_id=query.evidence_id,
             expected=len(item.evidence),
             reach=reach,
+            from_expected_document=from_expected_document,
             scored=scored,
             top=top_passages(query.query, ranked.rankings[self.last_stage], reach[self.last_stage]),
-            miss=await self._analyze_miss(item, query.query, ranked.hits) if missed else None,
-            filter_probe=await self._probe_filter(ranked.prepared, ranked.hits),
+            miss=miss,
+            filter_probe=filter_probe,
         )
 
     async def _analyze_miss(
-        self, item: EvidenceItem, query: str, hits: Sequence[DiagnosedHit]
+        self,
+        item: EvidenceItem,
+        query: str,
+        hits: Sequence[DiagnosedHit],
+        pages: BlockPages,
+        chunks: dict[DocumentRef, list[ChunkRef]],
     ) -> QueryMiss:
-        keys = dict.fromkeys(expectation.document for expectation in item.evidence)
-        chunks = {key: await self.chunks.get(key) for key in keys}
         cause = classify_miss(
-            reaching_chunks(item, chunks, self.index.pages),
+            reaching_chunks(item, chunks, pages),
             hits,
             candidates=self.candidates,
             last_stage=self.last_stage,
         )
-        return QueryMiss(cause, word_overlap(item, query, self.deps.tokenize_keywords))
+        # 낱말 겹침도 형태소 분석을 부르므로 스레드에서 돈다.
+        overlap = await asyncio.to_thread(word_overlap, item, query, self.deps.tokenize_keywords)
+        return QueryMiss(cause, overlap)
 
     async def _probe_filter(
         self, prepared: PreparedQuery, exact_hits: Sequence[DiagnosedHit]
@@ -337,17 +592,17 @@ def _vector_candidates(hits: Sequence[DiagnosedHit]) -> int:
 
 
 async def open_evaluator(
-    deps: EvalRunDeps, eval_set: EvalSet, *, candidates: int, reranker: Reranker | None
+    deps: EvalRunDeps, knowledge_base_id: UUID, *, candidates: int, reranker: Reranker | None
 ) -> Evaluator:
-    """기본 지식베이스의 현재 버전을 읽고 그 버전의 모델로 질의를 임베딩하는 평가자를 만든다."""
-    index = await read_evaluation_index(deps, eval_set)
+    """지식베이스의 현재 버전을 읽고 그 버전의 모델로 질의를 임베딩하는 평가자를 만든다."""
+    index = await read_evaluation_index(deps, knowledge_base_id)
     return Evaluator(
         deps=deps,
         index=index,
         embedder=deps.embedder_for(index.version),
         reranker=reranker,
         candidates=candidates,
-        chunks=_DocumentChunks(deps, index),
+        reads=_DocumentReads(deps, index.version.id),
     )
 
 
@@ -360,16 +615,42 @@ def find_evidence(eval_set: EvalSet, evidence_id: str) -> EvidenceItem:
 
 
 async def _evaluate(
-    deps: EvalRunDeps, eval_set: EvalSet, *, candidates: int, reranker: Reranker | None
+    deps: EvalRunDeps,
+    eval_set: EvalSet,
+    *,
+    knowledge_base_id: UUID,
+    source_name: str,
+    candidates: int,
+    reranker: Reranker | None,
 ) -> EvalRunResult:
-    evaluator = await open_evaluator(deps, eval_set, candidates=candidates, reranker=reranker)
+    evaluator = await open_evaluator(
+        deps, knowledge_base_id, candidates=candidates, reranker=reranker
+    )
+    version = evaluator.index.version
+    summary = IndexSummary(
+        elements=version.elements,
+        chunks=await _count_chunks(deps, version.id, source_name, eval_set),
+    )
     outcomes: list[QueryOutcome] = []
     for query_list in eval_set.query_lists:
         for query in query_list.queries:
             item = find_evidence(eval_set, query.evidence_id)
-            ranked = await evaluator.rank(query)
-            outcomes.append(await evaluator.outcome(query_list.name, item, ranked))
-    return EvalRunResult(index=evaluator.index.summary, outcomes=tuple(outcomes))
+            measured = await evaluator.measure(query_list.name, item, query)
+            outcomes.append(measured.outcome)
+    return EvalRunResult(index=summary, outcomes=tuple(outcomes))
+
+
+async def _count_chunks(
+    deps: EvalRunDeps, version_id: UUID, source_name: str, eval_set: EvalSet
+) -> int:
+    """묶음의 문서가 이 버전에 가진 조각 수. 보고서의 색인 칸에 싣는다."""
+    async with deps.unit_of_work.begin() as transaction:
+        chunks = 0
+        for listed in eval_set.documents:
+            document = await _find_document(transaction, (source_name, listed.key))
+            if document is not None:
+                chunks += await transaction.index.count_chunks(document.id, version_id)
+    return chunks
 
 
 def top_passages(
@@ -395,12 +676,11 @@ def top_passages(
 
 
 async def prepare_query(deps: EvalRunDeps, embedder: Embedder, query: EvalQuery) -> PreparedQuery:
-    """질의를 현재 버전의 모델로 임베딩하고 키워드 토큰을 뽑는다."""
-    try:
-        (vector,) = await embedder.embed([query.query])
-    except (TransientFailure, PermanentFailure):
-        raise EvalRunError("질의를 임베딩하지 못했다") from None
-    return PreparedQuery(query, vector, tuple(deps.tokenize_keywords(query.query)))
+    """질의를 현재 버전의 모델로 임베딩하고 키워드 토큰을 뽑는다. 토큰화는 CPU를 써서 운영
+    검색처럼 스레드로 넘긴다."""
+    (vector,) = await embedder.embed([query.query])
+    keywords = await asyncio.to_thread(deps.tokenize_keywords, query.query)
+    return PreparedQuery(query, vector, tuple(keywords))
 
 
 async def diagnose(
@@ -411,7 +691,7 @@ async def diagnose(
     candidates: int,
     scan: CandidateScan,
 ) -> tuple[DiagnosedHit, ...]:
-    """진단용 검색을 한 번 부른다. 버전이 그사이 전환되었으면 `EvalRunError`다."""
+    """진단용 검색을 한 번 부른다. 버전이 그사이 전환되었으면 `IndexVersionChanged`다."""
     async with deps.unit_of_work.begin() as transaction:
         diagnosis = await transaction.index.diagnose_candidates(
             SearchQuery(
@@ -426,59 +706,30 @@ async def diagnose(
             scan=scan,
         )
     if not diagnosis.is_current:
-        raise EvalRunError("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")
+        raise IndexVersionChanged("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")
     return diagnosis.hits
 
 
 async def rerank_candidates(
     reranker: Reranker, query: str, fused: Sequence[DiagnosedHit]
 ) -> list[tuple[DiagnosedHit, float]]:
-    """합친 뒤의 후보 전부를 리랭크한다. 후보가 없으면 리랭커를 부르지 않는다. 실패하면 점수를
-    조용히 비우지 않고 평가를 끝낸다. 서버의 오류 메시지는 옮기지 않는다."""
+    """합친 뒤의 후보 전부를 리랭크한다. 후보가 없으면 리랭커를 부르지 않는다. 실패는 그대로
+    올린다. 점수를 조용히 비우지 않는다."""
     if not fused:
         return []
-    try:
-        scores = await reranker.rerank(query, rerank_texts(fused))
-    except (TransientFailure, PermanentFailure):
-        raise EvalRunError("후보를 리랭크하지 못했다") from None
-    return rerank_ranking(fused, scores)
+    return rerank_ranking(fused, await reranker.rerank(query, rerank_texts(fused)))
 
 
-async def read_evaluation_index(deps: EvalRunDeps, eval_set: EvalSet) -> EvaluationIndex:
-    """기본 지식베이스와 그 현재 버전과 조각 수를 읽는다. 버전이 없으면 색인되지 않은 것이다. 쪽으로
-    적은 기대 근거가 가리키는 문서는 최신 파싱 결과에서 블록의 쪽 번호도 읽는다."""
-    page_keys = {
-        expectation.document
-        for item in eval_set.evidence
-        for expectation in item.evidence
-        if isinstance(expectation, PageEvidence)
-    }
-    pages: dict[str, dict[int, int | None]] = {}
+async def read_evaluation_index(deps: EvalRunDeps, knowledge_base_id: UUID) -> EvaluationIndex:
+    """지식베이스와 그 현재 버전을 읽는다. 버전이 없으면 색인되지 않은 것이다."""
     async with deps.unit_of_work.begin() as transaction:
         catalog = transaction.catalog
-        knowledge_base = await catalog.get_default_knowledge_base()
-        source = await catalog.get_source(DEFAULT_NAME)
+        knowledge_base = await catalog.get_knowledge_base_by_id(knowledge_base_id)
         current_id = None if knowledge_base is None else knowledge_base.current_index_version_id
         version = None if current_id is None else await catalog.get_index_version(current_id)
-        if knowledge_base is None or source is None or version is None:
-            raise EvalRunError("기본 지식베이스의 현재 버전이 없다. 먼저 index를 친다")
-        chunks = 0
-        for listed in eval_set.documents:
-            document = await transaction.documents.get_by_key(source.id, listed.key)
-            if document is None or document.deleted_at is not None:
-                continue
-            chunks += await transaction.index.count_chunks(document.id, version.id)
-            if listed.key in page_keys:
-                content = await transaction.documents.get_content(document.id)
-                if content is not None:
-                    pages[listed.key] = {block.ordinal: block.page for block in content.blocks}
-    return EvaluationIndex(
-        knowledge_base=knowledge_base,
-        version=version,
-        source_id=source.id,
-        summary=IndexSummary(elements=version.elements, chunks=chunks),
-        pages=pages,
-    )
+    if knowledge_base is None or version is None:
+        raise EvalRunError("지식베이스의 현재 버전이 없다")
+    return EvaluationIndex(knowledge_base=knowledge_base, version=version)
 
 
 def _search_filter(value: EvalFilter | None) -> SearchFilter:
@@ -526,10 +777,11 @@ def rerank_ranking(
 
 def chunk_reach(item: EvidenceItem, hit: DiagnosedHit, pages: BlockPages) -> frozenset[int]:
     """조각 하나가 닿은 기대 근거의 번호(질문의 기대 근거 안의 자리) 집합."""
+    document = hit_document(hit)
     return frozenset(
         number
         for number, expectation in enumerate(item.evidence)
-        if reaches(expectation, hit.hit.key, hit.hit.text, hit.hit.location.block_range, pages)
+        if reaches(expectation, document, hit.hit.text, hit.hit.location.block_range, pages)
     )
 
 

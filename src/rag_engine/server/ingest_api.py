@@ -108,13 +108,20 @@ def build_ingest_router(
         operation_id="delete_ingested_document",
     )
     async def delete(
+        request: Request,
         key: Annotated[DocumentKey, Query()],
         source: Annotated[
             SourceName | None,
             Query(description="문서가 든 밀어 넣는 원천의 이름. 없으면 `default`다"),
         ] = None,
     ) -> Response:
-        await delete_document(unit_of_work, key, source_name=source, now=datetime.now(UTC))
+        await delete_document(
+            unit_of_work,
+            key,
+            source_name=source,
+            now=datetime.now(UTC),
+            request_id=request_id_of(request.scope),
+        )
         return Response(status_code=204)
 
     return router

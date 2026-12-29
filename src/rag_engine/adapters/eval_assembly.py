@@ -5,8 +5,10 @@
 하나라도 어기면 오류를 표준 오류에 적고 `None`을 낸다. 그다음 데이터베이스를 읽는
 판정(`check_ready`)은 스키마가 올라 있고, 이 묶음의 데이터베이스이고, 묶음의 문서가 모두 현재 버전에
 지금 내용으로 색인되어 있는지를 본다. 조립(`evaluation_deps`)은 평가 끝점으로 질의를 임베딩하는
-의존성과, 전체 실행이면 리랭커를 지어 건네고 끝나면 연결을 닫는다. 오류 문장은 연결 문자열이 아니라
-오류의 종류만 싣는다(원칙 V).
+의존성과, 전체 실행이면 리랭커를 지어 건네고 끝나면 연결을 닫는다. 평가 유스케이스는 임베딩과
+리랭크의 실패를 바꾸지 않고 올리므로, 도구가 보이는 말은 여기서 두 포트를 감싸 짓는다. 도구가 재는
+것은 기본 지식베이스다(`default_knowledge_base_id`). 오류 문장은 연결 문자열이 아니라 오류의 종류만
+싣는다(원칙 V).
 
 추론 기록(`--records`, 티켓 search-eval 07)은 준비가 `RecordsRun`으로 열어 `PreparedEvaluation`에
 싣고, 조립이 질의의 임베딩과 리랭크를 그 기록기로 감싼다. 기록을 끈(`off`) 실행은 기록기가 없어
@@ -14,13 +16,13 @@
 """
 
 import sys
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
+from uuid import UUID
 
-import httpx
 from sqlalchemy.exc import SQLAlchemyError
 
 from rag_engine.adapters.bundle_paths import BundlePathError, BundlePaths
@@ -45,10 +47,11 @@ from rag_engine.adapters.inference_records import RecordMode, RecordsOptions, Re
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
-from rag_engine.adapters.tei import TeiReranker
+from rag_engine.adapters.tei import TeiReranker, model_server_client
 from rag_engine.app.check_eval_database import DATABASE_SUBJECT
 from rag_engine.app.check_eval_set import check_eval_set
 from rag_engine.app.check_indexed_documents import check_documents_indexed
+from rag_engine.app.default_records import DEFAULT_NAME
 from rag_engine.app.eval_run import (
     EvalRunDeps,
     EvalRunError,
@@ -57,9 +60,14 @@ from rag_engine.app.eval_run import (
     run_full_evaluation,
 )
 from rag_engine.app.eval_stages import Stage
-from rag_engine.domain.errors import ConfigurationError, RagEngineError
+from rag_engine.domain.errors import (
+    ConfigurationError,
+    PermanentFailure,
+    RagEngineError,
+    TransientFailure,
+)
 from rag_engine.domain.eval_set import EvalProblem, EvalSet
-from rag_engine.domain.ports import Reranker
+from rag_engine.domain.ports import Embedder, EmbedderFor, Reranker, UnitOfWork
 
 EXIT_OK: Final = 0
 EXIT_FAILED: Final = 1
@@ -146,8 +154,8 @@ def guarded[T](work: Callable[[], T], records_run: RecordsRun | None = None) -> 
     """데이터베이스를 읽고 평가하는 일을 돌려 실패를 종류만 적고 `None`으로 낸다. 접속 실패의
     메시지와 스택은 호스트와 사용자 이름을 싣는다(원칙 V). 평가가 끝나지 못했을 때 `records_run`이
     계산을 멈춘 기록이 있으면 어느 명령을 다시 돌리는지도 알린다. 기록기가 계산을 멈추려고 올리는
-    `PermanentFailure`는 평가 유스케이스가 질의 임베딩과 리랭크에서 `EvalRunError`로 옮기므로,
-    안내는 그 갈래에서만 낸다."""
+    `PermanentFailure`는 질의 임베딩과 리랭크를 감싼 포트가 `EvalRunError`로 옮기므로, 안내는 그
+    갈래에서만 낸다."""
     try:
         return work()
     except EvalRunError as error:
@@ -191,9 +199,73 @@ async def evaluate(prepared: PreparedEvaluation) -> EvalRunResult:
     `judge`가 함께 쓴다."""
     candidates = prepared.eval_set.config.search_candidates
     async with evaluation_deps(prepared) as (deps, reranker):
+        knowledge_base_id = await default_knowledge_base_id(deps.unit_of_work)
         if reranker is None:
-            return await run_fast_evaluation(deps, prepared.eval_set, candidates=candidates)
-        return await run_full_evaluation(deps, reranker, prepared.eval_set, candidates=candidates)
+            return await run_fast_evaluation(
+                deps,
+                prepared.eval_set,
+                knowledge_base_id=knowledge_base_id,
+                source_name=DEFAULT_NAME,
+                candidates=candidates,
+            )
+        return await run_full_evaluation(
+            deps,
+            reranker,
+            prepared.eval_set,
+            knowledge_base_id=knowledge_base_id,
+            source_name=DEFAULT_NAME,
+            candidates=candidates,
+        )
+
+
+async def default_knowledge_base_id(unit_of_work: UnitOfWork) -> UUID:
+    """도구가 재는 기본 지식베이스. 그 지식베이스의 현재 버전이나 기본 원천이 없으면 아직
+    색인하지 않은 것이라 `EvalRunError`다."""
+    async with unit_of_work.begin() as transaction:
+        knowledge_base = await transaction.catalog.get_default_knowledge_base()
+        source = await transaction.catalog.get_source(DEFAULT_NAME)
+    if knowledge_base is None or source is None or knowledge_base.current_index_version_id is None:
+        raise EvalRunError("기본 지식베이스의 현재 버전이 없다. 먼저 index를 친다")
+    return knowledge_base.id
+
+
+class _ToolEmbedder:
+    """질의 임베딩의 실패를 도구의 말로 옮기는 `Embedder`. 토큰 세기는 그대로 넘긴다."""
+
+    def __init__(self, inner: Embedder) -> None:
+        self._inner = inner
+
+    async def embed(self, texts: Sequence[str]) -> list[tuple[float, ...]]:
+        try:
+            return await self._inner.embed(texts)
+        except (TransientFailure, PermanentFailure):
+            raise EvalRunError("질의를 임베딩하지 못했다") from None
+
+    async def count_tokens(self, texts: Sequence[str]) -> list[int]:
+        return await self._inner.count_tokens(texts)
+
+    async def special_token_count(self) -> int:
+        return await self._inner.special_token_count()
+
+    async def token_spans(self, text: str) -> list[tuple[int, int]]:
+        return await self._inner.token_spans(text)
+
+
+class _ToolReranker:
+    """리랭크의 실패를 도구의 말로 옮기는 `Reranker`. 서버의 오류 메시지는 옮기지 않는다."""
+
+    def __init__(self, inner: Reranker) -> None:
+        self._inner = inner
+
+    async def rerank(self, query: str, texts: Sequence[str]) -> list[float]:
+        try:
+            return await self._inner.rerank(query, texts)
+        except (TransientFailure, PermanentFailure):
+            raise EvalRunError("후보를 리랭크하지 못했다") from None
+
+
+def _tool_embedder_for(embedder_for: EmbedderFor) -> EmbedderFor:
+    return lambda version: _ToolEmbedder(embedder_for(version))
 
 
 @asynccontextmanager
@@ -213,18 +285,18 @@ async def evaluation_deps(
     reranker_client = (
         None
         if prepared.reranker_url is None
-        else httpx.AsyncClient(base_url=prepared.reranker_url, timeout=settings.tei_timeout_seconds)
+        else model_server_client(
+            prepared.reranker_url, timeout_seconds=settings.tei_timeout_seconds
+        )
     )
     try:
-        embedder_for = eval_embedder_for(pool, environment)
+        embedder_for: EmbedderFor = eval_embedder_for(pool, environment)
         query_recorder = records_run.embedding(RecordKind.QUERY_EMBEDDINGS)
+        if query_recorder is not None:
+            embedder_for = query_recorder.wrap_factory(embedder_for)
         deps = EvalRunDeps(
             unit_of_work=PostgresUnitOfWork(engine),
-            embedder_for=(
-                embedder_for
-                if query_recorder is None
-                else query_recorder.wrap_factory(embedder_for)
-            ),
+            embedder_for=_tool_embedder_for(embedder_for),
             tokenize_keywords=tokenize_keywords,
         )
         inner = (
@@ -241,7 +313,7 @@ async def evaluation_deps(
         reranker: Reranker | None = (
             inner if rerank_recorder is None else rerank_recorder.wrap(inner)
         )
-        yield deps, reranker
+        yield deps, None if reranker is None else _ToolReranker(reranker)
     finally:
         if reranker_client is not None:
             await reranker_client.aclose()

@@ -1,0 +1,268 @@
+"""평가 실행의 관리 API(eval-screen 티켓 09, 10, 11, 명세 "관리 API"). 관리자, 시스템 관리자, 관리
+토큰이 부른다(`operate`). 평가는 MCP로 열지 않는다.
+
+`POST /evaluation-runs`는 평가를 대기열에 넣고 202다. 작업자가 뒤에서 돌고, 진행은 실행을 다시 읽어
+본다. `GET /evaluation-runs`는 최근에 요청한 것부터 내고 평가 세트, 지식베이스, 상태로 거른다.
+`GET /evaluation-runs/{run_id}`는 그때의 조건, 상태, 진행, 끝났으면 지표를 낸다. 조각의 글은 싣지
+않는다. `POST /evaluation-runs/{run_id}/cancel`은 대기 중이거나 도는 평가를 그 자리에서 취소하고,
+`DELETE /evaluation-runs/{run_id}`는 끝난 실행 하나를 삭제한다.
+
+끝까지 돈 실행의 `GET …/{run_id}/queries`는 질의를 세트 안의 차례로 내고 결과, 문체, 꼬리표,
+떨어진 곳으로 거르며 조각의 글은 싣지 않는다. `GET …/{run_id}/queries/{run_query_id}`는 질의
+하나와 그때 검색한 조각의 글을 낸다. 조각의 글은 이 경로에서만 나온다.
+"""
+
+from collections.abc import Callable
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from rag_engine.app.evaluation_runs import (
+    Rerank,
+    StartRequest,
+    cancel_evaluation,
+    delete_evaluation_run,
+    get_evaluation_run,
+    get_evaluation_run_query,
+    list_evaluation_run_queries,
+    list_evaluation_runs,
+    start_evaluation,
+)
+from rag_engine.domain.evaluation_queries import QueryStyle, TagPresence
+from rag_engine.domain.evaluation_runs import (
+    RunFilter,
+    RunOutcome,
+    RunQueryFilter,
+    RunStatus,
+    Starter,
+    StarterKind,
+)
+from rag_engine.domain.evaluation_scores import MissCause
+from rag_engine.domain.ports import UnitOfWork
+from rag_engine.server.admin_api import DEFAULT_LIMIT, After, Limit
+from rag_engine.server.admin_evaluation_run_models import (
+    EvaluationRunDetailResponse,
+    EvaluationRunListResponse,
+    EvaluationRunQueryDetailResponse,
+    EvaluationRunQueryListResponse,
+    EvaluationRunQueryResponse,
+    EvaluationRunResponse,
+)
+from rag_engine.server.api_version import API_VERSION
+from rag_engine.server.principal import login_claims_of, token_of
+from rag_engine.server.problems import (
+    EvaluationInProgressProblem,
+    ProblemDetails,
+    ValidationProblem,
+)
+from rag_engine.server.request_context import request_id_of
+
+_START_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": "그런 평가 세트(`evaluation_set_not_found`)나 지식베이스"
+        "(`knowledge_base_not_found`)가 없다",
+    },
+    409: {
+        "model": ProblemDetails,
+        "description": "평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 "
+        "버전이 없다(`knowledge_base_not_indexed`)",
+    },
+    422: {
+        "model": ValidationProblem | ProblemDetails,
+        "description": "리랭크를 재려는데 설치에 리랭커 서버가 없거나(`reranker_not_installed`) "
+        "입력이 올바르지 않다(`validation_error`)",
+    },
+}
+_NOT_FOUND: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+    }
+}
+_NOT_COMPLETED: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": ProblemDetails,
+        "description": "끝까지 돌지 않은 평가다(`evaluation_not_completed`)",
+    }
+}
+_QUERY_NOT_FOUND: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": "그런 평가 실행이 없거나(`evaluation_run_not_found`) 그 실행에 그런 질의가 "
+        "없다(`evaluation_query_not_found`)",
+    }
+}
+_NOT_RUNNING: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": ProblemDetails,
+        "description": "끝났거나 이미 취소한 평가다(`evaluation_not_running`)",
+    }
+}
+_IN_PROGRESS: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": EvaluationInProgressProblem,
+        "description": "대기 중이거나 도는 평가다(`evaluation_in_progress`)",
+    }
+}
+
+
+class StartEvaluationRequest(BaseModel):
+    """평가 시작의 본문."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    evaluation_set_id: Annotated[UUID, Field(description="잴 평가 세트")]
+    knowledge_base_id: Annotated[UUID, Field(description="잴 지식베이스")]
+    rerank: Annotated[
+        bool | None,
+        Field(description="리랭크 뒤까지 잴지. 적지 않으면 지식베이스의 리랭커 사용 설정을 따른다"),
+    ] = None
+
+    def rerank_choice(self) -> Rerank:
+        if self.rerank is None:
+            return Rerank.SETTING
+        return Rerank.ON if self.rerank else Rerank.OFF
+
+
+def _requester(request: Request) -> Starter:
+    token = token_of(request.scope)
+    if token is not None:
+        return Starter(StarterKind.TOKEN, token.name)
+    claims = login_claims_of(request.scope)
+    if claims is None:
+        raise RuntimeError("인증을 지나지 않은 요청이다")
+    return Starter(StarterKind.ACCOUNT, claims.name)
+
+
+def build_admin_evaluation_run_router(
+    unit_of_work: UnitOfWork, clock: Callable[[], datetime], *, reranker_installed: bool
+) -> APIRouter:
+    router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
+
+    @router.post(
+        "/evaluation-runs",
+        status_code=202,
+        responses=_START_PROBLEMS,
+        operation_id="start_evaluation",
+    )
+    async def start(body: StartEvaluationRequest, request: Request) -> EvaluationRunDetailResponse:
+        run_id = await start_evaluation(
+            unit_of_work,
+            StartRequest(
+                eval_set_id=body.evaluation_set_id,
+                knowledge_base_id=body.knowledge_base_id,
+                rerank=body.rerank_choice(),
+                started_by=_requester(request),
+            ),
+            reranker_installed=reranker_installed,
+            request_id=request_id_of(request.scope),
+            now=clock(),
+        )
+        return EvaluationRunDetailResponse.of_report(await get_evaluation_run(unit_of_work, run_id))
+
+    @router.get("/evaluation-runs", operation_id="list_evaluation_runs")
+    async def evaluation_runs(
+        evaluation_set_id: Annotated[
+            UUID | None, Query(description="이 평가 세트의 실행만")
+        ] = None,
+        knowledge_base_id: Annotated[
+            UUID | None, Query(description="이 지식베이스의 실행만")
+        ] = None,
+        status: Annotated[RunStatus | None, Query(description="이 상태의 실행만")] = None,
+        limit: Limit = DEFAULT_LIMIT,
+        after: After = None,
+    ) -> EvaluationRunListResponse:
+        found = await list_evaluation_runs(
+            unit_of_work,
+            RunFilter(
+                eval_set_id=evaluation_set_id,
+                knowledge_base_id=knowledge_base_id,
+                status=status,
+            ),
+            limit,
+            after,
+        )
+        return EvaluationRunListResponse(
+            evaluation_runs=[EvaluationRunResponse.of(run) for run in found]
+        )
+
+    @router.get(
+        "/evaluation-runs/{run_id}", responses=_NOT_FOUND, operation_id="get_evaluation_run"
+    )
+    async def evaluation_run(run_id: UUID) -> EvaluationRunDetailResponse:
+        return EvaluationRunDetailResponse.of_report(await get_evaluation_run(unit_of_work, run_id))
+
+    @router.get(
+        "/evaluation-runs/{run_id}/queries",
+        responses={**_NOT_FOUND, **_NOT_COMPLETED},
+        operation_id="list_evaluation_run_queries",
+    )
+    async def run_queries(
+        run_id: UUID,
+        *,
+        outcome: Annotated[RunOutcome | None, Query(description="이 결과의 질의만")] = None,
+        style: Annotated[QueryStyle | None, Query(description="이 문체의 질의만")] = None,
+        tag: Annotated[
+            str | None,
+            Query(description="이 꼬리표가 붙은 질의만", min_length=1, pattern=r"^[^\x00]+$"),
+        ] = None,
+        untagged: Annotated[bool, Query(description="꼬리표가 없는 질의만")] = False,
+        miss_cause: Annotated[
+            MissCause | None, Query(description="이 떨어진 곳의 놓친 질의만")
+        ] = None,
+        limit: Limit = DEFAULT_LIMIT,
+        after: After = None,
+    ) -> EvaluationRunQueryListResponse:
+        found = await list_evaluation_run_queries(
+            unit_of_work,
+            run_id,
+            RunQueryFilter(
+                outcome=outcome,
+                style=style,
+                tag=tag,
+                presence=TagPresence.UNTAGGED if untagged else TagPresence.ANY,
+                miss_cause=miss_cause,
+            ),
+            limit,
+            after,
+        )
+        return EvaluationRunQueryListResponse(
+            evaluation_run_queries=[EvaluationRunQueryResponse.of(item) for item in found]
+        )
+
+    @router.get(
+        "/evaluation-runs/{run_id}/queries/{run_query_id}",
+        responses={**_QUERY_NOT_FOUND, **_NOT_COMPLETED},
+        operation_id="get_evaluation_run_query",
+    )
+    async def run_query(run_id: UUID, run_query_id: UUID) -> EvaluationRunQueryDetailResponse:
+        return EvaluationRunQueryDetailResponse.of_detail(
+            await get_evaluation_run_query(unit_of_work, run_id, run_query_id)
+        )
+
+    @router.post(
+        "/evaluation-runs/{run_id}/cancel",
+        responses={**_NOT_FOUND, **_NOT_RUNNING},
+        operation_id="cancel_evaluation",
+    )
+    async def cancel(run_id: UUID, request: Request) -> EvaluationRunDetailResponse:
+        report = await cancel_evaluation(
+            unit_of_work, run_id, cancelled_by=_requester(request), now=clock()
+        )
+        return EvaluationRunDetailResponse.of_report(report)
+
+    @router.delete(
+        "/evaluation-runs/{run_id}",
+        status_code=204,
+        responses={**_NOT_FOUND, **_IN_PROGRESS},
+        operation_id="delete_evaluation_run",
+    )
+    async def delete(run_id: UUID) -> Response:
+        await delete_evaluation_run(unit_of_work, run_id)
+        return Response(status_code=204)
+
+    return router

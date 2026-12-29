@@ -4,11 +4,17 @@
 없는 문서는 빈 목록이다(`parsed`이고 조각이 0개).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import pytest
 from hwpx import HwpxDocument
-from tests.support.hwpx_files import HwpxHeading, HwpxParagraph, HwpxTable, hwpx_bytes
+from tests.support.hwpx_files import (
+    HwpxHeading,
+    HwpxParagraph,
+    HwpxTable,
+    hwpx_bytes,
+    saved_bytes,
+)
 
 from rag_engine.adapters.parsers.hwpx_parser import HwpxParser
 from rag_engine.domain.entities import Block, BlockKind
@@ -84,3 +90,52 @@ def test_같은_문단_모양을_쓰는_문단은_개요_수준을_한_번만_�
     blocks = _parse(data)
 
     assert [len(blocks), len(asked) == len(set(asked))] == [31, True]
+
+
+def _built(build: Callable[[HwpxDocument], None]) -> bytes:
+    """칸 안에 표를 넣는 모양은 `hwpx_bytes`로 못 만들어 문서를 직접 쓴다."""
+    document = HwpxDocument.new()
+    build(document)
+    return saved_bytes(document)
+
+
+def test_칸_안에_다시_든_표의_글은_그_칸의_글에_문서_차례대로_이어_넣는다() -> None:
+    def build(document: HwpxDocument) -> None:
+        outer = document.add_table(2, 2)
+        for row, column in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            outer.set_cell_text(row, column, f"바깥{row}{column}")
+        inner = outer.cell(1, 1).add_table(1, 2)
+        inner.set_cell_text(0, 0, "안쪽가")
+        inner.set_cell_text(0, 1, "안쪽나")
+        outer.cell(1, 1).add_paragraph("뒤 글")
+
+    (block,) = _parse(_built(build))
+
+    assert block.text == "바깥00 | 바깥01\n바깥10 | 바깥11 안쪽가 안쪽나 뒤 글"
+
+
+def test_두_겹으로_든_표의_글도_바깥_칸에_이어_넣는다() -> None:
+    def build(document: HwpxDocument) -> None:
+        outer = document.add_table(1, 2)
+        outer.set_cell_text(0, 0, "왼쪽")
+        outer.set_cell_text(0, 1, "한 겹 앞")
+        middle = outer.cell(0, 1).add_table(1, 1)
+        middle.set_cell_text(0, 0, "두 겹 앞")
+        deepest = middle.cell(0, 0).add_table(1, 1)
+        deepest.set_cell_text(0, 0, "가장 안")
+
+    (block,) = _parse(_built(build))
+
+    assert block.text == "왼쪽 | 한 겹 앞 두 겹 앞 가장 안"
+
+
+def test_칸의_글이_안쪽_표뿐이어도_표_블록이_빠지지_않는다() -> None:
+    def build(document: HwpxDocument) -> None:
+        outer = document.add_table(1, 1)
+        inner = outer.cell(0, 0).add_table(1, 2)
+        inner.set_cell_text(0, 0, "안쪽가")
+        inner.set_cell_text(0, 1, "안쪽나")
+
+    (block,) = _parse(_built(build))
+
+    assert (block.kind, block.text) == (BlockKind.TABLE, "안쪽가 안쪽나")

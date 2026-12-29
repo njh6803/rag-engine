@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>원천 설정: SQL 문을 고친 때</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important} a{color:var(--accent)} a:hover{color:var(--text)}</style></helmet>
+<div data-theme="nokcheong" data-mode="light" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font-family: var(--sans);">
+<div style="flex: 0 0 var(--spacing-nav); box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-3); background: var(--bg-raised); border-right: 1px solid var(--border);">
+<dc-import name="cmp-nav" current="sources" admin="{{ admin }}" hint-size="232px,480px"></dc-import>
+<dc-import name="cmp-account" account="{{ account }}" role="{{ role }}" menu-open="{{ no }}" hint-size="232px,60px"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--spacing-8);">
+<div style="max-width: 1040px; display: flex; flex-direction: column; gap: var(--spacing-6);">
+<div class="flex flex-col gap-3">
+<a href="#" class="flex items-center gap-1 text-body" style="width: fit-content; text-decoration: none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="m15 18-6-6 6-6"></path></svg>원천 목록</a>
+<header class="flex items-start justify-between gap-4 flex-wrap">
+<div class="flex flex-col gap-1 min-w-0">
+<div class="flex items-center gap-3"><h1 class="font-mono" style="margin: 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight);">gw-notice</h1><dc-import name="cmp-badge" state="done" hint-size="52px,22px"></dc-import></div>
+<p class="text-body text-text-muted" style="margin: 0;">서버가 매일 02:00에 데이터베이스에서 글을 읽어 옵니다.</p>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="button">지금 동기화</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">일시 중지</x-import>
+<x-import component-from-global-scope="AgentOsUi.IconButton" icon="ellipsis" label="gw-notice의 동작" variant="secondary"></x-import>
+</div>
+</header>
+</div>
+<div role="tablist" aria-label="원천 보기" class="flex gap-4" style="border-bottom: 1px solid var(--border);">
+<a href="#" role="tab" aria-selected="false" class="text-body flex items-center" style="height: var(--control-h); padding: 0 var(--spacing-1); margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-muted); text-decoration: none;">동기화 기록</a>
+<button type="button" role="tab" aria-selected="true" class="text-body font-medium" style="height: var(--control-h); padding: 0 var(--spacing-1); margin-bottom: -1px; border: 0; border-bottom: 2px solid var(--accent); background: transparent; color: var(--text); font-family: inherit; font-weight: var(--font-weight-medium); cursor: pointer;">설정</button>
+</div>
+<form style="display: flex; flex-direction: column; gap: var(--spacing-6); margin: 0;" onSubmit="{{ noSubmit }}">
+<div class="flex flex-col gap-2">
+<dl class="flex flex-wrap text-body" style="margin: 0; width: fit-content; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4); border-right: 1px solid var(--border);"><dt class="text-small text-text-muted">이름</dt><dd class="font-mono text-mono" style="margin: 0;">gw-notice</dd></div>
+<div class="flex flex-col gap-1" style="min-width: 0; padding: var(--spacing-3) var(--spacing-4);"><dt class="text-small text-text-muted">종류</dt><dd style="margin: 0;">데이터베이스</dd></div>
+</dl>
+<p class="text-small text-text-muted" style="margin: 0;">이름과 종류는 원천을 만든 뒤에 바꿀 수 없습니다.</p>
+</div>
+<section aria-labelledby="sec-1" style="display: flex; flex-direction: column; gap: var(--spacing-6); padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><div class="flex flex-col gap-1"><h2 id="sec-1" class="text-body font-semibold" style="margin: 0;">연결과 SQL 문</h2></div>
+<div style="max-width: 640px;"><dc-import name="cmp-sql" state="{{ run }}" sample="{{ sample }}" adv="{{ yes }}" on-edit="{{ edit }}" on-run="{{ tryRun }}" rows="{{ rows }}" hint-size="100%,440px"></dc-import></div>
+<sc-if value="{{ hasResult }}" hint-placeholder-val="{{ true }}"><dc-import name="cmp-result" dup="{{ dup }}" hint-size="100%,440px"></dc-import></sc-if>
+</section>
+<section aria-labelledby="sec-2" style="display: flex; flex-direction: column; gap: var(--spacing-6); padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><div class="flex flex-col gap-1"><h2 id="sec-2" class="text-body font-semibold" style="margin: 0;">칼럼과 문서</h2><p class="text-small text-text-muted" style="margin: 0;">결과의 칼럼 가운데 문서에 쓸 것을 고릅니다.</p></div>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--spacing-8);"><div style="flex: 4 1 460px; min-width: 0;"><dc-import name="cmp-map" scene="{{ mapScene }}" on-ready="{{ pickReady }}" hint-size="100%,1100px"></dc-import></div><div style="flex: 3 1 360px; min-width: 0;"><dc-import name="cmp-doc" scene="{{ mapScene }}" waiting="{{ waiting }}" hint-size="100%,450px"></dc-import></div></div>
+</section>
+<section aria-labelledby="sec-3" style="display: flex; flex-direction: column; gap: var(--spacing-6); padding-top: var(--spacing-6); border-top: 1px solid var(--border);"><div class="flex flex-col gap-1"><h2 id="sec-3" class="text-body font-semibold" style="margin: 0;">그룹과 일정</h2></div>
+<div style="display: flex; flex-direction: column; gap: var(--spacing-6); max-width: 640px;"><div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">그룹</span><select aria-describedby="grp-help" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>전사 공통 (기본)</option><option>인사 규정</option><option>법무</option><option>영업 자료</option><option>설계 문서</option></select></label>
+<p id="grp-help" class="text-small text-text-muted" style="margin: 0;">이 원천이 가져온 문서가 속하는 그룹입니다. 게시판마다 그룹이 달라야 하면 원천을 나눠 만드세요.</p>
+</div><dc-import name="cmp-schedule" mode="daily" hint-size="100%,320px"></dc-import></div>
+</section>
+<sc-if value="{{ reread }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.Alert" tone="info" title="저장하면 다음 동기화가 글을 모두 다시 읽습니다">SQL 문을 고쳤습니다. 새 설정을 모든 문서에 반영하려고 글 <span class="font-mono text-mono">1,284</span>건을 처음부터 다시 읽습니다. 연결이나 칼럼의 쓰임을 바꿔도 같습니다.</x-import></sc-if>
+<div class="flex items-center gap-3 flex-wrap" style="padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="submit" disabled="{{ blocked }}">저장</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">되돌리기</x-import>
+<p class="text-small text-text-muted" style="margin: 0; flex: 1 1 240px;">{{ hint }}</p>
+</div>
+</form>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scene": {"editor": "enum", "options": ["edited", "two-ids"], "default": "edited"}, "$preview": {"width": 1280, "height": 3420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const state = this.state || {};
+    const scene = this.props.scene ?? 'edited';
+    const run = state.run ?? 'ran';
+    const dirty = run === 'dirty';
+    const ready = state.ready ?? true;
+    return {
+      yes: true, no: false, admin: true, account: 'ops-lead', role: '시스템 관리자', rows: 7,
+      noSubmit: (e) => e.preventDefault(),
+      run, sample: scene === 'edited' ? 'edited' : 'notice',
+      edit: () => this.setState({ run: 'dirty' }), tryRun: () => this.setState({ run: 'ran' }),
+      hasResult: true, dup: false, waiting: !ready, pickReady: (v) => this.setState({ ready: v }), mapScene: scene === 'two-ids' ? 'two-ids' : 'filled',
+      reread: scene === 'edited', blocked: dirty || !ready,
+      hint: dirty ? '연결이나 SQL 문을 고친 뒤에는 실행해 보기를 다시 눌러야 저장할 수 있습니다.' : !ready ? 'ID와 본문을 골라야 저장할 수 있습니다.' : '그룹은 저장하면 바로 옮기고, 나머지 설정은 다음 동기화부터 씁니다.'
+    };
+  }
+}
+</script>
+</body>
+</html>

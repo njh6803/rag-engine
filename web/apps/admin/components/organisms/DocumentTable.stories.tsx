@@ -35,6 +35,9 @@ const DOCUMENTS = [
         status: "indexed",
         chunk_count: 86,
         error_code: null,
+        old_settings: false,
+        missing_by_model: false,
+        model_changed: false,
       },
     ],
   }),
@@ -129,6 +132,10 @@ type Story = StoryObj<typeof meta>;
 export const AllStates: Story = {
   play: async ({ canvasElement }) => {
     const table = within(canvasElement).getByRole("table", { name: "문서" });
+    // 좁은 폭에서는 머리줄이 보이지 않아도 화면 읽기 프로그램이 열 이름을 읽어야 한다.
+    for (const name of ["제목", "원천", "그룹", "상태", "조각", "갱신", "동작"]) {
+      await expect(within(table).getByRole("columnheader", { name })).toBeTruthy();
+    }
     await expect(within(table).getByText("대기")).toBeTruthy();
     await expect(within(table).getByText("수집 중")).toBeTruthy();
     await expect(within(table).getByText("실패")).toBeTruthy();
@@ -248,5 +255,36 @@ export const NoKnowledgeBase: Story = {
     const table = within(canvasElement).getByRole("table", { name: "문서" });
     await expect(within(table).getByText("지식베이스 없음")).toBeTruthy();
     await expect(within(table).getByText("없음")).toBeTruthy();
+  },
+};
+
+const NOTICE_DOCUMENTS = (
+  [
+    ["2026년 지원금 발급 결과.hwp", "indexed", "old_settings"],
+    ["점검 일지 2026-12.pdf", "ingesting", "old_settings"],
+    ["용역 대가 산정 기준.hwp", "failed", "old_settings"],
+    ["수의계약 업무 처리 요령.hwp", "failed", "still_searchable"],
+    ["1998년 시설 관리 규정.hwp", "failed", "not_searchable"],
+  ] as const
+).map(([title, overall_status, notice], index) =>
+  documentRow({
+    id: `0190f2c1-0000-7000-8000-00000000020${String(index)}`,
+    title,
+    source: "nas-manuals",
+    overall_status,
+    overall_error_code: overall_status === "failed" ? "embedding_unavailable" : null,
+    notice,
+    updated_at: "2026-11-25T14:02:00",
+  }),
+);
+
+/** 상태 아래의 한 줄. "옛 설정으로 검색 중"은 성공과 수집 중 배지 아래에도 선다. 좁은 폭에서는 짧은 글이다. */
+export const Notices: Story = {
+  args: { documents: NOTICE_DOCUMENTS },
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "문서" });
+    await expect(within(table).getAllByText("옛 설정으로 검색 중")).toHaveLength(3);
+    await expect(within(table).getByText("검색은 그대로 됩니다")).toBeTruthy();
+    await expect(within(table).getByText("검색되지 않습니다")).toBeTruthy();
   },
 };

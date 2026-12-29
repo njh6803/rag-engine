@@ -1,0 +1,4 @@
+spec-50.hwp	exit=0 ms=524 bytes=342528/251392
+spec-chart.hwp	exit=0 ms=297 bytes=440832/369664
+spec-dist.hwp	exit=0 ms=87 bytes=282624/277504
+spec-equation.hwp	exit=0 ms=144 bytes=369152/345088

@@ -1,0 +1,9 @@
+python-hwpx 7.4.0
+spec-50.hwp	kordoc	pieces=867 found=100.00% missing_in={}
+spec-50.hwp	rhwp tables	pieces=381 found=100.00% missing_in={}
+spec-chart.hwp	kordoc	pieces=877 found=100.00% missing_in={}
+spec-chart.hwp	rhwp tables	pieces=532 found=100.00% missing_in={}
+spec-dist.hwp	kordoc	pieces=122 found=100.00% missing_in={}
+spec-dist.hwp	rhwp tables	pieces=7 found=100.00% missing_in={}
+spec-equation.hwp	kordoc	pieces=248 found=100.00% missing_in={}
+spec-equation.hwp	rhwp tables	pieces=75 found=100.00% missing_in={}

@@ -54,7 +54,7 @@ async def _exhaust_before_first_stage(pipeline: Pipeline, job: Job) -> None:
     await process_job(pipeline.deps(unit_of_work=flaky, retry=ONE_ATTEMPT), job)
 
 
-async def test_재색인이_넣은_작업이_소진되면_마지막_pending이_failed가_되어_전환된다(
+async def test_재색인이_넣은_작업이_소진되면_새로_만든_조각이_없어_만들던_버전을_물린다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await pipeline.ingest(휴가)
@@ -76,11 +76,13 @@ async def test_재색인이_넣은_작업이_소진되면_마지막_pending이_f
     await _exhaust_before_first_stage(pipeline, await pipeline.claim("worker-2"))
 
     current = await current_version(pipeline)
-    assert current.id == building.id
-    assert await state_status(pipeline, ingested.document_id, current) is IndexStateStatus.FAILED
-    assert await pipeline.chunk_texts(ingested.document_id, current) == []
+    assert current.id == pipeline.version.id
+    assert await version_of(pipeline, IndexVersionStatus.BUILDING) is None
+    assert await state_status(pipeline, ingested.document_id, building) is IndexStateStatus.FAILED
+    assert await state_status(pipeline, ingested.document_id, current) is IndexStateStatus.INDEXED
+    assert await pipeline.chunk_texts(ingested.document_id, current) != []
     again = await pipeline.ingest(휴가)
-    assert again.action is IngestAction.REQUEUED
+    assert again.action is IngestAction.UNCHANGED
 
 
 async def test_먼저_읽은_작업은_버전이_먼저_전환돼도_새_현재_버전에_색인한다(

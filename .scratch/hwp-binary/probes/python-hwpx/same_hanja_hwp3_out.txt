@@ -1,0 +1,12 @@
+python-hwpx 7.4.0, kiwipiepy 0.24.1
+keyword raw=False nfc=True
+income-bill.hwp	changed=315 hanja=5674
+income-report.hwp	changed=315 hanja=5724
+income-review.hwp	changed=0 hanja=7
+mental-bill.hwp	changed=69 hanja=4140
+safety-bill.hwp	changed=0 hanja=3190
+safety-report.hwp	changed=1 hanja=29
+safety-review.hwp	changed=0 hanja=0
+water-bill.hwp	changed=36 hanja=5827
+water-report.hwp	changed=25 hanja=3650
+water-review.hwp	changed=1 hanja=135

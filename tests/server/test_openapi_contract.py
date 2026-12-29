@@ -25,7 +25,7 @@ CONTRACT_FILE = ROOT / "openapi.json"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
 # 지금 서버가 여는 REST 오퍼레이션의 수다. 경로를 더하거나 지우면 이 수와 웹의
 # `contract.test-d.ts`를 함께 고친다.
-OPERATION_COUNT = 72
+OPERATION_COUNT = 95
 # 동사와 대상의 소문자 밑줄 꼴이다(`list_tokens`, `create_source`).
 NAME_SHAPE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
@@ -180,9 +180,35 @@ def test_오류_응답의_본문은_모두_problem_json이다() -> None:
 # `reranker_not_installed`)도 422로 내는 경로. 본문은 두 모양 가운데 하나다(409의
 # `EXTENDED_PROBLEMS`와 같은 방식이다).
 EXTENDED_422: set[tuple[str, str]] = {
+    ("post", "/api/v1/admin/evaluation-runs"),
     ("post", "/api/v1/admin/knowledge-bases"),
     ("patch", "/api/v1/admin/knowledge-bases/{knowledge_base_id}"),
 }
+# 평가 세트의 질의를 저장하는 경로. 상한 거절(`too_many_queries`)은 상한과 넘은 수를, 문서와 맞지
+# 않는 기대 근거의 거절은 어느 기대 근거인지를 싣는 모델이다.
+QUERY_REFUSALS_422: dict[tuple[str, str], list[str]] = {
+    ("post", "/api/v1/admin/evaluation-sets/{set_id}/queries"): [
+        "TooManyQueriesProblem",
+        "EvidenceRefusedProblem",
+        "ValidationProblem",
+    ],
+    ("put", "/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}"): [
+        "EvidenceRefusedProblem",
+        "ValidationProblem",
+    ],
+}
+# CSV를 올리는 경로. 틀린 줄은 틀린 곳의 목록을 싣고, 상한 거절은 상한과 넘은 수를 싣는다. 글자를
+# 읽지 못한 것은 `ProblemDetails`다.
+for _path in (
+    "/api/v1/admin/evaluation-sets/imports",
+    "/api/v1/admin/evaluation-sets/{set_id}/imports",
+):
+    QUERY_REFUSALS_422["post", _path] = [
+        "CsvInvalidProblem",
+        "TooManyQueriesProblem",
+        "ValidationProblem",
+        "ProblemDetails",
+    ]
 
 
 def test_422는_모두_검증_문제_모델이고_FastAPI_기본_모델이_남지_않는다() -> None:
@@ -198,6 +224,9 @@ def test_422는_모두_검증_문제_모델이고_FastAPI_기본_모델이_남�
         schema = _schema_without_title(_content(response)[PROBLEM_MEDIA_TYPE]["schema"])
         if (method, path) in EXTENDED_422:
             assert schema == {"anyOf": [_ref("ValidationProblem"), _ref("ProblemDetails")]}
+        elif (method, path) in QUERY_REFUSALS_422:
+            models = QUERY_REFUSALS_422[method, path]
+            assert schema == {"anyOf": [_ref(name) for name in models]}
         else:
             assert schema == {"$ref": "#/components/schemas/ValidationProblem"}
     schemas = _schemas(document)
@@ -221,12 +250,42 @@ def _ref(name: str) -> dict[str, object]:
     return {"$ref": f"#/components/schemas/{name}"}
 
 
+_OBJECT = TypeAdapter(dict[str, object])
+_OBJECTS = TypeAdapter(dict[str, dict[str, object]])
+
+
+def test_CSV를_올리는_둘은_multipart이고_내려받기는_text_csv다() -> None:
+    paths = _paths(contract_document())
+    bodies = {
+        path: list(_content(_OBJECT.validate_python(paths[path]["post"]["requestBody"])))
+        for path in (
+            "/api/v1/admin/evaluation-sets/imports",
+            "/api/v1/admin/evaluation-sets/{set_id}/imports",
+        )
+    }
+    export = paths["/api/v1/admin/evaluation-sets/{set_id}/export"]["get"]
+    success = _OBJECTS.validate_python(export["responses"])["200"]
+
+    assert set(map(tuple, bodies.values())) == {("multipart/form-data",)}
+    assert list(_content(success)) == ["text/csv"]
+
+
 # 코드에 따라 본문이 다른 오류 응답. 그 밖의 오류 응답은 모두 `ProblemDetails`다. 그룹 삭제의 409는
 # 남은 것이 있으면(`group_not_empty`) 수를 더 싣고 기본 그룹이면(`group_protected`) 싣지 않는다.
+# 지식베이스와 평가 세트의 삭제는 평가가 남았으면(`evaluation_in_progress`) 실행의 UUID를 싣는다.
 EXTENDED_PROBLEMS: dict[tuple[str, str, str], dict[str, object]] = {
     ("delete", "/api/v1/admin/groups/{group_id}", "409"): {
         "anyOf": [_ref("GroupNotEmptyProblem"), _ref("ProblemDetails")]
     },
+    ("delete", "/api/v1/admin/knowledge-bases/{knowledge_base_id}", "409"): {
+        "anyOf": [_ref("ProblemDetails"), _ref("EvaluationInProgressProblem")]
+    },
+    ("delete", "/api/v1/admin/evaluation-runs/{run_id}", "409"): _ref(
+        "EvaluationInProgressProblem"
+    ),
+    ("delete", "/api/v1/admin/evaluation-sets/{set_id}", "409"): _ref(
+        "EvaluationInProgressProblem"
+    ),
 }
 
 

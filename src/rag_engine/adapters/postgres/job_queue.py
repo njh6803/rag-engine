@@ -9,7 +9,7 @@ UPDATE` 한 문장으로 있는 행을 다시 쓴다. 있는지 보는 일과 �
 쓰지 않았음을 `finish`와 `extend_lease`는 `AttemptLostError`로, `reschedule`은 `False`로 알린다.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
@@ -23,6 +23,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from rag_engine.adapters.postgres import tables
 from rag_engine.domain.diag_activity import ErrorCodeCount, JobCount, JobQueueReport
 from rag_engine.domain.entities import (
+    EVALUATION_JOB_KINDS,
+    EVALUATION_RUN_OPTION,
     NON_INDEX_JOB_KINDS,
     RECONCILE_KNOWLEDGE_BASE_OPTION,
     Job,
@@ -32,10 +34,10 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.errors import AttemptLostError, ErrorCode
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import JobOutcome
+from rag_engine.domain.ports import AttemptCount, JobOutcome
 
 NOTIFY_CHANNEL: Final = "rag_jobs"
-_LOCK_BATCH: Final = 10_000
+_ENQUEUE_BATCH: Final = 1_000
 # `ON CONFLICT`의 색인 추론 술어는 부분 색인의 술어와 글자가 같아야 한다. 값을 바인드 파라미터로
 # 보내면 psycopg가 같은 문장을 다섯 번 돌린 뒤 서버에 준비시키고, 일반 계획은 파라미터를 상수로
 # 접지 못해 색인을 찾지 못한다(`42P10`). 그래서 리터럴로 렌더링한다.
@@ -49,13 +51,21 @@ _CLEANUP: Final[sa.ColumnClause[str]] = sa.literal_column(
 # 적는다. 바인드 값으로 적은 문장은 같은 연결에서 되풀이하다 `42P10`으로 실패했다(명세 "작업
 # 대기열").
 _SOURCE_JOB_ACTIVE: Final = sa.text(
-    "document_id IS NULL AND status IN ('queued', 'running') AND kind <> 'reconcile_knowledge_base'"
+    "document_id IS NULL AND status IN ('queued', 'running')"
+    " AND kind NOT IN ('reconcile_knowledge_base', 'run_evaluation', 'judge_evaluation')"
 )
 # 맞추기 작업의 부분 유일 색인(`uq_jobs_reconcile_knowledge_base_queued`)의 추론 식과 술어. 같은
 # 까닭으로 글자로 적는다.
 _RECONCILE_KEY: Final = sa.text("(options ->> 'knowledge_base_id')")
 _RECONCILE_QUEUED: Final = sa.text("kind = 'reconcile_knowledge_base' AND status = 'queued'")
 _RECONCILE_UNIQUE_INDEX: Final = "uq_jobs_reconcile_knowledge_base_queued"
+_DOCUMENT_UNIQUE_INDEX: Final = "uq_jobs_document_id_queued"
+_EVALUATION_UNIQUE_INDEX: Final = "uq_jobs_evaluation_run_queued"
+# 색인 작업, 맞추기 작업, 평가 작업을 다시 예약해 대기로 되돌리다 걸릴 수 있는 대기 작업의 유일
+# 색인. 걸렸으면 다른 대기 작업이 있는 것이다.
+_QUEUED_UNIQUE_INDEXES: Final = frozenset(
+    {_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
+)
 _NON_INDEX_KINDS: Final = sorted(kind.value for kind in NON_INDEX_JOB_KINDS)
 
 
@@ -93,20 +103,25 @@ def _attempt_of(job: Job) -> list[sa.ColumnElement[bool]]:
     ]
 
 
+def _new_index_job(document_id: UUID, request_id: UUID, now: datetime) -> dict[str, object]:
+    """새로 넣는 색인 작업 행의 값."""
+    return {
+        "id": new_id(),
+        "kind": JobKind.INDEX_DOCUMENT.value,
+        "document_id": document_id,
+        "status": JobStatus.QUEUED.value,
+        "run_after": now,
+        "request_id": request_id,
+        "created_at": now,
+    }
+
+
 class PostgresJobQueue:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
 
     async def enqueue(self, document_id: UUID, request_id: UUID, now: datetime) -> Job:
-        insertion = insert(tables.jobs).values(
-            id=new_id(),
-            kind=JobKind.INDEX_DOCUMENT.value,
-            document_id=document_id,
-            status=JobStatus.QUEUED.value,
-            run_after=now,
-            request_id=request_id,
-            created_at=now,
-        )
+        insertion = insert(tables.jobs).values(_new_index_job(document_id, request_id, now))
         statement = insertion.on_conflict_do_update(
             index_elements=[tables.jobs.c.document_id],
             index_where=tables.jobs.c.status == _QUEUED,
@@ -279,28 +294,36 @@ class PostgresJobQueue:
             )
         )
 
-    async def lock_queued_documents(self, document_ids: Sequence[UUID]) -> set[UUID]:
-        # psycopg는 한 문장에 바인드 파라미터를 65535개까지만 받으므로 `IN` 목록을 묶음으로 나눠
-        # 문장을 여러 번 보낸다. 묶음 사이의 잠금 순서는 전체 ID 순이 아니지만, 이 함수를 부르는
-        # 재색인 시작은 지식베이스 행을 먼저 잠가 같은 지식베이스의 다른 재색인과 겹치지 않고,
-        # 작업자는 잠긴 행을 건너뛰므로(`SKIP LOCKED`) 서로 기다리는 일이 없다. 그룹 하나가 든
-        # 서로 다른 두 지식베이스를 동시에 재색인하면 그 행 잠금이 둘을 직렬화하지 않으므로, 문서가
-        # 1만 개를 넘고 두 쪽의 묶음 경계가 다를 때 교착할 수 있다. 그 교착(`40P01`)은 일시 실패로
-        # 번역되어 한쪽이 끝나고 운영자가 다시 시작하면 된다.
+    async def enqueue_missing(
+        self, document_ids: Sequence[UUID], request_id: UUID, now: datetime
+    ) -> int:
+        # 작업 행 여럿을 잡는 작업 단위끼리 교착하지 않으려면 모두 문서 ID 순으로 잡아야 한다.
+        # 문서마다 대기 작업은 하나뿐이라 이것이 대기 작업 행의 전체 순서다. 있는 행을 먼저 모두
+        # 잠그고 없는 문서를 뒤에 넣으면 두 단계를 합친 순서가 어긋나, 그 사이에 앞 문서의 작업이
+        # 생긴 쪽과 서로 기다린다(`40P01`, `tests/adapters/test_reconcile_interleaving.py`가 그
+        # 모양을 만든다). 그래서 문장 하나가 `VALUES`의 차례대로 문서마다 넣거나 잠근다. 거짓 조건의
+        # `DO UPDATE`는 있는 행을 고치지 않고 잠그기만 하고, 돌려받는 행은 새로 넣은 것뿐이다.
+        # psycopg는 한 문장에 바인드 파라미터를 65535개까지만 받으므로 묶음으로 나눠 보낸다.
         jobs = tables.jobs
-        locked: set[UUID] = set()
-        for start in range(0, len(document_ids), _LOCK_BATCH):
-            rows = await self._connection.scalars(
-                sa.select(jobs.c.document_id)
-                .where(
-                    jobs.c.document_id.in_(document_ids[start : start + _LOCK_BATCH]),
-                    jobs.c.status == JobStatus.QUEUED.value,
-                )
-                .order_by(jobs.c.id)
-                .with_for_update()
+        ordered = sorted(document_ids)
+        enqueued = 0
+        for start in range(0, len(ordered), _ENQUEUE_BATCH):
+            insertion = insert(jobs).values(
+                [
+                    _new_index_job(document_id, request_id, now)
+                    for document_id in ordered[start : start + _ENQUEUE_BATCH]
+                ]
             )
-            locked.update(rows)
-        return locked
+            statement = insertion.on_conflict_do_update(
+                index_elements=[jobs.c.document_id],
+                index_where=jobs.c.status == _QUEUED,
+                set_={"run_after": jobs.c.run_after},
+                where=sa.false(),
+            ).returning(jobs.c.id)
+            enqueued += len((await self._connection.scalars(statement)).all())
+        if enqueued:
+            await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
+        return enqueued
 
     async def get(self, job_id: UUID) -> Job | None:
         row = (
@@ -408,25 +431,78 @@ class PostgresJobQueue:
         )
         return None if row is None else _job(row)
 
-    async def claim(self, worker_id: str, now: datetime, lease_seconds: float) -> Job | None:
+    async def enqueue_evaluation(self, run_id: UUID, request_id: UUID, now: datetime) -> None:
+        await self._connection.execute(
+            sa.insert(tables.jobs).values(
+                id=new_id(),
+                kind=JobKind.RUN_EVALUATION.value,
+                options={EVALUATION_RUN_OPTION: str(run_id)},
+                status=JobStatus.QUEUED.value,
+                run_after=now,
+                request_id=request_id,
+                created_at=now,
+            )
+        )
+        await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
+
+    async def fail_queued_evaluation_job(
+        self, run_id: UUID, code: ErrorCode, now: datetime
+    ) -> None:
+        jobs = tables.jobs
+        await self._connection.execute(
+            sa.update(jobs)
+            .where(
+                jobs.c.kind == JobKind.RUN_EVALUATION.value,
+                jobs.c.options[EVALUATION_RUN_OPTION].astext == str(run_id),
+                jobs.c.status == JobStatus.QUEUED.value,
+            )
+            .values(
+                status=JobStatus.FAILED.value,
+                last_error_code=code.value,
+                finished_at=now,
+                leased_until=None,
+            )
+        )
+
+    async def claim(
+        self,
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+        *,
+        excluding: Collection[JobKind] = (),
+    ) -> Job | None:
         # 색인 작업이 아닌 작업을 먼저 묻는다. 대기 중인 색인 작업이 10만 건 쌓여 있을 때 프로브
         # `schedule-once`의 F는 그 종류만 묻는 질의(`kind`가 색인 작업이 아님)가 1.6ms로 끝났고
         # 종류로 가른 순서는 193ms였다. 여기 질의의 조건은 `kind IN (…)`이라 프로브의 것과 글자는
         # 다르고, 그 질의가 같은 빠르기를 내는지는 이 저장소의 시험이 재지 않았다. 색인 작업이 아닌
         # 작업이 없을 때만 색인 작업을 묻는다.
-        non_index = await self._claim(worker_id, now, lease_seconds, index_documents=False)
+        skipped = frozenset(kind.value for kind in excluding)
+        non_index = await self._claim(
+            worker_id, now, lease_seconds, index_documents=False, skipped=skipped
+        )
         if non_index is not None:
             return non_index
-        return await self._claim(worker_id, now, lease_seconds, index_documents=True)
+        if JobKind.INDEX_DOCUMENT.value in skipped:
+            return None
+        return await self._claim(
+            worker_id, now, lease_seconds, index_documents=True, skipped=skipped
+        )
 
     async def _claim(
-        self, worker_id: str, now: datetime, lease_seconds: float, *, index_documents: bool
+        self,
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+        *,
+        index_documents: bool,
+        skipped: frozenset[str],
     ) -> Job | None:
         jobs = tables.jobs
         kind_condition = (
             jobs.c.kind == JobKind.INDEX_DOCUMENT.value
             if index_documents
-            else jobs.c.kind.in_(_NON_INDEX_KINDS)
+            else jobs.c.kind.in_([kind for kind in _NON_INDEX_KINDS if kind not in skipped])
         )
         picked = (
             sa.select(jobs.c.id)
@@ -538,7 +614,13 @@ class PostgresJobQueue:
         )
         return updated.first() is not None
 
-    async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
+    async def reschedule(
+        self,
+        job: Job,
+        run_after: datetime,
+        error_code: ErrorCode | None,
+        attempt: AttemptCount = AttemptCount.COUNTED,
+    ) -> bool:
         jobs = tables.jobs
         other = jobs.alias("other")
         if job.kind is JobKind.RECONCILE_KNOWLEDGE_BASE:
@@ -548,6 +630,14 @@ class PostgresJobQueue:
                 RECONCILE_KNOWLEDGE_BASE_OPTION
             ].astext.is_not_distinct_from(jobs.c.options[RECONCILE_KNOWLEDGE_BASE_OPTION].astext)
             same_kind = other.c.kind == JobKind.RECONCILE_KNOWLEDGE_BASE.value
+        elif job.kind in EVALUATION_JOB_KINDS:
+            # 평가와 판정의 작업은 옵션의 실행 UUID로 같은 대기 작업을 찾는다. 평가와 판정은 서로
+            # 다른 작업이다.
+            same_target = (
+                other.c.options[EVALUATION_RUN_OPTION].astext
+                == jobs.c.options[EVALUATION_RUN_OPTION].astext
+            )
+            same_kind = other.c.kind == job.kind.value
         else:
             same_target = other.c.document_id == jobs.c.document_id
             same_kind = sa.true()
@@ -557,25 +647,29 @@ class PostgresJobQueue:
             other.c.status == JobStatus.QUEUED.value,
             other.c.id != jobs.c.id,
         )
+        values: dict[str, object] = {
+            "status": JobStatus.QUEUED.value,
+            "run_after": run_after,
+            "leased_until": None,
+            "worker_id": None,
+            "raised_generation": None,
+        }
+        if error_code is not None:
+            values["last_error_code"] = error_code.value
+        if attempt is AttemptCount.RETURNED:
+            values["attempts"] = jobs.c.attempts - 1
         statement = (
             sa.update(jobs)
             .where(*_attempt_of(job), no_other_queued)
-            .values(
-                status=JobStatus.QUEUED.value,
-                run_after=run_after,
-                last_error_code=error_code.value,
-                leased_until=None,
-                worker_id=None,
-                raised_generation=None,
-            )
+            .values(values)
             .returning(jobs.c.id)
         )
-        if job.kind is not JobKind.RECONCILE_KNOWLEDGE_BASE:
-            return (await self._connection.execute(statement)).first() is not None
-        # 같은 지식베이스에 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 위 조건은 그 작업을 보지
-        # 못하고, 쓰기가 유일 색인에서 그 쪽의 커밋을 기다렸다가 위반으로 끝난다. 그 위반은 다른
-        # 대기 작업이 있는 것과 같은 결과라 저장점으로 되돌려 `False`로 알린다. 이 작업 단위는
-        # 이어서 이 작업을 실패로 끝낼 수 있다.
+        # 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 위 조건은 그 작업을 보지 못하고, 쓰기가 유일
+        # 색인에서 그 쪽의 커밋을 기다렸다가 위반으로 끝난다. 색인 작업은 맞추기 작업의 색인 작업
+        # 넣기(다시 예약이 잡는 문서 행·지식베이스 행 잠금에 막히지 않는다)와, 맞추기 작업은 맞추기
+        # 작업을 넣는 쪽(소속을 바꾸는 요청, 정리 작업 등)과 이렇게 겹친다. 그 위반은 다른 대기
+        # 작업이 있는 것과 같은 결과라 저장점으로 되돌려 `False`로 알린다. 이 작업 단위는 이어서 이
+        # 작업을 실패로 끝낼 수 있다.
         try:
             async with self._connection.begin_nested():
                 rescheduled = await self._connection.execute(statement)
@@ -583,7 +677,7 @@ class PostgresJobQueue:
             original = error.orig
             if (
                 isinstance(original, psycopg.errors.UniqueViolation)
-                and original.diag.constraint_name == _RECONCILE_UNIQUE_INDEX
+                and original.diag.constraint_name in _QUEUED_UNIQUE_INDEXES
             ):
                 return False
             raise
@@ -603,6 +697,19 @@ class PostgresJobQueue:
                         jobs.c.raised_generation.is_(None),
                     ),
                 ),
+            )
+            .limit(1)
+        )
+        return found.first() is not None
+
+    async def has_job_finished_after(self, document_id: UUID, moment: datetime) -> bool:
+        jobs = tables.jobs
+        found = await self._connection.execute(
+            sa.select(jobs.c.id)
+            .where(
+                jobs.c.document_id == document_id,
+                jobs.c.status.in_([JobStatus.SUCCEEDED.value, JobStatus.FAILED.value]),
+                jobs.c.finished_at > moment,
             )
             .limit(1)
         )
@@ -741,8 +848,9 @@ class PostgresJobQueue:
             sa.update(jobs)
             .where(
                 *_attempt_of(job),
-                # 닫은 백업 작업 행을 되살리지 않는다. 다른 종류는 닫은 뒤 늘리는 일이 없어 조건을
-                # 걸지 않는다.
+                # 닫은 백업 작업 행을 되살리지 않는다. 다른 종류에는 조건을 걸지 않는다. 평가 작업은
+                # 유스케이스가 행을 닫은 뒤에도 연장이 돌 수 있지만, 닫힌 행의 기한은 꺼내기가 보지
+                # 않는다.
                 sa.or_(
                     jobs.c.kind != JobKind.BACKUP.value,
                     jobs.c.status == JobStatus.RUNNING.value,

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품: 연결 폼</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/agent-os/styles.css">
+<link rel="stylesheet" href="ds/agent-os/fonts/fonts.css">
+<link rel="stylesheet" href="ds/agent-os/_ds_bundle.css">
+<script src="ds/agent-os/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0} .h-control,select,[role="menuitem"],[role="tab"]{padding-bottom:2px!important}</style></helmet>
+<form data-theme="nokcheong" data-mode="light" class="flex flex-col" style="gap: var(--spacing-6); max-width: 640px; margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans);" onSubmit="{{ noSubmit }}">
+<sc-if value="{{ pw.key }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="AgentOsUi.Alert" tone="danger" title="저장된 비밀번호를 풀 수 없습니다">
+<div class="flex flex-col gap-2">
+<p style="margin: 0;">서버의 열쇠(<span class="font-mono text-mono">RAG_CONNECTION_KEY</span>)가 이 비밀번호를 저장할 때의 것과 다릅니다. 비밀번호를 다시 적어 저장하거나, 그때의 열쇠를 서버에 되돌려 놓으세요.</p>
+<p style="margin: 0;">그때까지 이 연결을 쓰는 원천 <span class="font-mono text-mono">erp-approvals</span>의 동기화는 실패합니다. 이미 색인된 문서는 지우지 않고 그대로 검색됩니다.</p>
+</div>
+</x-import>
+</sc-if>
+
+<x-import component-from-global-scope="AgentOsUi.TextField" label="이름" value="{{ k.name }}" help="원천을 만드는 운영자에게는 이 이름과 종류만 보입니다."></x-import>
+
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">데이터베이스 종류</span><select value="{{ kind }}" onChange="{{ pickKind }}" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;">
+<optgroup label="바로 붙는 데이터베이스"><option value="postgres">PostgreSQL</option><option value="mysql">MySQL·MariaDB</option><option value="mssql">SQL Server</option><option value="oracle">Oracle 12.1 이상</option></optgroup>
+<optgroup label="드라이버 파일을 넣어야 하는 데이터베이스"><option value="tibero">Tibero</option><option value="altibase">Altibase</option><option value="cubrid">CUBRID</option><option value="oracle11">Oracle 11.2</option></optgroup>
+</select></label>
+<sc-if value="{{ odbc }}" hint-placeholder-val="{{ false }}">
+<p class="flex items-start gap-2 text-small" style="margin: 0;"><span style="display: inline-flex; flex-shrink: 0; color: var(--info); padding-top: 1px;"><x-import component-from-global-scope="AgentOsUi.Icon" name="info" size="14" label="알림"></x-import></span><span>{{ k.label }}의 드라이버 파일을 서버 기계의 <span class="font-mono text-mono">/srv/rag-odbc</span> 폴더에 먼저 넣어야 합니다. 넣는 방법은 설치 안내에 있습니다.</span></p>
+</sc-if>
+</div>
+
+<sc-if value="{{ grant }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="AgentOsUi.Alert" tone="warning" title="계정의 권한을 좁혀야 합니다">{{ grant }}</x-import>
+</sc-if>
+
+<div class="flex flex-wrap gap-3">
+<div style="flex: 1 1 280px; min-width: 0;"><sc-if value="{{ moved }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.TextField" label="주소" value="gw-db2.example.internal"></x-import></sc-if><sc-if value="{{ notMoved }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.TextField" label="주소" value="{{ k.host }}"></x-import></sc-if></div>
+<div style="flex: 0 1 120px; min-width: 0;"><x-import component-from-global-scope="AgentOsUi.TextField" label="포트" value="{{ k.port }}"></x-import></div>
+</div>
+
+<x-import component-from-global-scope="AgentOsUi.TextField" label="{{ k.dbLabel }}" value="{{ k.db }}"></x-import>
+
+<x-import component-from-global-scope="AgentOsUi.TextField" label="계정" value="{{ k.user }}" help="읽기 권한만 있는 계정을 만들어 쓰고, 읽을 수 있는 표를 수집할 표나 뷰로 좁히세요. 원천에 SQL 문을 적는 운영자는 이 계정이 읽는 표를 모두 읽을 수 있습니다."></x-import>
+
+<sc-if value="{{ pw.new }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.TextField" type="password" label="비밀번호" value="example-only" help="암호화해 저장합니다. 저장한 뒤에는 다시 볼 수 없습니다."></x-import></sc-if>
+<sc-if value="{{ pw.saved }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col gap-2">
+<span id="pw-label" class="text-small font-medium">비밀번호</span>
+<div role="group" aria-labelledby="pw-label" class="flex items-center gap-3 flex-wrap"><span class="flex items-center gap-2 text-body"><span style="display: inline-flex; flex-shrink: 0; color: var(--success);"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="16"></x-import></span>저장됨</span><x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" onClick="{{ rewrite }}">다시 적기</x-import></div>
+<p class="text-small text-text-muted" style="margin: 0;">저장한 비밀번호는 다시 볼 수 없습니다. 바꾸려면 새로 적으세요.</p>
+</div>
+</sc-if>
+<sc-if value="{{ pw.again }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.TextField" type="password" label="비밀번호" error="{{ againText }}"></x-import></sc-if>
+<sc-if value="{{ pw.key }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.TextField" type="password" label="비밀번호" error="비밀번호를 다시 적어야 합니다."></x-import></sc-if>
+
+<x-import component-from-global-scope="AgentOsUi.Switch" label="암호화 접속(TLS)" checked="{{ tls }}" onChange="{{ pickTls }}"></x-import>
+
+<div class="flex flex-col gap-2">
+<label class="flex flex-col gap-2"><span class="text-small font-medium">시간대</span><select aria-describedby="tz-help" class="text-body" style="height: var(--control-h); padding: 0 var(--spacing-3); border: 1px solid var(--border-control); border-radius: var(--radius-m); background: var(--bg); color: var(--text); font-family: inherit;"><option>Asia/Seoul</option><option>UTC</option></select></label>
+<p id="tz-help" class="text-small text-text-muted" style="margin: 0;">날짜에 시간대가 없는 칼럼은 이 시간대의 시각으로 읽습니다. 처음 값은 이 서버의 일정이 쓰는 시간대입니다.</p>
+</div>
+
+<sc-if value="{{ odbc }}" hint-placeholder-val="{{ false }}">
+<div class="flex flex-col" style="gap: var(--spacing-6);">
+<x-import component-from-global-scope="AgentOsUi.TextField" label="드라이버 이름" value="{{ k.driver }}" help="드라이버 파일을 등록할 때 붙인 이름입니다."></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" label="추가 옵션" optional="{{ yes }}" placeholder="이름=값;이름=값" help="드라이버의 설명서에 있는 옵션을 세미콜론으로 이어 적습니다. 비밀번호는 여기에 적을 수 없습니다."></x-import>
+<x-import component-from-global-scope="AgentOsUi.TextField" variant="multi" rows="2" label="접속한 직후 실행할 SQL 문" optional="{{ yes }}" help="제한 시간처럼 SQL 문으로만 걸 수 있는 설정을 적습니다."></x-import>
+</div>
+</sc-if>
+
+<sc-if value="{{ tested }}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="test-title" class="flex flex-col" style="border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-raised);">
+<div class="flex items-center justify-between gap-3 flex-wrap" style="padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--border);"><h2 id="test-title" class="text-body font-semibold" style="margin: 0;">연결 시험 결과</h2><span class="font-mono text-mono text-text-muted">12-24 10:12</span></div>
+<ul style="list-style: none; margin: 0; padding: var(--spacing-1) var(--spacing-4);">
+<sc-for list="{{ lines }}" as="line" hint-placeholder-count="3">
+<li class="flex items-start gap-3" style="padding: var(--spacing-3) 0;">
+<span style="display: inline-flex; flex-shrink: 0; padding-top: 3px; color: {{ line.color }};"><sc-if value="{{ line.ok }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-check" size="16"></x-import></sc-if><sc-if value="{{ line.bad }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-x" size="16"></x-import></sc-if><sc-if value="{{ line.cannot }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Icon" name="triangle-alert" size="16"></x-import></sc-if><sc-if value="{{ line.skip }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="AgentOsUi.Icon" name="circle-minus" size="16"></x-import></sc-if></span>
+<div class="flex flex-col gap-1 min-w-0" style="flex: 1;">
+<div class="flex items-center justify-between gap-3 flex-wrap text-body"><span class="font-medium">{{ line.name }}</span><span style="color: {{ line.color }};">{{ line.result }}</span></div>
+<p class="text-small text-text-muted" style="margin: 0;">{{ line.text }}</p>
+<sc-if value="{{ line.raw }}" hint-placeholder-val="{{ false }}"><pre class="font-mono text-mono" aria-label="데이터베이스와 드라이버가 준 글" style="margin: 0; padding: var(--spacing-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--spacing-1);">{{ line.raw }}</pre></sc-if>
+</div>
+</li>
+</sc-for>
+</ul>
+</section>
+</sc-if>
+
+<div class="flex items-center gap-3 flex-wrap" style="padding-top: var(--spacing-4); border-top: 1px solid var(--border);">
+<x-import component-from-global-scope="AgentOsUi.Button" variant="primary" type="submit" disabled="{{ blocked }}">{{ saveText }}</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button" disabled="{{ blocked }}">연결 시험</x-import>
+<x-import component-from-global-scope="AgentOsUi.Button" variant="secondary" type="button">취소</x-import>
+<p class="text-small text-text-muted" style="margin: 0; flex: 1 1 240px;">{{ foot }}</p>
+</div>
+</form>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"kind": {"editor": "enum", "options": ["postgres", "mysql", "mssql", "oracle", "tibero", "altibase", "cubrid", "oracle11"], "default": "postgres"}, "mode": {"editor": "enum", "options": ["create", "edit"], "default": "create"}, "test": {"editor": "enum", "options": ["none", "ok", "mssql", "fail", "tibero"], "default": "none"}, "password": {"editor": "enum", "options": ["new", "saved", "again", "key"], "default": "new"}, "moved": {"editor": "boolean", "default": false}, "$preview": {"width": 640, "height": 1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const kinds = {
+      postgres: { label: 'PostgreSQL', name: 'support-center', host: 'support-db.example.internal', port: '5432', dbLabel: '데이터베이스 이름', db: 'support', user: 'rag_reader' },
+      mysql: { label: 'MySQL·MariaDB', name: 'groupware', host: 'gw-db.example.internal', port: '3306', dbLabel: '데이터베이스 이름', db: 'groupware', user: 'rag_reader' },
+      mssql: { label: 'SQL Server', name: 'quality-docs', host: 'qms-db.example.internal', port: '1433', dbLabel: '데이터베이스 이름', db: 'QMS', user: 'rag_reader' },
+      oracle: { label: 'Oracle 12.1 이상', name: 'hr-system', host: 'hr-db.example.internal', port: '1521', dbLabel: '서비스 이름', db: 'HRPDB', user: 'RAG_READER' },
+      tibero: { label: 'Tibero', name: 'legacy-erp', host: 'erp-db.example.internal', port: '8629', dbLabel: '데이터베이스 이름', db: 'erp', user: 'RAG_READER', driver: 'Tibero 7 ODBC Driver' },
+      altibase: { label: 'Altibase', name: 'legacy-erp', host: 'erp-db.example.internal', port: '20300', dbLabel: '데이터베이스 이름', db: 'erp', user: 'RAG_READER', driver: 'ALTIBASE_HDB_ODBC_64bit' },
+      cubrid: { label: 'CUBRID', name: 'legacy-erp', host: 'erp-db.example.internal', port: '33000', dbLabel: '데이터베이스 이름', db: 'erp', user: 'rag_reader', driver: 'CUBRID Driver Unicode' },
+      oracle11: { label: 'Oracle 11.2', name: 'legacy-erp', host: 'erp-db.example.internal', port: '1521', dbLabel: '서비스 이름', db: 'ERP', user: 'RAG_READER', driver: 'Oracle 19 ODBC driver' }
+    };
+    const grants = {
+      mysql: 'MySQL의 읽기 전용 트랜잭션이 쓰기를 모두 막는지는 이 제품에서 확인하지 못했습니다(MariaDB에서는 막습니다). 읽기 권한만 있는 계정을 쓰세요.',
+      mssql: 'SQL Server에는 읽기 전용 트랜잭션이 없습니다. 이 계정에 쓰기 권한이 있으면 원천에 잘못 적은 SQL 문이 데이터를 바꿀 수 있으니, 읽기 권한만 있는 계정을 쓰세요.',
+      cubrid: 'CUBRID에는 읽기 전용 트랜잭션이 없습니다. 이 계정에 쓰기 권한이 있으면 원천에 잘못 적은 SQL 문이 데이터를 바꿀 수 있으니, 읽기 권한만 있는 계정을 쓰세요.',
+      oracle: 'Oracle의 읽기 전용 트랜잭션은 표를 만드는 문장을 막지 못합니다. 표를 만들 권한이 없고 읽기 권한만 있는 계정을 쓰세요.',
+      oracle11: 'Oracle의 읽기 전용 트랜잭션은 표를 만드는 문장을 막지 못합니다. 표를 만들 권한이 없고 읽기 권한만 있는 계정을 쓰세요.',
+      tibero: 'Tibero의 읽기 전용 트랜잭션이 쓰기를 모두 막는지는 이 제품에서 확인하지 못했습니다. 읽기 권한만 있는 계정을 쓰세요.',
+      altibase: 'Altibase의 읽기 전용 트랜잭션이 쓰기를 모두 막는지는 이 제품에서 확인하지 못했습니다. 읽기 권한만 있는 계정을 쓰세요.'
+    };
+    const base = this.props.kind ?? 'postgres';
+    const state = this.state || {};
+    const kind = state.kind ?? base;
+    const editing = (this.props.mode ?? 'create') === 'edit';
+    const moved = this.props.moved ?? false;
+    const kindChanged = kind !== base;
+    let key = this.props.password ?? (editing ? 'saved' : 'new');
+    let againText = '주소를 바꿔서 비밀번호를 다시 적어야 합니다.';
+    if (editing && kindChanged) { key = 'again'; againText = '종류를 바꿔서 비밀번호를 다시 적어야 합니다.'; }
+    if (key === 'saved' && state.rewrite) key = 'new';
+    const pw = { new: false, saved: false, again: false, key: false };
+    pw[key] = true;
+    const blocked = pw.again || pw.key;
+
+    const S = 'var(--success)', D = 'var(--danger)', W = 'var(--warning)', M = 'var(--text-muted)';
+    const ok = (name, text) => ({ name, text, ok: true, result: '됨', color: S });
+    const cannot = (name, text) => ({ name, text, cannot: true, result: '걸 수 없음', color: W });
+    const skip = (name) => ({ name, text: '접속한 뒤에 확인합니다.', skip: true, result: '확인하지 못함', color: M });
+    const results = {
+      ok: [
+        ok('접속', 'PostgreSQL 18에 접속했습니다.'),
+        ok('읽기 전용 트랜잭션', '이 접속으로 쓰려고 하면 데이터베이스가 거절합니다.'),
+        ok('SQL 문의 제한 시간', '제한 시간을 넘긴 SQL 문을 데이터베이스가 중단합니다.')
+      ],
+      mssql: [
+        ok('접속', 'SQL Server 2022에 접속했습니다.'),
+        cannot('읽기 전용 트랜잭션', 'SQL Server에는 이 설정이 없습니다. 쓰기를 막는 것은 계정의 권한뿐입니다.'),
+        ok('SQL 문의 제한 시간', '제한 시간을 넘긴 SQL 문을 드라이버가 중단합니다.')
+      ],
+      fail: [
+        { name: '접속', text: '데이터베이스와 드라이버가 준 글입니다. 비밀번호가 섞여 있으면 가립니다.', bad: true, result: '접속하지 못함', color: D,
+          raw: 'connection to server at "support-db.example.internal", port 5432 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?' },
+        skip('읽기 전용 트랜잭션'),
+        skip('SQL 문의 제한 시간')
+      ],
+      tibero: [
+        ok('접속', 'Tibero 7에 접속했습니다.'),
+        ok('읽기 전용 트랜잭션', '읽기 전용으로 바꾸는 SQL 문을 서버가 접속할 때마다 실행합니다.'),
+        cannot('SQL 문의 제한 시간', '이 드라이버가 제한 시간을 받지 않습니다. 오래 걸리는 SQL 문은 서버가 기다리기를 멈추지만, 데이터베이스에서는 끝날 때까지 돌 수 있습니다.')
+      ]
+    };
+    const test = kindChanged ? 'none' : (this.props.test ?? 'none');
+    const lines = (results[test] || []).map((l) => Object.assign({ ok: false, bad: false, cannot: false, skip: false, raw: false }, l));
+    let foot = editing ? '' : '연결 시험을 하지 않아도 생성할 수 있습니다. 그러면 목록에 시험 안 함으로 보입니다.';
+    if (test === 'fail') foot = '접속에 실패했어도 생성할 수 있습니다. 목록에 접속 실패로 보이고, 이 연결을 쓰는 원천은 접속될 때까지 동기화에 실패합니다.';
+    else if (lines.length) foot = '';
+    if (editing && !blocked) foot = '주소나 시간대를 바꾸면 이 연결을 쓰는 원천이 다음 동기화에서 글을 모두 다시 읽습니다.';
+    if (blocked) foot = '비밀번호를 다시 적으면 시험하고 저장할 수 있습니다.';
+    return {
+      yes: true, no: false,
+      noSubmit: (e) => e.preventDefault(),
+      k: Object.assign({}, kinds[base], { label: kinds[kind].label, port: kinds[kind].port, dbLabel: kinds[kind].dbLabel, driver: kinds[kind].driver }), kind,
+      pickKind: (e) => this.setState({ kind: e.target.value }),
+      odbc: !!kinds[kind].driver,
+      grant: grants[kind] || false,
+      moved, notMoved: !moved,
+      pw, againText, rewrite: () => this.setState({ rewrite: true }),
+      tls: state.tls ?? true, pickTls: (v) => this.setState({ tls: v }),
+      tested: lines.length > 0, lines,
+      blocked, saveText: editing ? '저장' : '생성', foot
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+# eval-screen 04(평가 세트의 질의 관리 API)의 시험 가운데 구현 뒤에 쓴 셋이 정말 그 동작을 재는지
+# 코드를 깨뜨려 빨강을 본다. 셋은 세트 행을 잠그고 질의 수를 세는지, 수정에서 문체를 비우면 사람이 고른 값도
+# 다시 추정하는지, 쪽이 정수만 받는지다.
+# 실행: 테스트 DB를 띄우고 RAG_TEST_DATABASE_URL을 준 뒤
+#   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/evaluation_query_api_mutations.toml
+
+[[mutation]]
+name = "추가할 때 세트를 잠그지 않는다"
+tests = [
+    "tests/server/test_admin_evaluation_queries.py",
+    "-k",
+    "test_동시에_추가해도",
+]
+expect = "red"
+expect_output = ["[201, 201]"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_queries.py"
+old = '''
+        await _lock_set(transaction, set_id)
+        excess = await transaction.evaluation_queries.count(set_id) + 1 - max_queries
+'''
+new = '''
+        await _require_set(transaction, set_id)
+        excess = await transaction.evaluation_queries.count(set_id) + 1 - max_queries
+'''
+
+[[mutation]]
+name = "문체를 비운 수정이 사람이 고른 값을 지킨다"
+tests = [
+    "tests/server/test_admin_evaluation_queries.py",
+    "-k",
+    "test_문체를_비우고_수정하면",
+]
+expect = "red"
+expect_output = ["('keyword', False) == ('sentence', True)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_queries.py"
+old = '''
+        current = await _found(transaction, set_id, query_id)
+        changed = build_query(current.id, set_id, current.position, content, style)
+'''
+new = '''
+        current = await _found(transaction, set_id, query_id)
+        if content.style is None and not current.style_auto:
+            style = StyleChoice(current.style, auto=False)
+        changed = build_query(current.id, set_id, current.position, content, style)
+'''
+
+[[mutation]]
+name = "쪽이 참과 글자를 숫자로 받는다"
+tests = [
+    "tests/server/test_admin_evaluation_queries.py",
+    "-k",
+    "test_모양이_틀린_본문은_422다",
+]
+expect = "red"
+expect_output = ["KeyError: 'code'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_evaluation_query_api.py"
+old = "page: Annotated[int, Field(strict=True, description="
+new = "page: Annotated[int, Field(description="

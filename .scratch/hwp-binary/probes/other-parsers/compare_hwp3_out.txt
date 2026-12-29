@@ -1,0 +1,135 @@
+python-hwpx 7.4.0, pdfplumber 0.11.10
+income-bill.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=45 theirs=4 merged_mine=0 merged_theirs=0 identical=3 text_differs=0 cells_with_other_text=0 unmatched=42 left_in_theirs=1
+  kordoc text: 98.3%(1333)
+  rhwp pages: pages=59 rows=45 rows_over_pages=0 widest=1
+  rhwp grids: mine=45 theirs=45 merged_mine=0 merged_theirs=0 identical=45 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 99.7%(1333)
+  cross: checked=74 same=0 diff={1: 2, 2: 5, 3: 1, 4: 4, 5: 5, 6: 5, 7: 3, 8: 4, 9: 1, 10: 3, 11: 5, 12: 3, 13: 4, 14: 5, 15: 4, 16: 5, 17: 9, 18: 6} changes=[(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 9), (0, 10), (0, 11), (0, 12)]
+  pdf: pages=59
+  kordoc match_blocks: checked=203 start=0 inside=0 two_up=0 diff={-59: 3, -58: 3, -57: 4, -55: 2, -54: 3, -53: 3, -51: 6, -50: 4, -49: 5, -48: 2, -47: 5, -46: 5, -45: 4, -44: 4, -43: 4, -42: 5, -41: 1, -40: 7, -39: 2, -38: 4, -37: 1, -35: 3, -34: 3, -33: 3, -32: 2, -31: 2, -30: 11, -29: 4, -28: 1, -27: 4, -26: 3, -25: 2, -24: 2, -23: 5, -22: 2, -21: 2, -20: 2, -19: 4, -18: 6, -17: 9, -16: 7, -15: 3, -14: 4, -13: 4, -12: 3, -11: 4, -10: 2, -9: 1, -8: 3, -7: 5, -6: 4, -5: 5, -4: 3, -3: 1, -2: 5, -1: 2}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=68 start=68 inside=68 two_up=2 diff={0: 68}
+  rhwp match_cells: checked=52 start=52 inside=52 two_up=0 diff={0: 52}
+income-report.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=57 theirs=13 merged_mine=14 merged_theirs=14 identical=12 text_differs=0 cells_with_other_text=0 unmatched=45 left_in_theirs=1
+  kordoc text: 97.9%(1869)
+  rhwp pages: pages=93 rows=79 rows_over_pages=0 widest=1
+  rhwp grids: mine=57 theirs=57 merged_mine=14 merged_theirs=14 identical=57 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 99.7%(1869)
+  cross: checked=214 same=0 diff={1: 3, 2: 2, 3: 4, 4: 2, 5: 4, 6: 3, 7: 6, 8: 4, 9: 4, 10: 3, 11: 5, 12: 6, 13: 5, 14: 4, 15: 5, 16: 2, 17: 3, 18: 5, 19: 5, 20: 6, 21: 5, 22: 6, 23: 5, 24: 6, 25: 7, 26: 4, 27: 6, 28: 5, 29: 5, 30: 4, 31: 5, 32: 5, 33: 1, 34: 1, 35: 2, 37: 4, 38: 4, 39: 6, 40: 3, 41: 3, 42: 2, 43: 2, 44: 2, 45: 5, 46: 4, 47: 3, 48: 5, 49: 3, 50: 5, 51: 9, 52: 6} changes=[(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 9), (0, 10), (0, 11), (0, 12)]
+  pdf: pages=93
+  kordoc match_blocks: checked=337 start=0 inside=0 two_up=0 diff={-93: 1, -92: 1, -91: 4, -89: 2, -88: 3, -87: 3, -85: 6, -84: 4, -83: 5, -82: 2, -81: 5, -80: 5, -79: 4, -78: 4, -77: 4, -76: 5, -75: 1, -74: 7, -73: 2, -72: 4, -71: 1, -69: 3, -68: 3, -67: 3, -66: 2, -65: 2, -64: 11, -63: 4, -62: 1, -61: 4, -60: 3, -59: 2, -58: 2, -57: 5, -56: 2, -55: 2, -54: 3, -53: 4, -52: 6, -51: 9, -50: 5, -49: 2, -48: 4, -47: 3, -46: 4, -45: 4, -44: 2, -43: 1, -42: 2, -41: 5, -40: 2, -39: 5, -38: 4, -37: 3, -35: 1, -33: 1, -32: 5, -31: 5, -30: 4, -29: 5, -28: 5, -27: 6, -26: 4, -25: 7, -24: 6, -23: 5, -22: 6, -21: 5, -20: 6, -19: 5, -18: 5, -17: 3, -16: 3, -15: 5, -14: 4, -13: 5, -12: 6, -11: 5, -10: 3, -9: 4, -8: 4, -7: 6, -6: 3, -5: 4, -4: 2, -3: 4, -2: 2, -1: 3}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=204 start=204 inside=204 two_up=3 diff={0: 204}
+  rhwp match_cells: checked=59 start=59 inside=59 two_up=0 diff={0: 59}
+income-review.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=11 theirs=9 merged_mine=14 merged_theirs=14 identical=9 text_differs=0 cells_with_other_text=0 unmatched=2 left_in_theirs=0
+  kordoc text: 97.0%(529)
+  rhwp pages: pages=35 rows=31 rows_over_pages=0 widest=1
+  rhwp grids: mine=11 theirs=11 merged_mine=14 merged_theirs=14 identical=11 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(529)
+  cross: checked=123 same=0 diff={2: 1, 3: 2, 4: 1, 5: 3, 6: 4, 7: 5, 8: 4, 9: 5, 10: 5, 11: 3, 12: 5, 13: 4, 14: 4, 15: 4, 16: 3, 17: 3, 18: 4, 19: 2, 20: 4, 21: 5, 22: 5, 23: 5, 24: 5, 25: 3, 26: 6, 27: 2, 28: 5, 29: 5, 30: 4, 31: 4, 32: 2, 33: 2, 34: 2, 35: 2} changes=[(0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 9), (0, 10), (0, 11), (0, 12), (0, 13)]
+  kordoc contents: entries=33 checked=28 runs=[(-1, 2, 1, 1), (-2, 1, 2, 2), (-4, 3, 4, 4), (-7, 1, 7, 7), (-10, 1, 10, 10), (-12, 1, 12, 12), (-14, 1, 14, 14), (-17, 1, 17, 17), (-18, 2, 18, 18), (-19, 2, 19, 19), (-20, 2, 20, 20), (-22, 1, 22, 22), (-23, 1, 23, 23), (-24, 1, 24, 24), (-25, 2, 25, 25), (-27, 1, 27, 27), (-29, 2, 29, 29), (-30, 1, 30, 30), (-31, 1, 31, 31), (-32, 1, 32, 32)]
+  rhwp contents: entries=33 checked=28 runs=[(3, 28, 1, 32)]
+  pdf: pages=35
+  kordoc match_blocks: checked=126 start=0 inside=0 two_up=0 diff={-35: 2, -34: 2, -33: 2, -32: 2, -31: 4, -30: 4, -29: 5, -28: 5, -27: 2, -26: 6, -25: 3, -24: 5, -23: 5, -22: 5, -21: 5, -20: 4, -19: 4, -18: 5, -17: 3, -16: 3, -15: 4, -14: 4, -13: 4, -12: 5, -11: 3, -10: 5, -9: 5, -8: 4, -7: 5, -6: 4, -5: 3, -4: 1, -3: 2, -2: 1}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=123 start=123 inside=123 two_up=0 diff={0: 123}
+  rhwp match_cells: checked=7 start=7 inside=7 two_up=0 diff={0: 7}
+mental-bill.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=17 theirs=2 merged_mine=0 merged_theirs=0 identical=2 text_differs=0 cells_with_other_text=0 unmatched=15 left_in_theirs=0
+  kordoc text: 98.4%(511)
+  rhwp pages: pages=25 rows=18 rows_over_pages=0 widest=1
+  rhwp grids: mine=17 theirs=17 merged_mine=0 merged_theirs=0 identical=17 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 99.6%(511)
+  cross: checked=39 same=0 diff={1: 3, 2: 4, 3: 8, 4: 3, 5: 2, 6: 4, 7: 6, 8: 3, 9: 6} changes=[(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 9)]
+  pdf: pages=25
+  kordoc match_blocks: checked=88 start=0 inside=0 two_up=0 diff={-24: 6, -23: 5, -22: 2, -21: 1, -20: 3, -19: 5, -18: 3, -17: 3, -16: 6, -15: 5, -13: 3, -11: 5, -10: 5, -9: 6, -8: 2, -7: 6, -6: 4, -5: 2, -4: 2, -3: 7, -2: 4, -1: 3}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=36 start=36 inside=36 two_up=3 diff={0: 36}
+  rhwp match_cells: checked=20 start=20 inside=20 two_up=1 diff={0: 20}
+safety-bill.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=18 theirs=1 merged_mine=0 merged_theirs=0 identical=1 text_differs=0 cells_with_other_text=0 unmatched=17 left_in_theirs=0
+  kordoc text: 99.8%(661)
+  rhwp pages: pages=29 rows=19 rows_over_pages=0 widest=1
+  rhwp grids: mine=18 theirs=18 merged_mine=0 merged_theirs=0 identical=18 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 100.0%(661)
+  cross: checked=35 same=0 diff={1: 3, 2: 3, 3: 1, 4: 4, 5: 3, 6: 3, 7: 3, 8: 4, 9: 2, 10: 1, 11: 3, 12: 5} changes=[(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 9), (0, 10), (0, 11), (0, 12)]
+  pdf: pages=29
+  kordoc match_blocks: checked=87 start=0 inside=0 two_up=0 diff={-29: 3, -28: 4, -27: 5, -26: 3, -25: 1, -24: 7, -23: 3, -22: 6, -21: 1, -20: 2, -19: 4, -18: 2, -17: 5, -15: 2, -14: 3, -13: 2, -12: 5, -11: 3, -10: 1, -9: 2, -8: 4, -7: 3, -6: 3, -5: 3, -4: 3, -3: 1, -2: 3, -1: 3}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=34 start=34 inside=34 two_up=3 diff={0: 34}
+  rhwp match_cells: checked=19 start=19 inside=19 two_up=1 diff={0: 19}
+safety-report.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=4 theirs=4 merged_mine=2 merged_theirs=2 identical=4 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  kordoc text: 95.9%(533)
+  rhwp pages: pages=23 rows=9 rows_over_pages=0 widest=1
+  rhwp grids: mine=4 theirs=4 merged_mine=2 merged_theirs=2 identical=4 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 98.9%(533)
+  cross: checked=92 same=0 diff={1: 8, 2: 4, 3: 4, 4: 4, 5: 5, 6: 2, 7: 4, 8: 4, 9: 4, 10: 4, 11: 4, 12: 2, 13: 2, 14: 5, 15: 4, 16: 3, 17: 3, 18: 4, 19: 4, 20: 3, 21: 11, 22: 4} changes=[(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 9), (0, 10), (0, 11), (0, 12)]
+  pdf: pages=23
+  kordoc match_blocks: checked=89 start=0 inside=0 two_up=0 diff={-22: 4, -21: 11, -20: 3, -19: 4, -18: 4, -17: 3, -16: 3, -15: 4, -14: 5, -13: 2, -12: 2, -11: 4, -10: 4, -9: 4, -8: 4, -7: 4, -6: 2, -5: 5, -4: 3, -3: 4, -2: 2, -1: 8}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=89 start=89 inside=89 two_up=8 diff={0: 89}
+  rhwp match_cells: checked=6 start=6 inside=6 two_up=0 diff={0: 6}
+safety-review.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=7 theirs=6 merged_mine=6 merged_theirs=6 identical=6 text_differs=0 cells_with_other_text=0 unmatched=1 left_in_theirs=0
+  kordoc text: 95.7%(517)
+  rhwp pages: pages=27 rows=37 rows_over_pages=0 widest=1
+  rhwp grids: mine=7 theirs=7 merged_mine=6 merged_theirs=6 identical=7 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 98.6%(517)
+  cross: checked=82 same=0 diff={2: 1, 3: 3, 4: 5, 5: 3, 6: 4, 7: 5, 8: 1, 9: 5, 10: 2, 11: 4, 12: 4, 13: 4, 14: 1, 15: 3, 16: 2, 17: 4, 18: 1, 19: 4, 20: 3, 21: 4, 22: 3, 23: 3, 24: 3, 26: 9, 27: 1} changes=[(0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 9), (0, 10), (0, 11), (0, 12), (0, 13)]
+  kordoc contents: entries=6 checked=4 runs=[(-1, 1, 1, 1), (-2, 1, 2, 2), (-3, 1, 3, 3), (-23, 1, 23, 23)]
+  rhwp contents: entries=6 checked=4 runs=[(2, 4, 1, 23)]
+  pdf: pages=27
+  kordoc match_blocks: checked=80 start=0 inside=0 two_up=0 diff={-27: 1, -26: 8, -24: 3, -23: 3, -22: 3, -21: 4, -20: 3, -19: 4, -18: 3, -17: 4, -16: 2, -15: 3, -14: 1, -13: 4, -12: 4, -11: 4, -10: 2, -9: 5, -8: 1, -7: 5, -6: 3, -5: 3, -4: 5, -3: 1, -2: 1}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=78 start=78 inside=78 two_up=0 diff={0: 78}
+  rhwp match_cells: checked=9 start=9 inside=9 two_up=0 diff={0: 9}
+water-bill.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=31 theirs=1 merged_mine=0 merged_theirs=0 identical=1 text_differs=0 cells_with_other_text=0 unmatched=30 left_in_theirs=0
+  kordoc text: 100.0%(1051)
+  rhwp pages: pages=46 rows=32 rows_over_pages=0 widest=1
+  rhwp grids: mine=31 theirs=31 merged_mine=0 merged_theirs=0 identical=31 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 99.8%(1051)
+  cross: checked=60 same=0 diff={1: 2, 2: 4, 3: 2, 4: 3, 5: 1, 6: 1, 7: 5, 8: 1, 9: 3, 10: 5, 11: 7, 12: 3, 13: 5, 14: 10, 15: 2, 16: 6} changes=[(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (0, 9), (0, 10), (0, 11), (0, 12)]
+  pdf: pages=46
+  kordoc match_blocks: checked=188 start=0 inside=0 two_up=0 diff={-46: 4, -45: 3, -44: 7, -43: 3, -42: 3, -41: 6, -40: 7, -39: 7, -38: 6, -37: 5, -36: 7, -35: 8, -34: 5, -33: 5, -32: 4, -31: 4, -30: 1, -29: 1, -28: 5, -27: 6, -26: 5, -25: 2, -23: 1, -22: 9, -21: 5, -20: 4, -19: 3, -18: 3, -17: 3, -16: 6, -15: 1, -14: 9, -13: 5, -12: 3, -11: 7, -10: 5, -9: 2, -7: 5, -6: 1, -5: 1, -4: 3, -3: 2, -2: 4, -1: 2}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=56 start=56 inside=56 two_up=2 diff={0: 56}
+  rhwp match_cells: checked=47 start=47 inside=47 two_up=0 diff={0: 47}
+water-report.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=37 theirs=0 merged_mine=0 merged_theirs=0 identical=0 text_differs=0 cells_with_other_text=0 unmatched=37 left_in_theirs=0
+  kordoc text: 100.0%(1324)
+  rhwp pages: pages=63 rows=40 rows_over_pages=0 widest=1
+  rhwp grids: mine=37 theirs=37 merged_mine=0 merged_theirs=0 identical=37 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 99.5%(1324)
+  cross: checked=91 same=0 diff={1: 7, 2: 3, 3: 3, 4: 4, 6: 7, 7: 2, 8: 3, 9: 3, 10: 5, 11: 2, 18: 2, 19: 3, 20: 1, 21: 1, 22: 5, 23: 1, 24: 1, 25: 4, 26: 6, 27: 3, 28: 6, 29: 7, 30: 5, 31: 5, 32: 2} changes=[(0, 1), (0, 2), (0, 3), (0, 4), (0, 6), (0, 7), (0, 8), (0, 9), (0, 10), (0, 11), (0, 18), (0, 19)]
+  pdf: pages=63
+  kordoc match_blocks: checked=228 start=0 inside=0 two_up=0 diff={-63: 2, -62: 2, -61: 2, -60: 5, -59: 3, -58: 3, -57: 6, -56: 7, -55: 7, -54: 6, -53: 5, -52: 7, -51: 8, -50: 5, -49: 5, -48: 4, -47: 2, -46: 1, -45: 1, -44: 4, -43: 6, -42: 5, -41: 2, -39: 1, -38: 9, -37: 5, -36: 4, -35: 3, -34: 3, -33: 3, -32: 2, -31: 4, -30: 5, -29: 6, -28: 6, -27: 3, -26: 6, -25: 4, -24: 1, -22: 5, -21: 1, -20: 1, -19: 3, -18: 2, -14: 2, -13: 2, -11: 2, -10: 5, -9: 3, -8: 3, -7: 2, -6: 7, -5: 10, -4: 4, -3: 3, -2: 3, -1: 7}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=88 start=88 inside=88 two_up=7 diff={0: 88}
+  rhwp match_cells: checked=52 start=52 inside=52 two_up=0 diff={0: 52}
+water-review.hwp
+  kordoc pages: mode=none pages=0 rows=0 rows_over_pages=0 widest=0
+  kordoc grids: mine=10 theirs=8 merged_mine=3 merged_theirs=3 identical=8 text_differs=0 cells_with_other_text=0 unmatched=2 left_in_theirs=0
+  kordoc text: 63.3%(278)
+  rhwp pages: pages=16 rows=47 rows_over_pages=0 widest=1
+  rhwp grids: mine=10 theirs=10 merged_mine=3 merged_theirs=3 identical=10 text_differs=0 cells_with_other_text=0 unmatched=0 left_in_theirs=0
+  rhwp text: 99.6%(278)
+  cross: checked=31 same=0 diff={2: 7, 3: 4, 4: 5, 5: 4, 6: 5, 10: 1, 11: 1, 13: 2, 14: 2} changes=[(0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 10), (0, 11), (0, 13), (0, 14)]
+  pdf: pages=16
+  kordoc match_blocks: checked=40 start=0 inside=0 two_up=0 diff={-14: 2, -13: 2, -11: 1, -10: 1, -8: 5, -7: 7, -6: 5, -5: 4, -4: 5, -3: 4, -2: 4}
+  kordoc match_cells: checked=0 start=0 inside=0 two_up=0 diff={}
+  rhwp match_blocks: checked=28 start=28 inside=28 two_up=0 diff={0: 28}
+  rhwp match_cells: checked=46 start=46 inside=46 two_up=0 diff={0: 46}

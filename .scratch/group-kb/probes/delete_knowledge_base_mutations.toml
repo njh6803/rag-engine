@@ -92,10 +92,19 @@ expect_output = ['insert or update on table "archived_chunks" violates foreign k
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''            .with_for_update(read=True, key_share=True)
+old = '''
+        await self._lock_chunk_versions(document_id)
 '''
 new = '''
 '''
+
+# 문서를 지우는 작업 단위는 조각 표를 쓰기 전에도 같은 판 행을 잡는다. 둘을 함께 빼야 잠금이 없다.
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_document.py"
+old = '''
+        chunks_of=[document.id for document in documents],
+'''
+new = ''
 
 [[mutation]]
 name = "정리 작업이 주인 없는 버전을 비울 작업을 넣지 않는다"
@@ -132,6 +141,7 @@ expect_output = ['뺀 수가 아니다(2)']
 [[mutation.edit]]
 file = "src/rag_engine/app/tokens.py"
 old = '''        and token.revoked_at is None
+        and knowledge_base_id in token.knowledge_base_ids
 '''
-new = '''
+new = '''        and knowledge_base_id in token.knowledge_base_ids
 '''
