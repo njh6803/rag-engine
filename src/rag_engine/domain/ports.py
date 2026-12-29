@@ -99,7 +99,7 @@ from rag_engine.domain.entities import (
     SyncRecord,
     Token,
 )
-from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.errors import CopyFailureReason, ErrorCode
 from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter, QueryStyle
 from rag_engine.domain.evaluation_runs import (
     DeletionImpact,
@@ -135,7 +135,9 @@ from rag_engine.domain.search_copy import (
     CopyCandidates,
     CopyChunk,
     CopyChunkValues,
+    CopyMark,
     CopyQuery,
+    CopyTarget,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
@@ -817,6 +819,78 @@ class VectorIndex(Protocol):
     async def list_copy_chunks(self, document_id: UUID, index_version_id: UUID) -> list[CopyChunk]:
         """그 (문서, 버전)의 조각을 검색 사본에 넣을 모양으로 순번 순에 낸다. 낱말은 키워드 칸에
         담긴 것을 읽는다."""
+        ...
+
+    async def list_copy_targets(self) -> list[CopyTarget]:
+        """살아 있는 색인 버전 모두와 그 사본의 상태를 버전 UUID 차례로 낸다."""
+        ...
+
+    async def try_start_copy_fill(
+        self, index_version_id: UUID, copy_id: UUID, now: datetime, *, replaces: UUID | None
+    ) -> int | None:
+        """그 버전의 사본을 `copy_id`로 새로 채우기 시작한다. 줄을 새로 적고(앞 사본의 때와 거절
+        까닭은 비운다) 조각이 있는 문서 모두에 채우기가 남긴 표시를 남기고, 그 문서의 수를 낸다.
+        줄의 사본 UUID가 `replaces`(줄이 없어야 하면 `None`)가 아니면 아무것도 하지 않고 `None`이다.
+        부르는 쪽은 지식베이스 행과 버전 행을 먼저 잠근다(qdrant-search 명세 "사본 채우기")."""
+        ...
+
+    async def record_collection_created(
+        self, index_version_id: UUID, copy_id: UUID, now: datetime
+    ) -> bool:
+        """컬렉션과 찾기 색인을 만든 때를 적고 줄의 거절 까닭을 비운다. 그 버전의 사본이 `copy_id`가
+        아니면 적지 않고 거짓이다."""
+        ...
+
+    async def record_collection_failure(
+        self, index_version_id: UUID, copy_id: UUID, reason: CopyFailureReason, now: datetime
+    ) -> bool:
+        """컬렉션을 만들지 못한 까닭과 때를 사본의 줄에 적는다. 그 버전의 사본이 `copy_id`가 아니면
+        적지 않고 거짓이다."""
+        ...
+
+    async def list_marked_documents(self, retry_before: datetime, limit: int) -> list[UUID]:
+        """반영할 수 있는 표시가 있는 문서를 가장 작은 표시 번호가 앞인 차례로 `limit`개까지 낸다.
+        반영할 수 있는 표시는 쓸 수 있는 사본(형식 버전이 맞고 컬렉션을 만듦)이 있는 버전의
+        것이다. 그 문서에만 적는 거절(값이 잘못됨, 그 밖의 거절)은 `retry_before` 뒤에 적혔으면
+        뺀다."""
+        ...
+
+    async def list_reflectable_marks(
+        self, document_id: UUID, retry_before: datetime
+    ) -> list[CopyMark]:
+        """그 문서의 반영할 수 있는 표시를 버전 UUID 차례로 낸다. 거르는 조건은
+        `list_marked_documents`와 같다."""
+        ...
+
+    async def delete_mark(self, mark: CopyMark, written: Collection[tuple[UUID, datetime]]) -> bool:
+        """반영을 마친 표시를 지운다. 사본의 상태 줄을 먼저 고치는 잠금으로 잡고, 사본이 그대로이고
+        표시의 번호가 그대로이며 조각 표의 (그룹, 갱신일)이 모두 `written`에 들 때만 지운다.
+        지웠으면 참이다."""
+        ...
+
+    async def record_mark_failure(
+        self, mark: CopyMark, reason: CopyFailureReason, now: datetime
+    ) -> bool:
+        """그 표시에 반영하지 못한 까닭과 때를 적는다. 사본의 상태 줄을 먼저 고치는 잠금으로 잡고,
+        사본이 그 표시를 읽은 때의 것이 아니면 적지 않고 거짓이다."""
+        ...
+
+    async def record_failure_on_all_marks(self, reason: CopyFailureReason, now: datetime) -> None:
+        """남은 표시 모두에 까닭과 때를 적는다. 문서와 상관없는 까닭(닿지 못함, 키가 다름, 자리가
+        없음)에 쓴다. 같은 까닭이 이미 적힌 표시, 그 문서만의 거절(값이 잘못됨, 그 밖의 거절)이 적힌
+        표시, 다른 작업 단위가 잠근 표시는 건드리지 않는다."""
+        ...
+
+    async def clear_mark_failures(self, reasons: Collection[CopyFailureReason]) -> None:
+        """남은 표시에 적힌 까닭 가운데 `reasons`를 지운다. 다른 작업 단위가 잠근 표시는
+        건너뛴다."""
+        ...
+
+    async def try_mark_copy_filled(self, index_version_id: UUID, now: datetime) -> datetime | None:
+        """그 버전의 사본을 다 채웠으면 다 채운 때를 적고 채우기를 시작한 때를 낸다. 이미 적혔거나
+        다 채우지 못했으면 `None`이다. 다 채운 것은 컬렉션을 만들었고 채우기가 남긴 표시가 없는
+        것이다. '값이 잘못됨'이 적힌 표시는 빼고 세되, 뺀 것이 있으면 조각이 있는 문서 가운데 표시가
+        없는 것이 하나는 있어야 한다. 부르는 쪽은 사본의 상태 줄을 먼저 잠근 작업 단위다."""
         ...
 
     async def list_chunk_page(
@@ -2236,6 +2310,16 @@ class SearchCopy(Protocol):
 
     async def check_access(self) -> None:
         """저장소에 닿고 비밀 키가 맞는지 짧게 묻는다. 아니면 `SearchCopyError`를 올린다."""
+        ...
+
+
+class CopyLocks(Protocol):
+    """문서마다의 사본 잠금(qdrant-search 명세 "사본 잠금"). 한 문서의 사본은 한 번에 작업자 하나만
+    고친다. 잠금을 쥔 작업자가 죽으면 저절로 풀린다. 행 잠금을 쥔 작업 단위 안에서 부르지 않는다."""
+
+    def try_hold(self, document_id: UUID) -> AbstractAsyncContextManager[bool]:
+        """기다리지 않고 잡아 본다. 잡았으면 참이고 블록을 나가면 푼다. 다른 쪽이 쥐고 있으면
+        거짓이다."""
         ...
 
 

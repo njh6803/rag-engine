@@ -36,6 +36,11 @@
 
 잠금의 차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 사본의 상태
 (`search_copies`), 반영 대기 표시(`search_copy_marks`)다. 작업 행을 잡는 자리는 길마다 다르다.
+
+사본의 상태와 표시를 읽고 적는 일도 여기 있다. 버전 하나의 사본 상태나 표시 하나를 고치는
+메서드는 그 버전의 `search_copies` 줄을 `FOR NO KEY UPDATE`로 먼저 잡는다. 남은 표시 모두를
+고치는 문장은 다른 작업 단위가 잠근 표시를 건너뛴다. 이 메서드들은 조각 표를 고치지 않고,
+표시를 남기는 것은 채우기를 시작하는 메서드(`try_start_copy_fill`)다.
 """
 
 import re
@@ -77,8 +82,13 @@ from rag_engine.domain.entities import (
     SearchQuery,
     StoredChunk,
 )
-from rag_engine.domain.errors import ErrorCode
-from rag_engine.domain.search_copy import CopyChunk
+from rag_engine.domain.errors import CopyFailureReason, ErrorCode
+from rag_engine.domain.search_copy import (
+    SEARCH_COPY_FORMAT_VERSION,
+    CopyChunk,
+    CopyMark,
+    CopyTarget,
+)
 
 # 고친 (문서, 버전)에 반영 대기 표시를 남기는 문장. 살아 있는 버전의 행을 UUID 차례로 함께 읽는
 # 잠금으로 잡아, 버전을 물리는 작업 단위와 겹쳐도 물러난 버전에는 남지 않는다(qdrant-search 명세
@@ -101,6 +111,85 @@ _LEAVE_MARKS: Final = sa.text(
     " ON CONFLICT (document_id, index_version_id)"
     " DO UPDATE SET number = excluded.number, left_by_chunk_change = true"
 )
+
+# 사본을 새로 채울 때 조각이 있는 문서마다 채우기가 남긴 표시를 남기는 문장. 이미 있던 표시도
+# 채우기가 남긴 것으로 바꾸고 적혀 있던 까닭을 비운다. 옛 사본에 넣다 적은 까닭이기 때문이다.
+_LEAVE_FILL_MARKS: Final = sa.text(
+    "INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+    " left_by_chunk_change, first_marked_at)"
+    " SELECT DISTINCT document_id, CAST(:index_version_id AS uuid), true, false,"
+    " CAST(:now AS timestamptz)"
+    " FROM chunks WHERE index_version_id = :index_version_id ORDER BY document_id"
+    " ON CONFLICT (document_id, index_version_id)"
+    " DO UPDATE SET number = excluded.number, left_by_filling = true,"
+    " failure_code = NULL, failed_at = NULL"
+)
+# 반영할 수 있는 표시의 조건. 쓸 수 있는 사본이 있는 버전의 것이고, 그 문서만의 거절은 적힌 뒤
+# `:retry_before`가 지났다.
+_REFLECTABLE: Final = (
+    " FROM search_copy_marks m"
+    " JOIN search_copies c ON c.index_version_id = m.index_version_id"
+    " WHERE c.format_version = :format_version AND c.collection_created_at IS NOT NULL"
+    " AND (m.failure_code IS NULL OR m.failure_code <> ALL(CAST(:own_reasons AS text[]))"
+    " OR m.failed_at <= :retry_before)"
+)
+_LIST_MARKED_DOCUMENTS: Final = sa.text(
+    "SELECT m.document_id" + _REFLECTABLE + " GROUP BY m.document_id ORDER BY min(m.number)"
+    " LIMIT :limit"
+)
+_LIST_REFLECTABLE_MARKS: Final = sa.text(
+    "SELECT m.index_version_id, c.copy_id, m.number"
+    + _REFLECTABLE
+    + " AND m.document_id = :document_id ORDER BY m.index_version_id"
+)
+# 조각 표에 쓴 (그룹, 갱신일)이 사본에 넣은 값에 모두 들 때만 지운다.
+_DELETE_MARK: Final = sa.text(
+    "DELETE FROM search_copy_marks AS m"
+    " WHERE m.document_id = :document_id AND m.index_version_id = :index_version_id"
+    " AND m.number = :number"
+    " AND NOT EXISTS (SELECT 1 FROM chunks c"
+    " WHERE c.document_id = m.document_id AND c.index_version_id = m.index_version_id"
+    " AND NOT EXISTS (SELECT 1 FROM"
+    " unnest(CAST(:group_ids AS uuid[]), CAST(:updated_ats AS timestamptz[]))"
+    " AS w(group_id, updated_at)"
+    " WHERE w.group_id = c.group_id AND w.updated_at = c.updated_at))"
+    " RETURNING m.document_id"
+)
+# 남은 표시 모두를 고치는 두 문장은 여러 문서의 표시를 잡는 작업 단위(그룹 옮기기)를 기다리지
+# 않는다. 기다리면 서로를 기다릴 수 있다. 건너뛴 표시에는 다음 차례에 적힌다.
+_FAIL_ALL_MARKS: Final = sa.text(
+    "UPDATE search_copy_marks AS m SET failure_code = :reason, failed_at = :now FROM ("
+    " SELECT document_id, index_version_id FROM search_copy_marks"
+    " WHERE failure_code IS NULL OR (failure_code <> :reason"
+    " AND failure_code <> ALL(CAST(:own_reasons AS text[])))"
+    " ORDER BY document_id, index_version_id FOR UPDATE SKIP LOCKED) AS t"
+    " WHERE m.document_id = t.document_id AND m.index_version_id = t.index_version_id"
+)
+_CLEAR_MARK_FAILURES: Final = sa.text(
+    "UPDATE search_copy_marks AS m SET failure_code = NULL, failed_at = NULL FROM ("
+    " SELECT document_id, index_version_id FROM search_copy_marks"
+    " WHERE failure_code = ANY(CAST(:reasons AS text[]))"
+    " ORDER BY document_id, index_version_id FOR UPDATE SKIP LOCKED) AS t"
+    " WHERE m.document_id = t.document_id AND m.index_version_id = t.index_version_id"
+)
+_MARK_COPY_FILLED: Final = sa.text(
+    "UPDATE search_copies AS c SET filled_at = :now"
+    " WHERE c.index_version_id = :index_version_id"
+    " AND c.collection_created_at IS NOT NULL AND c.filled_at IS NULL"
+    " AND NOT EXISTS (SELECT 1 FROM search_copy_marks m"
+    " WHERE m.index_version_id = c.index_version_id AND m.left_by_filling"
+    " AND m.failure_code IS DISTINCT FROM :invalid)"
+    # 뺀 표시가 있는데 사본에 들어간 문서가 하나도 없으면 다 채운 것이 아니다.
+    " AND (NOT EXISTS (SELECT 1 FROM search_copy_marks m"
+    " WHERE m.index_version_id = c.index_version_id AND m.left_by_filling"
+    " AND m.failure_code = :invalid)"
+    " OR EXISTS (SELECT 1 FROM chunks h WHERE h.index_version_id = c.index_version_id"
+    " AND NOT EXISTS (SELECT 1 FROM search_copy_marks x"
+    " WHERE x.index_version_id = h.index_version_id AND x.document_id = h.document_id)))"
+    " RETURNING c.fill_started_at"
+)
+# 그 문서의 표시에만 적는 까닭. 문서와 상관없는 까닭이 덮지 않는다.
+_OWN_REASONS: Final = sorted((CopyFailureReason.INVALID.value, CopyFailureReason.REJECTED.value))
 # RRF의 순위 상수(명세 "검색 흐름"). 점수는 `1/(60+순위)`의 합이다.
 _RRF_RANK_CONSTANT: Final = 60
 # 한 `INSERT` 문장에 넣는 조각 수. 바인딩 값이 문장당 65535개까지이고 조각 하나가 열넷쯤 쓴다.
@@ -850,6 +939,194 @@ class PostgresVectorIndex:
             )
             for row in rows
         ]
+
+    async def list_copy_targets(self) -> list[CopyTarget]:
+        versions = tables.index_versions
+        copies = tables.search_copies
+        rows = await self._connection.execute(
+            sa.select(
+                versions.c.id,
+                versions.c.embedding_dimensions,
+                copies.c.copy_id,
+                copies.c.format_version,
+                copies.c.collection_created_at,
+                copies.c.filled_at,
+            )
+            .join_from(versions, copies, copies.c.index_version_id == versions.c.id, isouter=True)
+            .where(
+                versions.c.status.in_(
+                    (IndexVersionStatus.BUILDING.value, IndexVersionStatus.CURRENT.value)
+                )
+            )
+            .order_by(versions.c.id)
+        )
+        return [
+            CopyTarget(
+                index_version_id=row.id,
+                dimensions=row.embedding_dimensions,
+                copy_id=row.copy_id,
+                format_version=row.format_version,
+                collection_created_at=row.collection_created_at,
+                filled_at=row.filled_at,
+            )
+            for row in rows
+        ]
+
+    async def _lock_search_copy(self, index_version_id: UUID) -> UUID | None:
+        """버전의 사본 상태 줄을 고치는 잠금(`FOR NO KEY UPDATE`)으로 잡고 사본의 UUID를 낸다. 줄이
+        없으면 `None`이다."""
+        copies = tables.search_copies
+        return await self._connection.scalar(
+            sa.select(copies.c.copy_id)
+            .where(copies.c.index_version_id == index_version_id)
+            .with_for_update(key_share=True)
+        )
+
+    async def try_start_copy_fill(
+        self, index_version_id: UUID, copy_id: UUID, now: datetime, *, replaces: UUID | None
+    ) -> int | None:
+        if await self._lock_search_copy(index_version_id) != replaces:
+            return None
+        row = {
+            "copy_id": copy_id,
+            "format_version": SEARCH_COPY_FORMAT_VERSION,
+            "fill_started_at": now,
+            "collection_created_at": None,
+            "filled_at": None,
+            "rejection_code": None,
+            "rejected_at": None,
+        }
+        await self._connection.execute(
+            insert(tables.search_copies)
+            .values(index_version_id=index_version_id, **row)
+            .on_conflict_do_update(
+                index_elements=[tables.search_copies.c.index_version_id], set_=row
+            )
+        )
+        marked = await self._connection.execute(
+            _LEAVE_FILL_MARKS, {"index_version_id": index_version_id, "now": now}
+        )
+        return marked.rowcount
+
+    async def record_collection_created(
+        self, index_version_id: UUID, copy_id: UUID, now: datetime
+    ) -> bool:
+        if await self._lock_search_copy(index_version_id) != copy_id:
+            return False
+        copies = tables.search_copies
+        await self._connection.execute(
+            sa.update(copies)
+            .where(copies.c.index_version_id == index_version_id)
+            .values(
+                collection_created_at=sa.func.coalesce(copies.c.collection_created_at, now),
+                rejection_code=None,
+                rejected_at=None,
+            )
+        )
+        return True
+
+    async def record_collection_failure(
+        self, index_version_id: UUID, copy_id: UUID, reason: CopyFailureReason, now: datetime
+    ) -> bool:
+        if await self._lock_search_copy(index_version_id) != copy_id:
+            return False
+        copies = tables.search_copies
+        # 다른 작업자가 이미 만든 컬렉션이면 늦게 온 실패를 적지 않는다. 적으면 지울 자리가 없다.
+        updated = await self._connection.execute(
+            sa.update(copies)
+            .where(
+                copies.c.index_version_id == index_version_id,
+                copies.c.collection_created_at.is_(None),
+            )
+            .values(rejection_code=reason.value, rejected_at=now)
+        )
+        return updated.rowcount > 0
+
+    async def list_marked_documents(self, retry_before: datetime, limit: int) -> list[UUID]:
+        rows = await self._connection.execute(
+            _LIST_MARKED_DOCUMENTS,
+            {
+                "format_version": SEARCH_COPY_FORMAT_VERSION,
+                "own_reasons": _OWN_REASONS,
+                "retry_before": retry_before,
+                "limit": limit,
+            },
+        )
+        return list(rows.scalars())
+
+    async def list_reflectable_marks(
+        self, document_id: UUID, retry_before: datetime
+    ) -> list[CopyMark]:
+        rows = await self._connection.execute(
+            _LIST_REFLECTABLE_MARKS,
+            {
+                "format_version": SEARCH_COPY_FORMAT_VERSION,
+                "own_reasons": _OWN_REASONS,
+                "retry_before": retry_before,
+                "document_id": document_id,
+            },
+        )
+        return [
+            CopyMark(
+                document_id=document_id,
+                index_version_id=row.index_version_id,
+                copy_id=row.copy_id,
+                number=row.number,
+            )
+            for row in rows
+        ]
+
+    async def delete_mark(self, mark: CopyMark, written: Collection[tuple[UUID, datetime]]) -> bool:
+        if await self._lock_search_copy(mark.index_version_id) != mark.copy_id:
+            return False
+        deleted = await self._connection.execute(
+            _DELETE_MARK,
+            {
+                "document_id": mark.document_id,
+                "index_version_id": mark.index_version_id,
+                "number": mark.number,
+                "group_ids": [group_id for group_id, _ in written],
+                "updated_ats": [updated_at for _, updated_at in written],
+            },
+        )
+        return deleted.first() is not None
+
+    async def record_mark_failure(
+        self, mark: CopyMark, reason: CopyFailureReason, now: datetime
+    ) -> bool:
+        if await self._lock_search_copy(mark.index_version_id) != mark.copy_id:
+            return False
+        marks = tables.search_copy_marks
+        await self._connection.execute(
+            sa.update(marks)
+            .where(
+                marks.c.document_id == mark.document_id,
+                marks.c.index_version_id == mark.index_version_id,
+            )
+            .values(failure_code=reason.value, failed_at=now)
+        )
+        return True
+
+    async def record_failure_on_all_marks(self, reason: CopyFailureReason, now: datetime) -> None:
+        await self._connection.execute(
+            _FAIL_ALL_MARKS, {"reason": reason.value, "now": now, "own_reasons": _OWN_REASONS}
+        )
+
+    async def clear_mark_failures(self, reasons: Collection[CopyFailureReason]) -> None:
+        await self._connection.execute(
+            _CLEAR_MARK_FAILURES, {"reasons": sorted(reason.value for reason in reasons)}
+        )
+
+    async def try_mark_copy_filled(self, index_version_id: UUID, now: datetime) -> datetime | None:
+        result = await self._connection.execute(
+            _MARK_COPY_FILLED,
+            {
+                "index_version_id": index_version_id,
+                "now": now,
+                "invalid": CopyFailureReason.INVALID.value,
+            },
+        )
+        return result.scalar_one_or_none()
 
     async def list_chunk_page(
         self, document_id: UUID, index_version_id: UUID, after: int | None, limit: int

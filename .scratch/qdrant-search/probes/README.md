@@ -50,6 +50,9 @@
 | `refusals/refusals.py` | Qdrant에 닿는데 요청이 거절되는 때마다의 응답. 키가 틀림, 없는 컬렉션, 있는 이름으로 또 만듦, 요청의 모양이 틀림, 디스크가 참이다. 디스크가 찬 동안의 검색, 지우기, 건강 확인과, 자리를 낸 직후 다시 띄우지 않고 넣은 결과도 본다. 디스크는 크기를 400MiB로 정한 메모리 디스크로 흉내 냈다. 출력 `refusals_out.txt` | 명세 | 위와 같다 | `qdrant/qdrant:v1.20.0-unprivileged`, httpx 0.28.1 |
 | `retired-marks/retired_marks.py` | 색인 버전이 물러나는 순간에 조각을 쓰던 작업이 물러난 버전에 반영 대기 표시를 남기는지. 버전의 행을 잠그지 않을 때와 함께 읽는 잠금(`FOR SHARE`)으로 잡을 때를 1,500번씩 되풀이해 견준다. 겹치는 횟수는 돌릴 때마다 다르다. 출력 `retired_marks_out.txt` | 명세 | 위와 같다 | PostgreSQL 18.7, psycopg 3.3.8 |
 | `restart/restart.py` | Qdrant 컨테이너가 다시 뜨는 동안, 있는 컬렉션을 없다고 답하는 때가 있는지. 다시 띄울 때와 강제로 끄고 다시 띄울 때에 쉬지 않고 묻는다. 조각 100,000개가 든 컬렉션 하나로 봤다. 출력 `restart_out.txt` | 명세 | 위와 같다 | 위의 Qdrant와 같다 |
+| `restart/restart_per_request.py` | 위와 같은 때에 요청마다 상태 번호를 적는다. 컬렉션 정보, 조각 수, 목록, 넣기, 지우기를 묻고 두 방법을 세 번씩 되풀이한다. 조각 100,000개짜리 컬렉션을 묻는다(그 Qdrant에는 같은 크기의 컬렉션이 둘 더 있었다. 손으로 봤다). 출력 `restart_per_request_out.txt` | 티켓 11 | 아래 "티켓 11이 돌린 둘" | 위의 Qdrant와 같다 |
+| `fill/fill_time.py` | 제품 코드(작업자의 반영 반복)로 조각 100,000개의 사본을 처음부터 채우는 시간. 문서마다 조각 20개, 2,000개, 1개의 세 모양이고, 함께 반영하는 문서 수와 요청 하나의 조각 수를 바꿔 본다. 출력 `fill_time_out.txt` | 티켓 11 | 아래 "티켓 11이 돌린 둘" | PostgreSQL 18.7, 위의 Qdrant |
+| `copy_loop_mutations.toml` | 티켓 11(반영 반복, 채우기, 사본 잠금)의 시험이 주요 조건을 잡는지 | 티켓 11의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | 티켓 11의 코드 |
 | `reindex-failure/trial_reindex.py` | 문서 셋을 재색인하면서 없음, 하나, 셋을 실패하게 했을 때 검색에 무엇이 남는지. 지금 코드(`before_out.txt`)와 새 규칙 둘을 더한 사본(`after_out.txt`). 단언하지 않고 찍기만 한다. 임베딩 서버는 스텁이다 | ADR 0008 이력 2026-12-24 | 시험 PostgreSQL(`compose.test.yml`), `support/make_copies.sh`, `reindex-failure/run.sh` | 커밋 `025004b`, pytest 9.2.0 |
 | `reindex-failure/trial_recover.py` | 새 규칙을 더한 사본에서, 옛 조각으로 검색되던 문서를 다시 수집했을 때와 바꾸지 않은 재색인을 다시 시작했을 때. 출력 `recover_out.txt` | ADR 0008 이력 2026-12-24 | 위와 같다 | 위와 같다 |
 | `reindex-failure/patch_carry.py` | 재는 것이 아니라 사본에 새 규칙 가운데 둘(옛 조각을 옮겨 담기, 성공한 문서가 없으면 바꾸지 않기)을 더하는 패치다. 이미 맞는 버전을 건너뛰는 규칙과 화면에 보이는 것은 들지 않았다. 그래서 `after_out.txt`에서도 실패가 없는 재색인이 글 여섯을 보낸다. 글자가 없어 조각 없이 성공한 문서도 성공으로 세므로 ADR 0008 이력의 규칙과 그만큼 다르다 | 기능 계획 | 커밋 `025004b`의 코드 | |
@@ -88,6 +91,8 @@
 - `restart/restart.py`는 그 뒤에 `PROBE_QDRANT_CONTAINER=probe-qdrant`를 더 주고 `deleted_source`를 인자로 돌린다. 앞의 스크립트가 채운 컬렉션을 쓰고, 컨테이너를 두 번 껐다 켠다.
 - `retired-marks/retired_marks.py`는 `PROBE_DATABASE_URL`의 데이터베이스 이름만 `retired_marks`로 바꿔 돌린다. 커밋한 출력은 `restart/restart.py`와 나란히 돌린 것이다.
 - `refusals/refusals.py`는 환경 변수가 없고 자기 컨테이너를 스스로 띄우고 지운다.
+
+**티켓 11이 돌린 둘.** 네 코어, 메모리 15GB, Linux 6.18.44의 클라우드 컨테이너에서 2026-12-29에 돌렸다. 컨테이너는 `docker run -d --name probe-pg -e POSTGRES_USER=rag -e POSTGRES_PASSWORD=probe -e POSTGRES_DB=postgres -p 127.0.0.1:55440:5432 --shm-size 2g -v probe-pg-data:/var/lib/postgresql pgvector/pgvector:0.8.7-pg18-trixie`와, 위 "명세 세션이 돌린 넷"의 Qdrant 명령에 `-e QDRANT__SERVICE__API_KEY=probe-key`를 더한 것이다. 환경 변수는 `PROBE_POSTGRES_URL=postgresql://rag:probe@127.0.0.1:55440/postgres`, `PROBE_QDRANT_URL=http://127.0.0.1:16333`, `PROBE_QDRANT_API_KEY=probe-key`다. `fill/fill_time.py prepare <per20|single|per2000>`로 데이터베이스를 만든 뒤 `fill <모양> <함께 반영하는 문서 수> <요청 하나의 조각 수>`를 출력의 줄 차례대로 하나씩 돌린다. `restart/restart_per_request.py <컬렉션>`은 그 뒤에 남은 컬렉션 하나를 인자로, `PROBE_QDRANT_CONTAINER=probe-qdrant`를 더 주고 돌린다.
 
 ## 손으로 본 것
 
