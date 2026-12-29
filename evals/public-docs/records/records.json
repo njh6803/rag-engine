@@ -1,7 +1,7 @@
 {
   "files": {
     "chunk-embeddings": {
-      "count": 2178,
+      "count": 2180,
       "device": "gpu",
       "dimensions": 1024,
       "model": "BAAI/bge-m3",
