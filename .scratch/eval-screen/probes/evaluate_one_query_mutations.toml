@@ -35,8 +35,8 @@ expect_output = ["<MissCause.NO_MATCHING_CHUNK: 'no_matching_chunk'> is <MissCau
 
 [[mutation.edit]]
 file = "src/rag_engine/app/eval_run.py"
-old = '''                    await transaction.index.get_state(document.id, self.version_id),'''
-new = '''                    None,'''
+old = '''            await transaction.index.get_state(document.id, self.version_id),'''
+new = '''            None,'''
 
 [[mutation]]
 name = "읽어 둔 쪽 번호를 다시 파싱해도 그대로 쓴다"
@@ -171,8 +171,8 @@ expect_output = ["<MissCause.NOT_IN_CANDIDATES: 'not_in_candidates'> is <MissCau
 
 [[mutation.edit]]
 file = "src/rag_engine/app/eval_run.py"
-old = '''                    await transaction.index.count_chunks(document.id, self.version_id),'''
-new = '''                    0,'''
+old = '''            await transaction.index.count_chunks(document.id, self.version_id),'''
+new = '''            0,'''
 
 [[mutation]]
 name = "지움 표시가 선 원천의 문서를 있는 것으로 본다"
@@ -193,12 +193,11 @@ expect_output = ["word_overlap=None) is None"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/eval_run.py"
-old = '''        ranked = await self._rank(prepared, hits)
+old = '''        ranked = await self._rank(prepared, read.hits)
 '''
-new = '''        ranked = await self._rank(prepared, hits)
-        pages = await self.reads.pages(
-            dict.fromkeys(document_of(e) for e in item.evidence if isinstance(e, PageEvidence))
-        )
+new = '''        ranked = await self._rank(prepared, read.hits)
+        late = await self.reads.pages(paged)
+        read = _SearchRead(read.hits, read.filter_probe, late, read.documents)
 '''
 
 [[mutation]]
@@ -209,10 +208,11 @@ expect_output = ["<MissCause.LOST_IN_RERANK: 'lost_in_rerank'> is <MissCause.NO_
 
 [[mutation.edit]]
 file = "src/rag_engine/app/eval_run.py"
-old = '''        ranked = await self._rank(prepared, hits)
+old = '''        ranked = await self._rank(prepared, read.hits)
 '''
-new = '''        ranked = await self._rank(prepared, hits)
-        chunks = await self.reads.chunks(dict.fromkeys(document_of(e) for e in item.evidence))
+new = '''        ranked = await self._rank(prepared, read.hits)
+        late = await self.reads.documents(expected)
+        read = _SearchRead(read.hits, read.filter_probe, read.pages, late)
 '''
 
 [[mutation]]
@@ -223,8 +223,12 @@ expect_output = ["At index 1 diff: 0 != 1"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/eval_run.py"
-old = '''        outcome = await self._outcome(query_list, item, ranked, pages, chunks, filter_probe)
+old = '''        outcome = await self._outcome(
+            query_list, item, ranked, read.pages, chunks, read.filter_probe
+        )
 '''
-new = '''        filter_probe = await self._probe_filter(prepared, hits)
-        outcome = await self._outcome(query_list, item, ranked, pages, chunks, filter_probe)
+new = '''        filter_probe = await self._probe_filter(prepared, read.hits)
+        outcome = await self._outcome(
+            query_list, item, ranked, read.pages, chunks, filter_probe
+        )
 '''

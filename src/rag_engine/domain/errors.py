@@ -174,6 +174,8 @@ class ErrorCode(StrEnum):
     EVALUATION_IN_PROGRESS = "evaluation_in_progress"
     # 평가를 취소하는 요청의 HTTP 코드(같은 명세 "취소"). 끝났거나 이미 취소된 실행이다.
     EVALUATION_NOT_RUNNING = "evaluation_not_running"
+    # 끝까지 돌지 않은 실행의 질의 결과를 읽으려는 요청의 HTTP 코드(같은 명세 "관리 API").
+    EVALUATION_NOT_COMPLETED = "evaluation_not_completed"
     # 평가 작업이 닫는 코드 둘(같은 명세 "취소", "평가 실행"). `evaluation_cancelled`는 취소됐거나
     # 삭제된 실행의 작업, `evaluation_settings_changed`는 이어 돌 때 리랭커 모델이나 후보 수가
     # 실행에 적힌 것과 다른 실행과 작업이다.
@@ -362,6 +364,7 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED,
         ErrorCode.EVALUATION_IN_PROGRESS,
         ErrorCode.EVALUATION_NOT_RUNNING,
+        ErrorCode.EVALUATION_NOT_COMPLETED,
     }
 )
 

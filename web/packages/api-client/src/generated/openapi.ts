@@ -700,6 +700,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/evaluation-runs/{run_id}/queries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Run Queries */
+    get: operations["list_evaluation_run_queries"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-runs/{run_id}/queries/{run_query_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Run Query */
+    get: operations["get_evaluation_run_query"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/evaluation-runs/{run_id}/cancel": {
     parameters: {
       query?: never;
@@ -2213,6 +2247,7 @@ export interface components {
       | "knowledge_base_not_indexed"
       | "evaluation_in_progress"
       | "evaluation_not_running"
+      | "evaluation_not_completed"
       | "evaluation_cancelled"
       | "evaluation_settings_changed"
       | "too_many_queries"
@@ -2474,6 +2509,91 @@ export interface components {
     EvaluationRunListResponse: {
       /** Evaluation Runs */
       evaluation_runs: components["schemas"]["EvaluationRunResponse"][];
+    };
+    /** EvaluationRunQueryDetailResponse */
+    EvaluationRunQueryDetailResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 이 실행의 질의 UUID. 질의 하나를 읽을 때 쓴다
+       */
+      id: string;
+      /**
+       * Evaluation Query Id
+       * Format: uuid
+       * @description 평가 세트의 질의 UUID. 그 뒤에 삭제됐을 수 있다
+       */
+      evaluation_query_id: string;
+      /**
+       * Query
+       * @description 시작할 때의 질의의 글
+       */
+      query: string;
+      /** @description 문체 */
+      style: components["schemas"]["QueryStyle"];
+      /**
+       * Tags
+       * @description 꼬리표
+       */
+      tags: string[];
+      /** @description 찾았는지, 놓쳤는지, 평가할 수 없었는지 */
+      outcome: components["schemas"]["RunOutcome"];
+      /** @description 놓친 질의의 떨어진 곳. 그 밖에는 null */
+      miss_cause: components["schemas"]["MissCause"] | null;
+      /**
+       * Evidence
+       * @description 시작할 때의 기대 근거
+       */
+      evidence: components["schemas"]["RunEvidenceResponse"][];
+      /**
+       * Hits
+       * @description 어느 단계의 위쪽 10개에 든 조각과, 놓친 질의의 기대 근거가 든 조각. 이 기능 전에 끝난 실행은 빈 목록이다
+       */
+      hits: components["schemas"]["RunHitResponse"][];
+    };
+    /** EvaluationRunQueryListResponse */
+    EvaluationRunQueryListResponse: {
+      /** Evaluation Run Queries */
+      evaluation_run_queries: components["schemas"]["EvaluationRunQueryResponse"][];
+    };
+    /**
+     * EvaluationRunQueryResponse
+     * @description 끝난 실행의 질의 하나. 조각의 글은 싣지 않는다.
+     */
+    EvaluationRunQueryResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 이 실행의 질의 UUID. 질의 하나를 읽을 때 쓴다
+       */
+      id: string;
+      /**
+       * Evaluation Query Id
+       * Format: uuid
+       * @description 평가 세트의 질의 UUID. 그 뒤에 삭제됐을 수 있다
+       */
+      evaluation_query_id: string;
+      /**
+       * Query
+       * @description 시작할 때의 질의의 글
+       */
+      query: string;
+      /** @description 문체 */
+      style: components["schemas"]["QueryStyle"];
+      /**
+       * Tags
+       * @description 꼬리표
+       */
+      tags: string[];
+      /** @description 찾았는지, 놓쳤는지, 평가할 수 없었는지 */
+      outcome: components["schemas"]["RunOutcome"];
+      /** @description 놓친 질의의 떨어진 곳. 그 밖에는 null */
+      miss_cause: components["schemas"]["MissCause"] | null;
+      /**
+       * Evidence
+       * @description 시작할 때의 기대 근거
+       */
+      evidence: components["schemas"]["RunEvidenceResponse"][];
     };
     /**
      * EvaluationRunResponse
@@ -3650,6 +3770,12 @@ export interface components {
        */
       max_upload_mb: number;
     };
+    /**
+     * MissCause
+     * @description 놓친 질의가 검색 흐름의 어디에서 떨어졌는지(탈락 지점).
+     * @enum {string}
+     */
+    MissCause: "no_matching_chunk" | "not_in_candidates" | "lost_in_fusion" | "lost_in_rerank";
     /** NeedsCheckKnowledgeBase */
     NeedsCheckKnowledgeBase: {
       /**
@@ -3909,9 +4035,94 @@ export interface components {
       contracts: components["schemas"]["ContractVersionResponse"][];
     };
     /**
+     * RunEvidenceResponse
+     * @description 실행을 시작할 때 뜬 기대 근거 하나.
+     */
+    RunEvidenceResponse: {
+      /** @description 정하는 방식. `document`는 적중률이 후하게 나온다 */
+      kind: components["schemas"]["EvidenceKind"];
+      /**
+       * Source
+       * @description 문서를 가진 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 그 원천 안의 문서 키
+       */
+      key: string;
+      /**
+       * Passage
+       * @description 글귀. 글귀 방식이 아니면 null
+       */
+      passage: string | null;
+      /**
+       * Page
+       * @description 쪽. 쪽 방식이 아니면 null
+       */
+      page: number | null;
+      /**
+       * Document Id
+       * @description 그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 없으면 null
+       */
+      document_id: string | null;
+      /** @description 평가할 때 문서와 맞지 않아 이 질의를 평가할 수 없게 한 까닭. 맞았으면 null */
+      problem: components["schemas"]["EvidenceProblem"] | null;
+    };
+    /**
+     * RunHitResponse
+     * @description 질의의 결과에 든 조각 하나. 그때 검색한 글을 담는다.
+     */
+    RunHitResponse: {
+      /**
+       * Source
+       * @description 문서를 가진 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 그 원천 안의 문서 키
+       */
+      key: string;
+      /**
+       * Document Name
+       * @description 평가할 때의 문서 이름
+       */
+      document_name: string;
+      /**
+       * Section
+       * @description 절 경로의 제목 글을 바깥에서 안쪽 순으로. 문서를 완전히 삭제해 비웠으면 null
+       */
+      section: string[] | null;
+      /**
+       * Text
+       * @description 그때의 조각 글. 문서를 완전히 삭제해 비웠으면 null
+       */
+      text: string | null;
+      /**
+       * Document Id
+       * @description 평가할 때의 그 문서가 지금도 있으면 그 UUID. 삭제됐거나 없으면 null
+       */
+      document_id: string | null;
+      /**
+       * Stages
+       * @description 단계(`vector`, `keyword`, `fused`, `rerank`)마다의 자리. 그 단계의 후보에 들지 못한 단계는 없다
+       */
+      stages: {
+        [key: string]: components["schemas"]["StagePlaceResponse"];
+      };
+      /**
+       * Matched Evidence
+       * @description 이 조각이 닿은 기대 근거의 자리(0부터). `evidence`의 순서다
+       */
+      matched_evidence: number[];
+    };
+    /**
      * RunMetricsResponse
      * @description 지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은
-     *     실행에는 `rerank`가 없다.
+     *     실행에는 `rerank`가 없다. 리랭크까지 잰 실행에 최소 점수가 있었으면 리랭크 뒤의 위쪽 10개를 그
+     *     점수로 거른 참고 값 `min_score`가 더 있다. 조각의 줄을 저장하기 전의 판에서 끝난 실행에는
+     *     `min_score`가 없다.
      */
     RunMetricsResponse: {
       /**
@@ -3940,6 +4151,11 @@ export interface components {
         };
       };
     };
+    /**
+     * RunOutcome
+     * @enum {string}
+     */
+    RunOutcome: "found" | "missed" | "unevaluable";
     /** RunProgressResponse */
     RunProgressResponse: {
       /**
@@ -4523,6 +4739,22 @@ export interface components {
        * @description 상위 10개 가운데 기대 근거의 문서에서 나온 조각의 비율의 평균
        */
       expected_document_ratio_at_10: number;
+    };
+    /**
+     * StagePlaceResponse
+     * @description 조각이 한 단계의 순위에서 놓인 자리.
+     */
+    StagePlaceResponse: {
+      /**
+       * Rank
+       * @description 1부터 세는 순위. 위쪽 10개 밖이어도 후보 안의 실제 순위다
+       */
+      rank: number;
+      /**
+       * Score
+       * @description 그 단계의 점수. 단계마다 뜻이 다르다
+       */
+      score: number;
     };
     /**
      * StartEvaluationRequest
@@ -6902,6 +7134,120 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["EvaluationInProgressProblem"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  list_evaluation_run_queries: {
+    parameters: {
+      query?: {
+        /** @description 이 결과의 질의만 */
+        outcome?: components["schemas"]["RunOutcome"] | null;
+        /** @description 이 문체의 질의만 */
+        style?: components["schemas"]["QueryStyle"] | null;
+        /** @description 이 꼬리표가 붙은 질의만 */
+        tag?: string | null;
+        /** @description 꼬리표가 없는 질의만 */
+        untagged?: boolean;
+        /** @description 이 떨어진 곳의 놓친 질의만 */
+        miss_cause?: components["schemas"]["MissCause"] | null;
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
+        after?: string | null;
+      };
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationRunQueryListResponse"];
+        };
+      };
+      /** @description 그런 평가 실행이 없다(`evaluation_run_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 끝까지 돌지 않은 평가다(`evaluation_not_completed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  get_evaluation_run_query: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+        run_query_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationRunQueryDetailResponse"];
+        };
+      };
+      /** @description 그런 평가 실행이 없거나(`evaluation_run_not_found`) 그 실행에 그런 질의가 없다(`evaluation_query_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 끝까지 돌지 않은 평가다(`evaluation_not_completed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
       /** @description Validation Error */

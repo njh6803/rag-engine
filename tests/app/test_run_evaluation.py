@@ -308,12 +308,17 @@ async def test_일시_실패한_평가는_다시_예약되고_끝낸_질의를_�
 
     reranker.act = None
     reranker.calls = 0
+    # 점수의 기록이 있으면 끝낸 질의를 다시 재도 리랭커를 부르지 않는다. 기록을 비워, 부른 수가 잰
+    # 질의의 수와 같게 한다.
+    async with pipeline.engine.begin() as connection:
+        await connection.execute(sa.text("DELETE FROM eval_rerank_scores"))
     pipeline.clock[0] = NOW + timedelta(seconds=BACKOFF_BASE_SECONDS * 2)
     await run_queued(pipeline, Reranking(reranker))
 
     run = await read_run(pipeline, run_id)
     assert run.status is RunStatus.COMPLETED
     assert reranker.calls == 1, f"이어 돈 시도가 리랭커를 {reranker.calls}번 불렀다"
+
     assert run.started_at == NOW
 
 
@@ -579,7 +584,7 @@ async def test_이어_돌_때_리랭커_모델이나_후보_수가_다르면_더
 ) -> None:
     run_id = await _interrupted_after_one(pipeline)
     reranker = FakeReranker()
-    tools = Reranking(reranker).tools(candidates=20 if changed == "후보_수" else 50)
+    tools = Reranking(reranker, candidates=20 if changed == "후보_수" else 50).tools()
     if changed == "리랭커_모델":
         async with pipeline.engine.begin() as connection:
             await connection.execute(

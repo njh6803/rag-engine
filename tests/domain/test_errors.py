@@ -127,6 +127,7 @@ SPEC_PROBLEM_CODES = {
     "knowledge_base_not_indexed",
     "evaluation_in_progress",
     "evaluation_not_running",
+    "evaluation_not_completed",
     "diagnostic_bundle_not_found",
     "diagnostic_bundle_in_progress",
     "diagnostic_folder_unavailable",

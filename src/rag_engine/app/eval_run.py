@@ -3,7 +3,8 @@ eval-screen 티켓 02).
 
 질의마다 실제 검색과 같은 준비를 한다. 받은 지식베이스의 현재 버전에 적힌 모델·차원으로 질의를
 임베딩하고, 같은 키워드 토크나이저로 토큰을 뽑고, 설정의 후보 수와 `CandidateScan.EXACT`로
-`diagnose_candidates`를 한 번 부른다. 단계의 순위는 그 한 번의 결과에서 만든다. 벡터만은
+`diagnose_candidates`를 부른다. 단계의 순위는 한 번의 결과에서 만든다. 그 앞뒤로 기대 근거의
+문서가 바뀌었으면 검색부터 다시 한다(`_search_and_read`, eval-screen 티켓 11). 벡터만은
 `vector_rank` 순, 키워드만은 `keyword_rank` 순, 합친 뒤는 `fused_rank`가 후보 수 이하인 줄의 그
 순위다. 키워드 토큰이 빈 질의는 키워드만 단계에서 결과가 없는 것으로 센다.
 
@@ -41,7 +42,7 @@ LLM 관련성 판정(티켓 search-eval 12)은 마지막 단계(빠른 실행은
 
 import asyncio
 import hashlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Final
@@ -99,6 +100,10 @@ type Reach = tuple[frozenset[int], ...]
 
 # LLM 판정이 보는 순위의 깊이(명세 "LLM 관련성 판정"). 지표의 가장 깊은 순위(@10)와 같다.
 JUDGED_TOP: Final = 10
+
+# 검색과 쪽 번호·조각 읽기를 한 벌로 읽는 횟수의 상한(처음 것 포함). 그 사이에 문서가 바뀌었으면
+# 처음부터 다시 읽는다.
+_READ_ATTEMPTS: Final = 3
 
 
 def sha256_text(text: str) -> str:
@@ -272,6 +277,25 @@ async def run_full_evaluation(
 
 
 @dataclass(frozen=True, slots=True)
+class ReadDocument:
+    """기대 근거의 문서 하나에서 읽은 것. 조각은 잰 색인 버전의 것이고 순번 순이다."""
+
+    document_id: UUID
+    title: str
+    chunks: list[ChunkRef]
+
+
+@dataclass(frozen=True, slots=True)
+class _SearchRead:
+    """진단용 검색의 줄과 그때 색인에서 읽은 것 한 벌."""
+
+    hits: tuple[DiagnosedHit, ...]
+    filter_probe: FilterScanProbe | None
+    pages: BlockPages
+    documents: dict[DocumentRef, ReadDocument]
+
+
+@dataclass(frozen=True, slots=True)
 class _ChunkStamp:
     """읽어 둔 조각이 아직 맞는지 가리는 값. 하나라도 다르면 다시 읽는다."""
 
@@ -323,35 +347,52 @@ class _DocumentReads:
                 found[ref] = kept[1]
         return found
 
-    async def chunks(self, refs: Iterable[DocumentRef]) -> dict[DocumentRef, list[ChunkRef]]:
-        """문서마다 이 버전의 조각. 문서가 없거나 지워졌으면 빈 목록이다."""
-        found: dict[DocumentRef, list[ChunkRef]] = {}
+    async def documents(self, refs: Iterable[DocumentRef]) -> dict[DocumentRef, ReadDocument]:
+        """문서마다 이 버전의 조각. 문서가 없거나 지워졌으면 그 문서는 들지 않는다."""
+        found: dict[DocumentRef, ReadDocument] = {}
         async with self.deps.unit_of_work.begin() as transaction:
             for ref in refs:
                 document = await _find_document(transaction, ref)
                 if document is None:
-                    found[ref] = []
                     continue
                 # 열쇠를 조각보다 먼저 읽는다. 그사이 조각이 바뀌면 다음 질의가 다시 읽는다.
-                stamp = _ChunkStamp(
-                    document.id,
-                    await transaction.documents.get_parsed_at(document.id),
-                    await transaction.index.get_state(document.id, self.version_id),
-                    await transaction.index.count_chunks(document.id, self.version_id),
-                )
+                stamp = await self._stamp(transaction, document)
                 kept = self._chunks.get(ref)
                 if kept is None or kept[0] != stamp:
                     stored = await transaction.index.list_chunks(document.id, self.version_id)
                     kept = (
                         stamp,
                         [
-                            ChunkRef(chunk.ordinal, chunk.text, chunk.location.block_range)
+                            ChunkRef(
+                                chunk.ordinal,
+                                chunk.text,
+                                chunk.location.block_range,
+                                chunk.location.section,
+                            )
                             for chunk in stored
                         ],
                     )
                     self._chunks[ref] = kept
-                found[ref] = kept[1]
+                found[ref] = ReadDocument(document.id, document.title, kept[1])
         return found
+
+    async def stamps(self, refs: Iterable[DocumentRef]) -> dict[DocumentRef, _ChunkStamp | None]:
+        """문서마다 지금의 파싱한 때와 색인 상태. 앞뒤로 견주어, 그 사이에 문서가 다시 파싱되거나
+        색인됐는지 본다. 문서가 없거나 지워졌으면 `None`이다."""
+        found: dict[DocumentRef, _ChunkStamp | None] = {}
+        async with self.deps.unit_of_work.begin() as transaction:
+            for ref in refs:
+                document = await _find_document(transaction, ref)
+                found[ref] = None if document is None else await self._stamp(transaction, document)
+        return found
+
+    async def _stamp(self, transaction: Transaction, document: Document) -> _ChunkStamp:
+        return _ChunkStamp(
+            document.id,
+            await transaction.documents.get_parsed_at(document.id),
+            await transaction.index.get_state(document.id, self.version_id),
+            await transaction.index.count_chunks(document.id, self.version_id),
+        )
 
 
 async def _find_document(transaction: Transaction, ref: DocumentRef) -> Document | None:
@@ -381,10 +422,13 @@ class RankedQuery:
 @dataclass(frozen=True, slots=True)
 class Measurement:
     """질의 하나를 잰 결과. `ranked`는 단계마다의 순위와 점수이고, `outcome`은 그 순위가 닿은
-    기대 근거와 놓친 질의의 떨어진 곳이다."""
+    기대 근거와 놓친 질의의 떨어진 곳이다. `documents`는 기대 근거의 문서 가운데 지금 있는 것이고
+    `pages`는 쪽으로 적은 기대 근거의 문서의 블록 쪽 번호다."""
 
     ranked: RankedQuery
     outcome: QueryOutcome
+    documents: Mapping[DocumentRef, ReadDocument]
+    pages: BlockPages
 
 
 @dataclass(frozen=True, slots=True)
@@ -407,25 +451,50 @@ class Evaluator:
         """질의 하나를 재고 결과 하나를 낸다. 색인 버전이 바뀌었으면 `IndexVersionChanged`다.
         임베딩과 리랭크의 실패는 그대로 올린다."""
         prepared = await prepare_query(self.deps, self.embedder, query)
-        hits = await diagnose(
-            self.deps, self.index, prepared, candidates=self.candidates, scan=CandidateScan.EXACT
+        expected = dict.fromkeys(document_of(expectation) for expectation in item.evidence)
+        paged = dict.fromkeys(
+            document_of(expectation)
+            for expectation in item.evidence
+            if isinstance(expectation, PageEvidence)
         )
         # 리랭크는 오래 걸릴 수 있어, 색인을 읽는 일(HNSW 비교 검색, 쪽 번호, 조각)을 그 앞에서
         # 한다.
-        filter_probe = await self._probe_filter(prepared, hits)
-        pages = await self.reads.pages(
-            dict.fromkeys(
-                document_of(expectation)
-                for expectation in item.evidence
-                if isinstance(expectation, PageEvidence)
+        read = await self._search_and_read(prepared, expected, paged)
+        ranked = await self._rank(prepared, read.hits)
+        chunks = {ref: document.chunks for ref, document in read.documents.items()}
+        outcome = await self._outcome(
+            query_list, item, ranked, read.pages, chunks, read.filter_probe
+        )
+        return Measurement(ranked, outcome, read.documents, read.pages)
+
+    async def _search_and_read(
+        self,
+        prepared: PreparedQuery,
+        expected: Iterable[DocumentRef],
+        paged: Iterable[DocumentRef],
+    ) -> _SearchRead:
+        """진단용 검색과 색인 읽기를 한 벌로 낸다. 둘은 작업 단위가 달라, 그 사이에 기대 근거의
+        문서가 다시 파싱되거나 색인되면 옛 검색 줄에 새 쪽 번호와 조각을 대게 된다. 앞뒤의
+        열쇠가 다르면 다시 읽는다. 문서가 쉬지 않고 바뀌면 마지막에 읽은 것을 쓴다."""
+        attempt = 1
+        while True:
+            before = await self.reads.stamps(expected)
+            hits = await diagnose(
+                self.deps,
+                self.index,
+                prepared,
+                candidates=self.candidates,
+                scan=CandidateScan.EXACT,
             )
-        )
-        chunks = await self.reads.chunks(
-            dict.fromkeys(document_of(expectation) for expectation in item.evidence)
-        )
-        ranked = await self._rank(prepared, hits)
-        outcome = await self._outcome(query_list, item, ranked, pages, chunks, filter_probe)
-        return Measurement(ranked, outcome)
+            read = _SearchRead(
+                hits,
+                await self._probe_filter(prepared, hits),
+                await self.reads.pages(paged),
+                await self.reads.documents(expected),
+            )
+            if attempt == _READ_ATTEMPTS or await self.reads.stamps(expected) == before:
+                return read
+            attempt += 1
 
     async def _rank(self, prepared: PreparedQuery, hits: tuple[DiagnosedHit, ...]) -> RankedQuery:
         """진단용 검색의 줄로 단계마다의 순위를 만든다. 리랭커가 있으면 리랭크 뒤를 더한다."""

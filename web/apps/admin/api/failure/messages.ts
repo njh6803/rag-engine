@@ -33,6 +33,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
     "색인된 버전이 없는 지식베이스라 평가를 시작할 수 없습니다. 색인이 끝난 뒤에 하세요.",
   evaluation_in_progress:
     "대기 중이거나 도는 평가가 있어 삭제할 수 없습니다. 평가를 취소하거나 끝난 뒤에 삭제하세요.",
+  evaluation_not_completed:
+    "평가가 끝까지 돌지 않아 질의의 결과가 없습니다. 평가가 끝난 뒤에 다시 여세요.",
   evaluation_not_running:
     "이미 끝났거나 취소한 평가라 취소할 수 없습니다. 목록을 새로 고쳐 보세요.",
   too_many_queries: "평가 세트의 질의 수가 상한을 넘어 추가할 수 없습니다.",
