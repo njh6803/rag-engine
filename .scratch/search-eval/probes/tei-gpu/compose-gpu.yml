@@ -16,8 +16,10 @@
 #   RAG_EVAL_DATABASE_URL=postgresql://rag_eval:rag_eval@127.0.0.1:55433/rag_eval
 #   RAG_EVAL_DATA_DIR=<빈 폴더>
 #   RAG_EVAL_EMBEDDING_URL=http://127.0.0.1:18083
+#   RAG_EVAL_QDRANT_URL=http://127.0.0.1:56334
+#   RAG_EVAL_QDRANT_API_KEY=rag-eval-qdrant-key
 #   RAG_EVAL_RERANKER_URL=http://127.0.0.1:18084   # 기록을 끈 전체 실행만 반드시 받는다
-# 끝나면 `--profile rerank down -v`로 평가 데이터베이스 볼륨을 지운다(프로필 없이 `down`을 치면 리랭커가 남는다). 모델 캐시는 외부 볼륨이라 `down -v`가 지우지 않는다.
+# 끝나면 `--profile rerank down -v`로 평가 데이터베이스와 Qdrant 볼륨을 지운다(프로필 없이 `down`을 치면 리랭커가 남는다). 모델 캐시는 외부 볼륨이라 `down -v`가 지우지 않는다.
 #
 # `--max-batch-tokens 4096`은 `compose.eval.yml`과 같다. 이 GPU(GTX 1660 Ti, VRAM 6GB)에서 임베딩 기록을 만든 티켓 10도
 # 그 값으로 만들었다.
@@ -36,6 +38,28 @@ services:
       - eval-postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rag_eval -d rag_eval"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  # 평가 도구가 `RAG_EVAL_QDRANT_URL`과 키를 반드시 받아(qdrant-search 07) `compose.eval.yml`의 qdrant 서비스를
+  # 그대로 옮겼다(search-eval 21). 벡터 검색은 아직 PostgreSQL이 한다.
+  qdrant:
+    image: qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d
+    environment:
+      QDRANT__SERVICE__API_KEY: rag-eval-qdrant-key
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__SERVICE__ENABLE_STATIC_CONTENT: "false"
+    ports:
+      - "127.0.0.1:56334:6333"
+    volumes:
+      - eval-qdrant:/qdrant/storage
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/6333; printf "GET /readyz HTTP/1.0\r\n\r\n" >&3; read -r line <&3; [[ $$line == *" 200 "* ]]'
       interval: 1s
       timeout: 3s
       retries: 30
@@ -85,6 +109,7 @@ services:
 
 volumes:
   eval-postgres:
+  eval-qdrant:
   eval-tei-data:
     external: true
     name: search-eval-tei-probe-data

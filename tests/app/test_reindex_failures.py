@@ -35,6 +35,10 @@ from rag_engine.adapters.tei import TeiEmbedderPool
 from rag_engine.app.admin_queries import get_document_report
 from rag_engine.app.index_document import index_document
 from rag_engine.app.reingest_document import reingest_document
+from rag_engine.app.reingest_failed_documents import (
+    FailedReingestion,
+    reingest_failed_documents,
+)
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.domain.entities import (
     DocumentNotice,
@@ -377,6 +381,12 @@ async def test_모델을_바꾼_재색인_도중에_넣었다가_실패한_문�
     )
     untouched = await _state(pipeline, vacation, current)
     assert untouched is not None and untouched.status is IndexStateStatus.INDEXED
+
+    result = await reingest_failed_documents(pipeline.unit_of_work, request_id=new_id(), now=NOW)
+
+    assert result == FailedReingestion(reingested=1, remaining=0)
+    assert "queued" in await pipeline.job_statuses(added.document_id)
+    assert "queued" not in await pipeline.job_statuses(vacation)
 
 
 async def test_모델을_바꾼_재색인이_현재_버전에_실패로_적혔던_문서의_지금_조각을_지우지_않는다(
