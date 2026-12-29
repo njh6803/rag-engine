@@ -16,6 +16,7 @@ from functools import cache
 from uuid import UUID
 
 import pytest
+from tests.app.test_cleanup import run_cleanup_at
 from tests.records import NOW
 from tests.support.docx_files import docx_bytes
 from tests.support.gates import Gate, GatedUnitOfWork, Point
@@ -748,4 +749,30 @@ async def test_그룹을_바꾸는_수집과_남은_조각이_있는_지식베�
         gate,
         _reindexing(pipeline, gate, leftover.id),
         _ingest(pipeline, "휴가.docx"),
+    )
+
+
+async def test_원천_정리와_남은_조각이_있는_지식베이스의_재색인_시작이_겹쳐도_끝난다(
+    pipeline: Pipeline,
+) -> None:
+    # 원천 삭제 작업이 돌기 전에 보관 기간이 지나면 정리 작업이 살아 있는 문서째 지운다. 둘째
+    # 문서의 그룹 "영업"은 "인사"에서 빠졌고 맞추기가 아직 돌지 않아 "인사"에 조각이 남았다. 첫
+    # 문서의 조각을 지운 뒤에 "인사"의 버전 행을 새로 기다리면 재색인 시작과 서로를 기다린다.
+    source = await _source(pipeline, "인사 서버")
+    other = await pipeline.add_group("영업")
+    leftover, _ = await pipeline.add_knowledge_base("인사", other)
+    await _ingest(pipeline, "휴가.docx", source=source)
+    await _ingest(pipeline, "규정.docx", source=source, group_id=other.id)
+    await _work(pipeline)
+    await remove_knowledge_base_group(
+        pipeline.unit_of_work, leftover.id, other.id, request_id=new_id(), now=NOW
+    )
+    await request_source_deletion(pipeline.unit_of_work, source.name, request_id=new_id(), now=NOW)
+    gate = Gate("before_version_index")
+
+    await _overlap(
+        pipeline,
+        gate,
+        _reindexing(pipeline, gate, leftover.id),
+        run_cleanup_at(pipeline, days_later=RETENTION_DAYS + 1),
     )

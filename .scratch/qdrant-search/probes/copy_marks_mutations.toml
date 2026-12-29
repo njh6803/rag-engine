@@ -225,3 +225,13 @@ file = "src/rag_engine/app/ingest.py"
 old = '''document.group_id, chunks_of=[document.id]'''
 new = '''document.group_id, chunks_of=[]'''
 
+[[mutation]]
+name = "원천 정리가 지울 문서의 조각 버전을 먼저 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["'실패 40P01'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = '''lock_live_index_versions(ids, chunks_of=chunks_of)'''
+new = '''lock_live_index_versions(ids, chunks_of=[])'''

@@ -194,7 +194,9 @@ async def _purge_source_batch(
         ids = await transaction.documents.list_ids_of_source(source_id, BATCH_SIZE)
         documents = await _lock_documents(transaction, ids)
         live = [document for document in documents if document.deleted_at is None]
-        knowledge_bases = await _lock_knowledge_bases_of(transaction, live)
+        knowledge_bases = await _lock_knowledge_bases_of(
+            transaction, live, chunks_of=[document.id for document in documents]
+        )
         for document in documents:
             await transaction.index.delete_chunks(document.id, None)
             await transaction.index.delete_archived_chunks(document.id)
@@ -364,10 +366,14 @@ async def _lock_documents(
 
 
 async def _lock_knowledge_bases_of(
-    transaction: Transaction, documents: Sequence[Document]
+    transaction: Transaction, documents: Sequence[Document], *, chunks_of: Sequence[UUID]
 ) -> list[KnowledgeBase]:
     """문서가 든 그룹의 지식베이스 행을 ID 순으로 한꺼번에 `FOR UPDATE`로 잠그고 낸다. 문서마다
-    차례로 잠그면 다른 작업 단위와 서로의 행을 기다릴 수 있다."""
+    차례로 잠그면 다른 작업 단위와 서로의 행을 기다릴 수 있다.
+
+    조각을 지울 문서(`chunks_of`)의 조각이 있는 버전 행도 같은 문장에서 잡는다. 맞추기가 아직
+    비우지 않은 조각의 버전은 잠그지 않은 지식베이스의 것이라, 한 문서의 조각을 지운 뒤에 다음
+    문서의 버전 행을 새로 기다리면 그 지식베이스의 재색인 시작과 서로를 기다린다."""
     found: dict[UUID, KnowledgeBase] = {}
     for group_id in {document.group_id for document in documents}:
         for knowledge_base in await transaction.catalog.list_knowledge_bases_of_group(group_id):
@@ -375,7 +381,7 @@ async def _lock_knowledge_bases_of(
     ordered = [found[knowledge_base_id] for knowledge_base_id in sorted(found)]
     ids = [knowledge_base.id for knowledge_base in ordered]
     await transaction.catalog.lock_knowledge_bases(ids, LockMode.UPDATE)
-    await transaction.catalog.lock_live_index_versions(ids)
+    await transaction.catalog.lock_live_index_versions(ids, chunks_of=chunks_of)
     return ordered
 
 
