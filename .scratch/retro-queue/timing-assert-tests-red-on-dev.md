@@ -1,0 +1,5 @@
+# timing-assert-tests-red-on-dev: 0.3초짜리 작업 기한을 실제 시계로 재는 시험 하나 때문에 병합 뒤 dev의 CI가 빨갰다
+
+**상태:** 열림
+**어디로:** `.claude/rules/tests.md`(시간을 재는 시험의 종류 전체를 없애는 고침 하나를 정한다. 사례 하나씩 고치지 않는다. 게이트를 느슨하게 하는 길은 사용자에게 넘긴다)
+**승인:** 자체 승인 2026-12-29, load-time-assertion-margins의 4회차(여러 곳에서 나는 같은 결함), 일지 2026-12-29-1902-eval-11-store-and-erase-result-texts.md, ADR 불필요

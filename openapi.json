@@ -2865,6 +2865,255 @@
         }
       }
     },
+    "/api/v1/admin/evaluation-runs/{run_id}/queries": {
+      "get": {
+        "summary": "Run Queries",
+        "operationId": "list_evaluation_run_queries",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RunOutcome"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 결과의 질의만",
+              "title": "Outcome"
+            },
+            "description": "이 결과의 질의만"
+          },
+          {
+            "name": "style",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/QueryStyle"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 문체의 질의만",
+              "title": "Style"
+            },
+            "description": "이 문체의 질의만"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^\\x00]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 꼬리표가 붙은 질의만",
+              "title": "Tag"
+            },
+            "description": "이 꼬리표가 붙은 질의만"
+          },
+          {
+            "name": "untagged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "꼬리표가 없는 질의만",
+              "default": false,
+              "title": "Untagged"
+            },
+            "description": "꼬리표가 없는 질의만"
+          },
+          {
+            "name": "miss_cause",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MissCause"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 떨어진 곳의 놓친 질의만",
+              "title": "Miss Cause"
+            },
+            "description": "이 떨어진 곳의 놓친 질의만"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunQueryListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가다(`evaluation_not_completed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}/queries/{run_query_id}": {
+      "get": {
+        "summary": "Run Query",
+        "operationId": "get_evaluation_run_query",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "run_query_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Query Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunQueryDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없거나(`evaluation_run_not_found`) 그 실행에 그런 질의가 없다(`evaluation_query_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가다(`evaluation_not_completed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/evaluation-runs/{run_id}/cancel": {
       "post": {
         "summary": "Cancel",
@@ -7121,6 +7370,7 @@
           "knowledge_base_not_indexed",
           "evaluation_in_progress",
           "evaluation_not_running",
+          "evaluation_not_completed",
           "evaluation_cancelled",
           "evaluation_settings_changed",
           "too_many_queries",
@@ -7661,6 +7911,168 @@
           "evaluation_runs"
         ],
         "title": "EvaluationRunListResponse"
+      },
+      "EvaluationRunQueryDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "이 실행의 질의 UUID. 질의 하나를 읽을 때 쓴다"
+          },
+          "evaluation_query_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Query Id",
+            "description": "평가 세트의 질의 UUID. 그 뒤에 삭제됐을 수 있다"
+          },
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "시작할 때의 질의의 글"
+          },
+          "style": {
+            "$ref": "#/components/schemas/QueryStyle",
+            "description": "문체"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "꼬리표"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RunOutcome",
+            "description": "찾았는지, 놓쳤는지, 평가할 수 없었는지"
+          },
+          "miss_cause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MissCause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "놓친 질의의 떨어진 곳. 그 밖에는 null"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/RunEvidenceResponse"
+            },
+            "type": "array",
+            "title": "Evidence",
+            "description": "시작할 때의 기대 근거"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/RunHitResponse"
+            },
+            "type": "array",
+            "title": "Hits",
+            "description": "어느 단계의 위쪽 10개에 든 조각과, 놓친 질의의 기대 근거가 든 조각. 이 기능 전에 끝난 실행은 빈 목록이다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "evaluation_query_id",
+          "query",
+          "style",
+          "tags",
+          "outcome",
+          "miss_cause",
+          "evidence",
+          "hits"
+        ],
+        "title": "EvaluationRunQueryDetailResponse"
+      },
+      "EvaluationRunQueryListResponse": {
+        "properties": {
+          "evaluation_run_queries": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationRunQueryResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Run Queries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_run_queries"
+        ],
+        "title": "EvaluationRunQueryListResponse"
+      },
+      "EvaluationRunQueryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "이 실행의 질의 UUID. 질의 하나를 읽을 때 쓴다"
+          },
+          "evaluation_query_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Query Id",
+            "description": "평가 세트의 질의 UUID. 그 뒤에 삭제됐을 수 있다"
+          },
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "시작할 때의 질의의 글"
+          },
+          "style": {
+            "$ref": "#/components/schemas/QueryStyle",
+            "description": "문체"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "꼬리표"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RunOutcome",
+            "description": "찾았는지, 놓쳤는지, 평가할 수 없었는지"
+          },
+          "miss_cause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MissCause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "놓친 질의의 떨어진 곳. 그 밖에는 null"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/RunEvidenceResponse"
+            },
+            "type": "array",
+            "title": "Evidence",
+            "description": "시작할 때의 기대 근거"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "evaluation_query_id",
+          "query",
+          "style",
+          "tags",
+          "outcome",
+          "miss_cause",
+          "evidence"
+        ],
+        "title": "EvaluationRunQueryResponse",
+        "description": "끝난 실행의 질의 하나. 조각의 글은 싣지 않는다."
       },
       "EvaluationRunResponse": {
         "properties": {
@@ -10013,6 +10425,17 @@
         ],
         "title": "MeResponse"
       },
+      "MissCause": {
+        "type": "string",
+        "enum": [
+          "no_matching_chunk",
+          "not_in_candidates",
+          "lost_in_fusion",
+          "lost_in_rerank"
+        ],
+        "title": "MissCause",
+        "description": "놓친 질의가 검색 흐름의 어디에서 떨어졌는지(탈락 지점)."
+      },
       "NeedsCheckKnowledgeBase": {
         "properties": {
           "id": {
@@ -10388,6 +10811,172 @@
         ],
         "title": "ReleaseInfoResponse"
       },
+      "RunEvidenceResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceKind",
+            "description": "정하는 방식. `document`는 적중률이 후하게 나온다"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "문서를 가진 원천의 이름"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "그 원천 안의 문서 키"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passage",
+            "description": "글귀. 글귀 방식이 아니면 null"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "쪽. 쪽 방식이 아니면 null"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id",
+            "description": "그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 없으면 null"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceProblem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "평가할 때 문서와 맞지 않아 이 질의를 평가할 수 없게 한 까닭. 맞았으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "key",
+          "passage",
+          "page",
+          "document_id",
+          "problem"
+        ],
+        "title": "RunEvidenceResponse",
+        "description": "실행을 시작할 때 뜬 기대 근거 하나."
+      },
+      "RunHitResponse": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "문서를 가진 원천의 이름"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "그 원천 안의 문서 키"
+          },
+          "document_name": {
+            "type": "string",
+            "title": "Document Name",
+            "description": "평가할 때의 문서 이름"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section",
+            "description": "절 경로의 제목 글을 바깥에서 안쪽 순으로. 문서를 완전히 삭제해 비웠으면 null"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "그때의 조각 글. 문서를 완전히 삭제해 비웠으면 null"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id",
+            "description": "평가할 때의 그 문서가 지금도 있으면 그 UUID. 삭제됐거나 없으면 null"
+          },
+          "stages": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StagePlaceResponse"
+            },
+            "type": "object",
+            "title": "Stages",
+            "description": "단계(`vector`, `keyword`, `fused`, `rerank`)마다의 자리. 그 단계의 후보에 들지 못한 단계는 없다"
+          },
+          "matched_evidence": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Matched Evidence",
+            "description": "이 조각이 닿은 기대 근거의 자리(0부터). `evidence`의 순서다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "key",
+          "document_name",
+          "section",
+          "text",
+          "document_id",
+          "stages",
+          "matched_evidence"
+        ],
+        "title": "RunHitResponse",
+        "description": "질의의 결과에 든 조각 하나. 그때 검색한 글을 담는다."
+      },
       "RunMetricsResponse": {
         "properties": {
           "stages": {
@@ -10428,7 +11017,16 @@
           "tags"
         ],
         "title": "RunMetricsResponse",
-        "description": "지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은\n실행에는 `rerank`가 없다."
+        "description": "지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은\n실행에는 `rerank`가 없다. 리랭크까지 잰 실행에 최소 점수가 있었으면 리랭크 뒤의 위쪽 10개를 그\n점수로 거른 참고 값 `min_score`가 더 있다. 조각의 줄을 저장하기 전의 판에서 끝난 실행에는\n`min_score`가 없다."
+      },
+      "RunOutcome": {
+        "type": "string",
+        "enum": [
+          "found",
+          "missed",
+          "unevaluable"
+        ],
+        "title": "RunOutcome"
       },
       "RunProgressResponse": {
         "properties": {
@@ -11485,6 +12083,27 @@
         ],
         "title": "StageMetricsResponse",
         "description": "한 단계의 지표. 비율은 0과 1 사이다."
+      },
+      "StagePlaceResponse": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "1부터 세는 순위. 위쪽 10개 밖이어도 후보 안의 실제 순위다"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "그 단계의 점수. 단계마다 뜻이 다르다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "score"
+        ],
+        "title": "StagePlaceResponse",
+        "description": "조각이 한 단계의 순위에서 놓인 자리."
       },
       "StartEvaluationRequest": {
         "properties": {

@@ -2,14 +2,17 @@
 
 작업자가 하루에 한 번 돌리는 작업(`cleanup`) 하나가 다섯 단계를 차례로 마치고, 여섯째로 보관 기간이
 지난 검색 시간 줄을 함께 지운다(아래 "여섯째 단계"). 일곱째로 지식베이스마다 맞추기 작업을 하나씩
-넣고, 주인 없는 버전이 남아 있으면 그것을 비울 작업도 하나 넣는다(아래 "일곱째 단계").
+넣고, 주인 없는 버전이 남아 있으면 그것을 비울 작업도 하나 넣는다(아래 "일곱째 단계"). 여덟째로
+오래된 평가 실행과 리랭크 점수의 기록을 지운다(아래 "여덟째 단계", eval-screen 티켓 11).
 
 1. 보관 기간(`RAG_DELETED_RETENTION_DAYS`)이 지난 임시 삭제 문서를 `BATCH_SIZE`건씩 작업 단위
    하나에서 완전히 지운다. 문서 행을 잠그고 아직 지워져 있고 기간이 지났는지 다시 본 뒤 삭제
    보관함의 조각과 파싱 결과를 지우고, 원본 경로를 비우고 완전히 지운 시각을 적는다(그 행이 삭제
    기록으로 남는다). 원천과 함께 지워졌다는 표시가 있는 문서는 건드리지 않는다. 원천을 복구하면
    작업자가 복구하고, 원천을 지우면 둘째 단계가 함께 지운다. 원본 파일은 그 작업 단위를 커밋한
-   뒤에 지운다. 도는 백업 작업이 있으면 지우지 않는다(`blob_deferral`).
+   뒤에 지운다. 도는 백업 작업이 있으면 지우지 않는다(`blob_deferral`). 같은 작업 단위에서 평가
+   결과의 줄 가운데 그 문서의 것은 조각의 글과 절 경로를 비운다(순위, 점수, 문서 이름은 남긴다).
+   둘째 단계가 지우는 문서도 같다.
 2. 보관 기간이 지난 지운 원천을 지운다. 원천 행을 잠그고 그 원천의 문서(삭제 기록 행까지)를
    `BATCH_SIZE`건씩 지운 뒤, 마지막 묶음과 같은 작업 단위에서 그 원천의 작업, 동기화 기록, 원천
    행을 지운다. 이름은 그때부터 다시 쓸 수 있다. 복구하는 요청이 그사이 끼어들면 원천 행 잠금이
@@ -26,9 +29,10 @@
    작업을, 그렇지 않고 원천의 그룹이 아닌 문서가 남았으면 그룹 옮기기 작업을 넣는다. 대기 중이거나
    실행 중인 작업이 있으면 넣지 않는다.
 
-작업 단위의 잠금 순서는 원천 행, 문서 행(ID 순), 지식베이스 행(ID 순), 색인 버전 행(ID 순), 작업
-행이다. 쓰는 작업 단위는 끝에서 `hold_attempt`로 작업 담당 기록을 잃지 않았는지 보고, 잃었으면 그
-작업 단위를 롤백한다. 정리 작업의 뒤 단계는 앞 단계가 끝나야 의미가 있어서 단계 사이에는 작업 단위를
+작업 단위의 잠금 순서는 원천 행, 문서 행(ID 순), 지식베이스 행(ID 순), 색인 버전 행(ID 순),
+평가 실행 행(ID 순), 작업 행이다. 쓰는 작업 단위는 `hold_attempt`로 작업 담당 기록을 잃지 않았는지
+보고, 잃었으면 그 작업 단위를 롤백한다. 대개 끝에서 보고, 리랭크 점수의 기록을 지우는 작업 단위만
+지우기 전에 본다. 정리 작업의 뒤 단계는 앞 단계가 끝나야 의미가 있어서 단계 사이에는 작업 단위를
 이어 쓰지 않는다. 한 단계가 일시 실패로 멈추면 작업이 다시 예약되고, 이미 끝낸 묶음은 다시 고르지
 않는다.
 """
@@ -72,6 +76,7 @@ class CleanupDeps:
     sync_record_retention_days: int
     search_timings: SearchTimingStore
     search_timing_retention_days: int
+    evaluation_retention_days: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +91,8 @@ class CleanupCounts:
     jobs_requeued: int
     search_timings_deleted: int = 0
     reconcile_jobs_requested: int = 0
+    evaluation_runs_deleted: int = 0
+    rerank_scores_deleted: int = 0
 
 
 class _Batch(Enum):
@@ -98,7 +105,7 @@ class _Batch(Enum):
 
 
 async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
-    """일곱 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
+    """여덟 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
     올린다."""
     documents_purged = await _purge_documents(deps, job)
     sources_purged = await _purge_sources(deps, job)
@@ -107,6 +114,8 @@ async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
     jobs_requeued = await _requeue_stalled_jobs(deps, job)
     search_timings_deleted = await _delete_old_search_timings(deps)
     reconcile_jobs_requested = await _enqueue_reconcile_jobs(deps, job)
+    evaluation_runs_deleted = await _delete_expired_evaluation_runs(deps, job)
+    rerank_scores_deleted = await _delete_unused_rerank_scores(deps, job)
     return CleanupCounts(
         documents_purged=documents_purged,
         sources_purged=sources_purged,
@@ -115,6 +124,8 @@ async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
         jobs_requeued=jobs_requeued,
         search_timings_deleted=search_timings_deleted,
         reconcile_jobs_requested=reconcile_jobs_requested,
+        evaluation_runs_deleted=evaluation_runs_deleted,
+        rerank_scores_deleted=rerank_scores_deleted,
     )
 
 
@@ -140,6 +151,7 @@ async def _purge_document_batch(deps: CleanupDeps, job: Job, cutoff: datetime) -
         )
         if not documents:
             return 0
+        await transaction.evaluation_runs.erase_hit_texts([document.id for document in documents])
         for document in documents:
             await transaction.index.delete_archived_chunks(document.id)
             await transaction.documents.purge(document, deps.now())
@@ -195,6 +207,7 @@ async def _purge_source_batch(
         documents = await _lock_documents(transaction, ids)
         live = [document for document in documents if document.deleted_at is None]
         knowledge_bases = await _lock_knowledge_bases_of(transaction, live)
+        await transaction.evaluation_runs.erase_hit_texts([document.id for document in documents])
         for document in documents:
             await transaction.index.delete_chunks(document.id, None)
             await transaction.index.delete_archived_chunks(document.id)
@@ -343,6 +356,38 @@ async def _enqueue_reconcile_jobs(deps: CleanupDeps, job: Job) -> int:
             await transaction.jobs.enqueue_reconcile(None, job.request_id, deps.now())
             await hold_attempt(transaction, job)
     return len(knowledge_bases) + int(ownerless)
+
+
+# 여덟째 단계 -------------------------------------------------------------------------------
+
+
+async def _delete_expired_evaluation_runs(deps: CleanupDeps, job: Job) -> int:
+    """끝난 지 `RAG_EVALUATION_RETENTION_DAYS`가 지난 평가 실행을 지운다. 기준 실행과, (평가 세트,
+    지식베이스) 짝마다 가장 최근에 끝까지 돈 실행은 남긴다. 그보다 최근에 취소됐거나 실패한 실행이
+    있어도 남긴다. 고른 실행 행을 잠근 뒤 남길 조건을 다시 보고 지운다."""
+    cutoff = deps.now() - timedelta(days=deps.evaluation_retention_days)
+    deleted = 0
+    while True:
+        async with deps.unit_of_work.begin() as transaction:
+            batch = await transaction.evaluation_runs.delete_expired(cutoff, BATCH_SIZE)
+            await hold_attempt(transaction, job)
+        if batch == 0:
+            return deleted
+        deleted += batch
+
+
+async def _delete_unused_rerank_scores(deps: CleanupDeps, job: Job) -> int:
+    """마지막으로 쓰인 지 같은 날수가 지난 리랭크 점수의 기록을 지운다. 잠금 순서 밖의 행이라 작업
+    담당 기록을 먼저 본 뒤에 지운다."""
+    cutoff = deps.now() - timedelta(days=deps.evaluation_retention_days)
+    deleted = 0
+    while True:
+        async with deps.unit_of_work.begin() as transaction:
+            await hold_attempt(transaction, job)
+            batch = await transaction.rerank_scores.delete_unused(cutoff, _RECORD_BATCH_SIZE)
+        if batch == 0:
+            return deleted
+        deleted += batch
 
 
 # 함께 쓰는 것 ------------------------------------------------------------------------------
