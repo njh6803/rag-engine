@@ -19,6 +19,7 @@ import {
   anInstallation,
   anInstallationWithoutReranker,
 } from "../../testing/knowledgeBases";
+import { aLastReindex, anIndexVersion } from "../../testing/reindexHistory";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn, visited } from "../../testing/session";
@@ -1045,5 +1046,31 @@ describe("없는 UUID", () => {
     await waitFor(() => {
       expect(screen.queryByText("지식베이스를 찾을 수 없습니다")).toBeNull();
     });
+  });
+});
+
+describe("재색인 기록", () => {
+  const REINDEXED = aKnowledgeBaseDetail("재색인한 곳", {
+    last_reindex: aLastReindex({ number: 2 }),
+    index_versions: [anIndexVersion(2, { status: "current" }), anIndexVersion(1)],
+  });
+
+  test("기록 상자는 접힌 채 서고 눌러 펼치고 다시 접는다", async () => {
+    open("재색인한 곳", [REINDEXED]);
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole("button", { name: /^재색인 기록/u });
+    expect(screen.queryByRole("table", { name: "재색인 기록" })).toBeNull();
+
+    await user.click(toggle);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const table = screen.getByRole("table", { name: "재색인 기록" });
+    // 첫 색인(번호 1)은 넣지 않아 머리 줄과 번호 2의 줄만 있다.
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+
+    await user.click(toggle);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("table", { name: "재색인 기록" })).toBeNull();
   });
 });

@@ -76,6 +76,7 @@ def test_생성은_201과_전체_응답을_내고_조회와_같다(round_trip: R
         "groups",
         "search_blocked",
         "llm_export_allowed",
+        "last_reindex",
         "settings",
         "index_versions",
         "installation",
@@ -92,6 +93,7 @@ def test_생성은_201과_전체_응답을_내고_조회와_같다(round_trip: R
     assert (created["document_count"], created["chunk_count"]) == (0, 0)
     assert (created["groups"], created["search_blocked"], created["building"]) == ([], False, None)
     assert created["llm_export_allowed"] is False
+    assert created["last_reindex"] is None
     assert created["current_index_version"]["status"] == "current"
     assert _get(server, f"{KNOWLEDGE_BASES}/{created['id']}").json() == created
 
