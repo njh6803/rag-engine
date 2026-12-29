@@ -2,10 +2,10 @@
 
 만드는 중인 버전이 같은 지식베이스의 현재 버전과 스키마 버전, 임베딩 모델, 차원, 청킹 해시가
 같으면(키워드 규칙만 바꾼 재색인) 청킹과 임베딩을 하지 않는다. 임베딩 끝점은 보지 않는다. 현재
-버전의 그 문서 조각 가운데 만든 내용 해시가 첫째 단계에서 기억한 해시와 같은 것의 글, 위치, 임베딩을
-그대로 쓰고 키워드만 다시 만든다. 그런 조각이 없으면(현재 버전이 아직 옛 내용이면) 다른 버전처럼
-청킹과 임베딩을 한다. 옛 설정의 조각(재색인에서 옮겨 담은 것)은 재료로 쓰지 않아, 그 문서는
-청킹부터 다시 한다. 옮겨 쓰면 문서는 성공인데 옛 설정의 조각이 남는다.
+버전의 그 문서를 이미 맞게 만들었을 때만(`built_versions`) 그 조각의 글, 위치, 임베딩을 그대로 쓰고
+키워드만 다시 만든다. 아니면 다른 버전처럼 청킹과 임베딩을 한다. 현재 버전이 아직 옛 내용이거나, 옛
+설정의 조각(재색인에서 옮겨 담은 것)을 지녔거나, 파서의 버전이 바뀌어 글을 다시 뽑은 때다. 옮겨 쓰면
+문서는 성공인데 옛 조각이 새 버전에 남는다.
 
 키워드는 조각 글이 아니라 색인 때의 글(`index_text`: 줄인 절 경로, 빈 줄, 조각 글)로 만든다.
 저장하는 조각에는 조각 글과 온전한 절 경로만 있으므로, 절 경로를 상한 안으로 줄이는
@@ -55,19 +55,15 @@ def copy_source_of(version: IndexVersion, live: Sequence[IndexVersion]) -> Index
 
 
 async def read_copy_sources(
-    transaction: Transaction, live: Sequence[IndexVersion], document_id: UUID, content_hash: str
+    transaction: Transaction, live: Sequence[IndexVersion], document_id: UUID, built: set[UUID]
 ) -> dict[UUID, list[StoredChunk]]:
-    """복사할 수 있는 버전마다 복사해 올 조각을 버전 ID로 묶어 낸다. 복사할 조각이 없는 버전은 키로
-    들지 않는다."""
+    """복사할 수 있는 버전마다 복사해 올 조각을 버전 ID로 묶어 낸다. `built`는 그 문서를 이미 맞게
+    만든 버전이고, 거기 들지 않은 현재 버전에서는 복사하지 않는다."""
     sources: dict[UUID, list[StoredChunk]] = {}
     for version in live:
         current = copy_source_of(version, live)
-        if current is None:
-            continue
-        stored = await transaction.index.list_chunks(document_id, current.id)
-        usable = [chunk for chunk in stored if chunk.source_content_hash == content_hash]
-        if usable and not any(chunk.old_settings for chunk in usable):
-            sources[version.id] = usable
+        if current is not None and current.id in built:
+            sources[version.id] = await transaction.index.list_chunks(document_id, current.id)
     return sources
 
 

@@ -20,6 +20,8 @@
    단위 원자 교체(ADR 0008)다.
    토크나이저 버전만 다른 만드는 중인 버전은 청킹과 임베딩 대신 현재 버전의 조각을 복사하고 키워드만
    다시 만든다(`keyword_copy`). 만드는 중인 버전에 쓰면 같은 작업 단위에서 전환 검사를 부른다.
+   저장해 둔 파싱 결과를 그대로 썼으면 이미 맞게 만든 버전은 조각을 다시 만들지 않는다
+   (`built_versions`). 그 버전도 대상 버전이지만 쓰지 않는다.
    임베딩 모델을 바꿔 서버가 더는 낼 수 없게 된 현재 버전은, 다른 대상 버전이 있으면 조각을 만들지
    않는다(`unservable_current_ids`). 거기 남은 그 문서의 조각이 지금 내용의 것이 아니면 지운다.
 4. 작업을 `succeeded`로 끝낸다. 끝내는 일은 호출한 쪽(작업자)이 한다.
@@ -54,8 +56,10 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from enum import Enum, auto
 from uuid import UUID
 
+from rag_engine.app.built_versions import built_version_ids
 from rag_engine.app.create_backup import CreateBackupDeps
 from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.index_failure import (
@@ -211,6 +215,21 @@ class IndexTimer:
         return IndexResult(outcome=JobOutcome(status, failure), timings=self.timings())
 
 
+class _ContentOrigin(Enum):
+    """색인할 파싱 결과가 온 곳."""
+
+    SAVED = auto()  # 저장해 둔 것을 그대로 썼다
+    PARSED_NOW = auto()  # 이번 시도가 파싱했다
+
+
+@dataclass(frozen=True, slots=True)
+class _Parsed:
+    """색인할 파싱 결과와 그것이 온 곳."""
+
+    content: DocumentContent
+    origin: _ContentOrigin
+
+
 @dataclass(frozen=True, slots=True)
 class _Prepared:
     """버전 하나에 쓸 조각의 재료. 청킹이 낸 조각과 그 임베딩, 키워드 글."""
@@ -233,13 +252,13 @@ async def index_document(
     claim = await _raise_generation(deps, job)
     if claim is None:
         return timer.result()
-    content = await _ensure_parsed(deps, job, claim, timer)
-    if content is None:
+    parsed = await _ensure_parsed(deps, job, claim, timer)
+    if parsed is None:
         return timer.result()
-    if not _has_text(content):
+    if not _has_text(parsed.content):
         await _record_skipped(deps, job, claim, SkipReason.NO_TEXT)
         return timer.result()
-    failure = await _replace_chunks(deps, job, claim, content, timer)
+    failure = await _replace_chunks(deps, job, claim, parsed, timer)
     return timer.result(failure)
 
 
@@ -360,7 +379,7 @@ def _as_parsed(document: Document, now: datetime) -> Document:
 
 async def _ensure_parsed(
     deps: IndexDocumentDeps, job: Job, claim: _Claim, timer: IndexTimer
-) -> DocumentContent | None:
+) -> _Parsed | None:
     """둘째 단계. 세대 대조에 걸리거나 암호가 걸린 파일이라 건너뛰었으면 `None`이다."""
     async with deps.unit_of_work.begin() as transaction:
         saved = await transaction.documents.get_content(job.index_document_id)
@@ -369,10 +388,11 @@ async def _ensure_parsed(
     ):
         if claim.status is not DocumentStatus.PARSED and _has_text(saved):
             await _mark_parsed(deps, job, claim)
-        return saved
+        return _Parsed(saved, _ContentOrigin.SAVED)
     started = time.perf_counter()
     try:
-        return await _parse_and_save(deps, job, claim)
+        content = await _parse_and_save(deps, job, claim)
+        return None if content is None else _Parsed(content, _ContentOrigin.PARSED_NOW)
     finally:
         timer.parse_ms += _elapsed_ms(started)
 
@@ -564,24 +584,33 @@ def _text_hash(blocks: Sequence[Block]) -> str:
 
 
 async def _replace_chunks(
-    deps: IndexDocumentDeps, job: Job, claim: _Claim, content: DocumentContent, timer: IndexTimer
+    deps: IndexDocumentDeps, job: Job, claim: _Claim, parsed: _Parsed, timer: IndexTimer
 ) -> ErrorCode | None:
     """셋째 단계. 버전마다 재료를 만든 뒤 작업 단위 하나에서 세대를 대조하고 모두 바꾼다. 어느
     버전의 임베딩이 영구 실패했으면 그 버전의 계산은 건너뛰고 남은 버전을 이어 가며, 마지막 영구
     실패의 코드를 낸다(작업이 그 코드로 `failed`가 된다). 남은 버전에서 일시 실패가 나면 아무것도
-    쓰기 전에 그 예외가 올라가 시도 전체가 일시 실패다."""
+    쓰기 전에 그 예외가 올라가 시도 전체가 일시 실패다. 이미 맞게 만든 버전은 재료를 만들지 않고
+    쓰지 않는다."""
+    content = parsed.content
+    built: set[UUID] = set()
     async with deps.unit_of_work.begin() as transaction:
         versions = await live_index_versions(transaction, claim.group_id)
         unservable = await unservable_current_ids(transaction, claim.group_id, versions)
-        copies = await read_copy_sources(
-            transaction, versions, job.index_document_id, claim.content_hash
-        )
+        if parsed.origin is _ContentOrigin.SAVED:
+            built = await built_version_ids(
+                transaction,
+                job.index_document_id,
+                versions,
+                claim.content_hash,
+                content.parsed_at,
+            )
+        copies = await read_copy_sources(transaction, versions, job.index_document_id, built)
     started = time.perf_counter()
     prepared: list[_Prepared] = []
     rejected: list[tuple[IndexVersion, ErrorCode]] = []
     try:
         for version in versions:
-            if version.id in unservable:
+            if version.id in unservable or version.id in built:
                 continue
             try:
                 prepared.append(
@@ -628,9 +657,18 @@ async def _replace_chunks(
                     writable[version.id] = version
             prepared_ids = {material.version.id for material in prepared}
             rejected_ids = {version.id for version, _ in rejected}
-            if targets.unreached or not writable.keys() <= prepared_ids | rejected_ids:
-                # 처음 읽을 때는 없었는데 지금은 대상인 버전이 있다. 재료를 준비하지 못한 버전에는
-                # 쓰지 않고, 다음 작업이 채우게 이 문서의 대기 작업을 하나 넣는다.
+            # 건너뛴 버전은 잠근 뒤에도 맞아야 한다.
+            kept = await built_version_ids(
+                transaction,
+                document.id,
+                [version for version in writable.values() if version.id in built],
+                claim.content_hash,
+                content.parsed_at,
+            )
+            if targets.unreached or not writable.keys() <= prepared_ids | rejected_ids | kept:
+                # 처음 읽을 때는 없었거나 맞게 만들어져 있었는데 지금은 만들어야 하는 버전이 있다.
+                # 재료를 준비하지 못한 버전에는 쓰지 않고, 다음 작업이 채우게 이 문서의 대기 작업을
+                # 하나 넣는다.
                 await follow_up(transaction, document.id, job.request_id, deps.now())
             # 영구 실패한 버전이 그사이 대상에서 빠졌으면(그룹을 뺐거나 버전이 물러났다) 그 실패로
             # 작업을 끝내지 않는다. 쓸 버전 가운데 마지막으로 영구 실패한 버전의 코드만 낸다.

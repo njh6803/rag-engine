@@ -468,6 +468,8 @@ async def test_지웠다_복구한_사이에_옛_작업이_재시도를_다_써�
     document_id = await _index(pipeline, 휴가)
     restored_chunks = await pipeline.chunk_texts(document_id)
     async with pipeline.unit_of_work.begin() as transaction:
+        # 이미 맞게 만든 버전은 임베딩하지 않으므로 색인 상태를 지워 새로 만들게 한다.
+        await transaction.index.delete_state(document_id, pipeline.version.id)
         await transaction.jobs.enqueue(document_id, new_id(), pipeline.clock[0])
     job = await pipeline.claim()
     pipeline.stub.fail(EMBEDDINGS, 503)
@@ -510,6 +512,8 @@ async def _attempt_while_knowledge_base_is_locked(
     잠금을 쥔 채 시도가 끝나기를 기다린다."""
     document_id = await _index(pipeline, 휴가)
     async with pipeline.unit_of_work.begin() as transaction:
+        # 이미 맞게 만든 버전은 임베딩하지 않으므로 색인 상태를 지워 새로 만들게 한다.
+        await transaction.index.delete_state(document_id, pipeline.version.id)
         await transaction.jobs.enqueue(document_id, new_id(), pipeline.clock[0])
     pipeline.stub.fail(EMBEDDINGS, 503)
     job = await pipeline.claim()
