@@ -220,6 +220,7 @@ describe("문서 줄", () => {
           error_code: null,
           old_settings: false,
           missing_by_model: false,
+          model_changed: false,
         },
         {
           knowledge_base_id: aKnowledgeBaseId("b"),
@@ -230,6 +231,7 @@ describe("문서 줄", () => {
           error_code: null,
           old_settings: false,
           missing_by_model: false,
+          model_changed: false,
         },
       ],
     });

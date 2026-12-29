@@ -61,6 +61,11 @@ class IndexStatusResponse(BaseModel):
         description="그 버전에 그 문서의 조각이 없는 것이 임베딩 모델을 바꾼 재색인 때문인지."
         " 그 뒤로 문서의 내용이 바뀌었으면 거짓이다"
     )
+    model_changed: bool = Field(
+        description="현재 버전을 만든 임베딩 모델이나 차원이 지금 설치의 것과 다른지. 참이면 새"
+        " 색인으로 바뀔 때까지 그 지식베이스의 검색이 오류로 답할 수 있다. 만드는 중인 버전에서는"
+        " 거짓이다"
+    )
 
     @staticmethod
     def of(report: IndexReport) -> "IndexStatusResponse":
@@ -73,6 +78,7 @@ class IndexStatusResponse(BaseModel):
             error_code=report.error_code,
             old_settings=report.old_settings,
             missing_by_model=report.missing_by_model,
+            model_changed=report.model_changed,
         )
 
 
@@ -121,7 +127,8 @@ class DocumentResponse(BaseModel):
         description="화면이 문서 상태 아래에 적는 한 줄의 갈래. `not_searchable`은 실패했고 문서가"
         " 든 지식베이스 가운데 조각이 없는 곳이 있거나 든 지식베이스가 없는 것, `old_settings`는"
         " 옛 설정의 조각으로 검색되는 것(`not_searchable`이 아니면 상태와 상관없다),"
-        " `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 한 줄이 없으면 null이다."
+        " `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. `indexes[].model_changed`인"
+        " 지식베이스에 기대서는 뒤의 둘을 내지 않는다. 한 줄이 없으면 null이다."
         " 글은 화면이 정한다"
     )
 

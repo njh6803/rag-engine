@@ -177,7 +177,8 @@ class DocumentNotice(StrEnum):
     """문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 "문서의 상태와 한 줄"). 글은
     화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든
     지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,
-    `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 한 줄이 없는 문서는 값이 없다."""
+    `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 모델이 바뀐 지식베이스에 기대서는
+    뒤의 둘을 말하지 않는다. 한 줄이 없는 문서는 값이 없다."""
 
     OLD_SETTINGS = "old_settings"
     STILL_SEARCHABLE = "still_searchable"
