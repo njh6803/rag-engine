@@ -40,7 +40,29 @@
   2. 티켓의 JSON 요청이 긴 글귀 수만큼 걸린다는 말은 틀렸다(첫 틀린 근거에서 멈춘다). 고쳤다.
   3. 일지의 8,000자 글귀 파일이 고치기 전보다 짧아졌다는 말은 틀렸다. 고쳤다.
 
+## PR
+
+- PR #328(base `dev`). 열기 전에 `origin/dev`(`c6b479ed`, PR #323)를 합친 `f6acd223`에서 `uv run pytest -q`가 10178 passed였다(3552초).
+- `f6acd223`의 CI 검사는 모두 SUCCESS였고 claude-review는 지적이 없었다.
+- CodeRabbit은 PR을 열 때 무료 리뷰 한도에 걸려 `f6acd223`을 리뷰하지 않았다(요약 코멘트 `Review limit reached`). `tools/wait_ci.py`는 요청을 남겼는데도 리뷰가 요청되지 않았다고 끝났다.
+- 병합 전에 `origin/dev`(PR #324)를 다시 합치고 `tests/test_plan_status.py`가 13 passed인 것을 봤다. 한도가 풀린 뒤 CodeRabbit에 다시 요청한다.
+
 ## 남긴 위험
 
 - 섞은 부호 8,000자 글귀로 채운 10MiB 파일은 패치 없는 3.12.13에서 파싱에 62.1초가 걸린다(프로브). 이 파일의 시간은 고치기 전과 같고 묶이지 않았다.
 - 평가 세트, 지식베이스, 그룹의 이름은 `domain/resource_names.py`의 `tidy_name`이 길이를 보기 전에 NFC를 한다. 131,072자 이름이 3.12.13에서 26초였다(커밋하지 않은 스크립트로 한 번 손으로 봤다). 이 티켓의 범위 밖이라 작업 제안(spawn_task)을 올렸다.
+
+## 회고
+
+후보 5개: 승인 3, 기각 2, 넘김 0.
+
+1. 승인(회차). 셀프 리뷰를 반영하며 새로 쓴 사실 문장 셋이 틀려 PR 직전 `bug-perf-review`가 Minor로 냈다(위 PR 직전 리뷰 1~3). `code-review` 6단계 1의 지침이 든 채로 어긴 사건이다. 그 지침을 낸 `review-fix-sentence-overstates-adr`는 닫혀 있어 새 항목 `review-fix-sentence-wrong-after-rule`(그 항목의 52회차)에 적었다.
+2. 승인(회차). 느려지는 글의 조건을 빠뜨리고 커밋하지 않은 스크립트의 값을 근거로 적어 셀프 리뷰가 잡았다(위 표준 축 2, 3). `docs/agents/issue-tracker.md` 프로브와 근거 절의 지침을 어긴 것이다. `measured-claim-conditions-after-guideline`에 51회차를 더했다.
+3. 승인(고침, 열린 항목). `@coderabbitai review`를 남긴 PR에서 CodeRabbit이 한도에 걸리자 `wait_ci`가 리뷰가 요청되지 않았다고 끝났다. `wait-ci-coderabbit-file-limit`에 14회차를 더했다. 도구 고침은 이 PR의 범위 밖이라 chore에 남긴다.
+4. 기각. `pytest … | tail`을 쳐 종료 코드가 가려졌다. 훅이 그 자리에서 알려 파이프 없이 다시 돌렸다.
+5. 기각. Bash의 긴 heredoc과 스크래치 폴더로의 `cd`를 훅이 막았다. 막힌 자리에서 길을 바꿨고 잃은 것이 없다.
+
+## 다음
+
+- `.scratch/eval-screen/issues/12-baseline-and-comparison-api.md`: 막던 11이 병합되어 있다. 08(CSV 화면)은 PR #327이 열려 있다.
+- 평가 세트, 지식베이스, 그룹 이름의 긴 글을 정리하기 전에 거절하는 일은 티켓이 없다. 작업 제안 카드만 올렸다(위 남긴 위험).
