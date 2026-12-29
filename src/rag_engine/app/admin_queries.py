@@ -200,17 +200,28 @@ async def document_report(transaction: Transaction, document: Document) -> Docum
     )
 
 
+def row_overall_status(document: Document) -> OverallStatus | None:
+    """색인 상태와 작업을 읽지 않아도 문서 행만으로 정해지는 화면의 문서 상태. 행만으로 정할 수
+    없으면 None이다. 지운 원천의 문서는 부르는 쪽이 `deleted_at`을 채워서 넘기거나 먼저 거른다."""
+    if document.deleted_at is not None:
+        return OverallStatus.DELETED
+    if document.status is DocumentStatus.FAILED:
+        return OverallStatus.FAILED
+    if document.status is DocumentStatus.SKIPPED:
+        return OverallStatus.SKIPPED
+    return None
+
+
 def _overall_status(
     document: Document, indexes: tuple[IndexReport, ...], *, job_active: bool
 ) -> tuple[OverallStatus, ErrorCode | None]:
     """화면이 보일 문서 상태와, 실패일 때 그 사유. 먼저 맞는 것이 값이다. 같은 규칙을 SQL로 옮긴
     것이 문서 목록의 상태 거르기(`adapters/postgres/overall_status.py`)다."""
-    if document.deleted_at is not None:
-        return OverallStatus.DELETED, None
-    if document.status is DocumentStatus.FAILED:
-        return OverallStatus.FAILED, document.error_code or ErrorCode.INTERNAL_ERROR
-    if document.status is DocumentStatus.SKIPPED:
-        return OverallStatus.SKIPPED, None
+    settled = row_overall_status(document)
+    if settled is OverallStatus.FAILED:
+        return settled, document.error_code or ErrorCode.INTERNAL_ERROR
+    if settled is not None:
+        return settled, None
     if document.status is DocumentStatus.RECEIVED:
         return (OverallStatus.INGESTING if job_active else OverallStatus.WAITING), None
     visible = _visible_indexes(indexes)

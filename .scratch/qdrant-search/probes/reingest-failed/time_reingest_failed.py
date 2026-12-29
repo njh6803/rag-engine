@@ -2,7 +2,8 @@
 문서의 수와, 대시보드가 실패의 수를 세는 시간을 잰다(qdrant-search 티켓 06).
 
 제품의 유스케이스(`reingest_failed_documents`, `read_dashboard`)를 그대로 부른다. 서버의 HTTP와
-응답을 JSON으로 바꾸는 시간은 들지 않는다. 저장소 뿌리에서 돈다.
+응답을 JSON으로 바꾸는 시간은 들지 않는다. '따로 센 실패'는 대시보드 응답 안에서 잰 것이 아니라
+같은 집계를 다른 작업 단위에서 한 번 더 부른 시간이다. 저장소 뿌리에서 돈다.
 
     docker compose -f compose.test.yml up -d --wait
     RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test \
@@ -96,6 +97,16 @@ ORDER BY document_id
 LIMIT %(total)s - (SELECT count(*) FROM chunks)
 """
 
+# 하나씩 더한 조각을 색인 상태의 조각 수에도 적는다. 대시보드는 이 수를 합해 조각 수를 낸다.
+_COUNT_SQL = """
+UPDATE document_index_states s SET chunk_count = c.chunk_count
+FROM (
+    SELECT document_id, index_version_id, count(*) AS chunk_count
+    FROM chunks GROUP BY document_id, index_version_id
+) AS c
+WHERE s.document_id = c.document_id AND s.index_version_id = c.index_version_id
+"""
+
 _MISSES_SQL = """
 INSERT INTO reindex_misses (document_id, index_version_id, content_hash, by_model)
 SELECT s.document_id, s.index_version_id, d.content_hash, true
@@ -151,6 +162,7 @@ def _fill(url: str, source_id: str, groups: list[Group], version: IndexVersion) 
         connection.execute(_STATES_SQL, values)
         connection.execute(_CHUNKS_SQL, values)
         connection.execute(_TOP_UP_SQL, {**values, "total": CHUNKS})
+        connection.execute(_COUNT_SQL)
         connection.execute(_MISSES_SQL, values)
         connection.execute("VACUUM ANALYZE")
         for table in ("documents", "document_index_states", "chunks", "reindex_misses"):
@@ -158,6 +170,10 @@ def _fill(url: str, source_id: str, groups: list[Group], version: IndexVersion) 
                 sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))
             ).fetchone()
             print(f"{table}: {None if row is None else row[0]}줄")
+        counted = connection.execute(
+            "SELECT sum(chunk_count) FROM document_index_states"
+        ).fetchone()
+        print(f"색인 상태의 조각 수 합: {None if counted is None else counted[0]}")
 
 
 async def _measure_dashboard(url: str) -> None:
@@ -183,7 +199,7 @@ async def _measure_dashboard(url: str) -> None:
                 whole.append(elapsed)
                 tally.append(only)
             failed = report.documents.failed
-        for label, times in (("대시보드 전체", whole), ("그 가운데 실패 세기", tally)):
+        for label, times in (("대시보드 전체", whole), ("따로 센 실패", tally)):
             print(
                 f"{label}: 가운데값 {statistics.median(times):.0f}ms"
                 f" (가장 짧음 {min(times):.0f}ms, 가장 김 {max(times):.0f}ms),"

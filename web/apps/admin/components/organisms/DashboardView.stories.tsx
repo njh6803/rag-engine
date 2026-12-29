@@ -427,11 +427,10 @@ export const ReindexKeptModelChanged: Story = {
 /** 실패한 문서가 있는 집계. 숫자 카드의 "실패"도 같은 수다. */
 function failingDashboard(failed: Parameters<typeof someFailedDocuments>[0]) {
   const documents = someFailedDocuments(failed);
+  const counts = aDashboard().documents;
+  const failing = documents.searchable + documents.not_searchable;
   return aDashboard({
-    documents: {
-      ...aDashboard().documents,
-      failed: documents.searchable + documents.not_searchable,
-    },
+    documents: { ...counts, total: counts.total - counts.failed + failing, failed: failing },
     failed_documents: documents,
   });
 }

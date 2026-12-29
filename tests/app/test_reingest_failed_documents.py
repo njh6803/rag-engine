@@ -12,10 +12,12 @@ import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
+from typing import override
 from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from tests.records import NOW
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import FailingCommitUnitOfWork, FailingRunner, PausingUnitOfWork
@@ -23,6 +25,8 @@ from tests.support.pdf_files import PdfPage, pdf_bytes, text_block
 from tests.support.pipeline import Pipeline
 from tests.support.reindex import start_until_blocked
 
+from rag_engine.adapters.postgres.unit_of_work import PostgresTransaction
+from rag_engine.adapters.postgres.vector_index import PostgresVectorIndex
 from rag_engine.app.admin_queries import get_document_report, list_document_reports
 from rag_engine.app.delete_document import delete_document
 from rag_engine.app.delete_source import request_source_deletion
@@ -34,6 +38,7 @@ from rag_engine.app.reingest_failed_documents import (
 from rag_engine.domain.entities import (
     Document,
     DocumentStatus,
+    IndexState,
     OverallStatus,
     Source,
     SourceKind,
@@ -151,6 +156,32 @@ class _BeforeBegin:
             yield transaction
 
 
+class _StateReads(PostgresVectorIndex):
+    def __init__(self, connection: AsyncConnection, read: list[UUID]) -> None:
+        super().__init__(connection)
+        self._read = read
+
+    @override
+    async def get_state(self, document_id: UUID, index_version_id: UUID) -> IndexState | None:
+        self._read.append(document_id)
+        return await super().get_state(document_id, index_version_id)
+
+
+class _WatchingStateReads:
+    """어느 문서의 색인 상태를 읽었는지 적는 작업 단위."""
+
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+        self.read: list[UUID] = []
+
+    @asynccontextmanager
+    async def begin(self) -> AsyncGenerator[PostgresTransaction]:
+        async with self._engine.connect() as connection, connection.begin():
+            transaction = PostgresTransaction(connection)
+            transaction.index = _StateReads(connection, self.read)
+            yield transaction
+
+
 async def test_실패한_문서만_다시_수집하고_건너뛴_문서와_성공한_문서는_그대로다(
     pipeline: Pipeline,
 ) -> None:
@@ -182,6 +213,18 @@ async def test_실패한_문서만_다시_수집하고_건너뛴_문서와_성�
     assert {one: await _document(pipeline, one) for one in before} == before
     assert await _status(pipeline, skipped) is OverallStatus.SKIPPED
     assert await _listed_as_failed(pipeline) == 0
+
+
+async def test_문서_상태가_실패인_문서는_색인_상태를_읽지_않고_건다(pipeline: Pipeline) -> None:
+    # 문서 행이 실패면 색인 상태와 무관하게 화면의 상태가 실패라, 20초 한도 안에서 읽을 까닭이 없다.
+    failed = await _fail(pipeline, "파싱실패.docx")
+    watched = _WatchingStateReads(pipeline.engine)
+
+    result = await _reingest_all(pipeline, unit_of_work=watched)
+
+    assert result == FailedReingestion(reingested=1, remaining=0)
+    assert watched.read == []
+    assert await _status(pipeline, failed) is OverallStatus.WAITING
 
 
 async def test_임시_삭제한_실패_문서와_지운_원천의_실패_문서는_고르지_않는다(
