@@ -62,6 +62,7 @@ from rag_engine.app.search import SearchDeps, settle_timing_writes
 from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_reader
 from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import (
+    CsvInvalidError,
     ErrorCode,
     EvaluationInProgressError,
     EvidenceRefusedError,
@@ -103,6 +104,7 @@ from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.openapi_problems import install_problem_contract
 from rag_engine.server.permissions import check_permission
 from rag_engine.server.problem_response import (
+    csv_invalid_response,
     evaluation_in_progress_response,
     evidence_refused_response,
     group_not_empty_response,
@@ -160,6 +162,10 @@ def _install_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, TooManyQueriesError)
         return too_many_queries_response(error, request_id_of(request.scope))
 
+    async def on_csv_invalid(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, CsvInvalidError)
+        return csv_invalid_response(error, request_id_of(request.scope))
+
     async def on_evidence_refused(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, EvidenceRefusedError)
         return evidence_refused_response(error, request_id_of(request.scope))
@@ -191,6 +197,7 @@ def _install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(GroupNotEmptyError, on_group_not_empty)
     app.add_exception_handler(TooManyQueriesError, on_too_many_queries)
     app.add_exception_handler(EvidenceRefusedError, on_evidence_refused)
+    app.add_exception_handler(CsvInvalidError, on_csv_invalid)
     app.add_exception_handler(EvaluationInProgressError, on_evaluation_in_progress)
     app.add_exception_handler(RequestError, on_request_error)
     app.add_exception_handler(Exception, on_unhandled)
@@ -424,7 +431,12 @@ def assemble_app(
     )
     # 서버는 판정기를 부르지 않는다. 설정됐는지와 모델의 이름만 화면에 알린다(판정은 작업자가 한다).
     judge_settings = installed_judge_settings(settings)
-    admin_evaluation_set_router = build_admin_evaluation_set_router(unit_of_work, login_clock)
+    admin_evaluation_set_router = build_admin_evaluation_set_router(
+        unit_of_work,
+        estimate_query_style,
+        login_clock,
+        max_queries=settings.evaluation_max_queries,
+    )
     admin_evaluation_query_router = build_admin_evaluation_query_router(
         unit_of_work,
         estimate_query_style,

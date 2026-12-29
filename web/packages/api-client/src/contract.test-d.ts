@@ -91,6 +91,9 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "delete_evaluation_query"
   | "preview_evaluation_query_style"
   | "get_evaluation_options"
+  | "import_evaluation_set"
+  | "import_evaluation_queries"
+  | "export_evaluation_set"
   | "start_evaluation"
   | "list_evaluation_runs"
   | "get_evaluation_run"
@@ -159,6 +162,9 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}"
   | "/api/v1/admin/evaluation-query-style-preview"
   | "/api/v1/admin/evaluation-options"
+  | "/api/v1/admin/evaluation-sets/imports"
+  | "/api/v1/admin/evaluation-sets/{set_id}/imports"
+  | "/api/v1/admin/evaluation-sets/{set_id}/export"
   | "/api/v1/admin/evaluation-runs"
   | "/api/v1/admin/evaluation-runs/{run_id}"
   | "/api/v1/admin/evaluation-runs/{run_id}/cancel"
@@ -289,3 +295,5 @@ expectTypeOf<Record<string, never>>().toExtend<components["schemas"]["SyncReques
 // 업로드의 파일 칸은 브라우저가 고른 `File`(`Blob`)을 받는다. 글자가 아니다.
 expectTypeOf<File>().toExtend<components["schemas"]["Body_ingest_document"]["file"]>();
 expectTypeOf<string>().not.toExtend<components["schemas"]["Body_ingest_document"]["file"]>();
+expectTypeOf<File>().toExtend<components["schemas"]["Body_import_evaluation_set"]["file"]>();
+expectTypeOf<File>().toExtend<components["schemas"]["Body_import_evaluation_queries"]["file"]>();

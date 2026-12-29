@@ -122,6 +122,8 @@ SPEC_PROBLEM_CODES = {
     "evidence_document_not_found",
     "passage_not_in_document",
     "page_not_in_document",
+    "csv_invalid",
+    "csv_not_decodable",
     "evaluation_run_not_found",
     "evaluation_set_empty",
     "knowledge_base_not_indexed",
@@ -150,7 +152,7 @@ def test_작업_코드_서른다섯이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_예순다섯이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_예순일곱이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 
