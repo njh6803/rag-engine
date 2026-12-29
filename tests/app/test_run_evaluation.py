@@ -6,6 +6,7 @@
 
 from dataclasses import asdict
 from datetime import timedelta
+from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
@@ -27,6 +28,7 @@ from tests.support.evaluation_run_world import (
     make_set,
     passage,
     process,
+    process_until_stopped,
     read_queries,
     read_run,
     run_queued,
@@ -302,7 +304,7 @@ async def test_일시_실패한_평가는_다시_예약되고_끝낸_질의를_�
 
     interrupted = await read_run(pipeline, run_id)
     assert (interrupted.status, interrupted.measured_count) == (RunStatus.RUNNING, 1)
-    assert await _job_rows(pipeline) == [("queued", "reranker_unavailable", 1)]
+    assert await _job_rows(pipeline) == [("queued", "reranker_unavailable", 0)]
 
     reranker.act = None
     reranker.calls = 0
@@ -484,7 +486,7 @@ async def test_임베딩의_실패와_예기치_않은_오류도_실행을_닫�
         (TransientFailure(ErrorCode.DATABASE_UNAVAILABLE, "x"), 6),
         (ConnectionError("커밋 응답을 받지 못했다"), 6),
     ],
-    ids=["재시도_소진", "다시_예약", "예기치_않은_오류"],
+    ids=["상한번째_시도", "다시_예약", "예기치_않은_오류"],
 )
 async def test_완료_커밋의_응답을_잃어도_실행과_작업은_성공으로_남는다(
     pipeline: Pipeline, failure: Exception, max_attempts: int
@@ -552,3 +554,175 @@ async def test_완료된_작업을_다시_꺼내면_결과를_바꾸지_않는�
 
     assert await _job_rows(pipeline) == [("succeeded", None, 1)]
     assert (await read_run(pipeline, run_id)).measured_count == 0
+
+
+async def _interrupted_after_one(pipeline: Pipeline) -> UUID:
+    """리랭크 실행이 질의 하나를 잰 뒤 일시 실패로 대기 중에 되돌려졌고, 다시 꺼낼 때가 됐다."""
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id, rerank=Rerank.ON)
+    reranker = FakeReranker()
+
+    async def fail_second_call() -> None:
+        if reranker.calls == 2:
+            raise TransientFailure(ErrorCode.EMBEDDING_UNAVAILABLE, "답하지 않는다")
+
+    reranker.act = fail_second_call
+    await run_queued(pipeline, Reranking(reranker))
+    pipeline.clock[0] = NOW + timedelta(seconds=BACKOFF_BASE_SECONDS * 2)
+    return run_id
+
+
+@pytest.mark.parametrize("changed", ["후보_수", "리랭커_모델"])
+async def test_이어_돌_때_리랭커_모델이나_후보_수가_다르면_더_재지_않고_실패한다(
+    pipeline: Pipeline, changed: str
+) -> None:
+    run_id = await _interrupted_after_one(pipeline)
+    reranker = FakeReranker()
+    tools = Reranking(reranker).tools(candidates=20 if changed == "후보_수" else 50)
+    if changed == "리랭커_모델":
+        async with pipeline.engine.begin() as connection:
+            await connection.execute(
+                sa.text("UPDATE knowledge_bases SET reranker_model = 'other-reranker'")
+            )
+
+    await process(pipeline.deps(evaluation=tools), await pipeline.claim())
+
+    run = await read_run(pipeline, run_id)
+    assert (run.status, run.failure_code) == (
+        RunStatus.FAILED,
+        ErrorCode.EVALUATION_SETTINGS_CHANGED,
+    )
+    assert (run.measured_count, reranker.calls) == (1, 0)
+    assert await _job_rows(pipeline) == [("failed", "evaluation_settings_changed", 1)]
+
+
+async def test_이어_돌_때_최소_점수는_견주지_않고_적어_둔_값으로_끝까지_잰다(
+    pipeline: Pipeline,
+) -> None:
+    async with pipeline.engine.begin() as connection:
+        await connection.execute(sa.text("UPDATE knowledge_bases SET min_score = 0.25"))
+    run_id = await _interrupted_after_one(pipeline)
+    async with pipeline.engine.begin() as connection:
+        await connection.execute(sa.text("UPDATE knowledge_bases SET min_score = 0.75"))
+
+    await run_queued(pipeline)
+
+    run = await read_run(pipeline, run_id)
+    assert (run.status, run.measured_count) == (RunStatus.COMPLETED, 2)
+    assert run.settings is not None and run.settings.min_score == 0.25
+
+
+async def test_이어_도는_시도는_남은_질의의_기대_근거를_지금_문서에_다시_대어_본다(
+    pipeline: Pipeline,
+) -> None:
+    run_id = await _interrupted_after_one(pipeline)
+    await index_file(pipeline, TRAVEL_KEY, "출장 규정은 별도 문서를 따른다.", "출장")
+
+    await run_queued(pipeline)
+
+    run = await read_run(pipeline, run_id)
+    first, second = await read_queries(pipeline, run_id)
+    assert run.status is RunStatus.COMPLETED
+    assert first.result is not None and first.result.outcome is RunOutcome.FOUND
+    assert second.result is not None
+    assert second.result.unevaluable == (
+        UnevaluableEvidence(0, EvidenceProblem.PASSAGE_NOT_IN_DOCUMENT),
+    )
+
+
+async def test_아무것도_저장하지_못한_일시_실패는_시도_횟수에_센다(pipeline: Pipeline) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id, rerank=Rerank.ON)
+    reranker = FakeReranker(fail=TransientFailure(ErrorCode.EMBEDDING_UNAVAILABLE, "x"))
+
+    await run_queued(pipeline, Reranking(reranker))
+
+    assert (await read_run(pipeline, run_id)).measured_count == 0
+    assert await _job_rows(pipeline) == [("queued", "reranker_unavailable", 1)]
+
+
+async def test_상한번째_시도도_결과를_저장했으면_다시_예약한다(pipeline: Pipeline) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id, rerank=Rerank.ON)
+    reranker = FakeReranker()
+
+    async def fail_second_call() -> None:
+        if reranker.calls == 2:
+            raise TransientFailure(ErrorCode.EMBEDDING_UNAVAILABLE, "답하지 않는다")
+
+    reranker.act = fail_second_call
+    retry = RetryPolicy(max_attempts=1, backoff_base_seconds=1.0)
+
+    await process(worker_deps(pipeline, Reranking(reranker), retry=retry), await pipeline.claim())
+
+    run = await read_run(pipeline, run_id)
+    assert (run.status, run.measured_count) == (RunStatus.RUNNING, 1)
+    assert await _job_rows(pipeline) == [("queued", "reranker_unavailable", 0)]
+
+
+@pytest.mark.parametrize("measured", [0, 1], ids=["잰_것이_없다", "하나를_쟀다"])
+async def test_종료_신호를_받으면_답하지_않는_리랭커를_기다리지_않고_작업을_되돌린다(
+    pipeline: Pipeline, measured: int
+) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id, rerank=Rerank.ON)
+
+    await process_until_stopped(pipeline, await pipeline.claim(), hang_on_call=measured + 1)
+
+    run = await read_run(pipeline, run_id)
+    assert (run.status, run.measured_count, run.failure_code) == (
+        RunStatus.RUNNING,
+        measured,
+        None,
+    )
+    assert await _job_rows(pipeline) == [("queued", None, 0)]
+
+    await run_queued(pipeline)
+
+    resumed = await read_run(pipeline, run_id)
+    assert (resumed.status, resumed.measured_count) == (RunStatus.COMPLETED, 2)
+
+
+async def test_남은_질의가_없는_시도가_완료_응답을_잃고_소진돼도_성공으로_남는다(
+    pipeline: Pipeline,
+) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id)
+    losing = AfterCommitUnitOfWork(pipeline.unit_of_work)
+    retry = RetryPolicy(max_attempts=1, backoff_base_seconds=BACKOFF_BASE_SECONDS)
+
+    async def lose_reply_of(status: RunStatus) -> None:
+        run = await read_run(pipeline, run_id)
+        if run.status is status and run.measured_count == len(DEFAULT_QUERIES):
+            losing.hook = None
+            raise TransientFailure(ErrorCode.DATABASE_UNAVAILABLE, "커밋 응답을 받지 못했다")
+
+    # 첫 시도는 마지막 결과를 저장한 응답을 잃어 다시 예약되고, 둘째 시도에는 잴 질의가 없다.
+    losing.hook = lambda: lose_reply_of(RunStatus.RUNNING)
+    await process(worker_deps(pipeline, unit_of_work=losing, retry=retry), await pipeline.claim())
+    pipeline.clock[0] = NOW + timedelta(seconds=BACKOFF_BASE_SECONDS * 2)
+    losing.hook = lambda: lose_reply_of(RunStatus.COMPLETED)
+    await process(worker_deps(pipeline, unit_of_work=losing, retry=retry), await pipeline.claim())
+
+    assert losing.hook is None, "완료한 작업 단위의 응답을 잃는 자리에 닿지 못했다"
+    assert (await read_run(pipeline, run_id)).status is RunStatus.COMPLETED
+    assert await _job_rows(pipeline) == [("succeeded", None, 1)]
+
+
+async def test_종료_신호로_되돌린_평가는_뒤에_줄_선_평가보다_먼저_다시_꺼낸다(
+    pipeline: Pipeline,
+) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    first = await start(pipeline, set_id, rerank=Rerank.ON)
+    await start(pipeline, set_id, rerank=Rerank.ON, at=NOW + timedelta(seconds=1))
+    pipeline.clock[0] = NOW + timedelta(minutes=1)
+
+    await process_until_stopped(pipeline, await pipeline.claim())
+
+    assert (await pipeline.claim()).evaluation_run_id == first

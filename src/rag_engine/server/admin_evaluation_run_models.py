@@ -19,11 +19,11 @@ from rag_engine.server.admin_models import UtcTime
 
 
 class RunStarterResponse(BaseModel):
-    """누가 시작했는지. 계정이나 토큰을 삭제해도 이름이 남는다."""
+    """누가 시작했거나 취소했는지. 계정이나 토큰을 삭제해도 이름이 남는다."""
 
     model_config = ConfigDict(frozen=True)
 
-    kind: StarterKind = Field(description="계정, 관리 토큰, 일정 가운데 무엇이 시작했는지")
+    kind: StarterKind = Field(description="계정, 관리 토큰, 일정 가운데 무엇인지")
     name: str = Field(description="계정의 이름이나 토큰의 이름. 일정이면 cron 표현식")
 
 
@@ -111,8 +111,11 @@ class EvaluationRunResponse(BaseModel):
     started_by: RunStarterResponse
     requested_at: UtcTime = Field(description="시작을 요청한 때(UTC)")
     started_at: UtcTime | None = Field(description="작업자가 돌기 시작한 때(UTC)")
-    finished_at: UtcTime | None = Field(description="완료하거나 실패한 때(UTC)")
+    finished_at: UtcTime | None = Field(description="완료, 실패, 취소로 끝난 때(UTC)")
     cancelled_at: UtcTime | None = Field(description="취소한 때(UTC)")
+    cancelled_by: RunStarterResponse | None = Field(
+        description="취소한 사람. 취소하지 않았으면 null"
+    )
     evaluation_set_modified_at: UtcTime | None = Field(
         description="시작할 때 평가 세트의 수정한 때(UTC)"
     )
@@ -144,6 +147,9 @@ class EvaluationRunResponse(BaseModel):
             started_at=run.started_at,
             finished_at=run.finished_at,
             cancelled_at=run.cancelled_at,
+            cancelled_by=None
+            if run.cancelled_by is None
+            else RunStarterResponse(kind=run.cancelled_by.kind, name=run.cancelled_by.name),
             evaluation_set_modified_at=run.eval_set_modified_at,
             evaluation_set_fingerprint=run.eval_set_fingerprint,
             settings=None if run.settings is None else RunSettingsResponse.of(run.settings),

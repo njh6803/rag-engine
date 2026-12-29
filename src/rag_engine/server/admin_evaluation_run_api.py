@@ -1,10 +1,11 @@
-"""평가 실행의 관리 API(eval-screen 티켓 09, 명세 "관리 API"). 관리자, 시스템 관리자, 관리 토큰이
-부른다(`operate`). 평가는 MCP로 열지 않는다.
+"""평가 실행의 관리 API(eval-screen 티켓 09, 10, 명세 "관리 API"). 관리자, 시스템 관리자, 관리
+토큰이 부른다(`operate`). 평가는 MCP로 열지 않는다.
 
 `POST /evaluation-runs`는 평가를 대기열에 넣고 202다. 작업자가 뒤에서 돌고, 진행은 실행을 다시 읽어
 본다. `GET /evaluation-runs`는 최근에 요청한 것부터 내고 평가 세트, 지식베이스, 상태로 거른다.
 `GET /evaluation-runs/{run_id}`는 그때의 조건, 상태, 진행, 끝났으면 지표를 낸다. 조각의 글은 싣지
-않는다.
+않는다. `POST /evaluation-runs/{run_id}/cancel`은 대기 중이거나 도는 평가를 그 자리에서 취소하고,
+`DELETE /evaluation-runs/{run_id}`는 끝난 실행 하나를 삭제한다.
 """
 
 from collections.abc import Callable
@@ -12,12 +13,14 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.evaluation_runs import (
     Rerank,
     StartRequest,
+    cancel_evaluation,
+    delete_evaluation_run,
     get_evaluation_run,
     list_evaluation_runs,
     start_evaluation,
@@ -32,7 +35,11 @@ from rag_engine.server.admin_evaluation_run_models import (
 )
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.principal import login_claims_of, token_of
-from rag_engine.server.problems import ProblemDetails, ValidationProblem
+from rag_engine.server.problems import (
+    EvaluationInProgressProblem,
+    ProblemDetails,
+    ValidationProblem,
+)
 from rag_engine.server.request_context import request_id_of
 
 _START_PROBLEMS: dict[int | str, dict[str, object]] = {
@@ -58,6 +65,18 @@ _NOT_FOUND: dict[int | str, dict[str, object]] = {
         "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
     }
 }
+_NOT_RUNNING: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": ProblemDetails,
+        "description": "끝났거나 이미 취소한 평가다(`evaluation_not_running`)",
+    }
+}
+_IN_PROGRESS: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": EvaluationInProgressProblem,
+        "description": "대기 중이거나 도는 평가다(`evaluation_in_progress`)",
+    }
+}
 
 
 class StartEvaluationRequest(BaseModel):
@@ -78,7 +97,7 @@ class StartEvaluationRequest(BaseModel):
         return Rerank.ON if self.rerank else Rerank.OFF
 
 
-def _starter(request: Request) -> Starter:
+def _requester(request: Request) -> Starter:
     token = token_of(request.scope)
     if token is not None:
         return Starter(StarterKind.TOKEN, token.name)
@@ -106,7 +125,7 @@ def build_admin_evaluation_run_router(
                 eval_set_id=body.evaluation_set_id,
                 knowledge_base_id=body.knowledge_base_id,
                 rerank=body.rerank_choice(),
-                started_by=_starter(request),
+                started_by=_requester(request),
             ),
             reranker_installed=reranker_installed,
             request_id=request_id_of(request.scope),
@@ -145,5 +164,26 @@ def build_admin_evaluation_run_router(
     )
     async def evaluation_run(run_id: UUID) -> EvaluationRunDetailResponse:
         return EvaluationRunDetailResponse.of_report(await get_evaluation_run(unit_of_work, run_id))
+
+    @router.post(
+        "/evaluation-runs/{run_id}/cancel",
+        responses={**_NOT_FOUND, **_NOT_RUNNING},
+        operation_id="cancel_evaluation",
+    )
+    async def cancel(run_id: UUID, request: Request) -> EvaluationRunDetailResponse:
+        report = await cancel_evaluation(
+            unit_of_work, run_id, cancelled_by=_requester(request), now=clock()
+        )
+        return EvaluationRunDetailResponse.of_report(report)
+
+    @router.delete(
+        "/evaluation-runs/{run_id}",
+        status_code=204,
+        responses={**_NOT_FOUND, **_IN_PROGRESS},
+        operation_id="delete_evaluation_run",
+    )
+    async def delete(run_id: UUID) -> Response:
+        await delete_evaluation_run(unit_of_work, run_id)
+        return Response(status_code=204)
 
     return router
