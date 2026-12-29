@@ -5,7 +5,7 @@
 // 칸은 각자 읽은 값이 있을 때만 선다.
 import { Card, Progress } from "@rag-engine/ui";
 import Link from "next/link";
-import type { Dashboard, KnowledgeBase } from "../../api/dashboard";
+import type { Dashboard, Installation, KnowledgeBase } from "../../api/dashboard";
 import type { RequestFailure } from "../../api/failure";
 import type { Source } from "../../api/sources";
 import { hasNoDocuments, shownSources } from "../../format/dashboard";
@@ -25,6 +25,8 @@ interface DashboardViewProps {
   readonly sources: readonly Source[] | null;
   /** 읽은 지식베이스들. 아직 읽지 못했으면 null 이다. */
   readonly knowledgeBases: readonly KnowledgeBase[] | null;
+  /** 설치가 정하는 값. 지식베이스 목록과 함께 읽는다. 아직 읽지 못했으면 null 이다. */
+  readonly installation: Installation | null;
   /** 첫 읽기가 가는 중이다. */
   readonly reading: boolean;
   /** 마지막으로 읽은 때. 돌고 있는 동기화가 몇 분째인지 세는 기준이다. */
@@ -71,6 +73,7 @@ export function DashboardView({
   dashboard,
   sources,
   knowledgeBases,
+  installation,
   reading,
   now,
   canManageBackups,
@@ -83,6 +86,7 @@ export function DashboardView({
   const attention = (
     <DashboardAttention
       knowledgeBases={knowledgeBases ?? []}
+      installation={installation}
       backup={dashboard.backup}
       canManageBackups={canManageBackups}
       pending={reindex.pending}

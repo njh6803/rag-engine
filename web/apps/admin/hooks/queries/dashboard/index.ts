@@ -5,10 +5,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   readDashboard,
-  readKnowledgeBases,
+  readKnowledgeBaseList,
   startReindex,
   type Dashboard,
   type KnowledgeBase,
+  type KnowledgeBaseList,
 } from "../../../api/dashboard";
 import type { RequestFailure } from "../../../api/failure";
 import { readSources, type Source } from "../../../api/sources";
@@ -32,9 +33,9 @@ export function useDashboardSources(): PolledRead<readonly Source[]> {
   return usePolledRead(dashboardKeys.sources(), readSources);
 }
 
-/** 지식베이스 목록. 확인 필요 상자와 색인 칸이 쓴다. */
-export function useDashboardKnowledgeBases(): PolledRead<readonly KnowledgeBase[]> {
-  return usePolledRead(dashboardKeys.knowledgeBases(), readKnowledgeBases);
+/** 지식베이스 목록과 설치가 정하는 값. 확인 필요 상자와 색인 칸이 쓴다. */
+export function useDashboardKnowledgeBases(): PolledRead<KnowledgeBaseList> {
+  return usePolledRead(dashboardKeys.knowledgeBases(), readKnowledgeBaseList);
 }
 
 /** "재색인 시작" 단추 하나의 상태. */

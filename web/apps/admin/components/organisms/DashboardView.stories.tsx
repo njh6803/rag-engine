@@ -10,6 +10,8 @@ import {
   aKnowledgeBase,
   anEmptyDashboard,
 } from "../../testing/dashboard";
+import { anInstallation } from "../../testing/knowledgeBases";
+import { aLastReindex, anIndexVersion } from "../../testing/reindexHistory";
 import { aPushSource, aRecord, aSource, at } from "../../testing/sources";
 import { Button } from "@rag-engine/ui";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -88,6 +90,7 @@ const meta = {
     dashboard: aDashboard(),
     sources: SOURCES,
     knowledgeBases: [aKnowledgeBase()],
+    installation: anInstallation(),
     reading: false,
     now: NOW,
     canManageBackups: true,
@@ -374,6 +377,46 @@ export const WithNoKnowledgeBaseDocuments: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole("link", { name: "지식베이스 없음 문서 12 건 보기" }),
+    ).toBeTruthy();
+  },
+};
+
+/** 재색인이 실패해 옛 색인을 그대로 둔 지식베이스. */
+const KEPT = aKnowledgeBase({
+  name: "개발 문서",
+  current_index_version: anIndexVersion(2, { status: "current" }),
+  reindex_needed: true,
+  reindex_reasons: ["chunking_settings_changed"],
+  last_reindex: aLastReindex({
+    number: 3,
+    outcome: "kept",
+    failed_searchable: 5,
+    top_failure_code: "embedding_unavailable",
+  }),
+});
+
+/** 재색인이 실패해 옛 색인을 그대로 쓴다(보드 4c). 다시 색인해야 한다는 줄 대신 이 줄이 "재색인 시작" 단추를 가진다. */
+export const ReindexKept: Story = {
+  args: { knowledgeBases: [aKnowledgeBase(), KEPT] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("개발 문서 재색인이 실패해 옛 색인을 그대로 씁니다"),
+    ).toBeTruthy();
+    await expect(canvas.getByRole("button", { name: "재색인 시작" })).toBeTruthy();
+  },
+};
+
+/** 임베딩 모델을 바꾼 재색인이 실패해 검색되지 않는다(보드 4d). 백업 위험도 같은 위험이고, 같은 정도에서는 재색인 실패가 먼저라 위에 선다. */
+export const ReindexKeptModelChanged: Story = {
+  args: {
+    dashboard: aDashboard({ backup: aBackupStatus([aBackupWarning()]) }),
+    knowledgeBases: [{ ...KEPT, reindex_reasons: ["embedding_changed"] }],
+    installation: anInstallation({ embedding_model: "intfloat/multilingual-e5-large" }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText("개발 문서 재색인이 실패해 검색되지 않습니다"),
     ).toBeTruthy();
   },
 };

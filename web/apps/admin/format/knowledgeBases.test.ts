@@ -334,7 +334,9 @@ describe("재색인 경고", () => {
 
   test("임베딩 모델이 바뀐 까닭은 검색이 어떻게 되는지까지 말하므로 지금의 색인 버전 문장이 붙지 않는다", () => {
     const text = reindexWarningText({ ...base, reindex_reasons: ["embedding_changed"] });
-    expect(text).toContain("설치의 임베딩 모델이 바뀌었습니다");
+    expect(text).toBe(
+      "설치의 임베딩 모델이 바뀌었습니다. 재색인이 끝날 때까지 이 지식베이스의 검색이 오류로 답할 수 있습니다.",
+    );
     expect(text).not.toContain("지금의 색인 버전");
   });
 

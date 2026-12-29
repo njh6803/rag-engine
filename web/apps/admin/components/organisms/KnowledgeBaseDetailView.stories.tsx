@@ -12,6 +12,7 @@ import { MIN_SCORE_NEEDS_RERANKER, settingsFormOf } from "../../format/knowledge
 import {
   aKnowledgeBaseDetail,
   aKnowledgeBaseGroup,
+  anInstallation,
   anInstallationWithoutReranker,
 } from "../../testing/knowledgeBases";
 import { aLastReindex, anIndexVersion } from "../../testing/reindexHistory";
@@ -175,7 +176,7 @@ export const ChunkingChanged: Story = {
   },
 };
 
-/** 설치의 임베딩 모델이 바뀌었다. 검색이 맞지 않는 결과를 낼 수 있다는 경고가 선다. */
+/** 설치의 임베딩 모델이 바뀌었다. 검색이 오류로 답할 수 있다는 경고가 선다. */
 export const EmbeddingChanged: Story = {
   args: shown({
     ...FILLED,
@@ -184,7 +185,9 @@ export const EmbeddingChanged: Story = {
   }),
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText(/설치의 임베딩 모델이 바뀌었습니다/u),
+      within(canvasElement).getByText(
+        "설치의 임베딩 모델이 바뀌었습니다. 재색인이 끝날 때까지 이 지식베이스의 검색이 오류로 답할 수 있습니다.",
+      ),
     ).toBeTruthy();
   },
 };
@@ -543,4 +546,87 @@ export const NotFound: Story = {
     ).toBeTruthy();
     await expect(canvas.getByRole("link", { name: "지식베이스 목록으로" })).toBeTruthy();
   },
+};
+
+/** 번호 2를 쓰는 지식베이스. 번호 1인 첫 색인 뒤에 재색인을 한 번 마쳤다. */
+const REINDEXED: KnowledgeBaseDetail = {
+  ...FILLED,
+  current_index_version: anIndexVersion(2, { status: "current", chunking: CHUNKING }),
+  last_reindex: aLastReindex({ failed_searchable: 5 }),
+  index_versions: [anIndexVersion(2, { status: "current", failed_searchable: 5 }), FIRST_INDEX],
+};
+
+/** 지금 버전을 만든 재색인에서 실패한 문서가 남은 지식베이스. 검색되는 수와 빠진 수를 준다. */
+function withMisses(searchable: number, missing: number, byModel = 0): KnowledgeBaseDetail {
+  return {
+    ...REINDEXED,
+    last_reindex: aLastReindex({ failed_searchable: searchable, failed_missing: missing }),
+    index_versions: [
+      anIndexVersion(2, {
+        status: "current",
+        failed_searchable: searchable,
+        failed_missing: missing,
+      }),
+      FIRST_INDEX,
+    ],
+    reindex_misses: { searchable, missing, missing_by_model: byModel },
+  };
+}
+
+/** 색인 절의 알림 하나가 제목을 말하는지 본다. */
+function noticeSays(title: string): NonNullable<Story["play"]> {
+  return async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(title)).toBeTruthy();
+  };
+}
+
+/** 실패한 문서가 옛 설정의 조각으로 계속 검색된다(보드 9a). */
+export const RemainingMissesSearchable: Story = {
+  args: shown(withMisses(5, 0)),
+  play: noticeSays("재색인이 끝났지만 5건이 실패했습니다"),
+};
+
+/** 임베딩 모델을 바꾼 재색인이라 실패한 문서가 검색에서 빠졌다(보드 9c). */
+export const RemainingMissesDropped: Story = {
+  args: shown(withMisses(0, 3, 3)),
+  play: noticeSays("재색인이 끝났지만 3건이 검색에서 빠졌습니다"),
+};
+
+/** 검색되는 실패와 빠진 실패가 섞였다. */
+export const RemainingMissesMixed: Story = {
+  args: shown(withMisses(3, 2, 2)),
+  play: noticeSays("재색인이 끝났지만 2건이 검색에서 빠졌습니다"),
+};
+
+/** 청킹 설정을 바꾼 재색인이 모두 실패해 옛 색인을 그대로 쓴다. */
+const KEPT: KnowledgeBaseDetail = {
+  ...REINDEXED,
+  reindex_needed: true,
+  reindex_reasons: ["chunking_settings_changed"],
+  settings: {
+    ...REINDEXED.settings,
+    chunking: { strategy: "structure_first", max_tokens: 768, overlap_tokens: 64 },
+  },
+  last_reindex: aLastReindex({
+    number: 3,
+    outcome: "kept",
+    failed_searchable: 5,
+    top_failure_code: "embedding_unavailable",
+  }),
+};
+
+/** 옛 색인을 그대로 쓴다(보드 9d). */
+export const ReindexKept: Story = {
+  args: shown(KEPT),
+  play: noticeSays("재색인이 실패해 옛 색인을 그대로 씁니다"),
+};
+
+/** 임베딩 모델을 바꾼 재색인이 실패해 이 지식베이스가 검색되지 않는다(보드 9f). */
+export const ReindexKeptModelChanged: Story = {
+  args: shown({
+    ...KEPT,
+    reindex_reasons: ["embedding_changed"],
+    installation: anInstallation({ embedding_model: "intfloat/multilingual-e5-large" }),
+  }),
+  play: noticeSays("재색인이 실패해 이 지식베이스가 검색되지 않습니다"),
 };
