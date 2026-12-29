@@ -33,12 +33,14 @@ from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.adapters.tei import TeiEmbedderPool
 from rag_engine.app.admin_knowledge_bases import get_knowledge_base_detail
+from rag_engine.app.admin_queries import get_document_report
 from rag_engine.app.delete_knowledge_base import delete_knowledge_base
 from rag_engine.app.reindex import ReindexStarted, start_reindex
+from rag_engine.app.reingest_document import reingest_document
 from rag_engine.app.remove_knowledge_base_group import remove_knowledge_base_group
 from rag_engine.app.restore_document import restore_document
 from rag_engine.app.retry_policy import RetryPolicy
-from rag_engine.domain.entities import IndexVersion, IndexVersionStatus
+from rag_engine.domain.entities import DocumentNotice, IndexVersion, IndexVersionStatus
 from rag_engine.domain.errors import ErrorCode, PermanentFailure
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Embedder, EmbedderFor
@@ -433,3 +435,44 @@ async def start_at(
         request_id=new_id(),
         now=NOW + after,
     )
+
+
+async def _line(pipeline: Pipeline, document_id: UUID) -> tuple[DocumentNotice | None, list[bool]]:
+    """문서 화면이 읽는 한 줄과, 지식베이스마다의 `missing_by_model`."""
+    report = await get_document_report(pipeline.unit_of_work, document_id)
+    return (report.notice, [index.missing_by_model for index in report.indexes])
+
+
+async def test_문서_조회는_모델_때문에_빠진_지식베이스를_내고_다시_성공하면_없앤다(
+    pipeline: Pipeline,
+) -> None:
+    kept = await ingest_and_index(pipeline, 휴가, "휴가.docx")
+    missed = await ingest_and_index(pipeline, 출장, "출장.docx")
+    await _change_model(pipeline)
+    await start(pipeline)
+    await _run_queued(pipeline, "출장")
+
+    assert await _line(pipeline, kept) == (None, [False])
+    assert await _line(pipeline, missed) == (DocumentNotice.NOT_SEARCHABLE, [True])
+
+    await reingest_document(pipeline.unit_of_work, missed, request_id=new_id(), now=NOW)
+    await _run_queued(pipeline)
+
+    assert await _line(pipeline, missed) == (None, [False])
+
+
+async def test_문서_조회는_내용이_바뀌어_또_실패한_문서를_모델_때문이라고_하지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    document = await ingest_and_index(pipeline, 휴가, "휴가.docx")
+    # 모두 실패하면 새 색인으로 바뀌지 않으므로, 성공하는 문서를 하나 둔다.
+    await ingest_and_index(pipeline, 출장, "출장.docx")
+    await _change_model(pipeline)
+    await start(pipeline)
+    await _run_queued(pipeline, "휴가")
+    assert await _line(pipeline, document) == (DocumentNotice.NOT_SEARCHABLE, [True])
+
+    await pipeline.ingest(바뀐_휴가, "휴가.docx")
+    await _run_queued(pipeline, "휴가")
+
+    assert await _line(pipeline, document) == (DocumentNotice.NOT_SEARCHABLE, [False])

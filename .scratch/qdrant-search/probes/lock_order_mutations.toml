@@ -1,0 +1,96 @@
+# qdrant-search 09 의 겹침 시험이 무엇을 재는지 보는 변이 표다. 구현 전에도 초록이었을 시험(전환과의
+# 겹침)과 구현 뒤에 쓴 회귀 시험이 대상이다. 실제 테스트 PostgreSQL 이 필요하다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/qdrant-search/probes/lock_order_mutations.toml
+# 원천 복구와 전환의 겹침은 변이가 없다. 복구가 버전 행에 거는 것은 외래 키 검사의 잠금뿐이라 전환과
+# 서로를 기다리게 만들 순서가 없다(코드를 읽었다).
+
+[[mutation]]
+name = "지식베이스 삭제가 물러난 버전 행을 잠그지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py", "-k", "지식베이스_삭제와"]
+expect = "red"
+expect_output = ["실패 40P01"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_knowledge_base.py"
+old = '''
+        await catalog.lock_all_index_versions(knowledge_base_id)
+'''
+new = '''
+        await catalog.lock_live_index_versions([knowledge_base_id])
+'''
+
+[[mutation]]
+name = "삭제가 조각 표를 쓰기 전에 조각의 버전 행을 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py", "-k", "남은_조각의_버전"]
+expect = "red"
+expect_output = ["실패 40P01"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_document.py"
+old = '''
+        chunks_of=[document.id for document in documents],
+'''
+new = ''
+
+[[mutation]]
+name = "삭제가 버전 행을 두 문장으로 나눠 잡는다"
+tests = ["tests/app/test_lock_order_overlaps.py", "-k", "서로_엇갈린"]
+expect = "red"
+expect_output = ["실패 40P01"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_document.py"
+old = '''
+        chunks_of=[document.id for document in documents],
+    )
+'''
+new = '''
+    )
+    await transaction.catalog.lock_live_index_versions(
+        [], chunks_of=[document.id for document in documents]
+    )
+'''
+
+[[mutation]]
+name = "복구가 먼저 잠근 지식베이스를 넘기지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py", "-k", "묶음을_옮기는"]
+expect = "red"
+expect_output = ["행을 새로 잠갔다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/restore_chunks.py"
+old = '''Exclusive.NONE, held=held)'''
+new = '''Exclusive.NONE)'''
+
+[[mutation]]
+name = "문서 삭제가 조각을 옮긴 뒤에 지식베이스를 잠근다"
+tests = ["tests/app/test_lock_order_overlaps.py::test_문서_삭제와_버전_전환이_겹쳐도_둘_다_끝난다[삭제]"]
+expect = "red"
+expect_output = ["실패 40P01"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_document.py"
+old = '''
+    locked = await lock_for_delete(transaction, [document])
+'''
+new = '''
+    await transaction.index.archive_chunks(document.id, now)
+    locked = await lock_for_delete(transaction, [document])
+'''
+
+[[mutation]]
+name = "원천 삭제가 조각을 옮긴 뒤에 지식베이스를 잠근다"
+tests = ["tests/app/test_lock_order_overlaps.py::test_원천_삭제와_버전_전환이_겹쳐도_둘_다_끝난다[원천 삭제]"]
+expect = "red"
+expect_output = ["실패 40P01"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/delete_source.py"
+old = '''
+        locked = await lock_for_delete(transaction, documents)
+'''
+new = '''
+        for document in documents:
+            await transaction.index.archive_chunks(document.id, deleted_at)
+        locked = await lock_for_delete(transaction, documents)
+'''

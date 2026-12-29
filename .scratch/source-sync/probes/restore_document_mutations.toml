@@ -168,7 +168,11 @@ expect_output = ["써졌다(<IndexStateStatus."]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/lock_targets.py"
-old = '''        if knowledge_base.id not in locked:
+old = '''
+        if knowledge_base.id not in modes:
             unreached = True
-            continue'''
-new = '''        pass'''
+            continue
+'''
+new = '''
+        pass
+'''

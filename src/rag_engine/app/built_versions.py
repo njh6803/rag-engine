@@ -35,9 +35,8 @@ async def built_version_ids(
             or state.updated_at < parsed_at
         ):
             continue
-        if await transaction.index.count_chunks(document_id, version.id) == 0:
-            continue
-        if await transaction.index.has_old_settings_chunks(document_id, version.id):
+        chunks = await transaction.index.summarize_chunks(document_id, version.id)
+        if chunks.count == 0 or chunks.old_settings:
             continue
         built.add(version.id)
     return built

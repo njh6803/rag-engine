@@ -13,7 +13,8 @@
 걷히지 않지만 묶음마다 다시 본다) 아무것도 옮기지 않고 성공으로 끝난다. 작업 단위의 잠금 순서는 원천
 행, 문서 행(ID 순), 지식베이스 행(ID 순), 색인 버전 행, 작업 행이다. 묶음 안의 문서와 지식베이스
 행을 문서마다 차례로 잠그면 다른 작업 단위(색인 작업)와 서로의 행을 기다릴 수 있어서, 문서 행을 모두
-잠근 뒤 지식베이스 행을 한꺼번에 잠근다.
+잠근 뒤 지식베이스 행과 버전 행을 한꺼번에 잠그고(`delete_document.lock_for_delete`) 그 뒤에는 새로
+잠그지 않는다.
 """
 
 from collections.abc import Sequence
@@ -23,7 +24,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.app.default_records import DEFAULT_NAME, UPLOAD_NAME
-from rag_engine.app.delete_document import delete_locked_document
+from rag_engine.app.delete_document import delete_within_locks, lock_for_delete
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.source_lookup import (
     ensure_no_change_in_progress,
@@ -33,7 +34,7 @@ from rag_engine.app.source_lookup import (
 from rag_engine.app.sync_source import fail_record
 from rag_engine.domain.entities import Document, Job, JobKind, JobStatus
 from rag_engine.domain.errors import ErrorCode, RequestError
-from rag_engine.domain.ports import JobOutcome, LockMode, Transaction, UnitOfWork
+from rag_engine.domain.ports import JobOutcome, Transaction, UnitOfWork
 
 # 원천 삭제 작업이 작업 단위 하나에서 옮기는 문서 수(명세 "원천 삭제와 되살리기").
 BATCH_SIZE: Final = 50
@@ -106,9 +107,16 @@ async def _delete_batch(unit_of_work: UnitOfWork, job: Job) -> bool:
         if not ids:
             return False
         documents = await _lock_documents(transaction, ids)
-        await _lock_knowledge_bases_of(transaction, documents)
+        locked = await lock_for_delete(transaction, documents)
         for document in documents:
-            await delete_locked_document(transaction, document, deleted_at, with_source=True)
+            await delete_within_locks(
+                transaction,
+                document,
+                deleted_at,
+                locked,
+                request_id=job.request_id,
+                with_source=True,
+            )
         await hold_attempt(transaction, job)
         return True
 
@@ -121,12 +129,3 @@ async def _lock_documents(transaction: Transaction, ids: Sequence[UUID]) -> list
         if document is not None and document.deleted_at is None:
             locked.append(document)
     return locked
-
-
-async def _lock_knowledge_bases_of(transaction: Transaction, documents: Sequence[Document]) -> None:
-    """묶음의 문서가 든 그룹의 지식베이스 행을 ID 순으로 한꺼번에 잠근다."""
-    knowledge_base_ids: set[UUID] = set()
-    for group_id in {document.group_id for document in documents}:
-        for knowledge_base in await transaction.catalog.list_knowledge_bases_of_group(group_id):
-            knowledge_base_ids.add(knowledge_base.id)
-    await transaction.catalog.lock_knowledge_bases(sorted(knowledge_base_ids), LockMode.UPDATE)

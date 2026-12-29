@@ -24,6 +24,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.app.job_attempt import hold_attempt
+from rag_engine.app.lock_targets import lock_in_order
 from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.entities import (
     Document,
@@ -62,10 +63,13 @@ async def lock_for_group_change(
         previous = await catalog.list_knowledge_bases_of_group(previous_group_id)
         leaving[previous_group_id] = {knowledge_base.id for knowledge_base in previous}
         modes.update(dict.fromkeys(leaving[previous_group_id], LockMode.UPDATE))
-    for knowledge_base_id in sorted(modes):
-        await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
+    await lock_in_order(transaction, modes)
     if not leaving:
         return {}
+    # 문서가 빠지는 곳은 전환 검사를 부르므로 조각을 고치기 전에 버전 행도 잠근다.
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in modes.items() if mode is LockMode.UPDATE]
+    )
     containing = await catalog.list_knowledge_bases_of_group(group_id)
     staying = {knowledge_base.id for knowledge_base in containing}
     departing: dict[UUID, list[KnowledgeBase]] = {}

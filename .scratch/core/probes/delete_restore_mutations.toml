@@ -38,10 +38,12 @@ expect_output = ['error_code=None, updated_at=datetime.datetime(2026, 11, 11, 9'
 
 [[mutation.edit]]
 file = "src/rag_engine/app/delete_document.py"
-old = '''    for version in await transaction.index.delete_states(document.id):
+old = '''
+    await transaction.index.delete_states(
+        document.id, keep_pending_outside=[knowledge_base.id for knowledge_base in locked]
+    )
 '''
-new = '''    for version in []:
-'''
+new = ''
 
 [[mutation]]
 name = "삭제가 건설 중인 판에 전환 검사를 부르지 않는다"
@@ -51,7 +53,8 @@ expect_output = ['Right contains one more item: UUID(']
 
 [[mutation.edit]]
 file = "src/rag_engine/app/delete_document.py"
-old = '''    await check_building_versions(transaction, knowledge_bases)
+old = '''
+    await check_building_versions(transaction, locked)
 '''
 new = ''
 

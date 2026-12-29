@@ -218,6 +218,8 @@ describe("문서 줄", () => {
           status: "indexed",
           chunk_count: 80,
           error_code: null,
+          old_settings: false,
+          missing_by_model: false,
         },
         {
           knowledge_base_id: aKnowledgeBaseId("b"),
@@ -226,6 +228,8 @@ describe("문서 줄", () => {
           status: "indexed",
           chunk_count: 6,
           error_code: null,
+          old_settings: false,
+          missing_by_model: false,
         },
       ],
     });
@@ -243,6 +247,48 @@ describe("문서 줄", () => {
     expect(within(row).getByText("nas-manuals")).toBeTruthy();
     expect(within(row).getByText("86")).toBeTruthy();
     expect(within(row).getByText("성공")).toBeTruthy();
+  });
+
+  test("상태 아래에 검색 여부를 한 줄로 쓰고 좁은 폭의 짧은 글도 담는다", async () => {
+    serve([
+      documentRow({ title: "옛 설정.pdf", notice: "old_settings" }),
+      documentRow({
+        title: "남은 조각.pdf",
+        overall_status: "failed",
+        overall_error_code: "parse_timeout",
+        notice: "still_searchable",
+      }),
+      documentRow({
+        title: "빠진 문서.pdf",
+        overall_status: "failed",
+        overall_error_code: "parse_timeout",
+        notice: "not_searchable",
+        indexes: [],
+      }),
+      documentRow({ title: "멀쩡한 문서.pdf" }),
+    ]);
+
+    renderPage(<DocumentsPage />);
+
+    const rowOf = async (title: string) => {
+      const row = (await screen.findByRole("link", { name: title })).closest("tr");
+      if (row === null) {
+        throw new Error("문서 줄이 없다");
+      }
+      return within(row);
+    };
+    const old = await rowOf("옛 설정.pdf");
+    expect(old.getByText("성공")).toBeTruthy();
+    expect(old.getByText("옛 설정으로 검색 중")).toBeTruthy();
+    expect(old.getByText("옛 설정")).toBeTruthy();
+    const kept = await rowOf("남은 조각.pdf");
+    expect(kept.getByText("검색은 그대로 됩니다")).toBeTruthy();
+    expect(kept.getByText("그대로 검색됨")).toBeTruthy();
+    const dropped = await rowOf("빠진 문서.pdf");
+    expect(dropped.getByText("검색되지 않습니다")).toBeTruthy();
+    expect(dropped.getByText("검색되지 않음")).toBeTruthy();
+    const fine = await rowOf("멀쩡한 문서.pdf");
+    expect(fine.queryByText(/검색/u)).toBeNull();
   });
 
   test("상태마다 배지 글자가 다르고 실패와 건너뜀에는 사유가 붙는다", async () => {

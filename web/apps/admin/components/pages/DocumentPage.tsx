@@ -118,7 +118,13 @@ function OriginalTab({
  * 부품은 그때만 서므로 한 지식베이스에만 든 문서의 화면은 지식베이스 목록을 읽지 않는다. 목록을 읽는 동안이나 읽지 못했을 때는 번호
  * 없이 "현재 색인 버전"이라 쓴다.
  */
-function IndexNote({ indexes }: { readonly indexes: DocumentRow["indexes"] }) {
+function IndexNote({
+  indexes,
+  documentStatus,
+}: {
+  readonly indexes: DocumentRow["indexes"];
+  readonly documentStatus: DocumentRow["status"];
+}) {
   const read = useKnowledgeBaseList();
   const versions = new Map<string, KnowledgeBaseVersions>(
     (read.data?.knowledgeBases ?? []).map((knowledgeBase) => [
@@ -130,7 +136,11 @@ function IndexNote({ indexes }: { readonly indexes: DocumentRow["indexes"] }) {
     ]),
   );
   return (
-    <DocumentIndexLines indexes={indexes} versions={read.data === undefined ? null : versions} />
+    <DocumentIndexLines
+      indexes={indexes}
+      versions={read.data === undefined ? null : versions}
+      documentStatus={documentStatus}
+    />
   );
 }
 
@@ -256,7 +266,11 @@ function Loaded({
       <DocumentHeader
         document={row}
         searchable={facts}
-        indexNote={knowledgeBases.length >= 2 ? <IndexNote indexes={row.indexes} /> : undefined}
+        indexNote={
+          knowledgeBases.length >= 2 ? (
+            <IndexNote indexes={row.indexes} documentStatus={row.status} />
+          ) : undefined
+        }
         reingesting={reingest.pending}
         onReingest={() => {
           void reingest.run();
