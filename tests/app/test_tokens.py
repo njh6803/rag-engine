@@ -1,8 +1,9 @@
 """토큰 유스케이스(명세 "인증과 권한"). 저장은 실제 테스트 PostgreSQL의 `TokenStore`다."""
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from typing import override
 from uuid import UUID
 
 import pytest
@@ -13,17 +14,21 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.app.tokens import (
     TOKEN_PREFIX,
     IssuedToken,
+    ReaderTokenExists,
+    ReaderTokenRestricted,
     ScopedKnowledgeBase,
     authenticate,
     bootstrap_admin_token,
+    create_reader_token,
     hash_token,
     issue_token,
     list_tokens,
     new_token_text,
+    replace_reader_token,
     revoke_token,
 )
 from rag_engine.domain.entities import Token, TokenRole
-from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
+from rag_engine.domain.errors import ErrorCode, InvalidInput, ReaderTokensChanged, RequestError
 from rag_engine.domain.identifiers import new_id
 
 NOW = datetime(2026, 11, 11, 9, 0, tzinfo=UTC)
@@ -258,3 +263,169 @@ async def test_살아_있는_admin_토큰이_회수되면_다시_발급한다(
     await revoke_token(store, first.token.id, NOW)
 
     assert await bootstrap_admin_token(store, "bootstrap", NOW) is not None
+
+
+def _named(
+    name: str = "검색 앱",
+    *,
+    role: TokenRole = TokenRole.READER,
+    knowledge_base_ids: tuple[UUID, ...] = (),
+    expires_at: datetime | None = None,
+    revoked_at: datetime | None = None,
+) -> Token:
+    return Token(
+        id=new_id(),
+        name=name,
+        token_hash=hash_token(f"rag_{new_id()}"),
+        role=role,
+        knowledge_base_ids=knowledge_base_ids,
+        expires_at=expires_at,
+        revoked_at=revoked_at,
+        created_at=NOW,
+    )
+
+
+async def test_읽기_토큰은_범위와_만료가_없는_reader로_만든다(
+    store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
+) -> None:
+    store, _ = store_and_unit_of_work
+
+    issued = await create_reader_token(store, "검색 앱", NOW)
+
+    [stored] = await store.list_tokens()
+    assert stored == issued.token
+    assert stored.token_hash == hash_token(issued.raw)
+    assert (stored.name, stored.role) == ("검색 앱", TokenRole.READER)
+    assert (stored.knowledge_base_ids, stored.expires_at, stored.revoked_at) == ((), None, None)
+
+
+async def test_같은_이름의_살아_있는_읽기_토큰이_있으면_만들지_않는다(
+    store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
+) -> None:
+    store, _ = store_and_unit_of_work
+    await store.add(_named())
+    before = await store.list_tokens()
+
+    with pytest.raises(ReaderTokenExists):
+        await create_reader_token(store, "검색 앱", NOW)
+
+    assert await store.list_tokens() == before
+
+
+@pytest.mark.parametrize(
+    "action", [create_reader_token, replace_reader_token], ids=["만들기", "바꾸기"]
+)
+@pytest.mark.parametrize("restriction", ["범위", "만료"])
+async def test_범위나_만료를_정한_같은_이름의_읽기_토큰이_있으면_둘_다_거절한다(
+    store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
+    action: Callable[[PostgresTokenStore, str, datetime], Awaitable[object]],
+    restriction: str,
+) -> None:
+    store, _ = store_and_unit_of_work
+    await store.add(_named())
+    await store.add(
+        _named(
+            knowledge_base_ids=(new_id(),) if restriction == "범위" else (),
+            expires_at=NOW + timedelta(days=1) if restriction == "만료" else None,
+        )
+    )
+    before = await store.list_tokens()
+
+    with pytest.raises(ReaderTokenRestricted):
+        await action(store, "검색 앱", NOW)
+
+    assert await store.list_tokens() == before
+
+
+async def test_회수되거나_만료된_것과_admin과_다른_이름의_토큰은_보지_않는다(
+    store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
+) -> None:
+    store, _ = store_and_unit_of_work
+    gone = new_id()
+    for token in (
+        _named(revoked_at=NOW, knowledge_base_ids=(gone,)),
+        _named(expires_at=NOW),
+        _named(role=TokenRole.ADMIN, expires_at=NOW + timedelta(days=1)),
+        _named(" 검색 앱", knowledge_base_ids=(gone,)),
+    ):
+        await store.add(token)
+
+    replaced = await replace_reader_token(store, "검색 앱", NOW)
+
+    assert replaced.revoked_count == 0
+    revocations = [token.revoked_at for token in await store.list_tokens()]
+    assert revocations == [NOW, None, None, None, None]
+
+
+async def test_바꾸면_같은_이름의_살아_있는_읽기_토큰을_모두_회수하고_그_수를_낸다(
+    store_and_unit_of_work: tuple[PostgresTokenStore, PostgresUnitOfWork],
+) -> None:
+    store, _ = store_and_unit_of_work
+    await store.add(_named())
+    await store.add(_named())
+
+    replaced = await replace_reader_token(store, "검색 앱", NOW)
+
+    assert replaced.revoked_count == 2
+    assert [token.revoked_at for token in await store.list_tokens()] == [NOW, NOW, None]
+    assert await authenticate(store, replaced.issued.raw, NOW) == replaced.issued.token
+
+
+class _ChangedMeanwhile(PostgresTokenStore):
+    """목록을 낸 바로 뒤에 다른 곳이 토큰을 바꾼 것처럼 군다."""
+
+    change: Callable[[], Awaitable[None]]
+
+    @override
+    async def list_tokens(self) -> list[Token]:
+        listed = await super().list_tokens()
+        await self.change()
+        return listed
+
+
+@pytest.mark.parametrize(
+    "action", [create_reader_token, replace_reader_token], ids=["만들기", "바꾸기"]
+)
+async def test_확인과_저장_사이에_같은_이름의_읽기_토큰이_생기면_아무것도_바꾸지_않는다(
+    seeded_database_url: str,
+    action: Callable[[PostgresTokenStore, str, datetime], Awaitable[object]],
+) -> None:
+    engine = create_engine(seeded_database_url)
+    try:
+        store = _ChangedMeanwhile(engine)
+        meanwhile = _named()
+
+        async def add() -> None:
+            await store.add(meanwhile)
+
+        store.change = add
+
+        with pytest.raises(ReaderTokensChanged):
+            await action(store, "검색 앱", NOW)
+
+        assert await PostgresTokenStore(engine).list_tokens() == [meanwhile]
+    finally:
+        await engine.dispose()
+
+
+async def test_확인과_저장_사이에_회수되면_아무것도_바꾸지_않는다(
+    seeded_database_url: str,
+) -> None:
+    engine = create_engine(seeded_database_url)
+    try:
+        store = _ChangedMeanwhile(engine)
+        old = _named()
+        await store.add(old)
+
+        async def revoke() -> None:
+            await store.revoke(old.id, NOW)
+
+        store.change = revoke
+
+        with pytest.raises(ReaderTokensChanged):
+            await replace_reader_token(store, "검색 앱", NOW)
+
+        [stored] = await PostgresTokenStore(engine).list_tokens()
+        assert (stored.id, stored.revoked_at) == (old.id, NOW)
+    finally:
+        await engine.dispose()

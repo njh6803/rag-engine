@@ -140,6 +140,7 @@ expect_output = ['뺀 수가 아니다(2)']
 [[mutation.edit]]
 file = "src/rag_engine/app/tokens.py"
 old = '''        and token.revoked_at is None
+        and knowledge_base_id in token.knowledge_base_ids
 '''
-new = '''
+new = '''        and knowledge_base_id in token.knowledge_base_ids
 '''

@@ -1,0 +1,89 @@
+# eval-screen 10(평가를 취소하고 삭제한다)의 변이.
+# 취소와 삭제의 거절, 대기 중인 작업 닫기, 삭제된 실행의 끝난 작업 행 보존, 복원 뒤 처리의 평가
+# 닫기를 겨눈다. 작업자의 겹침, 설정 확인, 시도 횟수, 종료 신호 시험은 구현 전에 빨강을 봤다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/cancel_evaluation_mutations.toml
+# 테스트 PostgreSQL(compose.test.yml)과 RAG_TEST_DATABASE_URL 이 필요하다.
+
+[[mutation]]
+name = "취소가 대기 중인 작업을 닫지 않는다"
+tests = ["tests/app/test_cancel_evaluation.py::test_꺼내지_않은_평가를_취소하면_누가_언제를_적고_작업을_닫는다"]
+expect = "red"
+expect_output = ["At index 0 diff: ('queued', None, 0)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_runs.py"
+old = '''        await transaction.jobs.fail_queued_evaluation_job(
+            run_id, ErrorCode.EVALUATION_CANCELLED, now
+        )
+'''
+new = ''
+
+[[mutation]]
+name = "끝난 평가도 취소한다"
+tests = ["tests/app/test_cancel_evaluation.py::test_끝났거나_이미_취소한_평가는_취소할_수_없다"]
+expect = "red"
+expect_output = ["DID NOT RAISE RequestError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_runs.py"
+old = '''        if run.status not in ACTIVE_RUN_STATUSES:
+            raise RequestError(ErrorCode.EVALUATION_NOT_RUNNING, "대기 중이거나 도는 평가가 아니다")
+'''
+new = ''
+
+[[mutation]]
+name = "도는 평가도 삭제한다"
+tests = ["tests/app/test_cancel_evaluation.py::test_대기_중이거나_도는_평가는_삭제할_수_없다"]
+expect = "red"
+expect_output = ["DID NOT RAISE EvaluationInProgressError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_runs.py"
+old = '''        if run.status in ACTIVE_RUN_STATUSES:
+            raise EvaluationInProgressError((run_id,))
+        await transaction.evaluation_runs.delete(run_id)'''
+new = '''        await transaction.evaluation_runs.delete(run_id)'''
+
+[[mutation]]
+name = "삭제된 실행의 끝난 작업 행을 취소됨으로 덮는다"
+tests = ["tests/app/test_cancel_evaluation.py::test_실패로_닫은_응답을_잃은_뒤_삭제해도_작업의_실패_코드는_남는다"]
+expect = "red"
+expect_output = ["At index 0 diff: ('failed', 'evaluation_cancelled', 1)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_run_failure.py"
+old = '''        if stored is not None and stored.status in _ENDED_JOB:'''
+new = '''        if stored is None:'''
+
+[[mutation]]
+name = "평가의 표가 있는지 보지 않고 고친다"
+tests = ["tests/adapters/test_restore_touch.py::test_평가의_표가_없는_옛_백업에서도_끝까지_돈다"]
+expect = "red"
+expect_output = ["relation \"public.eval_runs\" does not exist"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/restore_touch.py"
+old = '''    IF to_regclass('public.eval_runs') IS NOT NULL THEN'''
+new = '''    IF true THEN'''
+
+[[mutation]]
+name = "복원이 평가 실행을 닫지 않는다"
+tests = ["tests/adapters/test_restore_touch.py::test_대기_중이거나_도는_평가와_그_작업은_restore_cancelled로_닫는다"]
+expect = "red"
+expect_output = ["'queued', None, False, None) != (UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/restore_touch.py"
+old = '''    IF to_regclass('public.eval_runs') IS NOT NULL THEN'''
+new = '''    IF false THEN'''
+
+[[mutation]]
+name = "복원이 평가 작업을 닫지 않는다"
+tests = ["tests/adapters/test_restore_touch.py::test_대기_중이거나_도는_평가와_그_작업은_restore_cancelled로_닫는다"]
+expect = "red"
+expect_output = ["At index 0 diff: ('queued', None, False, None)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/restore_touch.py"
+old = '''    WHERE kind = 'run_evaluation' AND status IN ('queued', 'running')'''
+new = '''    WHERE false'''

@@ -394,6 +394,21 @@ def test_복원은_일정_있는_원천과_백업_예약을_멈추고_그_이름
     assert "전부터 일시 중지였던 원천: was-paused." in out
     assert "복원이 꺼 둔 백업 예약: nightly." in out
     assert "전부터 꺼져 있던 백업 예약: old." in out
+    # 백업한 뒤에 만든 토큰이 사라진다는 것과 다시 만드는 법(api-port-and-reader-token 명세 "백업을
+    # 복원한 뒤").
+    lines = out.splitlines()
+    assert (
+        "4. 백업한 뒤에 막은 계정과 회수한 인증 토큰은 되살아납니다. 다시 막거나 회수하세요."
+        " 백업한 뒤에 발급한 인증 토큰은 사라졌습니다. 다시 발급해 그 토큰을 쓰던 프로그램에"
+        " 적으세요. 읽기 토큰은 서버를 띄운 뒤"
+        " `docker compose exec -T server rag-engine create-reader-token <이름> --replace`로 다시"
+        " 만듭니다. 지식베이스 범위나 만료를 정했던 토큰은 이 명령 대신 관리자 페이지에서 다시"
+        " 발급하세요."
+    ) in lines
+    assert (
+        "5. 백업이 새었다고 보면 서버를 띄운 뒤 서명 키를 바꾸세요:"
+        " `docker compose exec server rag-engine rotate-signing-key`"
+    ) in lines
     with psycopg.connect(url, autocommit=True) as connection:
         sources = connection.execute(
             "SELECT name, paused, next_run_at FROM sources WHERE kind = 'pull' ORDER BY name"

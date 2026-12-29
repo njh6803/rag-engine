@@ -100,6 +100,7 @@ from rag_engine.domain.evaluation_runs import (
     RunOwner,
     RunQuery,
     RunSettings,
+    Starter,
 )
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import (
@@ -830,6 +831,14 @@ class JobOutcome:
     error_code: ErrorCode | None
 
 
+class AttemptCount(StrEnum):
+    """작업을 대기 중으로 되돌릴 때 그 시도를 시도 횟수에 세는가. 결과를 새로 저장한 평가
+    시도와 종료 신호에 되돌리는 평가 시도는 세지 않는다(eval-screen 명세 "작업자")."""
+
+    COUNTED = "counted"
+    RETURNED = "returned"
+
+
 class JobQueue(Protocol):
     """작업 표의 대기열. 작업 단위 안에서 얻고, 알림(`NOTIFY`)은 PostgreSQL이 커밋 때 보낸다."""
 
@@ -968,6 +977,14 @@ class JobQueue(Protocol):
         UUID는 옵션의 `run_id`에 담는다."""
         ...
 
+    async def fail_queued_evaluation_job(
+        self, run_id: UUID, code: ErrorCode, now: datetime
+    ) -> None:
+        """그 실행의 대기 중인 평가 작업을 `failed`와 그 오류 코드로 닫는다. 대기 작업이
+        없으면(도는 중이면) 아무것도 쓰지 않는다. 실행 행을 잠근 뒤 평가를 취소할 때
+        부른다."""
+        ...
+
     async def claim(
         self,
         worker_id: str,
@@ -1072,9 +1089,17 @@ class JobQueue(Protocol):
         맡는다. 맡지 못했으면(그사이 다른 쪽이 맡았다) `None`이다."""
         ...
 
-    async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
-        """일시 실패한 시도의 작업을 `queued`로 되돌려 `run_after`와 마지막 오류 코드를 두고 작업
-        담당 기록과 작업자와 올린 세대를 비운다(시도 횟수는 둔다). 같은 문서에 다른 대기 작업이
+    async def reschedule(
+        self,
+        job: Job,
+        run_after: datetime,
+        error_code: ErrorCode | None,
+        attempt: AttemptCount = AttemptCount.COUNTED,
+    ) -> bool:
+        """이 시도의 작업을 `queued`로 되돌려 `run_after`를 두고 작업 담당 기록과 작업자와 올린
+        세대를 비운다. `error_code`는 마지막 오류 코드이고, `None`이면 앞의 것을 둔다(종료 신호에
+        되돌리는 시도는 실패가 아니다). `attempt`가 `RETURNED`면 꺼낼 때 올린 시도 횟수를
+        되돌리고, `COUNTED`면 둔다. 같은 문서에 다른 대기 작업이
         있거나 이 시도가 쓴 작업 행이 아니면 아무것도 쓰지 않고 `False`다. 같은 문서의 대기 작업은
         부분 유일 색인으로 하나라서, 되돌리는 일과 다른 대기 작업을 보는 일이 한 문장이어야 해
         조회와 변경을 나누지 않는다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다). 문서 행과
@@ -1160,6 +1185,14 @@ class TokenStore(Protocol):
 
     async def has_live_admin(self, now: datetime) -> bool:
         """회수·만료되지 않은 `admin` 토큰이 있는지 본다."""
+        ...
+
+    async def replace_live_readers(self, token: Token, confirmed_ids: Collection[UUID]) -> None:
+        """새 읽기 토큰을 넣고, 이름이 같은 살아 있는 읽기 토큰을 회수한다. 살아 있는지는 새 토큰의
+        `created_at`을 기준으로 보고 회수 시각도 그 값이다. 이미 회수된 토큰의 시각은 그대로 둔다.
+
+        `confirmed_ids`는 부르는 쪽이 확인한 그 토큰들의 id다. 그사이 달라졌으면 아무것도 쓰지 않고
+        `ReaderTokensChanged`를 올린다. 같은 때에 부른 둘은 차례로 처리한다."""
         ...
 
 
@@ -1731,6 +1764,15 @@ class EvaluationRunStore(Protocol):
     ) -> None:
         """실행을 실패로 닫고 까닭의 코드와 잰 수를 적는다. 색인 버전이 바뀌어 닫을 때는 바뀐 뒤의
         번호를 함께 적는다."""
+        ...
+
+    async def cancel(self, run_id: UUID, by: Starter, now: datetime) -> None:
+        """실행을 취소됨으로 닫고 누가 취소했는지, 취소한 때, 끝난 때(같은 시각), 잰 수를
+        적는다. 실행 행을 잠근 뒤 대기 중이거나 도는 실행에 부른다."""
+        ...
+
+    async def delete(self, run_id: UUID) -> None:
+        """실행과 그 질의의 사본을 지운다. 실행 행을 잠근 뒤 끝난 실행에 부른다."""
         ...
 
     async def count_waiting_ahead(self, run: EvaluationRun) -> int:

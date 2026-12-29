@@ -25,7 +25,7 @@ CONTRACT_FILE = ROOT / "openapi.json"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
 # 지금 서버가 여는 REST 오퍼레이션의 수다. 경로를 더하거나 지우면 이 수와 웹의
 # `contract.test-d.ts`를 함께 고친다.
-OPERATION_COUNT = 87
+OPERATION_COUNT = 89
 # 동사와 대상의 소문자 밑줄 꼴이다(`list_tokens`, `create_source`).
 NAME_SHAPE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
@@ -248,6 +248,9 @@ EXTENDED_PROBLEMS: dict[tuple[str, str, str], dict[str, object]] = {
     ("delete", "/api/v1/admin/knowledge-bases/{knowledge_base_id}", "409"): {
         "anyOf": [_ref("ProblemDetails"), _ref("EvaluationInProgressProblem")]
     },
+    ("delete", "/api/v1/admin/evaluation-runs/{run_id}", "409"): _ref(
+        "EvaluationInProgressProblem"
+    ),
     ("delete", "/api/v1/admin/evaluation-sets/{set_id}", "409"): _ref(
         "EvaluationInProgressProblem"
     ),

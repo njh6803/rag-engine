@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from rag_engine.app.tokens import TokenView, issue_token, list_tokens, revoke_token
-from rag_engine.domain.entities import TokenRole
+from rag_engine.domain.entities import TOKEN_NAME_MAX_LENGTH, TokenRole
 from rag_engine.domain.ports import TokenStore, UnitOfWork
 from rag_engine.server.api_version import API_VERSION
 
@@ -23,7 +23,7 @@ class IssueTokenRequest(BaseModel):
     # 토큰이 나온다(원칙 V).
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1, max_length=200, description="토큰의 이름")
+    name: str = Field(min_length=1, max_length=TOKEN_NAME_MAX_LENGTH, description="토큰의 이름")
     role: TokenRole = Field(description="`admin`은 REST와 MCP 전부, `reader`는 MCP만")
     knowledge_bases: list[UUID] = Field(
         default_factory=_no_knowledge_bases,

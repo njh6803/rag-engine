@@ -1,8 +1,9 @@
 """복원이 덤프를 넣은 같은 트랜잭션에서 하는 손대기의 SQL과 그 출력 읽기(backup-upgrade 티켓 07).
 
 손대기는 일정이 있는 가져오는 원천을 일시 중지로 돌리고, 대기 중이거나 도는 동기화를 취소하고, 백업
-예약을 모두 끄고, 백업에 든 `backup` 작업을 닫는다. 멈춘 것과 전부터 멈춰 있던 것을 가르는 이름을
-같은 문장이 찍는다. SQL은 덤프의 모양(마이그레이션 0007)에 대고 돌므로 실제 표에 넣어 확인한다.
+예약을 모두 끄고, 백업에 든 `backup` 작업을 닫고, 대기 중이거나 도는 평가를 닫는다(eval-screen
+10). 멈춘 것과 전부터 멈춰 있던 것을 가르는 이름을
+끝 문장이 찍는다. SQL은 덤프의 모양(마이그레이션 0007)에 대고 돌므로 실제 표에 넣어 확인한다.
 `psql`의 메타 명령(`\\pset`)이 든 전체 글은 명령 시험이 진짜 도구로 확인한다.
 """
 
@@ -14,9 +15,15 @@ from uuid import UUID
 
 import psycopg
 import pytest
+from alembic import command
+from alembic.config import Config
 from psycopg import sql
 
-from rag_engine.adapters.postgres.migrate import upgrade_to_head
+from rag_engine.adapters.postgres.migrate import (
+    MIGRATIONS_DIRECTORY,
+    async_database_url,
+    upgrade_to_head,
+)
 from rag_engine.adapters.postgres.restore_touch import PostgresRestoreTouch
 from rag_engine.domain.backup_restore import RestoreTouched
 from rag_engine.domain.identifiers import new_id
@@ -126,9 +133,11 @@ def _schedule(connection: psycopg.Connection, name: str, *, enabled: bool) -> UU
 
 
 def _touch(connection: psycopg.Connection, backup_job_id: UUID = BACKUP_JOB) -> RestoreTouched:
-    """손대기 문장을 돌리고 그 출력을 `read`로 읽는다."""
-    statement = PostgresRestoreTouch().statement(backup_job_id)
-    row = connection.execute(statement.encode()).fetchone()
+    """`sql`이 돌리는 차례대로 손대기 문장들을 돌리고 끝 문장의 출력을 `read`로 읽는다."""
+    *before, last = PostgresRestoreTouch().statements(backup_job_id)
+    for statement in before:
+        connection.execute(statement.encode())
+    row = connection.execute(last.encode()).fetchone()
     assert row is not None
     return PostgresRestoreTouch().read((row[0] + "\n").encode())
 
@@ -328,7 +337,7 @@ def test_전체_글은_출력_모양을_맞추는_메타_명령_뒤에_문장을
     text = PostgresRestoreTouch().sql(BACKUP_JOB)
 
     assert text.startswith("\\pset tuples_only on\n\\pset format unaligned\n")
-    assert PostgresRestoreTouch().statement(BACKUP_JOB) in text
+    assert text.endswith("".join(PostgresRestoreTouch().statements(BACKUP_JOB)))
     assert str(BACKUP_JOB) in text
 
 
@@ -396,3 +405,99 @@ def test_줄_앞에_다른_글이_붙은_줄은_표식_줄이_아니다() -> Non
     read = PostgresRestoreTouch().read(_output(_line(FULL), forged))
 
     assert read.paused_sources == ("a",)
+
+
+def _evaluation_run(connection: psycopg.Connection, name: str, status: str) -> UUID:
+    knowledge_base = _insert(
+        connection,
+        "knowledge_bases",
+        name=f"지식베이스 {name}",
+        embedding_endpoint="http://tei:80",
+        embedding_model="BAAI/bge-m3",
+        embedding_dimensions=1024,
+        chunking_strategy="structure_first",
+        chunk_tokens=512,
+        chunk_overlap_tokens=64,
+        is_default=False,
+    )
+    evaluation_set = _insert(
+        connection, "eval_sets", name=f"세트 {name}", modified_at=NOW, created_at=NOW
+    )
+    return _insert(
+        connection,
+        "eval_runs",
+        eval_set_id=evaluation_set,
+        knowledge_base_id=knowledge_base,
+        status=status,
+        rerank=False,
+        started_by_kind="account",
+        started_by_name="kim",
+        requested_at=NOW,
+    )
+
+
+def _measured_query(connection: psycopg.Connection, run_id: UUID, outcome: str | None) -> None:
+    _insert(
+        connection,
+        "eval_run_queries",
+        run_id=run_id,
+        query_id=new_id(),
+        position=0,
+        query="질의",
+        style="keyword",
+        evidence=json.dumps([]),
+        fingerprint="지문",
+        outcome=outcome,
+    )
+
+
+def test_대기_중이거나_도는_평가와_그_작업은_restore_cancelled로_닫는다(
+    connection: psycopg.Connection,
+) -> None:
+    queued = _evaluation_run(connection, "대기", "queued")
+    running = _evaluation_run(connection, "도는", "running")
+    _measured_query(connection, running, "found")
+    _measured_query(connection, running, None)
+    _job(connection, "run_evaluation", "queued")
+    _job(connection, "run_evaluation", "running")
+
+    _touch(connection)
+
+    runs = connection.execute(
+        "SELECT id, status, failure_code, finished_at IS NOT NULL, measured_count"
+        " FROM eval_runs ORDER BY id"
+    ).fetchall()
+    assert runs == [
+        (queued, "failed", "restore_cancelled", True, 0),
+        (running, "failed", "restore_cancelled", True, 1),
+    ]
+    jobs = connection.execute(
+        "SELECT status, last_error_code, finished_at IS NOT NULL, leased_until FROM jobs"
+    ).fetchall()
+    assert jobs == [("failed", "restore_cancelled", True, None)] * 2
+
+
+def test_끝난_평가와_그_작업은_건드리지_않는다(connection: psycopg.Connection) -> None:
+    _evaluation_run(connection, "끝난", "completed")
+    _job(connection, "run_evaluation", "succeeded")
+
+    _touch(connection)
+
+    run = connection.execute("SELECT status, failure_code, finished_at FROM eval_runs")
+    assert run.fetchone() == ("completed", None, None)
+    assert _value(connection, "SELECT status FROM jobs") == "succeeded"
+
+
+def test_평가의_표가_없는_옛_백업에서도_끝까지_돈다(empty_database_url: str) -> None:
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
+    config.attributes["url"] = async_database_url(empty_database_url)
+    command.upgrade(config, "0011")
+
+    with psycopg.connect(empty_database_url, autocommit=True) as connection:
+        group = _group(connection)
+        _pull_source(connection, group, "docs")
+
+        touched = _touch(connection)
+
+    assert touched.paused_sources == ("docs",)

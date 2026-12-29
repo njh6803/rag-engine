@@ -576,6 +576,10 @@ describe("복원 칸", () => {
       name: "복원한 뒤 할 일",
     }).nextElementSibling;
     expect(todo?.querySelectorAll("li")).toHaveLength(4);
+    // 백업한 뒤에 만든 토큰은 사라진다(api-port-and-reader-token 명세 "백업을 복원한 뒤").
+    expect(todo?.querySelectorAll("li")[3]?.textContent).toBe(
+      "백업한 뒤에 막은 계정과 회수한 인증 토큰이 되살아납니다. 다시 막거나 회수하세요. 백업한 뒤에 발급한 인증 토큰은 사라집니다. 다시 발급해 그 토큰을 쓰던 프로그램에 적으세요.",
+    );
     const secret = screen.getByText("백업 파일은 비밀 파일입니다").closest("[role=status]");
     expect(secret?.textContent).toContain(
       "출처를 아는 백업만 복원하세요. 복원은 백업 파일에 든 내용을 데이터베이스에서 실행합니다.",
