@@ -92,7 +92,7 @@
 - `retired-marks/retired_marks.py`는 `PROBE_DATABASE_URL`의 데이터베이스 이름만 `retired_marks`로 바꿔 돌린다. 커밋한 출력은 `restart/restart.py`와 나란히 돌린 것이다.
 - `refusals/refusals.py`는 환경 변수가 없고 자기 컨테이너를 스스로 띄우고 지운다.
 
-**티켓 26이 돌린 것.** `docker compose -f compose.test.yml up -d --wait`로 시험용 Qdrant를 띄우고, `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' rag-engine-test-qdrant-1`이 내는 주소로 `PROBE_QDRANT_URL=http://<주소>:6333 PROBE_QDRANT_KEY=rag-test-qdrant-key uv run python .scratch/qdrant-search/probes/compressed-answers/compressed_answers.py`를 돌린다. 1분쯤 걸린다. 서버도 Qdrant를 컨테이너의 네트워크로 부르므로, 이 컴퓨터에 낸 포트(127.0.0.1)가 아니라 컨테이너의 주소로 붙는다. 커밋한 출력은 2026-12-29(UTC)에 위와 같은 기계(Docker 29.10.2)에서 티켓 26의 코드로 돌린 것이다.
+**티켓 26이 돌린 것.** `docker compose -f compose.test.yml up -d --wait`로 시험용 Qdrant를 띄우고, `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' rag-engine-test-qdrant-1`이 내는 주소로 `PROBE_QDRANT_URL=http://<주소>:6333 PROBE_QDRANT_KEY=rag-test-qdrant-key uv run python .scratch/qdrant-search/probes/compressed-answers/compressed_answers.py`를 돌린다. 1분쯤 걸린다. 서버도 Qdrant를 컨테이너의 네트워크로 부르므로, 이 컴퓨터에 낸 포트(127.0.0.1)가 아니라 컨테이너의 주소로 붙는다. 커밋한 출력은 2026-12-29(UTC)에 위와 같은 기계(Docker 29.10.2)에서 티켓 26의 코드로 돌린 것이다. 그 뒤 PR 리뷰를 받아 스크립트에 셋을 더했다. http 주소가 아니면 시작하지 않고, 소켓으로 물을 때도 답을 10초까지만 기다리고, 컬렉션 하나를 지우지 못해도 나머지를 지우고 어댑터를 닫는다. 묻는 차례와 횟수는 그대로라 판정할 실행은 커밋한 출력으로 둔다. 고친 스크립트를 같은 기계에서 한 번 더 돌리니 후보 8~40개의 가운데값이 압축해 받으면 43.6~47.5밀리초, 제품 그대로면 2.3~2.8밀리초였고, 커널이 미룬 확인의 횟수는 커밋한 출력과 같았다(손으로 봤다).
 
 ## 손으로 본 것
 

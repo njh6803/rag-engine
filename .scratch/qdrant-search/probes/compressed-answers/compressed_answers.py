@@ -28,6 +28,7 @@ import statistics
 import time
 from collections import Counter
 from collections.abc import Sequence
+from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -41,6 +42,8 @@ from rag_engine.domain.search_copy import CopyChunk, CopyQuery
 
 URL, KEY = httpx.URL(os.environ["PROBE_QDRANT_URL"]), os.environ["PROBE_QDRANT_KEY"]
 DIMENSIONS, CANDIDATES, WORD = 1024, 50, "휴가"
+# 후보를 한 번 묻고 답을 기다리는 제한이다. 어댑터로 물을 때와 소켓으로 물을 때가 같다.
+LIMIT_SECONDS = 10
 SIZES = (1, 3, 5, 8, 10, 15, 20, 25, 30, 35, 40, 50)
 # 새 연결의 첫 요청은 늦지 않는다. 재기 전에 몇 번 묻고 버린다.
 WARM_UP, ASKS = 20, 20
@@ -82,7 +85,7 @@ def spread(spent: Sequence[float], unit: str = "ms", digits: int = 1) -> str:
 async def ask(side: Side, copy_id: UUID, group: UUID, size: int) -> float:
     query = CopyQuery(vector(), (WORD,), CANDIDATES, filter=SearchFilter(group_ids=(group,)))
     began = time.perf_counter()
-    found = await side.copy.search_candidates(copy_id, query, limit_seconds=10)
+    found = await side.copy.search_candidates(copy_id, query, limit_seconds=LIMIT_SECONDS)
     spent = (time.perf_counter() - began) * 1000
     assert (len(found.by_vector), len(found.by_words)) == (size, size)
     return spent
@@ -157,7 +160,8 @@ async def watch_arrivals(sides: list[Side], copy_id: UUID, groups: dict[int, UUI
             await ask(side, copy_id, groups[size], size)
             assert side.last is not None
             sent = raw(side.last)
-            with socket.create_connection((URL.host, URL.port or 80)) as sock:
+            address = (URL.host, URL.port or 80)
+            with socket.create_connection(address, timeout=LIMIT_SECONDS) as sock:
                 for _ in range(WARM_UP):
                     arrivals(sock, sent, ack_at_once=ack_at_once)
                 before = delayed_acks()
@@ -242,13 +246,21 @@ async def fill_whole_copy(copy: QdrantSearchCopy, copy_id: UUID) -> None:
 
 
 async def main() -> None:
+    if URL.scheme != "http":
+        # 둘째 측정은 요청을 소켓에 그대로 쓴다. https 주소면 키가 암호화되지 않은 채 나간다.
+        raise SystemExit("PROBE_QDRANT_URL은 http 주소여야 한다")
     qdrant = httpx.get(URL, headers={"api-key": KEY}, trust_env=False).json()["version"]
     print(f"Qdrant {qdrant}, httpx {httpx.__version__}, {platform.system()} {platform.release()}")
     database = f"probe_{uuid4().hex}"
     default = httpx.Client().headers["accept-encoding"]
     sides = [Side("압축해 받기", database, default), Side("제품 그대로", database)]
     copy, small, whole = sides[0].copy, uuid4(), uuid4()
-    try:
+    async with AsyncExitStack() as cleanup:
+        # 하나를 지우지 못해도 나머지를 지우고 두 어댑터를 닫는다. 넣은 것의 거꾸로 돈다.
+        for side in sides:
+            cleanup.push_async_callback(side.copy.aclose)
+        for copy_id in (small, whole):
+            cleanup.push_async_callback(copy.delete_collection, copy_id)
         await copy.create_collection(small, DIMENSIONS)
         groups = await fill_groups(copy, small)
         await time_candidates(sides, small, groups)
@@ -257,11 +269,6 @@ async def main() -> None:
         await copy.create_collection(whole, 4)
         await fill_whole_copy(copy, whole)
         await time_whole_copy(sides, whole)
-    finally:
-        for copy_id in (small, whole):
-            await copy.delete_collection(copy_id)
-        for side in sides:
-            await side.copy.aclose()
 
 
 if __name__ == "__main__":
