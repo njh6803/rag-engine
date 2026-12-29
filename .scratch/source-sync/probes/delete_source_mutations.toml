@@ -11,8 +11,12 @@ expect_output = ["('b.docx', True, False) != ('b.docx', True, True)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/delete_source.py"
-old = '''deleted_at, with_source=True)'''
-new = '''deleted_at, with_source=False)'''
+old = '''
+                with_source=True,
+'''
+new = '''
+                with_source=False,
+'''
 
 [[mutation]]
 name = "수집 API가 지운 원천을 거절하지 않는다"

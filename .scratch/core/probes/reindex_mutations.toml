@@ -151,16 +151,21 @@ new = '''        if line_tokens[section_line(candidate)] < limit or start == len
 
 [[mutation]]
 name = "색인 작업이 건설 중인 판의 지식베이스 행을 잠그지 않는다"
-tests = ["tests/adapters/test_reindex_locking.py"]
+tests = ["tests/adapters/test_reindex_locking.py", "-k", "작업_행을_쥐기_전에"]
 expect = "red"
 expect_output = ["작업 행이 비었나: False"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/lock_targets.py"
-old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+old = '''
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
 '''
-new = '''        locked.add(knowledge_base_id)
+new = '''
+    return dict(modes)
 '''
 
 [[mutation]]

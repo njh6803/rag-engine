@@ -45,6 +45,7 @@ async def remove_knowledge_base_group(
         locked = await catalog.lock_knowledge_bases([knowledge_base_id], LockMode.UPDATE)
         if not locked:
             raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "지식베이스를 찾을 수 없다")
+        await catalog.lock_live_index_versions([knowledge_base_id])
         members = await catalog.list_groups_of_knowledge_base(knowledge_base_id)
         if group_id not in {group.id for group in members}:
             return
