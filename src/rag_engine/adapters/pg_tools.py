@@ -34,6 +34,10 @@ from rag_engine.adapters.postgres.database_url import malformed_database_url, re
 from rag_engine.domain.errors import ConfigurationError, DatabaseToolError
 from rag_engine.domain.ports import ToolStderr
 
+# 뜰 때 내용을 빼는 표(qdrant-search 명세 "백업, 복원, 업그레이드"). 표의 모양은 담는다. 검색
+# 사본의 상태와 반영 대기 표시는 백업에 담지 않는 Qdrant의 컬렉션을 가리킨다. 비운 채 되돌리면
+# 사본이 없는 것으로 읽혀, 복원 전의 사본으로 답하지 않고 조각 표로 새로 채우게 된다.
+_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks")
 _CHUNK_BYTES: Final = 1 << 20
 # 되돌리기가 `psql`의 표준 출력에서 남기는 바이트 수의 상한. 끝쪽만 남긴다.
 _OUTPUT_LIMIT: Final = 1 << 20
@@ -81,7 +85,10 @@ class PgTools:
     def dump(
         self, *, stderr: ToolStderr = ToolStderr.DISCARD, cancel: threading.Event | None = None
     ) -> Generator[bytes, None, None]:
-        process = self._start("pg_dump", ["-Fc", *self._connection], stderr, stdout=subprocess.PIPE)
+        excluded = [f"--exclude-table-data={table}" for table in _UNDUMPED_DATA]
+        process = self._start(
+            "pg_dump", ["-Fc", *excluded, *self._connection], stderr, stdout=subprocess.PIPE
+        )
         assert process.stdout is not None
         finished = threading.Event()
         if cancel is not None:

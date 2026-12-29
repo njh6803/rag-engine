@@ -1,4 +1,4 @@
-"""표 서른하나의 정의(SQLAlchemy Core). 색인 형식의 원천은 alembic 마이그레이션이고 이 파일은 그
+"""표 서른셋의 정의(SQLAlchemy Core). 색인 형식의 원천은 alembic 마이그레이션이고 이 파일은 그
 모양을 코드에 둔다.
 
 칸과 제약은 명세 "데이터 모델과 스키마" 절이다. 마이그레이션과 표·칸의 이름, 널 허용, 색인·유일·
@@ -242,6 +242,47 @@ reindex_misses = sa.Table(
     sa.Column("content_hash", sa.Text, nullable=False),
     sa.Column("by_model", sa.Boolean, nullable=False),
     sa.Index("ix_reindex_misses_index_version_id", "index_version_id"),
+)
+
+
+# 검색 사본의 상태. 색인 버전마다 한 줄이고, 줄이 없으면 그 버전의 사본이 없다(마이그레이션 0016).
+search_copies = sa.Table(
+    "search_copies",
+    metadata,
+    sa.Column(
+        "index_version_id",
+        sa.Uuid,
+        sa.ForeignKey("index_versions.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    sa.Column("copy_id", sa.Uuid, nullable=False),
+    sa.Column("format_version", sa.Integer, nullable=False),
+    sa.Column("fill_started_at", _timestamp(), nullable=False),
+    sa.Column("collection_created_at", _timestamp()),
+    sa.Column("filled_at", _timestamp()),
+    sa.Column("rejection_code", sa.Text),
+    sa.Column("rejected_at", _timestamp()),
+)
+
+# 반영 대기 표시. 문서의 조각은 바뀌었는데 사본에는 아직 반영하지 않았다는 줄이다(마이그레이션
+# 0016). 문서 행은 가리키지 않는다. 문서 행이 지워진 뒤에도 남아 사본의 조각을 지우게 한다.
+search_copy_marks = sa.Table(
+    "search_copy_marks",
+    metadata,
+    sa.Column("document_id", sa.Uuid, primary_key=True),
+    sa.Column(
+        "index_version_id",
+        sa.Uuid,
+        sa.ForeignKey("index_versions.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    sa.Column("number", sa.BigInteger, sa.Identity(), nullable=False),
+    sa.Column("left_by_filling", sa.Boolean, nullable=False),
+    sa.Column("left_by_chunk_change", sa.Boolean, nullable=False),
+    sa.Column("first_marked_at", _timestamp(), nullable=False),
+    sa.Column("failure_code", sa.Text),
+    sa.Column("failed_at", _timestamp()),
+    sa.Index("ix_search_copy_marks_index_version_id", "index_version_id"),
 )
 
 

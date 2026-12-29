@@ -28,6 +28,10 @@ type Point = Literal[
     "before_version_index",
     "before_knowledge_base_delete",
     "after_version_lock",
+    "after_chunk_copies",
+    "after_leftover_delete",
+    "after_retire",
+    "after_knowledge_base_delete",
 ]
 
 
@@ -74,6 +78,21 @@ class _GatedVectorIndex(PostgresVectorIndex):
         await super().delete_state(document_id, index_version_id)
         await self._gate.pass_through("after_state_delete")
 
+    @override
+    async def update_chunk_copies(self, document: Document) -> None:
+        await super().update_chunk_copies(document)
+        await self._gate.pass_through("after_chunk_copies")
+
+    @override
+    async def delete_chunks_outside_groups(
+        self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
+    ) -> int:
+        deleted = await super().delete_chunks_outside_groups(
+            knowledge_base_id, index_version_ids, limit
+        )
+        await self._gate.pass_through("after_leftover_delete")
+        return deleted
+
 
 class _GatedCatalog(PostgresCatalog):
     def __init__(self, connection: AsyncConnection, gate: Gate) -> None:
@@ -96,6 +115,12 @@ class _GatedCatalog(PostgresCatalog):
     async def delete_knowledge_base(self, knowledge_base_id: UUID, now: datetime) -> None:
         await self._gate.pass_through("before_knowledge_base_delete")
         await super().delete_knowledge_base(knowledge_base_id, now)
+        await self._gate.pass_through("after_knowledge_base_delete")
+
+    @override
+    async def retire_index_version(self, version_id: UUID) -> None:
+        await super().retire_index_version(version_id)
+        await self._gate.pass_through("after_retire")
 
 
 class GatedUnitOfWork:
