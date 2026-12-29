@@ -52,14 +52,12 @@ function ScopeCell({ token }: { readonly token: Token }) {
 interface TokenRowProps {
   readonly token: Token;
   readonly now: Date;
-  /** 표의 마지막 줄이다. 메뉴를 위로 연다. */
-  readonly last: boolean;
   /** 이 줄의 메뉴를 처음부터 연 채 그린다. */
   readonly menuOpen: boolean;
   readonly onRevoke: (token: Token) => void;
 }
 
-function TokenRow({ token, now, last, menuOpen, onRevoke }: TokenRowProps) {
+function TokenRow({ token, now, menuOpen, onRevoke }: TokenRowProps) {
   return (
     <tr className="border-b border-border last:border-b-0">
       <td className={`h-row ${CELL}`}>
@@ -87,7 +85,6 @@ function TokenRow({ token, now, last, menuOpen, onRevoke }: TokenRowProps) {
       <td className="px-1 text-right">
         <TokenMenu
           name={token.name}
-          above={last}
           initiallyOpen={menuOpen}
           onRevoke={() => {
             onRevoke(token);
@@ -133,12 +130,11 @@ export function TokenTable({ tokens, now, openMenuOf, onRevoke }: TokenTableProp
           </tr>
         </thead>
         <tbody>
-          {tokens.map((token, index) => (
+          {tokens.map((token) => (
             <TokenRow
               key={token.id}
               token={token}
               now={now}
-              last={index === tokens.length - 1}
               menuOpen={token.name === openMenuOf}
               onRevoke={onRevoke}
             />

@@ -6,6 +6,7 @@ import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
 import { aKnowledgeBaseGroup } from "../../testing/knowledgeBases";
 import { aKnowledgeBase } from "../../testing/dashboard";
+import { expectEveryRowMenuShown } from "../../testing/rowMenus";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { AdminFrame } from "../templates/AdminFrame";
@@ -98,7 +99,7 @@ export const Default: Story = {
   },
 };
 
-/** 마지막 줄의 메뉴를 연 채다(마지막 줄이라 메뉴가 단추 위로 열린다). */
+/** 마지막 줄의 메뉴를 연 채다. */
 export const RowMenu: Story = {
   args: { openMenuOf: "보관 지식베이스" },
   play: async ({ canvasElement }) => {
@@ -119,6 +120,23 @@ export const DefaultRowMenu: Story = {
       true,
     );
     await expect(canvas.getByText("기본 지식베이스는 삭제할 수 없습니다")).toBeTruthy();
+  },
+};
+
+/** 줄마다 메뉴를 연다. 어느 줄에서나 항목이 모두 보이고 표는 밀리지 않는다. */
+export const EveryRowMenu: Story = {
+  tags: ["judgment"],
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "지식베이스 표", 4);
+  },
+};
+
+/** 지식베이스가 하나뿐인 표에서 메뉴를 연다. 표가 메뉴보다 낮아도 잘리지 않는다. */
+export const SingleRowMenu: Story = {
+  tags: ["judgment"],
+  args: { knowledgeBases: SCENE.slice(0, 1) },
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "지식베이스 표", 1);
   },
 };
 

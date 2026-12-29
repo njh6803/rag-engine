@@ -73,7 +73,7 @@ export function KnowledgeBaseTable({
           </tr>
         </thead>
         <tbody>
-          {knowledgeBases.map((knowledgeBase, index) => (
+          {knowledgeBases.map((knowledgeBase) => (
             <tr key={knowledgeBase.id} className="border-b border-border last:border-b-0">
               <td className={`${CELL} min-h-row`}>
                 <div className="flex flex-col">
@@ -124,7 +124,6 @@ export function KnowledgeBaseTable({
                   id={knowledgeBase.id}
                   name={knowledgeBase.name}
                   isDefault={knowledgeBase.is_default}
-                  above={index === knowledgeBases.length - 1 && knowledgeBases.length > 1}
                   initiallyOpen={knowledgeBase.name === openMenuOf}
                   onDelete={() => {
                     onDelete(knowledgeBase);
