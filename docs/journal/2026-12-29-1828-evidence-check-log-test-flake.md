@@ -39,6 +39,28 @@
 - 고친 것: 플러그인의 늦추기 대상을 `POST`로 좁히고 `REPEAT`를 더했다. `run.py`를 더해 `gap_out.txt`를 다시 냈다. 시험의 변수 이름을 `rejected_request_id`로 바꾸고 주석이 프로브를 파일 이름으로 가리키게 했다. 티켓에 명령과 49개 파일 실행의 한계를 적었다.
 - 남긴 것: 대기 루프를 `tests/harness.py`로 모으는 것(표준 축의 판단 항목. 까닭은 위).
 
+### 커밋의 pre-commit
+
+커밋 `c654e25`에서 모두 통과했다. 검사 러너의 pytest는 1616.4초였고 ruff, pyright, import-linter, `check-type-escapes`도 통과했다.
+
+## PR 직전 리뷰
+
+CodeRabbit CLI가 이 환경에 없어 `bug-perf-review`(버그·성능)와 내장 `/security-review`(보안)를 돌렸다. base는 `c372c89`다.
+
+### bug-perf-review 보고와 판정
+
+Critical과 Major는 없고 Minor 둘이라고 보고했다. 시험 파일의 고침에는 지적이 없고, 단언의 범위가 줄지 않았다고 봤다.
+
+1. `run.py`가 시그널로 끊기면 고치기 전 시험의 사본(`test_*.py`)이 `tests/server/`에 남아 다음 전체 시험에 섞인다(코드를 읽어 판정했다고 보고했다). 판정: 맞다, 고친다.
+2. 티켓의 "줄의 수를 세는 다른 호출" 목록에 `test_judge_settings_on_server.py`가 빠졌다. 판정: 맞다(그 파일의 `count=4` 호출은 요청이 모두 시험 본문 안이라 결론은 그대로다), 고친다.
+
+- 고친 것: 사본의 이름을 pytest가 스스로 모으지 않는 `before_tmp_admin_evidence_check.py`로 바꾸고 `run.py`의 머리 설명에 그 까닭을 적었다. 바꾼 `run.py`를 다시 돌려 낸 `gap_out.txt`가 커밋한 것과 같았다. 티켓의 목록에 파일을 더했다.
+- 남긴 것: 없음.
+
+### security-review 보고와 판정
+
+보고할 취약점이 없다고 했다. 제품 코드 변경이 없고 두 단언(응답과 로그에 표식이 없다)이 그대로라고 봤다.
+
 ## 회고
 
 낸 후보 셋, 판정은 승인 1, 기각 2, 넘김 0이다. 만료할 항목은 `uv run python tools/queue_open_rows.py --ref origin/dev`에서 없었다.
@@ -49,4 +71,4 @@
 
 ## 다음
 
-- 올릴 브랜치를 사용자에게 묻는다. 커밋 검사와 CI의 `ticket` 잡은 `claude/` 이름의 브랜치에 코드가 든 변경을 받지 않아, PR은 `chore/evidence-check-log-test-flake`로 올려야 지난다. 브랜치가 정해지면 PR 직전 리뷰를 돌리고 PR을 연다(base `dev`, 제목 `fix:`).
+- `chore/evidence-check-log-test-flake`를 올려 PR을 연다(base `dev`, 제목 `test:`). 커밋 검사와 CI의 `ticket` 잡은 `claude/` 이름의 브랜치에 코드가 든 변경을 받지 않아, 세션이 받은 브랜치 대신 이 브랜치를 쓴다(사용자가 골랐다). PR의 CI와 리뷰를 확인해 지적을 반영한다.

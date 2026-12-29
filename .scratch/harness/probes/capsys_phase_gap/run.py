@@ -1,7 +1,8 @@
 """`gap_out.txt`를 만든다. 로그 시험을 고치기 전과 뒤의 파일로 세 조건에서 다섯 번씩 따로 돌린다.
 
 고치기 전의 파일은 `BEFORE_COMMIT`에서 꺼내 `tests/server/`에 잠깐 두고 끝나면 지운다. 저장소
-루트에서 테스트 PostgreSQL을 띄우고 `RAG_TEST_*`를 준 뒤 친다.
+루트에서 테스트 PostgreSQL을 띄우고 `RAG_TEST_*`를 준 뒤 친다. 사본의 이름은 pytest가 스스로
+모으는 꼴(`test_*.py`)이 아니라서, 중간에 죽어 남아도 전체 시험에 섞이지 않는다. 남으면 지운다.
 
     uv run python .scratch/harness/probes/capsys_phase_gap/run.py
 """
@@ -13,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 TEST = "tests/server/test_admin_evidence_check.py"
-BEFORE_COPY = "tests/server/test_admin_evidence_check_before_tmp.py"
+BEFORE_COPY = "tests/server/before_tmp_admin_evidence_check.py"
 BEFORE_COMMIT = "c372c89"
 # (LATE_LOG_MS, PHASE_GAP_MS)
 CONDITIONS = (("0", "0"), ("50", "0"), ("50", "200"))
