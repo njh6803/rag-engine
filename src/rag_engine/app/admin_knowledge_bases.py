@@ -21,6 +21,7 @@ from rag_engine.domain.entities import (
     ReindexReason,
 )
 from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.evaluation_runs import DeletionImpact, RunOwner
 from rag_engine.domain.ports import ComputeIndexElements, Transaction, UnitOfWork
 
 
@@ -71,10 +72,11 @@ class KnowledgeBaseReport:
 
 @dataclass(frozen=True, slots=True)
 class KnowledgeBaseDetail:
-    """목록의 칸에 모든 색인 버전(물러난 버전 포함, 최근 순)을 더한 것."""
+    """목록의 칸에 모든 색인 버전(물러난 버전 포함, 최근 순)과 삭제 확인 창이 쓰는 것을 더한 것."""
 
     report: KnowledgeBaseReport
     versions: tuple[IndexVersion, ...]
+    deletion: DeletionImpact
 
 
 async def list_knowledge_base_reports(
@@ -101,6 +103,9 @@ async def get_knowledge_base_detail(
         return KnowledgeBaseDetail(
             report=await _report(transaction, compute_elements, knowledge_base, versions),
             versions=versions,
+            deletion=await transaction.evaluation_runs.deletion_impact(
+                RunOwner(knowledge_base_id=knowledge_base.id)
+            ),
         )
 
 

@@ -3,8 +3,8 @@
 
 작업 단위 안에서 얻는 포트는 `Catalog`, `DocumentStore`, `VectorIndex`, `JobQueue`,
 `SyncRecordStore`, `OperatorStore`, `BackupScheduleStore`, `EvaluationSetStore`,
-`EvaluationQueryStore` 아홉뿐이고 한 연결의 한 트랜잭션을 공유한다. 나머지는 트랜잭션 밖에서
-부른다.
+`EvaluationQueryStore`, `EvaluationRunStore` 열뿐이고 한 연결의 한 트랜잭션을 공유한다.
+나머지는 트랜잭션 밖에서 부른다.
 서드파티 예외는 어댑터가 `domain`의 영구·일시 실패 예외(`rag_engine.domain.errors`)로 바꿔 올리고
 메시지는 옮기지 않는다.
 
@@ -18,15 +18,7 @@
 """
 
 import threading
-from collections.abc import (
-    Callable,
-    Collection,
-    Generator,
-    Iterable,
-    Iterator,
-    Mapping,
-    Sequence,
-)
+from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -95,6 +87,17 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter, QueryStyle
+from rag_engine.domain.evaluation_runs import (
+    DeletionImpact,
+    EvaluationRun,
+    QueryResult,
+    QueueCounts,
+    RunFilter,
+    RunMetrics,
+    RunOwner,
+    RunQuery,
+    RunSettings,
+)
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import (
     DocumentText,
@@ -923,11 +926,24 @@ class JobQueue(Protocol):
         때 쓴다. 지우는 요청과 복구하는 요청은 서로의 작업이 끝나기 전에는 거절되므로 하나다."""
         ...
 
-    async def claim(self, worker_id: str, now: datetime, lease_seconds: float) -> Job | None:
+    async def enqueue_evaluation(self, run_id: UUID, request_id: UUID, now: datetime) -> None:
+        """평가 실행 하나의 평가 작업(`run_evaluation`)을 대기열에 넣고 작업자를 깨운다. 실행의
+        UUID는 옵션의 `run_id`에 담는다."""
+        ...
+
+    async def claim(
+        self,
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+        *,
+        excluding: Collection[JobKind] = (),
+    ) -> Job | None:
         """`SKIP LOCKED`로 꺼낼 수 있는 작업 하나를 `running`으로 바꿔 낸다. 꺼내는 일과 바꾸는 일을
         나누면 두 작업자가 같은 작업을 잡으므로 한 번에 하고 `Job`을 돌려준다. 두 번 묻는다. 색인
         작업이 아닌 작업이 있으면 그 가운데 예약 시각과 식별자 순으로 먼저 꺼내고, 없을 때만 색인
-        작업을 같은 순서로 꺼낸다(명세 "작업 대기열")."""
+        작업을 같은 순서로 꺼낸다(명세 "작업 대기열"). `excluding`의 종류는 꺼내지 않는다(작업자가
+        평가를 이미 돌리고 있을 때 평가와 판정을 뺀다)."""
         ...
 
     async def hold_attempt(self, job: Job) -> bool:
@@ -1028,9 +1044,10 @@ class JobQueue(Protocol):
         지식베이스 행(`SHARE`)을 잠근 뒤 `hold_attempt` 다음에 부른다.
 
         맞추기 작업은 문서가 아니라 옵션의 지식베이스 UUID(비운 것끼리도 같은 것이다)가 같은 대기
-        맞추기 작업을 본다.
+        맞추기 작업을 본다. 평가 작업은 종류와 옵션의 실행 UUID가 같은 대기 작업을 보고, 실행 행을
+        먼저 잠근 뒤 부른다.
 
-        색인 작업이든 맞추기 작업이든, 같은 대상의 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 이
+        어느 작업이든, 같은 대상의 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 이
         쓰기가 유일 제약에 걸려 그 쪽의 커밋을 기다린 뒤 위반으로 끝난다. 그 위반도 다른 대기
         작업이 있는 것과 같으니 아무것도 쓰지 않고 `False`다(작업 단위는 그대로 이어 쓸 수 있다)."""
         ...
@@ -1625,8 +1642,90 @@ class EvaluationQueryStore(Protocol):
         ...
 
 
+class EvaluationRunStore(Protocol):
+    """평가 실행과 그 질의의 사본(eval-screen 명세 "평가 실행"). 실행의 행은 잠금 순서에서 세트와
+    일정 행 뒤, 작업 행 앞이다."""
+
+    async def add(self, run: EvaluationRun, queries: Sequence[RunQuery]) -> None:
+        """대기 중인 실행 하나와 시작할 때 뜬 질의의 사본을 넣는다."""
+        ...
+
+    async def get(self, run_id: UUID) -> EvaluationRun | None: ...
+
+    async def lock(self, run_id: UUID) -> EvaluationRun | None:
+        """실행 행을 `FOR UPDATE`로 잠그고 낸다. 평가 작업이 쓰는 작업 단위는 모두 이것을 먼저
+        부르고 작업 행(`hold_attempt`)을 마지막에 잠근다."""
+        ...
+
+    async def list_recent(
+        self, run_filter: RunFilter, limit: int, after: UUID | None
+    ) -> list[EvaluationRun]:
+        """최근에 요청한 것부터 `limit`건. `after`는 앞 쪽의 마지막 실행이다."""
+        ...
+
+    async def list_queries(self, run_id: UUID) -> list[RunQuery]:
+        """실행이 뜬 질의의 사본을 세트 안의 차례로 낸다. 잰 질의는 결과가 든다."""
+        ...
+
+    async def record_start(
+        self,
+        run_id: UUID,
+        settings: RunSettings,
+        now: datetime,
+        *,
+        eval_set_name: str,
+        knowledge_base_name: str,
+    ) -> None:
+        """대기 중인 실행을 평가 중으로 바꾸고 시작한 때와 설정, 그때의 세트와 지식베이스 이름을
+        적는다."""
+        ...
+
+    async def has_document_only_evidence(self, run_id: UUID) -> bool:
+        """질의 사본에 문서만 가리키는 기대 근거가 하나라도 있는지 본다."""
+        ...
+
+    async def save_results(self, results: Mapping[UUID, QueryResult]) -> None:
+        """질의 사본의 UUID마다 결과를 적는다."""
+        ...
+
+    async def complete(self, run_id: UUID, metrics: RunMetrics, now: datetime) -> None:
+        """실행을 끝남으로 닫고 지표의 요약을 적는다. 잰 수는 결과가 적힌 질의의 수다."""
+        ...
+
+    async def fail(
+        self,
+        run_id: UUID,
+        code: ErrorCode,
+        now: datetime,
+        *,
+        changed_index_version_number: int | None = None,
+    ) -> None:
+        """실행을 실패로 닫고 까닭의 코드와 잰 수를 적는다. 색인 버전이 바뀌어 닫을 때는 바뀐 뒤의
+        번호를 함께 적는다."""
+        ...
+
+    async def count_waiting_ahead(self, run: EvaluationRun) -> int:
+        """이 실행보다 먼저 요청했고 아직 대기 중인 실행의 수."""
+        ...
+
+    async def list_running(self) -> list[EvaluationRun]:
+        """지금 도는 실행을 요청한 차례로 낸다."""
+        ...
+
+    async def count_queue(self) -> QueueCounts: ...
+
+    async def lock_for_deletion(self, owner: RunOwner) -> list[EvaluationRun]:
+        """세트나 지식베이스를 삭제하기 전에 딸린 일정 행과 실행 행을 각각 ID 순으로 `FOR UPDATE`로
+        잠그고, 아직 끝나지 않은 실행을 낸다."""
+        ...
+
+    async def deletion_impact(self, owner: RunOwner) -> DeletionImpact:
+        """삭제 확인 창이 쓰는 것: 함께 삭제되는 실행과 일정의 수, 삭제를 막는 실행."""
+        ...
+
+
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 아홉 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 열 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -1654,6 +1753,9 @@ class Transaction(Protocol):
 
     @property
     def evaluation_queries(self) -> EvaluationQueryStore: ...
+
+    @property
+    def evaluation_runs(self) -> EvaluationRunStore: ...
 
 
 class UnitOfWork(Protocol):

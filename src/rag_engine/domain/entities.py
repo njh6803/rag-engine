@@ -158,6 +158,13 @@ NON_INDEX_JOB_KINDS: Final = frozenset(
 # 맞추기 작업이 지식베이스의 UUID를 담는 옵션의 키.
 RECONCILE_KNOWLEDGE_BASE_OPTION: Final = "knowledge_base_id"
 
+# 평가 작업과 판정 작업이 옵션에 담는 평가 실행 UUID의 열쇠. 조건부 고유 색인
+# `uq_jobs_evaluation_run_queued`도 이 열쇠를 본다.
+EVALUATION_RUN_OPTION: Final = "run_id"
+
+# 평가와 판정. 작업자 하나는 이 둘을 합쳐 한 번에 하나만 돌린다.
+EVALUATION_JOB_KINDS: Final = frozenset({JobKind.RUN_EVALUATION, JobKind.JUDGE_EVALUATION})
+
 
 class JobStatus(StrEnum):
     QUEUED = "queued"
@@ -559,6 +566,15 @@ class Job:
     source_id: UUID | None = None
     # 원천 단위 작업의 옵션(지금 동기화의 `apply_empty`, `reread`). 다른 종류에서는 빈 객체다.
     options: Mapping[str, JsonValue] = field(default_factory=lambda: dict[str, JsonValue]())
+
+    @property
+    def evaluation_run_id(self) -> UUID:
+        """평가 작업과 판정 작업이 가리키는 평가 실행. 다른 종류의 작업에서 부르면 코드의
+        잘못이다."""
+        value = self.options.get(EVALUATION_RUN_OPTION)
+        if not isinstance(value, str):
+            raise ValueError("평가 실행을 가리키지 않는 작업이다")
+        return UUID(value)
 
     @property
     def index_document_id(self) -> UUID:

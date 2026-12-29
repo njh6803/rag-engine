@@ -91,6 +91,9 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "delete_evaluation_query"
   | "preview_evaluation_query_style"
   | "get_evaluation_options"
+  | "start_evaluation"
+  | "list_evaluation_runs"
+  | "get_evaluation_run"
 >();
 
 expectTypeOf<keyof paths>().toEqualTypeOf<
@@ -154,6 +157,8 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}"
   | "/api/v1/admin/evaluation-query-style-preview"
   | "/api/v1/admin/evaluation-options"
+  | "/api/v1/admin/evaluation-runs"
+  | "/api/v1/admin/evaluation-runs/{run_id}"
 >();
 
 // 서버가 응답의 칸 이름을 바꾸면 화면이 읽는 자리에서 컴파일이 실패한다. 칸 하나를 골라 이름을 고정한다.

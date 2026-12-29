@@ -742,6 +742,8 @@ def test_고를_수_있는_것과_한도는_설정의_값이다(
         "max_queries": 1000,
         "retention_days": 90,
         "reranker_installed": False,
+        "running_evaluations": 0,
+        "waiting_evaluations": 0,
         "judge_configured": False,
         "judge_model": None,
     }
@@ -763,6 +765,8 @@ def test_설정을_바꾸면_한도와_리랭커_여부가_따른다(
         "max_queries": 7,
         "retention_days": 30,
         "reranker_installed": True,
+        "running_evaluations": 0,
+        "waiting_evaluations": 0,
         "judge_configured": False,
         "judge_model": None,
     }

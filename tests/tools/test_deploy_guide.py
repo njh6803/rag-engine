@@ -11,11 +11,11 @@ agent-os의 `tests/tools/test_deploy_guide.py`(기점 `b74a8adf2`)를 옮기며 
 것들이다. 위젯 테스트 페이지의 개인 키와 설정(`portal/`), 사이트 파일(`site/`), 관리 화면에 닿는 SSH
 포트 포워딩, 플러그인·기록 볼륨과 `npx`, `calc` 에이전트, IPv4 레코드(A, AAAA)와 `userland-proxy`의
 말, 80번 포트, Engine의 루프백 포트 경고 둘(`DOCKER_INSECURE_NO_IPTABLES_RAW`, 28.0.0 이전
-버전)이다. 이 저장소의 단독 compose는 루프백에만 여는 포트가 없고 밖에 여는 포트가 프록시의 443
-하나다. 더한 것은 모델 폴더(소유와 리비전), 리랭커 켜기, 서버 `/tmp` 크기, 프록시 설정을 고친 뒤의
-두 명령이다. 안내의 띄우는 명령, 인증서를 만드는 명령, 모델 폴더의 명령이 단독 compose
-시험(`tests/standalone/test_standalone_compose.py`)이 치는 것과 같은지도 본다(시험은 안내대로
-밟는다고 정했으므로 둘을 대는 검사가 없으면 한쪽만 고친 PR이 지난다).
+버전)이다. 이 저장소의 단독 compose는 기본 설정에서 루프백에만 여는 포트가 없고 밖에 여는 포트가
+프록시의 API 포트와 관리 포트 둘이다. 더한 것은 모델 폴더(소유와 리비전), 리랭커 켜기, 서버 `/tmp`
+크기, 프록시 설정을 고친 뒤의 두 명령이다. 안내의 띄우는 명령, 인증서를 만드는 명령, 모델 폴더의
+명령이 단독 compose 시험(`tests/standalone/test_standalone_compose.py`)이 치는 것과 같은지도
+본다(시험은 안내대로 밟는다고 정했으므로 둘을 대는 검사가 없으면 한쪽만 고친 PR이 지난다).
 """
 
 from __future__ import annotations
@@ -547,9 +547,9 @@ def 폴더_설명_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
-# 프록시가 밖에 여는 포트 둘. 443 은 컨테이너 안의 8443 으로, 관리 포트는 9443 으로 들어간다.
+# 프록시가 밖에 여는 포트 둘. API 포트는 컨테이너 안의 8443 으로, 관리 포트는 9443 으로 들어간다.
 PUBLISHED_PORTS = (
-    '"0.0.0.0:443:8443"',
+    '"${RAG_ENGINE_API_BIND:-0.0.0.0}:${RAG_ENGINE_API_PORT:-443}:8443"',
     '"${RAG_ENGINE_ADMIN_BIND:-0.0.0.0}:${RAG_ENGINE_ADMIN_PORT:-8443}:9443"',
 )
 
@@ -561,7 +561,7 @@ def 고치지_말_것_어긋남(files: 묶음_파일) -> list[str]:
     published = [line.strip().removeprefix("- ") for block in blocks for line in block.splitlines()]
     if published != list(PUBLISHED_PORTS):
         problems.append(
-            f"compose 가 밖에 여는 포트가 프록시의 443과 관리 포트 둘이 아니다: {published}"
+            f"compose 가 밖에 여는 포트가 프록시의 API 포트와 관리 포트 둘이 아니다: {published}"
         )
     if "enable_ipv6: false" not in files.compose:
         problems.append("compose 가 안쪽 네트워크의 IPv6 를 끄지 않는다")
@@ -778,6 +778,26 @@ ADMIN_PORT_EXAMPLES = (
     "# RAG_ENGINE_ADMIN_BIND=0.0.0.0\n",
 )
 MAIN_PY = REPO / "src" / "rag_engine" / "main.py"
+
+# API 포트(프로그램이 부르는 포트). 관리 포트와 같은 모양으로 `.env.example` 에 주석 처리한 예시
+# 줄을 두고 compose 의 `${이름:-기본값}` 이 읽는다. 예시 값이 compose 의 기본값이어야 "적지 않으면
+# 이 값"이라는 주석이 맞는다.
+API_PORT_DEFAULTS = (("RAG_ENGINE_API_PORT", "443"), ("RAG_ENGINE_API_BIND", "0.0.0.0"))
+
+
+def API_포트_어긋남(files: 묶음_파일) -> list[str]:
+    """API 포트의 번호와 여는 주소를 바꾸는 두 설정이 compose, `.env.example`, 안내에서 어긋난
+    곳."""
+    problems: list[str] = []
+    for name, default in API_PORT_DEFAULTS:
+        if f"# {name}={default}\n" not in files.template:
+            problems.append(f".env.example 에 {name}={default} 예시 줄이 없다")
+        if f"${{{name}:-{default}}}" not in files.compose:
+            problems.append(f"compose 가 {name} 를 기본값 {default} 으로 읽지 않는다")
+    for word in ("RAG_ENGINE_API_PORT", "RAG_ENGINE_API_BIND=127.0.0.1"):
+        if word not in files.guide:
+            problems.append(f"안내에 없는 낱말: {word}")
+    return problems
 
 
 def 관리_명령_이름() -> set[str]:
@@ -1207,6 +1227,7 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     "443 쿠키와 로그인 경로": 쿠키와_로그인_경로_어긋남,
     "관리자 페이지": 관리자_페이지_어긋남,
     "관리 포트 리스너": 관리_포트_리스너_어긋남,
+    "API 포트": API_포트_어긋남,
     "백업 명령": 백업_명령_어긋남,
     "진단 묶음 볼륨": 진단_묶음_볼륨_어긋남,
     "진단 명령": 진단_명령_어긋남,
@@ -1229,9 +1250,16 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     (
         "고치지 말 것",
         "compose",
-        '      - "0.0.0.0:443:8443"\n',
-        '      - "0.0.0.0:443:8443"\n      - "5432:5432"\n',
+        '      - "${RAG_ENGINE_API_BIND:-0.0.0.0}:${RAG_ENGINE_API_PORT:-443}:8443"\n',
+        '      - "${RAG_ENGINE_API_BIND:-0.0.0.0}:${RAG_ENGINE_API_PORT:-443}:8443"\n'
+        '      - "5432:5432"\n',
     ),
+    ("고치지 말 것", "compose", "${RAG_ENGINE_API_PORT:-443}", "${RAG_ENGINE_API_PORT:-444}"),
+    ("API 포트", "compose", "${RAG_ENGINE_API_PORT:-443}", "443"),
+    ("API 포트", "template", "# RAG_ENGINE_API_PORT=443\n", "# API_PORT=443\n"),
+    ("API 포트", "template", "# RAG_ENGINE_API_BIND=0.0.0.0\n", "# API_BIND=0.0.0.0\n"),
+    ("API 포트", "guide", "RAG_ENGINE_API_PORT", "RAG_ENGINE_PORT"),
+    ("API 포트", "guide", "RAG_ENGINE_API_BIND=127.0.0.1", "RAG_ENGINE_API_BIND=lo"),
     ("대응표", "guide", "| `reranker` |", "| `rerank` |"),
     ("원천 폴더", "compose", SOURCES_MOUNT, "${RAG_ENGINE_SOURCES_DIR:-./sources}:/sources"),
     ("원천 폴더", "compose", SOURCES_MOUNT, "./sources:/sources:ro"),
