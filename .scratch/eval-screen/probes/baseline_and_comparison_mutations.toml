@@ -174,3 +174,57 @@ old = '''    if await transaction.evaluation_runs.get(run.id) is None:
         return []
 '''
 new = ''
+
+[[mutation]]
+name = "채점 재료를 실행마다 나눠 읽지 않고 한 번에 읽는다"
+tests = ["tests/app/test_evaluation_baseline.py::test_목록을_다시_계산하는_동안_다른_일이_돌_수_있다"]
+expect = "red"
+expect_output = ["AssertionError: 실행마다 나눠 읽는"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''        for run_id in run_ids:
+            rows = await self._connection.execute(
+                sa.select(
+                    _QUERIES.id,
+                    _QUERIES.fingerprint,
+                    _QUERIES.outcome,
+                    _QUERIES.stage_scores,
+                )
+                .where(_QUERIES.run_id == run_id)
+                .order_by(_QUERIES.position, _QUERIES.id)
+            )
+            scored = [
+                ScoredQuery(row["id"], row["fingerprint"], _scored_result(row))
+                for row in rows.mappings()
+            ]
+            if scored:
+                found[run_id] = scored
+'''
+new = '''        rows = await self._connection.execute(
+            sa.select(
+                _QUERIES.run_id,
+                _QUERIES.id,
+                _QUERIES.fingerprint,
+                _QUERIES.outcome,
+                _QUERIES.stage_scores,
+            )
+            .where(_QUERIES.run_id.in_(run_ids))
+            .order_by(_QUERIES.run_id, _QUERIES.position, _QUERIES.id)
+        )
+        for row in rows.mappings():
+            found.setdefault(row["run_id"], []).append(
+                ScoredQuery(row["id"], row["fingerprint"], _scored_result(row))
+            )
+'''
+
+[[mutation]]
+name = "목록의 다시 계산을 이벤트 루프에서 한다"
+tests = ["tests/app/test_evaluation_baseline.py::test_목록을_다시_계산하는_동안_다른_일이_돌_수_있다"]
+expect = "red"
+expect_output = ["AssertionError: 다시 계산은 다른"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''    return await asyncio.to_thread(_against_stored, targets, scored)'''
+new = '''    return _against_stored(targets, scored)'''

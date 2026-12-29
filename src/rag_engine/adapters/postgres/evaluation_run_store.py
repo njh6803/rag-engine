@@ -590,8 +590,9 @@ class PostgresEvaluationRunStore:
         conditions = [_in_pairs(pairs), _RUNS.status == RunStatus.COMPLETED.value]
         if scope is not RerankScope.ANY:
             conditions.append(_RUNS.rerank.is_(scope is RerankScope.WITH_RERANK))
-        return await self._read(
-            _runs()
+        # `_runs()`는 실행마다 질의 수를 센다. 짝의 끝난 실행을 모두 세지 않게 ID를 먼저 고른다.
+        latest = (
+            sa.select(_RUNS.id)
             .where(*conditions)
             .ext(distinct_on(_RUNS.eval_set_id, _RUNS.knowledge_base_id))
             .order_by(
@@ -600,7 +601,9 @@ class PostgresEvaluationRunStore:
                 _RUNS.finished_at.desc(),
                 _RUNS.id.desc(),
             )
+            .correlate(None)
         )
+        return await self._read(_runs().where(_RUNS.id.in_(latest)))
 
     async def list_active(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
         if not pairs:
@@ -610,24 +613,26 @@ class PostgresEvaluationRunStore:
         )
 
     async def list_scored_queries(self, run_ids: Collection[UUID]) -> dict[UUID, list[ScoredQuery]]:
-        if not run_ids:
-            return {}
-        rows = await self._connection.execute(
-            sa.select(
-                _QUERIES.run_id,
-                _QUERIES.id,
-                _QUERIES.fingerprint,
-                _QUERIES.outcome,
-                _QUERIES.stage_scores,
-            )
-            .where(_QUERIES.run_id.in_(run_ids))
-            .order_by(_QUERIES.run_id, _QUERIES.position, _QUERIES.id)
-        )
+        # 실행 스물이면 수만 행이다. 한 번에 받으면 행을 푸는 동안 이벤트 루프가 멈추므로
+        # 실행마다 나눠 읽는다. 그 사이에 다른 요청이 처리된다.
         found: dict[UUID, list[ScoredQuery]] = {}
-        for row in rows.mappings():
-            found.setdefault(row["run_id"], []).append(
-                ScoredQuery(row["id"], row["fingerprint"], _scored_result(row))
+        for run_id in run_ids:
+            rows = await self._connection.execute(
+                sa.select(
+                    _QUERIES.id,
+                    _QUERIES.fingerprint,
+                    _QUERIES.outcome,
+                    _QUERIES.stage_scores,
+                )
+                .where(_QUERIES.run_id == run_id)
+                .order_by(_QUERIES.position, _QUERIES.id)
             )
+            scored = [
+                ScoredQuery(row["id"], row["fingerprint"], _scored_result(row))
+                for row in rows.mappings()
+            ]
+            if scored:
+                found[run_id] = scored
         return found
 
     async def count_waiting_ahead(self, run: EvaluationRun) -> int:

@@ -4,7 +4,8 @@
 """
 
 import asyncio
-from collections.abc import Awaitable
+import threading
+from collections.abc import Awaitable, Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -31,11 +32,15 @@ from tests.support.evaluation_seed import Seeded, seed_run
 from tests.support.interleaving import PausingUnitOfWork
 from tests.support.pipeline import Pipeline
 
+from rag_engine.adapters.postgres import evaluation_run_store
 from rag_engine.adapters.postgres.evaluation_run_store import PostgresEvaluationRunStore
+from rag_engine.app import evaluation_comparison
 from rag_engine.app.evaluation_comparison import (
     BaselineComparison,
     ChangeSince,
+    Matching,
     compare_evaluations,
+    match_queries,
 )
 from rag_engine.app.evaluation_queries import (
     QueryDraft,
@@ -50,7 +55,14 @@ from rag_engine.app.evaluation_runs import (
 )
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
 from rag_engine.domain.evaluation_queries import QueryFilter, QueryStyle
-from rag_engine.domain.evaluation_runs import EvaluationRun, RunFilter, RunHit, RunStatus
+from rag_engine.domain.evaluation_runs import (
+    EvaluationRun,
+    QueryResult,
+    RunFilter,
+    RunHit,
+    RunStatus,
+    ScoredQuery,
+)
 
 LATER = NOW + timedelta(hours=1)
 THREE = (Seeded("가", 1), Seeded("나", 2), Seeded("다", None))
@@ -429,3 +441,40 @@ async def test_날수_정리가_먼저면_기준으로_정하는_요청은_없�
     assert isinstance(failure, RequestError)
     assert failure.code is ErrorCode.EVALUATION_RUN_NOT_FOUND
     assert await _baselines(pipeline) == []
+
+
+async def test_목록을_다시_계산하는_동안_다른_일이_돌_수_있다(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_id = await make_set(pipeline)
+    baseline = await seed_run(pipeline, set_id, THREE)
+    await seed_run(pipeline, set_id, THREE)
+    await _set_baseline(pipeline, baseline)
+    turns = 0
+    converted_at: set[int] = set()
+    matching: set[int] = set()
+
+    async def other_work() -> None:
+        nonlocal turns
+        while True:
+            turns += 1
+            await asyncio.sleep(0)
+
+    def converted(found: UUID, fingerprint: str, result: QueryResult | None) -> ScoredQuery:
+        converted_at.add(turns)
+        return ScoredQuery(found, fingerprint, result)
+
+    def matched(left: Sequence[ScoredQuery], right: Sequence[ScoredQuery]) -> Matching[ScoredQuery]:
+        matching.add(threading.get_ident())
+        return match_queries(left, right)
+
+    monkeypatch.setattr(evaluation_run_store, "ScoredQuery", converted)
+    monkeypatch.setattr(evaluation_comparison, "match_queries", matched)
+    ticking = asyncio.create_task(other_work())
+
+    await list_evaluation_runs(pipeline.unit_of_work, RunFilter(), 20, None)
+    ticking.cancel()
+
+    # 행을 한 번에 받아 바꾸면 두 실행의 행이 모두 같은 차례에 바뀐다.
+    assert len(converted_at) == 2, "실행마다 나눠 읽는 사이에 다른 일이 돈다"
+    assert matching and threading.get_ident() not in matching, "다시 계산은 다른 스레드에서 한다"

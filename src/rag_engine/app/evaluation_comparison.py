@@ -10,6 +10,7 @@
 따로다.
 """
 
+import asyncio
 import json
 from collections import defaultdict, deque
 from collections.abc import Callable, Mapping, Sequence
@@ -32,6 +33,7 @@ from rag_engine.domain.evaluation_runs import (
     RunQuery,
     RunSettings,
     RunStatus,
+    ScoredQuery,
 )
 from rag_engine.domain.evaluation_scores import StageMetrics
 from rag_engine.domain.ports import Transaction, UnitOfWork
@@ -264,13 +266,8 @@ async def baseline_comparisons(
     scored = await transaction.evaluation_runs.list_scored_queries(
         {run.id for target in targets for run in target}
     )
-    found: dict[UUID, BaselineComparison] = {}
-    for run, baseline in targets:
-        current, former = scored.get(run.id, []), scored.get(baseline.id, [])
-        # 읽는 사이에 지워진 실행은 사본이 없다. 견주지 않는다.
-        if current and former:
-            found[run.id] = _against(run, baseline, match_queries(former, current))
-    return found
+    # 질의 수만 건을 다시 계산하는 동안 다른 요청(MCP 검색 등)이 멈추지 않게 스레드에서 한다.
+    return await asyncio.to_thread(_against_stored, targets, scored)
 
 
 async def baseline_comparison(
@@ -289,7 +286,7 @@ async def baseline_comparison(
     current, former = await read(transaction, run), await read(transaction, baseline)
     if not current or not former:
         return None
-    return _against(run, baseline, match_queries(former, current))
+    return await asyncio.to_thread(_matched, run, baseline, former, current)
 
 
 async def compare_evaluations(
@@ -311,6 +308,19 @@ async def compare_evaluations(
     # 끝까지 돈 실행에는 질의가 있다. 없으면 읽는 사이에 지워진 것이다.
     if not left_queries or not right_queries:
         raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, RUN_NOT_FOUND)
+    return await asyncio.to_thread(
+        _comparison, left, right, chosen, comparable, left_queries, right_queries
+    )
+
+
+def _comparison(
+    left: EvaluationRun,
+    right: EvaluationRun,
+    chosen: str,
+    comparable: tuple[str, ...],
+    left_queries: Sequence[RunQuery],
+    right_queries: Sequence[RunQuery],
+) -> Comparison:
     matching = match_queries(left_queries, right_queries)
     differences, same = _conditions(left, right)
     return Comparison(
@@ -328,6 +338,25 @@ async def compare_evaluations(
         tags=_grouped(matching.pairs, chosen, lambda query: query.tags),
         rank_changes=_rank_changes(matching.pairs, chosen),
     )
+
+
+def _against_stored(
+    targets: Sequence[tuple[EvaluationRun, EvaluationRun]],
+    scored: Mapping[UUID, Sequence[ScoredQuery]],
+) -> dict[UUID, BaselineComparison]:
+    found: dict[UUID, BaselineComparison] = {}
+    for run, baseline in targets:
+        current, former = scored.get(run.id, []), scored.get(baseline.id, [])
+        # 읽는 사이에 지워진 실행은 사본이 없다. 견주지 않는다.
+        if current and former:
+            found[run.id] = _matched(run, baseline, former, current)
+    return found
+
+
+def _matched[Q: Scored](
+    run: EvaluationRun, baseline: EvaluationRun, former: Sequence[Q], current: Sequence[Q]
+) -> BaselineComparison:
+    return _against(run, baseline, match_queries(former, current))
 
 
 async def _with_baselines(
