@@ -87,6 +87,7 @@
   - 실패로 닫은 커밋의 응답을 잃고 곧바로 평가 세트를 삭제하면, 없는 실행을 `closed_outcome`이 성공으로 닫아 실패한 작업이 성공이 된다. 셀프 리뷰 명세 축의 지적을 고치며 생긴 반대쪽 경우다. 삭제를 다루는 티켓 10에 넘겼다.
   - 겹침 시험이 단언이나 시간 초과로 실패하면 멈춰 둔 작업을 정리하지 않는다. 시험마다 데이터베이스를 새로 만들어 뒤 시험에 영향이 없다.
   - `Rerank.SETTING`에 지식베이스는 리랭크를 켰고 리랭커가 없는 조합의 시험이 없다. `Rerank.ON`의 거절 시험은 그 갈래를 지나지 않는다.
+- 2026-12-29, dev에 #301(qdrant-search 07)이 병합되어 다시 합쳤다. 충돌은 대기열 항목 `merge-md-exceeds-read-cap` 하나였고, 두 쪽이 모두 17회차를 적어 이 브랜치의 것을 18회차로 옮겼다.
 
 ## 회고
 
@@ -94,7 +95,7 @@
 
 - 승인(회차): 데이터베이스를 붙이는 시험을 구현 뒤에 써서 처음부터 초록이었다. `surface-tests-after-implementation`, 15회차.
 - 승인(회차): 전체 시험이 도는 동안 파일을 고쳐 시험 하나가 빨갰다. `edit-during-precommit`, 10회차.
-- 승인(회차): `merge.md`가 Read의 상한을 넘었다. `merge-md-exceeds-read-cap`, 17회차.
+- 승인(회차): `merge.md`가 Read의 상한을 넘었다. `merge-md-exceeds-read-cap`, 18회차(17회차는 PR 301이 먼저 적었다).
 - 승인(회차): CodeRabbit의 첫 요청이 무료 한도에 걸렸다. `coderabbit-limit-leaves-reflect-commit-unreviewed`, 37회차(dev에 먼저 들어온 PR 281이 36회차를 썼다).
 - 승인(회차): 일지가 아직 저장소에 없는 변이 표를 가리켜 셀프 리뷰가 잡았다. `journal-counts-stale-after-late-edits`, 19회차.
 - 승인(고침, 사건 하나): git의 시간 제한을 0.0001초로 줄인 시험이 빨갰다. `git-timeout-test-race`, 3회차. 그 항목이 `tests/tools/`를 고치는 chore에 싣기로 해 이 PR에서는 고치지 않는다.
