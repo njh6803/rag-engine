@@ -1,8 +1,8 @@
-"""tools/hook_session_cloud_setup.py 가 클라우드 세션의 준비 넷을 맞추고, 못 하면 알리는지.
+"""tools/hook_session_cloud_setup.py 가 클라우드 세션의 준비를 맞추고, 못 하면 알리는지.
 
 명령은 인자로 받아 가짜(파이썬 한 줄)로 성공·실패·시간 초과·실행 실패를 만든다. 진짜 uv 와
 dockerd 는 띄우지 않는다. git 은 `tmp_path` 의 저장소들로 실제로 돌린다. CLI 도 실제로 부르며,
-언제나 이 저장소 밖의 임시 루트를 가리켜 이 저장소와 이 기계의 상태를 건드리지 않는다. 넷이 모두
+언제나 이 저장소 밖의 임시 루트를 가리켜 이 저장소와 이 기계의 상태를 건드리지 않는다. 준비가 모두
 실패하는 CLI 시험은 `/opt/node24` 가 있는 기계(클라우드 컨테이너)에서 그 node 에 판을 묻는다.
 """
 
@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 from tools.hook_session_cloud_setup import (
     DOCKER_LABEL,
+    FULL_HISTORY_LABEL,
     GIT_HOOKS_LABEL,
     ORIGIN_HEAD_LABEL,
     SOURCES,
@@ -30,6 +31,8 @@ from tools.hook_session_cloud_setup import (
     ensure_docker,
     ensure_node,
     failure_output,
+    fetch_full_history,
+    full_history_command,
     git_hooks_command,
     install_git_hooks,
     node_command,
@@ -369,6 +372,95 @@ def test_origin_HEAD_를_손으로_맞추는_명령은_받는_것부터_한다(t
     ]
 
 
+# --- 전체 기록 -------------------------------------------------------------------------------
+
+
+def _얕은_클론(tmp_path: Path) -> Path:
+    """클라우드 세션의 클론처럼 시작한 브랜치 `dev` 의 최근 커밋만 받은 클론. `main` 의 끝은
+    `dev` 가 이미 품은 앞선 커밋이라 `dev` 에 합칠 것이 없다."""
+    source, clone = tmp_path / "source", tmp_path / "clone"
+    _git("init", "-q", "-b", "main", str(source))
+    _git("-C", str(source), "commit", "-q", "--allow-empty", "-m", "출시")
+    _git("-C", str(source), "switch", "-q", "-c", "dev")
+    for title in ("둘째", "셋째"):
+        _git("-C", str(source), "commit", "-q", "--allow-empty", "-m", title)
+    _git("init", "-q", str(clone))
+    # 주소가 아니라 경로로 주면 git 이 `--depth` 를 무시한다.
+    _git("-C", str(clone), "remote", "add", "origin", source.as_uri())
+    _git("-C", str(clone), "fetch", "-q", "--depth", "1", "origin", "dev:refs/remotes/origin/dev")
+    return clone
+
+
+def _dev_가_main_을_품었다(clone: Path) -> bool:
+    """`next-session` 결정표가 "운영에서 개발로 합치기"를 고를 때 보는 명령이다."""
+    ends = ("refs/remotes/origin/main", "refs/remotes/origin/dev")
+    argv = ["git", "-C", str(clone), "merge-base", "--is-ancestor", *ends]
+    code = subprocess.run(argv, check=False).returncode
+    assert code in (0, 1)
+    return code == 0
+
+
+def test_얕은_클론이면_전체_기록을_받아_커밋을_품었는지의_판정이_맞아진다(tmp_path: Path) -> None:
+    clone = _얕은_클론(tmp_path)
+    _git("-C", str(clone), "fetch", "-q", "origin")
+    assert not _dev_가_main_을_품었다(clone), "얕은 클론의 틀린 판정이 다시 나지 않는다"
+
+    assert fetch_full_history(["git"], clone, timeout=30) is None
+
+    assert _git("-C", str(clone), "rev-parse", "--is-shallow-repository") == "false"
+    assert _dev_가_main_을_품었다(clone)
+
+
+def test_전체_기록이_있으면_원격에_묻지_않는다(tmp_path: Path) -> None:
+    clone = _클론(tmp_path, "dev")
+    _git("-C", str(clone), "remote", "set-url", "origin", str(tmp_path / "no-origin"))
+
+    assert fetch_full_history(["git"], clone, timeout=30) is None
+
+
+def test_전체_기록을_받지_못하면_까닭이다(tmp_path: Path) -> None:
+    clone = _얕은_클론(tmp_path)
+    _git("-C", str(clone), "remote", "set-url", "origin", (tmp_path / "no-origin").as_uri())
+
+    reason = fetch_full_history(["git"], clone, timeout=30)
+
+    assert reason is not None
+    assert reason.startswith("git fetch --unshallow origin: 종료 코드")
+
+
+def test_끊긴_받기가_남긴_잠금이_있으면_까닭이_그_파일을_댄다(tmp_path: Path) -> None:
+    """시간 제한에 끊긴 `git fetch --unshallow` 는 `.git/shallow.lock` 을 남기고, 그것이 있는 동안은
+    손으로 친 같은 명령도 실패한다."""
+    clone = _얕은_클론(tmp_path)
+    lock = clone / ".git" / "shallow.lock"
+    lock.touch()
+
+    reason = fetch_full_history(["git"], clone, timeout=30)
+
+    assert reason is not None
+    assert f"{lock} 이 남아 있는 동안은 다시 받아도 실패한다" in reason
+    assert lock.exists(), "누가 쥔 잠금인지 모르므로 지우지 않는다"
+
+    lock.unlink()
+    assert fetch_full_history(["git"], clone, timeout=30) is None
+
+
+def test_얕은_클론인지_묻지_못하면_까닭이다(tmp_path: Path) -> None:
+    reason = fetch_full_history([str(tmp_path / "no-git")], tmp_path, timeout=30)
+
+    assert reason is not None
+    assert reason.startswith("git rev-parse --is-shallow-repository: ")
+
+
+def test_전체_기록을_손으로_받는_명령은_어디서_쳐도_루트에서_받는다(tmp_path: Path) -> None:
+    root = tmp_path / "공백 있는 곳"
+
+    assert shlex.split(full_history_command(root)) == [
+        *("git", "-C", str(root)),
+        *("fetch", "--unshallow", "origin"),
+    ]
+
+
 # --- Docker 데몬 -----------------------------------------------------------------------------
 
 
@@ -503,6 +595,7 @@ def _손으로_칠_것(root: Path) -> list[tuple[str, str]]:
     return [
         (GIT_HOOKS_LABEL, git_hooks_command(root)),
         (node_label(24), node_command(24)),
+        (FULL_HISTORY_LABEL, full_history_command(root)),
         (ORIGIN_HEAD_LABEL, origin_head_command(root)),
         (DOCKER_LABEL, docker_command()),
     ]
@@ -517,7 +610,7 @@ def test_계획은_루트에_파일이_있는_준비만_차례대로_든다(tmp_
     assert [(step.what, step.command) for step in steps] == _손으로_칠_것(tmp_path)
 
 
-def test_이_저장소의_계획에는_네_준비가_모두_있다() -> None:
+def test_이_저장소의_계획에는_모든_준비가_있다() -> None:
     """파일 이름이나 `engines` 의 모양이 바뀌면 그 단계가 알림 없이 빠진다."""
     assert [(step.what, step.command) for step in plan(ROOT)] == _손으로_칠_것(ROOT)
 
@@ -606,7 +699,7 @@ def test_CLI_는_로컬_세션에서_아무것도_하지_않는다(tmp_path: Pat
     assert sorted(root.rglob("*")) == before
 
 
-def test_CLI_는_모든_준비가_실패해도_0으로_끝나고_넷을_모두_알린다(tmp_path: Path) -> None:
+def test_CLI_는_모든_준비가_실패해도_0으로_끝나고_모두_알린다(tmp_path: Path) -> None:
     root = _모두_갖춘_루트(tmp_path)
 
     process = _CLI(root, remote="true", path=str(tmp_path / "bin"))
@@ -621,7 +714,7 @@ def test_CLI_는_모든_준비가_실패해도_0으로_끝나고_넷을_모두_�
 
 
 def test_CLI_는_모두_성공하면_아무것도_내지_않는다(tmp_path: Path) -> None:
-    """git 만 있는 저장소라 준비가 `origin/HEAD` 하나다."""
+    """git 만 있는 저장소라 준비가 전체 기록과 `origin/HEAD` 둘이다."""
     clone = _클론(tmp_path, "topic")
 
     process = _CLI(clone, remote="true", path=os.environ["PATH"])

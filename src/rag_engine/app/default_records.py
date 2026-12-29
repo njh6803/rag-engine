@@ -205,6 +205,8 @@ async def _match_installation_values(
     locked = await catalog.lock_knowledge_bases(
         [knowledge_base.id for knowledge_base in listed], LockMode.UPDATE
     )
+    # 끝점을 고칠 버전 행은 지식베이스 차례가 아니라 버전 ID 차례로 먼저 잡는다.
+    await catalog.lock_live_index_versions([knowledge_base.id for knowledge_base in locked])
     for knowledge_base in locked:
         wanted = _with_installation_values(knowledge_base, settings)
         if wanted != knowledge_base:

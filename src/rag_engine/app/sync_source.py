@@ -498,7 +498,9 @@ async def _delete_one(deps: SyncDeps, job: Job, document_id: UUID, counts: SyncC
         await _hold_live_source(transaction, job)
         document = await transaction.documents.lock(document_id)
         if document is not None and _is_live(document):
-            await delete_locked_document(transaction, document, deps.now())
+            await delete_locked_document(
+                transaction, document, deps.now(), request_id=job.request_id
+            )
             counts.deleted += 1
         elif document is not None and holds_source_deletion_mark(document):
             await detach_from_source_deletion(transaction, document, deps.now())

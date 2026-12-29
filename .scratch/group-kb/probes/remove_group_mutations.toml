@@ -77,10 +77,15 @@ expect_output = ["잠금을 기다리지 않고 끝났다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/lock_targets.py"
-old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+old = '''
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
 '''
-new = '''        locked.add(knowledge_base_id)
+new = '''
+    return dict(modes)
 '''
 
 [[mutation]]
@@ -91,14 +96,21 @@ expect_output = ["잠금을 기다리지 않고 끝났다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/lock_targets.py"
-old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+old = '''
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
 '''
-new = '''        if exclusive is Exclusive.BUILDING:
-            locked.add(knowledge_base_id)
-            continue
-        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+new = '''
+    if exclusive is Exclusive.BUILDING:
+        return dict(modes)
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
 '''
 
 [[mutation]]
@@ -109,14 +121,21 @@ expect_output = ["잠금을 기다리지 않고 끝났다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/lock_targets.py"
-old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+old = '''
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
 '''
-new = '''        if exclusive is Exclusive.ALL:
-            locked.add(knowledge_base_id)
-            continue
-        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+new = '''
+    if exclusive is Exclusive.ALL:
+        return dict(modes)
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
 '''
 
 [[mutation]]
@@ -127,14 +146,21 @@ expect_output = ["잠금을 기다리지 않고 끝났다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/lock_targets.py"
-old = '''        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+old = '''
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
 '''
-new = '''        if exclusive is Exclusive.NONE:
-            locked.add(knowledge_base_id)
-            continue
-        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+new = '''
+    if exclusive is Exclusive.NONE:
+        return dict(modes)
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
 '''
 
 [[mutation]]
@@ -145,11 +171,14 @@ expect_output = ["생겼다(1개)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/lock_targets.py"
-old = '''    for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id):
-        if knowledge_base.id not in locked:
+old = '''
+    for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id):
+        if knowledge_base.id not in modes:
 '''
-new = '''    for knowledge_base in listed:
-        if knowledge_base.id not in locked:
+new = '''
+    for knowledge_base_id in modes:
+        knowledge_base = await catalog.get_knowledge_base_by_id(knowledge_base_id)
+        if knowledge_base is None:
 '''
 
 [[mutation]]

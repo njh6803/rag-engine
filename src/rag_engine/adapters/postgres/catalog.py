@@ -685,6 +685,41 @@ class PostgresCatalog:
         )
         return [_knowledge_base(row) for row in result.mappings()]
 
+    async def lock_live_index_versions(
+        self, knowledge_base_ids: Sequence[UUID], *, chunks_of: Sequence[UUID] = ()
+    ) -> None:
+        # `key_share`는 `FOR NO KEY UPDATE`다. 조각을 넣는 외래 키 검사(`FOR KEY SHARE`)는 막지
+        # 않고, 조각을 보관함으로 옮기는 `FOR SHARE`와 버전을 고치는 문장은 막는다.
+        versions = tables.index_versions
+        targets: list[sa.ColumnElement[bool]] = []
+        if knowledge_base_ids:
+            targets.append(
+                sa.and_(
+                    versions.c.knowledge_base_id.in_(knowledge_base_ids),
+                    versions.c.status.in_(_LIVE_STATUSES),
+                )
+            )
+        if chunks_of:
+            pointed = sa.select(tables.chunks.c.index_version_id).where(
+                tables.chunks.c.document_id.in_(chunks_of)
+            )
+            targets.append(versions.c.id.in_(pointed))
+        if targets:
+            await self._lock_index_versions(sa.or_(*targets))
+
+    async def lock_all_index_versions(self, knowledge_base_id: UUID) -> None:
+        await self._lock_index_versions(
+            tables.index_versions.c.knowledge_base_id == knowledge_base_id
+        )
+
+    async def _lock_index_versions(self, *conditions: sa.ColumnElement[bool]) -> None:
+        await self._connection.execute(
+            sa.select(tables.index_versions.c.id)
+            .where(*conditions)
+            .order_by(tables.index_versions.c.id)
+            .with_for_update(key_share=True)
+        )
+
     async def list_live_index_versions(self, knowledge_base_id: UUID) -> list[IndexVersion]:
         result = await self._connection.execute(
             sa.select(tables.index_versions)

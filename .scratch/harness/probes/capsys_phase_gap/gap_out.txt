@@ -1,0 +1,17 @@
+before(c372c89) late=0ms gap=0ms exit=0 0 1 0 0
+    실패 글귀: AssertionError: http_request 이벤트가 4개 오지 않았다(3개)
+after late=0ms gap=0ms exit=0 0 0 0 0
+    실패 글귀: 없음
+before(c372c89) late=50ms gap=0ms exit=0 0 0 0 0
+    실패 글귀: 없음
+after late=50ms gap=0ms exit=0 0 0 0 0
+    실패 글귀: 없음
+before(c372c89) late=50ms gap=200ms exit=1 1 1 1 1
+    실패 글귀: AssertionError: http_request 이벤트가 4개 오지 않았다(3개)
+after late=50ms gap=200ms exit=0 0 0 0 0
+    실패 글귀: 없음
+
+읽는 법: 줄마다 그 시험만 다섯 번 따로 돌린 pytest의 종료 코드(0 통과, 1 실패)와, 실패한 회차의
+`AssertionError` 줄이다. before는 적힌 커밋의 시험 파일(줄을 넷까지 센다), after는 거절한 요청의
+줄을 기다리는 시험 파일이다. late=50ms gap=0ms는 늦게 찍어도 실행 단계에 들어가면 읽힌다는
+대조다.

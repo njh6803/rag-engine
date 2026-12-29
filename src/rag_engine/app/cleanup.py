@@ -26,10 +26,10 @@
    작업을, 그렇지 않고 원천의 그룹이 아닌 문서가 남았으면 그룹 옮기기 작업을 넣는다. 대기 중이거나
    실행 중인 작업이 있으면 넣지 않는다.
 
-작업 단위의 잠금 순서는 원천 행, 문서 행(ID 순), 지식베이스 행(ID 순), 작업 행이다. 쓰는 작업
-단위는 끝에서 `hold_attempt`로 작업 담당 기록을 잃지 않았는지 보고, 잃었으면 그 작업 단위를
-롤백한다. 정리 작업의 뒤 단계는 앞 단계가 끝나야 의미가 있어서 단계 사이에는 작업 단위를 이어
-쓰지 않는다. 한 단계가 일시 실패로 멈추면 작업이 다시 예약되고, 이미 끝낸 묶음은 다시 고르지
+작업 단위의 잠금 순서는 원천 행, 문서 행(ID 순), 지식베이스 행(ID 순), 색인 버전 행(ID 순), 작업
+행이다. 쓰는 작업 단위는 끝에서 `hold_attempt`로 작업 담당 기록을 잃지 않았는지 보고, 잃었으면 그
+작업 단위를 롤백한다. 정리 작업의 뒤 단계는 앞 단계가 끝나야 의미가 있어서 단계 사이에는 작업 단위를
+이어 쓰지 않는다. 한 단계가 일시 실패로 멈추면 작업이 다시 예약되고, 이미 끝낸 묶음은 다시 고르지
 않는다.
 """
 
@@ -373,9 +373,9 @@ async def _lock_knowledge_bases_of(
         for knowledge_base in await transaction.catalog.list_knowledge_bases_of_group(group_id):
             found[knowledge_base.id] = knowledge_base
     ordered = [found[knowledge_base_id] for knowledge_base_id in sorted(found)]
-    await transaction.catalog.lock_knowledge_bases(
-        [knowledge_base.id for knowledge_base in ordered], LockMode.UPDATE
-    )
+    ids = [knowledge_base.id for knowledge_base in ordered]
+    await transaction.catalog.lock_knowledge_bases(ids, LockMode.UPDATE)
+    await transaction.catalog.lock_live_index_versions(ids)
     return ordered
 
 

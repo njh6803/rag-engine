@@ -5,6 +5,7 @@
 `tests/app/test_evidence_check_crossings.py`가 보고, 여기서는 저장할 때의 거절과 응답의 모양을 본다.
 """
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -233,8 +234,16 @@ def test_거절_응답과_로그에_적은_글귀가_남지_않는다(
 
     assert _refusal(response) == (422, "passage_not_in_document", 0)
     assert marker not in response.text
-    # 세트 생성과 이 요청에 로그인이 하나씩 붙어 넷이다.
-    log_capture.events("http_request", count=4)
+    # 로그는 응답 뒤에 찍히므로 거절한 요청의 줄이 올 때까지 기다린다. 줄의 개수로 세지 않는다.
+    # 픽스처의 마지막 요청 줄이 준비 단계와 실행 단계 사이에 찍히면 capsys가 닫혀 있어 읽히지
+    # 않는다(`.scratch/harness/probes/capsys_phase_gap/gap_plugin.py`).
+    rejected_request_id = response.headers["x-request-id"]
+    deadline = time.monotonic() + 10
+    while rejected_request_id not in {
+        line["request_id"] for line in log_capture.events("http_request", count=1)
+    }:
+        assert time.monotonic() < deadline, "거절한 요청의 http_request 줄이 오지 않았다"
+        time.sleep(0.02)
     assert marker not in log_capture.text()
 
 

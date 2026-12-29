@@ -431,7 +431,27 @@ class Catalog(Protocol):
     async def lock_knowledge_bases(
         self, knowledge_base_ids: Sequence[UUID], mode: LockMode
     ) -> list[KnowledgeBase]:
-        """ID 순으로 잠그고 잠근 뒤의 행을 낸다(잠금 순서는 문서 행, 지식베이스 행, 작업 행이다)."""
+        """ID 순으로 잠그고 잠근 뒤의 행을 낸다(잠금 순서는 문서 행, 지식베이스 행, 색인 버전 행,
+        작업 행이다)."""
+        ...
+
+    async def lock_live_index_versions(
+        self, knowledge_base_ids: Sequence[UUID], *, chunks_of: Sequence[UUID] = ()
+    ) -> None:
+        """그 지식베이스들의 살아 있는 버전 행을 ID 순으로 고치는 잠금으로 잡는다. 다른 작업 단위는
+        그 행을 고치지도, 함께 읽는 잠금으로 잡지도 못한다. 버전을 바꾸거나 물릴 수 있는 작업
+        단위가 지식베이스 행을 잠근 바로 뒤에, 조각이나 버전 행을 고치기 전에 부른다.
+
+        `chunks_of`는 그 문서들의 조각이 가리키는 버전 행(물러난 것과 잠그지 않은 지식베이스의
+        것까지)도 함께 잡는다. 문서를 지우는 작업 단위가 조각 표를 쓰기 전에 준다. 두 묶음을 한
+        문장에서 ID 순으로 잡아야 한다. 나눠 잡으면 상대의 조각이 남은 두 삭제가 서로를 기다리고,
+        문서마다 잡으면 조각 표를 쓴 채 버전 행을 기다려 재색인 시작과 서로를 기다린다."""
+        ...
+
+    async def lock_all_index_versions(self, knowledge_base_id: UUID) -> None:
+        """`lock_live_index_versions`와 같은 잠금을 그 지식베이스의 물러난 버전까지 ID 순으로
+        잡는다. 지식베이스 삭제가 모든 버전 행을 고치므로, 조각이 남은 문서를 지우는 작업 단위와
+        같은 차례로 잡아야 서로를 기다리지 않는다."""
         ...
 
     async def list_live_index_versions(self, knowledge_base_id: UUID) -> list[IndexVersion]:
@@ -822,10 +842,12 @@ class VectorIndex(Protocol):
         """만드는 중인 버전 가운데 그 문서의 색인 상태가 `pending`인 것을 버전 ID 순으로 낸다."""
         ...
 
-    async def delete_states(self, document_id: UUID) -> list[IndexVersion]:
-        """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도). 지운 것 가운데
-        `pending`이 있던 만드는 중인 버전을 버전 ID 순으로 낸다. 지우는 문장이 본 것이라,
-        `list_pending_versions`로 먼저 읽은 뒤에 커밋된 `pending`도 든다."""
+    async def delete_states(
+        self, document_id: UUID, *, keep_pending_outside: Collection[UUID] | None = None
+    ) -> None:
+        """그 문서의 색인 상태를 모든 버전에서 지운다(물러난 버전의 것도). `keep_pending_outside`를
+        주면, 거기 없는 지식베이스의 만드는 중인 버전의 `pending`은 지우지 않는다(문서 삭제가 잠그지
+        않은 지식베이스다)."""
         ...
 
     async def delete_states_of_version(self, index_version_id: UUID) -> None:
