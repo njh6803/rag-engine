@@ -34,7 +34,7 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.errors import AttemptLostError, ErrorCode
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import JobOutcome
+from rag_engine.domain.ports import AttemptCount, JobOutcome
 
 NOTIFY_CHANNEL: Final = "rag_jobs"
 _ENQUEUE_BATCH: Final = 1_000
@@ -445,6 +445,25 @@ class PostgresJobQueue:
         )
         await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
 
+    async def fail_queued_evaluation_job(
+        self, run_id: UUID, code: ErrorCode, now: datetime
+    ) -> None:
+        jobs = tables.jobs
+        await self._connection.execute(
+            sa.update(jobs)
+            .where(
+                jobs.c.kind == JobKind.RUN_EVALUATION.value,
+                jobs.c.options[EVALUATION_RUN_OPTION].astext == str(run_id),
+                jobs.c.status == JobStatus.QUEUED.value,
+            )
+            .values(
+                status=JobStatus.FAILED.value,
+                last_error_code=code.value,
+                finished_at=now,
+                leased_until=None,
+            )
+        )
+
     async def claim(
         self,
         worker_id: str,
@@ -595,7 +614,13 @@ class PostgresJobQueue:
         )
         return updated.first() is not None
 
-    async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
+    async def reschedule(
+        self,
+        job: Job,
+        run_after: datetime,
+        error_code: ErrorCode | None,
+        attempt: AttemptCount = AttemptCount.COUNTED,
+    ) -> bool:
         jobs = tables.jobs
         other = jobs.alias("other")
         if job.kind is JobKind.RECONCILE_KNOWLEDGE_BASE:
@@ -622,17 +647,21 @@ class PostgresJobQueue:
             other.c.status == JobStatus.QUEUED.value,
             other.c.id != jobs.c.id,
         )
+        values: dict[str, object] = {
+            "status": JobStatus.QUEUED.value,
+            "run_after": run_after,
+            "leased_until": None,
+            "worker_id": None,
+            "raised_generation": None,
+        }
+        if error_code is not None:
+            values["last_error_code"] = error_code.value
+        if attempt is AttemptCount.RETURNED:
+            values["attempts"] = jobs.c.attempts - 1
         statement = (
             sa.update(jobs)
             .where(*_attempt_of(job), no_other_queued)
-            .values(
-                status=JobStatus.QUEUED.value,
-                run_after=run_after,
-                last_error_code=error_code.value,
-                leased_until=None,
-                worker_id=None,
-                raised_generation=None,
-            )
+            .values(values)
             .returning(jobs.c.id)
         )
         # 대기 작업을 넣는 쪽이 아직 커밋하지 않았으면 위 조건은 그 작업을 보지 못하고, 쓰기가 유일

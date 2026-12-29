@@ -7,6 +7,8 @@
 어긋나면 `AttemptLostError`다. 문서가 없는 원천 단위 작업은 `_exhaust_source_job`이 맡고, 그 순서는
 그 함수의 독스트링에 있다.
 
+평가 작업은 종료 신호에도 대기 중으로 되돌린다(`return_evaluation`).
+
 다시 예약하는 작업 단위는 지식베이스 행을 `FOR SHARE`로 잠가 재색인 시작이 넣는 작업과 직렬화한다.
 같은 문서에 다른 대기 작업이 있으면 다시 예약하지 않고 이번 오류 코드로 작업만 `failed`로 끝낸다.
 그 대기 작업이 뒤에 첫째 단계부터 해 그때의 문서를 맡으므로 문서 쪽은 쓰지 않는다.
@@ -32,7 +34,11 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from rag_engine.app.evaluation_run_failure import close_failed_run, closed_outcome
+from rag_engine.app.evaluation_run_failure import (
+    EvaluationProgress,
+    close_failed_run,
+    closed_outcome,
+)
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.index_failure import (
     check_building_switches,
@@ -51,21 +57,37 @@ from rag_engine.domain.entities import (
     JobKind,
     JobStatus,
 )
-from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.errors import AttemptLostError, ErrorCode
 from rag_engine.domain.evaluation_runs import ACTIVE_RUN_STATUSES
-from rag_engine.domain.ports import JobOutcome, LockMode, Transaction
+from rag_engine.domain.ports import AttemptCount, JobOutcome, LockMode, Transaction
 
 
 async def settle_transient_failure(
-    deps: IndexDocumentDeps, job: Job, code: ErrorCode
+    deps: IndexDocumentDeps, job: Job, code: ErrorCode, progress: EvaluationProgress
 ) -> JobOutcome:
-    """일시 실패한 시도를 다시 예약하거나 재시도 소진으로 끝낸다."""
+    """일시 실패한 시도를 다시 예약하거나 재시도 소진으로 끝낸다. 결과를 새로 저장한 평가
+    시도는 시도를 다 썼는지 보기 전에 가려, 시도 횟수에 세지 않고 다시 예약한다."""
+    if await _progressed(deps, job, progress):
+        return await reschedule(deps, job, code, AttemptCount.RETURNED)
     if deps.retry.is_exhausted(job.attempts):
         return await exhaust(deps, job, code)
     return await reschedule(deps, job, code)
 
 
-async def reschedule(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobOutcome:
+async def _progressed(deps: IndexDocumentDeps, job: Job, progress: EvaluationProgress) -> bool:
+    if progress.measured_at_claim is None:
+        return False
+    async with deps.unit_of_work.begin() as transaction:
+        run = await transaction.evaluation_runs.get(job.evaluation_run_id)
+    return run is not None and run.measured_count > progress.measured_at_claim
+
+
+async def reschedule(
+    deps: IndexDocumentDeps,
+    job: Job,
+    code: ErrorCode,
+    attempt: AttemptCount = AttemptCount.COUNTED,
+) -> JobOutcome:
     async with deps.unit_of_work.begin() as transaction:
         if job.document_id is not None:
             document = await transaction.documents.lock(job.document_id)
@@ -75,18 +97,41 @@ async def reschedule(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobO
             # 이미 끝난 실행의 작업은 다시 예약하지 않는다.
             run = await transaction.evaluation_runs.lock(job.evaluation_run_id)
             if run is None or run.status not in ACTIVE_RUN_STATUSES:
-                closed = closed_outcome(run)
+                closed = await closed_outcome(transaction, job, run)
                 await hold_attempt(transaction, job)
                 await transaction.jobs.finish(job, closed, deps.now())
                 return closed
         await hold_attempt(transaction, job)
         run_after = deps.now() + deps.retry.backoff(job.attempts)
-        if await transaction.jobs.reschedule(job, run_after, code):
+        if await transaction.jobs.reschedule(job, run_after, code, attempt):
             return JobOutcome(JobStatus.QUEUED, code)
         failed = JobOutcome(JobStatus.FAILED, code)
         outcome = await close_failed_run(transaction, job, failed, deps.now())
         await transaction.jobs.finish(job, outcome, deps.now())
         return outcome
+
+
+async def return_evaluation(deps: IndexDocumentDeps, job: Job) -> JobOutcome:
+    """종료 신호에 평가 작업을 대기 중으로 되돌린다. 실패가 아니라서 오류 코드와 백오프를
+    더하지 않고 시도 횟수에도 세지 않는다. 그 시도가 자기 일을 모두 멈춘 뒤에 부른다. 실행은
+    "평가 중"으로 남아 다시 꺼낸 시도가 남은 질의부터 잇는다. 실행이 끝났거나 삭제됐으면 작업만
+    닫는다."""
+    async with deps.unit_of_work.begin() as transaction:
+        run = await transaction.evaluation_runs.lock(job.evaluation_run_id)
+        if run is None or run.status not in ACTIVE_RUN_STATUSES:
+            closed = await closed_outcome(transaction, job, run)
+            await hold_attempt(transaction, job)
+            await transaction.jobs.finish(job, closed, deps.now())
+            return closed
+        await hold_attempt(transaction, job)
+        returned = await transaction.jobs.reschedule(
+            job, job.run_after, None, AttemptCount.RETURNED
+        )
+        if not returned:
+            # 평가의 대기 작업은 시작할 때 하나만 넣으므로, 이 작업 행을 잠근 채 되돌리지
+            # 못하는 것은 이 시도가 쓴 행이 아닐 때뿐이다.
+            raise AttemptLostError
+    return JobOutcome(JobStatus.QUEUED, None)
 
 
 async def exhaust(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobOutcome:

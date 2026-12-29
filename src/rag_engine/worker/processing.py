@@ -40,7 +40,7 @@ from uuid import UUID
 from rag_engine.adapters.log_format import log_event, log_event_fields
 from rag_engine.app.cleanup import CleanupCounts, CleanupDeps, run_cleanup
 from rag_engine.app.delete_source import delete_source_documents
-from rag_engine.app.evaluation_run_failure import close_failed_run
+from rag_engine.app.evaluation_run_failure import EvaluationProgress, close_failed_run
 from rag_engine.app.group_move import move_source_documents
 from rag_engine.app.index_document import (
     IndexDocumentDeps,
@@ -49,7 +49,11 @@ from rag_engine.app.index_document import (
     IndexTimings,
     index_document,
 )
-from rag_engine.app.job_failure import exhaust, settle_transient_failure
+from rag_engine.app.job_failure import (
+    exhaust,
+    return_evaluation,
+    settle_transient_failure,
+)
 from rag_engine.app.reconcile_knowledge_base import (
     ReconcileCounts,
     ReconcileDeps,
@@ -121,7 +125,8 @@ async def process_job(
 ) -> None:
     """꺼낸 작업 하나를 처리한다. `lease_seconds`가 `None`이면 작업 담당 기록의 기한을 늘리지 않는다
     (한 번에 끝나는 시험용이다. 작업자는 항상 그 기한을 준다). `stop`은 작업자가 받은 멈추라는
-    신호이고 백업 작업만 본다. 주지 않으면 멈추지 않는다."""
+    신호이고 백업 작업과 평가 작업이 본다. 백업 작업은 멈춰 `interrupted`로 닫고, 평가 작업은 도는
+    질의를 버리고 작업을 대기 중으로 되돌린다. 주지 않으면 멈추지 않는다."""
     started = time.perf_counter()
     log_event(
         logger,
@@ -136,7 +141,7 @@ async def process_job(
     if job.kind is JobKind.BACKUP:
         settled = await _run_backup(deps, job, stop if stop is not None else asyncio.Event())
     else:
-        settled = await _run(deps, job, lease_seconds)
+        settled = await _run(deps, job, lease_seconds, stop)
     outcome, timings = settled.outcome, settled.timings
     if outcome is not None and settled.job_row is _JobRow.PENDING:
         outcome = await _finish(deps, job, outcome)
@@ -206,21 +211,33 @@ async def _finish(deps: IndexDocumentDeps, job: Job, outcome: JobOutcome) -> Job
     return outcome
 
 
-async def _run(deps: IndexDocumentDeps, job: Job, lease_seconds: float | None) -> _Settled:
+async def _run(
+    deps: IndexDocumentDeps,
+    job: Job,
+    lease_seconds: float | None,
+    stop: asyncio.Event | None,
+) -> _Settled:
     """유스케이스를 돌려 끝난 모양을 낸다. 작업 담당 기록을 잃은 시도는 끝낼 작업 행이 이미 남의
     것이라 끝난 모양이 `None`이다. 일시 실패는 다시 예약하거나 재시도 소진으로, 어느 갈래에도 들지
     않는 예외는 `internal_error`로 재시도 소진과 같이 끝낸다. 시도를 이미 다 쓴 작업을 작업 담당
     기록 인수로 꺼낸 시도는 유스케이스를 돌리지 않고 `worker_lost`로 재시도 소진과 같이 끝낸다.
     실패한 시도도 그때까지의 지연을 싣는다."""
     timer = IndexTimer()
+    progress = EvaluationProgress()
     if deps.retry.is_overrun(job.attempts):
         return await _settle(deps, job, timer, ErrorCode.WORKER_LOST, exhaust)
     try:
-        result: IndexResult = await _dispatch(deps, job, timer, lease_seconds)
+        result: IndexResult = await _dispatch(deps, job, timer, lease_seconds, progress, stop)
     except AttemptLostError:
         return _Settled(None, timer.timings())
     except TransientFailure as failure:
-        return await _settle(deps, job, timer, failure.code, settle_transient_failure)
+        return await _settle(
+            deps,
+            job,
+            timer,
+            failure.code,
+            lambda deps, job, code: settle_transient_failure(deps, job, code, progress),
+        )
     except RagEngineError as error:
         return _Settled(JobOutcome(JobStatus.FAILED, error.code), timer.timings())
     except Exception as error:  # 어느 갈래에도 들지 않는 예외는 `internal_error`다
@@ -275,7 +292,12 @@ def _log_crashed(job: Job, error: Exception) -> None:
 
 
 async def _dispatch(
-    deps: IndexDocumentDeps, job: Job, timer: IndexTimer, lease_seconds: float | None
+    deps: IndexDocumentDeps,
+    job: Job,
+    timer: IndexTimer,
+    lease_seconds: float | None,
+    progress: EvaluationProgress,
+    stop: asyncio.Event | None,
 ) -> IndexResult:
     """작업의 종류로 유스케이스를 고른다. 색인 작업은 `index_document`, 동기화 작업은
     `sync_source`, 원천 삭제 작업은 `delete_source_documents`, 원천 복구 작업은
@@ -332,9 +354,48 @@ async def _dispatch(
         _log_reconcile(job, reconciled)
         return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
     if job.kind is JobKind.RUN_EVALUATION:
-        outcome = await _leased(deps, job, lease_seconds, lambda: run_evaluation(deps, job))
+        outcome = await _leased(
+            deps, job, lease_seconds, lambda: _evaluate(deps, job, progress, stop)
+        )
         return IndexResult(outcome=outcome, timings=timer.timings())
     raise RuntimeError("이 작업자가 처리하지 못하는 종류의 작업이다")
+
+
+async def _evaluate(
+    deps: IndexDocumentDeps,
+    job: Job,
+    progress: EvaluationProgress,
+    stop: asyncio.Event | None,
+) -> JobOutcome:
+    """평가를 돌리다가 종료 신호가 서면, 돌던 질의를 기다리지 않고 취소한 뒤 작업을 대기 중으로
+    되돌린다. 취소가 닿기 전에 끝난 결과는 버리지 않는다."""
+    if stop is None:
+        return await run_evaluation(deps, job, progress)
+    work = asyncio.create_task(run_evaluation(deps, job, progress))
+    stopping = asyncio.create_task(stop.wait())
+    try:
+        await asyncio.wait({work, stopping}, return_when=asyncio.FIRST_COMPLETED)
+        if work.done():
+            return work.result()
+        work.cancel()
+        await asyncio.gather(work, return_exceptions=True)
+        if not work.cancelled():
+            error = work.exception()
+            if error is None:
+                return work.result()
+            # 멈추는 중에 난 오류다. 다시 꺼낸 시도가 같은 일을 하므로 작업을 되돌린다.
+            log_event(
+                logger,
+                "evaluation_stop_error",
+                level=logging.WARNING,
+                request_id=job.request_id,
+                exception=error,
+            )
+        return await return_evaluation(deps, job)
+    finally:
+        work.cancel()
+        stopping.cancel()
+        await asyncio.gather(work, stopping, return_exceptions=True)
 
 
 def _cleanup_deps(deps: IndexDocumentDeps) -> CleanupDeps:

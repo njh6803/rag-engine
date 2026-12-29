@@ -3,6 +3,7 @@
 서버는 `TeiStub`이고 리랭커는 점수를 정해 주는 가짜다.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -180,8 +181,34 @@ def worker_deps(
     )
 
 
-async def process(deps: IndexDocumentDeps, job: Job) -> None:
-    await process_job(deps, job, lease_seconds=LEASE_SECONDS)
+async def process(deps: IndexDocumentDeps, job: Job, *, stop: asyncio.Event | None = None) -> None:
+    await process_job(deps, job, lease_seconds=LEASE_SECONDS, stop=stop)
+
+
+async def process_until_stopped(
+    pipeline: Pipeline,
+    job: Job,
+    *,
+    before_stop: Callable[[], Awaitable[None]] | None = None,
+    hang_on_call: int = 1,
+) -> None:
+    """리랭커가 `hang_on_call`번째 부름에서 끝내 답하지 않는 동안 종료 신호를 주고, 작업자가
+    돌아올 때까지 기다린다. `before_stop`은 신호를 주기 전에 끼어들 일이다. 리랭커의 답은 풀어
+    주지 않는다. 마지막의 기다림 한도는 걸린 시간의 판정이 아니라 멈춰 버린 시험을 끊는 것이다."""
+    stop = asyncio.Event()
+    reranker = FakeReranker()
+
+    async def hang() -> None:
+        if reranker.calls == hang_on_call:
+            if before_stop is not None:
+                await before_stop()
+            stop.set()
+            await asyncio.Event().wait()
+
+    reranker.act = hang
+    deps = worker_deps(pipeline, Reranking(reranker))
+    async with asyncio.timeout(60):
+        await process(deps, job, stop=stop)
 
 
 async def run_queued(pipeline: Pipeline, reranking: Reranking | None = None) -> None:

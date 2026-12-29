@@ -2,7 +2,9 @@
 때").
 
 처음 꺼낸 시도가 색인 버전과 지식베이스 설정을 실행에 적고, 질의를 하나씩 재며 결과를 저장한다.
-기한이 끝나 다시 꺼낸 시도는 결과가 없는 질의부터 잇는다. 결과를 저장하거나 실행을 닫는 작업 단위는
+다시 꺼낸 시도는 결과가 없는 질의부터 잇는다. 그때의 리랭커 모델과 후보 수가 적힌 것과 다르면
+더 재지 않고 `evaluation_settings_changed`로 실패로 닫고, 최소 점수는 견주지 않고 적힌 값을 쓴다.
+결과를 저장하거나 실행을 닫는 작업 단위는
 모두 실행 행을 먼저 잠그고 마지막에 작업 행을 잠가, 작업 담당 기록을 잃은 시도가 쓰지 못하게 한다.
 저장할 때마다 지식베이스의 현재 색인 버전이 적힌 것과 같은지 보고, 다르면 `index_version_changed`로
 실패로 닫는다. 작업 행도 이 유스케이스가 끝낸다.
@@ -31,7 +33,7 @@ from rag_engine.app.eval_run import (
     open_evaluator,
 )
 from rag_engine.app.eval_stages import Stage
-from rag_engine.app.evaluation_run_failure import closed_outcome
+from rag_engine.app.evaluation_run_failure import EvaluationProgress, closed_outcome
 from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.evidence_check import assess_evidence
 from rag_engine.app.index_document import IndexDocumentDeps
@@ -86,13 +88,16 @@ class _Attempt:
     version_id: UUID
 
 
-async def run_evaluation(deps: IndexDocumentDeps, job: Job) -> JobOutcome:
+async def run_evaluation(
+    deps: IndexDocumentDeps, job: Job, progress: EvaluationProgress
+) -> JobOutcome:
     """평가 작업 하나를 끝까지 돌리고 작업 행을 닫은 상태를 낸다. 작업 담당 기록을 잃었으면
-    `AttemptLostError`, 임베딩이나 리랭커의 일시 실패면 `TransientFailure`를 올린다."""
+    `AttemptLostError`, 임베딩이나 리랭커의 일시 실패면 `TransientFailure`를 올린다. 실행을
+    잡을 때 저장돼 있던 결과의 수를 `progress`에 적는다."""
     tools = deps.evaluation
     if tools is None:
         raise RuntimeError("이 작업자는 평가를 돌릴 수단을 받지 못했다")
-    claimed = await _claim(deps, job, tools)
+    claimed = await _claim(deps, job, tools, progress)
     if isinstance(claimed, JobOutcome):
         return claimed
     reranker = _reranker(claimed, tools) if claimed.run.rerank else None
@@ -111,7 +116,7 @@ async def run_evaluation(deps: IndexDocumentDeps, job: Job) -> JobOutcome:
 
 
 async def _claim(
-    deps: IndexDocumentDeps, job: Job, tools: EvaluationTools
+    deps: IndexDocumentDeps, job: Job, tools: EvaluationTools, progress: EvaluationProgress
 ) -> _Claimed | JobOutcome:
     """실행 행을 잠그고 돌기 시작한다. 처음이면 설정을 적고, 다시 꺼낸 시도면 적힌 설정을 쓴다.
     더 돌 것이 없으면 작업을 닫고 그 상태를 낸다."""
@@ -119,8 +124,10 @@ async def _claim(
     async with deps.unit_of_work.begin() as transaction:
         run = await transaction.evaluation_runs.lock(run_id)
         if run is None or run.status not in ACTIVE_RUN_STATUSES:
-            return await _finish(transaction, job, closed_outcome(run), deps.now())
+            closed = await closed_outcome(transaction, job, run)
+            return await _finish(transaction, job, closed, deps.now())
         await hold_attempt(transaction, job)
+        progress.measured_at_claim = run.measured_count
         if run.rerank and tools.reranker_url is None:
             return await _fail(
                 transaction, job, run_id, ErrorCode.RERANKER_NOT_INSTALLED, deps.now()
@@ -136,6 +143,10 @@ async def _claim(
         version = await catalog.get_index_version(current_id)
         if version is None:
             raise RuntimeError("지식베이스의 현재 색인 버전이 없다")
+        if settings is not None and _settings_changed(run, settings, knowledge_base, tools):
+            return await _fail(
+                transaction, job, run_id, ErrorCode.EVALUATION_SETTINGS_CHANGED, deps.now()
+            )
         if settings is None:
             settings = await _settings(transaction, run, knowledge_base, version, tools)
             evaluation_set = await transaction.evaluation_sets.get(run.eval_set_id)
@@ -165,20 +176,41 @@ async def _settings(
     version: IndexVersion,
     tools: EvaluationTools,
 ) -> RunSettings:
-    """돌기 시작할 때의 색인 버전과 설정. 리랭크를 잰 실행은 실제로 쓰는 모델을 적는다."""
+    """돌기 시작할 때의 색인 버전과 설정."""
     numbers = version_numbers(await transaction.catalog.list_index_versions(knowledge_base.id))
-    model = knowledge_base.reranker_model if knowledge_base.reranker_enabled else None
-    if run.rerank:
-        model = knowledge_base.reranker_model or tools.reranker_model
     return RunSettings(
         index_version_id=version.id,
         index_version_number=numbers[version.id],
         chunking=asdict(version.chunking),
         embedding_model=version.embedding_model,
         reranker_enabled=knowledge_base.reranker_enabled,
-        reranker_model=model,
+        reranker_model=_reranker_model(run, knowledge_base, tools),
         min_score=knowledge_base.min_score,
         candidates=tools.candidates,
+    )
+
+
+def _reranker_model(
+    run: EvaluationRun, knowledge_base: KnowledgeBase, tools: EvaluationTools
+) -> str | None:
+    """실행에 적는 리랭커 모델. 리랭크를 잰 실행은 실제로 쓰는 모델이다."""
+    if run.rerank:
+        return knowledge_base.reranker_model or tools.reranker_model
+    return knowledge_base.reranker_model if knowledge_base.reranker_enabled else None
+
+
+def _settings_changed(
+    run: EvaluationRun,
+    recorded: RunSettings,
+    knowledge_base: KnowledgeBase,
+    tools: EvaluationTools,
+) -> bool:
+    """이어 도는 시도의 리랭커 모델이나 후보 수가 실행에 적힌 것과 다른가. 리랭크를 재는 실행에서
+    다르면 앞의 질의와 뒤의 질의가 다른 값으로 재져 한 숫자로 합쳐진다. 재지 않는 실행도 명세대로
+    똑같이 견준다. 최소 점수는 이미 잰 순위에서 줄을 거르는 데만 쓰여 견주지 않는다."""
+    return (recorded.reranker_model, recorded.candidates) != (
+        _reranker_model(run, knowledge_base, tools),
+        tools.candidates,
     )
 
 
@@ -349,7 +381,8 @@ async def _hold_run(transaction: Transaction, attempt: _Attempt) -> JobOutcome |
     now = attempt.deps.now()
     run = await transaction.evaluation_runs.lock(attempt.run_id)
     if run is None or run.status not in ACTIVE_RUN_STATUSES:
-        return await _finish(transaction, attempt.job, closed_outcome(run), now)
+        closed = await closed_outcome(transaction, attempt.job, run)
+        return await _finish(transaction, attempt.job, closed, now)
     await hold_attempt(transaction, attempt.job)
     knowledge_base = await transaction.catalog.get_knowledge_base_by_id(run.knowledge_base_id)
     if knowledge_base is None:
