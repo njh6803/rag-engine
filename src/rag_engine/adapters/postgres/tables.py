@@ -1,4 +1,4 @@
-"""표 서른의 정의(SQLAlchemy Core). 색인 형식의 원천은 alembic 마이그레이션이고 이 파일은 그
+"""표 서른하나의 정의(SQLAlchemy Core). 색인 형식의 원천은 alembic 마이그레이션이고 이 파일은 그
 모양을 코드에 둔다.
 
 칸과 제약은 명세 "데이터 모델과 스키마" 절이다. 마이그레이션과 표·칸의 이름, 널 허용, 색인·유일·
@@ -220,6 +220,28 @@ document_index_states = sa.Table(
     sa.Column("error_code", sa.Text),
     sa.Column("updated_at", _timestamp(), nullable=False),
     sa.CheckConstraint("status IN ('pending', 'indexed', 'failed')", name="status"),
+)
+
+# 재색인에서 새 조각을 만들지 못한 문서다(마이그레이션 0015). 색인 상태의 행에 적지 않는 것은 문서를
+# 다시 맡을 때 앞의 실패가 적힌 행을 지우기 때문이다.
+reindex_misses = sa.Table(
+    "reindex_misses",
+    metadata,
+    sa.Column(
+        "document_id",
+        sa.Uuid,
+        sa.ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    sa.Column(
+        "index_version_id",
+        sa.Uuid,
+        sa.ForeignKey("index_versions.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    sa.Column("content_hash", sa.Text, nullable=False),
+    sa.Column("by_model", sa.Boolean, nullable=False),
+    sa.Index("ix_reindex_misses_index_version_id", "index_version_id"),
 )
 
 

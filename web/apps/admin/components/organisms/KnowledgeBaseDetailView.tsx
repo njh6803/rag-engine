@@ -1,7 +1,7 @@
 "use client";
 
 // 지식베이스 하나의 본문(group-kb 명세 "화면", 그려 둔 보드 kb-page, kb-reindex, kb-default). 경로 줄, 제목과 "기본" 표지와 설명과
-// UUID, 색인(재색인 경고나 진행 줄, 현재 색인 버전과 문서와 조각의 수와 마지막 재색인, 재색인 기록), 든 그룹, 설정, 설치가 정하는 것,
+// UUID, 색인(진행 줄이나 알림 하나, 현재 색인 버전과 문서와 조각의 수와 마지막 재색인, 재색인 기록), 든 그룹, 설정, 설치가 정하는 것,
 // 삭제가 위에서 아래로 한 열로 선다. 설정 절은 이름, 설명, 청킹(전략, 조각 최대 크기, 겹침), 리랭커 사용, 최소 점수 기본값, LLM 으로
 // 내보내기 허용(eval-screen 보드 kb-export)을 고치는 칸과 "저장", "되돌리기"를 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기"
 // 단추(티켓 08)와 그룹마다의 "빼기" 단추(티켓 09), 삭제 절의 "지식베이스 삭제"
@@ -30,7 +30,8 @@ import {
   strategyLabel,
 } from "../../format/knowledgeBases";
 import { lastReindexFact, reindexHistoryOf } from "../../format/reindexHistory";
-import { count } from "../../format/time";
+import { keptReindexOf, keptTitle, remainingMissesOf } from "../../format/reindexNotice";
+import { count, monthDayTime } from "../../format/time";
 import { DefaultBadge } from "../atoms/DefaultBadge";
 import { CopyUuid } from "../molecules/CopyUuid";
 import { FailureAlert } from "../molecules/FailureAlert";
@@ -102,8 +103,45 @@ function LastReindex({ knowledgeBase }: { readonly knowledgeBase: KnowledgeBaseD
   );
 }
 
-/** 재색인이 필요하다는 경고와 "재색인 시작" 단추. 재색인이 돌고 있으면 서지 않는다(진행 줄이 선다). */
-function ReindexWarning({
+/** 색인 절의 알림 상자 하나. 왼쪽 아이콘, 제목과 글, 오른쪽의 단추나 링크다(보드 9a, 9c, 9d, 9f). */
+function Notice({
+  severity,
+  title,
+  action,
+  children,
+}: {
+  readonly severity: "danger" | "warning";
+  readonly title: string;
+  readonly action: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const danger = severity === "danger";
+  return (
+    <div
+      role="status"
+      className={`flex flex-wrap items-start gap-3 rounded-l border bg-bg-raised px-4 py-3 ${danger ? "border-danger/45" : "border-warning/45"}`}
+    >
+      <span className={`mt-1 inline-flex ${danger ? "text-danger" : "text-warning"}`}>
+        <Icon
+          name={danger ? "circle-x" : "triangle-alert"}
+          size="16"
+          label={danger ? "위험" : "경고"}
+        />
+      </span>
+      <div className="flex min-w-cell-max flex-1 flex-col gap-1">
+        <span className="text-body font-semibold">{title}</span>
+        <span className="text-small text-text-muted">{children}</span>
+      </div>
+      <div className="shrink-0 self-center">{action}</div>
+    </div>
+  );
+}
+
+/**
+ * 진행 줄이 없을 때 색인 절에 서는 알림 하나(qdrant-search 명세 "화면: 지식베이스"). 옛 색인을 그대로 씀, 다시 색인해야 함, 남은 실패의
+ * 차례로 처음 맞는 것만 선다. 앞의 둘은 "재색인 시작" 단추를 가진다.
+ */
+function IndexNotice({
   knowledgeBase,
   pending,
   onStart,
@@ -112,28 +150,45 @@ function ReindexWarning({
   readonly pending: boolean;
   readonly onStart: () => void;
 }) {
-  const text = reindexWarningText(knowledgeBase);
-  if (text === null) {
+  const start = (
+    <Button variant="secondary" disabled={pending} onClick={onStart}>
+      재색인 시작
+    </Button>
+  );
+  const kept = keptReindexOf(knowledgeBase, knowledgeBase.installation);
+  if (kept !== null) {
+    return (
+      <Notice severity={kept.severity} title={keptTitle(kept)} action={start}>
+        <Mono>{monthDayTime(kept.finishedAt)}</Mono>
+        {`에 끝났습니다. ${kept.body}`}
+      </Notice>
+    );
+  }
+  const needed = reindexWarningText(knowledgeBase);
+  if (needed !== null) {
+    return (
+      <Notice severity="warning" title="다시 색인해야 합니다" action={start}>
+        {needed}
+      </Notice>
+    );
+  }
+  const misses = remainingMissesOf(knowledgeBase);
+  if (misses === null) {
     return null;
   }
   return (
-    <div
-      role="status"
-      className="flex flex-wrap items-start gap-3 rounded-l border border-warning/45 bg-bg-raised px-4 py-3"
+    <Notice
+      severity="warning"
+      title={misses.title}
+      action={
+        <Link href="/documents" className="whitespace-nowrap text-body text-accent hover:text-text">
+          문서 보기
+        </Link>
+      }
     >
-      <span className="mt-1 inline-flex text-warning">
-        <Icon name="triangle-alert" size="16" label="경고" />
-      </span>
-      <div className="flex min-w-cell-max flex-1 flex-col gap-1">
-        <span className="text-body font-semibold">다시 색인해야 합니다</span>
-        <span className="text-small text-text-muted">{text}</span>
-      </div>
-      <div className="shrink-0 self-center">
-        <Button variant="secondary" disabled={pending} onClick={onStart}>
-          재색인 시작
-        </Button>
-      </div>
-    </div>
+      <Mono>{monthDayTime(misses.finishedAt)}</Mono>
+      {`에 끝났습니다. ${misses.body}`}
+    </Notice>
   );
 }
 
@@ -446,7 +501,7 @@ export function KnowledgeBaseDetailView({
         {building ? (
           <ReindexProgress knowledgeBase={knowledgeBase} />
         ) : (
-          <ReindexWarning
+          <IndexNotice
             knowledgeBase={knowledgeBase}
             pending={reindexPending}
             onStart={onStartReindex}
