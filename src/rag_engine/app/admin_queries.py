@@ -13,6 +13,7 @@
 from dataclasses import dataclass, replace
 from uuid import UUID
 
+from rag_engine.app.live_versions import model_changed
 from rag_engine.domain.entities import (
     Document,
     DocumentNotice,
@@ -36,7 +37,8 @@ class IndexReport:
     색인 상태 행이 없다. `chunk_count`와 `old_settings`는 색인 상태가 아니라 지금 있는 조각에서
     읽는다. 다시 수집을 맡으면 앞의 실패 상태가 지워지거나 `pending`과 조각 수 0으로 바뀔 수 있기
     때문이다. `missing_by_model`은 조각이 없는 것이 임베딩 모델을 바꾼 재색인 때문이고 그 뒤로
-    내용이 바뀌지 않았다는 뜻이다."""
+    내용이 바뀌지 않았다는 뜻이다. `model_changed`는 현재 버전을 만든 모델이나 차원이 지금 설치의
+    것과 달라 그 지식베이스의 검색이 질의를 임베딩하지 못할 수 있다는 뜻이다."""
 
     knowledge_base_id: UUID
     knowledge_base: str
@@ -46,6 +48,7 @@ class IndexReport:
     error_code: ErrorCode | None
     old_settings: bool
     missing_by_model: bool
+    model_changed: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,17 +203,28 @@ async def document_report(transaction: Transaction, document: Document) -> Docum
     )
 
 
+def row_overall_status(document: Document) -> OverallStatus | None:
+    """색인 상태와 작업을 읽지 않아도 문서 행만으로 정해지는 화면의 문서 상태. 행만으로 정할 수
+    없으면 None이다. 지운 원천의 문서는 부르는 쪽이 `deleted_at`을 채워서 넘기거나 먼저 거른다."""
+    if document.deleted_at is not None:
+        return OverallStatus.DELETED
+    if document.status is DocumentStatus.FAILED:
+        return OverallStatus.FAILED
+    if document.status is DocumentStatus.SKIPPED:
+        return OverallStatus.SKIPPED
+    return None
+
+
 def _overall_status(
     document: Document, indexes: tuple[IndexReport, ...], *, job_active: bool
 ) -> tuple[OverallStatus, ErrorCode | None]:
     """화면이 보일 문서 상태와, 실패일 때 그 사유. 먼저 맞는 것이 값이다. 같은 규칙을 SQL로 옮긴
     것이 문서 목록의 상태 거르기(`adapters/postgres/overall_status.py`)다."""
-    if document.deleted_at is not None:
-        return OverallStatus.DELETED, None
-    if document.status is DocumentStatus.FAILED:
-        return OverallStatus.FAILED, document.error_code or ErrorCode.INTERNAL_ERROR
-    if document.status is DocumentStatus.SKIPPED:
-        return OverallStatus.SKIPPED, None
+    settled = row_overall_status(document)
+    if settled is OverallStatus.FAILED:
+        return settled, document.error_code or ErrorCode.INTERNAL_ERROR
+    if settled is not None:
+        return settled, None
     if document.status is DocumentStatus.RECEIVED:
         return (OverallStatus.INGESTING if job_active else OverallStatus.WAITING), None
     visible = _visible_indexes(indexes)
@@ -238,14 +252,18 @@ def _notice(
     indexes: tuple[IndexReport, ...], overall_status: OverallStatus
 ) -> DocumentNotice | None:
     """상태 아래 한 줄의 갈래. 먼저 맞는 것이 값이다. 검색이 보는 버전(`_visible_indexes`)의 조각만
-    본다. 지운 문서는 `indexes`가 비어 있어 값이 없다."""
+    본다. 지운 문서는 `indexes`가 비어 있어 값이 없다. 모델이 바뀐 지식베이스에 기대어 검색된다고는
+    말하지 않는다. 옛 설정의 조각은 모델이 그대로인 지식베이스의 것만 세고, "검색은 그대로"는 바뀐
+    곳이 하나라도 있으면 내지 않는다."""
     visible = _visible_indexes(indexes)
     failed = overall_status is OverallStatus.FAILED
     if failed and (not visible or any(index.chunk_count == 0 for index in visible)):
         return DocumentNotice.NOT_SEARCHABLE
-    if any(index.old_settings for index in visible):
+    if any(index.old_settings and not index.model_changed for index in visible):
         return DocumentNotice.OLD_SETTINGS
-    return DocumentNotice.STILL_SEARCHABLE if failed else None
+    if failed and not any(index.model_changed for index in visible):
+        return DocumentNotice.STILL_SEARCHABLE
+    return None
 
 
 def _building_last(version: IndexVersion) -> bool:
@@ -279,6 +297,8 @@ async def _indexes(transaction: Transaction, document: Document) -> tuple[IndexR
                     error_code=None if state is None else state.error_code,
                     old_settings=chunks.old_settings,
                     missing_by_model=missing_by_model,
+                    model_changed=version.status is IndexVersionStatus.CURRENT
+                    and model_changed(knowledge_base, version),
                 )
             )
     return tuple(reports)

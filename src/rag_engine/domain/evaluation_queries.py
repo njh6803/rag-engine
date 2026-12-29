@@ -4,7 +4,8 @@
 규칙은 질의의 글(`checked_query`), 꼬리표 하나(`checked_tag`), 기대 근거 하나(`checked_evidence`)를
 보는 함수와, 그 셋을 모아 합치고 개수를 세는 `normalize_query_content`다. 질의, 글귀, 꼬리표는
 유니코드 정규화(NFC)를 하고 앞뒤 공백을 떼어 저장한다. 문서 키는 원천이 준 글자 그대로가 문서를
-가리키므로 고치지 않는다. 저장할 수 없는 글자(널 문자, 짝 없는 서로게이트)는 어느 칸에서도 거절한다.
+가리키므로 고치지 않는다. 정리해도 상한 안에 들 수 없게 긴 글은 정규화를 하지 않고 거절한다
+(`tidy_text`). 저장할 수 없는 글자(널 문자, 짝 없는 서로게이트)는 어느 칸에서도 거절한다.
 거절하는 글은 받은 값을 되울리지 않는다(원칙 V).
 
 지문은 질의의 글과 기대 근거로 정하는 값이다. 문체와 꼬리표, 근거를 적은 차례는 들지 않는다.
@@ -29,6 +30,8 @@ MAX_EVIDENCE: Final = 20
 MAX_PAGE: Final = 2**31 - 1
 
 _SURROGATE_CATEGORY: Final = "Cs"
+# NFC가 글자 수를 가장 많이 줄이는 배수. 유니코드의 글자 하나는 풀어(NFD) 많아야 네 글자다.
+MAX_NFC_SHRINK: Final = 4
 
 _QUERY_RULE: Final = f"질의는 1자 이상 {QUERY_MAX_LENGTH}자 이하로 적는다"
 _PASSAGE_RULE: Final = f"글귀는 1자 이상 {PASSAGE_MAX_LENGTH}자 이하로 적는다"
@@ -137,14 +140,14 @@ def normalize_query_content(
 
 
 def checked_query(raw: str) -> str:
-    text = tidy_text(raw)
+    text = tidy_text(raw, QUERY_MAX_LENGTH)
     if not 1 <= len(text) <= QUERY_MAX_LENGTH or not is_storable(text):
         raise InvalidQueryValue(("query",), _QUERY_RULE)
     return text
 
 
 def checked_tag(raw: str) -> str:
-    tag = tidy_text(raw)
+    tag = tidy_text(raw, TAG_MAX_LENGTH)
     broken = "," in tag or len(tag.splitlines()) > 1 or not is_storable(tag)
     if not 1 <= len(tag) <= TAG_MAX_LENGTH or broken:
         raise InvalidQueryValue((), _TAG_RULE)
@@ -153,7 +156,7 @@ def checked_tag(raw: str) -> str:
 
 def tidy_filter_tag(raw: str) -> str:
     """목록을 거를 때 적은 꼬리표를 저장한 꼬리표와 같은 꼴로 만든다."""
-    return tidy_text(raw)
+    return tidy_text(raw, TAG_MAX_LENGTH)
 
 
 def checked_evidence(raw: ExpectedEvidence) -> ExpectedEvidence:
@@ -166,7 +169,7 @@ def checked_evidence(raw: ExpectedEvidence) -> ExpectedEvidence:
     passage: str | None = None
     page: int | None = None
     if raw.kind is EvidenceKind.PASSAGE:
-        passage = tidy_text(raw.passage or "")
+        passage = tidy_text(raw.passage or "", PASSAGE_MAX_LENGTH)
         if not 1 <= len(passage) <= PASSAGE_MAX_LENGTH or not is_storable(passage):
             raise InvalidQueryValue(("passage",), _PASSAGE_RULE)
     elif raw.kind is EvidenceKind.PAGE:
@@ -209,9 +212,19 @@ def _checked_evidence_list(raw: Sequence[ExpectedEvidence]) -> tuple[ExpectedEvi
     return merged
 
 
-def tidy_text(raw: str) -> str:
-    """질의, 글귀, 꼬리표를 저장하기 전에 다듬는 방식(NFC, 앞뒤 공백)."""
-    return unicodedata.normalize("NFC", raw).strip()
+def tidy_text(raw: str, max_length: int) -> str:
+    """질의, 글귀, 꼬리표를 저장하기 전에 다듬는 방식(앞뒤 공백, NFC). `max_length`는 다듬은 글의
+    상한이다.
+
+    정리해도 상한 안에 들 수 없게 긴 글은 NFC를 하지 않고 앞뒤 공백만 뗀다. 순서가 어긋난 결합
+    문자가 길게 이어진 글의 NFC는 파이썬의 판에 따라 글자 수의 제곱만큼 걸리기 때문이다(프로브
+    `.scratch/eval-screen/probes/nfc-long-cells/`). 돌려주는 글은 `max_length`보다 길어서 길이
+    검사를 지나지 못하고, 저장한 값과 견주면 같은 것이 없다.
+    """
+    stripped = raw.strip()
+    if len(stripped) > max_length * MAX_NFC_SHRINK:
+        return stripped
+    return unicodedata.normalize("NFC", stripped)
 
 
 def is_storable(text: str) -> bool:

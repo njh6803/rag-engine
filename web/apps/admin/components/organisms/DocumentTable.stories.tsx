@@ -37,6 +37,7 @@ const DOCUMENTS = [
         error_code: null,
         old_settings: false,
         missing_by_model: false,
+        model_changed: false,
       },
     ],
   }),

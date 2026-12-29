@@ -1,0 +1,140 @@
+# qdrant-search 티켓 06의 서버 시험이 무엇을 재는지 보는 변이 표. 조건 하나하나를 망가뜨리면 시험이 실패하는지 본다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "묶음을 문서 하나씩 잠그며 지식베이스까지 잡는다"
+tests = ["tests/app/test_lock_order_overlaps.py", "-k", "모두_다시_수집"]
+expect = "red"
+expect_output = ["""At index 1 diff: '실패 40P01' != '성공'"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reingest_failed_documents.py"
+old = '''        documents = await _lock_documents(transaction, ids)
+        await _lock_knowledge_bases(transaction, documents)
+        for document in documents:
+'''
+new = '''        for document_id in ids:
+            document = await transaction.documents.lock(document_id)
+            if document is None:
+                continue
+            await _lock_knowledge_bases(transaction, [document])
+'''
+
+[[mutation]]
+name = "잠근 뒤에 실패인지 다시 보지 않는다"
+tests = ["tests/app/test_reingest_failed_documents.py", "-k", "두_번_함께"]
+expect = "red"
+expect_output = ["""At index 1 diff: FailedReingestion(reingested=3, remaining=0) != FailedReingestion(reingested=0, remaining=0)"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reingest_failed_documents.py"
+old = '''accepted=(OverallStatus.FAILED,)'''
+new = '''accepted=tuple(OverallStatus)'''
+
+[[mutation]]
+name = "묶음으로 나눠 커밋하지 않는다"
+tests = ["tests/app/test_reingest_failed_documents.py", "-k", "도중에_끊겨도"]
+expect = "red"
+expect_output = ["""DID NOT RAISE TransientFailure"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reingest_failed_documents.py"
+old = '''for batch in batched(ids, batch_size):'''
+new = '''for batch in batched(ids, len(ids) + 1):'''
+
+[[mutation]]
+name = "시간 한도를 보지 않는다"
+tests = ["tests/app/test_reingest_failed_documents.py", "-k", "시간_한도"]
+expect = "red"
+expect_output = ["""At index 0 diff: FailedReingestion(reingested=5, remaining=0) != FailedReingestion(reingested=2, remaining=3)"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reingest_failed_documents.py"
+old = '''time.monotonic() - started >= time_limit'''
+new = '''time.monotonic() - started >= time_limit + 1000'''
+
+[[mutation]]
+name = "거절된 문서를 건너뛰지 않는다"
+tests = ["tests/app/test_reingest_failed_documents.py", "-k", "원천이_지워진"]
+expect = "red"
+expect_output = ["""RequestError: 지운 원천이다"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reingest_failed_documents.py"
+old = '''            except RequestError:'''
+new = '''            except KeyError:'''
+
+[[mutation]]
+name = "지식베이스 이름의 거꾸로 차례로 까닭을 고른다"
+tests = ["tests/app/test_dashboard_failed_documents.py"]
+expect = "red"
+expect_output = ["""{<ErrorCode.PARSE_FAILED: 'parse_failed'>: 4} != {<ErrorCode.PARSE_FAILED: 'parse_failed'>: 3}"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                    seen.c.knowledge_base.collate("C"),'''
+new = '''                    seen.c.knowledge_base.collate("C").desc(),'''
+
+[[mutation]]
+name = "내용이 바뀐 문서도 모델 때문이라고 한다"
+tests = ["tests/app/test_dashboard_failed_documents.py"]
+expect = "red"
+expect_output = ["""AssertionError: assert not True"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                misses.c.content_hash == documents.c.content_hash,
+                misses.c.by_model,
+            ),
+        )
+'''
+new = '''                misses.c.by_model,
+            ),
+        )
+'''
+
+[[mutation]]
+name = "빠진 곳 하나만 모델 때문이어도 모델 때문이라고 한다"
+tests = ["tests/app/test_dashboard_failed_documents.py"]
+expect = "red"
+expect_output = ["""At index 1 diff: True != False"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''            sa.not_(sa.func.bool_or(sa.and_(without_chunks, ~seen.c.by_model))),'''
+new = '''            sa.func.bool_or(sa.and_(without_chunks, seen.c.by_model)),'''
+
+[[mutation]]
+name = "볼 버전이 없는 문서를 검색된다고 센다"
+tests = ["tests/app/test_dashboard_failed_documents.py"]
+expect = "red"
+expect_output = ["""At index 0 diff: 5 != 4"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''sa.and_(visible > 0, sa.not_(sa.func.bool_or(without_chunks)))'''
+new = '''sa.and_(visible >= 0, sa.not_(sa.func.bool_or(without_chunks)))'''
+
+[[mutation]]
+name = "까닭을 다섯에서 자르지 않는다"
+tests = ["tests/app/test_dashboard_failed_documents.py"]
+expect = "red"
+expect_output = ["""Left contains 2 more items, first extra item: FailureReason(error_code=<ErrorCode.PARSE_FAILED"""]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_dashboard.py"
+old = '''LISTED_REASONS: Final = 5'''
+new = '''LISTED_REASONS: Final = 50'''
+
+[[mutation]]
+name = "문서 행으로 상태가 정해져도 색인 상태를 읽는다"
+tests = ["tests/app/test_reingest_failed_documents.py", "-k", "색인_상태를_읽지_않고"]
+expect = "red"
+expect_output = ["""Left contains one more item: UUID("""]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reingest_document.py"
+old = '''    status = row_overall_status(document)
+'''
+new = '''    status = None
+'''

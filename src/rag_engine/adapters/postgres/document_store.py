@@ -38,6 +38,7 @@ from rag_engine.domain.entities import (
     IndexStateStatus,
     IndexVersionStatus,
     JobStatus,
+    OverallStatus,
     SkipReason,
 )
 from rag_engine.domain.errors import DocumentAlreadyExistsError, ErrorCode
@@ -391,6 +392,15 @@ class PostgresDocumentStore:
             .where(*self._query_conditions(query))
         )
         return 0 if count is None else count
+
+    async def list_ids_with_overall_status(self, status: OverallStatus) -> list[UUID]:
+        documents = tables.documents
+        rows = await self._connection.scalars(
+            sa.select(documents.c.id)
+            .where(overall_statuses_condition((status,)))
+            .order_by(documents.c.modified_at, documents.c.id)
+        )
+        return list(rows)
 
     async def list_undeleted_ids_of_source(self, source_id: UUID, limit: int) -> list[UUID]:
         documents = tables.documents

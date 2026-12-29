@@ -74,6 +74,7 @@ from rag_engine.domain.entities import (
     DocumentContent,
     DocumentCounts,
     DocumentQuery,
+    FailedDocumentTally,
     FailureTally,
     FailureTotals,
     Group,
@@ -87,6 +88,7 @@ from rag_engine.domain.entities import (
     JobStatus,
     JsonValue,
     KnowledgeBase,
+    OverallStatus,
     ReindexMisses,
     ReindexOutcome,
     SearchCandidates,
@@ -546,6 +548,11 @@ class DocumentStore(Protocol):
         지우기 전에 부른다."""
         ...
 
+    async def list_ids_with_overall_status(self, status: OverallStatus) -> list[UUID]:
+        """화면의 문서 상태가 `status`인 문서의 ID를 모두, 고친 시각이 오래된 것부터(같으면 ID 순)
+        낸다. 고르는 규칙은 문서 목록을 그 상태로 거를 때와 같다."""
+        ...
+
     async def count_live_documents(self, knowledge_base_id: UUID) -> int:
         """그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수. 문서의 원천이 지워졌으면
         문서 행이 그대로여도 센 수에 들지 않는다. 색인 상태와 상관없다."""
@@ -770,6 +777,12 @@ class VectorIndex(Protocol):
     async def count_reindex_misses(self, index_version_id: UUID) -> ReindexMisses:
         """그 버전의 목록에 있고 지금 그 버전에서 실패인 문서를 센다. 지운 문서, 지운 원천의 문서,
         지식베이스에서 빠져 색인 상태가 없는 문서는 세지 않고 목록의 줄은 둔다."""
+        ...
+
+    async def tally_failed_documents(self) -> list[FailedDocumentTally]:
+        """화면의 문서 상태가 실패인 문서를 문서마다 한 번씩, 까닭과 검색되는지가 같은 것끼리 센다.
+        대상은 문서 목록을 '실패'로 거를 때와 같고, 까닭은 문서 하나의 조회가 내는 실패 사유와
+        같다."""
         ...
 
     async def has_searchable_chunks(self, index_version_id: UUID) -> bool:

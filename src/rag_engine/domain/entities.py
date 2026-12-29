@@ -177,7 +177,8 @@ class DocumentNotice(StrEnum):
     """문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 "문서의 상태와 한 줄"). 글은
     화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든
     지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,
-    `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 한 줄이 없는 문서는 값이 없다."""
+    `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 모델이 바뀐 지식베이스에 기대서는
+    뒤의 둘을 말하지 않는다. 한 줄이 없는 문서는 값이 없다."""
 
     OLD_SETTINGS = "old_settings"
     STILL_SEARCHABLE = "still_searchable"
@@ -190,6 +191,19 @@ class ChunkSummary:
 
     count: int
     old_settings: bool
+
+
+@dataclass(frozen=True, slots=True)
+class FailedDocumentTally:
+    """화면의 문서 상태가 실패인 문서 가운데 까닭(오류 코드)과 검색되는지가 같은 것의 수.
+    `searchable`은 검색이 보는 버전마다 조각이 있다는 뜻이고, 볼 버전이 없으면 거짓이다.
+    `by_model`은 검색되지 않는데, 조각이 없는 곳이 모두 임베딩 모델을 바꾼 재색인 때문이라는
+    뜻이다."""
+
+    error_code: ErrorCode
+    searchable: bool
+    by_model: bool
+    documents: int
 
 
 class IndexStateStatus(StrEnum):

@@ -926,6 +926,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/documents/reingest-failed": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reingest Failed */
+    post: operations["reingest_failed_documents"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/documents/{document_id}/chunks": {
     parameters: {
       query?: never;
@@ -2071,6 +2088,8 @@ export interface components {
       search_latency: components["schemas"]["SearchLatencyResponse"];
       /** @description 백업 경고와 서버의 일정 시간대 이름. 디스크의 자리 두 칸은 늘 빈 값이다 */
       backup: components["schemas"]["BackupStatusResponse"];
+      /** @description 실패한 문서가 검색되는지와 까닭. 실패한 문서가 없으면 수가 모두 0이다 */
+      failed_documents: components["schemas"]["FailedDocumentsResponse"];
     };
     /**
      * DiagBundleVia
@@ -2228,7 +2247,8 @@ export interface components {
      * @description 문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 "문서의 상태와 한 줄"). 글은
      *     화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든
      *     지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,
-     *     `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 한 줄이 없는 문서는 값이 없다.
+     *     `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 모델이 바뀐 지식베이스에 기대서는
+     *     뒤의 둘을 말하지 않는다. 한 줄이 없는 문서는 값이 없다.
      * @enum {string}
      */
     DocumentNotice: "old_settings" | "still_searchable" | "not_searchable";
@@ -2293,7 +2313,7 @@ export interface components {
        * @description 지식베이스 이름 순이고 한 지식베이스 안에서는 현재 버전이 먼저다. 지운 문서는 비어 있다
        */
       indexes: components["schemas"]["IndexStatusResponse"][];
-      /** @description 화면이 문서 상태 아래에 적는 한 줄의 갈래. `not_searchable`은 실패했고 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든 지식베이스가 없는 것, `old_settings`는 옛 설정의 조각으로 검색되는 것(`not_searchable`이 아니면 상태와 상관없다), `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 한 줄이 없으면 null이다. 글은 화면이 정한다 */
+      /** @description 화면이 문서 상태 아래에 적는 한 줄의 갈래. `not_searchable`은 실패했고 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든 지식베이스가 없는 것, `old_settings`는 옛 설정의 조각으로 검색되는 것(`not_searchable`이 아니면 상태와 상관없다), `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. `indexes[].model_changed`인 지식베이스에 기대서는 뒤의 둘을 내지 않는다. 한 줄이 없으면 null이다. 글은 화면이 정한다 */
       notice: components["schemas"]["DocumentNotice"] | null;
     };
     /**
@@ -3179,6 +3199,65 @@ export interface components {
       problem: components["schemas"]["EvidenceProblem"] | null;
     };
     /**
+     * FailedDocumentsReingestedResponse
+     * @description 실패한 문서를 한꺼번에 다시 수집한 응답. 다시 수집할 문서가 없으면 둘 다 0이다.
+     */
+    FailedDocumentsReingestedResponse: {
+      /**
+       * Reingested
+       * @description 이 요청이 다시 수집을 건 문서 수
+       */
+      reingested: number;
+      /**
+       * Remaining
+       * @description 요청의 시간 한도(20초)가 지나 손대지 못한 문서 수. 0보다 크면 같은 요청을 다시 보내면 남은 실패 문서부터 이어 간다
+       */
+      remaining: number;
+    };
+    /**
+     * FailedDocumentsResponse
+     * @description 화면의 문서 상태가 실패인 문서를 한 번씩 센 값. `searchable`과 `not_searchable`의 합이
+     *     `documents.failed`다.
+     */
+    FailedDocumentsResponse: {
+      /**
+       * Searchable
+       * @description 실패했지만 앞서 만든 조각으로 계속 검색되는 문서 수
+       */
+      searchable: number;
+      /**
+       * Not Searchable
+       * @description 실패했고 한 지식베이스에서라도 검색되지 않는 문서 수. 어느 지식베이스에도 들지 않은 실패한 문서도 든다
+       */
+      not_searchable: number;
+      /**
+       * Not Searchable All By Model
+       * @description 검색되지 않는 문서가 있고 모두 임베딩 모델을 바꾼 재색인이라 옛 설정의 조각을 쓸 수 없는 때
+       */
+      not_searchable_all_by_model: boolean;
+      /**
+       * Reasons
+       * @description 까닭(문서 조회의 `overall_error_code`)마다의 문서 수. 많은 것부터 다섯까지
+       */
+      reasons: components["schemas"]["FailureReasonResponse"][];
+      /**
+       * Other Reason Count
+       * @description `reasons`에 넣지 않은 까닭의 가짓수
+       */
+      other_reason_count: number;
+      /**
+       * Other Document Count
+       * @description `reasons`에 넣지 않은 까닭의 문서 수
+       */
+      other_document_count: number;
+    };
+    /** FailureReasonResponse */
+    FailureReasonResponse: {
+      error_code: components["schemas"]["ErrorCode"];
+      /** Documents */
+      documents: number;
+    };
+    /**
      * GroupDetailResponse
      * @description 그룹 하나의 응답. 삭제 창이 쓰는 수를 더 싣는다.
      */
@@ -3391,6 +3470,11 @@ export interface components {
        * @description 그 버전에 그 문서의 조각이 없는 것이 임베딩 모델을 바꾼 재색인 때문인지. 그 뒤로 문서의 내용이 바뀌었으면 거짓이다
        */
       missing_by_model: boolean;
+      /**
+       * Model Changed
+       * @description 현재 버전을 만든 임베딩 모델이나 차원이 지금 설치의 것과 다른지. 참이면 새 색인으로 바뀔 때까지 그 지식베이스의 검색이 오류로 답할 수 있다. 만드는 중인 버전에서는 거짓이다
+       */
+      model_changed: boolean;
     };
     /**
      * IndexVersionResponse
@@ -8098,6 +8182,26 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  reingest_failed_documents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FailedDocumentsReingestedResponse"];
         };
       };
     };

@@ -8,6 +8,9 @@
 중, 임시 삭제)는 409 `document_not_retryable`, 지운 원천의 문서는 409 `source_deleted`다. 그
 원천의 동기화가 도는 중이거나 일시 중지여도 받는다.
 
+`POST /documents/reingest-failed`는 화면의 문서 상태가 실패인 문서를 모두 다시 수집에 걸어 202로
+답한다. 응답은 건 문서 수와, 20초가 지나 손대지 못한 문서 수다. 건너뜀인 문서는 고르지 않는다.
+
 `GET /documents/{document_id}/original`은 문서의 원본 파일을 그대로 낸다. 머리와 오류는
 `rag_engine.app.original`과 `rag_engine.server.original_headers`가 정한다.
 
@@ -30,6 +33,7 @@ from rag_engine.app.admin_document_views import get_document_chunks, get_documen
 from rag_engine.app.admin_queries import get_document_report
 from rag_engine.app.original import get_original
 from rag_engine.app.reingest_document import reingest_document
+from rag_engine.app.reingest_failed_documents import reingest_failed_documents
 from rag_engine.app.restore_document import restore_document
 from rag_engine.domain.ports import BlobStore, ConnectorRegistry, UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, Limit
@@ -38,6 +42,7 @@ from rag_engine.server.admin_models import (
     DocumentReingestedResponse,
     DocumentResponse,
     DocumentRestoredResponse,
+    FailedDocumentsReingestedResponse,
 )
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.original_headers import OCTET_STREAM, PDF_CONTENT_TYPE, original_headers
@@ -168,6 +173,19 @@ def build_admin_document_router(
         # 대기다. 앞선 작업이 아직 도는 중이면 수집 중으로 나간다(명세 "다시 수집").
         return DocumentReingestedResponse(
             document=DocumentResponse.of(reingested.report), job_id=reingested.job_id
+        )
+
+    @router.post(
+        "/documents/reingest-failed",
+        status_code=202,
+        operation_id="reingest_failed_documents",
+    )
+    async def reingest_failed(request: Request) -> FailedDocumentsReingestedResponse:
+        done = await reingest_failed_documents(
+            unit_of_work, request_id=request_id_of(request.scope), now=datetime.now(UTC)
+        )
+        return FailedDocumentsReingestedResponse(
+            reingested=done.reingested, remaining=done.remaining
         )
 
     @router.get(

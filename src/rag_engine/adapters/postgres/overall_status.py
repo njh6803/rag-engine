@@ -40,21 +40,28 @@ def _is_live() -> sa.ColumnElement[bool]:
     return sa.and_(_documents.c.deleted_at.is_(None), ~of_deleted_source())
 
 
+def is_visible_version() -> sa.ColumnElement[bool]:
+    """색인 버전 행이 볼 버전이다. 지식베이스의 현재 버전이고, 현재 버전이 없으면 만드는 중인
+    버전이다."""
+    versions = tables.index_versions
+    current = versions.alias("current_version")
+    has_no_current = ~sa.exists().where(
+        current.c.knowledge_base_id == versions.c.knowledge_base_id,
+        current.c.status == IndexVersionStatus.CURRENT.value,
+    )
+    return sa.or_(
+        versions.c.status == IndexVersionStatus.CURRENT.value,
+        sa.and_(versions.c.status == IndexVersionStatus.BUILDING.value, has_no_current),
+    )
+
+
 def _has_visible_version(state_condition: sa.ColumnElement[bool]) -> sa.ColumnElement[bool]:
     """볼 버전 가운데 색인 상태가 `state_condition`을 만족하는 것이 있다. 색인 상태 행이 없는 버전은
     칸이 모두 비므로 `states.c.status.is_(None)`으로 가린다."""
     versions = tables.index_versions
     states = tables.document_index_states
     members = tables.knowledge_base_groups
-    current = versions.alias("current_version")
-    has_no_current = ~sa.exists().where(
-        current.c.knowledge_base_id == versions.c.knowledge_base_id,
-        current.c.status == IndexVersionStatus.CURRENT.value,
-    )
-    visible = sa.or_(
-        versions.c.status == IndexVersionStatus.CURRENT.value,
-        sa.and_(versions.c.status == IndexVersionStatus.BUILDING.value, has_no_current),
-    )
+    visible = is_visible_version()
     return (
         sa.select(sa.literal(1))
         .select_from(
