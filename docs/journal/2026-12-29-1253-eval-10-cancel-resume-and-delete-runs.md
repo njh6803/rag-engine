@@ -67,3 +67,26 @@
 - 첫 회차. 헤드 `b7bc114f`의 CI는 모두 통과했다. claude-review는 Minor 1, Nit 1이었다. CodeRabbit은 무료 리뷰 한도에 걸려 리뷰하지 않았다(요약 코멘트 "Review limit reached").
 - Minor(고쳤다): `run_evaluation`이 인자 `progress`에 값을 적는 것이 `CODING_STANDARDS.md`의 "출력 인자를 쓰지 않는다"에 걸린다. 셀프 리뷰에서 "반환으로 낼 수 없다"고 남긴 까닭이 틀렸다. 작업자가 시도를 시작하기 전에 `saved_result_count`로 수를 읽어 `settle_transient_failure`에 값으로 넘기고 `EvaluationProgress`를 지웠다. 변이 표에 그 읽기를 지우는 20번을 더했다(빨강). 평가 시험 74개, 변이 19와 7이 기대대로였다.
 - Nit(남겼다): `cancel_evaluation`이 취소하고 `RunReport`를 돌려주는 것. 취소한 작업 단위에서 읽은 값으로 응답을 만들어, 그 사이의 삭제로 404가 나는 틈이 없다.
+
+- 리뷰를 반영한 커밋을 올리기 전에 dev에 PR #308(api-port-and-reader-token 02)이 병합되어 합쳤다(`f225a84a`). 둘째 회차의 claude-review는 지적이 없었고 CI는 모두 통과했다. CodeRabbit은 다시 한도에 걸렸다.
+
+## 회고
+
+후보 일곱. 승인 6, 기각 1, 넘김 0.
+
+| 후보 | 판정 | 근거와 간 자리 |
+|---|---|---|
+| 문서화된 표준 위반(출력 인자)을 틀린 까닭으로 남겼다 | 승인 | 사건: PR 312의 claude-review Minor. 지침을 어긴 사건이라 센다. 새 항목 `documented-standard-violation-held-in-self-review` 1회차 |
+| 메시지 파일 쓰기 실패와 함께 부른 커밋이 옛 메시지로 시작했다 | 승인 | 사건: 이 세션. 손상 없음(멈췄다). 새 항목 `commit-message-file-stale-after-failed-write` 1회차 |
+| `wait_ci`가 요청한 CodeRabbit 리뷰를 요청 전으로 읽었다 | 승인 | 도구의 버그. 열린 `wait-ci-coderabbit-file-limit` 10회차 |
+| CodeRabbit이 첫 리뷰와 반영 커밋을 모두 한도로 거절했다 | 승인 | 열린 `coderabbit-limit-leaves-reflect-commit-unreviewed` 38회차 |
+| `merge.md`가 Read 한 번 상한을 넘었다 | 승인 | 열린 `merge-md-exceeds-read-cap` 20회차 |
+| PR 직전 리뷰의 보고를 받은 턴에 일지로 옮기지 않았다 | 승인 | 지침을 어긴 사건. 열린 `review-report-journal-lag` 31회차 |
+| dev가 앞서가 전체 검사(약 30분)를 여러 번 다시 돌렸다 | 기각 | 충돌 없는 병합 뒤에 전체 검사를 손으로 다시 돌린 것은 이 세션의 선택이고, `merge.md`는 이미 `test_plan_status`만 요구한다 |
+
+## 다음
+
+- 다음 작업: `.scratch/eval-screen/issues/11-store-and-erase-result-texts.md`. 질의마다 무엇이 올라왔는지 조각의 글까지 저장하고, 지울 때가 되면 지운다. 이 PR이 병합되면 막는 것이 없다.
+- eval-screen 06(CSV)은 PR #305가 열려 있어 다른 세션의 몫이다. 이 PR과 `errors.py`, `ports.py`, `permissions.py`, `problems.py`, `openapi.json`, 화면의 API 코드와 메시지가 겹쳐, 나중에 병합하는 쪽이 충돌을 푼다.
+- 화면의 취소와 삭제는 뒤의 화면 티켓(13, 16)의 몫이다.
+- 재지 않은 것: 컨테이너를 실제로 멈춰 Docker의 기본 유예 시간 안에 작업이 대기 중으로 돌아가는지는 보지 않았다.
