@@ -180,6 +180,7 @@ const TWO_INDEXES = documentRow({
       error_code: null,
       old_settings: false,
       missing_by_model: false,
+      model_changed: false,
     },
     {
       knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
@@ -190,6 +191,7 @@ const TWO_INDEXES = documentRow({
       error_code: null,
       old_settings: false,
       missing_by_model: false,
+      model_changed: false,
     },
     {
       knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
@@ -200,6 +202,7 @@ const TWO_INDEXES = documentRow({
       error_code: null,
       old_settings: false,
       missing_by_model: false,
+      model_changed: false,
     },
   ],
 });
@@ -289,7 +292,7 @@ export const FailedStillSearchable: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("alert").textContent).toContain(
-      "앞서 만든 조각이 지금 내용과 설정에 맞아 검색은 그대로 됩니다.",
+      "앞서 만든 조각이 지금 내용에 맞아 검색은 그대로 됩니다.",
     );
   },
 };
@@ -305,6 +308,7 @@ const DROPPED = documentRow({
       status: "failed",
       chunk_count: 0,
       missing_by_model: true,
+      model_changed: false,
     },
     { ...INDEX, knowledge_base_id: aKnowledgeBaseId("영업 지원"), knowledge_base: "영업 지원" },
   ],
@@ -370,5 +374,39 @@ export const ReingestingWithOldSettings: Story = {
     await expect(screen.getByText("수집 중")).toBeTruthy();
     await expect(screen.getByText("옛 설정으로 검색 중")).toBeTruthy();
     await expect(screen.getByText(/새 설정으로 조각을 만들면 바뀝니다/u)).toBeTruthy();
+  },
+};
+
+/** 임베딩 모델이 바뀐 뒤 새 색인으로 넘어가기 전이다. 색인을 마친 문서도 검색된다고 적지 않는다. */
+export const ModelChanged: Story = {
+  args: {
+    document: documentRow({ ...INDEXED, indexes: [{ ...INDEX, model_changed: true }] }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByRole("status").textContent).toContain(
+      "재색인이 끝날 때까지 이 지식베이스의 검색이 오류로 답할 수 있습니다.",
+    );
+    await expect(screen.getByText(/에서 검색이 안 될 수 있습니다/u)).toBeTruthy();
+    await expect(screen.queryByText(/에서 검색됩니다/u)).toBeNull();
+  },
+};
+
+/** 다시 수집도 실패했고 임베딩 모델이 바뀌었다. 실패 알림 안에서 함께 알리고 검색은 그대로라고 적지 않는다. */
+export const FailedModelChanged: Story = {
+  args: {
+    document: documentRow({
+      ...INDEXED,
+      ...FAILED_ARGS,
+      indexes: [{ ...INDEX, status: "failed", model_changed: true }],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const alert = within(canvasElement).getByRole("alert");
+    await expect(alert.textContent).toContain(
+      "설치의 임베딩 모델이 바뀌었습니다. 재색인이 끝날 때까지 이 지식베이스의 검색이 오류로 답할 수 있습니다.",
+    );
+    await expect(alert.textContent).not.toContain("검색은 그대로 됩니다");
+    await expect(within(canvasElement).queryByRole("status")).toBeNull();
   },
 };
