@@ -54,6 +54,9 @@ _NOT_A_TERMINAL: Final = (
 _DECLINED: Final = "복원하지 않았습니다. 아무것도 바꾸지 않았습니다"
 _PROMPT: Final = "이 백업으로 덮어쓸까요? 계속하려면 y를 입력하세요: "
 _ROTATE_COMMAND: Final = "docker compose exec server rag-engine rotate-signing-key"
+_REISSUE_COMMAND: Final = (
+    "docker compose exec -T server rag-engine create-reader-token <이름> --replace"
+)
 
 
 def _note(text: str) -> None:
@@ -154,8 +157,12 @@ def checklist_lines(touched: RestoreTouched | None) -> list[str]:
         *_sources_lines(touched),
         *_schedules_lines(touched),
         "3. 밀어 넣는 원천에서 백업한 뒤에 지운 문서는 되살아납니다. 지울 문서는 다시 지우세요.",
-        "4. 백업한 뒤에 막은 계정과 회수한 인증 토큰은 되살아납니다. 다시 막거나 회수하세요.",
-        f"5. 백업이 새었다고 보면 서명 키를 바꾸세요: `{_ROTATE_COMMAND}`",
+        "4. 백업한 뒤에 막은 계정과 회수한 인증 토큰은 되살아납니다. 다시 막거나 회수하세요."
+        " 백업한 뒤에 발급한 인증 토큰은 사라졌습니다. 다시 발급해 그 토큰을 쓰던 프로그램에"
+        f" 적으세요. 읽기 토큰은 서버를 띄운 뒤 `{_REISSUE_COMMAND}`로 다시 만듭니다."
+        " 지식베이스 범위나 만료를 정했던 토큰은 이 명령 대신 관리자 페이지에서 다시 발급하세요.",
+        # 복원 명령이 이 글을 찍을 때 서버는 멈춰 있어, `exec`로 치는 명령은 띄운 뒤에야 통한다.
+        f"5. 백업이 새었다고 보면 서버를 띄운 뒤 서명 키를 바꾸세요: `{_ROTATE_COMMAND}`",
     ]
 
 
