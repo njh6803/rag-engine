@@ -20,14 +20,22 @@
 문서의 조각을 삭제 보관함으로 옮기고, 되돌림(`restore_archived_chunks`)은 만든 내용 해시가 같은
 보관 조각을 복사 칸을 문서의 지금 값으로 쓰며 검색 표로 복사한다.
 
-보관은 복사 전에 따로 한 문장으로 그 문서의 조각이 가리키는 색인 버전 행을 `FOR SHARE`(함께
-읽는 잠금)로 잡는다(group-kb 명세 "일이 겹칠 때", qdrant-search 명세 "반영 대기 표시"). 주인 없는
-버전은 작업자가 조각을 비운 뒤 행을 지우는데, 잡지 않으면 읽을 때는 있던 버전 행이 복사 문장이
-끝나기 전에 사라져 외래 키 검사가 실패한다(문장의 끝에서 검사한다). 버전을 바꾸거나 물릴 수 있는
+조각을 고치는 메서드는 조각 표를 쓰기 전에, 표시를 남길 버전 행을 `FOR SHARE`(함께 읽는
+잠금)로 ID 순으로 먼저 잡는다(qdrant-search 명세 "반영 대기 표시"). 버전을 바꾸거나 물릴 수 있는
 작업 단위는 그 행을 `FOR NO KEY UPDATE`로 잡으므로(`Catalog.lock_live_index_versions`) 이 잠금과
-서로를 기다린다. 문서를 지우는 작업 단위는 조각의 버전 행까지 그 호출이 먼저 잡아 둔다. 잠금의
-차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 사본의 상태
-(`search_copies`), 반영 대기 표시(`search_copy_marks`), 작업 행이다.
+서로를 기다린다. 조각을 먼저 쓰고 버전 행을 기다리면, 버전 행을 잡은 채 조각 표를 기다리는 일(조각을
+옮기는 문서 삭제, 색인을 만드는 재색인 시작)과 서로를 기다린다. 한 작업 단위가 조각을 여러 번
+쓰면서 잠그지 않은 지식베이스의 버전까지 고칠 수 있으면, 부르는 쪽이 첫 쓰기 전에 그 버전 행을
+잡는다(`lock_for_group_change`).
+
+보관(`archive_chunks`)도 복사 전에 따로 한 문장으로 그 문서의 조각이 가리키는 버전 행을 잡는다.
+주인 없는 버전은 작업자가 조각을 비운 뒤 행을 지우는데, 잡지 않으면 읽을 때는 있던 버전 행이 복사
+문장이 끝나기 전에 사라져 외래 키 검사가 실패한다(문장의 끝에서 검사한다, group-kb 명세 "일이 겹칠
+때"). 문서를 지우는 작업 단위는 조각의 버전 행까지 `Catalog.lock_live_index_versions`로 먼저 잡아
+둔다.
+
+잠금의 차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 사본의 상태
+(`search_copies`), 반영 대기 표시(`search_copy_marks`)다. 작업 행을 잡는 자리는 길마다 다르다.
 """
 
 import re
@@ -378,16 +386,9 @@ class PostgresVectorIndex:
     async def delete_chunks_outside_groups(
         self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
     ) -> int:
-        versions = tables.index_versions
-        # 이 메서드는 문서 행을 잠그지 않고 조각을 지운다. 버전 행을 조각 행보다 먼저 잡지 않으면,
-        # 버전 행을 고치는 잠금으로 잡고 그 조각을 옮기는 문서 삭제와 서로를 기다린다(표시를 남기는
-        # 문장이 버전 행을 함께 읽는 잠금으로 잡는다).
-        await self._connection.execute(
-            sa.select(versions.c.id)
-            .where(versions.c.id.in_(index_version_ids))
-            .order_by(versions.c.id)
-            .with_for_update(read=True)
-        )
+        # 이 메서드는 문서 행을 잠그지 않고 조각을 지워, 문서를 지우는 작업 단위와도 이 잠금으로
+        # 차례를 맞춘다.
+        await self._share_versions(tables.index_versions.c.id.in_(index_version_ids))
         chunks = tables.chunks
         members = sa.select(tables.knowledge_base_groups.c.group_id).where(
             tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id
@@ -425,6 +426,7 @@ class PostgresVectorIndex:
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
     ) -> None:
+        await self._share_versions(tables.index_versions.c.id == index_version_id)
         removed = await self._delete_chunks_unmarked(document_id, index_version_id)
         # 키워드 칸은 SQL 함수 식이라 행마다 값을 나르는 `executemany`가 아니라 여러 행 `VALUES`로
         # 넣는다. 한 문장의 바인딩 값은 65535개까지이고 조각 하나가 열넷쯤 쓰므로 묶음으로 나눠
@@ -439,6 +441,7 @@ class PostgresVectorIndex:
             await self._leave_marks([(document_id, index_version_id)])
 
     async def update_chunk_copies(self, document: Document) -> None:
+        await self._lock_chunk_versions(document.id)
         result = await self._connection.execute(
             sa.update(tables.chunks)
             .where(tables.chunks.c.document_id == document.id)
@@ -472,12 +475,14 @@ class PostgresVectorIndex:
         return set(result.scalars())
 
     async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
+        await self._lock_chunk_versions(document_id, index_version_id)
         removed = await self._delete_chunks_unmarked(document_id, index_version_id)
         await self._leave_marks((document_id, version_id) for version_id in removed)
 
     async def delete_stale_chunks(
         self, document_id: UUID, index_version_id: UUID, content_hash: str
     ) -> None:
+        await self._lock_chunk_versions(document_id, index_version_id)
         chunks = tables.chunks
         result = await self._connection.execute(
             sa.delete(chunks)
@@ -493,6 +498,7 @@ class PostgresVectorIndex:
     async def copy_chunks_as_old_settings(
         self, document_id: UUID, from_version_id: UUID, to_version_id: UUID, content_hash: str
     ) -> None:
+        await self._share_versions(tables.index_versions.c.id == to_version_id)
         chunks = tables.chunks
         names = [column.name for column in chunks.c]
         replaced = {
@@ -664,19 +670,29 @@ class PostgresVectorIndex:
         )
         return bool(found)
 
-    async def _lock_chunk_versions(self, document_id: UUID) -> None:
+    async def _share_versions(self, condition: sa.ColumnElement[bool]) -> None:
+        """버전 행을 ID 순으로 함께 읽는 잠금으로 잡는다. 조각을 고치는 메서드는 조각 표를 쓰기 전에
+        표시를 남길 버전 행을 이것으로 잡는다. 조각을 먼저 쓰고 버전 행을 기다리면, 버전 행을 잡은
+        채 조각 표를 기다리는 일(조각을 옮기는 문서 삭제, 색인을 만드는 재색인 시작)과 서로를
+        기다린다."""
         versions = tables.index_versions
         await self._connection.execute(
             sa.select(versions.c.id)
-            .where(
-                versions.c.id.in_(
-                    sa.select(tables.chunks.c.index_version_id).where(
-                        tables.chunks.c.document_id == document_id
-                    )
-                )
-            )
+            .where(condition)
             .order_by(versions.c.id)
             .with_for_update(read=True)
+        )
+
+    async def _lock_chunk_versions(
+        self, document_id: UUID, index_version_id: UUID | None = None
+    ) -> None:
+        """문서의 조각이 있는 버전 행을 잡는다. `index_version_id`를 주면 그 버전만 본다."""
+        chunks = tables.chunks
+        conditions = [chunks.c.document_id == document_id]
+        if index_version_id is not None:
+            conditions.append(chunks.c.index_version_id == index_version_id)
+        await self._share_versions(
+            tables.index_versions.c.id.in_(sa.select(chunks.c.index_version_id).where(*conditions))
         )
 
     async def archive_chunks(self, document_id: UUID, archived_at: datetime) -> None:
@@ -697,6 +713,7 @@ class PostgresVectorIndex:
     async def restore_archived_chunks(
         self, document: Document, index_version_ids: Sequence[UUID]
     ) -> dict[UUID, int]:
+        await self._share_versions(tables.index_versions.c.id.in_(index_version_ids))
         archived = tables.archived_chunks
         copies: dict[str, object] = {
             "group_id": document.group_id,

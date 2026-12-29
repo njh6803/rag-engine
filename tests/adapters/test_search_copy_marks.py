@@ -358,6 +358,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "has_newly_built_chunks",
         "has_searchable_chunks",
         "has_version_index",
+        "is_missing_by_model",
         "list_chunk_page",
         "list_chunks",
         "list_copy_chunks",
@@ -368,6 +369,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "search_candidates",
         "set_archived_chunk_group",
         "sum_chunks_by_group",
+        "summarize_chunks",
     }
 )
 

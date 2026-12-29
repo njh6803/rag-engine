@@ -1,6 +1,7 @@
 # qdrant-search 티켓 10의 시험이 무엇을 재는지 보는 변이 표. 겹치는 장면과 수집, 정리의 시험은 구현한 뒤에 썼으므로, 조건
 # 하나하나를 잡는지는 이 표로 본다. `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
 
+# 조각을 쓰기 전의 잠금과 표시 문장의 잠금이 겹쳐 있어, 둘을 함께 빼야 잠금이 없다.
 [[mutation]]
 name = "표시를 남길 때 버전 행을 함께 읽는 잠금으로 잡지 않는다"
 tests = ["tests/app/test_lock_order_overlaps.py"]
@@ -11,6 +12,13 @@ expect_output = ["assert not True"]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
 old = '''" ORDER BY id FOR SHARE)"'''
 new = '''" ORDER BY id)"'''
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+            .with_for_update(read=True)
+'''
+new = ''
 
 [[mutation]]
 name = "물러난 버전에도 표시를 남긴다"
@@ -178,13 +186,9 @@ expect_output = ["'실패 40P01'"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''            .order_by(versions.c.id)
-            .with_for_update(read=True)
-        )
+old = '''        await self._share_versions(tables.index_versions.c.id.in_(index_version_ids))
         chunks = tables.chunks'''
-new = '''            .order_by(versions.c.id)
-        )
-        chunks = tables.chunks'''
+new = '''        chunks = tables.chunks'''
 
 [[mutation]]
 name = "지식베이스 삭제가 평가의 행보다 먼저 사본의 상태를 잡지 않는다"
@@ -197,3 +201,27 @@ file = "src/rag_engine/adapters/postgres/catalog.py"
 old = '''        await self._lock_search_copies(owned)
 '''
 new = ''
+
+[[mutation]]
+name = "갱신일을 고치기 전에 버전 행을 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["'실패 40P01'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        await self._lock_chunk_versions(document.id)
+'''
+new = ''
+
+[[mutation]]
+name = "그룹을 바꿀 때 옮기는 문서의 조각 버전을 먼저 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["'실패 40P01'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/ingest.py"
+old = '''document.group_id, chunks_of=[document.id]'''
+new = '''document.group_id, chunks_of=[]'''
+

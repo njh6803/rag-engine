@@ -157,8 +157,10 @@ expect_output = ['''At index 0 diff: 0 != 1''']
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''        if index_version_id is not None:'''
-new = '''        if False:'''
+old = '''        conditions = [tables.chunks.c.document_id == document_id]
+        if index_version_id is not None:'''
+new = '''        conditions = [tables.chunks.c.document_id == document_id]
+        if False:'''
 
 [[mutation]]
 name = "키워드 쪽에만 든 후보를 점수에 합치지 않는다"

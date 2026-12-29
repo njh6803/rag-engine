@@ -12,6 +12,7 @@ import inspect
 from collections.abc import Coroutine
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from functools import cache
 from uuid import UUID
 
 import pytest
@@ -59,6 +60,9 @@ RETENTION_DAYS = 30
 LATER = NOW + timedelta(days=1)
 
 
+# 저장한 DOCX 에는 만든 시각이 들어가 같은 글이어도 바이트가 달라질 수 있다. 다시 올리는 장면이
+# 내용이 바뀐 수집의 길로 새지 않게 제목마다 한 번만 만든다.
+@cache
 def _docx(title: str) -> bytes:
     return docx_bytes(title, "연차휴가는 입사 일 년 뒤부터 발생한다.")
 
@@ -686,3 +690,62 @@ async def test_맞추기의_남은_조각_비우기와_문서_삭제가_겹쳐�
         await _overlap(pipeline, gate, deleting(gate), reconciling(None))
     else:
         await _overlap(pipeline, gate, reconciling(gate), deleting(None))
+
+
+def _reindexing(
+    pipeline: Pipeline, gate: Gate | None, knowledge_base_id: UUID
+) -> Coroutine[object, object, object]:
+    return start_reindex(
+        _overlapped(pipeline, gate),
+        PostgresIndexMaintenance(pipeline.engine),
+        compute_index_elements,
+        knowledge_base_id,
+        request_id=new_id(),
+        now=NOW,
+    )
+
+
+@pytest.mark.parametrize("first", ["재색인 시작", "갱신일만 바뀐 수집"])
+async def test_갱신일만_바뀐_수집과_재색인_시작이_겹쳐도_둘_다_끝난다(
+    pipeline: Pipeline, first: str
+) -> None:
+    # 재색인 시작은 버전 행을 잡은 채 조각 표에 색인을 만든다. 수집이 조각을 먼저 고치고 버전 행을
+    # 기다리면 둘이 서로를 기다린다.
+    await _ingest(pipeline, "휴가.docx")
+    await _work(pipeline)
+    gate = Gate("before_version_index" if first == "재색인 시작" else "after_chunk_copies")
+
+    def touching(at: Gate | None) -> Coroutine[object, object, object]:
+        unit_of_work = _overlapped(pipeline, at)
+        return _ingest(pipeline, "휴가.docx", updated_at=LATER, unit_of_work=unit_of_work)
+
+    if first == "재색인 시작":
+        reindex = _reindexing(pipeline, gate, pipeline.knowledge_base.id)
+        await _overlap(pipeline, gate, reindex, touching(None))
+    else:
+        reindex = _reindexing(pipeline, None, pipeline.knowledge_base.id)
+        await _overlap(pipeline, gate, touching(gate), reindex)
+
+
+async def test_그룹을_바꾸는_수집과_남은_조각이_있는_지식베이스의_재색인_시작이_겹쳐도_끝난다(
+    pipeline: Pipeline,
+) -> None:
+    # 문서의 그룹 "영업"이 "인사"에서 빠졌고 맞추기가 아직 돌지 않아 "인사"에 조각이 남았다. 그룹을
+    # 바꾸는 수집은 "총무"의 조각을 지운 뒤 "인사"에 남은 조각의 그룹도 고친다. "인사"는 잠그지
+    # 않는다.
+    other = await pipeline.add_group("영업")
+    leftover, _ = await pipeline.add_knowledge_base("인사", other)
+    await pipeline.add_knowledge_base("총무", other)
+    await _ingest(pipeline, "휴가.docx", group_id=other.id)
+    await _work(pipeline)
+    await remove_knowledge_base_group(
+        pipeline.unit_of_work, leftover.id, other.id, request_id=new_id(), now=NOW
+    )
+    gate = Gate("before_version_index")
+
+    await _overlap(
+        pipeline,
+        gate,
+        _reindexing(pipeline, gate, leftover.id),
+        _ingest(pipeline, "휴가.docx"),
+    )

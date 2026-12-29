@@ -717,12 +717,16 @@ class PostgresCatalog:
         # 사본의 상태와 표시의 뒤라, 물리면서 지울 두 표의 행도 여기서 함께 잡는다.
         await self._lock_search_copies(owned)
         marks = tables.search_copy_marks
-        await self._connection.execute(
+        locked = (
             sa.select(marks.c.document_id)
             .where(marks.c.index_version_id.in_(owned))
             .order_by(marks.c.document_id, marks.c.index_version_id)
             .with_for_update()
+            .subquery()
         )
+        # 표시는 지식베이스의 (문서, 버전)마다 있어 많을 수 있다. 잠그기만 하고 행은 받아 오지
+        # 않는다.
+        await self._connection.execute(sa.select(sa.func.count()).select_from(locked))
 
     async def _lock_index_versions(self, *conditions: sa.ColumnElement[bool]) -> None:
         await self._connection.execute(
