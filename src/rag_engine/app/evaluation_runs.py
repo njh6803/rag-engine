@@ -23,6 +23,9 @@ from rag_engine.domain.evaluation_runs import (
     QueueCounts,
     RunFilter,
     RunQuery,
+    RunQueryDetail,
+    RunQueryFilter,
+    RunQueryView,
     RunStatus,
     Starter,
     set_fingerprint,
@@ -203,6 +206,61 @@ async def list_evaluation_runs(
         return await transaction.evaluation_runs.list_recent(run_filter, limit, after)
 
 
+async def list_evaluation_run_queries(
+    unit_of_work: UnitOfWork,
+    run_id: UUID,
+    query_filter: RunQueryFilter,
+    limit: int,
+    after: UUID | None,
+) -> list[RunQueryView]:
+    """끝까지 돈 실행의 질의를 세트 안의 차례로 낸다. 조각의 글은 싣지 않는다."""
+    async with unit_of_work.begin() as transaction:
+        await _require_completed(transaction, run_id)
+        queries = await transaction.evaluation_runs.list_query_page(
+            run_id, query_filter, limit, after
+        )
+        current = await _current_documents(
+            transaction,
+            {(item.source, item.key) for query in queries for item in query.evidence},
+        )
+    return [RunQueryView(query, current) for query in queries]
+
+
+async def get_evaluation_run_query(
+    unit_of_work: UnitOfWork, run_id: UUID, run_query_id: UUID
+) -> RunQueryDetail:
+    """끝까지 돈 실행의 질의 하나와 그 조각의 줄을 낸다. 이 기능 전에 끝난 실행은 줄이 없다."""
+    async with unit_of_work.begin() as transaction:
+        await _require_completed(transaction, run_id)
+        query = await transaction.evaluation_runs.get_query(run_id, run_query_id)
+        if query is None:
+            raise RequestError(ErrorCode.EVALUATION_QUERY_NOT_FOUND, "이 실행에 그런 질의가 없다")
+        hits = await transaction.evaluation_runs.list_hits(run_query_id)
+        current = await _current_documents(
+            transaction,
+            {(item.source, item.key) for item in query.evidence}
+            | {(hit.source, hit.key) for hit in hits},
+        )
+    return RunQueryDetail(query, current, tuple(hits))
+
+
+async def _require_completed(transaction: Transaction, run_id: UUID) -> None:
+    run = await transaction.evaluation_runs.get(run_id)
+    if run is None:
+        raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, _RUN_NOT_FOUND)
+    if run.status is not RunStatus.COMPLETED:
+        raise RequestError(ErrorCode.EVALUATION_NOT_COMPLETED, "끝까지 돌지 않은 평가다")
+
+
+async def _current_documents(
+    transaction: Transaction, locators: set[tuple[str, str]]
+) -> dict[tuple[str, str], UUID]:
+    """(원천 이름, 키)마다 지금 있는 문서의 UUID. 원천이나 문서가 삭제됐거나 없으면 들지 않는다."""
+    found = await transaction.evaluation_queries.find_documents(locators)
+    return {locator: document.id for locator, document in found.items() if not document.deleted}
+
+
 async def count_evaluation_queue(unit_of_work: UnitOfWork) -> QueueCounts:
+
     async with unit_of_work.begin() as transaction:
         return await transaction.evaluation_runs.count_queue()
