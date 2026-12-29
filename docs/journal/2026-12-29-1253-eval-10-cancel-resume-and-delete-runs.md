@@ -61,3 +61,9 @@
 - 버그·성능(`bug-perf-review`. 이 컨테이너에 CodeRabbit CLI가 없다): 0건. 종료 신호를 0~120ms의 무작위 때에 300번 주어 멈춘 회차와 `running`으로 남은 작업 행이 없었다고 그 리뷰가 보고했다(리랭커는 가짜, 임베딩은 시험용 대역. 커밋한 프로브는 없다). 셀프 리뷰 뒤에 새로 쓴 문장(업그레이드 원고, 설치 안내)은 코드와 어긋난 것을 찾지 못했다.
 - 푸시 전에 dev에 PR #309(group-kb 17)가 병합되어 합쳤다(`b25af4c7`). 겹치는 파일은 없었고, 충돌 없는 병합에는 pre-commit이 돌지 않아 `tools/run_checks.py`를 손으로 돌렸다.
 - 전체 검사(병합 `b25af4c7`의 트리, pytest 1517.4초)가 통과한 뒤 dev에 PR #310(qdrant-search 03)이 병합되어 다시 합쳤다(`d807e733`). `openapi.json`, `domain/ports.py`, 화면의 API 코드는 자동으로 합쳐졌고, 계약 파일과 API 코드를 다시 만들어도 바뀐 것이 없었다.
+
+## PR 봇 (PR #312)
+
+- 첫 회차. 헤드 `b7bc114f`의 CI는 모두 통과했다. claude-review는 Minor 1, Nit 1이었다. CodeRabbit은 무료 리뷰 한도에 걸려 리뷰하지 않았다(요약 코멘트 "Review limit reached").
+- Minor(고쳤다): `run_evaluation`이 인자 `progress`에 값을 적는 것이 `CODING_STANDARDS.md`의 "출력 인자를 쓰지 않는다"에 걸린다. 셀프 리뷰에서 "반환으로 낼 수 없다"고 남긴 까닭이 틀렸다. 작업자가 시도를 시작하기 전에 `saved_result_count`로 수를 읽어 `settle_transient_failure`에 값으로 넘기고 `EvaluationProgress`를 지웠다. 변이 표에 그 읽기를 지우는 20번을 더했다(빨강). 평가 시험 74개, 변이 19와 7이 기대대로였다.
+- Nit(남겼다): `cancel_evaluation`이 취소하고 `RunReport`를 돌려주는 것. 취소한 작업 단위에서 읽은 값으로 응답을 만들어, 그 사이의 삭제로 404가 나는 틈이 없다.

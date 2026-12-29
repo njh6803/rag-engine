@@ -33,7 +33,7 @@ from rag_engine.app.eval_run import (
     open_evaluator,
 )
 from rag_engine.app.eval_stages import Stage
-from rag_engine.app.evaluation_run_failure import EvaluationProgress, closed_outcome
+from rag_engine.app.evaluation_run_failure import closed_outcome
 from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.evidence_check import assess_evidence
 from rag_engine.app.index_document import IndexDocumentDeps
@@ -88,16 +88,13 @@ class _Attempt:
     version_id: UUID
 
 
-async def run_evaluation(
-    deps: IndexDocumentDeps, job: Job, progress: EvaluationProgress
-) -> JobOutcome:
+async def run_evaluation(deps: IndexDocumentDeps, job: Job) -> JobOutcome:
     """평가 작업 하나를 끝까지 돌리고 작업 행을 닫은 상태를 낸다. 작업 담당 기록을 잃었으면
-    `AttemptLostError`, 임베딩이나 리랭커의 일시 실패면 `TransientFailure`를 올린다. 실행을
-    잡을 때 저장돼 있던 결과의 수를 `progress`에 적는다."""
+    `AttemptLostError`, 임베딩이나 리랭커의 일시 실패면 `TransientFailure`를 올린다."""
     tools = deps.evaluation
     if tools is None:
         raise RuntimeError("이 작업자는 평가를 돌릴 수단을 받지 못했다")
-    claimed = await _claim(deps, job, tools, progress)
+    claimed = await _claim(deps, job, tools)
     if isinstance(claimed, JobOutcome):
         return claimed
     reranker = _reranker(claimed, tools) if claimed.run.rerank else None
@@ -116,7 +113,7 @@ async def run_evaluation(
 
 
 async def _claim(
-    deps: IndexDocumentDeps, job: Job, tools: EvaluationTools, progress: EvaluationProgress
+    deps: IndexDocumentDeps, job: Job, tools: EvaluationTools
 ) -> _Claimed | JobOutcome:
     """실행 행을 잠그고 돌기 시작한다. 처음이면 설정을 적고, 다시 꺼낸 시도면 적힌 설정을 쓴다.
     더 돌 것이 없으면 작업을 닫고 그 상태를 낸다."""
@@ -127,7 +124,6 @@ async def _claim(
             closed = await closed_outcome(transaction, job, run)
             return await _finish(transaction, job, closed, deps.now())
         await hold_attempt(transaction, job)
-        progress.measured_at_claim = run.measured_count
         if run.rerank and tools.reranker_url is None:
             return await _fail(
                 transaction, job, run_id, ErrorCode.RERANKER_NOT_INSTALLED, deps.now()

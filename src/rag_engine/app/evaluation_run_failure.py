@@ -8,7 +8,6 @@
 행이 마지막이라, 작업 행을 잠그기(`hold_attempt`) 전에 실행 행이 잠겨 있어야 한다.
 """
 
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
@@ -19,14 +18,6 @@ from rag_engine.domain.ports import JobOutcome, Transaction
 
 _ENDED_JOB: Final = frozenset({JobStatus.SUCCEEDED, JobStatus.FAILED})
 _CANCELLED: Final = JobOutcome(JobStatus.FAILED, ErrorCode.EVALUATION_CANCELLED)
-
-
-@dataclass(slots=True)
-class EvaluationProgress:
-    """이 시도가 실행을 잡았을 때 저장돼 있던 결과의 수. 잡기 전에 실패했으면 `None`이다. 일시
-    실패한 뒤 저장된 수가 이보다 많으면 나아간 시도라 시도 횟수에 세지 않는다."""
-
-    measured_at_claim: int | None = None
 
 
 async def closed_outcome(

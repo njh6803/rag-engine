@@ -35,7 +35,6 @@ from enum import StrEnum
 from uuid import UUID
 
 from rag_engine.app.evaluation_run_failure import (
-    EvaluationProgress,
     close_failed_run,
     closed_outcome,
 )
@@ -63,23 +62,30 @@ from rag_engine.domain.ports import AttemptCount, JobOutcome, LockMode, Transact
 
 
 async def settle_transient_failure(
-    deps: IndexDocumentDeps, job: Job, code: ErrorCode, progress: EvaluationProgress
+    deps: IndexDocumentDeps, job: Job, code: ErrorCode, measured_before: int | None = None
 ) -> JobOutcome:
     """일시 실패한 시도를 다시 예약하거나 재시도 소진으로 끝낸다. 결과를 새로 저장한 평가
     시도는 시도를 다 썼는지 보기 전에 가려, 시도 횟수에 세지 않고 다시 예약한다."""
-    if await _progressed(deps, job, progress):
+    if await _progressed(deps, job, measured_before):
         return await reschedule(deps, job, code, AttemptCount.RETURNED)
     if deps.retry.is_exhausted(job.attempts):
         return await exhaust(deps, job, code)
     return await reschedule(deps, job, code)
 
 
-async def _progressed(deps: IndexDocumentDeps, job: Job, progress: EvaluationProgress) -> bool:
-    if progress.measured_at_claim is None:
-        return False
+async def saved_result_count(deps: IndexDocumentDeps, job: Job) -> int | None:
+    """평가 작업의 실행에 저장돼 있는 결과의 수. 실행이 없으면 `None`이다. 시도를 시작하기 전에
+    읽어 두고, 일시 실패한 뒤의 수가 이보다 많으면 나아간 시도라 시도 횟수에 세지 않는다."""
     async with deps.unit_of_work.begin() as transaction:
         run = await transaction.evaluation_runs.get(job.evaluation_run_id)
-    return run is not None and run.measured_count > progress.measured_at_claim
+    return None if run is None else run.measured_count
+
+
+async def _progressed(deps: IndexDocumentDeps, job: Job, measured_before: int | None) -> bool:
+    if measured_before is None:
+        return False
+    measured = await saved_result_count(deps, job)
+    return measured is not None and measured > measured_before
 
 
 async def reschedule(

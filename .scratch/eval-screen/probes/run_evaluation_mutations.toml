@@ -232,3 +232,16 @@ old = '''    return await closed_outcome(transaction, job, run)
 '''
 new = '''    return outcome
 '''
+
+[[mutation]]
+name = "시도를 시작하기 전에 저장된 결과의 수를 읽지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_상한번째_시도도_결과를_저장했으면_다시_예약한다"]
+expect = "red"
+expect_output = ["<RunStatus.FAILED: 'failed'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/processing.py"
+old = '''            measured_before = await saved_result_count(deps, job)
+'''
+new = '''            measured_before = None
+'''
