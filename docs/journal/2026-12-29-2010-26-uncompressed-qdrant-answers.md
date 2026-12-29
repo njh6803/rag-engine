@@ -106,6 +106,12 @@ CodeRabbit CLI는 이 컨테이너에 설치되어 있지 않아 `bug-perf-revie
 >
 > 답: 올리고 PR 열기
 
+## PR
+
+- [PR 330](https://github.com/njh6803/rag-engine/pull/330)이고 base는 `dev`다. 첫 머리 `5b5d440b`에서 CI의 검사 열하나(`verify`, `python`, `web`, `visual`, `e2e`, `image`, `standalone`, `ticket`, `scope`, `eval-fast`, `eval-full`)가 모두 통과했고 claude-review는 지적이 없었다.
+- CodeRabbit은 그 머리를 리뷰하지 않았다. 요청을 남기자 요약 코멘트가 `Review limit reached`(무료 리뷰 한도)로 바뀌었다. `tools/wait_ci.py`는 요청을 남겼는데도 리뷰가 요청되지 않았다고 끝났다.
+- 그사이 dev가 `bd1ecd5c`(PR 329)로 움직여 한 번 더 합쳤다. 두 쪽이 함께 고친 파일이 없고 충돌도 없었다. 합친 뒤 `tests/test_plan_status.py`(13개), 이 티켓의 어댑터 시험 두 파일(53개), `plan_table.py --check`, `check_ticket.py`, `sibling_overlap.py`가 통과했다. 푸시한 뒤 CodeRabbit에 다시 요청한다.
+
 ## 회고
 
 후보 여섯을 냈고 승인 2, 기각 4, 넘김 0이다. 승인한 둘은 모두 회차로 세는 것이라 이 세션에서 하네스에 반영한 것은 없다.
@@ -126,9 +132,13 @@ CodeRabbit CLI는 이 컨테이너에 설치되어 있지 않아 `bug-perf-revie
 
 dev를 합치며 2번과 같은 실수를 하나 더 봤다. PR 326(티켓 25)이 명세에 표시 여섯을 더하고 서두의 수를 고치지 않은 채 병합됐다. 대기열 spec-marker-count-left-after-added-line을 4회차로 올렸다.
 
+## 회고 (PR을 연 뒤)
+
+후보 하나를 냈고 승인했다. CodeRabbit이 한도에 걸렸는데 `wait_ci`가 리뷰가 요청되지 않았다고 끝났다. 도구의 버그를 고치는 열린 항목 wait-ci-coderabbit-file-limit의 15회차다. 이 PR의 범위 밖이라 그 항목에 남긴다.
+
 ## 다음
 
-- PR의 봇 리뷰를 반영하고 dev에 병합한다. 열린 PR 325도 `.scratch/qdrant-search/spec.md`와 프로브 README를 고친다. 먼저 병합된 쪽에 맞춰 합치고, 명세 서두의 표시 수와 대기열의 회차를 다시 센다.
-- 원격에 남은 `claude/keen-hamilton-7jz4t8`은 답을 기다리는 동안 올려 둔 사본이다. 클라우드 세션은 원격 브랜치를 지우지 못하므로 사람이 지운다.
-- 이 기능에서 새로 열 티켓은 없다. 11은 다른 세션이 하고 있고, 06은 PR 325가 열려 있고, 남은 티켓은 11을 기다린다.
 - 티켓 18이 검색을 이 어댑터로 옮기면 이 고침이 함께 실린다. 18에서 따로 할 일은 없다.
+- 열린 PR 325도 `.scratch/qdrant-search/spec.md`, 프로브 README, 대기열 measured-claim-conditions-after-guideline을 고친다. 나중에 병합하는 쪽이 명세 서두의 표시 수와 대기열의 회차를 다시 센다.
+- 이 기능에서 새로 열 티켓은 없다. 11은 다른 세션이 하고 있고, 06은 PR 325가 열려 있고, 남은 티켓은 11을 기다린다.
+- 원격에 남은 `claude/keen-hamilton-7jz4t8`은 답을 기다리는 동안 올려 둔 사본이다. 클라우드 세션은 원격 브랜치를 지우지 못하므로 사람이 지운다. 병합한 뒤의 `feature/26-uncompressed-qdrant-answers`도 같다.
