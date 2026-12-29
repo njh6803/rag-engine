@@ -695,7 +695,7 @@ def test_평가_작업이_남아_있으면_0012를_내리다_멈추고_버전은
     with _connect(empty_database_url) as connection:
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
         sets = _count(connection, "eval_sets")
-    assert version == [("0015",)]
+    assert version == [("0016",)]
     assert sets == 0
 
 
