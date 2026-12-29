@@ -8,7 +8,7 @@
 
 세트를 읽으면 질의의 수와, 기대 근거가 지금 문서와 맞지 않는 질의의 수를 센다. 목록은 평가를 돌린
 지식베이스를, 세트 하나는 쓰인 꼬리표와 세트의 문서가 지식베이스마다 몇 건 들어 있는지를 더 낸다
-(명세 "관리 API"의 화면이 쓰는 값).
+(명세 "관리 API"의 화면이 쓰는 값). 읽으면서 확인 결과를 적는다.
 """
 
 from collections import Counter
@@ -33,6 +33,7 @@ from rag_engine.domain.errors import (
     InvalidInput,
     RequestError,
 )
+from rag_engine.domain.evaluation_queries import ExpectedEvidence
 from rag_engine.domain.evaluation_runs import DeletionImpact, RunOwner
 from rag_engine.domain.evaluation_sets import EvaluationSet, normalize_evaluation_set_name
 from rag_engine.domain.evidence_check import (
@@ -119,11 +120,11 @@ class _CheckedSet:
     attention: EvidenceAttention
 
 
-def _not_found() -> RequestError:
+def set_not_found() -> RequestError:
     return RequestError(ErrorCode.EVALUATION_SET_NOT_FOUND, "그런 평가 세트가 없다")
 
 
-def _name_taken() -> RequestError:
+def name_taken() -> RequestError:
     return RequestError(ErrorCode.EVALUATION_SET_NAME_TAKEN, "같은 이름의 평가 세트가 이미 있다")
 
 
@@ -134,22 +135,27 @@ def _checked_name(name: str) -> str:
         raise InvalidInput(("name",), _NAME_KIND, str(error)) from None
 
 
-async def create_evaluation_set(
-    unit_of_work: UnitOfWork, name: str, description: str, now: datetime
-) -> EvaluationSet:
-    """질의가 없는 평가 세트를 만든다. "수정한 때"는 만든 때에서 시작한다."""
-    created = EvaluationSet(
+def new_evaluation_set(name: str, description: str, now: datetime) -> EvaluationSet:
+    """저장하기 전의 새 세트. 이름과 설명이 규칙에 어긋나면 422 `validation_error`다."""
+    return EvaluationSet(
         id=new_id(),
         name=_checked_name(name),
         description=checked_description(description),
         modified_at=now,
         created_at=now,
     )
+
+
+async def create_evaluation_set(
+    unit_of_work: UnitOfWork, name: str, description: str, now: datetime
+) -> EvaluationSet:
+    """질의가 없는 평가 세트를 만든다. "수정한 때"는 만든 때에서 시작한다."""
+    created = new_evaluation_set(name, description, now)
     try:
         async with unit_of_work.begin() as transaction:
             await transaction.evaluation_sets.add(created)
     except EvaluationSetNameTakenError:
-        raise _name_taken() from None
+        raise name_taken() from None
     return created
 
 
@@ -191,7 +197,7 @@ async def get_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> Evaluati
     async with unit_of_work.begin() as transaction:
         found = await transaction.evaluation_sets.get(set_id)
     if found is None:
-        raise _not_found()
+        raise set_not_found()
     checked = await _check_set(unit_of_work, set_id)
     async with unit_of_work.begin() as transaction:
         query_count = await transaction.evaluation_queries.count(set_id)
@@ -225,7 +231,7 @@ async def update_evaluation_set(
             )
             await transaction.evaluation_sets.update(changed)
     except EvaluationSetNameTakenError:
-        raise _name_taken() from None
+        raise name_taken() from None
     return changed
 
 
@@ -246,17 +252,21 @@ async def _check_set(unit_of_work: UnitOfWork, set_id: UUID) -> _CheckedSet:
     assessment = await check_and_record_evidence(
         unit_of_work, set_id, [row.evidence for row in stored], stored
     )
-    return _CheckedSet(stored, assessment, _attention(stored, assessment, target))
+    rows = [(row.query_id, row.evidence) for row in stored]
+    return _CheckedSet(stored, assessment, evidence_attention(rows, assessment, target))
 
 
-def _attention(
-    stored: Sequence[StoredEvidence], assessment: EvidenceAssessment, target: CheckTarget | None
+def evidence_attention(
+    rows: Sequence[tuple[UUID, ExpectedEvidence]],
+    assessment: EvidenceAssessment,
+    target: CheckTarget | None,
 ) -> EvidenceAttention:
+    """(질의 ID, 기대 근거)의 `rows` 가운데 맞지 않는 것이 있는 질의를 센다."""
     group_ids = None if target is None else target.group_ids
     found = {
-        (row.query_id, problem)
-        for row in stored
-        if (problem := assessment.problem_of(row.evidence, group_ids)) is not None
+        (query_id, problem)
+        for query_id, evidence in rows
+        if (problem := assessment.problem_of(evidence, group_ids)) is not None
     }
     counts = Counter(problem for _, problem in found)
     return EvidenceAttention(
@@ -294,5 +304,5 @@ async def _coverage(
 async def _locked(transaction: Transaction, set_id: UUID) -> EvaluationSet:
     found = await transaction.evaluation_sets.lock(set_id)
     if found is None:
-        raise _not_found()
+        raise set_not_found()
     return found

@@ -1724,6 +1724,14 @@ class EvaluationQueryStore(Protocol):
         """질의와 그 기대 근거를 넣는다."""
         ...
 
+    async def add_many(self, queries: Sequence[EvaluationQuery]) -> None:
+        """질의 여럿과 그 기대 근거를 넣는다. CSV 올리기가 한 번에 1,000건을 넣을 수 있다."""
+        ...
+
+    async def delete_all(self, set_id: UUID) -> None:
+        """세트의 질의를 모두 삭제한다. 기대 근거도 함께 삭제된다."""
+        ...
+
     async def get(self, set_id: UUID, query_id: UUID) -> EvaluationQuery | None:
         """그 세트의 질의 하나. 없거나 다른 세트의 것이면 `None`이다."""
         ...
