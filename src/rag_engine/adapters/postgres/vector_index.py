@@ -1,6 +1,12 @@
 """`VectorIndex` 어댑터. 버전마다의 HNSW 부분 색인과 조각, 색인 상태, 검색 질의를 맡는다(명세
 "데이터 모델과 스키마", "검색 흐름").
 
+조각을 고치는 메서드 여덟은 고친 (문서, 버전)에 반영 대기 표시를 함께 남긴다. 살아 있는 버전의
+조각을 고치는 SQL이 모두 여기 있으므로 부르는 쪽은 표시를 남기는 일을 잊을 수 없다(qdrant-search
+명세 "반영 대기 표시"). 물러난 버전의 조각은 `IndexMaintenance`의 구현이 표시 없이 비운다. 새
+메서드를 더하면 `tests/adapters/test_search_copy_marks.py`의 세 목록 가운데 하나에
+넣는다.
+
 벡터 열은 차원을 적지 않은 `vector`라서 색인은 버전마다 부분 표현식 색인이다. 질의도 같은 캐스트
 `embedding::vector(D)`를 써야 이 색인을 탄다. 거리는 코사인이다.
 
@@ -20,12 +26,13 @@
 끝나기 전에 사라져 외래 키 검사가 실패한다(문장의 끝에서 검사한다). 버전을 바꾸거나 물릴 수 있는
 작업 단위는 그 행을 `FOR NO KEY UPDATE`로 잡으므로(`Catalog.lock_live_index_versions`) 이 잠금과
 서로를 기다린다. 문서를 지우는 작업 단위는 조각의 버전 행까지 그 호출이 먼저 잡아 둔다. 잠금의
-차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 작업 행이다.
+차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 사본의 상태
+(`search_copies`), 반영 대기 표시(`search_copy_marks`), 작업 행이다.
 """
 
 import re
 from collections import Counter
-from collections.abc import AsyncGenerator, Collection, Sequence
+from collections.abc import AsyncGenerator, Collection, Iterable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -64,6 +71,27 @@ from rag_engine.domain.entities import (
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.search_copy import CopyChunk
 
+# 고친 (문서, 버전)에 반영 대기 표시를 남기는 문장. 살아 있는 버전의 행을 UUID 차례로 함께 읽는
+# 잠금으로 잡아, 버전을 물리는 작업 단위와 겹쳐도 물러난 버전에는 남지 않는다(qdrant-search 명세
+# "반영 대기 표시"). 여러 줄은 문서, 버전의 UUID 차례로 쓴다. 이미 있는 표시는 번호를 새로 매기고
+# 조각이 바뀌어 남은 표시라고만 고친다.
+_LEAVE_MARKS: Final = sa.text(
+    "WITH changed AS ("
+    " SELECT document_id, index_version_id"
+    " FROM unnest(CAST(:document_ids AS uuid[]), CAST(:index_version_ids AS uuid[]))"
+    " AS t(document_id, index_version_id)),"
+    " live AS MATERIALIZED ("
+    " SELECT id FROM index_versions"
+    " WHERE id IN (SELECT index_version_id FROM changed) AND status IN ('building', 'current')"
+    " ORDER BY id FOR SHARE)"
+    " INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+    " left_by_chunk_change, first_marked_at)"
+    " SELECT changed.document_id, changed.index_version_id, false, true, now()"
+    " FROM changed JOIN live ON live.id = changed.index_version_id"
+    " ORDER BY changed.document_id, changed.index_version_id"
+    " ON CONFLICT (document_id, index_version_id)"
+    " DO UPDATE SET number = excluded.number, left_by_chunk_change = true"
+)
 # RRF의 순위 상수(명세 "검색 흐름"). 점수는 `1/(60+순위)`의 합이다.
 _RRF_RANK_CONSTANT: Final = 60
 # 한 `INSERT` 문장에 넣는 조각 수. 바인딩 값이 문장당 65535개까지이고 조각 하나가 열넷쯤 쓴다.
@@ -349,6 +377,16 @@ class PostgresVectorIndex:
     async def delete_chunks_outside_groups(
         self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
     ) -> int:
+        versions = tables.index_versions
+        # 이 메서드는 문서 행을 잠그지 않고 조각을 지운다. 버전 행을 조각 행보다 먼저 잡지 않으면,
+        # 버전 행을 고치는 잠금으로 잡고 그 조각을 옮기는 문서 삭제와 서로를 기다린다(표시를 남기는
+        # 문장이 버전 행을 함께 읽는 잠금으로 잡는다).
+        await self._connection.execute(
+            sa.select(versions.c.id)
+            .where(versions.c.id.in_(index_version_ids))
+            .order_by(versions.c.id)
+            .with_for_update(read=True)
+        )
         chunks = tables.chunks
         members = sa.select(tables.knowledge_base_groups.c.group_id).where(
             tables.knowledge_base_groups.c.knowledge_base_id == knowledge_base_id
@@ -361,15 +399,32 @@ class PostgresVectorIndex:
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
-        result = await self._connection.execute(sa.delete(chunks).where(chunks.c.id.in_(batch)))
-        return result.rowcount
+        result = await self._connection.execute(
+            sa.delete(chunks)
+            .where(chunks.c.id.in_(batch))
+            .returning(chunks.c.document_id, chunks.c.index_version_id)
+        )
+        removed = result.all()
+        await self._leave_marks((row.document_id, row.index_version_id) for row in removed)
+        return len(removed)
+
+    async def _leave_marks(self, changed: Iterable[tuple[UUID, UUID]]) -> None:
+        """조각을 고친 (문서, 버전)마다 반영 대기 표시를 남긴다. 조각을 고치는 메서드가 고친 것을
+        모두 넘긴다. 고친 것이 없으면 아무것도 하지 않는다."""
+        pairs = sorted(set(changed))
+        if pairs:
+            await self._connection.execute(
+                _LEAVE_MARKS,
+                {
+                    "document_ids": [document_id for document_id, _ in pairs],
+                    "index_version_ids": [version_id for _, version_id in pairs],
+                },
+            )
 
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
     ) -> None:
-        await self.delete_chunks(document_id, index_version_id)
-        if not chunks:
-            return
+        removed = await self._delete_chunks_unmarked(document_id, index_version_id)
         # 키워드 칸은 SQL 함수 식이라 행마다 값을 나르는 `executemany`가 아니라 여러 행 `VALUES`로
         # 넣는다. 한 문장의 바인딩 값은 65535개까지이고 조각 하나가 열넷쯤 쓰므로 묶음으로 나눠
         # 넣는다. 같은 작업 단위 안이라 문서 단위 원자 교체는 그대로다.
@@ -379,9 +434,11 @@ class PostgresVectorIndex:
                     [_chunk_row(chunk) for chunk in chunks[start : start + _INSERT_BATCH_CHUNKS]]
                 )
             )
+        if removed or chunks:
+            await self._leave_marks([(document_id, index_version_id)])
 
     async def update_chunk_copies(self, document: Document) -> None:
-        await self._connection.execute(
+        result = await self._connection.execute(
             sa.update(tables.chunks)
             .where(tables.chunks.c.document_id == document.id)
             .values(
@@ -390,7 +447,9 @@ class PostgresVectorIndex:
                 effective_date=document.effective_date,
                 access_groups=list(document.access_groups),
             )
+            .returning(tables.chunks.c.index_version_id)
         )
+        await self._leave_marks((document.id, version_id) for version_id in result.scalars())
 
     async def set_archived_chunk_group(self, document_id: UUID, group_id: UUID) -> None:
         await self._connection.execute(
@@ -399,23 +458,36 @@ class PostgresVectorIndex:
             .values(group_id=group_id)
         )
 
-    async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
+    async def _delete_chunks_unmarked(
+        self, document_id: UUID, index_version_id: UUID | None
+    ) -> set[UUID]:
+        """문서의 조각을 지우고 조각이 지워진 버전을 낸다. 표시는 부른 쪽이 남긴다."""
         conditions = [tables.chunks.c.document_id == document_id]
         if index_version_id is not None:
             conditions.append(tables.chunks.c.index_version_id == index_version_id)
-        await self._connection.execute(sa.delete(tables.chunks).where(*conditions))
+        result = await self._connection.execute(
+            sa.delete(tables.chunks).where(*conditions).returning(tables.chunks.c.index_version_id)
+        )
+        return set(result.scalars())
+
+    async def delete_chunks(self, document_id: UUID, index_version_id: UUID | None) -> None:
+        removed = await self._delete_chunks_unmarked(document_id, index_version_id)
+        await self._leave_marks((document_id, version_id) for version_id in removed)
 
     async def delete_stale_chunks(
         self, document_id: UUID, index_version_id: UUID, content_hash: str
     ) -> None:
         chunks = tables.chunks
-        await self._connection.execute(
-            sa.delete(chunks).where(
+        result = await self._connection.execute(
+            sa.delete(chunks)
+            .where(
                 chunks.c.document_id == document_id,
                 chunks.c.index_version_id == index_version_id,
                 chunks.c.source_content_hash != content_hash,
             )
+            .returning(chunks.c.index_version_id)
         )
+        await self._leave_marks((document_id, version_id) for version_id in result.scalars())
 
     async def copy_chunks_as_old_settings(
         self, document_id: UUID, from_version_id: UUID, to_version_id: UUID, content_hash: str
@@ -427,8 +499,9 @@ class PostgresVectorIndex:
             "index_version_id": sa.cast(sa.literal(to_version_id), chunks.c.index_version_id.type),
             "old_settings": sa.true(),
         }
-        await self._connection.execute(
-            sa.insert(chunks).from_select(
+        result = await self._connection.execute(
+            sa.insert(chunks)
+            .from_select(
                 names,
                 sa.select(*(replaced.get(name, chunks.c[name]) for name in names)).where(
                     chunks.c.document_id == document_id,
@@ -437,7 +510,9 @@ class PostgresVectorIndex:
                 ),
                 include_defaults=False,
             )
+            .returning(chunks.c.index_version_id)
         )
+        await self._leave_marks((document_id, version_id) for version_id in result.scalars())
 
     async def has_newly_built_chunks(self, index_version_id: UUID) -> bool:
         chunks = tables.chunks
@@ -633,7 +708,9 @@ class PostgresVectorIndex:
             )
             .returning(tables.chunks.c.index_version_id)
         )
-        return dict(Counter(row[0] for row in result))
+        restored = dict(Counter(row[0] for row in result))
+        await self._leave_marks((document.id, version_id) for version_id in restored)
+        return restored
 
     async def delete_archived_chunks(self, document_id: UUID) -> None:
         await self._connection.execute(

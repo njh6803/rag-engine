@@ -93,9 +93,20 @@ expect_output = ['insert or update on table "archived_chunks" violates foreign k
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
 old = '''
+                        tables.chunks.c.document_id == document_id
+                    )
+                )
+            )
+            .order_by(versions.c.id)
             .with_for_update(read=True)
 '''
-new = ''
+new = '''
+                        tables.chunks.c.document_id == document_id
+                    )
+                )
+            )
+            .order_by(versions.c.id)
+'''
 
 # 문서를 지우는 작업 단위는 조각 표를 쓰기 전에도 같은 판 행을 잡는다. 둘을 함께 빼야 잠금이 없다.
 [[mutation.edit]]

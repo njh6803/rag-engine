@@ -603,7 +603,7 @@ class PostgresCatalog:
                 )
             )
         )
-        await self._connection.execute(
+        retired = await self._connection.execute(
             sa.update(versions)
             .where(versions.c.knowledge_base_id == knowledge_base_id)
             .values(
@@ -611,7 +611,9 @@ class PostgresCatalog:
                 status=IndexVersionStatus.RETIRED.value,
                 retired_at=sa.func.coalesce(versions.c.retired_at, now),
             )
+            .returning(versions.c.id)
         )
+        await self._delete_copy_marks(list(retired.scalars()))
         await self._connection.execute(
             sa.delete(tables.knowledge_bases).where(
                 tables.knowledge_bases.c.id == knowledge_base_id
@@ -708,8 +710,18 @@ class PostgresCatalog:
             await self._lock_index_versions(sa.or_(*targets))
 
     async def lock_all_index_versions(self, knowledge_base_id: UUID) -> None:
-        await self._lock_index_versions(
-            tables.index_versions.c.knowledge_base_id == knowledge_base_id
+        versions = tables.index_versions
+        owned = sa.select(versions.c.id).where(versions.c.knowledge_base_id == knowledge_base_id)
+        await self._lock_index_versions(versions.c.knowledge_base_id == knowledge_base_id)
+        # 부르는 쪽(지식베이스 삭제)은 이 뒤에 평가의 행을 잡는다. 명세의 잠금 차례에서 평가의 행은
+        # 사본의 상태와 표시의 뒤라, 물리면서 지울 두 표의 행도 여기서 함께 잡는다.
+        await self._lock_search_copies(owned)
+        marks = tables.search_copy_marks
+        await self._connection.execute(
+            sa.select(marks.c.document_id)
+            .where(marks.c.index_version_id.in_(owned))
+            .order_by(marks.c.document_id, marks.c.index_version_id)
+            .with_for_update()
         )
 
     async def _lock_index_versions(self, *conditions: sa.ColumnElement[bool]) -> None:
@@ -799,6 +811,31 @@ class PostgresCatalog:
             sa.delete(tables.reindex_misses).where(
                 tables.reindex_misses.c.index_version_id == version_id
             )
+        )
+        await self._delete_copy_marks([version_id])
+
+    async def _lock_search_copies(
+        self, version_ids: Sequence[UUID] | sa.Select[tuple[UUID]]
+    ) -> None:
+        copies = tables.search_copies
+        await self._connection.execute(
+            sa.select(copies.c.index_version_id)
+            .where(copies.c.index_version_id.in_(version_ids))
+            .order_by(copies.c.index_version_id)
+            .with_for_update(key_share=True)
+        )
+
+    async def _delete_copy_marks(self, version_ids: Sequence[UUID]) -> None:
+        """물러난 버전의 반영 대기 표시를 지운다. 버전 행을 고친 뒤에 부른다. 표시를 지우는 작업
+        단위는 그 버전의 사본 상태 줄을 먼저 고치는 잠금으로 잡는다(qdrant-search 명세 "반영 대기
+        표시"). 표시를 남기는 문장이 버전 행을 함께 읽는 잠금으로 잡으므로, 버전 행을 고친 뒤에
+        지우면 물러난 버전에 표시가 남지 않는다."""
+        if not version_ids:
+            return
+        await self._lock_search_copies(version_ids)
+        marks = tables.search_copy_marks
+        await self._connection.execute(
+            sa.delete(marks).where(marks.c.index_version_id.in_(version_ids))
         )
 
     async def switch_current_version(self, knowledge_base_id: UUID, new_version_id: UUID) -> None:
