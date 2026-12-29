@@ -99,3 +99,9 @@ CodeRabbit CLI가 이 클라우드 환경에 없어 내장 `/security-review`와
 
 질의 1,000건의 짝에서 기준 실행이 있으면 실행 20건의 목록이 761ms, 짝 다섯의 목록이 357ms다. 기준이 없으면 19ms와 18ms다(`probes/pair-list-time/out.txt`). 그대로 둘지는 사용자에게 묻는다.
 
+## 다음
+
+- PR을 열고 CI를 본다.
+- 사용자에게 묻는다: 목록을 읽는 시간(761ms)을 그대로 둘지, 병합해도 되는지.
+- 원격 브랜치 `feature/09-run-evaluation-on-worker`, `feature/10-cancel-resume-and-delete-runs`, `feature/11-store-and-erase-result-texts`가 남아 있다(이전 세션에서 삭제 푸시가 거부됐다).
+
