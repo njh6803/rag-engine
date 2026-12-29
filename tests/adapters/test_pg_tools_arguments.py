@@ -37,6 +37,12 @@ HEADER_SQL = (
     "COMMENT ON SCHEMA public IS 'standard public schema';\n"
 )
 CONNECTION = ["-w", "-h", "db.internal", "-p", "5433", "-U", "rag@user", "-d", "rag db"]
+# 뜨기의 접속 정보 앞에 오는 옵션. 검색 사본의 두 표는 모양만 담고 내용은 담지 않는다.
+DUMP_OPTIONS = [
+    "-Fc",
+    "--exclude-table-data=public.search_copies",
+    "--exclude-table-data=public.search_copy_marks",
+]
 
 
 @pytest.fixture
@@ -71,7 +77,7 @@ def test_뜨기는_접속_정보를_낱_인자로_넘기고_흐름으로_바이�
     streamed = b"".join(make_tools().dump())
 
     assert streamed == FAKE_DUMP
-    assert recorded_arguments(log_dir, "pg_dump") == ["-Fc", *CONNECTION]
+    assert recorded_arguments(log_dir, "pg_dump") == [*DUMP_OPTIONS, *CONNECTION]
 
 
 def test_뜰_때는_주인과_권한을_빼는_옵션을_주지_않는다(log_dir: Path) -> None:
@@ -292,7 +298,7 @@ def test_접속_주소의_질의_칸은_환경_변수로_넘기고_인자에는_
     b"".join(PgTools(url, prefix=PREFIX).dump())
 
     seen = recorded(log_dir, "pg_dump")
-    assert seen.args == ["-Fc", *CONNECTION]
+    assert seen.args == [*DUMP_OPTIONS, *CONNECTION]
     assert seen.pg_environment["PGSSLMODE"] == "verify-full"
     assert seen.pg_environment["PGSSLROOTCERT"] == "/etc/ca.pem"
     assert seen.pg_environment["PGCONNECT_TIMEOUT"] == "5"

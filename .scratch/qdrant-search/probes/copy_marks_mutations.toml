@@ -1,0 +1,237 @@
+# qdrant-search 티켓 10의 시험이 무엇을 재는지 보는 변이 표. 겹치는 장면과 수집, 정리의 시험은 구현한 뒤에 썼으므로, 조건
+# 하나하나를 잡는지는 이 표로 본다. `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+# 조각을 쓰기 전의 잠금과 표시 문장의 잠금이 겹쳐 있어, 둘을 함께 빼야 잠금이 없다.
+[[mutation]]
+name = "표시를 남길 때 버전 행을 함께 읽는 잠금으로 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["assert not True"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''" ORDER BY id FOR SHARE)"'''
+new = '''" ORDER BY id)"'''
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+            .with_for_update(read=True)
+'''
+new = ''
+
+[[mutation]]
+name = "물러난 버전에도 표시를 남긴다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["Extra items in the left set:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''AND status IN ('building', 'current')"'''
+new = '''AND status IS NOT NULL"'''
+
+[[mutation]]
+name = "버전을 물릴 때 표시를 지우지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["AssertionError: assert {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/catalog.py"
+old = '''        await self._delete_copy_marks([version_id])'''
+new = '''        await self._delete_copy_marks([])'''
+
+[[mutation]]
+name = "지식베이스를 지울 때 표시를 지우지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["AssertionError: assert {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/catalog.py"
+old = '''        await self._delete_copy_marks(list(retired.scalars()))'''
+new = '''        await self._delete_copy_marks(list(retired.scalars())[:0])'''
+
+[[mutation]]
+name = "그룹 밖 조각을 지우고 표시를 남기지 않는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["AssertionError: assert set() == {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        await self._leave_marks((row.document_id, row.index_version_id) for row in removed)'''
+new = '''        await self._leave_marks([])'''
+
+[[mutation]]
+name = "새 조각만 넣은 갈아 끼우기는 표시를 남기지 않는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["AssertionError: assert set() == {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        if removed or chunks:'''
+new = '''        if removed:'''
+
+[[mutation]]
+name = "그룹과 갱신일을 고치고 표시를 남기지 않는다"
+tests = ["tests/app/test_ingest_search_copy_marks.py"]
+expect = "red"
+expect_output = ["AssertionError: assert set() == {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        await self._leave_marks((document.id, version_id) for version_id in result.scalars())'''
+new = '''        await self._leave_marks([])'''
+
+[[mutation]]
+name = "조각을 지우고 표시를 남기지 않는다"
+tests = ["tests/adapters/test_search_copy_marks.py", "tests/app/test_cleanup.py"]
+expect = "red"
+expect_output = ["AssertionError: assert set() == {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        removed = await self._delete_chunks_unmarked(document_id, index_version_id)
+        await self._leave_marks((document_id, version_id) for version_id in removed)'''
+new = '''        await self._delete_chunks_unmarked(document_id, index_version_id)'''
+
+[[mutation]]
+name = "옛 내용의 조각을 지우고 표시를 남기지 않는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["AssertionError: assert set() == {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                chunks.c.source_content_hash != content_hash,
+            )
+            .returning(chunks.c.index_version_id)
+        )
+        await self._leave_marks((document_id, version_id) for version_id in result.scalars())'''
+new = '''                chunks.c.source_content_hash != content_hash,
+            )
+            .returning(chunks.c.index_version_id)
+        )'''
+
+[[mutation]]
+name = "앞 버전의 조각을 옮겨 담고 표시를 남기지 않는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["AssertionError: assert set() == {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                include_defaults=False,
+            )
+            .returning(chunks.c.index_version_id)
+        )
+        await self._leave_marks((document_id, version_id) for version_id in result.scalars())'''
+new = '''                include_defaults=False,
+            )
+            .returning(chunks.c.index_version_id)
+        )'''
+
+[[mutation]]
+name = "보관함에서 되돌리고 표시를 남기지 않는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["AssertionError: assert set() == {(UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        await self._leave_marks((document.id, version_id) for version_id in restored)'''
+new = '''        await self._leave_marks([])'''
+
+[[mutation]]
+name = "다시 남길 때 번호를 새로 매기지 않는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["AssertionError: assert 2 > 2"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''" DO UPDATE SET number = excluded.number, left_by_chunk_change = true"'''
+new = '''" DO UPDATE SET left_by_chunk_change = true"'''
+
+[[mutation]]
+name = "다시 남길 때 채우기가 남긴 표시라는 값을 덮는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["['left_by_filling']"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''left_by_chunk_change = true"'''
+new = '''left_by_chunk_change = true, left_by_filling = excluded.left_by_filling"'''
+
+[[mutation]]
+name = "백업이 반영 대기 표시의 내용을 담는다"
+tests = ["tests/adapters/test_pg_tools_round_trip.py"]
+expect = "red"
+expect_output = ["[0, 1] == [0, 0]"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''"public.search_copies", "public.search_copy_marks"'''
+new = '''"public.search_copies", "public.no_such_table"'''
+
+[[mutation]]
+name = "남은 조각을 지우기 전에 버전 행을 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["'실패 40P01'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        await self._share_versions(tables.index_versions.c.id.in_(index_version_ids))
+        chunks = tables.chunks'''
+new = '''        chunks = tables.chunks'''
+
+[[mutation]]
+name = "지식베이스 삭제가 평가의 행보다 먼저 사본의 상태를 잡지 않는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["<locals>.first_lock at"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/catalog.py"
+old = '''        await self._lock_search_copies(owned)
+'''
+new = ''
+
+[[mutation]]
+name = "갱신일을 고치기 전에 버전 행을 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["'실패 40P01'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''        await self._lock_chunk_versions(document.id)
+'''
+new = ''
+
+[[mutation]]
+name = "그룹을 바꿀 때 옮기는 문서의 조각 버전을 먼저 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["'실패 40P01'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/ingest.py"
+old = '''document.group_id, chunks_of=[document.id]'''
+new = '''document.group_id, chunks_of=[]'''
+
+[[mutation]]
+name = "원천 정리가 지울 문서의 조각 버전을 먼저 잡지 않는다"
+tests = ["tests/app/test_lock_order_overlaps.py"]
+expect = "red"
+expect_output = ["'실패 40P01'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = '''lock_live_index_versions(ids, chunks_of=chunks_of)'''
+new = '''lock_live_index_versions(ids, chunks_of=[])'''
