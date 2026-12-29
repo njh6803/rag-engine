@@ -143,12 +143,10 @@ expect_output = ["Left contains one more item:"]
 file = "src/rag_engine/app/restore_chunks.py"
 old = '''    await transaction.documents.update(document)
     await transaction.index.delete_archived_chunks(document.id)
-    for version in versions:
-        if version.id in restored:
+    old_settings = False
 '''
 new = '''    await transaction.documents.update(document)
-    for version in versions:
-        if version.id in restored:
+    old_settings = False
 '''
 
 [[mutation]]

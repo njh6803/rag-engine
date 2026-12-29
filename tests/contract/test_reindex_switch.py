@@ -186,9 +186,9 @@ async def test_토크나이저_버전만_바뀐_재색인은_조각의_임베딩
 
     detail = _detail(round_trip)
     assert (detail.building, detail.reindex_needed) == (None, False)
-    # 작업은 살아 있는 버전마다 재료를 만들므로 현재 버전은 평소대로 임베딩을 한 번 부른다. 복사하는
-    # 만드는 중인 버전은 부르지 않는다.
-    assert round_trip.stub.count(EMBEDDINGS) == embedded_before + 1
+    # 현재 버전은 이미 맞게 만들어 두어 건너뛰고, 만드는 중인 버전은 복사하므로 임베딩을 부르지
+    # 않는다.
+    assert round_trip.stub.count(EMBEDDINGS) == embedded_before
     assert await _keys(round_trip, "연차휴가") == ["규정.docx"]
 
 
