@@ -3865,6 +3865,24 @@
         }
       }
     },
+    "/api/v1/admin/documents/reingest-failed": {
+      "post": {
+        "summary": "Reingest Failed",
+        "operationId": "reingest_failed_documents",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailedDocumentsReingestedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/documents/{document_id}/chunks": {
       "get": {
         "summary": "Chunks",
@@ -7289,6 +7307,10 @@
           "backup": {
             "$ref": "#/components/schemas/BackupStatusResponse",
             "description": "백업 경고와 서버의 일정 시간대 이름. 디스크의 자리 두 칸은 늘 빈 값이다"
+          },
+          "failed_documents": {
+            "$ref": "#/components/schemas/FailedDocumentsResponse",
+            "description": "실패한 문서가 검색되는지와 까닭. 실패한 문서가 없으면 수가 모두 0이다"
           }
         },
         "type": "object",
@@ -7296,7 +7318,8 @@
           "documents",
           "chunks",
           "search_latency",
-          "backup"
+          "backup",
+          "failed_documents"
         ],
         "title": "DashboardResponse"
       },
@@ -9713,6 +9736,92 @@
         ],
         "title": "EvidenceResponse",
         "description": "기대 근거 하나."
+      },
+      "FailedDocumentsReingestedResponse": {
+        "properties": {
+          "reingested": {
+            "type": "integer",
+            "title": "Reingested",
+            "description": "이 요청이 다시 수집을 건 문서 수"
+          },
+          "remaining": {
+            "type": "integer",
+            "title": "Remaining",
+            "description": "요청의 시간 한도(20초)가 지나 손대지 못한 문서 수. 0보다 크면 같은 요청을 다시 보내면 남은 실패 문서부터 이어 간다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reingested",
+          "remaining"
+        ],
+        "title": "FailedDocumentsReingestedResponse",
+        "description": "실패한 문서를 한꺼번에 다시 수집한 응답. 다시 수집할 문서가 없으면 둘 다 0이다."
+      },
+      "FailedDocumentsResponse": {
+        "properties": {
+          "searchable": {
+            "type": "integer",
+            "title": "Searchable",
+            "description": "실패했지만 앞서 만든 조각으로 계속 검색되는 문서 수"
+          },
+          "not_searchable": {
+            "type": "integer",
+            "title": "Not Searchable",
+            "description": "실패했고 한 지식베이스에서라도 검색되지 않는 문서 수. 어느 지식베이스에도 들지 않은 실패한 문서도 든다"
+          },
+          "not_searchable_all_by_model": {
+            "type": "boolean",
+            "title": "Not Searchable All By Model",
+            "description": "검색되지 않는 문서가 있고 모두 임베딩 모델을 바꾼 재색인이라 옛 설정의 조각을 쓸 수 없는 때"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/FailureReasonResponse"
+            },
+            "type": "array",
+            "title": "Reasons",
+            "description": "까닭(문서 조회의 `overall_error_code`)마다의 문서 수. 많은 것부터 다섯까지"
+          },
+          "other_reason_count": {
+            "type": "integer",
+            "title": "Other Reason Count",
+            "description": "`reasons`에 넣지 않은 까닭의 가짓수"
+          },
+          "other_document_count": {
+            "type": "integer",
+            "title": "Other Document Count",
+            "description": "`reasons`에 넣지 않은 까닭의 문서 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "searchable",
+          "not_searchable",
+          "not_searchable_all_by_model",
+          "reasons",
+          "other_reason_count",
+          "other_document_count"
+        ],
+        "title": "FailedDocumentsResponse",
+        "description": "화면의 문서 상태가 실패인 문서를 한 번씩 센 값. `searchable`과 `not_searchable`의 합이\n`documents.failed`다."
+      },
+      "FailureReasonResponse": {
+        "properties": {
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error_code",
+          "documents"
+        ],
+        "title": "FailureReasonResponse"
       },
       "GroupDetailResponse": {
         "properties": {
