@@ -34,6 +34,8 @@ function indexOf(
     status: "indexed",
     chunk_count: 3,
     error_code: null,
+    old_settings: false,
+    missing_by_model: false,
     ...overrides,
   };
 }
@@ -149,7 +151,7 @@ describe("지식베이스 둘에 든 문서의 머리", () => {
     expect(await fact.findByText(/새 색인 버전에 반영하는 중입니다/u)).toBeTruthy();
   });
 
-  test("색인에 실패한 지식베이스는 실패했다고 쓴다", async () => {
+  test("색인에 실패해 조각이 없는 지식베이스는 검색되지 않는다고 쓴다", async () => {
     serve(
       documentRow({
         id: DOCUMENT_ID,
@@ -159,6 +161,8 @@ describe("지식베이스 둘에 든 문서의 머리", () => {
             status: "failed",
             chunk_count: 0,
             error_code: "embedding_unavailable",
+            old_settings: false,
+            missing_by_model: false,
           }),
         ],
       }),
@@ -167,7 +171,7 @@ describe("지식베이스 둘에 든 문서의 머리", () => {
     render();
 
     const fact = within(await knowledgeBaseFact());
-    expect(await fact.findByText(/색인 버전 2 색인에 실패했습니다/u)).toBeTruthy();
+    expect(await fact.findByText(/색인 버전 2에 없어 검색되지 않습니다/u)).toBeTruthy();
   });
 });
 

@@ -91,7 +91,7 @@ CodeRabbit CLI가 이 클라우드 환경에 없어(`which coderabbit`이 실패
 - 승인: 셀프 리뷰의 두 서브에이전트가 스크래치패드의 같은 폴더를 써 결과가 섞였다. 새 항목 `review-subagents-share-scratch-folder` 1회차.
 - 승인: 앞 PR의 병합 뒤 dev CI가 시간을 재는 시험 하나로 빨갰다(머리 절). 만료한 `load-time-assertion-margins`를 잇는 `timing-assert-tests-red-on-dev` 4회차.
 - 승인: CodeRabbit의 한도 거절을 `wait_ci`가 "요청되지 않았다"로 냈다. `wait-ci-coderabbit-file-limit` 12회차.
-- 승인: 프로브 독스트링의 거짓 문장과 명령 없는 "손으로 봤다"를 리뷰가 잡았다. `measured-claim-conditions-after-guideline` 49회차.
+- 승인: 프로브 독스트링의 거짓 문장과 명령 없는 "손으로 봤다"를 리뷰가 잡았다. `measured-claim-conditions-after-guideline` 50회차.
 - 승인: CSV 로그 확인의 남은 일을 done인 티켓에만 적어 리뷰가 잡았다. `handoff-receiver-unwritten-at-implement` 6회차.
 - 기각: `test_admin_evidence_check`의 흔들림은 harness `evidence-check-log-test-flake`가 이미 고쳤다.
 - 기각: 일지의 거짓 문장("정하지 않은 자리만")은 리뷰의 주장 검증 목록이 잡는 것이라 리뷰가 제 몫을 했다.

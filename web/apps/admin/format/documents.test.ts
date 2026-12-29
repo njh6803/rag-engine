@@ -11,6 +11,7 @@ import {
   indexedKnowledgeBases,
   indexStatusText,
   locationLine,
+  searchSentences,
   sizeOf,
 } from "./documents";
 
@@ -22,6 +23,8 @@ function indexRow(overrides: Partial<DocumentIndex> = {}): DocumentIndex {
     status: "indexed",
     chunk_count: 12,
     error_code: null,
+    old_settings: false,
+    missing_by_model: false,
     ...overrides,
   };
 }
@@ -46,9 +49,33 @@ describe("지식베이스마다의 색인 상태 줄", () => {
     );
   });
 
-  test("색인에 실패했으면 실패했다고 쓴다", () => {
+  test("색인에 실패한 현재 버전은 남은 조각이 있는지로 검색되는지를 쓴다", () => {
     expect(indexStatusText(indexRow({ status: "failed", chunk_count: 0 }), 3)).toBe(
-      "색인 버전 3 색인에 실패했습니다",
+      "색인 버전 3에 없어 검색되지 않습니다",
+    );
+    expect(indexStatusText(indexRow({ status: "failed" }), 3)).toBe("색인 버전 3에서 검색됩니다");
+  });
+
+  test("옛 설정의 조각이 있으면 색인 상태와 상관없이 옛 설정으로 검색된다고 쓴다", () => {
+    for (const status of ["indexed", "failed", "pending", null] as const) {
+      expect(indexStatusText(indexRow({ status, old_settings: true }), 3)).toBe(
+        "색인 버전 3에서 옛 설정으로 검색됩니다",
+      );
+    }
+  });
+
+  test("파일을 읽지 못한 문서는 색인 상태 행이 없어도 남은 조각으로 가른다", () => {
+    expect(indexStatusText(indexRow({ status: null }), 3, "failed")).toBe(
+      "색인 버전 3에서 검색됩니다",
+    );
+    expect(indexStatusText(indexRow({ status: null, chunk_count: 0 }), 3, "failed")).toBe(
+      "색인 버전 3에 없어 검색되지 않습니다",
+    );
+  });
+
+  test("만드는 중인 버전의 실패는 색인에 실패했다고 쓴다", () => {
+    expect(indexStatusText(indexRow({ index_version: "building", status: "failed" }), 4)).toBe(
+      "새 색인 버전 색인에 실패했습니다",
     );
   });
 
@@ -80,6 +107,8 @@ describe("문서가 든 지식베이스", () => {
           status: "indexed",
           chunk_count: 86,
           error_code: null,
+          old_settings: false,
+          missing_by_model: false,
         },
         {
           knowledge_base_id: A,
@@ -88,6 +117,8 @@ describe("문서가 든 지식베이스", () => {
           status: "pending",
           chunk_count: 0,
           error_code: null,
+          old_settings: false,
+          missing_by_model: false,
         },
         {
           knowledge_base_id: B,
@@ -96,6 +127,8 @@ describe("문서가 든 지식베이스", () => {
           status: "indexed",
           chunk_count: 41,
           error_code: null,
+          old_settings: false,
+          missing_by_model: false,
         },
       ],
     });
@@ -115,6 +148,8 @@ describe("문서가 든 지식베이스", () => {
           status: "pending",
           chunk_count: 7,
           error_code: null,
+          old_settings: false,
+          missing_by_model: false,
         },
       ],
     });
@@ -195,5 +230,97 @@ describe("근거 위치 한 줄", () => {
     expect(
       locationLine({ page: null, section: [], block_kind: "paragraph", block_range: [0, 0] }),
     ).toBe("");
+  });
+});
+
+describe("문서 화면의 알림에 적는 검색 여부", () => {
+  const failed = { overall_status: "failed", overall_error_code: "embedding_unavailable" } as const;
+
+  test("한 줄이 없으면 아무 글도 없다", () => {
+    expect(searchSentences(documentRow())).toEqual([]);
+  });
+
+  test("실패했고 옛 설정의 조각이 남았으면 다시 수집이 성공하면 바뀐다고 쓴다", () => {
+    expect(searchSentences(documentRow({ ...failed, notice: "old_settings" }))).toEqual([
+      "옛 설정으로 만든 조각으로 계속 검색됩니다. 다시 수집이 성공하면 새 설정으로 만든 조각으로 바뀝니다.",
+    ]);
+  });
+
+  test("다시 수집하는 동안 옛 설정의 조각으로 검색되면 새 설정으로 만들면 바뀐다고 쓴다", () => {
+    for (const overall_status of ["waiting", "ingesting", "indexed"] as const) {
+      expect(searchSentences(documentRow({ overall_status, notice: "old_settings" }))).toEqual([
+        "옛 설정으로 만든 조각으로 계속 검색됩니다. 새 설정으로 조각을 만들면 바뀝니다.",
+      ]);
+    }
+  });
+
+  test("지금 설정의 조각이 남은 실패는 검색은 그대로라고 쓴다", () => {
+    expect(searchSentences(documentRow({ ...failed, notice: "still_searchable" }))).toEqual([
+      "앞서 만든 조각이 지금 내용과 설정에 맞아 검색은 그대로 됩니다.",
+    ]);
+  });
+
+  test("빠진 지식베이스는 모델을 바꾼 재색인 때문인지에 따라 다른 글로 쓴다", () => {
+    const document = documentRow({
+      ...failed,
+      notice: "not_searchable",
+      indexes: [
+        indexRow({ knowledge_base_id: "a", knowledge_base: "법무", chunk_count: 0 }),
+        indexRow({
+          knowledge_base_id: "b",
+          knowledge_base: "영업 지원",
+          chunk_count: 0,
+          missing_by_model: true,
+        }),
+        indexRow({ knowledge_base_id: "c", knowledge_base: "전사 지식" }),
+      ],
+    });
+
+    expect(searchSentences(document)).toEqual([
+      "임베딩 모델을 바꾼 재색인이라 옛 조각을 쓸 수 없어 영업 지원에서는 검색되지 않습니다. 다시 수집이 성공하면 다시 검색됩니다.",
+      "지금 내용으로 만든 조각이 없어 법무에서는 검색되지 않습니다. 다시 수집이 성공하면 검색됩니다.",
+    ]);
+  });
+
+  test("같은 까닭으로 빠진 지식베이스는 이름을 이어 한 번 쓴다", () => {
+    const document = documentRow({
+      ...failed,
+      notice: "not_searchable",
+      indexes: [
+        indexRow({ knowledge_base_id: "a", knowledge_base: "법무", chunk_count: 0 }),
+        indexRow({ knowledge_base_id: "b", knowledge_base: "영업 지원", chunk_count: 0 }),
+      ],
+    });
+
+    expect(searchSentences(document)).toEqual([
+      "지금 내용으로 만든 조각이 없어 법무, 영업 지원에서는 검색되지 않습니다. 다시 수집이 성공하면 검색됩니다.",
+    ]);
+  });
+
+  test("만드는 중인 버전에만 조각이 없는 지식베이스는 적지 않는다", () => {
+    const document = documentRow({
+      ...failed,
+      notice: "not_searchable",
+      indexes: [
+        indexRow({ knowledge_base_id: "a", knowledge_base: "법무" }),
+        indexRow({
+          knowledge_base_id: "a",
+          knowledge_base: "법무",
+          index_version: "building",
+          chunk_count: 0,
+        }),
+        indexRow({ knowledge_base_id: "b", knowledge_base: "영업 지원", chunk_count: 0 }),
+      ],
+    });
+
+    expect(searchSentences(document)).toEqual([
+      "지금 내용으로 만든 조각이 없어 영업 지원에서는 검색되지 않습니다. 다시 수집이 성공하면 검색됩니다.",
+    ]);
+  });
+
+  test("어느 지식베이스에도 들지 않은 실패한 문서에는 더 적지 않는다", () => {
+    const document = documentRow({ ...failed, notice: "not_searchable", indexes: [] });
+
+    expect(searchSentences(document)).toEqual([]);
   });
 });
