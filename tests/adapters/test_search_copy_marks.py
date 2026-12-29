@@ -370,6 +370,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "set_archived_chunk_group",
         "sum_chunks_by_group",
         "summarize_chunks",
+        "tally_failed_documents",
     }
 )
 

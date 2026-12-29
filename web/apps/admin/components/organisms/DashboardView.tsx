@@ -3,12 +3,17 @@
 // 필요 상자는 그 위에 그대로 선다. 집계를 아직 읽지 못했으면(`dashboard` 가 null) 읽는
 // 중이거나(`reading`) 읽지 못한 채다. 읽지 못한 알림은 화면(pages)이 그리므로 이 부품은 읽는 중 표시만 그린다. 원천 표와 색인
 // 칸은 각자 읽은 값이 있을 때만 선다.
-import { Card, Progress } from "@rag-engine/ui";
+import { Alert, Card, Progress } from "@rag-engine/ui";
 import Link from "next/link";
-import type { Dashboard, Installation, KnowledgeBase } from "../../api/dashboard";
+import type {
+  Dashboard,
+  FailedReingestion,
+  Installation,
+  KnowledgeBase,
+} from "../../api/dashboard";
 import type { RequestFailure } from "../../api/failure";
 import type { Source } from "../../api/sources";
-import { hasNoDocuments, shownSources } from "../../format/dashboard";
+import { hasNoDocuments, reingestedText, shownSources } from "../../format/dashboard";
 import { DashboardAttention } from "./DashboardAttention";
 import { DashboardIndex } from "./DashboardIndex";
 import { DashboardNumbers } from "./DashboardNumbers";
@@ -40,6 +45,16 @@ interface DashboardViewProps {
     /** 마지막 시작 요청의 실패와 그 요청이 겨눈 지식베이스. */
     readonly failure: { readonly id: string; readonly error: RequestFailure } | null;
     readonly onStart: (id: string) => void;
+  };
+  /** 확인 필요 상자의 "모두 다시 수집" 단추가 쓰는 것. */
+  readonly reingest: {
+    /** 요청이 가는 중이다. */
+    readonly pending: boolean;
+    /** 마지막 요청의 실패. */
+    readonly failure: RequestFailure | null;
+    /** 마지막으로 성공한 요청의 답. 다음 요청을 보내면 걷힌다. */
+    readonly result: FailedReingestion | null;
+    readonly onReingest: () => void;
   };
 }
 
@@ -78,21 +93,32 @@ export function DashboardView({
   now,
   canManageBackups,
   reindex,
+  reingest,
 }: DashboardViewProps) {
   if (dashboard === null) {
     return reading ? <Progress value={null} label="대시보드를 읽는 중" /> : null;
   }
   // 백업 경고는 집계에 실려 와서, 지식베이스 목록을 아직 읽지 못했어도 먼저 선다.
+  // "모두 다시 수집"의 결과는 상자 밖에 둔다. 다음에 새로 읽으면 실패한 문서의 줄(과 상자)이 사라질 수 있기 때문이다.
   const attention = (
-    <DashboardAttention
-      knowledgeBases={knowledgeBases ?? []}
-      installation={installation}
-      backup={dashboard.backup}
-      canManageBackups={canManageBackups}
-      pending={reindex.pending}
-      failure={reindex.failure}
-      onStart={reindex.onStart}
-    />
+    <>
+      {reingest.result === null ? null : <Alert title={reingestedText(reingest.result)} />}
+      <DashboardAttention
+        knowledgeBases={knowledgeBases ?? []}
+        installation={installation}
+        backup={dashboard.backup}
+        canManageBackups={canManageBackups}
+        pending={reindex.pending}
+        failure={reindex.failure}
+        onStart={reindex.onStart}
+        failedDocuments={dashboard.failed_documents}
+        reingest={{
+          pending: reingest.pending,
+          failure: reingest.failure,
+          onReingest: reingest.onReingest,
+        }}
+      />
+    </>
   );
   if (hasNoDocuments(dashboard)) {
     return (

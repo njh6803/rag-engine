@@ -56,8 +56,9 @@
 | `support/` | 임베딩 서버를 흉내 내는 서버, 후보 뽑기만 Qdrant가 하는 시험용 검색 코드, 조각 표에서 사본을 채우는 도구, 사본 넷을 만드는 도구 | (위의 준비) | `recorded_tei.py`는 아래 "낱말표" | sentencepiece 0.2.3, tokenizers 0.22.2, protobuf 7.37.1, fastapi 0.168.4, uvicorn 0.58.0 |
 | `reindex_history_mutations.toml` | 티켓 03(재색인 기록)의 시험 가운데 구현 전에 빨강을 보지 않은 것이 코드를 깨뜨리면 빨개지는지 | 티켓 03의 일지 | 시험 PostgreSQL(`compose.test.yml`), `web/`의 의존성 | 티켓 03의 코드 |
 | `reindex_misses_mutations.toml` | 남은 실패의 목록과 마지막 재색인을 고르는 조건을 하나씩 망가뜨리면 `tests/app/test_reindex_misses.py`가 실패하는지. 하나(임시 삭제한 문서를 거르는 조건)는 초록이 맞다 | 일지 `2026-12-29-0613-remaining-misses-and-kept-index-notice.md` | `tools/mutate.py`, 시험용 PostgreSQL | PostgreSQL 18 |
+| `reingest_failed_mutations.toml` | '모두 다시 수집'의 잠금 차례, 묶음 커밋, 시간 한도, 건너뛰기와 대시보드의 실패 세기 조건을 하나씩 망가뜨리면 시험이 실패하는지 | 티켓 06의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`) | 티켓 06의 코드 |
 | `document-list/time_document_list.py` | 문서 10,000건, 조각 110,060개에서 문서 목록 한 쪽(50건)을 읽는 시간. 티켓 05가 조각의 옛 설정 여부와 빠진 까닭을 함께 읽게 하기 전과 뒤를 번갈아 세 번씩 쟀다. 출력 `results.txt` | 티켓 05의 PR 본문, 티켓 17이 다시 돈다 | 시험 PostgreSQL(`compose.test.yml`), 머리 주석의 명령 | PostgreSQL 18.7, SQLAlchemy 2.1.8, psycopg 3.3.8 |
-| `compressed-answers/compressed_answers.py` | Qdrant의 답을 압축해 받을 때와 압축하지 않고 받을 때를 제품의 어댑터로 견준다. 후보의 수를 1개에서 50개까지 바꿔 가며 쉬지 않고 묻는 시간, 같은 요청의 답에서 본문의 크기와 답이 몇 번에 나뉘어 언제 오는지(받자마자 확인을 보내게 한 때 포함), 앞의 답을 받고 쉬었다가 묻는 시간, 조각 100,000개를 통째로 읽는 시간과 받은 바이트다. 후보를 묻는 컬렉션에는 조각이 242개뿐이라 찾는 일 자체는 거의 시간이 들지 않는다. 출력의 "제품 그대로"는 티켓 26이 고친 어댑터다. 출력 `compressed_answers_out.txt` | 명세의 "설정", `src/rag_engine/adapters/qdrant.py`의 주석, 티켓 26 | 리눅스와 도커. 아래 "티켓 26이 돌린 것" | Qdrant 1.20.0, httpx 0.28.1 |
+| `reingest-failed/time_reingest_failed.py` | 실패한 문서 10,000건, 조각 100,000개에서 대시보드 응답의 시간과, 같은 실패 집계를 따로 한 번 더 부른 시간. 그리고 '모두 다시 수집' 요청 하나가 20초에 다시 수집을 거는 문서의 수를 묶음 10, 50, 200, 1,000건으로 세 번씩 잰다. 출력 `results.txt`, 같은 날의 다른 실행 다섯 `results_other_runs.txt` | 명세 "실패한 문서를 한꺼번에 다시 수집하기"와 "재지 않은 것과 어림", `app/reingest_failed_documents.py`의 `REINGEST_BATCH` | 시험 PostgreSQL(`compose.test.yml`)과 `RAG_TEST_DATABASE_URL` | 티켓 06의 코드, PostgreSQL 18.7 |
 
 ## 불린 자료
 
