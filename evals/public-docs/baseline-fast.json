@@ -28,7 +28,7 @@
     "embedding_dimensions": 1024,
     "chunking_hash": "4181387325cdee16cb3a9b25c5b2c5f453f52a1088d781afe6dd61edfd1e5528",
     "tokenizer_version": "kiwipiepy 0.24.1; kiwipiepy_model 0.24.0; keyword-rules 1",
-    "chunks": 2193
+    "chunks": 2195
   },
   "stages": [
     "vector",
@@ -47,7 +47,8 @@
       "mrr": 0.7187890424987199,
       "recall": 0.9290322580645162,
       "ndcg_at_10": 0.7562354966167312,
-      "ndcg_truncated": 1
+      "ndcg_truncated": 1,
+      "expected_document_ratio_at_10": 0.6432258064516129
     },
     {
       "query_list": "human",
@@ -57,10 +58,11 @@
       "hit_at_3": 0.4129032258064516,
       "hit_at_5": 0.4967741935483871,
       "hit_at_10": 0.6129032258064516,
-      "mrr": 0.3658320532514081,
+      "mrr": 0.3647567844342038,
       "recall": 0.5903225806451613,
-      "ndcg_at_10": 0.4096047298988219,
-      "ndcg_truncated": 0
+      "ndcg_at_10": 0.40876002181126414,
+      "ndcg_truncated": 0,
+      "expected_document_ratio_at_10": 0.4870967741935484
     },
     {
       "query_list": "human",
@@ -73,7 +75,8 @@
       "mrr": 0.6158038914490527,
       "recall": 0.8860215053763442,
       "ndcg_at_10": 0.6732838321111942,
-      "ndcg_truncated": 1
+      "ndcg_truncated": 1,
+      "expected_document_ratio_at_10": 0.6206451612903225
     },
     {
       "query_list": "keyword",
@@ -83,10 +86,11 @@
       "hit_at_3": 0.7225806451612903,
       "hit_at_5": 0.8258064516129032,
       "hit_at_10": 0.9096774193548387,
-      "mrr": 0.6700358422939068,
+      "mrr": 0.6711111111111111,
       "recall": 0.8870967741935484,
-      "ndcg_at_10": 0.7089279645023782,
-      "ndcg_truncated": 2
+      "ndcg_at_10": 0.709772672589936,
+      "ndcg_truncated": 2,
+      "expected_document_ratio_at_10": 0.5483870967741935
     },
     {
       "query_list": "keyword",
@@ -96,10 +100,11 @@
       "hit_at_3": 0.49032258064516127,
       "hit_at_5": 0.5870967741935483,
       "hit_at_10": 0.6903225806451613,
-      "mrr": 0.4114080901177675,
+      "mrr": 0.41033282130056326,
       "recall": 0.653763440860215,
-      "ndcg_at_10": 0.4615303827357527,
-      "ndcg_truncated": 0
+      "ndcg_at_10": 0.4606856746481949,
+      "ndcg_truncated": 0,
+      "expected_document_ratio_at_10": 0.4503225806451613
     },
     {
       "query_list": "keyword",
@@ -109,10 +114,11 @@
       "hit_at_3": 0.7290322580645161,
       "hit_at_5": 0.8064516129032258,
       "hit_at_10": 0.9161290322580645,
-      "mrr": 0.634800307219662,
+      "mrr": 0.6350691244239631,
       "recall": 0.8903225806451613,
-      "ndcg_at_10": 0.6896683849703019,
-      "ndcg_truncated": 2
+      "ndcg_at_10": 0.6899312385852844,
+      "ndcg_truncated": 2,
+      "expected_document_ratio_at_10": 0.5535483870967742
     }
   ],
   "by_tag": [
@@ -128,7 +134,8 @@
       "mrr": 0.6538461538461539,
       "recall": 0.782051282051282,
       "ndcg_at_10": 0.6317223436962934,
-      "ndcg_truncated": 1
+      "ndcg_truncated": 1,
+      "expected_document_ratio_at_10": 0.7307692307692307
     },
     {
       "query_list": "human",
@@ -142,7 +149,8 @@
       "mrr": 0.5681423611111112,
       "recall": 0.859375,
       "ndcg_at_10": 0.639428689411026,
-      "ndcg_truncated": 0
+      "ndcg_truncated": 0,
+      "expected_document_ratio_at_10": 0.596875
     },
     {
       "query_list": "human",
@@ -156,7 +164,8 @@
       "mrr": 0.5551820728291317,
       "recall": 0.7941176470588235,
       "ndcg_at_10": 0.6112367815414553,
-      "ndcg_truncated": 0
+      "ndcg_truncated": 0,
+      "expected_document_ratio_at_10": 0.788235294117647
     },
     {
       "query_list": "keyword",
@@ -170,7 +179,8 @@
       "mrr": 0.6537240537240537,
       "recall": 0.8076923076923077,
       "ndcg_at_10": 0.6488324016232622,
-      "ndcg_truncated": 1
+      "ndcg_truncated": 1,
+      "expected_document_ratio_at_10": 0.6538461538461539
     },
     {
       "query_list": "keyword",
@@ -184,7 +194,8 @@
       "mrr": 0.5729166666666666,
       "recall": 0.78125,
       "ndcg_at_10": 0.6226223036225959,
-      "ndcg_truncated": 1
+      "ndcg_truncated": 1,
+      "expected_document_ratio_at_10": 0.559375
     },
     {
       "query_list": "keyword",
@@ -195,10 +206,11 @@
       "hit_at_3": 0.6176470588235294,
       "hit_at_5": 0.7352941176470589,
       "hit_at_10": 0.8235294117647058,
-      "mrr": 0.5262605042016807,
+      "mrr": 0.5274859943977591,
       "recall": 0.7941176470588235,
-      "ndcg_at_10": 0.5873114766168791,
-      "ndcg_truncated": 0
+      "ndcg_at_10": 0.5885097798616523,
+      "ndcg_truncated": 0,
+      "expected_document_ratio_at_10": 0.7323529411764705
     }
   ],
   "filtered": [
@@ -214,6 +226,7 @@
       "recall": 0.9,
       "ndcg_at_10": 0.66255304681723,
       "ndcg_truncated": 0,
+      "expected_document_ratio_at_10": 0.67,
       "vector_short": 0,
       "vector_short_rate": 0.0
     }
@@ -387,21 +400,1636 @@
     "table_or_figure": 0,
     "vocabulary": 0
   },
-  "llm": null,
-  "llm_unavailable": "judgments.jsonl이 없다. judge로 판정을 쌓은 뒤에 run을 다시 친다",
+  "llm": {
+    "pairs": 3100,
+    "judged": 3062,
+    "relevant_rate": 0.19497060744611366,
+    "agreement_rate": 0.9939577039274925,
+    "unjudged_rate": 0.012258064516129033,
+    "missing_candidates": [
+      {
+        "query_list": "human",
+        "evidence_id": "priv-01",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 15
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-01",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 16
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-02",
+        "document": "laws/약관규제법.hwpx",
+        "ordinal": 1
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-04",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 58
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-05",
+        "document": "laws/개인정보안전성확보조치기준.pdf",
+        "ordinal": 8
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-07",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 35
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-09",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 13
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-09",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 24
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-11",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 22
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-13",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 26
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-14",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 23
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-15",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 13
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-19",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 0
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-19",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 6
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-23",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 13
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-23",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 11
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-26",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 0
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "priv-26",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-01",
+        "document": "laws/정보공개법.pdf",
+        "ordinal": 15
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-03",
+        "document": "laws/정보공개법시행령.hwpx",
+        "ordinal": 6
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-08",
+        "document": "laws/공공데이터법.hwpx",
+        "ordinal": 10
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-08",
+        "document": "laws/공공데이터법시행령.pdf",
+        "ordinal": 14
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-09",
+        "document": "laws/공공데이터법.hwpx",
+        "ordinal": 15
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-18",
+        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-18",
+        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
+        "ordinal": 6
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-18",
+        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
+        "ordinal": 5
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-23",
+        "document": "reports/전남광주_긴급구조전문교재.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-24",
+        "document": "reports/전남광주_긴급구조전문교재.hwpx",
+        "ordinal": 14
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-26",
+        "document": "reports/전남광주_긴급구조전문교재.hwpx",
+        "ordinal": 78
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "open-26",
+        "document": "reports/전남광주_긴급구조전문교재.hwpx",
+        "ordinal": 21
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-01",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 39
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-02",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 32
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-02",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 33
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-06",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 97
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-06",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 98
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-07",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 25
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-09",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 21
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-09",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 23
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-11",
+        "document": "laws/문화기본법.hwpx",
+        "ordinal": 8
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-12",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 90
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 290
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 50
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 90
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 102
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 36
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 21
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-17",
+        "document": "laws/언론중재법.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 24
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 25
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-19",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-19",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 5
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-20",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-21",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-22",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 21
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-23",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 102
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-23",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 259
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-24",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 125
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-25",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 174
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-26",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 268
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-03",
+        "document": "laws/상가건물임대차보호법시행령.hwpx",
+        "ordinal": 3
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-03",
+        "document": "laws/주택임대차보호법.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-05",
+        "document": "laws/주택임대차보호법시행령.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-07",
+        "document": "laws/근로기준법.pdf",
+        "ordinal": 41
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-13",
+        "document": "laws/근로기준법.pdf",
+        "ordinal": 14
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-14",
+        "document": "laws/최저임금법.hwpx",
+        "ordinal": 1
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-15",
+        "document": "laws/최저임금법시행령.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-16",
+        "document": "laws/최저임금법시행령.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-21",
+        "document": "laws/상가건물임대차보호법.pdf",
+        "ordinal": 4
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-21",
+        "document": "laws/상가건물임대차보호법.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "labr-21",
+        "document": "laws/주택임대차보호법.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-03",
+        "document": "laws/전자상거래소비자보호법시행령.hwpx",
+        "ordinal": 18
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-04",
+        "document": "laws/전자상거래소비자보호법.pdf",
+        "ordinal": 4
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-05",
+        "document": "laws/전자상거래소비자보호법.pdf",
+        "ordinal": 9
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-06",
+        "document": "laws/전자상거래소비자보호법.pdf",
+        "ordinal": 9
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-10",
+        "document": "laws/소비자기본법.pdf",
+        "ordinal": 41
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-11",
+        "document": "laws/소비자기본법.pdf",
+        "ordinal": 30
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-18",
+        "document": "laws/할부거래법.hwpx",
+        "ordinal": 25
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-18",
+        "document": "laws/할부거래법.hwpx",
+        "ordinal": 24
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-18",
+        "document": "laws/할부거래법.hwpx",
+        "ordinal": 11
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cons-21",
+        "document": "reports/한전원자력연료_연구보고서_TOPS개발.docx",
+        "ordinal": 1
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-01",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 18
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-05",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 61
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-09",
+        "document": "reports/국립전파연구원_신우주시대위성주파수확보보호.hwpx",
+        "ordinal": 1
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-09",
+        "document": "reports/국립전파연구원_신우주시대위성주파수확보보호.hwpx",
+        "ordinal": 6
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-10",
+        "document": "reports/국립전파연구원_신우주시대위성주파수확보보호.hwpx",
+        "ordinal": 1
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-12",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 38
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-12",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 122
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-13",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 117
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-17",
+        "document": "reports/국립전파연구원_AI기반기술기준제개정업무체계개선연구.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-22",
+        "document": "laws/전파법.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-24",
+        "document": "laws/전파법.pdf",
+        "ordinal": 19
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-25",
+        "document": "laws/전파법.pdf",
+        "ordinal": 57
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-27",
+        "document": "laws/전파법시행령.hwpx",
+        "ordinal": 12
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-27",
+        "document": "laws/전파법.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "radi-28",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 23
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-01",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 15
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-01",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 16
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-01",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 8
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-01",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-03",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 70
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-04",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 21
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-04",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 58
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-04",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 14
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-05",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-05",
+        "document": "laws/개인정보안전성확보조치기준.pdf",
+        "ordinal": 8
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-05",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 24
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-07",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 35
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-13",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 24
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-13",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 8
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-13",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 26
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-14",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 23
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-14",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 11
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-15",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 13
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-16",
+        "document": "laws/개인정보보호법.pdf",
+        "ordinal": 46
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-16",
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 38
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-19",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 4
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-20",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 3
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-20",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 6
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-20",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-23",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 13
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-23",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 11
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-24",
+        "document": "laws/개인정보안전성확보조치기준.pdf",
+        "ordinal": 11
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-26",
+        "document": "laws/개인정보안전성확보조치기준.pdf",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "priv-26",
+        "document": "reports/한국인터넷진흥원_EDPB웹스크래핑가이드라인주요내용.pdf",
+        "ordinal": 6
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-01",
+        "document": "laws/정보공개법.pdf",
+        "ordinal": 15
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-08",
+        "document": "laws/공공데이터법.hwpx",
+        "ordinal": 6
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-08",
+        "document": "laws/공공데이터법.hwpx",
+        "ordinal": 10
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-08",
+        "document": "laws/공공데이터법시행령.pdf",
+        "ordinal": 14
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-08",
+        "document": "laws/공공데이터법.hwpx",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-08",
+        "document": "laws/공공데이터법시행령.pdf",
+        "ordinal": 15
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-10",
+        "document": "laws/공공데이터법.hwpx",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-10",
+        "document": "laws/공공데이터법시행령.pdf",
+        "ordinal": 14
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-16",
+        "document": "laws/선박안전법.pdf",
+        "ordinal": 70
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-18",
+        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-18",
+        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
+        "ordinal": 4
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-18",
+        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-20",
+        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-20",
+        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-23",
+        "document": "reports/전남광주_긴급구조전문교재.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-24",
+        "document": "reports/전남광주_긴급구조전문교재.hwpx",
+        "ordinal": 14
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-26",
+        "document": "reports/전남광주_긴급구조전문교재.hwpx",
+        "ordinal": 78
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "open-26",
+        "document": "reports/전남광주_긴급구조전문교재.hwpx",
+        "ordinal": 43
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-01",
+        "document": "laws/저작권법시행령.hwpx",
+        "ordinal": 20
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-01",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 39
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-01",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 41
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-01",
+        "document": "laws/저작권법시행령.hwpx",
+        "ordinal": 21
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-01",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 40
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-01",
+        "document": "laws/저작권법시행령.hwpx",
+        "ordinal": 22
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-02",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 32
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-02",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 33
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-04",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 96
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-07",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 25
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-08",
+        "document": "laws/최저임금법시행령.pdf",
+        "ordinal": 6
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-08",
+        "document": "laws/최저임금법.hwpx",
+        "ordinal": 8
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-09",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 21
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-09",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 23
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-10",
+        "document": "laws/문화기본법시행령.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-11",
+        "document": "laws/문화기본법.hwpx",
+        "ordinal": 8
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-12",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 90
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-12",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 21
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-12",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 87
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 94
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 90
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 245
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 240
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 50
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 115
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 270
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 91
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 244
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-14",
+        "document": "laws/문화기본법.hwpx",
+        "ordinal": 4
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-15",
+        "document": "laws/언론중재법.hwpx",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-15",
+        "document": "laws/언론중재법.hwpx",
+        "ordinal": 12
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-15",
+        "document": "laws/언론중재법.hwpx",
+        "ordinal": 17
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-17",
+        "document": "laws/언론중재법.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 25
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 24
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 10
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 21
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-19",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-20",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-21",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-21",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 10
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-21",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-21",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 11
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-22",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-22",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 25
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-23",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 48
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-23",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 102
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-23",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 259
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-25",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 174
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-25",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 176
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-26",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 268
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-26",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 172
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-26",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 240
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-03",
+        "document": "laws/주택임대차보호법.pdf",
+        "ordinal": 15
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-05",
+        "document": "laws/주택임대차보호법시행령.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-11",
+        "document": "laws/근로기준법.pdf",
+        "ordinal": 10
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-12",
+        "document": "laws/근로기준법.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-12",
+        "document": "laws/근로기준법시행령.hwpx",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-14",
+        "document": "laws/최저임금법.hwpx",
+        "ordinal": 1
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-15",
+        "document": "laws/최저임금법시행령.pdf",
+        "ordinal": 2
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-18",
+        "document": "laws/기간제법.pdf",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-20",
+        "document": "laws/주택임대차보호법.pdf",
+        "ordinal": 10
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-21",
+        "document": "laws/상가건물임대차보호법.pdf",
+        "ordinal": 4
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-21",
+        "document": "laws/상가건물임대차보호법.pdf",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-21",
+        "document": "laws/주택임대차보호법.pdf",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-23",
+        "document": "laws/주택임대차보호법.pdf",
+        "ordinal": 21
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "labr-24",
+        "document": "laws/상가건물임대차보호법.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-02",
+        "document": "laws/전자상거래소비자보호법시행령.hwpx",
+        "ordinal": 4
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-03",
+        "document": "laws/전자상거래소비자보호법시행령.hwpx",
+        "ordinal": 17
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-03",
+        "document": "laws/전자상거래소비자보호법시행령.hwpx",
+        "ordinal": 18
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-04",
+        "document": "laws/전자상거래소비자보호법.pdf",
+        "ordinal": 4
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-05",
+        "document": "laws/전자상거래소비자보호법.pdf",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-06",
+        "document": "laws/전자상거래소비자보호법.pdf",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-06",
+        "document": "laws/전자상거래소비자보호법시행령.hwpx",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-08",
+        "document": "laws/약관규제법.hwpx",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-10",
+        "document": "laws/소비자기본법.pdf",
+        "ordinal": 41
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-10",
+        "document": "laws/소비자기본법.pdf",
+        "ordinal": 35
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-10",
+        "document": "laws/소비자기본법.pdf",
+        "ordinal": 42
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-11",
+        "document": "laws/소비자기본법.pdf",
+        "ordinal": 30
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-13",
+        "document": "laws/약관규제법.hwpx",
+        "ordinal": 17
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-13",
+        "document": "laws/약관규제법.hwpx",
+        "ordinal": 4
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-17",
+        "document": "laws/할부거래법.hwpx",
+        "ordinal": 23
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-17",
+        "document": "laws/할부거래법.hwpx",
+        "ordinal": 22
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-18",
+        "document": "laws/할부거래법.hwpx",
+        "ordinal": 24
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-18",
+        "document": "laws/할부거래법.hwpx",
+        "ordinal": 11
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-18",
+        "document": "laws/할부거래법.hwpx",
+        "ordinal": 25
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cons-21",
+        "document": "reports/한전원자력연료_연구보고서_TOPS개발.docx",
+        "ordinal": 1
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-01",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 17
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-01",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 18
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-02",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 59
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-03",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 65
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-03",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-03",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 58
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-03",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 73
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-03",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 57
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-03",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 8
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-03",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 14
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-03",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 55
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-04",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 6
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-04",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 21
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-05",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 61
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-06",
+        "document": "reports/국립전파연구원_신우주시대위성주파수확보보호.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-09",
+        "document": "reports/국립전파연구원_신우주시대위성주파수확보보호.hwpx",
+        "ordinal": 6
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-10",
+        "document": "reports/국립전파연구원_신우주시대위성주파수확보보호.hwpx",
+        "ordinal": 1
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-11",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 120
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-12",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 149
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-12",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 148
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-13",
+        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
+        "ordinal": 117
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-17",
+        "document": "reports/국립전파연구원_AI기반기술기준제개정업무체계개선연구.pdf",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-22",
+        "document": "laws/전파법.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-24",
+        "document": "laws/전파법.pdf",
+        "ordinal": 19
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-25",
+        "document": "laws/전파법.pdf",
+        "ordinal": 57
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-26",
+        "document": "laws/전파법시행령.hwpx",
+        "ordinal": 14
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-27",
+        "document": "laws/전파법.pdf",
+        "ordinal": 13
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-27",
+        "document": "laws/전파법시행령.hwpx",
+        "ordinal": 10
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-27",
+        "document": "laws/전파법시행령.hwpx",
+        "ordinal": 12
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-27",
+        "document": "laws/전파법.pdf",
+        "ordinal": 12
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-27",
+        "document": "laws/전파법시행령.hwpx",
+        "ordinal": 9
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-28",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 25
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-28",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 26
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-28",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 22
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-28",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 23
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-28",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 7
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-28",
+        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
+        "ordinal": 29
+      }
+    ]
+  },
   "records": {
     "read": 310,
     "computed": 0,
     "files": {
-      "records/chunk-embeddings.f32": "73b16fc95ad7a36ae8c9cb0544db82fb494df656d8b903b7fdf06b6bf449f7ae",
-      "records/chunk-embeddings.keys": "eb50fcf354f3d0acdc5e26ceb7c1f2b15ebe29e51f564c27f887db6bcc32a531",
+      "records/chunk-embeddings.f32": "b3546a2870aa07c2368293562d42fb73584fa420cfcd0142204dbd66bc44b2e5",
+      "records/chunk-embeddings.keys": "29227fdb7bbbf801421e69d80d48c6e51704b2f7b3864fd60ae7facfc02f53f3",
       "records/query-embeddings.f32": "4e5e5a49aa4a02ec6ee129e6963779d5cf01d95a6254dcd81b55d3d275d79dcc",
       "records/query-embeddings.keys": "247e9f7ec8b5a33c20f0b575a20b6fe789595e1aab6b6fec94e2ee6f8953f0cf",
-      "records/records.json": "819b82eda09493bdb732c40e4333181137511bf0b6cdaa359e99e36e85e70190"
+      "records/records.json": "af6e6c6d378d71d3acb57de821786d984e4415c08a2db5ccb960968d7aba98ce"
     }
   },
   "meta": {
-    "run_at": "2026-11-15T12:51:25.460723+00:00",
-    "commit": "ac9e576e1ef166617d6e737fca500d0740d3c376"
+    "run_at": "2026-12-29T19:47:26.054553+00:00",
+    "commit": "756db7bbeb7f73681b2ac4b3ad0371012c14ee8a"
   }
 }
