@@ -1,6 +1,6 @@
 """오류 코드와 이 저장소의 예외 계층. 코드의 이름은 이 파일 한 자리에서만 정의한다.
 
-작업 코드 스물아홉(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
+작업 코드 서른셋(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
 코드 둘(`judge_unavailable`, `judge_rejected`)도 여기 있지만 작업 코드가 아니라서 작업 코드의
 집합에는 들지 않고 `JUDGE_*_FAILURE_CODES`에 따로 든다. 뒤의 티켓은 이 자리의 이름만 쓰고 문자열을
 새로 짓지 않는다(명세 "수집 파이프라인과 작업", "관리 API", "MCP 도구").
@@ -12,6 +12,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
+from uuid import UUID
 
 from rag_engine.domain.evaluation_csv import CsvLineError
 
@@ -34,6 +35,11 @@ class ErrorCode(StrEnum):
     BLOB_STORE_ERROR = "blob_store_error"
     INTERNAL_ERROR = "internal_error"
     WORKER_LOST = "worker_lost"
+    # 평가 작업만 쓰는 작업 코드 셋(eval-screen 명세 "작업자"). 도는 사이에 지식베이스의 현재 색인
+    # 버전이 바뀌었거나, 리랭커가 답하지 않거나(일시 실패) 요청을 거절했다(영구 실패).
+    INDEX_VERSION_CHANGED = "index_version_changed"
+    RERANKER_UNAVAILABLE = "reranker_unavailable"
+    RERANKER_REJECTED = "reranker_rejected"
     # HTTP 와 도구의 코드. `internal_error` 는 위 작업 코드와 같은 값이다.
     UNAUTHENTICATED = "unauthenticated"
     TOKEN_EXPIRED = "token_expired"
@@ -162,6 +168,14 @@ class ErrorCode(StrEnum):
     EVALUATION_SET_NOT_FOUND = "evaluation_set_not_found"
     EVALUATION_SET_NAME_TAKEN = "evaluation_set_name_taken"
     EVALUATION_QUERY_NOT_FOUND = "evaluation_query_not_found"
+    # 평가 실행의 HTTP 코드 넷(eval-screen 명세 "관리 API"). 없는 실행이면
+    # `evaluation_run_not_found`(404), 질의가 없는 세트로 시작하면 `evaluation_set_empty`(409), 현재
+    # 색인 버전이 없는 지식베이스면 `knowledge_base_not_indexed`(409)다. 대기 중이거나 도는 평가가
+    # 있는 세트나 지식베이스를 삭제하면 `evaluation_in_progress`(409)다.
+    EVALUATION_RUN_NOT_FOUND = "evaluation_run_not_found"
+    EVALUATION_SET_EMPTY = "evaluation_set_empty"
+    KNOWLEDGE_BASE_NOT_INDEXED = "knowledge_base_not_indexed"
+    EVALUATION_IN_PROGRESS = "evaluation_in_progress"
     TOO_MANY_QUERIES = "too_many_queries"
     EVIDENCE_DOCUMENT_NOT_FOUND = "evidence_document_not_found"
     PASSAGE_NOT_IN_DOCUMENT = "passage_not_in_document"
@@ -187,6 +201,7 @@ PERMANENT_FAILURE_CODES = frozenset(
         ErrorCode.EMBEDDING_REJECTED,
         ErrorCode.EMBEDDING_DIMENSION_MISMATCH,
         ErrorCode.SOURCE_CHANGED,
+        ErrorCode.RERANKER_REJECTED,
     }
 )
 
@@ -197,6 +212,7 @@ TRANSIENT_FAILURE_CODES = frozenset(
         ErrorCode.DATABASE_UNAVAILABLE,
         ErrorCode.BLOB_STORE_ERROR,
         ErrorCode.SOURCE_UNREADABLE,
+        ErrorCode.RERANKER_UNAVAILABLE,
     }
 )
 
@@ -237,7 +253,13 @@ BACKUP_FAILURE_CODES = frozenset(
 # 아니라서 실패 기록에는 적히지 않고 작업 행에만 남는다.
 RESTORE_CLOSE_CODES = frozenset({ErrorCode.RESTORE_CANCELLED})
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 스물아홉. 이 가운데
+# 평가 작업을 유스케이스가 바로 실패로 닫을 때의 코드. 예외로 올리지 않고 재시도하지 않는다.
+# `reranker_not_installed`는 요청을 거절하는 HTTP 코드이기도 하다.
+EVALUATION_CLOSE_CODES = frozenset(
+    {ErrorCode.INDEX_VERSION_CHANGED, ErrorCode.RERANKER_NOT_INSTALLED}
+)
+
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 서른셋. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES
@@ -245,6 +267,7 @@ JOB_ERROR_CODES = (
     | SYNC_FAILURE_CODES
     | BACKUP_FAILURE_CODES
     | RESTORE_CLOSE_CODES
+    | EVALUATION_CLOSE_CODES
     | frozenset({ErrorCode.INTERNAL_ERROR, ErrorCode.WORKER_LOST})
 )
 
@@ -259,12 +282,13 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 예순둘(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# Problem Details 의 `code`로 낼 수 있는 값 예순여섯(그룹을 만들고 고치고 지우는 요청의 코드 셋과
 # 지식베이스를 만드는 요청의 코드 셋과 지식베이스를 삭제하는 요청의 코드 하나를 포함한다).
 # `source_unreadable`은 작업 코드이기도 한데 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가
 # 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자
 # 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업 예약을 다루는 요청의 코드이고, 그 뒤의 넷은
-# 진단 묶음을 다루는 요청의 코드이고, 끝의 아홉은 평가 세트를 다루는 요청의 코드다.
+# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 아홉은 평가 세트를 다루는 요청의 코드이며, 끝의
+# 넷은 평가 실행을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -329,6 +353,10 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.PAGE_NOT_IN_DOCUMENT,
         ErrorCode.CSV_INVALID,
         ErrorCode.CSV_NOT_DECODABLE,
+        ErrorCode.EVALUATION_RUN_NOT_FOUND,
+        ErrorCode.EVALUATION_SET_EMPTY,
+        ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED,
+        ErrorCode.EVALUATION_IN_PROGRESS,
     }
 )
 
@@ -391,6 +419,12 @@ class SourceAlreadyExistsError(Exception):
     """같은 이름의 원천이 이미 있다(지운 원천 포함). `Catalog.create_source`가 유일 제약의 위반을
     이 예외로 바꿔 올린다. 응답으로 바꾸는 일은 원천을 만드는 유스케이스가 한다. 오류 코드를 드는
     `RagEngineError` 밖에 둔다."""
+
+
+class ReaderTokensChanged(Exception):
+    """이름이 같은 살아 있는 읽기 토큰이 확인한 뒤 저장하기 전에 달라졌다. `TokenStore`의
+    `replace_live_readers`가 아무것도 쓰지 않고 올린다. 오류 코드를 드는 `RagEngineError` 밖에
+    둔다."""
 
 
 class AttemptLostError(Exception):
@@ -510,6 +544,18 @@ class CsvInvalidError(RequestError):
         self.line_errors = tuple(line_errors)
         self.error_count = error_count
         self.bad_line_count = bad_line_count
+
+
+class EvaluationInProgressError(RequestError):
+    """대기 중이거나 도는 평가가 있어 평가 세트나 지식베이스의 삭제를 거절한다. 응답은 409
+    `evaluation_in_progress`이고 삭제를 막는 실행의 UUID를 본문에 싣는다(eval-screen 명세 "관리
+    API")."""
+
+    def __init__(self, run_ids: tuple[UUID, ...]) -> None:
+        super().__init__(
+            ErrorCode.EVALUATION_IN_PROGRESS, "대기 중이거나 도는 평가가 있어 삭제할 수 없다"
+        )
+        self.run_ids = run_ids
 
 
 class InvalidInput(RequestError):

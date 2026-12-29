@@ -2,9 +2,12 @@
 // 꺼지고 까닭이 선다), 그룹이 하나뿐인 목록, 화면의 상태 셋(읽는 중, 빈 목록, 읽지 못함)이다. 좁은 폭의 사진은 사진 비교가 폭 320 으로도
 // 찍는다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
+import { menuTop } from "../../hooks/menuPlacement";
 import { aGroup, inKnowledgeBases } from "../../testing/groups";
+import { bringIntoView, expectEveryRowMenuShown, expectMenuShown } from "../../testing/rowMenus";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { AdminFrame } from "../templates/AdminFrame";
@@ -65,7 +68,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 기본 목록. 마지막 줄의 메뉴를 연 채다(마지막 줄이라 메뉴가 단추 위로 열린다). 지식베이스에 들지 않은 그룹은 점선 원과 흐린 글이다. */
+/** 기본 목록. 마지막 줄의 메뉴를 연 채다. 지식베이스에 들지 않은 그룹은 점선 원과 흐린 글이다. */
 export const Default: Story = {
   args: { openMenuOf: "보관 문서" },
   play: async ({ canvasElement }) => {
@@ -89,11 +92,129 @@ export const DefaultGroupMenu: Story = {
   },
 };
 
-/** 그룹이 기본 그룹 하나뿐이다. 그 한 줄이 마지막 줄이라 메뉴가 위로 열리는데 표 머리 위로 잘리지 않아야 한다. */
+/** 그룹이 기본 그룹 하나뿐이다. 표가 메뉴보다 낮아도 메뉴가 표의 테두리에 잘리지 않는다. */
 export const SingleGroup: Story = {
   args: { groups: SCENE.slice(0, 1), openMenuOf: "기본" },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("menuitem", { name: "수정" })).toBeTruthy();
+    await expectMenuShown(within(canvasElement).getByRole("menu"));
+  },
+};
+
+/** 줄마다 메뉴를 연다. 어느 줄에서나 항목이 모두 보이고 표는 밀리지 않는다. */
+export const EveryRowMenu: Story = {
+  tags: ["judgment"],
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "그룹 표", 4);
+  },
+};
+
+/** 그룹이 하나뿐인 표에서 메뉴를 연다. 표가 메뉴보다 낮아도 잘리지 않는다. */
+export const SingleRowMenu: Story = {
+  tags: ["judgment"],
+  args: { groups: SCENE.slice(0, 1) },
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "그룹 표", 1);
+  },
+};
+
+/**
+ * 메뉴를 연 채 화면을 스크롤한다. 메뉴가 닫히고, 메뉴 안에 있던 포커스는 단추로 돌아온다. 단추가 화면 밖으로 나갔어도 화면은
+ * 되돌아가지 않는다. 포커스가 다른 곳에 있었으면 옮기지 않는다.
+ */
+export const ScrollClosesMenu: Story = {
+  tags: ["judgment"],
+  render: (args) => (
+    <>
+      <GroupsView {...args} />
+      <div style={{ height: "200vh" }} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trigger = canvas.getByRole("button", { name: "설비 매뉴얼 메뉴" });
+    const link = canvas.getByRole("link", { name: "설비 매뉴얼" });
+    await bringIntoView(trigger);
+    await userEvent.click(trigger);
+    await expect(canvas.getByRole("menuitem", { name: "수정" })).toHaveFocus();
+    window.scrollBy(0, window.innerHeight);
+    const scrolled = window.scrollY;
+    await waitFor(() => expect(canvas.queryByRole("menu")).toBeNull());
+    await expect(trigger).toHaveFocus();
+    await expect(trigger.getBoundingClientRect().bottom).toBeLessThan(0);
+    await expect(window.scrollY).toBe(scrolled);
+
+    await bringIntoView(trigger);
+    await userEvent.click(trigger);
+    link.focus({ preventScroll: true });
+    await expect(canvas.getByRole("menu")).toBeVisible();
+    window.scrollBy(0, 20);
+    await waitFor(() => expect(canvas.queryByRole("menu")).toBeNull());
+    await expect(link).toHaveFocus();
+  },
+};
+
+/**
+ * 메뉴를 연 사이에 표 위의 것이 줄어 표가 올라간다(알림이 사라지는 때와 같다). 메뉴는 다시 그려지지 않지만 단추의 새 자리에서
+ * 정해지는 곳(`menuTop`)으로 옮겨 간다.
+ */
+export const MenuFollowsLayout: Story = {
+  tags: ["judgment"],
+  render: (args) => (
+    <>
+      <div data-testid="표 위의 것" style={{ height: 16 }} />
+      <GroupsView {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trigger = canvas.getByRole("button", { name: "기본 메뉴" });
+    await bringIntoView(trigger);
+    await userEvent.click(trigger);
+    const menu = canvas.getByRole("menu");
+    const before = trigger.getBoundingClientRect().top;
+    canvas.getByTestId("표 위의 것").style.height = "0";
+    const moved = trigger.getBoundingClientRect();
+    await expect(moved.top).toBeCloseTo(before - 16, 0);
+    await waitFor(() => {
+      const { top, height } = menu.getBoundingClientRect();
+      return expect(top).toBeCloseTo(menuTop(moved, height, window.innerHeight), 0);
+    });
+  },
+};
+
+function ReversibleGroups(props: Parameters<typeof GroupsView>[0]) {
+  const [groups, setGroups] = useState(props.groups);
+  return (
+    <>
+      <GroupsView {...props} groups={groups} />
+      <button
+        type="button"
+        onClick={() => {
+          setGroups(groups?.toReversed() ?? null);
+        }}
+      >
+        차례 뒤집기
+      </button>
+    </>
+  );
+}
+
+/** 메뉴를 연 사이에 다시 읽은 목록의 차례가 바뀐다(다른 운영자가 이름을 고친 때와 같다). 메뉴가 표 위에 뜬 채로 남는다. */
+export const MenuSurvivesReorder: Story = {
+  tags: ["judgment"],
+  render: (args) => <ReversibleGroups {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trigger = canvas.getByRole("button", { name: "설비 매뉴얼 메뉴" });
+    await bringIntoView(trigger);
+    await userEvent.click(trigger);
+    const menu = canvas.getByRole("menu");
+    const before = trigger.getBoundingClientRect().top;
+    // 누르기만 보낸다. 사람이 누를 때처럼 마우스를 누르면 메뉴 밖을 누른 것이라 메뉴가 닫힌다.
+    await fireEvent.click(canvas.getByRole("button", { name: "차례 뒤집기" }));
+    await waitFor(() => expect(trigger.getBoundingClientRect().top).not.toBe(before));
+    await waitFor(() => expect(menu.matches(":popover-open")).toBe(true));
+    await expectMenuShown(menu);
   },
 };
 

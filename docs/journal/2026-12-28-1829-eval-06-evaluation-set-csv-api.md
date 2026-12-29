@@ -126,8 +126,8 @@ PR 직전 리뷰가 bug-perf-review로 가면 밀 주장으로 넘긴다.
 
 - 승인, 회차: CodeRabbit이 시간당 한도로 거절했는데 `wait_ci`가 요청하지 않았다고 끝났다. `wait-ci-coderabbit-file-limit` 10회차. 열린 항목이 이미 처방한 사건이다.
 - 승인, 회차: 틀린 곳을 모두 객체로 만든 뒤에 잘라, 응답의 상한이 메모리의 상한이 아니었다. `spec-rule-unbounded-by-input-count` 2회차. 바깥에서 온 수가 만드는 것의 크기를 정할 때 상한을 함께 둔다는 같은 처방이다.
-- 승인, 회차: 일지가 고치기 전 글을 따옴표로 옮겨 인용 대조 경고가 났다. `check-quotes-verbatim-paste` 35회차.
-- 승인, 회차: 편집기가 낡은 pyright 진단을 붙였다. `stale-editor-pyright-diagnostics` 7회차.
+- 승인, 회차: 일지가 고치기 전 글을 따옴표로 옮겨 인용 대조 경고가 났다. `check-quotes-verbatim-paste` 36회차(35는 먼저 병합한 PR의 일지가 적었다).
+- 승인, 회차: 편집기가 낡은 pyright 진단을 붙였다. `stale-editor-pyright-diagnostics` 8회차(7은 먼저 병합한 PR의 일지가 적었다).
 - 기각: 변이 표의 표지를 잘못 짐작했고 시험 도우미의 `KeyError`가 단언 설명을 가려 넷을 다시 돌렸다. 변이 도구가 그 자리에서 알렸고 전체 출력도 남겼다.
 - 기각: 이름을 바꾼 코드를 앞선 티켓의 변이 표가 잡고 있었다. `mutate.py --staged`가 커밋 전에 알렸다.
 - 기각: dev보다 뒤처진 채 푸시하려다 막혔다. 훅이 제 일을 했다.

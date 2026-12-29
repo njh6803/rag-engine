@@ -1,0 +1,169 @@
+"""평가를 시작하고 평가 실행을 읽는 유스케이스(eval-screen 티켓 09, 명세 "평가 실행", "일이 겹칠
+때").
+
+시작은 지식베이스 행과 세트 행을 함께 읽는 잠금으로 잡은 채 한 작업 단위로 확인하고, 세트의 사본을
+뜨고, 평가 작업을 넣는다. 그래서 사본은 고치기 전이나 고친 뒤의 세트 가운데 하나이고 반쯤 고친
+세트가 아니다. 같은 잠금 때문에 세트나 지식베이스의 삭제와 겹치면 차례가 선다.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum, auto
+from uuid import UUID
+
+from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.evaluation_queries import QueryFilter
+from rag_engine.domain.evaluation_runs import (
+    EvaluationRun,
+    QueueCounts,
+    RunFilter,
+    RunQuery,
+    RunStatus,
+    Starter,
+    set_fingerprint,
+)
+from rag_engine.domain.identifiers import new_id
+from rag_engine.domain.ports import LockMode, Transaction, UnitOfWork
+
+_SET_NOT_FOUND = "평가 세트를 찾을 수 없다"
+_KNOWLEDGE_BASE_NOT_FOUND = "지식베이스를 찾을 수 없다"
+_RUN_NOT_FOUND = "평가 실행을 찾을 수 없다"
+
+
+class Rerank(Enum):
+    """시작 요청이 리랭크 뒤까지 잴지 고르는 값. `SETTING`은 지식베이스의 리랭커 사용 설정을
+    따른다."""
+
+    ON = auto()
+    OFF = auto()
+    SETTING = auto()
+
+
+@dataclass(frozen=True, slots=True)
+class StartRequest:
+    """평가를 시작하는 요청."""
+
+    eval_set_id: UUID
+    knowledge_base_id: UUID
+    rerank: Rerank
+    started_by: Starter
+
+
+@dataclass(frozen=True, slots=True)
+class RunQueue:
+    """대기 중인 실행의 앞에서 기다리는 수와 지금 도는 실행."""
+
+    waiting_ahead: int
+    running: tuple[EvaluationRun, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RunReport:
+    """실행 하나와 그 실행을 읽을 때 함께 내는 것. `queue`는 대기 중인 실행에만 있다."""
+
+    run: EvaluationRun
+    queue: RunQueue | None
+    has_document_only_evidence: bool
+
+
+async def start_evaluation(
+    unit_of_work: UnitOfWork,
+    request: StartRequest,
+    *,
+    reranker_installed: bool,
+    request_id: UUID,
+    now: datetime,
+) -> UUID:
+    """평가 하나를 대기열에 넣고 실행의 UUID를 낸다. 같은 짝에 대기 중이거나 도는 평가가 있어도
+    막지 않고 줄을 세운다."""
+    async with unit_of_work.begin() as transaction:
+        locked = await transaction.catalog.lock_knowledge_bases(
+            [request.knowledge_base_id], LockMode.SHARE
+        )
+        if not locked:
+            raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, _KNOWLEDGE_BASE_NOT_FOUND)
+        knowledge_base = locked[0]
+        evaluation_set = await transaction.evaluation_sets.lock_shared(request.eval_set_id)
+        if evaluation_set is None:
+            raise RequestError(ErrorCode.EVALUATION_SET_NOT_FOUND, _SET_NOT_FOUND)
+        queries = await transaction.evaluation_queries.list_page(
+            evaluation_set.id, QueryFilter(), None, None
+        )
+        if not queries:
+            raise RequestError(ErrorCode.EVALUATION_SET_EMPTY, "평가 세트에 질의가 없다")
+        if knowledge_base.current_index_version_id is None:
+            raise RequestError(
+                ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED, "지식베이스에 현재 색인 버전이 없다"
+            )
+        rerank = (
+            knowledge_base.reranker_enabled
+            if request.rerank is Rerank.SETTING
+            else request.rerank is Rerank.ON
+        )
+        if rerank and not reranker_installed:
+            raise RequestError(ErrorCode.RERANKER_NOT_INSTALLED, "설치에 리랭커 서버가 없다")
+        run_id = new_id()
+        run = EvaluationRun(
+            id=run_id,
+            eval_set_id=evaluation_set.id,
+            knowledge_base_id=knowledge_base.id,
+            status=RunStatus.QUEUED,
+            rerank=rerank,
+            started_by=request.started_by,
+            requested_at=now,
+            eval_set_name=evaluation_set.name,
+            knowledge_base_name=knowledge_base.name,
+            eval_set_modified_at=evaluation_set.modified_at,
+            eval_set_fingerprint=set_fingerprint(query.fingerprint for query in queries),
+        )
+        await transaction.evaluation_runs.add(
+            run,
+            [
+                RunQuery(
+                    id=new_id(),
+                    run_id=run_id,
+                    query_id=query.id,
+                    position=query.position,
+                    query=query.query,
+                    style=query.style,
+                    tags=query.tags,
+                    evidence=query.evidence,
+                    fingerprint=query.fingerprint,
+                )
+                for query in queries
+            ],
+        )
+        await transaction.jobs.enqueue_evaluation(run_id, request_id, now)
+    return run_id
+
+
+async def get_evaluation_run(unit_of_work: UnitOfWork, run_id: UUID) -> RunReport:
+    async with unit_of_work.begin() as transaction:
+        run = await transaction.evaluation_runs.get(run_id)
+        if run is None:
+            raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, _RUN_NOT_FOUND)
+        document_only = await transaction.evaluation_runs.has_document_only_evidence(run_id)
+        queue = await _queue_of(transaction, run)
+    return RunReport(run=run, queue=queue, has_document_only_evidence=document_only)
+
+
+async def _queue_of(transaction: Transaction, run: EvaluationRun) -> RunQueue | None:
+    if run.status is not RunStatus.QUEUED:
+        return None
+    return RunQueue(
+        waiting_ahead=await transaction.evaluation_runs.count_waiting_ahead(run),
+        running=tuple(await transaction.evaluation_runs.list_running()),
+    )
+
+
+async def list_evaluation_runs(
+    unit_of_work: UnitOfWork, run_filter: RunFilter, limit: int, after: UUID | None
+) -> list[EvaluationRun]:
+    """최근에 요청한 것부터 낸다."""
+    async with unit_of_work.begin() as transaction:
+        return await transaction.evaluation_runs.list_recent(run_filter, limit, after)
+
+
+async def count_evaluation_queue(unit_of_work: UnitOfWork) -> QueueCounts:
+    async with unit_of_work.begin() as transaction:
+        return await transaction.evaluation_runs.count_queue()

@@ -152,6 +152,9 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "import_evaluation_set": _OPERATE_BY_ANY,
     "import_evaluation_queries": _OPERATE_BY_ANY,
     "export_evaluation_set": _OPERATE_BY_ANY,
+    "start_evaluation": _OPERATE_BY_ANY,
+    "list_evaluation_runs": _OPERATE_BY_ANY,
+    "get_evaluation_run": _OPERATE_BY_ANY,
 }
 
 # 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인).

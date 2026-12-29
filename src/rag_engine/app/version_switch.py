@@ -16,12 +16,21 @@
 하나도 없으며 현재 버전에 검색할 조각이 있을 때다(임베딩 서버가 멈춘 채의 재색인). 그때는 만들던
 버전을 `retired`로 쓰고, 현재 버전에 색인 상태가 없거나 `pending`인 실패 문서에는 현재 버전에도
 실패를 적는다. 그러지 않으면 맡은 작업이 없는 문서가 "수집 중"으로 남는다.
+
+바꾸든 물리든 같은 작업 단위에서 그 버전에 재색인 결과를 적는다(재색인 기록). 지식베이스를 만들 때의
+첫 색인은 이 검사를 지나지 않아 기록이 없다.
 """
 
 from collections.abc import Mapping
 from uuid import UUID
 
-from rag_engine.domain.entities import IndexStateStatus, IndexVersion, IndexVersionStatus
+from rag_engine.app.reindex_record import failure_totals
+from rag_engine.domain.entities import (
+    IndexStateStatus,
+    IndexVersion,
+    IndexVersionStatus,
+    ReindexOutcome,
+)
 from rag_engine.domain.ports import LockMode, Transaction
 
 
@@ -44,6 +53,11 @@ async def check_version_switch(transaction: Transaction, version: IndexVersion) 
     if counts.get(IndexStateStatus.PENDING, 0) > 0:
         return
     kept = await _current_to_keep(transaction, version.knowledge_base_id, version.id, counts)
+    await transaction.catalog.record_reindex_result(
+        version.id,
+        ReindexOutcome.SWITCHED if kept is None else ReindexOutcome.KEPT,
+        failure_totals(await transaction.index.count_unbuilt_failures(version.id)),
+    )
     if kept is None:
         await transaction.catalog.switch_current_version(version.knowledge_base_id, version.id)
         return

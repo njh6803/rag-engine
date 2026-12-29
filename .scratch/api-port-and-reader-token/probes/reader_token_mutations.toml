@@ -1,0 +1,104 @@
+# 읽기 토큰 명령(티켓 02)의 가드를 하나씩 망가뜨려 시험이 잡는지 본다. 테스트 PostgreSQL과
+# `RAG_TEST_DATABASE_URL`이 있어야 한다. 실행:
+#   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/api-port-and-reader-token/probes/reader_token_mutations.toml
+
+[[mutation]]
+name = "살아 있는 토큰을 잠금보다 먼저 읽는다"
+tests = ["tests/adapters/test_token_store.py", "-k", "잠금을_얻은_뒤에"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/token_store.py"
+old = '''
+            await connection.execute(sa.select(local))
+            await connection.execute(
+'''
+new = '''
+            await connection.execute(sa.select(local))
+            early = set((await connection.execute(live)).scalars())
+            await connection.execute(
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/token_store.py"
+old = '''found = set((await connection.execute(live)).scalars())'''
+new = '''found = early'''
+
+[[mutation]]
+name = "이미 회수된 토큰의 시각을 덮어쓴다"
+tests = ["tests/adapters/test_token_store.py", "-k", "덮어쓰지"]
+expect = "red"
+expect_output = ["Differing items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/token_store.py"
+old = '''.where(tables.tokens.c.id.in_(found), tables.tokens.c.revoked_at.is_(None))'''
+new = '''.where(tables.tokens.c.id.in_(found))'''
+
+[[mutation]]
+name = "확인한 것과 달라도 저장한다"
+tests = ["tests/adapters/test_token_store.py", "-k", "다르면"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/token_store.py"
+old = '''                raise ReaderTokensChanged'''
+new = '''                pass'''
+
+[[mutation]]
+name = "범위나 만료를 정한 토큰이 있어도 거절하지 않는다"
+tests = ["tests/app/test_tokens.py", "-k", "범위나_만료"]
+expect = "red"
+expect_output = ["app.tokens.ReaderTokenExists"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/tokens.py"
+old = '''        raise ReaderTokenRestricted'''
+new = '''        pass'''
+
+[[mutation]]
+name = "만료 시각이 지금인 토큰을 살아 있다고 본다"
+tests = ["tests/app/test_tokens.py", "-k", "회수되거나_만료된"]
+expect = "red"
+expect_output = ["app.tokens.ReaderTokenRestricted"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/tokens.py"
+old = '''and (token.expires_at is None or token.expires_at > now)'''
+new = '''and (token.expires_at is None or token.expires_at >= now)'''
+
+[[mutation]]
+name = "표준 출력에 쓰지 못한 뒤 버리는 곳으로 돌리지 않는다"
+tests = ["tests/test_create_reader_token_command.py", "-k", "표준_출력에"]
+expect = "red"
+expect_output = ["assert (120, ["]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/reader_token_command.py"
+old = '''        os.dup2(devnull, sys.stdout.fileno())'''
+new = '''        os.close(devnull)'''
+
+[[mutation]]
+name = "UTF-8로 못 옮기는 이름을 받는다"
+tests = ["tests/test_create_reader_token_command.py", "-k", "못_옮기는"]
+expect = "red"
+expect_output = ["assert (1, ''"]
+
+[[mutation.edit]]
+file = "src/rag_engine/main.py"
+old = '''        text.encode("utf-8")'''
+new = '''        text.strip()'''
+
+[[mutation]]
+name = "잠금 없이 저장한다"
+tests = ["tests/test_create_reader_token_command.py", "-k", "겹치면"]
+expect = "red"
+expect_output = ["기다리지 않고 끝났다: ["]
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/token_store.py"
+old = '''sa.select(sa.func.pg_advisory_xact_lock(READER_TOKEN_LOCK_KEY))'''
+new = '''sa.select(sa.literal(READER_TOKEN_LOCK_KEY))'''

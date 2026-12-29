@@ -29,6 +29,9 @@ export function aSetDetail(
     document_count: 0,
     needs_check: { query_count: 0, problems: [], knowledge_base: null },
     knowledge_bases: [],
+    evaluation_runs_to_delete: { count: 0, baseline_count: 0, baseline_started_at: null },
+    evaluation_schedules_to_delete: { count: 0, schedule: null },
+    evaluation_blockers: [],
     ...overrides,
   };
 }

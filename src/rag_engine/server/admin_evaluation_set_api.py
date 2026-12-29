@@ -7,7 +7,9 @@
 꼬리표와 세트의 문서가 지식베이스마다 몇 건 들어 있는지를 더한다.
 `POST /evaluation-sets`는 질의가 없는 세트를 만들고 201, `PATCH /evaluation-sets/{set_id}`는 이름과
 설명 가운데 보낸 것만 고치고("수정한 때"는 그대로다), `DELETE …`는 세트를 삭제하고 204다. 세트에
-딸린 질의와 기대 근거, 평가 실행과 평가 일정도 함께 삭제된다.
+딸린 질의와 기대 근거, 평가 실행과 평가 일정도 함께 삭제된다. 대기 중이거나 도는 평가가 있으면
+409 `evaluation_in_progress`이고, `GET /evaluation-sets/{set_id}`는 삭제 확인 창이 쓰는 칸을 함께
+낸다.
 
 CSV 셋(명세 "CSV"). `POST /evaluation-sets/imports`는 CSV의 질의를 담은 새 세트를 만들고 201,
 `POST /evaluation-sets/{set_id}/imports`는 `mode`가 `replace`면 지금 질의를 모두 삭제하고 파일의
@@ -47,10 +49,12 @@ from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import EvidenceProblem
 from rag_engine.domain.ports import QueryStyleEstimator, UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, After, Limit
+from rag_engine.server.admin_evaluation_deletion_models import DeletionImpactFields
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.original_headers import content_disposition
 from rag_engine.server.problems import (
     CsvInvalidProblem,
+    EvaluationInProgressProblem,
     ProblemDetails,
     TooManyQueriesProblem,
     ValidationProblem,
@@ -65,6 +69,12 @@ _NOT_FOUND: dict[int | str, dict[str, object]] = {
     404: {
         "model": ProblemDetails,
         "description": "그런 평가 세트가 없다(`evaluation_set_not_found`)",
+    }
+}
+_IN_PROGRESS: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": EvaluationInProgressProblem,
+        "description": "대기 중이거나 도는 평가가 있다(`evaluation_in_progress`)",
     }
 }
 _NAME_TAKEN: dict[int | str, dict[str, object]] = {
@@ -252,7 +262,7 @@ class KnowledgeBaseCoverageResponse(BaseModel):
         )
 
 
-class EvaluationSetDetailResponse(EvaluationSetResponse):
+class EvaluationSetDetailResponse(EvaluationSetResponse, DeletionImpactFields):
     """평가 세트 하나와, 그 기대 근거를 지금 문서에 대어 본 결과."""
 
     query_count: int = Field(description="세트의 질의 수")
@@ -271,6 +281,7 @@ class EvaluationSetDetailResponse(EvaluationSetResponse):
             **EvaluationSetResponse.of(report.evaluation_set).model_dump(),
             query_count=report.query_count,
             tags=list(report.tags),
+            **dict(DeletionImpactFields.of_impact(report.deletion)),
             document_count=report.document_count,
             needs_check=NeedsCheckResponse.of(report.attention),
             knowledge_bases=[
@@ -362,7 +373,7 @@ def build_admin_evaluation_set_router(
     @router.delete(
         "/evaluation-sets/{set_id}",
         status_code=204,
-        responses=_NOT_FOUND,
+        responses={**_NOT_FOUND, **_IN_PROGRESS},
         operation_id="delete_evaluation_set",
     )
     async def delete(set_id: UUID) -> Response:

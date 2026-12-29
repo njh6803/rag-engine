@@ -18,6 +18,9 @@ type JsonValue = None | bool | int | float | str | Sequence[JsonValue] | Mapping
 # `vector` 열의 HNSW 색인이 받는 차원의 상한이다(명세 "데이터 모델과 스키마").
 MAX_EMBEDDING_DIMENSIONS: Final = 2000
 
+# 인증 토큰 이름의 글자 수 상한. 관리 API와 `create-reader-token`이 같이 쓴다.
+TOKEN_NAME_MAX_LENGTH: Final = 200
+
 
 class SourceKind(StrEnum):
     """원천의 종류. 밀어 넣는 원천(`push`)은 클라이언트가 수집 API로 넣고, 가져오는 원천(`pull`)은
@@ -60,6 +63,54 @@ class ReindexReason(StrEnum):
     TOKENIZER_CHANGED = "tokenizer_changed"
     SCHEMA_CHANGED = "schema_changed"
     NO_CURRENT_VERSION = "no_current_version"
+
+
+class ReindexOutcome(StrEnum):
+    """끝난 재색인의 결과. `switched`는 새 색인으로 바뀐 것이고, `kept`는 새 설정의 조각을 만든
+    문서가 하나도 없어 옛 색인을 그대로 둔 것이다(qdrant-search 명세 "데이터 모델과
+    마이그레이션")."""
+
+    SWITCHED = "switched"
+    KEPT = "kept"
+
+
+class ChunkingField(StrEnum):
+    """재색인 기록이 "바뀐 청킹 설정의 칸"으로 적는 이름. 값은 `ChunkingConfig`의 칸 이름이고 선언
+    순서가 칸의 순서다."""
+
+    STRATEGY = "strategy"
+    MAX_TOKENS = "max_tokens"
+    OVERLAP_TOKENS = "overlap_tokens"
+
+
+@dataclass(frozen=True, slots=True)
+class FailureTally:
+    """한 버전에 실패로 적혔고 새 설정의 조각이 없는 문서를 오류 코드와 검색 여부로 묶은 것.
+    `searchable`은 그 버전에 옛 설정의 조각이 남은 문서다."""
+
+    error_code: ErrorCode | None
+    searchable: bool
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class FailureTotals:
+    """재색인 기록에 적는 실패의 두 수와 가장 많은 오류 코드(실패가 없으면 `None`)."""
+
+    searchable: int
+    missing: int
+    top_code: ErrorCode | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReindexResult:
+    """끝난 재색인의 기록. 끝난 때의 값이라 뒤에 문서를 다시 수집해도 바뀌지 않는다."""
+
+    finished_at: datetime
+    outcome: ReindexOutcome
+    failed_searchable: int
+    failed_missing: int
+    top_failure_code: ErrorCode | None
 
 
 def reindex_reasons_text(reasons: Iterable[ReindexReason]) -> str:
@@ -154,6 +205,13 @@ NON_INDEX_JOB_KINDS: Final = frozenset(
 
 # 맞추기 작업이 지식베이스의 UUID를 담는 옵션의 키.
 RECONCILE_KNOWLEDGE_BASE_OPTION: Final = "knowledge_base_id"
+
+# 평가 작업과 판정 작업이 옵션에 담는 평가 실행 UUID의 열쇠. 조건부 고유 색인
+# `uq_jobs_evaluation_run_queued`도 이 열쇠를 본다.
+EVALUATION_RUN_OPTION: Final = "run_id"
+
+# 평가와 판정. 작업자 하나는 이 둘을 합쳐 한 번에 하나만 돌린다.
+EVALUATION_JOB_KINDS: Final = frozenset({JobKind.RUN_EVALUATION, JobKind.JUDGE_EVALUATION})
 
 
 class JobStatus(StrEnum):
@@ -307,7 +365,12 @@ class IndexElements:
 @dataclass(frozen=True, slots=True)
 class IndexVersion:
     """색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다.
-    `knowledge_base_id`가 비면 삭제한 지식베이스의 버전, 곧 주인 없는 버전이다(상태는 `retired`)."""
+    `knowledge_base_id`가 비면 삭제한 지식베이스의 버전, 곧 주인 없는 버전이다(상태는 `retired`).
+
+    `reindex_reasons`와 `changed_chunking`은 재색인을 시작할 때, `reindex_result`는 끝날 때 적는다.
+    지식베이스를 만들 때의 첫 색인과 이 기록이 생기기 전에 끝난 버전은 셋 다 `None`이다. 올릴 때
+    돌고 있던 재색인은 앞의 둘만 `None`이고 결과는 적힌다. 빈 튜플은 `None`과 달리 까닭 없이
+    시작했다는 뜻이다."""
 
     id: UUID
     knowledge_base_id: UUID | None
@@ -321,6 +384,9 @@ class IndexVersion:
     status: IndexVersionStatus
     created_at: datetime
     retired_at: datetime | None
+    reindex_reasons: tuple[ReindexReason, ...] | None = None
+    changed_chunking: tuple[ChunkingField, ...] | None = None
+    reindex_result: ReindexResult | None = None
 
     @property
     def elements(self) -> IndexElements:
@@ -556,6 +622,15 @@ class Job:
     source_id: UUID | None = None
     # 원천 단위 작업의 옵션(지금 동기화의 `apply_empty`, `reread`). 다른 종류에서는 빈 객체다.
     options: Mapping[str, JsonValue] = field(default_factory=lambda: dict[str, JsonValue]())
+
+    @property
+    def evaluation_run_id(self) -> UUID:
+        """평가 작업과 판정 작업이 가리키는 평가 실행. 다른 종류의 작업에서 부르면 코드의
+        잘못이다."""
+        value = self.options.get(EVALUATION_RUN_OPTION)
+        if not isinstance(value, str):
+            raise ValueError("평가 실행을 가리키지 않는 작업이다")
+        return UUID(value)
 
     @property
     def index_document_id(self) -> UUID:

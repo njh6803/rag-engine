@@ -91,7 +91,6 @@ export function BackupScheduleTable({
               schedule={schedule}
               timezone={timezone}
               last={index === schedules.length - 1}
-              above={index === schedules.length - 1 && schedules.length > 1}
               switching={switching.has(schedule.name)}
               menuOpen={schedule.name === openMenuOf}
               onToggle={onToggle}
@@ -123,7 +122,6 @@ function Row({
   schedule,
   timezone,
   last,
-  above,
   switching,
   menuOpen,
   onToggle,
@@ -133,8 +131,6 @@ function Row({
   readonly schedule: BackupScheduleItem;
   readonly timezone: string;
   readonly last: boolean;
-  /** 줄 끝 메뉴를 단추 위로 연다(표의 마지막 줄). */
-  readonly above: boolean;
   readonly switching: boolean;
   readonly menuOpen: boolean;
   readonly onToggle: (schedule: BackupScheduleItem, enabled: boolean) => void;
@@ -197,7 +193,6 @@ function Row({
       >
         <BackupMenu
           label={`${schedule.name} 예약의 동작`}
-          above={above}
           initiallyOpen={menuOpen}
           onEdit={() => {
             onEdit(schedule);

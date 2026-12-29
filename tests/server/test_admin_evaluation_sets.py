@@ -295,8 +295,8 @@ def _add_tagged_query(world: World, set_id: str, position: int, *tags: str) -> N
 
 
 def _add_run(world: World, set_id: str, knowledge_base: str, status: str) -> None:
-    """실행의 행을 넣는다. 평가를 시작하는 경로는 아직 없다. 대기 중이거나 시작하지 않은 실행에는
-    돌기 시작한 때가 없다."""
+    """실행의 행을 원하는 상태로 바로 넣는다. 대기 중이거나 시작하지 않은 실행에는 돌기 시작한
+    때가 없다."""
     started_at = None if status in ("queued", "not_started") else STARTED
     with psycopg.connect(world.server.settings.database_url) as connection:
         connection.execute(
