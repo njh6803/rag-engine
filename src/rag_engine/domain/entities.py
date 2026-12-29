@@ -193,6 +193,19 @@ class ChunkSummary:
     old_settings: bool
 
 
+@dataclass(frozen=True, slots=True)
+class FailedDocumentTally:
+    """화면의 문서 상태가 실패인 문서 가운데 까닭(오류 코드)과 검색되는지가 같은 것의 수.
+    `searchable`은 검색이 보는 버전마다 조각이 있다는 뜻이고, 볼 버전이 없으면 거짓이다.
+    `by_model`은 검색되지 않는데, 조각이 없는 곳이 모두 임베딩 모델을 바꾼 재색인 때문이라는
+    뜻이다."""
+
+    error_code: ErrorCode
+    searchable: bool
+    by_model: bool
+    documents: int
+
+
 class IndexStateStatus(StrEnum):
     PENDING = "pending"
     INDEXED = "indexed"

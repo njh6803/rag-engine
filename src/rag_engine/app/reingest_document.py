@@ -21,17 +21,18 @@
 상태는 문서 행을 잠근 뒤 읽는다. 그래야 그 사이에 색인 작업이 상태를 바꾸는 경주가 없다.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-from rag_engine.app.admin_queries import DocumentReport, document_report
+from rag_engine.app.admin_queries import DocumentReport, document_report, row_overall_status
 from rag_engine.app.ingest import requeue_locked_document
 from rag_engine.app.source_lookup import ensure_not_deleted
-from rag_engine.domain.entities import DocumentStatus, OverallStatus
+from rag_engine.domain.entities import Document, DocumentStatus, OverallStatus, Source
 from rag_engine.domain.errors import ErrorCode, RequestError
-from rag_engine.domain.ports import UnitOfWork
+from rag_engine.domain.ports import Transaction, UnitOfWork
 
 _RETRYABLE: Final = frozenset({OverallStatus.FAILED, OverallStatus.SKIPPED})
 
@@ -59,24 +60,39 @@ async def reingest_document(
         if source is None:
             # 문서를 읽은 뒤 잠그기 전에 정리 작업이 원천과 그 문서를 함께 지웠다.
             raise RequestError(ErrorCode.DOCUMENT_NOT_FOUND, "문서를 찾을 수 없다")
-        ensure_not_deleted(source)
         document = await transaction.documents.lock(found.id)
         if document is None:
             raise RuntimeError("문서 행이 잠그는 사이에 사라졌다")
-        if document.purged_at is not None:
-            raise RequestError(ErrorCode.DOCUMENT_NOT_FOUND, "문서를 찾을 수 없다")
-        report = await document_report(transaction, document)
-        if report.overall_status not in _RETRYABLE:
-            raise RequestError(
-                ErrorCode.DOCUMENT_NOT_RETRYABLE, "실패하거나 건너뛴 문서만 다시 수집할 수 있다"
-            )
-        reset = replace(document, status=DocumentStatus.RECEIVED, error_code=None, skip_reason=None)
+        reset = await reset_for_reingest(transaction, source, document, accepted=_RETRYABLE)
         requeued = await requeue_locked_document(transaction, reset, request_id=request_id, now=now)
         if requeued.job_id is None:
             raise RuntimeError("다시 넣은 색인 작업의 식별자가 없다")
+        job_id = requeued.job_id
         after = await transaction.documents.get(document.id)
         if after is None:
             raise RuntimeError("다시 넣은 문서 행이 사라졌다")
-        return DocumentReingested(
-            document.id, requeued.job_id, await document_report(transaction, after)
+        return DocumentReingested(document.id, job_id, await document_report(transaction, after))
+
+
+async def reset_for_reingest(
+    transaction: Transaction,
+    source: Source,
+    document: Document,
+    *,
+    accepted: Collection[OverallStatus],
+) -> Document:
+    """원천 행과 문서 행을 잠근 작업 단위에서 그 문서를 다시 수집에 걸 수 있는지 보고, 걸 때 저장할
+    문서를 낸다. 쓰지는 않는다. 하나씩 누를 때와 '모두 다시 수집'이 함께 쓴다. 지운 원천의 문서,
+    삭제 기록, 화면의 문서 상태가 `accepted`에 없는 문서는 `RequestError`로 거절한다.
+    색인 상태는 문서 행만으로 상태가 정해지지 않을 때만 읽는다."""
+    ensure_not_deleted(source)
+    if document.purged_at is not None:
+        raise RequestError(ErrorCode.DOCUMENT_NOT_FOUND, "문서를 찾을 수 없다")
+    status = row_overall_status(document)
+    if status is None:
+        status = (await document_report(transaction, document)).overall_status
+    if status not in accepted:
+        raise RequestError(
+            ErrorCode.DOCUMENT_NOT_RETRYABLE, "실패하거나 건너뛴 문서만 다시 수집할 수 있다"
         )
+    return replace(document, status=DocumentStatus.RECEIVED, error_code=None, skip_reason=None)
