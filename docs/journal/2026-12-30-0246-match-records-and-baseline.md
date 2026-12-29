@@ -45,4 +45,10 @@
 - 남긴 것: `PLACES`에 `compose-gpu.yml`을 더하는 것(까닭은 위). `chunk-embeddings` 다시 만들기(위 명세 축 1). `merge.md` "기록과 기준 맞추기" 2의 "조각과 질의의 임베딩 기록은 빠른 게이트가 dev의 PR에서 이미 맞췄다"는 `read` 모드가 기록을 쓰지 않아 사실과 다르다. 지침의 틀린 사실이라 회고 후보다.
 - 다시 돌린 것: `plan_table.py`, `ruff format --check`, `docker compose config`. 나머지 검사는 커밋의 pre-commit으로 갈음한다.
 
+## 첫 CI 실행 뒤
+
+- 브랜치의 CI 실행 52584905225의 `eval-full`이 다시 "리랭크 기록에 없는 쌍"으로 끝났다. 명세 축 1이 어림한 그대로였다. `chunk-embeddings` 기록을 다시 만들었다. 결과는 티켓 `## Comments`에 있다.
+- 새 DB의 `read` 색인과 리랭커 없는 전체 실행으로 CI의 상황을 커밋 전에 재현해 확인했다.
+- 둘째 커밋은 기록 파일과 티켓·일지의 글만이라 `/code-review`를 다시 돌리지 않았다. 기준 보고서를 넣는 커밋 앞에서 브랜치 전체를 다시 리뷰한다.
+
 PR 직전 리뷰에 밀 주장: 티켓 2026-12-30 `## Comments`의 네 줄과 `compose-gpu.yml`·프로브 README의 고친 문장.
