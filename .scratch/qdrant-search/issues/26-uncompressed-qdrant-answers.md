@@ -4,14 +4,14 @@
 
 **Blocked by:** None (08은 병합됐다)
 
-**Status:** in-progress
+**Status:** done
 
 - [x] 실패하는 시험을 먼저 쓴다. 어댑터가 보내는 요청의 머리에 `accept-encoding: identity`가 있는지 본다. 시간을 재는 시험은 쓰지 않는다. 형식 버전을 지키는 시험(`test_사본에_나가는_요청의_모양이_형식_버전과_맞는다`)에 머리를 더할 수 있는지 먼저 보고, 어느 쪽으로 했는지와 까닭을 아래에 적는다.
 - [x] `QdrantSearchCopy`의 HTTP 클라이언트가 `accept-encoding: identity`를 보내고, 까닭을 주석으로 적는다. 컬렉션의 모양이 그대로이므로 `SEARCH_COPY_FORMAT_VERSION`은 올리지 않는다.
 - [x] 사본을 통째로 읽는 요청(`chunk_values`의 scroll)은 답이 크다. 압축을 꺼도 되는지 재 보고 정한다.
 - [x] 고치기 전과 뒤를 진짜 Qdrant 1.20.0에서 후보의 수를 바꿔 가며 잰다. 스크립트와 출력을 `.scratch/qdrant-search/probes/`에 커밋한다. 후보가 10개에서 35개일 때도 몇 밀리초 안에 오는 것을 확인한다.
 - [x] 명세의 "설정"에서 Qdrant를 부르는 클라이언트를 적은 자리에 이 결정을 더한다.
-- [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)이 초록이다.
+- [x] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)이 초록이다.
 
 ## Comments
 
