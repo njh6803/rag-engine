@@ -15,6 +15,7 @@ from uuid import UUID
 
 from rag_engine.domain.entities import (
     Document,
+    DocumentNotice,
     DocumentQuery,
     DocumentState,
     DocumentStatus,
@@ -32,7 +33,10 @@ from rag_engine.domain.ports import Transaction, UnitOfWork
 @dataclass(frozen=True, slots=True)
 class IndexReport:
     """지식베이스 하나의 살아 있는 버전 하나에 대한 문서의 색인 상태. `state`가 `None`이면 그 버전에
-    색인 상태 행이 없다. `chunk_count`는 그 버전의 조각 수다."""
+    색인 상태 행이 없다. `chunk_count`와 `old_settings`는 색인 상태가 아니라 지금 있는 조각에서
+    읽는다. 다시 수집을 맡으면 앞의 실패 상태가 지워지거나 `pending`과 조각 수 0으로 바뀔 수 있기
+    때문이다. `missing_by_model`은 조각이 없는 것이 임베딩 모델을 바꾼 재색인 때문이고 그 뒤로
+    내용이 바뀌지 않았다는 뜻이다."""
 
     knowledge_base_id: UUID
     knowledge_base: str
@@ -40,12 +44,15 @@ class IndexReport:
     state: IndexStateStatus | None
     chunk_count: int
     error_code: ErrorCode | None
+    old_settings: bool
+    missing_by_model: bool
 
 
 @dataclass(frozen=True, slots=True)
 class DocumentReport:
     """문서 하나와 그 색인 상태. `overall_status`는 화면이 보일 문서 상태이고 `overall_error_code`는
-    실패일 때 그 사유다(문서의 오류 코드이거나 실패한 버전의 오류 코드)."""
+    실패일 때 그 사유다(문서의 오류 코드이거나 실패한 버전의 오류 코드). `notice`는 상태 아래 한
+    줄의 갈래이고 한 줄이 없으면 `None`이다."""
 
     document: Document
     source: str
@@ -53,6 +60,7 @@ class DocumentReport:
     indexes: tuple[IndexReport, ...]
     overall_status: OverallStatus
     overall_error_code: ErrorCode | None
+    notice: DocumentNotice | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +196,7 @@ async def document_report(transaction: Transaction, document: Document) -> Docum
         indexes=indexes,
         overall_status=overall_status,
         overall_error_code=overall_error_code,
+        notice=_notice(indexes, overall_status),
     )
 
 
@@ -225,6 +234,20 @@ def _visible_indexes(indexes: tuple[IndexReport, ...]) -> list[IndexReport]:
     return list(first.values())
 
 
+def _notice(
+    indexes: tuple[IndexReport, ...], overall_status: OverallStatus
+) -> DocumentNotice | None:
+    """상태 아래 한 줄의 갈래. 먼저 맞는 것이 값이다. 검색이 보는 버전(`_visible_indexes`)의 조각만
+    본다. 지운 문서는 `indexes`가 비어 있어 값이 없다."""
+    visible = _visible_indexes(indexes)
+    failed = overall_status is OverallStatus.FAILED
+    if failed and (not visible or any(index.chunk_count == 0 for index in visible)):
+        return DocumentNotice.NOT_SEARCHABLE
+    if any(index.old_settings for index in visible):
+        return DocumentNotice.OLD_SETTINGS
+    return DocumentNotice.STILL_SEARCHABLE if failed else None
+
+
 def _building_last(version: IndexVersion) -> bool:
     return version.status is not IndexVersionStatus.CURRENT
 
@@ -237,14 +260,25 @@ async def _indexes(transaction: Transaction, document: Document) -> tuple[IndexR
         versions = await transaction.catalog.list_live_index_versions(knowledge_base.id)
         for version in sorted(versions, key=_building_last):
             state = await transaction.index.get_state(document.id, version.id)
+            chunks = await transaction.index.summarize_chunks(document.id, version.id)
+            # 누락은 새 색인으로 바꿀 때만 적으므로 만드는 중인 버전에는 묻지 않는다.
+            missing_by_model = (
+                version.status is IndexVersionStatus.CURRENT
+                and chunks.count == 0
+                and await transaction.index.is_missing_by_model(
+                    document.id, version.id, document.content_hash
+                )
+            )
             reports.append(
                 IndexReport(
                     knowledge_base_id=knowledge_base.id,
                     knowledge_base=knowledge_base.name,
                     version=version.status,
                     state=None if state is None else state.status,
-                    chunk_count=await transaction.index.count_chunks(document.id, version.id),
+                    chunk_count=chunks.count,
                     error_code=None if state is None else state.error_code,
+                    old_settings=chunks.old_settings,
+                    missing_by_model=missing_by_model,
                 )
             )
     return tuple(reports)

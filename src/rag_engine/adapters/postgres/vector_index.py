@@ -53,6 +53,7 @@ from rag_engine.domain.entities import (
     Chunk,
     ChunkListing,
     ChunkLocation,
+    ChunkSummary,
     DiagnosedHit,
     Document,
     FailureTally,
@@ -591,6 +592,22 @@ class PostgresVectorIndex:
             )
         )
 
+    async def is_missing_by_model(
+        self, document_id: UUID, index_version_id: UUID, content_hash: str
+    ) -> bool:
+        misses = tables.reindex_misses
+        found = await self._connection.scalar(
+            sa.select(
+                sa.exists().where(
+                    misses.c.document_id == document_id,
+                    misses.c.index_version_id == index_version_id,
+                    misses.c.content_hash == content_hash,
+                    misses.c.by_model,
+                )
+            )
+        )
+        return bool(found)
+
     async def count_reindex_misses(self, index_version_id: UUID) -> ReindexMisses:
         misses = tables.reindex_misses
         states = tables.document_index_states
@@ -727,6 +744,18 @@ class PostgresVectorIndex:
             )
         )
         return 0 if count is None else count
+
+    async def summarize_chunks(self, document_id: UUID, index_version_id: UUID) -> ChunkSummary:
+        chunks = tables.chunks
+        row = (
+            await self._connection.execute(
+                sa.select(sa.func.count(), sa.func.bool_or(chunks.c.old_settings)).where(
+                    chunks.c.document_id == document_id,
+                    chunks.c.index_version_id == index_version_id,
+                )
+            )
+        ).one()
+        return ChunkSummary(count=row[0], old_settings=bool(row[1]))
 
     async def sum_chunks_by_group(
         self, index_version_id: UUID, group_ids: Sequence[UUID]

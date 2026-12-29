@@ -2007,6 +2007,15 @@ export interface components {
       total: number;
     };
     /**
+     * DocumentNotice
+     * @description 문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 "문서의 상태와 한 줄"). 글은
+     *     화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든
+     *     지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,
+     *     `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 한 줄이 없는 문서는 값이 없다.
+     * @enum {string}
+     */
+    DocumentNotice: "old_settings" | "still_searchable" | "not_searchable";
+    /**
      * DocumentReingestedResponse
      * @description 문서 하나 다시 수집의 응답. 받은 상태로 돌린 뒤의 문서와, 새로 넣은 색인 작업의 식별자다
      *     (`GET /jobs/{id}`로 본다).
@@ -2067,6 +2076,8 @@ export interface components {
        * @description 지식베이스 이름 순이고 한 지식베이스 안에서는 현재 버전이 먼저다. 지운 문서는 비어 있다
        */
       indexes: components["schemas"]["IndexStatusResponse"][];
+      /** @description 화면이 문서 상태 아래에 적는 한 줄의 갈래. `not_searchable`은 실패했고 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든 지식베이스가 없는 것, `old_settings`는 옛 설정의 조각으로 검색되는 것(`not_searchable`이 아니면 상태와 상관없다), `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 한 줄이 없으면 null이다. 글은 화면이 정한다 */
+      notice: components["schemas"]["DocumentNotice"] | null;
     };
     /**
      * DocumentRestoredResponse
@@ -3025,6 +3036,16 @@ export interface components {
       chunk_count: number;
       /** @description 색인이 실패했을 때의 오류 코드 */
       error_code: components["schemas"]["ErrorCode"] | null;
+      /**
+       * Old Settings
+       * @description 그 버전의 그 문서 조각에 옛 설정으로 만든 것(새 설정의 조각을 만들지 못해 옮겨 담은 것)이 있는지. 검색이 보는 버전에 있으면 옛 설정의 조각으로 검색된다
+       */
+      old_settings: boolean;
+      /**
+       * Missing By Model
+       * @description 그 버전에 그 문서의 조각이 없는 것이 임베딩 모델을 바꾼 재색인 때문인지. 그 뒤로 문서의 내용이 바뀌었으면 거짓이다
+       */
+      missing_by_model: boolean;
     };
     /**
      * IndexVersionResponse
