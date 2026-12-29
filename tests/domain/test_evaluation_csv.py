@@ -2,6 +2,7 @@
 
 import csv
 import io
+import tracemalloc
 from collections.abc import Sequence
 from uuid import uuid4
 
@@ -293,6 +294,23 @@ def test_틀린_곳은_처음_100곳까지_싣고_모두_몇_곳인지_센다() 
     assert len(result.errors) == 100
     assert result.error_count == 240
     assert result.bad_line_count == 120
+
+
+def test_머리_줄의_칸이_아주_많아도_틀린_곳을_객체로_쌓아_두지_않는다() -> None:
+    # 칸마다 객체를 쌓으면 이 크기에서 10MiB를 넘고, 처음 100곳만 남기면 그보다 한참 아래다.
+    cells = 100_000
+    header = ",".join(["a"] * cells)
+
+    tracemalloc.start()
+    try:
+        result = parse_evaluation_csv(header)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert result.error_count == cells + len(CSV_COLUMNS)
+    assert len(result.errors) == MAX_REPORTED_ERRORS
+    assert peak < 5 * 1024 * 1024, f"최대 {peak}바이트를 썼다"
 
 
 def test_틀린_줄이_하나라도_있으면_질의를_내지_않는다() -> None:

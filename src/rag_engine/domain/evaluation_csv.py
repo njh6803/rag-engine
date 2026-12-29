@@ -157,10 +157,9 @@ def decode_csv(data: bytes) -> str | None:
 def parse_evaluation_csv(text: str) -> ParsedCsv:
     records = _records(text)
     line, header = next(records, (1, list[str]()))
-    order, header_errors = _header_of(line, header)
-    reading = _Reading(order)
-    reading.errors.add(header_errors)
-    if not header_errors:
+    order, errors = _header_of(line, header)
+    reading = _Reading(order, errors)
+    if not errors.count:
         for line, cells in records:
             reading.read(line, cells)
             if cells is None:
@@ -213,29 +212,33 @@ def _records(text: str) -> Iterator[tuple[int, list[str] | None]]:
             yield line, cells
 
 
-def _header_of(line: int, cells: list[str] | None) -> tuple[list[CsvColumn], list[CsvLineError]]:
-    """머리 줄의 칸 차례와 틀린 곳."""
+def _header_of(line: int, cells: list[str] | None) -> tuple[list[CsvColumn], _Errors]:
+    """머리 줄의 칸 차례와 틀린 곳. 머리 줄의 칸 수에는 상한이 없어, 틀린 곳을 목록에 모으지 않고
+    생기는 대로 센다."""
+    errors = _Errors()
     if cells is None:
-        return [], [CsvLineError(line, None, CsvReason.UNREADABLE_LINE)]
+        errors.add([CsvLineError(line, None, CsvReason.UNREADABLE_LINE)])
+        return [], errors
     order: list[CsvColumn] = []
-    found: list[CsvLineError] = []
     for cell in cells:
         name = cell.strip()
         try:
             column = CsvColumn(name.lower())
         except ValueError:
-            found.append(_valued(line, None, CsvReason.COLUMN_UNKNOWN, name))
+            errors.add([_valued(line, None, CsvReason.COLUMN_UNKNOWN, name)])
             continue
         if column in order:
-            found.append(CsvLineError(line, column, CsvReason.COLUMN_DUPLICATED))
+            errors.add([CsvLineError(line, column, CsvReason.COLUMN_DUPLICATED)])
             continue
         order.append(column)
-    found.extend(
-        CsvLineError(line, column, CsvReason.COLUMN_MISSING)
-        for column in CSV_COLUMNS
-        if column not in order
+    errors.add(
+        [
+            CsvLineError(line, column, CsvReason.COLUMN_MISSING)
+            for column in CSV_COLUMNS
+            if column not in order
+        ]
     )
-    return order, found
+    return order, errors
 
 
 def _valued(line: int, column: CsvColumn | None, reason: CsvReason, value: str) -> CsvLineError:
