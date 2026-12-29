@@ -8,6 +8,7 @@
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import replace
+from typing import Literal
 
 import pytest
 
@@ -19,6 +20,7 @@ from rag_engine.domain.evaluation_queries import (
     QueryStyle,
     normalize_query_content,
     query_fingerprint,
+    tidy_filter_tag,
 )
 
 _PASSAGE = ExpectedEvidence("docs", "a.md", EvidenceKind.PASSAGE, passage="연차는 15일이다")
@@ -255,3 +257,71 @@ def test_문체와_꼬리표는_지문에_들지_않는다() -> None:
     assert query_fingerprint(plain.query, plain.evidence) == query_fingerprint(
         tagged.query, tagged.evidence
     )
+
+
+# 긴 글
+
+# 앞 글자에 얹는 부호 하나. 다른 부호와 순서가 어긋나게 길게 섞이면 NFC가 느려진다. 여기서는
+# 시간이 아니라 길이를 보므로 한 가지로 채운다.
+_MARK = chr(0x301)
+
+
+def _normalized(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """NFC에 넘어간 글을 모은다. 걸린 시간은 파이썬의 판에 따라 달라 넘어간 글의 길이를 본다."""
+    seen: list[str] = []
+    real = unicodedata.normalize
+
+    def spy(form: Literal["NFC", "NFD", "NFKC", "NFKD"], text: str) -> str:
+        seen.append(text)
+        return real(form, text)
+
+    monkeypatch.setattr(unicodedata, "normalize", spy)
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("limit", "loc"),
+    [(1000, ("query",)), (50, ("tags", 0)), (2000, ("evidence", 0, "passage"))],
+    ids=["질의", "꼬리표", "글귀"],
+)
+def test_상한의_네_배를_넘는_글은_정리하지_않고_거절한다(
+    monkeypatch: pytest.MonkeyPatch, limit: int, loc: tuple[str | int, ...]
+) -> None:
+    long = _MARK * (limit * 4 + 1)
+    query = long if loc[0] == "query" else "질의"
+    tags = [long] if loc[0] == "tags" else []
+    passage = long if loc[0] == "evidence" else "글귀"
+    evidence = ExpectedEvidence("docs", "a.md", EvidenceKind.PASSAGE, passage=passage)
+    seen = _normalized(monkeypatch)
+
+    assert _refused_at(query=query, tags=tags, evidence=[evidence]) == loc
+    assert max((len(text) for text in seen), default=0) <= limit * 4
+
+
+def test_긴_꼬리표로_거를_때도_정리하지_않는다(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _normalized(monkeypatch)
+
+    tidy_filter_tag(_MARK * 201)
+
+    assert seen == []
+
+
+def test_유니코드의_글자_하나는_풀어도_많아야_네_글자다() -> None:
+    # NFC는 글자 수를 4분의 1 밑으로 줄이지 못한다는 근거다. 넘는 글자가 생기면 정리하기 전의 상한이
+    # 받던 글을 거절할 수 있다.
+    longest = max(len(unicodedata.normalize("NFD", chr(code))) for code in range(0x110000))
+
+    assert longest == 4
+
+
+@pytest.mark.parametrize("char", ["각", chr(0x1F82)], ids=["풀어 적은 한글", "풀면 네 글자"])
+def test_풀어_적어_길어진_글은_정리해서_상한_안이면_받는다(char: str) -> None:
+    content = _content(query=unicodedata.normalize("NFD", char) * 1000)
+
+    assert content.query == char * 1000
+
+
+def test_앞뒤의_긴_공백은_길이에_들지_않는다() -> None:
+    padding = " " * 100_000
+
+    assert _content(query=f"{padding}질의{padding}").query == "질의"
