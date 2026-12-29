@@ -693,6 +693,24 @@ export interface paths {
     get: operations["get_evaluation_run"];
     put?: never;
     post?: never;
+    /** Delete */
+    delete: operations["delete_evaluation_run"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-runs/{run_id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel */
+    post: operations["cancel_evaluation"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2194,6 +2212,9 @@ export interface components {
       | "evaluation_set_empty"
       | "knowledge_base_not_indexed"
       | "evaluation_in_progress"
+      | "evaluation_not_running"
+      | "evaluation_cancelled"
+      | "evaluation_settings_changed"
       | "too_many_queries"
       | "evidence_document_not_found"
       | "passage_not_in_document"
@@ -2411,10 +2432,12 @@ export interface components {
       requested_at: components["schemas"]["UtcTime"];
       /** @description 작업자가 돌기 시작한 때(UTC) */
       started_at: components["schemas"]["UtcTime"] | null;
-      /** @description 완료하거나 실패한 때(UTC) */
+      /** @description 완료, 실패, 취소로 끝난 때(UTC) */
       finished_at: components["schemas"]["UtcTime"] | null;
       /** @description 취소한 때(UTC) */
       cancelled_at: components["schemas"]["UtcTime"] | null;
+      /** @description 취소한 사람. 취소하지 않았으면 null */
+      cancelled_by: components["schemas"]["RunStarterResponse"] | null;
       /** @description 시작할 때 평가 세트의 수정한 때(UTC) */
       evaluation_set_modified_at: components["schemas"]["UtcTime"] | null;
       /**
@@ -2495,10 +2518,12 @@ export interface components {
       requested_at: components["schemas"]["UtcTime"];
       /** @description 작업자가 돌기 시작한 때(UTC) */
       started_at: components["schemas"]["UtcTime"] | null;
-      /** @description 완료하거나 실패한 때(UTC) */
+      /** @description 완료, 실패, 취소로 끝난 때(UTC) */
       finished_at: components["schemas"]["UtcTime"] | null;
       /** @description 취소한 때(UTC) */
       cancelled_at: components["schemas"]["UtcTime"] | null;
+      /** @description 취소한 사람. 취소하지 않았으면 null */
+      cancelled_by: components["schemas"]["RunStarterResponse"] | null;
       /** @description 시작할 때 평가 세트의 수정한 때(UTC) */
       evaluation_set_modified_at: components["schemas"]["UtcTime"] | null;
       /**
@@ -3967,10 +3992,10 @@ export interface components {
     };
     /**
      * RunStarterResponse
-     * @description 누가 시작했는지. 계정이나 토큰을 삭제해도 이름이 남는다.
+     * @description 누가 시작했거나 취소했는지. 계정이나 토큰을 삭제해도 이름이 남는다.
      */
     RunStarterResponse: {
-      /** @description 계정, 관리 토큰, 일정 가운데 무엇이 시작했는지 */
+      /** @description 계정, 관리 토큰, 일정 가운데 무엇인지 */
       kind: components["schemas"]["StarterKind"];
       /**
        * Name
@@ -6802,6 +6827,102 @@ export interface operations {
       };
       /** @description 그런 평가 실행이 없다(`evaluation_run_not_found`) */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_evaluation_run: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그런 평가 실행이 없다(`evaluation_run_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 대기 중이거나 도는 평가다(`evaluation_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["EvaluationInProgressProblem"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  cancel_evaluation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationRunDetailResponse"];
+        };
+      };
+      /** @description 그런 평가 실행이 없다(`evaluation_run_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 끝났거나 이미 취소한 평가다(`evaluation_not_running`) */
+      409: {
         headers: {
           [name: string]: unknown;
         };

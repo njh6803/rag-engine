@@ -2606,6 +2606,117 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete",
+        "operationId": "delete_evaluation_run",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "대기 중이거나 도는 평가다(`evaluation_in_progress`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationInProgressProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "cancel_evaluation",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝났거나 이미 취소한 평가다(`evaluation_not_running`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/release": {
@@ -6567,6 +6678,9 @@
           "evaluation_set_empty",
           "knowledge_base_not_indexed",
           "evaluation_in_progress",
+          "evaluation_not_running",
+          "evaluation_cancelled",
+          "evaluation_settings_changed",
           "too_many_queries",
           "evidence_document_not_found",
           "passage_not_in_document",
@@ -6943,7 +7057,7 @@
                 "type": "null"
               }
             ],
-            "description": "완료하거나 실패한 때(UTC)"
+            "description": "완료, 실패, 취소로 끝난 때(UTC)"
           },
           "cancelled_at": {
             "anyOf": [
@@ -6955,6 +7069,17 @@
               }
             ],
             "description": "취소한 때(UTC)"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStarterResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "취소한 사람. 취소하지 않았으면 null"
           },
           "evaluation_set_modified_at": {
             "anyOf": [
@@ -7056,6 +7181,7 @@
           "started_at",
           "finished_at",
           "cancelled_at",
+          "cancelled_by",
           "evaluation_set_modified_at",
           "evaluation_set_fingerprint",
           "settings",
@@ -7172,7 +7298,7 @@
                 "type": "null"
               }
             ],
-            "description": "완료하거나 실패한 때(UTC)"
+            "description": "완료, 실패, 취소로 끝난 때(UTC)"
           },
           "cancelled_at": {
             "anyOf": [
@@ -7184,6 +7310,17 @@
               }
             ],
             "description": "취소한 때(UTC)"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStarterResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "취소한 사람. 취소하지 않았으면 null"
           },
           "evaluation_set_modified_at": {
             "anyOf": [
@@ -7269,6 +7406,7 @@
           "started_at",
           "finished_at",
           "cancelled_at",
+          "cancelled_by",
           "evaluation_set_modified_at",
           "evaluation_set_fingerprint",
           "settings",
@@ -9868,7 +10006,7 @@
         "properties": {
           "kind": {
             "$ref": "#/components/schemas/StarterKind",
-            "description": "계정, 관리 토큰, 일정 가운데 무엇이 시작했는지"
+            "description": "계정, 관리 토큰, 일정 가운데 무엇인지"
           },
           "name": {
             "type": "string",
@@ -9882,7 +10020,7 @@
           "name"
         ],
         "title": "RunStarterResponse",
-        "description": "누가 시작했는지. 계정이나 토큰을 삭제해도 이름이 남는다."
+        "description": "누가 시작했거나 취소했는지. 계정이나 토큰을 삭제해도 이름이 남는다."
       },
       "RunStatus": {
         "type": "string",

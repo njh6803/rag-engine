@@ -48,9 +48,9 @@ expect_output = ["At index 0 diff: <RunStatus.RUNNING: 'running'> != <RunStatus.
 
 [[mutation.edit]]
 file = "src/rag_engine/app/run_evaluation.py"
-old = '''            return await _finish(transaction, job, closed_outcome(run), deps.now())
+old = '''            return await _finish(transaction, job, closed, deps.now())
         await hold_attempt(transaction, job)'''
-new = '''            return await _finish(transaction, job, closed_outcome(run), deps.now())'''
+new = '''            return await _finish(transaction, job, closed, deps.now())'''
 
 [[mutation]]
 name = "리랭커의 실패를 평가의 코드로 바꾸지 않는다"
@@ -94,11 +94,11 @@ new = ''
 name = "끝난 실행의 작업을 실패로 덮는다"
 tests = ["tests/app/test_run_evaluation.py::test_완료_커밋의_응답을_잃어도_실행과_작업은_성공으로_남는다"]
 expect = "red"
-expect_output = ["At index 0 diff: ('failed', 'database_unavailable', 1)"]
+expect_output = ["At index 0 diff: ('failed', 'internal_error', 1)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/evaluation_run_failure.py"
-old = '''    return closed_outcome(run)
+old = '''    return await closed_outcome(transaction, job, run)
 '''
 new = '''    return outcome
 '''
@@ -107,7 +107,7 @@ new = '''    return outcome
 name = "다시 예약하기가 끝난 실행의 작업을 다시 예약한다"
 tests = ["tests/app/test_run_evaluation.py::test_완료_커밋의_응답을_잃어도_실행과_작업은_성공으로_남는다"]
 expect = "red"
-expect_output = ["At index 0 diff: ('queued', 'database_unavailable', 1)"]
+expect_output = ["At index 0 diff: ('queued', 'database_unavailable', 0)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
@@ -219,3 +219,29 @@ expect_output = ["떨어진 곳이 lost_in_rerank로 남았다"]
 file = "src/rag_engine/app/eval_misses.py"
 old = '''    if last_stage is Stage.RERANK and reranked:'''
 new = '''    if reranked:'''
+
+[[mutation]]
+name = "시도를 다 쓴 자리에서 끝난 실행의 작업을 실패로 덮는다"
+tests = ["tests/app/test_run_evaluation.py::test_남은_질의가_없는_시도가_완료_응답을_잃고_소진돼도_성공으로_남는다"]
+expect = "red"
+expect_output = ["At index 0 diff: ('failed', 'database_unavailable', 1)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_run_failure.py"
+old = '''    return await closed_outcome(transaction, job, run)
+'''
+new = '''    return outcome
+'''
+
+[[mutation]]
+name = "시도를 시작하기 전에 저장된 결과의 수를 읽지 않는다"
+tests = ["tests/app/test_run_evaluation.py::test_상한번째_시도도_결과를_저장했으면_다시_예약한다"]
+expect = "red"
+expect_output = ["<RunStatus.FAILED: 'failed'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/processing.py"
+old = '''            measured_before = await saved_result_count(deps, job)
+'''
+new = '''            measured_before = None
+'''
