@@ -46,6 +46,8 @@
 - `bug-perf-review`: 0건. 밀 문장은 `unservable_current_ids`를 불러 대 보았고 맞다고 했다. 문서 목록의 새 질의나 포트 호출은 없다. DB를 쓰는 시험은 돌리지 않았다.
 - `/security-review`: HIGH, MEDIUM 0건. PNG 화면 사진은 보지 않았다.
 - 커밋 전 검사는 커밋의 pre-commit이 통과했고, dev를 합친 상태에서 `uv run python tools/run_checks.py`가 종료 0으로 끝났다.
+- PR 326의 봇 첫 회차(`fe283cd2`): claude-review 지적 없음, CodeRabbit 조치할 지적 없음. CodeRabbit은 한도에 걸려 첫 요청에는 리뷰하지 않았고 다시 요청해 받았다.
+- 그사이 dev에 PR 324와 328이 들어와 충돌 없이 합쳤다.
 
 ## 범위 밖으로 남긴 것
 
