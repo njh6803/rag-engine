@@ -20,6 +20,7 @@ import contextlib
 import csv
 import io
 import re
+import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -27,6 +28,7 @@ from typing import Final
 
 from rag_engine.domain.evaluation_queries import (
     MAX_EVIDENCE,
+    MAX_NFC_SHRINK,
     MAX_PAGE,
     MAX_TAGS,
     PASSAGE_MAX_LENGTH,
@@ -312,7 +314,7 @@ class _Reading:
         draft, found = _first_line(line, row)
         # 앞에서 넘긴 줄이 이 묶음의 첫 줄이었다면 이 줄의 빈 질의는 틀린 것이 아니다. 파일은
         # 넘긴 줄 때문에 이미 거절되고, 고쳐 다시 올리면 빈 질의를 그때 본다.
-        if label and self.skipped_line and not tidy_text(row[CsvColumn.QUERY]):
+        if label and self.skipped_line and not row[CsvColumn.QUERY].strip():
             found = [error for error in found if error.column is not CsvColumn.QUERY]
         self.errors.add(found)
         self.query_count += 1
@@ -345,10 +347,11 @@ def _first_line(line: int, row: Mapping[CsvColumn, str]) -> tuple[_Draft, list[C
     except InvalidQueryValue:
         reason = _text_reason(row[CsvColumn.QUERY], QUERY_MAX_LENGTH)
         found.append(CsvLineError(line, CsvColumn.QUERY, reason))
-    style_text = tidy_text(row[CsvColumn.STYLE])
+    style_text = _tidy_style(row[CsvColumn.STYLE])
     style = _STYLES.get(style_text)
     if style_text and style is None:
-        found.append(_valued(line, CsvColumn.STYLE, CsvReason.STYLE_UNKNOWN, style_text))
+        shown = _shown_style(style_text)
+        found.append(_valued(line, CsvColumn.STYLE, CsvReason.STYLE_UNKNOWN, shown))
     tag_texts = _split_tags(row[CsvColumn.TAGS])
     tags, tag_errors = _tags_of(line, tag_texts)
     draft = _Draft(query, style_text, style, tags, frozenset(tag_texts))
@@ -357,8 +360,8 @@ def _first_line(line: int, row: Mapping[CsvColumn, str]) -> tuple[_Draft, list[C
 
 def _mismatches(line: int, row: Mapping[CsvColumn, str], draft: _Draft) -> list[CsvLineError]:
     """묶음의 뒤 줄은 질의, 문체, 꼬리표를 비우거나 첫 줄과 같게 적는다."""
-    query = tidy_text(row[CsvColumn.QUERY])
-    style_text = tidy_text(row[CsvColumn.STYLE])
+    query = tidy_text(row[CsvColumn.QUERY], QUERY_MAX_LENGTH)
+    style_text = _tidy_style(row[CsvColumn.STYLE])
     tag_texts = frozenset(_split_tags(row[CsvColumn.TAGS]))
     differs = {
         CsvColumn.QUERY: bool(query and draft.query and query != draft.query),
@@ -375,12 +378,23 @@ def _mismatches(line: int, row: Mapping[CsvColumn, str], draft: _Draft) -> list[
     ]
 
 
+def _tidy_style(raw: str) -> str:
+    """문체 칸을 다듬는다. 아는 문체는 몇 글자라, 틀린 값으로 싣는 길이를 상한으로 삼는다."""
+    return tidy_text(raw, MAX_REPORTED_VALUE_LENGTH)
+
+
+def _shown_style(style_text: str) -> str:
+    """틀린 문체로 실을 글. 길어서 정리하지 않은 글도 실리는 앞부분은 NFC를 한다."""
+    head = style_text[: MAX_REPORTED_VALUE_LENGTH * MAX_NFC_SHRINK]
+    return unicodedata.normalize("NFC", head)
+
+
 def _split_tags(raw: str) -> list[str]:
     """꼬리표 칸을 나누고 같은 것은 처음 자리로 합친다. 상한을 하나 넘기면 그만 모은다. 그 줄은
     이미 틀린 줄이라 나머지를 들 까닭이 없다."""
     found: dict[str, None] = {}
     for piece in raw.split(","):
-        if tag := tidy_text(piece):
+        if tag := tidy_text(piece, TAG_MAX_LENGTH):
             found[tag] = None
             if len(found) > MAX_TAGS:
                 break
@@ -411,7 +425,7 @@ def _evidence_of(
     글자 그대로다."""
     source = row[CsvColumn.SOURCE].strip()
     key = row[CsvColumn.KEY]
-    passage = tidy_text(row[CsvColumn.PASSAGE])
+    passage = tidy_text(row[CsvColumn.PASSAGE], PASSAGE_MAX_LENGTH)
     page_text = row[CsvColumn.PAGE].strip()
     found: list[CsvLineError] = []
     for column, text in ((CsvColumn.SOURCE, source), (CsvColumn.KEY, key)):
@@ -455,7 +469,7 @@ def _page_of(text: str) -> int | CsvReason:
 
 def _text_reason(raw: str, max_length: int) -> CsvReason:
     """저장 규칙이 거절한 글의 까닭."""
-    text = tidy_text(raw)
+    text = tidy_text(raw, max_length)
     if not text:
         return CsvReason.REQUIRED
     if len(text) > max_length:

@@ -4,8 +4,10 @@ import csv
 import io
 import json
 import tracemalloc
+import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 import pytest
@@ -556,3 +558,53 @@ def test_관리_화면의_CSV_양식은_틀린_줄_없이_읽힌다() -> None:
     assert result.errors == ()
     assert lines[0] == HEADER
     assert result.row_count == len(result.queries) == 2
+
+
+_MARK = chr(0x301)
+
+
+@pytest.mark.parametrize(
+    ("template", "limit", "column", "reason"),
+    [
+        ("{},,,,원천,a,,", 1000, CsvColumn.QUERY, CsvReason.TOO_LONG),
+        ("질문,,,{},원천,a,,", 50, CsvColumn.TAGS, CsvReason.TOO_LONG),
+        ("질문,,,,원천,a,{},", 2000, CsvColumn.PASSAGE, CsvReason.TOO_LONG),
+        ("질문,,{},,원천,a,,", 50, CsvColumn.STYLE, CsvReason.STYLE_UNKNOWN),
+        ("질문,g,,,원천,a,,\r\n{},g,,,원천,b,,", 1000, CsvColumn.QUERY, CsvReason.GROUP_MISMATCH),
+        ("질문,g,,,원천,a,,\r\n,g,{},,원천,b,,", 50, CsvColumn.STYLE, CsvReason.GROUP_MISMATCH),
+        ("질문,g,,,원천,a,,\r\n,g,,{},원천,b,,", 50, CsvColumn.TAGS, CsvReason.GROUP_MISMATCH),
+    ],
+    ids=["질의", "꼬리표", "글귀", "문체", "뒤 줄의 질의", "뒤 줄의 문체", "뒤 줄의 꼬리표"],
+)
+def test_상한의_네_배를_넘는_칸은_정리하지_않고_거절한다(
+    monkeypatch: pytest.MonkeyPatch,
+    template: str,
+    limit: int,
+    column: CsvColumn,
+    reason: CsvReason,
+) -> None:
+    long = _MARK * (limit * 4 + 1)
+    seen: list[str] = []
+    real = unicodedata.normalize
+
+    def spy(form: Literal["NFC", "NFD", "NFKC", "NFKD"], text: str) -> str:
+        seen.append(text)
+        return real(form, text)
+
+    monkeypatch.setattr(unicodedata, "normalize", spy)
+
+    error = only_error(parsed(template.format(long)))
+
+    assert (error.column, error.reason) == (column, reason)
+    assert max(len(text) for text in seen) <= limit * 4
+
+
+def test_풀어_적은_긴_문체는_조합한_글의_50자를_싣는다() -> None:
+    # 문체의 상한(네 배)을 넘어 칸 전체는 정리하지 않지만, 싣는 값은 전처럼 조합한 글이다.
+    style = "긴 문장 " * 40
+    decomposed = unicodedata.normalize("NFD", style)
+
+    error = only_error(parsed(f"질문,,{decomposed},,원천,a,,"))
+
+    assert len(decomposed) > 200
+    assert error.value == style[:50]
