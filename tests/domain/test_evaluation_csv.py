@@ -483,6 +483,18 @@ def test_상한을_넘은_뒤의_틀린_줄도_알린다() -> None:
     assert (error.line, error.column) == (4, CsvColumn.SOURCE)
 
 
+def test_꼬리표가_너무_많은_묶음의_뒤_줄에는_꼬리표가_다르다고_알리지_않는다() -> None:
+    # 첫 줄의 꼬리표를 다 들지 않으므로, 차례만 다른 뒤 줄을 다르다고 알릴 수 없다.
+    tags = [str(number) for number in range(25)]
+
+    result = parsed(
+        f'질문,g,,"{",".join(tags)}",원천,a,,',
+        f',g,,"{",".join(reversed(tags))}",원천,b,,',
+    )
+
+    assert only_error(result).reason is CsvReason.TOO_MANY_TAGS
+
+
 def _peak_of(text: str, max_queries: int) -> tuple[ParsedCsv, int]:
     tracemalloc.start()
     try:
@@ -511,3 +523,17 @@ def test_한_묶음의_기대_근거는_상한을_넘긴_뒤로_쌓지_않는다
 
     assert only_error(result).reason is CsvReason.TOO_MANY_EVIDENCE
     assert peak < 6 * 1024 * 1024, f"최대 {peak}바이트를 썼다"
+
+
+def test_상한을_넘는_꼬리표는_객체로_쌓아_두지_않는다() -> None:
+    # 줄마다 꼬리표를 다 들면 이 크기에서 10MiB를 넘고, 상한 둘레까지만 들면 그보다 한참 아래다.
+    lines: list[str] = []
+    for number in range(100):
+        tags = ",".join(f"{number}-{tag}" for tag in range(2_000))
+        lines.append(f'q{number},,,"{tags}",s,k,,')
+    text = csv_of(*lines)
+
+    result, peak = _peak_of(text, 1000)
+
+    assert result.error_count == 100
+    assert peak < 8 * 1024 * 1024, f"최대 {peak}바이트를 썼다"

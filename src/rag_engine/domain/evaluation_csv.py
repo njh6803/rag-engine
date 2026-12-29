@@ -363,7 +363,10 @@ def _mismatches(line: int, row: Mapping[CsvColumn, str], draft: _Draft) -> list[
     differs = {
         CsvColumn.QUERY: bool(query and draft.query and query != draft.query),
         CsvColumn.STYLE: bool(style_text and style_text != draft.style_text),
-        CsvColumn.TAGS: bool(tag_texts and tag_texts != draft.tag_texts),
+        # 첫 줄의 꼬리표가 상한을 넘으면 다 들고 있지 않아 견주지 않는다. 그 줄은 이미 틀렸다.
+        CsvColumn.TAGS: bool(
+            tag_texts and len(draft.tag_texts) <= MAX_TAGS and tag_texts != draft.tag_texts
+        ),
     }
     return [
         CsvLineError(line, column, CsvReason.GROUP_MISMATCH)
@@ -373,7 +376,15 @@ def _mismatches(line: int, row: Mapping[CsvColumn, str], draft: _Draft) -> list[
 
 
 def _split_tags(raw: str) -> list[str]:
-    return [tag for piece in raw.split(",") if (tag := tidy_text(piece))]
+    """꼬리표 칸을 나누고 같은 것은 처음 자리로 합친다. 상한을 하나 넘기면 그만 모은다. 그 줄은
+    이미 틀린 줄이라 나머지를 들 까닭이 없다."""
+    found: dict[str, None] = {}
+    for piece in raw.split(","):
+        if tag := tidy_text(piece):
+            found[tag] = None
+            if len(found) > MAX_TAGS:
+                break
+    return list(found)
 
 
 def _tags_of(line: int, tag_texts: Sequence[str]) -> tuple[tuple[str, ...], list[CsvLineError]]:

@@ -152,3 +152,27 @@ expect_output = ["InvalidQueryValue"]
 file = "src/rag_engine/domain/evaluation_csv.py"
 old = "1 <= number <= MAX_PAGE"
 new = "number <= MAX_PAGE"
+
+[[mutation]]
+name = "상한을 넘긴 꼬리표도 끝까지 모은다"
+tests = ["tests/domain/test_evaluation_csv.py", "-k", "상한을_넘는_꼬리표는"]
+expect = "red"
+expect_output = ["< ((8 * 1024) * 1024)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = """            if len(found) > MAX_TAGS:
+                break
+"""
+new = ""
+
+[[mutation]]
+name = "다 들지 않은 꼬리표와도 뒤 줄을 견준다"
+tests = ["tests/domain/test_evaluation_csv.py", "-k", "꼬리표가_너무_많은_묶음"]
+expect = "red"
+expect_output = ["CsvReason.GROUP_MISMATCH: 'group_mismatch'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_csv.py"
+old = "tag_texts and len(draft.tag_texts) <= MAX_TAGS and tag_texts != draft.tag_texts"
+new = "tag_texts and tag_texts != draft.tag_texts"
