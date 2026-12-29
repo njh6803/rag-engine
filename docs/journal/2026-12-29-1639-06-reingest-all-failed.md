@@ -85,6 +85,13 @@ claude-review는 두 번 모두 지적이 없었다. CodeRabbit은 무료 한도
 - 다시 잰 값(`probes/reingest-failed/results.txt`): `read_dashboard` 가운데값 252ms, 따로 센 실패 집계 153ms, 묶음 50건에서 20초에 3,150~4,100건. 같은 코드의 두 번째 실행은 2,950~3,150건이다.
 - 고친 뒤 `tests/app`과 `tests/server` 2867건, `pnpm -C web verify` 2255건, 사진 비교 40건, 변이 11개가 모두 기대대로였다.
 
+## 병합 전 `dev` 합치기
+
+- PR 봇 리뷰를 반영하는 동안 `dev`에 eval-screen 11(#323), qdrant-search 10(#324), eval-screen 28(#328), qdrant-search 25(#326), search-eval 21(#329)이 병합되어 차례로 합쳤다.
+- 충돌은 대기열 항목의 회차, `test_openapi_contract.py`의 경로 수(두 쪽을 합쳐 95), qdrant-search 10과 함께 고친 겹침 시험과 그 도우미였다.
+- qdrant-search 10을 합친 뒤의 전체 시험에서 1건이 빨갰다(10,235건 통과). `tests/adapters/test_search_copy_marks.py`는 두 포트의 모든 메서드를 조각을 고치는지로 분류하게 하는데, 이 PR의 `tally_failed_documents`가 목록에 없었다. 읽기만 하므로 '조각을 건드리지 않음'에 넣었다. 글자 충돌이 없는 자리라 전체 시험이 잡았다.
+- `d82d7d51`까지 합친 `0340ebd7`에서 검증 명령이 모두 통과했고(pytest 10,254건, 웹 단위 시험 2262건), CI도 통과했다. 이 머리의 CodeRabbit 리뷰와 claude-review는 새 지적이 없었다.
+
 ## 회고
 
 후보 6개: 승인 1(회차로 센 것), 기각 5, 넘김 0.
