@@ -44,8 +44,8 @@ expect_output = ["'만드는 중인 버전만 옛 설정': (<OverallStatus.INDEX
 
 [[mutation.edit]]
 file = "src/rag_engine/app/admin_queries.py"
-old = "if any(index.old_settings for index in visible):"
-new = "if any(index.old_settings for index in indexes):"
+old = "if any(index.old_settings and not index.model_changed for index in visible):"
+new = "if any(index.old_settings and not index.model_changed for index in indexes):"
 
 [[mutation]]
 name = "조각이 있으면 옛 설정이라고 한다"
@@ -91,3 +91,39 @@ old = '''                    misses.c.content_hash == content_hash,
 '''
 new = '''                    misses.c.content_hash == content_hash,
 '''
+
+# 아래 셋은 티켓 25(모델이 바뀐 지식베이스에 기대어 검색된다고 말하지 않는다)의 판정이다.
+[[mutation]]
+name = "모델이 바뀐 곳의 옛 설정도 센다"
+tests = ["tests/app/test_document_notice.py"]
+expect = "red"
+expect_output = ["'실패 옛 설정': <DocumentNotice.OLD_SETTINGS"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_queries.py"
+old = "if any(index.old_settings and not index.model_changed for index in visible):"
+new = "if any(index.old_settings for index in visible):"
+
+[[mutation]]
+name = "모델이 바뀌어도 검색은 그대로라고 한다"
+tests = ["tests/app/test_document_notice.py"]
+expect = "red"
+expect_output = ["'파일을 못 읽었지만 조각이 남음': <DocumentNotice.STILL_SEARCHABLE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_queries.py"
+old = "if failed and not any(index.model_changed for index in visible):"
+new = "if failed:"
+
+[[mutation]]
+name = "만드는 중인 버전도 모델이 바뀌었다고 한다"
+tests = ["tests/app/test_document_notice.py"]
+expect = "red"
+expect_output = ["At index 1 diff"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_queries.py"
+old = """model_changed=version.status is IndexVersionStatus.CURRENT
+                    and model_changed(knowledge_base, version),"""
+new = """model_changed=model_changed(knowledge_base, version),"""
+
