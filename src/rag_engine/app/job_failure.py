@@ -32,6 +32,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from rag_engine.app.evaluation_run_failure import close_failed_run, closed_outcome
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.index_failure import (
     check_building_switches,
@@ -51,6 +52,7 @@ from rag_engine.domain.entities import (
     JobStatus,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.evaluation_runs import ACTIVE_RUN_STATUSES
 from rag_engine.domain.ports import JobOutcome, LockMode, Transaction
 
 
@@ -69,11 +71,20 @@ async def reschedule(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobO
             document = await transaction.documents.lock(job.document_id)
             if document is not None:
                 await _lock_share(transaction, document.group_id)
+        if job.kind is JobKind.RUN_EVALUATION:
+            # 이미 끝난 실행의 작업은 다시 예약하지 않는다.
+            run = await transaction.evaluation_runs.lock(job.evaluation_run_id)
+            if run is None or run.status not in ACTIVE_RUN_STATUSES:
+                closed = closed_outcome(run)
+                await hold_attempt(transaction, job)
+                await transaction.jobs.finish(job, closed, deps.now())
+                return closed
         await hold_attempt(transaction, job)
         run_after = deps.now() + deps.retry.backoff(job.attempts)
         if await transaction.jobs.reschedule(job, run_after, code):
             return JobOutcome(JobStatus.QUEUED, code)
-        outcome = JobOutcome(JobStatus.FAILED, code)
+        failed = JobOutcome(JobStatus.FAILED, code)
+        outcome = await close_failed_run(transaction, job, failed, deps.now())
         await transaction.jobs.finish(job, outcome, deps.now())
         return outcome
 
@@ -123,16 +134,20 @@ async def exhaust(deps: IndexDocumentDeps, job: Job, code: ErrorCode) -> JobOutc
 
 
 async def _exhaust_source_job(deps: IndexDocumentDeps, job: Job, outcome: JobOutcome) -> JobOutcome:
-    """문서를 가리키지 않는 작업(동기화)을 끝낸다. 잠글 문서나 지식베이스가 없고, 동기화 기록이 아직
-    끝나지 않았으면 그 작업의 오류 코드로 실패로 닫는다. 잠금 순서는 동기화 본문(`sync_source`)과
-    같이 동기화 기록 행이 먼저이고 작업 행(`hold_attempt`)이 마지막이다. 순서가 다르면 작업 담당
-    기록을 잃은 앞 시도와 인수한 시도가 서로 상대의 행을 기다린다. 기록을 먼저 고쳐도 잃은 시도는
-    `hold_attempt`가 올리는 예외로 작업 단위째 되돌려져 기록에 남지 않는다."""
+    """문서를 가리키지 않는 작업(동기화, 평가 따위)을 끝낸다. 잠글 문서나 지식베이스가 없고, 동기화
+    기록이 아직 끝나지 않았으면 그 작업의 오류 코드로 실패로 닫는다. 평가 작업은 도는 평가 실행을
+    같은 코드로 닫고, 실행이 이미 끝났으면 작업이 그 끝을 따른다. 잠금 순서는 동기화
+    본문(`sync_source`)과 같이 동기화 기록 행이 먼저이고 작업 행(`hold_attempt`)이 마지막이다.
+    순서가 다르면 작업 담당 기록을 잃은 앞 시도와 인수한 시도가 서로 상대의 행을 기다린다. 기록을
+    먼저 고쳐도 잃은 시도는 `hold_attempt`가 올리는 예외로 작업 단위째 되돌려져 기록에 남지
+    않는다."""
     async with deps.unit_of_work.begin() as transaction:
         if job.kind is JobKind.SYNC_SOURCE and outcome.error_code is not None:
             # 취소를 요청한 동기화는 기록이 `sync_cancelled`로 닫히므로 작업에도 같은 코드를 적는다.
             code = await fail_record(transaction, job, outcome.error_code, deps.now())
             outcome = JobOutcome(outcome.status, code)
+        # 평가 작업을 실패로 닫으면 실행도 함께 닫는다. 실행 행을 작업 행보다 먼저 잠근다.
+        outcome = await close_failed_run(transaction, job, outcome, deps.now())
         await hold_attempt(transaction, job)
         await transaction.jobs.finish(job, outcome, deps.now())
     return outcome

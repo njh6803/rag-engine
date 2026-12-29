@@ -164,14 +164,24 @@ expect_output = ["At index 0 diff: UUID("]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''        non_index = await self._claim(worker_id, now, lease_seconds, index_documents=False)
+old = '''        non_index = await self._claim(
+            worker_id, now, lease_seconds, index_documents=False, skipped=skipped
+        )
         if non_index is not None:
             return non_index
-        return await self._claim(worker_id, now, lease_seconds, index_documents=True)'''
-new = '''        indexed = await self._claim(worker_id, now, lease_seconds, index_documents=True)
+        if JobKind.INDEX_DOCUMENT.value in skipped:
+            return None
+        return await self._claim(
+            worker_id, now, lease_seconds, index_documents=True, skipped=skipped
+        )'''
+new = '''        indexed = await self._claim(
+            worker_id, now, lease_seconds, index_documents=True, skipped=skipped
+        )
         if indexed is not None:
             return indexed
-        return await self._claim(worker_id, now, lease_seconds, index_documents=False)'''
+        return await self._claim(
+            worker_id, now, lease_seconds, index_documents=False, skipped=skipped
+        )'''
 
 [[mutation]]
 name = "같은 원천의 같은 종류 작업을 겹쳐 넣는다"

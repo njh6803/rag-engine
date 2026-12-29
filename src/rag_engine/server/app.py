@@ -63,6 +63,7 @@ from rag_engine.app.signing_key import SigningKeyReader, stored_signing_key_read
 from rag_engine.app.source_folders import SourceFolders
 from rag_engine.domain.errors import (
     ErrorCode,
+    EvaluationInProgressError,
     EvidenceRefusedError,
     GroupNotEmptyError,
     InvalidInput,
@@ -88,6 +89,7 @@ from rag_engine.server.admin_evaluation_query_api import (
     EvaluationOptions,
     build_admin_evaluation_query_router,
 )
+from rag_engine.server.admin_evaluation_run_api import build_admin_evaluation_run_router
 from rag_engine.server.admin_evaluation_set_api import build_admin_evaluation_set_router
 from rag_engine.server.admin_group_api import build_admin_group_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
@@ -101,6 +103,7 @@ from rag_engine.server.login_runtime import LoginRuntime
 from rag_engine.server.openapi_problems import install_problem_contract
 from rag_engine.server.permissions import check_permission
 from rag_engine.server.problem_response import (
+    evaluation_in_progress_response,
     evidence_refused_response,
     group_not_empty_response,
     problem_response,
@@ -161,6 +164,10 @@ def _install_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, EvidenceRefusedError)
         return evidence_refused_response(error, request_id_of(request.scope))
 
+    async def on_evaluation_in_progress(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, EvaluationInProgressError)
+        return evaluation_in_progress_response(error, request_id_of(request.scope))
+
     async def on_request_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestError)
         # 401에는 미들웨어의 401처럼 `WWW-Authenticate`를 싣는다. 글 없이 올린 오류는 `detail`이
@@ -184,6 +191,7 @@ def _install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(GroupNotEmptyError, on_group_not_empty)
     app.add_exception_handler(TooManyQueriesError, on_too_many_queries)
     app.add_exception_handler(EvidenceRefusedError, on_evidence_refused)
+    app.add_exception_handler(EvaluationInProgressError, on_evaluation_in_progress)
     app.add_exception_handler(RequestError, on_request_error)
     app.add_exception_handler(Exception, on_unhandled)
 
@@ -428,6 +436,11 @@ def assemble_app(
             judge_model=None if judge_settings is None else judge_settings.model,
         ),
     )
+    admin_evaluation_run_router = build_admin_evaluation_run_router(
+        unit_of_work,
+        login_clock,
+        reranker_installed=settings.default_reranker_url is not None,
+    )
     admin_release_router = build_admin_release_router()
     # 진단 묶음 폴더는 요청을 받을 때마다 보므로(기동 때 보지 않는다) 설정이 없어도 라우터는 선다.
     diag_folder = LocalDiagBundleFolder(settings.diag_dir)
@@ -469,6 +482,7 @@ def assemble_app(
     app.include_router(admin_backup_schedule_router, dependencies=guard)
     app.include_router(admin_evaluation_set_router, dependencies=guard)
     app.include_router(admin_evaluation_query_router, dependencies=guard)
+    app.include_router(admin_evaluation_run_router, dependencies=guard)
     app.include_router(admin_release_router, dependencies=guard)
     app.include_router(admin_diag_bundle_router, dependencies=guard)
     app.include_router(admin_search_router, dependencies=guard)
@@ -496,6 +510,7 @@ def assemble_app(
             *admin_backup_schedule_router.routes,
             *admin_evaluation_set_router.routes,
             *admin_evaluation_query_router.routes,
+            *admin_evaluation_run_router.routes,
             *admin_release_router.routes,
             *admin_diag_bundle_router.routes,
             *admin_search_router.routes,

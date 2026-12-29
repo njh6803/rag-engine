@@ -1877,6 +1877,16 @@
               }
             }
           },
+          "409": {
+            "description": "대기 중이거나 도는 평가가 있다(`evaluation_in_progress`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationInProgressProblem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -2358,6 +2368,239 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EvaluationOptionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs": {
+      "post": {
+        "summary": "Start",
+        "operationId": "start_evaluation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartEvaluationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 세트(`evaluation_set_not_found`)나 지식베이스(`knowledge_base_not_found`)가 없다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 버전이 없다(`knowledge_base_not_indexed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "리랭크를 재려는데 설치에 리랭커 서버가 없거나(`reranker_not_installed`) 입력이 올바르지 않다(`validation_error`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ],
+                  "title": "Response 422 Start Evaluation"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Evaluation Runs",
+        "operationId": "list_evaluation_runs",
+        "parameters": [
+          {
+            "name": "evaluation_set_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 평가 세트의 실행만",
+              "title": "Evaluation Set Id"
+            },
+            "description": "이 평가 세트의 실행만"
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 지식베이스의 실행만",
+              "title": "Knowledge Base Id"
+            },
+            "description": "이 지식베이스의 실행만"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RunStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 상태의 실행만",
+              "title": "Status"
+            },
+            "description": "이 상태의 실행만"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}": {
+      "get": {
+        "summary": "Evaluation Run",
+        "operationId": "get_evaluation_run",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -4093,7 +4336,7 @@
       },
       "delete": {
         "summary": "Delete",
-        "description": "지식베이스를 삭제한다. 되돌릴 수 없다. 그 지식베이스의 검색과 조회는 바로\n`knowledge_base_not_found`가 되고 조각이 차지한 자리는 작업자가 뒤에서 비운다. 기본\n지식베이스는 409 `knowledge_base_protected`다. 그 지식베이스를 범위에 적은 인증 토큰의\n범위는 그대로 남아 아무것도 더 보지 못한다.",
+        "description": "지식베이스를 삭제한다. 되돌릴 수 없다. 그 지식베이스의 검색과 조회는 바로\n`knowledge_base_not_found`가 되고 조각이 차지한 자리는 작업자가 뒤에서 비운다. 기본\n지식베이스는 409 `knowledge_base_protected`다. 대기 중이거나 도는 평가가 있으면 409\n`evaluation_in_progress`이고, 끝난 평가 실행은 함께 삭제된다. 그 지식베이스를 범위에 적은\n인증 토큰의 범위는 그대로 남아 아무것도 더 보지 못한다.",
         "operationId": "delete_knowledge_base",
         "parameters": [
           {
@@ -4122,11 +4365,19 @@
             }
           },
           "409": {
-            "description": "기본 지식베이스다(`knowledge_base_protected`)",
+            "description": "기본 지식베이스이거나(`knowledge_base_protected`) 대기 중이거나 도는 평가가 있다(`evaluation_in_progress`, 본문은 `EvaluationInProgressProblem`이라 실행의 UUID를 싣는다)",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EvaluationInProgressProblem"
+                    }
+                  ],
+                  "title": "Response 409 Delete Knowledge Base"
                 }
               }
             }
@@ -6230,6 +6481,9 @@
           "blob_store_error",
           "internal_error",
           "worker_lost",
+          "index_version_changed",
+          "reranker_unavailable",
+          "reranker_rejected",
           "unauthenticated",
           "token_expired",
           "forbidden",
@@ -6299,6 +6553,10 @@
           "evaluation_set_not_found",
           "evaluation_set_name_taken",
           "evaluation_query_not_found",
+          "evaluation_run_not_found",
+          "evaluation_set_empty",
+          "knowledge_base_not_indexed",
+          "evaluation_in_progress",
           "too_many_queries",
           "evidence_document_not_found",
           "passage_not_in_document",
@@ -6328,6 +6586,105 @@
         ],
         "title": "EvaluatedKnowledgeBaseResponse"
       },
+      "EvaluationBlockerResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvaluationRunKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgressResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "kind",
+          "status",
+          "started_at",
+          "progress"
+        ],
+        "title": "EvaluationBlockerResponse",
+        "description": "삭제를 막는 실행 하나. 끝나거나 실패해야 삭제할 수 있다."
+      },
+      "EvaluationInProgressProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "문제 유형. 지금은 늘 `about:blank`다.",
+            "default": "about:blank"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "사람이 읽는 짧은 제목"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "HTTP 상태 코드"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "기계가 읽는 오류 코드"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id",
+            "description": "요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "자세한 설명(선택)"
+          },
+          "run_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Run Ids",
+            "description": "대기 중이거나 도는 평가 실행의 UUID"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "status",
+          "code",
+          "request_id",
+          "run_ids"
+        ],
+        "title": "EvaluationInProgressProblem",
+        "description": "409 `evaluation_in_progress` 응답. 삭제를 막는 평가 실행의 UUID를 싣는다(eval-screen 명세\n\"일이 겹칠 때\")."
+      },
       "EvaluationOptionsResponse": {
         "properties": {
           "max_queries": {
@@ -6344,6 +6701,16 @@
             "type": "boolean",
             "title": "Reranker Installed",
             "description": "설치에 리랭커 서버가 있는지"
+          },
+          "running_evaluations": {
+            "type": "integer",
+            "title": "Running Evaluations",
+            "description": "설치 전체에서 지금 도는 평가의 수"
+          },
+          "waiting_evaluations": {
+            "type": "integer",
+            "title": "Waiting Evaluations",
+            "description": "설치 전체에서 기다리는 평가의 수"
           },
           "judge_configured": {
             "type": "boolean",
@@ -6368,6 +6735,8 @@
           "max_queries",
           "retention_days",
           "reranker_installed",
+          "running_evaluations",
+          "waiting_evaluations",
           "judge_configured",
           "judge_model"
         ],
@@ -6484,8 +6853,499 @@
         "title": "EvaluationQueryResponse",
         "description": "평가 세트의 질의 하나."
       },
+      "EvaluationRunDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id"
+          },
+          "evaluation_set_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Name",
+            "description": "시작할 때의 평가 세트 이름"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id"
+          },
+          "knowledge_base_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Base Name",
+            "description": "시작할 때의 지식베이스 이름"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus",
+            "description": "실행의 상태. 뒤에 늘 수 있다"
+          },
+          "rerank": {
+            "type": "boolean",
+            "title": "Rerank",
+            "description": "리랭크 뒤까지 재는 실행인지"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgressResponse"
+          },
+          "started_by": {
+            "$ref": "#/components/schemas/RunStarterResponse"
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/UtcTime",
+            "description": "시작을 요청한 때(UTC)"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "작업자가 돌기 시작한 때(UTC)"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "완료하거나 실패한 때(UTC)"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "취소한 때(UTC)"
+          },
+          "evaluation_set_modified_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "시작할 때 평가 세트의 수정한 때(UTC)"
+          },
+          "evaluation_set_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Fingerprint",
+            "description": "시작할 때의 질의와 기대 근거의 지문. 같으면 같은 질의를 잰 것이다. 문체와 꼬리표의 수정은 바꾸지 않는다"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSettingsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "작업자가 돌기 전에는 null"
+          },
+          "changed_index_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Index Version Number",
+            "description": "색인 버전이 바뀌어 실패한 실행의, 바뀐 뒤의 번호"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실패한 실행의 까닭"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunMetricsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "완료하기 전에는 null"
+          },
+          "queue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunQueueResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "대기 중인 실행이 아니면 null"
+          },
+          "has_document_only_evidence": {
+            "type": "boolean",
+            "title": "Has Document Only Evidence",
+            "description": "문서만 적은 기대 근거가 섞였는지. 그런 근거는 적중률이 후하게 나온다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "evaluation_set_id",
+          "evaluation_set_name",
+          "knowledge_base_id",
+          "knowledge_base_name",
+          "status",
+          "rerank",
+          "progress",
+          "started_by",
+          "requested_at",
+          "started_at",
+          "finished_at",
+          "cancelled_at",
+          "evaluation_set_modified_at",
+          "evaluation_set_fingerprint",
+          "settings",
+          "changed_index_version_number",
+          "failure_code",
+          "metrics",
+          "queue",
+          "has_document_only_evidence"
+        ],
+        "title": "EvaluationRunDetailResponse"
+      },
+      "EvaluationRunKind": {
+        "type": "string",
+        "enum": [
+          "evaluation",
+          "judgment"
+        ],
+        "title": "EvaluationRunKind",
+        "description": "대기 중이거나 도는 것의 갈래."
+      },
+      "EvaluationRunListResponse": {
+        "properties": {
+          "evaluation_runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationRunResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Runs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_runs"
+        ],
+        "title": "EvaluationRunListResponse"
+      },
+      "EvaluationRunResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id"
+          },
+          "evaluation_set_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Name",
+            "description": "시작할 때의 평가 세트 이름"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id"
+          },
+          "knowledge_base_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Base Name",
+            "description": "시작할 때의 지식베이스 이름"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus",
+            "description": "실행의 상태. 뒤에 늘 수 있다"
+          },
+          "rerank": {
+            "type": "boolean",
+            "title": "Rerank",
+            "description": "리랭크 뒤까지 재는 실행인지"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgressResponse"
+          },
+          "started_by": {
+            "$ref": "#/components/schemas/RunStarterResponse"
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/UtcTime",
+            "description": "시작을 요청한 때(UTC)"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "작업자가 돌기 시작한 때(UTC)"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "완료하거나 실패한 때(UTC)"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "취소한 때(UTC)"
+          },
+          "evaluation_set_modified_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "시작할 때 평가 세트의 수정한 때(UTC)"
+          },
+          "evaluation_set_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Fingerprint",
+            "description": "시작할 때의 질의와 기대 근거의 지문. 같으면 같은 질의를 잰 것이다. 문체와 꼬리표의 수정은 바꾸지 않는다"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSettingsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "작업자가 돌기 전에는 null"
+          },
+          "changed_index_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Index Version Number",
+            "description": "색인 버전이 바뀌어 실패한 실행의, 바뀐 뒤의 번호"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실패한 실행의 까닭"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunMetricsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "완료하기 전에는 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "evaluation_set_id",
+          "evaluation_set_name",
+          "knowledge_base_id",
+          "knowledge_base_name",
+          "status",
+          "rerank",
+          "progress",
+          "started_by",
+          "requested_at",
+          "started_at",
+          "finished_at",
+          "cancelled_at",
+          "evaluation_set_modified_at",
+          "evaluation_set_fingerprint",
+          "settings",
+          "changed_index_version_number",
+          "failure_code",
+          "metrics"
+        ],
+        "title": "EvaluationRunResponse",
+        "description": "평가 실행 하나."
+      },
+      "EvaluationRunsToDeleteResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "함께 삭제되는 평가 실행의 수"
+          },
+          "baseline_count": {
+            "type": "integer",
+            "title": "Baseline Count",
+            "description": "그 가운데 기준 실행의 수"
+          },
+          "baseline_started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기준 실행이 하나뿐일 때 그 실행을 시작한 때(UTC)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "baseline_count",
+          "baseline_started_at"
+        ],
+        "title": "EvaluationRunsToDeleteResponse",
+        "description": "함께 삭제되는 평가 실행."
+      },
+      "EvaluationSchedulesToDeleteResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "함께 삭제되는 일정의 수"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule",
+            "description": "일정이 하나뿐일 때 그 cron 표현식"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "schedule"
+        ],
+        "title": "EvaluationSchedulesToDeleteResponse",
+        "description": "함께 삭제되는 평가 일정."
+      },
       "EvaluationSetDetailResponse": {
         "properties": {
+          "evaluation_runs_to_delete": {
+            "$ref": "#/components/schemas/EvaluationRunsToDeleteResponse"
+          },
+          "evaluation_schedules_to_delete": {
+            "$ref": "#/components/schemas/EvaluationSchedulesToDeleteResponse"
+          },
+          "evaluation_blockers": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationBlockerResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Blockers",
+            "description": "삭제를 막는 실행. 있으면 삭제를 `evaluation_in_progress`(409)로 거절한다"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -6545,6 +7405,9 @@
         },
         "type": "object",
         "required": [
+          "evaluation_runs_to_delete",
+          "evaluation_schedules_to_delete",
+          "evaluation_blockers",
           "id",
           "name",
           "description",
@@ -7784,6 +8647,20 @@
       },
       "KnowledgeBaseDetailResponse": {
         "properties": {
+          "evaluation_runs_to_delete": {
+            "$ref": "#/components/schemas/EvaluationRunsToDeleteResponse"
+          },
+          "evaluation_schedules_to_delete": {
+            "$ref": "#/components/schemas/EvaluationSchedulesToDeleteResponse"
+          },
+          "evaluation_blockers": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationBlockerResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Blockers",
+            "description": "삭제를 막는 실행. 있으면 삭제를 `evaluation_in_progress`(409)로 거절한다"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -7888,6 +8765,9 @@
         },
         "type": "object",
         "required": [
+          "evaluation_runs_to_delete",
+          "evaluation_schedules_to_delete",
+          "evaluation_blockers",
           "id",
           "name",
           "description",
@@ -8613,6 +9493,243 @@
           "contracts"
         ],
         "title": "ReleaseInfoResponse"
+      },
+      "RunMetricsResponse": {
+        "properties": {
+          "stages": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageMetricsResponse"
+            },
+            "type": "object",
+            "title": "Stages",
+            "description": "전체 질의의 단계별 지표"
+          },
+          "styles": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/StageMetricsResponse"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Styles",
+            "description": "문체마다의 단계별 지표"
+          },
+          "tags": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/StageMetricsResponse"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Tags",
+            "description": "꼬리표마다의 단계별 지표"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stages",
+          "styles",
+          "tags"
+        ],
+        "title": "RunMetricsResponse",
+        "description": "지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은\n실행에는 `rerank`가 없다."
+      },
+      "RunProgressResponse": {
+        "properties": {
+          "measured": {
+            "type": "integer",
+            "title": "Measured",
+            "description": "결과를 저장한 질의의 수"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "실행이 잴 질의의 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "measured",
+          "total"
+        ],
+        "title": "RunProgressResponse"
+      },
+      "RunQueueResponse": {
+        "properties": {
+          "waiting_ahead": {
+            "type": "integer",
+            "title": "Waiting Ahead",
+            "description": "앞에서 기다리는 평가의 수"
+          },
+          "running": {
+            "items": {
+              "$ref": "#/components/schemas/RunningEvaluationResponse"
+            },
+            "type": "array",
+            "title": "Running",
+            "description": "지금 도는 평가"
+          }
+        },
+        "type": "object",
+        "required": [
+          "waiting_ahead",
+          "running"
+        ],
+        "title": "RunQueueResponse",
+        "description": "대기 중인 실행이 기다리는 것."
+      },
+      "RunSettingsResponse": {
+        "properties": {
+          "index_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Index Version Id",
+            "description": "잰 색인 버전의 UUID"
+          },
+          "index_version_number": {
+            "type": "integer",
+            "title": "Index Version Number",
+            "description": "잰 색인 버전의 번호"
+          },
+          "chunking": {
+            "$ref": "#/components/schemas/ChunkingResponse",
+            "description": "그 색인 버전의 청킹 설정"
+          },
+          "embedding_model": {
+            "type": "string",
+            "title": "Embedding Model",
+            "description": "임베딩 모델"
+          },
+          "reranker_enabled": {
+            "type": "boolean",
+            "title": "Reranker Enabled",
+            "description": "지식베이스가 리랭커를 쓰고 있었는지"
+          },
+          "reranker_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Model",
+            "description": "리랭커 모델. 리랭크를 재지 않고 지식베이스도 리랭커를 쓰지 않으면 null"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score",
+            "description": "지식베이스의 최소 점수. 없으면 null"
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates",
+            "description": "검색 후보 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index_version_id",
+          "index_version_number",
+          "chunking",
+          "embedding_model",
+          "reranker_enabled",
+          "reranker_model",
+          "min_score",
+          "candidates"
+        ],
+        "title": "RunSettingsResponse",
+        "description": "작업자가 돌기 시작할 때의 색인 버전과 지식베이스 설정."
+      },
+      "RunStarterResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/StarterKind",
+            "description": "계정, 관리 토큰, 일정 가운데 무엇이 시작했는지"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "계정의 이름이나 토큰의 이름. 일정이면 cron 표현식"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "title": "RunStarterResponse",
+        "description": "누가 시작했는지. 계정이나 토큰을 삭제해도 이름이 남는다."
+      },
+      "RunStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "completed",
+          "failed",
+          "cancelled",
+          "not_started"
+        ],
+        "title": "RunStatus",
+        "description": "실행의 상태 여섯. `not_started`는 일정의 회차가 시작하지 못한 기록이다."
+      },
+      "RunningEvaluationResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvaluationRunKind"
+          },
+          "evaluation_set_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Name"
+          },
+          "knowledge_base_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Base Name"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgressResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "kind",
+          "evaluation_set_name",
+          "knowledge_base_name",
+          "progress"
+        ],
+        "title": "RunningEvaluationResponse",
+        "description": "지금 도는 평가 하나."
       },
       "ScopedKnowledgeBaseResponse": {
         "properties": {
@@ -9405,6 +10522,120 @@
         ],
         "title": "SourceRestorationResponse",
         "description": "원천 복구 요청의 응답(202). 문서를 복구하는 일은 뒤에서 이 작업이 한다."
+      },
+      "StageMetricsResponse": {
+        "properties": {
+          "queries": {
+            "type": "integer",
+            "title": "Queries",
+            "description": "지표를 낸 질의의 수. 평가할 수 없는 질의는 세지 않는다"
+          },
+          "hit_at_1": {
+            "type": "number",
+            "title": "Hit At 1",
+            "description": "상위 1개에 정답이 든 질의의 비율"
+          },
+          "hit_at_3": {
+            "type": "number",
+            "title": "Hit At 3",
+            "description": "상위 3개에 정답이 든 질의의 비율"
+          },
+          "hit_at_5": {
+            "type": "number",
+            "title": "Hit At 5",
+            "description": "상위 5개에 정답이 든 질의의 비율"
+          },
+          "hit_at_10": {
+            "type": "number",
+            "title": "Hit At 10",
+            "description": "상위 10개에 정답이 든 질의의 비율"
+          },
+          "mrr": {
+            "type": "number",
+            "title": "Mrr",
+            "description": "첫 정답 순위의 역수의 평균"
+          },
+          "recall": {
+            "type": "number",
+            "title": "Recall",
+            "description": "상위 10개가 닿은 기대 근거의 비율의 평균"
+          },
+          "ndcg_at_10": {
+            "type": "number",
+            "title": "Ndcg At 10",
+            "description": "nDCG@10의 평균"
+          },
+          "ndcg_truncated": {
+            "type": "integer",
+            "title": "Ndcg Truncated",
+            "description": "nDCG의 이상 순위를 상위 10개로 자른 질의의 수"
+          },
+          "expected_document_ratio_at_10": {
+            "type": "number",
+            "title": "Expected Document Ratio At 10",
+            "description": "상위 10개 가운데 기대 근거의 문서에서 나온 조각의 비율의 평균"
+          }
+        },
+        "type": "object",
+        "required": [
+          "queries",
+          "hit_at_1",
+          "hit_at_3",
+          "hit_at_5",
+          "hit_at_10",
+          "mrr",
+          "recall",
+          "ndcg_at_10",
+          "ndcg_truncated",
+          "expected_document_ratio_at_10"
+        ],
+        "title": "StageMetricsResponse",
+        "description": "한 단계의 지표. 비율은 0과 1 사이다."
+      },
+      "StartEvaluationRequest": {
+        "properties": {
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id",
+            "description": "잴 평가 세트"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id",
+            "description": "잴 지식베이스"
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank",
+            "description": "리랭크 뒤까지 잴지. 적지 않으면 지식베이스의 리랭커 사용 설정을 따른다"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evaluation_set_id",
+          "knowledge_base_id"
+        ],
+        "title": "StartEvaluationRequest",
+        "description": "평가 시작의 본문."
+      },
+      "StarterKind": {
+        "type": "string",
+        "enum": [
+          "account",
+          "token",
+          "schedule"
+        ],
+        "title": "StarterKind"
       },
       "SyncRecordListResponse": {
         "properties": {
