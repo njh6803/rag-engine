@@ -11,8 +11,9 @@ export type KnowledgeBase = KnowledgeBaseSummary;
 export type BackupStatus = components["schemas"]["BackupStatusResponse"];
 export type BackupWarning = components["schemas"]["BackupWarningResponse"];
 
-// 재색인 시작은 지식베이스 화면과 같은 요청이라 `api/knowledgeBases` 에 두고 여기서 다시 내보낸다.
-export { startReindex } from "../knowledgeBases";
+// 지식베이스 목록을 읽는 것과 재색인 시작은 지식베이스 화면과 같은 요청이라 `api/knowledgeBases` 에 두고 여기서 다시 내보낸다.
+export { readKnowledgeBaseList, startReindex } from "../knowledgeBases";
+export type { Installation, KnowledgeBaseList } from "../knowledgeBases";
 
 /** 문서와 조각의 수, 최근 24시간의 검색 지연, 백업 경고. */
 export async function readDashboard(): Promise<Dashboard> {

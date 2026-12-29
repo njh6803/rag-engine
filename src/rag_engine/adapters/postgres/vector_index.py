@@ -51,6 +51,7 @@ from rag_engine.domain.entities import (
     IndexStateStatus,
     IndexVersion,
     IndexVersionStatus,
+    ReindexMisses,
     SearchCandidates,
     SearchDiagnosis,
     SearchFilter,
@@ -298,6 +299,22 @@ def _sql_literal(value: object) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _unbuilt_failure(index_version_id: UUID) -> tuple[sa.ColumnElement[bool], ...]:
+    """색인 상태 행의 조건. 그 버전에 실패로 적혔고 옛 설정이 아닌 조각이 없는 문서다. 재색인
+    기록의 두 수와 `reindex_misses`에 넣는 문서가 같은 조건을 쓴다."""
+    states = tables.document_index_states
+    chunks = tables.chunks
+    return (
+        states.c.index_version_id == index_version_id,
+        states.c.status == IndexStateStatus.FAILED.value,
+        ~sa.exists().where(
+            chunks.c.document_id == states.c.document_id,
+            chunks.c.index_version_id == index_version_id,
+            ~chunks.c.old_settings,
+        ),
+    )
+
+
 class PostgresVectorIndex:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
@@ -439,11 +456,7 @@ class PostgresVectorIndex:
                 states.c.error_code,
                 sa.exists().where(*of_document).label("searchable"),
             )
-            .where(
-                states.c.index_version_id == index_version_id,
-                states.c.status == IndexStateStatus.FAILED.value,
-                ~sa.exists().where(*of_document, ~chunks.c.old_settings),
-            )
+            .where(*_unbuilt_failure(index_version_id))
             .subquery()
         )
         rows = await self._connection.execute(
@@ -455,6 +468,83 @@ class PostgresVectorIndex:
             FailureTally(None if code is None else ErrorCode(code), searchable, count)
             for code, searchable, count in rows
         ]
+
+    async def record_reindex_misses(
+        self, index_version_id: UUID, model_replaced_version_id: UUID | None
+    ) -> None:
+        states = tables.document_index_states
+        chunks = tables.chunks
+        documents = tables.documents
+        by_model: sa.ColumnElement[bool] = sa.false()
+        if model_replaced_version_id is not None:
+            by_model = sa.exists().where(
+                chunks.c.document_id == documents.c.id,
+                chunks.c.index_version_id == model_replaced_version_id,
+                chunks.c.source_content_hash == documents.c.content_hash,
+            )
+        await self._connection.execute(
+            insert(tables.reindex_misses).from_select(
+                ["document_id", "index_version_id", "content_hash", "by_model"],
+                sa.select(
+                    states.c.document_id,
+                    states.c.index_version_id,
+                    documents.c.content_hash,
+                    by_model,
+                )
+                .join(documents, documents.c.id == states.c.document_id)
+                .where(*_unbuilt_failure(index_version_id)),
+                include_defaults=False,
+            )
+        )
+
+    async def delete_reindex_miss(self, document_id: UUID, index_version_id: UUID) -> None:
+        misses = tables.reindex_misses
+        await self._connection.execute(
+            sa.delete(misses).where(
+                misses.c.document_id == document_id,
+                misses.c.index_version_id == index_version_id,
+            )
+        )
+
+    async def count_reindex_misses(self, index_version_id: UUID) -> ReindexMisses:
+        misses = tables.reindex_misses
+        states = tables.document_index_states
+        chunks = tables.chunks
+        documents = tables.documents
+        searchable = sa.exists().where(
+            chunks.c.document_id == misses.c.document_id,
+            chunks.c.index_version_id == index_version_id,
+        )
+        by_model = sa.and_(misses.c.by_model, misses.c.content_hash == documents.c.content_hash)
+        counted = (
+            sa.select(searchable.label("searchable"), by_model.label("by_model"))
+            .select_from(misses)
+            .join(
+                states,
+                sa.and_(
+                    states.c.document_id == misses.c.document_id,
+                    states.c.index_version_id == misses.c.index_version_id,
+                ),
+            )
+            .join(documents, documents.c.id == misses.c.document_id)
+            .where(
+                misses.c.index_version_id == index_version_id,
+                states.c.status == IndexStateStatus.FAILED.value,
+                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+            )
+            .subquery()
+        )
+        row = (
+            await self._connection.execute(
+                sa.select(
+                    sa.func.count().filter(counted.c.searchable),
+                    sa.func.count().filter(~counted.c.searchable),
+                    sa.func.count().filter(~counted.c.searchable, counted.c.by_model),
+                ).select_from(counted)
+            )
+        ).one()
+        return ReindexMisses(searchable=row[0], missing=row[1], missing_by_model=row[2])
 
     async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
         chunks = tables.chunks

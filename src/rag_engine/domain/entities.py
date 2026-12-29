@@ -103,6 +103,18 @@ class FailureTotals:
 
 
 @dataclass(frozen=True, slots=True)
+class ReindexMisses:
+    """재색인에서 새 조각을 만들지 못한 문서 가운데 지금도 그 버전에서 실패인 문서의 수. 옛 설정의
+    조각이 남아 검색되는 것(`searchable`)과 조각이 없는 것(`missing`)이다. `missing_by_model`은
+    `missing` 가운데 임베딩 모델을 바꾼 재색인이라 옛 설정의 조각을 쓰지 못했고 그 뒤로 내용이
+    바뀌지 않은 것이다."""
+
+    searchable: int
+    missing: int
+    missing_by_model: int
+
+
+@dataclass(frozen=True, slots=True)
 class ReindexResult:
     """끝난 재색인의 기록. 끝난 때의 값이라 뒤에 문서를 다시 수집해도 바뀌지 않는다."""
 
@@ -396,6 +408,13 @@ class IndexVersion:
             embedding_dimensions=self.embedding_dimensions,
             chunking_hash=self.chunking_hash,
             tokenizer_version=self.tokenizer_version,
+        )
+
+    def same_embedding(self, other: "IndexVersion") -> bool:
+        """임베딩 모델과 차원이 같은가. 같아야 한 버전의 벡터를 다른 버전에서 쓸 수 있다."""
+        return (self.embedding_model, self.embedding_dimensions) == (
+            other.embedding_model,
+            other.embedding_dimensions,
         )
 
 
