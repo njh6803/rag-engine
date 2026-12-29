@@ -178,6 +178,20 @@ class DocumentReingestedResponse(BaseModel):
     job_id: UUID = Field(description="새로 넣은 색인 작업의 ID")
 
 
+class FailedDocumentsReingestedResponse(BaseModel):
+    """실패한 문서를 한꺼번에 다시 수집한 응답. 다시 수집할 문서가 없으면 둘 다 0이다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reingested: int = Field(description="이 요청이 다시 수집을 건 문서 수")
+    remaining: int = Field(
+        description=(
+            "요청의 시간 한도(20초)가 지나 손대지 못한 문서 수. 0보다 크면 같은 요청을 다시 보내면"
+            " 남은 실패 문서부터 이어 간다"
+        )
+    )
+
+
 class JobResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 

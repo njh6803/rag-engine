@@ -217,10 +217,27 @@ async def requeue_locked_document(
     """문서 행을 잠근 작업 단위에서 그 문서의 색인 작업을 다시 넣는다. 내용은 그대로이고 세대만
     올린다(앞선 시도의 작업이 아직 돌고 있으면 그 시도의 결과는 버려진다). 문서 상태는 작업이
     정한다. 동기화가 실패하거나 건너뛴 문서를 다시 시도시킬 때 쓴다."""
-    requeued = replace(document, generation=document.generation + 1, modified_at=now)
-    await transaction.documents.update(requeued)
+    requeued = await _bump_generation(transaction, document, now)
     job_id = await _schedule(transaction, requeued, document, request_id, now)
     return IngestResult(IngestAction.REQUEUED, requeued.id, job_id)
+
+
+async def requeue_within_locks(
+    transaction: Transaction, document: Document, *, request_id: UUID, now: datetime
+) -> IngestResult:
+    """`requeue_locked_document`와 같되, 부른 쪽이 이 문서의 그룹이 든 지식베이스 행을 이미 잠갔다.
+    문서를 묶음으로 다시 넣는 쪽은 첫 문서를 고치기 전에 묶음의 지식베이스를 한꺼번에 잠그므로,
+    여기서 다시 읽어 잠그면 그 사이에 늘어난 지식베이스를 작업 행을 잡은 채 기다리게 된다. 그룹과
+    갱신일이 그대로라 그 밖에 할 일은 작업을 넣는 것뿐이다."""
+    requeued = await _bump_generation(transaction, document, now)
+    job = await transaction.jobs.enqueue(requeued.id, request_id, now)
+    return IngestResult(IngestAction.REQUEUED, requeued.id, job.id)
+
+
+async def _bump_generation(transaction: Transaction, document: Document, now: datetime) -> Document:
+    requeued = replace(document, generation=document.generation + 1, modified_at=now)
+    await transaction.documents.update(requeued)
+    return requeued
 
 
 def _stored_key(upload: _Upload) -> str:

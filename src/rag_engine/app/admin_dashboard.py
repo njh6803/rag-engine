@@ -5,23 +5,36 @@
 버전과 물러난 버전의 조각은 세지 않는다. 검색 지연은 최근 24시간의
 건수와 전체 시간의 p50, p95다(`SearchTimingStore`가 요청할 때 계산한다). 원천 표와 색인 칸은 이
 집계가 아니라 이미 있는 원천 목록과 지식베이스 목록으로 그린다.
+
+실패한 문서는 검색되는 것과 검색되지 않는 것, 까닭(오류 코드)마다의 수를 함께 낸다(qdrant-search
+명세 "화면: 대시보드", 티켓 06). 문서 수의 `failed`는 그 집계의 합이라 두 수의 합과 어긋나지
+않는다.
 """
 
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 
-from rag_engine.domain.entities import DocumentQuery, OverallStatus, SearchLatency
+from rag_engine.domain.entities import (
+    DocumentQuery,
+    FailedDocumentTally,
+    OverallStatus,
+    SearchLatency,
+)
+from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.ports import SearchTimingStore, UnitOfWork
 
 SEARCH_LATENCY_WINDOW: Final = timedelta(hours=24)
+# 까닭을 하나씩 보이는 수. 나머지는 가짓수와 문서 수로 묶는다.
+LISTED_REASONS: Final = 5
 _COUNTED: Final = (
     OverallStatus.WAITING,
     OverallStatus.INGESTING,
     OverallStatus.INDEXED,
     OverallStatus.NO_KNOWLEDGE_BASE,
     OverallStatus.SKIPPED,
-    OverallStatus.FAILED,
 )
 
 
@@ -39,11 +52,34 @@ class DocumentTotals:
 
 
 @dataclass(frozen=True, slots=True)
+class FailureReason:
+    error_code: ErrorCode
+    documents: int
+
+
+@dataclass(frozen=True, slots=True)
+class FailedDocuments:
+    """실패한 문서를 한 번씩 센 값. `searchable`은 앞서 만든 조각으로든 지금 조각으로든 계속
+    검색되는 문서이고 `not_searchable`은 한 지식베이스에서라도 조각이 없거나 볼 버전이 없는
+    문서다. `not_searchable_all_by_model`은 검색되지 않는 문서가 있고 모두 임베딩 모델을 바꾼
+    재색인 때문이라는 뜻이다. `reasons`는 많은 까닭부터(같으면 코드 이름의 차례)
+    `LISTED_REASONS`가지이고 나머지의 가짓수가 `other_reasons`, 문서 수가 `other_documents`다."""
+
+    searchable: int
+    not_searchable: int
+    not_searchable_all_by_model: bool
+    reasons: tuple[FailureReason, ...]
+    other_reasons: int
+    other_documents: int
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardReport:
     documents: DocumentTotals
     chunks: int
     search_latency: SearchLatency
     window_hours: int
+    failed_documents: FailedDocuments
 
 
 async def read_dashboard(
@@ -63,6 +99,8 @@ async def read_dashboard(
             )
             for status in _COUNTED
         }
+        failed = _summarize_failures(await transaction.index.tally_failed_documents())
+        failed_total = failed.searchable + failed.not_searchable
         chunks = 0
         for knowledge_base in await transaction.catalog.list_knowledge_bases():
             current_id = knowledge_base.current_index_version_id
@@ -75,15 +113,33 @@ async def read_dashboard(
     latency = await timings.summarize(now - SEARCH_LATENCY_WINDOW, now)
     return DashboardReport(
         documents=DocumentTotals(
-            total=sum(counts.values()),
+            total=sum(counts.values()) + failed_total,
             waiting=counts[OverallStatus.WAITING],
             ingesting=counts[OverallStatus.INGESTING],
             indexed=counts[OverallStatus.INDEXED],
             no_knowledge_base=counts[OverallStatus.NO_KNOWLEDGE_BASE],
             skipped=counts[OverallStatus.SKIPPED],
-            failed=counts[OverallStatus.FAILED],
+            failed=failed_total,
         ),
         chunks=chunks,
         search_latency=latency,
         window_hours=int(SEARCH_LATENCY_WINDOW.total_seconds() // 3600),
+        failed_documents=failed,
+    )
+
+
+def _summarize_failures(tallies: Sequence[FailedDocumentTally]) -> FailedDocuments:
+    by_code: Counter[ErrorCode] = Counter()
+    for tally in tallies:
+        by_code[tally.error_code] += tally.documents
+    ordered = sorted(by_code.items(), key=lambda item: (-item[1], item[0].value))
+    listed, others = ordered[:LISTED_REASONS], ordered[LISTED_REASONS:]
+    missing = [tally for tally in tallies if not tally.searchable]
+    return FailedDocuments(
+        searchable=sum(tally.documents for tally in tallies if tally.searchable),
+        not_searchable=sum(tally.documents for tally in missing),
+        not_searchable_all_by_model=bool(missing) and all(tally.by_model for tally in missing),
+        reasons=tuple(FailureReason(code, documents) for code, documents in listed),
+        other_reasons=len(others),
+        other_documents=sum(documents for _, documents in others),
     )

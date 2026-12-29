@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import pytest
+import sqlalchemy as sa
 from tests.records import NOW
 from tests.support.docx_files import docx_bytes
 from tests.support.gates import Gate, GatedUnitOfWork, Point
@@ -27,6 +28,7 @@ from rag_engine.app.delete_source import delete_source_documents, request_source
 from rag_engine.app.index_document import index_document
 from rag_engine.app.ingest import IngestRequest, ingest_document
 from rag_engine.app.reindex import start_reindex
+from rag_engine.app.reingest_failed_documents import reingest_failed_documents
 from rag_engine.app.remove_knowledge_base_group import remove_knowledge_base_group
 from rag_engine.app.restore_source import request_source_restoration, restore_source_documents
 from rag_engine.domain.entities import (
@@ -514,3 +516,29 @@ async def test_묶음을_옮기는_중에_그룹을_새로_든_지식베이스�
             state = await transaction.index.get_state(last, version.id)
         assert state is not None
         assert state.status is IndexStateStatus.INDEXED
+
+
+async def test_모두_다시_수집과_문서_삭제가_겹쳐도_서로를_기다리지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    """한 묶음의 뒤쪽 문서를 지우는 중에 '모두 다시 수집'이 온다. 앞 문서를 잠그며 지식베이스 행까지
+    잡으면, 삭제는 그 지식베이스를 기다리고 요청은 지우는 문서를 기다려 한쪽이 취소된다."""
+    first = await _ingest(pipeline, "가.docx")
+    second = await _ingest(pipeline, "나.docx")
+    async with pipeline.engine.begin() as connection:
+        await connection.execute(
+            sa.text("UPDATE documents SET status = 'failed', error_code = 'parse_failed'")
+        )
+        await connection.execute(sa.text("DELETE FROM jobs"))
+    gate = Gate("before_knowledge_base_lock")
+    gated = GatedUnitOfWork(pipeline.engine, gate)
+
+    await _overlap(
+        pipeline,
+        gate,
+        delete_document(gated, "나.docx", source_name=None, now=NOW),
+        reingest_failed_documents(pipeline.unit_of_work, request_id=new_id(), now=NOW),
+    )
+
+    assert "queued" in await pipeline.job_statuses(first)
+    assert "queued" not in await pipeline.job_statuses(second)

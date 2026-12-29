@@ -34,12 +34,16 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from pydantic import BaseModel, JsonValue
-from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
 from rag_engine.adapters.postgres.catalog import index_version_of
-from rag_engine.adapters.postgres.overall_status import of_deleted_source
+from rag_engine.adapters.postgres.overall_status import (
+    is_visible_version,
+    of_deleted_source,
+    overall_status_condition,
+)
 from rag_engine.domain.entities import (
     BlockKind,
     CandidateScan,
@@ -49,11 +53,14 @@ from rag_engine.domain.entities import (
     ChunkSummary,
     DiagnosedHit,
     Document,
+    DocumentStatus,
+    FailedDocumentTally,
     FailureTally,
     IndexState,
     IndexStateStatus,
     IndexVersion,
     IndexVersionStatus,
+    OverallStatus,
     ReindexMisses,
     SearchCandidates,
     SearchDiagnosis,
@@ -572,6 +579,116 @@ class PostgresVectorIndex:
             )
         ).one()
         return ReindexMisses(searchable=row[0], missing=row[1], missing_by_model=row[2])
+
+    async def tally_failed_documents(self) -> list[FailedDocumentTally]:
+        documents = tables.documents
+        versions = tables.index_versions
+        states = tables.document_index_states
+        members = tables.knowledge_base_groups
+        knowledge_bases = tables.knowledge_bases
+        chunks = tables.chunks
+        misses = tables.reindex_misses
+        # 볼 버전마다 한 줄이고, 볼 버전이 없는 문서는 버전 칸이 빈 한 줄이다.
+        visible_versions = members.join(
+            versions,
+            sa.and_(
+                versions.c.knowledge_base_id == members.c.knowledge_base_id, is_visible_version()
+            ),
+        ).join(knowledge_bases, knowledge_bases.c.id == versions.c.knowledge_base_id)
+        has_chunks = sa.exists().where(
+            chunks.c.document_id == documents.c.id, chunks.c.index_version_id == versions.c.id
+        )
+        # 누락은 새 색인으로 바꿀 때만 적으므로 만드는 중인 버전은 모델 때문이라고 하지 않는다.
+        missed_by_model = sa.and_(
+            versions.c.status == IndexVersionStatus.CURRENT.value,
+            sa.exists().where(
+                misses.c.document_id == documents.c.id,
+                misses.c.index_version_id == versions.c.id,
+                misses.c.content_hash == documents.c.content_hash,
+                misses.c.by_model,
+            ),
+        )
+
+        def state_of(column: sa.ColumnElement[str]) -> sa.ScalarSelect[str]:
+            return (
+                sa.select(column)
+                .where(
+                    states.c.document_id == documents.c.id,
+                    states.c.index_version_id == versions.c.id,
+                )
+                .scalar_subquery()
+            )
+
+        # 실패한 문서를 고르는 조건은 한 번만 읽고 색인 상태는 한 줄씩 찾는다.
+        # 실행 계획을 보니 데이터베이스가 그 조건에 걸리는 문서 10,000건을 1건으로
+        # 어림했고(2026-12-29, 손으로 봤다), 고른 목록을 자기 자신과 잇거나 색인 상태
+        # 표를 이어 붙인 질의는 문서마다 상대를 처음부터 읽었다.
+        seen = (
+            sa.select(
+                documents.c.id.label("document_id"),
+                documents.c.status.label("document_status"),
+                documents.c.error_code.label("document_error_code"),
+                versions.c.id.label("version_id"),
+                knowledge_bases.c.name.label("knowledge_base"),
+                state_of(states.c.status).label("state"),
+                state_of(states.c.error_code).label("error_code"),
+                has_chunks.label("has_chunks"),
+                missed_by_model.label("by_model"),
+            )
+            .select_from(
+                documents.outerjoin(visible_versions, members.c.group_id == documents.c.group_id)
+            )
+            .where(overall_status_condition(OverallStatus.FAILED))
+            .subquery()
+        )
+        unknown = ErrorCode.INTERNAL_ERROR.value
+        # 문서 하나의 조회는 지식베이스 이름의 코드 포인트 순으로 처음 만난 실패의 코드를 낸다.
+        first_failure = sa.type_coerce(
+            sa.func.array_agg(
+                aggregate_order_by(
+                    sa.func.coalesce(seen.c.error_code, unknown),
+                    seen.c.knowledge_base.collate("C"),
+                )
+            ).filter(seen.c.state == IndexStateStatus.FAILED.value),
+            ARRAY(sa.Text),
+        )
+        error_code = sa.case(
+            (
+                seen.c.document_status == DocumentStatus.FAILED.value,
+                sa.func.coalesce(seen.c.document_error_code, unknown),
+            ),
+            else_=sa.func.coalesce(first_failure[1], unknown),
+        )
+        visible = sa.func.count(seen.c.version_id)
+        without_chunks = sa.and_(seen.c.version_id.is_not(None), ~seen.c.has_chunks)
+        searchable = sa.and_(visible > 0, sa.not_(sa.func.bool_or(without_chunks)))
+        by_model = sa.and_(
+            sa.func.bool_or(without_chunks),
+            sa.not_(sa.func.bool_or(sa.and_(without_chunks, ~seen.c.by_model))),
+        )
+        per_document = (
+            sa.select(
+                error_code.label("error_code"),
+                searchable.label("searchable"),
+                by_model.label("by_model"),
+            )
+            .group_by(seen.c.document_id, seen.c.document_status, seen.c.document_error_code)
+            .subquery()
+        )
+        rows = await self._connection.execute(
+            sa.select(
+                per_document.c.error_code,
+                per_document.c.searchable,
+                per_document.c.by_model,
+                sa.func.count(),
+            ).group_by(
+                per_document.c.error_code, per_document.c.searchable, per_document.c.by_model
+            )
+        )
+        return [
+            FailedDocumentTally(ErrorCode(row[0]), bool(row[1]), bool(row[2]), row[3])
+            for row in rows
+        ]
 
     async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
         chunks = tables.chunks
