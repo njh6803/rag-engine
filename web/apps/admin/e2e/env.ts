@@ -38,6 +38,9 @@ export const DATABASE_NAME = "rag_e2e";
 /** 테스트 PostgreSQL 주소를 주는 환경 변수. 값은 `compose.test.yml` 머리 주석과 CI 의 `e2e` 잡이 정한다. */
 export const TEST_DATABASE_ENV = "RAG_TEST_DATABASE_URL";
 export const DEFAULT_TEST_DATABASE_URL = "postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test";
+// 시험용 Qdrant(compose.test.yml). 서버의 필수 설정이라 넘긴다. CI 는 서비스 컨테이너의 주소를 환경 변수로 준다.
+export const QDRANT_URL = process.env["RAG_TEST_QDRANT_URL"] ?? "http://127.0.0.1:56333";
+export const QDRANT_API_KEY = process.env["RAG_TEST_QDRANT_API_KEY"] ?? "rag-test-qdrant-key";
 
 /** 관리자(데이터베이스를 만들고 지우는) 접속 주소와 이 e2e 만의 데이터베이스 주소. 준비(stack.ts)와 장면(database.ts)이 같이 쓴다. */
 export function databaseAddresses(): { readonly admin: string; readonly e2e: string } {

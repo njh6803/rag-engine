@@ -182,7 +182,7 @@ ADMIN_PORT: Final = 8443
 PROJECT_PREFIX: Final = "rag-engine-e2e-"
 # 이 서비스들의 1번 프로세스는 root가 아니어야 한다(PostgreSQL 이미지는 시작 뒤 사용자를 바꾸는 제
 # 방식이 있어 뺀다).
-NON_ROOT_SERVICES: Final = ("proxy", "server", "worker", "admin", "embedding")
+NON_ROOT_SERVICES: Final = ("proxy", "server", "worker", "admin", "embedding", "qdrant")
 # 시험이 안내의 명령(`rag-engine create-system-admin`)으로 만드는 첫 계정. 비밀번호는 시험마다 새로
 # 지어 스택에 담는다(8자 이상 128자 이하, 영문 대문자·숫자·특수문자를 각 1자 이상 든다).
 ADMIN_NAME: Final = "e2e-admin"
@@ -191,6 +191,7 @@ REQUIRED_VALUES: Final = (
     "RAG_ENGINE_VERSION",
     "RAG_ALLOWED_HOSTS",
     "POSTGRES_PASSWORD",
+    "QDRANT_API_KEY",
 )
 SAMPLE_DIR: Final = ROOT / "tests" / "fixtures"
 QUERY: Final = "연차휴가"
@@ -290,7 +291,7 @@ def run(
 
 
 def env_values(namespace: str, version: str, password: str) -> dict[str, str]:
-    """`.env`에서 시험이 채울 칸 넷.
+    """`.env`에서 시험이 채울 칸 다섯.
 
     호스트 이름과 비밀번호는 운영자가 채우는 칸이다. 이미지 이름공간과 번호는 운영자가 고치지 않는
     칸(`.env.example`에 묶음을 만든 릴리스의 값이 이미 적혀 있다)인데, 시험은 받은 값으로 덮어쓴다.
@@ -305,6 +306,8 @@ def env_values(namespace: str, version: str, password: str) -> dict[str, str]:
         "RAG_ENGINE_VERSION": version,
         "RAG_ALLOWED_HOSTS": f"localhost,{HOST_NAME}",
         "POSTGRES_PASSWORD": password,
+        # 데이터베이스 비밀번호와 다른 값이면 된다. 보이는 ASCII 글자만 쓴다.
+        "QDRANT_API_KEY": f"qdrant-{password}",
     }
 
 
@@ -326,7 +329,7 @@ def write_env(directory: Path, namespace: str, version: str, password: str) -> N
 
 
 def clean_environment() -> dict[str, str]:
-    """compose가 자기 `.env`가 아니라 이 셸에서 값을 받지 않게 한다. 이 시험이 보는 값 넷과
+    """compose가 자기 `.env`가 아니라 이 셸에서 값을 받지 않게 한다. 이 시험이 보는 값 다섯과
     `COMPOSE_`로 시작하는 변수를 벗긴다. 원천 폴더(`RAG_ENGINE_SOURCES_DIR`)도 벗긴다. 셸에 그
     값이 있으면 compose가 `.env`보다 먼저 써서, 시험이 만든 표본 폴더가 아니라 다른 폴더를
     읽는다."""
@@ -788,7 +791,7 @@ def test_빈_필수_값이면_compose_config가_종료_1이고_그_값의_이름
     template = (stack.directory / ".env").read_text(encoding="utf-8")
     values = env_values(stack.namespace, stack.version, "x" * 8)
     for name in REQUIRED_VALUES:
-        # 이름 하나만 비운 .env. 나머지 셋은 채워 둔다.
+        # 이름 하나만 비운 .env. 나머지 넷은 채워 둔다.
         empty = tmpfile(stack, {**values, name: ""}, template)
         done = run(
             ["docker", "compose", "-p", stack.project, "--env-file", str(empty), "config"],
@@ -848,7 +851,7 @@ def test_호스트에_열린_포트는_프록시의_443과_관리_포트_둘이�
     assert published == {("proxy", PUBLISHED_PORT), ("proxy", ADMIN_PORT)}
 
 
-def test_서버_작업자_프록시_관리자_페이지_임베딩_서버의_1번_프로세스는_root가_아니다(
+def test_서버_작업자_프록시_관리자_페이지_임베딩_서버_Qdrant의_1번_프로세스는_root가_아니다(
     stack: Stack,
 ) -> None:
     for service in NON_ROOT_SERVICES:
@@ -857,6 +860,72 @@ def test_서버_작업자_프록시_관리자_페이지_임베딩_서버의_1번
         ).stdout
         real_uid = int(status.split()[1])
         assert real_uid != 0, (service, status)
+
+
+def test_새로_설치하면_컨테이너_일곱이_뜬다(stack: Stack) -> None:
+    services = {
+        str(service["Service"])
+        for service in json_objects(compose(stack, "ps", "--format", "json").stdout)
+    }
+
+    assert services == {"proxy", "postgres", "embedding", "qdrant", "server", "admin", "worker"}
+
+
+def test_비밀_키_칸을_비우면_뜨지_않고_어느_칸인지_말한다(stack: Stack) -> None:
+    template = (stack.directory / ".env").read_text(encoding="utf-8")
+    values = env_values(stack.namespace, stack.version, "x" * 8)
+    empty = tmpfile(stack, {**values, "QDRANT_API_KEY": ""}, template)
+
+    done = run(
+        ["docker", "compose", "-p", stack.project, "--env-file", str(empty), "config"],
+        cwd=stack.directory,
+        env=clean_environment(),
+        check=False,
+    )
+
+    assert done.returncode == 1, done.stdout
+    assert ".env 에 QDRANT_API_KEY 가 없다" in done.stderr, done.stderr
+
+
+def test_Qdrant는_읽기_전용_루트로_뜨고_포트를_밖에_열지_않는다(
+    stack: Stack,
+) -> None:
+    container = compose(stack, "ps", "-q", "qdrant").stdout.strip()
+    facts = run(
+        [
+            "docker",
+            "inspect",
+            "-f",
+            "{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.PortBindings}}",
+            container,
+        ]
+    ).stdout.strip()
+    touch = compose(stack, "exec", "-T", "qdrant", "bash", "-c", "touch /probe", check=False)
+
+    assert facts in ("true {}", "true null"), facts
+    assert touch.returncode != 0
+    assert "Read-only file system" in touch.stderr, touch.stderr
+
+
+# 서버 컨테이너에서 Qdrant에 키 없이 묻는다. 서버와 Qdrant는 같은 안쪽 네트워크에 있다.
+UNAUTHORIZED_PROBE: Final = (
+    "import urllib.error, urllib.request\n"
+    "try:\n"
+    "    urllib.request.urlopen('http://qdrant:6333/collections', timeout=10)\n"
+    "except urllib.error.HTTPError as error:\n"
+    "    print(error.code)\n"
+    "else:\n"
+    "    print('OPEN')\n"
+)
+
+
+def test_안쪽_네트워크에서_키_없이_물으면_401이고_Qdrant는_통계를_보내지_않는다(
+    stack: Stack,
+) -> None:
+    answer = compose(stack, "exec", "-T", "server", "python", "-c", UNAUTHORIZED_PROBE).stdout
+
+    assert answer.strip() == "401", answer
+    assert "Telemetry reporting disabled" in service_logs(stack, "qdrant")
 
 
 def test_우리_이미지_셋의_번호가_넘긴_번호와_같다(stack: Stack) -> None:

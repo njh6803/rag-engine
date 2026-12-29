@@ -36,11 +36,12 @@ class Handling(StrEnum):
     WITHHELD = "withheld"
 
 
-_WITHHELD: Final = ("database_url", "pg_tools_prefix", "judge_api_key")
+_WITHHELD: Final = ("database_url", "pg_tools_prefix", "qdrant_api_key", "judge_api_key")
 _HOST_PORT: Final = (
     "default_embedding_url",
     "default_reranker_url",
     "admin_page_url",
+    "qdrant_url",
     "judge_url",
 )
 _VERBATIM: Final = (
