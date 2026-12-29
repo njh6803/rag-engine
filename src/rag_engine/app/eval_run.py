@@ -4,7 +4,8 @@ eval-screen 티켓 02).
 질의마다 실제 검색과 같은 준비를 한다. 받은 지식베이스의 현재 버전에 적힌 모델·차원으로 질의를
 임베딩하고, 같은 키워드 토크나이저로 토큰을 뽑고, 설정의 후보 수와 `CandidateScan.EXACT`로
 `diagnose_candidates`를 부른다. 단계의 순위는 한 번의 결과에서 만든다. 그 앞뒤로 기대 근거의
-문서가 바뀌었으면 검색부터 다시 한다(`_search_and_read`, eval-screen 티켓 11). 벡터만은
+문서가 바뀌었으면 검색부터 다시 하고, 처음 것을 넣어 세 번까지만 읽는다(`_search_and_read`,
+eval-screen 티켓 11). 벡터만은
 `vector_rank` 순, 키워드만은 `keyword_rank` 순, 합친 뒤는 `fused_rank`가 후보 수 이하인 줄의 그
 순위다. 키워드 토큰이 빈 질의는 키워드만 단계에서 결과가 없는 것으로 센다.
 

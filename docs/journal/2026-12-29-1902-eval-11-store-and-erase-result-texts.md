@@ -76,3 +76,27 @@ CodeRabbit CLI가 이 클라우드 환경에 없어(`which coderabbit`이 실패
 - 남긴다: 옛 코드로 일부 질의를 잰 실행을 이어 끝내면 `min_score`가 낮게 나온다. 셀프 리뷰 때 남긴 것과 같은 지적이고 까닭도 같다.
 - 남긴다(보류): 점수 기록 삭제가 500건 묶음마다 앞에서부터 다시 훑을 수 있다. `last_used_at`에 색인이 없다. 하루 한 번 도는 작업이고 채운 표에서 재지 않았다.
 - `delete_expired`가 `not_started` 실행을 지우지 않는 것은 티켓 18의 수용 기준이 이미 든다.
+
+## 봇 리뷰 (PR 323)
+
+- claude-review(머리 `d52a924`): 지적 없음. PR 본문의 "계약 영향" 칸에 Docker Hub 이미지 태그 답이 없다고 적었다.
+- CodeRabbit: PR을 연 때에는 무료 리뷰 한도에 걸렸고, 상태는 건너뜀이라 `tools/wait_ci.py`가 "리뷰가 요청되지 않았다"로 끝났다.
+- CI는 `d52a924`에서 `verify`를 비롯한 검사가 모두 SUCCESS였다.
+
+## 회고
+
+후보 8개: 승인 6, 기각 2, 넘김 0. 이 세션에서 반영한 것은 없고 대기열에 적었다.
+
+- 승인: 코드를 옮긴 뒤 변이 하나가 초록이 되었고 커밋의 검사는 원문 대조만 했다("시험" 앞의 "다시 돌린 명령과 결과"). 새 항목 `mutation-table-turns-green-unnoticed` 1회차.
+- 승인: 셀프 리뷰의 두 서브에이전트가 스크래치패드의 같은 폴더를 써 결과가 섞였다. 새 항목 `review-subagents-share-scratch-folder` 1회차.
+- 승인: 앞 PR의 병합 뒤 dev CI가 시간을 재는 시험 하나로 빨갰다(머리 절). 만료한 `load-time-assertion-margins`를 잇는 `timing-assert-tests-red-on-dev` 4회차.
+- 승인: CodeRabbit의 한도 거절을 `wait_ci`가 "요청되지 않았다"로 냈다. `wait-ci-coderabbit-file-limit` 12회차.
+- 승인: 프로브 독스트링의 거짓 문장과 명령 없는 "손으로 봤다"를 리뷰가 잡았다. `measured-claim-conditions-after-guideline` 49회차.
+- 승인: CSV 로그 확인의 남은 일을 done인 티켓에만 적어 리뷰가 잡았다. `handoff-receiver-unwritten-at-implement` 6회차.
+- 기각: `test_admin_evidence_check`의 흔들림은 harness `evidence-check-log-test-flake`가 이미 고쳤다.
+- 기각: 일지의 거짓 문장("정하지 않은 자리만")은 리뷰의 주장 검증 목록이 잡는 것이라 리뷰가 제 몫을 했다.
+
+## 다음
+
+- `.scratch/eval-screen/issues/12-baseline-and-comparison-api.md`: 11이 병합되면 막는 것이 없다.
+- 06(CSV)은 PR 305에서 진행 중이다. 06이 병합되면 08이 열린다.
