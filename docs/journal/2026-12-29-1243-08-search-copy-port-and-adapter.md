@@ -65,6 +65,12 @@ PR [njh6803/rag-engine#301](https://github.com/njh6803/rag-engine/pull/301)의 C
 
 커밋 직전에 `origin/dev`(c372c89b)까지 따라잡았다. 충돌은 대기열 `review-report-journal-lag`의 회차 한 줄뿐이었다.
 
+## 커밋 검사와 PR 봇(PR 317, 헤드 e0157ee)
+
+- 커밋의 pre-commit은 18:11부터 18:33까지 22분이 걸렸고 모든 검사가 통과했다(`pytest` 1328초). CI도 모든 잡이 초록이었다.
+- claude-review: Critical, Major, Minor 지적이 없었다. [Nit, 남김] `trust_env=False`와 `verify=`가 `tei.py`와 `qdrant.py` 두 곳에 있다. 검토도 세 번째 부르는 곳이 생기면 모으라고 했다(아래 "다음").
+- CodeRabbit: 무료 리뷰 한도에 걸려 PR에서는 리뷰하지 않았다. 커밋 전에 돌린 CodeRabbit CLI가 1초 제한을 고치기 전의 같은 파일들을 봤다.
+
 ## 회고
 
 후보 여섯. 승인(회차 더하기) 2, 기각 4, 넘김 0. 새 대기열 항목은 없다. 만료할 항목은 작업 폴더와 `origin/dev` 두 곳 모두 없었다.
@@ -78,7 +84,8 @@ PR [njh6803/rag-engine#301](https://github.com/njh6803/rag-engine/pull/301)의 C
 
 ## 다음
 
-- 08이 병합되면 `qdrant-search`에서 막힌 것이 없는 티켓은 02(이미 맞게 만든 조각은 다시 만들지 않는다), 03(마지막 재색인의 결과와 지난 기록), 09(행을 잠그는 차례)다. 11은 10이 남아 아직 막혀 있다.
+- 08이 병합되면 `qdrant-search`에서 막힌 것이 없는 티켓은 02, 04, 09인데 셋 다 이미 다른 세션이 하고 있다(2026-12-29에 `git worktree list`와 `gh pr list`로 봤다. 02는 워크트리, 04는 PR 316, 09는 PR 311). 11은 10이, 10은 09가 남아 막혀 있다.
 - 11을 하는 세션: 조각을 200개씩 끊어 넣는 것과, 두 작업자의 넣기와 지우기가 겹치지 않게 하는 사본 잠금은 11의 몫이다.
+- `httpx` 클라이언트를 세 번째 자리에서 만드는 티켓은 `trust_env=False`와 `verify=`를 `tei.py`, `qdrant.py`와 함께 한 곳으로 모은다.
 - 사용자가 다음 작업은 새 세션을 열지 말고 클라우드 세션에서 진행할 지시문으로 달라고 했다.
 
