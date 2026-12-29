@@ -124,16 +124,16 @@ old = '''            and source.chunking_hash == version.chunking_hash
 new = ''''''
 
 [[mutation]]
-name = "복사가 기억한 내용 해시를 보지 않는다"
+name = "복사가 맞게 만든 버전인지를 보지 않는다"
 tests = ["tests/app/test_reindex.py"]
 expect = "red"
 expect_output = ["임베딩 호출이 1번 늘어 기대한 2번과 다르다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/keyword_copy.py"
-old = '''        usable = [chunk for chunk in stored if chunk.source_content_hash == content_hash]
+old = '''        if current is not None and current.id in built:
 '''
-new = '''        usable = list(stored)
+new = '''        if current is not None:
 '''
 
 [[mutation]]
