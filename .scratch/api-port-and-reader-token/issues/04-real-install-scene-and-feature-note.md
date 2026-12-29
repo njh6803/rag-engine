@@ -4,17 +4,17 @@
 
 **Blocked by:** 01(프로그램이 부르는 포트의 번호와 여는 주소를 `.env`에서 바꾼다), 02(검색만 할 수 있는 토큰을 명령 하나로 만들고 바꾼다), 03(백업을 복원하면 새 토큰이 사라진다는 것과 다시 만드는 법을 그 자리에서 알린다)
 
-**Status:** in-progress
+**Status:** done
 
-- [ ] 단독 compose 시험(`tests/standalone/test_standalone_compose.py`. 배포 파일을 Docker로 실제로 띄워 보는 시험이다)에 장면 하나를 더한다. `.env`에 `RAG_ENGINE_API_PORT=9443`과 `RAG_ENGINE_API_BIND=127.0.0.1`을 적고 다시 띄우면, 443은 거부되고 `https://localhost:9443/health`는 200이다(명세 "실제로 띄우는 시험").
-- [ ] 같은 장면에서 프록시가 연 포트를 docker에 물어, API 포트가 `127.0.0.1`의 9443에만 열려 있는지 본다. `https://localhost:9443`이 200인 것만으로는 여는 주소가 무시된 것을 가르지 못한다. 지금 있는 시험은 docker의 답에서 번호만 읽으므로, 여는 주소가 어느 칸에 나오는지 먼저 본다.
-- [ ] 같은 장면에서 설치 안내가 적은 명령으로 토큰을 받고, 그 토큰으로 `https://localhost:9443/mcp`에서 검색이 되는지 본다. 토큰의 값은 시험의 출력과 로그에 남기지 않는다.
-- [ ] 장면이 끝나면 `.env`를 되돌리고 다시 띄운다. 장면이 도중에 실패해도 그렇게 한다. 시험을 시작할 때 포트가 비어 있는지 보는 점검에 9443을 넣고, 환경 변수를 비우는 자리에 두 설정의 이름을 넣는다.
-- [ ] 장면이 걸리는 시간을 재서, 이 시험을 도는 잡 둘(`.github/workflows/ci.yml`의 `standalone`, `.github/workflows/release.yml`의 `build`)의 제한 시간에 드는지 본다. 셈을 적은 주석에 그 값을 더하고, 넘으면 제한도 함께 고친다. qdrant-search가 먼저 장면을 더했으면 그 값까지 더한다.
-- [ ] 단독 compose 시험이 비어 있어야 한다고 적은 포트를 `README.md`와 `pyproject.toml`의 주석, 그 시험 파일의 맨 위 설명에서 고친다.
-- [ ] 이 시험은 dev로 가는 PR에서 돌지 않으므로, Docker가 있는 자리에서 직접 끝까지 돌려 결과를 PR에 적는다.
-- [ ] 기능 계획(`.scratch/api-port-and-reader-token/plan.md`)의 "수락"에 적은 장면마다 어느 시험이 그것을 보는지 PR 본문에 적는다. 보는 시험이 없으면 더한다. 다만 443을 다른 프로그램이 이미 쥔 경우는 시험에 넣지 않기로 했으므로(명세 "실제로 띄우는 시험"), 명세가 든 프로브 출력 U3을 적는다.
-- [ ] 기능 단락 `docs/release-notes/features/api-port-and-reader-token.md`를 쓴다(`docs/constitution/operations.md`의 "릴리스 노트 원고").
-- [ ] 다른 제품에 전할 것을 사용자에게 보고한다. 담을 것은 명세 "티켓을 나눌 때 함께 둘 것"의 마지막 항목대로다. 다른 저장소의 파일은 고치지 않는다.
-- [ ] 기능 계획의 `끝` 줄을 이 티켓을 닫는 커밋이 적고, 전체 계획을 `uv run python tools/plan_table.py`로 다시 만든다.
-- [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)이 초록이다.
+- [x] 단독 compose 시험(`tests/standalone/test_standalone_compose.py`. 배포 파일을 Docker로 실제로 띄워 보는 시험이다)에 장면 하나를 더한다. `.env`에 `RAG_ENGINE_API_PORT=9443`과 `RAG_ENGINE_API_BIND=127.0.0.1`을 적고 다시 띄우면, 443은 거부되고 `https://localhost:9443/health`는 200이다(명세 "실제로 띄우는 시험").
+- [x] 같은 장면에서 프록시가 연 포트를 docker에 물어, API 포트가 `127.0.0.1`의 9443에만 열려 있는지 본다. `https://localhost:9443`이 200인 것만으로는 여는 주소가 무시된 것을 가르지 못한다. 지금 있는 시험은 docker의 답에서 번호만 읽으므로, 여는 주소가 어느 칸에 나오는지 먼저 본다.
+- [x] 같은 장면에서 설치 안내가 적은 명령으로 토큰을 받고, 그 토큰으로 `https://localhost:9443/mcp`에서 검색이 되는지 본다. 토큰의 값은 시험의 출력과 로그에 남기지 않는다.
+- [x] 장면이 끝나면 `.env`를 되돌리고 다시 띄운다. 장면이 도중에 실패해도 그렇게 한다. 시험을 시작할 때 포트가 비어 있는지 보는 점검에 9443을 넣고, 환경 변수를 비우는 자리에 두 설정의 이름을 넣는다.
+- [x] 장면이 걸리는 시간을 재서, 이 시험을 도는 잡 둘(`.github/workflows/ci.yml`의 `standalone`, `.github/workflows/release.yml`의 `build`)의 제한 시간에 드는지 본다. 셈을 적은 주석에 그 값을 더하고, 넘으면 제한도 함께 고친다. qdrant-search가 먼저 장면을 더했으면 그 값까지 더한다.
+- [x] 단독 compose 시험이 비어 있어야 한다고 적은 포트를 `README.md`와 `pyproject.toml`의 주석, 그 시험 파일의 맨 위 설명에서 고친다.
+- [x] 이 시험은 dev로 가는 PR에서 돌지 않으므로, Docker가 있는 자리에서 직접 끝까지 돌려 결과를 PR에 적는다.
+- [x] 기능 계획(`.scratch/api-port-and-reader-token/plan.md`)의 "수락"에 적은 장면마다 어느 시험이 그것을 보는지 PR 본문에 적는다. 보는 시험이 없으면 더한다. 다만 443을 다른 프로그램이 이미 쥔 경우는 시험에 넣지 않기로 했으므로(명세 "실제로 띄우는 시험"), 명세가 든 프로브 출력 U3을 적는다.
+- [x] 기능 단락 `docs/release-notes/features/api-port-and-reader-token.md`를 쓴다(`docs/constitution/operations.md`의 "릴리스 노트 원고").
+- [x] 다른 제품에 전할 것을 사용자에게 보고한다. 담을 것은 명세 "티켓을 나눌 때 함께 둘 것"의 마지막 항목대로다. 다른 저장소의 파일은 고치지 않는다.
+- [x] 기능 계획의 `끝` 줄을 이 티켓을 닫는 커밋이 적고, 전체 계획을 `uv run python tools/plan_table.py`로 다시 만든다.
+- [x] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)이 초록이다.
