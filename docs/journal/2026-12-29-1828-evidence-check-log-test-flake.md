@@ -61,6 +61,12 @@ Critical과 Major는 없고 Minor 둘이라고 보고했다. 시험 파일의 �
 
 보고할 취약점이 없다고 했다. 제품 코드 변경이 없고 두 단언(응답과 로그에 표식이 없다)이 그대로라고 봤다.
 
+## PR 리뷰 (PR #320)
+
+- **dev 합치기.** 푸시하기까지 dev가 앞서 나가 세 번 합쳤다. `5aa371c`까지 합친 상태에서 고친 시험 100회 반복과 검사 러너, ruff가 모두 통과했다. 그 뒤의 `607e1ed`(문서와 시험 하나)를 합치고는 ruff, pyright, import-linter, `tests/tools/test_deploy_guide.py`만 다시 돌렸다. 둘째 커밋 `773640f`의 pre-commit도 모두 통과했다(pytest 1574.7초).
+- **claude-review**(머리 `e7adcdc`): 지적 없음.
+- **CodeRabbit**(머리 `e7adcdc`): 시간당 리뷰 한도로 리뷰 없음(`Review limit reached`). 한도가 풀린 뒤 마지막 머리에 다시 요청한다.
+
 ## 회고
 
 낸 후보 셋, 판정은 승인 1, 기각 2, 넘김 0이다. 만료할 항목은 `uv run python tools/queue_open_rows.py --ref origin/dev`에서 없었다.
@@ -71,4 +77,5 @@ Critical과 Major는 없고 Minor 둘이라고 보고했다. 시험 파일의 �
 
 ## 다음
 
-- `chore/evidence-check-log-test-flake`를 올려 PR을 연다(base `dev`, 제목 `test:`). 커밋 검사와 CI의 `ticket` 잡은 `claude/` 이름의 브랜치에 코드가 든 변경을 받지 않아, 세션이 받은 브랜치 대신 이 브랜치를 쓴다(사용자가 골랐다). PR의 CI와 리뷰를 확인해 지적을 반영한다.
+- PR #320(`chore/evidence-check-log-test-flake` → `dev`)의 CI와 CodeRabbit을 확인하고, 통과하면 병합한다(사용자가 병합을 골랐다). 커밋 검사와 CI의 `ticket` 잡은 `claude/` 이름의 브랜치에 코드가 든 변경을 받지 않아, 세션이 받은 브랜치 대신 이 브랜치를 썼다.
+- 병합 뒤 남는 일은 대기열 `log-capture-drops-lines-between-phases`(로그 도우미의 성질)다.
