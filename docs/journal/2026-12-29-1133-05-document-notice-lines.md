@@ -79,3 +79,11 @@ CodeRabbit CLI가 이 컨테이너에 없어 `bug-perf-review`가 봤다. 기준
 
 pre-commit의 `mutation tables` 검사가 막았다. 변이 7의 표지 `assert [True] == [False]`가 pytest가 단언을 풀어 쓴 줄이었다. 시험의 두 단언을 하나로 묶고 표지를 `At index 1 diff: [True] != [False]`로 바꿨다.
 
+내장 `/security-review`도 돌렸다(기준은 `origin/dev`를 합친 뒤의 9921b2e8). 지적은 없었다.
+
+## dev를 합친 뒤
+
+- `origin/dev`의 커밋 5개를 충돌 없이 합쳤다(qdrant-search 09 포함).
+- `tools/run_checks.py`가 모두 통과했고(pytest 포함), `pnpm -C web verify`가 통과했다(파일 80, 시험 2238). 견본 시험과 사진 비교는 합친 뒤에 다시 돌리지 않았고 CI가 본다.
+- `tools/sibling_overlap.py`: 번호 겹침 없음. PR 305와 321이 같은 파일 몇 개를 함께 고친다.
+
