@@ -1,7 +1,7 @@
 "use client";
 
 // 평가 세트 하나의 화면(`/evaluations/sets/{id}`, eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set, set-query,
-// set-delete). 세트와 질의를 30초마다 읽는다. 거르기는 주소의 질의 인자에 실어, 새로 고쳐도 같은 화면이 나온다.
+// set-delete, set-csv-again). 세트와 질의를 30초마다 읽는다. 거르기는 주소의 질의 인자에 실어, 새로 고쳐도 같은 화면이 나온다.
 
 import { useState } from "react";
 import type { EvaluationQuery, QueryFilter } from "../../api/evaluations";
@@ -16,6 +16,7 @@ import { EvaluationQueries } from "../organisms/EvaluationQueries";
 import { EvaluationSetNotFound } from "../organisms/EvaluationSetNotFound";
 import { EvaluationSetOverview } from "../organisms/EvaluationSetOverview";
 import { AdminScreen } from "./AdminScreen";
+import { EvaluationCsvUpload } from "./EvaluationCsvActions";
 import { EvaluationQueryEditor, EvaluationQueryRemove } from "./EvaluationQueryActions";
 import { EvaluationSetRemove, EvaluationSetRename } from "./EvaluationSetActions";
 
@@ -29,6 +30,7 @@ function writeFilterToAddress(filter: QueryFilter): void {
 /** 지금 열려 있는 창. */
 type Overlay =
   | { readonly kind: "rename" }
+  | { readonly kind: "upload" }
   | { readonly kind: "delete-set" }
   | { readonly kind: "add-query" }
   | { readonly kind: "edit-query"; readonly query: EvaluationQuery }
@@ -81,6 +83,9 @@ function Content({ id }: { readonly id: string }) {
       )}
       <EvaluationSetOverview
         set={detail}
+        onUploadAgain={() => {
+          setOverlay({ kind: "upload" });
+        }}
         onRename={() => {
           setOverlay({ kind: "rename" });
         }}
@@ -115,6 +120,26 @@ function Content({ id }: { readonly id: string }) {
           setOverlay({ kind: "delete-query", query });
         }}
       />
+      {overlay?.kind === "upload" ? (
+        <EvaluationCsvUpload
+          destination={{
+            kind: "again",
+            id: detail.id,
+            name: detail.name,
+            queryCount: detail.query_count,
+          }}
+          onClose={close}
+          onDone={closeAndRefresh}
+          onShowNeedsCheck={() => {
+            changeFilter({ ...NO_FILTER, needsCheck: true });
+            closeAndRefresh();
+          }}
+          onUncertain={() => {
+            set.refresh();
+            queries.refresh();
+          }}
+        />
+      ) : null}
       {overlay?.kind === "rename" ? (
         <EvaluationSetRename set={detail} onSaved={closeAndRefresh} onClose={close} />
       ) : null}
