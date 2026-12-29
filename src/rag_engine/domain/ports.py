@@ -77,6 +77,7 @@ from rag_engine.domain.entities import (
     JobStatus,
     JsonValue,
     KnowledgeBase,
+    ReindexMisses,
     ReindexOutcome,
     SearchCandidates,
     SearchDiagnosis,
@@ -379,8 +380,9 @@ class Catalog(Protocol):
     async def delete_knowledge_base(self, knowledge_base_id: UUID, now: datetime) -> None:
         """지식베이스의 소속을 모두 지우고, 그 색인 버전들을 주인 없는 버전으로 돌린 뒤(지식베이스를
         가리키는 칸을 비우고 상태를 `retired`로, 물러난 때가 없으면 `now`로 적는다) 지식베이스 행을
-        지운다. 색인 상태는 부르기 전에 `delete_states_of_version`으로 지운다. 부르기 전에
-        `lock_knowledge_bases`로 그 행을 `LockMode.UPDATE`로 잡는다."""
+        지운다. 그 버전들의 `reindex_misses` 줄도 지운다. 색인 상태는 부르기 전에
+        `delete_states_of_version`으로 지운다. 부르기 전에 `lock_knowledge_bases`로 그 행을
+        `LockMode.UPDATE`로 잡는다."""
         ...
 
     async def has_ownerless_index_version(self) -> bool:
@@ -437,8 +439,9 @@ class Catalog(Protocol):
         ...
 
     async def retire_index_version(self, version_id: UUID) -> None:
-        """버전을 `retired`로 쓰고 물러난 때를 적는다. 현재 버전 참조는 건드리지 않으므로, 참조가
-        가리키는 버전을 물릴 때는 `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
+        """버전을 `retired`로 쓰고 물러난 때를 적고 그 버전의 `reindex_misses` 줄을 모두 지운다.
+        현재 버전 참조는 건드리지 않으므로, 참조가 가리키는 버전을 물릴 때는
+        `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
         ...
 
     async def record_reindex_result(
@@ -688,6 +691,25 @@ class VectorIndex(Protocol):
     async def count_unbuilt_failures(self, index_version_id: UUID) -> list[FailureTally]:
         """그 버전에 실패로 적혔고 옛 설정이 아닌 조각이 없는 문서를 오류 코드와 조각이 남았는지로
         묶어 센다. 옮겨 담은 옛 설정의 조각이 있으면 검색되는 것이다."""
+        ...
+
+    async def record_reindex_misses(
+        self, index_version_id: UUID, model_replaced_version_id: UUID | None
+    ) -> None:
+        """`count_unbuilt_failures`가 세는 문서를 모두 그 버전의 목록(`reindex_misses`)에 그때의
+        내용 해시와 함께 적는다. `model_replaced_version_id`는 임베딩 모델이나 차원이 달라 조각을
+        옮겨 담지 못한 앞 버전이다. 그 버전에 문서의 지금 내용의 조각이 있으면 모델 때문에 빠졌다고
+        적는다. 모델과 차원이 같으면 `None`이고 모델 때문이 아니다."""
+        ...
+
+    async def delete_reindex_miss(self, document_id: UUID, index_version_id: UUID) -> None:
+        """그 문서를 그 버전의 목록에서 뺀다. 색인 작업이 성공이나 건너뜀으로 끝날 때 부른다. 없으면
+        아무것도 하지 않는다."""
+        ...
+
+    async def count_reindex_misses(self, index_version_id: UUID) -> ReindexMisses:
+        """그 버전의 목록에 있고 지금 그 버전에서 실패인 문서를 센다. 지운 문서, 지운 원천의 문서,
+        지식베이스에서 빠져 색인 상태가 없는 문서는 세지 않고 목록의 줄은 둔다."""
         ...
 
     async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
