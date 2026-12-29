@@ -89,16 +89,19 @@ PR은 https://github.com/njh6803/rag-engine/pull/315 이고, 머리 `aaf95653`�
 
 - claude-review: 지적 없음.
 - CodeRabbit: 무료 리뷰 한도에 걸려 리뷰하지 않았다.
+- 머리 `dd0fb03c`(마감 시점 반영): claude-review는 지적 없음이었고, CodeRabbit은 다시 한도에 걸렸다. `wait_ci`는 종료 4와 함께 다시 요청하라고 끝났다. 나머지 검사는 모두 통과했다.
+- 그 뒤 `origin/dev`가 `6829e5ba`(PR 314)로 움직여 `125e6504`로 합쳤다. 충돌은 없었고 `tests/test_plan_status.py`와 `tests/tools/test_deploy_guide.py`가 28 passed였다.
 
 ## 회고
 
-후보 7, 승인 3(새 항목 1, 회차를 더한 것 2), 기각 4, 넘김 0. 만료할 대기열 항목은 없었다.
+후보 8, 승인 4(새 항목 1, 회차를 더한 것 3), 기각 4, 넘김 0. 만료할 대기열 항목은 없었다.
 
 | 후보 | 판정과 근거 |
 |---|---|
 | 사용자에게 두 문장을 물어 둔 채 전체 검사가 도는 커밋을 시작해, 답이 온 뒤 멈추고 다시 돌렸다 | 승인. 더하는 것이라 대기열 `question-open-when-full-suite-commit-starts`(1회차) |
 | 병합 절차 파일 `merge.md`가 109줄에서 잘렸다 | 회차. 대기열 `merge-md-exceeds-read-cap`(21회차) |
 | PR 315의 CodeRabbit 첫 리뷰 요청이 무료 한도에 걸렸다 | 회차. 대기열 `coderabbit-limit-leaves-reflect-commit-unreviewed`(39회차) |
+| CodeRabbit이 한도에 걸렸는데 `wait_ci`가 다시 요청하라고 끝났다 | 회차. 대기열 `wait-ci-coderabbit-file-limit`(11회차) |
 | 안내 문장의 마감 시점이 늦게 읽혔다 | 기각. PR 직전 리뷰가 제 몫을 했고, 이 자리는 이번에 시험으로 순서까지 고정했다. 일반 기준으로 만들기에는 한 번 난 좁은 일이다 |
 | 티켓의 인용이 원문에 없었고 손 실행의 명령이 덜 적혔다 | 기각. 셀프 리뷰 브리프의 주장 검증(인용, 근거의 종류)이 잡도록 둔 기준이다 |
 | 보안 리뷰의 보고를 영어로 썼다 | 기각. Stop 훅이 그 자리에서 알려 고쳤다 |
