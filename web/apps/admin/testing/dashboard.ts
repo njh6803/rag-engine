@@ -93,6 +93,13 @@ export function aKnowledgeBase(overrides: Partial<KnowledgeBase> = {}): Knowledg
       tokenizer_version: "1",
       created_at: "2026-11-20T01:00:00Z",
       retired_at: null,
+      reindex_reasons: null,
+      changed_chunking: null,
+      finished_at: null,
+      outcome: null,
+      failed_searchable: null,
+      failed_missing: null,
+      top_failure_code: null,
     },
     reindex_needed: false,
     reindex_reasons: [],
@@ -100,6 +107,7 @@ export function aKnowledgeBase(overrides: Partial<KnowledgeBase> = {}): Knowledg
     groups: [],
     search_blocked: false,
     llm_export_allowed: false,
+    last_reindex: null,
     ...overrides,
   };
 }

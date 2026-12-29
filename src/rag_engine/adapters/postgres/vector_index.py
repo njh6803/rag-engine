@@ -46,6 +46,7 @@ from rag_engine.domain.entities import (
     ChunkLocation,
     DiagnosedHit,
     Document,
+    FailureTally,
     IndexState,
     IndexStateStatus,
     IndexVersion,
@@ -425,6 +426,35 @@ class PostgresVectorIndex:
             )
         )
         return bool(found)
+
+    async def count_unbuilt_failures(self, index_version_id: UUID) -> list[FailureTally]:
+        states = tables.document_index_states
+        chunks = tables.chunks
+        of_document = (
+            chunks.c.document_id == states.c.document_id,
+            chunks.c.index_version_id == index_version_id,
+        )
+        documents = (
+            sa.select(
+                states.c.error_code,
+                sa.exists().where(*of_document).label("searchable"),
+            )
+            .where(
+                states.c.index_version_id == index_version_id,
+                states.c.status == IndexStateStatus.FAILED.value,
+                ~sa.exists().where(*of_document, ~chunks.c.old_settings),
+            )
+            .subquery()
+        )
+        rows = await self._connection.execute(
+            sa.select(documents.c.error_code, documents.c.searchable, sa.func.count()).group_by(
+                documents.c.error_code, documents.c.searchable
+            )
+        )
+        return [
+            FailureTally(None if code is None else ErrorCode(code), searchable, count)
+            for code, searchable, count in rows
+        ]
 
     async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
         chunks = tables.chunks

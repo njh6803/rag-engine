@@ -72,7 +72,6 @@ export function DiagnosticBundleTable({
               bundle={bundle}
               timezone={timezone}
               last={index === items.length - 1}
-              above={index === items.length - 1 && items.length > 1}
               onDelete={onDelete}
               menuOpen={bundle.name === openMenuOf}
             />
@@ -101,15 +100,12 @@ function Row({
   bundle,
   timezone,
   last,
-  above,
   onDelete,
   menuOpen,
 }: {
   readonly bundle: DiagnosticBundle;
   readonly timezone: string;
   readonly last: boolean;
-  /** 줄 끝 메뉴를 단추 위로 연다(표의 마지막 줄). */
-  readonly above: boolean;
   readonly onDelete: (bundle: DiagnosticBundle) => void;
   readonly menuOpen: boolean;
 }) {
@@ -144,7 +140,6 @@ function Row({
           </DownloadLink>
           <BackupMenu
             label={`${row.when} 진단 묶음의 동작`}
-            above={above}
             initiallyOpen={menuOpen}
             onDelete={() => {
               onDelete(bundle);

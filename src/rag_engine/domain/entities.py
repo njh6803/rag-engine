@@ -65,6 +65,54 @@ class ReindexReason(StrEnum):
     NO_CURRENT_VERSION = "no_current_version"
 
 
+class ReindexOutcome(StrEnum):
+    """끝난 재색인의 결과. `switched`는 새 색인으로 바뀐 것이고, `kept`는 새 설정의 조각을 만든
+    문서가 하나도 없어 옛 색인을 그대로 둔 것이다(qdrant-search 명세 "데이터 모델과
+    마이그레이션")."""
+
+    SWITCHED = "switched"
+    KEPT = "kept"
+
+
+class ChunkingField(StrEnum):
+    """재색인 기록이 "바뀐 청킹 설정의 칸"으로 적는 이름. 값은 `ChunkingConfig`의 칸 이름이고 선언
+    순서가 칸의 순서다."""
+
+    STRATEGY = "strategy"
+    MAX_TOKENS = "max_tokens"
+    OVERLAP_TOKENS = "overlap_tokens"
+
+
+@dataclass(frozen=True, slots=True)
+class FailureTally:
+    """한 버전에 실패로 적혔고 새 설정의 조각이 없는 문서를 오류 코드와 검색 여부로 묶은 것.
+    `searchable`은 그 버전에 옛 설정의 조각이 남은 문서다."""
+
+    error_code: ErrorCode | None
+    searchable: bool
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class FailureTotals:
+    """재색인 기록에 적는 실패의 두 수와 가장 많은 오류 코드(실패가 없으면 `None`)."""
+
+    searchable: int
+    missing: int
+    top_code: ErrorCode | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReindexResult:
+    """끝난 재색인의 기록. 끝난 때의 값이라 뒤에 문서를 다시 수집해도 바뀌지 않는다."""
+
+    finished_at: datetime
+    outcome: ReindexOutcome
+    failed_searchable: int
+    failed_missing: int
+    top_failure_code: ErrorCode | None
+
+
 def reindex_reasons_text(reasons: Iterable[ReindexReason]) -> str:
     """재색인 까닭의 말. 준비 명령(`migrate`)이 지식베이스마다 찍는 한 줄과 진단 묶음의 색인
     점검 문장이 같은 글을 쓰게 한 곳에서 짓는다. 까닭 코드를 한국어로 옮기지 않고 쉼표와
@@ -317,7 +365,12 @@ class IndexElements:
 @dataclass(frozen=True, slots=True)
 class IndexVersion:
     """색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다.
-    `knowledge_base_id`가 비면 삭제한 지식베이스의 버전, 곧 주인 없는 버전이다(상태는 `retired`)."""
+    `knowledge_base_id`가 비면 삭제한 지식베이스의 버전, 곧 주인 없는 버전이다(상태는 `retired`).
+
+    `reindex_reasons`와 `changed_chunking`은 재색인을 시작할 때, `reindex_result`는 끝날 때 적는다.
+    지식베이스를 만들 때의 첫 색인과 이 기록이 생기기 전에 끝난 버전은 셋 다 `None`이다. 올릴 때
+    돌고 있던 재색인은 앞의 둘만 `None`이고 결과는 적힌다. 빈 튜플은 `None`과 달리 까닭 없이
+    시작했다는 뜻이다."""
 
     id: UUID
     knowledge_base_id: UUID | None
@@ -331,6 +384,9 @@ class IndexVersion:
     status: IndexVersionStatus
     created_at: datetime
     retired_at: datetime | None
+    reindex_reasons: tuple[ReindexReason, ...] | None = None
+    changed_chunking: tuple[ChunkingField, ...] | None = None
+    reindex_result: ReindexResult | None = None
 
     @property
     def elements(self) -> IndexElements:

@@ -10,6 +10,7 @@ import { RequestFailure } from "../../api/failure";
 import { NO_FILTER } from "../../format/evaluations";
 import { anEvidence, aQuery, aSetDetail, coverageOf } from "../../testing/evaluations";
 import { aKnowledgeBaseId } from "../../testing/ids";
+import { bringIntoView, expectAtTrigger, expectMenuShown } from "../../testing/rowMenus";
 import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
 import { AdminNav } from "./AdminNav";
@@ -141,19 +142,6 @@ function Scene({
   );
 }
 
-/** 열린 메뉴가 화면 안에 모두 들고, 넓은 폭에서는 오른쪽 끝이 단추의 오른쪽 끝에 맞는가. */
-async function expectAtTrigger(canvasElement: HTMLElement, label: string): Promise<void> {
-  const canvas = within(canvasElement);
-  const menu = canvas.getByRole("menu", { name: label }).getBoundingClientRect();
-  const width = document.documentElement.clientWidth;
-  await expect(menu.left).toBeGreaterThanOrEqual(0);
-  await expect(menu.right).toBeLessThanOrEqual(width);
-  if (width >= VIEWPORTS.wide.width) {
-    const trigger = canvas.getByRole("button", { name: label }).getBoundingClientRect();
-    await expect(menu.right).toBeCloseTo(trigger.right, 0);
-  }
-}
-
 const meta = {
   title: "organisms/EvaluationSet",
   parameters: { layout: "fullscreen" },
@@ -240,12 +228,13 @@ export const OneQueryMenu: Story = {
     />
   ),
   play: async ({ canvasElement }) => {
-    const remove = within(canvasElement).getByRole("menuitem", { name: "삭제" });
-    const { left, top, width, height } = remove.getBoundingClientRect();
-    // 잘린 항목의 자리를 짚으면 그 뒤의 요소가 나온다.
-    const shown = document.elementFromPoint(left + width / 2, top + height / 2);
-    await expect(shown).toBe(remove);
-    await expectAtTrigger(canvasElement, "퇴직연금 중도 인출 조건 동작");
+    const canvas = within(canvasElement);
+    const menu = canvas.getByRole("menu");
+    await expectMenuShown(menu);
+    await expectAtTrigger(
+      menu,
+      canvas.getByRole("button", { name: "퇴직연금 중도 인출 조건 동작" }),
+    );
   },
 };
 
@@ -255,8 +244,9 @@ export const SetMenu: Story = {
   render: () => <Scene set={DETAIL} queries={QUERIES} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "평가 세트 동작" }));
-    await expectAtTrigger(canvasElement, "평가 세트 동작");
+    const trigger = canvas.getByRole("button", { name: "평가 세트 동작" });
+    await userEvent.click(trigger);
+    await expectAtTrigger(canvas.getByRole("menu"), trigger);
   },
 };
 
@@ -289,17 +279,14 @@ export const MenuFollowsRow: Story = {
     const canvas = within(canvasElement);
     const trigger = canvas.getByRole("button", { name: "명예퇴직 신청 자격은 무엇인가요? 동작" });
     // 좁은 폭에서는 단추가 화면 아래에 있다. 그대로 누르면 시험 도구가 옮긴 포커스가 화면을 스크롤하고, 뒤따라온 스크롤 이벤트가
-    // 방금 연 메뉴를 닫는다. 그래서 먼저 보이게 한다. 스크롤 이벤트는 requestAnimationFrame 의 콜백보다 먼저 온다.
-    trigger.scrollIntoView({ block: "nearest" });
-    await new Promise((resolve) => {
-      requestAnimationFrame(resolve);
-    });
+    // 방금 연 메뉴를 닫는다. 그래서 먼저 보이게 한다.
+    await bringIntoView(trigger);
     await userEvent.click(trigger);
-    await expectAtTrigger(canvasElement, "명예퇴직 신청 자격은 무엇인가요? 동작");
+    const menu = canvas.getByRole("menu");
+    await expectAtTrigger(menu, trigger);
     if (document.documentElement.clientWidth < VIEWPORTS.wide.width) {
       return;
     }
-    const menu = canvas.getByRole("menu");
     const gap = (): number =>
       menu.getBoundingClientRect().top - trigger.getBoundingClientRect().bottom;
     const [opened, before] = [gap(), trigger.getBoundingClientRect().top];

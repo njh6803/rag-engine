@@ -147,7 +147,17 @@ index_versions = sa.Table(
     sa.Column("status", sa.Text, nullable=False),
     sa.Column("created_at", _timestamp(), nullable=False),
     sa.Column("retired_at", _timestamp()),
+    # 아래 일곱은 재색인 기록이다. 지식베이스를 만들 때의 첫 색인과 기록이 생기기 전에 끝난 버전은
+    # 모두 비어 있다.
+    sa.Column("reindex_reasons", ARRAY(sa.Text)),
+    sa.Column("changed_chunking", ARRAY(sa.Text)),
+    sa.Column("finished_at", _timestamp()),
+    sa.Column("outcome", sa.Text),
+    sa.Column("failed_searchable", sa.Integer),
+    sa.Column("failed_missing", sa.Integer),
+    sa.Column("top_failure_code", sa.Text),
     sa.CheckConstraint("status IN ('building', 'current', 'retired')", name="status"),
+    sa.CheckConstraint("outcome IN ('switched', 'kept')", name="outcome"),
 )
 
 documents = sa.Table(

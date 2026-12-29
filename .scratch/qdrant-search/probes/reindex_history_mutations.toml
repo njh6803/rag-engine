@@ -1,0 +1,103 @@
+# 티켓 03(재색인 기록)의 시험 가운데, 구현 전의 코드에서도 초록이었거나 구현 전에 빨강을 보지 않은 것이 정말 그 동작을 재는지
+# 코드를 깨뜨려 본다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/qdrant-search/probes/reindex_history_mutations.toml
+# 앞의 셋은 RAG_TEST_DATABASE_URL 이 있어야 한다.
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "!admin-storybook-*"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "청킹 설정에 칸을 더하고 바뀐 칸의 이름에는 더하지 않는다"
+tests = ["tests/app/test_reindex_history.py::test_바뀐_청킹_칸의_이름은_청킹_설정의_칸을_빠짐없이_가진다"]
+expect = "red"
+expect_output = ["'separator'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/entities.py"
+old = '''    strategy: str
+    max_tokens: int
+    overlap_tokens: int
+
+
+@dataclass(frozen=True, slots=True)
+class KnowledgeBase:'''
+new = '''    strategy: str
+    max_tokens: int
+    overlap_tokens: int
+    separator: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class KnowledgeBase:'''
+
+[[mutation]]
+name = "바뀌지 않은 청킹 칸까지 바뀐 칸으로 낸다"
+tests = ["tests/app/test_reindex_history.py", "-k", "바뀐_청킹_칸만"]
+expect = "red"
+expect_output = ["Left contains 3 more items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reindex_record.py"
+old = '''for field in ChunkingField if changed[field])'''
+new = '''for field in ChunkingField)'''
+
+[[mutation]]
+name = "새로 만든 지식베이스의 첫 색인을 마지막 재색인으로 본다"
+tests = ["tests/server/test_admin_knowledge_base_create.py::test_생성은_201과_전체_응답을_내고_조회와_같다"]
+expect = "red"
+expect_output = ["} is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''if numbers[version.id] > 1 and version.status'''
+new = '''if numbers[version.id] > 0 and version.status'''
+
+[[mutation]]
+name = "재색인 기록을 20건에서 자르지 않는다"
+runner = "vitest"
+tests = ["apps/admin/format/reindexHistory.test.ts"]
+expect = "red"
+expect_output = ["to have a length of 20 but got 25"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/reindexHistory.ts"
+old = '''const HISTORY_LIMIT = 20;'''
+new = '''const HISTORY_LIMIT = 25;'''
+
+[[mutation]]
+name = "첫 색인을 재색인 기록의 줄로 낸다"
+runner = "vitest"
+tests = ["apps/admin/format/reindexHistory.test.ts"]
+expect = "red"
+expect_output = ["expected [ 3, 2, 1 ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/reindexHistory.ts"
+old = '''version.number > 1 && version.status'''
+new = '''version.number > 0 && version.status'''
+
+[[mutation]]
+name = "까닭 없이 시작한 재색인의 글을 쓰지 않는다"
+runner = "vitest"
+tests = ["apps/admin/format/reindexHistory.test.ts"]
+expect = "red"
+expect_output = ["expected '' to be"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/reindexHistory.ts"
+old = '''    return "직접 시작함";'''
+new = '''    return "";'''
+
+[[mutation]]
+name = "옛 색인을 그대로 둔 마지막 재색인을 실패 건수로만 쓴다"
+runner = "vitest"
+tests = ["apps/admin/format/reindexHistory.test.ts"]
+expect = "red"
+expect_output = ["2건 실패"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/reindexHistory.ts"
+old = '''  if (last.outcome === "kept") {'''
+new = '''  if (last.outcome === "kept" && failed === 0) {'''
