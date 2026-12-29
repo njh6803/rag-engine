@@ -5,6 +5,10 @@
 종료 신호를 기다린다. 알림을 놓치지 않으려고 깨움을 순번으로 센다. 슬롯이 꺼내기를 시작하기 전의
 순번을 기억해 두고, 꺼낼 작업이 없었는데 그사이 순번이 바뀌었으면 기다리지 않고 바로 다시 꺼낸다.
 
+평가와 판정의 작업은 합쳐 한 번에 하나만 돌린다. 슬롯은 꺼내기 전에 그 자리를 먼저 잡고, 자리를
+못 잡은 슬롯은 그 두 종류를 빼고 꺼낸다. 그래서 평가가 오래 돌아도 나머지 슬롯은 색인과 다른 작업을
+계속 맡는다.
+
 종료 신호(`stop`)를 받으면 새 작업을 꺼내지 않고, 진행 중인 작업은 끝낸 뒤 나간다(백업 작업은
 기다리지 않고 그 자리에서 멈춰 `interrupted`로 닫는다). 데이터베이스에
 잠시 닿지 못해 꺼내기나 처리가 일시 실패로 끝나면(`TransientFailure`) 로그를 남기고 다음 반복으로
@@ -13,12 +17,13 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Protocol
 
 from rag_engine.adapters.log_format import log_event
 from rag_engine.app.index_document import IndexDocumentDeps
+from rag_engine.domain.entities import EVALUATION_JOB_KINDS, Job, JobKind
 from rag_engine.domain.errors import TransientFailure
 from rag_engine.worker.processing import process_job
 from rag_engine.worker.schedule_loop import ScheduleDeps, run_schedule_loop
@@ -71,6 +76,23 @@ class _Wakeups:
                 self._waiters.remove(waiter)
 
 
+class _EvaluationSeat:
+    """평가와 판정의 작업을 돌릴 자리 하나. 잡기와 돌려주기 사이에 `await`가 없어 슬롯 둘이 함께
+    잡지 못한다."""
+
+    def __init__(self) -> None:
+        self._taken = False
+
+    def take(self) -> bool:
+        if self._taken:
+            return False
+        self._taken = True
+        return True
+
+    def release(self) -> None:
+        self._taken = False
+
+
 async def serve(
     deps: IndexDocumentDeps,
     config: WorkerConfig,
@@ -85,6 +107,7 @@ async def serve(
     나간다. 일정 확인은 슬롯과 따로 `poll_seconds`마다 돌아서, 슬롯이 모두 긴 작업에 잡혀 있어도
     일정이 시작된다."""
     wakeups = _Wakeups()
+    seat = _EvaluationSeat()
     ready = asyncio.Event()
     listening = asyncio.create_task(listener.run(wakeups.poke, ready))
     listening.add_done_callback(_log_listener_failure)
@@ -109,7 +132,7 @@ async def serve(
         )
         async with asyncio.TaskGroup() as slots:
             for _ in range(config.concurrency):
-                slots.create_task(_slot(deps, config, stop, wakeups))
+                slots.create_task(_slot(deps, config, stop, wakeups, seat))
         log_event(logger, "worker_stopped", worker_id=config.worker_id)
     finally:
         listening.cancel()
@@ -145,17 +168,16 @@ async def _poke_on_stop(stop: asyncio.Event, wakeups: _Wakeups) -> None:
 
 
 async def _slot(
-    deps: IndexDocumentDeps, config: WorkerConfig, stop: asyncio.Event, wakeups: _Wakeups
+    deps: IndexDocumentDeps,
+    config: WorkerConfig,
+    stop: asyncio.Event,
+    wakeups: _Wakeups,
+    seat: _EvaluationSeat,
 ) -> None:
     while not stop.is_set():
         seen = wakeups.sequence
         try:
-            async with deps.unit_of_work.begin() as transaction:
-                job = await transaction.jobs.claim(
-                    config.worker_id, deps.now(), config.lease_seconds
-                )
-            if job is not None:
-                await process_job(deps, job, lease_seconds=config.lease_seconds, stop=stop)
+            if await _claim_and_process(deps, config, stop, seat):
                 continue
         except TransientFailure as failure:
             log_event(
@@ -166,3 +188,36 @@ async def _slot(
                 error_code=failure.code.value,
             )
         await wakeups.wait(seen, config.poll_seconds)
+
+
+async def _claim_and_process(
+    deps: IndexDocumentDeps, config: WorkerConfig, stop: asyncio.Event, seat: _EvaluationSeat
+) -> bool:
+    """작업 하나를 꺼내 처리한다. 꺼낼 작업이 없으면 거짓이다. 평가 자리를 잡았는데 다른 종류의
+    작업을 꺼냈으면 처리하기 전에 자리를 돌려준다."""
+    seated = seat.take()
+    try:
+        excluding = () if seated else EVALUATION_JOB_KINDS
+        job = await _claim(deps, config, excluding)
+        if job is None:
+            return False
+        if seated and job.kind not in EVALUATION_JOB_KINDS:
+            seat.release()
+            seated = False
+        await process_job(deps, job, lease_seconds=config.lease_seconds, stop=stop)
+        return True
+    finally:
+        if seated:
+            seat.release()
+
+
+async def _claim(
+    deps: IndexDocumentDeps, config: WorkerConfig, excluding: Collection[JobKind]
+) -> Job | None:
+    async with deps.unit_of_work.begin() as transaction:
+        return await transaction.jobs.claim(
+            config.worker_id,
+            deps.now(),
+            config.lease_seconds,
+            excluding=excluding,
+        )

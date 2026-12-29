@@ -31,6 +31,8 @@ def _contract_settings() -> Settings:
         data_dir=Path("contract-data"),
         backup_dir=Path("contract-backups"),
         allowed_hosts=["localhost"],
+        qdrant_url="http://127.0.0.1:1",
+        qdrant_api_key="contract",
     )
 
 

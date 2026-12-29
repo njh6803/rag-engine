@@ -40,6 +40,10 @@ ERROR_STATUS: Final[Mapping[ErrorCode, int]] = {
     ErrorCode.KNOWLEDGE_BASE_NAME_TAKEN: 409,
     ErrorCode.MIN_SCORE_REQUIRES_RERANKER: 422,
     ErrorCode.RERANKER_NOT_INSTALLED: 422,
+    ErrorCode.EVALUATION_RUN_NOT_FOUND: 404,
+    ErrorCode.EVALUATION_SET_EMPTY: 409,
+    ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED: 409,
+    ErrorCode.EVALUATION_IN_PROGRESS: 409,
     ErrorCode.KNOWLEDGE_BASE_PROTECTED: 409,
     ErrorCode.JOB_NOT_FOUND: 404,
     ErrorCode.TOKEN_NOT_FOUND: 404,
@@ -106,6 +110,10 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
     ErrorCode.KNOWLEDGE_BASE_NAME_TAKEN: "같은 이름의 지식베이스가 이미 있다",
     ErrorCode.MIN_SCORE_REQUIRES_RERANKER: "최소 점수에는 리랭커가 필요하다",
     ErrorCode.RERANKER_NOT_INSTALLED: "설치에 리랭커 서버가 없다",
+    ErrorCode.EVALUATION_RUN_NOT_FOUND: "평가 실행을 찾을 수 없다",
+    ErrorCode.EVALUATION_SET_EMPTY: "평가 세트에 질의가 없다",
+    ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED: "지식베이스에 현재 색인 버전이 없다",
+    ErrorCode.EVALUATION_IN_PROGRESS: "대기 중이거나 도는 평가가 있다",
     ErrorCode.KNOWLEDGE_BASE_PROTECTED: "지울 수 없는 지식베이스다",
     ErrorCode.JOB_NOT_FOUND: "작업을 찾을 수 없다",
     ErrorCode.TOKEN_NOT_FOUND: "토큰을 찾을 수 없다",
@@ -223,6 +231,20 @@ class TooManyQueriesProblem(_ProblemBase):
     def _code_is_too_many_queries(cls, code: ErrorCode) -> ErrorCode:
         if code is not ErrorCode.TOO_MANY_QUERIES:
             raise ValueError("이 응답의 코드는 too_many_queries 하나다")
+        return code
+
+
+class EvaluationInProgressProblem(_ProblemBase):
+    """409 `evaluation_in_progress` 응답. 삭제를 막는 평가 실행의 UUID를 싣는다(eval-screen 명세
+    "일이 겹칠 때")."""
+
+    run_ids: list[UUID] = Field(description="대기 중이거나 도는 평가 실행의 UUID")
+
+    @field_validator("code")
+    @classmethod
+    def _code_is_evaluation_in_progress(cls, code: ErrorCode) -> ErrorCode:
+        if code is not ErrorCode.EVALUATION_IN_PROGRESS:
+            raise ValueError("이 응답의 코드는 evaluation_in_progress 하나다")
         return code
 
 

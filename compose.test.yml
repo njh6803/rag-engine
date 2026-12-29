@@ -1,7 +1,9 @@
-# 테스트용 PostgreSQL. 검사 러너(tools/run_checks.py)가 서버가 안 보이면 `up -d --wait` 로 띄우고, 손으로 치는
+# 테스트용 PostgreSQL 과 Qdrant. 검사 러너(tools/run_checks.py)가 서버가 안 보이면 `up -d --wait` 로 띄우고, 손으로 치는
 # pytest 는 아래 주소를 RAG_TEST_DATABASE_URL 로 준 개발자가 쓴다.
 #   docker compose -f compose.test.yml up -d --wait
-#   RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test uv run pytest
+#   RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
+#   RAG_TEST_QDRANT_URL=http://127.0.0.1:56333
+#   RAG_TEST_QDRANT_API_KEY=rag-test-qdrant-key
 # 이미지는 운영과 같은 버전이다(ADR 0006, tech.md 테스트 칸). CI 의 python 잡 서비스 컨테이너도 같은 이미지·역할이고,
 # 주소와 이 파일이 맞는지는 tests/tools/test_run_checks_database.py 가 글자로 맞댄다.
 # POSTGRES_USER 는 이미지가 슈퍼유저로 만들어, 02~03 의 템플릿 데이터베이스를 만들 권한이 있다.
@@ -25,6 +27,28 @@ services:
     # 진짜 서버가 TCP 로 뜨기 전에 healthy 가 된다(2026-11-10 러너로 첫 띄움에서 손으로 봤다).
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rag_test -d rag_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  # 시험용 Qdrant(ADR 0046). 이미지는 평가, CI, 단독 compose 와 같은 digest 다
+  # (tests/tools/test_qdrant_image_digest.py). 데이터는 tmpfs 에 두고 키는 시험만의 공개된 값이다.
+  qdrant:
+    image: qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d
+    environment:
+      QDRANT__SERVICE__API_KEY: rag-test-qdrant-key
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__SERVICE__ENABLE_STATIC_CONTENT: "false"
+    ports:
+      - "127.0.0.1:56333:6333"
+    tmpfs:
+      - /qdrant/storage:uid=1000,gid=1000
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/6333; printf "GET /readyz HTTP/1.0\r\n\r\n" >&3; read -r line <&3; [[ $$line == *" 200 "* ]]'
       interval: 1s
       timeout: 3s
       retries: 30

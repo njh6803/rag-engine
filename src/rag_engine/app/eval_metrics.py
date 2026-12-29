@@ -20,11 +20,11 @@ nDCG에서 기대 근거 하나는 처음 닿은 순위에서 한 번만 이득 
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from typing import Final
 
 from rag_engine.app.eval_passages import normalize_text
 from rag_engine.domain.eval_set import DocumentEvidence, Expectation, PassageEvidence
+from rag_engine.domain.evaluation_scores import QueryScore, StageMetrics
 
 # 원천의 이름과 그 원천 안의 키. 문서 하나를 가리킨다.
 type DocumentRef = tuple[str, str]
@@ -77,36 +77,6 @@ def reaches(
     first, last = block_range
     block_pages = pages.get(document, {})
     return any(block_pages.get(ordinal) == expectation.page for ordinal in range(first, last + 1))
-
-
-@dataclass(frozen=True, slots=True)
-class QueryScore:
-    """질의 하나의 단계 점수. `first_rank`는 상위 `TOP_K` 안에서 처음 닿은 순위이고 없으면
-    `None`이다. `reached`는 상위 `TOP_K`가 닿은 서로 다른 기대 근거의 수다.
-    `expected_document_chunks`는 상위 `TOP_K` 가운데 기대 근거의 문서에서 나온 조각의 수다."""
-
-    first_rank: int | None
-    reached: int
-    expected: int
-    ndcg: float
-    ndcg_truncated: bool
-    expected_document_chunks: int
-
-
-@dataclass(frozen=True, slots=True)
-class StageMetrics:
-    """질의 목록과 단계 하나의 지표. 질의 수가 0인 줄은 만들지 않는다(`aggregate`가 `None`)."""
-
-    queries: int
-    hit_at_1: float
-    hit_at_3: float
-    hit_at_5: float
-    hit_at_10: float
-    mrr: float
-    recall: float
-    ndcg_at_10: float
-    ndcg_truncated: int
-    expected_document_ratio_at_10: float
 
 
 def score_query(

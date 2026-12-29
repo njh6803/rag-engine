@@ -37,6 +37,8 @@ from tests.support.eval_world import (
     DATA_DIR_ENV,
     DATABASE_ENV,
     EMBEDDING_ENV,
+    QDRANT_API_KEY_ENV,
+    QDRANT_URL_ENV,
     RERANKER_ENV,
     World,
 )
@@ -302,7 +304,9 @@ def test_평가_도중_버전이_바뀌면_보고서를_쓰지_않고_1이다(
     assert not (tmp_path / "out").exists()
 
 
-@pytest.mark.parametrize("missing", [DATABASE_ENV, DATA_DIR_ENV, EMBEDDING_ENV])
+@pytest.mark.parametrize(
+    "missing", [DATABASE_ENV, DATA_DIR_ENV, EMBEDDING_ENV, QDRANT_URL_ENV, QDRANT_API_KEY_ENV]
+)
 def test_평가_전용_이름이_없으면_제품의_환경이_있어도_돌지_않고_빠진_이름을_알린다(
     world: World,
     tmp_path: Path,
