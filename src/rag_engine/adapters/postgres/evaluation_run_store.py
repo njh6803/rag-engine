@@ -1,5 +1,6 @@
-"""`EvaluationRunStore` 어댑터. 평가 실행과 질의 사본의 표(`eval_runs`, `eval_run_queries`)다
-(eval-screen 명세 "데이터 모델과 마이그레이션", 티켓 09).
+"""`EvaluationRunStore` 어댑터. 평가 실행과 질의 사본과 조각의 줄의 표(`eval_runs`,
+`eval_run_queries`, `eval_run_hits`)다(eval-screen 명세 "데이터 모델과 마이그레이션", 티켓 09, 11).
+
 
 실행을 읽을 때 사본에 든 질의의 수와 결과가 적힌 수를 함께 센다. 지표와 채점 재료, 기대 근거는
 JSON 칸에 도메인의 값 모양 그대로 둔다.
@@ -12,11 +13,17 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from pydantic import TypeAdapter
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
 from rag_engine.domain.errors import ErrorCode
-from rag_engine.domain.evaluation_queries import EvidenceKind, ExpectedEvidence, QueryStyle
+from rag_engine.domain.evaluation_queries import (
+    EvidenceKind,
+    ExpectedEvidence,
+    QueryStyle,
+    TagPresence,
+)
 from rag_engine.domain.evaluation_runs import (
     ACTIVE_RUN_STATUSES,
     DeletionImpact,
@@ -24,20 +31,30 @@ from rag_engine.domain.evaluation_runs import (
     QueryResult,
     QueueCounts,
     RunFilter,
+    RunHit,
     RunMetrics,
     RunOutcome,
     RunOwner,
     RunQuery,
+    RunQueryFilter,
     RunSettings,
     RunStatus,
+    StagePlace,
     Starter,
     StarterKind,
     UnevaluableEvidence,
 )
 from rag_engine.domain.evaluation_scores import MissCause, QueryScore
+from rag_engine.domain.identifiers import new_id
 
 _RUNS: Final = tables.eval_runs.c
 _QUERIES: Final = tables.eval_run_queries.c
+_HITS: Final = tables.eval_run_hits.c
+
+# 조각의 줄에 자리와 점수의 칸이 있는 단계. 칸의 이름이 `<단계>_rank`, `<단계>_score`다. 뒤의
+# 단계부터 적어, 줄을 늘어놓을 때 앞에 둔다.
+_PLACED_STAGES: Final = ("rerank", "fused", "keyword", "vector")
+_FINISHED: Final = (RunStatus.COMPLETED.value, RunStatus.FAILED.value, RunStatus.CANCELLED.value)
 
 _EVIDENCE: Final = TypeAdapter(tuple[ExpectedEvidence, ...])
 _UNEVALUABLE: Final = TypeAdapter(tuple[UnevaluableEvidence, ...])
@@ -131,6 +148,92 @@ def _run_query(row: sa.RowMapping) -> RunQuery:
         fingerprint=row["fingerprint"],
         result=_result(row),
     )
+
+
+def _hit_values(run_query_id: UUID, hit: RunHit) -> dict[str, object]:
+    values: dict[str, object] = {
+        "id": new_id(),
+        "run_query_id": run_query_id,
+        "document_id": hit.document_id,
+        "source_name": hit.source,
+        "document_key": hit.key,
+        "document_name": hit.document_name,
+        "section_path": None if hit.section is None else list(hit.section),
+        "content": hit.text,
+        "matched_evidence": list(hit.matched_evidence),
+    }
+    for stage in _PLACED_STAGES:
+        place = hit.places.get(stage)
+        values[f"{stage}_rank"] = None if place is None else place.rank
+        values[f"{stage}_score"] = None if place is None else place.score
+    return values
+
+
+def _hit(row: sa.RowMapping) -> RunHit:
+    section = row.get("section_path")
+    return RunHit(
+        document_id=row["document_id"],
+        source=row["source_name"],
+        key=row["document_key"],
+        document_name=row["document_name"],
+        section=None if section is None else tuple(section),
+        text=row.get("content"),
+        places={
+            stage: StagePlace(row[f"{stage}_rank"], row[f"{stage}_score"])
+            for stage in _PLACED_STAGES
+            if row[f"{stage}_rank"] is not None
+        },
+        matched_evidence=tuple(row["matched_evidence"]),
+    )
+
+
+def _filtered(query_filter: RunQueryFilter) -> list[sa.ColumnElement[bool]]:
+    conditions: list[sa.ColumnElement[bool]] = []
+    if query_filter.outcome is not None:
+        conditions.append(_QUERIES.outcome == query_filter.outcome.value)
+    if query_filter.style is not None:
+        conditions.append(_QUERIES.style == query_filter.style.value)
+    if query_filter.tag is not None:
+        conditions.append(sa.literal(query_filter.tag) == sa.any_(_QUERIES.tags))
+    if query_filter.presence is TagPresence.UNTAGGED:
+        conditions.append(sa.func.cardinality(_QUERIES.tags) == 0)
+    if query_filter.miss_cause is not None:
+        conditions.append(_QUERIES.miss_cause == query_filter.miss_cause.value)
+    return conditions
+
+
+def _later_than(run_id: UUID, after: UUID) -> sa.ColumnElement[bool]:
+    """`after`의 사본보다 세트 안의 차례가 뒤인 것. 그런 사본이 그 실행에 없으면 아무것도 없다."""
+    anchor = (
+        sa.select(_QUERIES.position)
+        .where(_QUERIES.run_id == run_id, _QUERIES.id == after)
+        .scalar_subquery()
+    )
+    return sa.or_(
+        _QUERIES.position > anchor, sa.and_(_QUERIES.position == anchor, _QUERIES.id > after)
+    )
+
+
+def _expired(finished_before: datetime) -> list[sa.ColumnElement[bool]]:
+    """보관 날수가 지나 지울 실행의 조건. 기준 실행과 짝마다 가장 최근에 끝까지 돈 실행은 남긴다."""
+    runs = tables.eval_runs.alias("latest")
+    latest = (
+        sa.select(runs.c.id)
+        .where(runs.c.status == RunStatus.COMPLETED.value)
+        .ext(distinct_on(runs.c.eval_set_id, runs.c.knowledge_base_id))
+        .order_by(
+            runs.c.eval_set_id,
+            runs.c.knowledge_base_id,
+            runs.c.finished_at.desc(),
+            runs.c.id.desc(),
+        )
+    )
+    return [
+        _RUNS.status.in_(_FINISHED),
+        _RUNS.finished_at <= finished_before,
+        _RUNS.is_baseline.is_(False),
+        _RUNS.id.not_in(latest),
+    ]
 
 
 def _owned_by(
@@ -264,6 +367,98 @@ class PostgresEvaluationRunStore:
                     stage_scores=_SCORES.dump_python(dict(result.scores), mode="json"),
                 )
             )
+
+    async def add_hits(self, run_query_id: UUID, hits: Sequence[RunHit]) -> None:
+        if hits:
+            await self._connection.execute(
+                sa.insert(tables.eval_run_hits), [_hit_values(run_query_id, hit) for hit in hits]
+            )
+
+    async def get_query(self, run_id: UUID, run_query_id: UUID) -> RunQuery | None:
+        rows = await self._connection.execute(
+            sa.select(tables.eval_run_queries).where(
+                _QUERIES.run_id == run_id, _QUERIES.id == run_query_id
+            )
+        )
+        row = rows.mappings().one_or_none()
+        return None if row is None else _run_query(row)
+
+    async def list_query_page(
+        self, run_id: UUID, query_filter: RunQueryFilter, limit: int, after: UUID | None
+    ) -> list[RunQuery]:
+        conditions = [_QUERIES.run_id == run_id, *_filtered(query_filter)]
+        if after is not None:
+            conditions.append(_later_than(run_id, after))
+        rows = await self._connection.execute(
+            sa.select(tables.eval_run_queries)
+            .where(*conditions)
+            .order_by(_QUERIES.position, _QUERIES.id)
+            .limit(limit)
+        )
+        return [_run_query(row) for row in rows.mappings()]
+
+    async def list_hits(self, run_query_id: UUID) -> list[RunHit]:
+        ranks = [tables.eval_run_hits.c[f"{stage}_rank"] for stage in _PLACED_STAGES]
+        rows = await self._connection.execute(
+            sa.select(tables.eval_run_hits)
+            .where(_HITS.run_query_id == run_query_id)
+            .order_by(*(rank.asc().nulls_last() for rank in ranks), _HITS.id)
+        )
+        return [_hit(row) for row in rows.mappings()]
+
+    async def list_reranked_top(self, run_id: UUID, rank_limit: int) -> dict[UUID, list[RunHit]]:
+        columns = [
+            column
+            for column in tables.eval_run_hits.c
+            if column.name not in ("content", "section_path")
+        ]
+        rows = await self._connection.execute(
+            sa.select(*columns)
+            .join(tables.eval_run_queries, _QUERIES.id == _HITS.run_query_id)
+            .where(_QUERIES.run_id == run_id, _HITS.rerank_rank <= rank_limit)
+            .order_by(_HITS.run_query_id, _HITS.rerank_rank)
+        )
+        found: dict[UUID, list[RunHit]] = {}
+        for row in rows.mappings():
+            found.setdefault(row["run_query_id"], []).append(_hit(row))
+        return found
+
+    async def erase_hit_texts(self, document_ids: Sequence[UUID]) -> None:
+        if not document_ids:
+            return
+        erasable = sa.and_(
+            _HITS.document_id.in_(document_ids),
+            sa.or_(_HITS.content.is_not(None), _HITS.section_path.is_not(None)),
+        )
+        held = (
+            sa.select(_QUERIES.run_id)
+            .join(tables.eval_run_hits, _HITS.run_query_id == _QUERIES.id)
+            .where(erasable)
+        )
+        await self._connection.execute(
+            sa.select(_RUNS.id).where(_RUNS.id.in_(held)).order_by(_RUNS.id).with_for_update()
+        )
+        await self._connection.execute(
+            sa.update(tables.eval_run_hits).where(erasable).values(content=None, section_path=None)
+        )
+
+    async def delete_expired(self, finished_before: datetime, limit: int) -> int:
+        conditions = _expired(finished_before)
+        ids = list(
+            await self._connection.scalars(
+                sa.select(_RUNS.id)
+                .where(*conditions)
+                .order_by(_RUNS.id)
+                .limit(limit)
+                .with_for_update()
+            )
+        )
+        if not ids:
+            return 0
+        deleted = await self._connection.scalars(
+            sa.delete(tables.eval_runs).where(_RUNS.id.in_(ids), *conditions).returning(_RUNS.id)
+        )
+        return len(deleted.all())
 
     async def complete(self, run_id: UUID, metrics: RunMetrics, now: datetime) -> None:
         await self._update(

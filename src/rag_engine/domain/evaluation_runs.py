@@ -15,9 +15,14 @@ from uuid import UUID
 
 from rag_engine.domain.entities import JsonValue
 from rag_engine.domain.errors import ErrorCode
-from rag_engine.domain.evaluation_queries import ExpectedEvidence, QueryStyle
+from rag_engine.domain.evaluation_queries import ExpectedEvidence, QueryStyle, TagPresence
 from rag_engine.domain.evaluation_scores import MissCause, QueryScore, StageMetrics
 from rag_engine.domain.evidence_check import EvidenceProblem
+
+# 최소 점수로 거른 뒤의 참고 단계 이름. 리랭크 뒤의 순위에서 점수가 실행에 적은 최소 점수 이상인
+# 줄만 남긴 것이고, 리랭크까지 잰 실행에 최소 점수가 있을 때만 지표에 든다(eval-screen 명세
+# "평가 실행").
+MIN_SCORE_STAGE: Final = "min_score"
 
 
 class RunStatus(StrEnum):
@@ -69,8 +74,8 @@ class RunSettings:
 
 @dataclass(frozen=True, slots=True)
 class RunMetrics:
-    """완료된 실행의 지표 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고, 잰 질의가
-    없는 줄은 들지 않는다."""
+    """완료된 실행의 지표 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`와 참고 단계
+    `MIN_SCORE_STAGE`이고, 잰 질의가 없는 줄은 들지 않는다."""
 
     stages: Mapping[str, StageMetrics]
     styles: Mapping[str, Mapping[str, StageMetrics]]
@@ -116,6 +121,66 @@ class RunQuery:
     evidence: tuple[ExpectedEvidence, ...]
     fingerprint: str
     result: QueryResult | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StagePlace:
+    """조각이 한 단계의 순위에서 놓인 자리(1부터)와 그 단계의 점수."""
+
+    rank: int
+    score: float
+
+
+@dataclass(frozen=True, slots=True)
+class RunHit:
+    """질의 하나의 결과에 든 조각 하나(eval-screen 티켓 11). `places`는 단계의 이름마다의 자리이고
+    그 단계의 후보에 들지 못한 단계는 없다. `matched_evidence`는 이 조각이 닿은 기대 근거의
+    번호(0부터, 질의의 기대 근거 목록에서의 자리)다. 문서를 완전히 지우면 `section`과 `text`가
+    `None`이 된다. `document_id`는 그때의 문서를 가리키는 값이고 지금 문서가 있다는 뜻이 아니다."""
+
+    document_id: UUID
+    source: str
+    key: str
+    document_name: str
+    section: tuple[str, ...] | None
+    text: str | None
+    places: Mapping[str, StagePlace]
+    matched_evidence: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RunQueryFilter:
+    """실행의 질의 목록을 거르는 조건. `None`은 거르지 않는다."""
+
+    outcome: RunOutcome | None = None
+    style: QueryStyle | None = None
+    tag: str | None = None
+    presence: TagPresence = TagPresence.ANY
+    miss_cause: MissCause | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RunQueryView:
+    """실행의 질의 하나와, 그 질의가 가리키는 문서 가운데 지금 있는 것의 UUID."""
+
+    query: RunQuery
+    document_ids: Mapping[tuple[str, str], UUID]
+
+    def document_id_of(self, source: str, key: str) -> UUID | None:
+        """그 원천의 그 키의 문서가 지금 있으면 그 UUID."""
+        return self.document_ids.get((source, key))
+
+
+@dataclass(frozen=True, slots=True)
+class RunQueryDetail(RunQueryView):
+    """질의 하나를 읽을 때의 결과. 조각의 글은 여기에만 든다."""
+
+    hits: tuple[RunHit, ...]
+
+    def hit_document_id(self, hit: RunHit) -> UUID | None:
+        """그 줄의 문서가 지금도 있으면 그 UUID. 지워졌거나 같은 키의 다른 문서가 됐으면 `None`."""
+        current = self.document_id_of(hit.source, hit.key)
+        return current if current == hit.document_id else None
 
 
 @dataclass(frozen=True, slots=True)
