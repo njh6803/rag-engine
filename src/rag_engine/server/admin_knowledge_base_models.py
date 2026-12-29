@@ -223,6 +223,20 @@ class InstallationResponse(BaseModel):
         )
 
 
+class ReindexMissesResponse(BaseModel):
+    """지금 색인 버전을 만든 재색인에서 새 조각을 만들지 못해 지금도 실패인 문서의 수다. 재색인이
+    끝난 뒤에 새로 실패한 문서는 세지 않는다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    searchable: int = Field(description="옛 설정의 조각으로 계속 검색되는 문서 수")
+    missing: int = Field(description="조각이 없어 검색되지 않는 문서 수")
+    missing_by_model: int = Field(
+        description="검색되지 않는 문서 가운데, 임베딩 모델을 바꾼 재색인이라 옛 설정의"
+        " 조각을 쓰지 못한 문서 수. 재색인 뒤에 내용이 바뀐 문서는 세지 않는다"
+    )
+
+
 class KnowledgeBaseResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -315,6 +329,7 @@ class KnowledgeBaseSettingsResponse(BaseModel):
 
 class KnowledgeBaseDetailResponse(KnowledgeBaseResponse, DeletionImpactFields):
     settings: KnowledgeBaseSettingsResponse
+    reindex_misses: ReindexMissesResponse
     index_versions: list[IndexVersionResponse] = Field(
         description="물러난 버전까지 모든 색인 버전. 최근 순"
     )
@@ -335,6 +350,11 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse, DeletionImpactFields):
         return KnowledgeBaseDetailResponse(
             **base.model_dump(),
             **dict(DeletionImpactFields.of_impact(detail.deletion)),
+            reindex_misses=ReindexMissesResponse(
+                searchable=detail.reindex_misses.searchable,
+                missing=detail.reindex_misses.missing,
+                missing_by_model=detail.reindex_misses.missing_by_model,
+            ),
             settings=KnowledgeBaseSettingsResponse(
                 embedding_endpoint=knowledge_base.embedding_endpoint,
                 embedding_model=knowledge_base.embedding_model,
