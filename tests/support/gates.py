@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from rag_engine.adapters.postgres.catalog import PostgresCatalog
 from rag_engine.adapters.postgres.unit_of_work import PostgresTransaction
 from rag_engine.adapters.postgres.vector_index import PostgresVectorIndex
-from rag_engine.domain.entities import Document, IndexVersion
+from rag_engine.domain.entities import Document, IndexVersion, KnowledgeBase
+from rag_engine.domain.ports import LockMode
 
 type Point = Literal[
     "before_archive",
@@ -28,6 +29,7 @@ type Point = Literal[
     "before_version_index",
     "before_knowledge_base_delete",
     "after_version_lock",
+    "before_knowledge_base_lock",
     "after_chunk_copies",
     "after_leftover_delete",
     "after_retire",
@@ -98,6 +100,13 @@ class _GatedCatalog(PostgresCatalog):
     def __init__(self, connection: AsyncConnection, gate: Gate) -> None:
         super().__init__(connection)
         self._gate = gate
+
+    @override
+    async def lock_knowledge_bases(
+        self, knowledge_base_ids: Sequence[UUID], mode: LockMode
+    ) -> list[KnowledgeBase]:
+        await self._gate.pass_through("before_knowledge_base_lock")
+        return await super().lock_knowledge_bases(knowledge_base_ids, mode)
 
     @override
     async def lock_live_index_versions(

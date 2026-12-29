@@ -24,6 +24,37 @@ export function aBackupStatus(warnings: readonly BackupWarning[] = []): BackupSt
   return { warnings: [...warnings], timezone: "Asia/Seoul" };
 }
 
+/** 실패한 문서가 하나도 없는 집계의 칸. */
+function noFailedDocuments(): Dashboard["failed_documents"] {
+  return {
+    searchable: 0,
+    not_searchable: 0,
+    not_searchable_all_by_model: false,
+    reasons: [],
+    other_reason_count: 0,
+    other_document_count: 0,
+  };
+}
+
+/** 실패한 문서 7건. 기본은 조각 나누기를 바꾼 재색인 뒤(보드 8a)다. */
+export function someFailedDocuments(
+  overrides: Partial<Dashboard["failed_documents"]> = {},
+): Dashboard["failed_documents"] {
+  return {
+    ...noFailedDocuments(),
+    searchable: 5,
+    not_searchable: 2,
+    reasons: [
+      { error_code: "embedding_unavailable", documents: 5 },
+      { error_code: "parse_failed", documents: 2 },
+    ],
+    ...overrides,
+  };
+}
+
+/**
+ * 기본값은 실패한 문서 줄이 서지 않는 값이다(`failed_documents` 가 모두 0). 줄을 볼 시험과 견본은 `someFailedDocuments` 로 덮는다.
+ */
 export function aDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   return {
     documents: {
@@ -38,6 +69,7 @@ export function aDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
     chunks: 18902,
     search_latency: { window_hours: 24, count: 340, p50_ms: 182.4, p95_ms: 640.2 },
     backup: aBackupStatus(),
+    failed_documents: noFailedDocuments(),
     ...overrides,
   };
 }
@@ -64,6 +96,7 @@ export function anEmptyDashboard(): Dashboard {
         code: null,
       }),
     ]),
+    failed_documents: noFailedDocuments(),
   };
 }
 
