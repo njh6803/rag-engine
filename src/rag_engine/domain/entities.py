@@ -18,6 +18,9 @@ type JsonValue = None | bool | int | float | str | Sequence[JsonValue] | Mapping
 # `vector` 열의 HNSW 색인이 받는 차원의 상한이다(명세 "데이터 모델과 스키마").
 MAX_EMBEDDING_DIMENSIONS: Final = 2000
 
+# 인증 토큰 이름의 글자 수 상한. 관리 API와 `create-reader-token`이 같이 쓴다.
+TOKEN_NAME_MAX_LENGTH: Final = 200
+
 
 class SourceKind(StrEnum):
     """원천의 종류. 밀어 넣는 원천(`push`)은 클라이언트가 수집 API로 넣고, 가져오는 원천(`pull`)은

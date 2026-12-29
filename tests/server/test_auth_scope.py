@@ -4,6 +4,7 @@
 연결을 닫는 기본은 HTTP 접속으로는 드러나지 않아 가짜 저장소와 가짜 안쪽 앱으로 본다.
 """
 
+from collections.abc import Collection
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -47,6 +48,9 @@ class _OneTokenStore:
         raise NotImplementedError
 
     async def has_live_admin(self, now: datetime) -> bool:
+        raise NotImplementedError
+
+    async def replace_live_readers(self, token: Token, confirmed_ids: Collection[UUID]) -> None:
         raise NotImplementedError
 
 

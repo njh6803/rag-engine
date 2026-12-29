@@ -426,6 +426,12 @@ class SourceAlreadyExistsError(Exception):
     `RagEngineError` 밖에 둔다."""
 
 
+class ReaderTokensChanged(Exception):
+    """이름이 같은 살아 있는 읽기 토큰이 확인한 뒤 저장하기 전에 달라졌다. `TokenStore`의
+    `replace_live_readers`가 아무것도 쓰지 않고 올린다. 오류 코드를 드는 `RagEngineError` 밖에
+    둔다."""
+
+
 class AttemptLostError(Exception):
     """작업 담당 기록의 기한이 끝나 다른 작업자가 가져간 작업의 시도. 작업 행
     조건(`JobQueue.hold_attempt`)이 알린다. 그 시도는 문서에도 작업 행에도 쓰지 않고 버린다. 오류

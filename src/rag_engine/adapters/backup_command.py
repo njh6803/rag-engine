@@ -96,8 +96,8 @@ def note(text: str) -> None:
 
 
 def schema_mismatch_text(found: str | None, head: str) -> str:
-    """데이터베이스의 모양 번호가 이 서버의 번호와 다를 때 알리는 글. 백업을 다루는 명령이 함께
-    쓴다."""
+    """데이터베이스의 모양 번호가 이 서버의 번호와 다를 때 알리는 글. 백업을 다루는 명령과
+    읽기 토큰 명령이 함께 쓴다."""
     return (
         f"데이터베이스의 모양 번호({found or '없음'})가 이 서버의 번호({head})와 다릅니다."
         " 데이터베이스가 더 옛 모양이면 `rag-engine migrate`를 먼저 돌리세요."

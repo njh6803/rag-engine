@@ -174,6 +174,62 @@ async def revoke_token(store: TokenStore, token_id: UUID, now: datetime) -> None
     await store.revoke(token_id, now)
 
 
+class ReaderTokenExists(Exception):
+    """이름이 같은 살아 있는 읽기 토큰이 이미 있다."""
+
+
+class ReaderTokenRestricted(Exception):
+    """이름이 같은 살아 있는 읽기 토큰 가운데 지식베이스 범위나 만료를 정한 것이 있다. 여기서 만드는
+    토큰은 모든 지식베이스를 보고 만료가 없어, 그 토큰을 잇거나 바꾸지 않는다."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReplacedReaderToken:
+    """바꾼 결과. `revoked_count`는 회수한 옛 토큰의 수다."""
+
+    issued: IssuedToken
+    revoked_count: int
+
+
+async def _live_reader_ids(store: TokenStore, name: str, now: datetime) -> frozenset[UUID]:
+    """이름이 글자 그대로 같은 살아 있는 `reader` 토큰의 id. 범위나 만료를 정한 것이 섞여 있으면
+    거절한다."""
+    live = [
+        token
+        for token in await store.list_tokens()
+        if token.name == name
+        and token.role is TokenRole.READER
+        and token.revoked_at is None
+        and (token.expires_at is None or token.expires_at > now)
+    ]
+    if any(token.knowledge_base_ids or token.expires_at is not None for token in live):
+        raise ReaderTokenRestricted
+    return frozenset(token.id for token in live)
+
+
+async def _save_reader_token(
+    store: TokenStore, name: str, confirmed_ids: frozenset[UUID], now: datetime
+) -> IssuedToken:
+    """모든 지식베이스를 보고 만료가 없는 `reader` 토큰을 넣으며 확인한 옛 토큰을 회수한다."""
+    issued = _new_token(name, TokenRole.READER, (), None, now)
+    await store.replace_live_readers(issued.token, confirmed_ids)
+    return issued
+
+
+async def create_reader_token(store: TokenStore, name: str, now: datetime) -> IssuedToken:
+    """이름이 같은 살아 있는 읽기 토큰이 없을 때만 만든다."""
+    if await _live_reader_ids(store, name, now):
+        raise ReaderTokenExists
+    return await _save_reader_token(store, name, frozenset(), now)
+
+
+async def replace_reader_token(store: TokenStore, name: str, now: datetime) -> ReplacedReaderToken:
+    """이름이 같은 살아 있는 읽기 토큰을 모두 회수하고 새로 만든다. 없으면 만들기만 한다."""
+    confirmed_ids = await _live_reader_ids(store, name, now)
+    issued = await _save_reader_token(store, name, confirmed_ids, now)
+    return ReplacedReaderToken(issued, len(confirmed_ids))
+
+
 async def bootstrap_admin_token(store: TokenStore, name: str, now: datetime) -> IssuedToken | None:
     """살아 있는 `admin` 토큰이 하나도 없을 때만 발급한다. 있으면 `None`이다."""
     if await store.has_live_admin(now):

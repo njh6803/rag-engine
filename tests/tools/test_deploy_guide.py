@@ -1194,6 +1194,24 @@ def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
+    """안내의 읽기 토큰 명령 가운데 설치 스크립트에서 잘못 도는 꼴. `-T`가 없으면 표준 출력이
+    터미널인 채 표준 입력을 막았을 때 명령이 돌지 않고, 값을 변수에 받는 명령이 표준 입력을
+    막지 않으면 `curl … | bash` 설치에서 뒤의 줄이 돌지 않은 채 종료 코드 0으로 끝난다. 안내의
+    다른 명령에 있는 `-T`는 세지 않는다."""
+    commands = [line for line in 안내의_명령(files.guide) if "create-reader-token" in line]
+    if not commands:
+        return ["안내의 bash 블록에 create-reader-token 명령이 없다"]
+    problems = [f"`-T`가 없다: {line}" for line in commands if "-T" not in line.split()]
+    captures = [line for line in commands if "$(" in line]
+    if not captures:
+        problems.append("토큰을 변수에 받는 명령이 없다")
+    problems.extend(
+        f"표준 입력을 막지 않는다: {line}" for line in captures if "</dev/null" not in line
+    )
+    return problems
+
+
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
 정합_검사: dict[str, Callable[[묶음_파일], list[str]]] = {
     "인증서 이름": 인증서_이름_어긋남,
@@ -1213,6 +1231,7 @@ def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
     "백업 명령": 백업_명령_어긋남,
     "진단 묶음 볼륨": 진단_묶음_볼륨_어긋남,
     "진단 명령": 진단_명령_어긋남,
+    "읽기 토큰 명령": 읽기_토큰_명령_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
@@ -1553,6 +1572,15 @@ def 진단_명령_어긋남(files: 묶음_파일) -> list[str]:
         'COMMAND_FILE_NAME_SLOT = "<파일 이름>"',
         'COMMAND_FILE_NAME_SLOT = "<이름>"',
     ),
+    (
+        "읽기 토큰 명령",
+        "guide",
+        "exec -T server rag-engine create-reader-token",
+        "exec server rag-engine create-reader-token",
+    ),
+    ("읽기 토큰 명령", "guide", "</dev/null", ""),
+    ("읽기 토큰 명령", "guide", "rag-engine create-reader-token", "rag-engine read-token"),
+    ("읽기 토큰 명령", "guide", "$(docker compose exec -T", "<(docker compose exec -T"),
 )
 
 
