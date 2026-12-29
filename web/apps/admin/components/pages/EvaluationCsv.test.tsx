@@ -277,7 +277,7 @@ describe("새 세트의 올리는 창", () => {
 
     await press(user, dialog, "올리기");
 
-    expect(within(dialog).getByText("올릴 CSV 파일을 고르세요.")).toBeTruthy();
+    expect(within(dialog).getByRole("alert").textContent).toBe("올릴 CSV 파일을 고르세요.");
     expect(server.uploads).toEqual([]);
   });
 
@@ -342,7 +342,7 @@ describe("올린 뒤의 화면", () => {
     ]);
     expect(
       within(dialog).getByText(
-        "문서를 찾지 못한 질의도 저장했습니다. 그 문서가 들어오면 표시가 사라집니다.",
+        "문서를 찾지 못한 질의도 저장했습니다. 그 문서가 들어오고 적은 글귀나 쪽이 문서에 있으면 표시가 사라집니다.",
       ),
     ).toBeTruthy();
   });
@@ -649,6 +649,31 @@ describe("저장하지 않았을 때", () => {
     await press(user, form, "올리기");
 
     expect(await within(form).findByText(/저장됐을 수 있으니/u)).toBeTruthy();
+    await waitFor(() => {
+      expect(server.queryReads.length).toBeGreaterThan(before);
+    });
+  });
+
+  test("서버가 500을 내면 저장됐을 수 있다고 알리고 질의를 다시 읽는다", async () => {
+    const server = openSet();
+    network.use(
+      http.post(api("/admin/evaluation-sets/:set_id/imports"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500, "req-csv1"), { status: 500 }),
+      ),
+    );
+    const user = userEvent.setup();
+    const form = await openAgain(user);
+    await choose(user, form, csv());
+    const before = server.queryReads.length;
+
+    await press(user, form, "올리기");
+
+    const alert = await within(form).findByRole("alert");
+    expect(alert.textContent).toContain(
+      "서버에 문제가 생겨 저장됐는지 알 수 없습니다. 평가 세트의 질의를 확인한 뒤 다시 올리세요.",
+    );
+    expect(alert.textContent).toContain("req-csv1");
+    expect(alert.textContent).not.toContain("잠시 뒤에 다시 하세요");
     await waitFor(() => {
       expect(server.queryReads.length).toBeGreaterThan(before);
     });

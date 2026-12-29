@@ -4,7 +4,13 @@
 
 import { Alert, Button, TextField } from "@rag-engine/ui";
 import { useId, useRef } from "react";
-import type { CsvLine, ImportMode, ImportResult, SetFields } from "../../api/evaluations";
+import {
+  type CsvLine,
+  type ImportMode,
+  type ImportResult,
+  mayHaveSaved,
+  type SetFields,
+} from "../../api/evaluations";
 import { describeFailure, type RequestFailure } from "../../api/failure";
 import type { SetIssues } from "../../format/evaluationForms";
 import {
@@ -28,6 +34,16 @@ const HEAD = "h-row whitespace-nowrap border-b border-border bg-bg px-3 text-sma
 const CELL = "border-b border-border px-3 py-1";
 const UNKNOWN_OUTCOME =
   "서버의 답을 받지 못했습니다. 저장됐을 수 있으니 평가 세트의 질의를 확인한 뒤 다시 올리세요.";
+const SERVER_FAILED =
+  "서버에 문제가 생겨 저장됐는지 알 수 없습니다. 평가 세트의 질의를 확인한 뒤 다시 올리세요.";
+
+/** 창 위에 보일 실패의 문장. 저장됐는지 모르면 서버 코드의 말("다시 하세요") 대신 확인하고 올리라고 적는다. */
+function failureText(failure: RequestFailure, message: string): string {
+  if (failure.problem === null) {
+    return UNKNOWN_OUTCOME;
+  }
+  return mayHaveSaved(failure) ? SERVER_FAILED : message;
+}
 
 /** 창 안의 파일 칸. 고른 파일의 이름과 크기, 고르는 단추다. */
 function FileField({
@@ -83,7 +99,7 @@ function FileField({
         </Button>
       </div>
       {issue === null ? null : (
-        <p id={errorId} className="m-0 text-small text-danger">
+        <p id={errorId} role="alert" className="m-0 text-small text-danger">
           {issue}
         </p>
       )}
@@ -263,7 +279,7 @@ export function CsvUploadDialog({
   onSubmit,
   onClose,
 }: CsvUploadDialogProps) {
-  const described = failure === null ? null : describeFailure(failure);
+  const described = failure === null ? null : { ...describeFailure(failure), source: failure };
   return (
     <Dialog
       title={titleOf(target)}
@@ -282,7 +298,7 @@ export function CsvUploadDialog({
       {described === null ? null : (
         <FailureAlert
           title="CSV를 올리지 못했습니다"
-          message={failure?.problem === null ? UNKNOWN_OUTCOME : described.message}
+          message={failureText(described.source, described.message)}
           requestId={described.requestId}
         />
       )}

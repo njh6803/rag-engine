@@ -10,6 +10,7 @@ import {
   importEvaluationQueries,
   importEvaluationSet,
   type ImportMode,
+  mayHaveSaved,
   type ImportResult,
   type SetFields,
   TooManyQueriesFailure,
@@ -73,7 +74,7 @@ interface Props {
   readonly onDone: (setId: string) => void;
   /** 저장한 뒤 "확인 필요 보기"를 눌렀다. */
   readonly onShowNeedsCheck: (setId: string) => void;
-  /** 답을 받지 못해 저장됐을 수 있다. 아래 화면이 다시 읽는다. */
+  /** 저장됐는지 모른다(`mayHaveSaved`). 아래 화면이 다시 읽는다. */
   readonly onUncertain: () => void;
 }
 
@@ -101,7 +102,7 @@ export function EvaluationCsvUpload({
     if (shown !== null) {
       return;
     }
-    if (found.problem === null) {
+    if (mayHaveSaved(found)) {
       onUncertain();
     }
     // 이름과 설명이 틀린 것은 그 칸에 알리고, 그 밖의 실패는 창 위에 알린다.

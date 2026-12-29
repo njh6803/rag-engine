@@ -438,3 +438,11 @@ export async function previewQueryStyle(query: string): Promise<QueryStyle> {
   }
   return data.style;
 }
+
+/**
+ * 올린 파일이 저장됐는지 모르는 실패다. 답을 받지 못했거나(프록시의 답을 포함해 Problem Details 가 아닌 것) 서버의 5xx 다.
+ * 서버는 저장을 마친 뒤에도 답을 잃거나 500 을 낼 수 있어, 그대로 덧붙이기를 되풀이하면 질의가 두 번 들어간다.
+ */
+export function mayHaveSaved(failure: RequestFailure): boolean {
+  return failure.problem === null || (failure.status !== null && failure.status >= 500);
+}

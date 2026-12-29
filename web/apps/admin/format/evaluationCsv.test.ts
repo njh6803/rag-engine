@@ -140,7 +140,7 @@ describe("올린 뒤의 확인 필요 문장", () => {
     const found = check([{ problem: "document_not_found", query_count: 3 }], 3);
     expect(importedNeedsCheckText(found)).toBe("3건, 문서를 찾지 못함");
     expect(needsCheckNote(found)).toBe(
-      "문서를 찾지 못한 질의도 저장했습니다. 그 문서가 들어오면 표시가 사라집니다.",
+      "문서를 찾지 못한 질의도 저장했습니다. 그 문서가 들어오고 적은 글귀나 쪽이 문서에 있으면 표시가 사라집니다.",
     );
   });
 

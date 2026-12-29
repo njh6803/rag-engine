@@ -163,7 +163,7 @@ export function needsCheckNote(needsCheck: NeedsCheck): string | null {
   }
   const onlyMissing = needsCheck.problems.every((line) => line.problem === "document_not_found");
   return onlyMissing
-    ? "문서를 찾지 못한 질의도 저장했습니다. 그 문서가 들어오면 표시가 사라집니다."
+    ? "문서를 찾지 못한 질의도 저장했습니다. 그 문서가 들어오고 적은 글귀나 쪽이 문서에 있으면 표시가 사라집니다."
     : "확인이 필요한 질의도 저장했습니다. 기대 근거를 수정하거나 문서가 맞춰지면 표시가 사라집니다.";
 }
 
