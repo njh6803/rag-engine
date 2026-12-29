@@ -69,6 +69,7 @@ from rag_engine.domain.entities import (
     ChunkDraft,
     ChunkingConfig,
     ChunkListing,
+    ChunkSummary,
     Document,
     DocumentContent,
     DocumentCounts,
@@ -742,6 +743,13 @@ class VectorIndex(Protocol):
         아무것도 하지 않는다."""
         ...
 
+    async def is_missing_by_model(
+        self, document_id: UUID, index_version_id: UUID, content_hash: str
+    ) -> bool:
+        """그 버전의 목록에 그 문서가 모델 때문에 빠졌다고 적혀 있고, 적을 때의 내용 해시가
+        `content_hash`와 같은지."""
+        ...
+
     async def count_reindex_misses(self, index_version_id: UUID) -> ReindexMisses:
         """그 버전의 목록에 있고 지금 그 버전에서 실패인 문서를 센다. 지운 문서, 지운 원천의 문서,
         지식베이스에서 빠져 색인 상태가 없는 문서는 세지 않고 목록의 줄은 둔다."""
@@ -772,6 +780,10 @@ class VectorIndex(Protocol):
 
     async def count_chunks(self, document_id: UUID, index_version_id: UUID) -> int:
         """그 (문서, 버전)의 조각 수."""
+        ...
+
+    async def summarize_chunks(self, document_id: UUID, index_version_id: UUID) -> ChunkSummary:
+        """그 (문서, 버전)의 조각 수와 옛 설정의 조각이 있는지를 함께 낸다."""
         ...
 
     async def sum_chunks_by_group(

@@ -11,6 +11,7 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from tests.records import NOW
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import (
     FailingRunner,
@@ -31,9 +32,12 @@ from tests.support.reindex import (
 
 from rag_engine.adapters import index_elements
 from rag_engine.adapters.tei import TeiEmbedderPool
+from rag_engine.app.admin_queries import get_document_report
 from rag_engine.app.index_document import index_document
+from rag_engine.app.reingest_document import reingest_document
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.domain.entities import (
+    DocumentNotice,
     DocumentStatus,
     IndexState,
     IndexStateStatus,
@@ -42,6 +46,7 @@ from rag_engine.domain.entities import (
     IngestAction,
 )
 from rag_engine.domain.errors import ErrorCode, PermanentFailure
+from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Embedder, EmbedderFor
 from rag_engine.worker.processing import process_job
 
@@ -201,6 +206,22 @@ async def test_옮겨_담긴_문서를_다시_수집해_성공하면_새_설정�
     assert state is not None and state.status is IndexStateStatus.INDEXED
 
 
+async def test_다시_수집이_성공하면_문서의_옛_설정_한_줄이_사라진다(pipeline: Pipeline) -> None:
+    _, trip = await _reindexed_with_one_failure(pipeline)
+
+    async def notice() -> DocumentNotice | None:
+        return (await get_document_report(pipeline.unit_of_work, trip)).notice
+
+    assert await notice() is DocumentNotice.OLD_SETTINGS
+
+    await reingest_document(pipeline.unit_of_work, trip, request_id=new_id(), now=NOW)
+    # 다시 수집을 기다리는 동안에는 옛 설정의 조각으로 계속 검색된다.
+    assert await notice() is DocumentNotice.OLD_SETTINGS
+
+    await _run_queued(pipeline)
+    assert await notice() is None
+
+
 async def test_새_파서가_읽지_못해도_내용이_그대로인_문서는_앞서_만든_조각이_남는다(
     pipeline: Pipeline,
 ) -> None:
@@ -233,6 +254,23 @@ async def test_원천의_파일이_바뀌었거나_없어진_실패는_해시가
     current = await current_version(pipeline)
     assert await pipeline.chunk_texts(vacation, current) == []
     assert await pipeline.chunk_texts(vacation) == []
+
+
+async def test_모델을_바꾸지_않은_재색인에서_빠진_문서를_모델_때문이라고_하지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    vacation, _ = await _two_documents(pipeline)
+    await set_chunk_tokens(pipeline)
+    await start(pipeline)
+    await _fail_next_parse(pipeline, ErrorCode.SOURCE_CHANGED)
+    await _run_queued(pipeline)
+
+    report = await get_document_report(pipeline.unit_of_work, vacation)
+
+    assert (report.notice, [index.missing_by_model for index in report.indexes]) == (
+        DocumentNotice.NOT_SEARCHABLE,
+        [False],
+    )
 
 
 async def test_모두_실패하면_옛_색인이_남고_만들던_버전은_물러나며_다시_시작할_수_있다(
