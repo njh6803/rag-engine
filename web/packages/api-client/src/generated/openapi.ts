@@ -3414,6 +3414,7 @@ export interface components {
        */
       llm_export_allowed: boolean;
       settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
+      reindex_misses: components["schemas"]["ReindexMissesResponse"];
       /**
        * Index Versions
        * @description 물러난 버전까지 모든 색인 버전. 최근 순
@@ -3833,6 +3834,28 @@ export interface components {
     QueryStylePreviewResponse: {
       /** @description 추정한 문체 */
       style: components["schemas"]["QueryStyle"];
+    };
+    /**
+     * ReindexMissesResponse
+     * @description 지금 색인 버전을 만든 재색인에서 새 조각을 만들지 못해 지금도 실패인 문서의 수다. 재색인이
+     *     끝난 뒤에 새로 실패한 문서는 세지 않는다.
+     */
+    ReindexMissesResponse: {
+      /**
+       * Searchable
+       * @description 옛 설정의 조각으로 계속 검색되는 문서 수
+       */
+      searchable: number;
+      /**
+       * Missing
+       * @description 조각이 없어 검색되지 않는 문서 수
+       */
+      missing: number;
+      /**
+       * Missing By Model
+       * @description 검색되지 않는 문서 가운데, 임베딩 모델을 바꾼 재색인이라 옛 설정의 조각을 쓰지 못한 문서 수. 재색인 뒤에 내용이 바뀐 문서는 세지 않는다
+       */
+      missing_by_model: number;
     };
     /**
      * ReindexOutcome

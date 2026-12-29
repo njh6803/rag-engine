@@ -8999,6 +8999,9 @@
           "settings": {
             "$ref": "#/components/schemas/KnowledgeBaseSettingsResponse"
           },
+          "reindex_misses": {
+            "$ref": "#/components/schemas/ReindexMissesResponse"
+          },
           "index_versions": {
             "items": {
               "$ref": "#/components/schemas/IndexVersionResponse"
@@ -9036,6 +9039,7 @@
           "search_blocked",
           "llm_export_allowed",
           "settings",
+          "reindex_misses",
           "index_versions",
           "installation",
           "reader_token_count"
@@ -9778,6 +9782,33 @@
           "style"
         ],
         "title": "QueryStylePreviewResponse"
+      },
+      "ReindexMissesResponse": {
+        "properties": {
+          "searchable": {
+            "type": "integer",
+            "title": "Searchable",
+            "description": "옛 설정의 조각으로 계속 검색되는 문서 수"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing",
+            "description": "조각이 없어 검색되지 않는 문서 수"
+          },
+          "missing_by_model": {
+            "type": "integer",
+            "title": "Missing By Model",
+            "description": "검색되지 않는 문서 가운데, 임베딩 모델을 바꾼 재색인이라 옛 설정의 조각을 쓰지 못한 문서 수. 재색인 뒤에 내용이 바뀐 문서는 세지 않는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "searchable",
+          "missing",
+          "missing_by_model"
+        ],
+        "title": "ReindexMissesResponse",
+        "description": "지금 색인 버전을 만든 재색인에서 새 조각을 만들지 못해 지금도 실패인 문서의 수다. 재색인이\n끝난 뒤에 새로 실패한 문서는 세지 않는다."
       },
       "ReindexOutcome": {
         "type": "string",
