@@ -33,13 +33,13 @@ open-session 스크립트가 하기도 한다. 이 폴더 가드는 새 훅이 �
 새로 시작하는 것이라 이름을 바꾸는 것이 맞다고 본다.
 
 `self` 는 데스크톱 앱의 세션 도구가 받는다. claude.ai 클라우드 세션의 `set_session_title` 은 `self`
-를 거부했고 세션 ID 로는 바뀌었다(대기열 81, 일지 2026-10-01-05). 그 세션이 ID 를 어디서 얻었는지는
-기록에 없어, 계기 문구는 길을 정하지 않고 ID 를 넘기라고 한다. 실행할 수 없는 지시만 남지 않게,
-찾지 못하면 제목을 두고 사용자에게 알리게 한다. 막다른 길은 적는다. 데스크톱 앱의
-`list_sessions` 는 이 세션을 빼고(도구 설명, open-session 4단계), `get_session` 은 이 세션을 `self`
-로만 가리킨다. 훅 입력의 Claude Code 세션 ID 도 앱의 세션 ID 가 아니다 — 데스크톱에서 트랜스크립트
-파일 이름(`59aeea28-…`)과 `get_session self` 의 `local_0ca607c2-…` 가 달랐다(2026-10-01 손으로
-봤다). 못 보는 것: 클라우드 세션에서 이 세션의 ID 를 얻는 길. 재지 않았다.
+를 거부했고 세션 ID 로는 바뀌었다(대기열 81, agent-os 의 일지 `2026-10-01-05`). 그 ID 는
+`claude-code-remote` 의 `get_session` 을 `session_id` 없이 부르면 나온다(2026-12-29 클라우드 세션
+하나에서 봤다). 실행할 수 없는 지시만 남지 않게, 찾지 못하면 제목을 두고 사용자에게 알리게 한다.
+막다른 길은 적는다. 데스크톱 앱의 `list_sessions` 는 이 세션을 빼고(도구 설명, open-session 4단계),
+`get_session` 은 이 세션을 `self` 로만 가리킨다. 훅 입력의 Claude Code 세션 ID 도 앱의 세션 ID 가
+아니다 — 데스크톱에서 트랜스크립트 파일 이름(`59aeea28-…`)과 `get_session self` 의
+`local_0ca607c2-…` 가 달랐다(2026-10-01 손으로 봤다).
 
 주 체크아웃 미갱신. 워크트리에서 병합한 세션은 앱의 워크트리 가드 때문에 주 체크아웃을 당기지
 못해, 지시문의 '확인할 선행 조건'에 미갱신 한 줄을 남기고 묶음의 첫 지시문이면 '어디서' 줄의
@@ -168,7 +168,8 @@ HEADLESS_MARKER = "AGENT_OS_HEADLESS"
 TITLE_CALL = "`set_session_title` 에 `self` 와"
 TITLE_FALLBACK = (
     "앱이 지은 제목이면 묻지 않고 바뀐다. 도구가 `self` 를 거부하면(클라우드 세션에서 그랬다) 이 "
-    "세션의 ID 를 찾아 `self` 대신 넘기고, 찾지 못하면 제목을 바꾸지 않고 사용자에게 알린다. "
+    "세션의 ID 를 찾아(`claude-code-remote` 의 `get_session` 을 인자 없이 부르면 나온다) `self` "
+    "대신 넘기고, 찾지 못하면 제목을 바꾸지 않고 사용자에게 알린다. "
     "데스크톱 앱의 세션 도구로는 찾지 못한다 — `list_sessions` 는 이 세션을 빼고 `get_session` 은 "
     "이 세션을 `self` 로만 가리킨다."
 )
@@ -229,7 +230,7 @@ def context_for(prompt: str, cwd: str | None = None) -> str | None:
     if branch is None:
         return None
     context = (
-        "next-session 지시문으로 연 새 세션이다. 여는 쪽은 이름을 붙이지 않는다. 다른 일보다 먼저 "
+        "next-session 지시문으로 연 새 세션이다. 다른 일보다 먼저 "
         f"이 세션의 제목을 지시문의 브랜치 이름으로 바꾼다 — {TITLE_CALL} `{branch}`. "
         + TITLE_FALLBACK
     )
@@ -331,8 +332,9 @@ def block_reason_for(prompt: str, cwd: str | None) -> str | None:
     있어, 자동 제출된 세션이 사람이 폴더를 보던 눈 없이 엉뚱한 곳에서 시작한다(PR #65 의
     CodeRabbit).
     모델에게 권하지 않고 막는다. 첫 줄이 "그대로 따른다"라고 말하므로 권고는 그것과 다툰다. 막으면
-    이름도 붙지 않는다 — 붙으면 다음 open-session 이 그 제목을 살아 있다고 보고 열지 않는다. 작업
-    폴더를 모르면(없거나 빈 값) 막는다.
+    이름도 붙지 않는다 — 붙으면 다음 open-session 이 그 제목을 살아 있다고 보고 열지 않는다.
+    클라우드 세션이 연 세션은 여는 쪽이 제목을 미리 주어 막혀도 이름이 있다. 그래서 여는 쪽이 첫
+    답을 보고 열렸는지 가른다(next-session `cloud.md`). 작업 폴더를 모르면(없거나 빈 값) 막는다.
 
     첫 줄이 ps1 의 고정 머리(`<스킬 경로> 를 읽어 그대로 따른다.`)로 시작하는데 표지를 읽지 못해도
     막는다(fail-closed). 쏘는 ps1 은 여는 세션의 작업 폴더 사본이고 이 훅은 받는 세션의
@@ -351,9 +353,10 @@ def block_reason_for(prompt: str, cwd: str | None) -> str | None:
             return None
         return (
             "첫 줄이 스킬 파일을 가리키는데 연 저장소 표지를 읽지 못했다. 이 지시문을 쏜 "
-            "`tools/open_session.ps1` 과 이 훅이 다른 체크아웃의 사본이라 문구가 갈렸을 수 "
-            "있다. 작업 폴더를 확인할 수 없어 이 프롬프트를 막았다. 두 체크아웃의 사본을 맞춘 "
-            "뒤 다시 연다."
+            "`tools/open_session.ps1` 과 이 훅이 다른 체크아웃의 사본이라 문구가 갈렸거나, "
+            "클라우드 세션이 next-session `cloud.md` 의 틀을 옮기다 표지를 빠뜨렸을 수 있다. 작업 "
+            "폴더를 확인할 수 없어 이 프롬프트를 막았다. 두 체크아웃의 사본을 맞추거나 첫 줄을 "
+            "틀대로 고친 뒤 다시 연다."
         )
     root = match.group("root")
     if cwd and _folder_key(root) == _folder_key(cwd):
@@ -479,8 +482,9 @@ def main() -> int:
     # 바이트로 받아 JSON 이 UTF-8 로 풀게 한다.
     payload: HookPayload = json.load(sys.stdin.buffer)
     prompt = payload.get("prompt", "")
-    # 막기는 첫 턴을 보지 않는다. 옮긴 첫 줄은 open-session 만 만들고, 폴더가 다르면 몇 번째 턴이든
-    # 엉뚱한 저장소에서 스킬을 따르게 된다. 막으면 프롬프트가 지워지고 이유는 사람에게만 보인다.
+    # 막기는 첫 턴을 보지 않는다. 옮긴 첫 줄은 세션을 여는 쪽(open-session, 클라우드 세션의
+    # next-session `cloud.md`)만 만들고, 폴더가 다르면 몇 번째 턴이든 엉뚱한 저장소에서 스킬을
+    # 따르게 된다. 막으면 프롬프트가 지워지고 이유는 사람에게만 보인다.
     reason = block_reason_for(prompt, payload.get("cwd"))
     if reason is not None:
         print(json.dumps({"decision": "block", "reason": reason}))
