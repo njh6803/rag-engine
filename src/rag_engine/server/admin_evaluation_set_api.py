@@ -10,6 +10,11 @@
 딸린 질의와 기대 근거, 평가 실행과 평가 일정도 함께 삭제된다. 대기 중이거나 도는 평가가 있으면
 409 `evaluation_in_progress`이고, `GET /evaluation-sets/{set_id}`는 삭제 확인 창이 쓰는 칸을 함께
 낸다.
+
+CSV 셋(명세 "CSV"). `POST /evaluation-sets/imports`는 CSV의 질의를 담은 새 세트를 만들고 201,
+`POST /evaluation-sets/{set_id}/imports`는 `mode`가 `replace`면 지금 질의를 모두 삭제하고 파일의
+질의를 넣고 `append`면 뒤에 더한다. 둘 다 `multipart/form-data`이고 파일은 10MiB까지다(넘으면 413
+`upload_too_large`). `GET /evaluation-sets/{set_id}/export`는 같은 모양의 CSV를 `text/csv`로 낸다.
 """
 
 from collections.abc import Callable
@@ -17,9 +22,16 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, File, Form, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
+from rag_engine.app.evaluation_csv import (
+    CsvImport,
+    ImportMode,
+    export_evaluation_set,
+    import_evaluation_queries,
+    import_evaluation_set,
+)
 from rag_engine.app.evaluation_sets import (
     EvaluationSetReport,
     EvaluationSetSummary,
@@ -31,13 +43,22 @@ from rag_engine.app.evaluation_sets import (
     list_evaluation_sets,
     update_evaluation_set,
 )
+from rag_engine.app.ingest import ensure_within_upload_limit
+from rag_engine.domain.evaluation_csv import CSV_MAX_BYTES
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import EvidenceProblem
-from rag_engine.domain.ports import UnitOfWork
+from rag_engine.domain.ports import QueryStyleEstimator, UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, After, Limit
 from rag_engine.server.admin_evaluation_deletion_models import DeletionImpactFields
 from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.problems import EvaluationInProgressProblem, ProblemDetails
+from rag_engine.server.original_headers import content_disposition
+from rag_engine.server.problems import (
+    CsvInvalidProblem,
+    EvaluationInProgressProblem,
+    ProblemDetails,
+    TooManyQueriesProblem,
+    ValidationProblem,
+)
 
 _NAME_DESCRIPTION = (
     "평가 세트의 이름. 저장하기 전에 다듬는다(NFC, 앞뒤 공백, 이어진 공백). 다듬은 이름은 1자 이상 "
@@ -62,6 +83,20 @@ _NAME_TAKEN: dict[int | str, dict[str, object]] = {
         "description": "같은 이름의 평가 세트가 이미 있다(`evaluation_set_name_taken`)",
     }
 }
+_UPLOAD_PROBLEMS: dict[int | str, dict[str, object]] = {
+    413: {
+        "model": ProblemDetails,
+        "description": "파일이 10MiB를 넘는다(`upload_too_large`)",
+    },
+    422: {
+        "model": CsvInvalidProblem | TooManyQueriesProblem | ValidationProblem | ProblemDetails,
+        "description": "틀린 줄이 있거나(`csv_invalid`, 본문은 `CsvInvalidProblem`) 글자를 읽지 "
+        "못했거나(`csv_not_decodable`) 저장하면 질의 수의 상한을 넘거나(`too_many_queries`) "
+        "입력이 틀렸다(`validation_error`). 어느 때든 아무것도 저장하지 않는다",
+    },
+}
+_FILE_DESCRIPTION = "평가 세트의 CSV. UTF-8이나 CP949이고 10MiB까지다"
+_CSV_MEDIA_TYPE = "text/csv; charset=utf-8"
 
 
 class CreateEvaluationSetRequest(BaseModel):
@@ -255,8 +290,44 @@ class EvaluationSetDetailResponse(EvaluationSetResponse, DeletionImpactFields):
         )
 
 
+class EvaluationSetImportResponse(BaseModel):
+    """CSV를 올린 결과. 수는 모두 올린 파일의 것이다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    evaluation_set: EvaluationSetResponse
+    received_line_count: int = Field(description="머리 줄과 빈 줄을 뺀 줄의 수")
+    query_count: int = Field(description="저장한 질의의 수")
+    evidence_count: int = Field(description="저장한 기대 근거의 수")
+    document_only_evidence_count: int = Field(description="그 가운데 문서만 적은 것의 수")
+    estimated_style_count: int = Field(description="문체를 비워 서버가 추정한 질의의 수")
+    needs_check: NeedsCheckResponse
+
+    @staticmethod
+    def of(imported: CsvImport) -> "EvaluationSetImportResponse":
+        return EvaluationSetImportResponse(
+            evaluation_set=EvaluationSetResponse.of(imported.evaluation_set),
+            received_line_count=imported.received_line_count,
+            query_count=imported.query_count,
+            evidence_count=imported.evidence_count,
+            document_only_evidence_count=imported.document_only_evidence_count,
+            estimated_style_count=imported.estimated_style_count,
+            needs_check=NeedsCheckResponse.of(imported.attention),
+        )
+
+
+async def _read_upload(file: UploadFile) -> bytes:
+    if file.size is not None:
+        ensure_within_upload_limit(file.size, CSV_MAX_BYTES)
+    return await file.read()
+
+
 def build_admin_evaluation_set_router(
-    unit_of_work: UnitOfWork, clock: Callable[[], datetime]
+    unit_of_work: UnitOfWork,
+    estimate_style: QueryStyleEstimator,
+    clock: Callable[[], datetime],
+    *,
+    max_queries: int,
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
@@ -308,5 +379,82 @@ def build_admin_evaluation_set_router(
     async def delete(set_id: UUID) -> Response:
         await delete_evaluation_set(unit_of_work, set_id)
         return Response(status_code=204)
+
+    @router.post(
+        "/evaluation-sets/imports",
+        status_code=201,
+        responses={**_NAME_TAKEN, **_UPLOAD_PROBLEMS},
+        operation_id="import_evaluation_set",
+    )
+    async def import_set(
+        file: Annotated[UploadFile, File(description=_FILE_DESCRIPTION)],
+        name: Annotated[str, Form(description=_NAME_DESCRIPTION)],
+        description: Annotated[
+            str, Form(description="세트의 설명. 500자 이하이고 비어도 된다")
+        ] = "",
+    ) -> EvaluationSetImportResponse:
+        imported = await import_evaluation_set(
+            unit_of_work,
+            estimate_style,
+            name=name,
+            description=description,
+            data=await _read_upload(file),
+            max_queries=max_queries,
+            now=clock(),
+        )
+        return EvaluationSetImportResponse.of(imported)
+
+    @router.post(
+        "/evaluation-sets/{set_id}/imports",
+        responses={**_NOT_FOUND, **_UPLOAD_PROBLEMS},
+        operation_id="import_evaluation_queries",
+    )
+    async def import_queries(
+        set_id: UUID,
+        file: Annotated[UploadFile, File(description=_FILE_DESCRIPTION)],
+        mode: Annotated[
+            ImportMode,
+            Form(
+                description="`replace`면 지금 질의를 모두 삭제하고 파일의 질의를 넣는다. "
+                "`append`면 뒤에 더하고 같은 질의가 있어도 합치지 않는다"
+            ),
+        ],
+    ) -> EvaluationSetImportResponse:
+        imported = await import_evaluation_queries(
+            unit_of_work,
+            estimate_style,
+            set_id,
+            mode=mode,
+            data=await _read_upload(file),
+            max_queries=max_queries,
+            now=clock(),
+        )
+        return EvaluationSetImportResponse.of(imported)
+
+    @router.get(
+        "/evaluation-sets/{set_id}/export",
+        response_class=Response,
+        responses={
+            200: {
+                "description": "BOM이 붙은 UTF-8, CRLF의 CSV. 올리는 파일과 같은 여덟 칸이다",
+                "content": {"text/csv": {"schema": {"type": "string"}}},
+            },
+            **_NOT_FOUND,
+        },
+        operation_id="export_evaluation_set",
+    )
+    async def export_set(set_id: UUID) -> Response:
+        exported = await export_evaluation_set(unit_of_work, set_id)
+        return Response(
+            exported.data,
+            media_type=_CSV_MEDIA_TYPE,
+            headers={
+                "Content-Disposition": content_disposition(
+                    f"{exported.name.replace('/', '_')}.csv"
+                ),
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-store",
+            },
+        )
 
     return router

@@ -12,6 +12,7 @@ import config, {
   VIEWER_HEADERS,
   VIEWER_POLICY,
   VIEWER_SOURCE,
+  EVALUATION_CSV_MAX_MB,
   SERVER_URL_ENV,
   relayRewrites,
   uploadBodyLimitBytes,
@@ -80,8 +81,16 @@ describe("올리기 본문 한도", () => {
   });
 
   test("환경 변수로 받은 상한에 1MiB를 더한다(멀티파트 머리와 칸이 차지하는 몫)", () => {
-    expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: "5" })).toBe(6 * MIB);
+    expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: "50" })).toBe(51 * MIB);
     expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: "500" })).toBe(501 * MIB);
+  });
+
+  test("문서 상한이 평가 세트 CSV 의 상한보다 작아도 CSV 10MiB 는 지나간다", () => {
+    expect(EVALUATION_CSV_MAX_MB).toBe(10);
+    for (const value of ["1", "5", "10"]) {
+      expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: value })).toBe(11 * MIB);
+    }
+    expect(uploadBodyLimitBytes({ [MAX_UPLOAD_ENV]: "11" })).toBe(12 * MIB);
   });
 
   test("환경 변수가 빈 글이면 기본값을 쓴다", () => {
@@ -90,11 +99,12 @@ describe("올리기 본문 한도", () => {
 
   test("서버가 받는 정수 글은 관리자 페이지도 같은 값으로 받는다(서버만 뜨고 이 앱이 죽지 않게)", () => {
     // 서버(`Settings.max_upload_mb`, pydantic)에 넣어 보니 아래 글이 모두 받아졌고 값은 오른쪽과 같았다.
+    // CSV 상한(10)보다 큰 값을 써서 읽은 값이 결과에 드러나게 한다.
     const accepted: readonly (readonly [string, number])[] = [
-      [" 5 ", 5],
-      ["05", 5],
-      ["1.0", 1],
-      ["+5", 5],
+      [" 50 ", 50],
+      ["050", 50],
+      ["20.0", 20],
+      ["+50", 50],
       ["1_000", 1000],
     ];
     for (const [value, mb] of accepted) {

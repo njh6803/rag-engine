@@ -55,19 +55,28 @@ class PostgresEvaluationQueryStore:
         return (await self._connection.execute(statement)).scalar_one()
 
     async def add(self, query: EvaluationQuery) -> None:
+        await self.add_many([query])
+
+    async def add_many(self, queries: Sequence[EvaluationQuery]) -> None:
+        if not queries:
+            return
         await self._connection.execute(
-            sa.insert(tables.eval_queries).values(
-                id=query.id,
-                eval_set_id=query.eval_set_id,
-                position=query.position,
-                query=query.query,
-                style=query.style.value,
-                style_auto=query.style_auto,
-                tags=list(query.tags),
-                fingerprint=query.fingerprint,
-            )
+            sa.insert(tables.eval_queries),
+            [
+                {
+                    "id": query.id,
+                    "eval_set_id": query.eval_set_id,
+                    "position": query.position,
+                    "query": query.query,
+                    "style": query.style.value,
+                    "style_auto": query.style_auto,
+                    "tags": list(query.tags),
+                    "fingerprint": query.fingerprint,
+                }
+                for query in queries
+            ],
         )
-        await self._insert_evidence(query)
+        await self._insert_evidence(queries)
 
     async def get(self, set_id: UUID, query_id: UUID) -> EvaluationQuery | None:
         page = sa.select(tables.eval_queries).where(
@@ -104,11 +113,16 @@ class PostgresEvaluationQueryStore:
         await self._connection.execute(
             sa.delete(tables.eval_evidence).where(_EVIDENCE.query_id == query.id)
         )
-        await self._insert_evidence(query)
+        await self._insert_evidence([query])
 
     async def delete(self, query_id: UUID) -> None:
         await self._connection.execute(
             sa.delete(tables.eval_queries).where(_QUERIES.id == query_id)
+        )
+
+    async def delete_all(self, set_id: UUID) -> None:
+        await self._connection.execute(
+            sa.delete(tables.eval_queries).where(_QUERIES.eval_set_id == set_id)
         )
 
     async def list_set_evidence(self, set_id: UUID) -> list[StoredEvidence]:
@@ -206,7 +220,7 @@ class PostgresEvaluationQueryStore:
             for row in rows.mappings()
         ]
 
-    async def _insert_evidence(self, query: EvaluationQuery) -> None:
+    async def _insert_evidence(self, queries: Sequence[EvaluationQuery]) -> None:
         await self._connection.execute(
             sa.insert(tables.eval_evidence),
             [
@@ -220,6 +234,7 @@ class PostgresEvaluationQueryStore:
                     "passage": evidence.passage,
                     "page": evidence.page,
                 }
+                for query in queries
                 for position, evidence in enumerate(query.evidence)
             ],
         )

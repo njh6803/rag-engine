@@ -39,13 +39,13 @@ expect_output = ["('keyword', False) == ('sentence', True)"]
 file = "src/rag_engine/app/evaluation_queries.py"
 old = '''
         current = await _found(transaction, set_id, query_id)
-        changed = _query(current.id, set_id, current.position, content, style)
+        changed = build_query(current.id, set_id, current.position, content, style)
 '''
 new = '''
         current = await _found(transaction, set_id, query_id)
         if content.style is None and not current.style_auto:
-            style = _Style(current.style, auto=False)
-        changed = _query(current.id, set_id, current.position, content, style)
+            style = StyleChoice(current.style, auto=False)
+        changed = build_query(current.id, set_id, current.position, content, style)
 '''
 
 [[mutation]]

@@ -137,15 +137,15 @@ def normalize_query_content(
 
 
 def checked_query(raw: str) -> str:
-    text = _tidy(raw)
-    if not 1 <= len(text) <= QUERY_MAX_LENGTH or not _storable(text):
+    text = tidy_text(raw)
+    if not 1 <= len(text) <= QUERY_MAX_LENGTH or not is_storable(text):
         raise InvalidQueryValue(("query",), _QUERY_RULE)
     return text
 
 
 def checked_tag(raw: str) -> str:
-    tag = _tidy(raw)
-    broken = "," in tag or len(tag.splitlines()) > 1 or not _storable(tag)
+    tag = tidy_text(raw)
+    broken = "," in tag or len(tag.splitlines()) > 1 or not is_storable(tag)
     if not 1 <= len(tag) <= TAG_MAX_LENGTH or broken:
         raise InvalidQueryValue((), _TAG_RULE)
     return tag
@@ -153,21 +153,21 @@ def checked_tag(raw: str) -> str:
 
 def tidy_filter_tag(raw: str) -> str:
     """목록을 거를 때 적은 꼬리표를 저장한 꼬리표와 같은 꼴로 만든다."""
-    return _tidy(raw)
+    return tidy_text(raw)
 
 
 def checked_evidence(raw: ExpectedEvidence) -> ExpectedEvidence:
     """기대 근거 하나를 다듬는다. 방식에 없는 칸은 버린다."""
     source = raw.source.strip()
-    if not source or not _storable(source):
+    if not source or not is_storable(source):
         raise InvalidQueryValue(("source",), _SOURCE_RULE)
-    if not raw.key or not _storable(raw.key):
+    if not raw.key or not is_storable(raw.key):
         raise InvalidQueryValue(("key",), _KEY_RULE)
     passage: str | None = None
     page: int | None = None
     if raw.kind is EvidenceKind.PASSAGE:
-        passage = _tidy(raw.passage or "")
-        if not 1 <= len(passage) <= PASSAGE_MAX_LENGTH or not _storable(passage):
+        passage = tidy_text(raw.passage or "")
+        if not 1 <= len(passage) <= PASSAGE_MAX_LENGTH or not is_storable(passage):
             raise InvalidQueryValue(("passage",), _PASSAGE_RULE)
     elif raw.kind is EvidenceKind.PAGE:
         page = raw.page
@@ -209,12 +209,13 @@ def _checked_evidence_list(raw: Sequence[ExpectedEvidence]) -> tuple[ExpectedEvi
     return merged
 
 
-def _tidy(raw: str) -> str:
+def tidy_text(raw: str) -> str:
+    """질의, 글귀, 꼬리표를 저장하기 전에 다듬는 방식(NFC, 앞뒤 공백)."""
     return unicodedata.normalize("NFC", raw).strip()
 
 
-def _storable(text: str) -> bool:
-    """PostgreSQL의 text 칸에 담을 수 있는지 본다."""
+def is_storable(text: str) -> bool:
+    """PostgreSQL의 text 칸에 담을 수 있는지(널 문자와 짝 없는 서로게이트가 없는지) 본다."""
     return "\x00" not in text and not any(
         unicodedata.category(char) == _SURROGATE_CATEGORY for char in text
     )

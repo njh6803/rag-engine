@@ -83,6 +83,11 @@ CodeRabbit CLI가 이 클라우드 환경에 없어(`which coderabbit`이 실패
 - CodeRabbit: PR을 연 때에는 무료 리뷰 한도에 걸렸고, 상태는 건너뜀이라 `tools/wait_ci.py`가 "리뷰가 요청되지 않았다"로 끝났다.
 - CI는 `d52a924`에서 `verify`를 비롯한 검사가 모두 SUCCESS였다.
 
+## PR을 연 뒤 `dev`에 병합된 것
+
+- `dev`에 `qdrant-search` 05(PR 322)와 06 CSV(PR 305)가 차례로 병합되어 두 번 합쳤다. 충돌은 대기열 항목 둘, 프로브 README, REST 오퍼레이션 수(94)였다.
+- 06이 먼저 병합되어, 위 "시험"의 못 한 것(CSV를 보낸 뒤의 로그 확인)을 이 PR에서 했다. 티켓 17에 더했던 수용 기준은 지웠다.
+
 ## 회고
 
 후보 8개: 승인 6, 기각 2, 넘김 0. 이 세션에서 반영한 것은 없고 대기열에 적었다.
@@ -90,7 +95,7 @@ CodeRabbit CLI가 이 클라우드 환경에 없어(`which coderabbit`이 실패
 - 승인: 코드를 옮긴 뒤 변이 하나가 초록이 되었고 커밋의 검사는 원문 대조만 했다("시험" 앞의 "다시 돌린 명령과 결과"). 새 항목 `mutation-table-turns-green-unnoticed` 1회차.
 - 승인: 셀프 리뷰의 두 서브에이전트가 스크래치패드의 같은 폴더를 써 결과가 섞였다. 새 항목 `review-subagents-share-scratch-folder` 1회차.
 - 승인: 앞 PR의 병합 뒤 dev CI가 시간을 재는 시험 하나로 빨갰다(머리 절). 만료한 `load-time-assertion-margins`를 잇는 `timing-assert-tests-red-on-dev` 4회차.
-- 승인: CodeRabbit의 한도 거절을 `wait_ci`가 "요청되지 않았다"로 냈다. `wait-ci-coderabbit-file-limit` 12회차.
+- 승인: CodeRabbit의 한도 거절을 `wait_ci`가 "요청되지 않았다"로 냈다. `wait-ci-coderabbit-file-limit` 13회차.
 - 승인: 프로브 독스트링의 거짓 문장과 명령 없는 "손으로 봤다"를 리뷰가 잡았다. `measured-claim-conditions-after-guideline` 50회차.
 - 승인: CSV 로그 확인의 남은 일을 done인 티켓에만 적어 리뷰가 잡았다. `handoff-receiver-unwritten-at-implement` 6회차.
 - 기각: `test_admin_evidence_check`의 흔들림은 harness `evidence-check-log-test-flake`가 이미 고쳤다.
@@ -99,4 +104,4 @@ CodeRabbit CLI가 이 클라우드 환경에 없어(`which coderabbit`이 실패
 ## 다음
 
 - `.scratch/eval-screen/issues/12-baseline-and-comparison-api.md`: 11이 병합되면 막는 것이 없다.
-- 06(CSV)은 PR 305에서 진행 중이다. 06이 병합되면 08이 열린다.
+- 06(CSV)은 PR 305로 병합됐다. 08(CSV 화면)도 막는 것이 없다.

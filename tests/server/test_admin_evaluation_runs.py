@@ -465,7 +465,7 @@ def test_끝까지_돌지_않은_실행의_질의는_읽을_수_없고_없는_�
     )
 
 
-def test_실행의_질의를_읽고_문서에_없는_글귀를_보내도_그_글은_서버_로그에_남지_않는다(
+def test_실행의_질의를_읽고_틀린_글귀와_CSV를_보내도_그_글은_서버_로그에_남지_않는다(
     log_capture: LogCapture, world: World
 ) -> None:
     run_id = _completed_run(world)
@@ -484,7 +484,16 @@ def test_실행의_질의를_읽고_문서에_없는_글귀를_보내도_그_글
     )
 
     assert _code(refused) == (422, "passage_not_in_document")
-    log_capture.events("http_request", count=14)  # 호출 일곱, 호출마다 로그인까지 둘이다.
+    header = "query,group,style,tags,source,key,passage,page"
+    rows = f"{header}\r\n표식질의가 둘,,문장,,docs,a.md,표식글귀나,\r\n"
+    refused_csv = httpx.post(
+        f"{world.server.base_url}{SETS}/imports",
+        headers=logged_in_cookie(world, "bob"),
+        files={"file": ("questions.csv", rows.encode(), "text/csv")},
+        data={"name": "거절 CSV"},
+    )
+    assert _code(refused_csv) == (422, "csv_invalid")
+    log_capture.events("http_request", count=16)  # 호출 여덟, 호출마다 로그인까지 둘이다.
     assert "조각의 글" in str(detail)
     for mark in ("조각의 글", "표식질의가", "표식글귀나"):
         assert mark not in log_capture.text()

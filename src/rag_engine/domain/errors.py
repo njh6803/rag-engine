@@ -9,9 +9,12 @@
 연결 정보가 들 수 있어서다(원칙 V, ADR 0015).
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
+
+from rag_engine.domain.evaluation_csv import CsvLineError
 
 
 class ErrorCode(StrEnum):
@@ -156,11 +159,13 @@ class ErrorCode(StrEnum):
     DIAGNOSTIC_BUNDLE_IN_PROGRESS = "diagnostic_bundle_in_progress"
     DIAGNOSTIC_FOLDER_UNAVAILABLE = "diagnostic_folder_unavailable"
     DIAGNOSTIC_BUNDLE_WRITE_FAILED = "diagnostic_bundle_write_failed"
-    # 평가 세트를 다루는 관리 API의 HTTP 코드 일곱(eval-screen 명세 "관리 API"). 없는 세트면
+    # 평가 세트를 다루는 관리 API의 HTTP 코드 아홉(eval-screen 명세 "관리 API"). 없는 세트면
     # `evaluation_set_not_found`(404), 세트의 이름이 겹치면 `evaluation_set_name_taken`(409)이다.
     # 그 세트에 없는 질의면 `evaluation_query_not_found`(404), 추가한 뒤의 질의 수가 상한을 넘으면
-    # `too_many_queries`(422)다. 끝의 셋(422)은 저장하려는 질의에 새로 적은 기대 근거가 지금
+    # `too_many_queries`(422)다. 다음 셋(422)은 저장하려는 질의에 새로 적은 기대 근거가 지금
     # 문서와 맞지 않을 때다. 문서가 없거나 삭제됐음, 글귀가 문서에 없음, 쪽이 문서에 없음이다.
+    # 끝의 둘(422)은 올린 CSV를 거절한다. 틀린 줄이 있으면 `csv_invalid`, 글자를 읽지 못하면
+    # `csv_not_decodable`이다.
     EVALUATION_SET_NOT_FOUND = "evaluation_set_not_found"
     EVALUATION_SET_NAME_TAKEN = "evaluation_set_name_taken"
     EVALUATION_QUERY_NOT_FOUND = "evaluation_query_not_found"
@@ -185,6 +190,8 @@ class ErrorCode(StrEnum):
     EVIDENCE_DOCUMENT_NOT_FOUND = "evidence_document_not_found"
     PASSAGE_NOT_IN_DOCUMENT = "passage_not_in_document"
     PAGE_NOT_IN_DOCUMENT = "page_not_in_document"
+    CSV_INVALID = "csv_invalid"
+    CSV_NOT_DECODABLE = "csv_not_decodable"
     # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
@@ -290,12 +297,12 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 예순다섯(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# Problem Details 의 `code`로 낼 수 있는 값 예순일곱(그룹을 만들고 고치고 지우는 요청의 코드 셋과
 # 지식베이스를 만드는 요청의 코드 셋과 지식베이스를 삭제하는 요청의 코드 하나를 포함한다).
 # `source_unreadable`은 작업 코드이기도 한데 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가
 # 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자
 # 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업 예약을 다루는 요청의 코드이고, 그 뒤의 넷은
-# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 일곱은 평가 세트를 다루는 요청의 코드이며, 끝의
+# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 아홉은 평가 세트를 다루는 요청의 코드이며, 끝의
 # 다섯은 평가 실행을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
@@ -359,6 +366,8 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND,
         ErrorCode.PASSAGE_NOT_IN_DOCUMENT,
         ErrorCode.PAGE_NOT_IN_DOCUMENT,
+        ErrorCode.CSV_INVALID,
+        ErrorCode.CSV_NOT_DECODABLE,
         ErrorCode.EVALUATION_RUN_NOT_FOUND,
         ErrorCode.EVALUATION_SET_EMPTY,
         ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED,
@@ -563,6 +572,19 @@ class EvidenceRefusedError(RequestError):
     def __init__(self, code: ErrorCode, message: str, *, evidence_index: int) -> None:
         super().__init__(code, message)
         self.evidence_index = evidence_index
+
+
+class CsvInvalidError(RequestError):
+    """CSV에 틀린 줄이 있어 아무것도 저장하지 않았다. 응답은 422 `csv_invalid`이고 틀린 곳의
+    목록(처음 100곳)과 틀린 곳의 수, 틀린 줄의 수를 본문에 싣는다(eval-screen 명세 "CSV")."""
+
+    def __init__(
+        self, *, line_errors: Sequence[CsvLineError], error_count: int, bad_line_count: int
+    ) -> None:
+        super().__init__(ErrorCode.CSV_INVALID, "CSV에 틀린 줄이 있어 저장하지 않았다")
+        self.line_errors = tuple(line_errors)
+        self.error_count = error_count
+        self.bad_line_count = bad_line_count
 
 
 class EvaluationInProgressError(RequestError):

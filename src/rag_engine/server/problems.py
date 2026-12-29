@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from pydantic_core import ErrorDetails
 
 from rag_engine.domain.errors import PROBLEM_ERROR_CODES, TOOL_ERROR_CODES, ErrorCode
+from rag_engine.domain.evaluation_csv import CsvColumn, CsvReason
 
 PROBLEM_MEDIA_TYPE: Final = "application/problem+json"
 
@@ -34,6 +35,8 @@ ERROR_STATUS: Final[Mapping[ErrorCode, int]] = {
     ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND: 422,
     ErrorCode.PASSAGE_NOT_IN_DOCUMENT: 422,
     ErrorCode.PAGE_NOT_IN_DOCUMENT: 422,
+    ErrorCode.CSV_INVALID: 422,
+    ErrorCode.CSV_NOT_DECODABLE: 422,
     ErrorCode.GROUP_NAME_TAKEN: 409,
     ErrorCode.GROUP_NOT_EMPTY: 409,
     ErrorCode.GROUP_PROTECTED: 409,
@@ -106,6 +109,8 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
     ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND: "기대 근거의 문서를 찾을 수 없다",
     ErrorCode.PASSAGE_NOT_IN_DOCUMENT: "기대 근거의 글귀가 문서에 없다",
     ErrorCode.PAGE_NOT_IN_DOCUMENT: "기대 근거의 쪽이 문서에 없다",
+    ErrorCode.CSV_INVALID: "CSV에 틀린 줄이 있다",
+    ErrorCode.CSV_NOT_DECODABLE: "파일의 글자를 읽을 수 없다",
     ErrorCode.GROUP_NAME_TAKEN: "같은 이름의 그룹이 이미 있다",
     ErrorCode.GROUP_NOT_EMPTY: "문서나 원천이 남은 그룹이다",
     ErrorCode.GROUP_PROTECTED: "지울 수 없는 그룹이다",
@@ -266,6 +271,38 @@ class EvidenceRefusedProblem(_ProblemBase):
     def _code_is_evidence_refusal(cls, code: ErrorCode) -> ErrorCode:
         if code not in _EVIDENCE_REFUSAL_CODES:
             raise ValueError(f"기대 근거를 거절하는 코드가 아니다: {code}")
+        return code
+
+
+class CsvLineProblem(BaseModel):
+    """CSV의 틀린 곳 하나. 질의와 글귀 칸의 값은 싣지 않는다. 다만 머리 줄이 없는 파일은 첫 줄의
+    글이 모르는 이름으로 실린다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    line: int = Field(description="파일의 줄 번호(1부터). 여러 줄에 걸친 기록은 시작한 줄이다")
+    column: CsvColumn | None = Field(
+        description="틀린 칸. 줄 전체이거나 머리 줄의 모르는 이름이면 null"
+    )
+    reason: CsvReason = Field(description="까닭. 뒤에 늘 수 있다")
+    value: str | None = Field(
+        description="문체, 쪽, 머리 줄의 모르는 이름의 값(50자까지). 그 밖에는 null"
+    )
+    cells: int | None = Field(description="칸 수가 다른 줄의 칸 수. 그 밖에는 null")
+
+
+class CsvInvalidProblem(_ProblemBase):
+    """422 `csv_invalid` 응답. 올린 CSV의 틀린 곳을 싣는다(eval-screen 명세 "CSV")."""
+
+    line_errors: list[CsvLineProblem] = Field(description="틀린 곳. 파일의 차례대로 처음 100곳까지")
+    error_count: int = Field(description="틀린 곳의 수")
+    bad_line_count: int = Field(description="틀린 곳이 있는 줄의 수")
+
+    @field_validator("code")
+    @classmethod
+    def _code_is_csv_invalid(cls, code: ErrorCode) -> ErrorCode:
+        if code is not ErrorCode.CSV_INVALID:
+            raise ValueError("이 응답의 코드는 csv_invalid 하나다")
         return code
 
 
