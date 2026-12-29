@@ -42,3 +42,26 @@
 - `tests/test_backup_restore_command.py` 23 passed, `tests/tools/test_deploy_guide.py` 14 passed(안내의 문장 하나를 다듬기 전), `BackupsPage.test.tsx` 34 passed.
 - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run lint-imports`가 0으로 끝났다.
 - `uv run python tools/sibling_overlap.py`는 0이었다. 설치 안내를 PR 305와 PR 312도 고친다(번호 겹침 없음).
+
+## PR 직전 리뷰
+
+`coderabbit` 명령이 이 컨테이너에 없어(`command -v coderabbit`이 1) `bug-perf-review` 서브에이전트(버그·성능)와 내장 `/security-review`(보안)로 갈음한다.
+
+### 버그·성능 축 (`bug-perf-review`)
+
+범위: 기준 `3ac91926`, 스테이지한 파일 15개(정답 사진 8장 포함). 지적 0건(유효 0, 오탐 0, 보류 0). pytest, pnpm, docker는 띄우지 않았다고 했다.
+
+- 맞다고 보고된 것: `checklist_lines(None)`을 불러 4번, 5번이 명세의 글과 같음, `rc.1`~`rc.6`에 `create-reader-token` 없음, 들여 쓴 bash 블록도 안내 시험이 읽고 `-T`가 있음, 사진 두 장(`restore-open-320-dark`, `restore-without-backup-1280-light`)에서 더한 두 문장이 잘리지 않음. 리뷰를 마칠 때까지 `restore-open-1280-dark`와 `restore-without-backup-320-light`는 본 세션도 리뷰어도 열지 않았다. 그 뒤에 본 세션이 둘을 열어 여덟 장을 모두 봤고, 잘린 글은 없었다.
+- 참고(지적 아님): 14절의 볼륨 되돌리기 길은 업그레이드한 뒤에 회수한 토큰과 막은 계정이 되살아나고 비밀번호가 돌아간다는 것도 알리지 않는다(리뷰어가 읽고 판단했고 실행하지 않았다). 이 티켓 전부터 없던 글이고 명세는 사라지는 토큰만 요구해 고치지 않았다. 별도 작업으로 제안했다.
+
+### 보안 축 (내장 `/security-review`)
+
+범위: 커밋 `e8fea1af` 하나. 서브에이전트 하나가 봤고 HIGH, MEDIUM 지적이 없어 오탐을 거르는 단계는 돌리지 않았다. 빌드, 시험, docker는 띄우지 않았다고 했다.
+
+- 봤다고 한 것: 명령 글은 고정 문자열이라 끼워 넣을 입력이 없고, 화면 글도 고정 문자열이다. 동작과 인증은 바뀌지 않았다. 일지, 티켓, 시험, 커밋 메시지에 비밀이나 개인 정보가 없다. 사진 여덟 장에는 예시 값만 있다.
+- 따져 보고 지적으로 내지 않은 것: 범위를 정했던 토큰을 `--replace`로 다시 만들면 모든 지식베이스를 보고 만료가 없는 토큰이 된다. `docker compose exec`를 칠 수 있는 운영자만 돌릴 수 있고, 글이 관리자 페이지에서 다시 발급하라고 알린다.
+
+## 커밋
+
+- `e8fea1af`. pre-commit이 모두 통과했다(pytest 1315.4초, 웹 검사 208.1초, pyright 41.6초). 헌법 버전 검사는 볼 파일이 없어 Skipped였다. 첫 시도는 제목이 72자를 넘어 훅이 거절해 줄였다.
+- 커밋 뒤 `git fetch origin`을 쳤고 `origin/dev`는 그대로였다.
