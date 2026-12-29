@@ -4,7 +4,7 @@
 
 **Blocked by:** 11(질의마다 무엇이 올라왔는지 조각의 글까지 저장하고, 지울 때가 되면 지운다)
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] 관리 API 넷(`list_evaluation_pairs`, `get_evaluation_pair`, `set_evaluation_baseline`, `compare_evaluations`)을 명세 "관리 API"의 표대로 연다. 짝은 실행이 하나라도 있는 조합이다. 일정만 있는 짝은 18이 더한다.
 - [ ] 짝 하나의 응답은 기준 실행, 지금 대기 중이거나 도는 평가와 그 진행, 가장 최근에 끝난 실행이 걸린 시간(합친 뒤까지 잰 것과 리랭크까지 잰 것을 따로)을 낸다(스토리 24의 뒷부분). 실행이 없는 짝은 404가 아니라 빈 응답이다. 세트나 지식베이스가 없을 때만 404인 것을 함께 시험한다.

@@ -106,13 +106,16 @@ from rag_engine.domain.evaluation_runs import (
     EvaluationRun,
     QueryResult,
     QueueCounts,
+    RerankScope,
     RunFilter,
     RunHit,
     RunMetrics,
     RunOwner,
+    RunPair,
     RunQuery,
     RunQueryFilter,
     RunSettings,
+    ScoredQuery,
     Starter,
 )
 from rag_engine.domain.evaluation_sets import EvaluationSet
@@ -1721,6 +1724,10 @@ class EvaluationQueryStore(Protocol):
         """세트의 맨 뒤에 붙일 차례."""
         ...
 
+    async def list_fingerprints(self, set_id: UUID) -> list[str]:
+        """세트의 질의마다의 지문. 차례는 정하지 않는다."""
+        ...
+
     async def add(self, query: EvaluationQuery) -> None:
         """질의와 그 기대 근거를 넣는다."""
         ...
@@ -1878,6 +1885,39 @@ class EvaluationRunStore(Protocol):
 
     async def delete(self, run_id: UUID) -> None:
         """실행과 그 질의의 사본을 지운다. 실행 행을 잠근 뒤 끝난 실행에 부른다."""
+        ...
+
+    async def lock_pair(self, eval_set_id: UUID, knowledge_base_id: UUID) -> None:
+        """그 짝의 실행 행을 ID 순으로 `FOR UPDATE`로 잠근다. 기준 표시를 옮기기 전에 부른다."""
+        ...
+
+    async def set_baseline(self, run: EvaluationRun, now: datetime) -> None:
+        """그 실행을 짝의 기준 실행으로 적고 정한 때를 남긴다. 앞의 기준 실행은 표시와 때를
+        비운다. `lock_pair`를 부른 작업 단위에서 부른다."""
+        ...
+
+    async def list_pairs(self) -> list[RunPair]:
+        """실행이 하나라도 있는 짝을 가장 최근에 요청한 실행이 있는 짝부터 낸다."""
+        ...
+
+    async def list_baselines(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
+        """(평가 세트, 지식베이스) 짝들의 기준 실행. 기준이 없는 짝은 결과에 없다."""
+        ...
+
+    async def list_latest_completed(
+        self, pairs: Collection[tuple[UUID, UUID]], *, scope: RerankScope = RerankScope.ANY
+    ) -> list[EvaluationRun]:
+        """짝마다 가장 최근에 끝까지 돈 실행. `scope`가 좁힌 실행 가운데 고른다. 그런 실행이 없는
+        짝은 결과에 없다."""
+        ...
+
+    async def list_active(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
+        """그 짝들의 대기 중이거나 도는 실행을 요청한 차례로 낸다."""
+        ...
+
+    async def list_scored_queries(self, run_ids: Collection[UUID]) -> dict[UUID, list[ScoredQuery]]:
+        """실행의 UUID마다 질의 사본의 지문과 결과를 세트 안의 차례로 낸다. 사본이 없는 실행은
+        결과에 없다."""
         ...
 
     async def count_waiting_ahead(self, run: EvaluationRun) -> int:

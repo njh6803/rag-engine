@@ -1,0 +1,63 @@
+# 2026-12-29 eval-screen 12: 실행 하나를 기준으로 정하고 두 실행을 견준다
+
+## 구현하며 정한 것
+
+- 짝의 목록은 쪽을 나누지 않고 모두 낸다. 그림 `eval`에 "더 보기" 단추가 없고, 명세의 쪽 나눔 문장("목록의 쪽 나누기는 지금의 관리 API와 같다")이 든 예는 질의 목록과 실행 목록이다.
+- 최소 점수로 거른 참고 단계의 오르내림은 실행 하나의 응답에만 있다. 다시 계산하려면 조각의 줄까지 읽어야 해서, 실행 목록과 짝의 응답에는 싣지 않았다.
+- 실행 하나의 응답에 `evaluation_set_changed`를 더했다. 티켓 14의 "세트의 상태"가 쓴다.
+- 기준인지(`is_baseline`)는 응답에 싣고, 기준으로 정한 때(`baseline_set_at`)는 저장만 한다. 그 값을 읽는 것은 둘째 묶음의 떨어짐 판정이다.
+- 기준과 견준 지표를 두 곳에서 다시 계산하므로, 작업자가 지표를 만드는 코드를 `app/evaluation_scoring.py`로 옮겨 함께 쓴다.
+- 비교에서 한쪽만 잰 단계를 물으면 422 `validation_error`이고, 오류의 자리는 쿼리의 `stage`다.
+- 지표 요약의 꼬리표 묶음에 "꼬리표 없음"이 없는 것은 티켓 14의 Comments에 넘겼다.
+
+## 시험
+
+- 새 시험 파일은 `tests/app/test_evaluation_baseline.py`, `test_evaluation_comparison.py`, `test_evaluation_pairs.py`, `tests/server/test_admin_evaluation_pairs.py`다.
+- 앱 시험은 구현 전에 실패를 봤다(모듈이 없어 실패). 서버 시험은 구현 뒤에 썼다. 그래서 `.scratch/eval-screen/probes/baseline_and_comparison_mutations.toml`의 변이 12개가 모두 시험을 실패시키는 것을 `tools/mutate.py`로 봤다.
+- 목록을 읽는 시간은 `.scratch/eval-screen/probes/pair-list-time/`이 잰다. 값과 사용자의 답은 아래 "목록을 읽는 시간"에 적는다.
+
+## 셀프 리뷰
+
+### 표준 축 보고 (요지)
+
+1. Major: `uv run python tools/check_instructions.py`가 1로 끝난다. `bool | None` 세 곳(`evaluation_run_store.py`의 `list_latest_completed`, `ports.py`의 같은 인자, `evaluation_runs.py`의 `_set_changed` 반환).
+2. Minor: 키워드 전용 플래그(`with_min_score`, `filtered`)도 쪼개야 한다.
+3. Minor: 프로브 README에 `pair-list-time`과 변이 표의 줄이 없다.
+4. Minor: 비교의 `stage` 설명이 "둘 다 잰 가장 뒤의 단계"인데 참고 단계가 있으면 기본값은 `rerank`다.
+5. Nit: `EvaluationPairResponse`의 "실행이 없는 짝은 모두 비어 있다"는 ID 두 칸이 차 있어 틀리다.
+6. Nit: `evaluation_scoring.py`의 "참고 단계는 저장하지 않으므로"가 넓다(지표 요약에는 저장된다).
+7. Minor(냄새): 마지막 단계를 고르는 지식이 `admin_evaluation_pair_models.py`에 따로 있다.
+8. Nit(냄새): `_key`와 `_pair` 중복, "찾을 수 없다" 문구 중복, 짝 열쇠의 타입, 라우터의 단계 `Literal`, `completed_run`의 자리.
+
+### 명세 축 보고 (요지)
+
+Critical 0, Major 0, Minor 3, Nit 2다. 범위 밖의 동작은 없다고 보고했다.
+
+1. Minor: `stage=min_score` 비교가 성공하는 길과 한쪽만 낸 길을 밟는 시험이 없다.
+2. Minor: 지식베이스가 다르면 "색인 버전 1 → 1" 줄이 나온다(재현했다고 보고). 명세는 다른 것만 줄로 보인다.
+3. Minor: 참고 단계의 차이를 읽는 도중 그 실행이 삭제되면 조각의 줄이 비어 0점으로 센다(재현했다고 보고). 저장은 되지 않고 다시 읽으면 사라진다.
+4. Nit: 프로브가 넣는 지표 요약에 문체와 꼬리표 묶음이 비어 실제 요약보다 작다.
+5. Nit: `evaluation_scoring.py`의 "참고 단계는 저장하지 않으므로"가 넓다(표준 축 6과 같다).
+
+### 고친 것
+
+- 표준 1: `rerank: bool | None`을 열거 `RerankScope`로 바꾸고, `_set_changed`는 `bool`을 내는 `_differs_from_set`으로 바꿨다.
+- 표준 2: `with_min_score`를 없애고 목록용 `baseline_comparisons`와 실행 하나용 `baseline_comparison`으로 갈랐다. `filtered`는 `_stored_queries`와 `_filtered_queries`로 갈랐다.
+- 표준 3: 프로브 README에 두 줄을 더했다.
+- 표준 4: `stage` 설명과 `compare_evaluations`의 독스트링을 "참고 단계를 뺀 가장 뒤의 것"으로 고쳤고, 시험이 그 갈래를 본다.
+- 표준 5, 6(명세 5): 두 문장을 좁혀 고쳤다.
+- 표준 7과 8의 일부: 마지막 단계를 `last_stage` 하나로 고르고, `pair_of`와 "찾을 수 없다" 문구를 함께 쓴다.
+- 명세 1: 참고 단계를 둘 다 낸 비교와 한쪽만 낸 비교를 시험에 더했다.
+- 명세 2: 색인 버전은 보이는 번호가 다를 때만 줄로 낸다(지식베이스가 같으면 UUID도 본다). 지식베이스가 다르고 번호가 같으면 "같은 조건"에 색인 버전이 든다. 이 판단은 PR 본문에 적는다.
+- 명세 3: 조각의 줄을 읽은 뒤에 실행이 남아 있는지 다시 본다. 고치기 전에 시험이 실패하는 것을 봤다(적중률@5의 차이가 +1.0이었다).
+- 명세 4: 프로브의 머리 주석에 넣는 요약이 실제보다 작다고 적었다.
+
+### 남긴 것
+
+- 표준 8의 나머지(짝 열쇠의 이름 붙은 타입, 라우터의 단계 `Literal`, `completed_run`의 자리): 냄새 지적이고 동작이 바뀌지 않는다. `Literal`은 계약 파일에 값 목록을 싣기 위한 것이다.
+
+### 다시 돌린 것
+
+- `ruff check`, `ruff format`, `pyright`, `lint-imports`, `tools/check_instructions.py`, `tools/check_type_escapes.py`가 통과했다.
+- 평가, 계약, 권한 시험 203건이 통과했다(변이 표를 고치기 전).
+- 변이 14개가 모두 기대대로다.
