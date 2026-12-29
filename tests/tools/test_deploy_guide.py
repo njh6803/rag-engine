@@ -1666,8 +1666,8 @@ def 폐쇄망_어긋남(guide: str, compose: str) -> list[str]:
         re.findall(r"^  ([a-z]+):\n    image: (rag-engine-offline/\S+)$", guide, flags=re.MULTILINE)
     )
     images = 바깥_이미지(compose)
-    if len(images) != 3:
-        problems.append(f"바깥 이미지가 셋이 아니다: {len(images)}")
+    if len(images) != 4:
+        problems.append(f"바깥 이미지가 넷이 아니다: {len(images)}")
     save_lines = [line for line in commands if line.startswith("IMAGES=")]
     local_names: dict[str, str] = {}
     for image in images:
@@ -1686,7 +1686,7 @@ def 폐쇄망_어긋남(guide: str, compose: str) -> list[str]:
         if not any(name in line for line in save_lines):
             problems.append(f"담는 목록(IMAGES)에 로컬 이름이 없다: {name}")
     outside = 서비스의_바깥_이미지(compose)
-    expected = {"proxy", "postgres", "embedding", "reranker"}
+    expected = {"proxy", "postgres", "embedding", "reranker", "qdrant"}
     if set(outside) != expected:
         problems.append(f"바깥 이미지를 쓰는 서비스가 {sorted(expected)} 가 아니다")
     if set(override) != expected:

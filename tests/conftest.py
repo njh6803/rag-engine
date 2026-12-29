@@ -49,7 +49,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.harness import LogCapture, RunningServer, replace_database
 from tests.support.pipeline import Pipeline, build_pipeline
 from tests.support.round_trip import RoundTrip, wire_stubs
-from tools.run_checks import TEST_DATABASE_ENV, database_problem
+from tools.run_checks import (
+    TEST_DATABASE_ENV,
+    TEST_QDRANT_API_KEY_ENV,
+    TEST_QDRANT_URL_ENV,
+    database_problem,
+    qdrant_problem,
+)
 
 from rag_engine.adapters import kiwi
 from rag_engine.adapters.postgres.bootstrap import issue_bootstrap_token, migrate_database
@@ -122,6 +128,21 @@ def database_url() -> str:
     return os.environ[TEST_DATABASE_ENV]
 
 
+@pytest.fixture(scope="session")
+def qdrant_url() -> str:
+    """시험용 Qdrant의 주소(`RAG_TEST_QDRANT_URL`). `database_url`과 같이, 주소나 키가 없거나 서버가
+    답하지 않으면 skip이 아니라 실패한다(원칙 I)."""
+    problem = qdrant_problem(os.environ)
+    if problem is not None:
+        pytest.fail(problem, pytrace=False)
+    return os.environ[TEST_QDRANT_URL_ENV]
+
+
+@pytest.fixture(scope="session")
+def qdrant_api_key(qdrant_url: str) -> str:
+    return os.environ[TEST_QDRANT_API_KEY_ENV]
+
+
 def _create_database(admin_url: str, name: str, template: str | None = None) -> None:
     query = sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name))
     if template is not None:
@@ -150,6 +171,9 @@ def build_test_settings(database_url: str, data_dir: Path, **overrides: object) 
         # 않는다(설정 객체는 경로만 든다. 기동 때 쓸 수 있는지 보는 것은 관리 명령의 일이다).
         "backup_dir": data_dir.with_name(f"{data_dir.name}-backups"),
         "allowed_hosts": ["localhost"],
+        # 듣는 것이 없는 포트다. Qdrant에 닿지 않아도 서버가 뜨는 것을 서버 시험이 함께 본다.
+        "qdrant_url": "http://127.0.0.1:1",
+        "qdrant_api_key": "test-qdrant-key",
         "default_embedding_url": "http://tei:80",
         "default_reranker_url": "http://reranker:80",
         **overrides,
@@ -387,9 +411,10 @@ def _apply_command_environment(
     database_url: str, monkeypatch: pytest.MonkeyPatch, work_dir: Path
 ) -> None:
     """관리 명령은 환경 변수와 작업 폴더의 `.env`를 읽는다. 개발자 셸의 `RAG_*`와 `.env`가 시험을
-    바꾸지 못하게 지우고 빈 작업 폴더에서 돈다(시험이 쓰는 `RAG_TEST_DATABASE_URL`은 남긴다)."""
+    바꾸지 못하게 지우고 빈 작업 폴더에서 돈다(시험이 쓰는 `RAG_TEST_*` 주소와 키는 남긴다)."""
+    kept = (TEST_DATABASE_ENV, TEST_QDRANT_URL_ENV, TEST_QDRANT_API_KEY_ENV)
     for name in [name for name in os.environ if name.startswith("RAG_")]:
-        if name != TEST_DATABASE_ENV:
+        if name not in kept:
             monkeypatch.delenv(name)
     monkeypatch.chdir(work_dir)
     monkeypatch.setenv("RAG_DATABASE_URL", database_url)
@@ -399,6 +424,8 @@ def _apply_command_environment(
     backup_dir.mkdir()
     monkeypatch.setenv("RAG_BACKUP_DIR", str(backup_dir))
     monkeypatch.setenv("RAG_ALLOWED_HOSTS", "localhost")
+    monkeypatch.setenv("RAG_QDRANT_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("RAG_QDRANT_API_KEY", "test-qdrant-key")
     monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", "http://tei:80")
 
 

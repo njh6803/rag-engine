@@ -17,17 +17,17 @@ import {
   Progress,
   Switch,
 } from "@rag-engine/ui";
-import { type ReactNode, useId, useLayoutEffect, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { AccountCreation, AccountRow, IssuedLink } from "../../api/accounts";
 import { describeFailure } from "../../api/failure";
 import { clock, count, fullTime } from "../../format/time";
-import { type PopupMenu, usePopupMenu } from "../../hooks/usePopupMenu";
+import { usePopoverPlacement } from "../../hooks/usePopoverPlacement";
+import { usePopupMenu } from "../../hooks/usePopupMenu";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { ScrollRegion } from "../molecules/ScrollRegion";
 import { CreateAccountDialog } from "./CreateAccountDialog";
 import { DisableAccountDialog } from "./DisableAccountDialog";
-import { MENU_EDGE, menuTop } from "./menuPlacement";
 import { PasswordLinkDialog } from "./PasswordLinkDialog";
 
 /** 단계의 화면 이름. 계약의 값 둘에 하나씩 맞는다. */
@@ -357,44 +357,6 @@ function itemsOf(
       },
     },
   ];
-}
-
-/**
- * 열린 메뉴를 표 영역 위의 맨 위 층(popover)으로 올려 단추 바로 아래 오른쪽 끝에 맞춘다. 표를 감싼 영역(`ScrollRegion`)은 가로로
- * 밀리려고 `overflow` 를 가져서, 메뉴를 영역 안에 두면 마지막 줄 근처에서 영역 아래로 삐져나온 항목이 잘렸다. popover 는 조상의
- * `overflow` 에 잘리지 않고 문서의 DOM 자리(`rootRef` 의 후손)를 지켜서 메뉴 밖 누르기 판정은 그대로다. popover 를 모르는
- * 환경(jsdom)에서는 메뉴가 제자리에 그려지고, 스크롤하거나 창 크기가 바뀌면 단추에서 떨어지므로 닫는다.
- */
-function usePopoverPlacement(menu: PopupMenu): void {
-  const { open, triggerRef, menuRef, close } = menu;
-  useLayoutEffect(() => {
-    const element = menuRef.current;
-    const trigger = triggerRef.current;
-    if (!open || element === null || trigger === null || !("showPopover" in element)) {
-      return;
-    }
-    const at = trigger.getBoundingClientRect();
-    // 속성은 여기서 붙인다. JSX 에 두면 popover 를 모르는 환경에서도 속성만으로 메뉴가 숨는다.
-    element.popover = "manual";
-    element.showPopover();
-    element.style.inset = "auto";
-    // 단추 아래에 메뉴가 들어갈 자리가 모자라면 위로 올리고, 위도 모자라면 화면 안으로 조인다(`menuPlacement`). 열려 있는
-    // 동안은 스크롤하면 닫히므로 화면 밖으로 나간 항목은 스크롤로 꺼낼 수 없다.
-    const height = element.getBoundingClientRect().height;
-    element.style.top = `${String(menuTop(at, height, window.innerHeight))}px`;
-    // 좁은 폭에서 단추가 표 영역 안에서 화면 밖으로 밀려 있어도 메뉴는 화면 안에 머문다.
-    const right = Math.max(MENU_EDGE, document.documentElement.clientWidth - at.right);
-    element.style.right = `${String(right)}px`;
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      if (element.matches(":popover-open")) {
-        element.hidePopover();
-      }
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open, triggerRef, menuRef, close]);
 }
 
 /**

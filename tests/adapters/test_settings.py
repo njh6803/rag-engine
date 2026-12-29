@@ -17,6 +17,8 @@ REQUIRED = {
     "RAG_DATA_DIR": "/data",
     "RAG_BACKUP_DIR": "/backups",
     "RAG_ALLOWED_HOSTS": "rag.example.org",
+    "RAG_QDRANT_URL": "http://qdrant:6333",
+    "RAG_QDRANT_API_KEY": "qdrant-key",
 }
 
 JUDGE_FIELDS = {
@@ -88,7 +90,7 @@ def required_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(name, value)
 
 
-def test_필수_넷만_주면_나머지는_명세의_기본값이다(required_environment: None) -> None:
+def test_필수_여섯만_주면_나머지는_명세의_기본값이다(required_environment: None) -> None:
     settings = Settings(_env_file=None)
 
     assert settings.database_url == "postgresql://u:p@db:5432/rag"
@@ -482,3 +484,44 @@ def test_도구_앞머리가_낱말의_JSON_목록이_아니면_시작하지_않
     # 입력 값을 메시지에 싣지 않는다(칸 이름과 오류 종류만 싣는다).
     assert "RAG_PG_TOOLS_PREFIX" in str(caught.value)
     assert value not in str(caught.value)
+
+
+# ------------------------------------------------ Qdrant 비밀 키
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "two words", " leading", "trailing ", "비밀키", "key\twith-tab", "line\nbreak", "é"],
+)
+def test_Qdrant_비밀_키가_비었거나_HTTP_머리에_실을_수_없으면_까닭을_적고_값은_싣지_않는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, value: str
+) -> None:
+    monkeypatch.chdir(tmp_path)  # `load_settings`는 작업 폴더의 `.env`도 읽는다
+    monkeypatch.setenv("RAG_QDRANT_API_KEY", value)
+
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings()
+
+    message = str(caught.value)
+    assert "RAG_QDRANT_API_KEY" in message
+    assert "HTTP 머리" in message
+    if value.strip():
+        assert value.strip() not in message
+
+
+def test_Qdrant_비밀_키는_보이는_ASCII_글자를_모두_받는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    visible = "".join(chr(code) for code in range(0x21, 0x7F))
+    monkeypatch.setenv("RAG_QDRANT_API_KEY", visible)
+
+    assert Settings(_env_file=None).qdrant_api_key == visible
+
+
+def test_Qdrant_비밀_키는_비밀_파일로도_읽는다(
+    required_environment: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("RAG_QDRANT_API_KEY")
+    (tmp_path / "RAG_QDRANT_API_KEY").write_text("key-from-file\n", encoding="utf-8")
+
+    assert Settings(_env_file=None, _secrets_dir=tmp_path).qdrant_api_key == "key-from-file"

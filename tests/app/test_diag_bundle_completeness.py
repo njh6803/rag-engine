@@ -330,6 +330,8 @@ def _real_settings_report(monkeypatch: pytest.MonkeyPatch) -> SettingsReport:
         "RAG_DATA_DIR": "/data",
         "RAG_BACKUP_DIR": "/backups",
         "RAG_ALLOWED_HOSTS": "rag.example.org",
+        "RAG_QDRANT_URL": "http://qdrant:6333",
+        "RAG_QDRANT_API_KEY": "test-qdrant-key",
         "RAG_PG_TOOLS_PREFIX": f'["{MARKER}"]',
         "RAG_DEFAULT_EMBEDDING_URL": f"http://user:{MARKER}@embedding:8080/path?token={MARKER}",
         "RAG_ADMIN_PAGE_URL": f"http://admin:{MARKER}@admin:3000/path?token={MARKER}",
@@ -387,7 +389,12 @@ async def test_표지를_심은_다_찬_묶음의_글에_표지가_없다(monkey
     assert by_name["RAG_DEFAULT_EMBEDDING_URL"]["value"] == "embedding:8080"
     assert by_name["RAG_JUDGE_URL"]["value"] == "llm.example.org:443"
     assert by_name["RAG_SOURCES_DIR"]["value"] == "/mnt/sources"
-    assert settings["withheld"] == ["RAG_DATABASE_URL", "RAG_JUDGE_API_KEY", "RAG_PG_TOOLS_PREFIX"]
+    assert settings["withheld"] == [
+        "RAG_DATABASE_URL",
+        "RAG_JUDGE_API_KEY",
+        "RAG_PG_TOOLS_PREFIX",
+        "RAG_QDRANT_API_KEY",
+    ]
     # 표지를 심었어도 점검 일곱과 사실 칸 일곱은 다 든 묶음이다(자리가 비어서 초록인 시험이 아니다).
     checks = document["checks"]
     assert isinstance(checks, list)

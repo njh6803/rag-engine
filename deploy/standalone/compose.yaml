@@ -1,12 +1,12 @@
-# rag-engine 단독 설치. 프록시, 검색 서버, 작업자, 관리자 페이지, PostgreSQL, 임베딩 서버를 보통의 Docker 네트워크로
-# 묶고, 서버 앞에서 마이그레이션이 한 번 돈다. 밖으로 열리는 포트는 프록시의 둘이다. 443(MCP 클라이언트와 수집 API,
+# rag-engine 단독 설치. 프록시, 검색 서버, 작업자, 관리자 페이지, PostgreSQL, Qdrant(검색 저장소), 임베딩 서버를
+# 보통의 Docker 네트워크로 묶고, 서버 앞에서 마이그레이션이 한 번 돈다. 밖으로 열리는 포트는 프록시의 둘이다. 443(MCP 클라이언트와 수집 API,
 # 관리 API)과 관리 포트(관리자 페이지, 기본 8443)다.
 # 운영자가 고치는 것은 .env, proxy/, tls/, models/, sources/ 의 파일이고 이 파일은 고치지 않는다. 고치면 업그레이드가
 # 새 묶음의 compose.yaml 로 바꿀 때 그 고침이 사라진다. 바꿔야 하는 값은 .env 가 받는다. 관리 포트의 번호와 닫기도
 # .env 의 RAG_ENGINE_ADMIN_PORT 와 RAG_ENGINE_ADMIN_BIND 가 받는다.
 # 특히 아래 셋은 바꾸지 않는다.
-# - ports: 밖에 열리는 것은 프록시의 443 과 관리 포트뿐이다. 서버와 관리자 페이지 컨테이너와 PostgreSQL과 임베딩
-#   서버는 밖에 열지 않는다.
+# - ports: 밖에 열리는 것은 프록시의 443 과 관리 포트뿐이다. 서버와 관리자 페이지 컨테이너와 PostgreSQL과 Qdrant와
+#   임베딩 서버는 밖에 열지 않는다.
 # - user: 이미지가 정한 사용자(uid 10001)로 돈다. 우리 이미지 셋에는 user 를 더하지 않는다. 바깥 이미지 가운데
 #   프록시(101)와 임베딩 서버·리랭커(10001)만 아래에서 사용자를 정한다.
 # - 안쪽 네트워크의 IPv6: 켜지 않는다. 프록시가 뒷단의 이름을 풀 때 IPv4 주소만 받게 하려는 것이고, 프록시 설정의
@@ -21,8 +21,8 @@ x-health: &health
   start_period: 30s
   start_interval: 2s
 
-# 서버, 작업자, 마이그레이션은 .env 를 통째로 받고(env_file), 아래 다섯은 compose 가 정해 .env 의 값을 덮어쓴다.
-# 서버 서비스는 이 다섯 밖의 값도 자기 environment 에서 정한다(RAG_ALLOWED_HOSTS, 그리고 서버만 받는
+# 서버, 작업자, 마이그레이션은 .env 를 통째로 받고(env_file), 아래 일곱은 compose 가 정해 .env 의 값을 덮어쓴다.
+# 서버 서비스는 이 일곱 밖의 값도 자기 environment 에서 정한다(RAG_ALLOWED_HOSTS, 그리고 서버만 받는
 # RAG_DIAG_DIR 과 RAG_ADMIN_PAGE_URL).
 # 리랭커 끝점(RAG_DEFAULT_RERANKER_URL)은 정하지 않는다. 리랭커를 켜는 설치가 .env 에 적는다.
 # RAG_SOURCES_DIR 은 컨테이너 안의 원천 폴더 경로이고, 서버와 작업자의 volumes 가 서버 기계의 폴더를 그 자리에 붙인다.
@@ -34,6 +34,8 @@ x-rag-environment: &rag-environment
   RAG_BACKUP_DIR: /backups
   RAG_DEFAULT_EMBEDDING_URL: http://embedding:80
   RAG_SOURCES_DIR: /sources
+  RAG_QDRANT_URL: http://qdrant:6333
+  RAG_QDRANT_API_KEY: ${QDRANT_API_KEY:?.env 에 QDRANT_API_KEY 가 없다}
 
 services:
   proxy:
@@ -86,6 +88,35 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+
+  # 검색 저장소(Qdrant, ADR 0046). root 가 아닌 사용자(uid 1000)로 도는 이미지를 digest 로 고정했다. 밖에 여는
+  # 포트가 없고 서버와 작업자에게 안쪽 네트워크의 주소와 비밀 키를 준다. 저장 폴더는 볼륨 qdrant 다.
+  qdrant:
+    image: qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?.env 에 QDRANT_API_KEY 가 없다}
+      # 사용 정보를 밖으로 보내지 않고, 내장 관리 화면을 켜지 않는다.
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__SERVICE__ENABLE_STATIC_CONTENT: "false"
+      # 루트가 읽기 전용이라 스냅숏과 임시 파일의 자리를 볼륨과 /tmp 로 옮긴다.
+      QDRANT__STORAGE__SNAPSHOTS_PATH: /qdrant/storage/snapshots
+      QDRANT__STORAGE__TEMP_PATH: /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    volumes:
+      - qdrant:/qdrant/storage
+    # curl 에 기대지 않고 bash 로 /readyz 를 묻는다.
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/6333; printf "GET /readyz HTTP/1.0\r\n\r\n" >&3; read -r line <&3; [[ $$line == *" 200 "* ]]'
 
   embedding:
     # 임베딩 서버(TEI)의 CPU 버전을 digest 로 고정했다. 이미지의 기본 사용자는 root 라 아래에서 uid 10001 로 바꾼다.
@@ -170,6 +201,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      qdrant:
+        condition: service_started
     healthcheck:
       <<: *health
       test:
@@ -221,6 +254,8 @@ services:
         condition: service_completed_successfully
       embedding:
         condition: service_healthy
+      qdrant:
+        condition: service_started
 
 volumes:
   # 데이터베이스와, 서버·작업자·관리 명령이 함께 쓰는 파일 저장소. 지우면 안 된다.
@@ -228,6 +263,8 @@ volumes:
   data: {}
   # 백업 파일을 두는 볼륨. 서버와 작업자가 함께 쓴다. 지우면 만든 백업을 모두 잃는다.
   backups: {}
+  # Qdrant 의 검색 사본을 두는 볼륨(ADR 0046). 원본은 PostgreSQL 이라 백업에는 담지 않는다.
+  qdrant: {}
   # 진단 묶음을 두는 볼륨. 지워도 설치는 돌지만 만든 묶음을 모두 잃는다.
   diag: {}
 

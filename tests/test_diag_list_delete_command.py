@@ -42,6 +42,8 @@ def diag_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("RAG_DATA_DIR", "/data")
     monkeypatch.setenv("RAG_BACKUP_DIR", str(tmp_path / "없는-백업-폴더"))
     monkeypatch.setenv("RAG_ALLOWED_HOSTS", "localhost")
+    monkeypatch.setenv("RAG_QDRANT_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("RAG_QDRANT_API_KEY", "test-qdrant-key")
     monkeypatch.setenv("RAG_DEFAULT_EMBEDDING_URL", "http://tei:80")
     monkeypatch.setenv("RAG_DIAG_DIR", str(folder))
     return folder

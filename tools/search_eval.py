@@ -57,7 +57,8 @@
 `judge`와 `run`에는 같은 구성을 준다.
 
 데이터베이스에 붙는 하위 명령(`index`, `run`, `judge`, `inspect`, `validate --indexed`)은 평가 전용
-환경 변수 `RAG_EVAL_DATABASE_URL`, `RAG_EVAL_DATA_DIR`, `RAG_EVAL_EMBEDDING_URL`(과 있으면
+환경 변수 `RAG_EVAL_DATABASE_URL`, `RAG_EVAL_DATA_DIR`, `RAG_EVAL_EMBEDDING_URL`,
+`RAG_EVAL_QDRANT_URL`, `RAG_EVAL_QDRANT_API_KEY`(과 있으면
 `RAG_EVAL_RERANKER_URL`. 기록을 끈 전체 실행만 이것이 반드시 있어야 하고, 기록 옵션이 없는 `judge`의
 전체 실행도 그렇다)만 읽는다. 제품의 `RAG_*`(판정기의 `RAG_JUDGE_*`는 빼고)와 작업 폴더의 `.env`는
 읽지 않는다.

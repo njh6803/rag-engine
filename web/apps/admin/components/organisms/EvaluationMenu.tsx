@@ -1,8 +1,10 @@
 // 검색 평가 화면의 ⋯ 메뉴(eval-screen 명세 "화면", 그려 둔 보드 eval-sets, set). 평가 세트의 줄, 세트 화면의 머리, 질의의 줄이
-// 항목만 달리해 함께 쓴다. 메뉴 단추 패턴은 `hooks/usePopupMenu` 를 따른다.
+// 항목만 달리해 함께 쓴다. 메뉴 단추 패턴은 `hooks/usePopupMenu` 를 따르고, 표의 테두리나 화면 밖으로 잘리지 않게
+// `hooks/usePopoverPlacement` 로 화면 위에 띄운다.
 
 import { IconButton } from "@rag-engine/ui";
 import { useId } from "react";
+import { usePopoverPlacement } from "../../hooks/usePopoverPlacement";
 import { usePopupMenu } from "../../hooks/usePopupMenu";
 
 export interface MenuItem {
@@ -16,8 +18,6 @@ interface EvaluationMenuProps {
   /** 단추와 메뉴의 이름. */
   readonly label: string;
   readonly items: readonly MenuItem[];
-  /** 메뉴를 단추 위로 연다. 표의 마지막 줄이면 참이다. */
-  readonly above?: boolean;
   /** 처음부터 연 채 그린다. 사진 비교의 견본이 쓴다. */
   readonly initiallyOpen?: boolean;
 }
@@ -25,14 +25,10 @@ interface EvaluationMenuProps {
 const ITEM =
   "flex h-control items-center whitespace-nowrap rounded-s px-3 text-left text-body hover:bg-bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
-export function EvaluationMenu({
-  label,
-  items,
-  above = false,
-  initiallyOpen = false,
-}: EvaluationMenuProps) {
+export function EvaluationMenu({ label, items, initiallyOpen = false }: EvaluationMenuProps) {
   const menu = usePopupMenu({ initiallyOpen });
   const menuId = useId();
+  usePopoverPlacement(menu);
   return (
     <div ref={menu.rootRef} className="relative inline-flex">
       <IconButton
@@ -52,7 +48,7 @@ export function EvaluationMenu({
           role="menu"
           aria-label={label}
           onKeyDown={menu.onMenuKeyDown}
-          className={`absolute right-0 z-10 flex min-w-cell-min flex-col rounded-m border border-border bg-bg-raised p-1 text-left shadow-float ${above ? "bottom-full" : "top-full mt-1"}`}
+          className="m-0 flex min-w-cell-min flex-col rounded-m border border-border bg-bg-raised p-1 text-left shadow-float"
         >
           {items.map((item, index) => (
             <div key={item.label} role="none" className="flex flex-col">

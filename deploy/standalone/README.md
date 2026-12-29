@@ -15,14 +15,14 @@ rag-engine은 여러 곳의 문서를 모아 색인하고 검색까지 맡는 �
 
 ### 서버의 메모리
 
-메모리는 기준 32GB, 최소 16GB입니다. 임베딩 서버와 리랭커를 모두 띄우고 PostgreSQL까지 함께 도는 설치의 값입니다. 개발 PC에서 임베딩 서버는 뜬 직후 약 6.6GiB를 썼고 검색 부하 중에는 최대 7497MiB까지 올랐습니다(`--max-batch-tokens 4096`으로 띄운 값입니다. compose가 같은 값으로 띄웁니다). 리랭커는 9절에 따로 적었습니다.
+메모리는 기준 32GB, 최소 16GB입니다. 임베딩 서버와 리랭커를 모두 띄우고 PostgreSQL까지 함께 도는 설치의 값입니다. 검색 저장소(Qdrant)는 조각 102,193개를 담았을 때 채운 직후 852~918MiB, 검색을 한 뒤 654~732MiB를 썼습니다(두 번 채워 손으로 본 값입니다). 개발 PC에서 임베딩 서버는 뜬 직후 약 6.6GiB를 썼고 검색 부하 중에는 최대 7497MiB까지 올랐습니다(`--max-batch-tokens 4096`으로 띄운 값입니다. compose가 같은 값으로 띄웁니다). 리랭커는 9절에 따로 적었습니다.
 
 ### 서버 이름과 포트
 
 - 클라이언트가 접속할 서버 이름(DNS 이름)이 필요합니다. 이 안내는 `rag.example.com`으로 적습니다. 이름은 3-1의 `RAG_ALLOWED_HOSTS`와 3-2의 인증서에 들어갑니다.
 - 서버 방화벽에서 열 포트는 둘입니다. 443(MCP 클라이언트와 수집 API, 관리 API)과 관리 포트(관리자 페이지, 기본 8443)입니다. 80은 열지 않으며 HTTP를 HTTPS로 넘기는 응답도 없습니다. 서버에서 443과 관리 포트가 비어 있어야 합니다. 다른 프로그램이 쥐고 있으면 프록시가 뜨지 못합니다.
 - 관리 포트는 사람이 브라우저로 로그인하는 문입니다. 그 포트에 닿을 수 있는 주소를 운영자가 쓰는 기계로 좁히기를 권합니다. 서버 기계 안에서만 쓰면 열리는 범위를 서버 기계 안으로 닫습니다(15절). 원격에서 좁힐 때 `ufw` 같은 호스트 방화벽에 기대면 안 됩니다. Docker가 연 포트는 그 규칙을 지나쳐 갈 수 있다고 Docker 문서가 설명하고(이 저장소에서 재지 않았습니다), 이 저장소의 안내는 그 경우를 따로 다루지 않습니다. Docker 트래픽에 걸리는 필터(`iptables`의 `DOCKER-USER` 체인)나 서버 앞의 네트워크 장비로 닿는 주소를 좁힙니다. MCP 클라이언트와 프로그램은 443만 씁니다.
-- 서버, 작업자, 관리자 페이지 컨테이너, PostgreSQL, 임베딩 서버는 밖으로 포트를 열지 않습니다.
+- 서버, 작업자, 관리자 페이지 컨테이너, PostgreSQL, Qdrant(검색 저장소), 임베딩 서버는 밖으로 포트를 열지 않습니다.
 
 ## 2. 묶음 풀기
 
@@ -61,9 +61,19 @@ chmod 600 .env
 openssl rand -hex 24
 ```
 
-두 칸이 비어 있으면 컨테이너를 하나도 띄우지 않고 무엇이 없는지 적은 문구로 멈춥니다. `RAG_ENGINE_NAMESPACE`와 `RAG_ENGINE_VERSION`은 묶음을 만든 릴리스의 값이 이미 적혀 있으므로 고치지 않습니다. 번호는 업그레이드할 때만 바꿉니다(14절).
+- `QDRANT_API_KEY`: 검색 저장소(Qdrant)의 비밀 키입니다. 서버, 작업자, Qdrant 컨테이너가 같은 값을 씁니다. 공백이나 한글처럼 HTTP 머리에 실을 수 없는 글자를 넣으면 서버가 뜨지 않으므로 16진수로 만듭니다.
 
-서버 설정(`RAG_`로 시작하는 환경 변수)을 바꾸려면 compose를 고치지 않고 `.env`에 줄을 더합니다. 서버, 작업자, 마이그레이션 컨테이너가 `.env`를 통째로 받습니다. 다만 `RAG_BACKUP_DIR`, `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_DEFAULT_EMBEDDING_URL`, `RAG_SOURCES_DIR`은 compose가 정하므로 `.env`에 적어도 compose의 값이 이깁니다. 서버 폴더를 바꾸려면 `RAG_SOURCES_DIR`이 아니라 `RAG_ENGINE_SOURCES_DIR`을 적습니다(6절).
+```bash
+openssl rand -hex 32
+```
+
+세 칸이 비어 있으면 컨테이너를 하나도 띄우지 않고 무엇이 없는지 적은 문구로 멈춥니다. `RAG_ENGINE_NAMESPACE`와 `RAG_ENGINE_VERSION`은 묶음을 만든 릴리스의 값이 이미 적혀 있으므로 고치지 않습니다. 번호는 업그레이드할 때만 바꿉니다(14절).
+
+Qdrant는 운영자가 직접 만질 일이 없는 컨테이너입니다. 비밀 키를 바꾸려면 `.env`의 `QDRANT_API_KEY`를 새 값으로 고치고 `docker compose up -d`를 칩니다. Qdrant, 서버, 작업자가 새 키로 다시 만들어집니다.
+
+compose는 서버와 작업자에게 안쪽 네트워크의 `http` 주소를 줍니다. 이 주소로 오가는 키와 검색 벡터는 암호화되지 않습니다. 안쪽 네트워크는 이 compose의 컨테이너만 쓰고 밖에 열지 않습니다.
+
+서버 설정(`RAG_`로 시작하는 환경 변수)을 바꾸려면 compose를 고치지 않고 `.env`에 줄을 더합니다. 서버, 작업자, 마이그레이션 컨테이너가 `.env`를 통째로 받습니다. 다만 `RAG_BACKUP_DIR`, `RAG_DATABASE_URL`, `RAG_DATA_DIR`, `RAG_DEFAULT_EMBEDDING_URL`, `RAG_QDRANT_API_KEY`, `RAG_QDRANT_URL`, `RAG_SOURCES_DIR`은 compose가 정하므로 `.env`에 적어도 compose의 값이 이깁니다. 서버 폴더를 바꾸려면 `RAG_SOURCES_DIR`이 아니라 `RAG_ENGINE_SOURCES_DIR`을 적습니다(6절).
 
 청킹 값(`RAG_DEFAULT_CHUNKING_STRATEGY`, `RAG_DEFAULT_CHUNK_TOKENS`, `RAG_DEFAULT_CHUNK_OVERLAP_TOKENS`)과 최소 점수 값(`RAG_DEFAULT_MIN_SCORE`)은 처음 설치할 때만 쓰입니다. 기본 지식베이스를 처음 만들 때 그 값을 적으며, 그 뒤에는 `.env`를 고치고 다시 띄워도 바뀌지 않습니다. 그 뒤에는 관리자 페이지의 지식베이스 화면에서 지식베이스마다 고칩니다(6절의 "그룹과 지식베이스"). 임베딩 서버와 리랭커 서버의 값은 다릅니다. `.env`와 compose가 정하는 값이 늘 이기고, 마이그레이션이 돌 때마다 지식베이스에 다시 적습니다(리랭커 값은 "리랭커 사용"이 켜진 지식베이스에만 적습니다).
 
@@ -141,7 +151,7 @@ docker compose up -d --wait --wait-timeout 1800
 docker compose ps
 ```
 
-`postgres`, `embedding`, `server`, `admin`, `proxy`가 `healthy`이고 `worker`가 `Up`이면 떴습니다. `admin`은 관리자 페이지 컨테이너이고, 건강 확인은 그 컨테이너가 내는 로그인 화면이 200인지만 봅니다. 서버에 닿는지는 보지 않습니다. 프록시는 `admin`의 건강을 기다리지 않고 뜹니다. 그래서 `admin`이 아직 뜨지 못했어도 443은 열리고, 관리 포트만 502나 504로 답합니다. 작업자는 상태 확인이 없어서 `healthy`가 아니라 `Up`으로만 보입니다. 마이그레이션(`migrate`)은 한 번 돌고 끝나는 컨테이너라 이 목록에 나오지 않습니다. 끝난 컨테이너까지 보려면 `docker compose ps -a`를 치십시오. `migrate`가 `Exited (0)`이면 정상입니다. 프록시는 서버가 건강해진 뒤에 뜨고 TLS로 답해야 건강해지므로, 명령이 돌아온 직후 프록시가 바로 답합니다.
+`postgres`, `qdrant`, `embedding`, `server`, `admin`, `proxy`가 `healthy`이고 `worker`가 `Up`이면 떴습니다. `admin`은 관리자 페이지 컨테이너이고, 건강 확인은 그 컨테이너가 내는 로그인 화면이 200인지만 봅니다. 서버에 닿는지는 보지 않습니다. 프록시는 `admin`의 건강을 기다리지 않고 뜹니다. 그래서 `admin`이 아직 뜨지 못했어도 443은 열리고, 관리 포트만 502나 504로 답합니다. 작업자는 상태 확인이 없어서 `healthy`가 아니라 `Up`으로만 보입니다. 마이그레이션(`migrate`)은 한 번 돌고 끝나는 컨테이너라 이 목록에 나오지 않습니다. 끝난 컨테이너까지 보려면 `docker compose ps -a`를 치십시오. `migrate`가 `Exited (0)`이면 정상입니다. 프록시는 서버가 건강해진 뒤에 뜨고 TLS로 답해야 건강해지므로, 명령이 돌아온 직후 프록시가 바로 답합니다.
 
 서버 이름으로 접속되는지 봅니다. 응답은 200이어야 합니다. 스스로 서명한 인증서를 시험 삼아 쓸 때만 `-k`를 붙여 인증서 검사를 끕니다.
 
@@ -398,6 +408,7 @@ curl -sS https://rag.example.com/mcp \
 |---|---|---|
 | `proxy` | TLS를 끝내고 요청을 서버로 넘깁니다 | `nginx` |
 | `postgres` | 데이터베이스 | `pgvector/pgvector` |
+| `qdrant` | 검색 저장소 | `qdrant/qdrant` |
 | `embedding` | 임베딩 서버 | `ghcr.io/huggingface/text-embeddings-inference` |
 | `reranker` | 리랭커(켜는 설치만, 9절) | `ghcr.io/huggingface/text-embeddings-inference` |
 | `migrate` | 서버 앞에서 한 번 도는 마이그레이션 | `<이름공간>/rag-engine-server` |
@@ -405,14 +416,14 @@ curl -sS https://rag.example.com/mcp \
 | `worker` | 문서를 색인하는 작업자 | `<이름공간>/rag-engine-worker` |
 | `admin` | 관리자 페이지(관리 포트가 이 컨테이너로 이어집니다, 15절) | `<이름공간>/rag-engine-admin` |
 
-바깥 이미지 셋(`nginx`, `pgvector/pgvector`, 임베딩 서버)은 `compose.yaml`이 digest(`@sha256:`)로 고정했습니다.
+바깥 이미지 넷(`nginx`, `pgvector/pgvector`, `qdrant/qdrant`, 임베딩 서버)은 `compose.yaml`이 digest(`@sha256:`)로 고정했습니다.
 
 ### 고치지 말 것
 
 `compose.yaml`은 고치지 않습니다. 고치면 업그레이드가 새 묶음의 `compose.yaml`로 바꿀 때 그 고침이 사라집니다. 바꿔야 하는 값은 `.env`가 받습니다. 특히 아래 셋은 바꾸지 않습니다.
 
-- `ports`: 밖에 열리는 것은 프록시의 443과 관리 포트 둘뿐입니다. 서버나 관리자 페이지 컨테이너나 PostgreSQL을 호스트에 발행하면 인증 앞의 면이 넓어집니다. 관리 포트의 번호는 `compose.yaml`이 아니라 `.env`의 `RAG_ENGINE_ADMIN_PORT`로 바꿉니다(15절).
-- `user:`: 서비스마다 정한 사용자로 돕니다(프록시 101, 임베딩 서버와 리랭커 10001, 우리 이미지는 이미지가 정한 사용자). 우리 이미지에는 `user:`를 더하지 않습니다.
+- `ports`: 밖에 열리는 것은 프록시의 443과 관리 포트 둘뿐입니다. 서버나 관리자 페이지 컨테이너나 PostgreSQL이나 Qdrant를 호스트에 발행하면 인증 앞의 면이 넓어집니다. 관리 포트의 번호는 `compose.yaml`이 아니라 `.env`의 `RAG_ENGINE_ADMIN_PORT`로 바꿉니다(15절).
+- `user:`: 서비스마다 정한 사용자로 돕니다(프록시 101, 임베딩 서버와 리랭커 10001, Qdrant와 우리 이미지는 이미지가 정한 사용자. Qdrant는 1000). 우리 이미지에는 `user:`를 더하지 않습니다.
 - 안쪽 네트워크의 IPv6: 켜지 않습니다. 프록시가 뒷단의 이름을 풀 때 IPv4 주소만 받게 하려는 것입니다.
 
 ## 9. 리랭커 켜기
@@ -492,6 +503,7 @@ docker compose ps
 
 - `rag-engine_postgres`: 데이터베이스입니다.
 - `rag-engine_data`: 서버, 작업자, 관리 명령이 함께 쓰는 파일 저장소입니다. 문서의 원본이 들어 있습니다.
+- `rag-engine_qdrant`: 검색 저장소(Qdrant)의 볼륨입니다. 검색 사본을 두는 자리입니다. 원본은 데이터베이스이고 이 볼륨은 백업에 담지 않습니다.
 - `rag-engine_backups`: 백업 파일이 쌓이는 볼륨입니다. 서버와 작업자 컨테이너의 `/backups`에 붙습니다(16절). 이 볼륨은 서버 기계 안에 있으므로, 기계가 사라지면 백업도 함께 사라집니다. 백업은 꺼내서 다른 기계에도 두십시오.
 - `rag-engine_diag`: 진단 묶음이 쌓이는 볼륨입니다. 서버 컨테이너의 `/diag`에만 붙습니다(17절). 지워도 설치는 돌지만 만든 묶음을 모두 잃습니다. 백업에는 들지 않으므로(16절은 데이터베이스와 파일 저장소만 담습니다) 백업을 복원해도 묶음은 그대로이고, 이 볼륨을 지워도 백업은 그대로입니다.
 - `models/` 폴더: 지우면 다음 시작이 모델을 다시 내려받습니다. 폐쇄망이면 받을 수 없으므로 지우지 마십시오.
@@ -507,31 +519,32 @@ docker compose ps
 
 ### 왜 이름을 다시 붙이는가
 
-`docker load`로 이미지를 실으면 digest(`@sha256:`)로 고정한 바깥 이미지 셋은 이름 없이 올라옵니다. 개발 PC에서 `nginx`로 보았습니다. 실은 뒤 `docker image inspect`의 `RepoDigests`와 `RepoTags`가 모두 비어 있었습니다. 이름이 없으면 `compose.yaml`의 이름으로 찾지 못해 compose가 이미지를 받으러 나가고, 폐쇄망에서는 거기서 멈춥니다. 그래서 받는 기계에서 바깥 이미지 셋에 로컬 이름을 붙여 담고, 싣는 기계에서는 `compose.override.yaml`이 그 이름을 쓰게 합니다. `compose.yaml`은 고치지 않습니다.
+`docker load`로 이미지를 실으면 digest(`@sha256:`)로 고정한 바깥 이미지 넷은 이름 없이 올라옵니다. 개발 PC에서 `nginx`로 보았습니다. 실은 뒤 `docker image inspect`의 `RepoDigests`와 `RepoTags`가 모두 비어 있었습니다. 이름이 없으면 `compose.yaml`의 이름으로 찾지 못해 compose가 이미지를 받으러 나가고, 폐쇄망에서는 거기서 멈춥니다. 그래서 받는 기계에서 바깥 이미지 넷에 로컬 이름을 붙여 담고, 싣는 기계에서는 `compose.override.yaml`이 그 이름을 쓰게 합니다. `compose.yaml`은 고치지 않습니다.
 
 로컬 이름의 태그는 `compose.yaml`이 고정한 digest의 앞 12자입니다. 새 묶음이 바깥 이미지의 digest를 바꾸면 태그도 달라지므로, 옛 `compose.override.yaml`이 옛 이미지를 가리키는 일을 이름에서 알아볼 수 있습니다.
 
 ### 받는 기계에서: 받고 담기
 
-묶음을 풀고 3-1대로 `.env`를 채웁니다. 이 `.env`를 싣는 기계에도 가져갑니다. 모델을 받으려면 아래 "모델 폴더"에서 4절의 띄우기를 성공시켜야 하는데, 프록시가 인증서와 키 없이는 건강해지지 못해 `up --wait`가 실패합니다. 그래서 3-2(인증서)와 3-3(모델 폴더)도 이 기계에서 먼저 합니다. 인증서와 키 두 파일은 싣는 기계에 그대로 가져갑니다. 이미지를 받고, 바깥 이미지 셋에 로컬 이름을 붙이고, 이미지 여섯(바깥 셋과 우리 셋)을 파일 하나에 담습니다.
+묶음을 풀고 3-1대로 `.env`를 채웁니다. 이 `.env`를 싣는 기계에도 가져갑니다. 모델을 받으려면 아래 "모델 폴더"에서 4절의 띄우기를 성공시켜야 하는데, 프록시가 인증서와 키 없이는 건강해지지 못해 `up --wait`가 실패합니다. 그래서 3-2(인증서)와 3-3(모델 폴더)도 이 기계에서 먼저 합니다. 인증서와 키 두 파일은 싣는 기계에 그대로 가져갑니다. 이미지를 받고, 바깥 이미지 넷에 로컬 이름을 붙이고, 이미지 일곱(바깥 넷과 우리 셋)을 파일 하나에 담습니다.
 
 ```bash
 docker compose --profile reranker pull
 docker tag nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 rag-engine-offline/nginx:583b7f2fce1c
 docker tag pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 rag-engine-offline/pgvector:5895949dfcdf
 docker tag ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d rag-engine-offline/tei:2538ea1c9640
+docker tag qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d rag-engine-offline/qdrant:8c215051dc7b
 ```
 
 우리 이미지 셋(`<이름공간>/rag-engine-server`, `<이름공간>/rag-engine-worker`, `<이름공간>/rag-engine-admin`)의 이름은 `.env`의 값으로 정해집니다. 아래 명령이 `compose.yaml`에서 그 이름을 읽어 목록에 더합니다. `-f compose.yaml`은 같은 폴더에 `compose.override.yaml`이 있어도 읽지 않게 하는 것입니다.
 
 ```bash
-IMAGES="rag-engine-offline/nginx:583b7f2fce1c rag-engine-offline/pgvector:5895949dfcdf rag-engine-offline/tei:2538ea1c9640 $(docker compose -f compose.yaml config --images | grep -v @sha256: | sort -u)"
+IMAGES="rag-engine-offline/nginx:583b7f2fce1c rag-engine-offline/pgvector:5895949dfcdf rag-engine-offline/tei:2538ea1c9640 rag-engine-offline/qdrant:8c215051dc7b $(docker compose -f compose.yaml config --images | grep -v @sha256: | sort -u)"
 docker save -o rag-engine-images.tar $IMAGES
 sha256sum rag-engine-images.tar > rag-engine-images.tar.sha256
 for image in $IMAGES; do echo "$(docker image inspect --format '{{.Id}}' "$image") $image"; done > rag-engine-images.ids
 ```
 
-`sha256sum`은 파일이 옮기는 동안 상하지 않았는지 보는 값입니다. 마지막 줄은 이미지의 ID(`docker image inspect`가 보이는 `sha256:...`)와 이름을 한 줄씩 적은 목록입니다. 싣는 기계에서 같은 ID가 나오는지 견줍니다. 개발 PC에서 이미지 다섯(관리자 페이지 이미지를 더하기 전)을 담는 데 48초, 파일은 약 1.6GiB였습니다. 관리자 페이지 이미지를 더한 여섯은 재지 않았습니다.
+`sha256sum`은 파일이 옮기는 동안 상하지 않았는지 보는 값입니다. 마지막 줄은 이미지의 ID(`docker image inspect`가 보이는 `sha256:...`)와 이름을 한 줄씩 적은 목록입니다. 싣는 기계에서 같은 ID가 나오는지 견줍니다. 개발 PC에서 이미지 다섯(관리자 페이지 이미지를 더하기 전)을 담는 데 48초, 파일은 약 1.6GiB였습니다. 관리자 페이지와 Qdrant 이미지를 더한 일곱은 재지 않았습니다.
 
 ### 모델 폴더
 
@@ -573,6 +586,8 @@ services:
     image: rag-engine-offline/nginx:583b7f2fce1c
   postgres:
     image: rag-engine-offline/pgvector:5895949dfcdf
+  qdrant:
+    image: rag-engine-offline/qdrant:8c215051dc7b
   embedding:
     image: rag-engine-offline/tei:2538ea1c9640
   reranker:
