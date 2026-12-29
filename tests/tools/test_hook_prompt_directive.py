@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 from pathlib import Path
 
@@ -15,12 +16,17 @@ from tools.hook_prompt_directive import (
     first_turn_context,
     has_assistant_turn,
     is_first_turn,
+    pasted_reason,
 )
 
 # next-session 의 지시문 형식과 칸마다의 규칙이 든 파일. 그 스킬이 상황마다 나뉜 뒤(harness 027)의
 # 자리다.
-NEXT_SESSION = Path(__file__).parents[2] / ".claude" / "skills" / "next-session" / "directive.md"
-ISSUE_TRACKER = Path(__file__).parents[2] / "docs" / "agents" / "issue-tracker.md"
+REPO = Path(__file__).parents[2]
+NEXT_SESSION = REPO / ".claude" / "skills" / "next-session" / "directive.md"
+# 클라우드 세션이 새 세션을 여는 길과 첫 줄의 틀이 든 파일.
+CLOUD = REPO / ".claude" / "skills" / "next-session" / "cloud.md"
+CLOUD_ROOT = "/home/user/rag-engine"
+ISSUE_TRACKER = REPO / "docs" / "agents" / "issue-tracker.md"
 
 # 티켓 05 세션이 실제로 받은 첫 메시지(2026-09-23). 앱이 딥링크의 첫 `/` 를 U+FF0F 로 바꿔 넣었고
 # 사람이 고치지 않고 보냈다. 시작 프롬프트 줄의 `/` 는 ASCII 그대로다.
@@ -66,6 +72,45 @@ def test_next_session_스킬의_지시문_형식을_채우면_알아본다() -> 
 
     assert context is not None
     assert "`chore/x`" in context
+
+
+def test_클라우드_세션이_여는_첫_메시지를_훅이_알아보고_막지_않는다() -> None:
+    """클라우드 세션은 `open_session.ps1` 없이 `create_session` 으로 세션을 열어, 첫 줄을 스킬 파일
+    `cloud.md` 의 틀로 짓는다. 틀이 훅이 읽는 꼴과 갈리면 새 세션이 첫 메시지에서 막히거나, 사람이
+    손으로 붙여 넣은 것으로 적힌다. "어디서" 문장은 같은 파일의 것이다. 워크트리를 말하지 않는다.
+    인자가 없는 명령(`/to-spec`)은 틀을 `인자:` 에서 끝낸다."""
+    text = CLOUD.read_text(encoding="utf-8")
+    first = _칸을_채운다(text.split("## 연다", 1)[1].split("```", 2)[1].strip())
+    wheres = re.findall(r"^- .*`(새 세션\. [^\n]*)`$", text, re.MULTILINE)
+    assert len(first.splitlines()) == 1
+    assert len(wheres) == 2, wheres
+    bare = first[: first.rindex("인자:") + len("인자:")]
+
+    for start, where in itertools.product((first, bare), map(_칸을_채운다, wheres)):
+        directive = DIRECTIVE.partition("\n\n")[2].replace("어디서: 새 세션", f"어디서: {where}")
+        prompt = f"{start}\n\n{directive}"
+
+        assert block_reason_for(prompt, CLOUD_ROOT) is None
+        assert block_reason_for(prompt, "/home/user/other") is not None
+        assert pasted_reason(prompt, str(REPO)) is None
+        context = context_for(prompt, str(REPO))
+        assert context is not None
+        assert "`feature/05-traces-list`" in context
+        assert "EnterWorktree" not in context + where
+
+
+def _칸을_채운다(text: str) -> str:
+    values = {
+        "<스킬>": "implement",
+        "<작업 폴더>": CLOUD_ROOT,
+        "<인자>": ".scratch/admin-api/issues/05-traces-list.md",
+        "<브랜치>": "feature/05-traces-list",
+        "<기준 브랜치>": "dev",
+    }
+    for blank, value in values.items():
+        text = text.replace(blank, value)
+    assert "<" not in text, text
+    return text
 
 
 def test_새_세션_지시문이면_브랜치_이름으로_제목을_바꾸는_계기다() -> None:
