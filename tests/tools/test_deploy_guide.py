@@ -290,6 +290,10 @@ def 명령_어긋남(guide: str) -> list[str]:
         if line not in commands:
             problems.append(f"모델 폴더의 명령이 시험과 다르다: {line}")
 
+    reader = " ".join(시험의_명령("CREATE_READER_TOKEN_COMMAND"))
+    if reader not in commands:
+        problems.append(f"읽기 토큰의 명령이 시험과 다르다: {reader}")
+
     certificates = [c for c in commands if c.startswith("openssl req -x509")]
     if len(certificates) != 1:
         problems.append(f"자체 서명 인증서 명령이 하나가 아니다: {len(certificates)}")
@@ -398,6 +402,9 @@ def test_시험과_다른_명령을_적은_안내를_잡는다() -> None:
         "인증서 옵션": guide.replace("-newkey rsa:2048", "-newkey rsa:4096"),
         "인증서 이름": guide.replace("DNS:localhost", "DNS:otherhost"),
         "프록시 주 설정": guide.replace("nginx -t -c", "nginx -t"),
+        "읽기 토큰": guide.replace(
+            "create-reader-token <이름>\n", "create-reader-token <이름> --force\n"
+        ),
     }
     for label, changed in cases.items():
         assert changed != guide, f"{label}: 바꿀 글이 안내에 없다"

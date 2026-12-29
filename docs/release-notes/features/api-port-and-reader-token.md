@@ -1,0 +1,1 @@
+설치 폴더의 `.env`에 `RAG_ENGINE_API_PORT`(기본 443)와 `RAG_ENGINE_API_BIND`(기본 `0.0.0.0`)를 적어 API 포트의 번호와 여는 주소를 바꿀 수 있습니다. 443을 다른 프로그램이 쓰는 기계에서도 `compose.yaml`을 고치지 않고 띄웁니다. `docker compose exec -T server rag-engine create-reader-token <이름>`으로 검색만 하는 토큰을 만듭니다. 표준 출력은 토큰 한 줄뿐이고, 스크립트에서는 명령 끝에 `</dev/null`을 붙입니다. 같은 이름의 읽기 토큰은 `--replace`로 바꾸는데, 그 가운데 지식베이스 범위나 만료를 정한 것이 있으면 거절합니다.

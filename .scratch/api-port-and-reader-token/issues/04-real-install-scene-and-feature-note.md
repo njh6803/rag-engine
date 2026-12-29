@@ -4,7 +4,7 @@
 
 **Blocked by:** 01(프로그램이 부르는 포트의 번호와 여는 주소를 `.env`에서 바꾼다), 02(검색만 할 수 있는 토큰을 명령 하나로 만들고 바꾼다), 03(백업을 복원하면 새 토큰이 사라진다는 것과 다시 만드는 법을 그 자리에서 알린다)
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] 단독 compose 시험(`tests/standalone/test_standalone_compose.py`. 배포 파일을 Docker로 실제로 띄워 보는 시험이다)에 장면 하나를 더한다. `.env`에 `RAG_ENGINE_API_PORT=9443`과 `RAG_ENGINE_API_BIND=127.0.0.1`을 적고 다시 띄우면, 443은 거부되고 `https://localhost:9443/health`는 200이다(명세 "실제로 띄우는 시험").
 - [ ] 같은 장면에서 프록시가 연 포트를 docker에 물어, API 포트가 `127.0.0.1`의 9443에만 열려 있는지 본다. `https://localhost:9443`이 200인 것만으로는 여는 주소가 무시된 것을 가르지 못한다. 지금 있는 시험은 docker의 답에서 번호만 읽으므로, 여는 주소가 어느 칸에 나오는지 먼저 본다.
