@@ -62,10 +62,10 @@ expect_output = ["키 0번, 주소 속 비밀번호 1번"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/diag_settings.py"
-old = '''    "admin_page_url",
+old = '''    "qdrant_url",
     "judge_url",
 )'''
-new = '''    "admin_page_url",
+new = '''    "qdrant_url",
 )'''
 
 [[mutation.edit]]

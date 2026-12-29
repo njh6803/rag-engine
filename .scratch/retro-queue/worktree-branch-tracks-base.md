@@ -1,6 +1,6 @@
 # worktree-branch-tracks-base: 기준 브랜치의 원격 추적 ref에서 `git switch -c`로 딴 브랜치가 그 기준 브랜치를 추적 대상으로 걸어, 세션이 따로 풀어야 했다
 
-**상태:** 열림
+**상태:** 만료 2026-12-29
 **어디로:** `.claude/skills/next-session/merge.md`와 `.claude/skills/open-session/SKILL.md`(merge.md 5의 브랜치 따기 명령 `git switch -c <다음 브랜치> origin/<다음 브랜치의 기준 브랜치>`와 open-session에 있는 같은 꼴의 명령에 `--no-track`을 붙인다. open-session의 자리는 2026-12-13에 봤다. 같은 꼴로 브랜치를 따라고 적은 다른 자리가 있으면 함께 고친다)
 **승인:** 자체 승인 2026-11-30, 3회차(고침이라 추가 기준 횟수를 보지 않고 반영한다), 일지 2026-11-30-1325-admin-tickets.md, 2026-12-13-1159-diag-bundle-screens.md(2회차: `EnterWorktree`로 들어간 뒤 `git switch --no-overwrite-ignore -c docs/diag-bundle-screens origin/dev`로 딴 브랜치가 `origin/dev`를 추적해 `git branch --unset-upstream`으로 풀었다), 2026-12-14-1839-diag-bundle-tickets.md(3회차: `EnterWorktree`로 들어간 뒤 `git switch -c docs/diag-bundle-tickets origin/dev`로 딴 브랜치가 `origin/dev`를 추적해 `git branch --unset-upstream`으로 풀었다. 이 PR은 면제 PR이라 `.claude/` 아래를 고치지 않고 같은 대상 파일의 다른 항목과 함께 chore에 둔다), ADR 불필요
 

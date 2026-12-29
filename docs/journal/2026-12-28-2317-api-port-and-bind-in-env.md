@@ -81,3 +81,39 @@ Docker 확인 뒤에 `origin/dev`가 커밋 4개만큼 앞서 있어 당겼다(e
 ## 커밋
 
 - 첫 커밋 시도(2026-12-29 02:23:14~02:29:01)는 `test-db`가 `127.0.0.1:55432`를 열지 못해 실패했다. Windows 예약 범위 `55424~55523`이 그 포트를 덮고 있었다(`netsh`로 봤다). DB가 필요한 시험이 준비 단계에서 실패했고 그 밖의 검사는 통과했다. 다음 시도는 `compose.test.yml`에 `45433`을 여는 덧붙임 파일을 더해 compose 프로젝트 `rag-engine-apiport01test`로 띄우고 `RAG_TEST_DATABASE_URL`로 넘긴다.
+- 다음 시도(03:05:03~03:30:34)에서 전체 검사가 모두 통과해 `e8e03bf1`을 만들었다. pytest가 1515초였다. 테스트 DB는 내렸다.
+
+## PR 직전 리뷰 (CodeRabbit CLI 0.7.5, 기점 `4214f754`)
+
+`coderabbit review --agent --include-untracked --base-commit 4214f754`가 끝까지 돌았다(`Seat: not assigned`, `Plan: Free`). 바뀐 파일 13개를 봤고 지적은 1건이다. CLI가 돌았으므로 `/security-review`와 `bug-perf-review`는 돌리지 않았다. 그래서 위에 적은 "밀어 볼 주장"을 겨냥해 본 리뷰는 없다.
+
+- Minor(유효). 안내 15절의 `curl --resolve <이름>:<번호>:127.0.0.1` 예시는 여는 주소를 특정 주소 하나로 적은 설치에서 연결이 거부된다. 고쳤다: 예시 뒤에 "여는 주소를 다른 주소 하나로 적었으면 `127.0.0.1` 자리에 그 주소를 적습니다" 한 문장을 더했다. 명세의 같은 명령은 이 티켓이 안내로 옮긴 글감이라 고치지 않았다.
+- 둘째 커밋 시도(03:43:08~03:54)는 바뀐 파일이 `deploy/standalone/README.md`와 일지뿐이었지만 전체 pytest가 돌아 중간에 멈췄다. `tools/run_checks.py`의 `is_doc_path`는 `deploy/` 아래의 `.md`를 문서로 치지 않는다. 중재 세션에 문서만 바뀐 커밋이라고 잘못 알리고 받은 차례였다. 멈춘 뒤 남은 프로세스와 `index.lock`은 없었고 테스트 DB는 내렸다.
+
+## PR 봇 회차 ([njh6803/rag-engine#306](https://github.com/njh6803/rag-engine/pull/306), 머리 `e8e03bf1`)
+
+- CI 검사 12개가 모두 통과했다(`python` 21분 29초, `visual` 19분 21초).
+- CodeRabbit 첫 회차: Minor 1건. 특정 주소에 바인드한 설치에서 안내 15절의 `curl --resolve … 127.0.0.1`이 실패한다. PR 직전 리뷰의 지적과 같고, 고친 문장을 다음 커밋에 싣는다.
+- claude-review 첫 회차: Critical·Major 없음. 같은 지적의 Minor 1건이고 제목 접두(`feat:`, 느낌표 없음)가 맞다고 했다.
+
+## dev 병합 (qdrant-search 07, `6116fc28`)
+
+PR이 열린 동안 dev에 커밋 셋이 들어왔고 [njh6803/rag-engine#301](https://github.com/njh6803/rag-engine/pull/301)이 같은 단독 설치 파일을 고쳐 다섯 파일이 충돌했다(`README.md`, `deploy/standalone/`의 `compose.yaml`과 `README.md`, `docs/constitution/`의 `README.md`와 `tech.md`). dev의 글(Qdrant 추가)을 바탕으로 두고 이 티켓의 바뀐 말만 다시 얹었다. `tech.md`에는 승인받은 문장 밖의 새 표현을 넣지 않았다. 헌법 README의 "4.0.3은 형제 브랜치가 비워 두었다"는 문장은 그 브랜치가 병합되어 지웠고 버전은 4.0.4다.
+
+티켓의 "qdrant-search 07이 먼저 병합됐으면" 줄이 이제 해당한다. 병합한 `compose.yaml`로 `docker compose config --hash "*"`를 `RAG_ENGINE_API_PORT=9443`을 더하기 전과 뒤에 쳐 봤다. `migrate`, `server`, `worker`, `proxy`의 해시만 바뀌고 `qdrant`, `postgres`, `embedding`, `admin`은 그대로였다. 안내 15절의 "그대로 돕니다" 목록에 `qdrant`를 더했다. 중재 세션의 차례에 compose 프로젝트 `rag-engine-apiport01q`로 `up -d --wait proxy`를 치고 번호를 9443, 여는 주소를 `127.0.0.1`로 바꿔 다시 쳤더니 `qdrant`와 `postgres`의 컨테이너 id는 그대로였고 `server`와 `proxy`는 바뀌었다(이미지는 이 PC의 `rag-engine-test` `0.1.0-rc.1`). 끝에 `down -v`로 내렸다.
+
+## 회고
+
+후보 4개를 냈고 승인 3, 기각 1, 넘김 0이다. 승인한 것은 모두 더하는 것이거나 열린 항목의 회차라 이 PR에서는 반영하지 않고 대기열에 적었다.
+
+1. **승인(회차).** 시험 DB 포트 55432가 Windows 예약 범위에 들어 첫 커밋 시도가 6분쯤 뒤에 실패했다. `test-db-port-excluded-by-windows` 17회차(16회차는 그사이 병합된 qdrant-search 07이 적었다).
+2. **승인(새 항목).** 리뷰가 지적한 문장만 고치고 같은 전제에 걸리는 `curl --resolve` 예시를 두어 커밋 하나와 전체 검사가 더 들었다. `review-fix-misses-sibling-sentence` 1회차(사건: PR 직전 리뷰와 봇의 지적, 층: 지침, 되돌림: PR 하나). 이번에는 안내의 `localhost`·`127.0.0.1` 줄을 모두 훑었고 같은 전제에 걸리는 문장이 더 없었다.
+3. **승인(새 항목).** 커밋이 전체 pytest를 도는지 확인하지 않고 중재 세션에 문서 커밋이라고 알렸다. `staged-scope-unknown-before-commit` 1회차(층: 도구의 인자).
+4. **기각.** 셀프 리뷰 Minor 넷(반례가 있는 문장, 근거의 종류)은 리뷰의 기준을 리뷰가 잡은 것이라 세지 않는다.
+
+만료: `design-screen-script-syntax-check`, `worktree-branch-tracks-base`(승인 줄의 가장 늦은 날짜가 2026-12-14). 그사이 dev에서도 같은 둘을 같은 날짜로 만료해 병합 뒤에는 차이가 없다.
+
+## 다음
+
+- [njh6803/rag-engine#306](https://github.com/njh6803/rag-engine/pull/306): 둘째 커밋을 올리고 CI와 봇을 확인한 뒤, 병합은 사용자에게 묻고 한다. 병합 뒤 dev의 푸시 실행을 본다.
+- 같은 기능의 남은 티켓: 02는 다른 세션이 하고 있다. 03은 02가, 04는 01·02·03이 병합돼야 열린다. 안내 14절과 16절은 01과 03이 함께 고치므로 03이 맞춘다.

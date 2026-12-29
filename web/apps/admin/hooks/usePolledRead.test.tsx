@@ -287,6 +287,46 @@ describe("다시 읽는 간격", () => {
     await elapse(SLOW_INTERVAL_MS - FAST_INTERVAL_MS * 2);
     expect(read).toHaveBeenCalledTimes(4);
   });
+
+  test("화면이 다른 까닭으로 다시 그려져도 30초 간격이 처음으로 돌아가지 않는다", async () => {
+    const read = reads(IDLE);
+    const { rerender } = mount(read);
+    await elapse(0);
+
+    // 20초마다 다시 그린다. 그릴 때마다 간격이 처음부터 다시 시작하면 30초에 닿지 못한다.
+    for (let step = 0; step < 3; step += 1) {
+      await elapse(20_000);
+      rerender();
+    }
+
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  test("한 화면에서 둘을 읽으면 5초마다 읽는 쪽이 있어도 다른 쪽은 30초마다 읽는다", async () => {
+    // 5초마다 읽는 쪽은 읽을 때마다 값이 달라 화면을 다시 그린다.
+    let turn = 0;
+    const busyRead = vi.fn((): Promise<Snapshot> => {
+      turn += 1;
+      return Promise.resolve({ running: true, label: String(turn) });
+    });
+    const idleRead = reads(IDLE);
+    const busy = (snapshot: Snapshot): boolean => snapshot.running;
+    renderHook(
+      () => ({
+        first: usePolledRead(["first"], busyRead, { busy }),
+        second: usePolledRead(["second"], idleRead, { busy }),
+      }),
+      { wrapper },
+    );
+    await elapse(0);
+
+    for (let step = 0; step < 12; step += 1) {
+      await elapse(FAST_INTERVAL_MS);
+    }
+
+    expect(busyRead).toHaveBeenCalledTimes(13);
+    expect(idleRead).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("탭이 가려지면", () => {
