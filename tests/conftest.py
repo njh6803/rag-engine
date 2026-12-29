@@ -50,6 +50,7 @@ from tests.harness import LogCapture, RunningServer, replace_database
 from tests.support.lock_order import require_lock_order, watch_lock_order
 from tests.support.pipeline import Pipeline, build_pipeline
 from tests.support.round_trip import RoundTrip, wire_stubs
+from tests.support.search_copy import drop_own_collections
 from tools.run_checks import (
     TEST_DATABASE_ENV,
     TEST_QDRANT_API_KEY_ENV,
@@ -62,6 +63,7 @@ from rag_engine.adapters import kiwi
 from rag_engine.adapters.postgres.bootstrap import issue_bootstrap_token, migrate_database
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import upgrade_to_head
+from rag_engine.adapters.qdrant import QdrantSearchCopy
 from rag_engine.adapters.settings import Settings
 from rag_engine.app.signing_key import SigningKeyReader
 from rag_engine.domain.ports import (
@@ -142,6 +144,29 @@ def qdrant_url() -> str:
 @pytest.fixture(scope="session")
 def qdrant_api_key(qdrant_url: str) -> str:
     return os.environ[TEST_QDRANT_API_KEY_ENV]
+
+
+@pytest.fixture
+async def make_search_copy(
+    qdrant_url: str, qdrant_api_key: str
+) -> AsyncIterator[Callable[..., QdrantSearchCopy]]:
+    """`make_search_copy(데이터베이스 이름)`이 시험용 Qdrant에 붙은 사본 어댑터를 낸다. 이름을 안
+    주면 시험마다 다른 이름을 지어 앞머리가 겹치지 않는다. 끝나면 그 앞머리의 컬렉션을 지운다."""
+    made: list[QdrantSearchCopy] = []
+
+    def make(database_name: str | None = None) -> QdrantSearchCopy:
+        copy = QdrantSearchCopy(
+            qdrant_url, qdrant_api_key, database_name or f"rag_test_{uuid4().hex}"
+        )
+        made.append(copy)
+        return copy
+
+    try:
+        yield make
+    finally:
+        for copy in made:
+            await drop_own_collections(copy)
+            await copy.aclose()
 
 
 def _create_database(admin_url: str, name: str, template: str | None = None) -> None:

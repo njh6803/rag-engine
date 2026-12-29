@@ -23,7 +23,6 @@ from pathlib import Path
 from typing import Final
 from uuid import UUID
 
-import httpx
 from sqlalchemy.exc import SQLAlchemyError
 
 from rag_engine.adapters.bundle_paths import BundlePathError, BundlePaths
@@ -48,7 +47,7 @@ from rag_engine.adapters.inference_records import RecordMode, RecordsOptions, Re
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
-from rag_engine.adapters.tei import TeiReranker
+from rag_engine.adapters.tei import TeiReranker, model_server_client
 from rag_engine.app.check_eval_database import DATABASE_SUBJECT
 from rag_engine.app.check_eval_set import check_eval_set
 from rag_engine.app.check_indexed_documents import check_documents_indexed
@@ -286,7 +285,9 @@ async def evaluation_deps(
     reranker_client = (
         None
         if prepared.reranker_url is None
-        else httpx.AsyncClient(base_url=prepared.reranker_url, timeout=settings.tei_timeout_seconds)
+        else model_server_client(
+            prepared.reranker_url, timeout_seconds=settings.tei_timeout_seconds
+        )
     )
     try:
         embedder_for: EmbedderFor = eval_embedder_for(pool, environment)
