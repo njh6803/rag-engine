@@ -50,7 +50,7 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 |---|---|---|---|---|
 | 1 | [core](core/plan.md) | 수집, 색인, 검색의 본체 v0. 관리 API로 넣은 문서를 MCP 읽기 도구로 근거 위치와 갱신일이 붙은 조각으로 찾는다 | 없음 | done |
 | 2 | [admin](admin/plan.md) | 관리자 페이지 v0. 대시보드, 원천, 문서, 검색 시험 화면에서 문서를 올리고 지우며 잘 찾아지는지 확인한다 | source-sync | done |
-| 2 | [api-port-and-reader-token](api-port-and-reader-token/plan.md) | 프로그램이 부르는 포트의 번호와 여는 주소를 `.env`로 바꾸고, 검색만 할 수 있는 읽기 토큰을 만드는 관리 명령을 더한다 | release-image, admin | in-progress |
+| 2 | [api-port-and-reader-token](api-port-and-reader-token/plan.md) | 프로그램이 부르는 포트의 번호와 여는 주소를 `.env`로 바꾸고, 검색만 할 수 있는 읽기 토큰을 만드는 관리 명령을 더한다 | release-image, admin | done |
 | 2 | [backup-upgrade](backup-upgrade/plan.md) | 색인, 원본 문서, 데이터베이스를 화면의 백업 예약이나 명령으로 백업하고 명령으로 복원하며, 업그레이드 때 다시 색인해야 하는지 알린다 | source-sync, admin | done |
 | 2 | [diag-bundle](diag-bundle/plan.md) | 진단 묶음을 관리 명령과 관리자 페이지의 시스템 화면에서 만든다. 점검 결과, 릴리스 번호와 계약 버전, 색인 상태, 원천의 동기화 기록, 검색 지연을 비밀 없이 JSON 파일 하나로 묶는다 | source-sync, admin | done |
 | 2 | [eval-screen](eval-screen/plan.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 본다 | group-kb | in-progress |
@@ -74,4 +74,4 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 
 ## 프론티어
 
-done 이 아니고, Blocked by 가 비었거나 막는 기능이 모두 done 인 기능이다. `api-port-and-reader-token`, `eval-screen`, `qdrant-search`
+done 이 아니고, Blocked by 가 비었거나 막는 기능이 모두 done 인 기능이다. `eval-screen`, `qdrant-search`
