@@ -48,7 +48,7 @@ export function GroupTable({ groups, openMenuOf, onEdit, onDelete }: GroupTableP
           </tr>
         </thead>
         <tbody>
-          {groups.map((group, index) => (
+          {groups.map((group) => (
             <tr key={group.id} className="border-b border-border last:border-b-0">
               <td className={`${CELL} min-h-row`}>
                 <div className="flex flex-col">
@@ -88,7 +88,6 @@ export function GroupTable({ groups, openMenuOf, onEdit, onDelete }: GroupTableP
                 <GroupMenu
                   name={group.name}
                   isDefault={group.is_default}
-                  above={index === groups.length - 1 && groups.length > 1}
                   initiallyOpen={group.name === openMenuOf}
                   onEdit={() => {
                     onEdit(group);
