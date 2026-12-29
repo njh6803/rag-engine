@@ -96,13 +96,23 @@ CodeRabbit CLI는 이 컨테이너에 설치되어 있지 않아 `bug-perf-revie
 
 지적으로 내지 않고 알린 것이 하나 있다. 프로브 둘째 절의 소켓은 TLS 없이 붙어, `PROBE_QDRANT_URL`에 `https` 주소를 주면 키가 평문으로 나간다. 두었다. 프로브 README가 같은 컴퓨터의 `http` 주소와 공개된 시험 키로 돌리게 하고, 제품과 CI는 이 스크립트를 부르지 않는다.
 
+## dev를 합친 뒤
+
+- 푸시하기 전에 dev를 두 번 합쳤다. 첫째는 PR 328(`03a9cc89`)이다. 대기열 measured-claim-conditions-after-guideline의 승인 줄 하나가 충돌해, dev의 51회차를 두고 이 브랜치가 더한 회차를 그 뒤에 붙였다. 번호는 그 뒤에 PR 327이 한 회차를 더 적은 것을 보고 55로 옮겼다. 병합 커밋의 pre-commit에서 전체 시험이 다시 통과했다(2,022.2초, 훅의 출력).
+- 둘째는 PR 326(`d82d7d51`)이고 충돌이 없었다. 그 PR이 명세에 `[사용자 선택]` 셋과 `[정함]` 셋을 더하고 서두에 적힌 표시 수를 고치지 않아, 다시 세어 고쳤다(`[사용자 선택]` 17, `[정함]` 254, 모두 326). 합친 뒤 손으로 돌린 것은 `tests/test_plan_status.py`(13개), 이 티켓의 어댑터 시험 두 파일(53개), PR 326이 고친 파이썬 시험 두 파일(27개), `ruff check`, `ruff format --check`, `lint-imports`, `pyright`, `plan_table.py --check`, `check_ticket.py`, `sibling_overlap.py`이고 모두 통과했다. 전체 시험은 PR의 CI가 돈다.
+- 올릴 브랜치의 이름을 사용자에게 물었다. `tools/check_ticket.py`가 받는 이름은 `feature/26-uncompressed-qdrant-answers`이고, 이 클라우드 세션이 받은 이름은 `claude/keen-hamilton-7jz4t8`이었다. 답을 받기 전의 커밋은 받은 이름의 브랜치에 올려 두었다.
+
+> 물은 것: 지금 도는 시험이 통과하면 `feature/26-uncompressed-qdrant-answers` 브랜치로 올리고 dev로 가는 PR을 열까요?
+>
+> 답: 올리고 PR 열기
+
 ## 회고
 
 후보 여섯을 냈고 승인 2, 기각 4, 넘김 0이다. 승인한 둘은 모두 회차로 세는 것이라 이 세션에서 하네스에 반영한 것은 없다.
 
 승인:
 
-1. **잰 값과 까닭을 근거보다 넓게 적었다.** `docs/agents/issue-tracker.md`의 프로브와 근거 절을 어긴 사건을 셀프 리뷰가 잡았다(Major 1, Minor 5). 늦는 조건에서 "압축하기 전의 본문이 1,024바이트 이상"을 빠뜨려 더 작은 답도 늦는 것처럼 적었다(Major). "10개에서 35개씩일 때만"은 출력(8~40개)과 달랐고, 쉬었다가 물으면 늦지 않다고 적으며 30ms를 쉬어도 늦은 것을 빠뜨렸고, "전에도"의 값에는 고친 제품에 httpx의 기본 머리를 되돌려 쟀다는 조건이 없었고, 제품의 지금 검색이 늦는 것처럼 적었다. 프로브가 묻고 나서 쉬어 줄마다 첫 값이 앞 줄의 쉼에서 나온 것도 같은 줄기다(이 항목이 이은 `probe-round-inherits-prior-state`가 앞 회차의 상태를 물려받은 프로브였다). 대기열 measured-claim-conditions-after-guideline의 54회차다. dev의 항목은 50회차이고 열린 PR 325가 두 회차를, 328이 한 회차를 먼저 적어, 그다음 수로 적었다.
+1. **잰 값과 까닭을 근거보다 넓게 적었다.** `docs/agents/issue-tracker.md`의 프로브와 근거 절을 어긴 사건을 셀프 리뷰가 잡았다(Major 1, Minor 5). 늦는 조건에서 "압축하기 전의 본문이 1,024바이트 이상"을 빠뜨려 더 작은 답도 늦는 것처럼 적었다(Major). "10개에서 35개씩일 때만"은 출력(8~40개)과 달랐고, 쉬었다가 물으면 늦지 않다고 적으며 30ms를 쉬어도 늦은 것을 빠뜨렸고, "전에도"의 값에는 고친 제품에 httpx의 기본 머리를 되돌려 쟀다는 조건이 없었고, 제품의 지금 검색이 늦는 것처럼 적었다. 프로브가 묻고 나서 쉬어 줄마다 첫 값이 앞 줄의 쉼에서 나온 것도 같은 줄기다(이 항목이 이은 `probe-round-inherits-prior-state`가 앞 회차의 상태를 물려받은 프로브였다). 대기열 measured-claim-conditions-after-guideline의 55회차다. dev의 항목은 PR 328이 든 뒤 51회차이고 열린 PR 325가 두 회차를, 327이 한 회차를 먼저 적어, 그다음 수로 적었다.
 2. **명세에 `[정함]` 하나를 더하고 서두에 적힌 표시 수를 고치지 않았다.** 명세 축이 Minor로 잡았다. 만료한 `spec-marker-count-check`가 2회차까지 센 일이고, 거기서 다시 올라온 항목은 없었다. 새 항목 spec-marker-count-left-after-added-line에 3회차로 적었다. 더하는 것(새 검사)이라 다섯 번째에 반영한다.
 
 기각:
@@ -114,9 +124,11 @@ CodeRabbit CLI는 이 컨테이너에 설치되어 있지 않아 `bug-perf-revie
 
 만료할 항목은 없었다(`uv run python tools/queue_open_rows.py`).
 
+dev를 합치며 2번과 같은 실수를 하나 더 봤다. PR 326(티켓 25)이 명세에 표시 여섯을 더하고 서두의 수를 고치지 않은 채 병합됐다. 대기열 spec-marker-count-left-after-added-line을 4회차로 올렸다.
+
 ## 다음
 
-- 올릴 브랜치의 이름을 사용자에게 묻고 PR을 연다. `tools/check_ticket.py`가 받는 이름은 `feature/26-uncompressed-qdrant-answers`이고, 이 클라우드 세션이 받은 이름은 `claude/keen-hamilton-7jz4t8`이다. 답을 받기 전까지의 커밋은 받은 이름의 브랜치에 올려 둔다.
-- PR을 열면 봇 리뷰를 반영하고 dev에 병합한다. 열린 PR 325와 326도 `.scratch/qdrant-search/spec.md`를 고친다(325는 프로브 README도 고친다). 먼저 병합된 쪽에 맞춰 합치고, 명세 서두의 표시 수와 대기열의 회차를 다시 센다.
-- 이 기능에서 새로 열 티켓은 없다. 11은 다른 세션이 하고 있고, 06과 25는 PR이 열려 있고, 남은 티켓은 11을 기다린다.
+- PR의 봇 리뷰를 반영하고 dev에 병합한다. 열린 PR 325도 `.scratch/qdrant-search/spec.md`와 프로브 README를 고친다. 먼저 병합된 쪽에 맞춰 합치고, 명세 서두의 표시 수와 대기열의 회차를 다시 센다.
+- 원격에 남은 `claude/keen-hamilton-7jz4t8`은 답을 기다리는 동안 올려 둔 사본이다. 클라우드 세션은 원격 브랜치를 지우지 못하므로 사람이 지운다.
+- 이 기능에서 새로 열 티켓은 없다. 11은 다른 세션이 하고 있고, 06은 PR 325가 열려 있고, 남은 티켓은 11을 기다린다.
 - 티켓 18이 검색을 이 어댑터로 옮기면 이 고침이 함께 실린다. 18에서 따로 할 일은 없다.
