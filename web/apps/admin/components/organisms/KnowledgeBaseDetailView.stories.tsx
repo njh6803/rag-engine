@@ -14,6 +14,7 @@ import {
   aKnowledgeBaseGroup,
   anInstallationWithoutReranker,
 } from "../../testing/knowledgeBases";
+import { aLastReindex, anIndexVersion } from "../../testing/reindexHistory";
 import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
 import { AdminNav } from "./AdminNav";
@@ -371,6 +372,164 @@ export const NoRerankerMinScoreLeft: Story = {
     await expect(
       canvas.getByRole("textbox", { name: /^최소 점수 기본값/u }).getAttribute("aria-invalid"),
     ).toBe("true");
+  },
+};
+
+/** 첫 색인. 재색인 기록 칸이 비어 있다. */
+const FIRST_INDEX = anIndexVersion(1, {
+  reindex_reasons: null,
+  changed_chunking: null,
+  finished_at: null,
+  outcome: null,
+  failed_searchable: null,
+  failed_missing: null,
+});
+
+/** 마지막 재색인이 모두 성공했고 지난 기록이 둘이다(보드 9b `kb-ok`). 기록 상자는 접힌 채다. */
+export const LastReindexSucceeded: Story = {
+  args: shown({
+    ...FILLED,
+    last_reindex: aLastReindex({ number: 3 }),
+    index_versions: [anIndexVersion(3, { status: "current" }), anIndexVersion(2), FIRST_INDEX],
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("마지막 재색인")).toBeTruthy();
+    await expect(canvas.getByText("모두 성공")).toBeTruthy();
+    const toggle = canvas.getByRole("button", { name: /^재색인 기록/u });
+    await expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await expect(toggle.textContent).toContain("2건");
+    await expect(canvas.queryByRole("table", { name: "재색인 기록" })).toBeNull();
+  },
+};
+
+/** 기록을 펼쳤고, 마지막 재색인은 검색되는 실패와 빠진 실패가 섞였다. */
+export const ReindexHistoryMixed: Story = {
+  args: {
+    ...shown({
+      ...FILLED,
+      last_reindex: aLastReindex({
+        number: 3,
+        failed_searchable: 3,
+        failed_missing: 2,
+        top_failure_code: "embedding_rejected",
+      }),
+      index_versions: [
+        anIndexVersion(3, {
+          status: "current",
+          failed_searchable: 3,
+          failed_missing: 2,
+          top_failure_code: "embedding_rejected",
+        }),
+        anIndexVersion(2),
+        FIRST_INDEX,
+      ],
+    }),
+    historyInitiallyOpen: true,
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(within(canvasElement).getByRole("table", { name: "재색인 기록" }));
+    await expect(
+      table.getByText("5건 실패(3건은 옛 설정의 조각으로 검색됨, 2건은 검색에서 빠짐)"),
+    ).toBeTruthy();
+    await expect(
+      within(canvasElement).getByText(
+        "결과는 재색인이 끝난 때의 것입니다. 그 뒤에 문서를 다시 수집해도 바뀌지 않습니다.",
+      ),
+    ).toBeTruthy();
+  },
+};
+
+/** 까닭 여섯과 "직접 시작함", 결과의 남은 글을 모두 세운 기록. */
+export const ReindexHistoryReasons: Story = {
+  args: {
+    ...shown({
+      ...FILLED,
+      last_reindex: aLastReindex({ number: 8, outcome: "kept", failed_searchable: 4 }),
+      index_versions: [
+        anIndexVersion(8, {
+          reindex_reasons: ["embedding_changed"],
+          changed_chunking: [],
+          outcome: "kept",
+          failed_searchable: 4,
+        }),
+        anIndexVersion(7, {
+          reindex_reasons: ["chunking_settings_changed"],
+          changed_chunking: ["strategy", "max_tokens", "overlap_tokens"],
+          failed_searchable: 5,
+        }),
+        anIndexVersion(6, {
+          reindex_reasons: ["chunker_changed", "tokenizer_changed"],
+          changed_chunking: [],
+          failed_missing: 3,
+        }),
+        anIndexVersion(5, { reindex_reasons: ["schema_changed"], changed_chunking: [] }),
+        anIndexVersion(4, { reindex_reasons: ["no_current_version"], changed_chunking: [] }),
+        anIndexVersion(3, { reindex_reasons: [], changed_chunking: [] }),
+        FIRST_INDEX,
+      ],
+    }),
+    historyInitiallyOpen: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("바꾸지 못함")).toBeTruthy();
+    const table = within(canvas.getByRole("table", { name: "재색인 기록" }));
+    for (const text of [
+      "실패, 옛 색인을 그대로 둠",
+      "5건 실패, 옛 설정의 조각으로 검색됨",
+      "3건 실패, 검색에서 빠짐",
+      "청킹 전략을 바꿈, 조각 최대 크기를 바꿈, 겹침을 바꿈",
+      "새 릴리스가 조각 나누기를 바꿈, 새 릴리스가 낱말 분석기를 바꿈",
+      "새 릴리스가 색인 형식을 바꿈",
+      "색인 버전이 없었음",
+      "직접 시작함",
+      "임베딩 모델을 바꿈",
+    ]) {
+      await expect(table.getByText(text)).toBeTruthy();
+    }
+  },
+};
+
+/** 재색인한 적이 없다. 칸은 "없음"이고 기록 상자가 없다. */
+export const NeverReindexed: Story = {
+  args: shown({ ...FILLED, last_reindex: null, index_versions: [FIRST_INDEX] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("없음")).toBeTruthy();
+    await expect(canvas.queryByRole("button", { name: /^재색인 기록/u })).toBeNull();
+  },
+};
+
+/** 이 기능 전에 끝난 재색인이다. 칸과 표의 결과가 "기록 없음"이다. */
+export const ReindexWithoutRecord: Story = {
+  args: {
+    ...shown({
+      ...FILLED,
+      last_reindex: aLastReindex({
+        finished_at: null,
+        outcome: null,
+        failed_searchable: null,
+        failed_missing: null,
+      }),
+      index_versions: [
+        anIndexVersion(2, {
+          status: "current",
+          reindex_reasons: null,
+          changed_chunking: null,
+          finished_at: null,
+          outcome: null,
+          failed_searchable: null,
+          failed_missing: null,
+        }),
+        FIRST_INDEX,
+      ],
+    }),
+    historyInitiallyOpen: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText("기록 없음")).toHaveLength(2);
   },
 };
 

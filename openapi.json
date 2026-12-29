@@ -5692,6 +5692,16 @@
         ],
         "title": "ChunkResponse"
       },
+      "ChunkingField": {
+        "type": "string",
+        "enum": [
+          "strategy",
+          "max_tokens",
+          "overlap_tokens"
+        ],
+        "title": "ChunkingField",
+        "description": "재색인 기록이 \"바뀐 청킹 설정의 칸\"으로 적는 이름. 값은 `ChunkingConfig`의 칸 이름이고 선언\n순서가 칸의 순서다."
+      },
       "ChunkingRequest": {
         "properties": {
           "strategy": {
@@ -8224,6 +8234,93 @@
                 "type": "null"
               }
             ]
+          },
+          "reindex_reasons": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReindexReason"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reindex Reasons",
+            "description": "재색인을 시작한 까닭의 코드 목록. 까닭 없이 직접 시작했으면 빈 목록이고, 첫 색인과 기록이 생기기 전의 버전은 null"
+          },
+          "changed_chunking": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChunkingField"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Chunking",
+            "description": "재색인을 시작할 때 현재 버전과 달랐던 청킹 설정의 칸. 첫 색인과 기록이 생기기 전의 버전은 null"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "재색인이 끝난 때. 기록이 없으면 null"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReindexOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "재색인의 결과. `switched`는 이 버전으로 바꾼 것이고 `kept`는 옛 버전을 그대로 둔 것이다. 기록이 없으면 null"
+          },
+          "failed_searchable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Searchable",
+            "description": "끝났을 때 새 조각을 만들지 못했지만 옛 설정의 조각으로 검색되는 문서 수"
+          },
+          "failed_missing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Missing",
+            "description": "끝났을 때 새 조각을 만들지 못했고 검색에서 빠진 문서 수"
+          },
+          "top_failure_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실패한 문서에 가장 많은 오류 코드. 실패가 없거나 기록이 없으면 null"
           }
         },
         "type": "object",
@@ -8239,7 +8336,14 @@
           "chunking_hash",
           "tokenizer_version",
           "created_at",
-          "retired_at"
+          "retired_at",
+          "reindex_reasons",
+          "changed_chunking",
+          "finished_at",
+          "outcome",
+          "failed_searchable",
+          "failed_missing",
+          "top_failure_code"
         ],
         "title": "IndexVersionResponse",
         "description": "색인 버전. 요소 넷은 스키마 버전, 임베딩 모델과 차원, 청킹 설정 해시, 토크나이저 버전이다."
@@ -8863,6 +8967,17 @@
             ],
             "description": "만드는 중인 버전의 진행. 재색인 중이 아니면 null"
           },
+          "last_reindex": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastReindexResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "마지막으로 끝난 재색인. 재색인한 적이 없으면 null"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/KnowledgeBaseGroupResponse"
@@ -8916,6 +9031,7 @@
           "reindex_needed",
           "reindex_reasons",
           "building",
+          "last_reindex",
           "groups",
           "search_blocked",
           "llm_export_allowed",
@@ -9071,6 +9187,17 @@
             ],
             "description": "만드는 중인 버전의 진행. 재색인 중이 아니면 null"
           },
+          "last_reindex": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastReindexResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "마지막으로 끝난 재색인. 재색인한 적이 없으면 null"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/KnowledgeBaseGroupResponse"
@@ -9102,6 +9229,7 @@
           "reindex_needed",
           "reindex_reasons",
           "building",
+          "last_reindex",
           "groups",
           "search_blocked",
           "llm_export_allowed"
@@ -9199,6 +9327,82 @@
         ],
         "title": "LastBackupResponse",
         "description": "그 예약의 가장 최근 기록. 다 된 백업이나 실패 기록이다."
+      },
+      "LastReindexResponse": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "그 재색인이 만든 색인 버전의 번호"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReindexOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed_searchable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Searchable"
+          },
+          "failed_missing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Missing"
+          },
+          "top_failure_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "started_at",
+          "finished_at",
+          "outcome",
+          "failed_searchable",
+          "failed_missing",
+          "top_failure_code"
+        ],
+        "title": "LastReindexResponse",
+        "description": "마지막으로 끝난 재색인. 만드는 중인 재색인은 `building`이 낸다. 이 기록이 생기기 전에 끝난\n재색인은 번호와 시작한 때만 있고 나머지는 null이다."
       },
       "LatestDiagnosticBundleResponse": {
         "properties": {
@@ -9574,6 +9778,15 @@
           "style"
         ],
         "title": "QueryStylePreviewResponse"
+      },
+      "ReindexOutcome": {
+        "type": "string",
+        "enum": [
+          "switched",
+          "kept"
+        ],
+        "title": "ReindexOutcome",
+        "description": "끝난 재색인의 결과. `switched`는 새 색인으로 바뀐 것이고, `kept`는 새 설정의 조각을 만든\n문서가 하나도 없어 옛 색인을 그대로 둔 것이다(qdrant-search 명세 \"데이터 모델과\n마이그레이션\")."
       },
       "ReindexReason": {
         "type": "string",

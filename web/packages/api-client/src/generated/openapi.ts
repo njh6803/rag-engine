@@ -1610,6 +1610,13 @@ export interface components {
       location: components["schemas"]["ChunkLocationResponse"];
     };
     /**
+     * ChunkingField
+     * @description 재색인 기록이 "바뀐 청킹 설정의 칸"으로 적는 이름. 값은 `ChunkingConfig`의 칸 이름이고 선언
+     *     순서가 칸의 순서다.
+     * @enum {string}
+     */
+    ChunkingField: "strategy" | "max_tokens" | "overlap_tokens";
+    /**
      * ChunkingRequest
      * @description 청킹의 세 값. 전략은 지금 구조 우선(`structure_first`) 하나뿐이다.
      */
@@ -3050,6 +3057,32 @@ export interface components {
       tokenizer_version: string;
       created_at: components["schemas"]["UtcTime"];
       retired_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Reindex Reasons
+       * @description 재색인을 시작한 까닭의 코드 목록. 까닭 없이 직접 시작했으면 빈 목록이고, 첫 색인과 기록이 생기기 전의 버전은 null
+       */
+      reindex_reasons: components["schemas"]["ReindexReason"][] | null;
+      /**
+       * Changed Chunking
+       * @description 재색인을 시작할 때 현재 버전과 달랐던 청킹 설정의 칸. 첫 색인과 기록이 생기기 전의 버전은 null
+       */
+      changed_chunking: components["schemas"]["ChunkingField"][] | null;
+      /** @description 재색인이 끝난 때. 기록이 없으면 null */
+      finished_at: components["schemas"]["UtcTime"] | null;
+      /** @description 재색인의 결과. `switched`는 이 버전으로 바꾼 것이고 `kept`는 옛 버전을 그대로 둔 것이다. 기록이 없으면 null */
+      outcome: components["schemas"]["ReindexOutcome"] | null;
+      /**
+       * Failed Searchable
+       * @description 끝났을 때 새 조각을 만들지 못했지만 옛 설정의 조각으로 검색되는 문서 수
+       */
+      failed_searchable: number | null;
+      /**
+       * Failed Missing
+       * @description 끝났을 때 새 조각을 만들지 못했고 검색에서 빠진 문서 수
+       */
+      failed_missing: number | null;
+      /** @description 실패한 문서에 가장 많은 오류 코드. 실패가 없거나 기록이 없으면 null */
+      top_failure_code: components["schemas"]["ErrorCode"] | null;
     };
     /**
      * IndexVersionStatus
@@ -3363,6 +3396,8 @@ export interface components {
       reindex_reasons: components["schemas"]["ReindexReason"][];
       /** @description 만드는 중인 버전의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
+      /** @description 마지막으로 끝난 재색인. 재색인한 적이 없으면 null */
+      last_reindex: components["schemas"]["LastReindexResponse"] | null;
       /**
        * Groups
        * @description 든 그룹. 이름 순
@@ -3480,6 +3515,8 @@ export interface components {
       reindex_reasons: components["schemas"]["ReindexReason"][];
       /** @description 만드는 중인 버전의 진행. 재색인 중이 아니면 null */
       building: components["schemas"]["BuildProgressResponse"] | null;
+      /** @description 마지막으로 끝난 재색인. 재색인한 적이 없으면 null */
+      last_reindex: components["schemas"]["LastReindexResponse"] | null;
       /**
        * Groups
        * @description 든 그룹. 이름 순
@@ -3536,6 +3573,26 @@ export interface components {
       started_at: string;
       /** @description 다 됨이나 실패 */
       status: components["schemas"]["BackupOutcome"];
+    };
+    /**
+     * LastReindexResponse
+     * @description 마지막으로 끝난 재색인. 만드는 중인 재색인은 `building`이 낸다. 이 기록이 생기기 전에 끝난
+     *     재색인은 번호와 시작한 때만 있고 나머지는 null이다.
+     */
+    LastReindexResponse: {
+      /**
+       * Number
+       * @description 그 재색인이 만든 색인 버전의 번호
+       */
+      number: number;
+      started_at: components["schemas"]["UtcTime"];
+      finished_at: components["schemas"]["UtcTime"] | null;
+      outcome: components["schemas"]["ReindexOutcome"] | null;
+      /** Failed Searchable */
+      failed_searchable: number | null;
+      /** Failed Missing */
+      failed_missing: number | null;
+      top_failure_code: components["schemas"]["ErrorCode"] | null;
     };
     /**
      * LatestDiagnosticBundleResponse
@@ -3777,6 +3834,14 @@ export interface components {
       /** @description 추정한 문체 */
       style: components["schemas"]["QueryStyle"];
     };
+    /**
+     * ReindexOutcome
+     * @description 끝난 재색인의 결과. `switched`는 새 색인으로 바뀐 것이고, `kept`는 새 설정의 조각을 만든
+     *     문서가 하나도 없어 옛 색인을 그대로 둔 것이다(qdrant-search 명세 "데이터 모델과
+     *     마이그레이션").
+     * @enum {string}
+     */
+    ReindexOutcome: "switched" | "kept";
     /**
      * ReindexReason
      * @description 지식베이스를 다시 색인해야 하는 까닭(backup-upgrade 명세 "업그레이드와 재색인 알림").
