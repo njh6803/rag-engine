@@ -177,6 +177,7 @@ async def _assembled(
         sync_record_retention_days=settings.sync_record_retention_days,
         search_timings=PostgresSearchTimingStore(engine),
         search_timing_retention_days=settings.search_timing_retention_days,
+        evaluation_retention_days=settings.evaluation_retention_days,
         backup=_backup_deps(settings, engine),
         evaluation=EvaluationTools(
             candidates=settings.search_candidates,

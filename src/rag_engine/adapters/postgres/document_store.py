@@ -8,7 +8,7 @@
 파싱 결과(문서마다 한 행)는 `save_content`가 덮어쓰고 `get_content`가 읽는다.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Final
@@ -544,6 +544,16 @@ class PostgresDocumentStore:
             .limit(limit)
         )
         return list(rows)
+
+    async def lock_unpurged_shared(self, document_ids: Collection[UUID]) -> set[UUID]:
+        documents = tables.documents
+        rows = await self._connection.scalars(
+            sa.select(documents.c.id)
+            .where(documents.c.id.in_(document_ids), documents.c.purged_at.is_(None))
+            .order_by(documents.c.id)
+            .with_for_update(read=True)
+        )
+        return set(rows)
 
     async def purge(self, document: Document, purged_at: datetime) -> None:
         contents = tables.document_contents

@@ -52,6 +52,7 @@ from rag_engine.worker.processing import run_once
 RETENTION_DAYS = 30
 RECORD_RETENTION_DAYS = 90
 TIMING_RETENTION_DAYS = 30
+EVALUATION_RETENTION_DAYS = 90
 
 
 def _docx(title: str = "규정") -> bytes:
@@ -65,6 +66,7 @@ def cleanup_deps(pipeline: Pipeline, *, unit_of_work: UnitOfWork | None = None) 
         now=lambda: pipeline.clock[0],
         deleted_retention_days=RETENTION_DAYS,
         sync_record_retention_days=RECORD_RETENTION_DAYS,
+        evaluation_retention_days=EVALUATION_RETENTION_DAYS,
         search_timings=PostgresSearchTimingStore(pipeline.engine),
         search_timing_retention_days=TIMING_RETENTION_DAYS,
     )
