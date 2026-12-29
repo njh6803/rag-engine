@@ -1,0 +1,72 @@
+"""검색 사본에 넣고 찾는 값(qdrant-search 명세 "검색 사본의 모양과 이름"). 실패의 까닭과 예외는
+`errors.py`의 `CopyFailureReason`, `SearchCopyError`다.
+
+검색 사본은 색인 버전 하나의 조각을 검색 저장소에 따로 담아 둔 것이다. 사본은 UUID로 가리키고, 저장
+이름을 짓는 일은 어댑터가 한다. 이 값들은 `SearchCopy` 포트가 주고받는다.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Final
+from uuid import UUID
+
+from rag_engine.domain.entities import CandidateScan, SearchFilter
+
+# 사본의 형식 버전. 컬렉션의 이름 짓는 법, 칸의 이름, 낱말 번호를 얻는 법, BM25의 식과 상수, 평균
+# 길이, 찾기 색인의 종류가 모두 든다. 올리면 재색인 없이 사본만 다시 채운다. 올려야 하는데 올리지
+# 않았는지는 나가는 요청을 저장해 둔 것과 견주는 시험이 본다.
+SEARCH_COPY_FORMAT_VERSION: Final = 1
+
+
+@dataclass(frozen=True, slots=True)
+class CopyChunk:
+    """사본에 넣는 조각 하나. `words`는 조각 표의 키워드 칸에 담긴 낱말과 그 낱말이 나온 횟수다.
+    형태소 분석을 다시 하지 않는다. 낱말의 값(BM25)은 어댑터가 넣을 때 셈한다."""
+
+    chunk_id: UUID
+    document_id: UUID
+    group_id: UUID
+    updated_at: datetime
+    vector: tuple[float, ...]
+    words: Mapping[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class CopyChunkValues:
+    """사본에 든 조각 하나의 값. 조각 표와 견줄 때 읽는다. 벡터와 낱말은 싣지 않는다."""
+
+    chunk_id: UUID
+    document_id: UUID
+    group_id: UUID
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class CopyQuery:
+    """후보를 찾는 질의 하나. `words`는 조각의 키워드 칸과 같은 함수로 쪼갠 낱말이고 비면 벡터만
+    묻는다. `candidates`는 벡터와 낱말마다 받을 수의 상한이다. `scan`이 `EXACT`면 벡터 후보를 조각
+    모두와 견줘 뽑는다. `filter.group_ids`가 빈 튜플이면 맞는 조각이 없다."""
+
+    vector: tuple[float, ...]
+    words: tuple[str, ...]
+    candidates: int
+    scan: CandidateScan = CandidateScan.INDEX
+    filter: SearchFilter = SearchFilter()
+
+
+@dataclass(frozen=True, slots=True)
+class CopyHit:
+    """후보 하나. `score`는 벡터 쪽이면 코사인 유사도이고 낱말 쪽이면 BM25의 합이다."""
+
+    chunk_id: UUID
+    score: float
+
+
+@dataclass(frozen=True, slots=True)
+class CopyCandidates:
+    """질의 하나의 후보. 두 목록 모두 점수가 높은 차례이고, 점수가 같은 조각의 차례는 정하지
+    않는다."""
+
+    by_vector: tuple[CopyHit, ...]
+    by_words: tuple[CopyHit, ...]

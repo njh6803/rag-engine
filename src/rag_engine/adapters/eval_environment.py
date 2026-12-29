@@ -21,13 +21,12 @@ from pathlib import Path
 from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from rag_engine.adapters.postgres.database_url import read_database_url
 from rag_engine.adapters.settings import Settings
-from rag_engine.adapters.tei import TeiEmbedder, TeiEmbedderPool
+from rag_engine.adapters.tei import TeiEmbedder, TeiEmbedderPool, model_server_client
 from rag_engine.domain.entities import IndexVersion
 from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.eval_set import EvalConfig
@@ -185,7 +184,9 @@ def eval_settings(environment: EvalEnvironment, config: EvalConfig) -> Settings:
 def eval_embedder_pool(settings: Settings) -> TeiEmbedderPool:
     """평가가 질의와 문서를 임베딩하는 끝점의 연결 풀이다. 쓰고 나면 `aclose()`로 닫는다."""
     return TeiEmbedderPool(
-        lambda endpoint: httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds),
+        lambda endpoint: model_server_client(
+            endpoint, timeout_seconds=settings.tei_timeout_seconds
+        ),
         batch_size=settings.tei_batch_size,
     )
 
