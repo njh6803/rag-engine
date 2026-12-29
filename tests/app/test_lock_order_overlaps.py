@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import inspect
 from collections.abc import Coroutine
 from dataclasses import dataclass
 from uuid import UUID
@@ -100,6 +101,14 @@ async def _status_and_state(
     return found.status, None if state is None else state.status
 
 
+async def _finish(task: "asyncio.Task[object]") -> None:
+    """태스크가 끝나기를 기다리고, 시간 안에 끝나지 않으면 취소한 뒤 끝나기를 기다린다.
+    결과와 예외는 부른 쪽이 읽는다."""
+    await asyncio.wait([task], timeout=MOMENT_SECONDS)
+    task.cancel()  # 이미 끝난 태스크에는 아무 일도 하지 않는다
+    await asyncio.wait([task])
+
+
 async def _overlap(
     pipeline: Pipeline,
     gate: Gate,
@@ -109,16 +118,22 @@ async def _overlap(
     """`first`가 관문에 멈춘 동안 `second`를 시작해 행 잠금을 기다리게 한 뒤 풀어, 둘 다 끝나는지
     본다. 서로를 기다리면 PostgreSQL 이 한쪽을 취소해 실패가 된다."""
     running = asyncio.create_task(first)
+    other: asyncio.Task[object] | None = None
     try:
         await asyncio.wait_for(gate.reached.wait(), timeout=MOMENT_SECONDS)
         other = await start_until_blocked(pipeline.engine, second)
         assert not other.done(), "겹치지 않았다. 둘째가 잠금을 기다리지 않고 끝났다"
     finally:
-        # 앞의 단언이 실패해도 관문을 풀어, 잠금을 쥔 태스크가 남지 않게 한다.
+        # 앞의 단언이 실패해도 관문을 풀고 두 태스크가 끝난 뒤에 나가, 잠금을 쥔 태스크가 시험의
+        # 뒷정리와 겹치지 않게 한다.
         gate.release.set()
-    results = await asyncio.wait_for(
-        asyncio.gather(running, other, return_exceptions=True), timeout=MOMENT_SECONDS
-    )
+        await _finish(running)
+        if other is not None:
+            await _finish(other)
+        elif inspect.getcoroutinestate(second) == inspect.CORO_CREATED:
+            second.close()  # 시작하기 전에 실패했다
+    assert other is not None
+    results = await asyncio.gather(running, other, return_exceptions=True)
     assert [outcome_of(result) for result in results] == ["성공", "성공"]
 
 
@@ -436,7 +451,8 @@ async def test_삭제_도중에_그룹을_넣고_재색인해도_맡은_작업_�
         )
     finally:
         gate.release.set()
-    await asyncio.wait_for(deleting, timeout=MOMENT_SECONDS)
+        await _finish(deleting)
+    await deleting
 
     # 삭제는 잠그지 않은 지식베이스를 새로 잠그지 않고, 남은 '대기'를 색인 작업에 맡긴다.
     building_id = started.index_version_id
@@ -484,7 +500,8 @@ async def test_묶음을_옮기는_중에_그룹을_새로_든_지식베이스�
         await _join(pipeline, joining.id)
     finally:
         gate.release.set()
-    await asyncio.wait_for(moving, timeout=MOMENT_SECONDS)
+        await _finish(moving)
+    await moving
 
     async with pipeline.unit_of_work.begin() as transaction:
         written = await transaction.index.get_state(last, version.id)
