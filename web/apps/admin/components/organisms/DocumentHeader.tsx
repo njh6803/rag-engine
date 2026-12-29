@@ -1,12 +1,18 @@
 // 문서 하나의 화면 머리(admin 명세 "화면", 그려 둔 보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, "원천 x, 키 y"
 // 줄, 사실 칸(그룹, 형식, 크기, 갱신, 지식베이스)이다. 그룹 이름은 그 그룹의 화면(`/groups/<UUID>`)으로 가는 링크다. 실패하거나 건너뛴 문서는 그 사유를 알림으로 붙인다. 실패 알림에는 검색되는지를 사유 아래에 더
-// 적고(어느 지식베이스에도 들지 않은 문서에는 적을 것이 없다), 실패하지 않았는데 옛 설정의 조각으로 검색되는 문서는 알림으로 알린다(qdrant-search 티켓 05). 서버가 준 글(제목, 원천, 키)은
+// 적고(어느 지식베이스에도 들지 않은 문서에는 적을 것이 없다), 실패하지 않았는데 옛 설정의 조각으로 검색되는 문서는 알림으로 알린다(qdrant-search 티켓 05). 임베딩 모델이 바뀐 지식베이스에 든 문서는 검색이 오류로 답할 수 있다고 알리고, 그 지식베이스는 검색된다고 적지 않는다(티켓 25). 서버가 준 글(제목, 원천, 키)은
 // 글자로만 그린다. 실패하거나 건너뛴 문서에만 "다시 수집" 단추를 오른쪽에 둔다(admin 17). 원본 내려받기는 원본 탭(admin 18)이 낸다.
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { DocumentRow } from "../../api/documents";
-import { fileTypeOf, searchSentences, sizeOf, visibleIndexes } from "../../format/documents";
+import {
+  fileTypeOf,
+  modelChangedWarning,
+  searchSentences,
+  sizeOf,
+  visibleIndexes,
+} from "../../format/documents";
 import { badgeOf, reasonOf, shortTime } from "./DocumentTable";
 import { StateBadge } from "../atoms/StateBadge";
 
@@ -42,10 +48,10 @@ function isReingestable(document: DocumentRow): boolean {
 
 function SearchableText({
   searchable,
-  oldSettings,
+  index,
 }: {
   readonly searchable: Searchable | null;
-  readonly oldSettings: boolean;
+  readonly index: DocumentRow["indexes"][number] | undefined;
 }) {
   if (searchable === null) {
     return <span className="text-text-muted">읽는 중입니다</span>;
@@ -66,9 +72,17 @@ function SearchableText({
       </>
     );
   }
+  if (index?.model_changed === true) {
+    return (
+      <>
+        {name} 색인 버전 {searchable.indexVersion}에서 검색이 안 될 수 있습니다
+      </>
+    );
+  }
   return (
     <>
-      {name} 색인 버전 {searchable.indexVersion}에서 {oldSettings ? "옛 설정으로 " : ""}검색됩니다
+      {name} 색인 버전 {searchable.indexVersion}에서{" "}
+      {index?.old_settings === true ? "옛 설정으로 " : ""}검색됩니다
     </>
   );
 }
@@ -112,7 +126,8 @@ export function DocumentHeader({
   const reason = reasonOf(document);
   const sentences = searchSentences(document);
   // 지식베이스가 하나인 문서의 칸이다. 둘 이상이면 `indexNote` 가 지식베이스마다 쓴다.
-  const oldSettings = visibleIndexes(document.indexes)[0]?.old_settings ?? false;
+  const firstIndex = visibleIndexes(document.indexes)[0];
+  const warning = modelChangedWarning(document);
   return (
     <div className="flex flex-col gap-3">
       <BackToDocuments />
@@ -145,6 +160,11 @@ export function DocumentHeader({
             {sentences.map((sentence) => (
               <p key={sentence}>{sentence}</p>
             ))}
+            {warning === null ? null : (
+              <p>
+                {warning.title}. {warning.body}
+              </p>
+            )}
           </div>
         </Alert>
       ) : (
@@ -155,6 +175,11 @@ export function DocumentHeader({
       {document.overall_status !== "failed" && document.notice === "old_settings" ? (
         <Alert tone="info" title="옛 설정으로 검색 중">
           {sentences.join(" ")}
+        </Alert>
+      ) : null}
+      {document.overall_status !== "failed" && warning !== null ? (
+        <Alert tone="warning" title={warning.title}>
+          {warning.body}
         </Alert>
       ) : null}
       <section aria-label="문서 정보">
@@ -186,7 +211,7 @@ export function DocumentHeader({
             <dt className="text-small text-text-muted">지식베이스</dt>
             <dd>
               {indexNote === undefined ? (
-                <SearchableText searchable={searchable} oldSettings={oldSettings} />
+                <SearchableText searchable={searchable} index={firstIndex} />
               ) : (
                 indexNote
               )}

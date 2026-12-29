@@ -36,6 +36,7 @@ function indexOf(
     error_code: null,
     old_settings: false,
     missing_by_model: false,
+    model_changed: false,
     ...overrides,
   };
 }
@@ -163,6 +164,7 @@ describe("지식베이스 둘에 든 문서의 머리", () => {
             error_code: "embedding_unavailable",
             old_settings: false,
             missing_by_model: false,
+            model_changed: false,
           }),
         ],
       }),

@@ -10,6 +10,7 @@ import {
   fileTypeOf,
   indexedKnowledgeBases,
   indexStatusText,
+  modelChangedWarning,
   locationLine,
   searchSentences,
   sizeOf,
@@ -25,6 +26,7 @@ function indexRow(overrides: Partial<DocumentIndex> = {}): DocumentIndex {
     error_code: null,
     old_settings: false,
     missing_by_model: false,
+    model_changed: false,
     ...overrides,
   };
 }
@@ -109,6 +111,7 @@ describe("문서가 든 지식베이스", () => {
           error_code: null,
           old_settings: false,
           missing_by_model: false,
+          model_changed: false,
         },
         {
           knowledge_base_id: A,
@@ -119,6 +122,7 @@ describe("문서가 든 지식베이스", () => {
           error_code: null,
           old_settings: false,
           missing_by_model: false,
+          model_changed: false,
         },
         {
           knowledge_base_id: B,
@@ -129,6 +133,7 @@ describe("문서가 든 지식베이스", () => {
           error_code: null,
           old_settings: false,
           missing_by_model: false,
+          model_changed: false,
         },
       ],
     });
@@ -150,6 +155,7 @@ describe("문서가 든 지식베이스", () => {
           error_code: null,
           old_settings: false,
           missing_by_model: false,
+          model_changed: false,
         },
       ],
     });
@@ -256,7 +262,7 @@ describe("문서 화면의 알림에 적는 검색 여부", () => {
 
   test("지금 설정의 조각이 남은 실패는 검색은 그대로라고 쓴다", () => {
     expect(searchSentences(documentRow({ ...failed, notice: "still_searchable" }))).toEqual([
-      "앞서 만든 조각이 지금 내용과 설정에 맞아 검색은 그대로 됩니다.",
+      "앞서 만든 조각이 지금 내용에 맞아 검색은 그대로 됩니다.",
     ]);
   });
 
@@ -271,6 +277,7 @@ describe("문서 화면의 알림에 적는 검색 여부", () => {
           knowledge_base: "영업 지원",
           chunk_count: 0,
           missing_by_model: true,
+          model_changed: false,
         }),
         indexRow({ knowledge_base_id: "c", knowledge_base: "전사 지식" }),
       ],
@@ -322,5 +329,94 @@ describe("문서 화면의 알림에 적는 검색 여부", () => {
     const document = documentRow({ ...failed, notice: "not_searchable", indexes: [] });
 
     expect(searchSentences(document)).toEqual([]);
+  });
+});
+
+describe("임베딩 모델이 바뀐 지식베이스", () => {
+  const failed = { overall_status: "failed", overall_error_code: "embedding_unavailable" } as const;
+  const title = "설치의 임베딩 모델이 바뀌었습니다";
+
+  test("현재 버전에 조각이 있으면 검색된다고 하지 않고 안 될 수 있다고 쓴다", () => {
+    for (const old_settings of [false, true]) {
+      expect(indexStatusText(indexRow({ model_changed: true, old_settings }), 3)).toBe(
+        "색인 버전 3에서 검색이 안 될 수 있습니다",
+      );
+    }
+  });
+
+  test("조각이 없으면 검색되지 않는다고 그대로 쓴다", () => {
+    expect(indexStatusText(indexRow({ model_changed: true, chunk_count: 0 }), 3)).toBe(
+      "색인 버전 3에 없어 검색되지 않습니다",
+    );
+  });
+
+  test("지식베이스가 하나면 이 지식베이스라고 알린다", () => {
+    const document = documentRow({ indexes: [indexRow({ model_changed: true })] });
+
+    expect(modelChangedWarning(document)).toEqual({
+      title,
+      body: "재색인이 끝날 때까지 이 지식베이스의 검색이 오류로 답할 수 있습니다.",
+    });
+  });
+
+  test("지식베이스가 둘 이상이면 바뀐 곳의 이름을 쓴다", () => {
+    const document = documentRow({
+      indexes: [
+        indexRow({ knowledge_base_id: "a", knowledge_base: "법무", model_changed: true }),
+        indexRow({ knowledge_base_id: "b", knowledge_base: "영업 지원" }),
+      ],
+    });
+
+    expect(modelChangedWarning(document)?.body).toBe(
+      "재색인이 끝날 때까지 지식베이스 법무의 검색이 오류로 답할 수 있습니다.",
+    );
+  });
+
+  test("바뀐 곳이 없으면 알리지 않는다", () => {
+    expect(modelChangedWarning(documentRow())).toBeNull();
+    expect(modelChangedWarning(documentRow({ indexes: [] }))).toBeNull();
+  });
+
+  test("빠진 곳이 바뀐 지식베이스면 다시 수집하면 된다고 약속하지 않는다", () => {
+    const document = documentRow({
+      ...failed,
+      notice: "not_searchable",
+      indexes: [
+        indexRow({
+          knowledge_base_id: "a",
+          knowledge_base: "법무",
+          chunk_count: 0,
+          model_changed: true,
+        }),
+        indexRow({
+          knowledge_base_id: "b",
+          knowledge_base: "영업 지원",
+          chunk_count: 0,
+          missing_by_model: true,
+          model_changed: true,
+        }),
+        indexRow({ knowledge_base_id: "c", knowledge_base: "전사 지식", chunk_count: 0 }),
+      ],
+    });
+
+    expect(searchSentences(document)).toEqual([
+      "지금 내용으로 만든 조각이 없어 법무, 영업 지원에서는 검색되지 않습니다.",
+      "지금 내용으로 만든 조각이 없어 전사 지식에서는 검색되지 않습니다. 다시 수집이 성공하면 검색됩니다.",
+    ]);
+  });
+
+  test("바뀐 곳과 옛 설정인 곳이 함께면 계속 검색되는 곳의 이름을 쓴다", () => {
+    const indexes = [
+      indexRow({ knowledge_base_id: "a", knowledge_base: "법무", model_changed: true }),
+      indexRow({ knowledge_base_id: "b", knowledge_base: "영업 지원", old_settings: true }),
+      indexRow({ knowledge_base_id: "c", knowledge_base: "전사 지식" }),
+    ];
+
+    expect(searchSentences(documentRow({ ...failed, notice: "old_settings", indexes }))).toEqual([
+      "영업 지원에서는 옛 설정으로 만든 조각으로 계속 검색됩니다. 다시 수집이 성공하면 새 설정으로 만든 조각으로 바뀝니다.",
+    ]);
+    expect(searchSentences(documentRow({ notice: "old_settings", indexes }))).toEqual([
+      "영업 지원에서는 옛 설정으로 만든 조각으로 계속 검색됩니다. 새 설정으로 조각을 만들면 바뀝니다.",
+    ]);
   });
 });
