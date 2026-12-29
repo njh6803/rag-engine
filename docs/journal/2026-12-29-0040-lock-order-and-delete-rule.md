@@ -91,6 +91,8 @@ CodeRabbit CLI(0.7.5, `--uncommitted --include-untracked`, `Seat: not assigned`)
 
 두 번째 차례(14:01)에 커밋 전 `[삭제]` 겹침 시험 1건을 다시 쟀다. 호출 2.21초, 전체 6.74초로 62초는 다시 나타나지 않았다. 커밋 `7f6dd62e`는 pre-commit 전체를 지났다(14:02~14:25, pytest 1362.5초). 푸시 전에 `origin/dev`의 `678cbda8`(group-kb 17, 웹 화면과 문서만)을 충돌 없이 합쳤고, PR은 https://github.com/njh6803/rag-engine/pull/311 이다.
 
+봇 리뷰를 반영한 커밋 `3cf45ebd`도 pre-commit 전체를 지났다(19:28~20:07, pytest 2315.8초). 그사이 병합된 `20d7f840`(qdrant-search 04)은 회고 대기열의 같은 줄이 충돌해, 회차를 잠시 빼고 합친 뒤 18회차로 다시 적었다. 04를 합친 나무의 전체 시험은 로컬에서 돌리지 않았고 PR의 CI가 판정한다.
+
 ## 봇 리뷰
 
 `839e20e5`에 claude-review는 지적이 없었다. CodeRabbit은 첫 요청이 시간당 한도에 걸렸고(05:26), 06:02에 다시 요청해 06:17에 Minor 1건을 냈다.
@@ -104,7 +106,7 @@ CodeRabbit CLI(0.7.5, `--uncommitted --include-untracked`, `Seat: not assigned`)
 
 | 후보 | 판정 | 근거 |
 |---|---|---|
-| 구현 전에 시험을 돌려 빨강을 보지 않았다 | 승인(회차) | 이미 열린 항목이 처방한 사건이다. `surface-tests-after-implementation` 17회차 |
+| 구현 전에 시험을 돌려 빨강을 보지 않았다 | 승인(회차) | 이미 열린 항목이 처방한 사건이다. `surface-tests-after-implementation` 18회차 |
 | 지식베이스 삭제 겹침 시험이 이름의 장면(남은 조각)을 만들지 못한 채 초록이었다 | 기각 | 변이 시험이 그 자리에서 알렸고 전제 단언을 더해 고쳤다 |
 | 새 잠금 차례 검사가 다른 시험에서 먼저 빨개져 변이 표지 셋이 어긋났다 | 기각 | `tools/mutate.py`가 어긋남으로 알렸다. 비용은 어긋난 5개의 재실행 264초다 |
 | 차례를 기다리는 사이 dev가 움직여 충돌하고 차례를 반납했다 | 기각 | 실수가 아니고 정해진 절차대로 풀렸다 |
@@ -116,7 +118,7 @@ CodeRabbit CLI(0.7.5, `--uncommitted --include-untracked`, `Seat: not assigned`)
 
 ## 다음
 
-- 이 티켓이 병합되면 qdrant-search 10(`.scratch/qdrant-search/issues/10-copy-marks.md`, 사본에 아직 반영하지 않았다는 표시)이 풀린다. 08(`08-search-copy-port-and-adapter.md`)은 07이 끝나 이미 풀려 있다. 03은 병합되었고(`c6b29678`, 이 브랜치에 합쳤다), 02는 다른 워크트리에서 진행 중이다(`tools/sibling_overlap.py`가 읽었다).
+- 이 티켓이 병합되면 qdrant-search 10(`.scratch/qdrant-search/issues/10-copy-marks.md`, 사본에 아직 반영하지 않았다는 표시)이 풀린다. 08(`08-search-copy-port-and-adapter.md`)은 07이 끝나 이미 풀려 있다. 03(`c6b29678`)과 04(`20d7f840`)는 병합되었고(이 브랜치에 합쳤다), 02는 다른 워크트리에서 진행 중이다(`tools/sibling_overlap.py`가 읽었다).
 - 조각이나 버전 행을 고치는 새 작업 단위는 지식베이스 행을 먼저 모두 잠그고, 버전을 바꾸거나 물릴 수 있으면 바로 뒤에 `lock_live_index_versions`로 버전 행을 잡는다. 어기면 시험의 뒷정리(`tests/support/lock_order.py`)가 빨갛다.
 - 02는 `vector_index.py`, `index_document.py`, `restore_chunks.py`를 함께 고쳐, 나중에 병합하는 쪽이 dev를 합쳐 맞춘다.
 - 남은 위험(고치지 않음): 대기 작업이 있는 문서의 삭제와 새로 그룹을 넣은 지식베이스의 재색인 시작 사이의 교착, 삭제가 넣은 색인 작업이 재시도를 다 쓰면 남는 `pending`.
