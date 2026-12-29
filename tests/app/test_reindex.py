@@ -325,9 +325,9 @@ async def test_토크나이저_버전만_다르면_조각과_임베딩을_복사
 
     await index_document(pipeline.deps(), await pipeline.claim())
 
-    # 작업은 살아 있는 버전마다 재료를 만들므로 현재 버전은 평소대로 임베딩을 한 번 부른다.
-    # 복사하는 만드는 중인 버전은 임베딩을 부르지 않는다.
-    assert pipeline.stub.count(EMBEDDINGS) == embedded_before + 1
+    # 현재 버전은 이미 맞게 만들어 두어 건너뛰고, 만드는 중인 버전은 복사하므로 임베딩을 부르지
+    # 않는다.
+    assert pipeline.stub.count(EMBEDDINGS) == embedded_before
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
     assert current is not None and current.id == building.id
     assert await pipeline.chunk_texts(ingested, current) == await pipeline.chunk_texts(
