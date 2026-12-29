@@ -44,6 +44,52 @@ def answering(status_line: str, headers: str = "") -> Handler:
     return handle
 
 
+def replying(status: int, body: str, headers: str = "") -> Handler:
+    """요청을 본문까지 읽어 `requests`에 남기고 정한 상태와 본문으로 답한다. 진짜 서버가 내지 않는
+    답을 지어낼 때 쓴다."""
+
+    async def handle(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen
+    ) -> None:
+        head = await _read_head(reader)
+        length = 0
+        for line in head.split(b"\r\n"):
+            name, _, value = line.partition(b":")
+            if name.lower() == b"content-length":
+                length = int(value)
+        seen.requests.append(head + await reader.readexactly(length))
+        payload = body.encode()
+        writer.write(
+            f"HTTP/1.1 {status} Stub\r\n{headers}Content-Type: application/json\r\n"
+            f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n".encode()
+            + payload
+        )
+        await writer.drain()
+
+    return handle
+
+
+def trickling(body: str, *, seconds_per_byte: float) -> Handler:
+    """머리는 바로 보내고 본문은 한 바이트씩 뜸을 들여 보낸다. 읽기 한 번마다의 시간 제한에는 걸리지
+    않으면서 요청 전체가 오래 걸리는 서버를 흉내 낸다."""
+
+    async def handle(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen
+    ) -> None:
+        seen.requests.append(await _read_head(reader))
+        payload = body.encode()
+        writer.write(
+            "HTTP/1.1 200 Stub\r\nContent-Type: application/json\r\n"
+            f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n".encode()
+        )
+        for byte in payload:
+            writer.write(bytes([byte]))
+            await writer.drain()
+            await asyncio.sleep(seconds_per_byte)
+
+    return handle
+
+
 async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen) -> None:
     """요청을 받고도 답하지 않는다. 요청을 보낸 연결을 클라이언트가 닫으면 `closed`를 켠다. 요청
     없이 닫힌 연결(둘째 단계의 TCP 확인)은 켜지 않는다."""

@@ -1,0 +1,203 @@
+# qdrant-search 08: 검색 사본 어댑터와 프록시 차단의 시험이 결함을 잡는지 본다. 새 시험은 구현 전에
+# 빨강을 따로 돌려 보지 않아(아직 없는 모듈을 써 반드시 실패한다) 이 표가 그 몫을 한다.
+# 시험용 Qdrant와 PostgreSQL이 필요하다(`compose.test.yml`).
+
+[[mutation]]
+name = "Qdrant 클라이언트가 환경 변수의 프록시를 따른다"
+tests = ["tests/adapters/test_outbound_proxy.py::test_임베딩과_리랭커와_Qdrant_요청은_프록시로_나가지_않는다"]
+expect = "red"
+expect_output = ["rejected, HTTP 502"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''            trust_env=False,'''
+new = '''            trust_env=True,'''
+
+[[mutation]]
+name = "모델 서버 클라이언트가 환경 변수의 프록시를 따른다"
+tests = ["tests/adapters/test_outbound_proxy.py::test_임베딩과_리랭커와_Qdrant_요청은_프록시로_나가지_않는다"]
+expect = "red"
+expect_output = ["TransientFailure"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/tei.py"
+old = '''        trust_env=False,'''
+new = '''        trust_env=True,'''
+
+[[mutation]]
+name = "Qdrant 클라이언트가 인증서 환경 변수를 읽지 않는다"
+tests = ["tests/adapters/test_outbound_proxy.py::test_Qdrant의_https_주소는_SSL_CERT_FILE을_읽는다"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''            verify=httpx.create_ssl_context(),
+'''
+new = ''''''
+
+[[mutation]]
+name = "모델 서버 클라이언트가 인증서 환경 변수를 읽지 않는다"
+tests = ["tests/adapters/test_outbound_proxy.py::test_모델_서버의_클라이언트도_SSL_CERT_FILE을_읽는다"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/tei.py"
+old = '''        verify=httpx.create_ssl_context(),
+'''
+new = ''''''
+
+[[mutation]]
+name = "다른 주소로 가라는 답을 따른다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_다른_주소로_가라는_답은_따르지_않고_거절로_본다"]
+expect = "red"
+expect_output = ["At index 1 diff: 200 != 307"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''            follow_redirects=False,'''
+new = '''            follow_redirects=True,'''
+
+[[mutation]]
+name = "마쳤다는 답인지 보지 않는다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_마쳤다는_답이_아니면_닿지_못함이다"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''.result.status != "completed":'''
+new = '''.result.status == "never":'''
+
+[[mutation]]
+name = "디스크에 자리 없음을 가르지 않는다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_진짜로_받기_어려운_답은_지어낸_답으로_가른다"]
+expect = "red"
+expect_output = ["!= <CopyFailureReason.NO_SPACE: 'no_space'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''        case 500 if _NO_SPACE_TEXT in response.content:'''
+new = '''        case 599 if _NO_SPACE_TEXT in response.content:'''
+
+[[mutation]]
+name = "어댑터가 요청 로그 줄을 버리지 않는다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_로그와_예외에_비밀_키와_질의와_벡터와_Qdrant의_글이_없다"]
+expect = "red"
+expect_output = ["HTTP Request: PUT http://127.0.0.1:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''from rag_engine.adapters.request_log import without_request_log'''
+new = '''from contextlib import nullcontext as without_request_log'''
+
+[[mutation]]
+name = "낱말의 값에서 BM25의 k1+1을 뺀다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_사본에_나가는_요청의_모양이_형식_버전과_맞는다"]
+expect = "red"
+expect_output = ["At index 4 diff"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''count * (_K1 + 1) / (count + norm)'''
+new = '''count / (count + norm)'''
+
+[[mutation]]
+name = "번호가 같은 낱말의 값을 더하지 않는다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_번호가_같은_두_낱말의_값이_더해진다"]
+expect = "red"
+expect_output = ["Mismatched elements: 1 / 1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''values.get(number, 0.0) + count'''
+new = '''0.0 + count'''
+
+[[mutation]]
+name = "든 그룹이 없는 조건에도 Qdrant에 묻는다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_든_그룹이_없는_조건은_묻지_않고_빈_후보를_낸다"]
+expect = "red"
+expect_output = ["rejected, HTTP 500"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''        if query.filter.group_ids == ():'''
+new = '''        if query.filter.group_ids == (copy_id,):'''
+
+[[mutation]]
+name = "갱신일 조건의 끝을 넣는다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_그룹과_갱신일의_조건에_맞는_조각만_찾는다"]
+expect = "red"
+expect_output = ["Left contains one more item"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''        updated["lt"] = '''
+new = '''        updated["lte"] = '''
+
+[[mutation]]
+name = "이미 있는 컬렉션에 다시 만들기를 실패로 본다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_다_만든_컬렉션을_다시_만들면_넣은_조각이_그대로_남는다"]
+expect = "red"
+expect_output = ["rejected, HTTP 409"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''        if response.status_code != _ALREADY_EXISTS:'''
+new = '''        if response.status_code != 0:'''
+
+[[mutation]]
+name = "남길 조각까지 지운다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_남길_조각_말고_그_문서의_조각만_지운다"]
+expect = "red"
+expect_output = ["Extra items in the right set"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''sorted(str(chunk_id) for chunk_id in keep)'''
+new = '''[]'''
+
+[[mutation]]
+name = "컬렉션 이름의 앞머리가 데이터베이스를 가르지 않는다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_시험_둘이_나란히_돌아도_제_앞머리의_컬렉션만_지운다"]
+expect = "red"
+expect_output = ["Extra items in the left set"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''hashlib.sha256(database_name.encode())'''
+new = '''hashlib.sha256(b"")'''
+
+[[mutation]]
+name = "낱말이 나온 횟수를 늘 1로 읽는다"
+tests = ["tests/adapters/test_vector_index_chunks.py::test_검색_사본에_넣을_조각은_키워드_칸의_낱말과_나온_횟수를_싣는다"]
+expect = "red"
+expect_output = ["Differing items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''cardinality(u.positions)'''
+new = '''1'''
+
+[[mutation]]
+name = "대역이 정한 까닭으로 실패하지 않는다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_대역은_일을_안_적으면_모든_일이_실패한다"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "tests/support/search_copy.py"
+old = '''        reason = self._failures.get(operation)'''
+new = '''        reason = None'''
+
+[[mutation]]
+name = "httpx 검사가 from import를 놓친다"
+tests = ["tests/adapters/test_outbound_proxy.py::test_환경_변수를_따르는_클라이언트를_잡는다"]
+expect = "red"
+expect_output = ["Right contains one more item"]
+
+[[mutation.edit]]
+file = "tests/adapters/test_outbound_proxy.py"
+old = '''                if any(alias.name in _SENDERS for alias in names):'''
+new = '''                if any(alias.name == "never" for alias in names):'''

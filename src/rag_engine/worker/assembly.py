@@ -42,7 +42,7 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
-from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
+from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool, model_server_client
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_backup import CreateBackupDeps
 from rag_engine.app.evaluation_tools import EvaluationTools
@@ -144,7 +144,7 @@ async def _assembled(
     )
 
     def tei_client(endpoint: str) -> httpx.AsyncClient:
-        return httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds)
+        return model_server_client(endpoint, timeout_seconds=settings.tei_timeout_seconds)
 
     embedders = TeiEmbedderPool(tei_client, batch_size=settings.tei_batch_size)
     rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
