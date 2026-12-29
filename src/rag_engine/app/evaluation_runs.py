@@ -1,9 +1,13 @@
-"""평가를 시작하고 평가 실행을 읽는 유스케이스(eval-screen 티켓 09, 명세 "평가 실행", "일이 겹칠
-때").
+"""평가를 시작하고 평가 실행을 읽고 취소하고 삭제하는 유스케이스(eval-screen 티켓 09, 10, 명세
+"평가 실행", "일이 겹칠 때", "취소").
 
 시작은 지식베이스 행과 세트 행을 함께 읽는 잠금으로 잡은 채 한 작업 단위로 확인하고, 세트의 사본을
 뜨고, 평가 작업을 넣는다. 그래서 사본은 고치기 전이나 고친 뒤의 세트 가운데 하나이고 반쯤 고친
 세트가 아니다. 같은 잠금 때문에 세트나 지식베이스의 삭제와 겹치면 차례가 선다.
+
+취소와 삭제는 실행 행을 잠근 채 상태를 보고 바꾼다. 도는 작업자도 결과를 쓰기 전에 같은 행을
+잠그므로, 취소한 뒤에는 결과가 더 쌓이지 않는다. 작업 행은 작업자가 도는 중이면 작업자가 닫고,
+대기 중이면 취소하는 작업 단위가 닫는다.
 """
 
 from dataclasses import dataclass
@@ -11,9 +15,10 @@ from datetime import datetime
 from enum import Enum, auto
 from uuid import UUID
 
-from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.errors import ErrorCode, EvaluationInProgressError, RequestError
 from rag_engine.domain.evaluation_queries import QueryFilter
 from rag_engine.domain.evaluation_runs import (
+    ACTIVE_RUN_STATUSES,
     EvaluationRun,
     QueueCounts,
     RunFilter,
@@ -145,6 +150,40 @@ async def get_evaluation_run(unit_of_work: UnitOfWork, run_id: UUID) -> RunRepor
         document_only = await transaction.evaluation_runs.has_document_only_evidence(run_id)
         queue = await _queue_of(transaction, run)
     return RunReport(run=run, queue=queue, has_document_only_evidence=document_only)
+
+
+async def cancel_evaluation(
+    unit_of_work: UnitOfWork, run_id: UUID, *, cancelled_by: Starter, now: datetime
+) -> RunReport:
+    """대기 중이거나 도는 평가를 취소하고 취소된 실행을 낸다. 작업자가 멈춰 있어도 바로
+    취소됨이 된다."""
+    async with unit_of_work.begin() as transaction:
+        run = await _lock_run(transaction, run_id)
+        if run.status not in ACTIVE_RUN_STATUSES:
+            raise RequestError(ErrorCode.EVALUATION_NOT_RUNNING, "대기 중이거나 도는 평가가 아니다")
+        await transaction.evaluation_runs.cancel(run_id, cancelled_by, now)
+        await transaction.jobs.fail_queued_evaluation_job(
+            run_id, ErrorCode.EVALUATION_CANCELLED, now
+        )
+        cancelled = await _lock_run(transaction, run_id)
+        document_only = await transaction.evaluation_runs.has_document_only_evidence(run_id)
+    return RunReport(run=cancelled, queue=None, has_document_only_evidence=document_only)
+
+
+async def delete_evaluation_run(unit_of_work: UnitOfWork, run_id: UUID) -> None:
+    """끝난 평가 실행 하나를 삭제한다. 기준 실행도 삭제한다(확인은 화면이 한다)."""
+    async with unit_of_work.begin() as transaction:
+        run = await _lock_run(transaction, run_id)
+        if run.status in ACTIVE_RUN_STATUSES:
+            raise EvaluationInProgressError((run_id,))
+        await transaction.evaluation_runs.delete(run_id)
+
+
+async def _lock_run(transaction: Transaction, run_id: UUID) -> EvaluationRun:
+    run = await transaction.evaluation_runs.lock(run_id)
+    if run is None:
+        raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, _RUN_NOT_FOUND)
+    return run
 
 
 async def _queue_of(transaction: Transaction, run: EvaluationRun) -> RunQueue | None:
