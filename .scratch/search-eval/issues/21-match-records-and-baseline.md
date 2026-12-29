@@ -13,6 +13,7 @@
 - [x] 옛 `baseline-full.json`과 새 `report.json`의 숫자 표를 사용자에게 보이고 승인을 받는다. 승인한 `report.json`을 고치지 않고 `baseline-full.json`으로 복사하며, 승인 글을 아래 `## Comments`에 그대로 적는다.
 - [x] 새 기준으로 `compare --gate full`이 통과한다.
 - [x] 검사 넷이 초록이다.
+- [x] 회고 반영: `next-session` `merge.md` "기록과 기준 맞추기"에 조각 임베딩 기록과 빠른 기준을 더했다, 일지 `docs/journal/2026-12-30-0246-match-records-and-baseline.md`
 
 ## Comments
 
