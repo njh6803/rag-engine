@@ -40,6 +40,13 @@
 - 남김: 명세 5는 지식베이스에 들기 전의 일반 안내라 티켓 밖이다. 명세 6은 Qdrant 절 안의 말이라 그대로 둔다. 명세 7의 문장은 사용자가 고른 것이라 보고에서 알린다.
 - PR 직전 리뷰에 밀 새 문장: "지식베이스(`model_changed`)는 다시 수집해도 지금 색인에 들지 못할 수 있으므로 다시 수집하면 된다고 적지 않는다."
 
+## PR 직전 리뷰
+
+- 커밋한 뒤 `origin/dev`(PR 323이 병합된 `c6b479ed`)를 충돌 없이 합치고 돌렸다. CodeRabbit CLI는 이 환경에 없어 `/security-review`와 `bug-perf-review`로 대신했다.
+- `bug-perf-review`: 0건. 밀 문장은 `unservable_current_ids`를 불러 대 보았고 맞다고 했다. 문서 목록의 새 질의나 포트 호출은 없다. DB를 쓰는 시험은 돌리지 않았다.
+- `/security-review`: HIGH, MEDIUM 0건. PNG 화면 사진은 보지 않았다.
+- 커밋 전 검사는 커밋의 pre-commit이 통과했고, dev를 합친 상태에서 `uv run python tools/run_checks.py`가 종료 0으로 끝났다.
+
 ## 범위 밖으로 남긴 것
 
 - 지식베이스 화면의 남은 실패 상자(`web/apps/admin/format/reindexNotice.ts`의 `remainingMissesOf`)는 "옛 설정의 조각으로 계속 검색"이라고 적는다. 재색인 뒤에 모델이 또 바뀌면 틀릴 수 있다. 사용자가 고른 범위(문서 목록과 문서 화면) 밖이라 고치지 않았다.
