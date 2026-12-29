@@ -88,7 +88,7 @@ expect_output = ["('영업 지원', 1) == ('default', 0)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/evaluation_set_store.py"
-old = "        sa.or_(runs.started_at.is_not(None), runs.status == \"queued\"),\n"
+old = "        sa.or_(runs.started_at.is_not(None), runs.status == RunStatus.QUEUED.value),\n"
 new = ""
 
 [[mutation]]

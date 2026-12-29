@@ -40,7 +40,6 @@ import socket
 import ssl
 import threading
 from collections.abc import Awaitable, Callable, Sequence
-from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Final
 
@@ -50,6 +49,7 @@ from psycopg.conninfo import make_conninfo
 from sqlalchemy.engine import URL, make_url
 
 from rag_engine.adapters.log_format import log_event
+from rag_engine.adapters.request_log import without_request_log
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult, UnreachableReason
 
 logger = logging.getLogger(__name__)
@@ -95,29 +95,8 @@ def request_parts(url: httpx.URL, address: str) -> tuple[httpx.URL, dict[str, st
     extensions = {"sni_hostname": url.raw_host.decode("ascii")} if url.scheme == "https" else {}
     # httpx는 요청마다 주소 전체를 INFO 로그 한 줄로 남기므로 주소의 사용자 이름과 비밀번호는 요청에
     # 싣지 않는다. 점검 주소는 사용자 정보를 쓰지 않는다. 경로와 질의는 요청에 필요해서 싣고, 그
-    # 로그 줄은 아래 막이 점검이 보낸 요청에 한해 버린다.
+    # 로그 줄은 점검이 보낸 요청에 한해 버린다(`request_log.py`).
     return url.copy_with(host=address, userinfo=b""), headers, extensions
-
-
-# 점검이 요청을 보내는 동안에만 참이다. 같은 작업(task) 안에서 켜고 끄므로 동시에 도는 다른 호출과
-# 섞이지 않는다.
-_sending_probe_request: ContextVar[bool] = ContextVar("service_reach_sending_probe", default=False)
-
-
-class _DropLogWhileProbing(logging.Filter):
-    """점검이 요청을 보내는 동안 같은 작업에서 나온 httpx의 로그 줄을 버린다. httpx는 응답을 받으면
-    요청 주소(경로와 질의 포함)를 INFO 한 줄로 남기는데, 설정 주소의 질의에 토큰을 둔 설치가 있으면
-    그 값이 로그에 실린다(원칙 V). 점검 밖의 httpx 호출은 이 조건이 거짓이라 그대로 남는다."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        return not _sending_probe_request.get()
-
-
-def _guard_request_log() -> None:
-    """httpx 로거에 위 막을 한 번만 단다. 여러 번 불러도 하나만 남는다."""
-    http_logger = logging.getLogger("httpx")
-    if not any(isinstance(item, _DropLogWhileProbing) for item in http_logger.filters):
-        http_logger.addFilter(_DropLogWhileProbing())
 
 
 async def _status_of_get(
@@ -128,10 +107,8 @@ async def _status_of_get(
     limit: float,
 ) -> int:
     """GET을 보내 응답 머리가 오면 상태 코드를 낸다. 본문은 읽지 않는다. 요청이 오가는 동안 httpx가
-    남기는 요청 로그 줄을 버린다."""
-    _guard_request_log()
-    marker = _sending_probe_request.set(True)
-    try:
+    남기는 요청 로그 줄을 버린다. 설정 주소의 질의에 둔 토큰이 로그에 실리지 않게 하려는 것이다."""
+    with without_request_log():
         async with (
             httpx.AsyncClient(
                 follow_redirects=False, timeout=limit, trust_env=False, verify=context
@@ -139,8 +116,6 @@ async def _status_of_get(
             client.stream("GET", url, headers=headers, extensions=extensions) as response,
         ):
             return response.status_code
-    finally:
-        _sending_probe_request.reset(marker)
 
 
 def database_connection_arguments(url: URL, address: str) -> dict[str, str]:

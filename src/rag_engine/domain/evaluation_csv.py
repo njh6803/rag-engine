@@ -8,6 +8,10 @@
 다만 머리 줄이 없는 파일은 첫 줄이 머리 줄로 읽히므로 거기 적힌 글이 모르는 이름으로 그 길이까지
 실린다.
 
+파일의 질의가 부르는 쪽이 준 상한을 넘으면 넘은 질의의 내용은 들지 않고 수만 센다. 크기 제한
+안의 파일도 줄이 수십만이면 질의 객체가 수백 MiB가 되기 때문이다. 상한을 넘은 묶음은 줄마다의 틀린
+곳만 보고 첫 줄과의 어긋남과 기대 근거의 수는 보지 않는다. 그 파일은 상한 때문에 거절된다.
+
 내려받는 파일에서 `= + - @ 탭 CR`로 시작하는 칸은 앞에 작은따옴표 하나를 붙인다. 표 계산
 프로그램이 그런 칸을 수식으로 돌리기 때문이다. 읽을 때 그 작은따옴표를 뗀다.
 """
@@ -107,26 +111,33 @@ class CsvLineError:
 
 @dataclass(frozen=True, slots=True)
 class ParsedCsv:
-    """읽은 결과. 틀린 곳이 있으면 `queries`는 비어 있다. `row_count`는 머리 줄과 빈 줄을 뺀 줄의
-    수이고, `errors`는 처음 `MAX_REPORTED_ERRORS`곳이다."""
+    """읽은 결과. 틀린 곳이 있거나 파일의 질의가 `max_queries`를 넘으면 `queries`는 비어 있다.
+    `query_count`는 파일의 질의 수이고, `row_count`는 머리 줄과 빈 줄을 뺀 줄의 수이고, `errors`는
+    처음 `MAX_REPORTED_ERRORS`곳이다."""
 
     row_count: int
     queries: tuple[QueryContent, ...]
     errors: tuple[CsvLineError, ...]
     error_count: int
     bad_line_count: int
+    query_count: int
 
 
 @dataclass(slots=True)
 class _Errors:
+    """틀린 곳을 처음 `MAX_REPORTED_ERRORS`곳만 들고 나머지는 센다. 틀린 곳은 줄 차례로 온다."""
+
     listed: list[CsvLineError] = field(default_factory=list[CsvLineError])
     count: int = 0
-    lines: set[int] = field(default_factory=set[int])
+    bad_line_count: int = 0
+    last_line: int = 0
 
     def add(self, found: Sequence[CsvLineError]) -> None:
         for error in found:
             self.count += 1
-            self.lines.add(error.line)
+            if error.line != self.last_line:
+                self.bad_line_count += 1
+                self.last_line = error.line
             if len(self.listed) < MAX_REPORTED_ERRORS:
                 self.listed.append(error)
 
@@ -154,11 +165,11 @@ def decode_csv(data: bytes) -> str | None:
         return None
 
 
-def parse_evaluation_csv(text: str) -> ParsedCsv:
+def parse_evaluation_csv(text: str, *, max_queries: int) -> ParsedCsv:
     records = _records(text)
     line, header = next(records, (1, list[str]()))
     order, errors = _header_of(line, header)
-    reading = _Reading(order, errors)
+    reading = _Reading(order, max_queries, errors)
     if not errors.count:
         for line, cells in records:
             reading.read(line, cells)
@@ -250,9 +261,13 @@ class _Reading:
     """머리 줄 뒤의 줄들을 차례로 읽는다."""
 
     order: Sequence[CsvColumn]
+    max_queries: int
     errors: _Errors = field(default_factory=_Errors)
     drafts: list[_Draft] = field(default_factory=list[_Draft])
     groups: dict[str, _Draft] = field(default_factory=dict[str, _Draft])
+    # 상한을 넘어 내용을 들지 않는 묶음의 이름. 뒤 줄을 새 질의로 세지 않는 데만 쓴다.
+    overflow_groups: set[str] = field(default_factory=set[str])
+    query_count: int = 0
     row_count: int = 0
     # 칸 수가 틀려 읽지 않고 넘긴 줄이 있었는지. 그 줄이 어느 묶음의 첫 줄이었는지는 알 수 없다.
     skipped_line: bool = False
@@ -273,35 +288,52 @@ class _Reading:
     def result(self) -> ParsedCsv:
         errors = self.errors
         if errors.count:
-            listed, bad_lines = tuple(errors.listed), len(errors.lines)
-            return ParsedCsv(self.row_count, (), listed, errors.count, bad_lines)
+            listed, bad_lines = tuple(errors.listed), errors.bad_line_count
+            return ParsedCsv(self.row_count, (), listed, errors.count, bad_lines, self.query_count)
+        kept = () if self.query_count > self.max_queries else self.drafts
         queries = tuple(
             QueryContent(draft.query, draft.style, draft.tags, tuple(draft.evidence))
-            for draft in self.drafts
+            for draft in kept
         )
-        return ParsedCsv(self.row_count, queries, (), 0, 0)
+        return ParsedCsv(self.row_count, queries, (), 0, 0, self.query_count)
 
     def _add_row(self, line: int, row: Mapping[CsvColumn, str]) -> None:
         label = row[CsvColumn.GROUP].strip()
         draft = self.groups.get(label) if label else None
-        if draft is None:
-            draft, found = _first_line(line, row)
-            # 앞에서 넘긴 줄이 이 묶음의 첫 줄이었다면 이 줄의 빈 질의는 틀린 것이 아니다. 파일은
-            # 넘긴 줄 때문에 이미 거절되고, 고쳐 다시 올리면 빈 질의를 그때 본다.
-            if label and self.skipped_line and not tidy_text(row[CsvColumn.QUERY]):
-                found = [error for error in found if error.column is not CsvColumn.QUERY]
-            self.drafts.append(draft)
-            if label:
-                self.groups[label] = draft
+        if draft is not None:
+            self.errors.add(_mismatches(line, row, draft))
+            self._add_evidence(line, row, draft)
+        elif label in self.overflow_groups:
+            self.errors.add(_evidence_of(line, row)[1])
         else:
-            found = _mismatches(line, row, draft)
+            self._add_query(line, label, row)
+
+    def _add_query(self, line: int, label: str, row: Mapping[CsvColumn, str]) -> None:
+        draft, found = _first_line(line, row)
+        # 앞에서 넘긴 줄이 이 묶음의 첫 줄이었다면 이 줄의 빈 질의는 틀린 것이 아니다. 파일은
+        # 넘긴 줄 때문에 이미 거절되고, 고쳐 다시 올리면 빈 질의를 그때 본다.
+        if label and self.skipped_line and not tidy_text(row[CsvColumn.QUERY]):
+            found = [error for error in found if error.column is not CsvColumn.QUERY]
         self.errors.add(found)
+        self.query_count += 1
+        if self.query_count > self.max_queries:
+            if label:
+                self.overflow_groups.add(label)
+            self.errors.add(_evidence_of(line, row)[1])
+            return
+        self.drafts.append(draft)
+        if label:
+            self.groups[label] = draft
+        self._add_evidence(line, row, draft)
+
+    def _add_evidence(self, line: int, row: Mapping[CsvColumn, str], draft: _Draft) -> None:
         evidence, found = _evidence_of(line, row)
         self.errors.add(found)
-        if evidence is None or evidence in draft.evidence:
+        # 상한을 넘긴 묶음은 이미 틀렸으므로 더 쌓지 않는다.
+        if evidence is None or len(draft.evidence) > MAX_EVIDENCE or evidence in draft.evidence:
             return
         draft.evidence[evidence] = None
-        if len(draft.evidence) == MAX_EVIDENCE + 1:
+        if len(draft.evidence) > MAX_EVIDENCE:
             self.errors.add([CsvLineError(line, None, CsvReason.TOO_MANY_EVIDENCE)])
 
 
@@ -406,7 +438,8 @@ def _page_of(text: str) -> int | CsvReason:
     if text.startswith("-") or not digits or len(digits) > len(str(MAX_PAGE)):
         return CsvReason.PAGE_OUT_OF_RANGE
     number = int(digits)
-    return number if number <= MAX_PAGE else CsvReason.PAGE_OUT_OF_RANGE
+    # 전각 0처럼 ASCII가 아닌 0은 위의 `lstrip`이 남긴다. 아래 끝도 여기서 본다.
+    return number if 1 <= number <= MAX_PAGE else CsvReason.PAGE_OUT_OF_RANGE
 
 
 def _text_reason(raw: str, max_length: int) -> CsvReason:

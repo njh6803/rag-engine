@@ -490,3 +490,51 @@ async def test_이_기능_전에_끝난_재색인은_번호와_시작한_때만_
         "failed_missing": None,
         "top_failure_code": None,
     }
+
+
+async def test_지식베이스_하나의_응답은_재색인에서_빠진_문서의_수를_낸다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.work()
+    await _reindex_and_work(round_trip)
+
+    detail = _get(round_trip.server, _path(round_trip)).json()
+
+    assert detail["reindex_misses"] == {"searchable": 0, "missing": 0, "missing_by_model": 0}
+    listed = _get(round_trip.server, KNOWLEDGE_BASES).json()["knowledge_bases"]
+    assert all("reindex_misses" not in item for item in listed)
+
+
+def _make_both_documents_miss(server: RunningServer) -> None:
+    """두 문서를 지금 색인 버전에서 조각 없는 실패로 만들고 하나만 모델 때문이라고 적는다. 세 수가
+    모두 달라(0, 2, 1) 응답의 칸이 서로 바뀌면 드러난다."""
+    with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
+        connection.execute(
+            "DELETE FROM chunks WHERE index_version_id ="
+            " (SELECT id FROM index_versions WHERE status = 'current')"
+        )
+        connection.execute(
+            "UPDATE document_index_states SET status = 'failed', chunk_count = 0,"
+            " built_content_hash = NULL, error_code = 'embedding_rejected'"
+            " WHERE index_version_id = (SELECT id FROM index_versions WHERE status = 'current')"
+        )
+        connection.execute(
+            "INSERT INTO reindex_misses (document_id, index_version_id, content_hash, by_model)"
+            " SELECT d.id, v.id, d.content_hash, row_number() OVER (ORDER BY d.id) = 1"
+            " FROM documents d CROSS JOIN index_versions v WHERE v.status = 'current'"
+        )
+
+
+async def test_지식베이스_하나의_응답은_세_수를_저마다의_칸에_낸다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest(*휴가)
+    await round_trip.ingest(*출장, filename="출장.docx")
+    await round_trip.work()
+    await _reindex_and_work(round_trip)
+    _make_both_documents_miss(round_trip.server)
+
+    detail = _get(round_trip.server, _path(round_trip)).json()
+
+    assert detail["reindex_misses"] == {"searchable": 0, "missing": 2, "missing_by_model": 1}

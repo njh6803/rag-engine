@@ -188,10 +188,14 @@ describe("재색인", () => {
     expect(screen.getByRole("button", { name: "재색인 시작" })).toBeTruthy();
   });
 
-  test("임베딩 모델이 바뀌었으면 검색이 맞지 않을 수 있다는 경고를 보인다", async () => {
+  test("임베딩 모델이 바뀌었으면 검색이 오류로 답할 수 있다는 경고를 보인다", async () => {
     open("임베딩 바뀜");
 
-    expect(await screen.findByText(/설치의 임베딩 모델이 바뀌었습니다/u)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "설치의 임베딩 모델이 바뀌었습니다. 재색인이 끝날 때까지 이 지식베이스의 검색이 오류로 답할 수 있습니다.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/지금의 색인 버전/u)).toBeNull();
   });
 

@@ -50,7 +50,7 @@ from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
-from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
+from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool, model_server_client
 from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
@@ -289,7 +289,7 @@ def assemble_app(
     login_clock = clock if clock is not None else _utc_now
 
     def tei_client(endpoint: str) -> httpx.AsyncClient:
-        return httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds)
+        return model_server_client(endpoint, timeout_seconds=settings.tei_timeout_seconds)
 
     embedders = TeiEmbedderPool(tei_client, batch_size=settings.tei_batch_size)
     rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)

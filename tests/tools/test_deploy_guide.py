@@ -1003,6 +1003,31 @@ def _csv_본문_한도_어긋남(locations: list[위치]) -> list[str]:
     return problems
 
 
+def 공개_포트의_CSV_한도_어긋남(files: 묶음_파일) -> list[str]:
+    """API 포트(기본 443)로 오는 평가 세트 CSV 의 두 경로가 받는 동안 본문을 11MiB 로 막지
+    않거나, 그 곁의 경로에 한도를 둔 곳. 서버의 크기 판정은 파일을 다 받은 뒤라, 프록시가 막지
+    않으면 받는 동안 서버의 /tmp 가 찬다."""
+    blocks = [
+        b for b in 서버_블록(files.site) if re.search(r"^\s*listen\s+8443\b", b, re.MULTILINE)
+    ]
+    if len(blocks) != 1:
+        return [f"443 으로 오는 요청을 받는 server 블록이 하나가 아니다: {len(blocks)}"]
+    locations = 위치_목록(blocks[0])
+    limit = f"client_max_body_size {CSV_MAX_BYTES // 2**20 + 1}m;"
+    problems: list[str] = []
+    for path in CSV_IMPORT_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is None or limit not in chosen.body:
+            problems.append(f"443 이 {path} 의 본문을 `{limit}` 로 막지 않는다")
+        elif "proxy_pass http://up_server;" not in chosen.body:
+            problems.append(f"443 이 {path} 를 서버로 넘기지 않는다")
+    for path in SMALL_BODY_PATHS:
+        chosen = 고른_위치(locations, path)
+        if chosen is not None and "client_max_body_size" in chosen.body:
+            problems.append(f"443 이 {path} 의 본문 한도를 따로 둔다")
+    return problems
+
+
 REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
 
 # 안내가 bash 블록으로 적는 백업과 복원의 명령. 이름은 단독 compose 시험의 최상위 상수다.
@@ -1286,6 +1311,7 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     "원천 폴더": 원천_폴더_어긋남,
     "로그인 유지 시간": 로그인_유지_시간_어긋남,
     "443 쿠키와 로그인 경로": 쿠키와_로그인_경로_어긋남,
+    "443 CSV 한도": 공개_포트의_CSV_한도_어긋남,
     "관리자 페이지": 관리자_페이지_어긋남,
     "관리 포트 리스너": 관리_포트_리스너_어긋남,
     "API 포트": API_포트_어긋남,
@@ -1298,6 +1324,18 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
 정합_변이: tuple[tuple[str, str, str, str], ...] = (
     ("인증서 이름", "site", "fullchain.pem", "chain.pem"),
+    (
+        "443 CSV 한도",
+        "site",
+        "        client_max_body_size 11m;\n        proxy_pass http://up_server;\n",
+        "        proxy_pass http://up_server;\n",
+    ),
+    (
+        "443 CSV 한도",
+        "site",
+        "        client_max_body_size 11m;\n        proxy_pass http://up_server;\n",
+        "        client_max_body_size 1100m;\n        proxy_pass http://up_server;\n",
+    ),
     ("프록시 주 설정", "compose", "./proxy:/etc/rag-engine/proxy:ro", "./proxy:/x:ro"),
     ("환경 변수 칸", "guide", "POSTGRES_PASSWORD", "DB_PASSWORD"),
     ("소유", "guide", "sudo chown root:101 tls/privkey.pem", "sudo chown root:100 tls/privkey.pem"),

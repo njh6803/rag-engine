@@ -464,7 +464,7 @@ export function groupsText(groups: readonly Pick<KnowledgeBaseGroup, "name">[]):
 
 /** 임베딩 모델이 바뀐 까닭의 문장. 지식베이스 화면의 경고와 대시보드의 확인 필요가 같은 글을 쓴다. */
 export const EMBEDDING_CHANGED_TEXT =
-  "설치의 임베딩 모델이 바뀌었습니다. 재색인이 끝날 때까지 이 지식베이스의 검색이 실패하거나 맞지 않는 결과를 낼 수 있습니다.";
+  "설치의 임베딩 모델이 바뀌었습니다. 재색인이 끝날 때까지 이 지식베이스의 검색이 오류로 답할 수 있습니다.";
 
 const REINDEX_REASON_TEXT = {
   embedding_changed: EMBEDDING_CHANGED_TEXT,

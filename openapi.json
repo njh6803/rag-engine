@@ -2812,6 +2812,117 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete",
+        "operationId": "delete_evaluation_run",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "대기 중이거나 도는 평가다(`evaluation_in_progress`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationInProgressProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "cancel_evaluation",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝났거나 이미 취소한 평가다(`evaluation_not_running`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/release": {
@@ -6987,6 +7098,9 @@
           "evaluation_set_empty",
           "knowledge_base_not_indexed",
           "evaluation_in_progress",
+          "evaluation_not_running",
+          "evaluation_cancelled",
+          "evaluation_settings_changed",
           "too_many_queries",
           "evidence_document_not_found",
           "passage_not_in_document",
@@ -7365,7 +7479,7 @@
                 "type": "null"
               }
             ],
-            "description": "완료하거나 실패한 때(UTC)"
+            "description": "완료, 실패, 취소로 끝난 때(UTC)"
           },
           "cancelled_at": {
             "anyOf": [
@@ -7377,6 +7491,17 @@
               }
             ],
             "description": "취소한 때(UTC)"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStarterResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "취소한 사람. 취소하지 않았으면 null"
           },
           "evaluation_set_modified_at": {
             "anyOf": [
@@ -7478,6 +7603,7 @@
           "started_at",
           "finished_at",
           "cancelled_at",
+          "cancelled_by",
           "evaluation_set_modified_at",
           "evaluation_set_fingerprint",
           "settings",
@@ -7594,7 +7720,7 @@
                 "type": "null"
               }
             ],
-            "description": "완료하거나 실패한 때(UTC)"
+            "description": "완료, 실패, 취소로 끝난 때(UTC)"
           },
           "cancelled_at": {
             "anyOf": [
@@ -7606,6 +7732,17 @@
               }
             ],
             "description": "취소한 때(UTC)"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStarterResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "취소한 사람. 취소하지 않았으면 null"
           },
           "evaluation_set_modified_at": {
             "anyOf": [
@@ -7691,6 +7828,7 @@
           "started_at",
           "finished_at",
           "cancelled_at",
+          "cancelled_by",
           "evaluation_set_modified_at",
           "evaluation_set_fingerprint",
           "settings",
@@ -9339,6 +9477,9 @@
           "settings": {
             "$ref": "#/components/schemas/KnowledgeBaseSettingsResponse"
           },
+          "reindex_misses": {
+            "$ref": "#/components/schemas/ReindexMissesResponse"
+          },
           "index_versions": {
             "items": {
               "$ref": "#/components/schemas/IndexVersionResponse"
@@ -9376,6 +9517,7 @@
           "search_blocked",
           "llm_export_allowed",
           "settings",
+          "reindex_misses",
           "index_versions",
           "installation",
           "reader_token_count"
@@ -10119,6 +10261,33 @@
         ],
         "title": "QueryStylePreviewResponse"
       },
+      "ReindexMissesResponse": {
+        "properties": {
+          "searchable": {
+            "type": "integer",
+            "title": "Searchable",
+            "description": "옛 설정의 조각으로 계속 검색되는 문서 수"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing",
+            "description": "조각이 없어 검색되지 않는 문서 수"
+          },
+          "missing_by_model": {
+            "type": "integer",
+            "title": "Missing By Model",
+            "description": "검색되지 않는 문서 가운데, 임베딩 모델을 바꾼 재색인이라 옛 설정의 조각을 쓰지 못한 문서 수. 재색인 뒤에 내용이 바뀐 문서는 세지 않는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "searchable",
+          "missing",
+          "missing_by_model"
+        ],
+        "title": "ReindexMissesResponse",
+        "description": "지금 색인 버전을 만든 재색인에서 새 조각을 만들지 못해 지금도 실패인 문서의 수다. 재색인이\n끝난 뒤에 새로 실패한 문서는 세지 않는다."
+      },
       "ReindexOutcome": {
         "type": "string",
         "enum": [
@@ -10346,7 +10515,7 @@
         "properties": {
           "kind": {
             "$ref": "#/components/schemas/StarterKind",
-            "description": "계정, 관리 토큰, 일정 가운데 무엇이 시작했는지"
+            "description": "계정, 관리 토큰, 일정 가운데 무엇인지"
           },
           "name": {
             "type": "string",
@@ -10360,7 +10529,7 @@
           "name"
         ],
         "title": "RunStarterResponse",
-        "description": "누가 시작했는지. 계정이나 토큰을 삭제해도 이름이 남는다."
+        "description": "누가 시작했거나 취소했는지. 계정이나 토큰을 삭제해도 이름이 남는다."
       },
       "RunStatus": {
         "type": "string",

@@ -26,6 +26,8 @@ from rag_engine.domain.evaluation_queries import (
     QueryStyle,
 )
 
+# 설정 `RAG_EVALUATION_MAX_QUERIES`의 기본값.
+LIMIT = 1000
 HEADER = "query,group,style,tags,source,key,passage,page"
 BOM = chr(0xFEFF)
 
@@ -34,8 +36,12 @@ def csv_of(*lines: str) -> str:
     return "\r\n".join((HEADER, *lines)) + "\r\n"
 
 
+def parse(text: str, max_queries: int = LIMIT) -> ParsedCsv:
+    return parse_evaluation_csv(text, max_queries=max_queries)
+
+
 def parsed(*lines: str) -> ParsedCsv:
-    return parse_evaluation_csv(csv_of(*lines))
+    return parse(csv_of(*lines))
 
 
 def only_error(result: ParsedCsv) -> CsvLineError:
@@ -49,9 +55,7 @@ def test_칸의_이름은_명세의_여덟이다() -> None:
 
 
 def test_머리_줄의_차례가_달라도_이름으로_읽는다() -> None:
-    result = parse_evaluation_csv(
-        "key,source,page,passage,tags,style,group,query\r\n문서,원천,3,,,,,질문?\r\n"
-    )
+    result = parse("key,source,page,passage,tags,style,group,query\r\n문서,원천,3,,,,,질문?\r\n")
 
     [query] = result.queries
     assert query.query == "질문?"
@@ -59,16 +63,14 @@ def test_머리_줄의_차례가_달라도_이름으로_읽는다() -> None:
 
 
 def test_머리_줄은_대소문자와_양_끝_공백을_가리지_않는다() -> None:
-    result = parse_evaluation_csv(
-        " Query ,GROUP,Style,tags,SOURCE,key,passage,page\r\n질문,,,,원천,문서,,\r\n"
-    )
+    result = parse(" Query ,GROUP,Style,tags,SOURCE,key,passage,page\r\n질문,,,,원천,문서,,\r\n")
 
     assert result.error_count == 0
     assert len(result.queries) == 1
 
 
 def test_빠진_이름을_알리고_파일_전체를_거부한다() -> None:
-    result = parse_evaluation_csv("query,group,style,tags,source,key,passage\r\n질문,,,,a,b,\r\n")
+    result = parse("query,group,style,tags,source,key,passage\r\n질문,,,,a,b,\r\n")
 
     assert result.errors == (CsvLineError(1, CsvColumn.PAGE, CsvReason.COLUMN_MISSING),)
     assert result.queries == ()
@@ -76,19 +78,19 @@ def test_빠진_이름을_알리고_파일_전체를_거부한다() -> None:
 
 def test_모르는_이름은_50자까지만_알린다() -> None:
     header = HEADER + "," + "가" * 60
-    result = parse_evaluation_csv(header + "\r\n")
+    result = parse(header + "\r\n")
 
     assert result.errors == (CsvLineError(1, None, CsvReason.COLUMN_UNKNOWN, value="가" * 50),)
 
 
 def test_같은_이름이_두_번_있으면_거부한다() -> None:
-    result = parse_evaluation_csv(HEADER + ",query\r\n")
+    result = parse(HEADER + ",query\r\n")
 
     assert result.errors == (CsvLineError(1, CsvColumn.QUERY, CsvReason.COLUMN_DUPLICATED),)
 
 
 def test_빈_파일은_여덟_이름이_모두_빠진_것이다() -> None:
-    result = parse_evaluation_csv("")
+    result = parse("")
 
     assert [error.reason for error in result.errors] == [CsvReason.COLUMN_MISSING] * 8
 
@@ -267,7 +269,7 @@ def test_줄_번호는_파일의_줄_번호이고_여러_줄_칸은_시작한_�
 def test_CRLF와_LF를_모두_받고_빈_줄은_건너뛴다(newline: str) -> None:
     text = newline.join(("", HEADER, "", "질문,,,,원천,a,,", ",,,,,,,", "")) + newline
 
-    result = parse_evaluation_csv(text)
+    result = parse(text)
 
     assert result.error_count == 0
     assert result.row_count == 1
@@ -303,7 +305,7 @@ def test_머리_줄의_칸이_아주_많아도_틀린_곳을_객체로_쌓아_�
 
     tracemalloc.start()
     try:
-        result = parse_evaluation_csv(header)
+        result = parse(header)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
@@ -403,7 +405,7 @@ def test_수식으로_읽히는_칸은_작은따옴표를_달고_나갔다가_�
     assert row[5] == f"'{key}"
     decoded = decode_csv(data)
     assert decoded is not None
-    [query] = parse_evaluation_csv(decoded).queries
+    [query] = parse(decoded).queries
     assert query.query == "=1+1"
     assert query.evidence[0].key == key
 
@@ -430,7 +432,7 @@ def test_내려받은_파일을_다시_읽으면_질의와_근거와_문체와_�
 
     decoded = decode_csv(render_evaluation_csv(stored))
     assert decoded is not None
-    result = parse_evaluation_csv(decoded)
+    result = parse(decoded)
 
     assert result.errors == ()
     assert [(q.query, q.style, q.tags, q.evidence) for q in result.queries] == [
@@ -440,9 +442,7 @@ def test_내려받은_파일을_다시_읽으면_질의와_근거와_문체와_�
 
 def test_묶음_첫_줄의_칸_수가_틀리면_뒤_줄의_빈_질의는_알리지_않는다() -> None:
     header = "query,group,style,tags,source,key,passage,page"
-    parsed = parse_evaluation_csv(
-        f"{header}\r\n질문,g,,,docs,a.md,,,더 있는 칸\r\n,g,,,docs,a.md,,2\r\n"
-    )
+    parsed = parse(f"{header}\r\n질문,g,,,docs,a.md,,,더 있는 칸\r\n,g,,,docs,a.md,,2\r\n")
 
     assert [(item.line, item.reason) for item in parsed.errors] == [(2, "cell_count_mismatch")]
     assert parsed.bad_line_count == 1
@@ -450,6 +450,64 @@ def test_묶음_첫_줄의_칸_수가_틀리면_뒤_줄의_빈_질의는_알리�
 
 def test_앞에_0이_많이_붙은_쪽_번호를_읽는다() -> None:
     header = "query,group,style,tags,source,key,passage,page"
-    parsed = parse_evaluation_csv(f"{header}\r\n질문,,,,docs,a.md,,{'0' * 30}7\r\n")
+    parsed = parse(f"{header}\r\n질문,,,,docs,a.md,,{'0' * 30}7\r\n")
 
     assert [item.page for item in parsed.queries[0].evidence] == [7]
+
+
+@pytest.mark.parametrize("zero", ["０", "٠"])
+def test_ASCII가_아닌_0인_쪽은_범위_밖이다(zero: str) -> None:
+    error = only_error(parsed(f"질문,,,,원천,a,,{zero}"))
+
+    assert (error.column, error.reason) == (CsvColumn.PAGE, CsvReason.PAGE_OUT_OF_RANGE)
+
+
+def test_질의_수가_상한과_같으면_질의를_모두_낸다() -> None:
+    result = parse(csv_of("하나,,,,원천,a,,", "둘,,,,원천,a,,"), max_queries=2)
+
+    assert (result.query_count, len(result.queries)) == (2, 2)
+
+
+def test_상한을_넘는_파일은_질의를_내지_않고_수를_센다() -> None:
+    lines = ("하나,,,,원천,a,,", "둘,g,,,원천,a,,", "셋,,,,원천,a,,", ",g,,,원천,b,,")
+
+    result = parse(csv_of(*lines), max_queries=1)
+
+    assert (result.error_count, result.query_count, result.queries) == (0, 3, ())
+
+
+def test_상한을_넘은_뒤의_틀린_줄도_알린다() -> None:
+    result = parse(csv_of("하나,,,,원천,a,,", "둘,g,,,원천,a,,", ",g,,,,b,,"), max_queries=1)
+
+    error = only_error(result)
+    assert (error.line, error.column) == (4, CsvColumn.SOURCE)
+
+
+def _peak_of(text: str, max_queries: int) -> tuple[ParsedCsv, int]:
+    tracemalloc.start()
+    try:
+        result = parse(text, max_queries=max_queries)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    return result, peak
+
+
+def test_상한을_넘는_질의는_객체로_쌓아_두지_않는다() -> None:
+    # 질의마다 객체를 쌓으면 이 크기에서 10MiB를 넘고, 상한까지만 들면 그보다 한참 아래다.
+    text = csv_of(*["q,,,,s,k,,"] * 20_000)
+
+    result, peak = _peak_of(text, 10)
+
+    assert (result.query_count, result.queries) == (20_000, ())
+    assert peak < 5 * 1024 * 1024, f"최대 {peak}바이트를 썼다"
+
+
+def test_한_묶음의_기대_근거는_상한을_넘긴_뒤로_쌓지_않는다() -> None:
+    lines = ["q,g,,,s,k0,,", *(f",g,,,s,k{number},," for number in range(1, 50_000))]
+    text = csv_of(*lines)
+
+    result, peak = _peak_of(text, 10)
+
+    assert only_error(result).reason is CsvReason.TOO_MANY_EVIDENCE
+    assert peak < 6 * 1024 * 1024, f"최대 {peak}바이트를 썼다"

@@ -32,7 +32,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from pydantic import BaseModel, JsonValue
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
@@ -51,6 +51,7 @@ from rag_engine.domain.entities import (
     IndexStateStatus,
     IndexVersion,
     IndexVersionStatus,
+    ReindexMisses,
     SearchCandidates,
     SearchDiagnosis,
     SearchFilter,
@@ -59,11 +60,19 @@ from rag_engine.domain.entities import (
     StoredChunk,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.search_copy import CopyChunk
 
 # RRF의 순위 상수(명세 "검색 흐름"). 점수는 `1/(60+순위)`의 합이다.
 _RRF_RANK_CONSTANT: Final = 60
 # 한 `INSERT` 문장에 넣는 조각 수. 바인딩 값이 문장당 65535개까지이고 조각 하나가 열넷쯤 쓴다.
 _INSERT_BATCH_CHUNKS: Final = 1000
+# 키워드 칸(tsvector)의 낱말마다 그 낱말이 나온 위치의 수가 나온 횟수다. 낱말이 없는 조각은 집계가
+# NULL이라 빈 객체로 바꾼다.
+_WORD_COUNTS: Final = sa.literal_column(
+    "(SELECT coalesce(jsonb_object_agg(u.lexeme, cardinality(u.positions)), '{}'::jsonb)"
+    " FROM unnest(chunks.keywords) AS u)",
+    type_=JSONB,
+)
 
 
 def version_index_name(index_version_id: UUID) -> str:
@@ -298,6 +307,22 @@ def _sql_literal(value: object) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _unbuilt_failure(index_version_id: UUID) -> tuple[sa.ColumnElement[bool], ...]:
+    """색인 상태 행의 조건. 그 버전에 실패로 적혔고 옛 설정이 아닌 조각이 없는 문서다. 재색인
+    기록의 두 수와 `reindex_misses`에 넣는 문서가 같은 조건을 쓴다."""
+    states = tables.document_index_states
+    chunks = tables.chunks
+    return (
+        states.c.index_version_id == index_version_id,
+        states.c.status == IndexStateStatus.FAILED.value,
+        ~sa.exists().where(
+            chunks.c.document_id == states.c.document_id,
+            chunks.c.index_version_id == index_version_id,
+            ~chunks.c.old_settings,
+        ),
+    )
+
+
 class PostgresVectorIndex:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
@@ -439,11 +464,7 @@ class PostgresVectorIndex:
                 states.c.error_code,
                 sa.exists().where(*of_document).label("searchable"),
             )
-            .where(
-                states.c.index_version_id == index_version_id,
-                states.c.status == IndexStateStatus.FAILED.value,
-                ~sa.exists().where(*of_document, ~chunks.c.old_settings),
-            )
+            .where(*_unbuilt_failure(index_version_id))
             .subquery()
         )
         rows = await self._connection.execute(
@@ -455,6 +476,83 @@ class PostgresVectorIndex:
             FailureTally(None if code is None else ErrorCode(code), searchable, count)
             for code, searchable, count in rows
         ]
+
+    async def record_reindex_misses(
+        self, index_version_id: UUID, model_replaced_version_id: UUID | None
+    ) -> None:
+        states = tables.document_index_states
+        chunks = tables.chunks
+        documents = tables.documents
+        by_model: sa.ColumnElement[bool] = sa.false()
+        if model_replaced_version_id is not None:
+            by_model = sa.exists().where(
+                chunks.c.document_id == documents.c.id,
+                chunks.c.index_version_id == model_replaced_version_id,
+                chunks.c.source_content_hash == documents.c.content_hash,
+            )
+        await self._connection.execute(
+            insert(tables.reindex_misses).from_select(
+                ["document_id", "index_version_id", "content_hash", "by_model"],
+                sa.select(
+                    states.c.document_id,
+                    states.c.index_version_id,
+                    documents.c.content_hash,
+                    by_model,
+                )
+                .join(documents, documents.c.id == states.c.document_id)
+                .where(*_unbuilt_failure(index_version_id)),
+                include_defaults=False,
+            )
+        )
+
+    async def delete_reindex_miss(self, document_id: UUID, index_version_id: UUID) -> None:
+        misses = tables.reindex_misses
+        await self._connection.execute(
+            sa.delete(misses).where(
+                misses.c.document_id == document_id,
+                misses.c.index_version_id == index_version_id,
+            )
+        )
+
+    async def count_reindex_misses(self, index_version_id: UUID) -> ReindexMisses:
+        misses = tables.reindex_misses
+        states = tables.document_index_states
+        chunks = tables.chunks
+        documents = tables.documents
+        searchable = sa.exists().where(
+            chunks.c.document_id == misses.c.document_id,
+            chunks.c.index_version_id == index_version_id,
+        )
+        by_model = sa.and_(misses.c.by_model, misses.c.content_hash == documents.c.content_hash)
+        counted = (
+            sa.select(searchable.label("searchable"), by_model.label("by_model"))
+            .select_from(misses)
+            .join(
+                states,
+                sa.and_(
+                    states.c.document_id == misses.c.document_id,
+                    states.c.index_version_id == misses.c.index_version_id,
+                ),
+            )
+            .join(documents, documents.c.id == misses.c.document_id)
+            .where(
+                misses.c.index_version_id == index_version_id,
+                states.c.status == IndexStateStatus.FAILED.value,
+                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+            )
+            .subquery()
+        )
+        row = (
+            await self._connection.execute(
+                sa.select(
+                    sa.func.count().filter(counted.c.searchable),
+                    sa.func.count().filter(~counted.c.searchable),
+                    sa.func.count().filter(~counted.c.searchable, counted.c.by_model),
+                ).select_from(counted)
+            )
+        ).one()
+        return ReindexMisses(searchable=row[0], missing=row[1], missing_by_model=row[2])
 
     async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
         chunks = tables.chunks
@@ -593,6 +691,34 @@ class PostgresVectorIndex:
                 embedding=tuple(float(value) for value in row["embedding"]),
                 source_content_hash=row["source_content_hash"],
                 old_settings=row["old_settings"],
+            )
+            for row in rows
+        ]
+
+    async def list_copy_chunks(self, document_id: UUID, index_version_id: UUID) -> list[CopyChunk]:
+        chunks = tables.chunks
+        rows = await self._connection.execute(
+            sa.select(
+                chunks.c.id,
+                chunks.c.group_id,
+                chunks.c.updated_at,
+                chunks.c.embedding,
+                _WORD_COUNTS.label("words"),
+            )
+            .where(
+                chunks.c.document_id == document_id,
+                chunks.c.index_version_id == index_version_id,
+            )
+            .order_by(chunks.c.ordinal)
+        )
+        return [
+            CopyChunk(
+                chunk_id=row.id,
+                document_id=document_id,
+                group_id=row.group_id,
+                updated_at=row.updated_at,
+                vector=tuple(float(value) for value in row.embedding),
+                words=dict(row.words),
             )
             for row in rows
         ]

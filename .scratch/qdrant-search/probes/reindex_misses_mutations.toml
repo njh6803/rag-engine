@@ -1,0 +1,126 @@
+# qdrant-search 티켓 04의 시험이 무엇을 재는지 보는 변이 표. 새 서버 시험은 구현 전에 표가 없어서 실패했으므로, 조건 하나하나를
+# 잡는지는 이 표로 본다. `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "물러난 버전의 목록을 지우지 않는다"
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "red"
+expect_output = ['AssertionError: assert set() == {(UUID(']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/catalog.py"
+old = '''tables.reindex_misses.c.index_version_id == version_id'''
+new = '''tables.reindex_misses.c.index_version_id != version_id'''
+
+[[mutation]]
+name = "지운 지식베이스의 목록을 지우지 않는다"
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "red"
+expect_output = ['>       assert await _rows(pipeline) == set()']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/catalog.py"
+old = '''                        versions.c.knowledge_base_id == knowledge_base_id
+                    )
+                )
+            )'''
+new = '''                        versions.c.knowledge_base_id != knowledge_base_id
+                    )
+                )
+            )'''
+
+[[mutation]]
+name = "다시 성공한 문서를 목록에서 빼지 않는다"
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "red"
+expect_output = ['>       assert await _rows(pipeline) == {(supplies, started.index_version_id, False)}']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                misses.c.document_id == document_id,
+                misses.c.index_version_id == index_version_id,'''
+new = '''                misses.c.document_id != document_id,
+                misses.c.index_version_id == index_version_id,'''
+
+[[mutation]]
+name = "내용이 바뀐 문서도 모델 때문으로 센다"
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "red"
+expect_output = ['AssertionError: 내용이 바뀌면 모델 때문이 아니다']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''sa.and_(misses.c.by_model, misses.c.content_hash == documents.c.content_hash)'''
+new = '''sa.and_(misses.c.by_model)'''
+
+[[mutation]]
+name = "지금 실패가 아닌 문서도 센다"
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "red"
+expect_output = ['AssertionError: 실패가 아닌 문서는 세지 않는다']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                misses.c.index_version_id == index_version_id,
+                states.c.status == IndexStateStatus.FAILED.value,
+'''
+new = '''                misses.c.index_version_id == index_version_id,
+'''
+
+[[mutation]]
+name = "임시 삭제한 문서도 센다"
+# 초록이 맞다. 문서 삭제가 색인 상태를 함께 지워, 상태가 실패인 행과 잇는 세기에는 지운 문서가
+# 앱의 길로 들어오지 않는다. 이 조건은 같은 파일의 다른 세기와 맞춘 방어용이다.
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "green"
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                documents.c.deleted_at.is_(None),
+                ~of_deleted_source(),
+            )
+            .subquery()'''
+new = '''                ~of_deleted_source(),
+            )
+            .subquery()'''
+
+[[mutation]]
+name = "지운 원천의 문서도 센다"
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "red"
+expect_output = ['AssertionError: 지운 원천의 문서는 세지 않는다']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''                ~of_deleted_source(),
+            )
+            .subquery()'''
+new = '''            )
+            .subquery()'''
+
+[[mutation]]
+name = "바꾸지 않고 물릴 때도 적는다"
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "red"
+expect_output = ['>       assert await _rows(pipeline) == set()']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/version_switch.py"
+old = '''    await transaction.index.copy_failures(version.id, kept.id)
+    await transaction.catalog.retire_index_version(version.id)
+'''
+new = '''    await transaction.index.copy_failures(version.id, kept.id)
+    await transaction.catalog.retire_index_version(version.id)
+    await transaction.index.record_reindex_misses(version.id, None)
+'''
+
+[[mutation]]
+name = "마지막 재색인을 번호 차례로 고른다"
+tests = ["tests/app/test_reindex_misses.py"]
+expect = "red"
+expect_output = ['>       assert detail.report.last_reindex.id == later.index_version_id']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''max(finished, key=lambda version: version.id, default=None)'''
+new = '''max(finished, key=lambda version: version.created_at, default=None)'''

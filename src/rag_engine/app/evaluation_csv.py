@@ -91,8 +91,8 @@ async def import_evaluation_set(
 ) -> CsvImport:
     """CSV의 질의를 담은 새 세트를 만든다."""
     created = new_evaluation_set(name, description, now)
-    upload = await _parse_upload(data)
-    _refuse_excess(len(upload.queries) - max_queries, max_queries)
+    upload = await _parse_upload(data, max_queries)
+    _refuse_excess(upload.query_count - max_queries, max_queries)
     styles = await _styles_of(estimate_style, upload.queries)
     assessment = await _assess(unit_of_work, upload.queries)
     try:
@@ -120,9 +120,9 @@ async def import_evaluation_queries(
         if await transaction.evaluation_sets.get(set_id) is None:
             raise set_not_found()
         kept = await _kept_count(transaction, set_id, mode)
-    upload = await _parse_upload(data)
+    upload = await _parse_upload(data, max_queries)
     # 문체를 추정하기 전에 상한을 먼저 본다. 잠근 뒤에 다시 본다.
-    _refuse_excess(kept + len(upload.queries) - max_queries, max_queries)
+    _refuse_excess(kept + upload.query_count - max_queries, max_queries)
     styles = await _styles_of(estimate_style, upload.queries)
     assessment = await _assess(unit_of_work, upload.queries)
     async with unit_of_work.begin() as transaction:
@@ -130,7 +130,7 @@ async def import_evaluation_queries(
         if locked is None:
             raise set_not_found()
         kept = await _kept_count(transaction, set_id, mode)
-        _refuse_excess(kept + len(upload.queries) - max_queries, max_queries)
+        _refuse_excess(kept + upload.query_count - max_queries, max_queries)
         if mode is ImportMode.REPLACE:
             await transaction.evaluation_queries.delete_all(set_id)
         queries = await _add_queries(transaction, set_id, upload.queries, styles)
@@ -149,11 +149,11 @@ async def export_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> CsvEx
     return CsvExport(found.name, await asyncio.to_thread(render_evaluation_csv, queries))
 
 
-async def _parse_upload(data: bytes) -> ParsedCsv:
+async def _parse_upload(data: bytes, max_queries: int) -> ParsedCsv:
     text = await asyncio.to_thread(decode_csv, data)
     if text is None:
         raise RequestError(ErrorCode.CSV_NOT_DECODABLE, "파일의 글자를 읽지 못했다")
-    parsed = await asyncio.to_thread(parse_evaluation_csv, text)
+    parsed = await asyncio.to_thread(parse_evaluation_csv, text, max_queries=max_queries)
     if parsed.error_count:
         raise CsvInvalidError(
             line_errors=parsed.errors,

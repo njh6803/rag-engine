@@ -55,6 +55,7 @@
 | `reindex-failure/patch_carry.py` | 재는 것이 아니라 사본에 새 규칙 가운데 둘(옛 조각을 옮겨 담기, 성공한 문서가 없으면 바꾸지 않기)을 더하는 패치다. 이미 맞는 버전을 건너뛰는 규칙과 화면에 보이는 것은 들지 않았다. 그래서 `after_out.txt`에서도 실패가 없는 재색인이 글 여섯을 보낸다. 글자가 없어 조각 없이 성공한 문서도 성공으로 세므로 ADR 0008 이력의 규칙과 그만큼 다르다 | 기능 계획 | 커밋 `025004b`의 코드 | |
 | `support/` | 임베딩 서버를 흉내 내는 서버, 후보 뽑기만 Qdrant가 하는 시험용 검색 코드, 조각 표에서 사본을 채우는 도구, 사본 넷을 만드는 도구 | (위의 준비) | `recorded_tei.py`는 아래 "낱말표" | sentencepiece 0.2.3, tokenizers 0.22.2, protobuf 7.37.1, fastapi 0.168.4, uvicorn 0.58.0 |
 | `reindex_history_mutations.toml` | 티켓 03(재색인 기록)의 시험 가운데 구현 전에 빨강을 보지 않은 것이 코드를 깨뜨리면 빨개지는지 | 티켓 03의 일지 | 시험 PostgreSQL(`compose.test.yml`), `web/`의 의존성 | 티켓 03의 코드 |
+| `reindex_misses_mutations.toml` | 남은 실패의 목록과 마지막 재색인을 고르는 조건을 하나씩 망가뜨리면 `tests/app/test_reindex_misses.py`가 실패하는지. 하나(임시 삭제한 문서를 거르는 조건)는 초록이 맞다 | 일지 `2026-12-29-0613-remaining-misses-and-kept-index-notice.md` | `tools/mutate.py`, 시험용 PostgreSQL | PostgreSQL 18 |
 
 ## 불린 자료
 
@@ -107,3 +108,9 @@
 - **문서 삭제의 새 규칙(2026-12-27).** 위의 사본에 명세의 삭제 규칙(시작할 때 잠그지 않은 지식베이스의 '대기'는 지우지 않고, 대기열의 작업을 지운 뒤에 '대기'가 남았으면 색인 작업을 하나 넣는다)을 더하고 `tests/app`에서 삭제, 복구, 재색인, 수집, 동기화, 정리, 그룹을 보는 시험을 돌렸다. `6 failed, 430 passed`였고, 실패 여섯은 규칙을 더하기 전에도 실패한 것이다(위의 셋과, 색인을 보는 줄이 든 셋). 위의 셋을 명세대로 고친 것과, 문서의 색인 상태를 지운 뒤 대기열의 작업을 지우기 바로 앞에 재색인을 시작시키는 시험 하나를 더해 돌리니 넷 모두 통과했다. 같은 넷을 규칙이 없는 사본에서 돌리면 둘이 실패했다. 재색인이 끝나지 않고 만드는 중에 머물렀다.
 - **지식베이스 행을 늦게 잠그는 곳(2026-12-27).** 작업 단위가 잡은 행을 적는 장치를 넣은 사본에서 `pytest`로 `tests/app`, `tests/adapters`, `tests/contract`, `tests/server`, `tests/test_ingest_command.py`, `tests/test_worker_command.py`를 돌렸다. `1 failed, 4249 passed`였고 실패 하나는 도커가 없어서다. 조각이나 버전 행을 고친 뒤에 새 지식베이스 행을 잠근 곳은 문서 삭제(`app/delete_document.py`) 하나만 적혔다. 명세가 적은 나머지 셋(원천 삭제, 원천 복구, 색인 작업의 첫 단계)은 코드를 읽어 찾은 것이고, 그 겹침을 밟는 시험이 없어 적히지 않았다.
 - **반영을 마쳤는지를 적는 값(2026-12-27).** Qdrant 1.20.0이 내주는 API 정의(`GET /dashboard/openapi.json`)를 읽었다. 넣기와 지우기의 답에 실리는 상태(`UpdateStatus`)는 `acknowledged`, `completed`, `wait_timeout`의 셋이다. `refusals/refusals_out.txt`의 "자리를 낸 직후 지우기"가 `acknowledged`인 것은 `refusals.py`가 지우기를 `wait` 없이 부르기 때문이다.
+
+## 변이 표
+
+재는 프로브가 아니라 구현 티켓의 시험이 결함을 잡는지 보는 표다. `uv run python tools/mutate.py <표>`로 돌리고, 시험용 PostgreSQL과 Qdrant가 필요하다.
+
+- `search_copy_mutations.toml`: 티켓 08(검색 사본 어댑터와 프록시 차단).

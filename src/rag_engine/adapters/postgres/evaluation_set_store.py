@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
 from rag_engine.domain.errors import EvaluationSetNameTakenError
+from rag_engine.domain.evaluation_runs import RunStatus
 from rag_engine.domain.evaluation_sets import EvaluationSet
 
 _COLUMNS: Final = tables.eval_sets.c
@@ -35,7 +36,7 @@ def _evaluated(set_id: UUID) -> tuple[sa.ColumnElement[bool], ...]:
     runs = tables.eval_runs.c
     return (
         runs.eval_set_id == set_id,
-        sa.or_(runs.started_at.is_not(None), runs.status == "queued"),
+        sa.or_(runs.started_at.is_not(None), runs.status == RunStatus.QUEUED.value),
     )
 
 

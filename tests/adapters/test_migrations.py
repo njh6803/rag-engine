@@ -74,11 +74,14 @@ EVALUATION_TABLES = {
     "eval_judgments",
 }
 
+# 0015가 재색인에서 새 조각을 만들지 못한 문서의 표를 더한다(`test_reindex_misses.py`).
+REINDEX_TABLES = {"reindex_misses"}
+
 # 0008이 그룹의 "기본" 표시와 지식베이스의 "리랭커 사용" 칸을 더한다
 # (`test_migrations_default_marks.py`).
 
 # 마이그레이션 버전을 더하면 이 값이 마지막 버전을 따라간다.
-HEAD_REVISION = "0014"
+HEAD_REVISION = "0015"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
@@ -275,7 +278,7 @@ def _chunk(
     )
 
 
-def test_버전을_모두_올리면_표_서른과_alembic_버전_표를_만든다(migrated_url: str) -> None:
+def test_버전을_모두_올리면_표_서른하나와_alembic_버전_표를_만든다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         rows = connection.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
@@ -283,7 +286,12 @@ def test_버전을_모두_올리면_표_서른과_alembic_버전_표를_만든�
         version = connection.execute("SELECT version_num FROM alembic_version").fetchall()
 
     assert {name for (name,) in rows} == (
-        EXPECTED_TABLES | ADMIN_TABLES | BACKUP_TABLES | EVALUATION_TABLES | {"alembic_version"}
+        EXPECTED_TABLES
+        | ADMIN_TABLES
+        | BACKUP_TABLES
+        | EVALUATION_TABLES
+        | REINDEX_TABLES
+        | {"alembic_version"}
     )
     assert version == [(HEAD_REVISION,)]
 

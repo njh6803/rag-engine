@@ -18,7 +18,16 @@
 """
 
 import threading
-from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Callable,
+    Collection,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -77,6 +86,7 @@ from rag_engine.domain.entities import (
     JobStatus,
     JsonValue,
     KnowledgeBase,
+    ReindexMisses,
     ReindexOutcome,
     SearchCandidates,
     SearchDiagnosis,
@@ -100,6 +110,7 @@ from rag_engine.domain.evaluation_runs import (
     RunOwner,
     RunQuery,
     RunSettings,
+    Starter,
 )
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import (
@@ -116,6 +127,12 @@ from rag_engine.domain.operators import (
     PasswordLink,
     RefreshTarget,
     SigningKey,
+)
+from rag_engine.domain.search_copy import (
+    CopyCandidates,
+    CopyChunk,
+    CopyChunkValues,
+    CopyQuery,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
@@ -378,8 +395,9 @@ class Catalog(Protocol):
     async def delete_knowledge_base(self, knowledge_base_id: UUID, now: datetime) -> None:
         """지식베이스의 소속을 모두 지우고, 그 색인 버전들을 주인 없는 버전으로 돌린 뒤(지식베이스를
         가리키는 칸을 비우고 상태를 `retired`로, 물러난 때가 없으면 `now`로 적는다) 지식베이스 행을
-        지운다. 색인 상태는 부르기 전에 `delete_states_of_version`으로 지운다. 부르기 전에
-        `lock_knowledge_bases`로 그 행을 `LockMode.UPDATE`로 잡는다."""
+        지운다. 그 버전들의 `reindex_misses` 줄도 지운다. 색인 상태는 부르기 전에
+        `delete_states_of_version`으로 지운다. 부르기 전에 `lock_knowledge_bases`로 그 행을
+        `LockMode.UPDATE`로 잡는다."""
         ...
 
     async def has_ownerless_index_version(self) -> bool:
@@ -436,8 +454,9 @@ class Catalog(Protocol):
         ...
 
     async def retire_index_version(self, version_id: UUID) -> None:
-        """버전을 `retired`로 쓰고 물러난 때를 적는다. 현재 버전 참조는 건드리지 않으므로, 참조가
-        가리키는 버전을 물릴 때는 `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
+        """버전을 `retired`로 쓰고 물러난 때를 적고 그 버전의 `reindex_misses` 줄을 모두 지운다.
+        현재 버전 참조는 건드리지 않으므로, 참조가 가리키는 버전을 물릴 때는
+        `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
         ...
 
     async def record_reindex_result(
@@ -689,6 +708,25 @@ class VectorIndex(Protocol):
         묶어 센다. 옮겨 담은 옛 설정의 조각이 있으면 검색되는 것이다."""
         ...
 
+    async def record_reindex_misses(
+        self, index_version_id: UUID, model_replaced_version_id: UUID | None
+    ) -> None:
+        """`count_unbuilt_failures`가 세는 문서를 모두 그 버전의 목록(`reindex_misses`)에 그때의
+        내용 해시와 함께 적는다. `model_replaced_version_id`는 임베딩 모델이나 차원이 달라 조각을
+        옮겨 담지 못한 앞 버전이다. 그 버전에 문서의 지금 내용의 조각이 있으면 모델 때문에 빠졌다고
+        적는다. 모델과 차원이 같으면 `None`이고 모델 때문이 아니다."""
+        ...
+
+    async def delete_reindex_miss(self, document_id: UUID, index_version_id: UUID) -> None:
+        """그 문서를 그 버전의 목록에서 뺀다. 색인 작업이 성공이나 건너뜀으로 끝날 때 부른다. 없으면
+        아무것도 하지 않는다."""
+        ...
+
+    async def count_reindex_misses(self, index_version_id: UUID) -> ReindexMisses:
+        """그 버전의 목록에 있고 지금 그 버전에서 실패인 문서를 센다. 지운 문서, 지운 원천의 문서,
+        지식베이스에서 빠져 색인 상태가 없는 문서는 세지 않고 목록의 줄은 둔다."""
+        ...
+
     async def has_searchable_chunks(self, index_version_id: UUID) -> bool:
         """그 버전의 조각 가운데 검색이 낼 수 있는 것(버전의 지식베이스에 든 그룹의 조각)이
         있는가."""
@@ -727,6 +765,11 @@ class VectorIndex(Protocol):
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         """그 (문서, 버전)의 조각을 순번 순으로 낸다(토크나이저 버전만 다른 버전이 복사해 갈
         재료)."""
+        ...
+
+    async def list_copy_chunks(self, document_id: UUID, index_version_id: UUID) -> list[CopyChunk]:
+        """그 (문서, 버전)의 조각을 검색 사본에 넣을 모양으로 순번 순에 낸다. 낱말은 키워드 칸에
+        담긴 것을 읽는다."""
         ...
 
     async def list_chunk_page(
@@ -806,6 +849,14 @@ class JobOutcome:
 
     status: JobStatus
     error_code: ErrorCode | None
+
+
+class AttemptCount(StrEnum):
+    """작업을 대기 중으로 되돌릴 때 그 시도를 시도 횟수에 세는가. 결과를 새로 저장한 평가
+    시도와 종료 신호에 되돌리는 평가 시도는 세지 않는다(eval-screen 명세 "작업자")."""
+
+    COUNTED = "counted"
+    RETURNED = "returned"
 
 
 class JobQueue(Protocol):
@@ -946,6 +997,14 @@ class JobQueue(Protocol):
         UUID는 옵션의 `run_id`에 담는다."""
         ...
 
+    async def fail_queued_evaluation_job(
+        self, run_id: UUID, code: ErrorCode, now: datetime
+    ) -> None:
+        """그 실행의 대기 중인 평가 작업을 `failed`와 그 오류 코드로 닫는다. 대기 작업이
+        없으면(도는 중이면) 아무것도 쓰지 않는다. 실행 행을 잠근 뒤 평가를 취소할 때
+        부른다."""
+        ...
+
     async def claim(
         self,
         worker_id: str,
@@ -1050,9 +1109,17 @@ class JobQueue(Protocol):
         맡는다. 맡지 못했으면(그사이 다른 쪽이 맡았다) `None`이다."""
         ...
 
-    async def reschedule(self, job: Job, run_after: datetime, error_code: ErrorCode) -> bool:
-        """일시 실패한 시도의 작업을 `queued`로 되돌려 `run_after`와 마지막 오류 코드를 두고 작업
-        담당 기록과 작업자와 올린 세대를 비운다(시도 횟수는 둔다). 같은 문서에 다른 대기 작업이
+    async def reschedule(
+        self,
+        job: Job,
+        run_after: datetime,
+        error_code: ErrorCode | None,
+        attempt: AttemptCount = AttemptCount.COUNTED,
+    ) -> bool:
+        """이 시도의 작업을 `queued`로 되돌려 `run_after`를 두고 작업 담당 기록과 작업자와 올린
+        세대를 비운다. `error_code`는 마지막 오류 코드이고, `None`이면 앞의 것을 둔다(종료 신호에
+        되돌리는 시도는 실패가 아니다). `attempt`가 `RETURNED`면 꺼낼 때 올린 시도 횟수를
+        되돌리고, `COUNTED`면 둔다. 같은 문서에 다른 대기 작업이
         있거나 이 시도가 쓴 작업 행이 아니면 아무것도 쓰지 않고 `False`다. 같은 문서의 대기 작업은
         부분 유일 색인으로 하나라서, 되돌리는 일과 다른 대기 작업을 보는 일이 한 문장이어야 해
         조회와 변경을 나누지 않는다(`CODING_STANDARDS.md`의 CQS에 대한 의도한 예외다). 문서 행과
@@ -1727,6 +1794,15 @@ class EvaluationRunStore(Protocol):
         번호를 함께 적는다."""
         ...
 
+    async def cancel(self, run_id: UUID, by: Starter, now: datetime) -> None:
+        """실행을 취소됨으로 닫고 누가 취소했는지, 취소한 때, 끝난 때(같은 시각), 잰 수를
+        적는다. 실행 행을 잠근 뒤 대기 중이거나 도는 실행에 부른다."""
+        ...
+
+    async def delete(self, run_id: UUID) -> None:
+        """실행과 그 질의의 사본을 지운다. 실행 행을 잠근 뒤 끝난 실행에 부른다."""
+        ...
+
     async def count_waiting_ahead(self, run: EvaluationRun) -> int:
         """이 실행보다 먼저 요청했고 아직 대기 중인 실행의 수."""
         ...
@@ -2002,6 +2078,53 @@ class RestoreProbe(Protocol):
     async def other_connections(self) -> int:
         """그 데이터베이스에 이 읽기 자신 말고 붙어 있는 접속의 수(확인 8). 이름으로 가르지 않고
         수로만 본다."""
+        ...
+
+
+class SearchCopy(Protocol):
+    """검색 사본의 저장소(qdrant-search 명세 "따르는 것과 범위"). 색인 버전마다의 사본을 사본의
+    UUID로 가리킨다. 데이터베이스의 작업 단위 밖에서 부른다. 요청을 마치지 못하면 까닭을 실은
+    `SearchCopyError`를 올린다. 넣기와 지우기는 저장소가 마쳤다고 답한 뒤에 돌아온다."""
+
+    async def create_collection(self, copy_id: UUID, dimensions: int) -> None:
+        """사본의 컬렉션과 찾기 색인을 만든다. 컬렉션이 이미 있으면 그대로 두고 색인을 마저
+        만든다."""
+        ...
+
+    async def delete_collection(self, copy_id: UUID) -> None:
+        """사본의 컬렉션을 지운다. 없으면 아무것도 하지 않는다."""
+        ...
+
+    async def list_collections(self) -> frozenset[UUID]:
+        """이 설치의 컬렉션이 있는 사본의 UUID. 다른 앞머리의 컬렉션은 내지 않는다."""
+        ...
+
+    async def upsert_chunks(self, copy_id: UUID, chunks: Sequence[CopyChunk]) -> None:
+        """조각을 요청 하나로 넣는다. 같은 UUID의 조각은 덮어쓴다. 비면 요청을 보내지 않는다. 요청
+        하나에 실을 조각의 수는 부르는 쪽이 정한다."""
+        ...
+
+    async def delete_other_chunks(
+        self, copy_id: UUID, document_id: UUID, keep: Collection[UUID]
+    ) -> None:
+        """그 문서의 조각 가운데 `keep`에 없는 것을 모두 지운다. `keep`이 비면 그 문서의 조각을 모두
+        지운다."""
+        ...
+
+    async def search_candidates(
+        self, copy_id: UUID, query: CopyQuery, *, limit_seconds: float
+    ) -> CopyCandidates:
+        """벡터 후보와 낱말 후보를 요청 하나로 찾는다. 낱말이 없으면 벡터만 묻는다.
+        `limit_seconds`는 검색 전체의 시간 제한에서 남은 만큼이다."""
+        ...
+
+    def chunk_values(self, copy_id: UUID) -> AsyncIterator[CopyChunkValues]:
+        """사본에 든 조각마다의 문서, 그룹, 갱신일을 조각 UUID 차례로 읽는다. 나눠 읽으므로 읽는
+        사이에 바뀐 것은 들 수도 빠질 수도 있다."""
+        ...
+
+    async def check_access(self) -> None:
+        """저장소에 닿고 비밀 키가 맞는지 짧게 묻는다. 아니면 `SearchCopyError`를 올린다."""
         ...
 
 

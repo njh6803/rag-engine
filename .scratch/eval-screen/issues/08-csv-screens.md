@@ -21,5 +21,5 @@
 - 2026-12-28, 06이 남긴 것. 계약에는 세 경로가 있다(`import_evaluation_set`, `import_evaluation_queries`, `export_evaluation_set`). 화면이 알아야 할 것 넷이다.
   - 관리 포트의 프록시는 11MiB를 넘는 요청에 Problem Details가 아닌 자기 413을 낸다(`code`가 없다). 화면은 보내기 전에 10MiB를 넘는 파일을 거절한다.
   - `line_errors`의 `column`이 `null`이면 줄 전체이거나 머리 줄의 모르는 이름이다. 칸 수가 다른 줄은 `cells`에 그 줄의 칸 수가 실린다.
-  - 올린 결과의 `needs_check`는 올린 질의만 센다. 세트 전체의 수는 `get_evaluation_set`의 `attention`이다.
+  - 올린 결과의 `needs_check`는 올린 질의만 센다. 세트 전체의 수는 `get_evaluation_set`의 `needs_check`다.
   - 중계는 30초 동안 아무것도 오가지 않으면 끊는데(`experimental.proxyTimeout`), 그래도 서버는 저장을 마칠 수 있다. 질의가 많은 파일에 걸리는 시간은 06이 재지 않았다.

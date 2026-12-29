@@ -138,7 +138,8 @@ class ErrorCode(StrEnum):
     NO_SPACE = "no_space"
     WRITE_FAILED = "write_failed"
     # 복원이 닫는 코드(backup-upgrade 명세 "복원이 데이터에 손대는 것"). 백업한 순간에 대기 중이거나
-    # 돌던 `backup` 작업 가운데 그 백업을 만든 것이 아닌 작업은 복원이 이 코드로 실패로 닫는다.
+    # 돌던 `backup` 작업 가운데 그 백업을 만든 것이 아닌 작업과, 대기 중이거나 돌던 평가와 그 작업은
+    # 복원이 이 코드로 실패로 닫는다.
     RESTORE_CANCELLED = "restore_cancelled"
     # 백업을 지우는 관리 API의 HTTP 코드 둘(backup-upgrade 명세 "오류 코드와 로그"). 그 이름의 다 된
     # 백업이나 실패 기록이 없으면 `backup_not_found`(404), 만드는 중인 백업이면
@@ -176,6 +177,13 @@ class ErrorCode(StrEnum):
     EVALUATION_SET_EMPTY = "evaluation_set_empty"
     KNOWLEDGE_BASE_NOT_INDEXED = "knowledge_base_not_indexed"
     EVALUATION_IN_PROGRESS = "evaluation_in_progress"
+    # 평가를 취소하는 요청의 HTTP 코드(같은 명세 "취소"). 끝났거나 이미 취소된 실행이다.
+    EVALUATION_NOT_RUNNING = "evaluation_not_running"
+    # 평가 작업이 닫는 코드 둘(같은 명세 "취소", "평가 실행"). `evaluation_cancelled`는 취소됐거나
+    # 삭제된 실행의 작업, `evaluation_settings_changed`는 이어 돌 때 리랭커 모델이나 후보 수가
+    # 실행에 적힌 것과 다른 실행과 작업이다.
+    EVALUATION_CANCELLED = "evaluation_cancelled"
+    EVALUATION_SETTINGS_CHANGED = "evaluation_settings_changed"
     TOO_MANY_QUERIES = "too_many_queries"
     EVIDENCE_DOCUMENT_NOT_FOUND = "evidence_document_not_found"
     PASSAGE_NOT_IN_DOCUMENT = "passage_not_in_document"
@@ -249,17 +257,22 @@ BACKUP_FAILURE_CODES = frozenset(
     }
 )
 
-# 복원이 백업 작업을 닫을 때의 코드. 백업 작업이 스스로 실패하는 코드(`BACKUP_FAILURE_CODES`)가
-# 아니라서 실패 기록에는 적히지 않고 작업 행에만 남는다.
+# 복원이 백업 작업과 평가를 닫을 때의 코드. 백업 작업이 스스로 실패하는 코드
+# (`BACKUP_FAILURE_CODES`)가 아니라서 백업의 실패 기록에는 적히지 않는다.
 RESTORE_CLOSE_CODES = frozenset({ErrorCode.RESTORE_CANCELLED})
 
 # 평가 작업을 유스케이스가 바로 실패로 닫을 때의 코드. 예외로 올리지 않고 재시도하지 않는다.
 # `reranker_not_installed`는 요청을 거절하는 HTTP 코드이기도 하다.
 EVALUATION_CLOSE_CODES = frozenset(
-    {ErrorCode.INDEX_VERSION_CHANGED, ErrorCode.RERANKER_NOT_INSTALLED}
+    {
+        ErrorCode.INDEX_VERSION_CHANGED,
+        ErrorCode.RERANKER_NOT_INSTALLED,
+        ErrorCode.EVALUATION_CANCELLED,
+        ErrorCode.EVALUATION_SETTINGS_CHANGED,
+    }
 )
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 서른셋. 이 가운데
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 서른다섯. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES
@@ -282,13 +295,13 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 예순여섯(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# Problem Details 의 `code`로 낼 수 있는 값 예순일곱(그룹을 만들고 고치고 지우는 요청의 코드 셋과
 # 지식베이스를 만드는 요청의 코드 셋과 지식베이스를 삭제하는 요청의 코드 하나를 포함한다).
 # `source_unreadable`은 작업 코드이기도 한데 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가
 # 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자
 # 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업 예약을 다루는 요청의 코드이고, 그 뒤의 넷은
 # 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 아홉은 평가 세트를 다루는 요청의 코드이며, 끝의
-# 넷은 평가 실행을 다루는 요청의 코드다.
+# 다섯은 평가 실행을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -357,6 +370,7 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.EVALUATION_SET_EMPTY,
         ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED,
         ErrorCode.EVALUATION_IN_PROGRESS,
+        ErrorCode.EVALUATION_NOT_RUNNING,
     }
 )
 
@@ -388,6 +402,30 @@ class DatabaseUnreachableError(Exception):
     """데이터베이스에 닿지 못했다. 복원 명령이 덮어쓸 데이터베이스를 읽다가 접속하지 못했을 때
     `RestoreProbe`가 올린다. 드라이버의 오류 글에는 접속 주소가 들 수 있어 옮기지 않는다(원칙 V).
     오류 코드를 드는 `RagEngineError` 밖에 둔다."""
+
+
+class CopyFailureReason(StrEnum):
+    """`SearchCopy`가 요청을 마치지 못한 까닭의 닫힌 목록 여섯."""
+
+    UNREACHABLE = "unreachable"  # 닿지 못했거나 시간 안에 마쳤다는 답이 없다
+    BAD_KEY = "bad_key"  # 비밀 키가 다르거나 권한이 모자란다
+    NO_SPACE = "no_space"  # 저장소의 디스크에 자리가 없다
+    MISSING = "missing"  # 컬렉션이 없다
+    INVALID = "invalid"  # 요청에 실은 값이 잘못됐다
+    REJECTED = "rejected"  # 그 밖의 거절
+
+
+class SearchCopyError(Exception):
+    """검색 사본의 저장소가 요청을 마치지 못했다. `SearchCopy`가 올린다. 까닭과 HTTP 상태 번호만
+    든다(답을 받지 못했으면 `status`가 `None`이다). 저장소가 보낸 글에는 요청에 실은 벡터와 낱말이
+    되돌아올 수 있어 싣지 않는다(원칙 V). 오류 코드를 드는 `RagEngineError` 밖에 둔다. 무엇을 할지는
+    부르는 쪽이 까닭을 보고 정한다."""
+
+    def __init__(self, reason: CopyFailureReason, status: int | None = None) -> None:
+        answered = "" if status is None else f", HTTP {status}"
+        super().__init__(f"검색 사본 요청이 실패했다: {reason.value}{answered}")
+        self.reason = reason
+        self.status = status
 
 
 class InvalidScheduleError(ValueError):
