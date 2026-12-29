@@ -75,15 +75,43 @@ CodeRabbit CLI가 이 컨테이너에 없어 `bug-perf-review`가 봤다. 기준
 
 프로브는 문서당 조각 10개라, 조각이 수천 개인 문서에서 `old_settings`를 읽는 비용은 재지 않았다.
 
+내장 `/security-review`도 돌렸다(기준은 `origin/dev`를 합친 뒤의 9921b2e8). 지적은 없었다.
+
 ## 첫 커밋 시도
 
 pre-commit의 `mutation tables` 검사가 막았다. 변이 7의 표지 `assert [True] == [False]`가 pytest가 단언을 풀어 쓴 줄이었다. 시험의 두 단언을 하나로 묶고 표지를 `At index 1 diff: [True] != [False]`로 바꿨다.
-
-내장 `/security-review`도 돌렸다(기준은 `origin/dev`를 합친 뒤의 9921b2e8). 지적은 없었다.
 
 ## dev를 합친 뒤
 
 - `origin/dev`의 커밋 5개를 충돌 없이 합쳤다(qdrant-search 09 포함).
 - `tools/run_checks.py`가 모두 통과했고(pytest 포함), `pnpm -C web verify`가 통과했다(파일 80, 시험 2238). 견본 시험과 사진 비교는 합친 뒤에 다시 돌리지 않았고 CI가 본다.
 - `tools/sibling_overlap.py`: 번호 겹침 없음. PR 305와 321이 같은 파일 몇 개를 함께 고친다.
+
+## 회고
+
+후보 11개. 승인 5(모두 이미 열린 대기열 항목의 회차), 기각 6, 넘김 0이다. 이 세션에서 반영한 것은 없다.
+
+| 후보 | 판정 | 근거와 간 자리 |
+|---|---|---|
+| 변이 표 검사가 전체 pytest 뒤에 돌아 첫 커밋이 약 31분 만에 실패했다 | 승인 | 열린 항목이 처방한 사건. `precommit-mutations-after-tests` 21회차 |
+| 보안 리뷰의 보고를 받은 턴에 일지로 옮기지 않았다 | 승인 | 이미 있는 지침을 어겼다. `review-report-journal-lag` 33회차 |
+| `merge.md`가 Read 한 번 상한을 넘어 앞의 109줄만 받았다 | 승인 | 열린 항목이 처방한 사건. `merge-md-exceeds-read-cap` 23회차 |
+| 동작이 바뀐 파일에 옛 주석을 남겼다 | 승인 | `CLAUDE.md` 작업 규약 4를 어겨 리뷰가 잡았다. `decision-word-residue-after-fix` 32회차 |
+| 프로브 머리 설명이 SQL과 달랐다 | 승인 | 프로브와 근거 지침을 어겨 리뷰가 잡았다. `measured-claim-conditions-after-guideline` 49회차 |
+| 필드 설명, 독스트링, 주석이 코드보다 넓게 말했다 | 기각 | 주장 검증은 리뷰 브리프의 기준이라 리뷰가 제 몫을 했다 |
+| 한 줄이 사라지는 시험이 '다시 수집'의 길을 밟지 않았다 | 기각 | 위와 같다(부르는 쪽의 길) |
+| 명세의 틈 셋을 구현 리뷰에서야 찾았다 | 기각 | 명세 축의 전이 교차 줄이 찾은 것이라 리뷰가 제 몫을 했다. 틈은 사용자에게 알린다 |
+| push 훅이 dev에 뒤처진 브랜치를 막아 전체 검사를 다시 돌렸다 | 기각 | 이미 있는 훅이 정해진 대로 막았다 |
+| 구현 스크립트에서 `DocumentTable`을 빠뜨렸다 | 기각 | 커밋 전에 스스로 찾았고 손상이 없다 |
+| prettier와 ruff의 서식 실패 | 기각 | 이미 있는 검사가 잡았다 |
+
+만료할 항목은 없었다.
+
+## 다음
+
+- qdrant-search 06: `/implement .scratch/qdrant-search/issues/06-reingest-all-failed.md`. 05가 병합되면 막는 것이 없다.
+- qdrant-search 10: `/implement .scratch/qdrant-search/issues/10-copy-marks.md`. 09가 병합되어 막는 것이 없다.
+- qdrant-search 02는 PR 321이 열려 있다. 다른 세션의 일이다.
+- 17은 11까지 병합돼야 열린다. 17은 `.scratch/qdrant-search/probes/document-list/`로 문서 목록 시간을 다시 재고, `tests/app/test_document_notice.py`의 표에 표시와 까닭 줄을 더한다.
+- 명세 "문서의 상태와 한 줄"의 글이 사실과 어긋날 수 있는 때 셋(위 셀프 리뷰 명세 축 (d))은 고치지 않았다. 고칠지는 사용자가 정한다.
 
