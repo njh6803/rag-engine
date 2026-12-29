@@ -18,7 +18,15 @@
 """
 
 import threading
-from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -1098,6 +1106,14 @@ class TokenStore(Protocol):
 
     async def has_live_admin(self, now: datetime) -> bool:
         """회수·만료되지 않은 `admin` 토큰이 있는지 본다."""
+        ...
+
+    async def replace_live_readers(self, token: Token, confirmed_ids: Collection[UUID]) -> None:
+        """새 읽기 토큰을 넣고, 이름이 같은 살아 있는 읽기 토큰을 회수한다. 살아 있는지는 새 토큰의
+        `created_at`을 기준으로 보고 회수 시각도 그 값이다. 이미 회수된 토큰의 시각은 그대로 둔다.
+
+        `confirmed_ids`는 부르는 쪽이 확인한 그 토큰들의 id다. 그사이 달라졌으면 아무것도 쓰지 않고
+        `ReaderTokensChanged`를 올린다. 같은 때에 부른 둘은 차례로 처리한다."""
         ...
 
 

@@ -1,6 +1,7 @@
 """관리 명령의 입구. `rag-engine serve` 가 HTTP 서버를 띄우고 `rag-engine worker` 가 수집 작업자를
 띄우며 `rag-engine migrate` 가 데이터베이스를 올리고 `rag-engine bootstrap-token` 이 첫 관리 토큰을
-내며 `rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하고 `rag-engine create-system-admin` 이
+내며 `rag-engine create-reader-token` 이 검색만 할 수 있는 토큰을 만들거나 바꾸고
+`rag-engine ingest` 가 파일이나 폴더를 서버 없이 수집하고 `rag-engine create-system-admin` 이
 첫 운영자 계정을 만들거나 비밀번호를 다시 정하며 `rag-engine rotate-signing-key` 가 로그인 증표의
 서명 키를 바꾸고 `rag-engine backup create` 가 서버 기계에서 백업 파일 하나를 만들며
 `rag-engine backup restore` 가 백업 파일로 데이터베이스와 원본 문서를 되돌리고
@@ -15,7 +16,7 @@ import getpass
 import io
 import math
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from pathlib import Path
 from typing import TextIO
 from uuid import UUID
@@ -45,6 +46,11 @@ from rag_engine.adapters.postgres.bootstrap import (
     set_system_admin_account,
 )
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
+from rag_engine.adapters.reader_token_command import (
+    create_reader_token_command,
+    interrupted_reader_token,
+    replace_reader_token_command,
+)
 from rag_engine.adapters.restore_command import restore_backup_command
 from rag_engine.adapters.settings import Settings, load_settings
 from rag_engine.app.signing_key import SIGNING_KEY_MISSING_MESSAGE, SigningKeyMissing
@@ -53,7 +59,11 @@ from rag_engine.app.system_admin import (
     SystemAdminConflictReason,
     SystemAdminOutcome,
 )
-from rag_engine.domain.entities import ReindexReason, reindex_reasons_text
+from rag_engine.domain.entities import (
+    TOKEN_NAME_MAX_LENGTH,
+    ReindexReason,
+    reindex_reasons_text,
+)
 from rag_engine.domain.errors import ConfigurationError
 from rag_engine.domain.operators import (
     PASSWORD_MAX_LENGTH,
@@ -90,6 +100,22 @@ def _seconds(text: str) -> float:
     return seconds
 
 
+def _token_name(text: str) -> str:
+    """토큰 이름은 다듬지 않는다. 관리 API와 같은 길이 규칙을 보고, 데이터베이스에 담지 못하는
+    글자(윈도가 아닌 곳에서 UTF-8이 아닌 인자를 받으면 생긴다)를 거른다. 오류 글에 입력 값을 싣지
+    않는다."""
+    refused = argparse.ArgumentTypeError(
+        f"이름은 UTF-8 글자로 1자에서 {TOKEN_NAME_MAX_LENGTH}자까지 적으세요"
+    )
+    if not 0 < len(text) <= TOKEN_NAME_MAX_LENGTH:
+        raise refused
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise refused from None
+    return text
+
+
 class _VersionAction(argparse.Action):
     """`--version`은 필수 설정을 읽지 않고 번호와 계약 버전을 찍은 뒤 종료 코드 0으로 끝난다. 하위
     명령이 없어도 되고, 다른 명령은 모두 필수 설정을 검증하지만 이 옵션은 데이터베이스 주소 같은
@@ -123,6 +149,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     commands.add_parser("worker", help="수집 작업자를 띄운다")
     bootstrap = commands.add_parser("bootstrap-token", help="첫 admin 토큰을 발급한다")
     bootstrap.add_argument("--name", default="bootstrap")
+    reader = commands.add_parser(
+        "create-reader-token",
+        help="검색만 할 수 있는 토큰을 만들고 토큰 한 줄만 표준 출력에 찍는다",
+    )
+    reader.add_argument("name", type=_token_name, help="토큰 이름")
+    reader.add_argument(
+        "--replace",
+        action="store_true",
+        help="같은 이름의 읽기 토큰을 회수하고 새로 만든다",
+    )
     system_admin = commands.add_parser(
         "create-system-admin",
         help="시스템 관리자 계정을 만들거나 그 계정의 비밀번호를 다시 정한다",
@@ -220,6 +256,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "bootstrap-token":
         name: str = args.name
         _exit_unless_ok(_bootstrap_token(name))
+        return
+    if args.command == "create-reader-token":
+        token_name: str = args.name
+        command = replace_reader_token_command if args.replace else create_reader_token_command
+        _exit_unless_ok(_reader_token(command, token_name))
         return
     if args.command == "create-system-admin":
         account_name: str = args.name
@@ -496,6 +537,20 @@ def _rotate_signing_key() -> int:
             " 다시 읽지 못하는 동안은 옛 키를 쓰고 서버 로그에 경고를 남깁니다"
         )
         return 0
+
+    return _with_settings(run)
+
+
+def _reader_token(
+    command: Callable[[Settings, str], Coroutine[object, object, int]], name: str
+) -> int:
+    def run(settings: Settings) -> int:
+        # psycopg 비동기는 Windows의 기본 ProactorEventLoop과 맞지 않아 Selector 루프를 고른다
+        # (ADR 0011). Ctrl+C는 `asyncio.Runner`가 만들던 일을 취소하고 `KeyboardInterrupt`로 올린다.
+        try:
+            return run_in_selector_loop(command(settings, name))
+        except KeyboardInterrupt:
+            return interrupted_reader_token()
 
     return _with_settings(run)
 
