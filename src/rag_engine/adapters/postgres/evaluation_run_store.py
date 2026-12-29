@@ -95,6 +95,9 @@ def _run(row: sa.RowMapping) -> EvaluationRun:
         started_at=row["started_at"],
         finished_at=row["finished_at"],
         cancelled_at=row["cancelled_at"],
+        cancelled_by=None
+        if row["cancelled_by_kind"] is None
+        else Starter(StarterKind(row["cancelled_by_kind"]), row["cancelled_by_name"]),
         settings=_settings(row),
         changed_index_version_number=row["changed_index_version_number"],
         failure_code=None if row["failure_code"] is None else ErrorCode(row["failure_code"]),
@@ -291,6 +294,22 @@ class PostgresEvaluationRunStore:
                 "changed_index_version_number": changed_index_version_number,
             },
         )
+
+    async def cancel(self, run_id: UUID, by: Starter, now: datetime) -> None:
+        await self._update(
+            run_id,
+            {
+                "status": RunStatus.CANCELLED.value,
+                "cancelled_by_kind": by.kind.value,
+                "cancelled_by_name": by.name,
+                "cancelled_at": now,
+                "finished_at": now,
+                "measured_count": _measured_of(run_id),
+            },
+        )
+
+    async def delete(self, run_id: UUID) -> None:
+        await self._connection.execute(sa.delete(tables.eval_runs).where(_RUNS.id == run_id))
 
     async def count_waiting_ahead(self, run: EvaluationRun) -> int:
         return await self._count(_RUNS.status == RunStatus.QUEUED.value, _RUNS.id < run.id)

@@ -44,7 +44,8 @@ class StarterKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Starter:
-    """평가를 시작한 것의 갈래와 이름. 계정의 이름이나 토큰의 이름이며 일정이면 cron 표현식이다.
+    """평가를 시작하거나 취소한 것의 갈래와 이름. 계정의 이름이나 토큰의 이름이며 일정이면 cron
+    표현식이다.
     계정과 토큰을 가리키지 않아, 지워도 지난 실행에 남는다."""
 
     kind: StarterKind
@@ -136,6 +137,7 @@ class EvaluationRun:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     cancelled_at: datetime | None = None
+    cancelled_by: Starter | None = None
     settings: RunSettings | None = None
     changed_index_version_number: int | None = None
     failure_code: ErrorCode | None = None

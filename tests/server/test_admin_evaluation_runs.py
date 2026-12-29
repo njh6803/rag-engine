@@ -274,3 +274,73 @@ def test_평가_설정은_도는_수와_기다리는_수를_낸다(world: World)
     options = _body(_call(world, "GET", f"{ADMIN}/evaluation-options"))
 
     assert (options["running_evaluations"], options["waiting_evaluations"]) == (1, 1)
+
+
+def _queued_run(world: World) -> tuple[str, str]:
+    """기본 지식베이스에서 시작해 대기에 남은 실행의 UUID와 그 지식베이스의 UUID."""
+    set_id = _set(world, queries=2)
+    created = _body(
+        _call(world, "POST", f"{ADMIN}/knowledge-bases", {"name": "둘째", "groups": []}), 201
+    )
+    knowledge_base_id = str(created["id"])
+    with psycopg.connect(world.server.settings.database_url) as connection:
+        connection.execute(
+            "UPDATE knowledge_bases SET current_index_version_id = (SELECT id FROM index_versions"
+            " WHERE knowledge_base_id = %s LIMIT 1) WHERE id = %s",
+            (UUID(knowledge_base_id), UUID(knowledge_base_id)),
+        )
+    run = _body(_start(world, set_id, knowledge_base_id), 202)
+    return str(run["id"]), knowledge_base_id
+
+
+def test_대기_중인_평가를_취소하면_누가_언제를_내고_지표는_없다(world: World) -> None:
+    run_id, _ = _queued_run(world)
+
+    cancelled = _body(_call(world, "POST", f"{RUNS}/{run_id}/cancel"))
+
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["cancelled_by"] == {"kind": "account", "name": "bob"}
+    assert cancelled["cancelled_at"] == cancelled["finished_at"] is not None
+    assert cancelled["progress"] == {"measured": 0, "total": 2}
+    assert (cancelled["metrics"], cancelled["queue"]) == (None, None)
+    assert _body(_call(world, "GET", f"{RUNS}/{run_id}")) == cancelled
+    assert _code(_call(world, "POST", f"{RUNS}/{run_id}/cancel")) == (
+        409,
+        "evaluation_not_running",
+    )
+
+
+def test_평가를_취소하면_삭제할_수_있고_지식베이스도_삭제할_수_있다(world: World) -> None:
+    run_id, knowledge_base_id = _queued_run(world)
+    refused = _call(world, "DELETE", f"{RUNS}/{run_id}")
+    assert _code(refused) == (409, "evaluation_in_progress")
+    assert refused.json()["run_ids"] == [run_id]
+    _body(_call(world, "POST", f"{RUNS}/{run_id}/cancel"))
+
+    assert _call(world, "DELETE", f"{ADMIN}/knowledge-bases/{knowledge_base_id}").status_code == 204
+
+    assert _code(_call(world, "GET", f"{RUNS}/{run_id}")) == (404, "evaluation_run_not_found")
+
+
+def test_끝난_실행을_삭제하면_204이고_다시_찾을_수_없다(world: World) -> None:
+    run_id, _ = _queued_run(world)
+    _body(_call(world, "POST", f"{RUNS}/{run_id}/cancel"))
+
+    assert _call(world, "DELETE", f"{RUNS}/{run_id}").status_code == 204
+
+    for method, path in (("GET", run_id), ("DELETE", run_id), ("POST", f"{run_id}/cancel")):
+        assert _code(_call(world, method, f"{RUNS}/{path}")) == (404, "evaluation_run_not_found")
+
+
+def test_관리_토큰으로_취소하면_토큰_이름이_남는다(world: World) -> None:
+    run_id, _ = _queued_run(world)
+    token = _body(
+        _call(world, "POST", f"{ADMIN}/tokens", {"name": "야간-작업", "role": "admin"}), 201
+    )
+
+    response = httpx.post(
+        f"{world.server.base_url}{RUNS}/{run_id}/cancel",
+        headers={"Authorization": f"Bearer {token['token']}"},
+    )
+
+    assert _body(response)["cancelled_by"] == {"kind": "token", "name": "야간-작업"}

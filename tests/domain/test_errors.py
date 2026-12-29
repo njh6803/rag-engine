@@ -22,7 +22,9 @@ from rag_engine.domain.errors import (
 # 명세 "동기화 취소"), 백업의 실패 코드 여섯(backup-upgrade 명세 "백업 폴더에 두는 것")과 복원이
 # 닫는 코드 하나(`restore_cancelled`, 같은 명세 "복원이 데이터에 손대는 것")와 평가 작업이 닫는 코드
 # 넷(eval-screen 명세 "작업자"와 "관리 API"의 `index_version_changed`, `reranker_unavailable`,
-# `reranker_rejected`, `reranker_not_installed`)을 더한 서른셋.
+# `reranker_rejected`, `reranker_not_installed`)과 평가를 취소하거나 이어 돌다 닫는 코드
+# 둘(eval-screen 명세 "취소"의 `evaluation_cancelled`, "평가 실행"의
+# `evaluation_settings_changed`)을 더한 서른다섯.
 # 명세의 문장에서 옮긴 것이라 코드와 따로 늘어나지 않는다.
 SPEC_JOB_CODES = {
     "parse_timeout",
@@ -58,6 +60,8 @@ SPEC_JOB_CODES = {
     "reranker_unavailable",
     "reranker_rejected",
     "reranker_not_installed",
+    "evaluation_cancelled",
+    "evaluation_settings_changed",
 }
 
 # 관련성 판정기의 실패 코드 둘(ADR 0019, search-eval 12). 작업 행이나 응답에는 나가지 않는다.
@@ -122,6 +126,7 @@ SPEC_PROBLEM_CODES = {
     "evaluation_set_empty",
     "knowledge_base_not_indexed",
     "evaluation_in_progress",
+    "evaluation_not_running",
     "diagnostic_bundle_not_found",
     "diagnostic_bundle_in_progress",
     "diagnostic_folder_unavailable",
@@ -141,11 +146,11 @@ SPEC_TOOL_CODES = {
 }
 
 
-def test_작업_코드_서른셋이_모두_정의되어_있다() -> None:
+def test_작업_코드_서른다섯이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_예순넷이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_예순다섯이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 
