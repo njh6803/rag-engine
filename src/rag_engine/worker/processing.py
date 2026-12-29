@@ -402,6 +402,7 @@ def _cleanup_deps(deps: IndexDocumentDeps) -> CleanupDeps:
         sync_record_retention_days=deps.sync_record_retention_days,
         search_timings=deps.search_timings,
         search_timing_retention_days=deps.search_timing_retention_days,
+        evaluation_retention_days=deps.evaluation_retention_days,
     )
 
 
@@ -418,6 +419,8 @@ def _log_cleanup(job: Job, counts: CleanupCounts) -> None:
         sync_records_deleted=counts.sync_records_deleted,
         jobs_requeued=counts.jobs_requeued,
         search_timings_deleted=counts.search_timings_deleted,
+        evaluation_runs_deleted=counts.evaluation_runs_deleted,
+        rerank_scores_deleted=counts.rerank_scores_deleted,
         reconcile_jobs_requested=counts.reconcile_jobs_requested,
     )
 

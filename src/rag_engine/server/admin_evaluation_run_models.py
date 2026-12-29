@@ -1,4 +1,4 @@
-"""평가 실행의 관리 API 응답 모델(eval-screen 티켓 09, 명세 "관리 API")."""
+"""평가 실행의 관리 API 응답 모델(eval-screen 티켓 09, 11, 명세 "관리 API")."""
 
 from collections.abc import Mapping
 from dataclasses import asdict
@@ -8,8 +8,19 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.evaluation_runs import RunReport
 from rag_engine.domain.errors import ErrorCode
-from rag_engine.domain.evaluation_runs import EvaluationRun, RunSettings, RunStatus, StarterKind
-from rag_engine.domain.evaluation_scores import StageMetrics
+from rag_engine.domain.evaluation_queries import EvidenceKind, ExpectedEvidence, QueryStyle
+from rag_engine.domain.evaluation_runs import (
+    EvaluationRun,
+    RunHit,
+    RunOutcome,
+    RunQueryDetail,
+    RunQueryView,
+    RunSettings,
+    RunStatus,
+    StarterKind,
+)
+from rag_engine.domain.evaluation_scores import MissCause, StageMetrics
+from rag_engine.domain.evidence_check import EvidenceProblem
 from rag_engine.server.admin_evaluation_deletion_models import (
     EvaluationRunKind,
     RunProgressResponse,
@@ -86,7 +97,9 @@ def _stages(stages: Mapping[str, StageMetrics]) -> dict[str, StageMetricsRespons
 
 class RunMetricsResponse(BaseModel):
     """지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은
-    실행에는 `rerank`가 없다."""
+    실행에는 `rerank`가 없다. 리랭크까지 잰 실행에 최소 점수가 있었으면 리랭크 뒤의 위쪽 10개를 그
+    점수로 거른 참고 값 `min_score`가 더 있다. 조각의 줄을 저장하기 전의 판에서 끝난 실행에는
+    `min_score`가 없다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -220,3 +233,143 @@ class EvaluationRunListResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     evaluation_runs: list[EvaluationRunResponse]
+
+
+class RunEvidenceResponse(BaseModel):
+    """실행을 시작할 때 뜬 기대 근거 하나."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: EvidenceKind = Field(description="정하는 방식. `document`는 적중률이 후하게 나온다")
+    source: str = Field(description="문서를 가진 원천의 이름")
+    key: str = Field(description="그 원천 안의 문서 키")
+    passage: str | None = Field(description="글귀. 글귀 방식이 아니면 null")
+    page: int | None = Field(description="쪽. 쪽 방식이 아니면 null")
+    document_id: UUID | None = Field(
+        description="그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 "
+        "없으면 null"
+    )
+    problem: EvidenceProblem | None = Field(
+        description="평가할 때 문서와 맞지 않아 이 질의를 평가할 수 없게 한 까닭. 맞았으면 null"
+    )
+
+    @staticmethod
+    def of(
+        evidence: ExpectedEvidence, document_id: UUID | None, problem: EvidenceProblem | None
+    ) -> "RunEvidenceResponse":
+        return RunEvidenceResponse(
+            kind=evidence.kind,
+            source=evidence.source,
+            key=evidence.key,
+            passage=evidence.passage,
+            page=evidence.page,
+            document_id=document_id,
+            problem=problem,
+        )
+
+
+class EvaluationRunQueryResponse(BaseModel):
+    """끝난 실행의 질의 하나. 조각의 글은 싣지 않는다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID = Field(description="이 실행의 질의 UUID. 질의 하나를 읽을 때 쓴다")
+    evaluation_query_id: UUID = Field(description="평가 세트의 질의 UUID. 그 뒤에 삭제됐을 수 있다")
+    query: str = Field(description="시작할 때의 질의의 글")
+    style: QueryStyle = Field(description="문체")
+    tags: list[str] = Field(description="꼬리표")
+    outcome: RunOutcome = Field(description="찾았는지, 놓쳤는지, 평가할 수 없었는지")
+    miss_cause: MissCause | None = Field(description="놓친 질의의 떨어진 곳. 그 밖에는 null")
+    evidence: list[RunEvidenceResponse] = Field(description="시작할 때의 기대 근거")
+
+    @staticmethod
+    def of(view: RunQueryView) -> "EvaluationRunQueryResponse":
+        query = view.query
+        result = query.result
+        if result is None:
+            raise RuntimeError("끝까지 돈 실행에 결과가 없는 질의가 있다")
+        problems = {item.index: item.problem for item in result.unevaluable}
+        return EvaluationRunQueryResponse(
+            id=query.id,
+            evaluation_query_id=query.query_id,
+            query=query.query,
+            style=query.style,
+            tags=list(query.tags),
+            outcome=result.outcome,
+            miss_cause=result.miss_cause,
+            evidence=[
+                RunEvidenceResponse.of(
+                    item, view.document_id_of(item.source, item.key), problems.get(index)
+                )
+                for index, item in enumerate(query.evidence)
+            ],
+        )
+
+
+class EvaluationRunQueryListResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    evaluation_run_queries: list[EvaluationRunQueryResponse]
+
+
+class StagePlaceResponse(BaseModel):
+    """조각이 한 단계의 순위에서 놓인 자리."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rank: int = Field(description="1부터 세는 순위. 위쪽 10개 밖이어도 후보 안의 실제 순위다")
+    score: float = Field(description="그 단계의 점수. 단계마다 뜻이 다르다")
+
+
+class RunHitResponse(BaseModel):
+    """질의의 결과에 든 조각 하나. 그때 검색한 글을 담는다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    source: str = Field(description="문서를 가진 원천의 이름")
+    key: str = Field(description="그 원천 안의 문서 키")
+    document_name: str = Field(description="평가할 때의 문서 이름")
+    section: list[str] | None = Field(
+        description="절 경로의 제목 글을 바깥에서 안쪽 순으로. 문서를 완전히 삭제해 비웠으면 null"
+    )
+    text: str | None = Field(description="그때의 조각 글. 문서를 완전히 삭제해 비웠으면 null")
+    document_id: UUID | None = Field(
+        description="평가할 때의 그 문서가 지금도 있으면 그 UUID. 삭제됐거나 없으면 null"
+    )
+    stages: dict[str, StagePlaceResponse] = Field(
+        description="단계(`vector`, `keyword`, `fused`, `rerank`)마다의 자리. 그 단계의 "
+        "후보에 들지 못한 단계는 없다"
+    )
+    matched_evidence: list[int] = Field(
+        description="이 조각이 닿은 기대 근거의 자리(0부터). `evidence`의 순서다"
+    )
+
+    @staticmethod
+    def of(hit: RunHit, document_id: UUID | None) -> "RunHitResponse":
+        return RunHitResponse(
+            source=hit.source,
+            key=hit.key,
+            document_name=hit.document_name,
+            section=None if hit.section is None else list(hit.section),
+            text=hit.text,
+            document_id=document_id,
+            stages={
+                stage: StagePlaceResponse(rank=place.rank, score=place.score)
+                for stage, place in hit.places.items()
+            },
+            matched_evidence=list(hit.matched_evidence),
+        )
+
+
+class EvaluationRunQueryDetailResponse(EvaluationRunQueryResponse):
+    hits: list[RunHitResponse] = Field(
+        description="어느 단계의 위쪽 10개에 든 조각과, 놓친 질의의 기대 근거가 든 조각. 이 기능 "
+        "전에 끝난 실행은 빈 목록이다"
+    )
+
+    @staticmethod
+    def of_detail(detail: RunQueryDetail) -> "EvaluationRunQueryDetailResponse":
+        return EvaluationRunQueryDetailResponse(
+            **EvaluationRunQueryResponse.of(detail).model_dump(),
+            hits=[RunHitResponse.of(hit, detail.hit_document_id(hit)) for hit in detail.hits],
+        )
