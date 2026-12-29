@@ -100,6 +100,7 @@ class Pipeline:
         deleted_retention_days: int = 30,
         sync_record_retention_days: int = 90,
         search_timing_retention_days: int = 30,
+        evaluation_retention_days: int = 90,
         evaluation: EvaluationTools | None = None,
     ) -> IndexDocumentDeps:
         return IndexDocumentDeps(
@@ -110,6 +111,7 @@ class Pipeline:
             sync_record_retention_days=sync_record_retention_days,
             search_timings=PostgresSearchTimingStore(self.engine),
             search_timing_retention_days=search_timing_retention_days,
+            evaluation_retention_days=evaluation_retention_days,
             retry=retry,
             unit_of_work=unit_of_work or self.unit_of_work,
             blob_store=self.blob_store,

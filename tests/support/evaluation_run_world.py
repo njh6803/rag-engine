@@ -76,9 +76,11 @@ class FakeReranker:
         self.act = act
         self.fail = fail
         self.calls = 0
+        self.pairs = 0
 
     async def rerank(self, query: str, texts: Sequence[str]) -> list[float]:
         self.calls += 1
+        self.pairs += len(texts)
         if self.act is not None:
             await self.act()
         if self.fail is not None:
@@ -94,14 +96,15 @@ class Reranking:
     reranker: Reranker | None = field(default_factory=FakeReranker)
     url: str | None = RERANKER_URL
     used: list[KnowledgeBase] = field(default_factory=list[KnowledgeBase])
+    candidates: int = 50
 
-    def tools(self, candidates: int = 50) -> EvaluationTools:
+    def tools(self) -> EvaluationTools:
         def reranker_for(knowledge_base: KnowledgeBase) -> Reranker | None:
             self.used.append(knowledge_base)
             return None if knowledge_base.reranker_endpoint is None else self.reranker
 
         return EvaluationTools(
-            candidates=candidates,
+            candidates=self.candidates,
             reranker_url=self.url,
             reranker_model=RERANKER_MODEL,
             reranker_for=reranker_for,

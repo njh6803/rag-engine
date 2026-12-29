@@ -24,18 +24,23 @@ from tests.support.pipeline import Pipeline
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.postgres.document_store import PostgresDocumentStore
 from rag_engine.adapters.postgres.vector_index import PostgresVectorIndex
+from rag_engine.app import eval_run
 from rag_engine.app.eval_misses import MissCause
 from rag_engine.app.eval_run import (
     EvalRunDeps,
     EvalRunError,
+    EvaluationIndex,
     Evaluator,
     IndexVersionChanged,
     Measurement,
+    PreparedQuery,
     open_evaluator,
 )
 from rag_engine.app.eval_stages import Stage
 from rag_engine.app.index_document import index_document
 from rag_engine.domain.entities import (
+    CandidateScan,
+    DiagnosedHit,
     DocumentContent,
     Source,
     SourceKind,
@@ -486,3 +491,35 @@ async def test_임베딩과_리랭크의_실패는_바꾸지_않고_올린다(
 
     assert embedding.value is failure
     assert reranking.value is failure
+
+
+async def test_검색과_쪽_번호_읽기_사이에_다시_파싱되면_새_것으로_다시_잰다(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _index(pipeline, _pdf(LEAVE))
+    original = eval_run.diagnose
+    changed: list[bool] = []
+
+    async def reparsing(
+        deps: EvalRunDeps,
+        index: EvaluationIndex,
+        prepared: PreparedQuery,
+        *,
+        candidates: int,
+        scan: CandidateScan,
+    ) -> tuple[DiagnosedHit, ...]:
+        hits = await original(deps, index, prepared, candidates=candidates, scan=scan)
+        if not changed:
+            changed.append(True)
+            _a_day_later(pipeline)
+            # 글귀가 둘째 쪽으로 옮겨 간 새 판이다.
+            await _index(pipeline, _pdf(TRAVEL, LEAVE))
+        return hits
+
+    monkeypatch.setattr(eval_run, "diagnose", reparsing)
+    evaluator = await _evaluator(pipeline)
+
+    measured = await _measure(evaluator, _page(2))
+
+    # 옛 검색 줄에 새 쪽 번호를 대면 옛 조각의 블록이 첫째 쪽이 되어 놓친 것으로 센다.
+    assert measured.outcome.miss is None
