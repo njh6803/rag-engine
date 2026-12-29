@@ -58,7 +58,7 @@
 | `reindex_misses_mutations.toml` | 남은 실패의 목록과 마지막 재색인을 고르는 조건을 하나씩 망가뜨리면 `tests/app/test_reindex_misses.py`가 실패하는지. 하나(임시 삭제한 문서를 거르는 조건)는 초록이 맞다 | 일지 `2026-12-29-0613-remaining-misses-and-kept-index-notice.md` | `tools/mutate.py`, 시험용 PostgreSQL | PostgreSQL 18 |
 | `reingest_failed_mutations.toml` | '모두 다시 수집'의 잠금 차례, 묶음 커밋, 시간 한도, 건너뛰기와 대시보드의 실패 세기 조건을 하나씩 망가뜨리면 시험이 실패하는지 | 티켓 06의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`) | 티켓 06의 코드 |
 | `document-list/time_document_list.py` | 문서 10,000건, 조각 110,060개에서 문서 목록 한 쪽(50건)을 읽는 시간. 티켓 05가 조각의 옛 설정 여부와 빠진 까닭을 함께 읽게 하기 전과 뒤를 번갈아 세 번씩 쟀다. 출력 `results.txt` | 티켓 05의 PR 본문, 티켓 17이 다시 돈다 | 시험 PostgreSQL(`compose.test.yml`), 머리 주석의 명령 | PostgreSQL 18.7, SQLAlchemy 2.1.8, psycopg 3.3.8 |
-| `reingest-failed/time_reingest_failed.py` | 실패한 문서 10,000건, 조각 100,000개에서 대시보드 응답과 그 안의 실패 세기의 시간. 그리고 '모두 다시 수집' 요청 하나가 20초에 다시 수집을 거는 문서의 수를 묶음 10, 50, 200, 1,000건으로 세 번씩 잰다. 출력 `results.txt`, 같은 날의 다른 실행 둘 `results_other_runs.txt` | 명세 "실패한 문서를 한꺼번에 다시 수집하기"와 "재지 않은 것과 어림", `app/reingest_failed_documents.py`의 `REINGEST_BATCH` | 시험 PostgreSQL(`compose.test.yml`)과 `RAG_TEST_DATABASE_URL` | 티켓 06의 코드, PostgreSQL 18.7 |
+| `reingest-failed/time_reingest_failed.py` | 실패한 문서 10,000건, 조각 100,000개에서 대시보드 응답과 그 안의 실패 세기의 시간. 그리고 '모두 다시 수집' 요청 하나가 20초에 다시 수집을 거는 문서의 수를 묶음 10, 50, 200, 1,000건으로 세 번씩 잰다. 출력 `results.txt`, 같은 날의 다른 실행 셋 `results_other_runs.txt` | 명세 "실패한 문서를 한꺼번에 다시 수집하기"와 "재지 않은 것과 어림", `app/reingest_failed_documents.py`의 `REINGEST_BATCH` | 시험 PostgreSQL(`compose.test.yml`)과 `RAG_TEST_DATABASE_URL` | 티켓 06의 코드, PostgreSQL 18.7 |
 
 ## 불린 자료
 

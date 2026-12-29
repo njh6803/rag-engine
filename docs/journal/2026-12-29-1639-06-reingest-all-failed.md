@@ -8,7 +8,7 @@
 - 서버 시험은 구현을 망가뜨려 빨강을 봤다(`.scratch/qdrant-search/probes/reingest_failed_mutations.toml`, 10개 모두 빨강).
 - '모두 다시 수집'과 문서 삭제의 겹침 시험은 처음에 아무것도 지키지 못했다. 쓰던 관문(`after_version_lock`)은 삭제가 지식베이스를 잠근 뒤에 멈춰, 문서 하나씩 잠그게 망가뜨려도 교착이 생기지 않는다. 지식베이스를 잠그기 직전의 관문(`before_knowledge_base_lock`)을 더했고 그 변이가 `40P01`로 빨갛다. 이 구멍은 변이를 짜면서 코드를 읽다가 찾았다.
 - 대시보드의 실패 세기는 처음에 문서 10,000건에서 몇 분씩 걸렸다. PostgreSQL이 '실패' 조건에 걸리는 문서를 1건으로 어림해, 고른 목록(CTE)을 자기 자신과 잇고 색인 상태 표를 문서마다 처음부터 읽었다. 목록을 한 번만 읽고 색인 상태를 한 줄씩 찾게 고쳐 `EXPLAIN ANALYZE`의 실행 시간이 4.2초(앞의 고침만 한 때)에서 0.18초가 됐다(`EXPLAIN (ANALYZE)`를 커밋하지 않은 스크립트로 손으로 봤다). 기존 시험은 문서가 적어 이 느림을 보지 못했다.
-- 잰 값(`probes/reingest-failed/results.txt`): `read_dashboard` 가운데값 289ms, 그 가운데 실패 세기 163ms, '모두 다시 수집'은 묶음 50건에서 20초에 2,350~2,750건. `REINGEST_BATCH`는 50 그대로다. 셀프 리뷰 반영 전의 첫 실행은 3,600건이었고 반영 뒤의 두 실행은 2,150~2,750건이다. 문서 하나에 보내는 질의는 반영 전후가 같아(코드를 읽었다) 차이의 까닭은 확인하지 못했다.
+- 잰 값(`probes/reingest-failed/results.txt`): `read_dashboard` 가운데값 289ms, 그 가운데 실패 세기 163ms, '모두 다시 수집'은 묶음 50건에서 20초에 2,350~2,750건. `REINGEST_BATCH`는 50 그대로다. 셀프 리뷰 반영 전의 첫 실행은 3,600건이었고 반영 뒤의 세 실행은 2,150~2,800건이다. 문서 하나에 보내는 질의는 반영 전후가 같아(코드를 읽었다) 차이의 까닭은 확인하지 못했다.
 - 바꾼 기존 시험: `tests/server/test_admin_dashboard.py`의 응답 키 목록에 `failed_documents`, `test_openapi_contract.py`의 경로 수에 하나를 더함(`dev`를 합친 뒤 92에서 93), `contract.test-d.ts`의 작업 이름과 경로, `format/dashboard.test.ts`의 넷째 인자와 줄을 글로 옮기는 도우미 `linesOf`. 모두 명세가 칸과 경로를 더해서이고 단언의 뜻은 바꾸지 않았다. `test_reindex_failures.py`의 모델 교체 시험에는 '모두 다시 수집'의 단언을 더했다(티켓 항목).
 - 감사 기록 기능(change-log)은 아직 병합되지 않아 할 일이 없다. change-log 티켓 11이 이 요청을 기록 대상에 넣는다.
 
@@ -22,8 +22,8 @@
 |---|---|
 | 1 | Minor. 왕복 시험의 독스트링은 403을 `test_permission_table.py`가 본다고 적었지만 그 파일은 이 경로의 403을 보지 않는다. 티켓의 "권한이 없으면 403" 시험이 없다 |
 | 2 | Minor. `holds_knowledge_bases: bool`은 `CODING_STANDARDS.md`의 "불리언 플래그 인자를 만들지 않는다"를 어긴다 |
-| 3 | Minor. "다시 부르면 남은 실패 문서부터 이어 간다"가 거짓일 수 있다. ID 순으로 새로 고르므로 그 사이 다시 실패한 앞 문서가 먼저 잡힌다 |
-| 4 | Minor. "대시보드 응답 239ms"는 `read_dashboard`만 잰 값이다. "200건과 1,000건은 20초를 더 넘겼다"는 1,000건 2번째(20.2초)와 어긋난다 |
+| 3 | Minor. 다시 부르면 남은 실패 문서부터 이어 간다가 거짓일 수 있다. ID 순으로 새로 고르므로 그 사이 다시 실패한 앞 문서가 먼저 잡힌다 |
+| 4 | Minor. "대시보드 응답 239ms"는 `read_dashboard`만 잰 값이다. 200건과 1,000건은 20초를 더 넘겼다는 1,000건 2번째(20.2초)와 어긋난다 |
 | 5 | Minor. `vector_index.py` 주석의 어림 주장, 일지의 4.2초와 0.18초, "12개 실패"에 근거 표기가 모자란다 |
 | 6 | Minor. 일지의 "바꾼 기존 시험"에 `test_reindex_failures.py`와 `linesOf`가 빠졌다 |
 | 7 | Nit. 시험 독스트링의 "임베딩 서버만 `TeiStub`"(파서도 바꾼다), 프로브의 "절반은 색인 상태가 실패"(모두 실패다) |
@@ -58,3 +58,10 @@
 - `dev`를 합친 뒤 `ruff`, `pyright`(0 errors), `lint-imports` 통과. `pnpm -C web verify` 통과(파일 81, 시험 2255).
 - 사진은 `dev`를 합치기 전에 새 스토리를 `visual:admin:update`로 만들었고 기존 사진은 바뀌지 않았다. 합친 뒤의 비교는 CI가 본다.
 - 전체 pytest와 변이 표 검사는 커밋의 pre-commit이 돈다.
+
+## PR 직전 리뷰
+
+- CodeRabbit CLI는 이 컨테이너에 없어 `bug-perf-review`와 내장 `/security-review`를 돌렸다.
+- `/security-review`: 높음과 중간 지적 없음. 코드를 읽어 확인한 것이다.
+- `bug-perf-review`: 1건(Minor). 명세가 반영 전 코드의 3,600건을 실행마다의 흔들림으로 적었다. 고침: 같은 코드의 실행만 흔들림의 근거로 들고, 3,600건과의 차이는 까닭을 확인하지 못했다고 적었다. 그 전에 묶음 50건만 한 번 더 재 `results_other_runs.txt`에 더했다(2,700~2,800건).
+- 리뷰 뒤 `origin/dev`(6e1e11e3, qdrant-search 02)를 합쳤다.
