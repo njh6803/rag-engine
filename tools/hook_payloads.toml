@@ -909,7 +909,7 @@ payload = { session_id = "ea9c8772-0000-0000-0000-000000000005", cwd = "${MAIN_R
 
 # --- hook_session_cloud_setup (SessionStart startup|resume|clear|fork) ---
 # 러너는 CLAUDE_CODE_REMOTE 를 벗긴다. 클라우드 사례만 env 로 그 값을 준다. 임시 저장소에는 준비가 필요한 파일이
-# .git 하나뿐이라 origin/HEAD 단계만 돈다(uv, node, dockerd 를 띄우지 않는다).
+# .git 하나뿐이라 전체 기록과 origin/HEAD 단계만 돈다(uv, node, dockerd 를 띄우지 않는다).
 [[case]]
 hook = "hook_session_cloud_setup.py"
 expect = "context"
