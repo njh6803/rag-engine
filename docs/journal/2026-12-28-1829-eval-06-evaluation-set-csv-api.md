@@ -141,7 +141,7 @@ PR 직전 리뷰가 bug-perf-review로 가면 밀 주장으로 넘긴다.
 
 후보 아홉. 승인 넷(모두 열린 대기열 항목의 회차다), 기각 다섯, 넘김 없음. 이 세션에서 반영한 것은 없다. 만료할 항목은 없었다.
 
-- 승인, 회차: CodeRabbit이 시간당 한도로 거절했는데 `wait_ci`가 요청하지 않았다고 끝났다. `wait-ci-coderabbit-file-limit` 11회차(10회차는 그사이 dev에 들어온 eval-screen 10의 일지가 썼다). 열린 항목이 이미 처방한 사건이다.
+- 승인, 회차: CodeRabbit이 시간당 한도로 거절했는데 `wait_ci`가 요청하지 않았다고 끝났다. `wait-ci-coderabbit-file-limit` 12회차(10회차와 11회차는 그사이 dev에 들어온 eval-screen 10과 backup-upgrade 17의 일지가 썼다). 열린 항목이 이미 처방한 사건이다.
 - 승인, 회차: 틀린 곳을 모두 객체로 만든 뒤에 잘라, 응답의 상한이 메모리의 상한이 아니었다. `spec-rule-unbounded-by-input-count` 2회차. 바깥에서 온 수가 만드는 것의 크기를 정할 때 상한을 함께 둔다는 같은 처방이다.
 - 승인, 회차: 일지가 고치기 전 글을 따옴표로 옮겨 인용 대조 경고가 났다. `check-quotes-verbatim-paste` 36회차(35는 먼저 병합한 PR의 일지가 적었다).
 - 승인, 회차: 편집기가 낡은 pyright 진단을 붙였다. `stale-editor-pyright-diagnostics` 8회차(7은 먼저 병합한 PR의 일지가 적었다).
