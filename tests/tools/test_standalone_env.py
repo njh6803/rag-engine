@@ -45,6 +45,7 @@ def load_standalone() -> ModuleType:
 STANDALONE_MODULE: Final = load_standalone()
 env_values: Callable[[str, str, str], Mapping[str, str]] = STANDALONE_MODULE.env_values
 fill_env: Callable[[str, Mapping[str, str]], str] = STANDALONE_MODULE.fill_env
+clean_environment: Callable[[], Mapping[str, str]] = STANDALONE_MODULE.clean_environment
 run: Callable[..., subprocess.CompletedProcess[str]] = STANDALONE_MODULE.run
 write_env: Callable[[Path, str, str, str], None] = STANDALONE_MODULE.write_env
 
@@ -240,3 +241,18 @@ def test_서버_정지_시험은_표지_요청에_긴_기다림을_준다(monkey
     )
 
     assert seen == [STANDALONE_MODULE.STOPPED_SERVER_TIMEOUT]
+
+
+def test_셸에_남은_API_포트_설정_둘은_compose에_넘기지_않는다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # compose는 셸의 환경 변수를 `.env`보다 먼저 쓴다. 남아 있으면 장면이 적은 9443이 아니라 셸의
+    # 값으로 뜬다.
+    monkeypatch.setenv("RAG_ENGINE_API_PORT", "1234")
+    monkeypatch.setenv("RAG_ENGINE_API_BIND", "0.0.0.0")
+
+    environment = clean_environment()
+
+    # 실패 글에 환경 변수의 값이 실리지 않게 남은 이름만 견준다.
+    names = ("RAG_ENGINE_API_PORT", "RAG_ENGINE_API_BIND")
+    assert [name for name in names if name in environment] == []

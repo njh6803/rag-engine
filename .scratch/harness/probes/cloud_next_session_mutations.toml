@@ -1,0 +1,36 @@
+# harness 티켓 cloud-next-session 의 `next-session/cloud.md` 변이. 클라우드 세션이 새 세션에 보내는 첫 줄의
+# 틀과 "어디서" 문장이 프롬프트 훅(`tools/hook_prompt_directive.py`)이 읽는 꼴과 갈리면 계약 시험이 빨개지는지 본다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/harness/probes/cloud_next_session_mutations.toml
+
+[[mutation]]
+name = "첫 줄의 틀에서 연 저장소의 표지가 빠진다"
+tests = ["tests/tools/test_hook_prompt_directive.py::test_클라우드_세션이_여는_첫_메시지를_훅이_알아보고_막지_않는다"]
+expect = "red"
+expect_output = ["연 저장소 표지를 읽지 못했다"]
+
+[[mutation.edit]]
+file = ".claude/skills/next-session/cloud.md"
+old = ''' 이 세션을 연 저장소는 `<작업 폴더>`이고 작업 폴더가'''
+new = ''' 작업 폴더가 `<작업 폴더>`이고'''
+
+[[mutation]]
+name = "틀의 머리가 바뀌어 폴더를 견주지 않는다"
+tests = ["tests/tools/test_hook_prompt_directive.py::test_클라우드_세션이_여는_첫_메시지를_훅이_알아보고_막지_않는다"]
+expect = "red"
+expect_output = ["assert None is not None"]
+
+[[mutation.edit]]
+file = ".claude/skills/next-session/cloud.md"
+old = '''SKILL.md 를 읽어 그대로 따른다. 이 세션을'''
+new = '''SKILL.md 를 열어 따른다. 이 세션을'''
+
+[[mutation]]
+name = "어디서 문장이 워크트리에 들어가라고 한다"
+tests = ["tests/tools/test_hook_prompt_directive.py::test_클라우드_세션이_여는_첫_메시지를_훅이_알아보고_막지_않는다"]
+expect = "red"
+expect_output = ["'EnterWorktree' not in"]
+
+[[mutation.edit]]
+file = ".claude/skills/next-session/cloud.md"
+old = '''git fetch origin 뒤 git switch <브랜치> 로 원격에'''
+new = '''EnterWorktree 뒤 git switch <브랜치> 로 원격에'''
