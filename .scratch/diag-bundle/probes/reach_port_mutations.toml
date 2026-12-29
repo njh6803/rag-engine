@@ -322,10 +322,10 @@ expect = "red"
 expect_output = ["HTTP Request: GET http://127.0.0.1:"]
 
 [[mutation.edit]]
-file = "src/rag_engine/adapters/service_reach.py"
-old = '''    _guard_request_log()
-    marker = _sending_probe_request.set(True)'''
-new = '''    marker = _sending_probe_request.set(True)'''
+file = "src/rag_engine/adapters/request_log.py"
+old = '''    _guard()
+    marker = _quiet.set(True)'''
+new = '''    marker = _quiet.set(True)'''
 
 [[mutation]]
 name = "점검이 요청을 보내는 동안이라는 표시를 켜지 않는다"
@@ -334,9 +334,9 @@ expect = "red"
 expect_output = ["HTTP Request: GET http://127.0.0.1:"]
 
 [[mutation.edit]]
-file = "src/rag_engine/adapters/service_reach.py"
-old = '''    marker = _sending_probe_request.set(True)'''
-new = '''    marker = _sending_probe_request.set(False)'''
+file = "src/rag_engine/adapters/request_log.py"
+old = '''    marker = _quiet.set(True)'''
+new = '''    marker = _quiet.set(False)'''
 
 [[mutation]]
 name = "점검 밖의 httpx 로그 줄까지 버린다"
@@ -345,6 +345,6 @@ expect = "red"
 expect_output = ["남은 로그 줄: []"]
 
 [[mutation.edit]]
-file = "src/rag_engine/adapters/service_reach.py"
-old = '''        return not _sending_probe_request.get()'''
+file = "src/rag_engine/adapters/request_log.py"
+old = '''        return not _quiet.get()'''
 new = '''        return False'''

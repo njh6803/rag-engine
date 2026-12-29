@@ -18,7 +18,16 @@
 """
 
 import threading
-from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Callable,
+    Collection,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -118,6 +127,12 @@ from rag_engine.domain.operators import (
     PasswordLink,
     RefreshTarget,
     SigningKey,
+)
+from rag_engine.domain.search_copy import (
+    CopyCandidates,
+    CopyChunk,
+    CopyChunkValues,
+    CopyQuery,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
@@ -750,6 +765,11 @@ class VectorIndex(Protocol):
     async def list_chunks(self, document_id: UUID, index_version_id: UUID) -> list[StoredChunk]:
         """그 (문서, 버전)의 조각을 순번 순으로 낸다(토크나이저 버전만 다른 버전이 복사해 갈
         재료)."""
+        ...
+
+    async def list_copy_chunks(self, document_id: UUID, index_version_id: UUID) -> list[CopyChunk]:
+        """그 (문서, 버전)의 조각을 검색 사본에 넣을 모양으로 순번 순에 낸다. 낱말은 키워드 칸에
+        담긴 것을 읽는다."""
         ...
 
     async def list_chunk_page(
@@ -2050,6 +2070,53 @@ class RestoreProbe(Protocol):
     async def other_connections(self) -> int:
         """그 데이터베이스에 이 읽기 자신 말고 붙어 있는 접속의 수(확인 8). 이름으로 가르지 않고
         수로만 본다."""
+        ...
+
+
+class SearchCopy(Protocol):
+    """검색 사본의 저장소(qdrant-search 명세 "따르는 것과 범위"). 색인 버전마다의 사본을 사본의
+    UUID로 가리킨다. 데이터베이스의 작업 단위 밖에서 부른다. 요청을 마치지 못하면 까닭을 실은
+    `SearchCopyError`를 올린다. 넣기와 지우기는 저장소가 마쳤다고 답한 뒤에 돌아온다."""
+
+    async def create_collection(self, copy_id: UUID, dimensions: int) -> None:
+        """사본의 컬렉션과 찾기 색인을 만든다. 컬렉션이 이미 있으면 그대로 두고 색인을 마저
+        만든다."""
+        ...
+
+    async def delete_collection(self, copy_id: UUID) -> None:
+        """사본의 컬렉션을 지운다. 없으면 아무것도 하지 않는다."""
+        ...
+
+    async def list_collections(self) -> frozenset[UUID]:
+        """이 설치의 컬렉션이 있는 사본의 UUID. 다른 앞머리의 컬렉션은 내지 않는다."""
+        ...
+
+    async def upsert_chunks(self, copy_id: UUID, chunks: Sequence[CopyChunk]) -> None:
+        """조각을 요청 하나로 넣는다. 같은 UUID의 조각은 덮어쓴다. 비면 요청을 보내지 않는다. 요청
+        하나에 실을 조각의 수는 부르는 쪽이 정한다."""
+        ...
+
+    async def delete_other_chunks(
+        self, copy_id: UUID, document_id: UUID, keep: Collection[UUID]
+    ) -> None:
+        """그 문서의 조각 가운데 `keep`에 없는 것을 모두 지운다. `keep`이 비면 그 문서의 조각을 모두
+        지운다."""
+        ...
+
+    async def search_candidates(
+        self, copy_id: UUID, query: CopyQuery, *, limit_seconds: float
+    ) -> CopyCandidates:
+        """벡터 후보와 낱말 후보를 요청 하나로 찾는다. 낱말이 없으면 벡터만 묻는다.
+        `limit_seconds`는 검색 전체의 시간 제한에서 남은 만큼이다."""
+        ...
+
+    def chunk_values(self, copy_id: UUID) -> AsyncIterator[CopyChunkValues]:
+        """사본에 든 조각마다의 문서, 그룹, 갱신일을 조각 UUID 차례로 읽는다. 나눠 읽으므로 읽는
+        사이에 바뀐 것은 들 수도 빠질 수도 있다."""
+        ...
+
+    async def check_access(self) -> None:
+        """저장소에 닿고 비밀 키가 맞는지 짧게 묻는다. 아니면 `SearchCopyError`를 올린다."""
         ...
 
 
