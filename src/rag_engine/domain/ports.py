@@ -401,7 +401,7 @@ class Catalog(Protocol):
     async def delete_knowledge_base(self, knowledge_base_id: UUID, now: datetime) -> None:
         """지식베이스의 소속을 모두 지우고, 그 색인 버전들을 주인 없는 버전으로 돌린 뒤(지식베이스를
         가리키는 칸을 비우고 상태를 `retired`로, 물러난 때가 없으면 `now`로 적는다) 지식베이스 행을
-        지운다. 그 버전들의 `reindex_misses` 줄도 지운다. 색인 상태는 부르기 전에
+        지운다. 그 버전들의 `reindex_misses` 줄과 반영 대기 표시도 지운다. 색인 상태는 부르기 전에
         `delete_states_of_version`으로 지운다. 부르기 전에 `lock_knowledge_bases`로 그 행을
         `LockMode.UPDATE`로 잡는다."""
         ...
@@ -456,7 +456,8 @@ class Catalog(Protocol):
     async def lock_all_index_versions(self, knowledge_base_id: UUID) -> None:
         """`lock_live_index_versions`와 같은 잠금을 그 지식베이스의 물러난 버전까지 ID 순으로
         잡는다. 지식베이스 삭제가 모든 버전 행을 고치므로, 조각이 남은 문서를 지우는 작업 단위와
-        같은 차례로 잡아야 서로를 기다리지 않는다."""
+        같은 차례로 잡아야 서로를 기다리지 않는다. 그 버전들의 사본 상태와 반영 대기 표시의 행도
+        뒤이어 잡는다(잠금 차례에서 평가의 행보다 앞이다)."""
         ...
 
     async def list_live_index_versions(self, knowledge_base_id: UUID) -> list[IndexVersion]:
@@ -480,8 +481,8 @@ class Catalog(Protocol):
         ...
 
     async def retire_index_version(self, version_id: UUID) -> None:
-        """버전을 `retired`로 쓰고 물러난 때를 적고 그 버전의 `reindex_misses` 줄을 모두 지운다.
-        현재 버전 참조는 건드리지 않으므로, 참조가 가리키는 버전을 물릴 때는
+        """버전을 `retired`로 쓰고 물러난 때를 적고 그 버전의 `reindex_misses` 줄과 반영 대기 표시를
+        모두 지운다. 현재 버전 참조는 건드리지 않으므로, 참조가 가리키는 버전을 물릴 때는
         `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
         ...
 
@@ -678,7 +679,13 @@ class DocumentStore(Protocol):
 
 class VectorIndex(Protocol):
     """조각, 보관 조각, 색인 상태. 색인 버전마다의 HNSW 부분 색인을 맡는다. 작업 단위 안에서
-    얻는다."""
+    얻는다.
+
+    살아 있는 버전의 조각을 고치는 메서드(`replace_chunks`, `update_chunk_copies`, `delete_chunks`,
+    `archive_chunks`, `restore_archived_chunks`, `delete_chunks_outside_groups`,
+    `copy_chunks_as_old_settings`, `delete_stale_chunks`)는 고친 (문서, 버전)에 반영 대기 표시를
+    함께 남긴다. 고친 조각이 없거나 버전이 물러났으면 남기지 않는다(qdrant-search 명세 "반영 대기
+    표시")."""
 
     async def create_version_index(self, version: IndexVersion) -> None:
         """버전의 HNSW 부분 색인을 만든다(버전 행을 만드는 작업 단위의 커밋 직전)."""
@@ -2030,7 +2037,8 @@ class DatabaseTools(Protocol):
     def dump(
         self, *, stderr: ToolStderr = ToolStderr.DISCARD, cancel: threading.Event | None = None
     ) -> Generator[bytes, None, None]:
-        """데이터베이스를 한 시점의 덤프(`pg_dump -Fc`)로 떠 그 바이트의 흐름으로 낸다. 흐름을
+        """데이터베이스를 한 시점의 덤프(`pg_dump -Fc`)로 떠 그 바이트의 흐름으로 낸다. 검색 사본의
+        상태와 반영 대기 표시의 표는 모양만 담고 내용은 담지 않는다. 흐름을
         끝까지 읽은 뒤에 도구가 실패했으면 그때 올린다. 흐름을 닫으면 도구를 멈춘다. `cancel`이
         서면 도구가 조각을 내지 않고 있어도 도구를 멈추고, 읽던 쪽은 도구의
         실패(`DatabaseToolError`)를 받는다. 흐름은 읽는 스레드가 쥐고 있어 다른 스레드가 닫지

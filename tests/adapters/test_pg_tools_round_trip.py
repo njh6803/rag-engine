@@ -10,6 +10,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 import pytest
+from psycopg import sql
 from tests.support.database_snapshot import (
     CONTAINER_PREFIX,
     schema_only_dump,
@@ -187,3 +188,39 @@ def test_부르는_쪽이_준_SQL이_실패하면_덤프도_들어가지_않는�
 
     assert caught.value.tool == "psql"
     assert snapshot(target) == before
+
+
+COPY_TABLES = ("search_copies", "search_copy_marks")
+
+
+def row_counts(url: str, tables: tuple[str, ...]) -> list[int]:
+    with psycopg.connect(url) as connection:
+        counts: list[int] = []
+        for table in tables:
+            query = sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))
+            row = connection.execute(query).fetchone()
+            assert row is not None
+            counts.append(row[0])
+    return counts
+
+
+def test_검색_사본의_상태와_표시는_모양만_담아_되돌리면_빈_표다(
+    source_url: str, empty_database_url: str
+) -> None:
+    # 백업은 Qdrant의 컬렉션을 담지 않는다. 두 표가 비어 있어야 복원한 서버가 사본을 새로 채운다.
+    with psycopg.connect(source_url, autocommit=True) as connection:
+        connection.execute(
+            "INSERT INTO search_copies (index_version_id, copy_id, format_version, fill_started_at,"
+            " filled_at) SELECT id, gen_random_uuid(), 1, now(), now() FROM index_versions"
+        )
+        connection.execute(
+            "INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+            " left_by_chunk_change, first_marked_at)"
+            " SELECT gen_random_uuid(), id, false, true, now() FROM index_versions"
+        )
+    assert all(row_counts(source_url, COPY_TABLES))
+
+    make_tools(empty_database_url).restore(dump_of(source_url))
+
+    assert row_counts(empty_database_url, COPY_TABLES) == [0, 0]
+    assert schema_only_dump(empty_database_url) == schema_only_dump(source_url)
