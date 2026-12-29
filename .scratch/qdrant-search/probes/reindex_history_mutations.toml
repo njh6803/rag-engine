@@ -51,8 +51,8 @@ expect_output = ["} is None"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/admin_knowledge_bases.py"
-old = '''if numbers[version.id] > 1 and version.status'''
-new = '''if numbers[version.id] > 0 and version.status'''
+old = '''if version.id != first and version.status'''
+new = '''if version.status'''
 
 [[mutation]]
 name = "재색인 기록을 20건에서 자르지 않는다"

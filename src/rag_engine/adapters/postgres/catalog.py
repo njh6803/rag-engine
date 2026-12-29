@@ -593,6 +593,16 @@ class PostgresCatalog:
             sa.delete(member).where(member.c.knowledge_base_id == knowledge_base_id)
         )
         versions = tables.index_versions
+        misses = tables.reindex_misses
+        await self._connection.execute(
+            sa.delete(misses).where(
+                misses.c.index_version_id.in_(
+                    sa.select(versions.c.id).where(
+                        versions.c.knowledge_base_id == knowledge_base_id
+                    )
+                )
+            )
+        )
         await self._connection.execute(
             sa.update(versions)
             .where(versions.c.knowledge_base_id == knowledge_base_id)
@@ -749,6 +759,11 @@ class PostgresCatalog:
             sa.update(tables.index_versions)
             .where(tables.index_versions.c.id == version_id)
             .values(status=IndexVersionStatus.RETIRED.value, retired_at=sa.func.now())
+        )
+        await self._connection.execute(
+            sa.delete(tables.reindex_misses).where(
+                tables.reindex_misses.c.index_version_id == version_id
+            )
         )
 
     async def switch_current_version(self, knowledge_base_id: UUID, new_version_id: UUID) -> None:

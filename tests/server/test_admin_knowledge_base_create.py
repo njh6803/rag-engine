@@ -82,6 +82,7 @@ def test_생성은_201과_전체_응답을_내고_조회와_같다(round_trip: R
         "installation",
         "reader_token_count",
         "evaluation_runs_to_delete",
+        "reindex_misses",
         "evaluation_schedules_to_delete",
         "evaluation_blockers",
     }

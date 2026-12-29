@@ -101,11 +101,7 @@ async def _carry_over(transaction: Transaction, document: Document, building: In
     if building.knowledge_base_id is None:
         return
     for current in await transaction.catalog.list_live_index_versions(building.knowledge_base_id):
-        if (
-            current.status is IndexVersionStatus.CURRENT
-            and current.embedding_model == building.embedding_model
-            and current.embedding_dimensions == building.embedding_dimensions
-        ):
+        if current.status is IndexVersionStatus.CURRENT and current.same_embedding(building):
             await transaction.index.copy_chunks_as_old_settings(
                 document.id, current.id, building.id, document.content_hash
             )

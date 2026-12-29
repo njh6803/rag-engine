@@ -17,8 +17,9 @@
 버전을 `retired`로 쓰고, 현재 버전에 색인 상태가 없거나 `pending`인 실패 문서에는 현재 버전에도
 실패를 적는다. 그러지 않으면 맡은 작업이 없는 문서가 "수집 중"으로 남는다.
 
-바꾸든 물리든 같은 작업 단위에서 그 버전에 재색인 결과를 적는다(재색인 기록). 지식베이스를 만들 때의
-첫 색인은 이 검사를 지나지 않아 기록이 없다.
+바꾸든 물리든 같은 작업 단위에서 그 버전에 재색인 결과를 적는다(재색인 기록). 바꾸면 새 조각을
+만들지 못한 문서의 목록(`reindex_misses`)도 적고, 물리면 적지 않는다. 지식베이스를 만들 때의 첫
+색인은 이 검사를 지나지 않아 기록이 없다.
 """
 
 from collections.abc import Mapping
@@ -59,10 +60,26 @@ async def check_version_switch(transaction: Transaction, version: IndexVersion) 
         failure_totals(await transaction.index.count_unbuilt_failures(version.id)),
     )
     if kept is None:
+        # 앞 버전이 물러나기 전에 적는다. 모델 때문에 빠졌는지는 앞 버전의 조각을 보고 정한다.
+        await transaction.index.record_reindex_misses(
+            version.id,
+            await _replaced_model_version(transaction, version.knowledge_base_id, locked),
+        )
         await transaction.catalog.switch_current_version(version.knowledge_base_id, version.id)
         return
     await transaction.index.copy_failures(version.id, kept.id)
     await transaction.catalog.retire_index_version(version.id)
+
+
+async def _replaced_model_version(
+    transaction: Transaction, knowledge_base_id: UUID, building: IndexVersion
+) -> UUID | None:
+    """임베딩 모델이나 차원이 새 버전과 달라 조각을 옮겨 담을 수 없는 현재 버전. 같거나 현재
+    버전이 없으면 `None`이다."""
+    for version in await transaction.catalog.list_live_index_versions(knowledge_base_id):
+        if version.status is IndexVersionStatus.CURRENT and not version.same_embedding(building):
+            return version.id
+    return None
 
 
 async def _current_to_keep(
