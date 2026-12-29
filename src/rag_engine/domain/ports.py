@@ -754,6 +754,10 @@ class VectorIndex(Protocol):
         """그 (문서, 버전)의 조각 수."""
         ...
 
+    async def has_old_settings_chunks(self, document_id: UUID, index_version_id: UUID) -> bool:
+        """그 (문서, 버전)의 조각 가운데 옛 설정의 조각이 있는가."""
+        ...
+
     async def sum_chunks_by_group(
         self, index_version_id: UUID, group_ids: Sequence[UUID]
     ) -> dict[UUID, int]:

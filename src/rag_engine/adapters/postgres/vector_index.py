@@ -646,6 +646,19 @@ class PostgresVectorIndex:
         )
         return 0 if count is None else count
 
+    async def has_old_settings_chunks(self, document_id: UUID, index_version_id: UUID) -> bool:
+        chunks = tables.chunks
+        found = await self._connection.scalar(
+            sa.select(
+                sa.exists().where(
+                    chunks.c.document_id == document_id,
+                    chunks.c.index_version_id == index_version_id,
+                    chunks.c.old_settings,
+                )
+            )
+        )
+        return bool(found)
+
     async def sum_chunks_by_group(
         self, index_version_id: UUID, group_ids: Sequence[UUID]
     ) -> dict[UUID, int]:

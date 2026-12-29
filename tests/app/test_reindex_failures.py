@@ -181,9 +181,9 @@ async def test_재색인에서_하나가_실패하면_앞서_만든_조각이_�
         len(before),
         ErrorCode.EMBEDDING_REJECTED,
     )
-    # 성공한 휴가 문서를 현재 버전과 만드는 중인 버전에 임베딩한 두 번만 늘었다. 옮겨 담기는
-    # 임베딩 서버를 부르지 않는다.
-    assert pipeline.stub.count(EMBEDDINGS) == embeddings + 2
+    # 성공한 휴가 문서를 만드는 중인 버전에 임베딩한 한 번만 늘었다. 현재 버전은 이미 맞게 만들어져
+    # 있어 다시 만들지 않고, 옮겨 담기는 임베딩 서버를 부르지 않는다.
+    assert pipeline.stub.count(EMBEDDINGS) == embeddings + 1
 
 
 async def test_옮겨_담긴_문서를_다시_수집해_성공하면_새_설정의_조각으로_바뀐다(
@@ -513,9 +513,9 @@ async def test_낱말만_다시_뽑는_재색인은_옛_설정의_조각을_지�
     assert current.id == started.index_version_id
     assert await _old_settings(pipeline, trip, current) == [False]
     assert await _old_settings(pipeline, vacation, current) == [False]
-    # 현재 버전은 두 문서를 다시 임베딩하고, 만드는 중인 버전은 옛 설정의 조각을 지닌 출장만
-    # 임베딩한다. 휴가는 낱말만 바꾼다.
-    assert pipeline.stub.count(EMBEDDINGS) == embeddings + 3
+    # 현재 버전과 만드는 중인 버전 모두 옛 설정의 조각을 지닌 출장만 임베딩한다. 휴가는 현재 버전이
+    # 이미 맞게 만들어져 있고, 만드는 중인 버전은 낱말만 바꾼다.
+    assert pipeline.stub.count(EMBEDDINGS) == embeddings + 2
 
 
 async def test_지웠다_복구해도_옛_설정의_표시는_조각을_따라간다(pipeline: Pipeline) -> None:

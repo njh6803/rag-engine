@@ -294,6 +294,24 @@ async def test_지웠다가_복구해_또_실패한_문서는_다시_센다(pipe
     assert await _misses(pipeline) == (1, 0, 0)
 
 
+async def test_옛_설정의_조각으로_검색되던_문서를_복구해_또_실패하면_다시_센다(
+    pipeline: Pipeline,
+) -> None:
+    await ingest_and_index(pipeline, 휴가, "휴가.docx")
+    trip = await ingest_and_index(pipeline, 출장, "출장.docx")
+    started = await _reindex_rejecting(pipeline, "출장")
+    assert await _misses(pipeline) == (1, 0, 0)
+    await pipeline.delete("출장.docx")
+    await restore_document(pipeline.unit_of_work, trip, request_id=new_id(), now=NOW)
+    # 옛 설정의 조각이 돌아온 문서는 '대기'로 적히고 작업이 들어가, 다시 만들기 전에는 세지 않는다.
+    assert await _misses(pipeline) == (0, 0, 0)
+
+    await _run_queued(pipeline, "출장")
+
+    assert await _rows(pipeline) == {(trip, started.index_version_id, False)}
+    assert await _misses(pipeline) == (1, 0, 0)
+
+
 async def test_지식베이스에서_빠진_문서는_세지_않고_줄은_둔다(pipeline: Pipeline) -> None:
     await ingest_and_index(pipeline, 휴가, "휴가.docx")
     await ingest_and_index(pipeline, 출장, "출장.docx")

@@ -140,8 +140,9 @@ class DocumentListResponse(BaseModel):
 
 
 class DocumentRestoredResponse(BaseModel):
-    """문서 복구의 응답. 복구한 뒤의 문서와, 되돌릴 조각이 없는 버전이 있어 색인 작업을 넣었으면
-    그 작업의 식별자다(`GET /jobs/{id}`로 본다)."""
+    """문서 복구의 응답. 복구한 뒤의 문서와, 색인 작업을 넣었으면 그 작업의 식별자다
+    (`GET /jobs/{id}`로 본다). 되돌릴 조각이 없는 버전이 있거나, 옛 설정의 조각이 돌아왔거나, 앞선
+    색인이 실패한 문서면 작업을 넣는다."""
 
     model_config = ConfigDict(frozen=True)
 

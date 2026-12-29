@@ -186,9 +186,9 @@ expect_output = ["Left contains one more item: '연차휴가는 입사 일 년 �
 [[mutation.edit]]
 file = "src/rag_engine/app/restore_chunks.py"
 old = '''    await transaction.index.delete_archived_chunks(document.id)
-    for version in versions:
+    old_settings = False
 '''
-new = '''    for version in versions:
+new = '''    old_settings = False
 '''
 
 [[mutation]]
@@ -213,10 +213,10 @@ expect_output = ['_hash=None, error_code=None, updated_at=datetime.datetime(2026
 [[mutation.edit]]
 file = "src/rag_engine/app/restore_chunks.py"
 old = '''        if version.status is not IndexVersionStatus.BUILDING:
-            await transaction.index.save_state(_pending_state(document, version, now))
+            await transaction.index.save_state(_pending_state(document, version, 0, now))
 '''
 new = '''        if True:
-            await transaction.index.save_state(_pending_state(document, version, now))
+            await transaction.index.save_state(_pending_state(document, version, 0, now))
 '''
 
 [[mutation]]
@@ -235,15 +235,13 @@ from rag_engine.app.version_switch import check_version_switch
 
 [[mutation.edit]]
 file = "src/rag_engine/app/restore_chunks.py"
-old = '''            await transaction.index.save_state(
-                _restored_state(document, version, restored[version.id], now)
-            )
+old = '''        await transaction.index.save_state(state)
+    unrestored = [version for version in versions if version.id not in restored]
 '''
-new = '''            await transaction.index.save_state(
-                _restored_state(document, version, restored[version.id], now)
-            )
-            if version.status is IndexVersionStatus.BUILDING:
-                await check_version_switch(transaction, version)
+new = '''        await transaction.index.save_state(state)
+        if version.status is IndexVersionStatus.BUILDING:
+            await check_version_switch(transaction, version)
+    unrestored = [version for version in versions if version.id not in restored]
 '''
 
 [[mutation]]

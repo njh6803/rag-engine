@@ -370,11 +370,12 @@ expect_output = ["assert 0.0 > 0"]
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
 old = '''    try:
-        return await _parse_and_save(deps, job, claim)
+        content = await _parse_and_save(deps, job, claim)
+        return None if content is None else _Parsed(content, _ContentOrigin.PARSED_NOW)
     finally:
         timer.parse_ms += _elapsed_ms(started)
 '''
-new = '''    result = await _parse_and_save(deps, job, claim)
+new = '''    content = await _parse_and_save(deps, job, claim)
     timer.parse_ms += _elapsed_ms(started)
-    return result
+    return None if content is None else _Parsed(content, _ContentOrigin.PARSED_NOW)
 '''
