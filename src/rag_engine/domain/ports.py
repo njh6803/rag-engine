@@ -109,9 +109,11 @@ from rag_engine.domain.evaluation_runs import (
     QueryResult,
     QueueCounts,
     RunFilter,
+    RunHit,
     RunMetrics,
     RunOwner,
     RunQuery,
+    RunQueryFilter,
     RunSettings,
     Starter,
 )
@@ -650,6 +652,12 @@ class DocumentStore(Protocol):
         `deleted_before` 이전이거나 같고, 완전히 지우지 않았고, 원천과 함께 지워졌다는 표시가 없는
         문서다. 표시가 있는 문서는 원천을 완전히 지울 때 함께 지우거나 원천 복구 작업이
         복구한다. 문서를 지우면 다음에 부를 때 빠지므로 되풀이해 부르면 끝에 이른다."""
+        ...
+
+    async def lock_unpurged_shared(self, document_ids: Collection[UUID]) -> set[UUID]:
+        """문서 행을 ID 순으로 `FOR SHARE`로 잠그고, 완전히 지우지 않은 문서의 ID를 낸다. 행이
+        없거나 완전히 지운 문서는 결과에 없다. 평가의 결과에 조각의 글을 싣기 전에 잠가, 그 사이에
+        문서를 완전히 지우지 못하게 한다(eval-screen 명세 "일이 겹칠 때")."""
         ...
 
     async def purge(self, document: Document, purged_at: datetime) -> None:
@@ -1825,6 +1833,41 @@ class EvaluationRunStore(Protocol):
         """질의 사본의 UUID마다 결과를 적는다."""
         ...
 
+    async def add_hits(self, run_query_id: UUID, hits: Sequence[RunHit]) -> None:
+        """질의 사본 하나의 결과에 든 조각의 줄을 넣는다. 그 실행 행을 잠근 작업 단위에서 부른다."""
+        ...
+
+    async def get_query(self, run_id: UUID, run_query_id: UUID) -> RunQuery | None:
+        """그 실행의 질의 사본 하나. 다른 실행의 것이거나 없으면 `None`이다."""
+        ...
+
+    async def list_query_page(
+        self, run_id: UUID, query_filter: RunQueryFilter, limit: int, after: UUID | None
+    ) -> list[RunQuery]:
+        """거른 질의 사본을 세트 안의 차례로 `limit`건 낸다. `after`는 앞 쪽의 마지막 사본이다."""
+        ...
+
+    async def list_hits(self, run_query_id: UUID) -> list[RunHit]:
+        """질의 하나의 조각 줄을 마지막 단계의 순위부터 낸다."""
+        ...
+
+    async def list_reranked_top(self, run_id: UUID, rank_limit: int) -> dict[UUID, list[RunHit]]:
+        """질의 사본의 UUID마다 리랭크 뒤 순위가 `rank_limit` 안인 줄을 그 순위대로 낸다. 글은 싣지
+        않는다(`section`과 `text`는 `None`이다)."""
+        ...
+
+    async def erase_hit_texts(self, document_ids: Sequence[UUID]) -> None:
+        """그 문서들의 줄에서 글과 절 경로를 비운다. 비울 줄이 든 실행 행을 ID 순으로 먼저 잠근다.
+        순위, 점수, 문서 이름은 남는다. 문서를 완전히 지우는 작업 단위에서 그 문서 행을 잠근 뒤에
+        부른다."""
+        ...
+
+    async def delete_expired(self, finished_before: datetime, limit: int) -> int:
+        """끝난 때가 `finished_before` 이전이거나 같은 실행을 `limit`개까지 지우고 수를 낸다. 끝남,
+        실패, 취소 가운데 기준 실행이 아니고 그 짝(평가 세트와 지식베이스)의 가장 최근에 끝까지 돈
+        실행도 아닌 것만 지운다. 고른 행을 ID 순으로 잠근 뒤 조건을 다시 보고 지운다."""
+        ...
+
     async def complete(self, run_id: UUID, metrics: RunMetrics, now: datetime) -> None:
         """실행을 끝남으로 닫고 지표의 요약을 적는다. 잰 수는 결과가 적힌 질의의 수다."""
         ...
@@ -1870,8 +1913,31 @@ class EvaluationRunStore(Protocol):
         ...
 
 
+class RerankScoreStore(Protocol):
+    """리랭크 점수의 기록(eval-screen 명세 "평가 실행"). 질의의 글과 조각의 글은 sha256 지문으로만
+    가리키고 글은 담지 않는다. 잠금 순서 밖의 행이라, 열쇠의 순서로 고치고 지운 뒤에는 순서가 있는
+    행을 새로 잠그지 않는다."""
+
+    async def find(
+        self, model: str, query_sha256: str, text_sha256s: Collection[str]
+    ) -> dict[str, float]:
+        """조각 글의 지문마다 기록된 점수를 낸다. 기록이 없는 지문은 결과에 없다."""
+        ...
+
+    async def save(
+        self, model: str, query_sha256: str, scores: Mapping[str, float], used_at: datetime
+    ) -> None:
+        """조각 글의 지문마다 점수를 적고 마지막으로 쓰인 때를 고친다. 열쇠의 순서로 쓴다."""
+        ...
+
+    async def delete_unused(self, used_before: datetime, limit: int) -> int:
+        """마지막으로 쓰인 때가 `used_before` 이전이거나 같은 기록을 `limit`개까지 지우고 수를
+        낸다."""
+        ...
+
+
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 열 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 열한 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -1902,6 +1968,9 @@ class Transaction(Protocol):
 
     @property
     def evaluation_runs(self) -> EvaluationRunStore: ...
+
+    @property
+    def rerank_scores(self) -> RerankScoreStore: ...
 
 
 class UnitOfWork(Protocol):

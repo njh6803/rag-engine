@@ -35,11 +35,12 @@ type ChunkId = tuple[DocumentRef, int]
 
 @dataclass(frozen=True, slots=True)
 class ChunkRef:
-    """색인의 조각 하나를 가리키는 값. 글과 덮은 블록의 범위만 든다(벡터는 들지 않는다)."""
+    """색인의 조각 하나를 가리키는 값. 글과 덮은 블록의 범위, 절 경로만 든다(벡터는 들지 않는다)."""
 
     ordinal: int
     text: str
     block_range: tuple[int, int]
+    section: tuple[str, ...] = ()
 
 
 def hit_document(hit: DiagnosedHit) -> DocumentRef:

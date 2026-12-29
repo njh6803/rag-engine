@@ -13,7 +13,8 @@ from uuid import UUID
 import httpx
 import psycopg
 import pytest
-from tests.harness import RunningServer
+from tests.harness import LogCapture, RunningServer
+from tests.support.evaluation_documents import seed_content, seed_document
 from tests.support.login_world import (
     STRONG_PASSWORD,
     FakeClock,
@@ -344,3 +345,155 @@ def test_관리_토큰으로_취소하면_토큰_이름이_남는다(world: Worl
     )
 
     assert _body(response)["cancelled_by"] == {"kind": "token", "name": "야간-작업"}
+
+
+def _completed_run(world: World, name: str = "끝난 세트") -> str:
+    """질의 둘의 실행을 끝까지 돈 모양으로 만든다. 작업자 대신 결과와 조각의 줄을 SQL로 적는다."""
+    set_id = _set(world, name, queries=2)
+    run_id = str(_body(_start(world, set_id, _default_knowledge_base(world)), 202)["id"])
+    with psycopg.connect(world.server.settings.database_url) as connection:
+        connection.execute(
+            "UPDATE eval_runs SET status = 'completed', finished_at = %s WHERE id = %s",
+            (STARTED, UUID(run_id)),
+        )
+        connection.execute(
+            "UPDATE eval_run_queries SET outcome = 'found' WHERE run_id = %s AND position = 0",
+            (UUID(run_id),),
+        )
+        connection.execute(
+            "UPDATE eval_run_queries SET outcome = 'missed', miss_cause = 'lost_in_fusion'"
+            " WHERE run_id = %s AND position = 1",
+            (UUID(run_id),),
+        )
+        connection.execute(
+            "INSERT INTO eval_run_hits (id, run_query_id, document_id, source_name, document_key,"
+            " document_name, section_path, content, fused_rank, fused_score, matched_evidence)"
+            " SELECT %s, id, %s, 'docs', 'a.md', '안내', ARRAY['1장'], '조각의 글', 1, 0.5,"
+            " ARRAY[0] FROM eval_run_queries WHERE run_id = %s AND position = 0",
+            (new_id(), new_id(), UUID(run_id)),
+        )
+    return run_id
+
+
+def _queries(world: World, run_id: str, query: str = "") -> list[dict[str, object]]:
+    response = _call(world, "GET", f"{RUNS}/{run_id}/queries{query}")
+    assert response.status_code == 200, response.text
+    body: dict[str, list[dict[str, object]]] = response.json()
+    return body["evaluation_run_queries"]
+
+
+def test_끝난_실행의_질의를_세트_차례로_내고_조각의_글은_싣지_않는다(world: World) -> None:
+    run_id = _completed_run(world)
+
+    response = _call(world, "GET", f"{RUNS}/{run_id}/queries")
+    first, second = _queries(world, run_id)
+
+    assert "조각의 글" not in response.text
+    assert (first["outcome"], first["miss_cause"]) == ("found", None)
+    assert (second["outcome"], second["miss_cause"]) == ("missed", "lost_in_fusion")
+    assert first["evidence"] == [
+        {
+            "kind": "document",
+            "source": "docs",
+            "key": "a.md",
+            "passage": None,
+            "page": None,
+            "document_id": None,
+            "problem": None,
+        }
+    ]
+
+
+def test_질의_목록을_결과와_떨어진_곳으로_거르고_이어_읽는다(world: World) -> None:
+    run_id = _completed_run(world)
+    first, second = _queries(world, run_id)
+
+    assert _queries(world, run_id, "?outcome=missed") == [second]
+    assert _queries(world, run_id, "?miss_cause=lost_in_fusion") == [second]
+    assert _queries(world, run_id, "?miss_cause=lost_in_rerank") == []
+    assert _queries(world, run_id, "?style=sentence&untagged=true") == [first, second]
+    assert _queries(world, run_id, "?style=keyword") == []
+    assert _queries(world, run_id, "?tag=휴가") == []
+    assert _queries(world, run_id, "?limit=1") == [first]
+    assert _queries(world, run_id, f"?limit=1&after={first['id']}") == [second]
+
+
+def test_질의_하나는_단계별_순위와_조각의_글을_낸다(world: World) -> None:
+    run_id = _completed_run(world)
+    first, second = _queries(world, run_id)
+
+    detail = _body(_call(world, "GET", f"{RUNS}/{run_id}/queries/{first['id']}"))
+    empty = _body(_call(world, "GET", f"{RUNS}/{run_id}/queries/{second['id']}"))
+
+    assert detail["hits"] == [
+        {
+            "source": "docs",
+            "key": "a.md",
+            "document_name": "안내",
+            "section": ["1장"],
+            "text": "조각의 글",
+            "document_id": None,
+            "stages": {"fused": {"rank": 1, "score": 0.5}},
+            "matched_evidence": [0],
+        }
+    ]
+    # 조각의 줄이 없는 질의는 오류 없이 빈 목록이다(이 기능 전에 끝난 실행).
+    assert empty["hits"] == []
+
+
+def test_끝까지_돌지_않은_실행의_질의는_읽을_수_없고_없는_것은_404다(world: World) -> None:
+    # `_queued_run`이 지식베이스를 하나 더 만들어, 끝난 실행을 먼저 만든다.
+    finished = _completed_run(world)
+    run_id, _ = _queued_run(world)
+    missing = new_id()
+
+    assert _code(_call(world, "GET", f"{RUNS}/{run_id}/queries")) == (
+        409,
+        "evaluation_not_completed",
+    )
+    assert _code(_call(world, "GET", f"{RUNS}/{run_id}/queries/{missing}")) == (
+        409,
+        "evaluation_not_completed",
+    )
+    assert _code(_call(world, "GET", f"{RUNS}/{missing}/queries")) == (
+        404,
+        "evaluation_run_not_found",
+    )
+    assert _code(_call(world, "GET", f"{RUNS}/{finished}/queries/{missing}")) == (
+        404,
+        "evaluation_query_not_found",
+    )
+
+
+def test_실행의_질의를_읽고_틀린_글귀와_CSV를_보내도_그_글은_서버_로그에_남지_않는다(
+    log_capture: LogCapture, world: World
+) -> None:
+    run_id = _completed_run(world)
+    first, _ = _queries(world, run_id)
+    detail = _body(_call(world, "GET", f"{RUNS}/{run_id}/queries/{first['id']}"))
+    url = world.server.settings.database_url
+    document_id = seed_document(url, "docs", "a.md", at=STARTED)
+    seed_content(url, document_id, ("연차는 15일이다", None), parsed_at=STARTED)
+    created = _body(_call(world, "POST", SETS, {"name": "거절 세트"}), 201)
+    evidence = {"kind": "passage", "source": "docs", "key": "a.md", "passage": "표식글귀나 문장"}
+    refused = _call(
+        world,
+        "POST",
+        f"{SETS}/{created['id']}/queries",
+        {"query": "표식질의가 몇 일인가", "style": "sentence", "evidence": [evidence]},
+    )
+
+    assert _code(refused) == (422, "passage_not_in_document")
+    header = "query,group,style,tags,source,key,passage,page"
+    rows = f"{header}\r\n표식질의가 둘,,문장,,docs,a.md,표식글귀나,\r\n"
+    refused_csv = httpx.post(
+        f"{world.server.base_url}{SETS}/imports",
+        headers=logged_in_cookie(world, "bob"),
+        files={"file": ("questions.csv", rows.encode(), "text/csv")},
+        data={"name": "거절 CSV"},
+    )
+    assert _code(refused_csv) == (422, "csv_invalid")
+    log_capture.events("http_request", count=16)  # 호출 여덟, 호출마다 로그인까지 둘이다.
+    assert "조각의 글" in str(detail)
+    for mark in ("조각의 글", "표식질의가", "표식글귀나"):
+        assert mark not in log_capture.text()

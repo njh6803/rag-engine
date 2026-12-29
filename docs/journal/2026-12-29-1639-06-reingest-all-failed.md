@@ -91,7 +91,7 @@ claude-review는 두 번 모두 지적이 없었다. CodeRabbit은 무료 한도
 
 | 후보 | 판정 | 근거 |
 |---|---|---|
-| 측정 문장이 잰 조건을 빠뜨리거나 넘겨 적었다(두 번) | 승인(회차) | `docs/agents/issue-tracker.md`의 프로브와 근거 절을 어겨 리뷰가 잡았다. 열린 `measured-claim-conditions-after-guideline`에 50, 51회차를 더했다 |
+| 측정 문장이 잰 조건을 빠뜨리거나 넘겨 적었다(두 번) | 승인(회차) | `docs/agents/issue-tracker.md`의 프로브와 근거 절을 어겨 리뷰가 잡았다. 열린 `measured-claim-conditions-after-guideline`에 두 회차를 더했다. `dev`를 합칠 때 다른 PR이 50회차를 먼저 적어 51, 52회차가 됐다 |
 | ID 순으로 골라 뒤 문서가 밀리는 결함 | 기각 | 셀프 리뷰가 제 몫을 했다 |
 | 키워드 전용 불리언 인자 | 기각 | `CODING_STANDARDS.md` 위반을 셀프 리뷰가 잡았다. AST 검사는 정상인 거르기 인자까지 잡을 것으로 본다(어림) |
 | 겹침 시험의 문이 잠금 뒤에 있어 아무것도 지키지 않았다 | 기각 | 이미 있는 `tools/mutate.py`가 잡았다 |
