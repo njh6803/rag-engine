@@ -148,26 +148,93 @@ export function indexedKnowledgeBases(
 }
 
 /**
- * 문서가 지식베이스 하나의 버전 하나에 반영된 모양을 한 줄로 쓴다. 현재 버전에 조각이 있으면 "검색됩니다", 색인했는데 조각이 없으면
- * "검색되지 않습니다", 새로 만드는 버전이면 "새 색인 버전"에 반영한 모양이다. 버전 번호를 모르면 번호 없이 "현재 색인 버전"이라 쓴다.
+ * 지식베이스마다 검색이 보는 버전 하나. 현재 버전이고, 현재 버전이 없으면 만드는 중인 버전이다. 서버는 한 지식베이스 안에서 현재 버전을
+ * 먼저 낸다(서버의 상태 규칙 `_visible_indexes` 와 같다).
  */
-export function indexStatusText(index: DocumentIndex, versionNumber: number | null): string {
+export function visibleIndexes(indexes: readonly DocumentIndex[]): readonly DocumentIndex[] {
+  const first = new Map<string, DocumentIndex>();
+  for (const index of indexes) {
+    if (!first.has(index.knowledge_base_id)) {
+      first.set(index.knowledge_base_id, index);
+    }
+  }
+  return [...first.values()];
+}
+
+/**
+ * 문서 화면의 알림에 적는 검색 여부의 글(qdrant-search 티켓 05, 그려 둔 보드 doc-view, doc-kept, doc-dropped). 갈래는 서버의
+ * `notice` 다. 검색에서 빠진 때에는 빠진 지식베이스를 모델을 바꾼 재색인 때문인 것과 아닌 것으로 나눠 적는다. 적을 것이 없으면 빈
+ * 목록이다.
+ */
+export function searchSentences(document: DocumentRow): readonly string[] {
+  switch (document.notice) {
+    case null:
+      return [];
+    case "old_settings":
+      return [
+        document.overall_status === "failed"
+          ? "옛 설정으로 만든 조각으로 계속 검색됩니다. 다시 수집이 성공하면 새 설정으로 만든 조각으로 바뀝니다."
+          : "옛 설정으로 만든 조각으로 계속 검색됩니다. 새 설정으로 조각을 만들면 바뀝니다.",
+      ];
+    case "still_searchable":
+      return ["앞서 만든 조각이 지금 내용과 설정에 맞아 검색은 그대로 됩니다."];
+    case "not_searchable": {
+      const missing = visibleIndexes(document.indexes).filter((index) => index.chunk_count === 0);
+      const names = (byModel: boolean): string =>
+        missing
+          .filter((index) => index.missing_by_model === byModel)
+          .map((index) => index.knowledge_base)
+          .join(", ");
+      const byModel = names(true);
+      const others = names(false);
+      return [
+        ...(byModel === ""
+          ? []
+          : [
+              `임베딩 모델을 바꾼 재색인이라 옛 조각을 쓸 수 없어 ${byModel}에서는 검색되지 않습니다. 다시 수집이 성공하면 다시 검색됩니다.`,
+            ]),
+        ...(others === ""
+          ? []
+          : [
+              `지금 내용으로 만든 조각이 없어 ${others}에서는 검색되지 않습니다. 다시 수집이 성공하면 검색됩니다.`,
+            ]),
+      ];
+    }
+  }
+}
+
+/**
+ * 문서가 지식베이스 하나의 버전 하나에 반영된 모양을 한 줄로 쓴다. 현재 버전은 지금 든 조각으로 가른다. 옛 설정의 조각이 있으면 "옛
+ * 설정으로 검색됩니다", 색인을 마쳤거나 실패했으면 조각이 있는지에 따라 "검색됩니다"나 "검색되지 않습니다", 아직 색인하는 중이면
+ * "반영하는 중입니다"다. 파일을 읽지 못한 문서(`documentStatus` 가 `failed`)는 색인하는 중이 아니므로 조각으로 가른다. 새로 만드는 버전이면 "새
+ * 색인 버전"에 반영한 모양이다. 버전 번호를 모르면 번호 없이 "현재 색인 버전"이라 쓴다.
+ */
+export function indexStatusText(
+  index: DocumentIndex,
+  versionNumber: number | null,
+  documentStatus: DocumentRow["status"] = "parsed",
+): string {
   const building = index.index_version === "building";
   const label = building
     ? "새 색인 버전"
     : versionNumber === null
       ? "현재 색인 버전"
       : `색인 버전 ${String(versionNumber)}`;
-  if (index.status === "failed") {
-    return `${label} 색인에 실패했습니다`;
-  }
-  if (index.status === "indexed") {
-    if (building) {
-      return `${label}에 반영했습니다`;
+  if (building) {
+    if (index.status === "failed") {
+      return `${label} 색인에 실패했습니다`;
     }
-    return index.chunk_count > 0 ? `${label}에서 검색됩니다` : `${label}에 없어 검색되지 않습니다`;
+    return index.status === "indexed" ? `${label}에 반영했습니다` : `${label}에 반영하는 중입니다`;
   }
-  return `${label}에 반영하는 중입니다`;
+  if (index.old_settings) {
+    return `${label}에서 옛 설정으로 검색됩니다`;
+  }
+  const settled =
+    index.status === "indexed" || index.status === "failed" || documentStatus === "failed";
+  if (!settled) {
+    return `${label}에 반영하는 중입니다`;
+  }
+  return index.chunk_count > 0 ? `${label}에서 검색됩니다` : `${label}에 없어 검색되지 않습니다`;
 }
 
 /** 조각 목록에서 지식베이스를 고르는 칸의 선택지 글. 지식베이스마다 청킹이 달라 조각 수가 다르다. */
