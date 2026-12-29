@@ -5,10 +5,13 @@
 부르는 쪽이 문서 행을 먼저 잠그고(원천이 걸린 길이면 그 앞에 원천 행을 공유 잠금으로 잡는다), 복구할
 문서(`deleted_at`을 비우고 세대와 수정 시각을 올린 것)를 준다. 이 단계가 지식베이스 행을
 `FOR SHARE`로 잠그고 잠근 뒤에 소속과 살아 있는 버전을 다시 읽은 다음(`lock_targets`) 문서 행을
-쓴다. 잠금 순서는 원천 행, 문서 행, 지식베이스 행, 작업 행이다.
+쓴다. 잠금 순서는 원천 행, 문서 행, 지식베이스 행, 작업 행이다. 원천 복구 작업은 묶음의
+지식베이스 행을 조각을 고치기 전에 한꺼번에 잠그고 그것을 `held`로 준다. 그 뒤에 그룹이 새로 든
+지식베이스는 잠그지 않고 문서의 색인 작업에 맡긴다.
 `restore_locked_document`는 이미 잠근 지운 문서를 문서 행의 그룹과 내용 그대로 복구하는 겉껍질이다.
 """
 
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
@@ -26,7 +29,12 @@ from rag_engine.domain.ports import Transaction
 
 
 async def restore_chunks(
-    transaction: Transaction, document: Document, request_id: UUID, now: datetime
+    transaction: Transaction,
+    document: Document,
+    request_id: UUID,
+    now: datetime,
+    *,
+    held: Collection[UUID] | None = None,
 ) -> UUID | None:
     """대상 버전은 이 단계가 지식베이스 행을 잠근 뒤에 다시 읽은 소속의 살아 있는 버전이다. 잠그기
     전에 읽은 뒤에 그룹을 뺀 지식베이스의 버전은 대상이 아니고, 그룹이 새로 든 지식베이스의 버전은
@@ -51,7 +59,7 @@ async def restore_chunks(
     넣는다.
 
     문서 행은 새 원본을 가리키지 않는다. 낸 값은 넣은 작업의 식별자이고 작업이 없으면 `None`이다."""
-    targets = await lock_targets(transaction, document.group_id, Exclusive.NONE)
+    targets = await lock_targets(transaction, document.group_id, Exclusive.NONE, held=held)
     versions = targets.writable
     if document.status is DocumentStatus.SKIPPED:
         await transaction.documents.update(document)
@@ -84,7 +92,12 @@ async def restore_chunks(
 
 
 async def restore_locked_document(
-    transaction: Transaction, deleted: Document, request_id: UUID, now: datetime
+    transaction: Transaction,
+    deleted: Document,
+    request_id: UUID,
+    now: datetime,
+    *,
+    held: Collection[UUID] | None = None,
 ) -> UUID | None:
     """이미 잠근, 지운 문서를 문서 행의 그룹과 내용 그대로 복구한다. 지운 시각과 원천과 함께
     지워졌다는 표시를 비우고 세대를 올린 뒤 `restore_chunks`에 맡긴다."""
@@ -95,7 +108,7 @@ async def restore_locked_document(
         generation=deleted.generation + 1,
         modified_at=now,
     )
-    return await restore_chunks(transaction, revived, request_id, now)
+    return await restore_chunks(transaction, revived, request_id, now, held=held)
 
 
 def _restored_state(

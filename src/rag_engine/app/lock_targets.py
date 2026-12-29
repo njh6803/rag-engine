@@ -21,7 +21,7 @@
 채우게 한다.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -58,25 +58,26 @@ async def lock_targets(
     exclusive: Exclusive,
     *,
     also_exclusive: Collection[UUID] = (),
+    held: Collection[UUID] | None = None,
 ) -> Targets:
     """그 그룹이 든 지식베이스 행을 ID 순으로 잠그고, 잠근 뒤에 읽은 소속과 살아 있는 버전을 낸다.
     부르는 쪽이 문서 행을 먼저 잠근 작업 단위 안에서 부르고, 작업 행(`hold_attempt`)은 이 호출 뒤에
-    잠근다. `also_exclusive`는 `exclusive`가 정한 것에 더해 고치는 잠금으로 잡을 지식베이스다."""
+    잠근다. `also_exclusive`는 `exclusive`가 정한 것에 더해 고치는 잠금으로 잡을 지식베이스다.
+    고치는 잠금으로 잡은 지식베이스는 살아 있는 버전 행도 잠근다(버전을 바꾸거나 물릴 수 있다).
+
+    `held`는 부른 쪽이 조각을 고치기 전에 이미 잠근 지식베이스다(세기는 함께 읽는 잠금 이상이다).
+    주면 아무것도 새로 잠그지 않고, 그 밖의 지식베이스의 버전은 `unreached`다. `Exclusive.NONE`에만
+    준다."""
     catalog = transaction.catalog
-    listed = await catalog.list_knowledge_bases_of_group(group_id)
-    modes: dict[UUID, LockMode] = {}
-    for knowledge_base in listed:
-        modes[knowledge_base.id] = await _mode_of(
-            transaction, knowledge_base.id, exclusive, also_exclusive
-        )
-    locked: set[UUID] = set()
-    for knowledge_base_id in sorted(modes):
-        rows = await catalog.lock_knowledge_bases([knowledge_base_id], modes[knowledge_base_id])
-        locked.update(row.id for row in rows)
+    modes = (
+        await _lock_group(transaction, group_id, exclusive, also_exclusive)
+        if held is None
+        else dict.fromkeys(held, LockMode.SHARE)
+    )
     writable: list[IndexVersion] = []
     unreached = False
     for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id):
-        if knowledge_base.id not in locked:
+        if knowledge_base.id not in modes:
             unreached = True
             continue
         for version in await catalog.list_live_index_versions(knowledge_base.id):
@@ -89,6 +90,40 @@ async def lock_targets(
                 continue
             writable.append(version)
     return Targets(writable, unreached)
+
+
+async def _lock_group(
+    transaction: Transaction,
+    group_id: UUID,
+    exclusive: Exclusive,
+    also_exclusive: Collection[UUID],
+) -> dict[UUID, LockMode]:
+    """그 그룹이 든 지식베이스 행을 잠그고 잠근 것마다 그 세기를 낸다."""
+    catalog = transaction.catalog
+    modes: dict[UUID, LockMode] = {}
+    for knowledge_base in await catalog.list_knowledge_bases_of_group(group_id):
+        modes[knowledge_base.id] = await _mode_of(
+            transaction, knowledge_base.id, exclusive, also_exclusive
+        )
+    locked = await lock_in_order(transaction, modes)
+    await catalog.lock_live_index_versions(
+        [kb_id for kb_id, mode in locked.items() if mode is LockMode.UPDATE]
+    )
+    return locked
+
+
+async def lock_in_order(
+    transaction: Transaction, modes: Mapping[UUID, LockMode]
+) -> dict[UUID, LockMode]:
+    """지식베이스 행을 ID 순으로 하나씩 `modes`의 세기로 잠그고 잠근 것마다 그 세기를 낸다. 그사이
+    삭제된 것은 빠진다."""
+    locked: dict[UUID, LockMode] = {}
+    for knowledge_base_id in sorted(modes):
+        for row in await transaction.catalog.lock_knowledge_bases(
+            [knowledge_base_id], modes[knowledge_base_id]
+        ):
+            locked[row.id] = modes[knowledge_base_id]
+    return locked
 
 
 async def _mode_of(

@@ -47,6 +47,7 @@ import uvicorn
 from psycopg import sql
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.harness import LogCapture, RunningServer, replace_database
+from tests.support.lock_order import require_lock_order, watch_lock_order
 from tests.support.pipeline import Pipeline, build_pipeline
 from tests.support.round_trip import RoundTrip, wire_stubs
 from tools.run_checks import (
@@ -287,6 +288,16 @@ def make_seeded_database(
 def seeded_database_url(make_seeded_database: Callable[[], str]) -> str:
     """기본 레코드가 든 데이터베이스 하나. 시험마다 새로 복제하고 끝나면 지운다."""
     return make_seeded_database()
+
+
+@pytest.fixture(autouse=True)
+def lock_order_violations(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """실제 PostgreSQL 의 작업 단위가 잠금 차례를 어기면 그 시험을 실패시킨다
+    (`tests/support/lock_order.py`, qdrant-search 09). 일부러 어기는 시험은 이 목록을 받아 확인하고
+    비운다."""
+    violations = watch_lock_order(monkeypatch)
+    yield violations
+    require_lock_order(violations)
 
 
 @pytest.fixture(autouse=True)

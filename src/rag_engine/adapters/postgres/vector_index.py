@@ -14,16 +14,18 @@
 문서의 조각을 삭제 보관함으로 옮기고, 되돌림(`restore_archived_chunks`)은 만든 내용 해시가 같은
 보관 조각을 복사 칸을 문서의 지금 값으로 쓰며 검색 표로 복사한다.
 
-보관은 복사 전에 따로 한 문장으로 그 문서의 조각이 가리키는 색인 버전 행을 `FOR KEY SHARE`로
-잡는다(group-kb 명세 "일이 겹칠 때"). 주인 없는 버전은 작업자가 조각을 비운 뒤 행을 지우는데, 잡지
-않으면 읽을 때는 있던 버전 행이 복사 문장이 끝나기 전에 사라져 외래 키 검사가 실패한다(문장의
-끝에서 검사한다). 버전의 상태만 바꾸는 `UPDATE`는 키를 고치지 않아 이 잠금과 함께 된다. 잠금의
+보관은 복사 전에 따로 한 문장으로 그 문서의 조각이 가리키는 색인 버전 행을 `FOR SHARE`(함께
+읽는 잠금)로 잡는다(group-kb 명세 "일이 겹칠 때", qdrant-search 명세 "반영 대기 표시"). 주인 없는
+버전은 작업자가 조각을 비운 뒤 행을 지우는데, 잡지 않으면 읽을 때는 있던 버전 행이 복사 문장이
+끝나기 전에 사라져 외래 키 검사가 실패한다(문장의 끝에서 검사한다). 버전을 바꾸거나 물릴 수 있는
+작업 단위는 그 행을 `FOR NO KEY UPDATE`로 잡으므로(`Catalog.lock_live_index_versions`) 이 잠금과
+서로를 기다린다. 문서를 지우는 작업 단위는 조각의 버전 행까지 그 호출이 먼저 잡아 둔다. 잠금의
 차례는 원천 행, 그룹 행, 문서 행, 지식베이스 행, 색인 버전 행(ID 순), 작업 행이다.
 """
 
 import re
 from collections import Counter
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Collection, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -442,10 +444,7 @@ class PostgresVectorIndex:
         )
         return bool(found)
 
-    async def archive_chunks(self, document_id: UUID, archived_at: datetime) -> None:
-        # 삭제 보관함은 조각 표의 칸에 보관 시각만 더한 것이라 칸 이름이 같다.
-        names = [column.name for column in tables.chunks.c]
-        stamp = sa.cast(sa.literal(archived_at), tables.archived_chunks.c.archived_at.type)
+    async def _lock_chunk_versions(self, document_id: UUID) -> None:
         versions = tables.index_versions
         await self._connection.execute(
             sa.select(versions.c.id)
@@ -457,8 +456,14 @@ class PostgresVectorIndex:
                 )
             )
             .order_by(versions.c.id)
-            .with_for_update(read=True, key_share=True)
+            .with_for_update(read=True)
         )
+
+    async def archive_chunks(self, document_id: UUID, archived_at: datetime) -> None:
+        # 삭제 보관함은 조각 표의 칸에 보관 시각만 더한 것이라 칸 이름이 같다.
+        names = [column.name for column in tables.chunks.c]
+        stamp = sa.cast(sa.literal(archived_at), tables.archived_chunks.c.archived_at.type)
+        await self._lock_chunk_versions(document_id)
         await self._connection.execute(
             sa.insert(tables.archived_chunks).from_select(
                 [*names, "archived_at"],
@@ -744,25 +749,26 @@ class PostgresVectorIndex:
         )
         return [index_version_of(row) for row in result.mappings()]
 
-    async def delete_states(self, document_id: UUID) -> list[IndexVersion]:
+    async def delete_states(
+        self, document_id: UUID, *, keep_pending_outside: Collection[UUID] | None = None
+    ) -> None:
         states = tables.document_index_states
         versions = tables.index_versions
-        deleted = (
-            sa.delete(states)
-            .where(states.c.document_id == document_id)
-            .returning(states.c.index_version_id, states.c.status)
-            .cte("deleted")
-        )
-        result = await self._connection.execute(
-            sa.select(versions)
-            .join(deleted, deleted.c.index_version_id == versions.c.id)
-            .where(
-                deleted.c.status == IndexStateStatus.PENDING.value,
+        targeted = [states.c.document_id == document_id]
+        if keep_pending_outside is not None:
+            unheld = sa.select(versions.c.id).where(
                 versions.c.status == IndexVersionStatus.BUILDING.value,
+                versions.c.knowledge_base_id.not_in(keep_pending_outside),
             )
-            .order_by(versions.c.id)
-        )
-        return [index_version_of(row) for row in result.mappings()]
+            targeted.append(
+                sa.not_(
+                    sa.and_(
+                        states.c.status == IndexStateStatus.PENDING.value,
+                        states.c.index_version_id.in_(unheld),
+                    )
+                )
+            )
+        await self._connection.execute(sa.delete(states).where(*targeted))
 
     async def delete_states_of_version(self, index_version_id: UUID) -> None:
         states = tables.document_index_states
