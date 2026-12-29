@@ -1000,3 +1000,30 @@ async def test_같은_연결에서_두_계획을_열_번_넘게_번갈아_불러
     # 색인을 탄 것은 `INDEX` 호출뿐이어야 한다.
     scans = _index_scans(empty_database_url, world.version) - before
     assert scans == rounds, f"색인 스캔 {scans}회, 기대 {rounds}회"
+
+
+async def test_검색_사본에_넣을_조각은_키워드_칸의_낱말과_나온_횟수를_싣는다(
+    engine: AsyncEngine,
+) -> None:
+    world = await _world(engine)
+    document = await world.document()
+    other = await world.document("다른.docx")
+    # 날짜는 `to_tsvector`가 셋으로 나눠 담는다. 형태소 분석을 다시 하지 않고 칸에 담긴 그대로
+    # 읽는다.
+    second = world.chunk(document, 1, "둘", (0.0, 1.0, 0.0), "")
+    first = world.chunk(document, 0, "하나", (1.0, 0.0, 0.0), "휴가 휴가 규정 2026-12-24")
+    await world.write(document, second, first)
+    await world.write(other, world.chunk(other, 0, "남", (1.0, 0.0, 0.0), "휴가"))
+
+    async with world.unit_of_work.begin() as transaction:
+        read = await transaction.index.list_copy_chunks(document.id, world.version.id)
+
+    assert [chunk.chunk_id for chunk in read] == [first.id, second.id]
+    assert read[0].words == {"휴가": 2, "규정": 1, "2026": 1, "-12": 1, "-24": 1}
+    assert read[1].words == {}
+    assert (read[0].document_id, read[0].group_id, read[0].updated_at, read[0].vector) == (
+        document.id,
+        document.group_id,
+        document.updated_at,
+        (1.0, 0.0, 0.0),
+    )

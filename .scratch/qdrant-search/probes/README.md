@@ -108,3 +108,9 @@
 - **문서 삭제의 새 규칙(2026-12-27).** 위의 사본에 명세의 삭제 규칙(시작할 때 잠그지 않은 지식베이스의 '대기'는 지우지 않고, 대기열의 작업을 지운 뒤에 '대기'가 남았으면 색인 작업을 하나 넣는다)을 더하고 `tests/app`에서 삭제, 복구, 재색인, 수집, 동기화, 정리, 그룹을 보는 시험을 돌렸다. `6 failed, 430 passed`였고, 실패 여섯은 규칙을 더하기 전에도 실패한 것이다(위의 셋과, 색인을 보는 줄이 든 셋). 위의 셋을 명세대로 고친 것과, 문서의 색인 상태를 지운 뒤 대기열의 작업을 지우기 바로 앞에 재색인을 시작시키는 시험 하나를 더해 돌리니 넷 모두 통과했다. 같은 넷을 규칙이 없는 사본에서 돌리면 둘이 실패했다. 재색인이 끝나지 않고 만드는 중에 머물렀다.
 - **지식베이스 행을 늦게 잠그는 곳(2026-12-27).** 작업 단위가 잡은 행을 적는 장치를 넣은 사본에서 `pytest`로 `tests/app`, `tests/adapters`, `tests/contract`, `tests/server`, `tests/test_ingest_command.py`, `tests/test_worker_command.py`를 돌렸다. `1 failed, 4249 passed`였고 실패 하나는 도커가 없어서다. 조각이나 버전 행을 고친 뒤에 새 지식베이스 행을 잠근 곳은 문서 삭제(`app/delete_document.py`) 하나만 적혔다. 명세가 적은 나머지 셋(원천 삭제, 원천 복구, 색인 작업의 첫 단계)은 코드를 읽어 찾은 것이고, 그 겹침을 밟는 시험이 없어 적히지 않았다.
 - **반영을 마쳤는지를 적는 값(2026-12-27).** Qdrant 1.20.0이 내주는 API 정의(`GET /dashboard/openapi.json`)를 읽었다. 넣기와 지우기의 답에 실리는 상태(`UpdateStatus`)는 `acknowledged`, `completed`, `wait_timeout`의 셋이다. `refusals/refusals_out.txt`의 "자리를 낸 직후 지우기"가 `acknowledged`인 것은 `refusals.py`가 지우기를 `wait` 없이 부르기 때문이다.
+
+## 변이 표
+
+재는 프로브가 아니라 구현 티켓의 시험이 결함을 잡는지 보는 표다. `uv run python tools/mutate.py <표>`로 돌리고, 시험용 PostgreSQL과 Qdrant가 필요하다.
+
+- `search_copy_mutations.toml`: 티켓 08(검색 사본 어댑터와 프록시 차단).
