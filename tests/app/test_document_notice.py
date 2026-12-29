@@ -153,6 +153,14 @@ CASES = (
         chunks=(("k1", NEW), ("k2", OLD)),
     ),
     Case(
+        "두 쪽 다 지금 조각이 남은 실패",
+        "g2",
+        OverallStatus.FAILED,
+        DocumentNotice.STILL_SEARCHABLE,
+        states=(("k1", FAILED), ("k2", FAILED)),
+        chunks=(("k1", NEW), ("k2", NEW)),
+    ),
+    Case(
         "파일을 못 읽었지만 조각이 남음",
         "g1",
         OverallStatus.FAILED,
@@ -338,4 +346,42 @@ async def test_지식베이스마다_옛_설정의_조각인지를_낸다(engine
         ("k1", IndexVersionStatus.CURRENT, 1, False),
         ("k1", IndexVersionStatus.BUILDING, 0, False),
         ("k2", IndexVersionStatus.CURRENT, 1, True),
+    ]
+
+
+# 첫째 지식베이스의 모델만 바뀌면 그 현재 버전은 질의를 임베딩하지 못할 수 있다. 그 지식베이스에
+# 기대는 "검색 중", "검색은 그대로"는 빠지고, 조각이 없어 "검색되지 않습니다"인 것은 남는다. 여기
+# 없는 문서는 `CASES`의 한 줄 그대로다.
+NOTICE_AFTER_K1_MODEL_CHANGE: dict[str, DocumentNotice | None] = {
+    "성공인데 옛 설정의 조각": None,
+    "다시 수집 대기 옛 설정": None,
+    "수집 중 옛 설정": None,
+    "실패 옛 설정": None,
+    "실패 지금 설정의 조각": None,
+    "두 쪽 다 지금 조각이 남은 실패": None,
+    "파일을 못 읽었지만 조각이 남음": None,
+}
+
+
+@pytest.mark.parametrize("change", ["embedding_model = 'other-model'", "embedding_dimensions = 4"])
+async def test_모델이_바뀐_지식베이스에_기대는_검색된다는_한_줄은_내지_않는다(
+    engine: AsyncEngine, change: str
+) -> None:
+    unit_of_work, ids = await _seed(engine)
+    async with engine.begin() as connection:
+        await connection.execute(sa.text(f"UPDATE knowledge_bases SET {change} WHERE name = 'k1'"))
+
+    reports = {case.key: await get_document_report(unit_of_work, ids[case.key]) for case in CASES}
+
+    assert {key: report.notice for key, report in reports.items()} == {
+        case.key: NOTICE_AFTER_K1_MODEL_CHANGE.get(case.key, case.notice) for case in CASES
+    }
+    # 한쪽 지식베이스만 바뀌었고, 만드는 중인 버전은 검색이 보지 않으므로 표시하지 않는다.
+    assert [
+        (index.knowledge_base, index.version, index.model_changed)
+        for index in reports["두 쪽 다 남고 한쪽이 옛 설정"].indexes
+    ] == [
+        ("k1", IndexVersionStatus.CURRENT, True),
+        ("k1", IndexVersionStatus.BUILDING, False),
+        ("k2", IndexVersionStatus.CURRENT, False),
     ]
