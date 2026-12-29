@@ -1,11 +1,11 @@
-"""SessionStart 훅(startup|resume|clear|fork). 클라우드 세션이면 커밋과 검사가 돌 준비 넷을 맞춘다.
+"""SessionStart 훅(startup|resume|clear|fork). 클라우드 세션이면 커밋과 검사가 돌 준비를 맞춘다.
 
 claude.ai 의 클라우드 세션은 새 컨테이너에서 시작한다. 거기에는 커밋 전 검사를 부르는 git 훅이 없고,
-기본 Node 가 `web/` 이 요구하는 것보다 낮고, `origin/HEAD` 가 없고, Docker 데몬이 꺼져 있다.
-세션마다 넷을 손으로 맞추다가 첫 커밋이 검사 없이 만들어지고, 데몬이 시간 제한에 꺼지고, 내장
-`/security-review` 의 첫 명령이 실패했다(대기열 `cloud-session-manual-setup`, 24회차). 본보기는
-agent-os 의 `tools/hook_session_web_deps.py` 이고, 그 가운데 옮기지 않은 단계와 까닭은 harness 티켓
-`cloud-session-setup-hook` 이 적는다.
+기본 Node 가 `web/` 이 요구하는 것보다 낮고, 클론에 최근 커밋만 있고, `origin/HEAD` 가 없고, Docker
+데몬이 꺼져 있다. 세션마다 손으로 맞추다가 첫 커밋이 검사 없이 만들어지고, 데몬이 시간 제한에
+꺼지고, 내장 `/security-review` 의 첫 명령이 실패했다(대기열 `cloud-session-manual-setup`, 24회차).
+본보기는 agent-os 의 `tools/hook_session_web_deps.py` 이고, 그 가운데 옮기지 않은 단계와 까닭은
+harness 티켓 `cloud-session-setup-hook` 이 적는다.
 
 준비는 이 차례로 돈다(`plan`). 단계마다 프로젝트 루트에 그 준비가 필요한 파일이 있을 때만 한다.
 
@@ -15,16 +15,20 @@ agent-os 의 `tools/hook_session_web_deps.py` 이고, 그 가운데 옮기지 �
 2. Node(`web/package.json` 의 `engines.node`). 지금 `node` 가 맞지 않으면 이미지의
    `/opt/node<주 번호>/bin` 을 `PATH` 앞에 두는 줄을 `CLAUDE_ENV_FILE` 에 덧붙인다. 그 파일은 뒤의
    Bash 명령마다 먼저 돈다(공식 hooks 문서의 "Persist environment variables", 2026-12-28 읽음).
-3. `origin/HEAD`(`.git`). 없으면 `git remote set-head origin --auto` 가 원격에 기본 브랜치를 물어
+3. 전체 기록(`.git`). 얕은 클론이면 `git fetch --unshallow origin`. 최근 커밋만 있으면 한 브랜치가
+   다른 브랜치를 품었는지의 판정이 틀린다. `next-session` 결정표의 `git merge-base --is-ancestor
+   origin/main origin/dev` 가 합칠 것이 없는데도 1 로 끝나 "운영에서 개발로 합치기" 줄이 맞는 것으로
+   나왔다(harness 티켓 `cloud-next-session`).
+4. `origin/HEAD`(`.git`). 없으면 `git remote set-head origin --auto` 가 원격에 기본 브랜치를 물어
    맞춘다. 클라우드의 클론은 시작한 브랜치 하나만 받아, 다른 브랜치에서 시작한 세션에는 `origin/dev`
    가 없고 이 명령이 실패한다. 그때는 `git fetch origin` 뒤에 한 번 더 한다.
-4. Docker(`compose.test.yml`). `docker info` 가 답하지 않으면 `dockerd` 를 훅과 다른 세션으로 띄우고
+5. Docker(`compose.test.yml`). `docker info` 가 답하지 않으면 `dockerd` 를 훅과 다른 세션으로 띄우고
    답할 때까지 기다린다. 시험 데이터베이스 컨테이너는 검사 러너(`tools/run_checks.py`)가 띄운다.
 
 환경 변수 `CLAUDE_CODE_REMOTE` 가 `true` 이고 페이로드의 `source` 가 `SOURCES` 일 때만 돈다.
 `/clear` 와 fork 는 새 세션이라 `CLAUDE_ENV_FILE` 에 적은 줄이 이어지지 않는다고 보고 다시 적는다
-(재지 않은 어림이다). compact 는 같은 세션이라 뺐다. 이미 맞은 Node 와 `origin/HEAD` 와 Docker 는
-확인만 하고 지나가고, 커밋 훅은 깔려 있어도 다시 깐다(pre-commit 이 같은 파일을 다시 쓴다).
+(재지 않은 어림이다). compact 는 같은 세션이라 뺐다. 이미 맞은 준비는 확인만 하고 지나가고, 커밋
+훅만 깔려 있어도 다시 깐다(pre-commit 이 같은 파일을 다시 쓴다).
 
 모두 성공하면 아무것도 내지 않는다. 실패한 단계가 있으면 나머지 단계를 마저 돈 뒤, 모델에게는
 단계마다 까닭과 손으로 칠 명령을(`additionalContext`), 사용자에게는 손으로 칠 명령을
@@ -39,10 +43,10 @@ agent-os 의 `tools/hook_session_web_deps.py` 이고, 그 가운데 옮기지 �
 
 못 보는 것:
 - 저장소를 여럿 연 클라우드 세션과 프로젝트의 클라우드 스레드. 저장소의 `.claude/settings.json` 에
-  적은 훅을 싣지 않는다(공식 cloud-environments 문서, 2026-12-28 읽음). 거기서는 넷을 손으로 맞춘다.
+  적은 훅을 싣지 않는다(공식 cloud-environments 문서, 2026-12-28 읽음). 거기서는 손으로 맞춘다.
 - `engines.node` 가 `>=<주 번호>` 로 시작하지 않는 꼴(`^24.2`)과 위쪽 한계(`<25`). 앞의 것은 Node
-  단계가 알림 없이 빠지고(이 저장소의 계획이 네 단계인지는 시험이 본다), 뒤의 것은 주 번호가
-  같은지로 대신 본다.
+  단계가 알림 없이 빠지고(이 저장소의 계획에 모든 단계가 있는지는 시험이 본다), 뒤의 것은 주
+  번호가 같은지로 대신 본다.
 - 이어서 한 세션이 앞서 적은 `CLAUDE_ENV_FILE` 의 줄. 훅은 제 환경의 `node` 만 보므로 같은 줄을 또
   적을 수 있다. `PATH` 앞에 같은 폴더가 부른 만큼 올 뿐이다.
 - 이미 있는 `origin/HEAD` 가 원격의 지금 기본 브랜치와 다른 것. 원격이 답하지 않을 때의 거짓 알림을
@@ -77,12 +81,15 @@ TAIL_LINES = 20
 SAME_CALL = " && <커밋이나 검증 명령>"
 
 GIT_HOOKS_LABEL = "커밋 훅 설치"
+FULL_HISTORY_LABEL = "전체 기록 받기"
 ORIGIN_HEAD_LABEL = "origin/HEAD 맞추기"
 DOCKER_LABEL = "Docker 데몬 띄우기"
 
 NODE_HOMES = Path("/opt")  # 클라우드 이미지는 `/opt/node<주 번호>/bin` 에 Node 를 둔다.
 NODE_SECONDS = 10.0
-ORIGIN_SECONDS = 60.0  # 원격이 답하지 않아도 Docker 의 몫을 남긴다.
+# 원격에 묻는 두 단계의 제한. 원격이 답하지 않아도 Docker 의 몫을 남긴다.
+HISTORY_SECONDS = 60.0
+ORIGIN_SECONDS = 60.0
 DOCKER_WAIT_SECONDS = 60.0
 # 우리가 띄운 것이 끝난 뒤, 먼저 뜨던 다른 데몬을 기다리는 시간.
 OTHER_DAEMON_SECONDS = 10.0
@@ -262,6 +269,40 @@ def ensure_node(
     return None
 
 
+# --- 전체 기록 -------------------------------------------------------------------------------
+
+_IS_SHALLOW = ("rev-parse", "--is-shallow-repository")
+_UNSHALLOW = ("fetch", "--unshallow", "origin")
+
+
+def full_history_command(root: Path) -> str:
+    return shlex.join(["git", "-C", str(root), *_UNSHALLOW])
+
+
+def fetch_full_history(git: list[str], root: Path, timeout: float) -> str | None:
+    """얕은 클론이면 전체 기록을 받는다. 성공하면 None, 아니면 까닭이다.
+
+    시간 제한에 끊긴 git 은 `.git/shallow.lock` 을 남기고, 그것이 있는 동안은 손으로 친 같은 명령도
+    실패한다. 다른 git 이 쥔 잠금과 가를 수 없어 지우지 않고 까닭에 적는다."""
+    limit = min(timeout, HISTORY_SECONDS)
+    at = [*git, "-C", str(root)]
+    reason, said = _output([*at, *_IS_SHALLOW], limit)
+    if reason is not None:
+        return f"git {' '.join(_IS_SHALLOW)}: {reason}"
+    if "true" not in said.split():
+        return None
+    reason = _run([*at, *_UNSHALLOW], limit)
+    if reason is None:
+        return None
+    lock = root / ".git" / "shallow.lock"
+    left = (
+        f"\n{lock} 이 남아 있는 동안은 다시 받아도 실패한다. 도는 git 이 없으면 지운 뒤 다시 친다"
+        if lock.exists()
+        else ""
+    )
+    return f"git {' '.join(_UNSHALLOW)}: {reason}{left}"
+
+
 # --- origin/HEAD -----------------------------------------------------------------------------
 
 _HAS_HEAD = ("rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD")
@@ -377,13 +418,18 @@ def plan(root: Path) -> list[Step]:
     if wanted is not None:
         steps.append(_node_step(wanted))
     if (root / ".git").exists():  # 워크트리에서는 파일이다.
-        steps.append(
+        steps += [
+            Step(
+                FULL_HISTORY_LABEL,
+                full_history_command(root),
+                lambda timeout: fetch_full_history(["git"], root, timeout),
+            ),
             Step(
                 ORIGIN_HEAD_LABEL,
                 origin_head_command(root),
                 lambda timeout: set_origin_head(["git"], root, timeout),
-            )
-        )
+            ),
+        ]
     if (root / "compose.test.yml").is_file():
         steps.append(
             Step(

@@ -2,12 +2,13 @@
 
 이 문서를 그 그룹이 든 모든 지식베이스의 살아 있는 색인 버전에 맞춘다. 순서는 넷이다.
 
-1. 작업 단위 하나에서 문서가 속한 원천 행을 공유 잠금으로, 이어서 문서 행을 잠그고, 문서를 기다릴
-   까닭이 없는 지식베이스에 남은 `pending`을 걷는다(`clear_stranded_pending`). 색인할 문서면 앞
-   결과로 남은 색인 상태가 있는 버전의 지식베이스 행을 잠근 뒤(`previous_result`) 작업 행 조건을
-   본다. 지워진 문서이거나 지움 표시가 선 원천의 문서면 거기서 성공으로 끝낸다. 아니면 앞 결과의
-   색인 상태를 치우고(현재 버전의 것은 지우고 만드는 중인 버전의 것은 `pending`으로 바꾼다),
-   세대를 올려 작업 행에 적는다. 그때의 내용 해시와 원본 경로를 기억한다.
+1. 작업 단위 하나에서 문서가 속한 원천 행을 공유 잠금으로, 이어서 문서 행을 잠근다. 남은
+   `pending`을 걷을 지식베이스와 앞 결과를 치울 지식베이스의 행을 한꺼번에 잠근 뒤
+   (`_lock_first_step`) 문서를 기다릴 까닭이 없는 지식베이스에 남은 `pending`을
+   걷고(`clear_stranded_pending`) 작업 행 조건을 본다. 지워진 문서이거나 지움 표시가 선 원천의
+   문서면 거기서 성공으로 끝낸다. 아니면 앞 결과의 색인 상태를 치우고(현재 버전의 것은 지우고 만드는
+   중인 버전의 것은 `pending`으로 바꾼다), 세대를 올려 작업 행에 적는다. 그때의 내용 해시와 원본
+   경로를 기억한다.
 2. 파싱 결과가 없거나, 파싱한 내용 해시가 다르거나, 파서 버전이 바뀌었으면 원본을 파싱해 파싱 결과
    행을 쓰고 문서 상태를 `parsed`로 쓴다. 저장해 둔 파싱 결과를 다시 쓸 때도 색인할 글이 있으면
    문서 상태를 `parsed`로 쓴다.
@@ -65,10 +66,16 @@ from rag_engine.app.index_failure import (
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.keyword_copy import read_copy_sources, rebuild_keywords
 from rag_engine.app.live_versions import live_index_versions, unservable_current_ids
-from rag_engine.app.lock_targets import Exclusive, follow_up, lock_targets
-from rag_engine.app.previous_result import lock_previous_results
+from rag_engine.app.lock_targets import Exclusive, follow_up, lock_in_order, lock_targets
+from rag_engine.app.previous_result import (
+    previous_result_knowledge_base_ids,
+    previous_result_versions,
+)
 from rag_engine.app.retry_policy import RetryPolicy
-from rag_engine.app.stranded_pending import clear_stranded_pending
+from rag_engine.app.stranded_pending import (
+    clear_stranded_pending,
+    stranded_knowledge_base_ids,
+)
 from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.connectors import (
     ConnectorBrokenError,
@@ -106,6 +113,7 @@ from rag_engine.domain.ports import (
     IndexMaintenance,
     JobOutcome,
     KeywordTokenizer,
+    LockMode,
     RelevanceJudge,
     SearchTimingStore,
     Transaction,
@@ -251,12 +259,15 @@ async def _raise_generation(deps: IndexDocumentDeps, job: Job) -> _Claim | None:
             else await transaction.catalog.lock_source_shared(peeked.source_id)
         )
         document = await transaction.documents.lock(job.index_document_id)
-        # 지워진 문서의 `pending`도 걷어야 하므로 지움 판정보다 먼저다.
-        if document is not None:
-            await clear_stranded_pending(transaction, document)
         target = _indexable(document, source)
-        # 잠금 순서는 문서 행, 지식베이스 행, 작업 행이라 작업 행 조건을 보기 전에 잠근다.
-        previous = [] if target is None else await lock_previous_results(transaction, target)
+        # 잠금 순서는 문서 행, 지식베이스 행, 작업 행이라 작업 행 조건을 보기 전에 잠근다. 지워진
+        # 문서의 `pending`도 걷어야 하므로 지움 판정과 따로 문서를 준다.
+        stranded, locked = await _lock_first_step(transaction, document, target)
+        if document is not None:
+            await clear_stranded_pending(transaction, document, stranded)
+        previous = (
+            [] if target is None else await previous_result_versions(transaction, target, locked)
+        )
         await hold_attempt(transaction, job)
         if target is None:
             return None
@@ -278,6 +289,30 @@ async def _raise_generation(deps: IndexDocumentDeps, job: Job) -> _Claim | None:
             key=document.key,
             status=document.status,
         )
+
+
+async def _lock_first_step(
+    transaction: Transaction, document: Document | None, target: Document | None
+) -> tuple[set[UUID], set[UUID]]:
+    """첫째 단계가 잠글 지식베이스 행을 ID 순으로 한꺼번에 잠근다. 남은 `pending`을 걷을 곳은
+    `FOR UPDATE`이고(버전 행도 잠근다) 앞 결과를 치울 곳은 `FOR SHARE`이며, 겹치면 `FOR UPDATE`다.
+    걷을 곳의 버전을 바꾼 뒤에 앞 결과를 치울 곳을 새로 잠그면 다른 작업 단위와 서로를 기다린다
+    (qdrant-search 명세 "반영 대기 표시"). (걷을 곳으로 잠근 것, 잠근 것 모두)를 낸다."""
+    stranded = (
+        set[UUID]()
+        if document is None
+        else await stranded_knowledge_base_ids(transaction, document)
+    )
+    modes: dict[UUID, LockMode] = {}
+    if target is not None:
+        previous = await previous_result_knowledge_base_ids(transaction, target)
+        modes = dict.fromkeys(previous, LockMode.SHARE)
+    modes.update(dict.fromkeys(stranded, LockMode.UPDATE))
+    locked = set(await lock_in_order(transaction, modes))
+    stranded &= locked
+    if stranded:
+        await transaction.catalog.lock_live_index_versions(sorted(stranded))
+    return stranded, locked
 
 
 async def _forget_previous_result(

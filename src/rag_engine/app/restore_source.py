@@ -20,7 +20,9 @@
 복구한 뒤에는 그 원천의 지워지지 않은 문서 가운데 색인이 멈춘 문서에 색인 작업을 넣는다. 원천 삭제
 작업이 재시도를 다 쓰고 실패로 끝난 원천을 복구하면 지움 표시가 선 동안 색인 작업이 아무것도 쓰지
 않고 끝난 문서가 남아 있고, 이 단계가 그 문서를 다시 잇는다. 작업 단위의 잠금 순서는 원천 행, 문서
-행(ID 순), 지식베이스 행(ID 순), 작업 행이다.
+행(ID 순), 지식베이스 행(ID 순), 작업 행이다. 묶음의 지식베이스 행은 조각을 고치기 전에 한꺼번에
+잠그고 그 뒤에는 새로 잠그지 않는다. 그 사이에 그룹이 새로 든 지식베이스는 문서의 색인 작업에
+맡긴다(qdrant-search 명세 "반영 대기 표시").
 """
 
 from collections.abc import Callable, Sequence
@@ -140,10 +142,10 @@ async def _restore_batch(unit_of_work: UnitOfWork, job: Job, now: Callable[[], d
         documents = await _lock_deleted_with_source(transaction, ids)
         if not documents:
             return True
-        await _lock_knowledge_bases_of(transaction, documents)
+        held = await _lock_knowledge_bases_of(transaction, documents)
         moment = now()
         for document in documents:
-            await restore_locked_document(transaction, document, job.request_id, moment)
+            await restore_locked_document(transaction, document, job.request_id, moment, held=held)
         await hold_attempt(transaction, job)
         return True
 
@@ -196,11 +198,16 @@ async def _lock_live(transaction: Transaction, ids: Sequence[UUID]) -> list[Docu
     return locked
 
 
-async def _lock_knowledge_bases_of(transaction: Transaction, documents: Sequence[Document]) -> None:
-    """묶음의 문서가 든 그룹의 지식베이스 행을 ID 순으로 한꺼번에 `FOR SHARE`로 잠근다. 문서마다
-    차례로 잠그면 다른 작업 단위와 서로의 행을 기다릴 수 있다."""
+async def _lock_knowledge_bases_of(
+    transaction: Transaction, documents: Sequence[Document]
+) -> set[UUID]:
+    """묶음의 문서가 든 그룹의 지식베이스 행을 ID 순으로 한꺼번에 `FOR SHARE`로 잠그고 그 ID를
+    낸다. 문서마다 차례로 잠그면 다른 작업 단위와 서로의 행을 기다릴 수 있다."""
     knowledge_base_ids: set[UUID] = set()
     for group_id in {document.group_id for document in documents}:
         for knowledge_base in await transaction.catalog.list_knowledge_bases_of_group(group_id):
             knowledge_base_ids.add(knowledge_base.id)
-    await transaction.catalog.lock_knowledge_bases(sorted(knowledge_base_ids), LockMode.SHARE)
+    locked = await transaction.catalog.lock_knowledge_bases(
+        sorted(knowledge_base_ids), LockMode.SHARE
+    )
+    return {knowledge_base.id for knowledge_base in locked}

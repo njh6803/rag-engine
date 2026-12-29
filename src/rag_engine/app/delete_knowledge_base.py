@@ -43,6 +43,9 @@ async def delete_knowledge_base(
             raise RequestError(
                 ErrorCode.KNOWLEDGE_BASE_PROTECTED, "기본 지식베이스는 삭제할 수 없다"
             )
+        # 색인 버전 행은 지식베이스 행을 잠근 바로 뒤에 잡는다. 평가의 쓰기는 이 행을 잡지 않아
+        # 아래의 평가 행과는 어느 차례든 서로를 기다리지 않는다.
+        await catalog.lock_all_index_versions(knowledge_base_id)
         # 일정과 실행의 행은 지우기 전에 잠근다. 대기 중이거나 도는 평가가 있으면 거절한다.
         blocking = await transaction.evaluation_runs.lock_for_deletion(
             RunOwner(knowledge_base_id=knowledge_base_id)

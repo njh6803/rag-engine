@@ -34,7 +34,7 @@ SOURCES = frozenset({"startup", "resume", "clear", "fork", "compact"})
 
 [[mutation]]
 name = "루트를 페이로드의 cwd 에서 먼저 찾는다"
-tests = ["tests/tools/test_hook_session_cloud_setup.py::test_CLI_는_모든_준비가_실패해도_0으로_끝나고_넷을_모두_알린다"]
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_CLI_는_모든_준비가_실패해도_0으로_끝나고_모두_알린다"]
 expect = "red"
 expect_output = ["JSONDecodeError: Expecting value"]
 
@@ -190,7 +190,7 @@ new = '''
 
 [[mutation]]
 name = "시험 데이터베이스 파일의 이름이 다르다"
-tests = ["tests/tools/test_hook_session_cloud_setup.py::test_이_저장소의_계획에는_네_준비가_모두_있다"]
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_이_저장소의_계획에는_모든_준비가_있다"]
 expect = "red"
 expect_output = ["Right contains one more item: ('Docker 데몬 띄우기'"]
 
@@ -276,4 +276,67 @@ old = '''
 '''
 new = '''
     return text
+'''
+
+[[mutation]]
+name = "얕은 클론이어도 전체 기록을 받지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_얕은_클론이면_전체_기록을_받아_커밋을_품었는지의_판정이_맞아진다"]
+expect = "red"
+expect_output = ["- false"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    if "true" not in said.split():
+'''
+new = '''
+    if said:
+'''
+
+[[mutation]]
+name = "전체 기록이 있어도 원격에 묻는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_전체_기록이_있으면_원격에_묻지_않는다"]
+expect = "red"
+expect_output = ["--unshallow on a complete repository"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+    if "true" not in said.split():
+'''
+new = '''
+    if not said:
+'''
+
+[[mutation]]
+name = "계획에서 전체 기록 단계가 빠진다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_이_저장소의_계획에는_모든_준비가_있다"]
+expect = "red"
+expect_output = ["전체 기록 받기"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+            Step(
+                FULL_HISTORY_LABEL,
+                full_history_command(root),
+                lambda timeout: fetch_full_history(["git"], root, timeout),
+            ),
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "끊긴 받기가 남긴 잠금 파일을 알리지 않는다"
+tests = ["tests/tools/test_hook_session_cloud_setup.py::test_끊긴_받기가_남긴_잠금이_있으면_까닭이_그_파일을_댄다"]
+expect = "red"
+expect_output = ["Unable to create"]
+
+[[mutation.edit]]
+file = "tools/hook_session_cloud_setup.py"
+old = '''
+        if lock.exists()
+'''
+new = '''
+        if not lock.exists()
 '''

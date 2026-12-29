@@ -37,7 +37,7 @@ const meta = {
   },
 } satisfies Meta<typeof DocumentHeader>;
 
-// 서버는 실패하거나 건너뛴 문서, 임시 삭제한 문서에도 볼 버전의 번호를 채우고 조각만 비워 답한다.
+// 조각이 하나도 없는 문서를 읽은 답이다. 서버는 볼 버전이 있으면 조각이 없어도 번호를 채운다.
 const WITHOUT_CHUNKS = { knowledgeBase: "default", indexVersion: 3, chunkTotal: 0 } as const;
 
 export default meta;
@@ -178,6 +178,8 @@ const TWO_INDEXES = documentRow({
       status: "indexed",
       chunk_count: 86,
       error_code: null,
+      old_settings: false,
+      missing_by_model: false,
     },
     {
       knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
@@ -186,6 +188,8 @@ const TWO_INDEXES = documentRow({
       status: "indexed",
       chunk_count: 0,
       error_code: null,
+      old_settings: false,
+      missing_by_model: false,
     },
     {
       knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
@@ -194,6 +198,8 @@ const TWO_INDEXES = documentRow({
       status: "pending",
       chunk_count: 0,
       error_code: null,
+      old_settings: false,
+      missing_by_model: false,
     },
   ],
 });
@@ -211,6 +217,7 @@ export const InTwoKnowledgeBases: Story = {
             [aKnowledgeBaseId("전사 지식베이스"), { current: 2, building: 3 }],
           ])
         }
+        documentStatus="parsed"
       />
     ),
   },
@@ -238,5 +245,130 @@ export const NoKnowledgeBaseStatus: Story = {
     const screen = within(canvasElement);
     await expect(screen.getAllByText("지식베이스 없음").length).toBeGreaterThan(0);
     await expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
+  },
+};
+
+const [INDEX] = INDEXED.indexes;
+if (INDEX === undefined) {
+  throw new Error("견본 문서에 색인 상태가 없다");
+}
+
+const FAILED_ARGS = {
+  overall_status: "failed",
+  overall_error_code: "embedding_unavailable",
+} as const;
+
+/** 보드 doc-view. 다시 수집이 실패했지만 옛 설정의 조각으로 계속 검색된다. */
+export const FailedSearchingWithOldSettings: Story = {
+  args: {
+    document: documentRow({
+      ...INDEXED,
+      ...FAILED_ARGS,
+      notice: "old_settings",
+      indexes: [{ ...INDEX, status: "failed", old_settings: true }],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByRole("alert").textContent).toContain(
+      "다시 수집이 성공하면 새 설정으로 만든 조각으로 바뀝니다.",
+    );
+    await expect(screen.getByText(/에서 옛 설정으로 검색됩니다/u)).toBeTruthy();
+  },
+};
+
+/** 보드 doc-kept. 실패했지만 지금 설정의 조각이 남아 검색은 그대로다. */
+export const FailedStillSearchable: Story = {
+  args: {
+    document: documentRow({
+      ...INDEXED,
+      ...FAILED_ARGS,
+      notice: "still_searchable",
+      indexes: [{ ...INDEX, status: "failed" }],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("alert").textContent).toContain(
+      "앞서 만든 조각이 지금 내용과 설정에 맞아 검색은 그대로 됩니다.",
+    );
+  },
+};
+
+const DROPPED = documentRow({
+  ...INDEXED,
+  ...FAILED_ARGS,
+  notice: "not_searchable",
+  indexes: [
+    {
+      ...INDEX,
+      knowledge_base: "전사 지식",
+      status: "failed",
+      chunk_count: 0,
+      missing_by_model: true,
+    },
+    { ...INDEX, knowledge_base_id: aKnowledgeBaseId("영업 지원"), knowledge_base: "영업 지원" },
+  ],
+});
+
+/** 보드 doc-dropped. 임베딩 모델을 바꾼 재색인이라 지식베이스 하나에서 빠졌다. */
+export const FailedDroppedByModel: Story = {
+  args: {
+    document: DROPPED,
+    indexNote: (
+      <DocumentIndexLines
+        indexes={DROPPED.indexes}
+        versions={
+          new Map([
+            [INDEX.knowledge_base_id, { current: 3, building: null }],
+            [aKnowledgeBaseId("영업 지원"), { current: 2, building: null }],
+          ])
+        }
+        documentStatus="parsed"
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByRole("alert").textContent).toContain(
+      "임베딩 모델을 바꾼 재색인이라 옛 조각을 쓸 수 없어 전사 지식에서는 검색되지 않습니다.",
+    );
+    await expect(screen.getByText(/색인 버전 3에 없어 검색되지 않습니다/u)).toBeTruthy();
+    await expect(screen.getByText(/색인 버전 2에서 검색됩니다/u)).toBeTruthy();
+  },
+};
+
+/** 모델을 바꾼 것이 까닭이 아니게 빠졌다. */
+export const FailedDropped: Story = {
+  args: {
+    document: documentRow({
+      ...INDEXED,
+      ...FAILED_ARGS,
+      notice: "not_searchable",
+      indexes: [{ ...INDEX, knowledge_base: "전사 지식", status: "failed", chunk_count: 0 }],
+    }),
+    searchable: WITHOUT_CHUNKS,
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("alert").textContent).toContain(
+      "지금 내용으로 만든 조각이 없어 전사 지식에서는 검색되지 않습니다. 다시 수집이 성공하면 검색됩니다.",
+    );
+  },
+};
+
+/** 다시 수집하는 동안에도 옛 설정의 조각으로 검색된다. */
+export const ReingestingWithOldSettings: Story = {
+  args: {
+    document: documentRow({
+      ...INDEXED,
+      overall_status: "ingesting",
+      notice: "old_settings",
+      indexes: [{ ...INDEX, status: "pending", old_settings: true }],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByText("수집 중")).toBeTruthy();
+    await expect(screen.getByText("옛 설정으로 검색 중")).toBeTruthy();
+    await expect(screen.getByText(/새 설정으로 조각을 만들면 바뀝니다/u)).toBeTruthy();
   },
 };
