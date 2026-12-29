@@ -440,8 +440,8 @@ class Catalog(Protocol):
 
     async def retire_index_version(self, version_id: UUID) -> None:
         """버전을 `retired`로 쓰고 물러난 때를 적고 그 버전의 `reindex_misses` 줄을 모두 지운다.
-        현재 버전 참조는 건드리지 않으므로, 참조가
-        가리키는 버전을 물릴 때는 `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
+        현재 버전 참조는 건드리지 않으므로, 참조가 가리키는 버전을 물릴 때는
+        `switch_current_version`처럼 같은 작업 단위에서 참조를 옮긴다."""
         ...
 
     async def record_reindex_result(

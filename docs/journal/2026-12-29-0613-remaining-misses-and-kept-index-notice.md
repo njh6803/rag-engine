@@ -82,3 +82,37 @@ CodeRabbit CLI가 이 컨테이너에 없어 `bug-perf-review`가 봤다. 기준
 
 - 전체 시험 9,889개 가운데 `tests/server/test_admin_evidence_check.py::test_거절_응답과_로그에_적은_글귀가_남지_않는다` 1개가 `http_request 이벤트가 4개 오지 않았다(3개)`로 실패했다. 이 브랜치가 고치지 않은 평가 화면의 시험이다. 변경이 없는 `origin/dev`(`3ac91926`)의 작업 트리에서 그 시험만 10번 돌려 1번 같은 글로 실패하는 것을 손으로 봤다(`uv run pytest <그 시험> -p no:cacheprovider`). 원래 가끔 실패하는 시험이라 고치지 않고 커밋을 다시 돌렸다.
 - 티켓 03의 변이 표(`reindex_history_mutations.toml`)의 원문 하나를 `_last_reindex`를 바꾸며 깨뜨렸다. 새 코드의 같은 조건(첫 색인을 빼는 것)으로 원문을 고치고 그 변이만 돌려 빨강을 봤다.
+
+## PR 봇 리뷰
+
+[PR 316](https://github.com/njh6803/rag-engine/pull/316), 머리 `78ca3f8a`. 첫 회차다.
+
+| 봇 | 지적 | 처리 |
+|---|---|---|
+| claude-review | Nit. `ports.py`의 `retire_index_version` 독스트링 둘째 줄이 짧게 끊겼다. 그 밖의 지적은 없다 | 고침 |
+| CodeRabbit | Minor. `DashboardPageReindex.test.tsx`의 4d 시험이 지식베이스 목록을 기다리지 않고 줄 순서를 단언한다 | 고침. 지식베이스 응답을 200ms 늦추자 그 시험이 줄 하나만 얻어 실패했고, 줄을 기다리게 고친 뒤에는 늦춘 채로 4개가 통과했다. 늦추는 코드는 걷었다 |
+
+CodeRabbit이 함께 말한 "첫 화면에서는 '다시 색인' 줄로 그렸다가 '옛 색인 유지' 줄로 바뀐다"는 맞지 않는다. 지식베이스 목록과 설치의 값은 `/admin/knowledge-bases` 응답 하나에 함께 온다(`testing/dashboardServer.ts`와 `DashboardPage.tsx`를 읽어 확인했다). 그래서 다른 시험 셋은 고치지 않았다.
+
+## 회고
+
+후보 8, 승인 4(모두 회차로 세는 것), 기각 4, 넘김 0. 만료할 항목은 없었다(`tools/queue_open_rows.py`).
+
+| 후보 | 판정과 조건 | 간 자리 |
+|---|---|---|
+| `merge.md`를 Read가 109줄까지만 내줬다 | 승인. 열린 항목이 처방한 사건 | `merge-md-exceeds-read-cap` 21회차 |
+| `reindexNotice.ts`를 시험보다 먼저 썼다(껍데기로 바꿔 빨강은 봤다) | 승인. 열린 항목이 처방한 사건 | `surface-tests-after-implementation` 17회차 |
+| 웹 시험 하나를 `pnpm -C web --filter ./apps/admin exec vitest`로 돌리자 아무 시험도 돌지 않고 종료 코드가 0이었다. 로그를 열어 알아챘다 | 승인. 열린 항목의 처방(명령 꼴을 적는다)이 막는 사건 | `web-single-test-run-from-package-dir` 2회차 |
+| 화면 시험이 따로 읽는 둘째 응답을 기다리지 않고 단언했다 | 승인. 판단 기준이라 다섯 번째에 `CODING_STANDARDS.md` 후보다. 닫힌 항목과 같은 실수라 잇는다 | 새 항목 `web-page-test-asserts-before-second-read` 19회차 |
+| `_last_reindex`를 바꾸며 티켓 03의 변이 표 원문이 깨졌다 | 기각. 커밋의 검사가 그 자리에서 잡았다 | 일지에만 |
+| 새로 쓴 시험이 정리 작업이 행을 지운다고 잘못 알아 실패했다 | 기각. 시험이 먼저 잡았다 | 일지에만 |
+| 일지에 쓴 "다시 `indexed`가 되면 없어진다"에 반례가 있었다 | 기각. 셀프 리뷰의 주장 검증이 잡았다 | 일지에만 |
+| dev보다 뒤처진 브랜치의 푸시, 하위 폴더로 옮기는 `cd` | 기각. 이미 있는 훅이 막았다 | 일지에만 |
+
+평가 로그 시험의 가끔 실패는 대기열에 적지 않았다. `chore/evidence-check-log-test-flake` 세션이 고치고 있는 것을 세션 목록으로 봤다(2026-12-29, 커밋 전).
+
+## 다음
+
+- qdrant-search 05: `/implement .scratch/qdrant-search/issues/05-document-notice-lines.md`. 04가 병합되면 막는 것이 없다.
+- qdrant-search 02는 `ready-for-agent`로 남아 있다. 2026-12-29에 다른 PC 세션이 맡고 있다고 전달받았지만, 이 세션의 세션 목록과 원격 브랜치로는 확인하지 못했다. 02의 `## Comments`에 "옛 설정의 조각을 지닌 채 지웠다가 복구한 문서"의 색인 작업을 다시 세어 보라는 메모를 남겼다.
+- 열린 PR 311(qdrant-search 09)과 317(qdrant-search 08)이 `ports.py`, `vector_index.py`, `catalog.py`를 함께 고칠 수 있다. 나중에 병합하는 쪽이 dev를 합쳐 본다. 317이 마이그레이션을 더하면 0015와 번호가 겹치는지 `tools/sibling_overlap.py`로 본다.

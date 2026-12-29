@@ -64,6 +64,8 @@ describe("옛 색인을 그대로 둔 지식베이스의 줄", () => {
     renderPage(<DashboardPage />);
 
     const box = await attention();
+    // 백업 경고만으로도 상자가 먼저 선다. 지식베이스 목록은 따로 읽으므로 그 줄을 기다린다.
+    await box.findByText("개발 문서 재색인이 실패해 검색되지 않습니다");
     const lines = box.getAllByRole("listitem");
     expect(lines.map((line) => line.textContent)).toEqual([
       expect.stringContaining("위험: 개발 문서 재색인이 실패해 검색되지 않습니다"),
