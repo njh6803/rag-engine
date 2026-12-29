@@ -592,7 +592,9 @@ async def _schedule(
     바뀌었으면 조각의 복사 칸을 고치고, 작업을 넣는다. `previous`는 고치기 전의 문서이고 새 문서면
     `None`이다."""
     previous_group_id = document.group_id if previous is None else previous.group_id
-    departing = await lock_for_group_change(transaction, {previous_group_id}, document.group_id)
+    departing = await lock_for_group_change(
+        transaction, {previous_group_id}, document.group_id, chunks_of=[document.id]
+    )
     await leave_knowledge_bases(transaction, document, departing.get(previous_group_id, []))
     if previous is not None and (
         previous.group_id != document.group_id or previous.updated_at != document.updated_at
