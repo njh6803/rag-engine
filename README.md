@@ -91,7 +91,7 @@ tests/
   tools/       하네스 도구의 시험과 검색 평가 도구(`validate`, `index`)의 시험. `index`의 시험은 테스트 PostgreSQL이 필요하다
   standalone/  단독 compose 시험. 묶음의 compose를 Docker로 실제로 띄워 본다(느리고 Docker와 모델 폴더가 필요하고 호스트의 443과 8443이 비어 있어야 한다. 모델 폴더의 경로는 환경 변수로 준다. 브라우저 시험이 브라우저로 관리 포트를 밟으므로 Node 24와 pnpm과 Playwright의 Chromium도 필요하다)
 deploy/images/ 검색 서버와 작업자와 관리자 페이지의 이미지. Dockerfile 하나(단계 `server`, `worker`)와 관리자 페이지의 `admin.Dockerfile`과 각각의 무시 파일, 셋을 한 번에 짓는 bake 설정(docker-bake.hcl)
-deploy/standalone/ 배포 파일 묶음의 원천. 단독 compose(compose.yaml. 프록시, 서버, 작업자, 관리자 페이지, PostgreSQL, Qdrant, 임베딩 서버), 프록시 설정(proxy/. 443과 관리 포트 리스너), 환경 변수 틀(.env.example), 인증서와 모델 폴더의 설명(tls/README.txt, models/README.txt), 운영자의 설치 안내(README.md)
+deploy/standalone/ 배포 파일 묶음의 원천. 단독 compose(compose.yaml. 프록시, 서버, 작업자, 관리자 페이지, PostgreSQL, Qdrant, 임베딩 서버), 프록시 설정(proxy/. API 포트와 관리 포트 리스너), 환경 변수 틀(.env.example), 인증서와 모델 폴더의 설명(tls/README.txt, models/README.txt), 운영자의 설치 안내(README.md)
 web/           관리자 페이지의 pnpm 워크스페이스(ADR 0026). `apps/admin`이 Next 앱(`@rag-engine/admin`)이고 `packages/ui`가 agent-os에서 복사한 화면 부품(`@rag-engine/ui`, 출처는 `COPIED_FROM.md`)이다. 검사는 `pnpm -C web verify`
 compose.test.yml  테스트용 PostgreSQL(pgvector, 운영과 같은 이미지 버전)과 Qdrant. 검사 러너가 없으면 띄운다
 compose.eval.yml  검색 평가 전용 PostgreSQL(데이터베이스 이름 rag_eval), Qdrant, 임베딩 TEI. 머리 주석이 평가 전용 환경 변수 여섯과 `judge`의 판정기 설정 셋의 값을 적는다
