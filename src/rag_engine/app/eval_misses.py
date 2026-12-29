@@ -22,24 +22,15 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 
 from rag_engine.app.eval_metrics import BlockPages, DocumentRef, reaches
 from rag_engine.app.eval_stages import Stage
 from rag_engine.domain.entities import DiagnosedHit
 from rag_engine.domain.eval_set import EvidenceItem, PassageEvidence
+from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.ports import KeywordTokenizer
 
 type ChunkId = tuple[DocumentRef, int]
-
-
-class MissCause(StrEnum):
-    """놓친 질의가 검색 흐름의 어디에서 떨어졌는지(탈락 지점)."""
-
-    NO_MATCHING_CHUNK = "no_matching_chunk"
-    NOT_IN_CANDIDATES = "not_in_candidates"
-    LOST_IN_FUSION = "lost_in_fusion"
-    LOST_IN_RERANK = "lost_in_rerank"
 
 
 @dataclass(frozen=True, slots=True)

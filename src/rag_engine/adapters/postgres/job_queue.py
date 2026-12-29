@@ -9,7 +9,7 @@ UPDATE` 한 문장으로 있는 행을 다시 쓴다. 있는지 보는 일과 �
 쓰지 않았음을 `finish`와 `extend_lease`는 `AttemptLostError`로, `reschedule`은 `False`로 알린다.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
@@ -23,6 +23,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from rag_engine.adapters.postgres import tables
 from rag_engine.domain.diag_activity import ErrorCodeCount, JobCount, JobQueueReport
 from rag_engine.domain.entities import (
+    EVALUATION_JOB_KINDS,
+    EVALUATION_RUN_OPTION,
     NON_INDEX_JOB_KINDS,
     RECONCILE_KNOWLEDGE_BASE_OPTION,
     Job,
@@ -58,9 +60,12 @@ _RECONCILE_KEY: Final = sa.text("(options ->> 'knowledge_base_id')")
 _RECONCILE_QUEUED: Final = sa.text("kind = 'reconcile_knowledge_base' AND status = 'queued'")
 _RECONCILE_UNIQUE_INDEX: Final = "uq_jobs_reconcile_knowledge_base_queued"
 _DOCUMENT_UNIQUE_INDEX: Final = "uq_jobs_document_id_queued"
-# 색인 작업과 맞추기 작업을 다시 예약해 대기로 되돌리다 걸릴 수 있는 대기 작업의 유일 색인. 걸렸으면
-# 다른 대기 작업이 있는 것이다.
-_QUEUED_UNIQUE_INDEXES: Final = frozenset({_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX})
+_EVALUATION_UNIQUE_INDEX: Final = "uq_jobs_evaluation_run_queued"
+# 색인 작업, 맞추기 작업, 평가 작업을 다시 예약해 대기로 되돌리다 걸릴 수 있는 대기 작업의 유일
+# 색인. 걸렸으면 다른 대기 작업이 있는 것이다.
+_QUEUED_UNIQUE_INDEXES: Final = frozenset(
+    {_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
+)
 _NON_INDEX_KINDS: Final = sorted(kind.value for kind in NON_INDEX_JOB_KINDS)
 
 
@@ -426,25 +431,59 @@ class PostgresJobQueue:
         )
         return None if row is None else _job(row)
 
-    async def claim(self, worker_id: str, now: datetime, lease_seconds: float) -> Job | None:
+    async def enqueue_evaluation(self, run_id: UUID, request_id: UUID, now: datetime) -> None:
+        await self._connection.execute(
+            sa.insert(tables.jobs).values(
+                id=new_id(),
+                kind=JobKind.RUN_EVALUATION.value,
+                options={EVALUATION_RUN_OPTION: str(run_id)},
+                status=JobStatus.QUEUED.value,
+                run_after=now,
+                request_id=request_id,
+                created_at=now,
+            )
+        )
+        await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
+
+    async def claim(
+        self,
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+        *,
+        excluding: Collection[JobKind] = (),
+    ) -> Job | None:
         # 색인 작업이 아닌 작업을 먼저 묻는다. 대기 중인 색인 작업이 10만 건 쌓여 있을 때 프로브
         # `schedule-once`의 F는 그 종류만 묻는 질의(`kind`가 색인 작업이 아님)가 1.6ms로 끝났고
         # 종류로 가른 순서는 193ms였다. 여기 질의의 조건은 `kind IN (…)`이라 프로브의 것과 글자는
         # 다르고, 그 질의가 같은 빠르기를 내는지는 이 저장소의 시험이 재지 않았다. 색인 작업이 아닌
         # 작업이 없을 때만 색인 작업을 묻는다.
-        non_index = await self._claim(worker_id, now, lease_seconds, index_documents=False)
+        skipped = frozenset(kind.value for kind in excluding)
+        non_index = await self._claim(
+            worker_id, now, lease_seconds, index_documents=False, skipped=skipped
+        )
         if non_index is not None:
             return non_index
-        return await self._claim(worker_id, now, lease_seconds, index_documents=True)
+        if JobKind.INDEX_DOCUMENT.value in skipped:
+            return None
+        return await self._claim(
+            worker_id, now, lease_seconds, index_documents=True, skipped=skipped
+        )
 
     async def _claim(
-        self, worker_id: str, now: datetime, lease_seconds: float, *, index_documents: bool
+        self,
+        worker_id: str,
+        now: datetime,
+        lease_seconds: float,
+        *,
+        index_documents: bool,
+        skipped: frozenset[str],
     ) -> Job | None:
         jobs = tables.jobs
         kind_condition = (
             jobs.c.kind == JobKind.INDEX_DOCUMENT.value
             if index_documents
-            else jobs.c.kind.in_(_NON_INDEX_KINDS)
+            else jobs.c.kind.in_([kind for kind in _NON_INDEX_KINDS if kind not in skipped])
         )
         picked = (
             sa.select(jobs.c.id)
@@ -566,6 +605,14 @@ class PostgresJobQueue:
                 RECONCILE_KNOWLEDGE_BASE_OPTION
             ].astext.is_not_distinct_from(jobs.c.options[RECONCILE_KNOWLEDGE_BASE_OPTION].astext)
             same_kind = other.c.kind == JobKind.RECONCILE_KNOWLEDGE_BASE.value
+        elif job.kind in EVALUATION_JOB_KINDS:
+            # 평가와 판정의 작업은 옵션의 실행 UUID로 같은 대기 작업을 찾는다. 평가와 판정은 서로
+            # 다른 작업이다.
+            same_target = (
+                other.c.options[EVALUATION_RUN_OPTION].astext
+                == jobs.c.options[EVALUATION_RUN_OPTION].astext
+            )
+            same_kind = other.c.kind == job.kind.value
         else:
             same_target = other.c.document_id == jobs.c.document_id
             same_kind = sa.true()
@@ -772,8 +819,9 @@ class PostgresJobQueue:
             sa.update(jobs)
             .where(
                 *_attempt_of(job),
-                # 닫은 백업 작업 행을 되살리지 않는다. 다른 종류는 닫은 뒤 늘리는 일이 없어 조건을
-                # 걸지 않는다.
+                # 닫은 백업 작업 행을 되살리지 않는다. 다른 종류에는 조건을 걸지 않는다. 평가 작업은
+                # 유스케이스가 행을 닫은 뒤에도 연장이 돌 수 있지만, 닫힌 행의 기한은 꺼내기가 보지
+                # 않는다.
                 sa.or_(
                     jobs.c.kind != JobKind.BACKUP.value,
                     jobs.c.status == JobStatus.RUNNING.value,

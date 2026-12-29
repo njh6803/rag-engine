@@ -3,7 +3,8 @@
 
 이름과 설명의 규칙에 어긋나면 422 `validation_error`, 이름이 겹치면 409
 `evaluation_set_name_taken`, 없는 세트면 404 `evaluation_set_not_found`다. 이름과 설명만 고치면
-세트의 "수정한 때"는 그대로다. 삭제는 세트 행을 잠그고 한다.
+세트의 "수정한 때"는 그대로다. 삭제는 세트 행을 잠그고 한다. 대기 중이거나 도는 평가가 있으면 409
+`evaluation_in_progress`로 거절하고, 끝난 실행은 세트와 함께 삭제된다.
 
 세트를 읽으면 질의의 수와, 기대 근거가 지금 문서와 맞지 않는 질의의 수를 센다. 목록은 평가를 돌린
 지식베이스를, 세트 하나는 쓰인 꼬리표와 세트의 문서가 지식베이스마다 몇 건 들어 있는지를 더 낸다
@@ -27,10 +28,12 @@ from rag_engine.app.knowledge_base_checks import checked_description
 from rag_engine.domain.entities import IndexVersionStatus
 from rag_engine.domain.errors import (
     ErrorCode,
+    EvaluationInProgressError,
     EvaluationSetNameTakenError,
     InvalidInput,
     RequestError,
 )
+from rag_engine.domain.evaluation_runs import DeletionImpact, RunOwner
 from rag_engine.domain.evaluation_sets import EvaluationSet, normalize_evaluation_set_name
 from rag_engine.domain.evidence_check import (
     EvidenceAssessment,
@@ -71,7 +74,8 @@ class KnowledgeBaseCoverage:
 @dataclass(frozen=True, slots=True)
 class EvaluationSetReport:
     """`document_count`는 세트의 기대 근거가 가리키는 서로 다른 문서의 수다. 없거나 삭제된 문서도
-    센다. `tags`는 세트의 질의에 붙은 꼬리표를 한 번씩, 글자 순으로 든다."""
+    센다. `tags`는 세트의 질의에 붙은 꼬리표를 한 번씩, 글자 순으로 든다.
+    `deletion`은 삭제 확인 창이 쓰는 것이다."""
 
     evaluation_set: EvaluationSet
     query_count: int
@@ -79,6 +83,7 @@ class EvaluationSetReport:
     document_count: int
     attention: EvidenceAttention
     knowledge_bases: tuple[KnowledgeBaseCoverage, ...]
+    deletion: DeletionImpact
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,6 +197,7 @@ async def get_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> Evaluati
         query_count = await transaction.evaluation_queries.count(set_id)
         tags = await transaction.evaluation_queries.list_tags(set_id)
         knowledge_bases = await _coverage(transaction, checked.assessment)
+        deletion = await transaction.evaluation_runs.deletion_impact(RunOwner(eval_set_id=set_id))
     return EvaluationSetReport(
         evaluation_set=found,
         query_count=query_count,
@@ -199,6 +205,7 @@ async def get_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> Evaluati
         document_count=len({(row.evidence.source, row.evidence.key) for row in checked.stored}),
         attention=checked.attention,
         knowledge_bases=knowledge_bases,
+        deletion=deletion,
     )
 
 
@@ -225,6 +232,10 @@ async def update_evaluation_set(
 async def delete_evaluation_set(unit_of_work: UnitOfWork, set_id: UUID) -> None:
     async with unit_of_work.begin() as transaction:
         await _locked(transaction, set_id)
+        # 일정과 실행의 행은 지우기 전에 잠근다. 대기 중이거나 도는 평가가 있으면 거절한다.
+        blocking = await transaction.evaluation_runs.lock_for_deletion(RunOwner(eval_set_id=set_id))
+        if blocking:
+            raise EvaluationInProgressError(tuple(run.id for run in blocking))
         await transaction.evaluation_sets.delete(set_id)
 
 

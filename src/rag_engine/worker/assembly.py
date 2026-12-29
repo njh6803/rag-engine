@@ -42,9 +42,10 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.settings import Settings
-from rag_engine.adapters.tei import TeiEmbedderPool
+from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_backup import CreateBackupDeps
+from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.domain.ports import EmbedderWrapper, ToolStderr
@@ -141,10 +142,12 @@ async def _assembled(
         at_least_connections=settings.worker_concurrency * _CONNECTIONS_PER_SLOT
         + _SCHEDULE_CONNECTIONS,
     )
-    embedders = TeiEmbedderPool(
-        lambda endpoint: httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds),
-        batch_size=settings.tei_batch_size,
-    )
+
+    def tei_client(endpoint: str) -> httpx.AsyncClient:
+        return httpx.AsyncClient(base_url=endpoint, timeout=settings.tei_timeout_seconds)
+
+    embedders = TeiEmbedderPool(tei_client, batch_size=settings.tei_batch_size)
+    rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
     tokenize_keywords("준비")
     deps = IndexDocumentDeps(
         unit_of_work=PostgresUnitOfWork(engine),
@@ -175,12 +178,19 @@ async def _assembled(
         search_timings=PostgresSearchTimingStore(engine),
         search_timing_retention_days=settings.search_timing_retention_days,
         backup=_backup_deps(settings, engine),
+        evaluation=EvaluationTools(
+            candidates=settings.search_candidates,
+            reranker_url=settings.default_reranker_url,
+            reranker_model=settings.default_reranker_model,
+            reranker_for=rerankers,
+        ),
         judge=judge,
     )
     try:
         yield deps
     finally:
         await embedders.aclose()
+        await rerankers.aclose()
         if judge is not None:
             await judge.aclose()
         await engine.dispose()

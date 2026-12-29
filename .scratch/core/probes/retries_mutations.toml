@@ -59,9 +59,9 @@ new = '''            .where(*_attempt_of(job))
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''frozenset({_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX})
+old = '''    {_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
 '''
-new = '''frozenset({_RECONCILE_UNIQUE_INDEX})
+new = '''    {_RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
 '''
 
 [[mutation]]
@@ -84,9 +84,9 @@ expect_output = ["UniqueViolation"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/job_queue.py"
-old = '''frozenset({_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX})
+old = '''    {_DOCUMENT_UNIQUE_INDEX, _RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
 '''
-new = '''frozenset({_RECONCILE_UNIQUE_INDEX})
+new = '''    {_RECONCILE_UNIQUE_INDEX, _EVALUATION_UNIQUE_INDEX}
 '''
 
 [[mutation]]

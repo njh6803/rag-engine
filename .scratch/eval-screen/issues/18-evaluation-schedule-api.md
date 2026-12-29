@@ -21,3 +21,8 @@
 - [ ] 새 오류 코드 `evaluation_schedule_not_found`(404)와 `evaluation_schedule_exists`(409)를 코드 목록과 그 시험(`tests/domain/test_errors.py`), 화면의 말 목록(`web/apps/admin/api/failure/messages.ts`)에 더한다. 권한은 `operate`이고 오퍼레이션 수 시험을 넷 올린다. 계약 파일과 화면의 API 코드를 같은 커밋에서 다시 만든다(`.claude/rules/server.md`).
 - [ ] 감사 기록 기능(change-log)이 먼저 병합되어 있으면 일정의 생성, 수정, 삭제를 기록 대상에 넣는다. 아직이면 할 일이 없다. 그 기능이 잇는다.
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+
+## Comments
+
+
+- 2026-12-29, 09가 남긴 것. 지식베이스와 세트의 삭제는 지식베이스 행(세트 행)을 잠근 다음 일정 행을 ID 순으로, 이어 실행 행을 ID 순으로 잠근다(`lock_for_deletion`, 명세 "일이 겹칠 때"의 차례). 일정이 실행을 만들 때도 지식베이스 행, 세트 행, 일정 행의 차례를 지켜야 한다. 시작 확인과 세트 사본은 `app/evaluation_runs.py`의 `start_evaluation`이 하고, 시작한 것은 `Starter`에 갈래 `schedule`과 그때의 cron 표현식을 채운다.
