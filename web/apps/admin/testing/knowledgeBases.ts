@@ -97,5 +97,6 @@ export function summaryOf(detail: KnowledgeBaseDetail): KnowledgeBaseSummary {
     groups: detail.groups,
     search_blocked: detail.search_blocked,
     llm_export_allowed: detail.llm_export_allowed,
+    last_reindex: detail.last_reindex,
   };
 }
