@@ -17,6 +17,7 @@ import {
   aRunningBackup,
 } from "../../testing/backups";
 import { aBackupStatus, aBackupWarning } from "../../testing/dashboard";
+import { expectEveryRowMenuShown } from "../../testing/rowMenus";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
@@ -283,6 +284,29 @@ export const MenuOpen: Story = {
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
     ).toEqual(["삭제"]);
+  },
+};
+
+/** 예약 표와 백업 표의 줄마다 메뉴를 연다. 어느 줄에서나 항목이 모두 보이고 표는 밀리지 않는다. */
+export const EveryRowMenu: Story = {
+  tags: ["judgment"],
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "백업 예약 표", 3);
+    await expectEveryRowMenuShown(canvasElement, "백업 표", 4);
+  },
+};
+
+/** 예약과 백업이 저마다 하나뿐인 표에서 메뉴를 연다. 표가 메뉴보다 낮아도 잘리지 않는다. */
+export const SingleRowMenu: Story = {
+  tags: ["judgment"],
+  args: {
+    list: aBackupList([aBackup()]),
+    rows: [aBackup()],
+    schedules: aBackupScheduleList([aBackupSchedule()]),
+  },
+  play: async ({ canvasElement }) => {
+    await expectEveryRowMenuShown(canvasElement, "백업 예약 표", 1);
+    await expectEveryRowMenuShown(canvasElement, "백업 표", 1);
   },
 };
 

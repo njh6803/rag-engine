@@ -78,7 +78,6 @@ export function BackupTable({ rows, timezone, onDelete, openMenuOf }: BackupTabl
               row={row}
               timezone={timezone}
               last={index === rows.length - 1}
-              above={index === rows.length - 1 && rows.length > 1}
               onDelete={onDelete}
               menuOpen={row.name !== null && row.name === openMenuOf}
             />
@@ -107,15 +106,12 @@ function Row({
   row,
   timezone,
   last,
-  above,
   onDelete,
   menuOpen,
 }: {
   readonly row: BackupRow;
   readonly timezone: string;
   readonly last: boolean;
-  /** 줄 끝 메뉴를 단추 위로 연다(표의 마지막 줄). */
-  readonly above: boolean;
   readonly onDelete: (row: BackupRow) => void;
   readonly menuOpen: boolean;
 }) {
@@ -160,7 +156,6 @@ function Row({
           {row.status === "running" || row.name === null ? null : (
             <BackupMenu
               label={`${when === "" ? row.name : when} 백업의 동작`}
-              above={above}
               initiallyOpen={menuOpen}
               onDelete={() => {
                 onDelete(row);
