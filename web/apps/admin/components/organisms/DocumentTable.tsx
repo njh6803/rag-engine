@@ -160,7 +160,7 @@ export function DocumentTable({
         aria-label="문서"
         className="block w-full border-collapse text-table wide:table wide:min-w-table-min"
       >
-        <thead role="rowgroup" className="hidden wide:table-header-group">
+        <thead role="rowgroup" className="max-wide:sr-only">
           <tr role="row" className="border-b border-border bg-bg">
             <th role="columnheader" scope="col" className={`${HEAD} text-left`}>
               제목

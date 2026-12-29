@@ -131,6 +131,10 @@ type Story = StoryObj<typeof meta>;
 export const AllStates: Story = {
   play: async ({ canvasElement }) => {
     const table = within(canvasElement).getByRole("table", { name: "문서" });
+    // 좁은 폭에서는 머리줄이 보이지 않아도 화면 읽기 프로그램이 열 이름을 읽어야 한다.
+    for (const name of ["제목", "원천", "그룹", "상태", "조각", "갱신", "동작"]) {
+      await expect(within(table).getByRole("columnheader", { name })).toBeTruthy();
+    }
     await expect(within(table).getByText("대기")).toBeTruthy();
     await expect(within(table).getByText("수집 중")).toBeTruthy();
     await expect(within(table).getByText("실패")).toBeTruthy();
