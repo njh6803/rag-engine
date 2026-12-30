@@ -6,9 +6,15 @@
 """
 
 import unicodedata
+from collections.abc import Callable
+from typing import Literal
 
 import pytest
 
+from rag_engine.domain.evaluation_sets import (
+    EVALUATION_SET_NAME_MAX_LENGTH,
+    normalize_evaluation_set_name,
+)
 from rag_engine.domain.resource_names import (
     DESCRIPTION_MAX_LENGTH,
     NAME_MAX_LENGTH,
@@ -136,3 +142,85 @@ def test_서로게이트_짝으로_적는_글자는_이름과_설명에_받는�
 
 def test_설명은_줄_바꿈을_품는다() -> None:
     assert check_description("첫 줄\n둘째 줄") == "첫 줄\n둘째 줄"
+
+
+# 긴 이름
+
+# 앞 글자에 얹는 부호 하나. 다른 부호와 섞여 길게 이어지면 NFC가 느려진다. 여기서는 시간이 아니라
+# NFC에 넘어간 글의 길이를 보므로 한 가지로 채운다.
+_MARK = chr(0x301)
+
+_NAME_RULES = pytest.mark.parametrize(
+    ("normalize", "limit"),
+    [
+        (normalize_name, NAME_MAX_LENGTH),
+        (normalize_evaluation_set_name, EVALUATION_SET_NAME_MAX_LENGTH),
+    ],
+    ids=["그룹과 지식베이스", "평가 세트"],
+)
+
+
+def _normalized(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """NFC에 넘어간 글을 모은다. 걸린 시간은 파이썬의 판에 따라 달라 넘어간 글의 길이를 본다."""
+    seen: list[str] = []
+    real = unicodedata.normalize
+
+    def spy(form: Literal["NFC", "NFD", "NFKC", "NFKD"], text: str) -> str:
+        seen.append(text)
+        return real(form, text)
+
+    monkeypatch.setattr(unicodedata, "normalize", spy)
+    return seen
+
+
+@_NAME_RULES
+def test_상한의_네_배를_넘는_이름은_정리하지_않고_거절한다(
+    monkeypatch: pytest.MonkeyPatch, normalize: Callable[[str], str], limit: int
+) -> None:
+    seen = _normalized(monkeypatch)
+
+    with pytest.raises(InvalidResourceName):
+        normalize(_MARK * (limit * 4 + 1))
+
+    assert seen == []
+
+
+@_NAME_RULES
+@pytest.mark.parametrize("char", ["각", chr(0x1F82)], ids=["풀어 적은 한글", "풀면 네 글자"])
+def test_풀어_적어_길어진_이름은_정리해서_상한_안이면_받는다(
+    normalize: Callable[[str], str], limit: int, char: str
+) -> None:
+    assert normalize(unicodedata.normalize("NFD", char) * limit) == char * limit
+
+
+@_NAME_RULES
+def test_긴_공백은_하나로_줄인_뒤에_정리하고_길이를_본다(
+    monkeypatch: pytest.MonkeyPatch, normalize: Callable[[str], str], limit: int
+) -> None:
+    padding = " " * 100_000
+    seen = _normalized(monkeypatch)
+
+    assert normalize(f"{padding}인사{padding}규정{padding}") == "인사 규정"
+    assert max(len(text) for text in seen) <= limit * 4
+
+
+@_NAME_RULES
+@pytest.mark.parametrize("control", ["\n", "\t", "\x00"], ids=["줄 바꿈", "탭", "NUL"])
+def test_긴_공백_사이의_제어_문자도_받지_않는다(
+    normalize: Callable[[str], str], limit: int, control: str
+) -> None:
+    padding = " " * (limit * 4)
+
+    with pytest.raises(InvalidResourceName):
+        normalize(f"인사{padding}{control}{padding}규정")
+
+
+def test_NFC는_공백을_만들거나_없애지_않는다() -> None:
+    # 공백을 NFC보다 먼저 줄여도 저장하는 글자가 같다는 근거다. 공백이 다른 글자와 합쳐지거나 다른
+    # 글자에서 공백이 나오면, 공백을 줄인 뒤에 NFC를 하는 차례가 저장하는 글자를 바꿀 수 있다.
+    for char in map(chr, range(0x110000)):
+        if char.isspace():
+            assert unicodedata.normalize("NFC", char).isspace()
+            assert unicodedata.combining(char) == 0
+        else:
+            assert not any(part.isspace() for part in unicodedata.normalize("NFD", char))
