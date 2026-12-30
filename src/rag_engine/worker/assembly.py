@@ -2,10 +2,11 @@
 
 `run_once_with_settings`는 설정에 적힌 데이터베이스에 붙어 꺼낼 수 있는 작업을 모두 처리하고
 돌아온다. `run_worker`는 종료 신호를 받을 때까지 상시로 돈다(`rag-engine worker`). 둘이 같은
-조립(`_assembled`)을 거친다. 검색 사본을 채우고 반영하는 반복(`copy_loop.py`)은 상시로 도는
-작업자에만 있고, Qdrant의 클라이언트는 여기서 짓는다. 작업자는 Qdrant가 준비되기를 기다리지 않고
-뜬다. Kiwi 모델 적재(수 초)는 첫 작업이 이벤트 루프를 멈추지 않게 조립할 때
-미리 한다. 청커의 문장 분리와 키워드 토큰화는 동기 함수이고 CPU를 쓰며 이벤트 루프 안에서 그대로
+조립(`_assembled`)을 거친다. Qdrant의 클라이언트는 여기서 짓고, 색인 작업이 사본을 고치는 데
+쓴다. 검색 사본을 채우고 밀린 표시를 반영하는 반복(`copy_loop.py`)은 상시로 도는 작업자에만 있다.
+작업자는 Qdrant가 준비되기를 기다리지 않고 뜬다. Kiwi 모델 적재(수 초)는 첫 작업이 이벤트 루프를
+멈추지 않게 조립할 때 미리 한다. 청커의 문장 분리와 키워드 토큰화는 동기 함수이고 CPU를 쓰며 이벤트
+루프 안에서 그대로
 부른다(Kiwi 호출은 어댑터가 잠금으로 직렬화해 스레드로 넘겨도 속도가 늘지 않는다). 큰 문서에서는 그
 동안 같은 이벤트 루프의 작업 담당 기록 연장이 늦을 수 있으나, 작업 담당 기록을 잃은 시도는 작업 행
 조건에 걸려 쓰지 못하므로 데이터는 어긋나지 않는다. 다만 인수마다 시도 횟수가 오르므로, 작업 담당
@@ -62,8 +63,7 @@ from rag_engine.worker.service import WorkerConfig, serve
 from rag_engine.worker.signals import stop_on_signals
 
 # 슬롯 하나가 동시에 쥐는 연결의 수. 처리하는 작업 단위 하나, 작업 담당 기록 연장 하나, 문서의
-# 사본 잠금 하나다(qdrant-search 명세 "사본 잠금"). 사본 잠금의 몫은 색인 작업이 사본에 반영할
-# 때 쓰고, 지금은 반영 반복만 사본 잠금을 잡는다.
+# 사본 잠금 하나다(qdrant-search 명세 "사본 잠금").
 _CONNECTIONS_PER_SLOT: Final = 3
 # 반영 반복이 쥐는 연결의 수. 함께 반영하는 문서마다 사본 잠금과 작업 단위 하나씩에, 표시를 찾는
 # 작업 단위 하나다.
@@ -102,7 +102,7 @@ async def run_worker(settings: Settings) -> int:
     stop = asyncio.Event()
     # 조립(Kiwi 예열이 수 초 걸린다) 중에 온 신호도 놓치지 않으려고 신호 처리기를 먼저 단다.
     with stop_on_signals(stop):
-        async with _assembled(settings) as (deps, engine), _search_copy(settings) as search_copy:
+        async with _assembled(settings) as (deps, _):
             schedules = ScheduleDeps(
                 deps.unit_of_work,
                 CronsimScheduleCalculator(ZoneInfo(settings.schedule_timezone)),
@@ -112,6 +112,7 @@ async def run_worker(settings: Settings) -> int:
                     worker_id(),
                     float(settings.job_lease_seconds),
                 ),
+                reranker_installed=settings.default_reranker_url is not None,
             )
             await serve(
                 deps,
@@ -119,9 +120,7 @@ async def run_worker(settings: Settings) -> int:
                 stop=stop,
                 listener=JobNotificationListener(settings.database_url),
                 schedules=schedules,
-                reflection=CopyDeps(
-                    deps.unit_of_work, search_copy, PostgresCopyLocks(engine), deps.now
-                ),
+                reflection=CopyDeps(deps.unit_of_work, deps.search_copy, deps.copy_locks, deps.now),
             )
     return 0
 
@@ -143,23 +142,12 @@ def _backup_deps(settings: Settings, engine: AsyncEngine) -> CreateBackupDeps:
 
 
 @asynccontextmanager
-async def _search_copy(settings: Settings) -> AsyncGenerator[QdrantSearchCopy]:
-    search_copy = QdrantSearchCopy(
-        settings.qdrant_url, settings.qdrant_api_key, database_name(settings.database_url)
-    )
-    try:
-        yield search_copy
-    finally:
-        await search_copy.aclose()
-
-
-@asynccontextmanager
 async def _assembled(
     settings: Settings, wrap_embedder_for: EmbedderWrapper | None = None
 ) -> AsyncGenerator[tuple[IndexDocumentDeps, AsyncEngine]]:
     """설정에서 어댑터를 만들어 유스케이스에 건넬 묶음과 그 엔진을 낸다. 작업자는 서버 없이 따로 돌
     수 있어 로깅을 여기서 설정한다. 판정기는 설치에 그 설정 셋이 모두 있을 때만 만든다. 블록을
-    나가면 TEI 클라이언트와 판정기와 엔진을 닫는다."""
+    나가면 TEI 클라이언트와 Qdrant 클라이언트와 판정기와 엔진을 닫는다."""
     configure_logging(settings.log_format)
     judge_settings = installed_judge_settings(settings)
     judge = None if judge_settings is None else ClaudeRelevanceJudge(judge_settings)
@@ -176,9 +164,14 @@ async def _assembled(
     embedders = TeiEmbedderPool(tei_client, batch_size=settings.tei_batch_size)
     rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
     tokenize_keywords("준비")
+    search_copy = QdrantSearchCopy(
+        settings.qdrant_url, settings.qdrant_api_key, database_name(settings.database_url)
+    )
     deps = IndexDocumentDeps(
         unit_of_work=PostgresUnitOfWork(engine),
         maintenance=PostgresIndexMaintenance(engine),
+        search_copy=search_copy,
+        copy_locks=PostgresCopyLocks(engine),
         blob_store=LocalBlobStore(settings.data_dir),
         parse_runner=SubprocessParseRunner(
             ParserRegistry(discover_parser_specs()),
@@ -219,6 +212,7 @@ async def _assembled(
     finally:
         await embedders.aclose()
         await rerankers.aclose()
+        await search_copy.aclose()
         if judge is not None:
             await judge.aclose()
         await engine.dispose()

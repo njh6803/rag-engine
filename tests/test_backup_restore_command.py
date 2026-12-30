@@ -375,6 +375,24 @@ def _seed_touch_targets(url: str) -> None:
         )
 
 
+def _seed_evaluation_schedule(url: str) -> None:
+    """기본 지식베이스에 켜진 평가 일정 하나를 둔다."""
+    with psycopg.connect(url, autocommit=True) as connection:
+        set_id = new_id()
+        connection.execute(
+            "INSERT INTO eval_sets (id, name, modified_at, created_at)"
+            " VALUES (%s, '규정 질의', now(), now())",
+            [set_id],
+        )
+        connection.execute(
+            "INSERT INTO eval_schedules (id, eval_set_id, knowledge_base_id, rerank, schedule,"
+            " enabled, next_run_at, last_enabled_at, created_at, updated_at)"
+            " SELECT %s, %s, id, false, '0 3 * * 1', true, '2030-01-01', now(), now(), now()"
+            " FROM knowledge_bases WHERE is_default",
+            [new_id(), set_id],
+        )
+
+
 def test_복원은_일정_있는_원천과_백업_예약을_멈추고_그_이름을_확인할_것에_찍는다(
     seeded_command_environment: str,
     backup_dir: Path,
@@ -384,12 +402,14 @@ def test_복원은_일정_있는_원천과_백업_예약을_멈추고_그_이름
 ) -> None:
     url = seeded_command_environment
     _seed_touch_targets(url)
+    _seed_evaluation_schedule(url)
     name = _create(capfd)
     _wait_until_alone(url)
 
     code, out, err = _restore(capfd, name)
 
     assert code == 0, err
+    assert "복원이 꺼 둔 평가 일정(평가 세트 / 지식베이스): 규정 질의 / default." in out
     assert "복원이 일시 중지한 원천: docs." in out
     assert "전부터 일시 중지였던 원천: was-paused." in out
     assert "복원이 꺼 둔 백업 예약: nightly." in out

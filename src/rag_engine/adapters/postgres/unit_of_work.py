@@ -21,6 +21,9 @@ from rag_engine.adapters.postgres.document_store import PostgresDocumentStore
 from rag_engine.adapters.postgres.error_translation import translate
 from rag_engine.adapters.postgres.evaluation_query_store import PostgresEvaluationQueryStore
 from rag_engine.adapters.postgres.evaluation_run_store import PostgresEvaluationRunStore
+from rag_engine.adapters.postgres.evaluation_schedule_store import (
+    PostgresEvaluationScheduleStore,
+)
 from rag_engine.adapters.postgres.evaluation_set_store import PostgresEvaluationSetStore
 from rag_engine.adapters.postgres.job_queue import PostgresJobQueue
 from rag_engine.adapters.postgres.operator_store import PostgresOperatorStore
@@ -41,6 +44,7 @@ class PostgresTransaction:
         self.evaluation_sets = PostgresEvaluationSetStore(connection)
         self.evaluation_queries = PostgresEvaluationQueryStore(connection)
         self.evaluation_runs = PostgresEvaluationRunStore(connection)
+        self.evaluation_schedules = PostgresEvaluationScheduleStore(connection)
         self.rerank_scores = PostgresRerankScoreStore(connection)
 
 

@@ -242,8 +242,10 @@ async def test_옛_내용의_거절이_고쳐_넣은_뒤에_적혀도_새_내용
     async with asyncio.timeout(HOLD_SECONDS):
         reflecting = asyncio.create_task(reflect_marks(copy_world.deps, stopping=lambda: False))
         await hold.entered.wait()
-        # 옛 내용을 보내는 요청이 나가 있는 동안 고쳐 넣는다. 그 뒤에 옛 거절이 적힌다.
-        assert await copy_world.index("첫째.docx", "출장비는 실비로 정산한다.") == document
+        # 옛 내용을 보내는 요청이 나가 있는 동안 조각이 바뀐다. 그 뒤에 옛 거절이 적힌다. 내용을
+        # 고쳐 넣으면 색인 작업이 멈춰 있는 반복의 사본 잠금을 기다려 끝나지 않으므로, 작업 없이
+        # 조각만 갈아 끼운다.
+        await copy_world.fill_chunks(document, 1)
         hold.release.set()
         await reflecting
     copy_world.faulty.recover()

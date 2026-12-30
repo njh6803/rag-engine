@@ -277,7 +277,9 @@ def copy_world(pipeline: Pipeline, make_search_copy: Callable[..., QdrantSearchC
     database_name = pipeline.engine.url.database
     assert database_name is not None
     qdrant = make_search_copy(database_name)
-    return CopyWorld(pipeline, qdrant, FaultySearchCopy(qdrant))
+    faulty = FaultySearchCopy(qdrant)
+    pipeline.search_copy = faulty
+    return CopyWorld(pipeline, qdrant, faulty)
 
 
 @pytest.fixture(scope="session")

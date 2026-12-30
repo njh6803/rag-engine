@@ -25,6 +25,8 @@ from rag_engine.domain.evaluation_runs import (
     RunQuery,
     RunSettings,
     RunStatus,
+    Starter,
+    StarterKind,
     set_fingerprint,
 )
 from rag_engine.domain.evaluation_scores import QueryScore
@@ -118,6 +120,7 @@ async def seed_run(
     at: datetime = NOW,
     took: timedelta = timedelta(seconds=60),
     set_modified_at: datetime = NOW,
+    schedule_id: UUID | None = None,
 ) -> UUID:
     """`pipeline`의 지식베이스(따로 주면 그것)에 `insert_run`으로 실행 하나를 넣는다."""
     base = knowledge_base or pipeline.knowledge_base
@@ -132,6 +135,7 @@ async def seed_run(
         at=at,
         took=took,
         set_modified_at=set_modified_at,
+        schedule_id=schedule_id,
     )
 
 
@@ -147,6 +151,7 @@ async def insert_run(
     at: datetime = NOW,
     took: timedelta = timedelta(seconds=60),
     set_modified_at: datetime = NOW,
+    schedule_id: UUID | None = None,
 ) -> UUID:
     """`at`에 요청하고 시작해 `took` 뒤에 끝난 실행 하나를 넣고 실행의 UUID를 낸다. `status`가
     대기 중이면 요청만, 도는 중이면 시작까지만 적는다."""
@@ -178,7 +183,10 @@ async def insert_run(
                 knowledge_base_id=knowledge_base_id,
                 status=RunStatus.QUEUED,
                 rerank=rerank,
-                started_by=STARTER,
+                started_by=STARTER
+                if schedule_id is None
+                else Starter(StarterKind.SCHEDULE, "0 3 * * 1"),
+                schedule_id=schedule_id,
                 requested_at=at,
                 eval_set_name=evaluation_set.name,
                 knowledge_base_name=knowledge_base_name,

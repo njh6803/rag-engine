@@ -30,6 +30,17 @@ class PostgresCopyLocks:
         self._engine = engine
 
     @asynccontextmanager
+    async def hold(self, document_id: UUID) -> AsyncGenerator[None]:
+        async with translated(), self._engine.connect() as connection:
+            await connection.execution_options(isolation_level="AUTOCOMMIT")
+            key = _key(document_id)
+            await _lock(connection, key)
+            try:
+                yield
+            finally:
+                await _unlock(connection, key)
+
+    @asynccontextmanager
     async def try_hold(self, document_id: UUID) -> AsyncGenerator[bool]:
         async with translated(), self._engine.connect() as connection:
             # 잠금을 쥐는 동안 트랜잭션을 열어 두지 않는다.
@@ -42,6 +53,15 @@ class PostgresCopyLocks:
                 yield True
             finally:
                 await _unlock(connection, key)
+
+
+async def _lock(connection: AsyncConnection, key: int) -> None:
+    try:
+        await connection.execute(sa.select(sa.func.pg_advisory_lock(_COPY_LOCK_GROUP, key)))
+    except BaseException:
+        # 잡았는지 모르는 연결은 되돌려 쓰지 않는다.
+        await connection.invalidate()
+        raise
 
 
 async def _locked(connection: AsyncConnection, key: int) -> bool:

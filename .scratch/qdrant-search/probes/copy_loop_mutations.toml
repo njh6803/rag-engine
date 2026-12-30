@@ -76,7 +76,7 @@ expect_output = ["Left contains 200 more items:"]
 [[mutation.edit]]
 file = "src/rag_engine/app/reflect_marks.py"
 old = '''
-        await deps.search_copy.delete_other_chunks(mark.copy_id, mark.document_id, ())
+        await deps.search_copy.delete_other_chunks(mark.copy_id, mark.document_id, keep)
 '''
 new = '''
         await deps.search_copy.list_collections()
@@ -196,11 +196,11 @@ expect_output = ["!= UUID("]
 file = "src/rag_engine/app/reflect_marks.py"
 old = '''
     except SearchCopyError as error:
-        return await _failed(deps, mark, error.reason, sent=sent)
-    return await _finish(deps, mark, chunks, sent=sent | {SentRequest.DELETE})
+        return await record_failure(deps, mark, error.reason, sent=sent)
+    written = {(chunk.group_id, chunk.updated_at) for chunk in chunks}
 '''
 new = '''
     except SearchCopyError as error:
         return await _write_failure(deps, mark, error.reason)
-    return await _finish(deps, mark, chunks, sent=sent | {SentRequest.DELETE})
+    written = {(chunk.group_id, chunk.updated_at) for chunk in chunks}
 '''
