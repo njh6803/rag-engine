@@ -78,6 +78,8 @@ function open(
   scene: EvaluationScene = SCENE,
   address = `/evaluations/sets/${SET_ID}`,
   cache?: Cache,
+  /** 화면을 그리기 전에 서버의 응답을 갈아 끼운다. */
+  before: () => void = () => undefined,
 ) {
   signedIn();
   history.replaceState(null, "", address);
@@ -91,6 +93,7 @@ function open(
       }),
     ),
   );
+  before();
   renderPage(<EvaluationSetPage id={SET_ID} />, cache);
   return server;
 }
@@ -953,4 +956,100 @@ describe("없는 평가 세트", () => {
       "/evaluations?tab=sets",
     );
   });
+});
+
+test("주소의 질의를 읽는 동안 표에서 고쳐 저장하면, 늦게 온 옛 값의 수정 창을 열지 않는다", async () => {
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let answered = false;
+  open(SCENE, `/evaluations/sets/${SET_ID}?query=${TRAVEL.id}`, undefined, () => {
+    network.use(
+      http.get(
+        api("/admin/evaluation-sets/:set_id/queries/:query_id"),
+        async () => {
+          await held;
+          answered = true;
+          return HttpResponse.json(TRAVEL);
+        },
+        { once: true },
+      ),
+    );
+  });
+  const user = userEvent.setup();
+  await user.click(within(await queries()).getByRole("button", { name: TRAVEL.query }));
+  const dialog = screen.getByRole("dialog", { name: "질의 수정" });
+  await sourcesLoaded(dialog);
+  await user.click(within(dialog).getByRole("button", { name: "저장" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  release();
+  await waitFor(() => {
+    expect(answered).toBe(true);
+  });
+
+  await expect(screen.findByRole("dialog", {}, { timeout: 300 })).rejects.toThrow();
+  expect(new URL(location.href).searchParams.has("query")).toBe(false);
+});
+
+test("주소의 질의를 읽다 실패하면 다시 읽어 수정 창을 연다", async () => {
+  open(SCENE, `/evaluations/sets/${SET_ID}?query=${TRAVEL.id}`, undefined, () => {
+    network.use(
+      http.get(
+        api("/admin/evaluation-sets/:set_id/queries/:query_id"),
+        () =>
+          HttpResponse.json(problem("internal_error", "서버에서 오류가 났습니다", 500), {
+            status: 500,
+          }),
+        { once: true },
+      ),
+    );
+  });
+  expect(await screen.findByText("그 질의를 읽지 못했습니다")).toBeTruthy();
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "다시 읽기" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
+  expect(within(dialog).getByDisplayValue(TRAVEL.query)).toBeTruthy();
+});
+
+describe("주소가 가리키는 질의", () => {
+  const openAt = (query: string) => {
+    open(SCENE, `/evaluations/sets/${SET_ID}?query=${query}`);
+  };
+
+  test("그 질의의 수정 창을 열고, 닫으면 주소에서 지운다", async () => {
+    openAt(GONE.id);
+
+    const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
+    expect(within(dialog).getByDisplayValue(GONE.query)).toBeTruthy();
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "취소" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(new URL(location.href).searchParams.has("query")).toBe(false);
+  });
+
+  test("그 질의가 세트에 없으면 알린다", async () => {
+    openAt(anEvaluationId("query", "없는 질의"));
+
+    expect(await screen.findByText("그 질의를 평가 세트에서 찾지 못했습니다")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+test("주소로 다시 연 질의의 수정 창은 앞서 읽어 둔 옛 값이 아니라 새로 읽은 값으로 채운다", async () => {
+  const address = `/evaluations/sets/${SET_ID}?query=${GONE.id}`;
+  const cache: Cache = new Map();
+  open(SCENE, address, cache);
+  await screen.findByRole("dialog", { name: "질의 수정" });
+  cleanup();
+
+  const changed = { ...GONE, query: "다른 운영자가 고친 질의" };
+  open({ ...SCENE, queries: [changed] }, address, cache);
+
+  const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
+  expect(within(dialog).getByDisplayValue("다른 운영자가 고친 질의")).toBeTruthy();
 });

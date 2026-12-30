@@ -5,6 +5,7 @@ import type {
   EvaluationPair,
   EvaluationPairDetail,
   EvaluationRun,
+  RunQuery,
 } from "../api/evaluations/runs";
 import { aKnowledgeBaseId, anEvaluationId } from "./ids";
 
@@ -32,6 +33,17 @@ export function aRun(
     knowledge_base_name: knowledgeBase,
     status: "running",
     rerank: true,
+    judge: false,
+    judgment: {
+      status: "none",
+      progress: { measured: 0, total: 0 },
+      reason: null,
+      failure_category: null,
+      model: null,
+      finished_at: null,
+      relevant_rate: null,
+      agreement_rate: null,
+    },
     progress: { measured: 124, total: 310 },
     started_by: { kind: "account", name: "ops-lead" },
     requested_at: atLocal(12, 23, 9, 52),
@@ -50,6 +62,9 @@ export function aRun(
     baseline_comparison: null,
     queue: null,
     has_document_only_evidence: false,
+    document_only_evidence_count: 0,
+    missed_by_cause: {},
+    query_tags: [],
     evaluation_set_changed: false,
     ...overrides,
   };
@@ -102,6 +117,102 @@ export function aDelta(
     ndcg_at_10: 0,
     expected_document_ratio_at_10: 0,
   };
+}
+
+/** 기준과 견준 것. 기본은 12-02 14:10의 기준과 함께 든 질의 302건, 리랭크까지 잰 두 실행이다. */
+export function aComparison(
+  overrides: Partial<NonNullable<EvaluationRun["baseline_comparison"]>> = {},
+): NonNullable<EvaluationRun["baseline_comparison"]> {
+  return {
+    baseline_run_id: anEvaluationId("run", "기준"),
+    baseline_started_at: atLocal(12, 2, 14, 10),
+    common_query_count: 302,
+    baseline_stages: ["vector", "keyword", "fused", "rerank"],
+    stages: { rerank: aDelta(0.013, 0.011) },
+    evaluation_set_change: null,
+    ...overrides,
+  };
+}
+
+/** 끝난 실행의 질의 하나. 기본은 찾은 질의이고 네 단계 모두 1위다. */
+export function aRunQuery(name: string, overrides: Partial<RunQuery> = {}): RunQuery {
+  return {
+    id: anEvaluationId("query", name),
+    evaluation_query_id: anEvaluationId("query", `원본 ${name}`),
+    query: name,
+    style: "sentence",
+    tags: [],
+    outcome: "found",
+    miss_cause: null,
+    first_ranks: { vector: 1, keyword: 1, fused: 1, rerank: 1 },
+    evidence: [],
+    ...overrides,
+  };
+}
+
+/**
+ * 끝난 평가 하나. 수는 결과 화면의 그림을 바탕으로 지었다. 리랭크를 재지 않았으면 마지막 단계는 합친 뒤다.
+ * `min_score_stage` 를 켜면 최소 점수로 거른 참고 단계가 있다.
+ */
+export function aFinishedRun({
+  min_score_stage = false,
+  ...overrides
+}: Partial<EvaluationRun> & { readonly min_score_stage?: boolean } = {}): EvaluationRun {
+  const rerank = overrides.rerank ?? true;
+  const metrics = (hitAt5: number, mrr: number, queries: number, hitAt10 = 0.944) => ({
+    ...aStage(hitAt5, mrr),
+    queries,
+    hit_at_10: hitAt10,
+    recall: hitAt5 + 0.006,
+    ndcg_at_10: mrr + 0.034,
+    expected_document_ratio_at_10: 0.412,
+  });
+  const last = rerank ? "rerank" : "fused";
+  const only = (found: ReturnType<typeof metrics>) => ({ [last]: found });
+  const before = {
+    vector: metrics(0.781, 0.661, 306),
+    keyword: metrics(0.735, 0.607, 306),
+    fused: metrics(0.856, 0.724, 306, 289 / 306),
+  };
+  return aRun("끝", {
+    status: "completed",
+    progress: { measured: 310, total: 310 },
+    started_by: { kind: "schedule", name: "0 3 * * 1" },
+    requested_at: atLocal(12, 21, 3, 0),
+    started_at: atLocal(12, 21, 3, 0),
+    finished_at: atLocal(12, 21, 3, 41),
+    settings: {
+      ...aRunSettings(),
+      chunking: { strategy: "structure_first", max_tokens: 512, overlap_tokens: 64 },
+      reranker_enabled: rerank,
+      reranker_model: rerank ? "bge-reranker" : null,
+      min_score: min_score_stage ? 0.3 : null,
+    },
+    metrics: {
+      stages: {
+        ...before,
+        ...(rerank ? { rerank: metrics(0.915, 0.792, 306, 289 / 306) } : {}),
+        ...(min_score_stage ? { min_score: metrics(0.908, 0.789, 306) } : {}),
+      },
+      styles: {
+        sentence: only(metrics(0.929, 0.812, 184, 176 / 184)),
+        keyword: only(metrics(0.893, 0.762, 122, 113 / 122)),
+      },
+      tags: {
+        계약: only(metrics(0.863, 0.731, 51, 46 / 51)),
+        휴가: only(metrics(0.976, 0.871, 42, 1)),
+      },
+      untagged: only(metrics(0.915, 0.801, 118, 111 / 118)),
+    },
+    query_tags: ["계약", "휴가"],
+    missed_by_cause: rerank
+      ? { no_matching_chunk: 3, not_in_candidates: 5, lost_in_fusion: 2, lost_in_rerank: 7 }
+      : { no_matching_chunk: 3, not_in_candidates: 5, lost_in_fusion: 9 },
+    baseline_comparison: aComparison({
+      stages: { fused: aDelta(0.007, 0.004), rerank: aDelta(0.013, 0.011) },
+    }),
+    ...overrides,
+  });
 }
 
 interface PairOptions {

@@ -2,7 +2,7 @@
 
 **상태:** 열림
 **어디로:** `tools/hook_session_cloud_setup.py`(로캘이 비어 있으면 env 파일에 `export LANG=C.UTF-8`을 더 적는다. 시험과 변이도 함께)
-**승인:** 자체 승인 2026-12-29, 1회차, 일지 2026-12-29-0001-cloud-session-setup-hook.md, ADR 불필요
+**승인:** 자체 승인 2026-12-29, 1회차, 일지 2026-12-29-0001-cloud-session-setup-hook.md, 2026-12-30-2349-eval-23-judge-relevance-on-worker.md(2회차: 브라우저 장면 '원본 내려받기'가 한글 파일 이름을 잃어 `LANG=C.UTF-8`로 다시 돌렸다), ADR 불필요
 
 클라우드 컨테이너에서 `pnpm -C web e2e`를 돌리면 원본 내려받기 시험 하나(`original.e2e.ts`)가 실패한다. 받은 파일의 이름이 `내려받기.pdf`가 아니라 `download`다. 브라우저를 Playwright의 원래 판으로 바꿔도 같고, `LANG=C.UTF-8`이나 `LC_ALL=C.UTF-8`을 주면 통과한다. 컨테이너에는 `LANG`도 `LC_ALL`도 없다. 그 시험만 조건마다 한 번씩 돌려 봤다.
 

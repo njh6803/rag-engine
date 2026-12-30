@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobSource, LocalBlobStore
 from rag_engine.adapters.chunking import chunker_for
-from rag_engine.adapters.claude_judge import ClaudeRelevanceJudge
+from rag_engine.adapters.claude_judge import PROMPT_VERSION, ClaudeRelevanceJudge
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.judge_settings import installed_judge_settings
 from rag_engine.adapters.kiwi import tokenize_keywords
@@ -56,6 +56,7 @@ from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.reflect_marks import DOCUMENTS_AT_ONCE
 from rag_engine.app.retry_policy import RetryPolicy
+from rag_engine.domain.evaluation_judgments import JudgeIdentity
 from rag_engine.domain.ports import EmbedderWrapper, ToolStderr
 from rag_engine.worker.processing import run_once
 from rag_engine.worker.schedule_loop import ScheduleDeps
@@ -151,6 +152,9 @@ async def _assembled(
     configure_logging(settings.log_format)
     judge_settings = installed_judge_settings(settings)
     judge = None if judge_settings is None else ClaudeRelevanceJudge(judge_settings)
+    judge_identity = (
+        None if judge_settings is None else JudgeIdentity(judge_settings.model, PROMPT_VERSION)
+    )
     engine = create_engine(
         settings.database_url,
         at_least_connections=settings.worker_concurrency * _CONNECTIONS_PER_SLOT
@@ -206,6 +210,7 @@ async def _assembled(
             reranker_for=rerankers,
         ),
         judge=judge,
+        judge_identity=judge_identity,
     )
     try:
         yield deps, engine

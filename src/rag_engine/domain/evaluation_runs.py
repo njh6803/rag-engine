@@ -18,6 +18,7 @@ from uuid import UUID
 
 from rag_engine.domain.entities import JsonValue
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.evaluation_judgments import JudgmentTally, RunJudgment
 from rag_engine.domain.evaluation_queries import ExpectedEvidence, QueryStyle, TagPresence
 from rag_engine.domain.evaluation_scores import MissCause, QueryScore, StageMetrics
 from rag_engine.domain.evidence_check import EvidenceProblem
@@ -85,11 +86,13 @@ class RunSettings:
 @dataclass(frozen=True, slots=True)
 class RunMetrics:
     """완료된 실행의 지표 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`와 참고 단계
-    `MIN_SCORE_STAGE`이고, 잰 질의가 없는 줄은 들지 않는다."""
+    `MIN_SCORE_STAGE`이고, 잰 질의가 없는 줄은 들지 않는다. `untagged`는 꼬리표가 하나도 없는
+    질의의 단계별 지표다. 이 칸이 생기기 전에 끝난 실행의 요약에는 없어 비어 있다."""
 
     stages: Mapping[str, StageMetrics]
     styles: Mapping[str, Mapping[str, StageMetrics]]
     tags: Mapping[str, Mapping[str, StageMetrics]]
+    untagged: Mapping[str, StageMetrics] = field(default_factory=dict[str, StageMetrics])
 
 
 class RunOutcome(StrEnum):
@@ -233,6 +236,9 @@ class EvaluationRun:
     # 이 실행을 넣은 일정. 손으로 시작했거나 그 일정이 삭제되면 비어 있다.
     schedule_id: UUID | None = None
     not_started_reason: NotStartedReason | None = None
+    # 평가가 끝나면 판정을 걸지. 시작 요청이나 일정이 정한다.
+    judge: bool = False
+    judgment: RunJudgment = field(default_factory=RunJudgment)
 
 
 class RerankScope(Enum):
@@ -274,7 +280,7 @@ class RunOwner:
 
 @dataclass(frozen=True, slots=True)
 class QueueCounts:
-    """설치 전체에서 지금 도는 평가의 수와 기다리는 수."""
+    """설치 전체에서 지금 도는 평가와 판정의 수와 기다리는 수."""
 
     running: int
     waiting: int
@@ -283,7 +289,8 @@ class QueueCounts:
 @dataclass(frozen=True, slots=True)
 class DeletionImpact:
     """세트나 지식베이스를 삭제하면 함께 삭제되는 것과 삭제를 막는 실행. 기준 실행이 하나뿐이면
-    시작한 때를, 일정이 하나뿐이면 cron 표현식을 함께 담는다."""
+    시작한 때를, 일정이 하나뿐이면 cron 표현식을 함께 담는다. `judgment_tallies`는 삭제를
+    막는 실행 가운데 판정이 도는 것의 진행이다."""
 
     run_count: int
     baseline_count: int
@@ -291,6 +298,9 @@ class DeletionImpact:
     schedule_count: int
     schedule_cron: str | None
     blocking: tuple[EvaluationRun, ...]
+    judgment_tallies: Mapping[UUID, JudgmentTally] = field(
+        default_factory=dict[UUID, JudgmentTally]
+    )
 
 
 def set_fingerprint(query_fingerprints: Iterable[str]) -> str:

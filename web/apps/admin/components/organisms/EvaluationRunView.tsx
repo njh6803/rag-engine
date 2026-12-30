@@ -1,11 +1,11 @@
 // 평가 실행 하나의 본문(eval-screen 명세 "화면", 그려 둔 보드 going, waiting, canceled, failed). 상태마다 알리는 것과 그 평가의
-// 조건을 보인다. 끝까지 돈 평가의 결과는 결과 화면의 티켓이 짓고, 그 전까지는 적중률@5와 MRR만 보인다. 서버 요청은 모르고
-// 처리기로 받는다. 판정 줄은 판정의 티켓이 더한다.
+// 조건을 보인다. 끝까지 돈 평가는 결과 본문(`EvaluationResultView`)을 보인다. 머리의 ⋯ 메뉴는 상태에 따라 되는 것만 담는다
+// (대기 중과 도는 중에는 취소 단추만 둔다). 서버 요청은 모르고 처리기로 받는다. 판정 줄은 판정의 티켓이 더한다.
 
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
-import type { EvaluationRun } from "../../api/evaluations/runs";
+import type { EvaluationRun, RunQueryFilter } from "../../api/evaluations/runs";
 import {
   cancelledSentence,
   failureSentences,
@@ -14,12 +14,24 @@ import {
   queueSentences,
   startedSentence,
 } from "../../format/evaluationRuns";
+import type { ResultTab } from "../../format/evaluationResultAddress";
+import { headerSentence } from "../../format/evaluationResults";
 import { count, elapsed, monthDayTime } from "../../format/time";
 import { ProgressTrack } from "../molecules/ProgressTrack";
 import { RunBadge } from "../molecules/RunBadge";
+import { EvaluationMenu, type MenuItem } from "./EvaluationMenu";
+import { EvaluationResultView, type RunQueryRows } from "./EvaluationResultView";
 
 const CRUMB = "text-accent hover:text-text";
 const BOX = "flex flex-col gap-3 rounded-l border border-border bg-bg-raised p-4";
+
+/** 결과 본문의 탭과 거르기, 보이는 질의. 쓰는 쪽이 주소에 싣고 읽는다. */
+export interface ResultState {
+  readonly tab: ResultTab;
+  readonly filter: RunQueryFilter;
+  readonly rows: RunQueryRows;
+  readonly onTab: (tab: ResultTab, filter: RunQueryFilter) => void;
+}
 
 interface EvaluationRunViewProps {
   readonly run: EvaluationRun;
@@ -27,6 +39,13 @@ interface EvaluationRunViewProps {
   readonly now: Date;
   readonly onCancel: () => void;
   readonly onRestart: () => void;
+  readonly onSetBaseline: () => void;
+  /** 기준으로 정하는 요청이 가는 중이다. */
+  readonly baselinePending: boolean;
+  /** 끝난 평가의 결과 본문이 받는 것. 끝나지 않은 평가에서는 쓰지 않는다. */
+  readonly result: ResultState;
+  /** ⋯ 메뉴를 처음부터 연 채 그린다. 사진 비교의 견본이 쓴다. */
+  readonly menuOpen?: boolean | undefined;
 }
 
 function Waiting({ run }: { readonly run: EvaluationRun }) {
@@ -86,24 +105,6 @@ function Cancelled({ run }: { readonly run: EvaluationRun }) {
   );
 }
 
-function Finished({ run }: { readonly run: EvaluationRun }) {
-  const stages = run.metrics?.stages;
-  const metrics = stages?.["rerank"] ?? stages?.["fused"];
-  return (
-    <div className={BOX}>
-      <h2 className="text-body font-semibold">평가가 끝났습니다</h2>
-      {metrics === undefined ? null : (
-        <dl className="m-0 grid w-fit grid-cols-2 gap-x-6 gap-y-1 text-body">
-          <dt className="text-text-muted">적중률@5</dt>
-          <dd className="m-0 font-mono text-mono">{metrics.hit_at_5.toFixed(3)}</dd>
-          <dt className="text-text-muted">MRR</dt>
-          <dd className="m-0 font-mono text-mono">{metrics.mrr.toFixed(3)}</dd>
-        </dl>
-      )}
-    </div>
-  );
-}
-
 function State({ run, now }: { readonly run: EvaluationRun; readonly now: Date }) {
   switch (run.status) {
     case "queued":
@@ -120,8 +121,6 @@ function State({ run, now }: { readonly run: EvaluationRun; readonly now: Date }
         </Alert>
       );
     }
-    case "completed":
-      return <Finished run={run} />;
     default:
       return null;
   }
@@ -165,11 +164,36 @@ function Conditions({ run }: { readonly run: EvaluationRun }) {
   );
 }
 
-export function EvaluationRunView({ run, now, onCancel, onRestart }: EvaluationRunViewProps) {
+function menuItems(
+  run: EvaluationRun,
+  onRestart: () => void,
+  onSetBaseline: () => void,
+): readonly MenuItem[] {
+  const restart = { label: "같은 조건으로 다시 시작", onSelect: onRestart };
+  if (run.status === "completed") {
+    return run.is_baseline
+      ? [restart]
+      : [{ label: "기준 실행으로 정하기", onSelect: onSetBaseline }, restart];
+  }
+  return run.status === "cancelled" || run.status === "failed" ? [restart] : [];
+}
+
+export function EvaluationRunView({
+  run,
+  now,
+  onCancel,
+  onRestart,
+  onSetBaseline,
+  baselinePending,
+  result,
+  menuOpen = false,
+}: EvaluationRunViewProps) {
   const set = run.evaluation_set_name ?? "평가 세트";
   const base = run.knowledge_base_name ?? "지식베이스";
   const active = isActiveRun(run.status);
+  const completed = run.status === "completed";
   const stopped = run.status === "cancelled" || run.status === "failed";
+  const items = menuItems(run, onRestart, onSetBaseline);
   return (
     <>
       <nav aria-label="경로" className="flex flex-wrap items-center gap-2 text-small">
@@ -192,22 +216,47 @@ export function EvaluationRunView({ run, now, onCancel, onRestart }: EvaluationR
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-title wrap-anywhere">{set}</h1>
             <RunBadge status={run.status} />
+            {run.is_baseline ? (
+              <span className="inline-flex h-badge items-center rounded-s border border-border px-2 text-badge whitespace-nowrap text-text-muted">
+                기준 실행
+              </span>
+            ) : null}
           </div>
-          <p className="text-body text-text-muted">{`${base} 지식베이스에서 ${startedSentence(run.started_by, run.requested_at, run.status)}`}</p>
+          <p className="text-body text-text-muted">
+            {completed
+              ? headerSentence(run)
+              : `${base} 지식베이스에서 ${startedSentence(run.started_by, run.requested_at, run.status)}`}
+          </p>
         </div>
-        {active ? (
-          <Button variant="secondary" onClick={onCancel}>
-            평가 취소
-          </Button>
-        ) : null}
-        {stopped ? (
-          <Button variant="secondary" onClick={onRestart}>
-            같은 조건으로 다시 시작
-          </Button>
-        ) : null}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {active ? (
+            <Button variant="secondary" onClick={onCancel}>
+              평가 취소
+            </Button>
+          ) : null}
+          {stopped ? (
+            <Button variant="secondary" onClick={onRestart}>
+              같은 조건으로 다시 시작
+            </Button>
+          ) : null}
+          {completed && !run.is_baseline ? (
+            <Button variant="secondary" loading={baselinePending} onClick={onSetBaseline}>
+              기준 실행으로 정하기
+            </Button>
+          ) : null}
+          {items.length === 0 ? null : (
+            <EvaluationMenu label="이 실행의 동작" items={items} initiallyOpen={menuOpen} />
+          )}
+        </div>
       </header>
-      <State run={run} now={now} />
-      <Conditions run={run} />
+      {completed ? (
+        <EvaluationResultView run={run} {...result} />
+      ) : (
+        <>
+          <State run={run} now={now} />
+          <Conditions run={run} />
+        </>
+      )}
     </>
   );
 }

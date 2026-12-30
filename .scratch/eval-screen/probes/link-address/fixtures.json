@@ -1,0 +1,298 @@
+{
+  "me": {
+    "name": "kim.dev",
+    "tier": "system_admin",
+    "token_minutes": 5,
+    "max_upload_mb": 100
+  },
+  "run": {
+    "id": "0190f2c1-0000-7000-8005-2bae83d5d345",
+    "evaluation_set_id": "0190f2c1-0000-7000-8002-29a807a0e5a0",
+    "evaluation_set_name": "사내 규정 질의",
+    "knowledge_base_id": "0190f2c1-0000-7000-8000-86e0eb33b943",
+    "knowledge_base_name": "전사 지식",
+    "status": "completed",
+    "rerank": true,
+    "progress": {
+      "measured": 310,
+      "total": 310
+    },
+    "started_by": {
+      "kind": "schedule",
+      "name": "0 3 * * 1"
+    },
+    "requested_at": "2026-12-21T03:00:00.000Z",
+    "started_at": "2026-12-21T03:00:00.000Z",
+    "finished_at": "2026-12-21T03:41:00.000Z",
+    "cancelled_at": null,
+    "cancelled_by": null,
+    "evaluation_set_modified_at": "2026-12-09T17:32:00.000Z",
+    "evaluation_set_fingerprint": "지문",
+    "settings": {
+      "index_version_id": "0190f2c1-0000-7000-8006-02c18224fee4",
+      "index_version_number": 3,
+      "chunking": {
+        "strategy": "structure_first",
+        "max_tokens": 512,
+        "overlap_tokens": 64
+      },
+      "embedding_model": "bge-m3",
+      "reranker_enabled": true,
+      "reranker_model": "bge-reranker",
+      "min_score": null,
+      "candidates": 50
+    },
+    "changed_index_version_number": null,
+    "failure_code": null,
+    "not_started_reason": null,
+    "metrics": {
+      "stages": {
+        "vector": {
+          "queries": 306,
+          "hit_at_1": 0.661,
+          "hit_at_3": 0.781,
+          "hit_at_5": 0.781,
+          "hit_at_10": 0.944,
+          "mrr": 0.661,
+          "recall": 0.787,
+          "ndcg_at_10": 0.6950000000000001,
+          "ndcg_truncated": 0,
+          "expected_document_ratio_at_10": 0.412
+        },
+        "keyword": {
+          "queries": 306,
+          "hit_at_1": 0.607,
+          "hit_at_3": 0.735,
+          "hit_at_5": 0.735,
+          "hit_at_10": 0.944,
+          "mrr": 0.607,
+          "recall": 0.741,
+          "ndcg_at_10": 0.641,
+          "ndcg_truncated": 0,
+          "expected_document_ratio_at_10": 0.412
+        },
+        "fused": {
+          "queries": 306,
+          "hit_at_1": 0.724,
+          "hit_at_3": 0.856,
+          "hit_at_5": 0.856,
+          "hit_at_10": 0.9444444444444444,
+          "mrr": 0.724,
+          "recall": 0.862,
+          "ndcg_at_10": 0.758,
+          "ndcg_truncated": 0,
+          "expected_document_ratio_at_10": 0.412
+        },
+        "rerank": {
+          "queries": 306,
+          "hit_at_1": 0.792,
+          "hit_at_3": 0.915,
+          "hit_at_5": 0.915,
+          "hit_at_10": 0.9444444444444444,
+          "mrr": 0.792,
+          "recall": 0.921,
+          "ndcg_at_10": 0.8260000000000001,
+          "ndcg_truncated": 0,
+          "expected_document_ratio_at_10": 0.412
+        }
+      },
+      "styles": {
+        "sentence": {
+          "rerank": {
+            "queries": 184,
+            "hit_at_1": 0.812,
+            "hit_at_3": 0.929,
+            "hit_at_5": 0.929,
+            "hit_at_10": 0.9565217391304348,
+            "mrr": 0.812,
+            "recall": 0.935,
+            "ndcg_at_10": 0.8460000000000001,
+            "ndcg_truncated": 0,
+            "expected_document_ratio_at_10": 0.412
+          }
+        },
+        "keyword": {
+          "rerank": {
+            "queries": 122,
+            "hit_at_1": 0.762,
+            "hit_at_3": 0.893,
+            "hit_at_5": 0.893,
+            "hit_at_10": 0.9262295081967213,
+            "mrr": 0.762,
+            "recall": 0.899,
+            "ndcg_at_10": 0.796,
+            "ndcg_truncated": 0,
+            "expected_document_ratio_at_10": 0.412
+          }
+        }
+      },
+      "tags": {
+        "계약": {
+          "rerank": {
+            "queries": 51,
+            "hit_at_1": 0.731,
+            "hit_at_3": 0.863,
+            "hit_at_5": 0.863,
+            "hit_at_10": 0.9019607843137255,
+            "mrr": 0.731,
+            "recall": 0.869,
+            "ndcg_at_10": 0.765,
+            "ndcg_truncated": 0,
+            "expected_document_ratio_at_10": 0.412
+          }
+        },
+        "휴가": {
+          "rerank": {
+            "queries": 42,
+            "hit_at_1": 0.871,
+            "hit_at_3": 0.976,
+            "hit_at_5": 0.976,
+            "hit_at_10": 1,
+            "mrr": 0.871,
+            "recall": 0.982,
+            "ndcg_at_10": 0.905,
+            "ndcg_truncated": 0,
+            "expected_document_ratio_at_10": 0.412
+          }
+        }
+      },
+      "untagged": {
+        "rerank": {
+          "queries": 118,
+          "hit_at_1": 0.801,
+          "hit_at_3": 0.915,
+          "hit_at_5": 0.915,
+          "hit_at_10": 0.940677966101695,
+          "mrr": 0.801,
+          "recall": 0.921,
+          "ndcg_at_10": 0.8350000000000001,
+          "ndcg_truncated": 0,
+          "expected_document_ratio_at_10": 0.412
+        }
+      }
+    },
+    "is_baseline": false,
+    "baseline_comparison": {
+      "baseline_run_id": "0190f2c1-0000-7000-8005-0c62daa71c77",
+      "baseline_started_at": "2026-12-02T14:10:00.000Z",
+      "common_query_count": 302,
+      "baseline_stages": [
+        "vector",
+        "keyword",
+        "fused",
+        "rerank"
+      ],
+      "stages": {
+        "fused": {
+          "hit_at_1": 0,
+          "hit_at_3": 0,
+          "hit_at_5": 0.007,
+          "hit_at_10": 0,
+          "mrr": 0.004,
+          "recall": 0,
+          "ndcg_at_10": 0,
+          "expected_document_ratio_at_10": 0
+        },
+        "rerank": {
+          "hit_at_1": 0,
+          "hit_at_3": 0,
+          "hit_at_5": 0.013,
+          "hit_at_10": 0,
+          "mrr": 0.011,
+          "recall": 0,
+          "ndcg_at_10": 0,
+          "expected_document_ratio_at_10": 0
+        }
+      },
+      "evaluation_set_change": null
+    },
+    "queue": null,
+    "has_document_only_evidence": true,
+    "document_only_evidence_count": 1,
+    "missed_by_cause": {
+      "no_matching_chunk": 3,
+      "not_in_candidates": 5,
+      "lost_in_fusion": 2,
+      "lost_in_rerank": 7
+    },
+    "query_tags": [
+      "계약",
+      "휴가"
+    ],
+    "evaluation_set_changed": false
+  },
+  "listed": {
+    "id": "0190f2c1-0000-7000-8003-9399b5af54ff",
+    "evaluation_query_id": "0190f2c1-0000-7000-8003-9399b5af54ff",
+    "query": "재택근무 장비 지원 금액",
+    "style": "sentence",
+    "tags": [],
+    "outcome": "unevaluable",
+    "miss_cause": null,
+    "first_ranks": {},
+    "evidence": [
+      {
+        "kind": "document",
+        "source": "nas-policies",
+        "key": "policies/안내.docx",
+        "passage": null,
+        "page": null,
+        "document_id": null,
+        "problem": "document_deleted"
+      }
+    ]
+  },
+  "stored": {
+    "id": "0190f2c1-0000-7000-8003-9399b5af54ff",
+    "query": "재택근무 장비 지원 금액",
+    "style": "sentence",
+    "style_auto": false,
+    "tags": [],
+    "evidence": [
+      {
+        "kind": "document",
+        "source": "nas-policies",
+        "key": "policies/안내.docx",
+        "passage": null,
+        "page": null,
+        "document_id": "0190f2c1-0000-7000-8004-88671f96bcb6",
+        "problem": null
+      }
+    ]
+  },
+  "detail": {
+    "id": "0190f2c1-0000-7000-8002-29a807a0e5a0",
+    "name": "사내 규정 질의",
+    "description": "",
+    "modified_at": "2026-12-09T17:32:00.000Z",
+    "created_at": "2026-12-01T09:00:00.000Z",
+    "query_count": 1,
+    "tags": [],
+    "document_count": 0,
+    "needs_check": {
+      "query_count": 0,
+      "problems": [],
+      "knowledge_base": null
+    },
+    "knowledge_bases": [
+      {
+        "id": "0190f2c1-0000-7000-8000-86e0eb33b943",
+        "name": "전사 지식",
+        "current_version_number": 1,
+        "reranker_enabled": true,
+        "reindexing": false,
+        "document_count": 1
+      }
+    ],
+    "evaluation_runs_to_delete": {
+      "count": 0,
+      "baseline_count": 0,
+      "baseline_started_at": null
+    },
+    "evaluation_schedules_to_delete": {
+      "count": 0,
+      "schedule": null
+    },
+    "evaluation_blockers": []
+  }
+}

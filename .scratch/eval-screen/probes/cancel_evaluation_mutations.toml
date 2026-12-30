@@ -39,7 +39,7 @@ expect_output = ["DID NOT RAISE EvaluationInProgressError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/evaluation_runs.py"
-old = '''        if run.status in ACTIVE_RUN_STATUSES:
+old = '''        if run.status in ACTIVE_RUN_STATUSES or run.judgment.active:
             raise EvaluationInProgressError((run_id,))
         await transaction.evaluation_runs.delete(run_id)'''
 new = '''        await transaction.evaluation_runs.delete(run_id)'''
@@ -85,5 +85,5 @@ expect_output = ["At index 0 diff: ('queued', None, False, None)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/restore_touch.py"
-old = '''    WHERE kind = 'run_evaluation' AND status IN ('queued', 'running')'''
+old = '''    WHERE kind IN ('run_evaluation', 'judge_evaluation') AND status IN ('queued', 'running')'''
 new = '''    WHERE false'''

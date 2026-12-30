@@ -103,7 +103,13 @@ from rag_engine.domain.entities import (
     SyncRecord,
     Token,
 )
-from rag_engine.domain.errors import CopyFailureReason, ErrorCode
+from rag_engine.domain.errors import CopyFailureReason, ErrorCode, JudgeFailureCategory
+from rag_engine.domain.evaluation_judgments import (
+    JudgeIdentity,
+    JudgmentCandidate,
+    JudgmentStatus,
+    JudgmentTally,
+)
 from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter, QueryStyle
 from rag_engine.domain.evaluation_runs import (
     DeletionImpact,
@@ -123,6 +129,7 @@ from rag_engine.domain.evaluation_runs import (
     Starter,
 )
 from rag_engine.domain.evaluation_schedules import EvaluationSchedule
+from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import (
     DocumentText,
@@ -1212,12 +1219,22 @@ class JobQueue(Protocol):
         UUID는 옵션의 `run_id`에 담는다."""
         ...
 
+    async def enqueue_judgment(self, run_id: UUID, request_id: UUID, now: datetime) -> UUID:
+        """평가 실행 하나의 판정 작업(`judge_evaluation`)을 대기열에 넣고 작업자를 깨운 뒤 작업의
+        UUID를 낸다. 실행의 UUID는 옵션의 `run_id`에 담는다."""
+        ...
+
     async def fail_queued_evaluation_job(
-        self, run_id: UUID, code: ErrorCode, now: datetime
+        self,
+        run_id: UUID,
+        code: ErrorCode,
+        now: datetime,
+        *,
+        kind: JobKind = JobKind.RUN_EVALUATION,
     ) -> None:
-        """그 실행의 대기 중인 평가 작업을 `failed`와 그 오류 코드로 닫는다. 대기 작업이
-        없으면(도는 중이면) 아무것도 쓰지 않는다. 실행 행을 잠근 뒤 평가를 취소할 때
-        부른다."""
+        """그 실행의 대기 중인 평가 작업(`kind`가 판정이면 판정 작업)을 `failed`와 그 오류 코드로
+        닫는다. 대기 작업이 없으면(도는 중이면) 아무것도 쓰지 않는다. 실행 행을 잠근 뒤 평가나
+        판정을 취소할 때 부른다."""
         ...
 
     async def claim(
@@ -2039,8 +2056,17 @@ class EvaluationRunStore(Protocol):
         적는다."""
         ...
 
-    async def has_document_only_evidence(self, run_id: UUID) -> bool:
-        """질의 사본에 문서만 가리키는 기대 근거가 하나라도 있는지 본다."""
+    async def count_document_only_evidence(self, run_id: UUID) -> int:
+        """질의 사본에 든 기대 근거 가운데 문서만 가리키는 것의 수. 평가할 수 없음으로 남은 질의의
+        것은 지표에 들지 않아 세지 않는다. 아직 재지 않은 질의의 것은 센다."""
+        ...
+
+    async def list_query_tags(self, run_id: UUID) -> Sequence[str]:
+        """질의 사본에 쓰인 꼬리표를 겹침 없이 이름 순으로 낸다."""
+        ...
+
+    async def count_missed_by_cause(self, run_id: UUID) -> Mapping[MissCause, int]:
+        """놓친 질의를 떨어진 곳마다 센다. 놓친 질의가 없는 곳은 들지 않는다."""
         ...
 
     async def save_results(self, results: Mapping[UUID, QueryResult]) -> None:
@@ -2152,7 +2178,73 @@ class EvaluationRunStore(Protocol):
         """지금 도는 실행을 요청한 차례로 낸다."""
         ...
 
-    async def count_queue(self) -> QueueCounts: ...
+    async def count_queue(self) -> QueueCounts:
+        """설치 전체에서 지금 도는 평가와 판정의 수와 기다리는 수."""
+        ...
+
+    async def queue_judgment(self, run_id: UUID, job_id: UUID, identity: JudgeIdentity) -> None:
+        """판정을 대기로 적고 판정 작업의 UUID와 모델과 지시문의 버전을 적는다. 앞 판정의 까닭과
+        끝난 때는 비운다. 실행 행을 잠근 뒤 부른다."""
+        ...
+
+    async def clear_verdicts(self, run_id: UUID) -> None:
+        """조각의 줄에 적힌 판정값과 판정에서 뺀 표시를 모두 비운다. 실행 행을 잠근 뒤
+        부른다."""
+        ...
+
+    async def count_verdicts(self, run_id: UUID) -> int:
+        """판정값이 선 줄의 수. 판정에서 뺀 줄도 센다. 한 판정 작업이 도는 동안에는 줄지 않아, 그
+        시도가 새로 저장한 것이 있는지를 본다."""
+        ...
+
+    async def skip_judgment(self, run_id: UUID, reason: ErrorCode) -> None:
+        """걸어 둔 판정을 건너뜀으로 적고 까닭을 남긴다."""
+        ...
+
+    async def start_judgment(self, run_id: UUID) -> None:
+        """대기 중인 판정을 판정 중으로 바꾼다."""
+        ...
+
+    async def finish_judgment(
+        self,
+        run_id: UUID,
+        status: JudgmentStatus,
+        now: datetime,
+        *,
+        code: ErrorCode | None = None,
+        category: JudgeFailureCategory | None = None,
+    ) -> None:
+        """판정을 끝남, 실패, 멈춤 가운데 하나로 닫고 끝난 때와 까닭(`code`)과 갈래를 적는다.
+        실행 행을 잠근 뒤 부른다."""
+        ...
+
+    async def cancel_judgment(self, run_id: UUID, now: datetime) -> None:
+        """판정을 판정 취소됨으로 적고 작업의 UUID를 비운다. 실행 행을 잠근 뒤 부른다."""
+        ...
+
+    async def list_judgment_candidates(self, run_id: UUID) -> list[JudgmentCandidate]:
+        """평가할 수 있는 질의마다 마지막 단계의 위쪽 `JUDGED_RANKS`개 조각의 줄을 세트 안의 차례,
+        순위의 차례로 낸다. 조각의 글과 그 문서의 지금 모습을 담는다."""
+        ...
+
+    async def read_judgment_candidates(self, hit_ids: Collection[UUID]) -> list[JudgmentCandidate]:
+        """그 줄들을 지금 다시 읽는다. 요청을 보내기 바로 전에 글과 문서를 다시 보는 데 쓴다.
+        지워진 줄은 결과에 없다."""
+        ...
+
+    async def set_verdicts(self, verdicts: Mapping[UUID, bool]) -> None:
+        """조각의 줄마다 판정값을 적는다."""
+        ...
+
+    async def mark_judgment_exclusions(
+        self, excluded: Collection[UUID], included: Collection[UUID] = ()
+    ) -> None:
+        """`excluded`의 줄은 판정에서 뺀 것으로, `included`의 줄은 빼지 않은 것으로 적는다."""
+        ...
+
+    async def judgment_tallies(self, run_ids: Collection[UUID]) -> dict[UUID, JudgmentTally]:
+        """실행마다 판정의 진행과 참고 숫자의 재료. 판정할 조각이 없는 실행은 결과에 없다."""
+        ...
 
     async def lock_for_deletion(self, owner: RunOwner) -> list[EvaluationRun]:
         """세트나 지식베이스를 삭제하기 전에 딸린 일정 행과 실행 행을 각각 ID 순으로 `FOR UPDATE`로
@@ -2187,8 +2279,31 @@ class RerankScoreStore(Protocol):
         ...
 
 
+class JudgmentRecordStore(Protocol):
+    """판정의 기록(eval-screen 명세 "LLM 관련성 판정"). 질의의 글과 조각의 글은 sha256 지문으로만
+    가리키고 글은 담지 않는다. 모델과 지시문의 버전이 다르면 다른 기록이다. 잠금 순서 밖의 행이라,
+    열쇠의 순서로 고치고 지운 뒤에는 순서가 있는 행을 새로 잠그지 않는다."""
+
+    async def find(
+        self, identity: JudgeIdentity, keys: Collection[tuple[str, str]]
+    ) -> dict[tuple[str, str], bool]:
+        """(질의 지문, 조각 글 지문)마다 기록된 판정값을 낸다. 기록이 없는 열쇠는 결과에 없다."""
+        ...
+
+    async def save(
+        self, identity: JudgeIdentity, verdicts: Mapping[tuple[str, str], bool], used_at: datetime
+    ) -> None:
+        """열쇠마다 판정값을 적고 마지막으로 쓰인 때를 고친다. 열쇠의 순서로 쓴다."""
+        ...
+
+    async def delete_unused(self, used_before: datetime, limit: int) -> int:
+        """마지막으로 쓰인 때가 `used_before` 이전이거나 같은 기록을 `limit`개까지 지우고 수를
+        낸다."""
+        ...
+
+
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 열둘의 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 열셋의 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -2225,6 +2340,9 @@ class Transaction(Protocol):
 
     @property
     def rerank_scores(self) -> RerankScoreStore: ...
+
+    @property
+    def judgment_records(self) -> JudgmentRecordStore: ...
 
 
 class UnitOfWork(Protocol):

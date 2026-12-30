@@ -301,6 +301,11 @@ export function serveEvaluations(
             ],
           });
     }),
+    http.get(api("/admin/evaluation-sets/:set_id/queries/:query_id"), ({ params }) => {
+      const found = find(params["set_id"]);
+      const one = found?.queries.find((query) => query.id === params["query_id"]);
+      return one === undefined ? noQuery() : HttpResponse.json<EvaluationQuery>(one);
+    }),
     http.post(api("/admin/evaluation-sets/:set_id/queries"), async ({ request, params }) => {
       const body: unknown = await request.json();
       record(request, body);

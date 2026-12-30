@@ -203,6 +203,7 @@ async def _evaluation_round(
             schedule_id=schedule.id,
             request_id=request_id,
             now=now,
+            judge=schedule.judge,
         )
     else:
         status = RunStatus.NOT_STARTED if isinstance(reason, NotStartedReason) else RunStatus.FAILED

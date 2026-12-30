@@ -8,8 +8,8 @@
 - 백업 예약을 모두 끄고 다음 실행 시각을 비운다.
 - 대기 중이거나 도는 `backup` 작업을 닫는다. 이 백업을 만든 작업은 `succeeded`, 그 밖의 작업은
   `failed`와 `restore_cancelled`다.
-- 대기 중이거나 도는 평가와 그 작업을 `failed`와 `restore_cancelled`로 닫고, 실행에 끝난 때와
-  잰 수를 적는다. 평가의 표가 없는 옛 백업에서는 `eval_runs`를 건너뛴다.
+- 대기 중이거나 도는 평가와 판정, 그 작업을 `failed`와 `restore_cancelled`로 닫고, 평가 실행에
+  끝난 때와 잰 수를 적는다. 평가의 표가 없는 옛 백업에서는 `eval_runs`를 건너뛴다.
 - 평가 일정을 모두 끄고 다음 실행 시각을 비운다(eval-screen 명세 "복원과 백업"). 끈 일정의 짝 이름은
   세션 설정 `rag_engine.disabled_evaluation_schedules`에 JSON으로 두었다가 끝 문장이 찍는다. `DO`
   문장은 값을 돌려주지 못해서다. 평가의 표가 없는 옛 백업에서는 빈 목록이다.
@@ -49,6 +49,10 @@ BEGIN
                 WHERE queries.run_id = runs.id AND queries.outcome IS NOT NULL
             )
         WHERE status IN ('queued', 'running');
+        UPDATE public.eval_runs
+        SET judgment_status = 'failed', judgment_failure_code = 'restore_cancelled',
+            judgment_failure_category = NULL, judgment_finished_at = now()
+        WHERE judgment_status IN ('queued', 'running');
     END IF;
     IF to_regclass('public.eval_schedules') IS NOT NULL THEN
         WITH off AS (
@@ -117,7 +121,7 @@ closed_evaluation_jobs AS (
     UPDATE public.jobs
     SET status = 'failed', last_error_code = 'restore_cancelled', finished_at = now(),
         leased_until = NULL
-    WHERE kind = 'run_evaluation' AND status IN ('queued', 'running')
+    WHERE kind IN ('run_evaluation', 'judge_evaluation') AND status IN ('queued', 'running')
     RETURNING id
 )
 SELECT '{marker}' || json_build_object(

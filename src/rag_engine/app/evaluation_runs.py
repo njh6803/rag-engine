@@ -11,13 +11,16 @@
 잠그므로, 취소한 뒤에는 결과가 더 쌓이지 않는다. 작업 행은 작업자가 도는 중이면 작업자가 닫고,
 대기 중이면 취소하는 작업 단위가 닫는다.
 
+판정을 걸고 취소하는 요청(티켓 23)도 실행 행을 잠근 채 판정의 상태를 보고 바꾼다. 대기 중이거나
+도는 판정이 있는 실행은 삭제하지 못한다.
+
 기준으로 정하는 요청은 그 짝의 실행 행을 ID 순으로 잠근 채 표시를 옮긴다. 그래서 요청 둘이 겹쳐도
 기준은 하나이고, 날수 정리와 겹치면 먼저 잠근 쪽의 결과가 남는다. 실행 하나와 목록의 응답에는
 기준 실행과 견준 오르내림이 붙는다(`evaluation_comparison`).
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, auto
 from typing import Final
@@ -30,8 +33,14 @@ from rag_engine.app.evaluation_comparison import (
     baseline_comparisons,
     completed_run,
 )
-from rag_engine.domain.entities import KnowledgeBase
+from rag_engine.app.evaluation_judgments import judge_problem, queue_judgment
+from rag_engine.domain.entities import JobKind, KnowledgeBase
 from rag_engine.domain.errors import ErrorCode, EvaluationInProgressError, RequestError
+from rag_engine.domain.evaluation_judgments import (
+    JudgeIdentity,
+    JudgmentStatus,
+    JudgmentTally,
+)
 from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter
 from rag_engine.domain.evaluation_runs import (
     ACTIVE_RUN_STATUSES,
@@ -47,6 +56,7 @@ from rag_engine.domain.evaluation_runs import (
     Starter,
     set_fingerprint,
 )
+from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import LockMode, Transaction, UnitOfWork
@@ -78,6 +88,8 @@ class StartRequest:
     knowledge_base_id: UUID
     rerank: Rerank
     started_by: Starter
+    # 평가가 끝나면 LLM으로 판정할지.
+    judge: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +98,10 @@ class RunQueue:
 
     waiting_ahead: int
     running: tuple[EvaluationRun, ...]
+    # 지금 도는 것 가운데 판정의 진행.
+    judgment_tallies: Mapping[UUID, JudgmentTally] = field(
+        default_factory=dict[UUID, JudgmentTally]
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,13 +109,21 @@ class RunReport:
     """실행 하나와 그 실행을 읽을 때 함께 내는 것. `queue`는 대기 중인 실행에만 있다.
     `baseline_comparison`은 끝까지 돌았고 기준 실행이 따로 있을 때만 있다.
     `evaluation_set_changed`는 지금 세트의 지문이 시작할 때와 다른지이고, 지문을 적지 않은 실행은
-    `None`이다."""
+    `None`이다. `missed_by_cause`와 `query_tags`는 끝까지 돈 실행에만 있고 그 밖에는 비어 있다."""
 
     run: EvaluationRun
     queue: RunQueue | None
-    has_document_only_evidence: bool
+    document_only_evidence_count: int
+    missed_by_cause: Mapping[MissCause, int]
+    query_tags: Sequence[str]
     baseline_comparison: BaselineComparison | None
     evaluation_set_changed: bool | None
+    # 판정을 걸거나 건너뛴 적이 있는 실행의 진행과 참고 숫자의 재료.
+    judgment_tally: JudgmentTally = field(default_factory=JudgmentTally)
+
+    @property
+    def has_document_only_evidence(self) -> bool:
+        return self.document_only_evidence_count > 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,9 +141,11 @@ async def start_evaluation(
     reranker_installed: bool,
     request_id: UUID,
     now: datetime,
+    judge_configured: bool = False,
 ) -> UUID:
     """평가 하나를 대기열에 넣고 실행의 UUID를 낸다. 같은 짝에 대기 중이거나 도는 평가가 있어도
-    막지 않고 줄을 세운다."""
+    막지 않고 줄을 세운다. 판정까지 걸려는데 지식베이스가 허용하지 않거나 판정기가 설정되어 있지
+    않으면(`judge_configured`) 실행을 만들지 않고 거절한다."""
     async with unit_of_work.begin() as transaction:
         locked = await transaction.catalog.lock_knowledge_bases(
             [request.knowledge_base_id], LockMode.SHARE
@@ -137,6 +163,8 @@ async def start_evaluation(
         problem = start_problem(
             knowledge_base, queries, rerank=rerank, reranker_installed=reranker_installed
         )
+        if problem is None and request.judge:
+            problem = judge_problem(knowledge_base, judge_configured=judge_configured)
         if problem is not None:
             raise problem
         return await enqueue_run(
@@ -149,6 +177,7 @@ async def start_evaluation(
             schedule_id=None,
             request_id=request_id,
             now=now,
+            judge=request.judge,
         )
 
 
@@ -183,6 +212,7 @@ async def enqueue_run(
     schedule_id: UUID | None,
     request_id: UUID,
     now: datetime,
+    judge: bool = False,
 ) -> UUID:
     """세트의 사본을 담은 대기 중인 실행과 평가 작업을 넣고 실행의 UUID를 낸다. 부르는 쪽이
     지식베이스 행과 세트 행을 함께 읽는 잠금으로 잡고 `start_problem`을 지난 뒤에 부른다."""
@@ -200,6 +230,7 @@ async def enqueue_run(
         eval_set_modified_at=evaluation_set.modified_at,
         eval_set_fingerprint=set_fingerprint(query.fingerprint for query in queries),
         schedule_id=schedule_id,
+        judge=judge,
     )
     await transaction.evaluation_runs.add(
         run,
@@ -298,11 +329,56 @@ async def cancel_evaluation(
         return await _report(transaction, await _lock_run(transaction, run_id))
 
 
+async def start_evaluation_judgment(
+    unit_of_work: UnitOfWork,
+    run_id: UUID,
+    *,
+    identity: JudgeIdentity | None,
+    request_id: UUID,
+    now: datetime,
+) -> RunReport:
+    """끝까지 돈 평가에 판정을 걸고 그 실행을 낸다. `identity`는 설치의 판정기의 모델과 지시문의
+    버전 번호이고 설정되어 있지 않으면 `None`이다. 실행 행을 잠근 채 끝났는지, 지식베이스의 허용,
+    판정기, 이미 도는 판정을 차례로 본다."""
+    async with unit_of_work.begin() as transaction:
+        run = await _lock_run(transaction, run_id)
+        if run.status is not RunStatus.COMPLETED:
+            raise RequestError(ErrorCode.EVALUATION_NOT_COMPLETED, "끝까지 돌지 않은 평가다")
+        knowledge_base = await transaction.catalog.get_knowledge_base_by_id(run.knowledge_base_id)
+        if knowledge_base is None:
+            raise RuntimeError("평가 실행이 가리키는 지식베이스가 없다")
+        problem = judge_problem(knowledge_base, judge_configured=identity is not None)
+        if problem is not None or identity is None:
+            raise problem or RuntimeError("판정기가 없는데 거절하지 않았다")
+        if run.judgment.active:
+            raise RequestError(
+                ErrorCode.JUDGMENT_IN_PROGRESS, "대기 중이거나 도는 판정이 이미 있다"
+            )
+        await queue_judgment(transaction, run, identity, request_id=request_id, now=now)
+        return await _report(transaction, await _lock_run(transaction, run_id))
+
+
+async def cancel_evaluation_judgment(
+    unit_of_work: UnitOfWork, run_id: UUID, *, now: datetime
+) -> RunReport:
+    """대기 중이거나 도는 판정을 취소하고 그 실행을 낸다. 작업자가 멈춰 있어도 바로 취소됨이 된다.
+    받은 판정값은 남는다."""
+    async with unit_of_work.begin() as transaction:
+        run = await _lock_run(transaction, run_id)
+        if not run.judgment.active:
+            raise RequestError(ErrorCode.JUDGMENT_NOT_RUNNING, "대기 중이거나 도는 판정이 아니다")
+        await transaction.evaluation_runs.cancel_judgment(run_id, now)
+        await transaction.jobs.fail_queued_evaluation_job(
+            run_id, ErrorCode.EVALUATION_CANCELLED, now, kind=JobKind.JUDGE_EVALUATION
+        )
+        return await _report(transaction, await _lock_run(transaction, run_id))
+
+
 async def delete_evaluation_run(unit_of_work: UnitOfWork, run_id: UUID) -> None:
     """끝난 평가 실행 하나를 삭제한다. 기준 실행도 삭제한다(확인은 화면이 한다)."""
     async with unit_of_work.begin() as transaction:
         run = await _lock_run(transaction, run_id)
-        if run.status in ACTIVE_RUN_STATUSES:
+        if run.status in ACTIVE_RUN_STATUSES or run.judgment.active:
             raise EvaluationInProgressError((run_id,))
         await transaction.evaluation_runs.delete(run_id)
 
@@ -319,14 +395,28 @@ async def _report(transaction: Transaction, run: EvaluationRun) -> RunReport:
     return RunReport(
         run=run,
         queue=await _queue_of(transaction, run),
-        has_document_only_evidence=await transaction.evaluation_runs.has_document_only_evidence(
+        document_only_evidence_count=await transaction.evaluation_runs.count_document_only_evidence(
             run.id
         ),
+        missed_by_cause=await transaction.evaluation_runs.count_missed_by_cause(run.id)
+        if run.status is RunStatus.COMPLETED
+        else {},
+        query_tags=await transaction.evaluation_runs.list_query_tags(run.id)
+        if run.status is RunStatus.COMPLETED
+        else (),
         baseline_comparison=await baseline_comparison(transaction, run),
         evaluation_set_changed=None
         if fingerprint is None
         else await _differs_from_set(transaction, run.eval_set_id, fingerprint),
+        judgment_tally=await _tally_of(transaction, run),
     )
+
+
+async def _tally_of(transaction: Transaction, run: EvaluationRun) -> JudgmentTally:
+    if run.judgment.status is JudgmentStatus.NONE:
+        return JudgmentTally()
+    found = await transaction.evaluation_runs.judgment_tallies([run.id])
+    return found.get(run.id, JudgmentTally())
 
 
 async def _differs_from_set(transaction: Transaction, set_id: UUID, fingerprint: str) -> bool:
@@ -338,9 +428,13 @@ async def _differs_from_set(transaction: Transaction, set_id: UUID, fingerprint:
 async def _queue_of(transaction: Transaction, run: EvaluationRun) -> RunQueue | None:
     if run.status is not RunStatus.QUEUED:
         return None
+    running = tuple(await transaction.evaluation_runs.list_running())
     return RunQueue(
         waiting_ahead=await transaction.evaluation_runs.count_waiting_ahead(run),
-        running=tuple(await transaction.evaluation_runs.list_running()),
+        running=running,
+        judgment_tallies=await transaction.evaluation_runs.judgment_tallies(
+            [item.id for item in running if item.judgment.active]
+        ),
     )
 
 
