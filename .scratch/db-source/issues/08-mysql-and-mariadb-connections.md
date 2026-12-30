@@ -13,7 +13,7 @@
 - [ ] `compose.test.yml`에 MariaDB 서비스를 더하고, 검사 러너(`tools/run_checks.py`)가 PostgreSQL과 같은 방식으로 띄우며, 손으로 치는 시험은 `RAG_TEST_MARIADB_URL`로 주소를 받는다. CI의 `python` 잡에는 서비스 컨테이너로 더한다. 이미지와 주소가 두 곳에서 같은지를 `tests/tools/test_run_checks_database.py`가 함께 본다. `CLAUDE.md`의 검증 명령 줄과 `compose.test.yml`의 머리 주석도 고친다.
 - [ ] MariaDB의 원천 데이터베이스와 계정을 시험마다 따로 만들고 지우는 준비 코드를 둔다. 접속이나 도는 SQL 문을 세는 시험은 그 계정으로 붙은 것만 센다(명세 Testing Decisions. 선례 `tests/conftest.py`). PostgreSQL 쪽도 같은 모양으로 맞춘다.
 - [ ] `RAG_TEST_MARIADB_URL`이 없으면 MariaDB 시험이 건너뛰지 않고 실패하며, 실패의 글이 묶음을 띄우는 명령을 알려 준다(원칙 I).
-- [ ] CI의 `python` 잡이 제한 시간(25분) 안에 여유 있게 끝나는지 첫 실행의 시간을 PR 본문에 적는다.
+- [ ] CI의 `python` 잡이 제한 시간(35분) 안에 여유 있게 끝나는지 첫 실행의 시간을 PR 본문에 적는다.
 - [ ] `pymysql`을 forbidden 계약에 더하고 `CLAUDE.md`의 서드파티 수를 고친다. 이미지에 라이선스 글이 함께 남는지와 이미지 크기를 CI의 `image` 잡 출력으로 확인해 PR 본문에 적는다(ADR 0040 Consequences).
 - [ ] 설치 안내에 붙여 본 MariaDB의 버전을 적고, `docs/constitution/tech.md`의 데이터베이스와 테스트 칸을 고친다. 마이그레이션과 운영자가 손댈 것이 없으므로 PR 제목에 느낌표를 붙이지 않는다.
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
