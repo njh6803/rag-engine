@@ -42,7 +42,7 @@ from rag_engine.domain.entities import (
     Source,
     SourceKind,
 )
-from rag_engine.domain.errors import CopyFailureReason, ErrorCode, RequestError
+from rag_engine.domain.errors import CopyFailureReason, ErrorCode, RequestError, SearchCopyError
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.search_copy import CopyBlock, CopyCandidates, CopyQuery
 
@@ -664,6 +664,23 @@ async def test_조각이_없는_지식베이스라도_사본이_있으면_묻고
         await search.find("연차휴가")
 
     assert raised.value.block is CopyBlock.UNREACHABLE
+
+
+async def test_남은_시간을_다_쓰고_답을_못_받으면_닿지_못함이_아니라_시간_초과다(
+    search: _Search,
+) -> None:
+    await search.world.index("휴가.docx")
+    await search.world.drain()
+
+    async def outlast(answer: CopyCandidates) -> None:
+        await asyncio.sleep(2.1)
+        raise SearchCopyError(CopyFailureReason.UNREACHABLE)
+
+    search.copy.hooks = [outlast]
+    query = await search.query("연차휴가")
+
+    with pytest.raises(TimeoutError):
+        await search.run(query, deadline_in=2.0)
 
 
 async def test_검색의_시간_제한이_지나면_시간_초과다(search: _Search) -> None:

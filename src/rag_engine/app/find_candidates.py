@@ -109,8 +109,9 @@ async def find_candidates(
     매긴 것이고, `fused_rank`가 `query.candidates` 이하인 줄이 검색의 후보다. 물은 버전이 더는 현재
     버전이 아니면 `is_current`가 거짓이고 줄이 없다.
 
-    `deadline`은 이벤트 루프의 시각이고, 지나면 `TimeoutError`다. 사본에 물을 수 없으면
-    `CopyUnavailable`이다."""
+    `deadline`은 이벤트 루프의 시각이다. Qdrant에 묻기 전에 지났거나 묻다가 지나면
+    `TimeoutError`다. 데이터베이스를 읽는 시간은 이 값으로 끊지 않으므로, 검색 전체의 제한은
+    부르는 쪽이 `asyncio.timeout`으로 건다. 사본에 물을 수 없으면 `CopyUnavailable`이다."""
     async with deps.unit_of_work.begin() as transaction:
         members = {
             group.id

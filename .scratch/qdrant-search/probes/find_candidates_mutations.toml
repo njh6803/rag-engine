@@ -290,3 +290,13 @@ file = "src/rag_engine/app/find_candidates.py"
 old = '''                vector_score=vector_score,'''
 new = '''                vector_score=vector_rank,'''
 
+[[mutation]]
+name = "남은 시간을 다 쓰고 답을 못 받은 것을 닿지 못함으로 읽는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "남은_시간을_다_쓰고"]
+expect = "red"
+expect_output = ["CopyUnavailable: 검색 사본을 쓸 수 없다: unreachable"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''            raise TimeoutError from None'''
+new = '''            pass'''

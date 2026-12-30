@@ -1583,7 +1583,7 @@ class PostgresVectorIndex:
         copies = tables.search_copies
         marks = tables.search_copy_marks
         versions = tables.index_versions
-        # 물러난 버전의 사본 줄은 컬렉션을 지울 때까지 남으므로, 살아 있는 버전의 것만 읽는다.
+        # 물러난 버전의 사본 줄은 남아 있을 수 있으므로, 살아 있는 버전의 것만 읽는다.
         alive = sa.select(versions.c.id).where(
             versions.c.status.in_(
                 (IndexVersionStatus.BUILDING.value, IndexVersionStatus.CURRENT.value)
