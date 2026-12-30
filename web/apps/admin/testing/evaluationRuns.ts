@@ -5,7 +5,9 @@ import type {
   EvaluationPair,
   EvaluationPairDetail,
   EvaluationRun,
+  RunHit,
   RunQuery,
+  RunQueryDetail,
 } from "../api/evaluations/runs";
 import { aKnowledgeBaseId, anEvaluationId } from "./ids";
 
@@ -285,4 +287,27 @@ export function aBlocker(
     progress: { measured: 124, total: 310 },
     ...overrides,
   };
+}
+
+/** 질의 결과의 조각 하나. 기본은 지금 있는 문서의 조각이고 어느 단계에도 들지 않았다. */
+export function aRunHit(name: string, overrides: Partial<RunHit> = {}): RunHit {
+  return {
+    source: "nas-policies",
+    key: `policies/${name}.docx`,
+    document_name: `${name}.docx`,
+    section: ["제1장 총칙"],
+    text: `${name}의 조각 글`,
+    document_id: anEvaluationId("document", name),
+    stages: {},
+    matched_evidence: [],
+    ...overrides,
+  };
+}
+
+/** 질의 하나를 읽은 응답. 기본은 조각이 없는 찾은 질의다. */
+export function aRunQueryDetail(
+  name: string,
+  overrides: Partial<RunQueryDetail> = {},
+): RunQueryDetail {
+  return { ...aRunQuery(name), hits: [], ...overrides };
 }

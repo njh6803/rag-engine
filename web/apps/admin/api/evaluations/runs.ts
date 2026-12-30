@@ -22,6 +22,9 @@ export type EvaluationBlocker = components["schemas"]["EvaluationBlockerResponse
 export type StageMetrics = components["schemas"]["StageMetricsResponse"];
 /** 끝난 실행의 질의 하나. 조각의 글은 싣지 않는다. */
 export type RunQuery = components["schemas"]["EvaluationRunQueryResponse"];
+/** 질의 하나. 결과에 든 조각의 글과 단계마다의 순위를 함께 싣는다. */
+export type RunQueryDetail = components["schemas"]["EvaluationRunQueryDetailResponse"];
+export type RunHit = components["schemas"]["RunHitResponse"];
 export type RunOutcome = components["schemas"]["RunOutcome"];
 export type MissCause = components["schemas"]["MissCause"];
 export type RunsToDelete = components["schemas"]["EvaluationRunsToDeleteResponse"];
@@ -182,4 +185,40 @@ export async function readEvaluationRunQueries(
       return { rows, hasMore: found.length > PAGE_SIZE };
     }
   }
+}
+
+/** 한 번에 읽는 줄의 위 끝(관리 API 의 `limit` 상한). */
+const LARGEST_PAGE = 200;
+
+/** 거른 질의의 모든 줄. 앞 질의와 다음 질의를 알려고 읽는다. */
+export async function readAllEvaluationRunQueries(
+  runId: string,
+  filter: RunQueryFilter,
+): Promise<readonly RunQuery[]> {
+  const rows: RunQuery[] = [];
+  for (;;) {
+    const found = await readRunQueryPage(runId, filter, rows.at(-1)?.id, LARGEST_PAGE);
+    rows.push(...found);
+    if (found.length < LARGEST_PAGE) {
+      return rows;
+    }
+  }
+}
+
+/** 끝까지 돈 실행의 질의 하나. 없으면 404 `evaluation_query_not_found` 다. */
+export async function readEvaluationRunQuery(
+  runId: string,
+  runQueryId: string,
+): Promise<RunQueryDetail> {
+  const { data, error, response } = await adminClient()
+    .GET("/api/v1/admin/evaluation-runs/{run_id}/queries/{run_query_id}", {
+      params: { path: { run_id: runId, run_query_id: runQueryId } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
 }

@@ -9,14 +9,18 @@ import { useState } from "react";
 import { type Pages } from "../../../api/evaluations";
 import {
   type EvaluationRun,
+  readAllEvaluationRunQueries,
   readEvaluationPair,
   readEvaluationRunQueries,
+  readEvaluationRunQuery,
   type RunQuery,
+  type RunQueryDetail,
   type RunQueryFilter,
   setEvaluationBaseline,
 } from "../../../api/evaluations/runs";
 import { type RequestFailure } from "../../../api/failure";
 import { NO_RUN_FILTER } from "../../../format/evaluationResultAddress";
+import { type PolledRead, usePolledRead } from "../../usePolledRead";
 import { type GrowingRead, useEvaluationAction, useGrowingRead } from "./index";
 
 /** 끝난 실행의 거른 질의. `filter` 가 null 이면(질의를 보이지 않는 탭) 읽지 않는다. */
@@ -34,6 +38,32 @@ export function useRunQueries(
     ["evaluation-run-queries", runId, key],
     (pages) => readEvaluationRunQueries(runId, filter ?? NO_RUN_FILTER, pages),
     filter !== null,
+  );
+}
+
+/** 끝난 실행의 질의 하나와 그 조각의 글. */
+export function useRunQueryDetail(runId: string, queryId: string): PolledRead<RunQueryDetail> {
+  return usePolledRead(["evaluation-run-query", runId, queryId], () =>
+    readEvaluationRunQuery(runId, queryId),
+  );
+}
+
+/**
+ * 거른 질의의 모든 줄. 앞 질의와 다음 질의를 알려고 읽는다. 다른 읽는 화면처럼 30초마다 다시 읽어, 첫 읽기가 실패해도
+ * 저절로 되살아난다. `filter` 가 null 이면(아직 어느 목록인지 모르면) 읽지 않는다.
+ */
+export function useAllRunQueries(
+  runId: string,
+  filter: RunQueryFilter | null,
+): PolledRead<readonly RunQuery[]> {
+  const key =
+    filter === null
+      ? null
+      : [filter.outcome, filter.style, filter.tag, filter.untagged, filter.missCause];
+  return usePolledRead(
+    ["evaluation-run-query-list", runId, key],
+    () => readAllEvaluationRunQueries(runId, filter ?? NO_RUN_FILTER),
+    { enabled: filter !== null },
   );
 }
 

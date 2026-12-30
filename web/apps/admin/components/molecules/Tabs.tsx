@@ -9,6 +9,8 @@ export interface TabItem {
   readonly label: string;
   /** 이름 옆의 흐린 수. 탭의 이름에 함께 든다. */
   readonly count?: string;
+  /** 이름 아래 줄에 덧붙이는 말. 탭의 이름에 함께 든다. 있으면 탭이 두 줄이고 폭을 똑같이 나눈다. */
+  readonly note?: string;
 }
 
 interface TabsProps {
@@ -80,13 +82,19 @@ export function Tabs({ label, tabs, current, onSelect, scroll = false }: TabsPro
             onKeyDown={(event) => {
               move(event, index);
             }}
-            className={`h-control -mb-px flex items-center border-b-2 px-1 text-body focus-visible:outline-2 focus-visible:outline-focus-ring ${scroll ? "shrink-0 whitespace-nowrap focus-visible:-outline-offset-2 " : ""}${
+            className={`${tab.note === undefined ? "h-control items-center" : "min-w-0 flex-1 flex-col items-center py-1"} -mb-px flex border-b-2 px-1 text-body focus-visible:outline-2 focus-visible:outline-focus-ring ${scroll ? "shrink-0 whitespace-nowrap focus-visible:-outline-offset-2 " : ""}${
               selected
                 ? "border-accent font-medium text-text"
                 : "border-transparent text-text-muted hover:text-text"
             }`}
           >
             {tab.label}
+            {tab.note === undefined ? null : (
+              <>
+                {" "}
+                <span className="text-small font-regular text-text-muted">{tab.note}</span>
+              </>
+            )}
             {tab.count === undefined ? null : (
               <>
                 {" "}

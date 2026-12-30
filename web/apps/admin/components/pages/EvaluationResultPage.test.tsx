@@ -236,6 +236,18 @@ describe("놓친 질의", () => {
     ).toEqual(["3위", "10위 밖", "8위", "10위 밖", "리랭크에서 밀림"]);
   });
 
+  test("질의를 누르면 거르기를 주소에 싣고 그 질의의 화면으로 간다", async () => {
+    const run = aFinishedRun();
+    open(run, {}, "?tab=miss&miss_cause=lost_in_rerank");
+
+    const table = await screen.findByRole("table", { name: "놓친 질의" });
+    const link = within(table).getByRole("link", { name: "해외 출장 숙박비 상한" });
+    const found = QUERIES.find((query) => query.query === "해외 출장 숙박비 상한");
+    expect(link.getAttribute("href")).toBe(
+      `/evaluations/runs/${run.id}/queries/${found?.id ?? ""}?tab=miss&miss_cause=lost_in_rerank`,
+    );
+  });
+
   test("리랭크를 재지 않은 실행은 떨어진 곳이 셋이고 합칠 때 밀림의 설명이 다르다", async () => {
     const run = aFinishedRun({ rerank: false, missed_by_cause: { lost_in_fusion: 2 } });
     open(run, {}, "?tab=miss");
