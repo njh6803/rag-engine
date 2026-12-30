@@ -70,19 +70,49 @@ Critical·Major는 없고 Minor 4건이며 모두 맞다고 봤다.
 
 위 네 지적을 고친 뒤 평가 도구와 사본 표시 시험 361개, `pyright`, 변이 표 확인이 통과했다. 새 시험 3개는 고치기 전에 빨간 것을 봤다. 이 절을 담은 커밋은 pre-commit의 전체 검사를 지났다.
 
+## 이어받은 세션: dev 맞추기, PR, CI
+
+- 앞 세션은 멈추기 전에 `origin/dev`(`f8648f2e`)를 합친 커밋 `94e3240d`를 푸시했고 일지에는 적지 않았다. 이 세션이 보았을 때 dev는 그보다 나아가지 않았다.
+- 그 커밋에서 `ruff check`, `ruff format --check`, `pyright`, `lint-imports`, `tools/sibling_overlap.py`가 통과했다. 함께 고친 파일은 PR #337의 셋이다. 전체 시험은 `uv run pytest -q -n auto`로 10406개가 통과했다(22분 19초).
+- PR #339를 열었다. `94e3240d`에서 CI가 모두 초록이었고 claude-review의 지적은 없었다. CodeRabbit은 시간당 무료 한도에 걸려 리뷰하지 않았다.
+- `eval-fast`: 잡 전체는 272초였다(실행 52701292288). 사본 채우기는 마지막 색인 작업이 끝난 때부터 "검색 사본을 새로 채웠다(문서 46건)"까지 약 2초였다. 상한 20분은 고치지 않았다.
+
+## 회고
+
+후보 9개: 승인 5(모두 대기열, 이 세션에서 반영한 것 없음), 기각 4, 넘김 0.
+
+| 사건 | 판정과 근거 | 간 자리 |
+|---|---|---|
+| `wait_ci`가 시간당 한도로 리뷰가 없는 PR에서 다시 요청하라고 끝났다 | 승인. 열린 항목이 이미 처방한 사건 | `wait-ci-coderabbit-file-limit` 16회차 |
+| 첫 커밋이 전체 검사를 다 돈 뒤에야 변이 표 검사에서 멈췄다 | 승인. 열린 항목이 이미 처방한 사건 | `precommit-mutations-after-tests` 23회차 |
+| 시험 파일의 줄 번호 표지 둘이 이번 변경 전부터 어긋나 있었는데 커밋 검사가 알리지 않았다 | 승인. 변이 표가 낡아도 검사가 모르는 같은 갈래로 봤다 | `mutation-table-turns-green-unnoticed` 2회차 |
+| 커밋된 프로브 `probe_no_answer.py`가 바뀐 함수를 옛 인자로 불렀고 PR 직전 리뷰가 잡았다 | 승인. 검사로 옮길 수 있다. 더하는 것 | 새 항목 `probe-caller-breaks-on-signature-change` 1회차 |
+| 전체 시험을 한 프로세스로 돌렸다가 몇 분 뒤에 나눠 다시 돌렸다 | 승인. 더하는 것 | 새 항목 `full-suite-run-single-process` 1회차 |
+
+일지에만 남기는 것(기각):
+
+- 셀프 리뷰와 PR 직전 리뷰가 잡은 주석, 시험 설명, 독스트링의 지적: 리뷰가 제 몫을 했다.
+- 파이프 앞에 `pytest --collect-only`를 둔 호출: 이미 있는 훅이 그 자리에서 알렸다.
+- 세션 제목을 `self`로 바꾸는 호출이 거부됐다: 훅의 안내가 ID를 쓰는 길을 이미 적는다.
+- 앞 세션이 dev를 합친 사실이 일지에 없었다: 지시문이 알렸고 잃은 것이 없다.
+
 ## 다음
 
-계정을 바꾸기 위해 여기서 멈춘다(다른 세션이 사용자의 말로 전한 요청이다). PR을 열지 않았고 병합하지 않았다. 구현, 셀프 리뷰, PR 직전 리뷰의 반영까지 마쳤고 원격 브랜치 `feature/16-eval-tool-fills-qdrant`에 올린다. 답을 기다리던 질문, 예약 확인, PR 알림 구독은 없다. 회고(`retro`)는 돌리지 않았다.
+PR #339를 열었고 병합하지 않았다. 병합은 사용자에게 먼저 묻는다(이 세션의 지시문).
 
 남은 일:
 
-1. `git fetch origin` 뒤 `origin/dev`에 뒤처졌으면 합치고, 검증 명령과 `tools/sibling_overlap.py`를 지난다. 열린 PR #337이 `vector_index.py`, `ports.py`, `test_search_copy_marks.py`를, #335가 `ports.py`를, #333이 `README.md`를 함께 고친다(2026-12-30에 봤다).
-2. PR을 연다(초안 아님). 제목에 느낌표는 붙이지 않는다(마이그레이션, 설정, 계약이 바뀌지 않는다).
-3. PR 본문에 적을 것: `eval-fast`가 걸린 시간이 얼마나 늘었는지(CI를 본 뒤), `DOES_NOT_TOUCH_CHUNKS`에 새 포트 메서드의 등록 줄을 더한 것, 티켓 17이 `wait_for_documents`를 바꾸면 나중에 병합하는 쪽이 `index`를 맞춰야 하는 것, 색인 도중에 Qdrant가 죽으면 `--records write`의 기록이 버려지는 좁은 길.
-4. CI가 초록이면 티켓의 `eval-fast` 칸을 채우고(늘어난 시간이 잡의 상한 20분에 가까우면 상한과 까닭을 함께 고친다), `next-session` 스킬의 `merge.md`대로 병합한다.
+1. 이 일지를 실은 커밋의 CI를 `uv run python tools/wait_ci.py 339`로 확인한다.
+2. 사용자가 병합하라고 하면 `next-session` `merge.md`의 "워크트리에서 병합할 때" 1~3으로 병합하고(base가 dev다), dev 푸시의 CI를 본다. 그 뒤 `next-session` 순서 2로 다음 작업을 정한다.
+
+뒤의 작업으로 넘긴 것:
+
+- 티켓 17이 `wait_for_documents`를 반영 대기 표시까지 기다리게 바꾸면, 두 PR 가운데 나중에 병합하는 쪽이 평가 도구의 `index`를 맞춘다.
+- PR #337(티켓 15), #338(티켓 12), #341(티켓 13)이 `vector_index.py`, `ports.py`, `test_search_copy_marks.py`를 함께 고친다. 나중에 병합하는 쪽에서 글자 충돌이 날 수 있다.
+- PR #338은 대기열 `precommit-mutations-after-tests`의 승인 줄에도 23회차를 더했다. 나중에 병합하는 쪽이 두 줄을 합치고 회차를 하나 올린다.
 
 다음 세션의 시작 프롬프트:
 
 ```
-저장소 njh6803/rag-engine의 브랜치 feature/16-eval-tool-fills-qdrant를 이어받는다. docs/journal/2026-12-30-0231-16-eval-tool-fills-qdrant.md의 "다음"과 .scratch/qdrant-search/issues/16-eval-tool-fills-qdrant.md를 읽고, 남은 일(dev 맞추기, PR, CI 확인, 병합)을 한다. 구현과 리뷰는 다시 하지 않는다. 이번 요청 범위: PR과 병합까지.
+저장소 njh6803/rag-engine의 브랜치 feature/16-eval-tool-fills-qdrant를 이어받는다. docs/journal/2026-12-30-0231-16-eval-tool-fills-qdrant.md의 "다음"을 읽고 PR #339의 CI를 확인한 뒤, 병합할지 사용자에게 묻고 병합까지 마친다.
 ```
