@@ -722,6 +722,8 @@ V5를 고치다가 한 번 잘못 정했다. 처음에는 변환이 실패한 �
 
 2026-12-30에 다른 세션이 사용자의 지시라며 전한 말에 따라 여기서 멈췄다. 새 일을 시작하지 말고, 하던 일은 이어받을 수 있을 만큼만 정리하라는 것이었다. 그래서 명세를 다 쓰고 승인까지 받았지만 PR은 열지 않았다.
 
+같은 날 이 일지의 지시문으로 연 클라우드 세션이 아래 "남은 일"의 1을 하던 중에 다시 멈췄다. 그 세션을 연 세션이, 사용자가 저장한 뒤 보관하기로 정했다고 전했다. 그래서 dev를 합친 커밋까지만 올렸고 2부터는 손대지 않았다. 그 세션은 제 회고를 하지 않았다.
+
 ### 한 일
 
 - 명세 `.scratch/doc-permission/spec.md`를 다 썼다. 표시를 단 결정이 311개다. 사용자에게 물은 것 일곱에 모두 답을 받았고(위 "물은 것과 답"), 답을 기다리는 질문은 없다.
@@ -733,8 +735,8 @@ V5를 고치다가 한 번 잘못 정했다. 처음에는 변환이 실패한 �
 
 차례대로 한다.
 
-1. **dev와 맞춘다.** 이 브랜치의 바탕은 dev의 `48162e23`이다. dev가 나아갔으면 합친다. 열린 PR 333이 `.scratch/qdrant-search/plan.md`를, PR 337이 `.scratch/qdrant-search/issues/18-switch-search-to-qdrant.md`를 함께 고친다. 합친 뒤에는 명세 489행(오퍼레이션 95개)과 853행(읽은 커밋), 위 "준비"의 첫 줄이 아직 맞는지 본다.
-2. **대기열에 회차를 더한다.** 위 "회고"가 승인한 열셋이다. 수는 적기 직전에 dev와 열린 PR로 다시 센다. `review-fix-sentence-wrong-after-rule`은 PR 337도 같은 줄을 고치므로, 그 PR이 병합된 뒤에 더하면 충돌하지 않는다. 회고를 적은 뒤에 생긴 것도 둘 센다. 측정 스크립트가 든 커밋의 훅이 전체 시험을 돈 것(`probe-script-commit-full-pytest`)과, 명세를 담은 커밋에서 난 인용 경고(`check-quotes-verbatim-paste`. 화면 그림의 글이면 `check-quotes-html-corpus`)다. 다 더하면 회고의 첫 문단을 고친다.
+1. **dev와 맞춘다.** 합치기는 했고, 글을 맞추는 일이 남았다. 이어받은 세션이 dev의 `f8648f2e`(PR 335와 333의 커밋 둘)를 커밋 `ef20a4d4`로 합쳤다. 충돌은 없었고, 그 커밋의 훅이 전체 시험과 화면 검사까지 돌아 모두 통과했다(pytest 1,546초, 화면 검사 243초). dev가 그 뒤로 더 나아갔으면 다시 합친다. PR 337은 2026-12-30에 아직 열려 있었고 `.scratch/qdrant-search/issues/18-switch-search-to-qdrant.md`를 함께 고친다. 남은 것은 명세 489행(오퍼레이션 95개)과 853행(읽은 커밋), 위 "준비"의 첫 줄을 고치는 일이다. 합친 뒤 계약 파일의 오퍼레이션은 99개다(`openapi.json`의 `paths` 아래에서 HTTP 메서드 키를 세는 한 줄 명령으로 손으로 봤다. 같은 명령으로 `48162e23`의 파일은 95개였다). dev에서 바뀐 파일 44개의 이름을 명세가 백틱으로 적은 글자와 맞대니 `openapi.json`, `README.md`, `src/rag_engine/server/app.py` 셋이 걸렸다. 뒤의 둘은 바뀐 줄을 읽었다. `README.md`에는 사용 조건을 알리는 문단이 더해졌고, `src/rag_engine/server/app.py`에는 평가 짝의 라우터를 다는 네 줄이 더해졌다. 둘 다 명세가 근거로 든 사실을 바꾸지 않았다.
+2. **대기열에 회차를 더한다.** 위 "회고"가 승인한 열셋이다. 수는 적기 직전에 dev와 열린 PR로 다시 센다. `review-fix-sentence-wrong-after-rule`은 PR 337도 같은 줄을 고치므로, 그 PR이 병합된 뒤에 더하면 충돌하지 않는다. 회고를 적은 뒤에 생긴 것도 둘 센다. 측정 스크립트가 든 커밋의 훅이 전체 시험을 돈 것(`probe-script-commit-full-pytest`)과, 명세를 담은 커밋에서 난 인용 경고(`check-quotes-verbatim-paste`. 화면 그림의 글이면 `check-quotes-html-corpus`)다. 다 더하면 회고의 첫 문단을 고친다. 이어받은 세션이 dev를 합친 작업 트리에서 `uv run python tools/queue_open_rows.py`를 돌려 본 수는 회고의 수와 어긋나지 않았다. 회차 5 이상으로 나온 열한 항목 가운데 열은 회고가 적은 수보다 하나 적었고, `review-fix-sentence-wrong-after-rule`은 52였다. 나머지 둘(`guard-ticketed-after-the-opening`, `code-fact-copied-from-other-spec`)은 그 출력에 수가 나오지 않아 보지 못했다. 뒤에 생긴 둘이 갈 항목은 `probe-script-commit-full-pytest`가 28, `check-quotes-verbatim-paste`가 36, `check-quotes-html-corpus`가 12였다. PR 337이 고치는 대기열 파일은 넷이고(`git diff --stat origin/dev...origin/feature/15-qdrant-search-code-beside-current`로 손으로 봤다), 이 열다섯과 겹치는 것은 `review-fix-sentence-wrong-after-rule` 하나다.
 3. **`.scratch/db-source/spec.md`의 옛 말 둘을 고친다.** 609행과 654행이 doc-permission에 아직 명세가 없다고 적는다. 609행이 이 명세에 넘긴 것(그룹의 공개 범위가 맞지 않을 때 서버가 내는 오류 코드)은 `group_open_to_anyone`으로 정해졌다. 654행의 "티켓을 나누는 때"의 갈래는 그대로다.
 4. **인용 경고 78건을 본다.** 커밋 `380a7842`에서 났다(이 명세 28건, 이 일지 49건, `api-port-and-reader-token` 명세 1건). 커밋을 막는 경고는 아니고, 이 세션은 하나씩 보지 않았다. `uv run python tools/check_quotes.py --all-lines <파일>`로 다시 낼 수 있다.
 5. **PR을 연다.** 대상은 dev이고 티켓을 쓰지 않는 면제 PR이다. 본문은 아래 초안을 쓴다. `@@`로 묶은 자리 둘은 그때 채운다.
@@ -756,8 +758,8 @@ V5를 고치다가 한 번 잘못 정했다. 처음에는 변환이 실패한 �
 브랜치: claude/epic-mccarthy-kmxaar
 모델: next-session 결정표의 "명세" 줄의 값. 2의 잇는 지시문
 읽을 것: docs/journal/2026-12-29-2033-doc-permission-spec.md의 "회고"와 "다음"
-이어받을 상태: 명세, ADR 이력, 용어집, 측정은 이 브랜치에 모두 커밋했다. 남은 것은 대기열의 회차, db-source 명세의 옛 말 둘, 인용 경고 78건, PR이다
-확인할 선행 조건: dev가 48162e23에서 더 나아갔는지, 열린 PR 333과 337이 병합됐는지
+이어받을 상태: 명세, ADR 이력, 용어집, 측정은 이 브랜치에 모두 커밋했고 dev의 f8648f2e까지 합쳤다. 남은 것은 합친 뒤 명세의 글 맞추기, 대기열의 회차, db-source 명세의 옛 말 둘, 인용 경고 78건, PR이다
+확인할 선행 조건: dev가 f8648f2e에서 더 나아갔는지, 열린 PR 337이 병합됐는지
 이번 요청 범위: PR까지. 병합은 사용자에게 묻는다
 ```
 
