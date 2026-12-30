@@ -160,6 +160,10 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "delete_evaluation_run": _OPERATE_BY_ANY,
     "list_evaluation_run_queries": _OPERATE_BY_ANY,
     "get_evaluation_run_query": _OPERATE_BY_ANY,
+    "set_evaluation_baseline": _OPERATE_BY_ANY,
+    "list_evaluation_pairs": _OPERATE_BY_ANY,
+    "get_evaluation_pair": _OPERATE_BY_ANY,
+    "compare_evaluations": _OPERATE_BY_ANY,
 }
 
 # 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인).

@@ -3,13 +3,16 @@
 실행은 평가를 시작하는 요청을 받은 때의 세트 사본(`RunQuery`)을 가진다. 작업자가 돌기 시작할 때의
 지식베이스 설정(`RunSettings`)을 적고, 질의를 하나씩 재며 결과(`QueryResult`)를 저장하고, 끝나면
 지표의 요약(`RunMetrics`)을 적는다. 뒤에 세트나 지식베이스를 고쳐도 실행에 적힌 값은 남는다.
+
+평가 세트와 지식베이스의 짝(`RunPair`)마다 끝난 실행 하나를 기준 실행으로 정할 수 있고, 다른
+실행의 오르내림은 기준과 함께 든 질의로만 낸다.
 """
 
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import StrEnum
+from enum import Enum, StrEnum, auto
 from typing import Final
 from uuid import UUID
 
@@ -124,6 +127,15 @@ class RunQuery:
 
 
 @dataclass(frozen=True, slots=True)
+class ScoredQuery:
+    """질의 사본 하나에서 두 실행을 견줄 때 쓰는 것만 담은 것. 질의의 글과 기대 근거는 없다."""
+
+    id: UUID
+    fingerprint: str
+    result: QueryResult | None
+
+
+@dataclass(frozen=True, slots=True)
 class StagePlace:
     """조각이 한 단계의 순위에서 놓인 자리(1부터)와 그 단계의 점수."""
 
@@ -209,6 +221,27 @@ class EvaluationRun:
     metrics: RunMetrics | None = None
     query_count: int = 0
     measured_count: int = 0
+    is_baseline: bool = False
+    baseline_set_at: datetime | None = None
+
+
+class RerankScope(Enum):
+    """짝마다 가장 최근에 끝난 실행을 고를 때, 리랭크를 쟀는지로 좁히는 범위."""
+
+    ANY = auto()
+    WITHOUT_RERANK = auto()
+    WITH_RERANK = auto()
+
+
+@dataclass(frozen=True, slots=True)
+class RunPair:
+    """실행이 하나라도 있는 평가 세트와 지식베이스의 짝. 이름과 질의 수는 지금의 것이다."""
+
+    eval_set_id: UUID
+    knowledge_base_id: UUID
+    eval_set_name: str
+    knowledge_base_name: str
+    query_count: int
 
 
 @dataclass(frozen=True, slots=True)
