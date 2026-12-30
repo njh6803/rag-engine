@@ -10,13 +10,11 @@ expect_output = ["WaitStatus.TIMED_OUT: 2> != <WaitStatus.FINISHED: 1>"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/await_documents.py"
-old = '''    document = await transaction.documents.get(document_id)
-    if document is None or document.deleted_at is not None:
-        return False
+old = '''            if document is None or document.deleted_at is not None:
+                continue
 '''
-new = '''    document = await transaction.documents.get(document_id)
-    if document is None:
-        return False
+new = '''            if document is None:
+                continue
 '''
 
 [[mutation]]
@@ -27,9 +25,9 @@ expect_output = ["Right contains one more item: 1.0"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/await_documents.py"
-old = '''    return await transaction.jobs.has_active_job(document_id)
+old = '''            if await transaction.jobs.has_active_job(document_id):
 '''
-new = '''    return False
+new = '''            if False:
 '''
 
 [[mutation]]
@@ -217,9 +215,9 @@ expect_output = ["종료 코드가 0이다(거부된 파일이 있으면 1)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/ingest_command.py"
-old = '''    if rejected or (waited is not None and waited.failed):
+old = '''    if rejected or (waited is not None and (waited.failed or waited.copy_rejected)):
 '''
-new = '''    if waited is not None and waited.failed:
+new = '''    if waited is not None and (waited.failed or waited.copy_rejected):
 '''
 
 [[mutation]]

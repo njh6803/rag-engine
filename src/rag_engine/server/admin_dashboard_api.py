@@ -33,7 +33,12 @@ class DocumentTotalsResponse(BaseModel):
 
     total: int
     waiting: int = Field(description="받았고 색인 작업이 돌고 있지 않은 문서")
-    ingesting: int = Field(description="색인 작업이 돌고 있거나 볼 버전의 색인이 끝나지 않은 문서")
+    ingesting: int = Field(
+        description=(
+            "색인 작업이 돌고 있거나 볼 버전의 색인이 끝나지 않았거나, 색인은 성공했지만 검색"
+            " 사본에 반영되기를 기다리는 문서"
+        )
+    )
     indexed: int
     no_knowledge_base: int = Field(
         description="파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서"

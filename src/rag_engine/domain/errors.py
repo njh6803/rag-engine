@@ -12,6 +12,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
+from typing import Final
 from uuid import UUID
 
 from rag_engine.domain.evaluation_csv import CsvLineError
@@ -416,6 +417,11 @@ class CopyFailureReason(StrEnum):
     MISSING = "missing"  # 컬렉션이 없다
     INVALID = "invalid"  # 요청에 실은 값이 잘못됐다
     REJECTED = "rejected"  # 그 밖의 거절
+
+
+# 그 문서의 표시에만 적는 까닭. 다른 문서에서 만난 문서와 상관없는 까닭은 덮지 않고, 채우기만
+# 남긴 표시에 적혀도 문서를 '수집 중'으로 친다.
+DOCUMENT_COPY_REASONS: Final = frozenset({CopyFailureReason.INVALID, CopyFailureReason.REJECTED})
 
 
 class SearchCopyError(Exception):
