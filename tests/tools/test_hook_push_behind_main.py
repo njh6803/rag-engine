@@ -380,15 +380,21 @@ def test_fetch가_실패하면_재지_않는다(tmp_path: Path) -> None:
 
 
 def test_dev의_유무를_조회하다_시간을_넘기면_재지_않는다(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # 조회 실패를 dev 가 없다고 읽으면 main 으로 재서, dev 에는 최신인 브랜치를 잘못 막는다.
-    # 시간 제한을 git 이 뜨기도 전에 넘길 값으로 줄여, 조회가 반드시 시간을 넘기게 한다.
-    repo = behind_repository(tmp_path, ahead_on_main=1)
-    add_dev(repo, ahead=0)
-    monkeypatch.setattr("tools.hook_push_behind_main.GIT_TIMEOUT", 0.0001)
-    result = base_branch(str(repo), "chore/x")
+    # 제한을 짧게 줄이면 git 이 먼저 끝나 시간 초과가 나지 않을 수 있어, 예외를 직접 던진다.
+    seen: list[tuple[list[str], object]] = []
+
+    def stuck(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.append((args, kwargs.get("timeout")))
+        raise subprocess.TimeoutExpired(args, GIT_TIMEOUT)
+
+    monkeypatch.setattr(subprocess, "run", stuck)
+    result = base_branch("C:/this", "chore/x")
     assert result is None, f"dev 조회가 시간을 넘긴 뒤 고른 기준: {result}"
+    query = ["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/dev"]
+    assert seen == [(query, GIT_TIMEOUT)]
 
 
 def test_ref_state는_있음_없음_가르지_못함을_가른다(tmp_path: Path) -> None:
