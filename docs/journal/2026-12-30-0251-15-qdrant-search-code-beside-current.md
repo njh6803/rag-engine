@@ -92,7 +92,7 @@ Critical과 Major가 없었고 Minor가 셋이었다.
 | 낸 곳 | 판정 |
 |---|---|
 | CodeRabbit, `tests/app/test_find_candidates.py` (Minor): 검색 작업이 신호를 보내기 전에 실패하면 시험이 끝없이 기다린다 | 고쳤다. `_current_query`가 바로 예외를 내게 바꿔 넣으면, 고치기 전에는 그 시험이 60초 제한에 걸릴 때까지 끝나지 않았고(종료 코드 124), 고친 뒤에는 그 예외로 실패했다. 고친 파일의 시험 38개는 통과했다 |
-| claude-review, `vector_index.py` (Minor): 시험만 부르는 `explain_confirmed_chunks` 둘이 제품 어댑터에 있다 | 고치지 않는다. 같은 파일에 시험만 부르는 `explain_search`, `explain_search_generic`, `explain_diagnosis`가 이미 있다. 시험으로 옮기면 이 모듈의 비공개 함수를 시험이 쓰거나 공개해야 한다. "`_confirm_sql`의 모양이 바뀌면 조용히 어긋난다"는 부분은, 치환 목록에서 `chunk_ids`를 빼고 그 시험을 돌렸더니 `A value is required for bind parameter 'chunk_ids'`로 실패했다 |
+| claude-review, `vector_index.py` (Minor): 시험만 부르는 `explain_confirmed_chunks` 둘이 제품 어댑터에 있다 | 고치지 않는다. 같은 파일에 시험만 부르는 `explain_search`, `explain_search_generic`, `explain_diagnosis`가 이미 있다. 시험으로 옮기면 이 모듈의 비공개 함수를 시험이 쓰거나 공개해야 한다. "`_confirm_sql`의 모양이 바뀌면 조용히 어긋납니다"라는 부분은, 치환 목록에서 `chunk_ids`를 빼고 그 시험을 돌렸더니 `A value is required for bind parameter 'chunk_ids'`로 실패했다 |
 
 반영이 시험 하나의 기다림뿐이라 전체 셀프 리뷰는 다시 돌리지 않았다(`code-review` 6단계 5).
 
