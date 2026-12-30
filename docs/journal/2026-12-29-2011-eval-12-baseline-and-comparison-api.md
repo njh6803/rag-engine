@@ -137,6 +137,13 @@ pytest 프로세스 둘을 같은 테스트 데이터베이스에 겹쳐 돌렸�
 
 ## 다음
 
-- PR 335를 dev에 병합하고 다음 작업을 정한다(`.scratch/plan.md`의 프론티어).
+2026-12-30에 계정 전환을 위한 마무리 요청(다른 세션이 사용자의 말로 전한 것)을 받아, PR 335를 병합하지 않고 멈췄다. 이어받는 세션이 아래를 차례로 한다.
+
+1. PR 335의 최신 헤드에서 검사가 모두 통과했는지 본다. 멈출 때 헤드 `6608676f`는 `python`, `eval-fast`, `visual`이 도는 중이었고, CodeRabbit은 `neutral`(리뷰 없음), claude-review는 `success`였다. 이 절을 적은 커밋을 푸시해 검사가 다시 돈다.
+2. `dev`에 squash 병합한다. 사용자가 2026-12-30에 승인했다("그대로 두고 병합"). 승인한 질문에는 원격 브랜치 `feature/12-baseline-and-comparison-api` 삭제도 들어 있다. 병합 절차는 `.claude/skills/next-session/merge.md`와 `cloud.md`다.
+3. 병합 커밋의 `dev` 푸시 CI를 보고, 다음 작업을 정한다(`.scratch/plan.md`의 프론티어).
+
+남은 것:
+
 - 보류한 지적: `app/evaluation_pairs.py`의 `list_evaluation_pairs`가 기준을 두 번 읽는다. 한 번 읽은 기준을 `baseline_comparisons`에 넘기면 `has_baseline`과 견준 값이 어긋나지 않는다. 짝 목록의 화면을 짓거나 이 파일을 고치는 티켓에서 함께 한다.
 - 원격 브랜치 `feature/09-run-evaluation-on-worker`, `feature/10-cancel-resume-and-delete-runs`, `feature/11-store-and-erase-result-texts`가 남아 있다(이전 세션에서 삭제 푸시가 거부됐다).
