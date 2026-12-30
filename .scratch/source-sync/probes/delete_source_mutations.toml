@@ -40,8 +40,14 @@ expect_output = ["Extra items in the left set:"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''" JOIN sources s ON s.id = d.source_id AND s.deleted_at IS NULL"'''
-new = '''" JOIN sources s ON s.id = d.source_id"'''
+old = '''
+        " JOIN sources s ON s.id = d.source_id AND s.deleted_at IS NULL"
+        ") r ON true"
+'''
+new = '''
+        " JOIN sources s ON s.id = d.source_id"
+        ") r ON true"
+'''
 
 [[mutation]]
 name = "수집의 작업 단위가 원천 행을 공유 잠금으로 잡지 않는다"

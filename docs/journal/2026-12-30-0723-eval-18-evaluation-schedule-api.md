@@ -77,6 +77,7 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`coderabbit: command n
 - `dev`에 #343이 병합돼 대기열 항목 둘의 승인 줄이 충돌했다. `dev`의 줄 뒤에 다음 회차 번호로 붙였다.
 - claude-review 첫 회차는 지적이 없었다. 둘째 회차는 Minor 하나(cron 검증 오류를 바꾸는 함수가 세 벌)이고, 병합
   절차대로 보류하고 이유를 PR 코멘트에 적었다.
+- `dev`에 #337이 병합돼 `surface-tests-after-implementation`의 승인 줄이 한 번 더 충돌했고 같은 방법으로 풀었다.
 - CodeRabbit은 두 번 요청했고 두 번 모두 시간당 한도로 리뷰하지 않았다.
 
 ## 회고
@@ -86,7 +87,7 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`coderabbit: command n
 - 승인(회차). 코드를 바꿔 거짓이 된 문장을 같은 변경에서 고치지 않았다. `app/schedule_check.py` 머리 독스트링의 세 문장과
   `domain/errors.py`의 코드 수이고, 셀프 리뷰 표준 축이 냈다. 대기열 `decision-word-residue-after-fix`에 더한다(34회차).
 - 승인(회차). 서버 API의 시험을 구현보다 먼저 썼지만 구현 전에 돌리지 않았다. 원칙 I을 구현 때 어긴 사건이고 열린 항목이
-  처방한 일이다. 대기열 `surface-tests-after-implementation`에 더한다(21회차).
+  처방한 일이다. 대기열 `surface-tests-after-implementation`에 더한다(22회차).
 - 승인(회차). `bug-perf-review`의 보고를 받은 턴에 일지로 옮기지 않았고, 컨텍스트 압축 뒤 요약으로 옮겼다. 대기열
   `review-report-journal-lag`에 더한다(37회차).
 - 승인(PR 뒤에 더함). `python` 잡이 25분 제한에 걸려 취소됐다. 15분에서 25분으로 올려 닫은 `python-job-timeout-thin-margin`이
