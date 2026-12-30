@@ -67,6 +67,7 @@ from uuid import UUID
 from rag_engine.app.built_versions import built_version_ids
 from rag_engine.app.copy_report import CopyDeps, CopyReport
 from rag_engine.app.create_backup import CreateBackupDeps
+from rag_engine.app.eval_judgments import RETRY_DELAY_SECONDS
 from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.index_copy import (
     Inserted,
@@ -120,6 +121,7 @@ from rag_engine.domain.entities import (
     StoredChunk,
 )
 from rag_engine.domain.errors import ErrorCode, PermanentFailure, TransientFailure
+from rag_engine.domain.evaluation_judgments import JudgeIdentity
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.parsing import ParseRunner, ParserVersion
 from rag_engine.domain.ports import (
@@ -179,8 +181,12 @@ class IndexDocumentDeps:
     # 못한다.
     evaluation: EvaluationTools | None = None
     # 검색 평가의 관련성 판정기. 설치에 판정기의 설정 셋이 모두 있을 때만 작업자의 조립이 채운다.
-    # 부르는 작업은 eval-screen 티켓 23이 짓고, 그 전에는 아무 작업도 부르지 않는다.
+    # 판정 작업이 부른다.
     judge: RelevanceJudge | None = None
+    # 그 판정기의 모델과 지시문의 버전 번호. `judge`와 함께 있거나 함께 없다.
+    judge_identity: JudgeIdentity | None = None
+    # 일시 실패한 판정 요청을 다시 보내기 전 기다림의 처음 값(초).
+    judge_retry_delay_seconds: float = RETRY_DELAY_SECONDS
 
 
 @dataclass(frozen=True, slots=True)

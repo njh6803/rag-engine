@@ -29,7 +29,7 @@ from rag_engine.domain.evaluation_runs import (
     StarterKind,
     set_fingerprint,
 )
-from rag_engine.domain.evaluation_scores import QueryScore
+from rag_engine.domain.evaluation_scores import MissCause, QueryScore
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import UnitOfWork
 
@@ -45,6 +45,7 @@ class Seeded:
     rank: int | None = 1
     ranks: Mapping[str, int | None] = field(default_factory=dict[str, int | None])
     unevaluable: bool = False
+    miss_cause: MissCause | None = None
     style: QueryStyle = QueryStyle.SENTENCE
     tags: tuple[str, ...] = ()
 
@@ -93,7 +94,11 @@ def _result(query: Seeded, stages: Sequence[str]) -> QueryResult:
         return QueryResult(RunOutcome.UNEVALUABLE)
     scores = {stage: _score(query.ranks.get(stage, query.rank)) for stage in stages}
     found = scores[stages[-1]].first_rank is not None
-    return QueryResult(RunOutcome.FOUND if found else RunOutcome.MISSED, scores=scores)
+    return QueryResult(
+        RunOutcome.FOUND if found else RunOutcome.MISSED,
+        miss_cause=None if found else query.miss_cause,
+        scores=scores,
+    )
 
 
 def _metrics(results: Sequence[QueryResult], stages: Sequence[str]) -> RunMetrics:

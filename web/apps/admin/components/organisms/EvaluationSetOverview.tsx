@@ -1,5 +1,5 @@
 // 평가 세트 하나의 화면 위쪽(eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set). 경로, 이름과 설명과 수정한 때, CSV
-// 단추와 ⋯ 메뉴,
+// 단추와 "평가 시작"(그 세트를 골라 둔 시작 창), ⋯ 메뉴,
 // "확인 필요" 알림, "문서가 든 지식베이스" 표다. 그림의 "최근 평가" 칸은 짝 화면을 짓는 티켓이 더한다. 서버 요청은
 // 모르고 처리기로 받는다.
 
@@ -22,6 +22,8 @@ interface EvaluationSetOverviewProps {
   readonly set: EvaluationSetDetail;
   /** 메뉴를 처음부터 연 채 그린다. 사진 비교의 견본이 쓴다. */
   readonly menuOpen?: boolean;
+  /** 이 세트를 골라 둔 평가 시작 창을 연다. */
+  readonly onStart: () => void;
   readonly onUploadAgain: () => void;
   readonly onRename: () => void;
   readonly onDelete: () => void;
@@ -76,6 +78,7 @@ function Coverage({ set }: { readonly set: EvaluationSetDetail }) {
 export function EvaluationSetOverview({
   set,
   menuOpen = false,
+  onStart,
   onUploadAgain,
   onRename,
   onDelete,
@@ -112,6 +115,9 @@ export function EvaluationSetOverview({
             </DownloadLink>
             <Button variant="secondary" onClick={onUploadAgain}>
               CSV 다시 올리기
+            </Button>
+            <Button variant="primary" onClick={onStart}>
+              평가 시작
             </Button>
             <EvaluationMenu
               label="평가 세트 동작"

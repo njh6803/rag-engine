@@ -255,12 +255,16 @@ async def completed_run(transaction: Transaction, run_id: UUID) -> EvaluationRun
 
 
 async def baseline_comparisons(
-    transaction: Transaction, runs: Sequence[EvaluationRun]
+    transaction: Transaction,
+    runs: Sequence[EvaluationRun],
+    *,
+    baselines: Sequence[EvaluationRun] | None = None,
 ) -> dict[UUID, BaselineComparison]:
     """목록용. 실행의 UUID마다 그 짝의 기준 실행과 견준 것을 낸다. 끝까지 돌지 않은 실행, 기준
     실행 자신, 기준이 없는 짝의 실행은 결과에 없다. 저장한 채점 재료만 읽으므로 참고 단계의 차이는
-    없다."""
-    targets = await _with_baselines(transaction, runs)
+    없다. 이미 읽은 기준 실행이 있으면 `baselines`로 넘긴다. 다시 읽으면 그 사이에 기준이 바뀌어
+    함께 내는 "기준 실행이 있는지"와 어긋난다."""
+    targets = await _with_baselines(transaction, runs, baselines)
     if not targets:
         return {}
     scored = await transaction.evaluation_runs.list_scored_queries(
@@ -360,19 +364,20 @@ def _matched[Q: Scored](
 
 
 async def _with_baselines(
-    transaction: Transaction, runs: Sequence[EvaluationRun]
+    transaction: Transaction,
+    runs: Sequence[EvaluationRun],
+    known: Sequence[EvaluationRun] | None = None,
 ) -> list[tuple[EvaluationRun, EvaluationRun]]:
     """견줄 (실행, 그 짝의 기준 실행)."""
     # 읽을 때 기준이던 실행은 뺀다. 그새 기준이 바뀌면 기준이라고 낸 응답에 견준 것이 붙는다.
     completed = [run for run in runs if run.status is RunStatus.COMPLETED and not run.is_baseline]
     if not completed:
         return []
-    baselines = {
-        pair_of(baseline): baseline
-        for baseline in await transaction.evaluation_runs.list_baselines(
+    if known is None:
+        known = await transaction.evaluation_runs.list_baselines(
             {pair_of(run) for run in completed}
         )
-    }
+    baselines = {pair_of(baseline): baseline for baseline in known}
     return [
         (run, baseline)
         for run in completed

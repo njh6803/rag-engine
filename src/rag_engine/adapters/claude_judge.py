@@ -8,9 +8,10 @@
 
 실패는 포트의 약속대로 올린다. 연결 실패와 시간 초과, 408, 409, 429, 5xx(529 포함)는
 `TransientFailure`(`judge_unavailable`)이고 그 밖의 상태 코드(인증, 권한, 요청 오류), 거절, 길이
-한도에서 잘린 응답, 읽을 수 없는 응답은 `PermanentFailure`(`judge_rejected`)다. 다시 하는 일은
-호출하는 쪽의 몫이라 SDK의 자체 재시도는 끈다(`max_retries=0`). 켜 두면 호출하는 쪽이 센 횟수보다
-요청이 많이 나간다.
+한도에서 잘린 응답, 읽을 수 없는 응답은 `PermanentFailure`(`judge_rejected`)다. 두 실패는 판정
+작업이 실행에 적는 갈래(답 없음, 인증 실패, 사용 한도 초과, 그 밖의 거절)를 함께 든다. 다시 하는
+일은 호출하는 쪽의 몫이라 SDK의 자체 재시도는 끈다(`max_retries=0`). 켜 두면 호출하는 쪽이 센
+횟수보다 요청이 많이 나간다.
 
 비밀. SDK는 서버가 보낸 오류의 본문을 예외 메시지에 싣고, `anthropic` 로거는 DEBUG 수준에서 요청의
 본문(질의와 조각의 글)을 찍는다(설치된 `anthropic`의 `_base_client.py`와 `_utils/_logs.py`를
@@ -41,7 +42,7 @@ from anthropic.types import Message
 
 from rag_engine.adapters.judge_settings import JudgeSettings
 from rag_engine.domain.entities import JsonValue
-from rag_engine.domain.errors import ErrorCode, PermanentFailure, TransientFailure
+from rag_engine.domain.errors import JudgeFailureCategory, JudgeRejected, JudgeUnavailable
 
 PROMPT_VERSION: Final = 1
 INSTRUCTION: Final = (
@@ -65,6 +66,9 @@ _TIMEOUT_SECONDS: Final = 120.0
 # SDK가 자체 재시도에서 재시도 대상으로 보는 것과 같다(`anthropic/_base_client.py`의
 # `_should_retry`).
 _RETRYABLE_STATUSES: Final = frozenset({408, 409, 429})
+# 갈래를 가르는 상태 코드. 402(결제)와 429(요청 한도)는 사용 한도 초과다.
+_AUTHENTICATION_STATUSES: Final = frozenset({401, 403})
+_USAGE_LIMIT_STATUSES: Final = frozenset({402, 429})
 # 요청과 응답을 INFO나 DEBUG 수준에서 찍는 로거들이다. 설치된 SDK 2.8.0은 `httpx`와 `httpcore`가
 # 아니라 `httpx2`와 `httpcore2`를 쓴다(`anthropic/_utils/_logs.py`, `httpx2/_client.py`).
 #
@@ -102,42 +106,54 @@ class ClaudeRelevanceJudge:
                 output_config={"format": {"type": "json_schema", "schema": RESPONSE_SCHEMA}},
             )
         except anthropic.APIConnectionError:
-            raise TransientFailure(
-                ErrorCode.JUDGE_UNAVAILABLE, "판정기에 연결하지 못했다(연결 실패나 시간 초과)"
+            raise JudgeUnavailable(
+                JudgeFailureCategory.NO_RESPONSE,
+                "판정기에 연결하지 못했다(연결 실패나 시간 초과)",
             ) from None
         except anthropic.APIStatusError as error:
             status = error.status_code
             if status in _RETRYABLE_STATUSES or status >= 500:
-                raise TransientFailure(
-                    ErrorCode.JUDGE_UNAVAILABLE,
+                raise JudgeUnavailable(
+                    _category(status, JudgeFailureCategory.NO_RESPONSE),
                     f"판정기가 일시적으로 요청을 받지 못했다(HTTP {status})",
                 ) from None
-            raise PermanentFailure(
-                ErrorCode.JUDGE_REJECTED, f"판정기가 요청을 거절했다(HTTP {status})"
+            raise JudgeRejected(
+                _category(status, JudgeFailureCategory.OTHER_REJECTION),
+                f"판정기가 요청을 거절했다(HTTP {status})",
             ) from None
         except anthropic.AnthropicError:
-            raise PermanentFailure(ErrorCode.JUDGE_REJECTED, "판정기를 부르지 못했다") from None
+            raise _rejected("판정기를 부르지 못했다") from None
         return _verdict(response)
 
     async def aclose(self) -> None:
         await self._client.close()
 
 
+def _category(status: int, fallback: JudgeFailureCategory) -> JudgeFailureCategory:
+    if status in _AUTHENTICATION_STATUSES:
+        return JudgeFailureCategory.AUTHENTICATION
+    if status in _USAGE_LIMIT_STATUSES:
+        return JudgeFailureCategory.USAGE_LIMIT
+    return fallback
+
+
+def _rejected(message: str) -> JudgeRejected:
+    return JudgeRejected(JudgeFailureCategory.OTHER_REJECTION, message)
+
+
 def _verdict(response: Message) -> bool:
     if response.stop_reason == "refusal":
-        raise PermanentFailure(ErrorCode.JUDGE_REJECTED, "판정기가 이 쌍의 판정을 거절했다")
+        raise _rejected("판정기가 이 쌍의 판정을 거절했다")
     if response.stop_reason == "max_tokens":
-        raise PermanentFailure(
-            ErrorCode.JUDGE_REJECTED, "판정기의 응답이 길이 한도에서 잘렸다. 한도를 늘린다"
-        )
+        raise _rejected("판정기의 응답이 길이 한도에서 잘렸다. 한도를 늘린다")
     texts = [block.text for block in response.content if block.type == "text"]
     try:
         value: JsonValue = json.loads("".join(texts))
     except json.JSONDecodeError:
-        raise PermanentFailure(ErrorCode.JUDGE_REJECTED, _UNREADABLE) from None
+        raise _rejected(_UNREADABLE) from None
     if not isinstance(value, dict):
-        raise PermanentFailure(ErrorCode.JUDGE_REJECTED, _UNREADABLE)
+        raise _rejected(_UNREADABLE)
     relevant = value.get("relevant")
     if not isinstance(relevant, bool):
-        raise PermanentFailure(ErrorCode.JUDGE_REJECTED, _UNREADABLE)
+        raise _rejected(_UNREADABLE)
     return relevant

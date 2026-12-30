@@ -198,6 +198,12 @@ export function minScoreFieldText(value: number): string {
   return plain.includes("e") ? value.toFixed(20).replace(/0+$/u, "") : plain;
 }
 
+/** 최소 점수를 읽는 자리의 글. 소수 둘째 자리로 맞추되, 저장된 값이 더 세밀하면 잘라 내지 않는다. */
+export function minScoreText(value: number): string {
+  const rounded = value.toFixed(2);
+  return Number(rounded) === value ? rounded : minScoreFieldText(value);
+}
+
 /** 청킹 세 값의 요청 본문. */
 type ChunkingBody = NonNullable<UpdateKnowledgeBaseBody["chunking"]>;
 

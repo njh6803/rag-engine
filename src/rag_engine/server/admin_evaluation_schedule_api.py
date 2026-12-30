@@ -40,7 +40,18 @@ _CREATE_PROBLEMS: dict[int | str, dict[str, object]] = {
     },
     409: {
         "model": ProblemDetails,
-        "description": "그 평가 세트와 지식베이스에 일정이 이미 있다(`evaluation_schedule_exists`)",
+        "description": "그 평가 세트와 지식베이스에 일정이 이미 있다"
+        "(`evaluation_schedule_exists`). 판정을 켤 때는 지식베이스가 LLM으로 내보내기를 허용하지 "
+        "않거나"
+        "(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`)",
+    },
+}
+_UPDATE_PROBLEMS: dict[int | str, dict[str, object]] = {
+    **_NOT_FOUND,
+    409: {
+        "model": ProblemDetails,
+        "description": "판정을 새로 켜는데 지식베이스가 LLM으로 내보내기를 허용하지 않거나"
+        "(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`)",
     },
 }
 
@@ -58,6 +69,7 @@ _SCHEDULE_DESCRIPTION = (
     "일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다"
 )
 _RERANK_DESCRIPTION = "회차가 리랭크 뒤까지 잴지"
+_JUDGE_DESCRIPTION = "회차의 평가가 끝나면 LLM으로 관련성을 판정할지"
 _THRESHOLD_DESCRIPTION = (
     "알리는 하락 폭. 적중률@5나 MRR이 기준 실행보다 얼마나 내려간 것을 떨어짐으로 볼지다. 0보다 "
     "크고 1 이하이며 소수 셋째 자리까지다"
@@ -81,6 +93,7 @@ class CreateEvaluationScheduleRequest(BaseModel):
     drop_threshold: DropThreshold = Field(
         default=float(DEFAULT_DROP_THRESHOLD), description=_THRESHOLD_DESCRIPTION
     )
+    judge: bool = Field(default=False, strict=True, description=_JUDGE_DESCRIPTION)
 
     def rerank_choice(self) -> Rerank:
         if self.rerank is None:
@@ -99,6 +112,7 @@ class UpdateEvaluationScheduleRequest(BaseModel):
     enabled: bool | None = Field(
         default=None, strict=True, description="켜거나 끈다. 끄면 다음 실행 시각이 빈다"
     )
+    judge: bool | None = Field(default=None, strict=True, description=_JUDGE_DESCRIPTION)
 
 
 class EvaluationSchedulePreviewRequest(BaseModel):
@@ -133,12 +147,13 @@ def build_admin_evaluation_schedule_router(
             rerank=body.rerank_choice(),
             drop_threshold=Decimal(repr(body.drop_threshold)),
             now=clock(),
+            judge=Switch.ON if body.judge else Switch.OFF,
         )
         return EvaluationScheduleResponse.of(created)
 
     @router.patch(
         "/evaluation-schedules/{schedule_id}",
-        responses=_NOT_FOUND,
+        responses=_UPDATE_PROBLEMS,
         operation_id="update_evaluation_schedule",
     )
     async def update(
@@ -152,6 +167,7 @@ def build_admin_evaluation_schedule_router(
             if body.drop_threshold is None
             else Decimal(repr(body.drop_threshold)),
             enabled=Switch.of(body.enabled),
+            judge=Switch.of(body.judge),
             now=clock(),
         )
         return EvaluationScheduleResponse.of(changed)

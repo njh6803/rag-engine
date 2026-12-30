@@ -9,6 +9,10 @@
 `PUT /evaluation-runs/{run_id}/baseline`은 끝까지 돈 실행을 그 짝의 기준 실행으로 정한다. 실행
 하나와 목록의 응답에는 기준 실행과 견준 오르내림이 붙는다.
 
+`POST /evaluation-runs/{run_id}/judgment`는 끝까지 돈 실행에 LLM 관련성 판정을 걸고 202, `POST
+…/judgment/cancel`은 대기 중이거나 도는 판정을 그 자리에서 취소한다. 판정의 상태와 진행과 숫자는
+실행 하나의 응답에 실린다. 서버는 판정기를 부르지 않는다(작업자가 한다).
+
 끝까지 돈 실행의 `GET …/{run_id}/queries`는 질의를 세트 안의 차례로 내고 결과, 문체, 꼬리표,
 떨어진 곳으로 거르며 조각의 글은 싣지 않는다. `GET …/{run_id}/queries/{run_query_id}`는 질의
 하나와 그때 검색한 조각의 글을 낸다. 조각의 글은 이 경로에서만 나온다.
@@ -26,6 +30,7 @@ from rag_engine.app.evaluation_runs import (
     Rerank,
     StartRequest,
     cancel_evaluation,
+    cancel_evaluation_judgment,
     delete_evaluation_run,
     get_evaluation_run,
     get_evaluation_run_query,
@@ -33,7 +38,9 @@ from rag_engine.app.evaluation_runs import (
     list_evaluation_runs,
     set_evaluation_baseline,
     start_evaluation,
+    start_evaluation_judgment,
 )
+from rag_engine.domain.evaluation_judgments import JudgeIdentity
 from rag_engine.domain.evaluation_queries import QueryStyle, TagPresence
 from rag_engine.domain.evaluation_runs import (
     RunFilter,
@@ -72,7 +79,9 @@ _START_PROBLEMS: dict[int | str, dict[str, object]] = {
     409: {
         "model": ProblemDetails,
         "description": "평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 "
-        "버전이 없다(`knowledge_base_not_indexed`)",
+        "버전이 없다(`knowledge_base_not_indexed`). 판정까지 걸 때는 지식베이스가 LLM으로 "
+        "내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다"
+        "(`judge_not_configured`)",
     },
     422: {
         "model": ValidationProblem | ProblemDetails,
@@ -105,6 +114,20 @@ _NOT_RUNNING: dict[int | str, dict[str, object]] = {
         "description": "끝났거나 이미 취소한 평가다(`evaluation_not_running`)",
     }
 }
+_JUDGMENT_PROBLEMS: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": ProblemDetails,
+        "description": "끝까지 돌지 않은 평가이거나(`evaluation_not_completed`), 지식베이스가 "
+        "LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`), 판정기가 설정되어 있지 "
+        "않거나(`judge_not_configured`), 대기 중이거나 도는 판정이 있다(`judgment_in_progress`)",
+    }
+}
+_JUDGMENT_NOT_RUNNING: dict[int | str, dict[str, object]] = {
+    409: {
+        "model": ProblemDetails,
+        "description": "대기 중이거나 도는 판정이 아니다(`judgment_not_running`)",
+    }
+}
 _IN_PROGRESS: dict[int | str, dict[str, object]] = {
     409: {
         "model": EvaluationInProgressProblem,
@@ -124,6 +147,10 @@ class StartEvaluationRequest(BaseModel):
         bool | None,
         Field(description="리랭크 뒤까지 잴지. 적지 않으면 지식베이스의 리랭커 사용 설정을 따른다"),
     ] = None
+    judge: Annotated[
+        bool,
+        Field(strict=True, description="평가가 끝나면 LLM으로 관련성을 판정할지"),
+    ] = False
 
     def rerank_choice(self) -> Rerank:
         if self.rerank is None:
@@ -142,7 +169,11 @@ def _requester(request: Request) -> Starter:
 
 
 def build_admin_evaluation_run_router(
-    unit_of_work: UnitOfWork, clock: Callable[[], datetime], *, reranker_installed: bool
+    unit_of_work: UnitOfWork,
+    clock: Callable[[], datetime],
+    *,
+    reranker_installed: bool,
+    judge_identity: JudgeIdentity | None,
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
 
@@ -160,8 +191,10 @@ def build_admin_evaluation_run_router(
                 knowledge_base_id=body.knowledge_base_id,
                 rerank=body.rerank_choice(),
                 started_by=_requester(request),
+                judge=body.judge,
             ),
             reranker_installed=reranker_installed,
+            judge_configured=judge_identity is not None,
             request_id=request_id_of(request.scope),
             now=clock(),
         )
@@ -259,6 +292,32 @@ def build_admin_evaluation_run_router(
             unit_of_work, run_id, cancelled_by=_requester(request), now=clock()
         )
         return EvaluationRunDetailResponse.of_report(report)
+
+    @router.post(
+        "/evaluation-runs/{run_id}/judgment",
+        status_code=202,
+        responses={**_NOT_FOUND, **_JUDGMENT_PROBLEMS},
+        operation_id="start_evaluation_judgment",
+    )
+    async def start_judgment(run_id: UUID, request: Request) -> EvaluationRunDetailResponse:
+        report = await start_evaluation_judgment(
+            unit_of_work,
+            run_id,
+            identity=judge_identity,
+            request_id=request_id_of(request.scope),
+            now=clock(),
+        )
+        return EvaluationRunDetailResponse.of_report(report)
+
+    @router.post(
+        "/evaluation-runs/{run_id}/judgment/cancel",
+        responses={**_NOT_FOUND, **_JUDGMENT_NOT_RUNNING},
+        operation_id="cancel_evaluation_judgment",
+    )
+    async def cancel_judgment(run_id: UUID) -> EvaluationRunDetailResponse:
+        return EvaluationRunDetailResponse.of_report(
+            await cancel_evaluation_judgment(unit_of_work, run_id, now=clock())
+        )
 
     @router.put(
         "/evaluation-runs/{run_id}/baseline",

@@ -71,7 +71,7 @@ expect_output = ["At index 0 diff: <RunStatus.RUNNING: 'running'> != <RunStatus.
 
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
-old = '''        outcome = await close_failed_run(transaction, job, outcome, deps.now())
+old = '''        outcome = await close_failed_run(transaction, job, outcome, deps.now(), category)
 '''
 new = ''
 
@@ -111,7 +111,7 @@ expect_output = ["At index 0 diff: ('queued', 'database_unavailable', 0)"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/job_failure.py"
-old = '''            if run is None or run.status not in ACTIVE_RUN_STATUSES:'''
+old = '''            if run is None or not still_runs(job, run):'''
 new = '''            if run is None:'''
 
 [[mutation]]

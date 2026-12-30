@@ -2617,7 +2617,7 @@
             }
           },
           "409": {
-            "description": "평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 버전이 없다(`knowledge_base_not_indexed`)",
+            "description": "평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 버전이 없다(`knowledge_base_not_indexed`). 판정까지 걸 때는 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3174,6 +3174,126 @@
         }
       }
     },
+    "/api/v1/admin/evaluation-runs/{run_id}/judgment": {
+      "post": {
+        "summary": "Start Judgment",
+        "operationId": "start_evaluation_judgment",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가이거나(`evaluation_not_completed`), 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`), 판정기가 설정되어 있지 않거나(`judge_not_configured`), 대기 중이거나 도는 판정이 있다(`judgment_in_progress`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}/judgment/cancel": {
+      "post": {
+        "summary": "Cancel Judgment",
+        "operationId": "cancel_evaluation_judgment",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "대기 중이거나 도는 판정이 아니다(`judgment_not_running`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/evaluation-runs/{run_id}/baseline": {
       "put": {
         "summary": "Set Baseline",
@@ -3447,7 +3567,7 @@
             }
           },
           "409": {
-            "description": "그 평가 세트와 지식베이스에 일정이 이미 있다(`evaluation_schedule_exists`)",
+            "description": "그 평가 세트와 지식베이스에 일정이 이미 있다(`evaluation_schedule_exists`). 판정을 켤 때는 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3508,6 +3628,16 @@
           },
           "404": {
             "description": "그런 평가 일정이 없다(`evaluation_schedule_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "판정을 새로 켜는데 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7185,6 +7315,12 @@
             "$ref": "#/components/schemas/DropThreshold",
             "description": "알리는 하락 폭. 적중률@5나 MRR이 기준 실행보다 얼마나 내려간 것을 떨어짐으로 볼지다. 0보다 크고 1 이하이며 소수 셋째 자리까지다",
             "default": 0.02
+          },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "회차의 평가가 끝나면 LLM으로 관련성을 판정할지",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -8213,6 +8349,10 @@
           "page_not_in_document",
           "csv_invalid",
           "csv_not_decodable",
+          "llm_export_not_allowed",
+          "judge_not_configured",
+          "judgment_in_progress",
+          "judgment_not_running",
           "judge_unavailable",
           "judge_rejected"
         ],
@@ -8384,6 +8524,18 @@
           "kind": {
             "$ref": "#/components/schemas/EvaluationRunKind"
           },
+          "evaluation_set_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Name",
+            "description": "시작할 때의 평가 세트 이름"
+          },
           "status": {
             "$ref": "#/components/schemas/RunStatus"
           },
@@ -8405,6 +8557,7 @@
         "required": [
           "run_id",
           "kind",
+          "evaluation_set_name",
           "status",
           "started_at",
           "progress"
@@ -8635,12 +8788,12 @@
           "running_evaluations": {
             "type": "integer",
             "title": "Running Evaluations",
-            "description": "설치 전체에서 지금 도는 평가의 수"
+            "description": "설치 전체에서 지금 도는 평가와 판정의 수"
           },
           "waiting_evaluations": {
             "type": "integer",
             "title": "Waiting Evaluations",
-            "description": "설치 전체에서 기다리는 평가의 수"
+            "description": "설치 전체에서 기다리는 평가와 판정의 수"
           },
           "judge_configured": {
             "type": "boolean",
@@ -9114,6 +9267,11 @@
             "title": "Rerank",
             "description": "리랭크 뒤까지 재는 실행인지"
           },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "평가가 끝나면 LLM 관련성 판정까지 걸었는지"
+          },
           "progress": {
             "$ref": "#/components/schemas/RunProgressResponse"
           },
@@ -9263,6 +9421,9 @@
             ],
             "description": "기준 실행과 견준 것. 완료하지 않은 실행, 기준 실행 자신, 기준이 없는 짝의 실행은 null"
           },
+          "judgment": {
+            "$ref": "#/components/schemas/JudgmentResponse"
+          },
           "queue": {
             "anyOf": [
               {
@@ -9278,6 +9439,27 @@
             "type": "boolean",
             "title": "Has Document Only Evidence",
             "description": "문서만 적은 기대 근거가 섞였는지. 그런 근거는 적중률이 후하게 나온다"
+          },
+          "query_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Query Tags",
+            "description": "질의 사본에 쓰인 꼬리표(겹침 없이 이름 순). 끝까지 돌지 않은 실행은 비어 있다"
+          },
+          "document_only_evidence_count": {
+            "type": "integer",
+            "title": "Document Only Evidence Count",
+            "description": "문서만 적은 기대 근거의 수. 평가할 수 없는 질의의 것은 세지 않는다"
+          },
+          "missed_by_cause": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Missed By Cause",
+            "description": "놓친 질의의 수를 떨어진 곳(`no_matching_chunk`, `not_in_candidates`, `lost_in_fusion`, `lost_in_rerank`)마다 센 것. 놓친 질의가 없는 곳은 없다. 끝까지 돌지 않은 실행은 비어 있다"
           },
           "evaluation_set_changed": {
             "anyOf": [
@@ -9301,6 +9483,7 @@
           "knowledge_base_name",
           "status",
           "rerank",
+          "judge",
           "progress",
           "started_by",
           "requested_at",
@@ -9317,8 +9500,12 @@
           "metrics",
           "is_baseline",
           "baseline_comparison",
+          "judgment",
           "queue",
           "has_document_only_evidence",
+          "query_tags",
+          "document_only_evidence_count",
+          "missed_by_cause",
           "evaluation_set_changed"
         ],
         "title": "EvaluationRunDetailResponse"
@@ -9394,6 +9581,21 @@
             ],
             "description": "놓친 질의의 떨어진 곳. 그 밖에는 null"
           },
+          "first_ranks": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "First Ranks",
+            "description": "단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 비어 있다"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/RunEvidenceResponse"
@@ -9420,6 +9622,7 @@
           "tags",
           "outcome",
           "miss_cause",
+          "first_ranks",
           "evidence",
           "hits"
         ],
@@ -9487,6 +9690,21 @@
             ],
             "description": "놓친 질의의 떨어진 곳. 그 밖에는 null"
           },
+          "first_ranks": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "First Ranks",
+            "description": "단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 비어 있다"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/RunEvidenceResponse"
@@ -9505,6 +9723,7 @@
           "tags",
           "outcome",
           "miss_cause",
+          "first_ranks",
           "evidence"
         ],
         "title": "EvaluationRunQueryResponse",
@@ -9559,6 +9778,11 @@
             "type": "boolean",
             "title": "Rerank",
             "description": "리랭크 뒤까지 재는 실행인지"
+          },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "평가가 끝나면 LLM 관련성 판정까지 걸었는지"
           },
           "progress": {
             "$ref": "#/components/schemas/RunProgressResponse"
@@ -9719,6 +9943,7 @@
           "knowledge_base_name",
           "status",
           "rerank",
+          "judge",
           "progress",
           "started_by",
           "requested_at",
@@ -9837,6 +10062,11 @@
             "title": "Rerank",
             "description": "회차가 리랭크 뒤까지 잴지"
           },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "회차의 평가가 끝나면 LLM으로 관련성을 판정할지"
+          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
@@ -9866,6 +10096,7 @@
           "knowledge_base_id",
           "schedule",
           "rerank",
+          "judge",
           "enabled",
           "next_run_at",
           "drop_threshold"
@@ -11456,6 +11687,126 @@
         "title": "JobStatus"
       },
       "JsonValue": {},
+      "JudgeFailureCategory": {
+        "type": "string",
+        "enum": [
+          "no_response",
+          "authentication",
+          "usage_limit",
+          "other_rejection"
+        ],
+        "title": "JudgeFailureCategory",
+        "description": "판정기가 실패한 갈래. 실행에 코드와 함께 적는다(eval-screen 명세 \"LLM 관련성 판정\"). LLM이\n돌려준 글은 싣지 않는다."
+      },
+      "JudgmentResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/JudgmentStatus",
+            "description": "판정의 상태. `stopped`는 도는 동안 지식베이스의 허용이 꺼져 멈춘 것이다"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgressResponse",
+            "description": "판정값이 선 조각의 수(`measured`)와 판정할 조각의 수(`total`)"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "건너뜀, 실패, 멈춤의 까닭. 그 밖에는 null"
+          },
+          "failure_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeFailureCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "판정기 때문에 실패했을 때의 갈래"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "판정을 건 LLM의 모델 이름. 건 적이 없으면 null"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "판정이 끝남, 실패, 멈춤, 취소로 닫힌 때(UTC). 그 밖에는 null"
+          },
+          "relevant_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Rate",
+            "description": "판정한 조각 가운데 LLM이 관련 있다고 본 비율. 판정이 끝남이 아니거나 판정한 조각이 없으면 null"
+          },
+          "agreement_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement Rate",
+            "description": "기대 근거에 닿은 조각 가운데 LLM도 관련 있다고 본 비율. 판정이 끝남이 아니거나 닿은 조각이 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "progress",
+          "reason",
+          "failure_category",
+          "model",
+          "finished_at",
+          "relevant_rate",
+          "agreement_rate"
+        ],
+        "title": "JudgmentResponse",
+        "description": "실행의 LLM 관련성 판정. 지표는 판정으로 바뀌지 않는다."
+      },
+      "JudgmentStatus": {
+        "type": "string",
+        "enum": [
+          "none",
+          "queued",
+          "running",
+          "completed",
+          "failed",
+          "skipped",
+          "stopped",
+          "cancelled"
+        ],
+        "title": "JudgmentStatus",
+        "description": "실행의 판정 상태 여덟. `stopped`는 도는 동안 허용이 꺼져 멈춘 것이다."
+      },
       "KnowledgeBaseCoverageResponse": {
         "properties": {
           "id": {
@@ -12854,13 +13205,22 @@
             "type": "object",
             "title": "Tags",
             "description": "꼬리표마다의 단계별 지표"
+          },
+          "untagged": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageMetricsResponse"
+            },
+            "type": "object",
+            "title": "Untagged",
+            "description": "꼬리표가 없는 질의의 단계별 지표. 그런 질의가 없거나 이 칸이 생기기 전에 끝난 실행은 비어 있다"
           }
         },
         "type": "object",
         "required": [
           "stages",
           "styles",
-          "tags"
+          "tags",
+          "untagged"
         ],
         "title": "RunMetricsResponse",
         "description": "지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은\n실행에는 `rerank`가 없다. 리랭크까지 잰 실행에 최소 점수가 있었으면 리랭크 뒤의 위쪽 10개를 그\n점수로 거른 참고 값 `min_score`가 더 있다. 조각의 줄을 저장하기 전의 판에서 끝난 실행에는\n`min_score`가 없다."
@@ -12879,12 +13239,12 @@
           "measured": {
             "type": "integer",
             "title": "Measured",
-            "description": "결과를 저장한 질의의 수"
+            "description": "결과를 저장한 질의의 수. 판정이면 판정값이 선 조각의 수"
           },
           "total": {
             "type": "integer",
             "title": "Total",
-            "description": "실행이 잴 질의의 수"
+            "description": "실행이 잴 질의의 수. 판정이면 판정할 조각의 수"
           }
         },
         "type": "object",
@@ -14025,6 +14385,12 @@
             ],
             "title": "Rerank",
             "description": "리랭크 뒤까지 잴지. 적지 않으면 지식베이스의 리랭커 사용 설정을 따른다"
+          },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "평가가 끝나면 LLM으로 관련성을 판정할지",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -14538,6 +14904,18 @@
             ],
             "title": "Enabled",
             "description": "켜거나 끈다. 끄면 다음 실행 시각이 빈다"
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge",
+            "description": "회차의 평가가 끝나면 LLM으로 관련성을 판정할지"
           }
         },
         "additionalProperties": false,

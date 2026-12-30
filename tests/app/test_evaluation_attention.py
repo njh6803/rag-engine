@@ -341,6 +341,14 @@ async def _baseline_deleted(world: _World) -> None:
     await delete_evaluation_run(world.pipeline.unit_of_work, baseline)
 
 
+async def _recovery_deleted(world: _World) -> None:
+    # 떨어짐과 실패를 지운 마지막 회차를 삭제하면 남은 회차로 다시 판정한다.
+    await _next_failed(world)
+    recovered = await world.round(4, GOOD)
+    assert await world.items() == []
+    await delete_evaluation_run(world.pipeline.unit_of_work, recovered)
+
+
 # 일정을 끄고 지우는 것.
 
 
@@ -435,6 +443,7 @@ _CASES = {
     "새_기준_뒤의_회차": _Case(_round_after_new_baseline, (_drop(4),)),
     "그_회차를_기준으로": _Case(_round_made_baseline, ()),
     "기준_실행을_삭제": _Case(_baseline_deleted, ()),
+    "회복한_회차를_삭제": _Case(_recovery_deleted, (_failure(3), _drop(2))),
     "일정을_끔": _Case(_turned_off, ()),
     "끄고_다시_켬": _Case(_turned_on_again, ()),
     "다시_켠_뒤의_회차": _Case(_round_after_turned_on, (_drop(6),)),

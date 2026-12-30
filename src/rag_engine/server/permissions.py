@@ -145,6 +145,8 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "delete_evaluation_query": _OPERATE_BY_ANY,
     "preview_evaluation_query_style": _OPERATE_BY_ANY,
     "get_evaluation_options": _OPERATE_BY_ANY,
+    "start_evaluation_judgment": _OPERATE_BY_ANY,
+    "cancel_evaluation_judgment": _OPERATE_BY_ANY,
     "list_evaluation_sets": _OPERATE_BY_ANY,
     "create_evaluation_set": _OPERATE_BY_ANY,
     "get_evaluation_set": _OPERATE_BY_ANY,

@@ -115,6 +115,7 @@ def test_일정을_만들면_201이고_켜진_채_다음_때와_기본_폭을_�
         "knowledge_base_id": knowledge_base_id,
         "schedule": DAILY,
         "rerank": OBJECT.validate_python(detail["settings"])["reranker_enabled"],
+        "judge": False,
         "enabled": True,
         "next_run_at": "2026-12-09T19:00:00Z",
         "drop_threshold": 0.02,
@@ -187,8 +188,8 @@ def test_고치면_보낸_칸만_바뀌고_끄면_다음_때가_빈다(world: Wo
     assert (on["enabled"], on["next_run_at"]) == (True, "2026-12-09T17:30:00Z")
 
 
-@pytest.mark.parametrize("field", ["evaluation_set_id", "knowledge_base_id", "judge"])
-def test_세트와_지식베이스와_판정_칸은_고치지_못한다(world: World, field: str) -> None:
+@pytest.mark.parametrize("field", ["evaluation_set_id", "knowledge_base_id"])
+def test_세트와_지식베이스_칸은_고치지_못한다(world: World, field: str) -> None:
     created = _body(_create(world, _set(world), _default_knowledge_base(world)), 201)
 
     refused = _call(world, "PATCH", f"{SCHEDULES}/{created['id']}", {field: str(MISSING)})
@@ -196,14 +197,6 @@ def test_세트와_지식베이스와_판정_칸은_고치지_못한다(world: W
     assert _code(refused) == (422, "validation_error")
     [error] = refused.json()["errors"]
     assert (error["loc"], error["type"]) == (["body", field], "extra_forbidden")
-
-
-def test_판정을_걸지는_만들_때도_받지_않는다(world: World) -> None:
-    refused = _create(world, _set(world), _default_knowledge_base(world), judge=True)
-
-    assert _code(refused) == (422, "validation_error")
-    [error] = refused.json()["errors"]
-    assert (error["loc"], error["type"]) == (["body", "judge"], "extra_forbidden")
 
 
 def test_삭제하면_204이고_없는_일정은_404다(world: World) -> None:

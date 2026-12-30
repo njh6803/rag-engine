@@ -112,6 +112,7 @@ def test_평가를_시작하면_202이고_대기_중인_실행과_앞선_수를_
     assert first["requested_at"] == "2026-12-09T08:32:00Z"
     assert (first["started_at"], first["settings"], first["metrics"]) == (None, None, None)
     assert first["has_document_only_evidence"] is True
+    assert first["document_only_evidence_count"] == 2
     assert first["queue"] == {"waiting_ahead": 0, "running": []}
     assert second["queue"] == {"waiting_ahead": 1, "running": []}
     assert _body(_call(world, "GET", f"{RUNS}/{first['id']}")) == first
@@ -190,7 +191,10 @@ def test_시작_요청의_거절과_없는_실행(world: World) -> None:
         "evaluation_set_not_found",
     )
     assert _code(_start(world, set_id, str(new_id()))) == (404, "knowledge_base_not_found")
-    assert _code(_start(world, set_id, knowledge_base_id, judge=True)) == (422, "validation_error")
+    assert _code(_start(world, set_id, knowledge_base_id, judge="yes")) == (
+        422,
+        "validation_error",
+    )
     assert _code(_call(world, "GET", f"{RUNS}/{new_id()}")) == (404, "evaluation_run_not_found")
 
 
@@ -235,6 +239,7 @@ def test_대기_중인_평가가_있으면_삭제를_거절하고_삭제_확인_
             {
                 "run_id": run_id,
                 "kind": "evaluation",
+                "evaluation_set_name": set_body["name"],
                 "status": "queued",
                 "started_at": None,
                 "progress": {"measured": 0, "total": 3},
