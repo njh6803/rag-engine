@@ -55,6 +55,7 @@
 | `edit/edit_time.py` | 제품 코드(색인 작업)로 조각 3,000개인 문서를 고치는 시간과, 그 가운데 새 조각을 넣는 요청들과 옛 조각을 지우는 요청 하나의 시간. 파서, 청커, 임베더, 키워드 토큰화는 지어낸 것이다. 출력 `edit_time_out.txt` | 명세, 티켓 13의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`) | pgvector 0.8.7-pg18, Qdrant 1.20.0 |
 | `copy_loop_mutations.toml` | 티켓 11(반영 반복, 채우기, 사본 잠금)의 시험이 주요 조건을 잡는지 | 티켓 11의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | 티켓 11의 코드 |
 | `index_copy_mutations.toml` | 티켓 13(색인 작업이 사본을 고치는 일, 사본 잠금의 `hold`)의 시험이 주요 조건을 잡는지 | 티켓 13의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | pgvector 0.8.7-pg18, Qdrant 1.20.0 |
+| `find_candidates_mutations.toml` | 티켓 15(Qdrant로 찾는 검색 코드)의 시험이 확인하는 SQL, 다시 묻는 규칙, 순위, 까닭 고르기의 주요 조건을 잡는지 | 티켓 15의 일지 | 위와 같다 | 티켓 15의 코드 |
 | `reindex-failure/trial_reindex.py` | 문서 셋을 재색인하면서 없음, 하나, 셋을 실패하게 했을 때 검색에 무엇이 남는지. 지금 코드(`before_out.txt`)와 새 규칙 둘을 더한 사본(`after_out.txt`). 단언하지 않고 찍기만 한다. 임베딩 서버는 스텁이다 | ADR 0008 이력 2026-12-24 | 시험 PostgreSQL(`compose.test.yml`), `support/make_copies.sh`, `reindex-failure/run.sh` | 커밋 `025004b`, pytest 9.2.0 |
 | `reindex-failure/trial_recover.py` | 새 규칙을 더한 사본에서, 옛 조각으로 검색되던 문서를 다시 수집했을 때와 바꾸지 않은 재색인을 다시 시작했을 때. 출력 `recover_out.txt` | ADR 0008 이력 2026-12-24 | 위와 같다 | 위와 같다 |
 | `reindex-failure/patch_carry.py` | 재는 것이 아니라 사본에 새 규칙 가운데 둘(옛 조각을 옮겨 담기, 성공한 문서가 없으면 바꾸지 않기)을 더하는 패치다. 이미 맞는 버전을 건너뛰는 규칙과 화면에 보이는 것은 들지 않았다. 그래서 `after_out.txt`에서도 실패가 없는 재색인이 글 여섯을 보낸다. 글자가 없어 조각 없이 성공한 문서도 성공으로 세므로 ADR 0008 이력의 규칙과 그만큼 다르다 | 기능 계획 | 커밋 `025004b`의 코드 | |
