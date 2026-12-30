@@ -66,10 +66,12 @@ from rag_engine.domain.entities import (
     Block,
     CandidateScan,
     Chunk,
+    ChunkCheck,
     ChunkDraft,
     ChunkingConfig,
     ChunkListing,
     ChunkSummary,
+    ConfirmedChunks,
     Document,
     DocumentContent,
     DocumentCounts,
@@ -971,6 +973,28 @@ class VectorIndex(Protocol):
     async def delete_states_of_group(self, index_version_id: UUID, group_id: UUID) -> None:
         """그 버전에서 그 그룹의 문서가 가진 색인 상태를 모두 지운다(그룹 빼기). 조각 행은 지우지
         않는다. 조각이 차지한 자리는 맞추기 작업이 뒤에서 묶음으로 비운다."""
+        ...
+
+    async def list_confirmed_chunks(self, check: ChunkCheck) -> ConfirmedChunks:
+        """검색 저장소에서 받은 조각 가운데 지금도 내도 되는 것을 글까지 읽어 낸다. SQL 하나로
+        조각이 조각 표에 있는지, 그 조각의 색인 버전이 `check.index_version_id`인지, 조각의 그룹이
+        그 지식베이스에 지금 들어 있는지, 원천이 지워지지 않았는지, `check.filter`의 그룹과 갱신일
+        기간에 드는지를 보고, 같은 문장에서 그 버전이 지금도 현재 버전인지 읽는다. 받은 조각만
+        열쇠로 하나씩 찾으므로 그 버전의 조각을 모두 읽지 않는다(qdrant-search 명세 "검색 한 번의
+        차례")."""
+        ...
+
+    async def split_query_words(self, keywords: Sequence[str]) -> list[str]:
+        """토크나이저가 뽑은 질의의 토큰을 조각의 키워드 칸과 같은 데이터베이스 함수로 한 번 더
+        쪼갠다. 같은 낱말은 한 번만 낸다. `2026-12-24`는 조각에 `2026`, `-12`, `-24`로 담겨
+        있다."""
+        ...
+
+    async def list_copy_failure_reasons(
+        self, index_version_id: UUID | None
+    ) -> list[CopyFailureReason]:
+        """그 버전(`None`이면 모든 버전)의 사본의 줄과 반영 대기 표시에 적힌 까닭을 겹치지 않게
+        낸다. 살아 있는 버전(현재, 만드는 중)의 것만 읽는다."""
         ...
 
     async def search_candidates(self, query: SearchQuery) -> SearchCandidates:
