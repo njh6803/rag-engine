@@ -754,7 +754,15 @@ async def test_뺀_조각이_생긴_시도도_새_판정값을_저장했으면_�
         del number, query
         return _unanswered(0, "", "") if WELFARE in text else None
 
-    await judge_queued(pipeline, ScriptedJudge(fail=welfare_fails))
+    async def welfare_after_the_others(number: int) -> None:
+        # 복지 쌍의 실패가 먼저 끝나면 남은 쌍을 더 보내지 않아, 나머지 넷이 저장된 뒤에 실패시킨다.
+        if WELFARE in first.calls[number - 1][1]:
+            async with asyncio.timeout(60):
+                while len(await verdicts(pipeline)) < 4:
+                    await asyncio.sleep(0.01)
+
+    first = ScriptedJudge(fail=welfare_fails, act=welfare_after_the_others)
+    await judge_queued(pipeline, first)
     assert (await report(pipeline, run_id)).judgment_tally.judged == 4
     async with pipeline.engine.begin() as connection:
         await connection.execute(
