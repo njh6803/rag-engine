@@ -37,3 +37,10 @@
 
 - 고친 것: 두 축의 지적 전부. 남긴 것은 없다.
 - 다시 돌린 것: `tests/tools/test_run_checks_database.py`와 `test_ci_scope.py`(97 passed), `ruff check`, `ruff format --check`, `pyright`, `lint-imports`, `zizmor`는 리뷰 전에 통과했다. 리뷰 뒤에 고친 것은 문서뿐이라 커밋의 pre-commit으로 갈음한다.
+
+## PR 직전 리뷰
+
+`origin/dev`(`11d76d65`)를 base로 `a372c023`을 봤다. CodeRabbit CLI는 이 컨테이너에 없어(`which coderabbit cr`가 아무것도 내지 않았다) `bug-perf-review`와 내장 `/security-review`를 돌렸다.
+
+- `/security-review`: 보고할 취약점 0건.
+- `bug-perf-review`: Minor 1건. `tools/wait_ci.py`의 기본 30분이 `python` 잡의 새 제한 40분보다 짧다. 고쳤다(기본 50분, `merge.md`의 백그라운드 `timeout`). 시험 `test_CI_대기의_기본_시간은_그_잡의_제한_시간보다_길다`를 먼저 써 30분에서 빨강을 봤다. 밀 주장 다섯은 모두 맞다고 답했다.

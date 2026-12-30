@@ -26,12 +26,15 @@
 
 **함께 고치는 시험.** `tests/tools/test_run_checks_database.py`의 `JOB_SEEN_SECONDS["python"]`을 이번에 본 값으로 바꾼다. 준비 254초, 끊길 때까지 돈 pytest 1425초, 뒤의 스텝 23초를 더한 1702초(28분 22초)다. 한 실행에서 함께 본 값이 아니라 구간마다의 최댓값을 더한 어림이다.
 
+**함께 고치는 대기 도구.** CI 결과를 기다리는 `tools/wait_ci.py`는 기본 30분이 지나면 남은 검사가 있어도 시간 초과로 끝난다. 새 제한 40분보다 짧아 느린 실행을 먼저 포기하므로 기본값을 50분으로 올린다. `visual`(35분)은 전부터 30분을 넘었다. 그 도구를 백그라운드로 띄우는 셸 도구의 기본 제한도 30분이라(이 세션의 도구 설명에서 읽었다) `next-session`의 `merge.md`에 `timeout`을 3600000으로 주라고 적는다. PR 직전 `bug-perf-review`가 짚었다.
+
 **대기열:** python-job-timeout-thin-margin
 
 **Status:** done
 
 - [x] 고치기 전에 실패하는 시험이 있다: `test_CI_잡의_제한_시간은_이미_본_시간의_합보다_길다`가 `python`에서 제한 25분(1500초)이 1702초보다 길지 않다는 단언으로 빨갛다
 - [x] `ci.yml`의 `python` 잡 제한이 40분이고, 그 줄 위 주석이 값의 근거로 이 티켓을 가리킨다
+- [x] `tools/wait_ci.py`의 기본 시간이 50분이고, `test_CI_대기의_기본_시간은_그_잡의_제한_시간보다_길다`가 30분일 때 `python`과 `visual`에서 빨갰다
 - [x] 손으로 치는 검사 다섯(테스트, 린트, 포맷 검사, 타입체크, import 경계)이 초록이고(테스트는 커밋의 pre-commit이 갈음한다), 워크플로 감사 `uv run zizmor --offline --strict-collection --config .github/zizmor.yml .`가 통과한다
 
 ## Comments

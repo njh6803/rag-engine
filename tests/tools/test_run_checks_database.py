@@ -35,6 +35,7 @@ from tools.run_checks import (
     prepare_test_database,
     server_answers,
 )
+from tools.wait_ci import DEFAULT_TIMEOUT_MINUTES
 
 from tools import run_checks
 
@@ -273,6 +274,17 @@ def test_CI_잡의_제한_시간은_이미_본_시간의_합보다_길다(name: 
 
     assert match is not None, f"{name} 잡에 timeout-minutes 가 없다(기본값은 360분이다)"
     assert int(match[1]) * 60 > JOB_SEEN_SECONDS[name]
+
+
+@pytest.mark.parametrize("name", list(JOB_SEEN_SECONDS))
+def test_CI_대기의_기본_시간은_그_잡의_제한_시간보다_길다(name: str) -> None:
+    """`tools/wait_ci.py` 는 기본 시간이 지나면 남은 검사가 있어도 시간 초과로 끝난다. 잡의
+    제한보다 짧으면, 제한 안에 통과할 실행을 기다리다 먼저 포기한다. 앞 잡과 러너를 기다리는
+    시간까지는 이 시험이 보지 않는다."""
+    match = re.search(r"^    timeout-minutes:\s*(\d+)\s*(?:#.*)?$", _CI_잡(name), re.MULTILINE)
+
+    assert match is not None, f"{name} 잡에 timeout-minutes 가 없다"
+    assert DEFAULT_TIMEOUT_MINUTES > int(match[1])
 
 
 def test_데이터베이스_문제가_없으면_None_이다() -> None:
