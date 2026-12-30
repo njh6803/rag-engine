@@ -24,8 +24,14 @@ export function useRunQueries(
   runId: string,
   filter: RunQueryFilter | null,
 ): GrowingRead<Pages<RunQuery>> {
+  // 키를 정한 차례의 값으로 짓는다. 거르기 객체를 그대로 넣으면 칸의 차례만 다른 같은 거르기를 SWR 은 같은 키로, 읽기 훅은 다른
+  // 키로 보아 읽어 둔 값을 버리고 다음 주기까지 읽지 않는다.
+  const key =
+    filter === null
+      ? null
+      : [filter.outcome, filter.style, filter.tag, filter.untagged, filter.missCause];
   return useGrowingRead(
-    ["evaluation-run-queries", runId, filter],
+    ["evaluation-run-queries", runId, key],
     (pages) => readEvaluationRunQueries(runId, filter ?? NO_RUN_FILTER, pages),
     filter !== null,
   );
@@ -56,8 +62,11 @@ export interface BaselineSetting {
   readonly dismiss: () => void;
 }
 
-/** `onSet` 은 기준을 정한 뒤에 부른다. 인자는 서버가 돌려준 그 실행이다. */
-export function useBaselineSetting(onSet: (run: EvaluationRun) => void): BaselineSetting {
+/** `onSet` 은 기준을 정한 뒤에, `onFailed` 는 읽거나 정하지 못한 뒤에 부른다. `onSet` 의 인자는 서버가 돌려준 그 실행이다. */
+export function useBaselineSetting(
+  onSet: (run: EvaluationRun) => void,
+  onFailed: () => void,
+): BaselineSetting {
   const action = useEvaluationAction();
   const [question, setQuestion] = useState<BaselineQuestion | null>(null);
 
@@ -81,6 +90,7 @@ export function useBaselineSetting(onSet: (run: EvaluationRun) => void): Baselin
       })
       .then((result) => {
         if (!("value" in result)) {
+          onFailed();
           return;
         }
         const { value } = result;

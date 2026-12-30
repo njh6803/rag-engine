@@ -25,3 +25,4 @@
 - 13이 남긴 것(2026-12-30). 첫 화면의 짝 이름(`EvaluationResultsView.tsx`)과 실행 화면 경로 표시의 가운데 조각(`EvaluationRunView.tsx`)은 글이고 링크가 아니다. 짝 화면을 짓고 둘을 링크로 바꾼다.
 - 13이 남긴 것(2026-12-30, 18을 합친 뒤). 실행 화면(`EvaluationRunView.tsx`)은 상태가 시작하지 않음(`not_started`)인 실행을 다루지 않는다. 머리 문장(`startedSentence`)은 "시작했습니다"라고 적고, 까닭(`not_started_reason`)은 보이지 않는다. 지난 평가 실행의 목록에서 그 실행으로 갈 수 있게 하면 이 화면도 함께 고친다(명세의 "시작하지 않음"의 까닭 문장).
 - 14가 남긴 것(2026-12-30). 결과 화면 머리의 ⋯ 메뉴(EvaluationRunView.tsx 의 menuItems)에는 평가 실행 삭제가 없고, 요약 아래의 견준 문장에는 기준 실행과 나란히 비교 단추가 없다. 둘을 이 티켓이 더한다.
+- 14가 남긴 메모: 주소의 질의 인자를 첫 그림에서 읽는 화면으로 가는 링크는 Next 의 `Link` 가 아니라 `<a>` 로 쓴다(`.scratch/eval-screen/probes/link-address/`).

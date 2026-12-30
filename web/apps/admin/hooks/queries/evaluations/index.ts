@@ -21,6 +21,7 @@ import {
 } from "../../../api/evaluations";
 import { RequestFailure } from "../../../api/failure";
 import { useDebouncedValue } from "../../useDebouncedValue";
+import { useOpening } from "../../useOpening";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
 
 /** 질의를 치다 멈춘 뒤 문체를 추정하기까지의 시간. */
@@ -127,10 +128,14 @@ export function useEvaluationSet(id: string): PolledRead<EvaluationSetDetail> {
   return usePolledRead(["evaluation-set", id], () => readEvaluationSet(id));
 }
 
-/** 주소가 가리키는 질의 하나. `queryId` 가 null 이면 읽지 않는다. 창이 열려 있는 동안 바뀌지 않게 한 번만 읽는다. */
+/**
+ * 주소가 가리키는 질의 하나. `queryId` 가 null 이면 읽지 않는다. 창이 열려 있는 동안 바뀌지 않게 다시 읽지 않고, 키에 화면을 연
+ * 때를 넣어 앞서 읽어 둔 옛 값으로 창을 채우지 않는다(창의 칸은 처음 받은 값으로 굳는다).
+ */
 export function useLinkedQuery(setId: string, queryId: string | null): PolledRead<EvaluationQuery> {
+  const opening = useOpening();
   return usePolledRead(
-    ["evaluation-linked-query", setId, queryId],
+    ["evaluation-linked-query", setId, queryId, opening],
     () => readEvaluationQuery(setId, queryId ?? ""),
     { enabled: queryId !== null, manual: true },
   );

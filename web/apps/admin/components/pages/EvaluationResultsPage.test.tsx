@@ -3,6 +3,7 @@
 
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FAST_INTERVAL_MS, SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
 import { serveEvaluationRuns, type RunScene } from "../../testing/evaluationRunServer";
@@ -17,6 +18,7 @@ import {
 import { serveEvaluations, type EvaluationScene } from "../../testing/evaluationServer";
 import { aSetDetail, coverageOf } from "../../testing/evaluations";
 import { aKnowledgeBaseId, anEvaluationId } from "../../testing/ids";
+import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn, visited } from "../../testing/session";
 import { EvaluationsPage } from "./EvaluationsPage";
@@ -454,5 +456,29 @@ describe("평가 시작 창", () => {
       knowledge_base_id: aKnowledgeBaseId("전사 지식"),
       rerank: true,
     });
+  });
+});
+
+test("첫 화면에서 기준 정하기가 실패해도 목록을 다시 읽는다", async () => {
+  const server = open({ pairs: [DEV_PAIR] });
+  network.use(
+    http.put(api("/admin/evaluation-runs/:run_id/baseline"), () =>
+      HttpResponse.json(problem("evaluation_run_not_found", "실행이 없습니다", 404), {
+        status: 404,
+      }),
+    ),
+  );
+  const row = within(await table()).getByRole("row", { name: /개발 문서 질의/u });
+  const before = server.pairReads();
+
+  await userEvent.setup().click(
+    within(row).getByRole("button", {
+      name: "개발 문서 질의의 12-15 16:20 결과를 기준으로 정하기",
+    }),
+  );
+
+  expect(await screen.findByText("기준 실행을 정하지 못했습니다")).toBeTruthy();
+  await waitFor(() => {
+    expect(server.pairReads()).toBeGreaterThan(before);
   });
 });

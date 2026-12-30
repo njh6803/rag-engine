@@ -57,7 +57,7 @@ function presetOf(run: EvaluationRun) {
 function Content({ id }: { readonly id: string }) {
   const read = useEvaluationRun(id);
   const action = useEvaluationAction();
-  const baseline = useBaselineSetting(read.set);
+  const baseline = useBaselineSetting(read.set, read.refresh);
   const [shown, setShown] = useState(() => resultAddress(new URL(location.href)));
   const completed = read.data?.status === "completed";
   const queries = useRunQueries(id, completed ? runQueryFilterOf(shown) : null);

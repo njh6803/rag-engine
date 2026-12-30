@@ -90,9 +90,8 @@ expect_output = ["to be null"]
 
 [[mutation.edit]]
 file = "web/apps/admin/components/pages/EvaluationsPage.tsx"
-old = '''    pairs.refresh();
-'''
-new = ''
+old = '''useBaselineSetting(pairs.refresh, pairs.refresh)'''
+new = '''useBaselineSetting(() => undefined, pairs.refresh)'''
 
 [[mutation]]
 name = "새 확인 창에 앞 취소의 실패가 남는다"

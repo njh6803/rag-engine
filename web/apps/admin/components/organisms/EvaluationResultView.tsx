@@ -60,7 +60,8 @@ export function EvaluationResultView({ run, tab, filter, rows, onTab }: Evaluati
         ]}
         current={tab}
         onSelect={(next) => {
-          if (isResultTab(next)) {
+          // 고른 탭을 다시 누르면 거르기를 그대로 둔다.
+          if (isResultTab(next) && next !== tab) {
             onTab(next, NO_RUN_FILTER);
           }
         }}

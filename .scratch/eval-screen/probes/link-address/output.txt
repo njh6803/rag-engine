@@ -1,0 +1,5 @@
+query 링크: 주소 ?query=0190f2c1-0000-7000-8003-9399b5af54ff / 수정 창 1
+kind 링크: 주소 ?kind=document / 거르기 칸 document
+질의 목록 요청 [
+  '/admin/evaluation-sets/0190f2c1-0000-7000-8002-29a807a0e5a0/queries?evidence_kind=document&limit=51'
+]

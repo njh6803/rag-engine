@@ -65,9 +65,8 @@ function Content() {
   const tab = chosenTab ?? address?.searchParams.get("tab") ?? RESULTS_TAB;
   const results = tab !== SETS_TAB;
   const pairs = useEvaluationPairs(results && (sets.data?.total ?? 0) > 0);
-  const baseline = useBaselineSetting(() => {
-    pairs.refresh();
-  });
+  // 실패해도 다시 읽는다. 그사이 실행이 삭제됐으면 그 줄이 바로 내려간다.
+  const baseline = useBaselineSetting(pairs.refresh, pairs.refresh);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const close = (): void => {
     setOverlay(null);

@@ -418,12 +418,14 @@ function UnevaluableRows({
     >
       {index === 0 ? (
         <td rowSpan={lines.length} className={CELL}>
-          <Link
+          {/* 링크를 눌러 넘어간 첫 그림에서 주소의 `query` 를 읽게 전체를 새로 불러온다(`Link` 를 쓰지 않는 까닭은
+              `.scratch/eval-screen/probes/link-address/`). */}
+          <a
             href={`/evaluations/sets/${setId}?query=${query.evaluation_query_id}`}
             className="block min-w-cell-min break-keep text-accent wrap-anywhere hover:text-text wide:min-w-cell-max"
           >
             {query.query}
-          </Link>
+          </a>
         </td>
       ) : null}
       <td className={CELL}>

@@ -522,3 +522,25 @@ describe("리뷰에서 더한 것", () => {
     expect(server.queryReads().at(-1)).not.toContain("miss_cause");
   });
 });
+
+test("주소로 연 탭에서 다른 탭에 갔다 돌아와도 읽어 둔 목록을 바로 보인다", async () => {
+  open(aFinishedRun(), {}, "?tab=all");
+  const user = userEvent.setup();
+  await screen.findByRole("table", { name: "모든 질의" });
+
+  await user.click(await tab(/놓친 질의/u));
+  await screen.findByRole("table", { name: "놓친 질의" });
+  await user.click(await tab(/모든 질의/u));
+
+  expect(await screen.findByRole("table", { name: "모든 질의" })).toBeTruthy();
+});
+
+test("고른 탭을 다시 눌러도 거르기가 남는다", async () => {
+  open(aFinishedRun(), {}, "?tab=miss&style=keyword");
+  await screen.findByRole("table", { name: "놓친 질의" });
+
+  await userEvent.setup().click(await tab(/놓친 질의/u));
+
+  expect(params().get("style")).toBe("keyword");
+  expect(screen.getByRole("combobox", { name: "문체" })).toHaveProperty("value", "keyword");
+});

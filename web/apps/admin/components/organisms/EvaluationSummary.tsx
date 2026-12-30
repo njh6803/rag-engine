@@ -4,7 +4,6 @@
 // 처리기로 받는다.
 
 import { Alert } from "@rag-engine/ui";
-import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 import type { EvaluationRun, StageMetrics } from "../../api/evaluations/runs";
 import { STYLE_LABEL } from "../../format/evaluations";
@@ -416,12 +415,14 @@ export function EvaluationSummary({ run, onShowMissed }: EvaluationSummaryProps)
       {documentOnly === 0 ? null : (
         <Alert tone="info" title="문서만 적은 기대 근거가 섞여 있습니다">
           {`기대 근거 가운데 ${count(documentOnly)}건은 문서만 적혀 있습니다. 그 문서의 조각이면 어느 것이든 맞은 것으로 세므로 지표가 실제보다 높게 나올 수 있습니다. `}
-          <Link
+          {/* 다음 화면이 첫 그림에서 주소의 `kind` 를 읽게 전체를 새로 불러온다(`Link` 를 쓰지 않는 까닭은
+              `.scratch/eval-screen/probes/link-address/`). */}
+          <a
             href={`/evaluations/sets/${run.evaluation_set_id}?kind=document`}
             className="text-accent underline hover:text-text"
           >
             문서만 적은 질의 보기
-          </Link>
+          </a>
         </Alert>
       )}
     </div>

@@ -978,3 +978,17 @@ describe("주소가 가리키는 질의", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+test("주소로 다시 연 질의의 수정 창은 앞서 읽어 둔 옛 값이 아니라 새로 읽은 값으로 채운다", async () => {
+  const address = `/evaluations/sets/${SET_ID}?query=${GONE.id}`;
+  const cache: Cache = new Map();
+  open(SCENE, address, cache);
+  await screen.findByRole("dialog", { name: "질의 수정" });
+  cleanup();
+
+  const changed = { ...GONE, query: "다른 운영자가 고친 질의" };
+  open({ ...SCENE, queries: [changed] }, address, cache);
+
+  const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
+  expect(within(dialog).getByDisplayValue("다른 운영자가 고친 질의")).toBeTruthy();
+});
