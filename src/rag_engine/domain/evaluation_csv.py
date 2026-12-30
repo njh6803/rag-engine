@@ -28,7 +28,6 @@ from typing import Final
 
 from rag_engine.domain.evaluation_queries import (
     MAX_EVIDENCE,
-    MAX_NFC_SHRINK,
     MAX_PAGE,
     MAX_TAGS,
     PASSAGE_MAX_LENGTH,
@@ -46,6 +45,7 @@ from rag_engine.domain.evaluation_queries import (
     is_storable,
     tidy_text,
 )
+from rag_engine.domain.nfc import MAX_NFC_SHRINK
 
 
 class CsvColumn(StrEnum):

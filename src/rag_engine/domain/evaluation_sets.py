@@ -35,7 +35,7 @@ class EvaluationSet:
 
 def normalize_evaluation_set_name(raw: str) -> str:
     """이름을 다듬어 낸다. 규칙에 어긋나면 `InvalidResourceName`을 올린다."""
-    name = tidy_name(raw)
+    name = tidy_name(raw, EVALUATION_SET_NAME_MAX_LENGTH)
     if name is None or not 1 <= len(name) <= EVALUATION_SET_NAME_MAX_LENGTH:
         raise InvalidResourceName(_NAME_RULE_MESSAGE)
     return name
