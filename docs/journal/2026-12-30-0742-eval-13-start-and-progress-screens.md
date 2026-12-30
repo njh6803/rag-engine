@@ -89,3 +89,40 @@ Critical·Major 0, Minor 3, 오탐 3이라고 보고했다. 시험과 빌드는 
 ### security-review 보고와 판정
 
 범위: `origin/dev...HEAD`(머리 `327ffc62`, PNG 제외). 지적 0건이다. 하위 작업 하나가 주소의 실행 ID, 새 API 호출, 화면의 글 출력, 새 응답 칸 `evaluation_set_name`, 기준 실행 읽기, 비밀과 로그를 코드로 확인했다. 시험은 돌리지 않았다.
+
+## PR 봇
+
+PR 345의 첫 헤드 `34e944b4`에서 CI 검사는 모두 통과했고 claude-review는 지적이 없었다. CodeRabbit은 PR을 열 때 시간당 한도에 걸려 리뷰하지 않았다. 이 절을 적은 커밋을 푸시한 뒤 다시 요청한다. 그 결과는 PR에 남는다.
+
+## 회고
+
+후보 7건: 승인 5건, 기각 2건, 넘김 0건. 만료할 항목은 없다.
+
+- 승인 `new-golden-photos-accept-squeezed-column`(5회차): 셀프 리뷰 명세 1이다. 사건, 층(사진 비교의 확인), PR 하나로 되돌릴 수 있다. 추가 기준 횟수에 이르렀지만 이 세션에서는 반영하지 않는다. 견본 전체에 거는 새 확인이라 거짓 양성을 따로 재야 해서 chore 배치가 맡는다.
+- 승인 `review-fix-misses-sibling-sentence`(2회차): PR 직전 `bug-perf-review` 1이다. 같은 세 조건이다.
+- 승인 `dialog-reopen-shows-previous-opening-state`(새 항목, 만료한 `write-failure-alert-outlives-action`의 4회차): 셀프 리뷰 표준 8과 명세 7, `bug-perf-review` 1, 고침분 셀프 리뷰의 명세 Major다. 사건, 층(판단 기준), PR 하나로 되돌릴 수 있다.
+- 승인 `submit-again-while-leaving-screen`(새 항목, 만료한 `submit-reentry-guard-unstated`의 2회차): 셀프 리뷰 명세 3이다. 같은 세 조건이다.
+- 승인 `wait-ci-coderabbit-file-limit`(16회차): CodeRabbit을 요청했는데 `wait_ci`가 요청되지 않았다고 끝났다. 열린 항목이 처방한 사건이다.
+- 기각: 세션 이름을 바꿀 때 `self`가 거부된 것은 훅의 안내가 다음 길(`get_session`의 ID)을 이미 알려 주었다.
+- 기각: `python3` 호출, 40줄을 넘는 heredoc, 하위 폴더로의 `cd`, `.env`에 닿을 수 있는 Grep, 견본의 접근성 실패, 변이 표지 거부는 이미 있는 훅과 검사가 막았다.
+- 사진 비교의 새 검사가 5회차에 이르러 `tools/hook_report.py`를 돌렸다. 기본 창(28일)은 기록이 모자라 뺄 후보를 판정하지 않았고, `--days 1`은 훅 20개를 뺄 후보로 냈다. 이 컨테이너의 하루치 기록이라 훅을 빼자는 근거로 보지 않아 넘기지 않았다.
+
+### 회고 기록의 셀프 리뷰 (고정점 HEAD, 커밋하지 않은 변경)
+
+기록만 바꾼 변경이라 표준 축만 돌렸다. Critical 0, Major 1, Minor 3, Nit 1이라고 보고했다.
+
+- Major(만료한 `write-failure-alert-outlives-action`의 회차를 잇지 않았다): 맞다, 4회차로 이었다.
+- Minor(명세 3이 `submit-reentry-guard-unstated`의 2회차다): 맞다, 새 항목을 더했다.
+- Minor(첫 화면의 "기준으로 정하기"를 받는 티켓이 없다): 맞다, 티켓 14의 `## Comments`에 적었다.
+- Minor(`hook_report.py`를 돌리지 않았다): 맞다, 돌리고 위에 적었다.
+- Nit(승인 줄에 서술을 더했다): 처방을 넓힌 문장은 `어디로` 줄로 옮겼다. 사건 설명은 다른 항목의 승인 줄에도 있는 모양이라 두었다.
+
+## 다음
+
+1. 다음 작업은 eval-screen 14 "끝난 평가의 결과를 본다"이다. `/implement .scratch/eval-screen/issues/14-result-screen.md`로 새 세션에서 연다. 모델은 `Sonnet 5.6 / high`다. 13이 병합되어야 시작할 수 있다.
+2. eval-screen 18은 PR 344에서 나란히 돌고 있다. 18이 병합되면 19가 열린다.
+
+이어받을 것:
+
+- 13이 뒤 티켓에 넘긴 것은 티켓 14, 16, 21의 `## Comments`에 적었다. 첫 화면의 "기준으로 정하기"가 낡은 목록에서 되묻지 않고 바꾸는 것은 티켓 14의 `## Comments`에 적었다. 티켓 14의 수용 기준은 결과 화면의 단추만 다룬다.
+- 원격 브랜치 `feature/09-run-evaluation-on-worker`, `feature/10-cancel-resume-and-delete-runs`, `feature/11-store-and-erase-result-texts`, `feature/12-baseline-and-comparison-api`가 남아 있다(`git ls-remote`로 확인했다. 앞 세션에서 삭제 푸시가 거부됐다).
