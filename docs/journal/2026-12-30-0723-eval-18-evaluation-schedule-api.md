@@ -68,9 +68,20 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`coderabbit: command n
 
 `origin/dev`의 #340을 합쳤고 `tests/test_plan_status.py`의 13건이 통과했다.
 
+## PR 뒤 (PR 344)
+
+- CI의 `python` 잡이 첫 실행(헤드 `cbbadd16`)에서 제한 시간 25분에 걸려 취소됐다. pytest는 1423초를 돌아 77%였고 실패한
+  시험은 없었다. 그 실행은 시작부터 같은 때의 `dev` 실행보다 두 배쯤 느렸다(4% 지점이 47초 대 21초). 다음 실행(헤드
+  `e4e17595`)은 pytest 1343초에 통과했다. 그 무렵 `dev` 푸시의 pytest는 940초와 1035초였다. 이 티켓의 새 시험을 여기서
+  돌리면 합쳐도 1분이 안 돼 러너의 속도 차이로 보지만, 확인한 것은 아니다. 값은 `gh api`의 잡 기록을 손으로 읽었다.
+- `dev`에 #343이 병합돼 대기열 항목 둘의 승인 줄이 충돌했다. `dev`의 줄 뒤에 다음 회차 번호로 붙였다.
+- claude-review 첫 회차는 지적이 없었다. 둘째 회차는 Minor 하나(cron 검증 오류를 바꾸는 함수가 세 벌)이고, 병합
+  절차대로 보류하고 이유를 PR 코멘트에 적었다.
+- CodeRabbit은 두 번 요청했고 두 번 모두 시간당 한도로 리뷰하지 않았다.
+
 ## 회고
 
-후보는 여섯이고 승인 3, 기각 3, 넘김 0이다. 승인한 셋은 모두 열린 대기열 항목의 회차이며, 이 세션에서 반영한 것은 없다.
+후보는 일곱이고 승인 4, 기각 3, 넘김 0이다. 승인한 셋은 열린 대기열 항목의 회차이고 하나는 닫힌 항목이 다시 난 것이며, 이 세션에서 반영한 것은 없다.
 
 - 승인(회차). 코드를 바꿔 거짓이 된 문장을 같은 변경에서 고치지 않았다. `app/schedule_check.py` 머리 독스트링의 세 문장과
   `domain/errors.py`의 코드 수이고, 셀프 리뷰 표준 축이 냈다. 대기열 `decision-word-residue-after-fix`에 더한다(34회차).
@@ -78,6 +89,8 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`coderabbit: command n
   처방한 일이다. 대기열 `surface-tests-after-implementation`에 더한다(21회차).
 - 승인(회차). `bug-perf-review`의 보고를 받은 턴에 일지로 옮기지 않았고, 컨텍스트 압축 뒤 요약으로 옮겼다. 대기열
   `review-report-journal-lag`에 더한다(37회차).
+- 승인(PR 뒤에 더함). `python` 잡이 25분 제한에 걸려 취소됐다. 15분에서 25분으로 올려 닫은 `python-job-timeout-thin-margin`이
+  다시 난 것이라 새 대기열 항목 `python-job-timeout-margin-after-raise`로 잇는다(4회차). 고침이지만 CI 설정은 이 티켓의 범위 밖이다.
 - 기각. `bool | None` 인자 다섯은 `tools/check_instructions.py`가 커밋에서 막는다.
 - 기각. 셀프 리뷰가 낸 코드 결함(회차의 로그가 사라지는 것, 정리가 마지막으로 켠 때를 보지 않는 것, 도는 회차의 시험이
   없는 것, `finished_at`의 설명, 설치 안내의 문장 순서)은 리뷰가 제 몫을 한 것이고 새 검사나 표준으로 옮길 것이 없다.
@@ -90,4 +103,5 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`coderabbit: command n
 
 - 티켓 19(일정으로 돈 평가가 떨어지거나 실패하면 알리기)는 이 티켓이 막던 것이라 병합 뒤 바로 시작할 수 있다.
 - 티켓 20은 이 티켓의 Comments로 넘긴 것(화면의 복원 뒤 할 일에 평가 일정 더하기)을 함께 한다.
+- cron 검증 오류를 바꾸는 함수 세 벌(`app/backup_schedules.py`, `app/pull_sources.py`, `app/evaluation_schedules.py`)을 한 곳에 모으는 일이 남았다.
 - 다음 기능 작업은 `.scratch/plan.md`의 프론티어(`eval-screen`, `qdrant-search`)에서 고른다.
