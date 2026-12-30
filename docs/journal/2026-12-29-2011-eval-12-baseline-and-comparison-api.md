@@ -105,3 +105,14 @@ CodeRabbit CLI가 이 클라우드 환경에 없어 내장 `/security-review`와
 - 사용자에게 묻는다: 목록을 읽는 시간(761ms)을 그대로 둘지, 병합해도 되는지.
 - 원격 브랜치 `feature/09-run-evaluation-on-worker`, `feature/10-cancel-resume-and-delete-runs`, `feature/11-store-and-erase-result-texts`가 남아 있다(이전 세션에서 삭제 푸시가 거부됐다).
 
+
+## PR 봇 1회차 (PR 335)
+
+CI 검사는 헤드 `8301d57`에서 모두 통과했다. CodeRabbit은 첫 요청이 무료 리뷰 한도에 걸려 다시 요청했다.
+
+claude-review는 Minor 2건을 냈다.
+
+1. 실행을 읽는 공용 함수(`completed_run`, `pair_of` 등)가 비교 모듈에 있다. 보류한다: `evaluation_runs.py`가 비교 모듈을 가져다 쓰므로 그쪽으로 옮기면 순환이 생기고, 새 모듈이 필요한데 동작은 그대로다.
+2. 짝 목록의 마지막 단계를 고르는 판단이 응답 모델에 있다. 고쳤다: 유스케이스의 `LatestRun`이 단계와 지표를 낸다.
+
+CodeRabbit은 다시 요청해도 한도라 리뷰가 없었다(다음 리뷰까지 44분이라고 답했다).

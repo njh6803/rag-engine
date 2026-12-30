@@ -12,8 +12,6 @@ from rag_engine.app.evaluation_comparison import (
     MetricsComparison,
     RankChange,
     RankChangeGroup,
-    last_stage,
-    measured_stages,
 )
 from rag_engine.app.evaluation_pairs import PairDetail, PairSummary
 from rag_engine.domain.evaluation_queries import QueryStyle
@@ -79,13 +77,12 @@ class EvaluationPairSummaryResponse(BaseModel):
         if summary.latest is not None:
             run = summary.latest.run
             comparison = summary.latest.baseline_comparison
-            stage = last_stage(measured_stages(run))
-            metrics = None if run.metrics is None else run.metrics.stages.get(stage)
+            metrics = summary.latest.metrics
             latest = EvaluationPairLatestRunResponse(
                 run_id=run.id,
                 started_at=run.started_at,
                 finished_at=run.finished_at,
-                stage=stage,
+                stage=summary.latest.stage,
                 hit_at_5=None if metrics is None else metrics.hit_at_5,
                 mrr=None if metrics is None else metrics.mrr,
                 baseline_comparison=None

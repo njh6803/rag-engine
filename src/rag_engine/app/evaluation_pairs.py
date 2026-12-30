@@ -8,11 +8,29 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from uuid import UUID
 
-from rag_engine.app.evaluation_comparison import baseline_comparisons, pair_of
-from rag_engine.app.evaluation_runs import KNOWLEDGE_BASE_NOT_FOUND, SET_NOT_FOUND, ListedRun
+from rag_engine.app.evaluation_comparison import (
+    BaselineComparison,
+    baseline_comparisons,
+    last_stage,
+    measured_stages,
+    pair_of,
+)
+from rag_engine.app.evaluation_runs import KNOWLEDGE_BASE_NOT_FOUND, SET_NOT_FOUND
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.evaluation_runs import EvaluationRun, RerankScope, RunPair, RunStatus
+from rag_engine.domain.evaluation_scores import StageMetrics
 from rag_engine.domain.ports import UnitOfWork
+
+
+@dataclass(frozen=True, slots=True)
+class LatestRun:
+    """짝에서 가장 최근에 끝까지 돈 실행. `stage`는 목록에 지표를 내는 마지막 단계이고
+    `metrics`는 그 단계의 것이다. 평가할 수 있는 질의가 없었으면 비어 있다."""
+
+    run: EvaluationRun
+    baseline_comparison: BaselineComparison | None
+    stage: str
+    metrics: StageMetrics | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,7 +39,7 @@ class PairSummary(RunPair):
     없으면 가장 먼저 기다리는 평가다."""
 
     has_baseline: bool
-    latest: ListedRun | None
+    latest: LatestRun | None
     active: EvaluationRun | None
 
 
@@ -61,11 +79,17 @@ async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
             PairSummary(
                 **asdict(pair),
                 has_baseline=key in with_baseline,
-                latest=None if newest is None else ListedRun(newest, comparisons.get(newest.id)),
+                latest=None if newest is None else _latest(newest, comparisons.get(newest.id)),
                 active=active.get(key),
             )
         )
     return summaries
+
+
+def _latest(run: EvaluationRun, comparison: BaselineComparison | None) -> LatestRun:
+    stage = last_stage(measured_stages(run))
+    metrics = None if run.metrics is None else run.metrics.stages.get(stage)
+    return LatestRun(run, comparison, stage, metrics)
 
 
 async def get_evaluation_pair(
