@@ -5,7 +5,8 @@
 `drain_database`를 쓴다.
 """
 
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from uuid import UUID
@@ -24,14 +25,37 @@ from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.qdrant import QdrantSearchCopy, collection_prefix
 from rag_engine.app.copy_cycle import Comparison, run_copy_cycle
 from rag_engine.app.copy_report import CopyDeps, CopyReport
+from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.domain.entities import Chunk, IndexVersion
 from rag_engine.domain.identifiers import new_id
+from rag_engine.domain.ports import Transaction, UnitOfWork
+from rag_engine.domain.search_copy import CopyTarget
 from rag_engine.worker.processing import run_once
 
 type CopiedValues = dict[UUID, tuple[UUID, UUID, datetime]]
 
 # 반영 반복이 끝나지 않는 결함이 있으면 시험이 매달리지 않고 여기서 실패한다.
 _MOST_CYCLES = 50
+
+
+class _CopiesHidden:
+    """검색 사본의 줄이 하나도 없는 것처럼 보이는 작업 단위."""
+
+    def __init__(self, inner: UnitOfWork) -> None:
+        self._inner = inner
+
+    def begin(self) -> AbstractAsyncContextManager[Transaction]:
+        return self._begin()
+
+    @asynccontextmanager
+    async def _begin(self) -> AsyncGenerator[Transaction]:
+        async with self._inner.begin() as transaction:
+            transaction.index.list_copy_targets = _no_copies
+            yield transaction
+
+
+async def _no_copies() -> list[CopyTarget]:
+    return []
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,18 +91,20 @@ class CopyWorld:
         *,
         group: UUID | None = None,
     ) -> UUID:
-        """문서를 넣고 색인까지 마친다."""
+        """문서를 넣고 색인까지 마친다. 색인 작업에게는 사본이 아직 없는 것처럼 보여, 넣은 문서의
+        표시가 남는다. 반영 반복의 시험은 그 표시에서 시작한다."""
         result = await self.pipeline.ingest(docx_bytes(key, text), key, group=group)
-        await self.work()
+        await self._run_jobs(
+            self.pipeline.deps(unit_of_work=_CopiesHidden(self.pipeline.unit_of_work))
+        )
         return result.document_id
 
     async def work(self) -> None:
-        while (
-            await run_once(
-                self.pipeline.deps(), worker_id="worker-copy", lease_seconds=LEASE_SECONDS
-            )
-            > 0
-        ):
+        """밀린 작업을 돌린다. 색인 작업은 쓸 수 있는 사본을 함께 고친다."""
+        await self._run_jobs(self.pipeline.deps())
+
+    async def _run_jobs(self, deps: IndexDocumentDeps) -> None:
+        while await run_once(deps, worker_id="worker-copy", lease_seconds=LEASE_SECONDS) > 0:
             pass
 
     async def drain(self) -> list[CopyReport]:

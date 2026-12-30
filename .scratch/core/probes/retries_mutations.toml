@@ -217,11 +217,11 @@ expect_output = ["KeyError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
-old = '''            for version, code in rejected:
-                if version.id in writable:
-                    target = writable[version.id]
-                    await mark_version_failed(transaction, document, target, code, deps.now())
-                    written.append(target)
+old = '''        for version, code in rejected:
+            if version.id in writable:
+                target = writable[version.id]
+                await mark_version_failed(transaction, document, target, code, deps.now())
+                written.append(target)
 '''
 new = ''
 
@@ -371,11 +371,15 @@ expect_output = ["assert 0.0 > 0"]
 file = "src/rag_engine/app/index_document.py"
 old = '''    try:
         content = await _parse_and_save(deps, job, claim)
-        return None if content is None else _Parsed(content, _ContentOrigin.PARSED_NOW)
+        if content is None or isinstance(content, SkipReason):
+            return content
+        return _Parsed(content, _ContentOrigin.PARSED_NOW)
     finally:
         timer.parse_ms += _elapsed_ms(started)
 '''
 new = '''    content = await _parse_and_save(deps, job, claim)
     timer.parse_ms += _elapsed_ms(started)
-    return None if content is None else _Parsed(content, _ContentOrigin.PARSED_NOW)
+    if content is None or isinstance(content, SkipReason):
+        return content
+    return _Parsed(content, _ContentOrigin.PARSED_NOW)
 '''

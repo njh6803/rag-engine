@@ -7,7 +7,8 @@
 이어진다.
 
 로그에는 채우기의 시작과 끝, 반영하지 못한 까닭을 남긴다. 까닭은 바뀔 때 한 번만 남긴다. UUID,
-수, 시간만 싣는다(원칙 V). 예외는 종류만 남기고 다음 차례에 다시 한다.
+수, 시간만 싣는다(원칙 V). 예외는 종류만 남기고 다음 차례에 다시 한다. 색인 작업이 사본을 고치며 한
+일도 여기서 남긴다(`log_job_report`).
 """
 
 import asyncio
@@ -52,7 +53,33 @@ async def run_copy_loop(deps: CopyDeps, stop: asyncio.Event, *, poll_seconds: fl
             pass
 
 
+def log_job_report(report: CopyReport, request_id: UUID) -> None:
+    """색인 작업이 사본을 고치며 한 일을 남긴다. 사본이 받지 못한 것은 표시에 까닭이 적히고, 반영
+    반복이 다시 넣다가 또 받지 못하면 그때 남긴다. 반복은 색인 작업의 성공을 모르므로, 앞서 같은
+    까닭을 남긴 뒤 그것이 풀린 것을 스스로 보지 못했으면 다시 남기지 않는다. 컬렉션이 없다는 답만은
+    사본을 새로 채우기 시작해 반복이 그 답을 다시 만나지 않으므로 여기서 남긴다."""
+    _log_fills(report)
+    for failure in report.failures:
+        if failure.reason is CopyFailureReason.MISSING:
+            _log_failure(failure)
+    for error in report.errors:
+        log_event(
+            logger,
+            "job_copy_failed",
+            level=logging.ERROR,
+            request_id=request_id,
+            exception=error,
+        )
+
+
 def _log_report(report: CopyReport, failures: "_FailureLog") -> None:
+    _log_fills(report)
+    failures.write(report)
+    for error in report.errors:
+        _log_error(error)
+
+
+def _log_fills(report: CopyReport) -> None:
     for started in report.started:
         log_event(
             logger,
@@ -67,9 +94,17 @@ def _log_report(report: CopyReport, failures: "_FailureLog") -> None:
             duration_ms=finished.seconds * 1000,
             index_version_id=str(finished.index_version_id),
         )
-    failures.write(report)
-    for error in report.errors:
-        _log_error(error)
+
+
+def _log_failure(failure: CopyFailed) -> None:
+    log_event(
+        logger,
+        "copy_failed",
+        level=logging.WARNING,
+        reason=failure.reason.value,
+        index_version_id=_text(failure.index_version_id),
+        document_id=_text(failure.document_id),
+    )
 
 
 def _log_error(error: Exception) -> None:
@@ -97,14 +132,7 @@ class _FailureLog:
         self._forget_recovered(report)
         for failure in report.failures:
             if self._changed(failure):
-                log_event(
-                    logger,
-                    "copy_failed",
-                    level=logging.WARNING,
-                    reason=failure.reason.value,
-                    index_version_id=_text(failure.index_version_id),
-                    document_id=_text(failure.document_id),
-                )
+                _log_failure(failure)
 
     def _changed(self, failure: CopyFailed) -> bool:
         if failure.reason in SHARED_REASONS:

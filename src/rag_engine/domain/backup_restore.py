@@ -159,9 +159,11 @@ class DatabaseState:
 class RestoreTouched:
     """복원이 덤프를 넣은 같은 트랜잭션에서 손댄 것의 이름들(명세 "복원이 데이터에 손대는 것").
     복원이 일시 중지한 원천과 백업하기 전부터 일시 중지였던 원천, 복원이 꺼 둔 백업 예약과 전부터
-    꺼져 있던 백업 예약이다. 운영자가 일부러 멈춰 둔 것까지 다시 켜지 않게 둘로 가른다."""
+    꺼져 있던 백업 예약이다. 운영자가 일부러 멈춰 둔 것까지 다시 켜지 않게 둘로 가른다. 복원이 꺼
+    둔 평가 일정은 "평가 세트 / 지식베이스"의 이름으로 담는다."""
 
     paused_sources: tuple[str, ...] = ()
     already_paused_sources: tuple[str, ...] = ()
     disabled_schedules: tuple[str, ...] = ()
     already_disabled_schedules: tuple[str, ...] = ()
+    disabled_evaluation_schedules: tuple[str, ...] = ()

@@ -76,6 +76,7 @@ from rag_engine.domain.entities import Job, JobKind, JobStatus
 from rag_engine.domain.errors import AttemptLostError, ErrorCode, RagEngineError, TransientFailure
 from rag_engine.domain.ports import JobOutcome, Transaction
 from rag_engine.worker.backup_job import run_backup_job
+from rag_engine.worker.copy_loop import log_job_report
 
 logger = logging.getLogger(__name__)
 
@@ -307,7 +308,9 @@ async def _dispatch(
     `move_source_documents`, 정리 작업은 `run_cleanup`, 맞추기 작업은 `run_reconcile`, 평가 작업은
     `run_evaluation`이다."""
     if job.kind is JobKind.INDEX_DOCUMENT:
-        return await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
+        indexed = await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
+        log_job_report(indexed.copies, job.request_id)
+        return indexed
     if job.kind is JobKind.SYNC_SOURCE:
         sync_deps = _sync_deps(deps)
         counts = SyncCounts()
