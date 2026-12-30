@@ -730,7 +730,7 @@ cp -r ../rag-engine-<새 번호>/proxy/. proxy/
 
 `proxy/` 안을 비우지 않고 덮어쓰기만 하면 새 릴리스가 지웠거나 이름을 바꾼 옛 파일이 남습니다(개발 PC에서 옛 묶음에만 있던 파일을 두고 쳐 보았고, 비운 뒤에는 그 파일이 사라졌습니다). 폴더째 지우고 새로 만들거나 다른 이름으로 바꿔 놓지 마십시오. 도는 프록시는 처음 얹은 폴더를 계속 읽기 때문에 새 폴더의 파일을 보지 못합니다.
 
-`.env`, `tls/`, `models/`, `sources/`, 12절이나 18절에서 만든 `compose.override.yaml`은 그대로 둡니다. 설치 폴더의 `README.md`와 `.env.example`은 옛 묶음의 것으로 남습니다. 새 안내는 `../rag-engine-<새 번호>/README.md`에서 읽으십시오. `proxy/`의 파일을 고쳐 쓰고 있었다면 옛 것과 새 것을 견주어 고친 값을 새 파일에 다시 넣습니다.
+`.env`, `tls/`, `models/`, `sources/`, 12절이나 18절에서 만든 `compose.override.yaml`은 그대로 둡니다. 설치 폴더의 `README.md`, `LICENSE`, `.env.example`은 옛 묶음의 것으로 남습니다. `LICENSE`가 없던 묶음으로 설치했다면 설치 폴더에는 그 파일이 없습니다. 새 안내는 `../rag-engine-<새 번호>/README.md`에서, 새 판을 쓰는 조건은 `../rag-engine-<새 번호>/LICENSE`에서 읽으십시오. `proxy/`의 파일을 고쳐 쓰고 있었다면 옛 것과 새 것을 견주어 고친 값을 새 파일에 다시 넣습니다.
 
 ```bash
 diff -r proxy.old proxy
