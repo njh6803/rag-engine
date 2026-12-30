@@ -44,6 +44,13 @@ class RunStatus(StrEnum):
 ACTIVE_RUN_STATUSES: Final = frozenset({RunStatus.QUEUED, RunStatus.RUNNING})
 
 
+class NotStartedReason(StrEnum):
+    """일정의 회차가 시작하지 않은 까닭. 앞 평가가 대기 중이었는지 돌고 있었는지다."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+
+
 class StarterKind(StrEnum):
     ACCOUNT = "account"
     TOKEN = "token"
@@ -223,6 +230,9 @@ class EvaluationRun:
     measured_count: int = 0
     is_baseline: bool = False
     baseline_set_at: datetime | None = None
+    # 이 실행을 넣은 일정. 손으로 시작했거나 그 일정이 삭제되면 비어 있다.
+    schedule_id: UUID | None = None
+    not_started_reason: NotStartedReason | None = None
 
 
 class RerankScope(Enum):
@@ -235,7 +245,8 @@ class RerankScope(Enum):
 
 @dataclass(frozen=True, slots=True)
 class RunPair:
-    """실행이 하나라도 있는 평가 세트와 지식베이스의 짝. 이름과 질의 수는 지금의 것이다."""
+    """실행이나 일정이 하나라도 있는 평가 세트와 지식베이스의 짝. 이름과 질의 수는 지금의
+    것이다."""
 
     eval_set_id: UUID
     knowledge_base_id: UUID

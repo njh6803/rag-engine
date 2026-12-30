@@ -46,7 +46,9 @@ def _serve(
         concurrency=concurrency,
         poll_seconds=POLL_SECONDS,
     )
-    schedules = ScheduleDeps(pipeline.unit_of_work, SEOUL_CALCULATOR, lambda: NOW)
+    schedules = ScheduleDeps(
+        pipeline.unit_of_work, SEOUL_CALCULATOR, lambda: NOW, reranker_installed=False
+    )
     return asyncio.create_task(
         serve(deps, config, stop=stop, listener=_PollOnly(), schedules=schedules)
     )

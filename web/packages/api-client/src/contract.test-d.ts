@@ -106,6 +106,10 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "list_evaluation_pairs"
   | "get_evaluation_pair"
   | "compare_evaluations"
+  | "create_evaluation_schedule"
+  | "update_evaluation_schedule"
+  | "delete_evaluation_schedule"
+  | "preview_evaluation_schedule"
 >();
 
 expectTypeOf<keyof paths>().toEqualTypeOf<
@@ -181,6 +185,9 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/evaluation-runs/{run_id}/baseline"
   | "/api/v1/admin/evaluation-pairs"
   | "/api/v1/admin/evaluation-pairs/{set_id}/{knowledge_base_id}"
+  | "/api/v1/admin/evaluation-schedules"
+  | "/api/v1/admin/evaluation-schedules/{schedule_id}"
+  | "/api/v1/admin/evaluation-schedules/preview"
   | "/api/v1/admin/evaluation-comparisons"
 >();
 

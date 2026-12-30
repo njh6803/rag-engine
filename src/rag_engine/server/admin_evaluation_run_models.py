@@ -12,6 +12,7 @@ from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.evaluation_queries import EvidenceKind, ExpectedEvidence, QueryStyle
 from rag_engine.domain.evaluation_runs import (
     EvaluationRun,
+    NotStartedReason,
     RunHit,
     RunOutcome,
     RunQueryDetail,
@@ -195,7 +196,9 @@ class EvaluationRunResponse(BaseModel):
     started_by: RunStarterResponse
     requested_at: UtcTime = Field(description="시작을 요청한 때(UTC)")
     started_at: UtcTime | None = Field(description="작업자가 돌기 시작한 때(UTC)")
-    finished_at: UtcTime | None = Field(description="완료, 실패, 취소로 끝난 때(UTC)")
+    finished_at: UtcTime | None = Field(
+        description="완료, 실패, 취소로 끝난 때. 일정의 회차가 시작하지 않은 실행은 기록한 때(UTC)"
+    )
     cancelled_at: UtcTime | None = Field(description="취소한 때(UTC)")
     cancelled_by: RunStarterResponse | None = Field(
         description="취소한 사람. 취소하지 않았으면 null"
@@ -212,6 +215,10 @@ class EvaluationRunResponse(BaseModel):
         description="색인 버전이 바뀌어 실패한 실행의, 바뀐 뒤의 번호"
     )
     failure_code: ErrorCode | None = Field(description="실패한 실행의 까닭")
+    not_started_reason: NotStartedReason | None = Field(
+        description="일정의 회차가 시작하지 않은 실행에서, 앞 평가가 대기 중이었는지(`queued`) "
+        "돌고 있었는지(`running`). 그 밖에는 null"
+    )
     metrics: RunMetricsResponse | None = Field(description="완료하기 전에는 null")
     is_baseline: bool = Field(description="이 실행이 그 짝(평가 세트와 지식베이스)의 기준인지")
     baseline_comparison: BaselineComparisonResponse | None = Field(
@@ -246,6 +253,7 @@ class EvaluationRunResponse(BaseModel):
             settings=None if run.settings is None else RunSettingsResponse.of(run.settings),
             changed_index_version_number=run.changed_index_version_number,
             failure_code=run.failure_code,
+            not_started_reason=run.not_started_reason,
             metrics=None
             if metrics is None
             else RunMetricsResponse(

@@ -1,7 +1,8 @@
 """복원이 덤프를 넣은 같은 트랜잭션에서 하는 손대기(`RestoreTouch`, backup-upgrade 명세 "복원이
 데이터에 손대는 것").
 
-다섯을 한다. 평가 실행을 닫는 것만 앞의 `DO` 문장이고, 나머지는 끝 문장 하나다.
+여섯을 한다. 평가 실행을 닫는 것과 평가 일정을 끄는 것만 앞의 `DO` 문장이고, 나머지는 끝 문장
+하나다.
 - 일정이 있는 가져오는 원천(지움 표시가 있어도)을 일시 중지로 돌리고 다음 실행 시각을 비운다.
 - 대기 중이거나 도는 동기화의 작업과 기록을 `failed`와 `sync_cancelled`로 닫는다.
 - 백업 예약을 모두 끄고 다음 실행 시각을 비운다.
@@ -9,6 +10,9 @@
   `failed`와 `restore_cancelled`다.
 - 대기 중이거나 도는 평가와 그 작업을 `failed`와 `restore_cancelled`로 닫고, 실행에 끝난 때와
   잰 수를 적는다. 평가의 표가 없는 옛 백업에서는 `eval_runs`를 건너뛴다.
+- 평가 일정을 모두 끄고 다음 실행 시각을 비운다(eval-screen 명세 "복원과 백업"). 끈 일정의 짝 이름은
+  세션 설정 `rag_engine.disabled_evaluation_schedules`에 JSON으로 두었다가 끝 문장이 찍는다. `DO`
+  문장은 값을 돌려주지 못해서다. 평가의 표가 없는 옛 백업에서는 빈 목록이다.
 
 끝 문장은 먼저 바꾸기 전의 상태를 읽어 멈춘 것과 전부터 멈춰 있던 것을 가르고, 두 이름 목록과
 함께 한 줄(`RESTORE-TOUCH <JSON>`)로 찍는다. 이 SQL은 덤프의 모양(백업한 릴리스의 표와 칸)에
@@ -32,8 +36,10 @@ _MARKER: Final = "RESTORE-TOUCH "
 _OUTPUT_SETUP: Final = "\\pset tuples_only on\n\\pset format unaligned\n"
 # 평가의 표는 eval-screen 이전의 릴리스에 없다. 없는 표를 적은 SQL은 `WITH` 안에서 조건으로
 # 건너뛸 수 없어, 표가 있는지 본 뒤에만 고친다. plpgsql은 문장을 돌 때 읽는다.
-_CLOSE_EVALUATION_RUNS: Final = """\
+_TOUCH_EVALUATIONS: Final = """\
 DO $$
+DECLARE
+    disabled json := '[]';
 BEGIN
     IF to_regclass('public.eval_runs') IS NOT NULL THEN
         UPDATE public.eval_runs AS runs
@@ -44,6 +50,21 @@ BEGIN
             )
         WHERE status IN ('queued', 'running');
     END IF;
+    IF to_regclass('public.eval_schedules') IS NOT NULL THEN
+        WITH off AS (
+            UPDATE public.eval_schedules
+            SET enabled = false, next_run_at = NULL, updated_at = now()
+            WHERE enabled
+            RETURNING eval_set_id, knowledge_base_id
+        )
+        SELECT COALESCE(
+            json_agg(sets.name || ' / ' || bases.name ORDER BY sets.name, bases.name), '[]'
+        ) INTO disabled
+        FROM off
+        JOIN public.eval_sets AS sets ON sets.id = off.eval_set_id
+        JOIN public.knowledge_bases AS bases ON bases.id = off.knowledge_base_id;
+    END IF;
+    PERFORM set_config('rag_engine.disabled_evaluation_schedules', disabled::text, false);
 END
 $$;
 """
@@ -108,7 +129,9 @@ SELECT '{marker}' || json_build_object(
     (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json) FROM disabled),
     'already_disabled_schedules',
     (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json)
-     FROM schedules_before WHERE NOT enabled)
+     FROM schedules_before WHERE NOT enabled),
+    'disabled_evaluation_schedules',
+    current_setting('rag_engine.disabled_evaluation_schedules')::json
 )::text;
 """
 
@@ -118,7 +141,7 @@ class PostgresRestoreTouch:
         """손대기의 문장들을 돌릴 차례로 낸다. `psql`의 메타 명령이 없어 데이터베이스 연결로도 돌릴
         수 있다. 손댄 이름의 줄은 끝 문장이 낸다."""
         return (
-            _CLOSE_EVALUATION_RUNS,
+            _TOUCH_EVALUATIONS,
             _STATEMENT.format(backup_job_id=backup_job_id, marker=_MARKER),
         )
 
@@ -147,6 +170,7 @@ class _TouchLine(BaseModel):
     already_paused_sources: list[str]
     disabled_schedules: list[str]
     already_disabled_schedules: list[str]
+    disabled_evaluation_schedules: list[str]
 
 
 def _parse(payload: str) -> RestoreTouched:
@@ -159,4 +183,5 @@ def _parse(payload: str) -> RestoreTouched:
         tuple(line.already_paused_sources),
         tuple(line.disabled_schedules),
         tuple(line.already_disabled_schedules),
+        tuple(line.disabled_evaluation_schedules),
     )

@@ -1,0 +1,68 @@
+# 평가 일정(eval-screen 18)의 시험 가운데 구현 전에 뜻있는 빨강을 보지 않은 것(잠금 차례, 동시 확인,
+# 앞 평가의 까닭, 같은 때를 다시 보낸 수정)이 무엇을 재는지 본다.
+
+[[mutation]]
+name = "일정 행을 지식베이스와 세트 행보다 먼저 잠근다"
+tests = ["tests/app/test_evaluation_schedule_check.py", "-k", "겹쳐도 or 기다리고"]
+expect = "red"
+# 교착(40P01)은 어댑터가 일시 실패로 바꿔 올린다.
+expect_output = ["데이터베이스를 잠시 쓸 수 없다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/schedule_check.py"
+old = '''
+    knowledge_bases = await transaction.catalog.lock_knowledge_bases(
+        [found.knowledge_base_id], LockMode.SHARE
+    )
+    evaluation_set = await transaction.evaluation_sets.lock_shared(found.eval_set_id)
+    if not knowledge_bases or evaluation_set is None:
+        return None
+    schedule = await transaction.evaluation_schedules.lock(found.id)
+'''
+new = '''
+    schedule = await transaction.evaluation_schedules.lock(found.id)
+    knowledge_bases = await transaction.catalog.lock_knowledge_bases(
+        [found.knowledge_base_id], LockMode.SHARE
+    )
+    evaluation_set = await transaction.evaluation_sets.lock_shared(found.eval_set_id)
+    if not knowledge_bases or evaluation_set is None:
+        return None
+'''
+
+[[mutation]]
+name = "잠근 뒤에 때가 됐는지를 다시 보지 않는다"
+tests = ["tests/app/test_evaluation_schedule_check.py", "-k", "동시에"]
+expect = "red"
+expect_output = ["넣은 회차 수 16"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/schedule_check.py"
+old = '''
+        or schedule.next_run_at is None
+        or schedule.next_run_at > now
+'''
+new = '''
+        or schedule.next_run_at is None
+'''
+
+[[mutation]]
+name = "앞 평가의 까닭을 가장 먼저 요청한 것으로만 가린다"
+tests = ["tests/app/test_evaluation_schedule_check.py", "-k", "함께_있으면"]
+expect = "red"
+expect_output = ["<NotStartedReason.QUEUED: 'queued'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/schedule_check.py"
+old = '''if any(run.status is RunStatus.RUNNING for run in active)'''
+new = '''if active[0].status is RunStatus.RUNNING'''
+
+[[mutation]]
+name = "같은 때를 다시 보내도 다음 실행 시각을 다시 센다"
+tests = ["tests/app/test_evaluation_schedules.py", "-k", "같은_때를"]
+expect = "red"
+expect_output = ["다음 때가 11-22로 옮겨졌다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_schedules.py"
+old = '''elif turned_on or changed.schedule != current.schedule:'''
+new = '''elif turned_on or schedule is not None:'''

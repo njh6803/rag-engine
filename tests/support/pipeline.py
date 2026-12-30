@@ -130,6 +130,7 @@ class Pipeline:
             unit_of_work or self.unit_of_work,
             CronsimScheduleCalculator(ZoneInfo("Asia/Seoul")),
             lambda: self.clock[0],
+            reranker_installed=False,
         )
 
     async def ingest(

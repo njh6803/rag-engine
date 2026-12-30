@@ -365,9 +365,10 @@ async def _enqueue_reconcile_jobs(deps: CleanupDeps, job: Job) -> int:
 
 
 async def _delete_expired_evaluation_runs(deps: CleanupDeps, job: Job) -> int:
-    """끝난 지 `RAG_EVALUATION_RETENTION_DAYS`가 지난 평가 실행을 지운다. 기준 실행과, (평가 세트,
-    지식베이스) 짝마다 가장 최근에 끝까지 돈 실행은 남긴다. 그보다 최근에 취소됐거나 실패한 실행이
-    있어도 남긴다. 고른 실행 행을 잠근 뒤 남길 조건을 다시 보고 지운다."""
+    """끝난 지 `RAG_EVALUATION_RETENTION_DAYS`가 지난 평가 실행을 지운다(일정의 회차가 시작하지
+    못한 기록은 넣은 때부터 센다). 기준 실행과, (평가 세트, 지식베이스) 짝마다 가장 최근에 끝까지 돈
+    실행은 남긴다. 그보다 최근에 취소됐거나 실패한 실행이 있어도 남긴다. 켜진 일정의 표시가 근거로
+    삼는 실행 둘도 남긴다. 고른 실행 행을 잠근 뒤 남길 조건을 다시 보고 지운다."""
     cutoff = deps.now() - timedelta(days=deps.evaluation_retention_days)
     deleted = 0
     while True:
