@@ -5,9 +5,10 @@
 이름을 짓는 일은 어댑터가 한다. 이 값들은 `SearchCopy` 포트가 주고받는다.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Final
 from uuid import UUID
 
@@ -95,6 +96,39 @@ class CopyMark:
     index_version_id: UUID
     copy_id: UUID
     number: int
+
+
+class CopyBlock(StrEnum):
+    """검색 사본이 막힌 까닭(qdrant-search 명세 "Qdrant가 멈추거나 거절할 때"). 대시보드와 진단
+    묶음은 이 넷으로 알리고, 검색의 오류는 닿지 못함과 거절(나머지 셋) 둘로 묶어 알린다. 적힌 순서가
+    둘 이상일 때 고르는 차례다."""
+
+    UNREACHABLE = "unreachable"
+    BAD_KEY = "bad_key"
+    NO_SPACE = "no_space"
+    REJECTED = "rejected"
+
+
+def choose_copy_block(
+    asked: CopyFailureReason | None, recorded: Collection[CopyFailureReason]
+) -> CopyBlock | None:
+    """지금 물은 결과(`asked`, 정상이면 `None`)와 사본의 줄과 표시에 적힌 까닭(`recorded`)에서
+    하나를 고른다. 없으면 `None`이다.
+
+    닿지 못함은 지금 물은 결과로만 안다. 지난번에 적힌 것은 돌아온 뒤에도 남아 있을 수 있다. 키가
+    다름은 작업자에 적은 키만 틀린 설치를 놓치지 않게 적힌 것도 본다. 자리가 없음과 그 밖의 거절은
+    물어서는 드러나지 않아 적힌 것으로 안다. '값이 잘못됨'처럼 셋에 들지 않는 까닭은 '그 밖의
+    거절'이다."""
+    if asked is CopyFailureReason.UNREACHABLE:
+        return CopyBlock.UNREACHABLE
+    reasons = set(recorded) - {CopyFailureReason.UNREACHABLE}
+    if asked is not None:
+        reasons.add(asked)
+    if CopyFailureReason.BAD_KEY in reasons:
+        return CopyBlock.BAD_KEY
+    if CopyFailureReason.NO_SPACE in reasons:
+        return CopyBlock.NO_SPACE
+    return CopyBlock.REJECTED if reasons else None
 
 
 @dataclass(frozen=True, slots=True)
