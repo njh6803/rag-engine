@@ -121,6 +121,7 @@ function Scene({
     <AdminFrame nav={<AdminNav current="evaluations" />} account={account}>
       <EvaluationSetOverview
         set={set}
+        onStart={fn()}
         onUploadAgain={fn()}
         onRename={fn()}
         onDelete={fn()}

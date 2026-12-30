@@ -62,7 +62,8 @@ async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
         runs = transaction.evaluation_runs
         pairs = await runs.list_pairs()
         keys = [(pair.eval_set_id, pair.knowledge_base_id) for pair in pairs]
-        with_baseline = {pair_of(run) for run in await runs.list_baselines(keys)}
+        baselines = await runs.list_baselines(keys)
+        with_baseline = {pair_of(run) for run in baselines}
         latest = {pair_of(run): run for run in await runs.list_latest_completed(keys)}
         active: dict[tuple[UUID, UUID], EvaluationRun] = {}
         # 도는 평가를 앞에, 그다음은 요청한 차례로 놓고 짝마다 첫 것을 고른다.
@@ -71,7 +72,9 @@ async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
             key=lambda run: (run.status is not RunStatus.RUNNING, run.id),
         ):
             active.setdefault(pair_of(run), run)
-        comparisons = await baseline_comparisons(transaction, list(latest.values()))
+        comparisons = await baseline_comparisons(
+            transaction, list(latest.values()), baselines=baselines
+        )
     summaries: list[PairSummary] = []
     for pair, key in zip(pairs, keys, strict=True):
         newest = latest.get(key)

@@ -108,7 +108,7 @@ function sent(server: { readonly calls: readonly { readonly body: unknown }[] })
 }
 
 describe("화면의 머리와 알림", () => {
-  test("경로, 이름, 설명과 수정한 때를 보이고 평가 시작 단추는 없다", async () => {
+  test("경로, 이름, 설명과 수정한 때와 평가 시작 단추를 보인다", async () => {
     open();
 
     expect(await screen.findByRole("heading", { level: 1, name: "사내 규정 질의" })).toBeTruthy();
@@ -121,7 +121,7 @@ describe("화면의 머리와 알림", () => {
     );
     expect(screen.getByText("인사팀이 모은 규정 질의입니다.", { exact: false })).toBeTruthy();
     expect(screen.getByText(/12-09 17:32에 수정했습니다\./u)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /평가 시작/u })).toBeNull();
+    expect(screen.getByRole("button", { name: "평가 시작" })).toBeTruthy();
   });
 
   test("확인 필요한 질의의 수와 까닭마다의 수를 지식베이스 이름과 함께 알린다", async () => {

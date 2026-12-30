@@ -19,6 +19,7 @@ import { AdminScreen } from "./AdminScreen";
 import { EvaluationCsvUpload } from "./EvaluationCsvActions";
 import { EvaluationQueryEditor, EvaluationQueryRemove } from "./EvaluationQueryActions";
 import { EvaluationSetRemove, EvaluationSetRename } from "./EvaluationSetActions";
+import { EvaluationStart } from "./EvaluationStart";
 
 /** 거르기를 주소의 질의 인자에 싣는다. */
 function writeFilterToAddress(filter: QueryFilter): void {
@@ -30,6 +31,7 @@ function writeFilterToAddress(filter: QueryFilter): void {
 /** 지금 열려 있는 창. */
 type Overlay =
   | { readonly kind: "rename" }
+  | { readonly kind: "start" }
   | { readonly kind: "upload" }
   | { readonly kind: "delete-set" }
   | { readonly kind: "add-query" }
@@ -83,6 +85,9 @@ function Content({ id }: { readonly id: string }) {
       )}
       <EvaluationSetOverview
         set={detail}
+        onStart={() => {
+          setOverlay({ kind: "start" });
+        }}
         onUploadAgain={() => {
           setOverlay({ kind: "upload" });
         }}
@@ -139,6 +144,9 @@ function Content({ id }: { readonly id: string }) {
             queries.refresh();
           }}
         />
+      ) : null}
+      {overlay?.kind === "start" ? (
+        <EvaluationStart preset={{ setId: detail.id }} onClose={close} />
       ) : null}
       {overlay?.kind === "rename" ? (
         <EvaluationSetRename set={detail} onSaved={closeAndRefresh} onClose={close} />

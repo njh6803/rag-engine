@@ -22,3 +22,4 @@
 ## Comments
 
 - 07이 남긴 메모: 평가 세트 화면의 "문서가 든 지식베이스" 표(그림 `set`)에는 "최근 평가" 칸이 있는데, 07은 평가 실행의 지표를 읽을 길이 없어 그 칸을 짓지 않았다. 짝 화면을 짓는 이 티켓이 칸과 짝 화면으로 가는 링크를 더한다. 표는 `web/apps/admin/components/organisms/EvaluationSetOverview.tsx`에 있다.
+- 13이 남긴 것(2026-12-30). 첫 화면의 짝 이름(`EvaluationResultsView.tsx`)과 실행 화면 경로 표시의 가운데 조각(`EvaluationRunView.tsx`)은 글이고 링크가 아니다. 짝 화면을 짓고 둘을 링크로 바꾼다.

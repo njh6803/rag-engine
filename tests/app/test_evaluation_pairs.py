@@ -2,6 +2,7 @@
 테스트 PostgreSQL 위에 순위를 정해 둔 실행을 넣고 본다.
 """
 
+from collections.abc import Collection
 from datetime import timedelta
 from uuid import UUID
 
@@ -11,10 +12,11 @@ from tests.support.evaluation_run_world import make_set
 from tests.support.evaluation_seed import Seeded, seed_run
 from tests.support.pipeline import Pipeline
 
+from rag_engine.adapters.postgres.evaluation_run_store import PostgresEvaluationRunStore
 from rag_engine.app.evaluation_pairs import get_evaluation_pair, list_evaluation_pairs
 from rag_engine.app.evaluation_runs import set_evaluation_baseline
 from rag_engine.domain.errors import ErrorCode, RequestError
-from rag_engine.domain.evaluation_runs import RunStatus
+from rag_engine.domain.evaluation_runs import EvaluationRun, RunStatus
 
 ONE = (Seeded("가", 1),)
 
@@ -118,3 +120,32 @@ async def test_세트나_지식베이스가_없는_짝만_찾을_수_없다(
         await get_evaluation_pair(pipeline.unit_of_work, set_id, knowledge_base_id)
 
     assert raised.value.code is code
+
+
+async def test_짝_목록을_읽는_사이에_기준이_정해져도_기준_여부와_견준_값이_어긋나지_않는다(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_id = await make_set(pipeline)
+    older = await seed_run(pipeline, set_id, (Seeded("가", 2),), at=NOW)
+    await seed_run(pipeline, set_id, ONE, at=NOW + timedelta(hours=1))
+    list_baselines = PostgresEvaluationRunStore.list_baselines
+    switched = False
+
+    async def list_then_set(
+        store: PostgresEvaluationRunStore, pairs: Collection[tuple[UUID, UUID]]
+    ) -> list[EvaluationRun]:
+        # 목록이 기준을 처음 읽은 뒤에 다른 요청이 기준을 정하고 커밋한다.
+        nonlocal switched
+        found = await list_baselines(store, pairs)
+        if not switched:
+            switched = True
+            await set_evaluation_baseline(pipeline.unit_of_work, older, now=NOW)
+        return found
+
+    monkeypatch.setattr(PostgresEvaluationRunStore, "list_baselines", list_then_set)
+
+    (pair,) = await list_evaluation_pairs(pipeline.unit_of_work)
+
+    assert switched
+    assert not pair.has_baseline
+    assert pair.latest is not None and pair.latest.baseline_comparison is None

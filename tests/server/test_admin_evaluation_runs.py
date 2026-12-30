@@ -235,6 +235,7 @@ def test_대기_중인_평가가_있으면_삭제를_거절하고_삭제_확인_
             {
                 "run_id": run_id,
                 "kind": "evaluation",
+                "evaluation_set_name": set_body["name"],
                 "status": "queued",
                 "started_at": None,
                 "progress": {"measured": 0, "total": 3},

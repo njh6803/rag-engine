@@ -1,16 +1,20 @@
 "use client";
 
 // 평가 세트의 생성·수정 창과 삭제 확인 창, 질의의 삭제 확인 창(eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set-delete).
-// 서버 요청은 모르고 처리기로 받는다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다. 함께 삭제되는 평가 실행의 수는
-// 평가를 시작하는 화면의 티켓이, 일정의 수는 일정 화면의 티켓이 더한다.
+// 서버 요청은 모르고 처리기로 받는다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다. 삭제 창은 함께 삭제되는 평가
+// 실행의 수를 보이고, 삭제를 막는 평가가 있으면 삭제를 누를 수 없고 "평가 취소"를 보인다(set-delete-busy). 일정의 수는 일정
+// 화면의 티켓이 더한다.
 
 import { Button, TextField } from "@rag-engine/ui";
 import { useId } from "react";
 import { exportPath, type SetFields } from "../../api/evaluations";
+import type { RunsToDelete } from "../../api/evaluations/runs";
 import { describeFailure, type RequestFailure } from "../../api/failure";
+import { runsToDeleteText } from "../../format/evaluationRuns";
 import { exportFileName } from "../../format/evaluationCsv";
 import type { SetIssues } from "../../format/evaluationForms";
 import { count } from "../../format/time";
+import { BlockedAlert, type BlockedNotice } from "../molecules/BlockedAlert";
 import { Dialog } from "../molecules/Dialog";
 import { DownloadLink } from "../molecules/DownloadLink";
 import { FailureAlert } from "../molecules/FailureAlert";
@@ -115,6 +119,12 @@ interface SetDeleteDialogProps {
   readonly id: string;
   readonly name: string;
   readonly queryCount: number;
+  /** 함께 삭제되는 평가 실행. 읽기 전이면 null 이고 삭제를 누를 수 없다. */
+  readonly runs: RunsToDelete | null;
+  /** 삭제를 막는 평가가 있으면 그 알림의 말. */
+  readonly blocked: BlockedNotice | null;
+  /** 지워지는 것을 읽지 못했다. */
+  readonly unread: boolean;
   readonly pending: boolean;
   readonly failure: RequestFailure | null;
   readonly onConfirm: () => void;
@@ -125,6 +135,9 @@ export function EvaluationSetDeleteDialog({
   id,
   name,
   queryCount,
+  runs,
+  blocked,
+  unread,
   pending,
   failure,
   onConfirm,
@@ -137,18 +150,32 @@ export function EvaluationSetDeleteDialog({
       actions={
         <>
           <Button variant="secondary" disabled={pending} onClick={onClose}>
-            취소
+            {blocked === null ? "취소" : "닫기"}
           </Button>
-          <Button variant="danger" loading={pending} onClick={onConfirm}>
+          <Button
+            variant="danger"
+            loading={pending}
+            disabled={runs === null || blocked !== null}
+            onClick={onConfirm}
+          >
             평가 세트 삭제
           </Button>
         </>
       }
     >
       <DialogFailure title="평가 세트를 삭제하지 못했습니다" failure={failure} />
-      <dl className="m-0 flex justify-between gap-3 rounded-m border border-border bg-bg px-3 py-2 text-body">
-        <dt className="text-text-muted">질의</dt>
-        <dd className="m-0 font-mono text-mono">{`${count(queryCount)}건`}</dd>
+      {blocked === null ? null : <BlockedAlert {...blocked} />}
+      <dl className="m-0 flex flex-col gap-2 rounded-m border border-border bg-bg px-3 py-2 text-body">
+        <div className="flex justify-between gap-3">
+          <dt className="text-text-muted">질의</dt>
+          <dd className="m-0 font-mono text-mono">{`${count(queryCount)}건`}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-text-muted">함께 삭제되는 평가 실행</dt>
+          <dd className="m-0 text-right font-mono text-mono">
+            {runs === null ? (unread ? "읽지 못했습니다" : "읽는 중") : runsToDeleteText(runs)}
+          </dd>
+        </div>
       </dl>
       <p className="text-body">
         평가 세트와 그 세트로 돌린 평가 실행, 일정을 바로 삭제합니다. 되돌릴 수 없습니다. 문서와

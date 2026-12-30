@@ -8,6 +8,7 @@ import {
   createEvaluationSet,
   deleteEvaluationSet,
   type EvaluationSet,
+  readEvaluationSet,
   type SetFields,
   updateEvaluationSet,
 } from "../../api/evaluations";
@@ -18,6 +19,7 @@ import {
   EvaluationSetDeleteDialog,
   EvaluationSetFormDialog,
 } from "../organisms/EvaluationSetDialogs";
+import { useDeletionBlock } from "./useDeletionBlock";
 
 const EMPTY: SetFields = { name: "", description: "" };
 
@@ -137,11 +139,23 @@ interface RemoveProps {
 
 export function EvaluationSetRemove({ id, name, queryCount, onDeleted, onClose }: RemoveProps) {
   const action = useEvaluationAction();
+  const { facts, blocked, confirm } = useDeletionBlock(
+    "set",
+    id,
+    () => readEvaluationSet(id),
+    action.reset,
+  );
+  if (confirm !== null) {
+    return confirm;
+  }
   return (
     <EvaluationSetDeleteDialog
       id={id}
       name={name}
       queryCount={queryCount}
+      runs={facts.data?.evaluation_runs_to_delete ?? null}
+      blocked={blocked}
+      unread={facts.failure !== null}
       pending={action.pending}
       failure={action.failure}
       onConfirm={() => {
@@ -153,7 +167,10 @@ export function EvaluationSetRemove({ id, name, queryCount, onDeleted, onClose }
           .then((result) => {
             if ("value" in result) {
               onDeleted();
+              return;
             }
+            // 그사이 평가가 시작됐을 수 있다. 막는 평가를 다시 읽는다.
+            facts.refresh();
           });
       }}
       onClose={onClose}
