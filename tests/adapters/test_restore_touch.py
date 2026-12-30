@@ -490,6 +490,28 @@ def test_끝난_평가와_그_작업은_건드리지_않는다(connection: psyco
     assert _value(connection, "SELECT status FROM jobs") == "succeeded"
 
 
+@pytest.mark.parametrize("judgment", ["queued", "running"])
+def test_대기_중이거나_도는_판정과_그_작업은_restore_cancelled로_닫는다(
+    connection: psycopg.Connection, judgment: str
+) -> None:
+    run = _evaluation_run(connection, "끝난", "completed")
+    connection.execute(
+        "UPDATE eval_runs SET judgment_status = %s, judge_job_id = %s WHERE id = %s",
+        (judgment, new_id(), run),
+    )
+    _job(connection, "judge_evaluation", judgment)
+
+    _touch(connection)
+
+    found = connection.execute(
+        "SELECT status, judgment_status, judgment_failure_code, judgment_finished_at IS NOT NULL"
+        " FROM eval_runs"
+    )
+    assert found.fetchone() == ("completed", "failed", "restore_cancelled", True)
+    job = connection.execute("SELECT status, last_error_code FROM jobs").fetchone()
+    assert job == ("failed", "restore_cancelled")
+
+
 def test_평가의_표가_없는_옛_백업에서도_끝까지_돈다(empty_database_url: str) -> None:
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))

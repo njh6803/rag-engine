@@ -17,3 +17,8 @@
 - [ ] 문서마다 볼 수 있는 사람을 가르는 기능(doc-permission)이 먼저 병합되어 있으면, 공개 범위를 좁힌 그룹이 든 지식베이스의 확인 창에 그 그룹의 문서도 나간다는 경고와 그룹의 이름을 보인다(명세 "Out of Scope"). 아직이면 할 일이 없다. 그 기능이 잇는다.
 - [ ] 사진 비교에 위 그림 일곱과 그림이 없는 상태 셋을 넣는다.
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+
+## Comments
+
+- 2026-12-30, 23이 남긴 것. 판정의 값은 실행 하나의 응답에만 있다(`judgment`: 상태, 진행 `measured`/`total`, 까닭 `reason`, 갈래 `failure_category`, 모델 `model`, 참고 숫자 둘). 목록의 응답에는 `judge`(걸었는지)만 있다. 판정 걸기와 취소는 `start_evaluation_judgment`, `cancel_evaluation_judgment`다. 일정의 요청과 응답에는 `judge`가 있다.
+- 2026-12-30, 23이 남긴 것. 삭제 창은 아직 판정을 모른다. 도는 판정이 막는 실행은 `kind`가 `judgment`인데 `format/evaluationRuns.ts`의 `blockedSentences`가 실행의 상태(끝남)만 보아 "대기 중인 평가"로 적고, "평가 취소"를 누르면 `evaluation_not_running`이 난다. 이 티켓의 삭제 창 항목이 고친다. 판정은 관리 API로만 걸리므로 그 전의 화면에서는 걸 길이 없다.

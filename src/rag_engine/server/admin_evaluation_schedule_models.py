@@ -19,6 +19,7 @@ class EvaluationScheduleResponse(BaseModel):
     knowledge_base_id: UUID
     schedule: str = Field(description="일정(cron 표현식)")
     rerank: bool = Field(description="회차가 리랭크 뒤까지 잴지")
+    judge: bool = Field(description="회차의 평가가 끝나면 LLM으로 관련성을 판정할지")
     enabled: bool = Field(description="켜져 있는가")
     next_run_at: UtcTime | None = Field(description="다음 실행 시각(UTC). 꺼져 있으면 빈 값")
     drop_threshold: float = Field(description="알리는 하락 폭")
@@ -31,6 +32,7 @@ class EvaluationScheduleResponse(BaseModel):
             knowledge_base_id=schedule.knowledge_base_id,
             schedule=schedule.schedule,
             rerank=schedule.rerank,
+            judge=schedule.judge,
             enabled=schedule.enabled,
             next_run_at=schedule.next_run_at,
             drop_threshold=float(schedule.drop_threshold),

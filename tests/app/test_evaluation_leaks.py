@@ -25,6 +25,12 @@ from tests.support.evaluation_run_world import (
     start,
     worker_deps,
 )
+from tests.support.judgment_world import (
+    ScriptedJudge,
+    allow_export,
+    judge_queued,
+    request_judgment,
+)
 from tests.support.pipeline import Pipeline
 
 from rag_engine.adapters.log_format import JsonLinesFormatter
@@ -87,6 +93,51 @@ async def test_평가의_질의와_글귀와_조각의_글은_로그와_진단_�
     # 로그와 묶음이 비어 있으면 표식이 없다는 것이 아무것도 가리지 못한다.
     assert "builtins.RuntimeError" in logged
     assert "run_evaluation" in bundle.read_text("utf-8")
+    for mark in MARKS:
+        assert mark not in logged
+        assert mark not in bundle.read_text("utf-8")
+
+
+async def test_판정을_끝낸_뒤와_실패한_뒤에도_로그와_진단_묶음에_글이_없다(
+    pipeline: Pipeline,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    caplog.set_level(logging.INFO)
+    await index_file(pipeline, KEY, f"{PASSAGE_MARK} 내용과 {CHUNK_MARK} 내용이다.", "안내")
+    await allow_export(pipeline)
+    set_id = await make_set(pipeline, Query(f"{QUERY_MARK} 내용", (passage(PASSAGE_MARK, KEY),)))
+    run_id = await start(pipeline, set_id)
+    await run_queued(pipeline)
+    await request_judgment(pipeline, run_id)
+    finished = ScriptedJudge()
+    await judge_queued(pipeline, finished)
+    assert finished.calls
+
+    def echoing(number: int, query: str, text: str) -> Exception:
+        del number
+        return RuntimeError(f"{query} {text}")
+
+    other = await make_set(
+        pipeline, Query(f"{QUERY_MARK} 다른 물음", (passage(PASSAGE_MARK, KEY),))
+    )
+    second = await start(pipeline, other)
+    await run_queued(pipeline)
+    await request_judgment(pipeline, second)
+    failing = ScriptedJudge(fail=echoing)
+    await judge_queued(pipeline, failing)
+    assert all(mark in " ".join(failing.calls[0]) for mark in MARKS)
+
+    bundles = tmp_path / "diag"
+    bundles.mkdir()
+    _diag_environment(pipeline, monkeypatch, tmp_path, bundles)
+    await asyncio.to_thread(main, ["diag", "create"])
+
+    logged = _logged(caplog)
+    [bundle] = bundles.glob("rag-engine-diag-*.json")
+    assert "builtins.RuntimeError" in logged
+    assert "judge_evaluation" in bundle.read_text("utf-8")
     for mark in MARKS:
         assert mark not in logged
         assert mark not in bundle.read_text("utf-8")

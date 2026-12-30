@@ -277,9 +277,9 @@ expect_output = ["CLAUDE-SERVER-DETAIL-MUST-NOT-LEAK"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/claude_judge.py"
-old = '''                ErrorCode.JUDGE_REJECTED, f"판정기가 요청을 거절했다(HTTP {status})"
+old = '''                f"판정기가 요청을 거절했다(HTTP {status})",
             ) from None'''
-new = '''                ErrorCode.JUDGE_REJECTED, f"판정기가 요청을 거절했다(HTTP {status})"
+new = '''                f"판정기가 요청을 거절했다(HTTP {status})",
             ) from error'''
 
 [[mutation]]

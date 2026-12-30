@@ -190,7 +190,10 @@ def test_시작_요청의_거절과_없는_실행(world: World) -> None:
         "evaluation_set_not_found",
     )
     assert _code(_start(world, set_id, str(new_id()))) == (404, "knowledge_base_not_found")
-    assert _code(_start(world, set_id, knowledge_base_id, judge=True)) == (422, "validation_error")
+    assert _code(_start(world, set_id, knowledge_base_id, judge="yes")) == (
+        422,
+        "validation_error",
+    )
     assert _code(_call(world, "GET", f"{RUNS}/{new_id()}")) == (404, "evaluation_run_not_found")
 
 
