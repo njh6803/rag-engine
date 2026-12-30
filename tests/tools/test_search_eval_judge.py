@@ -40,6 +40,7 @@ from tests.support.eval_bundle import (
     write_indexable_bundle,
     write_jsonl,
 )
+from tests.support.eval_run_support import mark_all_documents
 from tests.support.eval_world import DATABASE_ENV, World
 from tests.support.tei_stub import TeiStub
 
@@ -801,3 +802,22 @@ def test_config로_준_구성의_판정_모델이_판정_파일의_열쇠가_되
     assert _judge(bundle, "--yes") == 1
     assert "judge_model" in capsys.readouterr().err
     del world, claude_url
+
+
+def test_검색_사본에_표시가_남으면_부르지_않고_판정_파일을_쓰지_않고_1이다(
+    world: World,
+    claude_url: str,
+    claude_stub: ClaudeStub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bundle = _prepared(tmp_path, claude_stub)
+    mark_all_documents(world.database_url)
+    capsys.readouterr()
+
+    assert _judge(bundle, "--yes") == 1
+
+    assert "반영하지 못한 문서가 2건" in capsys.readouterr().err
+    assert claude_stub.count() == 0
+    assert not (bundle / JUDGMENTS).exists()
+    del claude_url
