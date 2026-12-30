@@ -373,6 +373,7 @@ async def test_기본_지식베이스의_재색인_시작이_그_행을_쥐고_�
         start_reindex(
             reindexing,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             pipeline.knowledge_base.id,
             request_id=new_id(),

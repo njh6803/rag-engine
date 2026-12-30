@@ -214,6 +214,7 @@ async def test_재색인_중인_지식베이스도_삭제되고_두_버전_모�
     started = await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         second_id,
         request_id=new_id(),
@@ -250,7 +251,7 @@ async def test_조각과_벡터_색인을_비운_뒤_멈춘_주인_없는_버전
     assert await _count(pipeline, "archived_chunks", version.id) > 1
 
     # 묶음을 하나로 줄여 보관 조각을 여러 번에 지운다.
-    cleaned = await clean_retired_versions(maintenance, batch_chunks=1)
+    cleaned = await clean_retired_versions(maintenance, pipeline.search_copy, batch_chunks=1)
 
     assert [(item.index_version_id, item.knowledge_base_id) for item in cleaned] == [
         (version.id, None)
@@ -266,7 +267,7 @@ async def test_조각이_없는_주인_없는_버전도_버전_행이_있는_동
     maintenance = PostgresIndexMaintenance(pipeline.engine)
     await maintenance.drop_version_index(version.id)
 
-    await clean_retired_versions(maintenance)
+    await clean_retired_versions(maintenance, pipeline.search_copy)
 
     rows = await _version_rows(pipeline, version.id)
     assert rows == [], f"조각 없는 주인 없는 버전의 행이 남았다({rows})"

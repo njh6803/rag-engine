@@ -10,6 +10,7 @@ import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from uuid import UUID, uuid4
 
 import pytest
 from tests.support.copy_world import CopyWorld
@@ -278,3 +279,60 @@ async def test_목록을_읽어_돌아온_것을_안_뒤의_장애는_다시_남
 
     failed = [line["reason"] for line in _lines(caplog) if line["event"] == "copy_failed"]
     assert failed == ["unreachable", "unreachable"]
+
+
+async def _damage(copy_world: CopyWorld) -> UUID:
+    """다 채운 사본에서 문서 하나의 조각을 표시 없이 지운다."""
+    await copy_world.drain()
+    document = await copy_world.index("규정.docx")
+    await copy_world.drain()
+    state = await copy_world.state()
+    assert state is not None
+    await copy_world.qdrant.delete_other_chunks(state.copy_id, document, ())
+    return document
+
+
+def _repaired(copy_world: CopyWorld) -> Callable[[], Awaitable[bool]]:
+    async def check() -> bool:
+        return await copy_world.stored() == await copy_world.expected()
+
+    return check
+
+
+async def test_작업자는_뜰_때_표시_없이_어긋난_문서를_찾아_고치고_수를_남긴다(
+    copy_world: CopyWorld, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _damage(copy_world)
+    await copy_world.qdrant.create_collection(uuid4(), 16)
+
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        async with _looping(copy_world):
+            await _until(_repaired(copy_world))
+
+    state = await copy_world.state()
+    assert state is not None
+    assert await copy_world.qdrant.list_collections() == {state.copy_id}
+    (compared,) = [line for line in _lines(caplog) if line["event"] == "copy_compared"]
+    assert (compared["index_version_id"], compared["chunks"], compared["documents"]) == (
+        str(copy_world.pipeline.version.id),
+        1,
+        1,
+    )
+    assert "copy_orphans_removed" in _events(caplog)
+
+
+async def test_뜰_때_닿지_못하면_처음_닿은_때에_한_번_견준다(
+    copy_world: CopyWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(copy_loop, "_COMPARE_EVERY_SECONDS", 0.0)
+    await _damage(copy_world)
+    copy_world.faulty.fail(CopyFailureReason.UNREACHABLE)
+    compared_before = copy_world.faulty.attempts.count(Operation.CHUNK_VALUES)
+
+    async with _looping(copy_world):
+        await _until(_listed_again(copy_world))
+        copy_world.faulty.recover()
+        await _until(_repaired(copy_world))
+        await _until(_listed_again(copy_world))
+
+    assert copy_world.faulty.attempts.count(Operation.CHUNK_VALUES) == compared_before + 1

@@ -40,7 +40,8 @@
 사본의 상태와 표시를 읽고 적는 일도 여기 있다. 버전 하나의 사본 상태나 표시 하나를 고치는
 메서드는 그 버전의 `search_copies` 줄을 `FOR NO KEY UPDATE`로 먼저 잡는다. 남은 표시 모두를
 고치는 문장은 다른 작업 단위가 잠근 표시를 건너뛴다. 이 메서드들은 조각 표를 고치지 않고,
-표시를 남기는 것은 채우기를 시작하는 메서드(`try_start_copy_fill`)다.
+표시를 남기는 것은 채우기를 시작하는 메서드(`try_start_copy_fill`)와 사본과 견줘 어긋난 문서를
+적는 메서드(`leave_drift_marks`)다.
 """
 
 import re
@@ -96,6 +97,7 @@ from rag_engine.domain.errors import DOCUMENT_COPY_REASONS, CopyFailureReason, E
 from rag_engine.domain.search_copy import (
     SEARCH_COPY_FORMAT_VERSION,
     CopyChunk,
+    CopyChunkValues,
     CopyMark,
     CopyTarget,
     DocumentCopyMark,
@@ -1175,6 +1177,42 @@ class PostgresVectorIndex:
             )
             for row in rows
         ]
+
+    async def list_copy_ids(self) -> frozenset[UUID]:
+        rows = await self._connection.execute(sa.select(tables.search_copies.c.copy_id))
+        return frozenset(rows.scalars())
+
+    async def list_chunk_values(
+        self, index_version_id: UUID, after: UUID | None, limit: int
+    ) -> list[CopyChunkValues]:
+        chunks = tables.chunks
+        statement = (
+            sa.select(chunks.c.id, chunks.c.document_id, chunks.c.group_id, chunks.c.updated_at)
+            .where(chunks.c.index_version_id == index_version_id)
+            .order_by(chunks.c.id)
+            .limit(limit)
+        )
+        if after is not None:
+            statement = statement.where(chunks.c.id > after)
+        rows = await self._connection.execute(statement)
+        return [
+            CopyChunkValues(row.id, row.document_id, row.group_id, row.updated_at) for row in rows
+        ]
+
+    async def leave_drift_marks(
+        self, index_version_id: UUID, document_ids: Collection[UUID]
+    ) -> int:
+        marks = tables.search_copy_marks
+        marked = set(
+            await self._connection.scalars(
+                sa.select(marks.c.document_id).where(
+                    marks.c.index_version_id == index_version_id,
+                    marks.c.document_id.in_(document_ids),
+                )
+            )
+        )
+        await self._leave_marks((document_id, index_version_id) for document_id in document_ids)
+        return len(set(document_ids) - marked)
 
     async def leave_marks_before_copy_insert(
         self, document_id: UUID, index_version_ids: Sequence[UUID]

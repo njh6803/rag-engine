@@ -189,7 +189,8 @@ class FaultySearchCopy:
 
 
 class UnreachedSearchCopy:
-    """부르면 시험이 실패하는 사본. 사본의 줄이 없는 세계의 색인 작업은 Qdrant를 부르지 않는다."""
+    """부르면 시험이 실패하는 사본. 사본의 줄이 없는 세계의 색인 작업은 Qdrant를 부르지 않는다.
+    컬렉션의 목록만은 정리 작업이 주인 없는 컬렉션을 찾으며 늘 묻기에 빈 목록을 낸다."""
 
     async def create_collection(self, copy_id: UUID, dimensions: int) -> None:
         pytest.fail("사본을 부르지 않아야 한다")
@@ -198,7 +199,7 @@ class UnreachedSearchCopy:
         pytest.fail("사본을 부르지 않아야 한다")
 
     async def list_collections(self) -> frozenset[UUID]:
-        pytest.fail("사본을 부르지 않아야 한다")
+        return frozenset()
 
     async def upsert_chunks(self, copy_id: UUID, chunks: Sequence[CopyChunk]) -> None:
         pytest.fail("사본을 부르지 않아야 한다")

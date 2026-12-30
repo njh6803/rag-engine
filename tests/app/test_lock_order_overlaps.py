@@ -308,6 +308,7 @@ async def test_남은_대기를_지우는_색인_작업과_원천_삭제가_겹�
     building = await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         joining.id,
         request_id=new_id(),
@@ -357,6 +358,7 @@ async def test_지식베이스_삭제와_물러난_버전에도_조각이_남은
     await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         joining.id,
         request_id=new_id(),
@@ -405,6 +407,7 @@ async def test_남은_조각의_버전을_쥔_재색인_시작과_원천_삭제�
         start_reindex(
             GatedUnitOfWork(pipeline.engine, gate),
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             joining.id,
             request_id=new_id(),
@@ -473,6 +476,7 @@ async def test_삭제_도중에_그룹을_넣고_재색인해도_맡은_작업_�
         started = await start_reindex(
             pipeline.unit_of_work,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             joining.id,
             request_id=new_id(),
@@ -616,6 +620,7 @@ async def test_갱신일만_바뀐_수집과_재색인_중인_지식베이스의
     started = await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         joining.id,
         request_id=new_id(),
@@ -727,6 +732,7 @@ def _reindexing(
     return start_reindex(
         _overlapped(pipeline, gate),
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         knowledge_base_id,
         request_id=new_id(),
