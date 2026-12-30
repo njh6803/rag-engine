@@ -729,7 +729,14 @@ async def test_찾는_도중에_컬렉션이_없으면_다시_읽고_한_번_더
     assert old is not None
     held = search.copy.hold(Operation.SEARCH_CANDIDATES)
     task = asyncio.create_task(_run_current(search))
-    await held.entered.wait()
+    reached = asyncio.create_task(held.entered.wait())
+    # 검색이 묻기 전에 끝나면 신호가 오지 않으므로 신호와 검색의 끝을 함께 기다린다.
+    await asyncio.wait((reached, task), timeout=30.0, return_when=asyncio.FIRST_COMPLETED)
+    if not held.entered.is_set():
+        reached.cancel()
+        if task.done():
+            task.result()  # 검색이 먼저 실패했으면 그 예외를 올린다
+        pytest.fail("검색이 Qdrant 에 묻지 않았다")
     await search.world.qdrant.delete_collection(old.copy_id)
     await search.world.forget_fill()
     await search.world.drain()

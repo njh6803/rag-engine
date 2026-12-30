@@ -85,30 +85,32 @@ Critical과 Major가 없었고 Minor가 셋이었다.
 | 구현 뒤 첫 실행에서 시험 넷의 가정이 틀렸다 | 기각: 시험이 그 자리에서 알렸다 | 일지에만 |
 | 커밋이 백그라운드에서 도는 동안 "커밋하지 않은 변경이 있다"는 종료 훅이 떴다 | 기각: 이 저장소의 훅이 아니라 클라우드 환경의 훅이고, 잃은 것이 없다 | 일지에만 |
 
+## PR 봇 리뷰의 판정
+
+인계받은 클라우드 세션에서, 봇마다 첫 회차에 나온 지적 둘을 판정했다. claude-review의 다른 회차는 지적이 없었다.
+
+| 낸 곳 | 판정 |
+|---|---|
+| CodeRabbit, `tests/app/test_find_candidates.py` (Minor): 검색 작업이 신호를 보내기 전에 실패하면 시험이 끝없이 기다린다 | 고쳤다. `_current_query`가 바로 예외를 내게 바꿔 넣으면, 고치기 전에는 그 시험이 60초 제한에 걸릴 때까지 끝나지 않았고(종료 코드 124), 고친 뒤에는 그 예외로 실패했다. 고친 파일의 시험 38개는 통과했다 |
+| claude-review, `vector_index.py` (Minor): 시험만 부르는 `explain_confirmed_chunks` 둘이 제품 어댑터에 있다 | 고치지 않는다. 같은 파일에 시험만 부르는 `explain_search`, `explain_search_generic`, `explain_diagnosis`가 이미 있다. 시험으로 옮기면 이 모듈의 비공개 함수를 시험이 쓰거나 공개해야 한다. "`_confirm_sql`의 모양이 바뀌면 조용히 어긋난다"는 부분은, 치환 목록에서 `chunk_ids`를 빼고 그 시험을 돌렸더니 `A value is required for bind parameter 'chunk_ids'`로 실패했다 |
+
+반영이 시험 하나의 기다림뿐이라 전체 셀프 리뷰는 다시 돌리지 않았다(`code-review` 6단계 5).
+
+## 회고 (PR 반영 세션)
+
+후보 3개다. 승인 2, 기각 1, 넘김 0이다.
+
+| 후보와 사건 | 판정과 근거 | 간 자리 |
+|---|---|---|
+| 신호를 기다리는 시험이 작업의 끝을 함께 보지 않았고 CodeRabbit이 잡았다 | 승인: 실제 사건이고, 대기열에서 같은 일을 다룬 항목을 찾지 못했다 | 새 항목 `test-waits-signal-without-task-end` 1회차 |
+| `merge.md`의 앞 80줄을 읽으며 상관없는 출시 절까지 읽었다 | 승인: 열린 항목이 이미 처방한 사건 | `merge-md-exceeds-read-cap` 25회차 |
+| pytest의 출력을 파이프로 줄여 돌렸다 | 기각: 이미 있는 훅이 그 자리에서 알렸다 | 일지에만 |
+
 ## 다음
 
-### PR #337은 병합 전에 멈췄다
+### PR #337의 남은 일
 
-다른 세션이 전한 사용자 지시(새 작업, 리뷰 회차, 병합을 하지 말고 이어받을 수 있게 정리하라)에 따라 여기서 멈췄다. 이 세션은 처음에 "PR과 병합까지"를 맡았고, 병합이 남았다. PR은 https://github.com/njh6803/rag-engine/pull/337 (base dev)이다.
-
-멈춘 때의 상태다. 일지를 적은 이 커밋을 푸시하면 CI와 claude-review가 새 머리에서 다시 돈다.
-
-- 바로 앞 머리 `bf9ba755`에서 `scope`, `ticket`, `title`, `standalone`, `image`, `web`, `e2e`, `eval-fast`, `eval-full`, `claude-review`, CodeRabbit은 성공이었다. `python`과 `visual`은 도는 중이라 결과를 보지 못했다. 로컬 pre-commit의 전체 pytest는 `4a4cae12`에서 통과했고, 그 뒤 커밋은 문서만 바꿨다.
-- claude-review의 첫 회차(`4a4cae12`)는 지적이 없었다. CodeRabbit의 첫 요청은 무료 한도에 걸렸고, 둘째 요청으로 받은 것이 첫 회차다.
-
-판정하지 않은 지적이 둘이다. 둘 다 그 봇이 이 PR에서 낸 첫 지적이라, `merge.md`의 회차 세기대로 지적마다 고칠지 정한다.
-
-| 낸 곳 | 지적 |
-|---|---|
-| CodeRabbit, `tests/app/test_find_candidates.py:732` (Minor) | 검색 작업이 `held.entered`를 알리기 전에 실패하면 시험이 그 이벤트를 끝없이 기다린다. 이벤트와 작업의 끝을 함께 기다리고, 시간 제한을 두고, `finally`에서 작업을 회수하라고 한다 |
-| claude-review, `src/rag_engine/adapters/postgres/vector_index.py:1548`, `:1555` (Minor) | 시험만 부르는 `explain_confirmed_chunks`와 `explain_confirmed_chunks_generic`이 제품 어댑터에 있다. 시험 도우미로 옮기라고 하며, 티켓 19에서 옮겨도 된다고 적었다 |
-
-남은 차례다.
-
-1. 두 지적을 판정한다.
-2. `git fetch origin` 뒤 `git merge-base --is-ancestor origin/dev HEAD`가 1이면 `origin/dev`를 합치고 `uv run pytest tests/test_plan_status.py`를 돌린 뒤 푸시한다.
-3. 검사가 모두 끝난 것을 보고 `merge.md`대로 squash 병합한 뒤, 원격 브랜치를 정리하고 dev의 푸시 CI를 본다.
-4. `next-session`의 순서 2(다음 작업 정하기)를 한다. 이 세션은 하지 않았다.
+봇 지적의 판정은 끝났다. 남은 것은 새 머리의 검사와 봇 회차를 확인하는 것, 사용자에게 병합을 묻는 것, 승인받은 뒤 `merge.md`대로 squash 병합하고 원격 브랜치를 정리하고 dev의 푸시 CI를 보는 것, `next-session`의 순서 2(다음 작업 정하기)다. PR은 https://github.com/njh6803/rag-engine/pull/337 (base dev)이다.
 
 ### 병합한 뒤
 
