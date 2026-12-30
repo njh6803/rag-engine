@@ -6,7 +6,7 @@
 JSON 칸에 도메인의 값 모양 그대로 둔다.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Final
 from uuid import UUID
@@ -30,15 +30,18 @@ from rag_engine.domain.evaluation_runs import (
     EvaluationRun,
     QueryResult,
     QueueCounts,
+    RerankScope,
     RunFilter,
     RunHit,
     RunMetrics,
     RunOutcome,
     RunOwner,
+    RunPair,
     RunQuery,
     RunQueryFilter,
     RunSettings,
     RunStatus,
+    ScoredQuery,
     StagePlace,
     Starter,
     StarterKind,
@@ -121,6 +124,8 @@ def _run(row: sa.RowMapping) -> EvaluationRun:
         metrics=None if row["metrics"] is None else _METRICS.validate_python(row["metrics"]),
         query_count=row["query_count"],
         measured_count=row["measured_queries"],
+        is_baseline=row["is_baseline"],
+        baseline_set_at=row["baseline_set_at"],
     )
 
 
@@ -131,6 +136,16 @@ def _result(row: sa.RowMapping) -> QueryResult | None:
         outcome=RunOutcome(row["outcome"]),
         unevaluable=_UNEVALUABLE.validate_python(row["unevaluable_evidence"] or ()),
         miss_cause=None if row["miss_cause"] is None else MissCause(row["miss_cause"]),
+        scores=_SCORES.validate_python(row["stage_scores"] or {}),
+    )
+
+
+def _scored_result(row: sa.RowMapping) -> QueryResult | None:
+    """견줄 때 쓰는 결과. 평가할 수 없게 한 근거와 떨어진 곳은 싣지 않는다."""
+    if row["outcome"] is None:
+        return None
+    return QueryResult(
+        outcome=RunOutcome(row["outcome"]),
         scores=_SCORES.validate_python(row["stage_scores"] or {}),
     )
 
@@ -234,6 +249,10 @@ def _expired(finished_before: datetime) -> list[sa.ColumnElement[bool]]:
         _RUNS.is_baseline.is_(False),
         _RUNS.id.not_in(latest),
     ]
+
+
+def _in_pairs(pairs: Collection[tuple[UUID, UUID]]) -> sa.ColumnElement[bool]:
+    return sa.tuple_(_RUNS.eval_set_id, _RUNS.knowledge_base_id).in_(list(pairs))
 
 
 def _owned_by(
@@ -505,6 +524,116 @@ class PostgresEvaluationRunStore:
 
     async def delete(self, run_id: UUID) -> None:
         await self._connection.execute(sa.delete(tables.eval_runs).where(_RUNS.id == run_id))
+
+    async def lock_pair(self, eval_set_id: UUID, knowledge_base_id: UUID) -> None:
+        await self._connection.execute(
+            sa.select(_RUNS.id)
+            .where(_in_pairs([(eval_set_id, knowledge_base_id)]))
+            .order_by(_RUNS.id)
+            .with_for_update()
+        )
+
+    async def set_baseline(self, run: EvaluationRun, now: datetime) -> None:
+        # 짝에 기준이 둘이 되는 순간을 막는 고유 인덱스가 있어, 앞의 표시를 먼저 지운다.
+        await self._connection.execute(
+            sa.update(tables.eval_runs)
+            .where(_in_pairs([(run.eval_set_id, run.knowledge_base_id)]), _RUNS.is_baseline)
+            .values(is_baseline=False, baseline_set_at=None)
+        )
+        await self._update(run.id, {"is_baseline": True, "baseline_set_at": now})
+
+    async def list_pairs(self) -> list[RunPair]:
+        pairs = (
+            sa.select(
+                _RUNS.eval_set_id,
+                _RUNS.knowledge_base_id,
+                # 식별자가 UUIDv7이라 가장 큰 ID가 가장 최근에 요청한 실행이다.
+                sa.func.max(sa.cast(_RUNS.id, sa.Text)).label("latest"),
+            )
+            .group_by(_RUNS.eval_set_id, _RUNS.knowledge_base_id)
+            .subquery()
+        )
+        sets, bases = tables.eval_sets, tables.knowledge_bases
+        query_count = (
+            sa.select(sa.func.count())
+            .where(tables.eval_queries.c.eval_set_id == pairs.c.eval_set_id)
+            .correlate(pairs)
+            .scalar_subquery()
+        )
+        rows = await self._connection.execute(
+            sa.select(
+                pairs.c.eval_set_id,
+                pairs.c.knowledge_base_id,
+                sets.c.name.label("eval_set_name"),
+                bases.c.name.label("knowledge_base_name"),
+                query_count.label("query_count"),
+            )
+            .select_from(
+                pairs.join(sets, sets.c.id == pairs.c.eval_set_id).join(
+                    bases, bases.c.id == pairs.c.knowledge_base_id
+                )
+            )
+            .order_by(pairs.c.latest.desc())
+        )
+        return [RunPair(**row) for row in rows.mappings()]
+
+    async def list_baselines(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
+        if not pairs:
+            return []
+        return await self._read(_runs().where(_in_pairs(pairs), _RUNS.is_baseline))
+
+    async def list_latest_completed(
+        self, pairs: Collection[tuple[UUID, UUID]], *, scope: RerankScope = RerankScope.ANY
+    ) -> list[EvaluationRun]:
+        if not pairs:
+            return []
+        conditions = [_in_pairs(pairs), _RUNS.status == RunStatus.COMPLETED.value]
+        if scope is not RerankScope.ANY:
+            conditions.append(_RUNS.rerank.is_(scope is RerankScope.WITH_RERANK))
+        # `_runs()`는 실행마다 질의 수를 센다. 짝의 끝난 실행을 모두 세지 않게 ID를 먼저 고른다.
+        latest = (
+            sa.select(_RUNS.id)
+            .where(*conditions)
+            .ext(distinct_on(_RUNS.eval_set_id, _RUNS.knowledge_base_id))
+            .order_by(
+                _RUNS.eval_set_id,
+                _RUNS.knowledge_base_id,
+                _RUNS.finished_at.desc(),
+                _RUNS.id.desc(),
+            )
+            .correlate(None)
+        )
+        return await self._read(_runs().where(_RUNS.id.in_(latest)))
+
+    async def list_active(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
+        if not pairs:
+            return []
+        return await self._read(
+            _runs().where(_in_pairs(pairs), _RUNS.status.in_(_ACTIVE)).order_by(_RUNS.id)
+        )
+
+    async def list_scored_queries(self, run_ids: Collection[UUID]) -> dict[UUID, list[ScoredQuery]]:
+        # 실행 스물이면 수만 행이다. 한 번에 받으면 행을 푸는 동안 이벤트 루프가 멈추므로
+        # 실행마다 나눠 읽는다. 그 사이에 다른 요청이 처리된다.
+        found: dict[UUID, list[ScoredQuery]] = {}
+        for run_id in run_ids:
+            rows = await self._connection.execute(
+                sa.select(
+                    _QUERIES.id,
+                    _QUERIES.fingerprint,
+                    _QUERIES.outcome,
+                    _QUERIES.stage_scores,
+                )
+                .where(_QUERIES.run_id == run_id)
+                .order_by(_QUERIES.position, _QUERIES.id)
+            )
+            scored = [
+                ScoredQuery(row["id"], row["fingerprint"], _scored_result(row))
+                for row in rows.mappings()
+            ]
+            if scored:
+                found[run_id] = scored
+        return found
 
     async def count_waiting_ahead(self, run: EvaluationRun) -> int:
         return await self._count(_RUNS.status == RunStatus.QUEUED.value, _RUNS.id < run.id)
