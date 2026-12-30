@@ -4,10 +4,11 @@
 준비(`prepare_evaluation`)는 평가 전용 환경, 묶음, 구성 파일, 목록과 문서 파일의 판정을 지난다.
 하나라도 어기면 오류를 표준 오류에 적고 `None`을 낸다. 그다음 데이터베이스를 읽는
 판정(`check_ready`)은 스키마가 올라 있고, 이 묶음의 데이터베이스이고, 묶음의 문서가 모두 현재 버전에
-지금 내용으로 색인되어 있는지를 본다. 조립(`evaluation_deps`)은 평가 끝점으로 질의를 임베딩하는
-의존성과, 전체 실행이면 리랭커를 지어 건네고 끝나면 연결을 닫는다. 평가 유스케이스는 임베딩과
-리랭크의 실패를 바꾸지 않고 올리므로, 도구가 보이는 말은 여기서 두 포트를 감싸 짓는다. 도구가 재는
-것은 기본 지식베이스다(`default_knowledge_base_id`). 오류 문장은 연결 문자열이 아니라 오류의 종류만
+지금 내용으로 색인되어 있는지를 보고, 마지막으로 검색 사본이 다 차 있는지 본다.
+조립(`evaluation_deps`)은 평가 끝점으로 질의를 임베딩하는 의존성과, 전체 실행이면 리랭커를 지어
+건네고 끝나면 연결을 닫는다. 평가 유스케이스는 임베딩과 리랭크의 실패를 바꾸지 않고 올리므로, 도구가
+보이는 말은 여기서 두 포트를 감싸 짓는다. 도구가 재는 것은 기본
+지식베이스다(`default_knowledge_base_id`). 오류 문장은 연결 문자열이 아니라 오류의 종류만
 싣는다(원칙 V).
 
 추론 기록(`--records`, 티켓 search-eval 07)은 준비가 `RecordsRun`으로 열어 `PreparedEvaluation`에
@@ -33,6 +34,7 @@ from rag_engine.adapters.eval_environment import (
     EvalEnvironmentError,
     eval_embedder_for,
     eval_embedder_pool,
+    eval_search_copy,
     eval_settings,
     read_eval_environment,
     require_reranker_url,
@@ -52,6 +54,7 @@ from rag_engine.app.check_eval_database import DATABASE_SUBJECT
 from rag_engine.app.check_eval_set import check_eval_set
 from rag_engine.app.check_indexed_documents import check_documents_indexed
 from rag_engine.app.default_records import DEFAULT_NAME
+from rag_engine.app.eval_copy import check_copy_ready
 from rag_engine.app.eval_run import (
     EvalRunDeps,
     EvalRunError,
@@ -170,11 +173,16 @@ def guarded[T](work: Callable[[], T], records_run: RecordsRun | None = None) -> 
     return None
 
 
-async def check_ready(database_url: str, eval_set: EvalSet) -> tuple[EvalProblem, ...]:
+async def check_ready(environment: EvalEnvironment, eval_set: EvalSet) -> tuple[EvalProblem, ...]:
     """`index`와 같은 판정(`check_database`)에 스키마가 올라 있는지와 묶음의 문서가 모두 색인되어
     있는지를 더한다. `check_database`는 스키마를 올리기 전에 부르도록 빈 데이터베이스를 지나가게
     두지만, 평가는 색인된 데이터베이스가 있어야 한다. 문서의 색인은 질의를 임베딩하기 전에
-    본다. 색인이 끝나지 않은 문서는 조각이 0개로 세어져 질의가 모두 놓친 것이 된다."""
+    본다. 색인이 끝나지 않은 문서는 조각이 0개로 세어져 질의가 모두 놓친 것이 된다.
+
+    문서가 모두 색인되어 있으면 검색 사본이 다 차 있는지(`check_copy_ready`)를 마지막에 본다.
+    덜 찼으면 문제의 목록이 아니라 `EvalRunError`다. 묶음의 오류가 아니라 평가를 끝내지 못하는
+    까닭이기 때문이다."""
+    database_url = environment.database_url
     engine = create_engine(database_url)
     try:
         state = await read_schema_state(engine)
@@ -189,7 +197,15 @@ async def check_ready(database_url: str, eval_set: EvalSet) -> tuple[EvalProblem
         return problems
     engine = create_engine(database_url)
     try:
-        return await check_documents_indexed(PostgresUnitOfWork(engine), eval_set)
+        unit_of_work = PostgresUnitOfWork(engine)
+        problems = await check_documents_indexed(unit_of_work, eval_set)
+        if not problems:
+            search_copy = eval_search_copy(environment)
+            try:
+                await check_copy_ready(unit_of_work, search_copy)
+            finally:
+                await search_copy.aclose()
+        return problems
     finally:
         await engine.dispose()
 
