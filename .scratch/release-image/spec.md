@@ -197,7 +197,7 @@ main이 움직이면(출시 PR이나 핫픽스 PR이 병합되면) 릴리스 워
 ### 배포 파일 묶음
 
 - [정함] 묶음의 이름은 `rag-engine-<번호>.tar.gz`이고 GitHub 릴리스에 붙는다. ADR 0020 "옮기는 방식"은 묶음의 이름이 이 저장소의 값으로 바꿀 것이라고만 적고, 값은 이 명세가 agent-os의 꼴(ADR 0056 "판마다 나오는 것")에 이 저장소의 이름을 넣어 정했다.
-- [정함] 묶음에 드는 것은 `compose.yaml`, `.env.example`, `proxy/nginx.conf`, `proxy/site.conf`, `tls/README.txt`(어떤 파일을 어떤 권한으로 두는지), `models/README.txt`(첫 시작이 내려받는다는 것과 폐쇄망에서 옮기는 법, 시험한 리비전), `README.md`(설치 안내)다. 묶음을 짓는 도구가 `deploy/standalone/`을 그대로 담고 `.env.example`의 표지만 채운다.
+- [정함] 묶음에 드는 것은 `compose.yaml`, `.env.example`, `proxy/nginx.conf`, `proxy/site.conf`, `tls/README.txt`(어떤 파일을 어떤 권한으로 두는지), `models/README.txt`(첫 시작이 내려받는다는 것과 폐쇄망에서 옮기는 법, 시험한 리비전), `sources/README.txt`(원천 폴더를 쓰는 법. source-sync가 더했다), `README.md`(설치 안내), `LICENSE`(저장소 맨 위의 `LICENSE`와 같은 사본. 티켓 09가 더했다)다. 묶음을 짓는 도구가 `deploy/standalone/`을 그대로 담고 `.env.example`의 표지만 채운다.
 - [정함] PR 서식의 "새 환경 변수는 `.env.example`에 있다" 줄은 `deploy/standalone/.env.example`을 가리키게 고친다. 지금 저장소에는 `.env.example`이 없어 그 줄이 가리키는 파일이 없다. 운영자가 `.env`에 넣을 설정을 더한 PR은 그 파일에 주석 처리한 예시 줄을 더한다.
 - [정함] 쓰는 곳이 없는 설정(`RAG_DELETED_RETENTION_DAYS`)은 `.env.example`에 넣지 않는다. 그 설정을 쓰는 기능이 넣는다.
 
