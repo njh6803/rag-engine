@@ -68,9 +68,12 @@ from rag_engine.domain.entities import (
     BlockKind,
     CandidateScan,
     Chunk,
+    ChunkCheck,
     ChunkListing,
     ChunkLocation,
     ChunkSummary,
+    ConfirmedChunk,
+    ConfirmedChunks,
     DiagnosedHit,
     Document,
     DocumentStatus,
@@ -380,7 +383,12 @@ def _search_parameters(query: SearchQuery) -> dict[str, object]:
     }
     if query.keywords:
         parameters["keywords"] = _tsquery(query.keywords)
-    search_filter = query.filter
+    return {**parameters, **_filter_parameters(query.filter)}
+
+
+def _filter_parameters(search_filter: SearchFilter) -> dict[str, object]:
+    """`_filter_conditions`가 쓰는 매개변수."""
+    parameters: dict[str, object] = {}
     if search_filter.group_ids is not None:
         parameters["group_ids"] = list(search_filter.group_ids)
     if search_filter.updated_after is not None:
@@ -388,6 +396,45 @@ def _search_parameters(query: SearchQuery) -> dict[str, object]:
     if search_filter.updated_before is not None:
         parameters["updated_before"] = search_filter.updated_before
     return parameters
+
+
+def _confirm_sql(search_filter: SearchFilter) -> str:
+    """검색 저장소에서 받은 조각을 확인하고 글을 읽는 문장(qdrant-search 명세 "검색 한 번의 차례").
+    Qdrant에서 받은 조각을 내도 되는지 가리는 조건은 이 문장 한 곳에 있다. 지금의 PostgreSQL 검색은
+    자기 문장을 쓴다. 매개변수는 `:version`, `:knowledge_base`, `:chunk_ids`와
+    `_filter_conditions`의 것이다.
+
+    받은 UUID마다 조각 표를 따로 찾는다. `OFFSET 0`이 안쪽 질의를 바깥에 합치지 않게 막으므로,
+    버전 같은 조건을 보고 그 버전의 조각을 모두 읽는 계획을 고를 수 없다. 조각이 20,000개면 통계가
+    없어도 기본 키 색인으로 찾는다. 바깥의 `LEFT JOIN`은 지나는 조각이 없어도 `is_current`를 읽게
+    한다."""
+    return (
+        "SELECT (SELECT current_index_version_id = CAST(:version AS uuid)"
+        " FROM knowledge_bases WHERE id = CAST(:knowledge_base AS uuid)) AS is_current, r.*"
+        " FROM (SELECT 1) AS one LEFT JOIN ("
+        "SELECT c.id, c.document_id, s.name AS source, d.key, d.title, c.text, c.location,"
+        " c.updated_at, c.effective_date, c.access_groups, d.metadata, c.group_id,"
+        " g.name AS group_name, c.ordinal"
+        " FROM unnest(CAST(:chunk_ids AS uuid[])) AS f(id)"
+        " CROSS JOIN LATERAL (SELECT * FROM chunks WHERE chunks.id = f.id OFFSET 0) AS c"
+        " JOIN documents d ON d.id = c.document_id"
+        " JOIN groups g ON g.id = c.group_id"
+        " JOIN sources s ON s.id = d.source_id AND s.deleted_at IS NULL"
+        " WHERE c.index_version_id = CAST(:version AS uuid)"
+        " AND c.group_id IN (SELECT group_id FROM knowledge_base_groups"
+        " WHERE knowledge_base_id = CAST(:knowledge_base AS uuid))"
+        f"{_filter_conditions(search_filter)}"
+        ") r ON true"
+    )
+
+
+def _confirm_parameters(check: ChunkCheck) -> dict[str, object]:
+    return {
+        "version": check.index_version_id,
+        "knowledge_base": check.knowledge_base_id,
+        "chunk_ids": list(check.chunk_ids),
+        **_filter_parameters(check.filter),
+    }
 
 
 class _LocationJson(BaseModel):
@@ -428,15 +475,19 @@ def _chunk_row(chunk: Chunk) -> dict[str, object]:
         "token_count": chunk.token_count,
         "location": _location_json(chunk.location),
         "embedding": list(chunk.embedding),
-        "keywords": sa.func.to_tsvector(
-            sa.literal_column("'simple'"), sa.cast(chunk.keyword_text, sa.Text)
-        ),
+        "keywords": _keyword_vector(chunk.keyword_text),
         "source_content_hash": chunk.source_content_hash,
         "group_id": chunk.group_id,
         "updated_at": chunk.updated_at,
         "effective_date": chunk.effective_date,
         "access_groups": list(chunk.access_groups),
     }
+
+
+def _keyword_vector(keyword_text: str) -> sa.ColumnElement[object]:
+    """조각의 키워드 칸을 만드는 함수. 질의의 낱말도 이 함수로 쪼개야 같은 글자가 같은 낱말이
+    된다."""
+    return sa.func.to_tsvector(sa.literal_column("'simple'"), sa.cast(keyword_text, sa.Text))
 
 
 def _sql_literal(value: object) -> str:
@@ -1534,6 +1585,71 @@ class PostgresVectorIndex:
         yield
         await self._set_local("enable_indexscan", previous)
 
+    async def list_confirmed_chunks(self, check: ChunkCheck) -> ConfirmedChunks:
+        result = await self._connection.execute(
+            sa.text(_confirm_sql(check.filter)), _confirm_parameters(check)
+        )
+        rows = result.mappings().all()
+        is_current: bool = rows[0]["is_current"] is True
+        chunks = tuple(self._confirmed_chunk(row) for row in rows if row["id"] is not None)
+        return ConfirmedChunks(is_current=is_current, chunks=chunks)
+
+    async def explain_confirmed_chunks(self, check: ChunkCheck) -> str:
+        """확인하는 문장의 계획을 글로 낸다. 시험이 조각을 기본 키로만 찾는지 본다."""
+        rows = await self._connection.execute(
+            sa.text("EXPLAIN " + _confirm_sql(check.filter)), _confirm_parameters(check)
+        )
+        return "\n".join(row[0] for row in rows)
+
+    async def explain_confirmed_chunks_generic(self, check: ChunkCheck) -> str:
+        """위와 같되 매개변수를 모르는 일반 계획이다. 필터 없는 확인만 받는다."""
+        statement = _confirm_sql(check.filter)
+        for position, name in enumerate(("version", "knowledge_base", "chunk_ids"), start=1):
+            statement = re.sub(rf"(?<!:):{name}\b", f"${position}", statement)
+        await self._connection.execute(sa.text("SET LOCAL plan_cache_mode = force_generic_plan"))
+        await self._connection.execute(
+            sa.text(f"PREPARE explain_confirm(uuid, uuid, uuid[]) AS {statement}")
+        )
+        ids = "{" + ",".join(str(chunk_id) for chunk_id in check.chunk_ids) + "}"
+        arguments = ", ".join(
+            _sql_literal(str(value))
+            for value in (check.index_version_id, check.knowledge_base_id, ids)
+        )
+        rows = await self._connection.execute(
+            sa.text(f"EXPLAIN EXECUTE explain_confirm({arguments})")
+        )
+        return "\n".join(row[0] for row in rows)
+
+    async def split_query_words(self, keywords: Sequence[str]) -> list[str]:
+        words = await self._connection.scalar(
+            sa.select(sa.func.tsvector_to_array(_keyword_vector(" ".join(keywords))))
+        )
+        return [str(word) for word in words or ()]
+
+    async def list_copy_failure_reasons(
+        self, index_version_id: UUID | None
+    ) -> list[CopyFailureReason]:
+        copies = tables.search_copies
+        marks = tables.search_copy_marks
+        versions = tables.index_versions
+        # 물러난 버전의 사본 줄은 남아 있을 수 있으므로, 살아 있는 버전의 것만 읽는다.
+        alive = sa.select(versions.c.id).where(
+            versions.c.status.in_(
+                (IndexVersionStatus.BUILDING.value, IndexVersionStatus.CURRENT.value)
+            )
+        )
+        rejected = sa.select(copies.c.rejection_code.label("reason")).where(
+            copies.c.rejection_code.is_not(None), copies.c.index_version_id.in_(alive)
+        )
+        failed = sa.select(marks.c.failure_code.label("reason")).where(
+            marks.c.failure_code.is_not(None), marks.c.index_version_id.in_(alive)
+        )
+        if index_version_id is not None:
+            rejected = rejected.where(copies.c.index_version_id == index_version_id)
+            failed = failed.where(marks.c.index_version_id == index_version_id)
+        rows = await self._connection.execute(sa.union(rejected, failed))
+        return [CopyFailureReason(row.reason) for row in rows]
+
     async def search_candidates(self, query: SearchQuery) -> SearchCandidates:
         await self._apply_search_settings(query)
         result = await self._connection.execute(
@@ -1611,6 +1727,25 @@ class PostgresVectorIndex:
             fused_rank=row["fused_rank"],
             vector_score=row["vector_score"],
             keyword_score=row["keyword_score"],
+        )
+
+    @staticmethod
+    def _confirmed_chunk(row: sa.RowMapping) -> ConfirmedChunk:
+        return ConfirmedChunk(
+            chunk_id=row["id"],
+            document_id=row["document_id"],
+            source=row["source"],
+            key=row["key"],
+            title=row["title"],
+            text=row["text"],
+            location=_location(row["location"]),
+            updated_at=row["updated_at"],
+            effective_date=row["effective_date"],
+            access_groups=tuple(row["access_groups"]),
+            metadata=row["metadata"],
+            group_id=row["group_id"],
+            group=row["group_name"],
+            ordinal=row["ordinal"],
         )
 
     @staticmethod
