@@ -59,14 +59,13 @@ describe("화면의 틀", () => {
     expect(within(nav).getByRole("link", { name: "검색 평가" })).toBeTruthy();
   });
 
-  test("제목과 설명, 생성 단추, 세트 수를 적은 평가 세트 탭을 보이고 CSV 와 평가 시작 단추는 없다", async () => {
+  test("제목과 설명, 생성 단추, 세트 수를 적은 평가 세트 탭을 보이고 평가 시작 단추는 없다", async () => {
     open();
 
     expect(await screen.findByRole("heading", { level: 1, name: "검색 평가" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "평가 세트 생성" })).toBeTruthy();
     const tab = screen.getByRole("tab", { name: "평가 세트 2" });
     expect(tab.getAttribute("aria-selected")).toBe("true");
-    expect(screen.queryByRole("button", { name: /CSV/u })).toBeNull();
     expect(screen.queryByRole("button", { name: /평가 시작/u })).toBeNull();
   });
 
@@ -260,7 +259,7 @@ describe("삭제", () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "사내 규정 질의 동작" }));
-    expect(screen.queryByRole("menuitem", { name: /CSV|평가 시작/u })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /평가 시작/u })).toBeNull();
     await user.click(screen.getByRole("menuitem", { name: "평가 세트 삭제" }));
 
     const dialog = screen.getByRole("dialog", { name: "사내 규정 질의 평가 세트를 삭제합니다" });
