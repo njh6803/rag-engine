@@ -1,0 +1,11 @@
+sent once, before change { read: 1, post: 'got 181' }
+sent once, after change {
+  readError: 'NotReadableError',
+  postError: 'TypeError: Failed to fetch'
+}
+size only, size 4
+size only, after change {
+  readError: 'NotReadableError',
+  postError: 'TypeError: Failed to fetch'
+}
+chromium 159.0.8154.112 node v24.24.0

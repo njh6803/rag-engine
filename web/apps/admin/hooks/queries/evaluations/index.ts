@@ -16,6 +16,7 @@ import {
   readEvaluationQueries,
   readEvaluationSet,
   readEvaluationSets,
+  readMaxQueries,
 } from "../../../api/evaluations";
 import { RequestFailure } from "../../../api/failure";
 import { useDebouncedValue } from "../../useDebouncedValue";
@@ -132,6 +133,11 @@ export function useEvaluationQueries(
   return useGrowingRead(["evaluation-queries", setId, filter], (pages) =>
     readEvaluationQueries(setId, filter, pages),
   );
+}
+
+/** 평가 세트 하나의 질의 수 상한. 올리는 창을 열 때 한 번 읽고, 읽기 전이나 읽지 못하면 null 이다. */
+export function useMaxQueries(): number | null {
+  return usePolledRead(["evaluation-options"], readMaxQueries, { manual: true }).data ?? null;
 }
 
 /**

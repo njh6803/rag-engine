@@ -83,6 +83,8 @@ const meta = {
     moreFailure: null,
     onMore: fn(),
     onCreate: fn(),
+    onUpload: fn(),
+    onUploadAgain: fn(),
     onDelete: fn(),
   },
   decorators: [
@@ -93,7 +95,10 @@ const meta = {
           description="평가 세트의 질의로 지식베이스를 검색해, 찾아야 할 문서를 얼마나 잘 찾는지 잽니다."
           action={
             context.args.sets?.length === 0 ? undefined : (
-              <Button variant="primary">평가 세트 생성</Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary">CSV 올리기</Button>
+                <Button variant="primary">평가 세트 생성</Button>
+              </div>
             )
           }
         />
@@ -129,9 +134,9 @@ export const Default: Story = {
 export const Empty: Story = {
   args: { sets: [] },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole("button", { name: "화면에서 한 건씩 입력하기" }),
-    ).toBeTruthy();
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "CSV 올리기" })).toBeTruthy();
+    await expect(canvas.getByRole("link", { name: "CSV 양식 내려받기" })).toBeTruthy();
   },
 };
 

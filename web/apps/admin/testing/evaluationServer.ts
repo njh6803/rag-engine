@@ -1,5 +1,5 @@
 // 검색 평가 화면 시험의 가짜 서버(MSW 처리기). 시험이 서버가 든 평가 세트와 질의를 값으로 정하고, 화면이 보낸 쓰기 요청을
-// `calls` 에, 질의 목록을 읽은 질의 문자열을 `queryReads` 에 남겨 본다. 서버처럼 목록에 더하고 고치고 지우며, 거르기와
+// `calls` 에, 질의 목록을 읽은 질의 문자열을 `queryReads` 에 남겨 본다. CSV 올리기는 보낸 칸과 파일의 글을 `uploads` 에 남긴다. 서버처럼 목록에 더하고 고치고 지우며, 거르기와
 // `limit`, `after` 도 서버처럼 본다. 본문은 모두 생성 타입의 값이라 계약이 바뀌면 컴파일에서 깨진다. 다르게 답할 시험은 뒤에
 // `network.use` 로 덮는다.
 
@@ -32,6 +32,47 @@ export interface EvaluationServer {
   readonly queryReads: URLSearchParams[];
   /** 문체 추정을 부른 질의들. */
   readonly previews: string[];
+  /** CSV 올리기 요청들. */
+  readonly uploads: Upload[];
+}
+
+export interface Upload {
+  readonly path: string;
+  /** 파일이 아닌 칸. */
+  readonly fields: Readonly<Record<string, string>>;
+  readonly fileName: string;
+  readonly text: string;
+}
+
+/** 올리기가 성공했을 때의 수. 정하지 않으면 두 줄에 질의 두 건이다. */
+export type ImportCounts = Omit<
+  components["schemas"]["EvaluationSetImportResponse"],
+  "evaluation_set"
+>;
+
+const DEFAULT_COUNTS: ImportCounts = {
+  received_line_count: 2,
+  query_count: 2,
+  evidence_count: 2,
+  document_only_evidence_count: 0,
+  estimated_style_count: 0,
+  needs_check: { query_count: 0, problems: [], knowledge_base: null },
+};
+
+async function uploadOf(request: Request): Promise<Upload> {
+  const form = await request.formData();
+  const fields: Record<string, string> = {};
+  let fileName = "";
+  let text = "";
+  for (const [name, value] of form.entries()) {
+    if (typeof value === "string") {
+      fields[name] = value;
+    } else {
+      fileName = value.name;
+      text = await value.text();
+    }
+  }
+  return { path: new URL(request.url).pathname, fields, fileName, text };
 }
 
 interface Stored {
@@ -113,10 +154,12 @@ function fieldsIn(body: unknown): { name?: string; description?: string } {
 export function serveEvaluations(
   scenes: readonly EvaluationScene[],
   estimate: (query: string) => QueryStyle = () => "sentence",
+  counts: ImportCounts = DEFAULT_COUNTS,
 ): EvaluationServer {
   const calls: Call[] = [];
   const queryReads: URLSearchParams[] = [];
   const previews: string[] = [];
+  const uploads: Upload[] = [];
   let stored: Stored[] = scenes.map((scene) => ({
     detail: scene.detail,
     queries: scene.queries ?? [],
@@ -169,6 +212,53 @@ export function serveEvaluations(
       const detail = aSetDetail(name, { description: fields.description ?? "" });
       stored = [{ detail, queries: [], evaluated: [] }, ...stored];
       return HttpResponse.json(detail, { status: 201 });
+    }),
+    http.get(api("/admin/evaluation-options"), () =>
+      HttpResponse.json<components["schemas"]["EvaluationOptionsResponse"]>({
+        max_queries: 1000,
+        retention_days: 90,
+        reranker_installed: true,
+        running_evaluations: 0,
+        waiting_evaluations: 0,
+        judge_configured: false,
+        judge_model: null,
+      }),
+    ),
+    http.post(api("/admin/evaluation-sets/imports"), async ({ request }) => {
+      const upload = await uploadOf(request);
+      uploads.push(upload);
+      const name = upload.fields["name"]?.trim() ?? "";
+      if (stored.some((entry) => entry.detail.name === name)) {
+        return taken();
+      }
+      const detail = aSetDetail(name, {
+        description: upload.fields["description"] ?? "",
+        query_count: counts.query_count,
+        needs_check: counts.needs_check,
+      });
+      stored = [{ detail, queries: [], evaluated: [] }, ...stored];
+      return HttpResponse.json<components["schemas"]["EvaluationSetImportResponse"]>(
+        { ...counts, evaluation_set: detail },
+        { status: 201 },
+      );
+    }),
+    http.post(api("/admin/evaluation-sets/:set_id/imports"), async ({ request, params }) => {
+      const upload = await uploadOf(request);
+      uploads.push(upload);
+      const found = find(params["set_id"]);
+      if (found === undefined) {
+        return noSet();
+      }
+      const before = upload.fields["mode"] === "append" ? found.detail.query_count : 0;
+      found.detail = {
+        ...found.detail,
+        query_count: before + counts.query_count,
+        needs_check: counts.needs_check,
+      };
+      return HttpResponse.json<components["schemas"]["EvaluationSetImportResponse"]>({
+        ...counts,
+        evaluation_set: found.detail,
+      });
     }),
     http.patch(api("/admin/evaluation-sets/:set_id"), async ({ request, params }) => {
       const body: unknown = await request.json();
@@ -260,5 +350,5 @@ export function serveEvaluations(
       });
     }),
   );
-  return { calls, queryReads, previews };
+  return { calls, queryReads, previews, uploads };
 }

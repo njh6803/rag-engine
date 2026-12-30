@@ -53,6 +53,11 @@ export function withObjectParticle(name: string): string {
   return `${name}${endsWithFinalConsonant(name) ? "을" : "를"}`;
 }
 
+/** 이름 뒤에 보조사(은 또는 는)를 붙인다. 받침을 가르는 방법은 주격 조사와 같다. */
+export function withTopicParticle(name: string): string {
+  return `${name}${endsWithFinalConsonant(name) ? "은" : "는"}`;
+}
+
 /** 이름 뒤에 함께 조사(과 또는 와)를 붙인다. 받침을 가르는 방법은 주격 조사와 같다. */
 export function withCompanionParticle(name: string): string {
   return `${name}${endsWithFinalConsonant(name) ? "과" : "와"}`;

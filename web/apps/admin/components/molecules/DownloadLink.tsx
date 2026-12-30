@@ -2,6 +2,14 @@
 // 링크(`next/link`)가 아니라 평범한 `<a download>` 다. 서버가 `attachment` 로 내므로 브라우저는 열지 않고 저장한다.
 import { linkButtonClass } from "./LinkButton";
 
+/** 링크를 그릴 자리가 없는 곳(메뉴의 항목)에서 같은 내려받기를 시작한다. */
+export function startDownload(href: string, fileName: string): void {
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = fileName;
+  link.click();
+}
+
 interface DownloadLinkProps {
   readonly href: string;
   /** 서버가 이름을 보내지 못했을 때 쓸 이름. 서버의 `Content-Disposition` 이 우선한다. */

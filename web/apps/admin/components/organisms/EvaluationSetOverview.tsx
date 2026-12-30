@@ -1,12 +1,15 @@
-// 평가 세트 하나의 화면 위쪽(eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set). 경로, 이름과 설명과 수정한 때, ⋯ 메뉴,
+// 평가 세트 하나의 화면 위쪽(eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set). 경로, 이름과 설명과 수정한 때, CSV
+// 단추와 ⋯ 메뉴,
 // "확인 필요" 알림, "문서가 든 지식베이스" 표다. 그림의 "최근 평가" 칸은 짝 화면을 짓는 티켓이 더한다. 서버 요청은
 // 모르고 처리기로 받는다.
 
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
-import type { EvaluationSetDetail } from "../../api/evaluations";
+import { exportPath, type EvaluationSetDetail } from "../../api/evaluations";
+import { exportFileName } from "../../format/evaluationCsv";
 import { needsCheckSentence } from "../../format/evaluations";
 import { count, monthDayTime } from "../../format/time";
+import { DownloadLink } from "../molecules/DownloadLink";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { ScrollRegion } from "../molecules/ScrollRegion";
 import { EvaluationMenu } from "./EvaluationMenu";
@@ -19,6 +22,7 @@ interface EvaluationSetOverviewProps {
   readonly set: EvaluationSetDetail;
   /** 메뉴를 처음부터 연 채 그린다. 사진 비교의 견본이 쓴다. */
   readonly menuOpen?: boolean;
+  readonly onUploadAgain: () => void;
   readonly onRename: () => void;
   readonly onDelete: () => void;
   /** 알림의 "N건만 보기". */
@@ -72,6 +76,7 @@ function Coverage({ set }: { readonly set: EvaluationSetDetail }) {
 export function EvaluationSetOverview({
   set,
   menuOpen = false,
+  onUploadAgain,
   onRename,
   onDelete,
   onShowNeedsCheck,
@@ -101,14 +106,22 @@ export function EvaluationSetOverview({
         title={set.name}
         description={set.description === "" ? modified : `${set.description} ${modified}`}
         action={
-          <EvaluationMenu
-            label="평가 세트 동작"
-            initiallyOpen={menuOpen}
-            items={[
-              { label: "이름과 설명 수정", onSelect: onRename },
-              { label: "평가 세트 삭제", danger: true, onSelect: onDelete },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <DownloadLink href={exportPath(set.id)} fileName={exportFileName(set.name)}>
+              CSV로 내려받기
+            </DownloadLink>
+            <Button variant="secondary" onClick={onUploadAgain}>
+              CSV 다시 올리기
+            </Button>
+            <EvaluationMenu
+              label="평가 세트 동작"
+              initiallyOpen={menuOpen}
+              items={[
+                { label: "이름과 설명 수정", onSelect: onRename },
+                { label: "평가 세트 삭제", danger: true, onSelect: onDelete },
+              ]}
+            />
+          </div>
         }
       />
       {waiting === 0 ? null : (

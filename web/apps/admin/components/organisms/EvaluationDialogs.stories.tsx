@@ -136,6 +136,7 @@ export const SetCreate: Story = {
 export const SetDelete: Story = {
   render: () => (
     <EvaluationSetDeleteDialog
+      id="0190f2c1-0000-7000-8000-000000000001"
       name="사내 규정 질의"
       queryCount={310}
       pending={false}

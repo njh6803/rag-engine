@@ -139,6 +139,7 @@ export function EvaluationSetRemove({ id, name, queryCount, onDeleted, onClose }
   const action = useEvaluationAction();
   return (
     <EvaluationSetDeleteDialog
+      id={id}
       name={name}
       queryCount={queryCount}
       pending={action.pending}
