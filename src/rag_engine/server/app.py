@@ -86,6 +86,7 @@ from rag_engine.server.admin_backup_schedule_api import build_admin_backup_sched
 from rag_engine.server.admin_dashboard_api import build_admin_dashboard_router
 from rag_engine.server.admin_diag_bundle_api import build_admin_diag_bundle_router
 from rag_engine.server.admin_document_api import build_admin_document_router
+from rag_engine.server.admin_evaluation_pair_api import build_admin_evaluation_pair_router
 from rag_engine.server.admin_evaluation_query_api import (
     EvaluationOptions,
     build_admin_evaluation_query_router,
@@ -453,6 +454,7 @@ def assemble_app(
         login_clock,
         reranker_installed=settings.default_reranker_url is not None,
     )
+    admin_evaluation_pair_router = build_admin_evaluation_pair_router(unit_of_work)
     admin_release_router = build_admin_release_router()
     # 진단 묶음 폴더는 요청을 받을 때마다 보므로(기동 때 보지 않는다) 설정이 없어도 라우터는 선다.
     diag_folder = LocalDiagBundleFolder(settings.diag_dir)
@@ -495,6 +497,7 @@ def assemble_app(
     app.include_router(admin_evaluation_set_router, dependencies=guard)
     app.include_router(admin_evaluation_query_router, dependencies=guard)
     app.include_router(admin_evaluation_run_router, dependencies=guard)
+    app.include_router(admin_evaluation_pair_router, dependencies=guard)
     app.include_router(admin_release_router, dependencies=guard)
     app.include_router(admin_diag_bundle_router, dependencies=guard)
     app.include_router(admin_search_router, dependencies=guard)
@@ -523,6 +526,7 @@ def assemble_app(
             *admin_evaluation_set_router.routes,
             *admin_evaluation_query_router.routes,
             *admin_evaluation_run_router.routes,
+            *admin_evaluation_pair_router.routes,
             *admin_release_router.routes,
             *admin_diag_bundle_router.routes,
             *admin_search_router.routes,
