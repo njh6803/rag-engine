@@ -329,7 +329,7 @@
 
 ### 수집 API와 관리 명령
 
-- [넘겨받음] 수집 API의 `group`과 관리 명령 `ingest --group`은 UUID만 받는다. 적지 않으면 기본 그룹이다(ADR 0030).(바뀜: doc-permission이 지어지면 이미 좁힌 그룹에 있는 문서는 그룹을 적어야 다시 받는다. ADR 0033 이력 2026-12-30, `.scratch/doc-permission/spec.md` "문서에 대상을 붙여 보낼 때")
+- [넘겨받음] 수집 API의 `group`과 관리 명령 `ingest --group`은 UUID만 받는다. 적지 않으면 기본 그룹이다(ADR 0030).(바뀜: doc-permission이 지어지면 기본 그룹이 아닌 좁힌 그룹에 있는 문서는 그룹을 적어야 다시 받는다. ADR 0033 이력 2026-12-30, `.scratch/doc-permission/spec.md` "문서에 대상을 붙여 보낼 때")
 - [정함] 기본 그룹은 "기본" 표시로 찾는다. 없는 그룹의 UUID는 지금처럼 `group_not_found`다. 수집 API의 응답에는 그룹을 내는 칸이 없어(코드를 읽었다) 더할 칸이 없다.
 
 ### 관리 API의 그 밖의 자리
