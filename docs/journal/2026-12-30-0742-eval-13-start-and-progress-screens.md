@@ -102,7 +102,7 @@ PR 345의 첫 헤드 `34e944b4`에서 CI 검사는 모두 통과했고 claude-re
 - 승인 `review-fix-misses-sibling-sentence`(2회차): PR 직전 `bug-perf-review` 1이다. 같은 세 조건이다.
 - 승인 `dialog-reopen-shows-previous-opening-state`(새 항목, 만료한 `write-failure-alert-outlives-action`의 4회차): 셀프 리뷰 표준 8과 명세 7, `bug-perf-review` 1, 고침분 셀프 리뷰의 명세 Major다. 사건, 층(판단 기준), PR 하나로 되돌릴 수 있다.
 - 승인 `submit-again-while-leaving-screen`(새 항목, 만료한 `submit-reentry-guard-unstated`의 2회차): 셀프 리뷰 명세 3이다. 같은 세 조건이다.
-- 승인 `wait-ci-coderabbit-file-limit`(16회차): CodeRabbit을 요청했는데 `wait_ci`가 요청되지 않았다고 끝났다. 열린 항목이 처방한 사건이다.
+- 승인 `wait-ci-coderabbit-file-limit`(17회차. dev가 16회차를 먼저 적었다): CodeRabbit을 요청했는데 `wait_ci`가 요청되지 않았다고 끝났다. 열린 항목이 처방한 사건이다.
 - 기각: 세션 이름을 바꿀 때 `self`가 거부된 것은 훅의 안내가 다음 길(`get_session`의 ID)을 이미 알려 주었다.
 - 기각: `python3` 호출, 40줄을 넘는 heredoc, 하위 폴더로의 `cd`, `.env`에 닿을 수 있는 Grep, 견본의 접근성 실패, 변이 표지 거부는 이미 있는 훅과 검사가 막았다.
 - 사진 비교의 새 검사가 5회차에 이르러 `tools/hook_report.py`를 돌렸다. 기본 창(28일)은 기록이 모자라 뺄 후보를 판정하지 않았고, `--days 1`은 훅 20개를 뺄 후보로 냈다. 이 컨테이너의 하루치 기록이라 훅을 빼자는 근거로 보지 않아 넘기지 않았다.

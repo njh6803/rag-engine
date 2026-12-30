@@ -3,7 +3,8 @@
 
 평가 전용 데이터베이스에 색인된 묶음을 평가해 `report.json`과 `report.md`를 쓴다. 합친 뒤까지의
 빠른 실행(`fused`)과 리랭크 뒤까지의 전체 실행(`rerank`)이 같은 순서를 지난다. 아래를 하나라도
-어기면 질의를 임베딩하지 않고 보고서를 쓰지 않은 채 1을 낸다(3과 4는 데이터베이스를 읽어 판정한다).
+어기면 질의를 임베딩하지 않고 보고서를 쓰지 않은 채 1을 낸다(3과 4는 데이터베이스를 읽어, 5는
+Qdrant까지 읽어 판정한다).
 
 1. 평가 전용 환경(`read_eval_environment`. 접속하지 않고 이름의 규칙까지 본다). 추론 기록을 쓰지
    않는 전체 실행(`--records off`)은 리랭커 끝점 `RAG_EVAL_RERANKER_URL`도 있어야 하고, 없으면
@@ -15,13 +16,15 @@
 3. 스키마가 올라 있는지, 그리고 데이터베이스가 이 묶음의 것인지(`check_database`. `index`가 시작할
    때 지나는 판정과 같다). 현재 버전의 모델과 차원이 구성과 다른 것도 거기서 걸린다.
 4. 묶음의 문서가 모두 현재 버전에 지금 내용으로 색인되어 있는지(`check_documents_indexed`).
+5. 검색 사본이 다 차 있고 남은 표시가 없는지(`check_copy_ready`). 어기면 까닭과 남은 건수를
+   "평가를 끝내지 못했다"로 적는다.
 
-1과 2는 `eval_assembly.prepare_evaluation`, 3과 4는 `eval_assembly.check_ready`가 한다. 평가가 끝난
-뒤에만 보고서를 쓴다. 평가 도중 버전이 바뀌거나 임베딩이나 리랭크가 실패하면 보고서를 쓰지 않는다.
-`--records write`의 기록 파일은 보고서까지 쓴 뒤 종료 코드 0일 때만 쓴다. 보고서의 `config`와 내용
-해시는 쓴 구성(`config_file`이 있으면 그 파일)으로 계산한다. 질의를 임베딩하는 끝점은 버전에 적힌
-것이 아니라 환경의 `RAG_EVAL_EMBEDDING_URL`이고, 리랭커의 모델은 지식베이스가 아니라 구성의
-`reranker_model`이다. 오류 문장은 연결 문자열이 아니라 오류의 종류만 싣는다(원칙 V).
+1과 2는 `eval_assembly.prepare_evaluation`, 3부터 5는 `eval_assembly.check_ready`가 한다. 평가가
+끝난 뒤에만 보고서를 쓴다. 평가 도중 버전이 바뀌거나 임베딩이나 리랭크가 실패하면 보고서를 쓰지
+않는다. `--records write`의 기록 파일은 보고서까지 쓴 뒤 종료 코드 0일 때만 쓴다. 보고서의
+`config`와 내용 해시는 쓴 구성(`config_file`이 있으면 그 파일)으로 계산한다. 질의를 임베딩하는
+끝점은 버전에 적힌 것이 아니라 환경의 `RAG_EVAL_EMBEDDING_URL`이고, 리랭커의 모델은 지식베이스가
+아니라 구성의 `reranker_model`이다. 오류 문장은 연결 문자열이 아니라 오류의 종류만 싣는다(원칙 V).
 """
 
 import json
@@ -181,12 +184,10 @@ def _llm_numbers(
 
 
 def _check_and_evaluate(prepared: PreparedEvaluation) -> tuple[str, EvalRunResult] | None:
-    """데이터베이스를 읽는 판정(3과 4)을 지난 뒤 묶음의 내용 해시와 평가 결과를 낸다. 판정에
-    걸리면 이유를 적고 `None`이다."""
+    """데이터베이스와 Qdrant를 읽는 판정(3부터 5)을 지난 뒤 묶음의 내용 해시와 평가 결과를 낸다.
+    판정에 걸리면 이유를 적고 `None`이다."""
     content_hash = bundle_content_hash(prepared.paths, prepared.eval_set)
-    problems = run_in_selector_loop(
-        check_ready(prepared.environment.database_url, prepared.eval_set)
-    )
+    problems = run_in_selector_loop(check_ready(prepared.environment, prepared.eval_set))
     if problems:
         report_problems(problems)
         return None

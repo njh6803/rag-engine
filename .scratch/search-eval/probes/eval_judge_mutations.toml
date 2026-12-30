@@ -163,7 +163,7 @@ new = '''separator = ""'''
 name = "판정을 하나도 받지 못하고 건너뛰기만 했는데 0으로 끝난다"
 tests = ["tests/tools/test_search_eval_judge.py::test_영구_실패는_다시_부르지_않고_1이며_서버와_요청의_글이_표준_오류에_없다"]
 expect = "red"
-expect_output = ["test_search_eval_judge.py:340: AssertionError"]
+expect_output = ["test_search_eval_judge.py:342: AssertionError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/eval_judge.py"
@@ -314,7 +314,7 @@ tests = [
   "tests/tools/test_search_eval_judge.py::test_RAG_JUDGE_MODEL이_config의_judge_model과_다르면_부르지_않고_어긋난_둘의_이름을_낸다",
 ]
 expect = "red"
-expect_output = ["test_search_eval_judge.py:428: AssertionError"]
+expect_output = ["test_search_eval_judge.py:453: AssertionError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/eval_judge.py"
@@ -328,13 +328,11 @@ tests = [
   "tests/tools/test_search_eval_judge.py::test_묶음_밖의_문서가_든_데이터베이스에서는_부르지_않고_판정_파일을_쓰지_않고_1이다",
 ]
 expect = "red"
-expect_output = ["test_search_eval_judge.py:530: AssertionError"]
+expect_output = ["test_search_eval_judge.py:557: AssertionError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/eval_judge.py"
-old = '''problems = run_in_selector_loop(
-        check_ready(prepared.environment.database_url, prepared.eval_set)
-    )'''
+old = '''problems = run_in_selector_loop(check_ready(prepared.environment, prepared.eval_set))'''
 new = '''problems = ()'''
 
 [[mutation]]
@@ -355,7 +353,7 @@ tests = [
   "tests/tools/test_search_eval_judge.py::test_config로_준_구성의_판정_모델이_판정_파일의_열쇠가_되고_구성_없이는_어긋난다",
 ]
 expect = "red"
-expect_output = ["test_search_eval_judge.py:796: AssertionError"]
+expect_output = ["test_search_eval_judge.py:797: AssertionError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/eval_judge.py"
