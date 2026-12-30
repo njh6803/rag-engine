@@ -2,7 +2,7 @@
 
 **상태:** 열림
 **어디로:** `tests/adapters/test_postgres_service_addresses.py`, `tests/adapters/test_diag_database_read_connections.py`, `tests/adapters/test_source_snapshot_reader.py`, `tests/adapters/test_diag_activity_reader.py`(네 파일을 함께 고친다. 첫째, 빌려 간 연결의 수는 끊기 전의 수로 돌아올 때까지 기한을 두고 되풀이해 잰다. 기한은 psycopg가 취소한 뒤 스스로 기다리는 5초보다 넉넉히 길게 두고, 표를 잠근 시험은 잠금을 쥔 채로 재어 잠금이 풀려 읽기가 저절로 끝난 것과 섞이지 않게 한다. 둘째, 서버 접속의 수도 보는 두 파일은 그 단언도 고친다. `test_diag_database_read_connections.py`는 기다리는 기한을 3초에서 `pg_sleep`의 20초보다 길게 늘리고, `test_diag_activity_reader.py`는 서버 접속의 수만 잠금을 푼 뒤에 잰다)
-**승인:** 자체 승인 2026-12-27, 1회차(고침이라 사건 하나로 반영한다), 일지 2026-12-24-1245-query-server-design.md, 2026-12-29-2010-26-uncompressed-qdrant-answers.md(2회차: PR 330), ADR 불필요
+**승인:** 자체 승인 2026-12-27, 1회차(고침이라 사건 하나로 반영한다), 일지 2026-12-24-1245-query-server-design.md, 2026-12-29-2010-26-uncompressed-qdrant-answers.md(2회차: PR 330), 2026-12-30-1306-13-index-job-writes-copy-first.md(3회차: PR 341), ADR 불필요
 
 제품 코드와 시험을 고치지 않은 PR 265의 CI `python` 잡이 시험 하나로 실패했다(8874개 통과. 실패한 잡만 한 번 다시 돌리자 통과했다). 실패한 시험은 `test_postgres_service_addresses.py`의 `test_다른_접속이_표를_잠가_읽기가_막혀도_한도로_끊으면_쥔_연결이_돌아온다`이고 글은 `끊은 뒤에도 빌려 간 연결의 수: 1`이다.
 

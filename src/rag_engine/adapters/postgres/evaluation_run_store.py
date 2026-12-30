@@ -28,6 +28,7 @@ from rag_engine.domain.evaluation_runs import (
     ACTIVE_RUN_STATUSES,
     DeletionImpact,
     EvaluationRun,
+    NotStartedReason,
     QueryResult,
     QueueCounts,
     RerankScope,
@@ -57,7 +58,12 @@ _HITS: Final = tables.eval_run_hits.c
 # 조각의 줄에 자리와 점수의 칸이 있는 단계. 칸의 이름이 `<단계>_rank`, `<단계>_score`다. 뒤의
 # 단계부터 적어, 줄을 늘어놓을 때 앞에 둔다.
 _PLACED_STAGES: Final = ("rerank", "fused", "keyword", "vector")
-_FINISHED: Final = (RunStatus.COMPLETED.value, RunStatus.FAILED.value, RunStatus.CANCELLED.value)
+_FINISHED: Final = (
+    RunStatus.COMPLETED.value,
+    RunStatus.FAILED.value,
+    RunStatus.CANCELLED.value,
+    RunStatus.NOT_STARTED.value,
+)
 
 _EVIDENCE: Final = TypeAdapter(tuple[ExpectedEvidence, ...])
 _UNEVALUABLE: Final = TypeAdapter(tuple[UnevaluableEvidence, ...])
@@ -126,6 +132,10 @@ def _run(row: sa.RowMapping) -> EvaluationRun:
         measured_count=row["measured_queries"],
         is_baseline=row["is_baseline"],
         baseline_set_at=row["baseline_set_at"],
+        schedule_id=row["schedule_id"],
+        not_started_reason=None
+        if row["not_started_reason"] is None
+        else NotStartedReason(row["not_started_reason"]),
     )
 
 
@@ -229,8 +239,28 @@ def _later_than(run_id: UUID, after: UUID) -> sa.ColumnElement[bool]:
     )
 
 
+def _latest_by_schedule(*statuses: RunStatus) -> sa.Select[tuple[UUID]]:
+    """켜진 일정마다, 그 일정으로 돌아 마지막으로 켠 뒤에 끝난 실행 가운데 그 상태의 가장 최근
+    것."""
+    runs, schedules = tables.eval_runs.alias("basis"), tables.eval_schedules
+    return (
+        sa.select(runs.c.id)
+        .join(schedules, schedules.c.id == runs.c.schedule_id)
+        .where(
+            schedules.c.enabled,
+            runs.c.status.in_([status.value for status in statuses]),
+            runs.c.finished_at > schedules.c.last_enabled_at,
+        )
+        .ext(distinct_on(runs.c.schedule_id))
+        .order_by(runs.c.schedule_id, runs.c.finished_at.desc(), runs.c.id.desc())
+    )
+
+
 def _expired(finished_before: datetime) -> list[sa.ColumnElement[bool]]:
-    """보관 날수가 지나 지울 실행의 조건. 기준 실행과 짝마다 가장 최근에 끝까지 돈 실행은 남긴다."""
+    """보관 날수가 지나 지울 실행의 조건. 기준 실행과 짝마다 가장 최근에 끝까지 돈 실행은 남긴다.
+    켜진 일정이 있으면 그 일정의 표시가 근거로 삼는 실행 둘(끝까지 돈 가장 최근 것, 끝까지 돌았거나
+    실패한 가장 최근 것)도 남긴다(ADR 0036 이력 2026-12-24). 표시는 마지막으로 켠 뒤에 끝난 회차만
+    보므로 근거도 그 가운데서 고른다."""
     runs = tables.eval_runs.alias("latest")
     latest = (
         sa.select(runs.c.id)
@@ -248,6 +278,8 @@ def _expired(finished_before: datetime) -> list[sa.ColumnElement[bool]]:
         _RUNS.finished_at <= finished_before,
         _RUNS.is_baseline.is_(False),
         _RUNS.id.not_in(latest),
+        _RUNS.id.not_in(_latest_by_schedule(RunStatus.COMPLETED)),
+        _RUNS.id.not_in(_latest_by_schedule(RunStatus.COMPLETED, RunStatus.FAILED)),
     ]
 
 
@@ -284,6 +316,12 @@ class PostgresEvaluationRunStore:
                 started_by_kind=run.started_by.kind.value,
                 started_by_name=run.started_by.name,
                 requested_at=run.requested_at,
+                schedule_id=run.schedule_id,
+                finished_at=run.finished_at,
+                failure_code=None if run.failure_code is None else run.failure_code.value,
+                not_started_reason=None
+                if run.not_started_reason is None
+                else run.not_started_reason.value,
             )
         )
         if queries:
@@ -525,6 +563,14 @@ class PostgresEvaluationRunStore:
     async def delete(self, run_id: UUID) -> None:
         await self._connection.execute(sa.delete(tables.eval_runs).where(_RUNS.id == run_id))
 
+    async def lock_by_schedule(self, schedule_id: UUID) -> None:
+        await self._connection.execute(
+            sa.select(_RUNS.id)
+            .where(_RUNS.schedule_id == schedule_id)
+            .order_by(_RUNS.id)
+            .with_for_update()
+        )
+
     async def lock_pair(self, eval_set_id: UUID, knowledge_base_id: UUID) -> None:
         await self._connection.execute(
             sa.select(_RUNS.id)
@@ -543,14 +589,32 @@ class PostgresEvaluationRunStore:
         await self._update(run.id, {"is_baseline": True, "baseline_set_at": now})
 
     async def list_pairs(self) -> list[RunPair]:
-        pairs = (
+        schedules = tables.eval_schedules.c
+        found = sa.union_all(
             sa.select(
                 _RUNS.eval_set_id,
                 _RUNS.knowledge_base_id,
-                # 식별자가 UUIDv7이라 가장 큰 ID가 가장 최근에 요청한 실행이다.
-                sa.func.max(sa.cast(_RUNS.id, sa.Text)).label("latest"),
+                sa.cast(_RUNS.id, sa.Text).label("item"),
+                sa.true().label("is_run"),
+            ),
+            sa.select(
+                schedules.eval_set_id,
+                schedules.knowledge_base_id,
+                sa.cast(schedules.id, sa.Text),
+                sa.false(),
+            ),
+        ).subquery()
+        pairs = (
+            sa.select(
+                found.c.eval_set_id,
+                found.c.knowledge_base_id,
+                # 식별자가 UUIDv7이라 가장 큰 ID가 가장 최근 것이다. 실행이 있는 짝은 가장 최근에
+                # 요청한 실행으로, 일정만 있는 짝은 일정을 만든 때로 가린다.
+                sa.func.coalesce(
+                    sa.func.max(found.c.item).filter(found.c.is_run), sa.func.max(found.c.item)
+                ).label("latest"),
             )
-            .group_by(_RUNS.eval_set_id, _RUNS.knowledge_base_id)
+            .group_by(found.c.eval_set_id, found.c.knowledge_base_id)
             .subquery()
         )
         sets, bases = tables.eval_sets, tables.knowledge_bases

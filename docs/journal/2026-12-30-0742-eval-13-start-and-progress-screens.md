@@ -132,10 +132,11 @@ PR 345의 첫 헤드 `34e944b4`에서 CI 검사는 모두 통과했고 claude-re
 
 ## 다음
 
-1. 다음 작업은 eval-screen 14 "끝난 평가의 결과를 본다"이다. `/implement .scratch/eval-screen/issues/14-result-screen.md`로 새 세션에서 연다. 모델은 `Sonnet 5.6 / high`다. 13이 병합되어야 시작할 수 있다.
-2. eval-screen 18은 PR 344에서 나란히 돌고 있다. 18이 병합되면 19가 열린다.
+1. 다음 작업은 eval-screen의 14(끝난 평가의 결과 화면), 19(하락과 실패의 알림 API), 23(LLM의 관련성 판정)이다. 18이 병합되어(PR 344) 19와 23이 열렸고, 14는 13이 병합되면 열린다. 셋은 서로를 막지 않아 나란히 연다. 모델은 `Sonnet 5.6 / high`다.
+2. 이미 도는 세션이 있는지는 여는 세션이 `next-session`의 `cloud.md`대로 확인한다.
 
 이어받을 것:
 
+- 18을 합친 뒤 본 것이다. 실행 화면은 상태가 시작하지 않음인 실행을 "시작했습니다"라고 적고 까닭을 보이지 않는다. 화면에서 그 실행으로 가는 길은 티켓 16이 짓는 지난 평가 실행의 목록이라, 티켓 16의 `## Comments`에 적었다.
 - 13이 뒤 티켓에 넘긴 것은 티켓 14, 16, 21의 `## Comments`에 적었다. 첫 화면의 "기준으로 정하기"가 낡은 목록에서 되묻지 않고 바꾸는 것은 티켓 14의 `## Comments`에 적었다. 티켓 14의 수용 기준은 결과 화면의 단추만 다룬다.
 - 원격 브랜치 `feature/09-run-evaluation-on-worker`, `feature/10-cancel-resume-and-delete-runs`, `feature/11-store-and-erase-result-texts`, `feature/12-baseline-and-comparison-api`가 남아 있다(`git ls-remote`로 확인했다. 앞 세션에서 삭제 푸시가 거부됐다).

@@ -44,6 +44,7 @@ export function aRun(
     settings: aRunSettings(),
     changed_index_version_number: null,
     failure_code: null,
+    not_started_reason: null,
     metrics: null,
     is_baseline: false,
     baseline_comparison: null,
@@ -123,6 +124,7 @@ export function aPair(
     has_baseline: false,
     latest_run: aLatestRun(`${set} 최근`),
     active_run: null,
+    schedule: null,
     ...overrides,
   };
 }
@@ -154,6 +156,7 @@ export function aPairDetail(
     active_runs: [],
     last_duration_seconds_without_rerank: null,
     last_duration_seconds_with_rerank: null,
+    schedule: null,
     ...overrides,
   };
 }

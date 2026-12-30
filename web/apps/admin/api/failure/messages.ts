@@ -37,6 +37,9 @@ const MESSAGES: Readonly<Record<string, string>> = {
     "평가가 끝까지 돌지 않아 질의의 결과가 없습니다. 평가가 끝난 뒤에 다시 여세요.",
   evaluation_not_running:
     "이미 끝났거나 취소한 평가라 취소할 수 없습니다. 목록을 새로 고쳐 보세요.",
+  evaluation_schedule_not_found: "그 평가 일정이 이미 없습니다. 목록을 새로 고쳐 보세요.",
+  evaluation_schedule_exists:
+    "이 평가 세트와 지식베이스에는 일정이 이미 있습니다. 있는 일정을 고치세요.",
   too_many_queries: "평가 세트의 질의 수가 상한을 넘어 추가할 수 없습니다.",
   // 새로 적은 기대 근거가 지금 문서와 맞지 않아 질의를 저장하지 않은 거절(eval-screen 05). 어느 기대 근거인지는 응답 본문의 다른
   // 칸(`evidence_index`)에 실린다.
