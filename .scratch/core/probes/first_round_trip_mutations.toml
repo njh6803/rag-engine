@@ -10,13 +10,13 @@ expect_output = ["Left contains one more item: '연차휴가는 입사 일 년 �
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
-old = '''            if document is None or document.generation != claim.generation:
-                await hold_attempt(transaction, job)
-                return failure_code
+old = '''        if document is None or document.generation != claim.generation:
+            await hold_attempt(transaction, job)
+            return (rejected[-1][1] if rejected else None), {}
 '''
-new = '''            if document is None:
-                await hold_attempt(transaction, job)
-                return failure_code
+new = '''        if document is None:
+            await hold_attempt(transaction, job)
+            return (rejected[-1][1] if rejected else None), {}
 '''
 
 [[mutation]]
