@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from rag_engine.app.evaluation_comparison import BaselineComparison, ChangeSince, StageDelta
 from rag_engine.app.evaluation_runs import RunReport
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.evaluation_queries import EvidenceKind, ExpectedEvidence, QueryStyle
@@ -108,6 +109,76 @@ class RunMetricsResponse(BaseModel):
     tags: dict[str, dict[str, StageMetricsResponse]] = Field(description="꼬리표마다의 단계별 지표")
 
 
+class StageDeltaResponse(BaseModel):
+    """한 단계의 지표의 차이(새 값에서 앞의 값을 뺀 것). 두 실행에 함께 든 질의만으로 다시 계산한
+    값의 차이라, 실행의 지표 요약끼리 뺀 값과 조금 다를 수 있다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    hit_at_1: float
+    hit_at_3: float
+    hit_at_5: float
+    hit_at_10: float
+    mrr: float
+    recall: float
+    ndcg_at_10: float
+    expected_document_ratio_at_10: float
+
+    @staticmethod
+    def of(delta: StageDelta) -> "StageDeltaResponse":
+        return StageDeltaResponse.model_validate(asdict(delta))
+
+
+class EvaluationSetChangeResponse(BaseModel):
+    """두 실행의 평가 세트 지문이 다르다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    since: ChangeSince = Field(
+        description="세트가 기준 실행 뒤에 수정됐으면 `baseline`, 보고 있는 실행이 기준보다 앞의 "
+        "것이라 그 실행 뒤에 수정됐으면 `run`"
+    )
+    modified_at: UtcTime | None = Field(
+        description="둘 가운데 뒤에 시작을 요청한 실행의 세트를 수정한 때(UTC)"
+    )
+
+
+class BaselineComparisonResponse(BaseModel):
+    """그 짝의 기준 실행과 견준 것. 함께 든 질의(지문이 같고 두 실행 모두에서 평가할 수 있는
+    질의)만으로 다시 계산한다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    baseline_run_id: UUID
+    baseline_started_at: UtcTime | None = Field(description="기준 실행을 시작한 때(UTC)")
+    common_query_count: int = Field(description="함께 든 질의의 수. 0이면 `stages`가 비어 있다")
+    baseline_stages: list[str] = Field(description="기준 실행이 잰 단계")
+    stages: dict[str, StageDeltaResponse] = Field(
+        description="두 실행이 모두 잰 단계마다의 차이. 최소 점수로 거른 참고 단계 `min_score`의 "
+        "차이는 실행 하나를 읽는 응답에만 싣는다"
+    )
+    evaluation_set_change: EvaluationSetChangeResponse | None = Field(
+        description="두 실행의 평가 세트 지문이 같으면 null. 문체와 꼬리표의 수정은 지문을 바꾸지 "
+        "않는다"
+    )
+
+    @staticmethod
+    def of(comparison: BaselineComparison) -> "BaselineComparisonResponse":
+        change = comparison.set_change
+        return BaselineComparisonResponse(
+            baseline_run_id=comparison.baseline_run_id,
+            baseline_started_at=comparison.baseline_started_at,
+            common_query_count=comparison.common_queries,
+            baseline_stages=list(comparison.baseline_stages),
+            stages={
+                stage: StageDeltaResponse.of(delta) for stage, delta in comparison.stages.items()
+            },
+            evaluation_set_change=None
+            if change is None
+            else EvaluationSetChangeResponse(since=change.since, modified_at=change.modified_at),
+        )
+
+
 class EvaluationRunResponse(BaseModel):
     """평가 실행 하나."""
 
@@ -142,9 +213,16 @@ class EvaluationRunResponse(BaseModel):
     )
     failure_code: ErrorCode | None = Field(description="실패한 실행의 까닭")
     metrics: RunMetricsResponse | None = Field(description="완료하기 전에는 null")
+    is_baseline: bool = Field(description="이 실행이 그 짝(평가 세트와 지식베이스)의 기준인지")
+    baseline_comparison: BaselineComparisonResponse | None = Field(
+        description="기준 실행과 견준 것. 완료하지 않은 실행, 기준 실행 자신, 기준이 없는 짝의 "
+        "실행은 null"
+    )
 
     @staticmethod
-    def of(run: EvaluationRun) -> "EvaluationRunResponse":
+    def of(
+        run: EvaluationRun, comparison: BaselineComparison | None = None
+    ) -> "EvaluationRunResponse":
         metrics = run.metrics
         return EvaluationRunResponse(
             id=run.id,
@@ -175,6 +253,10 @@ class EvaluationRunResponse(BaseModel):
                 styles={style: _stages(found) for style, found in metrics.styles.items()},
                 tags={tag: _stages(found) for tag, found in metrics.tags.items()},
             ),
+            is_baseline=run.is_baseline,
+            baseline_comparison=None
+            if comparison is None
+            else BaselineComparisonResponse.of(comparison),
         )
 
 
@@ -204,12 +286,17 @@ class EvaluationRunDetailResponse(EvaluationRunResponse):
     has_document_only_evidence: bool = Field(
         description="문서만 적은 기대 근거가 섞였는지. 그런 근거는 적중률이 후하게 나온다"
     )
+    evaluation_set_changed: bool | None = Field(
+        description="지금 평가 세트의 지문이 시작할 때와 다른지. 문체와 꼬리표의 수정은 지문을 "
+        "바꾸지 않는다. 지문을 적지 않은 실행은 null"
+    )
 
     @staticmethod
     def of_report(report: RunReport) -> "EvaluationRunDetailResponse":
         queue = report.queue
         return EvaluationRunDetailResponse(
-            **EvaluationRunResponse.of(report.run).model_dump(),
+            **EvaluationRunResponse.of(report.run, report.baseline_comparison).model_dump(),
+            evaluation_set_changed=report.evaluation_set_changed,
             queue=None
             if queue is None
             else RunQueueResponse(
