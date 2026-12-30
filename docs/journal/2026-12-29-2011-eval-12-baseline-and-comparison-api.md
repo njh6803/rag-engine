@@ -97,7 +97,9 @@ CodeRabbit CLI가 이 클라우드 환경에 없어 내장 `/security-review`와
 
 ## 목록을 읽는 시간
 
-질의 1,000건의 짝에서 기준 실행이 있으면 실행 20건의 목록이 761ms, 짝 다섯의 목록이 357ms다. 기준이 없으면 19ms와 18ms다(`probes/pair-list-time/out.txt`). 그대로 둘지는 사용자에게 묻는다.
+질의 1,000건의 짝에서 기준 실행이 있으면 실행 20건의 목록이 761ms, 짝 다섯의 목록이 357ms다. 기준이 없으면 19ms와 18ms다(`probes/pair-list-time/out.txt`). 그대로 둘지 물었고 2026-12-30에 사용자가 이렇게 답했다.
+
+> 그대로 두고 병합
 
 ## PR 봇 1회차 (PR 335)
 
@@ -117,6 +119,8 @@ CodeRabbit은 01:10(UTC) 뒤에 다시 요청해 헤드 `86aa566`을 리뷰했�
 
 고친 뒤 변이 16개가 모두 기대대로다. 견줄 실행에서 빠지는 것은 기준 실행뿐이고 그 실행은 전에도 견주지 않았으므로, 목록을 읽는 시간은 다시 재지 않았다.
 
+헤드 `1faeded`의 CodeRabbit 둘째 리뷰는 Minor 1건이었다. 짝 목록이 `has_baseline`과 `baseline_comparison`을 따로 읽어, 그 사이에 기준이 정해지면 `has_baseline`이 거짓인 줄에 견준 값이 실린다. 다음 읽기에서 바로잡히고, 둘째 회차라 보류했다. 대기열 `response-values-from-separate-reads`의 2회차다. 같은 헤드의 claude-review는 지적이 없었다.
+
 pytest 프로세스 둘을 같은 테스트 데이터베이스에 겹쳐 돌렸을 때 `tests/server/test_admin_evaluation_pairs.py`의 시험 둘이 한 번씩 실패했다. 원인은 가리지 않았다. 혼자 돌릴 때는 다시 실패하지 않았다.
 
 ## 회고
@@ -133,5 +137,6 @@ pytest 프로세스 둘을 같은 테스트 데이터베이스에 겹쳐 돌렸�
 
 ## 다음
 
-- 사용자에게 묻는다: 기준이 있는 평가 목록을 읽는 시간(761ms)을 그대로 둘지, PR 335를 병합해도 되는지. 그대로 두면 티켓 12의 남은 상자를 닫는다.
+- PR 335를 dev에 병합하고 다음 작업을 정한다(`.scratch/plan.md`의 프론티어).
+- 보류한 지적: `app/evaluation_pairs.py`의 `list_evaluation_pairs`가 기준을 두 번 읽는다. 한 번 읽은 기준을 `baseline_comparisons`에 넘기면 `has_baseline`과 견준 값이 어긋나지 않는다. 짝 목록의 화면을 짓거나 이 파일을 고치는 티켓에서 함께 한다.
 - 원격 브랜치 `feature/09-run-evaluation-on-worker`, `feature/10-cancel-resume-and-delete-runs`, `feature/11-store-and-erase-result-texts`가 남아 있다(이전 세션에서 삭제 푸시가 거부됐다).
