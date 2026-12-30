@@ -73,11 +73,11 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`coderabbit: command n
 후보는 여섯이고 승인 3, 기각 3, 넘김 0이다. 승인한 셋은 모두 열린 대기열 항목의 회차이며, 이 세션에서 반영한 것은 없다.
 
 - 승인(회차). 코드를 바꿔 거짓이 된 문장을 같은 변경에서 고치지 않았다. `app/schedule_check.py` 머리 독스트링의 세 문장과
-  `domain/errors.py`의 코드 수이고, 셀프 리뷰 표준 축이 냈다. 대기열 `decision-word-residue-after-fix`에 더한다(33회차).
+  `domain/errors.py`의 코드 수이고, 셀프 리뷰 표준 축이 냈다. 대기열 `decision-word-residue-after-fix`에 더한다(34회차).
 - 승인(회차). 서버 API의 시험을 구현보다 먼저 썼지만 구현 전에 돌리지 않았다. 원칙 I을 구현 때 어긴 사건이고 열린 항목이
   처방한 일이다. 대기열 `surface-tests-after-implementation`에 더한다(21회차).
 - 승인(회차). `bug-perf-review`의 보고를 받은 턴에 일지로 옮기지 않았고, 컨텍스트 압축 뒤 요약으로 옮겼다. 대기열
-  `review-report-journal-lag`에 더한다(36회차).
+  `review-report-journal-lag`에 더한다(37회차).
 - 기각. `bool | None` 인자 다섯은 `tools/check_instructions.py`가 커밋에서 막는다.
 - 기각. 셀프 리뷰가 낸 코드 결함(회차의 로그가 사라지는 것, 정리가 마지막으로 켠 때를 보지 않는 것, 도는 회차의 시험이
   없는 것, `finished_at`의 설명, 설치 안내의 문장 순서)은 리뷰가 제 몫을 한 것이고 새 검사나 표준으로 옮길 것이 없다.

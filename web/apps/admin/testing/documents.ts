@@ -40,6 +40,7 @@ export function documentRow(overrides: Partial<DocumentRow> = {}): DocumentRow {
         old_settings: false,
         missing_by_model: false,
         model_changed: false,
+        copy_waiting: null,
       },
     ],
     notice: null,
