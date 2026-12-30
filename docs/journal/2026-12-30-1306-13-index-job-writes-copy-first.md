@@ -2,7 +2,7 @@
 
 시각은 한국 시각이다.
 
-**상태: 구현과 셀프 리뷰까지 마치고 멈췄다. PR은 열지 않았다.** 2026-12-30에 사용자가 계정을 바꾸려고 클라우드 세션들을 마무리하라고 했다(중재 세션이 그 말을 전했다). 새 계정의 세션은 아래 "남은 일"부터 이어 간다.
+**상태: 구현, 셀프 리뷰, PR 직전 리뷰까지 마치고 멈췄다. PR은 열지 않았다.** 2026-12-30에 사용자가 계정을 바꾸려고 클라우드 세션들을 마무리하라고 했다(중재 세션이 그 말을 전했다). 새 계정의 세션은 아래 "남은 일"부터 이어 간다.
 
 ## 한 일
 
@@ -46,21 +46,39 @@ Critical은 없었다.
 
 ## 남은 일
 
-1. `git fetch origin` 뒤 `origin/dev`를 합친다. 이 세션이 본 것은 `48162e23`(group-kb 18, #332)까지다. 열린 PR #337이 `vector_index.py`, `ports.py`, `probes/README.md`, `test_search_copy_marks.py`를, #335가 `ports.py`를 함께 고친다.
-2. PR 직전 리뷰를 돌린다. 클라우드에는 CodeRabbit CLI가 없어 내장 `/security-review`와 `bug-perf-review` 에이전트를 쓴다. 반영한 뒤 `probes/index_copy_mutations.toml` 전체를 한 번 더 돌린다.
-3. 티켓의 마지막 수용 기준("검사 넷이 초록")을 확인해 체크하고 Status를 `done`으로 바꾼 뒤 `uv run python tools/plan_table.py`를 돌린다.
-4. PR을 연다. 본문에 "계약 영향"(implement 스킬의 물음 넷)과 `write_ms`의 뜻이 넓어진 것을 적는다.
-5. 병합, 회고, 다음 지시문은 `next-session` 스킬을 따른다.
+2026-12-30에 이어받은 세션이 `origin/dev`(`f8648f2e`)를 합치고 PR 직전 리뷰 두 축을 마쳤다(아래 "PR 직전 리뷰"). 그 뒤 사용자가 그 세션을 "저장한 뒤 보관"으로 정했다(세션을 연 쪽이 전했다). 합치기와 리뷰는 다시 하지 않는다.
+
+1. 버그·성능 축의 Minor(로그 한 줄이 빠지는 경우)를 고칠지 남길지 정한다. 아직 아무것도 고치지 않았다. 살펴본 길은 둘이다. 첫째는 반영 반복의 `_FailureLog` 하나를 `serve`, 슬롯, `process_job`으로 넘겨, 색인 작업이 반영한 자리를 잊게 하는 것이다. 작업자 프로세스가 여럿이면 다른 프로세스의 성공은 여전히 모른다. 둘째는 색인 작업도 문서마다 다른 까닭(잘못됨, 거절)을 남기는 것이다. 고칠 것은 `log_job_report`뿐이지만 첫 거절이 작업과 반복에서 한 줄씩 두 번 남아, 명세의 "바뀔 때 한 번만"과 어긋난다. 남기면 `log_job_report` 독스트링의 "또 받지 못하면 그때 남긴다"가 이 경우에는 틀리므로 그 문장을 고친다.
+2. 코드를 고쳤든 아니든 `probes/index_copy_mutations.toml` 전체를 한 번 더 돌린다. 이번 세션에서는 돌리지 않았다.
+3. 티켓의 마지막 수용 기준("검사 넷이 초록")을 확인해 체크하고 Status를 `done`으로 바꾼 뒤 `uv run python tools/plan_table.py`를 돌린다. `f8648f2e`를 합친 뒤 린트·서식, 타입 검사, 경계는 초록이었고, 테스트는 돌리지 않았다.
+4. PR을 연다. 본문에 "계약 영향"(implement 스킬의 물음 넷)과 `write_ms`의 뜻이 넓어진 것을 적는다. 열린 PR #337(qdrant-search 15)이 `vector_index.py`, `ports.py`, `probes/README.md`, `test_search_copy_marks.py`를 함께 고친다.
+5. 병합(사용자에게 먼저 묻는다), 회고, 다음 지시문은 `next-session` 스킬을 따른다.
 
 ## 다음 세션에 넣을 시작 프롬프트
 
 ```
 /implement .scratch/qdrant-search/issues/13-index-job-writes-copy-first.md
 브랜치 feature/13-index-job-writes-copy-first 를 원격에서 받아 이어서 한다. 구현과 셀프 리뷰는 끝났다.
-docs/journal/2026-12-30-1306-13-index-job-writes-copy-first.md 의 "남은 일"부터 하고, 다시 구현하지 않는다.
+docs/journal/2026-12-30-1306-13-index-job-writes-copy-first.md 의 "남은 일"부터 하고, 다시 구현하지 않는다. dev 합치기와 PR 직전 리뷰도 끝났다.
 이번 요청 범위: PR과 병합까지
 ```
 
 ## 답을 기다리던 질문
 
 없다. 시험 18개의 준비 줄을 고쳐도 되는지 물었고 답을 받아 반영했다.
+
+## PR 직전 리뷰
+
+새 계정의 세션이 이어받았다. `origin/dev`의 `f8648f2e`(eval-screen 12, #335까지)를 충돌 없이 합치고 린트·서식, 타입 검사, 경계가 초록인 것을 본 뒤 돌렸다. 클라우드에는 CodeRabbit CLI가 없어 내장 `/security-review`와 `bug-perf-review` 에이전트를 썼다. 범위의 base는 `f8648f2e`다.
+
+### 보안 축 보고(`/security-review`)
+
+High 0건, Medium 0건이다. 검색은 아직 PostgreSQL만 읽어 사본에 남는 옛 조각이 응답에 나가지 않고, 사본에 본문과 접근 그룹을 싣지 않으며, 새 로그에 본문과 비밀이 들지 않고, 새 SQL이 바인딩 값을 쓰는 것을 읽었다(코드 읽기이고 돌려 보지 않았다). 발견이 없어 오탐 거르기 단계는 돌리지 않았다. 참고: 사본에는 접근 그룹 칸이 없으므로, 나중에 검색이 사본을 읽어도 접근 그룹 거르기는 PostgreSQL 쪽에서 해야 한다.
+
+### 버그·성능 축 보고(`bug-perf-review`)
+
+도구 호출 40번에 닿아 멈췄다. 시험은 돌리지 않았고, `tests/` 아래는 `support/search_copy.py`만 읽었다. `edit_time.py`와 일지 본문도 읽지 않았다. Critical과 Major는 없다.
+
+- (Minor, 유효) `worker/copy_loop.py`: 반영 반복이 문서를 거절당해 한 번 로그를 남긴 뒤, 색인 작업이 그 문서를 성공적으로 반영해 표시를 지워도 반복은 그 복구를 모른다. 같은 문서가 같은 까닭으로 다시 거절되면 그 작업자 프로세스는 `copy_failed`를 남기지 않는다. 리뷰가 `_FailureLog`와 `log_job_report`를 불러 확인했다.
+- 오탐 셋: ③의 잠금과 채우기 시작의 교착, `run_once` 조립의 Qdrant 설정, 변이 표의 낡은 치환 대상.
+- 밀 주장 셋은 위 Minor의 경우를 빼면 코드와 맞는다고 읽었다.
