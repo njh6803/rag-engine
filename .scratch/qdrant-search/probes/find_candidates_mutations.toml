@@ -1,0 +1,302 @@
+# qdrant-search 티켓 15의 시험이 무엇을 재는지 보는 변이 표. 시험은 구현과 함께 썼고 구현 전의 빨강은
+# 불러올 모듈이 없어 난 것이라 단언을 본 것이 아니다. 그래서 확인하는 SQL, 다시 묻는 규칙, 순위와
+# 까닭 고르기의 주요 조건을 잡는지는 이 표로 본다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "질의의 낱말을 데이터베이스 함수로 다시 쪼개지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "날짜와_번호"]
+expect = "red"
+expect_output = ["Extra items in the right set:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''await transaction.index.split_query_words(query.keywords) if query.keywords else []'''
+new = '''list(query.keywords)'''
+
+[[mutation]]
+name = "확인하는 SQL이 조각의 색인 버전을 보지 않는다"
+tests = ["tests/adapters/test_vector_index_confirm.py", "-k", "다른_버전"]
+expect = "red"
+expect_output = ["Extra items in the left set:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+        " WHERE c.index_version_id = CAST(:version AS uuid)"
+        " AND c.group_id IN (SELECT group_id FROM knowledge_base_groups"
+'''
+new = '''
+        " WHERE c.group_id IN (SELECT group_id FROM knowledge_base_groups"
+'''
+
+[[mutation]]
+name = "확인하는 SQL이 지식베이스에 지금 든 그룹을 보지 않는다"
+tests = ["tests/adapters/test_vector_index_confirm.py", "-k", "지금_들지_않은"]
+expect = "red"
+expect_output = ["Extra items in the left set:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+        " AND c.group_id IN (SELECT group_id FROM knowledge_base_groups"
+        " WHERE knowledge_base_id = CAST(:knowledge_base AS uuid))"
+        f"{_filter_conditions(search_filter)}"
+'''
+new = '''
+        f"{_filter_conditions(search_filter)}"
+'''
+
+[[mutation]]
+name = "확인하는 SQL이 지워진 원천을 거르지 않는다"
+tests = ["tests/adapters/test_vector_index_confirm.py", "-k", "원천이_지워진"]
+expect = "red"
+expect_output = ["Left contains one more item: ConfirmedChunk("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+        " JOIN sources s ON s.id = d.source_id AND s.deleted_at IS NULL"
+        " WHERE c.index_version_id = CAST(:version AS uuid)"
+'''
+new = '''
+        " JOIN sources s ON s.id = d.source_id"
+        " WHERE c.index_version_id = CAST(:version AS uuid)"
+'''
+
+[[mutation]]
+name = "확인하는 SQL이 고른 그룹과 갱신일 기간을 보지 않는다"
+tests = ["tests/adapters/test_vector_index_confirm.py", "-k", "갱신일_기간 or 고른_그룹"]
+expect = "red"
+expect_output = ["Extra items in the left set:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+        f"{_filter_conditions(search_filter)}"
+        ") r ON true"
+'''
+new = '''
+        ") r ON true"
+'''
+
+[[mutation]]
+name = "받은 조각을 열쇠로 하나씩 찾지 않고 조각 표를 그대로 붙인다"
+tests = ["tests/adapters/test_vector_index_confirm.py", "-k", "통계가_없어도"]
+expect = "red"
+expect_output = ["Index Scan using uq_chunks_index_version_id_document_id_ordinal on chunks"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''" CROSS JOIN LATERAL (SELECT * FROM chunks WHERE chunks.id = f.id OFFSET 0) AS c"'''
+new = '''" JOIN chunks c ON c.id = f.id"'''
+
+[[mutation]]
+name = "모자라도 받는 수를 늘리지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "네_배씩"]
+expect = "red"
+expect_output = ["Left contains 6 more items, first extra item: 3"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''
+        if short:
+            limit *= _LIMIT_FACTOR
+'''
+new = '''
+        if short:
+            limit *= 1
+'''
+
+[[mutation]]
+name = "채웠으면 새로 빠진 조각이 있어도 다시 묻지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "새로_빠진"]
+expect = "red"
+expect_output = ["Right contains one more item: 10"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''        if not short and not newly_dropped:'''
+new = '''        if not short:'''
+
+[[mutation]]
+name = "앞 차례에 확인한 조각을 답에 더한다"
+tests = ["tests/app/test_find_candidates.py", "-k", "앞에서_확인한"]
+expect = "red"
+expect_output = ["Extra items in the left set:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''
+        chunks = {chunk.chunk_id: chunk for chunk in confirmed.chunks}
+'''
+new = '''
+        chunks = {**ranked.chunks, **{chunk.chunk_id: chunk for chunk in confirmed.chunks}}
+'''
+
+[[mutation]]
+name = "열 번까지 묻고도 모자란 것을 로그에 남기지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "열_번"]
+expect = "red"
+expect_output = ["not enough values to unpack (expected 1, got 0)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''                "search_candidates_short",'''
+new = '''                "search_candidates_done",'''
+
+[[mutation]]
+name = "Qdrant에 묻는 동안 데이터베이스 연결을 쥔다"
+tests = ["tests/app/test_find_candidates.py", "-k", "묻는_동안에는"]
+expect = "red"
+expect_output = ["At index 0 diff: 1 != 0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''        answer = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
+'''
+new = '''        async with deps.unit_of_work.begin() as held:
+            await held.index.split_query_words(["x"])
+            answer = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
+'''
+
+[[mutation]]
+name = "찾는 사이 버전이 바뀌거나 컬렉션이 없어도 다시 찾지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "컬렉션이_없으면 or 버전이_바뀌면"]
+expect = "red"
+expect_output = ["CopyMissing: 검색 사본을 쓸 수 없다: preparing"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''_REDO_LIMIT: Final = 1'''
+new = '''_REDO_LIMIT: Final = 0'''
+
+[[mutation]]
+name = "든 그룹과 상관없이 고른 그룹을 그대로 보낸다"
+tests = ["tests/app/test_find_candidates.py", "-k", "겹치는_것만 or 겹치지_않으면"]
+expect = "red"
+expect_output = ["Left contains one more item: <Operation.SEARCH_CANDIDATES"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''members if chosen is None else members.intersection(chosen)'''
+new = '''members if chosen is None else set(chosen)'''
+
+[[mutation]]
+name = "점수가 같은 조각을 UUID 차례로 늘어놓지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "UUID_차례"]
+expect = "red"
+expect_output = ["At index 0 diff: UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''    return tuple(sorted(hits, key=lambda hit: (-hit.score, hit.chunk_id)))'''
+new = '''    return tuple(sorted(hits, key=lambda hit: (-hit.score, -hit.chunk_id.int)))'''
+
+[[mutation]]
+name = "다 채우지 않은 사본에도 묻는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "디스크가_차서"]
+expect = "red"
+expect_output = ["DID NOT RAISE CopyUnavailable"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''
+        and target.filled_at is not None
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "적힌 까닭을 읽지 않고 물은 결과만 본다"
+tests = ["tests/app/test_find_candidates.py", "-k", "한_버전과"]
+expect = "red"
+expect_output = ["At index 0 diff: None != <CopyBlock.NO_SPACE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/copy_block.py"
+old = '''    return choose_copy_block(await _ask(search_copy), recorded)'''
+new = '''    return choose_copy_block(await _ask(search_copy), ())'''
+
+[[mutation]]
+name = "적힌 닿지 못함을 지금의 까닭으로 읽는다"
+tests = ["tests/domain/test_copy_block.py"]
+expect = "red"
+expect_output = ["<CopyBlock.REJECTED: 'rejected'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/search_copy.py"
+old = '''    reasons = set(recorded) - {CopyFailureReason.UNREACHABLE}'''
+new = '''    reasons = set(recorded)'''
+
+[[mutation]]
+name = "물러난 버전에 적힌 까닭도 모든 버전의 까닭에 넣는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "물러난_버전에"]
+expect = "red"
+expect_output = ["<CopyBlock.REJECTED: 'rejected'> is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''copies.c.rejection_code.is_not(None), copies.c.index_version_id.in_(alive)'''
+new = '''copies.c.rejection_code.is_not(None)'''
+
+[[mutation]]
+name = "조각이 없는 길에서 현재 버전인지 읽지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "조각이_없어도_현재가"]
+expect = "red"
+expect_output = ["Differing attributes:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''            current = await _is_current(transaction, query)'''
+new = '''            current = True'''
+
+[[mutation]]
+name = "든 그룹이 없는 길에서 현재 버전인지 읽지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "든_그룹이_없어도_현재가"]
+expect = "red"
+expect_output = ["Differing attributes:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''is_current=await _is_current(transaction, query), hits=()'''
+new = '''is_current=True, hits=()'''
+
+[[mutation]]
+name = "갱신일 기간을 Qdrant에 보내지 않는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "갱신일_기간은_Qdrant"]
+expect = "red"
+expect_output = ["At index 0 diff: SearchFilter("]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''filter=replace(query.filter, group_ids=group_ids),'''
+new = '''filter=SearchFilter(group_ids=group_ids),'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''    ChunkCheck,'''
+new = '''    ChunkCheck,
+    SearchFilter,'''
+
+[[mutation]]
+name = "벡터 점수 자리에 순위를 싣는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "EXACT_"]
+expect = "red"
+expect_output = ["Mismatched elements: 5 / 5"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''                vector_score=vector_score,'''
+new = '''                vector_score=vector_rank,'''
+
+[[mutation]]
+name = "남은 시간을 다 쓰고 답을 못 받은 것을 닿지 못함으로 읽는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "남은_시간을_다_쓰고"]
+expect = "red"
+expect_output = ["CopyUnavailable: 검색 사본을 쓸 수 없다: unreachable"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''            raise TimeoutError from None'''
+new = '''            pass'''
