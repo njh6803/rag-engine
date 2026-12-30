@@ -34,15 +34,16 @@ _LEFT_REASONS: Final[dict[CopyFailureReason | None, str]] = {
     CopyFailureReason.REJECTED: "Qdrant가 요청을 거절함",
 }
 _AGAIN: Final = "index를 다시 친다"
-# 그 문서의 값 때문에 거절하는 까닭. 같은 값을 다시 넣으면 같은 답이 올 수 있다.
-_OWN_VALUE_REASONS: Final = frozenset({CopyFailureReason.INVALID, CopyFailureReason.REJECTED})
+# 값이 잘못됐다는 거절은 같은 값을 다시 넣어도 같은 답이 올 수 있다. 그 밖의 거절에는 서버의
+# 일시 오류도 들어 있어 이 말을 덧붙이지 않는다.
 _MAY_STAY: Final = "Qdrant가 거절한 문서는 다시 쳐도 그대로일 수 있다"
 
 
 async def refill_copies(deps: CopyDeps) -> CopyReport:
     """살아 있는 버전마다 옛 사본을 버리고 새 채우기를 시작한 뒤, 더 나아가지 않거나 쉬어야 할
     때까지 반영 반복을 돈다. 다 채웠는지는 `check_copy_ready`가 따로 판정한다. 예기치 않은 예외가
-    보고에 있으면 `EvalRunError`다."""
+    보고에 있거나 컬렉션을 만들지 못했으면 `EvalRunError`다. 컬렉션을 만들지 못한 까닭은 남은
+    표시에 적히지 않을 수 있어 여기서 말한다."""
     async with deps.unit_of_work.begin() as transaction:
         targets = await transaction.index.list_copy_targets()
     report = CopyReport()
@@ -55,6 +56,10 @@ async def refill_copies(deps: CopyDeps) -> CopyReport:
             break
     if report.errors:
         raise EvalRunError(f"채우는 중에 오류가 났다({type(report.errors[0]).__name__})")
+    for failure in report.failures:
+        # 문서의 반영이 아닌 실패는 컬렉션을 만들지 못한 것이다.
+        if failure.document_id is None:
+            raise EvalRunError(f"컬렉션을 만들지 못했다: {_UNUSABLE.get(failure.reason, _REFUSED)}")
     return report
 
 
@@ -89,7 +94,7 @@ async def check_copy_ready(unit_of_work: UnitOfWork, search_copy: SearchCopy) ->
     reasons = ", ".join(
         f"{name} {marks[reason]}건" for reason, name in _LEFT_REASONS.items() if reason in marks
     )
-    advice = f"{_AGAIN}. {_MAY_STAY}" if _OWN_VALUE_REASONS & marks.keys() else _AGAIN
+    advice = f"{_AGAIN}. {_MAY_STAY}" if CopyFailureReason.INVALID in marks else _AGAIN
     if target.collection_created_at is None or target.filled_at is None:
         remaining = f" 남은 문서 {left}건({reasons})." if left else ""
         raise EvalRunError(f"검색 사본을 다 채우지 못했다.{remaining} {advice}")

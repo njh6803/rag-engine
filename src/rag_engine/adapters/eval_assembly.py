@@ -182,6 +182,9 @@ async def check_ready(environment: EvalEnvironment, eval_set: EvalSet) -> tuple[
     문서가 모두 색인되어 있으면 검색 사본이 다 차 있는지(`check_copy_ready`)를 마지막에 본다.
     덜 찼으면 문제의 목록이 아니라 `EvalRunError`다. 묶음의 오류가 아니라 평가를 끝내지 못하는
     까닭이기 때문이다."""
+    # 검색 사본의 클라이언트를 짓기 전에 설정을 검증한다. 머리에 실을 수 없는 키가 요청을 보낼
+    # 때에야 터지지 않고 설정 오류로 끝난다.
+    eval_settings(environment, eval_set.config)
     database_url = environment.database_url
     engine = create_engine(database_url)
     try:

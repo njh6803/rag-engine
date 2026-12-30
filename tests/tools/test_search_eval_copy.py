@@ -27,8 +27,9 @@ from tests.support.eval_world import QDRANT_API_KEY_ENV, QDRANT_URL_ENV, World
 from tests.support.tei_stub import TeiStub
 
 from rag_engine.adapters.postgres.database_url import database_name
-from rag_engine.adapters.qdrant import collection_prefix
+from rag_engine.adapters.qdrant import QdrantSearchCopy, collection_prefix
 from rag_engine.domain.entities import JsonValue
+from rag_engine.domain.errors import CopyFailureReason, SearchCopyError
 from tools import search_eval
 
 # 아무것도 듣지 않는 포트다.
@@ -359,17 +360,63 @@ def test_inspect도_사본에_표시가_남으면_멈춘다(
     assert "반영하지 못한 문서가 2건" in capsys.readouterr().err
 
 
-def test_Qdrant가_거절한_조각이_남으면_다시_쳐도_그대로일_수_있다고_알린다(
-    world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(("failure_code", "told"), [("invalid", 1), ("rejected", 0)])
+def test_값이_잘못됐다고_거절된_조각만_다시_쳐도_그대로일_수_있다고_알린다(
+    world: World,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    failure_code: str,
+    told: int,
 ) -> None:
+    """그 밖의 거절에는 서버의 일시 오류도 들어, 다시 치면 풀릴 수 있다."""
     bundle = make_bundle(tmp_path)
     assert run_index(bundle) == 0
-    mark_all_documents(world.database_url, "invalid")
+    mark_all_documents(world.database_url, failure_code)
     capsys.readouterr()
 
     assert run_fast(bundle, tmp_path / "out") == 1
 
-    assert "다시 쳐도 그대로일 수 있다" in capsys.readouterr().err
+    assert capsys.readouterr().err.count("다시 쳐도 그대로일 수 있다") == told
+
+
+def test_컬렉션을_만들다_거절당하면_index가_그_까닭을_말한다(
+    world: World,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    del world
+
+    async def refuse(search_copy: QdrantSearchCopy, copy_id: UUID, dimensions: int) -> None:
+        del search_copy, copy_id, dimensions
+        raise SearchCopyError(CopyFailureReason.REJECTED, 500)
+
+    monkeypatch.setattr(QdrantSearchCopy, "create_collection", refuse)
+    bundle = make_bundle(tmp_path)
+    capsys.readouterr()
+
+    assert run_index(bundle) == 1
+
+    assert "컬렉션을 만들지 못했다: Qdrant가 요청을 거절했다" in capsys.readouterr().err
+
+
+def test_머리에_실을_수_없는_Qdrant_키는_run이_설정_오류로_알린다(
+    world: World,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    del world
+    bundle = make_bundle(tmp_path)
+    assert run_index(bundle) == 0
+    monkeypatch.setenv(QDRANT_API_KEY_ENV, "평가-키")
+    capsys.readouterr()
+
+    assert run_fast(bundle, tmp_path / "out") == 1
+
+    err = capsys.readouterr().err
+    assert "설정 오류" in err
+    assert "평가-키" not in err
 
 
 def test_색인에_실패한_문서가_있어도_나머지의_사본은_채운다(
