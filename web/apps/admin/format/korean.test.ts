@@ -4,6 +4,7 @@ import {
   withInstrumentParticle,
   withObjectParticle,
   withSubjectParticle,
+  withTopicParticle,
 } from "./korean";
 
 describe("이름 뒤에 함께 조사를 붙인다", () => {
@@ -81,5 +82,19 @@ describe("이름 뒤에 방편 조사를 붙인다", () => {
     ["nas-book", "nas-book으로"],
   ])("%s 는 %s", (name, expected) => {
     expect(withInstrumentParticle(name)).toBe(expected);
+  });
+});
+
+describe("이름 뒤에 보조사 은(는)을 붙인다", () => {
+  test.each([
+    // 받침이 있으면 은, 없으면 는이다. 숫자는 읽는 소리의 끝으로 가른다.
+    ["문장", "문장은"],
+    ["십이", "십이는"],
+    ["0", "0은"],
+    ["12", "12는"],
+    ["qurey", "qurey는"],
+    ["col", "col은"],
+  ])("%s 는 %s", (name, expected) => {
+    expect(withTopicParticle(name)).toBe(expected);
   });
 });
