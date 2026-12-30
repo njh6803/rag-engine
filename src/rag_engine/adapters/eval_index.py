@@ -67,7 +67,7 @@ from rag_engine.adapters.postgres.copy_locks import PostgresCopyLocks
 from rag_engine.adapters.postgres.engine import create_engine, run_in_selector_loop
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.settings import Settings
-from rag_engine.app.await_documents import wait_for_documents
+from rag_engine.app.await_documents import WaitUntil, wait_for_documents
 from rag_engine.app.copy_report import CopyDeps
 from rag_engine.app.eval_copy import (
     check_copy_ready,
@@ -280,6 +280,8 @@ async def _ingest_and_process(
             timeout_seconds=0.0,
             sleep=work_then_sleep,
             monotonic=time.monotonic,
+            # 평가의 `index`는 색인 작업만 기다린다(qdrant-search 티켓 17).
+            until=WaitUntil.INDEXED,
         )
         for failed in waited.failed:
             print(f"실패\t{labels[failed.document_id]}\t{failed.error_code.value}", file=sys.stderr)

@@ -1,0 +1,212 @@
+# 티켓 17(Qdrant를 기다리는 문서를 '수집 중'으로 보이고 `ingest --wait`가 기다린다)의 시험이 정말 그
+# 조건을 재는지 코드를 깨뜨려 본다. 시험 대부분은 구현 뒤에 썼거나 구현 전에는 이름이 없어 모으는 데서만
+# 실패했다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/qdrant-search/probes/document_waiting_mutations.toml
+# RAG_TEST_DATABASE_URL, RAG_TEST_QDRANT_URL, RAG_TEST_QDRANT_API_KEY 가 있어야 한다.
+
+[[mutation]]
+name = "문서 응답이 표시를 보지 않는다"
+tests = ["tests/app/test_document_notice.py::test_문서_조회는_표의_상태와_한_줄을_낸다"]
+expect = "red"
+expect_output = ["'indexed'>, None)} != {"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_queries.py"
+old = "if any(index.mark is not None and index.mark.keeps_document_ingesting for index in visible):"
+new = "if False:"
+
+[[mutation]]
+name = "목록의 상태 거르기가 표시를 보지 않는다"
+tests = ["tests/app/test_document_notice.py::test_상태로_거른_목록은_문서마다_같은_한_줄을_낸다"]
+expect = "red"
+expect_output = ["'반영 전'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/overall_status.py"
+old = '''                ~_has_failed_version(),
+                ~_has_ingesting_mark(),
+'''
+new = '''                ~_has_failed_version(),
+'''
+
+[[mutation]]
+name = "채우기만 남긴 표시도 수집 중으로 친다"
+tests = ["tests/app/test_document_notice.py::test_문서_조회는_표의_상태와_한_줄을_낸다"]
+expect = "red"
+expect_output = ["(<OverallStatus.INDEXED: 'indexed'>, None)}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/search_copy.py"
+old = "return self.left_by_chunk_change or self.failure_reason in DOCUMENT_COPY_REASONS"
+new = "return True"
+
+[[mutation]]
+name = "목록이 채우기만 남긴 표시도 수집 중으로 친다"
+tests = ["tests/app/test_document_notice.py::test_상태로_거른_목록은_문서마다_같은_한_줄을_낸다"]
+expect = "red"
+expect_output = ["'채우기가 남긴 표시'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/overall_status.py"
+old = '''            sa.or_(
+                marks.c.left_by_chunk_change,
+                marks.c.failure_code.in_(sorted(reason.value for reason in DOCUMENT_COPY_REASONS)),
+            ),
+'''
+new = ""
+
+[[mutation]]
+name = "목록이 만드는 중인 버전의 표시도 친다"
+tests = ["tests/app/test_document_notice.py::test_상태로_거른_목록은_문서마다_같은_한_줄을_낸다"]
+expect = "red"
+expect_output = ["'만드는 중인 버전의 표시'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/overall_status.py"
+old = '''            members.c.group_id == _documents.c.group_id,
+            is_visible_version(),
+            sa.or_(
+'''
+new = '''            members.c.group_id == _documents.c.group_id,
+            sa.or_(
+'''
+
+[[mutation]]
+name = "목록이 실패한 문서를 수집 중에도 넣는다"
+tests = ["tests/app/test_document_notice.py::test_상태로_거른_목록은_문서마다_같은_한_줄을_낸다"]
+expect = "red"
+expect_output = ["'실패가 반영 대기보다 먼저'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/overall_status.py"
+old = "sa.and_(~_has_failed_version(), _has_ingesting_mark()),"
+new = "_has_ingesting_mark(),"
+
+[[mutation]]
+name = "키가 다름이 닿지 않음보다 앞이다"
+tests = ["tests/app/test_document_notice.py::test_문서_조회는_표의_상태와_한_줄을_낸다"]
+expect = "red"
+expect_output = ["'닿지 않음이 거절보다 먼저': (<OverallStatus.INGESTING"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_queries.py"
+old = '''    (CopyWaiting.UNREACHABLE, DocumentNotice.WAITING_UNREACHABLE),
+    (CopyWaiting.BAD_KEY, DocumentNotice.WAITING_REFUSED),
+    (CopyWaiting.NO_SPACE, DocumentNotice.WAITING_NO_SPACE),
+    (CopyWaiting.REJECTED, DocumentNotice.WAITING_REFUSED),
+'''
+new = '''    (CopyWaiting.REJECTED, DocumentNotice.WAITING_REFUSED),
+    (CopyWaiting.UNREACHABLE, DocumentNotice.WAITING_UNREACHABLE),
+    (CopyWaiting.BAD_KEY, DocumentNotice.WAITING_REFUSED),
+    (CopyWaiting.NO_SPACE, DocumentNotice.WAITING_NO_SPACE),
+'''
+
+[[mutation]]
+name = "상태에 치지 않는 표시의 까닭을 늘 말한다"
+tests = ["tests/app/test_document_notice.py::test_지식베이스마다_사본_반영을_기다리는_까닭을_낸다"]
+expect = "red"
+expect_output = ["At index 0 diff: <CopyWaiting.UNREACHABLE: 'unreachable'> != None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_queries.py"
+old = "if not mark.keeps_document_ingesting and overall_status is not OverallStatus.INGESTING:"
+new = "if False:"
+
+[[mutation]]
+name = "만드는 중인 버전의 표시도 기다린다"
+tests = ["tests/app/test_document_waiting.py::test_만드는_중인_버전의_표시는_기다리지_않는다"]
+expect = "red"
+expect_output = ["assert 21 <= 20"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/await_documents.py"
+old = "return [mark for mark in marks if mark.index_version_id in current]"
+new = "return marks"
+
+[[mutation]]
+name = "값이 잘못됨도 끝까지 기다린다"
+tests = ["tests/app/test_document_waiting.py::test_값이_거절된_문서는_더_기다리지_않고_실패다"]
+expect = "red"
+expect_output = ["assert 21 <= 20"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/await_documents.py"
+old = "if any(_is_rejected(mark) for mark in marks):"
+new = "if False:"
+
+[[mutation]]
+name = "작업만 기다리라고 해도 표시를 본다"
+tests = ["tests/app/test_document_waiting.py::test_작업만_기다리면_표시가_남아도_끝난다"]
+expect = "red"
+expect_output = ["assert 21 <= 20"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/await_documents.py"
+old = "if until is WaitUntil.INDEXED:"
+new = "if False:"
+
+[[mutation]]
+name = "작업이 끝나면 곧 끝난 것으로 본다"
+tests = ["tests/app/test_document_waiting.py"]
+expect = "red"
+expect_output = ["0번 잤다(사본"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/await_documents.py"
+old = "elif marks:"
+new = "elif False:"
+
+[[mutation]]
+name = "명령이 거절당한 문서를 0으로 끝낸다"
+tests = ["tests/test_ingest_command.py::test_wait는_Qdrant가_값을_거절한_문서를_알리고_종료_코드_1이다"]
+expect = "red"
+expect_output = ["종료 코드가 0이다(거절당한"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/ingest_command.py"
+old = "waited is not None and (waited.failed or waited.copy_rejected)"
+new = "waited is not None and waited.failed"
+
+[[mutation]]
+name = "조각이 바뀌어도 거절을 적은 때를 남긴다"
+tests = ["tests/app/test_document_waiting.py::test_거절됐던_문서를_고쳐_넣으면_옛_거절로_끝내지_않고_반영을_기다린다"]
+expect = "red"
+expect_output = ["At index 1 diff"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = " THEN NULL ELSE search_copy_marks.failed_at END"
+new = " THEN search_copy_marks.failed_at ELSE search_copy_marks.failed_at END"
+
+[[mutation]]
+name = "고친 뒤에도 옛 거절을 지금 조각의 거절로 친다"
+tests = ["tests/app/test_document_waiting.py::test_거절됐던_문서를_고쳐_넣으면_옛_거절로_끝내지_않고_반영을_기다린다"]
+expect = "red"
+expect_output = ["At index 1 diff"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/await_documents.py"
+old = "return mark.failure_reason is CopyFailureReason.INVALID and not mark.changed_since_failure"
+new = "return mark.failure_reason is CopyFailureReason.INVALID"
+
+[[mutation]]
+name = "옛 '값이 잘못됨'에도 적은 때를 지금으로 적는다"
+tests = ["tests/app/test_document_waiting.py::test_옛_내용의_거절이_고쳐_넣은_뒤에_적혀도_새_내용을_거절로_끝내지_않는다[값이 잘못됨]"]
+expect = "red"
+expect_output = ["At index 1 diff: [UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = "if reason in DOCUMENT_COPY_REASONS:"
+new = "if False:"
+
+[[mutation]]
+name = "옛 '그 밖의 거절'에도 적은 때를 지금으로 적는다"
+tests = ["tests/app/test_document_waiting.py::test_옛_내용의_거절이_고쳐_넣은_뒤에_적혀도_새_내용을_거절로_끝내지_않는다[그 밖의 거절]"]
+expect = "red"
+expect_output = ["assert 21 <= 20"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = "if reason in DOCUMENT_COPY_REASONS:"
+new = "if False:"

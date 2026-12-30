@@ -170,6 +170,10 @@ export function visibleIndexes(indexes: readonly DocumentIndex[]): readonly Docu
 export function searchSentences(document: DocumentRow): readonly string[] {
   switch (document.notice) {
     case null:
+    case "waiting_unreachable":
+    case "waiting_no_space":
+    case "waiting_refused":
+      // 기다리는 문서는 `waitingAlert` 가 제 알림을 낸다.
       return [];
     case "old_settings": {
       const visible = visibleIndexes(document.indexes);
@@ -215,6 +219,48 @@ export function searchSentences(document: DocumentRow): readonly string[] {
   }
 }
 
+/** Qdrant를 기다리는 까닭의 글. 문서 목록의 한 줄과 문서 화면의 알림 제목이 같다. */
+export const WAITING_TITLES = {
+  waiting_unreachable: "Qdrant가 돌아오기를 기다립니다",
+  waiting_no_space: "Qdrant에 자리가 나기를 기다립니다",
+  waiting_refused: "Qdrant가 다시 받기를 기다립니다",
+} as const;
+
+const WAITING_HEAD = "조각은 다 만들었지만";
+const WAITING_UNTIL = "그때까지 이번에 넣거나 고친 내용은 검색에 나오지 않습니다.";
+
+/**
+ * 검색 사본(Qdrant)에 반영되기를 기다리는 문서의 알림(qdrant-search 티켓 17, 그려 둔 보드 doc-waiting 의 6d). 제목은 문서
+ * 목록의 한 줄과 같은 글이고 까닭마다 글이 다르다. 닿지 못한 때는 검색이 모두 멈추므로 확정한 그림의 글("이 문서는")을 그대로
+ * 둔다. 기다리지 않는 문서면 null 이다.
+ */
+export function waitingAlert(
+  notice: DocumentRow["notice"],
+): { readonly title: string; readonly body: string } | null {
+  switch (notice) {
+    case "waiting_unreachable":
+      return {
+        title: WAITING_TITLES.waiting_unreachable,
+        body: `${WAITING_HEAD} Qdrant에 닿지 못해 검색 사본에 넣지 못했습니다. Qdrant가 돌아오면 저절로 마칩니다. 그때까지 이 문서는 검색에 나오지 않습니다.`,
+      };
+    case "waiting_no_space":
+      return {
+        title: WAITING_TITLES.waiting_no_space,
+        body: `${WAITING_HEAD} Qdrant의 디스크에 남은 자리가 없어 검색 사본에 넣지 못했습니다. 자리를 늘리면 저절로 마칩니다. ${WAITING_UNTIL}`,
+      };
+    case "waiting_refused":
+      return {
+        title: WAITING_TITLES.waiting_refused,
+        body: `${WAITING_HEAD} Qdrant가 거절해 검색 사본에 넣지 못했습니다. 대시보드의 알림을 확인하세요. 까닭이 풀리면 저절로 마칩니다. ${WAITING_UNTIL}`,
+      };
+    case null:
+    case "old_settings":
+    case "still_searchable":
+    case "not_searchable":
+      return null;
+  }
+}
+
 /**
  * 임베딩 모델이 바뀐 지식베이스에 든 문서의 화면이 알리는 글. 새 색인으로 바뀔 때까지 그 지식베이스의 검색이 오류로 답할 수 있다.
  * 문서가 든 지식베이스가 하나면 "이 지식베이스", 둘 이상이면 바뀐 곳의 이름을 쓴다. 바뀐 곳이 없으면 null 이다.
@@ -238,9 +284,17 @@ export function modelChangedWarning(
 }
 
 /**
+ * 그 버전의 조각이 검색 사본(Qdrant)에 반영되기를 기다려 "반영하는 중입니다"라고 쓸 때다. 색인이 성공했고 조각이 있을 때만이다.
+ * 실패하거나 건너뛰며 조각을 지운 것도 사본에 반영을 기다리지만, 그 줄은 검색되는지를 조각으로 가른다.
+ */
+export function isReflecting(index: DocumentIndex): boolean {
+  return index.copy_waiting !== null && index.status === "indexed" && index.chunk_count > 0;
+}
+
+/**
  * 문서가 지식베이스 하나의 버전 하나에 반영된 모양을 한 줄로 쓴다. 현재 버전은 지금 든 조각으로 가른다. 옛 설정의 조각이 있으면 "옛
- * 설정으로 검색됩니다", 색인을 마쳤거나 실패했으면 조각이 있는지에 따라 "검색됩니다"나 "검색되지 않습니다", 아직 색인하는 중이면
- * "반영하는 중입니다"다. 모델이 바뀐 지식베이스는 조각이 있어도 "검색이 안 될 수 있습니다"다. 파일을 읽지 못한 문서(`documentStatus` 가 `failed`)는 색인하는 중이 아니므로 조각으로 가른다. 새로 만드는 버전이면 "새
+ * 설정으로 검색됩니다", 색인을 마쳤거나 실패했으면 조각이 있는지에 따라 "검색됩니다"나 "검색되지 않습니다", 아직 색인하는 중이거나
+ * 검색 사본(Qdrant)에 반영되기를 기다리면(`copy_waiting`) "반영하는 중입니다"다. 모델이 바뀐 지식베이스는 조각이 있어도 "검색이 안 될 수 있습니다"다. 파일을 읽지 못한 문서(`documentStatus` 가 `failed`)는 색인하는 중이 아니므로 조각으로 가른다. 새로 만드는 버전이면 "새
  * 색인 버전"에 반영한 모양이다. 버전 번호를 모르면 번호 없이 "현재 색인 버전"이라 쓴다.
  */
 export function indexStatusText(
@@ -262,6 +316,9 @@ export function indexStatusText(
   }
   if (index.model_changed && index.chunk_count > 0) {
     return `${label}에서 검색이 안 될 수 있습니다`;
+  }
+  if (isReflecting(index)) {
+    return `${label}에 반영하는 중입니다`;
   }
   if (index.old_settings) {
     return `${label}에서 옛 설정으로 검색됩니다`;
