@@ -179,6 +179,8 @@ export interface EvaluationAction {
   readonly pending: boolean;
   /** 마지막 요청의 실패. 다음 요청을 보내면 걷힌다. */
   readonly failure: RequestFailure | null;
+  /** 마지막 요청의 실패를 걷는다. */
+  readonly reset: () => void;
   /** 요청을 보낸다. 성공하면 그 값을, 실패하면 그 실패를 돌려준다(실패는 `failure` 에도 남는다). */
   readonly run: <T>(request: () => Promise<T>) => Promise<{ readonly value: T } | RequestFailure>;
 }
@@ -202,5 +204,8 @@ export function useEvaluationAction(): EvaluationAction {
       setPending(false);
     }
   }, []);
-  return { pending, failure, run };
+  const reset = useCallback(() => {
+    setFailure(null);
+  }, []);
+  return { pending, failure, reset, run };
 }

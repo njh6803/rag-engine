@@ -8221,6 +8221,18 @@
           "kind": {
             "$ref": "#/components/schemas/EvaluationRunKind"
           },
+          "evaluation_set_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Name",
+            "description": "시작할 때의 평가 세트 이름"
+          },
           "status": {
             "$ref": "#/components/schemas/RunStatus"
           },
@@ -8242,6 +8254,7 @@
         "required": [
           "run_id",
           "kind",
+          "evaluation_set_name",
           "status",
           "started_at",
           "progress"
