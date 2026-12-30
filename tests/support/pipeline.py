@@ -20,6 +20,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.records import NOW, make_index_version, make_knowledge_base, seed_source_and_group
 from tests.support.docx_files import docx_bytes
+from tests.support.search_copy import UnreachedSearchCopy
 from tests.support.tei_stub import TeiStub
 
 from rag_engine.adapters.blob_store import LocalBlobStore
@@ -28,6 +29,7 @@ from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.parsers.registry import ParserRegistry, discover_parser_specs
 from rag_engine.adapters.parsers.runner import SubprocessParseRunner
+from rag_engine.adapters.postgres.copy_locks import PostgresCopyLocks
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
@@ -51,7 +53,7 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.parsing import ParseRunner
-from rag_engine.domain.ports import ConnectorRegistry, EmbedderFor, UnitOfWork
+from rag_engine.domain.ports import ConnectorRegistry, EmbedderFor, SearchCopy, UnitOfWork
 from rag_engine.worker.schedule_loop import ScheduleDeps
 
 DIMENSIONS = 16
@@ -86,6 +88,9 @@ class Pipeline:
     knowledge_base: KnowledgeBase
     version: IndexVersion
     clock: list[datetime] = field(default_factory=lambda: [NOW])
+    # 색인 작업이 쓰는 검색 사본. 사본의 줄이 없는 세계에서는 Qdrant를 부르지 않는다. 사본을
+    # 보는 시험은 `copy_world`가 진짜 Qdrant의 것으로 바꿔 끼운다.
+    search_copy: SearchCopy = field(default_factory=UnreachedSearchCopy)
 
     def deps(
         self,
@@ -121,6 +126,8 @@ class Pipeline:
             tokenize_keywords=tokenize_keywords,
             now=lambda: self.clock[0],
             maintenance=PostgresIndexMaintenance(self.engine),
+            search_copy=self.search_copy,
+            copy_locks=PostgresCopyLocks(self.engine),
             evaluation=evaluation,
         )
 

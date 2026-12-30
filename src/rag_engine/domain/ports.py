@@ -844,6 +844,24 @@ class VectorIndex(Protocol):
         """살아 있는 색인 버전 모두와 그 사본의 상태를 버전 UUID 차례로 낸다."""
         ...
 
+    async def leave_marks_before_copy_insert(
+        self, document_id: UUID, index_version_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        """색인 작업이 사본에 새 조각을 넣기 전에 (문서, 버전)마다 반영 대기 표시를 남기고
+        버전마다의 표시 번호를 낸다. 조각 표를 고치기 전이라 새로 남기는 표시에는 조각이 바뀌어
+        남은 것이 아니라고 적고, 이미 있는 표시는 번호만 새로 매긴다. 물러난 버전에는 남기지 않고
+        결과에도 없다(qdrant-search 명세 "색인 작업이 사본에 반영하는 차례" ③)."""
+        ...
+
+    async def count_words(self, keyword_texts: Sequence[str]) -> list[dict[str, int]]:
+        """키워드 글마다 조각 표의 키워드 칸에 담길 낱말과 나온 횟수를 준 차례대로 낸다. 조각 표에
+        쓰기 전의 조각을 검색 사본에 넣을 때 쓴다."""
+        ...
+
+    async def get_mark_number(self, document_id: UUID, index_version_id: UUID) -> int | None:
+        """그 (문서, 버전)의 반영 대기 표시의 번호. 표시가 없으면 `None`이다."""
+        ...
+
     async def count_copy_marks(self, index_version_id: UUID) -> dict[CopyFailureReason | None, int]:
         """그 버전에 남은 반영 대기 표시를 적힌 까닭마다 센다. 까닭이 없는 표시는 `None`으로
         센다. 남은 표시가 없으면 비어 있다."""
@@ -2407,6 +2425,10 @@ class SearchCopy(Protocol):
 class CopyLocks(Protocol):
     """문서마다의 사본 잠금(qdrant-search 명세 "사본 잠금"). 한 문서의 사본은 한 번에 작업자 하나만
     고친다. 잠금을 쥔 작업자가 죽으면 저절로 풀린다. 행 잠금을 쥔 작업 단위 안에서 부르지 않는다."""
+
+    def hold(self, document_id: UUID) -> AbstractAsyncContextManager[None]:
+        """잡을 때까지 한도 없이 기다리고 블록을 나가면 푼다. 색인 작업이 쓴다."""
+        ...
 
     def try_hold(self, document_id: UUID) -> AbstractAsyncContextManager[bool]:
         """기다리지 않고 잡아 본다. 잡았으면 참이고 블록을 나가면 푼다. 다른 쪽이 쥐고 있으면
