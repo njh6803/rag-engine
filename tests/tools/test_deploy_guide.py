@@ -43,6 +43,7 @@ STANDALONE_TEST = REPO / "tests" / "standalone" / "test_standalone_compose.py"
 WEB_BACKUPS = REPO / "web" / "apps" / "admin" / "format" / "backups.ts"
 WEB_DIAGNOSTICS = REPO / "web" / "apps" / "admin" / "format" / "diagnostics.ts"
 SERVER_DOCKERFILE = REPO / "deploy" / "images" / "Dockerfile"
+LICENSE = REPO / "LICENSE"
 
 # 명세 "설치 안내"와 03의 일지가 넘긴 문장에서 안내가 반드시 가져야 할 낱말. 낱말마다 그 낱말이
 # 지키는 항목을 적는다.
@@ -1866,3 +1867,13 @@ def test_배포_파일_묶음에_안내와_두_폴더의_설명이_든다(tmp_pa
             assert member.read().decode("utf-8") == source.read_text(encoding="utf-8")
         assert f"{root}/models/embedding" not in names
         assert f"{root}/sources/regulations" not in names
+
+
+def test_배포_파일_묶음의_맨_위에_저장소의_라이선스_파일이_그대로_든다(tmp_path: Path) -> None:
+    built = build_bundle(STANDALONE, tmp_path, "0.1.0-rc.1", "njh6803")
+    with tarfile.open(built) as archive:
+        name = "rag-engine-0.1.0-rc.1/LICENSE"
+        assert name in archive.getnames(), "묶음에 LICENSE 가 없다"
+        member = archive.extractfile(name)
+        assert member is not None
+        assert member.read() == LICENSE.read_bytes()
