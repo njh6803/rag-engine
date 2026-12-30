@@ -12,6 +12,8 @@
 
 > 이 클라우드 세션은 `claude/vibrant-euler-yq43q5` 브랜치에만 올리도록 정해져 있는데, 이 저장소의 CI는 LICENSE나 README를 바꾼 PR이 그 이름의 브랜치에서 오면 막는다. `chore/license-file-and-agent-os-wait`로 올리고 dev로 가는 PR을 열어도 되는가? → "새 이름으로 올린다 (Recommended)". 설명: 저장소의 티켓 검사를 통과하는 이름이다. 병합은 따로 묻는다.
 
+> CodeRabbit 리뷰 없이 PR 333을 dev에 병합해도 될까요? → "응"(2026-12-30). CodeRabbit은 세 번 요청해 세 번 모두 무료 리뷰 한도에 걸렸다.
+
 ## 셀프 리뷰
 
 범위: base `d82d7d51`, 커밋 0개. 바뀐 추적 파일 넷(`README.md`, `.scratch/plan-head.md`, `.scratch/plan.md`, `.scratch/qdrant-search/plan.md`)과 새 파일 둘(`LICENSE`, 티켓). 표준 축은 sonnet·high, 명세 축은 이 세션의 모델이다.
@@ -59,7 +61,16 @@ Critical·Major 0, Minor 3, Nit 4라고 보고했다. ADR 0073의 날짜와 결�
 
 고친 것은 둘 다이고 남긴 것은 없다. 첫 커밋은 전체 시험을 포함한 검사를 모두 지났지만 제목이 96자라 커밋 메시지 검사(상한 72자)가 거절했다. 제목을 줄이고 위의 고침을 함께 넣어 다시 커밋했다. 보안 리뷰는 커밋 뒤에 돌리고 결과를 PR 본문에 적는다.
 
+보안 리뷰는 지적 0건이다. 바뀐 파일이 모두 글이라 하위 작업을 띄우지 않고 본 세션이 전체 diff를 직접 읽었다.
+
+## PR 333
+
+- 커밋 `0bd4c350`에서 CI의 검사가 모두 통과했고 claude-review는 지적이 없었다.
+- 병합하기 전에 dev가 앞서가 다시 합쳤다(`d222b356`). 충돌은 없었고 `tests/test_plan_status.py`가 통과했다. 이 커밋의 검사는 `python`과 `visual`이 도는 중에 세션을 멈췄다.
+- 멈춘 까닭: 이 PC의 중재 세션이 계정을 옮기니 클라우드 세션을 마무리하라는 사용자의 말을 전했다. 그래서 병합하지 않고 남겼다.
+
 ## 다음
 
+- 남은 일은 PR 333의 병합 하나다. 이 일지를 올린 커밋의 검사가 모두 통과했는지 보고, dev가 앞서갔으면 `merge.md` "병합 방법"대로 합친 뒤 dev에 squash로 병합한다. CodeRabbit은 다시 부르지 않아도 된다(위 "물은 것과 답").
 - 티켓 18이 dev에 들어온 뒤 출시 PR을 여는 세션은 `.scratch/qdrant-search/plan.md`의 "이 기능을 기다리는 곳"을 본다. 리랭크 기록을 GPU로 다시 만드는 일을 release-0-1까지 미루지 않고, `qdrant-search`가 끝난 뒤 나온 출시 후보의 번호를 사용자에게 보고한다.
 - 배포 파일 묶음과 이미지에는 `LICENSE`가 들지 않는다. 넣을지는 정해지지 않았다. agent-os는 자기 배포 묶음에 넣기로 했다(그 저장소의 ADR 0073).
