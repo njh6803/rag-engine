@@ -475,6 +475,7 @@ async def test_새_그룹만_든_지식베이스가_재색인_중이면_두_판�
     await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         knowledge_base.id,
         request_id=new_id(),
@@ -538,6 +539,7 @@ async def _reindex(
     started = await start_reindex(
         unit_of_work or pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         knowledge_base_id,
         request_id=new_id(),

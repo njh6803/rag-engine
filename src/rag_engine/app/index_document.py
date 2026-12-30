@@ -119,6 +119,7 @@ from rag_engine.domain.ports import (
     KeywordTokenizer,
     LockMode,
     RelevanceJudge,
+    SearchCopy,
     SearchTimingStore,
     Transaction,
     UnitOfWork,
@@ -129,8 +130,9 @@ _MS_PER_SECOND = 1000.0
 
 @dataclass(frozen=True, slots=True)
 class IndexDocumentDeps:
-    """유스케이스가 부르는 포트와 시계. `now`는 시각 칸에 쓸 지금이다. `maintenance`는 이
-    유스케이스가 아니라 작업을 마친 뒤 물러난 버전을 정리하는 작업자(`process_job`)가 쓴다."""
+    """유스케이스가 부르는 포트와 시계. `now`는 시각 칸에 쓸 지금이다. `maintenance`와
+    `search_copy`는 이 유스케이스가 아니라 작업자(`process_job`의 정리, 정리 작업과 맞추기 작업,
+    반영 반복)가 쓴다."""
 
     unit_of_work: UnitOfWork
     blob_store: BlobStore
@@ -141,6 +143,7 @@ class IndexDocumentDeps:
     now: Callable[[], datetime]
     retry: RetryPolicy
     maintenance: IndexMaintenance
+    search_copy: SearchCopy
     # 가져오는 원천의 문서는 원본을 그 원천의 커넥터로 읽는다. 호출 하나를 기다리는 한도다.
     connectors: ConnectorRegistry
     source_read_timeout_seconds: float

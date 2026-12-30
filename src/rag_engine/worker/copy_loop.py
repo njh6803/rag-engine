@@ -6,8 +6,14 @@
 것은 1분마다다. 종료 신호가 오면 보내던 요청을 마치고 나가고, 못 마친 것은 표시가 남아 다음에
 이어진다.
 
-로그에는 채우기의 시작과 끝, 반영하지 못한 까닭을 남긴다. 까닭은 바뀔 때 한 번만 남긴다. UUID,
-수, 시간만 싣는다(원칙 V). 예외는 종류만 남기고 다음 차례에 다시 한다.
+작업자가 뜨면 표시 없이 어긋난 사본을 한 번 견주고 주인 없는 컬렉션을 지운다(`check_copies`). 검색
+저장소에 닿지 못하거나 데이터베이스가 일시 실패면 다음 차례에 다시 해, 처음 닿은 때에 견준다. 그
+밖의 예외면 견주기를 그만두고 하루 한 번 도는 정리 작업에 맡긴다. 견주기가 남긴 표시는 반영이 이어서
+고친다.
+
+로그에는 채우기의 시작과 끝, 견준 버전, 지운 주인 없는 컬렉션의 수, 반영하지 못한 까닭을 남긴다.
+까닭은 바뀔 때 한 번만 남긴다. UUID, 수, 시간만 싣는다(원칙 V). 예외는 종류만 남기고, 반영은 다음
+차례에 다시 한다.
 """
 
 import asyncio
@@ -16,6 +22,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.adapters.log_format import log_event
+from rag_engine.app.check_copies import CopyCheck, check_copies
 from rag_engine.app.copy_cycle import Comparison, run_copy_cycle
 from rag_engine.app.copy_report import (
     SHARED_REASONS,
@@ -25,6 +32,7 @@ from rag_engine.app.copy_report import (
     SentRequest,
 )
 from rag_engine.domain.errors import CopyFailureReason, TransientFailure
+from rag_engine.worker.copy_events import log_compared, log_copy_failed
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +45,13 @@ async def run_copy_loop(deps: CopyDeps, stop: asyncio.Event, *, poll_seconds: fl
     failures = _FailureLog()
     clock = asyncio.get_running_loop().time
     compare_at = clock()
+    checking = True
     while not stop.is_set():
+        if checking:
+            check = await _compare_at_startup(deps, stop)
+            if check is not None:
+                _log_check(check, failures)
+                checking = not check.reached
         comparison = Comparison.DUE if clock() >= compare_at else Comparison.NOT_DUE
         if comparison is Comparison.DUE:
             compare_at = clock() + _COMPARE_EVERY_SECONDS
@@ -50,6 +64,27 @@ async def run_copy_loop(deps: CopyDeps, stop: asyncio.Event, *, poll_seconds: fl
                 await stop.wait()
         except TimeoutError:
             pass
+
+
+async def _compare_at_startup(deps: CopyDeps, stop: asyncio.Event) -> CopyCheck | None:
+    """뜰 때의 견주기를 한 번 해 본 보고를 낸다. 데이터베이스가 일시 실패면 `None`이라 다음 차례에
+    다시 한다. 그 밖의 예외는 남기고 빈 보고를 내 그만둔다. 견주기의 실패가 반영 반복을 멈추지
+    않는다."""
+    try:
+        return await check_copies(deps.unit_of_work, deps.search_copy, stopping=stop.is_set)
+    except TransientFailure as error:
+        _log_error(error)
+        return None
+    except Exception as error:
+        _log_error(error)
+        return CopyCheck()
+
+
+def _log_check(check: CopyCheck, failures: "_FailureLog") -> None:
+    log_compared(logger, check.compared)
+    if check.orphans_removed:
+        log_event(logger, "copy_orphans_removed", collections=check.orphans_removed)
+    failures.write(CopyReport(failures=check.failures))
 
 
 def _log_report(report: CopyReport, failures: "_FailureLog") -> None:
@@ -97,14 +132,7 @@ class _FailureLog:
         self._forget_recovered(report)
         for failure in report.failures:
             if self._changed(failure):
-                log_event(
-                    logger,
-                    "copy_failed",
-                    level=logging.WARNING,
-                    reason=failure.reason.value,
-                    index_version_id=_text(failure.index_version_id),
-                    document_id=_text(failure.document_id),
-                )
+                log_copy_failed(logger, failure)
 
     def _changed(self, failure: CopyFailed) -> bool:
         if failure.reason in SHARED_REASONS:
@@ -130,7 +158,3 @@ class _FailureLog:
             self._shared is not CopyFailureReason.NO_SPACE or SentRequest.UPSERT in report.sent
         ):
             self._shared = None
-
-
-def _text(value: UUID | None) -> str | None:
-    return None if value is None else str(value)

@@ -51,7 +51,7 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.parsing import ParseRunner
-from rag_engine.domain.ports import ConnectorRegistry, EmbedderFor, UnitOfWork
+from rag_engine.domain.ports import ConnectorRegistry, EmbedderFor, SearchCopy, UnitOfWork
 from rag_engine.worker.schedule_loop import ScheduleDeps
 
 DIMENSIONS = 16
@@ -85,6 +85,7 @@ class Pipeline:
     group: Group
     knowledge_base: KnowledgeBase
     version: IndexVersion
+    search_copy: SearchCopy
     clock: list[datetime] = field(default_factory=lambda: [NOW])
 
     def deps(
@@ -102,6 +103,7 @@ class Pipeline:
         search_timing_retention_days: int = 30,
         evaluation_retention_days: int = 90,
         evaluation: EvaluationTools | None = None,
+        search_copy: SearchCopy | None = None,
     ) -> IndexDocumentDeps:
         return IndexDocumentDeps(
             connectors=connectors or EntryPointConnectorRegistry(lambda: []),
@@ -121,6 +123,7 @@ class Pipeline:
             tokenize_keywords=tokenize_keywords,
             now=lambda: self.clock[0],
             maintenance=PostgresIndexMaintenance(self.engine),
+            search_copy=search_copy or self.search_copy,
             evaluation=evaluation,
         )
 
@@ -325,7 +328,7 @@ def stub_client_for(stub: TeiStub) -> Callable[[str], httpx.AsyncClient]:
     return make
 
 
-async def build_pipeline(engine: AsyncEngine, data_dir: Path) -> Pipeline:
+async def build_pipeline(engine: AsyncEngine, data_dir: Path, search_copy: SearchCopy) -> Pipeline:
     # 실제 Kiwi의 첫 호출은 모델을 읽느라 이 PC에서 2.6~5.3초(부하에 따라) 걸리고 그동안 이벤트
     # 루프가 멈춘다.
     # 시험이 `process_job`을 직접 부르면 이 적재가 시험의 시간 단언 안으로 들어가, 상한 5초를
@@ -366,4 +369,5 @@ async def build_pipeline(engine: AsyncEngine, data_dir: Path) -> Pipeline:
         group=group,
         knowledge_base=knowledge_base,
         version=version,
+        search_copy=search_copy,
     )

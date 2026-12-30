@@ -36,6 +36,7 @@ from rag_engine.adapters.kiwi import estimate_query_style, tokenize_keywords
 from rag_engine.adapters.log_format import configure_logging, log_event
 from rag_engine.adapters.login_token_codec import PyJwtLoginTokenCodec
 from rag_engine.adapters.password_hasher import Argon2PasswordHasher
+from rag_engine.adapters.postgres.database_url import database_name
 from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
@@ -46,6 +47,7 @@ from rag_engine.adapters.postgres.service_addresses import PostgresServiceAddres
 from rag_engine.adapters.postgres.source_snapshot import PostgresSourceSnapshotReader
 from rag_engine.adapters.postgres.token_store import PostgresTokenStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
+from rag_engine.adapters.qdrant import QdrantSearchCopy
 from rag_engine.adapters.release_number import release_number
 from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.service_reach import SocketServiceReach
@@ -293,6 +295,10 @@ def assemble_app(
 
     embedders = TeiEmbedderPool(tei_client, batch_size=settings.tei_batch_size)
     rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
+    # 재색인 시작이 물러난 버전의 컬렉션을 지운다. 연결은 늦게 열어 Qdrant가 없어도 뜬다.
+    search_copy = QdrantSearchCopy(
+        settings.qdrant_url, settings.qdrant_api_key, database_name(settings.database_url)
+    )
     release = release_number()
     mcp = MCPServer(name="rag-engine", version=release)
     search_deps = SearchDeps(
@@ -363,7 +369,10 @@ def assemble_app(
                     try:
                         await rerankers.aclose()
                     finally:
-                        await engine.dispose()
+                        try:
+                            await search_copy.aclose()
+                        finally:
+                            await engine.dispose()
         finally:
             login_runtime.close()
 
@@ -379,6 +388,7 @@ def assemble_app(
     knowledge_base_router = build_admin_knowledge_base_router(
         unit_of_work,
         PostgresIndexMaintenance(engine),
+        search_copy,
         compute_index_elements,
         RerankerServer(
             settings.default_reranker_url,

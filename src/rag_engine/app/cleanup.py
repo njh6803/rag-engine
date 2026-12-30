@@ -3,7 +3,10 @@
 작업자가 하루에 한 번 돌리는 작업(`cleanup`) 하나가 다섯 단계를 차례로 마치고, 여섯째로 보관 기간이
 지난 검색 시간 줄을 함께 지운다(아래 "여섯째 단계"). 일곱째로 지식베이스마다 맞추기 작업을 하나씩
 넣고, 주인 없는 버전이 남아 있으면 그것을 비울 작업도 하나 넣는다(아래 "일곱째 단계"). 여덟째로
-오래된 평가 실행과 리랭크 점수의 기록을 지운다(아래 "여덟째 단계", eval-screen 티켓 11).
+오래된 평가 실행과 리랭크 점수의 기록을 지운다(아래 "여덟째 단계", eval-screen 티켓 11). 아홉째로
+주인 없는 검색 컬렉션을 지우고 다 채운 사본을 조각 표와 견줘 어긋난 문서에 표시를 남긴다
+(`check_copies`, qdrant-search 명세 "표시 없이 어긋난 것을 찾아 고치기"). 검색 저장소에 닿지 못해도
+정리 작업은 실패하지 않고, 보고에 까닭을 실어 그날은 건너뛴다.
 
 1. 보관 기간(`RAG_DELETED_RETENTION_DAYS`)이 지난 임시 삭제 문서를 `BATCH_SIZE`건씩 작업 단위
    하나에서 완전히 지운다. 문서 행을 잠그고 아직 지워져 있고 기간이 지났는지 다시 본 뒤 삭제
@@ -45,6 +48,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.app.blob_deferral import backup_is_running
+from rag_engine.app.check_copies import CopyCheck, check_copies
 from rag_engine.app.delete_document import check_building_versions
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.domain.entities import Document, Job, JobKind, JobStatus, KnowledgeBase
@@ -52,6 +56,7 @@ from rag_engine.domain.errors import TransientFailure
 from rag_engine.domain.ports import (
     BlobStore,
     LockMode,
+    SearchCopy,
     SearchTimingStore,
     Transaction,
     UnitOfWork,
@@ -77,6 +82,7 @@ class CleanupDeps:
     search_timings: SearchTimingStore
     search_timing_retention_days: int
     evaluation_retention_days: int
+    search_copy: SearchCopy
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +99,7 @@ class CleanupCounts:
     reconcile_jobs_requested: int = 0
     evaluation_runs_deleted: int = 0
     rerank_scores_deleted: int = 0
+    copy_check: CopyCheck = CopyCheck()
 
 
 class _Batch(Enum):
@@ -105,7 +112,7 @@ class _Batch(Enum):
 
 
 async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
-    """여덟 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
+    """아홉 단계를 차례로 돌려 한 일의 수를 낸다. 작업 담당 기록을 잃으면 `AttemptLostError`를
     올린다."""
     documents_purged = await _purge_documents(deps, job)
     sources_purged = await _purge_sources(deps, job)
@@ -116,6 +123,7 @@ async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
     reconcile_jobs_requested = await _enqueue_reconcile_jobs(deps, job)
     evaluation_runs_deleted = await _delete_expired_evaluation_runs(deps, job)
     rerank_scores_deleted = await _delete_unused_rerank_scores(deps, job)
+    checked = await _check_search_copies(deps, job)
     return CleanupCounts(
         documents_purged=documents_purged,
         sources_purged=sources_purged,
@@ -126,6 +134,7 @@ async def run_cleanup(deps: CleanupDeps, job: Job) -> CleanupCounts:
         reconcile_jobs_requested=reconcile_jobs_requested,
         evaluation_runs_deleted=evaluation_runs_deleted,
         rerank_scores_deleted=rerank_scores_deleted,
+        copy_check=checked,
     )
 
 
@@ -391,6 +400,20 @@ async def _delete_unused_rerank_scores(deps: CleanupDeps, job: Job) -> int:
         if batch == 0:
             return deleted
         deleted += batch
+
+
+# 아홉째 단계 -------------------------------------------------------------------------------
+
+
+async def _check_search_copies(deps: CleanupDeps, job: Job) -> CopyCheck:
+    """주인 없는 컬렉션을 지우고 다 채운 사본을 견준다. 표시를 남기는 작업 단위마다 작업 담당
+    기록을 본다. 정리 작업은 처음부터 끝까지 도므로 멈추라는 신호는 보지 않는다."""
+    return await check_copies(
+        deps.unit_of_work,
+        deps.search_copy,
+        stopping=lambda: False,
+        hold=lambda transaction: hold_attempt(transaction, job),
+    )
 
 
 # 함께 쓰는 것 ------------------------------------------------------------------------------

@@ -70,6 +70,7 @@ def cleanup_deps(pipeline: Pipeline, *, unit_of_work: UnitOfWork | None = None) 
         evaluation_retention_days=EVALUATION_RETENTION_DAYS,
         search_timings=PostgresSearchTimingStore(pipeline.engine),
         search_timing_retention_days=TIMING_RETENTION_DAYS,
+        search_copy=pipeline.search_copy,
     )
 
 

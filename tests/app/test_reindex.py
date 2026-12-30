@@ -56,6 +56,7 @@ async def test_모르는_지식베이스는_재색인을_시작하지_못한다(
         await start_reindex(
             pipeline.unit_of_work,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             new_id(),
             request_id=new_id(),
@@ -137,6 +138,7 @@ async def test_재색인_시작이_커밋_전에_일시_실패하면_남는_것_
         await start_reindex(
             failing,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             pipeline.knowledge_base.id,
             request_id=new_id(),
@@ -264,7 +266,7 @@ async def test_물러난_버전의_조각과_색인은_정리가_지우고_다�
     # 묶음 크기가 1이므로 조각이 둘 이상이어야 묶음을 되풀이해 지우는지 볼 수 있다.
     assert stored >= 2 and await index_exists(pipeline, old)
 
-    cleaned = await clean_retired_versions(maintenance, batch_chunks=1)
+    cleaned = await clean_retired_versions(maintenance, pipeline.search_copy, batch_chunks=1)
 
     deleted = [(c.index_version_id, c.chunks_deleted) for c in cleaned]
     assert deleted == [(old.id, stored)], (
@@ -274,7 +276,7 @@ async def test_물러난_버전의_조각과_색인은_정리가_지우고_다�
     assert left == 0, f"정리한 뒤에도 물러난 버전에 조각 {left}개가 남았다"
     still = await index_exists(pipeline, old)
     assert not still, f"정리한 뒤에도 물러난 버전의 HNSW 색인이 남았다: {still}"
-    assert await clean_retired_versions(maintenance) == []
+    assert await clean_retired_versions(maintenance, pipeline.search_copy) == []
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
     assert current is not None and await pipeline.chunk_texts(ingested, current) != []
     assert await index_exists(pipeline, current)
@@ -418,7 +420,7 @@ async def test_색인이_이미_없어도_남은_조각을_정리하고_색인_�
 
     await maintenance.drop_version_index(old.id)
     await maintenance.drop_version_index(old.id)
-    cleaned = await clean_retired_versions(maintenance)
+    cleaned = await clean_retired_versions(maintenance, pipeline.search_copy)
 
     assert [c.index_version_id for c in cleaned] == [old.id]
     assert await chunk_count(pipeline, old) == 0
@@ -436,8 +438,8 @@ async def test_정리를_겹쳐_돌려도_오류_없이_조각을_한_번씩만_
     assert stored >= 2
 
     first, second = await asyncio.gather(
-        clean_retired_versions(maintenance, batch_chunks=1),
-        clean_retired_versions(maintenance, batch_chunks=1),
+        clean_retired_versions(maintenance, pipeline.search_copy, batch_chunks=1),
+        clean_retired_versions(maintenance, pipeline.search_copy, batch_chunks=1),
     )
 
     deleted = sum(c.chunks_deleted for cleaned in (first, second) for c in cleaned)

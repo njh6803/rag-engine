@@ -262,9 +262,11 @@ def round_trip(server: RunningServer) -> Iterator[RoundTrip]:
 
 
 @pytest.fixture
-async def pipeline(engine: AsyncEngine, tmp_path: Path) -> AsyncIterator[Pipeline]:
+async def pipeline(
+    engine: AsyncEngine, tmp_path: Path, make_search_copy: Callable[..., QdrantSearchCopy]
+) -> AsyncIterator[Pipeline]:
     """수집에서 색인까지 이어 보는 세계(`tests/support/pipeline.py`). 임베딩 서버만 스텁이다."""
-    built = await build_pipeline(engine, tmp_path)
+    built = await build_pipeline(engine, tmp_path, make_search_copy(engine.url.database))
     try:
         yield built
     finally:

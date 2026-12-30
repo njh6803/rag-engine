@@ -430,6 +430,7 @@ async def start_at(
     return await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         knowledge_base_id or pipeline.knowledge_base.id,
         request_id=new_id(),

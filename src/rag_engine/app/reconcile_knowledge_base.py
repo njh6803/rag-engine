@@ -45,7 +45,8 @@ from uuid import UUID
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.app.retire_cleanup import CLEAN_BATCH_CHUNKS, clean_retired_versions
 from rag_engine.domain.entities import Job
-from rag_engine.domain.ports import IndexMaintenance, LockMode, UnitOfWork
+from rag_engine.domain.errors import CopyFailureReason
+from rag_engine.domain.ports import IndexMaintenance, LockMode, SearchCopy, UnitOfWork
 
 # 둘째 일의 묶음 하나가 훑는 문서 수.
 DOCUMENT_BATCH: Final = 500
@@ -57,9 +58,12 @@ class ReconcileDeps:
 
     unit_of_work: UnitOfWork
     maintenance: IndexMaintenance
+    search_copy: SearchCopy
     now: Callable[[], datetime]
     document_batch: int = DOCUMENT_BATCH
     chunk_batch: int = CLEAN_BATCH_CHUNKS
+    # 물러난 버전의 컬렉션을 지우지 못했을 때 부른다. 로그는 부른 쪽이 남긴다.
+    on_undeleted: Callable[[UUID, CopyFailureReason], None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +91,12 @@ async def run_reconcile(deps: ReconcileDeps, job: Job) -> ReconcileCounts:
             created = built
             enqueued = await _enqueue_index_jobs(deps, job, knowledge_base_id)
             deleted = await _delete_leftover_chunks(deps, job, knowledge_base_id)
-    cleaned = await clean_retired_versions(deps.maintenance, batch_chunks=deps.chunk_batch)
+    cleaned = await clean_retired_versions(
+        deps.maintenance,
+        deps.search_copy,
+        batch_chunks=deps.chunk_batch,
+        on_undeleted=deps.on_undeleted,
+    )
     return ReconcileCounts(
         knowledge_base_found=found,
         vector_indexes_created=created,

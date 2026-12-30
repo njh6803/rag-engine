@@ -80,7 +80,9 @@ expect_output = ["다시 시작한 뒤에도 물러난 버전에 조각 1개가 
 
 [[mutation.edit]]
 file = "src/rag_engine/app/reindex.py"
-old = '''    await clean_retired_versions(maintenance, found.id)
+old = '''    await clean_retired_versions(
+        maintenance, search_copy, found.id, collection_seconds=COLLECTION_DELETE_SECONDS
+    )
 '''
 new = '''    _ = maintenance
 '''

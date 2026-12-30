@@ -148,7 +148,7 @@ async def test_주인_없는_버전을_비우는_사이의_문서_삭제는_커�
     async with archive_insert_paused(pipeline) as release:
         deleting = asyncio.create_task(pipeline.delete())
         await _wait_for_advisory_waiter(pipeline, deleting)
-        cleaning = asyncio.create_task(clean_retired_versions(maintenance))
+        cleaning = asyncio.create_task(clean_retired_versions(maintenance, pipeline.search_copy))
         # 비우기가 끝나거나(버전 행을 먼저 잡지 않는 구현) 버전 행의 잠금을 기다릴 때까지 둔다.
         for _ in range(POLL_LIMIT):
             if cleaning.done() or await _waiters(pipeline, advisory=False) > 0:
@@ -163,7 +163,7 @@ async def test_주인_없는_버전을_비우는_사이의_문서_삭제는_커�
     assert await _count(pipeline, "archived_chunks", version.id) > 0
     assert await _version_exists(pipeline, version.id)
 
-    await clean_retired_versions(maintenance)
+    await clean_retired_versions(maintenance, pipeline.search_copy)
 
     assert await _count(pipeline, "archived_chunks", version.id) == 0
     assert not await _version_exists(pipeline, version.id)
@@ -194,7 +194,7 @@ async def test_맞추기_작업이_벡터_색인을_만드는_사이의_삭제�
         await asyncio.wait_for(running, timeout=MOMENT_SECONDS)
         await asyncio.wait_for(deleting, timeout=MOMENT_SECONDS)
 
-    await clean_retired_versions(PostgresIndexMaintenance(pipeline.engine))
+    await clean_retired_versions(PostgresIndexMaintenance(pipeline.engine), pipeline.search_copy)
 
     assert not await _version_exists(pipeline, version.id)
     assert not await index_exists(pipeline, version)
@@ -273,6 +273,7 @@ async def test_삭제가_먼저_커밋되면_재색인_시작은_knowledge_base_
         start_reindex(
             pipeline.unit_of_work,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             second_id,
             request_id=new_id(),
