@@ -204,9 +204,20 @@ PR 직전 리뷰에 밀 주장: 위 `copy_loop.py` 세 문장, `CopyCompared`의
 - 리뷰를 모두 반영하고 `origin/dev`(`f8648f2e`)를 합친 머리(`de6f9457`)에서 `drift_mutations.toml`의 변이 14개를 한 번 다시 돌렸다. 14개 모두 기대대로 빨갰고, 기준선은 모두 초록이었다.
 - 같은 머리에서 `ruff check`, `ruff format --check`, `pyright`, `lint-imports`가 통과했고, `tests/test_plan_status.py`, `tests/adapters/test_migration_heads.py`, `tests/adapters/test_search_copy_marks.py`의 58개가 통과했다. 전체 시험은 손으로 다시 돌리지 않았고 PR의 CI가 돈다.
 
+## PR #338의 첫 봇 회차
+
+PR은 `dev`로 열었다(머리 `ad716947`).
+
+- **claude-review(1회차)**: Critical·Major 없음, Minor 2, Nit 1. 셋 다 고치지 않고 PR에 답글을 한 번 달았다.
+  - `clean_retired_versions`에서 컬렉션 지우기 단계를 함수로 빼기(Minor): 읽기를 좋게 하는 제안이고 결함이 아니다.
+  - `_compare`가 `copied`를 닫지 않음(Minor): 맞지만 `chunk_values`는 쪽의 답을 다 읽은 뒤 조각을 내어 쥔 연결이 없다. 닫으려면 포트의 반환 형과 시험의 가짜 객체까지 바꿔야 한다.
+  - `_compare_at_startup`의 `_log_error` 두 번 적기(Nit): 두 갈래가 내는 값이 달라 그대로 둔다.
+- **CodeRabbit**: 무료 한도에 걸려 리뷰하지 않았다. 2026-12-30 08:02(UTC) 점검에서 다시 요청한다.
+- **CI**: 실행 52699476540의 첫 시도에서 `python` 잡이 `test_dev의_유무를_조회하다_시간을_넘기면_재지_않는다` 하나로 빨갰다(10,415개 통과). 이 PR이 건드리지 않은 시험이고, git이 0.0001초의 제한보다 먼저 끝나는 경주다. 실패한 잡만 한 번 다시 돌려 모든 검사가 통과했다.
+
 ## 회고
 
-후보 여섯: 승인 3, 기각 3, 넘김 0. 만료할 항목은 없었다.
+후보 여섯: 승인 3, 기각 3, 넘김 0. 만료할 항목은 없었다. PR을 연 뒤의 CI 실패 하나를 회차로 더 셌다: 대기열 `git-timeout-test-race` 8회차.
 
 승인(셋 다 이 PR에서 반영하지 않고 대기열에 둔다. 하네스를 바꾸는 일은 chore로 묶는다)
 
@@ -222,6 +233,8 @@ PR 직전 리뷰에 밀 주장: 위 `copy_loop.py` 세 문장, `CopyCompared`의
 
 ## 다음
 
-브랜치 `feature/12-find-drift-and-orphans`. PR을 열고 CI와 리뷰를 확인한다. 병합은 사용자에게 먼저 묻는다. 열린 PR #337(qdrant-search 15)이 `domain/ports.py`와 `adapters/postgres/vector_index.py`를 함께 고치므로 나중에 병합하는 쪽에서 충돌할 수 있다.
+PR #338(`feature/12-find-drift-and-orphans` → `dev`). CI와 봇 회차를 확인한 뒤, 병합은 사용자에게 먼저 묻는다. 병합 전에 `origin/dev`가 나아갔으면 합치고 `tests/test_plan_status.py`를 돌린다. 열린 PR #337(qdrant-search 15)이 `domain/ports.py`와 `adapters/postgres/vector_index.py`를 함께 고치므로 나중에 병합하는 쪽에서 충돌할 수 있다.
+
+병합한 뒤에는 `next-session`의 결정표로 다음 작업을 정한다. qdrant-search에 남은 티켓이 있어 기능은 끝나지 않았다. 18(검색을 Qdrant로 옮긴다)은 14가 남아 아직 막혀 있다.
 
 회고 후보 하나: 코드를 고친 뒤 커밋 전에 `uv run python tools/mutate.py --staged`를 손으로 치지 않아, 옛 변이 표의 원문이 깨진 것을 32분짜리 커밋 검사가 끝나서야 알았다(회차는 세지 않았다).
