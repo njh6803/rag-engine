@@ -122,6 +122,7 @@ from rag_engine.domain.evaluation_runs import (
     ScoredQuery,
     Starter,
 )
+from rag_engine.domain.evaluation_schedules import EvaluationSchedule
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import (
     DocumentText,
@@ -1931,12 +1932,53 @@ class EvaluationQueryStore(Protocol):
         ...
 
 
+class EvaluationScheduleStore(Protocol):
+    """평가 일정의 표(`eval_schedules`, eval-screen 명세 "일정과 알림"). 일정 행은 잠금 순서에서
+    지식베이스와 세트 행 뒤, 실행 행 앞이다."""
+
+    async def add(self, schedule: EvaluationSchedule) -> None:
+        """일정을 넣는다. 그 짝에 일정이 이미 있으면 `EvaluationScheduleExistsError`다."""
+        ...
+
+    async def lock(self, schedule_id: UUID) -> EvaluationSchedule | None:
+        """일정 행을 `FOR UPDATE`로 잠그고 낸다. 없으면 `None`이다."""
+        ...
+
+    async def update(self, schedule: EvaluationSchedule) -> None:
+        """그 ID의 일정의 때, 잴 곳, 켜짐, 다음 실행 시각, 켠 때, 폭, 고친 때를 바꾼다."""
+        ...
+
+    async def set_next_run_at(self, schedule_id: UUID, next_run_at: datetime) -> None:
+        """잠근 일정의 다음 실행 시각을 옮긴다. 고친 때는 바꾸지 않는다."""
+        ...
+
+    async def delete(self, schedule_id: UUID) -> None:
+        """일정을 삭제한다. 그 일정으로 돈 실행의 일정 칸은 데이터베이스가 비운다."""
+        ...
+
+    async def list_due(self, now: datetime) -> list[EvaluationSchedule]:
+        """켜져 있고 다음 실행 시각이 `now` 이전인 일정을 오래된 순서로 낸다. 잠그지 않는다."""
+        ...
+
+    async def list_for_pairs(
+        self, pairs: Collection[tuple[UUID, UUID]]
+    ) -> list[EvaluationSchedule]:
+        """(평가 세트, 지식베이스) 짝들의 일정을 낸다."""
+        ...
+
+
 class EvaluationRunStore(Protocol):
     """평가 실행과 그 질의의 사본(eval-screen 명세 "평가 실행"). 실행의 행은 잠금 순서에서 세트와
     일정 행 뒤, 작업 행 앞이다."""
 
     async def add(self, run: EvaluationRun, queries: Sequence[RunQuery]) -> None:
-        """대기 중인 실행 하나와 시작할 때 뜬 질의의 사본을 넣는다."""
+        """실행 하나와 시작할 때 뜬 질의의 사본을 넣는다. 일정의 회차가 시작하지 못하고 남기는
+        실행은 끝난 때와 까닭을 담은 채 사본 없이 넣는다."""
+        ...
+
+    async def lock_by_schedule(self, schedule_id: UUID) -> None:
+        """그 일정으로 돈 실행 행을 ID 순으로 잠근다. 일정을 삭제하기 전에 부른다. 삭제가
+        데이터베이스에 그 행들의 일정 칸을 비우게 하기 때문이다."""
         ...
 
     async def get(self, run_id: UUID) -> EvaluationRun | None: ...
@@ -2008,8 +2050,11 @@ class EvaluationRunStore(Protocol):
 
     async def delete_expired(self, finished_before: datetime, limit: int) -> int:
         """끝난 때가 `finished_before` 이전이거나 같은 실행을 `limit`개까지 지우고 수를 낸다. 끝남,
-        실패, 취소 가운데 기준 실행이 아니고 그 짝(평가 세트와 지식베이스)의 가장 최근에 끝까지 돈
-        실행도 아닌 것만 지운다. 고른 행을 ID 순으로 잠근 뒤 조건을 다시 보고 지운다."""
+        실패, 취소, 시작하지 않음 가운데 기준 실행이 아니고, 그 짝(평가 세트와 지식베이스)의 가장
+        최근에 끝까지 돈 실행이 아니며, 켜진 일정의 표시가 근거로 삼는 실행(그 일정으로 돈 끝까지
+        돈 가장 최근 것과, 끝까지 돌았거나 실패한 가장 최근 것. 둘 다 마지막으로 켠 뒤에 끝난 것
+        가운데서다)도 아닌 것만 지운다. 고른 행을 ID
+        순으로 잠근 뒤 조건을 다시 보고 지운다."""
         ...
 
     async def complete(self, run_id: UUID, metrics: RunMetrics, now: datetime) -> None:
@@ -2047,7 +2092,8 @@ class EvaluationRunStore(Protocol):
         ...
 
     async def list_pairs(self) -> list[RunPair]:
-        """실행이 하나라도 있는 짝을 가장 최근에 요청한 실행이 있는 짝부터 낸다."""
+        """실행이나 일정이 하나라도 있는 짝을 낸다. 가장 최근에 요청한 실행(실행이 없으면 일정을
+        만든 때)이 있는 짝이 앞이다."""
         ...
 
     async def list_baselines(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
@@ -2114,7 +2160,7 @@ class RerankScoreStore(Protocol):
 
 
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 열한 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 열둘의 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -2145,6 +2191,9 @@ class Transaction(Protocol):
 
     @property
     def evaluation_runs(self) -> EvaluationRunStore: ...
+
+    @property
+    def evaluation_schedules(self) -> EvaluationScheduleStore: ...
 
     @property
     def rerank_scores(self) -> RerankScoreStore: ...

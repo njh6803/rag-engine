@@ -870,6 +870,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/evaluation-schedules": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create */
+    post: operations["create_evaluation_schedule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-schedules/{schedule_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove */
+    delete: operations["delete_evaluation_schedule"];
+    options?: never;
+    head?: never;
+    /** Update */
+    patch: operations["update_evaluation_schedule"];
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-schedules/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview */
+    post: operations["preview_evaluation_schedule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/release": {
     parameters: {
       query?: never;
@@ -2067,6 +2119,39 @@ export interface components {
       enabled?: boolean;
     };
     /**
+     * CreateEvaluationScheduleRequest
+     * @description 일정을 만드는 본문. 만든 일정은 켜진 채로 시작한다.
+     */
+    CreateEvaluationScheduleRequest: {
+      /**
+       * Evaluation Set Id
+       * Format: uuid
+       * @description 회차가 잴 평가 세트
+       */
+      evaluation_set_id: string;
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       * @description 회차가 잴 지식베이스
+       */
+      knowledge_base_id: string;
+      /**
+       * Schedule
+       * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다
+       */
+      schedule: string;
+      /**
+       * Rerank
+       * @description 회차가 리랭크 뒤까지 잴지. 적지 않으면 만들 때의 지식베이스의 리랭커 사용 설정을 따른다
+       */
+      rerank?: boolean | null;
+      /**
+       * @description 알리는 하락 폭. 적중률@5나 MRR이 기준 실행보다 얼마나 내려간 것을 떨어짐으로 볼지다. 0보다 크고 1 이하이며 소수 셋째 자리까지다
+       * @default 0.02
+       */
+      drop_threshold?: components["schemas"]["DropThreshold"];
+    };
+    /**
      * CreateEvaluationSetRequest
      * @description 평가 세트 생성의 본문.
      */
@@ -2586,6 +2671,7 @@ export interface components {
       /** Failed */
       failed: number;
     };
+    DropThreshold: number;
     /**
      * ErrorCode
      * @enum {string}
@@ -2685,6 +2771,8 @@ export interface components {
       | "evaluation_not_completed"
       | "evaluation_cancelled"
       | "evaluation_settings_changed"
+      | "evaluation_schedule_not_found"
+      | "evaluation_schedule_exists"
       | "too_many_queries"
       | "evidence_document_not_found"
       | "passage_not_in_document"
@@ -2899,7 +2987,8 @@ export interface components {
     };
     /**
      * EvaluationPairResponse
-     * @description 짝 하나. 실행이 없는 짝은 기준 실행, 도는 평가, 걸린 시간이 모두 비어 있다.
+     * @description 짝 하나. 실행이 없는 짝은 기준 실행, 도는 평가, 걸린 시간이 모두 비어 있고, 일정이 없는 짝은
+     *     일정이 비어 있다.
      */
     EvaluationPairResponse: {
       /**
@@ -2929,6 +3018,8 @@ export interface components {
        * @description 리랭크까지 잰 가장 최근의 끝난 실행이 걸린 시간(초)
        */
       last_duration_seconds_with_rerank: number | null;
+      /** @description 일정이 없으면 null */
+      schedule: components["schemas"]["EvaluationScheduleResponse"] | null;
     };
     /**
      * EvaluationPairSummaryResponse
@@ -2969,6 +3060,8 @@ export interface components {
       latest_run: components["schemas"]["EvaluationPairLatestRunResponse"] | null;
       /** @description 대기 중이거나 도는 평가가 없으면 null */
       active_run: components["schemas"]["EvaluationPairActiveRunResponse"] | null;
+      /** @description 일정이 없으면 null */
+      schedule: components["schemas"]["EvaluationScheduleResponse"] | null;
     };
     /** EvaluationQueryListResponse */
     EvaluationQueryListResponse: {
@@ -3071,7 +3164,7 @@ export interface components {
       requested_at: components["schemas"]["UtcTime"];
       /** @description 작업자가 돌기 시작한 때(UTC) */
       started_at: components["schemas"]["UtcTime"] | null;
-      /** @description 완료, 실패, 취소로 끝난 때(UTC) */
+      /** @description 완료, 실패, 취소로 끝난 때. 일정의 회차가 시작하지 않은 실행은 기록한 때(UTC) */
       finished_at: components["schemas"]["UtcTime"] | null;
       /** @description 취소한 때(UTC) */
       cancelled_at: components["schemas"]["UtcTime"] | null;
@@ -3093,6 +3186,8 @@ export interface components {
       changed_index_version_number: number | null;
       /** @description 실패한 실행의 까닭 */
       failure_code: components["schemas"]["ErrorCode"] | null;
+      /** @description 일정의 회차가 시작하지 않은 실행에서, 앞 평가가 대기 중이었는지(`queued`) 돌고 있었는지(`running`). 그 밖에는 null */
+      not_started_reason: components["schemas"]["NotStartedReason"] | null;
       /** @description 완료하기 전에는 null */
       metrics: components["schemas"]["RunMetricsResponse"] | null;
       /**
@@ -3254,7 +3349,7 @@ export interface components {
       requested_at: components["schemas"]["UtcTime"];
       /** @description 작업자가 돌기 시작한 때(UTC) */
       started_at: components["schemas"]["UtcTime"] | null;
-      /** @description 완료, 실패, 취소로 끝난 때(UTC) */
+      /** @description 완료, 실패, 취소로 끝난 때. 일정의 회차가 시작하지 않은 실행은 기록한 때(UTC) */
       finished_at: components["schemas"]["UtcTime"] | null;
       /** @description 취소한 때(UTC) */
       cancelled_at: components["schemas"]["UtcTime"] | null;
@@ -3276,6 +3371,8 @@ export interface components {
       changed_index_version_number: number | null;
       /** @description 실패한 실행의 까닭 */
       failure_code: components["schemas"]["ErrorCode"] | null;
+      /** @description 일정의 회차가 시작하지 않은 실행에서, 앞 평가가 대기 중이었는지(`queued`) 돌고 있었는지(`running`). 그 밖에는 null */
+      not_started_reason: components["schemas"]["NotStartedReason"] | null;
       /** @description 완료하기 전에는 null */
       metrics: components["schemas"]["RunMetricsResponse"] | null;
       /**
@@ -3303,6 +3400,70 @@ export interface components {
       baseline_count: number;
       /** @description 기준 실행이 하나뿐일 때 그 실행을 시작한 때(UTC) */
       baseline_started_at: components["schemas"]["UtcTime"] | null;
+    };
+    /** EvaluationSchedulePreviewRequest */
+    EvaluationSchedulePreviewRequest: {
+      /**
+       * Schedule
+       * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다
+       */
+      schedule: string;
+    };
+    /** EvaluationSchedulePreviewResponse */
+    EvaluationSchedulePreviewResponse: {
+      /**
+       * Next Runs
+       * @description 지금보다 뒤의 실행 시각 셋(UTC)
+       */
+      next_runs: components["schemas"]["UtcTime"][];
+      /**
+       * Timezone
+       * @description 일정을 읽는 시간대 이름
+       */
+      timezone: string;
+    };
+    /**
+     * EvaluationScheduleResponse
+     * @description 평가 일정 하나. `next_run_at`은 꺼져 있으면 `null`이다.
+     */
+    EvaluationScheduleResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Evaluation Set Id
+       * Format: uuid
+       */
+      evaluation_set_id: string;
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       */
+      knowledge_base_id: string;
+      /**
+       * Schedule
+       * @description 일정(cron 표현식)
+       */
+      schedule: string;
+      /**
+       * Rerank
+       * @description 회차가 리랭크 뒤까지 잴지
+       */
+      rerank: boolean;
+      /**
+       * Enabled
+       * @description 켜져 있는가
+       */
+      enabled: boolean;
+      /** @description 다음 실행 시각(UTC). 꺼져 있으면 빈 값 */
+      next_run_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Drop Threshold
+       * @description 알리는 하락 폭
+       */
+      drop_threshold: number;
     };
     /**
      * EvaluationSchedulesToDeleteResponse
@@ -4579,6 +4740,12 @@ export interface components {
       /** @description `document_not_in_knowledge_base`를 가릴 때 댄 지식베이스. 이 세트로 가장 최근에 평가를 시작한 것이고, 평가를 돌린 적이 없으면 null이며 그 까닭을 세지 않는다 */
       knowledge_base: components["schemas"]["NeedsCheckKnowledgeBase"] | null;
     };
+    /**
+     * NotStartedReason
+     * @description 일정의 회차가 시작하지 않은 까닭. 앞 평가가 대기 중이었는지 돌고 있었는지다.
+     * @enum {string}
+     */
+    NotStartedReason: "queued" | "running";
     /**
      * OperatorTier
      * @description 계정의 단계. 시스템 관리자는 하나뿐이고 지울 수 없다. 인증 토큰의 역할 `admin`과 글자가
@@ -5864,6 +6031,29 @@ export interface components {
        * @description 보관 개수
        */
       retention?: number | null;
+    };
+    /**
+     * UpdateEvaluationScheduleRequest
+     * @description 일정을 고치는 본문. 보낸 칸만 고친다. 평가 세트와 지식베이스는 받지 않는다.
+     */
+    UpdateEvaluationScheduleRequest: {
+      /**
+       * Schedule
+       * @description 일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다
+       */
+      schedule?: string | null;
+      /**
+       * Rerank
+       * @description 회차가 리랭크 뒤까지 잴지
+       */
+      rerank?: boolean | null;
+      /** @description 알리는 하락 폭. 적중률@5나 MRR이 기준 실행보다 얼마나 내려간 것을 떨어짐으로 볼지다. 0보다 크고 1 이하이며 소수 셋째 자리까지다 */
+      drop_threshold?: components["schemas"]["DropThreshold"] | null;
+      /**
+       * Enabled
+       * @description 켜거나 끈다. 끄면 다음 실행 시각이 빈다
+       */
+      enabled?: boolean | null;
     };
     /**
      * UpdateEvaluationSetRequest
@@ -8458,6 +8648,172 @@ export interface operations {
         };
       };
       /** @description 두 실행이 모두 잰 단계가 아니거나 입력이 올바르지 않다(`validation_error`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  create_evaluation_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateEvaluationScheduleRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationScheduleResponse"];
+        };
+      };
+      /** @description 그런 평가 세트(`evaluation_set_not_found`)나 지식베이스(`knowledge_base_not_found`)가 없다 */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 그 평가 세트와 지식베이스에 일정이 이미 있다(`evaluation_schedule_exists`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  delete_evaluation_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        schedule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 그런 평가 일정이 없다(`evaluation_schedule_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  update_evaluation_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        schedule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateEvaluationScheduleRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationScheduleResponse"];
+        };
+      };
+      /** @description 그런 평가 일정이 없다(`evaluation_schedule_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  preview_evaluation_schedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EvaluationSchedulePreviewRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationSchedulePreviewResponse"];
+        };
+      };
+      /** @description Validation Error */
       422: {
         headers: {
           [name: string]: unknown;

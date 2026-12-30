@@ -187,6 +187,11 @@ class ErrorCode(StrEnum):
     # 실행에 적힌 것과 다른 실행과 작업이다.
     EVALUATION_CANCELLED = "evaluation_cancelled"
     EVALUATION_SETTINGS_CHANGED = "evaluation_settings_changed"
+    # 평가 일정을 다루는 관리 API의 HTTP 코드 둘(같은 명세 "관리 API"). 없는 일정이면
+    # `evaluation_schedule_not_found`(404), 그 짝에 일정이 이미 있으면
+    # `evaluation_schedule_exists`(409)다.
+    EVALUATION_SCHEDULE_NOT_FOUND = "evaluation_schedule_not_found"
+    EVALUATION_SCHEDULE_EXISTS = "evaluation_schedule_exists"
     TOO_MANY_QUERIES = "too_many_queries"
     EVIDENCE_DOCUMENT_NOT_FOUND = "evidence_document_not_found"
     PASSAGE_NOT_IN_DOCUMENT = "passage_not_in_document"
@@ -298,13 +303,13 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 예순일곱(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# Problem Details 의 `code`로 낼 수 있는 값 일흔(그룹을 만들고 고치고 지우는 요청의 코드 셋과
 # 지식베이스를 만드는 요청의 코드 셋과 지식베이스를 삭제하는 요청의 코드 하나를 포함한다).
 # `source_unreadable`은 작업 코드이기도 한데 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가
 # 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자
 # 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업 예약을 다루는 요청의 코드이고, 그 뒤의 넷은
-# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 아홉은 평가 세트를 다루는 요청의 코드이며, 끝의
-# 다섯은 평가 실행을 다루는 요청의 코드다.
+# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 아홉은 평가 세트를 다루는 요청의 코드이며, 그 뒤의
+# 여섯은 평가 실행을 다루는 요청의 코드이고, 끝의 둘은 평가 일정을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -375,6 +380,8 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.EVALUATION_IN_PROGRESS,
         ErrorCode.EVALUATION_NOT_RUNNING,
         ErrorCode.EVALUATION_NOT_COMPLETED,
+        ErrorCode.EVALUATION_SCHEDULE_NOT_FOUND,
+        ErrorCode.EVALUATION_SCHEDULE_EXISTS,
     }
 )
 
@@ -447,6 +454,12 @@ class InvalidScheduleError(ValueError):
 class EvaluationSetNameTakenError(Exception):
     """같은 이름의 평가 세트가 이미 있다. `EvaluationSetStore`의 `add`와 `update`가 유일 제약의
     위반을 이 예외로 바꿔 올린다. 응답으로 바꾸는 일은 유스케이스가 한다. 오류 코드를 드는
+    `RagEngineError` 밖에 둔다."""
+
+
+class EvaluationScheduleExistsError(Exception):
+    """그 평가 세트와 지식베이스의 짝에 평가 일정이 이미 있다. `EvaluationScheduleStore.add`가 유일
+    제약의 위반을 이 예외로 바꿔 올린다. 응답으로 바꾸는 일은 유스케이스가 한다. 오류 코드를 드는
     `RagEngineError` 밖에 둔다."""
 
 

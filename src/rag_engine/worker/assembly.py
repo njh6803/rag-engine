@@ -112,6 +112,7 @@ async def run_worker(settings: Settings) -> int:
                     worker_id(),
                     float(settings.job_lease_seconds),
                 ),
+                reranker_installed=settings.default_reranker_url is not None,
             )
             await serve(
                 deps,

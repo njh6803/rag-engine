@@ -5,6 +5,8 @@
 뜨고, 평가 작업을 넣는다. 그래서 사본은 고치기 전이나 고친 뒤의 세트 가운데 하나이고 반쯤 고친
 세트가 아니다. 같은 잠금 때문에 세트나 지식베이스의 삭제와 겹치면 차례가 선다.
 
+일정의 회차(`schedule_check`)도 같은 확인(`start_problem`)과 같은 사본(`enqueue_run`)을 쓴다.
+
 취소와 삭제는 실행 행을 잠근 채 상태를 보고 바꾼다. 도는 작업자도 결과를 쓰기 전에 같은 행을
 잠그므로, 취소한 뒤에는 결과가 더 쌓이지 않는다. 작업 행은 작업자가 도는 중이면 작업자가 닫고,
 대기 중이면 취소하는 작업 단위가 닫는다.
@@ -14,6 +16,7 @@
 기준 실행과 견준 오르내림이 붙는다(`evaluation_comparison`).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
@@ -27,11 +30,13 @@ from rag_engine.app.evaluation_comparison import (
     baseline_comparisons,
     completed_run,
 )
+from rag_engine.domain.entities import KnowledgeBase
 from rag_engine.domain.errors import ErrorCode, EvaluationInProgressError, RequestError
-from rag_engine.domain.evaluation_queries import QueryFilter
+from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter
 from rag_engine.domain.evaluation_runs import (
     ACTIVE_RUN_STATUSES,
     EvaluationRun,
+    NotStartedReason,
     QueueCounts,
     RunFilter,
     RunQuery,
@@ -42,6 +47,7 @@ from rag_engine.domain.evaluation_runs import (
     Starter,
     set_fingerprint,
 )
+from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import LockMode, Transaction, UnitOfWork
 
@@ -56,6 +62,12 @@ class Rerank(Enum):
     ON = auto()
     OFF = auto()
     SETTING = auto()
+
+    def measures(self, knowledge_base: KnowledgeBase) -> bool:
+        """이 지식베이스에서 리랭크 뒤까지 잴지."""
+        if self is Rerank.SETTING:
+            return knowledge_base.reranker_enabled
+        return self is Rerank.ON
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,52 +133,129 @@ async def start_evaluation(
         queries = await transaction.evaluation_queries.list_page(
             evaluation_set.id, QueryFilter(), None, None
         )
-        if not queries:
-            raise RequestError(ErrorCode.EVALUATION_SET_EMPTY, "평가 세트에 질의가 없다")
-        if knowledge_base.current_index_version_id is None:
-            raise RequestError(
-                ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED, "지식베이스에 현재 색인 버전이 없다"
-            )
-        rerank = (
-            knowledge_base.reranker_enabled
-            if request.rerank is Rerank.SETTING
-            else request.rerank is Rerank.ON
+        rerank = request.rerank.measures(knowledge_base)
+        problem = start_problem(
+            knowledge_base, queries, rerank=rerank, reranker_installed=reranker_installed
         )
-        if rerank and not reranker_installed:
-            raise RequestError(ErrorCode.RERANKER_NOT_INSTALLED, "설치에 리랭커 서버가 없다")
-        run_id = new_id()
-        run = EvaluationRun(
-            id=run_id,
-            eval_set_id=evaluation_set.id,
-            knowledge_base_id=knowledge_base.id,
-            status=RunStatus.QUEUED,
+        if problem is not None:
+            raise problem
+        return await enqueue_run(
+            transaction,
+            knowledge_base,
+            evaluation_set,
+            queries,
             rerank=rerank,
             started_by=request.started_by,
-            requested_at=now,
-            eval_set_name=evaluation_set.name,
-            knowledge_base_name=knowledge_base.name,
-            eval_set_modified_at=evaluation_set.modified_at,
-            eval_set_fingerprint=set_fingerprint(query.fingerprint for query in queries),
+            schedule_id=None,
+            request_id=request_id,
+            now=now,
         )
-        await transaction.evaluation_runs.add(
-            run,
-            [
-                RunQuery(
-                    id=new_id(),
-                    run_id=run_id,
-                    query_id=query.id,
-                    position=query.position,
-                    query=query.query,
-                    style=query.style,
-                    tags=query.tags,
-                    evidence=query.evidence,
-                    fingerprint=query.fingerprint,
-                )
-                for query in queries
-            ],
+
+
+def start_problem(
+    knowledge_base: KnowledgeBase,
+    queries: Sequence[EvaluationQuery],
+    *,
+    rerank: bool,
+    reranker_installed: bool,
+) -> RequestError | None:
+    """평가를 시작하지 못하게 하는 첫째 까닭. 없으면 `None`이다. 손으로 시작하는 요청은 이것을
+    올려 거절하고, 일정의 회차는 그 코드로 실패한 실행을 남긴다."""
+    if not queries:
+        return RequestError(ErrorCode.EVALUATION_SET_EMPTY, "평가 세트에 질의가 없다")
+    if knowledge_base.current_index_version_id is None:
+        return RequestError(
+            ErrorCode.KNOWLEDGE_BASE_NOT_INDEXED, "지식베이스에 현재 색인 버전이 없다"
         )
-        await transaction.jobs.enqueue_evaluation(run_id, request_id, now)
+    if rerank and not reranker_installed:
+        return RequestError(ErrorCode.RERANKER_NOT_INSTALLED, "설치에 리랭커 서버가 없다")
+    return None
+
+
+async def enqueue_run(
+    transaction: Transaction,
+    knowledge_base: KnowledgeBase,
+    evaluation_set: EvaluationSet,
+    queries: Sequence[EvaluationQuery],
+    *,
+    rerank: bool,
+    started_by: Starter,
+    schedule_id: UUID | None,
+    request_id: UUID,
+    now: datetime,
+) -> UUID:
+    """세트의 사본을 담은 대기 중인 실행과 평가 작업을 넣고 실행의 UUID를 낸다. 부르는 쪽이
+    지식베이스 행과 세트 행을 함께 읽는 잠금으로 잡고 `start_problem`을 지난 뒤에 부른다."""
+    run_id = new_id()
+    run = EvaluationRun(
+        id=run_id,
+        eval_set_id=evaluation_set.id,
+        knowledge_base_id=knowledge_base.id,
+        status=RunStatus.QUEUED,
+        rerank=rerank,
+        started_by=started_by,
+        requested_at=now,
+        eval_set_name=evaluation_set.name,
+        knowledge_base_name=knowledge_base.name,
+        eval_set_modified_at=evaluation_set.modified_at,
+        eval_set_fingerprint=set_fingerprint(query.fingerprint for query in queries),
+        schedule_id=schedule_id,
+    )
+    await transaction.evaluation_runs.add(
+        run,
+        [
+            RunQuery(
+                id=new_id(),
+                run_id=run_id,
+                query_id=query.id,
+                position=query.position,
+                query=query.query,
+                style=query.style,
+                tags=query.tags,
+                evidence=query.evidence,
+                fingerprint=query.fingerprint,
+            )
+            for query in queries
+        ],
+    )
+    await transaction.jobs.enqueue_evaluation(run_id, request_id, now)
     return run_id
+
+
+async def record_unstarted_run(
+    transaction: Transaction,
+    knowledge_base: KnowledgeBase,
+    evaluation_set: EvaluationSet,
+    *,
+    rerank: bool,
+    started_by: Starter,
+    schedule_id: UUID,
+    reason: NotStartedReason | ErrorCode,
+    now: datetime,
+) -> UUID:
+    """일정의 회차가 시작하지 못한 기록을 넣고 실행의 UUID를 낸다. 앞 평가 때문이면 `not_started`,
+    시작 확인에 걸렸으면 그 코드로 실패한 실행이다. 질의의 사본과 작업은 없고, 넣은 때를 끝난
+    때로도 적는다."""
+    skipped = isinstance(reason, NotStartedReason)
+    run = EvaluationRun(
+        id=new_id(),
+        eval_set_id=evaluation_set.id,
+        knowledge_base_id=knowledge_base.id,
+        status=RunStatus.NOT_STARTED if skipped else RunStatus.FAILED,
+        rerank=rerank,
+        started_by=started_by,
+        requested_at=now,
+        eval_set_name=evaluation_set.name,
+        knowledge_base_name=knowledge_base.name,
+        eval_set_modified_at=evaluation_set.modified_at,
+        eval_set_fingerprint=None,
+        finished_at=now,
+        failure_code=None if isinstance(reason, NotStartedReason) else reason,
+        not_started_reason=reason if isinstance(reason, NotStartedReason) else None,
+        schedule_id=schedule_id,
+    )
+    await transaction.evaluation_runs.add(run, [])
+    return run.id
 
 
 async def get_evaluation_run(unit_of_work: UnitOfWork, run_id: UUID) -> RunReport:
