@@ -33,7 +33,7 @@ new = '''                ~_has_failed_version(),
 name = "채우기만 남긴 표시도 수집 중으로 친다"
 tests = ["tests/app/test_document_notice.py::test_문서_조회는_표의_상태와_한_줄을_낸다"]
 expect = "red"
-expect_output = ["'채우기가 남긴 표시': (<OverallStatus.INGESTING"]
+expect_output = ["(<OverallStatus.INDEXED: 'indexed'>, None)}"]
 
 [[mutation.edit]]
 file = "src/rag_engine/domain/search_copy.py"
@@ -188,3 +188,25 @@ expect_output = ["At index 1 diff"]
 file = "src/rag_engine/app/await_documents.py"
 old = "return mark.failure_reason is CopyFailureReason.INVALID and not mark.changed_since_failure"
 new = "return mark.failure_reason is CopyFailureReason.INVALID"
+
+[[mutation]]
+name = "옛 '값이 잘못됨'에도 적은 때를 지금으로 적는다"
+tests = ["tests/app/test_document_waiting.py::test_옛_내용의_거절이_고쳐_넣은_뒤에_적혀도_새_내용을_거절로_끝내지_않는다[값이 잘못됨]"]
+expect = "red"
+expect_output = ["At index 1 diff: [UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = "if reason in DOCUMENT_COPY_REASONS:"
+new = "if False:"
+
+[[mutation]]
+name = "옛 '그 밖의 거절'에도 적은 때를 지금으로 적는다"
+tests = ["tests/app/test_document_waiting.py::test_옛_내용의_거절이_고쳐_넣은_뒤에_적혀도_새_내용을_거절로_끝내지_않는다[그 밖의 거절]"]
+expect = "red"
+expect_output = ["assert 21 <= 20"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = "if reason in DOCUMENT_COPY_REASONS:"
+new = "if False:"

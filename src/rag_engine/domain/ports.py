@@ -896,7 +896,8 @@ class VectorIndex(Protocol):
         self, mark: CopyMark, reason: CopyFailureReason, now: datetime
     ) -> bool:
         """그 표시에 반영하지 못한 까닭과 때를 적는다. 사본의 상태 줄을 먼저 고치는 잠금으로 잡고,
-        사본이 그 표시를 읽은 때의 것이 아니면 적지 않고 거짓이다."""
+        사본이 그 표시를 읽은 때의 것이 아니면 적지 않고 거짓이다. 그 문서만의 거절인데 표시의
+        번호가 읽은 때와 다르면, 그사이에 조각이 바뀐 것이라 까닭만 적고 적은 때는 비운다."""
         ...
 
     async def record_failure_on_all_marks(self, reason: CopyFailureReason, now: datetime) -> None:

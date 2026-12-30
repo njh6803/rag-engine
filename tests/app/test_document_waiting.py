@@ -7,9 +7,11 @@
 `test_document_notice.py`의 표가 본다.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from uuid import UUID
 
+import pytest
 import sqlalchemy as sa
 from tests.support.copy_world import CopyWorld
 from tests.support.reindex import set_chunk_tokens, start
@@ -17,10 +19,13 @@ from tests.support.search_copy import Operation
 
 from rag_engine.app.admin_queries import get_document_report
 from rag_engine.app.await_documents import WaitStatus, WaitUntil, wait_for_documents
+from rag_engine.app.reflect_marks import reflect_marks
 from rag_engine.domain.entities import CopyWaiting, DocumentNotice, OverallStatus
 from rag_engine.domain.errors import CopyFailureReason
 
 POLL_SECONDS = 1.0
+# 붙잡아 둔 요청을 기다리는 상한. 결함이 있으면 시험이 매달리지 않고 실패한다.
+HOLD_SECONDS = 60.0
 
 
 class _Clock:
@@ -62,6 +67,15 @@ async def _wait(
     )
     assert not outcome.failed
     return outcome.status, list(outcome.copy_rejected)
+
+
+def _draining_clock(world: CopyWorld) -> _Clock:
+    """자는 동안 반영 반복이 남은 표시를 모두 반영하는 시계."""
+
+    async def reflect(sleeps: int) -> None:
+        await world.drain()
+
+    return _Clock(reflect)
 
 
 async def _seen(
@@ -205,12 +219,36 @@ async def test_거절됐던_문서를_고쳐_넣으면_옛_거절로_끝내지_�
     # 거절을 적은 지 1분이 지나지 않았어도, 내용이 바뀐 표시는 바로 다시 넣어 본다.
     assert await copy_world.index("첫째.docx", "출장비는 실비로 정산한다.") == document
 
-    async def reflect(sleeps: int) -> None:
-        await copy_world.drain()
+    status, rejected = await _wait(copy_world, document, clock=_draining_clock(copy_world))
 
-    clock = _Clock(reflect)
+    assert (status, rejected) == (WaitStatus.FINISHED, [])
+    assert await _seen(copy_world, document) == (OverallStatus.INDEXED, None, [None])
 
-    status, rejected = await _wait(copy_world, document, clock=clock)
+
+@pytest.mark.parametrize(
+    "reason",
+    [CopyFailureReason.INVALID, CopyFailureReason.REJECTED],
+    ids=["값이 잘못됨", "그 밖의 거절"],
+)
+async def test_옛_내용의_거절이_고쳐_넣은_뒤에_적혀도_새_내용을_거절로_끝내지_않는다(
+    copy_world: CopyWorld, reason: CopyFailureReason
+) -> None:
+    document = await copy_world.index("첫째.docx")
+    # 한 번 반영해 컬렉션을 만든다. 그 뒤에 고쳐 넣어 다시 보낼 표시를 남긴다.
+    await copy_world.drain()
+    assert await copy_world.index("첫째.docx", "숙박비는 상한이 있다.") == document
+    copy_world.faulty.fail_document(document, reason)
+    hold = copy_world.faulty.hold(Operation.UPSERT_CHUNKS)
+    async with asyncio.timeout(HOLD_SECONDS):
+        reflecting = asyncio.create_task(reflect_marks(copy_world.deps, stopping=lambda: False))
+        await hold.entered.wait()
+        # 옛 내용을 보내는 요청이 나가 있는 동안 고쳐 넣는다. 그 뒤에 옛 거절이 적힌다.
+        assert await copy_world.index("첫째.docx", "출장비는 실비로 정산한다.") == document
+        hold.release.set()
+        await reflecting
+    copy_world.faulty.recover()
+
+    status, rejected = await _wait(copy_world, document, clock=_draining_clock(copy_world))
 
     assert (status, rejected) == (WaitStatus.FINISHED, [])
     assert await _seen(copy_world, document) == (OverallStatus.INDEXED, None, [None])

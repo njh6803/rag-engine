@@ -137,7 +137,7 @@ _LEAVE_FILL_MARKS: Final = sa.text(
     " failure_code = NULL, failed_at = NULL"
 )
 # 반영할 수 있는 표시의 조건. 쓸 수 있는 사본이 있는 버전의 것이고, 그 문서만의 거절은 적힌 뒤
-# `:retry_before`가 지났거나 그 뒤에 조각이 바뀌었다(적은 때가 비었다).
+# `:retry_before`가 지났거나 거절당한 내용을 읽은 뒤에 조각이 바뀌었다(적은 때가 비었다).
 _REFLECTABLE: Final = (
     " FROM search_copy_marks m"
     " JOIN search_copies c ON c.index_version_id = m.index_version_id"
@@ -1246,13 +1246,18 @@ class PostgresVectorIndex:
         if await self._lock_search_copy(mark.index_version_id) != mark.copy_id:
             return False
         marks = tables.search_copy_marks
+        failed_at: datetime | sa.Case[datetime | None] = now
+        if reason in DOCUMENT_COPY_REASONS:
+            # 번호가 새것이면 번호를 읽은 뒤에 조각이 바뀌었다. 거절당한 것이 지금 내용이 아닐 수
+            # 있어 `_LEAVE_MARKS`처럼 적은 때를 비운다.
+            failed_at = sa.case((marks.c.number == mark.number, now), else_=sa.null())
         await self._connection.execute(
             sa.update(marks)
             .where(
                 marks.c.document_id == mark.document_id,
                 marks.c.index_version_id == mark.index_version_id,
             )
-            .values(failure_code=reason.value, failed_at=now)
+            .values(failure_code=reason.value, failed_at=failed_at)
         )
         return True
 

@@ -101,8 +101,8 @@ class CopyMark:
 class DocumentCopyMark:
     """문서의 반영 대기 표시 하나를 화면의 문서 상태와 `ingest --wait`의 끝으로 읽을 때 보는 것.
     `left_by_chunk_change`는 조각이 바뀌어 남은 표시라는 뜻이고, `failure_reason`은 반영하지 못한
-    까닭이며 적히지 않았으면 `None`이다. `changed_since_failure`는 까닭을 적은 뒤에 조각이 바뀌어
-    아직 다시 넣어 보지 않았다는 뜻이다."""
+    까닭이며 적히지 않았으면 `None`이다. `changed_since_failure`는 거절당한 내용을 읽은 뒤에 조각이
+    바뀌어 바뀐 내용은 아직 넣어 보지 않았다는 뜻이다."""
 
     index_version_id: UUID
     left_by_chunk_change: bool
