@@ -41,6 +41,14 @@
 
 이 절을 싣는 후속 커밋의 셀프 리뷰(`05c4fbd9` 뒤의 일지 diff만): 표준 축은 지적 0건, 명세 축은 Nit 1건(위 검사 목록에 `ruff` 둘이 빠졌다)이고 고쳤다.
 
+## PR 직전 리뷰
+
+사용자가 PR을 요청해 `origin/dev`(`f8648f2e`, 그대로)를 base로 `b2497b08`까지의 커밋 둘을 봤다. CodeRabbit CLI는 이 컨테이너에 없어(`which coderabbit cr`가 아무것도 내지 않았다) `coderabbit-review` 대신 `bug-perf-review`와 내장 `/security-review`를 돌렸다.
+
+- `bug-perf-review`: 지적 0건. 참고로, `test_origin에_dev가_있으면_작업_브랜치는_dev에_견준다`의 주석도 경로 없이 "변이 표"를 근거로 든다고 알렸다. 바뀌지 않은 줄이라 고치지 않고 대기열 `push-behind-mutation-table-path-missing`의 어디로 줄에 더했다.
+- `/security-review`: 보고할 취약점 0건.
+- 이 절을 싣는 커밋은 리뷰 반영이라 전체 셀프 리뷰를 다시 돌리지 않았다(`code-review` 6단계 5).
+
 ## 회고
 
 낸 후보 1건. 승인 1, 기각 0, 넘김 0. 새 대기열 항목 1개, 회차를 더한 항목은 없다. 만료할 항목도 없다(`queue_open_rows.py`와 `--ref origin/dev` 둘 다).
@@ -49,4 +57,4 @@
 
 ## 다음
 
-- PR은 열지 않았다. 사용자가 요청하면 `chore/git-timeout-test-race`에서 `origin/dev`로 연다.
+- 사용자가 "dev로 PR 열기"라고 해 `chore/git-timeout-test-race`에서 `dev`로 PR을 연다. 병합은 요청받지 않았다.
