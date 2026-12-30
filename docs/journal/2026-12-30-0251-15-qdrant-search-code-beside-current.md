@@ -77,7 +77,7 @@ Critical과 Major가 없었고 Minor가 셋이었다.
 |---|---|---|
 | 티켓 PR을 병합하려고 `merge.md`를 Read로 열었는데 153줄 가운데 107줄까지만 받았다 | 승인: 열린 항목이 이미 처방한 사건 | `merge-md-exceeds-read-cap` 24회차 |
 | 시험을 구현과 함께 써 구현 전의 빨강을 보지 않았다(원칙 I) | 승인: 열린 항목이 이미 처방한 사건 | `surface-tests-after-implementation` 21회차(20회차는 열린 PR 335가 먼저 적었다) |
-| 셀프 리뷰를 반영하며 쓴 `vector_index.py`의 주석이, 아직 없는 "컬렉션을 지우는 코드"를 있는 것처럼 적었고 PR 직전 리뷰가 잡았다 | 승인: 이미 있는 지침(`code-review` 6단계 1)을 어겨 리뷰가 잡은 사건 | `review-fix-sentence-wrong-after-rule` 53회차 |
+| 셀프 리뷰를 반영하며 쓴 `vector_index.py`의 주석이, 아직 없는 "컬렉션을 지우는 코드"를 있는 것처럼 적었고 PR 직전 리뷰가 잡았다 | 승인: 이미 있는 지침(`code-review` 6단계 1)을 어겨 리뷰가 잡은 사건 | `review-fix-sentence-wrong-after-rule` 54회차(53회차는 PR 343이 먼저 적었다) |
 | PR 직전 리뷰에서 변이를 하나 더하고도 일지의 "22개"를 고치지 않은 채 PR을 열었다. 회고를 하다 알아채 23개로 고쳤다 | 승인: 열린 항목이 이미 처방한 사건 | `journal-counts-stale-after-late-edits` 20회차 |
 | 명세 축이 결함 둘(물러난 버전의 까닭, 버전 전환을 놓치는 두 길)을 잡았다 | 기각: 리뷰가 제 몫을 했고 시험으로 고정했다 | 일지에만 |
 | 새 SQL 때문에 `source-sync` 변이 표의 원문 한 줄이 두 번 나타났다 | 기각: 이미 있는 검사(`tools/mutate.py --check`, 커밋의 `--staged`)가 알린다 | 일지에만 |

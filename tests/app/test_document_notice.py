@@ -1,10 +1,12 @@
-"""문서의 상태 아래 한 줄(`notice`)과 지식베이스마다의 `old_settings`
-(qdrant-search 티켓 05, 명세 "문서의 상태와 한 줄", "화면: 문서 목록과 문서 화면").
+"""문서의 상태 아래 한 줄(`notice`)과 지식베이스마다의 `old_settings`, `copy_waiting`
+(qdrant-search 티켓 05와 17, 명세 "문서의 상태와 한 줄", "화면: 문서 목록과 문서 화면").
 
-문서마다 색인 상태와 조각(지금 설정의 것, 옛 설정의 것)을 적고, 문서 하나의 조회와 상태로 거른
-문서 목록이 같은 상태와 같은 한 줄을 내는지 한 표로 본다. 선례는 `test_overall_status.py`다. 티켓
-17이 이 표에 표시와 까닭이 든 줄을 더한다. 색인 상태의 조각 수는 모두 0으로 적어, 조각이 있는지와
-옛 설정의 것인지를 조각 표에서 읽는지를 함께 본다. 실제 테스트 PostgreSQL 위에서 돈다.
+문서마다 색인 상태와 조각(지금 설정의 것, 옛 설정의 것)과 반영 대기 표시(조각이 바뀌어 남은
+것인지, 채우기가 남긴 것인지, 적힌 까닭)를 적고, 문서 하나의 조회와 상태로 거른 문서 목록이 같은
+상태와 같은 한 줄을 내는지 한 표로 본다. 선례는 `test_overall_status.py`다. 색인 상태의 조각 수는
+모두 0으로 적어, 조각이 있는지와 옛 설정의 것인지를 조각 표에서 읽는지를 함께 본다. 실제 테스트
+PostgreSQL 위에서 돈다. 반영 반복을 돌려 생긴 표시로 화면의 상태를 보는 장면은
+`test_document_waiting.py`다.
 
 `missing_by_model`과, 다시 수집이 성공하면 한 줄이 사라지는 것은 재색인을 실제로 돌리는
 `test_reindex_misses.py`(검색되지 않던 문서)와 `test_reindex_failures.py`(옛 설정의 문서)가 본다.
@@ -30,6 +32,7 @@ from rag_engine.domain.entities import (
     BlockKind,
     Chunk,
     ChunkLocation,
+    CopyWaiting,
     Document,
     DocumentNotice,
     DocumentStatus,
@@ -41,7 +44,7 @@ from rag_engine.domain.entities import (
     OverallStatus,
     SkipReason,
 )
-from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.errors import CopyFailureReason, ErrorCode
 from rag_engine.domain.identifiers import new_id
 
 DIMENSIONS = 3
@@ -50,12 +53,34 @@ PENDING = IndexStateStatus.PENDING
 FAILED = IndexStateStatus.FAILED
 NEW = False
 OLD = True
+UNREACHABLE = CopyFailureReason.UNREACHABLE
+BAD_KEY = CopyFailureReason.BAD_KEY
+NO_SPACE = CopyFailureReason.NO_SPACE
+INVALID = CopyFailureReason.INVALID
+REJECTED = CopyFailureReason.REJECTED
+
+
+@dataclass(frozen=True)
+class Mark:
+    """버전 하나의 반영 대기 표시. `changed`는 조각이 바뀌어 남은 것, `filling`은 채우기가 남긴
+    것이다. 둘 다 거짓이면 색인 작업이 사본에 넣기 전에 남긴 것이다."""
+
+    version: str
+    changed: bool = True
+    filling: bool = False
+    reason: CopyFailureReason | None = None
+
+
+def filled(version: str, reason: CopyFailureReason | None = None) -> Mark:
+    """채우기만 남긴 표시."""
+    return Mark(version, changed=False, filling=True, reason=reason)
 
 
 @dataclass(frozen=True)
 class Case:
     """문서 하나. `states`는 버전의 이름(`k1`, `k1+`, `k2`)에 색인 상태를, `chunks`는 버전의 이름에
-    옛 설정의 조각인지를 짝지은 것이다. `k1+`는 첫째 지식베이스의 만드는 중인 버전이다."""
+    옛 설정의 조각인지를 짝지은 것이다. `marks`는 조각을 넣은 뒤 남길 표시다. `k1+`는 첫째
+    지식베이스의 만드는 중인 버전이다."""
 
     key: str
     group: str
@@ -64,6 +89,7 @@ class Case:
     status: DocumentStatus = DocumentStatus.PARSED
     states: tuple[tuple[str, IndexStateStatus], ...] = ()
     chunks: tuple[tuple[str, bool], ...] = ()
+    marks: tuple[Mark, ...] = ()
     deleted: bool = False
 
 
@@ -202,6 +228,207 @@ CASES = (
     ),
     Case("건너뜀", "g1", OverallStatus.SKIPPED, None, status=DocumentStatus.SKIPPED),
     Case("지움", "g1", OverallStatus.DELETED, None, deleted=True),
+    # 아래는 반영 대기 표시가 든 줄이다(티켓 17). 까닭이 없는 표시만 있으면 한 줄이 없다.
+    Case(
+        "반영 전",
+        "g1",
+        OverallStatus.INGESTING,
+        None,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(Mark("k1"),),
+    ),
+    Case(
+        "반영 전이고 닿지 않음",
+        "g1",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_UNREACHABLE,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(Mark("k1", reason=UNREACHABLE),),
+    ),
+    Case(
+        "반영 전이고 자리 없음",
+        "g1",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_NO_SPACE,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(Mark("k1", reason=NO_SPACE),),
+    ),
+    Case(
+        "반영 전이고 키가 다름",
+        "g1",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_REFUSED,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(Mark("k1", reason=BAD_KEY),),
+    ),
+    Case(
+        "반영 전이고 그 밖의 거절",
+        "g1",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_REFUSED,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(Mark("k1", reason=REJECTED),),
+    ),
+    Case(
+        "채우기가 남긴 표시",
+        "g1",
+        OverallStatus.INDEXED,
+        None,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(filled("k1"),),
+    ),
+    Case(
+        "색인 작업이 넣기 전에 남긴 표시",
+        "g1",
+        OverallStatus.INDEXED,
+        None,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(Mark("k1", changed=False),),
+    ),
+    Case(
+        "채우다 닿지 않음",
+        "g1",
+        OverallStatus.INDEXED,
+        None,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(filled("k1", UNREACHABLE),),
+    ),
+    Case(
+        "채우다 자리 없음",
+        "g1",
+        OverallStatus.INDEXED,
+        None,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(filled("k1", NO_SPACE),),
+    ),
+    Case(
+        "채우다 값이 거절",
+        "g1",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_REFUSED,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(filled("k1", INVALID),),
+    ),
+    Case(
+        "채우다 그 밖의 거절",
+        "g1",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_REFUSED,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(filled("k1", REJECTED),),
+    ),
+    Case(
+        "채우기가 이어받은 처음 넣은 문서",
+        "g1",
+        OverallStatus.INGESTING,
+        None,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", NEW),),
+        marks=(Mark("k1", filling=True),),
+    ),
+    # 다시 수집하는 중이라 이미 '수집 중'인 문서는 채우기가 남긴 표시의 까닭도 말한다.
+    Case(
+        "다시 수집 중 채우기 표시의 까닭",
+        "g1",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_UNREACHABLE,
+        states=(("k1", PENDING),),
+        chunks=(("k1", NEW),),
+        marks=(filled("k1", UNREACHABLE),),
+    ),
+    Case(
+        "작업 대기 중이면 까닭을 말하지 않음",
+        "g1",
+        OverallStatus.WAITING,
+        DocumentNotice.OLD_SETTINGS,
+        status=DocumentStatus.RECEIVED,
+        chunks=(("k1", OLD),),
+        marks=(Mark("k1", reason=UNREACHABLE),),
+    ),
+    Case(
+        "반영을 기다리는 옛 설정",
+        "g1",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_UNREACHABLE,
+        states=(("k1", INDEXED),),
+        chunks=(("k1", OLD),),
+        marks=(Mark("k1", reason=UNREACHABLE),),
+    ),
+    Case(
+        "실패가 반영 대기보다 먼저",
+        "g2",
+        OverallStatus.FAILED,
+        DocumentNotice.NOT_SEARCHABLE,
+        states=(("k1", INDEXED), ("k2", FAILED)),
+        chunks=(("k1", NEW),),
+        marks=(Mark("k1", reason=UNREACHABLE),),
+    ),
+    Case(
+        "실패하고 반영 대기이며 조각이 남음",
+        "g2",
+        OverallStatus.FAILED,
+        DocumentNotice.STILL_SEARCHABLE,
+        states=(("k1", INDEXED), ("k2", FAILED)),
+        chunks=(("k1", NEW), ("k2", NEW)),
+        marks=(Mark("k1", reason=UNREACHABLE),),
+    ),
+    Case(
+        "만드는 중인 버전의 표시",
+        "g1",
+        OverallStatus.INDEXED,
+        None,
+        states=(("k1", INDEXED), ("k1+", INDEXED)),
+        chunks=(("k1", NEW), ("k1+", NEW)),
+        marks=(Mark("k1+", reason=INVALID),),
+    ),
+    Case(
+        "건너뛴 문서의 표시",
+        "g1",
+        OverallStatus.SKIPPED,
+        None,
+        status=DocumentStatus.SKIPPED,
+        marks=(Mark("k1", reason=UNREACHABLE),),
+    ),
+    # 지식베이스마다 까닭이 다르면 대시보드가 고르는 차례(닿지 못함, 키가 다름, 자리가 없음, 그 밖의
+    # 거절)로 하나를 고른다.
+    Case(
+        "닿지 않음이 거절보다 먼저",
+        "g2",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_UNREACHABLE,
+        states=(("k1", INDEXED), ("k2", INDEXED)),
+        chunks=(("k1", NEW), ("k2", NEW)),
+        marks=(Mark("k1", reason=REJECTED), Mark("k2", reason=UNREACHABLE)),
+    ),
+    Case(
+        "키가 다름이 자리 없음보다 먼저",
+        "g2",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_REFUSED,
+        states=(("k1", INDEXED), ("k2", INDEXED)),
+        chunks=(("k1", NEW), ("k2", NEW)),
+        marks=(Mark("k1", reason=NO_SPACE), Mark("k2", reason=BAD_KEY)),
+    ),
+    Case(
+        "자리 없음이 그 밖의 거절보다 먼저",
+        "g2",
+        OverallStatus.INGESTING,
+        DocumentNotice.WAITING_NO_SPACE,
+        states=(("k1", INDEXED), ("k2", INDEXED)),
+        chunks=(("k1", NEW), ("k2", NEW)),
+        marks=(Mark("k1", reason=INVALID), Mark("k2", reason=NO_SPACE)),
+    ),
 )
 
 
@@ -258,6 +485,27 @@ async def _seed(engine: AsyncEngine) -> tuple[PostgresUnitOfWork, dict[str, UUID
                 if old:
                     old_chunks.append((document.id, version.id))
     async with engine.begin() as connection:
+        # 조각을 넣으면 표시가 남으므로, 표의 줄이 정한 표시만 남긴다.
+        await connection.execute(sa.text("DELETE FROM search_copy_marks"))
+        for case in CASES:
+            for mark in case.marks:
+                await connection.execute(
+                    sa.text(
+                        "INSERT INTO search_copy_marks (document_id, index_version_id,"
+                        " left_by_filling, left_by_chunk_change, first_marked_at,"
+                        " failure_code, failed_at) VALUES (:document, :version, :filling,"
+                        " :changed, :now, :reason, :failed_at)"
+                    ),
+                    {
+                        "document": ids[case.key],
+                        "version": versions[mark.version].id,
+                        "filling": mark.filling,
+                        "changed": mark.changed,
+                        "now": NOW,
+                        "reason": None if mark.reason is None else mark.reason.value,
+                        "failed_at": None if mark.reason is None else NOW,
+                    },
+                )
         for document_id, version_id in old_chunks:
             await connection.execute(
                 sa.text(
@@ -325,7 +573,7 @@ async def test_상태로_거른_목록은_문서마다_같은_한_줄을_낸다(
         group=None,
         source=None,
         key=None,
-        limit=50,
+        limit=100,
         after=None,
     )
 
@@ -360,6 +608,8 @@ NOTICE_AFTER_K1_MODEL_CHANGE: dict[str, DocumentNotice | None] = {
     "실패 지금 설정의 조각": None,
     "두 쪽 다 지금 조각이 남은 실패": None,
     "파일을 못 읽었지만 조각이 남음": None,
+    "작업 대기 중이면 까닭을 말하지 않음": None,
+    "실패하고 반영 대기이며 조각이 남음": None,
 }
 
 
@@ -385,3 +635,34 @@ async def test_모델이_바뀐_지식베이스에_기대는_검색된다는_한
         ("k1", IndexVersionStatus.BUILDING, False),
         ("k2", IndexVersionStatus.CURRENT, False),
     ]
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        pytest.param("성공", [None, None], id="표시 없음"),
+        pytest.param("반영 전", [CopyWaiting.QUEUED, None], id="까닭 없는 표시"),
+        pytest.param("반영 전이고 닿지 않음", [CopyWaiting.UNREACHABLE, None], id="닿지 않음"),
+        pytest.param("반영 전이고 키가 다름", [CopyWaiting.BAD_KEY, None], id="키가 다름"),
+        pytest.param("반영 전이고 자리 없음", [CopyWaiting.NO_SPACE, None], id="자리 없음"),
+        pytest.param("반영 전이고 그 밖의 거절", [CopyWaiting.REJECTED, None], id="그 밖의 거절"),
+        # 값이 잘못됨은 그 밖의 거절로 함께 알린다.
+        pytest.param("채우다 값이 거절", [CopyWaiting.REJECTED, None], id="값이 잘못됨"),
+        pytest.param("채우다 닿지 않음", [None, None], id="상태에 치지 않는 표시"),
+        pytest.param(
+            "다시 수집 중 채우기 표시의 까닭",
+            [CopyWaiting.UNREACHABLE, None],
+            id="수집 중이면 채우기 표시의 까닭",
+        ),
+        # 만드는 중인 버전의 표시는 상태를 바꾸지 않지만 그 버전 칸에는 낸다.
+        pytest.param("만드는 중인 버전의 표시", [None, CopyWaiting.REJECTED], id="만드는 중"),
+    ],
+)
+async def test_지식베이스마다_사본_반영을_기다리는_까닭을_낸다(
+    engine: AsyncEngine, key: str, expected: list[CopyWaiting | None]
+) -> None:
+    unit_of_work, ids = await _seed(engine)
+
+    report = await get_document_report(unit_of_work, ids[key])
+
+    assert [index.copy_waiting for index in report.indexes] == expected

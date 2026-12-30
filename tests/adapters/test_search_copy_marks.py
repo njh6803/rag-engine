@@ -366,6 +366,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "list_copy_chunks",
         "list_copy_failure_reasons",
         "list_copy_targets",
+        "list_document_marks",
         "list_marked_documents",
         "list_pending_versions",
         "list_reflectable_marks",

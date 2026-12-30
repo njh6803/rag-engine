@@ -13,7 +13,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.domain.entities import CandidateScan, SearchFilter
-from rag_engine.domain.errors import CopyFailureReason
+from rag_engine.domain.errors import DOCUMENT_COPY_REASONS, CopyFailureReason
 
 # 사본의 형식 버전. 컬렉션의 이름 짓는 법, 칸의 이름, 낱말 번호를 얻는 법, BM25의 식과 상수, 평균
 # 길이, 찾기 색인의 종류가 모두 든다. 올리면 재색인 없이 사본만 다시 채운다. 올려야 하는데 올리지
@@ -129,3 +129,24 @@ def choose_copy_block(
     if CopyFailureReason.NO_SPACE in reasons:
         return CopyBlock.NO_SPACE
     return CopyBlock.REJECTED if reasons else None
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentCopyMark:
+    """문서의 반영 대기 표시 하나를 화면의 문서 상태와 `ingest --wait`의 끝으로 읽을 때 보는 것.
+    `left_by_chunk_change`는 조각이 바뀌어 남은 표시라는 뜻이고, `failure_reason`은 반영하지 못한
+    까닭이며 적히지 않았으면 `None`이다. `changed_since_failure`는 거절당한 내용을 읽은 뒤에 조각이
+    바뀌어 바뀐 내용은 아직 넣어 보지 않았다는 뜻이다."""
+
+    index_version_id: UUID
+    left_by_chunk_change: bool
+    failure_reason: CopyFailureReason | None
+    changed_since_failure: bool
+
+    @property
+    def keeps_document_ingesting(self) -> bool:
+        """검색이 보는 버전의 이 표시가 색인이 성공한 문서를 '수집 중'으로 보이게 한다. 채우기와
+        색인 작업이 사본에 넣기 전에 새로 남긴 표시는, 그 문서만의 거절이 적히지 않았으면 치지
+        않는다(명세 "문서의 상태와 한 줄"). 같은 규칙을 SQL로 옮긴 것이 문서 목록의 상태
+        거르기(`adapters/postgres/overall_status.py`)다."""
+        return self.left_by_chunk_change or self.failure_reason in DOCUMENT_COPY_REASONS

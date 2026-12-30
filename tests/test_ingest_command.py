@@ -6,6 +6,7 @@
 데이터베이스를 도는 작업자를 스레드로 띄운다.
 """
 
+import os
 import threading
 import time
 from collections.abc import Generator
@@ -17,14 +18,17 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+from tests.support.copy_world import drain_database, drop_database_collections
 from tests.support.docx_files import docx_bytes
 from tests.support.tei_server import serve_stub
 from tests.support.tei_stub import TeiStub
+from tools.run_checks import TEST_QDRANT_API_KEY_ENV, TEST_QDRANT_URL_ENV
 
 from rag_engine.adapters import ingest_command
 from rag_engine.adapters.log_format import request_id_var
 from rag_engine.adapters.postgres.engine import run_in_selector_loop
 from rag_engine.adapters.settings import load_settings
+from rag_engine.app.await_documents import WaitResult, WaitStatus
 from rag_engine.app.ingest import IngestRequest, IngestResult
 from rag_engine.domain.ports import BlobStore, UnitOfWork
 from rag_engine.main import main
@@ -47,10 +51,15 @@ WAIT_LIMIT = ["--timeout", str(WAIT_ROWS_SECONDS)]
 @pytest.fixture
 def ingest_database_url(
     seeded_command_environment: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> str:
+) -> Generator[str]:
     """기본 레코드가 든 데이터베이스의 주소. 원본 저장 폴더는 시험의 임시 폴더로 바꾼다."""
     monkeypatch.setenv("RAG_DATA_DIR", str(tmp_path / "data"))
-    return seeded_command_environment
+    yield seeded_command_environment
+    drop_database_collections(
+        seeded_command_environment,
+        os.environ.get(TEST_QDRANT_URL_ENV),
+        os.environ.get(TEST_QDRANT_API_KEY_ENV),
+    )
 
 
 @pytest.fixture
@@ -116,6 +125,13 @@ def _background_worker() -> Generator[None]:
     def work() -> None:
         while not stop.is_set():
             run_in_selector_loop(run_once_with_settings(settings))
+            run_in_selector_loop(
+                drain_database(
+                    settings.database_url,
+                    os.environ[TEST_QDRANT_URL_ENV],
+                    os.environ[TEST_QDRANT_API_KEY_ENV],
+                )
+            )
             stop.wait(WORKER_PAUSE_SECONDS)
 
     thread = threading.Thread(target=work, daemon=True)
@@ -399,6 +415,27 @@ def test_wait는_색인이_실패한_문서가_있으면_종료_코드_1과_실�
     error = capsys.readouterr().err
     assert "깨진.docx" in error
     assert "parse_failed" in error
+
+
+def test_wait는_Qdrant가_값을_거절한_문서를_알리고_종료_코드_1이다(
+    ingest_database_url: str,
+    docs: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # 거절당한 문서를 고르는 판정은 `tests/app/test_document_waiting.py`가 본다. 여기서는 명령이 그
+    # 결과를 알리는 것만 본다.
+    async def rejected(
+        unit_of_work: UnitOfWork, document_ids: list[UUID], **_: object
+    ) -> WaitResult:
+        return WaitResult(WaitStatus.FINISHED, (), (document_ids[0],))
+
+    monkeypatch.setattr(ingest_command, "wait_for_documents", rejected)
+
+    code = _run([str(docs), "--wait", *WAIT_LIMIT])
+
+    assert code == 1, f"종료 코드가 {code}이다(거절당한 문서가 있으면 1)"
+    assert "실패\ta.docx\tqdrant_rejected" in capsys.readouterr().err
 
 
 def test_timeout이_지나면_종료_코드_2다(

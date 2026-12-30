@@ -38,6 +38,7 @@ const DOCUMENTS = [
         old_settings: false,
         missing_by_model: false,
         model_changed: false,
+        copy_waiting: null,
       },
     ],
   }),
@@ -265,6 +266,9 @@ const NOTICE_DOCUMENTS = (
     ["용역 대가 산정 기준.hwp", "failed", "old_settings"],
     ["수의계약 업무 처리 요령.hwp", "failed", "still_searchable"],
     ["1998년 시설 관리 규정.hwp", "failed", "not_searchable"],
+    ["설비 점검 주기표.pdf", "ingesting", "waiting_unreachable"],
+    ["신규 장비 도입 검토.docx", "ingesting", "waiting_no_space"],
+    ["외주 용역 관리 지침.pdf", "ingesting", "waiting_refused"],
   ] as const
 ).map(([title, overall_status, notice], index) =>
   documentRow({
@@ -278,7 +282,10 @@ const NOTICE_DOCUMENTS = (
   }),
 );
 
-/** 상태 아래의 한 줄. "옛 설정으로 검색 중"은 성공과 수집 중 배지 아래에도 선다. 좁은 폭에서는 짧은 글이다. */
+/**
+ * 상태 아래의 한 줄. "옛 설정으로 검색 중"은 성공과 수집 중 배지 아래에도 선다. Qdrant를 기다리는 셋은 수집 중 배지 아래에 선다.
+ * 좁은 폭에서는 짧은 글이다.
+ */
 export const Notices: Story = {
   args: { documents: NOTICE_DOCUMENTS },
   play: async ({ canvasElement }) => {
@@ -286,5 +293,8 @@ export const Notices: Story = {
     await expect(within(table).getAllByText("옛 설정으로 검색 중")).toHaveLength(3);
     await expect(within(table).getByText("검색은 그대로 됩니다")).toBeTruthy();
     await expect(within(table).getByText("검색되지 않습니다")).toBeTruthy();
+    await expect(within(table).getByText("Qdrant가 돌아오기를 기다립니다")).toBeTruthy();
+    await expect(within(table).getByText("Qdrant에 자리가 나기를 기다립니다")).toBeTruthy();
+    await expect(within(table).getByText("Qdrant가 다시 받기를 기다립니다")).toBeTruthy();
   },
 };

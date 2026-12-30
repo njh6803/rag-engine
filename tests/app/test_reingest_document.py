@@ -10,6 +10,7 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from tests.support.copy_world import CopyWorld
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import FailingRunner
 from tests.support.pdf_files import PdfPage, pdf_bytes, text_block
@@ -93,11 +94,13 @@ async def test_실패한_문서는_세대가_오르고_받은_상태로_돌아�
 
 async def test_다시_수집한_뒤_작업자가_돌면_문서가_색인되고_새_작업은_succeeded다(
     pipeline: Pipeline,
+    copy_world: CopyWorld,
 ) -> None:
     document_id = await _fail(pipeline)
     await _reingest(pipeline, document_id)
 
     assert await _work(pipeline) == 1
+    await copy_world.drain()
 
     report = await _report(pipeline, document_id)
     assert report.overall_status is OverallStatus.INDEXED
@@ -127,7 +130,7 @@ async def test_건너뛴_문서는_받은_상태로_돌아가고_건너뜀_사�
     assert await pipeline.job_statuses(ingested.document_id) == ["succeeded", "queued"]
 
 
-async def test_색인_상태만_실패한_문서도_받는다(pipeline: Pipeline) -> None:
+async def test_색인_상태만_실패한_문서도_받는다(pipeline: Pipeline, copy_world: CopyWorld) -> None:
     """문서 행은 `parsed`인데 버전 하나의 색인이 실패해 화면이 `failed`로 보이는 문서다."""
     ingested = await pipeline.ingest(휴가)
     await _work(pipeline)
@@ -145,6 +148,7 @@ async def test_색인_상태만_실패한_문서도_받는다(pipeline: Pipeline
 
     assert (await _report(pipeline, ingested.document_id)).overall_status is OverallStatus.WAITING
     assert await _work(pipeline) == 1
+    await copy_world.drain()
     assert (await _report(pipeline, ingested.document_id)).overall_status is OverallStatus.INDEXED
 
 

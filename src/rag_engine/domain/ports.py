@@ -145,6 +145,7 @@ from rag_engine.domain.search_copy import (
     CopyMark,
     CopyQuery,
     CopyTarget,
+    DocumentCopyMark,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
@@ -880,6 +881,13 @@ class VectorIndex(Protocol):
         `list_marked_documents`와 같다."""
         ...
 
+    async def list_document_marks(
+        self, document_ids: Collection[UUID]
+    ) -> dict[UUID, list[DocumentCopyMark]]:
+        """그 문서들의 반영 대기 표시를 문서마다 모두 낸다. 표시가 없는 문서는 키가 없다. 사본을 쓸
+        수 있는지와 버전이 살아 있는지는 보지 않는다(화면의 문서 상태와 `ingest --wait`)."""
+        ...
+
     async def delete_mark(self, mark: CopyMark, written: Collection[tuple[UUID, datetime]]) -> bool:
         """반영을 마친 표시를 지운다. 사본의 상태 줄을 먼저 고치는 잠금으로 잡고, 사본이 그대로이고
         표시의 번호가 그대로이며 조각 표의 (그룹, 갱신일)이 모두 `written`에 들 때만 지운다.
@@ -890,7 +898,8 @@ class VectorIndex(Protocol):
         self, mark: CopyMark, reason: CopyFailureReason, now: datetime
     ) -> bool:
         """그 표시에 반영하지 못한 까닭과 때를 적는다. 사본의 상태 줄을 먼저 고치는 잠금으로 잡고,
-        사본이 그 표시를 읽은 때의 것이 아니면 적지 않고 거짓이다."""
+        사본이 그 표시를 읽은 때의 것이 아니면 적지 않고 거짓이다. 그 문서만의 거절인데 표시의
+        번호가 읽은 때와 다르면, 그사이에 조각이 바뀐 것이라 까닭만 적고 적은 때는 비운다."""
         ...
 
     async def record_failure_on_all_marks(self, reason: CopyFailureReason, now: datetime) -> None:
