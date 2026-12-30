@@ -8,7 +8,6 @@ from collections.abc import AsyncIterator
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import event
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rag_engine.adapters.postgres.copy_locks import PostgresCopyLocks
@@ -117,5 +116,5 @@ async def test_잠금을_쥔_접속이_끊기면_풀린다(engine: AsyncEngine) 
     await _wait_until_released(engine)
     async with locks.try_hold(document) as again:
         assert again
-    with pytest.raises(DBAPIError):
-        await holding.__aexit__(None, None, None)
+    # 블록을 나가며 풀지 못해도 올리지 않는다.
+    await holding.__aexit__(None, None, None)

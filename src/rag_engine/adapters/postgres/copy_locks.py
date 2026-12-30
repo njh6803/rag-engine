@@ -12,7 +12,10 @@ from typing import Final
 from uuid import UUID
 
 import sqlalchemy as sa
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from rag_engine.adapters.postgres.error_translation import translate, translated
 
 # 사본 잠금의 묶음 번호.
 _COPY_LOCK_GROUP: Final = 0x52414704
@@ -28,7 +31,7 @@ class PostgresCopyLocks:
 
     @asynccontextmanager
     async def try_hold(self, document_id: UUID) -> AsyncGenerator[bool]:
-        async with self._engine.connect() as connection:
+        async with translated(), self._engine.connect() as connection:
             # 잠금을 쥐는 동안 트랜잭션을 열어 두지 않는다.
             await connection.execution_options(isolation_level="AUTOCOMMIT")
             key = _key(document_id)
@@ -55,12 +58,16 @@ async def _locked(connection: AsyncConnection, key: int) -> bool:
 
 async def _unlock(connection: AsyncConnection, key: int) -> None:
     """풀지 못한 연결은 닫는다. 되돌려 쓰면 아무도 모르는 잠금이 남아 그 문서가 영영 반영되지
-    않는다."""
+    않는다. 일시 오류로 풀지 못한 것은 올리지 않는다. 연결을 닫으면 잠금이 풀리고, 올리면 본문이
+    마친 일의 보고를 덮는다."""
     released = False
     try:
         released = bool(
             await connection.scalar(sa.select(sa.func.pg_advisory_unlock(_COPY_LOCK_GROUP, key)))
         )
+    except DBAPIError as error:
+        if translate(error) is None:
+            raise
     finally:
         if not released:
             await connection.invalidate()

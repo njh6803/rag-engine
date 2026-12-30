@@ -123,8 +123,9 @@ class _FailureLog:
         # 버전과 상관없는 까닭은 컬렉션의 목록을 읽지 못한 것이다.
         if report.compared:
             self._own.pop((None, None), None)
-        # 자리가 없음은 조각을 넣은 때에만 풀린 것으로 본다.
-        answered = bool(report.sent or report.created) and not report.resting
+        # 검색 저장소가 답했으면 풀린 것으로 본다. 자리가 없음은 조각을 넣은 때에만 풀린 것으로
+        # 본다.
+        answered = bool(report.sent or report.created or report.compared) and not report.resting
         if answered and (
             self._shared is not CopyFailureReason.NO_SPACE or SentRequest.UPSERT in report.sent
         ):

@@ -6,6 +6,7 @@
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
@@ -17,6 +18,8 @@ from tests.support.docx_files import docx_bytes
 from tests.support.search_copy import Operation
 from tests.support.search_copy_marks import Mark, all_marks
 
+from rag_engine.adapters.postgres.copy_locks import PostgresCopyLocks
+from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.app.copy_cycle import Comparison, run_copy_cycle
 from rag_engine.app.delete_source import request_source_deletion
 from rag_engine.app.ingest import IngestRequest, ingest_document
@@ -373,3 +376,21 @@ async def test_넣은_값이_조각_표와_다르면_번호가_같아도_표시�
     await first
 
     assert document in await _marks(copy_world)
+
+
+async def test_사본_잠금의_연결에_닿지_못하면_남은_문서를_두고_쉰다(copy_world: CopyWorld) -> None:
+    await _filled_world(copy_world, *(f"{number}.docx" for number in range(6)))
+    unreachable = create_engine("postgresql://user:secret@127.0.0.1:1/nothing?connect_timeout=2")
+
+    try:
+        report = await run_copy_cycle(
+            replace(copy_world.deps, locks=PostgresCopyLocks(unreachable)),
+            comparison=Comparison.NOT_DUE,
+            stopping=_no,
+        )
+    finally:
+        await unreachable.dispose()
+
+    assert report.resting
+    # 함께 도는 넷이 한 번씩만 해 보고 멈춘다.
+    assert len(report.errors) <= 4

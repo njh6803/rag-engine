@@ -76,7 +76,7 @@ async def find_lost_copies(deps: CopyDeps) -> CopyReport:
     for target in targets:
         if target.collection_created_at is None or target.copy_id in existing:
             continue
-        report += await start_fill(deps, target.index_version_id, replaces=target.copy_id)
+        report += await guarded(start_fill(deps, target.index_version_id, replaces=target.copy_id))
     return report
 
 

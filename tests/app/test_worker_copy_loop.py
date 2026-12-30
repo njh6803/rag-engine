@@ -84,6 +84,12 @@ def _attempted(
     return check
 
 
+def _listed_again(copy_world: CopyWorld) -> Callable[[], Awaitable[bool]]:
+    """지금부터 컬렉션의 목록을 두 번 더 읽으려 했는지 보는 조건."""
+    done = copy_world.faulty.attempts.count(Operation.LIST_COLLECTIONS)
+    return _attempted(copy_world, Operation.LIST_COLLECTIONS, done + 2)
+
+
 class _SilentListener:
     async def run(self, on_notify: Callable[[], None], ready: asyncio.Event) -> None:
         ready.set()
@@ -243,17 +249,32 @@ async def test_목록을_다시_읽은_뒤에_또_읽지_못하면_까닭을_다
     await copy_world.drain()
     copy_world.faulty.fail(CopyFailureReason.REJECTED, Operation.LIST_COLLECTIONS)
 
-    def listed_after(times: int) -> Callable[[], Awaitable[bool]]:
-        start = copy_world.faulty.attempts.count(Operation.LIST_COLLECTIONS)
-        return _attempted(copy_world, Operation.LIST_COLLECTIONS, start + times)
-
     with caplog.at_level(logging.INFO, logger=LOGGER):
         async with _looping(copy_world):
-            await _until(listed_after(2))
+            await _until(_listed_again(copy_world))
             copy_world.faulty.recover()
-            await _until(listed_after(2))
+            await _until(_listed_again(copy_world))
             copy_world.faulty.fail(CopyFailureReason.REJECTED, Operation.LIST_COLLECTIONS)
-            await _until(listed_after(2))
+            await _until(_listed_again(copy_world))
 
     failed = [line["reason"] for line in _lines(caplog) if line["event"] == "copy_failed"]
     assert failed == ["rejected", "rejected"]
+
+
+async def test_목록을_읽어_돌아온_것을_안_뒤의_장애는_다시_남긴다(
+    copy_world: CopyWorld, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(copy_loop, "_COMPARE_EVERY_SECONDS", 0.0)
+    await copy_world.drain()
+    copy_world.faulty.fail(CopyFailureReason.UNREACHABLE)
+
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        async with _looping(copy_world):
+            await _until(_listed_again(copy_world))
+            copy_world.faulty.recover()
+            await _until(_listed_again(copy_world))
+            copy_world.faulty.fail(CopyFailureReason.UNREACHABLE)
+            await _until(_listed_again(copy_world))
+
+    failed = [line["reason"] for line in _lines(caplog) if line["event"] == "copy_failed"]
+    assert failed == ["unreachable", "unreachable"]

@@ -12,12 +12,13 @@ from uuid import UUID
 import httpx
 import sqlalchemy as sa
 from tests.support.copy_world import CopyWorld, copied, copy_state
+from tests.support.interleaving import FailingCommitUnitOfWork
 from tests.support.search_copy import FaultySearchCopy, Operation
 from tests.support.search_copy_marks import all_marks, marked
 
 from rag_engine.app.copy_cycle import Comparison, run_copy_cycle
 from rag_engine.app.copy_report import CopyReport
-from rag_engine.app.fill_copies import start_fill
+from rag_engine.app.fill_copies import find_lost_copies, start_fill
 from rag_engine.domain.errors import CopyFailureReason
 from rag_engine.domain.search_copy import SEARCH_COPY_FORMAT_VERSION
 
@@ -357,3 +358,20 @@ class _BrokenCreation(FaultySearchCopy):
 
     async def create_collection(self, copy_id: UUID, dimensions: int) -> None:
         raise RuntimeError("시험용 예외")
+
+
+async def test_잃은_사본_하나를_다시_시작하지_못해도_앞서_시작한_것은_보고한다(
+    copy_world: CopyWorld,
+) -> None:
+    group = await copy_world.pipeline.add_group("영업")
+    await copy_world.pipeline.add_knowledge_base("영업", group)
+    await copy_world.drain()
+    for copy_id in await copy_world.qdrant.list_collections():
+        await copy_world.qdrant.delete_collection(copy_id)
+    # 첫 작업 단위는 사본의 줄을 읽고, 둘째와 셋째가 채우기를 하나씩 시작한다.
+    failing = FailingCommitUnitOfWork(copy_world.pipeline.unit_of_work, fail_on=3)
+
+    report = await find_lost_copies(replace(copy_world.deps, unit_of_work=failing))
+
+    assert len(report.started) == 1
+    assert len(report.errors) == 1
