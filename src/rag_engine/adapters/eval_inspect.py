@@ -61,9 +61,7 @@ def emit(text: str, stream: TextIO) -> None:
 def _check_and_inspect(
     prepared: PreparedEvaluation, query_list: str, evidence_id: str
 ) -> Inspection | None:
-    problems = run_in_selector_loop(
-        check_ready(prepared.environment.database_url, prepared.eval_set)
-    )
+    problems = run_in_selector_loop(check_ready(prepared.environment, prepared.eval_set))
     if problems:
         report_problems(problems)
         return None
