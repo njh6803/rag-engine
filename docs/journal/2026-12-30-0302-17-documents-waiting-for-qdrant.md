@@ -69,21 +69,99 @@ Critical·Major 없음.
 - `pnpm -C web verify`가 통과했고(2336개), 문서 화면과 목록의 사진 56장이 정답과 같다. 로컬에서 `documents.e2e.ts`와 `group-kb.e2e.ts`의 4개가 통과했다.
 - 티켓 16(평가 도구가 Qdrant를 채움)보다 먼저 병합되므로, 16은 `eval_index.py`의 `until=WaitUntil.INDEXED`와 그 주석을 맞춰야 한다.
 
+## 이어받은 클라우드 세션: dev 병합과 PR 직전 리뷰 · 2026-12-30
+
+- `origin/dev`의 `f8648f2e`(#335, #333)까지 병합했다(`7195cb35`). 충돌은 없었다. 계약 파일과 화면의 API 코드를 다시 만들어도 차이가 없었고, 형제 겹침 검사에는 번호 겹침이 없었다. 열린 PR #337(티켓 15)이 `vector_index.py`, `entities.py`, `ports.py`, `search_copy.py`, `test_search_copy_marks.py`, probes README를 함께 고쳤다.
+- 병합한 상태에서 `tools/run_checks.py`를 돌렸다. test-db, test-qdrant, check-ticket, check-notes, zizmor, lint-imports, check-instructions, check-type-escapes, run-hooks, pyright는 통과했다. pytest는 약 8분을 돌던 중에 세션을 마치느라 멈췄다. 그래서 병합한 상태의 전체 pytest는 확인하지 못했고, ruff와 `pnpm -C web verify`는 병합 뒤에 돌리지 않았다.
+- `/security-review`: 높음과 중간 등급의 지적이 없었다.
+- `bug-perf-review`: 기준 `f8648f2e`, Critical·Major는 없고 Minor 3건이다. 함수를 부르지 않고 코드를 읽었다고 보고했다. 도구 호출 예산을 넘겨 시험, 스토리와 사진, 생성 파일, 프로브, 일지, `core`·`admin` 명세의 한 줄 수정은 따라가지 않았다.
+
+### 지적과 판정
+
+1. 옛 내용의 거절이 새 내용에 적힌다(`adapters/postgres/vector_index.py`의 `record_mark_failure`). 유효하며 아래 시험으로 재현했다. 고치지 않았다.
+   - 반영 반복이 옛 조각을 보내는 동안 문서를 고쳐 넣으면 표시 번호가 새것이 된다. 그 뒤 옛 요청이 '값이 잘못됨'으로 끝나면, 번호를 보지 않고 까닭을 적은 때를 지금으로 적는다. 그러면 `ingest --wait`가 넣어 본 적 없는 새 내용을 `qdrant_rejected`로 끝내고, 다시 넣기도 1분 밀린다. `_LEAVE_MARKS`의 주석과 명세 "반영 대기 표시"의 설명이 이 경우에는 맞지 않는다.
+   - 고치려던 방향: 적으려는 까닭이 그 문서만의 것(`_OWN_REASONS`)이면 `failed_at`을 `CASE WHEN number = mark.number THEN now ELSE NULL END`로 적는다. 까닭은 지금처럼 적고, 공통 까닭은 그대로 둔다. `domain/ports.py`의 `record_mark_failure` 독스트링과 명세의 거절 설명에도 한 문장을 더한다.
+2. `app/await_documents.py`의 `_poll`이 남은 문서마다 여러 번 질의한다. Qdrant가 멈추면 남은 문서가 줄지 않아 되풀이가 길어진다. 시간은 재지 않았다. 이 PR에서는 고치지 않고 PR 본문의 남긴 위험에 적자는 것이 이 세션의 판단이다.
+3. 업그레이드 원고의 "이미 '성공'인 문서는 그대로입니다"에 빠진 경우가 있다. 올리기 전에 바뀌었지만 아직 사본에 들어가지 못한 문서는 올리면 '수집 중'이 된다. `v0.1.0-rc.7`에 마이그레이션 0016이 든 것은 `git ls-tree`로 봤고, 그 판이 표시를 남기는지는 확인하지 않았다. 아직 고치지 않았다. 원고에 더하려던 문장은 "올리기 전에 바뀌었는데 아직 검색 사본에 들어가지 못한 문서도 들어갈 때까지 '수집 중'입니다"이다.
+
+### 지적 1을 재현하는 시험
+
+커밋에서 뺐다. 고치기 전에는 실패해서 커밋 검사를 지나지 못하기 때문이다. 손으로 돌리니 거절된 문서 목록에 그 문서가 들어 있어 실패했다. 아래 diff를 `git apply`로 넣고, `compose.test.yml` 머리 주석의 환경 변수 셋을 준 뒤 `uv run pytest -q tests/app/test_document_waiting.py -k 옛_내용의_거절`로 돌린다.
+
+```diff
+diff --git a/tests/app/test_document_waiting.py b/tests/app/test_document_waiting.py
+index 2a3a40c2..4ab07353 100644
+--- a/tests/app/test_document_waiting.py
++++ b/tests/app/test_document_waiting.py
+@@ -7,6 +7,7 @@
+ `test_document_notice.py`의 표가 본다.
+ """
+ 
++import asyncio
+ from collections.abc import Awaitable, Callable
+ from uuid import UUID
+ 
+@@ -17,10 +18,13 @@ from tests.support.search_copy import Operation
+ 
+ from rag_engine.app.admin_queries import get_document_report
+ from rag_engine.app.await_documents import WaitStatus, WaitUntil, wait_for_documents
++from rag_engine.app.reflect_marks import reflect_marks
+ from rag_engine.domain.entities import CopyWaiting, DocumentNotice, OverallStatus
+ from rag_engine.domain.errors import CopyFailureReason
+ 
+ POLL_SECONDS = 1.0
++# 붙잡아 둔 요청을 기다리는 상한. 결함이 있으면 시험이 매달리지 않고 실패한다.
++HOLD_SECONDS = 60.0
+ 
+ 
+ class _Clock:
+@@ -216,6 +220,33 @@ async def test_거절됐던_문서를_고쳐_넣으면_옛_거절로_끝내지_
+     assert await _seen(copy_world, document) == (OverallStatus.INDEXED, None, [None])
+ 
+ 
++async def test_옛_내용의_거절이_고쳐_넣은_뒤에_적혀도_새_내용을_거절로_끝내지_않는다(
++    copy_world: CopyWorld,
++) -> None:
++    document = await copy_world.index("첫째.docx")
++    # 한 번 반영해 컬렉션을 만든다. 그 뒤에 고쳐 넣어 다시 보낼 표시를 남긴다.
++    await copy_world.drain()
++    assert await copy_world.index("첫째.docx", "숙박비는 상한이 있다.") == document
++    copy_world.faulty.fail_document(document, CopyFailureReason.INVALID)
++    hold = copy_world.faulty.hold(Operation.UPSERT_CHUNKS)
++    async with asyncio.timeout(HOLD_SECONDS):
++        reflecting = asyncio.create_task(reflect_marks(copy_world.deps, stopping=lambda: False))
++        await hold.entered.wait()
++        # 옛 내용을 보내는 요청이 나가 있는 동안 고쳐 넣는다. 그 뒤에 옛 거절이 적힌다.
++        assert await copy_world.index("첫째.docx", "출장비는 실비로 정산한다.") == document
++        hold.release.set()
++        await reflecting
++    copy_world.faulty.recover()
++
++    async def reflect(sleeps: int) -> None:
++        await copy_world.drain()
++
++    status, rejected = await _wait(copy_world, document, clock=_Clock(reflect))
++
++    assert (status, rejected) == (WaitStatus.FINISHED, [])
++    assert await _seen(copy_world, document) == (OverallStatus.INDEXED, None, [None])
++
++
+ async def test_만드는_중인_버전의_표시는_기다리지_않는다(copy_world: CopyWorld) -> None:
+     document = await copy_world.index("규정.docx")
+     await copy_world.drain()
+```
+
 ## 다음
 
-계정을 옮기느라 여기서 멈췄다. 새 작업을 멈추고 이어받을 수 있게 정리하라는 사용자의 지시를 다른 세션이 전해 왔다. PR은 열지 않았고 병합하지 않았다.
-
-### 한 일
-
-- 티켓 17의 구현, 셀프 리뷰 두 축과 그 반영, 시험과 변이 표, 1만 건 목록의 시간 재기, 로컬 e2e(`documents.e2e.ts`, `group-kb.e2e.ts`), 티켓의 `done` 표시까지 커밋해 `feature/17-show-documents-waiting-for-qdrant`에 올렸다.
-- 티켓은 `done`이지만 아직 병합되지 않았다.
+이 세션을 연 세션이, 사용자가 이 세션을 "저장한 뒤 보관하기"로 정했다고 알려 왔다. PR은 열지 않았고 병합하지 않았다. 티켓 파일은 `done`이지만 아직 병합되지 않았다.
 
 ### 남은 일
 
-1. `dev`의 `48162e23`(#332)까지는 병합했다(`2099cc4e`). 병합한 상태에서는 ruff, pyright, lint-imports, 형제 겹침 검사와 관련 시험 102개만 돌렸고 전체 pytest는 돌리지 않았다. PR을 열기 전에 `git fetch origin dev`로 새 커밋을 본다. 열린 PR #333(`README.md`)과 #335(`openapi.json`, `domain/ports.py`, 화면의 `openapi.ts`)가 같은 파일을 고쳤으니, 먼저 병합됐으면 충돌을 맞추고 계약 파일과 API 코드를 다시 만든다.
-2. 대상이 `dev`인 PR을 연다. 제목은 `feat!: Qdrant를 기다리는 문서를 '수집 중'으로 보이고 넣기 명령이 반영까지 기다린다 (qdrant-search 17)`이다.
-3. PR 직전 리뷰(`/security-review`와 `bug-perf-review`)를 돌린다. 클라우드 세션에는 CodeRabbit CLI가 없다.
-4. CI가 초록이면 병합한다. 처음 지시문의 요청 범위는 "PR과 병합까지"다.
+1. 위 diff를 넣어 시험이 실패하는 것을 보고, 지적 1을 고친다. 지적 3의 원고 문장도 고친다. 이 수정은 어느 리뷰도 보지 않는 것이 된다.
+2. `git fetch origin` 뒤 `dev`의 새 커밋을 합친다. PR #337이 먼저 병합됐으면 겹치는 파일의 충돌을 맞추고 계약 파일과 API 코드를 다시 만든다.
+3. 전체 pytest, ruff, `pnpm -C web verify`를 확인한다. 전체 pytest는 코드를 고친 커밋의 pre-commit이 돈다.
+4. 대상이 `dev`인 PR을 연다. 제목은 `feat!: Qdrant를 기다리는 문서를 '수집 중'으로 보이고 넣기 명령이 반영까지 기다린다 (qdrant-search 17)`이다.
+5. CI가 초록이면 병합한다. 이번 세션의 지시문은 요청 범위를 "PR과 병합까지"로 하고 병합은 사용자에게 먼저 묻는다고 적었다.
 
 ### PR 본문에 담을 것
 
@@ -100,20 +178,13 @@ Critical·Major 없음.
   - `tests/app/test_reingest_document.py`: `test_다시_수집한_뒤_작업자가_돌면_문서가_색인되고_새_작업은_succeeded다`, `test_색인_상태만_실패한_문서도_받는다`
   - `tests/app/test_final_failure.py`: `test_장면_8_되돌린_내용의_조각이_검색되면_임베딩이_끝내_실패해도_성공으로_보인다`, `test_되돌린_문서의_작업자가_번번이_죽어도_지금_내용의_조각이_있으면_성공으로_보인다`, `test_실패가_된_문서는_다시_수집이_받고_고장을_풀면_성공이_된다`, `test_실패가_된_가져온_문서가_internal_error면_모두_다시_읽기만_다시_넣는다`
   - `tests/test_ingest_command.py`의 작업자 픽스처(`test_wait는_작업자가_색인을_마치면_종료_코드_0이다`, `test_wait는_앞서_넣은_작업이_도는_문서가_unchanged여도_그_작업을_기다린다`)
-
-### PR 직전 리뷰에 밀 주장
-
-나열 밖도 잰다.
-
-- `vector_index.py`: "적혀 있던 까닭은 둔다. 그 문서만의 거절이면 적은 때만 비운다. 바뀐 내용은 아직 넣어 본 적이 없어, 1분을 기다리지 않고 다시 넣고 `ingest --wait`도 옛 거절로 끝내지 않는다."
-- `admin_queries.py`: "표시는 색인 상태를 읽은 뒤에 읽는다. 먼저 읽으면 그사이 색인 작업이 커밋해, 색인은 성공인데 표시가 없는 것('성공')으로 잠깐 보인다. 목록이 문서마다 묻지 않게 한 번에 읽는다."
-- `docs/release-notes/upgrade/documents-waiting-for-qdrant.md`의 문장 전부.
-- 셀프 리뷰 뒤에 바꾼 코드(`WaitUntil`, 표시를 한 쪽 단위로 읽는 `_document_reports`, `isReflecting`)는 셀프 리뷰가 보지 않았다.
+- 남긴 위험에 더할 것: `ingest --wait`는 반영을 기다리는 동안 남은 문서마다 1초 간격으로 질의를 되풀이한다(위 지적 2).
+- 체크리스트의 PR 직전 리뷰: CodeRabbit CLI 대신 `/security-review`(지적 없음)와 `bug-perf-review`(Minor 3)를 돌렸다. 이 리뷰들은 그 뒤의 수정을 보지 않았다.
 
 ### 이어받는 세션의 시작 프롬프트
 
 ```
-git fetch origin 뒤 git switch feature/17-show-documents-waiting-for-qdrant 로 가서 docs/journal/2026-12-30-0302-17-documents-waiting-for-qdrant.md 의 "다음"을 읽고 이어서 한다. 티켓은 .scratch/qdrant-search/issues/17-show-documents-waiting-for-qdrant.md 다. 구현과 셀프 리뷰는 끝났고, 남은 것은 dev 병합, PR, PR 직전 리뷰, CI, 병합이다. 요청 범위는 PR과 병합까지다.
+git fetch origin 뒤 git switch feature/17-show-documents-waiting-for-qdrant 로 가서 docs/journal/2026-12-30-0302-17-documents-waiting-for-qdrant.md 의 "다음"을 읽고 이어서 한다. 티켓은 .scratch/qdrant-search/issues/17-show-documents-waiting-for-qdrant.md 다. PR 직전 리뷰까지 돌았고, 남은 것은 리뷰 지적 1과 3의 수정, dev 병합, PR, CI, 병합이다. 요청 범위는 PR과 병합까지이고 병합은 사용자에게 먼저 묻는다.
 ```
 
 ### 답을 기다리던 질문
