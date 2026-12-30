@@ -70,6 +70,9 @@
 - [PR 346](https://github.com/njh6803/rag-engine/pull/346)을 dev로 열었다. 커밋 `38e5bb8d`의 pre-commit이 모두 통과했고(전체 pytest 1899.2초), 그 뒤 dev(`9b445813`)를 충돌 없이 합쳐 관련 시험 246개와 린트, 타입 검사를 다시 돌렸다.
 - 머리 `2e800411`에서 CI가 모두 통과했고 claude-review는 지적이 없었다.
 - CodeRabbit의 첫 요청은 무료 리뷰 한도에 걸려 리뷰가 없었다("Next included review available in 35 minutes"). 이 PR이 받은 리뷰는 그 전에 없었으므로 한도는 다른 PR이 썼다. 이 일지를 실은 커밋을 푸시하고 한도가 풀린 뒤 다시 부른다.
+- 일지를 실은 머리 `18e4bd94`의 CI에서 `python`이 시험 하나로 실패했다(10,491개 통과). `tests/app/test_backup_worker.py`의 `test_기한보다_오래_도는_백업도_끊긴_것으로_닫히지_않고_다_된다`이고, 0.3초짜리 작업 기한을 실제 시계로 잰다. 그 커밋은 일지와 대기열만 바꿨고 앞 머리에서는 통과했다. 로컬에서 11번(다섯 번은 조용할 때, 여섯 번은 CPU를 바쁘게 하고) 돌려 모두 통과해 재현하지 못했다. 부하에서만 실패하는 시간 시험은 고치지 않고 일지에만 적기로 한 종류라(대기열 `server-test-readtimeout-under-load`) 실패한 잡만 다시 돌렸고 통과했다.
+- CodeRabbit은 둘째 요청도 무료 한도에 걸려 리뷰하지 않았다("59 minutes"). 한도 때문에 받은 리뷰가 없으므로 PR 직전 리뷰 둘로 갈음하고 셋째 요청은 하지 않는다.
+- 병합 직전에 dev가 셋 앞서(PR 341, 344, 347) 충돌 없이 합쳤다. PR 344도 설치 안내를 고쳤지만 다른 절이다.
 
 ## 회고
 
@@ -85,6 +88,6 @@
 
 ## 다음
 
-- CodeRabbit을 다시 부른 결과를 보고 PR 346을 dev에 병합한다(`next-session` `merge.md`).
+- CI가 초록이면 PR 346을 dev에 병합한다(`next-session` `merge.md`).
 - 이 변경은 `qdrant-search`가 끝난 뒤 여는 출시 PR보다 먼저 dev에 들어가야 한다.
 - `.claude/skills/`에 옮겨 온 스킬 옆에 원본(`mattpocock/skills`)의 라이선스 글을 두는 일은 하지 않았다. 할지는 사용자가 정한다.
