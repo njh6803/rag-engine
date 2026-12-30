@@ -68,3 +68,54 @@ Critical·Major 없음.
 - 고친 뒤 `tests/app`, `tests/server`, `tests/adapters/test_search_copy_marks.py`, `tests/test_ingest_command.py`를 다시 돌려 3066개가 통과했다. ruff, pyright, lint-imports도 깨끗하다. 전체 pytest는 커밋의 pre-commit이 돈다.
 - `pnpm -C web verify`가 통과했고(2336개), 문서 화면과 목록의 사진 56장이 정답과 같다. 로컬에서 `documents.e2e.ts`와 `group-kb.e2e.ts`의 4개가 통과했다.
 - 티켓 16(평가 도구가 Qdrant를 채움)보다 먼저 병합되므로, 16은 `eval_index.py`의 `until=WaitUntil.INDEXED`와 그 주석을 맞춰야 한다.
+
+## 다음
+
+계정을 옮기느라 여기서 멈췄다. 새 작업을 멈추고 이어받을 수 있게 정리하라는 사용자의 지시를 다른 세션이 전해 왔다. PR은 열지 않았고 병합하지 않았다.
+
+### 한 일
+
+- 티켓 17의 구현, 셀프 리뷰 두 축과 그 반영, 시험과 변이 표, 1만 건 목록의 시간 재기, 로컬 e2e(`documents.e2e.ts`, `group-kb.e2e.ts`), 티켓의 `done` 표시까지 커밋해 `feature/17-show-documents-waiting-for-qdrant`에 올렸다.
+- 티켓은 `done`이지만 아직 병합되지 않았다.
+
+### 남은 일
+
+1. `dev`의 `48162e23`(#332)까지는 병합했다(`2099cc4e`). 병합한 상태에서는 ruff, pyright, lint-imports, 형제 겹침 검사와 관련 시험 102개만 돌렸고 전체 pytest는 돌리지 않았다. PR을 열기 전에 `git fetch origin dev`로 새 커밋을 본다. 열린 PR #333(`README.md`)과 #335(`openapi.json`, `domain/ports.py`, 화면의 `openapi.ts`)가 같은 파일을 고쳤으니, 먼저 병합됐으면 충돌을 맞추고 계약 파일과 API 코드를 다시 만든다.
+2. 대상이 `dev`인 PR을 연다. 제목은 `feat!: Qdrant를 기다리는 문서를 '수집 중'으로 보이고 넣기 명령이 반영까지 기다린다 (qdrant-search 17)`이다.
+3. PR 직전 리뷰(`/security-review`와 `bug-perf-review`)를 돌린다. 클라우드 세션에는 CodeRabbit CLI가 없다.
+4. CI가 초록이면 병합한다. 처음 지시문의 요청 범위는 "PR과 병합까지"다.
+
+### PR 본문에 담을 것
+
+- 검색은 티켓 18이 병합되기 전에는 PostgreSQL이 하므로 '수집 중'인 문서도 검색에 나올 수 있다.
+- 계약 영향: `overall_status`의 `indexed`가 검색 사본 반영까지를 말하게 바뀐다. `notice`의 `waiting_unreachable`, `waiting_no_space`, `waiting_refused`와 `indexes[].copy_waiting`을 더했다. 검색 도구와 수집 API는 바뀌지 않는다.
+  1. 정식 릴리스에 실렸는가: 아니다. 릴리스는 `v0.1.0-rc.1`~`rc.7`뿐이다.
+  2. 정식 릴리스에 실린 호출의 결과가 달라지는가: 정식 릴리스가 없다.
+  3. 출시 후보에 나간 칸인가: `overall_status`가 나갔다. 업그레이드 원고를 싣고 제목에 느낌표를 붙인다.
+  4. 공개된 git 태그보다 높은 세 자리 번호의 이미지 태그: 없음(2026-12-30에 확인. 병합할 때 다시 본다).
+- 남긴 위험: 위 "남긴 것"의 명세 4와 5, 그리고 티켓 16이 `eval_index.py`의 `until=WaitUntil.INDEXED`와 그 주석을 맞춰야 한다는 것.
+- 그림에 없던 글의 화면: `web/apps/admin/visual/snapshots/`의 `organisms-documentheader--waiting-{unreachable,no-space,refused}-1280-light.png`와 `organisms-documenttable--notices-1280-light.png`를 본문에 싣는다.
+- 준비 줄을 더한 기존 시험(단언은 그대로):
+  - `tests/app/test_await_documents.py`: `test_작업이_끝나_색인되면_실패_없이_돌아온다`, `test_이미_끝난_문서는_잠들지_않고_돌아온다`, `test_앞서_넣은_작업이_도는_문서를_다시_넣어_unchanged여도_그_작업을_기다린다`, `test_넣은_작업이_failed로_끝나도_뒤_작업이_색인하면_실패가_아니다`
+  - `tests/app/test_reingest_document.py`: `test_다시_수집한_뒤_작업자가_돌면_문서가_색인되고_새_작업은_succeeded다`, `test_색인_상태만_실패한_문서도_받는다`
+  - `tests/app/test_final_failure.py`: `test_장면_8_되돌린_내용의_조각이_검색되면_임베딩이_끝내_실패해도_성공으로_보인다`, `test_되돌린_문서의_작업자가_번번이_죽어도_지금_내용의_조각이_있으면_성공으로_보인다`, `test_실패가_된_문서는_다시_수집이_받고_고장을_풀면_성공이_된다`, `test_실패가_된_가져온_문서가_internal_error면_모두_다시_읽기만_다시_넣는다`
+  - `tests/test_ingest_command.py`의 작업자 픽스처(`test_wait는_작업자가_색인을_마치면_종료_코드_0이다`, `test_wait는_앞서_넣은_작업이_도는_문서가_unchanged여도_그_작업을_기다린다`)
+
+### PR 직전 리뷰에 밀 주장
+
+나열 밖도 잰다.
+
+- `vector_index.py`: "적혀 있던 까닭은 둔다. 그 문서만의 거절이면 적은 때만 비운다. 바뀐 내용은 아직 넣어 본 적이 없어, 1분을 기다리지 않고 다시 넣고 `ingest --wait`도 옛 거절로 끝내지 않는다."
+- `admin_queries.py`: "표시는 색인 상태를 읽은 뒤에 읽는다. 먼저 읽으면 그사이 색인 작업이 커밋해, 색인은 성공인데 표시가 없는 것('성공')으로 잠깐 보인다. 목록이 문서마다 묻지 않게 한 번에 읽는다."
+- `docs/release-notes/upgrade/documents-waiting-for-qdrant.md`의 문장 전부.
+- 셀프 리뷰 뒤에 바꾼 코드(`WaitUntil`, 표시를 한 쪽 단위로 읽는 `_document_reports`, `isReflecting`)는 셀프 리뷰가 보지 않았다.
+
+### 이어받는 세션의 시작 프롬프트
+
+```
+git fetch origin 뒤 git switch feature/17-show-documents-waiting-for-qdrant 로 가서 docs/journal/2026-12-30-0302-17-documents-waiting-for-qdrant.md 의 "다음"을 읽고 이어서 한다. 티켓은 .scratch/qdrant-search/issues/17-show-documents-waiting-for-qdrant.md 다. 구현과 셀프 리뷰는 끝났고, 남은 것은 dev 병합, PR, PR 직전 리뷰, CI, 병합이다. 요청 범위는 PR과 병합까지다.
+```
+
+### 답을 기다리던 질문
+
+없다.
