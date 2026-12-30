@@ -23,6 +23,7 @@ from tests.support.evaluation_run_world import (
     Query,
     Rerank,
     Reranking,
+    document_only,
     index_both,
     index_file,
     make_set,
@@ -41,6 +42,7 @@ from tests.support.pipeline import BACKOFF_BASE_SECONDS, LEASE_SECONDS, Pipeline
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.app.admin_knowledge_bases import get_knowledge_base_detail
 from rag_engine.app.eval_metrics import aggregate
+from rag_engine.app.evaluation_runs import get_evaluation_run
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.domain.entities import EVALUATION_JOB_KINDS, IndexVersion
 from rag_engine.domain.errors import ErrorCode, PermanentFailure, TransientFailure
@@ -104,6 +106,11 @@ async def test_평가를_끝까지_돌려_설정과_결과와_지표를_남긴�
     assert run.metrics.styles["sentence"]["fused"].queries == 1
     assert sorted(run.metrics.tags) == ["휴가"]
     assert run.metrics.tags["휴가"]["fused"].queries == 1
+    # 꼬리표가 없는 질의는 따로 묶는다.
+    assert run.metrics.untagged["fused"] == aggregate(
+        [query.result.scores["fused"] for query in queries if query.result and not query.tags]
+    )
+    assert run.metrics.untagged["fused"].queries == 1
     # 요약은 질의마다 저장한 재료에서 다시 계산한 값과 같다.
     results = [(query, query.result) for query in queries if query.result]
     for stage, metrics in run.metrics.stages.items():
@@ -731,3 +738,19 @@ async def test_종료_신호로_되돌린_평가는_뒤에_줄_선_평가보다_
     await process_until_stopped(pipeline, await pipeline.claim())
 
     assert (await pipeline.claim()).evaluation_run_id == first
+
+
+async def test_평가할_수_없는_질의의_문서만_적은_근거는_세지_않는다(pipeline: Pipeline) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(
+        pipeline,
+        Query("연차 휴가", (document_only(LEAVE_KEY),)),
+        Query("삭제할 문서", (document_only(TRAVEL_KEY),)),
+    )
+    run_id = await start(pipeline, set_id)
+    await pipeline.delete(TRAVEL_KEY)
+
+    await run_queued(pipeline)
+
+    report = await get_evaluation_run(pipeline.unit_of_work, run_id)
+    assert (report.document_only_evidence_count, report.has_document_only_evidence) == (1, True)

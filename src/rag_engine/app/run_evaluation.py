@@ -571,8 +571,8 @@ async def _min_score_scores(
 
 
 def _metrics(queries: Sequence[RunQuery], filtered: Mapping[UUID, QueryScore]) -> RunMetrics:
-    """잰 질의의 단계별 지표를 전체, 문체마다, 꼬리표마다 낸다. 평가할 수 없는 질의는 세지
-    않는다."""
+    """잰 질의의 단계별 지표를 전체, 문체마다, 꼬리표마다, 꼬리표 없는 것끼리 낸다. 평가할 수
+    없는 질의는 세지 않는다."""
     measured = [
         (query, with_filtered(query.result, filtered.get(query.id)))
         for query in queries
@@ -592,4 +592,5 @@ def _metrics(queries: Sequence[RunQuery], filtered: Mapping[UUID, QueryScore]) -
         stages=stage_metrics([result for _, result in measured]),
         styles={style: stages for style, stages in by_style.items() if stages},
         tags={tag: stage_metrics(tagged[tag]) for tag in sorted(tagged)},
+        untagged=stage_metrics([result for query, result in measured if not query.tags]),
     )

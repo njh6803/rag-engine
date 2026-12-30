@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { EvaluationRun } from "../../api/evaluations/runs";
 import { FAST_INTERVAL_MS, SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
 import { serveEvaluationRuns } from "../../testing/evaluationRunServer";
-import { aRun, aStage, atLocal } from "../../testing/evaluationRuns";
+import { aFinishedRun, aRun, atLocal } from "../../testing/evaluationRuns";
 import { serveEvaluations } from "../../testing/evaluationServer";
 import { aSetDetail, coverageOf } from "../../testing/evaluations";
 import { aKnowledgeBaseId, anEvaluationId } from "../../testing/ids";
@@ -97,7 +97,7 @@ describe("도는 중", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
-    expect(screen.getByText("평가가 끝났습니다")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "요약 숫자" })).toBeTruthy();
   });
 
   test("취소가 실패한 뒤 확인 창을 다시 열면 앞의 실패 알림이 없다", async () => {
@@ -294,26 +294,11 @@ describe("멈춘 평가", () => {
     );
   });
 
-  test("끝난 평가는 평가가 끝났다는 글과 마지막 단계의 적중률@5와 MRR만 보이고 30초마다 읽는다", async () => {
+  test("끝난 평가는 30초마다 읽는다", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const server = open(
-      aRun("끝", {
-        status: "completed",
-        progress: { measured: 310, total: 310 },
-        finished_at: atLocal(12, 23, 10, 33),
-        metrics: {
-          stages: { fused: aStage(0.8, 0.7), rerank: aStage(0.915, 0.792) },
-          styles: {},
-          tags: {},
-        },
-      }),
-    );
+    const server = open(aFinishedRun());
 
-    await heading();
-    expect(screen.getByText("평가가 끝났습니다")).toBeTruthy();
-    expect(document.body.textContent).toContain("0.915");
-    expect(document.body.textContent).toContain("0.792");
-    expect(document.body.textContent).not.toContain("0.800");
+    await screen.findByRole("region", { name: "요약 숫자" });
     const first = server.runReads();
     await act(() => vi.advanceTimersByTimeAsync(FAST_INTERVAL_MS));
     expect(server.runReads()).toBe(first);

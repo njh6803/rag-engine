@@ -112,6 +112,7 @@ def test_평가를_시작하면_202이고_대기_중인_실행과_앞선_수를_
     assert first["requested_at"] == "2026-12-09T08:32:00Z"
     assert (first["started_at"], first["settings"], first["metrics"]) == (None, None, None)
     assert first["has_document_only_evidence"] is True
+    assert first["document_only_evidence_count"] == 2
     assert first["queue"] == {"waiting_ahead": 0, "running": []}
     assert second["queue"] == {"waiting_ahead": 1, "running": []}
     assert _body(_call(world, "GET", f"{RUNS}/{first['id']}")) == first

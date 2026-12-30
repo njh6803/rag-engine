@@ -7,8 +7,9 @@ import { Progress } from "@rag-engine/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { EvaluationPair } from "../../api/evaluations/runs";
-import { deltaText, stageName } from "../../format/evaluationRuns";
+import { stageName } from "../../format/evaluationRuns";
 import { count, monthDayTime } from "../../format/time";
+import { Delta } from "../molecules/Delta";
 import { ProgressTrack } from "../molecules/ProgressTrack";
 import { RunBadge } from "../molecules/RunBadge";
 
@@ -24,37 +25,6 @@ interface EvaluationResultsViewProps {
   /** 기준 실행으로 정하는 요청이 가는 중이다. */
   readonly pending: boolean;
   readonly onSetBaseline: (runId: string) => void;
-}
-
-const ARROWS = {
-  up: { words: "기준보다 오름 ", color: "text-success", path: "m5 12 7-7 7 7 M12 19V5" },
-  down: { words: "기준보다 내림 ", color: "text-danger", path: "M12 5v14 M19 12l-7 7-7-7" },
-  same: { words: "기준과 같음 ", color: "text-text-muted", path: "M5 12h14" },
-} as const;
-
-function Delta({ delta }: { readonly delta: number }) {
-  const { direction, text } = deltaText(delta);
-  const { words, color, path } = ARROWS[direction];
-  return (
-    <span className={`inline-flex items-center gap-1 font-mono text-small ${color}`}>
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <path d={path} vectorEffect="non-scaling-stroke" />
-      </svg>
-      <span className="sr-only">{words}</span>
-      {text}
-    </span>
-  );
 }
 
 function Metric({

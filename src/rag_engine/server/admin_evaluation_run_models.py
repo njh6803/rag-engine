@@ -109,6 +109,10 @@ class RunMetricsResponse(BaseModel):
     stages: dict[str, StageMetricsResponse] = Field(description="전체 질의의 단계별 지표")
     styles: dict[str, dict[str, StageMetricsResponse]] = Field(description="문체마다의 단계별 지표")
     tags: dict[str, dict[str, StageMetricsResponse]] = Field(description="꼬리표마다의 단계별 지표")
+    untagged: dict[str, StageMetricsResponse] = Field(
+        description="꼬리표가 없는 질의의 단계별 지표. 그런 질의가 없거나 이 칸이 생기기 전에 끝난 "
+        "실행은 비어 있다"
+    )
 
 
 class StageDeltaResponse(BaseModel):
@@ -263,6 +267,7 @@ class EvaluationRunResponse(BaseModel):
                 stages=_stages(metrics.stages),
                 styles={style: _stages(found) for style, found in metrics.styles.items()},
                 tags={tag: _stages(found) for tag, found in metrics.tags.items()},
+                untagged=_stages(metrics.untagged),
             ),
             is_baseline=run.is_baseline,
             baseline_comparison=None
@@ -342,6 +347,17 @@ class EvaluationRunDetailResponse(EvaluationRunResponse):
     has_document_only_evidence: bool = Field(
         description="문서만 적은 기대 근거가 섞였는지. 그런 근거는 적중률이 후하게 나온다"
     )
+    query_tags: list[str] = Field(
+        description="질의 사본에 쓰인 꼬리표(겹침 없이 이름 순). 끝까지 돌지 않은 실행은 비어 있다"
+    )
+    document_only_evidence_count: int = Field(
+        description="문서만 적은 기대 근거의 수. 평가할 수 없는 질의의 것은 세지 않는다"
+    )
+    missed_by_cause: dict[str, int] = Field(
+        description="놓친 질의의 수를 떨어진 곳(`no_matching_chunk`, `not_in_candidates`, "
+        "`lost_in_fusion`, `lost_in_rerank`)마다 센 것. 놓친 질의가 없는 곳은 없다. 끝까지 돌지 "
+        "않은 실행은 비어 있다"
+    )
     evaluation_set_changed: bool | None = Field(
         description="지금 평가 세트의 지문이 시작할 때와 다른지. 문체와 꼬리표의 수정은 지문을 "
         "바꾸지 않는다. 지문을 적지 않은 실행은 null"
@@ -370,6 +386,9 @@ class EvaluationRunDetailResponse(EvaluationRunResponse):
                 ],
             ),
             has_document_only_evidence=report.has_document_only_evidence,
+            document_only_evidence_count=report.document_only_evidence_count,
+            query_tags=list(report.query_tags),
+            missed_by_cause={cause.value: count for cause, count in report.missed_by_cause.items()},
         )
 
 
@@ -424,6 +443,11 @@ class EvaluationRunQueryResponse(BaseModel):
     tags: list[str] = Field(description="꼬리표")
     outcome: RunOutcome = Field(description="찾았는지, 놓쳤는지, 평가할 수 없었는지")
     miss_cause: MissCause | None = Field(description="놓친 질의의 떨어진 곳. 그 밖에는 null")
+    first_ranks: dict[str, int | None] = Field(
+        description="단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 "
+        "처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 "
+        "비어 있다"
+    )
     evidence: list[RunEvidenceResponse] = Field(description="시작할 때의 기대 근거")
 
     @staticmethod
@@ -441,6 +465,7 @@ class EvaluationRunQueryResponse(BaseModel):
             tags=list(query.tags),
             outcome=result.outcome,
             miss_cause=result.miss_cause,
+            first_ranks={stage: score.first_rank for stage, score in result.scores.items()},
             evidence=[
                 RunEvidenceResponse.of(
                     item, view.document_id_of(item.source, item.key), problems.get(index)

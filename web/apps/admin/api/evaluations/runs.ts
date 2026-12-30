@@ -4,6 +4,7 @@
 
 import type { components } from "@rag-engine/api-client";
 import { failureOf, unreachable } from "../failure";
+import { PAGE_SIZE, type Pages } from "./index";
 import { adminClient } from "../session";
 
 /** 짝 목록의 한 줄. 최근에 끝난 실행의 지표와 지금 도는 평가를 싣는다. */
@@ -18,6 +19,11 @@ export type RunQueue = components["schemas"]["RunQueueResponse"];
 export type StartBody = components["schemas"]["StartEvaluationRequest"];
 export type EvaluationOptions = components["schemas"]["EvaluationOptionsResponse"];
 export type EvaluationBlocker = components["schemas"]["EvaluationBlockerResponse"];
+export type StageMetrics = components["schemas"]["StageMetricsResponse"];
+/** 끝난 실행의 질의 하나. 조각의 글은 싣지 않는다. */
+export type RunQuery = components["schemas"]["EvaluationRunQueryResponse"];
+export type RunOutcome = components["schemas"]["RunOutcome"];
+export type MissCause = components["schemas"]["MissCause"];
 export type RunsToDelete = components["schemas"]["EvaluationRunsToDeleteResponse"];
 
 /** 설치의 평가에 관한 값. 리랭커 서버가 있는지, 지금 도는 것과 기다리는 것의 수다. */
@@ -114,4 +120,66 @@ export async function setEvaluationBaseline(id: string): Promise<EvaluationRun> 
     throw failureOf(response.status, error);
   }
   return data;
+}
+
+/** 끝난 실행의 질의를 거르는 조건. 거르지 않는 칸은 null 이다. */
+export interface RunQueryFilter {
+  readonly outcome: RunOutcome | null;
+  readonly style: "sentence" | "keyword" | null;
+  readonly tag: string | null;
+  readonly untagged: boolean;
+  readonly missCause: MissCause | null;
+}
+
+async function readRunQueryPage(
+  runId: string,
+  filter: RunQueryFilter,
+  after: string | undefined,
+  limit: number,
+): Promise<readonly RunQuery[]> {
+  const { outcome, style, tag, untagged, missCause } = filter;
+  const { data, error, response } = await adminClient()
+    .GET("/api/v1/admin/evaluation-runs/{run_id}/queries", {
+      params: {
+        path: { run_id: runId },
+        query: {
+          limit,
+          ...(outcome === null ? {} : { outcome }),
+          ...(style === null ? {} : { style }),
+          ...(tag === null ? {} : { tag }),
+          ...(untagged ? { untagged } : {}),
+          ...(missCause === null ? {} : { miss_cause: missCause }),
+          ...(after === undefined ? {} : { after }),
+        },
+      },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data.evaluation_run_queries;
+}
+
+/** 거른 질의의 첫 줄부터 `pages` 쪽까지. 마지막 쪽은 한 줄을 더 읽어 남은 것이 있는지 안다. */
+export async function readEvaluationRunQueries(
+  runId: string,
+  filter: RunQueryFilter,
+  pages: number,
+): Promise<Pages<RunQuery>> {
+  const rows: RunQuery[] = [];
+  for (let page = 1; ; page += 1) {
+    const last = page >= pages;
+    const found = await readRunQueryPage(
+      runId,
+      filter,
+      rows.at(-1)?.id,
+      last ? PAGE_SIZE + 1 : PAGE_SIZE,
+    );
+    rows.push(...found.slice(0, PAGE_SIZE));
+    if (last || found.length < PAGE_SIZE) {
+      return { rows, hasMore: found.length > PAGE_SIZE };
+    }
+  }
 }

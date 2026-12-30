@@ -86,11 +86,13 @@ class RunSettings:
 @dataclass(frozen=True, slots=True)
 class RunMetrics:
     """완료된 실행의 지표 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`와 참고 단계
-    `MIN_SCORE_STAGE`이고, 잰 질의가 없는 줄은 들지 않는다."""
+    `MIN_SCORE_STAGE`이고, 잰 질의가 없는 줄은 들지 않는다. `untagged`는 꼬리표가 하나도 없는
+    질의의 단계별 지표다. 이 칸이 생기기 전에 끝난 실행의 요약에는 없어 비어 있다."""
 
     stages: Mapping[str, StageMetrics]
     styles: Mapping[str, Mapping[str, StageMetrics]]
     tags: Mapping[str, Mapping[str, StageMetrics]]
+    untagged: Mapping[str, StageMetrics] = field(default_factory=dict[str, StageMetrics])
 
 
 class RunOutcome(StrEnum):

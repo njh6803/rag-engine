@@ -1,6 +1,6 @@
 // 평가를 시작하고 지켜보는 화면 시험의 가짜 서버(MSW 처리기). 평가 세트의 처리기(`serveEvaluations`) 뒤에 부른다. 짝의
-// 목록과 하나, 설치의 평가 값, 실행의 시작과 읽기와 취소, 기준 정하기에 답하고, 화면이 보낸 쓰기 요청을 `calls` 에 남긴다.
-// 실행은 값으로 들고 취소와 기준 정하기가 그 값을 서버처럼 바꾼다.
+// 목록과 하나, 설치의 평가 값, 실행의 시작과 읽기와 취소, 기준 정하기, 끝난 실행의 질의 목록에 답하고, 화면이 보낸 쓰기 요청을
+// `calls` 에 남긴다. 실행은 값으로 들고 취소와 기준 정하기가 그 값을 서버처럼 바꾼다.
 
 import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
@@ -9,6 +9,7 @@ import type {
   EvaluationPair,
   EvaluationPairDetail,
   EvaluationRun,
+  RunQuery,
 } from "../api/evaluations/runs";
 import { aPairDetail, aRun, atLocal } from "./evaluationRuns";
 import { api, network, problem } from "./network";
@@ -20,6 +21,8 @@ export interface RunScene {
   readonly pairDetails?: readonly EvaluationPairDetail[];
   readonly runs?: readonly EvaluationRun[];
   readonly options?: Partial<EvaluationOptions>;
+  /** 끝난 실행의 질의. 거르기는 서버처럼 한다. */
+  readonly queries?: readonly RunQuery[];
 }
 
 export interface RunServer {
@@ -28,6 +31,8 @@ export interface RunServer {
   readonly runReads: () => number;
   /** 짝 목록을 읽은 수. */
   readonly pairReads: () => number;
+  /** 질의 목록을 읽을 때마다의 질의 인자. */
+  readonly queryReads: () => readonly string[];
   /** 서버가 든 실행의 값을 바꾼다. 다음 읽기부터 보인다. */
   readonly change: (run: EvaluationRun) => void;
 }
@@ -38,6 +43,7 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
   let pairs = [...(scene.pairs ?? [])];
   let runReads = 0;
   let pairReads = 0;
+  const queryReads: string[] = [];
   const record = (request: Request, body: unknown): void => {
     calls.push({ method: request.method, path: new URL(request.url).pathname, body });
   };
@@ -112,8 +118,43 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
       pairs = pairs.map((pair) =>
         pair.latest_run?.run_id === params["run_id"] ? { ...pair, has_baseline: true } : pair,
       );
-      return HttpResponse.json<EvaluationRun>(aRun("기준", { is_baseline: true }));
+      const found = find(params["run_id"]);
+      const chosen: EvaluationRun =
+        found === undefined
+          ? aRun("기준", { is_baseline: true })
+          : { ...found, is_baseline: true, baseline_comparison: null };
+      change(chosen);
+      return HttpResponse.json<EvaluationRun>(chosen);
+    }),
+    http.get(api("/admin/evaluation-runs/:run_id/queries"), ({ request }) => {
+      const asked = new URL(request.url).searchParams;
+      queryReads.push(asked.toString());
+      const outcome = asked.get("outcome");
+      const style = asked.get("style");
+      const tag = asked.get("tag");
+      const cause = asked.get("miss_cause");
+      const untagged = asked.get("untagged") === "true";
+      const rows = (scene.queries ?? []).filter(
+        (query) =>
+          (outcome === null || query.outcome === outcome) &&
+          (style === null || query.style === style) &&
+          (tag === null || query.tags.includes(tag)) &&
+          (cause === null || query.miss_cause === cause) &&
+          (!untagged || query.tags.length === 0),
+      );
+      const after = asked.get("after");
+      const from = after === null ? 0 : rows.findIndex((query) => query.id === after) + 1;
+      const limit = Number(asked.get("limit") ?? "50");
+      return HttpResponse.json<components["schemas"]["EvaluationRunQueryListResponse"]>({
+        evaluation_run_queries: rows.slice(from, from + limit),
+      });
     }),
   );
-  return { calls, runReads: () => runReads, pairReads: () => pairReads, change };
+  return {
+    calls,
+    runReads: () => runReads,
+    pairReads: () => pairReads,
+    queryReads: () => queryReads,
+    change,
+  };
 }

@@ -3,13 +3,22 @@
 
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FAST_INTERVAL_MS, SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
 import { serveEvaluationRuns, type RunScene } from "../../testing/evaluationRunServer";
-import { aDelta, aLatestRun, aPair, aPairDetail, aRun } from "../../testing/evaluationRuns";
+import {
+  aDelta,
+  aLatestRun,
+  aPair,
+  aPairDetail,
+  aRun,
+  atLocal,
+} from "../../testing/evaluationRuns";
 import { serveEvaluations, type EvaluationScene } from "../../testing/evaluationServer";
 import { aSetDetail, coverageOf } from "../../testing/evaluations";
 import { aKnowledgeBaseId, anEvaluationId } from "../../testing/ids";
+import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn, visited } from "../../testing/session";
 import { EvaluationsPage } from "./EvaluationsPage";
@@ -155,6 +164,37 @@ describe("평가 결과 탭", () => {
         body: null,
       },
     ]);
+  });
+
+  test("목록을 읽은 뒤 기준이 생긴 짝은 되묻고서 바꾼다", async () => {
+    const baseline = aRun("남이 정한 기준", {
+      status: "completed",
+      is_baseline: true,
+      started_at: atLocal(12, 2, 14, 10),
+    });
+    const server = open({
+      pairs: [DEV_PAIR],
+      pairDetails: [
+        aPairDetail({ baseline }, { set: "개발 문서 질의", knowledgeBase: "개발 문서" }),
+      ],
+    });
+    const user = userEvent.setup();
+
+    const row = within(await table()).getByRole("row", { name: /개발 문서 질의/u });
+    await user.click(
+      within(row).getByRole("button", {
+        name: "개발 문서 질의의 12-15 16:20 결과를 기준으로 정하기",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "기준 실행 바꾸기" });
+    expect(dialog.textContent).toContain("기준 실행을 12-02 14:10에서 12-15 16:20으로 바꿉니다.");
+    expect(server.calls).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "기준 바꾸기" }));
+
+    await waitFor(() => {
+      expect(server.calls.map((call) => call.method)).toEqual(["PUT"]);
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("돌린 평가가 없으면 평가를 시작하라고 안내한다", async () => {
@@ -416,5 +456,29 @@ describe("평가 시작 창", () => {
       knowledge_base_id: aKnowledgeBaseId("전사 지식"),
       rerank: true,
     });
+  });
+});
+
+test("첫 화면에서 기준 정하기가 실패해도 목록을 다시 읽는다", async () => {
+  const server = open({ pairs: [DEV_PAIR] });
+  network.use(
+    http.put(api("/admin/evaluation-runs/:run_id/baseline"), () =>
+      HttpResponse.json(problem("evaluation_run_not_found", "실행이 없습니다", 404), {
+        status: 404,
+      }),
+    ),
+  );
+  const row = within(await table()).getByRole("row", { name: /개발 문서 질의/u });
+  const before = server.pairReads();
+
+  await userEvent.setup().click(
+    within(row).getByRole("button", {
+      name: "개발 문서 질의의 12-15 16:20 결과를 기준으로 정하기",
+    }),
+  );
+
+  expect(await screen.findByText("기준 실행을 정하지 못했습니다")).toBeTruthy();
+  await waitFor(() => {
+    expect(server.pairReads()).toBeGreaterThan(before);
   });
 });

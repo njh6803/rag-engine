@@ -9223,6 +9223,27 @@
             "title": "Has Document Only Evidence",
             "description": "문서만 적은 기대 근거가 섞였는지. 그런 근거는 적중률이 후하게 나온다"
           },
+          "query_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Query Tags",
+            "description": "질의 사본에 쓰인 꼬리표(겹침 없이 이름 순). 끝까지 돌지 않은 실행은 비어 있다"
+          },
+          "document_only_evidence_count": {
+            "type": "integer",
+            "title": "Document Only Evidence Count",
+            "description": "문서만 적은 기대 근거의 수. 평가할 수 없는 질의의 것은 세지 않는다"
+          },
+          "missed_by_cause": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Missed By Cause",
+            "description": "놓친 질의의 수를 떨어진 곳(`no_matching_chunk`, `not_in_candidates`, `lost_in_fusion`, `lost_in_rerank`)마다 센 것. 놓친 질의가 없는 곳은 없다. 끝까지 돌지 않은 실행은 비어 있다"
+          },
           "evaluation_set_changed": {
             "anyOf": [
               {
@@ -9265,6 +9286,9 @@
           "judgment",
           "queue",
           "has_document_only_evidence",
+          "query_tags",
+          "document_only_evidence_count",
+          "missed_by_cause",
           "evaluation_set_changed"
         ],
         "title": "EvaluationRunDetailResponse"
@@ -9340,6 +9364,21 @@
             ],
             "description": "놓친 질의의 떨어진 곳. 그 밖에는 null"
           },
+          "first_ranks": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "First Ranks",
+            "description": "단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 비어 있다"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/RunEvidenceResponse"
@@ -9366,6 +9405,7 @@
           "tags",
           "outcome",
           "miss_cause",
+          "first_ranks",
           "evidence",
           "hits"
         ],
@@ -9433,6 +9473,21 @@
             ],
             "description": "놓친 질의의 떨어진 곳. 그 밖에는 null"
           },
+          "first_ranks": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "First Ranks",
+            "description": "단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 비어 있다"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/RunEvidenceResponse"
@@ -9451,6 +9506,7 @@
           "tags",
           "outcome",
           "miss_cause",
+          "first_ranks",
           "evidence"
         ],
         "title": "EvaluationRunQueryResponse",
@@ -12932,13 +12988,22 @@
             "type": "object",
             "title": "Tags",
             "description": "꼬리표마다의 단계별 지표"
+          },
+          "untagged": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageMetricsResponse"
+            },
+            "type": "object",
+            "title": "Untagged",
+            "description": "꼬리표가 없는 질의의 단계별 지표. 그런 질의가 없거나 이 칸이 생기기 전에 끝난 실행은 비어 있다"
           }
         },
         "type": "object",
         "required": [
           "stages",
           "styles",
-          "tags"
+          "tags",
+          "untagged"
         ],
         "title": "RunMetricsResponse",
         "description": "지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은\n실행에는 `rerank`가 없다. 리랭크까지 잰 실행에 최소 점수가 있었으면 리랭크 뒤의 위쪽 10개를 그\n점수로 거른 참고 값 `min_score`가 더 있다. 조각의 줄을 저장하기 전의 판에서 끝난 실행에는\n`min_score`가 없다."

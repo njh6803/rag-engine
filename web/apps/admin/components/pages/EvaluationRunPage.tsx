@@ -1,18 +1,31 @@
 "use client";
 
 // 평가 실행 하나의 화면(`/evaluations/runs/{id}`, eval-screen 명세 "화면", 티켓 13). 대기 중이거나 도는 평가는 5초마다, 아니면
-// 30초마다 읽는다. 취소는 확인한 뒤에 보내고, 응답의 실행으로 바로 바꾼다.
+// 30초마다 읽는다. 취소는 확인한 뒤에 보내고, 응답의 실행으로 바로 바꾼다. 끝난 평가의 탭과 거르기는 주소의 질의 인자에 실어,
+// 새로 고치거나 주소를 건네도 같은 화면이 나온다. 기준 실행으로 정하기는 기준이 이미 있으면 되묻는다.
 
 import Link from "next/link";
 import { useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
-import { cancelEvaluation, type EvaluationRun } from "../../api/evaluations/runs";
+import {
+  cancelEvaluation,
+  type EvaluationRun,
+  type RunQueryFilter,
+} from "../../api/evaluations/runs";
 import { isActiveRun } from "../../format/evaluationRuns";
+import {
+  resultAddress,
+  resultParams,
+  type ResultTab,
+  runQueryFilterOf,
+} from "../../format/evaluationResultAddress";
 import { isUuidShape } from "../../format/groups";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
+import { useBaselineSetting, useRunQueries } from "../../hooks/queries/evaluations/results";
 import { useEvaluationRun } from "../../hooks/queries/evaluations/runs";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
+import { EvaluationBaselineDialog } from "../organisms/EvaluationBaselineDialog";
 import { EvaluationCancelDialog } from "../organisms/EvaluationCancelDialog";
 import { EvaluationRunView } from "../organisms/EvaluationRunView";
 import { AdminScreen } from "./AdminScreen";
@@ -44,6 +57,10 @@ function presetOf(run: EvaluationRun) {
 function Content({ id }: { readonly id: string }) {
   const read = useEvaluationRun(id);
   const action = useEvaluationAction();
+  const baseline = useBaselineSetting(read.set, read.refresh);
+  const [shown, setShown] = useState(() => resultAddress(new URL(location.href)));
+  const completed = read.data?.status === "completed";
+  const queries = useRunQueries(id, completed ? runQueryFilterOf(shown) : null);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const close = (): void => {
     setOverlay(null);
@@ -63,6 +80,21 @@ function Content({ id }: { readonly id: string }) {
     }
     return <p className="text-body text-text-muted">평가 실행을 읽는 중입니다.</p>;
   }
+
+  const show = (tab: ResultTab, filter: RunQueryFilter): void => {
+    const url = new URL(location.href);
+    resultParams(url.searchParams, { tab, filter });
+    history.replaceState(history.state, "", url);
+    setShown({ tab, filter });
+  };
+  const setBaseline = (): void => {
+    baseline.choose({
+      runId: run.id,
+      setId: run.evaluation_set_id,
+      knowledgeBaseId: run.knowledge_base_id,
+      startedAt: run.started_at ?? run.requested_at,
+    });
+  };
 
   const cancel = (): void => {
     if (action.pending) {
@@ -91,7 +123,35 @@ function Content({ id }: { readonly id: string }) {
           error={read.failure.error}
         />
       )}
+      {!completed || queries.failure === null ? null : (
+        <ReadFailureAlert
+          since={queries.failure.since}
+          readAt={queries.readAt}
+          error={queries.failure.error}
+        />
+      )}
+      {baseline.failure === null || baseline.question !== null ? null : (
+        <FailureAlert
+          title="기준 실행을 정하지 못했습니다"
+          {...describeFailure(baseline.failure)}
+        />
+      )}
       <EvaluationRunView
+        onSetBaseline={setBaseline}
+        baselinePending={baseline.pending}
+        result={{
+          tab: shown.tab,
+          filter: shown.filter,
+          rows: {
+            queries: queries.data?.rows ?? null,
+            reading: queries.failure === null,
+            hasMore: queries.data?.hasMore ?? false,
+            loadingMore: queries.loadingMore,
+            moreFailure: queries.moreFailure,
+            onMore: queries.loadMore,
+          },
+          onTab: show,
+        }}
         run={run}
         now={read.readAt ?? new Date()}
         onCancel={() => {
@@ -114,6 +174,16 @@ function Content({ id }: { readonly id: string }) {
         />
       ) : null}
       {overlay === "restart" ? <EvaluationStart preset={presetOf(run)} onClose={close} /> : null}
+      {baseline.question === null ? null : (
+        <EvaluationBaselineDialog
+          from={baseline.question.from}
+          to={baseline.question.startedAt}
+          pending={baseline.pending}
+          failure={baseline.failure}
+          onConfirm={baseline.confirm}
+          onClose={baseline.dismiss}
+        />
+      )}
     </>
   );
 }
