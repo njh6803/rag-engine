@@ -53,3 +53,22 @@ PR을 열기 전 푸시에서 `hook_push_behind_main`이 뒤처짐을 알렸고,
 - 충돌 다섯 파일 가운데 문서 셋은 40분을 남겼고, `ci.yml` 주석과 시험 설명은 두 경위를 담아 다시 썼다.
 - 푸시는 사용자의 답을 기다리기 전에 `PUSH_BEHIND_OK=1`로 한 번 했다. 열린 PR이 없어 CI가 돌지 않고, 커밋을 컨테이너 밖에 남기려는 것이었다.
 - 둘째로 합친 PR 339는 겹치는 파일이 없었다. 그 PR이 새로 쓴 대기열 `python-job-timeout-margin-again`(1회차)은 이 티켓이 고치는 일이라 여기서 닫았다. 충돌 없는 합치기라 pre-commit이 돌지 않아, 손으로 `ruff check`, `ruff format --check`, `pyright`, `lint-imports`와 관련 시험만 돌렸다. 전체 pytest는 PR의 CI가 돈다.
+
+## PR 반영
+
+[njh6803/rag-engine#347](https://github.com/njh6803/rag-engine/pull/347)을 `dev`로 열었다. 머리 `53fb9695`에서 `verify`와 잡이 모두 통과했다. `python` 잡은 1082초(18분 2초), `visual`은 954초였다(`gh api`의 체크 런 시각으로 손으로 봤다). `claude-review`는 지적 0건이다. CodeRabbit은 `@coderabbitai review`를 남겼으나 무료 한도에 걸려 리뷰하지 않았고, 한도가 풀린 뒤 한 번 더 요청한다.
+
+## 회고
+
+낸 후보 6건. 승인 3, 기각 3, 넘김 0. 만료할 항목은 없다(`queue_open_rows.py`).
+
+1. 옛 값을 찾는 grep을 일부 폴더로 좁혀 잔존 네 곳을 놓쳤고 셀프 리뷰가 잡았다. 승인: 구현 때 실리는 지침(작업 규약 4)을 어겨 리뷰가 잡은 사건이라 회차를 센다. 간 자리: 대기열 `decision-word-residue-after-fix`, 34회차.
+2. 시험이 늘 때마다 제한만 올렸다. 승인: 사건(오늘의 취소), 층(CI 설정), 되돌림(PR 하나). 간 자리: 새 대기열 `python-job-test-time-keeps-growing`, 4회차.
+3. 다른 세션이 같은 제한을 고치는 것을 모른 채 사용자에게 값을 물었다. 승인: 사건(35분과 40분의 충돌), 층(도는 세션 확인 절차), 되돌림(PR 하나). 더하는 것이라 반영하지 않는다. 간 자리: 새 대기열 `same-harness-fix-in-parallel-sessions`, 1회차.
+4. 날짜별 중앙값을 스크립트가 잘못 냈다. 기각: 셀프 리뷰가 잡았고, 커밋하지 않는 일회용 계산이라 둘 검사가 없다.
+5. 커밋 제목이 72자를 넘었다. 기각: 있는 훅이 검사를 돌리기 전에 막았다.
+6. 백그라운드 커밋을 기다리는 동안 "커밋되지 않은 변경" Stop 훅이 거듭 떴다. 기각: 그 훅은 이 저장소의 것이 아니고 작업을 잃거나 비용이 크게 늘지 않았다.
+
+## 다음
+
+- CodeRabbit 한도가 풀리면 [njh6803/rag-engine#347](https://github.com/njh6803/rag-engine/pull/347)에 리뷰를 다시 요청하고, 지적을 반영한 뒤 사용자에게 `dev` 병합을 묻는다. 병합하면 `dev`의 푸시 실행을 확인하고 다음 작업의 지시문을 낸다. 뒤로 넘긴 봇 지적은 없다.
