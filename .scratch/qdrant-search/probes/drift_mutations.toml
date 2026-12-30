@@ -1,0 +1,195 @@
+# qdrant-search 티켓 12의 시험이 무엇을 재는지 보는 변이 표. 견주기와 정리의 새 시험은 구현 전에 썼지만 새 모듈이
+# 없어 모두 import에서 빨갰다. 그래서 단언 하나하나가 조건을 재는지는 이 표로 본다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "그룹과 갱신일이 다른 조각을 어긋남으로 치지 않는다"
+tests = ["tests/app/test_copy_check.py"]
+expect = "red"
+expect_output = ["Extra items in the right set:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/check_copies.py"
+old = "            if ours != theirs:\n"
+new = "            if ours.chunk_id != theirs.chunk_id:\n"
+
+[[mutation]]
+name = "사본에만 남은 조각의 문서를 빼먹는다"
+tests = ["tests/app/test_copy_check.py"]
+expect = "red"
+expect_output = ["Extra items in the right set:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/check_copies.py"
+old = "            documents.add(theirs.document_id)\n"
+new = ""
+
+[[mutation]]
+name = "다 채우지 못한 사본도 견준다"
+tests = ["tests/app/test_copy_check.py"]
+expect = "red"
+expect_output = ["chunks=1, documents=0)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/check_copies.py"
+old = "        or target.filled_at is None\n"
+new = ""
+
+[[mutation]]
+name = "컬렉션 목록보다 사본의 줄을 먼저 읽는다"
+tests = ["tests/app/test_copy_check.py"]
+expect = "red"
+expect_output = ["orphans_removed=2, failures=()"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/check_copies.py"
+old = '''
+    try:
+        existing = await search_copy.list_collections()
+    except SearchCopyError as error:
+        return CopyCheck(failures=(CopyFailed(error.reason),))
+    async with unit_of_work.begin() as transaction:
+        known = await transaction.index.list_copy_ids()
+'''
+new = '''
+    async with unit_of_work.begin() as transaction:
+        known = await transaction.index.list_copy_ids()
+    try:
+        existing = await search_copy.list_collections()
+    except SearchCopyError as error:
+        return CopyCheck(failures=(CopyFailed(error.reason),))
+'''
+
+[[mutation]]
+name = "멈추라는 신호가 와도 주인 없는 컬렉션을 지운다"
+tests = ["tests/app/test_copy_check.py"]
+expect = "red"
+expect_output = ["orphans_removed=1, failures=()"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/check_copies.py"
+old = '''
+        if stopping():
+            break
+        try:
+            await search_copy.delete_collection(copy_id)
+'''
+new = '''
+        try:
+            await search_copy.delete_collection(copy_id)
+'''
+
+[[mutation]]
+name = "두 흐름을 읽는 중에는 멈추라는 신호를 보지 않는다"
+tests = ["tests/app/test_copy_check.py"]
+expect = "red"
+expect_output = ["chunks=3, documents=1)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/check_copies.py"
+old = '''
+        if stopping():
+            return None
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "이미 표시가 있는 문서도 새로 표시한 것으로 센다"
+tests = ["tests/app/test_copy_check.py"]
+expect = "red"
+expect_output = ["At index 0 diff: 1 != 0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = "        return len(set(document_ids) - marked)\n"
+new = "        return len(set(document_ids))\n"
+
+[[mutation]]
+name = "정리 작업이 견주지 않는다"
+tests = ["tests/app/test_copy_check.py"]
+expect = "red"
+expect_output = ["AssertionError: assert set() =="]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/cleanup.py"
+old = "    checked = await _check_search_copies(deps, job)\n"
+new = "    checked = CopyCheck()\n"
+
+[[mutation]]
+name = "작업자가 뜰 때 견주지 않는다"
+tests = ["tests/app/test_worker_copy_loop.py"]
+expect = "red"
+expect_output = ["raise TimeoutError from exc_val"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/copy_loop.py"
+old = "    checking = True\n"
+new = "    checking = False\n"
+
+[[mutation]]
+name = "닿지 못해도 견주기를 마친 것으로 친다"
+tests = ["tests/app/test_worker_copy_loop.py"]
+expect = "red"
+expect_output = ["raise TimeoutError from exc_val"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/copy_loop.py"
+old = "                checking = not check.reached\n"
+new = "                checking = False\n"
+
+[[mutation]]
+name = "컬렉션을 지우지 못해도 조각을 지운다"
+tests = ["tests/app/test_copy_retired_cleanup.py"]
+expect = "red"
+expect_output = ["Left contains one more item: CleanedVersion("]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/retire_cleanup.py"
+old = '''
+                if collection_seconds is None:
+                    break
+                continue
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "작업자의 정리도 지우지 못한 버전 다음을 잇는다"
+tests = ["tests/app/test_copy_retired_cleanup.py"]
+expect = "red"
+expect_output = ["test_copy_retired_cleanup.py:208: AssertionError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/retire_cleanup.py"
+old = '''
+                if collection_seconds is None:
+                    break
+                continue
+'''
+new = '''
+                continue
+'''
+
+[[mutation]]
+name = "사본의 줄만 남은 버전을 고르지 않는다"
+tests = ["tests/app/test_copy_retired_cleanup.py"]
+expect = "red"
+expect_output = ["AssertionError: assert [] == [UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/index_maintenance.py"
+old = "        for table in (tables.chunks, tables.search_copies):\n"
+new = "        for table in (tables.chunks,):\n"
+
+[[mutation]]
+name = "재색인 시작이 컬렉션 지우기에 시간 제한을 두지 않는다"
+tests = ["tests/app/test_copy_retired_cleanup.py", "-k", "답이_없어도"]
+expect = "red"
+expect_output = ["TimeoutError"]
+timeout = 300
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reindex.py"
+old = "        maintenance, search_copy, found.id, collection_seconds=COLLECTION_DELETE_SECONDS\n"
+new = "        maintenance, search_copy, found.id\n"

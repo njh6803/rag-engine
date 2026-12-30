@@ -41,6 +41,7 @@ async def start(pipeline: Pipeline) -> ReindexStarted:
     return await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         pipeline.knowledge_base.id,
         request_id=new_id(),
@@ -134,6 +135,7 @@ async def paused_reindex(pipeline: Pipeline) -> AsyncGenerator[None]:
         start_reindex(
             pausing,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             pipeline.knowledge_base.id,
             request_id=new_id(),

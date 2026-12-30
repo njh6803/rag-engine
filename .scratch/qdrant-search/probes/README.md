@@ -52,6 +52,7 @@
 | `restart/restart.py` | Qdrant 컨테이너가 다시 뜨는 동안, 있는 컬렉션을 없다고 답하는 때가 있는지. 다시 띄울 때와 강제로 끄고 다시 띄울 때에 쉬지 않고 묻는다. 조각 100,000개가 든 컬렉션 하나로 봤다. 출력 `restart_out.txt` | 명세 | 위와 같다 | 위의 Qdrant와 같다 |
 | `restart/restart_per_request.py` | 위와 같은 때에 요청마다 상태 번호를 적는다. 컬렉션 정보, 조각 수, 목록, 넣기, 지우기를 묻고 두 방법을 세 번씩 되풀이한다. 조각 100,000개짜리 컬렉션을 묻는다(그 Qdrant에는 같은 크기의 컬렉션이 둘 더 있었다. 손으로 봤다). 출력 `restart_per_request_out.txt` | 티켓 11 | 아래 "티켓 11이 돌린 둘" | 위의 Qdrant와 같다 |
 | `fill/fill_time.py` | 제품 코드(작업자의 반영 반복)로 조각 100,000개의 사본을 처음부터 채우는 시간. 문서마다 조각 20개, 2,000개, 1개의 세 모양이고, 함께 반영하는 문서 수와 요청 하나의 조각 수를 바꿔 본다. 출력 `fill_time_out.txt` | 티켓 11 | 아래 "티켓 11이 돌린 둘" | PostgreSQL 18.7, 위의 Qdrant |
+| `compare/compare_time.py` | 제품 코드(`check_copies`)로 다 채운 사본을 조각 표와 견주는 시간. 위 세 모양마다 어긋난 것이 없는 때를 세 번, 문서의 1%(적어도 1건)의 갱신일을 조각 표에서만 바꾼 때를 한 번 잰다. 출력 `compare_time_out.txt` | 티켓 12 | 아래 "티켓 12가 돌린 것" | PostgreSQL 18.7, Qdrant 1.20.0 |
 | `edit/edit_time.py` | 제품 코드(색인 작업)로 조각 3,000개인 문서를 고치는 시간과, 그 가운데 새 조각을 넣는 요청들과 옛 조각을 지우는 요청 하나의 시간. 파서, 청커, 임베더, 키워드 토큰화는 지어낸 것이다. 출력 `edit_time_out.txt` | 명세, 티켓 13의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`) | pgvector 0.8.7-pg18, Qdrant 1.20.0 |
 | `copy_loop_mutations.toml` | 티켓 11(반영 반복, 채우기, 사본 잠금)의 시험이 주요 조건을 잡는지 | 티켓 11의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | 티켓 11의 코드 |
 | `index_copy_mutations.toml` | 티켓 13(색인 작업이 사본을 고치는 일, 사본 잠금의 `hold`)의 시험이 주요 조건을 잡는지 | 티켓 13의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | pgvector 0.8.7-pg18, Qdrant 1.20.0 |
@@ -101,6 +102,8 @@
 
 **티켓 11이 돌린 둘.** 네 코어, 메모리 15GB, Linux 6.18.44의 클라우드 컨테이너에서 2026-12-29에 돌렸다. 컨테이너는 `docker run -d --name probe-pg -e POSTGRES_USER=rag -e POSTGRES_PASSWORD=probe -e POSTGRES_DB=postgres -p 127.0.0.1:55440:5432 --shm-size 2g -v probe-pg-data:/var/lib/postgresql pgvector/pgvector:0.8.7-pg18-trixie`와, 위 "명세 세션이 돌린 넷"의 Qdrant 명령에 `-e QDRANT__SERVICE__API_KEY=probe-key`를 더한 것이다. 환경 변수는 `PROBE_POSTGRES_URL=postgresql://rag:probe@127.0.0.1:55440/postgres`, `PROBE_QDRANT_URL=http://127.0.0.1:16333`, `PROBE_QDRANT_API_KEY=probe-key`다. `fill/fill_time.py prepare <per20|single|per2000>`로 데이터베이스를 만든 뒤 `fill <모양> <함께 반영하는 문서 수> <요청 하나의 조각 수>`를 출력의 줄 차례대로 하나씩 돌린다. `restart/restart_per_request.py <컬렉션>`은 그 뒤에 남은 컬렉션 하나를 인자로, `PROBE_QDRANT_CONTAINER=probe-qdrant`를 더 주고 돌린다.
 
+**티켓 12가 돌린 것.** 네 코어, 메모리 15GB, Linux 6.18.44, Docker 29.10.2의 클라우드 컨테이너에서 2026-12-30(UTC)에 티켓 11과 같은 두 컨테이너와 환경 변수로 돌렸다. 모양마다 `fill/fill_time.py prepare <모양>`과 `fill <모양> 4 200`을 돌린 뒤 `compare/compare_time.py <모양>`을 돌린다.
+
 **티켓 26이 돌린 것.** `docker compose -f compose.test.yml up -d --wait`로 시험용 Qdrant를 띄우고, `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' rag-engine-test-qdrant-1`이 내는 주소로 `PROBE_QDRANT_URL=http://<주소>:6333 PROBE_QDRANT_KEY=rag-test-qdrant-key uv run python .scratch/qdrant-search/probes/compressed-answers/compressed_answers.py`를 돌린다. 1분쯤 걸린다. 서버도 Qdrant를 컨테이너의 네트워크로 부르므로, 이 컴퓨터에 낸 포트(127.0.0.1)가 아니라 컨테이너의 주소로 붙는다. 커밋한 출력은 2026-12-29(UTC)에 위와 같은 기계(Docker 29.10.2)에서 티켓 26의 코드로 돌린 것이다. 그 뒤 PR 리뷰를 받아 스크립트에 셋을 더했다. http 주소가 아니면 시작하지 않고, 소켓으로 물을 때도 답을 10초까지만 기다리고, 컬렉션 하나를 지우지 못해도 나머지를 지우고 어댑터를 닫는다. 묻는 차례와 횟수는 그대로라 판정할 실행은 커밋한 출력으로 둔다. 고친 스크립트를 같은 기계에서 한 번 더 돌리니 후보 8~40개의 가운데값이 압축해 받으면 43.6~47.5밀리초, 제품 그대로면 2.3~2.8밀리초였고, 커널이 미룬 확인의 횟수는 커밋한 출력과 같았다(손으로 봤다).
 
 **티켓 13이 돌린 것.** 네 코어, 메모리 15GB, Linux 6.18.44의 클라우드 컨테이너에서 2026-12-30(UTC)에 다른 시험을 돌리지 않고 돌렸다. `docker compose -f compose.test.yml up -d --wait`로 시험용 컨테이너를 띄우고, `compose.test.yml`의 머리 주석에 적힌 값으로 `PROBE_POSTGRES_URL=postgresql://rag_test:<암호>@127.0.0.1:55432/postgres PROBE_QDRANT_URL=http://127.0.0.1:56333 PROBE_QDRANT_API_KEY=<키> uv run python .scratch/qdrant-search/probes/edit/edit_time.py`를 돌린다. 스크립트는 `edit_time` 데이터베이스를 새로 만들고, 그 이름의 컬렉션만 지운다. 2분쯤 걸린다.
@@ -132,3 +135,4 @@
 재는 프로브가 아니라 구현 티켓의 시험이 결함을 잡는지 보는 표다. `uv run python tools/mutate.py <표>`로 돌리고, 시험용 PostgreSQL과 Qdrant가 필요하다.
 
 - `search_copy_mutations.toml`: 티켓 08(검색 사본 어댑터와 프록시 차단).
+- `drift_mutations.toml`: 티켓 12(어긋난 사본 견주기, 주인 없는 컬렉션, 물러난 버전 정리).

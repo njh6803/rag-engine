@@ -14,7 +14,10 @@
 
 작업 하나는 `job_started`와 `job_finished` 이벤트를 남기고, 끝낸 뒤 물러난 버전에 남은 것을 정리하면
 `retired_version_cleaned`(버전 ID, 지식베이스 ID, 지운 조각 수)를, 정리가 실패하면
-`retired_cleanup_failed`를 남긴다. 요청 ID는 작업 행이 든 수집 요청의 ID다.
+`retired_cleanup_failed`를, 검색 컬렉션을 지우지 못하면 `copy_failed`(버전 ID, 까닭)를 남긴다.
+정리 작업은 견준 버전마다 `copy_compared`(버전 ID, 견준 조각 수, 어긋났는데 표시가 없던 문서 수)를
+남긴다.
+요청 ID는 작업 행이 든 수집 요청의 ID다.
 싣는 칸은 작업 ID, 종류, 문서 ID, 시도 횟수, 결과, 오류 코드, 파싱·임베딩·쓰기 지연이고 문서의 키와
 제목은 싣지 않는다(원칙 V). 결과는 작업이 시도 뒤에 놓인 상태다. 성공은 `succeeded`, 영구 실패는
 `failed`, 다시 예약한 일시 실패는 `queued`, 작업 담당 기록을 잃은 시도는 `lost`이고, 오류 코드는
@@ -73,9 +76,15 @@ from rag_engine.app.sync_source import (
 )
 from rag_engine.domain.backups import BackupJobOptions
 from rag_engine.domain.entities import Job, JobKind, JobStatus
-from rag_engine.domain.errors import AttemptLostError, ErrorCode, RagEngineError, TransientFailure
+from rag_engine.domain.errors import (
+    AttemptLostError,
+    ErrorCode,
+    RagEngineError,
+    TransientFailure,
+)
 from rag_engine.domain.ports import JobOutcome, Transaction
 from rag_engine.worker.backup_job import run_backup_job
+from rag_engine.worker.copy_events import log_compared, log_copy_failed, log_undeleted
 from rag_engine.worker.copy_loop import log_job_report
 
 logger = logging.getLogger(__name__)
@@ -174,12 +183,16 @@ def _text(identifier: UUID | None) -> str | None:
 
 
 async def _clean_retired_versions(deps: IndexDocumentDeps, job: Job) -> None:
-    """작업을 마친 뒤 물러난 버전에 남은 색인과 조각을 트랜잭션 밖에서 정리한다(버전 전환을 커밋한
-    작업자가 한다. 전환은 어느 작업이 마지막 `pending`을 끝냈는가에 달려 있어 이 작업이 전환했는지는
-    묻지 않고, 남은 것이 있는지만 본다). 정리가 실패해도 작업의 결과는 그대로이고 다음 정리가 다시
-    지운다."""
+    """작업을 마친 뒤 물러난 버전에 남은 검색 컬렉션, 색인, 조각을 트랜잭션 밖에서 정리한다(버전
+    전환을 커밋한 작업자가 한다. 전환은 어느 작업이 마지막 `pending`을 끝냈는가에 달려 있어 이
+    작업이 전환했는지는 묻지 않고, 남은 것이 있는지만 본다). 정리가 실패해도 작업의 결과는
+    그대로이고 다음 정리가 다시 지운다."""
     try:
-        cleaned = await clean_retired_versions(deps.maintenance)
+        cleaned = await clean_retired_versions(
+            deps.maintenance,
+            deps.search_copy,
+            on_undeleted=lambda version_id, reason: log_undeleted(logger, job, version_id, reason),
+        )
     except Exception as error:  # 정리의 실패가 이미 끝난 작업을 되돌리지 않는다
         log_event(
             logger,
@@ -354,7 +367,7 @@ async def _dispatch(
         return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
     if job.kind is JobKind.RECONCILE_KNOWLEDGE_BASE:
         reconciled = await _leased(
-            deps, job, lease_seconds, lambda: run_reconcile(_reconcile_deps(deps), job)
+            deps, job, lease_seconds, lambda: run_reconcile(_reconcile_deps(deps, job), job)
         )
         _log_reconcile(job, reconciled)
         return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
@@ -406,6 +419,7 @@ def _cleanup_deps(deps: IndexDocumentDeps) -> CleanupDeps:
         search_timings=deps.search_timings,
         search_timing_retention_days=deps.search_timing_retention_days,
         evaluation_retention_days=deps.evaluation_retention_days,
+        search_copy=deps.search_copy,
     )
 
 
@@ -425,11 +439,21 @@ def _log_cleanup(job: Job, counts: CleanupCounts) -> None:
         evaluation_runs_deleted=counts.evaluation_runs_deleted,
         rerank_scores_deleted=counts.rerank_scores_deleted,
         reconcile_jobs_requested=counts.reconcile_jobs_requested,
+        orphan_collections_removed=counts.copy_check.orphans_removed,
     )
+    log_compared(logger, counts.copy_check.compared, request_id=job.request_id)
+    for failure in counts.copy_check.failures:
+        log_copy_failed(logger, failure, request_id=job.request_id)
 
 
-def _reconcile_deps(deps: IndexDocumentDeps) -> ReconcileDeps:
-    return ReconcileDeps(unit_of_work=deps.unit_of_work, maintenance=deps.maintenance, now=deps.now)
+def _reconcile_deps(deps: IndexDocumentDeps, job: Job) -> ReconcileDeps:
+    return ReconcileDeps(
+        unit_of_work=deps.unit_of_work,
+        maintenance=deps.maintenance,
+        search_copy=deps.search_copy,
+        now=deps.now,
+        on_undeleted=lambda version_id, reason: log_undeleted(logger, job, version_id, reason),
+    )
 
 
 def _log_reconcile(job: Job, counts: ReconcileCounts) -> None:

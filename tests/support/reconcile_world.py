@@ -107,6 +107,7 @@ def reconcile_deps(
     return ReconcileDeps(
         unit_of_work=unit_of_work or pipeline.unit_of_work,
         maintenance=PostgresIndexMaintenance(pipeline.engine),
+        search_copy=pipeline.search_copy,
         now=lambda: pipeline.clock[0],
         document_batch=document_batch,
         chunk_batch=chunk_batch,

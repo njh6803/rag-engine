@@ -845,6 +845,25 @@ class VectorIndex(Protocol):
         """살아 있는 색인 버전 모두와 그 사본의 상태를 버전 UUID 차례로 낸다."""
         ...
 
+    async def list_copy_ids(self) -> frozenset[UUID]:
+        """사본의 상태 줄에 적힌 사본의 UUID 모두. 물러난 버전의 것도 든다."""
+        ...
+
+    async def list_chunk_values(
+        self, index_version_id: UUID, after: UUID | None, limit: int
+    ) -> list[CopyChunkValues]:
+        """그 버전의 조각마다의 문서, 그룹, 갱신일을 조각 UUID 차례로 `limit`개까지 낸다.
+        `after`를 주면 그 UUID보다 뒤의 것부터다."""
+        ...
+
+    async def leave_drift_marks(
+        self, index_version_id: UUID, document_ids: Collection[UUID]
+    ) -> int:
+        """사본과 견줘 어긋난 문서에 조각이 바뀌어 남은 표시를 남긴다. 이미 표시가 있는 문서는
+        번호를 새로 매긴다. 물러난 버전에는 남기지 않는다. 부르기 전에 표시가 없던 문서의 수를
+        낸다."""
+        ...
+
     async def leave_marks_before_copy_insert(
         self, document_id: UUID, index_version_ids: Sequence[UUID]
     ) -> dict[UUID, int]:
@@ -1357,9 +1376,18 @@ class IndexMaintenance(Protocol):
     async def list_versions_to_clean(
         self, knowledge_base_id: UUID | None = None
     ) -> list[IndexVersion]:
-        """물러난 버전 가운데 HNSW 색인이나 조각이 남은 것. 지식베이스를 주면 그 지식베이스의
-        것만이다. 주지 않으면 주인 없는 버전은 남은 것이 없어도 행이 있는 동안 늘 낸다(조각과
-        벡터 색인을 비운 뒤 행을 지우기 전에 멈춘 작업을 다음 정리가 끝까지 하게 한다)."""
+        """물러난 버전 가운데 HNSW 색인이나 조각이나 검색 사본의 상태 줄이 남은 것. 지식베이스를
+        주면 그 지식베이스의 것만이다. 주지 않으면 주인 없는 버전은 남은 것이 없어도 행이 있는 동안
+        늘 낸다(조각과 벡터 색인을 비운 뒤 행을 지우기 전에 멈춘 작업을 다음 정리가 끝까지 하게
+        한다)."""
+        ...
+
+    async def get_version_copy(self, index_version_id: UUID) -> UUID | None:
+        """버전의 검색 사본 상태 줄에 적힌 사본의 UUID. 줄이 없으면 `None`이다."""
+        ...
+
+    async def delete_version_copy(self, index_version_id: UUID) -> None:
+        """버전의 검색 사본 상태 줄을 지운다. 컬렉션과 조각을 지운 뒤에 부른다."""
         ...
 
     async def drop_version_index(self, index_version_id: UUID) -> None:
