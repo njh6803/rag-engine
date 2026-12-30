@@ -1202,6 +1202,18 @@ class PostgresVectorIndex:
             )
         )
 
+    async def count_copy_marks(self, index_version_id: UUID) -> dict[CopyFailureReason | None, int]:
+        marks = tables.search_copy_marks
+        rows = await self._connection.execute(
+            sa.select(marks.c.failure_code, sa.func.count().label("documents"))
+            .where(marks.c.index_version_id == index_version_id)
+            .group_by(marks.c.failure_code)
+        )
+        return {
+            None if row.failure_code is None else CopyFailureReason(row.failure_code): row.documents
+            for row in rows
+        }
+
     async def _lock_search_copy(self, index_version_id: UUID) -> UUID | None:
         """버전의 사본 상태 줄을 고치는 잠금(`FOR NO KEY UPDATE`)으로 잡고 사본의 UUID를 낸다. 줄이
         없으면 `None`이다."""

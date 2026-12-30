@@ -1,0 +1,7 @@
+# python-job-timeout-margin-again: CI `python` 잡의 25분 상한에 여유가 거의 없어, 시험이 통과한 실행이 뒤 단계에서 취소됐다
+
+**상태:** 열림
+**어디로:** `.github/workflows/ci.yml`(`python` 잡의 상한을 다시 재서 올리거나 잡을 나눈다. 앞의 값과 근거는 `.scratch/harness/issues/ci-python-job-timeout-margin.md`다)
+**승인:** 자체 승인 2026-12-30, 1회차(틀어진 값을 고치는 것이라 사건 하나로 반영한다. 설정 변경이라 기능 PR에는 싣지 않았다), 일지 2026-12-30-0231-16-eval-tool-fills-qdrant.md, ADR 불필요
+
+PR 339의 다시 돌린 실행(52704828925의 둘째 시도)은 pytest 단계가 23분 33초에 통과한 뒤 `tools/check_instructions.py`에서 25분에 걸려 취소됐다. 같은 날 티켓 15 브랜치의 실행 52699167184도 같은 상한에 걸렸다.
