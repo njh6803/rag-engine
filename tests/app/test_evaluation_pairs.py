@@ -1,0 +1,120 @@
+"""평가 세트와 지식베이스의 짝을 읽는 유스케이스(eval-screen 티켓 12, 명세 "관리 API"). 실제
+테스트 PostgreSQL 위에 순위를 정해 둔 실행을 넣고 본다.
+"""
+
+from datetime import timedelta
+from uuid import UUID
+
+import pytest
+from tests.records import NOW
+from tests.support.evaluation_run_world import make_set
+from tests.support.evaluation_seed import Seeded, seed_run
+from tests.support.pipeline import Pipeline
+
+from rag_engine.app.evaluation_pairs import get_evaluation_pair, list_evaluation_pairs
+from rag_engine.app.evaluation_runs import set_evaluation_baseline
+from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.evaluation_runs import RunStatus
+
+ONE = (Seeded("가", 1),)
+
+
+async def test_실행이_하나라도_있는_조합만_최근에_요청한_짝부터_낸다(pipeline: Pipeline) -> None:
+    other, _ = await pipeline.add_knowledge_base("other")
+    first = await make_set(pipeline, name="먼저")
+    second = await make_set(pipeline, name="나중")
+    await make_set(pipeline, name="실행 없음")
+    await seed_run(pipeline, first, ONE)
+    await seed_run(pipeline, second, ONE, knowledge_base=other, status=RunStatus.QUEUED)
+
+    pairs = await list_evaluation_pairs(pipeline.unit_of_work)
+
+    assert [(pair.eval_set_name, pair.knowledge_base_name) for pair in pairs] == [
+        ("나중", "other"),
+        ("먼저", "default"),
+    ]
+
+
+async def test_짝의_줄은_가장_최근에_끝난_실행과_기준과_도는_평가를_함께_낸다(
+    pipeline: Pipeline,
+) -> None:
+    set_id = await make_set(pipeline)
+    baseline = await seed_run(pipeline, set_id, (Seeded("가", 2),), at=NOW)
+    latest = await seed_run(pipeline, set_id, ONE, at=NOW + timedelta(hours=1))
+    waiting = await seed_run(pipeline, set_id, ONE, status=RunStatus.QUEUED)
+    running = await seed_run(pipeline, set_id, ONE, status=RunStatus.RUNNING)
+    await set_evaluation_baseline(pipeline.unit_of_work, baseline, now=NOW)
+
+    (pair,) = await list_evaluation_pairs(pipeline.unit_of_work)
+
+    assert pair.has_baseline
+    assert pair.latest is not None and pair.latest.run.id == latest
+    comparison = pair.latest.baseline_comparison
+    assert comparison is not None and comparison.stages["fused"].mrr == 0.5
+    assert pair.active is not None and pair.active.id == running
+    assert waiting != running
+
+
+async def test_짝의_줄의_질의_수는_지금_세트의_것이고_끝난_실행이_없으면_비어_있다(
+    pipeline: Pipeline,
+) -> None:
+    set_id = await make_set(pipeline)
+    first = await seed_run(pipeline, set_id, ONE, status=RunStatus.QUEUED)
+    await seed_run(pipeline, set_id, ONE, status=RunStatus.QUEUED)
+
+    (pair,) = await list_evaluation_pairs(pipeline.unit_of_work)
+
+    assert (pair.query_count, pair.has_baseline, pair.latest) == (0, False, None)
+    assert pair.active is not None and pair.active.id == first
+
+
+async def test_짝_하나는_기준과_도는_평가와_잰_곳마다_최근에_걸린_시간을_낸다(
+    pipeline: Pipeline,
+) -> None:
+    set_id = await make_set(pipeline)
+    baseline = await seed_run(pipeline, set_id, ONE, at=NOW, took=timedelta(seconds=30))
+    await seed_run(pipeline, set_id, ONE, at=NOW + timedelta(hours=1), took=timedelta(seconds=40.6))
+    await seed_run(
+        pipeline,
+        set_id,
+        ONE,
+        rerank=True,
+        at=NOW + timedelta(hours=2),
+        took=timedelta(seconds=90),
+    )
+    waiting = await seed_run(pipeline, set_id, ONE, status=RunStatus.QUEUED)
+    await set_evaluation_baseline(pipeline.unit_of_work, baseline, now=NOW)
+
+    pair = await get_evaluation_pair(pipeline.unit_of_work, set_id, pipeline.knowledge_base.id)
+
+    assert pair.baseline is not None and pair.baseline.id == baseline
+    assert [run.id for run in pair.active] == [waiting]
+    assert (pair.seconds_without_rerank, pair.seconds_with_rerank) == (41, 90)
+
+
+async def test_실행이_없는_짝은_빈_값을_낸다(pipeline: Pipeline) -> None:
+    set_id = await make_set(pipeline)
+
+    pair = await get_evaluation_pair(pipeline.unit_of_work, set_id, pipeline.knowledge_base.id)
+
+    assert (pair.baseline, pair.active) == (None, ())
+    assert (pair.seconds_without_rerank, pair.seconds_with_rerank) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("missing", "code"),
+    [
+        ("set", ErrorCode.EVALUATION_SET_NOT_FOUND),
+        ("knowledge_base", ErrorCode.KNOWLEDGE_BASE_NOT_FOUND),
+    ],
+)
+async def test_세트나_지식베이스가_없는_짝만_찾을_수_없다(
+    pipeline: Pipeline, missing: str, code: ErrorCode
+) -> None:
+    set_id = UUID(int=1) if missing == "set" else await make_set(pipeline)
+    knowledge_base_id = UUID(int=2) if missing == "knowledge_base" else pipeline.knowledge_base.id
+
+    with pytest.raises(RequestError) as raised:
+        await get_evaluation_pair(pipeline.unit_of_work, set_id, knowledge_base_id)
+
+    assert raised.value.code is code
