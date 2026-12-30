@@ -8,14 +8,15 @@ import { Button } from "@rag-engine/ui";
 import { useState } from "react";
 import type { EvaluationSetRow } from "../../api/evaluations";
 import { describeFailure } from "../../api/failure";
-import { setEvaluationBaseline } from "../../api/evaluations/runs";
 import { goTo } from "../../api/session";
 import { useCurrentUrl } from "../../hooks/useCurrentUrl";
 import { count } from "../../format/time";
-import { useEvaluationAction, useEvaluationSets } from "../../hooks/queries/evaluations";
+import { useEvaluationSets } from "../../hooks/queries/evaluations";
+import { useBaselineSetting } from "../../hooks/queries/evaluations/results";
 import { useEvaluationPairs } from "../../hooks/queries/evaluations/runs";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
+import { EvaluationBaselineDialog } from "../organisms/EvaluationBaselineDialog";
 import { EvaluationResultsView } from "../organisms/EvaluationResultsView";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { Tabs, tabIdOf } from "../molecules/Tabs";
@@ -64,7 +65,9 @@ function Content() {
   const tab = chosenTab ?? address?.searchParams.get("tab") ?? RESULTS_TAB;
   const results = tab !== SETS_TAB;
   const pairs = useEvaluationPairs(results && (sets.data?.total ?? 0) > 0);
-  const action = useEvaluationAction();
+  const baseline = useBaselineSetting(() => {
+    pairs.refresh();
+  });
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const close = (): void => {
     setOverlay(null);
@@ -79,15 +82,19 @@ function Content() {
   const start = (preset?: StartPreset): void => {
     setOverlay(preset === undefined ? { kind: "start" } : { kind: "start", preset });
   };
+  // 읽어 둔 목록에는 기준이 없어도 그사이 다른 운영자가 정했을 수 있어, 훅이 짝을 다시 읽어 되물을지 정한다.
   const setBaseline = (runId: string): void => {
-    if (action.pending) {
+    const pair = pairs.data?.find((line) => line.latest_run?.run_id === runId);
+    const latest = pair?.latest_run;
+    if (pair === undefined || latest === null || latest === undefined) {
       return;
     }
-    void action
-      .run(() => setEvaluationBaseline(runId))
-      .then(() => {
-        pairs.refresh();
-      });
+    baseline.choose({
+      runId,
+      setId: pair.evaluation_set_id,
+      knowledgeBaseId: pair.knowledge_base_id,
+      startedAt: latest.started_at ?? latest.finished_at ?? "",
+    });
   };
 
   return (
@@ -131,11 +138,10 @@ function Content() {
           error={pairs.failure.error}
         />
       )}
-      {action.failure === null ? null : (
+      {baseline.failure === null || baseline.question !== null ? null : (
         <FailureAlert
           title="기준 실행을 정하지 못했습니다"
-          message={describeFailure(action.failure).message}
-          requestId={describeFailure(action.failure).requestId}
+          {...describeFailure(baseline.failure)}
         />
       )}
       {total === 0 ? null : (
@@ -162,7 +168,7 @@ function Content() {
           <EvaluationResultsView
             pairs={pairs.data ?? null}
             reading={pairs.failure === null}
-            pending={action.pending}
+            pending={baseline.pending}
             onSetBaseline={setBaseline}
           />
         ) : (
@@ -187,6 +193,16 @@ function Content() {
           />
         )}
       </div>
+      {baseline.question === null ? null : (
+        <EvaluationBaselineDialog
+          from={baseline.question.from}
+          to={baseline.question.startedAt}
+          pending={baseline.pending}
+          failure={baseline.failure}
+          onConfirm={baseline.confirm}
+          onClose={baseline.dismiss}
+        />
+      )}
       {overlay?.kind === "create" ? <EvaluationSetCreate onClose={close} /> : null}
       {overlay?.kind === "start" ? (
         <EvaluationStart preset={overlay.preset} onClose={close} />

@@ -16,7 +16,7 @@
 기준 실행과 견준 오르내림이 붙는다(`evaluation_comparison`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
@@ -47,6 +47,7 @@ from rag_engine.domain.evaluation_runs import (
     Starter,
     set_fingerprint,
 )
+from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import LockMode, Transaction, UnitOfWork
@@ -93,13 +94,19 @@ class RunReport:
     """실행 하나와 그 실행을 읽을 때 함께 내는 것. `queue`는 대기 중인 실행에만 있다.
     `baseline_comparison`은 끝까지 돌았고 기준 실행이 따로 있을 때만 있다.
     `evaluation_set_changed`는 지금 세트의 지문이 시작할 때와 다른지이고, 지문을 적지 않은 실행은
-    `None`이다."""
+    `None`이다. `missed_by_cause`와 `query_tags`는 끝까지 돈 실행에만 있고 그 밖에는 비어 있다."""
 
     run: EvaluationRun
     queue: RunQueue | None
-    has_document_only_evidence: bool
+    document_only_evidence_count: int
+    missed_by_cause: Mapping[MissCause, int]
+    query_tags: Sequence[str]
     baseline_comparison: BaselineComparison | None
     evaluation_set_changed: bool | None
+
+    @property
+    def has_document_only_evidence(self) -> bool:
+        return self.document_only_evidence_count > 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -319,9 +326,15 @@ async def _report(transaction: Transaction, run: EvaluationRun) -> RunReport:
     return RunReport(
         run=run,
         queue=await _queue_of(transaction, run),
-        has_document_only_evidence=await transaction.evaluation_runs.has_document_only_evidence(
+        document_only_evidence_count=await transaction.evaluation_runs.count_document_only_evidence(
             run.id
         ),
+        missed_by_cause=await transaction.evaluation_runs.count_missed_by_cause(run.id)
+        if run.status is RunStatus.COMPLETED
+        else {},
+        query_tags=await transaction.evaluation_runs.list_query_tags(run.id)
+        if run.status is RunStatus.COMPLETED
+        else (),
         baseline_comparison=await baseline_comparison(transaction, run),
         evaluation_set_changed=None
         if fingerprint is None

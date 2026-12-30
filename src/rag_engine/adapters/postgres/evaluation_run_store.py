@@ -378,12 +378,33 @@ class PostgresEvaluationRunStore:
         )
         return [_run_query(row) for row in rows.mappings()]
 
-    async def has_document_only_evidence(self, run_id: UUID) -> bool:
-        document_only = [{"kind": EvidenceKind.DOCUMENT.value}]
-        statement = sa.select(
-            sa.exists().where(_QUERIES.run_id == run_id, _QUERIES.evidence.contains(document_only))
+    async def count_document_only_evidence(self, run_id: UUID) -> int:
+        item = sa.func.jsonb_array_elements(_QUERIES.evidence).table_valued("value").lateral()
+        statement = (
+            sa.select(sa.func.count())
+            .select_from(tables.eval_run_queries.join(item, sa.true()))
+            .where(
+                _QUERIES.run_id == run_id,
+                _QUERIES.outcome.is_distinct_from(RunOutcome.UNEVALUABLE.value),
+                item.c.value.op("->>")("kind") == EvidenceKind.DOCUMENT.value,
+            )
         )
-        return bool((await self._connection.execute(statement)).scalar_one())
+        return (await self._connection.execute(statement)).scalar_one()
+
+    async def list_query_tags(self, run_id: UUID) -> Sequence[str]:
+        statement = (
+            sa.select(sa.func.unnest(_QUERIES.tags)).where(_QUERIES.run_id == run_id).distinct()
+        )
+        return sorted(row[0] for row in await self._connection.execute(statement))
+
+    async def count_missed_by_cause(self, run_id: UUID) -> Mapping[MissCause, int]:
+        statement = (
+            sa.select(_QUERIES.miss_cause, sa.func.count())
+            .where(_QUERIES.run_id == run_id, _QUERIES.miss_cause.is_not(None))
+            .group_by(_QUERIES.miss_cause)
+        )
+        rows = await self._connection.execute(statement)
+        return {MissCause(cause): count for cause, count in rows}
 
     async def record_start(
         self,

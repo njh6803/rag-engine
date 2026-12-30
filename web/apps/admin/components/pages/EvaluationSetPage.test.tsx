@@ -954,3 +954,27 @@ describe("없는 평가 세트", () => {
     );
   });
 });
+
+describe("주소가 가리키는 질의", () => {
+  const openAt = (query: string) => {
+    open(SCENE, `/evaluations/sets/${SET_ID}?query=${query}`);
+  };
+
+  test("그 질의의 수정 창을 열고, 닫으면 주소에서 지운다", async () => {
+    openAt(GONE.id);
+
+    const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
+    expect(within(dialog).getByDisplayValue(GONE.query)).toBeTruthy();
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "취소" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(new URL(location.href).searchParams.has("query")).toBe(false);
+  });
+
+  test("그 질의가 세트에 없으면 알린다", async () => {
+    openAt(anEvaluationId("query", "없는 질의"));
+
+    expect(await screen.findByText("그 질의를 평가 세트에서 찾지 못했습니다")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

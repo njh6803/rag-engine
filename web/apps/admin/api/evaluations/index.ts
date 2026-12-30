@@ -373,6 +373,24 @@ export async function readEvaluationQueries(
   }
 }
 
+/** 질의 하나. 없으면 404 `evaluation_query_not_found` 다. */
+export async function readEvaluationQuery(
+  setId: string,
+  queryId: string,
+): Promise<EvaluationQuery> {
+  const { data, error, response } = await adminClient()
+    .GET("/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}", {
+      params: { path: { set_id: setId, query_id: queryId } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
 /** 질의를 추가한다(201). */
 export async function createEvaluationQuery(
   setId: string,

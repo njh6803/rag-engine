@@ -2,6 +2,7 @@
 
 // 평가 세트 하나의 화면(`/evaluations/sets/{id}`, eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set, set-query,
 // set-delete, set-csv-again). 세트와 질의를 30초마다 읽는다. 거르기는 주소의 질의 인자에 실어, 새로 고쳐도 같은 화면이 나온다.
+// 주소에 `query` 가 있으면(평가 결과의 질의에서 왔다) 그 질의의 수정 창을 열고, 창을 닫으면 주소에서 지운다.
 
 import { useState } from "react";
 import type { EvaluationQuery, QueryFilter } from "../../api/evaluations";
@@ -9,7 +10,11 @@ import { describeFailure, RequestFailure } from "../../api/failure";
 import { goTo } from "../../api/session";
 import { filterFrom, filterParams, NO_FILTER } from "../../format/evaluations";
 import { isUuidShape } from "../../format/groups";
-import { useEvaluationQueries, useEvaluationSet } from "../../hooks/queries/evaluations";
+import {
+  useEvaluationQueries,
+  useEvaluationSet,
+  useLinkedQuery,
+} from "../../hooks/queries/evaluations";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { EvaluationQueries } from "../organisms/EvaluationQueries";
@@ -28,6 +33,12 @@ function writeFilterToAddress(filter: QueryFilter): void {
   history.replaceState(history.state, "", url);
 }
 
+/** 주소가 가리키는 질의의 UUID. 없거나 모양이 아니면 null 이다. */
+function linkedQueryOf(url: URL): string | null {
+  const id = url.searchParams.get("query");
+  return id !== null && isUuidShape(id) ? id : null;
+}
+
 /** 지금 열려 있는 창. */
 type Overlay =
   | { readonly kind: "rename" }
@@ -43,8 +54,16 @@ function Content({ id }: { readonly id: string }) {
   const [filter, setFilter] = useState(() => filterFrom(new URL(location.href)));
   const queries = useEvaluationQueries(id, filter);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [linkedId, setLinkedId] = useState(() => linkedQueryOf(new URL(location.href)));
+  const linked = useLinkedQuery(id, linkedId);
   const close = (): void => {
     setOverlay(null);
+  };
+  const forgetLinked = (): void => {
+    const url = new URL(location.href);
+    url.searchParams.delete("query");
+    history.replaceState(history.state, "", url);
+    setLinkedId(null);
   };
   // 질의를 추가하거나 고치거나 지우면 세트의 수와 확인 필요도 달라진다.
   const closeAndRefresh = (): void => {
@@ -76,6 +95,23 @@ function Content({ id }: { readonly id: string }) {
 
   return (
     <>
+      {linkedId === null || linked.failure === null ? null : (
+        <FailureAlert
+          title="그 질의를 평가 세트에서 찾지 못했습니다"
+          {...describeFailure(linked.failure.error)}
+        />
+      )}
+      {linkedId === null || linked.data === undefined || overlay !== null ? null : (
+        <EvaluationQueryEditor
+          setId={id}
+          query={linked.data}
+          onSaved={() => {
+            forgetLinked();
+            closeAndRefresh();
+          }}
+          onClose={forgetLinked}
+        />
+      )}
       {failure === null ? null : (
         <ReadFailureAlert
           since={failure.since}

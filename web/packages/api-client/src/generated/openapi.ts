@@ -3210,6 +3210,23 @@ export interface components {
        */
       has_document_only_evidence: boolean;
       /**
+       * Query Tags
+       * @description 질의 사본에 쓰인 꼬리표(겹침 없이 이름 순). 끝까지 돌지 않은 실행은 비어 있다
+       */
+      query_tags: string[];
+      /**
+       * Document Only Evidence Count
+       * @description 문서만 적은 기대 근거의 수. 평가할 수 없는 질의의 것은 세지 않는다
+       */
+      document_only_evidence_count: number;
+      /**
+       * Missed By Cause
+       * @description 놓친 질의의 수를 떨어진 곳(`no_matching_chunk`, `not_in_candidates`, `lost_in_fusion`, `lost_in_rerank`)마다 센 것. 놓친 질의가 없는 곳은 없다. 끝까지 돌지 않은 실행은 비어 있다
+       */
+      missed_by_cause: {
+        [key: string]: number;
+      };
+      /**
        * Evaluation Set Changed
        * @description 지금 평가 세트의 지문이 시작할 때와 다른지. 문체와 꼬리표의 수정은 지문을 바꾸지 않는다. 지문을 적지 않은 실행은 null
        */
@@ -3256,6 +3273,13 @@ export interface components {
       outcome: components["schemas"]["RunOutcome"];
       /** @description 놓친 질의의 떨어진 곳. 그 밖에는 null */
       miss_cause: components["schemas"]["MissCause"] | null;
+      /**
+       * First Ranks
+       * @description 단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 비어 있다
+       */
+      first_ranks: {
+        [key: string]: number | null;
+      };
       /**
        * Evidence
        * @description 시작할 때의 기대 근거
@@ -3305,6 +3329,13 @@ export interface components {
       outcome: components["schemas"]["RunOutcome"];
       /** @description 놓친 질의의 떨어진 곳. 그 밖에는 null */
       miss_cause: components["schemas"]["MissCause"] | null;
+      /**
+       * First Ranks
+       * @description 단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 비어 있다
+       */
+      first_ranks: {
+        [key: string]: number | null;
+      };
       /**
        * Evidence
        * @description 시작할 때의 기대 근거
@@ -5140,6 +5171,13 @@ export interface components {
         [key: string]: {
           [key: string]: components["schemas"]["StageMetricsResponse"];
         };
+      };
+      /**
+       * Untagged
+       * @description 꼬리표가 없는 질의의 단계별 지표. 그런 질의가 없거나 이 칸이 생기기 전에 끝난 실행은 비어 있다
+       */
+      untagged: {
+        [key: string]: components["schemas"]["StageMetricsResponse"];
       };
     };
     /**

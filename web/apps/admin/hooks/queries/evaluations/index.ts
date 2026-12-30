@@ -11,6 +11,7 @@ import {
   PAGE_SIZE,
   type Pages,
   previewQueryStyle,
+  readEvaluationQuery,
   type QueryFilter,
   type QueryStyle,
   readEvaluationQueries,
@@ -51,12 +52,13 @@ function pagesOf(shown: Pages<unknown> | undefined): number {
  * 첫 줄부터 `pages` 쪽까지를 읽는 함수로 목록을 읽는다. 주기 읽기는 보이는 쪽까지만 읽고, 다음 쪽은 따로 읽어 성공한 때에만
  * 보이는 값으로 둔다. 다음 쪽만 실패하는 동안에도 보이는 줄은 새로 읽히고, 보이는 줄의 실패는 `failure` 에 그대로 남는다.
  */
-function useGrowingRead<T extends Pages<unknown>>(
+export function useGrowingRead<T extends Pages<unknown>>(
   key: readonly unknown[],
   readPages: (pages: number) => Promise<T>,
+  enabled = true,
 ): GrowingRead<T> {
   const scope = JSON.stringify(key);
-  const read = usePolledRead<T>(key, (shown) => readPages(pagesOf(shown)));
+  const read = usePolledRead<T>(key, (shown) => readPages(pagesOf(shown)), { enabled });
   const { data, set, refresh: readAgain } = read;
   const [next, setNext] = useState<NextPage | null>(null);
   // 지금 보는 목록. 화면을 떠나면 null 이다.
@@ -123,6 +125,15 @@ export function useEvaluationSets(): GrowingRead<
 /** 평가 세트 하나. 없는 UUID 이면 읽기가 404 `evaluation_set_not_found` 로 실패한다. */
 export function useEvaluationSet(id: string): PolledRead<EvaluationSetDetail> {
   return usePolledRead(["evaluation-set", id], () => readEvaluationSet(id));
+}
+
+/** 주소가 가리키는 질의 하나. `queryId` 가 null 이면 읽지 않는다. 창이 열려 있는 동안 바뀌지 않게 한 번만 읽는다. */
+export function useLinkedQuery(setId: string, queryId: string | null): PolledRead<EvaluationQuery> {
+  return usePolledRead(
+    ["evaluation-linked-query", setId, queryId],
+    () => readEvaluationQuery(setId, queryId ?? ""),
+    { enabled: queryId !== null, manual: true },
+  );
 }
 
 /** 거른 질의의 목록. */

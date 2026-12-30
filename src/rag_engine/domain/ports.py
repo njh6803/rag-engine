@@ -123,6 +123,7 @@ from rag_engine.domain.evaluation_runs import (
     Starter,
 )
 from rag_engine.domain.evaluation_schedules import EvaluationSchedule
+from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import (
     DocumentText,
@@ -2039,8 +2040,17 @@ class EvaluationRunStore(Protocol):
         적는다."""
         ...
 
-    async def has_document_only_evidence(self, run_id: UUID) -> bool:
-        """질의 사본에 문서만 가리키는 기대 근거가 하나라도 있는지 본다."""
+    async def count_document_only_evidence(self, run_id: UUID) -> int:
+        """질의 사본에 든 기대 근거 가운데 문서만 가리키는 것의 수. 평가할 수 없음으로 남은 질의의
+        것은 지표에 들지 않아 세지 않는다. 아직 재지 않은 질의의 것은 센다."""
+        ...
+
+    async def list_query_tags(self, run_id: UUID) -> Sequence[str]:
+        """질의 사본에 쓰인 꼬리표를 겹침 없이 이름 순으로 낸다."""
+        ...
+
+    async def count_missed_by_cause(self, run_id: UUID) -> Mapping[MissCause, int]:
+        """놓친 질의를 떨어진 곳마다 센다. 놓친 질의가 없는 곳은 들지 않는다."""
         ...
 
     async def save_results(self, results: Mapping[UUID, QueryResult]) -> None:
