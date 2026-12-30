@@ -99,13 +99,6 @@ CodeRabbit CLI가 이 클라우드 환경에 없어 내장 `/security-review`와
 
 질의 1,000건의 짝에서 기준 실행이 있으면 실행 20건의 목록이 761ms, 짝 다섯의 목록이 357ms다. 기준이 없으면 19ms와 18ms다(`probes/pair-list-time/out.txt`). 그대로 둘지는 사용자에게 묻는다.
 
-## 다음
-
-- PR을 열고 CI를 본다.
-- 사용자에게 묻는다: 목록을 읽는 시간(761ms)을 그대로 둘지, 병합해도 되는지.
-- 원격 브랜치 `feature/09-run-evaluation-on-worker`, `feature/10-cancel-resume-and-delete-runs`, `feature/11-store-and-erase-result-texts`가 남아 있다(이전 세션에서 삭제 푸시가 거부됐다).
-
-
 ## PR 봇 1회차 (PR 335)
 
 CI 검사는 헤드 `8301d57`에서 모두 통과했다. CodeRabbit은 첫 요청이 무료 리뷰 한도에 걸려 다시 요청했다.
@@ -116,3 +109,28 @@ claude-review는 Minor 2건을 냈다.
 2. 짝 목록의 마지막 단계를 고르는 판단이 응답 모델에 있다. 고쳤다: 유스케이스의 `LatestRun`이 단계와 지표를 낸다.
 
 CodeRabbit은 다시 요청해도 한도라 리뷰가 없었다(다음 리뷰까지 44분이라고 답했다).
+
+CodeRabbit은 01:10(UTC) 뒤에 다시 요청해 헤드 `86aa566`을 리뷰했고 Minor 2건을 냈다. 같은 헤드의 claude-review는 지적이 없었다. 첫 회차라 지적마다 판단했고 둘 다 고쳤다.
+
+1. 실행을 읽은 뒤 기준이 바뀌면, `is_baseline`이 참인 응답에 새 기준과 견준 값이 붙는다. 실패하는 시험을 먼저 쓰고, 읽을 때 기준이던 실행은 견주지 않게 했다.
+2. 날수 정리와 겹치는 시험이 두 작업의 결과를 버렸다. 예외가 없는지 단언한다.
+
+고친 뒤 변이 16개가 모두 기대대로다. 견줄 실행에서 빠지는 것은 기준 실행뿐이고 그 실행은 전에도 견주지 않았으므로, 목록을 읽는 시간은 다시 재지 않았다.
+
+pytest 프로세스 둘을 같은 테스트 데이터베이스에 겹쳐 돌렸을 때 `tests/server/test_admin_evaluation_pairs.py`의 시험 둘이 한 번씩 실패했다. 원인은 가리지 않았다. 혼자 돌릴 때는 다시 실패하지 않았다.
+
+## 회고
+
+후보 6건: 승인 4건, 기각 2건, 넘김 0건. 만료할 항목은 없다.
+
+- 승인 `response-values-from-separate-reads`(새 항목, 1회차): 위 CodeRabbit 1. 사건, 층(판단 기준), PR 하나로 되돌릴 수 있다.
+- 승인 `overlap-test-discards-results`(새 항목, 1회차): 위 CodeRabbit 2. 같은 세 조건이다.
+- 승인 `surface-tests-after-implementation`(19회차): 서버 시험을 구현 뒤에 썼다. 열린 항목이 처방한 사건이다.
+- 승인 `commit-message-file-stale-after-failed-write`(4회차): Write가 거부됐는데 같은 차례의 명령이 옛 파일로 돌았다. 두 번은 커밋 메시지였고 커밋이 만들어지기 전에 멈췄다. 한 번은 고치기 스크립트였고 스크립트의 단언이 멈췄다. 잃은 것은 없다.
+- 기각: `bool | None` 세 곳은 `tools/check_instructions.py`가 셀프 리뷰에서 막았다. 40줄을 넘는 heredoc과 dev보다 뒤처진 푸시는 이미 있는 훅이 막았다.
+- 일지에만 남김: 위의 pytest 겹쳐 돌리기 실패는 원인을 몰라 처방이 없다.
+
+## 다음
+
+- 사용자에게 묻는다: 기준이 있는 평가 목록을 읽는 시간(761ms)을 그대로 둘지, PR 335를 병합해도 되는지. 그대로 두면 티켓 12의 남은 상자를 닫는다.
+- 원격 브랜치 `feature/09-run-evaluation-on-worker`, `feature/10-cancel-resume-and-delete-runs`, `feature/11-store-and-erase-result-texts`가 남아 있다(이전 세션에서 삭제 푸시가 거부됐다).

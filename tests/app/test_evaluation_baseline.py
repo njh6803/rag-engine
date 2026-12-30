@@ -400,13 +400,14 @@ async def test_기준으로_정하는_요청이_먼저면_날수_정리가_그_�
     old, latest = await _expiring_pair(pipeline)
     paused = PausingUnitOfWork(pipeline.unit_of_work, pause_on=1)
 
-    await _overlapping(
+    results = await _overlapping(
         paused.paused,
         paused.release,
         set_evaluation_baseline(paused, old, now=NOW),
         run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION_DAYS + 1),
     )
 
+    assert not [found for found in results if isinstance(found, BaseException)]
     listed = await list_evaluation_runs(pipeline.unit_of_work, RunFilter(), 20, None)
     assert {item.run.id for item in listed} == {old, latest}
     assert await _baselines(pipeline) == [old]
@@ -441,6 +442,55 @@ async def test_날수_정리가_먼저면_기준으로_정하는_요청은_없�
     assert isinstance(failure, RequestError)
     assert failure.code is ErrorCode.EVALUATION_RUN_NOT_FOUND
     assert await _baselines(pipeline) == []
+
+
+async def test_읽는_사이에_기준이_바뀌어도_기준이라고_낸_실행에는_견준_것이_붙지_않는다(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_id = await make_set(pipeline)
+    first = await seed_run(pipeline, set_id, THREE, at=NOW)
+    second = await seed_run(pipeline, set_id, THREE, at=LATER)
+    await _set_baseline(pipeline, first)
+    get = PostgresEvaluationRunStore.get
+    list_recent = PostgresEvaluationRunStore.list_recent
+    switch_to: UUID | None = None
+
+    async def switch() -> None:
+        # 실행을 읽은 뒤 기준을 읽기 전에 다른 요청이 기준을 바꾸고 커밋한다.
+        nonlocal switch_to
+        target, switch_to = switch_to, None
+        if target is not None:
+            await _set_baseline(pipeline, target)
+
+    async def get_then_switch(
+        store: PostgresEvaluationRunStore, run_id: UUID
+    ) -> EvaluationRun | None:
+        found = await get(store, run_id)
+        await switch()
+        return found
+
+    async def list_then_switch(
+        store: PostgresEvaluationRunStore, run_filter: RunFilter, limit: int, after: UUID | None
+    ) -> list[EvaluationRun]:
+        found = await list_recent(store, run_filter, limit, after)
+        await switch()
+        return found
+
+    monkeypatch.setattr(PostgresEvaluationRunStore, "get", get_then_switch)
+    monkeypatch.setattr(PostgresEvaluationRunStore, "list_recent", list_then_switch)
+
+    switch_to = second
+    report = await get_evaluation_run(pipeline.unit_of_work, first)
+    assert await _baselines(pipeline) == [second]
+    assert report.run.is_baseline
+    assert report.baseline_comparison is None
+
+    switch_to = first
+    listed = await list_evaluation_runs(pipeline.unit_of_work, RunFilter(), 20, None)
+    assert await _baselines(pipeline) == [first]
+    by_id = {item.run.id: item for item in listed}
+    assert by_id[second].run.is_baseline
+    assert by_id[second].baseline_comparison is None
 
 
 async def test_목록을_다시_계산하는_동안_다른_일이_돌_수_있다(

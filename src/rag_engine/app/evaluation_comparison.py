@@ -363,7 +363,8 @@ async def _with_baselines(
     transaction: Transaction, runs: Sequence[EvaluationRun]
 ) -> list[tuple[EvaluationRun, EvaluationRun]]:
     """견줄 (실행, 그 짝의 기준 실행)."""
-    completed = [run for run in runs if run.status is RunStatus.COMPLETED]
+    # 읽을 때 기준이던 실행은 뺀다. 그새 기준이 바뀌면 기준이라고 낸 응답에 견준 것이 붙는다.
+    completed = [run for run in runs if run.status is RunStatus.COMPLETED and not run.is_baseline]
     if not completed:
         return []
     baselines = {
