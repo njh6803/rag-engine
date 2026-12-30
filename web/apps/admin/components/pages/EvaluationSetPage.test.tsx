@@ -918,7 +918,12 @@ describe("세트의 수정과 삭제", () => {
     await pick(user, "평가 세트 삭제");
     const dialog = screen.getByRole("dialog", { name: "사내 규정 질의 평가 세트를 삭제합니다" });
     expect(within(dialog).getByText("5건")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "평가 세트 삭제" }));
+    const remove = within(dialog).getByRole("button", { name: "평가 세트 삭제" });
+    // 함께 삭제되는 것을 읽어야 누를 수 있다.
+    await waitFor(() => {
+      expect(remove).toHaveProperty("disabled", false);
+    });
+    await user.click(remove);
 
     await waitFor(() => {
       expect(visited()).toEqual(["/evaluations?tab=sets"]);

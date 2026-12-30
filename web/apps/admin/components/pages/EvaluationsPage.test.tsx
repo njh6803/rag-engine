@@ -303,7 +303,12 @@ describe("삭제", () => {
     await user.click(await screen.findByRole("button", { name: "사내 규정 질의 동작" }));
     await user.click(screen.getByRole("menuitem", { name: "평가 세트 삭제" }));
     const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "평가 세트 삭제" }));
+    const remove = within(dialog).getByRole("button", { name: "평가 세트 삭제" });
+    // 함께 삭제되는 것을 읽어야 누를 수 있다.
+    await waitFor(() => {
+      expect(remove).toHaveProperty("disabled", false);
+    });
+    await user.click(remove);
 
     expect(await within(dialog).findByText("평가 세트를 찾을 수 없습니다.")).toBeTruthy();
   });

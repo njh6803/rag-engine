@@ -1,5 +1,6 @@
 # eval-screen 13(화면에서 평가를 시작하고 진행을 지켜본다)의 변이. 구현 뒤에 쓴 삭제 창 시험과, 구현 전의 빨강이 모듈 없음이었던
-# 화면의 핵심 동작(시작 창의 처음 값, 취소의 확인, 다시 시작이 채우는 값, 읽는 간격, 기준 정하기)을 겨눈다.
+# 화면의 핵심 동작(시작 창의 처음 값, 취소의 확인, 다시 시작이 채우는 값, 읽는 간격, 기준 정하기)과 리뷰가 잡은 결함(늦게 온 응답, 다시 읽기의
+# 실패를 포함한다)을 겨눈다.
 # 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/start_and_progress_mutations.toml
 
 [runner.vitest]
@@ -207,3 +208,40 @@ file = "web/apps/admin/components/pages/EvaluationSetActions.tsx"
 old = '''      onGone?.();
 '''
 new = ''
+
+[[mutation]]
+name = "늦게 온 취소 응답이 다시 시작 창까지 닫는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunPage.test.tsx", "-t", "다시 시작 창을 닫지 않는다"]
+expect = "red"
+expect_output = ["expected null to be truthy"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''          setOverlay((current) => (current === "cancel" ? null : current));'''
+new = '''          close();'''
+
+[[mutation]]
+name = "지식베이스 삭제 창이 다시 읽기의 실패를 숨긴다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "다시 읽지 못하면 앞서 읽은 값"]
+expect = "red"
+expect_output = ["Unable to find an element with the text"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/KnowledgeBaseDeleteDialog.tsx"
+old = '''      {staleRead === null ? null : <ReadFailureAlert {...staleRead} />}
+'''
+new = ''
+
+[[mutation]]
+name = "삭제된 지식베이스에도 다시 읽기 실패 알림을 띄운다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "삭제됐다고만 알린다"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/KnowledgeBaseDelete.tsx"
+old = '''        facts === null || read.failure === null || gone'''
+new = '''        facts === null || read.failure === null'''

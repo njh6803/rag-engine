@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
 import type { EvaluationBlocker } from "../../api/evaluations/runs";
+import { KNOWLEDGE_BASE_DELETED } from "../../format/knowledgeBases";
 import { serveEvaluationRuns } from "../../testing/evaluationRunServer";
 import { aBlocker, aRun, atLocal } from "../../testing/evaluationRuns";
 import { serveEvaluations } from "../../testing/evaluationServer";
@@ -17,6 +18,7 @@ import { renderPage } from "../../testing/render";
 import { signedIn } from "../../testing/session";
 import { EvaluationSetPage } from "./EvaluationSetPage";
 import { EvaluationsPage } from "./EvaluationsPage";
+import { KnowledgeBaseDelete } from "./KnowledgeBaseDelete";
 import { KnowledgeBasePage } from "./KnowledgeBasePage";
 
 const RUNS = { count: 6, baseline_count: 1, baseline_started_at: atLocal(12, 2, 14, 10) };
@@ -205,5 +207,65 @@ describe("지식베이스의 삭제", () => {
       );
     });
     expect(server.calls.map((call) => call.method)).toEqual(["POST"]);
+  });
+
+  test("취소한 뒤 다시 읽지 못하면 앞서 읽은 값을 둔 채 알린다", async () => {
+    signedIn();
+    const state = { failing: false };
+    serveKnowledgeBasesApi([BASE]);
+    serveEvaluationRuns({ runs: [aRun("막는 것")] });
+    network.use(
+      http.get(api("/admin/knowledge-bases/:knowledge_base_id"), () =>
+        state.failing
+          ? HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 })
+          : HttpResponse.json({ ...BASE, evaluation_blockers: [aBlocker("막는 것")] }),
+      ),
+    );
+    renderPage(<KnowledgeBasePage id={BASE.id} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "지식베이스 삭제" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "영업 지원 지식베이스를 삭제합니다",
+    });
+    await user.click(await within(dialog).findByRole("button", { name: "평가 취소" }));
+    const confirm = await screen.findByRole("dialog", { name: "평가 취소" });
+    state.failing = true;
+    await user.click(within(confirm).getByRole("button", { name: "평가 취소" }));
+
+    const again = await screen.findByRole("dialog", { name: "영업 지원 지식베이스를 삭제합니다" });
+    expect(await within(again).findByText("값을 새로 읽지 못했습니다")).toBeTruthy();
+    expect(within(again).getByText("6건, 기준 실행 12-02 14:10 포함")).toBeTruthy();
+  });
+
+  test("다시 읽다가 삭제된 것을 알면 삭제됐다고만 알린다", async () => {
+    signedIn();
+    const state = { gone: false };
+    serveEvaluationRuns({ runs: [aRun("막는 것")] });
+    network.use(
+      http.get(api("/admin/knowledge-bases/:knowledge_base_id"), () =>
+        state.gone
+          ? HttpResponse.json(problem("knowledge_base_not_found", "지식베이스가 없습니다", 404), {
+              status: 404,
+            })
+          : HttpResponse.json({ ...BASE, evaluation_blockers: [aBlocker("막는 것")] }),
+      ),
+    );
+    renderPage(
+      <KnowledgeBaseDelete
+        id={BASE.id}
+        name="영업 지원"
+        onDeleted={() => undefined}
+        onUnfinished={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "평가 취소" }));
+    const confirm = await screen.findByRole("dialog", { name: "평가 취소" });
+    state.gone = true;
+    await user.click(within(confirm).getByRole("button", { name: "평가 취소" }));
+
+    expect(await screen.findByText(KNOWLEDGE_BASE_DELETED)).toBeTruthy();
+    expect(screen.queryByText("값을 새로 읽지 못했습니다")).toBeNull();
   });
 });

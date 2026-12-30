@@ -73,7 +73,8 @@ function Content({ id }: { readonly id: string }) {
       .then((result) => {
         if ("value" in result) {
           read.set(result.value);
-          close();
+          // 응답이 늦으면 그사이 읽기가 확인 창을 내리고 사람이 다시 시작 창을 열었을 수 있다. 취소 창만 닫는다.
+          setOverlay((current) => (current === "cancel" ? null : current));
           return;
         }
         // 거절됐거나 닿지 못했다. 까닭은 창에 두고 지금의 상태를 다시 읽는다. 그사이 끝난 평가면 창이 내려간다.

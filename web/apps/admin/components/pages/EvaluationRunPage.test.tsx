@@ -120,6 +120,47 @@ describe("도는 중", () => {
     expect(within(again).queryByText("평가를 취소하지 못했습니다")).toBeNull();
   });
 
+  test("늦게 온 취소 응답은 그사이 연 다시 시작 창을 닫지 않는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const run = aRun("도는 것");
+    const server = open(run);
+    const cancelled: EvaluationRun = {
+      ...run,
+      status: "cancelled",
+      cancelled_at: atLocal(12, 23, 10, 20),
+      finished_at: atLocal(12, 23, 10, 20),
+    };
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let answered = false;
+    network.use(
+      http.post(api("/admin/evaluation-runs/:run_id/cancel"), async () => {
+        await gate;
+        answered = true;
+        return HttpResponse.json(cancelled);
+      }),
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(await screen.findByRole("button", { name: "평가 취소" }));
+    const confirm = await screen.findByRole("dialog", { name: "평가 취소" });
+    await user.click(within(confirm).getByRole("button", { name: "평가 취소" }));
+    // 서버는 취소를 반영했고 응답만 늦다. 다음 읽기가 취소됨을 먼저 보인다.
+    server.change(cancelled);
+    await act(() => vi.advanceTimersByTimeAsync(FAST_INTERVAL_MS));
+    await user.click(await screen.findByRole("button", { name: "같은 조건으로 다시 시작" }));
+    await screen.findByRole("dialog", { name: "평가 시작" });
+
+    release();
+    await waitFor(() => {
+      expect(answered).toBe(true);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(FAST_INTERVAL_MS));
+
+    expect(screen.queryByRole("dialog", { name: "평가 시작" })).toBeTruthy();
+  });
+
   test("확인 창을 닫으면 취소하지 않는다", async () => {
     const server = open(aRun("도는 것"));
     const user = userEvent.setup();
@@ -216,7 +257,12 @@ describe("멈춘 평가", () => {
       "checked",
       false,
     );
-    await user.click(within(dialog).getByRole("button", { name: "평가 시작" }));
+    const submit = within(dialog).getByRole("button", { name: "평가 시작" });
+    // 단추는 설치의 값까지 읽어야 눌린다.
+    await waitFor(() => {
+      expect(submit).toHaveProperty("disabled", false);
+    });
+    await user.click(submit);
 
     await waitFor(() => {
       expect(server.calls).toHaveLength(1);

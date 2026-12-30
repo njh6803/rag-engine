@@ -205,11 +205,18 @@ describe("평가 결과 탭", () => {
   });
 });
 
-/** 평가 시작 창을 열고, 지식베이스의 고르기가 설 때까지 기다린다. */
+/** 평가 시작 창을 열고, 지식베이스의 고르기가 서고 시작 단추가 눌릴 때까지 기다린다. */
 async function openStart(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "평가 시작" }));
   const dialog = await screen.findByRole("dialog", { name: "평가 시작" });
   await within(dialog).findByRole("radio", { name: /전사 지식/u });
+  // 단추는 설치의 값까지 읽어야 눌린다. 그 전에 누르면 아무 일도 없다.
+  await waitFor(() => {
+    expect(within(dialog).getByRole("button", { name: "평가 시작" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
   return dialog;
 }
 

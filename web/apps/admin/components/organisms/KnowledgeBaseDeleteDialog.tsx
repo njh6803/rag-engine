@@ -4,16 +4,18 @@
 // 연다. 지워지는 조각의 수, 이 지식베이스를 가리키는 reader 토큰의 수, 현재 색인 버전, 함께 삭제되는 평가 실행의 수를 칸에 보이고, 남는 것(문서, 원본, 그룹, 평가 세트, 토큰)을
 // 적은 뒤 "지식베이스 삭제" 를 누르면 삭제한다.
 //
-// 이 부품은 서버 요청을 모른다. 수는 쓰는 쪽이 창을 열 때 지식베이스 하나의 응답을 다시 읽어 넘기고(`facts`), 읽는 동안과 읽지 못했을
-// 때는 `facts` 가 null 이고 `status` 가 그 사실을 알린다. 그동안 삭제 단추는 눌리지 않는다. 요청이 가는 동안 단추는 `loading` 이고 창은
-// 닫히지 않는다. 실패하면 창이 열린 채 위쪽의 위험 알림에 까닭이 선다. 도는 평가가 삭제를 막으면 삭제를 누를 수 없고
-// "평가 취소"를 보인다(eval-screen 명세, 그려 둔 보드 kb-delete-busy).
+// 이 부품은 서버 요청을 모른다. 수는 쓰는 쪽이 창을 열 때 지식베이스 하나의 응답을 다시 읽어 넘기고(`facts`), 처음 읽는 동안과 처음부터
+// 읽지 못했을 때는 `facts` 가 null 이고 `status` 가 그 사실을 알린다. 그동안 삭제 단추는 눌리지 않는다. 읽은 뒤의 다시 읽기가 실패하면
+// 앞서 읽은 값을 둔 채 `staleRead` 로 알린다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다. 실패하면 창이 열린 채 위쪽의
+// 위험 알림에 까닭이 선다. 도는 평가가 삭제를 막으면 삭제를 누를 수 없고 "평가 취소"를 보인다(eval-screen 명세, 그려 둔 보드
+// kb-delete-busy).
 import { Alert, Button } from "@rag-engine/ui";
 import type { RunsToDelete } from "../../api/evaluations/runs";
 import { runsToDeleteText } from "../../format/evaluationRuns";
 import { count } from "../../format/time";
 import { BlockedAlert, type BlockedNotice } from "../molecules/BlockedAlert";
 import { Dialog } from "../molecules/Dialog";
+import { ReadFailureAlert, type ReadFailureAlertProps } from "../molecules/ReadFailureAlert";
 
 /** 삭제하기 전에 보일 값. 지식베이스 하나의 응답에서 읽은 값이다. */
 export interface DeletionFacts {
@@ -47,6 +49,8 @@ interface KnowledgeBaseDeleteDialogProps {
   readonly alert: string | null;
   /** 삭제를 막는 평가가 있으면 그 알림의 말. */
   readonly blocked?: BlockedNotice | null;
+  /** 값을 읽은 뒤의 다시 읽기가 실패하는 중이면 그 시작과 까닭. `facts` 의 값은 앞서 읽은 것이다. */
+  readonly staleRead?: ReadFailureAlertProps | null;
   readonly onSubmit: () => void;
   readonly onClose: () => void;
 }
@@ -63,6 +67,7 @@ export function KnowledgeBaseDeleteDialog({
   pending,
   alert,
   blocked = null,
+  staleRead = null,
   onSubmit,
   onClose,
 }: KnowledgeBaseDeleteDialogProps) {
@@ -91,6 +96,7 @@ export function KnowledgeBaseDeleteDialog({
           {alert}
         </Alert>
       )}
+      {staleRead === null ? null : <ReadFailureAlert {...staleRead} />}
       {blocked === null ? null : <BlockedAlert {...blocked} />}
       {facts === null ? (
         <p className="text-body text-text-muted">{STATUS_TEXT[status ?? "reading"]}</p>
