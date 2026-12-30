@@ -217,6 +217,9 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 - **CI(둘째 머리 `c9e3206a`)**: 실행 52706888314의 첫 시도에서 `python` 잡이 `test_serve가_뜨면_JSON_Lines만_남기고…` 하나로 빨갰다(10,415개 통과, 서버 로그에 요청이 하나도 없었다). 이 시험만 25번 돌려 모두 통과했고, 포트를 다른 서버가 먼저 잡게 하면 같은 오류가 났다. CI에서 실제로 겹쳤는지는 확인하지 못했다. 실패한 잡만 다시 돌려 통과했다.
 - **`dev` 합치기**: 그사이 #340(시험 `git-timeout-test-race`를 고친 것)이 병합되어 그 대기열 항목의 승인 줄이 충돌했다. `dev`의 줄을 살리고 이 PR의 사건을 9회차로 덧붙였다.
 - **`dev` 다시 합치기**: 합치기 커밋의 검사가 도는 동안 #343(qdrant-search 17)이 병합됐다. 충돌은 대기열 `decision-word-residue-after-fix` 한 곳이었고 같은 방식으로 풀었다.
+- **`dev` 셋째 합치기**: CI를 기다리는 동안 #337(qdrant-search 15)이 병합돼 `tests/adapters/test_search_copy_marks.py`의 이름 목록이 충돌했다. 양쪽 이름을 모두 남겼고, `pyright`와 사본 시험들(91개)이 통과했다.
+- **`dev` 넷째 합치기**: #339(qdrant-search 16)가 병합돼 `domain/ports.py`와 `adapters/postgres/vector_index.py`가 충돌했다. 양쪽이 같은 자리에 서로 다른 메서드를 더한 것이라 모두 남겼다. 대기열 `precommit-mutations-after-tests`의 줄도 `dev`의 것을 살렸다.
+- **CodeRabbit**: 다시 요청할 때마다 무료 한도에 걸려 이 PR을 리뷰하지 못했다. claude-review는 `773eafb9`에서 지적 없음이었다.
 
 ## 회고
 
@@ -224,7 +227,7 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 
 승인(셋 다 이 PR에서 반영하지 않고 대기열에 둔다. 하네스를 바꾸는 일은 chore로 묶는다)
 
-- 몇 초짜리 변이 표 검사가 긴 검사 뒤에야 실패를 알린 일: 첫 커밋 시도가 전체 pytest를 다 돈 뒤 `mutation tables`에서 막혔다. 회차로 세는 것(열린 항목이 처방한 사건)이다. 대기열 `precommit-mutations-after-tests` 23회차.
+- 몇 초짜리 변이 표 검사가 긴 검사 뒤에야 실패를 알린 일: 첫 커밋 시도가 전체 pytest를 다 돈 뒤 `mutation tables`에서 막혔다. 회차로 세는 것(열린 항목이 처방한 사건)이다. 대기열 `precommit-mutations-after-tests` 24회차(`dev`가 23회차를 먼저 적었다).
 - 셀프 리뷰 반영으로 바뀐 뜻의 옛 말이 다른 파일 독스트링에 남은 일: `worker/processing.py`를 PR 직전 리뷰가 잡았다. 회차로 세는 것(작업 규약 4를 어겨 리뷰가 잡은 사건)이다. 대기열 `decision-word-residue-after-fix` 34회차(`dev`가 33회차를 먼저 적었다).
 - 마친 보안 리뷰가 "다음" 절에 할 일로 남은 일: 사건이 있고 PR 하나로 되돌릴 수 있는 지침 한 줄이다. 대기열 `journal-next-stale-after-appended-result` 1회차(새 항목).
 
@@ -236,8 +239,8 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 
 ## 다음
 
-PR #338(`feature/12-find-drift-and-orphans` → `dev`). CI와 봇 회차를 확인한 뒤, 병합은 사용자에게 먼저 묻는다. 병합 전에 `origin/dev`가 나아갔으면 합치고 `tests/test_plan_status.py`를 돌린다. 열린 PR #337, #339, #341이 `domain/ports.py`와 `adapters/postgres/vector_index.py`를 함께 고치고, #344가 `server/app.py`와 `worker/assembly.py`를 함께 고치므로 나중에 병합하는 쪽에서 충돌할 수 있다.
+PR #338(`feature/12-find-drift-and-orphans` → `dev`). 2026-12-30(UTC)에 "CI가 통과하면 다시 묻지 않고 PR #338을 dev에 바로 병합할까요?"라고 물었고, 사용자의 답은 다음과 같다.
 
-병합한 뒤에는 `next-session`의 결정표로 다음 작업을 정한다. qdrant-search에 남은 티켓이 있어 기능은 끝나지 않았다. 18(검색을 Qdrant로 옮긴다)은 14가 남아 아직 막혀 있다.
+> 응
 
-회고 후보 하나: 코드를 고친 뒤 커밋 전에 `uv run python tools/mutate.py --staged`를 손으로 치지 않아, 옛 변이 표의 원문이 깨진 것을 32분짜리 커밋 검사가 끝나서야 알았다(회차는 세지 않았다).
+CI가 통과하면 squash로 병합한다. 그 전에 `origin/dev`가 나아갔으면 합치고 `tests/test_plan_status.py`를 돌린다. 병합한 뒤에는 `next-session`의 결정표로 다음 작업을 정한다. qdrant-search에 남은 티켓이 있어 기능은 끝나지 않았다.

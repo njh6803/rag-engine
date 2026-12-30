@@ -341,6 +341,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
     {
         "copy_failures",
         "count_chunks",
+        "count_copy_marks",
         "count_reindex_misses",
         "count_states",
         "count_unbuilt_failures",

@@ -863,6 +863,11 @@ class VectorIndex(Protocol):
         낸다."""
         ...
 
+    async def count_copy_marks(self, index_version_id: UUID) -> dict[CopyFailureReason | None, int]:
+        """그 버전에 남은 반영 대기 표시를 적힌 까닭마다 센다. 까닭이 없는 표시는 `None`으로
+        센다. 남은 표시가 없으면 비어 있다."""
+        ...
+
     async def try_start_copy_fill(
         self, index_version_id: UUID, copy_id: UUID, now: datetime, *, replaces: UUID | None
     ) -> int | None:
