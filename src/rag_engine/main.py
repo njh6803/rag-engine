@@ -173,7 +173,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=None,
         help="문서를 넣을 그룹의 UUID. 적지 않으면 기본 그룹이다",
     )
-    ingest.add_argument("--wait", action="store_true", help="색인이 끝날 때까지 기다린다")
+    ingest.add_argument(
+        "--wait", action="store_true", help="색인이 끝나고 검색 사본에 반영될 때까지 기다린다"
+    )
     ingest.add_argument(
         "--timeout",
         type=_seconds,

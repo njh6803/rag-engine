@@ -153,8 +153,8 @@ expect_output = ["AssertionError: assert 2 > 2"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''" DO UPDATE SET number = excluded.number, left_by_chunk_change = true"'''
-new = '''" DO UPDATE SET left_by_chunk_change = true"'''
+old = '''" DO UPDATE SET number = excluded.number, left_by_chunk_change = true,"'''
+new = '''" DO UPDATE SET left_by_chunk_change = true,"'''
 
 [[mutation]]
 name = "다시 남길 때 채우기가 남긴 표시라는 값을 덮는다"
@@ -164,8 +164,8 @@ expect_output = ["['left_by_filling']"]
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''left_by_chunk_change = true"'''
-new = '''left_by_chunk_change = true, left_by_filling = excluded.left_by_filling"'''
+old = '''left_by_chunk_change = true,"'''
+new = '''left_by_chunk_change = true, left_by_filling = excluded.left_by_filling,"'''
 
 [[mutation]]
 name = "백업이 반영 대기 표시의 내용을 담는다"
