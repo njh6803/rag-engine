@@ -130,3 +130,46 @@ Critical과 Major는 찾지 못했다. 시험은 하나도 돌리지 않았고, 
 - 나머지 냄새: `check_copies` 이름은 명세의 "견주기"를 따른다. `_compare`의 네 칸 조건은 여기서만 쓴다. `on_undeleted` 람다 둘과 `QdrantSearchCopy` 생성 둘은 부르는 쪽이 달라 둔다. `collection_seconds`의 두 동작은 독스트링이 설명한다.
 
 PR 직전 리뷰에 밀 주장: 위 `copy_loop.py` 세 문장, `CopyCompared`의 "`documents`는 어긋났는데 표시가 없던 문서의 수다", 포트의 "부르기 전에 표시가 없던 문서의 수를 낸다", `retire_cleanup.py`의 "사본의 상태 줄은 조각 지우기를 마친 뒤에 지운다".
+
+## PR 직전 리뷰
+
+### 버그·성능 (`bug-perf-review`, 받은 그대로)
+
+기준 `48162e23`, 범위 38개 파일.
+
+- [Minor] `src/rag_engine/worker/processing.py:18`: 모듈 독스트링은 `copy_compared`가 싣는 수를 "표시를 남긴 문서 수"라고 적지만, 실제 값은 부르기 전에 표시가 없던 문서의 수입니다. (유효)
+  - 시나리오: '값이 잘못됨' 표시가 이미 있는 문서 하나만 어긋나면, 견주기는 그 표시를 번호를 새로 매겨 다시 남기는데 로그는 `documents=0`입니다. 반대로 견주는 사이에 버전이 물러나면 표시는 하나도 남지 않는데 수는 1 이상으로 실릴 수 있습니다.
+  - 제안: "견준 조각 수, 어긋났는데 표시가 없던 문서 수"로 바꿉니다.
+
+밀어 본 네 문장(`copy_loop.py` 모듈 독스트링, `CopyCompared`의 `documents`, `leave_drift_marks`의 반환값, `retire_cleanup.py`의 상태 줄 삭제 차례)은 코드를 읽어 맞다고 판정했다. 함수를 부르지는 않았다.
+
+오탐으로 판정한 것 6건: 완전히 지운 문서에 표시를 넣다 외래 키 위반(표시 표는 문서 행을 가리키지 않는다), 물러난 버전의 표시를 반영하다 지운 컬렉션에 넣기, 뜰 때의 견주기가 반영을 오래 막음, 컬렉션 하나를 못 지우면 정리가 멈춤(명세대로), 서버가 Qdrant 설정을 새로 요구함(이미 필수), 옛 프로브 `bulk-removal/run.py`의 `start_reindex` 인자(전부터 맞지 않던 것).
+
+따라가지 않은 것: 새 시험 두 파일, `compare_time.py` 본문, `drift_mutations.toml`의 원문 대조, 인자만 더한 기존 시험.
+
+### 판정
+
+- 고친 것: `processing.py` 모듈 독스트링을 "견준 조각 수, 어긋났는데 표시가 없던 문서 수"로 바꿨다.
+
+## 여기서 멈춘 까닭
+
+2026-12-30(UTC)에 다른 세션(중재 세션)이 사용자의 지시를 전해 왔다. 새 계정으로 이어받을 수 있게 새 작업, 새 PR, 새 리뷰 회차, 병합을 하지 말고 커밋해 푸시한 뒤 끝내라는 것이다. 원래 지시문의 범위였던 "PR과 병합까지"는 여기서 멈춘다.
+
+## 다음
+
+브랜치 `feature/12-find-drift-and-orphans`. 구현, 셀프 리뷰 반영, 버그·성능 리뷰, 100,000조각 측정, 티켓 상태(`done`)까지 원격에 있다. PR은 열지 않았다. 남은 일은 차례대로 이렇다.
+
+1. `/security-review`를 돌린다(CodeRabbit CLI는 클라우드에 없다). 결과를 이 일지의 "PR 직전 리뷰"에 적는다. `bug-perf-review`는 마쳤으므로 다시 돌리지 않는다.
+2. 리뷰를 반영해 커밋한 뒤 `uv run python tools/mutate.py .scratch/qdrant-search/probes/drift_mutations.toml`로 변이 14개를 한 번 다시 돌린다. 표지를 적은 뒤에는 14번만 다시 돌렸고, 나머지는 `--check`(원문과 표지의 꼴)만 봤다.
+3. PR을 연다(템플릿 `.github/PULL_REQUEST_TEMPLATE.md`, 계약 영향 "없음", 업그레이드할 때 손댈 것 "없음"). 본문에 견주는 시간 2.3~2.8초를 적는다. 이 일지의 시점에 열린 PR #335가 `domain/ports.py`와 `server/app.py`를 함께 고치고 있어 나중에 병합하는 쪽에서 충돌할 수 있다.
+4. CI와 리뷰를 확인해 병합하고(`next-session`의 `merge.md`), 회고를 돌린다.
+
+회고 후보 하나: 코드를 고친 뒤 커밋 전에 `uv run python tools/mutate.py --staged`를 손으로 치지 않아, 옛 변이 표의 원문이 깨진 것을 32분짜리 커밋 검사가 끝나서야 알았다(회차는 세지 않았다).
+
+답을 기다리던 질문은 없다.
+
+다음 세션의 시작 프롬프트:
+
+```
+저장소 njh6803/rag-engine의 브랜치 feature/12-find-drift-and-orphans를 이어받는다. git fetch origin feature/12-find-drift-and-orphans 뒤 git switch feature/12-find-drift-and-orphans 한다. docs/journal/2026-12-30-0237-12-find-drift-and-orphans.md의 "다음"을 읽고 남은 일(보안 리뷰, PR, 병합)을 한다. 티켓은 .scratch/qdrant-search/issues/12-find-drift-and-orphans.md다. .claude/skills/implement/SKILL.md의 남은 단계를 따른다.
+```
