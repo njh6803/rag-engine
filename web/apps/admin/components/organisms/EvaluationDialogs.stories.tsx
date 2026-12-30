@@ -147,7 +147,7 @@ export const SetDelete: Story = {
       queryCount={310}
       runs={RUNS}
       blocked={null}
-      unread={false}
+      readFailure={null}
       pending={false}
       failure={null}
       onConfirm={fn()}
@@ -172,7 +172,7 @@ export const SetDeleteBusy: Story = {
         body: "12-23 09:52에 시작한 평가가 310건 중 124건까지 돌았습니다. 먼저 취소한 뒤 삭제하세요.",
         onCancel: fn(),
       }}
-      unread={false}
+      readFailure={null}
       pending={false}
       failure={null}
       onConfirm={fn()}

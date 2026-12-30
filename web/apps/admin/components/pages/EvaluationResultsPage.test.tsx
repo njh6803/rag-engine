@@ -334,6 +334,66 @@ describe("평가 시작 창", () => {
     expect(server.calls).toHaveLength(1);
   });
 
+  test("창을 연 사이 새 세트가 생겨도 고른 세트가 바뀌지 않는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const dialog = await openStart(user);
+    const select = within(dialog).getByRole("combobox", { name: "평가 세트" });
+    const chosen = anEvaluationId("set", "사내 규정 질의");
+    expect(select).toHaveProperty("value", chosen);
+    serveEvaluations([{ detail: aSetDetail("방금 만든 세트") }, RULES_SET, SALES_SET]);
+
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_INTERVAL_MS));
+    await waitFor(() => {
+      expect(within(select).getAllByRole("option")).toHaveLength(3);
+    });
+
+    expect(select).toHaveProperty("value", chosen);
+  });
+
+  test("다시 열면 앞 창이 읽어 둔 목록이 아니라 새로 읽은 목록에서 고른다", async () => {
+    open();
+    const user = userEvent.setup();
+    const first = await openStart(user);
+    await user.click(within(first).getByRole("button", { name: "취소" }));
+    // 창을 닫은 사이 첫 세트가 삭제됐다.
+    serveEvaluations([SALES_SET]);
+
+    await user.click(screen.getByRole("button", { name: "평가 시작" }));
+    const dialog = await screen.findByRole("dialog", { name: "평가 시작" });
+    const select = await within(dialog).findByRole("combobox", { name: "평가 세트" });
+
+    await waitFor(() => {
+      expect(select).toHaveProperty("value", anEvaluationId("set", "영업 문의 질의"));
+    });
+    expect(within(select).getAllByRole("option")).toHaveLength(1);
+  });
+
+  test("창을 연 사이 새 지식베이스가 앞에 생겨도 고른 지식베이스가 바뀌지 않는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const dialog = await openStart(user);
+    serveEvaluations([
+      {
+        detail: {
+          ...RULES_SET.detail,
+          knowledge_bases: [coverageOf("새 지식", 0), ...RULES_SET.detail.knowledge_bases],
+        },
+      },
+      SALES_SET,
+    ]);
+
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_INTERVAL_MS));
+    await within(dialog).findByRole("radio", { name: /새 지식/u });
+
+    expect(within(dialog).getByRole("radio", { name: /전사 지식/u })).toHaveProperty(
+      "checked",
+      true,
+    );
+  });
+
   test("시작하면 그 실행의 화면으로 간다", async () => {
     const server = open();
     const user = userEvent.setup();

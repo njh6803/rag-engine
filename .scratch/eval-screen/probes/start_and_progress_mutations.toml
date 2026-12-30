@@ -130,3 +130,80 @@ expect_output = ["to be null"]
 file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
 old = '''overlay === "cancel" && isActiveRun(run.status)'''
 new = '''overlay === "cancel"'''
+
+[[mutation]]
+name = "실행 화면의 새 확인 창에 앞 취소의 실패가 남는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunPage.test.tsx", "-t", "취소가 실패한 뒤"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''          action.reset();
+'''
+new = ''
+
+[[mutation]]
+name = "고르지 않은 평가 세트를 굳히지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "고른 세트가 바뀌지 않는다"]
+expect = "red"
+expect_output = ["to have property \"value\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationStart.tsx"
+old = '''    setChosenSet(setId);
+'''
+new = ''
+
+[[mutation]]
+name = "삭제 창이 읽지 못한 까닭을 보이지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "까닭을 보이고"]
+expect = "red"
+expect_output = ["Unable to find an element with the text"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSetDialogs.tsx"
+old = '''      <DialogFailure title="지워지는 것을 읽지 못했습니다" failure={readFailure} />
+'''
+new = ''
+
+[[mutation]]
+name = "시작 창이 앞 창이 읽어 둔 목록을 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "새로 읽은 목록에서 고른다"]
+expect = "red"
+expect_output = ["to have property \"value\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/runs.ts"
+old = '''["evaluation-start-sets", opening]'''
+new = '''["evaluation-start-sets"]'''
+
+[[mutation]]
+name = "고르지 않은 지식베이스를 굳히지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "고른 지식베이스가 바뀌지 않는다"]
+expect = "red"
+expect_output = ["to have property \"checked\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationStart.tsx"
+old = '''    setChosenBase(base.id);
+'''
+new = ''
+
+[[mutation]]
+name = "세트가 삭제됐어도 목록을 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "알리고 목록을 다시 읽는다"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationSetActions.tsx"
+old = '''      onGone?.();
+'''
+new = ''

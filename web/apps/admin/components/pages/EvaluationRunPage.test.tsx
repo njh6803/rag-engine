@@ -3,6 +3,7 @@
 
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { EvaluationRun } from "../../api/evaluations/runs";
 import { FAST_INTERVAL_MS, SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
@@ -11,6 +12,7 @@ import { aRun, aStage, atLocal } from "../../testing/evaluationRuns";
 import { serveEvaluations } from "../../testing/evaluationServer";
 import { aSetDetail, coverageOf } from "../../testing/evaluations";
 import { aKnowledgeBaseId, anEvaluationId } from "../../testing/ids";
+import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn } from "../../testing/session";
 import { EvaluationRunPage } from "./EvaluationRunPage";
@@ -96,6 +98,26 @@ describe("도는 중", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(screen.getByText("평가가 끝났습니다")).toBeTruthy();
+  });
+
+  test("취소가 실패한 뒤 확인 창을 다시 열면 앞의 실패 알림이 없다", async () => {
+    open(aRun("도는 것"));
+    network.use(
+      http.post(api("/admin/evaluation-runs/:run_id/cancel"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "평가 취소" }));
+    const first = await screen.findByRole("dialog", { name: "평가 취소" });
+    await user.click(within(first).getByRole("button", { name: "평가 취소" }));
+    expect(await within(first).findByText("평가를 취소하지 못했습니다")).toBeTruthy();
+    await user.click(within(first).getByRole("button", { name: "닫기" }));
+
+    await user.click(screen.getByRole("button", { name: "평가 취소" }));
+
+    const again = await screen.findByRole("dialog", { name: "평가 취소" });
+    expect(within(again).queryByText("평가를 취소하지 못했습니다")).toBeNull();
   });
 
   test("확인 창을 닫으면 취소하지 않는다", async () => {

@@ -94,6 +94,8 @@ function Content({ id }: { readonly id: string }) {
         run={run}
         now={read.readAt ?? new Date()}
         onCancel={() => {
+          // 앞 취소의 실패가 새 확인 창에 남지 않게 걷는다.
+          action.reset();
           setOverlay("cancel");
         }}
         onRestart={() => {

@@ -215,6 +215,7 @@ function Content() {
           id={overlay.set.id}
           name={overlay.set.name}
           queryCount={overlay.set.query_count}
+          onGone={sets.refresh}
           onDeleted={() => {
             sets.refresh();
             close();

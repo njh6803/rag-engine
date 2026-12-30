@@ -156,6 +156,7 @@ function Content({ id }: { readonly id: string }) {
           id={detail.id}
           name={detail.name}
           queryCount={detail.query_count}
+          onGone={set.refresh}
           onDeleted={() => {
             goTo("/evaluations?tab=sets");
           }}

@@ -12,10 +12,11 @@ import { serveEvaluations } from "../../testing/evaluationServer";
 import { aSetDetail } from "../../testing/evaluations";
 import { serveKnowledgeBasesApi } from "../../testing/knowledgeBaseServer";
 import { aKnowledgeBaseDetail } from "../../testing/knowledgeBases";
-import { api, network } from "../../testing/network";
+import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn } from "../../testing/session";
 import { EvaluationSetPage } from "./EvaluationSetPage";
+import { EvaluationsPage } from "./EvaluationsPage";
 import { KnowledgeBasePage } from "./KnowledgeBasePage";
 
 const RUNS = { count: 6, baseline_count: 1, baseline_started_at: atLocal(12, 2, 14, 10) };
@@ -85,6 +86,26 @@ describe("평가 세트의 삭제", () => {
     expect(within(reopened).queryByText("평가를 취소하지 못했습니다")).toBeNull();
   });
 
+  test("지워지는 것을 읽지 못하면 까닭을 보이고 삭제를 누를 수 없다", async () => {
+    open({ blockers: [] });
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "평가 세트 동작" });
+    network.use(
+      http.get(api("/admin/evaluation-sets/:set_id"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+
+    const dialog = await openDialog(user);
+
+    expect(await within(dialog).findByText("지워지는 것을 읽지 못했습니다")).toBeTruthy();
+    expect(dialog.textContent).toContain("서버에 문제가 생겼습니다.");
+    expect(within(dialog).getByRole("button", { name: "평가 세트 삭제" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
+
   test("도는 평가가 있으면 삭제를 누를 수 없고, 확인한 뒤 취소하면 삭제할 수 있다", async () => {
     const state = blockedScene("막는 것");
     const server = open(state);
@@ -117,6 +138,26 @@ describe("평가 세트의 삭제", () => {
       );
     });
     expect(server.calls.map((call) => call.method)).toEqual(["POST"]);
+  });
+});
+
+describe("첫 화면에서 여는 평가 세트의 삭제", () => {
+  test("창을 연 사이 삭제된 세트면 알리고 목록을 다시 읽는다", async () => {
+    signedIn();
+    history.replaceState(null, "", "/evaluations?tab=sets");
+    serveEvaluations([{ detail: aSetDetail("사내 규정 질의") }]);
+    renderPage(<EvaluationsPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "사내 규정 질의 동작" }));
+    // 다른 운영자가 먼저 삭제했다.
+    serveEvaluations([]);
+    await user.click(screen.getByRole("menuitem", { name: "평가 세트 삭제" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("평가 세트를 찾을 수 없습니다.")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "사내 규정 질의" })).toBeNull();
+    });
   });
 });
 

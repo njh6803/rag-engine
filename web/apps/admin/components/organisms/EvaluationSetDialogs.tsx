@@ -123,8 +123,8 @@ interface SetDeleteDialogProps {
   readonly runs: RunsToDelete | null;
   /** 삭제를 막는 평가가 있으면 그 알림의 말. */
   readonly blocked: BlockedNotice | null;
-  /** 지워지는 것을 읽지 못했다. */
-  readonly unread: boolean;
+  /** 지워지는 것을 읽지 못한 까닭. 읽히면 null 이다. */
+  readonly readFailure: RequestFailure | null;
   readonly pending: boolean;
   readonly failure: RequestFailure | null;
   readonly onConfirm: () => void;
@@ -137,7 +137,7 @@ export function EvaluationSetDeleteDialog({
   queryCount,
   runs,
   blocked,
-  unread,
+  readFailure,
   pending,
   failure,
   onConfirm,
@@ -164,6 +164,7 @@ export function EvaluationSetDeleteDialog({
       }
     >
       <DialogFailure title="평가 세트를 삭제하지 못했습니다" failure={failure} />
+      <DialogFailure title="지워지는 것을 읽지 못했습니다" failure={readFailure} />
       {blocked === null ? null : <BlockedAlert {...blocked} />}
       <dl className="m-0 flex flex-col gap-2 rounded-m border border-border bg-bg px-3 py-2 text-body">
         <div className="flex justify-between gap-3">
@@ -173,7 +174,11 @@ export function EvaluationSetDeleteDialog({
         <div className="flex justify-between gap-3">
           <dt className="text-text-muted">함께 삭제되는 평가 실행</dt>
           <dd className="m-0 text-right font-mono text-mono">
-            {runs === null ? (unread ? "읽지 못했습니다" : "읽는 중") : runsToDeleteText(runs)}
+            {runs === null
+              ? readFailure === null
+                ? "읽는 중"
+                : "읽지 못했습니다"
+              : runsToDeleteText(runs)}
           </dd>
         </div>
       </dl>

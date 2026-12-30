@@ -15,6 +15,7 @@ import {
   useStartSet,
   useStartSets,
 } from "../../hooks/queries/evaluations/runs";
+import { useOpening } from "../../hooks/useOpening";
 import { EvaluationStartDialog } from "../organisms/EvaluationStartDialog";
 
 /** 창을 처음 열 때 채울 값. */
@@ -30,19 +31,32 @@ interface EvaluationStartProps {
 }
 
 export function EvaluationStart({ preset, onClose }: EvaluationStartProps) {
-  const options = useStartOptions();
-  const sets = useStartSets();
+  const opening = useOpening();
+  const options = useStartOptions(opening);
+  const sets = useStartSets(opening);
   const [chosenSet, setChosenSet] = useState<string | null>(preset?.setId ?? null);
-  const setId = chosenSet ?? sets.data?.[0]?.id ?? null;
-  const detail = useStartSet(setId);
+  // 고르지 않은 칸은 처음 읽힌 첫 줄로 굳힌다. 굳히지 않으면 창을 연 사이 새 세트가 생겨 목록이 다시 읽힐 때 고른 것이
+  // 바뀐다. 굳힌 줄이 목록에서 사라지면 지금의 첫 줄을 고른다. 지식베이스도 같다.
+  const rows = sets.data;
+  const setId =
+    rows === undefined
+      ? chosenSet
+      : ((rows.find((row) => row.id === chosenSet) ?? rows[0])?.id ?? null);
+  if (setId !== chosenSet) {
+    setChosenSet(setId);
+  }
+  const detail = useStartSet(opening, setId);
   const [chosenBase, setChosenBase] = useState<string | null>(preset?.knowledgeBaseId ?? null);
   // 사람이 정한 값이다. null 이면 고른 지식베이스의 설정을 따른다.
   const [chosenRerank, setChosenRerank] = useState<boolean | null>(preset?.rerank ?? null);
   const bases = detail.data?.knowledge_bases ?? null;
   const base = bases?.find((line) => line.id === chosenBase) ?? bases?.[0] ?? null;
+  if (base !== null && base.id !== chosenBase) {
+    setChosenBase(base.id);
+  }
   const installed = options.data?.reranker_installed ?? null;
   const rerank = installed === true && (chosenRerank ?? base?.reranker_enabled ?? false);
-  const pair = useStartPair(setId, base?.id ?? null);
+  const pair = useStartPair(opening, setId, base?.id ?? null);
   const action = useEvaluationAction();
   // 시작한 뒤 실행의 화면으로 옮겨 가는 동안이다. 그동안 다시 누르면 평가가 하나 더 생긴다.
   const [leaving, setLeaving] = useState(false);
