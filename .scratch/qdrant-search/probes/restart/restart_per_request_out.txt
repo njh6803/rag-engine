@@ -1,0 +1,46 @@
+다시 띄우기 1번째
+  컬렉션 정보: 0.04초부터 200 8번, 0.61초부터 닿지 못함(ReadError) 2번, 0.63초부터 닿지 못함(RemoteProtocolError) 2번, 0.64초부터 닿지 못함(ReadError) 1번, 0.65초부터 닿지 못함(ConnectError) 65번, 2.00초부터 200 76번
+  조각 수: 0.06초부터 200 100,000개 남짓 8번, 0.61초부터 닿지 못함(ReadError) 2번, 0.63초부터 닿지 못함(RemoteProtocolError) 1번, 0.64초부터 닿지 못함(ReadError) 2번, 0.65초부터 닿지 못함(ConnectError) 65번, 2.02초부터 200 100,000개 남짓 76번
+  목록: 0.06초부터 200 목록에 있음 8번, 0.61초부터 닿지 못함(ReadError) 2번, 0.63초부터 닿지 못함(RemoteProtocolError) 1번, 0.64초부터 닿지 못함(ReadError) 1번, 0.64초부터 닿지 못함(ConnectError) 66번, 2.02초부터 200 목록에 있음 76번
+  넣기: 0.06초부터 200 completed 8번, 0.61초부터 닿지 못함(ReadError) 1번, 0.62초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ReadError) 2번, 0.64초부터 닿지 못함(ConnectError) 65번, 1.95초부터 200 completed 77번
+  지우기: 0.07초부터 200 completed 7번, 0.61초부터 닿지 못함(RemoteProtocolError) 1번, 0.62초부터 닿지 못함(ReadError) 1번, 0.62초부터 닿지 못함(RemoteProtocolError) 2번, 0.64초부터 닿지 못함(ReadError) 1번, 0.65초부터 닿지 못함(ConnectError) 65번, 1.95초부터 200 completed 77번
+다시 띄우기 2번째
+  컬렉션 정보: 0.05초부터 200 9번, 0.60초부터 닿지 못함(RemoteProtocolError) 1번, 0.61초부터 닿지 못함(ReadError) 3번, 0.63초부터 닿지 못함(ConnectError) 54번, 1.92초부터 200 77번
+  조각 수: 0.06초부터 200 100,000개 남짓 8번, 0.60초부터 닿지 못함(RemoteProtocolError) 1번, 0.60초부터 닿지 못함(ReadError) 3번, 0.62초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ConnectError) 54번, 1.93초부터 200 100,000개 남짓 77번
+  목록: 0.06초부터 200 목록에 있음 8번, 0.60초부터 닿지 못함(ReadError) 4번, 0.62초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ConnectError) 53번, 1.86초부터 200 목록에 있음 78번
+  넣기: 0.06초부터 200 completed 8번, 0.60초부터 닿지 못함(RemoteProtocolError) 2번, 0.61초부터 닿지 못함(ReadError) 2번, 0.62초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ConnectError) 53번, 1.87초부터 200 completed 78번
+  지우기: 0.07초부터 200 completed 8번, 0.60초부터 닿지 못함(RemoteProtocolError) 1번, 0.61초부터 닿지 못함(ReadError) 1번, 0.61초부터 닿지 못함(RemoteProtocolError) 1번, 0.62초부터 닿지 못함(ReadError) 1번, 0.62초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ConnectError) 53번, 1.87초부터 200 completed 78번
+다시 띄우기 3번째
+  컬렉션 정보: 0.04초부터 200 9번, 0.61초부터 닿지 못함(ReadError) 3번, 0.63초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ConnectError) 59번, 1.96초부터 200 73번
+  조각 수: 0.06초부터 200 100,000개 남짓 8번, 0.60초부터 닿지 못함(RemoteProtocolError) 5번, 0.63초부터 닿지 못함(ConnectError) 58번, 1.91초부터 200 100,000개 남짓 74번
+  목록: 0.06초부터 200 목록에 있음 8번, 0.60초부터 닿지 못함(ReadError) 3번, 0.62초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ConnectError) 59번, 1.91초부터 200 목록에 있음 74번
+  넣기: 0.06초부터 200 completed 8번, 0.60초부터 닿지 못함(ReadError) 3번, 0.62초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ConnectError) 59번, 1.91초부터 200 completed 74번
+  지우기: 0.06초부터 200 completed 8번, 0.60초부터 닿지 못함(RemoteProtocolError) 2번, 0.62초부터 닿지 못함(ReadError) 1번, 0.62초부터 닿지 못함(RemoteProtocolError) 1번, 0.63초부터 닿지 못함(ConnectError) 59번, 1.92초부터 200 completed 74번
+강제로 끄고 다시 띄우기 1번째
+  컬렉션 정보: 0.00초부터 200 9번, 0.67초부터 닿지 못함(ReadError) 5번, 0.70초부터 닿지 못함(ConnectError) 63번, 2.01초부터 닿지 못함(ReadError) 12번, 2.08초부터 닿지 못함(RemoteProtocolError) 2번, 2.10초부터 닿지 못함(ReadError) 1번, 2.13초부터 200 74번
+  조각 수: 0.02초부터 200 100,000개 남짓 8번, 0.67초부터 닿지 못함(RemoteProtocolError) 2번, 0.68초부터 닿지 못함(ReadError) 1번, 0.69초부터 닿지 못함(RemoteProtocolError) 2번, 0.70초부터 닿지 못함(ConnectError) 64번, 2.01초부터 닿지 못함(ReadError) 9번, 2.07초부터 닿지 못함(RemoteProtocolError) 1번, 2.07초부터 닿지 못함(ReadError) 2번, 2.09초부터 닿지 못함(RemoteProtocolError) 2번, 2.10초부터 닿지 못함(ReadError) 1번, 2.14초부터 200 100,000개 남짓 74번
+  목록: 0.02초부터 200 목록에 있음 8번, 0.67초부터 닿지 못함(ReadError) 5번, 0.70초부터 닿지 못함(ConnectError) 64번, 2.01초부터 닿지 못함(ReadError) 15번, 2.14초부터 200 목록에 있음 74번
+  넣기: 0.02초부터 200 completed 8번, 0.67초부터 닿지 못함(ReadError) 2번, 0.68초부터 닿지 못함(RemoteProtocolError) 2번, 0.70초부터 닿지 못함(ReadError) 1번, 0.70초부터 닿지 못함(ConnectError) 63번, 2.00초부터 닿지 못함(ReadError) 10번, 2.07초부터 닿지 못함(RemoteProtocolError) 1번, 2.07초부터 닿지 못함(ReadError) 2번, 2.09초부터 닿지 못함(RemoteProtocolError) 1번, 2.10초부터 닿지 못함(ReadError) 2번, 2.15초부터 200 completed 74번
+  지우기: 0.02초부터 200 completed 8번, 0.67초부터 닿지 못함(ReadError) 2번, 0.68초부터 닿지 못함(RemoteProtocolError) 3번, 0.70초부터 닿지 못함(ConnectError) 63번, 2.01초부터 닿지 못함(ReadError) 6번, 2.04초부터 닿지 못함(RemoteProtocolError) 1번, 2.05초부터 닿지 못함(ReadError) 3번, 2.07초부터 닿지 못함(RemoteProtocolError) 1번, 2.07초부터 닿지 못함(ReadError) 1번, 2.08초부터 닿지 못함(RemoteProtocolError) 2번, 2.10초부터 닿지 못함(ReadError) 2번, 2.15초부터 200 completed 74번
+강제로 끄고 다시 띄우기 2번째
+  컬렉션 정보: 0.04초부터 200 9번, 0.65초부터 닿지 못함(ReadError) 4번, 0.68초부터 닿지 못함(ConnectError) 67번, 1.98초부터 닿지 못함(ReadError) 17번, 2.11초부터 200 71번
+  조각 수: 0.05초부터 200 100,000개 남짓 8번, 0.65초부터 닿지 못함(RemoteProtocolError) 1번, 0.65초부터 닿지 못함(ReadError) 3번, 0.67초부터 닿지 못함(RemoteProtocolError) 1번, 0.68초부터 닿지 못함(ConnectError) 67번, 1.98초부터 닿지 못함(ReadError) 1번, 1.98초부터 닿지 못함(RemoteProtocolError) 1번, 1.99초부터 닿지 못함(ReadError) 9번, 2.05초부터 닿지 못함(RemoteProtocolError) 3번, 2.07초부터 닿지 못함(ReadError) 1번, 2.07초부터 닿지 못함(RemoteProtocolError) 1번, 2.08초부터 닿지 못함(ReadError) 1번, 2.12초부터 200 100,000개 남짓 71번
+  목록: 0.05초부터 200 목록에 있음 8번, 0.65초부터 닿지 못함(ReadError) 2번, 0.66초부터 닿지 못함(RemoteProtocolError) 3번, 0.68초부터 닿지 못함(ConnectError) 67번, 1.98초부터 닿지 못함(ReadError) 11번, 2.05초부터 닿지 못함(RemoteProtocolError) 1번, 2.05초부터 닿지 못함(ReadError) 5번, 2.12초부터 200 목록에 있음 71번
+  넣기: 0.06초부터 200 completed 8번, 0.65초부터 닿지 못함(ReadError) 3번, 0.67초부터 닿지 못함(RemoteProtocolError) 2번, 0.68초부터 닿지 못함(ConnectError) 66번, 1.97초부터 닿지 못함(ReadError) 12번, 2.05초부터 닿지 못함(RemoteProtocolError) 1번, 2.06초부터 닿지 못함(ReadError) 3번, 2.08초부터 닿지 못함(RemoteProtocolError) 2번, 2.13초부터 200 completed 71번
+  지우기: 0.06초부터 200 completed 8번, 0.65초부터 닿지 못함(ReadError) 3번, 0.67초부터 닿지 못함(RemoteProtocolError) 2번, 0.68초부터 닿지 못함(ConnectError) 66번, 1.97초부터 닿지 못함(ReadError) 11번, 2.04초부터 닿지 못함(RemoteProtocolError) 2번, 2.06초부터 닿지 못함(ReadError) 4번, 2.08초부터 닿지 못함(RemoteProtocolError) 1번, 2.13초부터 200 completed 71번
+강제로 끄고 다시 띄우기 3번째
+  컬렉션 정보: 0.00초부터 200 10번, 0.68초부터 닿지 못함(ReadError) 5번, 0.71초부터 닿지 못함(ConnectError) 68번, 2.00초부터 닿지 못함(ReadError) 5번, 2.03초부터 닿지 못함(RemoteProtocolError) 2번, 2.05초부터 닿지 못함(ReadError) 1번, 2.05초부터 닿지 못함(RemoteProtocolError) 1번, 2.06초부터 닿지 못함(ReadError) 2번, 2.07초부터 닿지 못함(RemoteProtocolError) 1번, 2.08초부터 닿지 못함(ReadError) 3번, 2.09초부터 닿지 못함(RemoteProtocolError) 1번, 2.10초부터 닿지 못함(ReadError) 5번, 2.13초부터 닿지 못함(RemoteProtocolError) 2번, 2.14초부터 닿지 못함(ReadError) 5번, 2.17초부터 닿지 못함(RemoteProtocolError) 3번, 2.19초부터 닿지 못함(ReadError) 5번, 2.23초부터 닿지 못함(RemoteProtocolError) 1번, 2.23초부터 닿지 못함(ReadError) 1번, 2.33초부터 200 77번
+  조각 수: 0.02초부터 200 100,000개 남짓 9번, 0.67초부터 닿지 못함(RemoteProtocolError) 3번, 0.69초부터 닿지 못함(ReadError) 3번, 0.71초부터 닿지 못함(ConnectError) 68번, 2.00초부터 닿지 못함(ReadError) 5번, 2.04초부터 닿지 못함(RemoteProtocolError) 1번, 2.04초부터 닿지 못함(ReadError) 6번, 2.08초부터 닿지 못함(RemoteProtocolError) 1번, 2.08초부터 닿지 못함(ReadError) 1번, 2.09초부터 닿지 못함(RemoteProtocolError) 1번, 2.09초부터 닿지 못함(ReadError) 7번, 2.14초부터 닿지 못함(RemoteProtocolError) 2번, 2.15초부터 닿지 못함(ReadError) 4번, 2.18초부터 닿지 못함(RemoteProtocolError) 1번, 2.18초부터 닿지 못함(ReadError) 1번, 2.19초부터 닿지 못함(RemoteProtocolError) 4번, 2.21초부터 닿지 못함(ReadError) 1번, 2.22초부터 닿지 못함(RemoteProtocolError) 2번, 2.27초부터 200 100,000개 남짓 78번
+  목록: 0.02초부터 200 목록에 있음 9번, 0.67초부터 닿지 못함(ReadError) 1번, 0.68초부터 닿지 못함(RemoteProtocolError) 2번, 0.69초부터 닿지 못함(ReadError) 3번, 0.71초부터 닿지 못함(ConnectError) 68번, 2.00초부터 닿지 못함(ReadError) 5번, 2.04초부터 닿지 못함(RemoteProtocolError) 3번, 2.05초부터 닿지 못함(ReadError) 2번, 2.07초부터 닿지 못함(RemoteProtocolError) 1번, 2.07초부터 닿지 못함(ReadError) 9번, 2.13초부터 닿지 못함(RemoteProtocolError) 1번, 2.13초부터 닿지 못함(ReadError) 1번, 2.14초부터 닿지 못함(RemoteProtocolError) 1번, 2.15초부터 닿지 못함(ReadError) 5번, 2.18초부터 닿지 못함(RemoteProtocolError) 1번, 2.18초부터 닿지 못함(ReadError) 1번, 2.19초부터 닿지 못함(RemoteProtocolError) 2번, 2.20초부터 닿지 못함(ReadError) 3번, 2.22초부터 닿지 못함(RemoteProtocolError) 2번, 2.27초부터 200 목록에 있음 78번
+  넣기: 0.02초부터 200 completed 9번, 0.68초부터 닿지 못함(ReadError) 3번, 0.69초부터 닿지 못함(RemoteProtocolError) 3번, 0.71초부터 닿지 못함(ConnectError) 68번, 2.01초부터 닿지 못함(ReadError) 5번, 2.04초부터 닿지 못함(RemoteProtocolError) 1번, 2.04초부터 닿지 못함(ReadError) 1번, 2.05초부터 닿지 못함(RemoteProtocolError) 1번, 2.06초부터 닿지 못함(ReadError) 2번, 2.07초부터 닿지 못함(RemoteProtocolError) 3번, 2.08초부터 닿지 못함(ReadError) 1번, 2.09초부터 닿지 못함(RemoteProtocolError) 1번, 2.10초부터 닿지 못함(ReadError) 5번, 2.13초부터 닿지 못함(RemoteProtocolError) 3번, 2.15초부터 닿지 못함(ReadError) 5번, 2.18초부터 닿지 못함(RemoteProtocolError) 3번, 2.20초부터 닿지 못함(ReadError) 3번, 2.22초부터 닿지 못함(RemoteProtocolError) 3번, 2.28초부터 200 completed 78번
+  지우기: 0.03초부터 200 completed 9번, 0.68초부터 닿지 못함(RemoteProtocolError) 5번, 0.71초부터 닿지 못함(ReadError) 1번, 0.71초부터 닿지 못함(ConnectError) 68번, 2.01초부터 닿지 못함(ReadError) 2번, 2.02초부터 닿지 못함(RemoteProtocolError) 1번, 2.03초부터 닿지 못함(ReadError) 1번, 2.03초부터 닿지 못함(RemoteProtocolError) 1번, 2.04초부터 닿지 못함(ReadError) 1번, 2.04초부터 닿지 못함(RemoteProtocolError) 2번, 2.06초부터 닿지 못함(ReadError) 1번, 2.06초부터 닿지 못함(RemoteProtocolError) 1번, 2.07초부터 닿지 못함(ReadError) 4번, 2.09초부터 닿지 못함(RemoteProtocolError) 1번, 2.10초부터 닿지 못함(ReadError) 4번, 2.12초부터 닿지 못함(RemoteProtocolError) 3번, 2.14초부터 닿지 못함(ReadError) 7번, 2.18초부터 닿지 못함(RemoteProtocolError) 3번, 2.20초부터 닿지 못함(ReadError) 1번, 2.21초부터 닿지 못함(RemoteProtocolError) 1번, 2.22초부터 닿지 못함(ReadError) 2번, 2.23초부터 닿지 못함(RemoteProtocolError) 1번, 2.28초부터 200 completed 78번
+답마다 모두
+  200: 502번
+  200 100,000개 남짓: 499번
+  200 completed: 1,001번
+  200 목록에 있음: 500번
+  닿지 못함(ConnectError): 1,877번
+  닿지 못함(ReadError): 350번
+  닿지 못함(RemoteProtocolError): 146번
+404를 받은 요청: 0번
+qdrant/qdrant:v1.20.0-unprivileged

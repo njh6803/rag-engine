@@ -13,17 +13,14 @@
 바깥 글이 끼지 않는다.
 """
 
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
 from uuid import UUID
 
 import sqlalchemy as sa
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from rag_engine.adapters.postgres import tables
 from rag_engine.adapters.postgres.catalog import index_version_of
-from rag_engine.adapters.postgres.error_translation import translate
+from rag_engine.adapters.postgres.error_translation import translated
 from rag_engine.adapters.postgres.vector_index import version_index_name
 from rag_engine.domain.entities import IndexVersion, IndexVersionStatus
 
@@ -40,7 +37,7 @@ class PostgresIndexMaintenance:
         if knowledge_base_id is not None:
             retired = retired.where(versions.c.knowledge_base_id == knowledge_base_id)
         found: list[IndexVersion] = []
-        async with self._translated(), self._engine.connect() as connection:
+        async with translated(), self._engine.connect() as connection:
             for row in (await connection.execute(retired.order_by(versions.c.id))).mappings():
                 version = index_version_of(row)
                 # 주인 없는 버전은 남은 것이 없어도 행을 지워야 하므로 늘 낸다.
@@ -50,7 +47,7 @@ class PostgresIndexMaintenance:
         return found
 
     async def drop_version_index(self, index_version_id: UUID) -> None:
-        async with self._translated(), self._engine.connect() as connection:
+        async with translated(), self._engine.connect() as connection:
             autocommit = await connection.execution_options(isolation_level="AUTOCOMMIT")
             name = version_index_name(index_version_id)
             await autocommit.execute(sa.text(f'DROP INDEX CONCURRENTLY IF EXISTS "{name}"'))
@@ -63,7 +60,7 @@ class PostgresIndexMaintenance:
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
-        async with self._translated(), self._engine.begin() as connection:
+        async with translated(), self._engine.begin() as connection:
             result = await connection.execute(sa.delete(chunks).where(chunks.c.id.in_(batch)))
             return result.rowcount
 
@@ -75,7 +72,7 @@ class PostgresIndexMaintenance:
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
-        async with self._translated(), self._engine.begin() as connection:
+        async with translated(), self._engine.begin() as connection:
             result = await connection.execute(sa.delete(archived).where(archived.c.id.in_(batch)))
             return result.rowcount
 
@@ -86,7 +83,7 @@ class PostgresIndexMaintenance:
             .where(versions.c.id == index_version_id, versions.c.knowledge_base_id.is_(None))
             .with_for_update()
         )
-        async with self._translated(), self._engine.begin() as connection:
+        async with translated(), self._engine.begin() as connection:
             if await connection.scalar(row) is None:
                 return
             for table in (tables.chunks, tables.archived_chunks):
@@ -110,15 +107,3 @@ class PostgresIndexMaintenance:
                 sa.select(sa.func.to_regclass(version_index_name(version.id)).is_not(None))
             )
         )
-
-    @staticmethod
-    @asynccontextmanager
-    async def _translated() -> AsyncGenerator[None]:
-        """데이터베이스의 일시 오류를 일시 실패 `database_unavailable`로 바꿔 올린다."""
-        try:
-            yield
-        except DBAPIError as error:
-            transient = translate(error)
-            if transient is None:
-                raise
-            raise transient from None
