@@ -124,6 +124,6 @@ expect_output = ["At index 1 diff"]
 [[mutation.edit]]
 file = "src/rag_engine/app/admin_queries.py"
 old = """model_changed=version.status is IndexVersionStatus.CURRENT
-                    and model_changed(knowledge_base, version),"""
+                and model_changed(knowledge_base, version),"""
 new = """model_changed=model_changed(knowledge_base, version),"""
 

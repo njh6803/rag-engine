@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from tests.support.copy_world import CopyWorld
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import FailingRunner, rejecting_embedder_for
 from tests.support.pipeline import Pipeline
@@ -57,7 +58,9 @@ async def _wait(
     return outcome.status, [(failed.document_id, failed.error_code) for failed in outcome.failed]
 
 
-def _worker(pipeline: Pipeline, *, parse_failing: bool = False) -> Callable[[], Awaitable[None]]:
+def _worker(
+    pipeline: Pipeline, *, parse_failing: bool = False, copy_world: CopyWorld | None = None
+) -> Callable[[], Awaitable[None]]:
     async def work() -> None:
         deps = (
             pipeline.deps(parse_runner=FailingRunner(ErrorCode.PARSE_FAILED))
@@ -65,13 +68,17 @@ def _worker(pipeline: Pipeline, *, parse_failing: bool = False) -> Callable[[], 
             else pipeline.deps()
         )
         await run_once(deps, worker_id="작업자", lease_seconds=600.0)
+        if copy_world is not None:
+            await copy_world.drain()
 
     return work
 
 
-async def test_작업이_끝나_색인되면_실패_없이_돌아온다(pipeline: Pipeline) -> None:
+async def test_작업이_끝나_색인되면_실패_없이_돌아온다(
+    pipeline: Pipeline, copy_world: CopyWorld
+) -> None:
     ingested = await pipeline.ingest(휴가)
-    clock = _Clock(_worker(pipeline))
+    clock = _Clock(_worker(pipeline, copy_world=copy_world))
 
     status, failed = await _wait(pipeline, ingested, clock=clock)
 
@@ -79,9 +86,11 @@ async def test_작업이_끝나_색인되면_실패_없이_돌아온다(pipeline
     assert clock.sleeps == [POLL_SECONDS]
 
 
-async def test_이미_끝난_문서는_잠들지_않고_돌아온다(pipeline: Pipeline) -> None:
+async def test_이미_끝난_문서는_잠들지_않고_돌아온다(
+    pipeline: Pipeline, copy_world: CopyWorld
+) -> None:
     ingested = await pipeline.ingest(휴가)
-    await _worker(pipeline)()
+    await _worker(pipeline, copy_world=copy_world)()
     clock = _Clock()
 
     status, failed = await _wait(pipeline, ingested, clock=clock)
@@ -91,12 +100,12 @@ async def test_이미_끝난_문서는_잠들지_않고_돌아온다(pipeline: P
 
 
 async def test_앞서_넣은_작업이_도는_문서를_다시_넣어_unchanged여도_그_작업을_기다린다(
-    pipeline: Pipeline,
+    pipeline: Pipeline, copy_world: CopyWorld
 ) -> None:
     first = await pipeline.ingest(휴가)
     again = await pipeline.ingest(휴가)
     assert again.job_id is None
-    clock = _Clock(_worker(pipeline))
+    clock = _Clock(_worker(pipeline, copy_world=copy_world))
 
     status, failed = await _wait(pipeline, again, clock=clock)
 
@@ -148,12 +157,12 @@ async def test_넣은_작업이_succeeded로_끝나도_같은_문서의_뒤_작�
 
 
 async def test_넣은_작업이_failed로_끝나도_뒤_작업이_색인하면_실패가_아니다(
-    pipeline: Pipeline,
+    pipeline: Pipeline, copy_world: CopyWorld
 ) -> None:
     first = await pipeline.ingest(휴가)
     await _worker(pipeline, parse_failing=True)()
     await pipeline.ingest(출장)
-    clock = _Clock(_worker(pipeline))
+    clock = _Clock(_worker(pipeline, copy_world=copy_world))
 
     status, failed = await _wait(pipeline, first, clock=clock)
 

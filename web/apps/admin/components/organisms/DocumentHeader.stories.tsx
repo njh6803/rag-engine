@@ -181,6 +181,7 @@ const TWO_INDEXES = documentRow({
       old_settings: false,
       missing_by_model: false,
       model_changed: false,
+      copy_waiting: null,
     },
     {
       knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
@@ -192,6 +193,7 @@ const TWO_INDEXES = documentRow({
       old_settings: false,
       missing_by_model: false,
       model_changed: false,
+      copy_waiting: null,
     },
     {
       knowledge_base_id: aKnowledgeBaseId("전사 지식베이스"),
@@ -203,6 +205,7 @@ const TWO_INDEXES = documentRow({
       old_settings: false,
       missing_by_model: false,
       model_changed: false,
+      copy_waiting: null,
     },
   ],
 });
@@ -309,6 +312,7 @@ const DROPPED = documentRow({
       chunk_count: 0,
       missing_by_model: true,
       model_changed: false,
+      copy_waiting: null,
     },
     { ...INDEX, knowledge_base_id: aKnowledgeBaseId("영업 지원"), knowledge_base: "영업 지원" },
   ],
@@ -408,5 +412,49 @@ export const FailedModelChanged: Story = {
     );
     await expect(alert.textContent).not.toContain("검색은 그대로 됩니다");
     await expect(within(canvasElement).queryByRole("status")).toBeNull();
+  },
+};
+
+// 색인은 마쳤지만 검색 사본(Qdrant)에 조각이 아직 들어가지 않은 문서다(보드 doc-waiting).
+const waitingDocument = (
+  notice: "waiting_unreachable" | "waiting_no_space" | "waiting_refused",
+  copy_waiting: "unreachable" | "no_space" | "rejected",
+) =>
+  documentRow({
+    ...INDEXED,
+    overall_status: "ingesting",
+    notice,
+    indexes: [{ ...INDEX, copy_waiting }],
+  });
+
+/** 보드 doc-waiting. Qdrant에 닿지 못해 기다린다. */
+export const WaitingUnreachable: Story = {
+  args: { document: waitingDocument("waiting_unreachable", "unreachable") },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    await expect(screen.getByText("수집 중")).toBeTruthy();
+    await expect(screen.getByRole("status").textContent).toContain(
+      "Qdrant가 돌아오면 저절로 마칩니다. 그때까지 이 문서는 검색에 나오지 않습니다.",
+    );
+    await expect(screen.getByText(/색인 버전 3에 반영하는 중입니다/u)).toBeTruthy();
+    await expect(screen.queryByRole("button", { name: "다시 수집" })).toBeNull();
+  },
+};
+
+export const WaitingNoSpace: Story = {
+  args: { document: waitingDocument("waiting_no_space", "no_space") },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("status").textContent).toContain(
+      "자리를 늘리면 저절로 마칩니다. 그때까지 이번에 넣거나 고친 내용은 검색에 나오지 않습니다.",
+    );
+  },
+};
+
+export const WaitingRefused: Story = {
+  args: { document: waitingDocument("waiting_refused", "rejected") },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("status").textContent).toContain(
+      "Qdrant가 거절해 검색 사본에 넣지 못했습니다. 대시보드의 알림을 확인하세요.",
+    );
   },
 };

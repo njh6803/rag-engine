@@ -14,6 +14,7 @@ from uuid import UUID
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from tests.support.copy_world import CopyWorld
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import (
     FailingRunner,
@@ -243,12 +244,14 @@ async def _revert_document(pipeline: Pipeline) -> UUID:
 
 async def test_장면_8_되돌린_내용의_조각이_검색되면_임베딩이_끝내_실패해도_성공으로_보인다(
     pipeline: Pipeline,
+    copy_world: CopyWorld,
 ) -> None:
     document_id = await _revert_document(pipeline)
     chunks = await pipeline.chunk_texts(document_id)
     pipeline.stub.fail(EMBEDDINGS, 503)
 
     await _exhaust(pipeline)
+    await copy_world.drain()
 
     assert await _shown(pipeline, document_id) == INDEXED
     assert await pipeline.chunk_texts(document_id) == chunks
@@ -256,11 +259,13 @@ async def test_장면_8_되돌린_내용의_조각이_검색되면_임베딩이_
 
 async def test_되돌린_문서의_작업자가_번번이_죽어도_지금_내용의_조각이_있으면_성공으로_보인다(
     pipeline: Pipeline,
+    copy_world: CopyWorld,
 ) -> None:
     document_id = await _revert_document(pipeline)
     chunks = await pipeline.chunk_texts(document_id)
 
     await _die(pipeline)
+    await copy_world.drain()
 
     assert await _shown(pipeline, document_id) == INDEXED
     assert await pipeline.chunk_texts(document_id) == chunks
@@ -381,6 +386,7 @@ async def test_앞_결과가_있는_문서를_바꿔_넣고_임베딩이_끝내_
 
 async def test_실패가_된_문서는_다시_수집이_받고_고장을_풀면_성공이_된다(
     pipeline: Pipeline,
+    copy_world: CopyWorld,
 ) -> None:
     document_id = await _new_document(pipeline)
     path = (await _document(pipeline, document_id)).blob_path
@@ -391,6 +397,7 @@ async def test_실패가_된_문서는_다시_수집이_받고_고장을_풀면_
     await _reingest(pipeline, document_id)
     await pipeline.blob_store.write(path, 휴가)
     await _work(pipeline)
+    await copy_world.drain()
 
     assert await _shown(pipeline, document_id) == INDEXED
 
@@ -411,6 +418,7 @@ async def test_실패가_된_올린_문서는_같은_파일을_다시_올리면_
 
 async def test_실패가_된_가져온_문서가_internal_error면_모두_다시_읽기만_다시_넣는다(
     pipeline: Pipeline,
+    copy_world: CopyWorld,
 ) -> None:
     source = await make_pull_source(pipeline)
     folder = ScriptedFolder()
@@ -425,6 +433,7 @@ async def test_실패가_된_가져온_문서가_internal_error면_모두_다시
     await run_sync(pipeline, source, registry)
     assert await pipeline.job_statuses(document.id) == ["failed"]
     await run_sync(pipeline, source, registry, reread=True)
+    await copy_world.drain()
 
     assert await pipeline.job_statuses(document.id) == ["failed", "succeeded"]
     assert await _shown(pipeline, document.id) == INDEXED
