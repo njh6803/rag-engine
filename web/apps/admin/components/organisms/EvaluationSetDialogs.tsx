@@ -6,11 +6,13 @@
 
 import { Button, TextField } from "@rag-engine/ui";
 import { useId } from "react";
-import type { SetFields } from "../../api/evaluations";
+import { exportPath, type SetFields } from "../../api/evaluations";
 import { describeFailure, type RequestFailure } from "../../api/failure";
+import { exportFileName } from "../../format/evaluationCsv";
 import type { SetIssues } from "../../format/evaluationForms";
 import { count } from "../../format/time";
 import { Dialog } from "../molecules/Dialog";
+import { DownloadLink } from "../molecules/DownloadLink";
 import { FailureAlert } from "../molecules/FailureAlert";
 
 function DialogFailure({
@@ -110,6 +112,7 @@ export function EvaluationSetFormDialog({
 }
 
 interface SetDeleteDialogProps {
+  readonly id: string;
   readonly name: string;
   readonly queryCount: number;
   readonly pending: boolean;
@@ -119,6 +122,7 @@ interface SetDeleteDialogProps {
 }
 
 export function EvaluationSetDeleteDialog({
+  id,
   name,
   queryCount,
   pending,
@@ -150,6 +154,11 @@ export function EvaluationSetDeleteDialog({
         평가 세트와 그 세트로 돌린 평가 실행, 일정을 바로 삭제합니다. 되돌릴 수 없습니다. 문서와
         지식베이스는 그대로 남습니다.
       </p>
+      <div>
+        <DownloadLink href={exportPath(id)} fileName={exportFileName(name)}>
+          먼저 CSV로 내려받기
+        </DownloadLink>
+      </div>
     </Dialog>
   );
 }

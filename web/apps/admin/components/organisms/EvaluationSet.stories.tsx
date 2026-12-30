@@ -119,7 +119,13 @@ function Scene({
 }: SceneProps) {
   return (
     <AdminFrame nav={<AdminNav current="evaluations" />} account={account}>
-      <EvaluationSetOverview set={set} onRename={fn()} onDelete={fn()} onShowNeedsCheck={fn()} />
+      <EvaluationSetOverview
+        set={set}
+        onUploadAgain={fn()}
+        onRename={fn()}
+        onDelete={fn()}
+        onShowNeedsCheck={fn()}
+      />
       <EvaluationQueries
         total={set.query_count}
         tags={set.tags}
