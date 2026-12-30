@@ -13,6 +13,10 @@
 (`reranker_unavailable`, `reranker_rejected`)로 바꾼다. 작업 행을 실패로 닫는 쪽이 실행도 닫는다
 (`evaluation_run_failure`).
 
+판정을 걸어 둔 실행은 끝남으로 닫는 그 작업 단위에서 판정 작업을 넣는다. 그때 지식베이스가 허용하지
+않거나 작업자에 판정기가 없으면 판정을 건너뜀으로 적는다(티켓 23). 실패하거나 취소된 실행의 판정은
+하지 않음으로 남는다.
+
 검색에는 요청자가 없어 지식베이스의 모든 문서를 대상으로 한다.
 """
 
@@ -35,6 +39,7 @@ from rag_engine.app.eval_run import (
     sha256_text,
 )
 from rag_engine.app.eval_stages import Stage
+from rag_engine.app.evaluation_judgments import judge_problem, queue_judgment
 from rag_engine.app.evaluation_run_failure import closed_outcome
 from rag_engine.app.evaluation_scoring import (
     expectation,
@@ -457,9 +462,32 @@ async def _complete(attempt: _Attempt, claimed: _Claimed) -> JobOutcome:
         await transaction.evaluation_runs.complete(
             attempt.run_id, _metrics(queries, filtered), deps.now()
         )
+        if claimed.run.judge:
+            await _queue_or_skip_judgment(transaction, attempt)
         return await _finish(
             transaction, attempt.job, JobOutcome(JobStatus.SUCCEEDED, None), deps.now()
         )
+
+
+async def _queue_or_skip_judgment(transaction: Transaction, attempt: _Attempt) -> None:
+    """걸어 둔 판정의 작업을 넣는다. 지금의 허용과 작업자의 판정기를 다시 보고 안 되면 건너뜀과
+    까닭을 적는다. 실행 행을 잠근 작업 단위에서 부른다."""
+    deps = attempt.deps
+    run = await transaction.evaluation_runs.get(attempt.run_id)
+    if run is None:
+        raise RuntimeError("끝남으로 적은 평가 실행이 없다")
+    knowledge_base = await transaction.catalog.get_knowledge_base_by_id(run.knowledge_base_id)
+    if knowledge_base is None:
+        raise RuntimeError("평가 실행이 가리키는 지식베이스가 없다")
+    identity = deps.judge_identity
+    problem = judge_problem(knowledge_base, judge_configured=identity is not None)
+    if problem is not None or identity is None:
+        code = ErrorCode.JUDGE_NOT_CONFIGURED if problem is None else problem.code
+        await transaction.evaluation_runs.skip_judgment(run.id, code)
+        return
+    await queue_judgment(
+        transaction, run, identity, request_id=attempt.job.request_id, now=deps.now()
+    )
 
 
 async def _hold_run(transaction: Transaction, attempt: _Attempt) -> JobOutcome | None:

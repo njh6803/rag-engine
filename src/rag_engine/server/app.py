@@ -27,6 +27,7 @@ from starlette.types import ASGIApp
 from rag_engine.adapters import disk_space
 from rag_engine.adapters.backup_folder import LocalBackupFolder
 from rag_engine.adapters.blob_store import LocalBlobStore
+from rag_engine.adapters.claude_judge import PROMPT_VERSION
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.diag_bundle_folder import LocalDiagBundleFolder
 from rag_engine.adapters.diag_settings import diag_settings_report
@@ -74,6 +75,7 @@ from rag_engine.domain.errors import (
     RequestError,
     TooManyQueriesError,
 )
+from rag_engine.domain.evaluation_judgments import JudgeIdentity
 from rag_engine.domain.ports import (
     ConnectorRegistry,
     FreeSpaceReader,
@@ -467,10 +469,15 @@ def assemble_app(
         unit_of_work,
         login_clock,
         reranker_installed=settings.default_reranker_url is not None,
+        judge_identity=None
+        if judge_settings is None
+        else JudgeIdentity(judge_settings.model, PROMPT_VERSION),
     )
     admin_evaluation_pair_router = build_admin_evaluation_pair_router(unit_of_work)
     admin_evaluation_schedule_router = build_admin_evaluation_schedule_router(
-        EvaluationSchedules(unit_of_work, schedule_calculator),
+        EvaluationSchedules(
+            unit_of_work, schedule_calculator, judge_configured=judge_settings is not None
+        ),
         login_clock,
         settings.schedule_timezone,
     )

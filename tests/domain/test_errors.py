@@ -24,7 +24,9 @@ from rag_engine.domain.errors import (
 # 넷(eval-screen 명세 "작업자"와 "관리 API"의 `index_version_changed`, `reranker_unavailable`,
 # `reranker_rejected`, `reranker_not_installed`)과 평가를 취소하거나 이어 돌다 닫는 코드
 # 둘(eval-screen 명세 "취소"의 `evaluation_cancelled`, "평가 실행"의
-# `evaluation_settings_changed`)을 더한 서른다섯.
+# `evaluation_settings_changed`)과 판정 작업이 닫는 코드 넷(eval-screen 명세 "관리 API"의
+# `judge_unavailable`, `judge_rejected`, `llm_export_not_allowed`, `judge_not_configured`)을 더한
+# 서른아홉.
 # 명세의 문장에서 옮긴 것이라 코드와 따로 늘어나지 않는다.
 SPEC_JOB_CODES = {
     "parse_timeout",
@@ -62,9 +64,14 @@ SPEC_JOB_CODES = {
     "reranker_not_installed",
     "evaluation_cancelled",
     "evaluation_settings_changed",
+    "judge_unavailable",
+    "judge_rejected",
+    "llm_export_not_allowed",
+    "judge_not_configured",
 }
 
-# 관련성 판정기의 실패 코드 둘(ADR 0019, search-eval 12). 작업 행이나 응답에는 나가지 않는다.
+# 관련성 판정기의 실패 코드 둘(ADR 0019, search-eval 12). 판정 작업의 까닭으로 작업 행과 실행에
+# 적히고(eval-screen 명세 "관리 API"), HTTP 응답과 도구 오류의 코드로는 나가지 않는다.
 SPEC_JUDGE_CODES = {"judge_unavailable", "judge_rejected"}
 
 # Problem Details 의 코드 목록(명세 "관리 API").
@@ -132,6 +139,10 @@ SPEC_PROBLEM_CODES = {
     "evaluation_not_completed",
     "evaluation_schedule_not_found",
     "evaluation_schedule_exists",
+    "llm_export_not_allowed",
+    "judge_not_configured",
+    "judgment_in_progress",
+    "judgment_not_running",
     "diagnostic_bundle_not_found",
     "diagnostic_bundle_in_progress",
     "diagnostic_folder_unavailable",
@@ -151,11 +162,11 @@ SPEC_TOOL_CODES = {
 }
 
 
-def test_작업_코드_서른다섯이_모두_정의되어_있다() -> None:
+def test_작업_코드_서른아홉이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_일흔이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_일흔넷이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 
@@ -169,11 +180,17 @@ def test_정의된_코드는_작업_코드와_HTTP_도구_코드와_판정기_�
     assert {code.value for code in ErrorCode} == expected
 
 
-def test_판정기_코드는_작업_코드에도_HTTP_코드에도_들지_않는다() -> None:
+def test_판정기_코드는_작업_코드이고_HTTP_코드와_도구_코드는_아니다() -> None:
     judge = JUDGE_PERMANENT_FAILURE_CODES | JUDGE_TRANSIENT_FAILURE_CODES
 
     assert {code.value for code in judge} == SPEC_JUDGE_CODES
-    assert judge.isdisjoint(JOB_ERROR_CODES | PROBLEM_ERROR_CODES | TOOL_ERROR_CODES)
+    assert judge <= JOB_ERROR_CODES
+    assert judge.isdisjoint(PROBLEM_ERROR_CODES | TOOL_ERROR_CODES)
+
+
+def test_판정기의_거절은_영구_실패이고_답_없음은_일시_실패다() -> None:
+    assert JUDGE_PERMANENT_FAILURE_CODES <= PERMANENT_FAILURE_CODES
+    assert JUDGE_TRANSIENT_FAILURE_CODES <= TRANSIENT_FAILURE_CODES
 
 
 def test_판정기의_영구_실패와_일시_실패는_각자_자기_코드를_받는다() -> None:

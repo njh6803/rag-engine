@@ -802,6 +802,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/evaluation-runs/{run_id}/judgment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start Judgment */
+    post: operations["start_evaluation_judgment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-runs/{run_id}/judgment/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel Judgment */
+    post: operations["cancel_evaluation_judgment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/evaluation-runs/{run_id}/baseline": {
     parameters: {
       query?: never;
@@ -2150,6 +2184,12 @@ export interface components {
        * @default 0.02
        */
       drop_threshold?: components["schemas"]["DropThreshold"];
+      /**
+       * Judge
+       * @description 회차의 평가가 끝나면 LLM으로 관련성을 판정할지
+       * @default false
+       */
+      judge?: boolean;
     };
     /**
      * CreateEvaluationSetRequest
@@ -2779,6 +2819,10 @@ export interface components {
       | "page_not_in_document"
       | "csv_invalid"
       | "csv_not_decodable"
+      | "llm_export_not_allowed"
+      | "judge_not_configured"
+      | "judgment_in_progress"
+      | "judgment_not_running"
       | "judge_unavailable"
       | "judge_rejected";
     /** EvaluatedKnowledgeBaseResponse */
@@ -2923,12 +2967,12 @@ export interface components {
       reranker_installed: boolean;
       /**
        * Running Evaluations
-       * @description 설치 전체에서 지금 도는 평가의 수
+       * @description 설치 전체에서 지금 도는 평가와 판정의 수
        */
       running_evaluations: number;
       /**
        * Waiting Evaluations
-       * @description 설치 전체에서 기다리는 평가의 수
+       * @description 설치 전체에서 기다리는 평가와 판정의 수
        */
       waiting_evaluations: number;
       /**
@@ -3163,6 +3207,11 @@ export interface components {
        * @description 리랭크 뒤까지 재는 실행인지
        */
       rerank: boolean;
+      /**
+       * Judge
+       * @description 평가가 끝나면 LLM 관련성 판정까지 걸었는지
+       */
+      judge: boolean;
       progress: components["schemas"]["RunProgressResponse"];
       started_by: components["schemas"]["RunStarterResponse"];
       /** @description 시작을 요청한 때(UTC) */
@@ -3202,6 +3251,7 @@ export interface components {
       is_baseline: boolean;
       /** @description 기준 실행과 견준 것. 완료하지 않은 실행, 기준 실행 자신, 기준이 없는 짝의 실행은 null */
       baseline_comparison: components["schemas"]["BaselineComparisonResponse"] | null;
+      judgment: components["schemas"]["JudgmentResponse"];
       /** @description 대기 중인 실행이 아니면 null */
       queue: components["schemas"]["RunQueueResponse"] | null;
       /**
@@ -3379,6 +3429,11 @@ export interface components {
        * @description 리랭크 뒤까지 재는 실행인지
        */
       rerank: boolean;
+      /**
+       * Judge
+       * @description 평가가 끝나면 LLM 관련성 판정까지 걸었는지
+       */
+      judge: boolean;
       progress: components["schemas"]["RunProgressResponse"];
       started_by: components["schemas"]["RunStarterResponse"];
       /** @description 시작을 요청한 때(UTC) */
@@ -3488,6 +3543,11 @@ export interface components {
        * @description 회차가 리랭크 뒤까지 잴지
        */
       rerank: boolean;
+      /**
+       * Judge
+       * @description 회차의 평가가 끝나면 LLM으로 관련성을 판정할지
+       */
+      judge: boolean;
       /**
        * Enabled
        * @description 켜져 있는가
@@ -4380,6 +4440,51 @@ export interface components {
     JobStatus: "queued" | "running" | "succeeded" | "failed";
     JsonValue: unknown;
     /**
+     * JudgeFailureCategory
+     * @description 판정기가 실패한 갈래. 실행에 코드와 함께 적는다(eval-screen 명세 "LLM 관련성 판정"). LLM이
+     *     돌려준 글은 싣지 않는다.
+     * @enum {string}
+     */
+    JudgeFailureCategory: "no_response" | "authentication" | "usage_limit" | "other_rejection";
+    /**
+     * JudgmentResponse
+     * @description 실행의 LLM 관련성 판정. 지표는 판정으로 바뀌지 않는다.
+     */
+    JudgmentResponse: {
+      /** @description 판정의 상태. `stopped`는 도는 동안 지식베이스의 허용이 꺼져 멈춘 것이다 */
+      status: components["schemas"]["JudgmentStatus"];
+      /** @description 판정값이 선 조각의 수(`measured`)와 판정할 조각의 수(`total`) */
+      progress: components["schemas"]["RunProgressResponse"];
+      /** @description 건너뜀, 실패, 멈춤의 까닭. 그 밖에는 null */
+      reason: components["schemas"]["ErrorCode"] | null;
+      /** @description 판정기 때문에 실패했을 때의 갈래 */
+      failure_category: components["schemas"]["JudgeFailureCategory"] | null;
+      /**
+       * Model
+       * @description 판정을 건 LLM의 모델 이름. 건 적이 없으면 null
+       */
+      model: string | null;
+      /** @description 판정이 끝남, 실패, 멈춤, 취소로 닫힌 때(UTC). 그 밖에는 null */
+      finished_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Relevant Rate
+       * @description 판정한 조각 가운데 LLM이 관련 있다고 본 비율. 판정이 끝남이 아니거나 판정한 조각이 없으면 null
+       */
+      relevant_rate: number | null;
+      /**
+       * Agreement Rate
+       * @description 기대 근거에 닿은 조각 가운데 LLM도 관련 있다고 본 비율. 판정이 끝남이 아니거나 닿은 조각이 없으면 null
+       */
+      agreement_rate: number | null;
+    };
+    /**
+     * JudgmentStatus
+     * @description 실행의 판정 상태 여덟. `stopped`는 도는 동안 허용이 꺼져 멈춘 것이다.
+     * @enum {string}
+     */
+    JudgmentStatus:
+      "none" | "queued" | "running" | "completed" | "failed" | "skipped" | "stopped" | "cancelled";
+    /**
      * KnowledgeBaseCoverageResponse
      * @description 지식베이스 하나에 세트의 문서가 몇 건 들어 있는지.
      */
@@ -5189,12 +5294,12 @@ export interface components {
     RunProgressResponse: {
       /**
        * Measured
-       * @description 결과를 저장한 질의의 수
+       * @description 결과를 저장한 질의의 수. 판정이면 판정값이 선 조각의 수
        */
       measured: number;
       /**
        * Total
-       * @description 실행이 잴 질의의 수
+       * @description 실행이 잴 질의의 수. 판정이면 판정할 조각의 수
        */
       total: number;
     };
@@ -5830,6 +5935,12 @@ export interface components {
        * @description 리랭크 뒤까지 잴지. 적지 않으면 지식베이스의 리랭커 사용 설정을 따른다
        */
       rerank?: boolean | null;
+      /**
+       * Judge
+       * @description 평가가 끝나면 LLM으로 관련성을 판정할지
+       * @default false
+       */
+      judge?: boolean;
     };
     /**
      * StarterKind
@@ -6097,6 +6208,11 @@ export interface components {
        * @description 켜거나 끈다. 끄면 다음 실행 시각이 빈다
        */
       enabled?: boolean | null;
+      /**
+       * Judge
+       * @description 회차의 평가가 끝나면 LLM으로 관련성을 판정할지
+       */
+      judge?: boolean | null;
     };
     /**
      * UpdateEvaluationSetRequest
@@ -8266,7 +8382,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 버전이 없다(`knowledge_base_not_indexed`) */
+      /** @description 평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 버전이 없다(`knowledge_base_not_indexed`). 판정까지 걸 때는 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8537,6 +8653,104 @@ export interface operations {
       };
     };
   };
+  start_evaluation_judgment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationRunDetailResponse"];
+        };
+      };
+      /** @description 그런 평가 실행이 없다(`evaluation_run_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 끝까지 돌지 않은 평가이거나(`evaluation_not_completed`), 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`), 판정기가 설정되어 있지 않거나(`judge_not_configured`), 대기 중이거나 도는 판정이 있다(`judgment_in_progress`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  cancel_evaluation_judgment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationRunDetailResponse"];
+        };
+      };
+      /** @description 그런 평가 실행이 없다(`evaluation_run_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 대기 중이거나 도는 판정이 아니다(`judgment_not_running`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
   set_evaluation_baseline: {
     parameters: {
       query?: never;
@@ -8732,7 +8946,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
-      /** @description 그 평가 세트와 지식베이스에 일정이 이미 있다(`evaluation_schedule_exists`) */
+      /** @description 그 평가 세트와 지식베이스에 일정이 이미 있다(`evaluation_schedule_exists`). 판정을 켤 때는 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8816,6 +9030,15 @@ export interface operations {
       };
       /** @description 그런 평가 일정이 없다(`evaluation_schedule_not_found`) */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 판정을 새로 켜는데 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`) */
+      409: {
         headers: {
           [name: string]: unknown;
         };

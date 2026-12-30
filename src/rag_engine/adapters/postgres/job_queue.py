@@ -432,10 +432,19 @@ class PostgresJobQueue:
         return None if row is None else _job(row)
 
     async def enqueue_evaluation(self, run_id: UUID, request_id: UUID, now: datetime) -> None:
+        await self._enqueue_for_run(JobKind.RUN_EVALUATION, run_id, request_id, now)
+
+    async def enqueue_judgment(self, run_id: UUID, request_id: UUID, now: datetime) -> UUID:
+        return await self._enqueue_for_run(JobKind.JUDGE_EVALUATION, run_id, request_id, now)
+
+    async def _enqueue_for_run(
+        self, kind: JobKind, run_id: UUID, request_id: UUID, now: datetime
+    ) -> UUID:
+        job_id = new_id()
         await self._connection.execute(
             sa.insert(tables.jobs).values(
-                id=new_id(),
-                kind=JobKind.RUN_EVALUATION.value,
+                id=job_id,
+                kind=kind.value,
                 options={EVALUATION_RUN_OPTION: str(run_id)},
                 status=JobStatus.QUEUED.value,
                 run_after=now,
@@ -444,15 +453,21 @@ class PostgresJobQueue:
             )
         )
         await self._connection.execute(sa.select(sa.func.pg_notify(NOTIFY_CHANNEL, "")))
+        return job_id
 
     async def fail_queued_evaluation_job(
-        self, run_id: UUID, code: ErrorCode, now: datetime
+        self,
+        run_id: UUID,
+        code: ErrorCode,
+        now: datetime,
+        *,
+        kind: JobKind = JobKind.RUN_EVALUATION,
     ) -> None:
         jobs = tables.jobs
         await self._connection.execute(
             sa.update(jobs)
             .where(
-                jobs.c.kind == JobKind.RUN_EVALUATION.value,
+                jobs.c.kind == kind.value,
                 jobs.c.options[EVALUATION_RUN_OPTION].astext == str(run_id),
                 jobs.c.status == JobStatus.QUEUED.value,
             )

@@ -4,6 +4,10 @@
 
 실행을 읽을 때 사본에 든 질의의 수와 결과가 적힌 수를 함께 센다. 지표와 채점 재료, 기대 근거는
 JSON 칸에 도메인의 값 모양 그대로 둔다.
+
+판정(티켓 23)의 상태는 실행 행에, 판정값과 판정에서 뺀 표시는 조각의 줄에 있다. 판정의 진행과 참고
+숫자는 줄에서 읽을 때 센다. 판정하는 줄은 평가할 수 있는 질의의 마지막 단계(리랭크를 쟀으면 리랭크
+뒤, 아니면 합친 뒤) 위쪽 10개다.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -13,11 +17,20 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from pydantic import TypeAdapter
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from rag_engine.adapters.postgres import tables
-from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.errors import ErrorCode, JudgeFailureCategory
+from rag_engine.domain.evaluation_judgments import (
+    ACTIVE_JUDGMENT_STATUSES,
+    JUDGED_RANKS,
+    JudgeIdentity,
+    JudgmentCandidate,
+    JudgmentStatus,
+    JudgmentTally,
+    RunJudgment,
+)
 from rag_engine.domain.evaluation_queries import (
     EvidenceKind,
     ExpectedEvidence,
@@ -71,6 +84,28 @@ _SCORES: Final = TypeAdapter(dict[str, QueryScore])
 _METRICS: Final = TypeAdapter(RunMetrics)
 
 _ACTIVE: Final = tuple(sorted(status.value for status in ACTIVE_RUN_STATUSES))
+_JUDGING: Final = tuple(sorted(status.value for status in ACTIVE_JUDGMENT_STATUSES))
+
+
+def _busy() -> sa.ColumnElement[bool]:
+    """평가나 판정이 아직 끝나지 않은 실행의 조건."""
+    return sa.or_(_RUNS.status.in_(_ACTIVE), _RUNS.judgment_status.in_(_JUDGING))
+
+
+def _last_rank() -> sa.ColumnElement[int]:
+    """마지막 단계의 순위. 리랭크를 잰 실행은 리랭크 뒤, 아니면 합친 뒤다."""
+    return sa.case((_RUNS.rerank, _HITS.rerank_rank), else_=_HITS.fused_rank)
+
+
+def _among(hit_ids: Collection[UUID]) -> sa.ColumnElement[bool]:
+    """그 ID의 조각 줄. 한 실행의 줄은 psycopg의 바인드 파라미터 한도(65535)를 넘을 수 있어 배열
+    하나로 보낸다."""
+    return _HITS.id == sa.any_(sa.cast(list(hit_ids), ARRAY(sa.Uuid)))
+
+
+def _judged_rows() -> list[sa.ColumnElement[bool]]:
+    """판정하는 줄의 조건. `eval_runs`, `eval_run_queries`, `eval_run_hits`를 이은 질의에 쓴다."""
+    return [_QUERIES.outcome != RunOutcome.UNEVALUABLE.value, _last_rank() <= JUDGED_RANKS]
 
 
 def _query_count(*conditions: sa.ColumnElement[bool]) -> sa.ScalarSelect[int]:
@@ -136,6 +171,62 @@ def _run(row: sa.RowMapping) -> EvaluationRun:
         not_started_reason=None
         if row["not_started_reason"] is None
         else NotStartedReason(row["not_started_reason"]),
+        judge=row["judge"],
+        judgment=_judgment(row),
+    )
+
+
+def _judgment(row: sa.RowMapping) -> RunJudgment:
+    skip_reason = row["judgment_skip_reason"]
+    failure = row["judgment_failure_code"]
+    category = row["judgment_failure_category"]
+    return RunJudgment(
+        status=JudgmentStatus(row["judgment_status"]),
+        job_id=row["judge_job_id"],
+        skip_reason=None if skip_reason is None else ErrorCode(skip_reason),
+        model=row["judge_model"],
+        prompt_version=row["judge_prompt_version"],
+        finished_at=row["judgment_finished_at"],
+        failure_code=None if failure is None else ErrorCode(failure),
+        failure_category=None if category is None else JudgeFailureCategory(category),
+    )
+
+
+def _candidate(row: sa.RowMapping) -> JudgmentCandidate:
+    section = row["section_path"]
+    return JudgmentCandidate(
+        hit_id=row["hit_id"],
+        query=row["query"],
+        section=None if section is None else tuple(section),
+        text=row["content"],
+        document_group=row["group_id"],
+        document_deleted=row["deleted"],
+        relevant=row["relevant"],
+    )
+
+
+def _candidates():
+    """조각의 줄마다 글과, 그 줄이 가리키는 문서의 지금 모습. 문서 행이 없으면 그룹이 비어
+    있다."""
+    documents, sources = tables.documents, tables.sources
+    deleted = sa.func.coalesce(
+        sa.or_(sources.c.deleted_at.is_not(None), documents.c.deleted_at.is_not(None)), sa.false()
+    )
+    return (
+        sa.select(
+            _HITS.id.label("hit_id"),
+            _QUERIES.query,
+            _HITS.section_path,
+            _HITS.content,
+            _HITS.relevant,
+            documents.c.group_id,
+            deleted.label("deleted"),
+        )
+        .select_from(tables.eval_run_hits)
+        .join(tables.eval_run_queries, _QUERIES.id == _HITS.run_query_id)
+        .join(tables.eval_runs, _RUNS.id == _QUERIES.run_id)
+        .outerjoin(documents, documents.c.id == _HITS.document_id)
+        .outerjoin(sources, sources.c.id == documents.c.source_id)
     )
 
 
@@ -275,6 +366,7 @@ def _expired(finished_before: datetime) -> list[sa.ColumnElement[bool]]:
     )
     return [
         _RUNS.status.in_(_FINISHED),
+        _RUNS.judgment_status.not_in(_JUDGING),
         _RUNS.finished_at <= finished_before,
         _RUNS.is_baseline.is_(False),
         _RUNS.id.not_in(latest),
@@ -317,6 +409,7 @@ class PostgresEvaluationRunStore:
                 started_by_name=run.started_by.name,
                 requested_at=run.requested_at,
                 schedule_id=run.schedule_id,
+                judge=run.judge,
                 finished_at=run.finished_at,
                 failure_code=None if run.failure_code is None else run.failure_code.value,
                 not_started_reason=None
@@ -721,18 +814,177 @@ class PostgresEvaluationRunStore:
         return found
 
     async def count_waiting_ahead(self, run: EvaluationRun) -> int:
-        return await self._count(_RUNS.status == RunStatus.QUEUED.value, _RUNS.id < run.id)
+        # 실행과 판정 작업의 식별자는 UUIDv7이라 서로 견주면 만든 차례다.
+        evaluations = await self._count(_RUNS.status == RunStatus.QUEUED.value, _RUNS.id < run.id)
+        judgments = await self._count(
+            _RUNS.judgment_status == JudgmentStatus.QUEUED.value, _RUNS.judge_job_id < run.id
+        )
+        return evaluations + judgments
 
     async def list_running(self) -> list[EvaluationRun]:
         return await self._read(
-            _runs().where(_RUNS.status == RunStatus.RUNNING.value).order_by(_RUNS.id)
+            _runs()
+            .where(
+                sa.or_(
+                    _RUNS.status == RunStatus.RUNNING.value,
+                    _RUNS.judgment_status == JudgmentStatus.RUNNING.value,
+                )
+            )
+            .order_by(_RUNS.id)
         )
 
     async def count_queue(self) -> QueueCounts:
-        return QueueCounts(
-            running=await self._count(_RUNS.status == RunStatus.RUNNING.value),
-            waiting=await self._count(_RUNS.status == RunStatus.QUEUED.value),
+        running = await self._count(_RUNS.status == RunStatus.RUNNING.value)
+        running += await self._count(_RUNS.judgment_status == JudgmentStatus.RUNNING.value)
+        waiting = await self._count(_RUNS.status == RunStatus.QUEUED.value)
+        waiting += await self._count(_RUNS.judgment_status == JudgmentStatus.QUEUED.value)
+        return QueueCounts(running=running, waiting=waiting)
+
+    async def queue_judgment(self, run_id: UUID, job_id: UUID, identity: JudgeIdentity) -> None:
+        await self._update(
+            run_id,
+            {
+                "judgment_status": JudgmentStatus.QUEUED.value,
+                "judge_job_id": job_id,
+                "judge_model": identity.model,
+                "judge_prompt_version": identity.prompt_version,
+                "judgment_skip_reason": None,
+                "judgment_failure_code": None,
+                "judgment_failure_category": None,
+                "judgment_finished_at": None,
+            },
         )
+
+    async def clear_verdicts(self, run_id: UUID) -> None:
+        await self._connection.execute(
+            sa.update(tables.eval_run_hits)
+            .where(
+                _HITS.run_query_id.in_(sa.select(_QUERIES.id).where(_QUERIES.run_id == run_id)),
+                sa.or_(_HITS.relevant.is_not(None), _HITS.judgment_excluded),
+            )
+            .values(relevant=None, judgment_excluded=False)
+        )
+
+    async def skip_judgment(self, run_id: UUID, reason: ErrorCode) -> None:
+        await self._update(
+            run_id,
+            {
+                "judgment_status": JudgmentStatus.SKIPPED.value,
+                "judgment_skip_reason": reason.value,
+            },
+        )
+
+    async def start_judgment(self, run_id: UUID) -> None:
+        await self._update(run_id, {"judgment_status": JudgmentStatus.RUNNING.value})
+
+    async def finish_judgment(
+        self,
+        run_id: UUID,
+        status: JudgmentStatus,
+        now: datetime,
+        *,
+        code: ErrorCode | None = None,
+        category: JudgeFailureCategory | None = None,
+    ) -> None:
+        await self._update(
+            run_id,
+            {
+                "judgment_status": status.value,
+                "judgment_finished_at": now,
+                "judgment_failure_code": None if code is None else code.value,
+                "judgment_failure_category": None if category is None else category.value,
+            },
+        )
+
+    async def cancel_judgment(self, run_id: UUID, now: datetime) -> None:
+        await self._update(
+            run_id,
+            {
+                "judgment_status": JudgmentStatus.CANCELLED.value,
+                "judge_job_id": None,
+                "judgment_finished_at": now,
+            },
+        )
+
+    async def list_judgment_candidates(self, run_id: UUID) -> list[JudgmentCandidate]:
+        rows = await self._connection.execute(
+            _candidates()
+            .where(_QUERIES.run_id == run_id, *_judged_rows())
+            .order_by(_QUERIES.position, _QUERIES.id, _last_rank())
+        )
+        return [_candidate(row) for row in rows.mappings()]
+
+    async def read_judgment_candidates(self, hit_ids: Collection[UUID]) -> list[JudgmentCandidate]:
+        if not hit_ids:
+            return []
+        rows = await self._connection.execute(_candidates().where(_among(hit_ids)))
+        return [_candidate(row) for row in rows.mappings()]
+
+    async def set_verdicts(self, verdicts: Mapping[UUID, bool]) -> None:
+        for relevant in (True, False):
+            # 줄의 ID 순으로 고쳐, 같은 줄들을 함께 고치는 작업 단위와 서로 기다리지 않게 한다.
+            ids = sorted(hit_id for hit_id, value in verdicts.items() if value is relevant)
+            if ids:
+                await self._connection.execute(
+                    sa.update(tables.eval_run_hits).where(_among(ids)).values(relevant=relevant)
+                )
+
+    async def mark_judgment_exclusions(
+        self, excluded: Collection[UUID], included: Collection[UUID] = ()
+    ) -> None:
+        for flag, ids in ((True, excluded), (False, included)):
+            if ids:
+                await self._connection.execute(
+                    sa.update(tables.eval_run_hits)
+                    .where(_among(sorted(ids)), _HITS.judgment_excluded.is_not(flag))
+                    .values(judgment_excluded=flag)
+                )
+
+    async def count_verdicts(self, run_id: UUID) -> int:
+        statement = (
+            sa.select(sa.func.count())
+            .select_from(tables.eval_run_hits)
+            .join(tables.eval_run_queries, _QUERIES.id == _HITS.run_query_id)
+            .where(_QUERIES.run_id == run_id, _HITS.relevant.is_not(None))
+        )
+        return (await self._connection.execute(statement)).scalar_one()
+
+    async def judgment_tallies(self, run_ids: Collection[UUID]) -> dict[UUID, JudgmentTally]:
+        if not run_ids:
+            return {}
+        judged = _HITS.relevant.is_not(None)
+        reached = sa.and_(judged, sa.func.cardinality(_HITS.matched_evidence) > 0)
+        rows = await self._connection.execute(
+            sa.select(
+                _QUERIES.run_id,
+                sa.func.count().filter(sa.or_(_HITS.content.is_not(None), judged)).label("total"),
+                sa.func.count().filter(judged).label("judged"),
+                sa.func.count().filter(_HITS.relevant.is_(True)).label("relevant"),
+                sa.func.count().filter(reached).label("reached"),
+                sa.func.count()
+                .filter(sa.and_(reached, _HITS.relevant.is_(True)))
+                .label("reached_relevant"),
+            )
+            .select_from(tables.eval_run_hits)
+            .join(tables.eval_run_queries, _QUERIES.id == _HITS.run_query_id)
+            .join(tables.eval_runs, _RUNS.id == _QUERIES.run_id)
+            .where(
+                _QUERIES.run_id.in_(run_ids),
+                _HITS.judgment_excluded.is_(False),
+                *_judged_rows(),
+            )
+            .group_by(_QUERIES.run_id)
+        )
+        return {
+            row["run_id"]: JudgmentTally(
+                total=row["total"],
+                judged=row["judged"],
+                relevant=row["relevant"],
+                reached=row["reached"],
+                reached_relevant=row["reached_relevant"],
+            )
+            for row in rows.mappings()
+        }
 
     async def lock_for_deletion(self, owner: RunOwner) -> list[EvaluationRun]:
         schedules = tables.eval_schedules.c
@@ -748,7 +1000,7 @@ class PostgresEvaluationRunStore:
             .order_by(_RUNS.id)
             .with_for_update()
         )
-        return await self._active(owner)
+        return await self._busy_runs(owner)
 
     async def deletion_impact(self, owner: RunOwner) -> DeletionImpact:
         baseline = _RUNS.is_baseline
@@ -769,22 +1021,23 @@ class PostgresEvaluationRunStore:
                 )
             )
         ).one()
+        blocking = await self._busy_runs(owner)
         return DeletionImpact(
             run_count=runs[0],
             baseline_count=runs[1],
             baseline_started_at=runs[2] if runs[1] == 1 else None,
             schedule_count=scheduled[0],
             schedule_cron=scheduled[1] if scheduled[0] == 1 else None,
-            blocking=tuple(await self._active(owner)),
+            blocking=tuple(blocking),
+            judgment_tallies=await self.judgment_tallies(
+                [run.id for run in blocking if run.judgment.active]
+            ),
         )
 
-    async def _active(self, owner: RunOwner) -> list[EvaluationRun]:
+    async def _busy_runs(self, owner: RunOwner) -> list[EvaluationRun]:
         return await self._read(
             _runs()
-            .where(
-                _owned_by(owner, _RUNS.eval_set_id, _RUNS.knowledge_base_id),
-                _RUNS.status.in_(_ACTIVE),
-            )
+            .where(_owned_by(owner, _RUNS.eval_set_id, _RUNS.knowledge_base_id), _busy())
             .order_by(_RUNS.id)
         )
 

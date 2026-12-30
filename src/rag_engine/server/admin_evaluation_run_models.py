@@ -1,4 +1,4 @@
-"""평가 실행의 관리 API 응답 모델(eval-screen 티켓 09, 11, 명세 "관리 API")."""
+"""평가 실행의 관리 API 응답 모델(eval-screen 티켓 09, 11, 23, 명세 "관리 API")."""
 
 from collections.abc import Mapping
 from dataclasses import asdict
@@ -8,7 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.evaluation_comparison import BaselineComparison, ChangeSince, StageDelta
 from rag_engine.app.evaluation_runs import RunReport
-from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.errors import ErrorCode, JudgeFailureCategory
+from rag_engine.domain.evaluation_judgments import JudgmentStatus, JudgmentTally
 from rag_engine.domain.evaluation_queries import EvidenceKind, ExpectedEvidence, QueryStyle
 from rag_engine.domain.evaluation_runs import (
     EvaluationRun,
@@ -196,6 +197,7 @@ class EvaluationRunResponse(BaseModel):
     knowledge_base_name: str | None = Field(description="시작할 때의 지식베이스 이름")
     status: RunStatus = Field(description="실행의 상태. 뒤에 늘 수 있다")
     rerank: bool = Field(description="리랭크 뒤까지 재는 실행인지")
+    judge: bool = Field(description="평가가 끝나면 LLM 관련성 판정까지 걸었는지")
     progress: RunProgressResponse
     started_by: RunStarterResponse
     requested_at: UtcTime = Field(description="시작을 요청한 때(UTC)")
@@ -243,6 +245,7 @@ class EvaluationRunResponse(BaseModel):
             knowledge_base_name=run.knowledge_base_name,
             status=run.status,
             rerank=run.rerank,
+            judge=run.judge,
             progress=RunProgressResponse.of(run),
             started_by=RunStarterResponse(kind=run.started_by.kind, name=run.started_by.name),
             requested_at=run.requested_at,
@@ -294,7 +297,52 @@ class RunQueueResponse(BaseModel):
     running: list[RunningEvaluationResponse] = Field(description="지금 도는 평가")
 
 
+class JudgmentResponse(BaseModel):
+    """실행의 LLM 관련성 판정. 지표는 판정으로 바뀌지 않는다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: JudgmentStatus = Field(
+        description="판정의 상태. `stopped`는 도는 동안 지식베이스의 허용이 꺼져 멈춘 것이다"
+    )
+    progress: RunProgressResponse = Field(
+        description="판정값이 선 조각의 수(`measured`)와 판정할 조각의 수(`total`)"
+    )
+    reason: ErrorCode | None = Field(description="건너뜀, 실패, 멈춤의 까닭. 그 밖에는 null")
+    failure_category: JudgeFailureCategory | None = Field(
+        description="판정기 때문에 실패했을 때의 갈래"
+    )
+    model: str | None = Field(description="판정을 건 LLM의 모델 이름. 건 적이 없으면 null")
+    finished_at: UtcTime | None = Field(
+        description="판정이 끝남, 실패, 멈춤, 취소로 닫힌 때(UTC). 그 밖에는 null"
+    )
+    relevant_rate: float | None = Field(
+        description="판정한 조각 가운데 LLM이 관련 있다고 본 비율. 판정이 끝남이 아니거나 판정한 "
+        "조각이 없으면 null"
+    )
+    agreement_rate: float | None = Field(
+        description="기대 근거에 닿은 조각 가운데 LLM도 관련 있다고 본 비율. 판정이 끝남이 "
+        "아니거나 닿은 조각이 없으면 null"
+    )
+
+    @staticmethod
+    def of(run: EvaluationRun, tally: JudgmentTally) -> "JudgmentResponse":
+        judgment = run.judgment
+        completed = judgment.status is JudgmentStatus.COMPLETED
+        return JudgmentResponse(
+            status=judgment.status,
+            progress=RunProgressResponse(measured=tally.judged, total=tally.total),
+            reason=judgment.skip_reason or judgment.failure_code,
+            failure_category=judgment.failure_category,
+            model=judgment.model,
+            finished_at=judgment.finished_at,
+            relevant_rate=tally.relevant_rate if completed else None,
+            agreement_rate=tally.agreement_rate if completed else None,
+        )
+
+
 class EvaluationRunDetailResponse(EvaluationRunResponse):
+    judgment: JudgmentResponse
     queue: RunQueueResponse | None = Field(description="대기 중인 실행이 아니면 null")
     has_document_only_evidence: bool = Field(
         description="문서만 적은 기대 근거가 섞였는지. 그런 근거는 적중률이 후하게 나온다"
@@ -320,6 +368,7 @@ class EvaluationRunDetailResponse(EvaluationRunResponse):
         queue = report.queue
         return EvaluationRunDetailResponse(
             **EvaluationRunResponse.of(report.run, report.baseline_comparison).model_dump(),
+            judgment=JudgmentResponse.of(report.run, report.judgment_tally),
             evaluation_set_changed=report.evaluation_set_changed,
             queue=None
             if queue is None
@@ -328,10 +377,10 @@ class EvaluationRunDetailResponse(EvaluationRunResponse):
                 running=[
                     RunningEvaluationResponse(
                         run_id=run.id,
-                        kind=EvaluationRunKind.EVALUATION,
+                        kind=EvaluationRunKind.of(run),
                         evaluation_set_name=run.eval_set_name,
                         knowledge_base_name=run.knowledge_base_name,
-                        progress=RunProgressResponse.of(run),
+                        progress=RunProgressResponse.of_current(run, queue.judgment_tallies),
                     )
                     for run in queue.running
                 ],
