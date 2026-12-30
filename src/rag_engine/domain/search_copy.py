@@ -70,3 +70,27 @@ class CopyCandidates:
 
     by_vector: tuple[CopyHit, ...]
     by_words: tuple[CopyHit, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CopyTarget:
+    """살아 있는 색인 버전 하나와 그 사본의 상태 줄. 줄이 없으면(사본이 없으면) 뒤의 칸이 모두
+    `None`이다."""
+
+    index_version_id: UUID
+    dimensions: int
+    copy_id: UUID | None
+    format_version: int | None
+    collection_created_at: datetime | None
+    filled_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class CopyMark:
+    """반영할 수 있는 반영 대기 표시 하나. `copy_id`는 읽은 때의 사본이고, `number`가 그대로인
+    표시만 지운다."""
+
+    document_id: UUID
+    index_version_id: UUID
+    copy_id: UUID
+    number: int

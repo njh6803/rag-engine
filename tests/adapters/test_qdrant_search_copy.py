@@ -365,6 +365,32 @@ async def test_낱말이_하나도_없으면_벡터만_묻는다() -> None:
     assert found.by_words == ()
 
 
+# 이 머리는 사본의 모양이 아니라서 형식 버전을 지키는 시험(`_GOLDEN_REQUESTS`)에 더하지 않았다.
+# 더하면 머리만 바꿔도 버전을 올려야 한다. 그 시험은 컬렉션을 만들고 조각을 넣는 요청만 보내서,
+# 답에 후보나 조각의 목록이 실리는 이 두 요청은 보지도 않는다.
+@pytest.mark.parametrize(
+    ("operation", "answer"),
+    [
+        ("search", '{"result":[{"points":[]}],"status":"ok"}'),
+        ("read_all", '{"result":{"points":[],"next_page_offset":null},"status":"ok"}'),
+    ],
+)
+async def test_답을_압축하지_말고_달라고_적어_보낸다(operation: str, answer: str) -> None:
+    async with serve(replying(200, answer)) as (port, seen):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", "key", "rag_test_encoding")
+        if operation == "search":
+            await copy.search_candidates(uuid4(), _query(), limit_seconds=LIMIT)
+        else:
+            await _ids(copy, uuid4())
+        await copy.aclose()
+
+    (request,) = seen.requests
+    head = request.partition(b"\r\n\r\n")[0].decode().lower().split("\r\n")
+    assert [line for line in head if line.startswith("accept-encoding:")] == [
+        "accept-encoding: identity"
+    ]
+
+
 async def test_낱말이_없는_조각도_넣고_벡터로_찾는다(make_search_copy: MakeCopy) -> None:
     copy = make_search_copy()
     copy_id = await _new_collection(copy)

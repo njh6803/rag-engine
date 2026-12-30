@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.support.claude_server import serve_claude_stub
 from tests.support.claude_stub import JUDGE_API_KEY, JUDGE_MODEL, ClaudeStub
 
@@ -188,3 +189,22 @@ async def test_작업자가_끝나면_조립한_판정기를_닫아_더는_요�
             await judge.judge(*PAIR)
 
     assert len(stub.requests) == 1
+
+
+async def test_작업자는_사본_잠금과_반영_반복의_몫까지_데이터베이스_연결을_연다(
+    seeded_database_url: str,
+    make_settings: Callable[..., Settings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """기본 설정(동시에 도는 작업 둘)에서 작업마다 셋, 일정 확인 하나, 반영 반복 아홉이다."""
+    asked: list[int] = []
+
+    def record(database_url: str, *, at_least_connections: int = 0) -> AsyncEngine:
+        asked.append(at_least_connections)
+        return create_engine(database_url, at_least_connections=at_least_connections)
+
+    monkeypatch.setattr("rag_engine.worker.assembly.create_engine", record)
+
+    await run_once_with_settings(make_settings(seeded_database_url))
+
+    assert asked == [16]

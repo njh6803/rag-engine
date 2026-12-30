@@ -2,9 +2,11 @@
 
 import csv
 import io
+import json
 import tracemalloc
 import unicodedata
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
@@ -539,6 +541,23 @@ def test_상한을_넘는_꼬리표는_객체로_쌓아_두지_않는다() -> No
 
     assert result.error_count == 100
     assert peak < 8 * 1024 * 1024, f"최대 {peak}바이트를 썼다"
+
+
+def test_관리_화면의_CSV_양식은_틀린_줄_없이_읽힌다() -> None:
+    # 화면의 "CSV 양식 내려받기"는 서버 경로 없이 화면이 파일을 만든다(eval-screen 티켓 08).
+    # 양식의 줄은 화면과 이 시험이 같은 파일을 읽어, 규칙이 바뀌면 여기서 드러난다.
+    root = Path(__file__).parents[2]
+    path = root / "web/apps/admin/format/evaluationCsvTemplate.json"
+    lines: list[str] = json.loads(path.read_text(encoding="utf-8"))["lines"]
+    content = (BOM + "".join(f"{line}\r\n" for line in lines)).encode("utf-8")
+
+    text = decode_csv(content)
+    assert text is not None
+    result = parse(text)
+
+    assert result.errors == ()
+    assert lines[0] == HEADER
+    assert result.row_count == len(result.queries) == 2
 
 
 _MARK = chr(0x301)

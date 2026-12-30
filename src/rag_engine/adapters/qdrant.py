@@ -120,6 +120,12 @@ class _ScrollAnswer(BaseModel):
     result: _Page
 
 
+def collection_prefix(database_name: str) -> str:
+    """데이터베이스 하나의 컬렉션 이름 앞머리."""
+    digest = hashlib.sha256(database_name.encode()).hexdigest()
+    return f"rag_{digest[:8]}_"
+
+
 class QdrantSearchCopy:
     """`database_name`은 컬렉션 이름의 앞머리를 정한다. 이름이 다른 데이터베이스는 서로의 컬렉션을
     보지도 지우지도 않는다."""
@@ -134,16 +140,26 @@ class QdrantSearchCopy:
     ) -> None:
         self._client = httpx.AsyncClient(
             base_url=url,
-            headers={"api-key": api_key},
+            # 답을 압축하지 말라고 적는다. 적지 않으면 httpx가 gzip을 받겠다고 적어 보낸다. 그러면
+            # Qdrant는 1,024바이트 이상인 본문을 압축해 답의 머리와 따로 보내고, 압축한 본문이 패킷
+            # 하나보다 작으면 머리를 받았다는 확인이 온 뒤에야 나간다. 쉬지 않고 이어서 물으면 그
+            # 확인이 40밀리초 넘게 늦는다. 사본을 통째로 읽는 큰 답도 압축하지 않는 편이 빨랐다.
+            # 까닭을 본 방법은 `.scratch/qdrant-search/probes/README.md`의 "손으로 본 것"에, 잰 값은
+            # 그 옆의 `compressed-answers/compressed_answers_out.txt`에 있다.
+            headers={"api-key": api_key, "accept-encoding": "identity"},
             trust_env=False,
             # `trust_env=False`는 `SSL_CERT_FILE`과 `SSL_CERT_DIR`도 끈다. 컨텍스트를 따로 지어
             # 읽는다.
             verify=httpx.create_ssl_context(),
             follow_redirects=False,
         )
-        digest = hashlib.sha256(database_name.encode()).hexdigest()
-        self._prefix = f"rag_{digest[:8]}_"
+        self._prefix = collection_prefix(database_name)
         self._scroll_page_size = scroll_page_size
+
+    @property
+    def collection_prefix(self) -> str:
+        """이 설치의 컬렉션 이름 앞머리."""
+        return self._prefix
 
     async def aclose(self) -> None:
         await self._client.aclose()

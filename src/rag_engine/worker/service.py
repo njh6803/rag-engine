@@ -23,9 +23,11 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from rag_engine.adapters.log_format import log_event
+from rag_engine.app.copy_report import CopyDeps
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.domain.entities import EVALUATION_JOB_KINDS, Job, JobKind
 from rag_engine.domain.errors import TransientFailure
+from rag_engine.worker.copy_loop import run_copy_loop
 from rag_engine.worker.processing import process_job
 from rag_engine.worker.schedule_loop import ScheduleDeps, run_schedule_loop
 
@@ -101,12 +103,14 @@ async def serve(
     stop: asyncio.Event,
     listener: JobListener,
     schedules: ScheduleDeps,
+    reflection: CopyDeps | None = None,
 ) -> None:
     """`stop`이 서고 진행 중인 작업이 모두 끝날 때까지 작업을 꺼내 처리한다. 먼저 작업 알림 듣기를
     시작한 뒤 꺼내기를 시작해 그 사이에 온 알림을 놓치지 않는다. 데이터베이스가 내려가 듣기가 서지
     않으면 `poll_seconds`만 기다리고 폴링으로 시작하며, 그 사이에 종료 신호가 오면 기다리지 않고
     나간다. 일정 확인은 슬롯과 따로 `poll_seconds`마다 돌아서, 슬롯이 모두 긴 작업에 잡혀 있어도
-    일정이 시작된다."""
+    일정이 시작된다. `reflection`을 주면 검색 사본을 채우고 반영하는 반복을 나란히 돌리고, 종료
+    신호 뒤에는 그 반복이 보내던 요청을 마치기를 기다린다."""
     wakeups = _Wakeups()
     seat = _EvaluationSeat()
     ready = asyncio.Event()
@@ -115,6 +119,11 @@ async def serve(
     stopping = asyncio.create_task(_poke_on_stop(stop, wakeups))
     scheduling = asyncio.create_task(
         run_schedule_loop(schedules, stop, poll_seconds=config.poll_seconds)
+    )
+    reflecting = (
+        None
+        if reflection is None
+        else asyncio.create_task(run_copy_loop(reflection, stop, poll_seconds=config.poll_seconds))
     )
     try:
         try:
@@ -134,12 +143,16 @@ async def serve(
         async with asyncio.TaskGroup() as slots:
             for _ in range(config.concurrency):
                 slots.create_task(_slot(deps, config, stop, wakeups, seat))
+        if reflecting is not None:
+            await reflecting
         log_event(logger, "worker_stopped", worker_id=config.worker_id)
     finally:
-        listening.cancel()
-        stopping.cancel()
-        scheduling.cancel()
-        await asyncio.gather(listening, stopping, scheduling, return_exceptions=True)
+        background = [listening, stopping, scheduling]
+        if reflecting is not None:
+            background.append(reflecting)
+        for task in background:
+            task.cancel()
+        await asyncio.gather(*background, return_exceptions=True)
 
 
 async def _until_any(first: asyncio.Event, second: asyncio.Event) -> None:

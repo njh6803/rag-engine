@@ -1,0 +1,39 @@
+# 티켓 08(화면에서 CSV 를 올리고 내려받는다)의 화면 시험 가운데 구현 뒤에 써서 빨강을 본 적 없는 것이 정말 그 동작을
+# 재는지 코드를 깨뜨려 본다. 나머지 화면 시험은 구현 전에 빨강을 봤다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/csv_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-pages"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "저장하지 않은 창에서 고른 파일을 버린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationCsv.test.tsx", "-t", "읽지 못한 뒤에"]
+expect = "red"
+expect_output = ["Unable to find role=\"dialog\" and name \"올렸습니다\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationCsvActions.tsx"
+old = '''      file={file}
+      pending={action.pending}
+      onFile={pick}
+'''
+new = '''      file={file}
+      pending={action.pending}
+      onFile={() => undefined}
+'''
+
+[[mutation]]
+name = "답을 받지 못해도 아래 화면에 알리지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationCsv.test.tsx", "-t", "세트의 질의를 다시 읽는다"]
+expect = "red"
+expect_output = ["to be greater than"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationCsvActions.tsx"
+old = '''      onUncertain();
+'''
+new = ''''''
