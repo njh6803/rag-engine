@@ -823,6 +823,66 @@ class SearchCandidates:
     hits: tuple[SearchHit, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class ChunkCheck:
+    """검색 저장소에서 받은 조각을 조각 표에서 확인하는 물음(qdrant-search 명세 "검색 한 번의
+    차례"). `filter`는 검색이 고른 그룹과 갱신일 기간이다. 지식베이스에 지금 든 그룹인지는
+    `filter`와 상관없이 늘 본다."""
+
+    knowledge_base_id: UUID
+    index_version_id: UUID
+    chunk_ids: tuple[UUID, ...]
+    filter: SearchFilter = SearchFilter()
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmedChunk:
+    """확인을 지난 조각. `SearchHit`에서 점수를 뺀 칸에 문서 안의 순번을 더한 것이다. 점수는 확인을
+    지난 조각끼리 순위를 매긴 뒤에야 정해지므로 `scored`로 붙인다."""
+
+    chunk_id: UUID
+    document_id: UUID
+    source: str
+    key: str
+    title: str
+    text: str
+    location: ChunkLocation
+    updated_at: datetime
+    effective_date: date | None
+    access_groups: tuple[str, ...]
+    metadata: Mapping[str, JsonValue]
+    group_id: UUID
+    group: str
+    ordinal: int
+
+    def scored(self, rrf_score: float) -> SearchHit:
+        return SearchHit(
+            chunk_id=self.chunk_id,
+            document_id=self.document_id,
+            source=self.source,
+            key=self.key,
+            title=self.title,
+            text=self.text,
+            location=self.location,
+            updated_at=self.updated_at,
+            effective_date=self.effective_date,
+            access_groups=self.access_groups,
+            metadata=self.metadata,
+            group_id=self.group_id,
+            group=self.group,
+            rrf_score=rrf_score,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmedChunks:
+    """확인의 결과. `is_current`는 같은 문장에서 읽은 "확인한 버전이 아직 현재 버전인가"이고, 확인을
+    지난 조각이 하나도 없어도 읽는다. `chunks`의 차례는 정하지 않는다."""
+
+    is_current: bool
+    chunks: tuple[ConfirmedChunk, ...]
+
+
 class CandidateScan(StrEnum):
     """진단용 검색이 벡터 후보를 뽑는 계획(명세 "진단용 검색과 단계"). `INDEX`는 실제 검색과 같은
     버전의 HNSW 색인 계획이다. `EXACT`는 그 색인을 쓰지 않아 모든 조각과의 거리로 정확히 뽑는다.
@@ -838,7 +898,8 @@ class DiagnosedHit:
     안에서 조각의 순번이고, `vector_rank`와 `keyword_rank`는 그 쪽 후보에 들지 못했으면 `None`이다.
     `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 합친 점수는 `hit.rrf_score`다.
     `vector_score`는 질의 벡터와의 코사인 유사도(1에서 코사인 거리를 뺀 값)이고 `keyword_score`는
-    키워드 순위를 매긴 `ts_rank_cd` 값이며, 그 쪽 후보에 들지 못했으면 `None`이다."""
+    키워드 순위를 매긴 값(`diagnose_candidates`는 `ts_rank_cd`, Qdrant에 묻는 검색은 BM25의 합)이며,
+    그 쪽 후보에 들지 못했으면 `None`이다."""
 
     hit: SearchHit
     ordinal: int
@@ -851,9 +912,10 @@ class DiagnosedHit:
 
 @dataclass(frozen=True, slots=True)
 class SearchDiagnosis:
-    """진단용 검색의 결과. `hits`는 벡터 후보와 키워드 후보의 합집합 전부(많아야 후보 수의 두
-    배)를 `fused_rank` 순으로 담는다. `fused_rank`가 후보 수 이하인 줄이 `search_candidates`의
-    후보와 같다. `is_current`의 뜻은 `SearchCandidates`와 같다."""
+    """후보를 순위와 함께 낸 결과. 진단용 검색(`diagnose_candidates`)과 검색 사본을 쓰는 검색
+    (`app/find_candidates.py`)이 낸다. `hits`는 벡터 후보와 키워드 후보의 합집합 전부(많아야 후보
+    수의 두 배)를 `fused_rank` 순으로 담는다. `fused_rank`가 후보 수 이하인 줄이 검색의 후보다.
+    `is_current`의 뜻은 `SearchCandidates`와 같다."""
 
     is_current: bool
     hits: tuple[DiagnosedHit, ...]

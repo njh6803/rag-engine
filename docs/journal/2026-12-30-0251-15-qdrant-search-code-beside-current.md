@@ -1,0 +1,52 @@
+# qdrant-search 15: Qdrant로 찾는 검색 코드를 지금 검색 옆에 짓는다 · 2026-12-30
+
+`next-session` 지시문으로 연 클라우드 세션이다. `origin/dev`(`bcdefd41`) 위에 `feature/15-qdrant-search-code-beside-current`를 땄다.
+
+## 구현
+
+- 조각 표에서 받은 조각을 확인하고 글을 읽는 `VectorIndex.list_confirmed_chunks`, 질의의 낱말을 키워드 칸과 같은 함수로 쪼개는 `split_query_words`, 사본의 줄과 표시에 적힌 까닭을 읽는 `list_copy_failure_reasons`를 더했다. 받은 조각을 확인하는 조건은 `vector_index.py`의 `_confirm_sql` 한 곳에 있고, Qdrant에 보내는 그룹 목록은 `app/find_candidates.py`의 `find_candidates` 한 곳에서 짓는다. doc-permission의 그룹 공개 범위는 이 두 곳에 더한다. 문서마다 좁힌 대상은 그 밖에 사본의 칸과 Qdrant 어댑터의 조건도 늘려야 한다(doc-permission 기능 계획).
+- Qdrant에 묻고, 확인하고, 다시 묻고, RRF로 합치는 코드는 `app/find_candidates.py`다. 검색과 평가는 `find_candidates`를, 현재 버전을 다시 읽는 검색은 `find_in_current_version`을 부른다. 제품의 검색은 아직 부르지 않는다(티켓 18).
+- 막힌 까닭을 고르는 것은 `domain/search_copy.py`의 `choose_copy_block`이고, 1초 묻기와 적힌 까닭 읽기는 `app/copy_block.py`의 `find_copy_block`이다. 대시보드(티켓 20)가 같이 부른다. 진단 묶음(티켓 23)은 5초를 기다리고 데이터베이스를 못 읽어도 물어야 해서, 그 티켓이 이 함수를 고쳐 쓴다(23의 메모).
+- 답의 모양은 평가가 지금 받는 `SearchDiagnosis` 그대로다. 점수가 같으면 UUID 차례다. Qdrant가 후보 수의 경계에서 동점 조각 가운데 어느 것을 넣을지는 정해지지 않는다.
+
+## 시험과 변이
+
+- 시험은 구현과 함께 썼고, 구현 전의 빨강은 불러올 모듈이 없어 난 것뿐이다. 주요 조건을 잡는지는 `probes/find_candidates_mutations.toml`(22개. 리뷰 전 17개, 리뷰에서 5개를 더했다)로 봤다. 첫 실행에서 "앞 차례에 확인한 조각을 답에 더한다"가 초록이었다. 후보 수가 2라서 앞에서 확인했다가 지운 조각이 순위에서 잘려 있었다. 후보 수를 조각 수와 같게 고쳐 빨간 것을 봤다.
+- 구현 뒤 첫 실행에서 시험 넷의 가정이 틀렸다. `fill_chunks`가 글을 그대로 키워드 칸에 넣어 낱말 검색이 조각을 못 찾았고, 처음 보는 지운 조각이 빠진 차례에는 같은 수로 한 번 더 묻는 것이 맞았고, Qdrant는 후보 수의 경계에서 동점 조각을 아무것이나 넣었고, 조각 표의 기본 키 색인 이름은 `pk_chunks`다.
+- 새 SQL이 `JOIN sources ...` 줄을 그대로 써서 `source-sync`의 변이 표 한 줄의 원문이 두 번 나타났다. 뒤 줄까지 적어 한 번만 나타나게 고치고, 다시 돌려 빨간 것을 봤다.
+
+## 셀프 리뷰
+
+범위: base `bcdefd41`, 커밋 0개, 고친 파일 8개와 새 파일 7개(작업 폴더). 두 축을 나란히 돌렸다.
+
+### 표준 축(sonnet·high)
+
+Critical과 Major가 없었다. 지적마다의 판정은 아래 표다.
+
+| 지적 | 판정 |
+|---|---|
+| Minor: `explain_confirmed_chunks(*, generic: bool)`이 불리언 플래그 인자다 |고친다. 계획을 읽는 메서드를 둘로 나눈다 |
+| Minor: 조각 없는 지식베이스의 닿지 못함 시험이 `CopyUnavailable`만 보고 까닭을 단언하지 않는다 |고친다. 까닭(`CopyBlock.UNREACHABLE`)을 단언한다 |
+| Minor: `_confirm_sql`의 "조건은 이 문장 한 곳에만"과 일지의 "접근 그룹 조건은 이 두 곳"이 넘친다 |고친다. 문장의 범위를 Qdrant에서 받은 조각의 확인으로 좁히고, 일지의 접근 그룹 문장을 doc-permission 기능 계획에 맞춘다 |
+| Minor: `CopyBlock` 독스트링의 "검색의 오류가 이 넷으로"가 명세의 `cause`와 다르다 |고친다. 검색의 오류는 닿지 못함과 거절로 묶어 알린다고 적는다 |
+| Minor: `copy_block.py`와 일지의 "진단 묶음이 같이 쓴다"는 티켓 23의 5초 대기, DB를 못 읽어도 묻기와 맞지 않는다 |고친다. 독스트링과 일지를 사실에 맞추고, 5초 대기와 데이터베이스를 읽지 못한 때는 티켓 23의 메모에 넘긴다(23은 18에 막혀 있고 18은 15 뒤다) |
+| Minor: 든 그룹이 없으면 없는 버전이나 지난 시한에도 `is_current=True`이고 `TimeoutError`가 없다 |고친다. 든 그룹이 없어도 `is_current`는 조각 표에 물어 낸다. 지난 시한에 빈 결과를 내는 것은 기다릴 일이 없어 둔다 |
+| Nit: `OFFSET 0` 설명의 "기본 키로 하나를 찾는다"는 작은 표에서는 아니다 |고친다. 조각 20,000개에서의 계획이라고 적는다 |
+| Nit: 시험 파일 머리의 "흉내 내지 않고, 끼어들 때만"과 `copy.fail`이 어긋난다 |고친다 |
+| Nit: `SearchDiagnosis` 독스트링이 새 생산자에 맞지 않는다 |고친다 |
+| Nit(판단): `CopyBlock`의 Block이 문서 블록과 겹친다, `_MORE`가 모호하다 |`_MORE`는 이름을 바꾼다. `CopyBlock`은 둔다(명세와 티켓의 "막힌 까닭"이고 독스트링이 뜻을 말한다) |
+| Nit(판단): RRF 상수와 주석이 두 벌, `ConfirmedChunk`가 `SearchHit`을 되풀이한다 |둔다. 상수와 옛 SQL은 티켓 19가 옛 메서드를 지우며 하나가 되고, `ConfirmedChunk`는 점수가 없고 순번이 있어 `SearchHit`과 다르다 |
+| Nit(판단): `_usable_copy`는 `CopyTarget` 메서드감, 시험의 출력 인자 |둔다. 형식 버전을 견주는 다른 자리(`fill_copies.py`)는 판정이 다르고, 출력 인자는 시험의 한 곳뿐이다 |
+
+### 명세 축(본 세션의 모델)
+
+Critical과 Major 표시는 없었고 범위 넘침도 없었다. 재현은 scratchpad의 복사본에서 했다.
+
+| 지적 | 판정 |
+|---|---|
+| 모든 버전의 까닭을 읽을 때 물러난 버전의 `search_copies.rejection_code`가 다시 나온다(재현) | 고친다. 만드는 중과 현재 버전의 까닭만 읽고, 시험을 먼저 써서 빨간 것을 본다 |
+| 조각이 없는 길에서 `list_copy_targets` 뒤에 전환과 정리가 끝나면 빈 성공을 낸다(재현) | 고친다. 든 그룹이 없는 길과 함께 `is_current`를 조각 표에 물어 낸다 |
+| 갱신일 기간이 Qdrant로 가는지 보는 시험이 없고(빼도 통과), 점수 값은 `None`이 아닌지만 본다 | 고친다. 보낸 조건과 벡터 점수 값을 단언하고 변이를 더한다 |
+| 점수가 같은 조각의 UUID 차례는 받은 것 안에서만 지켜지고, 후보 수 경계에서는 Qdrant가 고른다 | 둔다. 티켓 18의 메모에 평가를 다시 잴 때의 확인거리로 넘긴다(18은 15에 막혀 있다) |
+
+반영에서 결함을 재현하는 시험 셋(물러난 버전의 까닭, 현재가 아닌 버전의 두 길)은 고치기 전에 빨간 것을 봤다. 갱신일 조건과 벡터 점수의 시험은 처음부터 초록이라 변이로 빨간 것을 봤다.
