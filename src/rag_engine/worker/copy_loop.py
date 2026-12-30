@@ -55,8 +55,9 @@ async def run_copy_loop(deps: CopyDeps, stop: asyncio.Event, *, poll_seconds: fl
 
 def log_job_report(report: CopyReport, request_id: UUID) -> None:
     """색인 작업이 사본을 고치며 한 일을 남긴다. 사본이 받지 못한 것은 표시에 까닭이 적히고, 반영
-    반복이 다시 넣다가 또 받지 못하면 그때 남긴다. 컬렉션이 없다는 답만은 사본을 새로 채우기 시작해
-    반복이 그 답을 다시 만나지 않으므로 여기서 남긴다."""
+    반복이 다시 넣다가 또 받지 못하면 그때 남긴다. 반복은 색인 작업의 성공을 모르므로, 앞서 같은
+    까닭을 남긴 뒤 그것이 풀린 것을 스스로 보지 못했으면 다시 남기지 않는다. 컬렉션이 없다는 답만은
+    사본을 새로 채우기 시작해 반복이 그 답을 다시 만나지 않으므로 여기서 남긴다."""
     _log_fills(report)
     for failure in report.failures:
         if failure.reason is CopyFailureReason.MISSING:

@@ -54,6 +54,11 @@ Critical은 없었다.
 4. PR을 연다. 본문에 "계약 영향"(implement 스킬의 물음 넷)과 `write_ms`의 뜻이 넓어진 것을 적는다. 열린 PR #337(qdrant-search 15)이 `vector_index.py`, `ports.py`, `probes/README.md`, `test_search_copy_marks.py`를 함께 고친다.
 5. 병합(사용자에게 먼저 묻는다), 회고, 다음 지시문은 `next-session` 스킬을 따른다.
 
+## 이어받아 PR을 여는 세션 (2026-12-30)
+
+- 남은 일 1: 버그·성능 축의 Minor는 남겼다. 반영 반복의 실패 기억(`_FailureLog`)을 작업 처리까지 넘겨도 다른 작업자 프로세스의 성공은 여전히 모르고, 작업도 문서마다 까닭을 남기면 명세의 "바뀔 때 한 번만"과 어긋난다. 빠지는 것은 로그 한 줄이고 표시의 까닭은 그대로 적힌다. 대신 `log_job_report` 독스트링을 이 경우에도 맞게 고쳤다.
+- 남은 일 2: `probes/index_copy_mutations.toml` 전체를 다시 돌려 13건이 모두 기대대로 빨개졌다.
+
 ## 다음 세션에 넣을 시작 프롬프트
 
 ```
