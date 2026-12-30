@@ -1,0 +1,198 @@
+# "확인 필요"의 규칙 시험(eval-screen 19) 가운데 빈 목록을 기대해 빈 뼈대에서도 통과했던 것과, 구현
+# 뒤에 쓴 서버 시험이 무엇을 재는지 본다. 코드 한 곳을 바꿔 깨뜨릴 수 없는 넷(기준 실행 삭제, 일정
+# 삭제, 평가 세트의 기대 근거, 일정이 없는 서버)은 여기 없다.
+
+[[mutation]]
+name = "꼭 폭만큼 내려간 것도 떨어짐으로 센다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "꼭_폭만큼"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''metric_drop(values.baseline, values.current) <= target.threshold'''
+new = '''metric_drop(values.baseline, values.current) < target.threshold'''
+
+[[mutation]]
+name = "하락폭을 부동소수로 셈한다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "꼭_폭만큼"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''metric_drop(values.baseline, values.current) <= target.threshold'''
+new = '''values.baseline - values.current <= float(target.threshold)'''
+
+[[mutation]]
+name = "폭을 보지 않고 조금만 내려가도 떨어짐으로 센다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "폭_바로_안 or 폭을_넓힘"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''metric_drop(values.baseline, values.current) <= target.threshold'''
+new = '''metric_drop(values.baseline, values.current) <= 0'''
+
+[[mutation]]
+name = "기준을 정하기 전에 끝난 회차도 판정한다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "기준을_새로_정함"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''        and _finished_at(run) > baseline.baseline_set_at
+'''
+new = ''''''
+
+[[mutation]]
+name = "실패한 회차 가운데 가장 최근 것을 끝까지 돈 것과 견주지 않는다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "실패_뒤_회차가_끝까지_돎"]
+expect = "red"
+expect_output = ["('failure', 2, 'embedding_unavailable')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''closed = await runs.list_latest_scheduled((RunStatus.COMPLETED, RunStatus.FAILED))'''
+new = '''closed = await runs.list_latest_scheduled((RunStatus.FAILED,))'''
+
+[[mutation]]
+name = "함께 든 질의가 아니라 세트의 차례로 맞댄다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "함께_든_질의가_0건"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''compared_metrics(match_queries(former, current).pairs, stage)'''
+new = '''compared_metrics(tuple(zip(former, current, strict=False)), stage)'''
+
+[[mutation]]
+name = "가장 뒤 단계가 아니라 가장 앞 단계로 견준다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "둘_다_리랭크를_재면"]
+expect = "red"
+expect_output = ["('drop', 2, 'rerank')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''stage = last_stage([name for name in measured_stages(target.run) if name in baseline_stages])'''
+new = '''stage = [name for name in measured_stages(target.run) if name in baseline_stages][0]'''
+
+[[mutation]]
+name = "끈 일정의 회차도 본다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "일정을_끔"]
+expect = "red"
+expect_output = ["('failure', 3, 'embedding_unavailable')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''            schedules.c.enabled,
+'''
+new = ''''''
+
+[[mutation]]
+name = "다시 켜기 전에 끝난 회차도 본다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "끄고_다시_켬"]
+expect = "red"
+expect_output = ["('failure', 3, 'embedding_unavailable')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''            runs.c.finished_at > schedules.c.last_enabled_at,
+'''
+new = ''''''
+
+[[mutation]]
+name = "손으로 시작한 실행도 그 짝의 일정의 회차로 본다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "손으로_시작한_실행은_세우지"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''        .join(schedules, schedules.c.id == runs.c.schedule_id)
+'''
+new = '''        .join(
+            schedules,
+            sa.and_(
+                schedules.c.eval_set_id == runs.c.eval_set_id,
+                schedules.c.knowledge_base_id == runs.c.knowledge_base_id,
+            ),
+        )
+'''
+
+[[mutation]]
+name = "날수 정리가 표시의 근거인 끝까지 돈 회차를 지운다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "날수_정리"]
+expect = "red"
+expect_output = ["Right contains one more item: AttentionItem("]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''        _RUNS.id.not_in(_latest_by_schedule((RunStatus.COMPLETED,))),
+'''
+new = ''''''
+
+[[mutation]]
+name = "대시보드가 항목을 싣지 않는다"
+tests = ["tests/server/test_admin_evaluation_attention.py", "-k", "같은_항목"]
+expect = "red"
+expect_output = ["Right contains 2 more items, first extra item:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_dashboard_api.py"
+old = '''            await list_evaluation_attention(unit_of_work),
+'''
+new = '''            [],
+'''
+
+[[mutation]]
+name = "가장 최근 회차가 아니라 가장 오래된 회차로 판정한다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "다음_회차가_회복"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''.order_by(runs.c.schedule_id, runs.c.finished_at.desc(), runs.c.id.desc())'''
+new = '''.order_by(runs.c.schedule_id, runs.c.finished_at.asc(), runs.c.id.asc())'''
+
+[[mutation]]
+name = "기준으로 정하지 않은 실행도 기준으로 삼는다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "기준이_없음 or 그_회차를_기준으로"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''return await self._read(_runs().where(_in_pairs(pairs), _RUNS.is_baseline))'''
+new = '''found = _runs().where(_in_pairs(pairs)).order_by(_RUNS.id.desc())
+        return await self._read(found)'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''        and baseline.baseline_set_at is not None
+        and _finished_at(run) > baseline.baseline_set_at
+'''
+new = ''''''
+
+[[mutation]]
+name = "두 실행을 각자의 가장 뒤 단계로 견준다"
+tests = ["tests/app/test_evaluation_attention.py", "-k", "합친_뒤가_같음"]
+expect = "red"
+expect_output = ["('drop', 2, 'fused')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_attention.py"
+old = '''    compared = compared_metrics(match_queries(former, current).pairs, stage)
+'''
+new = '''    pairs = match_queries(former, current).pairs
+    ours = last_stage(measured_stages(target.run))
+    before = compared_metrics([(b, b) for b, _ in pairs], last_stage(baseline_stages))
+    after = compared_metrics([(c, c) for _, c in pairs], ours)
+    compared = None
+    if before is not None and after is not None:
+        compared = type(before)(before.left, after.left, before.difference)
+'''

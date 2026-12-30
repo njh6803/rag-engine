@@ -70,6 +70,7 @@ export function aDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
     search_latency: { window_hours: 24, count: 340, p50_ms: 182.4, p95_ms: 640.2 },
     backup: aBackupStatus(),
     failed_documents: noFailedDocuments(),
+    evaluation_attention: [],
     ...overrides,
   };
 }
@@ -97,6 +98,7 @@ export function anEmptyDashboard(): Dashboard {
       }),
     ]),
     failed_documents: noFailedDocuments(),
+    evaluation_attention: [],
   };
 }
 
