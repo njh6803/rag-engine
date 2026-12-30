@@ -80,7 +80,9 @@ async def test_일정_확인이_끊긴_백업을_닫고_한_일마다_한_줄을
 ) -> None:
     job_id = await world.add_job(stem=STEM)
     (world.root / STEM.partial_name).write_bytes(b"half")
-    schedules = ScheduleDeps(world.unit_of_work, SEOUL_CALCULATOR, _clock, _deps(world))
+    schedules = ScheduleDeps(
+        world.unit_of_work, SEOUL_CALCULATOR, _clock, _deps(world), reranker_installed=False
+    )
 
     with caplog.at_level(logging.INFO, logger=LOGGER):
         await check_once(schedules)
@@ -100,7 +102,9 @@ async def test_일정_확인이_끊긴_백업을_닫고_한_일마다_한_줄을
 async def test_닫을_것이_없는_주기는_조용하다(
     world: BackupWorld, caplog: pytest.LogCaptureFixture
 ) -> None:
-    schedules = ScheduleDeps(world.unit_of_work, SEOUL_CALCULATOR, _clock, _deps(world))
+    schedules = ScheduleDeps(
+        world.unit_of_work, SEOUL_CALCULATOR, _clock, _deps(world), reranker_installed=False
+    )
 
     with caplog.at_level(logging.INFO, logger=LOGGER):
         await check_once(schedules)

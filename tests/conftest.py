@@ -262,11 +262,9 @@ def round_trip(server: RunningServer) -> Iterator[RoundTrip]:
 
 
 @pytest.fixture
-async def pipeline(
-    engine: AsyncEngine, tmp_path: Path, make_search_copy: Callable[..., QdrantSearchCopy]
-) -> AsyncIterator[Pipeline]:
+async def pipeline(engine: AsyncEngine, tmp_path: Path) -> AsyncIterator[Pipeline]:
     """수집에서 색인까지 이어 보는 세계(`tests/support/pipeline.py`). 임베딩 서버만 스텁이다."""
-    built = await build_pipeline(engine, tmp_path, make_search_copy(engine.url.database))
+    built = await build_pipeline(engine, tmp_path)
     try:
         yield built
     finally:
@@ -279,7 +277,9 @@ def copy_world(pipeline: Pipeline, make_search_copy: Callable[..., QdrantSearchC
     database_name = pipeline.engine.url.database
     assert database_name is not None
     qdrant = make_search_copy(database_name)
-    return CopyWorld(pipeline, qdrant, FaultySearchCopy(qdrant))
+    faulty = FaultySearchCopy(qdrant)
+    pipeline.search_copy = faulty
+    return CopyWorld(pipeline, qdrant, faulty)
 
 
 @pytest.fixture(scope="session")

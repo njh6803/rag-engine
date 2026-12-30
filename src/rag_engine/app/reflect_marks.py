@@ -7,8 +7,8 @@
 """
 
 import asyncio
-from collections.abc import Callable, Sequence
-from datetime import timedelta
+from collections.abc import Callable, Collection, Sequence
+from datetime import datetime, timedelta
 from itertools import batched
 from typing import Final
 from uuid import UUID
@@ -99,7 +99,7 @@ async def _reflect_mark(
         try:
             await deps.search_copy.upsert_chunks(mark.copy_id, batch)
         except SearchCopyError as error:
-            return await _failed(deps, mark, error.reason, sent=sent)
+            return await record_failure(deps, mark, error.reason, sent=sent)
         sent = sent | {SentRequest.UPSERT}
     if stopping():
         return CopyReport(sent=sent)
@@ -108,15 +108,21 @@ async def _reflect_mark(
             mark.copy_id, mark.document_id, [chunk.chunk_id for chunk in chunks]
         )
     except SearchCopyError as error:
-        return await _failed(deps, mark, error.reason, sent=sent)
-    return await _finish(deps, mark, chunks, sent=sent | {SentRequest.DELETE})
-
-
-async def _finish(
-    deps: CopyDeps, mark: CopyMark, chunks: Sequence[CopyChunk], *, sent: frozenset[SentRequest]
-) -> CopyReport:
-    now = deps.now()
+        return await record_failure(deps, mark, error.reason, sent=sent)
     written = {(chunk.group_id, chunk.updated_at) for chunk in chunks}
+    return await finish_mark(deps, mark, written, sent=sent | {SentRequest.DELETE})
+
+
+async def finish_mark(
+    deps: CopyDeps,
+    mark: CopyMark,
+    written: Collection[tuple[UUID, datetime]],
+    *,
+    sent: frozenset[SentRequest],
+) -> CopyReport:
+    """넣기와 지우기를 마친 표시를 지우고, 같은 작업 단위에서 다 채웠는지를 본다. `written`은
+    사본에 넣은 (그룹, 갱신일)이다. 조각 표나 표시가 그사이 바뀌었으면 표시를 둔다."""
+    now = deps.now()
     async with deps.unit_of_work.begin() as transaction:
         if not await transaction.index.delete_mark(mark, written):
             return CopyReport(sent=sent)
@@ -128,15 +134,20 @@ async def _finish(
     )
 
 
-async def _failed(
-    deps: CopyDeps, mark: CopyMark, reason: CopyFailureReason, *, sent: frozenset[SentRequest]
+async def record_failure(
+    deps: CopyDeps,
+    mark: CopyMark,
+    reason: CopyFailureReason,
+    *,
+    sent: frozenset[SentRequest],
+    keep: Collection[UUID] = (),
 ) -> CopyReport:
     """요청이 실패한 까닭에 따라 적거나, 채우기를 새로 시작한다. `sent`는 실패하기 전에 마친
-    요청이다."""
+    요청이고, `keep`은 '값이 잘못됨'일 때 사본에 남길 그 문서의 조각이다."""
     if reason is CopyFailureReason.MISSING:
         return await _lost(deps, mark)
     if reason is CopyFailureReason.INVALID:
-        return await _reject_values(deps, mark)
+        return await _reject_values(deps, mark, keep)
     if reason in SHARED_REASONS and SentRequest.UPSERT not in sent:
         # 이 문서의 조각이 사본에 새로 들지 않았으므로 앞서 적힌 그 문서만의 거절은 그대로 둔다.
         async with deps.unit_of_work.begin() as transaction:
@@ -155,12 +166,13 @@ async def _lost(deps: CopyDeps, mark: CopyMark) -> CopyReport:
     return restarted + CopyReport(failures=(failure,))
 
 
-async def _reject_values(deps: CopyDeps, mark: CopyMark) -> CopyReport:
-    """값이 잘못됐다고 거절당하면 같은 사본 잠금 안에서 그 문서의 조각을 사본에서 모두 지운다. 앞
-    요청의 조각이 남으면 검색에 일부만 나온다. 지우지 못하면 '값이 잘못됨' 대신 지우지 못한 까닭을
-    적는다. '값이 잘못됨'이 적힌 문서는 빼고 다 채운 것으로 보기 때문이다."""
+async def _reject_values(deps: CopyDeps, mark: CopyMark, keep: Collection[UUID]) -> CopyReport:
+    """값이 잘못됐다고 거절당하면 같은 사본 잠금 안에서 그 문서의 조각을 `keep`만 두고 사본에서
+    지운다. 반영 반복은 `keep` 없이 모두 지운다. 앞 요청의 조각이 남으면 검색에 일부만 나온다.
+    색인 작업은 조각 표에 아직 있는 옛 조각을 남긴다. 지우지 못하면 '값이 잘못됨' 대신 지우지 못한
+    까닭을 적는다. '값이 잘못됨'이 적힌 문서는 빼고 다 채운 것으로 보기 때문이다."""
     try:
-        await deps.search_copy.delete_other_chunks(mark.copy_id, mark.document_id, ())
+        await deps.search_copy.delete_other_chunks(mark.copy_id, mark.document_id, keep)
     except SearchCopyError as error:
         if error.reason is CopyFailureReason.MISSING:
             return await _lost(deps, mark)

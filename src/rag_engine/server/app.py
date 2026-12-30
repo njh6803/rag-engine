@@ -57,6 +57,7 @@ from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps
+from rag_engine.app.evaluation_schedules import EvaluationSchedules
 from rag_engine.app.installation import RerankerServer
 from rag_engine.app.login import LoginPolicy
 from rag_engine.app.pull_sources import PullSources
@@ -94,6 +95,9 @@ from rag_engine.server.admin_evaluation_query_api import (
     build_admin_evaluation_query_router,
 )
 from rag_engine.server.admin_evaluation_run_api import build_admin_evaluation_run_router
+from rag_engine.server.admin_evaluation_schedule_api import (
+    build_admin_evaluation_schedule_router,
+)
 from rag_engine.server.admin_evaluation_set_api import build_admin_evaluation_set_router
 from rag_engine.server.admin_group_api import build_admin_group_router
 from rag_engine.server.admin_knowledge_base_api import build_admin_knowledge_base_router
@@ -465,6 +469,11 @@ def assemble_app(
         reranker_installed=settings.default_reranker_url is not None,
     )
     admin_evaluation_pair_router = build_admin_evaluation_pair_router(unit_of_work)
+    admin_evaluation_schedule_router = build_admin_evaluation_schedule_router(
+        EvaluationSchedules(unit_of_work, schedule_calculator),
+        login_clock,
+        settings.schedule_timezone,
+    )
     admin_release_router = build_admin_release_router()
     # 진단 묶음 폴더는 요청을 받을 때마다 보므로(기동 때 보지 않는다) 설정이 없어도 라우터는 선다.
     diag_folder = LocalDiagBundleFolder(settings.diag_dir)
@@ -508,6 +517,7 @@ def assemble_app(
     app.include_router(admin_evaluation_query_router, dependencies=guard)
     app.include_router(admin_evaluation_run_router, dependencies=guard)
     app.include_router(admin_evaluation_pair_router, dependencies=guard)
+    app.include_router(admin_evaluation_schedule_router, dependencies=guard)
     app.include_router(admin_release_router, dependencies=guard)
     app.include_router(admin_diag_bundle_router, dependencies=guard)
     app.include_router(admin_search_router, dependencies=guard)
@@ -537,6 +547,7 @@ def assemble_app(
             *admin_evaluation_query_router.routes,
             *admin_evaluation_run_router.routes,
             *admin_evaluation_pair_router.routes,
+            *admin_evaluation_schedule_router.routes,
             *admin_release_router.routes,
             *admin_diag_bundle_router.routes,
             *admin_search_router.routes,

@@ -273,6 +273,51 @@ async def test_다시_남기면_번호만_새로_매기고_조각이_바뀐_표�
     assert after == replace(before, number=after.number, left_by_chunk_change=True)
 
 
+async def test_넣기_전에_새로_남기는_표시는_채우기도_조각_변경도_아니라고_적는다(
+    pipeline: Pipeline,
+) -> None:
+    world = await _world(pipeline)
+
+    async with pipeline.unit_of_work.begin() as transaction:
+        numbers = await transaction.index.leave_marks_before_copy_insert(
+            world.document.id, [world.current.id]
+        )
+
+    (mark,) = await all_marks(pipeline.engine)
+    assert numbers == {world.current.id: mark.number}
+    assert (mark.left_by_filling, mark.left_by_chunk_change) == (False, False)
+
+
+@pytest.mark.parametrize("by_chunk_change", ["false", "true"])
+async def test_넣기_전에_이미_있는_표시는_번호만_새로_매긴다(
+    pipeline: Pipeline, by_chunk_change: str
+) -> None:
+    world = await _world(pipeline)
+    await _execute(
+        pipeline,
+        "INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+        " left_by_chunk_change, first_marked_at, failure_code, failed_at)"
+        " VALUES (:document, :version, true, CAST(:by_chunk_change AS boolean),"
+        " :marked_at, 'unreachable',"
+        " :failed_at)",
+        document=world.document.id,
+        version=world.current.id,
+        by_chunk_change=by_chunk_change,
+        marked_at=NOW - timedelta(days=3),
+        failed_at=NOW - timedelta(days=2),
+    )
+    (before,) = await all_marks(pipeline.engine)
+
+    async with pipeline.unit_of_work.begin() as transaction:
+        await transaction.index.leave_marks_before_copy_insert(
+            world.document.id, [world.current.id]
+        )
+
+    (after,) = await all_marks(pipeline.engine)
+    assert after.number > before.number
+    assert after == replace(before, number=after.number)
+
+
 async def _retire_with_chunks(world: _World) -> None:
     """만드는 중인 버전에 문서의 조각을 옮겨 담고 그 버전을 물린다."""
     async with world.pipeline.unit_of_work.begin() as transaction:
@@ -345,6 +390,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "count_reindex_misses",
         "count_states",
         "count_unbuilt_failures",
+        "count_words",
         "create_pending_states",
         "create_version_index",
         "delete_archived_chunks",
@@ -358,6 +404,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "diagnose_candidates",
         "drop_version_index",
         "get_state",
+        "get_mark_number",
         "get_version_copy",
         "has_newly_built_chunks",
         "has_searchable_chunks",
@@ -365,6 +412,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "list_confirmed_chunks",
         "is_missing_by_model",
         "leave_drift_marks",
+        "leave_marks_before_copy_insert",
         "list_chunk_page",
         "list_chunk_values",
         "list_chunks",

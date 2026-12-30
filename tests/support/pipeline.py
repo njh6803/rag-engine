@@ -20,6 +20,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.records import NOW, make_index_version, make_knowledge_base, seed_source_and_group
 from tests.support.docx_files import docx_bytes
+from tests.support.search_copy import UnreachedSearchCopy
 from tests.support.tei_stub import TeiStub
 
 from rag_engine.adapters.blob_store import LocalBlobStore
@@ -28,6 +29,7 @@ from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.parsers.registry import ParserRegistry, discover_parser_specs
 from rag_engine.adapters.parsers.runner import SubprocessParseRunner
+from rag_engine.adapters.postgres.copy_locks import PostgresCopyLocks
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
@@ -85,8 +87,10 @@ class Pipeline:
     group: Group
     knowledge_base: KnowledgeBase
     version: IndexVersion
-    search_copy: SearchCopy
     clock: list[datetime] = field(default_factory=lambda: [NOW])
+    # 색인 작업이 쓰는 검색 사본. 사본의 줄이 없는 세계에서는 Qdrant를 부르지 않는다. 사본을
+    # 보는 시험은 `copy_world`가 진짜 Qdrant의 것으로 바꿔 끼운다.
+    search_copy: SearchCopy = field(default_factory=UnreachedSearchCopy)
 
     def deps(
         self,
@@ -103,7 +107,6 @@ class Pipeline:
         search_timing_retention_days: int = 30,
         evaluation_retention_days: int = 90,
         evaluation: EvaluationTools | None = None,
-        search_copy: SearchCopy | None = None,
     ) -> IndexDocumentDeps:
         return IndexDocumentDeps(
             connectors=connectors or EntryPointConnectorRegistry(lambda: []),
@@ -123,7 +126,8 @@ class Pipeline:
             tokenize_keywords=tokenize_keywords,
             now=lambda: self.clock[0],
             maintenance=PostgresIndexMaintenance(self.engine),
-            search_copy=search_copy or self.search_copy,
+            search_copy=self.search_copy,
+            copy_locks=PostgresCopyLocks(self.engine),
             evaluation=evaluation,
         )
 
@@ -133,6 +137,7 @@ class Pipeline:
             unit_of_work or self.unit_of_work,
             CronsimScheduleCalculator(ZoneInfo("Asia/Seoul")),
             lambda: self.clock[0],
+            reranker_installed=False,
         )
 
     async def ingest(
@@ -328,7 +333,7 @@ def stub_client_for(stub: TeiStub) -> Callable[[str], httpx.AsyncClient]:
     return make
 
 
-async def build_pipeline(engine: AsyncEngine, data_dir: Path, search_copy: SearchCopy) -> Pipeline:
+async def build_pipeline(engine: AsyncEngine, data_dir: Path) -> Pipeline:
     # 실제 Kiwi의 첫 호출은 모델을 읽느라 이 PC에서 2.6~5.3초(부하에 따라) 걸리고 그동안 이벤트
     # 루프가 멈춘다.
     # 시험이 `process_job`을 직접 부르면 이 적재가 시험의 시간 단언 안으로 들어가, 상한 5초를
@@ -369,5 +374,4 @@ async def build_pipeline(engine: AsyncEngine, data_dir: Path, search_copy: Searc
         group=group,
         knowledge_base=knowledge_base,
         version=version,
-        search_copy=search_copy,
     )

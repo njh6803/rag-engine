@@ -24,6 +24,7 @@ from rag_engine.server.admin_evaluation_run_models import (
     StageDeltaResponse,
     StageMetricsResponse,
 )
+from rag_engine.server.admin_evaluation_schedule_models import EvaluationScheduleResponse
 from rag_engine.server.admin_models import UtcTime
 
 
@@ -70,6 +71,7 @@ class EvaluationPairSummaryResponse(BaseModel):
     active_run: EvaluationPairActiveRunResponse | None = Field(
         description="대기 중이거나 도는 평가가 없으면 null"
     )
+    schedule: EvaluationScheduleResponse | None = Field(description="일정이 없으면 null")
 
     @staticmethod
     def of(summary: PairSummary) -> "EvaluationPairSummaryResponse":
@@ -103,6 +105,9 @@ class EvaluationPairSummaryResponse(BaseModel):
             else EvaluationPairActiveRunResponse(
                 run_id=active.id, status=active.status, progress=RunProgressResponse.of(active)
             ),
+            schedule=None
+            if summary.schedule is None
+            else EvaluationScheduleResponse.of(summary.schedule),
         )
 
 
@@ -113,7 +118,8 @@ class EvaluationPairListResponse(BaseModel):
 
 
 class EvaluationPairResponse(BaseModel):
-    """짝 하나. 실행이 없는 짝은 기준 실행, 도는 평가, 걸린 시간이 모두 비어 있다."""
+    """짝 하나. 실행이 없는 짝은 기준 실행, 도는 평가, 걸린 시간이 모두 비어 있고, 일정이 없는 짝은
+    일정이 비어 있다."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -129,6 +135,7 @@ class EvaluationPairResponse(BaseModel):
     last_duration_seconds_with_rerank: int | None = Field(
         description="리랭크까지 잰 가장 최근의 끝난 실행이 걸린 시간(초)"
     )
+    schedule: EvaluationScheduleResponse | None = Field(description="일정이 없으면 null")
 
     @staticmethod
     def of(detail: PairDetail) -> "EvaluationPairResponse":
@@ -139,6 +146,9 @@ class EvaluationPairResponse(BaseModel):
             active_runs=[EvaluationRunResponse.of(run) for run in detail.active],
             last_duration_seconds_without_rerank=detail.seconds_without_rerank,
             last_duration_seconds_with_rerank=detail.seconds_with_rerank,
+            schedule=None
+            if detail.schedule is None
+            else EvaluationScheduleResponse.of(detail.schedule),
         )
 
 

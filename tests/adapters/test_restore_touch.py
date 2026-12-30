@@ -1,7 +1,8 @@
 """복원이 덤프를 넣은 같은 트랜잭션에서 하는 손대기의 SQL과 그 출력 읽기(backup-upgrade 티켓 07).
 
 손대기는 일정이 있는 가져오는 원천을 일시 중지로 돌리고, 대기 중이거나 도는 동기화를 취소하고, 백업
-예약을 모두 끄고, 백업에 든 `backup` 작업을 닫고, 대기 중이거나 도는 평가를 닫는다(eval-screen
+예약과 평가 일정을 모두 끄고, 백업에 든 `backup` 작업을 닫고, 대기 중이거나 도는 평가를
+닫는다(eval-screen
 10). 멈춘 것과 전부터 멈춰 있던 것을 가르는 이름을
 끝 문장이 찍는다. SQL은 덤프의 모양(마이그레이션 0007)에 대고 돌므로 실제 표에 넣어 확인한다.
 `psql`의 메타 명령(`\\pset`)이 든 전체 글은 명령 시험이 진짜 도구로 확인한다.
@@ -355,13 +356,14 @@ FULL = {
     "already_paused_sources": ["b"],
     "disabled_schedules": ["c"],
     "already_disabled_schedules": ["d"],
+    "disabled_evaluation_schedules": ["e"],
 }
 
 
-def test_출력의_표식_줄에서_네_이름_목록을_읽는다() -> None:
+def test_출력의_표식_줄에서_다섯_이름_목록을_읽는다() -> None:
     read = PostgresRestoreTouch().read(_output("set_config", "-----", _line(FULL)))
 
-    assert read == RestoreTouched(("a",), ("b",), ("c",), ("d",))
+    assert read == RestoreTouched(("a",), ("b",), ("c",), ("d",), ("e",))
 
 
 def test_표식_줄이_여럿이면_마지막_것을_읽는다() -> None:
@@ -501,3 +503,55 @@ def test_평가의_표가_없는_옛_백업에서도_끝까지_돈다(empty_data
         touched = _touch(connection)
 
     assert touched.paused_sources == ("docs",)
+
+
+def _evaluation_schedule(connection: psycopg.Connection, name: str, *, enabled: bool) -> UUID:
+    knowledge_base = _insert(
+        connection,
+        "knowledge_bases",
+        name=f"지식 {name}",
+        embedding_endpoint="http://tei:80",
+        embedding_model="BAAI/bge-m3",
+        embedding_dimensions=1024,
+        chunking_strategy="structure_first",
+        chunk_tokens=512,
+        chunk_overlap_tokens=64,
+        is_default=False,
+    )
+    evaluation_set = _insert(
+        connection, "eval_sets", name=f"세트 {name}", modified_at=NOW, created_at=NOW
+    )
+    return _insert(
+        connection,
+        "eval_schedules",
+        eval_set_id=evaluation_set,
+        knowledge_base_id=knowledge_base,
+        rerank=False,
+        schedule="0 3 * * 1",
+        enabled=enabled,
+        next_run_at=LATER if enabled else None,
+        last_enabled_at=NOW,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
+def test_켜진_평가_일정을_끄고_다음_실행_시각을_비우고_짝의_이름을_낸다(
+    connection: psycopg.Connection,
+) -> None:
+    second = _evaluation_schedule(connection, "나", enabled=True)
+    first = _evaluation_schedule(connection, "가", enabled=True)
+    off = _evaluation_schedule(connection, "꺼짐", enabled=False)
+
+    touched = _touch(connection)
+
+    assert touched.disabled_evaluation_schedules == ("세트 가 / 지식 가", "세트 나 / 지식 나")
+    rows = connection.execute(
+        "SELECT id, enabled, next_run_at, last_enabled_at, updated_at > %s FROM eval_schedules",
+        [NOW],
+    ).fetchall()
+    assert {row[0]: row[1:] for row in rows} == {
+        first: (False, None, NOW, True),
+        second: (False, None, NOW, True),
+        off: (False, None, NOW, False),
+    }

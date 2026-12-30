@@ -307,7 +307,7 @@ async def _run_cleanup_job(copy_world: CopyWorld) -> None:
     async with copy_world.pipeline.unit_of_work.begin() as transaction:
         queued = await transaction.jobs.enqueue_cleanup(now + timedelta(days=1), new_id(), now)
     assert queued is not None
-    deps = copy_world.pipeline.deps(search_copy=copy_world.faulty)
+    deps = copy_world.pipeline.deps()
     while await run_once(deps, worker_id="worker-check", lease_seconds=LEASE_SECONDS) > 0:
         pass
 

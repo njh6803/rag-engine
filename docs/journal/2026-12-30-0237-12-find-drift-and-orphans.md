@@ -219,6 +219,7 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 - **`dev` 다시 합치기**: 합치기 커밋의 검사가 도는 동안 #343(qdrant-search 17)이 병합됐다. 충돌은 대기열 `decision-word-residue-after-fix` 한 곳이었고 같은 방식으로 풀었다.
 - **`dev` 셋째 합치기**: CI를 기다리는 동안 #337(qdrant-search 15)이 병합돼 `tests/adapters/test_search_copy_marks.py`의 이름 목록이 충돌했다. 양쪽 이름을 모두 남겼고, `pyright`와 사본 시험들(91개)이 통과했다.
 - **`dev` 넷째 합치기**: #339(qdrant-search 16)가 병합돼 `domain/ports.py`와 `adapters/postgres/vector_index.py`가 충돌했다. 양쪽이 같은 자리에 서로 다른 메서드를 더한 것이라 모두 남겼다. 대기열 `precommit-mutations-after-tests`의 줄도 `dev`의 것을 살렸다.
+- **`dev` 다섯째 합치기**: #341(qdrant-search 13)과 #344(eval-screen 18)가 병합돼 파일 열이 충돌했다. 대부분은 양쪽의 더한 것을 모두 남겼다. 작업자 반복의 실패 로그는 이 PR이 `copy_events.py`로 옮긴 함수 하나로 모았다. 13이 시험에 둔 `UnreachedSearchCopy`(사본이 없는 세계의 색인 작업이 Qdrant를 부르면 실패)를 살리려고, 이 PR이 `tests/conftest.py`와 `tests/support/pipeline.py`에 더했던 진짜 Qdrant 주입을 걷고 그 가짜의 컬렉션 목록만 빈 목록을 내게 했다. 시험 두 곳은 겹치는 `search_copy` 인자를 지웠고 단언은 그대로다. `tests/app` 등 2,081개가 통과했다.
 - **CodeRabbit**: 다시 요청할 때마다 무료 한도에 걸려 이 PR을 리뷰하지 못했다. claude-review는 `773eafb9`에서 지적 없음이었다.
 
 ## 회고
@@ -228,7 +229,7 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 승인(셋 다 이 PR에서 반영하지 않고 대기열에 둔다. 하네스를 바꾸는 일은 chore로 묶는다)
 
 - 몇 초짜리 변이 표 검사가 긴 검사 뒤에야 실패를 알린 일: 첫 커밋 시도가 전체 pytest를 다 돈 뒤 `mutation tables`에서 막혔다. 회차로 세는 것(열린 항목이 처방한 사건)이다. 대기열 `precommit-mutations-after-tests` 24회차(`dev`가 23회차를 먼저 적었다).
-- 셀프 리뷰 반영으로 바뀐 뜻의 옛 말이 다른 파일 독스트링에 남은 일: `worker/processing.py`를 PR 직전 리뷰가 잡았다. 회차로 세는 것(작업 규약 4를 어겨 리뷰가 잡은 사건)이다. 대기열 `decision-word-residue-after-fix` 34회차(`dev`가 33회차를 먼저 적었다).
+- 셀프 리뷰 반영으로 바뀐 뜻의 옛 말이 다른 파일 독스트링에 남은 일: `worker/processing.py`를 PR 직전 리뷰가 잡았다. 회차로 세는 것(작업 규약 4를 어겨 리뷰가 잡은 사건)이다. 대기열 `decision-word-residue-after-fix` 35회차(`dev`가 34회차까지 먼저 적었다).
 - 마친 보안 리뷰가 "다음" 절에 할 일로 남은 일: 사건이 있고 PR 하나로 되돌릴 수 있는 지침 한 줄이다. 대기열 `journal-next-stale-after-appended-result` 1회차(새 항목).
 
 기각

@@ -276,7 +276,7 @@ async def test_작업을_마친_뒤의_정리가_컬렉션을_지우지_못하�
 
     with caplog.at_level(logging.INFO, logger=PROCESSING_LOGGER):
         await run_once(
-            copy_world.pipeline.deps(search_copy=copy_world.faulty),
+            copy_world.pipeline.deps(),
             worker_id="worker-retired",
             lease_seconds=LEASE_SECONDS,
         )

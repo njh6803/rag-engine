@@ -103,6 +103,8 @@ from rag_engine.domain.search_copy import (
     DocumentCopyMark,
 )
 
+_LIVE_STATUS: Final = " AND status IN ('building', 'current')"
+_IN_ID_ORDER_SHARED: Final = " ORDER BY id FOR SHARE)"
 # 고친 (문서, 버전)에 반영 대기 표시를 남기는 문장. 살아 있는 버전의 행을 UUID 차례로 함께 읽는
 # 잠금으로 잡아, 버전을 물리는 작업 단위와 겹쳐도 물러난 버전에는 남지 않는다(qdrant-search 명세
 # "반영 대기 표시"). 여러 줄은 문서, 버전의 UUID 차례로 쓴다. 이미 있는 표시는 번호를 새로 매기고
@@ -114,9 +116,10 @@ _LEAVE_MARKS: Final = sa.text(
     " AS t(document_id, index_version_id)),"
     " live AS MATERIALIZED ("
     " SELECT id FROM index_versions"
-    " WHERE id IN (SELECT index_version_id FROM changed) AND status IN ('building', 'current')"
-    " ORDER BY id FOR SHARE)"
-    " INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+    " WHERE id IN (SELECT index_version_id FROM changed)"
+    + _LIVE_STATUS
+    + _IN_ID_ORDER_SHARED
+    + " INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
     " left_by_chunk_change, first_marked_at)"
     " SELECT changed.document_id, changed.index_version_id, false, true, now()"
     " FROM changed JOIN live ON live.id = changed.index_version_id"
@@ -129,6 +132,21 @@ _LEAVE_MARKS: Final = sa.text(
     " THEN NULL ELSE search_copy_marks.failed_at END"
 )
 
+# 색인 작업이 조각 표를 바꾸기 전에 사본에 새 조각을 넣으려고 남기는 표시. 조각이 바뀌어 남은
+# 것이 아니라고 적고, 이미 있는 표시는 번호만 새로 매긴다.
+_LEAVE_INSERT_MARKS: Final = sa.text(
+    "WITH live AS MATERIALIZED ("
+    " SELECT id FROM index_versions"
+    " WHERE id = ANY(CAST(:index_version_ids AS uuid[]))"
+    + _LIVE_STATUS
+    + _IN_ID_ORDER_SHARED
+    + " INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+    " left_by_chunk_change, first_marked_at)"
+    " SELECT CAST(:document_id AS uuid), id, false, false, now() FROM live ORDER BY id"
+    " ON CONFLICT (document_id, index_version_id)"
+    " DO UPDATE SET number = excluded.number"
+    " RETURNING index_version_id, number"
+)
 # 사본을 새로 채울 때 조각이 있는 문서마다 채우기가 남긴 표시를 남기는 문장. 이미 있던 표시도
 # 채우기가 남긴 것으로 바꾸고 적혀 있던 까닭을 비운다. 옛 사본에 넣다 적은 까닭이기 때문이다.
 _LEAVE_FILL_MARKS: Final = sa.text(
@@ -210,13 +228,26 @@ _OWN_REASONS: Final = sorted(reason.value for reason in DOCUMENT_COPY_REASONS)
 _RRF_RANK_CONSTANT: Final = 60
 # 한 `INSERT` 문장에 넣는 조각 수. 바인딩 값이 문장당 65535개까지이고 조각 하나가 열넷쯤 쓴다.
 _INSERT_BATCH_CHUNKS: Final = 1000
-# 키워드 칸(tsvector)의 낱말마다 그 낱말이 나온 위치의 수가 나온 횟수다. 낱말이 없는 조각은 집계가
-# NULL이라 빈 객체로 바꾼다.
-_WORD_COUNTS: Final = sa.literal_column(
-    "(SELECT coalesce(jsonb_object_agg(u.lexeme, cardinality(u.positions)), '{}'::jsonb)"
-    " FROM unnest(chunks.keywords) AS u)",
-    type_=JSONB,
-)
+
+
+def _word_counts_of(vector: str) -> str:
+    """tsvector의 낱말마다 그 낱말이 나온 위치의 수가 나온 횟수다. 낱말이 없으면 집계가 NULL이라
+    빈 객체로 바꾼다."""
+    return (
+        "(SELECT coalesce(jsonb_object_agg(u.lexeme, cardinality(u.positions)), '{}'::jsonb)"
+        f" FROM unnest({vector}) AS u)"
+    )
+
+
+_WORD_COUNTS: Final = sa.literal_column(_word_counts_of("chunks.keywords"), type_=JSONB)
+# 키워드 글을 조각 표의 키워드 칸과 같은 함수로 바꿔 낱말마다의 횟수를 센다.
+_COUNT_WORDS: Final = sa.text(
+    "SELECT "
+    + _word_counts_of("to_tsvector('simple', t.keyword_text)")
+    + " AS words"
+    + " FROM unnest(CAST(:keyword_texts AS text[])) WITH ORDINALITY AS t(keyword_text, position)"
+    + " ORDER BY t.position"
+).columns(words=JSONB)
 
 
 def version_index_name(index_version_id: UUID) -> str:
@@ -1182,6 +1213,32 @@ class PostgresVectorIndex:
         )
         await self._leave_marks((document_id, index_version_id) for document_id in document_ids)
         return len(set(document_ids) - marked)
+
+    async def leave_marks_before_copy_insert(
+        self, document_id: UUID, index_version_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        if not index_version_ids:
+            return {}
+        rows = await self._connection.execute(
+            _LEAVE_INSERT_MARKS,
+            {"document_id": document_id, "index_version_ids": list(index_version_ids)},
+        )
+        return {row.index_version_id: row.number for row in rows}
+
+    async def count_words(self, keyword_texts: Sequence[str]) -> list[dict[str, int]]:
+        if not keyword_texts:
+            return []
+        rows = await self._connection.execute(_COUNT_WORDS, {"keyword_texts": list(keyword_texts)})
+        return [dict(row.words) for row in rows]
+
+    async def get_mark_number(self, document_id: UUID, index_version_id: UUID) -> int | None:
+        marks = tables.search_copy_marks
+        return await self._connection.scalar(
+            sa.select(marks.c.number).where(
+                marks.c.document_id == document_id,
+                marks.c.index_version_id == index_version_id,
+            )
+        )
 
     async def count_copy_marks(self, index_version_id: UUID) -> dict[CopyFailureReason | None, int]:
         marks = tables.search_copy_marks

@@ -91,8 +91,13 @@ async def test_반영하는_사이에_바뀐_문서는_표시가_남아_다시_�
         run_copy_cycle(copy_world.deps, comparison=Comparison.NOT_DUE, stopping=_no)
     )
     await hold.entered.wait()
-    await copy_world.pipeline.ingest(docx_bytes("규정.docx", "새 글은 다르다."), "규정.docx")
-    await copy_world.work()
+    # 내용을 바꾸면 색인 작업이 멈춰 있는 반복의 사본 잠금을 기다려 끝나지 않는다. 갱신일만 바꾸면
+    # 작업 없이 조각 표가 바뀐다.
+    await copy_world.pipeline.ingest(
+        docx_bytes("규정.docx", "규정.docx의 글이다."),
+        "규정.docx",
+        updated_at=copy_world.pipeline.clock[0] + timedelta(days=1),
+    )
     hold.release.set()
     await first
 
