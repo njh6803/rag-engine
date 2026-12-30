@@ -13,8 +13,9 @@
    채 쌓으면 `run`이 읽지 못하는 줄이 쌓인다.
 3. 판정 파일의 경로(묶음 밖을 가리키는 링크는 쓰기를 돌릴 수 있어 읽는 파일과 같이 판정한다)와
    줄이 형식에 맞는지(줄 번호만 알린다).
-4. 데이터베이스가 이 묶음의 것인지와 문서가 모두 색인되어 있는지(`run`과 같은 판정). 판정기에는
-   조각의 글이 나가므로 묶음 밖 문서가 든 데이터베이스에서는 아무것도 부르지 않는다(원칙 V).
+4. 데이터베이스가 이 묶음의 것인지와 문서가 모두 색인되어 있는지, 검색 사본이 다 차 있는지(`run`과
+   같은 판정). 판정기에는 조각의 글이 나가므로
+   묶음 밖 문서가 든 데이터베이스에서는 아무것도 부르지 않는다(원칙 V).
 
 `--prune`은 4 뒤에 바로, 지금의 모델과 지시문 버전에 맞지 않는 줄을 지운다. `--yes`가 있든 없든
 지우고, 뒤이은 평가가 실패해도 이미 지운 뒤다(사람이 고른 명령이라 승인을 따로 묻지 않는다).
@@ -124,9 +125,7 @@ def _judge_bundle(
     model, version = config.judge_model, config.judge_prompt_version
     path = judgments_path(prepared.paths)
     existing = read_judgments(path) or []
-    problems = run_in_selector_loop(
-        check_ready(prepared.environment.database_url, prepared.eval_set)
-    )
+    problems = run_in_selector_loop(check_ready(prepared.environment, prepared.eval_set))
     if problems:
         report_problems(problems)
         return EXIT_FAILED

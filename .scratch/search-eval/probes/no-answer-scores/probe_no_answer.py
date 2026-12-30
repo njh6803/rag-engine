@@ -6,13 +6,14 @@
 기록에서 읽는다) 문턱마다 "기대 근거를 잃는 질의의 비율"(기대 근거에 닿은 후보의 최고 점수가
 문턱보다 낮거나 닿은 후보가 아예 없는 질의)을 낸다.
 
-필요한 것: 이 묶음이 색인된 평가 전용 데이터베이스(`compose.eval.yml`의 postgres와 `index`),
+필요한 것: 이 묶음이 색인된 평가 전용 데이터베이스(`compose.eval.yml`의 postgres, qdrant와 `index`),
 임베딩 TEI(`RAG_EVAL_EMBEDDING_URL`, 청킹이 아니라 질의 임베딩용이고 기록에 없는 질의 20개만
 계산한다), 리랭커 TEI(`RAG_EVAL_RERANKER_URL`, 기록에 없는 쌍만 계산한다. 답 없는 질의 20개의 쌍 약
 1,000개와, 데이터베이스에 따라 답 있는 질의의 쌍 일부). 기록은 `--records read`와 같이 읽기만 하고
 쓰지 않는다.
 
     export RAG_EVAL_DATABASE_URL=... RAG_EVAL_DATA_DIR=... RAG_EVAL_EMBEDDING_URL=...
+    export RAG_EVAL_QDRANT_URL=... RAG_EVAL_QDRANT_API_KEY=...
     export RAG_EVAL_RERANKER_URL=...
     uv run python .scratch/search-eval/probes/no-answer-scores/probe_no_answer.py evals/public-docs
 
@@ -92,9 +93,7 @@ def main() -> int:
     if prepared is None:
         return 1
     problems = guarded(
-        lambda: run_in_selector_loop(
-            check_ready(prepared.environment.database_url, prepared.eval_set)
-        ),
+        lambda: run_in_selector_loop(check_ready(prepared.environment, prepared.eval_set)),
         prepared.records_run,
     )
     if problems is None:
