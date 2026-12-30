@@ -65,7 +65,26 @@
 
 이미지와 패키지 빌드, 묶음을 푸는 시험, CI의 문서 전용 판정, 줄바꿈(`.gitattributes`)에서는 문제를 찾지 못했다.
 
+## PR
+
+- [PR 346](https://github.com/njh6803/rag-engine/pull/346)을 dev로 열었다. 커밋 `38e5bb8d`의 pre-commit이 모두 통과했고(전체 pytest 1899.2초), 그 뒤 dev(`9b445813`)를 충돌 없이 합쳐 관련 시험 246개와 린트, 타입 검사를 다시 돌렸다.
+- 머리 `2e800411`에서 CI가 모두 통과했고 claude-review는 지적이 없었다.
+- CodeRabbit의 첫 요청은 무료 리뷰 한도에 걸려 리뷰가 없었다("Next included review available in 35 minutes"). 이 PR이 받은 리뷰는 그 전에 없었으므로 한도는 다른 PR이 썼다. 이 일지를 실은 커밋을 푸시하고 한도가 풀린 뒤 다시 부른다.
+
+## 회고
+
+후보 다섯, 승인 2, 기각 3, 넘김 0.
+
+1. 승인(회차로 세는 것). CodeRabbit이 한도에 걸렸는데 `wait_ci`가 리뷰가 요청되지 않았다며 다시 요청하라고 끝났다. 대기열 wait-ci-coderabbit-file-limit의 17회차.
+2. 승인(회차로 세는 것). 다른 PR이 시간당 한도를 써서 이 PR의 첫 요청이 거절됐다. 요청하기 전에 지난 한 시간의 리뷰를 보라는 처방이 같은 대기열 coderabbit-limit-leaves-reflect-commit-unreviewed의 42회차.
+3. 기각(이미 있는 검사가 알렸다). dev를 합친 뒤 없는 경로(`tests/tools/test_plan_status.py`)를 pytest에 넘겨 시험이 하나도 돌지 않았다. 종료 코드 5로 드러나 맞는 경로로 다시 돌렸다.
+4. 기각(이미 있는 훅이 막거나 알렸다). 40줄이 넘는 heredoc과, 판정 명령을 파이프에 넣은 것이다.
+5. 기각(뜻한 동작이다). PR 직전 리뷰의 Minor로 설치 안내 한 줄을 고친 커밋이 전체 시험을 다시 돌았다. `deploy/`의 글은 시험이 읽는 제품 파일이라 문서 커밋으로 좁히지 않는다.
+
+만료할 항목은 없었다.
+
 ## 다음
 
-- dev로 가는 PR을 연다. 머리 브랜치는 `feature/09-license-file-in-bundle`이다. 병합은 사용자에게 묻는다.
+- CodeRabbit을 다시 부른 결과를 보고 PR 346을 dev에 병합한다(`next-session` `merge.md`).
 - 이 변경은 `qdrant-search`가 끝난 뒤 여는 출시 PR보다 먼저 dev에 들어가야 한다.
+- `.claude/skills/`에 옮겨 온 스킬 옆에 원본(`mattpocock/skills`)의 라이선스 글을 두는 일은 하지 않았다. 할지는 사용자가 정한다.
