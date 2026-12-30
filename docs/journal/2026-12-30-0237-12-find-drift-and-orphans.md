@@ -214,10 +214,12 @@ PR은 `dev`로 열었다(머리 `ad716947`).
   - `_compare_at_startup`의 `_log_error` 두 번 적기(Nit): 두 갈래가 내는 값이 달라 그대로 둔다.
 - **CodeRabbit**: 무료 한도에 걸려 리뷰하지 않았다. 2026-12-30 08:02(UTC) 점검에서 다시 요청한다.
 - **CI**: 실행 52699476540의 첫 시도에서 `python` 잡이 `test_dev의_유무를_조회하다_시간을_넘기면_재지_않는다` 하나로 빨갰다(10,415개 통과). 이 PR이 건드리지 않은 시험이고, git이 0.0001초의 제한보다 먼저 끝나는 경주다. 실패한 잡만 한 번 다시 돌려 모든 검사가 통과했다.
+- **CI(둘째 머리 `c9e3206a`)**: 실행 52706888314의 첫 시도에서 `python` 잡이 `test_serve가_뜨면_JSON_Lines만_남기고…` 하나로 빨갰다(10,415개 통과, 서버 로그에 요청이 하나도 없었다). 이 시험만 25번 돌려 모두 통과했고, 포트를 다른 서버가 먼저 잡게 하면 같은 오류가 났다. CI에서 실제로 겹쳤는지는 확인하지 못했다. 실패한 잡만 다시 돌려 통과했다.
+- **`dev` 합치기**: 그사이 #340(시험 `git-timeout-test-race`를 고친 것)이 병합되어 그 대기열 항목의 승인 줄이 충돌했다. `dev`의 줄을 살리고 이 PR의 사건을 9회차로 덧붙였다.
 
 ## 회고
 
-후보 여섯: 승인 3, 기각 3, 넘김 0. 만료할 항목은 없었다. PR을 연 뒤의 CI 실패 하나를 회차로 더 셌다: 대기열 `git-timeout-test-race` 8회차.
+후보 여섯: 승인 3, 기각 3, 넘김 0. 만료할 항목은 없었다. PR을 연 뒤의 CI 실패 둘을 더 적었다: 대기열 `git-timeout-test-race` 9회차, 새 항목 `serve-test-free-port-race` 1회차.
 
 승인(셋 다 이 PR에서 반영하지 않고 대기열에 둔다. 하네스를 바꾸는 일은 chore로 묶는다)
 
@@ -233,7 +235,7 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 
 ## 다음
 
-PR #338(`feature/12-find-drift-and-orphans` → `dev`). CI와 봇 회차를 확인한 뒤, 병합은 사용자에게 먼저 묻는다. 병합 전에 `origin/dev`가 나아갔으면 합치고 `tests/test_plan_status.py`를 돌린다. 열린 PR #337(qdrant-search 15)이 `domain/ports.py`와 `adapters/postgres/vector_index.py`를 함께 고치므로 나중에 병합하는 쪽에서 충돌할 수 있다.
+PR #338(`feature/12-find-drift-and-orphans` → `dev`). CI와 봇 회차를 확인한 뒤, 병합은 사용자에게 먼저 묻는다. 병합 전에 `origin/dev`가 나아갔으면 합치고 `tests/test_plan_status.py`를 돌린다. 열린 PR #337, #339, #341, #343이 `domain/ports.py`와 `adapters/postgres/vector_index.py`를 함께 고치고, #344가 `server/app.py`와 `worker/assembly.py`를 함께 고치므로 나중에 병합하는 쪽에서 충돌할 수 있다.
 
 병합한 뒤에는 `next-session`의 결정표로 다음 작업을 정한다. qdrant-search에 남은 티켓이 있어 기능은 끝나지 않았다. 18(검색을 Qdrant로 옮긴다)은 14가 남아 아직 막혀 있다.
 
