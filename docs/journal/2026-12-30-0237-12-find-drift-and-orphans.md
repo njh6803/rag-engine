@@ -216,6 +216,7 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 - **CI**: 실행 52699476540의 첫 시도에서 `python` 잡이 `test_dev의_유무를_조회하다_시간을_넘기면_재지_않는다` 하나로 빨갰다(10,415개 통과). 이 PR이 건드리지 않은 시험이고, git이 0.0001초의 제한보다 먼저 끝나는 경주다. 실패한 잡만 한 번 다시 돌려 모든 검사가 통과했다.
 - **CI(둘째 머리 `c9e3206a`)**: 실행 52706888314의 첫 시도에서 `python` 잡이 `test_serve가_뜨면_JSON_Lines만_남기고…` 하나로 빨갰다(10,415개 통과, 서버 로그에 요청이 하나도 없었다). 이 시험만 25번 돌려 모두 통과했고, 포트를 다른 서버가 먼저 잡게 하면 같은 오류가 났다. CI에서 실제로 겹쳤는지는 확인하지 못했다. 실패한 잡만 다시 돌려 통과했다.
 - **`dev` 합치기**: 그사이 #340(시험 `git-timeout-test-race`를 고친 것)이 병합되어 그 대기열 항목의 승인 줄이 충돌했다. `dev`의 줄을 살리고 이 PR의 사건을 9회차로 덧붙였다.
+- **`dev` 다시 합치기**: 합치기 커밋의 검사가 도는 동안 #343(qdrant-search 17)이 병합됐다. 충돌은 대기열 `decision-word-residue-after-fix` 한 곳이었고 같은 방식으로 풀었다.
 
 ## 회고
 
@@ -224,7 +225,7 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 승인(셋 다 이 PR에서 반영하지 않고 대기열에 둔다. 하네스를 바꾸는 일은 chore로 묶는다)
 
 - 몇 초짜리 변이 표 검사가 긴 검사 뒤에야 실패를 알린 일: 첫 커밋 시도가 전체 pytest를 다 돈 뒤 `mutation tables`에서 막혔다. 회차로 세는 것(열린 항목이 처방한 사건)이다. 대기열 `precommit-mutations-after-tests` 23회차.
-- 셀프 리뷰 반영으로 바뀐 뜻의 옛 말이 다른 파일 독스트링에 남은 일: `worker/processing.py`를 PR 직전 리뷰가 잡았다. 회차로 세는 것(작업 규약 4를 어겨 리뷰가 잡은 사건)이다. 대기열 `decision-word-residue-after-fix` 33회차.
+- 셀프 리뷰 반영으로 바뀐 뜻의 옛 말이 다른 파일 독스트링에 남은 일: `worker/processing.py`를 PR 직전 리뷰가 잡았다. 회차로 세는 것(작업 규약 4를 어겨 리뷰가 잡은 사건)이다. 대기열 `decision-word-residue-after-fix` 34회차(`dev`가 33회차를 먼저 적었다).
 - 마친 보안 리뷰가 "다음" 절에 할 일로 남은 일: 사건이 있고 PR 하나로 되돌릴 수 있는 지침 한 줄이다. 대기열 `journal-next-stale-after-appended-result` 1회차(새 항목).
 
 기각
@@ -235,7 +236,7 @@ PR은 `dev`로 열었다(머리 `ad716947`).
 
 ## 다음
 
-PR #338(`feature/12-find-drift-and-orphans` → `dev`). CI와 봇 회차를 확인한 뒤, 병합은 사용자에게 먼저 묻는다. 병합 전에 `origin/dev`가 나아갔으면 합치고 `tests/test_plan_status.py`를 돌린다. 열린 PR #337, #339, #341, #343이 `domain/ports.py`와 `adapters/postgres/vector_index.py`를 함께 고치고, #344가 `server/app.py`와 `worker/assembly.py`를 함께 고치므로 나중에 병합하는 쪽에서 충돌할 수 있다.
+PR #338(`feature/12-find-drift-and-orphans` → `dev`). CI와 봇 회차를 확인한 뒤, 병합은 사용자에게 먼저 묻는다. 병합 전에 `origin/dev`가 나아갔으면 합치고 `tests/test_plan_status.py`를 돌린다. 열린 PR #337, #339, #341이 `domain/ports.py`와 `adapters/postgres/vector_index.py`를 함께 고치고, #344가 `server/app.py`와 `worker/assembly.py`를 함께 고치므로 나중에 병합하는 쪽에서 충돌할 수 있다.
 
 병합한 뒤에는 `next-session`의 결정표로 다음 작업을 정한다. qdrant-search에 남은 티켓이 있어 기능은 끝나지 않았다. 18(검색을 Qdrant로 옮긴다)은 14가 남아 아직 막혀 있다.
 

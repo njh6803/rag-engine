@@ -18,6 +18,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 from rag_engine.app.admin_groups import retention_ends_at
 from rag_engine.app.admin_queries import DocumentReport, IndexReport, JobReport
 from rag_engine.domain.entities import (
+    CopyWaiting,
     DocumentNotice,
     DocumentState,
     GroupUsage,
@@ -66,6 +67,14 @@ class IndexStatusResponse(BaseModel):
         " 색인으로 바뀔 때까지 그 지식베이스의 검색이 오류로 답할 수 있다. 만드는 중인 버전에서는"
         " 거짓이다"
     )
+    copy_waiting: CopyWaiting | None = Field(
+        description="그 버전의 그 문서 조각이 검색 사본(Qdrant)에 반영되기를 기다리면 그 까닭."
+        " `queued`는 까닭이 적히지 않은 것, `unreachable`은 저장소에 닿지 못한 것, `bad_key`는 비밀"
+        " 키가 다른 것, `no_space`는 저장소의 디스크에 자리가 없는 것, `rejected`는 그 밖의"
+        " 거절이다."
+        " 기다리는 것이 없으면 null이다. 조각은 바뀌지 않고 사본만 다시 채우는 중이면 문서가"
+        " 거절당했거나 문서가 `ingesting`이고 까닭이 있을 때만 낸다"
+    )
 
     @staticmethod
     def of(report: IndexReport) -> "IndexStatusResponse":
@@ -79,6 +88,7 @@ class IndexStatusResponse(BaseModel):
             old_settings=report.old_settings,
             missing_by_model=report.missing_by_model,
             model_changed=report.model_changed,
+            copy_waiting=report.copy_waiting,
         )
 
 
@@ -104,8 +114,10 @@ class DocumentResponse(BaseModel):
         " 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이"
         " 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은"
         " `skipped`,"
-        " 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태로 서버가"
-        " 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다"
+        " 실패는 `failed`다. 색인이 성공했어도 조각이 바뀐 것이 검색 사본에 아직 반영되지 않았거나"
+        " 저장소가 그 문서를 거절했으면 `ingesting`이다. 문서 상태와 색인 작업, 지식베이스마다 볼"
+        " 버전의 색인 상태와 반영 대기 표시로 서버가 정한다. 재색인으로 만드는 중인 버전은 상태를"
+        " 바꾸지 않는다"
     )
     overall_error_code: ErrorCode | None = Field(
         description="`overall_status`가 `failed`일 때 그 사유. 문서의 오류 코드이거나 실패한 버전의"
@@ -124,9 +136,13 @@ class DocumentResponse(BaseModel):
         " 지운 문서는 비어 있다"
     )
     notice: DocumentNotice | None = Field(
-        description="화면이 문서 상태 아래에 적는 한 줄의 갈래. `not_searchable`은 실패했고 문서가"
+        description="화면이 문서 상태 아래에 적는 한 줄의 갈래. `waiting_unreachable`,"
+        " `waiting_no_space`, `waiting_refused`는 `ingesting`인 문서가 검색 사본에 반영되기를"
+        " 기다리는 까닭(닿지 못함, 디스크에 자리가 없음, 거절)이고 다른 갈래보다 앞이다."
+        " `not_searchable`은 실패했고 문서가"
         " 든 지식베이스 가운데 조각이 없는 곳이 있거나 든 지식베이스가 없는 것, `old_settings`는"
-        " 옛 설정의 조각으로 검색되는 것(`not_searchable`이 아니면 상태와 상관없다),"
+        " 옛 설정의 조각으로 검색되는 것(`not_searchable`이나 `waiting_*`가 아니면 상태와"
+        " 상관없다),"
         " `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. `indexes[].model_changed`인"
         " 지식베이스에 기대서는 뒤의 둘을 내지 않는다. 한 줄이 없으면 null이다."
         " 글은 화면이 정한다"
@@ -244,14 +260,17 @@ class JobListResponse(BaseModel):
 
 class JobDetailResponse(BaseModel):
     """작업 행과 그 문서의 결과. 수집이 끝났는지는 작업의 상태가 아니라 문서의 상태와 색인 상태,
-    그리고 `active_jobs_remain`으로 본다."""
+    그리고 `active_jobs_remain`으로 본다. 넣은 문서를 찾을 수 있는지는 작업이 아니라 문서의
+    상태(`indexed`)로 본다."""
 
     model_config = ConfigDict(frozen=True)
 
     job: JobResponse
     document: DocumentResponse | None
     active_jobs_remain: bool = Field(
-        description="같은 문서에 대기·실행 중인 작업이 남았는지(이 작업 자신이 그렇다면 참)"
+        description="같은 문서에 대기·실행 중인 작업이 남았는지(이 작업 자신이 그렇다면 참)."
+        " 작업이 없어도 검색 사본에 반영되기 전이면 넣은 문서를 아직 찾을 수 없다. 찾을 수 있는지는"
+        " 작업이 아니라 문서의 상태로 본다"
     )
 
     @staticmethod

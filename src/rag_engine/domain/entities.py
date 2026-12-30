@@ -173,13 +173,30 @@ class OverallStatus(StrEnum):
     DELETED = "deleted"
 
 
+class CopyWaiting(StrEnum):
+    """문서의 색인 버전 하나가 검색 사본에 반영되기를 기다리는 까닭. `queued`는 까닭이 적히지 않은
+    것이고, '값이 잘못됨'은 그 밖의 거절(`rejected`)에 든다(qdrant-search 명세 "문서의 상태와 한
+    줄")."""
+
+    QUEUED = "queued"
+    UNREACHABLE = "unreachable"
+    BAD_KEY = "bad_key"
+    NO_SPACE = "no_space"
+    REJECTED = "rejected"
+
+
 class DocumentNotice(StrEnum):
     """문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 "문서의 상태와 한 줄"). 글은
     화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든
     지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,
     `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 모델이 바뀐 지식베이스에 기대서는
-    뒤의 둘을 말하지 않는다. 한 줄이 없는 문서는 값이 없다."""
+    뒤의 둘을 말하지 않는다. `waiting_*`는 '수집 중'인 문서가 검색 사본에 반영되기를 기다리는
+    까닭이고 다른 갈래보다 앞이다. `waiting_refused`는 검색 저장소가 거절한 것(키가 다름, 그 밖의
+    거절)이다. 한 줄이 없는 문서는 값이 없다."""
 
+    WAITING_UNREACHABLE = "waiting_unreachable"
+    WAITING_NO_SPACE = "waiting_no_space"
+    WAITING_REFUSED = "waiting_refused"
     OLD_SETTINGS = "old_settings"
     STILL_SEARCHABLE = "still_searchable"
     NOT_SEARCHABLE = "not_searchable"
