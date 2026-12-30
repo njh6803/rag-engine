@@ -1,0 +1,230 @@
+# eval-screen 12(기준 실행과 두 실행 비교)의 변이.
+# 구현 뒤에 쓴 서버 시험과, 구현 전의 빨강이 모듈 없음이었던 핵심 규칙(겹침의 잠금, 맞대는 차례,
+# 함께 든 질의, 세트 수정 표시, 기준을 옮기는 일)을 겨눈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/baseline_and_comparison_mutations.toml
+# 테스트 PostgreSQL(compose.test.yml)과 RAG_TEST_DATABASE_URL 이 필요하다.
+
+[[mutation]]
+name = "기준을 정할 때 짝의 실행 행을 잠그지 않는다"
+tests = ["tests/app/test_evaluation_baseline.py::test_기준을_정하는_요청_둘이_겹쳐도_기준은_하나다"]
+expect = "red"
+expect_output = ["uq_eval_runs_baseline"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_runs.py"
+old = '''        await transaction.evaluation_runs.lock_pair(run.eval_set_id, run.knowledge_base_id)
+'''
+new = ''
+
+[[mutation]]
+name = "앞의 기준 표시를 지우지 않는다"
+tests = ["tests/app/test_evaluation_baseline.py::test_다른_실행을_기준으로_정하면_앞의_표시가_사라지고_정한_때가_적힌다"]
+expect = "red"
+expect_output = ["uq_eval_runs_baseline"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''            .values(is_baseline=False, baseline_set_at=None)'''
+new = '''            .values(baseline_set_at=None)'''
+
+[[mutation]]
+name = "이미 기준이어도 정한 때를 새로 적는다"
+tests = ["tests/app/test_evaluation_baseline.py::test_이미_기준인_실행을_다시_정하면_정한_때가_그대로다"]
+expect = "red"
+expect_output = ["assert datetime.datetime(2026, 11, 11, 10, 0"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_runs.py"
+old = '''        if not run.is_baseline:
+            await transaction.evaluation_runs.set_baseline(run, now)'''
+new = '''        if True:
+            await transaction.evaluation_runs.set_baseline(run, now)'''
+
+[[mutation]]
+name = "지문이 같은 질의를 뒤에서부터 맞댄다"
+tests = ["tests/app/test_evaluation_comparison.py::test_지문이_같은_질의가_여럿이면_세트에_놓인_차례대로_하나씩_맞댄다"]
+expect = "red"
+expect_output = ["At index 0 diff: (4, 11) != (1, 11)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''        other = same.popleft()'''
+new = '''        other = same.pop()'''
+
+[[mutation]]
+name = "평가할 수 없는 질의도 함께 든 것으로 센다"
+tests = ["tests/app/test_evaluation_comparison.py::test_어느_한쪽에서_평가할_수_없는_질의는_맞대지_않고_따로_센다"]
+expect = "red"
+expect_output = ["At index 0 diff: (1, 11) != (3, 13)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''        if _evaluable(other) and _evaluable(query):'''
+new = '''        if True:'''
+
+[[mutation]]
+name = "세트의 지문이 같아도 수정했다고 알린다"
+tests = ["tests/app/test_evaluation_baseline.py::test_세트의_지문이_다르면_수정했다고_알리고_때는_뒤에_뜬_사본의_것이다"]
+expect = "red"
+expect_output = ["AssertionError: 지문이 같으면"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''    if run.eval_set_fingerprint == baseline.eval_set_fingerprint:
+        return None
+'''
+new = ''
+
+[[mutation]]
+name = "실행 목록의 응답에 오르내림을 싣지 않는다"
+tests = ["tests/server/test_admin_evaluation_pairs.py::test_기준으로_정하면_그_실행이_기준이고_다른_실행에_오르내림이_붙는다"]
+expect = "red"
+expect_output = ["At index 0 diff"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_evaluation_run_api.py"
+old = '''EvaluationRunResponse.of(item.run, item.baseline_comparison) for item in found'''
+new = '''EvaluationRunResponse.of(item.run) for item in found'''
+
+[[mutation]]
+name = "기준을 정하는 경로가 끝나지 않은 실행도 받는다"
+tests = ["tests/server/test_admin_evaluation_pairs.py::test_끝나지_않았거나_없는_실행을_기준으로_정하면_거절한다"]
+expect = "red"
+expect_output = ["response = <Response [200 OK]>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''    if run.status is not RunStatus.COMPLETED:
+        raise RequestError(ErrorCode.EVALUATION_NOT_COMPLETED, "끝까지 돌지 않은 평가다")
+'''
+new = ''
+
+[[mutation]]
+name = "합친 뒤까지의 걸린 시간에 리랭크까지 잰 실행도 센다"
+tests = ["tests/server/test_admin_evaluation_pairs.py::test_짝의_목록과_짝_하나를_낸다", "tests/app/test_evaluation_pairs.py::test_짝_하나는_기준과_도는_평가와_잰_곳마다_최근에_걸린_시간을_낸다"]
+expect = "red"
+expect_output = ["At index 0 diff: 90 != 41"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''        if scope is not RerankScope.ANY:
+            conditions.append(_RUNS.rerank.is_(scope is RerankScope.WITH_RERANK))'''
+new = '''        if scope is RerankScope.WITH_RERANK:
+            conditions.append(_RUNS.rerank.is_(True))'''
+
+[[mutation]]
+name = "실행이 없는 짝을 없는 세트로 답한다"
+tests = ["tests/server/test_admin_evaluation_pairs.py::test_실행이_없는_짝은_빈_응답이고_세트나_지식베이스가_없으면_404다"]
+expect = "red"
+expect_output = ['"code":"evaluation_set_not_found"']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_pairs.py"
+old = '''        key = [(set_id, knowledge_base_id)]
+'''
+new = '''        key = [(set_id, knowledge_base_id)]
+        if not await runs.list_active(key):
+            raise RequestError(ErrorCode.EVALUATION_SET_NOT_FOUND, "평가 세트를 찾을 수 없다")
+'''
+
+[[mutation]]
+name = "비교의 차이를 왼쪽에서 오른쪽을 뺀 것으로 낸다"
+tests = ["tests/server/test_admin_evaluation_pairs.py::test_두_실행을_견주면_조건과_수와_지표와_순위_갈래를_낸다"]
+expect = "red"
+expect_output = ["At index 2 diff: -0.5 != 0.5"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''    return MetricsComparison(left, right, _delta(left, right))'''
+new = '''    return MetricsComparison(left, right, _delta(right, left))'''
+
+[[mutation]]
+name = "비교의 단계 거절을 본문의 오류로 낸다"
+tests = ["tests/server/test_admin_evaluation_pairs.py::test_한쪽만_잰_단계나_없는_실행은_견주지_않는다"]
+expect = "red"
+expect_output = ["At index 0 diff: 'body' != 'query'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_evaluation_pair_api.py"
+old = '''[{"type": error.kind, "loc": ("query", *error.loc), "msg": str(error)}]'''
+new = '''[{"type": error.kind, "loc": ("body", *error.loc), "msg": str(error)}]'''
+
+[[mutation]]
+name = "지식베이스가 달라도 색인 버전을 UUID로 가린다"
+tests = ["tests/app/test_evaluation_comparison.py::test_지식베이스가_달라도_색인_버전의_번호가_같으면_줄로_내지_않는다"]
+expect = "red"
+expect_output = ["Left contains one more item: <Condition.INDEX_VERSION"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''    if a.index_version_number != b.index_version_number or (
+        same_base and a.index_version_id != b.index_version_id
+    ):'''
+new = '''    if a.index_version_id != b.index_version_id:'''
+
+[[mutation]]
+name = "조각의 줄을 읽은 뒤 실행이 남아 있는지 보지 않는다"
+tests = ["tests/app/test_evaluation_baseline.py::test_읽는_사이에_기준_실행이_삭제되면_참고_단계를_0점으로_세지_않는다"]
+expect = "red"
+expect_output = ["AssertionError: 삭제된 기준 실행과는"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''    if await transaction.evaluation_runs.get(run.id) is None:
+        return []
+'''
+new = ''
+
+[[mutation]]
+name = "채점 재료를 실행마다 나눠 읽지 않고 한 번에 읽는다"
+tests = ["tests/app/test_evaluation_baseline.py::test_목록을_다시_계산하는_동안_다른_일이_돌_수_있다"]
+expect = "red"
+expect_output = ["AssertionError: 실행마다 나눠 읽는"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''        for run_id in run_ids:
+            rows = await self._connection.execute(
+                sa.select(
+                    _QUERIES.id,
+                    _QUERIES.fingerprint,
+                    _QUERIES.outcome,
+                    _QUERIES.stage_scores,
+                )
+                .where(_QUERIES.run_id == run_id)
+                .order_by(_QUERIES.position, _QUERIES.id)
+            )
+            scored = [
+                ScoredQuery(row["id"], row["fingerprint"], _scored_result(row))
+                for row in rows.mappings()
+            ]
+            if scored:
+                found[run_id] = scored
+'''
+new = '''        rows = await self._connection.execute(
+            sa.select(
+                _QUERIES.run_id,
+                _QUERIES.id,
+                _QUERIES.fingerprint,
+                _QUERIES.outcome,
+                _QUERIES.stage_scores,
+            )
+            .where(_QUERIES.run_id.in_(run_ids))
+            .order_by(_QUERIES.run_id, _QUERIES.position, _QUERIES.id)
+        )
+        for row in rows.mappings():
+            found.setdefault(row["run_id"], []).append(
+                ScoredQuery(row["id"], row["fingerprint"], _scored_result(row))
+            )
+'''
+
+[[mutation]]
+name = "목록의 다시 계산을 이벤트 루프에서 한다"
+tests = ["tests/app/test_evaluation_baseline.py::test_목록을_다시_계산하는_동안_다른_일이_돌_수_있다"]
+expect = "red"
+expect_output = ["AssertionError: 다시 계산은 다른"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_comparison.py"
+old = '''    return await asyncio.to_thread(_against_stored, targets, scored)'''
+new = '''    return _against_stored(targets, scored)'''

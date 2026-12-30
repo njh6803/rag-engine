@@ -1,11 +1,13 @@
-"""평가 실행의 관리 API(eval-screen 티켓 09, 10, 11, 명세 "관리 API"). 관리자, 시스템 관리자, 관리
-토큰이 부른다(`operate`). 평가는 MCP로 열지 않는다.
+"""평가 실행의 관리 API(eval-screen 티켓 09, 10, 11, 12, 명세 "관리 API"). 관리자, 시스템 관리자,
+관리 토큰이 부른다(`operate`). 평가는 MCP로 열지 않는다.
 
 `POST /evaluation-runs`는 평가를 대기열에 넣고 202다. 작업자가 뒤에서 돌고, 진행은 실행을 다시 읽어
 본다. `GET /evaluation-runs`는 최근에 요청한 것부터 내고 평가 세트, 지식베이스, 상태로 거른다.
 `GET /evaluation-runs/{run_id}`는 그때의 조건, 상태, 진행, 끝났으면 지표를 낸다. 조각의 글은 싣지
 않는다. `POST /evaluation-runs/{run_id}/cancel`은 대기 중이거나 도는 평가를 그 자리에서 취소하고,
 `DELETE /evaluation-runs/{run_id}`는 끝난 실행 하나를 삭제한다.
+`PUT /evaluation-runs/{run_id}/baseline`은 끝까지 돈 실행을 그 짝의 기준 실행으로 정한다. 실행
+하나와 목록의 응답에는 기준 실행과 견준 오르내림이 붙는다.
 
 끝까지 돈 실행의 `GET …/{run_id}/queries`는 질의를 세트 안의 차례로 내고 결과, 문체, 꼬리표,
 떨어진 곳으로 거르며 조각의 글은 싣지 않는다. `GET …/{run_id}/queries/{run_query_id}`는 질의
@@ -29,6 +31,7 @@ from rag_engine.app.evaluation_runs import (
     get_evaluation_run_query,
     list_evaluation_run_queries,
     list_evaluation_runs,
+    set_evaluation_baseline,
     start_evaluation,
 )
 from rag_engine.domain.evaluation_queries import QueryStyle, TagPresence
@@ -187,7 +190,9 @@ def build_admin_evaluation_run_router(
             after,
         )
         return EvaluationRunListResponse(
-            evaluation_runs=[EvaluationRunResponse.of(run) for run in found]
+            evaluation_runs=[
+                EvaluationRunResponse.of(item.run, item.baseline_comparison) for item in found
+            ]
         )
 
     @router.get(
@@ -254,6 +259,16 @@ def build_admin_evaluation_run_router(
             unit_of_work, run_id, cancelled_by=_requester(request), now=clock()
         )
         return EvaluationRunDetailResponse.of_report(report)
+
+    @router.put(
+        "/evaluation-runs/{run_id}/baseline",
+        responses={**_NOT_FOUND, **_NOT_COMPLETED},
+        operation_id="set_evaluation_baseline",
+    )
+    async def set_baseline(run_id: UUID) -> EvaluationRunDetailResponse:
+        return EvaluationRunDetailResponse.of_report(
+            await set_evaluation_baseline(unit_of_work, run_id, now=clock())
+        )
 
     @router.delete(
         "/evaluation-runs/{run_id}",

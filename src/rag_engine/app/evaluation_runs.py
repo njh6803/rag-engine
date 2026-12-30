@@ -1,5 +1,5 @@
-"""평가를 시작하고 평가 실행을 읽고 취소하고 삭제하는 유스케이스(eval-screen 티켓 09, 10, 명세
-"평가 실행", "일이 겹칠 때", "취소").
+"""평가를 시작하고 평가 실행을 읽고 취소하고 삭제하고 기준 실행으로 정하는 유스케이스(eval-screen
+티켓 09, 10, 12, 명세 "평가 실행", "일이 겹칠 때", "취소", "비교").
 
 시작은 지식베이스 행과 세트 행을 함께 읽는 잠금으로 잡은 채 한 작업 단위로 확인하고, 세트의 사본을
 뜨고, 평가 작업을 넣는다. 그래서 사본은 고치기 전이나 고친 뒤의 세트 가운데 하나이고 반쯤 고친
@@ -8,13 +8,25 @@
 취소와 삭제는 실행 행을 잠근 채 상태를 보고 바꾼다. 도는 작업자도 결과를 쓰기 전에 같은 행을
 잠그므로, 취소한 뒤에는 결과가 더 쌓이지 않는다. 작업 행은 작업자가 도는 중이면 작업자가 닫고,
 대기 중이면 취소하는 작업 단위가 닫는다.
+
+기준으로 정하는 요청은 그 짝의 실행 행을 ID 순으로 잠근 채 표시를 옮긴다. 그래서 요청 둘이 겹쳐도
+기준은 하나이고, 날수 정리와 겹치면 먼저 잠근 쪽의 결과가 남는다. 실행 하나와 목록의 응답에는
+기준 실행과 견준 오르내림이 붙는다(`evaluation_comparison`).
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
+from typing import Final
 from uuid import UUID
 
+from rag_engine.app.evaluation_comparison import (
+    RUN_NOT_FOUND,
+    BaselineComparison,
+    baseline_comparison,
+    baseline_comparisons,
+    completed_run,
+)
 from rag_engine.domain.errors import ErrorCode, EvaluationInProgressError, RequestError
 from rag_engine.domain.evaluation_queries import QueryFilter
 from rag_engine.domain.evaluation_runs import (
@@ -33,9 +45,8 @@ from rag_engine.domain.evaluation_runs import (
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import LockMode, Transaction, UnitOfWork
 
-_SET_NOT_FOUND = "평가 세트를 찾을 수 없다"
-_KNOWLEDGE_BASE_NOT_FOUND = "지식베이스를 찾을 수 없다"
-_RUN_NOT_FOUND = "평가 실행을 찾을 수 없다"
+SET_NOT_FOUND: Final = "평가 세트를 찾을 수 없다"
+KNOWLEDGE_BASE_NOT_FOUND: Final = "지식베이스를 찾을 수 없다"
 
 
 class Rerank(Enum):
@@ -67,11 +78,24 @@ class RunQueue:
 
 @dataclass(frozen=True, slots=True)
 class RunReport:
-    """실행 하나와 그 실행을 읽을 때 함께 내는 것. `queue`는 대기 중인 실행에만 있다."""
+    """실행 하나와 그 실행을 읽을 때 함께 내는 것. `queue`는 대기 중인 실행에만 있다.
+    `baseline_comparison`은 끝까지 돌았고 기준 실행이 따로 있을 때만 있다.
+    `evaluation_set_changed`는 지금 세트의 지문이 시작할 때와 다른지이고, 지문을 적지 않은 실행은
+    `None`이다."""
 
     run: EvaluationRun
     queue: RunQueue | None
     has_document_only_evidence: bool
+    baseline_comparison: BaselineComparison | None
+    evaluation_set_changed: bool | None
+
+
+@dataclass(frozen=True, slots=True)
+class ListedRun:
+    """목록의 실행 하나와 기준 실행과 견준 것. 참고 단계의 차이는 싣지 않는다."""
+
+    run: EvaluationRun
+    baseline_comparison: BaselineComparison | None
 
 
 async def start_evaluation(
@@ -89,11 +113,11 @@ async def start_evaluation(
             [request.knowledge_base_id], LockMode.SHARE
         )
         if not locked:
-            raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, _KNOWLEDGE_BASE_NOT_FOUND)
+            raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, KNOWLEDGE_BASE_NOT_FOUND)
         knowledge_base = locked[0]
         evaluation_set = await transaction.evaluation_sets.lock_shared(request.eval_set_id)
         if evaluation_set is None:
-            raise RequestError(ErrorCode.EVALUATION_SET_NOT_FOUND, _SET_NOT_FOUND)
+            raise RequestError(ErrorCode.EVALUATION_SET_NOT_FOUND, SET_NOT_FOUND)
         queries = await transaction.evaluation_queries.list_page(
             evaluation_set.id, QueryFilter(), None, None
         )
@@ -149,10 +173,24 @@ async def get_evaluation_run(unit_of_work: UnitOfWork, run_id: UUID) -> RunRepor
     async with unit_of_work.begin() as transaction:
         run = await transaction.evaluation_runs.get(run_id)
         if run is None:
-            raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, _RUN_NOT_FOUND)
-        document_only = await transaction.evaluation_runs.has_document_only_evidence(run_id)
-        queue = await _queue_of(transaction, run)
-    return RunReport(run=run, queue=queue, has_document_only_evidence=document_only)
+            raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, RUN_NOT_FOUND)
+        return await _report(transaction, run)
+
+
+async def set_evaluation_baseline(
+    unit_of_work: UnitOfWork, run_id: UUID, *, now: datetime
+) -> RunReport:
+    """끝까지 돈 실행을 그 짝의 기준 실행으로 정하고 그 실행을 낸다. 앞의 기준 실행의 표시는
+    사라진다. 이미 기준이면 정한 때를 그대로 둔다."""
+    async with unit_of_work.begin() as transaction:
+        run = await completed_run(transaction, run_id)
+        await transaction.evaluation_runs.lock_pair(run.eval_set_id, run.knowledge_base_id)
+        # 잠그기를 기다리는 사이에 지워졌거나 이미 기준이 됐을 수 있다.
+        run = await completed_run(transaction, run_id)
+        if not run.is_baseline:
+            await transaction.evaluation_runs.set_baseline(run, now)
+            run = await completed_run(transaction, run_id)
+        return await _report(transaction, run)
 
 
 async def cancel_evaluation(
@@ -168,9 +206,7 @@ async def cancel_evaluation(
         await transaction.jobs.fail_queued_evaluation_job(
             run_id, ErrorCode.EVALUATION_CANCELLED, now
         )
-        cancelled = await _lock_run(transaction, run_id)
-        document_only = await transaction.evaluation_runs.has_document_only_evidence(run_id)
-    return RunReport(run=cancelled, queue=None, has_document_only_evidence=document_only)
+        return await _report(transaction, await _lock_run(transaction, run_id))
 
 
 async def delete_evaluation_run(unit_of_work: UnitOfWork, run_id: UUID) -> None:
@@ -185,8 +221,29 @@ async def delete_evaluation_run(unit_of_work: UnitOfWork, run_id: UUID) -> None:
 async def _lock_run(transaction: Transaction, run_id: UUID) -> EvaluationRun:
     run = await transaction.evaluation_runs.lock(run_id)
     if run is None:
-        raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, _RUN_NOT_FOUND)
+        raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, RUN_NOT_FOUND)
     return run
+
+
+async def _report(transaction: Transaction, run: EvaluationRun) -> RunReport:
+    fingerprint = run.eval_set_fingerprint
+    return RunReport(
+        run=run,
+        queue=await _queue_of(transaction, run),
+        has_document_only_evidence=await transaction.evaluation_runs.has_document_only_evidence(
+            run.id
+        ),
+        baseline_comparison=await baseline_comparison(transaction, run),
+        evaluation_set_changed=None
+        if fingerprint is None
+        else await _differs_from_set(transaction, run.eval_set_id, fingerprint),
+    )
+
+
+async def _differs_from_set(transaction: Transaction, set_id: UUID, fingerprint: str) -> bool:
+    """지금 세트의 지문이 실행에 적힌 것과 다른지. 문체와 꼬리표의 수정은 지문을 바꾸지 않는다."""
+    current = await transaction.evaluation_queries.list_fingerprints(set_id)
+    return set_fingerprint(current) != fingerprint
 
 
 async def _queue_of(transaction: Transaction, run: EvaluationRun) -> RunQueue | None:
@@ -200,10 +257,12 @@ async def _queue_of(transaction: Transaction, run: EvaluationRun) -> RunQueue | 
 
 async def list_evaluation_runs(
     unit_of_work: UnitOfWork, run_filter: RunFilter, limit: int, after: UUID | None
-) -> list[EvaluationRun]:
+) -> list[ListedRun]:
     """최근에 요청한 것부터 낸다."""
     async with unit_of_work.begin() as transaction:
-        return await transaction.evaluation_runs.list_recent(run_filter, limit, after)
+        runs = await transaction.evaluation_runs.list_recent(run_filter, limit, after)
+        comparisons = await baseline_comparisons(transaction, runs)
+    return [ListedRun(run, comparisons.get(run.id)) for run in runs]
 
 
 async def list_evaluation_run_queries(
@@ -215,7 +274,7 @@ async def list_evaluation_run_queries(
 ) -> list[RunQueryView]:
     """끝까지 돈 실행의 질의를 세트 안의 차례로 낸다. 조각의 글은 싣지 않는다."""
     async with unit_of_work.begin() as transaction:
-        await _require_completed(transaction, run_id)
+        await completed_run(transaction, run_id)
         queries = await transaction.evaluation_runs.list_query_page(
             run_id, query_filter, limit, after
         )
@@ -231,7 +290,7 @@ async def get_evaluation_run_query(
 ) -> RunQueryDetail:
     """끝까지 돈 실행의 질의 하나와 그 조각의 줄을 낸다. 이 기능 전에 끝난 실행은 줄이 없다."""
     async with unit_of_work.begin() as transaction:
-        await _require_completed(transaction, run_id)
+        await completed_run(transaction, run_id)
         query = await transaction.evaluation_runs.get_query(run_id, run_query_id)
         if query is None:
             raise RequestError(ErrorCode.EVALUATION_QUERY_NOT_FOUND, "이 실행에 그런 질의가 없다")
@@ -242,14 +301,6 @@ async def get_evaluation_run_query(
             | {(hit.source, hit.key) for hit in hits},
         )
     return RunQueryDetail(query, current, tuple(hits))
-
-
-async def _require_completed(transaction: Transaction, run_id: UUID) -> None:
-    run = await transaction.evaluation_runs.get(run_id)
-    if run is None:
-        raise RequestError(ErrorCode.EVALUATION_RUN_NOT_FOUND, _RUN_NOT_FOUND)
-    if run.status is not RunStatus.COMPLETED:
-        raise RequestError(ErrorCode.EVALUATION_NOT_COMPLETED, "끝까지 돌지 않은 평가다")
 
 
 async def _current_documents(
