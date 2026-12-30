@@ -49,15 +49,17 @@ view`는 GraphQL이라 클라우드 세션에서 `HTTP 403`으로 끝난다(대�
   곧바로 다시 띄운 대기의 첫 조회는 아직 건너뜀을 볼 수 있다. `verify`는 needs가 끝난 뒤에야
   나타났다(PR #223에서 `gh pr checks`로 손으로 봤다).
 - CodeRabbit의 건너뜀이면 헤드 커밋의 시각 뒤에 달리거나 고쳐진 PR 코멘트를 읽는다
-  (`…/git/commits/<헤드>`, `…/issues/<N>/comments?since=…`). 그 시각 뒤에 사람이 줄 머리에 남긴
-  마지막 요청을 찾고, 그 뒤의 CodeRabbit 거절로 가른다. 요청을 처음 본 때부터도 `request_grace`초를
-  기다린다. 대기 중에 들어온 요청이 진행 중이 되기 전에 끝내지 않는다. 요약 코멘트의 한도 구획은
-  그 구획이 본 커밋의 끝이 이 헤드일 때만 읽고, 요청을 받아들였다는 답(`Action performed`)이 있으면
-  읽지 않는다. 요청이 없으면 요청하라고 끝난다(4). 거절이면 그 헤드의 리뷰는 없는 것이라 통과로
-  끝나고(0) 끝 줄에 어느 한도인지를 적는다. 시간당 한도는 글에 분이 있으면 풀리는 시각(UTC)도
-  적는다. `Review rate limited` 로 끝난 체크 런을 통과로 세는 것과 같다. 요청했는데 거절의 글이
-  없으면 그렇게 적고 끝난다(4). 코멘트 읽기가 연달아 `max_fetch_errors`번 실패하면 통과로 세지 않고
-  요청하라는 끝 줄 앞에 그 이유를 적는다.
+  (`…/git/commits/<헤드>`, `…/issues/<N>/comments?since=…`). 접지 않은 CodeRabbit 체크 런
+  (`…/check-runs?check_name=CodeRabbit&filter=all`)에 끝나지 않은 것이 있으면 리뷰가 도는 중이라
+  기다린다. 그 시각 뒤에 봇이 아닌 저장소 관계자가 줄 머리에 남긴 마지막 요청을 찾고, 그 뒤의
+  CodeRabbit 거절로 가른다. 요청을 처음 본 때부터도 `request_grace`초를 기다린다. 대기 중에 들어온
+  요청이 진행 중이 되기 전에 끝내지 않는다. 요약 코멘트의 한도 구획은 그 구획이 본 커밋의 끝이 이
+  헤드일 때만 읽고, 요청을 받아들였다는 답(`Action performed`)이 있으면 읽지 않는다. 요청이 없으면
+  요청하라고 끝난다(4). 거절이면 그 헤드의 리뷰는 없는 것이라 통과로 끝나고(0) 끝 줄에 어느
+  한도인지를 적는다. 시간당 한도는 글에 분이 있으면 풀리는 시각(UTC)도 적는다. `Review rate limited`
+  로 끝난 체크 런을 통과로 세는 것과 같다. 요청했는데 거절의 글이 없으면 그렇게 적고 끝난다(4). 이
+  읽기가 연달아 `max_fetch_errors`번 실패하면 통과로 세지 않고, 이유를 적은 뒤 코멘트를 보고
+  요청할지 정하라고 끝난다(4).
 - 나머지가 다 끝났고 실패가 있으면 리뷰 요청을 기다리지 않고 실패로 끝난다. 고쳐서 다시 푸시할
   헤드라 요청은 한도만 쓴다.
 - 충돌(`mergeable`이 `false`)이면 기다리지 않는다. GitHub가 아직 계산하지 않은 `null`은 충돌로
@@ -110,7 +112,9 @@ HEAD를 읽지 못했다)이다. 출력의 마지막 줄은 `끝:`으로 시작�
 - 같은 헤드의 옛 거절 구획. 구획에는 본 커밋만 있고 어느 요청의 것인지와 거절한 시각이 없다. 마지막
   요청 뒤에 요약 코멘트가 고쳐졌으면 옛 거절의 것이 남아도 새 요청의 거절로 읽고, 풀리는 시각은 고친
   시각에 분을 더해 늦게 나올 수 있다. 요청이 받아들여지면 요청 유예 안에 체크가 진행 중이 되는 것에
-  기댄다(건너뜀에서 진행 중까지 7~40초였다).
+  기댄다(건너뜀에서 진행 중까지 7~40초였다는 것은 agent-os에서 잰 값이다).
+- 끝나지 않은 채 남은 접힌 CodeRabbit 실행. 거절도 요청 없음도 가르지 않고 시간 초과로 끝난다.
+- 저장소 관계자(`OWNER`, `MEMBER`, `COLLABORATOR`)가 아닌 사람의 요청. 세지 않는다.
 - 체크 런과 커밋 상태의 쪽. 각각 100개까지만 읽는다. 그 헤드의 검사는 열 개 안팎이다.
 - 충돌은 한 번의 조회로 판정한다. 충돌을 풀고 푸시한 직후의 조회가 옛 헤드 기준의 `false`를
   읽는지는 재지 않았다. 틀리면 대기를 한 번 더 띄운다.
@@ -161,6 +165,9 @@ REVIEWER = "CodeRabbit"
 REVIEWER_LOGIN = "coderabbitai[bot]"
 # 사람이 남긴 리뷰 요청. 줄 머리의 것만 센다. 문장 속에 옮겨 적은 말은 요청이 아니다.
 REQUEST = re.compile(r"(?m)^@coderabbitai\s+(?:full\s+)?review\b")
+# 요청을 세는 글쓴이의 관계(`author_association`). 공개 저장소라 누구나 코멘트를 달 수 있고, 요청은
+# 통과(0)로 끝나는 갈래를 연다.
+REQUESTERS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # CodeRabbit 이 거절을 적는 자리 둘. 요청에 단 답 코멘트와, PR 을 열 때 달고 뒤에 고치는 요약
 # 코멘트의 한도 구획이다(2026-12-30 에 이 저장소의 코멘트를 `gh api` 로 받아 손으로 봤다).
 REPLY_MARKER = "<!-- This is an auto-generated reply by CodeRabbit -->"
@@ -402,7 +409,7 @@ class Comment:
     """PR 코멘트 하나. 시각은 `YYYY-MM-DDTHH:MM:SSZ` 꼴이라 글자로 앞뒤를 견준다."""
 
     login: str
-    by_bot: bool
+    can_request: bool  # 봇이 아닌 저장소 관계자
     body: str
     created: str
     updated: str
@@ -411,9 +418,10 @@ class Comment:
 def _comment(value: dict[str, Json]) -> Comment:
     user = value.get("user")
     author = user if isinstance(user, dict) else {}
+    member = _text(value.get("author_association")) in REQUESTERS
     return Comment(
         login=_text(author.get("login")),
-        by_bot=_text(author.get("type")) == "Bot",
+        can_request=member and _text(author.get("type")) != "Bot",
         body=_text(value.get("body")).replace("\r\n", "\n"),
         created=_text(value.get("created_at")),
         updated=_text(value.get("updated_at")),
@@ -439,7 +447,7 @@ def read_request(talk: Json, head: str) -> ReviewRequest:
     asked = [
         c.created
         for c in comments
-        if not c.by_bot and c.created >= since and REQUEST.search(c.body)
+        if c.can_request and c.created >= since and REQUEST.search(c.body)
     ]
     if not asked:
         return ReviewRequest(Answer.NOT_ASKED)
@@ -471,6 +479,17 @@ def read_request(talk: Json, head: str) -> ReviewRequest:
     return ReviewRequest(Answer.HOURLY, at=last)
 
 
+def _reviewing(talk: Json) -> bool:
+    """접지 않은 CodeRabbit 의 체크 런 가운데 끝나지 않은 것이 있는지 본다.
+
+    기본 목록은 같은 check suite 의 앞 실행을 접는다(2026-12-30 에 PR 301·305·312 의 머리에서 기본
+    목록은 CodeRabbit 실행 하나를, `filter=all` 은 둘을 냈다. PR 직전 리뷰가 손으로 봤다). 리뷰가
+    도는 중에 뒤 요청이 거절되면 새 건너뜀만 보일 수 있다.
+    """
+    runs = talk.get("runs") if isinstance(talk, dict) else None
+    return any(_text(run.get("status")) != "completed" for run in _objects(runs))
+
+
 class ReviewRequests:
     """CodeRabbit 의 요청과 답을 읽는다.
 
@@ -490,7 +509,8 @@ class ReviewRequests:
 
     def read(self, elapsed: float) -> ReviewRequest | None:
         try:
-            request = read_request(self._talk(), self._head)
+            talk = self._talk()
+            request = read_request(talk, self._head)
         except FetchError as error:
             self._errors += 1
             if self._errors < self._max_errors:
@@ -502,7 +522,7 @@ class ReviewRequests:
             self._at, self._seen = request.at, elapsed
         if request.at and elapsed - self._seen < self._grace:
             return None
-        return request
+        return None if _reviewing(talk) else request
 
 
 def _refusal_note(request: ReviewRequest) -> str | None:
@@ -580,7 +600,13 @@ def _settle(
                     "요청했으면 대기를 다시 띄운다",
                 ]
             if request.answer is Answer.UNREAD:
-                lines.append(f"  {request.detail}")
+                # 이미 요청해 거절됐을 수 있어 요청하라고 끝내지 않는다.
+                return EXIT_CANNOT_WAIT, [
+                    *lines,
+                    f"  {request.detail}",
+                    f"끝: {REVIEWER} 의 요청과 답을 읽지 못했다. PR 의 CodeRabbit 코멘트를 보고 "
+                    "요청할지 정한다",
+                ]
             return EXIT_CANNOT_WAIT, [*lines, unrequested]
     if elapsed < options.timeout:
         return None
@@ -778,7 +804,8 @@ def fetch_pr(number: str) -> Json:
 
 
 def fetch_talk(number: str, head: str) -> Json:
-    """헤드 커밋의 시각(`since`)과, 그 뒤에 달리거나 고쳐진 PR 코멘트(`comments`)를 낸다.
+    """헤드 커밋의 시각(`since`), 그 뒤에 달리거나 고쳐진 PR 코멘트(`comments`), 접지 않은
+    CodeRabbit 의 체크 런(`runs`)을 낸다.
 
     푸시 시각은 REST 에 없어 커밋 시각으로 갈음한다. 코멘트는 쪽마다 100개씩 끝까지 읽는다.
     """
@@ -787,6 +814,11 @@ def fetch_talk(number: str, head: str) -> Json:
     since = _text(committer.get("date")) if isinstance(committer, dict) else ""
     if not since:
         raise FetchError("커밋 응답에 시각(committer.date)이 없다")
+    every = f"check_name={REVIEWER}&filter=all&per_page=100"
+    checked = _gh("api", f"{REPO_API}/commits/{head}/check-runs?{every}")
+    runs = checked.get("check_runs") if isinstance(checked, dict) else None
+    if not isinstance(runs, list):
+        raise FetchError("체크 런 응답에 목록(check_runs)이 없다")
     listing = f"{REPO_API}/issues/{number}/comments?since={since}&per_page=100"
     comments: list[Json] = []
     page = 1
@@ -796,7 +828,7 @@ def fetch_talk(number: str, head: str) -> Json:
             raise FetchError(f"코멘트 응답이 목록이 아니다: {batch!r}")
         comments.extend(batch)
         if len(batch) < 100:
-            return {"since": since, "comments": comments}
+            return {"since": since, "comments": comments, "runs": runs}
         page += 1
 
 
