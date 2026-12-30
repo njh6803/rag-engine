@@ -100,7 +100,8 @@ view`는 GraphQL이라 클라우드 세션에서 `HTTP 403`으로 끝난다(대�
 - 세션이 꺼진 뒤의 완료. 대기는 그 세션의 백그라운드 작업이다. 세션을 닫은 뒤 대기가 어떻게
   되는지는 재지 않았다.
 
-쓰임: `uv run python tools/wait_ci.py <PR 번호>`를 Bash 도구의 `run_in_background`로 띄운다.
+쓰임: `uv run python tools/wait_ci.py <PR 번호>`를 Bash 도구의 `run_in_background`로 띄운다. 그
+도구의 백그라운드 기본 제한이 30분이면 `timeout`을 3600000 으로 준다.
 `--expect`는 이 도구를 복사한 저장소(KICKOFF.md)가 자기 검사 이름을 줄 때, `--interval`은 손으로
 돌려 볼 때 쓴다.
 """
@@ -121,6 +122,9 @@ from enum import Enum, auto
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
 
 EXPECTED = ("verify", "claude-review", "CodeRabbit")
+# CI 잡 가운데 오래 걸리는 python(40분)과 visual(35분)의 제한보다 길게 둔다. 짧으면 통과할 실행을
+# 먼저 포기한다. tests/tools/test_run_checks_database.py 가 견준다.
+DEFAULT_TIMEOUT_MINUTES = 50.0
 PASSING = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED"})
 # 이 저장소의 REST 경로. gh 가 `{owner}` 와 `{repo}` 를 작업 폴더의 저장소로 채운다.
 REPO_API = "repos/{owner}/{repo}"
@@ -562,7 +566,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--expect", action="append", help="나타나야 끝인 검사 이름. 주면 기본값을 갈음한다"
     )
-    parser.add_argument("--timeout", type=float, default=30.0, help="분. 기본 30")
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_MINUTES,
+        help=f"분. 기본 {DEFAULT_TIMEOUT_MINUTES:.0f}",
+    )
     parser.add_argument("--interval", type=float, default=30.0, help="초. 기본 30")
     return parser
 
