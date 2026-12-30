@@ -171,41 +171,36 @@ index 2a3a40c2..4ab07353 100644
 
 변이 표를 다시 돌리다 3번의 실패 표지가 출력에서 잘려 어긋나는 때가 있어, 어느 항목이 먼저 나와도 찍히는 문구로 바꿨다. 3번은 세 번 맞았고 나머지 16개는 기대대로였다.
 
+### PR과 봇 회차
+
+- `origin/dev`는 `f8648f2e` 그대로라 더 합칠 것이 없었다. 커밋 `8935430e`의 pre-commit에서 전체 pytest(1715.5초)를 포함한 검사가 통과했고, `pnpm -C web verify`도 통과했다(2336개).
+- PR #343을 `dev` 대상으로 열었다.
+- claude-review(`8935430e`): 지적 없음.
+- CodeRabbit(`8935430e`): 무료 리뷰 한도에 걸려 리뷰하지 않았다. 일지 커밋을 푸시한 뒤 다시 요청한다.
+
+## 회고
+
+후보 6개: 승인(회차로 셈) 4, 기각 2, 넘김 0.
+
+| 후보 | 판정과 근거 | 간 자리 |
+|---|---|---|
+| 리뷰 지적 3을 고치며 새로 쓴 업그레이드 원고 문장이 좁았고 "두 경우"로 닫았다. 셀프 리뷰 두 축이 잡았다 | 승인. 이미 있는 지침(`code-review` 6단계 1)을 어겨 리뷰가 잡았다 | `review-fix-sentence-wrong-after-rule` 53회차 |
+| 동작을 고치고 "까닭을 적은 뒤"라고만 말하는 주석과 독스트링 셋을 두었다. 셀프 리뷰 두 축이 잡았다 | 승인. 작업 규약 4를 어겨 리뷰가 잡았다 | `decision-word-residue-after-fix` 33회차 |
+| 앞 세션이 쓴 변이 표 3번의 표지가 pytest 풀이 줄의 토막이라, 항목 순서에 따라 잘려 어긋났다 | 승인. 열린 항목이 처방한 사건이다 | `mutate-marker-where-line-fragment` 20회차 |
+| 셀프 리뷰 두 보고를 받은 턴에 일지로 옮기지 않고 반영을 마친 뒤에 옮겼다. 잃은 판정은 없다 | 승인. 이미 있는 지침을 어겼다 | `review-report-journal-lag` 36회차 |
+| 40줄 넘는 heredoc, 맨 `python3`, 판정 명령 뒤의 파이프를 썼다 | 기각. 이미 있는 훅이 그 자리에서 막거나 알렸다 | 없음 |
+| 클라우드(CPU 4개)에서 커밋 검사가 약 29분 걸려 그동안 여러 번 확인했다 | 기각. 실수가 아니고 CI의 `python` 잡도 약 17분이다 | 없음 |
+
 ## 다음
 
-이 세션을 연 세션이, 사용자가 이 세션을 "저장한 뒤 보관하기"로 정했다고 알려 왔다. PR은 열지 않았고 병합하지 않았다. 티켓 파일은 `done`이지만 아직 병합되지 않았다.
+PR #343(대상 `dev`)은 열려 있고 병합하지 않았다. 티켓 파일은 `done`이지만 아직 병합되지 않았다.
 
 ### 남은 일
 
-1. 위 diff를 넣어 시험이 실패하는 것을 보고, 지적 1을 고친다. 지적 3의 원고 문장도 고친다. 이 수정은 어느 리뷰도 보지 않는 것이 된다.
-2. `git fetch origin` 뒤 `dev`의 새 커밋을 합친다. PR #337이 먼저 병합됐으면 겹치는 파일의 충돌을 맞추고 계약 파일과 API 코드를 다시 만든다.
-3. 전체 pytest, ruff, `pnpm -C web verify`를 확인한다. 전체 pytest는 코드를 고친 커밋의 pre-commit이 돈다.
-4. 대상이 `dev`인 PR을 연다. 제목은 `feat!: Qdrant를 기다리는 문서를 '수집 중'으로 보이고 넣기 명령이 반영까지 기다린다 (qdrant-search 17)`이다.
-5. CI가 초록이면 병합한다. 이번 세션의 지시문은 요청 범위를 "PR과 병합까지"로 하고 병합은 사용자에게 먼저 묻는다고 적었다.
-
-### PR 본문에 담을 것
-
-- 검색은 티켓 18이 병합되기 전에는 PostgreSQL이 하므로 '수집 중'인 문서도 검색에 나올 수 있다.
-- 계약 영향: `overall_status`의 `indexed`가 검색 사본 반영까지를 말하게 바뀐다. `notice`의 `waiting_unreachable`, `waiting_no_space`, `waiting_refused`와 `indexes[].copy_waiting`을 더했다. 검색 도구와 수집 API는 바뀌지 않는다.
-  1. 정식 릴리스에 실렸는가: 아니다. 릴리스는 `v0.1.0-rc.1`~`rc.7`뿐이다.
-  2. 정식 릴리스에 실린 호출의 결과가 달라지는가: 정식 릴리스가 없다.
-  3. 출시 후보에 나간 칸인가: `overall_status`가 나갔다. 업그레이드 원고를 싣고 제목에 느낌표를 붙인다.
-  4. 공개된 git 태그보다 높은 세 자리 번호의 이미지 태그: 없음(2026-12-30에 확인. 병합할 때 다시 본다).
-- 남긴 위험: 위 "남긴 것"의 명세 4와 5, 그리고 티켓 16이 `eval_index.py`의 `until=WaitUntil.INDEXED`와 그 주석을 맞춰야 한다는 것.
-- 그림에 없던 글의 화면: `web/apps/admin/visual/snapshots/`의 `organisms-documentheader--waiting-{unreachable,no-space,refused}-1280-light.png`와 `organisms-documenttable--notices-1280-light.png`를 본문에 싣는다.
-- 준비 줄을 더한 기존 시험(단언은 그대로):
-  - `tests/app/test_await_documents.py`: `test_작업이_끝나_색인되면_실패_없이_돌아온다`, `test_이미_끝난_문서는_잠들지_않고_돌아온다`, `test_앞서_넣은_작업이_도는_문서를_다시_넣어_unchanged여도_그_작업을_기다린다`, `test_넣은_작업이_failed로_끝나도_뒤_작업이_색인하면_실패가_아니다`
-  - `tests/app/test_reingest_document.py`: `test_다시_수집한_뒤_작업자가_돌면_문서가_색인되고_새_작업은_succeeded다`, `test_색인_상태만_실패한_문서도_받는다`
-  - `tests/app/test_final_failure.py`: `test_장면_8_되돌린_내용의_조각이_검색되면_임베딩이_끝내_실패해도_성공으로_보인다`, `test_되돌린_문서의_작업자가_번번이_죽어도_지금_내용의_조각이_있으면_성공으로_보인다`, `test_실패가_된_문서는_다시_수집이_받고_고장을_풀면_성공이_된다`, `test_실패가_된_가져온_문서가_internal_error면_모두_다시_읽기만_다시_넣는다`
-  - `tests/test_ingest_command.py`의 작업자 픽스처(`test_wait는_작업자가_색인을_마치면_종료_코드_0이다`, `test_wait는_앞서_넣은_작업이_도는_문서가_unchanged여도_그_작업을_기다린다`)
-- 남긴 위험에 더할 것: `ingest --wait`는 반영을 기다리는 동안 남은 문서마다 1초 간격으로 질의를 되풀이한다(위 지적 2).
-- 체크리스트의 PR 직전 리뷰: CodeRabbit CLI 대신 `/security-review`(지적 없음)와 `bug-perf-review`(Minor 3)를 돌렸다. 이 리뷰들은 그 뒤의 수정을 보지 않았다.
-
-### 이어받는 세션의 시작 프롬프트
-
-```
-git fetch origin 뒤 git switch feature/17-show-documents-waiting-for-qdrant 로 가서 docs/journal/2026-12-30-0302-17-documents-waiting-for-qdrant.md 의 "다음"을 읽고 이어서 한다. 티켓은 .scratch/qdrant-search/issues/17-show-documents-waiting-for-qdrant.md 다. PR 직전 리뷰까지 돌았고, 남은 것은 리뷰 지적 1과 3의 수정, dev 병합, PR, CI, 병합이다. 요청 범위는 PR과 병합까지이고 병합은 사용자에게 먼저 묻는다.
-```
+1. PR의 CI와 CodeRabbit을 확인하고, Critical·Major 지적이 있으면 고친다.
+2. 병합은 사용자에게 먼저 묻는다(이번 지시문의 요청 범위). 승인을 받으면 `next-session` `merge.md`의 "워크트리에서 병합할 때" 1~3대로 squash 병합한다. 병합 직전에 `dev`가 앞섰는지, Docker Hub에 세 자리 번호의 이미지 태그가 생기지 않았는지 다시 본다.
+3. 병합 커밋의 `dev` 푸시 실행이 초록인지 본다.
+4. `next-session`의 순서 2부터 다음 작업을 정한다. 2026-12-30에 qdrant-search의 12, 13, 15, 16은 열린 PR(#338, #341, #337, #339)이 있었고, 14와 18, 19는 앞 티켓에 막혀 있었다.
 
 ### 답을 기다리던 질문
 
