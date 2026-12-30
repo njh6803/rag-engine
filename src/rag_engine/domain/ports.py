@@ -140,6 +140,7 @@ from rag_engine.domain.search_copy import (
     CopyMark,
     CopyQuery,
     CopyTarget,
+    DocumentCopyMark,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
@@ -873,6 +874,13 @@ class VectorIndex(Protocol):
     ) -> list[CopyMark]:
         """그 문서의 반영할 수 있는 표시를 버전 UUID 차례로 낸다. 거르는 조건은
         `list_marked_documents`와 같다."""
+        ...
+
+    async def list_document_marks(
+        self, document_ids: Collection[UUID]
+    ) -> dict[UUID, list[DocumentCopyMark]]:
+        """그 문서들의 반영 대기 표시를 문서마다 모두 낸다. 표시가 없는 문서는 키가 없다. 사본을 쓸
+        수 있는지와 버전이 살아 있는지는 보지 않는다(화면의 문서 상태와 `ingest --wait`)."""
         ...
 
     async def delete_mark(self, mark: CopyMark, written: Collection[tuple[UUID, datetime]]) -> bool:

@@ -89,12 +89,13 @@ from rag_engine.domain.entities import (
     SearchQuery,
     StoredChunk,
 )
-from rag_engine.domain.errors import CopyFailureReason, ErrorCode
+from rag_engine.domain.errors import DOCUMENT_COPY_REASONS, CopyFailureReason, ErrorCode
 from rag_engine.domain.search_copy import (
     SEARCH_COPY_FORMAT_VERSION,
     CopyChunk,
     CopyMark,
     CopyTarget,
+    DocumentCopyMark,
 )
 
 # 고친 (문서, 버전)에 반영 대기 표시를 남기는 문장. 살아 있는 버전의 행을 UUID 차례로 함께 읽는
@@ -116,7 +117,11 @@ _LEAVE_MARKS: Final = sa.text(
     " FROM changed JOIN live ON live.id = changed.index_version_id"
     " ORDER BY changed.document_id, changed.index_version_id"
     " ON CONFLICT (document_id, index_version_id)"
-    " DO UPDATE SET number = excluded.number, left_by_chunk_change = true"
+    # 적혀 있던 까닭은 둔다. 그 문서만의 거절이면 적은 때만 비운다. 바뀐 내용은 아직 넣어 본 적이
+    # 없어, 1분을 기다리지 않고 다시 넣고 `ingest --wait`도 옛 거절로 끝내지 않는다.
+    " DO UPDATE SET number = excluded.number, left_by_chunk_change = true,"
+    " failed_at = CASE WHEN search_copy_marks.failure_code = ANY(CAST(:own_reasons AS text[]))"
+    " THEN NULL ELSE search_copy_marks.failed_at END"
 )
 
 # 사본을 새로 채울 때 조각이 있는 문서마다 채우기가 남긴 표시를 남기는 문장. 이미 있던 표시도
@@ -132,13 +137,13 @@ _LEAVE_FILL_MARKS: Final = sa.text(
     " failure_code = NULL, failed_at = NULL"
 )
 # 반영할 수 있는 표시의 조건. 쓸 수 있는 사본이 있는 버전의 것이고, 그 문서만의 거절은 적힌 뒤
-# `:retry_before`가 지났다.
+# `:retry_before`가 지났거나 그 뒤에 조각이 바뀌었다(적은 때가 비었다).
 _REFLECTABLE: Final = (
     " FROM search_copy_marks m"
     " JOIN search_copies c ON c.index_version_id = m.index_version_id"
     " WHERE c.format_version = :format_version AND c.collection_created_at IS NOT NULL"
     " AND (m.failure_code IS NULL OR m.failure_code <> ALL(CAST(:own_reasons AS text[]))"
-    " OR m.failed_at <= :retry_before)"
+    " OR m.failed_at IS NULL OR m.failed_at <= :retry_before)"
 )
 _LIST_MARKED_DOCUMENTS: Final = sa.text(
     "SELECT m.document_id" + _REFLECTABLE + " GROUP BY m.document_id ORDER BY min(m.number)"
@@ -195,8 +200,7 @@ _MARK_COPY_FILLED: Final = sa.text(
     " WHERE x.index_version_id = h.index_version_id AND x.document_id = h.document_id)))"
     " RETURNING c.fill_started_at"
 )
-# 그 문서의 표시에만 적는 까닭. 문서와 상관없는 까닭이 덮지 않는다.
-_OWN_REASONS: Final = sorted((CopyFailureReason.INVALID.value, CopyFailureReason.REJECTED.value))
+_OWN_REASONS: Final = sorted(reason.value for reason in DOCUMENT_COPY_REASONS)
 # RRF의 순위 상수(명세 "검색 흐름"). 점수는 `1/(60+순위)`의 합이다.
 _RRF_RANK_CONSTANT: Final = 60
 # 한 `INSERT` 문장에 넣는 조각 수. 바인딩 값이 문장당 65535개까지이고 조각 하나가 열넷쯤 쓴다.
@@ -516,6 +520,7 @@ class PostgresVectorIndex:
                 {
                     "document_ids": [document_id for document_id, _ in pairs],
                     "index_version_ids": [version_id for _, version_id in pairs],
+                    "own_reasons": _OWN_REASONS,
                 },
             )
 
@@ -1192,6 +1197,33 @@ class PostgresVectorIndex:
             )
             for row in rows
         ]
+
+    async def list_document_marks(
+        self, document_ids: Collection[UUID]
+    ) -> dict[UUID, list[DocumentCopyMark]]:
+        marks = tables.search_copy_marks
+        rows = await self._connection.execute(
+            sa.select(
+                marks.c.document_id,
+                marks.c.index_version_id,
+                marks.c.left_by_chunk_change,
+                marks.c.failure_code,
+                marks.c.failed_at,
+            ).where(marks.c.document_id.in_(document_ids))
+        )
+        found: dict[UUID, list[DocumentCopyMark]] = {}
+        for row in rows:
+            found.setdefault(row.document_id, []).append(
+                DocumentCopyMark(
+                    index_version_id=row.index_version_id,
+                    left_by_chunk_change=row.left_by_chunk_change,
+                    failure_reason=None
+                    if row.failure_code is None
+                    else CopyFailureReason(row.failure_code),
+                    changed_since_failure=row.failure_code is not None and row.failed_at is None,
+                )
+            )
+        return found
 
     async def delete_mark(self, mark: CopyMark, written: Collection[tuple[UUID, datetime]]) -> bool:
         if await self._lock_search_copy(mark.index_version_id) != mark.copy_id:

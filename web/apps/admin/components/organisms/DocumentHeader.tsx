@@ -1,6 +1,6 @@
 // 문서 하나의 화면 머리(admin 명세 "화면", 그려 둔 보드 doc-view). 위에 문서 목록으로 돌아가는 링크, 제목과 상태 배지, "원천 x, 키 y"
 // 줄, 사실 칸(그룹, 형식, 크기, 갱신, 지식베이스)이다. 그룹 이름은 그 그룹의 화면(`/groups/<UUID>`)으로 가는 링크다. 실패하거나 건너뛴 문서는 그 사유를 알림으로 붙인다. 실패 알림에는 검색되는지를 사유 아래에 더
-// 적고(어느 지식베이스에도 들지 않은 문서에는 적을 것이 없다), 실패하지 않았는데 옛 설정의 조각으로 검색되는 문서는 알림으로 알린다(qdrant-search 티켓 05). 임베딩 모델이 바뀐 지식베이스에 든 문서는 검색이 오류로 답할 수 있다고 알리고, 그 지식베이스는 검색된다고 적지 않는다(티켓 25). 서버가 준 글(제목, 원천, 키)은
+// 적고(어느 지식베이스에도 들지 않은 문서에는 적을 것이 없다), 실패하지 않았는데 옛 설정의 조각으로 검색되는 문서는 알림으로 알린다(qdrant-search 티켓 05). 검색 사본에 반영되기를 기다리는 문서는 까닭을 알림으로 알린다(티켓 17). 임베딩 모델이 바뀐 지식베이스에 든 문서는 검색이 오류로 답할 수 있다고 알리고, 그 지식베이스는 검색된다고 적지 않는다(티켓 25). 서버가 준 글(제목, 원천, 키)은
 // 글자로만 그린다. 실패하거나 건너뛴 문서에만 "다시 수집" 단추를 오른쪽에 둔다(admin 17). 원본 내려받기는 원본 탭(admin 18)이 낸다.
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
@@ -9,9 +9,11 @@ import type { DocumentRow } from "../../api/documents";
 import {
   fileTypeOf,
   modelChangedWarning,
+  isReflecting,
   searchSentences,
   sizeOf,
   visibleIndexes,
+  waitingAlert,
 } from "../../format/documents";
 import { badgeOf, reasonOf, shortTime } from "./DocumentTable";
 import { StateBadge } from "../atoms/StateBadge";
@@ -79,6 +81,13 @@ function SearchableText({
       </>
     );
   }
+  if (index !== undefined && isReflecting(index)) {
+    return (
+      <>
+        {name} 색인 버전 {searchable.indexVersion}에 반영하는 중입니다
+      </>
+    );
+  }
   return (
     <>
       {name} 색인 버전 {searchable.indexVersion}에서{" "}
@@ -128,6 +137,7 @@ export function DocumentHeader({
   // 지식베이스가 하나인 문서의 칸이다. 둘 이상이면 `indexNote` 가 지식베이스마다 쓴다.
   const firstIndex = visibleIndexes(document.indexes)[0];
   const warning = modelChangedWarning(document);
+  const waiting = waitingAlert(document.notice);
   return (
     <div className="flex flex-col gap-3">
       <BackToDocuments />
@@ -170,6 +180,11 @@ export function DocumentHeader({
       ) : (
         <Alert tone="info" title="건너뛴 문서입니다">
           {reason}
+        </Alert>
+      )}
+      {waiting === null ? null : (
+        <Alert tone="info" title={waiting.title}>
+          {waiting.body}
         </Alert>
       )}
       {document.overall_status !== "failed" && document.notice === "old_settings" ? (

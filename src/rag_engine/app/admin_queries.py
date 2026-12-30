@@ -10,11 +10,14 @@
 지식베이스 범위를 보지 않는다. 관리 API는 `admin` 토큰의 몫이다.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import Final
 from uuid import UUID
 
 from rag_engine.app.live_versions import model_changed
 from rag_engine.domain.entities import (
+    CopyWaiting,
     Document,
     DocumentNotice,
     DocumentQuery,
@@ -27,8 +30,9 @@ from rag_engine.domain.entities import (
     JobStatus,
     OverallStatus,
 )
-from rag_engine.domain.errors import ErrorCode, RequestError
+from rag_engine.domain.errors import CopyFailureReason, ErrorCode, RequestError
 from rag_engine.domain.ports import Transaction, UnitOfWork
+from rag_engine.domain.search_copy import DocumentCopyMark
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +42,9 @@ class IndexReport:
     읽는다. 다시 수집을 맡으면 앞의 실패 상태가 지워지거나 `pending`과 조각 수 0으로 바뀔 수 있기
     때문이다. `missing_by_model`은 조각이 없는 것이 임베딩 모델을 바꾼 재색인 때문이고 그 뒤로
     내용이 바뀌지 않았다는 뜻이다. `model_changed`는 현재 버전을 만든 모델이나 차원이 지금 설치의
-    것과 달라 그 지식베이스의 검색이 질의를 임베딩하지 못할 수 있다는 뜻이다."""
+    것과 달라 그 지식베이스의 검색이 질의를 임베딩하지 못할 수 있다는 뜻이다. `mark`는 이 버전의
+    반영 대기 표시이고, `copy_waiting`은 그 표시 가운데 문서 응답에 말할 것이다. 문서를
+    '수집 중'으로 치는 표시와, 문서가 '수집 중'일 때 까닭이 적힌 표시를 말한다."""
 
     knowledge_base_id: UUID
     knowledge_base: str
@@ -49,6 +55,8 @@ class IndexReport:
     old_settings: bool
     missing_by_model: bool
     model_changed: bool
+    mark: DocumentCopyMark | None
+    copy_waiting: CopyWaiting | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,12 +180,38 @@ async def list_document_reports(
         )
         documents = await transaction.documents.list_documents(query)
         return DocumentPage(
-            reports=[await document_report(transaction, document) for document in documents],
+            reports=await _document_reports(transaction, documents),
             total=await transaction.documents.count_documents(query),
         )
 
 
 async def document_report(transaction: Transaction, document: Document) -> DocumentReport:
+    (report,) = await _document_reports(transaction, [document])
+    return report
+
+
+async def _document_reports(
+    transaction: Transaction, documents: Sequence[Document]
+) -> list[DocumentReport]:
+    read = [await _read_document(transaction, document) for document in documents]
+    # 표시는 색인 상태를 읽은 뒤에 읽는다. 먼저 읽으면 그사이 색인 작업이 커밋해, 색인은 성공인데
+    # 표시가 없는 것('성공')으로 잠깐 보인다. 목록이 문서마다 묻지 않게 한 번에 읽는다.
+    marks = await transaction.index.list_document_marks([found.document.id for found in read])
+    return [_judge(found, marks.get(found.document.id, [])) for found in read]
+
+
+@dataclass(frozen=True, slots=True)
+class _ReadDocument:
+    """반영 대기 표시를 읽기 전의 문서. `indexes`의 항목은 (색인 버전, 표시가 없는 상태)다."""
+
+    document: Document
+    source: str
+    group: str
+    indexes: tuple[tuple[UUID, IndexReport], ...]
+    job_active: bool
+
+
+async def _read_document(transaction: Transaction, document: Document) -> _ReadDocument:
     source = await transaction.catalog.get_source_by_id(document.source_id)
     group = await transaction.catalog.get_group_by_id(document.group_id)
     if source is None or group is None:
@@ -191,11 +225,25 @@ async def document_report(transaction: Transaction, document: Document) -> Docum
         and document.status is DocumentStatus.RECEIVED
         and await transaction.jobs.has_running_job(document.id)
     )
-    overall_status, overall_error_code = _overall_status(document, indexes, job_active=job_active)
+    return _ReadDocument(document, source.name, group.name, indexes, job_active)
+
+
+def _judge(found: _ReadDocument, marks: Sequence[DocumentCopyMark]) -> DocumentReport:
+    """읽은 문서에 표시를 더해 화면의 상태와 한 줄을 정한다."""
+    by_version = {mark.index_version_id: mark for mark in marks}
+    indexes = tuple(
+        replace(report, mark=by_version.get(version_id)) for version_id, report in found.indexes
+    )
+    overall_status, overall_error_code = _overall_status(
+        found.document, indexes, job_active=found.job_active
+    )
+    indexes = tuple(
+        replace(index, copy_waiting=_copy_waiting(index.mark, overall_status)) for index in indexes
+    )
     return DocumentReport(
-        document=document,
-        source=source.name,
-        group=group.name,
+        document=found.document,
+        source=found.source,
+        group=found.group,
         indexes=indexes,
         overall_status=overall_status,
         overall_error_code=overall_error_code,
@@ -235,7 +283,21 @@ def _overall_status(
     for index in visible:
         if index.state is IndexStateStatus.FAILED:
             return OverallStatus.FAILED, index.error_code or ErrorCode.INTERNAL_ERROR
+    if any(index.mark is not None and index.mark.keeps_document_ingesting for index in visible):
+        return OverallStatus.INGESTING, None
     return OverallStatus.INDEXED, None
+
+
+def _copy_waiting(
+    mark: DocumentCopyMark | None, overall_status: OverallStatus
+) -> CopyWaiting | None:
+    if mark is None:
+        return None
+    if mark.failure_reason is None:
+        return CopyWaiting.QUEUED if mark.keeps_document_ingesting else None
+    if not mark.keeps_document_ingesting and overall_status is not OverallStatus.INGESTING:
+        return None
+    return _WAITING_BY_REASON.get(mark.failure_reason, CopyWaiting.REJECTED)
 
 
 def _visible_indexes(indexes: tuple[IndexReport, ...]) -> list[IndexReport]:
@@ -254,8 +316,14 @@ def _notice(
     """상태 아래 한 줄의 갈래. 먼저 맞는 것이 값이다. 검색이 보는 버전(`_visible_indexes`)의 조각만
     본다. 지운 문서는 `indexes`가 비어 있어 값이 없다. 모델이 바뀐 지식베이스에 기대어 검색된다고는
     말하지 않는다. 옛 설정의 조각은 모델이 그대로인 지식베이스의 것만 세고, "검색은 그대로"는 바뀐
-    곳이 하나라도 있으면 내지 않는다."""
+    곳이 하나라도 있으면 내지 않는다. '수집 중'인 문서가 사본에 반영되기를 기다리는 까닭이 있으면
+    그것이 가장 앞이고, 지식베이스마다 까닭이 다르면 `_WAITING_NOTICES`의 차례로 하나를 고른다."""
     visible = _visible_indexes(indexes)
+    if overall_status is OverallStatus.INGESTING:
+        waiting = {index.copy_waiting for index in visible}
+        for reason, notice in _WAITING_NOTICES:
+            if reason in waiting:
+                return notice
     failed = overall_status is OverallStatus.FAILED
     if failed and (not visible or any(index.chunk_count == 0 for index in visible)):
         return DocumentNotice.NOT_SEARCHABLE
@@ -266,13 +334,31 @@ def _notice(
     return None
 
 
+# 지식베이스마다 까닭이 다를 때 고르는 차례는 대시보드와 같다(명세 "Qdrant가 멈추거나 거절할 때").
+_WAITING_NOTICES: Final = (
+    (CopyWaiting.UNREACHABLE, DocumentNotice.WAITING_UNREACHABLE),
+    (CopyWaiting.BAD_KEY, DocumentNotice.WAITING_REFUSED),
+    (CopyWaiting.NO_SPACE, DocumentNotice.WAITING_NO_SPACE),
+    (CopyWaiting.REJECTED, DocumentNotice.WAITING_REFUSED),
+)
+# 여기에 없는 까닭(값이 잘못됨, 그 밖의 거절, 컬렉션이 없음)은 그 밖의 거절로 말한다.
+_WAITING_BY_REASON: Final = {
+    CopyFailureReason.UNREACHABLE: CopyWaiting.UNREACHABLE,
+    CopyFailureReason.BAD_KEY: CopyWaiting.BAD_KEY,
+    CopyFailureReason.NO_SPACE: CopyWaiting.NO_SPACE,
+}
+
+
 def _building_last(version: IndexVersion) -> bool:
     return version.status is not IndexVersionStatus.CURRENT
 
 
-async def _indexes(transaction: Transaction, document: Document) -> tuple[IndexReport, ...]:
-    """지식베이스 이름 순으로, 한 지식베이스 안에서는 현재 버전이 만드는 중인 버전보다 앞이다."""
-    reports: list[IndexReport] = []
+async def _indexes(
+    transaction: Transaction, document: Document
+) -> tuple[tuple[UUID, IndexReport], ...]:
+    """(색인 버전, 그 버전의 색인 상태)의 묶음. 지식베이스 이름 순으로, 한 지식베이스 안에서는 현재
+    버전이 만드는 중인 버전보다 앞이다. 표시는 채우지 않는다."""
+    reports: list[tuple[UUID, IndexReport]] = []
     knowledge_bases = await transaction.catalog.list_knowledge_bases_of_group(document.group_id)
     for knowledge_base in sorted(knowledge_bases, key=lambda found: found.name):
         versions = await transaction.catalog.list_live_index_versions(knowledge_base.id)
@@ -287,18 +373,18 @@ async def _indexes(transaction: Transaction, document: Document) -> tuple[IndexR
                     document.id, version.id, document.content_hash
                 )
             )
-            reports.append(
-                IndexReport(
-                    knowledge_base_id=knowledge_base.id,
-                    knowledge_base=knowledge_base.name,
-                    version=version.status,
-                    state=None if state is None else state.status,
-                    chunk_count=chunks.count,
-                    error_code=None if state is None else state.error_code,
-                    old_settings=chunks.old_settings,
-                    missing_by_model=missing_by_model,
-                    model_changed=version.status is IndexVersionStatus.CURRENT
-                    and model_changed(knowledge_base, version),
-                )
+            report = IndexReport(
+                knowledge_base_id=knowledge_base.id,
+                knowledge_base=knowledge_base.name,
+                version=version.status,
+                state=None if state is None else state.status,
+                chunk_count=chunks.count,
+                error_code=None if state is None else state.error_code,
+                old_settings=chunks.old_settings,
+                missing_by_model=missing_by_model,
+                model_changed=version.status is IndexVersionStatus.CURRENT
+                and model_changed(knowledge_base, version),
+                mark=None,
             )
+            reports.append((version.id, report))
     return tuple(reports)

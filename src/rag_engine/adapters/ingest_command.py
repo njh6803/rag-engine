@@ -8,11 +8,12 @@ group-kb 명세 "수집 API와 관리 명령"의 스토리 65).
 이어 넣으며 종료 코드 1로 끝낸다.
 
 실행마다 UUIDv7 요청 ID 하나를 만들어 그 실행의 로그(`request_id_var`)와 넣은 작업에 쓴다.
-`--wait`면 넣은 문서마다 작업이 없어질 때까지 기다리고 색인이 실패한 문서를 표준 오류에 낸다.
-`--timeout`은 `--wait`와 함께 쓰고(없으면 무시한다) 0 이하면 끝날 때까지 기다린다. 종료 코드는
-0(문제 없음. 수집할 파일이 없는 폴더도 안내만 하고 0), 1(없는 경로·없는 그룹·거부된 파일·색인이
-실패한 문서), 2(`--timeout`이 지남)다. 거부된 파일과 시간 초과가 겹치면 2가 앞선다. 거부는 표준
-오류에 이미 적혔기 때문이다. 기다림은 작업자가 따로 떠 있어야 끝난다.
+`--wait`면 넣은 문서마다 작업이 없어지고 검색 사본에 반영될 때까지 기다리고, 실패한 문서(색인이
+실패했거나 검색 저장소가 값이 잘못됐다고 거절한 것)를 표준 오류에 낸다. `--timeout`은 `--wait`와
+함께 쓰고(없으면 무시한다) 0 이하면 끝날 때까지 기다린다. 종료 코드는
+0(문제 없음. 수집할 파일이 없는 폴더도 안내만 하고 0), 1(없는 경로·없는 그룹·거부된 파일·실패한
+문서), 2(`--timeout`이 지남)다. 거부된 파일과 시간 초과가 겹치면 2가 앞선다. 거부는 표준 오류에
+이미 적혔기 때문이다. 기다림은 작업자와 Qdrant가 따로 떠 있어야 끝난다.
 """
 
 import asyncio
@@ -43,6 +44,8 @@ from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.media_types import SUPPORTED_EXTENSIONS
 from rag_engine.domain.ports import UnitOfWork
 
+# 검색 저장소가 값이 잘못됐다고 거절한 문서의 까닭. 이름은 qdrant-search 명세가 정했다.
+_QDRANT_REJECTED: Final = "qdrant_rejected"
 EXIT_OK: Final = 0
 EXIT_FAILED: Final = 1
 EXIT_TIMED_OUT: Final = 2
@@ -197,7 +200,10 @@ async def _ingest_with(
 async def _wait(
     unit_of_work: UnitOfWork, document_ids: list[UUID], timeout_seconds: float
 ) -> WaitResult:
-    print("작업자가 따로 떠 있어야 끝난다. 색인이 끝날 때까지 기다린다", file=sys.stderr)
+    print(
+        "작업자와 Qdrant가 떠 있어야 끝난다. 색인이 끝나고 검색 사본에 반영될 때까지 기다린다",
+        file=sys.stderr,
+    )
     return await wait_for_documents(
         unit_of_work,
         document_ids,
@@ -211,13 +217,15 @@ async def _wait(
 def _report_failures(waited: WaitResult, labels: dict[UUID, str]) -> None:
     for failed in waited.failed:
         print(f"실패\t{labels[failed.document_id]}\t{failed.error_code.value}", file=sys.stderr)
+    for document_id in waited.copy_rejected:
+        print(f"실패\t{labels[document_id]}\t{_QDRANT_REJECTED}", file=sys.stderr)
     if waited.status is WaitStatus.TIMED_OUT:
-        print("기다리는 시간이 지났다. 작업이 아직 남아 있다", file=sys.stderr)
+        print("기다리는 시간이 지났다. 아직 끝나지 않은 문서가 있다", file=sys.stderr)
 
 
 def _exit_code(rejected: int, waited: WaitResult | None) -> int:
     if waited is not None and waited.status is WaitStatus.TIMED_OUT:
         return EXIT_TIMED_OUT
-    if rejected or (waited is not None and waited.failed):
+    if rejected or (waited is not None and (waited.failed or waited.copy_rejected)):
         return EXIT_FAILED
     return EXIT_OK
