@@ -98,7 +98,7 @@ CodeRabbit CLI는 이 컨테이너에 설치되어 있지 않아 `bug-perf-revie
 
 ## dev를 합친 뒤
 
-- 푸시하기 전에 dev를 두 번 합쳤다. 첫째는 PR 328(`03a9cc89`)이다. 대기열 measured-claim-conditions-after-guideline의 승인 줄 하나가 충돌해, dev의 51회차를 두고 이 브랜치가 더한 회차를 그 뒤에 붙였다. 번호는 PR 325를 합친 뒤에 54로 정했다(아래 PR 절). 병합 커밋의 pre-commit에서 전체 시험이 다시 통과했다(2,022.2초, 훅의 출력).
+- 푸시하기 전에 dev를 두 번 합쳤다. 첫째는 PR 328(`03a9cc89`)이다. 대기열 measured-claim-conditions-after-guideline의 승인 줄 하나가 충돌해, dev의 51회차를 두고 이 브랜치가 더한 회차를 그 뒤에 붙였다. 번호는 PR 327을 합친 뒤에 55로 정했다(아래 PR 절). 병합 커밋의 pre-commit에서 전체 시험이 다시 통과했다(2,022.2초, 훅의 출력).
 - 둘째는 PR 326(`d82d7d51`)이고 충돌이 없었다. 그 PR이 명세에 `[사용자 선택]` 셋과 `[정함]` 셋을 더하고 서두에 적힌 표시 수를 고치지 않아, 다시 세어 고쳤다(`[사용자 선택]` 17, `[정함]` 254, 모두 326). 합친 뒤 손으로 돌린 것은 `tests/test_plan_status.py`(13개), 이 티켓의 어댑터 시험 두 파일(53개), PR 326이 고친 파이썬 시험 두 파일(27개), `ruff check`, `ruff format --check`, `lint-imports`, `pyright`, `plan_table.py --check`, `check_ticket.py`, `sibling_overlap.py`이고 모두 통과했다. 전체 시험은 PR의 CI가 돈다.
 - 올릴 브랜치의 이름을 사용자에게 물었다. `tools/check_ticket.py`가 받는 이름은 `feature/26-uncompressed-qdrant-answers`이고, 이 클라우드 세션이 받은 이름은 `claude/keen-hamilton-7jz4t8`이었다. 답을 받기 전의 커밋은 받은 이름의 브랜치에 올려 두었다.
 
@@ -115,6 +115,8 @@ CodeRabbit CLI는 이 컨테이너에 설치되어 있지 않아 `bug-perf-revie
 - dev `d9c8f0ab`(PR 325)를 합쳤다. 부딪힌 곳은 프로브 README의 표와 대기열 measured-claim-conditions-after-guideline의 승인 줄이고, 둘 다 두 PR이 같은 자리에 줄을 더한 것이다. 코드는 겹치지 않는다. 충돌을 손으로 풀어 커밋하면 pre-commit이 dev의 코드까지 보고 전체 시험을 30분 넘게 돈다(앞의 충돌에서 2,022.2초). 그래서 부딪힌 곳은 dev의 글을 두고 합쳤고, 이 브랜치의 줄은 문서 커밋으로 그 뒤에 다시 붙였다. 전체 검사(`tools/run_checks.py`)는 푸시한 뒤 CI와 나란히 로컬에서 돌리고, 둘 다 통과한 뒤에 병합한다.
 - 셋째 머리 `00c67961`에서 claude-review는 지적이 없었고, CodeRabbit은 처음으로 리뷰를 마쳐 Minor 넷을 냈다. 넷 다 고쳤다. 셋은 측정 스크립트의 것이다. 소켓으로 물을 때 답을 기다리는 제한이 없었고, https 주소를 주면 키가 암호화되지 않은 채 나갔고, 첫 컬렉션을 지우지 못하면 나머지를 지우지도 어댑터를 닫지도 않았다. 첫 삭제를 일부러 실패시켜 돌리니 고치기 전에는 컬렉션 둘이 남고 닫힌 어댑터가 없었고, 고친 뒤에는 실패시킨 하나만 남고 어댑터 둘이 닫혔다(손으로 봤다). 나머지 하나는 대기열 wait-ci-coderabbit-file-limit의 처방이 이번 사례를 덮지 못한다는 지적이다. 이 일지와 그 항목이 시간당 한도를 다른 이름으로 적은 탓이라 말을 맞췄고, 까닭이 요약 코멘트에만 있을 수 있다는 것을 처방에 더했다.
 - 같은 머리의 CI는 `python`이 시험 하나로 실패했다(10,255개 통과). 이 PR이 건드리지 않은 `tests/adapters/test_postgres_service_addresses.py`의 시험이고, 실패한 글과 서버 기록의 모양이 대기열 read-cut-tests-count-connections-once에 적힌 것과 같다. 같은 커밋을 로컬에서 돌린 전체 검사는 통과했다(pytest 1,914.3초). 실패한 잡만 다시 돌리지 않고, 위의 고침을 담은 새 머리에서 CI를 처음부터 다시 돌린다.
+- 넷째 머리 `5c9c55c8`은 그 고침(`993afe61`)에 dev의 출시 병합 커밋 둘을 합친 것이다(바뀐 파일은 없다). `993afe61`의 pre-commit에서 전체 시험이 통과했고 claude-review는 지적이 없었다. CodeRabbit에 남긴 요청은 시간당 한도에 걸렸다. CI는 `python`과 `visual`만 남기고 통과한 때에 PR 327이 먼저 병합되어 같은 승인 줄에서 또 부딪혔다.
+- dev `72016d29`(PR 327)를 앞과 같은 방법으로 합쳤다. 부딪힌 것은 대기열 measured-claim-conditions-after-guideline의 승인 줄 하나이고 코드는 겹치지 않는다. 전체 검사는 푸시한 뒤 CI와 나란히 로컬에서 돌린다. CodeRabbit이 반영 커밋을 다시 보지 못해도 CI와 claude-review가 통과하면 병합한다. 그 커밋이 고친 것은 측정 스크립트와 문서뿐이다.
 
 ## 회고
 
@@ -122,7 +124,7 @@ CodeRabbit CLI는 이 컨테이너에 설치되어 있지 않아 `bug-perf-revie
 
 승인:
 
-1. **잰 값과 까닭을 근거보다 넓게 적었다.** `docs/agents/issue-tracker.md`의 프로브와 근거 절을 어긴 사건을 셀프 리뷰가 잡았다(Major 1, Minor 5). 늦는 조건에서 "압축하기 전의 본문이 1,024바이트 이상"을 빠뜨려 더 작은 답도 늦는 것처럼 적었다(Major). "10개에서 35개씩일 때만"은 출력(8~40개)과 달랐고, 쉬었다가 물으면 늦지 않다고 적으며 30ms를 쉬어도 늦은 것을 빠뜨렸고, "전에도"의 값에는 고친 제품에 httpx의 기본 머리를 되돌려 쟀다는 조건이 없었고, 제품의 지금 검색이 늦는 것처럼 적었다. 프로브가 묻고 나서 쉬어 줄마다 첫 값이 앞 줄의 쉼에서 나온 것도 같은 줄기다(이 항목이 이은 `probe-round-inherits-prior-state`가 앞 회차의 상태를 물려받은 프로브였다). 대기열 measured-claim-conditions-after-guideline의 54회차다(먼저 병합된 PR 325가 53회차까지 적었다).
+1. **잰 값과 까닭을 근거보다 넓게 적었다.** `docs/agents/issue-tracker.md`의 프로브와 근거 절을 어긴 사건을 셀프 리뷰가 잡았다(Major 1, Minor 5). 늦는 조건에서 "압축하기 전의 본문이 1,024바이트 이상"을 빠뜨려 더 작은 답도 늦는 것처럼 적었다(Major). "10개에서 35개씩일 때만"은 출력(8~40개)과 달랐고, 쉬었다가 물으면 늦지 않다고 적으며 30ms를 쉬어도 늦은 것을 빠뜨렸고, "전에도"의 값에는 고친 제품에 httpx의 기본 머리를 되돌려 쟀다는 조건이 없었고, 제품의 지금 검색이 늦는 것처럼 적었다. 프로브가 묻고 나서 쉬어 줄마다 첫 값이 앞 줄의 쉼에서 나온 것도 같은 줄기다(이 항목이 이은 `probe-round-inherits-prior-state`가 앞 회차의 상태를 물려받은 프로브였다). 대기열 measured-claim-conditions-after-guideline의 55회차다(먼저 병합된 PR 327이 54회차까지 적었다).
 2. **명세에 `[정함]` 하나를 더하고 서두에 적힌 표시 수를 고치지 않았다.** 명세 축이 Minor로 잡았다. 만료한 `spec-marker-count-check`가 2회차까지 센 일이고, 거기서 다시 올라온 항목은 없었다. 새 항목 spec-marker-count-left-after-added-line에 3회차로 적었다. 더하는 것(새 검사)이라 다섯 번째에 반영한다.
 
 기각:
@@ -138,15 +140,16 @@ dev를 합치며 2번과 같은 실수를 하나 더 봤다. PR 326(티켓 25)�
 
 ## 회고 (PR을 연 뒤)
 
-후보 셋을 냈고 모두 승인했다. 열린 항목에 회차를 더하는 것이라 이 세션에서 반영한 것은 없다.
+후보 넷을 냈고 모두 승인했다. 열린 항목에 회차를 더하는 것이라 이 세션에서 반영한 것은 없다.
 
 1. CodeRabbit이 한도에 걸렸는데 `wait_ci`가 리뷰가 요청되지 않았다고 끝났다. 대기열 wait-ci-coderabbit-file-limit의 15회차다.
-2. 나란히 도는 PR들이 같은 대기열 항목의 승인 줄에 회차를 더해 이 PR이 두 번 충돌했다. 대기열 queue-round-collision-after-expiry의 21회차다.
+2. 나란히 도는 PR들이 같은 대기열 항목의 승인 줄에 회차를 더해 이 PR이 세 번 충돌했다. 대기열 queue-round-collision-after-expiry의 21회차다.
 3. 이 PR과 상관없는 시험 하나가 CI에서 실패했다. 대기열 read-cut-tests-count-connections-once의 2회차다.
+4. CodeRabbit의 첫 회차를 반영한 커밋이 시간당 한도에 걸려 리뷰를 받지 못했다. 대기열 coderabbit-limit-leaves-reflect-commit-unreviewed의 41회차다.
 
 ## 다음
 
 - 티켓 18이 검색을 이 어댑터로 옮기면 이 고침이 함께 실린다. 18에서 따로 할 일은 없다.
-- 열린 PR 327과 332도 대기열 measured-claim-conditions-after-guideline의 승인 줄에 회차를 더한다. 나중에 병합하는 쪽이 번호를 다시 센다.
+- 열린 PR 332도 대기열 measured-claim-conditions-after-guideline의 승인 줄에 회차를 더한다. 나중에 병합하는 쪽이 번호를 다시 센다.
 - 이 기능에서 새로 열 티켓은 없다. 06은 PR 325로 병합됐고, 11은 다른 세션이 하고 있고, 남은 티켓은 11을 기다린다.
 - 원격에 남은 `claude/keen-hamilton-7jz4t8`은 답을 기다리는 동안 올려 둔 사본이다. 클라우드 세션은 원격 브랜치를 지우지 못하므로 사람이 지운다. 병합한 뒤의 `feature/26-uncompressed-qdrant-answers`도 같다.
