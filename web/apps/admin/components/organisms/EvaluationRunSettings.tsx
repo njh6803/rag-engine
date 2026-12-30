@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import type { EvaluationRun } from "../../api/evaluations/runs";
 import { finalStage, STAGE_LABEL, starterText } from "../../format/evaluationResults";
-import { strategyLabel } from "../../format/knowledgeBases";
+import { minScoreText, strategyLabel } from "../../format/knowledgeBases";
 import { clock, count, monthDayTime } from "../../format/time";
 
 const LINK = "text-accent hover:text-text";
@@ -66,7 +66,7 @@ function Knowledge({ run }: { readonly run: EvaluationRun }) {
             )}
           </Row>
           <Row term="최소 점수">
-            {settings.min_score === null ? "없음" : <Mono>{settings.min_score.toFixed(2)}</Mono>}
+            {settings.min_score === null ? "없음" : <Mono>{minScoreText(settings.min_score)}</Mono>}
           </Row>
           <Row term="후보 수">
             <Mono>{count(settings.candidates)}</Mono>

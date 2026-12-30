@@ -318,6 +318,21 @@ describe("평가할 수 없음과 모든 질의", () => {
 });
 
 describe("그때의 설정", () => {
+  test.each([
+    [0.3, "0.30"],
+    [0.004, "0.004"],
+    [0.125, "0.125"],
+  ])("최소 점수 %s 는 저장된 정밀도를 잃지 않고 %s 로 보인다", async (stored, shown) => {
+    const settings = aFinishedRun({ min_score_stage: true }).settings;
+    if (settings === null) {
+      throw new Error("끝난 실행에는 설정이 있다");
+    }
+    open(aFinishedRun({ settings: { ...settings, min_score: stored } }), {}, "?tab=settings");
+
+    const base = await screen.findByLabelText("지식베이스");
+    expect(base.textContent).toContain(`최소 점수${shown}후보 수`);
+  });
+
   test("지식베이스 설정과 후보 수, 세트의 상태를 보인다", async () => {
     open(aFinishedRun({ evaluation_set_changed: false }), {}, "?tab=settings");
 
