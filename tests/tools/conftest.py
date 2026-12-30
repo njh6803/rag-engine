@@ -14,6 +14,7 @@ from tests.support.claude_stub import (
     JUDGE_URL_ENV,
     ClaudeStub,
 )
+from tests.support.copy_world import drop_database_collections
 from tests.support.eval_world import (
     DATA_DIR_ENV,
     DATABASE_ENV,
@@ -78,10 +79,16 @@ def claude_url(
 
 @pytest.fixture
 def world(
-    empty_eval_database_url: str, tei_url: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> World:
+    empty_eval_database_url: str,
+    qdrant_url: str,
+    qdrant_api_key: str,
+    tei_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> Iterator[World]:
     """개발자 셸의 `RAG_*`를 지우고(시험이 쓰는 `RAG_TEST_DATABASE_URL`은 남긴다) 평가 전용 이름의
-    값을 준다. 작업 폴더는 빈 폴더다."""
+    값을 준다. 작업 폴더는 빈 폴더다. Qdrant는 시험용 서버이고, 끝날 때 이 데이터베이스의 앞머리를
+    단 컬렉션만 지운다."""
     for name in [name for name in os.environ if name.startswith("RAG_")]:
         if name != "RAG_TEST_DATABASE_URL":
             monkeypatch.delenv(name)
@@ -92,7 +99,7 @@ def world(
     monkeypatch.setenv(DATABASE_ENV, empty_eval_database_url)
     monkeypatch.setenv(DATA_DIR_ENV, str(data_dir))
     monkeypatch.setenv(EMBEDDING_ENV, tei_url)
-    # 평가 도구는 아직 Qdrant에 붙지 않아 주소는 닫힌 포트다.
-    monkeypatch.setenv(QDRANT_URL_ENV, "http://127.0.0.1:1")
-    monkeypatch.setenv(QDRANT_API_KEY_ENV, "eval-qdrant-key")
-    return World(empty_eval_database_url, data_dir, tei_url, work_dir)
+    monkeypatch.setenv(QDRANT_URL_ENV, qdrant_url)
+    monkeypatch.setenv(QDRANT_API_KEY_ENV, qdrant_api_key)
+    yield World(empty_eval_database_url, data_dir, tei_url, work_dir)
+    drop_database_collections(empty_eval_database_url, qdrant_url, qdrant_api_key)
