@@ -121,11 +121,12 @@ pytest 프로세스 둘을 같은 테스트 데이터베이스에 겹쳐 돌렸�
 
 ## 회고
 
-후보 6건: 승인 4건, 기각 2건, 넘김 0건. 만료할 항목은 없다.
+후보 7건: 승인 5건, 기각 2건, 넘김 0건. 만료할 항목은 없다.
 
 - 승인 `response-values-from-separate-reads`(새 항목, 1회차): 위 CodeRabbit 1. 사건, 층(판단 기준), PR 하나로 되돌릴 수 있다.
 - 승인 `overlap-test-discards-results`(새 항목, 1회차): 위 CodeRabbit 2. 같은 세 조건이다.
-- 승인 `surface-tests-after-implementation`(19회차): 서버 시험을 구현 뒤에 썼다. 열린 항목이 처방한 사건이다.
+- 승인 `queue-round-collision-after-expiry`(22회차): dev를 합칠 때 대기열의 승인 줄 하나가 충돌했다. 열린 항목이 처방한 사건이다.
+- 승인 `surface-tests-after-implementation`(20회차, dev의 19회차 뒤): 서버 시험을 구현 뒤에 썼다. 열린 항목이 처방한 사건이다.
 - 승인 `commit-message-file-stale-after-failed-write`(4회차): Write가 거부됐는데 같은 차례의 명령이 옛 파일로 돌았다. 두 번은 커밋 메시지였고 커밋이 만들어지기 전에 멈췄다. 한 번은 고치기 스크립트였고 스크립트의 단언이 멈췄다. 잃은 것은 없다.
 - 기각: `bool | None` 세 곳은 `tools/check_instructions.py`가 셀프 리뷰에서 막았다. 40줄을 넘는 heredoc과 dev보다 뒤처진 푸시는 이미 있는 훅이 막았다.
 - 일지에만 남김: 위의 pytest 겹쳐 돌리기 실패는 원인을 몰라 처방이 없다.

@@ -7,6 +7,8 @@
 V) 번역한 예외는 이 저장소가 쓴 글만 담는다.
 """
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Final
 
 import psycopg
@@ -35,3 +37,15 @@ def translate(error: DBAPIError) -> TransientFailure | None:
     if not is_transient(error):
         return None
     return TransientFailure(ErrorCode.DATABASE_UNAVAILABLE, "데이터베이스를 잠시 쓸 수 없다")
+
+
+@asynccontextmanager
+async def translated() -> AsyncGenerator[None]:
+    """데이터베이스의 일시 오류를 일시 실패 `database_unavailable`로 바꿔 올린다."""
+    try:
+        yield
+    except DBAPIError as error:
+        transient = translate(error)
+        if transient is None:
+            raise
+        raise transient from None

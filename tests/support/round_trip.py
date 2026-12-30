@@ -1,12 +1,15 @@
 """수집 API → 작업자 한 번 돌기 → MCP `search`의 왕복 시험 도우미(티켓 07).
 
 실제 uvicorn 서버(기본 레코드가 든 데이터베이스)에 REST로 수집하고, 작업자는 같은 설정으로 한 번
-돌리며, 검색은 공식 MCP SDK의 클라이언트로 `/mcp`에 HTTP 접속해 부른다. 임베딩 서버만 `TeiStub`이고,
+돌리며, 검색은 공식 MCP SDK의 클라이언트로 `/mcp`에 HTTP 접속해 부른다. 작업자를 돌린 뒤에는
+밀린 표시를 시험용 Qdrant의 사본에 반영한다. 서버의 설정은 듣는 것이 없는 Qdrant 주소를 그대로
+두므로, 서버 쪽에서는 Qdrant에 닿지 않는다. 임베딩 서버만 `TeiStub`이고,
 서버와 작업자가 각자 클라이언트로 접속하도록 실제 HTTP 포트에 띄운다. 기본 색인 버전의 끝점을 그
 주소로 고친다.
 """
 
 import json
+import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -20,9 +23,11 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 from tests.harness import RunningServer
+from tests.support.copy_world import drain_database, drop_database_collections
 from tests.support.docx_files import docx_bytes
 from tests.support.tei_server import serve_stub
 from tests.support.tei_stub import TeiStub
+from tools.run_checks import TEST_QDRANT_API_KEY_ENV, TEST_QDRANT_URL_ENV
 
 from rag_engine.server.tool_models import DocumentOutput, KnowledgeBasesOutput, SearchOutput
 from rag_engine.worker.assembly import run_once_with_settings
@@ -101,8 +106,14 @@ class RoundTrip:
             )
 
     async def work(self) -> int:
-        """작업자를 한 번 돌려 처리한 작업 수를 받는다."""
-        return await run_once_with_settings(self.server.settings)
+        """작업자를 한 번 돌려 처리한 작업 수를 받고, 밀린 표시를 사본에 반영한다."""
+        processed = await run_once_with_settings(self.server.settings)
+        await drain_database(
+            self.server.settings.database_url,
+            os.environ[TEST_QDRANT_URL_ENV],
+            os.environ[TEST_QDRANT_API_KEY_ENV],
+        )
+        return processed
 
     def add_knowledge_base(self, name: str) -> None:
         """현재 버전이 없는 지식베이스 행을 더한다. 범위 판정 시험이 이름만 필요로 한다."""
@@ -250,13 +261,21 @@ class RoundTrip:
 @contextmanager
 def wire_stubs(server: RunningServer) -> Generator[RoundTrip]:
     """임베딩 스텁과 리랭커 스텁을 실제 포트에 띄우고 서버의 기본 색인 버전과 기본 지식베이스가 그
-    주소를 쓰게 한 왕복 도우미를 낸다. 블록을 나가면 스텁을 내린다."""
+    주소를 쓰게 한 왕복 도우미를 낸다. 블록을 나가면 스텁을 내리고, 그 데이터베이스의 컬렉션을
+    지운다."""
     stub = new_stub()
     reranker_stub = new_reranker_stub()
     with serve_stub(stub) as endpoint, serve_stub(reranker_stub) as reranker_endpoint:
         point_default_version_at(server, endpoint)
         point_default_reranker_at(server, reranker_endpoint)
-        yield RoundTrip(server, stub, reranker_stub, endpoint)
+        try:
+            yield RoundTrip(server, stub, reranker_stub, endpoint)
+        finally:
+            drop_database_collections(
+                server.settings.database_url,
+                os.environ.get(TEST_QDRANT_URL_ENV),
+                os.environ.get(TEST_QDRANT_API_KEY_ENV),
+            )
 
 
 def output(result: CallToolResult) -> SearchOutput:
