@@ -1,0 +1,124 @@
+# eval-screen 23(LLM이 검색 결과의 관련성을 판정한다)의 변이.
+# 구현 뒤에 쓴 시험이 지키는 방어 코드를 겨눈다: 보내기 전의 허용 확인과 취소 확인, 저장하기 전의
+# 소유 확인, 지식베이스의 문서가 아닌 조각 빼기, 나아간 시도를 재는 수, 삭제 거절과 날수 정리, 끝날 때
+# 건너뜀을 가르는 확인.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/judgment_mutations.toml
+# 테스트 PostgreSQL과 Qdrant(compose.test.yml)와 RAG_TEST_DATABASE_URL, RAG_TEST_QDRANT_URL,
+# RAG_TEST_QDRANT_API_KEY가 필요하다.
+
+[[mutation]]
+name = "보내기 전에 허용을 다시 보지 않는다"
+tests = ["tests/app/test_judge_evaluation.py::test_요청은_넷까지_함께_보내고_도는_동안_허용을_끄면_새_요청이_없다"]
+expect = "red"
+expect_output = ["보낸 요청과 동시 요청의 수: (9, 4)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/judge_evaluation.py"
+old = '''            if not await _export_allowed(transaction, run):
+                self.halt = _Halt.EXPORT_OFF
+                return None
+'''
+new = ''
+
+[[mutation]]
+name = "뺀 뒤에 멈출 까닭을 다시 보지 않는다"
+tests = ["tests/app/test_judge_evaluation.py::test_보내기_전에_뺄_조각을_만난_사이에_취소하면_그_쌍을_보내지_않는다"]
+expect = "red"
+expect_output = ["Left contains one more item: ('연차 휴가는 며칠 생기나'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/judge_evaluation.py"
+old = '''        return [] if self._halted() else eligible'''
+new = '''        return eligible'''
+
+[[mutation]]
+name = "판정값을 저장하기 전에 소유를 보지 않는다"
+tests = ["tests/app/test_judge_evaluation.py::test_취소하고_다시_걸면_옛_작업은_더_쓰지_않고_새_작업만_쓴다"]
+expect = "red"
+expect_output = ["취소한 옛 작업이 쓴 판정값의 수: 3"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/judge_evaluation.py"
+old = '''        async with attempt.deps.unit_of_work.begin() as transaction:
+            if not await _owned(transaction, attempt):
+                self.halt = _Halt.ABANDONED
+                return
+            await hold_attempt(transaction, attempt.job)
+            await transaction.evaluation_runs.set_verdicts'''
+new = '''        async with attempt.deps.unit_of_work.begin() as transaction:
+            await transaction.evaluation_runs.set_verdicts'''
+
+[[mutation]]
+name = "지식베이스의 그룹에 없는 문서의 조각도 보낸다"
+tests = ["tests/app/test_judge_evaluation.py::test_지식베이스의_문서가_아니게_된_조각은_보내지_않고_분모에서_뺀다"]
+expect = "red"
+expect_output = ["빠진 문서의 조각을 보낸 수: 3"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_judgments.py"
+old = '''            and self.document_group in group_ids'''
+new = ''
+
+[[mutation]]
+name = "나아간 시도를 뺀 줄을 빼고 센다"
+tests = ["tests/app/test_judge_evaluation.py::test_뺀_조각이_생긴_시도도_새_판정값을_저장했으면_시도_횟수에_세지_않는다"]
+expect = "red"
+expect_output = ["('queued', 'judge_unavailable', 1) != ('queued', 'judge_unavailable', 0)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''            .where(_QUERIES.run_id == run_id, _HITS.relevant.is_not(None))'''
+new = '''            .where(
+                _QUERIES.run_id == run_id,
+                _HITS.relevant.is_not(None),
+                _HITS.judgment_excluded.is_(False),
+            )'''
+
+[[mutation]]
+name = "도는 판정이 삭제를 막지 않는다"
+tests = ["tests/app/test_judge_evaluation.py::test_판정이_도는_실행과_세트와_지식베이스는_삭제하지_못한다"]
+expect = "red"
+expect_output = ["DID NOT RAISE EvaluationInProgressError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''    return sa.or_(_RUNS.status.in_(_ACTIVE), _RUNS.judgment_status.in_(_JUDGING))'''
+new = '''    return _RUNS.status.in_(_ACTIVE)'''
+
+[[mutation]]
+name = "날수 정리가 판정이 도는 실행을 지운다"
+tests = ["tests/app/test_judge_evaluation.py::test_날수_정리가_지우려는_실행에_판정을_먼저_걸면_실행이_남는다"]
+expect = "red"
+expect_output = ["날수 정리가 지운 실행의 수: 1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''        _RUNS.judgment_status.not_in(_JUDGING),
+'''
+new = ''
+
+[[mutation]]
+name = "끝날 때 허용을 보지 않고 판정을 넣는다"
+tests = ["tests/app/test_judge_evaluation.py::test_걸어_둔_판정은_끝날_때_안_되면_건너뜀으로_적고_평가는_끝난다"]
+expect = "red"
+expect_output = ["<JudgmentStatus.QUEUED: 'queued'> != <JudgmentStatus.SKIPPED: 'skipped'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_judgments.py"
+old = '''    if not knowledge_base.llm_export_allowed:
+        return RequestError(
+            ErrorCode.LLM_EXPORT_NOT_ALLOWED, "지식베이스가 LLM으로 내보내기를 허용하지 않는다"
+        )
+'''
+new = ''
+
+[[mutation]]
+name = "판정의 일시 실패에 갈래를 적지 않는다"
+tests = ["tests/app/test_judge_evaluation.py::test_일시_실패는_요청마다_세_번_다시_보내고_다_쓰면_실패로_닫는다"]
+expect = "red"
+expect_output = ["assert None is <JudgeFailureCategory.USAGE_LIMIT: 'usage_limit'>"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/processing.py"
+old = '''        category = failure.category if isinstance(failure, JudgeUnavailable) else None'''
+new = '''        category = None'''

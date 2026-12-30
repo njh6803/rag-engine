@@ -18,8 +18,8 @@ PREVIEW_RUNS: Final = 3
 
 @dataclass(frozen=True, slots=True)
 class EvaluationSchedule:
-    """평가 일정 하나. `rerank`는 회차가 리랭크 뒤까지 잴지다. 평가 세트와 지식베이스는 만든 뒤에
-    바꾸지 않는다."""
+    """평가 일정 하나. `rerank`는 회차가 리랭크 뒤까지 잴지, `judge`는 회차가 끝나면 LLM 판정을
+    걸지다. 평가 세트와 지식베이스는 만든 뒤에 바꾸지 않는다."""
 
     id: UUID
     eval_set_id: UUID
@@ -32,3 +32,4 @@ class EvaluationSchedule:
     drop_threshold: Decimal
     created_at: datetime
     updated_at: datetime
+    judge: bool = False

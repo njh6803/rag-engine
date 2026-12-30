@@ -58,6 +58,7 @@ from rag_engine.app.job_failure import (
     saved_result_count,
     settle_transient_failure,
 )
+from rag_engine.app.judge_evaluation import judge_evaluation
 from rag_engine.app.reconcile_knowledge_base import (
     ReconcileCounts,
     ReconcileDeps,
@@ -75,10 +76,11 @@ from rag_engine.app.sync_source import (
     sync_source,
 )
 from rag_engine.domain.backups import BackupJobOptions
-from rag_engine.domain.entities import Job, JobKind, JobStatus
+from rag_engine.domain.entities import EVALUATION_JOB_KINDS, Job, JobKind, JobStatus
 from rag_engine.domain.errors import (
     AttemptLostError,
     ErrorCode,
+    JudgeUnavailable,
     RagEngineError,
     TransientFailure,
 )
@@ -96,6 +98,7 @@ _LOG_LEVELS: Final = {SyncLogLevel.INFO: logging.INFO, SyncLogLevel.WARNING: log
 _EXTENSIONS_PER_LEASE: Final = 3
 
 type _Settle = Callable[[IndexDocumentDeps, Job, ErrorCode], Awaitable[JobOutcome]]
+type _Evaluation = Callable[[IndexDocumentDeps, Job], Coroutine[object, object, JobOutcome]]
 
 
 class _JobRow(Enum):
@@ -136,8 +139,9 @@ async def process_job(
 ) -> None:
     """꺼낸 작업 하나를 처리한다. `lease_seconds`가 `None`이면 작업 담당 기록의 기한을 늘리지 않는다
     (한 번에 끝나는 시험용이다. 작업자는 항상 그 기한을 준다). `stop`은 작업자가 받은 멈추라는
-    신호이고 백업 작업과 평가 작업이 본다. 백업 작업은 멈춰 `interrupted`로 닫고, 평가 작업은 도는
-    질의를 버리고 작업을 대기 중으로 되돌린다. 주지 않으면 멈추지 않는다."""
+    신호이고 백업 작업과 평가·판정 작업이 본다. 백업 작업은 멈춰 `interrupted`로 닫고, 평가 작업은
+    도는 질의를, 판정 작업은 보낸 요청의 답을 버리고 작업을 대기 중으로 되돌린다. 주지 않으면 멈추지
+    않는다."""
     started = time.perf_counter()
     log_event(
         logger,
@@ -218,7 +222,7 @@ async def _finish(deps: IndexDocumentDeps, job: Job, outcome: JobOutcome) -> Job
     것이라 쓰지 못하고 `None`을 낸다."""
     try:
         async with deps.unit_of_work.begin() as transaction:
-            # 평가 작업을 실패로 닫으면 실행도 같은 작업 단위에서 닫는다.
+            # 평가나 판정의 작업을 실패로 닫으면 실행(판정)도 같은 작업 단위에서 닫는다.
             outcome = await close_failed_run(transaction, job, outcome, deps.now())
             await transaction.jobs.finish(job, outcome, deps.now())
     except AttemptLostError:
@@ -242,26 +246,29 @@ async def _run(
     if deps.retry.is_overrun(job.attempts):
         return await _settle(deps, job, timer, ErrorCode.WORKER_LOST, exhaust)
     try:
-        if job.kind is JobKind.RUN_EVALUATION:
+        if job.kind in EVALUATION_JOB_KINDS:
             measured_before = await saved_result_count(deps, job)
         result: IndexResult = await _dispatch(deps, job, timer, lease_seconds, stop)
     except AttemptLostError:
         return _Settled(None, timer.timings())
     except TransientFailure as failure:
+        category = failure.category if isinstance(failure, JudgeUnavailable) else None
         return await _settle(
             deps,
             job,
             timer,
             failure.code,
-            lambda deps, job, code: settle_transient_failure(deps, job, code, measured_before),
+            lambda deps, job, code: settle_transient_failure(
+                deps, job, code, measured_before, category
+            ),
         )
     except RagEngineError as error:
         return _Settled(JobOutcome(JobStatus.FAILED, error.code), timer.timings())
     except Exception as error:  # 어느 갈래에도 들지 않는 예외는 `internal_error`다
         _log_crashed(job, error)
         return await _settle(deps, job, timer, ErrorCode.INTERNAL_ERROR, exhaust)
-    if job.kind is JobKind.RUN_EVALUATION:
-        # 평가는 실행과 작업 행을 같은 작업 단위에서 스스로 닫는다.
+    if job.kind in EVALUATION_JOB_KINDS:
+        # 평가와 판정은 실행과 작업 행을 같은 작업 단위에서 스스로 닫는다.
         return _Settled(result.outcome, result.timings, _JobRow.WRITTEN)
     return _Settled(result.outcome, result.timings)
 
@@ -319,7 +326,7 @@ async def _dispatch(
     `sync_source`, 원천 삭제 작업은 `delete_source_documents`, 원천 복구 작업은
     `restore_source_documents`, 그룹 옮기기 작업은
     `move_source_documents`, 정리 작업은 `run_cleanup`, 맞추기 작업은 `run_reconcile`, 평가 작업은
-    `run_evaluation`이다."""
+    `run_evaluation`, 판정 작업은 `judge_evaluation`이다."""
     if job.kind is JobKind.INDEX_DOCUMENT:
         indexed = await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
         log_job_report(indexed.copies, job.request_id)
@@ -371,18 +378,26 @@ async def _dispatch(
         )
         _log_reconcile(job, reconciled)
         return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
-    if job.kind is JobKind.RUN_EVALUATION:
-        outcome = await _leased(deps, job, lease_seconds, lambda: _evaluate(deps, job, stop))
+    if job.kind in EVALUATION_JOB_KINDS:
+        usecase = run_evaluation if job.kind is JobKind.RUN_EVALUATION else judge_evaluation
+        outcome = await _leased(
+            deps, job, lease_seconds, lambda: _evaluate(deps, job, stop, usecase)
+        )
         return IndexResult(outcome=outcome, timings=timer.timings())
     raise RuntimeError("이 작업자가 처리하지 못하는 종류의 작업이다")
 
 
-async def _evaluate(deps: IndexDocumentDeps, job: Job, stop: asyncio.Event | None) -> JobOutcome:
-    """평가를 돌리다가 종료 신호가 서면, 돌던 질의를 기다리지 않고 취소한 뒤 작업을 대기 중으로
-    되돌린다. 취소가 닿기 전에 끝난 결과는 버리지 않는다."""
+async def _evaluate(
+    deps: IndexDocumentDeps,
+    job: Job,
+    stop: asyncio.Event | None,
+    usecase: _Evaluation,
+) -> JobOutcome:
+    """평가나 판정을 돌리다가 종료 신호가 서면, 돌던 질의(보낸 판정 요청)를 기다리지 않고 취소한 뒤
+    작업을 대기 중으로 되돌린다. 취소가 닿기 전에 끝난 결과는 버리지 않는다."""
     if stop is None:
-        return await run_evaluation(deps, job)
-    work = asyncio.create_task(run_evaluation(deps, job))
+        return await usecase(deps, job)
+    work = asyncio.create_task(usecase(deps, job))
     stopping = asyncio.create_task(stop.wait())
     try:
         await asyncio.wait({work, stopping}, return_when=asyncio.FIRST_COMPLETED)
@@ -438,6 +453,7 @@ def _log_cleanup(job: Job, counts: CleanupCounts) -> None:
         search_timings_deleted=counts.search_timings_deleted,
         evaluation_runs_deleted=counts.evaluation_runs_deleted,
         rerank_scores_deleted=counts.rerank_scores_deleted,
+        judgment_records_deleted=counts.judgment_records_deleted,
         reconcile_jobs_requested=counts.reconcile_jobs_requested,
         orphan_collections_removed=counts.copy_check.orphans_removed,
     )

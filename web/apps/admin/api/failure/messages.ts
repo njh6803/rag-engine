@@ -154,7 +154,14 @@ const MESSAGES: Readonly<Record<string, string>> = {
   source_path_rejected: "원천이 허용하지 않는 경로라 읽지 않았습니다.",
   connector_unavailable: "원천에 연결하지 못했습니다. 연결 설정과 원천의 상태를 확인하세요.",
   connector_error: "원천을 읽는 중에 오류가 났습니다.",
-  // 검색 평가의 판정기. 평가 도구만 쓰고 화면의 응답에는 나가지 않는다.
+  // LLM 관련성 판정(eval-screen 23). 앞의 둘은 걸 때의 거절이자 판정 작업이 닫는 까닭이고, 판정 서버의 둘은 판정 작업이
+  // 실패한 까닭이다.
+  llm_export_not_allowed:
+    "이 지식베이스는 LLM으로 내보내기를 허용하지 않습니다. 지식베이스 설정에서 허용한 뒤 다시 하세요.",
+  judge_not_configured: "판정할 LLM이 설정되어 있지 않습니다. 서버와 작업자의 설정을 확인하세요.",
+  judgment_in_progress: "이 평가의 판정이 이미 대기 중이거나 돌고 있습니다.",
+  judgment_not_running:
+    "대기 중이거나 도는 판정이 아니라 취소할 수 없습니다. 화면을 새로 고쳐 보세요.",
   judge_unavailable: "판정 서버에 닿지 못했습니다.",
   judge_rejected: "판정 서버가 요청을 받아 주지 않았습니다.",
 };

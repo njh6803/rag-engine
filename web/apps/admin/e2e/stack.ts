@@ -12,6 +12,7 @@
  *    문서가 "대기"나 "수집 중"으로 머무는 시간을 만든다. 리랭커 자리에도 같은 스텁을 리랭커 모델 이름으로 하나 더
  *    띄운다(8111). 지식베이스에 최소 점수를 두려면 설치에 리랭커 서버가 있어야 한다. 설정 파일 자리의 환경 변수에는
  *    청킹과 최소 점수(0, 아무 조각도 거르지 않는다)를 적는다. 장면이 화면에서 고치는 값과 다르게 둔다(`serverEnv`).
+ *    LLM 관련성 판정의 끝점 자리에는 가짜(`tests/support/claude_stub_main.py`, 8112)를 띄우고 판정기 설정을 그 주소로 준다.
  * 5. `rag-engine serve`(8000)와 `rag-engine worker`.
  * 6. 원본 탭의 PDF 뷰어(pdf.js)를 받아 `public/pdfjs/` 에 푼다(`web/tools/fetch-pdfjs.ts`. 이미 풀려 있으면 받지 않는다).
  *    관리자 페이지를 지은 뒤(`next build`. 이미 지어 둔 것은 소스보다 오래됐을 수 있어 매번 짓는다) `next start` 로 띄운다(3000).
@@ -44,6 +45,10 @@ import {
   EMBEDDING_DELAY_SECONDS,
   EMBEDDING_PORT,
   EMBEDDING_URL,
+  JUDGE_API_KEY,
+  JUDGE_MODEL,
+  JUDGE_PORT,
+  JUDGE_URL,
   QDRANT_API_KEY,
   QDRANT_URL,
   RERANKER_MODEL,
@@ -165,6 +170,19 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     launched.push(reranker);
     await until(reranker, "리랭커 서버 스텁이 서지 않았다", async () =>
       (await answers(`${RERANKER_URL}/info`)) ? true : null,
+    );
+
+    // LLM 판정의 끝점 자리. 작업자만 부른다. 진짜 LLM 에 요청이 나가지 않게 서버와 작업자의 판정기 설정이 이 가짜를 가리킨다.
+    const judge = launch(
+      "judge",
+      interpreter(),
+      ["-m", "tests.support.claude_stub_main", String(JUDGE_PORT)],
+      REPO,
+      { ...process.env, PYTHONUTF8: "1" },
+    );
+    launched.push(judge);
+    await until(judge, "가짜 판정 끝점이 서지 않았다", async () =>
+      (await answers(`${JUDGE_URL}/requests/count`)) ? true : null,
     );
 
     const folders = workFolders(work);
@@ -305,6 +323,9 @@ function serverEnv(work: string): NodeJS.ProcessEnv {
     RAG_DEFAULT_EMBEDDING_URL: EMBEDDING_URL,
     RAG_DEFAULT_RERANKER_URL: RERANKER_URL,
     RAG_DEFAULT_RERANKER_MODEL: RERANKER_MODEL,
+    RAG_JUDGE_URL: JUDGE_URL,
+    RAG_JUDGE_MODEL: JUDGE_MODEL,
+    RAG_JUDGE_API_KEY: JUDGE_API_KEY,
     RAG_DEFAULT_CHUNK_TOKENS: "512",
     RAG_DEFAULT_CHUNK_OVERLAP_TOKENS: "64",
     RAG_DEFAULT_MIN_SCORE: "0",
@@ -402,7 +423,7 @@ function redact(text: string, databaseUrl?: string): string {
 
 /** 서버와 관리자 페이지의 포트가 비어 있어야 한다. 남은 프로세스가 가로채면 다른 것을 시험하게 된다. */
 async function requireFreePorts(): Promise<void> {
-  for (const port of [SERVER_PORT, ADMIN_PORT, EMBEDDING_PORT, RERANKER_PORT]) {
+  for (const port of [SERVER_PORT, ADMIN_PORT, EMBEDDING_PORT, RERANKER_PORT, JUDGE_PORT]) {
     if (await accepts(port)) {
       throw new Error(
         `포트 ${String(port)} 를 이미 다른 프로세스가 쓰고 있다. 남은 rag-engine 이나 next 프로세스를 먼저 닫는다`,

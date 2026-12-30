@@ -42,8 +42,8 @@ async def _judges_while_running(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> list[RelevanceJudge]:
     """작업자를 한 번 돌리고, 작업을 처리하는 자리에 조립되어 있던 판정기를 한 번 부른 뒤 낸다.
-    판정기가 없으면 빈 목록이다. 판정기를 쓰는 작업은 아직 없어(티켓 23), 작업을 꺼내는 함수를 바꿔
-    끼워 유스케이스가 받을 것과 같은 묶음을 본다."""
+    판정기가 없으면 빈 목록이다. 조립만 보려고 작업을 꺼내는 함수를 바꿔 끼워 유스케이스가 받을
+    것과 같은 묶음을 본다."""
     judges: list[RelevanceJudge] = []
 
     async def judge_once(deps: IndexDocumentDeps, *, worker_id: str, lease_seconds: float) -> int:

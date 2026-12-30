@@ -18,7 +18,7 @@
 
 import asyncio
 from collections import deque
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Final
@@ -221,7 +221,7 @@ async def judge_pairs(
         while queue and not failures:
             pair = queue.popleft()
             try:
-                relevant = await _judge_with_retries(judge, pair, retry_delay_seconds)
+                relevant = await _judge_pair(judge, pair, retry_delay_seconds)
             except PermanentFailure as error:
                 skipped += 1
                 streak += 1
@@ -261,18 +261,40 @@ async def judge_pairs(
     return JudgeOutcome(received, skipped, tuple(skip_reasons))
 
 
-async def _judge_with_retries(
+async def _judge_pair(
     judge: RelevanceJudge, pair: JudgmentPair, retry_delay_seconds: float
 ) -> bool:
-    """일시 실패는 다시 한다. 영구 실패(`PermanentFailure`)는 그대로 올려 부른 쪽이 정한다."""
+    try:
+        return await judge_with_retries(judge, pair.query, pair.text, retry_delay_seconds)
+    except TransientFailure as error:
+        raise JudgeRunError(
+            f"판정기의 일시 실패가 다시 {JUDGE_RETRIES}번을 해도 풀리지 않았다: {error}"
+        ) from None
+
+
+class SendWithheld(Exception):
+    """보내기 전 확인(`before_send`)이 거짓이어서 요청을 보내지 않았다."""
+
+
+async def judge_with_retries(
+    judge: RelevanceJudge,
+    query: str,
+    text: str,
+    retry_delay_seconds: float,
+    before_send: Callable[[], Awaitable[bool]] | None = None,
+) -> bool:
+    """요청 하나를 보낸다. 일시 실패는 `JUDGE_RETRIES`번까지 다시 하고 끝내 풀리지 않으면 마지막
+    `TransientFailure`를 올린다. 영구 실패(`PermanentFailure`)는 그대로 올려 부른 쪽이 정한다.
+    `before_send`를 주면 요청을 보내기 바로 전마다(다시 보낼 때도) 부르고, 거짓이면 보내지 않고
+    `SendWithheld`를 올린다."""
     attempt = 0
     while True:
+        if before_send is not None and not await before_send():
+            raise SendWithheld
         try:
-            return await judge.judge(pair.query, pair.text)
-        except TransientFailure as error:
+            return await judge.judge(query, text)
+        except TransientFailure:
             if attempt >= JUDGE_RETRIES:
-                raise JudgeRunError(
-                    f"판정기의 일시 실패가 다시 {JUDGE_RETRIES}번을 해도 풀리지 않았다: {error}"
-                ) from None
+                raise
             await asyncio.sleep(retry_delay_seconds * 2**attempt)
             attempt += 1

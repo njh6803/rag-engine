@@ -1,11 +1,13 @@
 """지식베이스 하나와 평가 세트 하나의 응답에 함께 싣는, 삭제 확인 창의 칸(eval-screen 티켓 09,
 명세 "관리 API"). 평가 실행의 응답도 진행과 갈래의 모델을 여기서 가져다 쓴다."""
 
+from collections.abc import Mapping
 from enum import StrEnum
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from rag_engine.domain.evaluation_judgments import JudgmentTally
 from rag_engine.domain.evaluation_runs import DeletionImpact, EvaluationRun, RunStatus
 from rag_engine.server.admin_models import UtcTime
 
@@ -16,16 +18,35 @@ class EvaluationRunKind(StrEnum):
     EVALUATION = "evaluation"
     JUDGMENT = "judgment"
 
+    @staticmethod
+    def of(run: EvaluationRun) -> "EvaluationRunKind":
+        """판정이 아직 끝나지 않은 실행은 판정이고 그 밖에는 평가다."""
+        if run.judgment.active:
+            return EvaluationRunKind.JUDGMENT
+        return EvaluationRunKind.EVALUATION
+
 
 class RunProgressResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    measured: int = Field(description="결과를 저장한 질의의 수")
-    total: int = Field(description="실행이 잴 질의의 수")
+    measured: int = Field(description="결과를 저장한 질의의 수. 판정이면 판정값이 선 조각의 수")
+    total: int = Field(description="실행이 잴 질의의 수. 판정이면 판정할 조각의 수")
 
     @staticmethod
     def of(run: EvaluationRun) -> "RunProgressResponse":
+        """평가의 진행."""
         return RunProgressResponse(measured=run.measured_count, total=run.query_count)
+
+    @staticmethod
+    def of_current(
+        run: EvaluationRun, judgments: Mapping[UUID, JudgmentTally]
+    ) -> "RunProgressResponse":
+        """지금 도는 것의 진행. 판정이 아직 끝나지 않은 실행은 `judgments`에 든 판정의 진행이고 그
+        밖에는 평가의 진행이다."""
+        if not run.judgment.active:
+            return RunProgressResponse.of(run)
+        tally = judgments.get(run.id, JudgmentTally())
+        return RunProgressResponse(measured=tally.judged, total=tally.total)
 
 
 class EvaluationRunsToDeleteResponse(BaseModel):
@@ -87,11 +108,11 @@ class DeletionImpactFields(BaseModel):
             evaluation_blockers=[
                 EvaluationBlockerResponse(
                     run_id=run.id,
-                    kind=EvaluationRunKind.EVALUATION,
+                    kind=EvaluationRunKind.of(run),
                     evaluation_set_name=run.eval_set_name,
                     status=run.status,
                     started_at=run.started_at,
-                    progress=RunProgressResponse.of(run),
+                    progress=RunProgressResponse.of_current(run, impact.judgment_tallies),
                 )
                 for run in impact.blocking
             ],

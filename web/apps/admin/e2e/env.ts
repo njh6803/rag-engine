@@ -23,6 +23,15 @@ export const RERANKER_URL = `http://127.0.0.1:${String(RERANKER_PORT)}`;
 export const RERANKER_MODEL = "BAAI/bge-reranker-v2-m3";
 
 /**
+ * LLM 관련성 판정의 끝점 자리에 세우는 가짜(`tests/support/claude_stub_main.py`)의 포트. 판정 요청은 이 가짜만 받고 진짜
+ * LLM 에는 나가지 않는다. 받은 요청의 수는 `JUDGE_URL` 아래 `/requests/count` 가 낸다. 모델과 키는 가짜 값이다.
+ */
+export const JUDGE_PORT = 8112;
+export const JUDGE_URL = `http://127.0.0.1:${String(JUDGE_PORT)}`;
+export const JUDGE_MODEL = "claude-e2e";
+export const JUDGE_API_KEY = "e2e-judge-key";
+
+/**
  * 스텁이 임베딩 요청마다 기다리는 시간(초). 올린 문서가 "대기"나 "수집 중"으로 보이는 시간을 만들어, 시험이 상태가 성공으로
  * 바뀌는 것을 놓치지 않고 보게 한다. 환경 변수로 스텁에 넘긴다.
  */
