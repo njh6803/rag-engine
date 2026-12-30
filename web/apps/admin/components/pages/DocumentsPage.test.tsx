@@ -221,6 +221,7 @@ describe("문서 줄", () => {
           old_settings: false,
           missing_by_model: false,
           model_changed: false,
+          copy_waiting: null,
         },
         {
           knowledge_base_id: aKnowledgeBaseId("b"),
@@ -232,6 +233,7 @@ describe("문서 줄", () => {
           old_settings: false,
           missing_by_model: false,
           model_changed: false,
+          copy_waiting: null,
         },
       ],
     });

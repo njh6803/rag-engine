@@ -14,6 +14,7 @@ import {
   locationLine,
   searchSentences,
   sizeOf,
+  waitingAlert,
 } from "./documents";
 
 function indexRow(overrides: Partial<DocumentIndex> = {}): DocumentIndex {
@@ -27,6 +28,7 @@ function indexRow(overrides: Partial<DocumentIndex> = {}): DocumentIndex {
     old_settings: false,
     missing_by_model: false,
     model_changed: false,
+    copy_waiting: null,
     ...overrides,
   };
 }
@@ -112,6 +114,7 @@ describe("문서가 든 지식베이스", () => {
           old_settings: false,
           missing_by_model: false,
           model_changed: false,
+          copy_waiting: null,
         },
         {
           knowledge_base_id: A,
@@ -123,6 +126,7 @@ describe("문서가 든 지식베이스", () => {
           old_settings: false,
           missing_by_model: false,
           model_changed: false,
+          copy_waiting: null,
         },
         {
           knowledge_base_id: B,
@@ -134,6 +138,7 @@ describe("문서가 든 지식베이스", () => {
           old_settings: false,
           missing_by_model: false,
           model_changed: false,
+          copy_waiting: null,
         },
       ],
     });
@@ -156,6 +161,7 @@ describe("문서가 든 지식베이스", () => {
           old_settings: false,
           missing_by_model: false,
           model_changed: false,
+          copy_waiting: null,
         },
       ],
     });
@@ -278,6 +284,7 @@ describe("문서 화면의 알림에 적는 검색 여부", () => {
           chunk_count: 0,
           missing_by_model: true,
           model_changed: false,
+          copy_waiting: null,
         }),
         indexRow({ knowledge_base_id: "c", knowledge_base: "전사 지식" }),
       ],
@@ -387,6 +394,7 @@ describe("임베딩 모델이 바뀐 지식베이스", () => {
           knowledge_base: "법무",
           chunk_count: 0,
           model_changed: true,
+          copy_waiting: null,
         }),
         indexRow({
           knowledge_base_id: "b",
@@ -394,6 +402,7 @@ describe("임베딩 모델이 바뀐 지식베이스", () => {
           chunk_count: 0,
           missing_by_model: true,
           model_changed: true,
+          copy_waiting: null,
         }),
         indexRow({ knowledge_base_id: "c", knowledge_base: "전사 지식", chunk_count: 0 }),
       ],
@@ -418,5 +427,39 @@ describe("임베딩 모델이 바뀐 지식베이스", () => {
     expect(searchSentences(documentRow({ notice: "old_settings", indexes }))).toEqual([
       "영업 지원에서는 옛 설정으로 만든 조각으로 계속 검색됩니다. 새 설정으로 조각을 만들면 바뀝니다.",
     ]);
+  });
+});
+
+describe("검색 사본에 반영되기를 기다리는 문서", () => {
+  test.each([
+    ["waiting_unreachable", "Qdrant가 돌아오기를 기다립니다", "그때까지 이 문서는 검색에 나오지"],
+    ["waiting_no_space", "Qdrant에 자리가 나기를 기다립니다", "자리를 늘리면 저절로 마칩니다."],
+    ["waiting_refused", "Qdrant가 다시 받기를 기다립니다", "대시보드의 알림을 확인하세요."],
+  ] as const)("%s 는 까닭마다 제목과 글이 다르다", (notice, title, part) => {
+    const alert = waitingAlert(notice);
+
+    expect(alert?.title).toBe(title);
+    expect(alert?.body).toContain(part);
+  });
+
+  test("기다리지 않는 문서에는 알림이 없고, 기다리는 문서에는 검색 여부의 글을 따로 적지 않는다", () => {
+    expect(waitingAlert(null)).toBeNull();
+    expect(waitingAlert("old_settings")).toBeNull();
+    expect(searchSentences(documentRow({ notice: "waiting_unreachable" }))).toEqual([]);
+  });
+
+  test("사본에 반영되기를 기다리는 버전은 조각이 있어도 반영하는 중이라고 쓴다", () => {
+    expect(indexStatusText(indexRow({ copy_waiting: "queued" }), 3)).toBe(
+      "색인 버전 3에 반영하는 중입니다",
+    );
+    expect(indexStatusText(indexRow({ copy_waiting: "unreachable", old_settings: true }), 3)).toBe(
+      "색인 버전 3에 반영하는 중입니다",
+    );
+  });
+
+  test("조각을 지운 것이 사본에 반영되기를 기다려도 실패한 버전은 반영하는 중이라고 쓰지 않는다", () => {
+    expect(
+      indexStatusText(indexRow({ status: "failed", chunk_count: 0, copy_waiting: "queued" }), 3),
+    ).toBe(indexStatusText(indexRow({ status: "failed", chunk_count: 0 }), 3));
   });
 });

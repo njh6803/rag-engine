@@ -2,7 +2,9 @@
 
 문서 목록이 상태로 거르고 전체 수를 세려면 문서마다 상태를 데이터베이스가 가려야 한다. 같은 규칙을
 파이썬으로 옮긴 것이 `rag_engine.app.admin_queries`의 문서 응답이고, 두 쪽이 같은 값을 내는지는
-`tests/app/test_overall_status.py`의 한 표가 지킨다. 규칙의 원천은 명세 "화면이 쓰는 조회"다.
+`tests/app/test_overall_status.py`의 한 표와, 반영 대기 표시의 규칙은
+`tests/app/test_document_notice.py`의 표가 지킨다. 규칙의 원천은 core 명세 "화면이 쓰는 조회"와
+qdrant-search 명세 "문서의 상태와 한 줄"이다.
 
 볼 버전은 문서의 그룹이 든 지식베이스마다의 현재 버전이고, 현재 버전이 없는 지식베이스는 만드는 중인
 버전이다. 지식베이스마다 만드는 중인 버전이 하나라는 것은 데이터베이스의 제약이 아니라 재색인
@@ -22,6 +24,7 @@ from rag_engine.domain.entities import (
     JobStatus,
     OverallStatus,
 )
+from rag_engine.domain.errors import DOCUMENT_COPY_REASONS
 
 _documents = tables.documents
 _LIVE_STATUSES = frozenset(
@@ -92,6 +95,34 @@ def _has_failed_version() -> sa.ColumnElement[bool]:
     return _has_visible_version(failed)
 
 
+def _has_ingesting_mark() -> sa.ColumnElement[bool]:
+    """볼 버전에 문서를 '수집 중'으로 치는 반영 대기 표시가 있다
+    (`DocumentCopyMark.keeps_document_ingesting`). 문서의 표시를 표시 표에서 찾아 버전과 그룹을
+    잇는다."""
+    marks = tables.search_copy_marks
+    versions = tables.index_versions
+    members = tables.knowledge_base_groups
+    return (
+        sa.select(sa.literal(1))
+        .select_from(
+            marks.join(versions, versions.c.id == marks.c.index_version_id).join(
+                members, members.c.knowledge_base_id == versions.c.knowledge_base_id
+            )
+        )
+        .where(
+            marks.c.document_id == _documents.c.id,
+            members.c.group_id == _documents.c.group_id,
+            is_visible_version(),
+            sa.or_(
+                marks.c.left_by_chunk_change,
+                marks.c.failure_code.in_(sorted(reason.value for reason in DOCUMENT_COPY_REASONS)),
+            ),
+        )
+        .correlate(_documents)
+        .exists()
+    )
+
+
 def _has_running_job() -> sa.ColumnElement[bool]:
     return sa.exists().where(
         tables.jobs.c.document_id == _documents.c.id,
@@ -127,7 +158,13 @@ def overall_status_condition(status: OverallStatus) -> sa.ColumnElement[bool]:
                 _is_live(),
                 sa.or_(
                     sa.and_(row_status == DocumentStatus.RECEIVED.value, _has_running_job()),
-                    sa.and_(row_status == DocumentStatus.PARSED.value, _has_unfinished_version()),
+                    sa.and_(
+                        row_status == DocumentStatus.PARSED.value,
+                        sa.or_(
+                            _has_unfinished_version(),
+                            sa.and_(~_has_failed_version(), _has_ingesting_mark()),
+                        ),
+                    ),
                 ),
             )
         case OverallStatus.FAILED:
@@ -149,6 +186,7 @@ def overall_status_condition(status: OverallStatus) -> sa.ColumnElement[bool]:
                 _has_visible_version(sa.true()),
                 ~_has_unfinished_version(),
                 ~_has_failed_version(),
+                ~_has_ingesting_mark(),
             )
         case OverallStatus.NO_KNOWLEDGE_BASE:
             return sa.and_(
