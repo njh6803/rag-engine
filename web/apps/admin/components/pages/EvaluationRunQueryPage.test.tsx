@@ -238,6 +238,18 @@ describe("조각별 보기", () => {
     expect(table.textContent).toContain(RUNNER_UP.text ?? "");
   });
 
+  test("펼친 글을 누르거나 선택해도 접히지 않고, 줄의 빈 곳은 펼치고 접는다", async () => {
+    open();
+    await title(MISSED.query);
+    await userEvent.click(views().getByRole("button", { name: "조각별" }));
+    const table = screen.getByRole("table", { name: "단계마다 조각의 순위와 점수" });
+    await userEvent.click(within(table).getByText(EVIDENCE.text ?? ""));
+    expect(table.textContent).toContain(EVIDENCE.text ?? "");
+    const row = within(table).getAllByRole("row")[1];
+    await userEvent.click(within(row ?? table).getByText("8위"));
+    expect(table.textContent).not.toContain(EVIDENCE.text ?? "");
+  });
+
   test("다른 단계에만 있던 조각은 단추를 눌러야 보인다", async () => {
     const elsewhere = aRunHit("보안 서약서", { stages: places({ keyword: 8 }) });
     open({ ...MISSED, hits: [...MISSED.hits, elsewhere] });
@@ -338,20 +350,44 @@ describe("좁은 화면", () => {
     expect(text()).not.toContain("문서와 글귀:");
   });
 
-  test.each([375, 1280])(
-    "어느 단계의 위쪽 10개에도 없는 기대 근거 조각의 글도 단계를 골라 보는 화면에서 보인다(폭 %i)",
-    async (width) => {
-      setViewportWidth(width);
-      localStorage.setItem("rag-engine.evaluation-query-view", "side");
-      const beyond = { ...EVIDENCE, stages: places({ vector: 15 }) };
-      open({ ...MISSED, miss_cause: "lost_in_fusion", hits: [beyond, WINNER] });
-      // 폭 375 에는 "목록 옆" 이 없어 단계별이고, 넓은 폭은 "목록 옆" 판이다.
-      const group = width === 375 ? "list" : "group";
-      const found = await screen.findByRole(group, { name: "기대 근거가 든 조각" });
-      expect(found.textContent).toContain(EVIDENCE.text ?? "");
-      expect(found.textContent).toContain("2026 출장 규정.docx");
-    },
-  );
+  // 근거가 둘이고 하나는 위쪽에 있어도, 어느 단계의 위쪽에도 없는 다른 근거 조각의 글을 볼 길이 있어야 한다.
+  const ELSEWHERE = aRunHit("별표 상한", {
+    text: "별표 2의 직급별 상한은 다음과 같다.",
+    stages: places({ vector: 40, fused: 35 }),
+    matched_evidence: [1],
+  });
+  const BEYOND = { ...EVIDENCE, stages: places({ vector: 23 }) };
+
+  test("좁은 화면의 단계별은 위쪽 10개에 없는 기대 근거 조각을 모두 10위 밖으로 보인다", async () => {
+    setViewportWidth(375);
+    open({ ...MISSED, miss_cause: "lost_in_fusion", hits: [BEYOND, ELSEWHERE, WINNER] });
+    await screen.findByRole("list", { name: "기대 근거가 든 조각" });
+    // 벡터 검색에는 23위, 40위라는 실제 순위가 있다. 그 단계를 골라도 "10위 밖"이다.
+    const stages = within(screen.getByRole("group", { name: "단계" }));
+    await userEvent.click(stages.getByRole("button", { name: /벡터/ }));
+    const found = screen.getByRole("list", { name: "기대 근거가 든 조각" });
+    expect(within(found).getAllByRole("listitem")).toHaveLength(2);
+    expect(found.textContent).toContain(EVIDENCE.text ?? "");
+    expect(found.textContent).toContain(ELSEWHERE.text ?? "");
+    expect(found.textContent).toContain("10위 밖");
+    expect(found.textContent).not.toContain("23위");
+  });
+
+  test("목록 옆 판은 위쪽 10개에 없는 기대 근거 조각을 모두 보인다", async () => {
+    localStorage.setItem("rag-engine.evaluation-query-view", "side");
+    open({ ...MISSED, hits: [EVIDENCE, ELSEWHERE, WINNER] });
+    const found = await screen.findByRole("group", { name: "기대 근거가 든 조각" });
+    expect(found.textContent).toContain(ELSEWHERE.text ?? "");
+    expect(found.textContent).not.toContain(EVIDENCE.text ?? "");
+  });
+
+  test("넓은 화면의 단계별은 위쪽 10개에 없는 다른 기대 근거 조각의 글도 함께 보인다", async () => {
+    open({ ...MISSED, hits: [EVIDENCE, ELSEWHERE, WINNER] });
+    await title(MISSED.query);
+    const panels = screen.getAllByRole("group", { name: "기대 근거가 든 조각" });
+    expect(panels).toHaveLength(2);
+    expect(panels[1]?.textContent).toContain(ELSEWHERE.text ?? "");
+  });
 });
 
 test("목록 옆의 판은 접어 둔 순위를 단추로 펼친다", async () => {

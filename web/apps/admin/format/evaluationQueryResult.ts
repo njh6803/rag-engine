@@ -80,10 +80,10 @@ export function pieceRows(
   return { rows: [...evidence, ...top], others };
 }
 
-/** 견줄 기대 근거 조각. 뒤 단계에서 순위가 높은 것을 고른다. 없으면 null 이다. */
-export function mainEvidenceHit(hits: readonly RunHit[], rerank: boolean): RunHit | null {
+/** 기대 근거가 든 조각을 뒤 단계에서 순위가 높은 것부터. */
+function evidenceHits(hits: readonly RunHit[], rerank: boolean): readonly RunHit[] {
   const stages = [...measuredStages(rerank)].reverse();
-  const sorted = hits.filter(isEvidenceHit).sort((left, right) => {
+  return hits.filter(isEvidenceHit).sort((left, right) => {
     for (const stage of stages) {
       const difference = placeOf(left, stage) - placeOf(right, stage);
       if (difference !== 0) {
@@ -92,16 +92,22 @@ export function mainEvidenceHit(hits: readonly RunHit[], rerank: boolean): RunHi
     }
     return 0;
   });
-  return sorted[0] ?? null;
+}
+
+/** 견줄 기대 근거 조각. 뒤 단계에서 순위가 높은 것을 고른다. 없으면 null 이다. */
+export function mainEvidenceHit(hits: readonly RunHit[], rerank: boolean): RunHit | null {
+  return evidenceHits(hits, rerank)[0] ?? null;
 }
 
 /**
- * 어느 단계의 위쪽 10개에도 없는 기대 근거 조각. 단계를 골라 보는 화면에서 글을 볼 길이 없어 따로 보인다. 그런 것이 아니면
- * null 이다.
+ * 어느 단계의 위쪽 10개에도 없는 기대 근거 조각 모두. 단계마다의 위쪽을 보이는 화면에서는 글을 볼 길이 없어 따로 보인다.
+ * 기대 근거가 둘 이상이면 하나가 위쪽에 있어도 나머지가 여기 들 수 있다.
  */
-export function evidenceBeyondTop(hits: readonly RunHit[], rerank: boolean): RunHit | null {
-  const ranked = measuredStages(rerank).some((stage) => evidenceRank(hits, stage) !== null);
-  return ranked ? null : mainEvidenceHit(hits, rerank);
+export function evidenceBeyondTop(hits: readonly RunHit[], rerank: boolean): readonly RunHit[] {
+  const stages = measuredStages(rerank);
+  return evidenceHits(hits, rerank).filter((hit) =>
+    stages.every((stage) => rankIn(hit, stage) === null),
+  );
 }
 
 const SCORE_DIGITS: Record<MeasuredStage, number> = {

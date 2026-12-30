@@ -249,20 +249,21 @@ function PanelStages({
       <div role="tabpanel" aria-labelledby={tabIdOf(stage)}>
         <PanelHits key={stage} query={query} stage={stage} />
       </div>
-      {beyond === null ? null : (
+      {beyond.map((hit) => (
         <div
+          key={query.hits.indexOf(hit)}
           role="group"
           aria-label="기대 근거가 든 조각"
           className="flex min-w-0 flex-col gap-1 rounded-m border border-accent bg-bg p-3"
         >
           <span className="text-small text-text-muted">기대 근거가 든 조각, 10위 밖</span>
           <span className="self-start">
-            <DocumentName hit={beyond} />
+            <DocumentName hit={hit} />
           </span>
-          <SectionPath hit={beyond} />
-          <HitText hit={beyond} small />
+          <SectionPath hit={hit} />
+          <HitText hit={hit} small />
         </div>
-      )}
+      ))}
     </div>
   );
 }

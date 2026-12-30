@@ -11,6 +11,7 @@ import {
   isEvidenceHit,
   mainEvidenceHit,
   measuredStages,
+  rankIn,
   scoreText,
   SHORT_STAGE,
   stageTop,
@@ -45,10 +46,11 @@ function scoreOf(hit: RunHit, stage: MeasuredStage): string {
   return place === undefined ? "" : scoreText(stage, place.score);
 }
 
+/** 그 단계의 순위. 위쪽 10개 밖이면 "10위 밖"이다. */
 function Rank({ hit, stage }: { readonly hit: RunHit; readonly stage: MeasuredStage }) {
   return (
-    <span className="font-mono text-mono font-medium">
-      {rankText(hit.stages[stage]?.rank ?? null)}
+    <span className="whitespace-nowrap font-mono text-mono font-medium">
+      {rankText(rankIn(hit, stage))}
     </span>
   );
 }
@@ -146,6 +148,8 @@ export function StageColumns({ query, hits, rerank }: QueryHitsProps) {
   const [chosen, setChosen] = useState<Chosen | null>(() => firstChoice(hits, rerank));
   const evidence = mainEvidenceHit(hits, rerank);
   const compared = chosen === null ? undefined : hits[chosen.index];
+  // 위에 보이는 조각 말고도, 어느 단계의 위쪽에도 없는 기대 근거 조각은 여기서만 글을 볼 수 있다.
+  const beyond = evidenceBeyondTop(hits, rerank).filter((hit) => hit !== evidence);
   return (
     <>
       <section aria-labelledby={titleId} className="flex flex-col gap-3">
@@ -176,7 +180,7 @@ export function StageColumns({ query, hits, rerank }: QueryHitsProps) {
         <h2 id={textId} className="m-0 text-body font-semibold">
           조각의 글
         </h2>
-        <div className="flex flex-col gap-6 @split:flex-row @split:items-start">
+        <div className="grid gap-6 @split:grid-cols-2 @split:items-start">
           <TextPanel
             title="기대 근거가 든 조각"
             hit={hasNoMatchingChunk(query) ? null : evidence}
@@ -187,6 +191,9 @@ export function StageColumns({ query, hits, rerank }: QueryHitsProps) {
               hit={compared}
             />
           )}
+          {beyond.map((hit) => (
+            <TextPanel key={hits.indexOf(hit)} title="기대 근거가 든 조각" hit={hit} />
+          ))}
         </div>
       </section>
     </>
@@ -304,9 +311,11 @@ export function StageList({ query, hits, rerank }: QueryHitsProps) {
           />
         ))}
       </ol>
-      {beyond === null ? null : (
-        <ul aria-label="기대 근거가 든 조각" className="m-0 flex list-none flex-col p-0">
-          <HitRow hit={beyond} stage={stage} initiallyOpen />
+      {beyond.length === 0 ? null : (
+        <ul aria-label="기대 근거가 든 조각" className="m-0 flex list-none flex-col gap-2 p-0">
+          {beyond.map((hit) => (
+            <HitRow key={hits.indexOf(hit)} hit={hit} stage={stage} initiallyOpen />
+          ))}
         </ul>
       )}
     </section>

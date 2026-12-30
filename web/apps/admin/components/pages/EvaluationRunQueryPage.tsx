@@ -74,10 +74,16 @@ function QueryNotFound({ runId }: { readonly runId: string }) {
   );
 }
 
-/** 주소의 목록. 질의 목록 탭이 아니면 그 질의의 결과로 정한다. */
-function listOf(shown: ResultAddress, query: RunQueryDetail): ResultAddress {
+/**
+ * 옮겨 다닐 목록. 주소의 탭이 "놓친 질의"나 "모든 질의"면 그것이라 질의를 읽기 전에 정해진다. 아니면 그 질의의 결과로 정하고,
+ * 질의를 아직 읽지 못했으면 null 이다.
+ */
+function listOf(shown: ResultAddress, query: RunQueryDetail | undefined): ResultAddress | null {
   if (shown.tab === "miss" || shown.tab === "all") {
     return shown;
+  }
+  if (query === undefined) {
+    return null;
   }
   return { tab: query.outcome === "missed" ? "miss" : "all", filter: NO_RUN_FILTER };
 }
@@ -94,7 +100,7 @@ function Content({ runId, queryId }: { readonly runId: string; readonly queryId:
   const [chosen, choose] = useQueryView();
   const wide = useWideScreen();
   const query = detail.data;
-  const address = query === undefined ? null : listOf(shown, query);
+  const address = listOf(shown, query);
   const list = useAllRunQueries(runId, address === null ? null : runQueryFilterOf(address));
 
   if (codeOf(run.failure) === "evaluation_run_not_found") {

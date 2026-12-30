@@ -163,14 +163,14 @@ new = '''  const open = [...rows, ...(other === undefined ? [] : [other])];'''
 [[mutation]]
 name = "위쪽 10개 밖의 기대 근거 조각을 따로 보이지 않는다"
 runner = "vitest"
-tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "어느 단계의 위쪽 10개에도 없는"]
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "목록 옆 판은 위쪽 10개에 없는"]
 expect = "red"
 expect_output = ["Unable to find role="]
 
 [[mutation.edit]]
 file = "web/apps/admin/format/evaluationQueryResult.ts"
-old = '''  return ranked ? null : mainEvidenceHit(hits, rerank);'''
-new = '''  return ranked ? null : null;'''
+old = '''    stages.every((stage) => rankIn(hit, stage) === null),'''
+new = '''    stages.every(() => false),'''
 
 [[mutation]]
 name = "좁은 조각별 보기가 둘째 카드도 펼친다"
@@ -195,3 +195,39 @@ expect_output = ["not to contain"]
 file = "web/apps/admin/components/organisms/EvaluationQuerySide.tsx"
 old = '''index < 2 ||'''
 new = '''index < 10 ||'''
+
+[[mutation]]
+name = "10위 밖의 기대 근거 줄에 실제 순위를 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "모두 10위 밖으로 보인다"]
+expect = "red"
+expect_output = ["to contain '10위 밖'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryStages.tsx"
+old = '''      {rankText(rankIn(hit, stage))}'''
+new = '''      {rankText(hit.stages[stage]?.rank ?? null)}'''
+
+[[mutation]]
+name = "펼친 글을 누르면 접힌다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "펼친 글을 누르거나 선택해도"]
+expect = "red"
+expect_output = ["to contain"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryPieces.tsx"
+old = '''event.target.closest("a, button, p") === null'''
+new = '''event.target.closest("a, button") === null'''
+
+[[mutation]]
+name = "넓은 단계별이 다른 기대 근거 조각을 빠뜨린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "다른 기대 근거 조각의 글도 함께 보인다"]
+expect = "red"
+expect_output = ["to have a length of 2"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryStages.tsx"
+old = '''  const beyond = evidenceBeyondTop(hits, rerank).filter((hit) => hit !== evidence);'''
+new = '''  const beyond = evidenceBeyondTop(hits, rerank).filter(() => false);'''

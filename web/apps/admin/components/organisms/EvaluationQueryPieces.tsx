@@ -110,9 +110,9 @@ function PieceHead({ hit }: { readonly hit: RunHit }) {
   );
 }
 
-/** 줄의 빈 곳을 눌러도 글을 펼친다. 줄 안의 링크와 단추는 제 일을 한다. */
+/** 줄의 빈 곳을 눌러도 글을 펼친다. 줄 안의 링크와 단추는 제 일을 하고, 글은 눌러 골라 복사할 수 있게 둔다. */
 function onRow(event: MouseEvent<HTMLTableRowElement>, toggle: () => void): void {
-  if (event.target instanceof Element && event.target.closest("a, button") === null) {
+  if (event.target instanceof Element && event.target.closest("a, button, p") === null) {
     toggle();
   }
 }
