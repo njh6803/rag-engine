@@ -21,7 +21,7 @@ _MAX_OVERFLOW: Final = 10
 
 def create_engine(database_url: str, *, at_least_connections: int = 0) -> AsyncEngine:
     """동시에 쥘 수 있는 연결의 상한은 기본 15이고, `at_least_connections`가 그보다 크면 그 값까지
-    넓힌다. 동시 처리하는 작업자가 슬롯마다 연결을 둘까지 쥐는 것을 풀이 받쳐야 한다."""
+    넓힌다. 동시 처리하는 작업자가 슬롯과 반영 반복에서 함께 쥐는 연결을 풀이 받쳐야 한다."""
     return create_async_engine(
         async_database_url(database_url),
         hide_parameters=True,

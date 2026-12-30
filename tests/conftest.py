@@ -47,10 +47,11 @@ import uvicorn
 from psycopg import sql
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.harness import LogCapture, RunningServer, replace_database
+from tests.support.copy_world import CopyWorld
 from tests.support.lock_order import require_lock_order, watch_lock_order
 from tests.support.pipeline import Pipeline, build_pipeline
 from tests.support.round_trip import RoundTrip, wire_stubs
-from tests.support.search_copy import drop_own_collections
+from tests.support.search_copy import FaultySearchCopy, drop_own_collections
 from tools.run_checks import (
     TEST_DATABASE_ENV,
     TEST_QDRANT_API_KEY_ENV,
@@ -268,6 +269,15 @@ async def pipeline(engine: AsyncEngine, tmp_path: Path) -> AsyncIterator[Pipelin
         yield built
     finally:
         await built.pool.aclose()
+
+
+@pytest.fixture
+def copy_world(pipeline: Pipeline, make_search_copy: Callable[..., QdrantSearchCopy]) -> CopyWorld:
+    """`pipeline`에 진짜 Qdrant의 검색 사본을 더한 세계(`tests/support/copy_world.py`)."""
+    database_name = pipeline.engine.url.database
+    assert database_name is not None
+    qdrant = make_search_copy(database_name)
+    return CopyWorld(pipeline, qdrant, FaultySearchCopy(qdrant))
 
 
 @pytest.fixture(scope="session")

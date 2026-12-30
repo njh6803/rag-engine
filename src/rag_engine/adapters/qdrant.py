@@ -120,6 +120,12 @@ class _ScrollAnswer(BaseModel):
     result: _Page
 
 
+def collection_prefix(database_name: str) -> str:
+    """데이터베이스 하나의 컬렉션 이름 앞머리."""
+    digest = hashlib.sha256(database_name.encode()).hexdigest()
+    return f"rag_{digest[:8]}_"
+
+
 class QdrantSearchCopy:
     """`database_name`은 컬렉션 이름의 앞머리를 정한다. 이름이 다른 데이터베이스는 서로의 컬렉션을
     보지도 지우지도 않는다."""
@@ -147,9 +153,13 @@ class QdrantSearchCopy:
             verify=httpx.create_ssl_context(),
             follow_redirects=False,
         )
-        digest = hashlib.sha256(database_name.encode()).hexdigest()
-        self._prefix = f"rag_{digest[:8]}_"
+        self._prefix = collection_prefix(database_name)
         self._scroll_page_size = scroll_page_size
+
+    @property
+    def collection_prefix(self) -> str:
+        """이 설치의 컬렉션 이름 앞머리."""
+        return self._prefix
 
     async def aclose(self) -> None:
         await self._client.aclose()
