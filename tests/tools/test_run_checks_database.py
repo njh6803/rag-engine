@@ -241,14 +241,14 @@ def test_CI_의_python_잡은_pytest_를_작업자_여럿으로_나눠_돌린다
 
 # 잡마다 이미 본 시간으로 세운 합(초)이다. 한 실행에서 함께 본 값이 아니라 구간마다의 최댓값을 더한
 # 어림이다. 잡과 스텝의 시작·끝 시각을 `gh api` 로 읽어 손으로 본 값이다.
-# - python(제한이 15분일 때 그 제한에 걸려 취소된 실행들): pytest 앞의 준비 스텝 160초, 끊길 때까지
-#   pytest 스텝이 돈 시간 843초(끝나기 전에 끊겨 끝까지 도는 시간은 이보다 길다), 뒤의 스텝과 마무리
-#   19초. 표는 `.scratch/harness/issues/ci-python-job-timeout-margin.md` 에 있다.
+# - python(제한이 25분일 때의 실행 400개): pytest 앞의 준비 스텝 254초, 제한에 걸려 끊길 때까지
+#   pytest 스텝이 돈 시간 1425초(끝나기 전에 끊겨 끝까지 도는 시간은 이보다 길다), 뒤의 스텝과
+#   마무리 23초. 표는 `.scratch/harness/issues/ci-python-job-timeout-over-25m.md` 에 있다.
 # - visual(제한이 20분일 때의 실행 300개에서 끝까지 돈 스텝들): 준비 스텝 232초, 사진 비교 1091초,
 #   스토리 시험 94초, 마무리 35초. 표는 `.scratch/harness/issues/ci-visual-job-timeout-margin.md` 에
 #   있다.
 JOB_SEEN_SECONDS = {
-    "python": 160 + 843 + 19,
+    "python": 254 + 1425 + 23,
     "visual": 232 + 1091 + 94 + 35,
 }
 
