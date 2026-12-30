@@ -52,3 +52,4 @@ PR을 열기 전 푸시에서 `hook_push_behind_main`이 뒤처짐을 알렸고,
 - 사용자에게 두 결정을 알리고 다시 물었고 40분을 골랐다.
 - 충돌 다섯 파일 가운데 문서 셋은 40분을 남겼고, `ci.yml` 주석과 시험 설명은 두 경위를 담아 다시 썼다.
 - 푸시는 사용자의 답을 기다리기 전에 `PUSH_BEHIND_OK=1`로 한 번 했다. 열린 PR이 없어 CI가 돌지 않고, 커밋을 컨테이너 밖에 남기려는 것이었다.
+- 둘째로 합친 PR 339는 겹치는 파일이 없었다. 그 PR이 새로 쓴 대기열 `python-job-timeout-margin-again`(1회차)은 이 티켓이 고치는 일이라 여기서 닫았다. 충돌 없는 합치기라 pre-commit이 돌지 않아, 손으로 `ruff check`, `ruff format --check`, `pyright`, `lint-imports`와 관련 시험만 돌렸다. 전체 pytest는 PR의 CI가 돈다.

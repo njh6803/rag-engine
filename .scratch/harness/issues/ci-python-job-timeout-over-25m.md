@@ -30,7 +30,7 @@
 
 **함께 고치는 대기 도구.** CI 결과를 기다리는 `tools/wait_ci.py`는 기본 30분이 지나면 남은 검사가 있어도 시간 초과로 끝난다. 새 제한 40분보다 짧아 느린 실행을 먼저 포기하므로 기본값을 50분으로 올린다. `visual`(35분)은 전부터 30분을 넘었다. 그 도구를 백그라운드로 띄우는 셸 도구의 기본 제한도 30분이라(이 세션의 도구 설명에서 읽었다) `next-session`의 `merge.md`에 `timeout`을 3600000으로 주라고 적는다. PR 직전 `bug-perf-review`가 짚었다.
 
-**대기열:** python-job-timeout-thin-margin
+**대기열:** python-job-timeout-thin-margin, python-job-timeout-margin-again
 
 **Status:** done
 
