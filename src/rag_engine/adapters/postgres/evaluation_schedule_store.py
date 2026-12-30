@@ -1,5 +1,5 @@
 """`EvaluationScheduleStore` 어댑터. 평가 일정의 표(`eval_schedules`)다(eval-screen 명세 "일정과
-알림"). 판정을 걸지(`judge`) 칸은 판정을 짓는 티켓이 쓴다.
+알림").
 """
 
 from collections.abc import Collection, Mapping
@@ -32,12 +32,14 @@ def _schedule(row: sa.RowMapping) -> EvaluationSchedule:
         drop_threshold=row["drop_threshold"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        judge=row["judge"],
     )
 
 
 def _changeable(schedule: EvaluationSchedule) -> Mapping[str, object]:
     return {
         "rerank": schedule.rerank,
+        "judge": schedule.judge,
         "schedule": schedule.schedule,
         "enabled": schedule.enabled,
         "next_run_at": schedule.next_run_at,

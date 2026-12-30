@@ -26,8 +26,11 @@ export function aGroupId(name: string): string {
 }
 
 /** 이름에서 정한 UUID. 평가 세트와 그 안의 질의, 기대 근거의 문서에 쓴다(`kind` 로 가른다). */
-export function anEvaluationId(kind: "set" | "query" | "document", name: string): string {
-  const block = { set: "8002", query: "8003", document: "8004" }[kind];
+export function anEvaluationId(
+  kind: "set" | "query" | "document" | "run" | "index",
+  name: string,
+): string {
+  const block = { set: "8002", query: "8003", document: "8004", run: "8005", index: "8006" }[kind];
   return `0190f2c1-0000-7000-${block}-${twelveHex(`${kind}:${name}`)}`;
 }
 

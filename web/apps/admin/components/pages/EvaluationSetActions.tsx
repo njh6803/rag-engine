@@ -3,14 +3,16 @@
 // 평가 세트의 생성, 이름과 설명의 수정, 삭제의 흐름(eval-screen 티켓 07). 목록 화면과 세트 화면이 함께 쓴다. 쓰기 요청은 창마다
 // 하나씩 보내고, 실패는 창 안에 보인다.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createEvaluationSet,
   deleteEvaluationSet,
   type EvaluationSet,
+  readEvaluationSet,
   type SetFields,
   updateEvaluationSet,
 } from "../../api/evaluations";
+import { RequestFailure } from "../../api/failure";
 import { goTo } from "../../api/session";
 import { setCheck, setIssuesOf, type SetIssues } from "../../format/evaluationForms";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
@@ -18,6 +20,7 @@ import {
   EvaluationSetDeleteDialog,
   EvaluationSetFormDialog,
 } from "../organisms/EvaluationSetDialogs";
+import { useDeletionBlock } from "./useDeletionBlock";
 
 const EMPTY: SetFields = { name: "", description: "" };
 
@@ -132,16 +135,45 @@ interface RemoveProps {
   readonly name: string;
   readonly queryCount: number;
   readonly onDeleted: () => void;
+  /** 창을 연 사이 다른 곳에서 삭제됐다. 뒤 화면이 다시 읽게 한다. 다시 그려도 바뀌지 않는 함수를 넘긴다. */
+  readonly onGone?: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
-export function EvaluationSetRemove({ id, name, queryCount, onDeleted, onClose }: RemoveProps) {
+export function EvaluationSetRemove({
+  id,
+  name,
+  queryCount,
+  onDeleted,
+  onGone,
+  onClose,
+}: RemoveProps) {
   const action = useEvaluationAction();
+  const { facts, blocked, confirm } = useDeletionBlock(
+    "set",
+    id,
+    () => readEvaluationSet(id),
+    action.reset,
+  );
+  const error = facts.failure?.error;
+  const readFailure = error instanceof RequestFailure ? error : null;
+  const gone = readFailure?.problem?.code === "evaluation_set_not_found";
+  useEffect(() => {
+    if (gone) {
+      onGone?.();
+    }
+  }, [gone, onGone]);
+  if (confirm !== null) {
+    return confirm;
+  }
   return (
     <EvaluationSetDeleteDialog
       id={id}
       name={name}
       queryCount={queryCount}
+      runs={facts.data?.evaluation_runs_to_delete ?? null}
+      blocked={blocked}
+      readFailure={readFailure}
       pending={action.pending}
       failure={action.failure}
       onConfirm={() => {
@@ -153,7 +185,10 @@ export function EvaluationSetRemove({ id, name, queryCount, onDeleted, onClose }
           .then((result) => {
             if ("value" in result) {
               onDeleted();
+              return;
             }
+            // 그사이 평가가 시작됐을 수 있다. 막는 평가를 다시 읽는다.
+            facts.refresh();
           });
       }}
       onClose={onClose}

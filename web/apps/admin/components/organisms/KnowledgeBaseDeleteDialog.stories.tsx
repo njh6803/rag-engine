@@ -12,7 +12,17 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     knowledgeBaseName: "영업 지원",
-    facts: { chunks: 6210, readerTokens: 1, version: "1", groupNames: ["영업 자료", "법무"] },
+    facts: {
+      chunks: 6210,
+      readerTokens: 1,
+      version: "1",
+      groupNames: ["영업 자료", "법무"],
+      evaluationRuns: {
+        count: 14,
+        baseline_count: 1,
+        baseline_started_at: new Date(2026, 11, 10, 11, 30).toISOString(),
+      },
+    },
     pending: false,
     alert: null,
     onSubmit: fn(),
@@ -30,12 +40,33 @@ export const DeleteKnowledgeBase: Story = {
     await expect(dialog.getByText("영업 지원 지식베이스를 삭제합니다")).toBeTruthy();
     await expect(dialog.getByText("6,210")).toBeTruthy();
     await expect(
-      dialog.getByText("지식베이스와 그 조각을 바로 지웁니다. 되돌릴 수 없습니다."),
+      dialog.getByText(
+        "지식베이스와 그 조각, 이 지식베이스로 돌린 평가 실행과 일정을 바로 삭제합니다. 되돌릴 수 없습니다.",
+      ),
     ).toBeTruthy();
+    await expect(dialog.getByText("14건, 기준 실행 12-10 11:30 포함")).toBeTruthy();
     await expect(dialog.getByRole("button", { name: "취소" })).toBeTruthy();
     await expect(
       dialog.getByRole("button", { name: "지식베이스 삭제" }).hasAttribute("disabled"),
     ).toBe(false);
+  },
+};
+
+/** 도는 평가가 있어 삭제할 수 없다(그려 둔 보드 kb-delete-busy). */
+export const Busy: Story = {
+  args: {
+    blocked: {
+      title: "도는 평가가 있어 삭제할 수 없습니다",
+      body: "영업 문의 질의의 평가가 84건 중 31건까지 돌았습니다. 먼저 취소한 뒤 삭제하세요.",
+      onCancel: fn(),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = within(canvasElement);
+    await expect(dialog.getByRole("button", { name: "평가 취소" })).toBeTruthy();
+    await expect(
+      dialog.getByRole("button", { name: "지식베이스 삭제" }).hasAttribute("disabled"),
+    ).toBe(true);
   },
 };
 

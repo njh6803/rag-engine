@@ -27,6 +27,7 @@ from tests.support.login_world import (
 from rag_engine.adapters.postgres.engine import create_engine, run_in_selector_loop
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.domain.evaluation_runs import RunStatus
+from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.operators import OperatorTier
 
 ADMIN: Final = "/api/v1/admin"
@@ -260,3 +261,58 @@ def test_한쪽만_잰_단계나_없는_실행은_견주지_않는다(world: Wor
     assert one_side.json()["errors"][0]["loc"] == ["query", "stage"]
     assert _code(unknown) == (422, "validation_error")
     assert _code(missing) == (404, "evaluation_run_not_found")
+
+
+def test_끝난_실행은_떨어진_곳마다의_수와_질의마다의_단계별_순위를_낸다(world: World) -> None:
+    set_id = _set(world)
+    run_id = _run(
+        world,
+        set_id,
+        (
+            Seeded("찾음", 2),
+            Seeded("합칠 때", None, ranks={"vector": 3}, miss_cause=MissCause.LOST_IN_FUSION),
+            Seeded("후보 밖", None, miss_cause=MissCause.NOT_IN_CANDIDATES),
+            Seeded("후보 밖 둘", None, miss_cause=MissCause.NOT_IN_CANDIDATES),
+            Seeded("평가 불가", unevaluable=True),
+        ),
+    )
+
+    detail = _body(_call(world, "GET", f"{RUNS}/{run_id}"))
+    listed = OBJECTS.validate_python(
+        _body(_call(world, "GET", f"{RUNS}/{run_id}/queries"))["evaluation_run_queries"]
+    )
+
+    assert detail["missed_by_cause"] == {"lost_in_fusion": 1, "not_in_candidates": 2}
+    assert [item["first_ranks"] for item in listed] == [
+        {"vector": 2, "keyword": 2, "fused": 2},
+        {"vector": 3, "keyword": None, "fused": None},
+        {"vector": None, "keyword": None, "fused": None},
+        {"vector": None, "keyword": None, "fused": None},
+        {},
+    ]
+
+
+def test_끝나지_않은_실행은_떨어진_곳의_수가_비어_있다(world: World) -> None:
+    set_id = _set(world)
+    queued = _run(world, set_id, (Seeded("가", 1),), status=RunStatus.QUEUED)
+
+    detail = _body(_call(world, "GET", f"{RUNS}/{queued}"))
+
+    assert (detail["missed_by_cause"], detail["document_only_evidence_count"]) == ({}, 0)
+
+
+def test_끝난_실행은_사본에_쓰인_꼬리표를_모두_낸다(world: World) -> None:
+    set_id = _set(world)
+    run_id = _run(
+        world,
+        set_id,
+        (
+            Seeded("가", 1, tags=("휴가", "계약")),
+            Seeded("나", 2, tags=("계약",)),
+            Seeded("다", unevaluable=True, tags=("평가 불가에만",)),
+        ),
+    )
+
+    detail = _body(_call(world, "GET", f"{RUNS}/{run_id}"))
+
+    assert detail["query_tags"] == ["계약", "평가 불가에만", "휴가"]

@@ -259,8 +259,8 @@ class EvaluationOptionsResponse(BaseModel):
     max_queries: int = Field(description="평가 세트 하나의 질의 수 상한")
     retention_days: int = Field(description="평가 실행을 보관하는 날수")
     reranker_installed: bool = Field(description="설치에 리랭커 서버가 있는지")
-    running_evaluations: int = Field(description="설치 전체에서 지금 도는 평가의 수")
-    waiting_evaluations: int = Field(description="설치 전체에서 기다리는 평가의 수")
+    running_evaluations: int = Field(description="설치 전체에서 지금 도는 평가와 판정의 수")
+    waiting_evaluations: int = Field(description="설치 전체에서 기다리는 평가와 판정의 수")
     judge_configured: bool = Field(
         description="관련성을 판정할 LLM이 설정됐는지. 주소와 모델과 키가 모두 있어야 참이다"
     )

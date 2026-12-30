@@ -17,3 +17,7 @@
 - [ ] `docs/constitution/tech.md`의 화면 줄에 Recharts와 `react-is`의 버전과 라이선스를 적는다(ADR 0036 Consequences).
 - [ ] 계약 파일을 고쳤으면 화면의 API 코드를 같은 커밋에서 다시 만든다(`.claude/rules/server.md`).
 - [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+
+## Comments
+
+- 13이 남긴 것(2026-12-30). 첫 화면의 "기준 실행이 없습니다"와 "기준으로 정하기"는 그래프 칸이 아직 없어 "최근 평가" 칸에 있다(`EvaluationResultsView.tsx`의 `Recent`). 그래프 칸을 더할 때 그림 `eval`대로 옮길지 정한다.

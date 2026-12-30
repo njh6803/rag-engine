@@ -1,0 +1,246 @@
+# eval-screen 13(화면에서 평가를 시작하고 진행을 지켜본다)의 변이. 구현 뒤에 쓴 삭제 창 시험과, 구현 전의 빨강이 모듈 없음이었던
+# 화면의 핵심 동작(시작 창의 처음 값, 취소의 확인, 다시 시작이 채우는 값, 읽는 간격, 기준 정하기)과 리뷰가 잡은 결함(늦게 온 응답, 다시 읽기의
+# 실패를 포함한다)을 겨눈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/start_and_progress_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-pages"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "삭제를 막는 평가가 있어도 평가 세트를 삭제할 수 있다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "삭제를 누를 수 없고, 확인한 뒤"]
+expect = "red"
+expect_output = ["to have property \"disabled\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSetDialogs.tsx"
+old = '''            disabled={runs === null || blocked !== null}'''
+new = '''            disabled={runs === null}'''
+
+[[mutation]]
+name = "삭제를 막는 평가가 있어도 지식베이스를 삭제할 수 있다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "평가 세트를 적어 알리고"]
+expect = "red"
+expect_output = ["to have property \"disabled\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/KnowledgeBaseDeleteDialog.tsx"
+old = '''disabled={facts === null || blocked !== null}'''
+new = '''disabled={facts === null}'''
+
+[[mutation]]
+name = "삭제 창의 평가 취소가 확인 없이 바로 취소한다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "삭제를 누를 수 없고, 확인한 뒤"]
+expect = "red"
+expect_output = ["role=\"dialog\" and name \"평가 취소\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/useDeletionBlock.tsx"
+old = '''              setTarget(found.target);'''
+new = '''              cancel(found.target);'''
+
+[[mutation]]
+name = "리랭커를 쓰지 않는 지식베이스도 리랭크가 처음부터 켜진다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "처음 값이 꺼짐이다"]
+expect = "red"
+expect_output = ["to have property \"checked\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationStart.tsx"
+old = '''(chosenRerank ?? base?.reranker_enabled ?? false)'''
+new = '''(chosenRerank ?? true)'''
+
+[[mutation]]
+name = "다시 시작이 잴 곳을 채우지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunPage.test.tsx", "-t", "세트, 지식베이스, 잴 곳을 채운"]
+expect = "red"
+expect_output = ["to have property \"checked\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''    rerank: run.rerank,
+'''
+new = ''
+
+[[mutation]]
+name = "도는 평가가 있어도 느리게 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunPage.test.tsx", "-t", "5초마다 읽는다"]
+expect = "red"
+expect_output = ["to be greater than"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/runs.ts"
+old = '''    busy: (run) => isActiveRun(run.status),'''
+new = '''    busy: () => false,'''
+
+[[mutation]]
+name = "기준을 정한 뒤 짝의 목록을 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "되묻지 않고 기준 실행으로"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationsPage.tsx"
+old = '''useBaselineSetting(pairs.refresh, pairs.refresh)'''
+new = '''useBaselineSetting(() => undefined, pairs.refresh)'''
+
+[[mutation]]
+name = "새 확인 창에 앞 취소의 실패가 남는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "앞의 실패 알림이 없다"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/useDeletionBlock.tsx"
+old = '''              action.reset();
+'''
+new = ''
+
+[[mutation]]
+name = "화면을 옮기는 동안 시작을 또 누를 수 있다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "평가는 하나만 시작한다"]
+expect = "red"
+expect_output = ["to have a length of 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationStart.tsx"
+old = '''        setLeaving(true);
+'''
+new = ''
+
+[[mutation]]
+name = "평가가 끝나도 취소 확인 창이 남는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunPage.test.tsx", "-t", "창이 내려간다"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''overlay === "cancel" && isActiveRun(run.status)'''
+new = '''overlay === "cancel"'''
+
+[[mutation]]
+name = "실행 화면의 새 확인 창에 앞 취소의 실패가 남는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunPage.test.tsx", "-t", "취소가 실패한 뒤"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''          action.reset();
+'''
+new = ''
+
+[[mutation]]
+name = "고르지 않은 평가 세트를 굳히지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "고른 세트가 바뀌지 않는다"]
+expect = "red"
+expect_output = ["to have property \"value\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationStart.tsx"
+old = '''    setChosenSet(setId);
+'''
+new = ''
+
+[[mutation]]
+name = "삭제 창이 읽지 못한 까닭을 보이지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "까닭을 보이고"]
+expect = "red"
+expect_output = ["Unable to find an element with the text"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSetDialogs.tsx"
+old = '''      <DialogFailure title="지워지는 것을 읽지 못했습니다" failure={readFailure} />
+'''
+new = ''
+
+[[mutation]]
+name = "시작 창이 앞 창이 읽어 둔 목록을 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "새로 읽은 목록에서 고른다"]
+expect = "red"
+expect_output = ["to have property \"value\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/runs.ts"
+old = '''["evaluation-start-sets", opening]'''
+new = '''["evaluation-start-sets"]'''
+
+[[mutation]]
+name = "고르지 않은 지식베이스를 굳히지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "고른 지식베이스가 바뀌지 않는다"]
+expect = "red"
+expect_output = ["to have property \"checked\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationStart.tsx"
+old = '''    setChosenBase(base.id);
+'''
+new = ''
+
+[[mutation]]
+name = "세트가 삭제됐어도 목록을 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "알리고 목록을 다시 읽는다"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationSetActions.tsx"
+old = '''      onGone?.();
+'''
+new = ''
+
+[[mutation]]
+name = "늦게 온 취소 응답이 다시 시작 창까지 닫는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunPage.test.tsx", "-t", "다시 시작 창을 닫지 않는다"]
+expect = "red"
+expect_output = ["expected null to be truthy"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''          setOverlay((current) => (current === "cancel" ? null : current));'''
+new = '''          close();'''
+
+[[mutation]]
+name = "지식베이스 삭제 창이 다시 읽기의 실패를 숨긴다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "다시 읽지 못하면 앞서 읽은 값"]
+expect = "red"
+expect_output = ["Unable to find an element with the text"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/KnowledgeBaseDeleteDialog.tsx"
+old = '''      {staleRead === null ? null : <ReadFailureAlert {...staleRead} />}
+'''
+new = ''
+
+[[mutation]]
+name = "삭제된 지식베이스에도 다시 읽기 실패 알림을 띄운다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "삭제됐다고만 알린다"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/KnowledgeBaseDelete.tsx"
+old = '''        facts === null || read.failure === null || gone'''
+new = '''        facts === null || read.failure === null'''

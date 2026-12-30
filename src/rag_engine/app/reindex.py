@@ -1,6 +1,8 @@
 """재색인 시작(명세 "수집 파이프라인과 작업"의 재색인 시작 항목, 티켓 14).
 
-먼저 트랜잭션 밖에서 그 지식베이스의 물러난 버전에 남은 정리를 한다. 그 뒤 작업 단위 하나에서
+먼저 트랜잭션 밖에서 그 지식베이스의 물러난 버전에 남은 정리를 한다. 검색 저장소가 답하지 않아도
+재색인이 시작되게, 컬렉션을 지우는 데에는 모두 합쳐 `COLLECTION_DELETE_SECONDS`까지만 쓴다. 지우지
+못한 버전은 남겨 다음 정리가 다시 한다. 그 뒤 작업 단위 하나에서
 지식베이스 행을 `FOR UPDATE`로 잠그고(잠금 순서는 문서 행, 지식베이스 행, 색인 버전 행, 작업 행이다.
 이 작업 단위는 문서 행을 잠그지 않는다) 만드는 중인 버전이 있으면 `reindex_in_progress`다. 없으면
 지식베이스의 지금 설정을 적은 새 버전을 `building`으로 만들고, 그 지식베이스의 그룹에 든 살아 있는
@@ -16,6 +18,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Final
 from uuid import UUID
 
 from rag_engine.app.admin_knowledge_bases import reindex_reasons
@@ -25,7 +28,16 @@ from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.entities import IndexVersion, IndexVersionStatus
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import ComputeIndexElements, IndexMaintenance, LockMode, UnitOfWork
+from rag_engine.domain.ports import (
+    ComputeIndexElements,
+    IndexMaintenance,
+    LockMode,
+    SearchCopy,
+    UnitOfWork,
+)
+
+# 재색인 시작이 물러난 버전의 컬렉션을 지우는 데 쓰는 시간의 합(초). 부르는 때에 읽는다.
+COLLECTION_DELETE_SECONDS: Final = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +52,7 @@ class ReindexStarted:
 async def start_reindex(
     unit_of_work: UnitOfWork,
     maintenance: IndexMaintenance,
+    search_copy: SearchCopy,
     compute_elements: ComputeIndexElements,
     knowledge_base_id: UUID,
     *,
@@ -50,7 +63,9 @@ async def start_reindex(
         found = await transaction.catalog.get_knowledge_base_by_id(knowledge_base_id)
     if found is None:
         raise RequestError(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "지식베이스를 찾을 수 없다")
-    await clean_retired_versions(maintenance, found.id)
+    await clean_retired_versions(
+        maintenance, search_copy, found.id, collection_seconds=COLLECTION_DELETE_SECONDS
+    )
     async with unit_of_work.begin() as transaction:
         locked = await transaction.catalog.lock_knowledge_bases([found.id], LockMode.UPDATE)
         if not locked:

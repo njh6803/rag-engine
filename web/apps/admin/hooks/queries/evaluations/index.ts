@@ -11,6 +11,7 @@ import {
   PAGE_SIZE,
   type Pages,
   previewQueryStyle,
+  readEvaluationQuery,
   type QueryFilter,
   type QueryStyle,
   readEvaluationQueries,
@@ -20,6 +21,7 @@ import {
 } from "../../../api/evaluations";
 import { RequestFailure } from "../../../api/failure";
 import { useDebouncedValue } from "../../useDebouncedValue";
+import { useOpening } from "../../useOpening";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
 
 /** 질의를 치다 멈춘 뒤 문체를 추정하기까지의 시간. */
@@ -51,12 +53,13 @@ function pagesOf(shown: Pages<unknown> | undefined): number {
  * 첫 줄부터 `pages` 쪽까지를 읽는 함수로 목록을 읽는다. 주기 읽기는 보이는 쪽까지만 읽고, 다음 쪽은 따로 읽어 성공한 때에만
  * 보이는 값으로 둔다. 다음 쪽만 실패하는 동안에도 보이는 줄은 새로 읽히고, 보이는 줄의 실패는 `failure` 에 그대로 남는다.
  */
-function useGrowingRead<T extends Pages<unknown>>(
+export function useGrowingRead<T extends Pages<unknown>>(
   key: readonly unknown[],
   readPages: (pages: number) => Promise<T>,
+  enabled = true,
 ): GrowingRead<T> {
   const scope = JSON.stringify(key);
-  const read = usePolledRead<T>(key, (shown) => readPages(pagesOf(shown)));
+  const read = usePolledRead<T>(key, (shown) => readPages(pagesOf(shown)), { enabled });
   const { data, set, refresh: readAgain } = read;
   const [next, setNext] = useState<NextPage | null>(null);
   // 지금 보는 목록. 화면을 떠나면 null 이다.
@@ -125,6 +128,19 @@ export function useEvaluationSet(id: string): PolledRead<EvaluationSetDetail> {
   return usePolledRead(["evaluation-set", id], () => readEvaluationSet(id));
 }
 
+/**
+ * 주소가 가리키는 질의 하나. `queryId` 가 null 이면 읽지 않는다. 창이 열려 있는 동안 바뀌지 않게 다시 읽지 않고, 키에 화면을 연
+ * 때를 넣어 앞서 읽어 둔 옛 값으로 창을 채우지 않는다(창의 칸은 처음 받은 값으로 굳는다).
+ */
+export function useLinkedQuery(setId: string, queryId: string | null): PolledRead<EvaluationQuery> {
+  const opening = useOpening();
+  return usePolledRead(
+    ["evaluation-linked-query", setId, queryId, opening],
+    () => readEvaluationQuery(setId, queryId ?? ""),
+    { enabled: queryId !== null, manual: true },
+  );
+}
+
 /** 거른 질의의 목록. */
 export function useEvaluationQueries(
   setId: string,
@@ -179,6 +195,8 @@ export interface EvaluationAction {
   readonly pending: boolean;
   /** 마지막 요청의 실패. 다음 요청을 보내면 걷힌다. */
   readonly failure: RequestFailure | null;
+  /** 마지막 요청의 실패를 걷는다. */
+  readonly reset: () => void;
   /** 요청을 보낸다. 성공하면 그 값을, 실패하면 그 실패를 돌려준다(실패는 `failure` 에도 남는다). */
   readonly run: <T>(request: () => Promise<T>) => Promise<{ readonly value: T } | RequestFailure>;
 }
@@ -202,5 +220,8 @@ export function useEvaluationAction(): EvaluationAction {
       setPending(false);
     }
   }, []);
-  return { pending, failure, run };
+  const reset = useCallback(() => {
+    setFailure(null);
+  }, []);
+  return { pending, failure, reset, run };
 }
