@@ -57,6 +57,62 @@ async def test_다른_쪽이_쥔_문서는_기다리지_않고_거짓이고_다�
     assert held == (True, False, True)
 
 
+async def _wait_until_lock_rows(engine: AsyncEngine, count: int) -> None:
+    """pg_locks에는 쥔 잠금과 기다리는 잠금이 모두 보인다."""
+    async with asyncio.timeout(10):
+        while len(await _holders(engine)) != count:
+            await asyncio.sleep(0.01)
+
+
+async def test_기다리는_잠금은_다른_쪽이_풀_때까지_기다렸다_잡는다(engine: AsyncEngine) -> None:
+    locks = PostgresCopyLocks(engine)
+    document = new_id()
+    entered = asyncio.Event()
+
+    async def later() -> None:
+        async with locks.hold(document):
+            entered.set()
+
+    async with locks.hold(document):
+        waiting = asyncio.create_task(later())
+        await _wait_until_lock_rows(engine, 2)
+        assert not entered.is_set()
+
+    await waiting
+    assert entered.is_set()
+    assert await _holders(engine) == []
+
+
+async def test_기다려_잡은_잠금은_본문이_예외로_끝나도_푼다(engine: AsyncEngine) -> None:
+    locks = PostgresCopyLocks(engine)
+
+    with pytest.raises(RuntimeError, match="시험용"):
+        async with locks.hold(new_id()):
+            raise RuntimeError("시험용")
+
+    assert await _holders(engine) == []
+
+
+async def test_잠금을_기다리다_취소되면_잠금이_남지_않는다(engine: AsyncEngine) -> None:
+    locks = PostgresCopyLocks(engine)
+    document = new_id()
+
+    async def later() -> None:
+        async with locks.hold(document):
+            pass
+
+    async with locks.hold(document):
+        waiting = asyncio.create_task(later())
+        await _wait_until_lock_rows(engine, 2)
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+
+    await _wait_until_released(engine)
+    async with locks.try_hold(document) as again:
+        assert again
+
+
 async def test_블록을_나가면_풀려_다시_잡는다(engine: AsyncEngine) -> None:
     locks = PostgresCopyLocks(engine)
     document = new_id()

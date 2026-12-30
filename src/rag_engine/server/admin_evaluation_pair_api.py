@@ -1,10 +1,10 @@
 """짝과 두 실행 비교의 관리 API(eval-screen 티켓 12, 명세 "관리 API"). 관리자, 시스템 관리자, 관리
 토큰이 부른다(`operate`).
 
-`GET /evaluation-pairs`는 실행이 하나라도 있는 평가 세트와 지식베이스의 짝을 낸다.
+`GET /evaluation-pairs`는 실행이나 일정이 하나라도 있는 평가 세트와 지식베이스의 짝을 낸다.
 `GET /evaluation-pairs/{set_id}/{knowledge_base_id}`는 짝 하나의 기준 실행, 대기 중이거나 도는
-평가, 최근에 걸린 시간을 내고 실행이 없는 짝에도 답한다. `GET /evaluation-comparisons`는 끝까지 돈
-두 실행을 견준다. 기준 실행을 정하는 경로는 실행의 라우터에 있다.
+평가, 최근에 걸린 시간, 일정을 내고 실행이 없는 짝에도 답한다. `GET /evaluation-comparisons`는
+끝까지 돈 두 실행을 견준다. 기준 실행을 정하는 경로는 실행의 라우터에 있다.
 """
 
 from typing import Annotated, Literal

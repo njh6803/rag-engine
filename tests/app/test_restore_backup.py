@@ -37,7 +37,8 @@ DUMP = b"PGDMP-test-dump-bytes"
 TOUCH_OUTPUT = (
     b"noise from the dump\n"
     b'RESTORE-TOUCH {"paused_sources": ["docs"], "already_paused_sources": [],'
-    b' "disabled_schedules": ["daily"], "already_disabled_schedules": ["off"]}\n'
+    b' "disabled_schedules": ["daily"], "already_disabled_schedules": ["off"],'
+    b' "disabled_evaluation_schedules": []}\n'
 )
 
 

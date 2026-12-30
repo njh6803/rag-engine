@@ -3,6 +3,7 @@
 """
 
 from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -10,11 +11,14 @@ from tests.records import NOW
 from tests.support.evaluation_run_world import make_set
 from tests.support.evaluation_seed import Seeded, seed_run
 from tests.support.pipeline import Pipeline
+from tests.support.schedule_sources import SEOUL_CALCULATOR
 
 from rag_engine.app.evaluation_pairs import get_evaluation_pair, list_evaluation_pairs
-from rag_engine.app.evaluation_runs import set_evaluation_baseline
+from rag_engine.app.evaluation_runs import Rerank, set_evaluation_baseline
+from rag_engine.app.evaluation_schedules import EvaluationSchedules, Switch
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.evaluation_runs import RunStatus
+from rag_engine.domain.evaluation_schedules import EvaluationSchedule
 
 ONE = (Seeded("가", 1),)
 
@@ -118,3 +122,48 @@ async def test_세트나_지식베이스가_없는_짝만_찾을_수_없다(
         await get_evaluation_pair(pipeline.unit_of_work, set_id, knowledge_base_id)
 
     assert raised.value.code is code
+
+
+async def _daily(pipeline: Pipeline, set_id: UUID) -> EvaluationSchedule:
+    return await EvaluationSchedules(pipeline.unit_of_work, SEOUL_CALCULATOR).create(
+        set_id,
+        pipeline.knowledge_base.id,
+        schedule="0 4 * * *",
+        rerank=Rerank.OFF,
+        drop_threshold=Decimal("0.02"),
+        now=NOW,
+    )
+
+
+async def test_실행_없이_일정만_있는_짝도_목록에_나오고_꺼진_일정도_나온다(
+    pipeline: Pipeline,
+) -> None:
+    with_runs = await make_set(pipeline, name="실행 있음")
+    await seed_run(pipeline, with_runs, ONE)
+    only_schedule = await make_set(pipeline, name="일정만")
+    created = await _daily(pipeline, only_schedule)
+    await EvaluationSchedules(pipeline.unit_of_work, SEOUL_CALCULATOR).update(
+        created.id, enabled=Switch.OFF, now=NOW
+    )
+
+    pairs = await list_evaluation_pairs(pipeline.unit_of_work)
+
+    # 일정의 식별자(UUIDv7)가 앞 짝의 실행보다 뒤에 만들어졌다.
+    assert [pair.eval_set_name for pair in pairs] == ["일정만", "실행 있음"]
+    scheduled, ran = pairs
+    assert scheduled.schedule is not None
+    assert (scheduled.schedule.id, scheduled.schedule.enabled) == (created.id, False)
+    assert (scheduled.latest, scheduled.active, scheduled.has_baseline) == (None, None, False)
+    assert ran.schedule is None
+
+
+async def test_짝_하나는_그_짝의_일정을_낸다(pipeline: Pipeline) -> None:
+    set_id = await make_set(pipeline)
+    created = await _daily(pipeline, set_id)
+    other = await make_set(pipeline, name="다른")
+
+    found = await get_evaluation_pair(pipeline.unit_of_work, set_id, pipeline.knowledge_base.id)
+    none = await get_evaluation_pair(pipeline.unit_of_work, other, pipeline.knowledge_base.id)
+
+    assert found.schedule == created
+    assert none.schedule is None

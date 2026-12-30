@@ -132,7 +132,8 @@ def _schedules_lines(touched: RestoreTouched | None) -> list[str]:
     if touched is None:
         return [
             "2. 복원이 꺼 둔 백업 예약을 읽지 못했습니다. 백업 화면에서 예약이 모두 꺼져 있는지"
-            " 확인하세요."
+            " 확인하세요.",
+            "   평가 일정도 모두 꺼져 있는지 확인하세요.",
         ]
     lines: list[str] = []
     if touched.disabled_schedules:
@@ -146,6 +147,11 @@ def _schedules_lines(touched: RestoreTouched | None) -> list[str]:
         lines.append(
             f"   전부터 꺼져 있던 백업 예약: {_names(touched.already_disabled_schedules)}."
             " 복원이 바꾸지 않았습니다."
+        )
+    if touched.disabled_evaluation_schedules:
+        lines.append(
+            "   복원이 꺼 둔 평가 일정(평가 세트 / 지식베이스):"
+            f" {_names(touched.disabled_evaluation_schedules)}. 살펴본 뒤 켜세요."
         )
     return lines
 

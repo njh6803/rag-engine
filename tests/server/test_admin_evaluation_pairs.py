@@ -178,6 +178,7 @@ def test_짝의_목록과_짝_하나를_낸다(world: World) -> None:
                     "status": "queued",
                     "progress": {"measured": 0, "total": 1},
                 },
+                "schedule": None,
             }
         ]
     }
@@ -203,6 +204,7 @@ def test_실행이_없는_짝은_빈_응답이고_세트나_지식베이스가_�
         "active_runs": [],
         "last_duration_seconds_without_rerank": None,
         "last_duration_seconds_with_rerank": None,
+        "schedule": None,
     }
     assert _code(no_set) == (404, "evaluation_set_not_found")
     assert _code(no_base) == (404, "knowledge_base_not_found")

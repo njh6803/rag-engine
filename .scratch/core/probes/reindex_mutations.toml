@@ -176,10 +176,11 @@ expect_output = ["마지막 색인 뒤에도 현재 버전이 옛 버전이다: 
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"
-old = '''                if target.status is IndexVersionStatus.BUILDING:
-                    await check_version_switch(transaction, target)
+old = '''            if target.status is IndexVersionStatus.BUILDING:
+                await check_version_switch(transaction, target)
 '''
-new = ''''''
+new = '''            pass
+'''
 
 [[mutation]]
 name = "재색인 필요 표시가 현재 판이 있으면 늘 거짓이다"

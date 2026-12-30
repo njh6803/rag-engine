@@ -1,7 +1,7 @@
 """평가 세트와 지식베이스의 짝을 읽는 유스케이스(eval-screen 티켓 12, 명세 "관리 API").
 
-짝은 따로 저장하지 않고 실행에서 찾는다. 실행이 하나라도 있는 조합이 짝이다. 짝 하나의 읽기는
-실행이 없는 조합에도 답한다. 평가를 시작하는 창이 처음 고른 짝에도 묻기 때문이다.
+짝은 따로 저장하지 않고 실행과 일정에서 찾는다. 실행이나 일정이 하나라도 있는 조합이 짝이다. 짝
+하나의 읽기는 둘 다 없는 조합에도 답한다. 평가를 시작하는 창이 처음 고른 짝에도 묻기 때문이다.
 """
 
 from collections.abc import Sequence
@@ -18,6 +18,7 @@ from rag_engine.app.evaluation_comparison import (
 from rag_engine.app.evaluation_runs import KNOWLEDGE_BASE_NOT_FOUND, SET_NOT_FOUND
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.evaluation_runs import EvaluationRun, RerankScope, RunPair, RunStatus
+from rag_engine.domain.evaluation_schedules import EvaluationSchedule
 from rag_engine.domain.evaluation_scores import StageMetrics
 from rag_engine.domain.ports import UnitOfWork
 
@@ -36,11 +37,12 @@ class LatestRun:
 @dataclass(frozen=True, slots=True)
 class PairSummary(RunPair):
     """짝 목록의 줄. `latest`는 가장 최근에 끝까지 돈 실행이고 `active`는 지금 도는 평가, 도는 것이
-    없으면 가장 먼저 기다리는 평가다."""
+    없으면 가장 먼저 기다리는 평가다. `schedule`은 그 짝의 일정이다."""
 
     has_baseline: bool
     latest: LatestRun | None
     active: EvaluationRun | None
+    schedule: EvaluationSchedule | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,10 +56,12 @@ class PairDetail:
     active: tuple[EvaluationRun, ...]
     seconds_without_rerank: int | None
     seconds_with_rerank: int | None
+    schedule: EvaluationSchedule | None
 
 
 async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
-    """실행이 하나라도 있는 짝을 모두 낸다. 가장 최근에 요청한 실행이 있는 짝이 앞이다."""
+    """실행이나 일정이 하나라도 있는 짝을 모두 낸다. 가장 최근에 요청한 실행(실행이 없으면 일정을
+    만든 때)이 있는 짝이 앞이다."""
     async with unit_of_work.begin() as transaction:
         runs = transaction.evaluation_runs
         pairs = await runs.list_pairs()
@@ -72,6 +76,10 @@ async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
         ):
             active.setdefault(pair_of(run), run)
         comparisons = await baseline_comparisons(transaction, list(latest.values()))
+        schedules = {
+            (found.eval_set_id, found.knowledge_base_id): found
+            for found in await transaction.evaluation_schedules.list_for_pairs(keys)
+        }
     summaries: list[PairSummary] = []
     for pair, key in zip(pairs, keys, strict=True):
         newest = latest.get(key)
@@ -81,6 +89,7 @@ async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
                 has_baseline=key in with_baseline,
                 latest=None if newest is None else _latest(newest, comparisons.get(newest.id)),
                 active=active.get(key),
+                schedule=schedules.get(key),
             )
         )
     return summaries
@@ -107,6 +116,7 @@ async def get_evaluation_pair(
         active = await runs.list_active(key)
         without = await runs.list_latest_completed(key, scope=RerankScope.WITHOUT_RERANK)
         reranked = await runs.list_latest_completed(key, scope=RerankScope.WITH_RERANK)
+        schedules = await transaction.evaluation_schedules.list_for_pairs(key)
     return PairDetail(
         eval_set_id=set_id,
         knowledge_base_id=knowledge_base_id,
@@ -114,6 +124,7 @@ async def get_evaluation_pair(
         active=tuple(active),
         seconds_without_rerank=_seconds(without),
         seconds_with_rerank=_seconds(reranked),
+        schedule=schedules[0] if schedules else None,
     )
 
 

@@ -1,0 +1,243 @@
+# qdrant-search 티켓 13의 시험이 주요 조건을 잡는지 보는 변이 표. 색인 작업이 사본을 고치는 시험 가운데
+# 구현 전에도 초록이던 것과 구현 뒤에 쓴 것이 있어 이 표로 본다. 조건 모두를 변이로 보지는 않는다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "옛 조각을 지울 때 새 조각을 남기지 않는다"
+tests = ["tests/app/test_index_copy.py"]
+expect = "red"
+expect_output = ["E       assert {}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_copy.py"
+old = '''
+        await deps.search_copy.delete_other_chunks(mark.copy_id, mark.document_id, keep)
+'''
+new = '''
+        await deps.search_copy.delete_other_chunks(mark.copy_id, mark.document_id, ())
+'''
+
+[[mutation]]
+name = "컬렉션을 만들지 않은 사본에도 넣는다"
+tests = ["tests/app/test_index_copy.py"]
+expect = "red"
+expect_output = ['Left contains 2 more items, first extra item: <Operation.UPSERT_CHUNKS']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_copy.py"
+old = '''
+        and target.collection_created_at is not None
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "값이 거절당하면 옛 조각까지 지운다"
+tests = ["tests/app/test_index_copy.py"]
+expect = "red"
+expect_output = ['AssertionError: assert [{}] == [{UUID(']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_copy.py"
+old = '''
+                await _table_chunk_ids(deps, mark)
+'''
+new = '''
+                []
+'''
+
+[[mutation]]
+name = "한 버전이 받지 못하면 나머지 버전을 넣지 않는다"
+tests = ["tests/app/test_index_copy.py"]
+expect = "red"
+expect_output = ['AssertionError: assert {} == {UUID(']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_copy.py"
+old = '''
+        else:
+            report += failure
+'''
+new = '''
+        else:
+            report += failure
+            break
+'''
+
+[[mutation]]
+name = "임베딩이 거절된 버전도 새 조각 없이 갈아 끼운 것으로 본다"
+tests = ["tests/app/test_index_copy.py"]
+expect = "red"
+expect_output = ['Left contains one more item: <Operation.DELETE_OTHER_CHUNKS']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_document.py"
+old = '''
+        for material in prepared
+    }
+'''
+new = '''
+        for material in prepared
+    } | {version.id: [] for version, _ in rejected}
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_document.py"
+old = '''
+                if prepared
+                else Inserted()
+'''
+new = '''
+                if new_chunks
+                else Inserted()
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_document.py"
+old = '''
+        swapped = [target for target in written if target.id not in rejected_ids]
+'''
+new = '''
+        swapped = written
+'''
+
+[[mutation]]
+name = "이미 맞게 만든 버전도 다시 만든다"
+tests = ["tests/app/test_index_copy.py"]
+expect = "red"
+expect_output = ['Left contains 2 more items, first extra item: <Operation.UPSERT_CHUNKS']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_document.py"
+old = '''
+            if version.id in unservable or version.id in built:
+'''
+new = '''
+            if version.id in unservable:
+'''
+
+[[mutation]]
+name = "건너뜀으로 적은 문서를 사본에서 지우지 않는다"
+tests = ["tests/app/test_index_copy.py"]
+expect = "red"
+expect_output = ['AssertionError: assert {UUID(']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_document.py"
+old = '''
+        return await reflect_swapped(copy_deps, job.index_document_id, inserted, numbers)
+'''
+new = '''
+        return CopyReport()
+'''
+
+[[mutation]]
+name = "사본에 넣기 전에 조각 표를 바꾼다"
+tests = ["tests/app/test_index_copy.py"]
+expect = "red"
+expect_output = ['AssertionError: assert ({UUID(']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_document.py"
+old = '''
+            inserted = (
+                await insert_new_chunks(copy_deps, job, claim.generation, new_chunks)
+                if prepared
+                else Inserted()
+            )
+'''
+new = '''
+            await _swap_chunks(
+                deps,
+                job,
+                claim,
+                content.parsed_at,
+                prepared,
+                rejected,
+                built,
+                building,
+                new_chunks,
+            )
+            inserted = (
+                await insert_new_chunks(copy_deps, job, claim.generation, new_chunks)
+                if prepared
+                else Inserted()
+            )
+'''
+
+[[mutation]]
+name = "색인 작업이 사본에서 한 일을 로그에 남기지 않는다"
+tests = ["tests/app/test_index_copy.py::test_404로_새로_채우기를_시작한_작업은_그것을_로그에_남긴다"]
+expect = "red"
+expect_output = ["first extra item: 'copy_fill_started'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/worker/processing.py"
+old = '''
+        log_job_report(indexed.copies, job.request_id)
+'''
+new = '''
+        pass
+'''
+
+[[mutation]]
+name = "hold가 잠금을 잡지 않는다"
+tests = ["tests/adapters/test_copy_locks.py"]
+expect = "red"
+expect_output = ['TimeoutError']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/copy_locks.py"
+old = '''
+            await _lock(connection, key)
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "hold가 나가며 풀지 않는다"
+tests = ["tests/adapters/test_copy_locks.py::test_기다려_잡은_잠금은_본문이_예외로_끝나도_푼다"]
+expect = "red"
+expect_output = ['Left contains one more item: ']
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/copy_locks.py"
+old = '''
+            try:
+                yield
+            finally:
+                await _unlock(connection, key)
+'''
+new = '''
+            yield
+'''
+
+[[mutation]]
+name = "옛 조각을 지우다 난 예외를 작업으로 올린다"
+tests = ["tests/app/test_index_copy.py::test_옛_조각을_지우다_난_예기치_않은_예외는_작업을_다시_돌게_하지_않는다"]
+expect = "red"
+expect_output = ["Right contains one more item: 'job_copy_failed'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/index_copy.py"
+old = '''
+        report += await guarded(_delete_old(deps, mark, keep, inserted.written))
+'''
+new = '''
+        report += await _delete_old(deps, mark, keep, inserted.written)
+'''
+
+[[mutation]]
+name = "넣기 전에 남기는 표시를 조각 변경으로 적는다"
+tests = ["tests/adapters/test_search_copy_marks.py"]
+expect = "red"
+expect_output = ["At index 1 diff: True != False"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+    " SELECT CAST(:document_id AS uuid), id, false, false, now() FROM live ORDER BY id"
+'''
+new = '''
+    " SELECT CAST(:document_id AS uuid), id, false, true, now() FROM live ORDER BY id"
+'''
