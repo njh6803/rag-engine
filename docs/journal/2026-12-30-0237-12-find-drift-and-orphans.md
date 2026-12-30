@@ -197,21 +197,31 @@ PR 직전 리뷰에 밀 주장: 위 `copy_loop.py` 세 문장, `CopyCompared`의
 
 2026-12-30(UTC)에 다른 세션(중재 세션)이 사용자의 지시를 전해 왔다. 새 계정으로 이어받을 수 있게 새 작업, 새 PR, 새 리뷰 회차, 병합을 하지 말고 커밋해 푸시한 뒤 끝내라는 것이다. 원래 지시문의 범위였던 "PR과 병합까지"는 여기서 멈춘다.
 
+## 이어받은 세션: PR 앞의 확인
+
+2026-12-30(UTC)에 새 클라우드 세션이 남은 일을 이어받았다. 위의 "멈춤"은 앞 세션의 것이고, 이 세션은 PR과 병합까지를 범위로 받았다(병합은 사용자에게 먼저 묻는다).
+
+- 리뷰를 모두 반영하고 `origin/dev`(`f8648f2e`)를 합친 머리(`de6f9457`)에서 `drift_mutations.toml`의 변이 14개를 한 번 다시 돌렸다. 14개 모두 기대대로 빨갰고, 기준선은 모두 초록이었다.
+- 같은 머리에서 `ruff check`, `ruff format --check`, `pyright`, `lint-imports`가 통과했고, `tests/test_plan_status.py`, `tests/adapters/test_migration_heads.py`, `tests/adapters/test_search_copy_marks.py`의 58개가 통과했다. 전체 시험은 손으로 다시 돌리지 않았고 PR의 CI가 돈다.
+
+## 회고
+
+후보 여섯: 승인 3, 기각 3, 넘김 0. 만료할 항목은 없었다.
+
+승인(셋 다 이 PR에서 반영하지 않고 대기열에 둔다. 하네스를 바꾸는 일은 chore로 묶는다)
+
+- 몇 초짜리 변이 표 검사가 긴 검사 뒤에야 실패를 알린 일: 첫 커밋 시도가 전체 pytest를 다 돈 뒤 `mutation tables`에서 막혔다. 회차로 세는 것(열린 항목이 처방한 사건)이다. 대기열 `precommit-mutations-after-tests` 23회차.
+- 셀프 리뷰 반영으로 바뀐 뜻의 옛 말이 다른 파일 독스트링에 남은 일: `worker/processing.py`를 PR 직전 리뷰가 잡았다. 회차로 세는 것(작업 규약 4를 어겨 리뷰가 잡은 사건)이다. 대기열 `decision-word-residue-after-fix` 33회차.
+- 마친 보안 리뷰가 "다음" 절에 할 일로 남은 일: 사건이 있고 PR 하나로 되돌릴 수 있는 지침 한 줄이다. 대기열 `journal-next-stale-after-appended-result` 1회차(새 항목).
+
+기각
+
+- 셀프 리뷰가 낸 코드 지적(멈춤 신호, CQS, 빠진 시험, 이미 표시가 있는 문서의 수): 리뷰가 제 몫을 한 사건이라 회차 셈에서 뺀다.
+- 리뷰 때 probes README에 측정 프로브 줄이 없던 일: 측정을 돌리기 전의 상태였고 측정과 함께 더했다.
+- 이 세션이 `python3`를 직접 부른 일: 이미 있는 훅이 그 자리에서 막았다.
+
 ## 다음
 
-브랜치 `feature/12-find-drift-and-orphans`. 구현, 셀프 리뷰 반영, 버그·성능 리뷰, 100,000조각 측정, 티켓 상태(`done`)까지 원격에 있다. PR은 열지 않았다. 남은 일은 차례대로 이렇다.
-
-1. `/security-review`를 돌린다(CodeRabbit CLI는 클라우드에 없다). 결과를 이 일지의 "PR 직전 리뷰"에 적는다. `bug-perf-review`는 마쳤으므로 다시 돌리지 않는다.
-2. 리뷰를 반영해 커밋한 뒤 `uv run python tools/mutate.py .scratch/qdrant-search/probes/drift_mutations.toml`로 변이 14개를 한 번 다시 돌린다. 표지를 적은 뒤에는 14번만 다시 돌렸고, 나머지는 `--check`(원문과 표지의 꼴)만 봤다.
-3. PR을 연다(템플릿 `.github/PULL_REQUEST_TEMPLATE.md`, 계약 영향 "없음", 업그레이드할 때 손댈 것 "없음"). 본문에 견주는 시간 2.3~2.8초를 적는다. 이 일지의 시점에 열린 PR #335가 `domain/ports.py`와 `server/app.py`를 함께 고치고 있어 나중에 병합하는 쪽에서 충돌할 수 있다.
-4. CI와 리뷰를 확인해 병합하고(`next-session`의 `merge.md`), 회고를 돌린다.
+브랜치 `feature/12-find-drift-and-orphans`. PR을 열고 CI와 리뷰를 확인한다. 병합은 사용자에게 먼저 묻는다. 열린 PR #337(qdrant-search 15)이 `domain/ports.py`와 `adapters/postgres/vector_index.py`를 함께 고치므로 나중에 병합하는 쪽에서 충돌할 수 있다.
 
 회고 후보 하나: 코드를 고친 뒤 커밋 전에 `uv run python tools/mutate.py --staged`를 손으로 치지 않아, 옛 변이 표의 원문이 깨진 것을 32분짜리 커밋 검사가 끝나서야 알았다(회차는 세지 않았다).
-
-답을 기다리던 질문은 없다.
-
-다음 세션의 시작 프롬프트:
-
-```
-저장소 njh6803/rag-engine의 브랜치 feature/12-find-drift-and-orphans를 이어받는다. git fetch origin feature/12-find-drift-and-orphans 뒤 git switch feature/12-find-drift-and-orphans 한다. docs/journal/2026-12-30-0237-12-find-drift-and-orphans.md의 "다음"을 읽고 남은 일(보안 리뷰, PR, 병합)을 한다. 티켓은 .scratch/qdrant-search/issues/12-find-drift-and-orphans.md다. .claude/skills/implement/SKILL.md의 남은 단계를 따른다.
-```
