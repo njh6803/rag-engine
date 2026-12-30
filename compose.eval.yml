@@ -14,6 +14,9 @@
 #   RAG_JUDGE_MODEL=<config.json 의 judge_model 과 같은 모델 이름>
 #   RAG_JUDGE_API_KEY=<키. 로그와 보고서와 오류 문장에 남지 않는다>
 # 그다음 `uv run python tools/search_eval.py index <묶음 폴더>` 로 색인하고 `validate <묶음 폴더> --indexed` 로 본다.
+# `index` 는 끝에 Qdrant 의 검색 사본을 버리고 조각 표에서 새로 채운다. `run`, `inspect`, `judge` 는 사본이 덜 찼거나
+# 반영하지 못한 문서가 남았거나 Qdrant 를 쓰지 못하면 까닭(남은 문서가 있으면 건수도)을 말하고 멈춘다.
+# 사본이 덜 찼으면 `index` 를 다시 친다. Qdrant 에 닿지 못하거나 키가 다르면 컨테이너와 환경 변수를 먼저 고친다.
 # 묶음의 문서나 config.json 의 구성을 바꾸면 데이터베이스를 새로 만든다(`docker compose -f compose.eval.yml down -v`).
 # 도구가 남의 문서가 든 데이터베이스와 구성이 다른 데이터베이스를 거부하기 때문이다.
 # 임베딩 모델, 차원, 청킹이 같고 후보 수만 다른 구성은 `--config <파일>` 로 같은 데이터베이스에서 돌린다(`index`, `run`, `inspect`).

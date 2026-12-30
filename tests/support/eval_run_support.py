@@ -9,6 +9,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import psycopg
 from pydantic import BaseModel, ConfigDict
 from tests.support.docx_files import docx_bytes
 from tests.support.eval_bundle import (
@@ -244,3 +245,19 @@ def prefer_b(query: str, text: str) -> float:
     """리랭커 스텁의 점수. 질의와 상관없이 `b` 문서의 조각을 높이 친다."""
     del query
     return 0.9 if PASSAGE_B in text else 0.2
+
+
+def mark_all_documents(database_url: str, failure_code: str | None = None) -> None:
+    """모든 문서에 조각이 바뀌어 남은 반영 대기 표시를 남긴다. `failure_code`를 주면 반영하지 못한
+    까닭도 적는다."""
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        connection.execute(
+            "INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+            " left_by_chunk_change, first_marked_at)"
+            " SELECT DISTINCT document_id, index_version_id, false, true, now() FROM chunks"
+        )
+        if failure_code is not None:
+            connection.execute(
+                "UPDATE search_copy_marks SET failure_code = %s, failed_at = now()",
+                (failure_code,),
+            )

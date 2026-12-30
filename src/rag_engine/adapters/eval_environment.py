@@ -24,7 +24,8 @@ from urllib.parse import parse_qs, urlsplit
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
-from rag_engine.adapters.postgres.database_url import read_database_url
+from rag_engine.adapters.postgres.database_url import database_name, read_database_url
+from rag_engine.adapters.qdrant import QdrantSearchCopy
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedder, TeiEmbedderPool, model_server_client
 from rag_engine.domain.entities import IndexVersion
@@ -188,6 +189,16 @@ def eval_embedder_pool(settings: Settings) -> TeiEmbedderPool:
             endpoint, timeout_seconds=settings.tei_timeout_seconds
         ),
         batch_size=settings.tei_batch_size,
+    )
+
+
+def eval_search_copy(environment: EvalEnvironment) -> QdrantSearchCopy:
+    """평가 전용 Qdrant의 검색 사본이다. 컬렉션의 앞머리는 평가 데이터베이스의 이름에서 와
+    이름이 다른 데이터베이스의 컬렉션을 건드리지 않는다. 쓰고 나면 `aclose()`로 닫는다."""
+    return QdrantSearchCopy(
+        environment.qdrant_url,
+        environment.qdrant_api_key,
+        database_name(environment.database_url),
     )
 
 
