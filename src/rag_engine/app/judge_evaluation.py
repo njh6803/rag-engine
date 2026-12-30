@@ -226,17 +226,20 @@ class _Sending:
 
     async def _recheck(self, pair: _Pair) -> list[UUID]:
         """요청을 보내기 바로 전의 확인. 지금 보내도 되는 줄을 낸다. 비어 있으면 보내지 않는다. 뺄
-        줄이 새로 생겼으면 적는다. 적는 사이에 멈출 까닭(취소, 허용 꺼짐)이 생겼으면 보내지
-        않는다."""
-        if self._halted():
-            return []
-        current = await self._read_current(pair)
-        if current is None:
-            return []
-        eligible, dropped = current
-        if dropped:
-            await self._exclude(dropped)
-        return [] if self._halted() else eligible
+        줄이 새로 생겼으면 적고, 적는 사이에 취소나 허용 꺼짐이나 문서의 삭제가 끼어들 수 있어
+        처음부터 다시 읽는다."""
+        excluded: set[UUID] = set()
+        while not self._halted():
+            current = await self._read_current(pair)
+            if current is None:
+                break
+            eligible, dropped = current
+            fresh = [hit_id for hit_id in dropped if hit_id not in excluded]
+            if not fresh:
+                return eligible
+            await self._exclude(fresh)
+            excluded.update(fresh)
+        return []
 
     async def _read_current(self, pair: _Pair) -> tuple[list[UUID], list[UUID]] | None:
         """실행과 지식베이스의 허용과 줄의 문서를 지금 다시 읽어 보낼 수 있는 줄과 뺄 줄을 낸다.

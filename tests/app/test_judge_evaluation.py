@@ -706,6 +706,43 @@ async def test_보내기_전에_뺄_조각을_만난_사이에_취소하면_그_
     assert await judgment_jobs(pipeline) == [("failed", "evaluation_cancelled", 1)]
 
 
+async def test_보내기_전에_뺄_조각을_만난_사이에_허용을_끄면_그_쌍을_보내지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    # 글과 절 경로가 같은 조각이 문서 둘에 있어 요청 하나가 두 줄을 판정한다.
+    await index_file(pipeline, LEAVE_KEY, LEAVE, "휴가")
+    await index_file(pipeline, "사본.docx", LEAVE, "휴가")
+    await allow_export(pipeline)
+    run_id = await completed_run(pipeline, queries=QUERIES[:1])
+    await request_judgment(pipeline, run_id)
+    job = await pipeline.claim()
+    unit_of_work = AfterCommitUnitOfWork(pipeline.unit_of_work)
+    committed = 0
+
+    async def interfere() -> None:
+        nonlocal committed
+        committed += 1
+        # 작업 단위의 차례는 저장된 결과 수 읽기, 꺼내기, 고르기, 보내기 전 확인, 빼기다.
+        if committed == 3:
+            async with pipeline.engine.begin() as connection:
+                await connection.execute(
+                    sa.text("UPDATE documents SET deleted_at = :now WHERE key = '사본.docx'"),
+                    {"now": NOW},
+                )
+        if committed == 4:
+            await allow_export(pipeline, allowed=False)
+
+    unit_of_work.hook = interfere
+    judge = ScriptedJudge()
+
+    await process(judging_deps(pipeline, judge, unit_of_work=unit_of_work), job)
+
+    assert committed >= 4
+    assert judge.calls == [], f"허용을 끈 뒤에 보낸 요청의 수: {len(judge.calls)}"
+    done = await report(pipeline, run_id)
+    assert done.run.judgment.status is JudgmentStatus.STOPPED
+
+
 async def test_뺀_조각이_생긴_시도도_새_판정값을_저장했으면_시도_횟수에_세지_않는다(
     pipeline: Pipeline,
 ) -> None:

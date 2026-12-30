@@ -28,8 +28,23 @@ expect_output = ["Left contains one more item: ('연차 휴가는 며칠 생기�
 
 [[mutation.edit]]
 file = "src/rag_engine/app/judge_evaluation.py"
-old = '''        return [] if self._halted() else eligible'''
-new = '''        return eligible'''
+old = '''            await self._exclude(fresh)
+            excluded.update(fresh)'''
+new = '''            await self._exclude(fresh)
+            return eligible'''
+
+[[mutation]]
+name = "뺀 뒤에 허용을 다시 읽지 않고 보낸다"
+tests = ["tests/app/test_judge_evaluation.py::test_보내기_전에_뺄_조각을_만난_사이에_허용을_끄면_그_쌍을_보내지_않는다"]
+expect = "red"
+expect_output = ["허용을 끈 뒤에 보낸 요청의 수: 1"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/judge_evaluation.py"
+old = '''            await self._exclude(fresh)
+            excluded.update(fresh)'''
+new = '''            await self._exclude(fresh)
+            return eligible'''
 
 [[mutation]]
 name = "판정값을 저장하기 전에 소유를 보지 않는다"

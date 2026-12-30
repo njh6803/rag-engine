@@ -197,7 +197,9 @@ async def verdicts(pipeline: Pipeline) -> list[bool]:
 
 
 async def gather_at(count: int, event: asyncio.Event, number: int) -> None:
-    """`count`번째 호출이 올 때까지 앞의 호출을 세워 둔다."""
+    """`count`번째 호출이 올 때까지 앞의 호출을 세워 둔다. 동시 요청이 그만큼 오지 않으면 시험이
+    멈추지 않고 실패하게 60초만 기다린다."""
     if number >= count:
         event.set()
-    await event.wait()
+    async with asyncio.timeout(60):
+        await event.wait()
