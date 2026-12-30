@@ -2805,6 +2805,11 @@ export interface components {
        */
       run_id: string;
       kind: components["schemas"]["EvaluationRunKind"];
+      /**
+       * Evaluation Set Name
+       * @description 시작할 때의 평가 세트 이름
+       */
+      evaluation_set_name: string | null;
       status: components["schemas"]["RunStatus"];
       started_at: components["schemas"]["UtcTime"] | null;
       progress: components["schemas"]["RunProgressResponse"];

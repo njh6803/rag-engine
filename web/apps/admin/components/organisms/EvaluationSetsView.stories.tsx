@@ -86,6 +86,7 @@ const meta = {
     onUpload: fn(),
     onUploadAgain: fn(),
     onDelete: fn(),
+    onStart: fn(),
   },
   decorators: [
     (Story, context) => (
@@ -105,7 +106,10 @@ const meta = {
         {context.args.sets?.length === 0 ? null : (
           <Tabs
             label="검색 평가"
-            tabs={[{ id: "sets", label: "평가 세트", count: "3" }]}
+            tabs={[
+              { id: "results", label: "평가 결과" },
+              { id: "sets", label: "평가 세트", count: "3" },
+            ]}
             current="sets"
             onSelect={fn()}
           />

@@ -1,4 +1,4 @@
-// 원천과 동기화 기록의 상태 배지(admin 명세 "화면", 그려 둔 보드 cmp-badge). 바탕을 칠하지 않고 `border` 테두리 안에 아이콘과
+// 원천과 동기화 기록, 토큰, 백업, 점검 결과, 평가 실행의 상태 배지(admin 명세 "화면", 그려 둔 보드 cmp-badge). 바탕을 칠하지 않고 `border` 테두리 안에 아이콘과
 // 글자를 함께 둔다. 색만으로 상태를 가르지 않는다. 부품 패키지의 `StatusBadge` 는 실행의 상태 넷에만 쓰므로 고치지 않고, 같은
 // 모양의 배지를 이 앱이 따로 그린다.
 //
@@ -22,6 +22,11 @@ export type BadgeState =
   | "not_started"
   | "expired"
   | "backing_up"
+  // 평가 실행의 상태(eval-screen 티켓 13, 보드 cmp-badge 의 `eval-*`). 실패와 취소됨은 `failed`, `cancelled` 를 쓴다.
+  | "eval_waiting"
+  | "evaluating"
+  | "eval_done"
+  | "eval_not_started"
   // 진단 묶음의 점검 결과(시스템 화면, 보드 cmp-badge 의 `ok`, `problem`, `unchecked`).
   | "ok"
   | "problem"
@@ -31,6 +36,8 @@ interface Look {
   readonly text: string;
   readonly color: string;
   readonly icon: ReactNode;
+  /** 테두리를 점선으로 그어 색만이 아닌 모양으로 가른다. */
+  readonly dashed?: true;
 }
 
 const GLYPH_PROPS = {
@@ -104,6 +111,15 @@ const LOOKS = {
   expired: { text: "만료됨", color: "text-warning", icon: CLOCK },
   // 백업 화면에서 만드는 중인 백업(티켓 13). 보드 cmp-badge 의 `backing-up` 이다.
   backing_up: { text: "백업 중", color: "text-info", icon: REFRESH },
+  eval_waiting: { text: "대기 중", color: "text-text-muted", icon: CLOCK },
+  evaluating: { text: "평가 중", color: "text-info", icon: REFRESH },
+  eval_done: { text: "끝남", color: "text-success", icon: <Icon name="circle-check" size="14" /> },
+  eval_not_started: {
+    text: "시작하지 않음",
+    color: "text-text-muted",
+    icon: <Icon name="circle-minus" size="14" />,
+    dashed: true,
+  },
   ok: { text: "정상", color: "text-success", icon: <Icon name="circle-check" size="14" /> },
   problem: { text: "문제", color: "text-danger", icon: <Icon name="circle-x" size="14" /> },
   unchecked: {
@@ -120,10 +136,10 @@ interface StateBadgeProps {
 }
 
 export function StateBadge({ state, label }: StateBadgeProps) {
-  const look = LOOKS[state];
+  const look: Look = LOOKS[state];
   return (
     <span
-      className={`inline-flex h-badge w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-s border border-border bg-transparent pr-2 pl-badge-start text-badge ${look.color}`}
+      className={`inline-flex h-badge w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-s border border-border bg-transparent pr-2 pl-badge-start text-badge ${look.color}${look.dashed === undefined ? "" : " border-dashed"}`}
     >
       {look.icon}
       {label ?? look.text}

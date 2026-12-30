@@ -56,6 +56,7 @@ class EvaluationBlockerResponse(BaseModel):
 
     run_id: UUID
     kind: EvaluationRunKind
+    evaluation_set_name: str | None = Field(description="시작할 때의 평가 세트 이름")
     status: RunStatus
     started_at: UtcTime | None
     progress: RunProgressResponse
@@ -87,6 +88,7 @@ class DeletionImpactFields(BaseModel):
                 EvaluationBlockerResponse(
                     run_id=run.id,
                     kind=EvaluationRunKind.EVALUATION,
+                    evaluation_set_name=run.eval_set_name,
                     status=run.status,
                     started_at=run.started_at,
                     progress=RunProgressResponse.of(run),

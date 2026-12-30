@@ -65,7 +65,7 @@ function csv(
 
 function openList(scenes: readonly EvaluationScene[] = [SCENE], counts?: ImportCounts) {
   signedIn();
-  history.replaceState(null, "", "/evaluations");
+  history.replaceState(null, "", "/evaluations?tab=sets");
   const server = serveEvaluations(scenes, undefined, counts);
   renderPage(<EvaluationsPage />);
   return server;
@@ -155,6 +155,7 @@ describe("첫 화면의 CSV 단추", () => {
     expect(await screen.findByRole("button", { name: "CSV 올리기" })).toBeTruthy();
     await user.click(await screen.findByRole("button", { name: `${SET_NAME} 동작` }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "이 세트로 평가 시작",
       "CSV로 내려받기",
       "CSV 다시 올리기",
       "평가 세트 삭제",

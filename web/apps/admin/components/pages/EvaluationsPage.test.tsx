@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
+import { serveEvaluationRuns } from "../../testing/evaluationRunServer";
 import { serveEvaluations, type EvaluationScene } from "../../testing/evaluationServer";
 import { aSetDetail } from "../../testing/evaluations";
 import { anEvaluationId } from "../../testing/ids";
@@ -25,6 +26,7 @@ const RULES: EvaluationScene = {
 const DEV: EvaluationScene = { detail: aSetDetail("개발 문서 질의", { query_count: 120 }) };
 
 function open(scenes: readonly EvaluationScene[] = [RULES, DEV]) {
+  history.replaceState(null, "", "/evaluations?tab=sets");
   signedIn();
   const server = serveEvaluations(scenes);
   renderPage(<EvaluationsPage />);
@@ -51,6 +53,7 @@ describe("화면의 틀", () => {
   });
 
   test("관리자에게도 검색 평가 줄이 보인다", async () => {
+    history.replaceState(null, "", "/evaluations?tab=sets");
     signedIn({ tier: "admin" });
     serveEvaluations([RULES]);
     renderPage(<EvaluationsPage />);
@@ -70,10 +73,13 @@ describe("화면의 틀", () => {
   });
 
   test("탭을 누르면 주소의 질의 인자에 싣는다", async () => {
+    serveEvaluationRuns();
     open();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("tab", { name: "평가 세트 2" }));
+    await user.click(await screen.findByRole("tab", { name: "평가 결과" }));
+    expect(location.search).toBe("?tab=results");
+    await user.click(screen.getByRole("tab", { name: "평가 세트 2" }));
 
     expect(location.search).toBe("?tab=sets");
   });
@@ -176,6 +182,7 @@ describe("평가 세트의 표", () => {
   });
 
   test("읽지 못하면 알림을 보인다", async () => {
+    history.replaceState(null, "", "/evaluations?tab=sets");
     signedIn();
     network.use(
       http.get(api("/admin/evaluation-sets"), () =>
@@ -259,7 +266,6 @@ describe("삭제", () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "사내 규정 질의 동작" }));
-    expect(screen.queryByRole("menuitem", { name: /평가 시작/u })).toBeNull();
     await user.click(screen.getByRole("menuitem", { name: "평가 세트 삭제" }));
 
     const dialog = screen.getByRole("dialog", { name: "사내 규정 질의 평가 세트를 삭제합니다" });
@@ -267,7 +273,12 @@ describe("삭제", () => {
     expect(
       within(dialog).getByText(/되돌릴 수 없습니다. 문서와 지식베이스는 그대로 남습니다/u),
     ).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "평가 세트 삭제" }));
+    const remove = within(dialog).getByRole("button", { name: "평가 세트 삭제" });
+    // 함께 삭제되는 것을 읽어야 누를 수 있다.
+    await waitFor(() => {
+      expect(remove).toHaveProperty("disabled", false);
+    });
+    await user.click(remove);
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -292,7 +303,12 @@ describe("삭제", () => {
     await user.click(await screen.findByRole("button", { name: "사내 규정 질의 동작" }));
     await user.click(screen.getByRole("menuitem", { name: "평가 세트 삭제" }));
     const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "평가 세트 삭제" }));
+    const remove = within(dialog).getByRole("button", { name: "평가 세트 삭제" });
+    // 함께 삭제되는 것을 읽어야 누를 수 있다.
+    await waitFor(() => {
+      expect(remove).toHaveProperty("disabled", false);
+    });
+    await user.click(remove);
 
     expect(await within(dialog).findByText("평가 세트를 찾을 수 없습니다.")).toBeTruthy();
   });

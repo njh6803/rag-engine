@@ -33,6 +33,8 @@ interface EvaluationSetsViewProps {
   readonly onUpload: () => void;
   readonly onUploadAgain: (set: EvaluationSetRow) => void;
   readonly onDelete: (set: EvaluationSetRow) => void;
+  /** 그 세트를 골라 둔 평가 시작 창을 연다. */
+  readonly onStart: (set: EvaluationSetRow) => void;
 }
 
 export function EvaluationSetsView({
@@ -47,6 +49,7 @@ export function EvaluationSetsView({
   onUpload,
   onUploadAgain,
   onDelete,
+  onStart,
 }: EvaluationSetsViewProps) {
   if (sets === null) {
     return reading ? <Progress value={null} label="평가 세트를 읽는 중" /> : null;
@@ -153,6 +156,12 @@ export function EvaluationSetsView({
                     label={`${set.name} 동작`}
                     initiallyOpen={set.name === openMenuOf}
                     items={[
+                      {
+                        label: "이 세트로 평가 시작",
+                        onSelect: () => {
+                          onStart(set);
+                        },
+                      },
                       {
                         label: "CSV로 내려받기",
                         onSelect: () => {

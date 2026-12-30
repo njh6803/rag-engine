@@ -1,25 +1,33 @@
 "use client";
 
-// 검색 평가의 첫 화면(`/evaluations`, eval-screen 명세 "화면", 그려 둔 보드 eval-sets, eval-empty). 지금은 "평가 세트" 탭만
-// 있다. 평가 결과 탭과 평가를 돌리는 단추는 평가 결과 화면을 짓는 티켓이 더한다. 읽기가 실패하면 마지막 값을 둔 채 알림을
-// 보인다.
+// 검색 평가의 첫 화면(`/evaluations`, eval-screen 명세 "화면", 그려 둔 보드 eval, eval-m, eval-sets, eval-empty). "평가 결과"
+// 탭이 먼저 보이고 `?tab=sets` 면 "평가 세트" 탭이다. 평가 결과 탭에는 "평가 시작"이, 평가 세트 탭에는 CSV 올리기와 세트
+// 생성이 선다. 평가 세트가 하나도 없으면 탭 없이 안내만 선다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보인다.
 
 import { Button } from "@rag-engine/ui";
 import { useState } from "react";
 import type { EvaluationSetRow } from "../../api/evaluations";
+import { describeFailure } from "../../api/failure";
+import { setEvaluationBaseline } from "../../api/evaluations/runs";
 import { goTo } from "../../api/session";
+import { useCurrentUrl } from "../../hooks/useCurrentUrl";
 import { count } from "../../format/time";
-import { useEvaluationSets } from "../../hooks/queries/evaluations";
+import { useEvaluationAction, useEvaluationSets } from "../../hooks/queries/evaluations";
+import { useEvaluationPairs } from "../../hooks/queries/evaluations/runs";
+import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
+import { EvaluationResultsView } from "../organisms/EvaluationResultsView";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { Tabs, tabIdOf } from "../molecules/Tabs";
 import { EvaluationSetsView } from "../organisms/EvaluationSetsView";
 import { AdminScreen } from "./AdminScreen";
 import { EvaluationCsvUpload, type CsvDestination } from "./EvaluationCsvActions";
 import { EvaluationSetCreate, EvaluationSetRemove } from "./EvaluationSetActions";
+import { EvaluationStart, type StartPreset } from "./EvaluationStart";
 
 const DESCRIPTION =
   "평가 세트의 질의로 지식베이스를 검색해, 찾아야 할 문서를 얼마나 잘 찾는지 잽니다.";
+const RESULTS_TAB = "results";
 const SETS_TAB = "sets";
 
 /** 고른 탭을 주소의 질의 인자에 싣는다. */
@@ -34,7 +42,8 @@ type Overlay =
   | { readonly kind: "create" }
   /** `set` 은 다시 올릴 세트의 줄이고 새 세트면 null 이다. */
   | { readonly kind: "upload"; readonly set: EvaluationSetRow | null }
-  | { readonly kind: "delete"; readonly set: EvaluationSetRow };
+  | { readonly kind: "delete"; readonly set: EvaluationSetRow }
+  | { readonly kind: "start"; readonly preset?: StartPreset };
 
 /** 올릴 곳. 창을 연 뒤에 목록을 다시 읽었으면 새 이름과 질의 수를 쓴다. */
 function destinationOf(
@@ -50,6 +59,12 @@ function destinationOf(
 
 function Content() {
   const sets = useEvaluationSets();
+  const address = useCurrentUrl();
+  const [chosenTab, setChosenTab] = useState<string | null>(null);
+  const tab = chosenTab ?? address?.searchParams.get("tab") ?? RESULTS_TAB;
+  const results = tab !== SETS_TAB;
+  const pairs = useEvaluationPairs(results && (sets.data?.total ?? 0) > 0);
+  const action = useEvaluationAction();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const close = (): void => {
     setOverlay(null);
@@ -61,6 +76,19 @@ function Content() {
     setOverlay({ kind: "upload", set: null });
   };
   const total = sets.data?.total ?? 0;
+  const start = (preset?: StartPreset): void => {
+    setOverlay(preset === undefined ? { kind: "start" } : { kind: "start", preset });
+  };
+  const setBaseline = (runId: string): void => {
+    if (action.pending) {
+      return;
+    }
+    void action
+      .run(() => setEvaluationBaseline(runId))
+      .then(() => {
+        pairs.refresh();
+      });
+  };
 
   return (
     <>
@@ -68,7 +96,16 @@ function Content() {
         title="검색 평가"
         description={DESCRIPTION}
         action={
-          total === 0 ? undefined : (
+          total === 0 ? undefined : results ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                start();
+              }}
+            >
+              평가 시작
+            </Button>
+          ) : (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" onClick={upload}>
                 CSV 올리기
@@ -87,36 +124,73 @@ function Content() {
           error={sets.failure.error}
         />
       )}
+      {!results || pairs.failure === null ? null : (
+        <ReadFailureAlert
+          since={pairs.failure.since}
+          readAt={pairs.readAt}
+          error={pairs.failure.error}
+        />
+      )}
+      {action.failure === null ? null : (
+        <FailureAlert
+          title="기준 실행을 정하지 못했습니다"
+          message={describeFailure(action.failure).message}
+          requestId={describeFailure(action.failure).requestId}
+        />
+      )}
       {total === 0 ? null : (
         <Tabs
           label="검색 평가"
-          tabs={[{ id: SETS_TAB, label: "평가 세트", count: count(total) }]}
-          current={SETS_TAB}
-          onSelect={writeTabToAddress}
+          tabs={[
+            { id: RESULTS_TAB, label: "평가 결과" },
+            { id: SETS_TAB, label: "평가 세트", count: count(total) },
+          ]}
+          current={results ? RESULTS_TAB : SETS_TAB}
+          onSelect={(next) => {
+            writeTabToAddress(next);
+            setChosenTab(next);
+          }}
         />
       )}
       <div
-        {...(total === 0 ? {} : { role: "tabpanel", "aria-labelledby": tabIdOf(SETS_TAB) })}
+        {...(total === 0
+          ? {}
+          : { role: "tabpanel", "aria-labelledby": tabIdOf(results ? RESULTS_TAB : SETS_TAB) })}
         className="flex flex-col gap-3"
       >
-        <EvaluationSetsView
-          sets={sets.data?.rows ?? null}
-          reading={sets.failure === null}
-          hasMore={sets.data?.hasMore ?? false}
-          loadingMore={sets.loadingMore}
-          moreFailure={sets.moreFailure}
-          onMore={sets.loadMore}
-          onCreate={create}
-          onUpload={upload}
-          onUploadAgain={(set) => {
-            setOverlay({ kind: "upload", set });
-          }}
-          onDelete={(set) => {
-            setOverlay({ kind: "delete", set });
-          }}
-        />
+        {results && total > 0 ? (
+          <EvaluationResultsView
+            pairs={pairs.data ?? null}
+            reading={pairs.failure === null}
+            pending={action.pending}
+            onSetBaseline={setBaseline}
+          />
+        ) : (
+          <EvaluationSetsView
+            sets={sets.data?.rows ?? null}
+            reading={sets.failure === null}
+            hasMore={sets.data?.hasMore ?? false}
+            loadingMore={sets.loadingMore}
+            moreFailure={sets.moreFailure}
+            onMore={sets.loadMore}
+            onCreate={create}
+            onUpload={upload}
+            onUploadAgain={(set) => {
+              setOverlay({ kind: "upload", set });
+            }}
+            onDelete={(set) => {
+              setOverlay({ kind: "delete", set });
+            }}
+            onStart={(set) => {
+              start({ setId: set.id });
+            }}
+          />
+        )}
       </div>
       {overlay?.kind === "create" ? <EvaluationSetCreate onClose={close} /> : null}
+      {overlay?.kind === "start" ? (
+        <EvaluationStart preset={overlay.preset} onClose={close} />
+      ) : null}
       {overlay?.kind === "upload" ? (
         <EvaluationCsvUpload
           destination={destinationOf(overlay.set, sets.data?.rows ?? [])}
@@ -141,6 +215,7 @@ function Content() {
           id={overlay.set.id}
           name={overlay.set.name}
           queryCount={overlay.set.query_count}
+          onGone={sets.refresh}
           onDeleted={() => {
             sets.refresh();
             close();

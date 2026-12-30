@@ -27,3 +27,5 @@
 - 지표 요약의 `tags`에는 "꼬리표 없음" 묶음이 없다. 꼬리표가 붙은 질의만 묶는다(`app/run_evaluation.py`의 `_metrics`, 코드를 읽었다). "꼬리표 없음" 줄을 그리려면 이 티켓이 서버에 그 묶음을 더해야 한다. 이 티켓 전에 끝난 실행의 요약에는 그 묶음이 없다.
 - 실행 하나의 응답에는 `baseline_comparison`(기준과 견준 오르내림, 견준 질의의 수, 기준이 잰 단계, 세트 수정 표시)과 `evaluation_set_changed`("세트의 상태"에 쓴다)가 있다. 기준을 정하는 길은 `set_evaluation_baseline`이다.
 - 최소 점수로 거른 참고 단계의 오르내림은 실행 하나의 응답에만 있고, 실행 목록과 짝의 응답에는 없다.
+- 13이 남긴 것(2026-12-30). 실행 화면은 `web/apps/admin/app/evaluations/runs/[id]`이고, 끝난 평가의 임시 모습은 `EvaluationRunView.tsx`의 `Finished`다. 결과 화면을 지을 때 그 부품과 견본(`EvaluationRunView.stories.tsx`의 `Finished`)을 바꾼다. 첫 화면의 최근 평가 시각과 진행은 이미 실행 화면으로 간다.
+- 13이 남긴 것(2026-12-30). 첫 화면의 "기준으로 정하기"(`EvaluationResultsView.tsx`)는 목록을 읽을 때 기준이 없던 짝에만 보이고 되묻지 않고 정한다. 읽은 뒤에 다른 운영자가 기준을 정했으면 되묻지 않고 바뀐다. 결과 화면의 되묻기를 지을 때 이 단추도 함께 본다.
