@@ -54,6 +54,10 @@ class PostgresEvaluationQueryStore:
         )
         return (await self._connection.execute(statement)).scalar_one()
 
+    async def list_fingerprints(self, set_id: UUID) -> list[str]:
+        statement = sa.select(_QUERIES.fingerprint).where(_QUERIES.eval_set_id == set_id)
+        return list((await self._connection.execute(statement)).scalars())
+
     async def add(self, query: EvaluationQuery) -> None:
         await self.add_many([query])
 

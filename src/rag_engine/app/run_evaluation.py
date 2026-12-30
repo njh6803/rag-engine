@@ -25,7 +25,6 @@ from uuid import UUID
 
 from rag_engine.app.admin_knowledge_bases import version_numbers
 from rag_engine.app.eval_hits import run_hits
-from rag_engine.app.eval_metrics import TOP_K, aggregate, is_from_expected_document, score_query
 from rag_engine.app.eval_run import (
     EvalRunDeps,
     Evaluator,
@@ -37,24 +36,22 @@ from rag_engine.app.eval_run import (
 )
 from rag_engine.app.eval_stages import Stage
 from rag_engine.app.evaluation_run_failure import closed_outcome
+from rag_engine.app.evaluation_scoring import (
+    expectation,
+    min_score_scores,
+    stage_metrics,
+    with_filtered,
+)
 from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.evidence_check import assess_evidence
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.domain.entities import IndexVersion, Job, JobStatus, KnowledgeBase
 from rag_engine.domain.errors import ErrorCode, PermanentFailure, TransientFailure
-from rag_engine.domain.eval_set import (
-    DocumentEvidence,
-    EvalQuery,
-    EvidenceItem,
-    Expectation,
-    PageEvidence,
-    PassageEvidence,
-)
-from rag_engine.domain.evaluation_queries import EvidenceKind, ExpectedEvidence, QueryStyle
+from rag_engine.domain.eval_set import EvalQuery, EvidenceItem
+from rag_engine.domain.evaluation_queries import QueryStyle
 from rag_engine.domain.evaluation_runs import (
     ACTIVE_RUN_STATUSES,
-    MIN_SCORE_STAGE,
     EvaluationRun,
     QueryResult,
     RunHit,
@@ -64,7 +61,7 @@ from rag_engine.domain.evaluation_runs import (
     RunSettings,
     UnevaluableEvidence,
 )
-from rag_engine.domain.evaluation_scores import QueryScore, StageMetrics
+from rag_engine.domain.evaluation_scores import QueryScore
 from rag_engine.domain.evidence_check import EvidenceAssessment
 from rag_engine.domain.ports import JobOutcome, Reranker, Transaction, UnitOfWork
 
@@ -378,7 +375,7 @@ async def _measure_all(
 def _item(query: RunQuery) -> EvidenceItem:
     return EvidenceItem(
         id=str(query.id),
-        evidence=tuple(_expectation(evidence) for evidence in query.evidence),
+        evidence=tuple(expectation(evidence) for evidence in query.evidence),
         tags=query.tags,
     )
 
@@ -387,14 +384,6 @@ async def _measure(evaluator: Evaluator, query: RunQuery, item: EvidenceItem) ->
     return await evaluator.measure(
         _QUERY_LIST, item, EvalQuery(evidence_id=item.id, query=query.query, filter=None)
     )
-
-
-def _expectation(evidence: ExpectedEvidence) -> Expectation:
-    if evidence.kind is EvidenceKind.PASSAGE and evidence.passage is not None:
-        return PassageEvidence(evidence.source, evidence.key, evidence.passage)
-    if evidence.kind is EvidenceKind.PAGE and evidence.page is not None:
-        return PageEvidence(evidence.source, evidence.key, evidence.page)
-    return DocumentEvidence(evidence.source, evidence.key)
 
 
 def _result(measurement: Measurement) -> QueryResult:
@@ -545,59 +534,25 @@ async def _finish(
 async def _min_score_scores(
     transaction: Transaction, claimed: _Claimed, queries: Sequence[RunQuery]
 ) -> dict[UUID, QueryScore]:
-    """최소 점수로 거른 뒤의 참고 단계의 채점 재료. 리랭크 뒤 위쪽 10개의 줄에서 점수가 실행에 적은
-    최소 점수 이상인 것만 남긴다. 리랭크까지 잰 실행에 최소 점수가 있을 때만 낸다."""
+    """최소 점수로 거른 뒤의 참고 단계의 채점 재료. 리랭크까지 잰 실행에 최소 점수가 있을 때만
+    낸다."""
     min_score = claimed.settings.min_score
     if not claimed.run.rerank or min_score is None:
         return {}
-    tops = await transaction.evaluation_runs.list_reranked_top(claimed.run.id, TOP_K)
-    return {
-        query.id: _filtered_score(query, tops.get(query.id, []), min_score)
-        for query in queries
-        if query.result is not None and query.result.outcome is not RunOutcome.UNEVALUABLE
-    }
-
-
-def _filtered_score(query: RunQuery, top: Sequence[RunHit], min_score: float) -> QueryScore:
-    expected = [_expectation(evidence) for evidence in query.evidence]
-    kept = [hit for hit in top if hit.places[Stage.RERANK.value].score >= min_score]
-    return score_query(
-        [frozenset(hit.matched_evidence) for hit in kept],
-        expected=len(expected),
-        from_expected_document=[
-            is_from_expected_document(expected, (hit.source, hit.key)) for hit in kept
-        ],
-    )
-
-
-def _with_filtered(result: QueryResult, filtered: QueryScore | None) -> QueryResult:
-    """저장하지 않는 참고 단계의 채점 재료를 지표를 낼 때만 결과에 더한다."""
-    if filtered is None:
-        return result
-    return replace(result, scores={**result.scores, MIN_SCORE_STAGE: filtered})
+    return await min_score_scores(transaction, claimed.run.id, min_score, queries)
 
 
 def _metrics(queries: Sequence[RunQuery], filtered: Mapping[UUID, QueryScore]) -> RunMetrics:
     """잰 질의의 단계별 지표를 전체, 문체마다, 꼬리표마다 낸다. 평가할 수 없는 질의는 세지
     않는다."""
     measured = [
-        (query, _with_filtered(query.result, filtered.get(query.id)))
+        (query, with_filtered(query.result, filtered.get(query.id)))
         for query in queries
         if query.result is not None and query.result.outcome is not RunOutcome.UNEVALUABLE
     ]
 
-    def per_stage(chosen: Sequence[QueryResult]) -> dict[str, StageMetrics]:
-        found: dict[str, StageMetrics] = {}
-        for stage in (*(stage.value for stage in Stage), MIN_SCORE_STAGE):
-            metrics = aggregate(
-                [result.scores[stage] for result in chosen if stage in result.scores]
-            )
-            if metrics is not None:
-                found[stage] = metrics
-        return found
-
     by_style = {
-        style.value: per_stage([result for query, result in measured if query.style is style])
+        style.value: stage_metrics([result for query, result in measured if query.style is style])
         for style in QueryStyle
     }
     # 꼬리표는 질의 수의 몇 배까지 될 수 있어, 꼬리표마다 모든 질의를 훑지 않고 한 번에 묶는다.
@@ -606,7 +561,7 @@ def _metrics(queries: Sequence[RunQuery], filtered: Mapping[UUID, QueryScore]) -
         for tag in set(query.tags):
             tagged[tag].append(result)
     return RunMetrics(
-        stages=per_stage([result for _, result in measured]),
+        stages=stage_metrics([result for _, result in measured]),
         styles={style: stages for style, stages in by_style.items() if stages},
-        tags={tag: per_stage(tagged[tag]) for tag in sorted(tagged)},
+        tags={tag: stage_metrics(tagged[tag]) for tag in sorted(tagged)},
     )
