@@ -577,6 +577,8 @@ search_timings = sa.Table(
     sa.Column("embedding_ms", sa.Double, nullable=False),
     sa.Column("sql_ms", sa.Double, nullable=False),
     sa.Column("rerank_ms", sa.Double),
+    # 마이그레이션 0017. 칸이 생기기 전의 행은 비어 있다.
+    sa.Column("qdrant_ms", sa.Double),
     sa.Index("ix_search_timings_searched_at", "searched_at"),
 )
 

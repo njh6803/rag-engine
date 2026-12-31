@@ -63,6 +63,7 @@ from rag_engine.app.eval_run import (
     run_full_evaluation,
 )
 from rag_engine.app.eval_stages import Stage
+from rag_engine.app.find_candidates import CopyUnavailable
 from rag_engine.domain.errors import (
     ConfigurationError,
     PermanentFailure,
@@ -168,6 +169,8 @@ def guarded[T](work: Callable[[], T], records_run: RecordsRun | None = None) -> 
                 print(notice, file=sys.stderr)
     except (EvalEnvironmentError, ConfigurationError) as error:
         print(f"설정 오류: {error}", file=sys.stderr)
+    except CopyUnavailable as error:
+        print(f"평가를 끝내지 못했다: {error}", file=sys.stderr)
     except (OSError, BundlePathError, SQLAlchemyError, RagEngineError) as error:
         print(f"평가하지 못했다({type(error).__name__})", file=sys.stderr)
     return None
@@ -301,6 +304,7 @@ async def evaluation_deps(
     settings = eval_settings(environment, eval_set.config)
     engine = create_engine(environment.database_url)
     pool = eval_embedder_pool(settings)
+    search_copy = eval_search_copy(environment)
     reranker_client = (
         None
         if prepared.reranker_url is None
@@ -317,6 +321,7 @@ async def evaluation_deps(
             unit_of_work=PostgresUnitOfWork(engine),
             embedder_for=_tool_embedder_for(embedder_for),
             tokenize_keywords=tokenize_keywords,
+            search_copy=search_copy,
         )
         inner = (
             None
@@ -337,4 +342,5 @@ async def evaluation_deps(
         if reranker_client is not None:
             await reranker_client.aclose()
         await pool.aclose()
+        await search_copy.aclose()
         await engine.dispose()

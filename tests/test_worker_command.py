@@ -162,8 +162,8 @@ def _spawn_worker(round_trip: RoundTrip, work_dir: Path) -> subprocess.Popen[byt
         "RAG_DATA_DIR": str(settings.data_dir),
         "RAG_BACKUP_DIR": str(backup_dir),
         "RAG_ALLOWED_HOSTS": "localhost",
-        "RAG_QDRANT_URL": "http://127.0.0.1:1",
-        "RAG_QDRANT_API_KEY": "test-qdrant-key",
+        "RAG_QDRANT_URL": settings.qdrant_url,
+        "RAG_QDRANT_API_KEY": settings.qdrant_api_key,
         "RAG_WORKER_POLL_SECONDS": str(POLL_SECONDS),
     }
     # Windows는 `CTRL_BREAK_EVENT`를 새 프로세스 그룹의 우두머리에게만 보낼 수 있다.

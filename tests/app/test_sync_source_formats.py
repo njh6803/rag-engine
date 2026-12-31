@@ -5,6 +5,7 @@
 파서 자식 프로세스와 청커, Kiwi가 돌고 임베딩 서버만 스텁이다.
 """
 
+from tests.support.copy_world import CopyWorld, reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.hwpx_files import HwpxHeading, HwpxParagraph, hwpx_bytes
 from tests.support.pdf_files import PdfPage, blank_pages_pdf, pdf_bytes, text_block
@@ -27,6 +28,7 @@ def _search_deps(pipeline: Pipeline) -> SearchDeps:
         embedder_for=pipeline.pool,
         reranker_for=lambda _knowledge_base: None,
         tokenize_keywords=tokenize_keywords,
+        search_copy=pipeline.search_copy,
         candidates=20,
         max_top_k=8,
         timeout_seconds=30.0,
@@ -44,7 +46,9 @@ def _three_formats(folder: ScriptedFolder) -> None:
     )
 
 
-async def test_세_형식의_파일을_동기화하면_세_문서가_검색에_나온다(pipeline: Pipeline) -> None:
+async def test_세_형식의_파일을_동기화하면_세_문서가_검색에_나온다(
+    pipeline: Pipeline, copy_world: CopyWorld
+) -> None:
     source = await make_pull_source(pipeline)
     folder = ScriptedFolder()
     _three_formats(folder)
@@ -53,6 +57,7 @@ async def test_세_형식의_파일을_동기화하면_세_문서가_검색에_�
 
     assert record.status is SyncRecordStatus.SUCCEEDED
     assert (record.listed, record.added, record.updated, record.unchanged) == (3, 3, 0, 0)
+    await reflect(pipeline)
     results = await search_documents(_search_deps(pipeline), _REQUEST)
     assert {hit.key for hit in results.hits} == {"규정.pdf", "지침.docx", "안내.hwpx"}
     assert {hit.source for hit in results.hits} == {source.name}

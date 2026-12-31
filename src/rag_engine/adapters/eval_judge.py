@@ -72,6 +72,7 @@ from rag_engine.app.eval_judgments import (
 )
 from rag_engine.app.eval_run import JUDGED_TOP, EvalRunError
 from rag_engine.app.eval_stages import Stage
+from rag_engine.app.find_candidates import CopyUnavailable
 from rag_engine.domain.errors import ConfigurationError, RagEngineError
 from rag_engine.domain.eval_set import EvalConfig
 
@@ -105,7 +106,7 @@ def run_judge(
     except JudgmentFileError as error:
         print(error, file=sys.stderr)
         return EXIT_FAILED
-    except EvalRunError as error:
+    except (EvalRunError, CopyUnavailable) as error:
         print(f"평가를 끝내지 못했다: {error}", file=sys.stderr)
         return EXIT_FAILED
     except (EvalEnvironmentError, ConfigurationError) as error:

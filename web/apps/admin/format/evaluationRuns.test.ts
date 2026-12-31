@@ -106,6 +106,7 @@ describe("실패의 까닭", () => {
     ["worker_lost", "작업자가 멈춰 평가를 마치지 못했습니다"],
     ["reranker_unavailable", "리랭커 서버가 답하지 않아 멈췄습니다"],
     ["reranker_rejected", "리랭커 서버가 요청을 거절해 멈췄습니다"],
+    ["search_copy_unavailable", "검색에 쓰는 Qdrant를 쓸 수 없어 멈췄습니다"],
     ["evaluation_settings_changed", "도는 사이에 검색 설정이 바뀌어 멈췄습니다"],
     ["evaluation_set_empty", "평가 세트에 질의가 없어 시작하지 못했습니다"],
     ["knowledge_base_not_indexed", "색인된 버전이 없어 시작하지 못했습니다"],

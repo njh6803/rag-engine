@@ -64,6 +64,9 @@ from rag_engine.domain.evaluation_runs import (
     ScoredQuery,
 )
 
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
+
 LATER = NOW + timedelta(hours=1)
 THREE = (Seeded("가", 1), Seeded("나", 2), Seeded("다", None))
 

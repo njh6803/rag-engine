@@ -84,7 +84,7 @@ SEARCH_COPY_TABLES = {"search_copies", "search_copy_marks"}
 # (`test_migrations_default_marks.py`).
 
 # 마이그레이션 버전을 더하면 이 값이 마지막 버전을 따라간다.
-HEAD_REVISION = "0016"
+HEAD_REVISION = "0017"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 

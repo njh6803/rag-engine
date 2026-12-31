@@ -10,8 +10,10 @@ from datetime import datetime
 from uuid import UUID
 
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
+from tests.support.search_copy import UnreachedSearchCopy
 
 from rag_engine.app.evaluation_queries import QueryDraft, create_evaluation_query
 from rag_engine.app.evaluation_runs import Rerank, StartRequest, start_evaluation
@@ -154,6 +156,9 @@ async def start(
     at: datetime = NOW,
     unit_of_work: UnitOfWork | None = None,
 ) -> UUID:
+    """검색 사본이 있는 세계(`copy_world`를 쓰는 시험)에서는 평가가 재기 전에 사본을 채운다."""
+    if not isinstance(pipeline.search_copy, UnreachedSearchCopy):
+        await reflect(pipeline)
     return await start_evaluation(
         unit_of_work or pipeline.unit_of_work,
         StartRequest(
