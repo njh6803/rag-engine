@@ -483,7 +483,6 @@ def _log_reconcile(job: Job, counts: ReconcileCounts) -> None:
         job_id=str(job.id),
         knowledge_base_id=_text(job.reconcile_knowledge_base_id),
         knowledge_base_found=counts.knowledge_base_found,
-        vector_indexes_created=counts.vector_indexes_created,
         index_jobs_enqueued=counts.index_jobs_enqueued,
         chunks_deleted=counts.chunks_deleted,
         versions_cleaned=counts.versions_cleaned,

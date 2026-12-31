@@ -14,6 +14,7 @@ from uuid import UUID
 
 from rag_engine.domain.entities import CandidateScan, SearchFilter
 from rag_engine.domain.errors import DOCUMENT_COPY_REASONS, CopyFailureReason
+from rag_engine.domain.service_reach import UnreachableReason
 
 # 사본의 형식 버전. 컬렉션의 이름 짓는 법, 칸의 이름, 낱말 번호를 얻는 법, BM25의 식과 상수, 평균
 # 길이, 찾기 색인의 종류가 모두 든다. 올리면 재색인 없이 사본만 다시 채운다. 올려야 하는데 올리지
@@ -91,11 +92,7 @@ class CopyTarget:
     def usable_copy_id(self) -> UUID | None:
         """물을 수 있는 사본의 UUID. 줄이 있고, 형식 버전이 맞고, 컬렉션을 만들었고, 다 채운
         것이다."""
-        usable = (
-            self.format_version == SEARCH_COPY_FORMAT_VERSION
-            and self.collection_created_at is not None
-            and self.filled_at is not None
-        )
+        usable = copy_usable(self.format_version, self.collection_created_at, self.filled_at)
         return self.copy_id if usable else None
 
 
@@ -149,6 +146,60 @@ class CopyMark:
     index_version_id: UUID
     copy_id: UUID
     number: int
+
+
+def copy_usable(
+    format_version: int | None,
+    collection_created_at: datetime | None,
+    filled_at: datetime | None,
+) -> bool:
+    """검색이 물을 수 있는 사본인지. 줄이 있고(`format_version`이 있다), 형식 버전이 맞고, 컬렉션을
+    만들었고, 다 채운 것이다. 검색과 진단 묶음이 같은 규칙을 쓴다."""
+    return (
+        format_version == SEARCH_COPY_FORMAT_VERSION
+        and collection_created_at is not None
+        and filled_at is not None
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class CopyVersionReport:
+    """색인 버전 하나의 사본의 모습과 남은 반영 대기 표시. 진단 묶음이 읽는다. 사본의 줄이 없으면
+    앞의 칸(`format_version`부터 `rejection`까지)이 모두 `None`이다. `chunk_count`는 조각 표의 그
+    버전 조각 수이고 `unfilled_chunk_count`는 그 가운데 채우기가 남긴 표시가 있는 문서의 조각
+    수다. `marks`는 남은 표시를 적힌 까닭마다 센 수(까닭이 없으면 `None`)다."""
+
+    format_version: int | None
+    fill_started_at: datetime | None
+    collection_created_at: datetime | None
+    filled_at: datetime | None
+    rejection: CopyFailureReason | None
+    chunk_count: int
+    unfilled_chunk_count: int
+    marks: Mapping[CopyFailureReason | None, int]
+    oldest_marked_at: datetime | None
+
+    @property
+    def filled_chunk_count(self) -> int:
+        """사본에 채운 조각 수. 줄이 없거나 형식 버전이 다르거나 컬렉션을 아직 만들지 못했으면
+        0이다(채우는 진행은 조각의 수로 센다)."""
+        if self.format_version != SEARCH_COPY_FORMAT_VERSION or self.collection_created_at is None:
+            return 0
+        return self.chunk_count - self.unfilled_chunk_count
+
+
+@dataclass(frozen=True, slots=True)
+class CopyStoreProbe:
+    """검색 저장소에 물어 본 결과. `failure`가 `None`이면 닿았고 비밀 키를 받았다. 닿지 못했으면
+    `failure`가 `UNREACHABLE`이고 `unreachable_reason`이 그 갈래이며, 그 밖에는 갈래가 `None`이다.
+    `host`와 `port`는 주소에서 읽은 값이고 실을 수 없는 호스트면 빈 글자와 0이다. `version`은
+    저장소가 알린 버전이고 읽지 못했으면 `None`이다."""
+
+    host: str
+    port: int
+    failure: CopyFailureReason | None
+    unreachable_reason: UnreachableReason | None
+    version: str | None
 
 
 class CopyBlock(StrEnum):

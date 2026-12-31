@@ -90,3 +90,13 @@ Critical 0, Major 0, Minor 2. 둘 다 `domain/search_copy.py`의 `measure_copy`�
 ## 봇 회차
 
 첫 회차(머리 `8fe4a738`): claude-review 지적 없음. CodeRabbit은 별이 적은 저장소라 자동 리뷰를 건너뛰어 `@coderabbitai review`로 따로 부른다. CI에서 `python` 잡이 1개 실패했다(10,841개 통과). `tests/app/test_job_lease.py::test_처리하는_동안_작업_담당_기록의_기한을_그_삼분의_일마다_늘린다`로, 0.5초 대기 안에 기한 연장이 돌아야 통과하는 시험이다. 이 PR은 그 시험과 작업자 코드를 고치지 않았고, dev의 최근 실행 다섯은 초록이며, 로컬 전체 검사에서도 통과했다. 대기열의 만료 항목 `load-sensitive-time-tests`, `load-time-assertion-margins`와 같은 종류라 회고에 넘긴다. 리뷰 반영 커밋의 푸시로 CI가 새로 돌므로 따로 다시 돌리지 않는다.
+
+## dev 합치기(티켓 19, 23)
+
+푸시하기 전에 dev에 qdrant-search 19(#363)와 23(#364)이 병합되어 합쳤다. 충돌 넷(`find_candidates.py`, `admin_knowledge_bases.py`, `copy_block.py`, `find_candidates_mutations.toml`)을 풀었다.
+
+- 23이 `copy_usable`을 들였고 이 브랜치는 `CopyTarget.usable_copy_id`를 들여 같은 판정이 두 벌이었다. `usable_copy_id`가 `copy_usable`을 부르게 하고 `find_candidates`의 `_usable_copy`를 지웠다. 변이 표의 원문을 `copy_usable`로 옮기고 그 변이를 돌려 빨강을 봤다.
+- 23의 `CopyVersionReport.filled_chunk_count`(진단 묶음)는 컬렉션이 없어도 채운 수를 셌다. 명세에 보탠 문장에 맞춰 0을 내게 했고, 시험에 단언을 더해 `4 == 0`의 빨강을 먼저 봤다.
+- 23의 `KnowledgeBaseCopy`와 이름이 겹친 대시보드의 클래스를 `PreparingKnowledgeBase`로, 지식베이스 상세의 칸을 `copy_progress`로 바꿨다. API의 칸 이름은 `search_copy` 그대로다.
+
+합친 뒤에 변이 9개가 모두 빨강이고, `ruff`, `pyright`, `lint-imports`, `pnpm -C web verify`(시험 2,643개)가 통과했다. 전체 pytest는 병합 커밋의 pre-commit이 돈다.

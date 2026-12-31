@@ -718,7 +718,6 @@ async def diagnose(
             SearchQuery(
                 knowledge_base_id=index.knowledge_base.id,
                 index_version_id=index.version.id,
-                dimensions=index.version.embedding_dimensions,
                 vector=prepared.vector,
                 keywords=prepared.keywords,
                 candidates=candidates,

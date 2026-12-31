@@ -382,8 +382,8 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse, DeletionImpactFields):
             ),
             search_copy=(
                 None
-                if detail.search_copy is None
-                else SearchCopyProgressResponse.of(detail.search_copy)
+                if detail.copy_progress is None
+                else SearchCopyProgressResponse.of(detail.copy_progress)
             ),
             settings=KnowledgeBaseSettingsResponse(
                 embedding_endpoint=knowledge_base.embedding_endpoint,

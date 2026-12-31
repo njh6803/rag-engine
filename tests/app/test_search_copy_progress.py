@@ -17,7 +17,7 @@ from tests.support.search_copy import Operation
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.vector_index import PostgresVectorIndex
-from rag_engine.app.admin_dashboard import KnowledgeBaseCopy, read_dashboard
+from rag_engine.app.admin_dashboard import PreparingKnowledgeBase, read_dashboard
 from rag_engine.app.admin_knowledge_bases import get_knowledge_base_detail
 from rag_engine.domain.errors import CopyFailureReason
 from rag_engine.domain.search_copy import CopyProgress, CopyReadiness, CopyTarget
@@ -38,7 +38,7 @@ def _later(world: CopyWorld, hours: int) -> None:
     world.pipeline.clock[0] = NOW + timedelta(hours=hours)
 
 
-async def _preparing(world: CopyWorld) -> tuple[KnowledgeBaseCopy, ...]:
+async def _preparing(world: CopyWorld) -> tuple[PreparingKnowledgeBase, ...]:
     report = await read_dashboard(
         world.pipeline.unit_of_work,
         PostgresSearchTimingStore(world.pipeline.engine),
@@ -55,7 +55,7 @@ async def _detail_copy(world: CopyWorld, knowledge_base_id: UUID) -> CopyProgres
     detail = await get_knowledge_base_detail(
         world.pipeline.unit_of_work, compute_index_elements, knowledge_base_id
     )
-    return detail.search_copy
+    return detail.copy_progress
 
 
 async def _two_documents(world: CopyWorld) -> tuple[UUID, UUID]:
@@ -78,7 +78,7 @@ async def test_채우다_만_지식베이스는_채우는_중과_전체_조각_�
     knowledge_base = copy_world.pipeline.knowledge_base
     filling = CopyProgress(CopyReadiness.FILLING, total_chunks=5, filled_chunks=3)
     assert await _preparing(copy_world) == (
-        KnowledgeBaseCopy(knowledge_base.id, knowledge_base.name, filling),
+        PreparingKnowledgeBase(knowledge_base.id, knowledge_base.name, filling),
     )
     assert await _detail_copy(copy_world, knowledge_base.id) == filling
 
@@ -119,6 +119,10 @@ async def test_컬렉션을_만들지_못한_사본은_뒤에_올린_문서의_�
     waiting = CopyProgress(CopyReadiness.WAITING, total_chunks=9, filled_chunks=0)
     assert await _by_name(copy_world) == {copy_world.pipeline.knowledge_base.name: waiting}
     assert await _detail_copy(copy_world, copy_world.pipeline.knowledge_base.id) == waiting
+    # 진단 묶음의 '채운 조각 수'도 같은 규칙으로 센다.
+    async with copy_world.pipeline.unit_of_work.begin() as transaction:
+        report = await transaction.index.read_copy_report(copy_world.pipeline.version.id)
+    assert report.filled_chunk_count == 0
 
 
 async def test_형식_버전이_다른_사본은_다_채웠어도_기다리는_중이다(copy_world: CopyWorld) -> None:

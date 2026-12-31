@@ -87,7 +87,7 @@ class FailedDocuments:
 
 
 @dataclass(frozen=True, slots=True)
-class KnowledgeBaseCopy:
+class PreparingKnowledgeBase:
     """지식베이스 하나의 현재 색인 버전 사본의 진행."""
 
     knowledge_base_id: UUID
@@ -102,7 +102,7 @@ class DashboardReport:
     search_latency: SearchLatency
     window_hours: int
     failed_documents: FailedDocuments
-    preparing: tuple[KnowledgeBaseCopy, ...]
+    preparing: tuple[PreparingKnowledgeBase, ...]
 
 
 async def read_dashboard(
@@ -156,7 +156,7 @@ async def read_dashboard(
 
 async def _preparing(
     transaction: Transaction, knowledge_bases: Sequence[KnowledgeBase]
-) -> tuple[KnowledgeBaseCopy, ...]:
+) -> tuple[PreparingKnowledgeBase, ...]:
     """지식베이스 목록의 차례를 지킨다. 현재 버전의 사본이 모두 쓸 수 있으면 조각을 세지
     않는다."""
     targets = {
@@ -189,7 +189,7 @@ async def _preparing(
         default=None,
     )
     return tuple(
-        KnowledgeBaseCopy(knowledge_base.id, knowledge_base.name, copy.progress)
+        PreparingKnowledgeBase(knowledge_base.id, knowledge_base.name, copy.progress)
         for knowledge_base, copy in measured
         if copy.progress.state is not CopyReadiness.READY or _filled_after(copy, started)
     )

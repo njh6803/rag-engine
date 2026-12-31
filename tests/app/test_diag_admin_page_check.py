@@ -20,6 +20,7 @@ from tests.app.test_create_diag_bundle import (
     FakeSchema,
 )
 from tests.support.diag_activity import FakeActivity
+from tests.support.diag_search_copy import ProbedSearchCopy
 from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps, create_diag_bundle
@@ -66,6 +67,7 @@ def _deps(reach: _Reach, folder: FakeFolder, *, admin_page_url: str | None) -> C
         sources=FakeSources(),
         connectors=FakeConnections(),
         knowledge_base_reports=FakeReports(),
+        search_copy=ProbedSearchCopy(),
         migration_chain=CHAIN,
         addresses=FakeAddresses(),
         database_url=DATABASE_URL,
@@ -203,7 +205,7 @@ async def test_비밀번호가_든_주소라도_호스트를_읽을_수_없으�
 # ------------------------------------------------ 묶음 안에서 도는 모양
 
 
-async def test_관리자_페이지_점검은_묶음의_일곱째_점검으로_실린다() -> None:
+async def test_관리자_페이지_점검은_묶음의_여덟째_점검으로_실린다() -> None:
     folder = FakeFolder()
 
     await create_diag_bundle(

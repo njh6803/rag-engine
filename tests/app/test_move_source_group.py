@@ -576,12 +576,9 @@ async def test_옮기는_중에_이전_그룹을_넣고_재색인해도_옮겨�
 
     # 옮기는 쪽은 "인사"를 잠그지 않았고, 재색인은 커밋 전의 문서를 옛 그룹으로 읽는다.
     await _join(pipeline.unit_of_work, joining.id, pipeline.group.id)
-    starting = asyncio.create_task(_reindex(pipeline, joining.id))
-    # 재색인 시작은 `pending`을 쓴 뒤 색인을 만들면서 옮기는 쪽의 커밋을 기다린다.
-    await wait_for_lock_waiter(pipeline, starting)
+    building_id = await asyncio.wait_for(_reindex(pipeline, joining.id), timeout=MOMENT_SECONDS)
     pausing.release.set()
     await asyncio.wait_for(moving, timeout=MOMENT_SECONDS)
-    building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
     assert await _status_and_state(pipeline, joining.id, building_id, document.id) == (
         IndexVersionStatus.BUILDING,
         IndexStateStatus.PENDING,
@@ -687,7 +684,7 @@ async def test_커밋_전의_재색인이_쓴_대기는_삭제가_남긴_색인_
     document_id, _, joining_id, starting = await _reupload_while_reindexing(pipeline, pausing)
     await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
 
-    # 삭제는 커밋 전의 `pending`을 보지 못하고, 조각을 지우면서 재색인의 커밋을 기다린다.
+    # 삭제는 커밋 전의 `pending`을 보지 못하고, 대기 작업을 지우면서 재색인의 커밋을 기다린다.
     deleting = asyncio.create_task(pipeline.delete("휴가.docx"))
     await wait_for_lock_waiter(pipeline, deleting)
     pausing.release.set()
@@ -714,11 +711,9 @@ async def test_삭제가_커밋하기_전에_재색인이_쓴_대기를_색인_�
 
     # 삭제는 "인사"를 잠그지 않았고, 재색인은 커밋 전의 문서를 살아 있는 것으로 읽는다.
     await _join(pipeline.unit_of_work, joining.id, pipeline.group.id)
-    starting = asyncio.create_task(_reindex(pipeline, joining.id))
-    await wait_for_lock_waiter(pipeline, starting)
+    building_id = await asyncio.wait_for(_reindex(pipeline, joining.id), timeout=MOMENT_SECONDS)
     pausing.release.set()
     await asyncio.wait_for(deleting, timeout=MOMENT_SECONDS)
-    building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
     assert await _status_and_state(pipeline, joining.id, building_id, document_id) == (
         IndexVersionStatus.BUILDING,
         IndexStateStatus.PENDING,

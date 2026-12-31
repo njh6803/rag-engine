@@ -57,6 +57,7 @@ class LatencyStage(StrEnum):
 
     TOTAL = "total"
     EMBEDDING = "embedding"
+    QDRANT = "qdrant"
     SQL = "sql"
     RERANK = "rerank"
 

@@ -202,7 +202,7 @@ expect_output = ["DID NOT RAISE CopyUnavailable"]
 [[mutation.edit]]
 file = "src/rag_engine/domain/search_copy.py"
 old = '''
-            and self.filled_at is not None
+        and filled_at is not None
 '''
 new = '''
 '''
@@ -290,6 +290,19 @@ file = "src/rag_engine/app/find_candidates.py"
 old = '''                vector_score=vector_score,'''
 new = '''                vector_score=vector_rank,'''
 
+# 티켓 19가 옛 진단용 검색의 시험을 지우면서 이 약속(한쪽에만 든 후보는 다른 쪽의 순위와 점수가
+# 없다)을 옮겨 온 시험이다.
+[[mutation]]
+name = "벡터 후보가 아닌 조각에도 벡터 점수를 싣는다"
+tests = ["tests/app/test_find_candidates.py", "-k", "한쪽에만_든"]
+expect = "red"
+expect_output = ["assert 0.0 is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''        vector_rank, vector_score = by_vector.get(chunk_id, (None, None))'''
+new = '''        vector_rank, vector_score = by_vector.get(chunk_id, (None, 0.0))'''
+
 [[mutation]]
 name = "남은 시간을 다 쓰고 답을 못 받은 것을 닿지 못함으로 읽는다"
 tests = ["tests/app/test_find_candidates.py", "-k", "남은_시간을_다_쓰고"]
@@ -300,3 +313,21 @@ expect_output = ["CopyUnavailable: 검색 사본을 쓸 수 없다: unreachable"
 file = "src/rag_engine/app/find_candidates.py"
 old = '''            raise TimeoutError from None'''
 new = '''            pass'''
+
+# 키만 빼면 동점의 차례가 UUID 집합의 순회 차례라 빨강이 될 때도 아닐 때도 있다. 그래서
+# 모은 차례(벡터 쪽부터)가 남게 함께 바꾼다.
+[[mutation]]
+name = "합친 점수가 같을 때 UUID 차례가 아니라 모은 차례로 낸다"
+tests = ["tests/app/test_find_candidates.py", "-k", "동점은_UUID_차례"]
+expect = "red"
+expect_output = ["동점인데 낱말 쪽이 2등이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''key=lambda chunk_id: (-scores[chunk_id], chunk_id))'''
+new = '''key=lambda chunk_id: -scores[chunk_id])'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''for chunk_id in {*by_vector, *by_words}'''
+new = '''for chunk_id in {**by_vector, **by_words}'''

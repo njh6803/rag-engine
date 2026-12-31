@@ -28,6 +28,7 @@ from rag_engine.domain.search_copy import (
     CopyChunk,
     CopyChunkValues,
     CopyQuery,
+    CopyStoreProbe,
 )
 
 
@@ -187,6 +188,10 @@ class FaultySearchCopy:
         await self._pass(Operation.CHECK_ACCESS)
         await self._inner.check_access()
 
+    async def probe(self, *, limit_seconds: float) -> CopyStoreProbe:
+        # 물어 보는 일에는 실패를 넣지 않는다. 부르는 곳이 진단 묶음뿐이다.
+        return await self._inner.probe(limit_seconds=limit_seconds)
+
 
 class UnreachedSearchCopy:
     """부르면 시험이 실패하는 사본. 사본의 줄이 없는 세계의 색인 작업은 Qdrant를 부르지 않는다.
@@ -218,6 +223,9 @@ class UnreachedSearchCopy:
         pytest.fail("사본을 부르지 않아야 한다")
 
     async def check_access(self) -> None:
+        pytest.fail("사본을 부르지 않아야 한다")
+
+    async def probe(self, *, limit_seconds: float) -> CopyStoreProbe:
         pytest.fail("사본을 부르지 않아야 한다")
 
 
