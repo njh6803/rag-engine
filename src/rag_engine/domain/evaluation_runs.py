@@ -250,6 +250,21 @@ class RerankScope(Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class TrendRun:
+    """지표의 흐름 그래프에 드는 실행 하나. 대기 중이거나 도는 것은 들지 않는다. `stages`는 끝까지
+    돈 실행의 단계별 지표이고, 그 밖의 상태거나 평가할 수 있는 질의가 없었으면 비어 있다."""
+
+    id: UUID
+    eval_set_id: UUID
+    knowledge_base_id: UUID
+    status: RunStatus
+    rerank: bool
+    requested_at: datetime
+    started_at: datetime | None
+    stages: Mapping[str, StageMetrics]
+
+
+@dataclass(frozen=True, slots=True)
 class RunPair:
     """실행이나 일정이 하나라도 있는 평가 세트와 지식베이스의 짝. 이름과 질의 수는 지금의
     것이다."""

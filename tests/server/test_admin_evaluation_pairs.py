@@ -156,6 +156,18 @@ def test_짝의_목록과_짝_하나를_낸다(world: World) -> None:
     listed = _body(_call(world, "GET", PAIRS))
     pair = _body(_call(world, "GET", f"{PAIRS}/{set_id}/{knowledge_base_id}"))
 
+    [summary] = OBJECTS.validate_python(listed["evaluation_pairs"])
+    [trend] = OBJECTS.validate_python(summary["recent_runs"])
+    assert {key: trend[key] for key in trend if key != "stages"} == {
+        "run_id": completed,
+        "status": "completed",
+        "rerank": False,
+        "requested_at": "2026-12-09T08:32:00Z",
+        "started_at": "2026-12-09T08:32:00Z",
+    }
+    stages = OBJECT.validate_python(trend["stages"])
+    assert sorted(stages) == ["fused", "keyword", "vector"]
+    assert OBJECT.validate_python(stages["fused"])["hit_at_5"] == 1.0
     assert listed == {
         "evaluation_pairs": [
             {
@@ -180,9 +192,12 @@ def test_짝의_목록과_짝_하나를_낸다(world: World) -> None:
                     "progress": {"measured": 0, "total": 1},
                 },
                 "schedule": None,
+                "recent_runs": [trend],
+                "baseline_stages": trend["stages"],
             }
         ]
     }
+    assert pair["recent_runs"] == [trend]
     baseline = OBJECT.validate_python(pair["baseline"])
     active = OBJECTS.validate_python(pair["active_runs"])
     assert (baseline["id"], [run["id"] for run in active]) == (completed, [queued])
@@ -206,6 +221,7 @@ def test_실행이_없는_짝은_빈_응답이고_세트나_지식베이스가_�
         "last_duration_seconds_without_rerank": None,
         "last_duration_seconds_with_rerank": None,
         "schedule": None,
+        "recent_runs": [],
     }
     assert _code(no_set) == (404, "evaluation_set_not_found")
     assert _code(no_base) == (404, "knowledge_base_not_found")

@@ -198,3 +198,68 @@ async def test_짝_하나는_그_짝의_일정을_낸다(pipeline: Pipeline) -> 
 
     assert found.schedule == created
     assert none.schedule is None
+
+
+async def test_짝의_흐름은_끝난_실행만_요청한_차례로_낸다(pipeline: Pipeline) -> None:
+    set_id = await make_set(pipeline)
+    completed = await seed_run(pipeline, set_id, (Seeded("가", 2),), at=NOW)
+    failed = await seed_run(
+        pipeline, set_id, ONE, status=RunStatus.FAILED, at=NOW + timedelta(hours=1)
+    )
+    cancelled = await seed_run(
+        pipeline, set_id, ONE, status=RunStatus.CANCELLED, at=NOW + timedelta(hours=2)
+    )
+    skipped = await seed_run(
+        pipeline, set_id, ONE, status=RunStatus.NOT_STARTED, at=NOW + timedelta(hours=3)
+    )
+    await seed_run(pipeline, set_id, ONE, status=RunStatus.RUNNING, at=NOW + timedelta(hours=4))
+    await seed_run(pipeline, set_id, ONE, status=RunStatus.QUEUED, at=NOW + timedelta(hours=5))
+
+    detail = await get_evaluation_pair(pipeline.unit_of_work, set_id, pipeline.knowledge_base.id)
+    (summary,) = await list_evaluation_pairs(pipeline.unit_of_work)
+
+    assert [(run.id, run.status) for run in detail.trend] == [
+        (completed, RunStatus.COMPLETED),
+        (failed, RunStatus.FAILED),
+        (cancelled, RunStatus.CANCELLED),
+        (skipped, RunStatus.NOT_STARTED),
+    ]
+    assert detail.trend == summary.trend
+    first = detail.trend[0]
+    assert (first.rerank, first.requested_at, first.started_at) == (False, NOW, NOW)
+    assert first.stages["fused"].mrr == 0.5
+    assert [dict(run.stages) for run in detail.trend[1:]] == [{}, {}, {}]
+    assert detail.trend[3].started_at is None
+
+
+async def test_흐름은_짝_하나에_30개_목록에_12개까지_가장_최근_것을_낸다(
+    pipeline: Pipeline,
+) -> None:
+    set_id = await make_set(pipeline)
+    other = await make_set(pipeline, name="다른 세트")
+    seeded = [
+        await seed_run(pipeline, set_id, ONE, at=NOW + timedelta(hours=hour)) for hour in range(31)
+    ]
+    others = [await seed_run(pipeline, other, ONE)]
+
+    detail = await get_evaluation_pair(pipeline.unit_of_work, set_id, pipeline.knowledge_base.id)
+    listed = {
+        pair.eval_set_id: [run.id for run in pair.trend]
+        for pair in await list_evaluation_pairs(pipeline.unit_of_work)
+    }
+
+    assert [run.id for run in detail.trend] == seeded[-30:]
+    assert listed == {set_id: seeded[-12:], other: others}
+
+
+async def test_짝의_줄은_기준_실행의_단계별_지표를_함께_낸다(pipeline: Pipeline) -> None:
+    set_id = await make_set(pipeline)
+    baseline = await seed_run(pipeline, set_id, (Seeded("가", 2),), at=NOW)
+    (before,) = await list_evaluation_pairs(pipeline.unit_of_work)
+    await set_evaluation_baseline(pipeline.unit_of_work, baseline, now=NOW)
+
+    (after,) = await list_evaluation_pairs(pipeline.unit_of_work)
+
+    assert before.baseline_stages is None
+    assert after.baseline_stages is not None
+    assert after.baseline_stages["fused"].mrr == 0.5

@@ -59,9 +59,10 @@ from rag_engine.domain.evaluation_runs import (
     StagePlace,
     Starter,
     StarterKind,
+    TrendRun,
     UnevaluableEvidence,
 )
-from rag_engine.domain.evaluation_scores import MissCause, QueryScore
+from rag_engine.domain.evaluation_scores import MissCause, QueryScore, StageMetrics
 from rag_engine.domain.identifiers import new_id
 
 _RUNS: Final = tables.eval_runs.c
@@ -82,6 +83,7 @@ _EVIDENCE: Final = TypeAdapter(tuple[ExpectedEvidence, ...])
 _UNEVALUABLE: Final = TypeAdapter(tuple[UnevaluableEvidence, ...])
 _SCORES: Final = TypeAdapter(dict[str, QueryScore])
 _METRICS: Final = TypeAdapter(RunMetrics)
+_STAGES: Final = TypeAdapter(dict[str, StageMetrics])
 
 _ACTIVE: Final = tuple(sorted(status.value for status in ACTIVE_RUN_STATUSES))
 _JUDGING: Final = tuple(sorted(status.value for status in ACTIVE_JUDGMENT_STATUSES))
@@ -782,6 +784,54 @@ class PostgresEvaluationRunStore:
             .correlate(None)
         )
         return await self._read(_runs().where(_RUNS.id.in_(latest)))
+
+    async def list_trend_runs(
+        self, pairs: Collection[tuple[UUID, UUID]], limit: int
+    ) -> list[TrendRun]:
+        if not pairs:
+            return []
+        # 짝마다 끝난 실행은 날수가 지날 때까지 남는다. 지표 요약(JSON)을 다 읽지 않게 ID를 먼저
+        # 고른다. 식별자가 UUIDv7이라 큰 ID가 뒤에 요청한 것이다.
+        ranked = (
+            sa.select(
+                _RUNS.id,
+                sa.func.row_number()
+                .over(
+                    partition_by=(_RUNS.eval_set_id, _RUNS.knowledge_base_id),
+                    order_by=_RUNS.id.desc(),
+                )
+                .label("place"),
+            )
+            .where(_in_pairs(pairs), _RUNS.status.not_in(_ACTIVE))
+            .subquery()
+        )
+        rows = await self._connection.execute(
+            sa.select(
+                _RUNS.id,
+                _RUNS.eval_set_id,
+                _RUNS.knowledge_base_id,
+                _RUNS.status,
+                _RUNS.rerank,
+                _RUNS.requested_at,
+                _RUNS.started_at,
+                _RUNS.metrics["stages"].label("stages"),
+            )
+            .where(_RUNS.id.in_(sa.select(ranked.c.id).where(ranked.c.place <= limit)))
+            .order_by(_RUNS.id)
+        )
+        return [
+            TrendRun(
+                id=row["id"],
+                eval_set_id=row["eval_set_id"],
+                knowledge_base_id=row["knowledge_base_id"],
+                status=RunStatus(row["status"]),
+                rerank=row["rerank"],
+                requested_at=row["requested_at"],
+                started_at=row["started_at"],
+                stages={} if row["stages"] is None else _STAGES.validate_python(row["stages"]),
+            )
+            for row in rows.mappings()
+        ]
 
     async def list_active(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
         if not pairs:

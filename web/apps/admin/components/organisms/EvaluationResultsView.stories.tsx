@@ -3,7 +3,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button } from "@rag-engine/ui";
 import { expect, fn, within } from "storybook/test";
-import { aDelta, aLatestRun, aPair, atLocal } from "../../testing/evaluationRuns";
+import {
+  aDelta,
+  aLatestRun,
+  aPair,
+  aStage,
+  aTrendRun,
+  atLocal,
+} from "../../testing/evaluationRuns";
 import { anEvaluationId } from "../../testing/ids";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { Tabs } from "../molecules/Tabs";
@@ -37,10 +44,32 @@ function compared(
   };
 }
 
+/** 12월의 그날들에 끝난 실행의 적중률@5. 단계마다 값이 하나다. */
+function trend(stage: "fused" | "rerank", days: readonly (readonly [number, number])[]) {
+  return days.map(([day, value]) =>
+    aTrendRun(`${stage} ${String(day)}일`, {
+      at: atLocal(12, day, 4, 0),
+      fused: stage === "fused" ? value : value - 0.05,
+      rerank: stage === "rerank" ? value : null,
+    }),
+  );
+}
+
 const PAIRS = [
   aPair(
     {
       has_baseline: true,
+      baseline_stages: { fused: aStage(0.854, 0.712) },
+      recent_runs: trend("fused", [
+        [16, 0.854],
+        [17, 0.854],
+        [18, 0.866],
+        [19, 0.854],
+        [20, 0.854],
+        [21, 0.854],
+        [22, 0.866],
+        [23, 0.805],
+      ]),
       latest_run: aLatestRun("영업 최근", {
         started_at: atLocal(12, 23, 4, 0),
         stage: "fused",
@@ -54,6 +83,13 @@ const PAIRS = [
   aPair(
     {
       has_baseline: true,
+      baseline_stages: { rerank: aStage(0.901, 0.781) },
+      recent_runs: trend("rerank", [
+        [2, 0.901],
+        [7, 0.904],
+        [14, 0.908],
+        [21, 0.915],
+      ]),
       latest_run: aLatestRun("규정 최근", {
         started_at: atLocal(12, 21, 3, 0),
         hit_at_5: 0.915,
@@ -115,6 +151,9 @@ export const Default: Story = {
     await expect(canvas.getByRole("table", { name: "세트와 지식베이스마다의 결과" })).toBeTruthy();
     await expect(canvas.getByRole("progressbar", { name: "평가 진행" })).toBeTruthy();
     await expect(canvas.getByText("기준 실행이 없습니다")).toBeTruthy();
+    // 작은 그래프는 넓은 폭의 표에만 있다.
+    const charts = canvas.queryAllByRole("img", { name: /의 적중률@5\./u });
+    await expect(charts).toHaveLength(window.matchMedia("(min-width: 768px)").matches ? 2 : 0);
   },
 };
 

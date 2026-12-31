@@ -2,13 +2,15 @@
 
 // 짝(평가 세트와 지식베이스) 하나의 화면(`/evaluations/pairs/{setId}/{knowledgeBaseId}`, eval-screen 명세 "화면", 티켓 16).
 // 평가 세트의 이름과 질의 수, 지식베이스의 이름은 세트를 읽어 얻는다. 기준 바꾸기, 취소, 삭제는 확인한 뒤에 보내고 짝과 실행을
-// 다시 읽는다. 비교로 고른 실행은 UUID 로 기억해, 다시 읽어 줄이 바뀌어도 고른 것이 남는다.
+// 다시 읽는다. 비교로 고른 실행은 UUID 로 기억해, 다시 읽어 줄이 바뀌어도 고른 것이 남는다. 그래프에서 고른 지표는 주소의
+// `metric` 에 적어, 새로 고치거나 주소를 건네도 같은 지표가 보인다(티켓 21).
 
 import Link from "next/link";
 import { useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
 import { cancelEvaluation, type RunRow } from "../../api/evaluations/runs";
 import { isActiveRun } from "../../format/evaluationRuns";
+import { type TrendMetric, trendMetricOf } from "../../format/evaluationTrend";
 import { retentionSentence, runTime } from "../../format/evaluationPairs";
 import { isUuidShape } from "../../format/groups";
 import { useEvaluationAction, useEvaluationSet } from "../../hooks/queries/evaluations";
@@ -73,6 +75,19 @@ function Content({
   const action = useEvaluationAction();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [selected, setSelected] = useState<readonly RunRow[]>([]);
+  const [metric, setMetric] = useState<TrendMetric>(() =>
+    trendMetricOf(new URL(location.href).searchParams.get("metric")),
+  );
+  const chooseMetric = (next: TrendMetric): void => {
+    const url = new URL(location.href);
+    if (next === "hit_at_5") {
+      url.searchParams.delete("metric");
+    } else {
+      url.searchParams.set("metric", next);
+    }
+    history.replaceState(history.state, "", url);
+    setMetric(next);
+  };
   const close = (): void => {
     setOverlay(null);
   };
@@ -166,6 +181,7 @@ function Content({
           action.reset();
           setOverlay({ kind: "cancel", runId: run.id });
         }}
+        trend={{ runs: pair.data.recent_runs, metric, onMetric: chooseMetric }}
         runs={{
           rows,
           reading: runs.failure === null,
