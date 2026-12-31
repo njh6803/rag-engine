@@ -18,13 +18,13 @@ expect_output = ["At index 0 diff: 'embedding_model_changed' != '칸 없음'"]
 [[mutation.edit]]
 file = "src/rag_engine/app/search.py"
 old = '''
-        if model_changed(knowledge_base, version) and (
-            knowledge_base.embedding_model != version.embedding_model
-            or failure.code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
-        ):
+    if model_changed(knowledge_base, version) and (
+        knowledge_base.embedding_model != version.embedding_model
+        or code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
+    ):
 '''
 new = '''
-        if model_changed(knowledge_base, version):
+    if model_changed(knowledge_base, version):
 '''
 
 [[mutation]]
@@ -36,13 +36,13 @@ expect_output = ["At index 0 diff: 'embedding_model_changed' != '칸 없음'"]
 [[mutation.edit]]
 file = "src/rag_engine/app/search.py"
 old = '''
-        if model_changed(knowledge_base, version) and (
-            knowledge_base.embedding_model != version.embedding_model
-            or failure.code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
-        ):
+    if model_changed(knowledge_base, version) and (
+        knowledge_base.embedding_model != version.embedding_model
+        or code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
+    ):
 '''
 new = '''
-        if True:
+    if True:
 '''
 
 [[mutation]]
@@ -138,3 +138,15 @@ expect_output = ["Unable to find an element with the text: 검색하지 못했�
 file = "web/apps/admin/api/search/index.ts"
 old = '''  return typeof value === "string" && Object.hasOwn(CAUSES, value);'''
 new = '''  return typeof value === "string";'''
+
+[[mutation]]
+name = "채우는 중의 알림이 지금 고른 지식베이스를 말한다"
+runner = "vitest"
+tests = ["SearchTestPage.test", "-t", "검색한 뒤에 지식베이스를 바꿔도"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: /^default의 검색 사본을/"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/SearchTestPage.tsx"
+old = '''knowledgeBaseName={askedName}'''
+new = '''knowledgeBaseName={selected?.name ?? ""}'''

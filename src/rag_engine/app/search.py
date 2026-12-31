@@ -7,7 +7,7 @@
 확인해 RRF로 합친다(`find_candidates.py`). 읽은 버전이 그사이 전환되어 더는 현재 버전이 아니면
 결과를 버리고 처음부터 한 번 다시 하고, 다시 해도 아니면 `search_unavailable`이다. 사본에 물을 수
 없으면(Qdrant에 닿지 못하거나 거절하거나 사본을 채우는 중이면) 빈 결과가 아니라
-`search_unavailable`이다. 사본에 묻지 못한 것과, 지금 설치의 모델과 맞지 않는 버전으로 질의를
+`search_unavailable`이다. 사본에 묻지 못한 것과, 버전이 지금 설치의 모델과 맞지 않아 질의를
 임베딩하지 못한 것은 까닭과 글을 든 `SearchUnavailable`로 올린다. 지식베이스에 리랭커가 있으면 후보
 전부를 리랭크해 점수 순으로 바꾸고, 리랭커가 실패해도 RRF로 대신하지 않고 `search_unavailable`이다.
 시간 제한을 넘겨도 같다.
@@ -428,22 +428,27 @@ async def _embed_query(
     deps: SearchDeps, knowledge_base: KnowledgeBase, version: IndexVersion, query: str
 ) -> tuple[float, ...]:
     """질의를 버전에 적힌 끝점·모델·차원으로 임베딩한다. 임베딩 서버를 쓸 수 없으면 검색을 쓸 수
-    없는 것이다. 서버의 오류 메시지는 옮기지 않는다.
-
-    버전이 지금 설치의 모델과 맞지 않아 실패했으면 모델이 바뀌었다고 알린다(명세 "Qdrant가 멈추거나
-    거절할 때"). 모델의 이름이 다르거나, 차원이 지금 설치의 것과 다르고 받은 벡터의 길이가 버전의
-    차원과도 달랐을 때다. 차원만 다른데 서버가 멈춘 것까지 그렇게 말하면, 서버만 살리면 되는 것을
-    재색인까지 기다리게 한다."""
+    없는 것이다. 서버의 오류 메시지는 옮기지 않는다."""
     try:
         (vector,) = await deps.embedder_for(version).embed([query])
     except (TransientFailure, PermanentFailure) as failure:
-        if model_changed(knowledge_base, version) and (
-            knowledge_base.embedding_model != version.embedding_model
-            or failure.code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
-        ):
-            raise SearchUnavailable(
-                SearchUnavailableCause.EMBEDDING_MODEL_CHANGED,
-                "임베딩 모델이 바뀌어 지금 색인으로는 검색할 수 없다. 재색인이 끝나면 검색된다",
-            ) from None
-        raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "질의를 임베딩하지 못했다") from None
+        raise _embedding_failure(knowledge_base, version, failure.code) from None
     return vector
+
+
+def _embedding_failure(
+    knowledge_base: KnowledgeBase, version: IndexVersion, code: ErrorCode
+) -> RequestError:
+    """질의를 임베딩하지 못한 때의 오류. 버전이 지금 설치의 모델과 맞지 않아 실패했으면 모델이
+    바뀌었다고 알린다(명세 "Qdrant가 멈추거나 거절할 때"). 모델의 이름이 다르거나, 차원이 지금
+    설치의 것과 다르고 받은 벡터의 길이가 버전의 차원과도 달랐을 때다. 차원만 다른데 서버가 멈춘
+    것까지 그렇게 말하면, 서버만 살리면 되는 것을 재색인까지 기다리게 한다."""
+    if model_changed(knowledge_base, version) and (
+        knowledge_base.embedding_model != version.embedding_model
+        or code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
+    ):
+        return SearchUnavailable(
+            SearchUnavailableCause.EMBEDDING_MODEL_CHANGED,
+            "임베딩 모델이 바뀌어 지금 색인으로는 검색할 수 없다. 재색인이 끝나면 검색된다",
+        )
+    return RequestError(ErrorCode.SEARCH_UNAVAILABLE, "질의를 임베딩하지 못했다")

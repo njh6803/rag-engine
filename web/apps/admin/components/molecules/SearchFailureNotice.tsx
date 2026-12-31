@@ -1,6 +1,6 @@
 // 검색 시험이 검색되지 않는 까닭의 알림(qdrant-search 명세 "화면: 검색 시험", 그려 둔 보드 try, try-preparing, try-m). 까닭에 따라
-// 운영자가 할 일이 다르다. 컨테이너를 살리거나, 기다리거나, 재색인을 시작한다. 사본을 채우는 중은 기다리면 끝나는 일이라 정보 톤이고
-// 대시보드로 가는 링크를 둔다. 그 밖은 실패 알림이고 요청 식별자를 싣는다. 까닭이 없는 실패는 이 부품이 아니라 `FailureAlert` 다.
+// 운영자가 할 일이 달라 글을 가른다. 사본을 채우는 중은 기다리면 끝나는 일이라 정보 톤이고 대시보드로 가는 링크를 둔다. 그 밖의 까닭은
+// 실패 알림이고 요청 식별자를 싣는다. 까닭이 없는 실패는 이 부품이 아니라 `FailureAlert` 다.
 import { Alert } from "@rag-engine/ui";
 import Link from "next/link";
 import type { SearchCause } from "../../api/search";

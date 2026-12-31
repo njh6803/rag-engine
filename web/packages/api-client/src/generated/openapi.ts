@@ -9513,7 +9513,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
-      /** @description 임베딩 서버, 데이터베이스, Qdrant를 쓸 수 없거나 검색 시간 한도를 넘겼다(`search_unavailable`). 까닭을 가를 수 있으면 `cause`를 싣는다 */
+      /** @description 지금은 검색을 마치지 못했다(`search_unavailable`). 임베딩 서버, 리랭커, 데이터베이스, Qdrant를 쓸 수 없거나 검색 시간 한도를 넘긴 때 따위다. 까닭을 가를 수 있으면 `cause`를 싣는다 */
       503: {
         headers: {
           [name: string]: unknown;

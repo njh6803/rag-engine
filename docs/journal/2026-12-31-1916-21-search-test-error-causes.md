@@ -3,3 +3,33 @@
 시각은 한국 시각이다.
 
 이 세션은 open-session이 연 것이 아니라 사람이 손으로 열어 지시문을 붙여 넣었다. 앞 세션의 open-session이 쓰이지 않은 까닭은 모른다.
+
+## 셀프 리뷰 표준 축 (20:19에 받음, `3cad4e25..3b51c027`, sonnet·high)
+
+Critical·Major는 없다. 판정은 지적마다 적는다.
+
+1. Minor `app/search.py` 모듈 독스트링: "지금 설치의 모델과 맞지 않는 버전으로 질의를 임베딩하지 못한 것"은 차원만 다르고 서버가 멈춘 때까지 넓게 말한다. 고친다.
+2. Minor `SearchFailureNotice.tsx` 머리 주석: 운영자가 할 일을 셋으로 닫아 `qdrant_refused`(알림과 로그 확인)가 빠졌다. 고친다.
+3. Minor `SearchTestPage.tsx`: "지식베이스를 바꿔도 알림은 검색한 곳을 말한다"를 지키는 시험이 없다. 시험과 변이를 더한다.
+4. Minor `admin_search_api.py` 503 설명: 까닭의 나열에 리랭커 실패, 색인 버전 전환, 리랭커 없는 최소 점수가 빠졌다. 고친다.
+5. Nit `test_openapi_contract.py`의 `EXTENDED_PROBLEMS` 주석: 새 항목은 코드가 하나라 "코드에 따라"와 어긋난다. 고친다.
+6. Nit `test_admin_search.py`의 `_set_knowledge_base` 독스트링: 최소 점수는 `migrate`가 고치는 칸이 아니다. 고친다.
+7. Nit: 티켓의 "사진을 PR에 싣는다"는 PR을 열 때 싣는다.
+8. Nit `probes/README.md`: 새 변이 표의 줄이 없다. 더한다.
+9. 판단 Minor `_embed_query`: `except` 안에 까닭 판정이 쌓였다(`CODING_STANDARDS.md` 에러 처리). 함수로 뺀다.
+10. 판단 Nit: `askedName`을 `useSearchRun`의 상태에 둘 만하다는 의견은 남긴다. 그 훅은 요청의 상태만 들고, 이름은 화면의 글에만 쓴다.
+
+## 셀프 리뷰 명세 축 (20:22에 받음, `3cad4e25..3b51c027`)
+
+Critical·Major는 없다. 범위를 넘은 동작은 없다고 봤다.
+
+1. Minor 티켓 12행의 10e: 그림은 검색 조건을 접은 한 줄인데 화면은 다 펼친다. 남긴다. 접힘은 이 티켓 전부터 없던 모습이고, 화면 그림의 시작 프롬프트가 검색 시험은 "지금 실패를 알리는 자리를 그대로 쓴다"고 정했다. PR의 남긴 위험에 적는다.
+2. Nit 티켓의 "사진을 PR에 싣는다": PR을 열 때 싣는다.
+3. Minor `app/search.py` 독스트링: 표준 축 1번과 같다. 고쳤다.
+4. Minor 503 설명: 표준 축 4번과 같다. 고쳤다.
+
+## 셀프 리뷰 반영
+
+- 고친 것: 표준 축 1, 2, 3, 4, 5, 6, 8, 9. `_embed_query`의 까닭 판정은 `_embedding_failure`로 뺐다.
+- 남긴 것: 표준 축 10, 명세 축 1. 까닭은 위에 있다.
+- 새로 쓴 사실 문장(PR 직전 리뷰가 밀어 볼 것): "버전이 지금 설치의 모델과 맞지 않아 질의를 임베딩하지 못한 것은 까닭과 글을 든 `SearchUnavailable`로 올린다"(`app/search.py`), "임베딩 서버, 리랭커, 데이터베이스, Qdrant를 쓸 수 없거나 검색 시간 한도를 넘긴 때 따위다"(`admin_search_api.py`), "검색 시험의 503은 코드가 하나지만 까닭을 가를 수 있으면 `cause`를 더 싣는다"(`test_openapi_contract.py`), "임베딩 모델과 차원은 `migrate`가 이 행에 적는다"(`test_admin_search.py`).

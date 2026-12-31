@@ -447,7 +447,8 @@ _NO_CAUSE: Final = "칸 없음"
 
 
 def _set_knowledge_base(server: RunningServer, column: str, value: object) -> None:
-    """설치의 설정이 바뀐 것처럼 지식베이스 행의 칸을 고친다(`migrate`가 적는 자리다)."""
+    """설정이 바뀐 것처럼 지식베이스 행의 칸 하나를 고친다. 임베딩 모델과 차원은 `migrate`가 이
+    행에 적는다."""
     with psycopg.connect(server.settings.database_url, autocommit=True) as connection:
         connection.execute(
             sql.SQL("UPDATE knowledge_bases SET {} = %s").format(sql.Identifier(column)), [value]

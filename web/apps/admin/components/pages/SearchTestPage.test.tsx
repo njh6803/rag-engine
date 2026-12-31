@@ -472,6 +472,23 @@ describe("상태", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  test("검색한 뒤에 지식베이스를 바꿔도 채우는 중의 알림은 검색한 지식베이스를 말한다", async () => {
+    open({
+      knowledgeBases: [aKnowledgeBase(), aKnowledgeBase({ name: "handbook" })],
+      answer: () => searchUnavailable("search_copy_filling"),
+    });
+
+    await ask("월간 점검");
+    await search();
+    expect(await screen.findByText(/^default의 검색 사본을/)).toBeTruthy();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "지식베이스" }), [
+      "handbook",
+    ]);
+
+    expect(screen.getByText(/^default의 검색 사본을/)).toBeTruthy();
+    expect(screen.queryByText(/^handbook의 검색 사본을/)).toBeNull();
+  });
+
   test("화면이 모르는 까닭이면 까닭이 없는 때의 글을 보인다", async () => {
     open({ answer: () => searchUnavailable("something_new") });
 
