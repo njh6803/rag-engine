@@ -286,3 +286,43 @@ expect_output = ["to be null"]
 file = "web/apps/admin/components/pages/KnowledgeBasesPage.tsx"
 old = '''            refreshAttention();'''
 new = '''            void refreshAttention;'''
+
+[[mutation]]
+name = "삭제 확인 창을 띄울 때 수정 창을 치운다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSchedulePage.test.tsx", "-t", "삭제를 취소하면"]
+expect = "red"
+expect_output = ["to have property"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationScheduleActions.tsx"
+old = '''      <EvaluationScheduleDialog
+'''
+new = '''      <EvaluationScheduleDialog
+        key={String(deleting)}
+'''
+
+[[mutation]]
+name = "일정 창을 열어도 스위치의 옛 실패가 남는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSchedulePage.test.tsx", "-t", "실패 알림은 일정 창을 열면"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
+old = '''          toggle.reset();
+          setOverlay({ kind: "schedule", schedule });'''
+new = '''          setOverlay({ kind: "schedule", schedule });'''
+
+[[mutation]]
+name = "지식베이스 이름까지 고정폭으로 가른다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSchedulePage.test.tsx", "-t", "이름 속의 소수"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/molecules/EvaluationAttentionRow.tsx"
+old = '''attentionBody(item, place).slice(name.length)'''
+new = '''attentionBody(item, place).slice(0)'''

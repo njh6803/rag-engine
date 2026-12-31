@@ -78,49 +78,50 @@ export function EvaluationScheduleActions({
     }
   };
 
-  if (schedule !== null && deleting) {
-    return (
-      <EvaluationScheduleDeleteDialog
-        setName={setName}
-        knowledgeBaseName={knowledgeBaseName}
-        expression={schedule.schedule}
-        pending={action.pending}
-        failure={action.failure}
-        onConfirm={() => {
-          if (action.pending) {
-            return;
-          }
-          void action
-            .run(() => deleteEvaluationSchedule(schedule.id))
-            .then((result) => {
-              onChanged();
-              if ("value" in result) {
-                onClose();
-              }
-            });
-        }}
-        onClose={() => {
-          action.reset();
-          setDeleting(false);
-        }}
-      />
-    );
-  }
+  // 삭제 확인 창은 수정 창 위에 띄운다. 수정 창을 치우면 저장하지 않은 입력이 사라진다.
   return (
-    <EvaluationScheduleDialog
-      setName={setName}
-      queryCount={queryCount}
-      knowledgeBaseName={knowledgeBaseName}
-      schedule={schedule}
-      baseline={baseline}
-      rerankerInstalled={rerankerInstalled}
-      rerankerEnabled={rerankerEnabled}
-      preview={previewEvaluationSchedule}
-      onSave={save}
-      onDelete={() => {
-        setDeleting(true);
-      }}
-      onClose={onClose}
-    />
+    <>
+      <EvaluationScheduleDialog
+        setName={setName}
+        queryCount={queryCount}
+        knowledgeBaseName={knowledgeBaseName}
+        schedule={schedule}
+        baseline={baseline}
+        rerankerInstalled={rerankerInstalled}
+        rerankerEnabled={rerankerEnabled}
+        preview={previewEvaluationSchedule}
+        onSave={save}
+        onDelete={() => {
+          setDeleting(true);
+        }}
+        onClose={onClose}
+      />
+      {schedule !== null && deleting ? (
+        <EvaluationScheduleDeleteDialog
+          setName={setName}
+          knowledgeBaseName={knowledgeBaseName}
+          expression={schedule.schedule}
+          pending={action.pending}
+          failure={action.failure}
+          onConfirm={() => {
+            if (action.pending) {
+              return;
+            }
+            void action
+              .run(() => deleteEvaluationSchedule(schedule.id))
+              .then((result) => {
+                onChanged();
+                if ("value" in result) {
+                  onClose();
+                }
+              });
+          }}
+          onClose={() => {
+            action.reset();
+            setDeleting(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }

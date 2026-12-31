@@ -126,8 +126,9 @@ function Content({
     dropped === undefined
       ? null
       : dropAlert(dropped, { run: rows?.find((run) => run.id === dropped.run_id), schedule });
-  // 켜진 일정의 가장 최근 끝난 회차가 기준 실행과 함께 든 질의가 없으면 서버가 떨어짐을 가리지 않는다. 기준 실행보다 앞에
-  // 끝난 회차는 서버도 보지 않는다(기준을 새로 정하면 그 뒤에 끝난 회차부터 가린다).
+  // 켜진 일정의 가장 최근 끝난 회차가 기준 실행과 함께 든 질의가 없으면 서버가 떨어짐을 가리지 않는다. 화면의 조건은 서버의
+  // 규칙을 어림한 것이다. 서버는 일정을 마지막으로 켠 때와 기준을 정한 때 뒤에 끝난 회차만 보는데 화면은 두 때를 받지 않아,
+  // 기준 실행이 끝난 때보다 뒤의 회차인지만 가린다. 그래서 서버가 보지 않는 회차를 두고 안내할 수 있다.
   const scheduled =
     schedule?.enabled === true
       ? rows?.find((run) => run.status === "completed" && run.started_by.kind === "schedule")
@@ -207,9 +208,11 @@ function Content({
             });
         }}
         onCreateSchedule={() => {
+          toggle.reset();
           setOverlay({ kind: "schedule", schedule: null });
         }}
         onEditSchedule={() => {
+          toggle.reset();
           setOverlay({ kind: "schedule", schedule });
         }}
         onStart={() => {

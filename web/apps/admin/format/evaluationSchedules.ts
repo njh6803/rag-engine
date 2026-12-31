@@ -114,6 +114,7 @@ const STOPPED_BY: Readonly<Record<string, string>> = {
   embedding_unavailable: "임베딩 서버가 답하지 않아",
   reranker_unavailable: "리랭커 서버가 답하지 않아",
   reranker_rejected: "리랭커 서버가 요청을 거절해",
+  search_copy_unavailable: "검색에 쓰는 Qdrant를 쓸 수 없어",
   worker_lost: "작업자가 멈춰",
   index_version_changed: "도는 사이에 색인 버전이 바뀌어",
   evaluation_settings_changed: "도는 사이에 검색 설정이 바뀌어",

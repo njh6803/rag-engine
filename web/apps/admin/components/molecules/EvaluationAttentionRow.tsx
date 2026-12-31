@@ -26,6 +26,9 @@ export function EvaluationAttentionRow({
   readonly place: AttentionPlace;
 }) {
   const link = attentionLink(item);
+  // 본문은 지식베이스 이름으로 시작한다. 이름 속의 소수("v1.5")는 고정폭으로 가르지 않게 떼어 둔다.
+  const name = item.knowledge_base_name;
+  const rest = attentionBody(item, place).slice(name.length);
   return (
     <>
       <span className="mt-1 inline-flex text-warning">
@@ -38,18 +41,17 @@ export function EvaluationAttentionRow({
             {attentionTitle(item)}
           </span>
           <span className="text-small text-text-muted">
-            {attentionBody(item, place)
-              .split(NUMBERS)
-              .map((part, index) =>
-                index % 2 === 1 ? (
-                  // 문장 안의 조각이라 자리가 곧 정체다.
-                  <span key={index} className="font-mono text-mono">
-                    {part}
-                  </span>
-                ) : (
-                  part
-                ),
-              )}
+            {name}
+            {rest.split(NUMBERS).map((part, index) =>
+              index % 2 === 1 ? (
+                // 문장 안의 조각이라 자리가 곧 정체다.
+                <span key={index} className="font-mono text-mono">
+                  {part}
+                </span>
+              ) : (
+                part
+              ),
+            )}
           </span>
         </div>
         <div className="shrink-0 self-start wide:self-center">

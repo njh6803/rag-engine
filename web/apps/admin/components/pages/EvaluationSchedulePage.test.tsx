@@ -289,6 +289,23 @@ describe("일정 창", () => {
     expect(await within(region).findByText("일정을 바꾸지 못했습니다")).toBeTruthy();
   });
 
+  test("스위치의 실패 알림은 일정 창을 열면 걷힌다", async () => {
+    openPair({ schedule: aSchedule() });
+    const user = userEvent.setup();
+    const region = await section();
+    network.use(
+      http.patch(api("/admin/evaluation-schedules/:schedule_id"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    await user.click(within(region).getByRole("switch", { name: "일정 켜기" }));
+    expect(await within(region).findByText("일정을 바꾸지 못했습니다")).toBeTruthy();
+
+    await openEdit(user);
+
+    expect(screen.queryByText("일정을 바꾸지 못했습니다")).toBeNull();
+  });
+
   test("설치의 값을 읽지 못하면 알리고, 다시 읽히면 일정을 생성할 수 있다", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     openPair();
@@ -340,6 +357,28 @@ describe("일정 창", () => {
         "이 설치에는 리랭커 서버가 없어 리랭크까지 재는 회차는 실패합니다. 끄면 합친 뒤 단계까지만 잽니다.",
       ),
     ).toBeTruthy();
+  });
+
+  test("삭제를 취소하면 수정 창에서 고친 값이 남는다", async () => {
+    const server = openPair({ schedule: aSchedule() });
+    const user = userEvent.setup();
+    const dialog = await openEdit(user);
+    const field = within(dialog).getByRole("textbox", { name: "알리는 하락 폭" });
+    await user.clear(field);
+    await user.type(field, "0.05");
+
+    await user.click(within(dialog).getByRole("button", { name: "일정 삭제" }));
+    const confirm = await screen.findByRole("dialog", {
+      name: "사내 규정 질의, 전사 지식 일정을 삭제합니다",
+    });
+    await user.click(within(confirm).getByRole("button", { name: "취소" }));
+
+    const again = screen.getByRole("dialog", { name: "평가 일정 수정" });
+    expect(within(again).getByRole("textbox", { name: "알리는 하락 폭" })).toHaveProperty(
+      "value",
+      "0.05",
+    );
+    expect(server.calls).toEqual([]);
   });
 
   test("삭제를 확인하면 보내고 일정이 없는 안내로 돌아간다", async () => {
@@ -528,6 +567,14 @@ describe("확인 필요", () => {
     const link = await within(table).findByRole("link", { name: /12-23 04:00/u });
     expect(link.getAttribute("href")).toBe(`/evaluations/runs/${failure.run_id}`);
     expect(within(link).getByText("실패")).toBeTruthy();
+  });
+
+  test("지식베이스 이름 속의 소수는 고정폭으로 가르지 않는다", async () => {
+    openEvaluations([aDropItem({}, { set: "사내 규정 질의", knowledgeBase: "매뉴얼 v1.5" })]);
+
+    const box = await screen.findByRole("region", { name: "확인 필요" });
+    expect(within(box).queryByText("1.5")).toBeNull();
+    expect(within(box).getByText("0.854")).toBeTruthy();
   });
 
   test("첫 화면의 줄에 다음 일정을 적는다", async () => {
