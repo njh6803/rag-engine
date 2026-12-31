@@ -16,7 +16,6 @@ from tests.support.pipeline import Pipeline
 
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
-from rag_engine.adapters.postgres.vector_index import version_index_name
 from rag_engine.app.index_document import index_document
 from rag_engine.app.reindex import ReindexStarted, start_reindex
 from rag_engine.domain.entities import IndexStateStatus, IndexVersion, IndexVersionStatus
@@ -106,14 +105,6 @@ async def keywords_of(pipeline: Pipeline, document_id: UUID, version: IndexVersi
             {"document": document_id, "version": version.id},
         )
         return [row[0] for row in rows]
-
-
-async def index_exists(pipeline: Pipeline, version: IndexVersion) -> bool:
-    async with pipeline.engine.connect() as connection:
-        found = await connection.execute(
-            sa.text("SELECT to_regclass(:name)"), {"name": version_index_name(version.id)}
-        )
-        return found.scalar_one() is not None
 
 
 async def chunk_count(pipeline: Pipeline, version: IndexVersion) -> int:

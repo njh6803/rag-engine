@@ -24,6 +24,7 @@ from tests.app.test_create_diag_bundle import (
     FakeSchema,
 )
 from tests.support.diag_activity import FakeActivity
+from tests.support.diag_search_copy import ProbedSearchCopy
 from tests.support.diag_source_fakes import CheckBehavior, FakeConnections, FakeSources
 
 from rag_engine.app.create_diag_bundle import (
@@ -135,6 +136,7 @@ def _deps(
         sources=sources,
         connectors=connections,
         knowledge_base_reports=FakeReports(),
+        search_copy=ProbedSearchCopy(),
         migration_chain=CHAIN,
         addresses=FakeAddresses(),
         database_url=DATABASE_URL,
@@ -225,6 +227,7 @@ async def test_원천_폴더_점검은_리랭커_뒤에_오고_사실_칸은_릴
     assert [check["name"] for check in checks if isinstance(check, dict)] == [
         "database",
         "migration",
+        "qdrant",
         "index",
         "embedding",
         "reranker",
@@ -339,8 +342,8 @@ async def test_연결_확인의_사유가_점검의_코드와_문장이_된다(
         "unchecked": 0,
         "sources": [{"name": "docs", "connector": "server_path", "code": code}],
     }
-    assert created.checks[5].name is CheckName.SOURCES
-    assert created.checks[5].status is CheckStatus.PROBLEM
+    assert created.checks[6].name is CheckName.SOURCES
+    assert created.checks[6].status is CheckStatus.PROBLEM
 
 
 async def test_연결이_정상인_원천은_정상으로_적는다() -> None:
@@ -563,7 +566,7 @@ async def test_생성_전체의_한도가_차기_전에_읽지_못한_원천_목
     assert check["code"] == "timed_out"
     assert check["details"] == {}
     assert document["sources"] == {"unavailable": "timed_out"}
-    assert created.checks[5].status is CheckStatus.UNCHECKED
+    assert created.checks[6].status is CheckStatus.UNCHECKED
     # 끊긴 읽기를 기다리지 않고 취소만 걸므로 취소가 닿을 틈을 준다.
     await asyncio.sleep(0.1)
     assert sources.cancelled == 1

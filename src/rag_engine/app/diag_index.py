@@ -2,27 +2,30 @@
 "사실 칸").
 
 판정에 쓰는 값은 대시보드와 지식베이스 화면이 쓰는 지식베이스 보고(`KnowledgeBaseReport`)의 값이다.
-그 보고를 만드는 유스케이스(`admin_knowledge_bases.list_knowledge_base_reports`)를 부르는 일은
+그 보고를 만드는 유스케이스(`admin_knowledge_bases`)에 검색 사본을 더 읽는 것을 부르는 일은
 조립하는 쪽(`diag create` 명령)이 `KnowledgeBaseReports`로 묶어 넘기므로 화면과 묶음이 다른 답을
 내지 않는다. 재색인이 필요한지는 보고의 참/거짓 값(`reindex_needed`)이
 아니라 까닭의 목록으로 가른다. 참/거짓 값은 현재 버전이 없으면 문서가 없어도 참이고, 까닭
 `no_current_version`은 문서가 있을 때만 목록에 든다.
 
 `no_documents`는 지식베이스마다의 코드가 아니라 점검 전체의 코드다. 지식베이스마다는 현재 버전이
-없는지와 재색인이 필요한지만 보고, 그 둘에 걸린 지식베이스가 없고 모든 지식베이스의 문서 수가 0일
-때만 점검의 코드가 `no_documents`다. 막 만든 빈 지식베이스가 있어도 문서가 든 지식베이스가 하나라도
-있으면 문제가 아니다(group-kb 명세 "진단 묶음과의 관계").
+없는지, 검색 사본을 쓸 수 없는지, 재색인이 필요한지만 보고, 그 셋에 걸린 지식베이스가 없고 모든
+지식베이스의 문서 수가 0일 때만 점검의 코드가 `no_documents`다. 막 만든 빈 지식베이스가 있어도
+문서가 든 지식베이스가 하나라도 있으면 문제가 아니다(group-kb 명세 "진단 묶음과의 관계").
 
-보고를 읽는 일은 점검과 사실 칸이 한 번만 하고(`KnowledgeBaseRead`) 두 곳이 그 결과를 나눠 쓴다.
-읽기가 막혔거나 한도를 넘겼을 때를 포함해 두 곳이 같은 사실을 보게 하려는 것이다.
+보고는 한 번만 읽고(`KnowledgeBaseRead`) 색인 점검, 사실 칸, Qdrant 연결 점검
+(`app/diag_qdrant.py`)이 그 결과를 나눠 쓴다. 읽기가 막혔거나 한도를 넘겼을 때를 포함해 셋이 같은
+사실을 보게 하려는 것이다.
 """
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final
 
-from rag_engine.app.admin_knowledge_bases import KnowledgeBaseReport
+from rag_engine.app.admin_knowledge_bases import KnowledgeBaseCopy, KnowledgeBaseReport
 from rag_engine.app.diag_activity_facts import unavailable
+from rag_engine.domain.diag_bundles import iso_utc
 from rag_engine.domain.diag_checks import (
     CheckName,
     CheckResult,
@@ -31,9 +34,10 @@ from rag_engine.domain.diag_checks import (
     status_of,
 )
 from rag_engine.domain.entities import JsonValue, ReindexReason
+from rag_engine.domain.search_copy import CopyVersionReport, copy_usable
 
-# 지식베이스 보고를 읽는 일. 서버와 명령이 각자의 작업 단위로 `list_knowledge_base_reports`를 묶어
-# 넘긴다. 한도는 부르는 쪽이 건다.
+# 지식베이스 보고를 읽는 일. 서버와 명령이 각자의 작업 단위로
+# `list_knowledge_base_reports_with_search_copy`를 묶어 넘긴다. 한도는 부르는 쪽이 건다.
 type KnowledgeBaseReports = Callable[[], Awaitable[Sequence[KnowledgeBaseReport]]]
 
 
@@ -63,6 +67,7 @@ type KnowledgeBaseRead = ReportsRead | ReadBlocked | ReadTimedOut
 # 코드 가운데 같은 차례에서 가장 앞의 것이다(명세 "점검과 결과 코드").
 _ORDER: Final = (
     ResultCode.NO_CURRENT_VERSION,
+    ResultCode.SEARCH_COPY_NOT_READY,
     ResultCode.REINDEX_NEEDED,
 )
 _OK_WORD: Final = ResultCode.OK.value
@@ -70,15 +75,26 @@ _OK_WORD: Final = ResultCode.OK.value
 
 def knowledge_base_code(report: KnowledgeBaseReport) -> ResultCode | None:
     """지식베이스 하나의 코드. 문제가 없으면 `None`이다. 까닭의 목록에 `no_current_version`이
-    있으면 `no_current_version`, 그 밖의 까닭이 하나라도 있으면 `reindex_needed`다. 문서가 없는
-    것은 지식베이스 하나의 문제가 아니라 설치 전체의 문제라서 여기서 가르지
-    않는다(`index_check`)."""
+    있으면 `no_current_version`, 조각이 있는데 현재 버전의 검색 사본을 쓸 수 없으면
+    `search_copy_not_ready`, 그 밖의 까닭이 하나라도 있으면 `reindex_needed`다. 문서가 없는 것은
+    지식베이스 하나의 문제가 아니라 설치 전체의 문제라서 여기서 가르지 않는다(`index_check`)."""
     reasons = report.reindex_reasons
     if ReindexReason.NO_CURRENT_VERSION in reasons:
         return ResultCode.NO_CURRENT_VERSION
+    if _copy_not_ready(report):
+        return ResultCode.SEARCH_COPY_NOT_READY
     if reasons:
         return ResultCode.REINDEX_NEEDED
     return None
+
+
+def _copy_not_ready(report: KnowledgeBaseReport) -> bool:
+    """조각이 있는데 검색이 보는 현재 버전의 사본을 쓸 수 없는지. 사본을 읽지 않은 보고는 가리지
+    않는다. 만드는 중인 버전의 사본은 검색을 막지 않는다."""
+    current = None if report.search_copy is None else report.search_copy.current
+    if current is None or report.chunk_count == 0:
+        return False
+    return not copy_usable(current.format_version, current.collection_created_at, current.filled_at)
 
 
 def _by_name(reports: Sequence[KnowledgeBaseReport]) -> list[KnowledgeBaseReport]:
@@ -89,10 +105,10 @@ def index_check(reports: Sequence[KnowledgeBaseReport]) -> CheckResult:
     """색인 점검의 결과. `details`는 지식베이스마다 `name`과 `code`(문제가 없으면 `ok`)의 목록이다.
     문장은 점검의 코드에 해당하는 지식베이스만 들고 다른 코드의 지식베이스가 더 있으면 그 수를
     적는다. 재색인 까닭은 그 지식베이스들의 까닭을 모아 선언 차례로 잇는다. 현재 버전이 없는
-    지식베이스도 재색인이 필요한 지식베이스도 없고 모든 지식베이스의 문서 수가 0이면 점검의 코드가
-    `no_documents`이고, 이때는 모든 지식베이스가 `no_documents`다(문장은 이름을 넣지 않는다). 문서가
-    든 지식베이스가 하나라도 있으면 문서 없는 지식베이스는 `ok`다. 지식베이스가 하나도 없으면 문제로
-    적지 않는다."""
+    지식베이스도, 검색 사본을 쓸 수 없는 지식베이스도, 재색인이 필요한 지식베이스도 없고 모든
+    지식베이스의 문서 수가 0이면 점검의 코드가 `no_documents`이고, 이때는 모든 지식베이스가
+    `no_documents`다(문장은 이름을 넣지 않는다). 문서가 든 지식베이스가 하나라도 있으면 문서 없는
+    지식베이스는 `ok`다. 지식베이스가 하나도 없으면 문제로 적지 않는다."""
     judged = [(report, knowledge_base_code(report)) for report in _by_name(reports)]
     none_has_documents = bool(judged) and all(report.document_count == 0 for report, _ in judged)
     if none_has_documents and all(code is None for _, code in judged):
@@ -152,8 +168,9 @@ def _no_documents_check(
 
 def knowledge_bases_fact(reports: Sequence[KnowledgeBaseReport]) -> list[JsonValue]:
     """사실 칸 `knowledge_bases`의 값. 지식베이스마다 이름 차례로 적는다. 수와 판정은 지식베이스
-    보고의 값이다. 임베딩 서버와 리랭커의 주소는 싣지 않는다(점검의 `details`에 호스트와 포트로만
-    있다)."""
+    보고의 값이다. 사본을 읽은 보고면 현재 버전 사본의 모습(`search_copy`)과 살아 있는 버전의
+    남은 표시(`copy_marks`)를 더한다. 문서의 이름은 싣지 않는다. 임베딩 서버와 리랭커의 주소는 싣지
+    않는다(점검의 `details`에 호스트와 포트로만 있다)."""
     return [_fact(report) for report in _by_name(reports)]
 
 
@@ -171,7 +188,7 @@ def _fact(report: KnowledgeBaseReport) -> JsonValue:
     knowledge_base = report.knowledge_base
     current = report.current
     building = report.building
-    return {
+    fact: dict[str, JsonValue] = {
         "name": knowledge_base.name,
         "document_count": report.document_count,
         "chunk_count": report.chunk_count,
@@ -192,3 +209,46 @@ def _fact(report: KnowledgeBaseReport) -> JsonValue:
         "embedding_dimensions": knowledge_base.embedding_dimensions,
         "reranker_model": knowledge_base.reranker_model,
     }
+    if report.search_copy is not None:
+        fact["search_copy"] = _copy_fact(report.search_copy.current)
+        fact["copy_marks"] = _marks_fact(report.search_copy)
+    return fact
+
+
+def _copy_fact(current: CopyVersionReport | None) -> JsonValue:
+    """현재 버전 사본의 모습. 현재 버전이 없으면 `null`이다."""
+    if current is None:
+        return None
+    return {
+        "format_version": current.format_version,
+        "fill_started_at": _time(current.fill_started_at),
+        "filled_at": _time(current.filled_at),
+        "chunk_count": current.chunk_count,
+        "filled_chunk_count": current.filled_chunk_count,
+    }
+
+
+def _marks_fact(copy: KnowledgeBaseCopy) -> JsonValue:
+    """살아 있는 버전에 남은 반영 대기 표시의 수, 까닭마다의 수(까닭이 적힌 것만), 가장 오래된 것의
+    때."""
+    versions = [version for version in (copy.current, copy.building) if version is not None]
+    count = 0
+    by_reason: dict[str, int] = {}
+    for version in versions:
+        for reason, documents in version.marks.items():
+            count += documents
+            if reason is not None:
+                by_reason[reason.value] = by_reason.get(reason.value, 0) + documents
+    oldest = min(
+        (version.oldest_marked_at for version in versions if version.oldest_marked_at is not None),
+        default=None,
+    )
+    return {
+        "count": count,
+        "by_reason": {name: by_reason[name] for name in sorted(by_reason)},
+        "oldest_marked_at": _time(oldest),
+    }
+
+
+def _time(moment: datetime | None) -> str | None:
+    return None if moment is None else iso_utc(moment)

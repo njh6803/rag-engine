@@ -25,6 +25,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Final
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
@@ -33,6 +34,7 @@ from rag_engine.adapters.diag_manage_command import EXIT_FAILED, EXIT_OK, note, 
 from rag_engine.adapters.diag_settings import diag_settings_report
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.log_format import configure_logging
+from rag_engine.adapters.postgres.database_url import database_name
 from rag_engine.adapters.postgres.diag_activity_reader import PostgresDiagActivityReader
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.migrate import revision_chain
@@ -40,12 +42,16 @@ from rag_engine.adapters.postgres.schema_revision import PostgresSchemaRevisionR
 from rag_engine.adapters.postgres.service_addresses import PostgresServiceAddressReader
 from rag_engine.adapters.postgres.source_snapshot import PostgresSourceSnapshotReader
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
+from rag_engine.adapters.qdrant import QdrantSearchCopy
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
-from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
+from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports_with_search_copy
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps, create_diag_bundle
 from rag_engine.domain.diag_bundles import DiagBundleVia, DiagFolderError
 from rag_engine.domain.diag_checks import CHECK_SCREEN_NAMES, STATUS_WORDS, CheckResult
+from rag_engine.domain.errors import ConfigurationError, CopyFailureReason
+from rag_engine.domain.search_copy import CopyStoreProbe
+from rag_engine.domain.service_reach import UnreachableReason
 
 START_TEXT: Final = "설치를 점검하는 중입니다. 5분까지 걸릴 수 있습니다."
 # 폴더 오류의 글은 옮기지 않는다. 하드 링크를 못 쓰는 파일시스템도 이 한 줄로 뭉뚱그려진다.
@@ -90,6 +96,32 @@ def interrupted() -> int:
     return EXIT_FAILED
 
 
+class _UnbuildableSearchCopy:
+    """설정 때문에 묻는 객체를 만들지 못한 설치의 자리. 서버는 이런 설정으로 뜨지 못하지만 진단
+    묶음은 써야 한다."""
+
+    async def probe(self, *, limit_seconds: float) -> CopyStoreProbe:
+        return CopyStoreProbe("", 0, CopyFailureReason.UNREACHABLE, UnreachableReason.OTHER, None)
+
+    async def aclose(self) -> None:
+        return
+
+
+def _search_copy(settings: Settings) -> QdrantSearchCopy | _UnbuildableSearchCopy:
+    """설정의 Qdrant에 묻는 사본. 묻는 일은 컬렉션 이름의 앞머리를 쓰지 않으므로 데이터베이스 주소를
+    읽지 못해도 빈 이름으로 만든다."""
+    try:
+        name = database_name(settings.database_url)
+    except ConfigurationError:
+        name = ""
+    try:
+        return QdrantSearchCopy(settings.qdrant_url, settings.qdrant_api_key, name)
+    except (httpx.InvalidURL, OSError):
+        # 주소를 읽지 못하거나, `SSL_CERT_FILE`이 없는 파일이거나 PEM이 아니다(`ssl.SSLError`도
+        # `OSError`다).
+        return _UnbuildableSearchCopy()
+
+
 async def create_diag_command(settings: Settings, release: Sequence[str]) -> int:
     """`diag create`를 돌려 종료 코드를 낸다. `release`는 `rag-engine --version`이 찍는 줄이다(줄을
     짓는 일은 서버 층의 몫이라 입구가 넘긴다)."""
@@ -102,6 +134,7 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
     # 주소, 활동 사실 칸, 원천, 지식베이스 보고를 읽는 일이 같은 엔진을 나눠 쓰므로 읽는 쪽의
     # `dispose`는 부르지 않고 끝에 이 엔진을 한 번 닫는다.
     engine = _SharedEngine(settings.database_url)
+    search_copy = _search_copy(settings)
     deps = CreateDiagBundleDeps(
         reach=SocketServiceReach(),
         folder=folder,
@@ -109,11 +142,12 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         activity=PostgresDiagActivityReader(engine.get),
         sources=PostgresSourceSnapshotReader(engine.get),
         connectors=EntryPointConnectorRegistry(),
-        knowledge_base_reports=lambda: list_knowledge_base_reports(
+        knowledge_base_reports=lambda: list_knowledge_base_reports_with_search_copy(
             PostgresUnitOfWork(engine.get()), compute_index_elements
         ),
         migration_chain=revision_chain(),
         addresses=PostgresServiceAddressReader(engine.get),
+        search_copy=search_copy,
         database_url=settings.database_url,
         default_embedding_url=settings.default_embedding_url,
         default_reranker_url=settings.default_reranker_url,
@@ -136,6 +170,7 @@ async def create_diag_command(settings: Settings, release: Sequence[str]) -> int
         note(WRITE_FAILED)
         return EXIT_FAILED
     finally:
+        await search_copy.aclose()
         await engine.dispose()
     log_created(
         _LOGGER,

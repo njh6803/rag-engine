@@ -395,8 +395,8 @@ async def test_지식베이스_삭제와_물러난_버전에도_조각이_남은
 async def test_남은_조각의_버전을_쥔_재색인_시작과_원천_삭제가_겹쳐도_둘_다_끝난다(
     pipeline: Pipeline,
 ) -> None:
-    # 원천 삭제는 첫 문서의 조각을 옮긴 뒤 둘째 문서의 조각이 남은 "인사"의 버전 행을 잡게 된다.
-    # "인사"의 재색인 시작은 그 버전 행을 쥔 채 색인을 만들려고 조각 표를 기다린다.
+    # 원천 삭제는 둘째 문서의 조각이 남은 "인사"의 버전 행을 잡아야 하고, "인사"의 재색인 시작은 그
+    # 버전 행을 쥔 채 작업을 넣고 커밋 전에 멈춘다.
     source = await _source(pipeline, "지울 원천")
     other = await pipeline.add_group("영업")
     joining, _ = await pipeline.add_knowledge_base("인사", other)
@@ -408,7 +408,7 @@ async def test_남은_조각의_버전을_쥔_재색인_시작과_원천_삭제�
     await remove_knowledge_base_group(
         pipeline.unit_of_work, joining.id, other.id, request_id=new_id(), now=NOW
     )
-    gate = Gate("before_version_index")
+    gate = Gate("after_enqueue_missing")
 
     await _overlap(
         pipeline,
@@ -760,11 +760,10 @@ def _reindexing(
 async def test_갱신일만_바뀐_수집과_재색인_시작이_겹쳐도_둘_다_끝난다(
     pipeline: Pipeline, first: str
 ) -> None:
-    # 재색인 시작은 버전 행을 잡은 채 조각 표에 색인을 만든다. 수집이 조각을 먼저 고치고 버전 행을
-    # 기다리면 둘이 서로를 기다린다.
+    # 재색인 시작과 갱신일만 바뀐 수집은 같은 버전 행을 잡는다. 어느 쪽이 먼저여도 둘 다 끝난다.
     await _ingest(pipeline, "휴가.docx")
     await _work(pipeline)
-    gate = Gate("before_version_index" if first == "재색인 시작" else "after_chunk_copies")
+    gate = Gate("after_enqueue_missing" if first == "재색인 시작" else "after_chunk_copies")
 
     def touching(at: Gate | None) -> Coroutine[object, object, object]:
         unit_of_work = _overlapped(pipeline, at)
@@ -792,7 +791,7 @@ async def test_그룹을_바꾸는_수집과_남은_조각이_있는_지식베�
     await remove_knowledge_base_group(
         pipeline.unit_of_work, leftover.id, other.id, request_id=new_id(), now=NOW
     )
-    gate = Gate("before_version_index")
+    gate = Gate("after_enqueue_missing")
 
     await _overlap(
         pipeline,
@@ -806,8 +805,10 @@ async def test_원천_정리와_남은_조각이_있는_지식베이스의_재�
     pipeline: Pipeline,
 ) -> None:
     # 원천 삭제 작업이 돌기 전에 보관 기간이 지나면 정리 작업이 살아 있는 문서째 지운다. 둘째
-    # 문서의 그룹 "영업"은 "인사"에서 빠졌고 맞추기가 아직 돌지 않아 "인사"에 조각이 남았다. 첫
-    # 문서의 조각을 지운 뒤에 "인사"의 버전 행을 새로 기다리면 재색인 시작과 서로를 기다린다.
+    # 문서의 그룹 "영업"은 "인사"에서 빠졌고 맞추기가 아직 돌지 않아 "인사"에 조각이 남았다. 재색인
+    # 시작과 정리가 겹쳐도 둘 다 끝나는지 본다. 재색인 시작이 조각 표를 잠그지 않게 된 뒤
+    # (qdrant-search 19)로는, 정리가 "인사"의 버전 행을 뒤늦게 새로 기다리게 고쳐도 이 장면은
+    # 통과한다.
     source = await _source(pipeline, "인사 서버")
     other = await pipeline.add_group("영업")
     leftover, _ = await pipeline.add_knowledge_base("인사", other)
@@ -818,7 +819,7 @@ async def test_원천_정리와_남은_조각이_있는_지식베이스의_재�
         pipeline.unit_of_work, leftover.id, other.id, request_id=new_id(), now=NOW
     )
     await request_source_deletion(pipeline.unit_of_work, source.name, request_id=new_id(), now=NOW)
-    gate = Gate("before_version_index")
+    gate = Gate("after_enqueue_missing")
 
     await _overlap(
         pipeline,
