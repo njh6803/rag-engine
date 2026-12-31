@@ -67,3 +67,8 @@ export function withCompanionParticle(name: string): string {
 export function withInstrumentParticle(name: string): string {
   return `${name}${finalOf(name) === "other" ? "으로" : "로"}`;
 }
+
+/** 이름 뒤에 지난 일의 서술(이었 또는 였)을 붙인다. 받침을 가르는 방법은 주격 조사와 같다. */
+export function withPastCopula(name: string): string {
+  return `${name}${endsWithFinalConsonant(name) ? "이었" : "였"}`;
+}

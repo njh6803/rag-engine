@@ -9012,6 +9012,14 @@
               }
             ],
             "description": "일정이 없으면 null"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationTrendRunResponse"
+            },
+            "type": "array",
+            "title": "Recent Runs",
+            "description": "지표의 흐름 그래프에 드는 가장 최근의 끝난 실행 30건까지. 요청한 차례다(오래된 것이 앞)"
           }
         },
         "type": "object",
@@ -9022,7 +9030,8 @@
           "active_runs",
           "last_duration_seconds_without_rerank",
           "last_duration_seconds_with_rerank",
-          "schedule"
+          "schedule",
+          "recent_runs"
         ],
         "title": "EvaluationPairResponse",
         "description": "짝 하나. 실행이 없는 짝은 기준 실행, 도는 평가, 걸린 시간이 모두 비어 있고, 일정이 없는 짝은\n일정이 비어 있다."
@@ -9091,6 +9100,29 @@
               }
             ],
             "description": "일정이 없으면 null"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationTrendRunResponse"
+            },
+            "type": "array",
+            "title": "Recent Runs",
+            "description": "첫 화면의 작은 그래프에 드는 가장 최근의 끝난 실행 12건까지. 요청한 차례다(오래된 것이 앞)"
+          },
+          "baseline_stages": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/StageMetricsResponse"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Stages",
+            "description": "기준 실행의 단계별 지표. 기준이 없으면 null"
           }
         },
         "type": "object",
@@ -9103,7 +9135,9 @@
           "has_baseline",
           "latest_run",
           "active_run",
-          "schedule"
+          "schedule",
+          "recent_runs",
+          "baseline_stages"
         ],
         "title": "EvaluationPairSummaryResponse",
         "description": "짝 목록의 줄."
@@ -10422,6 +10456,56 @@
         ],
         "title": "EvaluationSetSummaryResponse",
         "description": "평가 세트 목록의 한 줄."
+      },
+      "EvaluationTrendRunResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "rerank": {
+            "type": "boolean",
+            "title": "Rerank",
+            "description": "리랭크까지 잰 실행인지"
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "시작하지 않았으면 null"
+          },
+          "stages": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageMetricsResponse"
+            },
+            "type": "object",
+            "title": "Stages",
+            "description": "끝까지 돈 실행의 단계별 지표. 그 밖의 상태거나 평가할 수 있는 질의가 없었으면 비어 있다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "rerank",
+          "requested_at",
+          "started_at",
+          "stages"
+        ],
+        "title": "EvaluationTrendRunResponse",
+        "description": "지표의 흐름 그래프에 드는 실행 하나. 대기 중이거나 도는 실행은 들지 않는다."
       },
       "EvidenceKind": {
         "type": "string",

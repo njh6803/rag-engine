@@ -16,9 +16,11 @@ from tests.support.pipeline import Pipeline
 
 from rag_engine.app.eval_metrics import aggregate
 from rag_engine.domain.entities import KnowledgeBase
+from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.evaluation_queries import QueryStyle
 from rag_engine.domain.evaluation_runs import (
     EvaluationRun,
+    NotStartedReason,
     QueryResult,
     RunMetrics,
     RunOutcome,
@@ -159,7 +161,8 @@ async def insert_run(
     schedule_id: UUID | None = None,
 ) -> UUID:
     """`at`에 요청하고 시작해 `took` 뒤에 끝난 실행 하나를 넣고 실행의 UUID를 낸다. `status`가
-    대기 중이면 요청만, 도는 중이면 시작까지만 적는다."""
+    대기 중이면 요청만, 도는 중이면 시작까지만 적는다. 실패와 취소됨은 시작한 뒤에 끝낸 것이고,
+    시작하지 않음은 시작하지 못한 회차라 질의의 사본이 없다."""
     knowledge_base_id, knowledge_base_name = knowledge_base
     run_id = new_id()
     copies = [
@@ -186,7 +189,6 @@ async def insert_run(
                 id=run_id,
                 eval_set_id=set_id,
                 knowledge_base_id=knowledge_base_id,
-                status=RunStatus.QUEUED,
                 rerank=rerank,
                 started_by=STARTER
                 if schedule_id is None
@@ -197,10 +199,17 @@ async def insert_run(
                 knowledge_base_name=knowledge_base_name,
                 eval_set_modified_at=set_modified_at,
                 eval_set_fingerprint=set_fingerprint(copy.fingerprint for copy in copies),
+                status=RunStatus.NOT_STARTED
+                if status is RunStatus.NOT_STARTED
+                else RunStatus.QUEUED,
+                not_started_reason=NotStartedReason.QUEUED
+                if status is RunStatus.NOT_STARTED
+                else None,
+                finished_at=at if status is RunStatus.NOT_STARTED else None,
             ),
-            copies,
+            [] if status is RunStatus.NOT_STARTED else copies,
         )
-        if status is RunStatus.QUEUED:
+        if status in (RunStatus.QUEUED, RunStatus.NOT_STARTED):
             return run_id
         await store.record_start(
             run_id,
@@ -210,6 +219,12 @@ async def insert_run(
             knowledge_base_name=knowledge_base_name,
         )
         if status is RunStatus.RUNNING:
+            return run_id
+        if status is RunStatus.FAILED:
+            await store.fail(run_id, ErrorCode.WORKER_LOST, at + took)
+            return run_id
+        if status is RunStatus.CANCELLED:
+            await store.cancel(run_id, STARTER, at + took)
             return run_id
         assert status is RunStatus.COMPLETED
         results = [_result(query, stages) for query in queries]

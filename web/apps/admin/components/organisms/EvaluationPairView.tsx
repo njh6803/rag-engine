@@ -1,6 +1,6 @@
 // 짝(평가 세트와 지식베이스) 하나의 화면(eval-screen 명세 "화면", 그려 둔 보드 pair, pair-nobase). 머리, 기준이 없을 때의
-// 알림, 지금 도는 평가, 지난 평가 실행의 표다. "일정" 상자와 "지표의 흐름"은 뒤의 티켓이 더한다. 서버 요청은 모르고 처리기로
-// 받는다.
+// 알림, 지금 도는 평가, 지표의 흐름(티켓 21), 지난 평가 실행의 표다. "일정" 상자는 뒤의 티켓이 더한다. 서버 요청은 모르고
+// 처리기로 받는다.
 
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
@@ -15,6 +15,7 @@ import { ProgressTrack } from "../molecules/ProgressTrack";
 import { RunBadge } from "../molecules/RunBadge";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { EvaluationPairRuns, type PairRunsProps } from "./EvaluationPairRuns";
+import { EvaluationPairTrend, type PairTrendProps } from "./EvaluationPairTrend";
 
 const CRUMB = "text-accent hover:text-text";
 
@@ -31,6 +32,7 @@ interface EvaluationPairViewProps {
   readonly baselinePending: boolean;
   readonly onStart: () => void;
   readonly onCancel: (run: RunRow) => void;
+  readonly trend: PairTrendProps;
   readonly runs: PairRunsProps;
 }
 
@@ -144,6 +146,7 @@ export function EvaluationPairView({
   baselinePending,
   onStart,
   onCancel,
+  trend,
   runs,
 }: EvaluationPairViewProps) {
   const name = `${setName}, ${knowledgeBaseName}`;
@@ -181,6 +184,7 @@ export function EvaluationPairView({
         <NoBaseline latest={latest} pending={baselinePending} onSetBaseline={runs.onSetBaseline} />
       ) : null}
       <Active active={active} onCancel={onCancel} />
+      <EvaluationPairTrend setName={setName} baseline={baseline} {...trend} />
       <EvaluationPairRuns {...runs} />
     </>
   );
