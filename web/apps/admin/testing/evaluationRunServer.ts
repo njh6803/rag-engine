@@ -1,5 +1,5 @@
 // 평가를 시작하고 지켜보는 화면 시험의 가짜 서버(MSW 처리기). 평가 세트의 처리기(`serveEvaluations`) 뒤에 부른다. 짝의
-// 목록과 하나, 설치의 평가 값, 실행의 시작과 읽기와 취소, 기준 정하기, 끝난 실행의 질의 목록에 답하고, 화면이 보낸 쓰기 요청을
+// 목록과 하나, 설치의 평가 값, 실행의 시작과 읽기와 취소, 기준 정하기, 끝난 실행의 질의 목록과 질의 하나에 답하고, 화면이 보낸 쓰기 요청을
 // `calls` 에 남긴다. 실행은 값으로 들고 취소와 기준 정하기가 그 값을 서버처럼 바꾼다.
 
 import type { components } from "@rag-engine/api-client";
@@ -10,6 +10,7 @@ import type {
   EvaluationPairDetail,
   EvaluationRun,
   RunQuery,
+  RunQueryDetail,
 } from "../api/evaluations/runs";
 import { aPairDetail, aRun, atLocal } from "./evaluationRuns";
 import { api, network, problem } from "./network";
@@ -23,6 +24,8 @@ export interface RunScene {
   readonly options?: Partial<EvaluationOptions>;
   /** 끝난 실행의 질의. 거르기는 서버처럼 한다. */
   readonly queries?: readonly RunQuery[];
+  /** 질의 하나의 응답. 여기 없는 질의를 읽으면 404 다. */
+  readonly details?: readonly RunQueryDetail[];
 }
 
 export interface RunServer {
@@ -35,6 +38,8 @@ export interface RunServer {
   readonly queryReads: () => readonly string[];
   /** 서버가 든 실행의 값을 바꾼다. 다음 읽기부터 보인다. */
   readonly change: (run: EvaluationRun) => void;
+  /** 서버가 든 질의 하나의 값을 바꾼다. 다음 읽기부터 보인다. */
+  readonly changeDetail: (detail: RunQueryDetail) => void;
 }
 
 export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
@@ -43,6 +48,7 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
   let pairs = [...(scene.pairs ?? [])];
   let runReads = 0;
   let pairReads = 0;
+  let details = [...(scene.details ?? [])];
   const queryReads: string[] = [];
   const record = (request: Request, body: unknown): void => {
     calls.push({ method: request.method, path: new URL(request.url).pathname, body });
@@ -126,6 +132,14 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
       change(chosen);
       return HttpResponse.json<EvaluationRun>(chosen);
     }),
+    http.get(api("/admin/evaluation-runs/:run_id/queries/:query_id"), ({ params }) => {
+      const found = details.find((detail) => detail.id === params["query_id"]);
+      return found === undefined
+        ? HttpResponse.json(problem("evaluation_query_not_found", "질의가 없습니다", 404), {
+            status: 404,
+          })
+        : HttpResponse.json<RunQueryDetail>(found);
+    }),
     http.get(api("/admin/evaluation-runs/:run_id/queries"), ({ request }) => {
       const asked = new URL(request.url).searchParams;
       queryReads.push(asked.toString());
@@ -154,6 +168,9 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
     calls,
     runReads: () => runReads,
     pairReads: () => pairReads,
+    changeDetail: (next) => {
+      details = details.map((detail) => (detail.id === next.id ? next : detail));
+    },
     queryReads: () => queryReads,
     change,
   };

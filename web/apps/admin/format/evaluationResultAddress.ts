@@ -68,6 +68,23 @@ export function resultParams(params: URLSearchParams, { tab, filter }: ResultAdd
   }
 }
 
+function withParams(path: string, address: ResultAddress): string {
+  const params = new URLSearchParams();
+  resultParams(params, address);
+  const query = params.toString();
+  return query === "" ? path : `${path}?${query}`;
+}
+
+/** 그 탭과 거르기를 보이는 결과 화면의 주소. */
+export function runAddress(runId: string, address: ResultAddress): string {
+  return withParams(`/evaluations/runs/${runId}`, address);
+}
+
+/** 질의 하나의 화면 주소. 어느 목록에서 왔는지(탭과 거르기)를 함께 실어, 앞 질의와 다음 질의가 그 목록을 따른다. */
+export function runQueryAddress(runId: string, queryId: string, address: ResultAddress): string {
+  return withParams(`/evaluations/runs/${runId}/queries/${queryId}`, address);
+}
+
 /** 그 탭이 읽을 질의의 거르기. 질의를 보이지 않는 탭이면 null 이다. */
 export function runQueryFilterOf({ tab, filter }: ResultAddress): RunQueryFilter | null {
   if (tab === "miss") {

@@ -1,17 +1,13 @@
 // 끝난 평가의 질의 목록 탭 셋(eval-screen 명세 "화면"의 "결과", 그려 둔 보드 run-miss, run-noeval, run-all). "놓친 질의" 는
 // 떨어진 곳마다 묶은 수와 표, "평가할 수 없음" 은 맞지 않는 기대 근거마다의 까닭, "모든 질의" 는 결과와 단계마다의 순위다.
-// 순위는 기대 근거가 든 조각의 순위다. 질의를 눌러 가는 화면은 아직 없어 질의는 글로 보인다. 서버 요청은 모르고 처리기로 받는다.
+// 순위는 기대 근거가 든 조각의 순위다. "놓친 질의"와 "모든 질의"의 질의를 누르면 질의 하나의 화면으로 간다(티켓 15). 서버 요청은
+// 모르고 처리기로 받는다.
 
 import { Icon, Progress } from "@rag-engine/ui";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import type { EvaluationRun, RunQuery, RunQueryFilter } from "../../api/evaluations/runs";
-import {
-  isQueryStyle,
-  problemSentence,
-  STYLE_LABEL,
-  STYLE_OPTIONS,
-} from "../../format/evaluations";
+import { isQueryStyle, problemSentence, STYLE_OPTIONS } from "../../format/evaluations";
 import {
   finalStage,
   isMissCause,
@@ -24,6 +20,13 @@ import {
   rankText,
   STAGE_LABEL,
 } from "../../format/evaluationResults";
+import {
+  measuredStages,
+  OUTCOME_LABEL,
+  queryKindText,
+  SHORT_STAGE,
+} from "../../format/evaluationQueryResult";
+import { runQueryAddress } from "../../format/evaluationResultAddress";
 import { count } from "../../format/time";
 import { MoreRows } from "../molecules/MoreRows";
 import { ScrollRegion } from "../molecules/ScrollRegion";
@@ -118,14 +121,16 @@ function Filters({
   );
 }
 
-/** 질의의 글과 문체, 꼬리표. */
-function QueryText({ query }: { readonly query: RunQuery }) {
+/** 질의의 글과 문체, 꼬리표. 글을 누르면 질의 하나의 화면으로 간다. */
+function QueryText({ query, href }: { readonly query: RunQuery; readonly href: string }) {
   return (
     <div className="flex min-w-cell-min flex-col gap-1 wide:min-w-cell-max">
-      <span className="break-keep wrap-anywhere">{query.query}</span>
-      <span className="text-small text-text-muted">
-        {[STYLE_LABEL[query.style], ...query.tags].join(", ")}
-      </span>
+      {/* 링크를 눌러 넘어간 첫 그림에서 주소의 탭과 거르기를 읽게 전체를 새로 불러온다(`Link` 를 쓰지 않는 까닭은
+          `.scratch/eval-screen/probes/link-address/`). */}
+      <a href={href} className="break-keep text-accent wrap-anywhere hover:text-text">
+        {query.query}
+      </a>
+      <span className="text-small text-text-muted">{queryKindText(query)}</span>
     </div>
   );
 }
@@ -154,16 +159,10 @@ function RankCells({
   });
 }
 
-function measuredStages(
-  run: EvaluationRun,
-): readonly ("vector" | "keyword" | "fused" | "rerank")[] {
-  return run.rerank ? ["vector", "keyword", "fused", "rerank"] : ["vector", "keyword", "fused"];
-}
-
 function RankHeads({ run }: { readonly run: EvaluationRun }) {
-  return measuredStages(run).map((stage) => (
+  return measuredStages(run.rerank).map((stage) => (
     <th key={stage} scope="col" className={`${HEAD} text-right`}>
-      {stage === "vector" ? "벡터" : stage === "keyword" ? "키워드" : STAGE_LABEL[stage]}
+      {SHORT_STAGE[stage]}
     </th>
   ));
 }
@@ -308,9 +307,12 @@ export function MissedQueries(props: RunQueriesProps) {
                 {rows.map((query) => (
                   <tr key={query.id} className="border-b border-border last:border-b-0">
                     <td className={CELL}>
-                      <QueryText query={query} />
+                      <QueryText
+                        query={query}
+                        href={runQueryAddress(run.id, query.id, { tab: "miss", filter })}
+                      />
                     </td>
-                    <RankCells query={query} stages={measuredStages(run)} />
+                    <RankCells query={query} stages={measuredStages(run.rerank)} />
                     <td className={`${CELL} whitespace-nowrap`}>
                       {query.miss_cause === null ? null : MISS_CAUSE_LABEL[query.miss_cause]}
                     </td>
@@ -326,9 +328,9 @@ export function MissedQueries(props: RunQueriesProps) {
 }
 
 const OUTCOMES = {
-  found: { label: "찾음", color: "text-success", icon: "check" },
-  missed: { label: "놓침", color: "text-danger", icon: "x" },
-  unevaluable: { label: "평가할 수 없음", color: "text-text-muted", icon: "circle-minus" },
+  found: { label: OUTCOME_LABEL.found, color: "text-success", icon: "check" },
+  missed: { label: OUTCOME_LABEL.missed, color: "text-danger", icon: "x" },
+  unevaluable: { label: OUTCOME_LABEL.unevaluable, color: "text-text-muted", icon: "circle-minus" },
 } as const;
 
 export function AllQueries(props: RunQueriesProps) {
@@ -337,7 +339,7 @@ export function AllQueries(props: RunQueriesProps) {
     <Section
       title="모든 질의"
       total={run.progress.total}
-      note="칸의 순위는 기대 근거가 든 조각의 순위입니다."
+      note="칸의 순위는 기대 근거가 든 조각의 순위입니다. 찾은 질의도 놓친 질의와 같은 화면에서 단계마다의 조각을 볼 수 있습니다."
     >
       <Filters run={run} filter={filter} onFilter={onFilter}>
         <SelectField
@@ -379,7 +381,10 @@ export function AllQueries(props: RunQueriesProps) {
                   return (
                     <tr key={query.id} className="border-b border-border last:border-b-0">
                       <td className={CELL}>
-                        <QueryText query={query} />
+                        <QueryText
+                          query={query}
+                          href={runQueryAddress(run.id, query.id, { tab: "all", filter })}
+                        />
                       </td>
                       <td className={`${CELL} whitespace-nowrap`}>
                         <span className={`inline-flex items-center gap-1 ${outcome.color}`}>
@@ -387,7 +392,7 @@ export function AllQueries(props: RunQueriesProps) {
                           {outcome.label}
                         </span>
                       </td>
-                      <RankCells query={query} stages={measuredStages(run)} />
+                      <RankCells query={query} stages={measuredStages(run.rerank)} />
                     </tr>
                   );
                 })}
