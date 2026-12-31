@@ -153,11 +153,11 @@ expect_output = ["At index 0 diff: 1 != 0"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/find_candidates.py"
-old = '''        answer = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
+old = '''        answer, asked_ms = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
 '''
 new = '''        async with deps.unit_of_work.begin() as held:
             await held.index.split_query_words(["x"])
-            answer = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
+            answer, asked_ms = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
 '''
 
 [[mutation]]

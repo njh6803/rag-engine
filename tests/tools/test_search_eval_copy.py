@@ -2,8 +2,8 @@
 장면 "평가 도구").
 
 뒤에는 실제 테스트 PostgreSQL과 Qdrant, TEI 스텁을 붙이고 도구의 `main(argv)`를 부른다. 사본은
-Qdrant의 HTTP API로 직접 읽어 견준다. 보고서의 수가 같은지는 평가가 후보를 Qdrant에서 뽑게 되는
-티켓 18이 본다.
+Qdrant의 HTTP API로 직접 읽어 견준다. 평가가 후보를 Qdrant에서 뽑게 된 뒤(qdrant-search 18)의
+두 장면, 두 번 낸 보고서의 수가 같은 것과 도중에 Qdrant가 답하지 않는 것도 본다.
 """
 
 from collections.abc import Sequence
@@ -18,8 +18,10 @@ from pydantic import BaseModel
 from tests.support.eval_run_support import (
     DOCUMENTS,
     EMBEDDINGS,
+    Report,
     make_bundle,
     mark_all_documents,
+    read_report,
     run_fast,
     run_index,
 )
@@ -431,3 +433,37 @@ def test_색인에_실패한_문서가_있어도_나머지의_사본은_채운�
     assert "broken.docx" in captured.err
     assert "검색 사본을 새로 채웠다(문서 2건)" in captured.out
     assert set(qdrant.points(_지금_컬렉션(world))) == _조각_ids(world) != set()
+
+
+def test_index와_run을_두_번_돌려도_보고서의_수가_같다(world: World, tmp_path: Path) -> None:
+    bundle = make_bundle(tmp_path)
+    reports: list[Report] = []
+    for out in (tmp_path / "out1", tmp_path / "out2"):
+        assert run_index(bundle) == 0
+        assert run_fast(bundle, out) == 0
+        reports.append(read_report(out))
+
+    first, second = reports
+    assert first.rows == second.rows
+    assert first.rows, "보고서에 줄이 없어 견준 것이 없다"
+
+
+def test_평가_도중에_Qdrant에_닿지_못하면_까닭을_말하고_1로_끝난다(
+    world: World,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bundle = make_bundle(tmp_path)
+    assert run_index(bundle) == 0
+
+    async def unreachable(*_args: object, **_kwargs: object) -> None:
+        raise SearchCopyError(CopyFailureReason.UNREACHABLE)
+
+    monkeypatch.setattr(QdrantSearchCopy, "search_candidates", unreachable)
+    capsys.readouterr()
+
+    assert run_fast(bundle, tmp_path / "out") == 1
+
+    assert "검색에 쓰는 Qdrant에 닿지 못해" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()

@@ -102,6 +102,11 @@ export function failureSentences(run: FailedRun): FailureText {
         title: "리랭커 서버가 답하지 않아 멈췄습니다",
         body: `${stopped} 리랭커 서버가 돌고 있는지 확인한 뒤 다시 시작하세요.`,
       };
+    case "search_copy_unavailable":
+      return {
+        title: "검색에 쓰는 Qdrant를 쓸 수 없어 멈췄습니다",
+        body: `${stopped} Qdrant가 돌고 있는지, 검색 사본을 다 채웠는지 확인한 뒤 다시 시작하세요.`,
+      };
     case "reranker_rejected":
       return {
         title: "리랭커 서버가 요청을 거절해 멈췄습니다",

@@ -101,8 +101,14 @@ expect_output = ["app.eval_run.EvalRunError: 평가하는 사이 색인 버전�
 
 [[mutation.edit]]
 file = "src/rag_engine/app/eval_run.py"
-old = '''        raise IndexVersionChanged("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")'''
-new = '''        raise EvalRunError("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")'''
+old = '''
+    if not diagnosis.is_current:
+        raise IndexVersionChanged(_VERSION_CHANGED)
+'''
+new = '''
+    if not diagnosis.is_current:
+        raise EvalRunError(_VERSION_CHANGED)
+'''
 
 [[mutation]]
 name = "기대 근거의 문서를 받은 원천 이름 대신 기본 원천에서 찾는다"

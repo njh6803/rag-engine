@@ -151,6 +151,7 @@ class PostgresSearchTimingStore:
                     embedding_ms=timing.embedding_ms,
                     sql_ms=timing.sql_ms,
                     rerank_ms=timing.rerank_ms,
+                    qdrant_ms=timing.qdrant_ms,
                 )
             )
 

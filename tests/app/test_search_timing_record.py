@@ -13,8 +13,10 @@ from datetime import datetime
 
 import pytest
 import sqlalchemy as sa
+from tests.support.copy_world import CopyWorld, reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
+from tests.support.search_copy import Operation
 
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.postgres import tables
@@ -31,6 +33,10 @@ from rag_engine.domain.errors import ErrorCode, RagEngineError, TransientFailure
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Embedder, Reranker
 from rag_engine.worker.processing import run_once
+
+# 검색과 평가가 Qdrant의 사본을 읽는다. `copy_world`가 `pipeline`에 진짜 사본을 끼운다
+# (qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 _LOGGER = "rag_engine.app.search"
 _REQUEST = SearchRequest(
@@ -96,11 +102,13 @@ async def _search(
     write_timeout_seconds: float = 1.0,
     request: SearchRequest = _REQUEST,
 ) -> SearchResults:
+    await reflect(pipeline)
     deps = SearchDeps(
         unit_of_work=pipeline.unit_of_work,
         embedder_for=lambda _version: embedder or pipeline.pool(pipeline.version),
         reranker_for=lambda _knowledge_base: reranker,
         tokenize_keywords=tokenize_keywords,
+        search_copy=pipeline.search_copy,
         candidates=20,
         max_top_k=8,
         timeout_seconds=30.0,
@@ -266,3 +274,40 @@ async def test_질의_글은_경고_로그에도_남지_않는다(
         await settle_timing_writes()
 
     assert "연차휴가" not in caplog.text
+
+
+async def test_Qdrant에_물은_시간은_되풀이까지_더해_한_칸에_적는다(
+    pipeline: Pipeline, copy_world: CopyWorld
+) -> None:
+    await _index_one_document(pipeline)
+    await reflect(pipeline)
+    asks = 0
+
+    async def slow_and_drop_a_chunk() -> None:
+        nonlocal asks
+        asks += 1
+        await asyncio.sleep(0.1)
+
+    # 첫 물음의 앞에서 늦추고 조각을 지워 다시 묻게 한다.
+    async def first() -> None:
+        await slow_and_drop_a_chunk()
+        async with pipeline.engine.begin() as connection:
+            await connection.execute(sa.text("DELETE FROM chunks"))
+        copy_world.faulty.before(Operation.SEARCH_CANDIDATES, slow_and_drop_a_chunk)
+
+    copy_world.faulty.before(Operation.SEARCH_CANDIDATES, first)
+    store = _Store()
+
+    found = await _search(pipeline, store)
+    await settle_timing_writes()
+
+    [row] = store.rows
+    assert asks == 2
+    assert found.timings.qdrant_ms is not None
+    assert found.timings.qdrant_ms >= 200, (
+        f"{asks}번 물었는데 더한 시간이 모자라다: {found.timings.qdrant_ms}ms"
+    )
+    assert row.qdrant_ms == pytest.approx(found.timings.qdrant_ms), (
+        f"표의 Qdrant 칸이 {row.qdrant_ms}이다"
+    )
+    assert row.sql_ms < 200
