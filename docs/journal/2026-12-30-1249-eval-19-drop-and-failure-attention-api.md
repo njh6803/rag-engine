@@ -60,6 +60,7 @@ Critical·Major는 없다고 보고했다.
 
 - 커밋 전에 `origin/dev`의 #338까지를 fast-forward로 받았다.
 - 커밋 `cff729ad`의 pre-commit이 통과했다(pytest 2044초). 그 뒤 #345, #348, #349를 합쳤다. 충돌은 프로브 README와 오퍼레이션 수 시험 둘이었고, 오퍼레이션 수는 106이다.
+- PR 352를 연 뒤 `dev`에 #350이 병합돼 한 번 더 합쳤다. 충돌은 프로브 README 하나였다. 첫 헤드 `3ee6a344`에서 claude-review는 지적이 없었고 CodeRabbit은 시간당 한도로 리뷰하지 않았다.
 
 ## PR 직전 리뷰
 
