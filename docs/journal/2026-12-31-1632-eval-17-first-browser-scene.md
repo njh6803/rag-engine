@@ -56,3 +56,25 @@ base는 `bd54fa03`, 커밋 0개에 미커밋 변경과 미추적 파일 4개를 
 커밋 `d86a7f01`의 pre-commit은 전체 pytest(1922초)와 웹 검사까지 통과했다.
 
 커밋한 코드에서 `first_scene_mutations.toml`의 변이 셋을 다시 돌려 모두 기대대로(빨강)였다(`uv run python tools/mutate.py`).
+
+## 회고
+
+후보 8건이다. 승인 4건(모두 회차를 세는 것이다), 기각 4건, 넘김 0건이다. 이 세션에서 반영한 것은 없다. 만료할 항목은 없었다(`uv run python tools/queue_open_rows.py`).
+
+- 승인. 이 컨테이너에 로캘이 없어 "원본 내려받기" 장면이 두 번 실패했다. `cloud-container-no-locale`의 3회차다.
+- 승인. 설치 안내에 리랭커 주소가 서버에만 있을 때의 결과를 리랭크를 뺀 평가까지 덮게 넓게 적었고 셀프 리뷰 두 축이 잡았다. 코드의 분기(`run.rerank and tools.reranker_url is None`)를 읽고도 조건을 빠뜨렸다. `guide-outcome-claimed-without-running`의 3회차다.
+- 승인. 새 변이 표를 `probes/README.md`에 적지 않아 셀프 리뷰 표준 축이 잡았다. 새 항목 `probe-readme-row-missing`(1회차)이다.
+- 승인. PR 355의 CodeRabbit 둘째 회차 요청이 시간당 한도에 걸려 반영 커밋 `32421777`을 CodeRabbit 없이 병합했다. 앞 세션의 지시문이 넘겼고 PR 355의 코멘트로 확인했다. `coderabbit-limit-leaves-reflect-commit-unreviewed`의 44회차다.
+- 기각(있는 훅이 막았거나 알렸다). 40줄 넘는 heredoc, 맨 `python3`, 하위 폴더 `cd`, 게이트 명령의 파이프.
+- 기각(리뷰와 손 확인이 제 몫을 했다). 장면이 도중에 실패하면 정리가 끊기는 것, 화면이 옮겨 간 뒤에는 응답 본문을 읽지 못한 것, 용어집이 피하는 "조합".
+- 기각(있는 도구가 알렸다). 변이의 표지를 출력의 꼴과 다르게 적어 한 번 어긋났고 변이 도구가 알렸다.
+- 기각(저장소 밖의 것이고 해가 없었다). 세션 제목을 바꾸는 도구의 거절, 백그라운드 커밋이 도는 동안 종료 훅이 커밋하지 않은 변경을 알린 것.
+
+## 다음
+
+1. eval-screen의 20(화면에서 일정을 걸고 경고를 띄운다)과 21(지표의 흐름 그래프)은 `Blocked by` 가 모두 `done` 이다. 이 세션을 연 지시문이 나란히 여는 셋으로 적었으므로, 도는 세션이 있는지는 여는 세션이 `next-session` 의 `cloud.md` 대로 확인한다.
+2. 24는 20, 25는 24, 26은 21과 25에 막혀 있다(26이 기다리던 17은 이 PR이 끝냈다).
+
+이어받을 것:
+
+- 26의 둘째 브라우저 장면: 첫째 장면(`web/apps/admin/e2e/evaluation.e2e.ts`)의 정리 방식(평가를 먼저 취소하고 `expect.soft` 로 지운다)과 `docxBytes`, 임베딩 기다림 끝점을 쓸 수 있다. 판정기의 설정은 설치 안내 19절에 이어 적는다.
