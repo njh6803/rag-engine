@@ -256,7 +256,14 @@ describe("지식베이스 줄의 메뉴", () => {
 
   test("창을 연 사이 지식베이스가 삭제됐으면 삭제됐다고 알리고 목록을 다시 읽는다", async () => {
     open();
+    let items = [aDropItem()];
+    network.use(
+      http.get(api("/admin/evaluation-attention"), () =>
+        HttpResponse.json({ evaluation_attention: items }),
+      ),
+    );
     const user = userEvent.setup();
+    expect(await screen.findByRole("link", { name: "검색 평가, 확인 필요" })).toBeTruthy();
     const dialog = await openDeleteFromMenu(user);
     await within(dialog).findAllByRole("term");
     // 다른 운영자가 먼저 삭제했다. 뒤 화면이 다시 읽는 목록에는 그 지식베이스가 없다.
@@ -274,11 +281,17 @@ describe("지식베이스 줄의 메뉴", () => {
       ),
     );
 
+    items = [];
+
     await user.click(within(dialog).getByRole("button", { name: "지식베이스 삭제" }));
 
     expect(await within(dialog).findByText(KNOWLEDGE_BASE_DELETED)).toBeTruthy();
     await waitFor(() => {
       expect(screen.queryByRole("link", { name: "설비 지식베이스" })).toBeNull();
+    });
+    // 그 지식베이스의 평가 일정이 함께 지워졌다. 이 화면은 "확인 필요"를 한 번만 읽으므로 다시 읽어야 세모가 걷힌다.
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "검색 평가, 확인 필요" })).toBeNull();
     });
   });
 });

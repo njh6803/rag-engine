@@ -257,6 +257,24 @@ describe("일정 창", () => {
     expect(server.calls[0]?.body).toEqual({ drop_threshold: 0.05 });
   });
 
+  // 서버는 받은 표현식을 적은 그대로 저장한다. 창은 앞뒤 공백과 칸 사이의 빈칸을 다듬어 열므로, 저장된 글과 견주면 고치지
+  // 않은 일정을 보내 다른 운영자가 고친 일정을 되돌린다.
+  test("저장된 표현식에 빈칸이 더 있어도 고치지 않았으면 일정을 보내지 않는다", async () => {
+    const server = openPair({ schedule: aSchedule({ schedule: " 0  2 * * * " }) });
+    const user = userEvent.setup();
+    const dialog = await openEdit(user);
+    const field = within(dialog).getByRole("textbox", { name: "알리는 하락 폭" });
+    await user.clear(field);
+    await user.type(field, "0.05");
+
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+
+    await waitFor(() => {
+      expect(server.calls).toHaveLength(1);
+    });
+    expect(server.calls[0]?.body).toEqual({ drop_threshold: 0.05 });
+  });
+
   test("일정 구역의 스위치로 끄고 켠다", async () => {
     const server = openPair({ schedule: aSchedule() });
     const user = userEvent.setup();
@@ -271,6 +289,10 @@ describe("일정 창", () => {
     await user.click(within(region).getByRole("switch", { name: "일정 켜기" }));
     await waitFor(() => {
       expect(server.calls.at(-1)?.body).toEqual({ enabled: true });
+    });
+    // 다시 켜면 서버가 다음 실행 시각을 새로 정한다.
+    await waitFor(() => {
+      expect(within(region).queryByText("다음 실행 없음")).toBeNull();
     });
   });
 

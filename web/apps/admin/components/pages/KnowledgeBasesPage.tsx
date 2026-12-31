@@ -8,7 +8,7 @@
 // 하나 화면이 한다(메뉴의 "수정" 은 그 화면으로 가는 링크다).
 
 import { Button } from "@rag-engine/ui";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   createKnowledgeBase,
   type Installation,
@@ -103,6 +103,12 @@ function Content() {
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<KnowledgeBaseSummary | null>(null);
   const installation = list.data?.installation;
+  // 그 지식베이스의 평가 일정이 함께 지워져 "확인 필요"가 없어질 수 있다. 삭제 창의 effect 가 이 함수에 기대므로 고정한다.
+  const refreshList = list.refresh;
+  const refreshAfterDeletion = useCallback(() => {
+    refreshList();
+    refreshAttention();
+  }, [refreshList, refreshAttention]);
 
   return (
     <>
@@ -141,11 +147,9 @@ function Content() {
           name={deleting.name}
           onDeleted={() => {
             setDeleting(null);
-            list.refresh();
-            // 그 지식베이스의 평가 일정이 함께 지워져 "확인 필요"가 없어질 수 있다.
-            refreshAttention();
+            refreshAfterDeletion();
           }}
-          onUnfinished={list.refresh}
+          onUnfinished={refreshAfterDeletion}
           onClose={() => {
             setDeleting(null);
           }}

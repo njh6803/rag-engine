@@ -96,7 +96,9 @@ export function serveSchedules(scene: ScheduleScene = {}): ScheduleServer {
           drop_threshold: body.drop_threshold ?? schedule.drop_threshold,
           enabled: body.enabled ?? schedule.enabled,
         };
-        schedule = changed.enabled ? changed : { ...changed, next_run_at: null };
+        // 끄면 다음 실행이 없고, 다시 켜면 서버처럼 새 시각을 정한다.
+        const next = changed.enabled ? (changed.next_run_at ?? atLocal(12, 28, 4, 0)) : null;
+        schedule = { ...changed, next_run_at: next };
         return HttpResponse.json(schedule);
       },
     ),

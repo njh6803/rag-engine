@@ -154,7 +154,7 @@ describe("확인 필요의 두 문장", () => {
 });
 
 /** 리랭크를 재지 않는 일정이고 그 실행은 읽은 줄에 없다. */
-const ONCE_FUSED = { run: undefined, schedule: aSchedule({ rerank: false }) };
+const ONCE_FUSED = { run: { rerank: false }, schedule: aSchedule({ rerank: false }) };
 
 describe("떨어진 짝의 화면 알림", () => {
   test("회차 뒤에 일정을 리랭크까지 재게 고쳤으면 그 회차의 이야기로 적는다", () => {
@@ -163,6 +163,18 @@ describe("떨어진 짝의 화면 알림", () => {
     expect(dropAlert(aDropItem(), measured)?.body).toContain(
       "이 회차는 리랭크를 재지 않아 합친 뒤 단계로 견줬습니다.",
     );
+  });
+
+  test("떨어진 실행을 읽지 못했으면 지금 일정으로 까닭을 어림하지 않고 견준 단계만 적는다", () => {
+    for (const rerank of [true, false]) {
+      const body = dropAlert(aDropItem(), {
+        run: undefined,
+        schedule: aSchedule({ rerank }),
+      })?.body;
+
+      expect(body).toContain("합친 뒤 단계로 견줬습니다.");
+      expect(body).not.toContain("리랭크를 재지 않아");
+    }
   });
 
   test("폭을 넘은 지표를 제목에, 내려간 다른 지표를 본문에 적는다", () => {

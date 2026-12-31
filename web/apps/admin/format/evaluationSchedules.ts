@@ -162,15 +162,21 @@ export function attentionLink(item: EvaluationAttention): {
     : { text: "결과 보기", href: pairHref(item.evaluation_set_id, item.knowledge_base_id) };
 }
 
-/** 합친 뒤 단계로 견준 까닭을 적는 말. 그 실행이 리랭크를 재지 않았으면 일정이나 회차이고, 쟀으면 기준 실행이다. */
+/**
+ * 합친 뒤 단계로 견준 까닭을 적는 말. 그 실행이 리랭크를 재지 않았으면 일정이나 회차이고, 쟀으면 기준 실행이다. 그 실행을
+ * 읽지 못했으면 null 이다. 지금의 일정은 그 회차 뒤에 고쳤을 수 있어 까닭을 가리지 못한다.
+ */
 function whyNotReranked({
   run,
   schedule,
 }: {
   readonly run: { readonly rerank: boolean } | undefined;
   readonly schedule: { readonly rerank: boolean } | null;
-}): string {
-  if ((run ?? schedule)?.rerank === true) {
+}): string | null {
+  if (run === undefined) {
+    return null;
+  }
+  if (run.rerank) {
     return "기준 실행이";
   }
   // 그 회차 뒤에 일정을 리랭크까지 재게 고쳤으면 "이 일정"이 아니라 그 회차의 이야기다.
@@ -191,8 +197,9 @@ export function dropAlert(
   }
   const [first, other] = metricsOf(drop);
   let stage = `${stageName(drop.stage)}로 견줬습니다.`;
-  if (drop.stage !== "rerank") {
-    stage = `${whyNotReranked(measured)} 리랭크를 재지 않아 ${stage}`;
+  const why = drop.stage === "rerank" ? null : whyNotReranked(measured);
+  if (why !== null) {
+    stage = `${why} 리랭크를 재지 않아 ${stage}`;
   }
   const sentences = [
     `${change(first.values)} 내려가 이 일정이 정한 폭 ${withObjectParticle(String(drop.threshold))} 넘었습니다.`,

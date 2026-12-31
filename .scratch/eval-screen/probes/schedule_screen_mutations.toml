@@ -208,7 +208,7 @@ expect_output = ["to deeply equal"]
 
 [[mutation.edit]]
 file = "web/apps/admin/components/pages/EvaluationScheduleActions.tsx"
-old = '''...(values.schedule === schedule.schedule ? {} : { schedule: values.schedule }),'''
+old = '''...(values.schedule === opened ? {} : { schedule: values.schedule }),'''
 new = '''schedule: values.schedule,'''
 
 [[mutation]]
@@ -284,8 +284,10 @@ expect_output = ["to be null"]
 
 [[mutation.edit]]
 file = "web/apps/admin/components/pages/KnowledgeBasesPage.tsx"
-old = '''            refreshAttention();'''
-new = '''            void refreshAttention;'''
+old = '''    refreshAttention();
+  }, ['''
+new = '''    void refreshAttention;
+  }, ['''
 
 [[mutation]]
 name = "삭제 확인 창을 띄울 때 수정 창을 치운다"
@@ -326,3 +328,41 @@ expect_output = ["to be null"]
 file = "web/apps/admin/components/molecules/EvaluationAttentionRow.tsx"
 old = '''attentionBody(item, place).slice(name.length)'''
 new = '''attentionBody(item, place).slice(0)'''
+
+[[mutation]]
+name = "수정이 창이 연 값이 아니라 저장된 글과 견준다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSchedulePage.test.tsx", "-t", "빈칸이 더 있어도"]
+expect = "red"
+expect_output = ["to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationScheduleActions.tsx"
+old = '''...(values.schedule === opened ?'''
+new = '''...(values.schedule === schedule.schedule ?'''
+
+[[mutation]]
+name = "읽지 못한 실행의 까닭을 지금 일정으로 어림한다"
+runner = "vitest-format"
+tests = ["apps/admin/format/evaluationSchedules.test.ts", "-t", "까닭을 어림하지 않고"]
+expect = "red"
+expect_output = ["not to contain"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationSchedules.ts"
+old = '''  if (run === undefined) {
+    return null;'''
+new = '''  if (run === undefined) {
+    return "이 일정은";'''
+
+[[mutation]]
+name = "먼저 삭제된 지식베이스의 길에서 세모를 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/KnowledgeBasesPage.test.tsx", "-t", "삭제됐다고 알리고"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/KnowledgeBasesPage.tsx"
+old = '''onUnfinished={refreshAfterDeletion}'''
+new = '''onUnfinished={refreshList}'''

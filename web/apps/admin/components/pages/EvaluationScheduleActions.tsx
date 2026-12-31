@@ -14,6 +14,7 @@ import {
   previewEvaluationSchedule,
   updateEvaluationSchedule,
 } from "../../api/evaluations/schedules";
+import { draftOf, expressionOf } from "../../format/schedule";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
 import {
   EvaluationScheduleDialog,
@@ -63,8 +64,10 @@ export function EvaluationScheduleActions({
           drop_threshold: values.dropThreshold,
         });
       } else {
+        // 서버는 표현식을 적은 그대로 저장하고 창은 빈칸을 다듬어 연다. 창이 연 값과 견줘야 고쳤는지 안다.
+        const opened = expressionOf(draftOf(schedule.schedule));
         await updateEvaluationSchedule(schedule.id, {
-          ...(values.schedule === schedule.schedule ? {} : { schedule: values.schedule }),
+          ...(values.schedule === opened ? {} : { schedule: values.schedule }),
           ...(values.rerank === schedule.rerank ? {} : { rerank: values.rerank }),
           ...(values.dropThreshold === schedule.drop_threshold
             ? {}
