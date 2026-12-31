@@ -16,6 +16,7 @@ import {
   useEvaluationSet,
   useLinkedQuery,
 } from "../../hooks/queries/evaluations";
+import { useEvaluationPairs } from "../../hooks/queries/evaluations/runs";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { EvaluationQueries } from "../organisms/EvaluationQueries";
@@ -80,6 +81,10 @@ function Content({ id }: { readonly id: string }) {
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [linkedId, setLinkedId] = useState(() => linkedQueryOf(new URL(location.href)));
   const linked = useLinkedQuery(id, linkedId);
+  // 세트의 문서가 있을 때만 읽는다. "문서가 든 지식베이스" 표의 "최근 평가"가 쓴다.
+  const pairs = useEvaluationPairs((set.data?.document_count ?? 0) > 0, {
+    followActive: false,
+  });
   const close = (): void => {
     setOverlay(null);
   };
@@ -148,8 +153,16 @@ function Content({ id }: { readonly id: string }) {
           error={failure.error}
         />
       )}
+      {pairs.failure === null ? null : (
+        <ReadFailureAlert
+          since={pairs.failure.since}
+          readAt={pairs.readAt}
+          error={pairs.failure.error}
+        />
+      )}
       <EvaluationSetOverview
         set={detail}
+        pairs={pairs.data ?? null}
         onStart={() => {
           openOverlay({ kind: "start" });
         }}

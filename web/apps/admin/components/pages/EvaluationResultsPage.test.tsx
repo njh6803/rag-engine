@@ -482,3 +482,15 @@ test("첫 화면에서 기준 정하기가 실패해도 목록을 다시 읽는�
     expect(server.pairReads()).toBeGreaterThan(before);
   });
 });
+
+describe("짝의 화면", () => {
+  test("짝의 이름은 짝의 화면으로 간다", async () => {
+    const pair = aPair();
+    open({ pairs: [pair] });
+
+    const link = await screen.findByRole("link", { name: "개발 문서 질의" });
+    expect(link.getAttribute("href")).toBe(
+      `/evaluations/pairs/${pair.evaluation_set_id}/${pair.knowledge_base_id}`,
+    );
+  });
+});

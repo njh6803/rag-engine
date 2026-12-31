@@ -35,10 +35,21 @@ export function startedSentence(starter: RunStarter, iso: string, status: RunSta
   const queued = status === "queued";
   if (starter.kind === "schedule") {
     const schedule = describeSchedule(starter.name)?.text ?? starter.name;
+    if (status === "not_started") {
+      return `${when} 일정(${schedule})의 평가를 시작하지 않았습니다.`;
+    }
     return `${when} 일정(${schedule})에 따라 ${queued ? "대기열에 넣었습니다" : "시작했습니다"}.`;
   }
   const pressed = queued && starter.kind === "account";
   return `${when} ${subjectOf(starter)} ${pressed ? "시작을 눌렀습니다" : "시작했습니다"}.`;
+}
+
+/** 일정의 회차가 시작하지 않은 까닭. */
+export function notStartedTitle(reason: EvaluationRun["not_started_reason"]): string {
+  if (reason === null) {
+    return "시작하지 않았습니다";
+  }
+  return reason === "running" ? "앞 평가가 돌고 있었습니다" : "앞 평가가 대기 중이었습니다";
 }
 
 /** 취소한 사람과 때. 누가 취소했는지 모르면 때만 적는다. */

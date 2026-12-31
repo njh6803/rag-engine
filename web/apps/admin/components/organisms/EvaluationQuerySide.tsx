@@ -3,6 +3,7 @@
 // 좁은 화면에는 이 보기가 없다. 서버 요청은 모르고 처리기로 받는다.
 
 import Link from "next/link";
+import { pairHref } from "../../format/evaluationPairs";
 import { useId, useState } from "react";
 import type { EvaluationRun, RunQuery, RunQueryDetail } from "../../api/evaluations/runs";
 import {
@@ -290,7 +291,10 @@ export function EvaluationQuerySide({
           <span aria-hidden="true" className="text-text-muted">
             /
           </span>
-          <span className="text-text-muted wrap-anywhere">{`${set}, ${base}`}</span>
+          <Link
+            href={pairHref(run.evaluation_set_id, run.knowledge_base_id)}
+            className={`wrap-anywhere ${CRUMB}`}
+          >{`${set}, ${base}`}</Link>
           <span aria-hidden="true" className="text-text-muted">
             /
           </span>

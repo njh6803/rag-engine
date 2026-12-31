@@ -145,7 +145,7 @@ name = "세트가 없어도 탭을 보인다"
 runner = "vitest"
 tests = ["apps/admin/components/pages/EvaluationsPage.test.tsx"]
 expect = "red"
-expect_output = ['expected <button id="tab-sets"']
+expect_output = ['Found multiple elements with the role "tab"']
 
 [[mutation.edit]]
 file = "web/apps/admin/components/pages/EvaluationsPage.tsx"

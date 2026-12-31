@@ -1,0 +1,83 @@
+// 평가 실행의 삭제 확인 창(eval-screen 명세 "화면", 그려 둔 보드 run-delete). 짝 화면과 결과 화면이 함께 쓴다. 기준 실행이면
+// 기준이 없어진다는 것을 알린다. 서버 요청은 모르고 처리기로 받는다.
+
+import { Button } from "@rag-engine/ui";
+import { describeFailure, type RequestFailure } from "../../api/failure";
+import { monthDayTime } from "../../format/time";
+import { Dialog } from "../molecules/Dialog";
+import { FailureAlert } from "../molecules/FailureAlert";
+
+/** 창이 보이는 실행의 값. 값이 없으면 null 이다. */
+export interface RunToDelete {
+  readonly startedAt: string;
+  readonly hitAt5: number | null;
+  readonly mrr: number | null;
+  readonly isBaseline: boolean;
+}
+
+interface EvaluationRunDeleteDialogProps {
+  readonly run: RunToDelete;
+  readonly pending: boolean;
+  readonly failure: RequestFailure | null;
+  readonly onConfirm: () => void;
+  readonly onClose: () => void;
+}
+
+function Value({ term, value }: { readonly term: string; readonly value: string }) {
+  return (
+    <div className="flex gap-6">
+      <dt className="shrink-0 text-text-muted wide:min-w-select-min">{term}</dt>
+      <dd className="m-0 min-w-0 wrap-anywhere">
+        <span className="font-mono text-mono">{value}</span>
+      </dd>
+    </div>
+  );
+}
+
+function metricText(value: number | null): string {
+  return value === null ? "없음" : value.toFixed(3);
+}
+
+export function EvaluationRunDeleteDialog({
+  run,
+  pending,
+  failure,
+  onConfirm,
+  onClose,
+}: EvaluationRunDeleteDialogProps) {
+  const rejected = failure === null ? null : describeFailure(failure);
+  return (
+    <Dialog
+      title="평가 실행을 삭제합니다"
+      onClose={pending ? () => undefined : onClose}
+      actions={
+        <>
+          <Button variant="secondary" disabled={pending} onClick={onClose}>
+            취소
+          </Button>
+          <Button variant="danger" loading={pending} onClick={onConfirm}>
+            평가 실행 삭제
+          </Button>
+        </>
+      }
+    >
+      {rejected === null ? null : (
+        <FailureAlert
+          title="평가 실행을 삭제하지 못했습니다"
+          message={rejected.message}
+          requestId={rejected.requestId}
+        />
+      )}
+      <dl className="m-0 flex flex-col gap-2 rounded-m border border-border bg-bg px-4 py-3 text-body">
+        <Value term="시작" value={monthDayTime(run.startedAt)} />
+        <Value term="적중률@5" value={metricText(run.hitAt5)} />
+        <Value term="MRR" value={metricText(run.mrr)} />
+      </dl>
+      <p className="text-body">
+        {run.isBaseline
+          ? "기준 실행입니다. 삭제하면 이 짝에 기준이 없어져, 새 기준을 정할 때까지 오르내림과 하락 알림이 보이지 않습니다. 되돌릴 수 없습니다."
+          : "되돌릴 수 없습니다."}
+      </p>
+    </Dialog>
+  );
+}

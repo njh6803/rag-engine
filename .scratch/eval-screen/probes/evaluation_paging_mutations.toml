@@ -40,5 +40,5 @@ expect_output = ["expected [ false ] to deeply equal [ false, true ]"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/queries/evaluations/index.ts"
-old = '''  return Math.max(1, Math.ceil((shown?.rows.length ?? 0) / PAGE_SIZE));'''
+old = '''  return Math.max(1, Math.ceil((shown?.rows.length ?? 0) / size));'''
 new = '''  return Math.max(1, Math.min(1, shown?.rows.length ?? 0));'''

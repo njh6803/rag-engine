@@ -1,4 +1,4 @@
-// 목록 아래의 "50건 더 보기"(eval-screen 명세 "화면"). 다음 쪽을 읽지 못했으면 단추 바로 위에 까닭을 알린다. 긴 목록에서는 화면
+// 목록 아래의 "50건 더 보기"(eval-screen 명세 "화면". 지난 평가 실행은 20건). 다음 쪽을 읽지 못했으면 단추 바로 위에 까닭을 알린다. 긴 목록에서는 화면
 // 맨 위의 알림이 단추를 누른 사람에게 보이지 않는다. 다시 누르면 다시 읽는다.
 import { Button } from "@rag-engine/ui";
 import { describeFailure } from "../../api/failure";
@@ -12,9 +12,11 @@ interface MoreRowsProps {
   /** 다음 쪽을 읽는 중이다. */
   readonly loading: boolean;
   readonly onMore: () => void;
+  /** 한 번에 더 읽는 줄 수. 기본은 50 이다. */
+  readonly size?: number;
 }
 
-export function MoreRows({ failure, failureTitle, loading, onMore }: MoreRowsProps) {
+export function MoreRows({ failure, failureTitle, loading, onMore, size = 50 }: MoreRowsProps) {
   return (
     <>
       {failure === null ? null : (
@@ -22,7 +24,7 @@ export function MoreRows({ failure, failureTitle, loading, onMore }: MoreRowsPro
       )}
       <div className="flex justify-center">
         <Button variant="secondary" loading={loading} onClick={onMore}>
-          50건 더 보기
+          {`${String(size)}건 더 보기`}
         </Button>
       </div>
     </>

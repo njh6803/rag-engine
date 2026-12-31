@@ -5,6 +5,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { EvaluationRun, RunQueryDetail } from "../../api/evaluations/runs";
+import { pairHref } from "../../format/evaluationPairs";
 import { OUTCOME_LABEL, querySentence } from "../../format/evaluationQueryResult";
 import { MISS_CAUSE_LABEL } from "../../format/evaluationResults";
 import { STYLE_LABEL } from "../../format/evaluations";
@@ -51,7 +52,10 @@ function Crumbs({ run, nav, wide }: Pick<EvaluationQueryViewProps, "run" | "nav"
             검색 평가
           </Link>
           <Separator />
-          <span className="text-text-muted wrap-anywhere">{`${set}, ${base}`}</span>
+          <Link
+            href={pairHref(run.evaluation_set_id, run.knowledge_base_id)}
+            className={`wrap-anywhere ${CRUMB}`}
+          >{`${set}, ${base}`}</Link>
           <Separator />
         </>
       ) : null}

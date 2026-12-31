@@ -45,8 +45,17 @@ interface NextPage {
 }
 
 /** 보이는 줄이 몇 쪽인가. 아직 줄이 없으면 첫 쪽을 읽는다. */
-function pagesOf(shown: Pages<unknown> | undefined): number {
-  return Math.max(1, Math.ceil((shown?.rows.length ?? 0) / PAGE_SIZE));
+function pagesOf(shown: Pages<unknown> | undefined, size: number): number {
+  return Math.max(1, Math.ceil((shown?.rows.length ?? 0) / size));
+}
+
+interface GrowingReadOptions<T> {
+  /** 거짓이면 읽지 않는다. 기본은 참이다. */
+  readonly enabled?: boolean;
+  /** 한 쪽의 줄 수. 기본은 `PAGE_SIZE` 다. */
+  readonly pageSize?: number;
+  /** 읽은 줄에 도는 것이 있는가. 참이면 5초마다 읽는다. */
+  readonly busy?: (data: T) => boolean;
 }
 
 /**
@@ -56,10 +65,13 @@ function pagesOf(shown: Pages<unknown> | undefined): number {
 export function useGrowingRead<T extends Pages<unknown>>(
   key: readonly unknown[],
   readPages: (pages: number) => Promise<T>,
-  enabled = true,
+  { enabled = true, pageSize = PAGE_SIZE, busy }: GrowingReadOptions<T> = {},
 ): GrowingRead<T> {
   const scope = JSON.stringify(key);
-  const read = usePolledRead<T>(key, (shown) => readPages(pagesOf(shown)), { enabled });
+  const read = usePolledRead<T>(key, (shown) => readPages(pagesOf(shown, pageSize)), {
+    enabled,
+    ...(busy === undefined ? {} : { busy }),
+  });
   const { data, set, refresh: readAgain } = read;
   const [next, setNext] = useState<NextPage | null>(null);
   // 지금 보는 목록. 화면을 떠나면 null 이다.
@@ -98,7 +110,7 @@ export function useGrowingRead<T extends Pages<unknown>>(
       setNext((current) => (current === asked ? result : current));
     };
     setNext(asked);
-    readUndisturbed(Math.floor(data.rows.length / PAGE_SIZE) + 1).then(
+    readUndisturbed(Math.floor(data.rows.length / pageSize) + 1).then(
       (found) => {
         finish(null);
         // `set` 은 지금 보는 목록에 값을 둔다. 읽는 사이에 거르기를 바꿨으면 다른 목록의 줄이라 버린다. 화면을 떠났으면 돌아온

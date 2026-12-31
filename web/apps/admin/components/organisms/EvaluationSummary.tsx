@@ -7,6 +7,7 @@ import { Alert } from "@rag-engine/ui";
 import { useId, useState, type ReactNode } from "react";
 import type { EvaluationRun, StageMetrics } from "../../api/evaluations/runs";
 import { STYLE_LABEL } from "../../format/evaluations";
+import { compareHref } from "../../format/evaluationPairs";
 import {
   comparisonNote,
   countedQueries,
@@ -434,7 +435,21 @@ export function EvaluationHeadline({ run }: { readonly run: EvaluationRun }) {
   return (
     <div className="flex flex-col gap-3">
       <Numbers run={run} />
-      <p className="text-small text-text-muted">{comparisonNote(run).join(" ")}</p>
+      <p className="text-small text-text-muted">
+        {comparisonNote(run).join(" ")}
+        {run.is_baseline || run.baseline_comparison === null ? null : (
+          <>
+            {" "}
+            {/* 비교 화면은 주소를 첫 그림에서 읽으므로 전체를 새로 불러온다. */}
+            <a
+              href={compareHref(run.baseline_comparison.baseline_run_id, run.id)}
+              className="text-accent underline hover:text-text"
+            >
+              기준 실행과 나란히 비교
+            </a>
+          </>
+        )}
+      </p>
     </div>
   );
 }
