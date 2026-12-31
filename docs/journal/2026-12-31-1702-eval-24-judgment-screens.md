@@ -73,7 +73,7 @@ PR 368, 머리 `203bd2f5`. claude-review는 지적 없음. CodeRabbit은 무료 
 승인(사건, 간 자리):
 
 1. 검사 2439초 뒤에야 변이 표가 실패했다 → `precommit-mutations-after-tests` 29회차.
-2. `; echo` 를 이은 커밋이 실패를 끝 코드 0으로 알렸다 → `gate-masked-by-echo-chain` 11회차.
+2. `; echo` 를 이은 커밋이 실패를 끝 코드 0으로 알렸다 → `gate-masked-by-echo-chain` 12회차.
 3. 결정(판정도 삭제를 막는다)이 바뀐 옛 말을 남겨 리뷰가 잡았다(`CLAUDE.md` 작업 규약 4를 어긴 사건) → `decision-word-residue-after-fix` 40회차.
 4. 숨긴 확인 창과 옛 취소 알림이 되살아났다 → `dialog-reopen-shows-previous-opening-state` 5회차. `CODING_STANDARDS.md` 의 줄은 기능의 마지막 티켓 뒤 chore 배치가 더한다.
 5. 사진 한 장이 CI에서만 달랐다 → `story-rejection-same-frame-visual-flake` 4회차.
