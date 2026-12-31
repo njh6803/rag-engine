@@ -1,0 +1,46 @@
+== 받는 기계 셋: 이미지를 받아 안내의 명령으로 담는다
+29.9.2 새 설치: 엔진 29.9.2, 저장소 overlayfs [["driver-type","io.containerd.snapshotter.v1"]]
+  rag-engine-offline/alpine:deacde40308b: ID sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e, RepoTags ["alpine:3.25.1","alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e","rag-engine-offline/alpine:deacde40308b"], RepoDigests ["alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e","rag-engine-offline/alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"]
+  alpine:3.25.1: ID sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e, RepoTags ["alpine:3.25.1","alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e","rag-engine-offline/alpine:deacde40308b"], RepoDigests ["alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e","rag-engine-offline/alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"]
+28.3.3 새 설치: 엔진 28.3.3, 저장소 overlay2 [["Backing Filesystem","extfs"],["Supports d_type","true"],["Using metacopy","false"],["Native Overlay Diff","true"],["userxattr","false"]]
+  rag-engine-offline/alpine:deacde40308b: ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags ["alpine:3.25.1","rag-engine-offline/alpine:deacde40308b"], RepoDigests ["alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"]
+  alpine:3.25.1: ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags ["alpine:3.25.1","rag-engine-offline/alpine:deacde40308b"], RepoDigests ["alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"]
+29.9.2 옛 저장소: 엔진 29.9.2, 저장소 overlay2 [["Backing Filesystem","extfs"],["Supports d_type","true"],["Using metacopy","false"],["Native Overlay Diff","true"],["userxattr","false"]]
+  rag-engine-offline/alpine:deacde40308b: ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags ["alpine:3.25.1","rag-engine-offline/alpine:deacde40308b"], RepoDigests ["alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"]
+  alpine:3.25.1: ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags ["alpine:3.25.1","rag-engine-offline/alpine:deacde40308b"], RepoDigests ["alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"]
+== 싣는 기계 셋: 안내의 명령으로 싣고 견준다
+29.9.2 새 설치에서 담은 파일
+  29.9.2 새 설치에 싣기: ID(안내의 지금 명령) 같다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+  28.3.3 새 설치에 싣기: ID(안내의 지금 명령) 다르다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+  29.9.2 옛 저장소에 싣기: ID(안내의 지금 명령) 다르다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+28.3.3 새 설치에서 담은 파일
+  29.9.2 새 설치에 싣기: ID(안내의 지금 명령) 다르다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+  28.3.3 새 설치에 싣기: ID(안내의 지금 명령) 같다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+  29.9.2 옛 저장소에 싣기: ID(안내의 지금 명령) 같다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+29.9.2 옛 저장소에서 담은 파일
+  29.9.2 새 설치에 싣기: ID(안내의 지금 명령) 다르다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+  28.3.3 새 설치에 싣기: ID(안내의 지금 명령) 같다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+  29.9.2 옛 저장소에 싣기: ID(안내의 지금 명령) 같다, 파일 층의 목록 같다, 실행 설정 같다
+    한 이름을 다른 이미지로 바꾼 뒤: ID(안내의 지금 명령) 다르다, 파일 층의 목록 다르다, 실행 설정 다르다
+== 이름을 다시 붙이지 않고 alpine@sha256:deacde…로 담은 파일
+29.9.2 새 설치에서 담은 파일
+  29.9.2 새 설치에 싣기: 그 이름으로 찾으면 없다. ID sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+  28.3.3 새 설치에 싣기: 그 이름으로 찾으면 없다. ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49
+  29.9.2 옛 저장소에 싣기: 그 이름으로 찾으면 없다. ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49
+28.3.3 새 설치에서 담은 파일
+  29.9.2 새 설치에 싣기: 그 이름으로 찾으면 없다. ID sha256:f167ca49d36d1398a877b356f4d83416f4a4c5948259b09e97af6a98e3dcc586, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:f167ca49d36d1398a877b356f4d83416f4a4c5948259b09e97af6a98e3dcc586
+  28.3.3 새 설치에 싣기: 그 이름으로 찾으면 없다. ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49
+  29.9.2 옛 저장소에 싣기: 그 이름으로 찾으면 없다. ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49
+29.9.2 옛 저장소에서 담은 파일
+  29.9.2 새 설치에 싣기: 그 이름으로 찾으면 없다. ID sha256:f167ca49d36d1398a877b356f4d83416f4a4c5948259b09e97af6a98e3dcc586, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:f167ca49d36d1398a877b356f4d83416f4a4c5948259b09e97af6a98e3dcc586
+  28.3.3 새 설치에 싣기: 그 이름으로 찾으면 없다. ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49
+  29.9.2 옛 저장소에 싣기: 그 이름으로 찾으면 없다. ID sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49, RepoTags [], RepoDigests []. 싣는 명령의 말: Loaded image ID: sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49
+-- 치우기: 남은 컨테이너와 볼륨 없음 --
