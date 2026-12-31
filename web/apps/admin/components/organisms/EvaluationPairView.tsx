@@ -1,20 +1,23 @@
-// 짝(평가 세트와 지식베이스) 하나의 화면(eval-screen 명세 "화면", 그려 둔 보드 pair, pair-nobase). 머리, 기준이 없을 때의
-// 알림, 지금 도는 평가, 지난 평가 실행의 표다. "일정" 상자와 "지표의 흐름"은 뒤의 티켓이 더한다. 서버 요청은 모르고 처리기로
-// 받는다.
+// 짝(평가 세트와 지식베이스) 하나의 화면(eval-screen 명세 "화면", 그려 둔 보드 pair, pair-nobase, pair-drop). 머리, 떨어짐의
+// 알림, 기준이 없을 때의 알림, 지금 도는 평가, 지난 평가 실행의 표, 일정이다. "지표의 흐름"은 뒤의 티켓(21)이 더한다. 서버
+// 요청은 모르고 처리기로 받는다.
 
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
 import { useId } from "react";
+import type { EvaluationSchedule } from "../../api/evaluations/schedules";
 import type { RunRow } from "../../api/evaluations/runs";
+import type { RequestFailure } from "../../api/failure";
 import { startedSentence } from "../../format/evaluationRuns";
-import { pairSentence, runTime } from "../../format/evaluationPairs";
+import { compareHref, pairSentence, runTime } from "../../format/evaluationPairs";
 import { count, monthDayTime } from "../../format/time";
 import { useWideScreen } from "../../hooks/useWideScreen";
-import { LinkButton } from "../molecules/LinkButton";
+import { LinkButton, linkButtonClass } from "../molecules/LinkButton";
 import { ProgressTrack } from "../molecules/ProgressTrack";
 import { RunBadge } from "../molecules/RunBadge";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { EvaluationPairRuns, type PairRunsProps } from "./EvaluationPairRuns";
+import { EvaluationScheduleSection } from "./EvaluationScheduleSection";
 
 const CRUMB = "text-accent hover:text-text";
 
@@ -32,6 +35,24 @@ interface EvaluationPairViewProps {
   readonly onStart: () => void;
   readonly onCancel: (run: RunRow) => void;
   readonly runs: PairRunsProps;
+  /** 이 짝이 떨어진 때의 알림. 떨어지지 않았으면 null 이다. */
+  readonly drop: {
+    readonly title: string;
+    readonly body: string;
+    /** 떨어진 실행의 UUID. */
+    readonly runId: string;
+    readonly baselineRunId: string;
+  } | null;
+  /** 짝의 일정. 없으면 null 이다. */
+  readonly schedule: EvaluationSchedule | null;
+  /** 일정으로 돈 가장 최근 실행이 기준 실행과 함께 든 질의가 없다. */
+  readonly incomparable: boolean;
+  /** 일정을 켜고 끄는 요청의 상태. */
+  readonly toggling: boolean;
+  readonly toggleFailure: RequestFailure | null;
+  readonly onToggleSchedule: (enabled: boolean) => void;
+  readonly onCreateSchedule: () => void;
+  readonly onEditSchedule: () => void;
 }
 
 function Active({
@@ -145,6 +166,14 @@ export function EvaluationPairView({
   onStart,
   onCancel,
   runs,
+  drop,
+  schedule,
+  incomparable,
+  toggling,
+  toggleFailure,
+  onToggleSchedule,
+  onCreateSchedule,
+  onEditSchedule,
 }: EvaluationPairViewProps) {
   const name = `${setName}, ${knowledgeBaseName}`;
   const latest = runs.rows?.find((run) => run.status === "completed");
@@ -177,11 +206,37 @@ export function EvaluationPairView({
           </div>
         }
       />
+      {drop === null ? null : (
+        <Alert
+          tone="warning"
+          title={drop.title}
+          actions={
+            // 비교 화면은 주소를 첫 그림에서 읽으므로 전체를 새로 불러온다.
+            <a
+              href={compareHref(drop.baselineRunId, drop.runId)}
+              className={linkButtonClass("secondary")}
+            >
+              기준과 비교
+            </a>
+          }
+        >
+          {drop.body}
+        </Alert>
+      )}
       {baseline === null ? (
         <NoBaseline latest={latest} pending={baselinePending} onSetBaseline={runs.onSetBaseline} />
       ) : null}
       <Active active={active} onCancel={onCancel} />
       <EvaluationPairRuns {...runs} />
+      <EvaluationScheduleSection
+        schedule={schedule}
+        incomparable={incomparable}
+        toggling={toggling}
+        toggleFailure={toggleFailure}
+        onToggle={onToggleSchedule}
+        onCreate={onCreateSchedule}
+        onEdit={onEditSchedule}
+      />
     </>
   );
 }

@@ -1,14 +1,17 @@
 // 평가 결과 탭의 본문(eval-screen 명세 "화면", 그려 둔 보드 eval, eval-m). 평가 세트와 지식베이스의 짝마다 한 줄이고, 최근에 끝난
 // 평가의 지표와 기준 실행과 견준 오르내림, 도는 평가의 진행이 선다. 좁은 폭에서는 같은 요소를 CSS 로 세로로 쌓고, 표의 뜻이
-// CSS 에 흔들리지 않게 역할(role)을 적는다. 서버 요청은 모르고 처리기로 받는다. "확인 필요" 상자, "다음 일정" 칸, 작은
-// 그래프는 뒤의 티켓이 더한다.
+// CSS 에 흔들리지 않게 역할(role)을 적는다. 서버 요청은 모르고 처리기로 받는다. 일정으로 돈 평가가 실패한 짝은 "최근 평가"에
+// 실패 배지와 그 회차의 때가 함께 선다(보드 eval-round-failed). 일정이 있는 짝은 "다음 일정" 칸에 다음 실행
+// 시각과 되풀이를 적는다. 작은 그래프는 뒤의 티켓(21)이 더한다.
 
 import { Progress } from "@rag-engine/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { EvaluationPair } from "../../api/evaluations/runs";
+import type { EvaluationAttention } from "../../api/evaluations/schedules";
 import { pairHref } from "../../format/evaluationPairs";
 import { stageName } from "../../format/evaluationRuns";
+import { scheduleCadence } from "../../format/evaluationSchedules";
 import { count, monthDayTime } from "../../format/time";
 import { Delta } from "../molecules/Delta";
 import { ProgressTrack } from "../molecules/ProgressTrack";
@@ -19,6 +22,8 @@ const CELL = "wide:table-cell wide:px-3 wide:py-2 wide:align-top";
 const LABEL = "text-small text-text-muted wide:hidden";
 
 interface EvaluationResultsViewProps {
+  /** "확인 필요"의 항목. 실패 항목의 짝에 배지를 붙인다. */
+  readonly failures: readonly EvaluationAttention[];
   /** 읽은 적이 없으면 null 이다. */
   readonly pairs: readonly EvaluationPair[] | null;
   /** 첫 읽기가 가는 중이다. */
@@ -55,10 +60,13 @@ function Metric({
 
 function Recent({
   pair,
+  failed,
   pending,
   onSetBaseline,
 }: {
   readonly pair: EvaluationPair;
+  /** 일정으로 돈 이 짝의 실패 항목. 없으면 undefined 다. */
+  readonly failed: EvaluationAttention | undefined;
   readonly pending: boolean;
   readonly onSetBaseline: (runId: string) => void;
 }) {
@@ -84,6 +92,17 @@ function Recent({
       <div className="flex flex-col gap-2">
         <span className={LABEL}>최근 평가</span>
         {done}
+        {failed === undefined ? null : (
+          <Link
+            href={`/evaluations/runs/${failed.run_id}`}
+            className="flex flex-wrap items-center gap-2 text-text hover:text-accent"
+          >
+            <RunBadge status="failed" />
+            <span className="font-mono text-mono">
+              {monthDayTime(failed.started_at ?? failed.requested_at)}
+            </span>
+          </Link>
+        )}
         {latest === null || startedAt === null || pair.has_baseline ? null : (
           <span className="flex flex-col items-start gap-1">
             <span className="text-small text-text-muted">기준 실행이 없습니다</span>
@@ -123,7 +142,36 @@ function Recent({
   );
 }
 
+function NextSchedule({ pair }: { readonly pair: EvaluationPair }) {
+  const { schedule } = pair;
+  let content: ReactNode;
+  if (schedule === null) {
+    content = <span className="text-small text-text-muted">일정 없음</span>;
+  } else if (schedule.next_run_at === null) {
+    content = <span className="text-small text-text-muted">일정 꺼짐</span>;
+  } else {
+    const cadence = scheduleCadence(schedule.schedule);
+    content = (
+      <span className="flex flex-col items-end wide:items-start">
+        <span className="font-mono text-mono">{monthDayTime(schedule.next_run_at)}</span>
+        <span
+          className={`text-small wrap-anywhere text-text-muted${cadence.raw ? " font-mono" : ""}`}
+        >
+          {cadence.text}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <td role="cell" className={`flex items-start justify-between gap-2 py-1 ${CELL}`}>
+      <span className={LABEL}>다음 일정</span>
+      {content}
+    </td>
+  );
+}
+
 export function EvaluationResultsView({
+  failures,
   pairs,
   reading,
   pending,
@@ -167,6 +215,9 @@ export function EvaluationResultsView({
               <th role="columnheader" scope="col" className={`${HEAD} text-left`}>
                 최근 평가
               </th>
+              <th role="columnheader" scope="col" className={`${HEAD} text-left`}>
+                다음 일정
+              </th>
             </tr>
           </thead>
           <tbody role="rowgroup" className="block wide:table-row-group">
@@ -193,7 +244,18 @@ export function EvaluationResultsView({
                   </td>
                   <Metric label="적중률@5" value={latest?.hit_at_5} delta={delta?.hit_at_5} />
                   <Metric label="MRR" value={latest?.mrr} delta={delta?.mrr} />
-                  <Recent pair={pair} pending={pending} onSetBaseline={onSetBaseline} />
+                  <Recent
+                    pair={pair}
+                    failed={failures.find(
+                      (item) =>
+                        item.kind === "failure" &&
+                        item.evaluation_set_id === pair.evaluation_set_id &&
+                        item.knowledge_base_id === pair.knowledge_base_id,
+                    )}
+                    pending={pending}
+                    onSetBaseline={onSetBaseline}
+                  />
+                  <NextSchedule pair={pair} />
                 </tr>
               );
             })}

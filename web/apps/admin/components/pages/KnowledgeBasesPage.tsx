@@ -29,6 +29,7 @@ import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { KnowledgeBaseCreateDialog } from "../organisms/KnowledgeBaseCreateDialog";
 import { KnowledgeBasesView } from "../organisms/KnowledgeBasesView";
+import { useAttentionRefresh } from "../../hooks/queries/evaluations/attention";
 import { AdminScreen } from "./AdminScreen";
 import { KnowledgeBaseDelete } from "./KnowledgeBaseDelete";
 
@@ -97,6 +98,7 @@ function CreateDialog({
 }
 
 function Content() {
+  const refreshAttention = useAttentionRefresh();
   const list = useKnowledgeBaseList();
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<KnowledgeBaseSummary | null>(null);
@@ -140,6 +142,8 @@ function Content() {
           onDeleted={() => {
             setDeleting(null);
             list.refresh();
+            // 그 지식베이스의 평가 일정이 함께 지워져 "확인 필요"가 없어질 수 있다.
+            refreshAttention();
           }}
           onUnfinished={list.refresh}
           onClose={() => {

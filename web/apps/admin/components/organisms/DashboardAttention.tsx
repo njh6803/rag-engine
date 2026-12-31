@@ -2,7 +2,7 @@
 // 차례는 `attentionItems` 가 정한다(급한 정도가 먼저다). 다시 색인해야 하는 지식베이스는 까닭과 범위와 검색 문장이 든 경고 줄과
 // "재색인 시작" 단추로 서고, 재색인이 실패해 옛 색인을 그대로 둔 지식베이스는 그 대신 실패의 줄과 같은 단추로 서고(보드 4c, 4d),
 // 재색인이 도는 지식베이스는 진행 줄로 선다. 실패한 문서가 있으면 건수와 까닭과 "모두 다시 수집" 단추가 든 줄이 선다(보드 8a,
-// 8b, 10a).
+// 8b, 10a). 일정으로 돈 평가가 떨어지거나 실패했으면 항목마다 한 줄이 맨 뒤에 선다(eval-screen 티켓 20, 보드 dash, dash-m).
 // 보일 줄이 없으면 상자를 그리지 않는다. 이 부품은 서버 요청을 모른다. 단추를 누르면 `onStart` 나 `onReingest` 를 부르고, 요청
 // 중인지와 실패는 화면(pages)이 내려 준다.
 import { Button, Icon, Progress } from "@rag-engine/ui";
@@ -14,6 +14,7 @@ import type {
   Installation,
   KnowledgeBase,
 } from "../../api/dashboard";
+import type { EvaluationAttention } from "../../api/evaluations/schedules";
 import { describeFailure, type RequestFailure } from "../../api/failure";
 import {
   attentionItems,
@@ -31,6 +32,7 @@ import {
 import { isEmbeddingChanged, knowledgeBaseHref } from "../../format/knowledgeBases";
 import { keptDashboardTitle, type KeptReindex } from "../../format/reindexNotice";
 import { count } from "../../format/time";
+import { attentionKey, EvaluationAttentionRow } from "../molecules/EvaluationAttentionRow";
 import { FailureAlert } from "../molecules/FailureAlert";
 
 // 백업 화면의 주소(`components/pages/BackupsPage`).
@@ -57,6 +59,8 @@ interface DashboardAttentionProps {
   readonly onStart: (id: string) => void;
   /** 실패한 문서의 수와 까닭. 수가 0 이면 그 줄은 서지 않는다. */
   readonly failedDocuments: FailedDocuments;
+  /** 일정으로 돈 평가의 떨어짐과 실패. */
+  readonly evaluationAttention: readonly EvaluationAttention[];
   /** "모두 다시 수집"의 상태. */
   readonly reingest: {
     /** 요청이 가는 중이다. 이 동안 단추를 누를 수 없다. */
@@ -395,10 +399,12 @@ export function DashboardAttention({
   failure,
   onStart,
   failedDocuments,
+  evaluationAttention,
   reingest,
 }: DashboardAttentionProps) {
   const items = attentionItems(knowledgeBases, installation, backup, failedDocuments);
-  if (items.length === 0) {
+  const total = items.length + evaluationAttention.length;
+  if (total === 0) {
     return null;
   }
   // 실패한 요청의 지식베이스가 시작 단추가 있는 줄로 다시 서 있을 때만 보인다. 그 사이 재색인이 돌기 시작했으면(409 로 거절된 뒤 다음
@@ -425,7 +431,7 @@ export function DashboardAttention({
         <h2 id="dashboard-attention" className="text-body font-semibold">
           확인 필요
         </h2>
-        <span className="text-small text-text-muted">{`${String(items.length)}건`}</span>
+        <span className="text-small text-text-muted">{`${String(total)}건`}</span>
       </div>
       {failureText === null ? null : (
         <div className="border-t border-border px-4 py-3">
@@ -455,6 +461,14 @@ export function DashboardAttention({
               onStart={onStart}
               reingest={reingest}
             />
+          </li>
+        ))}
+        {evaluationAttention.map((item) => (
+          <li
+            key={attentionKey(item)}
+            className="flex items-start gap-3 border-t border-border px-4 py-3"
+          >
+            <EvaluationAttentionRow item={item} place="dashboard" />
           </li>
         ))}
       </ul>

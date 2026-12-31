@@ -1,8 +1,12 @@
-// 짝 하나의 화면 견본(보드 pair, pair-nobase, run-delete). 틀(AdminFrame) 안에서 그린다. 좁은 폭은 사진 비교가 창 폭을 줄여
+// 짝 하나의 화면 견본(보드 pair, pair-nobase, pair-drop, run-delete). 틀(AdminFrame) 안에서 그린다. 좁은 폭은 사진 비교가 창 폭을 줄여
 // 찍는다. 삭제 확인 창도 여기서 그린다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import type { EvaluationSchedule } from "../../api/evaluations/schedules";
 import type { RunRow } from "../../api/evaluations/runs";
+import { retentionSentence } from "../../format/evaluationPairs";
+import { dropAlert } from "../../format/evaluationSchedules";
+import { aDropItem, aSchedule } from "../../testing/evaluationSchedules";
 import {
   aComparison,
   aDelta,
@@ -92,11 +96,23 @@ interface SceneProps {
   readonly baseline: RunRow | null;
   readonly active?: readonly RunRow[];
   readonly selected?: readonly RunRow[];
+  readonly schedule?: EvaluationSchedule | null;
+  readonly drop?: Parameters<typeof EvaluationPairView>[0]["drop"];
 }
 
-function Scene({ rows, baseline, active = [], selected = [] }: SceneProps) {
+function Scene({
+  rows,
+  baseline,
+  active = [],
+  selected = [],
+  schedule = aSchedule(),
+  drop = null,
+}: SceneProps) {
   return (
-    <AdminFrame nav={<AdminNav current="evaluations" />} account={account}>
+    <AdminFrame
+      nav={<AdminNav current="evaluations" evaluationWarning={drop !== null} />}
+      account={account}
+    >
       <EvaluationPairView
         setId={anEvaluationId("set", "사내 규정 질의")}
         setName="사내 규정 질의"
@@ -107,6 +123,14 @@ function Scene({ rows, baseline, active = [], selected = [] }: SceneProps) {
         baselinePending={false}
         onStart={fn()}
         onCancel={fn()}
+        drop={drop}
+        schedule={schedule}
+        incomparable={false}
+        toggling={false}
+        toggleFailure={null}
+        onToggleSchedule={fn()}
+        onCreateSchedule={fn()}
+        onEditSchedule={fn()}
         runs={{
           rows,
           reading: false,
@@ -116,8 +140,8 @@ function Scene({ rows, baseline, active = [], selected = [] }: SceneProps) {
           onMore: fn(),
           selected,
           onToggle: fn(),
-          retention:
-            "끝난 지 90일이 지난 평가 실행은 삭제합니다. 기준 실행과, 끝까지 돈 가장 최근 실행은 남깁니다.",
+          retention: retentionSentence(90, schedule),
+          droppedRunId: drop?.runId ?? null,
           onSetBaseline: fn(),
           onRestart: fn(),
           onDelete: fn(),
@@ -161,6 +185,7 @@ export const WithoutBaseline: Story = {
         }),
       ]}
       baseline={null}
+      schedule={null}
       active={[
         aRun("대기", {
           status: "queued",
@@ -175,12 +200,92 @@ export const WithoutBaseline: Story = {
   },
 };
 
+/** 합친 뒤 단계까지만 매일 04:00 에 돈 실행. `metrics` 는 그 단계의 두 값이다. */
+function daily(day: number, hitAt5: number, mrr: number): RunRow {
+  return finished(day, 4, hitAt5, {
+    rerank: false,
+    started_by: { kind: "schedule", name: "0 4 * * *" },
+    metrics: {
+      ...aFinishedRun({ rerank: false }).metrics,
+      styles: {},
+      tags: {},
+      untagged: {},
+      stages: { fused: aStage(hitAt5, mrr) },
+    },
+    baseline_comparison: aComparison({
+      common_query_count: 82,
+      stages: { fused: aDelta(hitAt5 - 0.854, mrr - 0.712) },
+    }),
+  });
+}
+
+const DROPPED = daily(23, 0.805, 0.668);
+const DROP_ITEM = aDropItem();
+const DROP_ALERT = dropAlert(DROP_ITEM, {
+  run: DROPPED,
+  schedule: aSchedule({ rerank: false }),
+});
+
+/** 보드 pair-drop. 일정으로 돈 평가가 떨어졌고, 앞 평가가 대기 중이라 시작하지 않은 회차가 있다. */
+export const Dropped: Story = {
+  render: () => (
+    <Scene
+      rows={[
+        DROPPED,
+        daily(22, 0.866, 0.716),
+        aRun("시작하지 않음", {
+          status: "not_started",
+          not_started_reason: "queued",
+          started_at: null,
+          requested_at: atLocal(12, 19, 4, 0),
+          finished_at: atLocal(12, 19, 4, 0),
+          started_by: { kind: "schedule", name: "0 4 * * *" },
+        }),
+        BASELINE,
+      ]}
+      baseline={BASELINE}
+      schedule={aSchedule({
+        schedule: "0 4 * * *",
+        rerank: false,
+        next_run_at: atLocal(12, 24, 4, 0),
+      })}
+      drop={
+        DROP_ALERT === null
+          ? null
+          : { ...DROP_ALERT, runId: DROPPED.id, baselineRunId: BASELINE.id }
+      }
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "기준과 비교" })).toBeVisible();
+    await expect(canvas.getByText("앞 평가가 대기 중이었습니다")).toBeVisible();
+    await expect(canvas.getByText("떨어짐")).toBeVisible();
+  },
+};
+
+/** 꺼진 일정. "꺼짐"과 "다음 실행 없음"이 선다. */
+export const ScheduleOff: Story = {
+  render: () => (
+    <Scene
+      rows={[BASELINE]}
+      baseline={BASELINE}
+      schedule={aSchedule({ enabled: false, next_run_at: null })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("꺼짐")).toBeVisible();
+    await expect(canvas.getByText("다음 실행 없음")).toBeVisible();
+  },
+};
+
 /**
  * 지난 평가 실행의 줄에서 ⋯ 메뉴를 연 모습. 화면이 창보다 길면 전체를 찍는 사진이 창 높이를 바꿔 메뉴가 닫히므로, 넓은 폭의
  * 창에 다 들어오게 줄을 둘만 둔다. 좁은 폭의 사진은 같은 까닭으로 메뉴가 닫힌 모습이고, 메뉴가 열려 보이는지는 시험이 본다.
  */
 export const RowMenu: Story = {
-  render: () => <Scene rows={[FIRST, BASELINE]} baseline={BASELINE} />,
+  render: () => <Scene rows={[FIRST, BASELINE]} baseline={BASELINE} schedule={null} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const trigger = canvas.getByRole("button", { name: "12-21 03:00 실행의 동작" });

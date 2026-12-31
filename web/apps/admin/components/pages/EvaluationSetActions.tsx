@@ -172,6 +172,7 @@ export function EvaluationSetRemove({
       name={name}
       queryCount={queryCount}
       runs={facts.data?.evaluation_runs_to_delete ?? null}
+      schedules={facts.data?.evaluation_schedules_to_delete ?? null}
       blocked={blocked}
       readFailure={readFailure}
       pending={action.pending}

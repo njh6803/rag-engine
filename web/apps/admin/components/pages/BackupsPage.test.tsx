@@ -566,7 +566,7 @@ describe("복원 칸", () => {
     ).toBeTruthy();
   });
 
-  test("복원한 뒤 할 일 넷과 비밀 파일 알림이 있고 내려받기와 올리기 길은 없다", async () => {
+  test("복원한 뒤 할 일 다섯과 비밀 파일 알림이 있고 내려받기와 올리기 길은 없다", async () => {
     serving();
     await open();
 
@@ -575,9 +575,13 @@ describe("복원 칸", () => {
       level: 3,
       name: "복원한 뒤 할 일",
     }).nextElementSibling;
-    expect(todo?.querySelectorAll("li")).toHaveLength(4);
+    expect(todo?.querySelectorAll("li")).toHaveLength(5);
+    // 복원한 서버는 평가 일정을 끈다(eval-screen 명세 "복원과 백업").
+    expect(todo?.querySelectorAll("li")[2]?.textContent).toBe(
+      "평가 일정은 모두 꺼집니다. 검색 평가에서 평가 세트와 지식베이스의 화면마다 일정을 본 뒤 켜세요.",
+    );
     // 백업한 뒤에 만든 토큰은 사라진다(api-port-and-reader-token 명세 "백업을 복원한 뒤").
-    expect(todo?.querySelectorAll("li")[3]?.textContent).toBe(
+    expect(todo?.querySelectorAll("li")[4]?.textContent).toBe(
       "백업한 뒤에 막은 계정과 회수한 인증 토큰이 되살아납니다. 다시 막거나 회수하세요. 백업한 뒤에 발급한 인증 토큰은 사라집니다. 다시 발급해 그 토큰을 쓰던 프로그램에 적으세요.",
     );
     const secret = screen.getByText("백업 파일은 비밀 파일입니다").closest("[role=status]");
