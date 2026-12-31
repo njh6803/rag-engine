@@ -391,7 +391,7 @@
 
 **이름을 손으로 적은 곳.** 저장소의 코드, 시험, 도구, 화면, 안내, 업그레이드 원고가 `/api/v1` 주소의 `?` 뒤에 손으로 적은 이름은 열두 곳이고 모두 형식 문서에 있다(커밋 `65c91d5f`에서 손으로 봤다). 거절을 더해도 고칠 곳은 여기서 나오지 않는다.
 
-**0.1.0까지 남은 다른 기능의 티켓(2026-12-31, `origin/dev`의 `0f0f5a55`).** qdrant-search 일곱(18~24), eval-screen 일곱(16, 17, 20, 21, 24, 25, 26)이다. 열린 PR은 eval-screen 16([PR 355](https://github.com/njh6803/rag-engine/pull/355)) 하나다.
+**0.1.0까지 남은 다른 기능의 티켓(2026-12-31, `origin/dev`의 `bd54fa03`).** qdrant-search 일곱(18~24), eval-screen 여섯(17, 20, 21, 24, 25, 26)이다. 열린 PR은 qdrant-search 18([PR 356](https://github.com/njh6803/rag-engine/pull/356)) 하나다.
 
 **서버 값의 출처(웹 검색의 요약, 2026-12-31. AWS의 공식 가격표는 확인하지 못했다).** 서울 리전의 8코어 32GB는 시간당 약 0.47~0.50달러다. `m7i.2xlarge`가 약 0.4956달러([DoiT](https://www.doit.com/compute/spot/ap-northeast-2/m7i.2xlarge), [aws-pricing.com](https://aws-pricing.com/m7i.2xlarge.html)), `m6i.2xlarge`가 0.4720달러다([DoiT](https://www.doit.com/compute/spot/ap-northeast-2/m6i.2xlarge)). 디스크, 데이터 전송, 공인 IPv4 주소의 값은 따로 나간다(공인 주소에 값이 붙는 것은 아래 AWS 문서에서 읽었다). 확인 티켓이 시작하기 전에 AWS 화면의 값을 다시 본다.
 

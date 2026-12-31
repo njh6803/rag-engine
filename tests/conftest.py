@@ -46,7 +46,7 @@ import pytest
 import uvicorn
 from psycopg import sql
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.harness import LogCapture, RunningServer, replace_database
+from tests.harness import LogCapture, RunningServer, SelectorLoop, replace_database
 from tests.support.copy_world import CopyWorld
 from tests.support.lock_order import require_lock_order, watch_lock_order
 from tests.support.pipeline import Pipeline, build_pipeline
@@ -104,7 +104,16 @@ def pytest_asyncio_loop_factories(
 ) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]]:
     """psycopg 비동기는 Windows 의 기본 ProactorEventLoop 과 맞지 않아 Selector 루프를 쓴다
     (ADR 0011)."""
-    return {"selector": asyncio.SelectorEventLoop}
+    return {"selector": SelectorLoop}
+
+
+@pytest.fixture(scope="session", name="_asyncio_loop_factory")
+def loop_factory(request: pytest.FixtureRequest) -> Callable[[], asyncio.AbstractEventLoop]:
+    """위 훅의 루프는 `async def` 시험에만 간다. `def` 시험에 붙은 비동기 픽스처도 같은 루프에서
+    돌게, pytest-asyncio 가 루프를 고르는 같은 이름의 픽스처를 덮는다. 덮지 않으면 그 픽스처는 기본
+    루프에서 돌고, Windows 에서는 psycopg 가 연결을 거부한다(harness 티켓
+    sync-tests-run-on-selector-loop)."""
+    return getattr(request, "param", SelectorLoop)
 
 
 def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str) -> str | None:
