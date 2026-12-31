@@ -8,6 +8,7 @@ import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
 import type {
   Comparison,
+  EvaluationCandidate,
   EvaluationOptions,
   EvaluationPair,
   EvaluationPairDetail,
@@ -35,6 +36,13 @@ export interface RunScene {
   readonly comparison?: Comparison;
   /** 판정을 걸 수 있는지 볼 지식베이스. 기본은 내보내기를 허용하지 않는 셋이다. */
   readonly knowledgeBases?: readonly KnowledgeBaseDetail[];
+  /** 빠진 정답 후보. 문체와 꼬리표의 거르기는 서버처럼 한다. */
+  readonly candidates?: readonly EvaluationCandidate[];
+  /** 후보 추가를 거절하는 응답. */
+  readonly candidateRefusal?: {
+    readonly code: components["schemas"]["ErrorCode"];
+    readonly status: number;
+  };
   /** 판정 걸기를 거절하는 코드. 있으면 409 다. */
   readonly judgmentRefusal?: "llm_export_not_allowed" | "judge_not_configured";
 }
@@ -47,6 +55,8 @@ export interface RunServer {
   readonly pairReads: () => number;
   /** 질의 목록을 읽을 때마다의 질의 인자. */
   readonly queryReads: () => readonly string[];
+  /** 후보 목록을 읽을 때마다의 질의 인자. */
+  readonly candidateReads: () => readonly string[];
   /** 서버가 든 실행의 값을 바꾼다. 다음 읽기부터 보인다. */
   readonly change: (run: EvaluationRun) => void;
   /** 서버가 든 질의 하나의 값을 바꾼다. 다음 읽기부터 보인다. */
@@ -70,6 +80,8 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
     aKnowledgeBaseDetail("개발 문서"),
   ];
   const queryReads: string[] = [];
+  const candidateReads: string[] = [];
+  let candidates = [...(scene.candidates ?? [])];
   const comparisonReads: string[] = [];
   const record = (request: Request, body: unknown): void => {
     calls.push({ method: request.method, path: new URL(request.url).pathname, body });
@@ -250,6 +262,55 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
       change(chosen);
       return HttpResponse.json<EvaluationRun>(chosen);
     }),
+    http.get(api("/admin/evaluation-runs/:run_id/candidates"), ({ request }) => {
+      const asked = new URL(request.url).searchParams;
+      candidateReads.push(asked.toString());
+      const style = asked.get("style");
+      const tag = asked.get("tag");
+      const untagged = asked.get("untagged") === "true";
+      const rows = candidates.filter(
+        (row) =>
+          (style === null || row.style === style) &&
+          (tag === null || row.tags.includes(tag)) &&
+          (!untagged || row.tags.length === 0),
+      );
+      const after = asked.get("after");
+      const from = after === null ? 0 : rows.findIndex((row) => row.id === after) + 1;
+      const limit = Number(asked.get("limit") ?? "50");
+      return HttpResponse.json<components["schemas"]["EvaluationCandidateListResponse"]>({
+        evaluation_candidates: rows.slice(from, from + limit),
+      });
+    }),
+    http.post(
+      api("/admin/evaluation-runs/:run_id/candidates/:hit_id/evidence"),
+      async ({ request, params }) => {
+        const body: unknown = await request.json();
+        record(request, body);
+        const refusal = scene.candidateRefusal;
+        if (refusal !== undefined) {
+          const rejected = problem(refusal.code, "추가할 수 없습니다", refusal.status);
+          // 칸의 거절은 서버처럼 어느 칸인지 싣는다. 이 가짜가 거절하는 칸은 글귀뿐이다.
+          const errors = [{ loc: ["body", "passage"], type: "invalid_value", msg: "글귀" }];
+          return HttpResponse.json(
+            refusal.code === "validation_error" ? { ...rejected, errors } : rejected,
+            { status: refusal.status },
+          );
+        }
+        const found = candidates.find((row) => row.id === params["hit_id"]);
+        if (found === undefined) {
+          return HttpResponse.json(
+            problem("evaluation_candidate_not_found", "후보가 없습니다", 404),
+            { status: 404 },
+          );
+        }
+        const added: EvaluationCandidate = {
+          ...found,
+          added: { at: atLocal(12, 23, 10, 20), by: { kind: "account", name: "ops-lead" } },
+        };
+        candidates = candidates.map((row) => (row.id === added.id ? added : row));
+        return HttpResponse.json<EvaluationCandidate>(added);
+      },
+    ),
     http.get(api("/admin/evaluation-runs/:run_id/queries/:query_id"), ({ params }) => {
       const found = details.find((detail) => detail.id === params["query_id"]);
       return found === undefined
@@ -286,6 +347,7 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
     calls,
     runReads: () => runReads,
     pairReads: () => pairReads,
+    candidateReads: () => candidateReads,
     changeDetail: (next) => {
       details = details.map((detail) => (detail.id === next.id ? next : detail));
     },

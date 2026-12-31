@@ -36,6 +36,7 @@ function aJudgment(overrides: Partial<Judgment> = {}): Judgment {
     finished_at: null,
     relevant_rate: null,
     agreement_rate: null,
+    candidate_count: null,
     ...overrides,
   };
 }

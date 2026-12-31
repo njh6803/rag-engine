@@ -352,6 +352,7 @@ describe("도는 판정이 막는 삭제", () => {
         finished_at: null,
         relevant_rate: null,
         agreement_rate: null,
+        candidate_count: null,
       },
     });
     serveEvaluations([{ detail: SET }]);
