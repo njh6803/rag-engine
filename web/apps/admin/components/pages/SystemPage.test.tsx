@@ -178,7 +178,7 @@ describe("가장 최근 묶음의 점검 결과", () => {
     expect(items[1]?.textContent).toContain("source_unreadable");
     expect(
       screen.getByText(
-        "데이터베이스 연결, 마이그레이션, 색인, 관리자 페이지 컨테이너는 정상입니다. 리랭커는 쓰지 않습니다.",
+        "데이터베이스 연결, 마이그레이션, Qdrant 연결, 색인, 관리자 페이지 컨테이너는 정상입니다. 리랭커는 쓰지 않습니다.",
       ),
     ).toBeTruthy();
   });

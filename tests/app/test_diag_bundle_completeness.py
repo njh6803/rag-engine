@@ -1,6 +1,6 @@
 """진단 묶음이 다 찼는지와 다 찬 묶음에 비밀이 없는지(diag-bundle 티켓 11, 스토리 71).
 
-점검 일곱과 사실 칸 일곱이 정해진 차례로 든 묶음 하나를 짓고, 칸마다 따로 본 시험(티켓 06~10)이
+점검 여덟과 사실 칸 일곱이 정해진 차례로 든 묶음 하나를 짓고, 칸마다 따로 본 시험(티켓 06~10)이
 놓친 틈을 한 묶음으로 다시 본다. 그리고 결과 코드의 닫힌 목록과 원인 문장 표가 서로 어긋나지
 않는지, 실행 차례가 명세와 같은지 본다.
 """
@@ -24,6 +24,7 @@ from tests.app.test_create_diag_bundle import (
     FakeSchema,
 )
 from tests.support.diag_activity import FakeActivity
+from tests.support.diag_search_copy import ProbedSearchCopy
 from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
 from rag_engine.adapters.diag_settings import diag_settings_report
@@ -53,6 +54,7 @@ MARKER = "표지-ZXQ-비밀"
 CHECK_ORDER = [
     "database",
     "migration",
+    "qdrant",
     "index",
     "embedding",
     "reranker",
@@ -68,7 +70,7 @@ FACT_ORDER = [
     "settings",
     "job_queue",
 ]
-# 명세 "점검과 결과 코드"의 표에 적힌 결과 코드 스물둘.
+# diag-bundle 명세의 표에 적힌 스물둘과 qdrant-search 명세의 표에 적힌 다섯.
 SPEC_CODES = {
     "ok",
     "timed_out",
@@ -92,6 +94,11 @@ SPEC_CODES = {
     "embedding_unreachable",
     "reranker_unreachable",
     "admin_page_unreachable",
+    "qdrant_unreachable",
+    "qdrant_bad_key",
+    "qdrant_no_space",
+    "qdrant_rejected",
+    "search_copy_not_ready",
 }
 
 
@@ -184,6 +191,7 @@ def _deps(
         sources=FakeSources(sources),
         connectors=FakeConnections(),
         knowledge_base_reports=FakeReports(),
+        search_copy=ProbedSearchCopy(),
         migration_chain=CHAIN,
         addresses=FakeAddresses(embedding=embedding_addresses, reranker=[]),
         database_url=database_url,
@@ -203,10 +211,10 @@ def _document(folder: FakeFolder) -> dict[str, JsonValue]:
     return loaded
 
 
-# ------------------------------------------------ 점검 일곱과 사실 칸 일곱
+# ------------------------------------------------ 점검 여덟과 사실 칸 일곱
 
 
-async def test_점검_일곱과_사실_칸_일곱이_정해진_차례로_든다() -> None:
+async def test_점검_여덟과_사실_칸_일곱이_정해진_차례로_든다() -> None:
     folder = FakeFolder()
 
     await create_diag_bundle(
@@ -226,7 +234,7 @@ async def test_점검_일곱과_사실_칸_일곱이_정해진_차례로_든다(
 
 async def test_결과_코드의_닫힌_목록은_명세의_표와_같고_코드마다_상태가_정해져_있다() -> None:
     assert {code.value for code in ResultCode} == SPEC_CODES
-    assert len(ResultCode) == 22
+    assert len(ResultCode) == 27
     for code in ResultCode:
         assert status_of(code) is not None
 
@@ -395,7 +403,7 @@ async def test_표지를_심은_다_찬_묶음의_글에_표지가_없다(monkey
         "RAG_PG_TOOLS_PREFIX",
         "RAG_QDRANT_API_KEY",
     ]
-    # 표지를 심었어도 점검 일곱과 사실 칸 일곱은 다 든 묶음이다(자리가 비어서 초록인 시험이 아니다).
+    # 표지를 심었어도 점검 여덟과 사실 칸 일곱은 다 든 묶음이다(자리가 비어서 초록인 시험이 아니다).
     checks = document["checks"]
     assert isinstance(checks, list)
     assert [check["name"] for check in checks if isinstance(check, dict)] == CHECK_ORDER

@@ -55,11 +55,13 @@ expect_output = ["<ResultCode.REINDEX_NEEDED: 'reindex_needed'>"]
 file = "src/rag_engine/app/diag_index.py"
 old = '''_ORDER: Final = (
     ResultCode.NO_CURRENT_VERSION,
+    ResultCode.SEARCH_COPY_NOT_READY,
     ResultCode.REINDEX_NEEDED,
 )'''
 new = '''_ORDER: Final = (
     ResultCode.REINDEX_NEEDED,
     ResultCode.NO_CURRENT_VERSION,
+    ResultCode.SEARCH_COPY_NOT_READY,
 )'''
 
 [[mutation]]

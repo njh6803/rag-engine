@@ -28,13 +28,13 @@ from rag_engine.domain.entities import (
 from rag_engine.domain.errors import CopyFailureReason, ErrorCode, RequestError, SearchCopyError
 from rag_engine.domain.ports import SearchCopy, Transaction, UnitOfWork
 from rag_engine.domain.search_copy import (
-    SEARCH_COPY_FORMAT_VERSION,
     CopyBlock,
     CopyCandidates,
     CopyHit,
     CopyQuery,
     CopyTarget,
     choose_copy_block,
+    copy_usable,
 )
 
 logger = logging.getLogger(__name__)
@@ -195,11 +195,7 @@ def _target_of(targets: list[CopyTarget], index_version_id: UUID) -> CopyTarget 
 
 def _usable_copy(target: CopyTarget) -> UUID | None:
     """물을 수 있는 사본의 UUID. 줄이 있고, 형식 버전이 맞고, 컬렉션을 만들었고, 다 채운 것이다."""
-    usable = (
-        target.format_version == SEARCH_COPY_FORMAT_VERSION
-        and target.collection_created_at is not None
-        and target.filled_at is not None
-    )
+    usable = copy_usable(target.format_version, target.collection_created_at, target.filled_at)
     return target.copy_id if usable else None
 
 
