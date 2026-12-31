@@ -93,3 +93,9 @@ Major 4건, Minor 6건, Nit 2건이다. 범위 넘침은 없다고 했다.
 - 2, 3, 5의 시험 셋은 고치기 전에 실패하는 것을 봤다.
 
 반영하기 전에 `origin/dev` 의 `0c3517a4`(qdrant-search 18)를 합쳤다. 겹치는 파일은 없었다. 그 커밋이 평가의 실패 코드 `search_copy_unavailable` 을 더해, "확인 필요"의 실패 문장에도 그 말을 시험과 함께 더했다. 합친 뒤 `pnpm -C web verify`(95파일 2631개), `test:storybook`(962개), 손댄 화면의 사진 비교(202개)가 통과했다.
+
+### security-review 보고와 판정
+
+범위는 `origin/dev` 부터의 `web/` 와 바뀐 파이썬 파일(그때 staged 였던 리뷰 반영 포함)이다. 신뢰도 높은 취약점은 0건이다. 하위 작업 하나가 새 코드에 `dangerouslySetInnerHTML`·`innerHTML`·`eval` 이 없고, 서버의 글은 React 글로만 그리고, 새 링크는 같은 출처의 고정 경로에 서버가 낸 식별자를 채우며, 새 요청은 기존 관리 API 클라이언트를 쓴다는 것을 읽어 확인했다. 시험은 돌리지 않았다. 지적이 없어 거짓 양성 거르기는 돌리지 않았다.
+
+리뷰 반영 커밋의 pre-commit은 전체 pytest와 웹 검사까지 통과했다.
