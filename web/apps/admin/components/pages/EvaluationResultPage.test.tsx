@@ -22,7 +22,7 @@ import { aSetDetail, coverageOf } from "../../testing/evaluations";
 import { anEvaluationId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
-import { signedIn } from "../../testing/session";
+import { signedIn, visited } from "../../testing/session";
 import { EvaluationRunPage } from "./EvaluationRunPage";
 
 const SET = {
@@ -442,6 +442,7 @@ describe("머리의 메뉴", () => {
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "기준 실행으로 정하기",
       "같은 조건으로 다시 시작",
+      "평가 실행 삭제",
     ]);
     await user.click(screen.getByRole("menuitem", { name: "같은 조건으로 다시 시작" }));
 
@@ -456,6 +457,7 @@ describe("머리의 메뉴", () => {
 
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "같은 조건으로 다시 시작",
+      "평가 실행 삭제",
     ]);
     expect(screen.getByText("기준 실행")).toBeTruthy();
   });
@@ -570,4 +572,54 @@ test("고른 탭을 다시 눌러도 거르기가 남는다", async () => {
 
   expect(params().get("style")).toBe("keyword");
   expect(screen.getByRole("combobox", { name: "문체" })).toHaveProperty("value", "keyword");
+});
+
+describe("짝과 비교, 삭제", () => {
+  test("경로의 짝 이름은 짝의 화면으로 간다", async () => {
+    const run = aFinishedRun();
+    open(run);
+
+    const path = await screen.findByRole("navigation", { name: "경로" });
+    expect(
+      within(path).getByRole("link", { name: "사내 규정 질의, 전사 지식" }).getAttribute("href"),
+    ).toBe(`/evaluations/pairs/${run.evaluation_set_id}/${run.knowledge_base_id}`);
+  });
+
+  test("요약 아래에 기준 실행이 왼쪽인 비교로 가는 링크를 둔다", async () => {
+    const run = aFinishedRun();
+    open(run);
+
+    const link = await screen.findByRole("link", { name: "기준 실행과 나란히 비교" });
+    expect(link.getAttribute("href")).toBe(
+      `/evaluations/compare?left=${anEvaluationId("run", "기준")}&right=${run.id}`,
+    );
+  });
+
+  test("기준 실행과 견준 것이 없으면 비교 링크가 없다", async () => {
+    open(aFinishedRun({ is_baseline: true, baseline_comparison: null }));
+
+    await screen.findByRole("region", { name: "요약 숫자" });
+    expect(screen.queryByRole("link", { name: "기준 실행과 나란히 비교" })).toBeNull();
+  });
+
+  test("머리의 메뉴로 삭제하면 확인한 뒤 짝의 화면으로 간다", async () => {
+    const run = aFinishedRun();
+    const server = open(run);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "이 실행의 동작" }));
+    await user.click(screen.getByRole("menuitem", { name: "평가 실행 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "평가 실행을 삭제합니다" });
+    expect(dialog.textContent).not.toContain("기준 실행입니다");
+    await user.click(within(dialog).getByRole("button", { name: "평가 실행 삭제" }));
+
+    await waitFor(() => {
+      expect(visited()).toEqual([
+        `/evaluations/pairs/${run.evaluation_set_id}/${run.knowledge_base_id}`,
+      ]);
+    });
+    expect(server.calls.map((call) => [call.method, call.path])).toEqual([
+      ["DELETE", `/api/v1/admin/evaluation-runs/${run.id}`],
+    ]);
+  });
 });

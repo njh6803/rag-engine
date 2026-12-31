@@ -317,3 +317,47 @@ describe("멈춘 평가", () => {
     expect(screen.getByRole("link", { name: "검색 평가로" })).toBeTruthy();
   });
 });
+
+describe("시작하지 않은 회차", () => {
+  const skipped = aRun("건너뜀", {
+    status: "not_started",
+    started_at: null,
+    settings: null,
+    progress: { measured: 0, total: 0 },
+    started_by: { kind: "schedule", name: "0 3 * * 1" },
+    requested_at: atLocal(12, 19, 4, 0),
+    not_started_reason: "running",
+  });
+
+  test("시작했다고 적지 않고 까닭을 보인다. 조건은 보이지 않는다", async () => {
+    open(skipped);
+
+    await heading();
+    expect(screen.getByText("시작하지 않음")).toBeTruthy();
+    expect(document.body.textContent).toContain(
+      "전사 지식 지식베이스에서 12-19 04:00에 일정(매주 월요일 03:00)의 평가를 시작하지 않았습니다.",
+    );
+    expect(screen.getByRole("heading", { name: "앞 평가가 돌고 있었습니다" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "이 평가의 조건" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "평가 취소" })).toBeNull();
+  });
+
+  test("메뉴에는 삭제만 있다", async () => {
+    open(skipped);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "이 실행의 동작" }));
+
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "평가 실행 삭제",
+    ]);
+  });
+
+  test("앞 평가가 대기 중이었으면 그렇게 적는다", async () => {
+    open({ ...skipped, not_started_reason: "queued" });
+
+    expect(
+      await screen.findByRole("heading", { name: "앞 평가가 대기 중이었습니다" }),
+    ).toBeTruthy();
+  });
+});

@@ -139,14 +139,12 @@ name = "기준 실행의 메뉴에도 기준으로 정하기가 있다"
 runner = "vitest"
 tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "기준 실행은 기준으로 정하기가 없고"]
 expect = "red"
-expect_output = ["to deeply equal [ '같은 조건으로 다시 시작' ]"]
+expect_output = ["to deeply equal [ '같은 조건으로 다시 시작', '평가 실행 삭제' ]"]
 
 [[mutation.edit]]
-file = "web/apps/admin/components/organisms/EvaluationRunView.tsx"
-old = '''    return run.is_baseline
-      ? [restart]'''
-new = '''    return false
-      ? [restart]'''
+file = "web/apps/admin/components/organisms/evaluationRunMenu.ts"
+old = '''  if (run.status === "completed" && !run.is_baseline) {'''
+new = '''  if (run.status === "completed") {'''
 
 [[mutation]]
 name = "다음 쪽을 잇지 않는다"

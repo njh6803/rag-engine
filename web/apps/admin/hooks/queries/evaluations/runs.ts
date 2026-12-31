@@ -23,11 +23,17 @@ import {
 import { isActiveRun } from "../../../format/evaluationRuns";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
 
-/** 짝의 목록. `enabled` 가 거짓이면 읽지 않는다(평가 결과 탭이 아닐 때). */
-export function useEvaluationPairs(enabled: boolean): PolledRead<readonly EvaluationPair[]> {
+/**
+ * 짝의 목록. `enabled` 가 거짓이면 읽지 않는다(평가 결과 탭이 아닐 때). `followActive` 는 도는 평가를 보이는 화면이 켠다.
+ * 끄면 도는 평가가 있어도 30초마다 읽는다.
+ */
+export function useEvaluationPairs(
+  enabled: boolean,
+  { followActive = true }: { readonly followActive?: boolean } = {},
+): PolledRead<readonly EvaluationPair[]> {
   return usePolledRead(["evaluation-pairs"], readEvaluationPairs, {
     enabled,
-    busy: (pairs) => pairs.some((pair) => pair.active_run !== null),
+    busy: (pairs) => followActive && pairs.some((pair) => pair.active_run !== null),
   });
 }
 

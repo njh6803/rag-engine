@@ -1,11 +1,12 @@
 // 평가 세트 하나의 화면 위쪽(eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set). 경로, 이름과 설명과 수정한 때, CSV
 // 단추와 "평가 시작"(그 세트를 골라 둔 시작 창), ⋯ 메뉴,
-// "확인 필요" 알림, "문서가 든 지식베이스" 표다. 그림의 "최근 평가" 칸은 짝 화면을 짓는 티켓이 더한다. 서버 요청은
-// 모르고 처리기로 받는다.
+// "확인 필요" 알림, "문서가 든 지식베이스" 표다. 표의 "최근 평가"는 짝의 화면으로 간다. 서버 요청은 모르고 처리기로 받는다.
 
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
 import { exportPath, type EvaluationSetDetail } from "../../api/evaluations";
+import type { EvaluationPair } from "../../api/evaluations/runs";
+import { pairHref } from "../../format/evaluationPairs";
 import { exportFileName } from "../../format/evaluationCsv";
 import { needsCheckSentence } from "../../format/evaluations";
 import { count, monthDayTime } from "../../format/time";
@@ -20,6 +21,8 @@ const CRUMB = "text-accent hover:text-text";
 
 interface EvaluationSetOverviewProps {
   readonly set: EvaluationSetDetail;
+  /** 짝의 목록. 읽기 전에는 null 이다. */
+  readonly pairs: readonly EvaluationPair[] | null;
   /** 메뉴를 처음부터 연 채 그린다. 사진 비교의 견본이 쓴다. */
   readonly menuOpen?: boolean;
   /** 이 세트를 골라 둔 평가 시작 창을 연다. */
@@ -31,7 +34,38 @@ interface EvaluationSetOverviewProps {
   readonly onShowNeedsCheck: () => void;
 }
 
-function Coverage({ set }: { readonly set: EvaluationSetDetail }) {
+/** 지식베이스 한 줄의 "최근 평가". 끝난 평가의 때나 없다는 글이고, 짝이 있으면 짝의 화면으로 간다. */
+function Recent({
+  setId,
+  knowledgeBaseId,
+  pairs,
+}: {
+  readonly setId: string;
+  readonly knowledgeBaseId: string;
+  readonly pairs: readonly EvaluationPair[] | null;
+}) {
+  if (pairs === null) {
+    return null;
+  }
+  const pair = pairs.find(
+    (line) => line.evaluation_set_id === setId && line.knowledge_base_id === knowledgeBaseId,
+  );
+  if (pair === undefined) {
+    return <span className="text-text-muted">돌린 적 없음</span>;
+  }
+  const latest = pair.latest_run;
+  const at = latest === null ? null : (latest.started_at ?? latest.finished_at);
+  return (
+    <Link
+      href={pairHref(setId, knowledgeBaseId)}
+      className={at === null ? CRUMB : `font-mono text-mono ${CRUMB}`}
+    >
+      {at === null ? "끝난 평가 없음" : monthDayTime(at)}
+    </Link>
+  );
+}
+
+function Coverage({ set, pairs }: Pick<EvaluationSetOverviewProps, "set" | "pairs">) {
   if (set.knowledge_bases.length === 0 || set.document_count === 0) {
     return null;
   }
@@ -56,15 +90,21 @@ function Coverage({ set }: { readonly set: EvaluationSetDetail }) {
               <th scope="col" className={`${HEAD} text-left`}>
                 세트의 문서
               </th>
+              <th scope="col" className={`${HEAD} text-left`}>
+                최근 평가
+              </th>
             </tr>
           </thead>
           <tbody>
             {set.knowledge_bases.map((line) => (
               <tr key={line.id} className="border-b border-border last:border-b-0">
                 <td className={`${CELL} wrap-anywhere`}>{line.name}</td>
-                <td className={CELL}>
+                <td className={`${CELL} whitespace-nowrap`}>
                   <span className="font-mono text-mono">{count(set.document_count)}</span>건 중{" "}
                   <span className="font-mono text-mono">{count(line.document_count)}</span>건
+                </td>
+                <td className={`${CELL} whitespace-nowrap`}>
+                  <Recent setId={set.id} knowledgeBaseId={line.id} pairs={pairs} />
                 </td>
               </tr>
             ))}
@@ -77,6 +117,7 @@ function Coverage({ set }: { readonly set: EvaluationSetDetail }) {
 
 export function EvaluationSetOverview({
   set,
+  pairs,
   menuOpen = false,
   onStart,
   onUploadAgain,
@@ -143,7 +184,7 @@ export function EvaluationSetOverview({
           {needsCheckSentence(set.needs_check)}
         </Alert>
       )}
-      <Coverage set={set} />
+      <Coverage set={set} pairs={pairs} />
     </>
   );
 }

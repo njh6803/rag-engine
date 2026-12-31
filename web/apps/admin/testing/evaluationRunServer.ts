@@ -5,6 +5,7 @@
 import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
 import type {
+  Comparison,
   EvaluationOptions,
   EvaluationPair,
   EvaluationPairDetail,
@@ -12,7 +13,7 @@ import type {
   RunQuery,
   RunQueryDetail,
 } from "../api/evaluations/runs";
-import { aPairDetail, aRun, atLocal } from "./evaluationRuns";
+import { aPairDetail, aRun, atLocal, comparedRun } from "./evaluationRuns";
 import { api, network, problem } from "./network";
 import type { Call } from "./sourceServer";
 
@@ -26,6 +27,8 @@ export interface RunScene {
   readonly queries?: readonly RunQuery[];
   /** 질의 하나의 응답. 여기 없는 질의를 읽으면 404 다. */
   readonly details?: readonly RunQueryDetail[];
+  /** 비교의 응답. 왼쪽과 오른쪽은 물은 실행의 값으로 채운다. 없으면 비교가 404 다. */
+  readonly comparison?: Comparison;
 }
 
 export interface RunServer {
@@ -40,6 +43,10 @@ export interface RunServer {
   readonly change: (run: EvaluationRun) => void;
   /** 서버가 든 질의 하나의 값을 바꾼다. 다음 읽기부터 보인다. */
   readonly changeDetail: (detail: RunQueryDetail) => void;
+  /** 서버가 든 실행을 없앤다. 다른 운영자가 삭제한 것처럼 다음 읽기부터 보이지 않는다. */
+  readonly remove: (runId: string) => void;
+  /** 비교를 읽을 때마다의 질의 인자. */
+  readonly comparisonReads: () => readonly string[];
 }
 
 export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
@@ -50,6 +57,7 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
   let pairReads = 0;
   let details = [...(scene.details ?? [])];
   const queryReads: string[] = [];
+  const comparisonReads: string[] = [];
   const record = (request: Request, body: unknown): void => {
     calls.push({ method: request.method, path: new URL(request.url).pathname, body });
   };
@@ -96,6 +104,49 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
       const run = aRun("새 평가", { status: "queued", started_at: null });
       change(run);
       return HttpResponse.json<EvaluationRun>(run, { status: 202 });
+    }),
+    http.get(api("/admin/evaluation-runs"), ({ request }) => {
+      const asked = new URL(request.url).searchParams;
+      const set = asked.get("evaluation_set_id");
+      const base = asked.get("knowledge_base_id");
+      const status = asked.get("status");
+      const rows = runs
+        .filter(
+          (run) =>
+            (set === null || run.evaluation_set_id === set) &&
+            (base === null || run.knowledge_base_id === base) &&
+            (status === null || run.status === status),
+        )
+        .toSorted((a, b) => b.requested_at.localeCompare(a.requested_at));
+      const after = asked.get("after");
+      const from = after === null ? 0 : rows.findIndex((run) => run.id === after) + 1;
+      const limit = Number(asked.get("limit") ?? "50");
+      return HttpResponse.json<components["schemas"]["EvaluationRunListResponse"]>({
+        evaluation_runs: rows.slice(from, from + limit),
+      });
+    }),
+    http.delete(api("/admin/evaluation-runs/:run_id"), ({ request, params }) => {
+      record(request, null);
+      if (find(params["run_id"]) === undefined) {
+        return noRun();
+      }
+      runs = runs.filter((run) => run.id !== params["run_id"]);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.get(api("/admin/evaluation-comparisons"), ({ request }) => {
+      const asked = new URL(request.url).searchParams;
+      comparisonReads.push(asked.toString());
+      const left = find(asked.get("left_run_id"));
+      const right = find(asked.get("right_run_id"));
+      if (left === undefined || right === undefined || scene.comparison === undefined) {
+        return noRun();
+      }
+      return HttpResponse.json<Comparison>({
+        ...scene.comparison,
+        left: comparedRun(left),
+        right: comparedRun(right),
+        stage: asked.get("stage") ?? scene.comparison.stage,
+      });
     }),
     http.get(api("/admin/evaluation-runs/:run_id"), ({ params }) => {
       runReads += 1;
@@ -172,6 +223,10 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
       details = details.map((detail) => (detail.id === next.id ? next : detail));
     },
     queryReads: () => queryReads,
+    comparisonReads: () => comparisonReads,
+    remove: (runId) => {
+      runs = runs.filter((run) => run.id !== runId);
+    },
     change,
   };
 }

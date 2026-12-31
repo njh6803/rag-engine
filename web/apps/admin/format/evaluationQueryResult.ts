@@ -181,6 +181,6 @@ export const OUTCOME_LABEL: Record<RunQuery["outcome"], string> = {
 };
 
 /** 문체와 꼬리표를 한 줄로. */
-export function queryKindText(query: RunQuery): string {
+export function queryKindText(query: Pick<RunQuery, "style" | "tags">): string {
   return [STYLE_LABEL[query.style], ...query.tags].join(", ");
 }

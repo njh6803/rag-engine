@@ -37,7 +37,7 @@ export function useRunQueries(
   return useGrowingRead(
     ["evaluation-run-queries", runId, key],
     (pages) => readEvaluationRunQueries(runId, filter ?? NO_RUN_FILTER, pages),
-    filter !== null,
+    { enabled: filter !== null },
   );
 }
 
