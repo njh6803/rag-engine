@@ -1,0 +1,15 @@
+-- 0. 환경 --
+  Docker 29.9.2 29.9.2
+  이미지 pgvector/pgvector:0.8.7-pg18-trixie sha256:51dcadca82d9bf5a3b19a104723733d87a83eb1d2a69d5b19b26d09c6c0b0d0c
+  이미지 qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d sha256:b1a9630702389316aab2cf863a32e531159eab9fdd8c7d0684b2a5e17c8ec23e
+  이미지 rag-engine-test/rag-engine-server:0.1.0-rc.1 sha256:0fad85e2fdd0f85eca25f8423839a82dcc06d52920f295d8c7105891c2c81491
+  저장소 커밋 65c91d5f8d0d1dbd2815a985e1a54b779dd27393, 스키마의 버전 0016
+-- 1. 씨 뿌리기와 2. 재기 --
+  seed_50000: 문서와 색인 상태 (50000,)행, 사본이 남은 물러난 버전 하나
+  문서 50000건, Qdrant 돈다, host: 전체 17.407초, 잠금을 쥔 작업 단위 17.297초, 넣은 작업 50000건
+  문서 50000건, Qdrant 돈다, container: 전체 20.952초, 잠금을 쥔 작업 단위 20.860초, 넣은 작업 50000건
+  문서 50000건, Qdrant 답이 없다(docker pause), host: 전체 22.281초, 잠금을 쥔 작업 단위 17.258초, 넣은 작업 50000건
+  문서 50000건, Qdrant 답이 없다(docker pause), container: 전체 24.479초, 잠금을 쥔 작업 단위 19.460초, 넣은 작업 50000건
+  문서 50000건, Qdrant 꺼졌다, host: 전체 19.111초, 잠금을 쥔 작업 단위 17.018초, 넣은 작업 50000건
+  문서 50000건, Qdrant 꺼졌다, container: 전체 21.440초, 잠금을 쥔 작업 단위 19.554초, 넣은 작업 50000건
+-- 치우기: 남은 컨테이너 없음 --
