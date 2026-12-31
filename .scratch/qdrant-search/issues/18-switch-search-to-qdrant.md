@@ -7,6 +7,7 @@
 **Status:** ready-for-agent
 
 - [ ] 검색 유스케이스와 평가가 후보를 받는 함수(`src/rag_engine/app/eval_run.py`의 `diagnose`)가 15의 코드를 부르게 바꾼다. 평가 함수의 인자와 답의 모양은 그대로다. PostgreSQL의 HNSW·GIN 색인과 옛 메서드 둘은 부르는 곳만 없어지고 그대로 남는다. 19가 지운다.
+- [ ] 거르는 조건이 있는 벡터 검색의 요청에 ACORN을 켠다. 값과 까닭은 이 기능의 계획(`.scratch/qdrant-search/plan.md`)에서 doc-permission 명세가 넘긴 문단에 있다. 조각이 몇 개뿐인 시험은 이것을 빼도 통과하므로, 보내는 요청에 들었는지를 본다. 아래의 기준 보고서를 새로 만들기 전에 넣어, 잰 검색과 제품의 검색이 같게 한다.
 - [ ] 사본을 쓸 수 없으면 까닭마다의 글을 관리 API의 `detail`에만 싣고 코드 `search_unavailable`로 답한다. 글 셋은 명세 "Qdrant가 멈추거나 거절할 때"의 글자 그대로다. 임베딩 모델이 맞지 않는 때의 글과 `cause` 칸은 21이 더한다.
 - [ ] MCP 계약 시험(`tests/contract/test_mcp_tools.py`, `tests/contract/test_tool_errors.py`)이 고치지 않은 채 통과한다. 두 시험은 11이 고친 `work`가 사본을 채워 준다. 여기에 Qdrant에 닿지 못할 때와 채우는 중일 때 MCP 클라이언트가 지금과 같은 모양의 오류를 받는 것과, 관리 API의 글에 주소와 키가 없는 것을 더한다.
 - [ ] `search_timings`에 `qdrant_ms`를 더하는 마이그레이션을 쓴다. 되풀이까지 더한 시간이고, 이미 적힌 행은 빈 채로 둔다(장면 "검색 시간의 기록"의 앞부분). 진단 묶음에 단계 `qdrant`를 더하는 것은 23이다.
