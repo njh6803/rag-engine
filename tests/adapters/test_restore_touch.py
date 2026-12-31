@@ -615,8 +615,8 @@ def test_켜진_평가_일정을_끄고_다음_실행_시각을_비우고_짝의
 
 
 _OLD_SAMPLE = "0.1.0-rc.3"
-# 검색 사본의 표가 생기기 전 마지막 마이그레이션. 평가의 표까지 있는 릴리스의 모양이다.
-_BEFORE_SEARCH_COPY = "0012"
+# `0.1.0-rc.6`의 마이그레이션 머리다. 백업의 표는 있고 검색 사본의 표는 없는 릴리스의 모양이다.
+_BEFORE_SEARCH_COPY = "0011"
 
 
 async def _hits(
@@ -719,6 +719,9 @@ async def test_사본이_없던_릴리스의_백업을_복원해도_같은_길�
     await asyncio.to_thread(_upgrade_to, empty_database_url, _BEFORE_SEARCH_COPY)
     tools = PgTools(empty_database_url, prefix=CONTAINER_PREFIX)
     dump = await asyncio.to_thread(lambda: b"".join(tools.dump()))
+    # 뜬 뒤에 조각을 지운다. 덤프를 넣지 않으면 조각이 돌아오지 않아 아래의 질의가 실패한다.
+    with psycopg.connect(empty_database_url, autocommit=True) as opened:
+        opened.execute("DELETE FROM chunks")
     await asyncio.to_thread(_restore_over, tools, dump)
     with psycopg.connect(empty_database_url, autocommit=True) as opened:
         assert _value(opened, "SELECT to_regclass('public.search_copies')") is None
