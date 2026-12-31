@@ -8,7 +8,7 @@
 
 Critical·Major는 없다. 판정은 지적마다 적는다.
 
-1. Minor `app/search.py` 모듈 독스트링: "지금 설치의 모델과 맞지 않는 버전으로 질의를 임베딩하지 못한 것"은 차원만 다르고 서버가 멈춘 때까지 넓게 말한다. 고친다.
+1. Minor `app/search.py` 모듈 독스트링: 모델이 맞지 않는 버전으로 임베딩에 실패하면 모두 `SearchUnavailable`이라고 읽혀, 차원만 다르고 서버가 멈춘 때까지 넓게 말한다. 고친다.
 2. Minor `SearchFailureNotice.tsx` 머리 주석: 운영자가 할 일을 셋으로 닫아 `qdrant_refused`(알림과 로그 확인)가 빠졌다. 고친다.
 3. Minor `SearchTestPage.tsx`: "지식베이스를 바꿔도 알림은 검색한 곳을 말한다"를 지키는 시험이 없다. 시험과 변이를 더한다.
 4. Minor `admin_search_api.py` 503 설명: 까닭의 나열에 리랭커 실패, 색인 버전 전환, 리랭커 없는 최소 점수가 빠졌다. 고친다.
@@ -33,3 +33,13 @@ Critical·Major는 없다. 범위를 넘은 동작은 없다고 봤다.
 - 고친 것: 표준 축 1, 2, 3, 4, 5, 6, 8, 9. `_embed_query`의 까닭 판정은 `_embedding_failure`로 뺐다.
 - 남긴 것: 표준 축 10, 명세 축 1. 까닭은 위에 있다.
 - 새로 쓴 사실 문장(PR 직전 리뷰가 밀어 볼 것): "버전이 지금 설치의 모델과 맞지 않아 질의를 임베딩하지 못한 것은 까닭과 글을 든 `SearchUnavailable`로 올린다"(`app/search.py`), "임베딩 서버, 리랭커, 데이터베이스, Qdrant를 쓸 수 없거나 검색 시간 한도를 넘긴 때 따위다"(`admin_search_api.py`), "검색 시험의 503은 코드가 하나지만 까닭을 가를 수 있으면 `cause`를 더 싣는다"(`test_openapi_contract.py`), "임베딩 모델과 차원은 `migrate`가 이 행에 적는다"(`test_admin_search.py`).
+
+## PR 직전 리뷰: 버그·성능 (`bug-perf-review`, 기준 `3cad4e25`)
+
+CodeRabbit CLI는 이 클라우드 환경에 설치돼 있지 않아 `bug-perf-review`와 `/security-review`로 대신한다.
+
+지적 0건이다(오탐으로 닫은 것 1건). 범위 파일 21개(PNG 제외)를 모두 따라갔다고 보고했고, 셀프 리뷰를 반영하며 새로 쓴 사실 문장 넷은 어긋남이 없다고 봤다. 오탐 1건은 모델 이름이 다르면 임베딩 서버가 잠깐 멈춘 때도 모델이 바뀌었다고 답한다는 것인데, 명세가 이름이 다른 때를 맞지 않는 때로 정한 그대로다. 변이 실행, pytest, vitest는 그 리뷰가 돌리지 않았다.
+
+## PR 직전 리뷰: 보안 (`/security-review`, `origin/dev`를 `9a779ce0`까지 합친 뒤)
+
+지적 0건이다. 새 `cause`는 관리 API의 검색 시험에만 실리고 그 경로의 권한은 바뀌지 않았으며, MCP 도구의 오류에는 `cause`도 `detail`도 가지 않는다고 봤다. 새 응답의 글은 고정된 문장이라 Qdrant 주소, 컬렉션 이름, 키, 질의가 섞이지 않는다. 코드를 읽기만 했고 시험은 돌리지 않았다.
