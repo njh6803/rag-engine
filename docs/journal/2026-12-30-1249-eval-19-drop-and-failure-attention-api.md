@@ -107,3 +107,8 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`which coderabbit`이 
 - `.scratch/search-eval/probes/eval_compare_mutations.toml`의 변이 8번과 12번은 `dev`에서도 표지가 어긋난다.
   대기열 `mutation-table-turns-green-unnoticed`에 회차만 더했고 고치지 않았다.
 - cron 검증 오류를 바꾸는 함수 세 벌을 모으는 일(18 일지의 "다음")은 그대로 남았다.
+
+## PR 뒤 (PR 352)
+
+- 헤드 `aa35f066`에서 CI가 모두 통과했고 claude-review 둘째 회차는 지적이 없었다. 첫 회차의 Nit(`RunProgressResponse`를 삭제 모델 모듈에서 가져오는 것)은 짝 응답 모델도 같은 자리에서 가져다 쓰는 공용 조각이라 고치지 않고 이유를 PR 코멘트에 적었다. CodeRabbit은 두 번 모두 시간당 한도로 리뷰하지 않았다.
+- 병합 직전에 `dev`에 #351(CI 대기 도구)이 들어와 한 번 더 합쳤다. 충돌은 없었다.
