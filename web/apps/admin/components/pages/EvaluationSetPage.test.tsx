@@ -9,9 +9,12 @@ import type { Cache } from "swr";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { EvaluationQuery } from "../../api/evaluations";
 import { SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
+import { FAST_INTERVAL_MS } from "../../hooks/usePolledRead";
+import { serveEvaluationRuns } from "../../testing/evaluationRunServer";
+import { aLatestRun, aPair, atLocal } from "../../testing/evaluationRuns";
 import { serveEvaluations, type EvaluationScene } from "../../testing/evaluationServer";
 import { anEvidence, aQuery, aSetDetail, coverageOf } from "../../testing/evaluations";
-import { anEvaluationId } from "../../testing/ids";
+import { aKnowledgeBaseId, anEvaluationId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn, visited } from "../../testing/session";
@@ -173,13 +176,13 @@ describe("화면의 머리와 알림", () => {
 });
 
 describe("문서가 든 지식베이스", () => {
-  test("세트의 문서 가운데 지식베이스마다 든 수를 보이고 최근 평가 칸은 없다", async () => {
+  test("세트의 문서 가운데 지식베이스마다 든 수와 최근 평가 칸을 보인다", async () => {
     open();
 
     const table = await screen.findByRole("table", { name: "세트의 문서가 든 지식베이스" });
     const row = within(table).getByRole("row", { name: /전사 지식/u });
     expect(row.textContent).toContain("41건 중 39건");
-    expect(within(table).queryByRole("columnheader", { name: "최근 평가" })).toBeNull();
+    expect(within(table).getByRole("columnheader", { name: "최근 평가" })).toBeTruthy();
     expect(screen.getByText(/가리키는 문서 41건이 어디에/u)).toBeTruthy();
   });
 });
@@ -1052,4 +1055,71 @@ test("주소로 다시 연 질의의 수정 창은 앞서 읽어 둔 옛 값이 
 
   const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
   expect(within(dialog).getByDisplayValue("다른 운영자가 고친 질의")).toBeTruthy();
+});
+
+describe("최근 평가", () => {
+  test("지식베이스마다 최근에 끝난 평가를 짝의 화면으로 잇고, 돌린 적이 없으면 그렇게 적는다", async () => {
+    const detail = aSetDetail("사내 규정 질의", {
+      document_count: 41,
+      knowledge_bases: [
+        coverageOf("전사 지식", 39),
+        coverageOf("영업 지원", 6),
+        coverageOf("개발 문서", 0),
+      ],
+    });
+    signedIn();
+    serveEvaluations([{ detail }]);
+    serveEvaluationRuns({
+      pairs: [
+        aPair(
+          { latest_run: aLatestRun("전사", { started_at: atLocal(12, 21, 3, 0) }) },
+          { set: "사내 규정 질의", knowledgeBase: "전사 지식" },
+        ),
+        aPair({ latest_run: null }, { set: "사내 규정 질의", knowledgeBase: "영업 지원" }),
+      ],
+    });
+    renderPage(<EvaluationSetPage id={detail.id} />);
+
+    const table = await screen.findByRole("table", { name: "세트의 문서가 든 지식베이스" });
+    const link = await within(table).findByRole("link", { name: "12-21 03:00" });
+    expect(link.getAttribute("href")).toBe(
+      `/evaluations/pairs/${detail.id}/${aKnowledgeBaseId("전사 지식")}`,
+    );
+    expect(within(table).getByRole("link", { name: "끝난 평가 없음" }).getAttribute("href")).toBe(
+      `/evaluations/pairs/${detail.id}/${aKnowledgeBaseId("영업 지원")}`,
+    );
+    expect(within(table).getByText("돌린 적 없음")).toBeTruthy();
+  });
+
+  test("짝의 평가가 돌아도 이 화면은 5초마다 읽지 않는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const detail = aSetDetail("사내 규정 질의", {
+      document_count: 41,
+      knowledge_bases: [coverageOf("전사 지식", 39)],
+    });
+    signedIn();
+    serveEvaluations([{ detail }]);
+    const server = serveEvaluationRuns({
+      pairs: [
+        aPair(
+          {
+            latest_run: aLatestRun("전사", { started_at: atLocal(12, 21, 3, 0) }),
+            active_run: {
+              run_id: aKnowledgeBaseId("도는 것"),
+              status: "running",
+              progress: { measured: 1, total: 3 },
+            },
+          },
+          { set: "사내 규정 질의", knowledgeBase: "전사 지식" },
+        ),
+      ],
+    });
+    renderPage(<EvaluationSetPage id={detail.id} />);
+    await screen.findByRole("link", { name: "12-21 03:00" });
+    const first = server.pairReads();
+
+    await act(() => vi.advanceTimersByTimeAsync(FAST_INTERVAL_MS * 2));
+
+    expect(server.pairReads()).toBe(first);
+  });
 });

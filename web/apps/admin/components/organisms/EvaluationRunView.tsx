@@ -10,16 +10,19 @@ import {
   cancelledSentence,
   failureSentences,
   isActiveRun,
+  notStartedTitle,
   queueAheadText,
   queueSentences,
   startedSentence,
 } from "../../format/evaluationRuns";
 import type { ResultTab } from "../../format/evaluationResultAddress";
+import { pairHref } from "../../format/evaluationPairs";
 import { headerSentence } from "../../format/evaluationResults";
 import { count, elapsed, monthDayTime } from "../../format/time";
 import { ProgressTrack } from "../molecules/ProgressTrack";
 import { RunBadge } from "../molecules/RunBadge";
-import { EvaluationMenu, type MenuItem } from "./EvaluationMenu";
+import { EvaluationMenu } from "./EvaluationMenu";
+import { runMenuItems } from "./evaluationRunMenu";
 import { EvaluationResultView, type RunQueryRows } from "./EvaluationResultView";
 
 const CRUMB = "text-accent hover:text-text";
@@ -40,6 +43,7 @@ interface EvaluationRunViewProps {
   readonly onCancel: () => void;
   readonly onRestart: () => void;
   readonly onSetBaseline: () => void;
+  readonly onDelete: () => void;
   /** 기준으로 정하는 요청이 가는 중이다. */
   readonly baselinePending: boolean;
   /** 끝난 평가의 결과 본문이 받는 것. 끝나지 않은 평가에서는 쓰지 않는다. */
@@ -121,6 +125,15 @@ function State({ run, now }: { readonly run: EvaluationRun; readonly now: Date }
         </Alert>
       );
     }
+    case "not_started":
+      return (
+        <div className={BOX}>
+          <h2 className="text-body font-semibold">{notStartedTitle(run.not_started_reason)}</h2>
+          <p className="text-small text-text-muted">
+            이 회차는 평가를 돌리지 않고 기록만 남겼습니다.
+          </p>
+        </div>
+      );
     default:
       return null;
   }
@@ -164,26 +177,13 @@ function Conditions({ run }: { readonly run: EvaluationRun }) {
   );
 }
 
-function menuItems(
-  run: EvaluationRun,
-  onRestart: () => void,
-  onSetBaseline: () => void,
-): readonly MenuItem[] {
-  const restart = { label: "같은 조건으로 다시 시작", onSelect: onRestart };
-  if (run.status === "completed") {
-    return run.is_baseline
-      ? [restart]
-      : [{ label: "기준 실행으로 정하기", onSelect: onSetBaseline }, restart];
-  }
-  return run.status === "cancelled" || run.status === "failed" ? [restart] : [];
-}
-
 export function EvaluationRunView({
   run,
   now,
   onCancel,
   onRestart,
   onSetBaseline,
+  onDelete,
   baselinePending,
   result,
   menuOpen = false,
@@ -193,7 +193,7 @@ export function EvaluationRunView({
   const active = isActiveRun(run.status);
   const completed = run.status === "completed";
   const stopped = run.status === "cancelled" || run.status === "failed";
-  const items = menuItems(run, onRestart, onSetBaseline);
+  const items = active ? [] : runMenuItems(run, { onSetBaseline, onRestart, onDelete });
   return (
     <>
       <nav aria-label="경로" className="flex flex-wrap items-center gap-2 text-small">
@@ -203,7 +203,10 @@ export function EvaluationRunView({
         <span aria-hidden="true" className="text-text-muted">
           /
         </span>
-        <span className="text-text-muted wrap-anywhere">{`${set}, ${base}`}</span>
+        <Link
+          href={pairHref(run.evaluation_set_id, run.knowledge_base_id)}
+          className={`wrap-anywhere ${CRUMB}`}
+        >{`${set}, ${base}`}</Link>
         <span aria-hidden="true" className="text-text-muted">
           /
         </span>
@@ -254,7 +257,7 @@ export function EvaluationRunView({
       ) : (
         <>
           <State run={run} now={now} />
-          <Conditions run={run} />
+          {run.status === "not_started" ? null : <Conditions run={run} />}
         </>
       )}
     </>

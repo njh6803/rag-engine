@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
+import { goTo } from "../../api/session";
 import {
   cancelEvaluation,
   type EvaluationRun,
@@ -19,6 +20,7 @@ import {
   type ResultTab,
   runQueryFilterOf,
 } from "../../format/evaluationResultAddress";
+import { pairHref } from "../../format/evaluationPairs";
 import { isUuidShape } from "../../format/groups";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
 import { useBaselineSetting, useRunQueries } from "../../hooks/queries/evaluations/results";
@@ -29,10 +31,11 @@ import { EvaluationBaselineDialog } from "../organisms/EvaluationBaselineDialog"
 import { EvaluationCancelDialog } from "../organisms/EvaluationCancelDialog";
 import { EvaluationRunView } from "../organisms/EvaluationRunView";
 import { AdminScreen } from "./AdminScreen";
+import { EvaluationRunRemove } from "./EvaluationRunRemove";
 import { EvaluationStart } from "./EvaluationStart";
 
 /** 지금 열려 있는 창. */
-type Overlay = "cancel" | "restart" | null;
+type Overlay = "cancel" | "restart" | "delete" | null;
 
 function NotFound() {
   return (
@@ -154,6 +157,9 @@ function Content({ id }: { readonly id: string }) {
         }}
         run={run}
         now={read.readAt ?? new Date()}
+        onDelete={() => {
+          setOverlay("delete");
+        }}
         onCancel={() => {
           // 앞 취소의 실패가 새 확인 창에 남지 않게 걷는다.
           action.reset();
@@ -174,6 +180,16 @@ function Content({ id }: { readonly id: string }) {
         />
       ) : null}
       {overlay === "restart" ? <EvaluationStart preset={presetOf(run)} onClose={close} /> : null}
+      {overlay === "delete" ? (
+        <EvaluationRunRemove
+          run={run}
+          onDeleted={() => {
+            goTo(pairHref(run.evaluation_set_id, run.knowledge_base_id));
+          }}
+          onFailed={read.refresh}
+          onClose={close}
+        />
+      ) : null}
       {baseline.question === null ? null : (
         <EvaluationBaselineDialog
           from={baseline.question.from}

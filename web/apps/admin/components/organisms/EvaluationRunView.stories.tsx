@@ -51,6 +51,7 @@ function Scene({
         onCancel={fn()}
         onRestart={fn()}
         onSetBaseline={fn()}
+        onDelete={fn()}
         baselinePending={false}
         menuOpen={menuOpen}
         result={{

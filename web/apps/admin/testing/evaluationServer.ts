@@ -213,6 +213,12 @@ export function serveEvaluations(
       stored = [{ detail, queries: [], evaluated: [] }, ...stored];
       return HttpResponse.json(detail, { status: 201 });
     }),
+    // 세트 화면의 "최근 평가" 칸이 읽는다. 실행을 두는 시험은 뒤에 `serveEvaluationRuns` 로 덮는다.
+    http.get(api("/admin/evaluation-pairs"), () =>
+      HttpResponse.json<components["schemas"]["EvaluationPairListResponse"]>({
+        evaluation_pairs: [],
+      }),
+    ),
     http.get(api("/admin/evaluation-options"), () =>
       HttpResponse.json<components["schemas"]["EvaluationOptionsResponse"]>({
         max_queries: 1000,

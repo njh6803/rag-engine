@@ -7,6 +7,7 @@ import { Progress } from "@rag-engine/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { EvaluationPair } from "../../api/evaluations/runs";
+import { pairHref } from "../../format/evaluationPairs";
 import { stageName } from "../../format/evaluationRuns";
 import { count, monthDayTime } from "../../format/time";
 import { Delta } from "../molecules/Delta";
@@ -181,7 +182,12 @@ export function EvaluationResultsView({
                 >
                   <td role="cell" className={`py-1 ${CELL}`}>
                     <div className="flex flex-col">
-                      <span className="font-medium wrap-anywhere">{pair.evaluation_set_name}</span>
+                      <Link
+                        href={pairHref(pair.evaluation_set_id, pair.knowledge_base_id)}
+                        className="font-medium text-accent wrap-anywhere hover:text-text"
+                      >
+                        {pair.evaluation_set_name}
+                      </Link>
                       <span className="text-small text-text-muted wrap-anywhere">{`${pair.knowledge_base_name}, 질의 ${count(pair.query_count)}건`}</span>
                     </div>
                   </td>
