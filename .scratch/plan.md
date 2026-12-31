@@ -58,7 +58,7 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 | 2 | [eval-screen](eval-screen/plan.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 본다 | group-kb | in-progress |
 | 2 | [group-kb](group-kb/plan.md) | 그룹과 지식베이스를 관리자 페이지에서 만들고 고치고 지운다 | admin | done |
 | 2 | [qdrant-search](qdrant-search/plan.md) | 검색을 Qdrant에서 하도록 옮긴다. 조각은 PostgreSQL에 그대로 두고 Qdrant에는 언제든 다시 채울 수 있는 검색 사본만 둔다 | group-kb | in-progress |
-| 2 | [release-0-1](release-0-1/plan.md) | 첫 정식 릴리스 0.1.0을 낸다. 마지막 출시 후보로 0.1의 성공의 정의를 확인한 뒤 출시 후보 단계를 끝낸다 | release-image, admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search, api-port-and-reader-token | todo |
+| 2 | [release-0-1](release-0-1/plan.md) | 첫 정식 릴리스 0.1.0을 낸다. 마지막 출시 후보로 0.1의 성공의 정의를 확인한 뒤 출시 후보 단계를 끝낸다 | release-image, admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search, api-port-and-reader-token | in-progress |
 | 2 | [release-image](release-image/plan.md) | 릴리스마다 검색 서버와 수집 작업자의 이미지를 내고, 자기 PostgreSQL을 띄우는 단독 compose로 깨끗한 VM에 설치된다 | core | done |
 | 2 | [search-eval](search-eval/plan.md) | 평가 세트로 검색의 상위 k개 적중률을 재고, 기준 보고서보다 떨어지면 CI가 실패한다 | core | done |
 | 2 | [source-sync](source-sync/plan.md) | 원천(업로드, 서버 경로, 수집 API)과 동기화. 원천에서 더하고 고치고 지운 문서가 다음 동기화 뒤 검색에 반영된다 | core, release-image | done |
