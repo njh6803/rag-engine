@@ -1,10 +1,12 @@
 // 평가 실행과 짝의 서버 응답 틀. 생성 타입으로 적어 계약이 바뀌면 컴파일에서 깨진다. 시각은 화면 시간대의 값이다.
 
 import type {
+  Comparison,
   EvaluationBlocker,
   EvaluationPair,
   EvaluationPairDetail,
   EvaluationRun,
+  RankedQuery,
   RunHit,
   RunQuery,
   RunQueryDetail,
@@ -310,4 +312,96 @@ export function aRunQueryDetail(
   overrides: Partial<RunQueryDetail> = {},
 ): RunQueryDetail {
   return { ...aRunQuery(name), hits: [], ...overrides };
+}
+
+/** 실행 값에서 지은 비교의 한쪽. */
+export function comparedRun(run: EvaluationRun): Comparison["left"] {
+  return {
+    run_id: run.id,
+    evaluation_set_id: run.evaluation_set_id,
+    evaluation_set_name: run.evaluation_set_name,
+    knowledge_base_id: run.knowledge_base_id,
+    knowledge_base_name: run.knowledge_base_name,
+    rerank: run.rerank,
+    requested_at: run.requested_at,
+    started_at: run.started_at,
+    is_baseline: run.is_baseline,
+    query_count: run.progress.total,
+    evaluation_set_modified_at: run.evaluation_set_modified_at,
+    settings: run.settings,
+  };
+}
+
+/** 지표 한 단계의 비교. 적중률@5만 다르게 정하고 나머지는 같은 값에서 짓는다. */
+export function aMetricsComparison(left: number, right: number): Comparison["metrics"] & object {
+  const before = aStage(left, left - 0.1);
+  const after = aStage(right, right - 0.1);
+  return {
+    left: before,
+    right: after,
+    difference: {
+      hit_at_1: after.hit_at_1 - before.hit_at_1,
+      hit_at_3: after.hit_at_3 - before.hit_at_3,
+      hit_at_5: after.hit_at_5 - before.hit_at_5,
+      hit_at_10: after.hit_at_10 - before.hit_at_10,
+      mrr: after.mrr - before.mrr,
+      recall: after.recall - before.recall,
+      ndcg_at_10: after.ndcg_at_10 - before.ndcg_at_10,
+      expected_document_ratio_at_10:
+        after.expected_document_ratio_at_10 - before.expected_document_ratio_at_10,
+    },
+  };
+}
+
+export function aRankedQuery(name: string, overrides: Partial<RankedQuery> = {}): RankedQuery {
+  return {
+    query: name,
+    style: "sentence",
+    tags: [],
+    left_run_query_id: anEvaluationId("query", `왼쪽 ${name}`),
+    right_run_query_id: anEvaluationId("query", `오른쪽 ${name}`),
+    left_rank: 4,
+    right_rank: null,
+    ...overrides,
+  };
+}
+
+/** 비교 화면의 그림(compare)을 바탕으로 지은 응답. 왼쪽과 오른쪽 실행은 가짜 서버가 채운다. */
+export function aComparisonResult(overrides: Partial<Comparison> = {}): Comparison {
+  const group = (total: number, queries: readonly RankedQuery[] = []) => ({
+    total,
+    queries: [...queries],
+  });
+  return {
+    left: comparedRun(aFinishedRun()),
+    right: comparedRun(aFinishedRun()),
+    stage: "rerank",
+    comparable_stages: ["vector", "keyword", "fused", "rerank"],
+    differences: [
+      { condition: "chunking", field: "overlap_tokens", left: 32, right: 64 },
+      { condition: "index_version", field: null, left: 2, right: 3 },
+      { condition: "evaluation_set", field: null, left: null, right: null },
+    ],
+    same_conditions: ["knowledge_base", "embedding_model", "reranker", "min_score"],
+    query_counts: { common: 302, left_only: 1, right_only: 4, unevaluable: 2 },
+    metrics: aMetricsComparison(0.901, 0.914),
+    styles: {
+      sentence: aMetricsComparison(0.911, 0.928),
+      keyword: aMetricsComparison(0.885, 0.893),
+    },
+    tags: { 계약: aMetricsComparison(0.843, 0.863), 출장비: aMetricsComparison(0.963, 0.926) },
+    rank_changes: {
+      newly_missed: group(6, [
+        aRankedQuery("해외 출장 숙박비 상한은 직급마다 얼마인가요?", { tags: ["출장비", "표"] }),
+        aRankedQuery("퇴직연금 중도 인출 조건", { style: "keyword", left_rank: 6 }),
+      ]),
+      newly_found: group(8, [
+        aRankedQuery("재택근무 신청 방법", { left_rank: null, right_rank: 3 }),
+      ]),
+      moved_down: group(23, [aRankedQuery("연차 이월", { left_rank: 2, right_rank: 7 })]),
+      moved_up: group(33, [aRankedQuery("출장 일비", { left_rank: 9, right_rank: 1 })]),
+      unchanged: group(232),
+    },
+    ...overrides,
+  };
 }

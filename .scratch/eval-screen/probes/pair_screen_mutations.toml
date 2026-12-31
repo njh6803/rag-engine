@@ -1,0 +1,401 @@
+# eval-screen 16(지난 평가를 모아 보고 두 실행을 나란히 견준다)의 변이. 화면 시험은 구현 전의 빨강이 모듈 없음이라, 지키는
+# 동작을 골라 겨눈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/pair_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-pages"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "셋째 실행도 고를 수 있다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "셋째는 고르지 못한다"]
+expect = "red"
+expect_output = ["to have property \"disabled\" with value true"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationPairRuns.tsx"
+old = '''          disabled={!completed || (!chosen && props.selected.length >= 2)}'''
+new = '''          disabled={!completed}'''
+
+[[mutation]]
+name = "뒤의 실행이 왼쪽이 된다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "셋째는 고르지 못한다"]
+expect = "red"
+expect_output = ["to be '/evaluations/compare?left="]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationPairRuns.tsx"
+old = '''selected.toSorted((a, b) => runTime(a).localeCompare(runTime(b)));'''
+new = '''selected.toSorted((a, b) => runTime(b).localeCompare(runTime(a)));'''
+
+[[mutation]]
+name = "도는 평가가 지난 평가 실행의 표에도 든다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "지난 평가 실행의 표에는 없다"]
+expect = "red"
+expect_output = ["expected <a"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationPairRuns.tsx"
+old = '''  const past = rows === null ? null : rows.filter((run) => !isActiveRun(run.status));'''
+new = '''  const past = rows === null ? null : rows.filter((run) => !isActiveRun(run.status) || true);'''
+
+[[mutation]]
+name = "시작하지 않은 실행도 다시 시작을 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "상태에 따라 되는 것만"]
+expect = "red"
+expect_output = ["to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/evaluationRunMenu.ts"
+old = '''  if (run.status === "completed" || run.status === "failed" || run.status === "cancelled") {'''
+new = '''  if (run.status !== "running") {'''
+
+[[mutation]]
+name = "기준이 아닌 실행의 삭제 창에도 기준의 문장이 있다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "기준의 문장이 없고"]
+expect = "red"
+expect_output = ["not to contain '기준'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationRunDeleteDialog.tsx"
+old = '''        {run.isBaseline
+          ? "기준'''
+new = '''        {run.isBaseline || true
+          ? "기준'''
+
+[[mutation]]
+name = "삭제한 뒤에 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "확인하면 삭제한다"]
+expect = "red"
+expect_output = ["expected <a"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
+old = '''          onDeleted={() => {
+            reread();
+            close();
+          }}'''
+new = '''          onDeleted={() => {
+            close();
+          }}'''
+
+[[mutation]]
+name = "삭제한 실행이 고른 것에 남는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "고른 것에서 빠진다"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
+old = '''    return pushedOut ? [picked] : [];'''
+new = '''    return [picked];'''
+
+[[mutation]]
+name = "보관 날수를 90으로 적어 둔다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "줄마다 값과"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 끝난 지 30일"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationPairs.ts"
+old = '''  return `끝난 지 ${count(days)}일이'''
+new = '''  return `끝난 지 ${count(90)}일이'''
+
+[[mutation]]
+name = "지난 평가 실행을 50건씩 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "20건씩 더 읽는다"]
+expect = "red"
+expect_output = ["to have a length of 21"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/evaluations/runs.ts"
+old = '''export const RUN_PAGE_SIZE = 20;'''
+new = '''export const RUN_PAGE_SIZE = 50;'''
+
+[[mutation]]
+name = "평가할 수 없어 뺀 수를 적지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "견준 수와 뺀 수"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 둘에 함께 든 질의 302건"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationComparison.ts"
+old = '''  if (counts.unevaluable > 0) {'''
+new = '''  if (counts.unevaluable > 1000) {'''
+
+[[mutation]]
+name = "내려간 순위를 오른 것으로 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "갈래를 고르면"]
+expect = "red"
+expect_output = ["to contain '5위 내림'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationComparison.ts"
+old = '''  return right > left'''
+new = '''  return right < left'''
+
+[[mutation]]
+name = "지식베이스가 달라도 열 이름에 적지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "지식베이스를 함께 적는다"]
+expect = "red"
+expect_output = ["to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationComparison.ts"
+old = '''    run.knowledge_base_id === other.knowledge_base_id
+      ? ""'''
+new = '''    run.knowledge_base_id !== "" || other.knowledge_base_id === ""
+      ? ""'''
+
+[[mutation]]
+name = "왼쪽이 기준이 아니어도 기준과 견줬다고 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "왼쪽이라고 읽는다"]
+expect = "red"
+expect_output = ["to contain '왼쪽보다 오름 +0.013'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationComparisonTables.tsx"
+old = '''  return comparison.left.is_baseline ? "기준" : "왼쪽";'''
+new = '''  return "기준";'''
+
+[[mutation]]
+name = "두 실행이 재지 않은 단계에서 그대로 멈춘다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "처음 단계로 돌아간다"]
+expect = "red"
+expect_output = ["Unable to find role=\"region\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationComparePage.tsx"
+old = '''      write({ ...address, stage: null });'''
+new = '''      write(address);'''
+
+[[mutation]]
+name = "좌우 바꾸기가 바꾸지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "좌우 바꾸기"]
+expect = "red"
+expect_output = ["to be 'left_run_id="]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationComparisonView.tsx"
+old = '''          onRuns(right, left);'''
+new = '''          onRuns(left, right);'''
+
+[[mutation]]
+name = "비교 링크가 기준을 오른쪽에 둔다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "기준 실행이 왼쪽인 비교"]
+expect = "red"
+expect_output = ["to be '/evaluations/compare?left="]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSummary.tsx"
+old = '''              href={compareHref(run.baseline_comparison.baseline_run_id, run.id)}'''
+new = '''              href={compareHref(run.id, run.baseline_comparison.baseline_run_id)}'''
+
+[[mutation]]
+name = "시작하지 않은 회차를 시작했다고 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunPage.test.tsx", "-t", "시작했다고 적지 않고"]
+expect = "red"
+expect_output = ["to contain '전사 지식 지식베이스에서 12-19 04:00에"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationRuns.ts"
+old = '''    if (status === "not_started") {'''
+new = '''    if (status === "never") {'''
+
+[[mutation]]
+name = "끝난 평가가 없는 짝을 돌린 적 없다고 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx", "-t", "지식베이스마다 최근에 끝난"]
+expect = "red"
+expect_output = ["Unable to find an accessible element with the role \"link\" and name \"끝난 평가 없음\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSetOverview.tsx"
+old = '''  if (pair === undefined) {'''
+new = '''  if (pair === undefined || pair.latest_run === null) {'''
+
+[[mutation]]
+name = "이미 없는 실행의 삭제를 실패로 본다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "삭제된 것으로 본다"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/evaluations/runs.ts"
+old = '''  if (failure.problem?.code !== "evaluation_run_not_found") {'''
+new = '''  if (failure.problem?.code !== "evaluation_run_missing") {'''
+
+[[mutation]]
+name = "삭제가 실패하면 다시 읽지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "응답이 실패여도 다시 읽어"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunRemove.tsx"
+old = '''        onFailed();'''
+new = '''        void onFailed;'''
+
+[[mutation]]
+name = "고를 실행의 목록을 읽지 못해도 알리지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "목록을 읽지 못하면"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationComparePage.tsx"
+old = '''      {comparable.failure === null ? null : ('''
+new = '''      {comparable.failure === null || comparable.failure !== null ? null : ('''
+
+[[mutation]]
+name = "고를 실행의 목록을 30초마다 다시 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "다시 읽지 않는다"]
+expect = "red"
+expect_output = ["to be 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/pairs.ts"
+old = '''manual: loadedSet === setId },'''
+new = '''manual: false },'''
+
+[[mutation]]
+name = "단계를 바꾸면 읽는 동안 구역을 걷는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "지표와 고른 단계를"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationComparePage.tsx"
+old = '''read.data ?? (sameRuns ? last : null);'''
+new = '''read.data ?? (sameRuns ? null : null);'''
+
+[[mutation]]
+name = "읽는 동안 단계 칸이 앞 단계를 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "지표와 고른 단계를"]
+expect = "red"
+expect_output = ["to have property"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationComparisonView.tsx"
+old = '''value={pendingStage ?? comparison.stage}'''
+new = '''value={comparison.stage}'''
+
+[[mutation]]
+name = "비교 주소의 대문자 식별자를 그대로 둔다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "식별자가 대문자여도"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationComparison.ts"
+old = '''const left = (params.get("left") ?? "").toLowerCase();'''
+new = '''const left = params.get("left") ?? "";'''
+
+[[mutation]]
+name = "짝 주소의 대문자 식별자를 그대로 둔다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "대문자여도 짝을 연다"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
+old = '''const knowledgeBaseId = props.knowledgeBaseId.toLowerCase();'''
+new = '''const knowledgeBaseId = props.knowledgeBaseId;'''
+
+[[mutation]]
+name = "읽기 실패 알림이 짝 읽기의 때를 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "마지막으로 읽은 때를"]
+expect = "red"
+expect_output = ["to contain"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
+old = '''readAt={failed.readAt}'''
+new = '''readAt={pair.readAt}'''
+
+[[mutation]]
+name = "세트 화면이 도는 평가를 따라 5초마다 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationSetPage.test.tsx", "-t", "5초마다 읽지 않는다"]
+expect = "red"
+expect_output = ["to be 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationSetPage.tsx"
+old = '''followActive: false,'''
+new = '''followActive: true,'''
+
+[[mutation]]
+name = "세트가 바뀌어도 앞 세트를 읽은 것으로 친다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "그 세트의 목록을 읽지 못하면"]
+expect = "red"
+expect_output = ["to be greater than 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/pairs.ts"
+old = '''manual: loadedSet === setId },'''
+new = '''manual: loadedSet !== null },'''
+
+[[mutation]]
+name = "밀려난 실행을 고른 것에서 뺀다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "첫 쪽을 벗어나도"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
+old = '''return pushedOut ? [picked] : [];'''
+new = '''return [];'''
+
+[[mutation]]
+name = "고른 건수를 상태 영역 밖에 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "상태 영역에서 알린다"]
+expect = "red"
+expect_output = ["not to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationPairRuns.tsx"
+old = '''role="status"'''
+new = '''data-role="status"'''
+
+[[mutation]]
+name = "결과 화면의 삭제가 다른 실행을 가리킨다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "머리의 메뉴로 삭제하면"]
+expect = "red"
+expect_output = ["to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunRemove.tsx"
+old = '''deleteEvaluationRun(run.id)'''
+new = '''deleteEvaluationRun("00000000-0000-0000-0000-000000000000")'''

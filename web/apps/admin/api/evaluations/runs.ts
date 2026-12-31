@@ -28,6 +28,17 @@ export type RunHit = components["schemas"]["RunHitResponse"];
 export type RunOutcome = components["schemas"]["RunOutcome"];
 export type MissCause = components["schemas"]["MissCause"];
 export type RunsToDelete = components["schemas"]["EvaluationRunsToDeleteResponse"];
+/** 실행 목록의 한 줄. 지표의 요약과 기준과 견준 것을 싣는다. */
+export type RunRow = components["schemas"]["EvaluationRunResponse"];
+/** 끝난 두 실행의 비교. */
+export type Comparison = components["schemas"]["EvaluationComparisonResponse"];
+export type ComparedRun = components["schemas"]["ComparedRunResponse"];
+export type ConditionDifference = components["schemas"]["ConditionDifferenceResponse"];
+export type MetricsComparison = components["schemas"]["MetricsComparisonResponse"];
+export type RankChanges = components["schemas"]["RankChangesResponse"];
+export type RankedQuery = components["schemas"]["RankedQueryResponse"];
+/** 비교에 고를 수 있는 단계. 계약의 질의 인자가 받는 값이다. */
+export type ComparisonStage = "vector" | "keyword" | "fused" | "rerank" | "min_score";
 
 /** 설치의 평가에 관한 값. 리랭커 서버가 있는지, 지금 도는 것과 기다리는 것의 수다. */
 export async function readEvaluationOptions(): Promise<EvaluationOptions> {
@@ -213,6 +224,107 @@ export async function readEvaluationRunQuery(
   const { data, error, response } = await adminClient()
     .GET("/api/v1/admin/evaluation-runs/{run_id}/queries/{run_query_id}", {
       params: { path: { run_id: runId, run_query_id: runQueryId } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
+/** 지난 평가 실행 표의 한 쪽(eval-screen 명세 "화면"의 "20건 더 보기"). */
+export const RUN_PAGE_SIZE = 20;
+
+/** 실행 목록을 거르는 조건. 거르지 않는 칸은 적지 않는다. */
+export interface RunListFilter {
+  readonly setId: string;
+  readonly knowledgeBaseId?: string;
+  readonly status?: RunStatus;
+}
+
+async function readRunPage(
+  { setId, knowledgeBaseId, status }: RunListFilter,
+  after: string | undefined,
+  limit: number,
+): Promise<readonly RunRow[]> {
+  const { data, error, response } = await adminClient()
+    .GET("/api/v1/admin/evaluation-runs", {
+      params: {
+        query: {
+          evaluation_set_id: setId,
+          limit,
+          ...(knowledgeBaseId === undefined ? {} : { knowledge_base_id: knowledgeBaseId }),
+          ...(status === undefined ? {} : { status }),
+          ...(after === undefined ? {} : { after }),
+        },
+      },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data.evaluation_runs;
+}
+
+/** 최근 것부터의 실행 `pages` 쪽까지. 마지막 쪽은 한 줄을 더 읽어 남은 것이 있는지 안다. */
+export async function readEvaluationRuns(
+  filter: RunListFilter,
+  pages: number,
+): Promise<Pages<RunRow>> {
+  const rows: RunRow[] = [];
+  for (let page = 1; ; page += 1) {
+    const last = page >= pages;
+    const limit = last ? RUN_PAGE_SIZE + 1 : RUN_PAGE_SIZE;
+    const found = await readRunPage(filter, rows.at(-1)?.id, limit);
+    rows.push(...found.slice(0, RUN_PAGE_SIZE));
+    if (last || found.length < RUN_PAGE_SIZE) {
+      return { rows, hasMore: found.length > RUN_PAGE_SIZE };
+    }
+  }
+}
+
+/** 거른 실행 모두. 비교 화면의 고르는 칸이 쓴다. */
+export async function readAllEvaluationRuns(filter: RunListFilter): Promise<readonly RunRow[]> {
+  const rows: RunRow[] = [];
+  for (;;) {
+    const found = await readRunPage(filter, rows.at(-1)?.id, LARGEST_PAGE);
+    rows.push(...found);
+    if (found.length < LARGEST_PAGE) {
+      return rows;
+    }
+  }
+}
+
+/** 평가 실행을 삭제한다. 이미 없는 실행이면 삭제된 것으로 본다. */
+export async function deleteEvaluationRun(id: string): Promise<void> {
+  const { error, response } = await adminClient()
+    .DELETE("/api/v1/admin/evaluation-runs/{run_id}", { params: { path: { run_id: id } } })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (response.status === 204) {
+    return;
+  }
+  const failure = failureOf(response.status, error);
+  if (failure.problem?.code !== "evaluation_run_not_found") {
+    throw failure;
+  }
+}
+
+/** 끝난 두 실행을 견준다. `stage` 가 null 이면 서버가 두 실행이 모두 잰 단계에서 참고 단계를 뺀 가장 뒤의 것을 고른다. */
+export async function compareEvaluations(
+  leftId: string,
+  rightId: string,
+  stage: ComparisonStage | null,
+): Promise<Comparison> {
+  const query = { left_run_id: leftId, right_run_id: rightId };
+  const { data, error, response } = await adminClient()
+    .GET("/api/v1/admin/evaluation-comparisons", {
+      params: { query: stage === null ? query : { ...query, stage } },
     })
     .catch((cause: unknown) => {
       throw unreachable(cause);

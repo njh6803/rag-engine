@@ -1,5 +1,5 @@
-// 검색 평가 화면의 ⋯ 메뉴(eval-screen 명세 "화면", 그려 둔 보드 eval-sets, set). 평가 세트의 줄, 세트 화면의 머리, 질의의 줄이
-// 항목만 달리해 함께 쓴다. 메뉴 단추 패턴은 `hooks/usePopupMenu` 를 따르고, 표의 테두리나 화면 밖으로 잘리지 않게
+// 검색 평가 화면의 ⋯ 메뉴(eval-screen 명세 "화면", 그려 둔 보드 eval-sets, set). 평가 세트의 줄, 세트 화면의 머리, 질의의 줄, 평가
+// 실행의 머리와 줄이 항목만 달리해 함께 쓴다. 메뉴 단추 패턴은 `hooks/usePopupMenu` 를 따르고, 표의 테두리나 화면 밖으로 잘리지 않게
 // `hooks/usePopoverPlacement` 로 화면 위에 띄운다.
 
 import { IconButton } from "@rag-engine/ui";
