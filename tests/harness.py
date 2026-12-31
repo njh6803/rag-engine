@@ -1,6 +1,7 @@
 """시험이 함께 쓰는 값 객체와 보조 함수. `conftest.py`의 픽스처가 만들고 시험이 받는다. 시험이
 `conftest`를 직접 import하면 pytest가 읽은 것과 다른 모듈로 한 번 더 읽히므로 이 모듈에 둔다."""
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass
@@ -9,6 +10,12 @@ from urllib.parse import urlsplit
 import pytest
 
 from rag_engine.adapters.settings import Settings
+
+
+class SelectorLoop(asyncio.SelectorEventLoop):
+    """시험이 도는 이벤트 루프. 하는 일은 Selector 루프와 같고 이름만 다르다. 리눅스의 기본 루프도
+    Selector라, 이름이 같으면 `conftest.py`가 고른 루프가 시험에 닿았는지를 리눅스에서 가르지
+    못한다."""
 
 
 def replace_database(url: str, name: str) -> str:

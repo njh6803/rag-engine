@@ -87,7 +87,7 @@ Critical·Major는 찾지 못했다고 보고했다. 시험과 웹 검사는 돌
 후보 7건이다. 승인 2건, 기각 5건, 넘김 0건이다. 이 세션에서 반영한 것은 없다. 만료할 항목은 없었다(`tools/queue_open_rows.py`, `--ref origin/dev` 도 같다).
 
 - 승인(새 항목 `chart-fixtures-miss-edge-values`, 1회차). 그래프의 시험 자료와 견본이 0.8~0.9대의 값뿐이라, 1.000에서 이름표가 잘리는 것과 기준이 홀로 낮을 때 점선이 사라지는 것을 셀프 리뷰까지 못 봤다. 앞의 것은 실제 서버에서, 뒤의 것은 PR 직전 리뷰에서 나왔다. 표준에 더할 판단 기준이라 다섯 번째에 `CODING_STANDARDS.md` 줄로 반영한다.
-- 승인(`review-fix-sentence-wrong-after-rule` 의 62회차). 셀프 리뷰를 반영하며 `preview.tsx` 에 쓴 "어떤 낱말이 붙는지는 프로브의 classNames 다"가 실제 부품의 class 둘을 빠뜨려 `bug-perf-review` 가 잡았다.
+- 승인(`review-fix-sentence-wrong-after-rule` 의 63회차. 62회차는 PR 357이 먼저 적어, dev를 합치며 번호를 옮겼다). 셀프 리뷰를 반영하며 `preview.tsx` 에 쓴 "어떤 낱말이 붙는지는 프로브의 classNames 다"가 실제 부품의 class 둘을 빠뜨려 `bug-perf-review` 가 잡았다.
 - 기각(있는 훅이 막았다). 40줄 넘는 heredoc, 맨 `python3`, 하위 폴더 `cd`, `.env` 를 빼지 않는 grep.
 - 기각(있는 검사가 알렸다). 새 시험 파일의 서식, 타입 단언과 `any` 가 섞인 라벨 상자, 변이 표의 표지 오타.
 - 기각(이 PR의 시험이 덮었다). 말풍선에만 있던 토큰 밖 class(`shadow-pop`)는 스토리가 말풍선을 띄우고서야 잡혔고, 그 스토리가 남는다.
