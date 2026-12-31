@@ -28,7 +28,7 @@ from rag_engine.app.copy_report import CopyDeps, CopyReport
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.domain.entities import Chunk, IndexVersion
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import Transaction, UnitOfWork
+from rag_engine.domain.ports import SearchCopy, Transaction, UnitOfWork
 from rag_engine.domain.search_copy import CopyTarget
 from rag_engine.worker.processing import run_once
 
@@ -94,18 +94,28 @@ class CopyWorld:
         """문서를 넣고 색인까지 마친다. 색인 작업에게는 사본이 아직 없는 것처럼 보여, 넣은 문서의
         표시가 남는다. 반영 반복의 시험은 그 표시에서 시작한다."""
         result = await self.pipeline.ingest(docx_bytes(key, text), key, group=group)
-        await self._run_jobs(
-            self.pipeline.deps(unit_of_work=_CopiesHidden(self.pipeline.unit_of_work))
-        )
+        await self.work_without_copy()
         return result.document_id
 
     async def work(self) -> None:
         """밀린 작업을 돌린다. 색인 작업은 쓸 수 있는 사본을 함께 고친다."""
-        await self._run_jobs(self.pipeline.deps())
+        await self.work_with(self.pipeline.deps())
 
-    async def _run_jobs(self, deps: IndexDocumentDeps) -> None:
+    async def work_without_copy(self) -> None:
+        """밀린 작업을 돌리되 색인 작업에게는 사본이 아직 없는 것처럼 보인다."""
+        await self.work_with(
+            self.pipeline.deps(unit_of_work=_CopiesHidden(self.pipeline.unit_of_work))
+        )
+
+    async def work_with(self, deps: IndexDocumentDeps) -> None:
+        """밀린 작업을 `deps`로 돌린다."""
         while await run_once(deps, worker_id="worker-copy", lease_seconds=LEASE_SECONDS) > 0:
             pass
+
+    async def cycle_until_idle(self) -> list[CopyReport]:
+        """1분마다의 검사 없이 반영 반복을 진행이 없을 때까지 돌린다. 표시를 지우거나 거절을 적는
+        자리가 전환 검사를 부르는지 볼 때 쓴다."""
+        return await drain(self.deps, first=Comparison.NOT_DUE)
 
     async def drain(self) -> list[CopyReport]:
         return await drain(self.deps)
@@ -167,10 +177,23 @@ class CopyWorld:
         return replace(self, pipeline=pipeline)
 
 
+async def reflect(pipeline: Pipeline) -> None:
+    """`copy_world`가 검색 사본을 끼운 파이프라인에서 반영 반복을 밀린 것이 없을 때까지 돌린다. 버전
+    전환은 사본이 따라온 뒤에만 일어나므로 전환을 보는 시험이 부른다. 1분마다의 검사는 돌리지
+    않는다. 그 검사가 전환하면 검사를 불러야 하는 자리를 빠뜨려도 시험이 통과한다."""
+    deps = copy_deps(
+        pipeline.unit_of_work,
+        pipeline.engine,
+        pipeline.search_copy,
+        lambda: pipeline.clock[0],
+    )
+    await drain(deps, first=Comparison.NOT_DUE)
+
+
 def copy_deps(
     unit_of_work: PostgresUnitOfWork,
     engine: AsyncEngine,
-    search_copy: FaultySearchCopy | QdrantSearchCopy,
+    search_copy: SearchCopy,
     now: Callable[[], datetime],
 ) -> CopyDeps:
     return CopyDeps(
@@ -181,14 +204,15 @@ def copy_deps(
     )
 
 
-async def drain(deps: CopyDeps) -> list[CopyReport]:
-    """반영 반복을 밀린 것이 없을 때까지 돌린다. 반영 중에 난 예기치 않은 예외는 올린다. 처음
-    한 번은 컬렉션의 목록도 견준다."""
+async def drain(deps: CopyDeps, *, first: Comparison = Comparison.DUE) -> list[CopyReport]:
+    """반영 반복을 밀린 것이 없을 때까지 돌린다. 반영 중에 난 예기치 않은 예외는 올린다.
+    `first`는 첫 차례에 1분마다의 일(컬렉션의 목록 견주기와 빠뜨린 전환 검사)을 할지다.
+    """
     reports: list[CopyReport] = []
     for cycle in range(_MOST_CYCLES):
         report = await run_copy_cycle(
             deps,
-            comparison=Comparison.DUE if cycle == 0 else Comparison.NOT_DUE,
+            comparison=first if cycle == 0 else Comparison.NOT_DUE,
             stopping=lambda: False,
         )
         reports.append(report)

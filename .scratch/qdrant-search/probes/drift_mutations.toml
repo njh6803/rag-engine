@@ -158,7 +158,7 @@ new = '''
 name = "작업자의 정리도 지우지 못한 버전 다음을 잇는다"
 tests = ["tests/app/test_copy_retired_cleanup.py"]
 expect = "red"
-expect_output = ["test_copy_retired_cleanup.py:208: AssertionError"]
+expect_output = ["test_copy_retired_cleanup.py:209: AssertionError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/retire_cleanup.py"

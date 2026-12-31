@@ -13,6 +13,7 @@ from uuid import UUID
 import pytest
 import sqlalchemy as sa
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import interrupting_embedder_for, rejecting_embedder_for
 from tests.support.pipeline import Pipeline
@@ -37,6 +38,9 @@ from rag_engine.domain.entities import (
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.identifiers import new_id
 from rag_engine.worker.processing import process_job
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 EMBEDDINGS = "/v1/embeddings"
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
@@ -242,6 +246,7 @@ async def test_재색인은_임베딩_서버에_만드는_중인_버전의_조�
     sent_before = _embedded_texts(pipeline)
 
     await index_all_queued(pipeline)
+    await reflect(pipeline)
 
     current = await current_version(pipeline)
     assert current.id == started.index_version_id
@@ -286,6 +291,7 @@ async def _reindexed_with_one_old_document(pipeline: Pipeline) -> tuple[UUID, st
         ),
         failing,
     )
+    await reflect(pipeline)
     document_id = failing.index_document_id
     key, data = files[document_id]
     return document_id, key, data
@@ -309,6 +315,7 @@ async def test_옛_설정의_조각을_지닌_문서를_복구하면_바로_검�
     assert (state.status, state.chunk_count) == (IndexStateStatus.PENDING, len(old))
 
     await index_all_queued(pipeline)
+    await reflect(pipeline)
 
     new = await pipeline.chunk_texts(document_id, current)
     assert new
@@ -349,6 +356,7 @@ async def test_만드는_중인_버전의_옛_설정_조각을_복구하면_성�
     assert (await pipeline.job_statuses(document_id)).count("queued") == 1
 
     await index_all_queued(pipeline)
+    await reflect(pipeline)
 
     current = await current_version(pipeline)
     assert current.id == building.id
