@@ -36,9 +36,13 @@ export function pairSentence(
   return baselineAt === null ? found : `${found} 기준 실행은 ${monthDayTime(baselineAt)}입니다.`;
 }
 
-/** 보관 날수의 문장. */
-export function retentionSentence(days: number): string {
-  return `끝난 지 ${count(days)}일이 지난 평가 실행은 삭제합니다. 기준 실행과, 끝까지 돈 가장 최근 실행은 남깁니다.`;
+/** 보관 날수의 문장. 켜진 일정이 있으면 일정의 표시에 쓰는 실행도 남는다(명세 "결과와 보관"). */
+export function retentionSentence(
+  days: number,
+  schedule: { readonly enabled: boolean } | null,
+): string {
+  const signs = schedule?.enabled === true ? ", 일정의 표시에 쓰는 실행" : "";
+  return `끝난 지 ${count(days)}일이 지난 평가 실행은 삭제합니다. 기준 실행과, 끝까지 돈 가장 최근 실행${signs}은 남깁니다.`;
 }
 
 /** 실행들의 이름. 둘은 "와"로, 셋부터는 앞을 쉼표로 잇는다. */

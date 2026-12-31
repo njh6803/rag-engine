@@ -1,4 +1,4 @@
-// 대시보드 본문의 견본(보드 dash, dash-empty, dash-error, dash-m). 틀(AdminFrame) 안에서 그린다. 기본 화면, 검색이 없는 화면, 색인
+// 대시보드 본문의 견본(보드 dash, dash-empty, dash-error, dash-m, 평가가 떨어진 eval-screen 의 dash 와 dash-m). 틀(AdminFrame) 안에서 그린다. 기본 화면, 검색이 없는 화면, 색인
 // 버전을 만드는 중, 첫 설치, 읽지 못한 채 값이 남은 화면과 값이 없는 화면, 읽는 중이다. 실패한 문서의 줄(보드 8a, 8b, 까닭이 여섯
 // 가지 이상), Qdrant의 위험 줄(보드 4a, 4b, 비밀 키가 다름, 그 밖의 거절), 검색을 준비하는 중(8c)과 알림이 여럿인 화면(8d)도
 // 선다. 폭 375의 그림(10a, 10b)은 사진 비교가 좁은 창으로도 찍는다.
@@ -15,6 +15,7 @@ import {
   someFailedDocuments,
   somePreparingKnowledgeBases,
 } from "../../testing/dashboard";
+import { aDropItem, aFailureItem } from "../../testing/evaluationSchedules";
 import { anInstallation } from "../../testing/knowledgeBases";
 import { aLastReindex, anIndexVersion } from "../../testing/reindexHistory";
 import { aPushSource, aRecord, aSource, at } from "../../testing/sources";
@@ -84,8 +85,11 @@ const meta = {
   component: DashboardView,
   parameters: { layout: "fullscreen" },
   decorators: [
-    (Story) => (
-      <AdminFrame nav={<AdminNav current="dashboard" />} account={account}>
+    (Story, { parameters }) => (
+      <AdminFrame
+        nav={<AdminNav current="dashboard" evaluationWarning={parameters["warning"] === true} />}
+        account={account}
+      >
         {header("19:38")}
         <Story />
       </AdminFrame>
@@ -580,5 +584,34 @@ export const ManyAlerts: Story = {
       "경고: 실패한 문서가 7건 있습니다",
       "경고: 개발 문서 재색인이 실패해 옛 색인을 그대로 씁니다",
     ]);
+  },
+};
+
+/**
+ * eval-screen 의 보드 dash, dash-m. 다시 색인할 지식베이스의 줄은 그대로이고, 일정으로 돈 평가의 떨어짐이 한 줄 더 선다. 메뉴의
+ * "검색 평가"에는 경고 세모가 붙는다.
+ */
+export const EvaluationDropped: Story = {
+  parameters: { warning: true },
+  args: {
+    dashboard: aDashboard({ evaluation_attention: [aDropItem()] }),
+    knowledgeBases: [
+      aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["tokenizer_changed"] }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "재색인 시작" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "결과 보기" })).toBeVisible();
+    await expect(canvas.getByText("2건")).toBeVisible();
+  },
+};
+
+/** 한 짝에 떨어짐과 실패가 함께 선 대시보드. */
+export const EvaluationDroppedAndFailed: Story = {
+  parameters: { warning: true },
+  args: { dashboard: aDashboard({ evaluation_attention: [aFailureItem(), aDropItem()] }) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "자세히 보기" })).toBeVisible();
   },
 };

@@ -31,6 +31,7 @@ describe("평가 세트의 삭제", () => {
   const SET = aSetDetail("사내 규정 질의", {
     query_count: 310,
     evaluation_runs_to_delete: RUNS,
+    evaluation_schedules_to_delete: { count: 1, schedule: "0 3 * * 1" },
   });
 
   function open(state: { blockers: EvaluationBlocker[] }) {
@@ -52,6 +53,15 @@ describe("평가 세트의 삭제", () => {
     await user.click(screen.getByRole("menuitem", { name: "평가 세트 삭제" }));
     return screen.findByRole("dialog", { name: "사내 규정 질의 평가 세트를 삭제합니다" });
   }
+
+  test("함께 삭제되는 일정이 하나면 그 때를 적는다", async () => {
+    open({ blockers: [] });
+    const user = userEvent.setup();
+
+    const dialog = await openDialog(user);
+
+    expect(await within(dialog).findByText("1건, 매주 월요일 03:00")).toBeTruthy();
+  });
 
   test("함께 삭제되는 평가 실행의 수와 기준 실행의 시각을 보인다", async () => {
     open({ blockers: [] });

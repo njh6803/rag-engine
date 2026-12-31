@@ -100,3 +100,7 @@ Critical 0, Major 0, Minor 2. 둘 다 `domain/search_copy.py`의 `measure_copy`�
 - 23의 `KnowledgeBaseCopy`와 이름이 겹친 대시보드의 클래스를 `PreparingKnowledgeBase`로, 지식베이스 상세의 칸을 `copy_progress`로 바꿨다. API의 칸 이름은 `search_copy` 그대로다.
 
 합친 뒤에 변이 9개가 모두 빨강이고, `ruff`, `pyright`, `lint-imports`, `pnpm -C web verify`(시험 2,643개)가 통과했다. 전체 pytest는 병합 커밋의 pre-commit이 돈다.
+
+## dev 합치기(eval-screen 20)
+
+CI를 기다리는 동안 eval-screen 20(#360)이 dev에 병합되어 다시 충돌했다. 충돌한 곳은 `DashboardAttention.tsx`, `DashboardView.tsx`, `DashboardView.stories.tsx` 셋이고 두 쪽의 줄을 모두 살렸다. Qdrant 위험 줄은 맨 위에, 평가 줄은 맨 뒤에 선다. 합친 뒤 `pnpm -C web verify`(시험 2,725개)와 `pnpm -C web visual:admin`(946개)이 통과했고 `openapi.json`은 다시 만들어도 바뀌지 않았다.
