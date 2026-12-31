@@ -170,6 +170,7 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "update_evaluation_schedule": _OPERATE_BY_ANY,
     "delete_evaluation_schedule": _OPERATE_BY_ANY,
     "preview_evaluation_schedule": _OPERATE_BY_ANY,
+    "list_evaluation_attention": _OPERATE_BY_ANY,
 }
 
 # 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인).

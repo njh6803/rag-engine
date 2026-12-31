@@ -20,3 +20,4 @@
 ## Comments
 
 - 2026-12-30, 18이 남긴 것. 백업에서 복원하면 평가 일정이 모두 꺼진다(18). 백업 화면의 "복원한 뒤 할 일"(`web/apps/admin/components/organisms/RestoreGuide.tsx`의 `AFTER_RESTORE`)은 아직 이것을 말하지 않는다. 일정을 켜는 화면이 생기는 이 티켓이 그 줄을 더한다. 복원 명령의 "확인할 것"과 설치 안내는 18이 이미 적었다.
+- 2026-12-30, 19가 남긴 것. "확인 필요" 상자와 세모는 `GET /api/v1/admin/evaluation-attention`(`list_evaluation_attention`)을 읽고, 대시보드의 응답은 같은 항목을 `evaluation_attention`에 싣는다. 항목의 `kind`가 `drop`이면 `drop` 칸(기준 실행, 견준 단계, 적중률@5와 MRR의 두 값, 폭)이, `failure`면 `failure` 칸(코드, 저장한 수와 전체 수)이 있다. 문장의 "언제 돌린"은 `requested_at`이 늘 있고, 시작 확인에 걸려 실패한 회차는 `started_at`이 비고 두 수가 0이다. 기준과 함께 든 질의가 0건이면 `drop` 항목이 없다. `failure` 항목은 이 수와 상관없이 선다. 명세 "비교"의 "기준을 새로 정하세요" 안내를 일정 화면에도 보일지는 이 티켓이 정한다. 짝 목록의 함께 든 질의 수는 손으로 돌린 것을 포함한 가장 최근에 끝까지 돈 실행의 것이라 회차의 것과 다를 수 있다.

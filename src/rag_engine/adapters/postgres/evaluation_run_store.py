@@ -330,7 +330,7 @@ def _later_than(run_id: UUID, after: UUID) -> sa.ColumnElement[bool]:
     )
 
 
-def _latest_by_schedule(*statuses: RunStatus) -> sa.Select[tuple[UUID]]:
+def _latest_by_schedule(statuses: Collection[RunStatus]) -> sa.Select[tuple[UUID]]:
     """켜진 일정마다, 그 일정으로 돌아 마지막으로 켠 뒤에 끝난 실행 가운데 그 상태의 가장 최근
     것."""
     runs, schedules = tables.eval_runs.alias("basis"), tables.eval_schedules
@@ -370,8 +370,8 @@ def _expired(finished_before: datetime) -> list[sa.ColumnElement[bool]]:
         _RUNS.finished_at <= finished_before,
         _RUNS.is_baseline.is_(False),
         _RUNS.id.not_in(latest),
-        _RUNS.id.not_in(_latest_by_schedule(RunStatus.COMPLETED)),
-        _RUNS.id.not_in(_latest_by_schedule(RunStatus.COMPLETED, RunStatus.FAILED)),
+        _RUNS.id.not_in(_latest_by_schedule((RunStatus.COMPLETED,))),
+        _RUNS.id.not_in(_latest_by_schedule((RunStatus.COMPLETED, RunStatus.FAILED))),
     ]
 
 
@@ -789,6 +789,10 @@ class PostgresEvaluationRunStore:
         return await self._read(
             _runs().where(_in_pairs(pairs), _RUNS.status.in_(_ACTIVE)).order_by(_RUNS.id)
         )
+
+    async def list_latest_scheduled(self, statuses: Collection[RunStatus]) -> list[EvaluationRun]:
+        latest = _latest_by_schedule(statuses).correlate(None)
+        return await self._read(_runs().where(_RUNS.id.in_(latest)))
 
     async def list_scored_queries(self, run_ids: Collection[UUID]) -> dict[UUID, list[ScoredQuery]]:
         # 실행 스물이면 수만 행이다. 한 번에 받으면 행을 푸는 동안 이벤트 루프가 멈추므로
