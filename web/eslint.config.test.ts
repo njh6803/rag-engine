@@ -181,3 +181,39 @@ describe("쓸 수 있는 것은 통과한다", () => {
     expect(await rules("p.ts", code)).toEqual([]);
   });
 });
+
+// ADR 0036 "그래프 라이브러리": Recharts 는 그래프 부품 하나에 가두고 다른 화면 코드가 직접 부르지 않는다.
+describe("그래프 라이브러리는 그래프 부품만 부른다", () => {
+  const CHART = "apps/admin/components/molecules/TrendChart.tsx";
+
+  test.each([
+    ['import { LineChart } from "recharts";\nexport const 그림 = LineChart;\n'],
+    ['import type { LineProps } from "recharts";\nexport type 선 = LineProps;\n'],
+    ['export { Line } from "recharts";\n'],
+    ['import "recharts/es6/index.js";\n'],
+    ['export const 늦게 = import("recharts");\n'],
+    ["export const 늦게 = import(`recharts`);\n"],
+    ['export const 늦게 = import("recharts/es6/index.js");\n'],
+    ['export type 선 = import("recharts").LineProps;\n'],
+  ])("다른 파일의 import 를 잡는다: %s", async (code) => {
+    const found = await rules("apps/admin/components/organisms/Other.tsx", code);
+    expect(
+      found.some((rule) => rule === "no-restricted-imports" || rule === "no-restricted-syntax"),
+    ).toBe(true);
+  });
+
+  test("그래프 부품의 import 는 보고하지 않는다", async () => {
+    const found = await rules(CHART, 'export { LineChart } from "recharts";\n');
+    expect(found).not.toContain("no-restricted-imports");
+  });
+
+  test.each([
+    ['export { 것 } from "recharts-like";\n'],
+    ['export const 늦게 = import("recharts-like");\n'],
+    ['export type 것 = import("recharts-like").Thing;\n'],
+  ])("이름이 비슷한 다른 패키지는 보고하지 않는다: %s", async (code) => {
+    const found = await rules("q.ts", code);
+    expect(found).not.toContain("no-restricted-imports");
+    expect(found).not.toContain("no-restricted-syntax");
+  });
+});

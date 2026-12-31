@@ -124,6 +124,7 @@ from rag_engine.domain.evaluation_runs import (
     RunStatus,
     ScoredQuery,
     Starter,
+    TrendRun,
 )
 from rag_engine.domain.evaluation_schedules import EvaluationSchedule
 from rag_engine.domain.evaluation_scores import MissCause
@@ -2136,6 +2137,13 @@ class EvaluationRunStore(Protocol):
     ) -> list[EvaluationRun]:
         """짝마다 가장 최근에 끝까지 돈 실행. `scope`가 좁힌 실행 가운데 고른다. 그런 실행이 없는
         짝은 결과에 없다."""
+        ...
+
+    async def list_trend_runs(
+        self, pairs: Collection[tuple[UUID, UUID]], limit: int
+    ) -> list[TrendRun]:
+        """짝마다 대기 중이거나 도는 것을 뺀, 가장 최근에 요청한 실행 `limit`건을 요청한 차례로
+        낸다. 지표의 흐름 그래프에 드는 것이고 질의 수는 세지 않는다."""
         ...
 
     async def list_active(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:

@@ -63,13 +63,23 @@ Critical·Major는 없고 Minor 1건이다.
 
 PR은 [njh6803/rag-engine#363](https://github.com/njh6803/rag-engine/pull/363)이다. 머리 `f45b789`에서 CI의 검사가 모두 통과했고 claude-review는 "지적 없음"이었다. CodeRabbit은 시간당 한도(Review rate limited)로 리뷰하지 않았다.
 
+## PR 봇 회차
+
+CodeRabbit 첫 회차(머리 `00eb602`)는 Minor 2건이다.
+
+- 고쳤다. 동점 차례의 변이가 늘 빨강은 아니었다. 정렬 키에서 조각 ID만 빼면 동점의 차례가 UUID 집합의 순회 차례라, 위 명세 축 반영에 적은 빨강은 우연히 볼 수 있는 것이었다. 변이가 모은 차례(벡터 쪽부터)를 남기게 바꿨다.
+- 보류했다. `.scratch/qdrant-search/probes/edit/edit_time.py`처럼 지운 메서드를 부르는 옛 측정 프로브가 남았다. 지운 PostgreSQL 색인을 둔 채 잰 기록이라, 고치면 잰 조건이 바뀐다. 커밋한 출력은 그대로 있다. 프로브가 깨지는 것을 알리는 검사가 없는 일은 대기열 `probe-caller-breaks-on-signature-change`에 있다.
+
+`dev`에 PR 359가 병합되어 충돌한 대기열 항목 하나를 풀고 합쳤다.
+
 ## 회고
 
-후보 여섯: 승인(회차 세기) 셋, 기각 셋, 넘김 없음. 만료할 항목은 없었다.
+후보 일곱: 승인(회차 세기) 넷, 기각 셋, 넘김 없음. 만료할 항목은 없었다.
 
 - 승인. 결정을 바꾸고 옛 까닭을 남겼다(교착 주석 네 파일, 명세의 "바뀜" 표시). 작업 규약 4를 어겨 리뷰가 잡았다. `decision-word-residue-after-fix`에 39회차를 더했다.
 - 승인. 리뷰를 반영하며 쓴 업그레이드 원고의 문장이 틀렸다(PR 직전 `bug-perf-review`의 Minor). 이미 있는 지침을 어겨 리뷰가 잡았다. `review-fix-sentence-wrong-after-rule`에 66회차를 더했다.
 - 승인. 시험을 지우면서 단언 하나를 잃었다. 열린 항목이 처방한 사건이다. `edited-test-drops-assertion`에 2회차를 더했다.
+- 승인. 메서드를 지우면서 그 메서드를 부르는 옛 프로브가 깨진 것을 CodeRabbit이 냈다. 열린 항목이 처방한 사건이다. `probe-caller-breaks-on-signature-change`에 2회차를 더했다.
 - 기각. 구현하며 업그레이드 원고와 `reindex.py` 독스트링에 코드보다 넓은 문장을 썼다. `code-review`의 주장 검증이 잡도록 둔 것을 잡았다.
 - 기각. 커밋의 전체 pytest가 2293초였다. 실수가 아니고 처방할 사건이 없다.
 - 기각. 백그라운드 커밋이 검사 중일 때 Stop 훅이 커밋하라고 알렸다. 그 글을 `tools/`와 `.claude/settings.json`에서 찾지 못해 이 저장소의 훅으로 보지 않는다.
@@ -78,6 +88,7 @@ PR은 [njh6803/rag-engine#363](https://github.com/njh6803/rag-engine/pull/363)�
 
 - 다음 작업은 병합 뒤 next-session의 결정표로 정한다.
 - PR 356에서 보류한 것이 그대로다. `.scratch/qdrant-search/probes/find_candidates_mutations.toml`의 "Qdrant에 묻는 동안 데이터베이스 연결을 쥔다" 변이는 적용하면 `IndentationError`다(이 세션에서 메모리에 적용해 다시 확인했다). `mutate.py --check`는 이것을 잡지 못한다. `CopyMissing`과 `eval_run.py` 독스트링의 줄 바꿈도 남았다.
+- 지운 `VectorIndex` 메서드를 부르는 옛 측정 프로브는 고치지 않았다(PR 363의 CodeRabbit 지적을 보류). 다시 돌릴 일이 생기면 그때 고친다.
 - 조각의 버전 행을 미리 잡는 차례를 지키는 겹침 시험이 비어 있다. 맡은 티켓은 없고 `.scratch/qdrant-search/plan.md`에 적었다.
 - 원격 브랜치 남음: `feature/14-switch-waits-for-copy`, `feature/18-switch-search-to-qdrant` (git 프록시가 삭제 푸시를 HTTP 403으로 거부했다).
 - 중재 세션이 2026-12-31에 전한 말: 첫 정식 릴리스 0.1.0의 `release-0-1` 명세는 사용자의 PC 세션이 브랜치 `docs/release-0-1-spec`에서 쓰고 있고 아직 병합되지 않았다. 다음 작업을 고를 때 그 명세를 열지 말고, 이어지는 티켓 나누기도 그 명세가 병합되기 전에는 시작하지 않는다. 이 말은 다음 지시문이나 인계에도 그대로 옮긴다. (이 세션에서 덧붙임: 그 명세는 그 뒤 `dev`에 병합됐다. PR 357, 커밋 `3cad4e25`.)

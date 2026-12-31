@@ -24,6 +24,12 @@ import tseslint from "typescript-eslint";
 const TYPESCRIPT = ["**/*.{ts,tsx,mts,cts}"];
 // 저장소 뿌리의 .gitignore. git 의 해석 그대로(자기 디렉터리 기준) 읽는다.
 const GITIGNORE = join(import.meta.dirname, "..", ".gitignore");
+// 그래프 라이브러리를 부르는 하나뿐인 곳(ADR 0036 "그래프 라이브러리").
+const CHART = "**/apps/admin/components/molecules/TrendChart.tsx";
+// 패키지 이름과 그 아래 경로만. 선택자의 정규식에는 빗금을 그대로 못 적어 \u002F 로 적는다.
+const CHART_NAME = "/^recharts($|\\u002F)/";
+const CHART_ONLY =
+  "Recharts 는 그래프 부품(components/molecules/TrendChart.tsx)만 부른다. 그 부품에 값을 넘긴다(ADR 0036).";
 
 export default defineConfig(
   includeIgnoreFile(GITIGNORE, { gitignoreResolution: true, name: ".gitignore 가 무시하는 것" }),
@@ -57,6 +63,23 @@ export default defineConfig(
           message:
             "확정 할당 단언(값!: T)은 값이 있다고 우기는 것이다. 생성자나 선언에서 초기화한다.",
         },
+        {
+          selector: `ImportExpression[source.value=${CHART_NAME}]`,
+          message: CHART_ONLY,
+        },
+        {
+          selector: `ImportExpression > TemplateLiteral > TemplateElement[value.raw=${CHART_NAME}]`,
+          message: CHART_ONLY,
+        },
+        // 타입 자리의 `import("…")`. no-restricted-imports 는 이것을 보지 않는다.
+        { selector: `TSImportType Literal[value=${CHART_NAME}]`, message: CHART_ONLY },
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [{ name: "recharts", message: CHART_ONLY }],
+          patterns: [{ group: ["recharts/*"], message: CHART_ONLY }],
+        },
       ],
     },
   },
@@ -72,6 +95,10 @@ export default defineConfig(
         { path: "always", types: "prefer-import", lib: "always" },
       ],
     },
+  },
+  {
+    files: [CHART],
+    rules: { "no-restricted-imports": "off" },
   },
   {
     // @ts-expect-error 는 억제가 아니라 "이 코드는 컴파일되면 안 된다"는 단언이다. 타입 시험에서만 쓴다.
