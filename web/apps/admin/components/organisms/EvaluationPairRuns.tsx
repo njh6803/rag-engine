@@ -1,11 +1,11 @@
 // 짝 화면의 지난 평가 실행 표(eval-screen 명세 "화면", 그려 둔 보드 pair, pair-nobase). 끝났거나 멈춘 실행만 담고, 줄마다
 // 상태에 따라 되는 것만 담은 ⋯ 메뉴를 둔다. 끝난 실행 둘을 골라 비교로 간다. 서버 요청은 모르고 처리기로 받는다.
 
-import { Progress } from "@rag-engine/ui";
+import { Icon, Progress } from "@rag-engine/ui";
 import Link from "next/link";
 import { useId } from "react";
 import { RUN_PAGE_SIZE, type RunRow } from "../../api/evaluations/runs";
-import { isActiveRun } from "../../format/evaluationRuns";
+import { isActiveRun, notStartedTitle } from "../../format/evaluationRuns";
 import { finalStage, starterText } from "../../format/evaluationResults";
 import { compareHref, comparedCountSentence, runTime } from "../../format/evaluationPairs";
 import { count, monthDayTime } from "../../format/time";
@@ -37,6 +37,8 @@ export interface PairRunsProps {
   readonly onToggle: (run: RunRow) => void;
   /** 보관 날수의 문장. 날수를 읽기 전에는 null 이다. */
   readonly retention: string | null;
+  /** 일정으로 돌아 떨어진 실행의 UUID. 없으면 null 이다. */
+  readonly droppedRunId: string | null;
   readonly onSetBaseline: (run: RunRow) => void;
   readonly onRestart: (run: RunRow) => void;
   readonly onDelete: (run: RunRow) => void;
@@ -97,7 +99,20 @@ function Row({ run, props }: { readonly run: RunRow; readonly props: PairRunsPro
         <span className="flex flex-wrap items-center gap-2">
           <RunBadge status={run.status} />
           {run.is_baseline ? <span className={FLAG}>기준</span> : null}
+          {props.droppedRunId === run.id ? (
+            <span className="inline-flex items-center gap-1 text-small whitespace-nowrap">
+              <span className="inline-flex text-warning">
+                <Icon name="triangle-alert" size="14" />
+              </span>
+              떨어짐
+            </span>
+          ) : null}
         </span>
+        {run.status === "not_started" ? (
+          <span className="block text-small whitespace-nowrap text-text-muted">
+            {notStartedTitle(run.not_started_reason)}
+          </span>
+        ) : null}
       </td>
       <MetricCell value={metrics?.hit_at_5} delta={delta?.hit_at_5} />
       <MetricCell value={metrics?.mrr} delta={delta?.mrr} />

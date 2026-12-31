@@ -2,9 +2,19 @@
 // 생성 타입으로 적는다. 계약이 바뀌면 핸들러가 컴파일에서 깨진다.
 
 import type { components } from "@rag-engine/api-client";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 
-export const network = setupServer();
+/**
+ * 모든 화면의 메뉴가 읽는 "확인 필요"는 비어 있는 것이 기본이다(화면의 틀 `AdminScreen`). 항목을 볼 시험은 `network.use` 로
+ * 덮는다. 기본 처리기는 `resetHandlers` 뒤에도 남는다.
+ */
+export const network = setupServer(
+  // 브라우저가 없는 시험(node)도 이 파일을 가져오므로 출처를 쓰지 않는다.
+  http.get("*/api/v1/admin/evaluation-attention", () =>
+    HttpResponse.json({ evaluation_attention: [] }),
+  ),
+);
 
 /** 처리하지 않은 요청(메서드와 주소). 시험이 끝날 때 비어 있어야 한다. setup.ts 가 본다. */
 export const unhandled: string[] = [];

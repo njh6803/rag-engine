@@ -9,7 +9,9 @@ import { Button, TextField } from "@rag-engine/ui";
 import { useId } from "react";
 import { exportPath, type SetFields } from "../../api/evaluations";
 import type { RunsToDelete } from "../../api/evaluations/runs";
+import type { SchedulesToDelete } from "../../api/evaluations/schedules";
 import { describeFailure, type RequestFailure } from "../../api/failure";
+import { schedulesToDeleteText } from "../../format/evaluationSchedules";
 import { runsToDeleteText } from "../../format/evaluationRuns";
 import { exportFileName } from "../../format/evaluationCsv";
 import type { SetIssues } from "../../format/evaluationForms";
@@ -121,6 +123,8 @@ interface SetDeleteDialogProps {
   readonly queryCount: number;
   /** 함께 삭제되는 평가 실행. 읽기 전이면 null 이고 삭제를 누를 수 없다. */
   readonly runs: RunsToDelete | null;
+  /** 함께 삭제되는 일정. 읽기 전이면 null 이다. */
+  readonly schedules: SchedulesToDelete | null;
   /** 삭제를 막는 평가가 있으면 그 알림의 말. */
   readonly blocked: BlockedNotice | null;
   /** 지워지는 것을 읽지 못한 까닭. 읽히면 null 이다. */
@@ -136,6 +140,7 @@ export function EvaluationSetDeleteDialog({
   name,
   queryCount,
   runs,
+  schedules,
   blocked,
   readFailure,
   pending,
@@ -179,6 +184,16 @@ export function EvaluationSetDeleteDialog({
                 ? "읽는 중"
                 : "읽지 못했습니다"
               : runsToDeleteText(runs)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-text-muted">함께 삭제되는 일정</dt>
+          <dd className="m-0 text-right font-mono text-mono">
+            {schedules === null
+              ? readFailure === null
+                ? "읽는 중"
+                : "읽지 못했습니다"
+              : schedulesToDeleteText(schedules)}
           </dd>
         </div>
       </dl>

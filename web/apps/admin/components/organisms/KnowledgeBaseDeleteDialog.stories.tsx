@@ -22,6 +22,7 @@ const meta = {
         baseline_count: 1,
         baseline_started_at: new Date(2026, 11, 10, 11, 30).toISOString(),
       },
+      evaluationSchedules: { count: 1, schedule: "0 4 * * *" },
     },
     pending: false,
     alert: null,

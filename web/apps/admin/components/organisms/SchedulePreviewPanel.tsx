@@ -1,23 +1,21 @@
-// 일정 고르기 아래의 풀이 한 줄과 다음 실행 세 번(backup-upgrade 명세 "화면", 그려 둔 보드 cmp-schedule, 티켓 14). 풀이는 화면이
-// 만든 글(`매일 02:00에 백업합니다.`)이고 풀이가 없는 표현식은 줄을 비운다. 다음 실행은 서버가 셈한 시각(UTC)을 응답의 시간대로
+// 일정 고르기 아래의 풀이 한 줄과 다음 실행 세 번(backup-upgrade 명세 "화면", 그려 둔 보드 cmp-schedule, 티켓 14). 백업 예약과
+// 평가 일정의 창이 함께 쓴다. 풀이는 쓰는 쪽이 만든 글(`매일 02:00에 백업합니다.`)이고 풀이가 없는 표현식은 줄을 비운다. 다음 실행은 서버가 셈한 시각(UTC)을 응답의 시간대로
 // 적은 것이다. 표현식이 맞지 않다는 말(칸 수, 서버가 쓴 글)은 이 패널이 아니라 직접 쓰기 칸 아래에 서므로 여기서는 보이지 않는다.
 //
-// 이 부품은 서버 요청을 모른다. 미리 보기의 상태(`SchedulePreviewState`)와 표현식을 받아 그린다.
+// 이 부품은 서버 요청을 모른다. 미리 보기의 상태(`SchedulePreviewState`)와 풀이를 받아 그린다.
 import type { SchedulePreviewState } from "../../hooks/queries/backups";
-import { backupScheduleWords } from "../../format/backupSchedule";
 import { monthDayTimeIn } from "../../format/time";
 
 interface SchedulePreviewPanelProps {
-  /** 고른 일정의 표현식. 풀이를 만드는 데 쓴다. */
-  readonly expression: string;
+  /** 고른 일정의 풀이. 말로 풀 수 없는 표현식이면 null 이다. */
+  readonly sentence: string | null;
   readonly state: SchedulePreviewState;
 }
 
-export function SchedulePreviewPanel({ expression, state }: SchedulePreviewPanelProps) {
+export function SchedulePreviewPanel({ sentence, state }: SchedulePreviewPanelProps) {
   if (state.kind === "rejected") {
     return null;
   }
-  const sentence = backupScheduleWords(expression).sentence;
   return (
     <div
       aria-live="polite"

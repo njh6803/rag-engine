@@ -8,6 +8,7 @@ import {
   compareEvaluations,
   type Comparison,
   type ComparisonStage,
+  type EvaluationOptions,
   type EvaluationPairDetail,
   readAllEvaluationRuns,
   readEvaluationOptions,
@@ -72,8 +73,19 @@ export function useComparableRuns(setId: string | null): PolledRead<readonly Run
   );
 }
 
-/** 평가 실행을 두는 날수. 읽기 전이나 읽지 못하면 null 이다. 설치의 설정이라 한 번만 읽는다. */
-export function useRetentionDays(): number | null {
-  const read = usePolledRead(["evaluation-retention"], readEvaluationOptions, { manual: true });
-  return read.data?.retention_days ?? null;
+/**
+ * 설치의 평가에 관한 값(보관 날수, 리랭커 서버가 있는지). 설치의 설정이라 읽힌 뒤에는 다시 읽지 않고, 첫 읽기가 실패하면
+ * 30초 뒤에 다시 읽는다. 읽지 못하면 일정을 만들 수 없어 화면이 실패를 알린다.
+ */
+export function usePairOptions(): PolledRead<EvaluationOptions> {
+  const [loaded, setLoaded] = useState(false);
+  return usePolledRead(
+    ["evaluation-pair-options"],
+    async () => {
+      const options = await readEvaluationOptions();
+      setLoaded(true);
+      return options;
+    },
+    { manual: loaded },
+  );
 }

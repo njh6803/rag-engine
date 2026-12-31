@@ -23,6 +23,7 @@ import {
 import { pairHref } from "../../format/evaluationPairs";
 import { isUuidShape } from "../../format/groups";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
+import { useAttentionRefresh } from "../../hooks/queries/evaluations/attention";
 import { useBaselineSetting, useRunQueries } from "../../hooks/queries/evaluations/results";
 import { useEvaluationRun } from "../../hooks/queries/evaluations/runs";
 import { FailureAlert } from "../molecules/FailureAlert";
@@ -60,7 +61,12 @@ function presetOf(run: EvaluationRun) {
 function Content({ id }: { readonly id: string }) {
   const read = useEvaluationRun(id);
   const action = useEvaluationAction();
-  const baseline = useBaselineSetting(read.set, read.refresh);
+  // 기준을 새로 정하면 떨어짐의 표시가 없어지므로 메뉴의 세모도 다시 읽는다.
+  const refreshAttention = useAttentionRefresh();
+  const baseline = useBaselineSetting((run) => {
+    read.set(run);
+    refreshAttention();
+  }, read.refresh);
   const [shown, setShown] = useState(() => resultAddress(new URL(location.href)));
   const completed = read.data?.status === "completed";
   const queries = useRunQueries(id, completed ? runQueryFilterOf(shown) : null);

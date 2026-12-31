@@ -1,7 +1,7 @@
 "use client";
 
 // 지식베이스 삭제 확인 창(group-kb 명세 "화면", 화면 24, 그려 둔 보드 kb-delete). 지식베이스 하나 화면의 삭제 절과 목록 줄의 ⋯ 메뉴가
-// 연다. 지워지는 조각의 수, 이 지식베이스를 가리키는 reader 토큰의 수, 현재 색인 버전, 함께 삭제되는 평가 실행의 수를 칸에 보이고, 남는 것(문서, 원본, 그룹, 평가 세트, 토큰)을
+// 연다. 지워지는 조각의 수, 이 지식베이스를 가리키는 reader 토큰의 수, 현재 색인 버전, 함께 삭제되는 평가 실행과 일정의 수를 칸에 보이고, 남는 것(문서, 원본, 그룹, 평가 세트, 토큰)을
 // 적은 뒤 "지식베이스 삭제" 를 누르면 삭제한다.
 //
 // 이 부품은 서버 요청을 모른다. 수는 쓰는 쪽이 창을 열 때 지식베이스 하나의 응답을 다시 읽어 넘기고(`facts`), 처음 읽는 동안과 처음부터
@@ -11,7 +11,9 @@
 // kb-delete-busy).
 import { Alert, Button } from "@rag-engine/ui";
 import type { RunsToDelete } from "../../api/evaluations/runs";
+import type { SchedulesToDelete } from "../../api/evaluations/schedules";
 import { runsToDeleteText } from "../../format/evaluationRuns";
+import { schedulesToDeleteText } from "../../format/evaluationSchedules";
 import { count } from "../../format/time";
 import { BlockedAlert, type BlockedNotice } from "../molecules/BlockedAlert";
 import { Dialog } from "../molecules/Dialog";
@@ -28,6 +30,8 @@ export interface DeletionFacts {
   readonly groupNames: readonly string[];
   /** 함께 삭제되는 평가 실행. */
   readonly evaluationRuns: RunsToDelete;
+  /** 함께 삭제되는 평가 일정. */
+  readonly evaluationSchedules: SchedulesToDelete;
 }
 
 /** 값을 읽지 못한 동안의 상태. 읽는 중과 읽기 실패다. */
@@ -120,6 +124,12 @@ export function KnowledgeBaseDeleteDialog({
             <dt className="text-text-muted">함께 삭제되는 평가 실행</dt>
             <dd className="m-0 min-w-0 text-right">
               <Mono>{runsToDeleteText(facts.evaluationRuns)}</Mono>
+            </dd>
+          </div>
+          <div className="flex justify-between gap-6">
+            <dt className="text-text-muted">함께 삭제되는 평가 일정</dt>
+            <dd className="m-0 min-w-0 text-right">
+              <Mono>{schedulesToDeleteText(facts.evaluationSchedules)}</Mono>
             </dd>
           </div>
           <div className="flex justify-between gap-6">
