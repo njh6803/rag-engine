@@ -1,6 +1,6 @@
 # precommit-oom-under-sibling-sessions: 형제 세션들이 함께 돌 때 pre-commit의 검사가 메모리 부족으로 죽어 시험은 한 건도 실패하지 않았는데 커밋이 막히고 70분이 갔다
 
-**상태:** 열림
+**상태:** 만료 2026-12-31
 **어디로:** `tools/run_checks.py`(검사를 띄우기 전에 남은 메모리와 돌고 있는 다른 pytest·node 프로세스의 수를 읽어, 모자라면 이어질 실패가 기계의 부하 탓일 수 있다는 한 줄을 먼저 찍는다. 막지 않는다. 만료한 `concurrent-checks-exhaust-memory`가 같은 처방을 냈다. 세션 사이에 잠금을 둘지는 반영하는 chore가 그 독스트링이 잠금을 두지 않은 까닭을 읽고 정한다)
 **승인:** 자체 승인 2026-12-16, concurrent-checks-exhaust-memory의 4회차(만료한 그 항목의 회차 3에 하나를 더했다. 더하는 것이라 다섯 번째에 반영한다. 커밋이 만들어지지 않았을 뿐 잃은 작업이 없어 손상이 아니다), 일지 2026-12-16-1033-diag-bundle-12-diagnostic-bundle-routes.md, ADR 불필요
 

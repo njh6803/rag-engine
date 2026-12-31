@@ -90,7 +90,7 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`which coderabbit`이 
 
 - 승인(회차). 함수를 옮겨 다른 표의 변이 원문이 사라진 것을 전체 시험이 끝난 뒤에야 알았다.
   `precommit-mutations-after-tests` 26회차.
-- 승인(회차). 리뷰를 반영하며 쓴 문장이 경계 경우에 틀렸다. `review-fix-sentence-wrong-after-rule` 56회차.
+- 승인(회차). 리뷰를 반영하며 쓴 문장이 경계 경우에 틀렸다. `review-fix-sentence-wrong-after-rule` 59회차(56~58은 PR 342가 먼저 적었다).
 - 승인(회차). 서버 API의 시험을 구현 뒤에 썼다. `surface-tests-after-implementation` 23회차.
 - 승인(회차). 티켓 상태를 `in-progress`로 바꾸는 것이 첫 편집이어야 하는데 늦었다.
   `ticket-status-set-after-coding` 2회차.
