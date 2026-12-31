@@ -423,6 +423,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "list_pending_versions",
         "list_reflectable_marks",
         "list_versions_to_clean",
+        "read_copy_report",
         "record_collection_created",
         "record_collection_failure",
         "record_failure_on_all_marks",

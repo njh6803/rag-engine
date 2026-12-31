@@ -150,7 +150,9 @@ from rag_engine.domain.search_copy import (
     CopyChunkValues,
     CopyMark,
     CopyQuery,
+    CopyStoreProbe,
     CopyTarget,
+    CopyVersionReport,
     DocumentCopyMark,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
@@ -876,6 +878,11 @@ class VectorIndex(Protocol):
 
     async def get_mark_number(self, document_id: UUID, index_version_id: UUID) -> int | None:
         """그 (문서, 버전)의 반영 대기 표시의 번호. 표시가 없으면 `None`이다."""
+        ...
+
+    async def read_copy_report(self, index_version_id: UUID) -> CopyVersionReport:
+        """그 버전의 사본의 모습과 남은 반영 대기 표시를 읽는다. 사본의 줄이 없어도 조각과
+        표시는 센다(qdrant-search 명세 "진단 묶음과 로그")."""
         ...
 
     async def count_copy_marks(self, index_version_id: UUID) -> dict[CopyFailureReason | None, int]:
@@ -2561,7 +2568,17 @@ class RestoreProbe(Protocol):
         ...
 
 
-class SearchCopy(Protocol):
+class SearchCopyProbe(Protocol):
+    """검색 사본의 저장소에 물어 보는 일만 하는 포트. 진단 묶음이 받는다."""
+
+    async def probe(self, *, limit_seconds: float) -> CopyStoreProbe:
+        """저장소에 `limit_seconds` 안에 닿는지(이름 풀기, 연결, 응답), 비밀 키가 맞는지, 버전이
+        무엇인지 묻는다. 실패해도 예외를 올리지 않고 결과로 알린다. 진단 묶음의 점검이
+        쓴다."""
+        ...
+
+
+class SearchCopy(SearchCopyProbe, Protocol):
     """검색 사본의 저장소(qdrant-search 명세 "따르는 것과 범위"). 색인 버전마다의 사본을 사본의
     UUID로 가리킨다. 데이터베이스의 작업 단위 밖에서 부른다. 요청을 마치지 못하면 까닭을 실은
     `SearchCopyError`를 올린다. 넣기와 지우기는 저장소가 마쳤다고 답한 뒤에 돌아온다."""

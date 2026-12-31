@@ -83,6 +83,7 @@ from rag_engine.domain.search_copy import (
     CopyChunkValues,
     CopyMark,
     CopyTarget,
+    CopyVersionReport,
     DocumentCopyMark,
 )
 
@@ -1065,6 +1066,46 @@ class PostgresVectorIndex:
                 marks.c.document_id == document_id,
                 marks.c.index_version_id == index_version_id,
             )
+        )
+
+    async def read_copy_report(self, index_version_id: UUID) -> CopyVersionReport:
+        copies = tables.search_copies
+        marks = tables.search_copy_marks
+        chunks = tables.chunks
+        row = (
+            await self._connection.execute(
+                sa.select(copies).where(copies.c.index_version_id == index_version_id)
+            )
+        ).one_or_none()
+        filling = sa.select(marks.c.document_id).where(
+            marks.c.index_version_id == index_version_id, marks.c.left_by_filling
+        )
+        counted = (
+            await self._connection.execute(
+                sa.select(
+                    sa.func.count().label("chunks"),
+                    sa.func.count().filter(chunks.c.document_id.in_(filling)).label("unfilled"),
+                )
+                .select_from(chunks)
+                .where(chunks.c.index_version_id == index_version_id)
+            )
+        ).one()
+        oldest: datetime | None = await self._connection.scalar(
+            sa.select(sa.func.min(marks.c.first_marked_at)).where(
+                marks.c.index_version_id == index_version_id
+            )
+        )
+        rejection: str | None = None if row is None else row.rejection_code
+        return CopyVersionReport(
+            format_version=None if row is None else row.format_version,
+            fill_started_at=None if row is None else row.fill_started_at,
+            collection_created_at=None if row is None else row.collection_created_at,
+            filled_at=None if row is None else row.filled_at,
+            rejection=None if rejection is None else CopyFailureReason(rejection),
+            chunk_count=counted.chunks,
+            unfilled_chunk_count=counted.unfilled,
+            marks=await self.count_copy_marks(index_version_id),
+            oldest_marked_at=oldest,
         )
 
     async def count_copy_marks(self, index_version_id: UUID) -> dict[CopyFailureReason | None, int]:

@@ -19,6 +19,7 @@ UUID의 32자리를 이은 것이다. 점의 식별자는 조각 UUID이고 벡�
 import asyncio
 import hashlib
 import json
+import re
 import zlib
 from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from datetime import UTC, datetime
@@ -29,6 +30,8 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from rag_engine.adapters.request_log import without_request_log
+from rag_engine.adapters.service_reach import SocketServiceReach
+from rag_engine.domain.diag_checks import reportable_host
 from rag_engine.domain.entities import CandidateScan, JsonValue, SearchFilter
 from rag_engine.domain.errors import CopyFailureReason, SearchCopyError
 from rag_engine.domain.search_copy import (
@@ -37,7 +40,9 @@ from rag_engine.domain.search_copy import (
     CopyChunkValues,
     CopyHit,
     CopyQuery,
+    CopyStoreProbe,
 )
+from rag_engine.domain.service_reach import UnreachableReason
 
 _DENSE: Final = "dense"
 _WORDS: Final = "words"
@@ -65,6 +70,8 @@ _WAIT: Final = {"wait": "true"}
 _SCROLL_PAGE_SIZE: Final = 1000
 _NO_SPACE_TEXT: Final = b"No space left on device"
 _ALREADY_EXISTS: Final = 409
+# 진단 묶음에 싣는 Qdrant의 버전 글. 버전이 아닌 글은 싣지 않는다(원칙 V).
+_VERSION_PATTERN: Final = re.compile(r"\d{1,4}(\.\d{1,4}){1,3}(-[0-9A-Za-z.]{1,20})?")
 
 
 class _Update(BaseModel):
@@ -73,6 +80,10 @@ class _Update(BaseModel):
 
 class _UpdateAnswer(BaseModel):
     result: _Update
+
+
+class _RootAnswer(BaseModel):
+    version: str
 
 
 class _CollectionName(BaseModel):
@@ -138,6 +149,7 @@ class QdrantSearchCopy:
         *,
         scroll_page_size: int = _SCROLL_PAGE_SIZE,
     ) -> None:
+        self._url = url
         self._client = httpx.AsyncClient(
             base_url=url,
             # 답을 압축하지 말라고 적는다. 적지 않으면 httpx가 gzip을 받겠다고 적어 보낸다. 그러면
@@ -261,6 +273,56 @@ class QdrantSearchCopy:
         # 컬렉션의 목록을 묻는다. 키가 틀리면 401이 온다.
         await self._own_collections(_PROBE_SECONDS)
 
+    async def probe(self, *, limit_seconds: float) -> CopyStoreProbe:
+        """임베딩 서버의 점검과 같은 세 단계(이름 풀기, 연결, 응답)로 닿는지 본 뒤, 버전(`/`)과
+        컬렉션의 목록(키)을 함께 묻는다. 셋의 결과를 `limit_seconds` 안에 낸다.
+
+        닿는 것을 `/healthz`로 먼저 보는 까닭은 그 길(`reach_http`)이 이름 풀기를 데몬 스레드에서
+        해, 이름 풀기가 아예 멈춘 설치에서도 명령이 끝나기 때문이다. 뒤의 두 요청은 `httpx`가
+        이름을 다시 푼다. 첫 조회에만 답하고 멈추는 DNS에서는 결과를 낸 뒤 프로세스가 끝나는 데
+        더 걸릴 수 있다."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + limit_seconds
+        try:
+            with without_request_log():
+                reached = await SocketServiceReach().reach_http(
+                    str(self._client.base_url.join("healthz")), limit=limit_seconds
+                )
+        except ValueError:  # 국제화 도메인으로 읽지 못하는 호스트(`idna`의 오류)
+            return CopyStoreProbe(
+                "", 0, CopyFailureReason.UNREACHABLE, UnreachableReason.OTHER, None
+            )
+        host = reportable_host(reached.host, url=self._url)
+        port = reached.port if host else 0
+        # 200이 아닌 답은 닿은 것이다. 키를 묻는 답이 까닭을 가른다.
+        if reached.reason not in (None, UnreachableReason.BAD_STATUS):
+            return CopyStoreProbe(host, port, CopyFailureReason.UNREACHABLE, reached.reason, None)
+        remaining = max(deadline - loop.time(), 0.0)
+        version, (failure, timed_out) = await asyncio.gather(
+            self._version(remaining), self._access_failure(remaining)
+        )
+        if failure is not CopyFailureReason.UNREACHABLE:
+            return CopyStoreProbe(host, port, failure, None, version)
+        reason = UnreachableReason.TIMEOUT if timed_out else UnreachableReason.OTHER
+        return CopyStoreProbe(host, port, failure, reason, None)
+
+    async def _version(self, limit_seconds: float) -> str | None:
+        try:
+            response = await self._send("GET", "/", limit_seconds=limit_seconds)
+            _ensure_success(response)
+            version = _read(response, _RootAnswer).version
+        except SearchCopyError:
+            return None
+        return version if _VERSION_PATTERN.fullmatch(version) else None
+
+    async def _access_failure(self, limit_seconds: float) -> tuple[CopyFailureReason | None, bool]:
+        """컬렉션의 목록을 물어 실패의 까닭과, 시간 안에 답이 없었는지를 낸다."""
+        try:
+            await self._own_collections(limit_seconds)
+        except SearchCopyError as error:
+            return error.reason, error.timed_out
+        return None, False
+
     def _path(self, copy_id: UUID, suffix: str = "") -> str:
         return f"/collections/{self._prefix}{copy_id.hex}{suffix}"
 
@@ -298,6 +360,7 @@ class QdrantSearchCopy:
         content = None if body is None else _encode(body)
         response: httpx.Response | None = None
         reason = CopyFailureReason.UNREACHABLE
+        timed_out = False
         with without_request_log():
             try:
                 # httpx의 시간 제한은 읽기 한 번처럼 단계마다 걸린다. 답이 조금씩 오면 끝나지
@@ -313,13 +376,15 @@ class QdrantSearchCopy:
                             limit_seconds, connect=min(_CONNECT_SECONDS, limit_seconds)
                         ),
                     )
-            except (TimeoutError, httpx.TransportError):
+            except (TimeoutError, httpx.TimeoutException):
+                timed_out = True
+            except httpx.TransportError:
                 pass
             except httpx.HTTPError:
                 reason = CopyFailureReason.REJECTED
         # `except` 밖에서 올려 httpx의 예외가 원인 사슬에 남지 않게 한다.
         if response is None:
-            raise SearchCopyError(reason)
+            raise SearchCopyError(reason, timed_out=timed_out)
         return response
 
 
