@@ -6,10 +6,11 @@
 뽑아, 검색 사본(Qdrant)에서 필터(그룹, 갱신일 기간)를 단 벡터와 키워드 후보를 받고 조각 표에서
 확인해 RRF로 합친다(`find_candidates.py`). 읽은 버전이 그사이 전환되어 더는 현재 버전이 아니면
 결과를 버리고 처음부터 한 번 다시 하고, 다시 해도 아니면 `search_unavailable`이다. 사본에 물을 수
-없으면
-(Qdrant에 닿지 못하거나 거절하거나 사본을 채우는 중이면) 빈 결과가 아니라 `search_unavailable`이고,
-까닭마다의 글을 든다. 지식베이스에 리랭커가 있으면 후보 전부를 리랭크해 점수 순으로 바꾸고, 리랭커가
-실패해도 RRF로 대신하지 않고 `search_unavailable`이다. 시간 제한을 넘겨도 같다.
+없으면(Qdrant에 닿지 못하거나 거절하거나 사본을 채우는 중이면) 빈 결과가 아니라
+`search_unavailable`이다. 사본에 묻지 못한 것과, 지금 설치의 모델과 맞지 않는 버전으로 질의를
+임베딩하지 못한 것은 까닭과 글을 든 `SearchUnavailable`로 올린다. 지식베이스에 리랭커가 있으면 후보
+전부를 리랭크해 점수 순으로 바꾸고, 리랭커가 실패해도 RRF로 대신하지 않고 `search_unavailable`이다.
+시간 제한을 넘겨도 같다.
 
 최소 점수(ADR 0017)는 리랭크 점수가 그 값보다 낮은 조각을 `top_k`로 자르기 앞에서 뺀다(같은 점수는
 남는다). 요청 인자가 있으면 그 값이, 없으면 지식베이스의 기본값이, 둘 다 없으면 거르지 않는다. 0
@@ -32,6 +33,7 @@ from typing import Final
 from uuid import UUID
 
 from rag_engine.app.find_candidates import CopyUnavailable, FindDeps, find_in_current_version
+from rag_engine.app.live_versions import model_changed
 from rag_engine.app.scope import is_in_scope
 from rag_engine.domain.entities import (
     CandidateScan,
@@ -47,6 +49,8 @@ from rag_engine.domain.errors import (
     InvalidArgument,
     PermanentFailure,
     RequestError,
+    SearchUnavailable,
+    SearchUnavailableCause,
     TransientFailure,
 )
 from rag_engine.domain.index_text import compose_index_text
@@ -60,6 +64,7 @@ from rag_engine.domain.ports import (
     SearchTimingStore,
     UnitOfWork,
 )
+from rag_engine.domain.search_copy import CopyBlock
 
 logger = logging.getLogger(__name__)
 
@@ -228,8 +233,8 @@ async def _search_within_limit(
             deadline=deadline,
         )
     except CopyUnavailable as unavailable:
-        # 까닭마다의 글은 관리 API의 `detail`에만 실리고, MCP 도구의 오류에는 코드와 제목만 간다.
-        raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, str(unavailable)) from None
+        # 까닭마다의 글과 `cause`는 관리 API에만 실리고, MCP 도구의 오류에는 코드와 제목만 간다.
+        raise SearchUnavailable(_cause_of(unavailable.block), str(unavailable)) from None
     knowledge_base, reranker, min_score = reading.picked()
     if found is None:
         return SearchResults(
@@ -302,7 +307,7 @@ class _QueryReading:
         # 한쪽이 실패해도 다른 쪽은 끝까지 돌고, 정확성에는 영향이 없다.
         started = time.perf_counter()
         vector, keywords = await asyncio.gather(
-            _embed_query(deps, version, request.query),
+            _embed_query(deps, knowledge_base, version, request.query),
             asyncio.to_thread(deps.tokenize_keywords, request.query),
         )
         self.embedding_ms += (time.perf_counter() - started) * _MS_PER_SECOND
@@ -410,11 +415,35 @@ def _group_ids(groups: tuple[UUID, ...] | None) -> tuple[UUID, ...] | None:
     return tuple(dict.fromkeys(groups))
 
 
-async def _embed_query(deps: SearchDeps, version: IndexVersion, query: str) -> tuple[float, ...]:
+def _cause_of(block: CopyBlock | None) -> SearchUnavailableCause:
+    """막힌 사본의 까닭을 검색 시험의 `cause`로 옮긴다. `None`은 사본을 준비하는 중이다."""
+    if block is None:
+        return SearchUnavailableCause.SEARCH_COPY_FILLING
+    if block is CopyBlock.UNREACHABLE:
+        return SearchUnavailableCause.QDRANT_UNREACHABLE
+    return SearchUnavailableCause.QDRANT_REFUSED
+
+
+async def _embed_query(
+    deps: SearchDeps, knowledge_base: KnowledgeBase, version: IndexVersion, query: str
+) -> tuple[float, ...]:
     """질의를 버전에 적힌 끝점·모델·차원으로 임베딩한다. 임베딩 서버를 쓸 수 없으면 검색을 쓸 수
-    없는 것이다. 서버의 오류 메시지는 옮기지 않는다."""
+    없는 것이다. 서버의 오류 메시지는 옮기지 않는다.
+
+    버전이 지금 설치의 모델과 맞지 않아 실패했으면 모델이 바뀌었다고 알린다(명세 "Qdrant가 멈추거나
+    거절할 때"). 모델의 이름이 다르거나, 차원이 지금 설치의 것과 다르고 받은 벡터의 길이가 버전의
+    차원과도 달랐을 때다. 차원만 다른데 서버가 멈춘 것까지 그렇게 말하면, 서버만 살리면 되는 것을
+    재색인까지 기다리게 한다."""
     try:
         (vector,) = await deps.embedder_for(version).embed([query])
-    except (TransientFailure, PermanentFailure):
+    except (TransientFailure, PermanentFailure) as failure:
+        if model_changed(knowledge_base, version) and (
+            knowledge_base.embedding_model != version.embedding_model
+            or failure.code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
+        ):
+            raise SearchUnavailable(
+                SearchUnavailableCause.EMBEDDING_MODEL_CHANGED,
+                "임베딩 모델이 바뀌어 지금 색인으로는 검색할 수 없다. 재색인이 끝나면 검색된다",
+            ) from None
         raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "질의를 임베딩하지 못했다") from None
     return vector

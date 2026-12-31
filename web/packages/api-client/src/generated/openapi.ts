@@ -5740,6 +5740,54 @@ export interface components {
        */
       group: string;
     };
+    /**
+     * SearchUnavailableCause
+     * @description 검색 시험의 503 `search_unavailable`을 화면이 가르는 까닭(qdrant-search 명세 "관리 API").
+     *     `qdrant_refused`는 비밀 키가 다름, 자리가 없음, 그 밖의 거절을 묶는다. 그 밖의 까닭은 이 목록에
+     *     넣지 않는다.
+     * @enum {string}
+     */
+    SearchUnavailableCause:
+      "qdrant_unreachable" | "qdrant_refused" | "search_copy_filling" | "embedding_model_changed";
+    /**
+     * SearchUnavailableProblem
+     * @description 검색 시험의 503 `search_unavailable` 응답. 까닭을 가를 수 있으면 `cause`를 싣고, 그 밖의
+     *     까닭(시간 제한, 데이터베이스에 닿지 못함, 색인 버전이 바뀌는 중, 리랭커의 실패, 리랭커가 없는데
+     *     최소 점수가 있음, 그 밖의 임베딩 실패)이면 칸이 없다(qdrant-search 명세 "관리 API").
+     */
+    SearchUnavailableProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+      /** @description 검색하지 못한 까닭. `qdrant_unreachable`(Qdrant에 닿지 못함), `qdrant_refused`(Qdrant가 거절함), `search_copy_filling`(검색 사본을 채우는 중), `embedding_model_changed`(임베딩 모델이 바뀜). 그 밖의 까닭이면 칸이 없다 */
+      cause?: components["schemas"]["SearchUnavailableCause"] | null;
+    };
     /** SetAccountActiveRequest */
     SetAccountActiveRequest: {
       /**
@@ -9465,13 +9513,13 @@ export interface operations {
           "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
-      /** @description 임베딩 서버나 데이터베이스에 닿지 못했거나 검색 시간 한도를 넘겼다(`search_unavailable`) */
+      /** @description 임베딩 서버, 데이터베이스, Qdrant를 쓸 수 없거나 검색 시간 한도를 넘겼다(`search_unavailable`). 까닭을 가를 수 있으면 `cause`를 싣는다 */
       503: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["SearchUnavailableProblem"];
         };
       };
     };

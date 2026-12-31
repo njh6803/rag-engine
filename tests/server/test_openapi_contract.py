@@ -286,6 +286,7 @@ EXTENDED_PROBLEMS: dict[tuple[str, str, str], dict[str, object]] = {
     ("delete", "/api/v1/admin/evaluation-sets/{set_id}", "409"): _ref(
         "EvaluationInProgressProblem"
     ),
+    ("post", "/api/v1/admin/search", "503"): _ref("SearchUnavailableProblem"),
 }
 
 

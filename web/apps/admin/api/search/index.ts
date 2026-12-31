@@ -3,12 +3,36 @@
 // 지식베이스 목록은 대시보드와 같은 읽기(`api/dashboard`)를 쓴다.
 
 import type { components } from "@rag-engine/api-client";
-import { failureOf, unreachable } from "../failure";
+import { failureOf, RequestFailure, unreachable } from "../failure";
 import { adminClient } from "../session";
 
 export type SearchBody = components["schemas"]["SearchTestRequest"];
 export type SearchResponse = components["schemas"]["SearchTestResponse"];
 export type SearchHit = SearchResponse["results"][number];
+
+/** 검색 시험의 503 `search_unavailable` 을 화면이 가르는 까닭. */
+export type SearchCause = NonNullable<components["schemas"]["SearchUnavailableProblem"]["cause"]>;
+
+// 계약이 까닭을 더하면 여기에 빠진 것을 컴파일이 잡는다.
+const CAUSES = {
+  qdrant_unreachable: true,
+  qdrant_refused: true,
+  search_copy_filling: true,
+  embedding_model_changed: true,
+} as const satisfies Record<SearchCause, true>;
+
+function isCause(value: unknown): value is SearchCause {
+  return typeof value === "string" && Object.hasOwn(CAUSES, value);
+}
+
+/** 실패가 싣고 온 까닭. 까닭이 없거나 화면이 모르는 값이면 null 이다. */
+export function causeOf(failure: unknown): SearchCause | null {
+  if (!(failure instanceof RequestFailure) || failure.problem === null) {
+    return null;
+  }
+  const problem: object = failure.problem;
+  return "cause" in problem && isCause(problem.cause) ? problem.cause : null;
+}
 
 /**
  * 서버가 준 결과 한 건. 스키마(`components`)의 블록 범위는 두 칸 튜플이지만, 요청 함수가 돌려주는 응답 타입에서는 길이를 모르는

@@ -10,6 +10,7 @@
 
 import { type ReactNode, useState } from "react";
 import { describeFailure } from "../../api/failure";
+import { causeOf } from "../../api/search";
 import {
   bodyOf,
   EMPTY_DRAFT,
@@ -22,6 +23,7 @@ import { useSearchKnowledgeBases, useSearchRun } from "../../hooks/queries/searc
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
+import { SearchFailureNotice } from "../molecules/SearchFailureNotice";
 import { SearchTestView } from "../organisms/SearchTestView";
 import { AdminScreen } from "./AdminScreen";
 
@@ -33,6 +35,8 @@ function Content() {
   const [issues, setIssues] = useState<SearchIssues>({});
   // 마지막 검색을 보낸 뒤 칸을 고쳤는지. 고쳤으면 서버가 그 검색에서 거절한 까닭은 칸 아래에서 걷는다.
   const [edited, setEdited] = useState(false);
+  // 마지막 검색을 보낸 지식베이스의 이름. 검색 뒤에 지식베이스를 바꿔도 알림은 검색한 곳을 말한다.
+  const [askedName, setAskedName] = useState("");
 
   const known = knowledgeBases.data ?? [];
   // 아직 고르지 않았으면 기본 지식베이스(`is_default`), 없으면 목록의 첫 지식베이스다. 이름이 "default" 인지로 가르지 않는다.
@@ -58,6 +62,7 @@ function Content() {
     }
     setIssues({});
     setEdited(false);
+    setAskedName(selected?.name ?? "");
     void search.run(built.body).then(() => undefined);
   };
 
@@ -68,13 +73,21 @@ function Content() {
   const fieldRejected = search.failure !== null && search.failure.issues.length > 0;
   let notice: ReactNode = null;
   if (failure !== null && !(fieldRejected && fromServer.rest === undefined)) {
-    notice = (
-      <FailureAlert
-        title="검색하지 못했습니다"
-        message={fromServer.rest ?? failure.message}
-        requestId={failure.requestId}
-      />
-    );
+    const cause = causeOf(search.failure);
+    notice =
+      cause === null ? (
+        <FailureAlert
+          title="검색하지 못했습니다"
+          message={fromServer.rest ?? failure.message}
+          requestId={failure.requestId}
+        />
+      ) : (
+        <SearchFailureNotice
+          cause={cause}
+          knowledgeBaseName={askedName}
+          requestId={failure.requestId}
+        />
+      );
   } else if (issues.rest !== undefined) {
     // 화면이 막은 것 가운데 칸 아래에 둘 수 없는 것. 지식베이스가 하나도 없어 고를 것이 없을 때다.
     notice = <FailureAlert title="검색할 수 없습니다" message={issues.rest} requestId={null} />;

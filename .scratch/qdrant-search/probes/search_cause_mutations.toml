@@ -1,0 +1,140 @@
+# 검색 시험의 `cause`를 지키는 가드의 변이 (qdrant-search 21)
+#
+# `cause`가 없어야 하는 시험은 구현 전부터 초록이라, 그 코드를 고장 내서 빨강을 본다.
+# pytest 변이는 테스트 PostgreSQL과 Qdrant가 필요하다(`compose.test.yml`).
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/qdrant-search/probes/search_cause_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-pages"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "차원만 다른데 서버가 멈춰도 모델이 바뀌었다고 말한다"
+tests = ["tests/server/test_admin_search.py", "-k", "설치의_차원만_다름"]
+expect = "red"
+expect_output = ["At index 0 diff: 'embedding_model_changed' != '칸 없음'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+        if model_changed(knowledge_base, version) and (
+            knowledge_base.embedding_model != version.embedding_model
+            or failure.code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
+        ):
+'''
+new = '''
+        if model_changed(knowledge_base, version):
+'''
+
+[[mutation]]
+name = "설정이 그대로인데 모델이 바뀌었다고 말한다"
+tests = ["tests/server/test_admin_search.py", "-k", "설정이_그대로"]
+expect = "red"
+expect_output = ["At index 0 diff: 'embedding_model_changed' != '칸 없음'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+        if model_changed(knowledge_base, version) and (
+            knowledge_base.embedding_model != version.embedding_model
+            or failure.code is ErrorCode.EMBEDDING_DIMENSION_MISMATCH
+        ):
+'''
+new = '''
+        if True:
+'''
+
+[[mutation]]
+name = "시간 제한에 cause를 싣는다"
+tests = ["tests/server/test_admin_search.py", "-k", "시간_제한을_넘긴"]
+expect = "red"
+expect_output = ["At index 0 diff: 'qdrant_unreachable' != '칸 없음'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "검색이 시간 제한을 넘겼다") from None'''
+new = '''raise SearchUnavailable(SearchUnavailableCause.QDRANT_UNREACHABLE, "검색이 시간 제한을 넘겼다") from None'''
+
+[[mutation]]
+name = "데이터베이스에 닿지 못한 것에 cause를 싣는다"
+tests = ["tests/server/test_admin_search.py", "-k", "데이터베이스에_닿지_못한"]
+expect = "red"
+expect_output = ["At index 0 diff: 'qdrant_unreachable' != '칸 없음'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+        raise RequestError(
+            ErrorCode.SEARCH_UNAVAILABLE, "데이터베이스에 닿지 못해 검색하지 못했다"
+        ) from None
+'''
+new = '''
+        raise SearchUnavailable(
+            SearchUnavailableCause.QDRANT_UNREACHABLE, "데이터베이스에 닿지 못해 검색하지 못했다"
+        ) from None
+'''
+
+[[mutation]]
+name = "리랭커의 실패에 cause를 싣는다"
+tests = ["tests/server/test_admin_search.py", "-k", "리랭커의_실패"]
+expect = "red"
+expect_output = ["At index 0 diff: 'qdrant_unreachable' != '칸 없음'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "후보를 리랭크하지 못했다") from None'''
+new = '''raise SearchUnavailable(SearchUnavailableCause.QDRANT_UNREACHABLE, "후보를 리랭크하지 못했다") from None'''
+
+[[mutation]]
+name = "리랭커 없는 최소 점수에 cause를 싣는다"
+tests = ["tests/server/test_admin_search.py", "-k", "리랭커가_없는데"]
+expect = "red"
+expect_output = ["At index 0 diff: 'qdrant_unreachable' != '칸 없음'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+        raise RequestError(
+            ErrorCode.SEARCH_UNAVAILABLE,
+            "지식베이스에 최소 점수가 설정되어 있는데 리랭커가 없어 검색하지 못했다",
+'''
+new = '''
+        raise SearchUnavailable(
+            SearchUnavailableCause.QDRANT_UNREACHABLE,
+            "지식베이스에 최소 점수가 설정되어 있는데 리랭커가 없어 검색하지 못했다",
+'''
+
+[[mutation]]
+name = "색인 버전이 바뀌는 중에 cause를 싣는다"
+tests = ["tests/server/test_admin_search.py", "-k", "색인_버전이_바뀌는"]
+expect = "red"
+expect_output = ["At index 0 diff: 'qdrant_unreachable' != '칸 없음'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''
+                raise RequestError(
+                    ErrorCode.SEARCH_UNAVAILABLE, "색인 버전이 바뀌는 중이라 검색하지 못했다"
+                )
+'''
+new = '''
+                from rag_engine.domain.errors import SearchUnavailable, SearchUnavailableCause
+
+                raise SearchUnavailable(
+                    SearchUnavailableCause.QDRANT_UNREACHABLE,
+                    "색인 버전이 바뀌는 중이라 검색하지 못했다",
+                )
+'''
+
+[[mutation]]
+name = "화면이 모르는 까닭도 까닭으로 받는다"
+runner = "vitest"
+tests = ["SearchTestPage.test", "-t", "화면이 모르는 까닭"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 검색하지 못했습니다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/search/index.ts"
+old = '''  return typeof value === "string" && Object.hasOwn(CAUSES, value);'''
+new = '''  return typeof value === "string";'''

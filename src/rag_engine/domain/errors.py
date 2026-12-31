@@ -577,6 +577,26 @@ class RequestError(RagEngineError):
         super().__init__(code, message)
 
 
+class SearchUnavailableCause(StrEnum):
+    """검색 시험의 503 `search_unavailable`을 화면이 가르는 까닭(qdrant-search 명세 "관리 API").
+    `qdrant_refused`는 비밀 키가 다름, 자리가 없음, 그 밖의 거절을 묶는다. 그 밖의 까닭은 이 목록에
+    넣지 않는다."""
+
+    QDRANT_UNREACHABLE = "qdrant_unreachable"
+    QDRANT_REFUSED = "qdrant_refused"
+    SEARCH_COPY_FILLING = "search_copy_filling"
+    EMBEDDING_MODEL_CHANGED = "embedding_model_changed"
+
+
+class SearchUnavailable(RequestError):
+    """까닭을 가를 수 있는 `search_unavailable`. `cause`는 관리 API의 검색 시험 응답에만 실리고 MCP
+    도구의 오류에는 싣지 않는다(코드와 제목만 간다)."""
+
+    def __init__(self, cause: SearchUnavailableCause, message: str) -> None:
+        super().__init__(ErrorCode.SEARCH_UNAVAILABLE, message)
+        self.cause = cause
+
+
 class InvalidArgument(RequestError):
     """검색 입력의 칸 하나가 규칙에 어긋난다. 코드는 `invalid_argument`이고 MCP 도구 오류가 된다.
     `field`는 어긋난 입력 칸의 이름이라, 같은 유스케이스를 부르는 REST 경로(검색 시험)가 그 칸을
