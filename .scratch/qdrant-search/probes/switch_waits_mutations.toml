@@ -1,0 +1,182 @@
+# qdrant-search 티켓 14의 시험이 주요 조건을 잡는지 보는 변이 표. 전환 검사의 ③과 그것을 부르는 자리를
+# 하나씩 빼 본다. 색인 작업의 ⑦과 조각 없는 버전의 시험은 구현 전에도 초록이던 가드라 이 표로 본다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "전환 검사가 사본을 보지 않는다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["색인만 마친 뒤에 이미 바뀌었다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/version_switch.py"
+old = '''
+    if kept is None and not await transaction.index.is_copy_ready_to_switch(version.id):
+'''
+new = '''
+    if kept is None and version is None:
+'''
+
+[[mutation]]
+name = "조각이 없는 버전도 사본을 기다린다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["조각을 모두 지운 뒤에도 새 버전이 현재 버전이 아니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+    "SELECT NOT EXISTS (SELECT 1 FROM chunks WHERE index_version_id = :index_version_id)"
+'''
+new = '''
+    "SELECT false"
+'''
+
+[[mutation]]
+name = "표시를 지우는 자리가 전환 검사를 부르지 않는다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["반영 반복 뒤에도 새 버전이 현재 버전이 아니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reflect_marks.py"
+old = '''
+        since = await transaction.index.try_mark_copy_filled(mark.index_version_id, now)
+        if building is not None:
+            await check_version_switch(transaction, building)
+    return CopyReport(
+'''
+new = '''
+        since = await transaction.index.try_mark_copy_filled(mark.index_version_id, now)
+    return CopyReport(
+'''
+
+[[mutation]]
+name = "값이 잘못됨을 적는 자리가 전환 검사를 부르지 않는다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["값이 잘못됨을 적은 뒤에도 새 버전이 현재 버전이 아니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reflect_marks.py"
+old = '''
+            since = await transaction.index.try_mark_copy_filled(mark.index_version_id, now)
+        if building is not None:
+            await check_version_switch(transaction, building)
+        if reason in SHARED_REASONS:
+'''
+new = '''
+            since = await transaction.index.try_mark_copy_filled(mark.index_version_id, now)
+        if reason in SHARED_REASONS:
+'''
+
+[[mutation]]
+name = "컬렉션을 만든 자리가 전환 검사를 부르지 않는다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["컬렉션을 만든 뒤에도 새 버전이 현재 버전이 아니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/fill_copies.py"
+old = '''
+        since = await transaction.index.try_mark_copy_filled(version_id, now)
+        if building is not None:
+            await check_version_switch(transaction, building)
+'''
+new = '''
+        since = await transaction.index.try_mark_copy_filled(version_id, now)
+'''
+
+[[mutation]]
+name = "1분마다의 검사가 없다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["1분마다의 검사 뒤에도 새 버전이 현재 버전이 아니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/copy_cycle.py"
+old = '''
+        report += await guarded(_recheck(deps, stopping=stopping))
+'''
+new = '''
+        pass
+'''
+
+[[mutation]]
+name = "1분마다의 검사가 다 채웠는지를 보지 않는다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["다 채운 때가 비었다 (형식 1)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/copy_cycle.py"
+old = '''
+            since = await transaction.index.try_mark_copy_filled(version_id, now)
+'''
+new = '''
+            since = None
+'''
+
+[[mutation]]
+name = "값이 잘못된 표시를 빼지 않고 센다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["값이 잘못됨을 적은 뒤에도 새 버전이 현재 버전이 아니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+        f" AND NOT EXISTS ({marks} AND m.failure_code IS DISTINCT FROM :invalid)"
+'''
+new = '''
+        f" AND NOT EXISTS ({marks})"
+'''
+
+[[mutation]]
+name = "모든 문서의 값이 잘못돼도 따라온 것으로 본다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["모든 문서가 거절된 뒤에 이미 바뀌었다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+        f" AND (NOT EXISTS ({marks} AND m.failure_code = :invalid)"
+'''
+new = '''
+        f" AND (true"
+'''
+
+[[mutation]]
+name = "진행이 반영하지 못한 문서를 끝난 것으로 센다"
+tests = ["tests/app/test_switch_waits_for_copy.py"]
+expect = "red"
+expect_output = ["반영 전의 진행: 대기 0, 성공 2"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = '''
+    counts = await transaction.index.count_progress_states(version.id)
+'''
+new = '''
+    counts = await transaction.index.count_states(version.id)
+'''
+
+[[mutation]]
+name = "색인 작업의 표시 지우기가 전환 검사를 부르지 않는다"
+tests = ["tests/app/test_switch_waits_for_copy.py::test_색인_작업이_새_사본에_넣고_표시를_지우면_그_자리에서_바뀐다"]
+expect = "red"
+expect_output = ["색인 작업 뒤에도 새 버전이 현재 버전이 아니다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reflect_marks.py"
+old = '''
+        since = await transaction.index.try_mark_copy_filled(mark.index_version_id, now)
+        if building is not None:
+            await check_version_switch(transaction, building)
+    return CopyReport(
+'''
+new = '''
+        since = await transaction.index.try_mark_copy_filled(mark.index_version_id, now)
+    return CopyReport(
+'''

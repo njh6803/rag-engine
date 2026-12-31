@@ -12,6 +12,7 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import FailingRunner
 from tests.support.pipeline import BACKOFF_BASE_SECONDS, Pipeline
@@ -42,6 +43,9 @@ from rag_engine.domain.entities import (
 from rag_engine.domain.errors import ErrorCode, PermanentFailure
 from rag_engine.domain.ports import Embedder, EmbedderFor
 from rag_engine.worker.processing import process_job
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 EMBEDDINGS = "/v1/embeddings"
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
@@ -87,6 +91,7 @@ async def _run_queued(pipeline: Pipeline, embedder_for: EmbedderFor | None = Non
         ).scalar_one()
     for _ in range(queued):
         await process_job(pipeline.deps(embedder_for=embedder_for), await pipeline.claim())
+    await reflect(pipeline)
 
 
 async def _version(pipeline: Pipeline, version_id: UUID) -> IndexVersion:
@@ -237,6 +242,7 @@ async def test_모두_성공하면_실패의_수가_0이고_오류_코드가_없
     started = await start(pipeline)
 
     await index_all_queued(pipeline)
+    await reflect(pipeline)
 
     version = await _version(pipeline, started.index_version_id)
     assert _counts(_result(version)) == (ReindexOutcome.SWITCHED, 0, 0, None)
@@ -290,6 +296,7 @@ async def test_도중에_성공했다가_다시_수집해_실패한_문서는_�
     assert state.chunk_count > 0
 
     await process_job(pipeline.deps(embedder_for=_rejecting(pipeline, "출장")), held)
+    await reflect(pipeline)
 
     version = await _version(pipeline, started.index_version_id)
     assert version.status is IndexVersionStatus.CURRENT

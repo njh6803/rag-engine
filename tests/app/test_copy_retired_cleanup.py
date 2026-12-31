@@ -61,6 +61,7 @@ async def _retire_current(
     await set_chunk_tokens(pipeline, chunk_tokens)
     await _reindex(copy_world, cleaning or copy_world.qdrant)
     await index_all_queued(pipeline)
+    await copy_world.drain()
     retired = {version.id: version for version in await versions_of(pipeline)}[current.id]
     assert retired.status is IndexVersionStatus.RETIRED
     return retired, copy_id
@@ -259,6 +260,7 @@ async def test_재색인이_끝난_뒤_작업자가_옛_색인의_컬렉션을_�
     copy_id = await _copy_id(copy_world, old)
     await set_chunk_tokens(copy_world.pipeline, 64)
     await start(copy_world.pipeline)
+    await copy_world.drain()
 
     await copy_world.work()
 
