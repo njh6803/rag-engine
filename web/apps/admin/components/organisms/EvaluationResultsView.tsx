@@ -1,8 +1,8 @@
 // 평가 결과 탭의 본문(eval-screen 명세 "화면", 그려 둔 보드 eval, eval-m). 평가 세트와 지식베이스의 짝마다 한 줄이고, 최근에 끝난
-// 평가의 지표와 기준 실행과 견준 오르내림, 도는 평가의 진행이 선다. 좁은 폭에서는 같은 요소를 CSS 로 세로로 쌓고, 표의 뜻이
-// CSS 에 흔들리지 않게 역할(role)을 적는다. 서버 요청은 모르고 처리기로 받는다. 일정으로 돈 평가가 실패한 짝은 "최근 평가"에
-// 실패 배지와 그 회차의 때가 함께 선다(보드 eval-round-failed). 일정이 있는 짝은 "다음 일정" 칸에 다음 실행
-// 시각과 되풀이를 적는다. 작은 그래프는 뒤의 티켓(21)이 더한다.
+// 평가의 지표와 기준 실행과 견준 오르내림, 적중률@5의 흐름(작은 그래프, 티켓 21), 도는 평가의 진행이 선다. 좁은 폭에서는 같은
+// 요소를 CSS 로 세로로 쌓고, 표의 뜻이 CSS 에 흔들리지 않게 역할(role)을 적는다. 좁은 폭에는 작은 그래프가 없다(보드 eval-m).
+// 서버 요청은 모르고 처리기로 받는다. 일정으로 돈 평가가 실패한 짝은 "최근 평가"에 실패 배지와 그 회차의 때가 함께 선다
+// (보드 eval-round-failed). 일정이 있는 짝은 "다음 일정" 칸에 다음 실행 시각과 되풀이를 적는다.
 
 import { Progress } from "@rag-engine/ui";
 import Link from "next/link";
@@ -12,10 +12,12 @@ import type { EvaluationAttention } from "../../api/evaluations/schedules";
 import { pairHref } from "../../format/evaluationPairs";
 import { stageName } from "../../format/evaluationRuns";
 import { scheduleCadence } from "../../format/evaluationSchedules";
+import { hasTrend, sparklineText, trendSeries } from "../../format/evaluationTrend";
 import { count, monthDayTime } from "../../format/time";
 import { Delta } from "../molecules/Delta";
 import { ProgressTrack } from "../molecules/ProgressTrack";
 import { RunBadge } from "../molecules/RunBadge";
+import { TrendSparkline } from "../molecules/TrendChart";
 
 const HEAD = "h-row whitespace-nowrap px-3 text-small font-medium text-text-muted";
 const CELL = "wide:table-cell wide:px-3 wide:py-2 wide:align-top";
@@ -58,17 +60,69 @@ function Metric({
   );
 }
 
-function Recent({
+/** 적중률@5의 흐름 칸. 작은 그래프와, 기준이 없는 짝에서는 가장 최근의 결과를 기준으로 정하는 단추가 선다. */
+function Flow({
   pair,
-  failed,
   pending,
   onSetBaseline,
 }: {
   readonly pair: EvaluationPair;
-  /** 일정으로 돈 이 짝의 실패 항목. 없으면 undefined 다. */
-  readonly failed: EvaluationAttention | undefined;
   readonly pending: boolean;
   readonly onSetBaseline: (runId: string) => void;
+}) {
+  const { points, baseline } = trendSeries(pair.recent_runs, pair.baseline_stages, "hit_at_5");
+  const latest = pair.latest_run;
+  const startedAt = latest === null ? null : (latest.started_at ?? latest.finished_at);
+  const unset = latest === null || startedAt === null || pair.has_baseline ? null : latest;
+  const drawn = hasTrend(points);
+  // 좁은 폭에는 작은 그래프가 없어, 기준을 정하라는 말이 없는 짝의 칸은 통째로 감춘다.
+  return (
+    <td role="cell" className={`${unset === null ? "hidden" : "py-1"} ${CELL}`}>
+      <div className="flex flex-col gap-2 wide:items-start">
+        {drawn ? (
+          <div className="hidden wide:block">
+            <TrendSparkline
+              points={points}
+              baseline={baseline}
+              text={sparklineText(pair.evaluation_set_name, points, baseline)}
+            />
+          </div>
+        ) : null}
+        {unset === null || startedAt === null ? (
+          drawn ? null : (
+            <span className="font-mono text-mono text-text-muted">-</span>
+          )
+        ) : (
+          <span className="flex items-center justify-between gap-3 wide:flex-col wide:items-start wide:gap-1">
+            <span className="text-small text-text-muted">
+              <span className="wide:hidden">기준 실행</span>
+              <span className="hidden wide:inline">기준 실행이 없습니다</span>
+            </span>
+            <button
+              type="button"
+              disabled={pending}
+              aria-label={`${pair.evaluation_set_name}의 ${monthDayTime(startedAt)} 결과를 기준으로 정하기`}
+              onClick={() => {
+                onSetBaseline(unset.run_id);
+              }}
+              className="cursor-pointer whitespace-nowrap py-1 text-body text-accent hover:text-text focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:text-text-disabled"
+            >
+              기준으로 정하기
+            </button>
+          </span>
+        )}
+      </div>
+    </td>
+  );
+}
+
+function Recent({
+  pair,
+  failed,
+}: {
+  readonly pair: EvaluationPair;
+  /** 일정으로 돈 이 짝의 실패 항목. 없으면 undefined 다. */
+  readonly failed: EvaluationAttention | undefined;
 }) {
   const latest = pair.latest_run;
   const active = pair.active_run;
@@ -102,22 +156,6 @@ function Recent({
               {monthDayTime(failed.started_at ?? failed.requested_at)}
             </span>
           </Link>
-        )}
-        {latest === null || startedAt === null || pair.has_baseline ? null : (
-          <span className="flex flex-col items-start gap-1">
-            <span className="text-small text-text-muted">기준 실행이 없습니다</span>
-            <button
-              type="button"
-              disabled={pending}
-              aria-label={`${pair.evaluation_set_name}의 ${monthDayTime(startedAt)} 결과를 기준으로 정하기`}
-              onClick={() => {
-                onSetBaseline(latest.run_id);
-              }}
-              className="cursor-pointer whitespace-nowrap py-1 text-body text-accent hover:text-text focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:text-text-disabled"
-            >
-              기준으로 정하기
-            </button>
-          </span>
         )}
         {active === null ? null : (
           <Link
@@ -213,6 +251,9 @@ export function EvaluationResultsView({
                 MRR
               </th>
               <th role="columnheader" scope="col" className={`${HEAD} text-left`}>
+                적중률@5의 흐름
+              </th>
+              <th role="columnheader" scope="col" className={`${HEAD} text-left`}>
                 최근 평가
               </th>
               <th role="columnheader" scope="col" className={`${HEAD} text-left`}>
@@ -244,6 +285,7 @@ export function EvaluationResultsView({
                   </td>
                   <Metric label="적중률@5" value={latest?.hit_at_5} delta={delta?.hit_at_5} />
                   <Metric label="MRR" value={latest?.mrr} delta={delta?.mrr} />
+                  <Flow pair={pair} pending={pending} onSetBaseline={onSetBaseline} />
                   <Recent
                     pair={pair}
                     failed={failures.find(
@@ -252,8 +294,6 @@ export function EvaluationResultsView({
                         item.evaluation_set_id === pair.evaluation_set_id &&
                         item.knowledge_base_id === pair.knowledge_base_id,
                     )}
-                    pending={pending}
-                    onSetBaseline={onSetBaseline}
                   />
                   <NextSchedule pair={pair} />
                 </tr>
