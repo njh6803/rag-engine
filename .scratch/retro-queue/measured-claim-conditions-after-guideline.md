@@ -9,3 +9,5 @@
 `.claude/rules/tools.md`의 훅 목록에는 `hook_measure_word`의 줄이 없다(harness 티켓 cloud-session-setup-hook이 이 저장소에 없는 훅의 줄을 걷었다). 이 항목을 반영해 훅을 지으면 그 목록에 줄을 더한다.
 
 group-kb 18에서도 같은 사건이 한 번 있었다(56회차, 2026-12-29, 일지 2026-12-29-2248-18-reject-long-names-before-nfc.md). 나란히 열린 PR이 승인 줄 한 줄을 번갈아 고쳐 병합이 거듭 충돌해, 승인 줄 대신 여기에 적는다.
+
+harness wait-ci-names-review-limit에서도 한 번 있었다(59회차, 2026-12-30, 일지 2026-12-30-1309-wait-ci-names-review-limit.md. 시험 주석이 근거 없는 사건을 사실로 적어 셀프 리뷰가, 다른 저장소에서 잰 값을 출처 없이 적어 PR 직전 리뷰가 잡았다). 승인 줄 대신 여기에 적는다.
