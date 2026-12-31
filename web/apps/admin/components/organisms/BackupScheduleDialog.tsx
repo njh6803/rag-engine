@@ -15,6 +15,7 @@ import { Button, Switch, TextField } from "@rag-engine/ui";
 import { useState } from "react";
 import type { BackupScheduleItem } from "../../api/backups";
 import {
+  backupScheduleWords,
   fieldCountMessage,
   NAME_HELP,
   nameProblem,
@@ -185,7 +186,10 @@ export function BackupScheduleDialog({ schedule, actions, onClose }: BackupSched
           }}
           footer={
             <>
-              <SchedulePreviewPanel expression={expression} state={preview} />
+              <SchedulePreviewPanel
+                sentence={backupScheduleWords(expression).sentence}
+                state={preview}
+              />
               <ScheduleTimezoneNote />
             </>
           }

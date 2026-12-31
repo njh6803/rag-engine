@@ -1,24 +1,25 @@
 "use client";
 
 // 짝(평가 세트와 지식베이스) 하나의 화면(`/evaluations/pairs/{setId}/{knowledgeBaseId}`, eval-screen 명세 "화면", 티켓 16).
-// 평가 세트의 이름과 질의 수, 지식베이스의 이름은 세트를 읽어 얻는다. 기준 바꾸기, 취소, 삭제는 확인한 뒤에 보내고 짝과 실행을
-// 다시 읽는다. 비교로 고른 실행은 UUID 로 기억해, 다시 읽어 줄이 바뀌어도 고른 것이 남는다. 그래프에서 고른 지표는 주소의
-// `metric` 에 적어, 새로 고치거나 주소를 건네도 같은 지표가 보인다(티켓 21).
+// 짝(평가 세트와 지식베이스) 하나의 화면(`/evaluations/pairs/{setId}/{knowledgeBaseId}`, eval-screen 명세 "화면", 티켓 16).
+// 평가 세트의 이름과 질의 수, 지식베이스의 이름은 세트를 읽어 얻는다. 기준 바꾸기, 취소, 삭제, 일정은 확인한 뒤에 보내고 짝과
+// 실행과 "확인 필요"를 다시 읽는다. 떨어짐의 알림은 "확인 필요"의 항목에서 온다. 비교로 고른 실행은 UUID 로 기억해, 다시 읽어
+// 줄이 바뀌어도 고른 것이 남는다. 그래프에서 고른 지표는 주소의 `metric` 에 적어, 새로 고치거나 주소를 건네도 같은 지표가
+// 보인다(티켓 21).
 
 import Link from "next/link";
 import { useState } from "react";
 import { describeFailure, RequestFailure } from "../../api/failure";
 import { cancelEvaluation, type RunRow } from "../../api/evaluations/runs";
+import { type EvaluationSchedule, updateEvaluationSchedule } from "../../api/evaluations/schedules";
 import { isActiveRun } from "../../format/evaluationRuns";
 import { type TrendMetric, trendMetricOf } from "../../format/evaluationTrend";
 import { retentionSentence, runTime } from "../../format/evaluationPairs";
+import { dropAlert } from "../../format/evaluationSchedules";
 import { isUuidShape } from "../../format/groups";
 import { useEvaluationAction, useEvaluationSet } from "../../hooks/queries/evaluations";
-import {
-  usePairDetail,
-  usePairRuns,
-  useRetentionDays,
-} from "../../hooks/queries/evaluations/pairs";
+import { useEvaluationAttention } from "../../hooks/queries/evaluations/attention";
+import { usePairDetail, usePairOptions, usePairRuns } from "../../hooks/queries/evaluations/pairs";
 import { useBaselineSetting } from "../../hooks/queries/evaluations/results";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -27,13 +28,16 @@ import { EvaluationCancelDialog } from "../organisms/EvaluationCancelDialog";
 import { EvaluationPairView } from "../organisms/EvaluationPairView";
 import { AdminScreen } from "./AdminScreen";
 import { EvaluationRunRemove } from "./EvaluationRunRemove";
+import { EvaluationScheduleActions } from "./EvaluationScheduleActions";
 import { EvaluationStart, type StartPreset } from "./EvaluationStart";
 
 /** 지금 열려 있는 창. */
 type Overlay =
   | { readonly kind: "start"; readonly preset: StartPreset }
   | { readonly kind: "cancel"; readonly runId: string }
-  | { readonly kind: "delete"; readonly run: RunRow };
+  | { readonly kind: "delete"; readonly run: RunRow }
+  /** 창을 연 때의 일정. 만드는 창이면 null 이다. */
+  | { readonly kind: "schedule"; readonly schedule: EvaluationSchedule | null };
 
 function NotFound() {
   return (
@@ -66,13 +70,16 @@ function Content({
   const set = useEvaluationSet(setId);
   const pair = usePairDetail(setId, knowledgeBaseId);
   const runs = usePairRuns(setId, knowledgeBaseId);
-  const retentionDays = useRetentionDays();
+  const options = usePairOptions();
+  const attention = useEvaluationAttention();
   const reread = (): void => {
     pair.refresh();
     runs.refresh();
+    attention.refresh();
   };
   const baseline = useBaselineSetting(reread, reread);
   const action = useEvaluationAction();
+  const toggle = useEvaluationAction();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [selected, setSelected] = useState<readonly RunRow[]>([]);
   const [metric, setMetric] = useState<TrendMetric>(() =>
@@ -123,7 +130,30 @@ function Content({
     return pushedOut ? [picked] : [];
   });
   // 알림의 "읽은 때"는 실패한 그 읽기의 것이어야 한다.
-  const failed = [set, pair, runs].find((read) => read.failure !== null);
+  const failed = [set, pair, runs, attention, options].find((read) => read.failure !== null);
+  const schedule = pair.data.schedule;
+  const dropped = attention.data?.find(
+    (item) =>
+      item.kind === "drop" &&
+      item.evaluation_set_id === setId &&
+      item.knowledge_base_id === knowledgeBaseId,
+  );
+  const alert =
+    dropped === undefined
+      ? null
+      : dropAlert(dropped, { run: rows?.find((run) => run.id === dropped.run_id), schedule });
+  // 켜진 일정의 가장 최근 끝난 회차가 기준 실행과 함께 든 질의가 없으면 서버가 떨어짐을 가리지 않는다. 화면의 조건은 서버의
+  // 규칙을 어림한 것이다. 서버는 일정을 마지막으로 켠 때와 기준을 정한 때 뒤에 끝난 회차만 보는데 화면은 두 때를 받지 않아,
+  // 기준 실행이 끝난 때보다 뒤의 회차인지만 가린다. 그래서 서버가 보지 않는 회차를 두고 안내할 수 있다.
+  const scheduled =
+    schedule?.enabled === true
+      ? rows?.find((run) => run.status === "completed" && run.started_by.kind === "schedule")
+      : undefined;
+  const reference = pair.data.baseline;
+  const incomparable =
+    reference !== null &&
+    scheduled?.baseline_comparison?.common_query_count === 0 &&
+    (scheduled.finished_at ?? "") > (reference.finished_at ?? "");
   const cancelTarget =
     overlay?.kind === "cancel"
       ? pair.data.active_runs.find((run) => run.id === overlay.runId)
@@ -174,6 +204,33 @@ function Content({
         baseline={pair.data.baseline}
         active={pair.data.active_runs.filter((run) => isActiveRun(run.status))}
         baselinePending={baseline.pending}
+        drop={
+          alert === null || dropped === undefined || dropped.drop === null
+            ? null
+            : { ...alert, runId: dropped.run_id, baselineRunId: dropped.drop.baseline_run_id }
+        }
+        schedule={schedule}
+        incomparable={incomparable}
+        toggling={toggle.pending}
+        toggleFailure={toggle.failure}
+        onToggleSchedule={(enabled) => {
+          if (toggle.pending || schedule === null) {
+            return;
+          }
+          void toggle
+            .run(() => updateEvaluationSchedule(schedule.id, { enabled }))
+            .then(() => {
+              reread();
+            });
+        }}
+        onCreateSchedule={() => {
+          toggle.reset();
+          setOverlay({ kind: "schedule", schedule: null });
+        }}
+        onEditSchedule={() => {
+          toggle.reset();
+          setOverlay({ kind: "schedule", schedule });
+        }}
         onStart={() => {
           setOverlay({ kind: "start", preset: { setId, knowledgeBaseId } });
         }}
@@ -197,7 +254,11 @@ function Content({
                 : [...chosen, run],
             );
           },
-          retention: retentionDays === null ? null : retentionSentence(retentionDays),
+          retention:
+            options.data === undefined
+              ? null
+              : retentionSentence(options.data.retention_days, schedule),
+          droppedRunId: dropped?.run_id ?? null,
           onSetBaseline: setBaseline,
           onRestart: (run) => {
             setOverlay({
@@ -236,6 +297,21 @@ function Content({
           onClose={close}
         />
       ) : null}
+      {overlay?.kind === "schedule" ? (
+        <EvaluationScheduleActions
+          setId={setId}
+          setName={set.data.name}
+          queryCount={set.data.query_count}
+          knowledgeBaseId={knowledgeBaseId}
+          knowledgeBaseName={base.name}
+          schedule={overlay.schedule}
+          baseline={pair.data.baseline}
+          rerankerInstalled={options.data?.reranker_installed ?? null}
+          rerankerEnabled={base.reranker_enabled}
+          onChanged={reread}
+          onClose={close}
+        />
+      ) : null}
       {baseline.question === null ? null : (
         <EvaluationBaselineDialog
           from={baseline.question.from}
@@ -258,7 +334,7 @@ export function EvaluationPairPage(props: {
   const setId = props.setId.toLowerCase();
   const knowledgeBaseId = props.knowledgeBaseId.toLowerCase();
   return (
-    <AdminScreen current="evaluations">
+    <AdminScreen current="evaluations" attention="watch">
       {isUuidShape(setId) && isUuidShape(knowledgeBaseId) ? (
         <Content
           key={`${setId}/${knowledgeBaseId}`}

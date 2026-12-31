@@ -2,10 +2,11 @@
 
 // 대시보드(`/`, admin 명세 "화면", 그려 둔 보드 dash, dash-empty, dash-error, dash-m). 문서와 조각의 수, 수집 대기와 실패, 원천마다
 // 마지막 동기화, 현재 색인 버전, 최근 24시간의 검색 지연을 한 화면에 보인다. 집계와 원천 목록과 지식베이스 목록을 따로 읽고 모두
-// 30초마다 다시 읽는다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보이고, "새로 고침" 은 셋을 바로 다시 읽는다.
+// 30초마다 다시 읽는다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보이고, "새로 고침" 은 셋을 바로 다시 읽는다. 집계에는 평가의
+// "확인 필요"도 실려 와서, 틀은 목록을 따로 읽지 않고 이 화면이 알려 준 것으로 메뉴의 세모를 정한다.
 
 import { Button } from "@rag-engine/ui";
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import {
   useDashboardKnowledgeBases,
   useDashboardSources,
@@ -13,6 +14,7 @@ import {
   useReindexAction,
   useReingestFailedAction,
 } from "../../hooks/queries/dashboard";
+import { useAttentionReport } from "../../hooks/queries/evaluations/attention";
 import { clockOf } from "../../hooks/usePolledRead";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
@@ -39,6 +41,14 @@ const Content = memo(function Content({
     .sort((a, b) => a.failure.since.getTime() - b.failure.since.getTime())
     .at(0);
   const readAt = totals.readAt;
+  const reportAttention = useAttentionReport();
+  const flagged =
+    totals.data === undefined ? undefined : totals.data.evaluation_attention.length > 0;
+  useEffect(() => {
+    if (flagged !== undefined) {
+      reportAttention(flagged);
+    }
+  }, [flagged, reportAttention]);
 
   return (
     <>
@@ -91,7 +101,7 @@ const Content = memo(function Content({
 
 export function DashboardPage() {
   return (
-    <AdminScreen current="dashboard">
+    <AdminScreen current="dashboard" attention="reported">
       {(me) => <Content canManageBackups={me.tier === "system_admin"} />}
     </AdminScreen>
   );

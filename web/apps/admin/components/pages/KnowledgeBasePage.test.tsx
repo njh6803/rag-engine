@@ -834,6 +834,7 @@ describe("지식베이스 삭제", () => {
       ["지워지는 조각", "6,210개"],
       ["이 지식베이스를 가리키는 reader 토큰", "1개"],
       ["함께 삭제되는 평가 실행", "0건"],
+      ["함께 삭제되는 평가 일정", "0건"],
       ["현재 색인 버전", "3"],
     ]);
     expect(
@@ -865,6 +866,7 @@ describe("지식베이스 삭제", () => {
       reader_token_count: 4,
       current_index_version: null,
       groups: [],
+      evaluation_schedules_to_delete: { count: 1, schedule: "0 4 * * *" },
     });
 
     const dialog = await openDeleteDialog(user);
@@ -873,6 +875,7 @@ describe("지식베이스 삭제", () => {
       ["지워지는 조각", "7,001개"],
       ["이 지식베이스를 가리키는 reader 토큰", "4개"],
       ["함께 삭제되는 평가 실행", "0건"],
+      ["함께 삭제되는 평가 일정", "1건, 매일 04:00"],
       ["현재 색인 버전", "아직 없음"],
     ]);
     // 든 그룹이 없으면 괄호 없이 적는다.
