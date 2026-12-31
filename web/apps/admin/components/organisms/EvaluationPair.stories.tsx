@@ -1,14 +1,17 @@
 // 짝 하나의 화면 견본(보드 pair, pair-nobase, run-delete). 틀(AdminFrame) 안에서 그린다. 좁은 폭은 사진 비교가 창 폭을 줄여
 // 찍는다. 삭제 확인 창도 여기서 그린다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
-import type { RunRow } from "../../api/evaluations/runs";
+import { useState } from "react";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import type { EvaluationTrendRun, RunRow } from "../../api/evaluations/runs";
+import type { TrendMetric } from "../../format/evaluationTrend";
 import {
   aComparison,
   aDelta,
   aFinishedRun,
   aRun,
   aStage,
+  aTrendRun,
   atLocal,
 } from "../../testing/evaluationRuns";
 import { anEvaluationId } from "../../testing/ids";
@@ -87,14 +90,41 @@ const RUNNING = aRun("도는 것", {
   started_at: atLocal(12, 23, 9, 52),
 });
 
+/** 그래프에 드는 끝난 실행 하나. 값이 null 이면 그 상태로 끝나지 못한 것이다. */
+function point(
+  day: number,
+  value: number | null,
+  status: EvaluationTrendRun["status"] = "completed",
+  stage: "fused" | "rerank" = "rerank",
+): EvaluationTrendRun {
+  const measured = (of: "fused" | "rerank") => (stage === of ? value : null);
+  return aTrendRun(`흐름 ${String(day)}일`, {
+    at: atLocal(12, day, 4, 0),
+    status,
+    fused: stage === "rerank" && value !== null ? value - 0.06 : measured("fused"),
+    rerank: measured("rerank"),
+  });
+}
+
+/** 보드 pair 의 값 넷에 취소된 실행 하나를 더한 흐름. 그 자리가 비어 선이 끊긴다(명세: 값이 없는 실행). */
+const TREND: readonly EvaluationTrendRun[] = [
+  point(2, 0.901),
+  point(7, 0.904),
+  point(14, 0.908),
+  point(17, null, "cancelled"),
+  point(21, 0.915),
+];
+
 interface SceneProps {
   readonly rows: readonly RunRow[];
+  readonly trend?: readonly EvaluationTrendRun[];
   readonly baseline: RunRow | null;
   readonly active?: readonly RunRow[];
   readonly selected?: readonly RunRow[];
 }
 
-function Scene({ rows, baseline, active = [], selected = [] }: SceneProps) {
+function Scene({ rows, trend = TREND, baseline, active = [], selected = [] }: SceneProps) {
+  const [metric, setMetric] = useState<TrendMetric>("hit_at_5");
   return (
     <AdminFrame nav={<AdminNav current="evaluations" />} account={account}>
       <EvaluationPairView
@@ -107,6 +137,7 @@ function Scene({ rows, baseline, active = [], selected = [] }: SceneProps) {
         baselinePending={false}
         onStart={fn()}
         onCancel={fn()}
+        trend={{ runs: trend, metric, onMetric: setMetric }}
         runs={{
           rows,
           reading: false,
@@ -144,6 +175,120 @@ export const Default: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("table", { name: "지난 평가 실행" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "비교" })).toBeVisible();
+    const chart = canvas.getByRole("group", { name: /^사내 규정 질의의 적중률@5\./u });
+    // 기준의 점선과, 값이 없는 실행의 상태 이름이 그려진다.
+    await expect(chart.querySelector('line[stroke-dasharray="4 4"]')).not.toBeNull();
+    await expect(within(chart).getByText("취소됨")).toBeInTheDocument();
+  },
+};
+
+/** 지표를 바꾸면 그래프가 그 지표를 그린다. 누른 탭에 초점 테두리가 남아 사진으로 찍지 않는다. */
+export const MetricSwitched: Story = {
+  tags: ["judgment"],
+  render: () => <Scene rows={ROWS} baseline={BASELINE} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("tab", { name: "MRR" }));
+    const chart = canvas.getByRole("group", { name: /^사내 규정 질의의 MRR\./u });
+    await expect(within(chart).getByText("기준 0.781")).toBeInTheDocument();
+    // 점에 올리면 그 실행의 날짜와 값이 말풍선에 뜬다.
+    const surface = chart.querySelector(".recharts-surface");
+    if (surface === null) {
+      throw new Error("그래프가 그려지지 않았다");
+    }
+    const { left, top, height } = surface.getBoundingClientRect();
+    await userEvent.pointer({
+      target: surface,
+      coords: { clientX: left + 56, clientY: top + height / 2 },
+    });
+    await waitFor(() => expect(chart).toHaveTextContent("12-02 0.781"));
+  },
+};
+
+/** 키보드만으로 그래프의 값을 읽는다. 초점 테두리가 보이고 좌우 화살표가 실행을 옮긴다. 초점 모양이라 사진으로 찍지 않는다. */
+export const Keyboard: Story = {
+  tags: ["judgment"],
+  render: () => <Scene rows={ROWS} baseline={BASELINE} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chart = canvas.getByRole("group", { name: /^사내 규정 질의의 적중률@5\./u });
+    const surface = within(chart).getByRole("application");
+    canvas.getByRole("tab", { name: "적중률@5" }).focus();
+    // 그래프를 감싼 가로로 미는 영역이 먼저 초점을 받고, 한 번 더 누르면 그래프로 들어간다.
+    await userEvent.tab();
+    await userEvent.tab();
+    await expect(surface).toHaveFocus();
+    await expect(getComputedStyle(surface).outlineStyle).toBe("solid");
+    await waitFor(() => expect(chart).toHaveTextContent("12-02 0.901"));
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(chart).toHaveTextContent("12-07 0.904"));
+  },
+};
+
+/** 모든 실행이 1.000 이다. 기준과 이번의 이름표가 눈금의 맨 위에서 겹치지 않는다. */
+export const Perfect: Story = {
+  render: () => (
+    <Scene
+      rows={[FIRST, BASELINE]}
+      baseline={{
+        ...BASELINE,
+        metrics: { stages: { rerank: aStage(1, 1) }, styles: {}, tags: {}, untagged: {} },
+      }}
+      trend={[point(2, 1), point(7, 1), point(14, 1)]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const chart = within(canvasElement).getByRole("group");
+    await expect(within(chart).getByText("이번 1.000")).toBeInTheDocument();
+  },
+};
+
+/** 보드 pair-drop. 일정의 회차 하나가 시작하지 않았고 가장 최근의 값이 기준보다 떨어졌다. */
+export const Dropped: Story = {
+  render: () => (
+    <Scene
+      rows={ROWS}
+      baseline={{
+        ...BASELINE,
+        metrics: { stages: { fused: aStage(0.854, 0.712) }, styles: {}, tags: {}, untagged: {} },
+      }}
+      trend={[
+        point(16, 0.854, "completed", "fused"),
+        point(17, 0.866, "completed", "fused"),
+        point(18, 0.854, "completed", "fused"),
+        point(19, null, "not_started", "fused"),
+        point(20, 0.854, "completed", "fused"),
+        point(21, 0.854, "completed", "fused"),
+        point(22, 0.866, "completed", "fused"),
+        point(23, 0.805, "completed", "fused"),
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const chart = within(canvasElement).getByRole("group");
+    await expect(within(chart).getByText("시작하지 않음")).toBeInTheDocument();
+    await expect(within(chart).getByText("이번 0.805")).toBeInTheDocument();
+  },
+};
+
+/** 실행 30개. 점 사이가 좁아 날짜는 건너뛰어 적고 상태 이름은 눕혀 적는다. 값이 없는 실행이 이어진다. */
+export const Crowded: Story = {
+  render: () => (
+    <Scene
+      rows={[FIRST, BASELINE]}
+      baseline={BASELINE}
+      trend={Array.from({ length: 30 }, (_, index) => {
+        const day = index + 1;
+        if (day === 9 || day === 10) {
+          return point(day, null, "failed");
+        }
+        return day === 20 ? point(day, null, "not_started") : point(day, 0.88 + (day % 5) / 100);
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const chart = within(canvasElement).getByRole("group");
+    await expect(within(chart).getAllByText("실패")).toHaveLength(2);
   },
 };
 
@@ -161,6 +306,8 @@ export const WithoutBaseline: Story = {
         }),
       ]}
       baseline={null}
+      // 끝난 평가가 하나뿐이라 흐름을 그리지 않는다.
+      trend={[point(14, null, "failed"), point(15, 0.883)]}
       active={[
         aRun("대기", {
           status: "queued",
@@ -172,6 +319,7 @@ export const WithoutBaseline: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("기준 실행이 없습니다")).toBeVisible();
+    await expect(within(canvasElement).queryByRole("heading", { name: "지표의 흐름" })).toBeNull();
   },
 };
 
@@ -180,7 +328,7 @@ export const WithoutBaseline: Story = {
  * 창에 다 들어오게 줄을 둘만 둔다. 좁은 폭의 사진은 같은 까닭으로 메뉴가 닫힌 모습이고, 메뉴가 열려 보이는지는 시험이 본다.
  */
 export const RowMenu: Story = {
-  render: () => <Scene rows={[FIRST, BASELINE]} baseline={BASELINE} />,
+  render: () => <Scene rows={[FIRST, BASELINE]} trend={[]} baseline={BASELINE} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const trigger = canvas.getByRole("button", { name: "12-21 03:00 실행의 동작" });

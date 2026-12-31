@@ -6,6 +6,7 @@ import type {
   EvaluationPair,
   EvaluationPairDetail,
   EvaluationRun,
+  EvaluationTrendRun,
   RankedQuery,
   RunHit,
   RunQuery,
@@ -240,6 +241,8 @@ export function aPair(
     latest_run: aLatestRun(`${set} 최근`),
     active_run: null,
     schedule: null,
+    recent_runs: [],
+    baseline_stages: null,
     ...overrides,
   };
 }
@@ -272,6 +275,7 @@ export function aPairDetail(
     last_duration_seconds_without_rerank: null,
     last_duration_seconds_with_rerank: null,
     schedule: null,
+    recent_runs: [],
     ...overrides,
   };
 }
@@ -403,5 +407,36 @@ export function aComparisonResult(overrides: Partial<Comparison> = {}): Comparis
       unchanged: group(232),
     },
     ...overrides,
+  };
+}
+
+/**
+ * 그래프에 드는 실행 하나. `fused` 와 `rerank` 는 그 단계의 적중률@5이고 MRR 은 0.12 낮다. null 이면 그 단계가 없다. 상태를
+ * 덮어 값이 없는 실행을 만들면 두 값을 null 로 준다.
+ */
+export function aTrendRun(
+  name: string,
+  {
+    at = atLocal(12, 21, 3, 0),
+    fused = 0.856,
+    rerank = 0.915,
+    status = "completed",
+  }: {
+    readonly at?: string;
+    readonly fused?: number | null;
+    readonly rerank?: number | null;
+    readonly status?: EvaluationTrendRun["status"];
+  } = {},
+): EvaluationTrendRun {
+  return {
+    run_id: anEvaluationId("run", name),
+    status,
+    rerank: rerank !== null,
+    requested_at: at,
+    started_at: status === "not_started" ? null : at,
+    stages: {
+      ...(fused === null ? {} : { fused: aStage(fused, fused - 0.12) }),
+      ...(rerank === null ? {} : { rerank: aStage(rerank, rerank - 0.12) }),
+    },
   };
 }

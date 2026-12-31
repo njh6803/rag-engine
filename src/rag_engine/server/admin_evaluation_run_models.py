@@ -94,7 +94,7 @@ class StageMetricsResponse(BaseModel):
         return StageMetricsResponse.model_validate(asdict(metrics))
 
 
-def _stages(stages: Mapping[str, StageMetrics]) -> dict[str, StageMetricsResponse]:
+def stage_responses(stages: Mapping[str, StageMetrics]) -> dict[str, StageMetricsResponse]:
     return {stage: StageMetricsResponse.of(metrics) for stage, metrics in stages.items()}
 
 
@@ -264,10 +264,10 @@ class EvaluationRunResponse(BaseModel):
             metrics=None
             if metrics is None
             else RunMetricsResponse(
-                stages=_stages(metrics.stages),
-                styles={style: _stages(found) for style, found in metrics.styles.items()},
-                tags={tag: _stages(found) for tag, found in metrics.tags.items()},
-                untagged=_stages(metrics.untagged),
+                stages=stage_responses(metrics.stages),
+                styles={style: stage_responses(found) for style, found in metrics.styles.items()},
+                tags={tag: stage_responses(found) for tag, found in metrics.tags.items()},
+                untagged=stage_responses(metrics.untagged),
             ),
             is_baseline=run.is_baseline,
             baseline_comparison=None

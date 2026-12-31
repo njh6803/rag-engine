@@ -5,7 +5,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi } from "vitest";
-import type { EvaluationRun } from "../../api/evaluations/runs";
+import type { EvaluationRun, EvaluationTrendRun } from "../../api/evaluations/runs";
 import { SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
 import { serveEvaluationRuns } from "../../testing/evaluationRunServer";
 import {
@@ -14,6 +14,7 @@ import {
   aFinishedRun,
   aPairDetail,
   aRun,
+  aTrendRun,
   atLocal,
 } from "../../testing/evaluationRuns";
 import { serveEvaluations } from "../../testing/evaluationServer";
@@ -87,9 +88,16 @@ interface Scene {
   readonly baseline?: EvaluationRun | null;
   readonly active?: readonly EvaluationRun[];
   readonly retentionDays?: number;
+  readonly trend?: readonly EvaluationTrendRun[];
 }
 
-function open({ runs = ALL, baseline = BASELINE, active = [], retentionDays = 90 }: Scene = {}) {
+function open({
+  runs = ALL,
+  baseline = BASELINE,
+  active = [],
+  retentionDays = 90,
+  trend = [],
+}: Scene = {}) {
   signedIn();
   serveEvaluations([SET]);
   const server = serveEvaluationRuns({
@@ -101,6 +109,7 @@ function open({ runs = ALL, baseline = BASELINE, active = [], retentionDays = 90
         knowledge_base_id: BASE_ID,
         baseline,
         active_runs: [...active],
+        recent_runs: [...trend],
       }),
     ],
   });
@@ -496,5 +505,72 @@ describe("없는 짝", () => {
     renderPage(<EvaluationPairPage setId="이름" knowledgeBaseId={BASE_ID} />);
 
     expect(await screen.findByRole("heading", { name: "평가 짝을 찾을 수 없습니다" })).toBeTruthy();
+  });
+});
+
+describe("지표의 흐름", () => {
+  const TREND = [
+    aTrendRun("첫째", { at: atLocal(12, 2, 3, 0), rerank: 0.901 }),
+    aTrendRun("둘째", { at: atLocal(12, 7, 3, 0), rerank: 0.915 }),
+  ];
+  const chart = (name: RegExp) => screen.findByRole("group", { name });
+
+  test("짝의 응답에 든 실행을 그리고 단계와 기준의 말을 적는다", async () => {
+    open({ trend: TREND });
+
+    const found = await chart(/^사내 규정 질의의 적중률@5\./u);
+    expect(found.getAttribute("aria-label")).toBe(
+      "사내 규정 질의의 적중률@5. 12-02 0.901, 12-07 0.915. 기준 0.915",
+    );
+    expect(screen.getByText("리랭크 뒤 단계의 값입니다. 점선은 기준 실행입니다.")).toBeTruthy();
+  });
+
+  test("지표를 고르면 주소에 적고 그 지표를 그린다. 적중률@5로 돌아오면 지운다", async () => {
+    open({ trend: TREND });
+    const user = userEvent.setup();
+    await chart(/의 적중률@5\./u);
+
+    await user.click(screen.getByRole("tab", { name: "MRR" }));
+
+    await chart(/^사내 규정 질의의 MRR\./u);
+    expect(new URL(location.href).searchParams.get("metric")).toBe("mrr");
+    await user.click(screen.getByRole("tab", { name: "적중률@5" }));
+    expect(new URL(location.href).searchParams.has("metric")).toBe(false);
+  });
+
+  test("주소에 적은 지표로 연다", async () => {
+    history.replaceState(null, "", "/?metric=recall");
+    open({ trend: TREND });
+
+    await chart(/^사내 규정 질의의 재현율@10\./u);
+    expect(screen.getByRole("tab", { name: "재현율@10" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  test("기준이 그 단계를 재지 않았으면 점선이 없다는 것을 적는다", async () => {
+    const fusedOnly = aFinishedRun({ is_baseline: true, rerank: false });
+    open({ trend: TREND, baseline: fusedOnly });
+
+    await chart(/의 적중률@5\./u);
+    expect(
+      screen.getByText(
+        "리랭크 뒤 단계의 값입니다. 기준 실행은 이 단계를 재지 않아 점선이 없습니다.",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("기준이 없으면 기준의 말이 없다", async () => {
+    open({ trend: TREND, baseline: null });
+
+    await chart(/의 적중률@5\./u);
+    expect(screen.getByText("리랭크 뒤 단계의 값입니다.")).toBeTruthy();
+  });
+
+  test("값이 하나뿐이면 흐름을 그리지 않는다", async () => {
+    open({ trend: [TREND[0] ?? aTrendRun("없음")] });
+    await table();
+
+    expect(screen.queryByRole("heading", { name: "지표의 흐름" })).toBeNull();
   });
 });

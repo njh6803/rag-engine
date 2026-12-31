@@ -11,6 +11,8 @@ import { adminClient } from "../session";
 export type EvaluationPair = components["schemas"]["EvaluationPairSummaryResponse"];
 /** 짝 하나. 도는 평가와 잰 곳마다의 지난 걸린 시간을 싣는다. */
 export type EvaluationPairDetail = components["schemas"]["EvaluationPairResponse"];
+/** 지표의 흐름 그래프에 드는 끝난 실행 하나(대기 중과 평가 중이 아닌 것). 짝과 짝 목록의 줄이 싣는다. */
+export type EvaluationTrendRun = components["schemas"]["EvaluationTrendRunResponse"];
 /** 평가 실행 하나. */
 export type EvaluationRun = components["schemas"]["EvaluationRunDetailResponse"];
 export type RunStatus = components["schemas"]["RunStatus"];

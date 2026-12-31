@@ -3216,6 +3216,11 @@ export interface components {
       last_duration_seconds_with_rerank: number | null;
       /** @description 일정이 없으면 null */
       schedule: components["schemas"]["EvaluationScheduleResponse"] | null;
+      /**
+       * Recent Runs
+       * @description 지표의 흐름 그래프에 드는 가장 최근의 끝난 실행 30건까지. 요청한 차례다(오래된 것이 앞)
+       */
+      recent_runs: components["schemas"]["EvaluationTrendRunResponse"][];
     };
     /**
      * EvaluationPairSummaryResponse
@@ -3258,6 +3263,18 @@ export interface components {
       active_run: components["schemas"]["EvaluationPairActiveRunResponse"] | null;
       /** @description 일정이 없으면 null */
       schedule: components["schemas"]["EvaluationScheduleResponse"] | null;
+      /**
+       * Recent Runs
+       * @description 첫 화면의 작은 그래프에 드는 가장 최근의 끝난 실행 12건까지. 요청한 차례다(오래된 것이 앞)
+       */
+      recent_runs: components["schemas"]["EvaluationTrendRunResponse"][];
+      /**
+       * Baseline Stages
+       * @description 기준 실행의 단계별 지표. 기준이 없으면 null
+       */
+      baseline_stages: {
+        [key: string]: components["schemas"]["StageMetricsResponse"];
+      } | null;
     };
     /** EvaluationQueryListResponse */
     EvaluationQueryListResponse: {
@@ -3918,6 +3935,33 @@ export interface components {
        * @description 기대 근거가 지금 문서와 맞지 않아 확인이 필요한 질의의 수
        */
       needs_check_count: number;
+    };
+    /**
+     * EvaluationTrendRunResponse
+     * @description 지표의 흐름 그래프에 드는 실행 하나. 대기 중이거나 도는 실행은 들지 않는다.
+     */
+    EvaluationTrendRunResponse: {
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      status: components["schemas"]["RunStatus"];
+      /**
+       * Rerank
+       * @description 리랭크까지 잰 실행인지
+       */
+      rerank: boolean;
+      requested_at: components["schemas"]["UtcTime"];
+      /** @description 시작하지 않았으면 null */
+      started_at: components["schemas"]["UtcTime"] | null;
+      /**
+       * Stages
+       * @description 끝까지 돈 실행의 단계별 지표. 그 밖의 상태거나 평가할 수 있는 질의가 없었으면 비어 있다
+       */
+      stages: {
+        [key: string]: components["schemas"]["StageMetricsResponse"];
+      };
     };
     /**
      * EvidenceKind

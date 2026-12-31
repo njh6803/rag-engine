@@ -13,6 +13,8 @@ import {
   aPair,
   aPairDetail,
   aRun,
+  aStage,
+  aTrendRun,
   atLocal,
 } from "../../testing/evaluationRuns";
 import { serveEvaluations, type EvaluationScene } from "../../testing/evaluationServer";
@@ -492,5 +494,61 @@ describe("짝의 화면", () => {
     expect(link.getAttribute("href")).toBe(
       `/evaluations/pairs/${pair.evaluation_set_id}/${pair.knowledge_base_id}`,
     );
+  });
+});
+
+describe("적중률@5의 흐름", () => {
+  const trend = (values: readonly number[]) =>
+    values.map((value, index) =>
+      aTrendRun(`흐름 ${String(index)}`, { at: atLocal(12, 15 + index, 4, 0), rerank: value }),
+    );
+  const drawn = aPair(
+    {
+      has_baseline: true,
+      baseline_stages: { rerank: aStage(0.854, 0.7) },
+      recent_runs: trend([0.866, 0.805]),
+    },
+    { set: "영업 문의 질의", knowledgeBase: "영업 지원", queries: 84 },
+  );
+
+  test("짝의 줄에 작은 그래프를 그리고 기준에서 어떻게 됐는지 읽어 준다", async () => {
+    const asked: string[] = [];
+    const note = ({ request }: { readonly request: Request }): void => {
+      asked.push(new URL(request.url).pathname);
+    };
+    network.events.on("request:start", note);
+    open({ pairs: [drawn] });
+
+    const row = within(await table()).getByRole("row", { name: /영업 문의 질의/u });
+    expect(within(row).getByRole("img").getAttribute("aria-label")).toBe(
+      "영업 문의 질의의 적중률@5. 기준 0.854에서 최근(12-16) 0.805로 내려갔습니다",
+    );
+    // 줄마다 요청을 더 보내지 않는다.
+    network.events.removeListener("request:start", note);
+    const perRow = asked.filter((path) => /\/evaluation-(runs|pairs\/)/u.test(path));
+    expect([asked.length > 0, perRow]).toEqual([true, []]);
+  });
+
+  test("기준이 없는 짝은 흐름 칸에 단추가 서고, 값이 둘이면 작은 그래프도 선다", async () => {
+    open({
+      pairs: [
+        aPair({ recent_runs: trend([0.8, 0.883]) }),
+        aPair({}, { set: "영업 문의 질의", knowledgeBase: "영업 지원", queries: 84 }),
+      ],
+    });
+
+    const [withTrend, without] = within(await table())
+      .getAllByRole("row")
+      .slice(1);
+    const cell = (row: HTMLElement | undefined) => {
+      if (row === undefined) {
+        throw new Error("줄이 없다");
+      }
+      return within(row).getAllByRole("cell")[3] ?? row;
+    };
+    expect(within(cell(withTrend)).getByRole("img")).toBeTruthy();
+    expect(within(cell(withTrend)).getByRole("button").textContent).toBe("기준으로 정하기");
+    expect(within(cell(without)).queryByRole("img")).toBeNull();
+    expect(within(cell(without)).getByRole("button").textContent).toBe("기준으로 정하기");
   });
 });

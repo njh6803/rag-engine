@@ -4,8 +4,9 @@
 하나의 읽기는 둘 다 없는 조합에도 답한다. 평가를 시작하는 창이 처음 고른 짝에도 묻기 때문이다.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from typing import Final
 from uuid import UUID
 
 from rag_engine.app.evaluation_comparison import (
@@ -17,10 +18,21 @@ from rag_engine.app.evaluation_comparison import (
 )
 from rag_engine.app.evaluation_runs import KNOWLEDGE_BASE_NOT_FOUND, SET_NOT_FOUND
 from rag_engine.domain.errors import ErrorCode, RequestError
-from rag_engine.domain.evaluation_runs import EvaluationRun, RerankScope, RunPair, RunStatus
+from rag_engine.domain.evaluation_runs import (
+    EvaluationRun,
+    RerankScope,
+    RunPair,
+    RunStatus,
+    TrendRun,
+)
 from rag_engine.domain.evaluation_schedules import EvaluationSchedule
 from rag_engine.domain.evaluation_scores import StageMetrics
 from rag_engine.domain.ports import UnitOfWork
+
+# 지표의 흐름 그래프에 드는 실행의 수. 짝 화면의 그래프와 첫 화면의 작은 그래프다(eval-screen 명세
+# "짝과 일정").
+PAIR_TREND_RUNS: Final = 30
+LIST_TREND_RUNS: Final = 12
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,18 +49,23 @@ class LatestRun:
 @dataclass(frozen=True, slots=True)
 class PairSummary(RunPair):
     """짝 목록의 줄. `latest`는 가장 최근에 끝까지 돈 실행이고 `active`는 지금 도는 평가, 도는 것이
-    없으면 가장 먼저 기다리는 평가다. `schedule`은 그 짝의 일정이다."""
+    없으면 가장 먼저 기다리는 평가다. `schedule`은 그 짝의 일정이다. `trend`는 첫 화면의 작은
+    그래프에 드는 끝난 실행이고 `baseline_stages`는 기준 실행의 단계별 지표다. 기준이 없으면
+    비어 있다."""
 
     has_baseline: bool
     latest: LatestRun | None
     active: EvaluationRun | None
     schedule: EvaluationSchedule | None
+    trend: tuple[TrendRun, ...]
+    baseline_stages: Mapping[str, StageMetrics] | None
 
 
 @dataclass(frozen=True, slots=True)
 class PairDetail:
     """짝 하나. `active`는 대기 중이거나 도는 평가이고 걸린 시간은 끝까지 돈 가장 최근 실행의
-    것이다(초). 그런 실행이 없으면 비어 있다."""
+    것이다(초). 그런 실행이 없으면 비어 있다. `trend`는 지표의 흐름 그래프에 드는 끝난
+    실행이다."""
 
     eval_set_id: UUID
     knowledge_base_id: UUID
@@ -57,6 +74,7 @@ class PairDetail:
     seconds_without_rerank: int | None
     seconds_with_rerank: int | None
     schedule: EvaluationSchedule | None
+    trend: tuple[TrendRun, ...]
 
 
 async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
@@ -67,7 +85,10 @@ async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
         pairs = await runs.list_pairs()
         keys = [(pair.eval_set_id, pair.knowledge_base_id) for pair in pairs]
         baselines = await runs.list_baselines(keys)
-        with_baseline = {pair_of(run) for run in baselines}
+        by_pair = {pair_of(run): run for run in baselines}
+        trends: dict[tuple[UUID, UUID], list[TrendRun]] = {}
+        for point in await runs.list_trend_runs(keys, LIST_TREND_RUNS):
+            trends.setdefault((point.eval_set_id, point.knowledge_base_id), []).append(point)
         latest = {pair_of(run): run for run in await runs.list_latest_completed(keys)}
         active: dict[tuple[UUID, UUID], EvaluationRun] = {}
         # 도는 평가를 앞에, 그다음은 요청한 차례로 놓고 짝마다 첫 것을 고른다.
@@ -89,13 +110,22 @@ async def list_evaluation_pairs(unit_of_work: UnitOfWork) -> list[PairSummary]:
         summaries.append(
             PairSummary(
                 **asdict(pair),
-                has_baseline=key in with_baseline,
+                has_baseline=key in by_pair,
                 latest=None if newest is None else _latest(newest, comparisons.get(newest.id)),
                 active=active.get(key),
                 schedule=schedules.get(key),
+                trend=tuple(trends.get(key, ())),
+                baseline_stages=_stages_of(by_pair.get(key)),
             )
         )
     return summaries
+
+
+def _stages_of(baseline: EvaluationRun | None) -> Mapping[str, StageMetrics] | None:
+    """기준 실행의 단계별 지표. 기준이 없으면 비운다."""
+    if baseline is None:
+        return None
+    return {} if baseline.metrics is None else baseline.metrics.stages
 
 
 def _latest(run: EvaluationRun, comparison: BaselineComparison | None) -> LatestRun:
@@ -120,6 +150,7 @@ async def get_evaluation_pair(
         without = await runs.list_latest_completed(key, scope=RerankScope.WITHOUT_RERANK)
         reranked = await runs.list_latest_completed(key, scope=RerankScope.WITH_RERANK)
         schedules = await transaction.evaluation_schedules.list_for_pairs(key)
+        trend = await runs.list_trend_runs(key, PAIR_TREND_RUNS)
     return PairDetail(
         eval_set_id=set_id,
         knowledge_base_id=knowledge_base_id,
@@ -128,6 +159,7 @@ async def get_evaluation_pair(
         seconds_without_rerank=_seconds(without),
         seconds_with_rerank=_seconds(reranked),
         schedule=schedules[0] if schedules else None,
+        trend=tuple(trend),
     )
 
 
