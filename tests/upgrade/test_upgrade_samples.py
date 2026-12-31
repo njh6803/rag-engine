@@ -5,8 +5,9 @@
 저장소에 놓은 뒤 `migrate`를 돌린다. 보는 것은 넷이다. `migrate`가 끝나는 것, `migrate`가
 지식베이스마다 찍는 한 줄이 견본에 적어 둔 기대와 같은 것, 정해 둔 질의에 정해 둔 조각이 나오는 것,
 지식베이스의 `reindex_reasons`가 견본에 적어 둔 기대와 같은 것이다. 보관한 원본이 지금 코드의 파일
-저장소에서 읽히는 것도 본다. 임베딩 서버는 쓰지 않는다. 질의 파일에 적힌 벡터를 돌려주는 가짜를
-끼운다.
+저장소에서 읽히는 것도 본다. 검색은 Qdrant의 사본을 읽으므로, 질의 앞에서 반영 반복을 밀린 것이 없을
+때까지 돌린다(qdrant-search 18). 임베딩 서버는 쓰지 않는다. 질의 파일에 적힌 벡터를 돌려주는 가짜를
+끼우고, 사본을 채우는 동안 임베딩 서버로 요청이 가지 않는 것도 본다.
 
 진짜 백업 파일인 견본(백업 명령이 있는 릴리스부터)을 복원 명령으로 넣는 갈래는 그런 견본을 처음
 더하는 PR이 함께 짓는다. 이 티켓에는 그런 견본이 없어 그 갈래를 시험할 길이 없다(원칙 I).
@@ -20,6 +21,8 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from tests.support.copy_world import drain_database, drop_database_collections
+from tests.support.local_services import answering, serve
 from tests.support.upgrade_samples import (
     ExpectationsFile,
     QueriesFile,
@@ -34,8 +37,10 @@ from tests.support.upgrade_samples import (
 from rag_engine.adapters.blob_store import LocalBlobStore
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.postgres.bootstrap import read_reindex_reasons
+from rag_engine.adapters.postgres.database_url import database_name
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
+from rag_engine.adapters.qdrant import QdrantSearchCopy
 from rag_engine.adapters.settings import Settings
 from rag_engine.app.search import SearchDeps, SearchRequest, search_documents
 from rag_engine.main import main
@@ -194,16 +199,34 @@ def test_색인_버전의_지식베이스_칸은_비울_수_있게_되고_주인
     assert owned == total, f"올라온 뒤에 주인 없는 버전이 생겼다({total - owned}개)"
 
 
-async def test_정해_둔_질의에_정해_둔_조각이_차례대로_나온다(migrated: MigratedSample) -> None:
+async def _fill_copies(database_url: str, qdrant_url: str, qdrant_api_key: str) -> None:
+    """반영 반복을 밀린 것이 없을 때까지 돌린다. 색인 버전이 적은 임베딩 끝점은 받은 요청을 세는
+    서버로 바꿔 두고, 채우는 동안 한 번도 불리지 않는지 본다."""
+    async with serve(answering("500 Internal Server Error")) as (port, seen):
+        with psycopg.connect(database_url, autocommit=True) as connection:
+            connection.execute(
+                "UPDATE index_versions SET embedding_endpoint = %s", [f"http://127.0.0.1:{port}"]
+            )
+        await drain_database(database_url, qdrant_url, qdrant_api_key)
+
+    assert seen.requests == []
+
+
+async def test_정해_둔_질의에_정해_둔_조각이_차례대로_나온다(
+    migrated: MigratedSample, qdrant_url: str, qdrant_api_key: str
+) -> None:
     assert migrated.queries.queries, "견본에 질의가 하나도 없다"
     embedder = VectorEmbedder(migrated.queries)
     engine = create_engine(migrated.database_url)
+    search_copy = QdrantSearchCopy(qdrant_url, qdrant_api_key, database_name(migrated.database_url))
     try:
+        await _fill_copies(migrated.database_url, qdrant_url, qdrant_api_key)
         deps = SearchDeps(
             unit_of_work=PostgresUnitOfWork(engine),
             embedder_for=lambda _version: embedder,
             reranker_for=lambda _knowledge_base: None,
             tokenize_keywords=tokenize_keywords,
+            search_copy=search_copy,
             candidates=50,
             max_top_k=50,
             timeout_seconds=30.0,
@@ -226,7 +249,9 @@ async def test_정해_둔_질의에_정해_둔_조각이_차례대로_나온다(
                 query.text
             )
     finally:
+        await search_copy.aclose()
         await engine.dispose()
+        drop_database_collections(migrated.database_url, qdrant_url, qdrant_api_key)
 
 
 async def test_보관한_원본이_지금_코드의_파일_저장소에서_읽힌다(migrated: MigratedSample) -> None:

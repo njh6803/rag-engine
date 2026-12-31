@@ -3,10 +3,13 @@
 입력을 검증한 뒤(빈 질의와 범위 밖 `top_k`는 `invalid_argument`) 아래를 `RAG_SEARCH_TIMEOUT_SECONDS`
 안에서 한다. 지식베이스를 고르고(없거나 토큰 범위 밖이면 `knowledge_base_not_found`), 현재 버전이
 없으면 빈 결과를 낸다. 있으면 질의를 현재 버전에 적힌 끝점·모델·차원으로 임베딩하고 키워드 토큰을
-뽑아, SQL 하나로 필터(그룹, 갱신일 기간)를 단 벡터와 키워드 후보를 모아 RRF로 합친다. 같은 문장이
-읽은 버전이 그사이 전환되어 더는 현재 버전이 아니면 결과를 버리고 처음부터 한 번 다시 하고, 다시
-해도 아니면 `search_unavailable`이다. 지식베이스에 리랭커가 있으면 후보 전부를 리랭크해 점수 순으로
-바꾸고, 리랭커가 실패해도 RRF로 대신하지 않고 `search_unavailable`이다. 시간 제한을 넘겨도 같다.
+뽑아, 검색 사본(Qdrant)에서 필터(그룹, 갱신일 기간)를 단 벡터와 키워드 후보를 받고 조각 표에서
+확인해 RRF로 합친다(`find_candidates.py`). 읽은 버전이 그사이 전환되어 더는 현재 버전이 아니면
+결과를 버리고 처음부터 한 번 다시 하고, 다시 해도 아니면 `search_unavailable`이다. 사본에 물을 수
+없으면
+(Qdrant에 닿지 못하거나 거절하거나 사본을 채우는 중이면) 빈 결과가 아니라 `search_unavailable`이고,
+까닭마다의 글을 든다. 지식베이스에 리랭커가 있으면 후보 전부를 리랭크해 점수 순으로 바꾸고, 리랭커가
+실패해도 RRF로 대신하지 않고 `search_unavailable`이다. 시간 제한을 넘겨도 같다.
 
 최소 점수(ADR 0017)는 리랭크 점수가 그 값보다 낮은 조각을 `top_k`로 자르기 앞에서 뺀다(같은 점수는
 남는다). 요청 인자가 있으면 그 값이, 없으면 지식베이스의 기본값이, 둘 다 없으면 거르지 않는다. 0
@@ -28,8 +31,10 @@ from enum import Enum
 from typing import Final
 from uuid import UUID
 
+from rag_engine.app.find_candidates import CopyUnavailable, FindDeps, find_in_current_version
 from rag_engine.app.scope import is_in_scope
 from rag_engine.domain.entities import (
+    CandidateScan,
     IndexVersion,
     KnowledgeBase,
     SearchFilter,
@@ -51,6 +56,7 @@ from rag_engine.domain.ports import (
     KeywordTokenizer,
     Reranker,
     RerankerFor,
+    SearchCopy,
     SearchTimingStore,
     UnitOfWork,
 )
@@ -58,8 +64,6 @@ from rag_engine.domain.ports import (
 logger = logging.getLogger(__name__)
 
 _MS_PER_SECOND = 1000.0
-# 버전이 전환되어 결과를 버린 뒤 다시 하는 횟수. 한 번 다시 하고도 아니면 `search_unavailable`이다.
-_REDO_LIMIT = 1
 # 걸린 시간을 적는 쓰기를 기다리는 한도(명세 "검색에 걸린 시간의 표").
 _TIMING_WRITE_TIMEOUT_SECONDS: Final = 1.0
 # 끝나지 않은 쓰기. 작업 객체를 잡고 있어야 쓰기가 끝나기 전에 거둬지지 않는다.
@@ -80,6 +84,7 @@ class SearchDeps:
     embedder_for: EmbedderFor
     reranker_for: RerankerFor
     tokenize_keywords: KeywordTokenizer
+    search_copy: SearchCopy
     candidates: int
     max_top_k: int
     timeout_seconds: float
@@ -110,11 +115,14 @@ class SearchRequest:
 
 @dataclass(frozen=True, slots=True)
 class SearchTimings:
-    """단계마다의 지연. 리랭커가 없으면 `rerank_ms`는 0이다."""
+    """단계마다의 지연. 리랭커가 없으면 `rerank_ms`는 0이다. `qdrant_ms`는 후보를 물은 시간을
+    되풀이까지 더한 것이고 한 번도 묻지 않았으면 `None`이다. `sql_ms`에는 질의의 낱말을 쪼개는 것과
+    조각 표에서 확인하는 SQL이 든다."""
 
     embedding_ms: float
     sql_ms: float
     rerank_ms: float
+    qdrant_ms: float | None
 
 
 class SearchOutcome(Enum):
@@ -142,9 +150,11 @@ class SearchResults:
 async def search_documents(deps: SearchDeps, request: SearchRequest) -> SearchResults:
     _validate(deps, request)
     started = time.perf_counter()
+    # Qdrant에 묻는 요청은 남은 시간만큼만 기다리고, 검색 전체는 `asyncio.timeout`이 끊는다.
+    deadline = asyncio.get_running_loop().time() + deps.timeout_seconds
     try:
         async with asyncio.timeout(deps.timeout_seconds):
-            found = await _search_within_limit(deps, request)
+            found = await _search_within_limit(deps, request, deadline)
     except TimeoutError:
         raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "검색이 시간 제한을 넘겼다") from None
     except TransientFailure:
@@ -168,6 +178,7 @@ def _schedule_timing_write(deps: SearchDeps, found: SearchResults, total_ms: flo
         embedding_ms=timings.embedding_ms,
         sql_ms=timings.sql_ms,
         rerank_ms=timings.rerank_ms if found.outcome is SearchOutcome.RERANKED else None,
+        qdrant_ms=timings.qdrant_ms,
     )
     task = asyncio.create_task(_write_timing(deps.timing_store, timing, deps))
     _pending_writes.add(task)
@@ -204,14 +215,75 @@ def _validate(deps: SearchDeps, request: SearchRequest) -> None:
         raise InvalidArgument("min_score", "min_score는 0 이상 1 이하의 유한한 수여야 한다")
 
 
-async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> SearchResults:
-    embedding_ms = 0.0
-    sql_ms = 0.0
-    for _ in range(_REDO_LIMIT + 1):
+async def _search_within_limit(
+    deps: SearchDeps, request: SearchRequest, deadline: float
+) -> SearchResults:
+    reading = _QueryReading(deps, request)
+    started = time.perf_counter()
+    try:
+        found = await find_in_current_version(
+            FindDeps(deps.unit_of_work, deps.search_copy),
+            reading.read,
+            scan=CandidateScan.INDEX,
+            deadline=deadline,
+        )
+    except CopyUnavailable as unavailable:
+        # 까닭마다의 글은 관리 API의 `detail`에만 실리고, MCP 도구의 오류에는 코드와 제목만 간다.
+        raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, str(unavailable)) from None
+    knowledge_base, reranker, min_score = reading.picked()
+    if found is None:
+        return SearchResults(
+            knowledge_base.id,
+            knowledge_base.name,
+            (),
+            SearchTimings(0.0, 0.0, 0.0, None),
+            SearchOutcome.NO_CURRENT_VERSION,
+        )
+    _, diagnosis = found
+    elapsed_ms = (time.perf_counter() - started) * _MS_PER_SECOND
+    sql_ms = max(0.0, elapsed_ms - reading.reading_ms - (diagnosis.qdrant_ms or 0.0))
+    candidates = tuple(line.hit for line in diagnosis.hits if line.fused_rank <= deps.candidates)
+    hits, rerank_ms = await _rank(reranker, request.query, candidates)
+    # 후보가 없으면 `_rank`는 리랭커를 부르지 않는다. 부르지 않은 검색은 리랭커 칸을 비운다.
+    reranked = reranker is not None and bool(candidates)
+    return SearchResults(
+        knowledge_base.id,
+        knowledge_base.name,
+        _at_least(hits, min_score)[: request.top_k],
+        SearchTimings(reading.embedding_ms, sql_ms, rerank_ms, diagnosis.qdrant_ms),
+        SearchOutcome.RERANKED if reranked else SearchOutcome.SEARCHED,
+    )
+
+
+class _QueryReading:
+    """`find_in_current_version`이 부르는, 지금의 현재 버전으로 질의를 짓는 일. 버전이 바뀌어 다시
+    찾으면 다시 불리므로 지식베이스와 리랭커는 마지막에 읽은 것이다. `reading_ms`는 그 일에 든
+    시간의 합이라 `sql_ms`에서 뺀다."""
+
+    def __init__(self, deps: SearchDeps, request: SearchRequest) -> None:
+        self._deps = deps
+        self._request = request
+        self._picked: tuple[KnowledgeBase, Reranker | None, float | None] | None = None
+        self.embedding_ms = 0.0
+        self.reading_ms = 0.0
+
+    def picked(self) -> tuple[KnowledgeBase, Reranker | None, float | None]:
+        """마지막에 읽은 지식베이스, 리랭커, 걸 최소 점수."""
+        assert self._picked is not None, "질의를 읽기 전이다"
+        return self._picked
+
+    async def read(self) -> SearchQuery | None:
+        started = time.perf_counter()
+        try:
+            return await self._read()
+        finally:
+            self.reading_ms += (time.perf_counter() - started) * _MS_PER_SECOND
+
+    async def _read(self) -> SearchQuery | None:
+        deps, request = self._deps, self._request
         async with deps.unit_of_work.begin() as transaction:
             knowledge_base = await _pick_knowledge_base(transaction.catalog, request)
             version = await _current_version(transaction.catalog, knowledge_base)
-        group_ids = _group_ids(request.groups)
         # 리랭커가 재는 조각의 길이는 색인된 버전의 청킹이다. 설정의 청킹은 재색인 전에 먼저 바뀔
         # 수 있어(티켓 07), 그 값으로 리랭커 서버의 입력 한도를 검사하면 옛 색인 검색이 실패한다.
         reranker = deps.reranker_for(
@@ -219,16 +291,13 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
             if version is None
             else replace(knowledge_base, chunking=version.chunking)
         )
-        min_score = _effective_min_score(request, knowledge_base, reranker)
+        self._picked = (
+            knowledge_base,
+            reranker,
+            _effective_min_score(request, knowledge_base, reranker),
+        )
         if version is None:
-            return SearchResults(
-                knowledge_base.id,
-                knowledge_base.name,
-                (),
-                SearchTimings(0.0, 0.0, 0.0),
-                SearchOutcome.NO_CURRENT_VERSION,
-            )
-
+            return None
         # 임베딩은 서버를 기다리고 토큰화는 CPU를 쓰므로 함께 진행한다. 토큰화는 스레드로 넘긴다.
         # 한쪽이 실패해도 다른 쪽은 끝까지 돌고, 정확성에는 영향이 없다.
         started = time.perf_counter()
@@ -236,38 +305,20 @@ async def _search_within_limit(deps: SearchDeps, request: SearchRequest) -> Sear
             _embed_query(deps, version, request.query),
             asyncio.to_thread(deps.tokenize_keywords, request.query),
         )
-        embedding_ms += (time.perf_counter() - started) * _MS_PER_SECOND
-
-        started = time.perf_counter()
-        async with deps.unit_of_work.begin() as transaction:
-            found = await transaction.index.search_candidates(
-                SearchQuery(
-                    knowledge_base_id=knowledge_base.id,
-                    index_version_id=version.id,
-                    dimensions=version.embedding_dimensions,
-                    vector=vector,
-                    keywords=tuple(keywords),
-                    candidates=deps.candidates,
-                    filter=SearchFilter(
-                        group_ids=group_ids,
-                        updated_after=request.updated_after,
-                        updated_before=request.updated_before,
-                    ),
-                )
-            )
-        sql_ms += (time.perf_counter() - started) * _MS_PER_SECOND
-        if found.is_current:
-            hits, rerank_ms = await _rank(reranker, request.query, found.hits)
-            # 후보가 없으면 `_rank`는 리랭커를 부르지 않는다. 부르지 않은 검색은 리랭커 칸을 비운다.
-            reranked = reranker is not None and bool(found.hits)
-            return SearchResults(
-                knowledge_base.id,
-                knowledge_base.name,
-                _at_least(hits, min_score)[: request.top_k],
-                SearchTimings(embedding_ms, sql_ms, rerank_ms),
-                SearchOutcome.RERANKED if reranked else SearchOutcome.SEARCHED,
-            )
-    raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, "색인 버전이 바뀌는 중이라 검색하지 못했다")
+        self.embedding_ms += (time.perf_counter() - started) * _MS_PER_SECOND
+        return SearchQuery(
+            knowledge_base_id=knowledge_base.id,
+            index_version_id=version.id,
+            dimensions=version.embedding_dimensions,
+            vector=vector,
+            keywords=tuple(keywords),
+            candidates=deps.candidates,
+            filter=SearchFilter(
+                group_ids=_group_ids(request.groups),
+                updated_after=request.updated_after,
+                updated_before=request.updated_before,
+            ),
+        )
 
 
 def _effective_min_score(

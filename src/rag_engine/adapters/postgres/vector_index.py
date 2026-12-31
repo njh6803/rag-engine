@@ -454,9 +454,9 @@ def _filter_parameters(search_filter: SearchFilter) -> dict[str, object]:
 
 def _confirm_sql(search_filter: SearchFilter) -> str:
     """검색 저장소에서 받은 조각을 확인하고 글을 읽는 문장(qdrant-search 명세 "검색 한 번의 차례").
-    Qdrant에서 받은 조각을 내도 되는지 가리는 조건은 이 문장 한 곳에 있다. 지금의 PostgreSQL 검색은
-    자기 문장을 쓴다. 매개변수는 `:version`, `:knowledge_base`, `:chunk_ids`와
-    `_filter_conditions`의 것이다.
+    Qdrant에서 받은 조각을 내도 되는지 가리는 조건은 이 문장 한 곳에 있다. 옛 PostgreSQL 검색(부르는
+    곳이 없고 qdrant-search 19가 지운다)은 자기 문장을 쓴다. 매개변수는 `:version`,
+    `:knowledge_base`, `:chunk_ids`와 `_filter_conditions`의 것이다.
 
     받은 UUID마다 조각 표를 따로 찾는다. `OFFSET 0`이 안쪽 질의를 바깥에 합치지 않게 막으므로,
     버전 같은 조건을 보고 그 버전의 조각을 모두 읽는 계획을 고를 수 없다. 조각이 20,000개면 통계가

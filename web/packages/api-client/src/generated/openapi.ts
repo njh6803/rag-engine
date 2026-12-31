@@ -2757,6 +2757,7 @@ export interface components {
       | "index_version_changed"
       | "reranker_unavailable"
       | "reranker_rejected"
+      | "search_copy_unavailable"
       | "unauthenticated"
       | "token_expired"
       | "forbidden"

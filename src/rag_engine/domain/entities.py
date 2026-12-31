@@ -901,9 +901,10 @@ class ConfirmedChunks:
 
 
 class CandidateScan(StrEnum):
-    """진단용 검색이 벡터 후보를 뽑는 계획(명세 "진단용 검색과 단계"). `INDEX`는 실제 검색과 같은
-    버전의 HNSW 색인 계획이다. `EXACT`는 그 색인을 쓰지 않아 모든 조각과의 거리로 정확히 뽑는다.
-    HNSW 색인은 지을 때마다 다른 후보를 낼 수 있어 평가는 `EXACT`로 단계의 순위를 낸다."""
+    """벡터 후보를 뽑는 방법(명세 "진단용 검색과 단계", qdrant-search "평가"). `INDEX`는 실제 검색과
+    같은 색인 탐색이고, `EXACT`는 색인을 쓰지 않아 모든 조각과의 거리로 정확히 뽑는다. 색인 탐색은
+    색인을 지을 때마다 다른 후보를 낼 수 있어 평가는 `EXACT`로 단계의 순위를 낸다. 검색 사본에서는
+    Qdrant의 탐색 방법이고, 옛 진단용 검색(`diagnose_candidates`)에서는 HNSW 색인 계획이다."""
 
     INDEX = "index"
     EXACT = "exact"
@@ -932,22 +933,27 @@ class SearchDiagnosis:
     """후보를 순위와 함께 낸 결과. 진단용 검색(`diagnose_candidates`)과 검색 사본을 쓰는 검색
     (`app/find_candidates.py`)이 낸다. `hits`는 벡터 후보와 키워드 후보의 합집합 전부(많아야 후보
     수의 두 배)를 `fused_rank` 순으로 담는다. `fused_rank`가 후보 수 이하인 줄이 검색의 후보다.
-    `is_current`의 뜻은 `SearchCandidates`와 같다."""
+    `is_current`의 뜻은 `SearchCandidates`와 같다. `qdrant_ms`는 검색 사본을 쓰는 검색이 Qdrant에
+    후보를 물은 시간의 합(ms)이고, 묻지 않았으면 `None`이다. 후보가 같은지 견줄 때는 보지 않는다."""
 
     is_current: bool
     hits: tuple[DiagnosedHit, ...]
+    qdrant_ms: float | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
 class SearchTiming:
     """검색 한 번에 걸린 시간(ms)과 그 시각. 질의의 내용과 결과, 요청자, 지식베이스의 이름은 담지
-    않는다. 리랭커를 쓰지 않은 검색은 `rerank_ms`가 비어 있다(명세 "검색에 걸린 시간의 표")."""
+    않는다. 리랭커를 쓰지 않은 검색은 `rerank_ms`가 비어 있다(명세 "검색에 걸린 시간의 표").
+    `qdrant_ms`는 Qdrant에 후보를 물은 시간의 합이고, 묻지 않은 검색과 이 칸이 생기기 전의 행은
+    비어 있다."""
 
     searched_at: datetime
     total_ms: float
     embedding_ms: float
     sql_ms: float
     rerank_ms: float | None
+    qdrant_ms: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -5,6 +5,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 
+import pytest
 import sqlalchemy as sa
 from tests.records import NOW
 from tests.support.docx_files import docx_bytes
@@ -31,6 +32,9 @@ from tests.support.schedule_sources import SEOUL_CALCULATOR
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.worker.schedule_loop import ScheduleDeps
 from rag_engine.worker.service import WorkerConfig, serve
+
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 WAIT_SECONDS = 60.0
 POLL_SECONDS = 0.05

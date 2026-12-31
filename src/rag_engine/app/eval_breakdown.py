@@ -29,8 +29,8 @@ class TagRow:
 
 @dataclass(frozen=True, slots=True)
 class FilteredRow:
-    """질의 목록 하나에서 필터가 붙은 질의만의 마지막 단계 지표와, HNSW 계획의 벡터 후보가 모자란
-    질의의 수다."""
+    """질의 목록 하나에서 필터가 붙은 질의만의 마지막 단계 지표와, 색인을 쓰는 탐색의 벡터 후보가
+    모자란 질의의 수다."""
 
     query_list: str
     stage: Stage

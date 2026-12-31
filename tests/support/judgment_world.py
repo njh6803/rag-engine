@@ -10,6 +10,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.evaluation_run_world import (
     DEFAULT_QUERIES,
     LEAVE,
@@ -147,6 +148,7 @@ async def completed_run(
         )
     else:
         run_id = await start(pipeline, set_id)
+    await reflect(pipeline)
     await process(judging_deps(pipeline, judge), await pipeline.claim())
     return run_id
 

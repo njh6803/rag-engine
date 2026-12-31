@@ -54,29 +54,29 @@
       "query_list": "human",
       "stage": "keyword",
       "queries": 155,
-      "hit_at_1": 0.2645161290322581,
-      "hit_at_3": 0.4129032258064516,
-      "hit_at_5": 0.4967741935483871,
-      "hit_at_10": 0.6129032258064516,
-      "mrr": 0.3647567844342038,
-      "recall": 0.5903225806451613,
-      "ndcg_at_10": 0.40876002181126414,
-      "ndcg_truncated": 0,
-      "expected_document_ratio_at_10": 0.4870967741935484
+      "hit_at_1": 0.5419354838709678,
+      "hit_at_3": 0.7548387096774194,
+      "hit_at_5": 0.8193548387096774,
+      "hit_at_10": 0.8903225806451613,
+      "mrr": 0.6572196620583718,
+      "recall": 0.8634408602150538,
+      "ndcg_at_10": 0.6968886036606321,
+      "ndcg_truncated": 2,
+      "expected_document_ratio_at_10": 0.6277419354838709
     },
     {
       "query_list": "human",
       "stage": "fused",
       "queries": 155,
-      "hit_at_1": 0.47096774193548385,
-      "hit_at_3": 0.7161290322580646,
-      "hit_at_5": 0.832258064516129,
-      "hit_at_10": 0.9225806451612903,
-      "mrr": 0.6158038914490527,
-      "recall": 0.8860215053763442,
-      "ndcg_at_10": 0.6732838321111942,
+      "hit_at_1": 0.5806451612903226,
+      "hit_at_3": 0.8387096774193549,
+      "hit_at_5": 0.9161290322580645,
+      "hit_at_10": 0.9612903225806452,
+      "mrr": 0.7248617511520737,
+      "recall": 0.9419354838709677,
+      "ndcg_at_10": 0.7673552890185433,
       "ndcg_truncated": 1,
-      "expected_document_ratio_at_10": 0.6206451612903225
+      "expected_document_ratio_at_10": 0.6625806451612903
     },
     {
       "query_list": "keyword",
@@ -96,29 +96,29 @@
       "query_list": "keyword",
       "stage": "keyword",
       "queries": 155,
-      "hit_at_1": 0.2838709677419355,
-      "hit_at_3": 0.49032258064516127,
-      "hit_at_5": 0.5870967741935483,
-      "hit_at_10": 0.6903225806451613,
-      "mrr": 0.41033282130056326,
-      "recall": 0.653763440860215,
-      "ndcg_at_10": 0.4606856746481949,
-      "ndcg_truncated": 0,
-      "expected_document_ratio_at_10": 0.4503225806451613
+      "hit_at_1": 0.6774193548387096,
+      "hit_at_3": 0.8516129032258064,
+      "hit_at_5": 0.8903225806451613,
+      "hit_at_10": 0.9548387096774194,
+      "mrr": 0.7724782386072709,
+      "recall": 0.9354838709677419,
+      "ndcg_at_10": 0.8032681758658019,
+      "ndcg_truncated": 3,
+      "expected_document_ratio_at_10": 0.6019354838709677
     },
     {
       "query_list": "keyword",
       "stage": "fused",
       "queries": 155,
-      "hit_at_1": 0.49032258064516127,
-      "hit_at_3": 0.7290322580645161,
-      "hit_at_5": 0.8064516129032258,
-      "hit_at_10": 0.9161290322580645,
-      "mrr": 0.6350691244239631,
-      "recall": 0.8903225806451613,
-      "ndcg_at_10": 0.6899312385852844,
-      "ndcg_truncated": 2,
-      "expected_document_ratio_at_10": 0.5535483870967742
+      "hit_at_1": 0.6580645161290323,
+      "hit_at_3": 0.8580645161290322,
+      "hit_at_5": 0.9225806451612903,
+      "hit_at_10": 0.9548387096774194,
+      "mrr": 0.7656093189964157,
+      "recall": 0.9387096774193548,
+      "ndcg_at_10": 0.7963918370171125,
+      "ndcg_truncated": 3,
+      "expected_document_ratio_at_10": 0.5916129032258064
     }
   ],
   "by_tag": [
@@ -127,90 +127,90 @@
       "tag": "multi_document",
       "stage": "fused",
       "queries": 26,
-      "hit_at_1": 0.5,
-      "hit_at_3": 0.6538461538461539,
-      "hit_at_5": 0.8846153846153846,
+      "hit_at_1": 0.7307692307692307,
+      "hit_at_3": 0.9230769230769231,
+      "hit_at_5": 0.9615384615384616,
       "hit_at_10": 1.0,
-      "mrr": 0.6538461538461539,
-      "recall": 0.782051282051282,
-      "ndcg_at_10": 0.6317223436962934,
+      "mrr": 0.8356227106227105,
+      "recall": 0.8846153846153846,
+      "ndcg_at_10": 0.7804640850467877,
       "ndcg_truncated": 1,
-      "expected_document_ratio_at_10": 0.7307692307692307
+      "expected_document_ratio_at_10": 0.7923076923076923
     },
     {
       "query_list": "human",
       "tag": "no_context",
       "stage": "fused",
       "queries": 32,
-      "hit_at_1": 0.4375,
-      "hit_at_3": 0.6875,
-      "hit_at_5": 0.75,
+      "hit_at_1": 0.53125,
+      "hit_at_3": 0.75,
+      "hit_at_5": 0.875,
       "hit_at_10": 0.875,
-      "mrr": 0.5681423611111112,
-      "recall": 0.859375,
-      "ndcg_at_10": 0.639428689411026,
-      "ndcg_truncated": 0,
-      "expected_document_ratio_at_10": 0.596875
+      "mrr": 0.6619791666666667,
+      "recall": 0.875,
+      "ndcg_at_10": 0.712811745051653,
+      "ndcg_truncated": 1,
+      "expected_document_ratio_at_10": 0.665625
     },
     {
       "query_list": "human",
       "tag": "table",
       "stage": "fused",
       "queries": 34,
-      "hit_at_1": 0.4411764705882353,
-      "hit_at_3": 0.6470588235294118,
-      "hit_at_5": 0.7647058823529411,
-      "hit_at_10": 0.8235294117647058,
-      "mrr": 0.5551820728291317,
-      "recall": 0.7941176470588235,
-      "ndcg_at_10": 0.6112367815414553,
+      "hit_at_1": 0.5,
+      "hit_at_3": 0.7647058823529411,
+      "hit_at_5": 0.8529411764705882,
+      "hit_at_10": 0.8823529411764706,
+      "mrr": 0.6544117647058824,
+      "recall": 0.8676470588235294,
+      "ndcg_at_10": 0.7027087262942823,
       "ndcg_truncated": 0,
-      "expected_document_ratio_at_10": 0.788235294117647
+      "expected_document_ratio_at_10": 0.8441176470588235
     },
     {
       "query_list": "keyword",
       "tag": "multi_document",
       "stage": "fused",
       "queries": 26,
-      "hit_at_1": 0.5,
-      "hit_at_3": 0.7692307692307693,
-      "hit_at_5": 0.7692307692307693,
+      "hit_at_1": 0.8461538461538461,
+      "hit_at_3": 0.8846153846153846,
+      "hit_at_5": 0.9615384615384616,
       "hit_at_10": 0.9615384615384616,
-      "mrr": 0.6537240537240537,
-      "recall": 0.8076923076923077,
-      "ndcg_at_10": 0.6488324016232622,
-      "ndcg_truncated": 1,
-      "expected_document_ratio_at_10": 0.6538461538461539
+      "mrr": 0.8807692307692307,
+      "recall": 0.8653846153846154,
+      "ndcg_at_10": 0.8060317401159263,
+      "ndcg_truncated": 2,
+      "expected_document_ratio_at_10": 0.6923076923076923
     },
     {
       "query_list": "keyword",
       "tag": "no_context",
       "stage": "fused",
       "queries": 32,
-      "hit_at_1": 0.4375,
-      "hit_at_3": 0.6875,
-      "hit_at_5": 0.75,
-      "hit_at_10": 0.78125,
-      "mrr": 0.5729166666666666,
-      "recall": 0.78125,
-      "ndcg_at_10": 0.6226223036225959,
-      "ndcg_truncated": 1,
-      "expected_document_ratio_at_10": 0.559375
+      "hit_at_1": 0.75,
+      "hit_at_3": 0.8125,
+      "hit_at_5": 0.84375,
+      "hit_at_10": 0.90625,
+      "mrr": 0.7977430555555556,
+      "recall": 0.90625,
+      "ndcg_at_10": 0.8130514919961566,
+      "ndcg_truncated": 2,
+      "expected_document_ratio_at_10": 0.5875
     },
     {
       "query_list": "keyword",
       "tag": "table",
       "stage": "fused",
       "queries": 34,
-      "hit_at_1": 0.38235294117647056,
-      "hit_at_3": 0.6176470588235294,
-      "hit_at_5": 0.7352941176470589,
-      "hit_at_10": 0.8235294117647058,
-      "mrr": 0.5274859943977591,
-      "recall": 0.7941176470588235,
-      "ndcg_at_10": 0.5885097798616523,
+      "hit_at_1": 0.5882352941176471,
+      "hit_at_3": 0.8235294117647058,
+      "hit_at_5": 0.8235294117647058,
+      "hit_at_10": 0.9117647058823529,
+      "mrr": 0.7059640522875816,
+      "recall": 0.8970588235294118,
+      "ndcg_at_10": 0.7398420681910751,
       "ndcg_truncated": 0,
-      "expected_document_ratio_at_10": 0.7323529411764705
+      "expected_document_ratio_at_10": 0.7823529411764706
     }
   ],
   "filtered": [
@@ -218,32 +218,20 @@
       "query_list": "human",
       "stage": "fused",
       "queries": 20,
-      "hit_at_1": 0.45,
-      "hit_at_3": 0.7,
-      "hit_at_5": 0.8,
-      "hit_at_10": 0.9,
-      "mrr": 0.5870833333333334,
-      "recall": 0.9,
-      "ndcg_at_10": 0.66255304681723,
+      "hit_at_1": 0.6,
+      "hit_at_3": 0.9,
+      "hit_at_5": 1.0,
+      "hit_at_10": 1.0,
+      "mrr": 0.7558333333333334,
+      "recall": 1.0,
+      "ndcg_at_10": 0.8170624189796882,
       "ndcg_truncated": 0,
-      "expected_document_ratio_at_10": 0.67,
+      "expected_document_ratio_at_10": 0.665,
       "vector_short": 0,
       "vector_short_rate": 0.0
     }
   ],
   "misses": [
-    {
-      "query_list": "human",
-      "evidence_id": "priv-01",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.2857142857142857
-    },
-    {
-      "query_list": "human",
-      "evidence_id": "priv-05",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.0
-    },
     {
       "query_list": "human",
       "evidence_id": "priv-12",
@@ -252,19 +240,7 @@
     },
     {
       "query_list": "human",
-      "evidence_id": "priv-13",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.0
-    },
-    {
-      "query_list": "human",
       "evidence_id": "open-13",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.0
-    },
-    {
-      "query_list": "human",
-      "evidence_id": "open-18",
       "cause": "lost_in_fusion",
       "word_overlap": 0.0
     },
@@ -293,18 +269,6 @@
       "word_overlap": 0.0
     },
     {
-      "query_list": "human",
-      "evidence_id": "labr-10",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.42857142857142855
-    },
-    {
-      "query_list": "human",
-      "evidence_id": "radi-08",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.4166666666666667
-    },
-    {
       "query_list": "keyword",
       "evidence_id": "priv-12",
       "cause": "lost_in_fusion",
@@ -312,25 +276,13 @@
     },
     {
       "query_list": "keyword",
-      "evidence_id": "priv-15",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.0
-    },
-    {
-      "query_list": "keyword",
-      "evidence_id": "priv-22",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.3333333333333333
-    },
-    {
-      "query_list": "keyword",
-      "evidence_id": "open-13",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.16666666666666666
-    },
-    {
-      "query_list": "keyword",
       "evidence_id": "cult-01",
+      "cause": "lost_in_fusion",
+      "word_overlap": 0.6
+    },
+    {
+      "query_list": "keyword",
+      "evidence_id": "cult-06",
       "cause": "lost_in_fusion",
       "word_overlap": 0.6
     },
@@ -348,50 +300,26 @@
     },
     {
       "query_list": "keyword",
-      "evidence_id": "cult-21",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.0
-    },
-    {
-      "query_list": "keyword",
       "evidence_id": "labr-26",
       "cause": "lost_in_fusion",
       "word_overlap": 0.3333333333333333
     },
     {
       "query_list": "keyword",
-      "evidence_id": "cons-06",
+      "evidence_id": "radi-02",
       "cause": "lost_in_fusion",
-      "word_overlap": 0.2857142857142857
-    },
-    {
-      "query_list": "keyword",
-      "evidence_id": "cons-09",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.375
-    },
-    {
-      "query_list": "keyword",
-      "evidence_id": "radi-07",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.3333333333333333
-    },
-    {
-      "query_list": "keyword",
-      "evidence_id": "radi-08",
-      "cause": "lost_in_fusion",
-      "word_overlap": 0.4444444444444444
+      "word_overlap": 0.16666666666666666
     }
   ],
   "miss_counts": {
-    "missed": 25,
+    "missed": 13,
     "causes": {
       "no_matching_chunk": 0,
       "not_in_candidates": 0,
-      "lost_in_fusion": 25,
+      "lost_in_fusion": 13,
       "lost_in_rerank": 0
     },
-    "zero_overlap": 11
+    "zero_overlap": 6
   },
   "human_causes": {
     "multi_document": 0,
@@ -402,10 +330,10 @@
   },
   "llm": {
     "pairs": 3100,
-    "judged": 3062,
-    "relevant_rate": 0.19497060744611366,
-    "agreement_rate": 0.9939577039274925,
-    "unjudged_rate": 0.012258064516129033,
+    "judged": 2087,
+    "relevant_rate": 0.270723526593196,
+    "agreement_rate": 0.9939393939393939,
+    "unjudged_rate": 0.3267741935483871,
     "missing_candidates": [
       {
         "query_list": "human",
@@ -555,12 +483,6 @@
         "query_list": "human",
         "evidence_id": "open-18",
         "document": "reports/해양환경공단_선박기관고장사례집.pdf",
-        "ordinal": 6
-      },
-      {
-        "query_list": "human",
-        "evidence_id": "open-18",
-        "document": "reports/해양환경공단_선박기관고장사례집.pdf",
         "ordinal": 5
       },
       {
@@ -597,25 +519,25 @@
         "query_list": "human",
         "evidence_id": "cult-02",
         "document": "laws/저작권법.pdf",
-        "ordinal": 32
+        "ordinal": 33
       },
       {
         "query_list": "human",
         "evidence_id": "cult-02",
         "document": "laws/저작권법.pdf",
-        "ordinal": 33
-      },
-      {
-        "query_list": "human",
-        "evidence_id": "cult-06",
-        "document": "laws/저작권법.pdf",
-        "ordinal": 97
+        "ordinal": 32
       },
       {
         "query_list": "human",
         "evidence_id": "cult-06",
         "document": "laws/저작권법.pdf",
         "ordinal": 98
+      },
+      {
+        "query_list": "human",
+        "evidence_id": "cult-06",
+        "document": "laws/저작권법.pdf",
+        "ordinal": 97
       },
       {
         "query_list": "human",
@@ -646,42 +568,6 @@
         "evidence_id": "cult-12",
         "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
         "ordinal": 90
-      },
-      {
-        "query_list": "human",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 290
-      },
-      {
-        "query_list": "human",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 50
-      },
-      {
-        "query_list": "human",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 90
-      },
-      {
-        "query_list": "human",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 102
-      },
-      {
-        "query_list": "human",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 36
-      },
-      {
-        "query_list": "human",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 21
       },
       {
         "query_list": "human",
@@ -739,12 +625,6 @@
       },
       {
         "query_list": "human",
-        "evidence_id": "cult-23",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 259
-      },
-      {
-        "query_list": "human",
         "evidence_id": "cult-24",
         "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
         "ordinal": 125
@@ -764,14 +644,14 @@
       {
         "query_list": "human",
         "evidence_id": "labr-03",
-        "document": "laws/상가건물임대차보호법시행령.hwpx",
-        "ordinal": 3
+        "document": "laws/주택임대차보호법.pdf",
+        "ordinal": 13
       },
       {
         "query_list": "human",
         "evidence_id": "labr-03",
-        "document": "laws/주택임대차보호법.pdf",
-        "ordinal": 13
+        "document": "laws/상가건물임대차보호법시행령.hwpx",
+        "ordinal": 3
       },
       {
         "query_list": "human",
@@ -867,7 +747,7 @@
         "query_list": "human",
         "evidence_id": "cons-18",
         "document": "laws/할부거래법.hwpx",
-        "ordinal": 25
+        "ordinal": 11
       },
       {
         "query_list": "human",
@@ -879,7 +759,7 @@
         "query_list": "human",
         "evidence_id": "cons-18",
         "document": "laws/할부거래법.hwpx",
-        "ordinal": 11
+        "ordinal": 25
       },
       {
         "query_list": "human",
@@ -921,13 +801,13 @@
         "query_list": "human",
         "evidence_id": "radi-12",
         "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
-        "ordinal": 38
+        "ordinal": 122
       },
       {
         "query_list": "human",
         "evidence_id": "radi-12",
         "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
-        "ordinal": 122
+        "ordinal": 38
       },
       {
         "query_list": "human",
@@ -986,14 +866,14 @@
       {
         "query_list": "keyword",
         "evidence_id": "priv-01",
-        "document": "laws/개인정보보호법시행령.hwpx",
-        "ordinal": 16
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 8
       },
       {
         "query_list": "keyword",
         "evidence_id": "priv-01",
-        "document": "laws/표준개인정보보호지침.hwpx",
-        "ordinal": 8
+        "document": "laws/개인정보보호법시행령.hwpx",
+        "ordinal": 16
       },
       {
         "query_list": "keyword",
@@ -1010,26 +890,8 @@
       {
         "query_list": "keyword",
         "evidence_id": "priv-04",
-        "document": "laws/표준개인정보보호지침.hwpx",
-        "ordinal": 21
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "priv-04",
         "document": "laws/개인정보보호법.pdf",
         "ordinal": 58
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "priv-04",
-        "document": "laws/표준개인정보보호지침.hwpx",
-        "ordinal": 14
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "priv-05",
-        "document": "laws/표준개인정보보호지침.hwpx",
-        "ordinal": 5
       },
       {
         "query_list": "keyword",
@@ -1045,6 +907,12 @@
       },
       {
         "query_list": "keyword",
+        "evidence_id": "priv-05",
+        "document": "laws/표준개인정보보호지침.hwpx",
+        "ordinal": 5
+      },
+      {
+        "query_list": "keyword",
         "evidence_id": "priv-07",
         "document": "laws/개인정보보호법시행령.hwpx",
         "ordinal": 35
@@ -1054,12 +922,6 @@
         "evidence_id": "priv-13",
         "document": "laws/개인정보보호법.pdf",
         "ordinal": 24
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "priv-13",
-        "document": "laws/표준개인정보보호지침.hwpx",
-        "ordinal": 8
       },
       {
         "query_list": "keyword",
@@ -1129,21 +991,9 @@
       },
       {
         "query_list": "keyword",
-        "evidence_id": "priv-23",
-        "document": "laws/표준개인정보보호지침.hwpx",
-        "ordinal": 11
-      },
-      {
-        "query_list": "keyword",
         "evidence_id": "priv-24",
         "document": "laws/개인정보안전성확보조치기준.pdf",
         "ordinal": 11
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "priv-26",
-        "document": "laws/개인정보안전성확보조치기준.pdf",
-        "ordinal": 5
       },
       {
         "query_list": "keyword",
@@ -1161,12 +1011,6 @@
         "query_list": "keyword",
         "evidence_id": "open-08",
         "document": "laws/공공데이터법.hwpx",
-        "ordinal": 6
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "open-08",
-        "document": "laws/공공데이터법.hwpx",
         "ordinal": 10
       },
       {
@@ -1179,7 +1023,7 @@
         "query_list": "keyword",
         "evidence_id": "open-08",
         "document": "laws/공공데이터법.hwpx",
-        "ordinal": 9
+        "ordinal": 6
       },
       {
         "query_list": "keyword",
@@ -1215,13 +1059,13 @@
         "query_list": "keyword",
         "evidence_id": "open-18",
         "document": "reports/해양환경공단_선박기관고장사례집.pdf",
-        "ordinal": 4
+        "ordinal": 5
       },
       {
         "query_list": "keyword",
         "evidence_id": "open-18",
         "document": "reports/해양환경공단_선박기관고장사례집.pdf",
-        "ordinal": 5
+        "ordinal": 4
       },
       {
         "query_list": "keyword",
@@ -1251,13 +1095,13 @@
         "query_list": "keyword",
         "evidence_id": "open-26",
         "document": "reports/전남광주_긴급구조전문교재.hwpx",
-        "ordinal": 78
+        "ordinal": 43
       },
       {
         "query_list": "keyword",
         "evidence_id": "open-26",
         "document": "reports/전남광주_긴급구조전문교재.hwpx",
-        "ordinal": 43
+        "ordinal": 78
       },
       {
         "query_list": "keyword",
@@ -1269,13 +1113,13 @@
         "query_list": "keyword",
         "evidence_id": "cult-01",
         "document": "laws/저작권법.pdf",
-        "ordinal": 39
+        "ordinal": 40
       },
       {
         "query_list": "keyword",
         "evidence_id": "cult-01",
         "document": "laws/저작권법.pdf",
-        "ordinal": 41
+        "ordinal": 39
       },
       {
         "query_list": "keyword",
@@ -1287,13 +1131,7 @@
         "query_list": "keyword",
         "evidence_id": "cult-01",
         "document": "laws/저작권법.pdf",
-        "ordinal": 40
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-01",
-        "document": "laws/저작권법시행령.hwpx",
-        "ordinal": 22
+        "ordinal": 41
       },
       {
         "query_list": "keyword",
@@ -1363,15 +1201,9 @@
       },
       {
         "query_list": "keyword",
-        "evidence_id": "cult-12",
+        "evidence_id": "cult-13",
         "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 21
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-12",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 87
+        "ordinal": 245
       },
       {
         "query_list": "keyword",
@@ -1383,43 +1215,19 @@
         "query_list": "keyword",
         "evidence_id": "cult-13",
         "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
+        "ordinal": 91
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-13",
+        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
         "ordinal": 90
       },
       {
         "query_list": "keyword",
         "evidence_id": "cult-13",
         "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 245
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 240
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 50
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 115
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
         "ordinal": 270
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-13",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 91
       },
       {
         "query_list": "keyword",
@@ -1437,13 +1245,13 @@
         "query_list": "keyword",
         "evidence_id": "cult-15",
         "document": "laws/언론중재법.hwpx",
-        "ordinal": 9
+        "ordinal": 12
       },
       {
         "query_list": "keyword",
         "evidence_id": "cult-15",
         "document": "laws/언론중재법.hwpx",
-        "ordinal": 12
+        "ordinal": 9
       },
       {
         "query_list": "keyword",
@@ -1461,13 +1269,19 @@
         "query_list": "keyword",
         "evidence_id": "cult-18",
         "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
-        "ordinal": 9
+        "ordinal": 25
       },
       {
         "query_list": "keyword",
         "evidence_id": "cult-18",
         "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
-        "ordinal": 25
+        "ordinal": 21
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "cult-18",
+        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
+        "ordinal": 9
       },
       {
         "query_list": "keyword",
@@ -1479,19 +1293,13 @@
         "query_list": "keyword",
         "evidence_id": "cult-18",
         "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
-        "ordinal": 24
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-18",
-        "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
         "ordinal": 10
       },
       {
         "query_list": "keyword",
         "evidence_id": "cult-18",
         "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
-        "ordinal": 21
+        "ordinal": 24
       },
       {
         "query_list": "keyword",
@@ -1540,18 +1348,6 @@
         "evidence_id": "cult-22",
         "document": "reports/한국언론진흥재단_미디어이슈_코로나19정보이용및인식현황.pdf",
         "ordinal": 25
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-23",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 48
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cult-23",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 102
       },
       {
         "query_list": "keyword",
@@ -1683,13 +1479,13 @@
         "query_list": "keyword",
         "evidence_id": "cons-03",
         "document": "laws/전자상거래소비자보호법시행령.hwpx",
-        "ordinal": 17
+        "ordinal": 18
       },
       {
         "query_list": "keyword",
         "evidence_id": "cons-03",
         "document": "laws/전자상거래소비자보호법시행령.hwpx",
-        "ordinal": 18
+        "ordinal": 17
       },
       {
         "query_list": "keyword",
@@ -1725,19 +1521,13 @@
         "query_list": "keyword",
         "evidence_id": "cons-10",
         "document": "laws/소비자기본법.pdf",
-        "ordinal": 41
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "cons-10",
-        "document": "laws/소비자기본법.pdf",
         "ordinal": 35
       },
       {
         "query_list": "keyword",
         "evidence_id": "cons-10",
         "document": "laws/소비자기본법.pdf",
-        "ordinal": 42
+        "ordinal": 41
       },
       {
         "query_list": "keyword",
@@ -1749,13 +1539,13 @@
         "query_list": "keyword",
         "evidence_id": "cons-13",
         "document": "laws/약관규제법.hwpx",
-        "ordinal": 17
+        "ordinal": 4
       },
       {
         "query_list": "keyword",
         "evidence_id": "cons-13",
         "document": "laws/약관규제법.hwpx",
-        "ordinal": 4
+        "ordinal": 17
       },
       {
         "query_list": "keyword",
@@ -1773,13 +1563,13 @@
         "query_list": "keyword",
         "evidence_id": "cons-18",
         "document": "laws/할부거래법.hwpx",
-        "ordinal": 24
+        "ordinal": 11
       },
       {
         "query_list": "keyword",
         "evidence_id": "cons-18",
         "document": "laws/할부거래법.hwpx",
-        "ordinal": 11
+        "ordinal": 24
       },
       {
         "query_list": "keyword",
@@ -1801,12 +1591,6 @@
       },
       {
         "query_list": "keyword",
-        "evidence_id": "radi-01",
-        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
-        "ordinal": 18
-      },
-      {
-        "query_list": "keyword",
         "evidence_id": "radi-02",
         "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
         "ordinal": 59
@@ -1814,38 +1598,8 @@
       {
         "query_list": "keyword",
         "evidence_id": "radi-03",
-        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
-        "ordinal": 65
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "radi-03",
         "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
         "ordinal": 13
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "radi-03",
-        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
-        "ordinal": 58
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "radi-03",
-        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
-        "ordinal": 73
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "radi-03",
-        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
-        "ordinal": 57
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "radi-03",
-        "document": "reports/국립전파연구원_기술기준영향분석방법마련1차선행연구.pdf",
-        "ordinal": 8
       },
       {
         "query_list": "keyword",
@@ -1905,12 +1659,6 @@
         "query_list": "keyword",
         "evidence_id": "radi-12",
         "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
-        "ordinal": 149
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "radi-12",
-        "document": "reports/한국문화예술위원회_통합문화이용권사업효과성타당성분석연구보고서.hwpx",
         "ordinal": 148
       },
       {
@@ -1952,6 +1700,12 @@
       {
         "query_list": "keyword",
         "evidence_id": "radi-27",
+        "document": "laws/전파법시행령.hwpx",
+        "ordinal": 12
+      },
+      {
+        "query_list": "keyword",
+        "evidence_id": "radi-27",
         "document": "laws/전파법.pdf",
         "ordinal": 13
       },
@@ -1960,12 +1714,6 @@
         "evidence_id": "radi-27",
         "document": "laws/전파법시행령.hwpx",
         "ordinal": 10
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "radi-27",
-        "document": "laws/전파법시행령.hwpx",
-        "ordinal": 12
       },
       {
         "query_list": "keyword",
@@ -1995,19 +1743,13 @@
         "query_list": "keyword",
         "evidence_id": "radi-28",
         "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
-        "ordinal": 22
-      },
-      {
-        "query_list": "keyword",
-        "evidence_id": "radi-28",
-        "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
         "ordinal": 23
       },
       {
         "query_list": "keyword",
         "evidence_id": "radi-28",
         "document": "reports/국립전파연구원_기술기준정비방안마련연구.hwpx",
-        "ordinal": 7
+        "ordinal": 22
       },
       {
         "query_list": "keyword",
@@ -2029,7 +1771,7 @@
     }
   },
   "meta": {
-    "run_at": "2026-12-29T19:47:26.054553+00:00",
-    "commit": "756db7bbeb7f73681b2ac4b3ad0371012c14ee8a"
+    "run_at": "2026-12-31T06:03:18.317204+00:00",
+    "commit": "e987b7049a6f68ca44895084909658af78907fa1"
   }
 }

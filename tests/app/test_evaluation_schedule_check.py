@@ -14,6 +14,7 @@ from uuid import UUID
 import pytest
 import sqlalchemy as sa
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.evaluation_run_world import (
     Query,
     index_both,
@@ -47,6 +48,9 @@ from rag_engine.domain.evaluation_runs import (
 )
 from rag_engine.domain.evaluation_schedules import EvaluationSchedule
 from rag_engine.domain.identifiers import new_id
+
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 MONDAY = "0 3 * * 1"
 DAILY = "0 4 * * *"
@@ -140,6 +144,7 @@ async def test_회차로_넣은_평가는_작업자가_끝까지_돌고_일정�
     await _check(pipeline)
     # 작업을 꺼낼 때의 시각은 작업을 넣은 회차의 시각 뒤여야 한다.
     pipeline.clock[0] = DUE
+    await reflect(pipeline)
 
     await run_queued(pipeline)
     await _schedules(pipeline).update(schedule.id, schedule=MONDAY, now=DUE)
