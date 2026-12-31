@@ -9,8 +9,10 @@
 저장할 때마다 지식베이스의 현재 색인 버전이 적힌 것과 같은지 보고, 다르면 `index_version_changed`로
 실패로 닫는다. 작업 행도 이 유스케이스가 끝낸다.
 
-임베딩과 리랭크의 실패는 그대로 올려 작업자가 다시 예약하거나 끝낸다. 리랭커의 실패는 평가의 코드
-(`reranker_unavailable`, `reranker_rejected`)로 바꾼다. 작업 행을 실패로 닫는 쪽이 실행도 닫는다
+검색 사본에 물을 수 없으면(닿지 못함, 거절, 채우는 중) 일시 실패 `search_copy_unavailable`로
+올린다. 임베딩과 리랭크의 실패는 그대로 올려 작업자가 다시 예약하거나 끝낸다. 리랭커의 실패는
+평가의 코드(`reranker_unavailable`, `reranker_rejected`)로 바꾼다. 작업 행을 실패로 닫는 쪽이 실행도
+닫는다
 (`evaluation_run_failure`).
 
 판정을 걸어 둔 실행은 끝남으로 닫는 그 작업 단위에서 판정 작업을 넣는다. 그때 지식베이스가 허용하지
@@ -49,6 +51,7 @@ from rag_engine.app.evaluation_scoring import (
 )
 from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.evidence_check import assess_evidence
+from rag_engine.app.find_candidates import CopyUnavailable
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.domain.entities import IndexVersion, Job, JobStatus, KnowledgeBase
@@ -115,7 +118,8 @@ class _ToSave:
 
 async def run_evaluation(deps: IndexDocumentDeps, job: Job) -> JobOutcome:
     """평가 작업 하나를 끝까지 돌리고 작업 행을 닫은 상태를 낸다. 작업 담당 기록을 잃었으면
-    `AttemptLostError`, 임베딩이나 리랭커의 일시 실패면 `TransientFailure`를 올린다."""
+    `AttemptLostError`, 임베딩이나 리랭커나 검색 사본의 일시 실패면 `TransientFailure`를
+    올린다."""
     tools = deps.evaluation
     if tools is None:
         raise RuntimeError("이 작업자는 평가를 돌릴 수단을 받지 못했다")
@@ -345,7 +349,7 @@ async def _measure_all(
     """질의를 하나씩 재고 저장한다. 실행을 닫았으면 작업이 놓인 상태를 낸다."""
     deps = attempt.deps
     evaluator = await open_evaluator(
-        EvalRunDeps(deps.unit_of_work, deps.embedder_for, deps.tokenize_keywords),
+        EvalRunDeps(deps.unit_of_work, deps.embedder_for, deps.tokenize_keywords, deps.search_copy),
         claimed.knowledge_base.id,
         candidates=claimed.settings.candidates,
         reranker=reranker,
@@ -358,6 +362,11 @@ async def _measure_all(
             measurement = await _measure(evaluator, query, item)
         except IndexVersionChanged:
             return await _close_changed(attempt)
+        except CopyUnavailable:
+            # 검색 사본에 지금은 물을 수 없다. 임베딩 서버가 답하지 않을 때처럼 뒤로 미뤄 다시 한다.
+            raise TransientFailure(
+                ErrorCode.SEARCH_COPY_UNAVAILABLE, "검색 사본에 물을 수 없다"
+            ) from None
         # 저장할 때의 문서와 지식베이스의 그룹에 기대 근거를 다시 대어 본다. 재는 사이에 맞지 않게
         # 됐으면 놓친 것으로 세지 않고 평가할 수 없음이다.
         again = await assess_evidence(deps.unit_of_work, query.evidence, assessment.checks)

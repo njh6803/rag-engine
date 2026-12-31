@@ -305,7 +305,8 @@ def assemble_app(
 
     embedders = TeiEmbedderPool(tei_client, batch_size=settings.tei_batch_size)
     rerankers = TeiRerankerPool(tei_client, batch_size=settings.tei_batch_size)
-    # 재색인 시작이 물러난 버전의 컬렉션을 지운다. 연결은 늦게 열어 Qdrant가 없어도 뜬다.
+    # 검색이 후보를 여기서 받고, 재색인 시작이 물러난 버전의 컬렉션을 지운다. 연결은 늦게 열어
+    # Qdrant가 없어도 뜬다.
     search_copy = QdrantSearchCopy(
         settings.qdrant_url, settings.qdrant_api_key, database_name(settings.database_url)
     )
@@ -316,6 +317,7 @@ def assemble_app(
         embedder_for=embedders,
         reranker_for=rerankers,
         tokenize_keywords=tokenize_keywords,
+        search_copy=search_copy,
         candidates=settings.search_candidates,
         max_top_k=settings.search_max_top_k,
         timeout_seconds=settings.search_timeout_seconds,

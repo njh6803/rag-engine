@@ -14,6 +14,7 @@ from datetime import timedelta
 
 import pytest
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
 
@@ -30,6 +31,10 @@ from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.index_text import compose_index_text
 from rag_engine.domain.ports import Embedder, KeywordTokenizer, Reranker, Transaction
 from rag_engine.worker.processing import run_once
+
+# 검색과 평가가 Qdrant의 사본을 읽는다. `copy_world`가 `pipeline`에 진짜 사본을 끼운다
+# (qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 # 한 쪽이 다른 쪽을 기다리다 이 시간을 넘기면 둘이 함께 진행하지 않는 것이다.
 _WAIT_SECONDS = 5
@@ -104,11 +109,13 @@ async def _search(
     reranker: Reranker | None = None,
     timeout_seconds: float = 30.0,
 ) -> SearchResults:
+    await reflect(pipeline)
     deps = SearchDeps(
         unit_of_work=pipeline.unit_of_work,
         embedder_for=lambda _version: embedder,
         reranker_for=lambda _knowledge_base: reranker,
         tokenize_keywords=tokenize,
+        search_copy=pipeline.search_copy,
         candidates=20,
         max_top_k=_MAX_TOP_K,
         timeout_seconds=timeout_seconds,
@@ -207,6 +214,7 @@ async def test_데이터베이스에_닿지_못하면_서버의_메시지를_옮
         embedder_for=lambda _version: _HookedEmbedder(pipeline.pool(pipeline.version)),
         reranker_for=lambda _knowledge_base: None,
         tokenize_keywords=tokenize_keywords,
+        search_copy=pipeline.search_copy,
         candidates=20,
         max_top_k=_MAX_TOP_K,
         timeout_seconds=30.0,

@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
 
@@ -17,6 +18,10 @@ from rag_engine.app.search import SearchDeps, SearchRequest, SearchResults, sear
 from rag_engine.domain.errors import ErrorCode, RagEngineError
 from rag_engine.domain.ports import Embedder, Reranker
 from rag_engine.worker.processing import run_once
+
+# 검색과 평가가 Qdrant의 사본을 읽는다. `copy_world`가 `pipeline`에 진짜 사본을 끼운다
+# (qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
 출장 = docx_bytes("제2조 출장", "출장비는 실비로 정산한다.")
@@ -78,12 +83,14 @@ async def _search(
     reranker: Reranker | None = _RERANKER,
     embedder: _CountingEmbedder | None = None,
 ) -> SearchResults:
+    await reflect(pipeline)
     counting = embedder or _CountingEmbedder(pipeline.pool(pipeline.version))
     deps = SearchDeps(
         unit_of_work=pipeline.unit_of_work,
         embedder_for=lambda _version: counting,
         reranker_for=lambda _knowledge_base: reranker,
         tokenize_keywords=tokenize_keywords,
+        search_copy=pipeline.search_copy,
         candidates=20,
         max_top_k=8,
         timeout_seconds=30.0,

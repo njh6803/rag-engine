@@ -7,8 +7,11 @@ import json
 from uuid import uuid4
 
 import psycopg
+import pytest
 from tests.harness import LogCapture
 from tests.support.round_trip import RoundTrip, error_body
+
+from rag_engine.worker.assembly import run_once_with_settings
 
 휴가 = ("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
 _PROBLEM_FIELDS = {"type", "title", "status", "code", "request_id"}
@@ -77,3 +80,28 @@ async def test_로그에는_질의와_문서의_글_키_제목과_토큰_원문�
     ]
     for secret in secrets:
         assert secret not in text, secret
+
+
+@pytest.mark.parametrize(
+    "unready_round_trip",
+    [{"qdrant_url": "http://127.0.0.1:1"}, {}],
+    ids=["닿지_못함", "채우는_중"],
+    indirect=True,
+)
+async def test_Qdrant에_닿지_못하거나_사본을_채우는_중이면_빈_결과가_아니라_같은_모양의_오류다(
+    unready_round_trip: RoundTrip,
+) -> None:
+    await unready_round_trip.ingest(*휴가)
+    # 작업만 돌리고 사본을 채우지 않는다.
+    await run_once_with_settings(unready_round_trip.server.settings)
+
+    result = await unready_round_trip.search("연차휴가")
+
+    body = error_body(result)
+    assert (body["code"], body["status"], body["title"]) == (
+        "search_unavailable",
+        503,
+        "검색을 쓸 수 없다",
+    )
+    assert set(body) == _PROBLEM_FIELDS
+    assert len(result.content) == 1

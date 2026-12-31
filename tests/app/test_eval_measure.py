@@ -17,6 +17,7 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.pdf_files import PdfPage, pdf_bytes, text_block
 from tests.support.pipeline import Pipeline
@@ -57,6 +58,10 @@ from rag_engine.domain.eval_set import (
 )
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Embedder, KeywordTokenizer, Reranker
+
+# 검색과 평가가 Qdrant의 사본을 읽는다. `copy_world`가 `pipeline`에 진짜 사본을 끼운다
+# (qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 KEY = "규정.pdf"
 LEAVE = "annual leave is granted after one year"
@@ -129,6 +134,7 @@ def _deps(pipeline: Pipeline, tokenize: KeywordTokenizer = tokenize_keywords) ->
         unit_of_work=pipeline.unit_of_work,
         embedder_for=pipeline.pool,
         tokenize_keywords=tokenize,
+        search_copy=pipeline.search_copy,
     )
 
 
@@ -139,6 +145,7 @@ async def _evaluator(
     reranker: Reranker | None = None,
     tokenize: KeywordTokenizer = tokenize_keywords,
 ) -> Evaluator:
+    await reflect(pipeline)
     return await open_evaluator(
         _deps(pipeline, tokenize),
         knowledge_base_id or pipeline.knowledge_base.id,
@@ -477,6 +484,7 @@ async def test_임베딩과_리랭크의_실패는_바꾸지_않고_올린다(
             unit_of_work=pipeline.unit_of_work,
             embedder_for=lambda _: failing,
             tokenize_keywords=tokenize_keywords,
+            search_copy=pipeline.search_copy,
         ),
         pipeline.knowledge_base.id,
         candidates=50,

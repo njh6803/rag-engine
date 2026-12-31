@@ -13,7 +13,7 @@ import pytest
 import sqlalchemy as sa
 from tests.app.test_cleanup import run_cleanup_at
 from tests.records import NOW
-from tests.support.copy_world import reflect
+from tests.support.copy_world import CopyWorld, reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import PausingUnitOfWork, interrupting_embedder_for
 from tests.support.pipeline import LEASE_SECONDS, MAX_UPLOAD_BYTES, Pipeline
@@ -259,7 +259,7 @@ async def _make_shared_world(
 
 
 async def test_새_그룹만_든_지식베이스가_없으면_색인_작업_없이_조각이_그대로고_검색된다(
-    pipeline: Pipeline,
+    pipeline: Pipeline, copy_world: CopyWorld
 ) -> None:
     source, folder, new, shared, version = await _make_shared_world(pipeline, "a.docx")
     document = await _document(pipeline, source, "a.docx")
@@ -273,11 +273,13 @@ async def test_새_그룹만_든_지식베이스가_없으면_색인_작업_없�
     assert chunks
     assert await _chunk_ids(pipeline, document.id, version) == chunks
     assert await _chunk_groups(pipeline, document.id) == {version.id: {new.id}}
+    await reflect(pipeline)
     deps = SearchDeps(
         unit_of_work=pipeline.unit_of_work,
         embedder_for=pipeline.deps().embedder_for,
         reranker_for=lambda _knowledge_base: None,
         tokenize_keywords=tokenize_keywords,
+        search_copy=pipeline.search_copy,
         candidates=20,
         max_top_k=20,
         timeout_seconds=30.0,

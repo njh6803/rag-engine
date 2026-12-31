@@ -129,6 +129,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
     "평가하는 동안 색인 버전이 바뀌어 평가를 멈췄습니다. 평가를 다시 시작하세요.",
   reranker_unavailable: "리랭커 서버에 닿지 못했습니다. 서버가 돌고 있는지 확인하세요.",
   reranker_rejected: "리랭커 서버가 요청을 거절했습니다. 리랭커 설정을 확인하세요.",
+  search_copy_unavailable:
+    "검색에 쓰는 Qdrant를 쓸 수 없었습니다. Qdrant가 돌고 있는지 확인한 뒤 다시 하세요.",
   evaluation_cancelled: "취소하거나 삭제한 평가라 작업을 닫았습니다.",
   evaluation_settings_changed:
     "평가하는 동안 리랭커 설정이나 검색 후보 수가 바뀌어 평가를 멈췄습니다. 평가를 다시 시작하세요.",

@@ -24,6 +24,7 @@ from sqlalchemy import text
 from tests.support.backup_maker import BackupMaker, until
 from tests.support.backup_schedule_world import add_backup_schedule, put_scheduled_backup
 from tests.support.backup_world import STARTED
+from tests.support.copy_world import CopyWorld, reflect
 from tests.support.database_snapshot import CONTAINER_PREFIX
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
@@ -379,7 +380,7 @@ async def test_작업자가_멈추라는_신호를_받으면_도는_백업을_�
 
 
 async def test_백업이_도는_동안에도_다른_슬롯이_수집한_문서를_색인하고_검색도_된다(
-    world: World, gate: Path
+    world: World, gate: Path, copy_world: CopyWorld
 ) -> None:
     await world.enqueue()
     worker = world.start_worker(concurrency=2)
@@ -389,12 +390,14 @@ async def test_백업이_도는_동안에도_다른_슬롯이_수집한_문서�
     async with asyncio.timeout(WAIT_SECONDS):
         while await world.pipeline.job_statuses(ingested.document_id) != ["succeeded"]:
             await asyncio.sleep(0.05)
+    await reflect(world.pipeline)
     found = await search_documents(
         SearchDeps(
             unit_of_work=world.pipeline.unit_of_work,
             embedder_for=lambda _version: world.pipeline.pool(world.pipeline.version),
             reranker_for=lambda _knowledge_base: None,
             tokenize_keywords=world.deps.tokenize_keywords,
+            search_copy=world.pipeline.search_copy,
             candidates=20,
             max_top_k=8,
             timeout_seconds=30.0,

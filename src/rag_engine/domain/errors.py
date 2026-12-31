@@ -41,6 +41,9 @@ class ErrorCode(StrEnum):
     INDEX_VERSION_CHANGED = "index_version_changed"
     RERANKER_UNAVAILABLE = "reranker_unavailable"
     RERANKER_REJECTED = "reranker_rejected"
+    # 평가 작업이 검색 사본(Qdrant)에 물을 수 없다(일시 실패). 닿지 못하거나 거절하거나 사본을
+    # 채우는 중이다(qdrant-search 티켓 18).
+    SEARCH_COPY_UNAVAILABLE = "search_copy_unavailable"
     # HTTP 와 도구의 코드. `internal_error` 는 위 작업 코드와 같은 값이다.
     UNAUTHENTICATED = "unauthenticated"
     TOKEN_EXPIRED = "token_expired"
@@ -239,6 +242,7 @@ TRANSIENT_FAILURE_CODES = frozenset(
         ErrorCode.BLOB_STORE_ERROR,
         ErrorCode.SOURCE_UNREADABLE,
         ErrorCode.RERANKER_UNAVAILABLE,
+        ErrorCode.SEARCH_COPY_UNAVAILABLE,
         ErrorCode.JUDGE_UNAVAILABLE,
     }
 )
@@ -293,7 +297,7 @@ EVALUATION_CLOSE_CODES = frozenset(
     }
 )
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 서른아홉. 이 가운데
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 마흔. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES

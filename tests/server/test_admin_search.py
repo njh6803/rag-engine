@@ -4,6 +4,7 @@
 견준다. 임베딩 서버와 리랭커만 스텁이다.
 """
 
+import os
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -15,10 +16,12 @@ import psycopg
 import pytest
 from tests.harness import LogCapture, RunningServer
 from tests.support.round_trip import RoundTrip, output
+from tools.run_checks import TEST_QDRANT_API_KEY_ENV
 
 from rag_engine.server.admin_dashboard_api import DashboardResponse
 from rag_engine.server.admin_search_api import SearchTestResult
 from rag_engine.server.tool_models import SearchResult
+from rag_engine.worker.assembly import run_once_with_settings
 
 SEARCH: Final = "/api/v1/admin/search"
 DASHBOARD: Final = "/api/v1/admin/dashboard"
@@ -390,3 +393,40 @@ async def test_읽기_토큰은_403이고_토큰_없는_요청은_401이다(roun
 
     assert _post(round_trip.server, body, reader).status_code == 403
     assert httpx.post(round_trip.server.base_url + SEARCH, json=body).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("unready_round_trip", "detail"),
+    [
+        (
+            {"qdrant_url": "http://127.0.0.1:1"},
+            "검색에 쓰는 Qdrant에 닿지 못해 검색하지 못했다",
+        ),
+        (
+            {"qdrant_api_key": "wrong-key-sentinel"},
+            "검색에 쓰는 Qdrant가 요청을 거절해 검색하지 못했다",
+        ),
+        ({}, "검색을 준비하는 중이다. 검색 사본을 다 채우면 검색된다"),
+    ],
+    ids=["닿지_못함", "키가_다름", "채우는_중"],
+    indirect=["unready_round_trip"],
+)
+async def test_검색할_수_없는_까닭의_글은_주소와_키_없이_detail에만_실린다(
+    unready_round_trip: RoundTrip, detail: str
+) -> None:
+    await unready_round_trip.ingest(*휴가)
+    # 작업만 돌리고 사본을 채우지 않는다.
+    await run_once_with_settings(unready_round_trip.server.settings)
+
+    response = _ask(unready_round_trip.server, "연차휴가")
+
+    assert response.status_code == 503
+    assert (response.json()["code"], response.json()["detail"]) == ("search_unavailable", detail)
+    settings = unready_round_trip.server.settings
+    for secret in (
+        settings.qdrant_url,
+        "127.0.0.1",
+        "wrong-key-sentinel",
+        os.environ[TEST_QDRANT_API_KEY_ENV],
+    ):
+        assert secret not in response.text

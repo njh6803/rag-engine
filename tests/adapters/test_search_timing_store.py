@@ -5,6 +5,7 @@
 """
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -85,6 +86,28 @@ async def test_리랭커를_쓰지_않은_검색은_그_칸이_비고_나머지_
         (10.0, 1.0, 2.0, None),
         (20.0, 1.0, 2.0, 7.5),
     ]
+
+
+async def test_Qdrant에_물은_시간을_그_칸에_적고_묻지_않았으면_비운다(
+    store: PostgresSearchTimingStore, seeded_database_url: str
+) -> None:
+    await store.record(replace(_timing(10.0), qdrant_ms=3.5))
+    await store.record(_timing(20.0))
+
+    engine = create_engine(seeded_database_url)
+    try:
+        async with engine.connect() as connection:
+            rows = await connection.execute(
+                sa.select(tables.search_timings.c.qdrant_ms).order_by(
+                    tables.search_timings.c.total_ms
+                )
+            )
+            written = [row[0] for row in rows]
+    finally:
+        await engine.dispose()
+
+    first, second = written
+    assert (first, second) == (3.5, None), f"Qdrant 칸이 {first}, {second}로 적혔다"
 
 
 async def test_보관_기간이_지난_줄만_지우고_기준_시각의_줄은_남긴다(

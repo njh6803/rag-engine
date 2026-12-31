@@ -37,6 +37,9 @@ from rag_engine.adapters.log_format import JsonLinesFormatter
 from rag_engine.domain.evaluation_runs import RunStatus
 from rag_engine.main import main
 
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
+
 QUERY_MARK = "표식질의가"
 PASSAGE_MARK = "표식글귀나"
 CHUNK_MARK = "표식조각다"
