@@ -79,7 +79,8 @@ function shadowOf(globals: Record<string, unknown>): ShadowMode | null {
 const LIBRARY_CLASS = /^lucide(?:-[a-z0-9-]+)?$/;
 
 // 그래프 라이브러리(Recharts)가 그린 요소에 붙이는 class(`recharts-…`, `xAxis`, `yAxis`). 디자인 토큰 CSS 에 그 규칙이 없다.
-// 어떤 낱말이 붙는지는 프로브 .scratch/eval-screen/probes/chart-library/recharts/out/jsdom-summary.json 의 classNames 다. 그래프 부품이 두른
+// 낱말의 보기는 프로브 .scratch/eval-screen/probes/chart-library/recharts/out/jsdom-summary.json 의 classNames 다(프로브의 그래프라
+// `ReferenceDot` 과 말풍선 커서의 것은 들지 않는다). 그래서 접두사로 받는다. 그래프 부품이 두른
 // `data-chart-library` 안에서만 뺀다. 다른 부품이 같은 낱말을 쓰면 여전히 오류다(ADR 0036).
 const CHART_CLASS = /^(?:recharts-[a-zA-Z0-9_-]+|xAxis|yAxis)$/;
 const CHART_SCOPE = '[data-chart-library="recharts"]';

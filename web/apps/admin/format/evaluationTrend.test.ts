@@ -174,6 +174,17 @@ describe("세로 눈금은 값과 기준을 아래 한 칸, 위 반 칸의 여�
   });
 
   test.each([
+    [0.6, 1],
+    [0.2, 0.4],
+    [0.15, 0.35],
+    [0.901, 0.881],
+  ])("작은 그래프의 세로 범위는 값 %s 과 %s 를 끝까지 담는다", (first, second) => {
+    const [from, to] = sparklineDomain([first, second]);
+    expect(from).toBeLessThanOrEqual(Math.min(first, second));
+    expect(to).toBeGreaterThanOrEqual(Math.max(first, second));
+  });
+
+  test.each([
     // 확정한 그림 eval 의 작은 그래프다. 값의 폭이 0.02보다 좁으면 0.02로 넓혀 작은 흔들림을 크게 그리지 않는다.
     [
       [0.901, 0.904, 0.908, 0.915, 0.901],

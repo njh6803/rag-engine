@@ -198,9 +198,10 @@ export function trendScale(values: readonly number[]): TrendScale {
 export function sparklineDomain(values: readonly number[]): readonly [number, number] {
   const low = Math.min(...values);
   const high = Math.max(...values);
-  const half = Math.max(high - low, 0.02) / 2;
-  const center = (high + low) / 2;
-  return [center - half, center + half];
+  // 모자란 폭만 양쪽에 더한다. 가운데에서 다시 계산하면 끝이 `0.6000000000000001` 처럼 값에서 어긋나, 그 끝에 놓인 기준의
+  // 점선을 Recharts 가 범위 밖으로 보고 버린다.
+  const pad = Math.max(0, 0.02 - (high - low)) / 2;
+  return [low - pad, high + pad];
 }
 
 /** 날짜 하나가 차지하는 폭(12px 고정폭 글자 다섯과 사이). */

@@ -160,3 +160,16 @@ file = "web/apps/admin/components/molecules/TrendChart.tsx"
 old = '''            activeDot={{ r: 5,'''
 new = '''            connectNulls
             activeDot={{ r: 5,'''
+
+[[mutation]]
+name = "작은 그래프의 범위를 가운데에서 다시 계산한다"
+runner = "pages"
+tests = ["apps/admin/components/molecules/TrendChart.test.tsx", "-t", "기준의 점선을 그린다"]
+expect = "red"
+expect_output = ["expected +0 to be 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationTrend.ts"
+old = '''  return [low - pad, high + pad];'''
+new = '''  const half = Math.max(high - low, 0.02) / 2;
+  return [(high + low) / 2 - half, (high + low) / 2 + half];'''

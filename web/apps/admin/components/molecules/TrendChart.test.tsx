@@ -134,6 +134,20 @@ describe("첫 화면의 작은 그래프", () => {
     expect(chart.querySelector("text")).toBeNull();
   });
 
+  test.each([
+    // 기준이 홀로 가장 낮거나 높고 폭이 0.02 이상이면, 세로 범위의 끝이 기준과 같아야 점선이 버려지지 않는다.
+    [0.6, 1],
+    [0.2, 0.4],
+    [0.15, 0.35],
+    [1, 0.6],
+    [0.901, 0.881],
+  ])("기준 %s, 값 %s 에서도 기준의 점선을 그린다", (base, value) => {
+    const points = trendPoints([done(1, value), done(2, value)], "fused", "hit_at_5");
+    render(<TrendSparkline points={points} baseline={base} text="작은 글" />);
+
+    expect(dashed(screen.getByRole("img"), "3 3")).toBe(1);
+  });
+
   test("앞뒤가 비어 선이 닿지 않는 점도 찍는다", () => {
     const points = trendPoints(
       [done(1, 0.9), ended(2, "failed"), done(3, 0.91), ended(4, "failed"), done(5, 0.92)],
