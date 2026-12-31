@@ -354,6 +354,22 @@ export function rerunMigrate(): void {
   migrate(work, serverEnv(work));
 }
 
+/**
+ * DOCX 하나의 바이트. 장면이 올릴 문서를 짓는다. `outline` 의 항목은 문단의 글이거나 `[수준, 글]` 꼴의 제목이다. 짓는 코드는
+ * 파이썬 시험이 쓰는 것과 같다(`tests/support/docx_files.py`).
+ */
+export function docxBytes(outline: ReadonlyArray<string | readonly [number, string]>): Buffer {
+  const built = runPython(
+    ["-m", "tests.support.docx_bytes_main"],
+    REPO,
+    { ...process.env, PYTHONUTF8: "1" },
+    "DOCX 를 짓지 못했다",
+    undefined,
+    JSON.stringify(outline),
+  );
+  return Buffer.from(built, "base64");
+}
+
 /** 관리자 페이지(빌드와 start)의 환경. 중계 대상은 지을 때 굳는다. */
 function nextEnv(): NodeJS.ProcessEnv {
   return { ...process.env, NEXT_TELEMETRY_DISABLED: "1", RAG_SERVER_URL: SERVER_URL };
@@ -383,7 +399,10 @@ function interpreter(): string {
   return path;
 }
 
-/** 파이썬을 한 번 돌려 끝나길 기다린다. 실패하면 그 출력(데이터베이스 주소와 계정 비밀번호는 가린다)과 함께 던진다. */
+/**
+ * 파이썬을 한 번 돌려 끝나길 기다리고 표준 출력을 낸다. 실패하면 그 출력(데이터베이스 주소와 계정 비밀번호는 가린다)과 함께
+ * 던진다.
+ */
 function runPython(
   args: readonly string[],
   cwd: string,
@@ -391,7 +410,7 @@ function runPython(
   failure: string,
   secretUrl?: string,
   input?: string,
-): void {
+): string {
   const found = spawnSync(interpreter(), args, {
     cwd,
     env,
@@ -403,6 +422,7 @@ function runPython(
     const reason = found.error?.message ?? `${found.stdout}${found.stderr}`.trim();
     throw new Error(`${failure}:\n${redact(reason, secretUrl)}`);
   }
+  return found.stdout;
 }
 
 /** 로그와 오류 글에서 데이터베이스 주소와 계정 비밀번호를 지운다. */
