@@ -125,6 +125,7 @@ from rag_engine.domain.evaluation_runs import (
     RunQuery,
     RunQueryFilter,
     RunSettings,
+    RunStatus,
     ScoredQuery,
     Starter,
 )
@@ -2174,6 +2175,12 @@ class EvaluationRunStore(Protocol):
 
     async def list_active(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
         """그 짝들의 대기 중이거나 도는 실행을 요청한 차례로 낸다."""
+        ...
+
+    async def list_latest_scheduled(self, statuses: Collection[RunStatus]) -> list[EvaluationRun]:
+        """켜진 일정마다, 마지막으로 켠 뒤에 끝난 그 일정의 실행 가운데 상태가 `statuses`인
+        가장 최근 것. 그런 실행이 없는 일정은 결과에 없다. `delete_expired`가 남기는 실행과 같은
+        규칙이다."""
         ...
 
     async def list_scored_queries(self, run_ids: Collection[UUID]) -> dict[UUID, list[ScoredQuery]]:

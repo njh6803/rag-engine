@@ -112,6 +112,7 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "update_evaluation_schedule"
   | "delete_evaluation_schedule"
   | "preview_evaluation_schedule"
+  | "list_evaluation_attention"
 >();
 
 expectTypeOf<keyof paths>().toEqualTypeOf<
@@ -192,6 +193,7 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/evaluation-schedules"
   | "/api/v1/admin/evaluation-schedules/{schedule_id}"
   | "/api/v1/admin/evaluation-schedules/preview"
+  | "/api/v1/admin/evaluation-attention"
   | "/api/v1/admin/evaluation-comparisons"
 >();
 

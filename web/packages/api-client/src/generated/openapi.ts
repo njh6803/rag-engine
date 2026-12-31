@@ -956,6 +956,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/evaluation-attention": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Attention */
+    get: operations["list_evaluation_attention"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/release": {
     parameters: {
       query?: never;
@@ -2428,6 +2445,11 @@ export interface components {
       backup: components["schemas"]["BackupStatusResponse"];
       /** @description 실패한 문서가 검색되는지와 까닭. 실패한 문서가 없으면 수가 모두 0이다 */
       failed_documents: components["schemas"]["FailedDocumentsResponse"];
+      /**
+       * Evaluation Attention
+       * @description 일정으로 돈 평가의 떨어짐과 실패. 최근에 끝난 실행의 것부터
+       */
+      evaluation_attention: components["schemas"]["EvaluationAttentionResponse"][];
     };
     /**
      * DiagBundleVia
@@ -2840,6 +2862,79 @@ export interface components {
       name: string;
     };
     /**
+     * EvaluationAttentionKind
+     * @enum {string}
+     */
+    EvaluationAttentionKind: "drop" | "failure";
+    /** EvaluationAttentionListResponse */
+    EvaluationAttentionListResponse: {
+      /**
+       * Evaluation Attention
+       * @description 최근에 끝난 실행의 것부터. 없으면 빈 목록
+       */
+      evaluation_attention: components["schemas"]["EvaluationAttentionResponse"][];
+    };
+    /**
+     * EvaluationAttentionResponse
+     * @description "확인 필요" 한 줄. 일정으로 돈 평가가 떨어졌거나 실패했다. `kind`에 맞는 칸(`drop`이나
+     *     `failure`) 하나만 값이 있다.
+     */
+    EvaluationAttentionResponse: {
+      kind: components["schemas"]["EvaluationAttentionKind"];
+      /**
+       * Evaluation Set Id
+       * Format: uuid
+       */
+      evaluation_set_id: string;
+      /**
+       * Evaluation Set Name
+       * @description 지금의 평가 세트 이름
+       */
+      evaluation_set_name: string;
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       */
+      knowledge_base_id: string;
+      /**
+       * Knowledge Base Name
+       * @description 지금의 지식베이스 이름
+       */
+      knowledge_base_name: string;
+      /**
+       * Run Id
+       * Format: uuid
+       * @description 표시의 근거가 된 회차의 실행
+       */
+      run_id: string;
+      /** @description 회차를 넣은 때(UTC) */
+      requested_at: components["schemas"]["UtcTime"];
+      /** @description 작업자가 돌기 시작한 때(UTC) */
+      started_at: components["schemas"]["UtcTime"] | null;
+      /** @description 끝난 때(UTC) */
+      finished_at: components["schemas"]["UtcTime"];
+      /** @description 떨어짐의 값. 실패면 null */
+      drop: components["schemas"]["EvaluationDropResponse"] | null;
+      /** @description 실패의 값. 떨어짐이면 null */
+      failure: components["schemas"]["EvaluationFailureResponse"] | null;
+    };
+    /**
+     * EvaluationAttentionValuesResponse
+     * @description 지표 하나의 두 값. 두 실행에 함께 든 질의만으로 낸 것이다.
+     */
+    EvaluationAttentionValuesResponse: {
+      /**
+       * Baseline
+       * @description 기준 실행의 값
+       */
+      baseline: number;
+      /**
+       * Current
+       * @description 일정으로 돈 이번 실행의 값
+       */
+      current: number;
+    };
+    /**
      * EvaluationBlockerResponse
      * @description 삭제를 막는 실행 하나. 끝나거나 실패해야 삭제할 수 있다.
      */
@@ -2904,6 +2999,39 @@ export interface components {
         [key: string]: components["schemas"]["MetricsComparisonResponse"];
       };
       rank_changes: components["schemas"]["RankChangesResponse"];
+    };
+    /**
+     * EvaluationDropResponse
+     * @description 떨어짐의 값.
+     */
+    EvaluationDropResponse: {
+      /**
+       * Baseline Run Id
+       * Format: uuid
+       */
+      baseline_run_id: string;
+      /**
+       * Stage
+       * @description 견준 단계. 두 실행이 모두 리랭크까지 쟀으면 `rerank`, 아니면 `fused`
+       */
+      stage: string;
+      hit_at_5: components["schemas"]["EvaluationAttentionValuesResponse"];
+      mrr: components["schemas"]["EvaluationAttentionValuesResponse"];
+      /**
+       * Threshold
+       * @description 그 일정의 알리는 하락 폭
+       */
+      threshold: number;
+    };
+    /**
+     * EvaluationFailureResponse
+     * @description 실패의 값.
+     */
+    EvaluationFailureResponse: {
+      /** @description 실패한 까닭 */
+      code: components["schemas"]["ErrorCode"];
+      /** @description 몇 건에서 멈췄는지. 시작 확인에 걸린 회차는 둘 다 0이다 */
+      progress: components["schemas"]["RunProgressResponse"];
     };
     /**
      * EvaluationInProgressProblem
@@ -9087,6 +9215,26 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  list_evaluation_attention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationAttentionListResponse"];
         };
       };
     };

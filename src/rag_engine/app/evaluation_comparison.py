@@ -337,7 +337,7 @@ def _comparison(
         counts=QueryCounts(
             len(matching.pairs), matching.left_only, matching.right_only, matching.unevaluable
         ),
-        metrics=_compared(matching.pairs, chosen),
+        metrics=compared_metrics(matching.pairs, chosen),
         styles=_grouped(matching.pairs, chosen, lambda query: (query.style.value,)),
         tags=_grouped(matching.pairs, chosen, lambda query: query.tags),
         rank_changes=_rank_changes(matching.pairs, chosen),
@@ -518,7 +518,10 @@ def _conditions(
     return tuple(found), tuple(item for item in Condition if item not in different)
 
 
-def _compared(pairs: Sequence[tuple[RunQuery, RunQuery]], stage: str) -> MetricsComparison | None:
+def compared_metrics[Q: Scored](
+    pairs: Sequence[tuple[Q, Q]], stage: str
+) -> MetricsComparison | None:
+    """맞댄 질의들만으로 다시 낸 그 단계의 지표와 차이. 그 단계를 잰 질의가 없으면 `None`이다."""
     left = stage_metrics(_results([before for before, _ in pairs])).get(stage)
     right = stage_metrics(_results([after for _, after in pairs])).get(stage)
     if left is None or right is None:
@@ -539,7 +542,7 @@ def _grouped(
     return {
         key: compared
         for key in sorted(groups)
-        if (compared := _compared(groups[key], stage)) is not None
+        if (compared := compared_metrics(groups[key], stage)) is not None
     }
 
 

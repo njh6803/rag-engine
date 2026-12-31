@@ -3,12 +3,13 @@ VII).
 
 `GET /api/v1/admin/dashboard`는 임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값, 지식베이스마다
 현재 버전에서 그 지식베이스에 든 그룹의 문서가 가진 조각 수의 합, 최근 24시간의 검색 지연, 백업
-경고(`backup`), 실패한 문서가 검색되는지와 까닭(`failed_documents`)을 낸다. 원천 표와 색인 칸은
-원천 목록과 지식베이스 목록으로 그린다.
+경고(`backup`), 실패한 문서가 검색되는지와 까닭(`failed_documents`), 평가의 "확인 필요" 항목
+(`evaluation_attention`, `GET …/evaluation-attention`과 같다)을 낸다. 원천 표와 색인 칸은 원천
+목록과 지식베이스 목록으로 그린다.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 
 from fastapi import APIRouter
@@ -18,8 +19,10 @@ from rag_engine.adapters.backup_closing import close_and_log
 from rag_engine.app.admin_dashboard import DashboardReport, read_dashboard
 from rag_engine.app.backup_warnings import read_backup_warnings
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
+from rag_engine.app.evaluation_attention import AttentionItem, list_evaluation_attention
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.ports import SearchTimingStore, UnitOfWork
+from rag_engine.server.admin_evaluation_attention_models import EvaluationAttentionResponse
 from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.backup_status_models import BackupStatusResponse
 
@@ -109,9 +112,16 @@ class DashboardResponse(BaseModel):
     failed_documents: FailedDocumentsResponse = Field(
         description="실패한 문서가 검색되는지와 까닭. 실패한 문서가 없으면 수가 모두 0이다"
     )
+    evaluation_attention: list[EvaluationAttentionResponse] = Field(
+        description="일정으로 돈 평가의 떨어짐과 실패. 최근에 끝난 실행의 것부터"
+    )
 
     @staticmethod
-    def of(report: DashboardReport, backup: BackupStatusResponse) -> "DashboardResponse":
+    def of(
+        report: DashboardReport,
+        backup: BackupStatusResponse,
+        attention: Sequence[AttentionItem],
+    ) -> "DashboardResponse":
         documents = report.documents
         latency = report.search_latency
         failed = report.failed_documents
@@ -144,6 +154,7 @@ class DashboardResponse(BaseModel):
                 other_reason_count=failed.other_reasons,
                 other_document_count=failed.other_documents,
             ),
+            evaluation_attention=[EvaluationAttentionResponse.of(item) for item in attention],
         )
 
 
@@ -167,6 +178,7 @@ def build_admin_dashboard_router(
         return DashboardResponse.of(
             await read_dashboard(unit_of_work, timings, now),
             BackupStatusResponse.without_sizes(warnings, timezone),
+            await list_evaluation_attention(unit_of_work),
         )
 
     return router
