@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-progress
+**Status:** done
 
 - [x] 실제 브라우저에서 고치기 전의 동작을 확인한다. 거르기가 빠지지 않으면 그 결과를 `## Comments`에 적고 티켓을 `wontfix`로 닫는다.
 - [x] 그룹 화면과 그룹 삭제 창의 "문서 목록에서 보기"를 눌러 넘어가면 문서 목록이 그 그룹으로 걸러진다.
 - [x] `hooks/useCurrentUrl.ts`의 머리 주석 "화면 이동은 전체를 새로 불러온다"를 지금 코드에 맞춘다. 메뉴를 비롯한 여러 자리가 Next의 `Link`를 쓴다.
-- [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
+- [x] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이다.
 
 ## Comments
 
