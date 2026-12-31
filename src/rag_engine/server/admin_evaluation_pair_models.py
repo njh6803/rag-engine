@@ -15,7 +15,7 @@ from rag_engine.app.evaluation_comparison import (
 )
 from rag_engine.app.evaluation_pairs import PairDetail, PairSummary
 from rag_engine.domain.evaluation_queries import QueryStyle
-from rag_engine.domain.evaluation_runs import EvaluationRun, RunStatus
+from rag_engine.domain.evaluation_runs import EvaluationRun, RunStatus, TrendRun
 from rag_engine.server.admin_evaluation_deletion_models import RunProgressResponse
 from rag_engine.server.admin_evaluation_run_models import (
     BaselineComparisonResponse,
@@ -23,6 +23,7 @@ from rag_engine.server.admin_evaluation_run_models import (
     RunSettingsResponse,
     StageDeltaResponse,
     StageMetricsResponse,
+    stage_responses,
 )
 from rag_engine.server.admin_evaluation_schedule_models import EvaluationScheduleResponse
 from rag_engine.server.admin_models import UtcTime
@@ -54,6 +55,33 @@ class EvaluationPairActiveRunResponse(BaseModel):
     progress: RunProgressResponse
 
 
+class EvaluationTrendRunResponse(BaseModel):
+    """지표의 흐름 그래프에 드는 실행 하나. 대기 중이거나 도는 실행은 들지 않는다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: UUID
+    status: RunStatus
+    rerank: bool = Field(description="리랭크까지 잰 실행인지")
+    requested_at: UtcTime
+    started_at: UtcTime | None = Field(description="시작하지 않았으면 null")
+    stages: dict[str, StageMetricsResponse] = Field(
+        description="끝까지 돈 실행의 단계별 지표. 그 밖의 상태거나 평가할 수 있는 질의가 없었으면 "
+        "비어 있다"
+    )
+
+    @staticmethod
+    def of(run: TrendRun) -> "EvaluationTrendRunResponse":
+        return EvaluationTrendRunResponse(
+            run_id=run.id,
+            status=run.status,
+            rerank=run.rerank,
+            requested_at=run.requested_at,
+            started_at=run.started_at,
+            stages=stage_responses(run.stages),
+        )
+
+
 class EvaluationPairSummaryResponse(BaseModel):
     """짝 목록의 줄."""
 
@@ -72,6 +100,13 @@ class EvaluationPairSummaryResponse(BaseModel):
         description="대기 중이거나 도는 평가가 없으면 null"
     )
     schedule: EvaluationScheduleResponse | None = Field(description="일정이 없으면 null")
+    recent_runs: list[EvaluationTrendRunResponse] = Field(
+        description="첫 화면의 작은 그래프에 드는 가장 최근의 끝난 실행 12건까지. 요청한 "
+        "차례다(오래된 것이 앞)"
+    )
+    baseline_stages: dict[str, StageMetricsResponse] | None = Field(
+        description="기준 실행의 단계별 지표. 기준이 없으면 null"
+    )
 
     @staticmethod
     def of(summary: PairSummary) -> "EvaluationPairSummaryResponse":
@@ -108,6 +143,10 @@ class EvaluationPairSummaryResponse(BaseModel):
             schedule=None
             if summary.schedule is None
             else EvaluationScheduleResponse.of(summary.schedule),
+            recent_runs=[EvaluationTrendRunResponse.of(run) for run in summary.trend],
+            baseline_stages=None
+            if summary.baseline_stages is None
+            else stage_responses(summary.baseline_stages),
         )
 
 
@@ -136,6 +175,10 @@ class EvaluationPairResponse(BaseModel):
         description="리랭크까지 잰 가장 최근의 끝난 실행이 걸린 시간(초)"
     )
     schedule: EvaluationScheduleResponse | None = Field(description="일정이 없으면 null")
+    recent_runs: list[EvaluationTrendRunResponse] = Field(
+        description="지표의 흐름 그래프에 드는 가장 최근의 끝난 실행 30건까지. 요청한 "
+        "차례다(오래된 것이 앞)"
+    )
 
     @staticmethod
     def of(detail: PairDetail) -> "EvaluationPairResponse":
@@ -149,6 +192,7 @@ class EvaluationPairResponse(BaseModel):
             schedule=None
             if detail.schedule is None
             else EvaluationScheduleResponse.of(detail.schedule),
+            recent_runs=[EvaluationTrendRunResponse.of(run) for run in detail.trend],
         )
 
 
