@@ -1,0 +1,192 @@
+== 1. 수
+  동작 105개, 스키마 225개, MCP 도구 3개
+== 2. 이름을 모르는 칸을 거절하지 않는 요청
+  log_in: post /api/v1/auth/login application/json LoginRequest
+  set_password_by_link: post /api/v1/auth/set-password application/json SetPasswordRequest
+  change_my_password: post /api/v1/auth/password application/json ChangePasswordRequest
+  create_account: post /api/v1/accounts application/json CreateAccountRequest
+  set_account_active: put /api/v1/accounts/{name}/active application/json SetAccountActiveRequest
+  import_evaluation_set: post /api/v1/admin/evaluation-sets/imports multipart/form-data Body_import_evaluation_set
+  import_evaluation_queries: post /api/v1/admin/evaluation-sets/{set_id}/imports multipart/form-data Body_import_evaluation_queries
+  search_documents: post /api/v1/admin/search application/json SearchTestRequest
+  ingest_document: post /api/v1/ingest/documents multipart/form-data Body_ingest_document
+  거절하는 본문 20개, 거절하지 않는 본문 9개
+  create_source: 아무 이름이나 받는 칸 CreatePullSourceRequest.config
+  update_source: 아무 이름이나 받는 칸 UpdateSourceRequest.config
+  ingest_document: 아무 이름이나 받는 칸 IngestFields.metadata
+  list_jobs: get, 주소 뒤의 값 status, limit, after
+  list_documents: get, 주소 뒤의 값 status, group, source, key, overall_status, q, limit, after
+  list_backups: get, 주소 뒤의 값 limit, after
+  list_evaluation_sets: get, 주소 뒤의 값 limit, after
+  list_evaluation_queries: get, 주소 뒤의 값 style, tag, untagged, evidence_kind, needs_check, limit, after
+  list_evaluation_runs: get, 주소 뒤의 값 evaluation_set_id, knowledge_base_id, status, limit, after
+  list_evaluation_run_queries: get, 주소 뒤의 값 outcome, style, tag, untagged, miss_cause, limit, after
+  compare_evaluations: get, 주소 뒤의 값 left_run_id, right_run_id, stage
+  list_document_chunks: get, 주소 뒤의 값 knowledge_base, limit, after
+  get_document_content: get, 주소 뒤의 값 start, limit
+  list_source_folders: get, 주소 뒤의 값 path, for_source
+  list_sources: get, 주소 뒤의 값 include_deleted
+  list_sync_records: get, 주소 뒤의 값 limit, after
+  delete_ingested_document: delete, 주소 뒤의 값 key, source
+== 3. 정해진 값의 목록
+  AccountState [응답] ["active", "disabled", "password_unset"]
+  BackupOutcome [응답] ["complete", "failed"]
+  BackupStatus [응답] ["complete", "failed", "running"]
+  BackupTrigger [응답] ["schedule", "now", "command"]
+  BlockKind [응답] ["heading", "paragraph", "table", "list_item"]
+  ChangeSince [응답] ["baseline", "run"]
+  CheckStatus [응답] ["ok", "problem", "unchecked", "unused"]
+  ChunkingField [응답] ["strategy", "max_tokens", "overlap_tokens"]
+  Condition [응답] ["knowledge_base", "index_version", "chunking", "embedding_model", "reranker", "min_score", "candidates", "rerank_measured", "evaluation_set"]
+  ConnectionCheckCode [응답] ["source_unreadable", "source_path_rejected", "connector_unavailable", "connector_error"]
+  CopyWaiting [응답] ["queued", "unreachable", "bad_key", "no_space", "rejected"]
+  CsvColumn [응답] ["query", "group", "style", "tags", "source", "key", "passage", "page"]
+  CsvReason [응답] ["column_missing", "column_unknown", "column_duplicated", "unreadable_line", "cell_count_mismatch", "required", "too_long", "invalid_character", "too_many_tags", "style_unknown", "page_not_a_number", "page_out_of_range", "passage_and_page", "group_mismatch", "too_many_evidence"]
+  DiagBundleVia [응답] ["screen", "command"]
+  DocumentNotice [응답] ["waiting_unreachable", "waiting_no_space", "waiting_refused", "old_settings", "still_searchable", "not_searchable"]
+  DocumentState [응답, 요청] ["received", "parsed", "failed", "skipped", "deleted"]
+  ErrorCode [응답] ["parse_timeout", "parse_memory_exceeded", "parse_failed", "too_many_pages", "document_too_large", "compressed_too_large", "encrypted_document", "embedding_rejected", "embedding_dimension_mismatch", "embedding_unavailable", "database_unavailable", "blob_store_error", "internal_error", "worker_lost", "index_version_changed", "reranker_unavailable", "reranker_rejected", "unauthenticated", "token_expired", "forbidden", "validation_error", "document_not_found", "knowledge_base_not_found", "group_not_found", "group_name_taken", "group_not_empty", "group_protected", "knowledge_base_name_taken", "min_score_requires_reranker", "reranker_not_installed", "knowledge_base_protected", "job_not_found", "token_not_found", "upload_too_large", "unsupported_media_type", "reindex_in_progress", "search_unavailable", "invalid_argument", "source_not_found", "source_already_exists", "wrong_source_kind", "source_folder_overlap", "sync_in_progress", "sync_record_not_found", "folder_not_found", "sync_cancelled", "sync_not_running", "source_unreadable", "source_changed", "nothing_accepted", "source_path_rejected", "connector_unavailable", "connector_error", "source_deleted", "source_protected", "source_not_deleted", "source_change_in_progress", "source_retention_expired", "document_not_deleted", "document_not_retryable", "original_changed", "original_unavailable", "account_not_found", "account_already_exists", "account_protected", "account_disabled", "account_locked", "link_unusable", "interrupted", "database_unreachable", "dump_failed", "blob_copy_failed", "no_space", "write_failed", "restore_cancelled", "backup_not_found", "backup_in_progress", "backup_schedule_not_found", "backup_schedule_name_taken", "diagnostic_bundle_not_found", "diagnostic_bundle_in_progress", "diagnostic_folder_unavailable", "diagnostic_bundle_write_failed", "evaluation_set_not_found", "evaluation_set_name_taken", "evaluation_query_not_found", "evaluation_run_not_found", "evaluation_set_empty", "knowledge_base_not_indexed", "evaluation_in_progress", "evaluation_not_running", "evaluation_not_completed", "evaluation_cancelled", "evaluation_settings_changed", "evaluation_schedule_not_found", "evaluation_schedule_exists", "too_many_queries", "evidence_document_not_found", "passage_not_in_document", "page_not_in_document", "csv_invalid", "csv_not_decodable", "llm_export_not_allowed", "judge_not_configured", "judgment_in_progress", "judgment_not_running", "judge_unavailable", "judge_rejected"]
+  EvaluationRunKind [응답] ["evaluation", "judgment"]
+  EvidenceKind [응답, 요청] ["passage", "page", "document"]
+  EvidenceProblem [응답] ["document_not_found", "document_deleted", "passage_not_in_document", "page_not_in_document", "document_not_in_knowledge_base"]
+  ImportMode [요청] ["replace", "append"]
+  IndexStateStatus [응답] ["pending", "indexed", "failed"]
+  IndexVersionStatus [응답] ["building", "current", "retired"]
+  IngestAction [응답] ["created", "updated", "unchanged", "restored", "requeued"]
+  JobKind [응답] ["index_document", "sync_source", "delete_source", "restore_source", "move_source_group", "cleanup", "backup", "reconcile_knowledge_base", "run_evaluation", "judge_evaluation"]
+  JobStatus [응답, 요청] ["queued", "running", "succeeded", "failed"]
+  JudgeFailureCategory [응답] ["no_response", "authentication", "usage_limit", "other_rejection"]
+  JudgmentStatus [응답] ["none", "queued", "running", "completed", "failed", "skipped", "stopped", "cancelled"]
+  MissCause [응답, 요청] ["no_matching_chunk", "not_in_candidates", "lost_in_fusion", "lost_in_rerank"]
+  NotStartedReason [응답] ["queued", "running"]
+  OperatorTier [응답] ["system_admin", "admin"]
+  OverallStatus [응답, 요청] ["waiting", "ingesting", "indexed", "no_knowledge_base", "skipped", "failed", "deleted"]
+  QueryStyle [응답, 요청] ["sentence", "keyword"]
+  ReindexOutcome [응답] ["switched", "kept"]
+  ReindexReason [응답] ["embedding_changed", "chunking_settings_changed", "chunker_changed", "tokenizer_changed", "schema_changed", "no_current_version"]
+  RunOutcome [응답, 요청] ["found", "missed", "unevaluable"]
+  RunStatus [응답, 요청] ["queued", "running", "completed", "failed", "cancelled", "not_started"]
+  SkipReason [응답] ["encrypted", "no_text"]
+  SourceKind [응답] ["push", "pull"]
+  StarterKind [응답] ["account", "token", "schedule"]
+  SyncRecordStatus [응답] ["queued", "running", "succeeded", "failed", "not_started"]
+  SyncTrigger [응답] ["schedule", "manual"]
+  TokenRole [응답, 요청] ["admin", "reader"]
+  WarningKind [응답] ["latest_failed", "missed", "none_enabled"]
+  SourceChangeResponse.kind [응답] 정해진 값["delete", "restore", "move_group"]
+  SourceChangeResponse.status [응답] 정해진 값["queued", "running"]
+  응답에 나오는 목록 45개
+  값이 늘 수 있다고 적은 곳 6개: ConditionDifferenceResponse.condition, CsvLineProblem.reason, EvaluationRunDetailResponse.status, EvaluationRunResponse.status, EvidenceResponse.problem, NeedsCheckProblem.problem
+== 4. 목록을 내는 응답의 칸 이름
+  list_tokens: 목록 ['tokens'], 나머지 []
+  list_accounts: 목록 ['accounts'], 나머지 []
+  list_jobs: 목록 ['jobs'], 나머지 []
+  list_documents: 목록 ['documents'], 나머지 ['total']
+  list_groups: 목록 ['groups'], 나머지 []
+  list_backups: 목록 ['backups'], 나머지 ['total_count', 'total_bytes', 'free_bytes', 'timezone']
+  list_backup_schedules: 목록 ['schedules'], 나머지 ['timezone']
+  list_evaluation_sets: 목록 ['evaluation_sets'], 나머지 ['total']
+  list_evaluation_queries: 목록 ['evaluation_queries'], 나머지 []
+  list_evaluation_runs: 목록 ['evaluation_runs'], 나머지 []
+  list_evaluation_run_queries: 목록 ['evaluation_run_queries'], 나머지 []
+  list_evaluation_pairs: 목록 ['evaluation_pairs'], 나머지 []
+  list_diagnostic_bundles: 목록 ['items'], 나머지 ['retention', 'timezone', 'latest']
+  list_document_chunks: 목록 ['chunks'], 나머지 ['knowledge_base', 'index_version', 'total']
+  list_source_folders: 목록 ['folders'], 나머지 ['path', 'truncated']
+  list_sources: 목록 ['sources'], 나머지 []
+  list_sync_records: 목록 ['sync_records'], 나머지 []
+  list_knowledge_bases: 목록 ['knowledge_bases'], 나머지 ['installation']
+== 5. 설명에 '지금은', '늘', '아직', '앞으로'가 든 칸
+  BackupListResponse.total_count: 줄 전체의 수. 파일이 아직 없는 작업의 줄도 센다
+  BackupWarningResponse.required_bytes: 필요한 자리(바이트). 백업 상태 경로에서 필요한 자리를 알 때만 값이 찬다. 대시보드 응답에서는 늘 빈 값
+  BackupWarningResponse.free_bytes: 그때 남은 자리(바이트). 백업 상태 경로에서 필요한 자리를 알 때만 값이 찬다. 대시보드 응답에서는 늘 빈 값
+  ChunkListResponse.chunks: `ordinal` 순이다. 임시 삭제한 문서와 아직 색인하지 않은 문서는 빈 목록이다
+  ContentResponse.blocks: `ordinal` 순이다. 아직 파싱하지 않은 문서는 빈 목록이다
+  CsvInvalidProblem.type: 문제 유형. 지금은 늘 `about:blank`다.
+  DashboardResponse.backup: 백업 경고와 서버의 일정 시간대 이름. 디스크의 자리 두 칸은 늘 빈 값이다
+  DiagnosticBundleCreatedResponse.created_via: 만든 길. 이 경로는 늘 `screen`이다
+  DocumentResponse.overall_status: 화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은 `skipped`, 실패는 `failed`다. 색인이 성공했어도 조각이 바뀐 것이 검색 사본에 아직 반영되지 않았거나 저장소가 그 문서를 거절했으면 `ingesting`이다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태와 반영 대기 표시로 서버가 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다
+  EvaluationInProgressProblem.type: 문제 유형. 지금은 늘 `about:blank`다.
+  EvidenceRefusedProblem.type: 문제 유형. 지금은 늘 `about:blank`다.
+  GroupDetailResponse.deleted_document_count: 임시 삭제했고 아직 완전히 지우지 않은 문서의 수
+  GroupNotEmptyProblem.type: 문제 유형. 지금은 늘 `about:blank`다.
+  GroupNotEmptyProblem.deleted_document_count: 임시 삭제했고 아직 완전히 지우지 않은 문서의 수
+  JobDetailResponse.active_jobs_remain: 같은 문서에 대기·실행 중인 작업이 남았는지(이 작업 자신이 그렇다면 참). 작업이 없어도 검색 사본에 반영되기 전이면 넣은 문서를 아직 찾을 수 없다. 찾을 수 있는지는 작업이 아니라 문서의 상태로 본다
+  KnowledgeBaseDetailResponse.current_index_version: 현재 색인 버전. 아직 없으면 null
+  KnowledgeBaseResponse.current_index_version: 현재 색인 버전. 아직 없으면 null
+  ProblemDetails.type: 문제 유형. 지금은 늘 `about:blank`다.
+  SearchTestResult.effective_date: 시행일. 지금은 늘 null이다
+  SearchTestResult.access_groups: 접근 그룹. 지금은 늘 빈 배열이다
+  SourceChangeResponse.remaining_documents: 아직 옮기지 않은 문서의 수
+  TooManyQueriesProblem.type: 문제 유형. 지금은 늘 `about:blank`다.
+  ValidationProblem.type: 문제 유형. 지금은 늘 `about:blank`다.
+== 6. MCP 도구의 칸
+  get_document 입력
+    .document_id: string
+    .include_text: boolean
+    .offset: integer
+    .max_chars: integer|null
+  get_document 출력
+    .format_version: string 이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다. 다만 정식 릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 버전을 올리지 않고 지우거나 뜻을 바꾼다
+    .document_id: string:uuid 문서의 식별자
+    .source: string 원천의 이름
+    .key: string 원천 안의 문서 키
+    .title: string 문서의 제목
+    .group_id: string:uuid 문서가 속한 그룹의 UUID
+    .group: string 문서가 속한 그룹의 이름
+    .mime: string 문서의 MIME 형식
+    .size_bytes: integer 원본의 바이트 수
+    .updated_at: UtcDatetime 문서의 갱신일(UTC)
+    .metadata: object 문서의 메타데이터
+    .chunk_counts: [ChunkCountItem] 토큰 범위 안의 지식베이스마다 조각 수. 항목에 지식베이스의 UUID와 이름이 든다
+    .text_length: integer|null 전문의 길이(유니코드 코드 포인트 수). `include_text`와 상관없이 낸다. 파싱 결과가 없거나 문서의 지금 내용과 맞지 않으면 null이다
+    .text: null|string `include_text`가 참일 때 전문의 `offset`부터 시작하는 창. 전문은 파싱 결과의 블록 글을 빈 줄로 이은 글이고 제목 블록은 수준만큼 `#`을 앞에 붙인 한 줄이다. 파싱 결과가 없거나 문서의 지금 내용과 맞지 않으면 null이다
+    .next_offset: integer|null 다음 창의 `offset`. 전문이 `text`에서 끝나거나 `text`가 null이면 null이다. 받은 값을 그대로 `offset`으로 넘기면 이어서 읽는다. 창 사이에 문서가 바뀌지 않았을 때만 창들이 한 전문을 이룬다
+    ChunkCountItem.knowledge_base_id: string:uuid 지식베이스의 UUID
+    ChunkCountItem.knowledge_base: string 지식베이스의 이름
+    ChunkCountItem.chunk_count: integer 그 지식베이스의 현재 버전에 든 이 문서의 조각 수
+  list_knowledge_bases 입력
+  list_knowledge_bases 출력
+    .format_version: string 이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다. 다만 정식 릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 버전을 올리지 않고 지우거나 뜻을 바꾼다
+    .knowledge_bases: [KnowledgeBaseSummary] 토큰 범위 안의 지식베이스. 범위 밖은 목록에서 뺀다
+    GroupSummary.id: string:uuid 그룹의 UUID. search의 filter.groups에 이 값을 적는다
+    GroupSummary.name: string 그룹의 이름
+    GroupSummary.description: string 그룹의 설명
+    KnowledgeBaseSummary.id: string:uuid 지식베이스의 UUID. search의 knowledge_base에 이 값을 적는다
+    KnowledgeBaseSummary.name: string 지식베이스의 이름
+    KnowledgeBaseSummary.description: string 지식베이스의 설명
+    KnowledgeBaseSummary.document_count: integer 그 지식베이스의 그룹 집합에 드는 그룹의, 지워지지 않은 문서 수
+    KnowledgeBaseSummary.is_default: boolean 기본 지식베이스인지
+    KnowledgeBaseSummary.groups: [GroupSummary] 그 지식베이스에 든 그룹. 이름 순
+  search 입력
+    .query: string
+    .top_k: integer|null
+    .knowledge_base: null|string 찾을 지식베이스의 UUID. 주지 않으면 기본 지식베이스를 쓴다. UUID 모양이 아니면 invalid_argument이고, 없는 UUID는 knowledge_base_not_found다. UUID는 list_knowledge_bases에서 얻는다
+    .filter: SearchFilterInput|null
+    .min_score: null|number
+    SearchFilterInput.groups: [string]|null 그룹의 UUID. 주면 이 그룹의 문서에서만 찾는다(빈 배열은 그룹으로 거르지 않는다). UUID 모양이 아니면 invalid_argument이고, 없는 그룹의 UUID는 오류가 아니고 아무 문서에도 맞지 않는다. 그룹의 UUID는 list_knowledge_bases의 groups에서 얻는다
+    SearchFilterInput.updated_after: null|string 문서의 갱신일이 이 시각 이후(포함)인 결과만. 오프셋이 붙은 ISO 8601 시각
+    SearchFilterInput.updated_before: null|string 문서의 갱신일이 이 시각 이전(제외)인 결과만. 오프셋이 붙은 ISO 8601 시각
+  search 출력
+    .format_version: string 이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다. 다만 정식 릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 버전을 올리지 않고 지우거나 뜻을 바꾼다
+    .knowledge_base_id: string:uuid 검색에 쓴 지식베이스의 UUID
+    .knowledge_base: string 검색에 쓴 지식베이스의 이름
+    .results: [SearchResult] 점수 순의 결과. 현재 버전이 없으면 빈 배열
+    BlockKind: ["heading", "paragraph", "table", "list_item"]
+    SearchLocation.page: integer|null 첫 블록의 쪽 번호(1부터). 쪽이 없는 형식이면 null
+    SearchLocation.section: [string] 절 경로의 제목 글을 바깥에서 안쪽 순으로 담는다. 절이 없으면 빈 배열
+    SearchLocation.block_kind: BlockKind 첫 블록의 종류
+    SearchLocation.block_range: [?] 조각이 덮은 블록 순번의 [처음, 끝]. 0부터이고 양 끝을 포함한다
+    SearchResult.chunk_id: string:uuid 조각의 식별자
+    SearchResult.document_id: string:uuid 문서의 식별자
+    SearchResult.source: string 원천의 이름
+    SearchResult.key: string 원천 안의 문서 키
+    SearchResult.title: string 문서의 제목
+    SearchResult.text: string 조각 글. 절 경로는 포함하지 않고 `location.section`에 싣는다
+    SearchResult.location: SearchLocation 근거 위치
+    SearchResult.updated_at: UtcDatetime 문서의 갱신일(UTC)
+    SearchResult.effective_date: null|string:date 시행일. 지금은 늘 null이다
+    SearchResult.access_groups: [string] 접근 그룹. 지금은 늘 빈 배열이다
+    SearchResult.metadata: object 문서의 메타데이터
+    SearchResult.score: number 리랭커가 있으면 리랭크 점수, 없으면 RRF 점수
+    SearchResult.rank: integer 순위. 1부터
