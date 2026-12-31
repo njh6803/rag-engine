@@ -15,6 +15,7 @@
 - [x] 문장이 실제로 걸리는지 둘로 밟아 본다. 지금 dev의 머리(`candidate_for` 줄이 있다)로는 승인을 보지 않고 지나고, 그 줄을 지운 임시 커밋으로는 "PR을 열지 않는다"로 끝나야 한다. 임시 커밋은 푸시하지 않는다. 결과를 `## Comments`에 적는다.
 - [x] `grep -rn '나올 때까지:' .claude/skills/next-session/`이 덧붙인 문장을 모두 찾는지 본다. 12가 이 머리말로 찾아 지운다.
 - [x] 문서와 스킬을 읽는 시험이 초록이다.
+- [x] 회고 반영: 클라우드 세션에서 `gh release view`와 `gh repo view`도 막힌다는 것을 `next-session`의 `cloud.md`에 적었다, 일지 2027-01-01-0248-06-release-approval-in-procedure-docs.md
 
 ## Comments
 
