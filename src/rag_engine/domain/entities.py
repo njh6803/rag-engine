@@ -15,7 +15,8 @@ from rag_engine.domain.errors import ErrorCode
 
 type JsonValue = None | bool | int | float | str | Sequence[JsonValue] | Mapping[str, JsonValue]
 
-# `vector` 열의 HNSW 색인이 받는 차원의 상한이다(명세 "데이터 모델과 스키마").
+# 벡터 차원의 상한이다. 속도를 1,024차원의 벡터로만 재 보았으므로 그보다 훨씬 큰 벡터를 막으려는
+# 것이다(qdrant-search 명세 "설정").
 MAX_EMBEDDING_DIMENSIONS: Final = 2000
 
 # 인증 토큰 이름의 글자 수 상한. 관리 API와 `create-reader-token`이 같이 쓴다.
@@ -796,7 +797,6 @@ class SearchQuery:
 
     knowledge_base_id: UUID
     index_version_id: UUID
-    dimensions: int
     vector: tuple[float, ...]
     keywords: tuple[str, ...]
     candidates: int
@@ -829,15 +829,6 @@ class SearchHit:
     def score(self) -> float:
         """결과에 싣는 점수. 리랭커가 있으면 리랭크 점수이고 없으면 RRF 점수다(명세 "검색 흐름")."""
         return self.rrf_score if self.rerank_score is None else self.rerank_score
-
-
-@dataclass(frozen=True, slots=True)
-class SearchCandidates:
-    """후보 모으기의 결과. `is_current`는 같은 문장에서 읽은 "질의한 버전이 아직 현재 버전인가"이다.
-    아니면 그사이 버전이 전환된 것이라 호출한 쪽이 결과를 버린다."""
-
-    is_current: bool
-    hits: tuple[SearchHit, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -903,8 +894,8 @@ class ConfirmedChunks:
 class CandidateScan(StrEnum):
     """벡터 후보를 뽑는 방법(명세 "진단용 검색과 단계", qdrant-search "평가"). `INDEX`는 실제 검색과
     같은 색인 탐색이고, `EXACT`는 색인을 쓰지 않아 모든 조각과의 거리로 정확히 뽑는다. 색인 탐색은
-    색인을 지을 때마다 다른 후보를 낼 수 있어 평가는 `EXACT`로 단계의 순위를 낸다. 검색 사본에서는
-    Qdrant의 탐색 방법이고, 옛 진단용 검색(`diagnose_candidates`)에서는 HNSW 색인 계획이다."""
+    색인을 지을 때마다 다른 후보를 낼 수 있어 평가는 `EXACT`로 단계의 순위를 낸다. Qdrant의 탐색
+    방법이다."""
 
     INDEX = "index"
     EXACT = "exact"
@@ -916,8 +907,7 @@ class DiagnosedHit:
     안에서 조각의 순번이고, `vector_rank`와 `keyword_rank`는 그 쪽 후보에 들지 못했으면 `None`이다.
     `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 합친 점수는 `hit.rrf_score`다.
     `vector_score`는 질의 벡터와의 코사인 유사도(1에서 코사인 거리를 뺀 값)이고 `keyword_score`는
-    키워드 순위를 매긴 값(`diagnose_candidates`는 `ts_rank_cd`, Qdrant에 묻는 검색은 BM25의 합)이며,
-    그 쪽 후보에 들지 못했으면 `None`이다."""
+    키워드 순위를 매긴 값(BM25의 합)이며, 그 쪽 후보에 들지 못했으면 `None`이다."""
 
     hit: SearchHit
     ordinal: int
@@ -930,11 +920,12 @@ class DiagnosedHit:
 
 @dataclass(frozen=True, slots=True)
 class SearchDiagnosis:
-    """후보를 순위와 함께 낸 결과. 진단용 검색(`diagnose_candidates`)과 검색 사본을 쓰는 검색
-    (`app/find_candidates.py`)이 낸다. `hits`는 벡터 후보와 키워드 후보의 합집합 전부(많아야 후보
-    수의 두 배)를 `fused_rank` 순으로 담는다. `fused_rank`가 후보 수 이하인 줄이 검색의 후보다.
-    `is_current`의 뜻은 `SearchCandidates`와 같다. `qdrant_ms`는 검색 사본을 쓰는 검색이 Qdrant에
-    후보를 물은 시간의 합(ms)이고, 묻지 않았으면 `None`이다. 후보가 같은지 견줄 때는 보지 않는다."""
+    """후보를 순위와 함께 낸 결과. 검색 사본을 쓰는 검색(`app/find_candidates.py`)이 낸다. `hits`는
+    벡터 후보와 키워드 후보의 합집합 전부(많아야 후보 수의 두 배)를 `fused_rank` 순으로 담는다.
+    `fused_rank`가 후보 수 이하인 줄이 검색의 후보다. `is_current`는 확인하는 문장에서 읽은 "질의한
+    버전이 아직 현재 버전인가"이고, 아니면 그사이 버전이 전환된 것이라 부른 쪽이 결과를 버린다.
+    `qdrant_ms`는 검색 사본을 쓰는 검색이 Qdrant에 후보를 물은 시간의 합(ms)이고, 묻지 않았으면
+    `None`이다. 후보가 같은지 견줄 때는 보지 않는다."""
 
     is_current: bool
     hits: tuple[DiagnosedHit, ...]

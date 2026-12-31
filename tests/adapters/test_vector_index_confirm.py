@@ -124,7 +124,6 @@ async def _world(engine: AsyncEngine) -> _World:
         await transaction.catalog.add_knowledge_base(knowledge_base)
         await transaction.catalog.add_group_to_knowledge_base(knowledge_base.id, group.id)
         await transaction.catalog.add_index_version(version)
-        await transaction.index.create_version_index(version)
         await transaction.catalog.switch_current_version(knowledge_base.id, version.id)
     return _World(engine, source, group, version)
 
@@ -154,8 +153,10 @@ async def test_확인을_지난_조각은_글과_근거_위치와_그룹_이름�
     chunk = by_id[second]
     assert (chunk.document_id, chunk.source, chunk.key) == (document.id, "default", "휴가.docx")
     assert (chunk.title, chunk.text, chunk.ordinal) == ("휴가 규정", "둘째 조각", 1)
-    assert chunk.location.page == 2
-    assert chunk.location.section == ("제1조",)
+    assert chunk.location == ChunkLocation(
+        page=2, section=("제1조",), block_kind=BlockKind.PARAGRAPH, block_range=(0, 1)
+    )
+    assert chunk.effective_date is None
     assert (chunk.group_id, chunk.group) == (world.group.id, "default")
     assert chunk.access_groups == ("인사팀",)
     assert chunk.metadata == {"부서": "기획팀"}
@@ -182,7 +183,6 @@ async def test_조각_표에_없는_조각과_다른_버전의_조각은_지나�
     )
     async with world.unit_of_work.begin() as transaction:
         await transaction.catalog.add_index_version(other)
-        await transaction.index.create_version_index(other)
     document = await world.document()
     (mine,) = await world.write(document, "지금 버전")
     (theirs,) = await world.write(document, "만드는 중인 버전", version=other)
@@ -275,7 +275,6 @@ async def test_확인한_버전이_전환되면_받은_조각이_없어도_현�
     )
     async with world.unit_of_work.begin() as transaction:
         await transaction.catalog.add_index_version(other)
-        await transaction.index.create_version_index(other)
     (chunk,) = await world.write(await world.document(), "조각")
 
     assert (await world.confirm()).is_current

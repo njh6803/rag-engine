@@ -18,7 +18,6 @@ from tests.support.reindex import (
     building_version,
     current_version,
     held_knowledge_base_lock,
-    index_exists,
     ingest_and_index,
     job_row_is_free,
     paused_reindex,
@@ -30,7 +29,6 @@ from tests.support.reindex import (
     wait_for_lock_waiter,
 )
 
-from rag_engine.adapters.postgres.vector_index import version_index_name
 from rag_engine.app.index_document import index_document
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.app.version_switch import check_version_switch
@@ -222,22 +220,15 @@ async def _check(pipeline: Pipeline, version: IndexVersion) -> None:
         await check_version_switch(transaction, version)
 
 
-async def test_색인_버전마다_HNSW_부분_색인이_있고_물러난_버전의_색인은_없다(
+async def test_재색인_시작은_조각_표의_잠금을_기다리지_않는다(
     pipeline: Pipeline,
 ) -> None:
     await ingest_and_index(pipeline, 휴가)
     await set_chunk_tokens(pipeline)
-    await start(pipeline)
-    building = await building_version(pipeline)
 
-    assert await index_exists(pipeline, pipeline.version)
-    assert await index_exists(pipeline, building)
-    async with pipeline.engine.connect() as connection:
-        definition = (
-            await connection.execute(
-                sa.text("SELECT indexdef FROM pg_indexes WHERE indexname = :name"),
-                {"name": version_index_name(building.id)},
-            )
-        ).scalar_one()
-    assert "hnsw" in definition and f"index_version_id = '{building.id}'" in definition
-    assert "vector(16)" in definition
+    async with pipeline.engine.begin() as writing:
+        # 조각을 넣거나 지우는 문장이 조각 표에 거는 잠금이다.
+        await writing.execute(sa.text("LOCK TABLE chunks IN ROW EXCLUSIVE MODE"))
+        started = await asyncio.wait_for(start(pipeline), timeout=MOMENT_SECONDS)
+
+    assert started.index_version_id == (await building_version(pipeline)).id

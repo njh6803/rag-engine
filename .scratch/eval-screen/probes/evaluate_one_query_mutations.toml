@@ -148,28 +148,6 @@ new = '''    try:
     return rerank_ranking(fused, scores)'''
 
 [[mutation]]
-name = "벡터 점수로 코사인 유사도 대신 거리를 싣는다"
-tests = ["tests/adapters/test_vector_index_chunks.py::test_진단용_검색은_벡터의_코사인_유사도와_키워드_점수를_후보에_든_쪽에만_싣는다"]
-expect = "red"
-expect_output = ["At index 0 diff: 0.0 != 1.0"]
-
-[[mutation.edit]]
-file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''        " (1 - vec.distance)::float8 AS vector_score,"'''
-new = '''        " vec.distance::float8 AS vector_score,"'''
-
-[[mutation]]
-name = "키워드 점수를 싣지 않는다"
-tests = ["tests/adapters/test_vector_index_chunks.py::test_진단용_검색은_벡터의_코사인_유사도와_키워드_점수를_후보에_든_쪽에만_싣는다"]
-expect = "red"
-expect_output = ["(None is not None)"]
-
-[[mutation.edit]]
-file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''        keyword_score="kw.relevance::float8",'''
-new = '''        keyword_score="CAST(NULL AS float8)",'''
-
-[[mutation]]
 name = "읽어 둔 조각을 조각 수가 줄어도 그대로 쓴다"
 tests = ["tests/app/test_eval_measure.py::test_색인_상태가_지워진_뒤_조각이_지워져도_남은_조각으로_놓친_까닭을_가리지_않는다"]
 expect = "red"

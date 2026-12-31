@@ -1,6 +1,6 @@
-"""맞추기 작업의 네 가지 일(group-kb 명세 "맞추기 작업", 티켓 04).
+"""맞추기 작업의 세 가지 일(group-kb 명세 "맞추기 작업", 티켓 04).
 
-작업 하나가 지식베이스 하나의 색인을 그 지식베이스에 지금 든 그룹에 맞춘다. 벡터 색인 만들기, 색인
+작업 하나가 지식베이스 하나의 색인을 그 지식베이스에 지금 든 그룹에 맞춘다. 색인
 상태가 없는 문서에 색인 작업 넣기, 소속 밖 그룹의 조각 지우기, 물러난 버전 비우기를 차례로 한다.
 묶음 크기를 작게 넣어 묶음이 여럿 도는 모양을 만들고, 시험은 시간을 재지 않는다.
 """
@@ -14,18 +14,17 @@ from tests.support.interleaving import FailingCommitUnitOfWork
 from tests.support.pipeline import Pipeline
 from tests.support.reconcile_world import (
     add_document,
+    add_version,
     chunk_count,
     claim_reconcile,
-    has_index,
     queued_index_job_documents,
     reconcile_deps,
     save_state,
-    version_without_index,
     write_chunks,
 )
 
 from rag_engine.app.reconcile_knowledge_base import ReconcileCounts, run_reconcile
-from rag_engine.domain.entities import IndexStateStatus, IndexVersion, IndexVersionStatus
+from rag_engine.domain.entities import Document, IndexStateStatus, IndexVersionStatus
 from rag_engine.domain.errors import AttemptLostError, ErrorCode, TransientFailure
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Transaction, UnitOfWork
@@ -67,23 +66,10 @@ class _FailsOnBegin:
         return self._inner.begin()
 
 
-# 첫째 일 ----------------------------------------------------------------------------------
+# 지식베이스가 없을 때 ----------------------------------------------------------------------
 
 
-async def test_색인이_없는_살아_있는_버전에만_벡터_색인을_만든다(pipeline: Pipeline) -> None:
-    building = await version_without_index(pipeline, IndexVersionStatus.BUILDING)
-    retired = await version_without_index(pipeline, IndexVersionStatus.RETIRED)
-
-    counts = await _reconcile(pipeline)
-
-    assert counts.vector_indexes_created == 1
-    assert await has_index(pipeline, building)
-    assert not await has_index(pipeline, retired)
-    # 다시 돌려도 이미 있는 색인은 만들지 않는다.
-    assert (await _reconcile(pipeline)).vector_indexes_created == 0
-
-
-async def test_지식베이스가_삭제됐으면_벡터_색인도_색인_작업도_만들지_않는다(
+async def test_지식베이스가_삭제됐으면_색인_작업을_넣지_않는다(
     pipeline: Pipeline,
 ) -> None:
     await add_document(pipeline, pipeline.group, "가.docx")
@@ -92,11 +78,11 @@ async def test_지식베이스가_삭제됐으면_벡터_색인도_색인_작업
     counts = await run_reconcile(reconcile_deps(pipeline), job)
 
     assert not counts.knowledge_base_found
-    assert counts.vector_indexes_created == counts.index_jobs_enqueued == counts.chunks_deleted == 0
+    assert counts.index_jobs_enqueued == counts.chunks_deleted == 0
     assert await queued_index_job_documents(pipeline) == []
 
 
-# 둘째 일 ----------------------------------------------------------------------------------
+# 첫째 일 ----------------------------------------------------------------------------------
 
 
 async def test_색인_상태가_없는_문서마다_색인_작업을_넣는다(pipeline: Pipeline) -> None:
@@ -131,8 +117,8 @@ async def test_이미_색인_작업이_대기_중인_문서에는_작업을_더_
 async def test_묶음_사이에서_멈춰도_다시_돌면_남은_문서만_넣는다(pipeline: Pipeline) -> None:
     documents = [await add_document(pipeline, pipeline.group, f"{n}.docx") for n in range(5)]
     job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
-    # 첫째 일이 `begin()` 한 번, 둘째 일의 첫 묶음이 두 번째, 둘째 묶음이 세 번째다.
-    interrupted = _FailsOnBegin(pipeline.unit_of_work, nth=3)
+    # 문서를 넣는 첫 묶음이 `begin()` 한 번, 둘째 묶음이 두 번째다.
+    interrupted = _FailsOnBegin(pipeline.unit_of_work, nth=2)
 
     with pytest.raises(TransientFailure):
         await run_reconcile(
@@ -153,8 +139,8 @@ async def test_묶음의_커밋_전에_일시_실패하면_그_묶음은_남지_
 ) -> None:
     documents = [await add_document(pipeline, pipeline.group, f"{n}.docx") for n in range(5)]
     job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
-    # 둘째 묶음(세 번째 작업 단위)이 작업을 넣은 뒤 커밋하지 못한다.
-    failing = FailingCommitUnitOfWork(pipeline.unit_of_work, fail_on=3)
+    # 둘째 묶음(두 번째 작업 단위)이 작업을 넣은 뒤 커밋하지 못한다.
+    failing = FailingCommitUnitOfWork(pipeline.unit_of_work, fail_on=2)
 
     with pytest.raises(TransientFailure):
         await run_reconcile(reconcile_deps(pipeline, unit_of_work=failing, document_batch=2), job)
@@ -168,7 +154,7 @@ async def test_묶음의_커밋_전에_일시_실패하면_그_묶음은_남지_
     assert await queued_index_job_documents(pipeline) == sorted(d.id for d in documents)
 
 
-# 셋째 일 ----------------------------------------------------------------------------------
+# 둘째 일 ----------------------------------------------------------------------------------
 
 
 async def test_지식베이스에서_빠진_그룹의_조각을_묶음씩_지운다(pipeline: Pipeline) -> None:
@@ -208,9 +194,8 @@ async def test_조각을_묶음씩_지우다_멈춰도_다시_돌면_남은_조�
     await write_chunks(pipeline, leaving_document, pipeline.version, 5)
     await _remove_group(pipeline, leaving.id)
     job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
-    # 첫째 일이 `begin()` 한 번, 둘째 일(훑을 문서 없음)이 두 번째, 셋째 일의 첫 묶음이 세 번째,
-    # 둘째 묶음이 네 번째다.
-    interrupted = _FailsOnBegin(pipeline.unit_of_work, nth=4)
+    # 첫째 일(훑을 문서 없음)이 `begin()` 한 번, 둘째 일의 첫 묶음이 두 번째, 둘째 묶음이 세 번째다.
+    interrupted = _FailsOnBegin(pipeline.unit_of_work, nth=3)
 
     with pytest.raises(TransientFailure):
         await run_reconcile(reconcile_deps(pipeline, unit_of_work=interrupted, chunk_batch=2), job)
@@ -224,25 +209,24 @@ async def test_조각을_묶음씩_지우다_멈춰도_다시_돌면_남은_조�
     assert await chunk_count(pipeline, leaving_document) == 0
 
 
-# 넷째 일 ----------------------------------------------------------------------------------
+# 셋째 일 ----------------------------------------------------------------------------------
 
 
-async def _retired_with_chunks(pipeline: Pipeline) -> IndexVersion:
-    retired = await version_without_index(pipeline, IndexVersionStatus.RETIRED)
-    async with pipeline.unit_of_work.begin() as transaction:
-        await transaction.index.create_version_index(retired)
+async def _retired_with_chunks(pipeline: Pipeline) -> Document:
+    """물러난 버전에 조각 셋이 남은 문서를 만든다."""
+    retired = await add_version(pipeline, IndexVersionStatus.RETIRED)
     document = await add_document(pipeline, pipeline.group, "옛.docx")
     await write_chunks(pipeline, document, retired, 3)
-    return retired
+    return document
 
 
-async def test_물러난_버전의_색인과_조각을_비운다(pipeline: Pipeline) -> None:
-    retired = await _retired_with_chunks(pipeline)
+async def test_물러난_버전의_조각을_비운다(pipeline: Pipeline) -> None:
+    document = await _retired_with_chunks(pipeline)
 
     counts = await _reconcile(pipeline, chunk_batch=2)
 
     assert counts.versions_cleaned == 1
-    assert not await has_index(pipeline, retired)
+    assert await chunk_count(pipeline, document) == 0
 
 
 @pytest.mark.parametrize(
@@ -251,14 +235,14 @@ async def test_물러난_버전의_색인과_조각을_비운다(pipeline: Pipel
 async def test_지식베이스가_없어도_물러난_버전은_비운다(
     pipeline: Pipeline, knowledge_base_id: UUID | None
 ) -> None:
-    retired = await _retired_with_chunks(pipeline)
+    document = await _retired_with_chunks(pipeline)
     job = await claim_reconcile(pipeline, knowledge_base_id)
 
     counts = await run_reconcile(reconcile_deps(pipeline), job)
 
     assert not counts.knowledge_base_found
     assert counts.versions_cleaned == 1
-    assert not await has_index(pipeline, retired)
+    assert await chunk_count(pipeline, document) == 0
 
 
 # 작업 담당 기록 ---------------------------------------------------------------------------

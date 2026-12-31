@@ -33,7 +33,7 @@ new = '''    if source.kind is not SourceKind.PUSH:
 '''
 
 [[mutation]]
-name = "지운 원천의 조각을 검색 SQL에서 거르지 않는다"
+name = "지운 원천의 조각을 확인 문장에서 거르지 않는다"
 tests = ["tests/server/test_delete_source_round_trip.py"]
 expect = "red"
 expect_output = ["Extra items in the left set:"]
@@ -42,11 +42,11 @@ expect_output = ["Extra items in the left set:"]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
 old = '''
         " JOIN sources s ON s.id = d.source_id AND s.deleted_at IS NULL"
-        ") r ON true"
+        " WHERE c.index_version_id = CAST(:version AS uuid)"
 '''
 new = '''
         " JOIN sources s ON s.id = d.source_id"
-        ") r ON true"
+        " WHERE c.index_version_id = CAST(:version AS uuid)"
 '''
 
 [[mutation]]
