@@ -75,8 +75,8 @@ expect_output = ["Differing items"]
 
 [[mutation.edit]]
 file = "src/rag_engine/domain/search_copy.py"
-old = "if target.format_version != SEARCH_COPY_FORMAT_VERSION:"
-new = "if target.format_version is None:"
+old = "or target.format_version != SEARCH_COPY_FORMAT_VERSION"
+new = "or target.format_version is None"
 
 [[mutation]]
 name = "지식베이스 화면이 검색 준비보다 재색인 알림을 먼저 세운다"
@@ -100,3 +100,14 @@ expect_output = ["KeyError: UUID("]
 file = "src/rag_engine/app/admin_knowledge_bases.py"
 old = "copy = copies.get(current.id)"
 new = "copy = copies[current.id]"
+
+[[mutation]]
+name = "컬렉션이 없는 사본에 뒤에 올린 문서의 조각을 채운 것으로 센다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["Differing items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/search_copy.py"
+old = "target.collection_created_at is None"
+new = "target.collection_created_at == 0"

@@ -106,6 +106,21 @@ async def test_시작했어도_채운_조각이_없으면_기다리는_중이다
     }
 
 
+async def test_컬렉션을_만들지_못한_사본은_뒤에_올린_문서의_조각도_채운_것으로_세지_않는다(
+    copy_world: CopyWorld,
+) -> None:
+    await _two_documents(copy_world)
+    copy_world.faulty.fail(CopyFailureReason.REJECTED, Operation.CREATE_COLLECTION)
+    await copy_world.drain()
+    # 채우기를 시작한 뒤에 올린 문서라 채우기가 남긴 표시가 없다.
+    third = await copy_world.index("출장.docx", "국내 출장은 하루 전에 알린다.")
+    await copy_world.fill_chunks(third, 4)
+
+    waiting = CopyProgress(CopyReadiness.WAITING, total_chunks=9, filled_chunks=0)
+    assert await _by_name(copy_world) == {copy_world.pipeline.knowledge_base.name: waiting}
+    assert await _detail_copy(copy_world, copy_world.pipeline.knowledge_base.id) == waiting
+
+
 async def test_형식_버전이_다른_사본은_다_채웠어도_기다리는_중이다(copy_world: CopyWorld) -> None:
     await _two_documents(copy_world)
     await copy_world.drain()
