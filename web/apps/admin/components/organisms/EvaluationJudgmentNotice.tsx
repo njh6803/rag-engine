@@ -1,6 +1,6 @@
 // 끝난 평가의 판정 자리(eval-screen 명세 "화면"의 "LLM 판정과 빠진 정답 후보", 그려 둔 보드 judge-locked, judge-nokey,
 // judge-going, judge-failed, judge-skipped). 머리와 결과 본문 사이에 서고 상태마다 알리는 것과 할 수 있는 일을 보인다. 단추가
-// 잠겼으면 그 까닭을 함께 보인다(읽는 중의 잠깐은 까닭 없이 잠긴다). 판정이 끝났으면 여기에는 아무것도 없고 참고 숫자가 "요약" 탭에 붙는다. 서버 요청은 모르고
+// 잠겼으면 그 까닭을 함께 보인다(읽는 중의 잠깐과 판정 취소의 응답을 기다리는 동안은 까닭 없이 잠긴다). 판정이 끝났으면 여기에는 아무것도 없고 참고 숫자가 "요약" 탭에 붙는다. 서버 요청은 모르고
 // 처리기로 받는다. "판정 대기"와 "판정 멈춤"과 "판정 취소됨"은 그림이 없어 명세의 문장과 단추다.
 
 import { Alert, Button } from "@rag-engine/ui";
@@ -45,7 +45,8 @@ export function EvaluationJudgmentNotice({
     </Link>
   );
   const again = (
-    <Button variant="secondary" disabled={lock !== null} onClick={onJudge}>
+    // 보낸 취소의 응답 전에 새 판정을 걸면 늦게 닿은 취소가 그 판정을 멈출 수 있다.
+    <Button variant="secondary" disabled={lock !== null || cancelling} onClick={onJudge}>
       다시 판정하기
     </Button>
   );

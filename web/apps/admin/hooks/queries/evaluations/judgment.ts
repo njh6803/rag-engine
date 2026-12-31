@@ -18,14 +18,19 @@ export function useExportSettings(opening: number): PolledRead<KnowledgeBaseList
   return usePolledRead(["evaluation-judge-knowledge-bases", opening], readKnowledgeBaseList);
 }
 
-/** 그 지식베이스의 판정 칸이 잠긴 까닭. 목록이나 판정기 설정을 아직 못 읽었으면 읽는 중이다. */
+/** 그 지식베이스의 판정 칸이 잠긴 까닭. 목록이나 판정기 설정을 아직 못 읽었으면 읽는 중이고, 읽기가 실패했으면 읽지 못함이다. */
 export function judgeLockFrom(
   list: PolledRead<KnowledgeBaseList>,
   knowledgeBaseId: string | null,
   configured: boolean | null,
+  /** 판정기 설정(`configured`)을 읽은 훅의 실패다. 없으면 null 이다. */
+  optionsFailure: PolledRead<EvaluationOptions>["failure"],
 ): JudgeLock {
   const found = list.data?.knowledgeBases.find((base) => base.id === knowledgeBaseId);
-  return lockAfterRead(judgeLockOf(found?.llm_export_allowed ?? null, configured), list.failure);
+  return lockAfterRead(
+    judgeLockOf(found?.llm_export_allowed ?? null, configured),
+    list.failure ?? optionsFailure,
+  );
 }
 
 export interface JudgeSettings {

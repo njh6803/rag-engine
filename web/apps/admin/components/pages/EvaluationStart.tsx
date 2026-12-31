@@ -69,6 +69,7 @@ export function EvaluationStart({ preset, onClose }: EvaluationStartProps) {
     exports,
     base?.id ?? null,
     options.data?.judge_configured ?? null,
+    options.failure,
   );
   const judge = judgeLock === null && chosenJudge;
   const pair = useStartPair(opening, setId, base?.id ?? null);

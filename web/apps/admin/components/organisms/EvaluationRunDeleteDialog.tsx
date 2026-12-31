@@ -7,6 +7,7 @@ import { monthDayTime } from "../../format/time";
 import { BlockedAlert, type BlockedNotice } from "../molecules/BlockedAlert";
 import { Dialog } from "../molecules/Dialog";
 import { FailureAlert } from "../molecules/FailureAlert";
+import { ReadFailureAlert, type ReadFailureAlertProps } from "../molecules/ReadFailureAlert";
 
 /** 창이 보이는 실행의 값. 값이 없으면 null 이다. */
 export interface RunToDelete {
@@ -22,6 +23,8 @@ interface EvaluationRunDeleteDialogProps {
   readonly failure: RequestFailure | null;
   /** 삭제를 막는 판정의 알림. 없으면 null 이다. */
   readonly blocked?: BlockedNotice | null;
+  /** 막는 판정을 다시 읽지 못했으면 앞서 읽은 값이라고 알린다. */
+  readonly staleRead?: ReadFailureAlertProps | null;
   readonly onConfirm: () => void;
   readonly onClose: () => void;
 }
@@ -46,6 +49,7 @@ export function EvaluationRunDeleteDialog({
   pending,
   failure,
   blocked = null,
+  staleRead = null,
   onConfirm,
   onClose,
 }: EvaluationRunDeleteDialogProps) {
@@ -77,6 +81,7 @@ export function EvaluationRunDeleteDialog({
           requestId={rejected.requestId}
         />
       )}
+      {staleRead === null ? null : <ReadFailureAlert {...staleRead} />}
       {blocked === null ? null : <BlockedAlert {...blocked} />}
       <dl className="m-0 flex flex-col gap-2 rounded-m border border-border bg-bg px-4 py-3 text-body">
         <Value term="시작" value={monthDayTime(run.startedAt)} />

@@ -284,6 +284,35 @@ describe("판정 취소의 거절", () => {
   });
 });
 
+describe("응답을 기다리는 취소", () => {
+  test.each([
+    ["failed", "judge_rejected", "다시 판정하기"],
+    ["skipped", "llm_export_not_allowed", "LLM으로 판정하기"],
+  ] as const)(
+    "취소를 기다리는 동안 %s 로 끝난 판정은 다시 걸 수 없다",
+    async (status, reason, label) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const run = judged({ status: "running", progress: { measured: 1, total: 10 } });
+      const ended = { ...run, judgment: { ...run.judgment, status, reason } };
+      const server = open(run);
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      network.use(
+        http.post(
+          api("/admin/evaluation-runs/:run_id/judgment/cancel"),
+          () => new Promise<Response>(() => undefined),
+        ),
+      );
+
+      await user.click(await screen.findByRole("button", { name: "판정 취소" }));
+      server.change(ended);
+      await act(() => vi.advanceTimersByTimeAsync(FAST_INTERVAL_MS));
+
+      const again = await screen.findByRole("button", { name: label });
+      expect(again).toHaveProperty("disabled", true);
+    },
+  );
+});
+
 describe("끝나지 않고 남은 판정", () => {
   test("실패는 까닭의 문장과 다시 판정하기이고 지표는 그대로다", async () => {
     const server = open(

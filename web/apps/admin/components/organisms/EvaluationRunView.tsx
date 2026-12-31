@@ -267,7 +267,7 @@ export function EvaluationRunView({
           {completed && (run.judgment.status === "none" || run.judgment.status === "skipped") ? (
             <Button
               variant="secondary"
-              disabled={judgment.lock !== null}
+              disabled={judgment.lock !== null || judgment.cancelling}
               onClick={judgment.onJudge}
             >
               LLM으로 판정하기

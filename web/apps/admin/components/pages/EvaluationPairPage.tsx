@@ -309,6 +309,7 @@ function Content({
           rerankerInstalled={options.data?.reranker_installed ?? null}
           rerankerEnabled={base.reranker_enabled}
           judgeConfigured={options.data?.judge_configured ?? null}
+          optionsFailure={options.failure}
           onChanged={reread}
           onClose={close}
         />

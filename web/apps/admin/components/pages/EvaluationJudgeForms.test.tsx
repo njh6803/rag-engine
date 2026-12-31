@@ -241,6 +241,25 @@ describe("평가 시작 창", () => {
     expect(server.calls[0]?.body).not.toHaveProperty("judge");
   });
 
+  test("판정기 설정을 읽지 못하면 까닭을 적는다", async () => {
+    const run = aRun("취소", { status: "cancelled", judge: true });
+    signedIn();
+    serveEvaluations([SET]);
+    serveEvaluationRuns({ runs: [run], knowledgeBases: allowed(true) });
+    network.use(
+      http.get(api("/admin/evaluation-options"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    renderPage(<EvaluationRunPage id={run.id} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "같은 조건으로 다시 시작" }));
+    const dialog = await screen.findByRole("dialog", { name: "평가 시작" });
+
+    await within(dialog).findByText("판정을 걸 수 있는지 읽지 못해 고를 수 없습니다.");
+    expect(checkbox(dialog)).toHaveProperty("disabled", true);
+  });
+
   test("판정기가 없는 설치는 잠기고 까닭이 보인다", async () => {
     const { dialog } = await openStart(false, {
       options: { judge_configured: false, judge_model: null },
@@ -310,6 +329,20 @@ describe("일정 창", () => {
     );
     expect(checkbox(dialog)).toHaveProperty("disabled", true);
     expect(within(dialog).getByRole("link", { name: "지식베이스 설정으로" })).toBeTruthy();
+  });
+
+  test("판정기 설정을 읽지 못하면 읽는 중에 머물지 않고 까닭을 적는다", async () => {
+    openPair(null);
+    network.use(
+      http.get(api("/admin/evaluation-options"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    const user = userEvent.setup();
+    const dialog = await openDialog(user, "일정 생성");
+
+    await within(dialog).findByText("판정을 걸 수 있는지 읽지 못해 고를 수 없습니다.");
+    expect(checkbox(dialog)).toHaveProperty("disabled", true);
   });
 
   test("새로 켠 뒤 허용이 꺼지면 칸이 꺼지고 judge 를 보내지 않는다", async () => {

@@ -174,3 +174,53 @@ file = "web/apps/admin/components/pages/EvaluationStart.tsx"
 old = '''        setChosenJudge(false);
 '''
 new = ''''''
+
+[[mutation]]
+name = "판정기 설정의 읽기 실패를 잠금에 넘기지 않는다"
+expect_output = ["Unable to find an element with the text"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgeForms.test.tsx", "-t", "판정기 설정을 읽지 못하면"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/judgment.ts"
+old = '''
+    list.failure ?? optionsFailure,
+'''
+new = '''
+    list.failure,
+'''
+
+[[mutation]]
+name = "취소를 기다리는 동안 알림의 다시 판정하기가 눌린다"
+expect_output = ["to have property"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "failed 로 끝난 판정은 다시 걸 수 없다"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationJudgmentNotice.tsx"
+old = "disabled={lock !== null || cancelling}"
+new = "disabled={lock !== null}"
+
+[[mutation]]
+name = "취소를 기다리는 동안 머리의 판정 단추가 눌린다"
+expect_output = ["to have property"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "skipped 로 끝난 판정은 다시 걸 수 없다"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationRunView.tsx"
+old = "disabled={judgment.lock !== null || judgment.cancelling}"
+new = "disabled={judgment.lock !== null}"
+
+[[mutation]]
+name = "실행의 삭제 창이 다시 읽기 실패를 알리지 않는다"
+expect_output = ["Unable to find an element with the text"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "다시 읽지 못하면 옛 값이라고 알린다"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationRunDeleteDialog.tsx"
+old = '''
+      {staleRead === null ? null : <ReadFailureAlert {...staleRead} />}
+'''
+new = ''''''

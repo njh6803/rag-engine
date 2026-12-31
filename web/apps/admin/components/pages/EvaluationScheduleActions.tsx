@@ -6,7 +6,7 @@
 // 읽게 한다.
 
 import { useState } from "react";
-import type { RunRow } from "../../api/evaluations/runs";
+import type { EvaluationOptions, RunRow } from "../../api/evaluations/runs";
 import {
   createEvaluationSchedule,
   deleteEvaluationSchedule,
@@ -18,6 +18,7 @@ import { draftOf, expressionOf } from "../../format/schedule";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
 import { judgeLockFrom, useExportSettings } from "../../hooks/queries/evaluations/judgment";
 import { useOpening } from "../../hooks/useOpening";
+import type { PolledRead } from "../../hooks/usePolledRead";
 import {
   EvaluationScheduleDialog,
   type ScheduleValues,
@@ -37,6 +38,8 @@ interface EvaluationScheduleActionsProps {
   readonly rerankerEnabled: boolean;
   /** 설치에 판정기가 설정됐는가. 읽기 전이면 null 이다. */
   readonly judgeConfigured: boolean | null;
+  /** 판정기 설정을 읽지 못하고 있으면 그 실패다. */
+  readonly optionsFailure: PolledRead<EvaluationOptions>["failure"];
   readonly onChanged: () => void;
   readonly onClose: () => void;
 }
@@ -52,13 +55,14 @@ export function EvaluationScheduleActions({
   rerankerInstalled,
   rerankerEnabled,
   judgeConfigured,
+  optionsFailure,
   onChanged,
   onClose,
 }: EvaluationScheduleActionsProps) {
   const [deleting, setDeleting] = useState(false);
   const action = useEvaluationAction();
   const exports = useExportSettings(useOpening());
-  const judgeLock = judgeLockFrom(exports, knowledgeBaseId, judgeConfigured);
+  const judgeLock = judgeLockFrom(exports, knowledgeBaseId, judgeConfigured, optionsFailure);
 
   const save = async (values: ScheduleValues): Promise<void> => {
     try {

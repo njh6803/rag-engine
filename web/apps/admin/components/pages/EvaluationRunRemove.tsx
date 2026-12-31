@@ -86,6 +86,11 @@ export function EvaluationRunRemove({
       pending={action.pending}
       failure={action.failure}
       blocked={blocked}
+      staleRead={
+        blocked === null || facts.failure === null
+          ? null
+          : { since: facts.failure.since, readAt: facts.readAt, error: facts.failure.error }
+      }
       onConfirm={remove}
       onClose={onClose}
     />

@@ -390,6 +390,34 @@ describe("도는 판정이 막는 삭제", () => {
     ]);
   });
 
+  test("평가 실행의 삭제 창은 판정 취소 뒤에 다시 읽지 못하면 옛 값이라고 알린다", async () => {
+    signedIn();
+    const done = aRun("판정 중", { status: "completed" });
+    const judging = { ...done, judgment: { ...done.judgment, status: "running" as const } };
+    serveEvaluations([{ detail: SET }]);
+    serveEvaluationRuns({ runs: [judging] });
+    renderPage(
+      <EvaluationRunRemove
+        run={judging}
+        onDeleted={() => undefined}
+        onFailed={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "판정 취소" }));
+    const confirm = await screen.findByRole("dialog", { name: "판정 취소" });
+    network.use(
+      http.get(api("/admin/evaluation-runs/:run_id"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    await user.click(within(confirm).getByRole("button", { name: "판정 취소" }));
+
+    const again = await screen.findByRole("dialog", { name: "평가 실행을 삭제합니다" });
+    expect(await within(again).findByText("값을 새로 읽지 못했습니다")).toBeTruthy();
+  });
+
   test("그사이 끝난 판정이라 취소가 거절되면 실행의 삭제 창으로 돌아와 삭제할 수 있다", async () => {
     signedIn();
     const done = aRun("판정 중", { status: "completed" });
