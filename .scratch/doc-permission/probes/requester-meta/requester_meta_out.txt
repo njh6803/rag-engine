@@ -1,0 +1,53 @@
+mcp 2.3.0, pydantic 2.14.3, httpx2 2.16.0
+
+== 2026-07-28 형식 ==
+search, 요청자를 싣지 않음: 도구가 본 것 (키 없음)
+search, 로그인한 요청자: 보낸 값과 같음, 종류 dict
+search, 서명된 증명: 보낸 값과 같음, 종류 dict
+search, 익명 요청자: 보낸 값과 같음, 종류 dict
+search, 모르는 칸이 든 요청자: 보낸 값과 같음, 종류 dict
+search, 객체가 아닌 값(글자): 보낸 값과 같음, 종류 str
+search, 객체가 아닌 값(null): 보낸 값과 다름("(키 없음)"), 종류 str
+search, 접근 그룹 1,000개: 보낸 값과 같음, 종류 dict
+get_document, 요청자를 싣지 않음: 도구가 본 것 (키 없음)
+get_document, 로그인한 요청자: 보낸 값과 같음, 종류 dict
+get_document, 서명된 증명: 보낸 값과 같음, 종류 dict
+get_document, 익명 요청자: 보낸 값과 같음, 종류 dict
+get_document, 모르는 칸이 든 요청자: 보낸 값과 같음, 종류 dict
+get_document, 객체가 아닌 값(글자): 보낸 값과 같음, 종류 str
+get_document, 객체가 아닌 값(null): 보낸 값과 다름("(키 없음)"), 종류 str
+get_document, 접근 그룹 1,000개: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 요청자를 싣지 않음: 도구가 본 것 (키 없음)
+list_knowledge_bases, 로그인한 요청자: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 서명된 증명: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 익명 요청자: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 모르는 칸이 든 요청자: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 객체가 아닌 값(글자): 보낸 값과 같음, 종류 str
+list_knowledge_bases, 객체가 아닌 값(null): 보낸 값과 다름("(키 없음)"), 종류 str
+list_knowledge_bases, 접근 그룹 1,000개: 보낸 값과 같음, 종류 dict
+
+== 그 전 형식 ==
+search, 요청자를 싣지 않음: 도구가 본 것 (_meta 없음)
+search, 로그인한 요청자: 보낸 값과 같음, 종류 dict
+search, 서명된 증명: 보낸 값과 같음, 종류 dict
+search, 익명 요청자: 보낸 값과 같음, 종류 dict
+search, 모르는 칸이 든 요청자: 보낸 값과 같음, 종류 dict
+search, 객체가 아닌 값(글자): 보낸 값과 같음, 종류 str
+search, 객체가 아닌 값(null): 보낸 값과 다름("(_meta 없음)"), 종류 str
+search, 접근 그룹 1,000개: 보낸 값과 같음, 종류 dict
+get_document, 요청자를 싣지 않음: 도구가 본 것 (_meta 없음)
+get_document, 로그인한 요청자: 보낸 값과 같음, 종류 dict
+get_document, 서명된 증명: 보낸 값과 같음, 종류 dict
+get_document, 익명 요청자: 보낸 값과 같음, 종류 dict
+get_document, 모르는 칸이 든 요청자: 보낸 값과 같음, 종류 dict
+get_document, 객체가 아닌 값(글자): 보낸 값과 같음, 종류 str
+get_document, 객체가 아닌 값(null): 보낸 값과 다름("(_meta 없음)"), 종류 str
+get_document, 접근 그룹 1,000개: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 요청자를 싣지 않음: 도구가 본 것 (_meta 없음)
+list_knowledge_bases, 로그인한 요청자: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 서명된 증명: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 익명 요청자: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 모르는 칸이 든 요청자: 보낸 값과 같음, 종류 dict
+list_knowledge_bases, 객체가 아닌 값(글자): 보낸 값과 같음, 종류 str
+list_knowledge_bases, 객체가 아닌 값(null): 보낸 값과 다름("(_meta 없음)"), 종류 str
+list_knowledge_bases, 접근 그룹 1,000개: 보낸 값과 같음, 종류 dict
