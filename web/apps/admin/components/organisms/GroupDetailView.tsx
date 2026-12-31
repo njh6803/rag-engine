@@ -133,9 +133,11 @@ export function GroupDetailView({
             <dt className="min-w-cell-min text-text-muted">문서</dt>
             <dd className="m-0 flex flex-wrap items-center gap-3">
               <Count unit="건">{group.document_count}</Count>
-              <Link href={`/documents?group=${group.id}`} className="text-accent hover:text-text">
+              {/* 문서 화면이 첫 그림에서 주소의 `group` 을 읽게 전체를 새로 불러온다(`Link` 를 쓰지 않는 까닭은
+                  `.scratch/eval-screen/probes/link-address/`). */}
+              <a href={`/documents?group=${group.id}`} className="text-accent hover:text-text">
                 문서 목록에서 보기
-              </Link>
+              </a>
             </dd>
           </div>
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
