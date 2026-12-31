@@ -39,15 +39,6 @@ Critical·Major 없음. 시험과 변이는 돌리지 않았다(변이 파일의
 - `pnpm -C web verify` 통과(시험 2,786개).
 - `.scratch/eval-screen/probes/judgment_screen_mutations.toml` 의 변이 14개가 모두 빨강이다.
 
-## 다음
-
-1. 이 PR을 병합하면 eval-screen 25(LLM이 찾은 빠진 정답 후보를 읽고 기대 근거에 추가한다)의 `Blocked by` 인 24가 `done` 이다. 26(둘째 브라우저 장면과 기능 단락)은 25 뒤다. 도는 세션이 있는지는 여는 세션이 `next-session` 의 `cloud.md` 대로 확인한다.
-
-이어받을 것:
-
-- 25: 요약 탭의 판정 숫자(`EvaluationSummary.tsx` 의 `Judged`) 옆에 후보의 수가 아직 없고, "빠진 정답 후보" 탭도 없다.
-- doc-permission이 공개 범위를 지으면 판정 확인 창(`EvaluationJudgeDialog.tsx`)에 그룹 경고를 더하는 것은 그 기능의 일이다.
-
 ## PR 직전 리뷰
 
 CodeRabbit CLI가 이 컨테이너에 없어 `bug-perf-review` 와 내장 `/security-review` 로 본다.
@@ -67,3 +58,35 @@ Critical·Major 없음. Minor 3건, 모두 코드를 읽어 판정했다(시험�
 ### 보안 축(내장 `/security-review`)
 
 범위는 커밋 직전의 스테이징한 diff(`6ade61f5` 기준, PNG 제외)다. 새 HIGH·MEDIUM 취약점 0건. 코드를 읽어 판정했다. 판정을 거는 세 길 모두 서버가 `llm_export_allowed` 를 보고 작업자가 요청 전에 다시 본다. 커밋 `23ba3806` 이 그 diff를 그대로 담아, 커밋 뒤에 다시 돌리지 않았다.
+
+## PR 첫 CI
+
+PR 368, 머리 `203bd2f5`. claude-review는 지적 없음. CodeRabbit은 무료 리뷰 한도에 걸려 리뷰하지 않았다. `python` 과 `visual` 이 시험 하나씩으로 빨갰고 결과를 모으는 `verify` 가 따라 빨갰다.
+
+- `python`: `tests/app/test_backup_worker.py` 의 `test_기한보다_오래_도는_백업도_끊긴_것으로_닫히지_않고_다_된다`(1개 실패, 10842개 통과). 부하에서만 빨간 시간 시험이라 일지에만 적는다. 이 PR은 파이썬을 바꾸지 않았다.
+- `visual`: `backupscheduledialog--name-taken` 320 light 한 장(1개 실패, 961개 통과). 대기열 `story-rejection-same-frame-visual-flake` 의 4회차로 적었다.
+
+## 회고
+
+후보 열 개다. 승인 다섯(모두 열린 대기열 항목의 회차), 기각 셋, 일지에만 둘, 넘김은 없다. 이 세션에서 반영한 것은 없다. 만료할 대기열 항목은 없었다.
+
+승인(사건, 간 자리):
+
+1. 검사 2439초 뒤에야 변이 표가 실패했다 → `precommit-mutations-after-tests` 29회차.
+2. `; echo` 를 이은 커밋이 실패를 끝 코드 0으로 알렸다 → `gate-masked-by-echo-chain` 11회차.
+3. 결정(판정도 삭제를 막는다)이 바뀐 옛 말을 남겨 리뷰가 잡았다(`CLAUDE.md` 작업 규약 4를 어긴 사건) → `decision-word-residue-after-fix` 40회차.
+4. 숨긴 확인 창과 옛 취소 알림이 되살아났다 → `dialog-reopen-shows-previous-opening-state` 5회차. `CODING_STANDARDS.md` 의 줄은 기능의 마지막 티켓 뒤 chore 배치가 더한다.
+5. 사진 한 장이 CI에서만 달랐다 → `story-rejection-same-frame-visual-flake` 4회차.
+
+기각: heredoc 40줄 초과와 하위 폴더 `cd` 는 있는 훅이 그 자리에서 막았다. 도구 호출 사이의 영어 문장 하나는 훅이 알렸다.
+
+일지에만: 백업 작업자의 시간 시험 실패(사용자가 닫은 채 두기로 한 종류). 셀프로 잡은 부정확한 문장 둘(일정 시험 주석의 "(이 시험의 값)", 보안 리뷰 절의 첫 문장).
+
+## 다음
+
+1. 이 PR을 병합하면 eval-screen 25(LLM이 찾은 빠진 정답 후보를 읽고 기대 근거에 추가한다)의 `Blocked by` 인 24가 `done` 이다. 26(둘째 브라우저 장면과 기능 단락)은 25 뒤다. 도는 세션이 있는지는 여는 세션이 `next-session` 의 `cloud.md` 대로 확인한다.
+
+이어받을 것:
+
+- 25: 요약 탭의 판정 숫자(`EvaluationSummary.tsx` 의 `Judged`) 옆에 후보의 수가 아직 없고, "빠진 정답 후보" 탭도 없다.
+- doc-permission이 공개 범위를 지으면 판정 확인 창(`EvaluationJudgeDialog.tsx`)에 그룹 경고를 더하는 것은 그 기능의 일이다.
