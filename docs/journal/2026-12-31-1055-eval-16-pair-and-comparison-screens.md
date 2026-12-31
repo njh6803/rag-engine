@@ -100,3 +100,33 @@ Critical·Major 0건이라고 보고했다.
 - `result_screen_mutations.toml` 11번: 빨강인데 기대 문구가 달랐다. ⋯ 메뉴에 "평가 실행 삭제"가 늘어서다. 문구를 맞췄다.
 - `evaluation_screen_mutations.toml` 12번: 빨강인데 기대 문구가 달랐다. 그 화면과 시험은 이 PR이 바꾸지 않았다(`origin/dev` 와 같다). 결과 탭이 더해진 뒤의 실패 문구로 맞췄다.
 - 나머지는 모두 기대대로였다.
+
+### security-review 보고와 판정
+
+범위: `origin/dev...HEAD`(커밋 `a98ca653` 과 dev를 합친 `83f685d6`). HIGH·MEDIUM 지적 0건이다. 하위 작업 하나가 주소의 식별자가 요청에 쓰이기까지의 검사(UUID 모양), 새 링크와 이동이 같은 출처에 머무는지, 문서에서 온 글을 React 글로만 그리는지, 새 저장과 기록이 없는지를 코드로 확인했다. 시험은 돌리지 않았고, 서버의 권한 검사는 diff 밖이라 다시 보지 않았다고 적었다. 지적이 없어 거짓 양성 거르기는 돌리지 않았다.
+
+커밋 `a98ca653` 의 pre-commit은 전체 pytest와 웹 검사까지 통과했다. 그 뒤 `origin/dev`(`bdc287cc`)를 합치고 `pnpm -C web verify`(93파일 2547개)와 `tests/test_plan_status.py` 를 다시 돌려 통과했다. 전체 pytest는 CI가 돈다.
+
+## 회고
+
+후보 8건이다. 승인 4건(모두 열린 대기열 항목의 회차다), 기각 4건, 넘김 0건이다. 이 세션에서 반영한 것은 없다. 만료할 항목은 없었다(`tools/queue_open_rows.py`).
+
+- 승인. 첫 커밋 시도에서 전체 pytest(1944초)가 든 `parallel-checks` 가 다 돈 뒤에야 `mutation tables` 가 앞 티켓의 표 둘의 원문이 0번이라며 막았다. 커밋 전에 `tools/mutate.py --staged` 를 치지 않았다. `precommit-mutations-after-tests` 의 26회차다.
+- 승인. 셀프 리뷰를 반영하며 쓴 `compareSearch` 의 주석이 코드와 달라 `bug-perf-review` 가 잡았다. `review-fix-sentence-wrong-after-rule` 의 59회차다.
+- 승인. `evaluation_screen_mutations.toml` 12번의 기대 문구가 앞 티켓이 탭을 더한 뒤 낡은 채 남아 있었다. 원문만 보는 커밋 검사는 알리지 못하고, 시험을 고친 이 세션이 표를 전부 돌려서 드러났다. `mutation-table-turns-green-unnoticed` 의 4회차다.
+- 승인. 비교 화면의 폭 320px 열이 한 글자 폭으로 눌리고 세트 화면의 "41건 중 39건"이 꺾인 채 새 정답 사진이 됐고, 사진을 눈으로 보다 찾았다. `new-golden-photos-accept-squeezed-column` 의 8회차다.
+- 기각(있는 훅이 막았다). 40줄 넘는 heredoc, 맨 `python3`, 하위 폴더 `cd`, dev에 뒤처진 푸시.
+- 기각(있는 검사가 알렸다). 새 화면 시험에서 가짜 서버 뒤에 덮을 응답을 먼저 등록해 시험이 틀렸고, 변이 도구의 기준선이 알렸다.
+- 기각(리뷰가 제 몫을 했다). PR 직전 리뷰가 잡은 화면의 버그.
+- 기각(시험 도구의 동작 한 번). Playwright 의 `click` 이 ⋯ 메뉴를 닫은 일은 받는 티켓 17의 Comments 에 적었다.
+
+## 다음
+
+1. 이 PR이 병합되면 eval-screen의 17(브라우저로 처음부터 끝까지 밟고 설치 안내를 쓴다), 19(하락과 실패의 알림 API), 21(지표의 흐름 그래프)의 `Blocked by` 가 모두 `done` 이다. 셋은 서로를 막지 않는다. 이미 도는 세션이 있는지는 여는 세션이 `next-session` 의 `cloud.md` 대로 확인한다. 20은 19 뒤다.
+2. release-0-1의 명세와 티켓 나누기는 열지 않는다. 사용자의 PC 세션이 `docs/release-0-1-spec` 브랜치에서 쓰고 있다고 클라우드 세션 중재 세션이 알렸다. 그 명세 PR이 dev에 병합되면 이 알림은 끝난다.
+
+이어받을 것:
+
+- 티켓 17의 브라우저 장면: 놓친 질의의 화면은 아직 실제 서버에서 밟지 않았다. ⋯ 메뉴를 누르는 법은 그 티켓의 Comments 에 있다.
+- 비교 화면의 고르는 칸에서 긴 선택지의 마지막 ")"가 화살표에 가려진다(`SelectField` 공용).
+- 티켓 16의 "값이 없는 실행은 지표의 자리에 상태를 보인다"와 달리 지표 칸은 "없음"이다(그림 `pair` 를 따랐다). 사용자에게 알렸다.
