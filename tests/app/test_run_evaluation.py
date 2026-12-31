@@ -11,6 +11,7 @@ from uuid import UUID
 import pytest
 import sqlalchemy as sa
 from tests.records import NOW
+from tests.support.copy_world import CopyWorld
 from tests.support.docx_files import docx_bytes
 from tests.support.evaluation_run_world import (
     DEFAULT_QUERIES,
@@ -38,6 +39,7 @@ from tests.support.evaluation_run_world import (
 )
 from tests.support.gated_connectors import AfterCommitUnitOfWork
 from tests.support.pipeline import BACKOFF_BASE_SECONDS, LEASE_SECONDS, Pipeline
+from tests.support.search_copy import Operation
 
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.app.admin_knowledge_bases import get_knowledge_base_detail
@@ -45,11 +47,19 @@ from rag_engine.app.eval_metrics import aggregate
 from rag_engine.app.evaluation_runs import get_evaluation_run
 from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.domain.entities import EVALUATION_JOB_KINDS, IndexVersion
-from rag_engine.domain.errors import ErrorCode, PermanentFailure, TransientFailure
+from rag_engine.domain.errors import (
+    CopyFailureReason,
+    ErrorCode,
+    PermanentFailure,
+    TransientFailure,
+)
 from rag_engine.domain.evaluation_runs import RunOutcome, RunStatus, UnevaluableEvidence
 from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.evidence_check import EvidenceProblem
 from rag_engine.domain.ports import Embedder
+
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 _QUESTION = Query("연차 휴가는 며칠 생기나", (passage(),), tags=("휴가",))
 _TRAVEL_QUESTION = Query("출장 숙박비", (passage(TRAVEL, TRAVEL_KEY),))
@@ -425,6 +435,74 @@ async def test_시도를_다_쓴_일시_실패는_실행을_그_코드로_실패
     run = await read_run(pipeline, run_id)
     assert (run.status, run.failure_code) == (RunStatus.FAILED, code)
     assert await _job_rows(pipeline) == [("failed", code.value, 1)]
+
+
+@pytest.mark.parametrize("trouble", ["unreachable", "filling"])
+async def test_검색_사본에_물을_수_없으면_뒤로_미뤄_다시_해_돌아온_뒤_끝낸다(
+    trouble: str, pipeline: Pipeline, copy_world: CopyWorld
+) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id)
+    if trouble == "unreachable":
+        copy_world.faulty.fail(CopyFailureReason.UNREACHABLE, Operation.SEARCH_CANDIDATES)
+    else:
+        await copy_world.forget_fill()
+
+    await run_queued(pipeline)
+
+    assert await _job_rows(pipeline) == [("queued", "search_copy_unavailable", 1)]
+    assert (await read_run(pipeline, run_id)).failure_code is None
+    copy_world.faulty.recover()
+    await copy_world.drain()
+    pipeline.clock[0] += timedelta(seconds=BACKOFF_BASE_SECONDS)
+
+    await run_queued(pipeline)
+
+    run = await read_run(pipeline, run_id)
+    assert (run.status, run.measured_count) == (RunStatus.COMPLETED, 2)
+
+
+async def test_검색_사본을_끝내_쓸_수_없으면_시도를_다_쓰고_그_코드로_닫는다(
+    pipeline: Pipeline, copy_world: CopyWorld
+) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id)
+    copy_world.faulty.fail(CopyFailureReason.UNREACHABLE, Operation.SEARCH_CANDIDATES)
+    deps = worker_deps(pipeline, retry=RetryPolicy(max_attempts=1, backoff_base_seconds=1.0))
+
+    await process(deps, await pipeline.claim())
+
+    run = await read_run(pipeline, run_id)
+    assert (run.status, run.failure_code) == (
+        RunStatus.FAILED,
+        ErrorCode.SEARCH_COPY_UNAVAILABLE,
+    )
+    assert await _job_rows(pipeline) == [("failed", "search_copy_unavailable", 1)]
+
+
+async def test_묻기_직전에_버전이_바뀌어_컬렉션이_없으면_색인_버전이_바뀐_것으로_닫는다(
+    pipeline: Pipeline, copy_world: CopyWorld
+) -> None:
+    await index_both(pipeline)
+    set_id = await make_set(pipeline, *DEFAULT_QUERIES)
+    run_id = await start(pipeline, set_id)
+
+    async def switch_and_drop() -> None:
+        state = await copy_world.state()
+        assert state is not None
+        version = await pipeline.add_building_version()
+        async with pipeline.unit_of_work.begin() as transaction:
+            await transaction.catalog.switch_current_version(pipeline.knowledge_base.id, version.id)
+        await copy_world.qdrant.delete_collection(state.copy_id)
+
+    copy_world.faulty.before(Operation.SEARCH_CANDIDATES, switch_and_drop)
+
+    await run_queued(pipeline)
+
+    run = await read_run(pipeline, run_id)
+    assert (run.status, run.failure_code) == (RunStatus.FAILED, ErrorCode.INDEX_VERSION_CHANGED)
 
 
 async def test_작업_담당을_잃은_시도는_실패해도_실행을_닫지_못한다(pipeline: Pipeline) -> None:

@@ -107,8 +107,8 @@ expect_output = ["Left contains one more item: 2"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/search.py"
-old = '''                _at_least(hits, min_score)[: request.top_k],'''
-new = '''                _at_least(hits, min_score),'''
+old = '''        _at_least(hits, min_score)[: request.top_k],'''
+new = '''        _at_least(hits, min_score),'''
 
 [[mutation]]
 name = "판이 바뀐 검색을 다시 하지 않고 그대로 낸다"
@@ -117,9 +117,9 @@ expect = "red"
 expect_output = ["At index 0 diff: 1 != 2"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/search.py"
-old = '''        if found.is_current:'''
-new = '''        if True:'''
+file = "src/rag_engine/app/find_candidates.py"
+old = '''            if found.is_current:'''
+new = '''            if True:'''
 
 [[mutation]]
 name = "임대를 잃은 시도를 실패로 끝낸다"

@@ -384,7 +384,7 @@ def test_최소_점수의_양_끝_값은_받는다(
     assert Settings(_env_file=None).default_min_score == float(value)
 
 
-def test_후보_수는_pgvector가_받는_ef_search_상한까지만_받는다(
+def test_후보_수는_상한_1000까지만_받는다(
     required_environment: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("RAG_SEARCH_CANDIDATES", "1000")

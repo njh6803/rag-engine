@@ -64,6 +64,9 @@ from rag_engine.domain.evaluation_runs import EvaluationRun, RunHit, RunOwner, R
 from rag_engine.domain.evaluation_schedules import EvaluationSchedule
 from rag_engine.domain.identifiers import new_id
 
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
+
 EVALUATION_RETENTION = 90
 _BOTH = Query("연차 휴가는 며칠 생기나", (passage(), passage(TRAVEL, TRAVEL_KEY)))
 

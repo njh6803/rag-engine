@@ -392,7 +392,7 @@ def test_로그인_기록에서_계정으로_가는_외래_키는_없다(migrate
     assert foreign_keys == []
 
 
-def test_검색에_걸린_시간의_표는_시각과_시간_넷뿐이고_리랭커_칸만_비울_수_있다(
+def test_검색에_걸린_시간의_표는_시각과_시간_다섯뿐이고_리랭커와_Qdrant_칸만_비울_수_있다(
     migrated_url: str,
 ) -> None:
     with _connect(migrated_url) as connection:
@@ -412,6 +412,7 @@ def test_검색에_걸린_시간의_표는_시각과_시간_넷뿐이고_리랭�
         "embedding_ms": "NO",
         "sql_ms": "NO",
         "rerank_ms": "YES",
+        "qdrant_ms": "YES",
     }
     assert row == (120.5, 30.25, 40.5, None)
 

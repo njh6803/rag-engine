@@ -7,6 +7,7 @@
 """
 
 from tests.records import NOW
+from tests.support.copy_world import CopyWorld, reflect
 from tests.support.evaluation_run_world import (
     LEAVE,
     LEAVE_KEY,
@@ -99,7 +100,7 @@ def _bundle(queries: tuple[Query, ...], keys: tuple[str, ...]) -> EvalSet:
 
 
 async def test_명령줄_도구와_화면의_평가는_모든_단계에서_같은_지표를_낸다(
-    pipeline: Pipeline,
+    pipeline: Pipeline, copy_world: CopyWorld
 ) -> None:
     await index_both(pipeline)
     await pipeline.ingest(pdf_bytes([PdfPage(text_block(PAGE_LINE))]), PDF_KEY)
@@ -113,6 +114,7 @@ async def test_명령줄_도구와_화면의_평가는_모든_단계에서_같�
         Query("sick leave note", (_page(1),)),
         Query("국내 출장의 숙박비 정산 안내", (passage(LEAVE, LEAVE_KEY), _page(1))),
     )
+    await reflect(pipeline)
     set_id = await make_set(pipeline, *queries)
     run_id = await start(pipeline, set_id, rerank=Rerank.ON)
 
@@ -122,6 +124,7 @@ async def test_명령줄_도구와_화면의_평가는_모든_단계에서_같�
             unit_of_work=pipeline.unit_of_work,
             embedder_for=pipeline.pool,
             tokenize_keywords=tokenize_keywords,
+            search_copy=pipeline.search_copy,
         ),
         FakeReranker(),
         _bundle(queries, (LEAVE_KEY, TRAVEL_KEY, PDF_KEY, *distractors)),

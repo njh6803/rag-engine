@@ -198,9 +198,10 @@ def build_test_settings(database_url: str, data_dir: Path, **overrides: object) 
         # 않는다(설정 객체는 경로만 든다. 기동 때 쓸 수 있는지 보는 것은 관리 명령의 일이다).
         "backup_dir": data_dir.with_name(f"{data_dir.name}-backups"),
         "allowed_hosts": ["localhost"],
-        # 듣는 것이 없는 포트다. Qdrant에 닿지 않아도 서버가 뜨는 것을 서버 시험이 함께 본다.
-        "qdrant_url": "http://127.0.0.1:1",
-        "qdrant_api_key": "test-qdrant-key",
+        # 서버가 검색하는 시험은 시험용 Qdrant에 묻는다. 주소를 준비하지 않았으면 듣는 것이 없는
+        # 포트다. Qdrant에 닿지 않아도 서버가 뜨는 것은 계약 시험이 따로 본다.
+        "qdrant_url": os.environ.get(TEST_QDRANT_URL_ENV, "http://127.0.0.1:1"),
+        "qdrant_api_key": os.environ.get(TEST_QDRANT_API_KEY_ENV, "test-qdrant-key"),
         "default_embedding_url": "http://tei:80",
         "default_reranker_url": "http://reranker:80",
         **overrides,
@@ -258,6 +259,17 @@ def round_trip(server: RunningServer) -> Iterator[RoundTrip]:
     """수집 → 작업자 한 번 → `search`의 왕복 도우미. 임베딩 스텁과 리랭커 스텁을 실제 포트에 띄우고
     서버의 기본 색인 버전과 기본 지식베이스가 그 주소를 쓰게 한다(`tests/support/round_trip.py`)."""
     with wire_stubs(server) as wired:
+        yield wired
+
+
+@pytest.fixture
+def unready_round_trip(
+    request: pytest.FixtureRequest, run_server: Callable[..., RunningServer]
+) -> Iterator[RoundTrip]:
+    """서버의 설정을 `request.param`으로 덮은 `round_trip`(`indirect`로 준다). 서버는 동기
+    픽스처에서
+    띄워야 해서 시험 함수가 아니라 여기서 띄운다."""
+    with wire_stubs(run_server(**request.param)) as wired:
         yield wired
 
 
