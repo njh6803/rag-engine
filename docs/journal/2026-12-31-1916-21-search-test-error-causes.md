@@ -56,7 +56,7 @@ CodeRabbit CLI는 이 클라우드 환경에 설치돼 있지 않아 `bug-perf-r
 - 승인(회차 세기): 웹 시험 하나를 `web/apps/admin`에서 돌려 실패했다 → `web-single-test-run-from-package-dir` 3회차.
 - 승인(회차 세기): 새 변이 표의 `probes/README.md` 줄을 빠뜨려 셀프 리뷰가 잡았다 → `probe-readme-row-missing` 2회차.
 - 승인(회차 세기): 받은 리뷰 보고의 문장을 인용 경고를 피하려 풀어 고쳐 적었다 → `check-quotes-verbatim-paste` 38회차.
-- 승인(회차 세기): `merge.md`가 Read 한 번에 다 읽히지 않았다 → `merge-md-exceeds-read-cap` 26회차.
+- 승인(회차 세기): `merge.md`가 Read 한 번에 다 읽히지 않았다 → `merge-md-exceeds-read-cap` 27회차(dev의 26회차 뒤에 잇는다).
 - 기각: `cd`, 맨 `python3`, 긴 heredoc, 뒤처진 브랜치의 푸시는 이미 있는 훅이 막았고, 옮긴 코드의 변이 표 원문은 이미 있는 pre-commit 검사가 보는 자리다.
 - 기각: 셀프 리뷰가 잡은 문장 셋(독스트링, 503 설명, 시험의 주석)과 빠진 시험 하나는 리뷰가 제 몫을 한 것이다.
 - 기각: 백그라운드 커밋이 도는 중에 세션 밖의 Stop 훅이 커밋과 푸시를 요구해 턴이 두 번 더 들었다. 저장소의 훅이 아니라 여기서 고칠 자리가 없다.

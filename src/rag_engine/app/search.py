@@ -314,7 +314,6 @@ class _QueryReading:
         return SearchQuery(
             knowledge_base_id=knowledge_base.id,
             index_version_id=version.id,
-            dimensions=version.embedding_dimensions,
             vector=vector,
             keywords=tuple(keywords),
             candidates=deps.candidates,

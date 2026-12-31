@@ -260,7 +260,6 @@ class Pipeline:
         )
         async with self.unit_of_work.begin() as transaction:
             await transaction.catalog.add_index_version(version)
-            await transaction.index.create_version_index(version)
         return version
 
     async def keep_pending(self, version: IndexVersion) -> None:
@@ -305,7 +304,6 @@ class Pipeline:
             for group in groups:
                 await transaction.catalog.add_group_to_knowledge_base(knowledge_base.id, group.id)
             await transaction.catalog.add_index_version(version)
-            await transaction.index.create_version_index(version)
             await transaction.catalog.switch_current_version(knowledge_base.id, version.id)
         return knowledge_base, version
 
@@ -352,7 +350,6 @@ async def build_pipeline(engine: AsyncEngine, data_dir: Path) -> Pipeline:
         await transaction.catalog.add_knowledge_base(knowledge_base)
         await transaction.catalog.add_group_to_knowledge_base(knowledge_base.id, group.id)
         await transaction.catalog.add_index_version(version)
-        await transaction.index.create_version_index(version)
         await transaction.catalog.switch_current_version(knowledge_base.id, version.id)
     stub = TeiStub(dimensions=DIMENSIONS)
     return Pipeline(

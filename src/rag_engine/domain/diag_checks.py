@@ -4,7 +4,9 @@
 표는 이 모듈 한 자리에 둔다. 점검을 짓는 티켓이 자기 점검의 줄을 채운다. 지금은 모든 점검에 드는
 줄(`ok`, 생성 전체의 한도가 찼을 때의 `timed_out`, `internal_error`), 데이터베이스 연결의 줄
 (`database_unreachable`), 마이그레이션의 줄(`migration_not_run`, `migration_behind`,
-`migration_unknown`), 색인의 줄(`no_current_version`, `reindex_needed`, `no_documents`), 임베딩
+`migration_unknown`), Qdrant 연결의 줄(`qdrant_unreachable`, `qdrant_bad_key`, `qdrant_no_space`,
+`qdrant_rejected`), 색인의 줄(`no_current_version`, `search_copy_not_ready`, `reindex_needed`,
+`no_documents`), 임베딩
 서버와 리랭커의 줄(`embedding_unreachable`, `reranker_unreachable`, `not_configured`, `unused`),
 원천 폴더의 줄(`source_unreadable`, `source_path_rejected`, `connector_unavailable`,
 `connector_error`, `source_sync_unreadable`), 관리자 페이지 컨테이너의
@@ -50,6 +52,7 @@ class CheckName(StrEnum):
 
     DATABASE = "database"
     MIGRATION = "migration"
+    QDRANT = "qdrant"
     INDEX = "index"
     EMBEDDING = "embedding"
     RERANKER = "reranker"
@@ -92,6 +95,11 @@ class ResultCode(StrEnum):
     EMBEDDING_UNREACHABLE = "embedding_unreachable"
     RERANKER_UNREACHABLE = "reranker_unreachable"
     ADMIN_PAGE_UNREACHABLE = "admin_page_unreachable"
+    QDRANT_UNREACHABLE = "qdrant_unreachable"
+    QDRANT_BAD_KEY = "qdrant_bad_key"
+    QDRANT_NO_SPACE = "qdrant_no_space"
+    QDRANT_REJECTED = "qdrant_rejected"
+    SEARCH_COPY_NOT_READY = "search_copy_not_ready"
 
 
 # 결과 코드가 정하는 점검의 상태(명세 "점검과 결과 코드"의 표).
@@ -118,6 +126,11 @@ _CODE_STATUS: Final = {
     ResultCode.EMBEDDING_UNREACHABLE: CheckStatus.PROBLEM,
     ResultCode.RERANKER_UNREACHABLE: CheckStatus.PROBLEM,
     ResultCode.ADMIN_PAGE_UNREACHABLE: CheckStatus.PROBLEM,
+    ResultCode.QDRANT_UNREACHABLE: CheckStatus.PROBLEM,
+    ResultCode.QDRANT_BAD_KEY: CheckStatus.PROBLEM,
+    ResultCode.QDRANT_NO_SPACE: CheckStatus.PROBLEM,
+    ResultCode.QDRANT_REJECTED: CheckStatus.PROBLEM,
+    ResultCode.SEARCH_COPY_NOT_READY: CheckStatus.PROBLEM,
 }
 
 
@@ -138,6 +151,7 @@ STATUS_WORDS: Final = {
 CHECK_SCREEN_NAMES: Final = {
     CheckName.DATABASE: "데이터베이스 연결",
     CheckName.MIGRATION: "마이그레이션",
+    CheckName.QDRANT: "Qdrant 연결",
     CheckName.INDEX: "색인",
     CheckName.EMBEDDING: "임베딩 서버",
     CheckName.RERANKER: "리랭커",
@@ -296,6 +310,12 @@ def _index_sentence(
             f"{names} 지식베이스에 검색이 찾아볼 색인 버전이 없습니다."
             " 대시보드에서 재색인을 시작하세요."
         )
+    elif code is ResultCode.SEARCH_COPY_NOT_READY:
+        sentence = (
+            f"{names} 지식베이스는 검색 사본을 다 채우지 못해 아직 검색되지 않습니다."
+            " 작업자가 저절로 채웁니다. Qdrant 연결이 정상인데 대시보드의 진행이 늘지 않으면"
+            " `docker compose logs --tail 200 worker`를 보세요."
+        )
     elif code is ResultCode.REINDEX_NEEDED:
         if not reindex_reasons:
             raise ValueError("reindex_needed의 문장은 재색인 까닭이 있어야 짓는다")
@@ -371,6 +391,37 @@ def _admin_page_sentence(
     )
 
 
+def _qdrant_sentence(
+    code: ResultCode, host: str, port: int, reason: UnreachableReason | None
+) -> str:
+    """Qdrant 연결 점검의 원인 문장(qdrant-search 명세 "진단 묶음과 로그"의 표). 디스크의 자리가
+    없는 문장만 주소를 넣지 않는다."""
+    where = _address(host, port)
+    logs = " `docker compose logs --tail 200 qdrant`를 보세요."
+    if code is ResultCode.QDRANT_NO_SPACE:
+        return (
+            "Qdrant의 디스크에 남은 자리가 없어 새 조각을 받지 못하고 있습니다."
+            " 자리를 늘리면 저절로 이어서 마칩니다."
+        )
+    if code is ResultCode.QDRANT_BAD_KEY:
+        return (
+            f"Qdrant{where}가 비밀 키를 받지 않았습니다. Qdrant와 서버, 작업자에 적은 비밀 키가"
+            " 같은지 확인한 뒤 다시 띄우세요."
+        )
+    if code is ResultCode.QDRANT_REJECTED:
+        return f"Qdrant{where}가 요청을 거절했습니다.{logs}"
+    if reason is None:
+        raise ValueError("qdrant_unreachable의 문장은 닿지 못한 갈래가 있어야 짓는다")
+    if reason is UnreachableReason.TIMEOUT:
+        seconds = int(REACH_LIMIT_SECONDS)
+        return f"Qdrant{where}가 {seconds}초 안에 답하지 않았습니다(시간 초과).{logs}"
+    word = _REASON_WORDS.get(reason, _OTHER_WORD)
+    return (
+        f"Qdrant{where}에 닿지 못했습니다({word})."
+        " `docker compose ps`로 qdrant 컨테이너가 떠 있는지 보세요."
+    )
+
+
 def cause_sentence(
     code: ResultCode,
     *,
@@ -390,18 +441,20 @@ def cause_sentence(
 ) -> str:
     """결과 코드와 그 코드가 기대는 사실로 원인 문장을 짓는다. `timed_out`은 생성 전체의 한도가
     찬 문장이라 만든 길(`via`)이 있어야 한다(읽기 하나의 한도가 찬 문장은
-    `database_read_timed_out_sentence`다). `database_unreachable`은 닿아 본 호스트와 포트와
+    `database_read_timed_out_sentence`다). Qdrant의 네 코드는 호스트와 포트를 받고
+    `qdrant_unreachable`은 갈래도 있어야 한다. `database_unreachable`은 닿아 본 호스트와 포트와
     갈래(`reason`)가, `migration_behind`와 `migration_unknown`은 적용된 번호(`applied`)가 있어야
-    하고 앞의 것은 기대하는 번호(`expected`)도 든다. 색인의 `no_current_version`과
-    `reindex_needed`는 점검의 코드에 해당하는 지식베이스의 이름(`knowledge_bases`)이 하나는 있어야
-    하고, `reindex_needed`는 그 지식베이스들의 재색인 까닭(`reindex_reasons`)도 든다.
-    `no_documents`는 설치 전체의 코드라 이름도 `other_knowledge_bases`도 받지 않는다(다른 코드가
-    하나라도 있으면 점검의 코드가 되지 않는다). 그 밖의 색인 코드에서는 다른 코드의 지식베이스가
-    더 있을 때 그 수가 `other_knowledge_bases`다. `embedding_unreachable`과 `reranker_unreachable`은
-    갈래가 있어야 하고, 문제가 있는 주소들(`addresses`. 호스트와 포트의 짝이고 첫 주소를 문장에
-    든다)과 `bad_status`일 때의 HTTP 상태 코드(`http_status`)를 받는다. `not_configured`는 어느
-    점검의 문장인지(`check`)가 있어야 한다. 원천 폴더의 다섯 코드는 그 코드에 해당하는 원천의
-    이름(`sources`)이 하나는 있어야 한다. 없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
+    하고 앞의 것은 기대하는 번호(`expected`)도 든다. 색인의 `no_current_version`,
+    `search_copy_not_ready`, `reindex_needed`는 점검의 코드에 해당하는 지식베이스의
+    이름(`knowledge_bases`)이 하나는 있어야 하고, `reindex_needed`는 그 지식베이스들의 재색인
+    까닭(`reindex_reasons`)도 든다. `no_documents`는 설치 전체의 코드라 이름도
+    `other_knowledge_bases`도 받지 않는다(다른 코드가 하나라도 있으면 점검의 코드가 되지 않는다). 그
+    밖의 색인 코드에서는 다른 코드의 지식베이스가 더 있을 때 그 수가 `other_knowledge_bases`다.
+    `embedding_unreachable`과 `reranker_unreachable`은 갈래가 있어야 하고, 문제가 있는
+    주소들(`addresses`. 호스트와 포트의 짝이고 첫 주소를 문장에 든다)과 `bad_status`일 때의 HTTP
+    상태 코드(`http_status`)를 받는다. `not_configured`는 어느 점검의 문장인지(`check`)가 있어야
+    한다. 원천 폴더의 다섯 코드는 그 코드에 해당하는 원천의 이름(`sources`)이 하나는 있어야 한다.
+    없으면 `ValueError`다(부르는 쪽의 잘못이다)."""
     if code is ResultCode.OK:
         return "정상입니다."
     if code is ResultCode.INTERNAL_ERROR:
@@ -435,7 +488,19 @@ def cause_sentence(
         ResultCode.SOURCE_SYNC_UNREADABLE,
     ):
         return _source_sentence(code, sources)
-    if code in (ResultCode.NO_CURRENT_VERSION, ResultCode.REINDEX_NEEDED, ResultCode.NO_DOCUMENTS):
+    if code in (
+        ResultCode.QDRANT_UNREACHABLE,
+        ResultCode.QDRANT_BAD_KEY,
+        ResultCode.QDRANT_NO_SPACE,
+        ResultCode.QDRANT_REJECTED,
+    ):
+        return _qdrant_sentence(code, host, port, reason)
+    if code in (
+        ResultCode.NO_CURRENT_VERSION,
+        ResultCode.SEARCH_COPY_NOT_READY,
+        ResultCode.REINDEX_NEEDED,
+        ResultCode.NO_DOCUMENTS,
+    ):
         return _index_sentence(code, knowledge_bases, reindex_reasons, other_knowledge_bases)
     if code in (ResultCode.EMBEDDING_UNREACHABLE, ResultCode.RERANKER_UNREACHABLE):
         if reason is None:

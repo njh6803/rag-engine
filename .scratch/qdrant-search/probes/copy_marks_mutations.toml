@@ -204,9 +204,10 @@ new = ''
 
 [[mutation]]
 name = "갱신일을 고치기 전에 버전 행을 잡지 않는다"
+# 초록이 맞다(qdrant-search 19부터). 재색인 시작이 벡터 색인을 만들지 않아 조각 표를 잠그지 않으므로
+# 이 장면에서는 교착이 생기지 않는다. 다른 일이 이 차례를 아직 필요로 하는지는 재지 않았다.
 tests = ["tests/app/test_lock_order_overlaps.py"]
-expect = "red"
-expect_output = ["'실패 40P01'"]
+expect = "green"
 
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
@@ -216,9 +217,10 @@ new = ''
 
 [[mutation]]
 name = "그룹을 바꿀 때 옮기는 문서의 조각 버전을 먼저 잡지 않는다"
+# 초록이 맞다(qdrant-search 19부터). 재색인 시작이 벡터 색인을 만들지 않아 조각 표를 잠그지 않으므로
+# 이 장면에서는 교착이 생기지 않는다. 다른 일이 이 차례를 아직 필요로 하는지는 재지 않았다.
 tests = ["tests/app/test_lock_order_overlaps.py"]
-expect = "red"
-expect_output = ["'실패 40P01'"]
+expect = "green"
 
 [[mutation.edit]]
 file = "src/rag_engine/app/ingest.py"
@@ -227,9 +229,10 @@ new = '''document.group_id, chunks_of=[]'''
 
 [[mutation]]
 name = "원천 정리가 지울 문서의 조각 버전을 먼저 잡지 않는다"
+# 초록이 맞다(qdrant-search 19부터). 재색인 시작이 벡터 색인을 만들지 않아 조각 표를 잠그지 않으므로
+# 이 장면에서는 교착이 생기지 않는다. 다른 일이 이 차례를 아직 필요로 하는지는 재지 않았다.
 tests = ["tests/app/test_lock_order_overlaps.py"]
-expect = "red"
-expect_output = ["'실패 40P01'"]
+expect = "green"
 
 [[mutation.edit]]
 file = "src/rag_engine/app/cleanup.py"

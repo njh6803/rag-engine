@@ -32,10 +32,11 @@ _QUANTILES: Final = sa.literal_column(
     f"ARRAY[{_MEDIAN}, {_SLOW}]::double precision[]", sa.ARRAY(sa.Float)
 )
 
-# 진단 묶음의 단계와 그 단계를 담은 열(`rerank_ms`만 비는 줄이 있다).
+# 진단 묶음의 단계와 그 단계를 담은 열(`rerank_ms`와 `qdrant_ms`는 비는 줄이 있다).
 _STAGE_COLUMNS: Final = {
     LatencyStage.TOTAL: tables.search_timings.c.total_ms,
     LatencyStage.EMBEDDING: tables.search_timings.c.embedding_ms,
+    LatencyStage.QDRANT: tables.search_timings.c.qdrant_ms,
     LatencyStage.SQL: tables.search_timings.c.sql_ms,
     LatencyStage.RERANK: tables.search_timings.c.rerank_ms,
 }
@@ -53,10 +54,10 @@ def _hour_start(moment: datetime) -> datetime:
 async def _window_cells(
     connection: AsyncConnection, end: datetime
 ) -> Mapping[LatencyWindow, Mapping[LatencyStage, StageLatency]]:
-    """기간 셋과 단계 넷마다 건수, 가운데값, 느린 쪽 값, 가장 느린 값을 질의 하나로 센다. 가운데값과
-    느린 쪽 값은 백분위 배열 하나로 함께 구해 단계마다 정렬을 한 번만 한다(50만 줄에서 정렬이
-    비용의 대부분이다). 질의가 내는 값의 차례(기간, 단계, 건수와 백분위 둘과 최댓값)와 이를 푸는
-    차례가 한 함수 안에 있다. 값이 빈 줄은 `count(열)`과 백분위가 알아서 건너뛴다."""
+    """기간 셋과 단계 다섯마다 건수, 가운데값, 느린 쪽 값, 가장 느린 값을 질의 하나로 센다.
+    가운데값과 느린 쪽 값은 백분위 배열 하나로 함께 구해 단계마다 정렬을 한 번만 한다(50만 줄에서
+    정렬이 비용의 대부분이다). 질의가 내는 값의 차례(기간, 단계, 건수와 백분위 둘과 최댓값)와 이를
+    푸는 차례가 한 함수 안에 있다. 값이 빈 줄은 `count(열)`과 백분위가 알아서 건너뛴다."""
     searched_at = tables.search_timings.c.searched_at
     columns: list[sa.ColumnElement[int] | sa.ColumnElement[float] | sa.ColumnElement[list[float]]]
     columns = []

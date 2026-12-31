@@ -15,9 +15,10 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from rag_engine.adapters.postgres.catalog import PostgresCatalog
+from rag_engine.adapters.postgres.job_queue import PostgresJobQueue
 from rag_engine.adapters.postgres.unit_of_work import PostgresTransaction
 from rag_engine.adapters.postgres.vector_index import PostgresVectorIndex
-from rag_engine.domain.entities import Document, IndexVersion, KnowledgeBase
+from rag_engine.domain.entities import Document, KnowledgeBase
 from rag_engine.domain.ports import LockMode
 
 type Point = Literal[
@@ -26,7 +27,7 @@ type Point = Literal[
     "after_restore",
     "after_state_delete",
     "after_switch",
-    "before_version_index",
+    "after_enqueue_missing",
     "before_knowledge_base_delete",
     "after_version_lock",
     "before_knowledge_base_lock",
@@ -71,11 +72,6 @@ class _GatedVectorIndex(PostgresVectorIndex):
         return restored
 
     @override
-    async def create_version_index(self, version: IndexVersion) -> None:
-        await self._gate.pass_through("before_version_index")
-        await super().create_version_index(version)
-
-    @override
     async def delete_state(self, document_id: UUID, index_version_id: UUID) -> None:
         await super().delete_state(document_id, index_version_id)
         await self._gate.pass_through("after_state_delete")
@@ -94,6 +90,20 @@ class _GatedVectorIndex(PostgresVectorIndex):
         )
         await self._gate.pass_through("after_leftover_delete")
         return deleted
+
+
+class _GatedJobQueue(PostgresJobQueue):
+    def __init__(self, connection: AsyncConnection, gate: Gate) -> None:
+        super().__init__(connection)
+        self._gate = gate
+
+    @override
+    async def enqueue_missing(
+        self, document_ids: Sequence[UUID], request_id: UUID, now: datetime
+    ) -> int:
+        enqueued = await super().enqueue_missing(document_ids, request_id, now)
+        await self._gate.pass_through("after_enqueue_missing")
+        return enqueued
 
 
 class _GatedCatalog(PostgresCatalog):
@@ -145,4 +155,5 @@ class GatedUnitOfWork:
             transaction = PostgresTransaction(connection)
             transaction.index = _GatedVectorIndex(connection, self._gate)
             transaction.catalog = _GatedCatalog(connection, self._gate)
+            transaction.jobs = _GatedJobQueue(connection, self._gate)
             yield transaction

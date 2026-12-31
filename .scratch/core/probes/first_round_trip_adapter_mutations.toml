@@ -163,39 +163,6 @@ new = '''        conditions = [tables.chunks.c.document_id == document_id]
         if False:'''
 
 [[mutation]]
-name = "키워드 쪽에만 든 후보를 점수에 합치지 않는다"
-tests = ["tests/adapters/test_vector_index_chunks.py"]
-expect = "red"
-expect_output = ['''Obtained: 0.01639344262295082''']
-
-[[mutation.edit]]
-file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''            f" + COALESCE(1.0 / ({_RRF_RANK_CONSTANT} + kw.rank), 0)"'''
-new = '''            " + 0"'''
-
-[[mutation]]
-name = "후보 수만큼 ef_search를 올리지 않는다"
-tests = ["tests/adapters/test_vector_index_chunks.py"]
-expect = "red"
-expect_output = ['''At index 0 diff: (True, False) != (True, True)''']
-
-[[mutation.edit]]
-file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''"hnsw.ef_search", str(query.candidates))'''
-new = '''"hnsw.ef_search", "40")'''
-
-[[mutation]]
-name = "진단용 문장 글이 계획마다 같다"
-tests = ["tests/adapters/test_vector_index_chunks.py"]
-expect = "red"
-expect_output = ['''색인 스캔 11회, 기대 8회''']
-
-[[mutation.edit]]
-file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''f"/* scan={scan.value} */ WITH {', '.join([*parts.ctes, scored, fused])}"'''
-new = '''f"WITH {', '.join([*parts.ctes, scored, fused])}"'''
-
-[[mutation]]
 name = "조각을 묶음으로 나누지 않는다"
 tests = ["tests/adapters/test_vector_index_chunks.py"]
 expect = "red"

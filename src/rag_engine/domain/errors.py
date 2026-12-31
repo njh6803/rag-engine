@@ -459,11 +459,15 @@ class SearchCopyError(Exception):
     되돌아올 수 있어 싣지 않는다(원칙 V). 오류 코드를 드는 `RagEngineError` 밖에 둔다. 무엇을 할지는
     부르는 쪽이 까닭을 보고 정한다."""
 
-    def __init__(self, reason: CopyFailureReason, status: int | None = None) -> None:
+    def __init__(
+        self, reason: CopyFailureReason, status: int | None = None, *, timed_out: bool = False
+    ) -> None:
         answered = "" if status is None else f", HTTP {status}"
         super().__init__(f"검색 사본 요청이 실패했다: {reason.value}{answered}")
         self.reason = reason
         self.status = status
+        # 시간 안에 답이 없어 닿지 못한 것인지. 진단 묶음이 닿지 못한 갈래를 가를 때 본다.
+        self.timed_out = timed_out
 
 
 class InvalidScheduleError(ValueError):

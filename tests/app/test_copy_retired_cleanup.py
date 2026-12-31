@@ -30,7 +30,6 @@ from tests.support.search_copy import FaultySearchCopy, Operation
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.log_format import JsonLinesFormatter
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
-from rag_engine.adapters.postgres.vector_index import version_index_name
 from rag_engine.app.delete_knowledge_base import delete_knowledge_base
 from rag_engine.app.reindex import ReindexStarted, start_reindex
 from rag_engine.app.retire_cleanup import CleanedVersion, clean_retired_versions
@@ -153,7 +152,7 @@ async def test_컬렉션을_지우지_못하면_조각을_두고_다음번에_�
     assert await chunk_count(copy_world.pipeline, retired) == 0
 
 
-async def test_조각도_색인도_없이_사본의_줄만_남은_버전의_컬렉션도_지운다(
+async def test_조각_없이_사본의_줄만_남은_버전의_컬렉션도_지운다(
     copy_world: CopyWorld,
 ) -> None:
     await copy_world.index("규정.docx")
@@ -163,7 +162,6 @@ async def test_조각도_색인도_없이_사본의_줄만_남은_버전의_컬�
             sa.text("DELETE FROM chunks WHERE index_version_id = :version"),
             {"version": retired.id},
         )
-        await connection.execute(sa.text(f'DROP INDEX "{version_index_name(retired.id)}"'))
 
     cleaned = await _clean(copy_world)
 

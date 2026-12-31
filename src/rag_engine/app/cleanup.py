@@ -461,7 +461,8 @@ async def _lock_knowledge_bases_of(
 
     조각을 지울 문서(`chunks_of`)의 조각이 있는 버전 행도 같은 문장에서 잡는다. 맞추기가 아직
     비우지 않은 조각의 버전은 잠그지 않은 지식베이스의 것이라, 한 문서의 조각을 지운 뒤에 다음
-    문서의 버전 행을 새로 기다리면 그 지식베이스의 재색인 시작과 서로를 기다린다."""
+    문서의 버전 행을 새로 잡으면 ID 순으로 잡는 차례가 깨져 다른 작업 단위와 서로를 기다릴 수
+    있다."""
     found: dict[UUID, KnowledgeBase] = {}
     for group_id in {document.group_id for document in documents}:
         for knowledge_base in await transaction.catalog.list_knowledge_bases_of_group(group_id):

@@ -136,8 +136,8 @@ class RoundTrip:
     async def add_group_with_knowledge_base(self, group: str, knowledge_base: str) -> None:
         """그룹 하나와 그 그룹만 든 지식베이스(첫 현재 버전 포함)를 관리 API로 만든다. 리랭커는
         끈다. 새 지식베이스는 기본 지식베이스의 임베딩 끝점을 베끼므로, 만든 뒤 모든 버전과
-        지식베이스 행의 끝점을 기본 색인 버전과 같은 스텁으로 맞춘다. 벡터 색인은 맞추기 작업이
-        만드는데, 시험이 처리한 작업 수를 세지 않도록 그 작업을 여기서 한 번 돌려 끝낸다."""
+        지식베이스 행의 끝점을 기본 색인 버전과 같은 스텁으로 맞춘다. 생성이 넣은 맞추기 작업은
+        여기서 한 번 돌려 끝낸다. 시험이 처리한 작업 수를 셀 때 섞이지 않게 하려는 것이다."""
         async with httpx.AsyncClient(base_url=self.server.base_url, headers=self.auth()) as http:
             created_group = await http.post("/api/v1/admin/groups", json={"name": group})
             assert created_group.status_code == 201, created_group.text
