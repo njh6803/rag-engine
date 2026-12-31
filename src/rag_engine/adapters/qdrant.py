@@ -420,11 +420,18 @@ def _conditions(search_filter: SearchFilter) -> list[JsonValue]:
 
 def _searches(query: CopyQuery) -> list[JsonValue]:
     """벡터 검색 하나와, 낱말이 있으면 낱말 검색 하나. 질의의 낱말은 저마다 값 1이고 되풀이는 한
-    번으로 친다."""
+    번으로 친다. 거르는 조건이 있는 색인 벡터 검색에는 ACORN(조건에 맞는 조각이 드물 때 이웃의
+    이웃까지 따라가며 찾는 방법)을 켠다. `max_selectivity`는 조건에 맞는 조각이 이 비율보다 많으면
+    쓰지 않는다는 값이라 1.0은 한도를 없앤 것이다. 정확 탐색은 조각을 모두 세므로 켜지 않는다."""
+    conditions = _conditions(query.filter)
+    exact = query.scan is CandidateScan.EXACT
+    params: dict[str, JsonValue] = {"exact": exact}
+    if conditions and not exact:
+        params["acorn"] = {"enable": True, "max_selectivity": 1.0}
     dense: dict[str, JsonValue] = {
         "query": list(query.vector),
         "using": _DENSE,
-        "params": {"exact": query.scan is CandidateScan.EXACT},
+        "params": params,
         "limit": query.candidates,
     }
     searches: list[dict[str, JsonValue]] = [dense]
@@ -437,7 +444,7 @@ def _searches(query: CopyQuery) -> list[JsonValue]:
                 "limit": query.candidates,
             }
         )
-    if conditions := _conditions(query.filter):
+    if conditions:
         for search in searches:
             search["filter"] = {"must": conditions}
     return [*searches]

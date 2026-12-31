@@ -56,19 +56,32 @@ class FindDeps:
 
 
 class CopyUnavailable(Exception):
-    """검색 사본에 물을 수 없다. `block`이 막힌 까닭이고, `None`이면 사본을 준비하는 중이다. 까닭을
-    응답의 글로 바꾸는 일은 부르는 쪽이 한다."""
+    """검색 사본에 물을 수 없다. `block`이 막힌 까닭이고, `None`이면 사본을 준비하는 중이다. 예외의
+    글은 사람에게 그대로 보일 수 있는 까닭이다(`copy_unavailable_message`)."""
 
     def __init__(self, block: CopyBlock | None) -> None:
-        super().__init__("검색 사본을 쓸 수 없다: " + ("preparing" if block is None else block))
+        super().__init__(copy_unavailable_message(block))
         self.block = block
 
 
-class CopyMissing(CopyUnavailable):
-    """물은 컬렉션이 없었다. 버전 전환이나 채우기를 새로 시작한 직후면 다시 읽고 찾는다."""
+def copy_unavailable_message(block: CopyBlock | None) -> str:
+    """막힌 까닭의 글(명세 "Qdrant가 멈추거나 거절할 때"). 키가 다름, 자리가 없음, 그 밖의 거절은
+    거절 하나로 알린다. 주소, 키, Qdrant가 보낸 글은 싣지 않는다."""
+    if block is None:
+        return "검색을 준비하는 중이다. 검색 사본을 다 채우면 검색된다"
+    if block is CopyBlock.UNREACHABLE:
+        return "검색에 쓰는 Qdrant에 닿지 못해 검색하지 못했다"
+    return "검색에 쓰는 Qdrant가 요청을 거절해 검색하지 못했다"
 
-    def __init__(self) -> None:
+
+class CopyMissing(CopyUnavailable):
+    """물은 컬렉션이 없었다. 버전 전환이나 채우기를 새로 시작한 직후면 다시 읽고 찾는다.
+    `qdrant_ms`는
+    그 답을 받을 때까지 Qdrant에 물은 시간이다."""
+
+    def __init__(self, qdrant_ms: float) -> None:
         super().__init__(None)
+        self.qdrant_ms = qdrant_ms
 
 
 async def find_in_current_version(
@@ -81,20 +94,24 @@ async def find_in_current_version(
     """`read_query`가 지금의 현재 버전으로 지은 질의를 찾는다. 현재 버전이 없으면 `None`이다. 찾는
     사이 현재 버전이 바뀌었거나 컬렉션이 없으면 `read_query`부터 한 번 더 한다. 다시 해도 컬렉션이
     없으면 준비하는 중(`CopyUnavailable`)이고, 버전이 또 바뀌었으면 `search_unavailable`이다.
-    `deadline`은 `find_candidates`의 것과 같다."""
+    `deadline`은 `find_candidates`의 것과 같다. 답의 `qdrant_ms`는 다시 찾느라 물은 시간까지 더한
+    것이다."""
     redone = 0
+    asked_before: float | None = None
     while True:
         query = await read_query()
         if query is None:
             return None
         try:
             found = await find_candidates(deps, query, scan=scan, deadline=deadline)
-        except CopyMissing:
+        except CopyMissing as missing:
             if redone == _REDO_LIMIT:
                 raise
+            asked_before = _added(asked_before, missing.qdrant_ms)
         else:
+            asked_before = _added(asked_before, found.qdrant_ms)
             if found.is_current:
-                return query, found
+                return query, replace(found, qdrant_ms=asked_before)
             if redone == _REDO_LIMIT:
                 raise RequestError(
                     ErrorCode.SEARCH_UNAVAILABLE, "색인 버전이 바뀌는 중이라 검색하지 못했다"
@@ -103,7 +120,11 @@ async def find_in_current_version(
 
 
 async def find_candidates(
-    deps: FindDeps, query: SearchQuery, *, scan: CandidateScan, deadline: float
+    deps: FindDeps,
+    query: SearchQuery,
+    *,
+    scan: CandidateScan,
+    deadline: float,
 ) -> SearchDiagnosis:
     """그 버전의 후보를 벡터와 낱말의 합집합으로 낸다. 줄마다의 순위와 점수는 확인을 지난 조각끼리
     매긴 것이고, `fused_rank`가 `query.candidates` 이하인 줄이 검색의 후보다. 물은 버전이 더는 현재
@@ -111,7 +132,9 @@ async def find_candidates(
 
     `deadline`은 이벤트 루프의 시각이다. Qdrant에 묻기 전에 지났거나 묻다가 지나면
     `TimeoutError`다. 데이터베이스를 읽는 시간은 이 값으로 끊지 않으므로, 검색 전체의 제한은
-    부르는 쪽이 `asyncio.timeout`으로 건다. 사본에 물을 수 없으면 `CopyUnavailable`이다."""
+    부르는 쪽이 `asyncio.timeout`으로 건다. 사본에 물을 수 없으면 `CopyUnavailable`이다. 답의
+    `qdrant_ms`에는 후보를 물은 시간만 든다. 막힌 까닭을 가리려고 닿는지만 묻는 요청은 세지
+    않는다."""
     async with deps.unit_of_work.begin() as transaction:
         members = {
             group.id
@@ -159,6 +182,13 @@ async def _is_current(transaction: Transaction, query: SearchQuery) -> bool:
     return (await transaction.index.list_confirmed_chunks(check)).is_current
 
 
+def _added(total_ms: float | None, more_ms: float | None) -> float | None:
+    """물은 시간의 합. 둘 다 묻지 않았으면 `None`이다."""
+    if more_ms is None:
+        return total_ms
+    return (total_ms or 0.0) + more_ms
+
+
 def _target_of(targets: list[CopyTarget], index_version_id: UUID) -> CopyTarget | None:
     return next((target for target in targets if target.index_version_id == index_version_id), None)
 
@@ -183,15 +213,25 @@ class _Ranked:
 
 
 async def _ask_until_enough(
-    deps: FindDeps, query: SearchQuery, copy_id: UUID, sent: CopyQuery, deadline: float
+    deps: FindDeps,
+    query: SearchQuery,
+    copy_id: UUID,
+    sent: CopyQuery,
+    deadline: float,
 ) -> SearchDiagnosis:
     """확인을 지난 조각이 모자라거나 새로 빠진 조각이 있으면 다시 묻는다(명세 "검색 한 번의 차례").
     되풀이마다 받은 조각을 모두 다시 확인하므로, 답은 마지막에 확인한 조각으로만 짓는다."""
     limit = query.candidates
     dropped: set[UUID] = set()
     ranked = _Ranked((), (), {})
+    qdrant_ms = 0.0
     for asked in range(1, _MOST_ASKS + 1):
-        answer = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
+        try:
+            answer, asked_ms = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
+        except CopyMissing as missing:
+            # 앞서 물은 시간까지 실어 올린다. 다시 읽고 찾는 쪽이 이 값을 더한다.
+            raise CopyMissing(qdrant_ms + missing.qdrant_ms) from None
+        qdrant_ms += asked_ms
         by_vector = _ordered(answer.by_vector)
         by_words = _ordered(answer.by_words)
         received = tuple(dict.fromkeys(hit.chunk_id for hit in (*by_vector, *by_words)))
@@ -205,7 +245,7 @@ async def _ask_until_enough(
                 )
             )
         if not confirmed.is_current:
-            return SearchDiagnosis(is_current=False, hits=())
+            return SearchDiagnosis(is_current=False, hits=(), qdrant_ms=qdrant_ms)
         chunks = {chunk.chunk_id: chunk for chunk in confirmed.chunks}
         ranked = _Ranked(
             tuple(hit for hit in by_vector if hit.chunk_id in chunks)[: query.candidates],
@@ -235,23 +275,28 @@ async def _ask_until_enough(
         dropped |= newly_dropped
         if short:
             limit *= _LIMIT_FACTOR
-    return SearchDiagnosis(is_current=True, hits=_fuse(ranked))
+    return SearchDiagnosis(is_current=True, hits=_fuse(ranked), qdrant_ms=qdrant_ms)
 
 
-async def _ask(deps: FindDeps, copy_id: UUID, sent: CopyQuery, deadline: float) -> CopyCandidates:
+async def _ask(
+    deps: FindDeps, copy_id: UUID, sent: CopyQuery, deadline: float
+) -> tuple[CopyCandidates, float]:
+    """후보를 한 번 묻고, 답과 물은 시간(ms)을 낸다."""
     loop = asyncio.get_running_loop()
-    remaining = deadline - loop.time()
+    started = loop.time()
+    remaining = deadline - started
     if remaining <= 0:
         raise TimeoutError
     try:
-        return await deps.search_copy.search_candidates(copy_id, sent, limit_seconds=remaining)
+        answer = await deps.search_copy.search_candidates(copy_id, sent, limit_seconds=remaining)
     except SearchCopyError as error:
         if error.reason is CopyFailureReason.MISSING:
-            raise CopyMissing from None
+            raise CopyMissing((loop.time() - started) * 1000.0) from None
         # 남은 시간을 다 써서 답을 못 받은 것은 Qdrant에 닿지 못한 것이 아니라 시간 초과다.
         if error.reason is CopyFailureReason.UNREACHABLE and loop.time() >= deadline:
             raise TimeoutError from None
         raise CopyUnavailable(choose_copy_block(error.reason, ())) from None
+    return answer, (loop.time() - started) * 1000.0
 
 
 def _ordered(hits: tuple[CopyHit, ...]) -> tuple[CopyHit, ...]:

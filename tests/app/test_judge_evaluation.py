@@ -12,6 +12,7 @@ from uuid import UUID
 import pytest
 import sqlalchemy as sa
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.evaluation_run_world import (
     LEAVE,
     LEAVE_KEY,
@@ -74,6 +75,9 @@ from rag_engine.domain.evaluation_runs import RunOwner, RunStatus
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import UnitOfWork
 
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
+
 
 async def _ready(pipeline: Pipeline) -> None:
     await index_three(pipeline)
@@ -96,6 +100,7 @@ def _code(error: pytest.ExceptionInfo[RequestError]) -> ErrorCode:
 
 async def _start_judged(pipeline: Pipeline, set_id: UUID, *, configured: bool = True) -> UUID:
     """판정까지 걸어 평가를 시작하는 요청."""
+    await reflect(pipeline)
     return await start_evaluation(
         pipeline.unit_of_work,
         StartRequest(

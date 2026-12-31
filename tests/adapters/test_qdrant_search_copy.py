@@ -7,15 +7,18 @@
 
 import asyncio
 import hashlib
+import json
 import logging
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from pydantic import BaseModel
+from tests.support.copy_world import CopyWorld
+from tests.support.docx_files import docx_bytes
 from tests.support.local_services import (
     Seen,
     answering,
@@ -27,9 +30,12 @@ from tests.support.local_services import (
 )
 from tests.support.search_copy import FaultySearchCopy, Operation, drop_own_collections
 
+from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.qdrant import QdrantSearchCopy
+from rag_engine.app.search import SearchDeps, SearchRequest, search_documents
 from rag_engine.domain.entities import CandidateScan, SearchFilter
-from rag_engine.domain.errors import CopyFailureReason, SearchCopyError
+from rag_engine.domain.errors import CopyFailureReason, RequestError, SearchCopyError
+from rag_engine.domain.ports import SearchCopy
 from rag_engine.domain.search_copy import (
     SEARCH_COPY_FORMAT_VERSION,
     CopyChunk,
@@ -350,6 +356,43 @@ async def test_벡터와_낱말을_요청_하나로_묻고_정확_탐색인지�
     assert f'"params":{{"exact":{exact}}}' in body
     # 되풀이된 낱말은 한 번만, 값 1로 묻는다.
     assert '"query":{"indices":[821478093],"values":[1.0]}' in body
+
+
+@pytest.mark.parametrize(
+    ("search_filter", "scan", "params"),
+    [
+        (
+            SearchFilter(group_ids=(UUID(int=1),)),
+            CandidateScan.INDEX,
+            '{"exact":false,"acorn":{"enable":true,"max_selectivity":1.0}}',
+        ),
+        (
+            SearchFilter(updated_after=datetime(2026, 1, 1, tzinfo=UTC)),
+            CandidateScan.INDEX,
+            '{"exact":false,"acorn":{"enable":true,"max_selectivity":1.0}}',
+        ),
+        # 정확 탐색은 조각을 모두 세므로 켜지 않는다.
+        (SearchFilter(group_ids=(UUID(int=1),)), CandidateScan.EXACT, '{"exact":true}'),
+        (SearchFilter(), CandidateScan.INDEX, '{"exact":false}'),
+    ],
+    ids=["그룹_조건", "갱신일_조건", "정확_탐색", "조건_없음"],
+)
+async def test_거르는_조건이_있는_색인_벡터_검색에만_ACORN을_켠다(
+    search_filter: SearchFilter, scan: CandidateScan, params: str
+) -> None:
+    answer = '{"result":[{"points":[]},{"points":[]}],"status":"ok"}'
+    async with serve(replying(200, answer)) as (port, seen):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", "key", "rag_test_acorn")
+        await copy.search_candidates(
+            uuid4(),
+            _query(words=("휴가",), scan=scan, search_filter=search_filter),
+            limit_seconds=LIMIT,
+        )
+        await copy.aclose()
+
+    ((_, body),) = _sent(seen)
+    searches = json.loads(body)["searches"]
+    assert [search.get("params") for search in searches] == [json.loads(params), None]
 
 
 async def test_낱말이_하나도_없으면_벡터만_묻는다() -> None:
@@ -809,3 +852,81 @@ async def test_대역은_요청을_보내기_직전에_멈췄다가_풀면_이�
 
     assert (before, after) == (frozenset(), frozenset({copy_id}))
     assert await copy.list_collections() == frozenset()
+
+
+class _FixedEmbedder:
+    """질의를 정해 둔 벡터 하나로 바꾸는 임베딩 포트. 글에 남았는지 찾을 값을 벡터에 넣는다."""
+
+    def __init__(self, vector: tuple[float, ...]) -> None:
+        self._vector = vector
+
+    async def embed(self, texts: Sequence[str]) -> list[tuple[float, ...]]:
+        return [self._vector for _ in texts]
+
+    async def count_tokens(self, texts: Sequence[str]) -> list[int]:
+        raise AssertionError("검색은 질의를 임베딩만 한다")
+
+    async def special_token_count(self) -> int:
+        raise AssertionError("검색은 질의를 임베딩만 한다")
+
+    async def token_spans(self, text: str) -> list[tuple[int, int]]:
+        raise AssertionError("검색은 질의를 임베딩만 한다")
+
+
+async def test_검색_한_번의_길에도_비밀_키와_질의와_벡터와_Qdrant의_글이_없다(
+    copy_world: CopyWorld,
+    qdrant_url: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    pipeline = copy_world.pipeline
+    await copy_world.drain()
+    await pipeline.ingest(docx_bytes("제1조", "연차휴가는 발생한다."), "규정.docx")
+    await copy_world.work()
+    vector = (_SECRET_VALUE, *(0.0,) * (pipeline.version.embedding_dimensions - 2), 1.0)
+    database = pipeline.engine.url.database
+    assert database is not None
+    wrong_key = QdrantSearchCopy(qdrant_url, _SECRET_KEY, database)
+    refused = QdrantSearchCopy(f"http://127.0.0.1:{free_port()}", _SECRET_KEY, "rag_test_secret")
+    errors: list[str] = []
+    said_by_qdrant = f'{{"status":{{"error":"Wrong input {_SECRET_DETAIL}"}}}}'
+
+    async def search(search_copy: SearchCopy) -> None:
+        await search_documents(
+            SearchDeps(
+                unit_of_work=pipeline.unit_of_work,
+                embedder_for=lambda _version: _FixedEmbedder(vector),
+                reranker_for=lambda _knowledge_base: None,
+                tokenize_keywords=tokenize_keywords,
+                search_copy=search_copy,
+                candidates=10,
+                max_top_k=10,
+                timeout_seconds=30.0,
+            ),
+            SearchRequest(
+                query=_SECRET_WORD, top_k=3, knowledge_base=None, allowed_knowledge_base_ids=()
+            ),
+        )
+
+    try:
+        await search(copy_world.faulty)
+        async with serve(replying(400, said_by_qdrant)) as (port, seen):
+            rejecting = QdrantSearchCopy(f"http://127.0.0.1:{port}", _SECRET_KEY, database)
+            for failing, why in (
+                (wrong_key, "요청을 거절해"),
+                (refused, "닿지 못해"),
+                (rejecting, "요청을 거절해"),
+            ):
+                with pytest.raises(RequestError, match=why) as caught:
+                    await search(failing)
+                errors.append(_everything_said(caught.value))
+            await rejecting.aclose()
+        assert seen.requests, "글을 낸 서버에 묻지 않아 본 것이 없다"
+    finally:
+        await wrong_key.aclose()
+        await refused.aclose()
+
+    said = caplog.text + "".join(errors)
+    secrets = (_SECRET_KEY, _SECRET_WORD, str(_SECRET_VALUE), _SECRET_DETAIL, "api-key")
+    for secret in (*secrets, "Authorization"):
+        assert secret not in said, secret

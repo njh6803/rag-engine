@@ -26,7 +26,8 @@ from rag_engine.domain.errors import (
 # 둘(eval-screen 명세 "취소"의 `evaluation_cancelled`, "평가 실행"의
 # `evaluation_settings_changed`)과 판정 작업이 닫는 코드 넷(eval-screen 명세 "관리 API"의
 # `judge_unavailable`, `judge_rejected`, `llm_export_not_allowed`, `judge_not_configured`)을 더한
-# 서른아홉.
+# 서른아홉과, qdrant-search 18이 평가 작업의 일시 실패에 더한 `search_copy_unavailable`까지
+# 마흔.
 # 명세의 문장에서 옮긴 것이라 코드와 따로 늘어나지 않는다.
 SPEC_JOB_CODES = {
     "parse_timeout",
@@ -60,6 +61,7 @@ SPEC_JOB_CODES = {
     "restore_cancelled",
     "index_version_changed",
     "reranker_unavailable",
+    "search_copy_unavailable",
     "reranker_rejected",
     "reranker_not_installed",
     "evaluation_cancelled",
@@ -162,7 +164,7 @@ SPEC_TOOL_CODES = {
 }
 
 
-def test_작업_코드_서른아홉이_모두_정의되어_있다() -> None:
+def test_작업_코드_마흔이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
