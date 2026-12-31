@@ -104,3 +104,11 @@ Critical 0, Major 0, Minor 2. 둘 다 `domain/search_copy.py`의 `measure_copy`�
 ## dev 합치기(eval-screen 20)
 
 CI를 기다리는 동안 eval-screen 20(#360)이 dev에 병합되어 다시 충돌했다. 충돌한 곳은 `DashboardAttention.tsx`, `DashboardView.tsx`, `DashboardView.stories.tsx` 셋이고 두 쪽의 줄을 모두 살렸다. Qdrant 위험 줄은 맨 위에, 평가 줄은 맨 뒤에 선다. 합친 뒤 `pnpm -C web verify`(시험 2,725개)와 `pnpm -C web visual:admin`(946개)이 통과했고 `openapi.json`은 다시 만들어도 바뀌지 않았다.
+
+## 봇 회차(머리 `357ec4bd`)
+
+claude-review는 지적이 없었다. CodeRabbit의 첫 리뷰는 Minor 3건이고 셋 다 보류했다. 이유는 지적마다 PR 답글에 남기고, 뒤로 넘기는 일은 기능 계획의 "티켓 20이 넘긴 것"에 적었다.
+
+- 채우기를 시작한 뒤 올린 문서가 채운 수를 늘린다. 지적이 맞고, 명세의 두 문장이 부딪치는 문제라 사용자가 정한다.
+- "확인 필요" 목록이 라이브 영역이 아니다. 이 PR 전의 줄도 같아서 목록 전체의 일로 넘겼다.
+- 작업자의 키만 틀릴 때 경고의 글이 넓다. 코드를 읽어 맞는 것을 확인했다. 명세의 [사용자 선택] 문구라 사용자 확인 없이 바꾸지 않는다.
