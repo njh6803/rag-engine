@@ -20,7 +20,6 @@ from tests.support.reindex import (
     NEW_CHUNK_TOKENS,
     chunk_count,
     index_all_queued,
-    index_exists,
     ingest_and_index,
     keywords_of,
     set_chunk_tokens,
@@ -260,7 +259,7 @@ async def test_새로_만든_조각_없이_문서가_영구_실패하면_옛_버
     assert await pipeline.chunk_texts(ingested, current) != []
 
 
-async def test_물러난_버전의_조각과_색인은_정리가_지우고_다시_불러도_아무것도_하지_않는다(
+async def test_물러난_버전의_조각은_정리가_지우고_다시_불러도_아무것도_하지_않는다(
     pipeline: Pipeline,
 ) -> None:
     ingested = await ingest_and_index(pipeline, 휴가, "휴가.docx")
@@ -273,7 +272,7 @@ async def test_물러난_버전의_조각과_색인은_정리가_지우고_다�
     old = pipeline.version
     stored = await chunk_count(pipeline, old)
     # 묶음 크기가 1이므로 조각이 둘 이상이어야 묶음을 되풀이해 지우는지 볼 수 있다.
-    assert stored >= 2 and await index_exists(pipeline, old)
+    assert stored >= 2
 
     cleaned = await clean_retired_versions(maintenance, pipeline.search_copy, batch_chunks=1)
 
@@ -283,12 +282,9 @@ async def test_물러난_버전의_조각과_색인은_정리가_지우고_다�
     )
     left = await chunk_count(pipeline, old)
     assert left == 0, f"정리한 뒤에도 물러난 버전에 조각 {left}개가 남았다"
-    still = await index_exists(pipeline, old)
-    assert not still, f"정리한 뒤에도 물러난 버전의 HNSW 색인이 남았다: {still}"
     assert await clean_retired_versions(maintenance, pipeline.search_copy) == []
     current = await version_of(pipeline, IndexVersionStatus.CURRENT)
     assert current is not None and await pipeline.chunk_texts(ingested, current) != []
-    assert await index_exists(pipeline, current)
 
 
 async def test_작업자가_마지막_작업을_끝내면_물러난_버전을_바로_정리한다(
@@ -302,7 +298,6 @@ async def test_작업자가_마지막_작업을_끝내면_물러난_버전을_�
     await process_job(pipeline.deps(), await pipeline.claim())
 
     assert await chunk_count(pipeline, pipeline.version) == 0
-    assert not await index_exists(pipeline, pipeline.version)
 
 
 async def test_버전마다_자기_청킹_설정으로_조각을_낸다(pipeline: Pipeline) -> None:
@@ -413,33 +408,13 @@ async def test_다음_재색인_시작이_물러난_버전에_남은_조각을_�
     await index_all_queued(pipeline)
     await reflect(pipeline)
     old = pipeline.version
-    assert await chunk_count(pipeline, old) > 0 and await index_exists(pipeline, old)
+    assert await chunk_count(pipeline, old) > 0
     await set_chunk_tokens(pipeline, NEW_CHUNK_TOKENS * 2)
 
     await start(pipeline)
 
     left = await chunk_count(pipeline, old)
     assert left == 0, f"다시 시작한 뒤에도 물러난 버전에 조각 {left}개가 남았다"
-    assert not await index_exists(pipeline, old)
-
-
-async def test_색인이_이미_없어도_남은_조각을_정리하고_색인_지우기는_두_번_불러도_된다(
-    pipeline: Pipeline,
-) -> None:
-    await ingest_and_index(pipeline, 휴가)
-    await set_chunk_tokens(pipeline)
-    await start(pipeline)
-    await index_all_queued(pipeline)
-    await reflect(pipeline)
-    maintenance = PostgresIndexMaintenance(pipeline.engine)
-    old = pipeline.version
-
-    await maintenance.drop_version_index(old.id)
-    await maintenance.drop_version_index(old.id)
-    cleaned = await clean_retired_versions(maintenance, pipeline.search_copy)
-
-    assert [c.index_version_id for c in cleaned] == [old.id]
-    assert await chunk_count(pipeline, old) == 0
 
 
 async def test_정리를_겹쳐_돌려도_오류_없이_조각을_한_번씩만_지운다(pipeline: Pipeline) -> None:
@@ -462,7 +437,6 @@ async def test_정리를_겹쳐_돌려도_오류_없이_조각을_한_번씩만_
     deleted = sum(c.chunks_deleted for cleaned in (first, second) for c in cleaned)
     assert deleted == stored, f"두 정리가 지운 조각이 모두 {deleted}개, 저장된 조각은 {stored}개"
     assert await chunk_count(pipeline, old) == 0
-    assert not await index_exists(pipeline, old)
 
 
 async def test_만드는_중인_버전의_진행은_색인_상태를_상태마다_센다(pipeline: Pipeline) -> None:

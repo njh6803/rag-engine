@@ -1,8 +1,5 @@
 """맞추기 작업이 다른 작업 단위와 엇갈리는 순간(group-kb 티켓 04, 명세 "맞추기 작업").
 
-- 같은 지식베이스의 맞추기 작업 둘이 같은 버전의 벡터 색인을 함께 만들려 해도 뒤의 작업이 실패하지
-  않고 색인은 하나뿐이다. 둘째 작업은 첫째 작업의 작업 단위가 끝나기를 지식베이스 행 잠금에서
-  기다린 뒤 이미 만들어진 색인을 본다.
 - 일시 실패한 맞추기 작업을 다시 예약하는 작업 단위와, 같은 지식베이스에 맞추기 작업을 넣는 아직
   커밋하지 않은 요청이 겹친다. 어느 쪽이 먼저여도 대기 중인 맞추기 작업은 하나이고 어느 쪽도
   유일성 위반으로 터지지 않는다. 다시 예약하는 쪽이 늦으면 그 작업은 실패로 끝나고 요청이 넣은
@@ -29,10 +26,8 @@ from tests.support.pipeline import LEASE_SECONDS, Pipeline
 from tests.support.reconcile_world import (
     add_document,
     claim_reconcile,
-    has_index,
     queued_index_job_documents,
     reconcile_deps,
-    version_without_index,
 )
 from tests.support.reindex import (
     MOMENT_SECONDS,
@@ -46,7 +41,7 @@ from tests.support.sync_world import make_pull_source
 from rag_engine.app.group_move import move_source_documents
 from rag_engine.app.job_failure import reschedule
 from rag_engine.app.reconcile_knowledge_base import run_reconcile
-from rag_engine.domain.entities import IndexVersionStatus, JobKind, JobStatus, Source
+from rag_engine.domain.entities import JobKind, JobStatus, Source
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.identifiers import new_id
 
@@ -61,31 +56,6 @@ async def _reconcile_rows(pipeline: Pipeline) -> list[tuple[str, int]]:
             )
         )
         return [(row.status, row.attempts) for row in rows]
-
-
-async def test_두_맞추기_작업이_같은_버전의_색인을_함께_만들어도_뒤의_작업이_실패하지_않는다(
-    pipeline: Pipeline,
-) -> None:
-    building = await version_without_index(pipeline, IndexVersionStatus.BUILDING)
-    first_job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
-    second_job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
-    # 첫째 작업은 색인을 만들고 커밋하기 직전에 멈춘다. 그 작업 단위는 지식베이스 행 잠금을 쥔다.
-    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=1)
-    first = asyncio.create_task(
-        run_reconcile(reconcile_deps(pipeline, unit_of_work=pausing), first_job)
-    )
-    await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
-
-    second = asyncio.create_task(run_reconcile(reconcile_deps(pipeline), second_job))
-    await wait_for_lock_waiter(pipeline, second)
-    pausing.release.set()
-    first_counts, second_counts = await asyncio.wait_for(
-        asyncio.gather(first, second), timeout=MOMENT_SECONDS
-    )
-
-    assert first_counts.vector_indexes_created == 1
-    assert second_counts.vector_indexes_created == 0
-    assert await has_index(pipeline, building)
 
 
 async def test_다시_예약이_커밋_전_맞추기_요청과_겹치면_작업은_실패로_끝나고_요청의_작업이_남는다(
@@ -124,8 +94,8 @@ async def test_색인_작업의_다시_예약이_커밋_전_맞추기_작업의_
         await transaction.jobs.enqueue(document.id, new_id(), pipeline.clock[0])
     indexing = await pipeline.claim()
     reconcile_job = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
-    # 맞추기 작업의 둘째 작업 단위(색인 작업 넣기)를 커밋 직전에 멈춘다. 첫째는 벡터 색인이다.
-    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=2)
+    # 맞추기 작업의 첫째 작업 단위(색인 작업 넣기)를 커밋 직전에 멈춘다.
+    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=1)
     reconciling = asyncio.create_task(
         run_reconcile(reconcile_deps(pipeline, unit_of_work=pausing), reconcile_job)
     )
@@ -208,7 +178,7 @@ async def test_합쳐진_대기_작업은_요청이_커밋하기_전에는_작�
 async def test_다시_예약한_맞추기_작업을_다시_꺼내_돌리면_남은_일을_마친다(
     pipeline: Pipeline,
 ) -> None:
-    building = await version_without_index(pipeline, IndexVersionStatus.BUILDING)
+    document = await add_document(pipeline, pipeline.group, "가.docx")
     running = await claim_reconcile(pipeline, pipeline.knowledge_base.id)
 
     outcome = await reschedule(pipeline.deps(), running, ErrorCode.DATABASE_UNAVAILABLE)
@@ -218,8 +188,8 @@ async def test_다시_예약한_맞추기_작업을_다시_꺼내_돌리면_남�
 
     assert outcome.status is JobStatus.QUEUED
     assert again.id == running.id
-    assert counts.vector_indexes_created == 1
-    assert await has_index(pipeline, building)
+    assert counts.index_jobs_enqueued == 1
+    assert await queued_index_job_documents(pipeline) == [document.id]
 
 
 async def _two_documents_with_later_job(pipeline: Pipeline, source: Source) -> tuple[UUID, UUID]:

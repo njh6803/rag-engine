@@ -64,7 +64,6 @@ from rag_engine.domain.diag_bundles import (
 from rag_engine.domain.diag_sources import SourceSnapshot
 from rag_engine.domain.entities import (
     Block,
-    CandidateScan,
     Chunk,
     ChunkCheck,
     ChunkDraft,
@@ -93,10 +92,7 @@ from rag_engine.domain.entities import (
     OverallStatus,
     ReindexMisses,
     ReindexOutcome,
-    SearchCandidates,
-    SearchDiagnosis,
     SearchLatency,
-    SearchQuery,
     SearchTiming,
     Source,
     StoredChunk,
@@ -466,7 +462,7 @@ class Catalog(Protocol):
         `chunks_of`는 그 문서들의 조각이 가리키는 버전 행(물러난 것과 잠그지 않은 지식베이스의
         것까지)도 함께 잡는다. 문서를 지우는 작업 단위가 조각 표를 쓰기 전에 준다. 두 묶음을 한
         문장에서 ID 순으로 잡아야 한다. 나눠 잡으면 상대의 조각이 남은 두 삭제가 서로를 기다리고,
-        문서마다 잡으면 조각 표를 쓴 채 버전 행을 기다려 재색인 시작과 서로를 기다린다."""
+        문서마다 잡아도 두 삭제의 잠금 차례가 어긋날 수 있다."""
         ...
 
     async def lock_all_index_versions(self, knowledge_base_id: UUID) -> None:
@@ -583,7 +579,7 @@ class DocumentStore(Protocol):
     ) -> list[UUID]:
         """`list_live_document_ids`가 고르는 문서(그 지식베이스에 든 그룹의 지워지지 않은 문서)
         가운데 그 지식베이스의 살아 있는 버전(현재 버전과 만드는 중인 버전) 어디에든 색인 상태가
-        없는 문서의 ID를 `after`보다 큰 것부터 ID 순으로 `limit`개 낸다(맞추기 작업의 둘째 일). 색인
+        없는 문서의 ID를 `after`보다 큰 것부터 ID 순으로 `limit`개 낸다(맞추기 작업의 첫째 일). 색인
         상태가 실패로 적힌 문서는 상태가 있어 든다."""
         ...
 
@@ -699,22 +695,13 @@ class DocumentStore(Protocol):
 
 
 class VectorIndex(Protocol):
-    """조각, 보관 조각, 색인 상태. 색인 버전마다의 HNSW 부분 색인을 맡는다. 작업 단위 안에서
-    얻는다.
+    """조각, 보관 조각, 색인 상태. 작업 단위 안에서 얻는다.
 
     살아 있는 버전의 조각을 고치는 메서드(`replace_chunks`, `update_chunk_copies`, `delete_chunks`,
     `archive_chunks`, `restore_archived_chunks`, `delete_chunks_outside_groups`,
     `copy_chunks_as_old_settings`, `delete_stale_chunks`)는 고친 (문서, 버전)에 반영 대기 표시를
     함께 남긴다. 고친 조각이 없거나 버전이 물러났으면 남기지 않는다(qdrant-search 명세 "반영 대기
     표시")."""
-
-    async def create_version_index(self, version: IndexVersion) -> None:
-        """버전의 HNSW 부분 색인을 만든다(버전 행을 만드는 작업 단위의 커밋 직전)."""
-        ...
-
-    async def has_version_index(self, index_version_id: UUID) -> bool:
-        """버전의 HNSW 부분 색인이 있는지 본다(맞추기 작업의 첫째 일)."""
-        ...
 
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
@@ -726,7 +713,7 @@ class VectorIndex(Protocol):
         self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
     ) -> int:
         """`index_version_ids`의 버전에서 조각의 그룹이 그 지식베이스에 들어 있지 않은 조각을 최대
-        `limit`개 지우고 지운 수를 낸다(맞추기 작업의 셋째 일). 다른 작업 단위가 잠근 조각은
+        `limit`개 지우고 지운 수를 낸다(맞추기 작업의 둘째 일). 다른 작업 단위가 잠근 조각은
         건너뛴다 (`FOR UPDATE SKIP LOCKED`). 소속은 이 문장이 도는 때에 읽는다."""
         ...
 
@@ -1059,22 +1046,6 @@ class VectorIndex(Protocol):
         낸다. 살아 있는 버전(현재, 만드는 중)의 것만 읽는다."""
         ...
 
-    async def search_candidates(self, query: SearchQuery) -> SearchCandidates:
-        """벡터와 키워드 후보를 SQL 하나로 모아 RRF로 합친다. 같은 문장에서 질의한 버전이 아직
-        현재 버전인지도 읽는다. 벡터 질의는 버전의 HNSW 부분 색인을 탄다."""
-        ...
-
-    async def diagnose_candidates(
-        self, query: SearchQuery, *, scan: CandidateScan
-    ) -> SearchDiagnosis:
-        """`search_candidates`와 같은 SQL 뼈대로 벡터 후보와 키워드 후보의 합집합 전부를 낸다.
-        줄마다 벡터·키워드·합친 순위와 벡터·키워드 점수가 붙고, 합친 순위가 후보 수 이하인 줄이
-        `search_candidates`의 후보와 같다. `scan`이 `EXACT`이면 같은 트랜잭션에서 HNSW 색인을 쓰지
-        않는 계획으로 돌고, 그 계획 설정은 호출이 성공하면 끝에 되돌려져 밖으로 새지
-        않는다(데이터베이스 오류로 끝나면 트랜잭션이 되돌려진다). 평가가 단계의 순위를 재는 데만
-        쓰고 MCP로는 열지 않는다 (원칙 IV, ADR 0018)."""
-        ...
-
 
 @dataclass(frozen=True, slots=True)
 class JobOutcome:
@@ -1397,18 +1368,16 @@ class JobQueue(Protocol):
 
 
 class IndexMaintenance(Protocol):
-    """물러난 버전의 정리. 작업 단위 밖에서 부른다. `DROP INDEX CONCURRENTLY`는 트랜잭션 안에서 부를
-    수 없고(`25001`), 조각은 묶음마다 별도 트랜잭션에서 지워 큰 지식베이스에서도 한 트랜잭션을 길게
-    하지 않는다(명세 "수집 파이프라인과 작업"의 버전 전환 항목). 정리는 여러 작업자가 겹쳐 돌아도
-    안전하다."""
+    """물러난 버전의 정리. 작업 단위 밖에서 부른다. 조각은 묶음마다 별도 트랜잭션에서 지워 큰
+    지식베이스에서도 한 트랜잭션을 길게 하지 않는다(명세 "수집 파이프라인과 작업"의 버전 전환
+    항목). 정리는 여러 작업자가 겹쳐 돌아도 안전하다."""
 
     async def list_versions_to_clean(
         self, knowledge_base_id: UUID | None = None
     ) -> list[IndexVersion]:
-        """물러난 버전 가운데 HNSW 색인이나 조각이나 검색 사본의 상태 줄이 남은 것. 지식베이스를
-        주면 그 지식베이스의 것만이다. 주지 않으면 주인 없는 버전은 남은 것이 없어도 행이 있는 동안
-        늘 낸다(조각과 벡터 색인을 비운 뒤 행을 지우기 전에 멈춘 작업을 다음 정리가 끝까지 하게
-        한다)."""
+        """물러난 버전 가운데 조각이나 검색 사본의 상태 줄이 남은 것. 지식베이스를 주면 그
+        지식베이스의 것만이다. 주지 않으면 주인 없는 버전은 남은 것이 없어도 행이 있는 동안 늘
+        낸다(조각을 비운 뒤 행을 지우기 전에 멈춘 작업을 다음 정리가 끝까지 하게 한다)."""
         ...
 
     async def get_version_copy(self, index_version_id: UUID) -> UUID | None:
@@ -1417,10 +1386,6 @@ class IndexMaintenance(Protocol):
 
     async def delete_version_copy(self, index_version_id: UUID) -> None:
         """버전의 검색 사본 상태 줄을 지운다. 컬렉션과 조각을 지운 뒤에 부른다."""
-        ...
-
-    async def drop_version_index(self, index_version_id: UUID) -> None:
-        """버전의 HNSW 부분 색인을 `DROP INDEX CONCURRENTLY IF EXISTS`로 지운다."""
         ...
 
     async def delete_version_chunks(self, index_version_id: UUID, limit: int) -> int:

@@ -146,7 +146,6 @@ async def test_만드는_중인_버전의_조각은_세지_않는다(pipeline: P
     building = replace(building, embedding_dimensions=version.embedding_dimensions)
     async with pipeline.unit_of_work.begin() as transaction:
         await transaction.catalog.add_index_version(building)
-        await transaction.index.create_version_index(building)
     await _indexed_document(pipeline, team, "둘.docx", building, 9)
 
     report = await _report(pipeline, "a")

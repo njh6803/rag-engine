@@ -1,8 +1,8 @@
 """지식베이스를 삭제하는 유스케이스와, 주인 없는 버전을 작업자가 비우는 일(group-kb 명세 "지식베이스
-삭제"와 "맞추기 작업"의 넷째 일, 티켓 10).
+삭제"와 "맞추기 작업"의 셋째 일, 티켓 10).
 
 실제 테스트 PostgreSQL 위에서 돈다. 요청이 끝난 직후(작업자가 돌기 전)의 모습, 작업자가 돈 뒤
-조각과 삭제 보관함의 조각과 벡터 색인과 버전 행이 하나도 없는 것, 재색인 중인 지식베이스의 삭제,
+조각과 삭제 보관함의 조각과 버전 행이 하나도 없는 것, 재색인 중인 지식베이스의 삭제,
 기본 지식베이스의 보호, 임시 삭제한 문서를 복구하면 남은 지식베이스의 조각만 돌아오는 것, 정리
 작업이 비울 작업을 넣는 것을 본다.
 """
@@ -15,7 +15,7 @@ from tests.app.test_cleanup import run_cleanup_at
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import Pipeline
 from tests.support.reconcile_world import claim_reconcile, reconcile_deps
-from tests.support.reindex import index_exists, ingest_and_index, set_chunk_tokens
+from tests.support.reindex import ingest_and_index, set_chunk_tokens
 
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
@@ -95,12 +95,11 @@ async def _work_until_idle(pipeline: Pipeline) -> None:
 
 
 async def _is_gone(pipeline: Pipeline, version: IndexVersion) -> None:
-    """그 버전의 조각, 보관 조각, 색인 상태, 벡터 색인, 버전 행이 하나도 없다."""
+    """그 버전의 조각, 보관 조각, 색인 상태, 버전 행이 하나도 없다."""
     assert await _count(pipeline, "chunks", version.id) == 0
     archived = await _count(pipeline, "archived_chunks", version.id)
     assert archived == 0, f"삭제 보관함의 조각이 남았다({archived}개)"
     assert await _count(pipeline, "document_index_states", version.id) == 0
-    assert not await index_exists(pipeline, version)
     assert await _version_rows(pipeline, version.id) == []
 
 
@@ -143,9 +142,8 @@ async def test_삭제한_직후_색인_버전은_주인_없는_물러난_버전�
     assert await _version_rows(pipeline, version.id) == [(None, "retired")]
     states = await _count(pipeline, "document_index_states", version.id)
     assert states == 0, f"삭제 요청 뒤에도 색인 상태가 남았다({states}개)"
-    # 조각 행과 벡터 색인은 요청이 지우지 않는다.
+    # 조각 행은 요청이 지우지 않는다.
     assert await _count(pipeline, "chunks", version.id) > 0
-    assert await index_exists(pipeline, version)
     # 문서, 원본, 그룹, 다른 지식베이스의 조각과 색인 상태는 그대로다.
     async with pipeline.unit_of_work.begin() as transaction:
         document = await transaction.documents.get(document_id)
@@ -234,7 +232,7 @@ async def test_재색인_중인_지식베이스도_삭제되고_두_버전_모�
     await _is_gone(pipeline, building)
 
 
-async def test_조각과_벡터_색인을_비운_뒤_멈춘_주인_없는_버전을_다음_정리가_끝까지_지운다(
+async def test_조각을_비운_뒤_멈춘_주인_없는_버전을_다음_정리가_끝까지_지운다(
     pipeline: Pipeline,
 ) -> None:
     second_id, version = await _second(pipeline)
@@ -243,9 +241,8 @@ async def test_조각과_벡터_색인을_비운_뒤_멈춘_주인_없는_버전
     await pipeline.delete("규정.docx")
     await pipeline.delete("출장.docx")
     await _delete(pipeline, second_id)
-    # 벡터 색인과 조각까지 비우고 멈춘 모양: 삭제 보관함의 조각과 버전 행만 남았다.
+    # 조각까지 비우고 멈춘 모양: 삭제 보관함의 조각과 버전 행만 남았다.
     maintenance = PostgresIndexMaintenance(pipeline.engine)
-    await maintenance.drop_version_index(version.id)
     while await maintenance.delete_version_chunks(version.id, 100):
         pass
     assert await _count(pipeline, "archived_chunks", version.id) > 1
@@ -265,7 +262,6 @@ async def test_조각이_없는_주인_없는_버전도_버전_행이_있는_동
     second_id, version = await _second(pipeline)
     await _delete(pipeline, second_id)
     maintenance = PostgresIndexMaintenance(pipeline.engine)
-    await maintenance.drop_version_index(version.id)
 
     await clean_retired_versions(maintenance, pipeline.search_copy)
 
@@ -309,7 +305,6 @@ async def test_삭제된_지식베이스의_맞추기_작업은_물러난_버전
 
     assert counts == ReconcileCounts(
         knowledge_base_found=False,
-        vector_indexes_created=0,
         index_jobs_enqueued=0,
         chunks_deleted=0,
         versions_cleaned=1,
