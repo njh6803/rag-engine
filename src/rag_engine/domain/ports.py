@@ -967,7 +967,13 @@ class VectorIndex(Protocol):
         """그 버전의 사본을 다 채웠으면 다 채운 때를 적고 채우기를 시작한 때를 낸다. 이미 적혔거나
         다 채우지 못했으면 `None`이다. 다 채운 것은 컬렉션을 만들었고 채우기가 남긴 표시가 없는
         것이다. '값이 잘못됨'이 적힌 표시는 빼고 세되, 뺀 것이 있으면 조각이 있는 문서 가운데 표시가
-        없는 것이 하나는 있어야 한다. 부르는 쪽은 사본의 상태 줄을 먼저 잠근 작업 단위다."""
+        없는 것이 하나는 있어야 한다. 사본의 상태 줄은 스스로 고치는 잠금으로 잡는다."""
+        ...
+
+    async def is_copy_ready_to_switch(self, index_version_id: UUID) -> bool:
+        """전환 검사의 ③. 그 버전에 조각이 하나도 없거나, 지금 형식의 사본을 다 채웠고 반영을
+        기다리는 표시가 없으면 참이다. 표시는 `try_mark_copy_filled`와 같은 기준으로 '값이 잘못됨'을
+        빼고 센다. 채우기가 남긴 것만이 아니라 그 버전의 표시를 모두 센다."""
         ...
 
     async def list_chunk_page(
@@ -980,6 +986,11 @@ class VectorIndex(Protocol):
     async def count_states(self, index_version_id: UUID) -> dict[IndexStateStatus, int]:
         """그 버전의 색인 상태를 상태마다 센다. 행이 없는 상태는 키로 들지 않는다(재색인의 진행과
         전환 검사)."""
+        ...
+
+    async def count_progress_states(self, index_version_id: UUID) -> dict[IndexStateStatus, int]:
+        """`count_states`와 같되, 반영 대기 표시가 남은 `indexed`는 `pending`으로 센다(재색인의
+        진행)."""
         ...
 
     async def create_pending_states(

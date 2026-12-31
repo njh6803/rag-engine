@@ -9,6 +9,7 @@ import asyncio
 import pytest
 import sqlalchemy as sa
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import FailingRunner, FlakyUnitOfWork
 from tests.support.pipeline import BACKOFF_BASE_SECONDS, LEASE_SECONDS, Pipeline
@@ -36,6 +37,9 @@ from rag_engine.app.version_switch import check_version_switch
 from rag_engine.domain.entities import IndexStateStatus, IndexVersion, IndexVersionStatus
 from rag_engine.domain.errors import ErrorCode, PermanentFailure
 from rag_engine.worker.processing import process_job
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
 출장 = docx_bytes("제2조 출장", "출장비는 실비로 정산한다.")
@@ -116,6 +120,7 @@ async def test_마지막_두_문서를_동시에_끝내도_버전은_한_번만_
     await set_chunk_tokens(pipeline)
     started = await start(pipeline)
     assert started.jobs_enqueued == 2
+    await reflect(pipeline)
     jobs = [await pipeline.claim("worker-1"), await pipeline.claim("worker-2")]
 
     await asyncio.wait_for(
@@ -152,6 +157,7 @@ async def test_색인_작업은_작업_행을_쥐기_전에_지식베이스_행�
     await ingest_and_index(pipeline, 휴가)
     await set_chunk_tokens(pipeline)
     await start(pipeline)
+    await reflect(pipeline)
     job = await pipeline.claim()
 
     async with held_knowledge_base_lock(pipeline):
@@ -184,6 +190,7 @@ async def test_영구_실패_기록은_만드는_중인_버전이_있으면_작�
 
     with pytest.raises(PermanentFailure):
         await asyncio.wait_for(failing, timeout=MOMENT_SECONDS)
+    await reflect(pipeline)
     building = await version_of(pipeline, IndexVersionStatus.CURRENT)
     assert building is not None and building.id != pipeline.version.id
 

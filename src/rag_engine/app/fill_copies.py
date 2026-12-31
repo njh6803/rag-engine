@@ -20,6 +20,7 @@ from rag_engine.app.copy_report import (
     finished_fill,
     guarded,
 )
+from rag_engine.app.version_switch import check_version_switch, lock_for_switch
 from rag_engine.domain.entities import IndexVersionStatus
 from rag_engine.domain.errors import CopyFailureReason, SearchCopyError
 from rag_engine.domain.identifiers import new_id
@@ -113,10 +114,13 @@ async def _create_collection(deps: CopyDeps, target: CopyTarget, copy_id: UUID) 
 async def _record_creation(deps: CopyDeps, version_id: UUID, copy_id: UUID) -> CopyReport:
     now = deps.now()
     async with deps.unit_of_work.begin() as transaction:
+        building = await lock_for_switch(transaction, version_id)
         if not await transaction.index.record_collection_created(version_id, copy_id, now):
             return CopyReport()
         # 조각이 없는 버전은 컬렉션을 만들자마자 다 채운 것이다.
         since = await transaction.index.try_mark_copy_filled(version_id, now)
+        if building is not None:
+            await check_version_switch(transaction, building)
     report = CopyReport(created=(version_id,), finished=finished_fill(version_id, since, now))
     return report + await guarded(_clear_unanswered(deps))
 

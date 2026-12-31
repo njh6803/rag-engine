@@ -12,6 +12,7 @@ from uuid import UUID
 import pytest
 import sqlalchemy as sa
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import (
     FailingRunner,
@@ -53,6 +54,9 @@ from rag_engine.domain.errors import ErrorCode, PermanentFailure
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Embedder, EmbedderFor
 from rag_engine.worker.processing import process_job
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 EMBEDDINGS = "/v1/embeddings"
 NEW_MODEL = "org/other-model"
@@ -100,6 +104,7 @@ async def _run_queued(pipeline: Pipeline, embedder_for: EmbedderFor | None = Non
         ).scalar_one()
     for _ in range(queued):
         await process_job(pipeline.deps(embedder_for=embedder_for), await pipeline.claim())
+    await reflect(pipeline)
 
 
 async def _fail_next_parse(pipeline: Pipeline, code: ErrorCode) -> None:
@@ -475,6 +480,7 @@ async def test_만드는_중인_버전에서_실패한_문서를_다시_맡으�
         pipeline.deps(embedder_for=interrupting_embedder_for(pipeline.pool, finish_blank_document)),
         await pipeline.claim(),
     )
+    await reflect(pipeline)
 
     # 다시 맡은 문서가 끝날 때까지 버전이 바뀌지 않는다.
     assert seen == [(True, IndexStateStatus.PENDING)]

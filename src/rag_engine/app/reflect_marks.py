@@ -23,6 +23,7 @@ from rag_engine.app.copy_report import (
     guarded,
 )
 from rag_engine.app.fill_copies import start_fill
+from rag_engine.app.version_switch import check_version_switch, lock_for_switch
 from rag_engine.domain.errors import CopyFailureReason, SearchCopyError
 from rag_engine.domain.search_copy import CopyChunk, CopyMark
 
@@ -124,9 +125,12 @@ async def finish_mark(
     사본에 넣은 (그룹, 갱신일)이다. 조각 표나 표시가 그사이 바뀌었으면 표시를 둔다."""
     now = deps.now()
     async with deps.unit_of_work.begin() as transaction:
+        building = await lock_for_switch(transaction, mark.index_version_id)
         if not await transaction.index.delete_mark(mark, written):
             return CopyReport(sent=sent)
         since = await transaction.index.try_mark_copy_filled(mark.index_version_id, now)
+        if building is not None:
+            await check_version_switch(transaction, building)
     return CopyReport(
         reflected=((mark.document_id, mark.index_version_id),),
         finished=finished_fill(mark.index_version_id, since, now),
@@ -182,14 +186,21 @@ async def _reject_values(deps: CopyDeps, mark: CopyMark, keep: Collection[UUID])
 
 async def _write_failure(deps: CopyDeps, mark: CopyMark, reason: CopyFailureReason) -> CopyReport:
     """그 표시에 까닭을 적는다. 문서와 상관없는 까닭이면 남은 표시에도 적는다. '값이 잘못됨'을
-    적으면 다 채웠는지를 함께 본다."""
+    적으면 다 채웠는지와 버전을 바꿀지를 함께 본다."""
     now = deps.now()
     since = None
     async with deps.unit_of_work.begin() as transaction:
+        building = (
+            await lock_for_switch(transaction, mark.index_version_id)
+            if reason is CopyFailureReason.INVALID
+            else None
+        )
         if not await transaction.index.record_mark_failure(mark, reason, now):
             return CopyReport()
         if reason is CopyFailureReason.INVALID:
             since = await transaction.index.try_mark_copy_filled(mark.index_version_id, now)
+        if building is not None:
+            await check_version_switch(transaction, building)
         if reason in SHARED_REASONS:
             await transaction.index.record_failure_on_all_marks(reason, now)
     failure = CopyFailed(reason, mark.index_version_id, mark.document_id)

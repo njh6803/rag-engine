@@ -29,7 +29,8 @@ from rag_engine.domain.ports import ComputeIndexElements, Transaction, UnitOfWor
 @dataclass(frozen=True, slots=True)
 class BuildProgress:
     """만드는 중인 버전에서 문서의 색인 상태를 센 값. `total`은 색인 상태 행의 수다. 재색인을 시작한
-    뒤에 지식베이스에 든 문서는 색인 상태가 없어 세지 않는다."""
+    뒤에 지식베이스에 든 문서는 색인 상태가 없어 세지 않는다. 색인 상태가 성공이어도 검색 사본에
+    아직 반영하지 못한 문서는 `pending`으로 센다."""
 
     version: IndexVersion
     number: int
@@ -218,7 +219,7 @@ def _last_reindex(versions: Sequence[IndexVersion]) -> IndexVersion | None:
 
 
 async def _progress(transaction: Transaction, version: IndexVersion, number: int) -> BuildProgress:
-    counts = await transaction.index.count_states(version.id)
+    counts = await transaction.index.count_progress_states(version.id)
     return BuildProgress(
         version=version,
         number=number,

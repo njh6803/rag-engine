@@ -13,6 +13,7 @@ import pytest
 import sqlalchemy as sa
 from tests.app.test_cleanup import run_cleanup_at
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import PausingUnitOfWork, interrupting_embedder_for
 from tests.support.pipeline import LEASE_SECONDS, MAX_UPLOAD_BYTES, Pipeline
@@ -62,6 +63,9 @@ from rag_engine.domain.errors import (
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import JobOutcome, UnitOfWork
 from rag_engine.worker.processing import process_job, run_once
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 
 def _docx(title: str, text: str = "본문이다.") -> bytes:
@@ -494,6 +498,7 @@ async def test_새_그룹만_든_지식베이스가_재색인_중이면_두_판�
 
     await index_document(deps, first)
     await index_document(deps, second)
+    await reflect(pipeline)
 
     async with pipeline.unit_of_work.begin() as transaction:
         versions = await transaction.catalog.list_index_versions(knowledge_base.id)
